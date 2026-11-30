@@ -46,7 +46,7 @@ Result<InventoryId> InventoryManager::create(std::uint32_t max_slots, std::uint6
     return {E::none,id};
 }
 InventoryError InventoryManager::destroy(InventoryId id) {
-    if (is_reserved(id)) return E::invalid_argument;
+    if (is_reserved(id) || claimed_.contains(id)) return E::invalid_argument;
     auto it = inventories_.find(id);
     if (it == inventories_.end()) return E::invalid_inventory;
     if (!it->second.items.empty()) return E::not_empty;
@@ -172,6 +172,12 @@ Result<ItemId> InventoryManager::transfer(InventoryId source_id, InventoryId tar
     return {E::none,moved_id};
 }
 
+InventoryError InventoryManager::claim(InventoryId id) {
+    if (!inventories_.contains(id)) return E::invalid_inventory;
+    if (is_reserved(id) || !claimed_.insert(id).second) return E::invalid_argument;
+    return E::none;
+}
+void InventoryManager::release_claim(InventoryId id) noexcept { claimed_.erase(id); }
 Result<InventoryId> InventoryManager::create_reserved(std::uint32_t slots, std::uint64_t max_weight_g) {
     auto r = create(slots,max_weight_g);
     if (!r) return r;

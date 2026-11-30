@@ -15,4 +15,4 @@ v0.1：物品定义、堆叠、拆分、合并、容量、重量、跨容器转�
 ./scripts/run_web.sh
 ```
 
-打开 http://localhost:8080/inventory.html 进行网页验证。原生测试、WASM 及浏览器验证以 CI 结果为准。尚不支持持久化和装备联动。
+打开 http://localhost:8080/inventory.html 进行网页验证。原生测试、WASM 及浏览器验证已通过 [CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46402996810)。尚不支持持久化；装备联动通过组合层的公开操作实现。

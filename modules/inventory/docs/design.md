@@ -21,3 +21,7 @@
 统一 C API 使用 opaque context、64 位 ID、显式错误码及调用者分配的缓冲区。inventory_info 为 32 字节；inventory_item_snapshot 为 88 字节（id 0、quantity 8、max_stack 12、unit_weight_g 16、reserved 20、definition_id 24）。调用者先 get_info 再 get_items，缓冲区不足不写入。文本 UTF-8，definition_id 固定 64 字节含 NUL。WebAssembly 使用 BigInt、DataView；原生 C API 与 WASM 共用实现。
 
 持久化、装备槽、复杂网格、物品随机属性、联机交易不在本版；原设计中的保存恢复推迟到背包规则稳定后。控制台及网页分别验证两容器操作；随机固定种子测试总量守恒，基准测量 100 / 1000 / 10000 对容器的组合操作。
+
+## P3 组合扩展
+
+claim/release_claim 管理独占绑定；create_reserved/destroy_reserved 管理保留容器；exchange_items 对两个容器先准备完整实例双向交换，校验容量与重量后调用不重入的外部提交回调，成功后无异常提交。普通 C API 无新增写入保留容器的入口，原有接口保持兼容。详见 [装备设计](../../equipment/docs/design.md)。

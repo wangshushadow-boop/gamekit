@@ -15,6 +15,9 @@ public:
                                std::string_view faction = {}, Transform transform = {});
     Result<std::vector<CharacterId>> create_batch(std::string_view definition_id, std::size_t count);
     CharacterError destroy(CharacterId id);
+    // 组合模块独占绑定，绑定期间禁止销毁。
+    CharacterError claim(CharacterId id);
+    void release_claim(CharacterId id) noexcept;
     Result<CharacterSnapshot> get_snapshot(CharacterId id) const;
     std::vector<Result<CharacterSnapshot>> get_snapshots(std::span<const CharacterId> ids) const;
     CharacterError set_modifier(CharacterId id, Modifier modifier);
@@ -40,6 +43,7 @@ private:
         Attributes effective_attributes;
         float health, stamina;
         std::vector<Modifier> modifiers;
+        bool claimed = false;
     };
     CharacterState* find(CharacterId id);
     const CharacterState* find(CharacterId id) const;

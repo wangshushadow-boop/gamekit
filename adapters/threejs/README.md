@@ -42,3 +42,7 @@ python3 -m http.server 8080 --directory build/web/site
 ## 背包测试
 
 同一个静态测试站点提供 inventory.html，独立 C++/WASM 背包模块。运行 `./scripts/build.sh web` 与 `./scripts/run_web.sh` 即可验证。页面使用普通 HTML 网格显示物品，不为二维背包额外引入 3D 渲染；角色页面保持原有 Three.js 渲染。
+
+## 装备集成测试
+
+打开 http://localhost:8080/equipment.html 。三个模块在同一 WASM 中共享 Context；添加铁剑、穿戴、换钢剑、卸下、穿铁盔，查看实时属性与背包归属。背包容量为 3 槽，可测试满槽卸下失败和满槽换装成功。二维装备页不引入额外渲染依赖。

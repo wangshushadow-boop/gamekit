@@ -26,4 +26,5 @@ if [[ "$mode" != native ]]; then
     cp build/web/deps/node_modules/three/LICENSE build/web/site/vendor/three-LICENSE.txt
     node adapters/threejs/smoke.cjs build/web/site
     node adapters/threejs/inventory-smoke.cjs build/web/site
+    node adapters/threejs/equipment-smoke.cjs build/web/site
 fi

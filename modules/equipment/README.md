@@ -1,17 +1,24 @@
 # 装备模块 / Equipment
 
-阶段：P3；状态：待开发。当前只有目录、设计草案、示例 YAML 与 CMake 占位目标 `gamekit::equipment`，没有业务实现。
+v0.1：槽位、穿戴、卸下、换装和角色属性修正。依赖已有 Character 与 Inventory 的公开接口。
 
-依赖边界：Character、Inventory 的公开操作；物品实例仍由 Inventory 管理。
+- [设计](docs/design.md)
+- [C API](include/gamekit/equipment/equipment_api.h)
+- [铁剑](templates/example.yaml) / [钢剑](templates/steel_sword.yaml) / [铁盔](templates/iron_helmet.yaml)
 
-## 入口
+仓库根目录执行：
 
-- [模块设计与验收](docs/design.md)
-- [示例模板](templates/example.yaml)（字段尚未冻结，当前没有加载器）
-- [模块 AI 开发规则](AGENTS.md)
+```bash
+./scripts/build.sh all
+./scripts/run_web.sh
+```
 
-## 目录
+浏览器打开 http://localhost:8080/equipment.html 。
 
-`include/` 公开接口，`src/` 实现，`templates/` YAML，`bindings/` C ABI/WASM，`tests/` 单元及集成测试，`benchmarks/` 性能基准，`demo/` 独立演示，`docs/` 设计文档。
+控制台演示：
 
-开发时遵循根目录 [开发规范](../../docs/development.md) 与 [完成验收](../../docs/definition-of-done.md)。
+```bash
+./build/dev/modules/equipment/equipment_demo modules/character/templates/example.yaml modules/inventory/templates/example.yaml modules/equipment/templates/example.yaml
+```
+
+预期攻击 12 → 20 → 12，背包物品数量 1 → 0 → 1。实际验收以 CI 与本地测试为准。

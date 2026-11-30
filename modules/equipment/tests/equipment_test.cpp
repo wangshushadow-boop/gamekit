@@ -31,6 +31,12 @@ int main(){
     auto bag=bags.create(2,5000).value;
     CHECK(eq.attach(id,bag)==E::none);
     CHECK(eq.attach(id,bag)==E::already_attached);
+    CHECK(characters.destroy(id)==character::CharacterError::invalid_state);
+    CHECK(bags.destroy(bag)==IE::invalid_argument);
+    equipment::EquipmentManager other_manager(characters,bags);
+    CHECK(other_manager.attach(id,bag)==E::already_attached);
+    auto other_character=characters.create("soldier").value;
+    CHECK(other_manager.attach(other_character,bag)==E::already_attached);
     auto item_id=[&](std::string_view definition){
         auto s=bags.get_snapshot(bag).value;
         for(const auto& i:s.items)if(i.definition_id==definition)return i.id;

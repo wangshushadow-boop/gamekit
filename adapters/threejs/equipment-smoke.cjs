@@ -1,0 +1,23 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const EquipmentClient=require('./equipment-client.js');
+(async()=>{
+    const site=path.resolve(process.argv[2]||'build/web/site');
+    const m=await require(path.join(site,'equipment.js'))({wasmBinary:fs.readFileSync(path.join(site,'equipment.wasm'))});
+    const c=new EquipmentClient(m);c.init();
+    const item=def=>c.snapshot().bag.items.find(i=>i.definition_id===def)?.id;
+    assert.equal(c.snapshot().character.attack,12);
+    assert.equal(c.add('iron_sword'),0);const iron=item('iron_sword');
+    assert.equal(c.equip(2,iron),9);assert.equal(c.equip(0,iron),0);
+    assert.equal(c.snapshot().character.attack,20);assert.equal(item('iron_sword'),undefined);
+    assert.equal(c.add('steel_sword'),0);const steel=item('steel_sword');
+    assert.equal(c.add('iron_helmet'),0);const helmet=item('iron_helmet');
+    assert.equal(c.add('bread'),0);
+    assert.equal(c.unequip(0),12);assert.equal(c.snapshot().character.attack,20);
+    assert.equal(c.swap(0,steel),0);assert.equal(c.snapshot().character.attack,27);
+    assert.equal(item('iron_sword'),iron);
+    assert.equal(c.remove(item('bread')),0);assert.equal(c.unequip(0),0);
+    assert.equal(c.snapshot().character.attack,12);assert.equal(item('steel_sword'),steel);
+    assert.equal(c.equip(2,helmet),0);assert.equal(c.snapshot().character.defense,10);
+    assert.equal(c.unequip(2),0);assert.equal(c.snapshot().character.defense,5);assert.equal(item('iron_helmet'),helmet);
+    c.dispose();console.log('Equipment WASM integration smoke passed');
+})().catch(e=>{console.error(e);process.exitCode=1;});

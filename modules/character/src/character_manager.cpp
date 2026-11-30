@@ -129,6 +129,7 @@ CharacterError CharacterManager::destroy(CharacterId id) {
     auto it = indices_.find(id);
     if (it == indices_.end()) return E::invalid_id;
     const auto index = it->second;
+    if (states_[index].claimed) return E::invalid_state;
     if (index != states_.size() - 1) {
         states_[index] = std::move(states_.back());
         indices_.at(states_[index].id) = index;
@@ -136,6 +137,16 @@ CharacterError CharacterManager::destroy(CharacterId id) {
     states_.pop_back();
     indices_.erase(it);
     return E::none;
+}
+CharacterError CharacterManager::claim(CharacterId id) {
+    auto* s = find(id);
+    if (!s) return E::invalid_id;
+    if (s->claimed) return E::invalid_state;
+    s->claimed = true;
+    return E::none;
+}
+void CharacterManager::release_claim(CharacterId id) noexcept {
+    if (auto* s = find(id)) s->claimed = false;
 }
 Result<CharacterSnapshot> CharacterManager::get_snapshot(CharacterId id) const {
     const auto* s = find(id);

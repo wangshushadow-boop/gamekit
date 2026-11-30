@@ -64,14 +64,21 @@ EquipmentError EquipmentManager::attach(character::CharacterId id,inventory::Inv
     auto s=characters_.get_snapshot(id);
     if(!s || !s.value.alive) return E::invalid_character;
     if(inventories_.is_reserved(bag) || !inventories_.get_snapshot(bag)) return E::invalid_inventory;
-    if(std::any_of(loadouts_.begin(),loadouts_.end(),[&](const auto& x){return x.second.state.inventory_id==bag;}))
-        return E::already_attached;
     auto [it,inserted]=loadouts_.try_emplace(id,Loadout{EquipmentLoadout{id,bag,{}},0});
+    if(characters_.claim(id)!=CE::none){loadouts_.erase(it);return E::already_attached;}
+    bool bag_claimed=false;
+    auto cleanup=[&]{
+        if(bag_claimed)inventories_.release_claim(bag);
+        characters_.release_claim(id);
+        loadouts_.erase(it);
+    };
     try {
+        if(inventories_.claim(bag)!=IE::none){cleanup();return E::already_attached;}
+        bag_claimed=true;
         auto r=inventories_.create_reserved(static_cast<std::uint32_t>(slot_count),std::numeric_limits<std::uint64_t>::max());
-        if(!r){loadouts_.erase(it);return translate(r.error);}
+        if(!r){cleanup();return translate(r.error);}
         it->second.storage_id=r.value;
-    } catch (...) {loadouts_.erase(it);throw;}
+    } catch (...) {cleanup();throw;}
     return E::none;
 }
 EquipmentError EquipmentManager::detach(character::CharacterId id) {
@@ -80,6 +87,8 @@ EquipmentError EquipmentManager::detach(character::CharacterId id) {
     if(std::any_of(it->second.state.items.begin(),it->second.state.items.end(),[](auto item){return item!=0;}))
         return E::not_empty;
     if(inventories_.destroy_reserved(it->second.storage_id)!=IE::none)return E::internal_error;
+    inventories_.release_claim(it->second.state.inventory_id);
+    characters_.release_claim(id);
     loadouts_.erase(it);
     return E::none;
 }

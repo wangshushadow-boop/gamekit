@@ -58,7 +58,7 @@ equipment_error equipment_get_loadout(const equipment_context* c,character_id id
     if(!c||!out)return EQUIPMENT_INVALID_ARGUMENT;
     return guard([&]()->equipment_error{
         auto r=c->manager.get_loadout(id);if(!r)return code(r.error);
-        equipment_loadout row{};row.character_id_value=r.value.character_id;row.inventory_id_value=r.value.inventory_id;
+        equipment_loadout row{};row.character_id=r.value.character_id;row.inventory_id=r.value.inventory_id;
         std::copy(r.value.items.begin(),r.value.items.end(),row.items);*out=row;return EQUIPMENT_OK;
     });
 }

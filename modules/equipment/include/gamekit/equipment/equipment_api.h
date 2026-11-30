@@ -21,8 +21,8 @@ enum {
     EQUIPMENT_CHEST=3, EQUIPMENT_LEGS=4, EQUIPMENT_FEET=5, EQUIPMENT_RING=6, EQUIPMENT_SLOT_COUNT=7
 };
 typedef struct equipment_loadout {
-    character_id character_id_value;
-    inventory_id inventory_id_value;
+    uint64_t character_id;
+    uint64_t inventory_id;
     inventory_item_id items[EQUIPMENT_SLOT_COUNT]; /* 0 表示空槽 */
 } equipment_loadout;
 /* 借用现有 Context，二者必须比装备 Context 活得更久；每组仅一个装备管理器。 */

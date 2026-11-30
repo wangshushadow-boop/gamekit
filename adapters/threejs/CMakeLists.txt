@@ -63,3 +63,31 @@ target_link_options(inventory PRIVATE
 foreach(file inventory.html inventory-client.js inventory-page.js)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${CMAKE_BINARY_DIR}/site/${file}" COPYONLY)
 endforeach()
+
+# 装备集成场景：三模块在同一 WASM 内共享 Context，不复制游戏状态。
+set(EQUIPMENT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../modules/equipment")
+add_executable(equipment
+    "${CHARACTER_DIR}/src/character_manager.cpp" "${CHARACTER_DIR}/src/template_loader.cpp" "${CHARACTER_DIR}/src/character_api.cpp"
+    "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp" "${INVENTORY_DIR}/src/inventory_api.cpp"
+    "${EQUIPMENT_DIR}/src/equipment_manager.cpp" "${EQUIPMENT_DIR}/src/template_loader.cpp" "${EQUIPMENT_DIR}/src/equipment_api.cpp"
+)
+target_include_directories(equipment PRIVATE "${CHARACTER_DIR}/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include")
+target_link_libraries(equipment PRIVATE yaml-cpp::yaml-cpp)
+set_target_properties(equipment PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/site")
+target_link_options(equipment PRIVATE
+    --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createEquipmentModule"
+    "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
+    "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
+    "-sEXPORTED_FUNCTIONS=['_character_create_context','_character_destroy_context','_character_load_template','_character_create','_character_create_batch','_character_destroy','_character_get_count','_character_get_snapshot_stride','_character_get_snapshots','_character_apply_health_delta','_character_apply_stamina_delta','_character_set_modifier','_character_remove_modifiers','_character_set_transform','_inventory_create_context','_inventory_destroy_context','_inventory_load_template','_inventory_create','_inventory_destroy','_inventory_get_info','_inventory_get_item_stride','_inventory_get_items','_inventory_add','_inventory_remove','_inventory_split','_inventory_merge','_inventory_transfer','_equipment_create_context','_equipment_destroy_context','_equipment_load_template','_equipment_attach','_equipment_detach','_equipment_equip','_equipment_unequip','_equipment_swap','_equipment_get_loadout_stride','_equipment_get_loadout','_malloc','_free']"
+    "SHELL:--embed-file \"${CHARACTER_DIR}/templates/example.yaml@/character/example.yaml\""
+    "SHELL:--embed-file \"${INVENTORY_DIR}/templates/example.yaml@/inventory/example.yaml\""
+    "SHELL:--embed-file \"${INVENTORY_DIR}/templates/bread.yaml@/inventory/bread.yaml\""
+    "SHELL:--embed-file \"${INVENTORY_DIR}/templates/steel_sword.yaml@/inventory/steel_sword.yaml\""
+    "SHELL:--embed-file \"${INVENTORY_DIR}/templates/iron_helmet.yaml@/inventory/iron_helmet.yaml\""
+    "SHELL:--embed-file \"${EQUIPMENT_DIR}/templates/example.yaml@/equipment/example.yaml\""
+    "SHELL:--embed-file \"${EQUIPMENT_DIR}/templates/steel_sword.yaml@/equipment/steel_sword.yaml\""
+    "SHELL:--embed-file \"${EQUIPMENT_DIR}/templates/iron_helmet.yaml@/equipment/iron_helmet.yaml\""
+)
+foreach(file equipment.html equipment-client.js equipment-page.js)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${CMAKE_BINARY_DIR}/site/${file}" COPYONLY)
+endforeach()
