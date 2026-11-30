@@ -6,7 +6,7 @@ const labels={iron_sword:'铁剑',steel_sword:'钢剑',iron_helmet:'铁盔',brea
 const slotNames=['主手','副手','头部','胸部','腿部','脚部','戒指'];
 const equipmentErrors={2:'角色无效或已死亡',6:'没有对应装备规则',8:'物品不在背包中',9:'装备槽不兼容',10:'槽位已占用，请使用换装',11:'槽位为空',12:'背包槽位不足',13:'超过重量上限',14:'属性修正失败'};
 const inventoryErrors={1:'参数无效',2:'未知物品',5:'物品不存在',6:'数量不足',7:'槽位不足',8:'超过重量上限',9:'物品类型不同'};
-let client,state,selected=0n;
+let client,state,combat,rule,enemyId=0n,enemy,selected=0n;
 const definitions=new Map();
 function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);}
 function quantity(){const n=Number($('quantity').value);if(!Number.isInteger(n)||n<1||n>1000)throw new Error('请输入 1–1000 的整数');return n;}
@@ -51,6 +51,8 @@ const sword=new THREE.Group();sword.position.set(-.38,.78,.12);sword.rotation.x=
 const blade=cube(.085,.76,.045,0,.40,0,metal,sword);
 cube(.26,.06,.09,0,.02,0,metal,sword);cube(.07,.19,.07,0,-.10,0,leather,sword);
 helmet.visible=sword.visible=false;
+const enemyModel=body.clone(true);const enemyFabric=new THREE.MeshStandardMaterial({color:0xa85a48,roughness:.8});
+enemyModel.traverse(o=>{if(o.isMesh&&o.material===fabric)o.material=enemyFabric;});scene.add(enemyModel);
 function resize(){const w=$('scene').clientWidth,h=$('scene').clientHeight;if(w&&h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(state)render3d();}}
 new ResizeObserver(resize).observe($('scene'));resize();
 function render3d(){
@@ -60,6 +62,8 @@ function render3d(){
     body.position.y=c.alive?0:.24;
     sword.visible=state.slots[0]!==0n;helmet.visible=state.slots[2]!==0n;
     blade.material=definitions.get(state.slots[0])==='steel_sword'?steel:metal;
+    enemyModel.position.set(enemy.x,enemy.y+(enemy.alive?0:.24),enemy.z);
+    enemyModel.rotation.set(0,enemy.yaw_rad,enemy.alive?0:Math.PI/2);
     // 从角色位置跟随，视角保持固定。
     camera.position.set(c.x+3.2,c.y+2.7,c.z+5.0);camera.lookAt(c.x,c.y+.9,c.z);
     renderer.render(scene,camera);
@@ -70,7 +74,12 @@ function render3d(){
 }
 function meter(id,value,max){$(id).textContent=value+' / '+max;$(id+'-bar').style.width=(max?Math.max(0,Math.min(100,value/max*100)):0)+'%';}
 function refresh(){
-    state=client.snapshot();const c=state.character;
+    state=client.snapshot();enemy=client.characterSnapshot(enemyId);const c=state.character;
+    $('enemy-health').textContent=enemy.health+' / '+enemy.max_health;
+    $('enemy-status').textContent=enemy.alive?'存活':'死亡';
+    $('enemy-distance').textContent=Math.hypot(c.x-enemy.x,c.z-enemy.z).toFixed(2)+' m';
+    $('attack-enemy').disabled=!c.alive||!enemy.alive;
+    $('enemy-attack').disabled=!c.alive||!enemy.alive;
     $('attack').textContent=c.attack;$('defense').textContent=c.defense;
     $('base-attack').textContent='基础 '+c.base_attack;$('base-defense').textContent='基础 '+c.base_defense;
     meter('health',c.health,c.max_health);meter('stamina',c.stamina,c.max_stamina);
@@ -108,11 +117,35 @@ function move(dx,dz){
     const c=state.character,step=c.movement_speed_mps*.2;
     execute(()=>client.move(Math.max(-10,Math.min(10,c.x+dx*step)),c.y,Math.max(-10,Math.min(10,c.z+dz*step)),Math.atan2(dx,dz)),'character');
 }
+// 业务层决定攻击者、目标、时机和生命值写入；Combat 仅返回数值结果。
+function attackTarget(source,target){
+    try{
+        if(!source.alive||!target.alive){status('攻击者或目标已死亡',true);return;}
+        const dx=target.x-source.x,dz=target.z-source.z,distance=Math.hypot(dx,dz);
+        const dot=distance?(Math.sin(source.yaw_rad)*dx+Math.cos(source.yaw_rad)*dz)/distance:1;
+        const angle=Math.acos(Math.max(-1,Math.min(1,dot)))*180/Math.PI;
+        const result=combat.resolve(rule,{hit:{mode:0,distance_m:distance,angle_deg:angle,hit_roll:.5},
+            damage:{attack:source.attack,critical_roll:.5},
+            defense:{defense:target.defense,resistance:0,block_rate:0,block_damage_multiplier:.5,block_roll:.5}});
+        if(!result.hit){$('last-damage').textContent='0';status('未命中：距离或朝向不符合规则');return;}
+        const effect=combat.effect(target.health,target.max_health,-result.final_damage);
+        const code=client.applyHealth(target.id,effect.applied_delta);
+        if(code)throw new Error('Character 结算失败 '+code);
+        refresh();$('last-damage').textContent=String(-effect.applied_delta);
+        status('命中 · 实际伤害 '+(-effect.applied_delta)+(effect.depleted?' · 目标死亡':''));
+    }catch(e){status(e.message,true);}
+}
 (async()=>{
     client=new globalThis.EquipmentClient(await globalThis.createEquipmentModule());client.init();
+    combat=new globalThis.CombatClient(await globalThis.createCombatModule());
+    rule=combat.load('/combat/example.yaml','melee_basic');
+    enemyId=client.createCharacter('infantry_basic',0,0,3,Math.PI);
+    $('attack-range').textContent=rule.range_m.toFixed(1)+' m / ±'+rule.half_angle_deg+'°';
     for(const id of ['iron_sword','steel_sword','iron_helmet'])if(client.add(id)!==0)throw new Error('初始物品创建失败');
     refresh();
-    for(const id of ['movement','character-actions','equip-actions','bag-actions'])$(id).disabled=false;
+    for(const id of ['movement','character-actions','equip-actions','bag-actions','combat-actions'])$(id).disabled=false;
+    $('attack-enemy').onclick=()=>attackTarget(state.character,enemy);
+    $('enemy-attack').onclick=()=>attackTarget(enemy,state.character);
     $('add').onclick=()=>execute(()=>client.add($('definition').value,quantity()),'inventory');
     $('remove').onclick=()=>execute(()=>client.remove(selected,quantity()),'inventory');
     $('split').onclick=()=>execute(()=>client.split(selected,quantity()),'inventory');
@@ -132,5 +165,5 @@ function move(dx,dz){
         const key=keys[e.key.toLowerCase()];if(key){e.preventDefault();move(...dirs[key]);}
     });
     $('reset').onclick=()=>location.reload();
-    status('三模块已就绪；选择物品后穿戴，观察 3D 外观与角色属性。');
+    status('四模块已就绪；靠近红色目标后攻击，换装后对比伤害。');
 })().catch(e=>status(e.message,true));

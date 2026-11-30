@@ -1,8 +1,12 @@
-# 近战规则示例（尚未实现）
+# 基础近战计算规则；行为流程与冷却由调用者配置。
 schema_version: 1 # 配置格式版本
-id: melee_basic # 战斗模板唯一标识
-range_m: 1.8 # 攻击范围，单位米
-windup_s: 0.25 # 攻击前摇，单位秒
-recovery_s: 0.35 # 攻击后摇，单位秒
-cooldown_s: 0.8 # 冷却时间，单位秒
-damage_rule: attack_minus_defense # 伤害策略 ID：攻击减防御，尚未实现
+id: melee_basic # 战斗规则唯一标识
+rule: # 数值计算参数
+  defense_rule: attack_minus_defense # 护甲公式：攻击减防御
+  armor_scale: 100 # 比例护甲公式常量，正数（本公式未使用）
+  range_m: 1.8 # 几何命中最大距离，米
+  half_angle_deg: 60 # 攻击扇形半角，度，0..180
+  hit_probability: 1 # 命中概率，0..1
+  damage_multiplier: 1 # 攻击伤害倍率，非负
+  critical_rate: 0 # 暴击概率，0..1
+  critical_multiplier: 2 # 暴击倍率，至少 1

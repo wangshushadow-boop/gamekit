@@ -1,0 +1,12 @@
+# 比例护甲规则，可被任意引擎调用
+schema_version: 1 # 配置格式版本
+id: armor_ratio # 规则唯一标识
+rule: # 数值计算参数
+  defense_rule: armor_ratio # 护甲公式：伤害×常量/(常量+防御)
+  armor_scale: 100 # 护甲常量，正数
+  range_m: 2 # 最大距离，米
+  half_angle_deg: 90 # 攻击扇形半角，度
+  hit_probability: 0.9 # 命中概率，0..1
+  damage_multiplier: 1 # 伤害倍率，非负
+  critical_rate: 0.2 # 暴击概率，0..1
+  critical_multiplier: 2 # 暴击倍率，至少 1

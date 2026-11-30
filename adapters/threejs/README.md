@@ -52,3 +52,7 @@ python3 -m http.server 8080 --directory build/web/site
 运行 `./scripts/build.sh web` 和 `./scripts/run_web.sh` 后访问 http://localhost:8080/demo.html 。同一页面显示 Three.js 几何体步兵、生命/体力/攻击/防御、7 个装备槽及 3 槽背包；初始物品铁剑、钢剑、铁盔各一件。WASD/方向键或按钮分步移动，穿戴/换装/卸下会同步外观与属性。背包可增删、堆叠、拆分、合并；其他容器转移仍在独立背包测试页验证。
 
 复用 equipment.wasm、InventoryClient 和 EquipmentClient；没有额外 WASM 实例或新增核心接口。坐标、生命、装备、物品状态来自已有 C API；前端负责输入、几何占位模型、标签和排版。移动只提交位姿，不包含碰撞、寻路或战斗。重置会重新加载本地测试会话，不做持久化。综合浏览器测试：`node adapters/threejs/demo-browser-smoke.cjs build/web/deps`（已安装 Playwright/Chromium 且服务器在 8080 运行）。
+
+## 四模块战斗集成
+
+综合 Demo 原路径 /demo.html 增加红色目标（距初始玩家 3 米）。W 前进两次后攻击：空手伤害 7、铁剑 15、钢剑 22；敌人攻击基础防御角色为 7，穿铁盔后为 2。攻击时机、角色存活检查和生命值应用属于业务层。Combat 独立 WASM 不持有任何角色状态；无自动攻击、动画时序或冷却。Node 测试 `node adapters/threejs/combat-smoke.cjs build/web/site`；浏览器测试 `node adapters/threejs/combat-browser-smoke.cjs build/web/deps`。

@@ -6,6 +6,7 @@ on:
       - 'modules/character/**'
       - 'modules/inventory/**'
       - 'modules/equipment/**'
+      - 'modules/combat/**'
       - 'scripts/**'
       - 'adapters/threejs/**'
       - 'CMakeLists.txt'
@@ -41,6 +42,10 @@ jobs:
         run: |
           cmake --build --preset release --target equipment_benchmark -j2
           /usr/bin/time -v ./build/release/modules/equipment/equipment_benchmark
+      - name: Combat benchmark
+        run: |
+          cmake --build --preset release --target combat_benchmark -j2
+          /usr/bin/time -v ./build/release/modules/combat/combat_benchmark
       - name: Install Emscripten
         run: |
           git clone --depth 1 --branch 4.0.15 https://github.com/emscripten-core/emsdk.git /tmp/emsdk
@@ -54,6 +59,7 @@ jobs:
           node adapters/threejs/smoke.cjs build/web/site
           node adapters/threejs/inventory-smoke.cjs build/web/site
           node adapters/threejs/equipment-smoke.cjs build/web/site
+          node adapters/threejs/combat-smoke.cjs build/web/site
       - name: Bundle Three.js
         run: |
           npm install --prefix build/web/deps --no-save --no-package-lock three@0.170.0 playwright@1.51.1
@@ -68,6 +74,7 @@ jobs:
           node adapters/threejs/inventory-browser-smoke.cjs build/web/deps
           node adapters/threejs/equipment-browser-smoke.cjs build/web/deps
           node adapters/threejs/demo-browser-smoke.cjs build/web/deps
+          node adapters/threejs/combat-browser-smoke.cjs build/web/deps
       - uses: actions/upload-artifact@v4
         with:
           name: gamekit-web

@@ -91,3 +91,19 @@ target_link_options(equipment PRIVATE
 foreach(file equipment.html equipment-client.js equipment-page.js demo.html demo-page.js)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${CMAKE_BINARY_DIR}/site/${file}" COPYONLY)
 endforeach()
+
+# Combat 是独立计算库，组合层只传数值，不跨 WASM 实例传指针。
+set(COMBAT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../modules/combat")
+add_executable(combat "${COMBAT_DIR}/src/combat_calculator.cpp" "${COMBAT_DIR}/src/template_loader.cpp" "${COMBAT_DIR}/src/combat_api.cpp")
+target_include_directories(combat PRIVATE "${COMBAT_DIR}/include")
+target_link_libraries(combat PRIVATE yaml-cpp::yaml-cpp)
+set_target_properties(combat PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/site")
+target_link_options(combat PRIVATE
+    --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createCombatModule"
+    "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
+    "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
+    "-sEXPORTED_FUNCTIONS=['_combat_create_context','_combat_destroy_context','_combat_load_template','_combat_get_rule','_combat_calculate_hit','_combat_calculate_damage','_combat_calculate_defense','_combat_calculate_effect','_combat_query_targets','_combat_resolve_attack','_combat_resolve_attacks','_combat_get_attack_input_stride','_combat_get_attack_result_stride','_malloc','_free']"
+    "SHELL:--embed-file \"${COMBAT_DIR}/templates/example.yaml@/combat/example.yaml\""
+    "SHELL:--embed-file \"${COMBAT_DIR}/templates/armor_ratio.yaml@/combat/armor_ratio.yaml\""
+)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/combat-client.js" "${CMAKE_BINARY_DIR}/site/combat-client.js" COPYONLY)
