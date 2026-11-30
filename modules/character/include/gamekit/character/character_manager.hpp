@@ -1,0 +1,49 @@
+#pragma once
+#include "character_types.hpp"
+#include <span>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace gamekit::character {
+
+// 玩家和 NPC 使用同一管理器；调用者负责串行调用。
+class CharacterManager {
+public:
+    CharacterError register_template(CharacterDefinition definition);
+    Result<CharacterId> create(std::string_view definition_id,
+                               std::string_view faction = {}, Transform transform = {});
+    Result<std::vector<CharacterId>> create_batch(std::string_view definition_id, std::size_t count);
+    CharacterError destroy(CharacterId id);
+    Result<CharacterSnapshot> get_snapshot(CharacterId id) const;
+    std::vector<Result<CharacterSnapshot>> get_snapshots(std::span<const CharacterId> ids) const;
+    CharacterError set_modifier(CharacterId id, Modifier modifier);
+    CharacterError remove_modifiers(CharacterId id, std::string_view source_id);
+    Result<HealthChange> apply_health_delta(CharacterId id, float delta);
+    Result<float> apply_stamina_delta(CharacterId id, float delta);
+    CharacterError set_transform(CharacterId id, Transform transform);
+    std::size_t size() const noexcept { return states_.size(); }
+
+    CharacterManager() = default;
+    CharacterManager(const CharacterManager&) = delete;
+    CharacterManager& operator=(const CharacterManager&) = delete;
+
+private:
+    struct CharacterState {
+        CharacterId id;
+        const CharacterDefinition* definition; // unordered_map 元素地址在 rehash 后仍有效
+        std::string faction;
+        Transform transform;
+        Attributes effective_attributes;
+        float health, stamina;
+        std::vector<Modifier> modifiers;
+    };
+    CharacterState* find(CharacterId id);
+    const CharacterState* find(CharacterId id) const;
+    CharacterError update_modifiers(CharacterState& state, std::vector<Modifier> modifiers);
+    std::unordered_map<std::string, CharacterDefinition> definitions_;
+    std::vector<CharacterState> states_; // 连续实例存储，删除采用 swap-remove
+    std::unordered_map<CharacterId, std::size_t> indices_;
+    CharacterId next_id_ = 1;
+};
+}
