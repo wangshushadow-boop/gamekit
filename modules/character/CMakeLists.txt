@@ -1,5 +1,34 @@
-# Placeholder; replace with a real library when implementation begins.
-add_library(gamekit_character INTERFACE)
+# YAML 解析使用 yaml-cpp（MIT）；不自行实现 YAML 语法。
+find_package(yaml-cpp 0.7 CONFIG REQUIRED)
+add_library(gamekit_character STATIC
+    src/character_manager.cpp
+    src/template_loader.cpp
+)
 add_library(gamekit::character ALIAS gamekit_character)
-target_compile_features(gamekit_character INTERFACE cxx_std_20)
-target_include_directories(gamekit_character INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(gamekit_character PUBLIC cxx_std_20)
+target_include_directories(gamekit_character PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+set_target_properties(gamekit_character PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(TARGET yaml-cpp::yaml-cpp)
+    target_link_libraries(gamekit_character PRIVATE yaml-cpp::yaml-cpp)
+else()
+    target_link_libraries(gamekit_character PRIVATE yaml-cpp)
+endif()
+
+add_executable(character_demo demo/main.cpp)
+target_link_libraries(character_demo PRIVATE gamekit::character)
+add_executable(character_benchmark benchmarks/character_benchmark.cpp)
+target_link_libraries(character_benchmark PRIVATE gamekit::character)
+
+if(BUILD_TESTING)
+    add_executable(character_test tests/character_test.cpp)
+    target_link_libraries(character_test PRIVATE gamekit::character)
+    add_test(NAME character.core COMMAND character_test)
+
+    add_executable(character_template_test tests/template_test.cpp)
+    target_link_libraries(character_template_test PRIVATE gamekit::character)
+    add_test(NAME character.yaml COMMAND character_template_test
+        "${CMAKE_CURRENT_SOURCE_DIR}/templates"
+        "${CMAKE_CURRENT_BINARY_DIR}/invalid_template.yaml")
+    add_test(NAME character.demo COMMAND character_demo
+        "${CMAKE_CURRENT_SOURCE_DIR}/templates")
+endif()
