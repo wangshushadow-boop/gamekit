@@ -1,6 +1,7 @@
-schema_version: 1
-id: infantry_fsm
-strategy: finite_state_machine
-perception_radius_m: 15
-decision_interval_s: 0.2
-retreat_health_ratio: 0.15 # [0, 1]
+# 步兵 AI 示例（尚未实现）
+schema_version: 1 # 配置格式版本
+id: infantry_fsm # AI 模板唯一标识
+strategy: finite_state_machine # 决策策略：有限状态机
+perception_radius_m: 15 # 感知半径，单位米
+decision_interval_s: 0.2 # 决策间隔，单位秒
+retreat_health_ratio: 0.15 # 撤退生命比例阈值，范围 0 到 1
