@@ -1,5 +1,6 @@
 #pragma once
 #include "combat_api.h"
+#include <cstdint>
 #include <string>
 namespace gamekit::combat {
 // 原生 C++ 和 C ABI 共用固定宽度数据布局，不维护两份数值结构。
