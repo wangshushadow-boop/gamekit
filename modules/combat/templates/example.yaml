@@ -1,7 +1,8 @@
-schema_version: 1
-id: melee_basic
-range_m: 1.8
-windup_s: 0.25
-recovery_s: 0.35
-cooldown_s: 0.8
-damage_rule: attack_minus_defense # 示例策略 ID，尚未实现
+# 近战规则示例（尚未实现）
+schema_version: 1 # 配置格式版本
+id: melee_basic # 战斗模板唯一标识
+range_m: 1.8 # 攻击范围，单位米
+windup_s: 0.25 # 攻击前摇，单位秒
+recovery_s: 0.35 # 攻击后摇，单位秒
+cooldown_s: 0.8 # 冷却时间，单位秒
+damage_rule: attack_minus_defense # 伤害策略 ID：攻击减防御，尚未实现
