@@ -1,8 +1,9 @@
-schema_version: 1
-id: equipment.iron_sword
-item_definition_id: iron_sword
-slot: main_hand
+# 装备规则示例（尚未实现）
+schema_version: 1 # 配置格式版本
+id: equipment.iron_sword # 装备定义唯一标识
+item_definition_id: iron_sword # 对应的物品定义 ID
+slot: main_hand # 装备槽：主手
 modifiers:
-  - attribute: attack
-    operation: add
-    value: 8
+  - attribute: attack # 修正的角色属性
+    operation: add # 加法修正
+    value: 8 # 攻击属性增加量
