@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 include(CTest)
 
-# The initial targets are INTERFACE placeholders, not implementations.
+# 角色模块已实现，其余模块暂为 INTERFACE 占位目标。
 add_subdirectory(common)
 add_subdirectory(modules/character)
 add_subdirectory(modules/inventory)
