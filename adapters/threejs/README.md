@@ -11,7 +11,7 @@ emcmake cmake -S adapters/threejs -B build/web -DCMAKE_BUILD_TYPE=Release
 cmake --build build/web -j
 npm install --prefix build/web/deps --no-save --no-package-lock three@0.170.0
 mkdir -p build/web/site/vendor
-cp build/web/deps/node_modules/three/build/three.module.js build/web/site/vendor/
+cp build/web/deps/node_modules/three/build/three*.js build/web/site/vendor/
 cp build/web/deps/node_modules/three/LICENSE build/web/site/vendor/three-LICENSE.txt
 node adapters/threejs/smoke.cjs build/web/site
 python3 -m http.server 8080 --directory build/web/site
@@ -27,4 +27,4 @@ demo_read 一次返回连续 Float32 缓冲区；每行 11 项：id、类型(0 �
 
 ## GitHub Actions / Pages
 
-工作流会编译原生库、运行 CTest、构建 WASM 并运行 Node smoke，产物为 gamekit-web。若要公开网页，在 Settings → Pages → Build and deployment → Source 选择 GitHub Actions，然后在 Actions 手动运行 Character web demo 并勾选 deploy_pages。部署成功后地址为 https://wangshushadow-boop.github.io/gamekit/ 。首次配置前该地址不保证可用。
+工作流会编译原生库、运行 CTest、构建 WASM、运行 Node smoke 和无头 Chromium 页面测试，产物为 gamekit-web。若要公开网页，在 Settings → Pages → Build and deployment → Source 选择 GitHub Actions，然后在 Actions 手动运行 Character web demo 并勾选 deploy_pages。部署成功后地址为 https://wangshushadow-boop.github.io/gamekit/ 。首次配置前该地址不保证可用。

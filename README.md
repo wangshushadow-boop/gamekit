@@ -23,7 +23,7 @@ game-kit/
 ├── modules/          # 六个 C++ 逻辑模块
 ├── assets/           # 原始资源和资源规范
 ├── common/           # 按实际需求抽取公共类型
-├── adapters/threejs/ # 首个引擎适配，暂为占位
+├── adapters/threejs/ # WASM 角色测试场景
 ├── examples/         # 多模块组合示例
 ├── docs/             # 架构、路线、开发规范
 ├── CMakeLists.txt
@@ -47,6 +47,10 @@ ctest --preset dev
 ```
 
 角色模块已注册核心、YAML 与 Demo 三项 CTest。完整测试尚待运行；见 [测试记录](modules/character/docs/verification.md)。其他平台可用 `cmake -S . -B build/dev`、`cmake --build build/dev --config Debug`、`ctest --test-dir build/dev -C Debug`。
+
+## 网页角色测试
+
+见 [Three.js / WASM 测试场景](adapters/threejs/README.md)，通过 GitHub Actions 构建和验证，可选部署到 GitHub Pages。页面只负责表现，C++ 核心执行角色逻辑。
 
 ## 文档入口
 
