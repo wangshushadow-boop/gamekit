@@ -1,0 +1,12 @@
+schema_version: 1
+assets:
+  - id: character.infantry_basic
+    type: model
+    status: planned
+    source_path: null # 当前未提供文件
+    license: null     # 导入前必须填写
+  - id: weapon.iron_sword
+    type: model
+    status: planned
+    source_path: null
+    license: null

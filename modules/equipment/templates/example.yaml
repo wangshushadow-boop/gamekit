@@ -1,0 +1,8 @@
+schema_version: 1
+id: equipment.iron_sword
+item_definition_id: iron_sword
+slot: main_hand
+modifiers:
+  - attribute: attack
+    operation: add
+    value: 8

@@ -1,0 +1,7 @@
+schema_version: 1
+id: market.basic
+currency_id: gold
+quotes:
+  - item_definition_id: iron_sword
+    buy_price_minor: 100
+    sell_price_minor: 60

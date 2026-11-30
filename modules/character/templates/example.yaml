@@ -1,0 +1,11 @@
+schema_version: 1
+id: infantry_basic
+name: 基础步兵
+attributes:
+  max_health: 100
+  max_stamina: 100
+  attack: 12
+  defense: 5
+  movement_speed_mps: 3.5 # 米/秒
+presentation:
+  asset_id: character.infantry_basic # 规划中的资源 ID

@@ -1,0 +1,17 @@
+# 经济模块 / Economy
+
+阶段：P6；状态：待开发。当前只有目录、设计草案、示例 YAML 与 CMake 占位目标 `gamekit::economy`，没有业务实现。
+
+依赖边界：Inventory 公开接口；交易的跨模块事务由组合层协调。
+
+## 入口
+
+- [模块设计与验收](docs/design.md)
+- [示例模板](templates/example.yaml)（字段尚未冻结，当前没有加载器）
+- [模块 AI 开发规则](AGENTS.md)
+
+## 目录
+
+`include/` 公开接口，`src/` 实现，`templates/` YAML，`bindings/` C ABI/WASM，`tests/` 单元及集成测试，`benchmarks/` 性能基准，`demo/` 独立演示，`docs/` 设计文档。
+
+开发时遵循根目录 [开发规范](../../docs/development.md) 与 [完成验收](../../docs/definition-of-done.md)。

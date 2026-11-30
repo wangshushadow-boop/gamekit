@@ -1,0 +1,7 @@
+schema_version: 1
+id: melee_basic
+range_m: 1.8
+windup_s: 0.25
+recovery_s: 0.35
+cooldown_s: 0.8
+damage_rule: attack_minus_defense # 示例策略 ID，尚未实现
