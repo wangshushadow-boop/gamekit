@@ -1,17 +1,50 @@
 # 角色模块 / Character
 
-阶段：P1.1；状态：v0.1 设计基线已完成，待实现。当前包含详细设计、两种带中文注释的 YAML 示例和 CMake 占位目标 `gamekit::character`，没有业务实现。下一步先写公共类型和 Manager 测试，不扩大到其他模块。
+v0.1 最小实现，玩家与 NPC 共用。C++20；配置使用 YAML，字段与 C++ 同名，附中文注释。没有游戏引擎依赖。
 
-依赖边界：无业务模块依赖；仅按实际需求使用 common。
+- [设计与接口](docs/design.md)
+- [测试记录](docs/verification.md)
+- [步兵模板](templates/example.yaml) / [弓兵模板](templates/archer.yaml)
 
-## 入口
+## 构建与运行
 
-- [模块设计与验收](docs/design.md)
-- [基础步兵](templates/example.yaml) / [基础弓兵](templates/archer.yaml)（设计基线示例，当前没有加载器）
-- [模块 AI 开发规则](AGENTS.md)
+Ubuntu/Debian 安装依赖（yaml-cpp 0.7+，MIT 许可证；其他平台安装对应开发包）：
 
-## 目录
+```bash
+sudo apt install g++ cmake libyaml-cpp-dev
+```
 
-`include/` 公开接口，`src/` 实现，`templates/` YAML，`bindings/` C ABI/WASM，`tests/` 单元及集成测试，`benchmarks/` 性能基准，`demo/` 独立演示，`docs/` 设计文档。
+从仓库根目录运行：
 
-开发时遵循根目录 [开发规范](../../docs/development.md) 与 [完成验收](../../docs/definition-of-done.md)。
+```bash
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev
+./build/dev/modules/character/character_demo modules/character/templates
+cmake --preset release
+cmake --build --preset release
+./build/release/modules/character/character_benchmark
+```
+
+原生核心测试、ASan/UBSan 和基准已通过；完整 CMake/CTest（含 YAML、Demo）待安装依赖后验证。
+
+## 使用示例
+
+```cpp
+#include "gamekit/character/character_manager.hpp"
+#include "gamekit/character/template_loader.hpp"
+
+using namespace gamekit::character;
+
+CharacterManager manager;
+auto definition = load_template("modules/character/templates/example.yaml");
+if (definition && manager.register_template(definition.value) == CharacterError::none) {
+    auto character = manager.create("infantry_basic", "blue");
+    if (character) {
+        auto health = manager.apply_health_delta(character.value, -20);
+        auto snapshot = manager.get_snapshot(character.value);
+    }
+}
+```
+
+CMake 链接目标：`gamekit::character`。尚不提供引擎绑定。
