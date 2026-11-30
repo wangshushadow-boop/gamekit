@@ -1,12 +1,13 @@
-schema_version: 1
+# 美术资源索引示例；当前仅登记规划中的资源
+schema_version: 1 # 配置格式版本
 assets:
-  - id: character.infantry_basic
-    type: model
-    status: planned
-    source_path: null # 当前未提供文件
-    license: null     # 导入前必须填写
-  - id: weapon.iron_sword
-    type: model
-    status: planned
-    source_path: null
-    license: null
+  - id: character.infantry_basic # 角色模型资源唯一标识
+    type: model # 资源类别：模型
+    status: planned # 资源状态：规划中
+    source_path: null # 原始文件路径，当前未提供文件
+    license: null # 资源授权，导入前必须填写
+  - id: weapon.iron_sword # 武器模型资源唯一标识
+    type: model # 资源类别：模型
+    status: planned # 资源状态：规划中
+    source_path: null # 原始文件路径，当前未提供文件
+    license: null # 资源授权，导入前必须填写
