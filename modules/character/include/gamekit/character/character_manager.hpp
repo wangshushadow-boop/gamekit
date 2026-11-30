@@ -18,6 +18,9 @@ public:
     Result<CharacterSnapshot> get_snapshot(CharacterId id) const;
     std::vector<Result<CharacterSnapshot>> get_snapshots(std::span<const CharacterId> ids) const;
     CharacterError set_modifier(CharacterId id, Modifier modifier);
+    // 一次替换同一来源的全部修正；只重新计算和夹紧一次。
+    CharacterError replace_modifiers(CharacterId id, std::string_view source_id,
+                                     std::span<const Modifier> modifiers);
     CharacterError remove_modifiers(CharacterId id, std::string_view source_id);
     Result<HealthChange> apply_health_delta(CharacterId id, float delta);
     Result<float> apply_stamina_delta(CharacterId id, float delta);

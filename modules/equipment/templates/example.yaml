@@ -1,9 +1,9 @@
-# 装备规则示例（尚未实现）
+# 铁剑装备规则
 schema_version: 1 # 配置格式版本
 id: equipment.iron_sword # 装备定义唯一标识
-item_definition_id: iron_sword # 对应的物品定义 ID
-slot: main_hand # 装备槽：主手
-modifiers:
-  - attribute: attack # 修正的角色属性
+item_definition_id: iron_sword # 对应背包物品定义
+slot: main_hand # 主手槽位
+modifiers: # 穿戴时应用的属性修正
+  - attribute: attack # 攻击属性
     operation: add # 加法修正
-    value: 8 # 攻击属性增加量
+    value: 8 # 攻击增加量

@@ -1,0 +1,9 @@
+# 钢剑装备规则
+schema_version: 1 # 配置格式版本
+id: equipment.steel_sword # 装备定义唯一标识
+item_definition_id: steel_sword # 对应背包物品定义
+slot: main_hand # 主手槽位
+modifiers: # 穿戴时应用的属性修正
+  - attribute: attack # 攻击属性
+    operation: add # 加法修正
+    value: 15 # 攻击增加量

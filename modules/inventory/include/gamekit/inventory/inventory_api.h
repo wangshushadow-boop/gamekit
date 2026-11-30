@@ -44,5 +44,10 @@ inventory_error inventory_merge(inventory_context* context, inventory_id id, inv
 inventory_error inventory_transfer(inventory_context* context, inventory_id source_id, inventory_id target_id, inventory_item_id item_id, uint32_t quantity, inventory_item_id* out_id);
 #ifdef __cplusplus
 }
+// C++ 组合模块借用现有 Context 的管理器；Context 必须仍然存活。
+namespace gamekit::inventory {
+class InventoryManager;
+InventoryManager* context_manager(::inventory_context* context) noexcept;
+}
 #endif
 #endif

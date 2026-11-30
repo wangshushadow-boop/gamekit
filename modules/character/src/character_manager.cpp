@@ -169,6 +169,21 @@ CharacterError CharacterManager::set_modifier(CharacterId id, Modifier modifier)
     else *it = std::move(modifier);
     return update_modifiers(*s, std::move(modifiers));
 }
+CharacterError CharacterManager::replace_modifiers(CharacterId id, std::string_view source_id,
+                                                   std::span<const Modifier> replacement) {
+    auto* s = find(id);
+    if (!s) return E::invalid_id;
+    if (!valid_identifier(source_id)) return E::invalid_argument;
+    auto modifiers = s->modifiers;
+    std::erase_if(modifiers, [&](const auto& m) { return m.source_id == source_id; });
+    for (const auto& m : replacement) {
+        if (m.source_id != source_id || !valid_modifier(m) ||
+            std::any_of(modifiers.begin(), modifiers.end(), [&](const auto& old) { return key(old) == key(m); }))
+            return E::invalid_argument;
+        modifiers.push_back(m);
+    }
+    return update_modifiers(*s, std::move(modifiers));
+}
 CharacterError CharacterManager::remove_modifiers(CharacterId id, std::string_view source_id) {
     auto* s = find(id);
     if (!s) return E::invalid_id;

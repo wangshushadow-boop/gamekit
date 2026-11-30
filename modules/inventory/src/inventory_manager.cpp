@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <limits>
 #include <utility>
+#include <type_traits>
 
 namespace gamekit::inventory {
 namespace {
@@ -45,6 +46,7 @@ Result<InventoryId> InventoryManager::create(std::uint32_t max_slots, std::uint6
     return {E::none,id};
 }
 InventoryError InventoryManager::destroy(InventoryId id) {
+    if (is_reserved(id)) return E::invalid_argument;
     auto it = inventories_.find(id);
     if (it == inventories_.end()) return E::invalid_inventory;
     if (!it->second.items.empty()) return E::not_empty;
@@ -57,6 +59,7 @@ Result<InventorySnapshot> InventoryManager::get_snapshot(InventoryId id) const {
     return {E::none,it->second};
 }
 InventoryError InventoryManager::add(InventoryId id, std::string_view definition_id, std::uint32_t quantity) {
+    if (is_reserved(id)) return E::invalid_argument;
     if (!quantity) return E::invalid_argument;
     auto it = inventories_.find(id);
     if (it == inventories_.end()) return E::invalid_inventory;
@@ -95,6 +98,7 @@ InventoryError InventoryManager::add(InventoryId id, std::string_view definition
     return E::none;
 }
 InventoryError InventoryManager::remove(InventoryId id, ItemId item_id, std::uint32_t quantity) {
+    if (is_reserved(id)) return E::invalid_argument;
     if (!quantity) return E::invalid_argument;
     auto it = inventories_.find(id);
     if (it == inventories_.end()) return E::invalid_inventory;
@@ -108,6 +112,7 @@ InventoryError InventoryManager::remove(InventoryId id, ItemId item_id, std::uin
     return E::none;
 }
 Result<ItemId> InventoryManager::split(InventoryId id, ItemId item_id, std::uint32_t quantity) {
+    if (is_reserved(id)) return {E::invalid_argument};
     if (!quantity) return {E::invalid_argument};
     auto it = inventories_.find(id);
     if (it == inventories_.end()) return {E::invalid_inventory};
@@ -126,6 +131,7 @@ Result<ItemId> InventoryManager::split(InventoryId id, ItemId item_id, std::uint
     return {E::none,new_id};
 }
 InventoryError InventoryManager::merge(InventoryId id, ItemId source_id, ItemId target_id) {
+    if (is_reserved(id)) return E::invalid_argument;
     if (source_id == target_id) return E::invalid_argument;
     auto it = inventories_.find(id);
     if (it == inventories_.end()) return E::invalid_inventory;
@@ -142,6 +148,7 @@ InventoryError InventoryManager::merge(InventoryId id, ItemId source_id, ItemId 
     return E::none;
 }
 Result<ItemId> InventoryManager::transfer(InventoryId source_id, InventoryId target_id, ItemId item_id, std::uint32_t quantity) {
+    if (is_reserved(source_id) || is_reserved(target_id)) return {E::invalid_argument};
     if (!quantity || source_id == target_id) return {E::invalid_argument};
     auto a = inventories_.find(source_id), b = inventories_.find(target_id);
     if (a == inventories_.end() || b == inventories_.end()) return {E::invalid_inventory};
@@ -163,5 +170,59 @@ Result<ItemId> InventoryManager::transfer(InventoryId source_id, InventoryId tar
     if (!item->quantity) source.items.erase(item);
     if (!whole) ++next_item_id_;
     return {E::none,moved_id};
+}
+
+Result<InventoryId> InventoryManager::create_reserved(std::uint32_t slots, std::uint64_t max_weight_g) {
+    auto r = create(slots,max_weight_g);
+    if (!r) return r;
+    try { reserved_.insert(r.value); }
+    catch (...) { destroy(r.value); throw; }
+    return r;
+}
+InventoryError InventoryManager::destroy_reserved(InventoryId id) {
+    if (!is_reserved(id)) return E::invalid_argument;
+    auto it = inventories_.find(id);
+    if (it == inventories_.end()) return E::invalid_inventory;
+    if (!it->second.items.empty()) return E::not_empty;
+    reserved_.erase(id);
+    inventories_.erase(it);
+    return E::none;
+}
+InventoryError InventoryManager::exchange_items(InventoryId a, InventoryId b, ItemId from_a, ItemId from_b,
+                                               const std::function<bool()>& commit_other) {
+    if (a == b || (!from_a && !from_b) || !commit_other) return E::invalid_argument;
+    auto ia = inventories_.find(a), ib = inventories_.find(b);
+    if (ia == inventories_.end() || ib == inventories_.end()) return E::invalid_inventory;
+    auto next_a = ia->second, next_b = ib->second;
+    ItemInstance item_a{}, item_b{};
+    auto extract = [&](InventorySnapshot& bag, ItemId id, ItemInstance& item) {
+        if (!id) return true;
+        auto it = find_item(bag,id);
+        if (it == bag.items.end()) return false;
+        bag.weight_g -= weight(it->quantity,definitions_.at(it->definition_id).unit_weight_g);
+        item = std::move(*it);
+        bag.items.erase(it);
+        return true;
+    };
+    if (!extract(next_a,from_a,item_a) || !extract(next_b,from_b,item_b)) return E::invalid_item;
+    auto insert = [&](InventorySnapshot& bag, ItemInstance& item) {
+        if (!item.id) return E::none;
+        if (bag.items.size() >= bag.max_slots) return E::slots_full;
+        const auto w = weight(item.quantity,definitions_.at(item.definition_id).unit_weight_g);
+        if (w > bag.max_weight_g - bag.weight_g) return E::weight_limit;
+        bag.items.push_back(std::move(item));
+        bag.weight_g += w;
+        return E::none;
+    };
+    auto e = insert(next_a,item_b);
+    if (e != E::none) return e;
+    e = insert(next_b,item_a);
+    if (e != E::none) return e;
+    // 所有可能失败的分配和容量检查已结束；回调只提交角色属性。
+    static_assert(std::is_nothrow_move_assignable_v<InventorySnapshot>);
+    if (!commit_other()) return E::invalid_argument;
+    ia->second = std::move(next_a);
+    ib->second = std::move(next_b);
+    return E::none;
 }
 }

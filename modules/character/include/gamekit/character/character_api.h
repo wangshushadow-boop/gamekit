@@ -68,5 +68,10 @@ character_error character_set_transform(character_context* context, character_id
 
 #ifdef __cplusplus
 }
+// C++ 组合模块借用现有 Context 的管理器；Context 必须仍然存活。
+namespace gamekit::character {
+class CharacterManager;
+CharacterManager* context_manager(::character_context* context) noexcept;
+}
 #endif
 #endif

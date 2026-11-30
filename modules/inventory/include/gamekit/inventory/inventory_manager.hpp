@@ -1,6 +1,8 @@
 #pragma once
 #include "inventory_types.hpp"
 #include <string_view>
+#include <functional>
+#include <unordered_set>
 #include <unordered_map>
 
 namespace gamekit::inventory {
@@ -17,7 +19,16 @@ public:
     Result<ItemId> split(InventoryId inventory_id, ItemId item_id, std::uint32_t quantity);
     InventoryError merge(InventoryId inventory_id, ItemId source_id, ItemId target_id);
     Result<ItemId> transfer(InventoryId source_id, InventoryId target_id, ItemId item_id, std::uint32_t quantity);
+    // 保留容器仅供组合模块使用，普通增删/转移接口拒绝写入。
+    Result<InventoryId> create_reserved(std::uint32_t max_slots, std::uint64_t max_weight_g);
+    InventoryError destroy_reserved(InventoryId id);
+    bool is_reserved(InventoryId id) const { return reserved_.contains(id); }
+    // 双向交换完整实例，0 表示该方向不移动。先准备两份容器数据，
+    // commit_other 成功后仅执行不抛异常的提交；回调不得重入 InventoryManager。
+    InventoryError exchange_items(InventoryId a, InventoryId b, ItemId from_a, ItemId from_b,
+                                  const std::function<bool()>& commit_other);
 private:
+    std::unordered_set<InventoryId> reserved_;
     std::unordered_map<std::string, ItemDefinition> definitions_;
     std::unordered_map<InventoryId, InventorySnapshot> inventories_;
     InventoryId next_inventory_id_ = 1;

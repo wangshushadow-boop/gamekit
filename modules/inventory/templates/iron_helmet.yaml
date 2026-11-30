@@ -1,0 +1,9 @@
+# 铁盔物品模板
+schema_version: 1 # 配置格式版本
+id: iron_helmet # 物品定义唯一标识
+name: 铁盔 # 显示名称
+category: armor # 防具类别
+max_stack: 1 # 不可堆叠
+unit_weight_g: 1000 # 单件重量，克
+presentation: # 表现层资源
+  asset_id: armor.iron_helmet # 规划中的美术资源 ID

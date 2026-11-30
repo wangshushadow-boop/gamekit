@@ -143,3 +143,9 @@ character_error character_set_transform(character_context* c, character_id id,
     return guard([&] { return code(c->manager.set_transform(id, {x,y,z,yaw_rad})); });
 }
 }
+
+namespace gamekit::character {
+CharacterManager* context_manager(::character_context* context) noexcept {
+    return context ? &context->manager : nullptr;
+}
+}

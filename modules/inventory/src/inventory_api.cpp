@@ -99,3 +99,9 @@ inventory_error inventory_transfer(inventory_context* c,inventory_id source,inve
     return guard([&]{auto r=c->manager.transfer(source,target,item,quantity); if(r)*out=r.value; return code(r.error);});
 }
 }
+
+namespace gamekit::inventory {
+InventoryManager* context_manager(::inventory_context* context) noexcept {
+    return context ? &context->manager : nullptr;
+}
+}

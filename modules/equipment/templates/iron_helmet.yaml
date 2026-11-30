@@ -1,0 +1,9 @@
+# 铁盔装备规则
+schema_version: 1 # 配置格式版本
+id: equipment.iron_helmet # 装备定义唯一标识
+item_definition_id: iron_helmet # 对应背包物品定义
+slot: head # 头部槽位
+modifiers: # 穿戴时应用的属性修正
+  - attribute: defense # 防御属性
+    operation: add # 加法修正
+    value: 5 # 防御增加量
