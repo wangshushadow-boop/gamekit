@@ -1,0 +1,15 @@
+# 弓兵角色模板（P1.1），仅定义角色属性，不包含远程攻击逻辑
+schema_version: 1              # 配置格式版本，当前仅支持 1
+id: archer_basic               # 模板唯一标识，不能重复
+name: 基础弓兵                 # 角色显示名称
+faction: neutral               # 默认阵营，创建实例时可覆盖
+
+attributes:
+  max_health: 75               # 最大生命值，至少为 1；初始生命为满值
+  max_stamina: 100             # 最大体力，非负；初始体力为满值
+  attack: 15                   # 基础攻击属性，非负；伤害由战斗模块计算
+  defense: 2                   # 基础防御属性，非负
+  movement_speed_mps: 4.0      # 基础移动速度，单位米/秒，非负
+
+presentation:
+  asset_id: character.archer_basic # 规划中的美术资源 ID，可省略
