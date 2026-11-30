@@ -1,6 +1,7 @@
 #include "gamekit/character/character_manager.hpp"
 #include "gamekit/character/template_loader.hpp"
 #include <iostream>
+#include <utility>
 
 using namespace gamekit::character;
 int main(int argc, char** argv) {
