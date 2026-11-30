@@ -51,7 +51,7 @@ const sword=new THREE.Group();sword.position.set(-.38,.78,.12);sword.rotation.x=
 const blade=cube(.085,.76,.045,0,.40,0,metal,sword);
 cube(.26,.06,.09,0,.02,0,metal,sword);cube(.07,.19,.07,0,-.10,0,leather,sword);
 helmet.visible=sword.visible=false;
-function resize(){const w=$('scene').clientWidth,h=$('scene').clientHeight;if(w&&h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}}
+function resize(){const w=$('scene').clientWidth,h=$('scene').clientHeight;if(w&&h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(state)render3d();}}
 new ResizeObserver(resize).observe($('scene'));resize();
 function render3d(){
     const c=state.character;
