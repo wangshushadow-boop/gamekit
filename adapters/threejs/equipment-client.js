@@ -27,8 +27,13 @@
             this.bag=i.create(3,10000);
             check(w._equipment_attach(this.context,this.character,this.bag));this.attached=true;
         }
-        add(definition){return this.inventory.add(this.bag,definition,1);}
-        remove(id){return this.inventory.remove(this.bag,id,1);}
+        add(definition,quantity=1){return this.inventory.add(this.bag,definition,quantity);}
+        remove(id,quantity=1){return this.inventory.remove(this.bag,id,quantity);}
+        split(id,quantity){return this.inventory.split(this.bag,id,quantity);}
+        merge(source,target){return this.inventory.merge(this.bag,source,target);}
+        health(delta){return this.wasm._character_apply_health_delta(this.characters,this.character,delta,0);}
+        stamina(delta){return this.wasm._character_apply_stamina_delta(this.characters,this.character,delta);}
+        move(x,y,z,yaw_rad){return this.wasm._character_set_transform(this.characters,this.character,x,y,z,yaw_rad);}
         equip(slot,id){return this.wasm._equipment_equip(this.context,this.character,slot,id);}
         swap(slot,id){return this.wasm._equipment_swap(this.context,this.character,slot,id);}
         unequip(slot){return this.wasm._equipment_unequip(this.context,this.character,slot);}
@@ -39,7 +44,10 @@
                 i.view(ids,8).setBigUint64(0,this.character,true);
                 check(w._character_get_snapshots(this.characters,ids,1,out));
                 const v=i.view(out,80);check(v.getInt32(76,true));
-                return {base_attack:v.getFloat32(32,true),attack:v.getFloat32(52,true),base_defense:v.getFloat32(36,true),defense:v.getFloat32(56,true)};
+                return {id:v.getBigUint64(0,true),x:v.getFloat32(8,true),y:v.getFloat32(12,true),z:v.getFloat32(16,true),yaw_rad:v.getFloat32(20,true),
+                    base_attack:v.getFloat32(32,true),attack:v.getFloat32(52,true),base_defense:v.getFloat32(36,true),defense:v.getFloat32(56,true),
+                    max_health:v.getFloat32(44,true),max_stamina:v.getFloat32(48,true),movement_speed_mps:v.getFloat32(60,true),
+                    health:v.getFloat32(64,true),stamina:v.getFloat32(68,true),alive:v.getUint32(72,true)!==0};
             }));
             const slots=i.withBuffer(72,out=>{
                 check(w._equipment_get_loadout(this.context,this.character,out));

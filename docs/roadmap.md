@@ -36,7 +36,9 @@ P7 是资源库系统化建设阶段，不阻碍此前使用少量授权明确�
 ## 当前任务：P3 Equipment
 
 - [x] 装备规则、穿戴/卸下/换装、统一 C API、控制台及网页集成。
-- [ ] CI 原生、WASM、浏览器及基准验证。
+- [x] 装备原生、WASM、浏览器及基准验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46405778071)）。
+- [x] 三模块综合 3D Demo 代码与浏览器测试。
+- [ ] 综合 Demo CI 验证及人工体验。
 - [ ] 用户本地验收后进入 P4 Combat。
 
 ## 后续集成检查点

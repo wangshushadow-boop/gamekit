@@ -88,6 +88,6 @@ target_link_options(equipment PRIVATE
     "SHELL:--embed-file \"${EQUIPMENT_DIR}/templates/steel_sword.yaml@/equipment/steel_sword.yaml\""
     "SHELL:--embed-file \"${EQUIPMENT_DIR}/templates/iron_helmet.yaml@/equipment/iron_helmet.yaml\""
 )
-foreach(file equipment.html equipment-client.js equipment-page.js)
+foreach(file equipment.html equipment-client.js equipment-page.js demo.html demo-page.js)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${CMAKE_BINARY_DIR}/site/${file}" COPYONLY)
 endforeach()

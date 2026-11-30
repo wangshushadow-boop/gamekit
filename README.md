@@ -4,13 +4,13 @@
 
 ## 范围与当前状态
 
-P1 角色模块已通过 CI 和用户本地测试；P2 背包已通过 CI。现进入 P3 装备模块 v0.1，跨模块集成代码已提交，验收以实际 CI 及用户测试为准。
+P1 角色模块已通过 CI 和用户本地测试；P2 背包已通过 CI。现进入 P3 装备模块 v0.1，原有跨模块集成已通过 CI，新增三模块综合 Demo，等待新场景验收。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
 | [角色](modules/character/README.md) | 属性、状态和生命周期 | CI 与本地测试通过 |
 | [背包](modules/inventory/README.md) | 物品及容器 | CI 通过，待本地验收 |
-| [装备](modules/equipment/README.md) | 装备槽与属性修正 | v0.1 实现，待验收 |
+| [装备](modules/equipment/README.md) | 装备槽与属性修正 | CI 通过，待本地验收 |
 | [战斗](modules/combat/README.md) | 战斗规则、模拟与事件 | 待开发 |
 | [AI](modules/ai/README.md) | 感知、决策、移动意图 | 待开发 |
 | [经济](modules/economy/README.md) | 货币、交易、生产消费 | 待开发 |
@@ -44,7 +44,7 @@ C++20（后续通过各目标工具链验证后考虑 C++23）、CMake 3.20+、U
 ./scripts/run_web.sh
 ```
 
-浏览器访问 http://localhost:8080（角色）、http://localhost:8080/inventory.html（背包）或 http://localhost:8080/equipment.html（装备）。
+**综合 Demo：** http://localhost:8080/demo.html ，同屏操作 3D 角色、背包、装备和属性。独立测试页仍可访问：`/`（角色）、`/inventory.html`（背包）、`/equipment.html`（装备）。
 
 ## 快速验证构建
 

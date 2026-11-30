@@ -46,3 +46,9 @@ python3 -m http.server 8080 --directory build/web/site
 ## 装备集成测试
 
 打开 http://localhost:8080/equipment.html 。三个模块在同一 WASM 中共享 Context；添加铁剑、穿戴、换钢剑、卸下、穿铁盔，查看实时属性与背包归属。背包容量为 3 槽，可测试满槽卸下失败和满槽换装成功。二维装备页不引入额外渲染依赖。
+
+## 三模块综合 Demo
+
+运行 `./scripts/build.sh web` 和 `./scripts/run_web.sh` 后访问 http://localhost:8080/demo.html 。同一页面显示 Three.js 几何体步兵、生命/体力/攻击/防御、7 个装备槽及 3 槽背包；初始物品铁剑、钢剑、铁盔各一件。WASD/方向键或按钮分步移动，穿戴/换装/卸下会同步外观与属性。背包可增删、堆叠、拆分、合并；其他容器转移仍在独立背包测试页验证。
+
+复用 equipment.wasm、InventoryClient 和 EquipmentClient；没有额外 WASM 实例或新增核心接口。坐标、生命、装备、物品状态来自已有 C API；前端负责输入、几何占位模型、标签和排版。移动只提交位姿，不包含碰撞、寻路或战斗。重置会重新加载本地测试会话，不做持久化。综合浏览器测试：`node adapters/threejs/demo-browser-smoke.cjs build/web/deps`（已安装 Playwright/Chromium 且服务器在 8080 运行）。
