@@ -20,7 +20,7 @@ FetchContent_Declare(yaml_cpp
 FetchContent_MakeAvailable(yaml_cpp)
 set(CHARACTER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../modules/character")
 add_executable(character
-    "${CHARACTER_DIR}/bindings/web_demo.cpp"
+    "${CHARACTER_DIR}/src/character_api.cpp"
     "${CHARACTER_DIR}/src/character_manager.cpp"
     "${CHARACTER_DIR}/src/template_loader.cpp"
 )
@@ -34,13 +34,14 @@ target_link_options(character PRIVATE
     "-sEXPORT_NAME=createCharacterModule"
     "-sENVIRONMENT=web,node"
     "-sALLOW_MEMORY_GROWTH=1"
-    "-sEXPORTED_RUNTIME_METHODS=['HEAPF32']"
-    "-sEXPORTED_FUNCTIONS=['_demo_reset','_demo_count','_demo_stride','_demo_read','_demo_health','_demo_modifier','_demo_move']"
+    "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
+    "-sWASM_BIGINT=1"
+    "-sEXPORTED_FUNCTIONS=['_character_create_context','_character_destroy_context','_character_load_template','_character_create','_character_create_batch','_character_destroy','_character_get_count','_character_get_snapshot_stride','_character_get_snapshots','_character_apply_health_delta','_character_apply_stamina_delta','_character_set_modifier','_character_remove_modifiers','_character_set_transform','_malloc','_free']"
     "SHELL:--embed-file \"${CHARACTER_DIR}/templates/example.yaml@/templates/example.yaml\""
     "SHELL:--embed-file \"${CHARACTER_DIR}/templates/archer.yaml@/templates/archer.yaml\""
 )
 # 页面与 WASM 一起部署；不提交编译产物。
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/site")
-foreach(file index.html main.js)
+foreach(file index.html main.js character-client.js)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${CMAKE_BINARY_DIR}/site/${file}" COPYONLY)
 endforeach()

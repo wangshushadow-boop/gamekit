@@ -21,7 +21,7 @@ python3 -m http.server 8080 --directory build/web/site
 
 ## 批量接口
 
-demo_read 一次返回连续 Float32 缓冲区；每行 11 项：id、类型(0 步兵/1 弓兵)、x、y、z、yaw_rad、health、max_health、stamina、attack、alive。JS 立即复制，不保留 WASM 内存视图；缓冲区仅有效至下次读取/重置。ID 限制在当前演示会话内 1–10000，操作使用快照行索引（从 0 起）。此为测试接口，不承诺通用稳定 ABI。
+页面直接调用统一 character_* C API（见 [接口规范](../../modules/character/docs/c-api.md)）。JS 持有 ID 与 80 字节快照缓冲区，每次一次 character_get_snapshots 批量调用，使用 BigInt 表示真实 uint64_t ID。Demo 的重置、布局、选中和颜色属于前端，不进入公共接口。
 
 页面显示创建、读取及复制、实例数据更新耗时和 FPS。实例数据更新时间不是 GPU 渲染耗时。30 次基准只测读取及复制。Node smoke 检查三个规模的字段、属性修正、死亡与位姿，不代替浏览器 WebGL 测试。
 

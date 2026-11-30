@@ -1,11 +1,15 @@
 // Three.js 只负责表现；角色数据来自 C++ 批量快照。
 import * as THREE from './vendor/three.module.js';
+import './character-client.js';
 
 const $ = id => document.getElementById(id);
 const set = (id, value) => { $(id).textContent = value; };
 const ms = n => n.toFixed(3) + ' ms';
-const rowSize = 11;
-let wasm, mesh, data = new Float32Array(), selected = 0, count = 0;
+const rowSize = 80;
+let wasm, client, mesh, data = new DataView(new ArrayBuffer(0)), selected = 0, count = 0;
+const f = (row, offset) => data.getFloat32(row * rowSize + offset, true);
+const u = (row, offset) => data.getUint32(row * rowSize + offset, true);
+const isArcher = row => row >= Math.ceil(count / 2);
 let renderer, camera, scene;
 const dummy = new THREE.Object3D(), color = new THREE.Color();
 function status(message, error = false) {
@@ -14,20 +18,18 @@ function status(message, error = false) {
 }
 function readBatch() {
     const start = performance.now();
-    const pointer = wasm._demo_read();
-    if (!pointer) throw new Error('C++ 批量读取失败');
-    // 每次重新取得 HEAPF32，避免 WASM 内存增长导致旧视图失效。
-    const snapshot = wasm.HEAPF32.slice(pointer / 4, pointer / 4 + count * rowSize);
+    const snapshot = client.read();
     return { snapshot, elapsed: performance.now() - start };
 }
 function details() {
     if (!count) return;
-    const i = selected * rowSize;
+    const i = selected;
     const values = [
-        ['角色 ID', data[i]], ['类型', data[i+1] ? '弓兵' : '步兵'],
-        ['生命值', data[i+6] + ' / ' + data[i+7]], ['体力', data[i+8]],
-        ['攻击', data[i+9]], ['状态', data[i+10] ? '存活' : '死亡'],
-        ['位置 X / Z', data[i+2].toFixed(1) + ' / ' + data[i+4].toFixed(1)]
+        ['角色 ID', data.getBigUint64(i*rowSize,true).toString()],
+        ['类型', isArcher(i) ? '弓兵' : '步兵'],
+        ['生命值', f(i,64) + ' / ' + f(i,44)], ['体力', f(i,68)],
+        ['攻击', f(i,52)], ['状态', u(i,72) ? '存活' : '死亡'],
+        ['位置 X / Z', f(i,8).toFixed(1) + ' / ' + f(i,16).toFixed(1)]
     ];
     $('details').replaceChildren(...values.flatMap(([key,value]) => {
         const dt = document.createElement('dt'), dd = document.createElement('dd');
@@ -43,13 +45,14 @@ function refresh() {
     const start = performance.now();
     let alive = 0;
     for (let i = 0; i < count; i++) {
-        const k = i * rowSize, living = data[k+10] !== 0;
+        if (u(i,76) !== 0) throw new Error('角色快照错误码 ' + u(i,76));
+        const living = u(i,72) !== 0;
         alive += Number(living);
-        dummy.position.set(data[k+2], data[k+3] + (living ? 0.7 : 0.15), data[k+4]);
-        dummy.rotation.set(0, data[k+5], living ? 0 : Math.PI / 2);
+        dummy.position.set(f(i,8), f(i,12) + (living ? 0.7 : 0.15), f(i,16));
+        dummy.rotation.set(0, f(i,20), living ? 0 : Math.PI / 2);
         dummy.scale.set(1, living ? 1 : 0.4, 1);
         dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
-        color.setHex(!living ? 0x718096 : i === selected ? 0x9be8a5 : data[k+1] ? 0xed9a59 : 0x5b9be5);
+        color.setHex(!living ? 0x718096 : i === selected ? 0x9be8a5 : isArcher(i) ? 0xed9a59 : 0x5b9be5);
         mesh.setColorAt(i, color);
     }
     mesh.instanceMatrix.needsUpdate = true;
@@ -61,10 +64,13 @@ function refresh() {
 function reset() {
     const requested = Number($('count').value);
     const start = performance.now();
-    const result = wasm._demo_reset(requested);
-    if (result !== requested) throw new Error('C++ 创建失败: ' + result);
+    const next = new globalThis.CharacterClient(wasm);
+    try { next.createScene(requested); }
+    catch (e) { next.dispose(); throw e; }
+    if (client) client.dispose();
+    client = next;
     set('create_ms', ms(performance.now() - start));
-    count = wasm._demo_count();
+    count = client.count;
     selected = 0; $('selected').value = 1; $('selected').max = count;
     set('bench_ms', '—');
     if (mesh) { scene.remove(mesh); mesh.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); }
@@ -85,7 +91,7 @@ function operation(fn) {
 function safe(fn) { return () => { try { fn(); } catch(e) { status(String(e), true); } }; }
 async function init() {
     wasm = await window.createCharacterModule();
-    if (wasm._demo_stride() !== rowSize) throw new Error('WASM 快照格式不匹配');
+    if (wasm._character_get_snapshot_stride() !== rowSize) throw new Error('WASM 快照格式不匹配');
     scene = new THREE.Scene(); scene.background = new THREE.Color(0x111922);
     renderer = new THREE.WebGLRenderer({antialias:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -106,11 +112,11 @@ async function init() {
         if (!Number.isInteger(value) || value < 1 || value > count) { $('selected').value = selected + 1; return; }
         selected = value - 1; refresh();
     });
-    $('damage').onclick = safe(() => operation(() => wasm._demo_health(selected,-25)));
-    $('heal').onclick = safe(() => operation(() => wasm._demo_health(selected,25)));
-    $('buff').onclick = safe(() => operation(() => wasm._demo_modifier(selected,1)));
-    $('unbuff').onclick = safe(() => operation(() => wasm._demo_modifier(selected,0)));
-    $('move').onclick = safe(() => operation(() => wasm._demo_move(selected,data[selected*rowSize+2]+1,data[selected*rowSize+4])));
+    $('damage').onclick = safe(() => operation(() => client.health(selected,-25)));
+    $('heal').onclick = safe(() => operation(() => client.health(selected,25)));
+    $('buff').onclick = safe(() => operation(() => client.modifier(selected,true)));
+    $('unbuff').onclick = safe(() => operation(() => client.modifier(selected,false)));
+    $('move').onclick = safe(() => operation(() => client.move(selected,f(selected,8)+1,f(selected,12),f(selected,16),f(selected,20))));
     $('bench').onclick = safe(() => {
         const times = Array.from({length:30}, () => readBatch().elapsed).sort((a,b)=>a-b);
         set('bench_ms', ms(times[14]) + ' / ' + ms(times[28]));

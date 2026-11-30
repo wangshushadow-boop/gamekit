@@ -1,38 +1,46 @@
-// Node 中执行真实 WASM，验证 JS -> C++ -> JS，不依赖 WebGL。
+// Node 中使用和浏览器相同的 C API 客户端，执行真实 WASM。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const CharacterClient = require('./character-client.js');
 (async () => {
     const site = path.resolve(process.argv[2] || 'build/web/site');
     const create = require(path.join(site,'character.js'));
     const m = await create({wasmBinary:fs.readFileSync(path.join(site,'character.wasm'))});
-    assert.equal(m._demo_stride(),11);
-    const read = () => {
-        const pointer = m._demo_read();
-        assert.ok(pointer);
-        return m.HEAPF32.slice(pointer/4,pointer/4 + m._demo_count()*11);
-    };
+    assert.equal(m._character_get_snapshot_stride(),80);
     for (const n of [100,1000,10000]) {
-        assert.equal(m._demo_reset(n),n);
-        assert.equal(m._demo_count(),n);
-        let a = read();
-        assert.equal(a.length,n*11);
-        assert.equal(a[0],1); assert.equal(a[6],100); assert.equal(a[9],12);
-        const last = (n-1)*11;
-        assert.equal(a[last],n); assert.equal(a[last+1],1);
-        assert.equal(a[last+6],75); assert.equal(a[last+9],15);
-        assert.equal(m._demo_health(0,-25),0);
-        assert.equal(m._demo_modifier(0,1),0);
-        assert.equal(m._demo_move(0,8,9),0);
-        a = read();
-        assert.equal(a[6],75); assert.equal(a[9],20);
-        assert.equal(a[2],8); assert.equal(a[4],9);
-        assert.equal(m._demo_modifier(0,0),0); assert.equal(read()[9],12);
-        assert.equal(m._demo_health(0,-1000),0);
-        a = read(); assert.equal(a[6],0); assert.equal(a[10],0);
-        assert.notEqual(m._demo_health(0,25),0);
-        assert.notEqual(m._demo_reset(10001),10001);
-        assert.equal(m._demo_count(),n);
-        console.log('WASM smoke passed:',n);
+        const client = new CharacterClient(m);
+        try {
+            client.createScene(n);
+            let a = client.read();
+            assert.equal(a.byteLength,n*80);
+            assert.equal(a.getBigUint64(0,true),1n);
+            assert.equal(a.getFloat32(64,true),100);
+            assert.equal(a.getFloat32(52,true),12);
+            const last = (n-1)*80;
+            assert.equal(a.getBigUint64(last,true),BigInt(n));
+            assert.equal(a.getFloat32(last+64,true),75);
+            assert.equal(a.getFloat32(last+52,true),15);
+            assert.equal(client.health(0,-25),0);
+            assert.equal(client.modifier(0,true),0);
+            assert.equal(client.move(0,8,0,9,0.5),0);
+            a = client.read();
+            assert.equal(a.getFloat32(64,true),75);
+            assert.equal(a.getFloat32(52,true),20);
+            assert.equal(a.getFloat32(8,true),8);
+            assert.equal(a.getFloat32(16,true),9);
+            assert.equal(a.getFloat32(20,true),0.5);
+            assert.equal(client.modifier(0,false),0);
+            assert.equal(client.read().getFloat32(52,true),12);
+            assert.equal(client.health(0,-1000),0);
+            a = client.read();
+            assert.equal(a.getFloat32(64,true),0);
+            assert.equal(a.getUint32(72,true),0);
+            assert.notEqual(client.health(0,25),0);
+            assert.equal(m._character_destroy(client.context,client.id(1)),0);
+            assert.equal(client.read().getInt32(80+76,true),1);
+            assert.equal(m._character_get_count(client.context),BigInt(n-1));
+            console.log('C API WASM smoke passed:',n);
+        } finally { client.dispose(); }
     }
 })().catch(e => {console.error(e); process.exitCode=1;});

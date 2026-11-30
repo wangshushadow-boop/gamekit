@@ -47,4 +47,4 @@ if (definition && manager.register_template(definition.value) == CharacterError:
 }
 ```
 
-CMake 链接目标：`gamekit::character`。尚不提供引擎绑定。
+CMake 链接目标：`gamekit::character`。原生跨语言动态库目标：`gamekit::character_api`。网页和其他引擎共用 [C API](docs/c-api.md)。Unity/Godot/Unreal 专属绑定尚未实现。
