@@ -37,11 +37,17 @@ int main(int argc, char** argv) {
     };
     check_yaml(valid, true);
     check_yaml(valid + "unknown: 1\n", false);
+    check_yaml(valid + "faction: null\n", false);
+    check_yaml(valid + "faction: true\n", false);
+    check_yaml(valid + "faction: \"true\"\n", true);
     check_yaml(valid + "id: duplicate\n", false);
     check_yaml(valid + "---\nid: second\n", false);
     check_yaml("schema_version: 1\nid: test\nname: Test\n", false);
     auto changed = valid;
     changed.replace(changed.find("max_health: 100"), 15, "max_health: -1");
+    check_yaml(changed, false);
+    changed = valid;
+    changed.replace(changed.find("attack: 12"), 10, "attack: \"12\"");
     check_yaml(changed, false);
     changed = valid;
     changed.replace(changed.find("attack: 12"), 10, "attack: .nan");
