@@ -34,6 +34,7 @@ target_link_options(character PRIVATE
     "-sEXPORT_NAME=createCharacterModule"
     "-sENVIRONMENT=web,node"
     "-sALLOW_MEMORY_GROWTH=1"
+    "-sEXPORTED_RUNTIME_METHODS=['HEAPF32']"
     "-sEXPORTED_FUNCTIONS=['_demo_reset','_demo_count','_demo_stride','_demo_read','_demo_health','_demo_modifier','_demo_move']"
     "SHELL:--embed-file \"${CHARACTER_DIR}/templates/example.yaml@/templates/example.yaml\""
     "SHELL:--embed-file \"${CHARACTER_DIR}/templates/archer.yaml@/templates/archer.yaml\""
