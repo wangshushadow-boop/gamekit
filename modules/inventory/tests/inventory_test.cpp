@@ -1,0 +1,75 @@
+#include "gamekit/inventory/inventory_manager.hpp"
+#include <cstdlib>
+#include <iostream>
+#include <random>
+#include <set>
+#include <limits>
+using namespace gamekit::inventory;
+#define CHECK(x) do { if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n'; std::exit(1);} } while(false)
+using E=InventoryError;
+int main(){
+    InventoryManager m;
+    ItemDefinition bread{1,"bread","面包","food",20,200,{}};
+    ItemDefinition sword{1,"iron_sword","铁剑","weapon",1,1500,{}};
+    CHECK(m.register_template(bread)==E::none);
+    CHECK(m.register_template(sword)==E::none);
+    CHECK(m.register_template(bread)==E::duplicate_definition);
+    CHECK(!m.create(0,100));
+    auto a=m.create(4,10000).value,b=m.create(4,2000).value;
+    CHECK(m.add(a,"bread",25)==E::none);
+    auto s=m.get_snapshot(a).value;
+    CHECK(s.items.size()==2 && s.items[0].quantity==20 && s.items[1].quantity==5 && s.weight_g==5000);
+    auto id=s.items[0].id, other=s.items[1].id;
+    CHECK(m.add(a,"missing",1)==E::unknown_definition);
+    CHECK(m.add(a,"bread",0)==E::invalid_argument);
+    CHECK(m.add(a,"iron_sword",3)==E::slots_full);
+    CHECK(m.add(a,"bread",100)==E::weight_limit);
+    CHECK(m.get_snapshot(a).value.weight_g==5000 && m.get_snapshot(a).value.items.size()==2);
+    auto split=m.split(a,id,4); CHECK(split);
+    CHECK(m.merge(a,split.value,other)==E::none);
+    CHECK(m.get_snapshot(a).value.items[1].quantity==9);
+    CHECK(m.transfer(a,b,id,11).error==E::weight_limit);
+    CHECK(m.get_snapshot(a).value.items[0].quantity==16 && m.get_snapshot(b).value.items.empty());
+    auto part=m.transfer(a,b,id,6); CHECK(part && part.value!=id);
+    CHECK(m.transfer(a,b,id,5).error==E::weight_limit);
+    CHECK(m.remove(b,part.value,6)==E::none);
+    auto whole=m.transfer(a,b,other,9); CHECK(whole && whole.value==other);
+    CHECK(m.remove(a,other,1)==E::invalid_item);
+    CHECK(m.destroy(b)==E::not_empty);
+    CHECK(m.remove(b,other,10)==E::insufficient_quantity);
+    CHECK(m.remove(b,other,9)==E::none && m.destroy(b)==E::none);
+    CHECK(!m.get_snapshot(b));
+    CHECK(m.get_snapshot(a).value.weight_g==2000);
+    CHECK(m.add(a,"iron_sword",1)==E::none);
+    auto item=m.get_snapshot(a).value.items.back().id;
+    CHECK(m.merge(a,id,item)==E::incompatible_items);
+    CHECK(m.split(a,item,1).error==E::insufficient_quantity);
+    auto c=m.create(1,10000).value;
+    CHECK(m.transfer(a,c,item,1).value==item);
+    CHECK(m.transfer(a,c,id,1).error==E::slots_full);
+    // 固定随机种子验证拆分、合并与转移不增发物品。
+    auto x=m.create(64,100000).value,y=m.create(64,100000).value;
+    CHECK(m.add(x,"bread",100)==E::none);
+    std::mt19937 rng(42);
+    for(int step=0;step<2000;++step){
+        auto from=(rng()%2)?x:y,to=from==x?y:x;
+        auto snapshot=m.get_snapshot(from).value;
+        if(!snapshot.items.empty()){
+            auto i=snapshot.items[rng()%snapshot.items.size()];
+            auto q=1+rng()%i.quantity;
+            switch(rng()%3){
+                case 0: m.transfer(from,to,i.id,q);break;
+                case 1: m.split(from,i.id,q);break;
+                case 2: m.merge(from,i.id,snapshot.items[rng()%snapshot.items.size()].id);break;
+            }
+        }
+        std::set<ItemId> ids;std::uint64_t total=0;
+        for(auto bag:{x,y}){
+            auto state=m.get_snapshot(bag).value;std::uint64_t local=0;
+            for(auto i:state.items){CHECK(i.quantity>0 && i.quantity<=20 && ids.insert(i.id).second);local+=i.quantity;}
+            CHECK(state.weight_g==local*200 && state.items.size()<=state.max_slots);total+=local;
+        }
+        CHECK(total==100);
+    }
+    std::cout<<"inventory core passed\n";
+}

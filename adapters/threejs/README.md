@@ -38,3 +38,7 @@ python3 -m http.server 8080 --directory build/web/site
 ## GitHub Actions / Pages
 
 工作流会编译原生库、运行 CTest、构建 WASM、运行 Node smoke 和无头 Chromium 页面测试，产物为 gamekit-web。若要公开网页，在 Settings → Pages → Build and deployment → Source 选择 GitHub Actions，然后在 Actions 手动运行 Character web demo 并勾选 deploy_pages。部署成功后地址为 https://wangshushadow-boop.github.io/gamekit/ 。首次配置前该地址不保证可用。
+
+## 背包测试
+
+同一个静态测试站点提供 inventory.html，独立 C++/WASM 背包模块。运行 `./scripts/build.sh web` 与 `./scripts/run_web.sh` 即可验证。页面使用普通 HTML 网格显示物品，不为二维背包额外引入 3D 渲染；角色页面保持原有 Three.js 渲染。

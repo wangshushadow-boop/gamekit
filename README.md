@@ -4,12 +4,12 @@
 
 ## 范围与当前状态
 
-当前为 **P1 角色模块 v0.1 验证通过**；Linux 原生 CTest、WASM 和 Three.js 浏览器测试均通过。尚待人工验收和版本发布。其余业务模块尚未实现。开发顺序：角色 → 背包 → 装备 → 战斗 → AI → 经济 → 美术资源系统化。
+P1 角色模块已通过 CI 和用户本地测试，现进入 P2 背包模块 v0.1。背包实现已提交，验收以实际 CI 及用户测试为准。其余模块未实现。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
-| [角色](modules/character/README.md) | 属性、状态和生命周期 | 自动测试通过，待人工验收 |
-| [背包](modules/inventory/README.md) | 物品及容器 | 待开发 |
+| [角色](modules/character/README.md) | 属性、状态和生命周期 | CI 与本地测试通过 |
+| [背包](modules/inventory/README.md) | 物品及容器 | v0.1 实现，待验收 |
 | [装备](modules/equipment/README.md) | 装备槽与属性修正 | 待开发 |
 | [战斗](modules/combat/README.md) | 战斗规则、模拟与事件 | 待开发 |
 | [AI](modules/ai/README.md) | 感知、决策、移动意图 | 待开发 |
@@ -35,6 +35,16 @@ game-kit/
 ## 技术基线
 
 C++20（后续通过各目标工具链验证后考虑 C++23）、CMake 3.20+、UTF-8 YAML 游戏配置（字段须有中文注释）、GLB/glTF 美术资源。已实现角色模块 C ABI / Emscripten WASM 接口。暂不强制 ECS、物理引擎、线程框架、网络框架或依赖管理器。
+
+## 一键构建（Ubuntu / Debian）
+
+```bash
+./scripts/setup.sh --web  # 已有环境可跳过；Node.js/npm 需另行安装
+./scripts/build.sh all
+./scripts/run_web.sh
+```
+
+浏览器访问 http://localhost:8080（角色）或 http://localhost:8080/inventory.html（背包）。
 
 ## 快速验证构建
 

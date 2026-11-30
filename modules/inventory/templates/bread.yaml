@@ -1,0 +1,9 @@
+# 面包物品模板
+schema_version: 1 # 配置格式版本
+id: bread # 物品定义唯一标识
+name: 面包 # 显示名称
+category: food # 物品类别：食物
+max_stack: 20 # 单堆最大数量
+unit_weight_g: 200 # 单件重量，单位克
+presentation: # 表现层资源
+  asset_id: item.bread # 美术资源 ID（占位）

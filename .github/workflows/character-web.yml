@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'modules/character/**'
+      - 'modules/inventory/**'
+      - 'scripts/**'
       - 'adapters/threejs/**'
       - 'CMakeLists.txt'
       - '.github/workflows/character-web.yml'
@@ -27,6 +29,13 @@ jobs:
           cmake --preset dev
           cmake --build --preset dev -j2
           ctest --preset dev
+      - name: Inventory benchmark
+        run: |
+          cmake --preset release
+          cmake --build --preset release --target inventory_benchmark -j2
+          lscpu | grep -E 'Model name|Architecture' || true
+          g++ --version
+          /usr/bin/time -v ./build/release/modules/inventory/inventory_benchmark
       - name: Install Emscripten
         run: |
           git clone --depth 1 --branch 4.0.15 https://github.com/emscripten-core/emsdk.git /tmp/emsdk
@@ -38,6 +47,7 @@ jobs:
           emcmake cmake -S adapters/threejs -B build/web -DCMAKE_BUILD_TYPE=Release
           cmake --build build/web -j2
           node adapters/threejs/smoke.cjs build/web/site
+          node adapters/threejs/inventory-smoke.cjs build/web/site
       - name: Bundle Three.js
         run: |
           npm install --prefix build/web/deps --no-save --no-package-lock three@0.170.0 playwright@1.51.1
@@ -49,6 +59,7 @@ jobs:
           build/web/deps/node_modules/.bin/playwright install --with-deps chromium
           python3 -m http.server 8080 --bind 127.0.0.1 --directory build/web/site > /tmp/gamekit-http.log 2>&1 &
           node adapters/threejs/browser-smoke.cjs build/web/deps
+          node adapters/threejs/inventory-browser-smoke.cjs build/web/deps
       - uses: actions/upload-artifact@v4
         with:
           name: gamekit-web

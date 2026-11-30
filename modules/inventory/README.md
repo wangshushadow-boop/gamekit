@@ -1,17 +1,18 @@
 # 背包模块 / Inventory
 
-阶段：P2；状态：待开发。当前只有目录、设计草案、示例 YAML 与 CMake 占位目标 `gamekit::inventory`，没有业务实现。
+v0.1：物品定义、堆叠、拆分、合并、容量、重量、跨容器转移；不依赖角色或装备。
 
-依赖边界：无角色或装备依赖；拥有物品定义、实例及归属。
+- [设计与接口](docs/design.md)
+- [C API](include/gamekit/inventory/inventory_api.h)
+- [铁剑](templates/example.yaml) / [面包](templates/bread.yaml)
 
-## 入口
+在仓库根目录运行：
 
-- [模块设计与验收](docs/design.md)
-- [示例模板](templates/example.yaml)（字段尚未冻结，当前没有加载器）
-- [模块 AI 开发规则](AGENTS.md)
+```bash
+./scripts/build.sh native
+./build/dev/modules/inventory/inventory_demo modules/inventory/templates
+./scripts/build.sh web
+./scripts/run_web.sh
+```
 
-## 目录
-
-`include/` 公开接口，`src/` 实现，`templates/` YAML，`bindings/` C ABI/WASM，`tests/` 单元及集成测试，`benchmarks/` 性能基准，`demo/` 独立演示，`docs/` 设计文档。
-
-开发时遵循根目录 [开发规范](../../docs/development.md) 与 [完成验收](../../docs/definition-of-done.md)。
+打开 http://localhost:8080/inventory.html 进行网页验证。原生测试、WASM 及浏览器验证以 CI 结果为准。尚不支持持久化和装备联动。

@@ -1,26 +1,23 @@
-# 背包模块基础设计
+# 背包模块 v0.1
 
-阶段：P2（待开发）；以下为设计草案，不代表 API 已实现。
+独立管理物品定义、实例及容器归属，不依赖角色或装备。配置字段与 C++ 同名，YAML UTF-8 中文注释。
 
-依赖：无角色或装备依赖；拥有物品定义、实例及归属。
+- ItemDefinition：schema_version、id、name、category、max_stack、unit_weight_g、presentation.asset_id。ID 等标识最多 63 个 ASCII 字符；整数重量以克计，max_stack > 0。
+- ItemInstance：uint64_t id、definition_id、quantity；一个实例只属于一个容器；同一 Context 内 ID 不复用。
+- InventorySnapshot：id、max_slots、max_weight_g、weight_g、items。每个堆占一个槽；重量上限允许为 0（只能装零重量物品）。初期 vector 存物品，unordered_map 管容器和定义，不引入 ECS。
 
-## MVP 范围
+| 操作 | 规则 |
+| --- | --- |
+| create / destroy | 创建容器；仅空容器允许销毁 |
+| add | 同定义自动填充现有堆，再创建新堆；容量或重量不足时全部拒绝 |
+| remove | 精确移除数量，清空时删除实例 |
+| split | 拆出新堆，必须留有源堆剩余数量和空槽 |
+| merge | 同定义合并，超过最大堆叠的数量保留在源堆 |
+| transfer | 目标须有空槽，完整转移保持原 ID，部分转移生成新 ID；不自动合并 |
+| get_snapshot | 值拷贝，不暴露内部存储 |
 
-物品定义/实例，容器创建和删除，物品增删、堆叠、拆分、合并、转移，容量和重量限制，状态保存与恢复。
+明确创建与消耗物品由调用者授权，转移、拆分、合并不得增发。业务失败无副作用，C++ 分配异常由 C API 捕获。重量以 uint64_t 校验上限，数量使用 uint32_t。初期串行调用。
 
-## 数据与接口草案
+统一 C API 使用 opaque context、64 位 ID、显式错误码及调用者分配的缓冲区。inventory_info 为 32 字节；inventory_item_snapshot 为 88 字节（id 0、quantity 8、max_stack 12、unit_weight_g 16、reserved 20、definition_id 24）。调用者先 get_info 再 get_items，缓冲区不足不写入。文本 UTF-8，definition_id 固定 64 字节含 NUL。WebAssembly 使用 BigInt、DataView；原生 C API 与 WASM 共用实现。
 
-`ItemDefinition` 保存类型、最大堆叠和单位重量；`ItemInstance` 保存 ID、定义 ID、数量及必要实例元数据；`Container` 保存容量、重量上限与物品归属。可装备物品通过非堆叠实例表示。装备槽亦可引用受管理的特殊容器，具体方案在 P3 固化。
-
-建议操作：`add`、`remove`、`split`、`merge`、`transfer`、`snapshot`、`restore`。重量使用整数克以避免累加误差；数量和重量运算检查溢出。
-
-状态不变量：每件实例只有一个所有者；数量不为负且不超过堆叠限制；同一物品不可重复归属；转移失败不得改变任一容器；禁止无授权增发物品。持久化包含版本和定义 ID，不直接保存指针。
-
-## 验收
-
-- 合法堆叠、拆分和跨容器转移；容量满、重量超限、未知 ID 等失败不改变状态。
-- 保存后恢复，实例归属和数量一致。
-- 随机序列操作验证物品总量守恒（排除明确的创建、消耗操作）。
-- 控制台 Demo 展示两个背包交互；测量不同容器及物品数量的操作成本。
-
-不在 MVP：UI、拖拽、联机交易、复杂背包网格、多层嵌套容器。
+持久化、装备槽、复杂网格、物品随机属性、联机交易不在本版；原设计中的保存恢复推迟到背包规则稳定后。控制台及网页分别验证两容器操作；随机固定种子测试总量守恒，基准测量 100 / 1000 / 10000 对容器的组合操作。

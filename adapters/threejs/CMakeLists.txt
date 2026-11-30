@@ -45,3 +45,21 @@ file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/site")
 foreach(file index.html main.js character-client.js)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${CMAKE_BINARY_DIR}/site/${file}" COPYONLY)
 endforeach()
+
+# 背包使用同一 SDK、独立 WASM 模块，不依赖角色模块。
+set(INVENTORY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../modules/inventory")
+add_executable(inventory "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp" "${INVENTORY_DIR}/src/inventory_api.cpp")
+target_include_directories(inventory PRIVATE "${INVENTORY_DIR}/include")
+target_link_libraries(inventory PRIVATE yaml-cpp::yaml-cpp)
+set_target_properties(inventory PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/site")
+target_link_options(inventory PRIVATE
+    --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createInventoryModule"
+    "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
+    "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
+    "-sEXPORTED_FUNCTIONS=['_inventory_create_context','_inventory_destroy_context','_inventory_load_template','_inventory_create','_inventory_destroy','_inventory_get_info','_inventory_get_item_stride','_inventory_get_items','_inventory_add','_inventory_remove','_inventory_split','_inventory_merge','_inventory_transfer','_malloc','_free']"
+    "SHELL:--embed-file \"${INVENTORY_DIR}/templates/example.yaml@/templates/example.yaml\""
+    "SHELL:--embed-file \"${INVENTORY_DIR}/templates/bread.yaml@/templates/bread.yaml\""
+)
+foreach(file inventory.html inventory-client.js inventory-page.js)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${CMAKE_BINARY_DIR}/site/${file}" COPYONLY)
+endforeach()

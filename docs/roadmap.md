@@ -15,7 +15,7 @@
 
 P7 是资源库系统化建设阶段，不阻碍此前使用少量授权明确的占位资源。Three.js 演示可在 P1 或 P4 结束后按实际需求加入，不独立扩建完整渲染框架。
 
-## 当前任务：P1 Character
+## P1 Character
 
 - [x] 完成角色模块 v0.1 设计基线，确定 ID、属性、生命周期语义和所有权；见 [设计](../modules/character/docs/design.md)。
 - [x] 落地最小 C++ 公共接口和核心测试。
@@ -24,7 +24,14 @@ P7 是资源库系统化建设阶段，不阻碍此前使用少量授权明确�
 - [x] 实现控制台 Demo，不依赖任何引擎；测试通过。
 - [x] 完成 100 / 1,000 / 10,000 角色基准及峰值进程内存记录，见 [测试记录](../modules/character/docs/verification.md)。
 - [x] 完成统一 C API、Linux CMake/CTest、WASM 与 Three.js 浏览器验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705)）。
-- [ ] 人工体验网页 Demo，审核后发布 character-v0.1.0；再进入 P2 Inventory。
+- [x] 用户已确认本地测试成功；验收基线为提交 `7daa6558a16e8705c08e0f14171f4902ced72d74`。
+- [ ] 创建 Git Tag `character-v0.1.0`（GitHub 接口未提供创建标签能力，本地执行 `git tag character-v0.1.0 7daa6558a16e8705c08e0f14171f4902ced72d74 && git push origin character-v0.1.0`）。
+
+## 当前任务：P2 Inventory
+
+- [x] v0.1 设计、YAML、C++、C API、控制台和网页代码。
+- [ ] CI 原生、WASM、浏览器及基准验证。
+- [ ] 用户本地验收后发布版本；再进入 P3 Equipment。
 
 ## 后续集成检查点
 

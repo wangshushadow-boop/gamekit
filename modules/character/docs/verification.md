@@ -44,4 +44,4 @@ g++ -std=c++20 -O3 -DNDEBUG -Wall -Wextra -Wpedantic -Iinclude src/character_man
 
 WASM 测试覆盖真实 uint64_t ID、生命值、死亡、属性修正、位姿、销毁后的无效 ID；浏览器测试验证页面加载、交互及批量读取。该结果不是实际游戏 FPS 或性能承诺，前面的性能表仍为原生核心基线，不等同于 WASM 测量。
 
-[下载已测试的网页产物](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705/artifacts/15365514051)。产物可能按 GitHub 保留策略过期，可从后续成功的 CI 下载新版本。当前 Pages 部署未运行，Windows/macOS、Unity、Unreal、Godot 及真实设备 GPU 尚未验证。正式发布待人工验收。
+[下载已测试的网页产物](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705/artifacts/15365514051)。产物可能按 GitHub 保留策略过期，可从后续成功的 CI 下载新版本。当前 Pages 部署未运行，Windows/macOS、Unity、Unreal、Godot 及真实设备 GPU 尚未验证。用户已确认本地测试成功（未提供机器配置和具体日志，不补写未经核实的数据）。验收代码基线：`7daa6558a16e8705c08e0f14171f4902ced72d74`；正式 Git Tag 待创建。
