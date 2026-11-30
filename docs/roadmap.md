@@ -20,10 +20,11 @@ P7 是资源库系统化建设阶段，不阻碍此前使用少量授权明确�
 - [x] 完成角色模块 v0.1 设计基线，确定 ID、属性、生命周期语义和所有权；见 [设计](../modules/character/docs/design.md)。
 - [x] 落地最小 C++ 公共接口和核心测试。
 - [x] 实现创建、查询、销毁、属性修正、生命值和状态更新；核心测试通过。
-- [x] 接入 YAML 解析与配置校验，并添加测试；C++ YAML 测试待依赖安装后运行。
-- [x] 实现控制台 Demo，不依赖任何引擎；待实际运行。
+- [x] 接入 YAML 解析与配置校验，并添加测试；C++ YAML 测试通过。
+- [x] 实现控制台 Demo，不依赖任何引擎；测试通过。
 - [x] 完成 100 / 1,000 / 10,000 角色基准及峰值进程内存记录，见 [测试记录](../modules/character/docs/verification.md)。
-- [ ] 安装 yaml-cpp 后完成完整 CMake/CTest 验证，审核后发布 character-v0.1.0。
+- [x] 完成统一 C API、Linux CMake/CTest、WASM 与 Three.js 浏览器验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705)）。
+- [ ] 人工体验网页 Demo，审核后发布 character-v0.1.0；再进入 P2 Inventory。
 
 ## 后续集成检查点
 

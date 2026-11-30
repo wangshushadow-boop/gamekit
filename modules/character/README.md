@@ -26,7 +26,7 @@ cmake --build --preset release
 ./build/release/modules/character/character_benchmark
 ```
 
-原生核心测试、ASan/UBSan 和基准已通过；完整 CMake/CTest（含 YAML、Demo）待安装依赖后验证。
+原生核心测试、ASan/UBSan 和基准已通过；Linux CI 的 4 项 CTest、WASM 和 Three.js 浏览器测试均通过。详见 [验证记录](docs/verification.md)。
 
 ## 使用示例
 

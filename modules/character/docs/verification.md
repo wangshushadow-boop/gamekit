@@ -31,6 +31,17 @@ g++ -std=c++20 -O3 -DNDEBUG -Wall -Wextra -Wpedantic -Iinclude src/character_man
 
 整个基准进程峰值 RSS：5,496 KiB，包含程序/运行库及各规模采样，不能据此直接计算单角色内存。没有证据表明当前核心需要 ECS 或多线程。
 
-## 待验证
+## 跨语言集成验证（2026-11-30）
 
-容器没有 yaml-cpp 开发包，且无法联网安装；因此完整 CMake 构建、C++ YAML 加载器测试及控制台 Demo 尚未执行。安装 yaml-cpp 0.7+ 后按 README 运行 CMake/CTest，确认通过后再验收。未测试其他平台或 WASM。
+[GitHub Actions 运行](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705)，提交 `3db96bb85204`，Ubuntu 24.04、Emscripten 4.0.15、Three.js 0.170.0、Playwright 1.51.1 Chromium。构建及测试全部成功。
+
+| 测试 | 结果 |
+| --- | --- |
+| 原生 CMake/CTest | 4/4 通过：character.c_api、character.core、character.yaml、character.demo |
+| Node WASM smoke | 100 / 1000 / 10000 角色均通过 |
+| Chromium WebGL smoke | 100 / 1000 / 10000 角色均通过 |
+| gamekit-web 构建产物 | 上传成功（1,727,796 字节） |
+
+WASM 测试覆盖真实 uint64_t ID、生命值、死亡、属性修正、位姿、销毁后的无效 ID；浏览器测试验证页面加载、交互及批量读取。该结果不是实际游戏 FPS 或性能承诺，前面的性能表仍为原生核心基线，不等同于 WASM 测量。
+
+[下载已测试的网页产物](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705/artifacts/15365514051)。产物可能按 GitHub 保留策略过期，可从后续成功的 CI 下载新版本。当前 Pages 部署未运行，Windows/macOS、Unity、Unreal、Godot 及真实设备 GPU 尚未验证。正式发布待人工验收。

@@ -2,6 +2,16 @@
 
 C++ 核心通过 Emscripten 编译成 WASM，真实 YAML 模板内嵌在 WASM 中。Three.js 仅负责占位方块渲染、输入及性能展示，不重写业务逻辑。暂不接入美术模型、AI、战斗或服务端。
 
+## 直接体验（无需编译）
+
+[下载已通过 CI 测试的 gamekit-web](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705/artifacts/15365514051)（GitHub 登录后下载，产物有保留期限），解压到独立目录，在包含 index.html 的目录执行：
+
+```bash
+python3 -m http.server 8080
+```
+
+浏览器打开 http://localhost:8080 。[验证结果](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705)：Linux CTest 4/4、WASM 及 Chromium 浏览器三种角色规模测试通过。Pages 尚未部署。
+
 ## 本地运行
 
 安装并激活 Emscripten SDK（CI 固定使用 4.0.15），另需 CMake、Git、Node.js/npm、Python 3。仓库根目录运行：
