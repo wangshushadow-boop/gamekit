@@ -1,8 +1,9 @@
-schema_version: 1
-id: iron_sword
-name: 铁剑
-category: weapon
-max_stack: 1
-unit_weight_g: 1500 # 克
+# 物品定义示例（尚未实现）
+schema_version: 1 # 配置格式版本
+id: iron_sword # 物品定义唯一标识
+name: 铁剑 # 显示名称
+category: weapon # 物品类别：武器
+max_stack: 1 # 单堆最大数量
+unit_weight_g: 1500 # 单件重量，单位克
 presentation:
-  asset_id: weapon.iron_sword
+  asset_id: weapon.iron_sword # 美术资源 ID
