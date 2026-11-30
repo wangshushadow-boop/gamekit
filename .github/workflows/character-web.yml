@@ -1,0 +1,68 @@
+name: Character web demo
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'modules/character/**'
+      - 'adapters/threejs/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/character-web.yml'
+  workflow_dispatch:
+    inputs:
+      deploy_pages:
+        description: '部署到 GitHub Pages（先在仓库设置中启用）'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native CTest
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libyaml-cpp-dev
+          cmake --preset dev
+          cmake --build --preset dev -j2
+          ctest --preset dev
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 --branch 4.0.15 https://github.com/emscripten-core/emsdk.git /tmp/emsdk
+          /tmp/emsdk/emsdk install 4.0.15
+          /tmp/emsdk/emsdk activate 4.0.15
+      - name: Build WebAssembly and smoke test
+        run: |
+          source /tmp/emsdk/emsdk_env.sh
+          emcmake cmake -S adapters/threejs -B build/web -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/web -j2
+          node adapters/threejs/smoke.cjs build/web/site
+      - name: Bundle Three.js
+        run: |
+          npm install --prefix build/web/deps --no-save --no-package-lock three@0.170.0
+          mkdir -p build/web/site/vendor
+          cp build/web/deps/node_modules/three/build/three.module.js build/web/site/vendor/
+          cp build/web/deps/node_modules/three/LICENSE build/web/site/vendor/three-LICENSE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gamekit-web
+          path: build/web/site
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_pages
+        with:
+          path: build/web/site
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_pages
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

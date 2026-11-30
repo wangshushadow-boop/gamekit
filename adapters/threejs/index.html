@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Kit · 角色测试</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111922;color:#e4ebf0;font:14px system-ui,sans-serif}header,aside{padding:18px}header{border-bottom:1px solid #344151;display:flex;gap:16px;align-items:center;flex-wrap:wrap}h1{font-size:18px;margin:0}small{color:#a2b2c3}main{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:calc(100vh - 68px)}#scene{min-height:480px;position:relative;overflow:hidden}canvas{display:block;width:100%;height:100%}aside{background:#19232e;border-left:1px solid #344151}h2{font-size:14px;margin:18px 0 10px}label{display:block;margin:10px 0;color:#a2b2c3}select,input,button{font:inherit;color:inherit;background:#263646;border:1px solid #455b70;border-radius:5px;padding:8px}input,select{width:100%}button{cursor:pointer;margin:3px 3px 3px 0}button:disabled{opacity:.45;cursor:default}button:hover:not(:disabled){background:#38536b}dl{display:grid;grid-template-columns:1fr auto;gap:8px;margin:10px 0}dt{color:#a2b2c3}dd{margin:0;font-variant-numeric:tabular-nums}#status{white-space:pre-wrap;overflow-wrap:anywhere;color:#a2d6bb}#status.error{color:#ffb3a4}.legend{display:flex;gap:14px;flex-wrap:wrap;color:#a2b2c3}.blue{color:#72aafa}.orange{color:#f0a46a}.gray{color:#8995a0}@media(max-width:760px){main{grid-template-columns:1fr}#scene{height:55vh;min-height:300px}aside{border-left:0}}
+</style>
+</head>
+<body>
+<header><h1>Game Kit / Character</h1><small>C++20 · WebAssembly · Three.js</small><div class="legend"><span class="blue">■ 步兵</span><span class="orange">■ 弓兵</span><span class="gray">■ 死亡</span></div></header>
+<main>
+<div id="scene" aria-label="角色三维场景"></div>
+<aside>
+<fieldset id="controls" disabled style="border:0;padding:0;margin:0">
+<label for="count">角色数量</label><select id="count"><option>100</option><option>1000</option><option>10000</option></select>
+<button id="reset">创建 / 重置</button><button id="bench">批量读取 30 次</button>
+<h2>性能（浏览器实测）</h2><dl><dt>角色总数</dt><dd id="total">—</dd><dt>存活</dt><dd id="alive">—</dd><dt>创建耗时</dt><dd id="create_ms">—</dd><dt>WASM 读取及复制</dt><dd id="read_ms">—</dd><dt>实例数据更新</dt><dd id="render_ms">—</dd><dt>帧间隔 FPS</dt><dd id="fps">—</dd><dt>快照大小</dt><dd id="bytes">—</dd><dt>30 次 P50 / P95</dt><dd id="bench_ms">—</dd></dl>
+<h2>角色操作</h2><small>点击场景角色，或输入快照行号（从 1 开始）。</small>
+<label for="selected">角色行号</label><input id="selected" type="number" min="1" value="1">
+<dl id="details"></dl>
+<button id="damage">扣血 25</button><button id="heal">回血 25</button><button id="buff">攻击 +8</button><button id="unbuff">移除加成</button><button id="move">向右移动</button>
+</fieldset>
+<p id="status" role="status">正在加载 WASM…</p>
+<small>角色逻辑由 C++ 执行；方块仅用于可视化。不包含 AI、战斗、物理及网络。</small>
+</aside>
+</main>
+<script src="./character.js"></script>
+<script type="module" src="./main.js"></script>
+</body></html>
