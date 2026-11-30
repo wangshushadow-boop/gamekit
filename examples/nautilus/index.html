@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nautilus · 螺屿</title><link rel="stylesheet" href="style.css"></head>
+<body><canvas aria-label="第三人称小星球"></canvas>
+<header><div><h1>Nautilus<span>螺屿</span></h1><p>我的小星球</p></div><output id="stats">正在着陆…</output></header>
+<footer><p id="message" role="status">正在载入星球</p><div class="controls">
+<div class="pad" aria-label="移动"><button data-key="w">↑</button><button data-key="a">↶</button><button data-key="s">↓</button><button data-key="d">↷</button></div>
+<div class="actions"><button id="interact">采摘 / 喂食 <kbd>E</kbd></button><button id="plant">种植 <kbd>R</kbd></button>
+<button data-key="shift">按住冲刺 <kbd>Shift</kbd></button><button id="jump">跳跃 <kbd>空格</kbd></button><button data-key="control">按住蹲下 <kbd>Ctrl</kbd></button>
+<button id="attack">挥工具 <kbd>左键</kbd></button><button data-key="g">按住防御 <kbd>G</kbd></button></div></div>
+<small>W / S 前进后退 · A / D 转向 · 右键按住环视 / 单指拖动 · 滚轮缩放 · 本机自动存档</small></footer>
+<script src="../combat.js"></script><script src="../combat-client.js"></script><script type="module" src="main.js"></script></body></html>

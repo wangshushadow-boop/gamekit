@@ -21,7 +21,9 @@ if (resolve_attack(rule,input,result)==COMBAT_OK && result.hit) {
 }
 ```
 
-CMake 目标 gamekit::combat（C++）、gamekit::combat_api（原生动态库）。在仓库根目录运行：
+CMake 目标 gamekit::combat（C++）、gamekit::combat_api（原生动态库）。
+
+构建并运行 YAML 控制台 Demo 和网页 Demo：
 
 ```bash
 ./scripts/build.sh all

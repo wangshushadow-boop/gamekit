@@ -1,0 +1,21 @@
+# 星球与生物的数值只在载入时读取。
+radius: 30 # 星球半径，米，大于零
+walk_speed: 2.1 # 玩家行走速度，米/秒
+sprint_speed: 4.2 # 前进冲刺速度，米/秒，大于行走速度
+crouch_speed: 1.0 # 蹲下或举防时移动速度，米/秒
+jump_speed: 5.0 # 起跳径向初速度，米/秒
+gravity: 10.0 # 指向星心的重力加速度，米/秒²，大于零
+charge_height: 0.65 # 地面冲撞能碰到玩家的最大离地高度，米
+guard_damage_factor: 0.25 # 正面格挡后保留的伤害比例，0 到 1
+turn_speed: 2.5 # 转身角速度，弧度/秒
+reach: 2.4 # 喂食与采摘距离，米
+regrow: 35 # 浆果再次成熟所需秒数
+rest: 20 # 动物归巢后的休养秒数
+player_health: 30 # 玩家生命上限，点
+animal_health: 12 # 动物生命上限，点
+player_attack: 5 # 工具每次攻击力，点
+tool_windup: 0.16 # 玩家工具挥出到命中判定的时间，秒
+tool_recovery: 0.39 # 工具命中判定后的恢复时间，秒
+beast_attack: 8 # 壳角兽冲撞攻击力，点
+windup: 0.85 # 壳角兽冲撞前摇，秒
+charge_speed: 6 # 冲撞速度，米/秒

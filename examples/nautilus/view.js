@@ -1,0 +1,238 @@
+import * as T from '../vendor/three.module.js';
+import {place} from './sphere.js';
+
+const vec=a=>new T.Vector3(...a);
+const materials=new Map();
+const ball=new T.SphereGeometry(1,16,12);
+const cube=new T.BoxGeometry(1,1,1);
+const cone=new T.ConeGeometry(1,1,8);
+
+function part(parent,geometry,color,position,scale) {
+    if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.91}));
+    const mesh=new T.Mesh(geometry,materials.get(color));
+    mesh.position.set(...position); mesh.scale.set(...scale); parent.add(mesh);
+    return mesh;
+}
+const oval=(g,color,x,y,z,w,h,d)=>part(g,ball,color,[x,y,z],[w,h,d]);
+function orient(group,p,f,radius) {
+    const up=vec(p),front=vec(f);
+    group.position.copy(up).multiplyScalar(radius);
+    group.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(front.clone().cross(up),up,front.negate()));
+}
+
+function figure(kind){
+    const g=new T.Group(), human=kind==='player', rabbit=kind==='rabbit';
+    const coat=human?0x27796d:rabbit?0xffe7ce:0xbc7051;
+    oval(g,coat,0,.5,0,.42,.48,.38);
+    oval(g,human?0xf9c5a3:coat,0,1,0,.49,.43,.43);
+    for(const side of [-1,1]){
+        oval(g,0x352e3c,side*.17,1.05,-.395,.04,.055,.04);
+        oval(g,0xed9c93,side*.29,.96,-.34,.076,.035,.035);
+        oval(g,human?0x56454b:coat,side*.23,.15,-.04,.15,.14,.21);
+        if(rabbit){
+            oval(g,coat,side*.22,1.55,0,.13,.39,.12);
+            oval(g,0xefaaa5,side*.22,1.58,-.09,.065,.25,.045);
+        }else if(!human){
+            part(g,cone,0xffdda6,[side*.29,1.4,-.18],[.13,.42,.15]);
+        }
+    }
+    if(human){
+        oval(g,0xe79a4c,0,1.36,0,.59,.09,.49);
+        oval(g,0xe7af5d,0,1.43,.02,.41,.21,.38);
+        oval(g,0xad6645,0,.65,.35,.28,.3,.16);
+        g.tool=oval(g,0xc78852,.46,.65,-.17,.075,.4,.075);
+    }else if(!rabbit){
+        oval(g,0x637b72,0,.73,.28,.5,.48,.4);
+        oval(g,0x97aa87,0,.89,.46,.28,.26,.16);
+    }
+    return g;
+}
+
+// 镜头角度属于表现层，拖动时只改变观察方向，不改变角色朝向。
+function bindCameraInput(canvas) {
+    const orbit={yaw:0,pitch:Math.atan2(4.4,8.9),distance:Math.hypot(4.4,8.9)};
+    let drag=null;
+    let rotating=false;
+    function rotate(dx,dy){
+        orbit.yaw-=dx*.006;
+        orbit.pitch=T.MathUtils.clamp(orbit.pitch+dy*.005,.12,1.35);
+    }
+    function stopMouse(){
+        rotating=false;
+        if(document.pointerLockElement===canvas)document.exitPointerLock();
+    }
+    // 锁定鼠标后读取相对位移，连续水平旋转时不会碰到屏幕边缘。
+    canvas.addEventListener('mousedown',e=>{
+        if(e.button!==2)return;
+        rotating=true;
+        canvas.requestPointerLock?.()?.catch(()=>{}); // 浏览器拒绝锁定时仍支持普通拖动。
+    });
+    window.addEventListener('mousemove',e=>{if(rotating)rotate(e.movementX,e.movementY);});
+    window.addEventListener('mouseup',e=>{if(e.button===2)stopMouse();});
+    window.addEventListener('blur',stopMouse);
+    document.addEventListener('pointerlockchange',()=>{
+        if(document.pointerLockElement!==canvas)rotating=false;
+        else if(!rotating)document.exitPointerLock();
+    });
+    canvas.addEventListener('pointerdown',e=>{
+        if(drag || e.pointerType==='mouse')return;
+        e.preventDefault();
+        drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+        canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove',e=>{
+        if(drag?.id!==e.pointerId)return;
+        rotate(e.clientX-drag.x,e.clientY-drag.y);
+        drag.x=e.clientX;drag.y=e.clientY;
+    });
+    canvas.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId)drag=null;});
+    canvas.addEventListener('contextmenu',e=>e.preventDefault());
+    canvas.addEventListener('wheel',e=>{
+        e.preventDefault();
+        const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
+        // 指数缩放在近景和整颗星球的尺度下保持相同手感，仅在浮点精度边缘停止。
+        const distance=orbit.distance*Math.exp(T.MathUtils.clamp(e.deltaY*unit*.001,-4,4));
+        if(Number.isFinite(distance) && distance>0 && distance<1e30)orbit.distance=distance;
+    },{passive:false});
+    return orbit;
+}
+
+export function createView(canvas,island) {
+    const orbit=bindCameraInput(canvas);
+    const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
+    renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+    const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.08,220);
+    const R=island.config.radius;
+    scene.add(new T.HemisphereLight(0xfff5de,0xffdcab,2.3));
+    const sun=new T.DirectionalLight(0xffe4ab,2.2);
+    scene.add(sun);
+    const ground=oval(scene,0xa9cc78,0,0,0,R,R,R);
+    ground.geometry=new T.SphereGeometry(1,100,80);
+    function anchored(p) {
+        const g=new T.Group(); scene.add(g);
+        const tangent=vec(p).cross(Math.abs(p[1])>.95?new T.Vector3(1,0,0):new T.Vector3(0,1,0)).normalize();
+        orient(g,p,tangent.toArray(),R-.025);
+        return g;
+    }
+    function house(x,z){
+        const g=anchored(place(x,z,R).p);
+        g.rotateY(Math.PI);
+        oval(g,0xc9b88b,0,.03,0,2.1,.15,1.85);
+        part(g,cube,0xffe1ad,[0,1.05,0],[2.35,2,1.85]);
+        const roof=part(g,new T.ConeGeometry(1,1,4),0xc26349,[0,2.65,0],[2.15,1.65,2]);
+        roof.rotation.y=Math.PI/4;
+        part(g,cube,0x89766a,[.8,2.85,.3],[.4,1,.42]);
+        part(g,cube,0x448a85,[0,.72,-.96],[.68,1.38,.12]);
+        for(const x of [-.78,.78])part(g,cube,0xfbb849,[x,1.27,-.96],[.48,.52,.13]);
+        part(g,cube,0x876044,[0,1.51,-1.08],[.94,.12,.45]);
+        for(const x of [-.78,.78]){
+            part(g,cube,0xf8e7b3,[x,1.27,-1.04],[.06,.53,.05]);
+            part(g,cube,0x987655,[x,.96,-1.05],[.64,.09,.26]);
+        }
+    }
+    house(-3,-2);
+    for(let i=0;i<6;i++){
+        const tile=anchored(place(-2.8+i*.48,-.7+i*.17,R).p);
+        oval(tile,0xd9c7a0,0,.035,0,.34,.07,.25);
+    }
+    // 远景天体没有碰撞或业务状态，跟随视点保持在天空中。
+    const moon=new T.Group();scene.add(moon);
+    oval(moon,0xf8ca99,0,0,0,2,2,2);
+    const ring=part(moon,new T.TorusGeometry(3,.16,10,60),0xf5e7b3,[0,0,0],[1,1,1]);
+    ring.rotation.x=1.22;ring.rotation.y=.2;
+    // 固定分布让地标在重载后保持原位，家门口留出果丛与行走空间。
+    for(let i=0;i<290;i++){
+        const y=1-2*(i+.5)/290, a=i*2.399963, w=Math.sqrt(1-y*y);
+        const p=[Math.cos(a)*w,y,Math.sin(a)*w];
+        if(y>.966)continue;
+        const g=anchored(p);
+        if(i%4===0){
+            oval(g,0x97a899,0,.5,0,1.2,.75,.94);
+        }else{
+            const h=1+(i%5)*.15;
+            oval(g,0x96684b,0,h,0,.23,h,.23);
+            oval(g,i%3?0x699f71:0xe5af73,0,2*h,0,1.12,h,1.12);
+            oval(g,0x8bb479,.55,1.85*h,.15,.75,.77,.7);
+        }
+    }
+    const rock=anchored(island.rock);
+    oval(rock,0x889e97,0,.55,0,1.1,.9,.92);
+    // 静态建筑和树冠遮在镜头与人物之间时暂时隐去，移开视线后恢复。
+    scene.updateMatrixWorld(true);
+    const scenery=scene.children.filter(g=>g.isGroup && g!==moon).map(group=>({
+        group,bounds:new T.Box3().setFromObject(group)
+    }));
+    const sight=new T.Ray(),intersection=new T.Vector3();
+    for(let i=0;i<55;i++){
+        const g=anchored(place(Math.sin(i*17)*((i%12)+2),Math.cos(i*12)*((i%14)+2),R).p);
+        oval(g,0x749b57,0,.1,0,.035,.12,.035);
+        oval(g,i%2?0xffede0:0xffc563,0,.23,0,.11,.065,.11);
+    }
+    const bushes=[],actors=[island.player,...island.animals].map(a=>{
+        const g=figure(a.kind||'player');scene.add(g);return g;
+    });
+    const previousUp=vec(island.player.p);
+    const viewForward=vec(island.player.f);
+    const surfaceRotation=new T.Quaternion();
+    return function draw(dt,time,moving){
+        const width=canvas.clientWidth,height=canvas.clientHeight;
+        if(canvas.width!==Math.floor(width*renderer.getPixelRatio()) || canvas.height!==Math.floor(height*renderer.getPixelRatio())){
+            renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();
+        }
+        island.bushes.forEach((b,i)=>{
+            if(!bushes[i]){
+                const g=anchored(b.p);
+                oval(g,0x568654,0,.4,0,.69,.52,.62);
+                const fruit=new T.Group();g.add(fruit);
+                for(let j=0;j<8;j++)oval(fruit,0xe66358,.53*Math.cos(j),.48+.17*(j%2),.49*Math.sin(j),.105,.12,.105);
+                bushes.push(fruit);
+            }
+            bushes[i].visible=b.ready===0;
+        });
+        [island.player,...island.animals].forEach((a,i)=>{
+            const g=actors[i];orient(g,a.p,a.f,R);
+            if(i===0){
+                const sprinting=island.stance==='sprint', guarding=island.stance==='guard';
+                const bob=moving && !island.height?Math.abs(Math.sin(time*(sprinting?14:8)))*.09:0;
+                g.translateY(island.height+bob);
+                g.scale.y=island.stance==='crouch'?.62:guarding?.88:1;
+                if(sprinting)g.rotateX(-.15);
+                const cycle=island.config.tool_windup+island.config.tool_recovery;
+                g.tool.rotation.x=-.3-1.6*Math.sin(island.swing/cycle*Math.PI);
+                g.tool.rotation.z=guarding?1.15:0;
+            }else{
+                g.scale.y=a.mode==='windup'?.68:a.mode==='rest'?.48:1;
+                g.rotateZ(a.mode==='stunned'?Math.sin(time*12)*.18:0);
+            }
+        });
+        const up=vec(island.player.p);
+        // 镜头基准只随地表法线旋转。角色原地转身时，视线、光照和远景都保持稳定。
+        surfaceRotation.setFromUnitVectors(previousUp,up);
+        viewForward.applyQuaternion(surfaceRotation).projectOnPlane(up).normalize();
+        previousUp.copy(up);
+        const heading=viewForward.clone().applyAxisAngle(up,orbit.yaw);
+        // 注视点钉在人物身上，跳跃和重生时镜头同步移动，避免视线越过人物。
+        const target=up.clone().multiplyScalar(R+island.height+(island.stance==='crouch'?.6:1));
+        // 近距离改用光学放大，避免相机钻进角色头部后只看见背景。
+        const distance=Math.max(2.5,orbit.distance);
+        const zoom=Math.min(1e8,distance/orbit.distance);
+        camera.position.copy(target).addScaledVector(up,distance*Math.sin(orbit.pitch))
+            .addScaledVector(heading,-distance*Math.cos(orbit.pitch));
+        const depthMargin=Math.max(3*R,distance*.01);
+        const near=Math.max(distance*.0001,distance-depthMargin);
+        const far=Math.max(220,distance+depthMargin);
+        if(camera.near!==near || camera.far!==far || camera.zoom!==zoom){
+            camera.near=near;camera.far=far;camera.zoom=zoom;camera.updateProjectionMatrix();
+        }
+        camera.up.copy(up);camera.lookAt(target);
+        sight.origin.copy(target);
+        sight.direction.subVectors(camera.position,target).normalize();
+        for(const {group,bounds} of scenery){
+            group.visible=!(sight.intersectBox(bounds,intersection) && intersection.distanceTo(target)<distance);
+        }
+        const right=viewForward.clone().cross(up);
+        sun.position.copy(up).multiplyScalar(35).addScaledVector(viewForward,-20).addScaledVector(right,-15);
+        moon.position.copy(camera.position).addScaledVector(viewForward,56).addScaledVector(up,4).addScaledVector(right,22);
+        renderer.render(scene,camera);
+    };
+}

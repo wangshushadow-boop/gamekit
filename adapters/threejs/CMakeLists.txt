@@ -107,3 +107,14 @@ target_link_options(combat PRIVATE
     "SHELL:--embed-file \"${COMBAT_DIR}/templates/armor_ratio.yaml@/combat/armor_ratio.yaml\""
 )
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/combat-client.js" "${CMAKE_BINARY_DIR}/site/combat-client.js" COPYONLY)
+
+# 小游戏只消费已导出的接口，核心模块无需知道网页或游戏的存在。
+set(NAUTILUS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus")
+foreach(file index.html style.css main.js sphere.js view.js island.js save.js)
+    configure_file("${NAUTILUS_DIR}/${file}" "${CMAKE_BINARY_DIR}/site/nautilus/${file}" COPYONLY)
+endforeach()
+find_program(PYTHON3 python3 REQUIRED)
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/site/nautilus/world.json"
+    COMMAND "${PYTHON3}" "${NAUTILUS_DIR}/export_config.py" "${NAUTILUS_DIR}/world.yaml" "${CMAKE_BINARY_DIR}/site/nautilus/world.json"
+    DEPENDS "${NAUTILUS_DIR}/world.yaml" "${NAUTILUS_DIR}/export_config.py" VERBATIM)
+add_custom_target(nautilus_config ALL DEPENDS "${CMAKE_BINARY_DIR}/site/nautilus/world.json")

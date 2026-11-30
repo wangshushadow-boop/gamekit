@@ -7,6 +7,7 @@ on:
       - 'modules/inventory/**'
       - 'modules/equipment/**'
       - 'modules/combat/**'
+      - 'examples/nautilus/**'
       - 'scripts/**'
       - 'adapters/threejs/**'
       - 'CMakeLists.txt'
@@ -27,7 +28,7 @@ jobs:
       - name: Native CTest
         run: |
           sudo apt-get update
-          sudo apt-get install -y libyaml-cpp-dev
+          sudo apt-get install -y libyaml-cpp-dev python3-yaml
           cmake --preset dev
           cmake --build --preset dev -j2
           ctest --preset dev
@@ -75,6 +76,7 @@ jobs:
           node adapters/threejs/equipment-browser-smoke.cjs build/web/deps
           node adapters/threejs/demo-browser-smoke.cjs build/web/deps
           node adapters/threejs/combat-browser-smoke.cjs build/web/deps
+          node examples/nautilus/browser-smoke.cjs build/web/deps
       - uses: actions/upload-artifact@v4
         with:
           name: gamekit-web
