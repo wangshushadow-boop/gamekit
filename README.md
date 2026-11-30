@@ -4,11 +4,11 @@
 
 ## 范围与当前状态
 
-当前为 **P1.1 角色模块设计基线**，已完成 P0 初始化；包含目录、详细角色设计、中文注释 YAML 示例和 CMake 占位目标，尚无角色、战斗等业务实现。开发顺序：角色 → 背包 → 装备 → 战斗 → AI → 经济 → 美术资源系统化。
+当前为 **P1 角色模块 v0.1 最小实现**；核心测试与基准通过，完整 CMake/CTest 待 yaml-cpp 依赖验证。其余业务模块尚未实现。开发顺序：角色 → 背包 → 装备 → 战斗 → AI → 经济 → 美术资源系统化。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
-| [角色](modules/character/README.md) | 属性、状态和生命周期 | 设计已完成，待实现（第一优先级） |
+| [角色](modules/character/README.md) | 属性、状态和生命周期 | 最小实现，待完整验收 |
 | [背包](modules/inventory/README.md) | 物品及容器 | 待开发 |
 | [装备](modules/equipment/README.md) | 装备槽与属性修正 | 待开发 |
 | [战斗](modules/combat/README.md) | 战斗规则、模拟与事件 | 待开发 |
@@ -38,7 +38,7 @@ C++20（后续通过各目标工具链验证后考虑 C++23）、CMake 3.20+、U
 
 ## 快速验证构建
 
-安装 CMake 3.20+ 和支持 C++20 的编译器，在 Linux/macOS（已安装 Make）仓库根目录运行：
+安装 CMake 3.20+、支持 C++20 的编译器及 yaml-cpp 0.7+（Ubuntu/Debian：`sudo apt install libyaml-cpp-dev`），在 Linux/macOS（已安装 Make）仓库根目录运行：
 
 ```sh
 cmake --preset dev
@@ -46,7 +46,7 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
-初始化阶段仅验证构建配置；没有业务测试时 CTest 会提示 No tests were found，不代表业务功能通过。其他平台可用 `cmake -S . -B build/dev`、`cmake --build build/dev --config Debug`、`ctest --test-dir build/dev -C Debug`。
+角色模块已注册核心、YAML 与 Demo 三项 CTest。完整测试尚待运行；见 [测试记录](modules/character/docs/verification.md)。其他平台可用 `cmake -S . -B build/dev`、`cmake --build build/dev --config Debug`、`ctest --test-dir build/dev -C Debug`。
 
 ## 文档入口
 
