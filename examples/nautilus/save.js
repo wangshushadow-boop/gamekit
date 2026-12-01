@@ -16,7 +16,7 @@ export function restore(island) {
     if(s.version!==1 || !count(s.berries) || s.berries>0xffffffff || !count(s.friendship) ||
         !direction(s.player?.p) || !direction(s.player.f) || Math.abs(dot(s.player.p,s.player.f))>.001 ||
         !Number.isFinite(s.player.hp) || s.player.hp<=0 || s.player.hp>current.max_health ||
-        Math.fround(s.player.hp)<=0 ||
+        current.hp+Math.fround(s.player.hp-current.hp)<=0 ||
         !Array.isArray(s.bushes) || !s.bushes.length ||
         !s.bushes.every(b=>direction(b.p) && Number.isFinite(b.ready) && b.ready>=0 && b.ready<=island.config.regrow))
         throw new Error('无法读取这份存档');

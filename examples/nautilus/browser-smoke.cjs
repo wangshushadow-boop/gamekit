@@ -41,7 +41,7 @@ const {chromium} = require(path.resolve(process.argv[2], 'node_modules/playwrigh
         await page.waitForTimeout(700);
         await page.keyboard.up('w');
         await page.click('#attack');
-        assert.ok(await page.evaluate(()=>Math.abs(JSON.parse(localStorage.getItem('nautilus.island.v1')).player.p[2])>0));
+        await page.waitForFunction(()=>Math.abs(JSON.parse(localStorage.getItem('nautilus.island.v1')).player.p[2])>0);
         // 独立会话使用同一份 WASM；固定初始站位，验证绕星一周、喂食和战斗状态。
         const checks=await page.evaluate(async()=>{
             const {Island}=await import('./island.js');
