@@ -54,21 +54,21 @@ async function start(){
         if(!store()){game.restoreUniverse(before);throw Error('宇宙存档失败，已回滚旅行。');}
         location.reload();
     },text=>{warning=text;document.querySelector('#star-info').textContent=text;});
-    const held=new Set(),heldKeys=new Set(['w','a','s','d','shift','control','g']);
+    const held=new Set(),heldKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift','control','g']);
     const actions={e:'interact',r:'plant',' ':'jump'};
     const codes={interact:1,plant:2,primaryAction:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,
         gatherWood:10,gatherStone:11,craftBench:12,craftCabin:13,placeBench:14,placeCabin:15,removeBuilding:16};
     let dirty=false,walk=0,mouse=null;
     function clearInput(){held.clear();walk=0;game.pause();}
     function input(action=0){
-        const active=!layout.isOpen()&&!starMap.isOpen()&&draw.isSurfaceView()&&mouse?.isLocked();
-        walk=active?Number(held.has('w'))-Number(held.has('s')):0;
-        const steer=active?Number(held.has('d'))-Number(held.has('a')):0;
+        const active=document.hasFocus()&&!layout.isOpen()&&!starMap.isOpen();
+        walk=active?Number(held.has('w')||held.has('arrowup'))-Number(held.has('s')||held.has('arrowdown')):0;
+        const steer=active?Number(held.has('d')||held.has('arrowright'))-Number(held.has('a')||held.has('arrowleft')):0;
         const flags=active?Number(held.has('shift'))+2*Number(held.has('control'))+4*Number(held.has('g')||mouse.isSecondaryHeld()):0;
         game.input(walk,steer,flags,action);
     }
     function act(action){
-        if(starMap.isOpen()||!draw.isSurfaceView())return;
+        if(starMap.isOpen()||(action==='primaryAction'&&!draw.isSurfaceView()))return;
         try{input(codes[action]);dirty=true;}catch(e){warning=e.message;}
     }
     for(const button of hud.querySelectorAll('[data-action]'))button.onclick=()=>act(button.dataset.action);
@@ -85,7 +85,8 @@ async function start(){
             showStar(id);return true;
         },
         canCapture:()=>!layout.isOpen()&&!starMap.isOpen()&&!document.hidden,
-        onModeChange:()=>{clearInput();document.activeElement?.blur?.();},
+        // 鼠标捕获只影响环视和鼠标动作，Esc 后保留正在按住的移动键。
+        onModeChange:()=>document.activeElement?.blur?.(),
         onStatus:text=>{hud.dataset.mouseStatus=text;}
     });
     function togglePanel(name){
@@ -96,13 +97,14 @@ async function start(){
     }
     window.addEventListener('keydown',e=>{
         const key=e.key.toLowerCase();
-        if(e.metaKey||e.altKey||e.target.matches?.('input,select,textarea,[contenteditable]'))return;
+        if(e.metaKey||e.altKey)return;
         // 面板快捷键在锁定/解锁时均有效。关闭面板不自动重新捕获鼠标。
         if(key==='escape'){
             if(starMap.isOpen()){e.preventDefault();starMap.close();}
             else if(layout.isOpen()){e.preventDefault();layout.close();clearInput();}
             return;
         }
+        if(e.target.matches?.('input,select,textarea,[contenteditable]'))return;
         const panel={b:'inventory',h:'home',t:'shop'}[key];
         if(panel){e.preventDefault();if(!e.repeat)togglePanel(panel);return;}
         if(key==='m'){e.preventDefault();if(!e.repeat){if(starMap.isOpen())starMap.close();else showStar();}return;}
@@ -111,7 +113,7 @@ async function start(){
                 if(key==='v')draw.overview();else draw.home();}
             return;
         }
-        if(starMap.isOpen()||layout.isOpen()||!mouse.isLocked())return;
+        if(starMap.isOpen()||layout.isOpen())return;
         if(heldKeys.has(key)){e.preventDefault();held.add(key);}
         if(actions[key]){e.preventDefault();if(!e.repeat)act(actions[key]);}
     });

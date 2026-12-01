@@ -18,9 +18,10 @@ var previous := Vector3.ZERO
 var up_before := Vector3.UP
 var heading := Vector3.FORWARD
 var yaw := 0.0
-var pitch := 0.48
-var distance := 9.0
-var wanted := 9.0
+const HOME_DISTANCE:=9.928242
+var pitch := atan2(4.4,8.9)
+var distance := HOME_DISTANCE
+var wanted := HOME_DISTANCE
 var extent := 100.0
 var star_nodes := {}
 const STYLES := [Color.WHITE, Color("#98bd84"),Color("#79afd2"),Color("#d2aa78"),Color("#d6e2e9")]
@@ -31,8 +32,10 @@ func _ready() -> void:
 	camera.fov = 49
 	sky.background_mode = Environment.BG_COLOR
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	sky.ambient_light_color = Color("#e4e1ce")
-	sky.ambient_light_energy = .8
+	sky.ambient_light_color = Color("#fff5de")
+	sky.tonemap_mode = Environment.TONE_MAPPER_ACES
+	sky.tonemap_exposure = 1.15
+	sun.light_color = Color("#ffe4ab")
 	var environment := WorldEnvironment.new()
 	environment.environment = sky
 	add_child(environment)
@@ -72,7 +75,9 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	star_nodes.clear()
 	terrain.rebuild(data,state.radius,state.style)
 	const roles=["","house","rock","tree","tree_alt","pine","dry_tree","table","chair","ship"]
-	for row in scenery: spawn(roles[row.kind],row.p)
+	for row in scenery:
+		var prop:=spawn(roles[row.kind],row.p)
+		if row.kind==1: prop.rotate_object_local(Vector3.UP,PI)
 	for row in state.actors: actors.append(spawn(["player","rabbit","beast"][row.kind],row.p))
 	var timber:String={3:"dry_tree",4:"pine"}.get(state.style,"tree_alt")
 	for row in state.resources: resources.append(spawn(timber if row.kind==1 else "rock",row.p))
@@ -109,8 +114,8 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	previous=state.actors[0].p
 	up_before=previous
 	heading=state.actors[0].f
-	wanted=9
-	distance=9
+	wanted=HOME_DISTANCE
+	distance=HOME_DISTANCE
 	yaw=0
 
 func rotate_view(delta: Vector2) -> void:
@@ -182,7 +187,7 @@ func draw_state(state: Dictionary,dt: float=0.02) -> void:
 	up_before=up
 	distance=exp(lerpf(log(distance),log(wanted),1-exp(-9*dt)))
 	var focus:=smoothstep(35,125,distance)
-	var target:Vector3=(actors[0].position+up*.95)*(1-focus)
+	var target:Vector3=(actors[0].position+up*(.6 if state.stance==2 else 1.0))*(1-focus)
 	var front:=heading.rotated(up,yaw)
 	camera.position=target+distance*(up*sin(pitch)-front*cos(pitch))
 	camera.far=distance+extent*2+250
@@ -192,11 +197,16 @@ func draw_state(state: Dictionary,dt: float=0.02) -> void:
 		var diameter:=maxf(state.radius*2,camera.position.distance_to(node.position)*.004)
 		node.scale=Vector3.ONE*diameter
 	surface.visible=distance<180
-	var daylight:=maxf(0,sin((state.day-.25)*TAU))
-	sun.light_energy=.35+daylight
-	sun.position=up*state.radius-front*state.radius+front.cross(up)*state.radius
+	var daylight:=(.72 if state.weather!=0 else 1.0)*(.2+.8*maxf(0,sin((state.day-.25)*TAU)))
+	sky.ambient_light_energy=.55+1.75*daylight
+	sun.light_energy=.25+1.95*daylight
+	sun.position=up*35-front*20-front.cross(up)*15
 	sun.look_at(Vector3.ZERO,up)
-	sky.background_color=Color("#24344f").lerp(Color("#b1d6d4"),daylight).lerp(Color("#11172c"),focus)
+	# 在与网页相同的线性色域中混合昼夜天空，沙尘和落雪各有自己的天色。
+	var sky_color:=Color("#20304c").srgb_to_linear().lerp(Color("#a8d5ce").srgb_to_linear(),daylight)
+	if state.weather==2: sky_color=sky_color.lerp(Color("#d3bb92").srgb_to_linear(),.45)
+	if state.weather==3: sky_color=sky_color.lerp(Color("#e2eaf1").srgb_to_linear(),.35)
+	sky.background_color=sky_color.lerp(Color("#10182c").srgb_to_linear(),focus).linear_to_srgb()
 	sky.fog_enabled=state.weather in [4,5] and focus<.2
 	sky.fog_density=.012
 	weather_fx.transform=actors[0].transform

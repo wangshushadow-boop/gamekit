@@ -12,11 +12,11 @@ func rebuild(data: Dictionary, r: float, style: int) -> void:
 	heights = data.heights
 	var palette: Array[Color] = [Color("#9dca77"), Color("#76b8d9"), Color("#65b6d3"), Color("#859e78")]
 	if style == 3:
-		palette[0] = Color("#e6c28a")
+		palette.assign([Color("#e6c28a"),Color("#79b9b5"),Color("#65b7b4"),Color("#bc8b66")])
 	elif style == 4:
-		palette[0] = Color("#e1edf0")
+		palette.assign([Color("#e1edf0"),Color("#729dca"),Color("#91c5df"),Color("#b4c9df")])
 	elif style == 2:
-		palette[0] = Color("#c1d99a")
+		palette.assign([Color("#c1d99a"),Color("#5baecf"),Color("#82cee1"),Color("#9cad8f")])
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -43,6 +43,7 @@ func rebuild(data: Dictionary, r: float, style: int) -> void:
 	mesh = result
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material_override = material
 

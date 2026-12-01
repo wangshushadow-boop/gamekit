@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="96" viewBox="0 0 384 96">
+  <defs>
+    <radialGradient id="p0" cx="32%" cy="22%" r="86%"><stop stop-color="#d8efa5"/><stop offset=".48" stop-color="#8fbe75"/><stop offset=".51" stop-color="#72acc2"/><stop offset="1" stop-color="#507a61"/></radialGradient>
+    <radialGradient id="p1" cx="32%" cy="22%" r="86%"><stop stop-color="#d6ebad"/><stop offset=".32" stop-color="#7abd8a"/><stop offset=".34" stop-color="#86cbd8"/><stop offset="1" stop-color="#437fae"/></radialGradient>
+    <linearGradient id="p2" x2="90%" y2="100%"><stop stop-color="#f8e8b4"/><stop offset=".48" stop-color="#dbb279"/><stop offset=".51" stop-color="#b87f61"/><stop offset="1" stop-color="#e4c890"/></linearGradient>
+    <linearGradient id="p3" x2="90%" y2="100%"><stop stop-color="#ffffff"/><stop offset=".48" stop-color="#dce8f3"/><stop offset=".51" stop-color="#81b4d2"/><stop offset="1" stop-color="#c5d8e5"/></linearGradient>
+    <radialGradient id="shade" cx="38%" cy="32%" r="70%"><stop offset=".55" stop-color="#17334c" stop-opacity="0"/><stop offset="1" stop-color="#17334c" stop-opacity=".22"/></radialGradient>
+  </defs>
+  <circle cx="48" cy="48" r="45" fill="url(#p0)"/><circle cx="48" cy="48" r="45" fill="url(#shade)"/>
+  <circle cx="144" cy="48" r="45" fill="url(#p1)"/><circle cx="144" cy="48" r="45" fill="url(#shade)"/>
+  <circle cx="240" cy="48" r="45" fill="url(#p2)"/><circle cx="240" cy="48" r="45" fill="url(#shade)"/>
+  <circle cx="336" cy="48" r="45" fill="url(#p3)"/><circle cx="336" cy="48" r="45" fill="url(#shade)"/>
+</svg>

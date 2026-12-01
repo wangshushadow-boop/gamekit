@@ -9,6 +9,13 @@ func check(condition: bool, message: String) -> bool:
 		quit(1)
 	return condition
 
+func send_key(code:Key,pressed:bool)->void:
+	var event:=InputEventKey.new()
+	event.physical_keycode=code
+	event.pressed=pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
 func run() -> void:
 	var game = NautilusBridge.new()
 	if not check(game.start(preload("res://main.gd").data_root(),42,1)==0,"初始化失败"): return
@@ -28,8 +35,9 @@ func run() -> void:
 	scene.save_path=temp_save
 	root.add_child(scene)
 	await process_frame
-	if not check(scene.hud.intro.visible,"首次家园选择"):return
-	scene.new_home(42,1)
+	if not check(scene.hud.intro.visible and not scene.hud.intro.continue_button.visible and scene.hud.intro.cards.size()==4,"首次家园选择"):return
+	scene.hud.intro.seed_box.value=42
+	scene.hud.intro.cards[0].pressed.emit()
 	if not check(scene.ready_to_play and scene.view.actors.size()==4,"场景初始化"): return
 	if not check(scene.view.resources.size()==scene.game.snapshot().resources.size(),"资源表现"): return
 	if not check(scene.view.art.entries.size()==19 and scene.view.actors[0].has_meta("clips") and scene.view.actors[0].has_meta("axe_head"),"模型、骨骼、持具"): return
@@ -38,8 +46,8 @@ func run() -> void:
 	scene.view.draw_state(scene.game.snapshot(),1)
 	if not check(scene.view.distance>140,"宇宙视角"):return
 	scene.hud.show_tab(0)
-	scene.hud.draw_inventory(scene.game.inventory())
-	if not check(scene.hud.equipment.text.contains("工具"),"装备界面"):return
+	scene.hud.bag.draw_inventory(scene.game.inventory())
+	if not check(scene.hud.bag.slots[0].tooltip_text.contains("工具"),"装备界面"):return
 	for row in scene.view.art.entries.values():
 		if not check(ResourceLoader.exists("res://art/"+str(row.file),"PackedScene"),"缺少导入模型 "+str(row.file)):return
 	# 与网页相同的采摘、出售、买种子、买工具和装备命令。
@@ -49,10 +57,37 @@ func run() -> void:
 	var equipped:Dictionary=scene.game.snapshot()
 	if not check(equipped.shop.gold==6 and equipped.seeds==1 and equipped.attributes.attack==9,"交易和装备"):return
 	if not check(scene.save_game(),"写入桌面存档"):return
+	scene.set_physics_process(false)
 	var next=load("res://main.tscn").instantiate()
 	next.save_path=temp_save
 	root.add_child(next)
+	if not check(next.hud.intro.visible and next.hud.intro.continue_button.visible and not next.ready_to_play,"有存档时仍可选星球"):return
+	var previous_save:=FileAccess.get_file_as_bytes(temp_save)
+	next.hud.intro.cards[0].pressed.emit()
+	if not check(next.hud.intro.replace_dialog.visible,"覆盖存档前确认"):return
+	next.hud.intro.replace_dialog.get_cancel_button().pressed.emit()
+	await process_frame
+	if not check(not next.hud.intro.replace_dialog.visible and FileAccess.get_file_as_bytes(temp_save)==previous_save and not next.ready_to_play,"取消创建保留进度"):return
+	next.hud.intro.continue_button.pressed.emit()
 	if not check(next.ready_to_play and next.game.snapshot().shop.gold==6 and next.game.snapshot().equipped,"重启读取家园"):return
+	# 用真实按键事件验证解锁鼠标、关菜单、远景下的移动。
+	if root.has_focus():
+		next.view.distance=100
+		next.hud.show_tab(0)
+		var start:Vector3=next.game.snapshot().actors[0].p
+		send_key(KEY_UP,true)
+		next._physics_process(.02)
+		if not check(start.is_equal_approx(next.game.snapshot().actors[0].p),"打开面板时屏蔽移动"):return
+		next.hud.show_tab(0)
+		next._physics_process(.02)
+		send_key(KEY_UP,false)
+		if not check(not start.is_equal_approx(next.game.snapshot().actors[0].p),"关闭面板后方向键立即移动"):return
+		var facing:Vector3=next.game.snapshot().actors[0].f
+		send_key(KEY_A,true)
+		next._physics_process(.02)
+		send_key(KEY_A,false)
+		if not check(not facing.is_equal_approx(next.game.snapshot().actors[0].f),"未捕获鼠标时 A 键转向"):return
+		print("Nautilus keyboard movement OK")
 	var dest:int=0
 	for planet in next.game.planets():
 		if planet.status==0:
@@ -62,6 +97,12 @@ func run() -> void:
 	if not check(next.game.snapshot().home_id==dest and next.active_planet==dest,"迁居与地形重建"):return
 	next.release_input()
 	if not check(not next.capture,"失焦释放鼠标"):return
+	var replacement=load("res://main.tscn").instantiate()
+	replacement.save_path=temp_save
+	root.add_child(replacement)
+	replacement.hud.intro.cards[3].pressed.emit()
+	replacement.hud.intro.replace_dialog.get_ok_button().pressed.emit()
+	if not check(replacement.ready_to_play and replacement.game.snapshot().style==4,"确认后创建冰雪家园"):return
 	DirAccess.remove_absolute(temp_save)
 	print("Nautilus Godot smoke OK")
 	quit(0)
