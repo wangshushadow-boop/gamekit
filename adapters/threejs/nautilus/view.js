@@ -25,7 +25,7 @@ function part(parent,geometry,color,position,scale) {
 }
 const oval=(g,color,x,y,z,w,h,d)=>part(g,ball,color,[x,y,z],[w,h,d]);
 function orient(group,p,f,radius) {
-    const up=vec(p),front=vec(f);
+    const up=vec(p).normalize(),front=vec(f).projectOnPlane(up).normalize();
     group.position.copy(up).multiplyScalar(radius);
     group.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(front.clone().cross(up),up,front.negate()));
 }
@@ -188,14 +188,20 @@ export function createView(canvas,island,terrain,art,planets,config) {
     }
     const bushes=[],actors=[island.player,...island.animals].map(a=>{
         const kind=a.kind||'player',g=new T.Group(),model=art?.actor(kind==='player'?'player':kind==='beast'?(style===4?'beast':'armabee'):'rabbit');
-        if(model){g.add(model.object);g.animation=model;
+        if(model){
+            g.add(model.object);g.animation=model;
             if(kind==='player'){
-                g.tool=new T.Group();g.tool.position.set(.43,.63,-.2);g.add(g.tool);
-                part(g.tool,cube,0xa97143,[0,-.02,0],[.07,.55,.07]);
-                g.toolHead=part(g.tool,cube,0xb1b5ab,[.09,.19,0],[.24,.16,.08]);
+                g.name='player-actor';
+                // 斧柄中心即握持原点；同一装备槽只有一个实例，由手骨骼驱动。
+                const tool=new T.Group();tool.name='main-hand-tool';
+                part(tool,cube,0xa97143,[0,0,0],[.065,.53,.065]);
+                g.toolHead=part(tool,cube,0xb1b5ab,[.085,.205,0],[.22,.15,.08]);
+                g.toolHead.material=g.toolHead.material.clone();
+                g.tool=model.equipMainHand(tool);
             }
         }
         else{const fallback=figure(kind);g.add(fallback);g.tool=fallback.tool;}
+        if(kind==='player')g.name='player-actor';
         surface.add(g);return g;
     });
     // 地表材质采用抖动渐隐，保留深度写入；已加载模型不重复创建。
@@ -255,10 +261,14 @@ export function createView(canvas,island,terrain,art,planets,config) {
                 g.translateY(island.height+bob);
                 g.scale.y=island.stance==='crouch'?.62:guarding?.88:1;
                 if(sprinting)g.rotateX(-.15);
-                g.animation?.play(island.swing>0?['attack','swing']:island.height?['jump']:moving?(sprinting?['run','walk']:['walk','run']):['idle'],dt);
-                const cycle=island.swing_duration;
-                g.tool.rotation.x=-.3-1.6*Math.sin(island.swing/cycle*Math.PI);
-                g.tool.rotation.z=guarding?1.15:0;
+                g.animation?.play(island.swing>0?['1h_melee_attack_chop','chop','attack','swing']:island.height?['jump']:moving?(sprinting?['run','walk']:['walk','run']):['idle'],dt);
+                if(g.toolHead)g.toolHead.material.color.setHex(island.shop.tool_equipped?0xbccce1:0xa1aaa0);
+                // 真实骨骼模型由动画带动斧子；仅几何占位使用简化的挥动。
+                if(!g.animation&&g.tool){
+                    const cycle=island.swing_duration;
+                    g.tool.rotation.x=-.3-1.6*Math.sin(island.swing/cycle*Math.PI);
+                    g.tool.rotation.z=guarding?1.15:0;
+                }
             }else{
                 g.animation?.play(a.mode==='charge'?['run','attack']:a.mode==='rest'?['idle']:['walk','idle'],dt);
                 g.scale.y=a.mode==='windup'?.68:a.mode==='rest'?.48:1;

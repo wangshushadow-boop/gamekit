@@ -57,7 +57,8 @@ def resolve_models(catalog_path, presentation_path):
         paths.add(source)
     models = []
     for role, binding in presentation["bindings"].items():
-        if not role or set(binding) != {"asset_id", "height_m", "rotation_rad"}:
+        required = {"asset_id", "height_m", "rotation_rad"}
+        if not role or not required <= set(binding) or set(binding) - required - {"rig"}:
             raise ValueError("非法表现绑定：" + role)
         asset_id = binding["asset_id"]
         if asset_id not in by_id:
@@ -68,7 +69,26 @@ def resolve_models(catalog_path, presentation_path):
         height, rotation = binding["height_m"], binding["rotation_rad"]
         if not all(type(v) in (int, float) and math.isfinite(v) for v in (height, rotation)) or height <= 0:
             raise ValueError("非法表现尺寸或方向：" + role)
-        models.append(dict(model, id=role, asset_id=asset_id, height=height, rotation=rotation))
+        row = dict(model, id=role, asset_id=asset_id, height=height, rotation=rotation)
+        if "rig" in binding:
+            rig = binding["rig"]
+            keys = {"root_bone", "main_hand", "hand_slots", "hidden_nodes", "grip_offset_m", "grip_rotation_rad"}
+            if not isinstance(rig, dict) or set(rig) != keys:
+                raise ValueError("非法骨骼配置：" + role)
+            if any(not isinstance(rig[k], str) or not rig[k] for k in ("root_bone", "main_hand")):
+                raise ValueError("非法骨骼名称：" + role)
+            for key in ("hand_slots", "hidden_nodes"):
+                names = rig[key]
+                if not isinstance(names, list) or any(not isinstance(n, str) or not n for n in names) or len(set(names)) != len(names):
+                    raise ValueError("非法骨骼或隐藏节点列表：" + role)
+            if rig["main_hand"] not in rig["hand_slots"]:
+                raise ValueError("主手必须属于手部挂点：" + role)
+            for key in ("grip_offset_m", "grip_rotation_rad"):
+                values = rig[key]
+                if not isinstance(values, list) or len(values) != 3 or any(type(v) not in (int, float) or not math.isfinite(v) for v in values):
+                    raise ValueError("非法握持变换：" + role)
+            row["rig"] = rig
+        models.append(row)
     if not models:
         raise ValueError("没有游戏资源引用")
     return models

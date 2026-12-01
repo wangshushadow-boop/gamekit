@@ -65,6 +65,17 @@ class LocalArtTest(unittest.TestCase):
                 canonical.unlink()
                 self.assertEqual(run()[0], 0)  # 复用已发布的有效文件
                 self.assertEqual(run("--print-commands")[1], "")
+                fixture = binding["bindings"]["fixture"]
+                fixture["rig"] = {"root_bone": "root", "main_hand": "handslot.r",
+                                  "hand_slots": ["handslot.r", "handslot.l"], "hidden_nodes": ["Knife"],
+                                  "grip_offset_m": [0, 0, 0], "grip_rotation_rad": [0, 0, 0]}
+                presentation.write_text(json.dumps(binding))
+                self.assertEqual(run()[0], 0)
+                self.assertEqual(json.loads((output / "catalog.json").read_text())["models"][0]["rig"], fixture["rig"])
+                fixture["rig"]["main_hand"] = "missing"
+                presentation.write_text(json.dumps(binding))
+                self.assertEqual(run("--check")[0], 1)
+                del fixture["rig"]
                 binding["bindings"]["fixture"]["asset_id"] = "missing.id"
                 presentation.write_text(json.dumps(binding))
                 self.assertEqual(run("--check")[0], 1)

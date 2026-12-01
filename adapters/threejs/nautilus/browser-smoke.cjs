@@ -30,6 +30,35 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
             PerspectiveCamera.prototype.updateMatrixWorld=function(force){window.testCamera=this;return update.call(this,force);};
         });
         await page.waitForFunction(()=>!!window.testCamera&&!!window.testScene);
+        // 真实角色模型的骨骼挂点与原地转向；不以包围盒中心代替业务位置。
+        const rigState=()=>page.evaluate(()=>{
+            const actor=testScene.getObjectByName('player-actor');
+            if(!actor)return null;
+            actor.updateWorldMatrix(true,true);
+            const model=actor.children[0],tool=actor.getObjectByName('main-hand-tool');
+            const bones=[],props=[];
+            actor.traverse(node=>{if(node.isBone)bones.push(node);if(node.isMesh&&/knife|crossbow|throwable/i.test(node.name))props.push(node.name);});
+            const root=bones.find(node=>node.name.toLowerCase().replace(/[^a-z0-9]/g,'')==='root');
+            const pivot=root&&model.worldToLocal(root.getWorldPosition(actor.position.clone()));
+            const grip=tool&&tool.getWorldPosition(actor.position.clone());
+            const socket=tool&&tool.parent.getWorldPosition(actor.position.clone());
+            let count=0;actor.traverse(n=>{if(n.name==='main-hand-tool')count++;});
+            return {position:actor.position.toArray(),rotation:actor.quaternion.toArray(),pivot:pivot?.toArray(),props,
+                gripError:grip&&grip.distanceTo(socket),hand:tool?.parent.name,count};
+        });
+        const assertRig=state=>{
+            assert.ok(state?.pivot,'实际 GLB 根骨骼必须存在');
+            assert.ok(Math.hypot(state.pivot[0],state.pivot[2])<1e-4,'水平根位移必须消除');
+            assert.equal(state.hand.toLowerCase().replace(/[^a-z0-9]/g,''),'handslotr');
+            assert.equal(state.count,1);assert.deepEqual(state.props,[]);
+            assert.ok(state.gripError<1e-5,'斧柄中心必须位于手部挂点');
+        };
+        const rigBefore=await rigState();assertRig(rigBefore);
+        for(const key of ['a','d']){
+            await page.keyboard.down(key);await page.waitForTimeout(450);await page.keyboard.up(key);
+            const after=await rigState();assertRig(after);
+            assert.ok(Math.hypot(...after.position.map((v,i)=>v-rigBefore.position[i]))<1e-6,'原地转向不得改变根位置');
+        }
         const positions=await page.evaluate(()=>testScene.getObjectByName('universe-planets').children.filter(x=>x.isMesh).map(x=>[x.userData.planetId,...x.position.toArray()]));
         assert.ok(positions.length>100);
         assert.equal(new Set(positions.map(x=>x[0])).size,positions.length);

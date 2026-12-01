@@ -30,6 +30,16 @@ int main(int argc,char** argv){
     auto traveler=Pose{};
     for(int i=0;i<1000;++i)advance(traveler,2*std::numbers::pi/1000);
     CHECK(traveler.p.y>.999999&&valid_pose(traveler));
+    Game turning(root,42);
+    const auto origin=turning.snapshot().actors[0];
+    for(const int steer:{1,-1}){
+        CHECK(turning.submit_input(0,steer,0,0)==0);
+        const auto before=turning.snapshot().actors[0];
+        for(int i=0;i<20;++i)turning.update(20);
+        const auto after=turning.snapshot().actors[0];
+        CHECK(after.p.x==origin.p.x&&after.p.y==origin.p.y&&after.p.z==origin.p.z);
+        CHECK(dot(before.f,after.f)<.999&&valid_pose({after.p,after.f}));
+    }
     Game moving(root,42);
     CHECK(moving.submit_input(1,0,0,0)==0);
     for(int i=0;i<5;++i)moving.update(200);

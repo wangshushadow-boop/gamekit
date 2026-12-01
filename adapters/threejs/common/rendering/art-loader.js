@@ -4,6 +4,35 @@ import {GLTFLoader} from '../../vendor/addons/loaders/GLTFLoader.js';
 import {clone} from '../../vendor/addons/utils/SkeletonUtils.js';
 import {MeshoptDecoder} from '../../vendor/addons/libs/meshopt_decoder.module.js';
 
+// GLTFLoader 会清理节点名中的点等字符；使用配置名称解析真实骨骼。
+const normalized=name=>name.toLowerCase().replace(/[^a-z0-9]/g,'');
+function findNode(object,name,boneOnly=false){
+    const key=normalized(name);let found=null;
+    object.traverse(node=>{if(!found&&(!boneOnly||node.isBone)&&normalized(node.name)===key)found=node;});
+    return found;
+}
+function requireBone(object,name){
+    const node=findNode(object,name,true);
+    if(!node)throw Error('找不到骨骼 '+name);
+    return node;
+}
+function prepareRig(scene,rig,clips){
+    if(!rig)return clips;
+    requireBone(scene,rig.root_bone);
+    const removed=new Set(),meshes=new Set();
+    // 内置武器只是可切换的视觉部件，不能与游戏装备同时绘制。
+    for(const name of rig.hand_slots)requireBone(scene,name).traverse(node=>{if(node.isMesh)meshes.add(node);});
+    for(const name of rig.hidden_nodes){
+        const node=findNode(scene,name);
+        node?.traverse(child=>{if(child.isMesh)meshes.add(child);});
+    }
+    for(const mesh of meshes){mesh.traverse(node=>{if(node.name)removed.add(node.name);});mesh.removeFromParent();}
+    // 删除仅属于卸下网格的动画轨道，保留骨架与其他姿态。
+    return clips.map(clip=>{
+        const tracks=clip.tracks.filter(track=>!removed.has(T.PropertyBinding.parseTrackName(track.name).nodeName));
+        return tracks.length===clip.tracks.length?clip:new T.AnimationClip(clip.name,clip.duration,tracks,clip.blendMode);
+    });
+}
 // 一个模型只加载一次；每个角色复制骨骼，静态装饰共享几何体及材质。
 export async function loadArt(url){
     const response=await fetch(url);if(!response.ok)throw Error('美术资源清单未构建');
@@ -13,15 +42,19 @@ export async function loadArt(url){
     await Promise.all(catalog.models.map(async item=>{
         try{
             const gltf=await loader.loadAsync(new URL(item.file,url).href);
+            const clips=prepareRig(gltf.scene,item.rig,gltf.animations);
             gltf.scene.updateMatrixWorld(true);
             const bounds=new T.Box3().setFromObject(gltf.scene);
             const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
             if(!Number.isFinite(size.y)||size.y<=0)throw Error('模型边界无效');
             // 将模型统一为 Y-up、地面原点与游戏米制高度；不改变业务碰撞。
-            const root=new T.Group(),pivot=new T.Group();root.add(pivot);pivot.add(gltf.scene);
-            gltf.scene.position.sub(new T.Vector3(center.x,bounds.min.y,center.z));
+            const root=new T.Group(),motion=new T.Group(),pivot=new T.Group();
+            root.add(motion);motion.add(pivot);pivot.add(gltf.scene);
+            // 有骨骼的角色按根骨骼水平位置对齐，不能用不对称的整体包围盒确定转轴。
+            const anchor=item.rig?requireBone(gltf.scene,item.rig.root_bone).getWorldPosition(new T.Vector3()):center;
+            gltf.scene.position.sub(new T.Vector3(anchor.x,bounds.min.y,anchor.z));
             pivot.scale.setScalar(item.height/size.y);pivot.rotation.y=item.rotation;
-            templates.set(item.id,{root,clips:gltf.animations});
+            templates.set(item.id,{root,clips,rig:item.rig});
         }catch(error){failed.push(item.id);console.warn('美术资源加载失败',item.id,item.asset_id,String(error));}
     }));
     draco.dispose();
@@ -31,13 +64,38 @@ export async function loadArt(url){
     function actor(id){
         const template=templates.get(id);if(!template)return null;
         const object=clone(template.root),mixer=new T.AnimationMixer(object);
-        const clips=template.clips;let current=null;
+        const clips=template.clips,rig=template.rig,motion=object.children[0];
+        const rootBone=rig?requireBone(object,rig.root_bone):null;
+        const position=new T.Vector3(),scale=new T.Vector3();
+        let current=null,held=null;
+        function pinRoot(){
+            if(!rootBone)return;
+            // 消除动画的水平 root motion，保留髋部姿势和竖直起伏；C++ 是唯一位移来源。
+            motion.position.x=motion.position.z=0;
+            object.worldToLocal(rootBone.getWorldPosition(position));
+            motion.position.x=-position.x;motion.position.z=-position.z;
+        }
+        function equipMainHand(item){
+            if(!rig)throw Error('模型未配置主手挂点');
+            const socket=requireBone(object,rig.main_hand);
+            if(held)held.removeFromParent();
+            held=item;if(!item)return null;
+            // 将装备的米制几何换算为已归一化骨架的局部单位。
+            socket.getWorldScale(scale);object.getWorldScale(position);
+            const sx=position.x/Math.max(scale.x,1e-8),sy=position.y/Math.max(scale.y,1e-8),sz=position.z/Math.max(scale.z,1e-8);
+            item.scale.set(sx,sy,sz);
+            item.position.set(rig.grip_offset_m[0]*sx,rig.grip_offset_m[1]*sy,rig.grip_offset_m[2]*sz);
+            item.rotation.set(...rig.grip_rotation_rad);
+            socket.add(item);return item;
+        }
+        pinRoot();
         function play(names,dt){
             const wanted=names.map(n=>clips.find(c=>c.name.toLowerCase()===n)||clips.find(c=>c.name.toLowerCase().includes(n))).find(Boolean)||clips[0];
             if(wanted){const next=mixer.clipAction(wanted);if(next!==current){current?.fadeOut(.12);next.reset().fadeIn(.12).play();current=next;}}
             mixer.update(Math.max(0,Math.min(dt,.1)));
+            pinRoot();
         }
-        return {object,play};
+        return {object,play,equipMainHand};
     }
     return {model,actor,count:templates.size,total:catalog.models.length,failed};
 }

@@ -1,5 +1,6 @@
 # 游戏表现引用：键为游戏语义对象，asset_id 为根资源库 ID。
 # height_m：目标模型高度（米，正数）；rotation_rad：绕 Y 轴修正（弧度）。
+# rig：骨骼根节点、主手挂点、清空手部挂点和内置道具；grip_offset_m/rotation_rad 是挂点局部米制偏移与弧度。
 {
   "schema_version": 1,
   "bindings": {
@@ -41,7 +42,32 @@
     "player": {
       "asset_id": "characters.rogue",
       "height_m": 1.65,
-      "rotation_rad": 3.141592653589793
+      "rotation_rad": 3.141592653589793,
+      "rig": {
+        "root_bone": "root",
+        "main_hand": "handslot.r",
+        "hand_slots": [
+          "handslot.r",
+          "handslot.l"
+        ],
+        "hidden_nodes": [
+          "Knife",
+          "Knife_Offhand",
+          "1H_Crossbow",
+          "2H_Crossbow",
+          "Throwable"
+        ],
+        "grip_offset_m": [
+          0,
+          0,
+          0
+        ],
+        "grip_rotation_rad": [
+          0,
+          0,
+          0
+        ]
+      }
     },
     "beast": {
       "asset_id": "animals.stag",
