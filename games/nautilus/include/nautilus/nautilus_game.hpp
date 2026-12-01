@@ -30,6 +30,7 @@ struct Config {
     double shop_reach;
     double resource_regrow_s;
     uint32_t bench_wood,cabin_wood,cabin_stone;
+    double player_radius_m,tree_radius_m,rock_radius_m,house_radius_m,bench_radius_m,cabin_radius_m,table_radius_m,chair_radius_m,ship_radius_m;
 };
 Config load_config(const std::filesystem::path& path);
 class SimulationClock {
@@ -61,6 +62,7 @@ public:
     std::span<const nautilus_building> buildings() const noexcept{return buildings_;}
     nautilus_planet_state planet_state() const;
     std::span<const nautilus_terrain_sample> terrain() const{return planet_.samples();}
+    std::span<const nautilus_scenery> scenery() const noexcept{return scenery_;}
     std::span<const nautilus_resource> resources() const{return resources_;}
     PlayerData capture_player() const;
     PlanetProgress capture_planet(uint64_t tick) const;
@@ -97,7 +99,11 @@ private:
     void place_building(uint32_t kind);
     void remove_building();
     bool can_place(Vec3 p,uint32_t kind) const;
-    bool building_blocks(Vec3 p,double margin=0) const;
+    void init_scenery();
+    double building_radius(uint32_t kind) const noexcept;
+    double resource_radius(uint32_t kind) const noexcept;
+    bool obstacles_block(Vec3 from,Vec3 to) const noexcept;
+    void move_player(double distance_m);
     void say(uint32_t message);
     double distance(Vec3 a,Vec3 b) const {return angular(a,b)*config_.radius;}
     float roll();
@@ -129,6 +135,7 @@ private:
     Vec3 rock_,home_;
     uint64_t player_id_,planet_id_,next_building_id_=1;
     std::vector<nautilus_resource> resources_;
+    std::vector<nautilus_scenery> scenery_;
     ClimateTemplate climate_;
     WeatherFrame environment_{};
     uint64_t universe_tick_=0;

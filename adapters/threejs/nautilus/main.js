@@ -40,7 +40,7 @@ async function start(){
     try{art=await loadArt();hud.dataset.artCount=String(art.count);hud.dataset.artTotal=String(art.total);}
     catch(error){console.warn('美术未加载，使用占位模型',error);hud.dataset.artCount='0';}
     const config=await loadCameraConfig();
-    const draw=createView(canvas,state,game.terrain(),art,game.planets(),config);
+    const draw=createView(canvas,state,game.terrain(),art,game.planets(),config,game.scenery());
     function store(){
         if(!writable)return false;
         try{localStorage.setItem(key,game.saveUniverse());return true;}

@@ -10,7 +10,6 @@ using E=gamekit::inventory::InventoryError;
 constexpr std::size_t max_buildings=128;
 constexpr uint64_t max_building_id=9007199254740991ULL;
 const char* building_item(uint32_t kind){return kind==NAUTILUS_BENCH?"nautilus_bench":"nautilus_cabin";}
-double footprint(uint32_t kind){return kind==NAUTILUS_BENCH?.65:1.25;}
 bool valid_kind(uint32_t kind){return kind==NAUTILUS_BENCH||kind==NAUTILUS_CABIN;}
 }
 void Game::init_home(){init_resources();}
@@ -67,16 +66,14 @@ void Game::craft(uint32_t kind){
     }
     say(NAUTILUS_CRAFTED);
 }
-bool Game::building_blocks(Vec3 p,double margin) const{
-    return std::any_of(buildings_.begin(),buildings_.end(),[&](const auto& b){return distance(p,b.p)<footprint(b.kind)+margin;});
-}
 bool Game::can_place(Vec3 p,uint32_t kind) const{
-    const auto r=footprint(kind);
+    const auto r=building_radius(kind);
     if(water_at(p))return false;
-    if(distance(p,home_)<1.8+r||distance(p,rock_)<1.2+r||distance(p,Pose{}.p)<r+.5)return false;
-    for(const auto& node:resources_)if(distance(p,node.p)<.65+r)return false;
+    if(distance(p,Pose{}.p)<r+.5)return false;
+    for(const auto& s:scenery_)if(distance(p,s.p)<s.radius_m+r+.1)return false;
+    for(const auto& node:resources_)if(distance(p,node.p)<resource_radius(node.kind)+r+.1)return false;
     for(const auto& bush:bushes_)if(distance(p,bush.p)<.55+r)return false;
-    for(const auto& b:buildings_)if(distance(p,b.p)<footprint(b.kind)+r+.1)return false;
+    for(const auto& b:buildings_)if(distance(p,b.p)<building_radius(b.kind)+r+.1)return false;
     return true;
 }
 void Game::place_building(uint32_t kind){
@@ -84,7 +81,7 @@ void Game::place_building(uint32_t kind){
     if(buildings_.size()>=max_buildings||next_building_id_>max_building_id){say(NAUTILUS_BUILDING_LIMIT);return;}
     auto pose=actors_[0].pose;
     advance(pose,2.5/config_.radius);
-    if(!can_place(pose.p,kind)){say(NAUTILUS_PLACE_BLOCKED);return;}
+    if(distance(actors_[0].pose.p,pose.p)<building_radius(kind)+config_.player_radius_m||!can_place(pose.p,kind)){say(NAUTILUS_PLACE_BLOCKED);return;}
     // 先预留建筑存储；扣除成品后只执行不分配的值写入。
     buildings_.reserve(buildings_.size()+1);
     if(take_item(bag_,building_item(kind))){
@@ -112,7 +109,7 @@ bool Game::restore_buildings(const PlanetProgress& world){
     if(world.buildings.size()>max_buildings||!world.next_building_id||world.next_building_id>max_building_id+1)return false;
     for(const auto& b:world.buildings){
         if(b.reserved||!valid_kind(b.kind)||!b.id||b.id>=world.next_building_id||!valid_pose({b.p,b.f})||
-            !can_place(b.p,b.kind)||distance(actors_[0].pose.p,b.p)<footprint(b.kind)||
+            !can_place(b.p,b.kind)||distance(actors_[0].pose.p,b.p)<building_radius(b.kind)||
             std::any_of(buildings_.begin(),buildings_.end(),[&](const auto& old){return old.id==b.id;}))return false;
         buildings_.push_back(b);
     }

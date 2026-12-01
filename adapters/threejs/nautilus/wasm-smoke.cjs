@@ -6,6 +6,9 @@ const NautilusClient=require('./nautilus-client.js');
     assert.throws(()=>new NautilusClient(wasm,42,1n,1n,0));
     const game=new NautilusClient(wasm,42);
     try{
+        const scenery=game.scenery();
+        assert.ok(scenery.length>100);assert.equal(scenery[0].kind,1);assert.equal(scenery[1].kind,2);
+        assert.deepEqual(game.scenery(),scenery);
         let s=game.snapshot();assert.equal(s.player.hp,30);assert.equal(s.player.attack,5);
         assert.equal(s.animals.length,3);assert.equal(s.bushes.length,1);
         assert.equal(game.attributes().health,30);assert.equal(game.attributes().attack,5);assert.equal(game.attributes().stamina,100);

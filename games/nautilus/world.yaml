@@ -29,3 +29,14 @@ resource_regrow_s: 20 # 木材和石料资源点恢复秒数，正数
 bench_wood: 1 # 制作长椅所需木材数量
 cabin_wood: 2 # 制作小屋所需木材数量
 cabin_stone: 1 # 制作小屋所需石料数量
+
+# 球面碰撞足迹；单位米，正数，独立于引擎与模型包围盒。
+player_radius_m: 0.32 # 玩家身体半径
+tree_radius_m: 0.38 # 树干半径，树冠不阻挡
+rock_radius_m: 0.95 # 岩石半径
+house_radius_m: 1.55 # 固定家园建筑半径
+bench_radius_m: 0.65 # 长椅半径
+cabin_radius_m: 1.25 # 自建小屋半径
+table_radius_m: 0.55 # 桌子半径
+chair_radius_m: 0.35 # 椅子半径
+ship_radius_m: 1.2 # 飞船停放足迹半径

@@ -60,6 +60,54 @@ int main(int argc,char** argv){
     harvesting.update(200);
     CHECK(harvesting.home_state().wood==1&&harvesting.resources()[0].ready>0);
     CHECK(harvesting.snapshot().message==NAUTILUS_GATHERED);
+    // 从障碍物外侧朝中心冲刺，必须停在足迹之外，且能够后退离开。
+    const auto collision_config=load_config(root/"world.yaml");
+    auto check_block=[&](Game& g,Vec3 center,double radius){
+        const double stop=radius+collision_config.player_radius_m;
+        const auto before=g.snapshot().actors[0];
+        CHECK(angular(before.p,center)*collision_config.radius>stop);
+        CHECK(g.submit_input(1,0,NAUTILUS_INPUT_SPRINT,0)==0);
+        for(int n=0;n<30;++n){
+            g.update(200);
+            CHECK(angular(g.snapshot().actors[0].p,center)*collision_config.radius>=stop-1e-6);
+        }
+        const double final=angular(g.snapshot().actors[0].p,center)*collision_config.radius;
+        CHECK(final<stop+.15);
+        CHECK(g.submit_input(-1,0,0,0)==0);g.update(200);
+        CHECK(angular(g.snapshot().actors[0].p,center)*collision_config.radius>final+.1);
+    };
+    auto approach=[&](Game& g,Vec3 center,double radius){
+        auto player=g.capture_player();
+        Pose start{center,toward(center,Pose{}.p)};
+        // 使用中心朝出生点的径向外侧，避免把测试初值放在障碍内部。
+        advance(start,(radius+collision_config.player_radius_m+.6)/collision_config.radius);
+        player.p=start.p;player.f=toward(start.p,center);
+        CHECK(g.restore_split(player,g.capture_planet(0)));
+    };
+    Game house_collision(root,42);
+    const auto house=house_collision.scenery()[0];
+    CHECK(house.kind==NAUTILUS_SCENERY_HOUSE);
+    approach(house_collision,house.p,house.radius_m);
+    check_block(house_collision,house.p,house.radius_m);
+    Game rock_collision(root,42);
+    const auto rock=rock_collision.scenery()[1];
+    CHECK(rock.kind==NAUTILUS_SCENERY_ROCK);
+    approach(rock_collision,rock.p,rock.radius_m);
+    check_block(rock_collision,rock.p,rock.radius_m);
+    Game tree_collision(root,42);
+    const auto tree=tree_collision.resources()[0];
+    approach(tree_collision,tree.p,collision_config.tree_radius_m);
+    CHECK(tree_collision.submit_input(0,0,0,NAUTILUS_GATHER_WOOD)==0);
+    tree_collision.update(20);
+    CHECK(tree_collision.resources()[0].ready>0);
+    check_block(tree_collision,tree.p,collision_config.tree_radius_m);
+    Game scenery_collision(root,42),repeat_scenery(root,42);
+    CHECK(scenery_collision.scenery().size()==repeat_scenery.scenery().size());
+    for(size_t i=0;i<scenery_collision.scenery().size();++i){
+        const auto& a=scenery_collision.scenery()[i];const auto& b=repeat_scenery.scenery()[i];
+        CHECK(a.kind==b.kind&&a.p.x==b.p.x&&a.p.y==b.p.y&&a.p.z==b.p.z);
+    }
+    CHECK(scenery_collision.scenery().size()>100);
     Game moving(root,42);
     CHECK(moving.submit_input(1,0,0,0)==0);
     for(int i=0;i<5;++i)moving.update(200);

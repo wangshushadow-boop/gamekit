@@ -45,6 +45,19 @@
                 result.universe=this.universe();result.climate=this.weather(result.universe.current_planet_id);return result;
             });
         }
+        scenery(){
+            return this.buffer(4,countPtr=>{
+                check(this.wasm._nautilus_get_scenery(this.context,0,0,countPtr));
+                const count=this.view(countPtr,4).getUint32(0,true);
+                return this.buffer(count*40,p=>{
+                    check(this.wasm._nautilus_get_scenery(this.context,p,count,countPtr));
+                    const v=this.view(p,count*40);
+                    return Array.from({length:count},(_,i)=>{
+                        const o=i*40;return {p:vector(v,o),radius_m:v.getFloat64(o+24,true),kind:v.getUint32(o+32,true)};
+                    });
+                });
+            });
+        }
         attributes(){
             return this.buffer(32,p=>{
                 check(this.wasm._nautilus_get_player_attributes(this.context,p));

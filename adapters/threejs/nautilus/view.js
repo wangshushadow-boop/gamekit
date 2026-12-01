@@ -59,7 +59,7 @@ function figure(kind){
     return g;
 }
 
-export function createView(canvas,island,terrain,art,planets,config) {
+export function createView(canvas,island,terrain,art,planets,config,scenery) {
     const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.08,220);
@@ -93,6 +93,7 @@ export function createView(canvas,island,terrain,art,planets,config) {
     function house(p){
         const g=anchored(p);
         g.rotateY(Math.PI);
+        g.userData.obstacleKind=1;
         if(put(g,'house'))return;
         oval(g,0xc9b88b,0,.03,0,2.1,.15,1.85);
         part(g,cube,0xffe1ad,[0,1.05,0],[2.35,2,1.85]);
@@ -107,40 +108,25 @@ export function createView(canvas,island,terrain,art,planets,config) {
             part(g,cube,0x987655,[x,.96,-1.05],[.64,.09,.26]);
         }
     }
-    house(island.home);
-    // 桌椅是静态家园装饰，摆放在原住宅附近，不改变碰撞或背包状态。
-    put(anchored(decorativePoint(-5,-3.2,R)),'table');
-    put(anchored(decorativePoint(-5.7,-3.2,R)),'chair');
+    // 位置与类型来自 C++ 静态实体目录；花草和地砖仍是无碰撞装饰。
+    const roles={2:'rock',3:'tree',4:'tree_alt',5:'pine',6:'dry_tree',7:'table',8:'chair',9:'ship'};
+    for(const node of scenery){
+        if(node.kind===1){house(node.p);continue;}
+        const g=anchored(node.p);g.userData.obstacleKind=node.kind;
+        if(put(g,roles[node.kind]))continue;
+        if(node.kind===2)oval(g,rockColor,0,.5,0,node.radius_m,.55,node.radius_m*.9);
+        else if(node.kind>=3&&node.kind<=6){
+            part(g,cube,0x96684b,[0,1,0],[node.radius_m*1.4,2,node.radius_m*1.4]);
+            oval(g,treeColor,0,2.1,0,1.12,.95,1.12);
+            oval(g,treeAccent,.55,1.85,.15,.75,.77,.7);
+        }else{
+            part(g,cube,0xc9b88b,[0,.45,0],[node.radius_m*1.4,.85,node.radius_m*1.4]);
+        }
+    }
     for(let i=0;i<6;i++){
         const tile=anchored(decorativePoint(-2.8+i*.48,-.7+i*.17,R));
         oval(tile,0xd9c7a0,0,.035,0,.34,.07,.25);
     }
-    const ship=anchored(decorativePoint(4,2,R));put(ship,'ship');
-    // 固定分布让地标在重载后保持原位，家门口留出果丛与行走空间。
-    for(let i=0;i<290;i++){
-        const y=1-2*(i+.5)/290, a=i*2.399963+(island.planet.seed%360)*Math.PI/180, w=Math.sqrt(1-y*y);
-        const p=[Math.cos(a)*w,y,Math.sin(a)*w];
-        if(y>.966)continue;
-        if(style===3&&i%3!==0)continue;
-        const type=terrainModel.sample(p).surface;if(type===1||type===2)continue;
-        const g=anchored(p);
-        if(i%4===0||type===3){
-            if(!put(g,'rock'))oval(g,rockColor,0,.5,0,1.2,.75,.94);
-        }else if(!put(g,treeId(i))){
-            const h=1+(i%5)*.15;
-            oval(g,0x96684b,0,h,0,.23,h,.23);
-            oval(g,i%3?treeColor:treeAccent,0,2*h,0,1.12,h,1.12);
-            oval(g,treeAccent,.55,1.85*h,.15,.75,.77,.7);
-        }
-    }
-    const rock=anchored(island.rock);
-    if(!put(rock,'rock'))oval(rock,0x889e97,0,.55,0,1.1,.9,.92);
-    // 静态建筑和树冠遮在镜头与人物之间时暂时隐去，移开视线后恢复。
-    scene.updateMatrixWorld(true);
-    const scenery=surface.children.filter(g=>g.isGroup).map(group=>({
-        group,bounds:new T.Box3().setFromObject(group)
-    }));
-    const sight=new T.Ray(),intersection=new T.Vector3();
     for(let i=0;i<55;i++){
         const p=decorativePoint(Math.sin(i*17)*((i%12)+2),Math.cos(i*12)*((i%14)+2),R);
         if([1,2].includes(terrainModel.sample(p).surface))continue;
@@ -159,7 +145,7 @@ export function createView(canvas,island,terrain,art,planets,config) {
     }
     // 资源点与建筑只根据 C++ 快照创建表现对象。
     const resourceModels=island.estate.resources.map(node=>{
-        const g=anchored(node.p),body=new T.Group();g.add(body);
+        const g=anchored(node.p),body=new T.Group();g.add(body);g.userData.resourceKind=node.kind;
         if(node.kind===1&&!put(body,treeId(0))){
             part(body,cube,0x9a6948,[0,.55,0],[.28,1.1,.28]);
             oval(body,treeColor,0,1.35,0,.78,.84,.72);
@@ -168,12 +154,13 @@ export function createView(canvas,island,terrain,art,planets,config) {
             oval(body,rockColor,0,.36,0,.65,.5,.59);
             oval(body,0xc4d5ca,.28,.45,-.12,.32,.33,.35);
         }
-        oval(g,0xc6ad80,0,.03,0,.42,.05,.4);
-        return body;
+        const marker=oval(g,0xc6ad80,0,.03,0,.42,.05,.4);
+        marker.material=marker.material.clone();
+        return {body,marker};
     });
     const buildingModels=new Map();
     function buildingModel(item){
-        const g=new T.Group();surface.add(g);orient(g,item.p,item.f,surfaceRadius(item.p)-.025);
+        const g=new T.Group();surface.add(g);g.userData.buildingId=item.id;orient(g,item.p,item.f,surfaceRadius(item.p)-.025);
         if(item.kind===1){
             if(put(g,'bench'))return g;
             part(g,cube,0xc58f59,[0,.45,0],[1.15,.16,.47]);
@@ -226,7 +213,7 @@ export function createView(canvas,island,terrain,art,planets,config) {
             renderer.setSize(width,height,false);camera.aspect=width/Math.max(1,height);camera.updateProjectionMatrix();orbit.resize(camera.aspect);
         }
         const cameraState=orbit.update(island.player,surfaceRadius(island.player.p),island.height,island.stance,dt);
-        const {surface:surfaceFade,space,distance,up,forward:viewForward,playerTarget:target}=cameraState;
+        const {surface:surfaceFade,space,distance,up,forward:viewForward}=cameraState;
         const weather=island.planet.weather;
         const light=(weather?.72:1)*(.20+.80*Math.max(0,Math.sin((island.estate.day_fraction-.25)*2*Math.PI)));
         ambient.intensity=.55+1.75*light;sun.intensity=.25+1.95*light;
@@ -236,7 +223,10 @@ export function createView(canvas,island,terrain,art,planets,config) {
         sky.lerp(spaceColor,space);
         universe.update(camera,height,light);
         if(surfaceFade>.002){
-        island.estate.resources.forEach((node,i)=>{resourceModels[i].visible=node.ready===0;});
+        island.estate.resources.forEach((node,i)=>{
+            // 采集冷却改变地面标记，不删除有碰撞的树木/石头。
+            resourceModels[i].marker.material.color.setHex(node.ready===0?0xc6ad80:0x84745e);
+        });
         const live=new Set(island.estate.buildings.map(b=>b.id));
         for(const [id,g] of buildingModels)if(!live.has(id)){surface.remove(g);buildingModels.delete(id);}
         for(const b of island.estate.buildings)if(!buildingModels.has(b.id))buildingModels.set(b.id,buildingModel(b));
@@ -272,11 +262,7 @@ export function createView(canvas,island,terrain,art,planets,config) {
                 g.rotateZ(a.mode==='stunned'?Math.sin(time*12)*.18:0);
             }
         });
-        sight.origin.copy(target);
-        sight.direction.subVectors(camera.position,target).normalize();
-        for(const {group,bounds} of scenery){
-            group.visible=distance>35||!(sight.intersectBox(bounds,intersection) && intersection.distanceTo(target)<camera.position.distanceTo(target));
-        }
+        // 不再因人物与相机之间存在障碍而隐藏实体。远景仍由统一 LOD 控制。
         }
         // 即便不更新远处地表细节，业务仍在 C++ 中独立运行。
         fadeDetails(surfaceFade);

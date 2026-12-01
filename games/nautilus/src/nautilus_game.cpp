@@ -67,7 +67,7 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     }
     bushes_.push_back({place(0,-1.7,config_.radius).p,0});
     rock_=place(4,-9,config_.radius).p;home_=place(-3,-2,config_.radius).p;
-    init_home();
+    init_home();init_scenery();
 }
 uint64_t Game::create_actor(uint32_t kind){
     auto id=value(characters_.create(std::string("nautilus_")+kinds[kind]));
@@ -239,10 +239,7 @@ void Game::step(double dt){
     // 水域可涉水通行，但速度减半；建筑和种植仍需陆地。
     if(water_at(player.pose.p))speed*=.5;
     turn(player.pose,steer_*c.turn_speed*dt);
-    if(walk_){
-        auto next=player.pose;advance(next,walk_*speed*dt/c.radius);
-        if(distance(next.p,home_)>1.55&&distance(next.p,rock_)>1.15&&!building_blocks(next.p))player.pose=next;
-    }
+    if(walk_)move_player(walk_*speed*dt);
     const auto before=swing_;swing_=std::max(0.,before-dt);
     if(before>c.tool_recovery&&swing_<=c.tool_recovery)strike();
     const auto growth=environment_.plant_growth_multiplier;

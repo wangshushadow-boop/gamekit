@@ -81,6 +81,12 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
             const after=await rigState();assertRig(after);
             assert.ok(Math.hypot(...after.position.map((v,i)=>v-rigBefore.position[i]))<1e-6,'原地转向不得改变根位置');
         }
+        // 实体不会因相机遮挡或角色接近而被隐藏。
+        const visibleObstacles=()=>page.evaluate(()=>{
+            const groups=testScene.getObjectByName('surface-details').children.filter(g=>g.userData.obstacleKind||g.userData.resourceKind);
+            return {count:groups.length,hidden:groups.filter(g=>!g.visible).length};
+        });
+        const initialObstacles=await visibleObstacles();assert.ok(initialObstacles.count>100);assert.equal(initialObstacles.hidden,0);
         const positions=await page.evaluate(()=>testScene.getObjectByName('universe-planets').children.filter(x=>x.isMesh).map(x=>[x.userData.planetId,...x.position.toArray()]));
         assert.ok(positions.length>100);
         assert.equal(new Set(positions.map(x=>x[0])).size,positions.length);
@@ -90,6 +96,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.evaluate(()=>window.dispatchEvent(new MouseEvent('mousemove',{movementX:220,movementY:100})));
         await page.waitForFunction(([x,y])=>Math.abs(testCamera.position.x-x)>2&&testCamera.position.y>y+1,before);
         assert.deepEqual(await page.evaluate(()=>testPrimaryActions),[]);
+        assert.deepEqual(await visibleObstacles(),initialObstacles);
         await page.mouse.down({button:'right'});
         await page.waitForFunction(()=>testSecondary&&testGuardSeen&&testStance==='guard');
         assert.deepEqual(await page.evaluate(()=>testPrimaryActions),[]);

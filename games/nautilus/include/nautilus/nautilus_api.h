@@ -59,6 +59,17 @@ typedef struct nautilus_terrain_sample { float height_m; uint32_t surface; } nau
 typedef struct nautilus_planet_state {
     uint32_t style,seed,generator_version,resource_count,weather,collection_mask,width,height;
 } nautilus_planet_state;
+/* 固定场景实体：同一份球面位置用于移动碰撞和引擎表现。 */
+enum { NAUTILUS_SCENERY_HOUSE=1,NAUTILUS_SCENERY_ROCK=2,NAUTILUS_SCENERY_TREE=3,
+       NAUTILUS_SCENERY_TREE_ALT=4,NAUTILUS_SCENERY_PINE=5,NAUTILUS_SCENERY_DRY_TREE=6,
+       NAUTILUS_SCENERY_TABLE=7,NAUTILUS_SCENERY_CHAIR=8,NAUTILUS_SCENERY_SHIP=9 };
+typedef struct nautilus_scenery {
+    nautilus_vec3 p;
+    double radius_m; /* 地表阻挡半径，树木使用树干半径 */
+    uint32_t kind,reserved;
+} nautilus_scenery;
+/* out=NULL/capacity=0 查询数量；静态目录只需在进入星球时读取一次。 */
+nautilus_error nautilus_get_scenery(const nautilus_context*,nautilus_scenery* out,uint32_t capacity,uint32_t* written);
 typedef struct nautilus_event { uint64_t tick; uint32_t message,reserved; } nautilus_event;
 
 /* UI 只读快照，属性来自 CharacterManager 的有效属性。 */

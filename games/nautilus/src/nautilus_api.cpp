@@ -23,7 +23,15 @@ static_assert(sizeof(nautilus_player_item)==176 && offsetof(nautilus_player_item
 namespace {
 template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return NAUTILUS_INTERNAL_ERROR;}}
 }
+static_assert(sizeof(nautilus_scenery)==40 && offsetof(nautilus_scenery,radius_m)==24);
 extern "C" {
+nautilus_error nautilus_get_scenery(const nautilus_context* c,nautilus_scenery* out,uint32_t capacity,uint32_t* written){
+    if(!c||!written||(!out&&capacity))return NAUTILUS_INVALID_ARGUMENT;
+    const auto rows=c->active()->scenery();*written=static_cast<uint32_t>(rows.size());
+    if(!out)return NAUTILUS_OK;
+    if(rows.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
+    std::copy(rows.begin(),rows.end(),out);return NAUTILUS_OK;
+}
 nautilus_error nautilus_get_player_attributes(const nautilus_context* c,nautilus_player_attributes* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{*out=c->active()->player_attributes();return NAUTILUS_OK;});
