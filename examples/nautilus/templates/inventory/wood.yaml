@@ -1,0 +1,7 @@
+# 木材
+schema_version: 1 # 配置版本
+id: nautilus_wood # 物品定义 ID
+name: 木材 # 显示名称
+category: resource # 类别
+max_stack: 100 # 单堆数量上限
+unit_weight_g: 250 # 单件重量，克

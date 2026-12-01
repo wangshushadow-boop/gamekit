@@ -35,11 +35,24 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.click('#equipTool');
         await page.waitForFunction(()=>document.querySelector('#shop-info').textContent.includes('攻击 9'));
         await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nautilus.island.v1')).tool_equipped===1);
+        // 读取真实存档，向出生点后方空地转身，避免时间敏感的自动转向测试。
+        await page.evaluate(()=>{const key='nautilus.island.v1',s=JSON.parse(localStorage.getItem(key));s.player.f=[0,0,1];localStorage.setItem(key,JSON.stringify(s));});
         await page.reload();
         await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('生命'));
         assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nautilus.island.v1')).bushes.length),2);
         assert.match(await page.locator('#stats').textContent(),/金币 6/);
         assert.match(await page.locator('#shop-info').textContent(),/攻击 9/);
+        await page.click('#gatherWood');
+        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('木材 1'));
+        await page.click('#gatherStone');
+        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('石料 1'));
+        await page.click('#craftBench');
+        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('长椅 1'));
+        await page.click('#placeBench');
+        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('已摆放 1'));
+        await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nautilus.island.v1')).buildings.length===1);
+        await page.reload();
+        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('已摆放 1'));
         await page.keyboard.down('w');
         await page.waitForTimeout(700);await page.keyboard.up('w');
         await page.click('#attack');

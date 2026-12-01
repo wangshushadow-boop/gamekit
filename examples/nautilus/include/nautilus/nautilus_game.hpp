@@ -25,6 +25,8 @@ struct Config {
     uint32_t merchant_berries,merchant_seeds,merchant_slots;
     uint64_t merchant_weight_g;
     double shop_reach;
+    double day_length_s,resource_regrow_s;
+    uint32_t bench_wood,cabin_wood,cabin_stone;
 };
 Config load_config(const std::filesystem::path& path);
 class SimulationClock {
@@ -36,7 +38,7 @@ private:
 };
 class Game {
 public:
-    Game(const std::filesystem::path& root,uint32_t seed);
+    Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1);
     Game(const Game&)=delete;
     Game& operator=(const Game&)=delete;
     nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
@@ -49,6 +51,10 @@ public:
     nautilus_shop_state shop() const;
     nautilus_save_v2_header save_v2() const;
     bool restore_shop(const nautilus_save_v2_header& save);
+    nautilus_home_state home_state() const;
+    std::span<const nautilus_building> buildings() const noexcept{return buildings_;}
+    nautilus_save_v3_header save_v3() const;
+    bool restore_home(const nautilus_save_v3_header&,std::span<const nautilus_building>);
     // 仅用于刚构造的候选会话；C API 在恢复成功后才交换整个世界。
     bool restore_initial(const nautilus_save_header& save,std::span<const nautilus_bush> bushes);
 private:
@@ -68,6 +74,14 @@ private:
     bool take_item(uint64_t bag,std::string_view item);
     void trade(uint32_t action);
     void equip_tool();
+    void init_home();
+    void update_home(double dt);
+    void gather(uint32_t kind);
+    void craft(uint32_t kind);
+    void place_building(uint32_t kind);
+    void remove_building();
+    bool can_place(Vec3 p,uint32_t kind) const;
+    bool building_blocks(Vec3 p) const;
     void say(uint32_t message);
     double distance(Vec3 a,Vec3 b) const {return angular(a,b)*config_.radius;}
     float roll();
@@ -94,6 +108,10 @@ private:
     uint64_t bag_=0,tool_bag_=0,tool_=0,tick_=0,friendship_=0;
     std::vector<nautilus_bush> bushes_;
     Vec3 rock_,home_;
+    uint64_t player_id_,planet_id_,next_building_id_=1;
+    double day_fraction_=.35;
+    std::array<nautilus_resource,NAUTILUS_RESOURCE_COUNT> resources_{};
+    std::vector<nautilus_building> buildings_;
     double swing_=0,height_=0,vertical_speed_=0;
     uint32_t stance_=NAUTILUS_WALK,message_=NAUTILUS_WELCOME,flags_=0;
     int32_t walk_=0,steer_=0;

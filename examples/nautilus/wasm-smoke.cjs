@@ -10,7 +10,7 @@ const NautilusClient=require('./adapters/threejs/nautilus-client.js');
         assert.equal(game.update(10),0);assert.equal(game.update(90),5);
         assert.equal(game.update(1000),10);assert.equal(game.snapshot().tick,15n);
         game.input(0,0,0,1);game.update(20);assert.equal(game.snapshot().berries,1);
-        const saved=game.save();assert.equal(saved.version,2);assert.equal(saved.berries,1);
+        const saved=game.save();assert.equal(saved.version,3);assert.equal(saved.berries,1);
         game.input(0,0,0,2);game.update(20);assert.equal(game.snapshot().bush_count,2);
         assert.throws(()=>game.restore({...saved,player:{...saved.player,hp:0}}));
         assert.equal(game.snapshot().bush_count,2);
@@ -27,6 +27,19 @@ const NautilusClient=require('./adapters/threejs/nautilus-client.js');
         assert.throws(()=>game.restore({...rich,gold:999999}));
         assert.equal(game.snapshot().shop.gold,6);
         game.restore({...saved,version:1});assert.equal(game.snapshot().shop.gold,20);assert.equal(game.snapshot().player.attack,5);
+        const legacy=game.save();
+        game.restore({...legacy,version:2});assert.equal(game.snapshot().estate.wood,0);
+        const home=game.save();home.player.f=[0,0,1];game.restore(home);
+        const act=action=>{game.input(0,0,0,action);game.update(20);};
+        act(10);act(11);act(12);act(14);
+        assert.equal(game.snapshot().estate.building_count,1);
+        const estate=game.save();assert.equal(estate.stone,1);assert.equal(estate.buildings[0].id,'1');
+        game.restore(estate);assert.equal(game.snapshot().estate.building_count,1);
+        assert.throws(()=>game.restore({...estate,planet_id:'2'}));
+        assert.equal(game.snapshot().estate.building_count,1);
+        const other=new NautilusClient(wasm,42,9n,17n);
+        try{assert.equal(other.snapshot().estate.planet_id,'17');assert.equal(other.snapshot().estate.building_count,0);}
+        finally{other.dispose();}
         console.log('Nautilus C++ WASM smoke passed');
     }finally{game.dispose();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

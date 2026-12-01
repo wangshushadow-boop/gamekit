@@ -55,12 +55,18 @@ P7 是资源库系统化建设阶段，不阻碍此前使用少量授权明确�
 - [x] CI 与基准验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46566368293)）。
 - [ ] 本地验收。
 
-## 当前任务：P6 Economy
+## P6 Economy
 
 - [x] 货币钱包、整数价格、原子买卖、流水及重复请求处理。
 - [x] 原生/C API/WASM、Nautilus 商店与 v2 存档接入。
-- [ ] CI 与基准验证。
+- [x] CI 与基准验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46568625168)）。
 - [ ] 本地验收。
+
+## 当前游戏示例任务：Nautilus v0.2
+
+- [x] 家园资源采集、制作、建筑摆放与回收、昼夜、v3 存档与身份边界实现。
+- [ ] 原生、WASM、浏览器及人工验收。
+- [游戏后续路线](../examples/nautilus/docs/product-roadmap.md)
 
 ## 后续集成检查点
 

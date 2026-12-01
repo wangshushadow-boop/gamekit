@@ -141,7 +141,7 @@ set(NAUTILUS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus")
 add_executable(nautilus
     "${NAUTILUS_DIR}/src/nautilus_game.cpp" "${NAUTILUS_DIR}/src/sphere.cpp"
     "${NAUTILUS_DIR}/src/config.cpp" "${NAUTILUS_DIR}/src/simulation_clock.cpp"
-    "${NAUTILUS_DIR}/src/save.cpp" "${NAUTILUS_DIR}/src/nautilus_api.cpp"
+    "${NAUTILUS_DIR}/src/save.cpp" "${NAUTILUS_DIR}/src/home.cpp" "${NAUTILUS_DIR}/src/nautilus_api.cpp"
     "${CHARACTER_DIR}/src/character_manager.cpp" "${CHARACTER_DIR}/src/template_loader.cpp"
     "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp"
     "${EQUIPMENT_DIR}/src/equipment_manager.cpp" "${EQUIPMENT_DIR}/src/template_loader.cpp"
@@ -156,7 +156,7 @@ target_link_options(nautilus PRIVATE
     --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createNautilusModule"
     "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
     "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
-    "-sEXPORTED_FUNCTIONS=['_nautilus_create','_nautilus_destroy','_nautilus_submit_input','_nautilus_update','_nautilus_pause','_nautilus_get_snapshot','_nautilus_get_bushes','_nautilus_read_events','_nautilus_save','_nautilus_restore','_nautilus_get_shop','_nautilus_save_v2','_nautilus_restore_v2','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_nautilus_create','_nautilus_destroy','_nautilus_submit_input','_nautilus_update','_nautilus_pause','_nautilus_get_snapshot','_nautilus_get_bushes','_nautilus_read_events','_nautilus_save','_nautilus_restore','_nautilus_get_shop','_nautilus_save_v2','_nautilus_restore_v2','_nautilus_create_world','_nautilus_get_home','_nautilus_get_buildings','_nautilus_save_v3','_nautilus_restore_v3','_malloc','_free']"
     "SHELL:--embed-file \"${NAUTILUS_DIR}/world.yaml@/nautilus/world.yaml\""
     "SHELL:--embed-file \"${NAUTILUS_DIR}/templates@/nautilus/templates\""
     "SHELL:--embed-file \"${COMBAT_DIR}/templates/example.yaml@/nautilus/combat.yaml\""

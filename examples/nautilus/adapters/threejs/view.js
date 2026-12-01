@@ -114,7 +114,8 @@ export function createView(canvas,island) {
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.08,220);
     const R=island.radius;
-    scene.add(new T.HemisphereLight(0xfff5de,0xffdcab,2.3));
+    const ambient=new T.HemisphereLight(0xfff5de,0xffdcab,2.3);scene.add(ambient);
+    const skyDay=new T.Color(0xa8d5ce),skyNight=new T.Color(0x20304c),sky=new T.Color();
     const sun=new T.DirectionalLight(0xffe4ab,2.2);
     scene.add(sun);
     const ground=oval(scene,0xa9cc78,0,0,0,R,R,R);
@@ -179,6 +180,35 @@ export function createView(canvas,island) {
         oval(g,0x749b57,0,.1,0,.035,.12,.035);
         oval(g,i%2?0xffede0:0xffc563,0,.23,0,.11,.065,.11);
     }
+    // 资源点与建筑只根据 C++ 快照创建表现对象。
+    const resourceModels=island.estate.resources.map(node=>{
+        const g=anchored(node.p),body=new T.Group();g.add(body);
+        if(node.kind===1){
+            part(body,cube,0x9a6948,[0,.55,0],[.28,1.1,.28]);
+            oval(body,0x629a67,0,1.35,0,.78,.84,.72);
+            oval(body,0x8cbf77,.45,1.42,.18,.5,.55,.5);
+        }else{
+            oval(body,0x9aa9ad,0,.36,0,.65,.5,.59);
+            oval(body,0xc4d5ca,.28,.45,-.12,.32,.33,.35);
+        }
+        oval(g,0xc6ad80,0,.03,0,.42,.05,.4);
+        return body;
+    });
+    const buildingModels=new Map();
+    function buildingModel(item){
+        const g=new T.Group();scene.add(g);orient(g,item.p,item.f,R-.025);
+        if(item.kind===1){
+            part(g,cube,0xc58f59,[0,.45,0],[1.15,.16,.47]);
+            part(g,cube,0xd6a36d,[0,.78,.18],[1.15,.42,.12]);
+            for(const x of [-.42,.42])part(g,cube,0x8b7157,[x,.21,0],[.12,.42,.35]);
+        }else{
+            part(g,cube,0xffe6b8,[0,.73,0],[1.55,1.45,1.35]);
+            const roof=part(g,new T.ConeGeometry(1,1,4),0xce8164,[0,1.73,0],[1.42,.85,1.42]);roof.rotation.y=Math.PI/4;
+            part(g,cube,0x719990,[0,.45,-.69],[.45,.9,.08]);
+            part(g,cube,0xf4c66b,[.48,.85,-.69],[.28,.28,.08]);
+        }
+        return g;
+    }
     const bushes=[],actors=[island.player,...island.animals].map(a=>{
         const g=figure(a.kind||'player');scene.add(g);return g;
     });
@@ -190,6 +220,13 @@ export function createView(canvas,island) {
         if(canvas.width!==Math.floor(width*renderer.getPixelRatio()) || canvas.height!==Math.floor(height*renderer.getPixelRatio())){
             renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();
         }
+        const light=.20+.80*Math.max(0,Math.sin((island.estate.day_fraction-.25)*2*Math.PI));
+        ambient.intensity=.55+1.75*light;sun.intensity=.25+1.95*light;
+        scene.background=sky.copy(skyNight).lerp(skyDay,light);
+        island.estate.resources.forEach((node,i)=>{resourceModels[i].visible=node.ready===0;});
+        const live=new Set(island.estate.buildings.map(b=>b.id));
+        for(const [id,g] of buildingModels)if(!live.has(id)){scene.remove(g);buildingModels.delete(id);}
+        for(const b of island.estate.buildings)if(!buildingModels.has(b.id))buildingModels.set(b.id,buildingModel(b));
         island.bushes.forEach((b,i)=>{
             if(!bushes[i]){
                 const g=anchored(b.p);

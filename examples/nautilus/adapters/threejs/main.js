@@ -16,7 +16,7 @@ async function start(){
     }
     const held=new Set();
     const heldKeys=new Set(['w','a','s','d','shift','control','g']);
-    const actions={e:'interact',r:'plant',' ':'jump'},codes={interact:1,plant:2,attack:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9};
+    const actions={e:'interact',r:'plant',' ':'jump'},codes={interact:1,plant:2,attack:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,gatherWood:10,gatherStone:11,craftBench:12,craftCabin:13,placeBench:14,placeCabin:15,removeBuilding:16};
     let dirty=false,walk=0;
     function input(action=0){
         walk=Number(held.has('w'))-Number(held.has('s'));
@@ -67,6 +67,16 @@ async function start(){
             ['buySeed','买种子 '+shop.seed_price,!shop.shop_near||!shop.merchant_seeds||shop.gold<shop.seed_price],
             ['buyTool','买钢制工具 '+shop.tool_price,!shop.shop_near||shop.tool_owned||!shop.merchant_tool_stock||shop.gold<shop.tool_price],
             ['equipTool',shop.tool_equipped?'已穿戴钢制工具':'穿戴钢制工具',!shop.tool_owned||shop.tool_equipped]
+        ]){const button=document.getElementById(id);button.textContent=label;button.disabled=!!disabled;}
+        const estate=state.estate;
+        const minute=Math.floor(estate.day_fraction*1440),timeText=String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
+        document.getElementById('planet-info').textContent='星球 '+estate.planet_id+' · '+timeText;
+        document.getElementById('home-info').textContent='木材 '+estate.wood+' · 石料 '+estate.stone+' · 长椅 '+estate.benches+' · 小屋 '+estate.cabins+' · 已摆放 '+estate.building_count;
+        for(const [id,label,disabled] of [
+            ['craftBench','长椅：木 '+estate.bench_wood,!shop.shop_near||estate.wood<estate.bench_wood],
+            ['craftCabin','小屋：木 '+estate.cabin_wood+' 石 '+estate.cabin_stone,!shop.shop_near||estate.wood<estate.cabin_wood||estate.stone<estate.cabin_stone],
+            ['placeBench','摆放长椅',!estate.benches],['placeCabin','摆放小屋',!estate.cabins],
+            ['removeBuilding','收回附近建筑',!estate.building_count]
         ]){const button=document.getElementById(id);button.textContent=label;button.disabled=!!disabled;}
         message.textContent=warning||state.message;
         requestAnimationFrame(frame);

@@ -26,12 +26,14 @@ constexpr const char* kinds[]={"player","rabbit","beast"};
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
-Game::Game(const std::filesystem::path& root,uint32_t seed):config_(load_config(root/"world.yaml")),rng_(seed){
+Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id)
+    :config_(load_config(root/"world.yaml")),rng_(seed),player_id_(player_id),planet_id_(planet_id){
+    require(player_id_&&planet_id_,"world identity");
     for(auto kind:kinds) {
         auto d=value(ch::load_template(root/"templates/character"/(std::string(kind)+".yaml")));
         require(characters_.register_template(std::move(d))==ch::CharacterError::none,"character template");
     }
-    for(auto name:{"berry","tool","seed","steel_tool"}) {
+    for(auto name:{"berry","tool","seed","steel_tool","wood","stone","bench","cabin"}) {
         auto d=value(inv::load_template(root/"templates/inventory"/(std::string(name)+".yaml")));
         require(inventory_.register_template(std::move(d))==inv::InventoryError::none,"item template");
     }
@@ -64,6 +66,7 @@ Game::Game(const std::filesystem::path& root,uint32_t seed):config_(load_config(
     }
     bushes_.push_back({place(0,-1.7,config_.radius).p,0});
     rock_=place(4,-9,config_.radius).p;home_=place(-3,-2,config_.radius).p;
+    init_home();
 }
 uint64_t Game::create_actor(uint32_t kind){
     auto id=value(characters_.create(std::string("nautilus_")+kinds[kind]));
@@ -145,7 +148,7 @@ void Game::interact(){
 void Game::plant(){
     if(!berries()&&!item_count(bag_,"nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
     const auto p=actors_[0].pose.p;
-    if(std::any_of(bushes_.begin(),bushes_.end(),[&](const auto& b){return distance(p,b.p)<1.3;})){say(NAUTILUS_TOO_CLOSE);return;}
+    if(building_blocks(p)||std::any_of(bushes_.begin(),bushes_.end(),[&](const auto& b){return distance(p,b.p)<1.3;})){say(NAUTILUS_TOO_CLOSE);return;}
     if(bushes_.size()>=max_bushes){say(NAUTILUS_GARDEN_FULL);return;}
     // 先预留内存再消耗物品，失败不会丢失浆果。
     bushes_.reserve(bushes_.size()+1);
@@ -207,7 +210,15 @@ void Game::step(double dt){
         switch(action){case NAUTILUS_INTERACT:interact();break;case NAUTILUS_PLANT:plant();break;
             case NAUTILUS_ATTACK:attack();break;case NAUTILUS_JUMP:jump();break;
             case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:trade(action);break;
-            case NAUTILUS_EQUIP_TOOL:equip_tool();break;default:break;}
+            case NAUTILUS_EQUIP_TOOL:equip_tool();break;
+            case NAUTILUS_GATHER_WOOD:gather(NAUTILUS_WOOD);break;
+            case NAUTILUS_GATHER_STONE:gather(NAUTILUS_STONE);break;
+            case NAUTILUS_CRAFT_BENCH:craft(NAUTILUS_BENCH);break;
+            case NAUTILUS_CRAFT_CABIN:craft(NAUTILUS_CABIN);break;
+            case NAUTILUS_PLACE_BENCH:place_building(NAUTILUS_BENCH);break;
+            case NAUTILUS_PLACE_CABIN:place_building(NAUTILUS_CABIN);break;
+            case NAUTILUS_REMOVE_BUILDING:remove_building();break;
+            default:break;}
     }
     const auto& c=config_;auto& player=actors_[0];
     if(vertical_speed_||height_){
@@ -222,11 +233,12 @@ void Game::step(double dt){
     turn(player.pose,steer_*c.turn_speed*dt);
     if(walk_){
         auto next=player.pose;advance(next,walk_*speed*dt/c.radius);
-        if(distance(next.p,home_)>1.55&&distance(next.p,rock_)>1.15)player.pose=next;
+        if(distance(next.p,home_)>1.55&&distance(next.p,rock_)>1.15&&!building_blocks(next.p))player.pose=next;
     }
     const auto before=swing_;swing_=std::max(0.,before-dt);
     if(before>c.tool_recovery&&swing_<=c.tool_recovery)strike();
     for(auto& bush:bushes_)bush.ready=std::max(0.,bush.ready-dt);
+    update_home(dt);
     for(size_t i=1;i<actors_.size();++i)update_animal(i,dt);
 }
 void Game::update_animal(size_t index,double dt){
@@ -291,7 +303,7 @@ void Game::update_animal(size_t index,double dt){
     if(!a.timer){if(a.mode==NAUTILUS_REST)respawn(index);a.mode=NAUTILUS_IDLE;}
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
-    if(walk<-1||walk>1||steer<-1||steer>1||flags>7||action>NAUTILUS_EQUIP_TOOL)return NAUTILUS_INVALID_ARGUMENT;
+    if(walk<-1||walk>1||steer<-1||steer>1||flags>7||action>NAUTILUS_REMOVE_BUILDING)return NAUTILUS_INVALID_ARGUMENT;
     if(action&&actions_.size()>=64)return NAUTILUS_QUEUE_FULL;
     if(action)actions_.push_back(action);
     walk_=walk;steer_=steer;flags_=flags;return NAUTILUS_OK;

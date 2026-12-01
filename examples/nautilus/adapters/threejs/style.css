@@ -2,3 +2,5 @@
 canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
 
 .shop{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;background:#fff6dfed;border:1px solid #795e3833;border-radius:12px;padding:7px 10px;pointer-events:auto;font-size:13px}.shop-actions{display:flex;gap:5px;flex-wrap:wrap}.shop button{padding:5px 8px;font-size:12px}.shop button:disabled{opacity:.55;cursor:default}
+
+.home-panel{position:fixed;top:100px;left:clamp(12px,3vw,48px);width:250px;max-width:44vw;background:#fff6dfed;border:1px solid #795e3833;border-radius:14px;padding:10px;font-size:13px;box-shadow:0 3px 0 #4258412b}.home-panel summary{cursor:pointer;font-weight:bold}.home-actions{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px}.home-actions button{padding:6px;font-size:12px}.home-actions button:last-child{grid-column:1/-1}.home-actions button:disabled{opacity:.55;cursor:default}.home-panel small{font-size:11px;background:transparent;padding:0}.home-panel #home-info{margin-top:8px}@media(max-width:600px){.home-panel{top:92px;max-width:52vw;padding:6px}.home-actions button{padding:4px;font-size:11px}}

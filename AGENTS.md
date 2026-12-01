@@ -6,7 +6,7 @@
 
 ## 当前开发范围
 
-P1 已通过 CI 与本地测试；P2/P3/P4/P5 和 Nautilus C++ 迁移已通过 CI（本地人工验收待确认）。当前 P6 `modules/economy/`，允许必要的 Inventory 公开数量交割接口、Nautilus 组合、构建与测试调整；其他模块保持不变。
+P1 已通过 CI 与本地测试；P2–P6 与 Nautilus 基础版已通过 CI（本地人工验收待确认）。当前开发 `examples/nautilus/` v0.2 家园玩法，允许必要构建、测试和文档修改；六个通用核心模块保持不变。
 
 ## 必须遵守
 

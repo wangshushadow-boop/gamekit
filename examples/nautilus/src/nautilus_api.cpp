@@ -7,23 +7,29 @@
 struct nautilus_context {
     std::filesystem::path root;
     uint32_t seed;
+    uint64_t player_id=1,planet_id=1;
     std::unique_ptr<nautilus::Game> game;
 };
 static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && offsetof(nautilus_actor,kind)==68);
 static_assert(sizeof(nautilus_snapshot)==432 && offsetof(nautilus_snapshot,radius)==368 && offsetof(nautilus_snapshot,tick)==400 && offsetof(nautilus_snapshot,bush_count)==428);
 static_assert(sizeof(nautilus_save_header)==80 && offsetof(nautilus_save_header,friendship)==56);
 static_assert(sizeof(nautilus_shop_state)==80 && sizeof(nautilus_save_v2_header)==120);
+static_assert(sizeof(nautilus_resource)==40 && sizeof(nautilus_building)==64 && sizeof(nautilus_home_state)==216 && sizeof(nautilus_save_v3_header)==208);
 static_assert(sizeof(nautilus_bush)==32 && sizeof(nautilus_event)==16);
 namespace {
 template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return NAUTILUS_INTERNAL_ERROR;}}
 }
 extern "C" {
 nautilus_error nautilus_create(const char* root,uint32_t seed,nautilus_context** out){
-    if(!root||!*root||!out)return NAUTILUS_INVALID_ARGUMENT;
+    return nautilus_create_world(root,seed,1,1,out);
+}
+nautilus_error nautilus_create_world(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,nautilus_context** out){
+    if(!root||!*root||!out||!player_id||!planet_id)return NAUTILUS_INVALID_ARGUMENT;
     try{
         auto path=std::filesystem::u8path(root);
         auto c=std::make_unique<nautilus_context>();
-        c->root=path;c->seed=seed;c->game=std::make_unique<nautilus::Game>(path,seed);
+        c->root=path;c->seed=seed;c->player_id=player_id;c->planet_id=planet_id;
+        c->game=std::make_unique<nautilus::Game>(path,seed,player_id,planet_id);
         *out=c.release();return NAUTILUS_OK;
     }catch(const std::bad_alloc&){return NAUTILUS_INTERNAL_ERROR;}catch(...){return NAUTILUS_CONFIG_ERROR;}
 }
@@ -62,7 +68,7 @@ nautilus_error nautilus_restore(nautilus_context* c,const nautilus_save_header* 
     if(!c||!s||!b||!count)return NAUTILUS_INVALID_ARGUMENT;
     if(count>4096||s->bush_count!=count)return NAUTILUS_INVALID_SAVE;
     return guard([&]{
-        auto next=std::make_unique<nautilus::Game>(c->root,c->seed);
+        auto next=std::make_unique<nautilus::Game>(c->root,c->seed,c->player_id,c->planet_id);
         if(!next->restore_initial(*s,{b,count}))return NAUTILUS_INVALID_SAVE;
         c->game=std::move(next);return NAUTILUS_OK;
     });
@@ -80,9 +86,39 @@ nautilus_error nautilus_restore_v2(nautilus_context* c,const nautilus_save_v2_he
     if(!c||!s||!b||!count)return NAUTILUS_INVALID_ARGUMENT;
     if(count>4096||s->base.bush_count!=count||s->base.version!=2)return NAUTILUS_INVALID_SAVE;
     return guard([&]{
-        auto next=std::make_unique<nautilus::Game>(c->root,c->seed);
+        auto next=std::make_unique<nautilus::Game>(c->root,c->seed,c->player_id,c->planet_id);
         auto base=s->base;base.version=1;
         if(!next->restore_initial(base,{b,count})||!next->restore_shop(*s))return NAUTILUS_INVALID_SAVE;
+        c->game=std::move(next);return NAUTILUS_OK;
+    });
+}
+nautilus_error nautilus_get_home(const nautilus_context* c,nautilus_home_state* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{*out=c->game->home_state();return NAUTILUS_OK;});
+}
+nautilus_error nautilus_get_buildings(const nautilus_context* c,nautilus_building* out,uint32_t capacity){
+    if(!c||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{const auto rows=c->game->buildings();if(rows.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
+        if(!rows.empty())std::copy(rows.begin(),rows.end(),out);return NAUTILUS_OK;});
+}
+nautilus_error nautilus_save_v3(const nautilus_context* c,nautilus_save_v3_header* out,nautilus_bush* b,uint32_t bc,nautilus_building* buildings,uint32_t nc){
+    if(!c||!out||(bc&&!b)||(nc&&!buildings))return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{
+        const auto bushes=c->game->bushes();const auto rows=c->game->buildings();
+        if(bushes.size()>bc||rows.size()>nc)return NAUTILUS_BUFFER_TOO_SMALL;
+        const auto s=c->game->save_v3();std::copy(bushes.begin(),bushes.end(),b);
+        if(!rows.empty())std::copy(rows.begin(),rows.end(),buildings);*out=s;return NAUTILUS_OK;
+    });
+}
+nautilus_error nautilus_restore_v3(nautilus_context* c,const nautilus_save_v3_header* s,const nautilus_bush* b,uint32_t bc,const nautilus_building* buildings,uint32_t nc){
+    if(!c||!s||!b||!bc||(nc&&!buildings))return NAUTILUS_INVALID_ARGUMENT;
+    if(bc>4096||nc>128||s->base.base.bush_count!=bc||s->building_count!=nc||s->base.base.version!=3)return NAUTILUS_INVALID_SAVE;
+    return guard([&]{
+        auto next=std::make_unique<nautilus::Game>(c->root,c->seed,c->player_id,c->planet_id);
+        auto v2=s->base;v2.base.version=2;auto v1=v2.base;v1.version=1;
+        if(!next->restore_initial(v1,{b,bc})||!next->restore_shop(v2)||
+           !next->restore_home(*s,nc?std::span<const nautilus_building>(buildings,nc):std::span<const nautilus_building>{}))
+            return NAUTILUS_INVALID_SAVE;
         c->game=std::move(next);return NAUTILUS_OK;
     });
 }

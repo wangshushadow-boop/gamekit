@@ -76,6 +76,30 @@ int main(int argc,char** argv){
     auto full=trading.save_v2();auto legacy=full.base;legacy.version=1;
     Game economy_restored(root,42);CHECK(economy_restored.restore_initial(legacy,trading.bushes())&&economy_restored.restore_shop(full));
     CHECK(economy_restored.shop().gold==6&&economy_restored.snapshot().actors[0].attack==9&&economy_restored.shop().merchant_berries==21);
+    // 家园闭环：独立身份、采集冷却、制作、摆放、收回、存档。
+    Game estate(root,42,11,22);
+    auto start=estate.save();start.f={0,0,1};
+    CHECK(estate.restore_initial(start,estate.bushes()));
+    auto act=[&](uint32_t action){CHECK(estate.submit_input(0,0,0,action)==0);estate.update(20);};
+    CHECK(estate.home_state().player_id==11&&estate.home_state().planet_id==22);
+    const double day=estate.home_state().day_fraction;
+    act(NAUTILUS_CRAFT_BENCH);CHECK(estate.home_state().benches==0);
+    act(NAUTILUS_GATHER_WOOD);act(NAUTILUS_GATHER_WOOD);
+    CHECK(estate.home_state().wood==1&&estate.home_state().resources[0].ready>0);
+    act(NAUTILUS_GATHER_STONE);CHECK(estate.home_state().stone==1);
+    act(NAUTILUS_CRAFT_BENCH);CHECK(estate.home_state().wood==0&&estate.home_state().benches==1);
+    act(NAUTILUS_PLACE_BENCH);CHECK(estate.home_state().building_count==1&&estate.home_state().benches==0);
+    CHECK(estate.home_state().day_fraction>day);
+    const auto v3=estate.save_v3();
+    Game estate_restored(root,42,11,22);
+    auto v2=v3.base;v2.base.version=2;auto v1=v2.base;v1.version=1;
+    CHECK(estate_restored.restore_initial(v1,estate.bushes())&&estate_restored.restore_shop(v2)&&estate_restored.restore_home(v3,estate.buildings()));
+    CHECK(estate_restored.home_state().building_count==1&&estate_restored.home_state().stone==1);
+    CHECK(estate_restored.home_state().day_fraction==v3.day_fraction);
+    Game wrong_world(root,42,11,23);CHECK(!wrong_world.restore_home(v3,estate.buildings()));
+    CHECK(estate.submit_input(1,0,0,0)==0);estate.update(200);
+    act(NAUTILUS_REMOVE_BUILDING);CHECK(estate.home_state().building_count==0&&estate.home_state().benches==1);
+    act(NAUTILUS_PLACE_BENCH);CHECK(estate.home_state().building_count==1&&estate.buildings()[0].id==2);
     std::array<nautilus_event,128> events{};CHECK(game.read_events(events)>=2);
     std::cout<<"Nautilus native gameplay passed\n";
 }
