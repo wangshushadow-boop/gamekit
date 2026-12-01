@@ -5,6 +5,7 @@
 #include "gamekit/inventory/inventory_manager.hpp"
 #include "gamekit/equipment/equipment_manager.hpp"
 #include "gamekit/combat/combat_calculator.hpp"
+#include "gamekit/ai/ai_calculator.hpp"
 #include <array>
 #include <deque>
 #include <filesystem>
@@ -72,6 +73,7 @@ private:
     gamekit::inventory::InventoryManager inventory_;
     gamekit::equipment::EquipmentManager equipment_{characters_,inventory_};
     gamekit::combat::Rule rule_{};
+    gamekit::ai::Rule forage_rule_{},follow_rule_{},rival_rule_{};
     std::mt19937 rng_;
     std::array<Actor,4> actors_{};
     uint64_t bag_=0,tool_bag_=0,tool_=0,tick_=0,friendship_=0;

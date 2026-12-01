@@ -7,6 +7,7 @@ on:
       - 'modules/inventory/**'
       - 'modules/equipment/**'
       - 'modules/combat/**'
+      - 'modules/ai/**'
       - 'examples/nautilus/**'
       - 'scripts/**'
       - 'adapters/threejs/**'
@@ -47,6 +48,10 @@ jobs:
         run: |
           cmake --build --preset release --target combat_benchmark -j2
           /usr/bin/time -v ./build/release/modules/combat/combat_benchmark
+      - name: AI benchmark
+        run: |
+          cmake --build --preset release --target ai_benchmark -j2
+          /usr/bin/time -v ./build/release/modules/ai/ai_benchmark
       - name: Install Emscripten
         run: |
           git clone --depth 1 --branch 4.0.15 https://github.com/emscripten-core/emsdk.git /tmp/emsdk
@@ -61,6 +66,7 @@ jobs:
           node adapters/threejs/inventory-smoke.cjs build/web/site
           node adapters/threejs/equipment-smoke.cjs build/web/site
           node adapters/threejs/combat-smoke.cjs build/web/site
+          node adapters/threejs/ai-smoke.cjs build/web/site
           node examples/nautilus/wasm-smoke.cjs build/web/site
       - name: Bundle Three.js
         run: |

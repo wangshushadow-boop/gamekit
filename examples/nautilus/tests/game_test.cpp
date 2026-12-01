@@ -36,6 +36,11 @@ int main(int argc,char** argv){
     CHECK(moving.snapshot().actors[0].p.z<-.05);
     CHECK(moving.submit_input(0,0,0,NAUTILUS_JUMP)==0);
     moving.update(20);CHECK(moving.snapshot().height>0);
+    // 兔子经通用 AI 选择最近成熟果丛，向其移动；不要求平面坐标。
+    Game foraging(root,42);auto berry=foraging.bushes()[0].p;
+    const auto start_distance=angular(foraging.snapshot().actors[1].p,berry);
+    for(int i=0;i<5;++i)foraging.update(200);
+    CHECK(angular(foraging.snapshot().actors[1].p,berry)<start_distance);
     // 从真实存档恢复到兔子旁，检查喂食使用 Inventory。
     Game feeding(root,42);auto food=feeding.save();food.berries=1;
     auto rabbit=feeding.snapshot().actors[1];food.p=rabbit.p;food.f=rabbit.f;

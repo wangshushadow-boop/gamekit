@@ -108,6 +108,19 @@ target_link_options(combat PRIVATE
 )
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/combat-client.js" "${CMAKE_BINARY_DIR}/site/combat-client.js" COPYONLY)
 
+# AI 为独立算法 WASM，Nautilus 直接链接同一 C++ 实现。
+set(AI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../modules/ai")
+add_executable(ai "${AI_DIR}/src/ai_calculator.cpp" "${AI_DIR}/src/template_loader.cpp" "${AI_DIR}/src/ai_api.cpp")
+target_include_directories(ai PRIVATE "${AI_DIR}/include")
+target_link_libraries(ai PRIVATE yaml-cpp::yaml-cpp)
+set_target_properties(ai PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/site")
+target_link_options(ai PRIVATE --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createAiModule"
+    "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
+    "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
+    "-sEXPORTED_FUNCTIONS=['_ai_create_context','_ai_destroy_context','_ai_load_template','_ai_get_rule','_ai_calculate_perception','_ai_select_target','_ai_choose_action','_ai_calculate_steering','_ai_calculate_formation','_ai_decide','_ai_decide_batch','_malloc','_free']"
+    "SHELL:--embed-file \"${AI_DIR}/templates/example.yaml@/ai/example.yaml\"")
+set_property(TARGET ai APPEND PROPERTY LINK_DEPENDS "${AI_DIR}/templates/example.yaml")
+
 # 独立游戏业务 WASM：直接链接 Game Kit C++ 核心，只有游戏级 C API 导出。
 set(NAUTILUS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus")
 add_executable(nautilus
@@ -118,8 +131,9 @@ add_executable(nautilus
     "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp"
     "${EQUIPMENT_DIR}/src/equipment_manager.cpp" "${EQUIPMENT_DIR}/src/template_loader.cpp"
     "${COMBAT_DIR}/src/combat_calculator.cpp" "${COMBAT_DIR}/src/template_loader.cpp"
+    "${AI_DIR}/src/ai_calculator.cpp" "${AI_DIR}/src/template_loader.cpp"
 )
-target_include_directories(nautilus PRIVATE "${NAUTILUS_DIR}/include" "${CHARACTER_DIR}/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include" "${COMBAT_DIR}/include")
+target_include_directories(nautilus PRIVATE "${NAUTILUS_DIR}/include" "${CHARACTER_DIR}/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include" "${COMBAT_DIR}/include" "${AI_DIR}/include")
 target_link_libraries(nautilus PRIVATE yaml-cpp::yaml-cpp)
 set_target_properties(nautilus PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/site/nautilus")
 target_link_options(nautilus PRIVATE

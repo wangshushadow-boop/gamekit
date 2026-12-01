@@ -1,0 +1,11 @@
+# Nautilus AI 目标规则
+schema_version: 1 # 配置版本
+id: nautilus_forage # 规则 ID
+rule: # 感知及评分
+  radius_m: 100 # 感知范围，米
+  half_angle_deg: 180 # 全向感知，半角度数
+  distance_weight: 1 # 优先最近目标
+  threat_weight: 0 # 不计威胁
+  priority_weight: 0 # 不计额外优先级
+  required_flags: 3 # 必须标记：可见1、可达2、存活4、敌对8
+  excluded_flags: 0 # 排除标记

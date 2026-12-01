@@ -3,6 +3,7 @@
 #include "gamekit/inventory/template_loader.hpp"
 #include "gamekit/equipment/template_loader.hpp"
 #include "gamekit/combat/template_loader.hpp"
+#include "gamekit/ai/template_loader.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -15,6 +16,7 @@ namespace ch=gamekit::character;
 namespace inv=gamekit::inventory;
 namespace eq=gamekit::equipment;
 namespace co=gamekit::combat;
+namespace ai=gamekit::ai;
 namespace {
 constexpr size_t max_bushes=4096;
 constexpr uint64_t max_friendship=9007199254740991ULL; // 兼容原浏览器 v1 数值存档
@@ -33,6 +35,9 @@ Game::Game(const std::filesystem::path& root,uint32_t seed):config_(load_config(
     }
     require(equipment_.register_template(value(eq::load_template(root/"templates/equipment/tool.yaml")))==eq::EquipmentError::none,"equipment template");
     rule_=value(co::load_template(root/"combat.yaml")).rule;
+    forage_rule_=value(ai::load_template(root/"templates/ai/forage.yaml")).rule;
+    follow_rule_=value(ai::load_template(root/"templates/ai/follow.yaml")).rule;
+    rival_rule_=value(ai::load_template(root/"templates/ai/rival.yaml")).rule;
     bag_=value(inventory_.create(config_.bag_slots,config_.bag_weight_g));
     tool_bag_=value(inventory_.create(1,config_.tool_bag_weight_g));
     require(inventory_.add(tool_bag_,"nautilus_tool",1)==inv::InventoryError::none,"create tool");
@@ -186,18 +191,48 @@ void Game::update_animal(size_t index,double dt){
     if(a.mode==NAUTILUS_IDLE){
         auto goal=actors_[2].nest.p;
         if(a.kind==NAUTILUS_RABBIT){
-            goal=a.nest.p;double best=std::numeric_limits<double>::infinity();
-            for(const auto& bush:bushes_)if(!bush.ready){
-                const auto d=distance(a.pose.p,bush.p);if(d<best){best=d;goal=bush.p;}
+            // 业务提供球面距离及可用性；通用 AI 只负责筛选和评分。
+            goal=a.nest.p;
+            std::vector<ai::Candidate> candidates;
+            candidates.reserve(bushes_.size());
+            for(size_t k=0;k<bushes_.size();++k){
+                const auto& bush=bushes_[k];
+                candidates.push_back({uint64_t(k+1),static_cast<float>(distance(a.pose.p,bush.p)),0,0,0,
+                    bush.ready==0?uint32_t(AI_VISIBLE|AI_REACHABLE):0u,0});
             }
-            if(friendship_&&distance(a.pose.p,actors_[0].pose.p)<4)goal=actors_[0].pose.p;
+            ai::TargetResult food{};
+            require(ai::select_target(forage_rule_,candidates,food)==AI_OK,"AI forage");
+            const auto player_distance=distance(a.pose.p,actors_[0].pose.p);
+            const ai::Candidate friend_candidate{actors_[0].id,static_cast<float>(player_distance),0,0,0,
+                friendship_&&player_distance<follow_rule_.radius_m?uint32_t(AI_VISIBLE|AI_REACHABLE|AI_ALIVE):0u,0};
+            ai::TargetResult follow{};
+            require(ai::select_target(follow_rule_,std::span<const ai::Candidate>(&friend_candidate,1),follow)==AI_OK,"AI follow");
+            // 业务自定义行为编号和优先级，不把兔子规则写入通用库。
+            const std::array<ai::ActionOption,3> options{{{0,1,0,0},{1,food.id?1u:0u,1,0},{2,follow.id?1u:0u,2,0}}};
+            uint32_t action=0;
+            require(ai::choose_action(options,action)==AI_OK,"AI choose rabbit action");
+            if(action==1)goal=bushes_[food.index].p;
+            else if(action==2)goal=actors_[0].pose.p;
         }
         if(distance(a.pose.p,goal)>1){
             a.pose.f=toward(a.pose.p,goal);
             advance(a.pose,dt*value(characters_.get_snapshot(a.id)).effective_attributes.movement_speed_mps/c.radius);
         }
-        if(a.kind==NAUTILUS_BEAST)for(size_t i=2;i<actors_.size();++i)
-            if(i!=index&&actors_[i].mode==NAUTILUS_IDLE&&distance(a.pose.p,actors_[i].pose.p)<2.2){prepare(index,i);break;}
+        if(a.kind==NAUTILUS_BEAST){
+            std::array<ai::Candidate,2> candidates{};
+            uint32_t count=0;
+            for(size_t i=2;i<actors_.size();++i)if(i!=index){
+                const auto& other=actors_[i];const auto dist=distance(a.pose.p,other.pose.p);
+                candidates[count++]={other.id,static_cast<float>(dist),0,0,0,
+                    other.mode==NAUTILUS_IDLE&&dist<rival_rule_.radius_m?uint32_t(AI_VISIBLE|AI_REACHABLE|AI_ALIVE|AI_HOSTILE):0u,0};
+            }
+            const auto self=value(characters_.get_snapshot(a.id));
+            ai::Intent intent{};
+            require(ai::decide(rival_rule_,{0,count,self.health/self.effective_attributes.max_health,0,rival_rule_.radius_m,1},
+                std::span<const ai::Candidate>(candidates).first(count),intent)==AI_OK,"AI rival decision");
+            if(intent.action==AI_ATTACK)for(size_t i=2;i<actors_.size();++i)
+                if(i!=index&&actors_[i].id==intent.target_id){prepare(index,i);break;}
+        }
         return;
     }
     if(a.mode==NAUTILUS_WINDUP&&!a.timer){a.mode=NAUTILUS_CHARGE;a.timer=.8;}

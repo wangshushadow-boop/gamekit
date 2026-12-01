@@ -21,12 +21,12 @@
 adapters/threejs/     输入、C ABI 编解码、Three.js 表现、localStorage
 include/nautilus/     游戏公共 C API 与原生 C++ 接口
 src/                 球面运动、游戏规则、固定步长、YAML 加载、存档恢复
-templates/           Character / Inventory / Equipment YAML
+templates/           Character / Inventory / Equipment / AI YAML
 world.yaml           游戏配置
 tests/               无渲染原生测试
 ```
 
-游戏 C++ 直接链接 Game Kit 四模块，不改变它们的接口。Character 拥有生命与攻击/防御等属性；Inventory 拥有浆果与工具实例；Equipment 提供工具加成；Combat 返回命中和伤害。球面位置及切向朝向仍由游戏核心持有。引擎只调用 Nautilus C API，不需要分别调用四模块。原生动态库 `nautilus_api`、静态库 `nautilus_core`、浏览器 `nautilus/nautilus.wasm` 共用实现。
+游戏 C++ 直接链接 Game Kit 五模块，不改变它们的接口。Character 拥有生命与攻击/防御等属性；Inventory 拥有浆果与工具实例；Equipment 提供工具加成；Combat 返回命中和伤害；AI 负责兔子觅食、跟随评分及壳角兽选敌，原有行为状态机由业务保留。球面位置及切向朝向仍由游戏核心持有。引擎只调用 Nautilus C API，不需要分别调用五模块。原生动态库 `nautilus_api`、静态库 `nautilus_core`、浏览器 `nautilus/nautilus.wasm` 共用实现。
 
 时间由引擎传入实际经过毫秒；C++ 内部 20ms 固定步长，最多补算 10 步。浏览器 timer 推进模拟，RAF 只读取最近快照，不执行游戏规则；后台暂停。不引入新线程。存档校验及恢复由 C++ 完成，平台只负责 JSON 编码与存储。旧存档超容量或果丛超过 4096 时拒绝加载且不覆盖原存档。
 

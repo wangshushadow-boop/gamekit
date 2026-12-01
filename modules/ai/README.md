@@ -1,17 +1,16 @@
-# AI模块 / Ai
+# AI / 通用 AI 算法库
 
-阶段：P5；状态：待开发。当前只有目录、设计草案、示例 YAML 与 CMake 占位目标 `gamekit::ai`，没有业务实现。
+C++20 无状态感知、选敌、行为评分、移动方向、矩形阵型与批量决策。独立于引擎及其他模块；YAML 规则加载可选。原生 `gamekit::ai`、`gamekit::ai_api` 与独立 ai.wasm。
 
-依赖边界：通过 Character 只读状态及 Combat/移动指令接口协作，不直接修改权威状态。
+- [设计与契约](docs/design.md)
+- [C API](include/gamekit/ai/ai_api.h)
+- [C++ API](include/gamekit/ai/ai_calculator.hpp)
 
-## 入口
+```bash
+./scripts/build.sh all
+./build/dev/modules/ai/ai_demo modules/ai/templates/example.yaml
+ctest --preset dev -R ai
+./scripts/run_web.sh
+```
 
-- [模块设计与验收](docs/design.md)
-- [示例模板](templates/example.yaml)（字段尚未冻结，当前没有加载器）
-- [模块 AI 开发规则](AGENTS.md)
-
-## 目录
-
-`include/` 公开接口，`src/` 实现，`templates/` YAML，`bindings/` C ABI/WASM，`tests/` 单元及集成测试，`benchmarks/` 性能基准，`demo/` 独立演示，`docs/` 设计文档。
-
-开发时遵循根目录 [开发规范](../../docs/development.md) 与 [完成验收](../../docs/definition-of-done.md)。
+访问 http://localhost:8080/nautilus/ 验证动物觅食、跟随和竞争。真实导航、碰撞、行为状态及游戏时间由调用者管理；目前不提供行为树或通用 FSM。

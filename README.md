@@ -4,7 +4,7 @@
 
 ## 范围与当前状态
 
-P1 角色已通过 CI 与本地测试；P2 背包、P3 装备与三模块综合 Demo 已通过 CI。当前 P4 独立 Combat 计算库及四模块综合 Demo 已实现，待 CI 和本地验收。
+P1 角色已通过 CI 与本地测试；P2/P3/P4 及 Nautilus C++ 已通过 CI。当前 P5 独立 AI 算法库及 Nautilus 接入已实现，待 CI 和本地验收。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ P1 角色已通过 CI 与本地测试；P2 背包、P3 装备与三模块综合 
 | [背包](modules/inventory/README.md) | 物品及容器 | CI 通过，待本地验收 |
 | [装备](modules/equipment/README.md) | 装备槽与属性修正 | CI 通过，待本地验收 |
 | [战斗](modules/combat/README.md) | 独立命中、伤害、效果、批量计算 | v0.1 实现，待验收 |
-| [AI](modules/ai/README.md) | 感知、决策、移动意图 | 待开发 |
+| [AI](modules/ai/README.md) | 感知、评分、方向、阵型、批量决策 | v0.1 实现，待验收 |
 | [经济](modules/economy/README.md) | 货币、交易、生产消费 | 待开发 |
 | [美术资源](assets/README.md) | 独立的可移植资源库 | 待开发 |
 
@@ -74,4 +74,4 @@ ctest --preset dev
 
 ## 游戏级跨引擎示例
 
-[Nautilus 螺屿](examples/nautilus/README.md)：纯 C++ 游戏核心直接组合四个模块，Three.js 仅为引擎适配。构建后访问 http://localhost:8080/nautilus/ 。
+[Nautilus 螺屿](examples/nautilus/README.md)：纯 C++ 游戏核心直接组合五个模块，Three.js 仅为引擎适配。构建后访问 http://localhost:8080/nautilus/ 。
