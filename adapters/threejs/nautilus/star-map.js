@@ -34,8 +34,8 @@ export function bindStarMap(game,commit,notify){
         claim.disabled=p.status!==0&&p.status!==2;claim.textContent=state.home_planet_id?'搬家到此星球':'认领星球';
         abandon.disabled=state.home_planet_id===0n;
     }
-    function open(){
-        state=game.universe();rows=game.planets();selected=rows.find(p=>p.id===state.current_planet_id);
+    function open(id){
+        state=game.universe();rows=game.planets();selected=rows.find(p=>p.id===(id??state.current_planet_id));
         filter.value='all';panel.hidden=false;game.pause();draw();
     }
     function action(id,mode){
@@ -47,6 +47,6 @@ export function bindStarMap(game,commit,notify){
     filter.onchange=draw;
     visit.onclick=()=>action(selected?.id,0);claim.onclick=()=>action(selected?.id,1);abandon.onclick=()=>action(state.home_planet_id,2);
     document.querySelector('#star-close').onclick=()=>{panel.hidden=true;game.pause();};
-    document.querySelector('#new-planet').onclick=open;
-    return {isOpen:()=>!panel.hidden};
+    document.querySelector('#new-planet').onclick=()=>open();
+    return {isOpen:()=>!panel.hidden,open};
 }

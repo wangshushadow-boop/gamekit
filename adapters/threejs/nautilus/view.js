@@ -1,6 +1,8 @@
 import * as T from '../vendor/three.module.js';
 import {terrainView} from './planet-view.js';
 import {createWeatherView} from './weather-view.js';
+import {createOrbitCamera} from './camera.js';
+import {createUniverseView} from './universe-view.js';
 // 仅用于无业务状态的装饰物分布；真实角色/障碍位置来自 C++ 快照。
 function decorativePoint(x,z,radius){
     const length=Math.hypot(x,z);
@@ -56,68 +58,18 @@ function figure(kind){
     return g;
 }
 
-// 镜头角度属于表现层，拖动时只改变观察方向，不改变角色朝向。
-function bindCameraInput(canvas) {
-    const orbit={yaw:0,pitch:Math.atan2(4.4,8.9),distance:Math.hypot(4.4,8.9)};
-    let drag=null;
-    let rotating=false,lastX=0,lastY=0;
-    function rotate(dx,dy){
-        orbit.yaw-=dx*.006;
-        orbit.pitch=T.MathUtils.clamp(orbit.pitch+dy*.005,.12,1.35);
-    }
-    function stopMouse(){
-        rotating=false;
-        if(document.pointerLockElement===canvas)document.exitPointerLock();
-    }
-    // 锁定鼠标后读取相对位移，连续水平旋转时不会碰到屏幕边缘。
-    canvas.addEventListener('mousedown',e=>{
-        if(e.button!==2)return;
-        rotating=true;lastX=e.clientX;lastY=e.clientY;
-        try {canvas.requestPointerLock?.()?.catch(()=>{});} catch {} // 浏览器拒绝锁定时仍支持普通拖动。
-    });
-    window.addEventListener('mousemove',e=>{
-        if(!rotating)return;
-        if(document.pointerLockElement===canvas)rotate(e.movementX,e.movementY);
-        else rotate(e.clientX-lastX,e.clientY-lastY);
-        lastX=e.clientX;lastY=e.clientY;
-    });
-    window.addEventListener('mouseup',e=>{if(e.button===2)stopMouse();});
-    window.addEventListener('blur',stopMouse);
-    document.addEventListener('pointerlockchange',()=>{
-        if(document.pointerLockElement!==canvas)rotating=false;
-        else if(!rotating)document.exitPointerLock();
-    });
-    canvas.addEventListener('pointerdown',e=>{
-        if(drag || e.pointerType==='mouse')return;
-        e.preventDefault();
-        drag={id:e.pointerId,x:e.clientX,y:e.clientY};
-        canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener('pointermove',e=>{
-        if(drag?.id!==e.pointerId)return;
-        rotate(e.clientX-drag.x,e.clientY-drag.y);
-        drag.x=e.clientX;drag.y=e.clientY;
-    });
-    canvas.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId)drag=null;});
-    canvas.addEventListener('contextmenu',e=>e.preventDefault());
-    canvas.addEventListener('wheel',e=>{
-        e.preventDefault();
-        const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
-        // 指数缩放在近景和整颗星球的尺度下保持相同手感，仅在浮点精度边缘停止。
-        const distance=orbit.distance*Math.exp(T.MathUtils.clamp(e.deltaY*unit*.001,-4,4));
-        if(Number.isFinite(distance) && distance>0 && distance<1e30)orbit.distance=distance;
-    },{passive:false});
-    return orbit;
-}
-
-export function createView(canvas,island,terrain,art=null) {
-    const orbit=bindCameraInput(canvas);
+export function createView(canvas,island,terrain,art,planets,config) {
     const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.08,220);
     renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
     const renderWeather=createWeatherView(scene);
     const R=island.radius;
+    const universe=createUniverseView(scene,planets,island.universe.current_planet_id,R,config);
+    const orbit=createOrbitCamera(canvas,camera,config,universe.extent,R,island.player);
+    const surface=new T.Group();surface.name='surface-details';scene.add(surface);
+    const spaceColor=new T.Color(0x10182c);
+    const detailMaterials=new Map();let previousFade=-1;
     const ambient=new T.HemisphereLight(0xfff5de,0xffdcab,2.3);scene.add(ambient);
     const skyDay=new T.Color(0xa8d5ce),skyNight=new T.Color(0x20304c),sky=new T.Color();
     const sun=new T.DirectionalLight(0xffe4ab,2.2);
@@ -132,7 +84,7 @@ export function createView(canvas,island,terrain,art=null) {
     function put(g,id){const object=art?.model(id);if(!object)return false;g.add(object);return true;}
     const treeId=i=>style===3?'dry_tree':style===4?'pine':i%2?'tree':'tree_alt';
     function anchored(p) {
-        const g=new T.Group(); scene.add(g);
+        const g=new T.Group(); surface.add(g);
         const tangent=vec(p).cross(Math.abs(p[1])>.95?new T.Vector3(1,0,0):new T.Vector3(0,1,0)).normalize();
         orient(g,p,tangent.toArray(),surfaceRadius(p)-.025);
         return g;
@@ -162,12 +114,6 @@ export function createView(canvas,island,terrain,art=null) {
         const tile=anchored(decorativePoint(-2.8+i*.48,-.7+i*.17,R));
         oval(tile,0xd9c7a0,0,.035,0,.34,.07,.25);
     }
-    // 远景天体没有碰撞或业务状态，跟随视点保持在天空中。
-    const moon=new T.Group();scene.add(moon);
-    if(!put(moon,'moon')){
-        oval(moon,0xf8ca99,0,0,0,2,2,2);
-        const ring=part(moon,new T.TorusGeometry(3,.16,10,60),0xf5e7b3,[0,0,0],[1,1,1]);ring.rotation.x=1.22;ring.rotation.y=.2;
-    }
     const ship=anchored(decorativePoint(4,2,R));put(ship,'ship');
     // 固定分布让地标在重载后保持原位，家门口留出果丛与行走空间。
     for(let i=0;i<290;i++){
@@ -190,7 +136,7 @@ export function createView(canvas,island,terrain,art=null) {
     if(!put(rock,'rock'))oval(rock,0x889e97,0,.55,0,1.1,.9,.92);
     // 静态建筑和树冠遮在镜头与人物之间时暂时隐去，移开视线后恢复。
     scene.updateMatrixWorld(true);
-    const scenery=scene.children.filter(g=>g.isGroup && g!==moon).map(group=>({
+    const scenery=surface.children.filter(g=>g.isGroup).map(group=>({
         group,bounds:new T.Box3().setFromObject(group)
     }));
     const sight=new T.Ray(),intersection=new T.Vector3();
@@ -226,7 +172,7 @@ export function createView(canvas,island,terrain,art=null) {
     });
     const buildingModels=new Map();
     function buildingModel(item){
-        const g=new T.Group();scene.add(g);orient(g,item.p,item.f,surfaceRadius(item.p)-.025);
+        const g=new T.Group();surface.add(g);orient(g,item.p,item.f,surfaceRadius(item.p)-.025);
         if(item.kind===1){
             if(put(g,'bench'))return g;
             part(g,cube,0xc58f59,[0,.45,0],[1.15,.16,.47]);
@@ -250,25 +196,46 @@ export function createView(canvas,island,terrain,art=null) {
             }
         }
         else{const fallback=figure(kind);g.add(fallback);g.tool=fallback.tool;}
-        scene.add(g);return g;
+        surface.add(g);return g;
     });
-    const previousUp=vec(island.player.p);
-    const viewForward=vec(island.player.f);
-    const surfaceRotation=new T.Quaternion();
-    return function draw(island,dt,time,moving){
+    // 地表材质采用抖动渐隐，保留深度写入；已加载模型不重复创建。
+    function fadeDetails(fade){
+        surface.visible=fade>.002;
+        if(!surface.visible)return;
+        if(fade===previousFade)return;
+        surface.traverse(obj=>{
+            if(!obj.isMesh)return;
+            for(const m of Array.isArray(obj.material)?obj.material:[obj.material]){
+                if(!detailMaterials.has(m))detailMaterials.set(m,{opacity:m.opacity,alphaHash:m.alphaHash});
+            }
+        });
+        for(const [m,original] of detailMaterials){
+            m.opacity=original.opacity*fade;
+            const hash=original.alphaHash||fade<.999;
+            if(m.alphaHash!==hash){m.alphaHash=hash;m.needsUpdate=true;}
+        }
+        previousFade=fade;
+    }
+    let frameState=null;
+    function draw(island,dt,time,moving){
         const width=canvas.clientWidth,height=canvas.clientHeight;
         if(canvas.width!==Math.floor(width*renderer.getPixelRatio()) || canvas.height!==Math.floor(height*renderer.getPixelRatio())){
-            renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();
+            renderer.setSize(width,height,false);camera.aspect=width/Math.max(1,height);camera.updateProjectionMatrix();orbit.resize(camera.aspect);
         }
+        const cameraState=orbit.update(island.player,surfaceRadius(island.player.p),island.height,island.stance,dt);
+        const {surface:surfaceFade,space,distance,up,forward:viewForward,playerTarget:target}=cameraState;
         const weather=island.planet.weather;
         const light=(weather?.72:1)*(.20+.80*Math.max(0,Math.sin((island.estate.day_fraction-.25)*2*Math.PI)));
         ambient.intensity=.55+1.75*light;sun.intensity=.25+1.95*light;
         scene.background=sky.copy(skyNight).lerp(skyDay,light);
         if(weather===2)sky.lerp(new T.Color(0xd3bb92),.45);
         if(weather===3)sky.lerp(new T.Color(0xe2eaf1),.35);
+        sky.lerp(spaceColor,space);
+        universe.update(camera,height,light);
+        if(surfaceFade>.002){
         island.estate.resources.forEach((node,i)=>{resourceModels[i].visible=node.ready===0;});
         const live=new Set(island.estate.buildings.map(b=>b.id));
-        for(const [id,g] of buildingModels)if(!live.has(id)){scene.remove(g);buildingModels.delete(id);}
+        for(const [id,g] of buildingModels)if(!live.has(id)){surface.remove(g);buildingModels.delete(id);}
         for(const b of island.estate.buildings)if(!buildingModels.has(b.id))buildingModels.set(b.id,buildingModel(b));
         island.bushes.forEach((b,i)=>{
             if(!bushes[i]){
@@ -298,35 +265,23 @@ export function createView(canvas,island,terrain,art=null) {
                 g.rotateZ(a.mode==='stunned'?Math.sin(time*12)*.18:0);
             }
         });
-        const up=vec(island.player.p);
-        // 镜头基准只随地表法线旋转。角色原地转身时，视线、光照和远景都保持稳定。
-        surfaceRotation.setFromUnitVectors(previousUp,up);
-        viewForward.applyQuaternion(surfaceRotation).projectOnPlane(up).normalize();
-        previousUp.copy(up);
-        const heading=viewForward.clone().applyAxisAngle(up,orbit.yaw);
-        // 注视点钉在人物身上，跳跃和重生时镜头同步移动，避免视线越过人物。
-        const target=up.clone().multiplyScalar(surfaceRadius(island.player.p)+island.height+(island.stance==='crouch'?.6:1));
-        // 近距离改用光学放大，避免相机钻进角色头部后只看见背景。
-        const distance=Math.max(2.5,orbit.distance);
-        const zoom=Math.min(1e8,distance/orbit.distance);
-        camera.position.copy(target).addScaledVector(up,distance*Math.sin(orbit.pitch))
-            .addScaledVector(heading,-distance*Math.cos(orbit.pitch));
-        const depthMargin=Math.max(3*R,distance*.01);
-        const near=Math.max(distance*.0001,distance-depthMargin);
-        const far=Math.max(220,distance+depthMargin);
-        if(camera.near!==near || camera.far!==far || camera.zoom!==zoom){
-            camera.near=near;camera.far=far;camera.zoom=zoom;camera.updateProjectionMatrix();
-        }
-        camera.up.copy(up);camera.lookAt(target);
         sight.origin.copy(target);
         sight.direction.subVectors(camera.position,target).normalize();
         for(const {group,bounds} of scenery){
-            group.visible=!(sight.intersectBox(bounds,intersection) && intersection.distanceTo(target)<distance);
+            group.visible=distance>35||!(sight.intersectBox(bounds,intersection) && intersection.distanceTo(target)<camera.position.distanceTo(target));
         }
+        }
+        // 即便不更新远处地表细节，业务仍在 C++ 中独立运行。
+        fadeDetails(surfaceFade);
         const right=viewForward.clone().cross(up);
         sun.position.copy(up).multiplyScalar(35).addScaledVector(viewForward,-20).addScaledVector(right,-15);
-        moon.position.copy(camera.position).addScaledVector(viewForward,56).addScaledVector(up,4).addScaledVector(right,22);
-        renderWeather(island,dt,surfaceRadius(island.player.p));
+        renderWeather(island,dt,surfaceRadius(island.player.p),(1-space)*surfaceFade);
+        frameState={distance,surface:surfaceFade,space,...universe.stats()};
         renderer.render(scene,camera);
-    };
+        return frameState;
+    }
+    draw.pickPlanet=(x,y)=>frameState?universe.pick(x,y,canvas,camera,terrainModel.mesh):null;
+    draw.isSurfaceView=()=>!frameState||frameState.space<.5;
+    draw.home=orbit.home;draw.overview=orbit.overview;
+    return draw;
 }

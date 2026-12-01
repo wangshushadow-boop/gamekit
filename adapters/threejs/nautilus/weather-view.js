@@ -9,13 +9,14 @@ export function createWeatherView(scene){
     const material=new T.PointsMaterial({color:0xc7e7f7,size:.10,transparent:true,opacity:.65,depthWrite:false});
     const particles=new T.Points(geometry,material),group=new T.Group();particles.frustumCulled=false;group.add(particles);scene.add(group);
     const fog=new T.FogExp2(0xbacbd0,.035);
-    return (state,dt,radius)=>{
+    return (state,dt,radius,opacity=1)=>{
         const type=state.planet.weather,wind=state.climate?.wind_mps||0;
         const up=new T.Vector3(...state.player.p),front=new T.Vector3(...state.player.f);
         group.position.copy(up).multiplyScalar(radius);
         group.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(front.clone().cross(up),up,front.negate()));
-        group.visible=[1,2,3,5].includes(type);
-        if(type===4||type===2||type===5){fog.color.setHex(type===2?0xd6bd91:0xa8c3d0);fog.density=type===4?.055:.026;scene.fog=fog;}else scene.fog=null;
+        group.visible=opacity>.002&&[1,2,3,5].includes(type);
+        material.opacity=.65*opacity;
+        if(opacity>.002&&(type===4||type===2||type===5)){fog.color.setHex(type===2?0xd6bd91:0xa8c3d0);fog.density=(type===4?.055:.026)*opacity;scene.fog=fog;}else scene.fog=null;
         if(!group.visible)return;
         material.color.setHex(type===2?0xe5bf86:type===3?0xffffff:0xafd6ef);
         material.size=type===3?.12:type===2?.09:.065;

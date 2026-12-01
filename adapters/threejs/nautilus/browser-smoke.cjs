@@ -6,7 +6,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
     try{
         const page=await browser.newPage({viewport:{width:1024,height:680}});
         const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('page error:',e.message);});
-        page.on('console',msg=>{if(msg.type()==='warning'||msg.type()==='error')console.log('browser:',msg.text());});
+        page.on('console',msg=>{if(msg.type()==='warning'||msg.type()==='error')console.log('browser:',msg.text());if(msg.type()==='error'&&/WebGLProgram|Shader Error/.test(msg.text()))errors.push(msg.text());});
         // 普通鼠标拖动回退路径；真实 Pointer Lock 需要人工验证。
         await page.addInitScript(()=>{
             Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true});
@@ -23,17 +23,48 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         // 游戏开始时模型已完成加载，直接断言并报告真实失败项，不等待无意义的超时。
         assert.match(await page.locator('#art-status').textContent(),/19\/19/);
         await page.evaluate(async()=>{
-            const {PerspectiveCamera}=await import('../vendor/three.module.js');
+            const {PerspectiveCamera,Scene}=await import('../vendor/three.module.js');
+            const updateScene=Scene.prototype.updateMatrixWorld;
+            Scene.prototype.updateMatrixWorld=function(force){if(this.getObjectByName('universe-planets'))window.testScene=this;return updateScene.call(this,force);};
             const update=PerspectiveCamera.prototype.updateMatrixWorld;
             PerspectiveCamera.prototype.updateMatrixWorld=function(force){window.testCamera=this;return update.call(this,force);};
         });
-        await page.waitForFunction(()=>!!window.testCamera);
+        await page.waitForFunction(()=>!!window.testCamera&&!!window.testScene);
+        const positions=await page.evaluate(()=>testScene.getObjectByName('universe-planets').children.filter(x=>x.isMesh).map(x=>[x.userData.planetId,...x.position.toArray()]));
+        assert.ok(positions.length>100);
+        assert.equal(new Set(positions.map(x=>x[0])).size,positions.length);
+        await page.waitForFunction(()=>Number(document.querySelector('#view-status').dataset.points)>0);
         const before=await page.evaluate(()=>window.testCamera.position.toArray());
         await page.mouse.move(430,300);await page.mouse.down({button:'right'});
         await page.mouse.move(650,400,{steps:8});await page.mouse.up({button:'right'});
         await page.waitForFunction(([x,y])=>Math.abs(testCamera.position.x-x)>2&&testCamera.position.y>y+1,before);
         await page.mouse.wheel(0,-1500);
         await page.waitForFunction(()=>testCamera.position.distanceTo({x:0,y:31,z:-1.2})<5);
+        // 连续缩放：滚轮进入中景，再由同一相机到完整宇宙。
+        await page.mouse.wheel(0,3800);
+        await page.waitForFunction(()=>Number(document.querySelector('#view-status').dataset.distance)>45);
+        await page.click('#zoom-universe');
+        await page.waitForFunction(()=>{
+            const d=document.querySelector('#view-status').dataset;
+            return Number(d.space)>.99&&Number(d.surface)===0&&Number(d.visible)===Number(d.total);
+        });
+        assert.deepEqual(await page.evaluate(()=>testScene.getObjectByName('universe-planets').children.filter(x=>x.isMesh).map(x=>[x.userData.planetId,...x.position.toArray()])),positions);
+        assert.equal(await page.evaluate(()=>testScene.getObjectByName('surface-details').visible),false);
+        // 用实际场景投影位置点击远景星球，而不是直接调用旅行接口。
+        const pick=await page.evaluate(()=>{
+            const c=document.querySelector('canvas'),r=c.getBoundingClientRect();
+            const rows=testScene.getObjectByName('universe-planets').children.filter(o=>o.isSprite&&o.visible).map(o=>{
+                const p=o.position.clone().project(testCamera);return {id:o.userData.planetId,x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};
+            });
+            return rows.find(p=>p.x>300&&p.x<r.width-70&&p.y>200&&p.y<r.height-60&&document.elementFromPoint(p.x,p.y)===c&&rows.every(q=>q===p||Math.hypot(q.x-p.x,q.y-p.y)>3));
+        });
+        assert.ok(pick,'宇宙中至少有一个可点击的光点');
+        await page.mouse.click(pick.x,pick.y);
+        await page.waitForFunction(id=>!document.querySelector('#universe-menu').hidden&&document.querySelector('#star-list button.selected')?.dataset.planetId===id,pick.id);
+        await page.click('#star-close');
+        await page.click('#zoom-home');
+        await page.waitForFunction(()=>Number(document.querySelector('#view-status').dataset.distance)<12&&Number(document.querySelector('#view-status').dataset.surface)===1);
+        assert.equal(await page.evaluate(()=>testScene.getObjectByName('surface-details').visible),true);
         await page.click('#interact');
         await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('浆果 1'));
         await page.click('#sellBerry');
@@ -54,6 +85,8 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         const client=new NautilusClient(module);
         const load=async()=>client.restoreUniverse(await page.evaluate(()=>localStorage.getItem('nautilus.world')));
         await load();
+        const origin=client.planets().find(p=>p.id===client.universe().current_planet_id);
+        assert.deepEqual(positions,client.planets().filter(p=>p.id!==origin.id).map(p=>[String(p.id),(p.x-origin.x)*5,(p.y-origin.y)*5,(p.z-origin.z)*5]));
         assert.equal(client.snapshot().bush_count,2);
         client.input(0,1,0,0);
         for(let n=0;n<300&&client.snapshot().player.f[2]<.995;n++)client.update(20);

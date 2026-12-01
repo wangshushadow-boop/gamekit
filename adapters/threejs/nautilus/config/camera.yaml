@@ -1,0 +1,32 @@
+# JSON 兼容 YAML；仅用于表现层，不改变 C++ 宇宙坐标与游戏规则。
+# camera：距离采用渲染单位，damping 为每秒指数响应系数。
+# universe：每个宇宙距离单位对应多少渲染单位；所有星球沿用当前业务半径。
+# lod：地表/天空过渡采用渲染距离，远景采用 CSS 像素投影直径。
+{
+  "schema_version": 1,
+  "camera": {
+    "min_distance": 2.5,
+    "max_distance": 60000,
+    "zoom_speed": 0.001,
+    "damping": 9,
+    "focus_start": 35,
+    "focus_end": 125,
+    "min_pitch": 0.02,
+    "max_pitch": 1.35,
+    "fit_margin": 1.18
+  },
+  "universe": {
+    "world_units_per_universe_unit": 5,
+    "point_min_px": 2,
+    "point_max_px": 9,
+    "halo_scale": 2.4
+  },
+  "lod": {
+    "surface_fade_start": 60,
+    "surface_fade_end": 180,
+    "space_fade_start": 38,
+    "space_fade_end": 160,
+    "sphere_fade_start_px": 4,
+    "sphere_fade_end_px": 14
+  }
+}

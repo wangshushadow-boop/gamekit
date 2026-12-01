@@ -4,6 +4,7 @@ import './nautilus-client.js';
 import {choosePlanet} from './planet-menu.js';
 import {styles} from './planet-view.js';
 import {bindStarMap} from './star-map.js';
+import {loadCameraConfig} from './camera.js';
 
 async function start(){
     // 开发期仅使用当前宇宙存档，不读取旧版单星球或旧开发版本的 key。
@@ -34,7 +35,8 @@ async function start(){
     let art=null;
     try{art=await loadArt();status.textContent='方案 B · '+art.count+'/'+art.total+' 模型'+(art.failed.length?' · 失败：'+art.failed.join(', '):'');}
     catch(error){status.textContent='美术未加载，使用占位模型';console.warn(error);}
-    const draw=createView(canvas,state,game.terrain(),art);
+    const config=await loadCameraConfig();
+    const draw=createView(canvas,state,game.terrain(),art,game.planets(),config);
     function store(){
         if(!writable)return false;
         try{localStorage.setItem(key,game.saveUniverse());return true;}
@@ -60,9 +62,18 @@ async function start(){
         const flags=Number(held.has('shift'))+2*Number(held.has('control'))+4*Number(held.has('g'));
         game.input(walk,steer,flags,action);
     }
-    function act(action){if(starMap.isOpen())return;try{input(codes[action]);dirty=true;}catch(e){warning=e.message;}}
+    function act(action){if(starMap.isOpen()||!draw.isSurfaceView())return;try{input(codes[action]);dirty=true;}catch(e){warning=e.message;}}
     for(const action of Object.keys(codes))document.getElementById(action).onclick=()=>act(action);
-    canvas.addEventListener('mousedown',e=>{if(e.button===0&&!held.has('g'))act('attack');e.preventDefault();});
+    canvas.addEventListener('mousedown',e=>{
+        if(e.button===0){
+            const planetId=draw.pickPlanet(e.clientX,e.clientY);
+            if(planetId!==null)starMap.open(planetId);
+            else if(!held.has('g'))act('attack');
+        }
+        e.preventDefault();
+    });
+    document.querySelector('#zoom-home').onclick=draw.home;
+    document.querySelector('#zoom-universe').onclick=draw.overview;
     window.addEventListener('keydown',e=>{
         const key=e.key.toLowerCase();
         if(e.metaKey||e.altKey)return;
@@ -86,14 +97,19 @@ async function start(){
         if(document.hidden||starMap.isOpen()){previous=performance.now();held.clear();walk=0;return;}
         try{
             const now=performance.now(),elapsed=now-previous;previous=now;
-            input();
+            if(draw.isSurfaceView())input();else{held.clear();walk=0;game.input(0,0,0,0);}
             if(game.update(elapsed)>0){state=game.snapshot();if(dirty){store();dirty=false;}}
             if(now-lastSave>3000){store();lastSave=now;}
         }catch(e){clearInterval(timer);warning='模拟停止 · '+e.message;}
     },10);
     function frame(now){
         const dt=Math.min((now-previousRender)/1000,.06);previousRender=now;
-        draw(state,dt,now/1000,walk);
+        const visual=draw(state,dt,now/1000,walk);
+        document.body.classList.toggle('space-view',visual.space>.5);
+        const viewStatus=document.querySelector('#view-status');
+        viewStatus.textContent=(visual.space>.5?'宇宙':visual.surface<.7?'星球':'地表')+' · 视野内天体 '+visual.visible+'/'+visual.total;
+        // 公开只读表现统计供自动化回归与调试，不参与业务决策。
+        Object.assign(viewStatus.dataset,{distance:visual.distance.toFixed(3),total:visual.total,visible:visual.visible,points:visual.points,spheres:visual.spheres,surface:visual.surface.toFixed(3),space:visual.space.toFixed(3)});
         stats.textContent='生命 '+state.player.hp+'　浆果 '+state.berries+'　亲密 '+state.friendship+'　金币 '+state.shop.gold+'　种子 '+state.shop.seeds;
         const shop=state.shop;
         document.getElementById('shop-info').textContent=(shop.shop_near?'可交易':'请靠近家园')+' · 商店金币 '+shop.merchant_gold+' · 浆果库存 '+shop.merchant_berries+' · 种子库存 '+shop.merchant_seeds+' · 攻击 '+state.player.attack;

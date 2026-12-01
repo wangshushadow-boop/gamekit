@@ -25,3 +25,7 @@ templates/climate/{forest,ocean,desert,snow}.yaml 配置昼夜周期、气温范
 ## 浏览器适配
 
 adapters/threejs/nautilus/star-map.js 展示 XY 投影、完整 XYZ、筛选、访问/搬家/放弃操作及目的地天气。切换时保存并重新加载场景，避免重复注册渲染资源与事件。weather-view.js 仅负责视觉。统一资源库、原网址和离线构建不变；Draco 解码器来自本地 Three.js 安装，不新增下载脚本。原生、WASM、浏览器回归需要实际 CI 验收。
+
+## 连续宇宙表现
+
+Three.js 的 universe-view.js 从真实目录创建非活动星球的低模球体与光点代理；所有坐标以当前星球为相对原点，按表现配置映射比例。camera.js 使用同一相机做连续缩放，视锥内天体始终参与渲染并接受地表深度遮挡；按屏幕像素直径渐进切换球体/光点，地表细节与天气渐隐，远景天空渐变。点击星球使用原有 Universe 旅行与所有权接口。未访问星球不实例化 C++ Game，远景地貌仅为风格代理。
