@@ -1,5 +1,9 @@
 // 纯 UI 矢量符号，不创建第二套美术资源库。
 const shapes={
+    star:'<path fill="currentColor" d="m12 1 3.3 6.7 7.4 1.1-5.4 5.2 1.3 7.4-6.6-3.5-6.6 3.5 1.3-7.4L1.3 8.8l7.4-1.1Z"/>',
+    food:'<path fill="currentColor" d="M12 7C5 1 0 8 3 16c2 6 5 8 9 5 4 3 7 1 9-5 3-8-2-15-9-9Z"/><path d="M12 7q-1-6 4-6" stroke="currentColor" stroke-width="2" fill="none"/><path fill="currentColor" d="M13 5q2-6 8-3-2 5-8 3Z"/>',
+    tool_filter:'<path fill="currentColor" d="m2 22 11-13 3 3L5 24zM5 3q10-4 18 7l-2 4-7-7-8-1z"/>',
+    more:'<g fill="currentColor"><circle cx="4.5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="19.5" cy="12" r="2.5"/></g>',
     health:'<path fill="#176841" d="M12 21S2 15 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 7-10 13-10 13Z"/>',
     stamina:'<path fill="#176841" d="m14 1-11 13h7l-1 9 12-14h-8z"/>',
     attack:'<path fill="currentColor" d="m18 2 4 0v4L11 17l2 2-2 2-3-3-4 4-2-2 4-4-3-3 2-2 2 2z"/>',

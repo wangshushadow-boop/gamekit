@@ -18,8 +18,9 @@
             <div id="equipment-slots" class="equipment-slots" aria-label="装备">
                 <canvas id="equipment-preview" width="320" height="360" aria-label="装备角色预览"></canvas>
             </div>
-            <div class="inventory-heading"><span data-icon="bag" aria-hidden="true"></span><output id="capacity" aria-label="已使用物品槽位"></output></div>
-            <div id="item-grid" class="item-grid" aria-label="背包物品"></div>
+            <div class="inventory-divider" aria-hidden="true"></div>
+            <output id="capacity" class="sr-only" aria-label="已使用物品槽位"></output>
+            <div id="item-grid" class="item-grid" aria-label="背包物品" aria-describedby="capacity"></div>
         </div>
     </section>
     <section id="home-panel" class="drawer" aria-label="家园工作台" hidden>

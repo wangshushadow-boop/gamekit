@@ -2,20 +2,25 @@ import {icon,itemIcon} from './icons.js';
 import {createCharacterPreview} from './character-preview.js';
 
 const attributes=[
+    // 固定与参考图一致的三行两列顺序。等级未实现，不伪造等级数值。
+    ['level','star','等级（尚未启用）',()=> '—'],
     ['health','health','生命',a=>format(a.health)+'/'+format(a.max_health)],
-    ['stamina','stamina','体力',a=>format(a.stamina)+'/'+format(a.max_stamina)],
     ['attack','attack','攻击',a=>format(a.attack)],
     ['defense','defense','防御',a=>format(a.defense)],
-    ['speed','speed','移速（米/秒）',a=>format(a.movement_speed_mps)]
+    ['speed','speed','移速（米/秒）',a=>format(a.movement_speed_mps)],
+    ['stamina','stamina','体力',a=>format(a.stamina)+'/'+format(a.max_stamina)]
 ];
 const slots=[
     ['main_hand','hand','主手'],['off_hand','defense','副手'],['head','head','头部'],
     ['chest','chest','身体'],['legs','legs','腿部'],['feet','feet','脚部'],['ring','ring','饰品']
 ];
 const filters=[
-    ['all','grid','全部',()=>true],['weapon','tool','装备及工具',i=>i.category==='weapon'||i.category==='armor'],
-    ['resource','resource','材料',i=>i.category==='resource'],['food','berry','食物',i=>i.category==='food'],
-    ['seed','seed','种子',i=>i.category==='seed'],['other','cabin','其他',i=>!['weapon','armor','resource','food','seed'].includes(i.category)]
+    ['all','grid','全部',()=>true],
+    ['armor','chest','防具',i=>i.category==='armor'],
+    ['resource','resource','材料及种子',i=>i.category==='resource'||i.category==='seed'],
+    ['food','food','食物',i=>i.category==='food'],
+    ['weapon','tool_filter','武器及工具',i=>i.category==='weapon'],
+    ['other','more','其他',i=>!['weapon','armor','resource','food','seed'].includes(i.category)]
 ];
 const format=n=>Number.isInteger(n)?String(n):n.toFixed(1);
 function element(tag,cls){const e=document.createElement(tag);if(cls)e.className=cls;return e;}
@@ -26,7 +31,8 @@ function metric(target,key,symbol,label){
 export function bindCharacterPanel({art,game,equip}){
     const stats=document.querySelector('#attribute-values'),resources=document.querySelector('#resource-values');
     const attrValues=new Map(attributes.map(([key,symbol,label])=>[key,metric(stats,key,symbol,label)]));
-    const resourceValues=new Map([['gold','coin','金币'],['berries','berry','浆果'],['seeds','seed','种子'],['friendship','friendship','亲密度']].map(([key,symbol,label])=>[key,metric(resources,key,symbol,label)]));
+    attrValues.get('level').parentElement.dataset.pending='true';
+    const resourceValues=new Map([['bag-health','health','生命'],['berries','berry','浆果'],['friendship','friendship','亲密度'],['gold','coin','金币'],['seeds','seed','种子']].map(([key,symbol,label])=>[key,metric(resources,key,symbol,label)]));
     const figure=document.querySelector('#equipment-preview'),portrait=document.querySelector('#portrait');
     const preview=createCharacterPreview(art,portrait,figure);
     const slotsRoot=document.querySelector('#equipment-slots');
@@ -40,6 +46,7 @@ export function bindCharacterPanel({art,game,equip}){
         if(!pack)return;
         const items=pack.items.filter(i=>i.slot<0),filter=filters.find(f=>f[0]===active)[3];
         const rows=items.filter(filter);
+        const scroll=grid.scrollTop;
         grid.replaceChildren();
         for(const item of rows){
             const canEquip=item.definition_id==='nautilus_steel_tool'&&item.slot===-2;
@@ -52,11 +59,12 @@ export function bindCharacterPanel({art,game,equip}){
         }
         const total=active==='all'?pack.bag_slots+pack.tool_slots:Math.max(10,Math.ceil(rows.length/5)*5);
         for(let i=rows.length;i<total;++i){const cell=element('div','item-cell empty');cell.setAttribute('aria-hidden','true');grid.append(cell);}
+        grid.scrollTop=scroll;
     }
     for(const [id,symbol,label] of filters){
         const button=element('button','filter-button');button.type='button';button.dataset.filter=id;button.title=label;
         button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(id===active));button.append(icon(symbol));
-        button.onclick=()=>{active=id;for(const b of filterRoot.children)b.setAttribute('aria-pressed',String(b.dataset.filter===id));drawItems();};
+        button.onclick=()=>{active=id;for(const b of filterRoot.children)b.setAttribute('aria-pressed',String(b.dataset.filter===id));grid.scrollTop=0;drawItems();};
         filterRoot.append(button);
     }
     function updateAttributes(){
@@ -66,11 +74,13 @@ export function bindCharacterPanel({art,game,equip}){
     function updateInventory(state){
         const next=game.inventory();
         resourceValues.get('gold').textContent=String(next.gold);
+        resourceValues.get('bag-health').textContent=format(state.player.hp);
         for(const key of ['berries','seeds','friendship'])resourceValues.get(key).textContent=String(key==='seeds'?state.shop.seeds:state[key]);
         const nextSignature=next.items.map(i=>i.id+':'+i.slot+':'+i.definition_id+':'+i.quantity).join('|')+'#'+next.bag_slots+':'+next.tool_slots;
         pack=next;
         capacity.textContent=(next.bag_used+next.tool_used)+' / '+(next.bag_slots+next.tool_slots);
         capacity.title='背包 '+next.bag_used+'/'+next.bag_slots+' · 工具袋 '+next.tool_used+'/'+next.tool_slots+' · '+next.bag_weight_g+'/'+next.bag_max_weight_g+' g';
+        grid.title=capacity.title;
         if(signature===nextSignature)return;
         signature=nextSignature;
         slots.forEach(([key,symbol,label],i)=>{

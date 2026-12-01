@@ -32,7 +32,7 @@ export function createCharacterPreview(art,portrait,figure){
         let previous=null;
         return {update(steel){
             if(previous===steel)return;
-            previous=steel;setToolAppearance(head,steel);draw(figure,.83,1.02);
+            previous=steel;setToolAppearance(head,steel);draw(figure,.83,.96);
         }};
     }catch(error){
         renderer?.dispose();console.warn('角色预览不可用',error);
