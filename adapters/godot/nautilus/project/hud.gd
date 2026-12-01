@@ -3,6 +3,9 @@ extends CanvasLayer
 const NautilusTheme=preload("res://ui/skin.gd")
 const StartMenu=preload("res://ui/start_menu.gd")
 const Inventory=preload("res://ui/inventory.gd")
+const InputSettings=preload("res://input/settings.gd")
+signal settings_requested
+var settings=InputSettings.new()
 const STYLES=["","森林","海洋","沙漠","冰雪"]
 const WEATHER=["晴","雨","风沙","雪","雾","风暴"]
 signal action_requested(action:int)
@@ -126,6 +129,18 @@ func _ready()->void:
 	feedback.hide()
 	intro.visibility_changed.connect(func():compact.visible=not intro.visible)
 	compact.hide()
+	var settings_button:=button(root,"设置",settings_requested.emit)
+	settings_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	settings_button.offset_left=-96
+	settings_button.offset_top=-56
+	settings_button.offset_right=-16
+	settings_button.offset_bottom=-16
+	root.add_child(settings)
+	settings.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	settings.offset_left=-290
+	settings.offset_right=290
+	settings.offset_top=-290
+	settings.offset_bottom=290
 
 func show_start(has_save:bool)->void:
 	intro.continue_button.visible=has_save

@@ -33,6 +33,7 @@ func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	var temp_save:="user://smoke-%s.yaml"%OS.get_process_id()
 	scene.save_path=temp_save
+	scene.bindings.path="user://smoke-input-%s.yaml"%OS.get_process_id()
 	root.add_child(scene)
 	await process_frame
 	if not check(scene.hud.intro.visible and not scene.hud.intro.continue_button.visible and scene.hud.intro.cards.size()==4,"首次家园选择"):return
@@ -50,6 +51,16 @@ func run() -> void:
 	if not check(scene.hud.bag.slots[0].tooltip_text.contains("工具"),"装备界面"):return
 	for row in scene.view.art.entries.values():
 		if not check(ResourceLoader.exists("res://art/"+str(row.file),"PackedScene"),"缺少导入模型 "+str(row.file)):return
+	# 键位草稿、冲突、持久化与恢复默认独立于世界存档。
+	var bindings=scene.bindings
+	if not check(bindings.action_for("KeyW")=="walk_forward" and bindings.assign(bindings.current,"inventory",0,"KeyW").is_empty(),"默认与冲突检测"):return
+	var changed:Dictionary=bindings.assign(bindings.current,"inventory",0,"KeyW",true)
+	if not check(bindings.save(changed) and bindings.action_for("KeyW")=="inventory","修改绑定"):return
+	var restored=preload("res://input/bindings.gd").new()
+	restored.path=bindings.path
+	if not check(restored.load_defaults("res://input/defaults.yaml") and restored.action_for("KeyW")=="inventory","键位持久化"):return
+	if not check(bindings.save(bindings.defaults),"恢复默认"):return
+	DirAccess.remove_absolute(bindings.path)
 	# 与网页相同的采摘、出售、买种子、买工具和装备命令。
 	for action in [1,6,7,8,9]:
 		scene.game.submit(0,0,0,action)
@@ -60,6 +71,7 @@ func run() -> void:
 	scene.set_physics_process(false)
 	var next=load("res://main.tscn").instantiate()
 	next.save_path=temp_save
+	next.bindings.path=scene.bindings.path
 	root.add_child(next)
 	if not check(next.hud.intro.visible and next.hud.intro.continue_button.visible and not next.ready_to_play,"有存档时仍可选星球"):return
 	var previous_save:=FileAccess.get_file_as_bytes(temp_save)
@@ -100,6 +112,7 @@ func run() -> void:
 	if not check(not next.capture,"失焦释放鼠标"):return
 	var replacement=load("res://main.tscn").instantiate()
 	replacement.save_path=temp_save
+	replacement.bindings.path=scene.bindings.path
 	root.add_child(replacement)
 	replacement.hud.intro.cards[3].pressed.emit()
 	replacement.hud.intro.replace_dialog.get_ok_button().pressed.emit()

@@ -36,3 +36,9 @@ set_property(TARGET nautilus APPEND PROPERTY LINK_DEPENDS "${NAUTILUS_DIR}/world
 foreach(file index.html style.css main.js view.js nautilus-client.js planet-view.js planet-menu.js art.js star-map.js weather-view.js camera.js universe-view.js planet-lod.mjs config/camera.yaml ui/layout.js ui/responsive.css input/mouse.js character-visual.js ui/icons.js ui/character-panel.js ui/character-preview.js)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${GAMEKIT_WEB_SITE_DIR}/nautilus/${file}" COPYONLY)
 endforeach()
+
+# 两端使用同一份默认键位，不引入运行时 YAML 依赖。
+configure_file("${NAUTILUS_DIR}/config/input.yaml" "${GAMEKIT_WEB_SITE_DIR}/nautilus/config/input.yaml" COPYONLY)
+foreach(file bindings.mjs settings.mjs)
+    configure_file("${GAMEKIT_ROOT}/adapters/threejs/common/input/${file}" "${GAMEKIT_WEB_SITE_DIR}/common/input/${file}" COPYONLY)
+endforeach()

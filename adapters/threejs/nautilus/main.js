@@ -8,12 +8,22 @@ import {bindLayout} from './ui/layout.js';
 import {bindMouse} from './input/mouse.js';
 import {bindCharacterPanel} from './ui/character-panel.js';
 import {icon} from './ui/icons.js';
+import {InputBindings,parse,keyboardToken,mouseKeys} from '../common/input/bindings.mjs';
+import {bindSettings} from '../common/input/settings.mjs';
 
 async function start(){
     const hud=document.querySelector('#hud'),layout=bindLayout(hud);
     for(const node of hud.querySelectorAll('[data-icon]'))node.append(icon(node.dataset.icon));
     // 开发期仅使用当前宇宙存档，不读取旧版单星球或旧开发版本的 key。
     const key='nautilus.world';
+    const response=await fetch('./config/input.yaml');
+    if(!response.ok)throw Error('缺少公共输入配置');
+    const bindings=new InputBindings(parse(await response.text()),'nautilus.input');
+    let suspend=()=>bindings.clear(), resume=()=>{};
+    const settings=bindSettings(bindings,()=>suspend(),()=>resume());
+    const settingsButton=document.createElement('button');settingsButton.id='input-settings-button';settingsButton.textContent='设置';
+    settingsButton.style.cssText='position:fixed;right:16px;bottom:16px;z-index:1000';
+    settingsButton.onclick=()=>settings.open();document.body.append(settingsButton);
     const wasm=await createNautilusModule();
     let raw=null,warning='',writable=true;
     try{raw=localStorage.getItem(key);}
@@ -54,20 +64,21 @@ async function start(){
         if(!store()){game.restoreUniverse(before);throw Error('宇宙存档失败，已回滚旅行。');}
         location.reload();
     },text=>{warning=text;document.querySelector('#star-info').textContent=text;});
-    const held=new Set(),heldKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift','control','g']);
-    const actions={e:'interact',r:'plant',' ':'jump'};
+    const actions={interact:'interact',plant:'plant',jump:'jump',primary_action:'primaryAction'};
+    const continuous=new Set(['walk_forward','walk_back','steer_left','steer_right','sprint','crouch','secondary_action']);
     const codes={interact:1,plant:2,primaryAction:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,
         gatherWood:10,gatherStone:11,craftBench:12,craftCabin:13,placeBench:14,placeCabin:15,removeBuilding:16};
     let dirty=false,walk=0,mouse=null;
-    function clearInput(){held.clear();walk=0;game.pause();}
+    function clearInput(){bindings.clear();walk=0;game.pause();}
+    suspend=()=>{mouse?.release();clearInput();};resume=clearInput;
     function allowsWorldInput(){
-        return !starMap.isOpen()&&(!layout.isOpen()||layout.active()==='inventory');
+        return !settings.isOpen()&&!starMap.isOpen()&&(!layout.isOpen()||layout.active()==='inventory');
     }
     function input(action=0){
         const active=document.hasFocus()&&allowsWorldInput();
-        walk=active?Number(held.has('w')||held.has('arrowup'))-Number(held.has('s')||held.has('arrowdown')):0;
-        const steer=active?Number(held.has('d')||held.has('arrowright'))-Number(held.has('a')||held.has('arrowleft')):0;
-        const flags=active?Number(held.has('shift'))+2*Number(held.has('control'))+4*Number(held.has('g')||mouse.isSecondaryHeld()):0;
+        walk=active?Number(bindings.pressed('walk_forward'))-Number(bindings.pressed('walk_back')):0;
+        const steer=active?Number(bindings.pressed('steer_right'))-Number(bindings.pressed('steer_left')):0;
+        const flags=active?Number(bindings.pressed('sprint'))+2*Number(bindings.pressed('crouch'))+4*Number(bindings.pressed('secondary_action')):0;
         game.input(walk,steer,flags,action);
     }
     function act(action){
@@ -81,7 +92,8 @@ async function start(){
         mouse?.release();clearInput();layout.close();starMap.open(id);
     }
     mouse=bindMouse(canvas,{
-        rotate:draw.rotate,primaryAction:()=>act('primaryAction'),
+        rotate:draw.rotate,buttonDown:button=>{const key=mouseKeys[button];if(key)dispatchKey(key,key,false);},
+        buttonUp:button=>bindings.up(mouseKeys[button]),
         selectPlanet:(x,y)=>{
             if(draw.isSurfaceView())return false;
             const id=draw.pickPlanet(x,y);if(id===null)return false;
@@ -89,7 +101,7 @@ async function start(){
         },
         canCapture:()=>allowsWorldInput()&&!document.hidden,
         // 鼠标捕获只影响环视和鼠标动作，Esc 后保留正在按住的移动键。
-        onModeChange:()=>document.activeElement?.blur?.(),
+        onModeChange:locked=>{if(!locked)bindings.clear(true);document.activeElement?.blur?.();},
         onStatus:text=>{hud.dataset.mouseStatus=text;}
     });
     function togglePanel(name){
@@ -100,31 +112,35 @@ async function start(){
         layout.toggle(name);
         if(layout.active()==='inventory')character.updateInventory(state);
     }
+    function dispatchKey(key,source,repeat){
+        const action=bindings.action(key);if(!action||settings.isOpen())return false;
+        if(action==='settings'){if(!repeat)settings.open();return true;}
+        const panel={inventory:'inventory',home:'home',shop:'shop'}[action];
+        if(panel){if(!repeat)togglePanel(panel);return true;}
+        if(action==='star_map'){if(!repeat){if(starMap.isOpen())starMap.close();else showStar();}return true;}
+        if(action==='overview'||action==='surface_view'){
+            if(!repeat){mouse.release();if(layout.active()!=='inventory')layout.close();if(starMap.isOpen())starMap.close();
+                if(action==='overview')draw.overview();else draw.home();}
+            return true;
+        }
+        if(!allowsWorldInput())return false;
+        if(continuous.has(action))bindings.down(key,source);
+        if(actions[action]&&!repeat)act(actions[action]);
+        return true;
+    }
     window.addEventListener('keydown',e=>{
-        const key=e.key.toLowerCase();
-        if(e.metaKey||e.altKey)return;
-        // 面板快捷键在锁定/解锁时均有效。关闭面板不自动重新捕获鼠标。
-        if(key==='escape'){
-            if(e.defaultPrevented)return; // 先释放镜头，再按 Esc 才关闭背包。
+        if(settings.isOpen()||e.metaKey)return;
+        if(e.code==='Escape'){
+            if(e.defaultPrevented)return;
             if(starMap.isOpen()){e.preventDefault();starMap.close();}
             else if(layout.isOpen()){e.preventDefault();layout.close();}
             return;
         }
         if(e.target.matches?.('input,select,textarea,[contenteditable]'))return;
-        const panel={b:'inventory',h:'home',t:'shop'}[key];
-        if(panel){e.preventDefault();if(!e.repeat)togglePanel(panel);return;}
-        if(key==='m'){e.preventDefault();if(!e.repeat){if(starMap.isOpen())starMap.close();else showStar();}return;}
-        if(key==='v'||key==='home'){
-            e.preventDefault();if(!e.repeat){mouse.release();if(layout.active()!=='inventory')layout.close();if(starMap.isOpen())starMap.close();
-                if(key==='v')draw.overview();else draw.home();}
-            return;
-        }
-        if(!allowsWorldInput())return;
-        if(heldKeys.has(key)){e.preventDefault();held.add(key);}
-        if(actions[key]){e.preventDefault();if(!e.repeat)act(actions[key]);}
+        if(dispatchKey(keyboardToken(e.code),e.code,e.repeat))e.preventDefault();
     });
-    window.addEventListener('keyup',e=>held.delete(e.key.toLowerCase()));
-    window.addEventListener('blur',()=>held.clear());
+    window.addEventListener('keyup',e=>bindings.up(e.code));
+    window.addEventListener('blur',()=>bindings.clear());
     window.addEventListener('pagehide',store);
     let previous=performance.now(),lastSave=previous,previousRender=previous,lastUi=0;
     document.addEventListener('visibilitychange',()=>{
@@ -133,7 +149,7 @@ async function start(){
     });
     // 背包与地表共用同一模拟，切换道具时持续提交移动输入。
     const timer=setInterval(()=>{
-        if(document.hidden||starMap.isOpen()){previous=performance.now();held.clear();walk=0;return;}
+        if(document.hidden||starMap.isOpen()||settings.isOpen()){previous=performance.now();bindings.clear();walk=0;return;}
         try{
             const now=performance.now(),elapsed=now-previous;previous=now;
             input();

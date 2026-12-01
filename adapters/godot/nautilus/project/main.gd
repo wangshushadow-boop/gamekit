@@ -2,14 +2,12 @@ extends Node3D
 
 const WorldView=preload("res://world_view.gd")
 const HUD=preload("res://hud.gd")
-const COMMANDS={"interact":1,"plant":2,"jump":4}
+const InputBindings=preload("res://input/bindings.gd")
+const COMMANDS={"interact":1,"plant":2,"jump":4,"primary_action":3}
+const MOTION=["walk_forward","walk_back","steer_left","steer_right","sprint","crouch","secondary_action"]
+const PANELS={"inventory":0,"home":1,"shop":2,"star_map":3}
+var bindings=InputBindings.new()
 var save_path:="user://nautilus.yaml"
-const MOTION={
-	"walk_forward":[KEY_W,KEY_UP], "walk_back":[KEY_S,KEY_DOWN],
-	"steer_left":[KEY_A,KEY_LEFT], "steer_right":[KEY_D,KEY_RIGHT],
-	"sprint":[KEY_SHIFT], "crouch":[KEY_CTRL], "guard":[KEY_G],
-	"interact":[KEY_E], "plant":[KEY_R], "jump":[KEY_SPACE]
-}
 var game=NautilusBridge.new()
 var view=WorldView.new()
 var hud=HUD.new()
@@ -24,15 +22,14 @@ static func data_root()->String:
 	return ProjectSettings.globalize_path("res://data") if OS.has_feature("editor") else OS.get_executable_path().get_base_dir().path_join("data")
 
 func _ready()->void:
-	for action in MOTION:
-		if InputMap.has_action(action): continue
-		InputMap.add_action(action)
-		for code in MOTION[action]:
-			var binding:=InputEventKey.new()
-			binding.physical_keycode=code
-			InputMap.action_add_event(action,binding)
+	if not bindings.load_defaults("res://input/defaults.yaml"):
+		push_error("缺少或无效的公共输入配置")
+		return
 	add_child(view)
 	add_child(hud)
+	hud.settings.config=bindings
+	hud.settings_requested.connect(open_settings)
+	hud.settings.closed.connect(func():bindings.clear())
 	hud.setup_preview(view.art)
 	hud.intro.home_requested.connect(new_home)
 	hud.intro.continue_requested.connect(continue_game)
@@ -66,11 +63,13 @@ func enter_world()->void:
 
 func release_mouse()->void:
 	capture=false
+	bindings.clear(true)
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func release_input()->void:
 	release_mouse()
 	pending.clear()
+	bindings.clear()
 	if ready_to_play: game.pause_input()
 
 func _notification(what:int)->void:
@@ -80,61 +79,83 @@ func _notification(what:int)->void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and ready_to_play: save_game()
 
 func allows_world_input()->bool:
-	return not hud.panel.visible or hud.tabs.current_tab==0
+	return not hud.settings.visible and (not hud.panel.visible or hud.tabs.current_tab==0)
 
-func _input(event:InputEvent)->void:
-	if not ready_to_play or not event is InputEventKey:return
-	if event.physical_keycode==KEY_ESCAPE and event.pressed and not event.echo:
-		if not capture: hud.panel.hide()
-		release_mouse()
-		get_viewport().set_input_as_handled()
-		return
-	if not allows_world_input():return
-	# 先分发角色按键，避免空格或方向键同时激活背包里有焦点的按钮。
-	for action in MOTION:
-		if not event.is_action(action):continue
-		if event.pressed and not event.echo and COMMANDS.has(action):
-			pending.append(COMMANDS[action])
-		get_viewport().set_input_as_handled()
-		return
+func open_settings()->void:
+	release_input()
+	hud.settings.open()
 
-func _unhandled_input(event:InputEvent)->void:
-	if not ready_to_play:return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var key:int=event.physical_keycode
-		var panels:={KEY_B:0,KEY_TAB:0,KEY_H:1,KEY_T:2,KEY_M:3}
-		if panels.has(key):
-			if panels[key]==0: release_mouse()
-			else: release_input()
-			hud.show_tab(panels[key])
+func dispatch_action(action:String, key:String, repeated:bool)->bool:
+	if action=="settings":
+		if not repeated:open_settings()
+		return true
+	if PANELS.has(action):
+		if not repeated:
+			if PANELS[action]==0:release_mouse()
+			else:release_input()
+			hud.show_tab(PANELS[action])
 			if hud.panel.visible:
 				hud.bag.draw_inventory(game.inventory())
 				hud.set_planets(game.planets())
-			return
-		if key==KEY_V or key==KEY_HOME:
+		return true
+	if action in ["overview","surface_view"]:
+		if not repeated:
 			release_mouse()
-			if hud.tabs.current_tab!=0: hud.panel.hide()
-			if key==KEY_V:view.overview()
+			if hud.tabs.current_tab!=0:hud.panel.hide()
+			if action=="overview":view.overview()
 			else:view.wanted=WorldView.HOME_DISTANCE
+		return true
+	if not allows_world_input():return false
+	if action in MOTION:
+		bindings.down(key)
+		return true
+	if COMMANDS.has(action):
+		if not repeated and (action!="primary_action" or view.distance<60):pending.append(COMMANDS[action])
+		return true
+	return false
+
+func _input(event:InputEvent)->void:
+	if hud.settings.visible:
+		if hud.settings.handle(event):get_viewport().set_input_as_handled()
+		return
+	var key:String=bindings.token(event)
+	if not key.is_empty() and not event.is_pressed():
+		bindings.up(key)
+	if not ready_to_play:
+		if event is InputEventKey and event.pressed and not event.echo and bindings.action_for(key)=="settings":
+			open_settings()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey:
+		if event.physical_keycode==KEY_ESCAPE and event.pressed and not event.echo:
+			if not capture:hud.panel.hide()
+			release_mouse()
+			get_viewport().set_input_as_handled()
 			return
-	if not allows_world_input():return
+		# 键盘优先于背包焦点；按键释放始终清理持续动作。
+		var action:String=bindings.action_for(key)
+		if event.pressed and dispatch_action(action,key,event.echo):get_viewport().set_input_as_handled()
+		elif not event.pressed and not action.is_empty():get_viewport().set_input_as_handled()
+
+func _unhandled_input(event:InputEvent)->void:
+	if not ready_to_play or not allows_world_input():return
 	if event is InputEventMouseMotion and capture:view.rotate_view(event.relative)
 	if event is InputEventMouseButton and event.pressed:
-		match event.button_index:
-			MOUSE_BUTTON_WHEEL_UP:view.zoom(.82)
-			MOUSE_BUTTON_WHEEL_DOWN:view.zoom(1/.82)
-			MOUSE_BUTTON_LEFT:
-				if not capture:
-					var id:int=view.pick_star(event.position)
-					if id:
-						hud.show_tab(3)
-						hud.set_planets(game.planets())
-						for i in hud.worlds.size():
-							if hud.worlds[i].id==id: hud.select_planet(i)
-						return
-					capture=true
-					Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-				elif view.distance<60:pending.append(3)
+		if event.button_index==MOUSE_BUTTON_WHEEL_UP:view.zoom(.82);return
+		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN:view.zoom(1/.82);return
+		if capture:
+			var key:String=bindings.token(event)
+			dispatch_action(bindings.action_for(key),key,false)
+		elif event.button_index==MOUSE_BUTTON_LEFT:
+			var id:int=view.pick_star(event.position)
+			if id:
+				hud.show_tab(3)
+				hud.set_planets(game.planets())
+				for i in hud.worlds.size():
+					if hud.worlds[i].id==id:hud.select_planet(i)
+				return
+			capture=true
+			Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 
 func _physics_process(delta:float)->void:
 	if not ready_to_play:return
@@ -142,9 +163,9 @@ func _physics_process(delta:float)->void:
 	var steer:=0
 	var flags:=0
 	if get_window().has_focus() and allows_world_input():
-		walk=int(Input.is_action_pressed("walk_forward"))-int(Input.is_action_pressed("walk_back"))
-		steer=int(Input.is_action_pressed("steer_right"))-int(Input.is_action_pressed("steer_left"))
-		flags=int(Input.is_action_pressed("sprint")) | (int(Input.is_action_pressed("crouch"))<<1) | (int(Input.is_action_pressed("guard") or (capture and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)))<<2)
+		walk=int(bindings.pressed("walk_forward"))-int(bindings.pressed("walk_back"))
+		steer=int(bindings.pressed("steer_right"))-int(bindings.pressed("steer_left"))
+		flags=int(bindings.pressed("sprint")) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2)
 	game.submit(walk,steer,flags,0)
 	var acted:=not pending.is_empty()
 	for action in pending:

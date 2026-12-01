@@ -1,0 +1,6 @@
+# 公共输入规范；此文件记录协议，运行时使用游戏默认配置中的动作集合。
+version: 1 # 输入配置协议版本
+max_bindings: 2 # 每个动作最多两个绑定，允许为空
+reserved: [Escape] # 安全退出键，不可绑定
+keyboard: [KeyA-KeyZ, Digit0-Digit9, F1-F12, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Shift, Ctrl, Alt, Space, Tab, Home, End, PageUp, PageDown, Insert, Delete, Backspace, Minus, Equal, BracketLeft, BracketRight, Backslash, Semicolon, Quote, Comma, Period, Slash, Backquote] # 物理键名称
+mouse: [MouseLeft, MouseRight, MouseMiddle, MouseBack, MouseForward] # 鼠标按钮；滚轮保留为连续缩放
