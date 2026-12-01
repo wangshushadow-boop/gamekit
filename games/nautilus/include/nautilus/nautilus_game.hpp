@@ -39,6 +39,10 @@ public:
 private:
     double accumulator_=0;
 };
+struct PlayerInventoryView {
+    nautilus_player_inventory_state state{};
+    std::vector<nautilus_player_item> items;
+};
 class Game {
 public:
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
@@ -48,6 +52,8 @@ public:
     uint32_t update(double elapsed_ms);
     void pause();
     nautilus_snapshot snapshot() const;
+    nautilus_player_attributes player_attributes() const;
+    PlayerInventoryView player_inventory() const;
     std::vector<nautilus_bush> bushes() const {return bushes_;}
     uint32_t read_events(std::span<nautilus_event> out);
     nautilus_shop_state shop() const;

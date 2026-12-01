@@ -1,19 +1,15 @@
 /* 视觉主题。窗口尺寸与布局规则集中在 ui/responsive.css。 */
 *{box-sizing:border-box}
 body{margin:0;color:#344c41;font:16px/1.45 "Trebuchet MS","Microsoft YaHei",sans-serif;background:linear-gradient(#8dcacb,#d9e7cb 58%,#ffdfaa);overflow:hidden}
-canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}
-canvas:active{cursor:grabbing}
+#world-canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}
+#world-canvas:active{cursor:grabbing}
 h1{margin:0;color:#244e49;font:italic bold clamp(28px,4vw,56px)/1 Georgia,serif;letter-spacing:-.055em}
 h1 span{font:600 14px sans-serif;letter-spacing:.08em;margin-left:8px}
 p{margin:0}
-output,#message,button,.panel{background:#fff6dfed;border:1px solid #795e3833;box-shadow:0 3px 0 #4258412b;border-radius:12px}
+button{background:#fff6dfed;border:1px solid #795e3833;box-shadow:0 3px 0 #4258412b;border-radius:12px}
 button{pointer-events:auto;touch-action:manipulation;cursor:pointer;color:inherit;font:inherit;font-weight:bold;padding:8px 12px}
 button:active{background:#ffe1a1}
 button:disabled{opacity:.55;cursor:default}
-button[data-key]{touch-action:none}
-.actions button:first-child{background:#286356;color:white}
-kbd{opacity:.7;font-size:.8em}
-small{display:block;background:#fff5dbdd;border-radius:8px;padding:3px 8px;width:fit-content}
 summary{cursor:pointer;font-weight:bold}
 #collection-info{font-size:.9em;line-height:1.6}
 #planet-error{color:#b64f42;min-height:1em}
@@ -37,5 +33,5 @@ summary{cursor:pointer;font-weight:bold}
 #star-map{display:block;background:#1b2a46;border:1px solid #55738d;border-radius:14px;width:100%}
 .star-list{overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:8px}
 .star-list button{font-size:11px;text-align:left;padding:5px;background:#fffdf5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.star-list button.selected,.panel-tabs button[aria-expanded="true"]{background:#cde4c2;border-color:#6d9a74}
+.star-list button.selected{background:#cde4c2;border-color:#6d9a74}
 .star-actions{display:flex;gap:7px;justify-content:center;flex-wrap:wrap}

@@ -19,9 +19,14 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.goto(process.argv[3]||'http://127.0.0.1:8080/nautilus/');
         await page.locator('#planet-seed').fill('42');
         await page.locator('[data-style="1"]').click();
-        await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('生命'));
+        await page.waitForFunction(()=>document.querySelector('#hud').dataset.ready==='true');
         // 游戏开始时模型已完成加载，直接断言并报告真实失败项，不等待无意义的超时。
-        assert.match(await page.locator('#art-status').textContent(),/19\/19/);
+        assert.equal(await page.locator('#hud').getAttribute('data-art-count'),'19');
+        assert.equal(await page.locator('#hud').getAttribute('data-art-total'),'19');
+        assert.equal(await page.locator('#portrait').getAttribute('data-rendered'),'true');
+        assert.equal(await page.locator('#inventory-panel').isVisible(),false);
+        assert.equal(await page.locator('[data-stat="health"]').textContent(),'30/30');
+        assert.equal(await page.locator('[data-stat="attack"]').textContent(),'5');
         await checkLayout(page);
         await page.evaluate(async()=>{
             const {PerspectiveCamera,Scene}=await import('../vendor/three.module.js');
@@ -67,9 +72,9 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
             };
         });
         await page.mouse.click(430,300);
-        await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('canvas')&&document.body.classList.contains('mouse-locked'));
+        await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('#world-canvas')&&document.body.classList.contains('mouse-locked'));
         assert.deepEqual(await page.evaluate(()=>testPrimaryActions),[]);
-        assert.equal(await page.locator('#mouse-mode').textContent(),'鼠标锁定 · Esc 释放');
+        assert.equal(await page.locator('#hud').getAttribute('data-mouse-status'),'鼠标锁定 · Esc 释放');
         const rigBefore=await rigState();assertRig(rigBefore);
         for(const key of ['a','d']){
             await page.keyboard.down(key);await page.waitForTimeout(450);await page.keyboard.up(key);
@@ -79,7 +84,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         const positions=await page.evaluate(()=>testScene.getObjectByName('universe-planets').children.filter(x=>x.isMesh).map(x=>[x.userData.planetId,...x.position.toArray()]));
         assert.ok(positions.length>100);
         assert.equal(new Set(positions.map(x=>x[0])).size,positions.length);
-        await page.waitForFunction(()=>Number(document.querySelector('#view-status').dataset.points)>0);
+        await page.waitForFunction(()=>Number(document.querySelector('#hud').dataset.points)>0);
         const before=await page.evaluate(()=>window.testCamera.position.toArray());
         // 锁定后不按任何鼠标键即可环视；使用确定的相对移动量验证镜头响应。
         await page.evaluate(()=>window.dispatchEvent(new MouseEvent('mousemove',{movementX:220,movementY:100})));
@@ -104,30 +109,43 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>document.pointerLockElement===null&&!document.body.classList.contains('mouse-locked'));
         await page.mouse.up({button:'right'});
         await page.waitForFunction(()=>!testSecondary&&testStance==='walk');
+        // 等待解锁与姿态更新完成后的实际渲染帧，避免拿上一帧的位置做断言。
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))));
         const released=await page.evaluate(()=>testCamera.position.toArray());
         await page.evaluate(()=>window.dispatchEvent(new MouseEvent('mousemove',{movementX:200,movementY:100})));
         await page.waitForTimeout(100);
         const still=await page.evaluate(()=>testCamera.position.toArray());
         assert.ok(Math.hypot(...still.map((v,i)=>v-released[i]))<.05,'解锁后鼠标不能驱动镜头');
-        assert.equal(await page.locator('#mouse-mode').textContent(),'点击画面锁定鼠标');
-        await page.mouse.wheel(0,-1500);
+        assert.equal(await page.locator('#hud').getAttribute('data-mouse-status'),'点击画面锁定鼠标');
+        // B 在鼠标锁定时打开背包，并释放光标；关闭背包不重新锁定。
+        await page.mouse.click(430,300);
+        await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('#world-canvas'));
+        await page.keyboard.press('b');
+        await page.waitForFunction(()=>!document.pointerLockElement&&!document.querySelector('#inventory-panel').hidden);
+        assert.equal(await page.locator('#equipment-preview').getAttribute('data-rendered'),'true');
+        assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_tool');
+        assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_tool"]').count(),0);
+        await page.keyboard.press('b');
+        assert.equal(await page.locator('#inventory-panel').isVisible(),false);
+        assert.equal(await page.evaluate(()=>document.pointerLockElement),null);
+        await page.mouse.move(650,300);await page.mouse.wheel(0,-1500);
         await page.waitForFunction(()=>testCamera.position.distanceTo({x:0,y:31,z:-1.2})<5);
         // 连续缩放：滚轮进入中景，再由同一相机到完整宇宙。
         await page.mouse.wheel(0,3800);
-        await page.waitForFunction(()=>Number(document.querySelector('#view-status').dataset.distance)>45);
-        await page.click('#zoom-universe');
+        await page.waitForFunction(()=>Number(document.querySelector('#hud').dataset.distance)>45);
+        await page.keyboard.press('v');
         await page.waitForFunction(()=>{
-            const d=document.querySelector('#view-status').dataset;
+            const d=document.querySelector('#hud').dataset;
             return Number(d.space)>.99&&Number(d.surface)===0&&Number(d.visible)===Number(d.total);
         });
         assert.deepEqual(await page.evaluate(()=>testScene.getObjectByName('universe-planets').children.filter(x=>x.isMesh).map(x=>[x.userData.planetId,...x.position.toArray()])),positions);
         assert.equal(await page.evaluate(()=>testScene.getObjectByName('surface-details').visible),false);
-        assert.equal(await page.locator('.hud-footer').isVisible(),false);
+        assert.equal(await page.locator('.hud-footer').count(),0);
         assert.equal(await page.locator('#home-panel').isVisible(),false);
         assert.equal(await page.locator('#shop').isVisible(),false);
         // 用实际场景投影位置点击远景星球，而不是直接调用旅行接口。
         const pick=await page.evaluate(()=>{
-            const c=document.querySelector('canvas'),r=c.getBoundingClientRect();
+            const c=document.querySelector('#world-canvas'),r=c.getBoundingClientRect();
             const rows=testScene.getObjectByName('universe-planets').children.filter(o=>o.isSprite&&o.visible).map(o=>{
                 const p=o.position.clone().project(testCamera);return {id:o.userData.planetId,x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};
             });
@@ -137,23 +155,38 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.mouse.click(pick.x,pick.y);
         await page.waitForFunction(id=>!document.querySelector('#universe-menu').hidden&&document.querySelector('#star-list button.selected')?.dataset.planetId===id,pick.id);
         await page.click('#star-close');
-        await page.click('#zoom-home');
-        await page.waitForFunction(()=>Number(document.querySelector('#view-status').dataset.distance)<12&&Number(document.querySelector('#view-status').dataset.surface)===1);
+        await page.keyboard.press('Home');
+        await page.waitForFunction(()=>Number(document.querySelector('#hud').dataset.distance)<12&&Number(document.querySelector('#hud').dataset.surface)===1);
         assert.equal(await page.evaluate(()=>testScene.getObjectByName('surface-details').visible),true);
-        await page.click('#interact');
-        await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('浆果 1'));
+        await page.mouse.click(500,300);
+        await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('#world-canvas'));
+        await page.keyboard.press('e');
+        await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('采到'));
+        await page.keyboard.press('b');
+        await page.waitForFunction(()=>document.querySelector('[data-stat="berries"]').textContent==='1');
+        assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_berry"] .item-count').textContent(),'×1');
+        await page.keyboard.press('t');
         await page.click('#sellBerry');
-        await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('金币 23'));
+        await page.waitForFunction(()=>document.querySelector('#shop-info').textContent.includes('金币 23'));
         await page.click('#buySeed');
-        await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('种子 1'));
-        await page.click('#plant');
+        await page.waitForFunction(()=>document.querySelector('#shop-info').textContent.includes('金币 21'));
+        await page.keyboard.press('t');
+        await page.mouse.click(500,300);
+        await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('#world-canvas'));
+        await page.keyboard.press('r');
         await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('已种下'));
         await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('merchant_seeds: 29'));
+        await page.keyboard.press('t');
         await page.click('#buyTool');
-        await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('金币 6'));
-        await page.click('#equipTool');
-        await page.waitForFunction(()=>document.querySelector('#shop-info').textContent.includes('攻击 9'));
+        await page.waitForFunction(()=>document.querySelector('#shop-info').textContent.includes('金币 6'));
+        await page.keyboard.press('b');
+        await page.locator('#item-filters [data-filter="weapon"]').click();
+        await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').click();
+        await page.waitForFunction(()=>document.querySelector('[data-stat="attack"]').textContent==='9'&&document.querySelector('[data-position="main_hand"]').dataset.definitionId==='nautilus_steel_tool');
+        assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').count(),0);
+        assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_tool"]').count(),1);
         await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('tool_equipped: 1'));
+        await page.keyboard.press('b');
         // 读取真实存档，向出生点后方空地转身，避免时间敏感的自动转向测试。
         // 用真实 C++ 输入转身，测试存档往返，不直接伪造业务数据。
         const site=path.resolve('build/web/site/nautilus'),module=await require(path.join(site,'nautilus.js'))({wasmBinary:fs.readFileSync(path.join(site,'nautilus.wasm'))});
@@ -168,10 +201,13 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         client.pause();assert.ok(client.snapshot().player.f[2]>.99);
         await page.evaluate(text=>sessionStorage.setItem('test-restore-universe',text),client.saveUniverse());
         await page.reload();
-        await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('生命'));
+        await page.waitForFunction(()=>document.querySelector('#hud').dataset.ready==='true');
         await load();assert.equal(client.snapshot().bush_count,2);
-        assert.match(await page.locator('#stats').textContent(),/金币 6/);
-        assert.match(await page.locator('#shop-info').textContent(),/攻击 9/);
+        assert.equal(await page.locator('[data-stat="attack"]').textContent(),'9');
+        await page.keyboard.press('b');
+        assert.equal(await page.locator('[data-stat="gold"]').textContent(),'6');
+        assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_steel_tool');
+        await page.keyboard.press('h');
         await page.click('#gatherWood');
         await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('木材 1'));
         await page.click('#gatherStone');
@@ -182,9 +218,12 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('已摆放 1'));
         await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('next_building_id: 2'));
         await page.reload();
+        await page.waitForFunction(()=>document.querySelector('#hud').dataset.ready==='true');
+        await page.keyboard.press('h');
         await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('已摆放 1'));
+        await page.keyboard.press('h');
         await page.mouse.click(650,300);
-        await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('canvas')&&document.body.classList.contains('mouse-locked'));
+        await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('#world-canvas')&&document.body.classList.contains('mouse-locked'));
         await page.keyboard.down('w');
         await page.waitForTimeout(700);await page.keyboard.up('w');
         await page.evaluate(()=>{
@@ -203,23 +242,28 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForTimeout(400);await load();
         const home=client.universe().home_planet_id,target=client.planets().find(p=>p.status===0&&p.style===2);
         assert.ok(target);assert.equal(client.snapshot().planet.style,1);assert.equal(client.snapshot().planet.seed,42);
-        await page.click('#new-planet');
+        await page.keyboard.press('m');
         await page.locator('#star-filter').selectOption('0');
         await page.locator('[data-planet-id="'+target.id+'"]').click();
         await page.click('#star-visit');
-        await page.waitForFunction(()=>document.querySelector('#planet-info').textContent.includes('海洋')&&document.querySelector('#planet-info').textContent.includes('访客'));
-        assert.match(await page.locator('#stats').textContent(),/金币 6/);
-        await page.click('#new-planet');
+        await page.waitForFunction(()=>document.querySelector('#hud').dataset.style==='2'&&document.querySelector('#hud').dataset.owned==='false');
+        await page.keyboard.press('b');
+        assert.equal(await page.locator('[data-stat="gold"]').textContent(),'6');
+        await page.keyboard.press('b');
+        await page.keyboard.press('m');
         await page.locator('[data-planet-id="'+target.id+'"]').click();
         page.once('dialog',dialog=>dialog.accept());
         await page.click('#star-claim');
-        await page.waitForFunction(()=>document.querySelector('#planet-info').textContent.includes('家园')&&document.querySelector('#planet-info').textContent.includes('海洋'));
+        await page.waitForFunction(()=>document.querySelector('#hud').dataset.style==='2'&&document.querySelector('#hud').dataset.owned==='true');
         await load();assert.equal(client.universe().home_planet_id,target.id);
         assert.equal(client.planets().find(p=>p.id===home).status,2);
-        await page.click('#new-planet');
+        await page.keyboard.press('m');
         await page.locator('[data-planet-id="'+home+'"]').click();
         await page.click('#star-visit');
-        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('已摆放 1')&&document.querySelector('#planet-info').textContent.includes('访客'));
+        await page.waitForFunction(()=>document.querySelector('#hud').dataset.style==='1'&&document.querySelector('#hud').dataset.owned==='false');
+        await page.keyboard.press('h');
+        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('已摆放 1'));
+        await page.keyboard.press('b');
         client.dispose();
         assert.deepEqual(errors,[]);
         if(process.argv[4])await page.screenshot({path:process.argv[4]});

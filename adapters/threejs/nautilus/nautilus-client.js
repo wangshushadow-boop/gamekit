@@ -45,6 +45,35 @@
                 result.universe=this.universe();result.climate=this.weather(result.universe.current_planet_id);return result;
             });
         }
+        attributes(){
+            return this.buffer(32,p=>{
+                check(this.wasm._nautilus_get_player_attributes(this.context,p));
+                const v=this.view(p,32),out={};
+                ['health','max_health','stamina','max_stamina','attack','defense','movement_speed_mps'].forEach((k,i)=>out[k]=v.getFloat32(i*4,true));
+                return out;
+            });
+        }
+        inventory(){
+            return this.buffer(64,p=>{
+                check(this.wasm._nautilus_get_player_inventory(this.context,p,0,0));
+                const count=this.view(p,64).getUint32(56,true);
+                return this.buffer(count*176,rows=>{
+                    check(this.wasm._nautilus_get_player_inventory(this.context,p,rows,count));
+                    const h=this.view(p,64),v=this.view(rows,count*176),out={},decoder=new TextDecoder();
+                    ['gold','bag_weight_g','bag_max_weight_g','tool_weight_g','tool_max_weight_g'].forEach((k,i)=>out[k]=h.getBigUint64(i*8,true));
+                    ['bag_slots','tool_slots','bag_used','tool_used','item_count'].forEach((k,i)=>out[k]=h.getUint32(40+i*4,true));
+                    const str=(offset,length)=>{
+                        const bytes=this.wasm.HEAPU8.subarray(rows+offset,rows+offset+length);
+                        const end=bytes.indexOf(0);return decoder.decode(end<0?bytes:bytes.subarray(0,end));
+                    };
+                    out.items=Array.from({length:count},(_,i)=>{
+                        const o=i*176;return {id:v.getBigUint64(o,true),quantity:v.getUint32(o+8,true),slot:v.getInt32(o+12,true),
+                            definition_id:str(o+16,64),name:str(o+80,64),category:str(o+144,32)};
+                    });
+                    return out;
+                });
+            });
+        }
         shop(){
             return this.buffer(80,p=>{
                 check(this.wasm._nautilus_get_shop(this.context,p));const v=this.view(p,80);

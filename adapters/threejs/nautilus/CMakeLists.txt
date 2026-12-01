@@ -8,7 +8,7 @@ set(COMBAT_DIR "${GAMEKIT_ROOT}/modules/combat")
 set(AI_DIR "${GAMEKIT_ROOT}/modules/ai")
 set(ECONOMY_DIR "${GAMEKIT_ROOT}/modules/economy")
 add_executable(nautilus
-    "${NAUTILUS_DIR}/src/nautilus_game.cpp" "${NAUTILUS_DIR}/src/sphere.cpp"
+    "${NAUTILUS_DIR}/src/nautilus_game.cpp" "${NAUTILUS_DIR}/src/player_view.cpp" "${NAUTILUS_DIR}/src/sphere.cpp"
     "${NAUTILUS_DIR}/src/config.cpp" "${NAUTILUS_DIR}/src/simulation_clock.cpp"
     "${NAUTILUS_DIR}/src/save.cpp" "${NAUTILUS_DIR}/src/home.cpp" "${NAUTILUS_DIR}/src/planet.cpp" "${NAUTILUS_DIR}/src/ecology.cpp" "${NAUTILUS_DIR}/src/weather.cpp" "${NAUTILUS_DIR}/src/universe.cpp" "${NAUTILUS_DIR}/src/universe_save.cpp" "${NAUTILUS_DIR}/src/nautilus_api.cpp"
     "${CHARACTER_DIR}/src/character_manager.cpp" "${CHARACTER_DIR}/src/template_loader.cpp"
@@ -25,7 +25,7 @@ target_link_options(nautilus PRIVATE
     --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createNautilusModule"
     "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
     "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
-    "-sEXPORTED_FUNCTIONS=['_nautilus_destroy','_nautilus_submit_input','_nautilus_update','_nautilus_pause','_nautilus_get_snapshot','_nautilus_get_bushes','_nautilus_read_events','_nautilus_get_shop','_nautilus_get_home','_nautilus_get_buildings','_nautilus_get_planet','_nautilus_get_terrain','_nautilus_get_resources','_nautilus_create_universe','_nautilus_get_universe','_nautilus_get_planets','_nautilus_get_weather','_nautilus_travel','_nautilus_save_universe','_nautilus_restore_universe','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_nautilus_destroy','_nautilus_submit_input','_nautilus_update','_nautilus_pause','_nautilus_get_snapshot','_nautilus_get_player_attributes','_nautilus_get_player_inventory','_nautilus_get_bushes','_nautilus_read_events','_nautilus_get_shop','_nautilus_get_home','_nautilus_get_buildings','_nautilus_get_planet','_nautilus_get_terrain','_nautilus_get_resources','_nautilus_create_universe','_nautilus_get_universe','_nautilus_get_planets','_nautilus_get_weather','_nautilus_travel','_nautilus_save_universe','_nautilus_restore_universe','_malloc','_free']"
     "SHELL:--embed-file \"${NAUTILUS_DIR}/world.yaml@/nautilus/world.yaml\""
     "SHELL:--embed-file \"${NAUTILUS_DIR}/templates@/nautilus/templates\""
     "SHELL:--embed-file \"${COMBAT_DIR}/templates/example.yaml@/nautilus/combat.yaml\""
@@ -33,6 +33,6 @@ target_link_options(nautilus PRIVATE
 # 模板变更时重新链接嵌入资源。
 file(GLOB_RECURSE NAUTILUS_TEMPLATES CONFIGURE_DEPENDS "${NAUTILUS_DIR}/templates/*.yaml")
 set_property(TARGET nautilus APPEND PROPERTY LINK_DEPENDS "${NAUTILUS_DIR}/world.yaml;${COMBAT_DIR}/templates/example.yaml;${NAUTILUS_TEMPLATES}")
-foreach(file index.html style.css main.js view.js nautilus-client.js planet-view.js planet-menu.js art.js star-map.js weather-view.js camera.js universe-view.js planet-lod.mjs config/camera.yaml ui/layout.js ui/panels.js ui/responsive.css input/mouse.js)
+foreach(file index.html style.css main.js view.js nautilus-client.js planet-view.js planet-menu.js art.js star-map.js weather-view.js camera.js universe-view.js planet-lod.mjs config/camera.yaml ui/layout.js ui/responsive.css input/mouse.js character-visual.js ui/icons.js ui/character-panel.js ui/character-preview.js)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${GAMEKIT_WEB_SITE_DIR}/nautilus/${file}" COPYONLY)
 endforeach()

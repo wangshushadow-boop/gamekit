@@ -1,0 +1,89 @@
+import {icon,itemIcon} from './icons.js';
+import {createCharacterPreview} from './character-preview.js';
+
+const attributes=[
+    ['health','health','生命',a=>format(a.health)+'/'+format(a.max_health)],
+    ['stamina','stamina','体力',a=>format(a.stamina)+'/'+format(a.max_stamina)],
+    ['attack','attack','攻击',a=>format(a.attack)],
+    ['defense','defense','防御',a=>format(a.defense)],
+    ['speed','speed','移速（米/秒）',a=>format(a.movement_speed_mps)]
+];
+const slots=[
+    ['main_hand','hand','主手'],['off_hand','defense','副手'],['head','head','头部'],
+    ['chest','chest','身体'],['legs','legs','腿部'],['feet','feet','脚部'],['ring','ring','饰品']
+];
+const filters=[
+    ['all','grid','全部',()=>true],['weapon','tool','装备及工具',i=>i.category==='weapon'||i.category==='armor'],
+    ['resource','resource','材料',i=>i.category==='resource'],['food','berry','食物',i=>i.category==='food'],
+    ['seed','seed','种子',i=>i.category==='seed'],['other','cabin','其他',i=>!['weapon','armor','resource','food','seed'].includes(i.category)]
+];
+const format=n=>Number.isInteger(n)?String(n):n.toFixed(1);
+function element(tag,cls){const e=document.createElement(tag);if(cls)e.className=cls;return e;}
+function metric(target,key,symbol,label){
+    const el=element('div','metric');el.title=label;el.append(icon(symbol));
+    const value=element('output');value.dataset.stat=key;value.setAttribute('aria-label',label);el.append(value);target.append(el);return value;
+}
+export function bindCharacterPanel({art,game,equip}){
+    const stats=document.querySelector('#attribute-values'),resources=document.querySelector('#resource-values');
+    const attrValues=new Map(attributes.map(([key,symbol,label])=>[key,metric(stats,key,symbol,label)]));
+    const resourceValues=new Map([['gold','coin','金币'],['berries','berry','浆果'],['seeds','seed','种子'],['friendship','friendship','亲密度']].map(([key,symbol,label])=>[key,metric(resources,key,symbol,label)]));
+    const figure=document.querySelector('#equipment-preview'),portrait=document.querySelector('#portrait');
+    const preview=createCharacterPreview(art,portrait,figure);
+    const slotsRoot=document.querySelector('#equipment-slots');
+    const slotElements=slots.map(([key,symbol,label],i)=>{
+        const e=element('div','equipment-slot');e.dataset.slot=String(i);e.dataset.position=key;e.title=label;
+        e.setAttribute('aria-label',label+'：空');e.append(icon(symbol));slotsRoot.append(e);return e;
+    });
+    const filterRoot=document.querySelector('#item-filters'),grid=document.querySelector('#item-grid'),capacity=document.querySelector('#capacity');
+    let active='all',pack=null,signature='';
+    function drawItems(){
+        if(!pack)return;
+        const items=pack.items.filter(i=>i.slot<0),filter=filters.find(f=>f[0]===active)[3];
+        const rows=items.filter(filter);
+        grid.replaceChildren();
+        for(const item of rows){
+            const canEquip=item.definition_id==='nautilus_steel_tool'&&item.slot===-2;
+            const cell=element(canEquip?'button':'div','item-cell');cell.dataset.itemId=String(item.id);cell.dataset.definitionId=item.definition_id;
+            cell.title=item.name+(canEquip?' · 点击装备':'')+' ×'+item.quantity;
+            cell.setAttribute('aria-label',cell.title);cell.append(itemIcon(item));
+            const count=element('span','item-count');count.textContent='×'+item.quantity;cell.append(count);
+            if(canEquip){cell.type='button';cell.onclick=equip;}
+            grid.append(cell);
+        }
+        const total=active==='all'?pack.bag_slots+pack.tool_slots:Math.max(10,Math.ceil(rows.length/5)*5);
+        for(let i=rows.length;i<total;++i){const cell=element('div','item-cell empty');cell.setAttribute('aria-hidden','true');grid.append(cell);}
+    }
+    for(const [id,symbol,label] of filters){
+        const button=element('button','filter-button');button.type='button';button.dataset.filter=id;button.title=label;
+        button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(id===active));button.append(icon(symbol));
+        button.onclick=()=>{active=id;for(const b of filterRoot.children)b.setAttribute('aria-pressed',String(b.dataset.filter===id));drawItems();};
+        filterRoot.append(button);
+    }
+    function updateAttributes(){
+        const a=game.attributes();
+        for(const [key,,,read] of attributes)attrValues.get(key).textContent=read(a);
+    }
+    function updateInventory(state){
+        const next=game.inventory();
+        resourceValues.get('gold').textContent=String(next.gold);
+        for(const key of ['berries','seeds','friendship'])resourceValues.get(key).textContent=String(key==='seeds'?state.shop.seeds:state[key]);
+        const nextSignature=next.items.map(i=>i.id+':'+i.slot+':'+i.definition_id+':'+i.quantity).join('|')+'#'+next.bag_slots+':'+next.tool_slots;
+        pack=next;
+        capacity.textContent=(next.bag_used+next.tool_used)+' / '+(next.bag_slots+next.tool_slots);
+        capacity.title='背包 '+next.bag_used+'/'+next.bag_slots+' · 工具袋 '+next.tool_used+'/'+next.tool_slots+' · '+next.bag_weight_g+'/'+next.bag_max_weight_g+' g';
+        if(signature===nextSignature)return;
+        signature=nextSignature;
+        slots.forEach(([key,symbol,label],i)=>{
+            const item=next.items.find(row=>row.slot===i),e=slotElements[i];
+            e.classList.toggle('equipped',!!item);
+            e.replaceChildren(item?itemIcon(item):icon(symbol));
+            e.title=label+'：'+(item?.name||'空');
+            e.setAttribute('aria-label',e.title);
+            e.dataset.definitionId=item?.definition_id||'';
+        });
+        const main=next.items.find(i=>i.slot===0);
+        preview.update(main?.definition_id==='nautilus_steel_tool');
+        drawItems();
+    }
+    return {updateAttributes,updateInventory};
+}

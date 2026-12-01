@@ -3,6 +3,7 @@ import {terrainView} from './planet-view.js';
 import {createWeatherView} from './weather-view.js';
 import {createOrbitCamera} from './camera.js';
 import {createUniverseView} from './universe-view.js';
+import {attachTool,setToolAppearance} from './character-visual.js';
 // 仅用于无业务状态的装饰物分布；真实角色/障碍位置来自 C++ 快照。
 function decorativePoint(x,z,radius){
     const length=Math.hypot(x,z);
@@ -192,12 +193,8 @@ export function createView(canvas,island,terrain,art,planets,config) {
             g.add(model.object);g.animation=model;
             if(kind==='player'){
                 g.name='player-actor';
-                // 斧柄中心即握持原点；同一装备槽只有一个实例，由手骨骼驱动。
-                const tool=new T.Group();tool.name='main-hand-tool';
-                part(tool,cube,0xa97143,[0,0,0],[.065,.53,.065]);
-                g.toolHead=part(tool,cube,0xb1b5ab,[.085,.205,0],[.22,.15,.08]);
-                g.toolHead.material=g.toolHead.material.clone();
-                g.tool=model.equipMainHand(tool);
+                const {tool,head}=attachTool(model);
+                g.tool=tool;g.toolHead=head;
             }
         }
         else{const fallback=figure(kind);g.add(fallback);g.tool=fallback.tool;}
@@ -262,7 +259,7 @@ export function createView(canvas,island,terrain,art,planets,config) {
                 g.scale.y=island.stance==='crouch'?.62:guarding?.88:1;
                 if(sprinting)g.rotateX(-.15);
                 g.animation?.play(island.swing>0?['1h_melee_attack_chop','chop','attack','swing']:island.height?['jump']:guarding?['block_idle','blocking','block','guard','idle']:moving?(sprinting?['run','walk']:['walk','run']):['idle'],dt);
-                if(g.toolHead)g.toolHead.material.color.setHex(island.shop.tool_equipped?0xbccce1:0xa1aaa0);
+                if(g.toolHead)setToolAppearance(g.toolHead,!!island.shop.tool_equipped);
                 // 真实骨骼模型由动画带动斧子；仅几何占位使用简化的挥动。
                 if(!g.animation&&g.tool){
                     const cycle=island.swing_duration;

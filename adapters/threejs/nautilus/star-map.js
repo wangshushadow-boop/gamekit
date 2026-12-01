@@ -46,7 +46,7 @@ export function bindStarMap(game,commit,notify){
     }
     filter.onchange=draw;
     visit.onclick=()=>action(selected?.id,0);claim.onclick=()=>action(selected?.id,1);abandon.onclick=()=>action(state.home_planet_id,2);
-    document.querySelector('#star-close').onclick=()=>{panel.hidden=true;game.pause();};
-    document.querySelector('#new-planet').onclick=()=>open();
-    return {isOpen:()=>!panel.hidden,open};
+    function close(){panel.hidden=true;game.pause();}
+    document.querySelector('#star-close').onclick=close;
+    return {isOpen:()=>!panel.hidden,open,close};
 }

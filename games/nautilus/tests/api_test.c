@@ -17,10 +17,26 @@ int main(int argc,char** argv){
     uint64_t target=0;
     for(uint32_t i=0;i<u.planet_count;i++)if(planets[i].status==NAUTILUS_UNCLAIMED&&planets[i].style==NAUTILUS_OCEAN){target=planets[i].planet_id;break;}
     CHECK(target);free(planets);
+    nautilus_player_attributes attributes;
+    CHECK(nautilus_get_player_attributes(ctx,&attributes)==0);
+    CHECK(attributes.health==30&&attributes.max_health==30&&attributes.attack==5&&attributes.defense==0);
+    CHECK(attributes.stamina==100&&attributes.max_stamina==100&&attributes.movement_speed_mps>2.0f);
+    nautilus_player_inventory_state inventory;
+    nautilus_player_item rows[80];
+    CHECK(nautilus_get_player_inventory(ctx,&inventory,NULL,0)==0);
+    CHECK(inventory.gold==20&&inventory.bag_slots==64&&inventory.tool_slots==2&&inventory.item_count==1);
+    CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0);
+    CHECK(rows[0].slot==NAUTILUS_SLOT_MAIN_HAND&&strcmp(rows[0].definition_id,"nautilus_tool")==0&&rows[0].quantity==1);
+    const uint64_t basic_tool=rows[0].id;
     uint32_t steps=0;
     CHECK(nautilus_submit_input(ctx,0,0,0,NAUTILUS_INTERACT)==0);
     CHECK(nautilus_update(ctx,20,&steps)==0&&steps==1);
     CHECK(nautilus_get_snapshot(ctx,&state)==0&&state.berries==1);
+    CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,1)==NAUTILUS_BUFFER_TOO_SMALL);
+    CHECK(inventory.item_count==2&&inventory.bag_used==1);
+    CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0);
+    CHECK(rows[0].slot==NAUTILUS_BAG_ITEM&&strcmp(rows[0].definition_id,"nautilus_berry")==0&&rows[0].quantity==1);
+    CHECK(rows[1].id==basic_tool&&rows[1].slot==NAUTILUS_SLOT_MAIN_HAND);
     CHECK(nautilus_get_bushes(ctx,NULL,0)==NAUTILUS_BUFFER_TOO_SMALL);
     uint32_t size=0,written=0;CHECK(nautilus_save_universe(ctx,NULL,0,&size)==0&&size);
     char* saved=malloc(size);CHECK(saved);
@@ -49,5 +65,16 @@ int main(int argc,char** argv){
     nautilus_weather_state climate;CHECK(nautilus_get_weather(ctx,target,&climate)==0&&climate.remaining_s>0);
     CHECK(nautilus_travel(ctx,target,NAUTILUS_ABANDON)==0);
     CHECK(nautilus_get_universe(ctx,&u)==0&&u.home_planet_id==0&&u.current_planet_id==target);
-    nautilus_destroy(ctx);puts("Nautilus current universe C ABI passed");
+    nautilus_destroy(ctx);ctx=NULL;
+    CHECK(nautilus_create_universe(argv[1],42,11,22,NAUTILUS_FOREST,&ctx)==0);
+    CHECK(nautilus_submit_input(ctx,0,0,0,NAUTILUS_BUY_TOOL)==0&&nautilus_update(ctx,20,&steps)==0);
+    CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0&&inventory.item_count==2&&inventory.tool_used==1&&inventory.gold==5);
+    CHECK(rows[0].slot==NAUTILUS_TOOL_BAG_ITEM&&strcmp(rows[0].definition_id,"nautilus_steel_tool")==0);
+    const uint64_t steel_tool=rows[0].id,old_tool=rows[1].id;
+    CHECK(nautilus_submit_input(ctx,0,0,0,NAUTILUS_EQUIP_TOOL)==0&&nautilus_update(ctx,20,&steps)==0);
+    CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0&&inventory.item_count==2&&inventory.tool_used==1);
+    CHECK(rows[0].id==old_tool&&rows[0].slot==NAUTILUS_TOOL_BAG_ITEM);
+    CHECK(rows[1].id==steel_tool&&rows[1].slot==NAUTILUS_SLOT_MAIN_HAND);
+    CHECK(nautilus_get_player_attributes(ctx,&attributes)==0&&attributes.attack==9);
+    nautilus_destroy(ctx);puts("Nautilus current universe and player panel C ABI passed");
 }

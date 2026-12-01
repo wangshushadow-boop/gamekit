@@ -10,6 +10,7 @@ Nautilus 仅采用引擎无关的 Universe → Game → 六个 Game Kit 模块�
 | nautilus_submit_input / nautilus_update / nautilus_pause | 提交输入；20ms 固定步，最多 10 步补算；暂停清空输入 |
 | nautilus_get_snapshot / get_bushes / read_events | 活动星球角色、状态及事件快照 |
 | nautilus_get_shop / get_home / get_buildings | 玩家经济、家园、建筑快照 |
+| nautilus_get_player_attributes / get_player_inventory | 真实角色有效属性、背包/工具袋实例、装备槽及金币只读快照 |
 | nautilus_get_planet / get_terrain / get_resources | 星球元数据、确定性地形、16 个资源点 |
 | nautilus_get_universe / get_planets / get_weather | 玩家当前位置、家园、全局时间、星球目录与独立天气 |
 | nautilus_travel | 访问、认领/搬家、放弃 |
@@ -28,3 +29,7 @@ world.yaml 定义游戏数值，不再定义昼夜长度；四个 climate/*.yaml
 ## 主动作与次动作
 
 `nautilus_submit_input` 的 PRIMARY_ACTION=3 是单次指令；SECONDARY=4 是持续输入标志。主动作读取 EquipmentManager 主手槽，挥动到命中时优先判定生物攻击，未命中则采集前方 90° 锥内且可达的最近木材或石料，使用统一背包与资源冷却逻辑。没有目标正常挥空。次动作按住防御，松开解除，复用格挡/速度规则。未来可由装备与交互目标扩展动作语义。鼠标锁定和相机控制只属于适配层，不写入存档。
+
+## 人物属性与背包视图
+
+player_view.cpp 组合 CharacterManager、InventoryManager、EquipmentManager、EconomyManager 的公开查询结果，不保存新的业务状态。属性行 32 字节；背包头部 64 字节（真实两容器的容量、已用槽位、重量和金币），物品行 176 字节（uint64 实例 ID、数量、有符号 slot、UTF-8 定义 ID/名称/类别）。slot=-1 为材料背包，-2 为工具袋，0..6 对应真实装备槽。已装备物品不计入背包容量及列表，当前主手定义由 Game 的实际工具状态关联，不读取装备私有容器。调用者先查询数量再批量读取；所有操作串行。等级、额外服装、任意换装和拖拽不在当前玩法范围。钢制工具仍通过已有 EQUIP_TOOL 命令换装，存档无修改。

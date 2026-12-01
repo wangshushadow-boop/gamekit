@@ -1,4 +1,4 @@
-set(NAUTILUS_SOURCES src/nautilus_game.cpp src/sphere.cpp src/config.cpp src/simulation_clock.cpp src/save.cpp src/home.cpp src/planet.cpp src/ecology.cpp src/weather.cpp src/universe.cpp src/universe_save.cpp)
+set(NAUTILUS_SOURCES src/nautilus_game.cpp src/player_view.cpp src/sphere.cpp src/config.cpp src/simulation_clock.cpp src/save.cpp src/home.cpp src/planet.cpp src/ecology.cpp src/weather.cpp src/universe.cpp src/universe_save.cpp)
 find_package(yaml-cpp 0.7 CONFIG REQUIRED)
 add_library(nautilus_core STATIC ${NAUTILUS_SOURCES})
 target_include_directories(nautilus_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

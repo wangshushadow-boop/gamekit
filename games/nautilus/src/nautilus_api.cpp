@@ -17,10 +17,28 @@ static_assert(sizeof(nautilus_resource)==40 && sizeof(nautilus_building)==64 && 
 static_assert(sizeof(nautilus_planet_state)==32 && sizeof(nautilus_terrain_sample)==8);
 static_assert(sizeof(nautilus_planet_record)==56 && sizeof(nautilus_universe_state)==40 && sizeof(nautilus_weather_state)==48);
 static_assert(sizeof(nautilus_bush)==32 && sizeof(nautilus_event)==16);
+static_assert(sizeof(nautilus_player_attributes)==32);
+static_assert(sizeof(nautilus_player_inventory_state)==64 && offsetof(nautilus_player_inventory_state,bag_slots)==40);
+static_assert(sizeof(nautilus_player_item)==176 && offsetof(nautilus_player_item,definition_id)==16 && offsetof(nautilus_player_item,category)==144);
 namespace {
 template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return NAUTILUS_INTERNAL_ERROR;}}
 }
 extern "C" {
+nautilus_error nautilus_get_player_attributes(const nautilus_context* c,nautilus_player_attributes* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{*out=c->active()->player_attributes();return NAUTILUS_OK;});
+}
+nautilus_error nautilus_get_player_inventory(const nautilus_context* c,nautilus_player_inventory_state* state,
+    nautilus_player_item* out,uint32_t capacity){
+    if(!c||!state||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{
+        const auto snapshot=c->active()->player_inventory();
+        *state=snapshot.state;
+        if(!out)return NAUTILUS_OK;
+        if(snapshot.items.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
+        std::copy(snapshot.items.begin(),snapshot.items.end(),out);return NAUTILUS_OK;
+    });
+}
 void nautilus_destroy(nautilus_context* c){delete c;}
 nautilus_error nautilus_submit_input(nautilus_context* c,int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;

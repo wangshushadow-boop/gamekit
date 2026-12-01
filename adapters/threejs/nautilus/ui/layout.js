@@ -1,23 +1,14 @@
-import {createPanels} from './panels.js';
-
-// 观察实际 HUD 尺寸，而不是用户设备类型；嵌入窗口、横竖屏都走同一逻辑。
+// 仅拥有界面开关状态；任何物品、属性和玩法仍由 C++ 提供。
 export function bindLayout(hud){
-    const panels=createPanels(hud);
-    let mode='',space=false;
-    function update(){
-        const {width,height}=hud.getBoundingClientRect();
-        const next=width>=1000&&height>=650?'desktop':'compact';
-        if(next===mode)return;
-        mode=next;hud.dataset.layout=mode;
-        panels.setCompact(mode==='compact');
+    const panels=new Map([['inventory',hud.querySelector('#inventory-panel')],['home',hud.querySelector('#home-panel')],['shop',hud.querySelector('#shop')]]);
+    let active='';
+    function show(name){
+        active=panels.has(name)?name:'';
+        hud.dataset.activePanel=active;
+        for(const [key,panel] of panels)panel.hidden=key!==active;
     }
-    const observer=new ResizeObserver(update);
-    observer.observe(hud);update();
-    function setSpace(next){
-        if(space===next)return;
-        space=next;
-        document.body.classList.toggle('space-view',space);
-        if(space)panels.close();
-    }
-    return {setSpace,dispose:()=>observer.disconnect()};
+    for(const button of hud.querySelectorAll('[data-close-panel]'))button.onclick=()=>show('');
+    show('');
+    return {active:()=>active,isOpen:()=>!!active,show,close:()=>show(''),
+        toggle:name=>show(active===name?'':name)};
 }

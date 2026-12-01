@@ -8,6 +8,12 @@ const NautilusClient=require('./nautilus-client.js');
     try{
         let s=game.snapshot();assert.equal(s.player.hp,30);assert.equal(s.player.attack,5);
         assert.equal(s.animals.length,3);assert.equal(s.bushes.length,1);
+        assert.equal(game.attributes().health,30);assert.equal(game.attributes().attack,5);assert.equal(game.attributes().stamina,100);
+        assert.equal(game.attributes().defense,0);assert.ok(Math.abs(game.attributes().movement_speed_mps-2.1)<1e-5);
+        const initialPack=game.inventory();
+        assert.equal(initialPack.gold,20n);assert.equal(initialPack.bag_slots,64);assert.equal(initialPack.tool_slots,2);
+        assert.equal(initialPack.items.length,1);assert.equal(initialPack.items[0].slot,0);
+        assert.equal(initialPack.items[0].definition_id,'nautilus_tool');assert.equal(initialPack.items[0].name,'工具');
         const actions=new NautilusClient(wasm,42,8n,9n);
         try{
             actions.input(0,0,4);actions.update(20);
@@ -32,7 +38,14 @@ const NautilusClient=require('./nautilus-client.js');
         game.input(0,0,0,6);game.update(20);assert.equal(game.snapshot().shop.gold,23);assert.equal(game.snapshot().berries,0);
         game.input(0,0,0,7);game.update(20);assert.equal(game.snapshot().shop.seeds,1);assert.equal(game.snapshot().shop.gold,21);
         game.input(0,0,0,8);game.update(20);assert.equal(game.snapshot().shop.gold,6);
+        const purchased=game.inventory(),steel=purchased.items.find(i=>i.definition_id==='nautilus_steel_tool');
+        assert.equal(steel.slot,-2);assert.equal(purchased.items.find(i=>i.slot===0).definition_id,'nautilus_tool');
         game.input(0,0,0,9);game.update(20);assert.equal(game.snapshot().player.attack,9);
+        const equipped=game.inventory();
+        assert.equal(game.attributes().attack,9);assert.equal(equipped.gold,6n);
+        assert.equal(equipped.items.find(i=>i.slot===0).id,steel.id);
+        assert.equal(equipped.items.filter(i=>i.id===steel.id).length,1);
+        assert.equal(equipped.items.find(i=>i.definition_id==='nautilus_tool').slot,-2);
         const rich=game.saveUniverse();game.restoreUniverse(rich);assert.equal(game.snapshot().shop.gold,6);assert.equal(game.snapshot().player.attack,9);
         assert.throws(()=>game.restoreUniverse('schema_version: 999'));assert.equal(game.snapshot().shop.gold,6);
         game.input(0,1,0,0);

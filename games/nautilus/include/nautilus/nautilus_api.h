@@ -61,6 +61,32 @@ typedef struct nautilus_planet_state {
 } nautilus_planet_state;
 typedef struct nautilus_event { uint64_t tick; uint32_t message,reserved; } nautilus_event;
 
+/* UI 只读快照，属性来自 CharacterManager 的有效属性。 */
+typedef struct nautilus_player_attributes {
+    float health,max_health,stamina,max_stamina,attack,defense,movement_speed_mps;
+    uint32_t reserved;
+} nautilus_player_attributes;
+enum {
+    NAUTILUS_BAG_ITEM=-1, NAUTILUS_TOOL_BAG_ITEM=-2,
+    NAUTILUS_SLOT_MAIN_HAND=0, NAUTILUS_SLOT_OFF_HAND=1, NAUTILUS_SLOT_HEAD=2,
+    NAUTILUS_SLOT_CHEST=3, NAUTILUS_SLOT_LEGS=4, NAUTILUS_SLOT_FEET=5,
+    NAUTILUS_SLOT_RING=6, NAUTILUS_SLOT_COUNT=7
+};
+typedef struct nautilus_player_item {
+    uint64_t id; /* 真实物品实例 ID；装备不重复计入背包 */
+    uint32_t quantity;
+    int32_t slot; /* 负数表示背包，非负数为装备槽 */
+    char definition_id[64],name[64],category[32]; /* UTF-8，NUL 结尾 */
+} nautilus_player_item;
+typedef struct nautilus_player_inventory_state {
+    uint64_t gold,bag_weight_g,bag_max_weight_g,tool_weight_g,tool_max_weight_g;
+    uint32_t bag_slots,tool_slots,bag_used,tool_used,item_count,reserved;
+} nautilus_player_inventory_state;
+nautilus_error nautilus_get_player_attributes(const nautilus_context*,nautilus_player_attributes*);
+/* out=NULL/capacity=0 只查询头部；之后按 item_count 分配，调用方串行读取。 */
+nautilus_error nautilus_get_player_inventory(const nautilus_context*,nautilus_player_inventory_state*,
+    nautilus_player_item* out,uint32_t capacity);
+
 void nautilus_destroy(nautilus_context* context);
 /* 连续输入 walk/steer ∈ {-1,0,1}，单次动作按提交顺序排队。 */
 nautilus_error nautilus_submit_input(nautilus_context* context,int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
