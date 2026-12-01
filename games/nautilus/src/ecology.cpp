@@ -31,6 +31,7 @@ void Game::init_resources(){
     if(resources_.size()!=NAUTILUS_GENERATED_RESOURCES)throw std::runtime_error("无法生成足够的陆地资源点");
 }
 uint32_t Game::weather()const noexcept{
+    if(external_weather_)return environment_.state.type;
     if(planet_.style()==NAUTILUS_LEGACY)return NAUTILUS_CLEAR;
     const auto phase=(static_cast<uint32_t>(weather_time_s_/30)+planet_.seed()%4)%4;
     if(phase!=2)return NAUTILUS_CLEAR;

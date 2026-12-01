@@ -50,3 +50,7 @@ nautilus_create_planet(root,seed,player_id,planet_id,style,out) 创建新星球�
 ## 引擎与资源边界
 
 本目录不包含引擎实现或引擎测试，最终产品位于 adapters/<engine>/nautilus。根 assets/ 为唯一资源库；presentation.yaml 仅提供游戏语义对象与全局 asset_id 及表现尺寸、方向映射。资源配置不会修改权威物理、生成器、C ABI 或存档。发布工具只解析引用并生成运行时清单。
+
+## v0.4 宇宙会话
+
+新 Universe 在原有 Game 上层管理玩家、星球目录及休眠星球状态。游戏 C ABI 保持旧布局，新增宇宙接口和独立文本存档。详见 [宇宙、所有权与气候设计](universe-design.md)。

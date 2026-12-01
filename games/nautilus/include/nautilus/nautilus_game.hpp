@@ -2,6 +2,8 @@
 #include "nautilus_api.h"
 #include "sphere.hpp"
 #include "planet.hpp"
+#include "weather.hpp"
+#include "universe_types.hpp"
 #include "gamekit/character/character_manager.hpp"
 #include "gamekit/inventory/inventory_manager.hpp"
 #include "gamekit/equipment/equipment_manager.hpp"
@@ -60,6 +62,11 @@ public:
     std::span<const nautilus_terrain_sample> terrain() const{return planet_.samples();}
     std::span<const nautilus_resource> resources() const{return resources_;}
     bool restore_planet(const nautilus_save_v4_header&);
+    PlayerData capture_player() const;
+    PlanetProgress capture_planet(uint64_t tick) const;
+    bool restore_split(const PlayerData&,const PlanetProgress&);
+    void set_environment(const WeatherFrame& frame) noexcept {environment_=frame;external_weather_=true;day_fraction_=frame.state.day_fraction;}
+    void deny_action(){say(NAUTILUS_OWNERSHIP_REQUIRED);}
     bool restore_home(const nautilus_save_v3_header&,std::span<const nautilus_building>);
     // 仅用于刚构造的候选会话；C API 在恢复成功后才交换整个世界。
     bool restore_initial(const nautilus_save_header& save,std::span<const nautilus_bush> bushes);
@@ -79,6 +86,7 @@ private:
     uint32_t item_count(uint64_t bag,std::string_view item) const;
     bool take_item(uint64_t bag,std::string_view item);
     void trade(uint32_t action);
+    bool restore_shop_data(const nautilus_save_v2_header&,uint32_t merchant_tool_stock);
     void equip_tool();
     void init_home();
     void update_home(double dt);
@@ -123,6 +131,8 @@ private:
     double day_fraction_=.35;
     std::vector<nautilus_resource> resources_;
     double weather_time_s_=0;
+    WeatherFrame environment_{};
+    bool external_weather_=false;
     uint32_t collection_mask_=0;
     std::vector<nautilus_building> buildings_;
     double swing_=0,height_=0,vertical_speed_=0;

@@ -3,17 +3,18 @@
     const messages=['前方的红果熟了，靠近后按 E 采摘。','绒耳兔吃掉了浆果，向你靠近了一点。','附近没有成熟的浆果。','背包已满。',
         '采到一颗浆果。靠近兔子喂食，或换个地方种下。','先获得浆果或种子。','离其他果丛再远一点。','已种下浆果，稍后会结果。',
         '你在家门口醒来了。','小动物回窝休养了。','挡住了正面冲撞，受到的伤害降低。','被冲撞了！转向侧面避开下一击。',
-        '绒耳兔受惊跑开了。','壳角兽开始刨地，快躲开！','举起工具……','挥了一下，目标不在前方近处。','果园已满。','请靠近家园商店。','交易成功。','交易失败：余额、库存或容量不足。','已拥有钢制工具。','已穿戴钢制工具。','附近没有可采集的资源。','采集成功。','制作完成，可以摆放。','材料或成品不足。','这里不能摆放，请转向或换个位置。','建造完成。','已收回背包。','附近没有可收回的建筑。','建筑数量已达上限。'];
+        '绒耳兔受惊跑开了。','壳角兽开始刨地，快躲开！','举起工具……','挥了一下，目标不在前方近处。','果园已满。','请靠近家园商店。','交易成功。','交易失败：余额、库存或容量不足。','已拥有钢制工具。','已穿戴钢制工具。','附近没有可采集的资源。','采集成功。','制作完成，可以摆放。','材料或成品不足。','这里不能摆放，请转向或换个位置。','建造完成。','已收回背包。','附近没有可收回的建筑。','建筑数量已达上限。','只有星球所有者可以种植、建造或拆除。'];
     const kinds=['player','rabbit','beast'],modes=['idle','windup','charge','recover','stunned','flee','rest'],stances=['walk','sprint','crouch','guard'];
     const check=e=>{if(e!==0)throw new Error('Nautilus API 错误码 '+e);};
     const vector=(v,o)=>[v.getFloat64(o,true),v.getFloat64(o+8,true),v.getFloat64(o+16,true)];
     const writeVector=(v,o,p)=>p.forEach((x,k)=>v.setFloat64(o+k*8,x,true));
     class NautilusClient{
-        constructor(wasm,seed=1,playerId=1n,planetId=1n,style=0){
+        constructor(wasm,seed=1,playerId=1n,planetId=1n,style=0,universe=false){
+            this.isUniverse=universe;
             this.wasm=wasm;
             const bytes=new TextEncoder().encode('/nautilus\0');
             this.context=this.buffer(bytes.length,p=>this.buffer(4,out=>{
-                wasm.HEAPU8.set(bytes,p);check(wasm._nautilus_create_planet(p,seed,playerId,planetId,style,out));return this.view(out,4).getUint32(0,true);
+                wasm.HEAPU8.set(bytes,p);check((universe?wasm._nautilus_create_universe:wasm._nautilus_create_planet)(p,seed,playerId,planetId,style,out));return this.view(out,4).getUint32(0,true);
             }));
         }
         buffer(size,fn){
@@ -42,7 +43,8 @@
                     tick:v.getBigUint64(400,true),friendship:Number(v.getBigUint64(408,true)),berries:v.getUint32(416,true),
                     stance:stances[v.getUint32(420,true)],message:messages[v.getUint32(424,true)],bush_count:count};
                 result.bushes=this.buffer(count*32,b=>{check(this.wasm._nautilus_get_bushes(this.context,b,count));return this.readBushes(b,count);});
-                result.shop=this.shop();result.planet=this.planet();result.estate=this.estate(result.planet.resource_count);return result;
+                result.shop=this.shop();result.planet=this.planet();result.estate=this.estate(result.planet.resource_count);
+                if(this.isUniverse){result.universe=this.universe();result.climate=this.weather(result.universe.current_planet_id);}return result;
             });
         }
         shop(){
@@ -153,6 +155,41 @@
                     }else check(this.wasm._nautilus_restore_v2(this.context,p,b,s.bushes.length));
                 }else check(this.wasm._nautilus_restore(this.context,p,b,s.bushes.length));
             }));
+        }
+        universe(){
+            return this.buffer(40,p=>{
+                check(this.wasm._nautilus_get_universe(this.context,p));const v=this.view(p,40);
+                return {player_id:v.getBigUint64(0,true),home_planet_id:v.getBigUint64(8,true),current_planet_id:v.getBigUint64(16,true),tick:v.getBigUint64(24,true),planet_count:v.getUint32(32,true)};
+            });
+        }
+        planets(){
+            const count=this.universe().planet_count;
+            return this.buffer(count*56,p=>{
+                check(this.wasm._nautilus_get_planets(this.context,p,count));const v=this.view(p,count*56);
+                return Array.from({length:count},(_,i)=>{const o=i*56;return {id:v.getBigUint64(o,true),owner_id:v.getBigUint64(o+8,true),
+                    x:Number(v.getBigInt64(o+16,true)),y:Number(v.getBigInt64(o+24,true)),z:Number(v.getBigInt64(o+32,true)),
+                    style:v.getUint32(o+40,true),seed:v.getUint32(o+44,true),status:v.getUint32(o+48,true)};});
+            });
+        }
+        weather(id){
+            return this.buffer(48,p=>{
+                check(this.wasm._nautilus_get_weather(this.context,BigInt(id),p));const v=this.view(p,48);
+                return {temperature_c:v.getFloat64(0,true),wind_mps:v.getFloat64(8,true),humidity:v.getFloat64(16,true),
+                    remaining_s:v.getFloat64(24,true),day_fraction:v.getFloat64(32,true),type:v.getUint32(40,true)};
+            });
+        }
+        travel(id,action=0){check(this.wasm._nautilus_travel(this.context,BigInt(id),action));}
+        saveUniverse(){
+            return this.buffer(4,written=>{
+                check(this.wasm._nautilus_save_universe(this.context,0,0,written));
+                const size=this.view(written,4).getUint32(0,true);
+                return this.buffer(size,p=>{check(this.wasm._nautilus_save_universe(this.context,p,size,written));
+                    return new TextDecoder().decode(this.wasm.HEAPU8.subarray(p,p+size));});
+            });
+        }
+        restoreUniverse(text){
+            const bytes=new TextEncoder().encode(text);
+            this.buffer(bytes.length,p=>{this.wasm.HEAPU8.set(bytes,p);check(this.wasm._nautilus_restore_universe(this.context,p,bytes.length));});
         }
         dispose(){if(this.context)this.wasm._nautilus_destroy(this.context);this.context=0;}
     }

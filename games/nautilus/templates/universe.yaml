@@ -1,0 +1,17 @@
+# 宇宙生成器 v1：三维有限区块，星球坐标单位独立于地表米制坐标。
+schema_version: 1 # 配置版本
+generator_version: 1 # 目录生成算法版本，改变算法时必须迁移
+seed: 20261201 # 全宇宙随机种子
+sector_size: 1000 # 区块边长，宇宙距离单位，4 的倍数
+min_planet_distance: 100 # 星球之间的最小间距，宇宙距离单位
+sector_radius: 1 # 每个坐标轴从 -radius 到 +radius；1 为 27 个区块
+min_planets_per_sector: 4 # 区块最少随机星球数
+max_planets_per_sector: 8 # 区块最多随机星球数（不含初始家园）
+planet_weights: [40, 30, 20, 10] # 森林、海洋、沙漠、冰雪生成权重
+ownership:
+  max_owned_planets: 1 # 首版每位玩家最多一颗家园
+  allow_claim: true # 允许认领无主/废弃星球
+  allow_relocation: true # 允许原子搬家
+  allow_abandon: true # 允许放弃家园
+  allow_transfer: false # 首版不支持玩家间转让
+  preserve_abandoned_world: true # 保留建筑与生态

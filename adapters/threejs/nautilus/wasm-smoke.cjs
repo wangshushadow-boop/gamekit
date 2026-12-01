@@ -52,6 +52,28 @@ const NautilusClient=require('./nautilus-client.js');
                 assert.throws(()=>second.restore({...saved,seed:43}));
             }finally{first.dispose();second.dispose();}
         }
+        const universe=new NautilusClient(wasm,42,11n,22n,1,true);
+        try{
+            const rows=universe.planets(),target=rows.find(p=>p.status===0&&p.style===2),publicPlanet=rows.find(p=>p.status===3);
+            assert.ok(target&&publicPlanet&&rows.length>100);
+            assert.equal(universe.universe().home_planet_id,22n);
+            const weather=universe.weather(target.id);
+            universe.update(200);assert.notEqual(universe.weather(target.id).day_fraction,weather.day_fraction);
+            universe.input(0,0,0,1);universe.update(20);
+            const player=universe.snapshot(),gold=player.shop.gold;
+            assert.throws(()=>universe.travel(publicPlanet.id,1));assert.equal(universe.universe().home_planet_id,22n);
+            universe.travel(target.id,0);assert.equal(universe.universe().current_planet_id,target.id);
+            assert.equal(universe.snapshot().berries,player.berries);assert.equal(universe.snapshot().shop.gold,gold);
+            universe.travel(target.id,1);assert.equal(universe.universe().home_planet_id,target.id);
+            assert.equal(universe.planets().find(p=>p.id===22n).status,2);
+            universe.travel(target.id,2);assert.equal(universe.universe().home_planet_id,0n);
+            const text=universe.saveUniverse();
+            assert.throws(()=>universe.restoreUniverse('schema_version: 999'));
+            assert.equal(universe.universe().current_planet_id,target.id);
+            universe.restoreUniverse(text);assert.equal(universe.universe().home_planet_id,0n);
+            universe.travel(22n,1);assert.equal(universe.universe().home_planet_id,22n);
+            assert.equal(universe.snapshot().shop.gold,gold);
+        }finally{universe.dispose();}
         console.log('Nautilus C++ WASM smoke passed');
     }finally{game.dispose();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

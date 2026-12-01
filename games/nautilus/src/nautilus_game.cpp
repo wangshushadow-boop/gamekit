@@ -239,7 +239,7 @@ void Game::step(double dt){
     }
     const auto before=swing_;swing_=std::max(0.,before-dt);
     if(before>c.tool_recovery&&swing_<=c.tool_recovery)strike();
-    const auto growth=weather()==NAUTILUS_RAIN?1.25:1.;
+    const auto growth=external_weather_?environment_.plant_growth_multiplier:(weather()==NAUTILUS_RAIN?1.25:1.);
     for(auto& bush:bushes_)bush.ready=std::max(0.,bush.ready-dt*growth);
     update_home(dt);
     update_ecology(dt);
@@ -275,7 +275,7 @@ void Game::update_animal(size_t index,double dt){
             else if(action==2)goal=actors_[0].pose.p;
         }
         // 夜晚回巢休息；原版星球行为保持兼容，战斗中的动物不强制打断。
-        const bool night=planet_.style()!=NAUTILUS_LEGACY&&(day_fraction_<.22||day_fraction_>.78);
+        const bool night=(planet_.style()!=NAUTILUS_LEGACY&&(day_fraction_<.22||day_fraction_>.78))||(external_weather_&&environment_.animals_hide);
         if(night)goal=a.nest.p;
         if(distance(a.pose.p,goal)>1){
             a.pose.f=toward(a.pose.p,goal);

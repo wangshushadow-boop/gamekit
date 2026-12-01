@@ -10,7 +10,9 @@ SITE = Path(__file__).resolve().parents[1] / "build/web/site"
 def check_site():
     required = ["index.html", "character.wasm", "inventory.wasm", "equipment.wasm", "combat.wasm",
                 "ai.wasm", "economy.wasm", "demo.html", "nautilus/index.html", "nautilus/nautilus.wasm",
-                "vendor/three.module.js", "vendor/addons/loaders/GLTFLoader.js",
+                "vendor/three.module.js", "vendor/addons/loaders/GLTFLoader.js", "vendor/addons/loaders/DRACOLoader.js",
+                "vendor/addons/libs/draco/draco_decoder.js", "vendor/addons/libs/draco/draco_decoder.wasm", "vendor/addons/libs/draco/draco_wasm_wrapper.js",
+                "nautilus/star-map.js", "nautilus/weather-view.js",
                 "vendor/addons/utils/BufferGeometryUtils.js", "vendor/addons/utils/SkeletonUtils.js",
                 "vendor/addons/libs/meshopt_decoder.module.js", "nautilus/art/catalog.json", "common/rendering/art-loader.js", "nautilus/art.js"]
     missing = [name for name in required if not (SITE / name).is_file()]

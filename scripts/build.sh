@@ -23,10 +23,11 @@ if [[ "$mode" != native ]]; then
         -DGAMEKIT_WEB_SITE_DIR="$PWD/build/web/site" -DGAMEKIT_BUILD_GAMES=ON -DGAMEKIT_BUILD_EXAMPLES=ON
     cmake --build build/web/cmake -j"$jobs"
     three=build/web/deps/node_modules/three
-    mkdir -p build/web/site/vendor/addons/{loaders,utils,libs}
+    mkdir -p build/web/site/vendor/addons/{loaders,utils,libs/draco}
     cp "$three"/build/three*.js build/web/site/vendor/
     cp "$three/LICENSE" build/web/site/vendor/three-LICENSE.txt
-    cp "$three/examples/jsm/loaders/GLTFLoader.js" build/web/site/vendor/addons/loaders/
+    cp "$three"/examples/jsm/loaders/{GLTFLoader,DRACOLoader}.js build/web/site/vendor/addons/loaders/
+    cp "$three"/examples/jsm/libs/draco/gltf/{draco_decoder.js,draco_decoder.wasm,draco_wasm_wrapper.js} build/web/site/vendor/addons/libs/draco/
     cp "$three"/examples/jsm/utils/{BufferGeometryUtils,SkeletonUtils}.js build/web/site/vendor/addons/utils/
     cp "$three/examples/jsm/libs/meshopt_decoder.module.js" build/web/site/vendor/addons/libs/
     python3 scripts/prepare_nautilus_art.py --output build/web/site/nautilus/art

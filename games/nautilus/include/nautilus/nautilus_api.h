@@ -7,7 +7,7 @@ extern "C" {
 typedef struct nautilus_context nautilus_context;
 typedef int32_t nautilus_error;
 enum { NAUTILUS_OK=0, NAUTILUS_INVALID_ARGUMENT=1, NAUTILUS_BUFFER_TOO_SMALL=2,
-       NAUTILUS_CONFIG_ERROR=3, NAUTILUS_INVALID_SAVE=4, NAUTILUS_QUEUE_FULL=5, NAUTILUS_INTERNAL_ERROR=6 };
+       NAUTILUS_CONFIG_ERROR=3, NAUTILUS_INVALID_SAVE=4, NAUTILUS_QUEUE_FULL=5, NAUTILUS_INTERNAL_ERROR=6, NAUTILUS_DENIED=7, NAUTILUS_UNKNOWN_PLANET=8 };
 enum { NAUTILUS_PLAYER=0, NAUTILUS_RABBIT=1, NAUTILUS_BEAST=2 };
 enum { NAUTILUS_IDLE=0, NAUTILUS_WINDUP=1, NAUTILUS_CHARGE=2, NAUTILUS_RECOVER=3, NAUTILUS_STUNNED=4, NAUTILUS_FLEE=5, NAUTILUS_REST=6 };
 enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3 };
@@ -21,7 +21,7 @@ enum { NAUTILUS_WELCOME=0, NAUTILUS_FED=1, NAUTILUS_NO_FRUIT=2, NAUTILUS_BAG_FUL
        NAUTILUS_RABBIT_FLEE=12, NAUTILUS_BEAST_WINDUP=13, NAUTILUS_SWING=14, NAUTILUS_MISS=15,
        NAUTILUS_GARDEN_FULL=16, NAUTILUS_SHOP_FAR=17, NAUTILUS_TRADE_DONE=18, NAUTILUS_TRADE_REJECTED=19, NAUTILUS_TOOL_OWNED=20, NAUTILUS_TOOL_EQUIPPED=21,
        NAUTILUS_RESOURCE_MISSING=22, NAUTILUS_GATHERED=23, NAUTILUS_CRAFTED=24, NAUTILUS_NEED_MATERIALS=25,
-       NAUTILUS_PLACE_BLOCKED=26, NAUTILUS_PLACED=27, NAUTILUS_REMOVED=28, NAUTILUS_NO_BUILDING=29, NAUTILUS_BUILDING_LIMIT=30 };
+       NAUTILUS_PLACE_BLOCKED=26, NAUTILUS_PLACED=27, NAUTILUS_REMOVED=28, NAUTILUS_NO_BUILDING=29, NAUTILUS_BUILDING_LIMIT=30, NAUTILUS_OWNERSHIP_REQUIRED=31 };
 typedef struct nautilus_vec3 { double x,y,z; } nautilus_vec3;
 typedef struct nautilus_actor {
     nautilus_vec3 p,f; /* 单位法向、切向朝向 */
@@ -73,7 +73,7 @@ typedef struct nautilus_save_v3_header {
 } nautilus_save_v3_header;
 enum { NAUTILUS_LEGACY=0,NAUTILUS_FOREST=1,NAUTILUS_OCEAN=2,NAUTILUS_DESERT=3,NAUTILUS_SNOW=4 };
 enum { NAUTILUS_LAND=0,NAUTILUS_WATER=1,NAUTILUS_RIVER=2,NAUTILUS_MOUNTAIN=3 };
-enum { NAUTILUS_CLEAR=0,NAUTILUS_RAIN=1,NAUTILUS_SAND=2,NAUTILUS_SNOWFALL=3 };
+enum { NAUTILUS_CLEAR=0,NAUTILUS_RAIN=1,NAUTILUS_SAND=2,NAUTILUS_SNOWFALL=3, NAUTILUS_FOG=4, NAUTILUS_STORM=5 };
 enum { NAUTILUS_FOUND_BERRY=1,NAUTILUS_FOUND_WOOD=2,NAUTILUS_FOUND_STONE=4,NAUTILUS_FOUND_RABBIT=8,
        NAUTILUS_FOUND_BEAST=16,NAUTILUS_FOUND_WATER=32,NAUTILUS_FOUND_MOUNTAIN=64 };
 enum { NAUTILUS_TERRAIN_WIDTH=129,NAUTILUS_TERRAIN_HEIGHT=65,NAUTILUS_GENERATED_RESOURCES=16 };
@@ -121,6 +121,31 @@ nautilus_error nautilus_get_terrain(const nautilus_context*,nautilus_terrain_sam
 nautilus_error nautilus_get_resources(const nautilus_context*,nautilus_resource*,uint32_t capacity);
 nautilus_error nautilus_save_v4(const nautilus_context*,nautilus_save_v4_header*,nautilus_bush*,uint32_t,nautilus_building*,uint32_t);
 nautilus_error nautilus_restore_v4(nautilus_context*,const nautilus_save_v4_header*,const nautilus_bush*,uint32_t,const nautilus_building*,uint32_t);
+/* 宇宙目录与独立天气：原有单星球接口保持 ABI 兼容。 */
+enum { NAUTILUS_UNCLAIMED=0, NAUTILUS_PRIVATE=1, NAUTILUS_ABANDONED=2, NAUTILUS_PUBLIC=3 };
+enum { NAUTILUS_VISIT=0, NAUTILUS_RELOCATE=1, NAUTILUS_ABANDON=2 };
+typedef struct nautilus_planet_record {
+    uint64_t planet_id,owner_id; /* owner_id=0 表示无主或系统公共星球 */
+    int64_t x,y,z; /* 整数宇宙距离单位 */
+    uint32_t style,seed,status,reserved;
+} nautilus_planet_record;
+typedef struct nautilus_universe_state {
+    uint64_t player_id,home_planet_id,current_planet_id,tick;
+    uint32_t planet_count,reserved;
+} nautilus_universe_state;
+typedef struct nautilus_weather_state {
+    double temperature_c,wind_mps,humidity,remaining_s,day_fraction;
+    uint32_t type,reserved;
+} nautilus_weather_state;
+/* 初始家园 Seed 与风格由玩家选定；宇宙 Seed 来自 universe.yaml。 */
+nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,nautilus_context** out);
+nautilus_error nautilus_get_universe(const nautilus_context*,nautilus_universe_state*);
+nautilus_error nautilus_get_planets(const nautilus_context*,nautilus_planet_record*,uint32_t capacity);
+nautilus_error nautilus_get_weather(const nautilus_context*,uint64_t planet_id,nautilus_weather_state*);
+nautilus_error nautilus_travel(nautilus_context*,uint64_t planet_id,uint32_t action);
+/* UTF-8 文本存档。先以 out=NULL/capacity=0 查询字节数；不含 NUL。 */
+nautilus_error nautilus_save_universe(const nautilus_context*,char* out,uint32_t capacity,uint32_t* written);
+nautilus_error nautilus_restore_universe(nautilus_context*,const char* data,uint32_t size);
 #ifdef __cplusplus
 }
 #endif

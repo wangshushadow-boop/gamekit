@@ -17,3 +17,5 @@ node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps
 ```
 
 浏览器测试需要已安装 Playwright、Chromium 和本地站点。
+
+星图及天气使用游戏级 C API，JS 仅显示目录、读取快照、提交旅行命令与保存文本。旧 nautilus.island.v1 存档可迁移，新的 nautilus.universe.v1 继续使用相同站点。Draco 解码器随本地 Three.js 发布，构建无下载。

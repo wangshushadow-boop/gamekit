@@ -1,0 +1,30 @@
+# 独立星球气候模板
+schema_version: 1 # 配置版本
+day_length_s: 160 # 昼夜周期，模拟秒
+temperature_min_c: 5 # 基础最低温，摄氏度
+temperature_max_c: 43 # 基础最高温，摄氏度
+weather: # 天气权重列表
+  - type: sunny # 天气类型
+    weight: 75 # 相对随机权重
+    duration_min_s: 60 # 最短模拟秒
+    duration_max_s: 180 # 最长模拟秒
+    wind_mps: 2 # 风速，米每秒
+    humidity: 0.15 # 相对湿度，0..1
+    plant_growth_multiplier: 1 # 作物生长倍率
+    animals_hide: false # 闲置动物是否回巢
+  - type: sand # 天气类型
+    weight: 20 # 相对随机权重
+    duration_min_s: 25 # 最短模拟秒
+    duration_max_s: 80 # 最长模拟秒
+    wind_mps: 14 # 风速，米每秒
+    humidity: 0.1 # 相对湿度，0..1
+    plant_growth_multiplier: 0.7 # 作物生长倍率
+    animals_hide: true # 闲置动物是否回巢
+  - type: rain # 天气类型
+    weight: 5 # 相对随机权重
+    duration_min_s: 15 # 最短模拟秒
+    duration_max_s: 40 # 最长模拟秒
+    wind_mps: 3 # 风速，米每秒
+    humidity: 0.6 # 相对湿度，0..1
+    plant_growth_multiplier: 1.5 # 作物生长倍率
+    animals_hide: false # 闲置动物是否回巢

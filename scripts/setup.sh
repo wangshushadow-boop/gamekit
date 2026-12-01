@@ -58,7 +58,9 @@ if [[ "$mode" != --native ]]; then
     three=build/web/deps/node_modules/three
     if ! command -v node >/dev/null || ! node -e 'const p=require("./build/web/deps/node_modules/three/package.json");if(p.version!=="0.170.0")process.exit(1)' >/dev/null 2>&1 ||
        [[ ! -f "$three/build/three.module.js" || ! -f "$three/LICENSE" ||
-          ! -f "$three/examples/jsm/loaders/GLTFLoader.js" ||
+          ! -f "$three/examples/jsm/loaders/GLTFLoader.js" || ! -f "$three/examples/jsm/loaders/DRACOLoader.js" ||
+          ! -f "$three/examples/jsm/libs/draco/gltf/draco_decoder.js" || ! -f "$three/examples/jsm/libs/draco/gltf/draco_decoder.wasm" ||
+          ! -f "$three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js" ||
           ! -f "$three/examples/jsm/utils/BufferGeometryUtils.js" ||
           ! -f "$three/examples/jsm/utils/SkeletonUtils.js" ||
           ! -f "$three/examples/jsm/libs/meshopt_decoder.module.js" ]]; then

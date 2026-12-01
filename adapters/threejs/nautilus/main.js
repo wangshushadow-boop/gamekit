@@ -3,29 +3,26 @@ import {loadArt} from './art.js';
 import './nautilus-client.js';
 import {choosePlanet} from './planet-menu.js';
 import {styles} from './planet-view.js';
+import {bindStarMap} from './star-map.js';
 
 async function start(){
-    const key='nautilus.island.v1',backupKey='nautilus.island.backup';
+    const key='nautilus.universe.v1',legacyKey='nautilus.island.v1';
     const wasm=await createNautilusModule();
-    let saved=null,raw=null,warning='',writable=true;
-    try{raw=localStorage.getItem(key);if(raw)saved=JSON.parse(raw);}
+    let raw=null,legacy=null,warning='',writable=true;
+    try{raw=localStorage.getItem(key);if(!raw){const old=localStorage.getItem(legacyKey);if(old)legacy=JSON.parse(old);}}
     catch{warning='存档读取失败，本次游玩不会覆盖原存档。';writable=false;}
-    const fresh=sessionStorage.getItem('nautilus.new-planet')==='1';
     const validId=x=>typeof x==='string'&&/^[1-9][0-9]{0,19}$/.test(x)&&BigInt(x)<=0xffffffffffffffffn;
-    const playerId=validId(saved?.player_id)?BigInt(saved.player_id):1n;
-    let seed=1,style=0,planetId=validId(saved?.planet_id)?BigInt(saved.planet_id):1n;
-    if(fresh||(!raw&&writable)){
+    const playerId=validId(legacy?.player_id)?BigInt(legacy.player_id):1n;
+    let seed=1,style=0,planetId=validId(legacy?.planet_id)?BigInt(legacy.planet_id):1n;
+    if(!raw&&!legacy&&writable){
         ({seed,style}=await choosePlanet());
         planetId=BigInt(crypto.getRandomValues(new Uint32Array(1))[0])+2n;
-        // 只有显式新建才备份旧存档；生成失败不会覆盖当前星球。
-    }else if(saved?.version===4&&Number.isInteger(saved.seed)&&saved.seed>=0&&saved.seed<=0xffffffff&&[0,1,2,3,4].includes(saved.style)){
-        seed=saved.seed;style=saved.style;
+    }else if(legacy?.version===4&&Number.isInteger(legacy.seed)&&legacy.seed>=0&&legacy.seed<=0xffffffff&&[0,1,2,3,4].includes(legacy.style)){
+        seed=legacy.seed;style=legacy.style;
     }
-    const game=new NautilusClient(wasm,seed,playerId,planetId,style);
-    if(fresh&&raw){try{localStorage.setItem(backupKey,raw);writable=true;}catch{writable=false;warning='无法备份旧存档，本次不会覆盖。';}}
-    sessionStorage.removeItem('nautilus.new-planet');
+    const game=new NautilusClient(wasm,seed,playerId,planetId,style,true);
     const canvas=document.querySelector('canvas'),stats=document.querySelector('#stats'),message=document.querySelector('#message');
-    try{if(saved&&!fresh)game.restore(saved);}
+    try{if(raw)game.restoreUniverse(raw);else if(legacy)game.restore(legacy);}
     catch{writable=false;warning='存档读取失败，本次游玩不会覆盖原存档。';}
     let state=game.snapshot();
     const status=document.querySelector('#art-status');
@@ -34,14 +31,20 @@ async function start(){
     catch(error){status.textContent='美术未加载，使用占位模型';console.warn(error);}
     const draw=createView(canvas,state,game.terrain(),art);
     function store(){
-        if(writable)try{localStorage.setItem(key,JSON.stringify(game.save()));}
-        catch{writable=false;warning='浏览器未能保存本次进度。';}
+        if(!writable)return false;
+        try{localStorage.setItem(key,game.saveUniverse());return true;}
+        catch{warning='浏览器未能保存本次进度。';return false;}
     }
-    if(fresh||!raw)store();
-    document.querySelector('#new-planet').onclick=()=>{
-        if(!confirm('新建星球？当前存档将保留为一份本地备份。'))return;
-        store();sessionStorage.setItem('nautilus.new-planet','1');location.reload();
-    };
+    // 保留旧 v1–v4 单星球存档，不覆盖。切换场景前完成原子存档，失败则回滚。
+    if(!raw)store();
+    const starMap=bindStarMap(game,(id,action)=>{
+        if(!writable)throw Error('当前存档只读，无法迁移星球。');
+        game.pause();
+        const before=game.saveUniverse();
+        game.travel(id,action);
+        if(!store()){game.restoreUniverse(before);throw Error('宇宙存档失败，已回滚旅行。');}
+        location.reload();
+    },text=>{warning=text;document.querySelector('#star-info').textContent=text;});
     const held=new Set();
     const heldKeys=new Set(['w','a','s','d','shift','control','g']);
     const actions={e:'interact',r:'plant',' ':'jump'},codes={interact:1,plant:2,attack:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,gatherWood:10,gatherStone:11,craftBench:12,craftCabin:13,placeBench:14,placeCabin:15,removeBuilding:16};
@@ -52,7 +55,7 @@ async function start(){
         const flags=Number(held.has('shift'))+2*Number(held.has('control'))+4*Number(held.has('g'));
         game.input(walk,steer,flags,action);
     }
-    function act(action){try{input(codes[action]);dirty=true;}catch(e){warning=e.message;}}
+    function act(action){if(starMap.isOpen())return;try{input(codes[action]);dirty=true;}catch(e){warning=e.message;}}
     for(const action of Object.keys(codes))document.getElementById(action).onclick=()=>act(action);
     canvas.addEventListener('mousedown',e=>{if(e.button===0&&!held.has('g'))act('attack');e.preventDefault();});
     window.addEventListener('keydown',e=>{
@@ -75,7 +78,7 @@ async function start(){
     });
     // 平台只提供实际经过时间；固定步、补算、输入队列和游戏更新均属于 C++。
     const timer=setInterval(()=>{
-        if(document.hidden)return;
+        if(document.hidden||starMap.isOpen()){previous=performance.now();held.clear();walk=0;return;}
         try{
             const now=performance.now(),elapsed=now-previous;previous=now;
             input();
@@ -98,8 +101,8 @@ async function start(){
         ]){const button=document.getElementById(id);button.textContent=label;button.disabled=!!disabled;}
         const estate=state.estate;
         const minute=Math.floor(estate.day_fraction*1440),timeText=String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
-        const planet=state.planet,weather=['晴朗','下雨','风沙','降雪'][planet.weather];
-        document.getElementById('planet-info').textContent=styles[planet.style]+' · '+timeText+' · '+weather+' · Seed '+planet.seed;
+        const planet=state.planet,weather=['晴朗','下雨','风沙','降雪','雾','风暴'][planet.weather];
+        document.getElementById('planet-info').textContent=styles[planet.style]+' · '+timeText+' · '+weather+' '+state.climate.temperature_c.toFixed(1)+'°C · 风 '+state.climate.wind_mps.toFixed(1)+' m/s · '+(state.universe.home_planet_id===state.universe.current_planet_id?'家园':'访客');
         const discoveries=['浆果','木材','石料','绒耳兔','壳角兽','水系','山脉'];
         document.getElementById('collection-summary').textContent='探索图鉴 '+discoveries.filter((_,i)=>planet.collection_mask&(1<<i)).length+'/7';
         document.getElementById('collection-info').textContent=discoveries.map((name,i)=>(planet.collection_mask&(1<<i))?name:'未发现').join(' · ');
@@ -107,9 +110,10 @@ async function start(){
         for(const [id,label,disabled] of [
             ['craftBench','长椅：木 '+estate.bench_wood,!shop.shop_near||estate.wood<estate.bench_wood],
             ['craftCabin','小屋：木 '+estate.cabin_wood+' 石 '+estate.cabin_stone,!shop.shop_near||estate.wood<estate.cabin_wood||estate.stone<estate.cabin_stone],
-            ['placeBench','摆放长椅',!estate.benches],['placeCabin','摆放小屋',!estate.cabins],
-            ['removeBuilding','收回附近建筑',!estate.building_count]
+            ['placeBench','摆放长椅',!estate.benches||state.universe.home_planet_id!==state.universe.current_planet_id],['placeCabin','摆放小屋',!estate.cabins||state.universe.home_planet_id!==state.universe.current_planet_id],
+            ['removeBuilding','收回附近建筑',!estate.building_count||state.universe.home_planet_id!==state.universe.current_planet_id]
         ]){const button=document.getElementById(id);button.textContent=label;button.disabled=!!disabled;}
+        document.getElementById('plant').disabled=state.universe.home_planet_id!==state.universe.current_planet_id;
         message.textContent=warning||state.message;
         requestAnimationFrame(frame);
     }

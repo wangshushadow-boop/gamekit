@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.js';
 import {terrainView} from './planet-view.js';
+import {createWeatherView} from './weather-view.js';
 // 仅用于无业务状态的装饰物分布；真实角色/障碍位置来自 C++ 快照。
 function decorativePoint(x,z,radius){
     const length=Math.hypot(x,z);
@@ -115,6 +116,7 @@ export function createView(canvas,island,terrain,art=null) {
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.08,220);
     renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+    const renderWeather=createWeatherView(scene);
     const R=island.radius;
     const ambient=new T.HemisphereLight(0xfff5de,0xffdcab,2.3);scene.add(ambient);
     const skyDay=new T.Color(0xa8d5ce),skyNight=new T.Color(0x20304c),sky=new T.Color();
@@ -324,6 +326,7 @@ export function createView(canvas,island,terrain,art=null) {
         const right=viewForward.clone().cross(up);
         sun.position.copy(up).multiplyScalar(35).addScaledVector(viewForward,-20).addScaledVector(right,-15);
         moon.position.copy(camera.position).addScaledVector(viewForward,56).addScaledVector(up,4).addScaledVector(right,22);
+        renderWeather(island,dt,surfaceRadius(island.player.p));
         renderer.render(scene,camera);
     };
 }

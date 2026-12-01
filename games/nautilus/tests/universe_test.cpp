@@ -1,0 +1,64 @@
+#include "nautilus/universe.hpp"
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
+#define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
+using namespace nautilus;
+int main(int argc,char** argv){
+    CHECK(argc==2);
+    const std::filesystem::path root=argv[1];
+    Universe u(root,42,11,22,NAUTILUS_FOREST),same(root,42,11,22,NAUTILUS_FOREST);
+    const auto cfg=load_universe_config(root/"templates/universe.yaml");
+    CHECK(u.state().home_planet_id==22&&u.state().current_planet_id==22);
+    CHECK(u.planets().size()==same.planets().size()&&u.planets().size()>100);
+    uint64_t target=0,public_id=0;
+    for(size_t i=0;i<u.planets().size();++i){
+        const auto& a=u.planets()[i].data;const auto& b=same.planets()[i].data;
+        CHECK(a.planet_id==b.planet_id&&a.x==b.x&&a.y==b.y&&a.z==b.z&&a.seed==b.seed&&a.style==b.style);
+        if(a.status==NAUTILUS_UNCLAIMED&&!target&&a.style!=NAUTILUS_FOREST)target=a.planet_id;
+        if(a.status==NAUTILUS_PUBLIC)public_id=a.planet_id;
+        for(size_t j=0;j<i;++j){
+            const auto& b=u.planets()[j].data;
+            CHECK(a.planet_id!=b.planet_id);
+            CHECK(std::hypot(double(a.x-b.x),double(a.y-b.y),double(a.z-b.z))>=cfg.min_planet_distance);
+        }
+    }
+    CHECK(target&&public_id);
+    nautilus_weather_state home{},again{},other{},later{};
+    CHECK(u.get_weather(22,home)&&same.get_weather(22,again)&&u.get_weather(target,other));
+    CHECK(home.type==again.type&&home.remaining_s==again.remaining_s&&home.temperature_c==again.temperature_c);
+    CHECK(home.day_fraction!=other.day_fraction||home.type!=other.type||home.temperature_c!=other.temperature_c);
+    for(int i=0;i<50;++i)u.update(200);
+    CHECK(u.get_weather(target,later)&&later.day_fraction!=other.day_fraction);
+    // 在一个刚创建的家园用原生业务操作放置建筑。
+    Universe game(root,42,11,22,NAUTILUS_FOREST);
+    auto initial=std::make_unique<Game>(root,42,11,22,NAUTILUS_FOREST);
+    auto old=initial->save();old.f={0,0,1};CHECK(initial->restore_initial(old,initial->bushes()));game.adopt(std::move(initial));
+    auto act=[&](uint32_t action){CHECK(game.submit_input(0,0,0,action)==0);game.update(20);};
+    act(NAUTILUS_GATHER_WOOD);act(NAUTILUS_CRAFT_BENCH);act(NAUTILUS_PLACE_BENCH);
+    CHECK(game.game().home_state().building_count==1);
+    act(NAUTILUS_INTERACT);act(NAUTILUS_SELL_BERRY);act(NAUTILUS_BUY_SEED);act(NAUTILUS_BUY_TOOL);act(NAUTILUS_EQUIP_TOOL);
+    CHECK(game.game().shop().gold==6&&game.game().shop().seeds==1&&game.game().snapshot().actors[0].attack==9);
+    const auto before=game.game().capture_player();const auto source=game.game().capture_planet(game.state().tick);
+    CHECK(game.travel(public_id,NAUTILUS_RELOCATE)==NAUTILUS_DENIED&&game.state().home_planet_id==22);
+    CHECK(game.travel(UINT64_MAX,NAUTILUS_VISIT)==NAUTILUS_UNKNOWN_PLANET);
+    CHECK(game.travel(target,NAUTILUS_VISIT)==0&&game.state().current_planet_id==target&&game.state().home_planet_id==22);
+    CHECK(game.game().shop().gold==before.gold&&game.game().shop().seeds==before.seeds&&game.game().shop().tool_equipped==1);
+    CHECK(game.game().shop().merchant_tool_stock==1&&game.game().home_state().building_count==0);
+    act(NAUTILUS_PLANT);CHECK(game.game().snapshot().message==NAUTILUS_OWNERSHIP_REQUIRED&&game.game().shop().seeds==1);
+    CHECK(game.travel(target,NAUTILUS_RELOCATE)==0&&game.state().home_planet_id==target);
+    CHECK(game.planets()[0].data.status==NAUTILUS_ABANDONED&&game.planets()[0].data.owner_id==0);
+    act(NAUTILUS_PLANT);CHECK(game.game().bushes().size()==2&&game.game().shop().seeds==0);
+    CHECK(game.travel(22,NAUTILUS_VISIT)==0&&game.game().home_state().building_count==1);
+    CHECK(game.game().shop().merchant_gold==source.merchant_gold&&game.game().shop().merchant_tool_stock==0&&game.game().shop().gold==before.gold);
+    CHECK(game.travel(22,NAUTILUS_RELOCATE)==0&&game.state().home_planet_id==22);
+    CHECK(game.travel(22,NAUTILUS_ABANDON)==0&&game.state().home_planet_id==0&&game.game().home_state().building_count==1);
+    const auto saved=game.save();auto restored=Universe::restore(root,saved);
+    CHECK(restored->state().home_planet_id==0&&restored->state().current_planet_id==22&&restored->state().tick==game.state().tick);
+    CHECK(restored->game().shop().gold==before.gold&&restored->game().home_state().building_count==1);
+    CHECK(restored->travel(target,NAUTILUS_RELOCATE)==0&&restored->game().bushes().size()==2&&restored->state().home_planet_id==target);
+    CHECK(restored->game().shop().gold==before.gold);
+    bool rejected=false;try{Universe::restore(root,"schema_version: 999");}catch(const std::exception&){rejected=true;}CHECK(rejected);
+    std::cout<<"Universe: deterministic sectors, independent weather, ownership, travel, split persistence passed\n";
+}

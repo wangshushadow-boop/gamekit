@@ -1,0 +1,70 @@
+#include "nautilus/weather.hpp"
+#include <yaml-cpp/yaml.h>
+#include <array>
+#include <cmath>
+#include <numbers>
+#include <stdexcept>
+#include <unordered_set>
+#include <string_view>
+
+namespace nautilus {
+namespace {
+void keys(const YAML::Node& node,std::initializer_list<const char*> names){
+    if(!node.IsMap()||node.size()!=names.size())throw std::runtime_error("气候配置字段错误");
+    std::unordered_set<std::string> expected(names.begin(),names.end());
+    for(const auto& row:node)if(!expected.erase(row.first.as<std::string>()))throw std::runtime_error("气候配置未知或重复字段");
+}
+double number(const YAML::Node& n,double low,double high){
+    if(!n.IsScalar()||n.Tag()!="?")throw std::runtime_error("气候数值类型错误");
+    const auto v=n.as<double>();if(!std::isfinite(v)||v<low||v>high)throw std::runtime_error("气候数值超限");return v;
+}
+uint32_t integer(const YAML::Node& n,uint32_t low,uint32_t high){
+    const auto v=number(n,low,high);if(std::floor(v)!=v)throw std::runtime_error("气候需要整数");return static_cast<uint32_t>(v);
+}
+uint64_t mix(uint64_t x)noexcept{
+    x+=0x9e3779b97f4a7c15ULL;x=(x^(x>>30))*0xbf58476d1ce4e5b9ULL;
+    x=(x^(x>>27))*0x94d049bb133111ebULL;return x^(x>>31);
+}
+}
+ClimateTemplate load_climate(const std::filesystem::path& path){
+    const auto n=YAML::LoadFile(path.string());
+    keys(n,{"schema_version","day_length_s","temperature_min_c","temperature_max_c","weather"});
+    if(integer(n["schema_version"],1,1)!=1)throw std::runtime_error("气候版本");
+    ClimateTemplate c{number(n["day_length_s"],60,86400),number(n["temperature_min_c"],-100,100),number(n["temperature_max_c"],-100,100),{}};
+    if(c.temperature_min_c>c.temperature_max_c||!n["weather"].IsSequence()||!n["weather"].size()||n["weather"].size()>6)throw std::runtime_error("气候规则");
+    uint32_t seen=0;
+    constexpr std::array<std::string_view,6> names{"sunny","rain","sand","snow","fog","storm"};
+    for(const auto& row:n["weather"]){
+        keys(row,{"type","weight","duration_min_s","duration_max_s","wind_mps","humidity","plant_growth_multiplier","animals_hide"});
+        const auto name=row["type"].as<std::string>();uint32_t type=0;
+        while(type<names.size()&&name!=names[type])++type;
+        if(type==names.size()||(seen&(1u<<type)))throw std::runtime_error("气候天气类型");
+        seen|=1u<<type;
+        WeatherRule rule{type,integer(row["weight"],1,10000),integer(row["duration_min_s"],5,3600),integer(row["duration_max_s"],5,3600),
+            number(row["wind_mps"],0,100),number(row["humidity"],0,1),number(row["plant_growth_multiplier"],0,4),row["animals_hide"].as<bool>()};
+        if(rule.duration_min_s>rule.duration_max_s)throw std::runtime_error("气候持续时间");
+        c.weather.push_back(rule);
+    }
+    return c;
+}
+WeatherFrame weather_at(const ClimateTemplate& c,uint32_t seed,uint64_t id,uint64_t tick) noexcept{
+    // 32 段由星球 ID/Seed 决定的周期，每段权重和时长由配置控制；最多遍历 32 段。
+    std::array<const WeatherRule*,32> rules{};std::array<uint32_t,32> durations{};
+    const auto key=mix(id^uint64_t(seed));
+    uint32_t weight=0,total=0;for(const auto& r:c.weather)weight+=r.weight;
+    for(uint32_t i=0;i<rules.size();++i){
+        auto pick=mix(key+2*i)%weight;
+        for(const auto& r:c.weather){if(pick<r.weight){rules[i]=&r;break;}pick-=r.weight;}
+        const auto& r=*rules[i];durations[i]=r.duration_min_s+static_cast<uint32_t>(mix(key+2*i+1)%(r.duration_max_s-r.duration_min_s+1));total+=durations[i];
+    }
+    const double seconds=double(tick% (uint64_t(total)*50))*.02;
+    auto remaining=seconds;uint32_t slot=0;
+    while(slot+1<rules.size()&&remaining>=durations[slot]){remaining-=durations[slot];++slot;}
+    const auto& r=*rules[slot];
+    const double offset=double(mix(key^0xa11ceULL)%10000)/10000.;
+    const double day=std::fmod(double(tick)*.02/c.day_length_s+offset,1.);
+    const double warm=.5+.5*std::sin((day-.25)*2*std::numbers::pi);
+    const double temperature=c.temperature_min_c+(c.temperature_max_c-c.temperature_min_c)*warm;
+    return {{temperature,r.wind_mps,r.humidity,durations[slot]-remaining,day,r.type,0},r.plant_growth_multiplier,r.animals_hide};
+}
+}
