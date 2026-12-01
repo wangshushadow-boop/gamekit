@@ -77,7 +77,8 @@ func run() -> void:
 		var start:Vector3=next.game.snapshot().actors[0].p
 		send_key(KEY_UP,true)
 		next._physics_process(.02)
-		if not check(start.is_equal_approx(next.game.snapshot().actors[0].p),"打开面板时屏蔽移动"):return
+		if not check(not start.is_equal_approx(next.game.snapshot().actors[0].p),"打开背包时可继续移动"):return
+		start=next.game.snapshot().actors[0].p
 		next.hud.show_tab(0)
 		next._physics_process(.02)
 		send_key(KEY_UP,false)

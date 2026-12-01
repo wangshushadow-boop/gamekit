@@ -60,8 +60,11 @@ async function start(){
         gatherWood:10,gatherStone:11,craftBench:12,craftCabin:13,placeBench:14,placeCabin:15,removeBuilding:16};
     let dirty=false,walk=0,mouse=null;
     function clearInput(){held.clear();walk=0;game.pause();}
+    function allowsWorldInput(){
+        return !starMap.isOpen()&&(!layout.isOpen()||layout.active()==='inventory');
+    }
     function input(action=0){
-        const active=document.hasFocus()&&!layout.isOpen()&&!starMap.isOpen();
+        const active=document.hasFocus()&&allowsWorldInput();
         walk=active?Number(held.has('w')||held.has('arrowup'))-Number(held.has('s')||held.has('arrowdown')):0;
         const steer=active?Number(held.has('d')||held.has('arrowright'))-Number(held.has('a')||held.has('arrowleft')):0;
         const flags=active?Number(held.has('shift'))+2*Number(held.has('control'))+4*Number(held.has('g')||mouse.isSecondaryHeld()):0;
@@ -84,14 +87,16 @@ async function start(){
             const id=draw.pickPlanet(x,y);if(id===null)return false;
             showStar(id);return true;
         },
-        canCapture:()=>!layout.isOpen()&&!starMap.isOpen()&&!document.hidden,
+        canCapture:()=>allowsWorldInput()&&!document.hidden,
         // 鼠标捕获只影响环视和鼠标动作，Esc 后保留正在按住的移动键。
         onModeChange:()=>document.activeElement?.blur?.(),
         onStatus:text=>{hud.dataset.mouseStatus=text;}
     });
     function togglePanel(name){
         if(name!=='inventory'&&!draw.isSurfaceView())return;
-        mouse.release();clearInput();if(starMap.isOpen())starMap.close();
+        mouse.release();
+        if(name!=='inventory')clearInput();
+        if(starMap.isOpen())starMap.close();
         layout.toggle(name);
         if(layout.active()==='inventory')character.updateInventory(state);
     }
@@ -100,8 +105,9 @@ async function start(){
         if(e.metaKey||e.altKey)return;
         // 面板快捷键在锁定/解锁时均有效。关闭面板不自动重新捕获鼠标。
         if(key==='escape'){
+            if(e.defaultPrevented)return; // 先释放镜头，再按 Esc 才关闭背包。
             if(starMap.isOpen()){e.preventDefault();starMap.close();}
-            else if(layout.isOpen()){e.preventDefault();layout.close();clearInput();}
+            else if(layout.isOpen()){e.preventDefault();layout.close();}
             return;
         }
         if(e.target.matches?.('input,select,textarea,[contenteditable]'))return;
@@ -109,11 +115,11 @@ async function start(){
         if(panel){e.preventDefault();if(!e.repeat)togglePanel(panel);return;}
         if(key==='m'){e.preventDefault();if(!e.repeat){if(starMap.isOpen())starMap.close();else showStar();}return;}
         if(key==='v'||key==='home'){
-            e.preventDefault();if(!e.repeat){mouse.release();clearInput();layout.close();if(starMap.isOpen())starMap.close();
+            e.preventDefault();if(!e.repeat){mouse.release();if(layout.active()!=='inventory')layout.close();if(starMap.isOpen())starMap.close();
                 if(key==='v')draw.overview();else draw.home();}
             return;
         }
-        if(starMap.isOpen()||layout.isOpen())return;
+        if(!allowsWorldInput())return;
         if(heldKeys.has(key)){e.preventDefault();held.add(key);}
         if(actions[key]){e.preventDefault();if(!e.repeat)act(actions[key]);}
     });
@@ -125,7 +131,7 @@ async function start(){
         previous=performance.now();clearInput();dirty=false;
         if(document.hidden)store();
     });
-    // 固定步及业务操作仍由 C++ 处理，打开背包不允许人物移动。
+    // 背包与地表共用同一模拟，切换道具时持续提交移动输入。
     const timer=setInterval(()=>{
         if(document.hidden||starMap.isOpen()){previous=performance.now();held.clear();walk=0;return;}
         try{

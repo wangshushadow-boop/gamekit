@@ -2,6 +2,7 @@ extends Node3D
 
 const WorldView=preload("res://world_view.gd")
 const HUD=preload("res://hud.gd")
+const COMMANDS={"interact":1,"plant":2,"jump":4}
 var save_path:="user://nautilus.yaml"
 const MOTION={
 	"walk_forward":[KEY_W,KEY_UP], "walk_back":[KEY_S,KEY_DOWN],
@@ -63,9 +64,12 @@ func enter_world()->void:
 	refresh(true)
 	hud.feedback.hide()
 
-func release_input()->void:
+func release_mouse()->void:
 	capture=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+
+func release_input()->void:
+	release_mouse()
 	pending.clear()
 	if ready_to_play: game.pause_input()
 
@@ -75,12 +79,24 @@ func _notification(what:int)->void:
 		save_game()
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and ready_to_play: save_game()
 
+func allows_world_input()->bool:
+	return not hud.panel.visible or hud.tabs.current_tab==0
+
 func _input(event:InputEvent)->void:
-	# 优先处理 Esc，背包内有控件焦点时也能返回游戏。
-	if ready_to_play and event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE:
-		hud.panel.hide()
-		release_input()
+	if not ready_to_play or not event is InputEventKey:return
+	if event.physical_keycode==KEY_ESCAPE and event.pressed and not event.echo:
+		if not capture: hud.panel.hide()
+		release_mouse()
 		get_viewport().set_input_as_handled()
+		return
+	if not allows_world_input():return
+	# 先分发角色按键，避免空格或方向键同时激活背包里有焦点的按钮。
+	for action in MOTION:
+		if not event.is_action(action):continue
+		if event.pressed and not event.echo and COMMANDS.has(action):
+			pending.append(COMMANDS[action])
+		get_viewport().set_input_as_handled()
+		return
 
 func _unhandled_input(event:InputEvent)->void:
 	if not ready_to_play:return
@@ -88,22 +104,20 @@ func _unhandled_input(event:InputEvent)->void:
 		var key:int=event.physical_keycode
 		var panels:={KEY_B:0,KEY_TAB:0,KEY_H:1,KEY_T:2,KEY_M:3}
 		if panels.has(key):
-			release_input()
+			if panels[key]==0: release_mouse()
+			else: release_input()
 			hud.show_tab(panels[key])
 			if hud.panel.visible:
 				hud.bag.draw_inventory(game.inventory())
 				hud.set_planets(game.planets())
 			return
 		if key==KEY_V or key==KEY_HOME:
-			release_input()
-			hud.panel.hide()
+			release_mouse()
+			if hud.tabs.current_tab!=0: hud.panel.hide()
 			if key==KEY_V:view.overview()
 			else:view.wanted=WorldView.HOME_DISTANCE
 			return
-		if not hud.panel.visible:
-			for action in {"interact":1,"plant":2,"jump":4}:
-				if event.is_action_pressed(action): pending.append({"interact":1,"plant":2,"jump":4}[action])
-	if hud.panel.visible:return
+	if not allows_world_input():return
 	if event is InputEventMouseMotion and capture:view.rotate_view(event.relative)
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
@@ -127,8 +141,7 @@ func _physics_process(delta:float)->void:
 	var walk:=0
 	var steer:=0
 	var flags:=0
-	# 鼠标捕获只控制环视；关闭面板后，键盘可立即操作角色。
-	if get_window().has_focus() and not hud.panel.visible:
+	if get_window().has_focus() and allows_world_input():
 		walk=int(Input.is_action_pressed("walk_forward"))-int(Input.is_action_pressed("walk_back"))
 		steer=int(Input.is_action_pressed("steer_right"))-int(Input.is_action_pressed("steer_left"))
 		flags=int(Input.is_action_pressed("sprint")) | (int(Input.is_action_pressed("crouch"))<<1) | (int(Input.is_action_pressed("guard") or (capture and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)))<<2)

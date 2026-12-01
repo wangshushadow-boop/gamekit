@@ -63,6 +63,7 @@ func _ready()->void:
 		var tint:=Color.WHITE if i in [1,5] else NautilusTheme.GREEN
 		attributes.append(NautilusTheme.metric(grid,symbols[i],names[i],tint))
 	root.add_child(panel)
+	panel.mouse_force_pass_scroll_events=false
 	panel.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
 	panel.offset_left=-464
 	panel.offset_right=-16
