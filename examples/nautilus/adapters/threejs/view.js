@@ -1,5 +1,11 @@
 import * as T from '../vendor/three.module.js';
-import {place} from './sphere.js';
+// 仅用于无业务状态的装饰物分布；真实角色/障碍位置来自 C++ 快照。
+function decorativePoint(x,z,radius){
+    const length=Math.hypot(x,z);
+    if(!length)return [0,1,0];
+    const arc=length/radius;
+    return [x/length*Math.sin(arc),Math.cos(arc),z/length*Math.sin(arc)];
+}
 
 const vec=a=>new T.Vector3(...a);
 const materials=new Map();
@@ -52,7 +58,7 @@ function figure(kind){
 function bindCameraInput(canvas) {
     const orbit={yaw:0,pitch:Math.atan2(4.4,8.9),distance:Math.hypot(4.4,8.9)};
     let drag=null;
-    let rotating=false;
+    let rotating=false,lastX=0,lastY=0;
     function rotate(dx,dy){
         orbit.yaw-=dx*.006;
         orbit.pitch=T.MathUtils.clamp(orbit.pitch+dy*.005,.12,1.35);
@@ -64,10 +70,15 @@ function bindCameraInput(canvas) {
     // 锁定鼠标后读取相对位移，连续水平旋转时不会碰到屏幕边缘。
     canvas.addEventListener('mousedown',e=>{
         if(e.button!==2)return;
-        rotating=true;
-        canvas.requestPointerLock?.()?.catch(()=>{}); // 浏览器拒绝锁定时仍支持普通拖动。
+        rotating=true;lastX=e.clientX;lastY=e.clientY;
+        try {canvas.requestPointerLock?.()?.catch(()=>{});} catch {} // 浏览器拒绝锁定时仍支持普通拖动。
     });
-    window.addEventListener('mousemove',e=>{if(rotating)rotate(e.movementX,e.movementY);});
+    window.addEventListener('mousemove',e=>{
+        if(!rotating)return;
+        if(document.pointerLockElement===canvas)rotate(e.movementX,e.movementY);
+        else rotate(e.clientX-lastX,e.clientY-lastY);
+        lastX=e.clientX;lastY=e.clientY;
+    });
     window.addEventListener('mouseup',e=>{if(e.button===2)stopMouse();});
     window.addEventListener('blur',stopMouse);
     document.addEventListener('pointerlockchange',()=>{
@@ -102,7 +113,7 @@ export function createView(canvas,island) {
     const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.08,220);
-    const R=island.config.radius;
+    const R=island.radius;
     scene.add(new T.HemisphereLight(0xfff5de,0xffdcab,2.3));
     const sun=new T.DirectionalLight(0xffe4ab,2.2);
     scene.add(sun);
@@ -114,8 +125,8 @@ export function createView(canvas,island) {
         orient(g,p,tangent.toArray(),R-.025);
         return g;
     }
-    function house(x,z){
-        const g=anchored(place(x,z,R).p);
+    function house(p){
+        const g=anchored(p);
         g.rotateY(Math.PI);
         oval(g,0xc9b88b,0,.03,0,2.1,.15,1.85);
         part(g,cube,0xffe1ad,[0,1.05,0],[2.35,2,1.85]);
@@ -130,9 +141,9 @@ export function createView(canvas,island) {
             part(g,cube,0x987655,[x,.96,-1.05],[.64,.09,.26]);
         }
     }
-    house(-3,-2);
+    house(island.home);
     for(let i=0;i<6;i++){
-        const tile=anchored(place(-2.8+i*.48,-.7+i*.17,R).p);
+        const tile=anchored(decorativePoint(-2.8+i*.48,-.7+i*.17,R));
         oval(tile,0xd9c7a0,0,.035,0,.34,.07,.25);
     }
     // 远景天体没有碰撞或业务状态，跟随视点保持在天空中。
@@ -164,7 +175,7 @@ export function createView(canvas,island) {
     }));
     const sight=new T.Ray(),intersection=new T.Vector3();
     for(let i=0;i<55;i++){
-        const g=anchored(place(Math.sin(i*17)*((i%12)+2),Math.cos(i*12)*((i%14)+2),R).p);
+        const g=anchored(decorativePoint(Math.sin(i*17)*((i%12)+2),Math.cos(i*12)*((i%14)+2),R));
         oval(g,0x749b57,0,.1,0,.035,.12,.035);
         oval(g,i%2?0xffede0:0xffc563,0,.23,0,.11,.065,.11);
     }
@@ -174,7 +185,7 @@ export function createView(canvas,island) {
     const previousUp=vec(island.player.p);
     const viewForward=vec(island.player.f);
     const surfaceRotation=new T.Quaternion();
-    return function draw(dt,time,moving){
+    return function draw(island,dt,time,moving){
         const width=canvas.clientWidth,height=canvas.clientHeight;
         if(canvas.width!==Math.floor(width*renderer.getPixelRatio()) || canvas.height!==Math.floor(height*renderer.getPixelRatio())){
             renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();
@@ -197,7 +208,7 @@ export function createView(canvas,island) {
                 g.translateY(island.height+bob);
                 g.scale.y=island.stance==='crouch'?.62:guarding?.88:1;
                 if(sprinting)g.rotateX(-.15);
-                const cycle=island.config.tool_windup+island.config.tool_recovery;
+                const cycle=island.swing_duration;
                 g.tool.rotation.x=-.3-1.6*Math.sin(island.swing/cycle*Math.PI);
                 g.tool.rotation.z=guarding?1.15:0;
             }else{

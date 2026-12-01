@@ -71,3 +71,7 @@ ctest --preset dev
 - [AI / Codex 工作规则](AGENTS.md)
 
 不预先选择开源许可证；待仓库所有者确定后再添加 LICENSE。第三方资源需记录来源及授权。
+
+## 游戏级跨引擎示例
+
+[Nautilus 螺屿](examples/nautilus/README.md)：纯 C++ 游戏核心直接组合四个模块，Three.js 仅为引擎适配。构建后访问 http://localhost:8080/nautilus/ 。

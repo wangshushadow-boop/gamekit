@@ -1,24 +1,45 @@
 # Nautilus · 螺屿
 
-单人第三人称小星球游戏。Windows 双击 `scripts/run_nautilus.cmd`；网页构建复用 Ubuntu-24.04 WSL、Emscripten 和 Three.js。首次安装按仓库的 `scripts/setup.sh --web` 配置，并确保 WSL 的 Python 3 可导入 yaml。Linux 可执行 `bash scripts/build.sh web`、`bash scripts/run_web.sh`，访问 `/nautilus/`。
+单人第三人称小星球游戏。Windows 双击 `scripts/run_nautilus.cmd`（Ubuntu-24.04 WSL）；Linux 在仓库根目录执行：
 
-## 试玩路线
+```bash
+./scripts/build.sh all
+./scripts/run_web.sh
+```
 
-在游戏画面上按住鼠标右键拖动即可环视：左右旋转，上下调整俯仰。滚轮拉近或拉远。触屏支持单指拖动环视。
+访问 http://localhost:8080/nautilus/ 。既有存档键 nautilus.island.v1 与 JSON v1 数据字段保持兼容。
 
-- W/S 前进后退，A/D 左右转向，页面下方也有移动按钮。始终沿脚下的球面行走，正常速度约 90 秒绕星一周。
-- 出生点前方按 E 摘浆果。靠近绒耳兔再次按 E 可以喂食。在离现有果丛稍远的地方按 R 种植，游玩 35 秒后结果。兔子会寻找附近成熟的果丛。
-- 鼠标左键挥动工具（空格跳跃），距离和朝向都影响命中。壳角兽受击会压低身体蓄力，再沿原方向冲撞；侧身走开可以躲避，引到石头旁会令它短暂眩晕。两只壳角兽相遇也会争食。
-- 玩家生命耗尽回家，动物落败归巢休养。动作和互动分键，喂食不会触发挥击。
+## 试玩
 
-## 状态和模块边界
+- W/S 前进后退，A/D 转向；Shift 冲刺、Ctrl 蹲下、空格跳跃、G 防御。
+- 鼠标右键拖动环视，滚轮缩放，触屏单指拖动；左键或按钮挥工具。
+- E 采浆果/喂兔，R 种植，35 秒后成熟。壳角兽受击蓄力冲撞，玩家可侧身躲避、跳跃或正面防御。动物落败休养，玩家生命耗尽重生，工具 ID 保留。
 
-`sphere.js` 维护单位球面位置、切向朝向和大圆移动。`island.js` 持有具体游戏的球面位姿、动物行为、作物和互动规则；`gamekit.js` 通过既有 C API 管理 Character 生命与属性、Inventory 浆果和工具、Equipment 主手工具加成，Combat 负责纯数值命中和伤害。球面位置及切向朝向仍由业务层管理，避免将完整球面位姿强行压缩为 Character 的 XYZ + yaw。角色死亡后使用既有销毁/创建接口重生，工具通过独立一槽工具袋卸下、再穿戴，保留原物品 ID。`view.js` 创建原创几何模型和跟随镜头。`main.js` 负责输入、游戏循环与接口装配，`clock.js` 以 20ms 固定步长推进游戏逻辑，独立 10ms 定时器累积经过时间，每次最多补算 10 步；RAF 只读取状态并渲染。后台暂停，长时间卡顿最多追赶 200ms，超额积压丢弃；不保证浏览器定时器完全实时。玩法模块不引用 DOM、Three.js 或其他模块的私有数据。
+## 架构
 
-`world.yaml` 是星球参数的源文件，构建时使用 Python/PyYAML 转换。角色、物品、装备定义位于 `templates/`；战斗继续使用 Combat 的近战 YAML 规则。生命、攻击与基础移速从角色/装备模板读取，不在 world.yaml 重复定义。浆果背包有 64 槽和 64kg 上限（每堆 100、每个 10g）。调整数值后重新运行启动脚本。
+```text
+adapters/threejs/     输入、C ABI 编解码、Three.js 表现、localStorage
+include/nautilus/     游戏公共 C API 与原生 C++ 接口
+src/                 球面运动、游戏规则、固定步长、YAML 加载、存档恢复
+templates/           Character / Inventory / Equipment YAML
+world.yaml           游戏配置
+tests/               无渲染原生测试
+```
 
-`save.js` 将玩家位置朝向、生命、浆果、亲密度、果丛位置和剩余成熟时间保存至当前浏览器的 localStorage。互动后立即保存，移动中定期保存。存档保持原 v1 格式，角色/物品实例 ID 不持久化，恢复时通过模块公开接口重建。超容量旧存档拒绝加载且不覆盖原文件。动物重进时重新出现，作物在游玩期间生长。Windows 入口固定在 127.0.0.1:8081，使重启后仍可读取原存档。不同浏览器或地址各自维护一个家园。
+游戏 C++ 直接链接 Game Kit 四模块，不改变它们的接口。Character 拥有生命与攻击/防御等属性；Inventory 拥有浆果与工具实例；Equipment 提供工具加成；Combat 返回命中和伤害。球面位置及切向朝向仍由游戏核心持有。引擎只调用 Nautilus C API，不需要分别调用四模块。原生动态库 `nautilus_api`、静态库 `nautilus_core`、浏览器 `nautilus/nautilus.wasm` 共用实现。
+
+时间由引擎传入实际经过毫秒；C++ 内部 20ms 固定步长，最多补算 10 步。浏览器 timer 推进模拟，RAF 只读取最近快照，不执行游戏规则；后台暂停。不引入新线程。存档校验及恢复由 C++ 完成，平台只负责 JSON 编码与存储。旧存档超容量或果丛超过 4096 时拒绝加载且不覆盖原存档。
+
+## 接入其他引擎
+
+见 [接口设计](docs/design.md) 及 [nautilus_api.h](include/nautilus/nautilus_api.h)。原生构建后，数据目录 `build/dev/examples/nautilus/data` 包含 world.yaml、templates/、combat.yaml，传给 nautilus_create；WASM 内嵌同一组 YAML。Unity 可使用 P/Invoke，Unreal 可直接链接 C++ 或 C ABI，Godot 可写 GDExtension。其他引擎未实际验证。
 
 ## 验证
 
-启动本地服务后运行 `node examples/nautilus/browser-smoke.cjs <已安装 Playwright 的目录> http://127.0.0.1:8081/nautilus/`。浏览器测试使用独立临时配置，覆盖启动、普通鼠标拖动回退（无头测试关闭 Pointer Lock）、交互、种植读档、球面移动、喂食、冲撞、固定步长追赶、模块真实属性/物品归属和死亡重生。真实设备的 Pointer Lock 仍需人工验证。当前版本为本地单人，好友星球拜访留在后续版本。
+```bash
+ctest --preset dev -R nautilus
+node examples/nautilus/wasm-smoke.cjs build/web/site
+node examples/nautilus/browser-smoke.cjs build/web/deps
+```
+
+浏览器测试需先启动 8080 端口服务并安装 Playwright/Chromium。原生测试覆盖游戏玩法、固定步、模块联动、死亡重生与存档失败不改变会话；WASM 测试覆盖真实 C ABI。浏览器测试验证启动、镜头普通拖动、缩放、采摘种植、读档及移动；真实 Pointer Lock 仍需人工验证。当前未加入跨引擎专用适配、联网或渲染插值。

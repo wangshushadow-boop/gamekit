@@ -1,0 +1,67 @@
+import {createView} from './view.js';
+import './nautilus-client.js';
+
+async function start(){
+    const game=new NautilusClient(await createNautilusModule(),crypto.getRandomValues(new Uint32Array(1))[0]);
+    const key='nautilus.island.v1';
+    const canvas=document.querySelector('canvas'),stats=document.querySelector('#stats'),message=document.querySelector('#message');
+    let writable=true,warning='';
+    try{const raw=localStorage.getItem(key);if(raw)game.restore(JSON.parse(raw));}
+    catch{writable=false;warning='存档读取失败，本次游玩不会覆盖原存档。';}
+    let state=game.snapshot();
+    const draw=createView(canvas,state);
+    function store(){
+        if(writable)try{localStorage.setItem(key,JSON.stringify(game.save()));}
+        catch{writable=false;warning='浏览器未能保存本次进度。';}
+    }
+    const held=new Set();
+    const heldKeys=new Set(['w','a','s','d','shift','control','g']);
+    const actions={e:'interact',r:'plant',' ':'jump'},codes={interact:1,plant:2,attack:3,jump:4};
+    let dirty=false,walk=0;
+    function input(action=0){
+        walk=Number(held.has('w'))-Number(held.has('s'));
+        const steer=Number(held.has('d'))-Number(held.has('a'));
+        const flags=Number(held.has('shift'))+2*Number(held.has('control'))+4*Number(held.has('g'));
+        game.input(walk,steer,flags,action);
+    }
+    function act(action){try{input(codes[action]);dirty=true;}catch(e){warning=e.message;}}
+    for(const action of Object.keys(codes))document.getElementById(action).onclick=()=>act(action);
+    canvas.addEventListener('mousedown',e=>{if(e.button===0&&!held.has('g'))act('attack');e.preventDefault();});
+    window.addEventListener('keydown',e=>{
+        const key=e.key.toLowerCase();
+        if(e.metaKey||e.altKey)return;
+        if(heldKeys.has(key)){e.preventDefault();held.add(key);}
+        if(actions[key]){e.preventDefault();if(!e.repeat)act(actions[key]);}
+    });
+    window.addEventListener('keyup',e=>held.delete(e.key.toLowerCase()));
+    window.addEventListener('blur',()=>held.clear());
+    for(const button of document.querySelectorAll('[data-key]')){
+        button.onpointerdown=e=>{button.setPointerCapture(e.pointerId);held.add(button.dataset.key);};
+        button.onlostpointercapture=()=>held.delete(button.dataset.key);
+    }
+    window.addEventListener('pagehide',store);
+    let previous=performance.now(),lastSave=previous,previousRender=previous;
+    document.addEventListener('visibilitychange',()=>{
+        previous=performance.now();game.pause();held.clear();dirty=false;walk=0;
+        if(document.hidden)store();
+    });
+    // 平台只提供实际经过时间；固定步、补算、输入队列和游戏更新均属于 C++。
+    const timer=setInterval(()=>{
+        if(document.hidden)return;
+        try{
+            const now=performance.now(),elapsed=now-previous;previous=now;
+            input();
+            if(game.update(elapsed)>0){state=game.snapshot();if(dirty){store();dirty=false;}}
+            if(now-lastSave>3000){store();lastSave=now;}
+        }catch(e){clearInterval(timer);warning='模拟停止 · '+e.message;}
+    },10);
+    function frame(now){
+        const dt=Math.min((now-previousRender)/1000,.06);previousRender=now;
+        draw(state,dt,now/1000,walk);
+        stats.textContent='生命 '+state.player.hp+'　浆果 '+state.berries+'　亲密 '+state.friendship;
+        message.textContent=warning||state.message;
+        requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+}
+start().catch(e=>{document.querySelector('#message').textContent='着陆失败 · '+e.message;});

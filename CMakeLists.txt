@@ -14,3 +14,5 @@ add_subdirectory(modules/equipment)
 add_subdirectory(modules/combat)
 add_subdirectory(modules/ai)
 add_subdirectory(modules/economy)
+
+add_subdirectory(examples/nautilus)

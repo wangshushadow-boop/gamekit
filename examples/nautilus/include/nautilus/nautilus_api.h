@@ -1,0 +1,62 @@
+#ifndef NAUTILUS_API_H
+#define NAUTILUS_API_H
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+typedef struct nautilus_context nautilus_context;
+typedef int32_t nautilus_error;
+enum { NAUTILUS_OK=0, NAUTILUS_INVALID_ARGUMENT=1, NAUTILUS_BUFFER_TOO_SMALL=2,
+       NAUTILUS_CONFIG_ERROR=3, NAUTILUS_INVALID_SAVE=4, NAUTILUS_QUEUE_FULL=5, NAUTILUS_INTERNAL_ERROR=6 };
+enum { NAUTILUS_PLAYER=0, NAUTILUS_RABBIT=1, NAUTILUS_BEAST=2 };
+enum { NAUTILUS_IDLE=0, NAUTILUS_WINDUP=1, NAUTILUS_CHARGE=2, NAUTILUS_RECOVER=3, NAUTILUS_STUNNED=4, NAUTILUS_FLEE=5, NAUTILUS_REST=6 };
+enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3 };
+enum { NAUTILUS_INPUT_SPRINT=1, NAUTILUS_INPUT_CROUCH=2, NAUTILUS_INPUT_GUARD=4 };
+enum { NAUTILUS_ACTION_NONE=0, NAUTILUS_INTERACT=1, NAUTILUS_PLANT=2, NAUTILUS_ATTACK=3, NAUTILUS_JUMP=4 };
+enum { NAUTILUS_WELCOME=0, NAUTILUS_FED=1, NAUTILUS_NO_FRUIT=2, NAUTILUS_BAG_FULL=3,
+       NAUTILUS_COLLECTED=4, NAUTILUS_NEED_BERRY=5, NAUTILUS_TOO_CLOSE=6, NAUTILUS_PLANTED=7,
+       NAUTILUS_RESPAWN=8, NAUTILUS_ANIMAL_REST=9, NAUTILUS_BLOCKED=10, NAUTILUS_HURT=11,
+       NAUTILUS_RABBIT_FLEE=12, NAUTILUS_BEAST_WINDUP=13, NAUTILUS_SWING=14, NAUTILUS_MISS=15,
+       NAUTILUS_GARDEN_FULL=16 };
+typedef struct nautilus_vec3 { double x,y,z; } nautilus_vec3;
+typedef struct nautilus_actor {
+    nautilus_vec3 p,f; /* 单位法向、切向朝向 */
+    uint64_t id;
+    float hp,max_health,attack;
+    uint32_t kind,mode,reserved;
+} nautilus_actor;
+typedef struct nautilus_bush { nautilus_vec3 p; double ready; } nautilus_bush;
+typedef struct nautilus_snapshot {
+    nautilus_actor actors[4]; /* 玩家、兔、两只壳角兽 */
+    nautilus_vec3 rock,home;
+    double radius,height,swing,swing_duration;
+    uint64_t tick,friendship;
+    uint32_t berries,stance,message,bush_count;
+} nautilus_snapshot;
+typedef struct nautilus_save_header {
+    nautilus_vec3 p,f;
+    double hp;
+    uint64_t friendship;
+    uint32_t version,berries,bush_count,reserved;
+} nautilus_save_header;
+typedef struct nautilus_event { uint64_t tick; uint32_t message,reserved; } nautilus_event;
+
+/* root 包含 world.yaml、templates/ 与 combat.yaml。seed 为会话随机种子。 */
+nautilus_error nautilus_create(const char* root,uint32_t seed,nautilus_context** out);
+void nautilus_destroy(nautilus_context* context);
+/* 连续输入 walk/steer ∈ {-1,0,1}，单次动作按提交顺序排队。 */
+nautilus_error nautilus_submit_input(nautilus_context* context,int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
+/* 外部提供实际经过毫秒；内部 20ms 固定步，最多补算 10 步。 */
+nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);
+nautilus_error nautilus_pause(nautilus_context* context);
+nautilus_error nautilus_get_snapshot(const nautilus_context* context,nautilus_snapshot* out);
+/* 调用方先读 snapshot.bush_count，再提供足够的缓冲区；调用必须串行。 */
+nautilus_error nautilus_get_bushes(const nautilus_context* context,nautilus_bush* out,uint32_t capacity);
+nautilus_error nautilus_read_events(nautilus_context* context,nautilus_event* out,uint32_t capacity,uint32_t* written);
+nautilus_error nautilus_save(const nautilus_context* context,nautilus_save_header* out,nautilus_bush* bushes,uint32_t capacity);
+/* 验证后重建会话，失败不修改原世界。存档格式 v1，平台自行编码 JSON/文件。 */
+nautilus_error nautilus_restore(nautilus_context* context,const nautilus_save_header* save,const nautilus_bush* bushes,uint32_t count);
+#ifdef __cplusplus
+}
+#endif
+#endif

@@ -87,12 +87,6 @@ target_link_options(equipment PRIVATE
     "SHELL:--embed-file \"${EQUIPMENT_DIR}/templates/example.yaml@/equipment/example.yaml\""
     "SHELL:--embed-file \"${EQUIPMENT_DIR}/templates/steel_sword.yaml@/equipment/steel_sword.yaml\""
     "SHELL:--embed-file \"${EQUIPMENT_DIR}/templates/iron_helmet.yaml@/equipment/iron_helmet.yaml\""
-    "SHELL:--embed-file \"${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus/templates/character/player.yaml@/nautilus/character/player.yaml\""
-    "SHELL:--embed-file \"${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus/templates/character/rabbit.yaml@/nautilus/character/rabbit.yaml\""
-    "SHELL:--embed-file \"${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus/templates/character/beast.yaml@/nautilus/character/beast.yaml\""
-    "SHELL:--embed-file \"${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus/templates/inventory/berry.yaml@/nautilus/inventory/berry.yaml\""
-    "SHELL:--embed-file \"${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus/templates/inventory/tool.yaml@/nautilus/inventory/tool.yaml\""
-    "SHELL:--embed-file \"${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus/templates/equipment/tool.yaml@/nautilus/equipment/tool.yaml\""
 )
 foreach(file equipment.html equipment-client.js equipment-page.js demo.html demo-page.js)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${CMAKE_BINARY_DIR}/site/${file}" COPYONLY)
@@ -114,13 +108,32 @@ target_link_options(combat PRIVATE
 )
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/combat-client.js" "${CMAKE_BINARY_DIR}/site/combat-client.js" COPYONLY)
 
-# 小游戏只消费已导出的接口，核心模块无需知道网页或游戏的存在。
+# 独立游戏业务 WASM：直接链接 Game Kit C++ 核心，只有游戏级 C API 导出。
 set(NAUTILUS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus")
-foreach(file index.html style.css main.js sphere.js view.js island.js save.js gamekit.js clock.js)
-    configure_file("${NAUTILUS_DIR}/${file}" "${CMAKE_BINARY_DIR}/site/nautilus/${file}" COPYONLY)
+add_executable(nautilus
+    "${NAUTILUS_DIR}/src/nautilus_game.cpp" "${NAUTILUS_DIR}/src/sphere.cpp"
+    "${NAUTILUS_DIR}/src/config.cpp" "${NAUTILUS_DIR}/src/simulation_clock.cpp"
+    "${NAUTILUS_DIR}/src/save.cpp" "${NAUTILUS_DIR}/src/nautilus_api.cpp"
+    "${CHARACTER_DIR}/src/character_manager.cpp" "${CHARACTER_DIR}/src/template_loader.cpp"
+    "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp"
+    "${EQUIPMENT_DIR}/src/equipment_manager.cpp" "${EQUIPMENT_DIR}/src/template_loader.cpp"
+    "${COMBAT_DIR}/src/combat_calculator.cpp" "${COMBAT_DIR}/src/template_loader.cpp"
+)
+target_include_directories(nautilus PRIVATE "${NAUTILUS_DIR}/include" "${CHARACTER_DIR}/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include" "${COMBAT_DIR}/include")
+target_link_libraries(nautilus PRIVATE yaml-cpp::yaml-cpp)
+set_target_properties(nautilus PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/site/nautilus")
+target_link_options(nautilus PRIVATE
+    --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createNautilusModule"
+    "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
+    "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
+    "-sEXPORTED_FUNCTIONS=['_nautilus_create','_nautilus_destroy','_nautilus_submit_input','_nautilus_update','_nautilus_pause','_nautilus_get_snapshot','_nautilus_get_bushes','_nautilus_read_events','_nautilus_save','_nautilus_restore','_malloc','_free']"
+    "SHELL:--embed-file \"${NAUTILUS_DIR}/world.yaml@/nautilus/world.yaml\""
+    "SHELL:--embed-file \"${NAUTILUS_DIR}/templates@/nautilus/templates\""
+    "SHELL:--embed-file \"${COMBAT_DIR}/templates/example.yaml@/nautilus/combat.yaml\""
+)
+# 模板变更时重新链接嵌入资源。
+file(GLOB_RECURSE NAUTILUS_TEMPLATES CONFIGURE_DEPENDS "${NAUTILUS_DIR}/templates/*.yaml")
+set_property(TARGET nautilus APPEND PROPERTY LINK_DEPENDS "${NAUTILUS_DIR}/world.yaml;${COMBAT_DIR}/templates/example.yaml;${NAUTILUS_TEMPLATES}")
+foreach(file index.html style.css main.js view.js nautilus-client.js)
+    configure_file("${NAUTILUS_DIR}/adapters/threejs/${file}" "${CMAKE_BINARY_DIR}/site/nautilus/${file}" COPYONLY)
 endforeach()
-find_program(PYTHON3 python3 REQUIRED)
-add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/site/nautilus/world.json"
-    COMMAND "${PYTHON3}" "${NAUTILUS_DIR}/export_config.py" "${NAUTILUS_DIR}/world.yaml" "${CMAKE_BINARY_DIR}/site/nautilus/world.json"
-    DEPENDS "${NAUTILUS_DIR}/world.yaml" "${NAUTILUS_DIR}/export_config.py" VERBATIM)
-add_custom_target(nautilus_config ALL DEPENDS "${CMAKE_BINARY_DIR}/site/nautilus/world.json")

@@ -1,0 +1,69 @@
+#include "nautilus/nautilus_game.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <memory>
+#include <new>
+struct nautilus_context {
+    std::filesystem::path root;
+    uint32_t seed;
+    std::unique_ptr<nautilus::Game> game;
+};
+static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && offsetof(nautilus_actor,kind)==68);
+static_assert(sizeof(nautilus_snapshot)==432 && offsetof(nautilus_snapshot,radius)==368 && offsetof(nautilus_snapshot,tick)==400 && offsetof(nautilus_snapshot,bush_count)==428);
+static_assert(sizeof(nautilus_save_header)==80 && offsetof(nautilus_save_header,friendship)==56);
+static_assert(sizeof(nautilus_bush)==32 && sizeof(nautilus_event)==16);
+namespace {
+template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return NAUTILUS_INTERNAL_ERROR;}}
+}
+extern "C" {
+nautilus_error nautilus_create(const char* root,uint32_t seed,nautilus_context** out){
+    if(!root||!*root||!out)return NAUTILUS_INVALID_ARGUMENT;
+    try{
+        auto path=std::filesystem::u8path(root);
+        auto c=std::make_unique<nautilus_context>();
+        c->root=path;c->seed=seed;c->game=std::make_unique<nautilus::Game>(path,seed);
+        *out=c.release();return NAUTILUS_OK;
+    }catch(const std::bad_alloc&){return NAUTILUS_INTERNAL_ERROR;}catch(...){return NAUTILUS_CONFIG_ERROR;}
+}
+void nautilus_destroy(nautilus_context* c){delete c;}
+nautilus_error nautilus_submit_input(nautilus_context* c,int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->game->submit_input(walk,steer,flags,action);});
+}
+nautilus_error nautilus_update(nautilus_context* c,double elapsed_ms,uint32_t* steps){
+    if(!c||!steps||!std::isfinite(elapsed_ms)||elapsed_ms<0)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{*steps=c->game->update(elapsed_ms);return NAUTILUS_OK;});
+}
+nautilus_error nautilus_pause(nautilus_context* c){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{c->game->pause();return NAUTILUS_OK;});
+}
+nautilus_error nautilus_get_snapshot(const nautilus_context* c,nautilus_snapshot* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{*out=c->game->snapshot();return NAUTILUS_OK;});
+}
+nautilus_error nautilus_get_bushes(const nautilus_context* c,nautilus_bush* out,uint32_t capacity){
+    if(!c||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{const auto b=c->game->bushes();if(b.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
+        if(!b.empty())std::copy(b.begin(),b.end(),out);return NAUTILUS_OK;});
+}
+nautilus_error nautilus_read_events(nautilus_context* c,nautilus_event* out,uint32_t capacity,uint32_t* written){
+    if(!c||!written||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{*written=capacity?c->game->read_events({out,capacity}):0;return NAUTILUS_OK;});
+}
+nautilus_error nautilus_save(const nautilus_context* c,nautilus_save_header* out,nautilus_bush* bushes,uint32_t capacity){
+    if(!c||!out||(capacity&&!bushes))return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{const auto b=c->game->bushes();if(b.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
+        const auto s=c->game->save();if(!b.empty())std::copy(b.begin(),b.end(),bushes);*out=s;return NAUTILUS_OK;});
+}
+nautilus_error nautilus_restore(nautilus_context* c,const nautilus_save_header* s,const nautilus_bush* b,uint32_t count){
+    if(!c||!s||!b||!count)return NAUTILUS_INVALID_ARGUMENT;
+    if(count>4096||s->bush_count!=count)return NAUTILUS_INVALID_SAVE;
+    return guard([&]{
+        auto next=std::make_unique<nautilus::Game>(c->root,c->seed);
+        if(!next->restore_initial(*s,{b,count}))return NAUTILUS_INVALID_SAVE;
+        c->game=std::move(next);return NAUTILUS_OK;
+    });
+}
+}

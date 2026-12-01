@@ -1,0 +1,87 @@
+#pragma once
+#include "nautilus_api.h"
+#include "sphere.hpp"
+#include "gamekit/character/character_manager.hpp"
+#include "gamekit/inventory/inventory_manager.hpp"
+#include "gamekit/equipment/equipment_manager.hpp"
+#include "gamekit/combat/combat_calculator.hpp"
+#include <array>
+#include <deque>
+#include <filesystem>
+#include <random>
+#include <span>
+#include <vector>
+
+namespace nautilus {
+struct Config {
+    uint32_t schema_version=1;
+    double radius,sprint_speed,crouch_speed,jump_speed,gravity,charge_height,guard_damage_factor,turn_speed,
+        reach,regrow,rest,tool_windup,tool_recovery,windup,charge_speed;
+    uint32_t bag_slots;
+    uint64_t bag_weight_g,tool_bag_weight_g;
+};
+Config load_config(const std::filesystem::path& path);
+class SimulationClock {
+public:
+    uint32_t accumulate(double elapsed_ms) noexcept;
+    void reset() noexcept {accumulator_=0;}
+private:
+    double accumulator_=0;
+};
+class Game {
+public:
+    Game(const std::filesystem::path& root,uint32_t seed);
+    Game(const Game&)=delete;
+    Game& operator=(const Game&)=delete;
+    nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
+    uint32_t update(double elapsed_ms);
+    void pause();
+    nautilus_snapshot snapshot() const;
+    std::vector<nautilus_bush> bushes() const {return bushes_;}
+    uint32_t read_events(std::span<nautilus_event> out);
+    nautilus_save_header save() const;
+    // 仅用于刚构造的候选会话；C API 在恢复成功后才交换整个世界。
+    bool restore_initial(const nautilus_save_header& save,std::span<const nautilus_bush> bushes);
+private:
+    struct Actor {
+        Pose pose,nest;
+        uint64_t id=0;
+        uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
+        double timer=0;
+        size_t target=0;
+    };
+    uint64_t create_actor(uint32_t kind);
+    void respawn(size_t actor);
+    uint32_t berries() const;
+    bool add_berry(uint32_t quantity=1);
+    bool take_berry();
+    void say(uint32_t message);
+    double distance(Vec3 a,Vec3 b) const {return angular(a,b)*config_.radius;}
+    float roll();
+    void interact();
+    void plant();
+    void attack();
+    void jump();
+    bool hit(size_t from,size_t to);
+    void prepare(size_t beast,size_t target);
+    void strike();
+    void step(double dt);
+    void update_animal(size_t index,double dt);
+    Config config_;
+    gamekit::character::CharacterManager characters_;
+    gamekit::inventory::InventoryManager inventory_;
+    gamekit::equipment::EquipmentManager equipment_{characters_,inventory_};
+    gamekit::combat::Rule rule_{};
+    std::mt19937 rng_;
+    std::array<Actor,4> actors_{};
+    uint64_t bag_=0,tool_bag_=0,tool_=0,tick_=0,friendship_=0;
+    std::vector<nautilus_bush> bushes_;
+    Vec3 rock_,home_;
+    double swing_=0,height_=0,vertical_speed_=0;
+    uint32_t stance_=NAUTILUS_WALK,message_=NAUTILUS_WELCOME,flags_=0;
+    int32_t walk_=0,steer_=0;
+    std::deque<uint32_t> actions_;
+    std::deque<nautilus_event> events_;
+    SimulationClock clock_;
+};
+}
