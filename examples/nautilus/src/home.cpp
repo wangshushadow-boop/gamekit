@@ -13,12 +13,7 @@ const char* building_item(uint32_t kind){return kind==NAUTILUS_BENCH?"nautilus_b
 double footprint(uint32_t kind){return kind==NAUTILUS_BENCH?.65:1.25;}
 bool valid_kind(uint32_t kind){return kind==NAUTILUS_BENCH||kind==NAUTILUS_CABIN;}
 }
-void Game::init_home(){
-    // 固定的初版资源点布局；其位姿由游戏核心提供，渲染器不维护第二份数据。
-    const double x[]={1.7,-1.7,6,-6},z[]={.8,.8,3,3};
-    for(std::size_t i=0;i<resources_.size();++i)
-        resources_[i]={place(x[i],z[i],config_.radius).p,0,i%2?NAUTILUS_STONE:NAUTILUS_WOOD,0};
-}
+void Game::init_home(){init_resources();}
 void Game::update_home(double dt){
     // 游戏时间只随固定模拟步推进，浏览器挂起时不做离线补算。
     day_fraction_=std::fmod(day_fraction_+dt/config_.day_length_s,1.);
@@ -32,7 +27,7 @@ void Game::gather(uint32_t kind){
     }
     if(!best){say(NAUTILUS_RESOURCE_MISSING);return;}
     if(inventory_.add(bag_,kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone",1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
-    best->ready=config_.resource_regrow_s;say(NAUTILUS_GATHERED);
+    best->ready=config_.resource_regrow_s;collection_mask_|=kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;say(NAUTILUS_GATHERED);
 }
 void Game::craft(uint32_t kind){
     if(distance(actors_[0].pose.p,home_)>config_.shop_reach){say(NAUTILUS_SHOP_FAR);return;}
@@ -58,6 +53,7 @@ bool Game::building_blocks(Vec3 p,double margin) const{
 }
 bool Game::can_place(Vec3 p,uint32_t kind) const{
     const auto r=footprint(kind);
+    if(water_at(p))return false;
     if(distance(p,home_)<1.8+r||distance(p,rock_)<1.2+r||distance(p,Pose{}.p)<r+.5)return false;
     for(const auto& node:resources_)if(distance(p,node.p)<.65+r)return false;
     for(const auto& bush:bushes_)if(distance(p,bush.p)<.55+r)return false;
@@ -91,12 +87,12 @@ nautilus_home_state Game::home_state() const{
     nautilus_home_state out{player_id_,planet_id_,day_fraction_,item_count(bag_,"nautilus_wood"),item_count(bag_,"nautilus_stone"),
         item_count(bag_,"nautilus_bench"),item_count(bag_,"nautilus_cabin"),static_cast<uint32_t>(buildings_.size()),
         config_.bench_wood,config_.cabin_wood,config_.cabin_stone,{}};
-    std::copy(resources_.begin(),resources_.end(),out.resources);return out;
+    std::copy_n(resources_.begin(),NAUTILUS_RESOURCE_COUNT,out.resources);return out;
 }
 nautilus_save_v3_header Game::save_v3() const{
     const auto state=home_state();auto base=save_v2();base.base.version=3;
     nautilus_save_v3_header out{base,player_id_,planet_id_,day_fraction_,state.wood,state.stone,state.benches,state.cabins,state.building_count,0,{},next_building_id_};
-    for(std::size_t i=0;i<resources_.size();++i)out.resource_ready[i]=resources_[i].ready;
+    for(std::size_t i=0;i<NAUTILUS_RESOURCE_COUNT;++i)out.resource_ready[i]=resources_[i].ready;
     return out;
 }
 bool Game::restore_home(const nautilus_save_v3_header& s,std::span<const nautilus_building> buildings){
@@ -115,7 +111,7 @@ bool Game::restore_home(const nautilus_save_v3_header& s,std::span<const nautilu
     for(const auto& [name,count]:{std::pair{"nautilus_wood",s.wood},std::pair{"nautilus_stone",s.stone},
         std::pair{"nautilus_bench",s.benches},std::pair{"nautilus_cabin",s.cabins}})
         if(count&&inventory_.add(bag_,name,count)!=E::none)return false;
-    for(std::size_t i=0;i<resources_.size();++i)resources_[i].ready=s.resource_ready[i];
+    for(std::size_t i=0;i<NAUTILUS_RESOURCE_COUNT;++i)resources_[i].ready=s.resource_ready[i];
     day_fraction_=s.day_fraction;next_building_id_=s.next_building_id;return true;
 }
 }

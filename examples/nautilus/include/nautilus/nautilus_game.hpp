@@ -1,6 +1,7 @@
 #pragma once
 #include "nautilus_api.h"
 #include "sphere.hpp"
+#include "planet.hpp"
 #include "gamekit/character/character_manager.hpp"
 #include "gamekit/inventory/inventory_manager.hpp"
 #include "gamekit/equipment/equipment_manager.hpp"
@@ -38,7 +39,7 @@ private:
 };
 class Game {
 public:
-    Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1);
+    Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_LEGACY);
     Game(const Game&)=delete;
     Game& operator=(const Game&)=delete;
     nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
@@ -54,6 +55,11 @@ public:
     nautilus_home_state home_state() const;
     std::span<const nautilus_building> buildings() const noexcept{return buildings_;}
     nautilus_save_v3_header save_v3() const;
+    nautilus_save_v4_header save_v4() const;
+    nautilus_planet_state planet_state() const;
+    std::span<const nautilus_terrain_sample> terrain() const{return planet_.samples();}
+    std::span<const nautilus_resource> resources() const{return resources_;}
+    bool restore_planet(const nautilus_save_v4_header&);
     bool restore_home(const nautilus_save_v3_header&,std::span<const nautilus_building>);
     // 仅用于刚构造的候选会话；C API 在恢复成功后才交换整个世界。
     bool restore_initial(const nautilus_save_header& save,std::span<const nautilus_bush> bushes);
@@ -76,6 +82,10 @@ private:
     void equip_tool();
     void init_home();
     void update_home(double dt);
+    void update_ecology(double dt);
+    void init_resources();
+    bool water_at(Vec3 p) const;
+    uint32_t weather() const noexcept;
     void gather(uint32_t kind);
     void craft(uint32_t kind);
     void place_building(uint32_t kind);
@@ -95,6 +105,7 @@ private:
     void step(double dt);
     void update_animal(size_t index,double dt);
     Config config_;
+    Planet planet_;
     gamekit::character::CharacterManager characters_;
     gamekit::inventory::InventoryManager inventory_;
     gamekit::equipment::EquipmentManager equipment_{characters_,inventory_};
@@ -110,7 +121,9 @@ private:
     Vec3 rock_,home_;
     uint64_t player_id_,planet_id_,next_building_id_=1;
     double day_fraction_=.35;
-    std::array<nautilus_resource,NAUTILUS_RESOURCE_COUNT> resources_{};
+    std::vector<nautilus_resource> resources_;
+    double weather_time_s_=0;
+    uint32_t collection_mask_=0;
     std::vector<nautilus_building> buildings_;
     double swing_=0,height_=0,vertical_speed_=0;
     uint32_t stance_=NAUTILUS_WALK,message_=NAUTILUS_WELCOME,flags_=0;

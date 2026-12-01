@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {terrainView} from './planet-view.js';
 // 仅用于无业务状态的装饰物分布；真实角色/障碍位置来自 C++ 快照。
 function decorativePoint(x,z,radius){
     const length=Math.hypot(x,z);
@@ -108,7 +109,7 @@ function bindCameraInput(canvas) {
     return orbit;
 }
 
-export function createView(canvas,island) {
+export function createView(canvas,island,terrain) {
     const orbit=bindCameraInput(canvas);
     const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -118,12 +119,16 @@ export function createView(canvas,island) {
     const skyDay=new T.Color(0xa8d5ce),skyNight=new T.Color(0x20304c),sky=new T.Color();
     const sun=new T.DirectionalLight(0xffe4ab,2.2);
     scene.add(sun);
-    const ground=oval(scene,0xa9cc78,0,0,0,R,R,R);
-    ground.geometry=new T.SphereGeometry(1,100,80);
+    const terrainModel=terrainView(terrain,R,island.planet.style);scene.add(terrainModel.mesh);
+    const surfaceRadius=p=>R+terrainModel.sample(p).height;
+    const style=island.planet.style;
+    const treeColor=style===3?0xa8af68:style===4?0x7f9fa5:0x699f71;
+    const treeAccent=style===3?0xc0c580:style===4?0xe4f2f4:0x8bb479;
+    const rockColor=style===3?0xbf936e:style===4?0xaac0d3:0x97a899;
     function anchored(p) {
         const g=new T.Group(); scene.add(g);
         const tangent=vec(p).cross(Math.abs(p[1])>.95?new T.Vector3(1,0,0):new T.Vector3(0,1,0)).normalize();
-        orient(g,p,tangent.toArray(),R-.025);
+        orient(g,p,tangent.toArray(),surfaceRadius(p)-.025);
         return g;
     }
     function house(p){
@@ -154,17 +159,19 @@ export function createView(canvas,island) {
     ring.rotation.x=1.22;ring.rotation.y=.2;
     // 固定分布让地标在重载后保持原位，家门口留出果丛与行走空间。
     for(let i=0;i<290;i++){
-        const y=1-2*(i+.5)/290, a=i*2.399963, w=Math.sqrt(1-y*y);
+        const y=1-2*(i+.5)/290, a=i*2.399963+(island.planet.seed%360)*Math.PI/180, w=Math.sqrt(1-y*y);
         const p=[Math.cos(a)*w,y,Math.sin(a)*w];
         if(y>.966)continue;
+        if(style===3&&i%3!==0)continue;
+        const type=terrainModel.sample(p).surface;if(type===1||type===2)continue;
         const g=anchored(p);
-        if(i%4===0){
-            oval(g,0x97a899,0,.5,0,1.2,.75,.94);
+        if(i%4===0||type===3){
+            oval(g,rockColor,0,.5,0,1.2,.75,.94);
         }else{
             const h=1+(i%5)*.15;
             oval(g,0x96684b,0,h,0,.23,h,.23);
-            oval(g,i%3?0x699f71:0xe5af73,0,2*h,0,1.12,h,1.12);
-            oval(g,0x8bb479,.55,1.85*h,.15,.75,.77,.7);
+            oval(g,i%3?treeColor:treeAccent,0,2*h,0,1.12,h,1.12);
+            oval(g,treeAccent,.55,1.85*h,.15,.75,.77,.7);
         }
     }
     const rock=anchored(island.rock);
@@ -176,7 +183,9 @@ export function createView(canvas,island) {
     }));
     const sight=new T.Ray(),intersection=new T.Vector3();
     for(let i=0;i<55;i++){
-        const g=anchored(decorativePoint(Math.sin(i*17)*((i%12)+2),Math.cos(i*12)*((i%14)+2),R));
+        const p=decorativePoint(Math.sin(i*17)*((i%12)+2),Math.cos(i*12)*((i%14)+2),R);
+        if([1,2].includes(terrainModel.sample(p).surface))continue;
+        const g=anchored(p);
         oval(g,0x749b57,0,.1,0,.035,.12,.035);
         oval(g,i%2?0xffede0:0xffc563,0,.23,0,.11,.065,.11);
     }
@@ -185,10 +194,10 @@ export function createView(canvas,island) {
         const g=anchored(node.p),body=new T.Group();g.add(body);
         if(node.kind===1){
             part(body,cube,0x9a6948,[0,.55,0],[.28,1.1,.28]);
-            oval(body,0x629a67,0,1.35,0,.78,.84,.72);
-            oval(body,0x8cbf77,.45,1.42,.18,.5,.55,.5);
+            oval(body,treeColor,0,1.35,0,.78,.84,.72);
+            oval(body,treeAccent,.45,1.42,.18,.5,.55,.5);
         }else{
-            oval(body,0x9aa9ad,0,.36,0,.65,.5,.59);
+            oval(body,rockColor,0,.36,0,.65,.5,.59);
             oval(body,0xc4d5ca,.28,.45,-.12,.32,.33,.35);
         }
         oval(g,0xc6ad80,0,.03,0,.42,.05,.4);
@@ -196,7 +205,7 @@ export function createView(canvas,island) {
     });
     const buildingModels=new Map();
     function buildingModel(item){
-        const g=new T.Group();scene.add(g);orient(g,item.p,item.f,R-.025);
+        const g=new T.Group();scene.add(g);orient(g,item.p,item.f,surfaceRadius(item.p)-.025);
         if(item.kind===1){
             part(g,cube,0xc58f59,[0,.45,0],[1.15,.16,.47]);
             part(g,cube,0xd6a36d,[0,.78,.18],[1.15,.42,.12]);
@@ -220,9 +229,12 @@ export function createView(canvas,island) {
         if(canvas.width!==Math.floor(width*renderer.getPixelRatio()) || canvas.height!==Math.floor(height*renderer.getPixelRatio())){
             renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();
         }
-        const light=.20+.80*Math.max(0,Math.sin((island.estate.day_fraction-.25)*2*Math.PI));
+        const weather=island.planet.weather;
+        const light=(weather?.72:1)*(.20+.80*Math.max(0,Math.sin((island.estate.day_fraction-.25)*2*Math.PI)));
         ambient.intensity=.55+1.75*light;sun.intensity=.25+1.95*light;
         scene.background=sky.copy(skyNight).lerp(skyDay,light);
+        if(weather===2)sky.lerp(new T.Color(0xd3bb92),.45);
+        if(weather===3)sky.lerp(new T.Color(0xe2eaf1),.35);
         island.estate.resources.forEach((node,i)=>{resourceModels[i].visible=node.ready===0;});
         const live=new Set(island.estate.buildings.map(b=>b.id));
         for(const [id,g] of buildingModels)if(!live.has(id)){scene.remove(g);buildingModels.delete(id);}
@@ -238,7 +250,7 @@ export function createView(canvas,island) {
             bushes[i].visible=b.ready===0;
         });
         [island.player,...island.animals].forEach((a,i)=>{
-            const g=actors[i];orient(g,a.p,a.f,R);
+            const g=actors[i];orient(g,a.p,a.f,surfaceRadius(a.p));
             if(i===0){
                 const sprinting=island.stance==='sprint', guarding=island.stance==='guard';
                 const bob=moving && !island.height?Math.abs(Math.sin(time*(sprinting?14:8)))*.09:0;
@@ -260,7 +272,7 @@ export function createView(canvas,island) {
         previousUp.copy(up);
         const heading=viewForward.clone().applyAxisAngle(up,orbit.yaw);
         // 注视点钉在人物身上，跳跃和重生时镜头同步移动，避免视线越过人物。
-        const target=up.clone().multiplyScalar(R+island.height+(island.stance==='crouch'?.6:1));
+        const target=up.clone().multiplyScalar(surfaceRadius(island.player.p)+island.height+(island.stance==='crouch'?.6:1));
         // 近距离改用光学放大，避免相机钻进角色头部后只看见背景。
         const distance=Math.max(2.5,orbit.distance);
         const zoom=Math.min(1e8,distance/orbit.distance);

@@ -71,6 +71,23 @@ typedef struct nautilus_save_v3_header {
     double resource_ready[NAUTILUS_RESOURCE_COUNT];
     uint64_t next_building_id;
 } nautilus_save_v3_header;
+enum { NAUTILUS_LEGACY=0,NAUTILUS_FOREST=1,NAUTILUS_OCEAN=2,NAUTILUS_DESERT=3,NAUTILUS_SNOW=4 };
+enum { NAUTILUS_LAND=0,NAUTILUS_WATER=1,NAUTILUS_RIVER=2,NAUTILUS_MOUNTAIN=3 };
+enum { NAUTILUS_CLEAR=0,NAUTILUS_RAIN=1,NAUTILUS_SAND=2,NAUTILUS_SNOWFALL=3 };
+enum { NAUTILUS_FOUND_BERRY=1,NAUTILUS_FOUND_WOOD=2,NAUTILUS_FOUND_STONE=4,NAUTILUS_FOUND_RABBIT=8,
+       NAUTILUS_FOUND_BEAST=16,NAUTILUS_FOUND_WATER=32,NAUTILUS_FOUND_MOUNTAIN=64 };
+enum { NAUTILUS_TERRAIN_WIDTH=129,NAUTILUS_TERRAIN_HEIGHT=65,NAUTILUS_GENERATED_RESOURCES=16 };
+typedef struct nautilus_terrain_sample { float height_m; uint32_t surface; } nautilus_terrain_sample;
+typedef struct nautilus_planet_state {
+    uint32_t style,seed,generator_version,resource_count,weather,collection_mask,width,height;
+    double weather_time_s;
+} nautilus_planet_state;
+typedef struct nautilus_save_v4_header {
+    nautilus_save_v3_header base; /* base.base.base.version=4 */
+    uint32_t style,seed,generator_version,collection_mask,resource_count,reserved;
+    double weather_time_s;
+    double extra_resource_ready[NAUTILUS_GENERATED_RESOURCES-NAUTILUS_RESOURCE_COUNT];
+} nautilus_save_v4_header;
 typedef struct nautilus_event { uint64_t tick; uint32_t message,reserved; } nautilus_event;
 
 /* root 包含 world.yaml、templates/ 与 combat.yaml。seed 为会话随机种子。 */
@@ -97,6 +114,13 @@ nautilus_error nautilus_get_home(const nautilus_context*,nautilus_home_state* ou
 nautilus_error nautilus_get_buildings(const nautilus_context*,nautilus_building* out,uint32_t capacity);
 nautilus_error nautilus_save_v3(const nautilus_context*,nautilus_save_v3_header*,nautilus_bush*,uint32_t bush_capacity,nautilus_building*,uint32_t building_capacity);
 nautilus_error nautilus_restore_v3(nautilus_context*,const nautilus_save_v3_header*,const nautilus_bush*,uint32_t bush_count,const nautilus_building*,uint32_t building_count);
+/* 风格与种子一旦创建便不改变；旧接口创建 LEGACY 平坦星球。 */
+nautilus_error nautilus_create_planet(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,nautilus_context** out);
+nautilus_error nautilus_get_planet(const nautilus_context*,nautilus_planet_state*);
+nautilus_error nautilus_get_terrain(const nautilus_context*,nautilus_terrain_sample*,uint32_t capacity);
+nautilus_error nautilus_get_resources(const nautilus_context*,nautilus_resource*,uint32_t capacity);
+nautilus_error nautilus_save_v4(const nautilus_context*,nautilus_save_v4_header*,nautilus_bush*,uint32_t,nautilus_building*,uint32_t);
+nautilus_error nautilus_restore_v4(nautilus_context*,const nautilus_save_v4_header*,const nautilus_bush*,uint32_t,const nautilus_building*,uint32_t);
 #ifdef __cplusplus
 }
 #endif

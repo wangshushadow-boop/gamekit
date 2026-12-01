@@ -10,7 +10,7 @@ const NautilusClient=require('./adapters/threejs/nautilus-client.js');
         assert.equal(game.update(10),0);assert.equal(game.update(90),5);
         assert.equal(game.update(1000),10);assert.equal(game.snapshot().tick,15n);
         game.input(0,0,0,1);game.update(20);assert.equal(game.snapshot().berries,1);
-        const saved=game.save();assert.equal(saved.version,3);assert.equal(saved.berries,1);
+        const saved=game.save();assert.equal(saved.version,4);assert.equal(saved.berries,1);
         game.input(0,0,0,2);game.update(20);assert.equal(game.snapshot().bush_count,2);
         assert.throws(()=>game.restore({...saved,player:{...saved.player,hp:0}}));
         assert.equal(game.snapshot().bush_count,2);
@@ -40,6 +40,18 @@ const NautilusClient=require('./adapters/threejs/nautilus-client.js');
         const other=new NautilusClient(wasm,42,9n,17n);
         try{assert.equal(other.snapshot().estate.planet_id,'17');assert.equal(other.snapshot().estate.building_count,0);}
         finally{other.dispose();}
+        for(let style=1;style<=4;style++){
+            const first=new NautilusClient(wasm,42,1n,BigInt(style)+100n,style),second=new NautilusClient(wasm,42,1n,BigInt(style)+100n,style);
+            try{
+                const a=first.terrain(),b=second.terrain();
+                assert.deepEqual(a.heights,b.heights);assert.deepEqual(a.surfaces,b.surfaces);
+                assert.ok(a.surfaces.includes(2));assert.equal(first.snapshot().estate.resources.length,16);
+                first.input(0,0,0,10);first.update(20);
+                const saved=first.save();assert.equal(saved.seed,42);assert.equal(saved.style,style);assert.equal(saved.wood,1);
+                second.restore(saved);assert.equal(second.snapshot().estate.wood,1);
+                assert.throws(()=>second.restore({...saved,seed:43}));
+            }finally{first.dispose();second.dispose();}
+        }
         console.log('Nautilus C++ WASM smoke passed');
     }finally{game.dispose();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

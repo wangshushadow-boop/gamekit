@@ -14,7 +14,7 @@ bool Game::restore_initial(const nautilus_save_header& s,std::span<const nautilu
     const auto delta=static_cast<float>(s.hp-current.value.health);
     if(double(current.value.health)+delta<=0)return false;
     for(const auto& b:bushes)
-        if(!valid_unit(b.p)||!std::isfinite(b.ready)||b.ready<0||b.ready>config_.regrow)return false;
+        if(!valid_unit(b.p)||water_at(b.p)||!std::isfinite(b.ready)||b.ready<0||b.ready>config_.regrow)return false;
     std::vector<nautilus_bush> copy(bushes.begin(),bushes.end());
     if(s.berries&&!add_berry(s.berries))return false;
     if(!characters_.apply_health_delta(actors_[0].id,delta))return false;

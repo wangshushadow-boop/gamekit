@@ -26,8 +26,8 @@ constexpr const char* kinds[]={"player","rabbit","beast"};
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
-Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id)
-    :config_(load_config(root/"world.yaml")),rng_(seed),player_id_(player_id),planet_id_(planet_id){
+Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style)
+    :config_(load_config(root/"world.yaml")),planet_(root,style,seed),rng_(seed),player_id_(player_id),planet_id_(planet_id){
     require(player_id_&&planet_id_,"world identity");
     for(auto kind:kinds) {
         auto d=value(ch::load_template(root/"templates/character"/(std::string(kind)+".yaml")));
@@ -143,12 +143,12 @@ void Game::interact(){
     auto it=std::find_if(bushes_.begin(),bushes_.end(),[&](const auto& b){return b.ready==0&&distance(player.pose.p,b.p)<config_.reach;});
     if(it==bushes_.end()){say(NAUTILUS_NO_FRUIT);return;}
     if(!add_berry()){say(NAUTILUS_BAG_FULL);return;}
-    it->ready=config_.regrow;say(NAUTILUS_COLLECTED);
+    it->ready=config_.regrow;collection_mask_|=NAUTILUS_FOUND_BERRY;say(NAUTILUS_COLLECTED);
 }
 void Game::plant(){
     if(!berries()&&!item_count(bag_,"nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
     const auto p=actors_[0].pose.p;
-    if(building_blocks(p,.55)||std::any_of(bushes_.begin(),bushes_.end(),[&](const auto& b){return distance(p,b.p)<1.3;})){say(NAUTILUS_TOO_CLOSE);return;}
+    if(water_at(p)||building_blocks(p,.55)||std::any_of(bushes_.begin(),bushes_.end(),[&](const auto& b){return distance(p,b.p)<1.3;})){say(NAUTILUS_TOO_CLOSE);return;}
     if(bushes_.size()>=max_bushes){say(NAUTILUS_GARDEN_FULL);return;}
     // 先预留内存再消耗物品，失败不会丢失浆果。
     bushes_.reserve(bushes_.size()+1);
@@ -230,6 +230,8 @@ void Game::step(double dt){
     if(!height_&&(flags_&NAUTILUS_INPUT_GUARD)&&!swing_){stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
     else if(!height_&&(flags_&NAUTILUS_INPUT_CROUCH)){stance_=NAUTILUS_CROUCH;speed=c.crouch_speed;}
     else if((flags_&NAUTILUS_INPUT_SPRINT)&&walk_>0&&!swing_){stance_=NAUTILUS_SPRINT;speed=c.sprint_speed;}
+    // 水域可涉水通行，但速度减半；建筑和种植仍需陆地。
+    if(water_at(player.pose.p))speed*=.5;
     turn(player.pose,steer_*c.turn_speed*dt);
     if(walk_){
         auto next=player.pose;advance(next,walk_*speed*dt/c.radius);
@@ -237,8 +239,10 @@ void Game::step(double dt){
     }
     const auto before=swing_;swing_=std::max(0.,before-dt);
     if(before>c.tool_recovery&&swing_<=c.tool_recovery)strike();
-    for(auto& bush:bushes_)bush.ready=std::max(0.,bush.ready-dt);
+    const auto growth=weather()==NAUTILUS_RAIN?1.25:1.;
+    for(auto& bush:bushes_)bush.ready=std::max(0.,bush.ready-dt*growth);
     update_home(dt);
+    update_ecology(dt);
     for(size_t i=1;i<actors_.size();++i)update_animal(i,dt);
 }
 void Game::update_animal(size_t index,double dt){
@@ -270,11 +274,14 @@ void Game::update_animal(size_t index,double dt){
             if(action==1)goal=bushes_[food.index].p;
             else if(action==2)goal=actors_[0].pose.p;
         }
+        // 夜晚回巢休息；原版星球行为保持兼容，战斗中的动物不强制打断。
+        const bool night=planet_.style()!=NAUTILUS_LEGACY&&(day_fraction_<.22||day_fraction_>.78);
+        if(night)goal=a.nest.p;
         if(distance(a.pose.p,goal)>1){
             a.pose.f=toward(a.pose.p,goal);
             advance(a.pose,dt*value(characters_.get_snapshot(a.id)).effective_attributes.movement_speed_mps/c.radius);
         }
-        if(a.kind==NAUTILUS_BEAST){
+        if(a.kind==NAUTILUS_BEAST&&!night){
             std::array<ai::Candidate,2> candidates{};
             uint32_t count=0;
             for(size_t i=2;i<actors_.size();++i)if(i!=index){

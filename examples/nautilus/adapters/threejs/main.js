@@ -1,19 +1,42 @@
 import {createView} from './view.js';
 import './nautilus-client.js';
+import {choosePlanet} from './planet-menu.js';
+import {styles} from './planet-view.js';
 
 async function start(){
-    const game=new NautilusClient(await createNautilusModule(),crypto.getRandomValues(new Uint32Array(1))[0]);
-    const key='nautilus.island.v1';
+    const key='nautilus.island.v1',backupKey='nautilus.island.backup';
+    const wasm=await createNautilusModule();
+    let saved=null,raw=null,warning='',writable=true;
+    try{raw=localStorage.getItem(key);if(raw)saved=JSON.parse(raw);}
+    catch{warning='存档读取失败，本次游玩不会覆盖原存档。';writable=false;}
+    const fresh=sessionStorage.getItem('nautilus.new-planet')==='1';
+    const validId=x=>typeof x==='string'&&/^[1-9][0-9]{0,19}$/.test(x)&&BigInt(x)<=0xffffffffffffffffn;
+    const playerId=validId(saved?.player_id)?BigInt(saved.player_id):1n;
+    let seed=1,style=0,planetId=validId(saved?.planet_id)?BigInt(saved.planet_id):1n;
+    if(fresh||(!raw&&writable)){
+        ({seed,style}=await choosePlanet());
+        planetId=BigInt(crypto.getRandomValues(new Uint32Array(1))[0])+2n;
+        // 只有显式新建才备份旧存档；生成失败不会覆盖当前星球。
+    }else if(saved?.version===4&&Number.isInteger(saved.seed)&&saved.seed>=0&&saved.seed<=0xffffffff&&[0,1,2,3,4].includes(saved.style)){
+        seed=saved.seed;style=saved.style;
+    }
+    const game=new NautilusClient(wasm,seed,playerId,planetId,style);
+    if(fresh&&raw){try{localStorage.setItem(backupKey,raw);writable=true;}catch{writable=false;warning='无法备份旧存档，本次不会覆盖。';}}
+    sessionStorage.removeItem('nautilus.new-planet');
     const canvas=document.querySelector('canvas'),stats=document.querySelector('#stats'),message=document.querySelector('#message');
-    let writable=true,warning='';
-    try{const raw=localStorage.getItem(key);if(raw)game.restore(JSON.parse(raw));}
+    try{if(saved&&!fresh)game.restore(saved);}
     catch{writable=false;warning='存档读取失败，本次游玩不会覆盖原存档。';}
     let state=game.snapshot();
-    const draw=createView(canvas,state);
+    const draw=createView(canvas,state,game.terrain());
     function store(){
         if(writable)try{localStorage.setItem(key,JSON.stringify(game.save()));}
         catch{writable=false;warning='浏览器未能保存本次进度。';}
     }
+    if(fresh||!raw)store();
+    document.querySelector('#new-planet').onclick=()=>{
+        if(!confirm('新建星球？当前存档将保留为一份本地备份。'))return;
+        store();sessionStorage.setItem('nautilus.new-planet','1');location.reload();
+    };
     const held=new Set();
     const heldKeys=new Set(['w','a','s','d','shift','control','g']);
     const actions={e:'interact',r:'plant',' ':'jump'},codes={interact:1,plant:2,attack:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,gatherWood:10,gatherStone:11,craftBench:12,craftCabin:13,placeBench:14,placeCabin:15,removeBuilding:16};
@@ -70,7 +93,11 @@ async function start(){
         ]){const button=document.getElementById(id);button.textContent=label;button.disabled=!!disabled;}
         const estate=state.estate;
         const minute=Math.floor(estate.day_fraction*1440),timeText=String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
-        document.getElementById('planet-info').textContent='星球 '+estate.planet_id+' · '+timeText;
+        const planet=state.planet,weather=['晴朗','下雨','风沙','降雪'][planet.weather];
+        document.getElementById('planet-info').textContent=styles[planet.style]+' · '+timeText+' · '+weather+' · Seed '+planet.seed;
+        const discoveries=['浆果','木材','石料','绒耳兔','壳角兽','水系','山脉'];
+        document.getElementById('collection-summary').textContent='探索图鉴 '+discoveries.filter((_,i)=>planet.collection_mask&(1<<i)).length+'/7';
+        document.getElementById('collection-info').textContent=discoveries.map((name,i)=>(planet.collection_mask&(1<<i))?name:'未发现').join(' · ');
         document.getElementById('home-info').textContent='木材 '+estate.wood+' · 石料 '+estate.stone+' · 长椅 '+estate.benches+' · 小屋 '+estate.cabins+' · 已摆放 '+estate.building_count;
         for(const [id,label,disabled] of [
             ['craftBench','长椅：木 '+estate.bench_wood,!shop.shop_near||estate.wood<estate.bench_wood],

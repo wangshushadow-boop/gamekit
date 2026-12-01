@@ -6,8 +6,17 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         const page=await browser.newPage({viewport:{width:1024,height:680}});
         const errors=[];page.on('pageerror',e=>errors.push(e.message));
         // 普通鼠标拖动回退路径；真实 Pointer Lock 需要人工验证。
-        await page.addInitScript(()=>{Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true});});
+        await page.addInitScript(()=>{
+            Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true});
+            // 在新页面启动前改测试站位，避免旧页面 pagehide 自动保存覆盖它。
+            if(sessionStorage.getItem('test-face-back')){
+                const key='nautilus.island.v1',s=JSON.parse(localStorage.getItem(key));
+                s.player.f=[0,0,1];localStorage.setItem(key,JSON.stringify(s));sessionStorage.removeItem('test-face-back');
+            }
+        });
         await page.goto(process.argv[3]||'http://127.0.0.1:8080/nautilus/');
+        await page.locator('#planet-seed').fill('42');
+        await page.locator('[data-style="1"]').click();
         await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('生命'));
         await page.evaluate(async()=>{
             const {PerspectiveCamera}=await import('../vendor/three.module.js');
@@ -36,7 +45,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>document.querySelector('#shop-info').textContent.includes('攻击 9'));
         await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nautilus.island.v1')).tool_equipped===1);
         // 读取真实存档，向出生点后方空地转身，避免时间敏感的自动转向测试。
-        await page.evaluate(()=>{const key='nautilus.island.v1',s=JSON.parse(localStorage.getItem(key));s.player.f=[0,0,1];localStorage.setItem(key,JSON.stringify(s));});
+        await page.evaluate(()=>sessionStorage.setItem('test-face-back','1'));
         await page.reload();
         await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('生命'));
         assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nautilus.island.v1')).bushes.length),2);
@@ -57,6 +66,8 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForTimeout(700);await page.keyboard.up('w');
         await page.click('#attack');
         await page.waitForFunction(()=>Math.abs(JSON.parse(localStorage.getItem('nautilus.island.v1')).player.p[2])>0);
+        const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('nautilus.island.v1')));
+        assert.equal(saved.version,4);assert.equal(saved.style,1);assert.equal(saved.seed,42);
         assert.deepEqual(errors,[]);
         if(process.argv[4])await page.screenshot({path:process.argv[4]});
         console.log('Nautilus C++ browser gameplay passed');

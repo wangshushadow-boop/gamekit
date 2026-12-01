@@ -62,9 +62,15 @@ P7 是资源库系统化建设阶段，不阻碍此前使用少量授权明确�
 - [x] CI 与基准验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46568625168)）。
 - [ ] 本地验收。
 
-## 当前游戏示例任务：Nautilus v0.2
+## Nautilus v0.2 家园玩法
 
 - [x] 家园资源采集、制作、建筑摆放与回收、昼夜、v3 存档与身份边界实现。
+- [x] 原生、WASM 验证；原浏览器摆放回归存在超时，v0.3 修正测试站位恢复。
+- [ ] 浏览器及人工验收。
+
+## 当前游戏示例任务：Nautilus v0.3
+
+- [x] 四类可选星球、Seed 地形/水系、随机资源、天气、图鉴、v4 迁移与测试代码。
 - [ ] 原生、WASM、浏览器及人工验收。
 - [游戏后续路线](../examples/nautilus/docs/product-roadmap.md)
 

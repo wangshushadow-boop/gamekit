@@ -1,0 +1,73 @@
+#include "nautilus/planet.hpp"
+#include <yaml-cpp/yaml.h>
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <random>
+#include <stdexcept>
+#include <unordered_set>
+
+namespace nautilus {
+namespace {
+constexpr double pi=std::numbers::pi;
+constexpr uint32_t W=NAUTILUS_TERRAIN_WIDTH,H=NAUTILUS_TERRAIN_HEIGHT;
+double smooth(double x){x=std::clamp(x,0.,1.);return x*x*(3-2*x);}
+double random01(std::mt19937& rng){return double(rng())/4294967296.;}
+PlanetProfile load_profile(const std::filesystem::path& path){
+    const auto n=YAML::LoadFile(path.string());
+    if(!n.IsMap()||n.size()!=5)throw std::runtime_error("星球配置字段");
+    std::unordered_set<std::string> keys{"schema_version","mountain_height_m","water_level","river_width","wood_nodes"};
+    for(const auto& row:n)if(!keys.erase(row.first.as<std::string>()))throw std::runtime_error("星球配置重复或未知键");
+    auto num=[&](const char* key){const auto v=n[key];if(!v.IsScalar()||v.Tag()!="?")throw std::runtime_error("星球配置数值");
+        const auto x=v.as<double>();if(!std::isfinite(x))throw std::runtime_error("星球配置数值");return x;};
+    const auto wood=num("wood_nodes");PlanetProfile p{num("mountain_height_m"),num("water_level"),num("river_width"),0};
+    if(num("schema_version")!=1||p.mountain_height_m<0||p.mountain_height_m>5||p.water_level<-.7||p.water_level>.7||
+        p.river_width<.025||p.river_width>.15||wood<4||wood>12||std::floor(wood)!=wood)throw std::runtime_error("星球配置范围");
+    p.wood_nodes=static_cast<uint32_t>(wood);return p;
+}
+struct GridPoint{uint32_t x,y;double u,v;};
+GridPoint grid(Vec3 p) noexcept{
+    double longitude=std::atan2(p.z,p.x);if(longitude<0)longitude+=2*pi;
+    const double x=longitude/(2*pi)*(W-1),y=std::acos(std::clamp(p.y,-1.,1.))/pi*(H-1);
+    const auto ix=std::min(static_cast<uint32_t>(x),W-2),iy=std::min(static_cast<uint32_t>(y),H-2);
+    return {ix,iy,x-ix,y-iy};
+}
+}
+Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed):style_(style),seed_(seed){
+    if(style>NAUTILUS_SNOW)throw std::invalid_argument("planet style");
+    samples_.resize(W*H);
+    if(style==NAUTILUS_LEGACY)return; // 旧存档的平坦星球保持原样
+    const char* names[]={"","forest","ocean","desert","snow"};
+    profile_=load_profile(root/"templates/planet"/(std::string(names[style])+".yaml"));
+    // 地形使用独立随机流，不受战斗、采集或渲染调用顺序影响。
+    std::mt19937 rng(seed^0x8f1bbcdcU);
+    const double a=random01(rng)*2*pi,b=random01(rng)*2*pi,c=random01(rng)*2*pi;
+    for(uint32_t iy=0;iy<H;++iy)for(uint32_t ix=0;ix<W;++ix){
+        const double theta=iy*pi/(H-1),phi=(ix%(W-1))*2*pi/(W-1);
+        const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
+        const double x=p.x*std::cos(a)+p.z*std::sin(a),z=-p.x*std::sin(a)+p.z*std::cos(a);
+        const double noise=.52*std::sin(4*x+2*p.y+b)+.30*std::sin(7*z-3*x+c)+.18*std::cos(11*p.y+4*z+a);
+        const double ridge=std::max(0.,noise-profile_.water_level);
+        const double safe=1-smooth((p.y-.76)/.18);
+        // 简化水系：连续的曲折河道带和低地水面，不做真实流域模拟。
+        const bool river=std::abs(z+.28*std::sin(5*x+b)+.12*std::sin(9*p.y+c))<profile_.river_width;
+        const bool water=noise<profile_.water_level;
+        auto& s=samples_[iy*W+ix];
+        if(safe>.8&&(water||river)){
+            s.height_m=static_cast<float>(-.35*safe);s.surface=river?NAUTILUS_RIVER:NAUTILUS_WATER;
+        }else{
+            s.height_m=static_cast<float>(profile_.mountain_height_m*ridge*ridge*safe);
+            s.surface=s.height_m>profile_.mountain_height_m*.48?NAUTILUS_MOUNTAIN:NAUTILUS_LAND;
+        }
+    }
+}
+double Planet::height(Vec3 p)const noexcept{
+    const auto g=grid(p);const auto k=g.y*W+g.x;
+    const auto a=std::lerp(double(samples_[k].height_m),double(samples_[k+1].height_m),g.u);
+    const auto b=std::lerp(double(samples_[k+W].height_m),double(samples_[k+W+1].height_m),g.u);
+    return std::lerp(a,b,g.v);
+}
+uint32_t Planet::surface(Vec3 p)const noexcept{
+    const auto g=grid(p);return samples_[(g.y+(g.v>=.5))*W+g.x+(g.u>=.5)].surface;
+}
+}
