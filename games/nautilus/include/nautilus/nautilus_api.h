@@ -1,6 +1,11 @@
 #ifndef NAUTILUS_API_H
 #define NAUTILUS_API_H
 #include <stdint.h>
+#if defined(_WIN32) && defined(nautilus_api_EXPORTS)
+#define NAUTILUS_API __declspec(dllexport)
+#else
+#define NAUTILUS_API
+#endif
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -69,7 +74,7 @@ typedef struct nautilus_scenery {
     uint32_t kind,reserved;
 } nautilus_scenery;
 /* out=NULL/capacity=0 查询数量；静态目录只需在进入星球时读取一次。 */
-nautilus_error nautilus_get_scenery(const nautilus_context*,nautilus_scenery* out,uint32_t capacity,uint32_t* written);
+NAUTILUS_API nautilus_error nautilus_get_scenery(const nautilus_context*,nautilus_scenery* out,uint32_t capacity,uint32_t* written);
 typedef struct nautilus_event { uint64_t tick; uint32_t message,reserved; } nautilus_event;
 
 /* UI 只读快照，属性来自 CharacterManager 的有效属性。 */
@@ -93,27 +98,27 @@ typedef struct nautilus_player_inventory_state {
     uint64_t gold,bag_weight_g,bag_max_weight_g,tool_weight_g,tool_max_weight_g;
     uint32_t bag_slots,tool_slots,bag_used,tool_used,item_count,reserved;
 } nautilus_player_inventory_state;
-nautilus_error nautilus_get_player_attributes(const nautilus_context*,nautilus_player_attributes*);
+NAUTILUS_API nautilus_error nautilus_get_player_attributes(const nautilus_context*,nautilus_player_attributes*);
 /* out=NULL/capacity=0 只查询头部；之后按 item_count 分配，调用方串行读取。 */
-nautilus_error nautilus_get_player_inventory(const nautilus_context*,nautilus_player_inventory_state*,
+NAUTILUS_API nautilus_error nautilus_get_player_inventory(const nautilus_context*,nautilus_player_inventory_state*,
     nautilus_player_item* out,uint32_t capacity);
 
-void nautilus_destroy(nautilus_context* context);
+NAUTILUS_API void nautilus_destroy(nautilus_context* context);
 /* 连续输入 walk/steer ∈ {-1,0,1}，单次动作按提交顺序排队。 */
-nautilus_error nautilus_submit_input(nautilus_context* context,int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
+NAUTILUS_API nautilus_error nautilus_submit_input(nautilus_context* context,int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
 /* 外部提供实际经过毫秒；内部 20ms 固定步，最多补算 10 步。 */
-nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);
-nautilus_error nautilus_pause(nautilus_context* context);
-nautilus_error nautilus_get_snapshot(const nautilus_context* context,nautilus_snapshot* out);
+NAUTILUS_API nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);
+NAUTILUS_API nautilus_error nautilus_pause(nautilus_context* context);
+NAUTILUS_API nautilus_error nautilus_get_snapshot(const nautilus_context* context,nautilus_snapshot* out);
 /* 调用方先读 snapshot.bush_count，再提供足够的缓冲区；调用必须串行。 */
-nautilus_error nautilus_get_bushes(const nautilus_context* context,nautilus_bush* out,uint32_t capacity);
-nautilus_error nautilus_read_events(nautilus_context* context,nautilus_event* out,uint32_t capacity,uint32_t* written);
-nautilus_error nautilus_get_shop(const nautilus_context* context,nautilus_shop_state* out);
-nautilus_error nautilus_get_home(const nautilus_context*,nautilus_home_state* out);
-nautilus_error nautilus_get_buildings(const nautilus_context*,nautilus_building* out,uint32_t capacity);
-nautilus_error nautilus_get_planet(const nautilus_context*,nautilus_planet_state*);
-nautilus_error nautilus_get_terrain(const nautilus_context*,nautilus_terrain_sample*,uint32_t capacity);
-nautilus_error nautilus_get_resources(const nautilus_context*,nautilus_resource*,uint32_t capacity);
+NAUTILUS_API nautilus_error nautilus_get_bushes(const nautilus_context* context,nautilus_bush* out,uint32_t capacity);
+NAUTILUS_API nautilus_error nautilus_read_events(nautilus_context* context,nautilus_event* out,uint32_t capacity,uint32_t* written);
+NAUTILUS_API nautilus_error nautilus_get_shop(const nautilus_context* context,nautilus_shop_state* out);
+NAUTILUS_API nautilus_error nautilus_get_home(const nautilus_context*,nautilus_home_state* out);
+NAUTILUS_API nautilus_error nautilus_get_buildings(const nautilus_context*,nautilus_building* out,uint32_t capacity);
+NAUTILUS_API nautilus_error nautilus_get_planet(const nautilus_context*,nautilus_planet_state*);
+NAUTILUS_API nautilus_error nautilus_get_terrain(const nautilus_context*,nautilus_terrain_sample*,uint32_t capacity);
+NAUTILUS_API nautilus_error nautilus_get_resources(const nautilus_context*,nautilus_resource*,uint32_t capacity);
 enum { NAUTILUS_UNCLAIMED=0, NAUTILUS_PRIVATE=1, NAUTILUS_ABANDONED=2, NAUTILUS_PUBLIC=3 };
 enum { NAUTILUS_VISIT=0, NAUTILUS_RELOCATE=1, NAUTILUS_ABANDON=2 };
 typedef struct nautilus_planet_record {
@@ -130,14 +135,14 @@ typedef struct nautilus_weather_state {
     uint32_t type,reserved;
 } nautilus_weather_state;
 /* 初始家园 Seed 与风格由玩家选定；宇宙 Seed 来自 universe.yaml。 */
-nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,nautilus_context** out);
-nautilus_error nautilus_get_universe(const nautilus_context*,nautilus_universe_state*);
-nautilus_error nautilus_get_planets(const nautilus_context*,nautilus_planet_record*,uint32_t capacity);
-nautilus_error nautilus_get_weather(const nautilus_context*,uint64_t planet_id,nautilus_weather_state*);
-nautilus_error nautilus_travel(nautilus_context*,uint64_t planet_id,uint32_t action);
+NAUTILUS_API nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,nautilus_context** out);
+NAUTILUS_API nautilus_error nautilus_get_universe(const nautilus_context*,nautilus_universe_state*);
+NAUTILUS_API nautilus_error nautilus_get_planets(const nautilus_context*,nautilus_planet_record*,uint32_t capacity);
+NAUTILUS_API nautilus_error nautilus_get_weather(const nautilus_context*,uint64_t planet_id,nautilus_weather_state*);
+NAUTILUS_API nautilus_error nautilus_travel(nautilus_context*,uint64_t planet_id,uint32_t action);
 /* UTF-8 文本存档。先以 out=NULL/capacity=0 查询字节数；不含 NUL。 */
-nautilus_error nautilus_save_universe(const nautilus_context*,char* out,uint32_t capacity,uint32_t* written);
-nautilus_error nautilus_restore_universe(nautilus_context*,const char* data,uint32_t size);
+NAUTILUS_API nautilus_error nautilus_save_universe(const nautilus_context*,char* out,uint32_t capacity,uint32_t* written);
+NAUTILUS_API nautilus_error nautilus_restore_universe(nautilus_context*,const char* data,uint32_t size);
 #ifdef __cplusplus
 }
 #endif

@@ -88,4 +88,4 @@ ctest --preset dev
 
 ## Godot 原生客户端（首版）
 
-[Godot Nautilus](adapters/godot/nautilus/README.md) 是可选的 Linux x86_64 / Godot 4.4 客户端。复用原有 C ABI，不改变核心模块、玩法数据与 Three.js 客户端。首版采用占位美术，实际构建和运行以独立测试结果为准。
+[Godot Nautilus](adapters/godot/nautilus/README.md) 提供 Windows 和 Linux x86_64 的 Godot 4.7.2 桌面适配。与网页版共用 C++ 游戏接口、配置和模型。Windows 导出程序为 `build/godot-win/dist/Nautilus.exe`。

@@ -1,131 +1,206 @@
 extends Node3D
-# 所有模型都是快照的投影，不创建第二套物理或游戏状态。
-const TerrainView = preload("res://terrain.gd")
-var terrain = TerrainView.new()
-var fixed_nodes := Node3D.new()
-var moving_nodes := Node3D.new()
+# 场景只显示游戏快照。球面碰撞、动物行为和建筑归属均由 C++ 决定。
+const Terrain = preload("res://terrain.gd")
+const Models = preload("res://models.gd")
+var terrain := Terrain.new()
+var art := Models.new()
+var surface := Node3D.new()
+var stars := Node3D.new()
 var actors: Array[Node3D] = []
 var resources: Array[Node3D] = []
 var bushes: Array[Node3D] = []
 var buildings := {}
 var camera := Camera3D.new()
 var sun := DirectionalLight3D.new()
+var sky := Environment.new()
+var weather_fx := CPUParticles3D.new()
+var previous := Vector3.ZERO
+var up_before := Vector3.UP
+var heading := Vector3.FORWARD
+var yaw := 0.0
+var pitch := 0.48
+var distance := 9.0
+var wanted := 9.0
+var extent := 100.0
+var star_nodes := {}
+const STYLES := [Color.WHITE, Color("#98bd84"),Color("#79afd2"),Color("#d2aa78"),Color("#d6e2e9")]
 
 func _ready() -> void:
-	add_child(terrain)
-	add_child(fixed_nodes)
-	add_child(moving_nodes)
-	add_child(camera)
+	for node in [terrain,surface,stars,camera,sun,weather_fx]: add_child(node)
 	camera.current = true
-	camera.far = 220.0
-	add_child(sun)
-	sun.rotation_degrees = Vector3(-50,-35,0)
-	var env := Environment.new()
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#b9c9de")
-	env.ambient_light_energy = 0.8
-	var world_env := WorldEnvironment.new()
-	world_env.environment = env
-	add_child(world_env)
+	camera.fov = 49
+	sky.background_mode = Environment.BG_COLOR
+	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	sky.ambient_light_color = Color("#e4e1ce")
+	sky.ambient_light_energy = .8
+	var environment := WorldEnvironment.new()
+	environment.environment = sky
+	add_child(environment)
+	var drop := SphereMesh.new()
+	drop.radius=.04
+	drop.height=.08
+	weather_fx.mesh=drop
+	weather_fx.amount=90
+	weather_fx.lifetime=1.4
+	weather_fx.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
+	weather_fx.emission_box_extents=Vector3(5,.2,5)
+	weather_fx.local_coords=true
+	weather_fx.emitting=false
 
-func shape(parent: Node3D, mesh: Mesh, color: Color, pos: Vector3) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	node.material_override = mat
-	parent.add_child(node)
-	node.position = pos
+func pose(node: Node3D,p: Vector3,f: Vector3=Vector3.ZERO,height: float=0) -> void:
+	var up:=p.normalized()
+	var front:=f.slide(up).normalized()
+	if front.length_squared()<.001:
+		front=up.cross(Vector3.RIGHT if absf(up.y)>.95 else Vector3.UP).normalized()
+	node.transform=Transform3D(Basis(front.cross(up).normalized(),up,-front),terrain.surface_position(up,height))
+
+func spawn(role: String,p: Vector3) -> Node3D:
+	var node: Node3D=art.instantiate(role)
+	surface.add_child(node)
+	pose(node,p)
 	return node
 
-func box(parent: Node3D, size: Vector3, color: Color, pos: Vector3) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	shape(parent,mesh,color,pos)
-
-func ball(parent: Node3D, r: float, color: Color, pos: Vector3) -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = r
-	mesh.height = r*2
-	shape(parent,mesh,color,pos)
-
-func anchor(parent: Node3D) -> Node3D:
-	var node := Node3D.new()
-	parent.add_child(node)
-	return node
-
-func pose(node: Node3D, p: Vector3, f: Vector3 = Vector3.ZERO, height: float = 0.0) -> void:
-	# Y 轴为星球径向，-Z 轴为角色前方。
-	var up := p.normalized()
-	var forward := (f-up*f.dot(up)).normalized()
-	if forward.length_squared() < 0.001:
-		forward = up.cross(Vector3.RIGHT if absf(up.y)>0.95 else Vector3.UP).normalized()
-	node.transform = Transform3D(Basis(forward.cross(up).normalized(),up,-forward),terrain.surface_position(up,height))
-
-func obstacle(parent: Node3D, kind: int, r: float) -> Node3D:
-	var n := anchor(parent)
-	match kind:
-		2:
-			ball(n,r,Color("#92948b"),Vector3(0,r*0.65,0))
-		3,4,5,6:
-			box(n,Vector3(r*2,1.6,r*2),Color("#765237"),Vector3(0,0.8,0))
-			ball(n,0.95,Color("#51875b"),Vector3(0,2.1,0))
-		_:
-			box(n,Vector3(r*1.4,1.2 if kind==1 else 0.65,r*1.4),Color("#ac855d"),Vector3(0,0.6,0))
-	return n
-
-func rebuild(state: Dictionary, data: Dictionary, scenery: Array) -> void:
-	for parent in [fixed_nodes,moving_nodes]:
-		for child in parent.get_children():
-			parent.remove_child(child)
-			child.queue_free()
+func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -> void:
+	for parent in [surface,stars]:
+		for node in parent.get_children():
+			parent.remove_child(node)
+			node.queue_free()
 	actors.clear()
 	resources.clear()
 	bushes.clear()
 	buildings.clear()
+	star_nodes.clear()
 	terrain.rebuild(data,state.radius,state.style)
-	for row in scenery:
-		var n := obstacle(fixed_nodes,row.kind,row.radius)
-		pose(n,row.p)
-	for row in state.actors:
-		var n := anchor(moving_nodes)
-		var color := Color("#e7c09b") if row.kind==0 else Color("#d4d3c2") if row.kind==1 else Color("#90634c")
-		ball(n,0.32 if row.kind==0 else 0.4,color,Vector3(0,0.8,0))
-		box(n,Vector3(0.52,0.65,0.4),color.darkened(0.35),Vector3(0,0.38,0))
-		box(n,Vector3(0.16,0.16,0.35),color,Vector3(0,0.8,-0.32))
-		actors.append(n)
-	for row in state.resources:
-		var n := obstacle(fixed_nodes,3 if row.kind==1 else 2,0.38 if row.kind==1 else 0.95)
-		pose(n,row.p)
-		resources.append(n)
+	const roles=["","house","rock","tree","tree_alt","pine","dry_tree","table","chair","ship"]
+	for row in scenery: spawn(roles[row.kind],row.p)
+	for row in state.actors: actors.append(spawn(["player","rabbit","beast"][row.kind],row.p))
+	var timber:String={3:"dry_tree",4:"pine"}.get(state.style,"tree_alt")
+	for row in state.resources: resources.append(spawn(timber if row.kind==1 else "rock",row.p))
+	for i in range(42):
+		var p:=Vector3(sin(i*17.0)*.4,1,cos(i*12.0)*.4).normalized()
+		spawn("flower",p)
+	if state.style==2:
+		var count:=0
+		for y in range(12,data.height-12,5):
+			for x in range(0,data.width-1,13):
+				if count>=8 or data.surfaces[y*data.width+x]!=1:continue
+				var theta:=PI*y/float(data.height-1)
+				var phi:=TAU*x/float(data.width-1)
+				var fish:=spawn("fish",Vector3(sin(theta)*cos(phi),cos(theta),sin(theta)*sin(phi)))
+				fish.translate_object_local(Vector3.UP*.1)
+				art.animate(fish,["swim","idle"],true)
+				count+=1
+	var center:=Vector3.ZERO
+	for row in planets:
+		if row.id==state.planet_id: center=row.position
+	extent=state.radius
+	for row in planets:
+		if row.id==state.planet_id: continue
+		var body:=MeshInstance3D.new()
+		body.mesh=SphereMesh.new()
+		var mat:=StandardMaterial3D.new()
+		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color=STYLES[row.style]
+		body.material_override=mat
+		stars.add_child(body)
+		body.position=(row.position-center)*5
+		star_nodes[row.id]=body
+		extent=maxf(extent,body.position.length()+state.radius)
+	previous=state.actors[0].p
+	up_before=previous
+	heading=state.actors[0].f
+	wanted=9
+	distance=9
+	yaw=0
 
-func draw_state(state: Dictionary) -> void:
+func rotate_view(delta: Vector2) -> void:
+	yaw-=delta.x*.006
+	pitch=clampf(pitch+delta.y*.005,.02,1.35)
+
+func zoom(factor: float) -> void:
+	wanted=clampf(wanted*factor,2.5,60000)
+
+func overview() -> void:
+	wanted=clampf(extent*1.18/sin(deg_to_rad(camera.fov*.5)),2.5,60000)
+
+func pick_star(pixel: Vector2) -> int:
+	if distance<140: return 0
+	var best:=0
+	var depth:=INF
+	for id in star_nodes:
+		var node: Node3D=star_nodes[id]
+		var pos:=node.global_position
+		if camera.is_position_behind(pos): continue
+		var ray:=(pos-camera.position).normalized()
+		var closest:=camera.position+ray*clampf(-camera.position.dot(ray),0,camera.position.distance_to(pos))
+		if closest.length()<terrain.radius: continue
+		var hit_size:=maxf(9,camera.unproject_position(pos+camera.global_basis.x*node.scale.x*.5).distance_to(camera.unproject_position(pos)))
+		var d:=camera.position.distance_to(pos)
+		if d<depth and camera.unproject_position(pos).distance_to(pixel)<=hit_size:
+			best=id
+			depth=d
+	return best
+
+func draw_state(state: Dictionary,dt: float=0.02) -> void:
+	var player: Dictionary=state.actors[0]
+	var moving: bool=previous.distance_squared_to(player.p)>1e-10
 	for i in range(actors.size()):
-		var row: Dictionary = state.actors[i]
+		var row: Dictionary=state.actors[i]
 		pose(actors[i],row.p,row.f,state.height if i==0 else 0.0)
-		actors[i].visible = row.mode != 6
-	# 资源冷却不能删除实体；建筑仅在权威快照消失时移除。
-	while bushes.size() < state.bushes.size():
-		var n := anchor(moving_nodes)
-		ball(n,0.35,Color("#568d43"),Vector3(0,0.3,0))
-		bushes.append(n)
-	for i in range(bushes.size()):
-		bushes[i].visible = i < state.bushes.size()
-		if bushes[i].visible:
-			pose(bushes[i],state.bushes[i].p)
-	var live := {}
+		var actor:=actors[i]
+		if i==0:
+			var clips:Array=["idle"]
+			if state.swing>0: clips=["melee_attack","attack"]
+			elif state.height>0: clips=["jump"]
+			elif state.stance==3: clips=["block","guard"]
+			elif moving: clips=["run","walk"] if state.stance==1 else ["walk"]
+			art.animate(actor,clips,state.swing==0)
+			actor.scale.y=.66 if state.stance==2 else 1.0
+			if actor.has_meta("axe_head"): actor.get_meta("axe_head").albedo_color=Color.LIGHT_STEEL_BLUE if state.equipped else Color.SLATE_GRAY
+		else:
+			art.animate(actor,["run","walk"] if row.mode in [2,5] else ["idle","stand"],true)
+			actor.scale.y=.7 if row.mode in [1,6] else 1.0
+	previous=player.p
+	while bushes.size()<state.bushes.size(): bushes.append(spawn("bush",state.bushes[bushes.size()].p))
+	for i in bushes.size():
+		bushes[i].visible=i<state.bushes.size()
+		if bushes[i].visible: bushes[i].scale=Vector3.ONE*(.8 if state.bushes[i].ready>0 else 1.0)
+	for i in resources.size(): resources[i].scale=Vector3.ONE*(.92 if state.resources[i].ready>0 else 1.0)
+	var live:={}
 	for row in state.buildings:
-		live[row.id] = true
+		live[row.id]=true
 		if not buildings.has(row.id):
-			buildings[row.id] = obstacle(moving_nodes,7 if row.kind==1 else 1,0.65 if row.kind==1 else 1.25)
+			var role:="bench" if row.kind==1 else ("cabin" if state.style==2 else "house")
+			buildings[row.id]=spawn(role,row.p)
 		pose(buildings[row.id],row.p,row.f)
 	for id in buildings.keys():
 		if not live.has(id):
 			buildings[id].queue_free()
 			buildings.erase(id)
-	var player: Dictionary = state.actors[0]
-	var up: Vector3 = player.p.normalized()
-	var target: Vector3 = actors[0].position + up*0.9
-	camera.position = target + up*4.0 - player.f*7.0
+	var up:Vector3=player.p
+	heading=(Quaternion(up_before,up)*heading).slide(up).normalized()
+	up_before=up
+	distance=exp(lerpf(log(distance),log(wanted),1-exp(-9*dt)))
+	var focus:=smoothstep(35,125,distance)
+	var target:Vector3=(actors[0].position+up*.95)*(1-focus)
+	var front:=heading.rotated(up,yaw)
+	camera.position=target+distance*(up*sin(pitch)-front*cos(pitch))
+	camera.far=distance+extent*2+250
+	camera.near=maxf(.05,distance*.0001)
 	camera.look_at(target,up)
-	sun.light_energy = 0.25 + 1.0*maxf(0.0,sin((state.day-0.25)*TAU))
+	for node in star_nodes.values():
+		var diameter:=maxf(state.radius*2,camera.position.distance_to(node.position)*.004)
+		node.scale=Vector3.ONE*diameter
+	surface.visible=distance<180
+	var daylight:=maxf(0,sin((state.day-.25)*TAU))
+	sun.light_energy=.35+daylight
+	sun.position=up*state.radius-front*state.radius+front.cross(up)*state.radius
+	sun.look_at(Vector3.ZERO,up)
+	sky.background_color=Color("#24344f").lerp(Color("#b1d6d4"),daylight).lerp(Color("#11172c"),focus)
+	sky.fog_enabled=state.weather in [4,5] and focus<.2
+	sky.fog_density=.012
+	weather_fx.transform=actors[0].transform
+	weather_fx.translate_object_local(Vector3.UP*3)
+	weather_fx.gravity=Vector3(1,-8,0)
+	weather_fx.color=Color.WHEAT if state.weather==2 else Color.WHITE if state.weather==3 else Color.LIGHT_BLUE
+	weather_fx.emitting=state.weather in [1,2,3,5] and distance<60

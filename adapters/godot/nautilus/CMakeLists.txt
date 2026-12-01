@@ -1,18 +1,26 @@
 # 独立的引擎适配器，只依赖游戏公开 C ABI。
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
-    message(FATAL_ERROR "Godot 首版仅支持 Linux x86_64")
+if(NOT CMAKE_SYSTEM_NAME MATCHES "^(Windows|Linux)$" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    message(FATAL_ERROR "Nautilus Godot 需要 Windows 或 Linux x86_64")
 endif()
-set(GAMEKIT_GODOT_CPP_DIR "" CACHE PATH "Local godot-cpp 4.4 source directory")
+set(GAMEKIT_GODOT_CPP_DIR "" CACHE PATH "Local godot-cpp 10 source directory")
 if(NOT EXISTS "${GAMEKIT_GODOT_CPP_DIR}/CMakeLists.txt")
-    message(FATAL_ERROR "缺少本地 godot-cpp 4.4；请手动获取后设置 GAMEKIT_GODOT_CPP_DIR")
+    message(FATAL_ERROR "缺少本地 godot-cpp 10；请手动获取后设置 GAMEKIT_GODOT_CPP_DIR")
+endif()
+set(GODOTCPP_API_VERSION "4.7" CACHE STRING "Target Godot API")
+set(GODOTCPP_BUILD_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/binding_profile.json" CACHE FILEPATH "Bridge classes")
+if(WIN32)
+    set(GODOTCPP_USE_STATIC_CPP OFF CACHE BOOL "Use the same runtime as yaml-cpp")
 endif()
 add_subdirectory("${GAMEKIT_GODOT_CPP_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/godot-cpp" EXCLUDE_FROM_ALL)
 add_library(nautilus_godot SHARED extension/nautilus_bridge.cpp)
-target_link_libraries(nautilus_godot PRIVATE godot-cpp::template_debug nautilus_api)
+target_link_libraries(nautilus_godot PRIVATE godot::cpp nautilus_api)
 set_target_properties(nautilus_godot PROPERTIES
     BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
 # 只向构建目录复制 Godot 工程、原生库和现有业务模板，不污染源代码。
 set(project_dir "${CMAKE_BINARY_DIR}/godot/nautilus")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+find_program(NODE_EXECUTABLE node REQUIRED)
+set(GAMEKIT_GODOT_ART_TOOLS "${GAMEKIT_ROOT}/build/deps/godot-art" CACHE PATH "Local glTF conversion dependencies")
 add_custom_target(nautilus_godot_project ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${project_dir}/bin"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/project" "${project_dir}"
@@ -21,4 +29,22 @@ add_custom_target(nautilus_godot_project ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/games/nautilus/templates" "${project_dir}/data/templates"
     COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/games/nautilus/world.yaml" "${project_dir}/data/world.yaml"
     COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/modules/combat/templates/example.yaml" "${project_dir}/data/combat.yaml"
+    COMMAND "${Python3_EXECUTABLE}" "${GAMEKIT_ROOT}/scripts/prepare_assets.py" --output "${CMAKE_CURRENT_BINARY_DIR}/source-art"
+    COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare_models.cjs" "${GAMEKIT_GODOT_ART_TOOLS}" "${CMAKE_CURRENT_BINARY_DIR}/source-art" "${project_dir}/art"
     DEPENDS nautilus_godot nautilus_api VERBATIM)
+
+if(WIN32)
+    set(GAMEKIT_GODOT_EXECUTABLE "" CACHE FILEPATH "Godot 4.7.2 console executable")
+    set(GAMEKIT_GODOT_RELEASE_TEMPLATE "" CACHE FILEPATH "Optional Godot 4.7.2 Windows release template")
+    set(dist "${CMAKE_BINARY_DIR}/dist")
+    configure_file(export_presets.cfg.in "${project_dir}/export_presets.cfg" @ONLY)
+    if(GAMEKIT_GODOT_EXECUTABLE)
+        add_custom_target(nautilus_windows
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${dist}"
+            COMMAND "${GAMEKIT_GODOT_EXECUTABLE}" --headless --path "${project_dir}" --editor --import
+            COMMAND "${GAMEKIT_GODOT_EXECUTABLE}" --headless --path "${project_dir}" --export-release Windows "${dist}/Nautilus.exe"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${project_dir}/data" "${dist}/data"
+            COMMAND ${CMAKE_COMMAND} -E copy "${project_dir}/art/CREDITS.md" "${dist}/CREDITS.md"
+            DEPENDS nautilus_godot_project VERBATIM)
+    endif()
+endif()

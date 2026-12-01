@@ -8,6 +8,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(GAMEKIT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 option(GAMEKIT_BUILD_GAMES "Build game projects" ON)
 option(GAMEKIT_BUILD_EXAMPLES "Build web example pages" ON)
+option(GAMEKIT_BUILD_GODOT "Build the Godot Nautilus client" OFF)
+if(MSVC AND GAMEKIT_BUILD_GODOT)
+    # 与原生游戏库和 yaml-cpp 使用相同的 CRT，避免 godot-cpp 改写后续配置。
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL" CACHE STRING "MSVC runtime")
+    add_compile_options(/utf-8)
+endif()
 
 if(EMSCRIPTEN)
     set(GAMEKIT_WEB_SITE_DIR "${CMAKE_BINARY_DIR}/site" CACHE PATH "Web deployment directory")
@@ -41,7 +47,6 @@ if(GAMEKIT_BUILD_GAMES)
 endif()
 
 # Godot 是可选原生客户端，默认构建和 Web 构建不受影响。
-option(GAMEKIT_BUILD_GODOT "Build the Godot Nautilus client" OFF)
 if(GAMEKIT_BUILD_GODOT)
     if(NOT GAMEKIT_BUILD_GAMES)
         message(FATAL_ERROR "Godot 客户端需要 GAMEKIT_BUILD_GAMES=ON")

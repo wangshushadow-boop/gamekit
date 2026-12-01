@@ -1,8 +1,13 @@
 [configuration]
 entry_symbol = "nautilus_library_init"
-compatibility_minimum = "4.4"
+compatibility_minimum = "4.7"
 reloadable = false
 
 [libraries]
+windows.x86_64 = "res://bin/nautilus_godot.dll"
 linux.debug.x86_64 = "res://bin/libnautilus_godot.so"
 linux.release.x86_64 = "res://bin/libnautilus_godot.so"
+
+[dependencies]
+windows.x86_64 = {"res://bin/nautilus_api.dll": ""}
+linux.x86_64 = {"res://bin/libnautilus_api.so": ""}

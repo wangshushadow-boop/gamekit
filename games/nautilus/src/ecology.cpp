@@ -17,7 +17,8 @@ void Game::init_resources(){
     resources_.reserve(NAUTILUS_GENERATED_RESOURCES);
     for(std::size_t i=0;i<NAUTILUS_STARTER_RESOURCES;++i){
         const double jitter=(rand()-.5)*.35;
-        resources_.push_back({place(x[i]+jitter,z[i],config_.radius).p,0,i%2?NAUTILUS_STONE:NAUTILUS_WOOD,0});
+        const uint32_t kind=i%2?NAUTILUS_STONE:NAUTILUS_WOOD;
+        resources_.push_back({place(x[i]+jitter,z[i],config_.radius).p,0,kind,0});
     }
     for(uint32_t attempts=0;resources_.size()<NAUTILUS_GENERATED_RESOURCES&&attempts<20000;++attempts){
         const double y=2*rand()-1,a=2*std::numbers::pi*rand(),w=std::sqrt(std::max(0.,1-y*y));

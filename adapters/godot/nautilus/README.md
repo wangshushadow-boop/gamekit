@@ -1,42 +1,41 @@
-# Nautilus Godot 原生首版
+# Nautilus Godot 桌面版
 
-Godot 4.4 / Linux x86_64。保持 modules/、games/、Three.js 原样，仅通过现有 C ABI 调用。GDExtension 只转换快照与命令；Godot 负责输入、球面 Mesh、相机、占位模型及 UI。碰撞、资源冷却、角色生命、交易、建造、星球旅行和存档仍由 C++ 决定。
+Godot **4.7.2 stable**，Windows / Linux x86_64，GDExtension 使用 godot-cpp **10.0.0-stable** 的 4.7 API。游戏命令、20 ms 固定步、星球目录、地形、天气和存档来自 games/nautilus 的 C ABI。Godot 场景管理图像、输入、相机和 Control 界面。构建和运行均无需 Three.js。
 
-## 手动准备依赖
+## Windows 试玩
 
-需要 Godot 4.4.x 标准版（非 Mono）、C++20、CMake、Python 3、yaml-cpp 0.7+ 和本地 godot-cpp 4.4。Ubuntu 示例：
+打开构建产物 `build/godot-win/dist/Nautilus.exe`。分发时复制整个 dist 目录，里面的 DLL、PCK、data/ 和资源署名都是产品的一部分。机器需要可用的 x64 MSVC 运行库。首次选择家园类型与 Seed。后续从 `user://nautilus.yaml` 恢复，写入先落到临时文件再替换；旅行保存失败会回退到出发前。
 
-```bash
-sudo apt install build-essential cmake python3 libyaml-cpp-dev
-git clone --depth 1 --branch godot-4.4-stable https://github.com/godotengine/godot-cpp.git /tmp/godot-cpp-4.4
+点击地表捕获鼠标，移动鼠标环视，左键主动作（攻击或采集），右键或 G 防御，Esc 解锁。W/S 移动，A/D 转向，Shift 冲刺，Ctrl 蹲下，空格跳跃，E 互动，R 种植。滚轮连续缩放，V 拟合宇宙，Home 返回地表。解锁后可点击可见星球。B 打开背包，H 打开家园，T 打开商店，M 打开星图。
+
+## 依赖与构建
+
+本地构建使用已有 C++20 工具链、CMake、Python 3、Node.js、原生 yaml-cpp 0.7+、Godot 4.7.2、匹配的 Windows 发布模板和 godot-cpp 源码。Windows 上 yaml-cpp 与游戏应使用相同 MSVC CRT（Release /MD）。以下是缺少依赖时手动执行的准备命令：
+
+```sh
+git clone --branch 10.0.0-stable --depth 1 https://github.com/godotengine/godot-cpp.git build/deps/godot-cpp-10
+npm install --prefix build/deps/godot-art --no-save --no-package-lock @gltf-transform/core@4.2.1 @gltf-transform/extensions@4.2.1 meshoptimizer@0.23.0 draco3dgltf@1.5.7
+python3 scripts/prepare_assets.py --print-commands
 ```
 
-手动安装 Godot 4.4.x 后将可执行文件命名为 godot 或使用绝对路径。项目不自动下载依赖。
+准备清单所列缺失的模型。转换工具只在构建目录解码 Draco、meshopt 和量化顶点，为 Godot 导入标准 GLB；使用根资源清单及游戏的角色挂点、尺寸配置，不修改原始模型。可通过 GAMEKIT_GODOT_ART_TOOLS 指向已有的本地转换工具目录。
 
-## 构建和运行
+在 **x64 开发者 PowerShell** 中配置（下面假设 Ninja、CMake、Python 和 Node.js 已在 PATH，yaml-cpp 安装于示例目录）：
 
-仓库根目录：
-
-```bash
-cmake -S . -B build/godot -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GODOT=ON -DGAMEKIT_GODOT_CPP_DIR=/tmp/godot-cpp-4.4
-cmake --build build/godot --target nautilus_godot_project -j4
-godot --headless --path build/godot/godot/nautilus --editor --import
-godot --path build/godot/godot/nautilus
+```powershell
+cmake -S . -B build/godot-win -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GODOT=ON "-DCMAKE_PREFIX_PATH=$PWD/build/deps/yaml-install" "-DGAMEKIT_GODOT_CPP_DIR=$PWD/build/deps/godot-cpp-10" "-DGAMEKIT_GODOT_EXECUTABLE=D:/Program/Godot/Standard/Godot_v4.7.2-stable_win64_console.exe"
+cmake --build build/godot-win --target nautilus_windows
 ```
 
-修改源码应在 adapters/godot/nautilus/project 中完成，重新构建同步到构建目录。不要提交构建目录、库或生成资源。
+如果模板位于自定义位置，配置时额外传入 `-DGAMEKIT_GODOT_RELEASE_TEMPLATE=<windows_release_x86_64.exe 的绝对路径>`。默认由编辑器在其标准模板目录查找 4.7.2。要用编辑器查看游戏，打开 `build/godot-win/godot/nautilus/project.godot`。项目源文件位于 `adapters/godot/nautilus/project/`，修改后重新构建，编辑器目录属于生成产物。
 
-W/S 前进后退，A/D 转向，Shift 冲刺，Ctrl 蹲下，空格跳跃，左键主动作，右键格挡，E 互动，R 种植，I/Tab 打开背包及玩法操作，F5 保存，F9 读取。存档在 user://，不是 Web localStorage。
+Linux 使用同样的依赖和 `GAMEKIT_BUILD_GODOT=ON`、`GAMEKIT_GODOT_CPP_DIR`，构建 `nautilus_godot_project`。Windows 导出目标单独启用。
 
 ## 验收
 
-```bash
-cmake --build build/godot -j4
-ctest --test-dir build/godot --output-on-failure -R nautilus
-godot --headless --path build/godot/godot/nautilus --editor --import
-godot --headless --path build/godot/godot/nautilus --script res://smoke.gd
+```sh
+godot --headless --path build/godot-win/godot/nautilus --editor --import
+godot --headless --path build/godot-win/godot/nautilus --script res://smoke.gd
 ```
 
-原生核心测试覆盖碰撞等规则，独立 smoke 验证扩展加载、真实移动、快照、存档与场景。人工验收：对准树、石头、建筑持续前进，角色停止、物体不消失；后退转向可离开；采集冷却期间仍有阻挡。
-
-首版不追求 Web 美术等价：使用占位几何、第三人称跟随相机、简单背包和按钮、昼夜光照。GLB 资源绑定、动画、天气粒子、完整星图、UI 视觉还原、打包与其他平台另行实现。没有添加游戏私有资源库；后续通过根 assets/ 全局资源 ID 适配。尚未完成实际 Godot 运行验收时不得标记为已通过。
+测试使用独立的临时存档，检查模型导入、角色骨骼和主手、移动、装备、交易、持久化、迁居及宇宙镜头。跨客户端可传递同版本 C++ 宇宙存档文本，两个进程平时各自存储和模拟。

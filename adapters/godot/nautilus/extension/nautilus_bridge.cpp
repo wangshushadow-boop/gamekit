@@ -21,7 +21,7 @@ class NautilusBridge : public RefCounted {
     nautilus_context* ctx = nullptr;
 protected:
     static void _bind_methods() {
-        ClassDB::bind_method(D_METHOD("start","root","seed","style"), &NautilusBridge::start);
+        ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id"), &NautilusBridge::start, DEFVAL(1));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
         ClassDB::bind_method(D_METHOD("advance","elapsed_ms"), &NautilusBridge::advance);
         ClassDB::bind_method(D_METHOD("pause_input"), &NautilusBridge::pause_input);
@@ -36,9 +36,9 @@ protected:
     }
 public:
     ~NautilusBridge() override { nautilus_destroy(ctx); }
-    int start(const String& root, int64_t seed, int style) {
-        if(ctx || seed<0 || seed>UINT32_MAX) return NAUTILUS_INVALID_ARGUMENT;
-        return nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,1,style,&ctx);
+    int start(const String& root, int64_t seed, int style, int64_t planet_id) {
+        if(ctx || seed<0 || seed>UINT32_MAX || planet_id<1) return NAUTILUS_INVALID_ARGUMENT;
+        return nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,planet_id,style,&ctx);
     }
     int submit(int walk,int steer,int flags,int action) {
         return nautilus_submit_input(ctx,walk,steer,flags,action);
@@ -56,14 +56,19 @@ public:
            nautilus_get_home(ctx,&h)||nautilus_get_planet(ctx,&p)||nautilus_get_universe(ctx,&u)||
            nautilus_get_shop(ctx,&shop)) return {};
         Dictionary d, attr, market; Array actors,bushes,resources,buildings;
-        d["tick"]=int64_t(s.tick); d["radius"]=s.radius; d["height"]=s.height;
+        d["tick"]=int64_t(s.tick); d["universe_tick"]=int64_t(u.tick); d["radius"]=s.radius; d["height"]=s.height;
         d["swing"]=s.swing; d["stance"]=s.stance; d["message"]=s.message;
         d["planet_id"]=int64_t(u.current_planet_id); d["home_id"]=int64_t(u.home_planet_id);
         d["style"]=p.style; d["weather"]=p.weather; d["day"]=h.day_fraction;
+        d["seed"]=p.seed; d["berries"]=s.berries; d["friendship"]=int64_t(s.friendship);
+        d["seeds"]=shop.seeds; d["equipped"]=bool(shop.tool_equipped);
+        d["wood"]=h.wood; d["stone"]=h.stone; d["benches"]=h.benches; d["cabins"]=h.cabins;
         attr["health"]=a.health; attr["max_health"]=a.max_health; attr["stamina"]=a.stamina;
         attr["max_stamina"]=a.max_stamina; attr["attack"]=a.attack; attr["defense"]=a.defense;
         attr["speed"]=a.movement_speed_mps; d["attributes"]=attr;
         market["gold"]=int64_t(shop.gold); market["near"]=bool(shop.shop_near);
+        market["buy"]=int64_t(shop.berry_buy_price); market["sell"]=int64_t(shop.berry_sell_price);
+        market["seed"]=int64_t(shop.seed_price); market["tool"]=int64_t(shop.tool_price);
         d["shop"]=market;
         for(const auto& x:s.actors) {
             Dictionary row; row["id"]=int64_t(x.id); row["p"]=vec(x.p); row["f"]=vec(x.f);
@@ -106,10 +111,11 @@ public:
         std::vector<nautilus_player_item> rows(s.item_count);
         if(nautilus_get_player_inventory(ctx,&s,rows.data(),s.item_count)) return {};
         Dictionary d; Array items;
-        d["gold"]=int64_t(s.gold); d["used"]=s.bag_used; d["slots"]=s.bag_slots;
+        d["gold"]=int64_t(s.gold); d["used"]=s.bag_used; d["slots"]=s.bag_slots; d["tool_slots"]=s.tool_slots;
         d["weight"]=int64_t(s.bag_weight_g); d["max_weight"]=int64_t(s.bag_max_weight_g);
         for(const auto& x:rows) { Dictionary row; row["id"]=int64_t(x.id); row["name"]=String::utf8(x.name);
-            row["quantity"]=x.quantity; row["slot"]=x.slot; items.append(row); }
+            row["quantity"]=x.quantity; row["slot"]=x.slot; row["category"]=String::utf8(x.category);
+            row["definition"]=String::utf8(x.definition_id); items.append(row); }
         d["items"]=items; return d;
     }
     Array planets() const {
@@ -118,7 +124,13 @@ public:
         std::vector<nautilus_planet_record> rows(s.planet_count);
         if(nautilus_get_planets(ctx,rows.data(),s.planet_count)) return out;
         for(const auto& x:rows) { Dictionary d; d["id"]=int64_t(x.planet_id); d["style"]=x.style;
-            d["status"]=x.status; out.append(d); }
+            d["status"]=x.status; d["seed"]=x.seed;
+            d["position"]=Vector3(x.x,x.y,x.z);
+            nautilus_weather_state weather{};
+            if(nautilus_get_weather(ctx,x.planet_id,&weather)==NAUTILUS_OK){
+                d["weather"]=weather.type; d["temperature"]=weather.temperature_c;
+            }
+            out.append(d); }
         return out;
     }
     int travel(int64_t id,int action) { return nautilus_travel(ctx,id,action); }

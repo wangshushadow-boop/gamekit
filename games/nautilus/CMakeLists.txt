@@ -13,7 +13,6 @@ endif()
 add_library(nautilus_api SHARED src/nautilus_api.cpp)
 target_link_libraries(nautilus_api PRIVATE nautilus_core)
 target_include_directories(nautilus_api PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-set_target_properties(nautilus_api PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 # 原生与 WASM 使用同一组 YAML；combat.yaml 复用模块的规则文件。
 set(DATA_DIR "${CMAKE_CURRENT_BINARY_DIR}/data")
 configure_file(world.yaml "${DATA_DIR}/world.yaml" COPYONLY)
