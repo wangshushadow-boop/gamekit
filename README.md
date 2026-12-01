@@ -85,3 +85,7 @@ ctest --preset dev
 ## 游戏业务与最终产品
 
 [Nautilus 螺屿](games/nautilus/README.md)：纯 C++ 游戏核心直接组合六个模块，引擎无关业务位于 games/nautilus；最终网页实现位于 [adapters/threejs/nautilus](adapters/threejs/nautilus/)。游戏通过 templates/presentation.yaml 引用根 assets/，不重复保存模型。构建后访问 http://localhost:8080/nautilus/ 。
+
+## Godot 原生客户端（首版）
+
+[Godot Nautilus](adapters/godot/nautilus/README.md) 是可选的 Linux x86_64 / Godot 4.4 客户端。复用原有 C ABI，不改变核心模块、玩法数据与 Three.js 客户端。首版采用占位美术，实际构建和运行以独立测试结果为准。

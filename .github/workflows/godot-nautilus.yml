@@ -1,0 +1,42 @@
+name: Nautilus Godot integration
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'adapters/godot/**'
+      - 'games/nautilus/**'
+      - 'modules/**'
+      - 'common/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/godot-nautilus.yml'
+  pull_request:
+    paths:
+      - 'adapters/godot/**'
+      - 'games/nautilus/**'
+      - 'modules/**'
+      - 'common/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/godot-nautilus.yml'
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: CI provision Godot and native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libyaml-cpp-dev libgl1 libx11-6 libxcursor1 libxinerama1 libxi6 libxrandr2 libasound2t64
+          git clone --depth 1 --branch godot-4.4-stable https://github.com/godotengine/godot-cpp.git "$RUNNER_TEMP/godot-cpp"
+          curl -fL https://github.com/godotengine/godot-builds/releases/download/4.4-stable/Godot_v4.4-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+      - name: Build native Godot adapter
+        run: |
+          cmake -S . -B build/godot -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GODOT=ON -DGAMEKIT_GODOT_CPP_DIR="$RUNNER_TEMP/godot-cpp"
+          cmake --build build/godot -j2
+          ctest --test-dir build/godot --output-on-failure -R nautilus
+      - name: Godot headless smoke
+        run: |
+          GODOT="$RUNNER_TEMP/Godot_v4.4-stable_linux.x86_64"
+          "$GODOT" --headless --path build/godot/godot/nautilus --editor --import
+          "$GODOT" --headless --path build/godot/godot/nautilus --script res://smoke.gd

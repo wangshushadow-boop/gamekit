@@ -1,0 +1,56 @@
+extends MeshInstance3D
+# 使用核心提供的经纬网格，仅生成渲染网格和地表贴合高度。
+var radius: float
+var width: int
+var rows: int
+var heights: PackedFloat32Array
+
+func rebuild(data: Dictionary, r: float, style: int) -> void:
+	radius = r
+	width = data.width
+	rows = data.height
+	heights = data.heights
+	var palette: Array[Color] = [Color("#9dca77"), Color("#76b8d9"), Color("#65b6d3"), Color("#859e78")]
+	if style == 3:
+		palette[0] = Color("#e6c28a")
+	elif style == 4:
+		palette[0] = Color("#e1edf0")
+	elif style == 2:
+		palette[0] = Color("#c1d99a")
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for y in range(rows):
+		for x in range(width):
+			var theta := PI * y / (rows - 1)
+			var phi := TAU * (x % (width - 1)) / (width - 1)
+			var p := Vector3(sin(theta)*cos(phi), cos(theta), sin(theta)*sin(phi))
+			var k := y * width + x
+			vertices.append(p * (radius + heights[k]))
+			normals.append(p)
+			colors.append(palette[data.surfaces[k]])
+			if y < rows - 1 and x < width - 1:
+				indices.append_array(PackedInt32Array([k,k+width,k+1,k+1,k+width,k+width+1]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh = result
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material_override = material
+
+func surface_position(p: Vector3, offset: float = 0.0) -> Vector3:
+	var x := fposmod(atan2(p.z,p.x),TAU) / TAU * (width-1)
+	var y := acos(clampf(p.y,-1.0,1.0)) / PI * (rows-1)
+	var ix := mini(width-2, floori(x))
+	var iy := mini(rows-2, floori(y))
+	var k := iy*width+ix
+	var h := lerpf(lerpf(heights[k],heights[k+1],x-ix),lerpf(heights[k+width],heights[k+width+1],x-ix),y-iy)
+	return p * (radius+h+offset)
