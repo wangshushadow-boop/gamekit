@@ -87,6 +87,12 @@ target_link_options(equipment PRIVATE
     "SHELL:--embed-file \"${EQUIPMENT_DIR}/templates/example.yaml@/equipment/example.yaml\""
     "SHELL:--embed-file \"${EQUIPMENT_DIR}/templates/steel_sword.yaml@/equipment/steel_sword.yaml\""
     "SHELL:--embed-file \"${EQUIPMENT_DIR}/templates/iron_helmet.yaml@/equipment/iron_helmet.yaml\""
+    "SHELL:--embed-file \"${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus/templates/character/player.yaml@/nautilus/character/player.yaml\""
+    "SHELL:--embed-file \"${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus/templates/character/rabbit.yaml@/nautilus/character/rabbit.yaml\""
+    "SHELL:--embed-file \"${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus/templates/character/beast.yaml@/nautilus/character/beast.yaml\""
+    "SHELL:--embed-file \"${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus/templates/inventory/berry.yaml@/nautilus/inventory/berry.yaml\""
+    "SHELL:--embed-file \"${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus/templates/inventory/tool.yaml@/nautilus/inventory/tool.yaml\""
+    "SHELL:--embed-file \"${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus/templates/equipment/tool.yaml@/nautilus/equipment/tool.yaml\""
 )
 foreach(file equipment.html equipment-client.js equipment-page.js demo.html demo-page.js)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${CMAKE_BINARY_DIR}/site/${file}" COPYONLY)
@@ -110,7 +116,7 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/combat-client.js" "${CMAKE_BINARY_DI
 
 # 小游戏只消费已导出的接口，核心模块无需知道网页或游戏的存在。
 set(NAUTILUS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus")
-foreach(file index.html style.css main.js sphere.js view.js island.js save.js)
+foreach(file index.html style.css main.js sphere.js view.js island.js save.js gamekit.js clock.js)
     configure_file("${NAUTILUS_DIR}/${file}" "${CMAKE_BINARY_DIR}/site/nautilus/${file}" COPYONLY)
 endforeach()
 find_program(PYTHON3 python3 REQUIRED)

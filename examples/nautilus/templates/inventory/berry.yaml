@@ -1,0 +1,9 @@
+# 浆果物品
+schema_version: 1 # 配置版本
+id: nautilus_berry # 物品定义 ID
+name: 浆果 # 显示名称
+category: food # 物品类别
+max_stack: 100 # 单堆最大数量
+unit_weight_g: 10 # 单件重量，克
+presentation: # 表现资源
+  asset_id: item.nautilus_berry # 资源 ID

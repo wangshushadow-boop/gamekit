@@ -1,12 +1,12 @@
 import {advance, angular, origin, place, toward, turn} from './sphere.js';
 
 export class Island {
-    constructor(config, combat, rule) {
+    constructor(config, combat, rule, kit) {
         this.config=config;
         this.combat=combat;
         this.rule=rule;
-        this.player={...origin(), hp:config.player_health};
-        this.berries=0;
+        this.kit=kit;
+        this.player={...origin(),id:kit.create('player')};
         this.friendship=0;
         this.swing=0;
         this.height=0;
@@ -18,32 +18,37 @@ export class Island {
         this.home=place(-3,-2,config.radius).p;
         this.animals=[['rabbit',1,-3],['beast',4,-6],['beast',7,-8]].map(([kind,x,z])=>{
             const pose=place(x,z,config.radius);
-            return {...pose,kind,nest:pose.p,nestFacing:pose.f,hp:config.animal_health,mode:'idle',timer:0};
+            return {...pose,kind,nest:pose.p,nestFacing:pose.f,id:kit.create(kind),mode:'idle',timer:0};
         });
     }
+    get berries(){return this.kit.berries();}
+    get playerHealth(){return this.kit.snapshot(this.player.id).hp;}
     distance(a,b) {return angular(a,b)*this.config.radius;}
 
     interact() {
         const rabbit=this.animals[0];
         if(this.berries && rabbit.mode!=='rest' && this.distance(this.player.p,rabbit.p)<this.config.reach){
-            this.berries--; this.friendship++;
+            if(!this.kit.takeBerry())return;
+            this.friendship++;
             return this.message='绒耳兔吃掉了浆果，向你靠近了一点。';
         }
         const bush=this.bushes.find(b=>!b.ready && this.distance(this.player.p,b.p)<this.config.reach);
         if(!bush)return this.message='附近没有成熟的浆果。';
+        if(!this.kit.addBerry())return this.message='背包已满。';
         bush.ready=this.config.regrow;
-        this.berries++;
         this.message='采到一颗浆果。靠近兔子喂食，或换个地方种下。';
     }
     plant() {
         if(!this.berries)return this.message='先采一颗浆果。';
         if(this.bushes.some(b=>this.distance(this.player.p,b.p)<1.3))return this.message='离其他果丛再远一点。';
+        if(!this.kit.takeBerry())return;
         this.bushes.push({p:[...this.player.p],ready:this.config.regrow});
-        this.berries--;
         this.message='已种下浆果，稍后会结果。';
     }
     // 组合层负责筛选对象和生命变化；命中、减伤与边界夹紧交给 Combat。
-    hit(from,to,power) {
+    hit(from,to) {
+        const source=this.kit.snapshot(from.id),target=this.kit.snapshot(to.id);
+        if(!source.alive||!target.alive)return false;
         const dist=this.distance(from.p,to.p);
         // 壳角兽沿地面冲撞；越过碰撞高度可以躲开，正面举防才会格挡。
         if(to===this.player && this.height>this.config.charge_height)return false;
@@ -53,15 +58,16 @@ export class Island {
         const heightDifference=from===this.player || to===this.player ? this.height : 0;
         const result=this.combat.resolve(this.rule,{
             hit:{mode:0,distance_m:Math.hypot(dist,heightDifference),angle_deg:angle,hit_roll:Math.random()},
-            damage:{attack:power,critical_roll:Math.random()},
-            defense:{defense:0,resistance:0,block_rate:blocking?1:0,block_damage_multiplier:this.config.guard_damage_factor,block_roll:0}
+            damage:{attack:source.attack,critical_roll:Math.random()},
+            defense:{defense:target.defense,resistance:0,block_rate:blocking?1:0,block_damage_multiplier:this.config.guard_damage_factor,block_roll:0}
         });
         if(!result.hit)return false;
-        const maximum=to===this.player?this.config.player_health:this.config.animal_health;
-        to.hp=this.combat.effect(to.hp,maximum,-result.final_damage).new_value;
-        if(!to.hp){
+        const effect=this.combat.effect(target.hp,target.max_health,-result.final_damage);
+        const after=this.kit.health(to.id,effect.applied_delta);
+        if(!after.alive){
             if(to===this.player){
-                Object.assign(to,origin(),{hp:maximum});
+                this.kit.destroy('player',to.id);
+                Object.assign(to,origin(),{id:this.kit.create('player')});
                 this.height=0; this.verticalSpeed=0; this.swing=0; this.stance='walk';
                 this.message='你在家门口醒来了。';
             }else{
@@ -91,7 +97,7 @@ export class Island {
     strike() {
         const targets=this.animals.filter(a=>a.mode!=='rest').sort((a,b)=>this.distance(this.player.p,a.p)-this.distance(this.player.p,b.p));
         this.message='挥了一下，目标不在前方近处。';
-        targets.some(a=>this.hit(this.player,a,this.config.player_attack));
+        targets.some(a=>this.hit(this.player,a));
     }
     jump() {
         if(this.height>0 || this.verticalSpeed>0 || this.stance==='guard' || this.stance==='crouch')return;
@@ -104,7 +110,7 @@ export class Island {
             this.height=Math.max(0,this.height+this.verticalSpeed*dt-.5*c.gravity*dt*dt);
             this.verticalSpeed=this.height>0?this.verticalSpeed-c.gravity*dt:0;
         }
-        let speed=c.walk_speed;
+        let speed=this.kit.snapshot(this.player.id).speed;
         this.stance='walk';
         if(!this.height && input.guard && !this.swing){
             this.stance='guard'; speed=c.crouch_speed;
@@ -120,7 +126,7 @@ export class Island {
             if(this.distance(next.p,this.home)>1.55 && this.distance(next.p,this.rock)>1.15)
                 Object.assign(this.player,next);
         }
-        // 在前摇结束的那一帧重新取双方位置，目标可以走出攻击范围。
+        // 在前摇结束的模拟步重新取双方位置，目标可以走出攻击范围。
         const before=this.swing;
         this.swing=Math.max(0,before-dt);
         if(before>c.tool_recovery && this.swing<=c.tool_recovery)this.strike();
@@ -140,7 +146,7 @@ export class Island {
             }
             if(this.distance(a.p,goal)>1){
                 a.f=toward(a.p,goal);
-                advance(a,dt*.45/c.radius);
+                advance(a,dt*this.kit.snapshot(a.id).speed/c.radius);
             }
             if(a.kind==='beast'){
                 const rival=this.animals.find(b=>b!==a && b.kind==='beast' && b.mode==='idle' && this.distance(a.p,b.p)<2.2);
@@ -151,14 +157,17 @@ export class Island {
         if(a.mode==='windup' && !a.timer){a.mode='charge';a.timer=.8;}
         if(a.mode==='charge'){
             if(this.distance(a.p,this.rock)<1){a.mode='stunned';a.timer=2;return;}
-            if(a.target.mode!=='rest' && this.distance(a.p,a.target.p)<1.35 && this.hit(a,a.target,c.beast_attack)){
+            if(a.target.mode!=='rest' && this.distance(a.p,a.target.p)<1.35 && this.hit(a,a.target)){
                 a.mode='recover';a.timer=1;return;
             }
             advance(a,dt*c.charge_speed/c.radius);
         }
         if(a.mode==='flee')advance(a,dt*3/c.radius);
         if(!a.timer){
-            if(a.mode==='rest')Object.assign(a,{hp:c.animal_health,p:a.nest,f:a.nestFacing});
+            if(a.mode==='rest'){
+                this.kit.destroy(a.kind,a.id);
+                Object.assign(a,{id:this.kit.create(a.kind),p:a.nest,f:a.nestFacing});
+            }
             a.mode='idle';
         }
     }

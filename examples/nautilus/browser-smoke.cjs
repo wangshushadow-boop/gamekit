@@ -3,11 +3,13 @@ const path = require('node:path');
 const {chromium} = require(path.resolve(process.argv[2], 'node_modules/playwright'));
 
 (async () => {
-    const browser = await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+    const browser = await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
     try {
         const page=await browser.newPage({viewport:{width:1024,height:680}});
         const errors=[];
         page.on('pageerror',e=>errors.push(e.message));
+        // 无头环境的鼠标自动化不能可靠模拟 Pointer Lock 相对移动，明确走普通拖动回退。
+        await page.addInitScript(()=>{Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true});});
         await page.goto(process.argv[3] || 'http://127.0.0.1:8080/nautilus/');
         await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('生命'));
         // 观察渲染所用的相机，避免把动物动画导致的画面变化误判成环视成功。
@@ -46,13 +48,31 @@ const {chromium} = require(path.resolve(process.argv[2], 'node_modules/playwrigh
             const {origin,advance,place}=await import('./sphere.js');
             const config=await (await fetch('./world.json')).json();
             const combat=new CombatClient(await createCombatModule());
-            const game=new Island(config,combat,combat.load('/combat/example.yaml','melee_basic'));
+            const {GameKit}=await import('./gamekit.js');
+            const {SimulationClock}=await import('./clock.js');
+            const kit=new GameKit(await createEquipmentModule(),config);
+            const game=new Island(config,combat,combat.load('/combat/example.yaml','melee_basic'),kit);
+            const clock=new SimulationClock(20,10);let elapsed=0;
+            clock.reset(0);
+            clock.advance(10,dt=>elapsed+=dt);
+            clock.advance(110,dt=>elapsed+=dt);
+            clock.advance(200,dt=>elapsed+=dt);
+            const clockOk=Math.abs(elapsed-.2)<1e-9;
+            clock.advance(1200,dt=>elapsed+=dt);
+            const catchupOk=Math.abs(elapsed-.4)<1e-9;
+            clock.reset(5000);
+            const pauseOk=clock.advance(5010,()=>{throw Error('unexpected tick');})===0;
+            const player=kit.snapshot(game.player.id);
+            const equipped=kit.inventory.snapshot(kit.toolBag).used_slots===0&&player.attack===5;
+            const inventoryEmpty=game.berries===0;
             const traveler=origin();
             for(let i=0;i<1000;i++)advance(traveler,2*Math.PI/1000);
             game.interact();
+            const collected=game.berries===1 && kit.inventory.snapshot(kit.bag).items[0].quantity===1;
             game.player.p=game.animals[0].p;
             game.interact();
-            game.player=Object.assign(place(4,-5,config.radius),{hp:config.player_health});
+            const consumed=game.berries===0;
+            Object.assign(game.player,place(4,-5,config.radius));
             const beast=game.animals[1];
             const {toward}=await import('./sphere.js');
             game.player.f=toward(game.player.p,beast.p);
@@ -60,9 +80,18 @@ const {chromium} = require(path.resolve(process.argv[2], 'node_modules/playwrigh
             for(let i=0;i<10;i++)game.tick(.02,0,0);
             const warned=beast.mode==='windup';
             for(let i=0;i<80;i++)game.tick(.02,0,0);
-            return [traveler.p[1]>.999999,game.friendship===1,warned,game.player.hp<config.player_health];
+            const injured=game.playerHealth<player.max_health;
+            const oldId=game.player.id;
+            kit.health(oldId,-(game.playerHealth-1));
+            const attacker=game.animals[1];
+            Object.assign(attacker,place(0,-.8,config.radius));
+            Object.assign(game.player,origin());
+            attacker.f=toward(attacker.p,game.player.p);
+            game.hit(attacker,game.player);
+            const respawned=game.player.id!==oldId&&game.playerHealth===player.max_health&&kit.snapshot(game.player.id).attack===5&&kit.inventory.snapshot(kit.toolBag).used_slots===0;
+            return [traveler.p[1]>.999999,game.friendship===1,warned,injured,clockOk,catchupOk,pauseOk,equipped,inventoryEmpty,collected,consumed,respawned];
         });
-        assert.deepEqual(checks,[true,true,true,true]);
+        assert.deepEqual(checks,Array(12).fill(true));
         assert.deepEqual(errors,[]);
         if(process.argv[4])await page.screenshot({path:process.argv[4]});
         console.log('Nautilus browser gameplay and save checks passed');
