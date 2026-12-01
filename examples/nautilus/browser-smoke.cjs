@@ -18,7 +18,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.locator('#planet-seed').fill('42');
         await page.locator('[data-style="1"]').click();
         await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('生命'));
-        await page.waitForFunction(()=>document.querySelector('#art-status').textContent.includes('13/13'));
+        await page.waitForFunction(()=>document.querySelector('#art-status').textContent.includes('19/19'));
         await page.evaluate(async()=>{
             const {PerspectiveCamera}=await import('../vendor/three.module.js');
             const update=PerspectiveCamera.prototype.updateMatrixWorld;

@@ -18,7 +18,7 @@
       "pack": "05 Ultimate Monsters",
       "license": "CC0-1.0",
       "source": "https://quaternius.com/packs/ultimatemonsters.html",
-      "state": "planned"
+      "state": "active"
     },
     {
       "pack": "06 Animated Animals",
@@ -36,7 +36,7 @@
       "pack": "08 KayKit Furniture",
       "license": "CC0-1.0",
       "source": "https://www.kaylousberg.com/game-assets/furniture-bits",
-      "state": "planned"
+      "state": "active"
     },
     {
       "pack": "09 Kenney Furniture",
@@ -48,7 +48,7 @@
       "pack": "10 Quaternius Furniture",
       "license": "CC0-1.0",
       "source": "https://quaternius.com/packs/furniture.html",
-      "state": "planned"
+      "state": "active"
     },
     {
       "pack": "11 COZY FARM",
@@ -85,6 +85,12 @@
       "license": "CC0-1.0",
       "source": "https://kaylousberg.itch.io/space-base-bits",
       "state": "planned"
+    },
+    {
+      "pack": "补充 Medieval Village Pack",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/medievalvillage.html",
+      "state": "active"
     }
   ],
   "models": [
@@ -269,6 +275,90 @@
       "author": "Quaternius",
       "license": "CC0-1.0",
       "source": "https://quaternius.com/packs/ultimatespacekit.html"
+    },
+    {
+      "id": "rabbit",
+      "file": "rabbit.glb",
+      "repo": "crisleyhguimaraes/space-ship",
+      "commit": "c53b865c698d201fae129640f0a14f98f37e081b",
+      "path": "public/models/creatures/bunny.glb",
+      "blob_sha": "5e28033454795fefc9a7ec7e848308d8d03fe027",
+      "size": 104516,
+      "height": 1.25,
+      "rotation": 3.141592653589793,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/ultimatemonsters.html"
+    },
+    {
+      "id": "armabee",
+      "file": "armabee.glb",
+      "repo": "crisleyhguimaraes/space-ship",
+      "commit": "c53b865c698d201fae129640f0a14f98f37e081b",
+      "path": "public/models/creatures/armabee.glb",
+      "blob_sha": "5471cd3eb1c73cd6035629db98586e9c8b1759a6",
+      "size": 32344,
+      "height": 1.3,
+      "rotation": 3.141592653589793,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/ultimatemonsters.html"
+    },
+    {
+      "id": "table",
+      "file": "table.glb",
+      "repo": "yadneshSalvi/hearth-webmcp",
+      "commit": "617d6073a557cbc2f0f2ac917916e01b9c4b631b",
+      "path": "public/assets/glb/table-elm.glb",
+      "blob_sha": "f214d5dd5118d2bac6dd60c5765eeaeef66c65d0",
+      "size": 16832,
+      "height": 0.82,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/furniture.html"
+    },
+    {
+      "id": "chair",
+      "file": "chair.glb",
+      "repo": "yadneshSalvi/hearth-webmcp",
+      "commit": "617d6073a557cbc2f0f2ac917916e01b9c4b631b",
+      "path": "public/assets/glb/chair-finn.glb",
+      "blob_sha": "74b47f2563f2ea5e3dd8218499cb704d33b4e793",
+      "size": 25156,
+      "height": 0.88,
+      "rotation": 0,
+      "author": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "source": "https://www.kaylousberg.com/game-assets/furniture-bits"
+    },
+    {
+      "id": "bench",
+      "file": "bench.glb",
+      "repo": "trebeljahr/quaternius-showcase",
+      "commit": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+      "path": "public/glb/medieval_village_pack/Bench_1.glb",
+      "blob_sha": "2ae6b656f39d553bd6fa7471e79dc937650452f4",
+      "size": 21952,
+      "height": 0.95,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/medievalvillage.html"
+    },
+    {
+      "id": "house",
+      "file": "house.glb",
+      "repo": "trebeljahr/quaternius-showcase",
+      "commit": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+      "path": "public/glb/medieval_village_pack/House_3.glb",
+      "blob_sha": "8beb250ade5125a93f9ce2e3a3c6bb3abfe3efec",
+      "size": 258580,
+      "height": 3.5,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/medievalvillage.html"
     }
   ]
 }

@@ -138,6 +138,7 @@ export function createView(canvas,island,terrain,art=null) {
     function house(p){
         const g=anchored(p);
         g.rotateY(Math.PI);
+        if(put(g,'house'))return;
         oval(g,0xc9b88b,0,.03,0,2.1,.15,1.85);
         part(g,cube,0xffe1ad,[0,1.05,0],[2.35,2,1.85]);
         const roof=part(g,new T.ConeGeometry(1,1,4),0xc26349,[0,2.65,0],[2.15,1.65,2]);
@@ -152,6 +153,9 @@ export function createView(canvas,island,terrain,art=null) {
         }
     }
     house(island.home);
+    // 桌椅是静态家园装饰，摆放在原住宅附近，不改变碰撞或背包状态。
+    put(anchored(decorativePoint(-5,-3.2,R)),'table');
+    put(anchored(decorativePoint(-5.7,-3.2,R)),'chair');
     for(let i=0;i<6;i++){
         const tile=anchored(decorativePoint(-2.8+i*.48,-.7+i*.17,R));
         oval(tile,0xd9c7a0,0,.035,0,.34,.07,.25);
@@ -222,10 +226,11 @@ export function createView(canvas,island,terrain,art=null) {
     function buildingModel(item){
         const g=new T.Group();scene.add(g);orient(g,item.p,item.f,surfaceRadius(item.p)-.025);
         if(item.kind===1){
+            if(put(g,'bench'))return g;
             part(g,cube,0xc58f59,[0,.45,0],[1.15,.16,.47]);
             part(g,cube,0xd6a36d,[0,.78,.18],[1.15,.42,.12]);
             for(const x of [-.42,.42])part(g,cube,0x8b7157,[x,.21,0],[.12,.42,.35]);
-        }else if(!put(g,'cabin')){
+        }else if(!put(g,style===2?'cabin':'house')){
             part(g,cube,0xffe6b8,[0,.73,0],[1.55,1.45,1.35]);
             const roof=part(g,new T.ConeGeometry(1,1,4),0xce8164,[0,1.73,0],[1.42,.85,1.42]);roof.rotation.y=Math.PI/4;
             part(g,cube,0x719990,[0,.45,-.69],[.45,.9,.08]);
@@ -234,8 +239,14 @@ export function createView(canvas,island,terrain,art=null) {
         return g;
     }
     const bushes=[],actors=[island.player,...island.animals].map(a=>{
-        const kind=a.kind||'player',g=new T.Group(),model=art?.actor(kind==='player'?'player':kind==='beast'?'beast':'rabbit');
-        if(model){g.add(model.object);g.animation=model;g.tool=new T.Group();g.add(g.tool);}
+        const kind=a.kind||'player',g=new T.Group(),model=art?.actor(kind==='player'?'player':kind==='beast'?(style===4?'beast':'armabee'):'rabbit');
+        if(model){g.add(model.object);g.animation=model;
+            if(kind==='player'){
+                g.tool=new T.Group();g.tool.position.set(.43,.63,-.2);g.add(g.tool);
+                part(g.tool,cube,0xa97143,[0,-.02,0],[.07,.55,.07]);
+                g.toolHead=part(g.tool,cube,0xb1b5ab,[.09,.19,0],[.24,.16,.08]);
+            }
+        }
         else{const fallback=figure(kind);g.add(fallback);g.tool=fallback.tool;}
         scene.add(g);return g;
     });
