@@ -8,7 +8,7 @@ if(NOT EXISTS "${GAMEKIT_GODOT_CPP_DIR}/CMakeLists.txt")
 endif()
 add_subdirectory("${GAMEKIT_GODOT_CPP_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/godot-cpp" EXCLUDE_FROM_ALL)
 add_library(nautilus_godot SHARED extension/nautilus_bridge.cpp)
-target_link_libraries(nautilus_godot PRIVATE godot-cpp nautilus_api)
+target_link_libraries(nautilus_godot PRIVATE godot-cpp::template_debug nautilus_api)
 set_target_properties(nautilus_godot PROPERTIES
     BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
 # 只向构建目录复制 Godot 工程、原生库和现有业务模板，不污染源代码。
