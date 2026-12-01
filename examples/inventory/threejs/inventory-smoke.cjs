@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
-const InventoryClient=require('./inventory-client.js');
+const InventoryClient=require('../../../adapters/threejs/inventory-client.js');
 (async()=>{
     const site=path.resolve(process.argv[2]||'build/web/site');
     const m=await require(path.join(site,'inventory.js'))({wasmBinary:fs.readFileSync(path.join(site,'inventory.wasm'))});

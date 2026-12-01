@@ -60,3 +60,14 @@ flowchart LR
 ## 不在当前范围
 
 完整渲染引擎、自制通用 ECS、插件热加载、分布式世界、完整编辑器、所有引擎同时适配、通用物理引擎。只在多个模块出现可证明的共同需求后抽取 common。
+
+## 目录与构建边界
+
+- `modules/`：C++ 核心及模块自身的最小原生 demo、测试、基准。
+- `adapters/threejs/`：通用 WASM 模块和 JS Client，不引用 `games/`、`examples/`。
+- `examples/<module>/threejs/`：独立模块网页、Node/WASM smoke 与浏览器回归；integrated 为组合演示。
+- `games/nautilus/`：独立游戏，持有自己的 C++ 业务、模板、资产、存档、测试和适配层。原生及游戏级 WASM 规则都归游戏自身。
+- 根 CMake：原生时装配模块及可选游戏；Emscripten 时装配通用适配、可选示例和可选游戏。cmake/WebDependencies.cmake 只准备本地 yaml-cpp 及工具链配置。
+- .github/workflows：CI 调用统一构建入口，不参与运行时依赖。
+
+依赖方向：示例 → 通用适配 → 核心模块；具体游戏 → 核心模块，游戏专用适配 → 游戏业务公开 API。底层不反向依赖游戏或示例。源目录改变不影响发布站点，仍为 build/web/site，原 /nautilus/ 及 /demo.html 等 URL、浏览器存档键保持不变。

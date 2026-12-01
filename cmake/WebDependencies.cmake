@@ -1,0 +1,28 @@
+# 保留 YAML 解析和核心错误处理所需的异常支持。
+add_compile_options(-fexceptions)
+# WASM 必须编译本地 yaml-cpp 源码，不使用 FetchContent 或网络下载。
+set(YAML_CPP_SOURCE_DIR "" CACHE PATH "Local yaml-cpp 0.8.0 source directory")
+if(DEFINED ENV{YAML_CPP_SOURCE_DIR} AND NOT "$ENV{YAML_CPP_SOURCE_DIR}" STREQUAL "")
+    set(YAML_CPP_SOURCE_DIR "$ENV{YAML_CPP_SOURCE_DIR}")
+endif()
+if(NOT YAML_CPP_SOURCE_DIR)
+    foreach(candidate "${GAMEKIT_ROOT}/build/deps/yaml-cpp"
+                      "${GAMEKIT_ROOT}/build/web/_deps/yaml_cpp-src"
+                      "${CMAKE_BINARY_DIR}/_deps/yaml_cpp-src")
+        if(EXISTS "${candidate}/CMakeLists.txt")
+            set(YAML_CPP_SOURCE_DIR "${candidate}")
+            break()
+        endif()
+    endforeach()
+endif()
+if(YAML_CPP_SOURCE_DIR)
+    get_filename_component(YAML_CPP_SOURCE_DIR "${YAML_CPP_SOURCE_DIR}" ABSOLUTE BASE_DIR "${GAMEKIT_ROOT}")
+endif()
+if(NOT EXISTS "${YAML_CPP_SOURCE_DIR}/CMakeLists.txt" OR NOT EXISTS "${YAML_CPP_SOURCE_DIR}/include/yaml-cpp/yaml.h")
+    message(FATAL_ERROR "缺少本地 yaml-cpp 源码。请在仓库根目录手动执行：\n  mkdir -p build/deps\n  git clone --depth 1 --branch 0.8.0 https://github.com/jbeder/yaml-cpp.git build/deps/yaml-cpp\n  export YAML_CPP_SOURCE_DIR=\"$PWD/build/deps/yaml-cpp\"")
+endif()
+set(YAML_CPP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(YAML_CPP_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(YAML_CPP_BUILD_CONTRIB OFF CACHE BOOL "" FORCE)
+set(YAML_CPP_INSTALL OFF CACHE BOOL "" FORCE)
+add_subdirectory("${YAML_CPP_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/local-yaml-cpp" EXCLUDE_FROM_ALL)

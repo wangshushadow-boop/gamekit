@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const EquipmentClient=require('./equipment-client.js');
+const EquipmentClient=require('../../../adapters/threejs/equipment-client.js');
 (async()=>{
     const site=path.resolve(process.argv[2]||'build/web/site');
     const m=await require(path.join(site,'equipment.js'))({wasmBinary:fs.readFileSync(path.join(site,'equipment.wasm'))});

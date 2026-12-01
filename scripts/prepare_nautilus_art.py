@@ -11,7 +11,7 @@ import sys
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG = ROOT / "examples/nautilus/assets/catalog.json"
+CATALOG = ROOT / "games/nautilus/assets/catalog.json"
 CACHE = ROOT / "build/art-cache"
 DEFAULT_OUTPUT = ROOT / "build/web/site/nautilus/art"
 

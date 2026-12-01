@@ -4,7 +4,7 @@
 
 ## 范围与当前状态
 
-P1 角色已通过 CI 与本地测试；P2/P3/P4/P5 及 Nautilus C++ 已通过 CI。当前 P6 Economy 与 Nautilus 商店已实现，待 CI 和本地验收。
+六个核心模块已实现初版，原生及 WASM 已通过此前 CI；Nautilus 独立为游戏项目，本地人工验收与美术浏览器回归仍待完成。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ P1 角色已通过 CI 与本地测试；P2/P3/P4/P5 及 Nautilus C++ 已通过 C
 | [装备](modules/equipment/README.md) | 装备槽与属性修正 | CI 通过，待本地验收 |
 | [战斗](modules/combat/README.md) | 独立命中、伤害、效果、批量计算 | v0.1 实现，待验收 |
 | [AI](modules/ai/README.md) | 感知、评分、方向、阵型、批量决策 | v0.1 实现，待验收 |
-| [经济](modules/economy/README.md) | 货币、交易、生产消费 | 待开发 |
+| [经济](modules/economy/README.md) | 货币、报价、交易流水 | v0.1 实现，待本地验收 |
 | [美术资源](assets/README.md) | 独立的可移植资源库 | 待开发 |
 
 ## 工程目录
@@ -23,8 +23,14 @@ game-kit/
 ├── modules/          # 六个 C++ 逻辑模块
 ├── assets/           # 原始资源和资源规范
 ├── common/           # 按实际需求抽取公共类型
-├── adapters/threejs/ # WASM 角色测试场景
-├── examples/         # 多模块组合示例
+├── adapters/         # 通用引擎适配、WASM 与 JS Client
+│   └── threejs/
+├── examples/         # 各模块和综合演示（网页及测试）
+├── games/            # 独立游戏项目
+│   └── nautilus/
+├── cmake/            # 本地工具链及依赖配置
+├── scripts/          # 检查、构建、启动
+├── .github/workflows/ # CI 自动化
 ├── docs/             # 架构、路线、开发规范
 ├── CMakeLists.txt
 ├── CMakePresets.json
@@ -62,7 +68,7 @@ ctest --preset dev
 
 ## 网页角色测试
 
-见 [Three.js / WASM 测试场景](adapters/threejs/README.md)，通过 GitHub Actions 构建和验证，可选部署到 GitHub Pages。页面只负责表现，C++ 核心执行角色逻辑。可从 [已通过测试的 CI 运行](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705) 下载 gamekit-web 产物，解压后在该目录执行 `python3 -m http.server 8080`，浏览器访问 http://localhost:8080。
+见 [Three.js / WASM 测试场景](examples/README.md)，通过 GitHub Actions 构建和验证，可选部署到 GitHub Pages。页面只负责表现，C++ 核心执行角色逻辑。可从 [已通过测试的 CI 运行](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705) 下载 gamekit-web 产物，解压后在该目录执行 `python3 -m http.server 8080`，浏览器访问 http://localhost:8080。
 
 ## 文档入口
 
@@ -74,6 +80,6 @@ ctest --preset dev
 
 不预先选择开源许可证；待仓库所有者确定后再添加 LICENSE。第三方资源需记录来源及授权。
 
-## 游戏级跨引擎示例
+## 独立游戏项目
 
-[Nautilus 螺屿](examples/nautilus/README.md)：纯 C++ 游戏核心直接组合六个模块，Three.js 仅为引擎适配。构建后访问 http://localhost:8080/nautilus/ 。
+[Nautilus 螺屿](games/nautilus/README.md)：纯 C++ 游戏核心直接组合六个模块，Three.js 仅为引擎适配。构建后访问 http://localhost:8080/nautilus/ 。

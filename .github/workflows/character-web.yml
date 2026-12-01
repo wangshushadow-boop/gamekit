@@ -1,4 +1,4 @@
-name: Character web demo
+name: Game Kit build and test
 on:
   push:
     branches: [main]
@@ -9,7 +9,9 @@ on:
       - 'modules/combat/**'
       - 'modules/ai/**'
       - 'modules/economy/**'
-      - 'examples/nautilus/**'
+      - 'examples/**'
+      - 'games/**'
+      - 'cmake/**'
       - 'scripts/**'
       - 'adapters/threejs/**'
       - 'CMakeLists.txt'
@@ -81,12 +83,12 @@ jobs:
       - name: Browser smoke test
         run: |
           python3 -m http.server 8080 --bind 127.0.0.1 --directory build/web/site > /tmp/gamekit-http.log 2>&1 &
-          node adapters/threejs/browser-smoke.cjs build/web/deps
-          node adapters/threejs/inventory-browser-smoke.cjs build/web/deps
-          node adapters/threejs/equipment-browser-smoke.cjs build/web/deps
-          node adapters/threejs/demo-browser-smoke.cjs build/web/deps
-          node adapters/threejs/combat-browser-smoke.cjs build/web/deps
-          node examples/nautilus/browser-smoke.cjs build/web/deps
+          node examples/character/threejs/browser-smoke.cjs build/web/deps
+          node examples/inventory/threejs/inventory-browser-smoke.cjs build/web/deps
+          node examples/equipment/threejs/equipment-browser-smoke.cjs build/web/deps
+          node examples/integrated/threejs/demo-browser-smoke.cjs build/web/deps
+          node examples/combat/threejs/combat-browser-smoke.cjs build/web/deps
+          node games/nautilus/browser-smoke.cjs build/web/deps
       - uses: actions/upload-artifact@v4
         with:
           name: gamekit-web

@@ -1,0 +1,38 @@
+# 独立游戏业务 WASM：直接链接 Game Kit C++ 核心，只有游戏级 C API 导出。
+set(NAUTILUS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+# 游戏自行选择核心模块，不借用通用适配目录中的变量。
+set(CHARACTER_DIR "${GAMEKIT_ROOT}/modules/character")
+set(INVENTORY_DIR "${GAMEKIT_ROOT}/modules/inventory")
+set(EQUIPMENT_DIR "${GAMEKIT_ROOT}/modules/equipment")
+set(COMBAT_DIR "${GAMEKIT_ROOT}/modules/combat")
+set(AI_DIR "${GAMEKIT_ROOT}/modules/ai")
+set(ECONOMY_DIR "${GAMEKIT_ROOT}/modules/economy")
+add_executable(nautilus
+    "${NAUTILUS_DIR}/src/nautilus_game.cpp" "${NAUTILUS_DIR}/src/sphere.cpp"
+    "${NAUTILUS_DIR}/src/config.cpp" "${NAUTILUS_DIR}/src/simulation_clock.cpp"
+    "${NAUTILUS_DIR}/src/save.cpp" "${NAUTILUS_DIR}/src/home.cpp" "${NAUTILUS_DIR}/src/planet.cpp" "${NAUTILUS_DIR}/src/ecology.cpp" "${NAUTILUS_DIR}/src/nautilus_api.cpp"
+    "${CHARACTER_DIR}/src/character_manager.cpp" "${CHARACTER_DIR}/src/template_loader.cpp"
+    "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp"
+    "${EQUIPMENT_DIR}/src/equipment_manager.cpp" "${EQUIPMENT_DIR}/src/template_loader.cpp"
+    "${COMBAT_DIR}/src/combat_calculator.cpp" "${COMBAT_DIR}/src/template_loader.cpp"
+    "${AI_DIR}/src/ai_calculator.cpp" "${AI_DIR}/src/template_loader.cpp"
+    "${ECONOMY_DIR}/src/economy_manager.cpp" "${ECONOMY_DIR}/src/template_loader.cpp"
+)
+target_include_directories(nautilus PRIVATE "${NAUTILUS_DIR}/include" "${CHARACTER_DIR}/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include" "${COMBAT_DIR}/include" "${AI_DIR}/include" "${ECONOMY_DIR}/include")
+target_link_libraries(nautilus PRIVATE yaml-cpp::yaml-cpp)
+set_target_properties(nautilus PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}/nautilus")
+target_link_options(nautilus PRIVATE
+    --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createNautilusModule"
+    "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
+    "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
+    "-sEXPORTED_FUNCTIONS=['_nautilus_create','_nautilus_destroy','_nautilus_submit_input','_nautilus_update','_nautilus_pause','_nautilus_get_snapshot','_nautilus_get_bushes','_nautilus_read_events','_nautilus_save','_nautilus_restore','_nautilus_get_shop','_nautilus_save_v2','_nautilus_restore_v2','_nautilus_create_world','_nautilus_get_home','_nautilus_get_buildings','_nautilus_save_v3','_nautilus_restore_v3','_nautilus_create_planet','_nautilus_get_planet','_nautilus_get_terrain','_nautilus_get_resources','_nautilus_save_v4','_nautilus_restore_v4','_malloc','_free']"
+    "SHELL:--embed-file \"${NAUTILUS_DIR}/world.yaml@/nautilus/world.yaml\""
+    "SHELL:--embed-file \"${NAUTILUS_DIR}/templates@/nautilus/templates\""
+    "SHELL:--embed-file \"${COMBAT_DIR}/templates/example.yaml@/nautilus/combat.yaml\""
+)
+# 模板变更时重新链接嵌入资源。
+file(GLOB_RECURSE NAUTILUS_TEMPLATES CONFIGURE_DEPENDS "${NAUTILUS_DIR}/templates/*.yaml")
+set_property(TARGET nautilus APPEND PROPERTY LINK_DEPENDS "${NAUTILUS_DIR}/world.yaml;${COMBAT_DIR}/templates/example.yaml;${NAUTILUS_TEMPLATES}")
+foreach(file index.html style.css main.js view.js nautilus-client.js planet-view.js planet-menu.js art.js)
+    configure_file("${NAUTILUS_DIR}/adapters/threejs/${file}" "${GAMEKIT_WEB_SITE_DIR}/nautilus/${file}" COPYONLY)
+endforeach()

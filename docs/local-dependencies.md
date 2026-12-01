@@ -59,3 +59,15 @@ build/web/deps/node_modules/.bin/playwright install --with-deps chromium
 ```
 
 一般游戏运行不需要 Playwright。
+
+## 目录迁移后的构建
+
+Web 总装配入口改为仓库根目录，旧 `build/web/CMakeCache.txt` 不再使用，新 CMake 二进制目录为 `build/web/cmake`。站点仍在 `build/web/site`；已有 `build/web/deps`、`build/web/_deps/yaml_cpp-src`、`build/art-cache` 都保留，不需要删除旧目录或重新下载。
+
+手动配置（本地依赖已准备）：
+```bash
+emcmake cmake -S . -B build/web/cmake -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_WEB_SITE_DIR="$PWD/build/web/site"
+cmake --build build/web/cmake -j
+```
+
+独立构建通用 WASM 可另外配置 `-DGAMEKIT_BUILD_GAMES=OFF -DGAMEKIT_BUILD_EXAMPLES=OFF`，使用单独的二进制/发布目录避免混入旧产物。直接 CMake 不执行 JS vendor 和美术复制，完整站点请使用 build.sh。原生只构建模块可使用 `cmake -S . -B build/core -DGAMEKIT_BUILD_GAMES=OFF`。
