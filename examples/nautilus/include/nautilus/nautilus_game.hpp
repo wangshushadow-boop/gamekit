@@ -81,7 +81,7 @@ private:
     void place_building(uint32_t kind);
     void remove_building();
     bool can_place(Vec3 p,uint32_t kind) const;
-    bool building_blocks(Vec3 p) const;
+    bool building_blocks(Vec3 p,double margin=0) const;
     void say(uint32_t message);
     double distance(Vec3 a,Vec3 b) const {return angular(a,b)*config_.radius;}
     float roll();

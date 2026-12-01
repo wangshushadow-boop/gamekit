@@ -53,12 +53,12 @@ void Game::craft(uint32_t kind){
     }
     say(NAUTILUS_CRAFTED);
 }
-bool Game::building_blocks(Vec3 p) const{
-    return std::any_of(buildings_.begin(),buildings_.end(),[&](const auto& b){return distance(p,b.p)<footprint(b.kind);});
+bool Game::building_blocks(Vec3 p,double margin) const{
+    return std::any_of(buildings_.begin(),buildings_.end(),[&](const auto& b){return distance(p,b.p)<footprint(b.kind)+margin;});
 }
 bool Game::can_place(Vec3 p,uint32_t kind) const{
     const auto r=footprint(kind);
-    if(distance(p,home_)<1.8+r||distance(p,rock_)<1.2+r)return false;
+    if(distance(p,home_)<1.8+r||distance(p,rock_)<1.2+r||distance(p,Pose{}.p)<r+.5)return false;
     for(const auto& node:resources_)if(distance(p,node.p)<.65+r)return false;
     for(const auto& bush:bushes_)if(distance(p,bush.p)<.55+r)return false;
     for(const auto& b:buildings_)if(distance(p,b.p)<footprint(b.kind)+r+.1)return false;
