@@ -1,8 +1,11 @@
-# 市场报价示例（尚未实现）
-schema_version: 1 # 配置格式版本
-id: market.basic # 市场模板唯一标识
+# 固定市场报价示例
+schema_version: 1 # 配置版本
+id: market.basic # 市场唯一 ID
 currency_id: gold # 交易货币 ID
-quotes:
-  - item_definition_id: iron_sword # 对应的商品定义 ID
-    buy_price_minor: 100 # 买入价格，货币最小单位
-    sell_price_minor: 60 # 卖出价格，货币最小单位
+quotes: # 商品报价
+  - item_definition_id: iron_sword # 商品定义 ID
+    buy_price_minor: 100 # 玩家买入单价，最小货币单位
+    sell_price_minor: 60 # 玩家卖出单价，最小货币单位
+  - item_definition_id: bread # 商品定义 ID
+    buy_price_minor: 5 # 玩家买入单价
+    sell_price_minor: 3 # 玩家卖出单价

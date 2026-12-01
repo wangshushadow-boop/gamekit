@@ -4,6 +4,7 @@
 #include "gamekit/equipment/template_loader.hpp"
 #include "gamekit/combat/template_loader.hpp"
 #include "gamekit/ai/template_loader.hpp"
+#include "gamekit/economy/template_loader.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -17,6 +18,7 @@ namespace inv=gamekit::inventory;
 namespace eq=gamekit::equipment;
 namespace co=gamekit::combat;
 namespace ai=gamekit::ai;
+namespace ec=gamekit::economy;
 namespace {
 constexpr size_t max_bushes=4096;
 constexpr uint64_t max_friendship=9007199254740991ULL; // 兼容原浏览器 v1 数值存档
@@ -29,17 +31,29 @@ Game::Game(const std::filesystem::path& root,uint32_t seed):config_(load_config(
         auto d=value(ch::load_template(root/"templates/character"/(std::string(kind)+".yaml")));
         require(characters_.register_template(std::move(d))==ch::CharacterError::none,"character template");
     }
-    for(auto name:{"berry","tool"}) {
+    for(auto name:{"berry","tool","seed","steel_tool"}) {
         auto d=value(inv::load_template(root/"templates/inventory"/(std::string(name)+".yaml")));
         require(inventory_.register_template(std::move(d))==inv::InventoryError::none,"item template");
     }
     require(equipment_.register_template(value(eq::load_template(root/"templates/equipment/tool.yaml")))==eq::EquipmentError::none,"equipment template");
+    require(equipment_.register_template(value(eq::load_template(root/"templates/equipment/steel_tool.yaml")))==eq::EquipmentError::none,"steel tool template");
+    auto market=value(ec::load_template(root/"templates/economy/shop.yaml"));
+    require(economy_.register_currency(market.currency_id)==ECONOMY_OK,"currency");
+    player_wallet_=value(economy_.create_wallet(market.currency_id));
+    merchant_wallet_=value(economy_.create_wallet(market.currency_id));
+    require(economy_.register_market(std::move(market))==ECONOMY_OK,"market");
+    if(config_.player_gold)require(economy_.deposit(next_request_++,player_wallet_,config_.player_gold)==ECONOMY_OK,"player gold");
+    if(config_.merchant_gold)require(economy_.deposit(next_request_++,merchant_wallet_,config_.merchant_gold)==ECONOMY_OK,"merchant gold");
+    merchant_bag_=value(inventory_.create(config_.merchant_slots,config_.merchant_weight_g));
+    if(config_.merchant_berries)require(inventory_.add(merchant_bag_,"nautilus_berry",config_.merchant_berries)==inv::InventoryError::none,"merchant berries");
+    if(config_.merchant_seeds)require(inventory_.add(merchant_bag_,"nautilus_seed",config_.merchant_seeds)==inv::InventoryError::none,"merchant seeds");
+    require(inventory_.add(merchant_bag_,"nautilus_steel_tool",1)==inv::InventoryError::none,"merchant tool");
     rule_=value(co::load_template(root/"combat.yaml")).rule;
     forage_rule_=value(ai::load_template(root/"templates/ai/forage.yaml")).rule;
     follow_rule_=value(ai::load_template(root/"templates/ai/follow.yaml")).rule;
     rival_rule_=value(ai::load_template(root/"templates/ai/rival.yaml")).rule;
     bag_=value(inventory_.create(config_.bag_slots,config_.bag_weight_g));
-    tool_bag_=value(inventory_.create(1,config_.tool_bag_weight_g));
+    tool_bag_=value(inventory_.create(2,config_.tool_bag_weight_g));
     require(inventory_.add(tool_bag_,"nautilus_tool",1)==inv::InventoryError::none,"create tool");
     tool_=value(inventory_.get_snapshot(tool_bag_)).items.at(0).id;
     actors_[0].id=create_actor(NAUTILUS_PLAYER);
@@ -70,19 +84,47 @@ void Game::respawn(size_t index){
     a.id=create_actor(a.kind);a.pose=a.nest;a.mode=NAUTILUS_IDLE;a.timer=0;
     if(index==0){swing_=height_=vertical_speed_=0;stance_=NAUTILUS_WALK;}
 }
-uint32_t Game::berries() const {
+uint32_t Game::item_count(uint64_t bag,std::string_view definition) const {
     uint64_t total=0;
-    for(const auto& item:value(inventory_.get_snapshot(bag_)).items)if(item.definition_id=="nautilus_berry")total+=item.quantity;
-    require(total<=std::numeric_limits<uint32_t>::max(),"berry count overflow");
-    return static_cast<uint32_t>(total);
+    for(const auto& item:value(inventory_.get_snapshot(bag)).items)if(item.definition_id==definition)total+=item.quantity;
+    require(total<=std::numeric_limits<uint32_t>::max(),"item count overflow");return static_cast<uint32_t>(total);
 }
+uint32_t Game::berries() const{return item_count(bag_,"nautilus_berry");}
 bool Game::add_berry(uint32_t quantity){return inventory_.add(bag_,"nautilus_berry",quantity)==inv::InventoryError::none;}
-bool Game::take_berry(){
-    const auto bag=value(inventory_.get_snapshot(bag_));
-    for(const auto& item:bag.items)if(item.definition_id=="nautilus_berry"){
-        require(inventory_.remove(bag_,item.id,1)==inv::InventoryError::none,"consume berry");return true;
+bool Game::take_item(uint64_t bag,std::string_view definition){
+    const auto snapshot=value(inventory_.get_snapshot(bag));
+    for(const auto& item:snapshot.items)if(item.definition_id==definition){
+        require(inventory_.remove(bag,item.id,1)==inv::InventoryError::none,"consume item");return true;
     }
     return false;
+}
+bool Game::take_berry(){return take_item(bag_,"nautilus_berry");}
+nautilus_shop_state Game::shop() const {
+    return {value(economy_.balance(player_wallet_)),value(economy_.balance(merchant_wallet_)),
+        value(economy_.quote("nautilus_shop","nautilus_berry",ECONOMY_BUY,1)).unit_price_minor,
+        value(economy_.quote("nautilus_shop","nautilus_berry",ECONOMY_SELL,1)).unit_price_minor,
+        value(economy_.quote("nautilus_shop","nautilus_seed",ECONOMY_BUY,1)).unit_price_minor,
+        value(economy_.quote("nautilus_shop","nautilus_steel_tool",ECONOMY_BUY,1)).unit_price_minor,
+        item_count(bag_,"nautilus_seed"),item_count(merchant_bag_,"nautilus_berry"),item_count(merchant_bag_,"nautilus_seed"),
+        upgraded_||item_count(tool_bag_,"nautilus_steel_tool")?1u:0u,upgraded_?1u:0u,item_count(merchant_bag_,"nautilus_steel_tool"),
+        distance(actors_[0].pose.p,home_)<=config_.shop_reach?1u:0u,0};
+}
+void Game::trade(uint32_t action){
+    if(distance(actors_[0].pose.p,home_)>config_.shop_reach){say(NAUTILUS_SHOP_FAR);return;}
+    if(action==NAUTILUS_BUY_TOOL&&(upgraded_||item_count(tool_bag_,"nautilus_steel_tool"))){say(NAUTILUS_TOOL_OWNED);return;}
+    const auto item=action==NAUTILUS_BUY_SEED?"nautilus_seed":action==NAUTILUS_BUY_TOOL?"nautilus_steel_tool":"nautilus_berry";
+    const auto bag=action==NAUTILUS_BUY_TOOL?tool_bag_:bag_;
+    const auto e=economy_.trade(inventory_,next_request_++,"nautilus_shop",item,
+        action==NAUTILUS_SELL_BERRY?ECONOMY_SELL:ECONOMY_BUY,1,player_wallet_,merchant_wallet_,bag,merchant_bag_);
+    say(e==ECONOMY_OK?NAUTILUS_TRADE_DONE:NAUTILUS_TRADE_REJECTED);
+}
+void Game::equip_tool(){
+    if(upgraded_){say(NAUTILUS_TOOL_EQUIPPED);return;}
+    for(const auto& item:value(inventory_.get_snapshot(tool_bag_)).items)if(item.definition_id=="nautilus_steel_tool"){
+        require(equipment_.swap(actors_[0].id,eq::Slot::main_hand,item.id)==eq::EquipmentError::none,"equip steel tool");
+        tool_=item.id;upgraded_=true;say(NAUTILUS_TOOL_EQUIPPED);return;
+    }
+    say(NAUTILUS_TRADE_REJECTED);
 }
 void Game::say(uint32_t message){
     message_=message;
@@ -101,13 +143,13 @@ void Game::interact(){
     it->ready=config_.regrow;say(NAUTILUS_COLLECTED);
 }
 void Game::plant(){
-    if(!berries()){say(NAUTILUS_NEED_BERRY);return;}
+    if(!berries()&&!item_count(bag_,"nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
     const auto p=actors_[0].pose.p;
     if(std::any_of(bushes_.begin(),bushes_.end(),[&](const auto& b){return distance(p,b.p)<1.3;})){say(NAUTILUS_TOO_CLOSE);return;}
     if(bushes_.size()>=max_bushes){say(NAUTILUS_GARDEN_FULL);return;}
     // 先预留内存再消耗物品，失败不会丢失浆果。
     bushes_.reserve(bushes_.size()+1);
-    if(take_berry()){bushes_.push_back({p,config_.regrow});say(NAUTILUS_PLANTED);}
+    if(take_item(bag_,"nautilus_seed")||take_berry()){bushes_.push_back({p,config_.regrow});say(NAUTILUS_PLANTED);}
 }
 bool Game::hit(size_t from,size_t to){
     auto& a=actors_[from];auto& b=actors_[to];
@@ -163,7 +205,9 @@ void Game::step(double dt){
     while(!actions_.empty()){
         const auto action=actions_.front();actions_.pop_front();
         switch(action){case NAUTILUS_INTERACT:interact();break;case NAUTILUS_PLANT:plant();break;
-            case NAUTILUS_ATTACK:attack();break;case NAUTILUS_JUMP:jump();break;default:break;}
+            case NAUTILUS_ATTACK:attack();break;case NAUTILUS_JUMP:jump();break;
+            case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:trade(action);break;
+            case NAUTILUS_EQUIP_TOOL:equip_tool();break;default:break;}
     }
     const auto& c=config_;auto& player=actors_[0];
     if(vertical_speed_||height_){
@@ -247,7 +291,7 @@ void Game::update_animal(size_t index,double dt){
     if(!a.timer){if(a.mode==NAUTILUS_REST)respawn(index);a.mode=NAUTILUS_IDLE;}
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
-    if(walk<-1||walk>1||steer<-1||steer>1||flags>7||action>NAUTILUS_JUMP)return NAUTILUS_INVALID_ARGUMENT;
+    if(walk<-1||walk>1||steer<-1||steer>1||flags>7||action>NAUTILUS_EQUIP_TOOL)return NAUTILUS_INVALID_ARGUMENT;
     if(action&&actions_.size()>=64)return NAUTILUS_QUEUE_FULL;
     if(action)actions_.push_back(action);
     walk_=walk;steer_=steer;flags_=flags;return NAUTILUS_OK;

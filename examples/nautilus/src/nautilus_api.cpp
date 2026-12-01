@@ -12,6 +12,7 @@ struct nautilus_context {
 static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && offsetof(nautilus_actor,kind)==68);
 static_assert(sizeof(nautilus_snapshot)==432 && offsetof(nautilus_snapshot,radius)==368 && offsetof(nautilus_snapshot,tick)==400 && offsetof(nautilus_snapshot,bush_count)==428);
 static_assert(sizeof(nautilus_save_header)==80 && offsetof(nautilus_save_header,friendship)==56);
+static_assert(sizeof(nautilus_shop_state)==80 && sizeof(nautilus_save_v2_header)==120);
 static_assert(sizeof(nautilus_bush)==32 && sizeof(nautilus_event)==16);
 namespace {
 template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return NAUTILUS_INTERNAL_ERROR;}}
@@ -63,6 +64,25 @@ nautilus_error nautilus_restore(nautilus_context* c,const nautilus_save_header* 
     return guard([&]{
         auto next=std::make_unique<nautilus::Game>(c->root,c->seed);
         if(!next->restore_initial(*s,{b,count}))return NAUTILUS_INVALID_SAVE;
+        c->game=std::move(next);return NAUTILUS_OK;
+    });
+}
+nautilus_error nautilus_get_shop(const nautilus_context* c,nautilus_shop_state* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{*out=c->game->shop();return NAUTILUS_OK;});
+}
+nautilus_error nautilus_save_v2(const nautilus_context* c,nautilus_save_v2_header* out,nautilus_bush* b,uint32_t capacity){
+    if(!c||!out||(capacity&&!b))return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{const auto bushes=c->game->bushes();if(bushes.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
+        const auto s=c->game->save_v2();if(!bushes.empty())std::copy(bushes.begin(),bushes.end(),b);*out=s;return NAUTILUS_OK;});
+}
+nautilus_error nautilus_restore_v2(nautilus_context* c,const nautilus_save_v2_header* s,const nautilus_bush* b,uint32_t count){
+    if(!c||!s||!b||!count)return NAUTILUS_INVALID_ARGUMENT;
+    if(count>4096||s->base.bush_count!=count||s->base.version!=2)return NAUTILUS_INVALID_SAVE;
+    return guard([&]{
+        auto next=std::make_unique<nautilus::Game>(c->root,c->seed);
+        auto base=s->base;base.version=1;
+        if(!next->restore_initial(base,{b,count})||!next->restore_shop(*s))return NAUTILUS_INVALID_SAVE;
         c->game=std::move(next);return NAUTILUS_OK;
     });
 }

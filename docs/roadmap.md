@@ -48,10 +48,17 @@ P7 是资源库系统化建设阶段，不阻碍此前使用少量授权明确�
 - [x] CI 原生、WASM、浏览器及批量基准验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46417571405)）。
 - [ ] 本地验收与版本归档。
 
-## 当前任务：P5 AI
+## P5 AI
 
 - [x] 独立算法、YAML、原生 C API、WASM 与批量接口。
 - [x] Nautilus 动物决策接入及测试代码。
+- [x] CI 与基准验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46566368293)）。
+- [ ] 本地验收。
+
+## 当前任务：P6 Economy
+
+- [x] 货币钱包、整数价格、原子买卖、流水及重复请求处理。
+- [x] 原生/C API/WASM、Nautilus 商店与 v2 存档接入。
 - [ ] CI 与基准验证。
 - [ ] 本地验收。
 

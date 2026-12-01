@@ -63,6 +63,19 @@ int main(int argc,char** argv){
     for(int i=0;i<10;++i)dying.update(200);
     auto player=dying.snapshot().actors[0];
     CHECK(player.id!=old&&player.hp==30&&player.attack==5);
+    Game trading(root,42);
+    const auto trade_action=[&](uint32_t a){CHECK(trading.submit_input(0,0,0,a)==0);trading.update(20);};
+    CHECK(trading.shop().gold==20&&trading.shop().merchant_gold==1000);
+    trade_action(NAUTILUS_INTERACT);trade_action(NAUTILUS_SELL_BERRY);
+    CHECK(trading.shop().gold==23&&trading.snapshot().berries==0&&trading.shop().merchant_berries==21);
+    trade_action(NAUTILUS_BUY_SEED);CHECK(trading.shop().gold==21&&trading.shop().seeds==1);
+    trade_action(NAUTILUS_PLANT);CHECK(trading.shop().seeds==0&&trading.snapshot().bush_count==2);
+    trade_action(NAUTILUS_BUY_TOOL);CHECK(trading.shop().gold==6&&trading.shop().tool_owned==1&&trading.snapshot().actors[0].attack==5);
+    trade_action(NAUTILUS_EQUIP_TOOL);CHECK(trading.shop().tool_equipped==1&&trading.snapshot().actors[0].attack==9);
+    trade_action(NAUTILUS_BUY_TOOL);CHECK(trading.shop().gold==6&&trading.shop().merchant_tool_stock==0);
+    auto full=trading.save_v2();auto legacy=full.base;legacy.version=1;
+    Game economy_restored(root,42);CHECK(economy_restored.restore_initial(legacy,trading.bushes())&&economy_restored.restore_shop(full));
+    CHECK(economy_restored.shop().gold==6&&economy_restored.snapshot().actors[0].attack==9&&economy_restored.shop().merchant_berries==21);
     std::array<nautilus_event,128> events{};CHECK(game.read_events(events)>=2);
     std::cout<<"Nautilus native gameplay passed\n";
 }

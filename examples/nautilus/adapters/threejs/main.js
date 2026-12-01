@@ -16,7 +16,7 @@ async function start(){
     }
     const held=new Set();
     const heldKeys=new Set(['w','a','s','d','shift','control','g']);
-    const actions={e:'interact',r:'plant',' ':'jump'},codes={interact:1,plant:2,attack:3,jump:4};
+    const actions={e:'interact',r:'plant',' ':'jump'},codes={interact:1,plant:2,attack:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9};
     let dirty=false,walk=0;
     function input(action=0){
         walk=Number(held.has('w'))-Number(held.has('s'));
@@ -58,7 +58,16 @@ async function start(){
     function frame(now){
         const dt=Math.min((now-previousRender)/1000,.06);previousRender=now;
         draw(state,dt,now/1000,walk);
-        stats.textContent='生命 '+state.player.hp+'　浆果 '+state.berries+'　亲密 '+state.friendship;
+        stats.textContent='生命 '+state.player.hp+'　浆果 '+state.berries+'　亲密 '+state.friendship+'　金币 '+state.shop.gold+'　种子 '+state.shop.seeds;
+        const shop=state.shop;
+        document.getElementById('shop-info').textContent=(shop.shop_near?'可交易':'请靠近家园')+' · 商店金币 '+shop.merchant_gold+' · 浆果库存 '+shop.merchant_berries+' · 种子库存 '+shop.merchant_seeds+' · 攻击 '+state.player.attack;
+        for(const [id,label,disabled] of [
+            ['buyBerry','买浆果 '+shop.berry_buy_price,!shop.shop_near||!shop.merchant_berries||shop.gold<shop.berry_buy_price],
+            ['sellBerry','卖浆果 +'+shop.berry_sell_price,!shop.shop_near||!state.berries||shop.merchant_gold<shop.berry_sell_price],
+            ['buySeed','买种子 '+shop.seed_price,!shop.shop_near||!shop.merchant_seeds||shop.gold<shop.seed_price],
+            ['buyTool','买钢制工具 '+shop.tool_price,!shop.shop_near||shop.tool_owned||!shop.merchant_tool_stock||shop.gold<shop.tool_price],
+            ['equipTool',shop.tool_equipped?'已穿戴钢制工具':'穿戴钢制工具',!shop.tool_owned||shop.tool_equipped]
+        ]){const button=document.getElementById(id);button.textContent=label;button.disabled=!!disabled;}
         message.textContent=warning||state.message;
         requestAnimationFrame(frame);
     }

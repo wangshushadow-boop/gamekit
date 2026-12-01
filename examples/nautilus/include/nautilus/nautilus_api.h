@@ -12,12 +12,12 @@ enum { NAUTILUS_PLAYER=0, NAUTILUS_RABBIT=1, NAUTILUS_BEAST=2 };
 enum { NAUTILUS_IDLE=0, NAUTILUS_WINDUP=1, NAUTILUS_CHARGE=2, NAUTILUS_RECOVER=3, NAUTILUS_STUNNED=4, NAUTILUS_FLEE=5, NAUTILUS_REST=6 };
 enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3 };
 enum { NAUTILUS_INPUT_SPRINT=1, NAUTILUS_INPUT_CROUCH=2, NAUTILUS_INPUT_GUARD=4 };
-enum { NAUTILUS_ACTION_NONE=0, NAUTILUS_INTERACT=1, NAUTILUS_PLANT=2, NAUTILUS_ATTACK=3, NAUTILUS_JUMP=4 };
+enum { NAUTILUS_ACTION_NONE=0, NAUTILUS_INTERACT=1, NAUTILUS_PLANT=2, NAUTILUS_ATTACK=3, NAUTILUS_JUMP=4, NAUTILUS_BUY_BERRY=5, NAUTILUS_SELL_BERRY=6, NAUTILUS_BUY_SEED=7, NAUTILUS_BUY_TOOL=8, NAUTILUS_EQUIP_TOOL=9 };
 enum { NAUTILUS_WELCOME=0, NAUTILUS_FED=1, NAUTILUS_NO_FRUIT=2, NAUTILUS_BAG_FULL=3,
        NAUTILUS_COLLECTED=4, NAUTILUS_NEED_BERRY=5, NAUTILUS_TOO_CLOSE=6, NAUTILUS_PLANTED=7,
        NAUTILUS_RESPAWN=8, NAUTILUS_ANIMAL_REST=9, NAUTILUS_BLOCKED=10, NAUTILUS_HURT=11,
        NAUTILUS_RABBIT_FLEE=12, NAUTILUS_BEAST_WINDUP=13, NAUTILUS_SWING=14, NAUTILUS_MISS=15,
-       NAUTILUS_GARDEN_FULL=16 };
+       NAUTILUS_GARDEN_FULL=16, NAUTILUS_SHOP_FAR=17, NAUTILUS_TRADE_DONE=18, NAUTILUS_TRADE_REJECTED=19, NAUTILUS_TOOL_OWNED=20, NAUTILUS_TOOL_EQUIPPED=21 };
 typedef struct nautilus_vec3 { double x,y,z; } nautilus_vec3;
 typedef struct nautilus_actor {
     nautilus_vec3 p,f; /* 单位法向、切向朝向 */
@@ -39,6 +39,16 @@ typedef struct nautilus_save_header {
     uint64_t friendship;
     uint32_t version,berries,bush_count,reserved;
 } nautilus_save_header;
+/* 新接口保持原 snapshot 与 v1 存档 ABI 不变。 */
+typedef struct nautilus_shop_state {
+    uint64_t gold,merchant_gold,berry_buy_price,berry_sell_price,seed_price,tool_price;
+    uint32_t seeds,merchant_berries,merchant_seeds,tool_owned,tool_equipped,merchant_tool_stock,shop_near,reserved;
+} nautilus_shop_state;
+typedef struct nautilus_save_v2_header {
+    nautilus_save_header base; /* version=2 */
+    uint64_t gold,merchant_gold;
+    uint32_t seeds,merchant_berries,merchant_seeds,tool_owned,tool_equipped,reserved;
+} nautilus_save_v2_header;
 typedef struct nautilus_event { uint64_t tick; uint32_t message,reserved; } nautilus_event;
 
 /* root 包含 world.yaml、templates/ 与 combat.yaml。seed 为会话随机种子。 */
@@ -56,6 +66,9 @@ nautilus_error nautilus_read_events(nautilus_context* context,nautilus_event* ou
 nautilus_error nautilus_save(const nautilus_context* context,nautilus_save_header* out,nautilus_bush* bushes,uint32_t capacity);
 /* 验证后重建会话，失败不修改原世界。存档格式 v1，平台自行编码 JSON/文件。 */
 nautilus_error nautilus_restore(nautilus_context* context,const nautilus_save_header* save,const nautilus_bush* bushes,uint32_t count);
+nautilus_error nautilus_get_shop(const nautilus_context* context,nautilus_shop_state* out);
+nautilus_error nautilus_save_v2(const nautilus_context*,nautilus_save_v2_header*,nautilus_bush*,uint32_t capacity);
+nautilus_error nautilus_restore_v2(nautilus_context*,const nautilus_save_v2_header*,const nautilus_bush*,uint32_t count);
 #ifdef __cplusplus
 }
 #endif

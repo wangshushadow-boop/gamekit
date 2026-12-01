@@ -26,5 +26,13 @@ int main(int argc,char** argv){
     CHECK(nautilus_pause(ctx)==0);
     CHECK(nautilus_update(ctx,10,&steps)==0&&steps==0);
     CHECK(nautilus_update(ctx,-1,&steps)==NAUTILUS_INVALID_ARGUMENT);
+    nautilus_shop_state shop;CHECK(nautilus_get_shop(ctx,&shop)==0&&shop.gold==20);
+    CHECK(nautilus_submit_input(ctx,0,0,0,NAUTILUS_SELL_BERRY)==0&&nautilus_update(ctx,20,&steps)==0);
+    CHECK(nautilus_get_shop(ctx,&shop)==0&&shop.gold==23);
+    nautilus_save_v2_header v2;CHECK(nautilus_save_v2(ctx,&v2,bushes,8)==0&&v2.base.version==2&&v2.gold==23);
+    v2.gold=99999;CHECK(nautilus_restore_v2(ctx,&v2,bushes,v2.base.bush_count)==NAUTILUS_INVALID_SAVE);
+    CHECK(nautilus_get_shop(ctx,&shop)==0&&shop.gold==23);
+    v2.gold=23;CHECK(nautilus_restore_v2(ctx,&v2,bushes,v2.base.bush_count)==0);
+    CHECK(nautilus_get_shop(ctx,&shop)==0&&shop.gold==23);
     nautilus_destroy(ctx);puts("Nautilus C ABI passed");
 }

@@ -19,6 +19,10 @@ public:
     Result<ItemId> split(InventoryId inventory_id, ItemId item_id, std::uint32_t quantity);
     InventoryError merge(InventoryId inventory_id, ItemId source_id, ItemId target_id);
     Result<ItemId> transfer(InventoryId source_id, InventoryId target_id, ItemId item_id, std::uint32_t quantity);
+    // 可堆叠商品交易：按定义转移数量，合并目标堆；先准备副本，回调成功才提交。
+    // 回调不得重入 InventoryManager，失败或异常不得改变外部状态。
+    InventoryError transfer_quantity(InventoryId source,InventoryId target,std::string_view definition_id,
+                                     std::uint32_t quantity,const std::function<bool()>& commit_other);
     // 保留容器仅供组合模块使用，普通增删/转移接口拒绝写入。
     Result<InventoryId> create_reserved(std::uint32_t max_slots, std::uint64_t max_weight_g);
     InventoryError destroy_reserved(InventoryId id);

@@ -6,6 +6,7 @@
 #include "gamekit/equipment/equipment_manager.hpp"
 #include "gamekit/combat/combat_calculator.hpp"
 #include "gamekit/ai/ai_calculator.hpp"
+#include "gamekit/economy/economy_manager.hpp"
 #include <array>
 #include <deque>
 #include <filesystem>
@@ -20,6 +21,10 @@ struct Config {
         reach,regrow,rest,tool_windup,tool_recovery,windup,charge_speed;
     uint32_t bag_slots;
     uint64_t bag_weight_g,tool_bag_weight_g;
+    uint64_t player_gold,merchant_gold;
+    uint32_t merchant_berries,merchant_seeds,merchant_slots;
+    uint64_t merchant_weight_g;
+    double shop_reach;
 };
 Config load_config(const std::filesystem::path& path);
 class SimulationClock {
@@ -41,6 +46,9 @@ public:
     std::vector<nautilus_bush> bushes() const {return bushes_;}
     uint32_t read_events(std::span<nautilus_event> out);
     nautilus_save_header save() const;
+    nautilus_shop_state shop() const;
+    nautilus_save_v2_header save_v2() const;
+    bool restore_shop(const nautilus_save_v2_header& save);
     // 仅用于刚构造的候选会话；C API 在恢复成功后才交换整个世界。
     bool restore_initial(const nautilus_save_header& save,std::span<const nautilus_bush> bushes);
 private:
@@ -56,6 +64,10 @@ private:
     uint32_t berries() const;
     bool add_berry(uint32_t quantity=1);
     bool take_berry();
+    uint32_t item_count(uint64_t bag,std::string_view item) const;
+    bool take_item(uint64_t bag,std::string_view item);
+    void trade(uint32_t action);
+    void equip_tool();
     void say(uint32_t message);
     double distance(Vec3 a,Vec3 b) const {return angular(a,b)*config_.radius;}
     float roll();
@@ -72,6 +84,9 @@ private:
     gamekit::character::CharacterManager characters_;
     gamekit::inventory::InventoryManager inventory_;
     gamekit::equipment::EquipmentManager equipment_{characters_,inventory_};
+    gamekit::economy::EconomyManager economy_;
+    uint64_t player_wallet_=0,merchant_wallet_=0,merchant_bag_=0,next_request_=1;
+    bool upgraded_=false;
     gamekit::combat::Rule rule_{};
     gamekit::ai::Rule forage_rule_{},follow_rule_{},rival_rule_{};
     std::mt19937 rng_;

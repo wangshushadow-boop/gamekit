@@ -6,7 +6,7 @@
 
 ## 当前开发范围
 
-P1 已通过 CI 与本地测试；P2/P3/P4 和 Nautilus C++ 迁移已通过 CI（本地人工验收待确认）。当前 P5 `modules/ai/` 独立算法库，仅允许必要的 Nautilus 组合、构建与测试调整；其他模块保持规划状态。
+P1 已通过 CI 与本地测试；P2/P3/P4/P5 和 Nautilus C++ 迁移已通过 CI（本地人工验收待确认）。当前 P6 `modules/economy/`，允许必要的 Inventory 公开数量交割接口、Nautilus 组合、构建与测试调整；其他模块保持不变。
 
 ## 必须遵守
 

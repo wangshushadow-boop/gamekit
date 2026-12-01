@@ -1,0 +1,9 @@
+# 工具装备规则
+schema_version: 1 # 配置版本
+id: equipment.nautilus_steel_tool # 规则 ID
+item_definition_id: nautilus_steel_tool # 对应物品
+slot: main_hand # 主手
+modifiers: # 角色属性修正
+  - attribute: attack # 攻击
+    operation: add # 加法
+    value: 9 # 增加攻击力

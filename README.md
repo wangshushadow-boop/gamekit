@@ -4,7 +4,7 @@
 
 ## 范围与当前状态
 
-P1 角色已通过 CI 与本地测试；P2/P3/P4 及 Nautilus C++ 已通过 CI。当前 P5 独立 AI 算法库及 Nautilus 接入已实现，待 CI 和本地验收。
+P1 角色已通过 CI 与本地测试；P2/P3/P4/P5 及 Nautilus C++ 已通过 CI。当前 P6 Economy 与 Nautilus 商店已实现，待 CI 和本地验收。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
@@ -74,4 +74,4 @@ ctest --preset dev
 
 ## 游戏级跨引擎示例
 
-[Nautilus 螺屿](examples/nautilus/README.md)：纯 C++ 游戏核心直接组合五个模块，Three.js 仅为引擎适配。构建后访问 http://localhost:8080/nautilus/ 。
+[Nautilus 螺屿](examples/nautilus/README.md)：纯 C++ 游戏核心直接组合六个模块，Three.js 仅为引擎适配。构建后访问 http://localhost:8080/nautilus/ 。

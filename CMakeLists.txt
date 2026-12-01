@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 include(CTest)
 
-# 角色、背包、装备、战斗计算、AI 算法模块已实现，其余暂为 INTERFACE 占位目标。
+# 角色、背包、装备、战斗、AI、经济模块均已实现。
 add_subdirectory(common)
 add_subdirectory(modules/character)
 add_subdirectory(modules/inventory)

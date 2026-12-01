@@ -121,6 +121,21 @@ target_link_options(ai PRIVATE --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPOR
     "SHELL:--embed-file \"${AI_DIR}/templates/example.yaml@/ai/example.yaml\"")
 set_property(TARGET ai APPEND PROPERTY LINK_DEPENDS "${AI_DIR}/templates/example.yaml")
 
+# Economy 支持独立钱包与定价；交易复用同一 WASM 的 Inventory。
+set(ECONOMY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../modules/economy")
+add_executable(economy "${ECONOMY_DIR}/src/economy_manager.cpp" "${ECONOMY_DIR}/src/template_loader.cpp" "${ECONOMY_DIR}/src/economy_api.cpp"
+    "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp" "${INVENTORY_DIR}/src/inventory_api.cpp")
+target_include_directories(economy PRIVATE "${ECONOMY_DIR}/include" "${INVENTORY_DIR}/include")
+target_link_libraries(economy PRIVATE yaml-cpp::yaml-cpp)
+set_target_properties(economy PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/site")
+target_link_options(economy PRIVATE --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createEconomyModule"
+    "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
+    "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
+    "-sEXPORTED_FUNCTIONS=['_economy_create_context','_economy_destroy_context','_economy_register_currency','_economy_load_template','_economy_create_wallet','_economy_destroy_wallet','_economy_get_balance','_economy_deposit','_economy_withdraw','_economy_transfer','_economy_calculate_price','_economy_quote','_economy_buy','_economy_sell','_economy_get_ledger_count','_economy_get_record_stride','_economy_get_ledger','_inventory_create_context','_inventory_destroy_context','_inventory_load_template','_inventory_create','_inventory_get_info','_inventory_get_items','_inventory_add','_malloc','_free']"
+    "SHELL:--embed-file \"${ECONOMY_DIR}/templates/example.yaml@/economy/example.yaml\""
+    "SHELL:--embed-file \"${INVENTORY_DIR}/templates/bread.yaml@/economy/bread.yaml\"")
+set_property(TARGET economy APPEND PROPERTY LINK_DEPENDS "${ECONOMY_DIR}/templates/example.yaml;${INVENTORY_DIR}/templates/bread.yaml")
+
 # 独立游戏业务 WASM：直接链接 Game Kit C++ 核心，只有游戏级 C API 导出。
 set(NAUTILUS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../examples/nautilus")
 add_executable(nautilus
@@ -132,15 +147,16 @@ add_executable(nautilus
     "${EQUIPMENT_DIR}/src/equipment_manager.cpp" "${EQUIPMENT_DIR}/src/template_loader.cpp"
     "${COMBAT_DIR}/src/combat_calculator.cpp" "${COMBAT_DIR}/src/template_loader.cpp"
     "${AI_DIR}/src/ai_calculator.cpp" "${AI_DIR}/src/template_loader.cpp"
+    "${ECONOMY_DIR}/src/economy_manager.cpp" "${ECONOMY_DIR}/src/template_loader.cpp"
 )
-target_include_directories(nautilus PRIVATE "${NAUTILUS_DIR}/include" "${CHARACTER_DIR}/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include" "${COMBAT_DIR}/include" "${AI_DIR}/include")
+target_include_directories(nautilus PRIVATE "${NAUTILUS_DIR}/include" "${CHARACTER_DIR}/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include" "${COMBAT_DIR}/include" "${AI_DIR}/include" "${ECONOMY_DIR}/include")
 target_link_libraries(nautilus PRIVATE yaml-cpp::yaml-cpp)
 set_target_properties(nautilus PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/site/nautilus")
 target_link_options(nautilus PRIVATE
     --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createNautilusModule"
     "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
     "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
-    "-sEXPORTED_FUNCTIONS=['_nautilus_create','_nautilus_destroy','_nautilus_submit_input','_nautilus_update','_nautilus_pause','_nautilus_get_snapshot','_nautilus_get_bushes','_nautilus_read_events','_nautilus_save','_nautilus_restore','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_nautilus_create','_nautilus_destroy','_nautilus_submit_input','_nautilus_update','_nautilus_pause','_nautilus_get_snapshot','_nautilus_get_bushes','_nautilus_read_events','_nautilus_save','_nautilus_restore','_nautilus_get_shop','_nautilus_save_v2','_nautilus_restore_v2','_malloc','_free']"
     "SHELL:--embed-file \"${NAUTILUS_DIR}/world.yaml@/nautilus/world.yaml\""
     "SHELL:--embed-file \"${NAUTILUS_DIR}/templates@/nautilus/templates\""
     "SHELL:--embed-file \"${COMBAT_DIR}/templates/example.yaml@/nautilus/combat.yaml\""

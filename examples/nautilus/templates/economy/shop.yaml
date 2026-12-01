@@ -1,0 +1,14 @@
+# 家园商店
+schema_version: 1 # 配置版本
+id: nautilus_shop # 市场 ID
+currency_id: gold # 金币，最小单位为一枚
+quotes: # 商品报价
+  - item_definition_id: nautilus_berry # 浆果
+    buy_price_minor: 5 # 买入单价，金币
+    sell_price_minor: 3 # 卖出单价，金币
+  - item_definition_id: nautilus_seed # 种子
+    buy_price_minor: 2 # 买入单价，金币
+    sell_price_minor: 1 # 卖出单价，金币（本游戏不开放卖种子）
+  - item_definition_id: nautilus_steel_tool # 钢制工具
+    buy_price_minor: 15 # 买入单价，金币
+    sell_price_minor: 9 # 卖出单价，金币（本游戏不开放卖工具）
