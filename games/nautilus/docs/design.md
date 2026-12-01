@@ -1,56 +1,26 @@
-# Nautilus 游戏级接口
+# Nautilus 当前业务接口
 
-## 边界
-
-Nautilus 是 Game Kit 的游戏组合示例，而非新增通用模块。纯 C++20，直接依赖六个模块的公开 C++ API。Game 拥有全部会话生命周期；角色、背包、装备权威状态归对应模块，球面 Pose、动物行为、作物、固定时间步与输入队列归 Game。AI 只接收球面候选数值、返回目标和决策；具体行为与运动由 Game 执行。渲染只消费值快照。无引擎类型、无 DOM、无网络依赖。原有 JavaScript 业务实现已删除。
+Nautilus 仅采用引擎无关的 Universe → Game → 六个 Game Kit 模块的结构。当前开发版不维护历史格式和兼容 ABI。详细宇宙、所有权、存档和天气见 [universe-design.md](universe-design.md)。
 
 ## C ABI
 
-| 接口 | 用途 |
+| 接口 | 职责 |
 | --- | --- |
-| nautilus_create / destroy | 从指定 UTF-8 数据目录加载 YAML 并创建/释放世界 |
-| nautilus_submit_input | 更新连续输入，按顺序提交单次动作（最多 64 条） |
-| nautilus_update | 推进实际经过的毫秒，内部固定 20ms 步，最大 10 步 |
-| nautilus_pause | 清除输入与积压，不推进世界 |
-| nautilus_get_snapshot | 角色、属性、位姿、作物数、消息及模拟步 |
-| nautilus_get_bushes | 批量读取果丛快照 |
-| nautilus_read_events | 消费消息事件队列（128 条，溢出丢弃最旧事件） |
-| nautilus_save / restore | 导出持久状态、验证并原子替换整个会话 |
+| nautilus_create_universe / nautilus_destroy | 创建、释放当前宇宙会话（四种初始星球风格） |
+| nautilus_submit_input / nautilus_update / nautilus_pause | 提交输入；20ms 固定步，最多 10 步补算；暂停清空输入 |
+| nautilus_get_snapshot / get_bushes / read_events | 活动星球角色、状态及事件快照 |
+| nautilus_get_shop / get_home / get_buildings | 玩家经济、家园、建筑快照 |
+| nautilus_get_planet / get_terrain / get_resources | 星球元数据、确定性地形、16 个资源点 |
+| nautilus_get_universe / get_planets / get_weather | 玩家当前位置、家园、全局时间、星球目录与独立天气 |
+| nautilus_travel | 访问、认领/搬家、放弃 |
+| nautilus_save_universe / restore_universe | 当前分离数据 YAML 存档；候选会话验证成功后交换 |
 
-create 同时加载配置，不需要额外 load_config API。所有接口串行调用，C ABI 不跨边界抛异常。调用者分配正确对齐、不重叠的输出缓冲区。snapshot 的 4 个角色固定顺序（玩家、兔、两只兽），角色 ID 为当前会话 uint64_t，死亡重生后更新；果丛以快照数组表示。先查询 bush_count，再读取果丛；不足返回错误且不写出。读取不应与更新并发。
+所有调用串行，快照是值复制；先查询行数再提供缓冲区。角色行 80 字节、活动快照 432 字节、背包商店 80 字节、家园 56 字节、星球状态 32 字节、资源行 40 字节、建筑行 64 字节、目录行 56 字节、宇宙状态 40 字节、天气 48 字节。WASM JS 解码与同一头文件同步。
 
-布局（字节）：actor 80，snapshot 432，bush 32，save_header 80，event 16。位置 p 为单位法向量，f 为单位切向，radius/height 米，swing/ready 秒。输入 walk/steer -1..1，flags 为位掩码，action 为单次操作。seed 控制游戏内部随机采样；不保证不同工具链浮点逐位一致。
+## 权威数据
 
-## 存档
+Game 通过通用模块管理玩家属性、背包、装备、经济及 AI/战斗规则；星球持有地形、资源、建筑和果丛。Universe 管理所有权与统一模拟时间。PlayerData 和 PlanetProgress 直接捕获、验证和恢复，不经过其他存档结构；每颗活动星球使用相同气候模板和 WeatherSystem，天气、温度、昼夜只由 Seed/ID/宇宙时间计算，不额外保存天气循环计时器。无历史格式迁移、特殊平坦星球或旧接口分支。平台层负责显示、输入、文本存档读写。
 
-存档 v1 包含 p/f、生命、浆果数量、亲密度、果丛位置和剩余成熟时间；不保存当前实例 ID、动物瞬时行为或 RNG 状态。C++ 校验版本、数值、姿态、容量后重建候选会话并替换，失败时保留原会话。浏览器仍使用原 localStorage key 和 JSON 字段，只做格式编解码；原生引擎可用其他序列化方式。果丛限制 4096，超限存档拒绝；亲密度限制为 JS 安全整数。重建会话后实例 ID 仅在新会话内有效。
+## 配置
 
-## 配置与测试
-
-world.yaml 严格验证键、类型、版本及数值；角色物品装备模板继续使用原加载器；combat.yaml 由构建复制/嵌入共享 Combat 模板。原生、WASM、网页使用相同逻辑源文件。场景装饰与镜头数学仍为引擎适配专属。当前单线程，不实现完整存档历史、渲染插值、其他引擎插件。
-
-## Economy 扩展
-
-不改变旧 snapshot（432 字节）与 save_header（80 字节）布局。新增 nautilus_get_shop（80 字节）、nautilus_save_v2/restore_v2（120 字节），动作 5..9 购买浆果、出售浆果、购买种子、购买钢工具、穿戴钢工具。旧 v1 入口初始化默认经济状态；v2 检查金币总量、库存容量和工具状态，在候选会话内重建，成功后交换。浏览器保留旧存档键，识别 v1/v2 并写入 v2。购买与穿戴是两个独立操作，装备状态由 Equipment 管理；游戏保存当前工具选择和所有权，不保存实例 ID 或完整流水。
-
-## v0.2 家园扩展
-
-- home.cpp 管理固定资源点、制作、建造、回收与昼夜；Inventory 仍是材料、成品唯一权威。world.yaml 配置配方数量和周期。摆放只处理球面距离和占地，不是完整物理系统。
-- nautilus_create_world 接收宿主分配的玩家/星球 ID，实体 ID 仍由各实例管理。当前只有一个玩家一个星球，没有联机权限、跨星球转移或全局 ID 服务。
-- 新增 nautilus_get_home (216 字节)、nautilus_get_buildings (64 字节/行)、nautilus_save_v3 / restore_v3 (208 字节头)，保留旧接口布局。v3 存档验证身份、资源时间、唯一建筑 ID、占地、容量，候选世界成功后才交换。旧存档初始化新增部分。
-- 资源点固定 4 个，建筑最多 128；成品先通过 Inventory.add 的容量检查，成功后扣已预检的原料，避免失败消耗。摆放/回收交换成品与建筑，失败保持原有数量。
-- Three.js 只依据快照生成资源与建筑及光照，不能直接修改业务状态。昼夜为模拟时间而非真实时间。
-
-## v0.3 星球生成与生态
-
-Planet 持有生成配置与不可变球面采样网格（129×65，行纬度由北到南、列经度从 +X 向 +Z，含接缝重复列）。独立 mt19937 随机流生成三维球面低频地形和曲折水道带，出生区平地保护。生态资源独立随机流；固定四个近家园点供基础玩法，新增十二个随机陆地点。各风格的木材比例与山高、水域阈值、河宽由 templates/planet/*.yaml 配置。旧版 style=0 保留四点与平坦地表。当前简化水域分类与名义半径球面运动，渲染根据高度贴合地表；不模拟流域水流、真实碰撞和地形坡度。
-
-nautilus_create_planet(root,seed,player_id,planet_id,style,out) 创建新星球；既有 create/world 仍创建旧版。nautilus_get_planet 返回 40 字节元数据，get_terrain 返回 8 字节/样本，get_resources 返回 40 字节/资源点；调用者按元数据预分配缓冲区。地形只需读取一次。原 v1–v3 接口保持布局，仅用于旧版星球；新世界使用 v4 (336 字节头) 恢复，校验风格、Seed、生成版本、身份、资源数量及计时，候选会话成功后才交换。前四点恢复时间沿用 v3 嵌套字段，其余十二点在 v4 保存；位置由 Seed 重建。旧存档迁移为 style=0，不隐式改变地形。天气与图鉴属于业务层，渲染从快照读取。尚未提供跨引擎插件、宇宙坐标与多人同步。
-
-## 引擎与资源边界
-
-本目录不包含引擎实现或引擎测试，最终产品位于 adapters/<engine>/nautilus。根 assets/ 为唯一资源库；presentation.yaml 仅提供游戏语义对象与全局 asset_id 及表现尺寸、方向映射。资源配置不会修改权威物理、生成器、C ABI 或存档。发布工具只解析引用并生成运行时清单。
-
-## v0.4 宇宙会话
-
-新 Universe 在原有 Game 上层管理玩家、星球目录及休眠星球状态。游戏 C ABI 保持旧布局，新增宇宙接口和独立文本存档。详见 [宇宙、所有权与气候设计](universe-design.md)。
+world.yaml 定义游戏数值，不再定义昼夜长度；四个 climate/*.yaml 分别控制昼夜和气候。planet/*.yaml 控制生成规则，universe.yaml 管理目录与所有权。当前 schema_version、generator_version 仅用于严格校验，不用于运行时版本分支。配置变更导致存档不匹配时，开发阶段重新创建宇宙。

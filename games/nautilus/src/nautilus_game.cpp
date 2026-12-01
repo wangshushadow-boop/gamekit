@@ -21,13 +21,14 @@ namespace ai=gamekit::ai;
 namespace ec=gamekit::economy;
 namespace {
 constexpr size_t max_bushes=4096;
-constexpr uint64_t max_friendship=9007199254740991ULL; // 兼容原浏览器 v1 数值存档
+constexpr uint64_t max_friendship=9007199254740991ULL; // 客户端可精确表示的整数上限
 constexpr const char* kinds[]={"player","rabbit","beast"};
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style)
-    :config_(load_config(root/"world.yaml")),planet_(root,style,seed),rng_(seed),player_id_(player_id),planet_id_(planet_id){
+    :config_(load_config(root/"world.yaml")),planet_(root,style,seed),rng_(seed),player_id_(player_id),planet_id_(planet_id),climate_(load_planet_climate(root,style)){
+    set_time(0);
     require(player_id_&&planet_id_,"world identity");
     for(auto kind:kinds) {
         auto d=value(ch::load_template(root/"templates/character"/(std::string(kind)+".yaml")));
@@ -204,7 +205,7 @@ void Game::jump(){
     vertical_speed_=config_.jump_speed;
 }
 void Game::step(double dt){
-    ++tick_;
+    ++tick_;set_time(universe_tick_+1);
     while(!actions_.empty()){
         const auto action=actions_.front();actions_.pop_front();
         switch(action){case NAUTILUS_INTERACT:interact();break;case NAUTILUS_PLANT:plant();break;
@@ -239,10 +240,10 @@ void Game::step(double dt){
     }
     const auto before=swing_;swing_=std::max(0.,before-dt);
     if(before>c.tool_recovery&&swing_<=c.tool_recovery)strike();
-    const auto growth=external_weather_?environment_.plant_growth_multiplier:(weather()==NAUTILUS_RAIN?1.25:1.);
+    const auto growth=environment_.plant_growth_multiplier;
     for(auto& bush:bushes_)bush.ready=std::max(0.,bush.ready-dt*growth);
     update_home(dt);
-    update_ecology(dt);
+    update_ecology();
     for(size_t i=1;i<actors_.size();++i)update_animal(i,dt);
 }
 void Game::update_animal(size_t index,double dt){
@@ -274,8 +275,8 @@ void Game::update_animal(size_t index,double dt){
             if(action==1)goal=bushes_[food.index].p;
             else if(action==2)goal=actors_[0].pose.p;
         }
-        // 夜晚回巢休息；原版星球行为保持兼容，战斗中的动物不强制打断。
-        const bool night=(planet_.style()!=NAUTILUS_LEGACY&&(day_fraction_<.22||day_fraction_>.78))||(external_weather_&&environment_.animals_hide);
+        // 夜晚或恶劣天气回巢休息，战斗中的动物不强制打断。
+        const bool night=environment_.state.day_fraction<.22||environment_.state.day_fraction>.78||environment_.animals_hide;
         if(night)goal=a.nest.p;
         if(distance(a.pose.p,goal)>1){
             a.pose.f=toward(a.pose.p,goal);

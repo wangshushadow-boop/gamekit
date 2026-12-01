@@ -47,6 +47,11 @@ ClimateTemplate load_climate(const std::filesystem::path& path){
     }
     return c;
 }
+ClimateTemplate load_planet_climate(const std::filesystem::path& root,uint32_t style){
+    if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("星球风格");
+    constexpr const char* names[]={"forest","ocean","desert","snow"};
+    return load_climate(root/"templates/climate"/(std::string(names[style-NAUTILUS_FOREST])+".yaml"));
+}
 WeatherFrame weather_at(const ClimateTemplate& c,uint32_t seed,uint64_t id,uint64_t tick) noexcept{
     // 32 段由星球 ID/Seed 决定的周期，每段权重和时长由配置控制；最多遍历 32 段。
     std::array<const WeatherRule*,32> rules{};std::array<uint32_t,32> durations{};

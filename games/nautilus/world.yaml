@@ -25,7 +25,6 @@ merchant_seeds: 30 # 商店初始种子数量
 merchant_slots: 64 # 商店背包槽位数
 merchant_weight_g: 64000 # 商店背包最大重量，克
 shop_reach: 4.5 # 距家园中心可交易距离，米
-day_length_s: 180 # 游戏内一天的真实模拟秒数，正数
 resource_regrow_s: 20 # 木材和石料资源点恢复秒数，正数
 bench_wood: 1 # 制作长椅所需木材数量
 cabin_wood: 2 # 制作小屋所需木材数量

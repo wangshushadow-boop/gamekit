@@ -45,9 +45,8 @@ UniverseConfig load_universe_config(const std::filesystem::path& path){
 Universe::Universe(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style)
     :root_(root),config_(load_universe_config(root/"templates/universe.yaml")),player_id_(player_id),initial_id_(planet_id),
      home_id_(planet_id),current_id_(planet_id),initial_seed_(seed),initial_style_(style){
-    if(!player_id||!planet_id||style>NAUTILUS_SNOW)throw std::invalid_argument("宇宙身份");
-    constexpr const char* names[]={"legacy","forest","ocean","desert","snow"};
-    for(size_t i=0;i<climates_.size();++i)climates_[i]=load_climate(root/"templates/climate"/(std::string(names[i])+".yaml"));
+    if(!player_id||!planet_id||style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("宇宙身份");
+    for(size_t i=0;i<climates_.size();++i)climates_[i]=load_planet_climate(root,static_cast<uint32_t>(i)+NAUTILUS_FOREST);
     generate();
     active_=std::make_unique<Game>(root_,seed,player_id_,planet_id,style);refresh_weather();
 }
@@ -84,12 +83,11 @@ const PlanetEntry* Universe::find(uint64_t id)const noexcept{
 }
 nautilus_universe_state Universe::state()const noexcept{return {player_id_,home_id_,current_id_,tick_,static_cast<uint32_t>(planets_.size()),0};}
 bool Universe::get_weather(uint64_t id,nautilus_weather_state& out)const noexcept{
-    const auto* e=find(id);if(!e)return false;out=weather_at(climates_[e->data.style],e->data.seed,id,tick_).state;return true;
+    const auto* e=find(id);if(!e)return false;out=weather_at(climates_[e->data.style-NAUTILUS_FOREST],e->data.seed,id,tick_).state;return true;
 }
 void Universe::refresh_weather()noexcept{
-    const auto& e=*find(current_id_);active_->set_environment(weather_at(climates_[e.data.style],e.data.seed,current_id_,tick_));
+    active_->set_time(tick_);
 }
-void Universe::adopt(std::unique_ptr<Game> game){active_=std::move(game);refresh_weather();}
 nautilus_error Universe::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
     // 非家园星球可访问、采集、交易；不能种植、建造或拆除他人遗留建筑。
     if(current_id_!=home_id_&&(action==NAUTILUS_PLANT||action==NAUTILUS_PLACE_BENCH||action==NAUTILUS_PLACE_CABIN||action==NAUTILUS_REMOVE_BUILDING)){
@@ -98,8 +96,7 @@ nautilus_error Universe::submit_input(int32_t walk,int32_t steer,uint32_t flags,
     return active_->submit_input(walk,steer,flags,action);
 }
 uint32_t Universe::update(double elapsed_ms){
-    refresh_weather();
-    const auto steps=active_->update(elapsed_ms);tick_+=steps;refresh_weather();return steps;
+    const auto steps=active_->update(elapsed_ms);tick_+=steps;return steps;
 }
 std::unique_ptr<Game> Universe::activate(const PlanetEntry& e,const PlayerData& player,const PlanetProgress* saved)const{
     auto next=std::make_unique<Game>(root_,e.data.seed,player_id_,e.data.planet_id,e.data.style);
@@ -110,7 +107,7 @@ std::unique_ptr<Game> Universe::activate(const PlanetEntry& e,const PlayerData& 
     for(auto& b:progress.bushes)b.ready=std::max(0.,b.ready-elapsed);
     for(auto& ready:progress.resource_ready)ready=std::max(0.,ready-elapsed);
     if(!next->restore_split(player,progress))throw std::runtime_error("星球状态恢复失败");
-    next->set_environment(weather_at(climates_[e.data.style],e.data.seed,e.data.planet_id,tick_));
+    next->set_time(tick_);
     return next;
 }
 nautilus_error Universe::travel(uint64_t id,uint32_t action){

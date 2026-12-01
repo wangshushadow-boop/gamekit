@@ -15,8 +15,6 @@ bool valid_kind(uint32_t kind){return kind==NAUTILUS_BENCH||kind==NAUTILUS_CABIN
 }
 void Game::init_home(){init_resources();}
 void Game::update_home(double dt){
-    // 游戏时间只随固定模拟步推进，浏览器挂起时不做离线补算。
-    day_fraction_=std::fmod(day_fraction_+dt/config_.day_length_s,1.);
     for(auto& r:resources_)r.ready=std::max(0.,r.ready-dt);
 }
 void Game::gather(uint32_t kind){
@@ -84,34 +82,19 @@ void Game::remove_building(){
     buildings_.erase(best);say(NAUTILUS_REMOVED);
 }
 nautilus_home_state Game::home_state() const{
-    nautilus_home_state out{player_id_,planet_id_,day_fraction_,item_count(bag_,"nautilus_wood"),item_count(bag_,"nautilus_stone"),
+    nautilus_home_state out{player_id_,planet_id_,environment_.state.day_fraction,item_count(bag_,"nautilus_wood"),item_count(bag_,"nautilus_stone"),
         item_count(bag_,"nautilus_bench"),item_count(bag_,"nautilus_cabin"),static_cast<uint32_t>(buildings_.size()),
-        config_.bench_wood,config_.cabin_wood,config_.cabin_stone,{}};
-    std::copy_n(resources_.begin(),NAUTILUS_RESOURCE_COUNT,out.resources);return out;
-}
-nautilus_save_v3_header Game::save_v3() const{
-    const auto state=home_state();auto base=save_v2();base.base.version=3;
-    nautilus_save_v3_header out{base,player_id_,planet_id_,day_fraction_,state.wood,state.stone,state.benches,state.cabins,state.building_count,0,{},next_building_id_};
-    for(std::size_t i=0;i<NAUTILUS_RESOURCE_COUNT;++i)out.resource_ready[i]=resources_[i].ready;
+        config_.bench_wood,config_.cabin_wood,config_.cabin_stone};
     return out;
 }
-bool Game::restore_home(const nautilus_save_v3_header& s,std::span<const nautilus_building> buildings){
-    // 仅在候选会话中恢复，外层 C API 成功后整体替换。
-    if(s.base.base.version!=3||s.reserved||s.player_id!=player_id_||s.planet_id!=planet_id_||
-        !std::isfinite(s.day_fraction)||s.day_fraction<0||s.day_fraction>=1||
-        s.building_count!=buildings.size()||buildings.size()>max_buildings||
-        !s.next_building_id||s.next_building_id>max_building_id+1)return false;
-    for(auto ready:s.resource_ready)if(!std::isfinite(ready)||ready<0||ready>config_.resource_regrow_s)return false;
-    for(const auto& b:buildings){
-        if(b.reserved||!valid_kind(b.kind)||!b.id||b.id>=s.next_building_id||!valid_pose({b.p,b.f})||
+bool Game::restore_buildings(const PlanetProgress& world){
+    if(world.buildings.size()>max_buildings||!world.next_building_id||world.next_building_id>max_building_id+1)return false;
+    for(const auto& b:world.buildings){
+        if(b.reserved||!valid_kind(b.kind)||!b.id||b.id>=world.next_building_id||!valid_pose({b.p,b.f})||
             !can_place(b.p,b.kind)||distance(actors_[0].pose.p,b.p)<footprint(b.kind)||
             std::any_of(buildings_.begin(),buildings_.end(),[&](const auto& old){return old.id==b.id;}))return false;
         buildings_.push_back(b);
     }
-    for(const auto& [name,count]:{std::pair{"nautilus_wood",s.wood},std::pair{"nautilus_stone",s.stone},
-        std::pair{"nautilus_bench",s.benches},std::pair{"nautilus_cabin",s.cabins}})
-        if(count&&inventory_.add(bag_,name,count)!=E::none)return false;
-    for(std::size_t i=0;i<NAUTILUS_RESOURCE_COUNT;++i)resources_[i].ready=s.resource_ready[i];
-    day_fraction_=s.day_fraction;next_building_id_=s.next_building_id;return true;
+    next_building_id_=world.next_building_id;return true;
 }
 }

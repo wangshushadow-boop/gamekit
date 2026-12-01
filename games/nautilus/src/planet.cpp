@@ -34,11 +34,10 @@ GridPoint grid(Vec3 p) noexcept{
 }
 }
 Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed):style_(style),seed_(seed){
-    if(style>NAUTILUS_SNOW)throw std::invalid_argument("planet style");
+    if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("planet style");
     samples_.resize(W*H);
-    if(style==NAUTILUS_LEGACY)return; // 旧存档的平坦星球保持原样
-    const char* names[]={"","forest","ocean","desert","snow"};
-    profile_=load_profile(root/"templates/planet"/(std::string(names[style])+".yaml"));
+    const char* names[]={"forest","ocean","desert","snow"};
+    profile_=load_profile(root/"templates/planet"/(std::string(names[style-NAUTILUS_FOREST])+".yaml"));
     // 地形使用独立随机流，不受战斗、采集或渲染调用顺序影响。
     std::mt19937 rng(seed^0x8f1bbcdcU);
     const double a=random01(rng)*2*pi,b=random01(rng)*2*pi,c=random01(rng)*2*pi;

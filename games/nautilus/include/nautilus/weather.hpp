@@ -18,6 +18,7 @@ struct WeatherFrame {
     bool animals_hide=false;
 };
 ClimateTemplate load_climate(const std::filesystem::path& path);
+ClimateTemplate load_planet_climate(const std::filesystem::path& root,uint32_t style);
 // 有界确定性天气序列；无需推进不活跃星球。
 WeatherFrame weather_at(const ClimateTemplate&,uint32_t seed,uint64_t planet_id,uint64_t tick) noexcept;
 }

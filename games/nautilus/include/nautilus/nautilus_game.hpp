@@ -28,7 +28,7 @@ struct Config {
     uint32_t merchant_berries,merchant_seeds,merchant_slots;
     uint64_t merchant_weight_g;
     double shop_reach;
-    double day_length_s,resource_regrow_s;
+    double resource_regrow_s;
     uint32_t bench_wood,cabin_wood,cabin_stone;
 };
 Config load_config(const std::filesystem::path& path);
@@ -41,7 +41,7 @@ private:
 };
 class Game {
 public:
-    Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_LEGACY);
+    Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
     Game(const Game&)=delete;
     Game& operator=(const Game&)=delete;
     nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
@@ -50,26 +50,17 @@ public:
     nautilus_snapshot snapshot() const;
     std::vector<nautilus_bush> bushes() const {return bushes_;}
     uint32_t read_events(std::span<nautilus_event> out);
-    nautilus_save_header save() const;
     nautilus_shop_state shop() const;
-    nautilus_save_v2_header save_v2() const;
-    bool restore_shop(const nautilus_save_v2_header& save);
     nautilus_home_state home_state() const;
     std::span<const nautilus_building> buildings() const noexcept{return buildings_;}
-    nautilus_save_v3_header save_v3() const;
-    nautilus_save_v4_header save_v4() const;
     nautilus_planet_state planet_state() const;
     std::span<const nautilus_terrain_sample> terrain() const{return planet_.samples();}
     std::span<const nautilus_resource> resources() const{return resources_;}
-    bool restore_planet(const nautilus_save_v4_header&);
     PlayerData capture_player() const;
     PlanetProgress capture_planet(uint64_t tick) const;
     bool restore_split(const PlayerData&,const PlanetProgress&);
-    void set_environment(const WeatherFrame& frame) noexcept {environment_=frame;external_weather_=true;day_fraction_=frame.state.day_fraction;}
+    void set_time(uint64_t tick) noexcept;
     void deny_action(){say(NAUTILUS_OWNERSHIP_REQUIRED);}
-    bool restore_home(const nautilus_save_v3_header&,std::span<const nautilus_building>);
-    // 仅用于刚构造的候选会话；C API 在恢复成功后才交换整个世界。
-    bool restore_initial(const nautilus_save_header& save,std::span<const nautilus_bush> bushes);
 private:
     struct Actor {
         Pose pose,nest;
@@ -86,11 +77,12 @@ private:
     uint32_t item_count(uint64_t bag,std::string_view item) const;
     bool take_item(uint64_t bag,std::string_view item);
     void trade(uint32_t action);
-    bool restore_shop_data(const nautilus_save_v2_header&,uint32_t merchant_tool_stock);
+    bool restore_inventory_and_wallets(const PlayerData&,const PlanetProgress&);
+    bool restore_buildings(const PlanetProgress&);
     void equip_tool();
     void init_home();
     void update_home(double dt);
-    void update_ecology(double dt);
+    void update_ecology();
     void init_resources();
     bool water_at(Vec3 p) const;
     uint32_t weather() const noexcept;
@@ -128,11 +120,10 @@ private:
     std::vector<nautilus_bush> bushes_;
     Vec3 rock_,home_;
     uint64_t player_id_,planet_id_,next_building_id_=1;
-    double day_fraction_=.35;
     std::vector<nautilus_resource> resources_;
-    double weather_time_s_=0;
+    ClimateTemplate climate_;
     WeatherFrame environment_{};
-    bool external_weather_=false;
+    uint64_t universe_tick_=0;
     uint32_t collection_mask_=0;
     std::vector<nautilus_building> buildings_;
     double swing_=0,height_=0,vertical_speed_=0;

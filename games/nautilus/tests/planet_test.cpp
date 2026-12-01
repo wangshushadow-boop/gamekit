@@ -31,12 +31,12 @@ int main(int argc,char** argv){
         // 每种星球均可在出生区采集，且记录发现图鉴。
         CHECK(a.submit_input(0,0,0,NAUTILUS_GATHER_WOOD)==0);a.update(20);
         CHECK(a.home_state().wood==1&&(a.planet_state().collection_mask&NAUTILUS_FOUND_WOOD));
-        auto v4=a.save_v4();CHECK(v4.base.base.base.version==4&&v4.resource_count==16);
-        auto v3=v4.base;v3.base.base.version=3;auto v2=v3.base;v2.base.version=2;auto v1=v2.base;v1.version=1;
-        CHECK(b.restore_initial(v1,a.bushes())&&b.restore_shop(v2)&&b.restore_home(v3,a.buildings())&&b.restore_planet(v4));
+        const auto player=a.capture_player();const auto world=a.capture_planet(1);
+        CHECK(b.restore_split(player,world));
         CHECK(b.resources()[0].ready==a.resources()[0].ready&&b.planet_state().collection_mask==a.planet_state().collection_mask);
-        CHECK(!different.restore_planet(v4));
-        v4.extra_resource_ready[0]=-1;CHECK(!b.restore_planet(v4));
+        auto bad=world;bad.resource_ready[0]=-1;Game rejected(root,42,11,22,style);
+        CHECK(!rejected.restore_split(player,bad));
     }
+    bool rejected=false;try{Game invalid(root,42,11,22,0);}catch(const std::exception&){rejected=true;}CHECK(rejected);
     std::cout<<"Planet generation: four styles, repeatability, resources and persistence passed\n";
 }

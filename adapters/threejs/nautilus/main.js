@@ -6,24 +6,29 @@ import {styles} from './planet-view.js';
 import {bindStarMap} from './star-map.js';
 
 async function start(){
-    const key='nautilus.universe.v1',legacyKey='nautilus.island.v1';
+    // 开发期仅使用当前宇宙存档，不读取旧版单星球或旧开发版本的 key。
+    const key='nautilus.world';
     const wasm=await createNautilusModule();
-    let raw=null,legacy=null,warning='',writable=true;
-    try{raw=localStorage.getItem(key);if(!raw){const old=localStorage.getItem(legacyKey);if(old)legacy=JSON.parse(old);}}
-    catch{warning='存档读取失败，本次游玩不会覆盖原存档。';writable=false;}
-    const validId=x=>typeof x==='string'&&/^[1-9][0-9]{0,19}$/.test(x)&&BigInt(x)<=0xffffffffffffffffn;
-    const playerId=validId(legacy?.player_id)?BigInt(legacy.player_id):1n;
-    let seed=1,style=0,planetId=validId(legacy?.planet_id)?BigInt(legacy.planet_id):1n;
-    if(!raw&&!legacy&&writable){
-        ({seed,style}=await choosePlanet());
-        planetId=BigInt(crypto.getRandomValues(new Uint32Array(1))[0])+2n;
-    }else if(legacy?.version===4&&Number.isInteger(legacy.seed)&&legacy.seed>=0&&legacy.seed<=0xffffffff&&[0,1,2,3,4].includes(legacy.style)){
-        seed=legacy.seed;style=legacy.style;
-    }
-    const game=new NautilusClient(wasm,seed,playerId,planetId,style,true);
+    let raw=null,warning='',writable=true;
+    try{raw=localStorage.getItem(key);}
+    catch{warning='无法读取存档，本次游玩不会写入存档。';writable=false;}
     const canvas=document.querySelector('canvas'),stats=document.querySelector('#stats'),message=document.querySelector('#message');
-    try{if(raw)game.restoreUniverse(raw);else if(legacy)game.restore(legacy);}
-    catch{writable=false;warning='存档读取失败，本次游玩不会覆盖原存档。';}
+    let game;
+    if(raw){
+        game=new NautilusClient(wasm);
+        try{game.restoreUniverse(raw);}
+        catch{
+            game.dispose();
+            if(!confirm('存档与当前开发版本不匹配或已损坏。重新开始？'))throw Error('请重新开始游戏后再进入。');
+            raw=null; // 不进行迁移；成功创建新宇宙后才覆盖此 key。
+            game=null;
+        }
+    }
+    if(!game){
+        const {seed,style}=await choosePlanet();
+        const planetId=BigInt(crypto.getRandomValues(new Uint32Array(1))[0])+2n;
+        game=new NautilusClient(wasm,seed,1n,planetId,style);
+    }
     let state=game.snapshot();
     const status=document.querySelector('#art-status');
     let art=null;
@@ -35,7 +40,7 @@ async function start(){
         try{localStorage.setItem(key,game.saveUniverse());return true;}
         catch{warning='浏览器未能保存本次进度。';return false;}
     }
-    // 保留旧 v1–v4 单星球存档，不覆盖。切换场景前完成原子存档，失败则回滚。
+    // 切换场景前完成原子存档，失败则回滚。
     if(!raw)store();
     const starMap=bindStarMap(game,(id,action)=>{
         if(!writable)throw Error('当前存档只读，无法迁移星球。');

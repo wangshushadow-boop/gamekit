@@ -30,9 +30,6 @@ public:
     nautilus_error travel(uint64_t id,uint32_t action);
     std::string save()const;
     static std::unique_ptr<Universe> restore(const std::filesystem::path& root,std::string_view text);
-    // 旧版本存档仅允许导入刚创建的家园，不得覆盖运行中的多星球会话。
-    bool can_import()const noexcept{return tick_==0&&current_id_==initial_id_&&home_id_==initial_id_&&planets_[0].data.status==NAUTILUS_PRIVATE;}
-    void adopt(std::unique_ptr<Game> game);
 private:
     PlanetEntry* find(uint64_t id) noexcept;
     const PlanetEntry* find(uint64_t id) const noexcept;
@@ -41,7 +38,7 @@ private:
     std::unique_ptr<Game> activate(const PlanetEntry&,const PlayerData&,const PlanetProgress*)const;
     std::filesystem::path root_;
     UniverseConfig config_;
-    std::array<ClimateTemplate,5> climates_;
+    std::array<ClimateTemplate,4> climates_;
     uint64_t player_id_,initial_id_,home_id_,current_id_,tick_=0;
     uint32_t initial_seed_,initial_style_;
     std::vector<PlanetEntry> planets_;

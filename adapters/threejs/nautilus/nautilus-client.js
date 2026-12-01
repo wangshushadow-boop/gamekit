@@ -7,14 +7,12 @@
     const kinds=['player','rabbit','beast'],modes=['idle','windup','charge','recover','stunned','flee','rest'],stances=['walk','sprint','crouch','guard'];
     const check=e=>{if(e!==0)throw new Error('Nautilus API 错误码 '+e);};
     const vector=(v,o)=>[v.getFloat64(o,true),v.getFloat64(o+8,true),v.getFloat64(o+16,true)];
-    const writeVector=(v,o,p)=>p.forEach((x,k)=>v.setFloat64(o+k*8,x,true));
     class NautilusClient{
-        constructor(wasm,seed=1,playerId=1n,planetId=1n,style=0,universe=false){
-            this.isUniverse=universe;
+        constructor(wasm,seed=1,playerId=1n,planetId=1n,style=1){
             this.wasm=wasm;
             const bytes=new TextEncoder().encode('/nautilus\0');
             this.context=this.buffer(bytes.length,p=>this.buffer(4,out=>{
-                wasm.HEAPU8.set(bytes,p);check((universe?wasm._nautilus_create_universe:wasm._nautilus_create_planet)(p,seed,playerId,planetId,style,out));return this.view(out,4).getUint32(0,true);
+                wasm.HEAPU8.set(bytes,p);check(wasm._nautilus_create_universe(p,seed,playerId,planetId,style,out));return this.view(out,4).getUint32(0,true);
             }));
         }
         buffer(size,fn){
@@ -44,7 +42,7 @@
                     stance:stances[v.getUint32(420,true)],message:messages[v.getUint32(424,true)],bush_count:count};
                 result.bushes=this.buffer(count*32,b=>{check(this.wasm._nautilus_get_bushes(this.context,b,count));return this.readBushes(b,count);});
                 result.shop=this.shop();result.planet=this.planet();result.estate=this.estate(result.planet.resource_count);
-                if(this.isUniverse){result.universe=this.universe();result.climate=this.weather(result.universe.current_planet_id);}return result;
+                result.universe=this.universe();result.climate=this.weather(result.universe.current_planet_id);return result;
             });
         }
         shop(){
@@ -63,10 +61,10 @@
             });
         }
         planet(){
-            return this.buffer(40,p=>{
-                check(this.wasm._nautilus_get_planet(this.context,p));const v=this.view(p,40),out={};
+            return this.buffer(32,p=>{
+                check(this.wasm._nautilus_get_planet(this.context,p));const v=this.view(p,32),out={};
                 ['style','seed','generator_version','resource_count','weather','collection_mask','width','height'].forEach((k,i)=>out[k]=v.getUint32(i*4,true));
-                out.weather_time_s=v.getFloat64(32,true);return out;
+                return out;
             });
         }
         terrain(){
@@ -80,8 +78,8 @@
             });
         }
         estate(resourceCount){
-            return this.buffer(216,p=>{
-                check(this.wasm._nautilus_get_home(this.context,p));const v=this.view(p,216);
+            return this.buffer(56,p=>{
+                check(this.wasm._nautilus_get_home(this.context,p));const v=this.view(p,56);
                 const out={player_id:String(v.getBigUint64(0,true)),planet_id:String(v.getBigUint64(8,true)),day_fraction:v.getFloat64(16,true)};
                 ['wood','stone','benches','cabins','building_count','bench_wood','cabin_wood','cabin_stone'].forEach((k,i)=>out[k]=v.getUint32(24+i*4,true));
                 out.resources=this.buffer(resourceCount*40,rows=>{
@@ -91,70 +89,6 @@
                 out.buildings=this.buffer(out.building_count*64,b=>{check(this.wasm._nautilus_get_buildings(this.context,b,out.building_count));return this.readBuildings(b,out.building_count);});
                 return out;
             });
-        }
-        save(){
-            const state=this.snapshot(),count=state.bush_count,n=state.estate.building_count;
-            return this.buffer(336,p=>this.buffer(count*32,b=>this.buffer(n*64,buildings=>{
-                check(this.wasm._nautilus_save_v4(this.context,p,b,count,buildings,n));
-                const v=this.view(p,336);
-                return {version:v.getUint32(64,true),player:{p:vector(v,0),f:vector(v,24),hp:v.getFloat64(48,true)},
-                    berries:v.getUint32(68,true),friendship:Number(v.getBigUint64(56,true)),bushes:this.readBushes(b,count),
-                    gold:Number(v.getBigUint64(80,true)),merchant_gold:Number(v.getBigUint64(88,true)),seeds:v.getUint32(96,true),merchant_berries:v.getUint32(100,true),merchant_seeds:v.getUint32(104,true),tool_owned:v.getUint32(108,true),tool_equipped:v.getUint32(112,true),
-                    player_id:String(v.getBigUint64(120,true)),planet_id:String(v.getBigUint64(128,true)),day_fraction:v.getFloat64(136,true),
-                    wood:v.getUint32(144,true),stone:v.getUint32(148,true),benches:v.getUint32(152,true),cabins:v.getUint32(156,true),
-                    resource_ready:Array.from({length:4},(_,i)=>v.getFloat64(168+i*8,true)),next_building_id:String(v.getBigUint64(200,true)),buildings:this.readBuildings(buildings,n),
-                    style:v.getUint32(208,true),seed:v.getUint32(212,true),generator_version:v.getUint32(216,true),collection_mask:v.getUint32(220,true),
-                    resource_count:v.getUint32(224,true),weather_time_s:v.getFloat64(232,true),extra_resource_ready:Array.from({length:12},(_,i)=>v.getFloat64(240+i*8,true))};
-            })));
-        }
-        restore(s){
-            // 只检查编码类型和整数范围，避免 JS 向固定宽度 ABI 转换时截断；游戏校验由 C++ 完成。
-            const vec=p=>Array.isArray(p)&&p.length===3&&p.every(x=>typeof x==='number');
-            if(!s||![1,2,3,4].includes(s.version)||!vec(s.player?.p)||!vec(s.player?.f)||typeof s.player.hp!=='number'||
-                !Number.isSafeInteger(s.friendship)||s.friendship<0||!Number.isInteger(s.berries)||s.berries<0||s.berries>0xffffffff||
-                !Array.isArray(s.bushes)||!s.bushes.length||s.bushes.length>4096||
-                !s.bushes.every(b=>vec(b?.p)&&typeof b.ready==='number'))throw Error('存档格式无效');
-            if(s.version>=2&&(!['gold','merchant_gold'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0)||
-                !['seeds','merchant_berries','merchant_seeds','tool_owned','tool_equipped'].every(k=>Number.isInteger(s[k])&&s[k]>=0&&s[k]<=0xffffffff)))
-                throw Error('经济存档格式无效');
-            const id=x=>typeof x==='string'&&/^[1-9][0-9]{0,19}$/.test(x)&&BigInt(x)<=0xffffffffffffffffn;
-            if(s.version>=3&&(!id(s.player_id)||!id(s.planet_id)||!id(s.next_building_id)||typeof s.day_fraction!=='number'||
-                !['wood','stone','benches','cabins'].every(k=>Number.isInteger(s[k])&&s[k]>=0&&s[k]<=0xffffffff)||
-                !Array.isArray(s.resource_ready)||s.resource_ready.length!==4||!s.resource_ready.every(n=>typeof n==='number')||
-                !Array.isArray(s.buildings)||s.buildings.length>128||
-                !s.buildings.every(b=>b&&id(b.id)&&vec(b.p)&&vec(b.f)&&[1,2].includes(b.kind))))throw Error('家园存档格式无效');
-            if(s.version===4&&(!['style','seed','generator_version','collection_mask','resource_count'].every(k=>Number.isInteger(s[k])&&s[k]>=0&&s[k]<=0xffffffff)||
-                typeof s.weather_time_s!=='number'||!Array.isArray(s.extra_resource_ready)||s.extra_resource_ready.length!==12||
-                !s.extra_resource_ready.every(n=>typeof n==='number')))throw Error('星球存档格式无效');
-            const size=s.version===4?336:s.version===3?208:s.version===2?120:80;
-            this.buffer(size,p=>this.buffer(s.bushes.length*32,b=>{
-                const v=this.view(p,size);writeVector(v,0,s.player.p);writeVector(v,24,s.player.f);
-                v.setFloat64(48,s.player.hp,true);v.setBigUint64(56,BigInt(s.friendship),true);
-                [s.version,s.berries,s.bushes.length,0].forEach((n,i)=>v.setUint32(64+i*4,n,true));
-                const rows=this.view(b,s.bushes.length*32);
-                s.bushes.forEach((item,i)=>{writeVector(rows,i*32,item.p);rows.setFloat64(i*32+24,item.ready,true);});
-                if(s.version>=2){
-                    v.setBigUint64(80,BigInt(s.gold),true);v.setBigUint64(88,BigInt(s.merchant_gold),true);
-                    [s.seeds,s.merchant_berries,s.merchant_seeds,s.tool_owned,s.tool_equipped,0].forEach((n,i)=>v.setUint32(96+i*4,n,true));
-                    if(s.version>=3){
-                        v.setBigUint64(120,BigInt(s.player_id),true);v.setBigUint64(128,BigInt(s.planet_id),true);v.setFloat64(136,s.day_fraction,true);
-                        [s.wood,s.stone,s.benches,s.cabins,s.buildings.length,0].forEach((n,i)=>v.setUint32(144+i*4,n,true));
-                        s.resource_ready.forEach((n,i)=>v.setFloat64(168+i*8,n,true));v.setBigUint64(200,BigInt(s.next_building_id),true);
-                        this.buffer(s.buildings.length*64,buildings=>{
-                            const rows=this.view(buildings,s.buildings.length*64);
-                            s.buildings.forEach((item,i)=>{const o=i*64;writeVector(rows,o,item.p);writeVector(rows,o+24,item.f);
-                                rows.setBigUint64(o+48,BigInt(item.id),true);rows.setUint32(o+56,item.kind,true);rows.setUint32(o+60,0,true);});
-                            if(s.version===4){
-                                // malloc 可能扩展 WASM 内存，重新获取视图。
-                                const header=this.view(p,size);
-                                [s.style,s.seed,s.generator_version,s.collection_mask,s.resource_count,0].forEach((n,i)=>header.setUint32(208+i*4,n,true));
-                                header.setFloat64(232,s.weather_time_s,true);s.extra_resource_ready.forEach((n,i)=>header.setFloat64(240+i*8,n,true));
-                                check(this.wasm._nautilus_restore_v4(this.context,p,b,s.bushes.length,buildings,s.buildings.length));
-                            }else check(this.wasm._nautilus_restore_v3(this.context,p,b,s.bushes.length,buildings,s.buildings.length));
-                        });
-                    }else check(this.wasm._nautilus_restore_v2(this.context,p,b,s.bushes.length));
-                }else check(this.wasm._nautilus_restore(this.context,p,b,s.bushes.length));
-            }));
         }
         universe(){
             return this.buffer(40,p=>{

@@ -12,7 +12,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
             Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true});
             // 在新页面启动前改测试站位，避免旧页面 pagehide 自动保存覆盖它。
             if(sessionStorage.getItem('test-restore-universe')){
-                localStorage.setItem('nautilus.universe.v1',sessionStorage.getItem('test-restore-universe'));
+                localStorage.setItem('nautilus.world',sessionStorage.getItem('test-restore-universe'));
                 sessionStorage.removeItem('test-restore-universe');
             }
         });
@@ -42,17 +42,17 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('种子 1'));
         await page.click('#plant');
         await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('已种下'));
-        await page.waitForFunction(()=>localStorage.getItem('nautilus.universe.v1')?.includes('merchant_seeds: 29'));
+        await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('merchant_seeds: 29'));
         await page.click('#buyTool');
         await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('金币 6'));
         await page.click('#equipTool');
         await page.waitForFunction(()=>document.querySelector('#shop-info').textContent.includes('攻击 9'));
-        await page.waitForFunction(()=>localStorage.getItem('nautilus.universe.v1')?.includes('tool_equipped: 1'));
+        await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('tool_equipped: 1'));
         // 读取真实存档，向出生点后方空地转身，避免时间敏感的自动转向测试。
         // 用真实 C++ 输入转身，测试存档往返，不直接伪造业务数据。
         const site=path.resolve('build/web/site/nautilus'),module=await require(path.join(site,'nautilus.js'))({wasmBinary:fs.readFileSync(path.join(site,'nautilus.wasm'))});
-        const client=new NautilusClient(module,1,1n,1n,0,true);
-        const load=async()=>client.restoreUniverse(await page.evaluate(()=>localStorage.getItem('nautilus.universe.v1')));
+        const client=new NautilusClient(module);
+        const load=async()=>client.restoreUniverse(await page.evaluate(()=>localStorage.getItem('nautilus.world')));
         await load();
         assert.equal(client.snapshot().bush_count,2);
         client.input(0,1,0,0);
@@ -72,7 +72,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('长椅 1'));
         await page.click('#placeBench');
         await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('已摆放 1'));
-        await page.waitForFunction(()=>localStorage.getItem('nautilus.universe.v1')?.includes('next_building_id: 2'));
+        await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('next_building_id: 2'));
         await page.reload();
         await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('已摆放 1'));
         await page.keyboard.down('w');

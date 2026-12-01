@@ -1,9 +1,9 @@
 import * as T from '../vendor/three.module.js';
 
 // 颜色与装饰属于表现层；地形高度和水域分类全部由 C++ 生成。
-export const styles=['旧版家园','森林','海洋','沙漠','冰雪'];
+export const styles=[null,'森林','海洋','沙漠','冰雪'];
 const palettes=[
-    [0xa9cc78,0x80bfda,0x6eb8d5,0x8a9980],
+    null, // 0 不是合法星球风格
     [0x9dca77,0x76b8d9,0x65b6d3,0x859e78],
     [0xc1d99a,0x5baecf,0x82cee1,0x9cad8f],
     [0xe6c28a,0x79b9b5,0x65b7b4,0xbc8b66],

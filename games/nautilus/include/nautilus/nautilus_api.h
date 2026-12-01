@@ -37,41 +37,19 @@ typedef struct nautilus_snapshot {
     uint64_t tick,friendship;
     uint32_t berries,stance,message,bush_count;
 } nautilus_snapshot;
-typedef struct nautilus_save_header {
-    nautilus_vec3 p,f;
-    double hp;
-    uint64_t friendship;
-    uint32_t version,berries,bush_count,reserved;
-} nautilus_save_header;
-/* 新接口保持原 snapshot 与 v1 存档 ABI 不变。 */
 typedef struct nautilus_shop_state {
     uint64_t gold,merchant_gold,berry_buy_price,berry_sell_price,seed_price,tool_price;
     uint32_t seeds,merchant_berries,merchant_seeds,tool_owned,tool_equipped,merchant_tool_stock,shop_near,reserved;
 } nautilus_shop_state;
-typedef struct nautilus_save_v2_header {
-    nautilus_save_header base; /* version=2 */
-    uint64_t gold,merchant_gold;
-    uint32_t seeds,merchant_berries,merchant_seeds,tool_owned,tool_equipped,reserved;
-} nautilus_save_v2_header;
-enum { NAUTILUS_WOOD=1, NAUTILUS_STONE=2, NAUTILUS_BENCH=1, NAUTILUS_CABIN=2, NAUTILUS_RESOURCE_COUNT=4 };
+enum { NAUTILUS_WOOD=1, NAUTILUS_STONE=2, NAUTILUS_BENCH=1, NAUTILUS_CABIN=2, NAUTILUS_STARTER_RESOURCES=4 };
 typedef struct nautilus_resource { nautilus_vec3 p; double ready; uint32_t kind,reserved; } nautilus_resource;
 typedef struct nautilus_building { nautilus_vec3 p,f; uint64_t id; uint32_t kind,reserved; } nautilus_building;
-/* 新接口独立于旧快照，避免破坏既有 C ABI。 */
 typedef struct nautilus_home_state {
     uint64_t player_id,planet_id;
     double day_fraction; /* 一天的进度，0..1 */
     uint32_t wood,stone,benches,cabins,building_count,bench_wood,cabin_wood,cabin_stone;
-    nautilus_resource resources[NAUTILUS_RESOURCE_COUNT];
 } nautilus_home_state;
-typedef struct nautilus_save_v3_header {
-    nautilus_save_v2_header base; /* base.base.version=3 */
-    uint64_t player_id,planet_id;
-    double day_fraction;
-    uint32_t wood,stone,benches,cabins,building_count,reserved;
-    double resource_ready[NAUTILUS_RESOURCE_COUNT];
-    uint64_t next_building_id;
-} nautilus_save_v3_header;
-enum { NAUTILUS_LEGACY=0,NAUTILUS_FOREST=1,NAUTILUS_OCEAN=2,NAUTILUS_DESERT=3,NAUTILUS_SNOW=4 };
+enum { NAUTILUS_FOREST=1,NAUTILUS_OCEAN=2,NAUTILUS_DESERT=3,NAUTILUS_SNOW=4 };
 enum { NAUTILUS_LAND=0,NAUTILUS_WATER=1,NAUTILUS_RIVER=2,NAUTILUS_MOUNTAIN=3 };
 enum { NAUTILUS_CLEAR=0,NAUTILUS_RAIN=1,NAUTILUS_SAND=2,NAUTILUS_SNOWFALL=3, NAUTILUS_FOG=4, NAUTILUS_STORM=5 };
 enum { NAUTILUS_FOUND_BERRY=1,NAUTILUS_FOUND_WOOD=2,NAUTILUS_FOUND_STONE=4,NAUTILUS_FOUND_RABBIT=8,
@@ -80,18 +58,9 @@ enum { NAUTILUS_TERRAIN_WIDTH=129,NAUTILUS_TERRAIN_HEIGHT=65,NAUTILUS_GENERATED_
 typedef struct nautilus_terrain_sample { float height_m; uint32_t surface; } nautilus_terrain_sample;
 typedef struct nautilus_planet_state {
     uint32_t style,seed,generator_version,resource_count,weather,collection_mask,width,height;
-    double weather_time_s;
 } nautilus_planet_state;
-typedef struct nautilus_save_v4_header {
-    nautilus_save_v3_header base; /* base.base.base.version=4 */
-    uint32_t style,seed,generator_version,collection_mask,resource_count,reserved;
-    double weather_time_s;
-    double extra_resource_ready[NAUTILUS_GENERATED_RESOURCES-NAUTILUS_RESOURCE_COUNT];
-} nautilus_save_v4_header;
 typedef struct nautilus_event { uint64_t tick; uint32_t message,reserved; } nautilus_event;
 
-/* root 包含 world.yaml、templates/ 与 combat.yaml。seed 为会话随机种子。 */
-nautilus_error nautilus_create(const char* root,uint32_t seed,nautilus_context** out);
 void nautilus_destroy(nautilus_context* context);
 /* 连续输入 walk/steer ∈ {-1,0,1}，单次动作按提交顺序排队。 */
 nautilus_error nautilus_submit_input(nautilus_context* context,int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
@@ -102,26 +71,12 @@ nautilus_error nautilus_get_snapshot(const nautilus_context* context,nautilus_sn
 /* 调用方先读 snapshot.bush_count，再提供足够的缓冲区；调用必须串行。 */
 nautilus_error nautilus_get_bushes(const nautilus_context* context,nautilus_bush* out,uint32_t capacity);
 nautilus_error nautilus_read_events(nautilus_context* context,nautilus_event* out,uint32_t capacity,uint32_t* written);
-nautilus_error nautilus_save(const nautilus_context* context,nautilus_save_header* out,nautilus_bush* bushes,uint32_t capacity);
-/* 验证后重建会话，失败不修改原世界。存档格式 v1，平台自行编码 JSON/文件。 */
-nautilus_error nautilus_restore(nautilus_context* context,const nautilus_save_header* save,const nautilus_bush* bushes,uint32_t count);
 nautilus_error nautilus_get_shop(const nautilus_context* context,nautilus_shop_state* out);
-nautilus_error nautilus_save_v2(const nautilus_context*,nautilus_save_v2_header*,nautilus_bush*,uint32_t capacity);
-nautilus_error nautilus_restore_v2(nautilus_context*,const nautilus_save_v2_header*,const nautilus_bush*,uint32_t count);
-/* 身份由宿主分配；本地旧入口默认 player_id=planet_id=1。 */
-nautilus_error nautilus_create_world(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,nautilus_context** out);
 nautilus_error nautilus_get_home(const nautilus_context*,nautilus_home_state* out);
 nautilus_error nautilus_get_buildings(const nautilus_context*,nautilus_building* out,uint32_t capacity);
-nautilus_error nautilus_save_v3(const nautilus_context*,nautilus_save_v3_header*,nautilus_bush*,uint32_t bush_capacity,nautilus_building*,uint32_t building_capacity);
-nautilus_error nautilus_restore_v3(nautilus_context*,const nautilus_save_v3_header*,const nautilus_bush*,uint32_t bush_count,const nautilus_building*,uint32_t building_count);
-/* 风格与种子一旦创建便不改变；旧接口创建 LEGACY 平坦星球。 */
-nautilus_error nautilus_create_planet(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,nautilus_context** out);
 nautilus_error nautilus_get_planet(const nautilus_context*,nautilus_planet_state*);
 nautilus_error nautilus_get_terrain(const nautilus_context*,nautilus_terrain_sample*,uint32_t capacity);
 nautilus_error nautilus_get_resources(const nautilus_context*,nautilus_resource*,uint32_t capacity);
-nautilus_error nautilus_save_v4(const nautilus_context*,nautilus_save_v4_header*,nautilus_bush*,uint32_t,nautilus_building*,uint32_t);
-nautilus_error nautilus_restore_v4(nautilus_context*,const nautilus_save_v4_header*,const nautilus_bush*,uint32_t,const nautilus_building*,uint32_t);
-/* 宇宙目录与独立天气：原有单星球接口保持 ABI 兼容。 */
 enum { NAUTILUS_UNCLAIMED=0, NAUTILUS_PRIVATE=1, NAUTILUS_ABANDONED=2, NAUTILUS_PUBLIC=3 };
 enum { NAUTILUS_VISIT=0, NAUTILUS_RELOCATE=1, NAUTILUS_ABANDON=2 };
 typedef struct nautilus_planet_record {

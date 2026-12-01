@@ -33,8 +33,9 @@ int main(int argc,char** argv){
     CHECK(u.get_weather(target,later)&&later.day_fraction!=other.day_fraction);
     // 在一个刚创建的家园用原生业务操作放置建筑。
     Universe game(root,42,11,22,NAUTILUS_FOREST);
-    auto initial=std::make_unique<Game>(root,42,11,22,NAUTILUS_FOREST);
-    auto old=initial->save();old.f={0,0,1};CHECK(initial->restore_initial(old,initial->bushes()));game.adopt(std::move(initial));
+    CHECK(game.submit_input(0,1,0,0)==0);
+    for(int i=0;i<300&&game.game().snapshot().actors[0].f.z<.995;++i)game.update(20);
+    game.game().pause();CHECK(game.game().snapshot().actors[0].f.z>.99);
     auto act=[&](uint32_t action){CHECK(game.submit_input(0,0,0,action)==0);game.update(20);};
     act(NAUTILUS_GATHER_WOOD);act(NAUTILUS_CRAFT_BENCH);act(NAUTILUS_PLACE_BENCH);
     CHECK(game.game().home_state().building_count==1);
