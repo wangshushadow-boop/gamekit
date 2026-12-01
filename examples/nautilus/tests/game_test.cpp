@@ -44,7 +44,8 @@ int main(int argc,char** argv){
     CHECK(feeding.snapshot().berries==0&&feeding.snapshot().friendship==1);
     // 固定站位触发真实 Combat、Character 与 Equipment 联动。
     Game fighting(root,42);auto combat_save=fighting.save();
-    const auto pose=place(4,-5,30),beast=fighting.snapshot().actors[2];
+    const auto pose=place(4,-5,30);
+    const auto beast=fighting.snapshot().actors[2];
     combat_save.p=pose.p;combat_save.f=toward(pose.p,beast.p);
     CHECK(fighting.restore_initial(combat_save,fighting.bushes()));
     CHECK(fighting.submit_input(0,0,0,NAUTILUS_ATTACK)==0);fighting.update(200);
