@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 import sys
-from prepare_nautilus_art import CATALOG, valid
+from prepare_assets import CATALOG, PRESENTATION, resolve_models, runtime_manifest, valid
 
 SITE = Path(__file__).resolve().parents[1] / "build/web/site"
 
@@ -12,9 +12,18 @@ def check_site():
                 "ai.wasm", "economy.wasm", "demo.html", "nautilus/index.html", "nautilus/nautilus.wasm",
                 "vendor/three.module.js", "vendor/addons/loaders/GLTFLoader.js",
                 "vendor/addons/utils/BufferGeometryUtils.js", "vendor/addons/utils/SkeletonUtils.js",
-                "vendor/addons/libs/meshopt_decoder.module.js", "nautilus/art/catalog.json"]
+                "vendor/addons/libs/meshopt_decoder.module.js", "nautilus/art/catalog.json", "common/rendering/art-loader.js", "nautilus/art.js"]
     missing = [name for name in required if not (SITE / name).is_file()]
-    for item in json.loads(CATALOG.read_text(encoding="utf-8"))["models"]:
+    try:
+        models = resolve_models(CATALOG, PRESENTATION)
+        published = json.loads((SITE / "nautilus/art/catalog.json").read_text(encoding="utf-8"))
+        if published != runtime_manifest(models):
+            missing.append("nautilus/art/catalog.json（需重新构建）")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print("资源清单检查失败：" + str(error), file=sys.stderr)
+        models = []
+        missing.append("nautilus/art/catalog.json")
+    for item in models:
         if not valid(SITE / "nautilus/art" / item["file"], item):
             missing.append("nautilus/art/" + item["file"])
     if missing:

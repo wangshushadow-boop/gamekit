@@ -11,6 +11,7 @@ on:
       - 'modules/economy/**'
       - 'examples/**'
       - 'games/**'
+      - 'assets/**'
       - 'cmake/**'
       - 'scripts/**'
       - 'adapters/threejs/**'
@@ -88,7 +89,7 @@ jobs:
           node examples/equipment/threejs/equipment-browser-smoke.cjs build/web/deps
           node examples/integrated/threejs/demo-browser-smoke.cjs build/web/deps
           node examples/combat/threejs/combat-browser-smoke.cjs build/web/deps
-          node games/nautilus/browser-smoke.cjs build/web/deps
+          node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps
       - uses: actions/upload-artifact@v4
         with:
           name: gamekit-web

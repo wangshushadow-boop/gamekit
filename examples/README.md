@@ -1,6 +1,6 @@
 # Game Kit 模块使用示例
 
-C++ 核心通过 Emscripten 编译成 WASM，真实 YAML 模板内嵌在 WASM 中。Three.js 仅负责占位方块渲染、输入及性能展示，不重写业务逻辑。本目录只演示通用模块及其组合，不依赖具体游戏。Nautilus 已迁移至 [games/nautilus](../games/nautilus/README.md)。
+C++ 核心通过 Emscripten 编译成 WASM，真实 YAML 模板内嵌在 WASM 中。Three.js 仅负责占位方块渲染、输入及性能展示，不重写业务逻辑。本目录只演示通用模块及其组合，不依赖具体游戏。Nautilus 业务位于 [games/nautilus](../games/nautilus/README.md)，最终网页位于 [adapters/threejs/nautilus](../adapters/threejs/nautilus/)。
 
 ## 直接体验（无需编译）
 
@@ -66,4 +66,4 @@ python3 -m http.server 8080
 | economy/threejs | 无独立页面 | economy-smoke.cjs |
 | integrated/threejs | /demo.html | demo-browser-smoke.cjs |
 
-网页发布到原 site 根目录；通用 JS Client 仍由 adapters/threejs 提供。原生控制台 demo 仍在 modules/<module>/demo/，不重复迁移。
+网页发布到原 site 根目录；通用 JS Client 由 adapters/threejs/common/bindings 提供。原生控制台 demo 仍在 modules/<module>/demo/，不重复迁移。

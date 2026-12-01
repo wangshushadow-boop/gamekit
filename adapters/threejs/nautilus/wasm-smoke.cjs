@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
-const NautilusClient=require('./adapters/threejs/nautilus-client.js');
+const NautilusClient=require('./nautilus-client.js');
 (async()=>{
     const dir=path.resolve(process.argv[2]||'build/web/site','nautilus');
     const wasm=await require(path.join(dir,'nautilus.js'))({wasmBinary:fs.readFileSync(path.join(dir,'nautilus.wasm'))});

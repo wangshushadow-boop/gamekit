@@ -1,7 +1,9 @@
-# Three.js 通用适配层
+# Three.js 最终产品层
 
-此目录仅提供六个通用 WASM target、CharacterClient、InventoryClient、EquipmentClient 和 CombatClient。AI/Economy 当前直接使用 WASM C ABI，按实际需求增加 JS 封装。不得放入具体游戏玩法、示例 UI 或浏览器 smoke。
+- `common/bindings/`：通用模块 JS Client。六个独立 WASM 目标由 common/CMakeLists.txt 构建。
+- `common/rendering/`：通用模型加载、尺寸归一、复制与动画。
+- `nautilus/`：最终网页游戏，直接调用 games/nautilus 的游戏级 C ABI，持有渲染、UI、输入、平台存储和引擎测试。
 
-根 CMake 在 Emscripten 模式装配该目录；yaml-cpp 由 cmake/WebDependencies.cmake 使用本地源码提供。通过 `GAMEKIT_BUILD_GAMES=OFF` 与 `GAMEKIT_BUILD_EXAMPLES=OFF` 可仅构建通用 WASM。完整 Web 站点通过 `./scripts/build.sh web` 构建，依赖准备遵循 [离线依赖文档](../../docs/local-dependencies.md)。
+原生游戏业务不引用本目录。模型来源由根 [assets](../../assets/README.md) 统一管理，游戏仅按 ID 引用。Web 发布仍位于 build/web/site，保留 /nautilus/ 与模块演示原 URL。
 
-模块示例见 [examples](../../examples/README.md)，游戏专用适配见 [games/nautilus](../../games/nautilus/README.md)。通用适配不依赖这两个目录。发布产物保持 build/web/site 下的原名称。
+根 CMake 装配该目录；GAMEKIT_BUILD_GAMES=OFF、GAMEKIT_BUILD_EXAMPLES=OFF 可仅构建通用 WASM。完整站点使用 `./scripts/build.sh web`，依赖遵循 [离线准备](../../docs/local-dependencies.md)。模块示例见 [examples](../../examples/README.md)。

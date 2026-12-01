@@ -1,11 +1,10 @@
-import * as T from '../vendor/three.module.js';
-import {GLTFLoader} from '../vendor/addons/loaders/GLTFLoader.js';
-import {clone} from '../vendor/addons/utils/SkeletonUtils.js';
-import {MeshoptDecoder} from '../vendor/addons/libs/meshopt_decoder.module.js';
+import * as T from '../../vendor/three.module.js';
+import {GLTFLoader} from '../../vendor/addons/loaders/GLTFLoader.js';
+import {clone} from '../../vendor/addons/utils/SkeletonUtils.js';
+import {MeshoptDecoder} from '../../vendor/addons/libs/meshopt_decoder.module.js';
 
 // 一个模型只加载一次；每个角色复制骨骼，静态装饰共享几何体及材质。
-export async function loadArt(){
-    const url=new URL('./art/catalog.json',import.meta.url);
+export async function loadArt(url){
     const response=await fetch(url);if(!response.ok)throw Error('美术资源清单未构建');
     const catalog=await response.json(),loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const templates=new Map(),failed=[];
@@ -21,7 +20,7 @@ export async function loadArt(){
             gltf.scene.position.sub(new T.Vector3(center.x,bounds.min.y,center.z));
             pivot.scale.setScalar(item.height/size.y);pivot.rotation.y=item.rotation;
             templates.set(item.id,{root,clips:gltf.animations});
-        }catch(error){failed.push(item.id);console.warn('美术资源加载失败',item.id,error);}
+        }catch(error){failed.push(item.id);console.warn('美术资源加载失败',item.id,item.asset_id,String(error));}
     }));
     function model(id){
         const template=templates.get(id);return template?clone(template.root):null;

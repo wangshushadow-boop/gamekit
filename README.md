@@ -14,19 +14,21 @@
 | [战斗](modules/combat/README.md) | 独立命中、伤害、效果、批量计算 | v0.1 实现，待验收 |
 | [AI](modules/ai/README.md) | 感知、评分、方向、阵型、批量决策 | v0.1 实现，待验收 |
 | [经济](modules/economy/README.md) | 货币、报价、交易流水 | v0.1 实现，待本地验收 |
-| [美术资源](assets/README.md) | 独立的可移植资源库 | 待开发 |
+| [美术资源](assets/README.md) | 统一资源库与全局 ID | 19 个 CC0 模型已登记 |
 
 ## 工程目录
 
 ```text
 game-kit/
 ├── modules/          # 六个 C++ 逻辑模块
-├── assets/           # 原始资源和资源规范
+├── assets/           # 全局资源目录、模型与授权
 ├── common/           # 按实际需求抽取公共类型
-├── adapters/         # 通用引擎适配、WASM 与 JS Client
+├── adapters/         # 最终引擎实现与运行入口
 │   └── threejs/
+│       ├── common/   # 通用 WASM、绑定与渲染工具
+│       └── nautilus/ # 最终网页游戏
 ├── examples/         # 各模块和综合演示（网页及测试）
-├── games/            # 独立游戏项目
+├── games/            # 引擎无关游戏业务
 │   └── nautilus/
 ├── cmake/            # 本地工具链及依赖配置
 ├── scripts/          # 检查、构建、启动
@@ -80,6 +82,6 @@ ctest --preset dev
 
 不预先选择开源许可证；待仓库所有者确定后再添加 LICENSE。第三方资源需记录来源及授权。
 
-## 独立游戏项目
+## 游戏业务与最终产品
 
-[Nautilus 螺屿](games/nautilus/README.md)：纯 C++ 游戏核心直接组合六个模块，Three.js 仅为引擎适配。构建后访问 http://localhost:8080/nautilus/ 。
+[Nautilus 螺屿](games/nautilus/README.md)：纯 C++ 游戏核心直接组合六个模块，引擎无关业务位于 games/nautilus；最终网页实现位于 [adapters/threejs/nautilus](adapters/threejs/nautilus/)。游戏通过 templates/presentation.yaml 引用根 assets/，不重复保存模型。构建后访问 http://localhost:8080/nautilus/ 。

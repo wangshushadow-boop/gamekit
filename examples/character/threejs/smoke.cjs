@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const CharacterClient = require('../../../adapters/threejs/character-client.js');
+const CharacterClient = require('../../../adapters/threejs/common/bindings/character-client.js');
 (async () => {
     const site = path.resolve(process.argv[2] || 'build/web/site');
     const create = require(path.join(site,'character.js'));

@@ -49,7 +49,8 @@ python3 scripts/prepare_nautilus_art.py --check
 python3 scripts/prepare_nautilus_art.py --print-commands
 ```
 
-复制并手动执行输出的缺失 GLB 下载命令。缓存 build/art-cache；有效的已发布 GLB 也会复用。全部校验通过后构建自动复制，不联网。
+复制并手动执行输出的缺失 GLB 下载命令（目标为根 assets/ 各分类目录）。已有 build/art-cache 哈希缓存、有效的已发布 GLB 也会复用；全部校验通过后构建自动归档到根资源库并按 games/nautilus/templates/presentation.yaml 发布，不联网。旧下载脚本路径继续作为兼容入口。
+通用发布工具支持 `python3 scripts/prepare_assets.py --presentation <游戏表现配置> --output <发布目录> --check`，不依赖具体引擎。
 
 若需手动运行浏览器测试，还需自行准备 Playwright 和 Chromium：
 

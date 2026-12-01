@@ -19,15 +19,14 @@
 ## 架构
 
 ```text
-adapters/threejs/     输入、C ABI 编解码、Three.js 表现、localStorage
 include/nautilus/     游戏公共 C API 与原生 C++ 接口
 src/                 球面运动、游戏规则、固定步长、YAML 加载、存档恢复
-templates/           Character / Inventory / Equipment / AI / Economy YAML
+templates/           业务 YAML 与 presentation.yaml 资源引用
 world.yaml           游戏配置
 tests/               无渲染原生测试
 ```
 
-游戏项目独立于模块示例，Web 构建规则位于自己的 adapters/threejs/CMakeLists.txt；根 CMake 负责统一装配。
+本目录只含引擎无关业务。最终网页游戏及其 WASM 构建、UI、输入、渲染、平台存档与引擎测试位于 [adapters/threejs/nautilus](../../adapters/threejs/nautilus/)。根 CMake 负责装配。
 
 游戏 C++ 直接链接 Game Kit 六模块，不改变它们的接口。Character 拥有生命与攻击/防御等属性；Inventory 拥有浆果与工具实例；Equipment 提供工具加成；Combat 返回命中和伤害；AI 负责兔子觅食、跟随评分及壳角兽选敌，原有行为状态机由业务保留。球面位置及切向朝向仍由游戏核心持有。引擎只调用 Nautilus C API，不需要分别调用六模块。原生动态库 `nautilus_api`、静态库 `nautilus_core`、浏览器 `nautilus/nautilus.wasm` 共用实现。
 
@@ -41,8 +40,8 @@ tests/               无渲染原生测试
 
 ```bash
 ctest --preset dev -R nautilus
-node games/nautilus/wasm-smoke.cjs build/web/site
-node games/nautilus/browser-smoke.cjs build/web/deps
+node adapters/threejs/nautilus/wasm-smoke.cjs build/web/site
+node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps
 ```
 
 浏览器测试需先启动 8080 端口服务并安装 Playwright/Chromium。原生测试覆盖游戏玩法、固定步、模块联动、死亡重生与存档失败不改变会话；WASM 测试覆盖真实 C ABI。浏览器测试验证启动、镜头普通拖动、缩放、采摘种植、读档及移动；真实 Pointer Lock 仍需人工验证。当前未加入跨引擎专用适配、联网或渲染插值。
@@ -66,4 +65,4 @@ C++ 生成 129×65 个球面地形样本；Three.js 用顶点高度、分类与�
 旧 v1–v3 存档继续使用旧版平坦星球，避免随机生成破坏现有建筑。可点击“新建星球”重新选择风格，旧活动存档保留为 localStorage 的一份 nautilus.island.backup 备份（新建下一次会替换该备份）。v4 保存风格、Seed、生成器版本、图鉴、天气进度与全部资源恢复状态。生成配置在 v1 期间应保持兼容；变更生成规则须升级生成器并设计迁移。当前仍单人本地版，不含星际旅行及联机。
 
 ## v0.3 美术版（方案 B）
-Web 构建只校验并复制本地 19 个固定提交、校验 Git blob 的 CC0 GLB 模型，详见 [资源目录](assets/README.md)。地形、坐标、玩法与存档保持原样；真实模型仅替换表现，树木岩石与植被按星球风格变化。角色、兔和兽用骨骼动画，家园的木屋、长椅、桌椅使用实际 GLB，远景星球、飞船与海洋鱼是装饰，尚非星际旅行或钓鱼系统。未加入的资源记录于清单，不要求购买付费包。浏览器加载失败显示模型计数和占位降级；缺失资源时脚本打印手动下载命令并退出，不自动联网。
+Web 构建按 [presentation.yaml](templates/presentation.yaml) 引用统一资源库，校验并复制本地 19 个 CC0 GLB 模型，详见 [统一资源目录](../../assets/README.md)。地形、坐标、玩法与存档保持原样；真实模型仅替换表现，树木岩石与植被按星球风格变化。角色、兔和兽用骨骼动画，家园的木屋、长椅、桌椅使用实际 GLB，远景星球、飞船与海洋鱼是装饰，尚非星际旅行或钓鱼系统。未加入的资源记录于清单，不要求购买付费包。浏览器加载失败显示模型计数和占位降级；缺失资源时脚本打印手动下载命令并退出，不自动联网。

@@ -30,7 +30,7 @@ async function start(){
     let state=game.snapshot();
     const status=document.querySelector('#art-status');
     let art=null;
-    try{art=await loadArt();status.textContent='方案 B · '+art.count+'/'+art.total+' 模型';}
+    try{art=await loadArt();status.textContent='方案 B · '+art.count+'/'+art.total+' 模型'+(art.failed.length?' · 失败：'+art.failed.join(', '):'');}
     catch(error){status.textContent='美术未加载，使用占位模型';console.warn(error);}
     const draw=createView(canvas,state,game.terrain(),art);
     function store(){

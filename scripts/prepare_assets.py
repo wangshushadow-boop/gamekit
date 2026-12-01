@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""校验统一资源库，按游戏引用发布本地模型；绝不联网。"""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import shlex
+import shutil
+import struct
+import sys
+from urllib.parse import quote
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSET_ROOT = ROOT / "assets"
+CATALOG = ASSET_ROOT / "catalog.yaml"
+PRESENTATION = ROOT / "games/nautilus/templates/presentation.yaml"
+CACHE = ROOT / "build/art-cache"
+DEFAULT_OUTPUT = ROOT / "build/web/site/nautilus/art"
+
+
+def read_manifest(path):
+    # 仅支持 JSON 兼容的 YAML 流式语法和整行注释，不实现通用 YAML 解析器。
+    def unique(pairs):
+        out = {}
+        for key, value in pairs:
+            if key in out:
+                raise ValueError("重复字段：" + key)
+            out[key] = value
+        return out
+    data = "\n".join(line for line in path.read_text(encoding="utf-8").splitlines()
+                     if not line.lstrip().startswith("#"))
+    return json.loads(data, object_pairs_hook=unique)
+
+
+def resolve_models(catalog_path, presentation_path):
+    catalog, presentation = read_manifest(catalog_path), read_manifest(presentation_path)
+    if catalog["schema_version"] != 1 or presentation["schema_version"] != 1:
+        raise ValueError("不支持的资源配置版本")
+    by_id, filenames, paths = {}, set(), set()
+    for model in catalog["models"]:
+        asset_id = model["id"]
+        source = Path(model["source_path"])
+        filename = model["file"]
+        if (not isinstance(asset_id, str) or not asset_id or asset_id in by_id
+                or source.is_absolute() or ".." in source.parts or source.suffix != ".glb"
+                or len(source.parts) < 2 or source.parts[0] != model["category"]
+                or source in paths or Path(filename).name != filename
+                or not filename.endswith(".glb") or filename in filenames):
+            raise ValueError("重复或非法资源：" + str(asset_id))
+        if not isinstance(model["size"], int) or model["size"] < 12:
+            raise ValueError("非法模型大小：" + asset_id)
+        if len(model["blob_sha"]) != 40 or any(c not in "0123456789abcdef" for c in model["blob_sha"]):
+            raise ValueError("非法模型哈希：" + asset_id)
+        by_id[asset_id] = model
+        filenames.add(filename)
+        paths.add(source)
+    models = []
+    for role, binding in presentation["bindings"].items():
+        if not role or set(binding) != {"asset_id", "height_m", "rotation_rad"}:
+            raise ValueError("非法表现绑定：" + role)
+        asset_id = binding["asset_id"]
+        if asset_id not in by_id:
+            raise ValueError("未知资源 ID：" + str(asset_id))
+        model = by_id[asset_id]
+        if model["license"] != "CC0-1.0":
+            raise ValueError("未授权的模型：" + asset_id)
+        height, rotation = binding["height_m"], binding["rotation_rad"]
+        if not all(type(v) in (int, float) and math.isfinite(v) for v in (height, rotation)) or height <= 0:
+            raise ValueError("非法表现尺寸或方向：" + role)
+        models.append(dict(model, id=role, asset_id=asset_id, height=height, rotation=rotation))
+    if not models:
+        raise ValueError("没有游戏资源引用")
+    return models
+
+
+def valid(path, item):
+    try:
+        if path.stat().st_size != item["size"] or item["size"] < 12:
+            return False
+        data = path.read_bytes()
+    except OSError:
+        return False
+    digest = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+    return digest == item["blob_sha"] and struct.unpack_from("<4sII", data) == (b"glTF", 2, len(data))
+
+
+def download_commands(items):
+    # 仅返回命令文本。固定源文件提交，目标为统一资源库而非具体游戏。
+    commands, seen = [], set()
+    for item in items:
+        target = ASSET_ROOT / item["source_path"]
+        if target in seen:
+            continue
+        seen.add(target)
+        url = "https://raw.githubusercontent.com/" + item["repo"] + "/" + item["commit"] + "/" + quote(item["path"])
+        commands.append("mkdir -p " + shlex.quote(str(target.parent)))
+        commands.append("curl -fL --retry 3 " + shlex.quote(url) + " -o " + shlex.quote(str(target)))
+    return "\n".join(commands)
+
+
+def runtime_manifest(models):
+    return {"schema_version": 1, "models": models}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--presentation", type=Path, default=PRESENTATION)
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="只检查，不复制文件")
+    mode.add_argument("--print-commands", action="store_true", help="只打印缺少资源的手动下载命令")
+    args = parser.parse_args()
+    try:
+        models = resolve_models(CATALOG, args.presentation)
+        output = args.output.resolve()
+        ready, missing = [], []
+        for item in models:
+            canonical = ASSET_ROOT / item["source_path"]
+            cached = CACHE / (item["blob_sha"] + ".glb")
+            published = output / item["file"]
+            # 优先使用根资源库；兼容旧哈希缓存与已发布模型。
+            source = next((p for p in (canonical, cached, published) if valid(p, item)), None)
+            if source is None:
+                missing.append(item)
+            else:
+                ready.append((source, canonical, published))
+        if args.print_commands:
+            if missing:
+                print(download_commands(missing))
+            return 0
+        if missing:
+            print("缺少或校验失败的美术资源：" + ", ".join(i["asset_id"] for i in missing), file=sys.stderr)
+            print("请自行执行以下命令后重试：\n" + download_commands(missing), file=sys.stderr)
+            return 1
+        if not args.check:
+            # 全部资源校验通过后才进行本地迁移和发布。
+            output.mkdir(parents=True, exist_ok=True)
+            for source, canonical, target in ready:
+                canonical.parent.mkdir(parents=True, exist_ok=True)
+                if source.resolve() != canonical.resolve():
+                    shutil.copyfile(source, canonical)
+                if canonical.resolve() != target.resolve():
+                    shutil.copyfile(canonical, target)
+            (output / "catalog.json").write_text(json.dumps(runtime_manifest(models), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            shutil.copyfile(CATALOG.with_name("README.md"), output / "CREDITS.md")
+        print(f"本地美术资源校验通过：{len(models)} 个绑定")
+        return 0
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print("资源配置错误：" + str(error), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

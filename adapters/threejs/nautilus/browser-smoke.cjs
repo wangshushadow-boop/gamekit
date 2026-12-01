@@ -4,7 +4,8 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
     const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
     try{
         const page=await browser.newPage({viewport:{width:1024,height:680}});
-        const errors=[];page.on('pageerror',e=>errors.push(e.message));
+        const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('page error:',e.message);});
+        page.on('console',msg=>{if(msg.type()==='warning'||msg.type()==='error')console.log('browser:',msg.text());});
         // 普通鼠标拖动回退路径；真实 Pointer Lock 需要人工验证。
         await page.addInitScript(()=>{
             Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true});
@@ -18,7 +19,8 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.locator('#planet-seed').fill('42');
         await page.locator('[data-style="1"]').click();
         await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('生命'));
-        await page.waitForFunction(()=>document.querySelector('#art-status').textContent.includes('19/19'));
+        // 游戏开始时模型已完成加载，直接断言并报告真实失败项，不等待无意义的超时。
+        assert.match(await page.locator('#art-status').textContent(),/19\/19/);
         await page.evaluate(async()=>{
             const {PerspectiveCamera}=await import('../vendor/three.module.js');
             const update=PerspectiveCamera.prototype.updateMatrixWorld;

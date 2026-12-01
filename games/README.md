@@ -1,7 +1,7 @@
-# 独立游戏项目
+# 引擎无关游戏业务
 
-每款游戏各自拥有业务核心、游戏级 API、引擎适配、模板、资源、测试与文档。只依赖 Game Kit 公开接口，不要求加载其他游戏或模块示例。
+每款游戏只拥有 C++ 业务、游戏级公共接口、规则模板、资源 ID 引用、原生测试和设计文档。不包含具体引擎代码，也不重复保存模型。只依赖 Game Kit 的公开模块接口。
 
-- [Nautilus · 螺屿](nautilus/README.md)：独立星球家园、生态与探索游戏；目前 Three.js + WASM 适配。
+[Nautilus · 螺屿](nautilus/README.md) 是星球家园游戏，最终网页产品在 [adapters/threejs/nautilus](../adapters/threejs/nautilus/)。共享资源在 [assets](../assets/README.md)。
 
-原生和 Web 构建由仓库根 CMake 装配，具体游戏的 target 配置位于自身目录。后续游戏可按相同结构添加，无需修改通用适配层。
+根 CMake 装配原生游戏核心，具体引擎构建归对应 adapters。新增其他引擎时复用相同游戏业务与资源 ID。

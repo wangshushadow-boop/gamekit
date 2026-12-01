@@ -63,11 +63,14 @@ flowchart LR
 
 ## 目录与构建边界
 
-- `modules/`：C++ 核心及模块自身的最小原生 demo、测试、基准。
-- `adapters/threejs/`：通用 WASM 模块和 JS Client，不引用 `games/`、`examples/`。
-- `examples/<module>/threejs/`：独立模块网页、Node/WASM smoke 与浏览器回归；integrated 为组合演示。
-- `games/nautilus/`：独立游戏，持有自己的 C++ 业务、模板、资产、存档、测试和适配层。原生及游戏级 WASM 规则都归游戏自身。
-- 根 CMake：原生时装配模块及可选游戏；Emscripten 时装配通用适配、可选示例和可选游戏。cmake/WebDependencies.cmake 只准备本地 yaml-cpp 及工具链配置。
-- .github/workflows：CI 调用统一构建入口，不参与运行时依赖。
+- `modules/`：通用 C++ 能力及模块自身的原生 demo、测试、基准。
+- `games/<game>/`：引擎无关 C++ 游戏业务、公开游戏级 API、配置模板、存档规则和原生测试；不含引擎适配、UI 或模型二进制。
+- `assets/`：唯一资源库与 `catalog.yaml`，提供全局资源 ID、原始交换模型、来源、授权和完整性校验。游戏仅在 `templates/presentation.yaml` 中引用全局 ID 与表现尺寸、方向。
+- `adapters/<engine>/common/`：可复用的引擎工具；Three.js 下包含模块 JS 绑定、WASM 构建与通用模型加载器。
+- `adapters/<engine>/<game>/`：最终游戏的引擎实现、游戏级 WASM/API 适配、渲染、动画、UI、输入、平台存储及引擎回归测试。
+- `examples/<module>/threejs/`：模块使用示例与测试，不依赖具体游戏。
+- 根 CMake 装配原生库与游戏业务，Web 模式装配 adapters/threejs，由其选择通用与具体游戏目标；.github/workflows 仅负责 CI。
 
-依赖方向：示例 → 通用适配 → 核心模块；具体游戏 → 核心模块，游戏专用适配 → 游戏业务公开 API。底层不反向依赖游戏或示例。源目录改变不影响发布站点，仍为 build/web/site，原 /nautilus/ 及 /demo.html 等 URL、浏览器存档键保持不变。
+依赖方向：最终游戏适配 → 游戏业务 → 通用模块；最终游戏适配也使用通用引擎能力和统一资源库。games/ 不引用 adapters/，common 不引用任何具体游戏。发布路径仍为 build/web/site，原 /nautilus/、/demo.html 等 URL、存档键不变。
+
+资源发布：`scripts/prepare_assets.py` 将游戏表现引用与全局资源目录解析为运行时 catalog.json；按引用校验并复制 GLB，复用旧缓存。构建工具输出手动下载命令但不执行。无需在浏览器解析 YAML，不新增 YAML 解析依赖。

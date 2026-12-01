@@ -1,0 +1,102 @@
+# 游戏表现引用：键为游戏语义对象，asset_id 为根资源库 ID。
+# height_m：目标模型高度（米，正数）；rotation_rad：绕 Y 轴修正（弧度）。
+{
+  "schema_version": 1,
+  "bindings": {
+    "tree": {
+      "asset_id": "vegetation.common_tree_1",
+      "height_m": 3.1,
+      "rotation_rad": 0
+    },
+    "tree_alt": {
+      "asset_id": "vegetation.common_tree_2",
+      "height_m": 3.3,
+      "rotation_rad": 0
+    },
+    "pine": {
+      "asset_id": "vegetation.pine_1",
+      "height_m": 3.4,
+      "rotation_rad": 0
+    },
+    "dry_tree": {
+      "asset_id": "vegetation.dead_tree_1",
+      "height_m": 2.5,
+      "rotation_rad": 0
+    },
+    "rock": {
+      "asset_id": "environments.rock_medium_1",
+      "height_m": 1.1,
+      "rotation_rad": 0
+    },
+    "bush": {
+      "asset_id": "vegetation.bush_common",
+      "height_m": 0.85,
+      "rotation_rad": 0
+    },
+    "flower": {
+      "asset_id": "vegetation.flower_3_group",
+      "height_m": 0.35,
+      "rotation_rad": 0
+    },
+    "player": {
+      "asset_id": "characters.rogue",
+      "height_m": 1.65,
+      "rotation_rad": 3.141592653589793
+    },
+    "beast": {
+      "asset_id": "animals.stag",
+      "height_m": 1.65,
+      "rotation_rad": 3.141592653589793
+    },
+    "fish": {
+      "asset_id": "animals.clownfish",
+      "height_m": 0.4,
+      "rotation_rad": 0
+    },
+    "moon": {
+      "asset_id": "environments.planet_3",
+      "height_m": 4,
+      "rotation_rad": 0
+    },
+    "ship": {
+      "asset_id": "spacecraft.rae_red_panda",
+      "height_m": 1.6,
+      "rotation_rad": 0
+    },
+    "cabin": {
+      "asset_id": "buildings.space_house_single",
+      "height_m": 2.1,
+      "rotation_rad": 0
+    },
+    "rabbit": {
+      "asset_id": "animals.bunny",
+      "height_m": 1.25,
+      "rotation_rad": 3.141592653589793
+    },
+    "armabee": {
+      "asset_id": "animals.armabee",
+      "height_m": 1.3,
+      "rotation_rad": 3.141592653589793
+    },
+    "table": {
+      "asset_id": "furniture.table",
+      "height_m": 0.82,
+      "rotation_rad": 0
+    },
+    "chair": {
+      "asset_id": "furniture.chair_a",
+      "height_m": 0.88,
+      "rotation_rad": 0
+    },
+    "bench": {
+      "asset_id": "furniture.bench_1",
+      "height_m": 0.95,
+      "rotation_rad": 0
+    },
+    "house": {
+      "asset_id": "buildings.house_3",
+      "height_m": 3.5,
+      "rotation_rad": 0
+    }
+  }
+}

@@ -1,5 +1,5 @@
 # 独立游戏业务 WASM：直接链接 Game Kit C++ 核心，只有游戏级 C API 导出。
-set(NAUTILUS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+set(NAUTILUS_DIR "${GAMEKIT_ROOT}/games/nautilus")
 # 游戏自行选择核心模块，不借用通用适配目录中的变量。
 set(CHARACTER_DIR "${GAMEKIT_ROOT}/modules/character")
 set(INVENTORY_DIR "${GAMEKIT_ROOT}/modules/inventory")
@@ -34,5 +34,5 @@ target_link_options(nautilus PRIVATE
 file(GLOB_RECURSE NAUTILUS_TEMPLATES CONFIGURE_DEPENDS "${NAUTILUS_DIR}/templates/*.yaml")
 set_property(TARGET nautilus APPEND PROPERTY LINK_DEPENDS "${NAUTILUS_DIR}/world.yaml;${COMBAT_DIR}/templates/example.yaml;${NAUTILUS_TEMPLATES}")
 foreach(file index.html style.css main.js view.js nautilus-client.js planet-view.js planet-menu.js art.js)
-    configure_file("${NAUTILUS_DIR}/adapters/threejs/${file}" "${GAMEKIT_WEB_SITE_DIR}/nautilus/${file}" COPYONLY)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${GAMEKIT_WEB_SITE_DIR}/nautilus/${file}" COPYONLY)
 endforeach()

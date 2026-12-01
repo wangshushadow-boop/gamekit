@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const CombatClient=require('../../../adapters/threejs/combat-client.js');
+const CombatClient=require('../../../adapters/threejs/common/bindings/combat-client.js');
 (async()=>{
     const site=path.resolve(process.argv[2]||'build/web/site');
     const w=await require(path.join(site,'combat.js'))({wasmBinary:fs.readFileSync(path.join(site,'combat.wasm'))});

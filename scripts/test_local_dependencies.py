@@ -8,22 +8,25 @@ import struct
 import tempfile
 import unittest
 from unittest.mock import patch
-import prepare_nautilus_art as art
+import prepare_assets as art
 
 
 class LocalArtTest(unittest.TestCase):
     def test_missing_and_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            cache, output, catalog = root / "cache", root / "site", root / "catalog.json"
+            cache, output, catalog = root / "cache", root / "site", root / "catalog.yaml"
+            source_root, presentation = root / "assets", root / "presentation.yaml"
             data = struct.pack("<4sII", b"glTF", 2, 12)
             sha = hashlib.sha1(b"blob 12\0" + data).hexdigest()
-            item = {"id": "fixture", "file": "fixture.glb", "size": len(data),
+            item = {"id": "test.fixture", "category": "test", "source_path": "test/fixture.glb", "file": "fixture.glb", "size": len(data),
                     "blob_sha": sha, "license": "CC0-1.0", "repo": "example/assets",
                     "commit": "fixed", "path": "sample.glb"}
-            catalog.write_text(json.dumps({"models": [item]}))
+            catalog.write_text(json.dumps({"schema_version": 1, "models": [item]}))
+            binding = {"schema_version": 1, "bindings": {"fixture": {"asset_id": "test.fixture", "height_m": 1.5, "rotation_rad": 0}}}
+            presentation.write_text(json.dumps(binding))
             catalog.with_name("README.md").write_text("test")
-            with patch.object(art, "CACHE", cache), patch.object(art, "CATALOG", catalog), patch.object(art, "DEFAULT_OUTPUT", output):
+            with patch.object(art, "CACHE", cache), patch.object(art, "CATALOG", catalog), patch.object(art, "DEFAULT_OUTPUT", output), patch.object(art, "ASSET_ROOT", source_root), patch.object(art, "PRESENTATION", presentation):
                 def run(*args):
                     stdout, stderr = io.StringIO(), io.StringIO()
                     with patch("sys.argv", ["prepare_nautilus_art.py", *args]), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
@@ -35,6 +38,7 @@ class LocalArtTest(unittest.TestCase):
                 self.assertIn("curl -fL", error)
                 self.assertFalse(cache.exists())
                 self.assertFalse(output.exists())
+                self.assertFalse(source_root.exists())
                 code, commands, _ = run("--print-commands")
                 self.assertEqual(code, 0)
                 self.assertIn("https://raw.githubusercontent.com/example/assets/fixed/sample.glb", commands)
@@ -47,11 +51,24 @@ class LocalArtTest(unittest.TestCase):
                 cached.write_bytes(data)
                 self.assertEqual(run("--check")[0], 0)
                 self.assertFalse(output.exists())
+                self.assertFalse(source_root.exists())
                 self.assertEqual(run()[0], 0)
                 self.assertEqual((output / "fixture.glb").read_bytes(), data)
+                canonical = source_root / "test/fixture.glb"
+                self.assertEqual(canonical.read_bytes(), data)
+                published = json.loads((output / "catalog.json").read_text())["models"][0]
+                self.assertEqual(published["id"], "fixture")
+                self.assertEqual(published["asset_id"], "test.fixture")
+                self.assertEqual(published["height"], 1.5)
                 cached.unlink()
+                self.assertEqual(run()[0], 0)  # 复用统一资源库
+                canonical.unlink()
                 self.assertEqual(run()[0], 0)  # 复用已发布的有效文件
                 self.assertEqual(run("--print-commands")[1], "")
+                binding["bindings"]["fixture"]["asset_id"] = "missing.id"
+                presentation.write_text(json.dumps(binding))
+                self.assertEqual(run("--check")[0], 1)
+                self.assertEqual(run()[0], 1)
 
 
 if __name__ == "__main__":
