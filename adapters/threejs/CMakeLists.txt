@@ -164,6 +164,6 @@ target_link_options(nautilus PRIVATE
 # 模板变更时重新链接嵌入资源。
 file(GLOB_RECURSE NAUTILUS_TEMPLATES CONFIGURE_DEPENDS "${NAUTILUS_DIR}/templates/*.yaml")
 set_property(TARGET nautilus APPEND PROPERTY LINK_DEPENDS "${NAUTILUS_DIR}/world.yaml;${COMBAT_DIR}/templates/example.yaml;${NAUTILUS_TEMPLATES}")
-foreach(file index.html style.css main.js view.js nautilus-client.js planet-view.js planet-menu.js)
+foreach(file index.html style.css main.js view.js nautilus-client.js planet-view.js planet-menu.js art.js)
     configure_file("${NAUTILUS_DIR}/adapters/threejs/${file}" "${CMAKE_BINARY_DIR}/site/nautilus/${file}" COPYONLY)
 endforeach()

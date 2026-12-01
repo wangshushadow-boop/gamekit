@@ -1,0 +1,274 @@
+{
+  "schema_version": 1,
+  "checked_on": "2026-12-01",
+  "packs": [
+    {
+      "pack": "01 Stylized Nature MegaKit",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/stylizednaturemegakit.html",
+      "state": "active"
+    },
+    {
+      "pack": "04 KayKit Adventurers",
+      "license": "CC0-1.0",
+      "source": "https://kaylousberg.itch.io/kaykit-adventurers",
+      "state": "active"
+    },
+    {
+      "pack": "05 Ultimate Monsters",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/ultimatemonsters.html",
+      "state": "planned"
+    },
+    {
+      "pack": "06 Animated Animals",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "state": "active"
+    },
+    {
+      "pack": "07 Cute Fish",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/cutefish.html",
+      "state": "active_decorative"
+    },
+    {
+      "pack": "08 KayKit Furniture",
+      "license": "CC0-1.0",
+      "source": "https://www.kaylousberg.com/game-assets/furniture-bits",
+      "state": "planned"
+    },
+    {
+      "pack": "09 Kenney Furniture",
+      "license": "CC0-1.0",
+      "source": "https://kenney.nl/assets/furniture-kit",
+      "state": "planned"
+    },
+    {
+      "pack": "10 Quaternius Furniture",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/furniture.html",
+      "state": "planned"
+    },
+    {
+      "pack": "11 COZY FARM",
+      "license": "CC0-1.0",
+      "source": "https://styloo.itch.io/farm",
+      "state": "purchase_required"
+    },
+    {
+      "pack": "12 Low Poly Farm",
+      "license": "custom-no-standalone-redistribution",
+      "source": "https://grimnir-random.itch.io/free-big-low-poly-asset-pack",
+      "state": "excluded"
+    },
+    {
+      "pack": "13 Resource Bits",
+      "license": "CC0-1.0",
+      "source": "https://kaylousberg.itch.io/resource-bits",
+      "state": "planned"
+    },
+    {
+      "pack": "14 RPG Tools",
+      "license": "CC0-1.0",
+      "source": "https://kaylousberg.itch.io/rpg-tools-bits",
+      "state": "planned"
+    },
+    {
+      "pack": "15 Ultimate Space Kit",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/ultimatespacekit.html",
+      "state": "active"
+    },
+    {
+      "pack": "16 Space Base Bits",
+      "license": "CC0-1.0",
+      "source": "https://kaylousberg.itch.io/space-base-bits",
+      "state": "planned"
+    }
+  ],
+  "models": [
+    {
+      "id": "tree",
+      "file": "tree.glb",
+      "repo": "parrisdigital/repo-magical-kingdom",
+      "commit": "214dec451d66358af7be4df42ad44c9bdf0a8cb8",
+      "path": "public/assets/world/quaternius/nature/CommonTree_1.glb",
+      "blob_sha": "194718b2ba6c2bb79002a03f4b0bb933e63c269d",
+      "size": 285236,
+      "height": 3.1,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/stylizednaturemegakit.html"
+    },
+    {
+      "id": "tree_alt",
+      "file": "tree_alt.glb",
+      "repo": "parrisdigital/repo-magical-kingdom",
+      "commit": "214dec451d66358af7be4df42ad44c9bdf0a8cb8",
+      "path": "public/assets/world/quaternius/nature/CommonTree_2.glb",
+      "blob_sha": "39e4bb7473fa566e9bb3994b8144fb64b48c862c",
+      "size": 269832,
+      "height": 3.3,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/stylizednaturemegakit.html"
+    },
+    {
+      "id": "pine",
+      "file": "pine.glb",
+      "repo": "parrisdigital/repo-magical-kingdom",
+      "commit": "214dec451d66358af7be4df42ad44c9bdf0a8cb8",
+      "path": "public/assets/world/quaternius/nature/Pine_1.glb",
+      "blob_sha": "c15073ef4d89c0eba377d4970a4c2785a5f3e761",
+      "size": 177952,
+      "height": 3.4,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/stylizednaturemegakit.html"
+    },
+    {
+      "id": "dry_tree",
+      "file": "dry_tree.glb",
+      "repo": "parrisdigital/repo-magical-kingdom",
+      "commit": "214dec451d66358af7be4df42ad44c9bdf0a8cb8",
+      "path": "public/assets/world/quaternius/nature/DeadTree_1.glb",
+      "blob_sha": "b0b35d069bd74ab90aa22f8a800b8ca5ef52def2",
+      "size": 222220,
+      "height": 2.5,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/stylizednaturemegakit.html"
+    },
+    {
+      "id": "rock",
+      "file": "rock.glb",
+      "repo": "parrisdigital/repo-magical-kingdom",
+      "commit": "214dec451d66358af7be4df42ad44c9bdf0a8cb8",
+      "path": "public/assets/world/quaternius/nature/Rock_Medium_1.glb",
+      "blob_sha": "a9654da414ac1237b2e57f4e37bba09c9a1969e2",
+      "size": 59152,
+      "height": 1.1,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/stylizednaturemegakit.html"
+    },
+    {
+      "id": "bush",
+      "file": "bush.glb",
+      "repo": "parrisdigital/repo-magical-kingdom",
+      "commit": "214dec451d66358af7be4df42ad44c9bdf0a8cb8",
+      "path": "public/assets/world/quaternius/nature/Bush_Common.glb",
+      "blob_sha": "71c579ea952aa6a73ba4990a64d27eb6af424875",
+      "size": 58932,
+      "height": 0.85,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/stylizednaturemegakit.html"
+    },
+    {
+      "id": "flower",
+      "file": "flower.glb",
+      "repo": "parrisdigital/repo-magical-kingdom",
+      "commit": "214dec451d66358af7be4df42ad44c9bdf0a8cb8",
+      "path": "public/assets/world/quaternius/nature/Flower_3_Group.glb",
+      "blob_sha": "71e8eb2d6f2d6c28f349f7452b59429cdae3c301",
+      "size": 187080,
+      "height": 0.35,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/stylizednaturemegakit.html"
+    },
+    {
+      "id": "player",
+      "file": "player.glb",
+      "repo": "KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+      "commit": "672074b73ba276876a19e8816ecdc5241817ab47",
+      "path": "addons/kaykit_character_pack_adventures/Characters/gltf/Rogue.glb",
+      "blob_sha": "c8827661105eef7b2bfbef3bc676d41a47625733",
+      "size": 3616284,
+      "height": 1.65,
+      "rotation": 3.141592653589793,
+      "author": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "source": "https://kaylousberg.itch.io/kaykit-adventurers"
+    },
+    {
+      "id": "beast",
+      "file": "beast.glb",
+      "repo": "trebeljahr/quaternius-showcase",
+      "commit": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+      "path": "public/glb/animals_pack/Stag.glb",
+      "blob_sha": "18927223c253a8ac497a442c1a419d3c287fb84c",
+      "size": 685176,
+      "height": 1.65,
+      "rotation": 3.141592653589793,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html"
+    },
+    {
+      "id": "fish",
+      "file": "fish.glb",
+      "repo": "trebeljahr/quaternius-showcase",
+      "commit": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+      "path": "public/glb/cute_fish_pack/Clownfish.glb",
+      "blob_sha": "7278c9f5c37fb6ce7726a01ee6cab6a2e2108bb3",
+      "size": 166084,
+      "height": 0.4,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/cutefish.html"
+    },
+    {
+      "id": "moon",
+      "file": "moon.glb",
+      "repo": "trebeljahr/quaternius-showcase",
+      "commit": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+      "path": "public/glb/ultimate_space_pack/Planet_3-transformed.glb",
+      "blob_sha": "c2fbd86c11f3f9fc657566662a42f1b5f3c405e7",
+      "size": 14564,
+      "height": 4,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/ultimatespacekit.html"
+    },
+    {
+      "id": "ship",
+      "file": "ship.glb",
+      "repo": "trebeljahr/quaternius-showcase",
+      "commit": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+      "path": "public/glb/ultimate_space_pack/Spaceship_RaeTheRedPanda-transformed.glb",
+      "blob_sha": "7bc864cb79dd5c8ae2c888c4c8493c230b7ad136",
+      "size": 10444,
+      "height": 1.6,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/ultimatespacekit.html"
+    },
+    {
+      "id": "cabin",
+      "file": "cabin.glb",
+      "repo": "trebeljahr/quaternius-showcase",
+      "commit": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+      "path": "public/glb/ultimate_space_pack/House_Single-transformed.glb",
+      "blob_sha": "1645051e4559e81886499fccea0ea9a0002554a4",
+      "size": 6500,
+      "height": 2.1,
+      "rotation": 0,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.com/packs/ultimatespacekit.html"
+    }
+  ]
+}

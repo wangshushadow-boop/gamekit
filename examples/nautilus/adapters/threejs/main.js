@@ -1,4 +1,5 @@
 import {createView} from './view.js';
+import {loadArt} from './art.js';
 import './nautilus-client.js';
 import {choosePlanet} from './planet-menu.js';
 import {styles} from './planet-view.js';
@@ -27,7 +28,11 @@ async function start(){
     try{if(saved&&!fresh)game.restore(saved);}
     catch{writable=false;warning='存档读取失败，本次游玩不会覆盖原存档。';}
     let state=game.snapshot();
-    const draw=createView(canvas,state,game.terrain());
+    const status=document.querySelector('#art-status');
+    let art=null;
+    try{art=await loadArt();status.textContent='方案 B · '+art.count+'/'+art.total+' 模型';}
+    catch(error){status.textContent='美术未加载，使用占位模型';console.warn(error);}
+    const draw=createView(canvas,state,game.terrain(),art);
     function store(){
         if(writable)try{localStorage.setItem(key,JSON.stringify(game.save()));}
         catch{writable=false;warning='浏览器未能保存本次进度。';}

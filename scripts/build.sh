@@ -24,6 +24,11 @@ if [[ "$mode" != native ]]; then
     mkdir -p build/web/site/vendor
     cp build/web/deps/node_modules/three/build/three*.js build/web/site/vendor/
     cp build/web/deps/node_modules/three/LICENSE build/web/site/vendor/three-LICENSE.txt
+    mkdir -p build/web/site/vendor/addons/{loaders,utils,libs}
+    cp build/web/deps/node_modules/three/examples/jsm/loaders/GLTFLoader.js build/web/site/vendor/addons/loaders/
+    cp build/web/deps/node_modules/three/examples/jsm/utils/{BufferGeometryUtils,SkeletonUtils}.js build/web/site/vendor/addons/utils/
+    cp build/web/deps/node_modules/three/examples/jsm/libs/meshopt_decoder.module.js build/web/site/vendor/addons/libs/
+    python3 scripts/fetch_nautilus_art.py --output build/web/site/nautilus/art
     node adapters/threejs/smoke.cjs build/web/site
     node adapters/threejs/inventory-smoke.cjs build/web/site
     node adapters/threejs/equipment-smoke.cjs build/web/site

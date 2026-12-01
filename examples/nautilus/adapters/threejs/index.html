@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nautilus · 螺屿</title><link rel="stylesheet" href="style.css"></head>
 <body><section id="planet-menu" class="planet-menu" hidden><div class="planet-dialog"><h2>选择你的星球</h2><p>选择生态风格，山脉、水系与资源将由 Seed 随机生成。</p><div class="planet-options"><button data-style="1"><i class="planet-orb forest"></i><strong>森林星球</strong><span>森林与河谷 · 木材丰富</span></button><button data-style="2"><i class="planet-orb ocean"></i><strong>海洋星球</strong><span>岛屿与水域 · 海洋风光</span></button><button data-style="3"><i class="planet-orb desert"></i><strong>沙漠星球</strong><span>沙丘与绿洲 · 石料丰富</span></button><button data-style="4"><i class="planet-orb snow"></i><strong>冰雪星球</strong><span>雪原与山脉 · 寒带风光</span></button></div><label>生成 Seed <input id="planet-seed" type="number" min="0" max="4294967295" step="1"></label> <button id="reroll-seed">随机 Seed</button><p id="planet-error" role="alert"></p></div></section><canvas aria-label="第三人称小星球"></canvas>
-<header><div><h1>Nautilus<span>螺屿</span></h1><p id="planet-info">我的小星球</p><button id="new-planet" class="small-button">新建星球</button></div><output id="stats">正在着陆…</output></header>
+<header><div><h1>Nautilus<span>螺屿</span></h1><p id="planet-info">我的小星球</p><button id="new-planet" class="small-button">新建星球</button></div><output id="stats">正在着陆…</output><small id="art-status" aria-live="polite">美术资源加载中</small></header>
 <aside class="home-panel"><details open><summary>家园工作台</summary><div id="home-info">正在载入…</div><details><summary id="collection-summary">探索图鉴</summary><div id="collection-info"></div></details>
 <div class="home-actions"><button id="gatherWood">采木材</button><button id="gatherStone">采石料</button>
 <button id="craftBench">制作长椅</button><button id="craftCabin">制作小屋</button>
@@ -15,4 +15,4 @@
 <button id="attack">挥工具 <kbd>左键</kbd></button><button data-key="g">按住防御 <kbd>G</kbd></button></div></div>
 <div id="shop" class="shop"><strong>家园商店</strong><span id="shop-info">加载中</span><div class="shop-actions"><button id="buyBerry">买浆果</button><button id="sellBerry">卖浆果</button><button id="buySeed">买种子</button><button id="buyTool">买钢制工具</button><button id="equipTool">穿戴钢制工具</button></div></div>
 <small>W / S 前进后退 · A / D 转向 · 右键按住环视 / 单指拖动 · 滚轮缩放 · 本机自动存档</small></footer>
-<script src="./nautilus.js"></script><script type="module" src="main.js"></script></body></html>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script><script src="./nautilus.js"></script><script type="module" src="main.js"></script></body></html>
