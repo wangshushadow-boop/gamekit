@@ -92,7 +92,14 @@ func assign(draft:Dictionary,action:String,index:int,key:String,replace:bool=fal
 	var next:=draft.duplicate(true)
 	for owner in next:
 		if key in next[owner]:
-			if owner!=action and not replace:return {}
+			if owner==action:
+				# 同一动作的两个槽互换，不误删原有备用键。
+				var previous:int=next[action].find(key)
+				if index<next[action].size():
+					next[action][previous]=next[action][index]
+					next[action][index]=key
+				return next
+			if not replace:return {}
 			next[owner].erase(key)
 	if index<next[action].size():next[action][index]=key
 	else:next[action].append(key)

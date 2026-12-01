@@ -6,7 +6,7 @@ export function bindSettings(bindings,onOpen,onClose){
     const title=document.createElement('h2');title.textContent='按键设置';dialog.append(title);
     const status=document.createElement('p');status.setAttribute('role','status');dialog.append(status);
     const rows=document.createElement('div');dialog.append(rows);
-    let draft={},capture=null;
+    let draft={},capture=null,ignoreClick=false;
     const button=(parent,label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;parent.append(b);return b;};
     function render(){
         rows.replaceChildren();
@@ -49,7 +49,8 @@ export function bindSettings(bindings,onOpen,onClose){
             if(e.code==='Escape'){capture=null;render();status.textContent='已取消绑定';}
             else accept(keyboardToken(e.code));}
     },true);
-    window.addEventListener('mousedown',e=>{if(dialog.open&&capture){e.preventDefault();e.stopImmediatePropagation();accept(mouseKeys[e.button]);}},true);
+    window.addEventListener('mousedown',e=>{if(dialog.open&&capture){e.preventDefault();e.stopImmediatePropagation();ignoreClick=e.button===0;accept(mouseKeys[e.button]);}},true);
+    window.addEventListener('click',e=>{if(ignoreClick){ignoreClick=false;e.preventDefault();e.stopImmediatePropagation();}},true);
     dialog.addEventListener('contextmenu',e=>e.preventDefault());
     return {isOpen:()=>dialog.open,open(){if(dialog.open)return;onOpen();draft=structuredClone(bindings.current);capture=null;status.textContent=bindings.loadWarning||'';transfer.value='';render();dialog.showModal();}};
 }

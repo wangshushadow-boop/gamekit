@@ -6,6 +6,7 @@ const Inventory=preload("res://ui/inventory.gd")
 const InputSettings=preload("res://input/settings.gd")
 signal settings_requested
 var settings=InputSettings.new()
+var settings_overlay:=ColorRect.new()
 const STYLES=["","森林","海洋","沙漠","冰雪"]
 const WEATHER=["晴","雨","风沙","雪","雾","风暴"]
 signal action_requested(action:int)
@@ -135,7 +136,12 @@ func _ready()->void:
 	settings_button.offset_top=-56
 	settings_button.offset_right=-16
 	settings_button.offset_bottom=-16
-	root.add_child(settings)
+	root.add_child(settings_overlay)
+	settings_overlay.color=Color(0,0,0,.45)
+	settings_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	settings_overlay.mouse_filter=Control.MOUSE_FILTER_STOP
+	settings_overlay.add_child(settings)
+	settings_overlay.hide()
 	settings.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	settings.offset_left=-290
 	settings.offset_right=290

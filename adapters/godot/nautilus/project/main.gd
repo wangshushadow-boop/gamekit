@@ -29,7 +29,7 @@ func _ready()->void:
 	add_child(hud)
 	hud.settings.config=bindings
 	hud.settings_requested.connect(open_settings)
-	hud.settings.closed.connect(func():bindings.clear())
+	hud.settings.closed.connect(func():bindings.clear();hud.settings_overlay.hide())
 	hud.setup_preview(view.art)
 	hud.intro.home_requested.connect(new_home)
 	hud.intro.continue_requested.connect(continue_game)
@@ -83,6 +83,7 @@ func allows_world_input()->bool:
 
 func open_settings()->void:
 	release_input()
+	hud.settings_overlay.show()
 	hud.settings.open()
 
 func dispatch_action(action:String, key:String, repeated:bool)->bool:
@@ -107,7 +108,7 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 		return true
 	if not allows_world_input():return false
 	if action in MOTION:
-		bindings.down(key)
+		if not repeated:bindings.down(key)
 		return true
 	if COMMANDS.has(action):
 		if not repeated and (action!="primary_action" or view.distance<60):pending.append(COMMANDS[action])

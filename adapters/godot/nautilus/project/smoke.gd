@@ -54,6 +54,16 @@ func run() -> void:
 	# 键位草稿、冲突、持久化与恢复默认独立于世界存档。
 	var bindings=scene.bindings
 	if not check(bindings.action_for("KeyW")=="walk_forward" and bindings.assign(bindings.current,"inventory",0,"KeyW").is_empty(),"默认与冲突检测"):return
+	if not check(bindings.assign(bindings.current,"inventory",0,"Tab").inventory==["Tab","KeyB"],"同动作备用键互换"):return
+	# 真实设置控件捕获键位，不经过 C++ 业务输入。
+	scene.open_settings()
+	scene.hud.settings.begin_capture("inventory",0)
+	var event:=InputEventKey.new()
+	event.physical_keycode=KEY_J
+	event.pressed=true
+	if not check(scene.hud.settings.handle(event) and scene.hud.settings.draft.inventory[0]=="KeyJ","设置捕获键位"):return
+	scene.hud.settings.save()
+	if not check(bindings.action_for("KeyJ")=="inventory" and not scene.hud.settings.visible,"设置保存"):return
 	var changed:Dictionary=bindings.assign(bindings.current,"inventory",0,"KeyW",true)
 	if not check(bindings.save(changed) and bindings.action_for("KeyW")=="inventory","修改绑定"):return
 	var restored=preload("res://input/bindings.gd").new()

@@ -18,7 +18,13 @@ export function assign(draft,action,index,key,replace=false){
     if(!validKey(key))throw Error('不支持此按键');
     const next=structuredClone(draft);
     const owner=Object.keys(next).find(a=>next[a].includes(key));
-    if(owner&&owner!==action&&!replace)return null;
+    // 同一动作的两个槽互换，不误删原有备用键。
+    if(owner===action){
+        const previous=next[action].indexOf(key);
+        if(index<next[action].length)[next[action][previous],next[action][index]]=[next[action][index],key];
+        return next;
+    }
+    if(owner&&!replace)return null;
     if(owner)next[owner]=next[owner].filter(k=>k!==key);
     if(index<next[action].length)next[action][index]=key;else next[action].push(key);
     return next;

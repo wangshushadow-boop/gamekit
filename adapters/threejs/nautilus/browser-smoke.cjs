@@ -27,6 +27,20 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         assert.equal(await page.locator('#inventory-panel').isVisible(),false);
         assert.equal(await page.locator('[data-stat="health"]').textContent(),'30/30');
         assert.equal(await page.locator('[data-stat="attack"]').textContent(),'5');
+        // 设置 UI 修改真实快捷键，旧键失效、新键生效，恢复后继续原有回归。
+        await page.locator('#input-settings-button').click();
+        await page.locator('#input-settings [data-action="inventory"][data-slot="0"]').click();
+        await page.keyboard.press('j');
+        await page.getByRole('button',{name:'保存应用'}).click();
+        assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nautilus.input')).inventory[0]),'KeyJ');
+        await page.keyboard.press('b');
+        assert.equal(await page.locator('#inventory-panel').isVisible(),false);
+        await page.keyboard.press('j');
+        await page.waitForFunction(()=>!document.querySelector('#inventory-panel').hidden);
+        await page.keyboard.press('j');
+        await page.locator('#input-settings-button').click();
+        await page.getByRole('button',{name:'恢复默认',exact:true}).click();
+        await page.getByRole('button',{name:'保存应用'}).click();
         await checkLayout(page);
         await page.evaluate(async()=>{
             const {PerspectiveCamera,Scene}=await import('../vendor/three.module.js');

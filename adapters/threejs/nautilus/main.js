@@ -24,6 +24,7 @@ async function start(){
     const settingsButton=document.createElement('button');settingsButton.id='input-settings-button';settingsButton.textContent='设置';
     settingsButton.style.cssText='position:fixed;right:16px;bottom:16px;z-index:1000';
     settingsButton.onclick=()=>settings.open();document.body.append(settingsButton);
+    window.addEventListener('keydown',e=>{if(hud.dataset.ready!=='true'&&!settings.isOpen()&&!e.repeat&&bindings.action(keyboardToken(e.code))==='settings'){e.preventDefault();settings.open();}});
     const wasm=await createNautilusModule();
     let raw=null,warning='',writable=true;
     try{raw=localStorage.getItem(key);}
@@ -124,7 +125,7 @@ async function start(){
             return true;
         }
         if(!allowsWorldInput())return false;
-        if(continuous.has(action))bindings.down(key,source);
+        if(continuous.has(action)&&!repeat)bindings.down(key,source);
         if(actions[action]&&!repeat)act(actions[action]);
         return true;
     }

@@ -49,6 +49,8 @@ func open()->void:
 	transfer.text=""
 	render()
 	show()
+	focus_mode=Control.FOCUS_ALL
+	grab_focus()
 
 func close()->void:
 	cancel_capture()
