@@ -5,8 +5,10 @@ import {choosePlanet} from './planet-menu.js';
 import {styles} from './planet-view.js';
 import {bindStarMap} from './star-map.js';
 import {loadCameraConfig} from './camera.js';
+import {bindLayout} from './ui/layout.js';
 
 async function start(){
+    const layout=bindLayout(document.querySelector('#hud'));
     // 开发期仅使用当前宇宙存档，不读取旧版单星球或旧开发版本的 key。
     const key='nautilus.world';
     const wasm=await createNautilusModule();
@@ -76,7 +78,9 @@ async function start(){
     document.querySelector('#zoom-universe').onclick=draw.overview;
     window.addEventListener('keydown',e=>{
         const key=e.key.toLowerCase();
-        if(e.metaKey||e.altKey)return;
+        // 表单与星图具有自己的键盘操作，避免触发移动或跳跃。
+        if(e.metaKey||e.altKey||starMap.isOpen()||e.target.matches?.('input,select,textarea,[contenteditable]'))return;
+        if(key===' '&&e.target.matches?.('button,summary'))return;
         if(heldKeys.has(key)){e.preventDefault();held.add(key);}
         if(actions[key]){e.preventDefault();if(!e.repeat)act(actions[key]);}
     });
@@ -105,7 +109,7 @@ async function start(){
     function frame(now){
         const dt=Math.min((now-previousRender)/1000,.06);previousRender=now;
         const visual=draw(state,dt,now/1000,walk);
-        document.body.classList.toggle('space-view',visual.space>.5);
+        layout.setSpace(visual.space>.5);
         const viewStatus=document.querySelector('#view-status');
         viewStatus.textContent=(visual.space>.5?'宇宙':visual.surface<.7?'星球':'地表')+' · 视野内天体 '+visual.visible+'/'+visual.total;
         // 公开只读表现统计供自动化回归与调试，不参与业务决策。

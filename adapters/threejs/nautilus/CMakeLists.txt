@@ -33,6 +33,6 @@ target_link_options(nautilus PRIVATE
 # 模板变更时重新链接嵌入资源。
 file(GLOB_RECURSE NAUTILUS_TEMPLATES CONFIGURE_DEPENDS "${NAUTILUS_DIR}/templates/*.yaml")
 set_property(TARGET nautilus APPEND PROPERTY LINK_DEPENDS "${NAUTILUS_DIR}/world.yaml;${COMBAT_DIR}/templates/example.yaml;${NAUTILUS_TEMPLATES}")
-foreach(file index.html style.css main.js view.js nautilus-client.js planet-view.js planet-menu.js art.js star-map.js weather-view.js camera.js universe-view.js planet-lod.mjs config/camera.yaml)
+foreach(file index.html style.css main.js view.js nautilus-client.js planet-view.js planet-menu.js art.js star-map.js weather-view.js camera.js universe-view.js planet-lod.mjs config/camera.yaml ui/layout.js ui/panels.js ui/responsive.css)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${GAMEKIT_WEB_SITE_DIR}/nautilus/${file}" COPYONLY)
 endforeach()

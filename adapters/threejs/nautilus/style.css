@@ -1,24 +1,41 @@
-*{box-sizing:border-box}body{margin:0;color:#344c41;font:16px/1.45 "Trebuchet MS","Microsoft YaHei",sans-serif;background:linear-gradient(#8dcacb,#d9e7cb 58%,#ffdfaa);overflow:hidden}canvas{display:block;width:100vw;height:100dvh}header,footer{position:fixed;left:clamp(12px,3vw,48px);right:clamp(12px,3vw,48px);pointer-events:none}header{top:22px;display:flex;align-items:flex-start;justify-content:space-between}h1{margin:0;color:#244e49;font:italic bold clamp(32px,5vw,64px)/1 Georgia,serif;letter-spacing:-.055em}h1 span{font:600 16px sans-serif;letter-spacing:.08em;margin-left:12px}header p{margin:4px 2px;letter-spacing:.18em;font-size:12px}output,#message,button{background:#fff6dfed;border:1px solid #795e3833;box-shadow:0 3px 0 #4258412b;border-radius:14px;padding:10px 16px}output{font-size:14px}footer{bottom:18px}.controls{display:flex;align-items:end;justify-content:space-between;gap:8px}#message{width:fit-content;max-width:100%;margin:0 0 12px}.pad,.actions{display:flex;gap:5px;flex-wrap:wrap}button{pointer-events:auto;touch-action:none;cursor:pointer;color:inherit;font:inherit;font-weight:bold}button:active{background:#ffe1a1}.actions button:first-child{background:#286356;color:white}kbd{opacity:.7;font-size:11px}small{display:block;margin-top:8px;background:#fff5dbdd;border-radius:8px;padding:3px 9px;width:fit-content}@media(max-width:650px){header{top:12px}output{max-width:48%}button{padding:7px 10px}.actions{justify-content:end}footer{bottom:8px}}
-canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
-
-.shop{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;background:#fff6dfed;border:1px solid #795e3833;border-radius:12px;padding:7px 10px;pointer-events:auto;font-size:13px}.shop-actions{display:flex;gap:5px;flex-wrap:wrap}.shop button{padding:5px 8px;font-size:12px}.shop button:disabled{opacity:.55;cursor:default}
-
-.home-panel{position:fixed;top:100px;left:clamp(12px,3vw,48px);width:250px;max-width:44vw;background:#fff6dfed;border:1px solid #795e3833;border-radius:14px;padding:10px;font-size:13px;box-shadow:0 3px 0 #4258412b}.home-panel summary{cursor:pointer;font-weight:bold}.home-actions{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px}.home-actions button{padding:6px;font-size:12px}.home-actions button:last-child{grid-column:1/-1}.home-actions button:disabled{opacity:.55;cursor:default}.home-panel small{font-size:11px;background:transparent;padding:0}.home-panel #home-info{margin-top:8px}@media(max-width:600px){.home-panel{top:92px;max-width:52vw;padding:6px}.home-actions button{padding:4px;font-size:11px}}
-
-.planet-menu[hidden]{display:none}.planet-menu{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 15%,#557a91,#182d48 75%);padding:16px;overflow:auto;color:#2f453b}.planet-dialog{background:#fff6e3;border-radius:24px;max-width:660px;width:100%;padding:24px;box-shadow:0 16px 60px #081d3366;text-align:center}.planet-dialog h2{margin:0;font-size:28px}.planet-dialog p{font-size:14px}.planet-options{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:20px 0}.planet-options button{display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 5px;background:#fffdf5;border:1px solid #dfd5bd;border-radius:16px}.planet-options button:hover{border-color:#6da98d;background:#e8f4df}.planet-options span{font-size:12px;line-height:1.5;font-weight:normal}.planet-orb{display:block;width:76px;height:76px;border-radius:50%;box-shadow:inset -10px -12px 14px #1e334d36,0 5px 9px #21323f22}.planet-orb.forest{background:radial-gradient(ellipse at 35% 20%,#d8efa5 0%,#8fbe75 48%,#72acc2 50%,#507a61 65%)}.planet-orb.ocean{background:radial-gradient(ellipse at 30% 25%,#d6ebad 15%,#7abd8a 32%,#86cbd8 34%,#437fae 100%)}.planet-orb.desert{background:linear-gradient(140deg,#f8e8b4,#dbb279 50%,#b87f61 52%,#e4c890 70%)}.planet-orb.snow{background:linear-gradient(140deg,#fff,#dce8f3 48%,#81b4d2 50%,#c5d8e5 66%)}.planet-dialog input{width:145px;padding:7px;border:1px solid #c9cdbd;border-radius:7px;background:white;color:#273f36}.small-button{font-size:11px;padding:3px 9px;pointer-events:auto;margin-top:3px}#collection-info{font-size:11px;line-height:1.6}#planet-error{color:#b64f42;min-height:1em}@media(max-width:560px){.planet-options{grid-template-columns:repeat(2,1fr)}.planet-dialog{padding:14px}.planet-orb{width:58px;height:58px}}
-
-.universe-dialog{max-width:760px}.universe-dialog #star-map{display:block;background:#1b2a46;border:1px solid #55738d;border-radius:14px;width:100%;height:clamp(100px,26vh,240px);margin:8px 0 12px}.star-list{max-height:clamp(90px,22vh,180px);overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:8px}.star-list button{font-size:11px;text-align:left;padding:5px;background:#fffdf5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.star-list button.selected{background:#cde4c2;border-color:#6d9a74}.star-actions{display:flex;gap:7px;justify-content:center;flex-wrap:wrap}.universe-dialog select{padding:4px}.star-actions button:disabled{opacity:.45}
-
-/* 天气和所有权信息增加了页头高度，工作台不能覆盖宇宙星图入口。 */
-header{z-index:1}.home-panel{top:clamp(142px,calc(5vw + 90px),168px)}
-
-/* 连续缩放时让出宇宙画面；保留头部相机和星图操作。 */
-header .view-actions{display:flex;flex-wrap:wrap;gap:5px;max-width:340px}
-#view-status{margin-top:4px;font-size:11px}
-.home-panel{top:clamp(174px,calc(5vw + 122px),200px);transition:opacity .2s}
-footer{transition:opacity .2s}
-.space-view .home-panel,.space-view footer{opacity:0;visibility:hidden;pointer-events:none}
-.space-view h1,.space-view header p{color:#e2edf7}
-.space-view #view-status{color:#344c41}
-
-.home-panel{max-height:max(90px,calc(100dvh - 365px));overflow:auto}
+/* 视觉主题。窗口尺寸与布局规则集中在 ui/responsive.css。 */
+*{box-sizing:border-box}
+body{margin:0;color:#344c41;font:16px/1.45 "Trebuchet MS","Microsoft YaHei",sans-serif;background:linear-gradient(#8dcacb,#d9e7cb 58%,#ffdfaa);overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+h1{margin:0;color:#244e49;font:italic bold clamp(28px,4vw,56px)/1 Georgia,serif;letter-spacing:-.055em}
+h1 span{font:600 14px sans-serif;letter-spacing:.08em;margin-left:8px}
+p{margin:0}
+output,#message,button,.panel{background:#fff6dfed;border:1px solid #795e3833;box-shadow:0 3px 0 #4258412b;border-radius:12px}
+button{pointer-events:auto;touch-action:manipulation;cursor:pointer;color:inherit;font:inherit;font-weight:bold;padding:8px 12px}
+button:active{background:#ffe1a1}
+button:disabled{opacity:.55;cursor:default}
+button[data-key]{touch-action:none}
+.actions button:first-child{background:#286356;color:white}
+kbd{opacity:.7;font-size:.8em}
+small{display:block;background:#fff5dbdd;border-radius:8px;padding:3px 8px;width:fit-content}
+summary{cursor:pointer;font-weight:bold}
+#collection-info{font-size:.9em;line-height:1.6}
+#planet-error{color:#b64f42;min-height:1em}
+.planet-menu[hidden]{display:none}
+.planet-menu{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 15%,#557a91,#182d48 75%);padding:16px;overflow:auto;color:#2f453b}
+.planet-dialog{background:#fff6e3;border-radius:24px;max-width:660px;width:100%;padding:24px;box-shadow:0 16px 60px #081d3366;text-align:center}
+.planet-dialog h2{margin:0;font-size:28px}
+.planet-dialog p{font-size:14px;margin:8px 0}
+.planet-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:20px 0}
+.planet-options button{display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 5px;background:#fffdf5;border:1px solid #dfd5bd;border-radius:16px}
+.planet-options button:hover{border-color:#6da98d;background:#e8f4df}
+.planet-options span{font-size:12px;line-height:1.5;font-weight:normal}
+.planet-orb{display:block;width:76px;height:76px;border-radius:50%;box-shadow:inset -10px -12px 14px #1e334d36,0 5px 9px #21323f22}
+.planet-orb.forest{background:radial-gradient(ellipse at 35% 20%,#d8efa5 0%,#8fbe75 48%,#72acc2 50%,#507a61 65%)}
+.planet-orb.ocean{background:radial-gradient(ellipse at 30% 25%,#d6ebad 15%,#7abd8a 32%,#86cbd8 34%,#437fae 100%)}
+.planet-orb.desert{background:linear-gradient(140deg,#f8e8b4,#dbb279 50%,#b87f61 52%,#e4c890 70%)}
+.planet-orb.snow{background:linear-gradient(140deg,#fff,#dce8f3 48%,#81b4d2 50%,#c5d8e5 66%)}
+.planet-dialog input,.universe-dialog select{padding:7px;border:1px solid #c9cdbd;border-radius:7px;background:white;color:#273f36}
+.planet-dialog input{width:145px;max-width:100%}
+.universe-dialog{max-width:760px}
+#star-map{display:block;background:#1b2a46;border:1px solid #55738d;border-radius:14px;width:100%}
+.star-list{overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:8px}
+.star-list button{font-size:11px;text-align:left;padding:5px;background:#fffdf5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.star-list button.selected,.panel-tabs button[aria-expanded="true"]{background:#cde4c2;border-color:#6d9a74}
+.star-actions{display:flex;gap:7px;justify-content:center;flex-wrap:wrap}

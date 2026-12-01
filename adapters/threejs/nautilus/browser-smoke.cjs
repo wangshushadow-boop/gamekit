@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 const NautilusClient=require('./nautilus-client.js');
+const checkLayout=require('./ui/layout-smoke.cjs');
 const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright'));
 (async()=>{
     const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -22,6 +23,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('生命'));
         // 游戏开始时模型已完成加载，直接断言并报告真实失败项，不等待无意义的超时。
         assert.match(await page.locator('#art-status').textContent(),/19\/19/);
+        await checkLayout(page);
         await page.evaluate(async()=>{
             const {PerspectiveCamera,Scene}=await import('../vendor/three.module.js');
             const updateScene=Scene.prototype.updateMatrixWorld;
@@ -79,6 +81,9 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         });
         assert.deepEqual(await page.evaluate(()=>testScene.getObjectByName('universe-planets').children.filter(x=>x.isMesh).map(x=>[x.userData.planetId,...x.position.toArray()])),positions);
         assert.equal(await page.evaluate(()=>testScene.getObjectByName('surface-details').visible),false);
+        assert.equal(await page.locator('.hud-footer').isVisible(),false);
+        assert.equal(await page.locator('#home-panel').isVisible(),false);
+        assert.equal(await page.locator('#shop').isVisible(),false);
         // 用实际场景投影位置点击远景星球，而不是直接调用旅行接口。
         const pick=await page.evaluate(()=>{
             const c=document.querySelector('canvas'),r=c.getBoundingClientRect();
