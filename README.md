@@ -36,13 +36,15 @@ game-kit/
 
 C++20（后续通过各目标工具链验证后考虑 C++23）、CMake 3.20+、UTF-8 YAML 游戏配置（字段须有中文注释）、GLB/glTF 美术资源。角色、背包、装备、战斗均提供 C ABI / Emscripten WASM 接口。暂不强制 ECS、物理引擎、线程框架、网络框架或依赖管理器。
 
-## 一键构建（Ubuntu / Debian）
+## 本地构建（Ubuntu / Debian，离线依赖检查）
 
 ```bash
-./scripts/setup.sh --web  # 已有环境可跳过；Node.js/npm 需另行安装
+./scripts/setup.sh --all  # 只检查；缺失时打印手动安装/下载命令
 ./scripts/build.sh all
 ./scripts/run_web.sh
 ```
+
+所有项目脚本及 CMake 禁止自动下载或安装依赖。首次按检查结果手动执行命令，再重新构建；已存在的 SDK、Three.js、yaml-cpp 源码及 GLB 缓存会复用。详见 [本地依赖准备](docs/local-dependencies.md)。GitHub 托管 CI 的独立环境准备步骤仍可联网，不属于本地构建脚本。
 
 **综合 Demo：** http://localhost:8080/demo.html ，同屏操作 3D 角色、背包、装备和战斗结算。独立测试页仍可访问：`/`（角色）、`/inventory.html`（背包）、`/equipment.html`（装备）。
 

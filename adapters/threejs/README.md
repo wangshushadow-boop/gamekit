@@ -14,18 +14,15 @@ python3 -m http.server 8080
 
 ## 本地运行
 
-安装并激活 Emscripten SDK（CI 固定使用 4.0.15），另需 CMake、Git、Node.js/npm、Python 3。仓库根目录运行：
+先按 [本地依赖准备](../../docs/local-dependencies.md) 手动准备 Emscripten 4.0.15、yaml-cpp 0.8.0 源码、Three.js 0.170.0、Node.js 与美术资源。仓库根目录运行：
 
 ```bash
-emcmake cmake -S adapters/threejs -B build/web -DCMAKE_BUILD_TYPE=Release
-cmake --build build/web -j
-npm install --prefix build/web/deps --no-save --no-package-lock three@0.170.0
-mkdir -p build/web/site/vendor
-cp build/web/deps/node_modules/three/build/three*.js build/web/site/vendor/
-cp build/web/deps/node_modules/three/LICENSE build/web/site/vendor/three-LICENSE.txt
-node adapters/threejs/smoke.cjs build/web/site
-python3 -m http.server 8080 --directory build/web/site
+./scripts/setup.sh --web
+./scripts/build.sh web
+./scripts/run_web.sh
 ```
+
+上述脚本及 Web CMake 均不下载依赖；检查失败会给出手动命令。
 
 浏览器打开 http://localhost:8080 。支持 100 / 1000 / 10000 个角色、选中角色、扣血/回血、属性加成及移动。需 WebGL 2。页面不需要外部 CDN。
 

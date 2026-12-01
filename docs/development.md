@@ -6,6 +6,7 @@
 - 公共头文件放 `include/gamekit/<module>/`，私有实现放 `src/`。不得从其他模块引用私有头文件。模块间依赖明确声明，无循环依赖。
 - 优先标准库，第三方依赖需要说明用途、许可证、跨平台支持及替代方案。YAML 解析器、GoogleTest、Google Benchmark 等在模块落地时按需引入。
 - 先原生构建测试，后验证 Emscripten；不要求所有引擎同时兼容。
+- 项目本地脚本及 CMake 禁止自动安装或下载依赖（apt、npm、emsdk install、git clone、FetchContent、curl 等）；只检查、报告缺失项及可手动执行的命令。CI 托管运行器独立准备依赖后再调用同一构建脚本。
 
 ## 数据与接口
 

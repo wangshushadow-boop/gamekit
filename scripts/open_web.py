@@ -6,6 +6,10 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import subprocess
 from urllib.request import urlopen
+from check_web_site import check_site
+
+if not check_site():
+    raise SystemExit(1)
 
 site = Path(__file__).resolve().parents[1] / "build/web/site"
 handler = partial(SimpleHTTPRequestHandler, directory=str(site))
@@ -18,6 +22,7 @@ except OSError as error:
         raise
     # 重复双击时复用同一站点，保持浏览器存档所属的地址一致。
     page = (site / "nautilus/index.html").read_bytes()
+    # 仅访问本机端口，确认已启动的站点；不请求外网。
     with urlopen(url, timeout=3) as response:
         if response.read(len(page) + 1) != page:
             raise RuntimeError("8081 端口已被其他站点占用") from error

@@ -1,0 +1,28 @@
+"""检查本地网页产物，不下载任何文件。"""
+import json
+from pathlib import Path
+import sys
+from prepare_nautilus_art import CATALOG, valid
+
+SITE = Path(__file__).resolve().parents[1] / "build/web/site"
+
+
+def check_site():
+    required = ["index.html", "character.wasm", "inventory.wasm", "equipment.wasm", "combat.wasm",
+                "ai.wasm", "economy.wasm", "demo.html", "nautilus/index.html", "nautilus/nautilus.wasm",
+                "vendor/three.module.js", "vendor/addons/loaders/GLTFLoader.js",
+                "vendor/addons/utils/BufferGeometryUtils.js", "vendor/addons/utils/SkeletonUtils.js",
+                "vendor/addons/libs/meshopt_decoder.module.js", "nautilus/art/catalog.json"]
+    missing = [name for name in required if not (SITE / name).is_file()]
+    for item in json.loads(CATALOG.read_text(encoding="utf-8"))["models"]:
+        if not valid(SITE / "nautilus/art" / item["file"], item):
+            missing.append("nautilus/art/" + item["file"])
+    if missing:
+        print("本地网页产物缺失或损坏：" + ", ".join(missing), file=sys.stderr)
+        print("请在仓库根目录手动执行：\n  ./scripts/setup.sh --web\n  ./scripts/build.sh web", file=sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    raise SystemExit(0 if check_site() else 1)
