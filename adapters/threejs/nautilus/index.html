@@ -15,7 +15,7 @@
                 <button id="zoom-universe" class="small-button">宇宙视角</button>
                 <button id="new-planet" class="small-button">宇宙星图</button>
             </div>
-            <small id="view-status">地表</small>
+            <div class="view-meta"><small id="view-status">地表</small><small id="mouse-mode" aria-live="polite">点击画面锁定鼠标</small></div>
         </div>
         <output id="stats">正在着陆…</output>
         <small id="art-status" aria-live="polite">美术资源加载中</small>
@@ -66,11 +66,11 @@
                 <button data-key="shift">按住冲刺 <kbd>Shift</kbd></button>
                 <button id="jump">跳跃 <kbd>空格</kbd></button>
                 <button data-key="control">按住蹲下 <kbd>Ctrl</kbd></button>
-                <button id="attack">挥工具 <kbd>左键</kbd></button>
-                <button data-key="g">按住防御 <kbd>G</kbd></button>
+                <button id="primaryAction">攻击 / 采集 <kbd>左键</kbd></button>
+                <button data-key="g">按住防御 <kbd>右键 / G</kbd></button>
             </div>
         </div>
-        <small class="control-hint">W / S 前进后退 · A / D 转向 · 右键按住环视 / 单指拖动 · 滚轮连续缩放 · 点击天体访问 · 本机自动存档</small>
+        <small class="control-hint">点击画面锁定 · Esc 释放 · 鼠标移动环视 · 左键攻击/采集 · 右键防御 · W / S 前后 · A / D 转向 · 滚轮缩放 · 单指拖动</small>
     </footer>
 </div>
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script><script src="./nautilus.js"></script><script type="module" src="main.js"></script></body></html>

@@ -13,29 +13,9 @@ export function createOrbitCamera(canvas,camera,config,extent,radius,initialPlay
     const previousUp=new T.Vector3(...initialPlayer.p),forward=new T.Vector3(...initialPlayer.f);
     const surfaceRotation=new T.Quaternion();
     const orbit={yaw:0,pitch:Math.atan2(4.4,8.9),distance:initialDistance,targetDistance:initialDistance,maxDistance:c.max_distance};
-    let drag=null,rotating=false,lastX=0,lastY=0;
+    let drag=null;
     function rotate(dx,dy){orbit.yaw-=dx*.006;orbit.pitch=clamp(orbit.pitch+dy*.005,c.min_pitch,c.max_pitch);}
-    function stopMouse(){
-        rotating=false;
-        if(document.pointerLockElement===canvas)document.exitPointerLock();
-    }
-    canvas.addEventListener('mousedown',e=>{
-        if(e.button!==2)return;
-        rotating=true;lastX=e.clientX;lastY=e.clientY;
-        try{canvas.requestPointerLock?.()?.catch(()=>{});}catch{}
-    });
-    window.addEventListener('mousemove',e=>{
-        if(!rotating)return;
-        if(document.pointerLockElement===canvas)rotate(e.movementX,e.movementY);
-        else rotate(e.clientX-lastX,e.clientY-lastY);
-        lastX=e.clientX;lastY=e.clientY;
-    });
-    window.addEventListener('mouseup',e=>{if(e.button===2)stopMouse();});
-    window.addEventListener('blur',stopMouse);
-    document.addEventListener('pointerlockchange',()=>{
-        if(document.pointerLockElement!==canvas)rotating=false;
-        else if(!rotating)document.exitPointerLock();
-    });
+    // 触屏仍允许单指环视；鼠标锁定及相对位移由 input/mouse.js 统一处理。
     canvas.addEventListener('pointerdown',e=>{
         if(drag||e.pointerType==='mouse')return;
         e.preventDefault();drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);
@@ -45,7 +25,6 @@ export function createOrbitCamera(canvas,camera,config,extent,radius,initialPlay
         rotate(e.clientX-drag.x,e.clientY-drag.y);drag.x=e.clientX;drag.y=e.clientY;
     });
     canvas.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId)drag=null;});
-    canvas.addEventListener('contextmenu',e=>e.preventDefault());
     canvas.addEventListener('wheel',e=>{
         e.preventDefault();const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
         orbit.targetDistance=clamp(orbit.targetDistance*Math.exp(clamp(e.deltaY*unit*c.zoom_speed,-4,4)),c.min_distance,orbit.maxDistance);
@@ -76,5 +55,5 @@ export function createOrbitCamera(canvas,camera,config,extent,radius,initialPlay
         return {...lod,distance:orbit.distance,up,forward,target,playerTarget};
     }
     resize(Math.max(.01,canvas.clientWidth/Math.max(1,canvas.clientHeight)));
-    return {update,resize,home:()=>{orbit.targetDistance=initialDistance;},overview:()=>{orbit.targetDistance=overviewDistance;}};
+    return {update,resize,rotate,home:()=>{orbit.targetDistance=initialDistance;},overview:()=>{orbit.targetDistance=overviewDistance;}};
 }

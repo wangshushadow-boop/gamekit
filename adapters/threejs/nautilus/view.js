@@ -261,7 +261,7 @@ export function createView(canvas,island,terrain,art,planets,config) {
                 g.translateY(island.height+bob);
                 g.scale.y=island.stance==='crouch'?.62:guarding?.88:1;
                 if(sprinting)g.rotateX(-.15);
-                g.animation?.play(island.swing>0?['1h_melee_attack_chop','chop','attack','swing']:island.height?['jump']:moving?(sprinting?['run','walk']:['walk','run']):['idle'],dt);
+                g.animation?.play(island.swing>0?['1h_melee_attack_chop','chop','attack','swing']:island.height?['jump']:guarding?['block_idle','blocking','block','guard','idle']:moving?(sprinting?['run','walk']:['walk','run']):['idle'],dt);
                 if(g.toolHead)g.toolHead.material.color.setHex(island.shop.tool_equipped?0xbccce1:0xa1aaa0);
                 // 真实骨骼模型由动画带动斧子；仅几何占位使用简化的挥动。
                 if(!g.animation&&g.tool){
@@ -292,6 +292,6 @@ export function createView(canvas,island,terrain,art,planets,config) {
     }
     draw.pickPlanet=(x,y)=>frameState?universe.pick(x,y,canvas,camera,terrainModel.mesh):null;
     draw.isSurfaceView=()=>!frameState||frameState.space<.5;
-    draw.home=orbit.home;draw.overview=orbit.overview;
+    draw.rotate=orbit.rotate;draw.home=orbit.home;draw.overview=orbit.overview;
     return draw;
 }

@@ -40,6 +40,26 @@ int main(int argc,char** argv){
         CHECK(after.p.x==origin.p.x&&after.p.y==origin.p.y&&after.p.z==origin.p.z);
         CHECK(dot(before.f,after.f)<.999&&valid_pose({after.p,after.f}));
     }
+    // 主动作触发工具挥动；次动作是按住格挡，释放后立即恢复普通姿态。
+    Game actions(root,42);
+    CHECK(actions.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==NAUTILUS_OK);
+    actions.update(20);
+    CHECK(actions.snapshot().stance==NAUTILUS_GUARD&&actions.snapshot().swing==0);
+    CHECK(actions.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,NAUTILUS_PRIMARY_ACTION)==NAUTILUS_OK);
+    actions.update(20);CHECK(actions.snapshot().swing==0);
+    CHECK(actions.submit_input(0,0,0,0)==NAUTILUS_OK);
+    actions.update(20);CHECK(actions.snapshot().stance==NAUTILUS_WALK);
+    CHECK(actions.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==NAUTILUS_OK);
+    actions.update(20);CHECK(actions.snapshot().swing>0);
+    CHECK(actions.submit_input(0,0,0,NAUTILUS_REMOVE_BUILDING+1)==NAUTILUS_INVALID_ARGUMENT);
+    Game harvesting(root,42);
+    auto gatherer=harvesting.capture_player();
+    gatherer.f=toward(gatherer.p,harvesting.resources()[0].p);
+    CHECK(harvesting.restore_split(gatherer,harvesting.capture_planet(0)));
+    CHECK(harvesting.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==NAUTILUS_OK);
+    harvesting.update(200);
+    CHECK(harvesting.home_state().wood==1&&harvesting.resources()[0].ready>0);
+    CHECK(harvesting.snapshot().message==NAUTILUS_GATHERED);
     Game moving(root,42);
     CHECK(moving.submit_input(1,0,0,0)==0);
     for(int i=0;i<5;++i)moving.update(200);
@@ -66,13 +86,13 @@ int main(int argc,char** argv){
     const auto beast=fighting.snapshot().actors[2];
     combat_save.p=pose.p;combat_save.f=toward(pose.p,beast.p);
     CHECK(fighting.restore_split(combat_save,fighting.capture_planet(0)));
-    CHECK(fighting.submit_input(0,0,0,NAUTILUS_ATTACK)==0);fighting.update(200);
+    CHECK(fighting.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==0);fighting.update(200);
     CHECK(fighting.snapshot().actors[2].hp==7&&fighting.snapshot().actors[2].mode==NAUTILUS_WINDUP);
     for(int i=0;i<8;++i)fighting.update(200);
     CHECK(fighting.snapshot().actors[0].hp<30);
     Game dying(root,42);daytime(dying);combat_save.hp=1;CHECK(dying.restore_split(combat_save,dying.capture_planet(0)));
     auto old=dying.snapshot().actors[0].id;
-    CHECK(dying.submit_input(0,0,0,NAUTILUS_ATTACK)==0);
+    CHECK(dying.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==0);
     for(int i=0;i<10;++i)dying.update(200);
     auto player=dying.snapshot().actors[0];
     CHECK(player.id!=old&&player.hp==30&&player.attack==5);

@@ -8,6 +8,15 @@ const NautilusClient=require('./nautilus-client.js');
     try{
         let s=game.snapshot();assert.equal(s.player.hp,30);assert.equal(s.player.attack,5);
         assert.equal(s.animals.length,3);assert.equal(s.bushes.length,1);
+        const actions=new NautilusClient(wasm,42,8n,9n);
+        try{
+            actions.input(0,0,4);actions.update(20);
+            assert.equal(actions.snapshot().stance,'guard');
+            actions.input(0,0,4,3);actions.update(20);assert.equal(actions.snapshot().swing,0);
+            actions.input(0,0,0);actions.update(20);assert.equal(actions.snapshot().stance,'walk');
+            actions.input(0,0,0,3);actions.update(20);assert.ok(actions.snapshot().swing>0);
+            assert.throws(()=>actions.input(0,0,0,17));
+        }finally{actions.dispose();}
         assert.equal(game.update(10),0);assert.equal(game.update(90),5);
         assert.equal(game.update(1000),10);assert.equal(game.snapshot().tick,15n);
         game.input(0,0,0,1);game.update(20);assert.equal(game.snapshot().berries,1);

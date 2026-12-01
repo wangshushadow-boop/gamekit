@@ -187,8 +187,12 @@ void Game::prepare(size_t beast,size_t target){
     if(distance(a.pose.p,b.pose.p)>.001)a.pose.f=toward(a.pose.p,b.pose.p);
     a.target=target;a.mode=NAUTILUS_WINDUP;a.timer=config_.windup;
 }
-void Game::attack(){
-    if(swing_>0||stance_==NAUTILUS_GUARD||(flags_&NAUTILUS_INPUT_GUARD))return;
+void Game::primary_action(){
+    const auto loadout=value(equipment_.get_loadout(actors_[0].id));
+    const auto item=loadout.items[static_cast<size_t>(eq::Slot::main_hand)];
+    // 当前主动作依赖主手工具；空槽或不支持的工具不执行。
+    if(!item||item!=tool_)return;
+    if(swing_>0||stance_==NAUTILUS_GUARD||(flags_&NAUTILUS_INPUT_SECONDARY))return;
     swing_=config_.tool_windup+config_.tool_recovery;say(NAUTILUS_SWING);
 }
 void Game::strike(){
@@ -196,12 +200,12 @@ void Game::strike(){
     std::stable_sort(targets.begin(),targets.end(),[&](size_t a,size_t b){
         return distance(actors_[0].pose.p,actors_[a].pose.p)<distance(actors_[0].pose.p,actors_[b].pose.p);
     });
-    say(NAUTILUS_MISS);
-    for(auto i:targets)if(actors_[i].mode!=NAUTILUS_REST&&hit(0,i))break;
+    for(auto i:targets)if(actors_[i].mode!=NAUTILUS_REST&&hit(0,i))return;
+    if(!gather_in_front())say(NAUTILUS_MISS);
 }
 void Game::jump(){
     if(height_>0||vertical_speed_>0||stance_==NAUTILUS_GUARD||stance_==NAUTILUS_CROUCH||
-        (flags_&(NAUTILUS_INPUT_GUARD|NAUTILUS_INPUT_CROUCH)))return;
+        (flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH)))return;
     vertical_speed_=config_.jump_speed;
 }
 void Game::step(double dt){
@@ -209,7 +213,8 @@ void Game::step(double dt){
     while(!actions_.empty()){
         const auto action=actions_.front();actions_.pop_front();
         switch(action){case NAUTILUS_INTERACT:interact();break;case NAUTILUS_PLANT:plant();break;
-            case NAUTILUS_ATTACK:attack();break;case NAUTILUS_JUMP:jump();break;
+            case NAUTILUS_PRIMARY_ACTION:primary_action();break;
+            case NAUTILUS_JUMP:jump();break;
             case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:trade(action);break;
             case NAUTILUS_EQUIP_TOOL:equip_tool();break;
             case NAUTILUS_GATHER_WOOD:gather(NAUTILUS_WOOD);break;
@@ -228,7 +233,7 @@ void Game::step(double dt){
     }
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
     stance_=NAUTILUS_WALK;
-    if(!height_&&(flags_&NAUTILUS_INPUT_GUARD)&&!swing_){stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
+    if(!height_&&(flags_&NAUTILUS_INPUT_SECONDARY)&&!swing_){stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
     else if(!height_&&(flags_&NAUTILUS_INPUT_CROUCH)){stance_=NAUTILUS_CROUCH;speed=c.crouch_speed;}
     else if((flags_&NAUTILUS_INPUT_SPRINT)&&walk_>0&&!swing_){stance_=NAUTILUS_SPRINT;speed=c.sprint_speed;}
     // 水域可涉水通行，但速度减半；建筑和种植仍需陆地。

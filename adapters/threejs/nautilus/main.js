@@ -6,6 +6,7 @@ import {styles} from './planet-view.js';
 import {bindStarMap} from './star-map.js';
 import {loadCameraConfig} from './camera.js';
 import {bindLayout} from './ui/layout.js';
+import {bindMouse} from './input/mouse.js';
 
 async function start(){
     const layout=bindLayout(document.querySelector('#hud'));
@@ -56,30 +57,39 @@ async function start(){
     },text=>{warning=text;document.querySelector('#star-info').textContent=text;});
     const held=new Set();
     const heldKeys=new Set(['w','a','s','d','shift','control','g']);
-    const actions={e:'interact',r:'plant',' ':'jump'},codes={interact:1,plant:2,attack:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,gatherWood:10,gatherStone:11,craftBench:12,craftCabin:13,placeBench:14,placeCabin:15,removeBuilding:16};
+    const actions={e:'interact',r:'plant',' ':'jump'},codes={interact:1,plant:2,primaryAction:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,gatherWood:10,gatherStone:11,craftBench:12,craftCabin:13,placeBench:14,placeCabin:15,removeBuilding:16};
     let dirty=false,walk=0;
     function input(action=0){
         walk=Number(held.has('w'))-Number(held.has('s'));
         const steer=Number(held.has('d'))-Number(held.has('a'));
-        const flags=Number(held.has('shift'))+2*Number(held.has('control'))+4*Number(held.has('g'));
+        const flags=Number(held.has('shift'))+2*Number(held.has('control'))+4*Number(held.has('g')||mouse.isSecondaryHeld());
         game.input(walk,steer,flags,action);
     }
     function act(action){if(starMap.isOpen()||!draw.isSurfaceView())return;try{input(codes[action]);dirty=true;}catch(e){warning=e.message;}}
     for(const action of Object.keys(codes))document.getElementById(action).onclick=()=>act(action);
-    canvas.addEventListener('mousedown',e=>{
-        if(e.button===0){
-            const planetId=draw.pickPlanet(e.clientX,e.clientY);
-            if(planetId!==null)starMap.open(planetId);
-            else if(!held.has('g'))act('attack');
-        }
-        e.preventDefault();
+    const mouse=bindMouse(canvas,{
+        rotate:draw.rotate,
+        primaryAction:()=>act('primaryAction'),
+        selectPlanet:(x,y)=>{
+            if(draw.isSurfaceView())return false;
+            const id=draw.pickPlanet(x,y);
+            if(id===null)return false;
+            starMap.open(id);return true;
+        },
+        canCapture:()=>!starMap.isOpen()&&!document.hidden,
+        onModeChange:()=>{
+            // 退出或进入锁定时清掉按住的键与尚未消费的输入，避免角色继续跑动。
+            held.clear();walk=0;game.pause();
+            document.activeElement?.blur?.();
+        },
+        onStatus:text=>{document.querySelector('#mouse-mode').textContent=text;}
     });
     document.querySelector('#zoom-home').onclick=draw.home;
     document.querySelector('#zoom-universe').onclick=draw.overview;
     window.addEventListener('keydown',e=>{
         const key=e.key.toLowerCase();
         // 表单与星图具有自己的键盘操作，避免触发移动或跳跃。
-        if(e.metaKey||e.altKey||starMap.isOpen()||e.target.matches?.('input,select,textarea,[contenteditable]'))return;
+        if(e.metaKey||e.altKey||starMap.isOpen()||!mouse.isLocked()||e.target.matches?.('input,select,textarea,[contenteditable]'))return;
         if(key===' '&&e.target.matches?.('button,summary'))return;
         if(heldKeys.has(key)){e.preventDefault();held.add(key);}
         if(actions[key]){e.preventDefault();if(!e.repeat)act(actions[key]);}

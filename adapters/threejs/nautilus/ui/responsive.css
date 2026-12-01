@@ -150,3 +150,10 @@
     .planet-dialog p{margin:4px 0}
     .star-actions button{padding:5px 8px;font-size:12px}
 }
+
+/* 锁定时 HUD 仍显示状态，但不接收鼠标输入；Esc 恢复 UI 操作。 */
+.view-meta{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+#mouse-mode{font-size:.85em;max-width:100%;overflow-wrap:anywhere}
+.mouse-locked canvas{cursor:none}
+.mouse-locked .hud button,.mouse-locked .hud .panel{pointer-events:none}
+@media(max-height:480px){#mouse-mode{font-size:.76em;padding:2px 5px}}

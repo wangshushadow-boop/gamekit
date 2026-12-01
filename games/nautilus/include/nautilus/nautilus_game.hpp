@@ -97,7 +97,9 @@ private:
     float roll();
     void interact();
     void plant();
-    void attack();
+    void primary_action();
+    bool gather_in_front();
+    void collect_resource(nautilus_resource& resource);
     void jump();
     bool hit(size_t from,size_t to);
     void prepare(size_t beast,size_t target);

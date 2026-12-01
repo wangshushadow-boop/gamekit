@@ -8,9 +8,8 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         const page=await browser.newPage({viewport:{width:1024,height:680}});
         const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('page error:',e.message);});
         page.on('console',msg=>{if(msg.type()==='warning'||msg.type()==='error')console.log('browser:',msg.text());if(msg.type()==='error'&&/WebGLProgram|Shader Error/.test(msg.text()))errors.push(msg.text());});
-        // 普通鼠标拖动回退路径；真实 Pointer Lock 需要人工验证。
+        // 使用浏览器真实 Pointer Lock；不再覆盖 requestPointerLock。
         await page.addInitScript(()=>{
-            Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true});
             // 在新页面启动前改测试站位，避免旧页面 pagehide 自动保存覆盖它。
             if(sessionStorage.getItem('test-restore-universe')){
                 localStorage.setItem('nautilus.world',sessionStorage.getItem('test-restore-universe'));
@@ -55,6 +54,22 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
             assert.equal(state.count,1);assert.deepEqual(state.props,[]);
             assert.ok(state.gripError<1e-5,'斧柄中心必须位于手部挂点');
         };
+        // 记录真实提交到 WASM 的离散动作；首次点击不得顺带使用道具。
+        await page.evaluate(()=>{
+            window.testPrimaryActions=[];window.testSecondary=false;window.testGuardSeen=false;window.testStance='';window.testSwing=0;
+            const snapshot=NautilusClient.prototype.snapshot;
+            NautilusClient.prototype.snapshot=function(){const s=snapshot.call(this);testStance=s.stance;testSwing=s.swing;return s;};
+            const input=NautilusClient.prototype.input;
+            NautilusClient.prototype.input=function(walk,steer,flags,action=0){
+                if(action===3)testPrimaryActions.push(action);
+                testSecondary=!!(flags&4);if(testSecondary)testGuardSeen=true;
+                return input.call(this,walk,steer,flags,action);
+            };
+        });
+        await page.mouse.click(430,300);
+        await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('canvas')&&document.body.classList.contains('mouse-locked'));
+        assert.deepEqual(await page.evaluate(()=>testPrimaryActions),[]);
+        assert.equal(await page.locator('#mouse-mode').textContent(),'鼠标锁定 · Esc 释放');
         const rigBefore=await rigState();assertRig(rigBefore);
         for(const key of ['a','d']){
             await page.keyboard.down(key);await page.waitForTimeout(450);await page.keyboard.up(key);
@@ -66,9 +81,35 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         assert.equal(new Set(positions.map(x=>x[0])).size,positions.length);
         await page.waitForFunction(()=>Number(document.querySelector('#view-status').dataset.points)>0);
         const before=await page.evaluate(()=>window.testCamera.position.toArray());
-        await page.mouse.move(430,300);await page.mouse.down({button:'right'});
-        await page.mouse.move(650,400,{steps:8});await page.mouse.up({button:'right'});
+        // 锁定后不按任何鼠标键即可环视；使用确定的相对移动量验证镜头响应。
+        await page.evaluate(()=>window.dispatchEvent(new MouseEvent('mousemove',{movementX:220,movementY:100})));
         await page.waitForFunction(([x,y])=>Math.abs(testCamera.position.x-x)>2&&testCamera.position.y>y+1,before);
+        assert.deepEqual(await page.evaluate(()=>testPrimaryActions),[]);
+        await page.mouse.down({button:'right'});
+        await page.waitForFunction(()=>testSecondary&&testGuardSeen&&testStance==='guard');
+        assert.deepEqual(await page.evaluate(()=>testPrimaryActions),[]);
+        // 双键冲突：实际左键指令到达 C++，防御期间不得挥动或采集。
+        await page.mouse.down({button:'left'});await page.mouse.up({button:'left'});
+        await page.waitForFunction(()=>testPrimaryActions.length===1);
+        await page.waitForTimeout(100);
+        assert.equal(await page.evaluate(()=>testSwing),0);
+        assert.deepEqual(await page.evaluate(()=>testPrimaryActions),[3]);
+        await page.mouse.up({button:'right'});
+        await page.waitForFunction(()=>!testSecondary&&testStance==='walk');
+        // 再按住右键，以 Esc 退出而不是先释放，验证不会留下防御状态。
+        await page.mouse.down({button:'right'});
+        await page.waitForFunction(()=>testStance==='guard');
+        // Esc 退出后，鼠标移动不再影响相机，界面可重新点击。
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(()=>document.pointerLockElement===null&&!document.body.classList.contains('mouse-locked'));
+        await page.mouse.up({button:'right'});
+        await page.waitForFunction(()=>!testSecondary&&testStance==='walk');
+        const released=await page.evaluate(()=>testCamera.position.toArray());
+        await page.evaluate(()=>window.dispatchEvent(new MouseEvent('mousemove',{movementX:200,movementY:100})));
+        await page.waitForTimeout(100);
+        const still=await page.evaluate(()=>testCamera.position.toArray());
+        assert.ok(Math.hypot(...still.map((v,i)=>v-released[i]))<.05,'解锁后鼠标不能驱动镜头');
+        assert.equal(await page.locator('#mouse-mode').textContent(),'点击画面锁定鼠标');
         await page.mouse.wheel(0,-1500);
         await page.waitForFunction(()=>testCamera.position.distanceTo({x:0,y:31,z:-1.2})<5);
         // 连续缩放：滚轮进入中景，再由同一相机到完整宇宙。
@@ -142,9 +183,23 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('next_building_id: 2'));
         await page.reload();
         await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('已摆放 1'));
+        await page.mouse.click(650,300);
+        await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('canvas')&&document.body.classList.contains('mouse-locked'));
         await page.keyboard.down('w');
         await page.waitForTimeout(700);await page.keyboard.up('w');
-        await page.click('#attack');
+        await page.evaluate(()=>{
+            window.testActualSwing=false;
+            const snapshot=NautilusClient.prototype.snapshot;
+            NautilusClient.prototype.snapshot=function(){
+                const s=snapshot.call(this);
+                if(s.swing>0)testActualSwing=true;
+                return s;
+            };
+        });
+        await page.mouse.down({button:'left'});await page.mouse.up({button:'left'});
+        await page.waitForFunction(()=>testActualSwing);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(()=>document.pointerLockElement===null&&!document.body.classList.contains('mouse-locked'));
         await page.waitForTimeout(400);await load();
         const home=client.universe().home_planet_id,target=client.planets().find(p=>p.status===0&&p.style===2);
         assert.ok(target);assert.equal(client.snapshot().planet.style,1);assert.equal(client.snapshot().planet.seed,42);
