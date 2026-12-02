@@ -32,7 +32,7 @@ struct Config {
     double resource_regrow_s;
     uint32_t bench_wood,cabin_wood,cabin_stone;
     double player_radius_m,tree_radius_m,rock_radius_m,house_radius_m,bench_radius_m,cabin_radius_m,table_radius_m,chair_radius_m,ship_radius_m;
-    uint32_t starter_berries,starter_seeds,starter_wood,starter_stone,starter_benches,starter_cabins,starter_steel_tool,wild_rabbits,wild_beasts;
+    uint32_t starter_berries,starter_seeds,starter_wood,starter_stone,starter_benches,starter_cabins,starter_steel_tool,wild_rabbits,wild_beasts,starter_gear,tool_bag_slots;
 };
 Config load_config(const std::filesystem::path& path);
 class SimulationClock {
@@ -51,6 +51,8 @@ public:
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
     void grant_starter_items();
+    nautilus_error equip_item(uint64_t item_id);
+    nautilus_error unequip_slot(uint32_t slot);
     Game(const Game&)=delete;
     Game& operator=(const Game&)=delete;
     nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
@@ -93,6 +95,14 @@ private:
     bool restore_inventory_and_wallets(const PlayerData&,const PlanetProgress&);
     bool restore_buildings(const PlanetProgress&);
     void equip_tool(bool steel=true);
+    bool equip_definition(uint32_t gear);
+    uint32_t equipment_mask() const noexcept;
+    uint32_t owned_gear_mask() const;
+    bool restore_gear(uint32_t owned,uint32_t worn);
+    static int gear_index(std::string_view definition);
+    static constexpr std::array<std::string_view,NAUTILUS_GEAR_COUNT> gear_names={"nautilus_tool","nautilus_steel_tool","nautilus_sword","nautilus_axe","nautilus_bow","nautilus_shield","nautilus_helmet","nautilus_chest","nautilus_leggings","nautilus_boots","nautilus_ring","nautilus_leather_vest"};
+    std::array<gamekit::equipment::Slot,NAUTILUS_GEAR_COUNT> gear_slots_{};
+    std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn_{}; // 0 空槽，其他为定义编号 + 1；实例归属由 EquipmentManager 管理
     void spawn_wildlife();
     void init_home();
     void update_home(double dt);
@@ -134,12 +144,11 @@ private:
     gamekit::equipment::EquipmentManager equipment_{characters_,inventory_};
     gamekit::economy::EconomyManager economy_;
     uint64_t player_wallet_=0,merchant_wallet_=0,merchant_bag_=0,next_request_=1;
-    bool upgraded_=false;
-    gamekit::combat::Rule rule_{};
+    gamekit::combat::Rule rule_{},bow_rule_{};
     gamekit::ai::Rule forage_rule_{},follow_rule_{},rival_rule_{};
     std::mt19937 rng_;
     std::vector<Actor> actors_=std::vector<Actor>(4);
-    uint64_t bag_=0,tool_bag_=0,tool_=0,tick_=0,friendship_=0;
+    uint64_t bag_=0,tool_bag_=0,tick_=0,friendship_=0;
     std::vector<nautilus_bush> bushes_;
     Vec3 rock_,home_;
     uint64_t player_id_,planet_id_,next_building_id_=1;

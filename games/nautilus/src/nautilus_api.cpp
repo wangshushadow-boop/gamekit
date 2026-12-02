@@ -52,6 +52,8 @@ nautilus_error nautilus_set_spatial_query(nautilus_context* c,gamekit_segment_qu
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
     c->spatial={provider,user};return NAUTILUS_OK;
 }
+nautilus_error nautilus_equip_item(nautilus_context* c,uint64_t id){if(!c)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->equip_item(id);});}
+nautilus_error nautilus_unequip_slot(nautilus_context* c,uint32_t slot){if(!c)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->unequip_slot(slot);});}
 void nautilus_destroy(nautilus_context* c){delete c;}
 nautilus_error nautilus_submit_input(nautilus_context* c,int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;

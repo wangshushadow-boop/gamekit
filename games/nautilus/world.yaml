@@ -17,7 +17,8 @@ windup: 0.85 # 壳角兽冲撞前摇，秒
 charge_speed: 6 # 冲撞速度，米/秒
 bag_slots: 64 # 浆果背包槽位数
 bag_weight_g: 64000 # 浆果背包最大重量，克
-tool_bag_weight_g: 1000 # 工具袋最大重量，克
+tool_bag_weight_g: 30000 # 装备袋最大重量，克；可容纳整套装备卸下
+tool_bag_slots: 16 # 装备袋槽位数，至少 12
 player_gold: 20 # 玩家初始金币，整数
 merchant_gold: 1000 # 商店初始金币，整数
 merchant_berries: 20 # 商店初始浆果数量
@@ -53,3 +54,5 @@ starter_steel_tool: 1 # 钢制工具，0 或 1；普通工具默认装备主手
 # 每颗星球额外的原住生物；保留初始 1 兔、2 壳角兽。总角色数不超过 16。
 wild_rabbits: 2 # 额外野生绒耳兔数量
 wild_beasts: 5 # 额外野生壳角兽数量
+
+starter_gear: 1 # 新家园发放全套武器防具与饰品（0 或 1）

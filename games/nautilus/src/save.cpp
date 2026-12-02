@@ -20,8 +20,7 @@ bool Game::restore_inventory_and_wallets(const PlayerData& player,const PlanetPr
     if(!replace_stock("nautilus_berry",0)||!replace_stock("nautilus_seed",0)||!replace_stock("nautilus_steel_tool",0))return false;
     if(!replace_stock("nautilus_berry",world.merchant_berries)||!replace_stock("nautilus_seed",world.merchant_seeds)||
        !replace_stock("nautilus_steel_tool",world.merchant_tool_stock))return false;
-    if(player.tool_owned&&inventory_.add(tool_bag_,"nautilus_steel_tool",1)!=E::none)return false;
-    if(player.tool_equipped){equip_tool();if(!upgraded_)return false;}
+    if(!restore_gear(player.gear_owned,player.gear_equipped))return false;
     auto set_balance=[&](uint64_t wallet,uint64_t initial,uint64_t desired){
         if(desired>initial)return economy_.deposit(next_request_++,wallet,desired-initial)==ECONOMY_OK;
         if(desired<initial)return economy_.withdraw(next_request_++,wallet,initial-desired)==ECONOMY_OK;
@@ -32,7 +31,7 @@ bool Game::restore_inventory_and_wallets(const PlayerData& player,const PlanetPr
 PlayerData Game::capture_player()const{
     const auto p=snapshot();const auto e=shop();const auto h=home_state();
     return {player_id_,0,planet_id_,e.gold,p.actors[0].p,p.actors[0].f,p.actors[0].hp,p.berries,e.seeds,
-        h.wood,h.stone,h.benches,h.cabins,e.tool_owned,e.tool_equipped,collection_mask_};
+        h.wood,h.stone,h.benches,h.cabins,owned_gear_mask(),equipment_mask(),collection_mask_};
 }
 PlanetProgress Game::capture_planet(uint64_t tick)const{
     PlanetProgress out;
@@ -45,7 +44,7 @@ PlanetProgress Game::capture_planet(uint64_t tick)const{
 bool Game::restore_split(const PlayerData& player,const PlanetProgress& world){
     const auto current=characters_.get_snapshot(actors_[0].id);
     if(tick_||berries()||!current||player.player_id!=player_id_||player.current_planet_id!=planet_id_||
-        player.collection_mask>127||player.tool_owned>1||player.tool_equipped>player.tool_owned||
+        player.collection_mask>127||(player.gear_equipped&~player.gear_owned)||
         world.merchant_tool_stock>1||world.friendship>9007199254740991ULL||
         !valid_pose({player.p,player.f})||!std::isfinite(player.hp)||player.hp<=0||
         player.hp>current.value.effective_attributes.max_health||world.bushes.empty()||world.bushes.size()>4096||

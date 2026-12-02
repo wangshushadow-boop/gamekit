@@ -42,7 +42,7 @@ typedef struct nautilus_snapshot {
     nautilus_vec3 rock,home;
     double radius,height,swing,swing_duration;
     uint64_t tick,friendship;
-    uint32_t berries,stance,message,bush_count,actor_count,reserved;
+    uint32_t berries,stance,message,bush_count,actor_count,equipment_mask; /* 当前装备定义位掩码 */
 } nautilus_snapshot;
 typedef struct nautilus_shop_state {
     uint64_t gold,merchant_gold,berry_buy_price,berry_sell_price,seed_price,tool_price;
@@ -90,6 +90,10 @@ enum {
     NAUTILUS_SLOT_CHEST=3, NAUTILUS_SLOT_LEGS=4, NAUTILUS_SLOT_FEET=5,
     NAUTILUS_SLOT_RING=6, NAUTILUS_SLOT_COUNT=7
 };
+/* 定义编号稳定对应当前游戏模板与表现位。 */
+enum { NAUTILUS_GEAR_TOOL=0, NAUTILUS_GEAR_STEEL, NAUTILUS_GEAR_SWORD, NAUTILUS_GEAR_AXE, NAUTILUS_GEAR_BOW,
+       NAUTILUS_GEAR_SHIELD, NAUTILUS_GEAR_HELMET, NAUTILUS_GEAR_CHEST, NAUTILUS_GEAR_LEGGINGS, NAUTILUS_GEAR_BOOTS,
+       NAUTILUS_GEAR_RING, NAUTILUS_GEAR_LEATHER_VEST, NAUTILUS_GEAR_COUNT };
 typedef struct nautilus_player_item {
     uint64_t id; /* 真实物品实例 ID；装备不重复计入背包 */
     uint32_t quantity;
@@ -107,6 +111,9 @@ NAUTILUS_API nautilus_error nautilus_get_player_inventory(const nautilus_context
 
 /* 客户端注册同步空间查询；NULL 恢复原生参考实现。注册不写入存档。 */
 NAUTILUS_API nautilus_error nautilus_set_spatial_query(nautilus_context*,gamekit_segment_query provider,void* user);
+/* 实例 ID 来自背包快照；卸下后回到装备袋。 */
+NAUTILUS_API nautilus_error nautilus_equip_item(nautilus_context*,uint64_t item_id);
+NAUTILUS_API nautilus_error nautilus_unequip_slot(nautilus_context*,uint32_t slot);
 NAUTILUS_API void nautilus_destroy(nautilus_context* context);
 /* 连续输入 walk/steer ∈ {-1,0,1}，单次动作按提交顺序排队。 */
 NAUTILUS_API nautilus_error nautilus_submit_input(nautilus_context* context,int32_t walk,int32_t steer,uint32_t flags,uint32_t action);

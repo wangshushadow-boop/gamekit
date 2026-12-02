@@ -34,12 +34,19 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
         auto d=value(ch::load_template(root/"templates/character"/(std::string(kind)+".yaml")));
         require(characters_.register_template(std::move(d))==ch::CharacterError::none,"character template");
     }
-    for(auto name:{"berry","tool","seed","steel_tool","wood","stone","bench","cabin"}) {
+    for(auto name:{"berry","seed","wood","stone","bench","cabin"}) {
         auto d=value(inv::load_template(root/"templates/inventory"/(std::string(name)+".yaml")));
         require(inventory_.register_template(std::move(d))==inv::InventoryError::none,"item template");
     }
-    require(equipment_.register_template(value(eq::load_template(root/"templates/equipment/tool.yaml")))==eq::EquipmentError::none,"equipment template");
-    require(equipment_.register_template(value(eq::load_template(root/"templates/equipment/steel_tool.yaml")))==eq::EquipmentError::none,"steel tool template");
+    for(uint32_t i=0;i<gear_names.size();++i){
+        const auto name=std::string(gear_names[i].substr(9));
+        auto item=value(inv::load_template(root/"templates/inventory"/(name+".yaml")));
+        require(item.id==gear_names[i]&&inventory_.register_template(std::move(item))==inv::InventoryError::none,"gear item");
+        auto gear=value(eq::load_template(root/"templates/equipment"/(name+".yaml")));
+        require(gear.item_definition_id==gear_names[i],"gear definition");
+        gear_slots_[i]=gear.slot;
+        require(equipment_.register_template(std::move(gear))==eq::EquipmentError::none,"gear template");
+    }
     auto market=value(ec::load_template(root/"templates/economy/shop.yaml"));
     require(economy_.register_currency(market.currency_id)==ECONOMY_OK,"currency");
     player_wallet_=value(economy_.create_wallet(market.currency_id));
@@ -52,14 +59,15 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     if(config_.merchant_seeds)require(inventory_.add(merchant_bag_,"nautilus_seed",config_.merchant_seeds)==inv::InventoryError::none,"merchant seeds");
     require(inventory_.add(merchant_bag_,"nautilus_steel_tool",1)==inv::InventoryError::none,"merchant tool");
     rule_=value(co::load_template(root/"combat.yaml")).rule;
+    bow_rule_=value(co::load_template(root/"templates/combat/bow.yaml")).rule;
     forage_rule_=value(ai::load_template(root/"templates/ai/forage.yaml")).rule;
     follow_rule_=value(ai::load_template(root/"templates/ai/follow.yaml")).rule;
     rival_rule_=value(ai::load_template(root/"templates/ai/rival.yaml")).rule;
     bag_=value(inventory_.create(config_.bag_slots,config_.bag_weight_g));
-    tool_bag_=value(inventory_.create(2,config_.tool_bag_weight_g));
+    tool_bag_=value(inventory_.create(config_.tool_bag_slots,config_.tool_bag_weight_g));
     require(inventory_.add(tool_bag_,"nautilus_tool",1)==inv::InventoryError::none,"create tool");
-    tool_=value(inventory_.get_snapshot(tool_bag_)).items.at(0).id;
     actors_[0].id=create_actor(NAUTILUS_PLAYER);
+    require(equip_definition(NAUTILUS_GEAR_TOOL),"initial tool");
     const double x[]={1,4,7},z[]={-3,-6,-8};
     for(size_t i=1;i<actors_.size();++i){
         auto& a=actors_[i];a.kind=i==1?NAUTILUS_RABBIT:NAUTILUS_BEAST;
@@ -78,26 +86,40 @@ void Game::grant_starter_items(){
         if(count)require(inventory_.add(bag_,name,count)==inv::InventoryError::none,"starter inventory capacity");
     if(config_.starter_steel_tool)
         require(inventory_.add(tool_bag_,"nautilus_steel_tool",1)==inv::InventoryError::none,"starter tool capacity");
+    if(config_.starter_gear){
+        // 全套装备发放后穿戴六个非主手槽；备用武器与皮甲留在装备袋。
+        for(uint32_t i=NAUTILUS_GEAR_SWORD;i<NAUTILUS_GEAR_COUNT;++i)
+            require(inventory_.add(tool_bag_,gear_names[i],1)==inv::InventoryError::none,"starter gear capacity");
+        for(uint32_t i=NAUTILUS_GEAR_SHIELD;i<=NAUTILUS_GEAR_RING;++i)
+            require(equip_definition(i),"starter gear equip");
+    }
 }
 
 uint64_t Game::create_actor(uint32_t kind){
     auto id=value(characters_.create(std::string("nautilus_")+kinds[kind]));
     if(kind==NAUTILUS_PLAYER){
         require(equipment_.attach(id,tool_bag_)==eq::EquipmentError::none,"attach tool bag");
-        require(equipment_.equip(id,eq::Slot::main_hand,tool_)==eq::EquipmentError::none,"equip tool");
+
     }
     return id;
 }
 void Game::respawn(size_t index){
     auto& a=actors_[index];
     // 完整会话拥有各模块；死亡实例不复活，工具仍保留原物品 ID。
+    const auto old_worn=worn_;
     if(index==0){
-        require(equipment_.unequip(a.id,eq::Slot::main_hand)==eq::EquipmentError::none,"unequip tool");
+        // 死亡时完整回收装备，复活后恢复原槽位与实例。
+        for(uint32_t slot=0;slot<worn_.size();++slot)if(worn_[slot])
+            require(equipment_.unequip(a.id,static_cast<eq::Slot>(slot))==eq::EquipmentError::none,"unequip on respawn");
+        worn_.fill(0);
         require(equipment_.detach(a.id)==eq::EquipmentError::none,"detach tool bag");
     }
     require(characters_.destroy(a.id)==ch::CharacterError::none,"destroy actor");
     a.id=create_actor(a.kind);a.pose=a.nest;a.mode=NAUTILUS_IDLE;a.timer=0;
-    if(index==0){swing_=height_=vertical_speed_=0;stance_=NAUTILUS_WALK;}
+    if(index==0){
+        swing_=height_=vertical_speed_=0;stance_=NAUTILUS_WALK;
+        for(auto gear:old_worn)if(gear)require(equip_definition(gear-1),"restore gear on respawn");
+    }
 }
 uint32_t Game::item_count(uint64_t bag,std::string_view definition) const {
     uint64_t total=0;
@@ -121,26 +143,78 @@ nautilus_shop_state Game::shop() const {
         value(economy_.quote("nautilus_shop","nautilus_seed",ECONOMY_BUY,1)).unit_price_minor,
         value(economy_.quote("nautilus_shop","nautilus_steel_tool",ECONOMY_BUY,1)).unit_price_minor,
         item_count(bag_,"nautilus_seed"),item_count(merchant_bag_,"nautilus_berry"),item_count(merchant_bag_,"nautilus_seed"),
-        upgraded_||item_count(tool_bag_,"nautilus_steel_tool")?1u:0u,upgraded_?1u:0u,item_count(merchant_bag_,"nautilus_steel_tool"),
+        (owned_gear_mask()&(1u<<NAUTILUS_GEAR_STEEL))?1u:0u,worn_[0]==NAUTILUS_GEAR_STEEL+1?1u:0u,item_count(merchant_bag_,"nautilus_steel_tool"),
         distance(actors_[0].pose.p,home_)<=config_.shop_reach?1u:0u,0};
 }
 void Game::trade(uint32_t action){
     if(distance(actors_[0].pose.p,home_)>config_.shop_reach){say(NAUTILUS_SHOP_FAR);return;}
-    if(action==NAUTILUS_BUY_TOOL&&(upgraded_||item_count(tool_bag_,"nautilus_steel_tool"))){say(NAUTILUS_TOOL_OWNED);return;}
+    if(action==NAUTILUS_BUY_TOOL&&(owned_gear_mask()&(1u<<NAUTILUS_GEAR_STEEL))){say(NAUTILUS_TOOL_OWNED);return;}
     const auto item=action==NAUTILUS_BUY_SEED?"nautilus_seed":action==NAUTILUS_BUY_TOOL?"nautilus_steel_tool":"nautilus_berry";
     const auto bag=action==NAUTILUS_BUY_TOOL?tool_bag_:bag_;
     const auto e=economy_.trade(inventory_,next_request_++,"nautilus_shop",item,
         action==NAUTILUS_SELL_BERRY?ECONOMY_SELL:ECONOMY_BUY,1,player_wallet_,merchant_wallet_,bag,merchant_bag_);
     say(e==ECONOMY_OK?NAUTILUS_TRADE_DONE:NAUTILUS_TRADE_REJECTED);
 }
-void Game::equip_tool(bool steel){
-    if(upgraded_==steel){say(NAUTILUS_TOOL_EQUIPPED);return;}
-    const auto definition=steel?"nautilus_steel_tool":"nautilus_tool";
-    for(const auto& item:value(inventory_.get_snapshot(tool_bag_)).items)if(item.definition_id==definition){
-        require(equipment_.swap(actors_[0].id,eq::Slot::main_hand,item.id)==eq::EquipmentError::none,"equip steel tool");
-        tool_=item.id;upgraded_=steel;say(NAUTILUS_TOOL_EQUIPPED);return;
+int Game::gear_index(std::string_view definition){
+    const auto it=std::find(gear_names.begin(),gear_names.end(),definition);
+    return it==gear_names.end()?-1:static_cast<int>(it-gear_names.begin());
+}
+uint32_t Game::equipment_mask() const noexcept{
+    uint32_t mask=0;for(auto gear:worn_)if(gear)mask|=1u<<(gear-1);return mask;
+}
+uint32_t Game::owned_gear_mask() const{
+    uint32_t mask=equipment_mask();
+    for(const auto& row:value(inventory_.get_snapshot(tool_bag_)).items){
+        const int gear=gear_index(row.definition_id);if(gear>=0)mask|=1u<<gear;
     }
-    say(NAUTILUS_TRADE_REJECTED);
+    return mask;
+}
+nautilus_error Game::equip_item(uint64_t item_id){
+    if(!item_id||swing_>0)return NAUTILUS_DENIED;
+    const auto pack=value(inventory_.get_snapshot(tool_bag_));
+    for(const auto& row:pack.items)if(row.id==item_id){
+        const int gear=gear_index(row.definition_id);
+        if(gear<0)return NAUTILUS_INVALID_ARGUMENT;
+        const auto slot=gear_slots_[gear];const auto index=static_cast<size_t>(slot);
+        const auto result=worn_[index]?equipment_.swap(actors_[0].id,slot,item_id):equipment_.equip(actors_[0].id,slot,item_id);
+        if(result!=eq::EquipmentError::none)return NAUTILUS_DENIED;
+        worn_[index]=static_cast<uint32_t>(gear)+1;
+        say(NAUTILUS_TOOL_EQUIPPED);return NAUTILUS_OK;
+    }
+    return NAUTILUS_INVALID_ARGUMENT;
+}
+nautilus_error Game::unequip_slot(uint32_t slot){
+    if(slot>=worn_.size())return NAUTILUS_INVALID_ARGUMENT;
+    if(!worn_[slot]||swing_>0)return NAUTILUS_DENIED;
+    if(equipment_.unequip(actors_[0].id,static_cast<eq::Slot>(slot))!=eq::EquipmentError::none)return NAUTILUS_DENIED;
+    worn_[slot]=0;return NAUTILUS_OK;
+}
+bool Game::equip_definition(uint32_t gear){
+    if(gear>=gear_names.size())return false;
+    if(worn_[static_cast<size_t>(gear_slots_[gear])]==gear+1)return true;
+    for(const auto& row:value(inventory_.get_snapshot(tool_bag_)).items)
+        if(row.definition_id==gear_names[gear])return equip_item(row.id)==NAUTILUS_OK;
+    return false;
+}
+void Game::equip_tool(bool steel){
+    if(!equip_definition(steel?NAUTILUS_GEAR_STEEL:NAUTILUS_GEAR_TOOL))say(NAUTILUS_TRADE_REJECTED);
+    else say(NAUTILUS_TOOL_EQUIPPED);
+}
+bool Game::restore_gear(uint32_t owned,uint32_t worn){
+    constexpr uint32_t all=(1u<<NAUTILUS_GEAR_COUNT)-1;
+    if((owned&~all)||(worn&~owned))return false;
+    std::array<bool,NAUTILUS_SLOT_COUNT> occupied{};
+    for(uint32_t i=0;i<gear_names.size();++i)if(worn&(1u<<i)){
+        const auto slot=static_cast<size_t>(gear_slots_[i]);if(occupied[slot])return false;occupied[slot]=true;
+    }
+    // 候选 Game 默认有普通工具；清空后按存档重新构造完整装备。
+    for(uint32_t slot=0;slot<worn_.size();++slot)if(worn_[slot]&&unequip_slot(slot)!=NAUTILUS_OK)return false;
+    for(const auto& row:value(inventory_.get_snapshot(tool_bag_)).items)
+        if(inventory_.remove(tool_bag_,row.id,row.quantity)!=inv::InventoryError::none)return false;
+    for(uint32_t i=0;i<gear_names.size();++i)if(owned&(1u<<i))
+        if(inventory_.add(tool_bag_,gear_names[i],1)!=inv::InventoryError::none)return false;
+    for(uint32_t i=0;i<gear_names.size();++i)if(worn&(1u<<i))if(!equip_definition(i))return false;
+    return true;
 }
 void Game::say(uint32_t message){
     message_=message;
@@ -174,7 +248,8 @@ bool Game::hit(size_t from,size_t to){
     if(!source.alive||!target.alive)return false;
     const auto dist=distance(a.pose.p,b.pose.p);
     if(to==0&&height_>config_.charge_height)return false;
-    if(dist>rule_.range_m||!visible(a.pose.p,b.pose.p))return false;
+    const auto& attack_rule=from==0&&worn_[0]==NAUTILUS_GEAR_BOW+1?bow_rule_:rule_;
+    if(dist>attack_rule.range_m||!visible(a.pose.p,b.pose.p))return false;
     const bool blocking=to==0&&stance_==NAUTILUS_GUARD&&(dist<.001||angular(b.pose.f,toward(b.pose.p,a.pose.p))<=std::numbers::pi/2);
     const auto angle=dist<.001?0.:angular(a.pose.f,toward(a.pose.p,b.pose.p))*180/std::numbers::pi;
     const auto height=from==0||to==0?height_:0.;
@@ -182,7 +257,7 @@ bool Game::hit(size_t from,size_t to){
         {source.effective_attributes.attack,roll()},
         {target.effective_attributes.defense,0,blocking?1.f:0.f,static_cast<float>(config_.guard_damage_factor),0}};
     co::AttackResult result{};
-    require(co::resolve_attack(rule_,input,result)==COMBAT_OK,"combat resolve");
+    require(co::resolve_attack(attack_rule,input,result)==COMBAT_OK,"combat resolve");
     if(!result.hit)return false;
     co::EffectResult effect{};
     require(co::calculate_effect({target.health,target.effective_attributes.max_health,-result.final_damage},effect)==COMBAT_OK,"combat effect");
@@ -205,7 +280,7 @@ void Game::primary_action(){
     const auto loadout=value(equipment_.get_loadout(actors_[0].id));
     const auto item=loadout.items[static_cast<size_t>(eq::Slot::main_hand)];
     // 当前主动作依赖主手工具；空槽或不支持的工具不执行。
-    if(!item||item!=tool_)return;
+    if(!item)return;
     if(swing_>0||stance_==NAUTILUS_GUARD||(flags_&NAUTILUS_INPUT_SECONDARY))return;
     swing_=config_.tool_windup+config_.tool_recovery;say(NAUTILUS_SWING);
 }
@@ -216,7 +291,9 @@ void Game::strike(){
         return distance(actors_[0].pose.p,actors_[a].pose.p)<distance(actors_[0].pose.p,actors_[b].pose.p);
     });
     for(auto i:targets)if(actors_[i].mode!=NAUTILUS_REST&&hit(0,i))return;
-    if(!gather_in_front())say(NAUTILUS_MISS);
+    const auto main=worn_[0];
+    const bool can_gather=main==NAUTILUS_GEAR_TOOL+1||main==NAUTILUS_GEAR_STEEL+1||main==NAUTILUS_GEAR_AXE+1;
+    if(!can_gather||!gather_in_front())say(NAUTILUS_MISS);
 }
 void Game::jump(){
     if(height_>0||vertical_speed_>0||stance_==NAUTILUS_GUARD||stance_==NAUTILUS_CROUCH||
@@ -351,7 +428,7 @@ uint32_t Game::update(double elapsed_ms){
 void Game::pause(){clock_.reset();actions_.clear();walk_=steer_=0;flags_=0;}
 nautilus_snapshot Game::snapshot() const {
     nautilus_snapshot out{};
-    out.actor_count=static_cast<uint32_t>(actors_.size());
+    out.actor_count=static_cast<uint32_t>(actors_.size());out.equipment_mask=equipment_mask();
     for(size_t i=0;i<actors_.size();++i){
         const auto& a=actors_[i];const auto s=value(characters_.get_snapshot(a.id));
         out.actors[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack,a.kind,a.mode,0};

@@ -49,13 +49,11 @@ PlayerInventoryView Game::player_inventory() const{
     };
     for(const auto& row:bag.items)append(row.id,row.definition_id,row.quantity,NAUTILUS_BAG_ITEM);
     for(const auto& row:tools.items)append(row.id,row.definition_id,row.quantity,NAUTILUS_TOOL_BAG_ITEM);
-    // 当前 Nautilus 只装备一件主手工具。ID 来自 EquipmentManager，定义来自实际工具状态，
-    // 不读取装备模块私有保留容器，也不将已装备实例再计入背包。
+    // 实例 ID 来自 EquipmentManager；定义编号由成功的装备事务更新。
     for(size_t i=0;i<equipment.items.size();++i){
         const auto id=equipment.items[i];if(!id)continue;
-        if(i!=static_cast<size_t>(eq::Slot::main_hand)||id!=tool_)
-            throw std::runtime_error("未支持的 Nautilus 装备状态");
-        append(id,upgraded_?"nautilus_steel_tool":"nautilus_tool",1,static_cast<int32_t>(i));
+        if(!worn_[i]||worn_[i]>gear_names.size())throw std::runtime_error("装备定义不一致");
+        append(id,gear_names[worn_[i]-1],1,static_cast<int32_t>(i));
     }
     if(view.items.size()>std::numeric_limits<uint32_t>::max())throw std::runtime_error("物品快照过大");
     s.item_count=static_cast<uint32_t>(view.items.size());

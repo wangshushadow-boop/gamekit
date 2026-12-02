@@ -1,0 +1,12 @@
+# 猎弓首版直接命中，不模拟箭矢、弹道和弹药。
+schema_version: 1 # 格式版本
+id: nautilus_bow # 战斗规则 ID
+rule: # 命中及伤害参数
+  defense_rule: attack_minus_defense # 防御计算
+  armor_scale: 100 # 护甲比例常量（本公式未使用）
+  range_m: 10 # 最大射程，米
+  half_angle_deg: 15 # 命中扇形半角，度
+  hit_probability: 1 # 命中概率
+  damage_multiplier: 1 # 伤害倍率
+  critical_rate: 0 # 暴击概率
+  critical_multiplier: 2 # 暴击倍率

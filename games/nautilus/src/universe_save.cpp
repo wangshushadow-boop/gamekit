@@ -34,14 +34,14 @@ Node encode_player(const PlayerData& p){
     Node n;n["player_id"]=p.player_id;n["home_planet_id"]=p.home_planet_id;n["current_planet_id"]=p.current_planet_id;
     n["gold"]=p.gold;n["p"]=vec(p.p);n["f"]=vec(p.f);n["hp"]=p.hp;n["berries"]=p.berries;n["seeds"]=p.seeds;
     n["wood"]=p.wood;n["stone"]=p.stone;n["benches"]=p.benches;n["cabins"]=p.cabins;
-    n["tool_owned"]=p.tool_owned;n["tool_equipped"]=p.tool_equipped;n["collection_mask"]=p.collection_mask;return n;
+    n["gear_owned"]=p.gear_owned;n["gear_equipped"]=p.gear_equipped;n["collection_mask"]=p.collection_mask;return n;
 }
 PlayerData decode_player(const Node& n){
-    keys(n,{"player_id","home_planet_id","current_planet_id","gold","p","f","hp","berries","seeds","wood","stone","benches","cabins","tool_owned","tool_equipped","collection_mask"});
+    keys(n,{"player_id","home_planet_id","current_planet_id","gold","p","f","hp","berries","seeds","wood","stone","benches","cabins","gear_owned","gear_equipped","collection_mask"});
     auto u32=[&](const char* k){return static_cast<uint32_t>(integer(n[k],UINT32_MAX));};
     PlayerData p{integer(n["player_id"]),integer(n["home_planet_id"]),integer(n["current_planet_id"]),integer(n["gold"],9007199254740991ULL),
-        vector(n["p"]),vector(n["f"]),number(n["hp"],0,1e9),u32("berries"),u32("seeds"),u32("wood"),u32("stone"),u32("benches"),u32("cabins"),u32("tool_owned"),u32("tool_equipped"),u32("collection_mask")};
-    require(p.player_id&&p.current_planet_id&&p.hp>0&&valid_pose({p.p,p.f})&&p.tool_owned<=1&&p.tool_equipped<=p.tool_owned&&p.collection_mask<=127);return p;
+        vector(n["p"]),vector(n["f"]),number(n["hp"],0,1e9),u32("berries"),u32("seeds"),u32("wood"),u32("stone"),u32("benches"),u32("cabins"),u32("gear_owned"),u32("gear_equipped"),u32("collection_mask")};
+    require(p.player_id&&p.current_planet_id&&p.hp>0&&valid_pose({p.p,p.f})&&p.gear_owned<(1u<<NAUTILUS_GEAR_COUNT)&&!(p.gear_equipped&~p.gear_owned)&&p.collection_mask<=127);return p;
 }
 Node encode_progress(const PlanetProgress& p){
     Node n;n["saved_tick"]=p.saved_tick;n["friendship"]=p.friendship;n["merchant_gold"]=p.merchant_gold;
@@ -74,7 +74,7 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
 }
 }
 std::string Universe::save()const{
-    Node n;n["schema_version"]=1;n["generator_version"]=1;n["universe_seed"]=config_.seed;
+    Node n;n["schema_version"]=2;n["generator_version"]=1;n["universe_seed"]=config_.seed;
     n["initial_planet_id"]=initial_id_;n["initial_seed"]=initial_seed_;n["initial_style"]=initial_style_;n["tick"]=tick_;
     auto player=active_->capture_player();player.home_planet_id=home_id_;n["player"]=encode_player(player);
     auto rows=sequence();
@@ -94,7 +94,7 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
     require(!text.empty()&&text.size()<=8*1024*1024);
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
     keys(n,{"schema_version","generator_version","universe_seed","initial_planet_id","initial_seed","initial_style","tick","player","planets"});
-    require(integer(n["schema_version"])==1&&integer(n["generator_version"])==1);
+    require(integer(n["schema_version"])==2&&integer(n["generator_version"])==1);
     auto player=decode_player(n["player"]);
     auto next=std::make_unique<Universe>(root,static_cast<uint32_t>(integer(n["initial_seed"],UINT32_MAX)),player.player_id,
         integer(n["initial_planet_id"]),static_cast<uint32_t>(integer(n["initial_style"],NAUTILUS_SNOW)));

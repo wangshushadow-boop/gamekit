@@ -1,0 +1,7 @@
+# 铁剑
+schema_version: 1 # 格式版本
+id: nautilus_sword # 物品定义 ID
+name: 铁剑 # 显示名称
+category: weapon # 物品分类
+max_stack: 1 # 装备不可堆叠
+unit_weight_g: 850 # 单件重量，克

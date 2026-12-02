@@ -1,0 +1,9 @@
+# 皮靴装备规则
+schema_version: 1 # 格式版本
+id: equipment.nautilus_boots # 装备规则 ID
+item_definition_id: nautilus_boots # 对应物品定义
+slot: feet # 装备槽
+modifiers: # 有效属性修正
+  - attribute: defense # 属性名称
+    operation: add # 加法修正
+    value: 0.5 # 属性增量

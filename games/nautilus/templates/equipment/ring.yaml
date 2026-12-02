@@ -1,0 +1,9 @@
+# 旅人戒指装备规则
+schema_version: 1 # 格式版本
+id: equipment.nautilus_ring # 装备规则 ID
+item_definition_id: nautilus_ring # 对应物品定义
+slot: ring # 装备槽
+modifiers: # 有效属性修正
+  - attribute: max_stamina # 属性名称
+    operation: add # 加法修正
+    value: 10 # 属性增量

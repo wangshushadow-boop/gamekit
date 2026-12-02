@@ -1,0 +1,9 @@
+# 护腿装备规则
+schema_version: 1 # 格式版本
+id: equipment.nautilus_leggings # 装备规则 ID
+item_definition_id: nautilus_leggings # 对应物品定义
+slot: legs # 装备槽
+modifiers: # 有效属性修正
+  - attribute: defense # 属性名称
+    operation: add # 加法修正
+    value: 0.5 # 属性增量

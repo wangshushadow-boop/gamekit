@@ -1,0 +1,9 @@
+# 铁剑装备规则
+schema_version: 1 # 格式版本
+id: equipment.nautilus_sword # 装备规则 ID
+item_definition_id: nautilus_sword # 对应物品定义
+slot: main_hand # 装备槽
+modifiers: # 有效属性修正
+  - attribute: attack # 属性名称
+    operation: add # 加法修正
+    value: 8 # 属性增量

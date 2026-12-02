@@ -16,7 +16,7 @@ Config load_config(const std::filesystem::path& path) {
         "charge_height","guard_damage_factor","turn_speed","reach","regrow","rest","tool_windup","tool_recovery","windup","charge_speed",
         "bag_slots","bag_weight_g","tool_bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s","bench_wood","cabin_wood","cabin_stone",
         "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","bench_radius_m","cabin_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
-        "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts"};
+        "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","tool_bag_slots"};
     std::unordered_set<std::string> seen;
     for(const auto& e:n){const auto k=e.first.as<std::string>();if(!keys.contains(k)||!seen.insert(k).second)throw std::runtime_error("未知或重复字段: "+k);}
     if(seen.size()!=keys.size())throw std::runtime_error("缺少世界配置字段");
@@ -35,8 +35,8 @@ Config load_config(const std::filesystem::path& path) {
         integer("bag_slots"),integer("bag_weight_g"),integer("tool_bag_weight_g"),integer("player_gold"),integer("merchant_gold"),
         integer("merchant_berries"),integer("merchant_seeds"),integer("merchant_slots"),integer("merchant_weight_g"),number("shop_reach"),number("resource_regrow_s"),integer("bench_wood"),integer("cabin_wood"),integer("cabin_stone"),
         number("player_radius_m"),number("tree_radius_m"),number("rock_radius_m"),number("house_radius_m"),number("bench_radius_m"),number("cabin_radius_m"),number("table_radius_m"),number("chair_radius_m"),number("ship_radius_m"),
-        integer("starter_berries"),integer("starter_seeds"),integer("starter_wood"),integer("starter_stone"),integer("starter_benches"),integer("starter_cabins"),integer("starter_steel_tool"),integer("wild_rabbits"),integer("wild_beasts")};
-    if(c.starter_steel_tool>1||uint64_t(c.wild_rabbits)+c.wild_beasts>NAUTILUS_MAX_ACTORS-4)
+        integer("starter_berries"),integer("starter_seeds"),integer("starter_wood"),integer("starter_stone"),integer("starter_benches"),integer("starter_cabins"),integer("starter_steel_tool"),integer("wild_rabbits"),integer("wild_beasts"),integer("starter_gear"),integer("tool_bag_slots")};
+    if(c.starter_steel_tool>1||c.starter_gear>1||c.tool_bag_slots<NAUTILUS_GEAR_COUNT||uint64_t(c.wild_rabbits)+c.wild_beasts>NAUTILUS_MAX_ACTORS-4)
         throw std::runtime_error("初始装备或生物数量超限");
     if(c.schema_version!=1||c.radius<=0||c.gravity<=0||c.regrow<=0||c.rest<=0||c.tool_windup<=0||c.tool_recovery<=0||
         c.windup<=0||c.guard_damage_factor>1||!c.bag_slots||!c.bag_weight_g||!c.tool_bag_weight_g||!c.merchant_slots||!c.merchant_weight_g||c.shop_reach<=0||c.resource_regrow_s<=0||!c.bench_wood||!c.cabin_wood||!c.cabin_stone)
