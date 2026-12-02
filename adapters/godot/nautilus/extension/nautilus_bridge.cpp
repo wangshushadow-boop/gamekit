@@ -25,7 +25,9 @@ protected:
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
         ClassDB::bind_method(D_METHOD("equip_item","id","target_slot"), &NautilusBridge::equip_item, DEFVAL(-1));
-        ClassDB::bind_method(D_METHOD("unequip_slot","slot"), &NautilusBridge::unequip_slot);
+        ClassDB::bind_method(D_METHOD("unequip_slot","slot","bag","cell"), &NautilusBridge::unequip_slot, DEFVAL(-1), DEFVAL(-1));
+        ClassDB::bind_method(D_METHOD("move_item","id","bag","cell"), &NautilusBridge::move_item, DEFVAL(-1));
+        ClassDB::bind_method(D_METHOD("rename_bag","bag","name"), &NautilusBridge::rename_bag);
         ClassDB::bind_method(D_METHOD("advance","elapsed_ms"), &NautilusBridge::advance);
         ClassDB::bind_method(D_METHOD("pause_input"), &NautilusBridge::pause_input);
         ClassDB::bind_method(D_METHOD("spatial_smoke"), &NautilusBridge::spatial_smoke);
@@ -46,7 +48,9 @@ public:
         return result==NAUTILUS_OK?nautilus_set_spatial_query(ctx,gamekit::godot_adapter::segment_query,nullptr):result;
     }
     int equip_item(int64_t id,int target_slot){return id>0?nautilus_equip_item(ctx,uint64_t(id),target_slot):NAUTILUS_INVALID_ARGUMENT;}
-    int unequip_slot(int slot){return slot>=0?nautilus_unequip_slot(ctx,uint32_t(slot)):NAUTILUS_INVALID_ARGUMENT;}
+    int unequip_slot(int slot,int bag,int cell){return slot>=0&&cell>=-1?nautilus_unequip_slot(ctx,uint32_t(slot),bag,uint32_t(cell)):NAUTILUS_INVALID_ARGUMENT;}
+    int move_item(int64_t id,int bag,int cell){return id>0&&bag>=0&&cell>=-1?nautilus_move_item(ctx,uint64_t(id),uint32_t(bag),uint32_t(cell)):NAUTILUS_INVALID_ARGUMENT;}
+    int rename_bag(int bag,const String& name){return bag>=0?nautilus_rename_bag(ctx,uint32_t(bag),name.utf8().get_data()):NAUTILUS_INVALID_ARGUMENT;}
     int submit(int walk,int steer,int flags,int action) {
         return nautilus_submit_input(ctx,walk,steer,flags,action);
     }
@@ -125,11 +129,13 @@ public:
         if(nautilus_get_player_inventory(ctx,&s,nullptr,0)) return {};
         std::vector<nautilus_player_item> rows(s.item_count);
         if(nautilus_get_player_inventory(ctx,&s,rows.data(),s.item_count)) return {};
-        Dictionary d; Array items;
-        d["gold"]=int64_t(s.gold); d["used"]=s.bag_used; d["slots"]=s.bag_slots; d["tool_slots"]=s.tool_slots;
+        Dictionary d; Array items,names;
+        d["gold"]=int64_t(s.gold); d["used"]=s.bag_used; d["slots"]=s.bag_slots; d["bag_count"]=s.bag_count;
+        for(uint32_t i=0;i<s.bag_count;++i)names.append(String::utf8(s.bag_names[i]));
+        d["bag_names"]=names;
         d["weight"]=int64_t(s.bag_weight_g); d["max_weight"]=int64_t(s.bag_max_weight_g);
         for(const auto& x:rows) { Dictionary row; row["id"]=int64_t(x.id); row["name"]=String::utf8(x.name);
-            row["quantity"]=x.quantity; row["slot"]=x.slot; row["target_slot"]=x.target_slot; row["category"]=String::utf8(x.category);
+            row["quantity"]=x.quantity; row["slot"]=x.slot; row["target_slot"]=x.target_slot; row["bag_index"]=x.bag_index; row["slot_index"]=int64_t(x.slot_index); row["category"]=String::utf8(x.category);
             row["definition"]=String::utf8(x.definition_id); items.append(row); }
         d["items"]=items; return d;
     }

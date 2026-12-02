@@ -100,14 +100,26 @@ func run() -> void:
 	if not check(not helmet.is_empty(),"头盔实例"):return
 	var worn:Dictionary={"id":helmet.id,"slot":2}
 	if not check(bag.can_drop_bag(Vector2.ZERO,worn),"装备拖回背包可卸下"):return
-	bag.drop_bag(Vector2.ZERO,worn)
+	bag.drop_bag(Vector2.ZERO,worn,2,19)
+	if not check(bag.item_by_id(helmet.id).bag_index==2 and bag.item_by_id(helmet.id).slot_index==19,"卸到指定背包格"):return
 	if not check(scene.game.snapshot().attributes.defense<defense and bag.slot_images[2].texture==bag.slot_icon(2),"卸下后恢复槽位轮廓"):return
-	var in_bag:Dictionary={"id":helmet.id,"slot":-2}
+	var in_bag:Dictionary={"id":helmet.id,"slot":-1}
 	if not check(not bag.can_drop_slot(Vector2.ZERO,in_bag,0) and bag.can_drop_slot(Vector2.ZERO,in_bag,2),"错槽拒绝、正确槽接受"):return
 	bag.drop_slot(Vector2.ZERO,in_bag,0)
 	if not check(bag.slot_images[2].texture==bag.slot_icon(2),"错槽不改变装备"):return
 	bag.drop_slot(Vector2.ZERO,in_bag,2)
 	if not check(scene.game.snapshot().attributes.defense==defense and bag.slot_images[2].texture==bag.item_icon("nautilus_helmet"),"拖放穿戴恢复实际图标"):return
+	# 普通材料跨包及格号移动，名称写入权威存档。
+	var wood:Dictionary={}
+	for item in scene.game.inventory().items:
+		if item.definition=="nautilus_wood":wood=item
+	bag.drop_bag(Vector2.ZERO,{"id":wood.id,"slot":-1},2,17)
+	if not check(bag.item_by_id(wood.id).bag_index==2 and bag.item_by_id(wood.id).slot_index==17,"材料跨包"):return
+	if not check(scene.game.rename_bag(2,"材料")==0,"背包重命名"):return
+	scene.refresh(false)
+	bag.select_bag(2)
+	if not check(bag.items.get_child_count()==30 and bag.items.get_child(17).tooltip_text.contains("木"),"格号真实绘制"):return
+	bag.select_bag(0)
 	var bindings=scene.bindings
 	if not check(bindings.action_for("KeyW")=="walk_forward" and bindings.assign(bindings.current,"inventory",0,"KeyW").is_empty(),"默认与冲突检测"):return
 	if not check(bindings.assign(bindings.current,"inventory",0,"Tab").inventory==["Tab","KeyB"],"同动作备用键互换"):return

@@ -91,9 +91,9 @@ async function start(){
     for(const button of hud.querySelectorAll('[data-action]'))button.onclick=()=>act(button.dataset.action);
     function changeEquipment(fn){
         try{fn();state=game.snapshot();store();character.updateAttributes();character.updateInventory(state);}
-        catch(e){warning='装备操作失败 · '+e.message;}
+        catch(e){warning='背包操作失败 · '+e.message;}
     }
-    const character=bindCharacterPanel({art,game,equip:(id,slot)=>changeEquipment(()=>game.equipItem(id,slot)),unequip:slot=>changeEquipment(()=>game.unequipSlot(slot))});
+    const character=bindCharacterPanel({art,game,equip:(id,slot)=>changeEquipment(()=>game.equipItem(id,slot)),unequip:(slot,bag,cell)=>changeEquipment(()=>game.unequipSlot(slot,bag,cell)),move:(id,bag,cell)=>changeEquipment(()=>game.moveItem(id,bag,cell)),rename:(bag,name)=>changeEquipment(()=>game.renameBag(bag,name))});
     character.updateAttributes();stats.hidden=false;hud.dataset.ready='true';
     function showStar(id){
         mouse?.release();clearInput();layout.close();starMap.open(id);

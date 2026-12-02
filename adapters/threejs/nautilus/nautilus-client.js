@@ -36,7 +36,13 @@
             this.spatialFunction=next;
         }
         equipItem(id,targetSlot=-1){check(this.wasm._nautilus_equip_item(this.context,BigInt(id),targetSlot));}
-        unequipSlot(slot){check(this.wasm._nautilus_unequip_slot(this.context,slot));}
+        unequipSlot(slot,bag=-1,cell=0xffffffff){check(this.wasm._nautilus_unequip_slot(this.context,slot,bag,cell));}
+        moveItem(id,bag,cell=0xffffffff){check(this.wasm._nautilus_move_item(this.context,BigInt(id),bag,cell));}
+        renameBag(bag,name){
+            if(name.includes('\0'))throw Error('无效背包名');
+            const bytes=new TextEncoder().encode(name+'\0');
+            return this.buffer(bytes.length,p=>{this.wasm.HEAPU8.set(bytes,p);check(this.wasm._nautilus_rename_bag(this.context,bag,p));});
+        }
         input(walk,steer,flags,action=0){check(this.wasm._nautilus_submit_input(this.context,walk,steer,flags,action));}
         update(ms){return this.buffer(4,p=>{check(this.wasm._nautilus_update(this.context,ms,p));return this.view(p,4).getUint32(0,true);});}
         pause(){check(this.wasm._nautilus_pause(this.context));}
@@ -87,21 +93,24 @@
             });
         }
         inventory(){
-            return this.buffer(64,p=>{
+            // 固定 C ABI：头部 552 字节、物品行 192 字节。
+            return this.buffer(552,p=>{
                 check(this.wasm._nautilus_get_player_inventory(this.context,p,0,0));
-                const count=this.view(p,64).getUint32(56,true);
-                return this.buffer(count*184,rows=>{
+                const count=this.view(p,552).getUint32(36,true);
+                return this.buffer(count*192,rows=>{
                     check(this.wasm._nautilus_get_player_inventory(this.context,p,rows,count));
-                    const h=this.view(p,64),v=this.view(rows,count*184),out={},decoder=new TextDecoder();
-                    ['gold','bag_weight_g','bag_max_weight_g','tool_weight_g','tool_max_weight_g'].forEach((k,i)=>out[k]=h.getBigUint64(i*8,true));
-                    ['bag_slots','tool_slots','bag_used','tool_used','item_count'].forEach((k,i)=>out[k]=h.getUint32(40+i*4,true));
-                    const str=(offset,length)=>{
-                        const bytes=this.wasm.HEAPU8.subarray(rows+offset,rows+offset+length);
+                    const h=this.view(p,552),v=this.view(rows,count*192),out={},decoder=new TextDecoder();
+                    ['gold','bag_weight_g','bag_max_weight_g'].forEach((k,i)=>out[k]=h.getBigUint64(i*8,true));
+                    ['bag_slots','bag_count','bag_used','item_count'].forEach((k,i)=>out[k]=h.getUint32(24+i*4,true));
+                    const str=(base,offset,length)=>{
+                        const bytes=this.wasm.HEAPU8.subarray(base+offset,base+offset+length);
                         const end=bytes.indexOf(0);return decoder.decode(end<0?bytes:bytes.subarray(0,end));
                     };
+                    out.bag_names=Array.from({length:out.bag_count},(_,i)=>str(p,40+i*64,64));
                     out.items=Array.from({length:count},(_,i)=>{
-                        const o=i*184;return {id:v.getBigUint64(o,true),quantity:v.getUint32(o+8,true),slot:v.getInt32(o+12,true),
-                            definition_id:str(o+16,64),name:str(o+80,64),category:str(o+144,32),target_slot:v.getInt32(o+176,true)};
+                        const o=i*192;return {id:v.getBigUint64(o,true),quantity:v.getUint32(o+8,true),slot:v.getInt32(o+12,true),
+                            definition_id:str(rows,o+16,64),name:str(rows,o+80,64),category:str(rows,o+144,32),
+                            target_slot:v.getInt32(o+176,true),bag_index:v.getInt32(o+180,true),slot_index:v.getUint32(o+184,true)};
                     });
                     return out;
                 });

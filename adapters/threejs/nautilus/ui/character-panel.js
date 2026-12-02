@@ -14,21 +14,13 @@ const slots=[
     ['main_hand','slot_main_hand','主手'],['off_hand','slot_off_hand','副手'],['head','slot_head','头部'],
     ['chest','slot_chest','身体'],['legs','slot_legs','腿部'],['feet','slot_feet','脚部'],['ring','slot_ring','饰品']
 ];
-const filters=[
-    ['all','grid','全部',()=>true],
-    ['armor','chest','防具',i=>i.category==='armor'],
-    ['resource','resource','材料及种子',i=>i.category==='resource'||i.category==='seed'],
-    ['food','food','食物',i=>i.category==='food'],
-    ['weapon','tool_filter','武器及工具',i=>i.category==='weapon'],
-    ['other','more','其他',i=>!['weapon','armor','resource','food','seed'].includes(i.category)]
-];
 const format=n=>Number.isInteger(n)?String(n):n.toFixed(1);
 function element(tag,cls){const e=document.createElement(tag);if(cls)e.className=cls;return e;}
 function metric(target,key,symbol,label){
     const el=element('div','metric');el.title=label;el.append(icon(symbol));
     const value=element('output');value.dataset.stat=key;value.setAttribute('aria-label',label);el.append(value);target.append(el);return value;
 }
-export function bindCharacterPanel({art,game,equip,unequip}){
+export function bindCharacterPanel({art,game,equip,unequip,move,rename}){
     const stats=document.querySelector('#attribute-values'),resources=document.querySelector('#resource-values');
     const attrValues=new Map(attributes.map(([key,symbol,label])=>[key,metric(stats,key,symbol,label)]));
     attrValues.get('level').parentElement.dataset.pending='true';
@@ -40,77 +32,85 @@ export function bindCharacterPanel({art,game,equip,unequip}){
         const e=element('div','equipment-slot');e.dataset.slot=String(i);e.dataset.position=key;e.title=label;
         e.setAttribute('aria-label',label+'：空');e.append(icon(symbol));slotsRoot.append(e);return e;
     });
-    const filterRoot=document.querySelector('#item-filters'),grid=document.querySelector('#item-grid'),capacity=document.querySelector('#capacity');
-    let active='all',pack=null,signature='',drag=null;
-    // 只携带实例 ID，释放时重新校验最新权威快照，禁止错槽或过期物品。
+    const tabRoot=document.querySelector('#bag-tabs'),grid=document.querySelector('#item-grid'),capacity=document.querySelector('#capacity');
+    let active=0,pack=null,signature='',drag=null;
+    const AUTO_CELL=0xffffffff;
+    // 拖放只发送真实实例及目标包/格，业务层验证归属、容量和槽位。
     function clearDrag(){
         drag=null;
-        for(const e of slotElements)e.classList.remove('drop-target','drop-hover');
-        grid.classList.remove('drop-target','drop-hover');
+        for(const e of [...slotElements,...tabRoot.children,...grid.children])e.classList.remove('drop-target','drop-hover');
     }
-    const currentItem=()=>drag&&pack?.items.find(x=>String(x.id)===drag.id&&x.slot===drag.slot);
-    function beginDrag(event,item){
-        clearDrag();
-        drag={id:String(item.id),slot:item.slot};
-        event.dataTransfer.effectAllowed='move';
-        event.dataTransfer.setData('text/plain',drag.id);
-        if(item.slot===-2&&item.target_slot>=0)slotElements[item.target_slot]?.classList.add('drop-target');
-        if(item.slot>=0)grid.classList.add('drop-target');
-    }
+    const currentItem=()=>drag&&pack?.items.find(x=>String(x.id)===drag.id&&x.slot===drag.slot&&x.bag_index===drag.bag&&x.slot_index===drag.cell);
     function setSource(node,item){
         node.draggable=!!item;
-        node.ondragstart=item?event=>beginDrag(event,item):null;
+        node.ondragstart=item?event=>{
+            clearDrag();
+            drag={id:String(item.id),slot:item.slot,bag:item.bag_index,cell:item.slot_index};
+            event.dataTransfer.effectAllowed='move';
+            event.dataTransfer.setData('text/plain',drag.id);
+            if(item.slot<0&&item.target_slot>=0)slotElements[item.target_slot]?.classList.add('drop-target');
+        }:null;
         node.ondragend=clearDrag;
     }
-    function canWear(slot){
-        const item=currentItem();
-        return item&&item.slot===-2&&item.target_slot===slot;
-    }
-    slotElements.forEach((node,slot)=>{
+    function bindDrop(node,accept,drop){
         node.ondragover=event=>{
-            if(!canWear(slot))return;
+            if(!accept())return;
             event.preventDefault();event.dataTransfer.dropEffect='move';node.classList.add('drop-hover');
         };
         node.ondragleave=()=>node.classList.remove('drop-hover');
         node.ondrop=event=>{
-            if(!canWear(slot))return;
-            event.preventDefault();const id=currentItem().id;clearDrag();equip(id,slot);
+            if(!accept())return;
+            event.preventDefault();event.stopPropagation();
+            const item=currentItem();clearDrag();drop(item);
         };
-    });
-    grid.ondragover=event=>{
-        if(!(currentItem()?.slot>=0))return;
-        event.preventDefault();event.dataTransfer.dropEffect='move';grid.classList.add('drop-hover');
-    };
-    grid.ondragleave=event=>{if(!grid.contains(event.relatedTarget))grid.classList.remove('drop-hover');};
-    grid.ondrop=event=>{
-        const item=currentItem();if(!item||item.slot<0)return;
-        event.preventDefault();const slot=item.slot;clearDrag();unequip(slot);
-    };
+    }
+    slotElements.forEach((node,slot)=>bindDrop(node,()=>{
+        const item=currentItem();return !!item&&item.slot<0&&item.target_slot===slot;
+    },item=>equip(item.id,slot)));
+    function dropIntoBag(item,bag,cell){
+        if(item.slot>=0)unequip(item.slot,bag,cell);
+        else move(item.id,bag,cell);
+    }
     window.addEventListener('dragend',clearDrag);
     function drawItems(){
         if(!pack)return;
-        const items=pack.items.filter(i=>i.slot<0),filter=filters.find(f=>f[0]===active)[3];
-        const rows=items.filter(filter);
-        const scroll=grid.scrollTop;
-        grid.replaceChildren();
-        for(const item of rows){
-            const canEquip=item.slot===-2&&item.target_slot>=0;
-            const cell=element('div','item-cell');cell.dataset.itemId=String(item.id);cell.dataset.definitionId=item.definition_id;
-            cell.title=item.name+(canEquip?' · 拖到装备槽':'')+' ×'+item.quantity;
-            cell.setAttribute('aria-label',cell.title);cell.append(itemIcon(item));
-            const count=element('span','item-count');count.textContent='×'+item.quantity;cell.append(count);
-            if(canEquip)setSource(cell,item);
+        const rows=new Map(pack.items.filter(i=>i.slot<0&&i.bag_index===active).map(i=>[i.slot_index,i]));
+        const scroll=grid.scrollTop;grid.replaceChildren();
+        for(let i=0;i<pack.bag_slots;++i){
+            const item=rows.get(i),cell=element('div','item-cell'+(item?'':' empty'));
+            cell.dataset.cell=String(i);
+            if(item){
+                cell.dataset.itemId=String(item.id);cell.dataset.definitionId=item.definition_id;
+                cell.title=item.name+' ×'+item.quantity;
+                cell.setAttribute('aria-label',cell.title);cell.append(itemIcon(item));
+                const count=element('span','item-count');count.textContent='×'+item.quantity;cell.append(count);
+                setSource(cell,item);
+            }else cell.setAttribute('aria-label','空格 '+(i+1));
+            bindDrop(cell,()=>!!currentItem(),row=>dropIntoBag(row,active,i));
             grid.append(cell);
         }
-        const total=active==='all'?pack.bag_slots+pack.tool_slots:Math.max(10,Math.ceil(rows.length/5)*5);
-        for(let i=rows.length;i<total;++i){const cell=element('div','item-cell empty');cell.setAttribute('aria-hidden','true');grid.append(cell);}
+        capacity.textContent=rows.size+' / '+pack.bag_slots;
+        capacity.title='当前背包 '+rows.size+'/'+pack.bag_slots+' · 全部背包 '+pack.bag_used+'/'+(pack.bag_count*pack.bag_slots)+' · '+pack.bag_weight_g+'/'+pack.bag_max_weight_g+' g';
+        grid.title=capacity.title;
         grid.scrollTop=scroll;
     }
-    for(const [id,symbol,label] of filters){
-        const button=element('button','filter-button');button.type='button';button.dataset.filter=id;button.title=label;
-        button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(id===active));button.append(icon(symbol));
-        button.onclick=()=>{active=id;for(const b of filterRoot.children)b.setAttribute('aria-pressed',String(b.dataset.filter===id));grid.scrollTop=0;drawItems();};
-        filterRoot.append(button);
+    function selectBag(i){
+        active=i;clearDrag();
+        for(const b of tabRoot.querySelectorAll('[data-bag]'))b.setAttribute('aria-pressed',String(Number(b.dataset.bag)===active));
+        grid.scrollTop=0;drawItems();
+    }
+    function drawTabs(){
+        tabRoot.replaceChildren();
+        pack.bag_names.forEach((name,i)=>{
+            const button=element('button','bag-tab');button.type='button';button.dataset.bag=String(i);button.title=name+' · 拖入物品';
+            button.setAttribute('aria-pressed',String(i===active));button.textContent=name;
+            button.onclick=()=>selectBag(i);
+            bindDrop(button,()=>!!currentItem(),item=>dropIntoBag(item,i,AUTO_CELL));
+            tabRoot.append(button);
+        });
+        const edit=element('button','bag-rename');edit.type='button';edit.textContent='✎';edit.title='重命名当前背包';edit.setAttribute('aria-label',edit.title);
+        edit.onclick=()=>{const name=prompt('背包名称',pack.bag_names[active]);if(name!==null&&name.trim())rename(active,name.trim());};
+        tabRoot.append(edit);
     }
     function updateAttributes(){
         const a=game.attributes();
@@ -121,11 +121,11 @@ export function bindCharacterPanel({art,game,equip,unequip}){
         resourceValues.get('gold').textContent=String(next.gold);
         resourceValues.get('bag-health').textContent=format(state.player.hp);
         for(const key of ['berries','seeds','friendship'])resourceValues.get(key).textContent=String(key==='seeds'?state.shop.seeds:state[key]);
-        const nextSignature=next.items.map(i=>i.id+':'+i.slot+':'+i.definition_id+':'+i.quantity).join('|')+'#'+next.bag_slots+':'+next.tool_slots;
+        const nextSignature=JSON.stringify(next.bag_names)+'#'+next.bag_slots+'#'+next.items.map(i=>[i.id,i.slot,i.bag_index,i.slot_index,i.definition_id,i.quantity].join(':')).join('|');
+        const namesChanged=!pack||JSON.stringify(pack.bag_names)!==JSON.stringify(next.bag_names);
         pack=next;
-        capacity.textContent=(next.bag_used+next.tool_used)+' / '+(next.bag_slots+next.tool_slots);
-        capacity.title='背包 '+next.bag_used+'/'+next.bag_slots+' · 工具袋 '+next.tool_used+'/'+next.tool_slots+' · '+next.bag_weight_g+'/'+next.bag_max_weight_g+' g';
-        grid.title=capacity.title;
+        if(active>=pack.bag_count)active=0;
+        if(namesChanged)drawTabs();
         if(signature===nextSignature)return;
         clearDrag();signature=nextSignature;
         slots.forEach(([key,symbol,label],i)=>{

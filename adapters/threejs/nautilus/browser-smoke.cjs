@@ -154,10 +154,10 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         assert.equal(visibleIcons.length,18);
         assert.ok(visibleIcons.every(x=>x.icon&&x.icon!=='resource'&&x.width>0&&x.height>0),'every supported item has its own nonempty icon');
         // 真正鼠标拖放：不允许错槽、点击不换装、拖回背包后恢复槽位轮廓。
-        await page.locator('[data-position="head"]').dragTo(page.locator('#item-grid'));
+        await page.locator('[data-position="head"]').dragTo(page.locator('#item-grid .item-cell.empty').first());
         await page.waitForFunction(()=>!document.querySelector('[data-position="head"]').dataset.definitionId);
         assert.equal(await page.locator('[data-position="head"] svg').getAttribute('data-icon'),'slot_head');
-        await page.locator('#item-filters [data-filter="armor"]').click();
+        await page.locator('#bag-tabs [data-bag="0"]').click();
         const helmet=page.locator('#item-grid [data-definition-id="nautilus_helmet"]');
         await helmet.click();
         assert.equal(await page.locator('[data-position="head"] svg').getAttribute('data-icon'),'slot_head');
@@ -166,7 +166,17 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await helmet.dragTo(page.locator('[data-position="head"]'));
         await page.waitForFunction(()=>document.querySelector('[data-position="head"]').dataset.definitionId==='nautilus_helmet');
         assert.equal(await page.locator('[data-position="head"] svg').getAttribute('data-icon'),'gear_helmet');
-        await page.locator('#item-filters [data-filter="all"]').click();
+        // 移动材料到第三包，再精确放到指定格号；返回首包继续原回归。
+        await page.locator('#item-grid [data-definition-id="nautilus_wood"]').dragTo(page.locator('#bag-tabs [data-bag="2"]'));
+        await page.locator('#bag-tabs [data-bag="2"]').click();
+        const wood=page.locator('#item-grid [data-definition-id="nautilus_wood"]');
+        await wood.dragTo(page.locator('#item-grid [data-cell="4"]'));
+        assert.equal(await wood.getAttribute('data-cell'),'4');
+        page.once('dialog',dialog=>dialog.accept('材料'));
+        await page.locator('.bag-rename').click();
+        await page.waitForFunction(()=>document.querySelector('[data-bag="2"]').textContent==='材料');
+        await wood.dragTo(page.locator('#bag-tabs [data-bag="0"]'));
+        await page.locator('#bag-tabs [data-bag="0"]').click();
         assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_tool"]').count(),0);
         await page.keyboard.press('b');
         assert.equal(await page.locator('#inventory-panel').isVisible(),false);
@@ -223,7 +233,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         assert.equal(await page.locator('#buyTool').isDisabled(),true);
         await page.waitForFunction(()=>document.querySelector('#shop-info').textContent.includes('金币 21'));
         await page.keyboard.press('b');
-        await page.locator('#item-filters [data-filter="weapon"]').click();
+        await page.locator('#bag-tabs [data-bag="0"]').click();
         await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').dragTo(page.locator('[data-position="main_hand"]'));
         await page.waitForFunction(()=>document.querySelector('[data-stat="attack"]').textContent==='9'&&document.querySelector('[data-position="main_hand"]').dataset.definitionId==='nautilus_steel_tool');
         assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').count(),0);

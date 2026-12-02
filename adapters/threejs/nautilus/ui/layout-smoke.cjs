@@ -18,7 +18,7 @@ module.exports=async function checkLayout(page){
             const grid=document.querySelector('#item-grid'),cells=[...grid.children].slice(0,11).map(e=>e.getBoundingClientRect().toJSON());
             return {metrics:metricRows,attributeWidth:attributeRoot.getBoundingClientRect().width,portrait:rect('#portrait'),
                 resourceCount:document.querySelectorAll('#resource-values .metric').length,
-                filters:[...document.querySelectorAll('#item-filters button')].map(e=>e.dataset.filter),
+                bags:[...document.querySelectorAll('#bag-tabs [data-bag]')].map(e=>e.dataset.bag),
                 gridHeight:grid.clientHeight,gridScroll:grid.scrollHeight,cells,
                 active:document.querySelector('#hud').dataset.activePanel,width:innerWidth,height:innerHeight,
                 overflow:document.documentElement.scrollWidth>innerWidth,stats:rect('#stats'),bag:rect('#inventory-panel'),home:rect('#home-panel'),
@@ -49,7 +49,7 @@ module.exports=async function checkLayout(page){
         if(p)assert.ok(inside(p)&&separate(p,result.stats)&&result.closeHit,label+' panel bounds, no overlap, close reachable');
         if(active==='inventory'){
             assert.equal(result.resourceCount,5,label+' resource strip');
-            assert.deepEqual(result.filters,['all','armor','resource','food','weapon','other'],label+' filter order');
+            assert.deepEqual(result.bags,['0','1','2'],label+' three unrestricted bags');
             const c=result.cells;
             assert.equal(c.length,11,label+' item cells');
             for(let i=1;i<5;i++)assert.ok(Math.abs(c[i].top-c[0].top)<1&&c[i].left>c[i-1].left,label+' five columns');

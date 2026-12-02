@@ -35,7 +35,10 @@ func _ready()->void:
 	hud.intro.continue_requested.connect(continue_game)
 	hud.action_requested.connect(func(action):pending.append(action))
 	hud.bag.equip_requested.connect(func(id,slot):change_equipment(game.equip_item(id,slot)))
-	hud.bag.unequip_requested.connect(func(slot):change_equipment(game.unequip_slot(slot)))
+	hud.bag.unequip_requested.connect(func(slot,bag,cell):change_equipment(game.unequip_slot(slot,bag,cell)))
+	hud.bag.move_requested.connect(func(id,bag,cell):change_equipment(game.move_item(id,bag,cell)))
+	hud.bag.rename_requested.connect(func(bag,name_text):change_equipment(game.rename_bag(bag,name_text)))
+	hud.bag.rename_started.connect(release_input)
 	hud.travel_requested.connect(travel)
 	hud.show_start(FileAccess.file_exists(save_path))
 
@@ -130,6 +133,11 @@ func _input(event:InputEvent)->void:
 			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey:
+		if hud.bag.rename_edit.has_focus():
+			if event.physical_keycode==KEY_ESCAPE and event.pressed:
+				hud.bag.cancel_rename()
+				get_viewport().set_input_as_handled()
+			return
 		if event.physical_keycode==KEY_ESCAPE and event.pressed and not event.echo:
 			if not capture:hud.panel.hide()
 			release_mouse()
@@ -188,7 +196,7 @@ func _physics_process(delta:float)->void:
 
 func change_equipment(result:int)->void:
 	if result!=0:
-		hud.notice("装备操作失败：%d"%result)
+		hud.notice("背包操作失败：%d"%result)
 		return
 	refresh(false)
 	save_game()

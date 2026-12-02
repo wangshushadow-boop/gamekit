@@ -68,7 +68,7 @@
     background:linear-gradient(150deg,#fff6e8,#fff2de);
 }
 .inventory-body>*{flex-shrink:0}
-.resource-values,.item-filters{
+.resource-values,.bag-tabs{
     display:flex;align-items:center;justify-content:space-between;gap:4px;
     background:linear-gradient(#fff9ed,#fff2de);border:1px solid #f1e5d1;
     border-radius:clamp(12px,1.6vmin,20px);padding:clamp(5px,.8vmin,9px);
@@ -80,12 +80,12 @@
 .resource-values .metric{justify-content:center;gap:4px;overflow:hidden}
 .resource-values .metric .ui-icon{width:1.45em;height:1.45em}
 .resource-values .metric output{font-size:.95em;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.filter-button{
-    border:0;box-shadow:none;background:transparent;border-radius:10px;
-    min-width:0;flex:1;padding:clamp(5px,1vmin,10px) 2px;display:grid;place-items:center;
-}
-.filter-button .ui-icon{width:1.6em;height:1.6em}
-.filter-button[aria-pressed="true"]{background:linear-gradient(#d8e6b2,#c4d79b)}
+.bag-tabs{overflow-x:auto;min-width:0}
+.bag-tab,.bag-rename{border:0;box-shadow:none;background:transparent;border-radius:10px;min-width:0;padding:clamp(5px,1vmin,10px) 4px;color:var(--green);font:inherit}
+.bag-tab{flex:1 0 65px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bag-tab[aria-pressed="true"]{background:linear-gradient(#d8e6b2,#c4d79b)}
+.bag-rename{flex:none;width:28px}
+.item-cell.drop-hover,.bag-tab.drop-hover{outline:2px solid #407e4b;outline-offset:-2px;background-color:#d7e7b6}
 .equipment-slots{
     display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.55fr) minmax(0,1fr);
     grid-template-rows:repeat(4,minmax(0,1fr));gap:clamp(5px,.85vmin,9px);align-items:center;
