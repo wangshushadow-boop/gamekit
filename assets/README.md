@@ -14,3 +14,7 @@ catalog.yaml 是资源来源清单（并非游戏业务 YAML），记录作者�
 COZY FARM 需要合法购买；本次不购买、不下载。Low Poly Farm 禁止独立资产再分发，不进入公开仓库或静态发布包。其余未接入包待真实玩法需要再补。没有使用付费额外版或 Source 专用 shader。
 
 引擎间资源导入尚未完成实际验收。旧 manifest.example.yaml 仅是规划示例，不是运行时清单。
+
+## KayKit 独立人形动作库（01）
+
+选用 KayKit Character Animations Free 1.1，作者 Kay Lousberg，CC0-1.0，官方来源 https://kaylousberg.itch.io/kaykit-character-animations 。六个 Rig_Medium GLB 来自 NoLimitNexus/game-models 的固定提交 d188ebf93ceb3c4b95ba9bc6b1856cd1fd34915d；授权文件 licenses/kaykit-character-animations.txt。只引用作者原版 CC0 动作组，不引用该仓库自制 Ours 动作。原始文件由现有 prepare_assets.py 校验并手动准备。玩家动画引用在 presentation.yaml 中，构建时合并同骨骼轨道为 player-animated.glb；不提交派生资源，不增加运行时下载。

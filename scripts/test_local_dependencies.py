@@ -9,9 +9,32 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import prepare_assets as art
+from merge_animations import pack_glb, unpack_glb, merge_animations
 
 
 class LocalArtTest(unittest.TestCase):
+    def test_merge_animation(self):
+        base = {"asset": {"version": "2.0"}, "nodes": [{"name": "root"}],
+                "buffers": [{}], "bufferViews": [], "accessors": []}
+        source = {"asset": {"version": "2.0"}, "nodes": [{"name": "unused"}, {"name": "root"}],
+                  "buffers": [{}],
+                  "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 8},
+                                  {"buffer": 0, "byteOffset": 8, "byteLength": 24}],
+                  "accessors": [{"bufferView": 0, "componentType": 5126, "count": 2, "type": "SCALAR"},
+                                {"bufferView": 1, "componentType": 5126, "count": 2, "type": "VEC3"}],
+                  "animations": [{"name": "Dodge_Forward", "channels": [{"sampler": 0, "target": {"node": 1, "path": "translation"}}],
+                                  "samplers": [{"input": 0, "output": 1, "interpolation": "LINEAR"}]}]}
+        a = pack_glb(base, bytearray())
+        raw = bytearray(struct.pack("<8f", 0, 1, 0, 0, 0, 0, 0, 1))
+        b = pack_glb(source, raw)
+        merged = merge_animations(a, [(b, ["Dodge_Forward"])])
+        doc, data = unpack_glb(merged)
+        self.assertEqual(doc["animations"][0]["channels"][0]["target"]["node"], 0)
+        self.assertEqual(data, raw)
+        self.assertEqual(merged, merge_animations(a, [(b, ["Dodge_Forward"])]))
+        with self.assertRaises(ValueError):
+            merge_animations(a, [(b, ["missing"])])
+
     def test_missing_and_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

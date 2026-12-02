@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 import sys
-from prepare_assets import CATALOG, PRESENTATION, resolve_models, runtime_manifest, valid
+from prepare_assets import CATALOG, PRESENTATION, resolve_models, runtime_manifest, valid, source_models, prepared_name, prepared_bytes
 
 SITE = Path(__file__).resolve().parents[1] / "build/web/site"
 
@@ -28,9 +28,17 @@ def check_site():
         print("资源清单检查失败：" + str(error), file=sys.stderr)
         models = []
         missing.append("nautilus/art/catalog.json")
-    for item in models:
-        if not valid(SITE / "nautilus/art" / item["file"], item):
+    art = SITE / "nautilus/art"
+    for item in source_models(models):
+        if not valid(art / item["file"], item):
             missing.append("nautilus/art/" + item["file"])
+    for model in models:
+        if model.get("animation_sources"):
+            try:
+                if (art / prepared_name(model)).read_bytes() != prepared_bytes(model, art):
+                    missing.append("nautilus/art/" + prepared_name(model))
+            except (OSError, ValueError, KeyError, TypeError, IndexError):
+                missing.append("nautilus/art/" + prepared_name(model))
     if missing:
         print("本地网页产物缺失或损坏：" + ", ".join(missing), file=sys.stderr)
         print("请在仓库根目录手动执行：\n  ./scripts/setup.sh --web\n  ./scripts/build.sh web", file=sys.stderr)

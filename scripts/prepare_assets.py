@@ -10,6 +10,7 @@ import shutil
 import struct
 import sys
 from urllib.parse import quote
+from merge_animations import merge_animations
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSET_ROOT = ROOT / "assets"
@@ -58,7 +59,7 @@ def resolve_models(catalog_path, presentation_path):
     models = []
     for role, binding in presentation["bindings"].items():
         required = {"asset_id", "height_m", "rotation_rad"}
-        if not role or not required <= set(binding) or set(binding) - required - {"rig"}:
+        if not role or not required <= set(binding) or set(binding) - required - {"rig", "animations"}:
             raise ValueError("非法表现绑定：" + role)
         asset_id = binding["asset_id"]
         if asset_id not in by_id:
@@ -88,6 +89,20 @@ def resolve_models(catalog_path, presentation_path):
                 if not isinstance(values, list) or len(values) != 3 or any(type(v) not in (int, float) or not math.isfinite(v) for v in values):
                     raise ValueError("非法握持变换：" + role)
             row["rig"] = rig
+        if "animations" in binding:
+            clips = binding["animations"]
+            if "rig" not in binding or not isinstance(clips, dict) or not clips:
+                raise ValueError("动作库必须绑定有骨骼的角色：" + role)
+            row["animation_sources"] = []
+            names = set()
+            for aid, wanted in clips.items():
+                source = by_id.get(aid)
+                if (not source or source["category"] != "animations" or source["license"] != "CC0-1.0"
+                        or not isinstance(wanted, list) or not wanted or any(not isinstance(n, str) or not n for n in wanted)
+                        or len(set(wanted)) != len(wanted) or names.intersection(wanted)):
+                    raise ValueError("非法动画资源：" + str(aid))
+                names.update(wanted)
+                row["animation_sources"].append(dict(source, clips=wanted))
         models.append(row)
     if not models:
         raise ValueError("没有游戏资源引用")
@@ -119,8 +134,35 @@ def download_commands(items):
     return "\n".join(commands)
 
 
+def source_models(models):
+    """列出实际引用的原始资源，同样执行固定哈希验证。"""
+    seen = set()
+    for model in models:
+        for item in [model, *model.get("animation_sources", [])]:
+            if item["source_path"] not in seen:
+                seen.add(item["source_path"])
+                yield item
+
+
+def prepared_name(model):
+    return Path(model["file"]).stem + "-animated.glb"
+
+
+def prepared_bytes(model, output):
+    return merge_animations((output / model["file"]).read_bytes(),
+                            [((output / a["file"]).read_bytes(), a["clips"])
+                             for a in model["animation_sources"]])
+
+
 def runtime_manifest(models):
-    return {"schema_version": 1, "models": models}
+    rows = []
+    for model in models:
+        row = dict(model)
+        if row.get("animation_sources"):
+            row["source_file"] = row["file"]
+            row["file"] = prepared_name(row)
+        rows.append(row)
+    return {"schema_version": 1, "models": rows}
 
 
 def main():
@@ -135,7 +177,7 @@ def main():
         models = resolve_models(CATALOG, args.presentation)
         output = args.output.resolve()
         ready, missing = [], []
-        for item in models:
+        for item in source_models(models):
             canonical = ASSET_ROOT / item["source_path"]
             cached = CACHE / (item["blob_sha"] + ".glb")
             published = output / item["file"]
@@ -162,11 +204,14 @@ def main():
                     shutil.copyfile(source, canonical)
                 if canonical.resolve() != target.resolve():
                     shutil.copyfile(canonical, target)
+            for model in models:
+                if model.get("animation_sources"):
+                    (output / prepared_name(model)).write_bytes(prepared_bytes(model, output))
             (output / "catalog.json").write_text(json.dumps(runtime_manifest(models), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             shutil.copyfile(CATALOG.with_name("README.md"), output / "CREDITS.md")
         print(f"本地美术资源校验通过：{len(models)} 个绑定")
         return 0
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, IndexError, struct.error) as error:
         print("资源配置错误：" + str(error), file=sys.stderr)
         return 1
 

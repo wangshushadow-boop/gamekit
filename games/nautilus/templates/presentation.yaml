@@ -1,5 +1,6 @@
 # 游戏表现引用：键为游戏语义对象，asset_id 为根资源库 ID。
 # height_m：目标模型高度（米，正数）；rotation_rad：绕 Y 轴修正（弧度）。
+# animations：资源 ID 到精确动作名称列表，构建时将同骨骼动作合入角色 GLB。
 # rig：骨骼根节点、主手挂点、清空手部挂点和内置道具；grip_offset_m/rotation_rad 是挂点局部米制偏移与弧度。
 {
   "schema_version": 1,
@@ -66,6 +67,53 @@
           0,
           0,
           0
+        ]
+      },
+      "animations": {
+        "animations.kaykit_medium_general": [
+          "Idle_A",
+          "Idle_B",
+          "Hit_A",
+          "Hit_B",
+          "Death_A",
+          "Interact",
+          "PickUp",
+          "Use_Item"
+        ],
+        "animations.kaykit_medium_movementbasic": [
+          "Walking_A",
+          "Running_A",
+          "Jump_Full_Short",
+          "Jump_Start",
+          "Jump_Idle",
+          "Jump_Land"
+        ],
+        "animations.kaykit_medium_movementadvanced": [
+          "Crouching",
+          "Sneaking",
+          "Walking_Backwards",
+          "Dodge_Forward"
+        ],
+        "animations.kaykit_medium_combatmelee": [
+          "Melee_1H_Attack_Chop",
+          "Melee_1H_Attack_Slice_Diagonal",
+          "Melee_1H_Attack_Stab",
+          "Melee_Blocking"
+        ],
+        "animations.kaykit_medium_combatranged": [
+          "Ranged_Bow_Idle",
+          "Ranged_Bow_Draw",
+          "Ranged_Bow_Release"
+        ],
+        "animations.kaykit_medium_tools": [
+          "Chopping",
+          "Pickaxing",
+          "Digging",
+          "Hammering",
+          "Sawing",
+          "Fishing_Idle",
+          "Fishing_Cast",
+          "Working_A"
         ]
       }
     },
