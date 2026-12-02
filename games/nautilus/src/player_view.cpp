@@ -44,6 +44,8 @@ PlayerInventoryView Game::player_inventory() const{
     auto append=[&](uint64_t id,std::string_view definition,uint32_t quantity,int32_t slot){
         const auto d=checked(inventory_.get_definition(definition));
         nautilus_player_item row{};row.id=id;row.quantity=quantity;row.slot=slot;
+        const int gear=gear_index(definition);
+        row.target_slot=gear<0?-1:static_cast<int32_t>(gear_slots_[gear]);
         copy_text(row.definition_id,d.id);copy_text(row.name,d.name);copy_text(row.category,d.category);
         view.items.push_back(row);
     };

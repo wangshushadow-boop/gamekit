@@ -99,6 +99,8 @@ typedef struct nautilus_player_item {
     uint32_t quantity;
     int32_t slot; /* 负数表示背包，非负数为装备槽 */
     char definition_id[64],name[64],category[32]; /* UTF-8，NUL 结尾 */
+    int32_t target_slot; /* 可装备的目标槽，-1 表示不可穿戴 */
+    uint32_t reserved;
 } nautilus_player_item;
 typedef struct nautilus_player_inventory_state {
     uint64_t gold,bag_weight_g,bag_max_weight_g,tool_weight_g,tool_max_weight_g;
@@ -112,7 +114,8 @@ NAUTILUS_API nautilus_error nautilus_get_player_inventory(const nautilus_context
 /* 客户端注册同步空间查询；NULL 恢复原生参考实现。注册不写入存档。 */
 NAUTILUS_API nautilus_error nautilus_set_spatial_query(nautilus_context*,gamekit_segment_query provider,void* user);
 /* 实例 ID 来自背包快照；卸下后回到装备袋。 */
-NAUTILUS_API nautilus_error nautilus_equip_item(nautilus_context*,uint64_t item_id);
+/* target_slot 为用户拖放的目标槽；-1 为按定义自动选择（非 UI 命令）。 */
+NAUTILUS_API nautilus_error nautilus_equip_item(nautilus_context*,uint64_t item_id,int32_t target_slot);
 NAUTILUS_API nautilus_error nautilus_unequip_slot(nautilus_context*,uint32_t slot);
 NAUTILUS_API void nautilus_destroy(nautilus_context* context);
 /* 连续输入 walk/steer ∈ {-1,0,1}，单次动作按提交顺序排队。 */

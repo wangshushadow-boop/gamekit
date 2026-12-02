@@ -172,3 +172,10 @@ button.item-cell:hover{border-color:#6c9d62;background:#e6eccf}
     .planet-dialog p{margin:4px 0}
     .star-actions button{padding:5px 8px;font-size:12px}
 }
+
+/* 装备槽空时只显示方框；有效拖放目标高亮，物品由真实快照更新。 */
+.equipment-slot:not(.equipped){background:linear-gradient(#fcf0dc,#f4e7cf)}
+.equipment-slot.equipped .ui-icon{color:#326341}
+.equipment-slot[draggable="true"],.item-cell[draggable="true"]{cursor:grab;user-select:none}
+.equipment-slot.drop-target,.item-grid.drop-target{outline:1px dashed #609663;outline-offset:-2px}
+.equipment-slot.drop-hover,.item-grid.drop-hover{outline:2px solid #407e4b;outline-offset:-2px;background-color:#d7e7b6}

@@ -146,6 +146,19 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         assert.equal(await page.locator('#equipment-preview').getAttribute('data-rendered'),'true');
         assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_tool');
         assert.equal(await page.locator('.equipment-slot.equipped').count(),7);
+        // 真正鼠标拖放：不允许错槽、点击不换装、拖回背包后槽位无任何图标。
+        await page.locator('[data-position="head"]').dragTo(page.locator('#item-grid'));
+        await page.waitForFunction(()=>!document.querySelector('[data-position="head"]').dataset.definitionId);
+        assert.equal(await page.locator('[data-position="head"] svg').count(),0);
+        await page.locator('#item-filters [data-filter="armor"]').click();
+        const helmet=page.locator('#item-grid [data-definition-id="nautilus_helmet"]');
+        await helmet.click();
+        assert.equal(await page.locator('[data-position="head"] svg').count(),0);
+        await helmet.dragTo(page.locator('[data-position="main_hand"]'));
+        assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_tool');
+        await helmet.dragTo(page.locator('[data-position="head"]'));
+        await page.waitForFunction(()=>document.querySelector('[data-position="head"]').dataset.definitionId==='nautilus_helmet');
+        await page.locator('#item-filters [data-filter="all"]').click();
         assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_tool"]').count(),0);
         await page.keyboard.press('b');
         assert.equal(await page.locator('#inventory-panel').isVisible(),false);
@@ -203,13 +216,13 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>document.querySelector('#shop-info').textContent.includes('金币 21'));
         await page.keyboard.press('b');
         await page.locator('#item-filters [data-filter="weapon"]').click();
-        await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').click();
+        await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').dragTo(page.locator('[data-position="main_hand"]'));
         await page.waitForFunction(()=>document.querySelector('[data-stat="attack"]').textContent==='9'&&document.querySelector('[data-position="main_hand"]').dataset.definitionId==='nautilus_steel_tool');
         assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').count(),0);
         assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_tool"]').count(),1);
-        await page.locator('#item-grid [data-definition-id="nautilus_tool"]').click();
+        await page.locator('#item-grid [data-definition-id="nautilus_tool"]').dragTo(page.locator('[data-position="main_hand"]'));
         await page.waitForFunction(()=>document.querySelector('[data-stat="attack"]').textContent==='5');
-        await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').click();
+        await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').dragTo(page.locator('[data-position="main_hand"]'));
         await page.waitForFunction(()=>document.querySelector('[data-stat="attack"]').textContent==='9');
         await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('gear_equipped: 2018'));
         await page.keyboard.press('b');

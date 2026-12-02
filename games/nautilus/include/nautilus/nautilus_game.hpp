@@ -51,7 +51,7 @@ public:
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
     void grant_starter_items();
-    nautilus_error equip_item(uint64_t item_id);
+    nautilus_error equip_item(uint64_t item_id,int32_t target_slot=-1);
     nautilus_error unequip_slot(uint32_t slot);
     Game(const Game&)=delete;
     Game& operator=(const Game&)=delete;

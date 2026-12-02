@@ -169,13 +169,16 @@ uint32_t Game::owned_gear_mask() const{
     }
     return mask;
 }
-nautilus_error Game::equip_item(uint64_t item_id){
+nautilus_error Game::equip_item(uint64_t item_id,int32_t target_slot){
+    if(target_slot < -1 || target_slot >= NAUTILUS_SLOT_COUNT)return NAUTILUS_INVALID_ARGUMENT;
     if(!item_id||swing_>0)return NAUTILUS_DENIED;
     const auto pack=value(inventory_.get_snapshot(tool_bag_));
     for(const auto& row:pack.items)if(row.id==item_id){
         const int gear=gear_index(row.definition_id);
         if(gear<0)return NAUTILUS_INVALID_ARGUMENT;
         const auto slot=gear_slots_[gear];const auto index=static_cast<size_t>(slot);
+        // 拖错槽位不得自动穿到另一个槽，也不得修改背包和属性。
+        if(target_slot>=0&&static_cast<int32_t>(slot)!=target_slot)return NAUTILUS_DENIED;
         const auto result=worn_[index]?equipment_.swap(actors_[0].id,slot,item_id):equipment_.equip(actors_[0].id,slot,item_id);
         if(result!=eq::EquipmentError::none)return NAUTILUS_DENIED;
         worn_[index]=static_cast<uint32_t>(gear)+1;

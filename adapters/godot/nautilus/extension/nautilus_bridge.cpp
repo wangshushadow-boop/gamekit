@@ -24,7 +24,7 @@ protected:
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
-        ClassDB::bind_method(D_METHOD("equip_item","id"), &NautilusBridge::equip_item);
+        ClassDB::bind_method(D_METHOD("equip_item","id","target_slot"), &NautilusBridge::equip_item, DEFVAL(-1));
         ClassDB::bind_method(D_METHOD("unequip_slot","slot"), &NautilusBridge::unequip_slot);
         ClassDB::bind_method(D_METHOD("advance","elapsed_ms"), &NautilusBridge::advance);
         ClassDB::bind_method(D_METHOD("pause_input"), &NautilusBridge::pause_input);
@@ -45,7 +45,7 @@ public:
         const auto result=nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,planet_id,style,starter_kit?1u:0u,&ctx);
         return result==NAUTILUS_OK?nautilus_set_spatial_query(ctx,gamekit::godot_adapter::segment_query,nullptr):result;
     }
-    int equip_item(int64_t id){return id>0?nautilus_equip_item(ctx,uint64_t(id)):NAUTILUS_INVALID_ARGUMENT;}
+    int equip_item(int64_t id,int target_slot){return id>0?nautilus_equip_item(ctx,uint64_t(id),target_slot):NAUTILUS_INVALID_ARGUMENT;}
     int unequip_slot(int slot){return slot>=0?nautilus_unequip_slot(ctx,uint32_t(slot)):NAUTILUS_INVALID_ARGUMENT;}
     int submit(int walk,int steer,int flags,int action) {
         return nautilus_submit_input(ctx,walk,steer,flags,action);
@@ -129,7 +129,7 @@ public:
         d["gold"]=int64_t(s.gold); d["used"]=s.bag_used; d["slots"]=s.bag_slots; d["tool_slots"]=s.tool_slots;
         d["weight"]=int64_t(s.bag_weight_g); d["max_weight"]=int64_t(s.bag_max_weight_g);
         for(const auto& x:rows) { Dictionary row; row["id"]=int64_t(x.id); row["name"]=String::utf8(x.name);
-            row["quantity"]=x.quantity; row["slot"]=x.slot; row["category"]=String::utf8(x.category);
+            row["quantity"]=x.quantity; row["slot"]=x.slot; row["target_slot"]=x.target_slot; row["category"]=String::utf8(x.category);
             row["definition"]=String::utf8(x.definition_id); items.append(row); }
         d["items"]=items; return d;
     }

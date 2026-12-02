@@ -94,7 +94,11 @@ int main(int argc,char** argv){
     CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0&&inventory.item_count==2&&inventory.tool_used==1&&inventory.gold==5);
     CHECK(rows[0].slot==NAUTILUS_TOOL_BAG_ITEM&&strcmp(rows[0].definition_id,"nautilus_steel_tool")==0);
     const uint64_t steel_tool=rows[0].id,old_tool=rows[1].id;
-    CHECK(nautilus_submit_input(ctx,0,0,0,NAUTILUS_EQUIP_TOOL)==0&&nautilus_update(ctx,20,&steps)==0);
+    CHECK(rows[0].target_slot==NAUTILUS_SLOT_MAIN_HAND);
+    CHECK(nautilus_equip_item(ctx,steel_tool,NAUTILUS_SLOT_HEAD)==NAUTILUS_DENIED);
+    CHECK(nautilus_get_player_attributes(ctx,&attributes)==0&&attributes.attack==5);
+    CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0&&rows[0].id==steel_tool&&rows[0].slot==NAUTILUS_TOOL_BAG_ITEM);
+    CHECK(nautilus_equip_item(ctx,steel_tool,NAUTILUS_SLOT_MAIN_HAND)==0);
     CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0&&inventory.item_count==2&&inventory.tool_used==1);
     CHECK(rows[0].id==old_tool&&rows[0].slot==NAUTILUS_TOOL_BAG_ITEM);
     CHECK(rows[1].id==steel_tool&&rows[1].slot==NAUTILUS_SLOT_MAIN_HAND);

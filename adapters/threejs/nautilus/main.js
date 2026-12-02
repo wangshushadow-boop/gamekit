@@ -93,7 +93,7 @@ async function start(){
         try{fn();state=game.snapshot();store();character.updateAttributes();character.updateInventory(state);}
         catch(e){warning='装备操作失败 · '+e.message;}
     }
-    const character=bindCharacterPanel({art,game,equip:id=>changeEquipment(()=>game.equipItem(id)),unequip:slot=>changeEquipment(()=>game.unequipSlot(slot))});
+    const character=bindCharacterPanel({art,game,equip:(id,slot)=>changeEquipment(()=>game.equipItem(id,slot)),unequip:slot=>changeEquipment(()=>game.unequipSlot(slot))});
     character.updateAttributes();stats.hidden=false;hud.dataset.ready='true';
     function showStar(id){
         mouse?.release();clearInput();layout.close();starMap.open(id);

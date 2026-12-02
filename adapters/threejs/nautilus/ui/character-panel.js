@@ -37,11 +37,56 @@ export function bindCharacterPanel({art,game,equip,unequip}){
     const preview=createCharacterPreview(art,portrait,figure);
     const slotsRoot=document.querySelector('#equipment-slots');
     const slotElements=slots.map(([key,symbol,label],i)=>{
-        const e=element('button','equipment-slot');e.type='button';e.disabled=true;e.onclick=()=>unequip(i);e.dataset.slot=String(i);e.dataset.position=key;e.title=label;
-        e.setAttribute('aria-label',label+'：空');e.append(icon(symbol));slotsRoot.append(e);return e;
+        const e=element('div','equipment-slot');e.dataset.slot=String(i);e.dataset.position=key;e.title=label;
+        e.setAttribute('aria-label',label+'：空');slotsRoot.append(e);return e;
     });
     const filterRoot=document.querySelector('#item-filters'),grid=document.querySelector('#item-grid'),capacity=document.querySelector('#capacity');
-    let active='all',pack=null,signature='';
+    let active='all',pack=null,signature='',drag=null;
+    // 只携带实例 ID，释放时重新校验最新权威快照，禁止错槽或过期物品。
+    function clearDrag(){
+        drag=null;
+        for(const e of slotElements)e.classList.remove('drop-target','drop-hover');
+        grid.classList.remove('drop-target','drop-hover');
+    }
+    const currentItem=()=>drag&&pack?.items.find(x=>String(x.id)===drag.id&&x.slot===drag.slot);
+    function beginDrag(event,item){
+        clearDrag();
+        drag={id:String(item.id),slot:item.slot};
+        event.dataTransfer.effectAllowed='move';
+        event.dataTransfer.setData('text/plain',drag.id);
+        if(item.slot===-2&&item.target_slot>=0)slotElements[item.target_slot]?.classList.add('drop-target');
+        if(item.slot>=0)grid.classList.add('drop-target');
+    }
+    function setSource(node,item){
+        node.draggable=!!item;
+        node.ondragstart=item?event=>beginDrag(event,item):null;
+        node.ondragend=clearDrag;
+    }
+    function canWear(slot){
+        const item=currentItem();
+        return item&&item.slot===-2&&item.target_slot===slot;
+    }
+    slotElements.forEach((node,slot)=>{
+        node.ondragover=event=>{
+            if(!canWear(slot))return;
+            event.preventDefault();event.dataTransfer.dropEffect='move';node.classList.add('drop-hover');
+        };
+        node.ondragleave=()=>node.classList.remove('drop-hover');
+        node.ondrop=event=>{
+            if(!canWear(slot))return;
+            event.preventDefault();const id=currentItem().id;clearDrag();equip(id,slot);
+        };
+    });
+    grid.ondragover=event=>{
+        if(!(currentItem()?.slot>=0))return;
+        event.preventDefault();event.dataTransfer.dropEffect='move';grid.classList.add('drop-hover');
+    };
+    grid.ondragleave=event=>{if(!grid.contains(event.relatedTarget))grid.classList.remove('drop-hover');};
+    grid.ondrop=event=>{
+        const item=currentItem();if(!item||item.slot<0)return;
+        event.preventDefault();const slot=item.slot;clearDrag();unequip(slot);
+    };
+    window.addEventListener('dragend',clearDrag);
     function drawItems(){
         if(!pack)return;
         const items=pack.items.filter(i=>i.slot<0),filter=filters.find(f=>f[0]===active)[3];
@@ -49,12 +94,12 @@ export function bindCharacterPanel({art,game,equip,unequip}){
         const scroll=grid.scrollTop;
         grid.replaceChildren();
         for(const item of rows){
-            const canEquip=item.slot===-2&&['weapon','armor','accessory'].includes(item.category);
-            const cell=element(canEquip?'button':'div','item-cell');cell.dataset.itemId=String(item.id);cell.dataset.definitionId=item.definition_id;
-            cell.title=item.name+(canEquip?' · 点击装备':'')+' ×'+item.quantity;
+            const canEquip=item.slot===-2&&item.target_slot>=0;
+            const cell=element('div','item-cell');cell.dataset.itemId=String(item.id);cell.dataset.definitionId=item.definition_id;
+            cell.title=item.name+(canEquip?' · 拖到装备槽':'')+' ×'+item.quantity;
             cell.setAttribute('aria-label',cell.title);cell.append(itemIcon(item));
             const count=element('span','item-count');count.textContent='×'+item.quantity;cell.append(count);
-            if(canEquip){cell.type='button';cell.onclick=()=>equip(item.id);}
+            if(canEquip)setSource(cell,item);
             grid.append(cell);
         }
         const total=active==='all'?pack.bag_slots+pack.tool_slots:Math.max(10,Math.ceil(rows.length/5)*5);
@@ -82,12 +127,12 @@ export function bindCharacterPanel({art,game,equip,unequip}){
         capacity.title='背包 '+next.bag_used+'/'+next.bag_slots+' · 工具袋 '+next.tool_used+'/'+next.tool_slots+' · '+next.bag_weight_g+'/'+next.bag_max_weight_g+' g';
         grid.title=capacity.title;
         if(signature===nextSignature)return;
-        signature=nextSignature;
+        clearDrag();signature=nextSignature;
         slots.forEach(([key,symbol,label],i)=>{
             const item=next.items.find(row=>row.slot===i),e=slotElements[i];
             e.classList.toggle('equipped',!!item);
-            e.replaceChildren(item?itemIcon(item):icon(symbol));
-            e.disabled=!item;e.title=label+'：'+(item?item.name+' · 点击卸下':'空');
+            e.replaceChildren(...(item?[itemIcon(item)]:[]));
+            setSource(e,item);e.title=label+'：'+(item?item.name+' · 拖回背包卸下':'空');
             e.setAttribute('aria-label',e.title);
             e.dataset.definitionId=item?.definition_id||'';
         });
