@@ -6,6 +6,13 @@ const NautilusClient=require('./nautilus-client.js');
     assert.throws(()=>new NautilusClient(wasm,42,1n,1n,0));
     const game=new NautilusClient(wasm,42);
     try{
+        const {createSegmentQuery}=await import(require('node:url').pathToFileURL(path.resolve(dir,'../common/spatial/segment-query.mjs')).href);
+        const query=createSegmentQuery(),shape=[0,0,0,1];
+        assert.equal(query([-2,0,0,2,0,0],shape,1,0,0,0),1);
+        assert.equal(query([-2,2,0,2,2,0],shape,1,0,0,0),0);
+        assert.equal(query([0,0,0,2,0,0],shape,1,0,0,1),0);
+        let calls=0;
+        game.setSpatialQuery((...args)=>{calls++;return query(...args);});
         const scenery=game.scenery();
         assert.ok(scenery.length>100);assert.equal(scenery[0].kind,1);assert.equal(scenery[1].kind,2);
         assert.deepEqual(game.scenery(),scenery);
@@ -26,7 +33,7 @@ const NautilusClient=require('./nautilus-client.js');
             actions.input(0,0,0,3);actions.update(20);assert.ok(actions.snapshot().swing>0);
             assert.throws(()=>actions.input(0,0,0,17));
         }finally{actions.dispose();}
-        assert.equal(game.update(10),0);assert.equal(game.update(90),5);
+        assert.equal(game.update(10),0);assert.equal(game.update(90),5);assert.ok(calls>0);
         assert.equal(game.update(1000),10);assert.equal(game.snapshot().tick,15n);
         game.input(0,0,0,1);game.update(20);assert.equal(game.snapshot().berries,1);
         const saved=game.saveUniverse();

@@ -8,6 +8,7 @@ import {bindLayout} from './ui/layout.js';
 import {bindMouse} from './input/mouse.js';
 import {bindCharacterPanel} from './ui/character-panel.js';
 import {icon} from './ui/icons.js';
+import {createSegmentQuery} from '../common/spatial/segment-query.mjs';
 
 async function start(){
     const hud=document.querySelector('#hud'),layout=bindLayout(hud);
@@ -35,6 +36,7 @@ async function start(){
         const planetId=BigInt(crypto.getRandomValues(new Uint32Array(1))[0])+2n;
         game=new NautilusClient(wasm,seed,1n,planetId,style);
     }
+    game.setSpatialQuery(createSegmentQuery());
     let state=game.snapshot();
     let art=null;
     try{art=await loadArt();hud.dataset.artCount=String(art.count);hud.dataset.artTotal=String(art.total);}

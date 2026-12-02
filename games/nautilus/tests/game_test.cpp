@@ -122,6 +122,23 @@ int main(int argc,char** argv){
     const auto start_distance=angular(foraging.snapshot().actors[1].p,berry);
     for(int i=0;i<5;++i)foraging.update(200);
     CHECK(angular(foraging.snapshot().actors[1].p,berry)<start_distance);
+    // 同一足迹验证 NPC 不向障碍内部推进；出生重叠允许退出，归巢/复活单独处理。
+    Game animal_collision(root,42);daytime(animal_collision);
+    for(int n=0;n<200;++n){
+        const auto previous=animal_collision.snapshot();animal_collision.update(20);
+        const auto current=animal_collision.snapshot();
+        for(size_t i=1;i<4;++i){
+            if(previous.actors[i].mode==NAUTILUS_REST||current.actors[i].mode==NAUTILUS_REST||previous.actors[i].id!=current.actors[i].id)continue;
+            const auto check_footprint=[&](Vec3 p,double r){
+                const double limit=r+collision_config.player_radius_m;
+                const double old_distance=angular(previous.actors[i].p,p)*collision_config.radius;
+                const double new_distance=angular(current.actors[i].p,p)*collision_config.radius;
+                CHECK(new_distance>=limit-1e-5||new_distance>=old_distance-1e-5);
+            };
+            for(const auto& s:animal_collision.scenery())check_footprint(s.p,s.radius_m);
+            for(const auto& s:animal_collision.resources())check_footprint(s.p,s.kind==NAUTILUS_WOOD?collision_config.tree_radius_m:collision_config.rock_radius_m);
+        }
+    }
     // 从真实存档恢复到兔子旁，检查喂食使用 Inventory。
     Game feeding(root,42);auto food=feeding.capture_player();food.berries=1;
     auto rabbit=feeding.snapshot().actors[1];food.p=rabbit.p;food.f=rabbit.f;

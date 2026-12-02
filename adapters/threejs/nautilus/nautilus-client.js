@@ -21,6 +21,20 @@
             try{return fn(p);}finally{this.wasm._free(p);}
         }
         view(p,n){return new DataView(this.wasm.HEAPU8.buffer,p,n);}
+        // 回调与会话生命周期绑定；指针仅在同步查询期间有效。
+        setSpatialQuery(query){
+            const wasm=this.wasm;
+            const next=query?wasm.addFunction((user,segment,spheres,count,radius,margin,escape)=>{
+                try{
+                    const buffer=wasm.HEAPU8.buffer;
+                    return query(new Float64Array(buffer,segment,6),new Float64Array(buffer,spheres,count*4),count,radius,margin,escape);
+                }catch{return -1;}
+            },'iiiiiddi'):0;
+            try{check(wasm._nautilus_set_spatial_query(this.context,next,0));}
+            catch(error){if(next)wasm.removeFunction(next);throw error;}
+            if(this.spatialFunction)wasm.removeFunction(this.spatialFunction);
+            this.spatialFunction=next;
+        }
         input(walk,steer,flags,action=0){check(this.wasm._nautilus_submit_input(this.context,walk,steer,flags,action));}
         update(ms){return this.buffer(4,p=>{check(this.wasm._nautilus_update(this.context,ms,p));return this.view(p,4).getUint32(0,true);});}
         pause(){check(this.wasm._nautilus_pause(this.context));}
@@ -167,7 +181,7 @@
             const bytes=new TextEncoder().encode(text);
             this.buffer(bytes.length,p=>{this.wasm.HEAPU8.set(bytes,p);check(this.wasm._nautilus_restore_universe(this.context,p,bytes.length));});
         }
-        dispose(){if(this.context)this.wasm._nautilus_destroy(this.context);this.context=0;}
+        dispose(){if(this.context)this.wasm._nautilus_destroy(this.context);this.context=0;if(this.spatialFunction)this.wasm.removeFunction(this.spatialFunction);this.spatialFunction=0;}
     }
     root.NautilusClient=NautilusClient;
     if(typeof module!=='undefined'&&module.exports)module.exports=NautilusClient;

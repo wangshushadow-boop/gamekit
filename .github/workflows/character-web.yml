@@ -15,7 +15,14 @@ on:
       - 'cmake/**'
       - 'scripts/**'
       - 'adapters/threejs/**'
+      - 'common/**'
       - 'CMakeLists.txt'
+      - '.github/workflows/character-web.yml'
+  pull_request:
+    paths:
+      - 'common/**'
+      - 'games/nautilus/**'
+      - 'adapters/threejs/**'
       - '.github/workflows/character-web.yml'
   workflow_dispatch:
     inputs:
