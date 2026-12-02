@@ -8,11 +8,13 @@ signal unequip_requested(slot:int,bag:int,cell:int)
 signal move_requested(id:int,bag:int,cell:int)
 signal rename_requested(bag:int,name_text:String)
 signal rename_started
+signal preview_rotated(delta_x:float)
 var resources:Array[Label]=[]
 var slots:Array[PanelContainer]=[]
 var slot_images:Array[TextureRect]=[]
 var items:=GridContainer.new()
 var figure:=TextureRect.new()
+var preview_dragging:=false
 var scroll:=ScrollContainer.new()
 var active_bag:=0
 var bag_tabs:=HBoxContainer.new()
@@ -36,7 +38,13 @@ func _ready()->void:
 	figure.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	figure.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	figure.size_flags_horizontal=SIZE_EXPAND_FILL
-	figure.mouse_filter=MOUSE_FILTER_IGNORE
+	# 仅人物预览响应旋转，装备槽及背包格保留原生物品拖放。
+	figure.mouse_filter=MOUSE_FILTER_STOP
+	figure.mouse_default_cursor_shape=Control.CURSOR_DRAG
+	figure.gui_input.connect(func(event):
+		if handle_preview_input(event):figure.accept_event())
+	figure.visibility_changed.connect(func():
+		if not figure.is_visible_in_tree():preview_dragging=false)
 	dressing.add_child(figure)
 	add_slots(dressing,[-1,6,1,4])
 	add_child(HSeparator.new())
@@ -59,6 +67,22 @@ func _ready()->void:
 	items.add_theme_constant_override("h_separation",6)
 	items.add_theme_constant_override("v_separation",6)
 	scroll.add_child(items)
+
+func _notification(what:int)->void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:preview_dragging=false
+
+func handle_preview_input(event:InputEvent)->bool:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		preview_dragging=event.pressed
+		return true
+	if event is InputEventMouseMotion and preview_dragging:
+		# GUI 按下后会继续接收拖动；释放、切换面板或失焦时停止。
+		if not (event.button_mask&MOUSE_BUTTON_MASK_LEFT):
+			preview_dragging=false
+			return false
+		preview_rotated.emit(event.relative.x)
+		return true
+	return false
 
 func strip()->HBoxContainer:
 	var panel:=PanelContainer.new()

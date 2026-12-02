@@ -144,6 +144,21 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.keyboard.press('b');
         await page.waitForFunction(()=>!document.pointerLockElement&&!document.querySelector('#inventory-panel').hidden);
         assert.equal(await page.locator('#equipment-preview').getAttribute('data-rendered'),'true');
+        // 人物预览真实鼠标拖动：只改变预览像素和角度，不改变头像或世界镜头。
+        const figure=page.locator('#equipment-preview'),rect=await figure.boundingBox();
+        const viewBefore=await page.evaluate(()=>({figure:document.querySelector('#equipment-preview').toDataURL(),portrait:document.querySelector('#portrait').toDataURL(),camera:testCamera.position.toArray(),yaw:Number(document.querySelector('#equipment-preview').dataset.previewYaw)}));
+        await page.mouse.move(rect.x+rect.width*.3,rect.y+rect.height*.5);
+        await page.mouse.down();
+        await page.mouse.move(rect.x+rect.width*.7,rect.y+rect.height*.5,{steps:5});
+        await page.mouse.up();
+        await page.waitForFunction(y=>Math.abs(Number(document.querySelector('#equipment-preview').dataset.previewYaw)-y)>.1,viewBefore.yaw);
+        const viewAfter=await page.evaluate(()=>({figure:document.querySelector('#equipment-preview').toDataURL(),portrait:document.querySelector('#portrait').toDataURL(),camera:testCamera.position.toArray(),yaw:Number(document.querySelector('#equipment-preview').dataset.previewYaw)}));
+        assert.notEqual(viewBefore.figure,viewAfter.figure);
+        assert.equal(viewBefore.portrait,viewAfter.portrait);
+        assert.ok(Math.hypot(...viewAfter.camera.map((v,i)=>v-viewBefore.camera[i]))<.1);
+        await page.mouse.move(rect.x+rect.width*.4,rect.y+rect.height*.5);
+        assert.equal(Number(await figure.getAttribute('data-preview-yaw')),viewAfter.yaw);
+        assert.equal(await page.evaluate(()=>document.pointerLockElement),null);
         assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_tool');
         assert.equal(await page.locator('.equipment-slot.equipped').count(),7);
         // 所有真实物品必须有可见 SVG，空背包格子不绘制图标。
@@ -166,6 +181,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await helmet.dragTo(page.locator('[data-position="head"]'));
         await page.waitForFunction(()=>document.querySelector('[data-position="head"]').dataset.definitionId==='nautilus_helmet');
         assert.equal(await page.locator('[data-position="head"] svg').getAttribute('data-icon'),'gear_helmet');
+        assert.equal(Number(await figure.getAttribute('data-preview-yaw')),viewAfter.yaw,'换装保持预览角度');
         // 移动材料到第三包，再精确放到指定格号；返回首包继续原回归。
         await page.locator('#item-grid [data-definition-id="nautilus_wood"]').dragTo(page.locator('#bag-tabs [data-bag="2"]'));
         await page.locator('#bag-tabs [data-bag="2"]').click();

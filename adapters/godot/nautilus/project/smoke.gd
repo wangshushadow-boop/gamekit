@@ -53,6 +53,24 @@ func run() -> void:
 	scene.hud.show_tab(0)
 	scene.hud.bag.draw_inventory(scene.game.inventory())
 	if not check(scene.hud.bag.slots[0].tooltip_text.contains("工具"),"装备界面"):return
+	# 通过 GUI 使用的输入处理路径验证：按下、移动、释放与独立模型旋转。
+	var preview=scene.hud.bag
+	var portrait_yaw:float=scene.hud.figures[0].rotation.y
+	var world_forward:Vector3=scene.game.snapshot().actors[0].f
+	var yaw_before:float=scene.hud.figures[1].rotation.y
+	var press:=InputEventMouseButton.new()
+	press.button_index=MOUSE_BUTTON_LEFT
+	press.pressed=true
+	if not check(preview.handle_preview_input(press),"人物预览开始拖动"):return
+	var motion:=InputEventMouseMotion.new()
+	motion.button_mask=MOUSE_BUTTON_MASK_LEFT
+	motion.relative=Vector2(100,0)
+	if not check(preview.handle_preview_input(motion),"人物预览处理拖动"):return
+	var preview_yaw:float=scene.hud.figures[1].rotation.y
+	if not check(absf(preview_yaw-yaw_before)>.1 and scene.hud.figures[0].rotation.y==portrait_yaw and scene.game.snapshot().actors[0].f.is_equal_approx(world_forward),"仅旋转装备预览"):return
+	press.pressed=false
+	preview.handle_preview_input(press)
+	if not check(not preview.handle_preview_input(motion) and scene.hud.figures[1].rotation.y==preview_yaw,"松开后停止旋转"):return
 	for row in scene.view.art.entries.values():
 		if not check(ResourceLoader.exists("res://art/"+str(row.file),"PackedScene"),"缺少导入模型 "+str(row.file)):return
 	# 键位草稿、冲突、持久化与恢复默认独立于世界存档。
@@ -109,6 +127,7 @@ func run() -> void:
 	if not check(bag.slot_images[2].texture==bag.slot_icon(2),"错槽不改变装备"):return
 	bag.drop_slot(Vector2.ZERO,in_bag,2)
 	if not check(scene.game.snapshot().attributes.defense==defense and bag.slot_images[2].texture==bag.item_icon("nautilus_helmet"),"拖放穿戴恢复实际图标"):return
+	if not check(scene.hud.figures[1].rotation.y==preview_yaw,"换装保持预览角度"):return
 	# 普通材料跨包及格号移动，名称写入权威存档。
 	var wood:Dictionary={}
 	for item in scene.game.inventory().items:

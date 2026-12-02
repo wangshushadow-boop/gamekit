@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.js';
 import {attachTool} from '../character-visual.js';
 
-// 同一个额外离屏渲染器生成头像和装备预览，仅在初次或装备变化时刷新。
+// 独立离屏预览：装备变化或左键拖动时重绘，不修改世界角色、相机与存档。
 export function createCharacterPreview(art,portrait,figure){
     let renderer,actor,gear;
     try{
@@ -28,11 +28,50 @@ export function createCharacterPreview(art,portrait,figure){
             const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(renderer.domElement,0,0);
             canvas.dataset.rendered='true';
         }
-        draw(portrait,1.28,.51);
-        let previous=null;
+        let yaw=0,previous=null,pointer=null,lastX=0,frame=0;
+        const baseYaw=actor.object.rotation.y;
+        const sensitivity=.012; // 水平拖动每像素的旋转弧度
+        function drawFigure(){
+            actor.object.rotation.y=baseYaw+yaw;
+            draw(figure,.83,.96);
+            figure.dataset.previewYaw=String(yaw);
+        }
+        function drawPortrait(){
+            // 同一个离屏模型绘制头像时始终保持正面，之后恢复预览角度。
+            actor.object.rotation.y=baseYaw;
+            draw(portrait,1.28,.51);
+            actor.object.rotation.y=baseYaw+yaw;
+        }
+        function schedule(){
+            if(!frame)frame=requestAnimationFrame(()=>{frame=0;drawFigure();});
+        }
+        function stop(event){
+            if(pointer===null||(event&&event.pointerId!==pointer))return;
+            const id=pointer;pointer=null;
+            if(figure.hasPointerCapture(id))figure.releasePointerCapture(id);
+            figure.classList.remove('preview-dragging');
+        }
+        figure.addEventListener('pointerdown',event=>{
+            if(event.button!==0||pointer!==null)return;
+            event.preventDefault();
+            event.stopPropagation();
+            pointer=event.pointerId;lastX=event.clientX;
+            figure.setPointerCapture(pointer);
+            figure.classList.add('preview-dragging');
+        });
+        figure.addEventListener('pointermove',event=>{
+            if(event.pointerId!==pointer)return;
+            if(!(event.buttons&1)){stop(event);return;}
+            event.preventDefault();
+            yaw=T.MathUtils.euclideanModulo(yaw+(event.clientX-lastX)*sensitivity,Math.PI*2);
+            lastX=event.clientX;schedule();
+        });
+        for(const name of ['pointerup','pointercancel','lostpointercapture'])figure.addEventListener(name,stop);
+        window.addEventListener('blur',()=>stop());
+        drawPortrait();
         return {update(mask){
             if(previous===mask)return;
-            previous=mask;gear.update(mask);draw(portrait,1.28,.51);draw(figure,.83,.96);
+            previous=mask;gear.update(mask);drawPortrait();drawFigure();
         }};
     }catch(error){
         renderer?.dispose();console.warn('角色预览不可用',error);

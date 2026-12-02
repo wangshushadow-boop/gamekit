@@ -98,6 +98,7 @@ func _ready()->void:
 	tabs.tabs_visible=false
 	bag.name="背包"
 	tabs.add_child(bag)
+	bag.preview_rotated.connect(rotate_preview)
 	for name_text in ["家园","商店","星图"]:
 		var tab:=VBoxContainer.new()
 		tab.name=name_text
@@ -157,7 +158,7 @@ func notice(message:String)->void:
 	feedback.show()
 
 func setup_preview(art)->void:
-	# 头像和装备各取独立正交构图，只在装备变化时重绘。
+	# 头像和装备各取独立正交构图，只在装备变化或预览旋转时重绘。
 	for face:bool in [true,false]:
 		var port:=SubViewport.new()
 		port.own_world_3d=true
@@ -192,6 +193,13 @@ func setup_preview(art)->void:
 		port.render_target_update_mode=SubViewport.UPDATE_ONCE
 		if face:portrait_icon.texture=port.get_texture()
 		else:bag.figure.texture=port.get_texture()
+
+func rotate_preview(delta_x:float)->void:
+	# 仅旋转背包的独立模型（索引 1），头像和世界角色不参与。
+	if figures.size()<2:return
+	var actor:=figures[1]
+	actor.rotation.y=fposmod(actor.rotation.y+delta_x*.012,TAU)
+	viewports[1].render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func show_tab(index:int)->void:
 	if panel.visible and tabs.current_tab==index:

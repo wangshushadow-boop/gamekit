@@ -41,7 +41,7 @@ int main(int argc,char** argv){
     CHECK(game.game().home_state().building_count==1);
     act(NAUTILUS_INTERACT);act(NAUTILUS_SELL_BERRY);act(NAUTILUS_BUY_SEED);act(NAUTILUS_BUY_TOOL);act(NAUTILUS_EQUIP_TOOL);
     CHECK(game.game().shop().gold==6&&game.game().shop().seeds==1&&game.game().snapshot().actors[0].attack==9);
-    const auto before=game.game().capture_player();const auto source=game.game().capture_planet(game.state().tick);
+    const auto before=game.game().shop();const auto source=game.game().capture_planet(game.state().tick);
     CHECK(game.travel(public_id,NAUTILUS_RELOCATE)==NAUTILUS_DENIED&&game.state().home_planet_id==22);
     CHECK(game.travel(UINT64_MAX,NAUTILUS_VISIT)==NAUTILUS_UNKNOWN_PLANET);
     CHECK(game.travel(target,NAUTILUS_VISIT)==0&&game.state().current_planet_id==target&&game.state().home_planet_id==22);
