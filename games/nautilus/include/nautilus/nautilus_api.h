@@ -19,7 +19,7 @@ enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3 }
 enum { NAUTILUS_INPUT_SPRINT=1, NAUTILUS_INPUT_CROUCH=2, NAUTILUS_INPUT_SECONDARY=4 };
 enum { NAUTILUS_ACTION_NONE=0, NAUTILUS_INTERACT=1, NAUTILUS_PLANT=2, NAUTILUS_PRIMARY_ACTION=3, NAUTILUS_JUMP=4, NAUTILUS_BUY_BERRY=5, NAUTILUS_SELL_BERRY=6, NAUTILUS_BUY_SEED=7, NAUTILUS_BUY_TOOL=8, NAUTILUS_EQUIP_TOOL=9,
        NAUTILUS_GATHER_WOOD=10, NAUTILUS_GATHER_STONE=11, NAUTILUS_CRAFT_BENCH=12, NAUTILUS_CRAFT_CABIN=13,
-       NAUTILUS_PLACE_BENCH=14, NAUTILUS_PLACE_CABIN=15, NAUTILUS_REMOVE_BUILDING=16 };
+       NAUTILUS_PLACE_BENCH=14, NAUTILUS_PLACE_CABIN=15, NAUTILUS_REMOVE_BUILDING=16, NAUTILUS_EQUIP_BASIC_TOOL=17 };
 enum { NAUTILUS_WELCOME=0, NAUTILUS_FED=1, NAUTILUS_NO_FRUIT=2, NAUTILUS_BAG_FULL=3,
        NAUTILUS_COLLECTED=4, NAUTILUS_NEED_BERRY=5, NAUTILUS_TOO_CLOSE=6, NAUTILUS_PLANTED=7,
        NAUTILUS_RESPAWN=8, NAUTILUS_ANIMAL_REST=9, NAUTILUS_BLOCKED=10, NAUTILUS_HURT=11,
@@ -35,12 +35,13 @@ typedef struct nautilus_actor {
     uint32_t kind,mode,reserved;
 } nautilus_actor;
 typedef struct nautilus_bush { nautilus_vec3 p; double ready; } nautilus_bush;
+enum { NAUTILUS_MAX_ACTORS=16 };
 typedef struct nautilus_snapshot {
-    nautilus_actor actors[4]; /* 玩家、兔、两只壳角兽 */
+    nautilus_actor actors[NAUTILUS_MAX_ACTORS]; /* 第 0 行玩家，其余为有效生物；仅 actor_count 行有效 */
     nautilus_vec3 rock,home;
     double radius,height,swing,swing_duration;
     uint64_t tick,friendship;
-    uint32_t berries,stance,message,bush_count;
+    uint32_t berries,stance,message,bush_count,actor_count,reserved;
 } nautilus_snapshot;
 typedef struct nautilus_shop_state {
     uint64_t gold,merchant_gold,berry_buy_price,berry_sell_price,seed_price,tool_price;
@@ -135,7 +136,7 @@ typedef struct nautilus_weather_state {
     uint32_t type,reserved;
 } nautilus_weather_state;
 /* 初始家园 Seed 与风格由玩家选定；宇宙 Seed 来自 universe.yaml。 */
-NAUTILUS_API nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,nautilus_context** out);
+NAUTILUS_API nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,uint32_t starter_kit,nautilus_context** out);
 NAUTILUS_API nautilus_error nautilus_get_universe(const nautilus_context*,nautilus_universe_state*);
 NAUTILUS_API nautilus_error nautilus_get_planets(const nautilus_context*,nautilus_planet_record*,uint32_t capacity);
 NAUTILUS_API nautilus_error nautilus_get_weather(const nautilus_context*,uint64_t planet_id,nautilus_weather_state*);

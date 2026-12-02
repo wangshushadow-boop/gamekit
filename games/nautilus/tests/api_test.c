@@ -6,8 +6,8 @@
 int main(int argc,char** argv){
     CHECK(argc==2);
     nautilus_context* ctx=NULL;
-    CHECK(nautilus_create_universe(argv[1],42,11,22,0,&ctx)==NAUTILUS_INVALID_ARGUMENT&&!ctx);
-    CHECK(nautilus_create_universe(argv[1],42,11,22,NAUTILUS_FOREST,&ctx)==0&&ctx);
+    CHECK(nautilus_create_universe(argv[1],42,11,22,0,0,&ctx)==NAUTILUS_INVALID_ARGUMENT&&!ctx);
+    CHECK(nautilus_create_universe(argv[1],42,11,22,NAUTILUS_FOREST,0,&ctx)==0&&ctx);
     uint32_t scenery_count=0;
     CHECK(nautilus_get_scenery(ctx,NULL,0,&scenery_count)==0&&scenery_count>100);
     nautilus_scenery* scenery=calloc(scenery_count,sizeof(*scenery));CHECK(scenery);
@@ -16,7 +16,7 @@ int main(int argc,char** argv){
     CHECK(scenery[0].kind==NAUTILUS_SCENERY_HOUSE&&scenery[0].radius_m>0&&scenery[1].kind==NAUTILUS_SCENERY_ROCK);
     free(scenery);
     nautilus_snapshot state;CHECK(nautilus_get_snapshot(ctx,&state)==0&&state.actors[0].attack==5);
-    CHECK(sizeof(state)==432&&sizeof(nautilus_bush)==32);
+    CHECK(sizeof(state)==1400&&sizeof(nautilus_bush)==32);
     nautilus_universe_state u;CHECK(nautilus_get_universe(ctx,&u)==0&&u.home_planet_id==22&&u.planet_count>100);
     nautilus_planet_record* planets=calloc(u.planet_count,sizeof(*planets));CHECK(planets);
     CHECK(nautilus_get_planets(ctx,NULL,0)==NAUTILUS_BUFFER_TOO_SMALL);
@@ -73,7 +73,7 @@ int main(int argc,char** argv){
     CHECK(nautilus_travel(ctx,target,NAUTILUS_ABANDON)==0);
     CHECK(nautilus_get_universe(ctx,&u)==0&&u.home_planet_id==0&&u.current_planet_id==target);
     nautilus_destroy(ctx);ctx=NULL;
-    CHECK(nautilus_create_universe(argv[1],42,11,22,NAUTILUS_FOREST,&ctx)==0);
+    CHECK(nautilus_create_universe(argv[1],42,11,22,NAUTILUS_FOREST,0,&ctx)==0);
     CHECK(nautilus_submit_input(ctx,0,0,0,NAUTILUS_BUY_TOOL)==0&&nautilus_update(ctx,20,&steps)==0);
     CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0&&inventory.item_count==2&&inventory.tool_used==1&&inventory.gold==5);
     CHECK(rows[0].slot==NAUTILUS_TOOL_BAG_ITEM&&strcmp(rows[0].definition_id,"nautilus_steel_tool")==0);

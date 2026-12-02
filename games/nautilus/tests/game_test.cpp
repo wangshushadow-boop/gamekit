@@ -12,6 +12,19 @@ int main(int argc,char** argv){
     auto initial=game.snapshot();
     CHECK(initial.actors[0].hp==30&&initial.actors[0].attack==5&&initial.berries==0&&initial.bush_count==1);
     CHECK(initial.actors[1].hp==12&&initial.actors[2].attack==8);
+    CHECK(initial.actor_count==11);
+    unsigned rabbits=0,beasts=0;
+    for(uint32_t i=1;i<initial.actor_count;++i){rabbits+=initial.actors[i].kind==NAUTILUS_RABBIT;beasts+=initial.actors[i].kind==NAUTILUS_BEAST;}
+    CHECK(rabbits==3&&beasts==7);
+    Game seeded(root,42);
+    for(uint32_t i=0;i<initial.actor_count;++i)CHECK(angular(initial.actors[i].p,seeded.snapshot().actors[i].p)<1e-6);
+    Game stocked(root,42);stocked.grant_starter_items();
+    CHECK(stocked.snapshot().berries==10&&stocked.shop().seeds==10&&stocked.home_state().wood==20&&stocked.home_state().stone==20);
+    CHECK(stocked.home_state().benches==2&&stocked.home_state().cabins==2&&stocked.shop().tool_owned==1);
+    CHECK(stocked.submit_input(0,0,0,NAUTILUS_EQUIP_TOOL)==0);stocked.update(20);CHECK(stocked.snapshot().actors[0].attack==9);
+    CHECK(stocked.submit_input(0,0,0,NAUTILUS_EQUIP_BASIC_TOOL)==0);stocked.update(20);CHECK(stocked.snapshot().actors[0].attack==5);
+    Game stocked_restored(root,42);CHECK(stocked_restored.restore_split(stocked.capture_player(),stocked.capture_planet(0)));
+    CHECK(stocked_restored.home_state().wood==20&&stocked_restored.shop().tool_owned==1);
     CHECK(game.submit_input(2,0,0,0)==NAUTILUS_INVALID_ARGUMENT);
     CHECK(game.update(10)==0&&game.update(100)==5&&game.update(90)==5);
     CHECK(game.snapshot().tick==10);
@@ -51,7 +64,7 @@ int main(int argc,char** argv){
     actions.update(20);CHECK(actions.snapshot().stance==NAUTILUS_WALK);
     CHECK(actions.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==NAUTILUS_OK);
     actions.update(20);CHECK(actions.snapshot().swing>0);
-    CHECK(actions.submit_input(0,0,0,NAUTILUS_REMOVE_BUILDING+1)==NAUTILUS_INVALID_ARGUMENT);
+    CHECK(actions.submit_input(0,0,0,NAUTILUS_EQUIP_BASIC_TOOL+1)==NAUTILUS_INVALID_ARGUMENT);
     Game harvesting(root,42);
     auto gatherer=harvesting.capture_player();
     gatherer.f=toward(gatherer.p,harvesting.resources()[0].p);

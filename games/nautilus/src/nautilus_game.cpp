@@ -67,8 +67,19 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     }
     bushes_.push_back({place(0,-1.7,config_.radius).p,0});
     rock_=place(4,-9,config_.radius).p;home_=place(-3,-2,config_.radius).p;
-    init_home();init_scenery();
+    init_home();init_scenery();spawn_wildlife();
 }
+void Game::grant_starter_items(){
+    // 物资走现有背包接口，容量和重量约束仍然生效；失败时新宇宙构造失败。
+    for(const auto& [name,count]:{std::pair{"nautilus_berry",config_.starter_berries},
+        std::pair{"nautilus_seed",config_.starter_seeds},std::pair{"nautilus_wood",config_.starter_wood},
+        std::pair{"nautilus_stone",config_.starter_stone},std::pair{"nautilus_bench",config_.starter_benches},
+        std::pair{"nautilus_cabin",config_.starter_cabins}})
+        if(count)require(inventory_.add(bag_,name,count)==inv::InventoryError::none,"starter inventory capacity");
+    if(config_.starter_steel_tool)
+        require(inventory_.add(tool_bag_,"nautilus_steel_tool",1)==inv::InventoryError::none,"starter tool capacity");
+}
+
 uint64_t Game::create_actor(uint32_t kind){
     auto id=value(characters_.create(std::string("nautilus_")+kinds[kind]));
     if(kind==NAUTILUS_PLAYER){
@@ -122,11 +133,12 @@ void Game::trade(uint32_t action){
         action==NAUTILUS_SELL_BERRY?ECONOMY_SELL:ECONOMY_BUY,1,player_wallet_,merchant_wallet_,bag,merchant_bag_);
     say(e==ECONOMY_OK?NAUTILUS_TRADE_DONE:NAUTILUS_TRADE_REJECTED);
 }
-void Game::equip_tool(){
-    if(upgraded_){say(NAUTILUS_TOOL_EQUIPPED);return;}
-    for(const auto& item:value(inventory_.get_snapshot(tool_bag_)).items)if(item.definition_id=="nautilus_steel_tool"){
+void Game::equip_tool(bool steel){
+    if(upgraded_==steel){say(NAUTILUS_TOOL_EQUIPPED);return;}
+    const auto definition=steel?"nautilus_steel_tool":"nautilus_tool";
+    for(const auto& item:value(inventory_.get_snapshot(tool_bag_)).items)if(item.definition_id==definition){
         require(equipment_.swap(actors_[0].id,eq::Slot::main_hand,item.id)==eq::EquipmentError::none,"equip steel tool");
-        tool_=item.id;upgraded_=true;say(NAUTILUS_TOOL_EQUIPPED);return;
+        tool_=item.id;upgraded_=steel;say(NAUTILUS_TOOL_EQUIPPED);return;
     }
     say(NAUTILUS_TRADE_REJECTED);
 }
@@ -197,7 +209,8 @@ void Game::primary_action(){
     swing_=config_.tool_windup+config_.tool_recovery;say(NAUTILUS_SWING);
 }
 void Game::strike(){
-    std::array<size_t,3> targets{1,2,3};
+    std::vector<size_t> targets;
+    for(size_t i=1;i<actors_.size();++i)targets.push_back(i);
     std::stable_sort(targets.begin(),targets.end(),[&](size_t a,size_t b){
         return distance(actors_[0].pose.p,actors_[a].pose.p)<distance(actors_[0].pose.p,actors_[b].pose.p);
     });
@@ -218,6 +231,7 @@ void Game::step(double dt){
             case NAUTILUS_JUMP:jump();break;
             case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:trade(action);break;
             case NAUTILUS_EQUIP_TOOL:equip_tool();break;
+            case NAUTILUS_EQUIP_BASIC_TOOL:equip_tool(false);break;
             case NAUTILUS_GATHER_WOOD:gather(NAUTILUS_WOOD);break;
             case NAUTILUS_GATHER_STONE:gather(NAUTILUS_STONE);break;
             case NAUTILUS_CRAFT_BENCH:craft(NAUTILUS_BENCH);break;
@@ -253,7 +267,7 @@ void Game::update_animal(size_t index,double dt){
     auto& a=actors_[index];const auto& c=config_;
     a.timer=std::max(0.,a.timer-dt);
     if(a.mode==NAUTILUS_IDLE){
-        auto goal=actors_[2].nest.p;
+        auto goal=index<4?actors_[2].nest.p:a.nest.p; // 新增原住生物在各自出生区活动
         if(a.kind==NAUTILUS_RABBIT){
             // 业务提供球面距离及可用性；通用 AI 只负责筛选和评分。
             goal=a.nest.p;
@@ -262,13 +276,13 @@ void Game::update_animal(size_t index,double dt){
             for(size_t k=0;k<bushes_.size();++k){
                 const auto& bush=bushes_[k];
                 candidates.push_back({uint64_t(k+1),static_cast<float>(distance(a.pose.p,bush.p)),0,0,0,
-                    bush.ready==0?uint32_t(AI_VISIBLE|AI_REACHABLE):0u,0});
+                    bush.ready==0&&(index==1||distance(a.nest.p,bush.p)<12)?uint32_t(AI_VISIBLE|AI_REACHABLE):0u,0});
             }
             ai::TargetResult food{};
             require(ai::select_target(forage_rule_,candidates,food)==AI_OK,"AI forage");
             const auto player_distance=distance(a.pose.p,actors_[0].pose.p);
             const ai::Candidate friend_candidate{actors_[0].id,static_cast<float>(player_distance),0,0,0,
-                friendship_&&player_distance<follow_rule_.radius_m?uint32_t(AI_VISIBLE|AI_REACHABLE|AI_ALIVE):0u,0};
+                index==1&&friendship_&&player_distance<follow_rule_.radius_m?uint32_t(AI_VISIBLE|AI_REACHABLE|AI_ALIVE):0u,0};
             ai::TargetResult follow{};
             require(ai::select_target(follow_rule_,std::span<const ai::Candidate>(&friend_candidate,1),follow)==AI_OK,"AI follow");
             // 业务自定义行为编号和优先级，不把兔子规则写入通用库。
@@ -286,9 +300,9 @@ void Game::update_animal(size_t index,double dt){
             advance(a.pose,dt*value(characters_.get_snapshot(a.id)).effective_attributes.movement_speed_mps/c.radius);
         }
         if(a.kind==NAUTILUS_BEAST&&!night){
-            std::array<ai::Candidate,2> candidates{};
+            std::array<ai::Candidate,NAUTILUS_MAX_ACTORS> candidates{};
             uint32_t count=0;
-            for(size_t i=2;i<actors_.size();++i)if(i!=index){
+            for(size_t i=2;i<actors_.size();++i)if(i!=index&&actors_[i].kind==NAUTILUS_BEAST){
                 const auto& other=actors_[i];const auto dist=distance(a.pose.p,other.pose.p);
                 candidates[count++]={other.id,static_cast<float>(dist),0,0,0,
                     other.mode==NAUTILUS_IDLE&&dist<rival_rule_.radius_m?uint32_t(AI_VISIBLE|AI_REACHABLE|AI_ALIVE|AI_HOSTILE):0u,0};
@@ -314,7 +328,7 @@ void Game::update_animal(size_t index,double dt){
     if(!a.timer){if(a.mode==NAUTILUS_REST)respawn(index);a.mode=NAUTILUS_IDLE;}
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
-    if(walk<-1||walk>1||steer<-1||steer>1||flags>7||action>NAUTILUS_REMOVE_BUILDING)return NAUTILUS_INVALID_ARGUMENT;
+    if(walk<-1||walk>1||steer<-1||steer>1||flags>7||action>NAUTILUS_EQUIP_BASIC_TOOL)return NAUTILUS_INVALID_ARGUMENT;
     if(action&&actions_.size()>=64)return NAUTILUS_QUEUE_FULL;
     if(action)actions_.push_back(action);
     walk_=walk;steer_=steer;flags_=flags;return NAUTILUS_OK;
@@ -327,6 +341,7 @@ uint32_t Game::update(double elapsed_ms){
 void Game::pause(){clock_.reset();actions_.clear();walk_=steer_=0;flags_=0;}
 nautilus_snapshot Game::snapshot() const {
     nautilus_snapshot out{};
+    out.actor_count=static_cast<uint32_t>(actors_.size());
     for(size_t i=0;i<actors_.size();++i){
         const auto& a=actors_[i];const auto s=value(characters_.get_snapshot(a.id));
         out.actors[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack,a.kind,a.mode,0};

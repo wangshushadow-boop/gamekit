@@ -35,10 +35,38 @@ void Game::set_time(uint64_t tick)noexcept{
     universe_tick_=tick;
     environment_=weather_at(climate_,planet_.seed(),planet_id_,tick);
 }
+void Game::spawn_wildlife(){
+    // 单独随机流，保证同 Seed 的出生点一致且不改变战斗随机序列。
+    std::mt19937 rng(planet_.seed()^0x739a5d21u);
+    auto random=[&](){return double(rng())/4294967296.;};
+    const auto safe=[&](Vec3 p){
+        if(water_at(p)||distance(p,Pose{}.p)<12)return false;
+        for(const auto& a:actors_)if(distance(p,a.nest.p)<3)return false;
+        for(const auto& s:scenery_)if(distance(p,s.p)<s.radius_m+config_.player_radius_m+.2)return false;
+        for(const auto& r:resources_)if(distance(p,r.p)<resource_radius(r.kind)+config_.player_radius_m+.2)return false;
+        for(const auto& b:bushes_)if(distance(p,b.p)<1)return false;
+        return true;
+    };
+    auto spawn=[&](uint32_t kind,uint32_t count){
+        for(uint32_t i=0;i<count;++i){
+            for(uint32_t attempt=0;attempt<4096;++attempt){
+                const auto phi=2*std::numbers::pi*random();
+                // 每类至少一只在出生区外围，其余均匀分布于陆地。
+                const auto theta=(i==0&&attempt<512)?(12+8*random())/config_.radius:std::acos(2*random()-1);
+                const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
+                if(!safe(p))continue;
+                Actor a;a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};a.id=create_actor(kind);
+                actors_.push_back(a);break;
+            }
+        }
+    };
+    spawn(NAUTILUS_RABBIT,config_.wild_rabbits);
+    spawn(NAUTILUS_BEAST,config_.wild_beasts);
+}
 void Game::update_ecology(){
     const auto p=actors_[0].pose.p;
-    if(distance(p,actors_[1].pose.p)<=config_.reach)collection_mask_|=NAUTILUS_FOUND_RABBIT;
-    for(std::size_t i=2;i<actors_.size();++i)if(distance(p,actors_[i].pose.p)<=config_.reach)collection_mask_|=NAUTILUS_FOUND_BEAST;
+    for(std::size_t i=1;i<actors_.size();++i)if(distance(p,actors_[i].pose.p)<=config_.reach)
+        collection_mask_|=actors_[i].kind==NAUTILUS_RABBIT?NAUTILUS_FOUND_RABBIT:NAUTILUS_FOUND_BEAST;
     if(water_at(p))collection_mask_|=NAUTILUS_FOUND_WATER;
     if(planet_.surface(p)==NAUTILUS_MOUNTAIN)collection_mask_|=NAUTILUS_FOUND_MOUNTAIN;
 }

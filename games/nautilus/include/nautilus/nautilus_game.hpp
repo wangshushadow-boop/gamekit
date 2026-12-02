@@ -31,6 +31,7 @@ struct Config {
     double resource_regrow_s;
     uint32_t bench_wood,cabin_wood,cabin_stone;
     double player_radius_m,tree_radius_m,rock_radius_m,house_radius_m,bench_radius_m,cabin_radius_m,table_radius_m,chair_radius_m,ship_radius_m;
+    uint32_t starter_berries,starter_seeds,starter_wood,starter_stone,starter_benches,starter_cabins,starter_steel_tool,wild_rabbits,wild_beasts;
 };
 Config load_config(const std::filesystem::path& path);
 class SimulationClock {
@@ -47,6 +48,8 @@ struct PlayerInventoryView {
 class Game {
 public:
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
+    // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
+    void grant_starter_items();
     Game(const Game&)=delete;
     Game& operator=(const Game&)=delete;
     nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
@@ -87,7 +90,8 @@ private:
     void trade(uint32_t action);
     bool restore_inventory_and_wallets(const PlayerData&,const PlanetProgress&);
     bool restore_buildings(const PlanetProgress&);
-    void equip_tool();
+    void equip_tool(bool steel=true);
+    void spawn_wildlife();
     void init_home();
     void update_home(double dt);
     void update_ecology();
@@ -129,7 +133,7 @@ private:
     gamekit::combat::Rule rule_{};
     gamekit::ai::Rule forage_rule_{},follow_rule_{},rival_rule_{};
     std::mt19937 rng_;
-    std::array<Actor,4> actors_{};
+    std::vector<Actor> actors_=std::vector<Actor>(4);
     uint64_t bag_=0,tool_bag_=0,tool_=0,tick_=0,friendship_=0;
     std::vector<nautilus_bush> bushes_;
     Vec3 rock_,home_;
