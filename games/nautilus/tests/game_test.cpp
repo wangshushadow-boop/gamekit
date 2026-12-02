@@ -79,6 +79,18 @@ int main(int argc,char** argv){
         CHECK(after.p.x==origin.p.x&&after.p.y==origin.p.y&&after.p.z==origin.p.z);
         CHECK(dot(before.f,after.f)<.999&&valid_pose({after.p,after.f}));
     }
+    // 以初始朝向为基准，前进和倒退时的横向位移都应与左右输入同号。
+    for(int walk:{1,-1})for(int steer:{-1,1}){
+        Game moving(root,42);
+        const auto start=moving.snapshot().actors[0];
+        Pose right{start.p,start.f};turn(right,std::numbers::pi/2);
+        CHECK(moving.submit_input(walk,steer,0,0)==NAUTILUS_OK);
+        moving.update(20);
+        const auto end=moving.snapshot().actors[0];
+        const Vec3 delta{end.p.x-start.p.x,end.p.y-start.p.y,end.p.z-start.p.z};
+        CHECK(dot(delta,start.f)*walk>0);
+        CHECK(dot(delta,right.f)*steer>0);
+    }
     // 主动作触发工具挥动；次动作是按住格挡，释放后立即恢复普通姿态。
     Game actions(root,42);
     CHECK(actions.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==NAUTILUS_OK);

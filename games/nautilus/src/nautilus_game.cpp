@@ -429,7 +429,9 @@ void Game::step(double dt){
         move_pose(player.pose,delta*(water_at(player.pose.p)?.5:1.),false);
         dodge_elapsed_=next;
     }else{
-        turn(player.pose,steer_*c.turn_speed*dt);
+        // 倒退位移沿朝向的反方向，转身也反向才能让 A/D 指向移动轨迹的左右。
+        const int turn_input=walk_<0?-steer_:steer_;
+        turn(player.pose,turn_input*c.turn_speed*dt);
         if(walk_)move_pose(player.pose,walk_*speed*dt,false,true);
     }
     const auto before=swing_;swing_=std::max(0.,before-dt);
