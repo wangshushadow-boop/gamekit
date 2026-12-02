@@ -58,6 +58,31 @@ func run() -> void:
 	scene.hud.intro.cards[0].pressed.emit()
 	if not check(scene.ready_to_play and scene.view.actors.size()==11,"场景初始化"): return
 	if not check(scene.view.resources.size()==scene.game.snapshot().resources.size(),"资源表现"): return
+	var click:=InputEventMouseButton.new()
+	click.position=Vector2(620,400)
+	click.button_index=MOUSE_BUTTON_LEFT
+	click.pressed=true
+	root.push_input(click,true)
+	if not check(scene.capture and scene.pending==[3],"首次地表左键触发主手一次"):return
+	scene._physics_process(.02)
+	if not check(scene.game.snapshot().swing>0,"左键实际启动挥击"):return
+	click.pressed=false
+	root.push_input(click,true)
+	click.pressed=true
+	root.push_input(click,true)
+	if not check(scene.pending==[3],"捕获后的左键触发主手一次"):return
+	click.pressed=false
+	root.push_input(click,true)
+	scene.release_input()
+	click.button_index=MOUSE_BUTTON_RIGHT
+	click.pressed=true
+	root.push_input(click,true)
+	if not check(scene.bindings.pressed("secondary_action") and scene.pending.is_empty(),"右键仅按住副手"):return
+	click.pressed=false
+	root.push_input(click,true)
+	if not check(not scene.bindings.pressed("secondary_action"),"松开右键释放副手"):return
+	scene.release_input()
+	while scene.game.snapshot().swing>0:scene._physics_process(.02)
 	var starter:Dictionary=scene.game.snapshot()
 	if not check(starter.berries==10 and starter.seeds==10 and starter.wood==20 and starter.stone==20 and starter.benches==2 and starter.cabins==2,"新家园初始物资"):return
 	if not check(scene.game.inventory().items.size()==18,"全套初始物品"):return

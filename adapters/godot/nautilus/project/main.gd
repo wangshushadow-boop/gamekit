@@ -135,6 +135,11 @@ func _input(event:InputEvent)->void:
 			open_settings()
 			get_viewport().set_input_as_handled()
 		return
+	# 锁定后的鼠标位于屏幕中央，先分发按键，避免被中央的界面控件吞掉。
+	if capture and event is InputEventMouseButton and event.pressed and allows_world_input():
+		if dispatch_action(bindings.action_for(key),key,false):
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey:
 		if hud.bag.rename_edit.has_focus():
 			if event.physical_keycode==KEY_ESCAPE and event.pressed:
@@ -157,11 +162,8 @@ func _unhandled_input(event:InputEvent)->void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index==MOUSE_BUTTON_WHEEL_UP:view.zoom(.82);return
 		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN:view.zoom(1/.82);return
-		if capture:
-			var key:String=bindings.token(event)
-			dispatch_action(bindings.action_for(key),key,false)
-		elif event.button_index==MOUSE_BUTTON_LEFT:
-			var id:int=view.pick_star(event.position)
+		if not capture and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			var id:int=view.pick_star(event.position) if event.button_index==MOUSE_BUTTON_LEFT else 0
 			if id:
 				hud.show_tab(3)
 				hud.set_planets(game.planets())
@@ -170,6 +172,8 @@ func _unhandled_input(event:InputEvent)->void:
 				return
 			capture=true
 			Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+			var key:String=bindings.token(event)
+			dispatch_action(bindings.action_for(key),key,false)
 
 func _physics_process(delta:float)->void:
 	if not ready_to_play:return
