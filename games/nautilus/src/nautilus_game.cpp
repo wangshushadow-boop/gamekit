@@ -386,8 +386,8 @@ void Game::select_melee_target(uint64_t locked_id){
         const auto d=distance(pose.p,actor.pose.p);
         const double separation=std::hypot(d,height_);
         const bool in_reach=separation<=rule_.range_m;
-        // 两倍近战距离内可以踏步出手，伤害仍由落刀判定。
-        if(separation>2*rule_.range_m||!visible(pose.p,actor.pose.p))continue;
+        // 辅助范围内可以踏步出手，伤害仍由落刀判定。
+        if(separation>config_.melee_assist_range_m||!visible(pose.p,actor.pose.p))continue;
         const auto direction=d<.001?pose.f:toward(pose.p,actor.pose.p);
         const auto angle=angular(pose.f,direction)*180/std::numbers::pi;
         const int band=static_cast<int>(angle/5);

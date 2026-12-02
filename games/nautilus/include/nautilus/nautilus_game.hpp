@@ -23,7 +23,7 @@ namespace nautilus {
 struct Config {
     uint32_t schema_version=1;
     double radius,sprint_speed,crouch_speed,jump_speed,gravity,charge_height,guard_damage_factor,turn_speed,
-        reach,regrow,rest,tool_windup,tool_recovery,windup,charge_speed;
+        reach,regrow,rest,melee_assist_range_m,tool_windup,tool_recovery,windup,charge_speed;
     uint32_t bag_slots;
     uint64_t bag_weight_g;
     uint64_t player_gold,merchant_gold;

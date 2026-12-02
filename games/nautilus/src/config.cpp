@@ -13,7 +13,7 @@ Config load_config(const std::filesystem::path& path) {
     if(docs.size()!=1||!docs[0].IsMap())throw std::runtime_error("world.yaml 格式无效");
     const auto& n=docs[0];
     const std::unordered_set<std::string> keys{"schema_version","radius","sprint_speed","crouch_speed","jump_speed","gravity",
-        "charge_height","guard_damage_factor","turn_speed","reach","regrow","rest","tool_windup","tool_recovery","windup","charge_speed",
+        "charge_height","guard_damage_factor","turn_speed","reach","regrow","rest","melee_assist_range_m","tool_windup","tool_recovery","windup","charge_speed",
         "bag_slots","bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s","bench_wood","cabin_wood","cabin_stone",
         "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","bench_radius_m","cabin_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
         "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","bag_count","dodge_duration_s","dodge_distance_m","dodge_curve"};
@@ -31,7 +31,7 @@ Config load_config(const std::filesystem::path& path) {
     auto integer=[&](const char* k){const auto x=number(k);if(std::floor(x)!=x||x>UINT32_MAX)throw std::runtime_error("需要整数");return static_cast<uint32_t>(x);};
     Config c{integer("schema_version"),number("radius"),number("sprint_speed"),number("crouch_speed"),number("jump_speed"),
         number("gravity"),number("charge_height"),number("guard_damage_factor"),number("turn_speed"),number("reach"),number("regrow"),
-        number("rest"),number("tool_windup"),number("tool_recovery"),number("windup"),number("charge_speed"),
+        number("rest"),number("melee_assist_range_m"),number("tool_windup"),number("tool_recovery"),number("windup"),number("charge_speed"),
         integer("bag_slots"),integer("bag_weight_g"),integer("player_gold"),integer("merchant_gold"),
         integer("merchant_berries"),integer("merchant_seeds"),integer("merchant_slots"),integer("merchant_weight_g"),number("shop_reach"),number("resource_regrow_s"),integer("bench_wood"),integer("cabin_wood"),integer("cabin_stone"),
         number("player_radius_m"),number("tree_radius_m"),number("rock_radius_m"),number("house_radius_m"),number("bench_radius_m"),number("cabin_radius_m"),number("table_radius_m"),number("chair_radius_m"),number("ship_radius_m"),
@@ -50,7 +50,7 @@ Config load_config(const std::filesystem::path& path) {
     // 背包索引用有符号 32 位表示；快照角色数包含玩家和三只初始动物。
     if(!c.bag_count||c.bag_count>INT32_MAX||uint64_t(c.wild_rabbits)+c.wild_beasts>UINT32_MAX-4)
         throw std::runtime_error("角色数量或背包数量无法用接口字段表示");
-    if(c.schema_version!=1||c.radius<=0||c.gravity<=0||c.regrow<=0||c.rest<=0||c.tool_windup<=0||c.tool_recovery<=0||
+    if(c.schema_version!=1||c.radius<=0||c.gravity<=0||c.regrow<=0||c.rest<=0||c.melee_assist_range_m<=0||c.tool_windup<=0||c.tool_recovery<=0||
         c.windup<=0||c.guard_damage_factor>1||!c.bag_slots||!c.bag_weight_g||!c.merchant_slots||!c.merchant_weight_g||c.shop_reach<=0||c.resource_regrow_s<=0||!c.bench_wood||!c.cabin_wood||!c.cabin_stone)
         throw std::runtime_error("世界配置非法");
     for(double r:{c.player_radius_m,c.tree_radius_m,c.rock_radius_m,c.house_radius_m,c.bench_radius_m,c.cabin_radius_m,c.table_radius_m,c.chair_radius_m,c.ship_radius_m})
