@@ -81,13 +81,14 @@ bool blocked(SpatialQuery query,std::span<const double> obstacles,double radius,
 // 玩家和冲撞不自动绕障；不维护第二套物理状态。
 class SurfaceNavigation final: public gamekit::spatial::Navigation {
 public:
-    SurfaceNavigation(SpatialQuery q,std::span<const double> shapes,double r):query_(q),shapes_(shapes),radius_(r){}
+    SurfaceNavigation(SpatialQuery q,std::span<const double> shapes,double r,bool slide):query_(q),shapes_(shapes),radius_(r),slide_(slide){}
     NavigationResult move(const NavigationRequest& request) const noexcept override {
         Pose pose{scale(vector(request.position),1/radius_),vector(request.forward)};
         double remaining=request.distance_m,travelled=0;
         const double max_step=std::min(.08,request.clearance_m*.5);
         while(std::abs(remaining)>1e-9){
             const double step=std::clamp(remaining,-max_step,max_step);
+            double moved=step;
             Pose next=pose;advance(next,step/radius_);
             const bool direct=clear(pose,next,request.clearance_m);
             if(request.avoid&&step>0){
@@ -106,18 +107,43 @@ public:
                     }
                     if(!found&&!direct)break;
                 }
-            }else if(!direct)break;
-            pose=next;remaining-=step;travelled+=step;
+            }else if(!direct){
+                if(!slide_||!slide_along_obstacle(pose,next,step,request.clearance_m,moved))break;
+            }
+            pose=next;remaining-=step;travelled+=moved;
         }
         return {point(scale(pose.p,radius_)),point(pose.f),travelled,std::abs(remaining)>1e-9};
     }
 private:
+    bool slide_along_obstacle(Pose pose,Pose& next,double step,double clearance,double& moved) const noexcept {
+        for(size_t i=0;i<shapes_.size();i+=4){
+            const Vec3 center{shapes_[i]/radius_,shapes_[i+1]/radius_,shapes_[i+2]/radius_};
+            const Vec3 offset{center.x-pose.p.x,center.y-pose.p.y,center.z-pose.p.z};
+            const double reach=(shapes_[i+3]+clearance+std::abs(step))/radius_;
+            if(dot(offset,offset)>reach*reach)continue;
+            if(!blocked(query_,shapes_.subspan(i,4),radius_,pose.p,next.p,clearance,true))continue;
+            // 只保留输入沿障碍边缘的分量；正面顶住时不替玩家选边。
+            const Vec3 inward=toward(pose.p,center);
+            Pose tangent{pose.p,inward};
+            turn(tangent,std::numbers::pi/2);
+            const double side=dot(pose.f,tangent.f);
+            if(std::abs(side)<1e-6)return false;
+            const double heading=std::atan2(-dot(pose.f,inward),side);
+            advance(tangent,step*side/radius_);
+            if(!clear(pose,tangent,clearance))return false;
+            turn(tangent,heading);
+            next=tangent;moved=std::copysign(std::abs(step*side),step);
+            return true;
+        }
+        return false;
+    }
     bool clear(Pose from,Pose to,double clearance) const noexcept {
         return !blocked(query_,shapes_,radius_,from.p,to.p,clearance,true);
     }
     SpatialQuery query_;
     std::span<const double> shapes_;
     double radius_;
+    bool slide_;
 };
 }
 void Game::refresh_obstacles(){
@@ -141,14 +167,11 @@ bool Game::can_approach(Vec3 from,Vec3 goal) const noexcept {
     Pose probe{from,toward(from,goal)};
     return move_pose(probe,.08,true);
 }
-bool Game::move_pose(Pose& pose,double distance_m,bool avoid) const noexcept {
-    const SurfaceNavigation nav(spatial_query_,obstacles_,config_.radius);
+bool Game::move_pose(Pose& pose,double distance_m,bool avoid,bool slide) const noexcept {
+    const SurfaceNavigation nav(spatial_query_,obstacles_,config_.radius,slide);
     const auto result=nav.move({point(scale(pose.p,config_.radius)),point(pose.f),distance_m,config_.player_radius_m,avoid});
     if(std::abs(result.travelled_m)>1e-9)
         pose={scale(vector(result.position),1/config_.radius),vector(result.forward)};
     return !result.blocked;
-}
-void Game::move_player(double distance_m){
-    move_pose(actors_[0].pose,distance_m,false);
 }
 }

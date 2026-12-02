@@ -426,11 +426,11 @@ void Game::step(double dt){
         const double next=std::min(c.dodge_duration_s,dodge_elapsed_+dt);
         // 只提交本步动画期望增量；阻挡时不补偿丢失距离，不与普通移动叠加。
         const double delta=c.dodge_distance_m*(dodge_progress(next)-dodge_progress(dodge_elapsed_));
-        move_player(delta*(water_at(player.pose.p)?.5:1.));
+        move_pose(player.pose,delta*(water_at(player.pose.p)?.5:1.),false);
         dodge_elapsed_=next;
     }else{
         turn(player.pose,steer_*c.turn_speed*dt);
-        if(walk_)move_player(walk_*speed*dt);
+        if(walk_)move_pose(player.pose,walk_*speed*dt,false,true);
     }
     const auto before=swing_;swing_=std::max(0.,before-dt);
     if(before>c.tool_recovery&&swing_<=c.tool_recovery)strike();

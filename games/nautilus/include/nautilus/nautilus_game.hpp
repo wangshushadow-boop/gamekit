@@ -128,8 +128,7 @@ private:
     void refresh_obstacles();
     bool visible(Vec3 from,Vec3 to) const noexcept;
     bool can_approach(Vec3 from,Vec3 goal) const noexcept;
-    bool move_pose(Pose& pose,double distance_m,bool avoid) const noexcept;
-    void move_player(double distance_m);
+    bool move_pose(Pose& pose,double distance_m,bool avoid,bool slide=false) const noexcept;
     void say(uint32_t message);
     double distance(Vec3 a,Vec3 b) const {return angular(a,b)*config_.radius;}
     float roll();

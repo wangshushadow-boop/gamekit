@@ -144,6 +144,28 @@ int main(int argc,char** argv){
     CHECK(house.kind==NAUTILUS_SCENERY_HOUSE);
     approach(house_collision,house.p,house.radius_m);
     check_block(house_collision,house.p,house.radius_m);
+    // 贴住房屋后仍能斜向前进或倒退；相反侧输入沿相反方向滑动。
+    for(int walk:{1,-1})for(double angle:{.5,-.5}){
+        Game sliding(root,42);
+        Pose contact{house.p,toward(house.p,Pose{}.p)};
+        advance(contact,(house.radius_m+collision_config.player_radius_m+.001)/collision_config.radius);
+        contact.f=toward(contact.p,house.p);
+        turn(contact,angle);
+        const auto motion=contact.f;
+        if(walk<0)contact.f=scale(contact.f,-1);
+        auto player=sliding.capture_player();player.p=contact.p;player.f=contact.f;
+        CHECK(sliding.restore_split(player,sliding.capture_planet(0)));
+        CHECK(sliding.submit_input(walk,0,0,0)==0);
+        for(int i=0;i<5;++i){
+            sliding.update(20);
+            const auto actor=sliding.snapshot().actors[0];
+            CHECK(angular(actor.p,house.p)*collision_config.radius>=house.radius_m+collision_config.player_radius_m-1e-6);
+            CHECK(dot(actor.f,contact.f)>.99);
+        }
+        const auto end=sliding.snapshot().actors[0].p;
+        CHECK(angular(contact.p,end)*collision_config.radius>.025);
+        CHECK(dot(toward(contact.p,end),motion)>.25);
+    }
     // 用现有引擎无关障碍物查询验证闪避根运动不穿过房屋。
     const auto dodge_stop=house.radius_m+collision_config.player_radius_m;
     Game dodge_collision(root,42);
@@ -216,7 +238,7 @@ int main(int argc,char** argv){
     CHECK(feeding.snapshot().berries==0&&feeding.snapshot().friendship==1);
     // 固定站位触发真实 Combat、Character 与 Equipment 联动。
     Game fighting(root,42);daytime(fighting);auto combat_save=fighting.capture_player();
-    const auto pose=place(4,-5,30);
+    const auto pose=place(4,-5,collision_config.radius);
     const auto beast=fighting.snapshot().actors[2];
     combat_save.p=pose.p;combat_save.f=toward(pose.p,beast.p);
     CHECK(fighting.restore_split(combat_save,fighting.capture_planet(0)));
