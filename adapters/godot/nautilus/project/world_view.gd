@@ -34,7 +34,6 @@ func _ready() -> void:
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sky.ambient_light_color = Color("#fff5de")
 	sky.tonemap_mode = Environment.TONE_MAPPER_ACES
-	sky.tonemap_exposure = 1.15
 	sun.light_color = Color("#ffe4ab")
 	var environment := WorldEnvironment.new()
 	environment.environment = sky
@@ -206,8 +205,9 @@ func draw_state(state: Dictionary,dt: float=0.02) -> void:
 		node.scale=Vector3.ONE*diameter
 	surface.visible=distance<180
 	var daylight:=(.72 if state.weather!=0 else 1.0)*(.2+.8*maxf(0,sin((state.day-.25)*TAU)))
-	sky.ambient_light_energy=.55+1.75*daylight
-	sun.light_energy=.25+1.95*daylight
+	# 环境光只负责补亮背光面，给正午直射下的雪地和人物保留色差。
+	sky.ambient_light_energy = lerpf(0.22, 0.42, daylight)
+	sun.light_energy = lerpf(0.12, 0.72, daylight)
 	sun.position=up*35-front*20-front.cross(up)*15
 	sun.look_at(Vector3.ZERO,up)
 	# 在与网页相同的线性色域中混合昼夜天空，沙尘和落雪各有自己的天色。
