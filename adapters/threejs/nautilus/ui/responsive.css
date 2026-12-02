@@ -182,3 +182,17 @@ button.item-cell:hover{border-color:#6c9d62;background:#e6eccf}
 .equipment-slot[draggable="true"],.item-cell[draggable="true"]{cursor:grab;user-select:none}
 .equipment-slot.drop-target,.item-grid.drop-target{outline:1px dashed #609663;outline-offset:-2px}
 .equipment-slot.drop-hover,.item-grid.drop-hover{outline:2px solid #407e4b;outline-offset:-2px;background-color:#d7e7b6}
+
+/* 原生 CSS 光标；热点与 Godot 保持一致，锁定视角时仍隐藏。 */
+:root{
+    --cursor-arrow:url("cursors/arrow.svg") 3 2, auto;
+    --cursor-point:url("cursors/point.svg") 12 3, pointer;
+    --cursor-grab:url("cursors/grab.svg") 15 15, grab;
+    --cursor-grabbing:url("cursors/grabbing.svg") 15 15, grabbing;
+}
+body,#world-canvas,#world-canvas:active{cursor:var(--cursor-arrow)}
+button,summary,a[href],select{cursor:var(--cursor-point)}
+button:disabled{cursor:var(--cursor-arrow)}
+#equipment-preview,.equipment-slot[draggable="true"],.item-cell[draggable="true"]{cursor:var(--cursor-grab)}
+#equipment-preview.preview-dragging,.item-cell.drop-hover,.equipment-slot.drop-hover,.bag-tab.drop-hover{cursor:var(--cursor-grabbing)}
+.mouse-locked #world-canvas,.mouse-locked #world-canvas:active{cursor:none}

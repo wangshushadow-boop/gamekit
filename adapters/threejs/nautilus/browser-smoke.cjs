@@ -138,17 +138,32 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         const still=await page.evaluate(()=>testCamera.position.toArray());
         assert.ok(Math.hypot(...still.map((v,i)=>v-released[i]))<.05,'解锁后鼠标不能驱动镜头');
         assert.equal(await page.locator('#hud').getAttribute('data-mouse-status'),'点击画面锁定鼠标');
+        // 共享光标确实被网页加载；校验 SVG 解码尺寸而非只检查文件名。
+        const cursorStates=await page.evaluate(async()=>{
+            const images=[];
+            for(const name of ['arrow','point','grab','grabbing']){
+                const image=new Image();image.src='ui/cursors/'+name+'.svg';await image.decode();
+                images.push([image.naturalWidth,image.naturalHeight]);
+            }
+            return {images,world:getComputedStyle(document.querySelector('#world-canvas')).cursor};
+        });
+        assert.deepEqual(cursorStates.images,[[32,32],[32,32],[32,32],[32,32]]);
+        assert.ok(cursorStates.world.includes('arrow.svg'));
         // B 在鼠标锁定时打开背包，并释放光标；关闭背包不重新锁定。
         await page.mouse.click(430,300);
         await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('#world-canvas'));
+        assert.equal(await page.locator('#world-canvas').evaluate(e=>getComputedStyle(e).cursor),'none');
         await page.keyboard.press('b');
         await page.waitForFunction(()=>!document.pointerLockElement&&!document.querySelector('#inventory-panel').hidden);
         assert.equal(await page.locator('#equipment-preview').getAttribute('data-rendered'),'true');
         // 人物预览真实鼠标拖动：只改变预览像素和角度，不改变头像或世界镜头。
         const figure=page.locator('#equipment-preview'),rect=await figure.boundingBox();
+        assert.ok((await figure.evaluate(e=>getComputedStyle(e).cursor)).includes('grab.svg'));
+        assert.ok((await page.locator('#bag-tabs [data-bag="0"]').evaluate(e=>getComputedStyle(e).cursor)).includes('point.svg'));
         const viewBefore=await page.evaluate(()=>({figure:document.querySelector('#equipment-preview').toDataURL(),portrait:document.querySelector('#portrait').toDataURL(),camera:testCamera.position.toArray(),yaw:Number(document.querySelector('#equipment-preview').dataset.previewYaw)}));
         await page.mouse.move(rect.x+rect.width*.3,rect.y+rect.height*.5);
         await page.mouse.down();
+        assert.ok((await figure.evaluate(e=>getComputedStyle(e).cursor)).includes("grabbing.svg"));
         await page.mouse.move(rect.x+rect.width*.7,rect.y+rect.height*.5,{steps:5});
         await page.mouse.up();
         await page.waitForFunction(y=>Math.abs(Number(document.querySelector('#equipment-preview').dataset.previewYaw)-y)>.1,viewBefore.yaw);

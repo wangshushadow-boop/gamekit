@@ -46,3 +46,8 @@ endforeach()
 configure_file("${GAMEKIT_ROOT}/adapters/threejs/common/spatial/segment-query.mjs" "${GAMEKIT_WEB_SITE_DIR}/common/spatial/segment-query.mjs" COPYONLY)
 
 configure_file("${NAUTILUS_DIR}/config/gear_visual.yaml" "${GAMEKIT_WEB_SITE_DIR}/nautilus/config/gear_visual.yaml" COPYONLY)
+
+# 两端共享原始光标图，不复制维护第二套资源。
+foreach(file arrow point grab grabbing)
+    configure_file("${GAMEKIT_ROOT}/assets/ui/cursors/nautilus/${file}.svg" "${GAMEKIT_WEB_SITE_DIR}/nautilus/ui/cursors/${file}.svg" COPYONLY)
+endforeach()

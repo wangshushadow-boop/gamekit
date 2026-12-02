@@ -37,6 +37,15 @@ func run() -> void:
 	scene.bindings.path="user://smoke-input-%s.yaml"%OS.get_process_id()
 	root.add_child(scene)
 	await process_frame
+	# 检查共享资源尺寸、热点及非空像素；headless 不调用窗口光标接口。
+	var cursor_style=preload("res://ui/cursor.gd")
+	for row in cursor_style.SHAPES:
+		var cursor_texture:Texture2D=cursor_style.texture(row[0])
+		if not check(cursor_texture!=null and cursor_texture.get_width()==32 and cursor_texture.get_height()==32,"光标纹理 "+str(row[0])):return
+		var cursor_pixels:=Image.new()
+		if not check(cursor_pixels.load_svg_from_string(FileAccess.get_file_as_string("res://ui/cursors/"+str(row[0])+".svg"))==OK and cursor_pixels.get_used_rect().get_area()>0,"光标像素非空"):return
+		if not check(Rect2(0,0,32,32).has_point(row[2]),"光标热点合法"):return
+	if not check(scene.hud.intro.cards[0].mouse_default_cursor_shape==Control.CURSOR_POINTING_HAND,"启动按钮指向光标"):return
 	if not check(scene.hud.intro.visible and not scene.hud.intro.continue_button.visible and scene.hud.intro.cards.size()==4,"首次家园选择"):return
 	scene.hud.intro.seed_box.value=42
 	scene.hud.intro.cards[0].pressed.emit()
@@ -61,7 +70,7 @@ func run() -> void:
 	var press:=InputEventMouseButton.new()
 	press.button_index=MOUSE_BUTTON_LEFT
 	press.pressed=true
-	if not check(preview.handle_preview_input(press),"人物预览开始拖动"):return
+	if not check(preview.handle_preview_input(press) and preview.figure.mouse_default_cursor_shape==Control.CURSOR_MOVE,"人物预览开始拖动"):return
 	var motion:=InputEventMouseMotion.new()
 	motion.button_mask=MOUSE_BUTTON_MASK_LEFT
 	motion.relative=Vector2(100,0)
@@ -70,7 +79,7 @@ func run() -> void:
 	if not check(absf(preview_yaw-yaw_before)>.1 and scene.hud.figures[0].rotation.y==portrait_yaw and scene.game.snapshot().actors[0].f.is_equal_approx(world_forward),"仅旋转装备预览"):return
 	press.pressed=false
 	preview.handle_preview_input(press)
-	if not check(not preview.handle_preview_input(motion) and scene.hud.figures[1].rotation.y==preview_yaw,"松开后停止旋转"):return
+	if not check(not preview.handle_preview_input(motion) and preview.figure.mouse_default_cursor_shape==Control.CURSOR_DRAG and scene.hud.figures[1].rotation.y==preview_yaw,"松开后停止旋转"):return
 	for row in scene.view.art.entries.values():
 		if not check(ResourceLoader.exists("res://art/"+str(row.file),"PackedScene"),"缺少导入模型 "+str(row.file)):return
 	# 键位草稿、冲突、持久化与恢复默认独立于世界存档。

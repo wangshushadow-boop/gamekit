@@ -44,7 +44,7 @@ func _ready()->void:
 	figure.gui_input.connect(func(event):
 		if handle_preview_input(event):figure.accept_event())
 	figure.visibility_changed.connect(func():
-		if not figure.is_visible_in_tree():preview_dragging=false)
+		if not figure.is_visible_in_tree():stop_preview_drag())
 	dressing.add_child(figure)
 	add_slots(dressing,[-1,6,1,4])
 	add_child(HSeparator.new())
@@ -69,16 +69,21 @@ func _ready()->void:
 	scroll.add_child(items)
 
 func _notification(what:int)->void:
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:preview_dragging=false
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:stop_preview_drag()
+
+func stop_preview_drag()->void:
+	preview_dragging=false
+	figure.mouse_default_cursor_shape=Control.CURSOR_DRAG
 
 func handle_preview_input(event:InputEvent)->bool:
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		preview_dragging=event.pressed
+		figure.mouse_default_cursor_shape=Control.CURSOR_MOVE if preview_dragging else Control.CURSOR_DRAG
 		return true
 	if event is InputEventMouseMotion and preview_dragging:
 		# GUI 按下后会继续接收拖动；释放、切换面板或失焦时停止。
 		if not (event.button_mask&MOUSE_BUTTON_MASK_LEFT):
-			preview_dragging=false
+			stop_preview_drag()
 			return false
 		preview_rotated.emit(event.relative.x)
 		return true
@@ -179,6 +184,7 @@ func draw_tabs()->void:
 	var group:=ButtonGroup.new()
 	for i in inventory.bag_names.size():
 		var button:=Button.new()
+		button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 		button.text=inventory.bag_names[i]
 		button.tooltip_text=button.text+" · 拖入物品"
 		button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -192,6 +198,7 @@ func draw_tabs()->void:
 		bag_tabs.add_child(button)
 		bag_buttons.append(button)
 	var edit:=Button.new()
+	edit.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	edit.text="✎"
 	edit.tooltip_text="重命名当前背包"
 	edit.pressed.connect(start_rename)
@@ -226,10 +233,12 @@ func draw_inventory(data:Dictionary)->void:
 	for i in slots.size():
 		slot_images[i].texture=slot_icon(i)
 		slot_images[i].self_modulate=Color.WHITE
+		slots[i].mouse_default_cursor_shape=Control.CURSOR_ARROW
 		slots[i].tooltip_text=SLOT_NAMES[i]+"：空"
 		slots[i].add_theme_stylebox_override("panel",NautilusTheme.box(Color("#f6ebd5"),10,8))
 	for row in data.items:
 		if row.slot<0:continue
+		slots[row.slot].mouse_default_cursor_shape=Control.CURSOR_DRAG
 		slot_images[row.slot].texture=item_icon(row.definition)
 		slot_images[row.slot].self_modulate=Color.WHITE
 		slots[row.slot].tooltip_text=SLOT_NAMES[row.slot]+"："+row.name+" · 拖回背包卸下"

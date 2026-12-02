@@ -3,6 +3,7 @@ extends Node3D
 const WorldView=preload("res://world_view.gd")
 const HUD=preload("res://hud.gd")
 const InputBindings=preload("res://input/bindings.gd")
+const CursorStyle=preload("res://ui/cursor.gd")
 const COMMANDS={"interact":1,"plant":2,"jump":4,"primary_action":3}
 const MOTION=["walk_forward","walk_back","steer_left","steer_right","sprint","crouch","secondary_action"]
 const PANELS={"inventory":0,"home":1,"shop":2,"star_map":3}
@@ -27,6 +28,8 @@ func _ready()->void:
 		return
 	add_child(view)
 	add_child(hud)
+	CursorStyle.install()
+	CursorStyle.mark_buttons(hud)
 	hud.settings.config=bindings
 	hud.settings_requested.connect(open_settings)
 	hud.settings.closed.connect(func():bindings.clear();hud.settings_overlay.hide())
