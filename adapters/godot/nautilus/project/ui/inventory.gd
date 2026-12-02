@@ -3,8 +3,9 @@ const NautilusTheme=preload("res://ui/skin.gd")
 const SLOT_ICONS=["hand","defense","head","chest","legs","feet","ring"]
 const SLOT_NAMES=["主手","副手","头部","身体","腿部","脚部","戒指"]
 const FILTERS=["全部","防具","材料及种子","食物","武器及工具","其他"]
-const ITEM_ICONS={"berry":"berry","seed":"seed","wood":"wood","stone":"stone","tool":"tool","steel_tool":"steel","bench":"bench","cabin":"cabin"}
-signal equip_requested(action:int)
+const ITEM_ICONS={"berry":"berry","seed":"seed","wood":"wood","stone":"stone","tool":"tool","steel_tool":"steel","bench":"bench","cabin":"cabin","sword":"attack","axe":"tool_filter","bow":"tool_filter","shield":"defense","helmet":"head","chest":"chest","leggings":"legs","boots":"feet","ring":"ring","leather_vest":"chest"}
+signal equip_requested(item_id:int)
+signal unequip_requested(slot:int)
 var resources:Array[Label]=[]
 var slots:Array[PanelContainer]=[]
 var slot_images:Array[TextureRect]=[]
@@ -86,7 +87,17 @@ func add_slots(parent:Control,order:Array)->void:
 		slots[slot]=tile
 		var image:=NautilusTheme.picture(SLOT_ICONS[slot],28,Color("#b8aa90"))
 		tile.add_child(image)
+		tile.mouse_filter=Control.MOUSE_FILTER_STOP
+		tile.gui_input.connect(slot_input.bind(slot))
 		slot_images[slot]=image
+
+func slot_input(event:InputEvent,slot:int)->void:
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		for row in inventory.get("items",[]):
+			if row.slot==slot:
+				unequip_requested.emit(slot)
+				slots[slot].accept_event()
+				return
 
 func select_filter(index:int)->void:
 	active_filter=index
@@ -109,7 +120,7 @@ func draw_inventory(data:Dictionary)->void:
 		if row.slot<0:continue
 		slot_images[row.slot].texture=item_icon(row.definition)
 		slot_images[row.slot].self_modulate=Color.WHITE
-		slots[row.slot].tooltip_text=SLOT_NAMES[row.slot]+"："+row.name
+		slots[row.slot].tooltip_text=SLOT_NAMES[row.slot]+"："+row.name+" · 点击卸下"
 		slots[row.slot].add_theme_stylebox_override("panel",NautilusTheme.box(Color("#e6edcf"),10,8,Color("#b6ca97")))
 	draw_items()
 
@@ -134,8 +145,9 @@ func draw_items()->void:
 		cell.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_theme_constant_override("icon_max_width",32)
 		cell.text="×"+str(row.quantity)
-		if row.slot==-2 and row.definition in ["nautilus_tool","nautilus_steel_tool"]:
-			cell.pressed.connect(equip_requested.emit.bind(9 if row.definition=="nautilus_steel_tool" else 17))
+		if row.slot==-2 and row.category in ["weapon","armor","accessory"]:
+			cell.tooltip_text+=" · 点击装备"
+			cell.pressed.connect(equip_requested.emit.bind(row.id))
 		items.add_child(cell)
 	var count:int=inventory.slots+inventory.tool_slots if active_filter==0 else maxi(10,ceili(items.get_child_count()/5.0)*5)
 	var empty:=NautilusTheme.box(Color("#e9ddc8"),10,0)

@@ -23,7 +23,8 @@ var panel_title:=Label.new()
 var bag_symbol:=NautilusTheme.picture("bag",25)
 var figures:Array[Node3D]=[]
 var viewports:Array[SubViewport]=[]
-var equipped:=false
+var equipment_mask:=-1
+const Models=preload("res://models.gd")
 var home_info:=Label.new()
 var shop_info:=Label.new()
 var chart:=Control.new()
@@ -97,7 +98,6 @@ func _ready()->void:
 	tabs.tabs_visible=false
 	bag.name="背包"
 	tabs.add_child(bag)
-	bag.equip_requested.connect(func(action):action_requested.emit(action))
 	for name_text in ["家园","商店","星图"]:
 		var tab:=VBoxContainer.new()
 		tab.name=name_text
@@ -204,11 +204,10 @@ func draw_state(state:Dictionary)->void:
 	bag.draw_resources(state)
 	home_info.text="木材 %s　石料 %s　长椅 %s　小屋 %s" % [state.wood,state.stone,state.benches,state.cabins]
 	shop_info.text="浆果 买 %d / 卖 %d　种子 %d　工具 %d\n%s" % [state.shop.buy,state.shop.sell,state.shop.seed,state.shop.tool,"可交易" if state.shop.near else "请靠近家园商店"]
-	if equipped!=bool(state.equipped):
-		equipped=bool(state.equipped)
+	if equipment_mask!=int(state.equipment_mask):
+		equipment_mask=int(state.equipment_mask)
 		for i in figures.size():
-			if figures[i].has_meta("axe_head"):
-				figures[i].get_meta("axe_head").albedo_color=Color.LIGHT_STEEL_BLUE if equipped else Color.SLATE_GRAY
+			Models.set_equipment(figures[i],equipment_mask)
 			viewports[i].render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func set_planets(rows:Array)->void:

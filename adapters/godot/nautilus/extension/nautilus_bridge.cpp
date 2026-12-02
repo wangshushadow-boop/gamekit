@@ -24,6 +24,8 @@ protected:
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
+        ClassDB::bind_method(D_METHOD("equip_item","id"), &NautilusBridge::equip_item);
+        ClassDB::bind_method(D_METHOD("unequip_slot","slot"), &NautilusBridge::unequip_slot);
         ClassDB::bind_method(D_METHOD("advance","elapsed_ms"), &NautilusBridge::advance);
         ClassDB::bind_method(D_METHOD("pause_input"), &NautilusBridge::pause_input);
         ClassDB::bind_method(D_METHOD("spatial_smoke"), &NautilusBridge::spatial_smoke);
@@ -43,6 +45,8 @@ public:
         const auto result=nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,planet_id,style,starter_kit?1u:0u,&ctx);
         return result==NAUTILUS_OK?nautilus_set_spatial_query(ctx,gamekit::godot_adapter::segment_query,nullptr):result;
     }
+    int equip_item(int64_t id){return id>0?nautilus_equip_item(ctx,uint64_t(id)):NAUTILUS_INVALID_ARGUMENT;}
+    int unequip_slot(int slot){return slot>=0?nautilus_unequip_slot(ctx,uint32_t(slot)):NAUTILUS_INVALID_ARGUMENT;}
     int submit(int walk,int steer,int flags,int action) {
         return nautilus_submit_input(ctx,walk,steer,flags,action);
     }
@@ -67,7 +71,7 @@ public:
            nautilus_get_shop(ctx,&shop)) return {};
         Dictionary d, attr, market; Array actors,bushes,resources,buildings;
         d["tick"]=int64_t(s.tick); d["universe_tick"]=int64_t(u.tick); d["radius"]=s.radius; d["height"]=s.height;
-        d["swing"]=s.swing; d["stance"]=s.stance; d["message"]=s.message;
+        d["equipment_mask"]=s.equipment_mask;d["swing"]=s.swing; d["stance"]=s.stance; d["message"]=s.message;
         d["planet_id"]=int64_t(u.current_planet_id); d["home_id"]=int64_t(u.home_planet_id);
         d["style"]=p.style; d["weather"]=p.weather; d["day"]=h.day_fraction;
         d["seed"]=p.seed; d["berries"]=s.berries; d["friendship"]=int64_t(s.friendship);

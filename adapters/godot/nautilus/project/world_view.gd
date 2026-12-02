@@ -155,13 +155,13 @@ func draw_state(state: Dictionary,dt: float=0.02) -> void:
 		var actor:=actors[i]
 		if i==0:
 			var clips:Array=["idle"]
-			if state.swing>0: clips=["melee_attack","attack"]
+			if state.swing>0: clips=["bow","ranged","attack"] if int(state.equipment_mask)&16 else ["melee_attack","attack"]
 			elif state.height>0: clips=["jump"]
 			elif state.stance==3: clips=["block","guard"]
 			elif moving: clips=["run","walk"] if state.stance==1 else ["walk"]
 			art.animate(actor,clips,state.swing==0)
 			actor.scale.y=.66 if state.stance==2 else 1.0
-			if actor.has_meta("axe_head"): actor.get_meta("axe_head").albedo_color=Color.LIGHT_STEEL_BLUE if state.equipped else Color.SLATE_GRAY
+			art.set_equipment(actor,int(state.equipment_mask))
 		else:
 			art.animate(actor,["run","walk"] if row.mode in [2,5] else ["idle","stand"],true)
 			actor.scale.y=.7 if row.mode in [1,6] else 1.0

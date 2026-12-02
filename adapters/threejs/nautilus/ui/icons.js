@@ -1,5 +1,6 @@
 // 纯 UI 矢量符号，不创建第二套美术资源库。
 const shapes={
+    bow:'<path d="M4 2Q24 12 4 22L12 12Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 2V22" stroke="currentColor"/>',
     star:'<path fill="currentColor" d="m12 1 3.3 6.7 7.4 1.1-5.4 5.2 1.3 7.4-6.6-3.5-6.6 3.5 1.3-7.4L1.3 8.8l7.4-1.1Z"/>',
     food:'<path fill="currentColor" d="M12 7C5 1 0 8 3 16c2 6 5 8 9 5 4 3 7 1 9-5 3-8-2-15-9-9Z"/><path d="M12 7q-1-6 4-6" stroke="currentColor" stroke-width="2" fill="none"/><path fill="currentColor" d="M13 5q2-6 8-3-2 5-8 3Z"/>',
     tool_filter:'<path fill="currentColor" d="m2 22 11-13 3 3L5 24zM5 3q10-4 18 7l-2 4-7-7-8-1z"/>',
@@ -38,5 +39,7 @@ export function icon(name){
     return svg;
 }
 const itemIcons={nautilus_berry:'berry',nautilus_seed:'seed',nautilus_wood:'wood',nautilus_stone:'stone',
-    nautilus_tool:'tool',nautilus_steel_tool:'steel',nautilus_bench:'bench',nautilus_cabin:'cabin'};
+    nautilus_tool:'tool',nautilus_steel_tool:'steel',nautilus_bench:'bench',nautilus_cabin:'cabin',
+    nautilus_sword:'attack',nautilus_axe:'tool_filter',nautilus_bow:'bow',nautilus_shield:'defense',nautilus_helmet:'head',
+    nautilus_chest:'chest',nautilus_leggings:'legs',nautilus_boots:'feet',nautilus_ring:'ring',nautilus_leather_vest:'chest'};
 export const itemIcon=item=>icon(itemIcons[item.definition_id]||'resource');

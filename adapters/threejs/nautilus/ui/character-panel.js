@@ -28,7 +28,7 @@ function metric(target,key,symbol,label){
     const el=element('div','metric');el.title=label;el.append(icon(symbol));
     const value=element('output');value.dataset.stat=key;value.setAttribute('aria-label',label);el.append(value);target.append(el);return value;
 }
-export function bindCharacterPanel({art,game,equip}){
+export function bindCharacterPanel({art,game,equip,unequip}){
     const stats=document.querySelector('#attribute-values'),resources=document.querySelector('#resource-values');
     const attrValues=new Map(attributes.map(([key,symbol,label])=>[key,metric(stats,key,symbol,label)]));
     attrValues.get('level').parentElement.dataset.pending='true';
@@ -37,7 +37,7 @@ export function bindCharacterPanel({art,game,equip}){
     const preview=createCharacterPreview(art,portrait,figure);
     const slotsRoot=document.querySelector('#equipment-slots');
     const slotElements=slots.map(([key,symbol,label],i)=>{
-        const e=element('div','equipment-slot');e.dataset.slot=String(i);e.dataset.position=key;e.title=label;
+        const e=element('button','equipment-slot');e.type='button';e.disabled=true;e.onclick=()=>unequip(i);e.dataset.slot=String(i);e.dataset.position=key;e.title=label;
         e.setAttribute('aria-label',label+'：空');e.append(icon(symbol));slotsRoot.append(e);return e;
     });
     const filterRoot=document.querySelector('#item-filters'),grid=document.querySelector('#item-grid'),capacity=document.querySelector('#capacity');
@@ -49,12 +49,12 @@ export function bindCharacterPanel({art,game,equip}){
         const scroll=grid.scrollTop;
         grid.replaceChildren();
         for(const item of rows){
-            const canEquip=['nautilus_tool','nautilus_steel_tool'].includes(item.definition_id)&&item.slot===-2;
+            const canEquip=item.slot===-2&&['weapon','armor','accessory'].includes(item.category);
             const cell=element(canEquip?'button':'div','item-cell');cell.dataset.itemId=String(item.id);cell.dataset.definitionId=item.definition_id;
             cell.title=item.name+(canEquip?' · 点击装备':'')+' ×'+item.quantity;
             cell.setAttribute('aria-label',cell.title);cell.append(itemIcon(item));
             const count=element('span','item-count');count.textContent='×'+item.quantity;cell.append(count);
-            if(canEquip){cell.type='button';cell.onclick=()=>equip(item.definition_id);}
+            if(canEquip){cell.type='button';cell.onclick=()=>equip(item.id);}
             grid.append(cell);
         }
         const total=active==='all'?pack.bag_slots+pack.tool_slots:Math.max(10,Math.ceil(rows.length/5)*5);
@@ -87,12 +87,11 @@ export function bindCharacterPanel({art,game,equip}){
             const item=next.items.find(row=>row.slot===i),e=slotElements[i];
             e.classList.toggle('equipped',!!item);
             e.replaceChildren(item?itemIcon(item):icon(symbol));
-            e.title=label+'：'+(item?.name||'空');
+            e.disabled=!item;e.title=label+'：'+(item?item.name+' · 点击卸下':'空');
             e.setAttribute('aria-label',e.title);
             e.dataset.definitionId=item?.definition_id||'';
         });
-        const main=next.items.find(i=>i.slot===0);
-        preview.update(main?.definition_id==='nautilus_steel_tool');
+        preview.update(state.equipment_mask);
         drawItems();
     }
     return {updateAttributes,updateInventory};

@@ -3,7 +3,7 @@ import {terrainView} from './planet-view.js';
 import {createWeatherView} from './weather-view.js';
 import {createOrbitCamera} from './camera.js';
 import {createUniverseView} from './universe-view.js';
-import {attachTool,setToolAppearance} from './character-visual.js';
+import {attachTool} from './character-visual.js';
 // 仅用于无业务状态的装饰物分布；真实角色/障碍位置来自 C++ 快照。
 function decorativePoint(x,z,radius){
     const length=Math.hypot(x,z);
@@ -180,8 +180,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
             g.add(model.object);g.animation=model;
             if(kind==='player'){
                 g.name='player-actor';
-                const {tool,head}=attachTool(model);
-                g.tool=tool;g.toolHead=head;
+                g.gear=attachTool(model);g.tool=g.gear.tool;
             }
         }
         else{const fallback=figure(kind);g.add(fallback);g.tool=fallback.tool;}
@@ -248,8 +247,9 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
                 g.translateY(island.height+bob);
                 g.scale.y=island.stance==='crouch'?.62:guarding?.88:1;
                 if(sprinting)g.rotateX(-.15);
-                g.animation?.play(island.swing>0?['1h_melee_attack_chop','chop','attack','swing']:island.height?['jump']:guarding?['block_idle','blocking','block','guard','idle']:moving?(sprinting?['run','walk']:['walk','run']):['idle'],dt);
-                if(g.toolHead)setToolAppearance(g.toolHead,!!island.shop.tool_equipped);
+                g.animation?.play(island.swing>0?((island.equipment_mask&16)?['bow','ranged','attack']:['1h_melee_attack_chop','chop','attack','swing']):island.height?['jump']:guarding?['block_idle','blocking','block','guard','idle']:moving?(sprinting?['run','walk']:['walk','run']):['idle'],dt);
+                if(g.gear)g.gear.update(island.equipment_mask);
+                else if(g.tool)g.tool.visible=!!(island.equipment_mask&31);
                 // 真实骨骼模型由动画带动斧子；仅几何占位使用简化的挥动。
                 if(!g.animation&&g.tool){
                     const cycle=island.swing_duration;

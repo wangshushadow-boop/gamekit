@@ -1,9 +1,9 @@
 import * as T from '../../vendor/three.module.js';
-import {attachTool,setToolAppearance} from '../character-visual.js';
+import {attachTool} from '../character-visual.js';
 
 // 同一个额外离屏渲染器生成头像和装备预览，仅在初次或装备变化时刷新。
 export function createCharacterPreview(art,portrait,figure){
-    let renderer,actor,head;
+    let renderer,actor,gear;
     try{
         actor=art?.actor('player');
         if(!actor)return {update:()=>{}};
@@ -11,7 +11,7 @@ export function createCharacterPreview(art,portrait,figure){
         actor.object.traverse(o=>{
             if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();
         });
-        head=attachTool(actor).head;
+        gear=attachTool(actor);
         actor.play(['idle'],.02);
         renderer=new T.WebGLRenderer({alpha:true,antialias:true});
         renderer.setPixelRatio(1);renderer.setClearColor(0,0);
@@ -30,9 +30,9 @@ export function createCharacterPreview(art,portrait,figure){
         }
         draw(portrait,1.28,.51);
         let previous=null;
-        return {update(steel){
-            if(previous===steel)return;
-            previous=steel;setToolAppearance(head,steel);draw(figure,.83,.96);
+        return {update(mask){
+            if(previous===mask)return;
+            previous=mask;gear.update(mask);draw(portrait,1.28,.51);draw(figure,.83,.96);
         }};
     }catch(error){
         renderer?.dispose();console.warn('角色预览不可用',error);

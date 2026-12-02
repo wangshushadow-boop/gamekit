@@ -89,7 +89,11 @@ async function start(){
         try{input(codes[action]);dirty=true;}catch(e){warning=e.message;}
     }
     for(const button of hud.querySelectorAll('[data-action]'))button.onclick=()=>act(button.dataset.action);
-    const character=bindCharacterPanel({art,game,equip:definition=>act(definition==='nautilus_steel_tool'?'equipTool':'equipBasicTool')});
+    function changeEquipment(fn){
+        try{fn();state=game.snapshot();store();character.updateAttributes();character.updateInventory(state);}
+        catch(e){warning='装备操作失败 · '+e.message;}
+    }
+    const character=bindCharacterPanel({art,game,equip:id=>changeEquipment(()=>game.equipItem(id)),unequip:slot=>changeEquipment(()=>game.unequipSlot(slot))});
     character.updateAttributes();stats.hidden=false;hud.dataset.ready='true';
     function showStar(id){
         mouse?.release();clearInput();layout.close();starMap.open(id);
