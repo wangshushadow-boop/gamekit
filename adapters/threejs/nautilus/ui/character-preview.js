@@ -12,7 +12,7 @@ export function createCharacterPreview(art,portrait,figure){
             if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();
         });
         gear=attachTool(actor);
-        actor.play(['idle'],.02);
+        actor.play(['idle_loop'],.02);
         renderer=new T.WebGLRenderer({alpha:true,antialias:true});
         renderer.setPixelRatio(1);renderer.setClearColor(0,0);
         renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;

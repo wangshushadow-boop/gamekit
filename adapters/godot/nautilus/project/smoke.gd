@@ -83,7 +83,7 @@ func run() -> void:
 	for source in player_entry.animation_sources:
 		for wanted in source.clips:
 			var action:=StringName("actions/"+str(wanted).to_lower())
-			if not check(animation_player.has_animation(action),"KayKit 独立动画 "+str(wanted)):return
+			if not check(animation_player.has_animation(action),"UAL2 独立动画 "+str(wanted)):return
 			var clip:=animation_player.get_animation(action)
 			if not check(clip.get_track_count()>0 and clip.length>0,"动作包含有效轨道 "+str(wanted)):return
 			animation_player.play(action)
@@ -97,8 +97,12 @@ func run() -> void:
 					var pose_scale:=pose.basis.get_scale().abs()
 					if not check(position.is_finite() and position.length()<10.0 and pose.basis.is_finite() and pose_scale.x>=rest_scale.x*.01 and pose_scale.y>=rest_scale.y*.01 and pose_scale.z>=rest_scale.z*.01,"动作骨骼变换有效 "+str(wanted)+"/"+skeleton.get_bone_name(bone)):return
 	player_model.set_meta("pose","")
-	scene.view.art.animate(player_model,["idle_a"],true)
-	if not check(animation_player.current_animation=="actions/idle_a","默认优先播放新待机动作"):return
+	scene.view.art.animate(player_model,["idle_loop"],true)
+	if not check(animation_player.current_animation=="Idle","播放 UAL1 基础待机动作"):return
+	scene.view.art.animate(player_model,["walk_loop"],true,-1.0,true)
+	if not check(animation_player.current_animation=="Walk" and animation_player.get_playing_speed()<0,"倒退反向播放步行"):return
+	scene.view.art.animate(player_model,["roll"],false,0.5)
+	if not check(is_equal_approx(animation_player.current_animation_position,animation_player.get_animation("Roll").length*.5),"按闪避阶段采样翻滚"):return
 	if not check(scene.view.star_nodes.size()==game.planets().size()-1,"宇宙星图"):return
 	scene.view.overview()
 	scene.view.draw_state(scene.game.snapshot(),1)

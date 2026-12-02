@@ -1,12 +1,12 @@
 # Game Kit 统一资源库
 
-所有游戏共享 assets/，不在 games/ 下重复保存原模型。catalog.yaml 是唯一真实资源目录，保留 19 个 CC0 GLB 的原作者、授权、固定来源提交、Git blob SHA 与字节数。另有未引入资源包的授权登记；未购买或不允许独立再分发的包不下载、不发布。
+所有游戏共享 assets/，不在 games/ 下重复保存原模型。catalog.yaml 是唯一真实资源目录，登记所用 CC0 GLB 的原作者、授权、固定提交或官方 Standard 包来源、Git blob SHA 与字节数。另有未引入资源包的授权登记；未购买或不允许独立再分发的包不下载、不发布。
 
-目录按 characters、animals、vegetation、environments、buildings、furniture、weapons、spacecraft、animations、textures、audio 等类别组织。模型使用稳定全局 ID，例如 characters.rogue。原始交换模型使用 GLB/glTF（米制、Y-up），游戏配置仅引用 ID、指定表现尺寸与方向，适配层处理加载、动画和引擎转换。物理与游戏规则不由视觉网格决定。
+目录按 characters、animals、vegetation、environments、buildings、furniture、weapons、spacecraft、animations、textures、audio 等类别组织。模型使用稳定全局 ID，例如 characters.quaternius_mannequin。原始交换模型使用 GLB/glTF（米制、Y-up），游戏配置仅引用 ID、指定表现尺寸与方向，适配层处理加载、动画和引擎转换。物理与游戏规则不由视觉网格决定。
 
 ## 本地文件与发布
 
-catalog.yaml 的 source_path 相对 assets/；模型二进制由用户手动准备，不提交 Git。已有 build/art-cache/<blob_sha>.glb 和 build/web/site/nautilus/art 下有效文件会在构建中复用并归档到对应 assets 分类。缺失时仅打印 curl 命令；本地脚本不联网。发布时只复制该游戏 presentation.yaml 所引用的模型，生成运行时 catalog.json（含语义键、全局 ID、文件名和游戏表现尺寸），不复制无关模型。原站点及旧缓存路径兼容。资源库/表现配置采用 JSON 兼容的 YAML 流式语法，允许整行注释，由 Python 标准库解析，不增加依赖。
+catalog.yaml 的 source_path 相对 assets/；模型二进制由用户手动准备，不提交 Git。已有 build/art-cache/<blob_sha>.glb 和 build/web/site/nautilus/art 下有效文件会在构建中复用并归档到对应 assets 分类。缺失时打印手动获取命令；本地脚本不联网。发布时只复制该游戏 presentation.yaml 所引用的模型，生成运行时 catalog.json（含语义键、全局 ID、文件名和游戏表现尺寸），不复制无关模型。原站点及旧缓存路径兼容。资源库/表现配置采用 JSON 兼容的 YAML 流式语法，允许整行注释，由 Python 标准库解析，不增加依赖。
 
 ## 授权来源
 
@@ -15,6 +15,8 @@ COZY FARM 需要合法购买；本次不购买、不下载。Low Poly Farm 禁�
 
 引擎间资源导入尚未完成实际验收。旧 manifest.example.yaml 仅是规划示例，不是运行时清单。
 
-## KayKit 独立人形动作库（01）
+## Quaternius 主角与动画
 
-选用 KayKit Character Animations Free 1.1，作者 Kay Lousberg，CC0-1.0，官方来源 https://kaylousberg.itch.io/kaykit-character-animations 。六个 Rig_Medium GLB 来自 NoLimitNexus/game-models 的固定提交 d188ebf93ceb3c4b95ba9bc6b1856cd1fd34915d；授权文件 licenses/kaykit-character-animations.txt。只引用作者原版 CC0 动作组，不引用该仓库自制 Ours 动作。原始文件由现有 prepare_assets.py 校验并手动准备。玩家动画引用在 presentation.yaml 中，构建时合并同骨骼轨道为 player-animated.glb；不提交派生资源，不增加运行时下载。
+主角使用 Universal Animation Library Standard 的人形和基础动作，另从 Universal Animation Library 2 Standard 合入剑击、格挡和砍树。两份免费包均为 CC0 1.0，来源与内容哈希见 catalog.yaml，作者许可见 quaternius-ual-license.txt。
+
+在新环境运行 `python scripts/prepare_assets.py --print-commands` 可查看缺失资源的手动准备命令。也可以从作者下载两代 Standard ZIP，将 Unreal-Godot 目录中的 UAL1_Standard.glb 放在 assets/characters/quaternius/，将 UAL2_Standard.glb 放在 assets/animations/quaternius/。

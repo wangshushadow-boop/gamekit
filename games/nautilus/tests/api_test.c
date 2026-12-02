@@ -1,4 +1,5 @@
 #include "nautilus/nautilus_api.h"
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,7 +33,7 @@ int main(int argc,char** argv){
     CHECK(scenery[0].kind==NAUTILUS_SCENERY_HOUSE&&scenery[0].radius_m>0&&scenery[1].kind==NAUTILUS_SCENERY_ROCK);
     free(scenery);
     nautilus_snapshot state;CHECK(nautilus_get_snapshot(ctx,&state)==0&&state.actors[0].attack==5);
-    CHECK(sizeof(state)==1400&&sizeof(nautilus_bush)==32);
+    CHECK(sizeof(state)==1408&&offsetof(nautilus_snapshot,dodge_phase)==1400&&sizeof(nautilus_bush)==32);
     nautilus_universe_state u;CHECK(nautilus_get_universe(ctx,&u)==0&&u.home_planet_id==22&&u.planet_count>100);
     nautilus_planet_record* planets=calloc(u.planet_count,sizeof(*planets));CHECK(planets);
     CHECK(nautilus_get_planets(ctx,NULL,0)==NAUTILUS_BUFFER_TOO_SMALL);

@@ -92,11 +92,13 @@ func install_actions(role:String,row:Dictionary,model:Node3D)->int:
 	for source in row.animation_sources:
 		for wanted in source.clips:
 			var key:=str(wanted).to_lower()
-			if not available.has(key):
+			# Godot 导入 glTF 时会将 _Loop 后缀转为动画循环标记。
+			var imported:StringName=available.get(key,available.get(key.trim_suffix("_loop"),&""))
+			if imported==&"":
 				donor.free()
 				push_error("动作缺失："+str(wanted))
 				return 0
-			var clip:=source_player.get_animation(available[key]).duplicate(true) as Animation
+			var clip:=source_player.get_animation(imported).duplicate(true) as Animation
 			for track in range(clip.get_track_count()-1,-1,-1):
 				var kind:=clip.track_get_type(track)
 				var path:=clip.track_get_path(track)
@@ -135,7 +137,7 @@ func bounds_of(node: Node, parent: Transform3D):
 	return bounds
 
 # 手部装备跟随实际挂点；防具为非蒙皮低模部件，优先绑定对应骨骼。
-const GEAR_BONES={"off_hand":["handslotl"],"head":["head"],"chest":["chest","spine2","spine"],"leg_l":["upperlegl","thighl"],"leg_r":["upperlegr","thighr"],"foot_l":["footl"],"foot_r":["footr"]}
+const GEAR_BONES={"off_hand":["handl"],"head":["head"],"chest":["chest","spine03","spine"],"leg_l":["upperlegl","thighl"],"leg_r":["upperlegr","thighr"],"foot_l":["footl"],"foot_r":["footr"]}
 func find_bone(skeleton:Skeleton3D,names:Array)->int:
 	for i in skeleton.get_bone_count():
 		var name_text:=skeleton.get_bone_name(i).to_lower().replace(".","").replace("_","").replace("-","")
@@ -206,9 +208,10 @@ static func set_equipment(holder:Node3D,mask:int)->void:
 	for part in holder.get_meta("gear_parts",[]):
 		part[1].visible=bool(mask&(1<<part[0]))
 
-func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0) -> void:
+func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0, backwards:bool=false) -> void:
 	if not model.has_meta("clips"): return
 	var animator: AnimationPlayer = model.get_meta("clips")
+	animator.speed_scale=-1.0 if backwards else 1.0
 	if model.get_meta("pose","")==names[0] and phase<0: return
 	var selected:StringName=&""
 	for desired in names:
@@ -218,7 +221,7 @@ func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0) -> void:
 			selected=action
 			break
 		for clip in animator.get_animation_list():
-			if str(clip).get_file().to_lower()==desired:
+			if str(clip).get_file().to_lower() in [desired,str(desired).trim_suffix("_loop")]:
 				selected=clip
 				break
 		if selected!=&"":break
@@ -231,7 +234,7 @@ func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0) -> void:
 	var animation:=animator.get_animation(selected)
 	animation.loop_mode=Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
 	if model.get_meta("pose","")!=names[0]:
-		animator.play(selected,.12 if phase<0 else 0.0)
+		animator.play(selected,.12 if phase<0 else 0.0,1.0,backwards)
 		model.set_meta("pose",names[0])
 	if phase>=0:
 		# 根位移已由 C++ 提交，按权威阶段直接采样姿态。

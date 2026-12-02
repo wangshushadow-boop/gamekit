@@ -89,7 +89,7 @@ export async function loadArt(url){
             socket.add(item);return item;
         }
         pinRoot();
-        function play(names,dt,phase=null){
+        function play(names,dt,phase=null,backwards=false){
             const wanted=names.map(n=>clips.find(c=>c.name.toLowerCase()===n)||clips.find(c=>c.name.toLowerCase().includes(n))).find(Boolean)||clips[0];
             if(wanted){
                 const next=mixer.clipAction(wanted);
@@ -100,6 +100,7 @@ export async function loadArt(url){
                     if(phase===null)next.fadeIn(.12);
                     next.play();current=next;
                 }
+                next.timeScale=backwards?-1:1;
                 if(phase!==null){
                     // 根骨骼水平位移由 pinRoot 消除，姿态按 C++ 阶段采样。
                     next.paused=true;next.time=Math.max(0,Math.min(1,phase))*wanted.duration;

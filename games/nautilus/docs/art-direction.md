@@ -3,7 +3,7 @@
 
 ## 资源绑定
 - 林地：CommonTree_1/2、灌木和花群；冰雪：Pine_1；沙漠：DeadTree_1；共用岩石。地形继续使用 C++ 生成的样本，不使用美术模型决定游戏逻辑。
-- 玩家：KayKit Rogue；绒耳兔：Bunny；壳角兽：Armabee，冰雪用 Stag。模型外形暂时作为角色占位造型，不改变战斗规则。动画优先匹配 idle、walk、run、attack、jump。
+- 玩家：Quaternius UAL1 Standard 人形；绒耳兔：Bunny；壳角兽：Armabee，冰雪用 Stag。模型外形暂时作为角色占位造型，不改变战斗规则。动画优先匹配 idle、walk、run、attack、jump。
 - 家园：Medieval Village House_3 与 Bench_1；海洋小屋使用 Space Kit 模型。桌椅为静态装饰。飞船、远景星球和鱼只是表现对象。
 - 当前版本仅接入清单中的 19 个模型；完整资源包、室内装修、钓鱼、真实飞船、更多工具和物品图标等按后续玩法需求补齐。COZY FARM 未购买，Grimnir 禁止独立分发，不导入。
 

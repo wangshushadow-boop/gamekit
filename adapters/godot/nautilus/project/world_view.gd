@@ -154,19 +154,20 @@ func draw_state(state: Dictionary,dt: float=0.02) -> void:
 		pose(actors[i],row.p,row.f,state.height if i==0 else 0.0)
 		var actor:=actors[i]
 		if i==0:
-			var clips:Array=["idle_a"]
+			var clips:Array=["idle_loop"]
 			var phase:float=-1.0
 			if state.stance==4:
-				clips=["dodge_forward"]
+				clips=["roll"]
 				phase=state.dodge_phase
 			elif state.swing>0:
-				clips=["ranged_bow_release"] if int(state.equipment_mask)&16 else (["chopping"] if int(state.equipment_mask)&11 else ["melee_1h_attack_chop"])
+				clips=["pistol_shoot"] if int(state.equipment_mask)&16 else (["treechopping_loop"] if int(state.equipment_mask)&11 else ["sword_regular_a"])
 				phase=1.0-state.swing/state.swing_duration
-			elif state.height>0: clips=["jump_idle"]
-			elif state.stance==3: clips=["melee_blocking"]
-			elif state.stance==2: clips=["crouching"]
-			elif moving: clips=["walking_backwards"] if (player.p-previous).dot(player.f)<0 else (["running_a"] if state.stance==1 else ["walking_a"])
-			art.animate(actor,clips,phase<0,phase)
+			elif state.height>0: clips=["jump_loop"]
+			elif state.stance==3: clips=["sword_block"]
+			elif state.stance==2: clips=["crouch_fwd_loop"] if moving else ["crouch_idle_loop"]
+			elif moving: clips=["sprint_loop"] if state.stance==1 else ["walk_loop"]
+			var backwards:bool=clips[0] in ["walk_loop","crouch_fwd_loop"] and (player.p-previous).dot(player.f)<0
+			art.animate(actor,clips,phase<0,phase,backwards)
 			actor.scale.y=1.0
 			art.set_equipment(actor,int(state.equipment_mask))
 		else:

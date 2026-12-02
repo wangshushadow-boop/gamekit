@@ -64,14 +64,14 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
             const socket=tool&&tool.parent.getWorldPosition(actor.position.clone());
             let count=0;actor.traverse(n=>{if(n.name==='main-hand-tool')count++;});
             return {position:actor.position.toArray(),rotation:actor.quaternion.toArray(),pivot:pivot?.toArray(),props,
-                gripError:grip&&grip.distanceTo(socket),hand:tool?.parent.name,count};
+                gripDistance:grip&&grip.distanceTo(socket),hand:tool?.parent.name,count};
         });
         const assertRig=state=>{
             assert.ok(state?.pivot,'实际 GLB 根骨骼必须存在');
             assert.ok(Math.hypot(state.pivot[0],state.pivot[2])<1e-4,'水平根位移必须消除');
-            assert.equal(state.hand.toLowerCase().replace(/[^a-z0-9]/g,''),'handslotr');
+            assert.equal(state.hand.toLowerCase().replace(/[^a-z0-9]/g,''),'handr');
             assert.equal(state.count,1);assert.deepEqual(state.props,[]);
-            assert.ok(state.gripError<1e-5,'斧柄中心必须位于手部挂点');
+            assert.ok(Math.abs(state.gripDistance-.065)<1e-4,'斧柄位于手腕向掌心 6.5 厘米处');
         };
         // 记录真实提交到 WASM 的离散动作；首次点击不得顺带使用道具。
         await page.evaluate(()=>{
@@ -104,7 +104,10 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         const positions=await page.evaluate(()=>testScene.getObjectByName('universe-planets').children.filter(x=>x.isMesh).map(x=>[x.userData.planetId,...x.position.toArray()]));
         assert.ok(positions.length>100);
         assert.equal(new Set(positions.map(x=>x[0])).size,positions.length);
-        await page.waitForFunction(()=>Number(document.querySelector('#hud').dataset.points)>0);
+        await page.waitForFunction(()=>{
+            const {points,spheres,visible}=document.querySelector('#hud').dataset;
+            return Number(visible)>0&&Number(points)+Number(spheres)>=Number(visible);
+        });
         const before=await page.evaluate(()=>window.testCamera.position.toArray());
         // 锁定后不按任何鼠标键即可环视；使用确定的相对移动量验证镜头响应。
         await page.evaluate(()=>window.dispatchEvent(new MouseEvent('mousemove',{movementX:220,movementY:100})));
@@ -151,7 +154,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         assert.ok(cursorStates.world.includes('arrow.svg'));
         // B 在鼠标锁定时打开背包，并释放光标；关闭背包不重新锁定。
         await page.mouse.click(430,300);
-        await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('#world-canvas'));
+        await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('#world-canvas')&&document.body.classList.contains('mouse-locked'));
         assert.equal(await page.locator('#world-canvas').evaluate(e=>getComputedStyle(e).cursor),'none');
         await page.keyboard.press('b');
         await page.waitForFunction(()=>!document.pointerLockElement&&!document.querySelector('#inventory-panel').hidden);
@@ -213,7 +216,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         assert.equal(await page.locator('#inventory-panel').isVisible(),false);
         assert.equal(await page.evaluate(()=>document.pointerLockElement),null);
         await page.mouse.move(650,300);await page.mouse.wheel(0,-1500);
-        await page.waitForFunction(()=>testCamera.position.distanceTo({x:0,y:31,z:-1.2})<5);
+        await page.waitForFunction(()=>testCamera.position.distanceTo(testScene.getObjectByName('player-actor').position)<5);
         // 连续缩放：滚轮进入中景，再由同一相机到完整宇宙。
         await page.mouse.wheel(0,3800);
         await page.waitForFunction(()=>Number(document.querySelector('#hud').dataset.distance)>45);

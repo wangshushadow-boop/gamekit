@@ -129,6 +129,18 @@ def download_commands(items):
         if target in seen:
             continue
         seen.add(target)
+        if "archive_member" in item:
+            # 官方 Standard 包是 ZIP；这里只打印手动命令，构建不会联网。
+            archive = CACHE / (target.stem + ".zip")
+            endpoint = f'{item["source"]}/file/{item["itch_upload_id"]}?source=game_download&as_props=1'
+            commands.append("mkdir -p " + shlex.quote(str(CACHE)) + " " + shlex.quote(str(target.parent)))
+            resolve_url = shlex.quote("import json,sys; print(json.load(sys.stdin)['url'])")
+            commands.append(f'curl -fsSL -X POST {shlex.quote(endpoint)} | python3 -c {resolve_url} | '
+                            f'xargs -I URL curl -fL --retry 3 -o {shlex.quote(str(archive))} URL')
+            extract = ("import sys,zipfile,pathlib; "
+                       "pathlib.Path(sys.argv[3]).write_bytes(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))")
+            commands.append("python3 -c " + shlex.join([extract, str(archive), item["archive_member"], str(target)]))
+            continue
         url = "https://raw.githubusercontent.com/" + item["repo"] + "/" + item["commit"] + "/" + quote(item["path"])
         commands.append("mkdir -p " + shlex.quote(str(target.parent)))
         commands.append("curl -fL --retry 3 " + shlex.quote(url) + " -o " + shlex.quote(str(target)))

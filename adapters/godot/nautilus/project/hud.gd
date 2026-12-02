@@ -170,7 +170,7 @@ func setup_preview(art)->void:
 		figures.append(actor)
 		port.add_child(actor)
 		# 预览采样待机动画，避免显示导入模型默认的 T pose。
-		art.animate(actor,["idle_a","idle"],true)
+		art.animate(actor,["idle_loop"],true)
 		if actor.has_meta("clips"):
 			var animation:AnimationPlayer=actor.get_meta("clips")
 			animation.advance(.18)

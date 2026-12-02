@@ -5,7 +5,7 @@ const response=await fetch(new URL('./config/gear_visual.yaml',import.meta.url))
 if(!response.ok)throw Error('装备表现配置缺失');
 const definitions=JSON.parse((await response.text()).replace(/^\s*#.*$/gm,''));
 const box=new T.BoxGeometry(1,1,1);
-const boneNames={off_hand:['handslotl'],head:['head'],chest:['chest','spine2','spine'],leg_l:['upperlegl','thighl'],leg_r:['upperlegr','thighr'],foot_l:['footl'],foot_r:['footr']};
+const boneNames={off_hand:['handl'],head:['head'],chest:['chest','spine03','spine'],leg_l:['upperlegl','thighl'],leg_r:['upperlegr','thighr'],foot_l:['footl'],foot_r:['footr']};
 const normalized=n=>n.toLowerCase().replace(/[^a-z0-9]/g,'');
 export function attachTool(actor){
     const root=actor.object,tool=new T.Group();tool.name='main-hand-tool';

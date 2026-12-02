@@ -1,5 +1,6 @@
 # 统一资源目录；JSON 兼容 YAML 流式语法，避免新增 Python YAML 依赖。
 # id：全局资源 ID；source_path：相对 assets 的文件；blob_sha/size：原始内容校验；repo/commit/path：来源；license：授权。
+# itch_upload_id：免费档文件编号；archive_member：原始 GLB 在作者 ZIP 中的路径。
 {
   "schema_version": 1,
   "checked_on": "2026-12-01",
@@ -92,6 +93,18 @@
       "pack": "补充 Medieval Village Pack",
       "license": "CC0-1.0",
       "source": "https://quaternius.com/packs/medievalvillage.html",
+      "state": "active"
+    },
+    {
+      "pack": "Universal Animation Library Standard",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.itch.io/universal-animation-library",
+      "state": "active"
+    },
+    {
+      "pack": "Universal Animation Library 2 Standard",
+      "license": "CC0-1.0",
+      "source": "https://quaternius.itch.io/universal-animation-library-2",
       "state": "active"
     }
   ],
@@ -445,6 +458,32 @@
       "source": "https://kaylousberg.itch.io/kaykit-character-animations",
       "category": "animations",
       "source_path": "animations/kaykit/Rig_Medium_Tools.glb"
+    },
+    {
+      "id": "characters.quaternius_mannequin",
+      "file": "UAL1_Standard.glb",
+      "source": "https://quaternius.itch.io/universal-animation-library",
+      "itch_upload_id": 17958403,
+      "archive_member": "Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb",
+      "blob_sha": "473e59080288428d0b6da826ba19324d07b191f0",
+      "size": 7618436,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "category": "characters",
+      "source_path": "characters/quaternius/UAL1_Standard.glb"
+    },
+    {
+      "id": "animations.quaternius_ual2",
+      "file": "UAL2_Standard.glb",
+      "source": "https://quaternius.itch.io/universal-animation-library-2",
+      "itch_upload_id": 17958478,
+      "archive_member": "Universal Animation Library 2[Standard]/Unreal-Godot/UAL2_Standard.glb",
+      "blob_sha": "9a30163d96d890e8849a7956e2d6a61df0276049",
+      "size": 8091444,
+      "author": "Quaternius",
+      "license": "CC0-1.0",
+      "category": "animations",
+      "source_path": "animations/quaternius/UAL2_Standard.glb"
     }
   ]
 }

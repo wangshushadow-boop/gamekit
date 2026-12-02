@@ -41,79 +41,33 @@
       "rotation_rad": 0
     },
     "player": {
-      "asset_id": "characters.rogue",
+      "asset_id": "characters.quaternius_mannequin",
       "height_m": 1.65,
       "rotation_rad": 3.141592653589793,
       "rig": {
         "root_bone": "root",
-        "main_hand": "handslot.r",
+        "main_hand": "hand_r",
         "hand_slots": [
-          "handslot.r",
-          "handslot.l"
+          "hand_r",
+          "hand_l"
         ],
-        "hidden_nodes": [
-          "Knife",
-          "Knife_Offhand",
-          "1H_Crossbow",
-          "2H_Crossbow",
-          "Throwable"
-        ],
+        "hidden_nodes": [],
         "grip_offset_m": [
           0,
-          0,
+          0.065,
           0
         ],
         "grip_rotation_rad": [
           0,
           0,
-          0
+          1.5707963267948966
         ]
       },
       "animations": {
-        "animations.kaykit_medium_general": [
-          "Idle_A",
-          "Idle_B",
-          "Hit_A",
-          "Hit_B",
-          "Death_A",
-          "Interact",
-          "PickUp",
-          "Use_Item"
-        ],
-        "animations.kaykit_medium_movementbasic": [
-          "Walking_A",
-          "Running_A",
-          "Jump_Full_Short",
-          "Jump_Start",
-          "Jump_Idle",
-          "Jump_Land"
-        ],
-        "animations.kaykit_medium_movementadvanced": [
-          "Crouching",
-          "Sneaking",
-          "Walking_Backwards",
-          "Dodge_Forward"
-        ],
-        "animations.kaykit_medium_combatmelee": [
-          "Melee_1H_Attack_Chop",
-          "Melee_1H_Attack_Slice_Diagonal",
-          "Melee_1H_Attack_Stab",
-          "Melee_Blocking"
-        ],
-        "animations.kaykit_medium_combatranged": [
-          "Ranged_Bow_Idle",
-          "Ranged_Bow_Draw",
-          "Ranged_Bow_Release"
-        ],
-        "animations.kaykit_medium_tools": [
-          "Chopping",
-          "Pickaxing",
-          "Digging",
-          "Hammering",
-          "Sawing",
-          "Fishing_Idle",
-          "Fishing_Cast",
-          "Working_A"
+        "animations.quaternius_ual2": [
+          "TreeChopping_Loop",
+          "Sword_Block",
+          "Sword_Regular_A"
         ]
       }
     },
