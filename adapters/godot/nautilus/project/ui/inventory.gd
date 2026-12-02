@@ -59,8 +59,6 @@ func _ready()->void:
 	items.add_theme_constant_override("h_separation",6)
 	items.add_theme_constant_override("v_separation",6)
 	scroll.add_child(items)
-	# 背包区域和各个格子都接受来自装备槽的卸下拖放。
-
 
 func strip()->HBoxContainer:
 	var panel:=PanelContainer.new()

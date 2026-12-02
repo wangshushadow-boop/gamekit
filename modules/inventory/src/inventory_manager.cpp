@@ -140,6 +140,8 @@ InventoryError InventoryManager::move_item(InventoryId source,ItemId id,Inventor
             if(!from->quantity)a.items.erase(from);
             return E::none;
         }
+        // 同种可堆叠物品目标堆已满，不交换两个堆的身份。
+        if(d.max_stack>1)return E::slots_full;
     }
     // 同容器只变更格号；跨容器由已有原子交换负责重量、容量及唯一归属。
     if(source==target){
@@ -275,9 +277,12 @@ InventoryError InventoryManager::exchange_items(InventoryId a, InventoryId b, It
         bag.weight_g += w;
         return E::none;
     };
-    auto e = insert(next_a,item_b,target_a,from_a?item_a.slot_index:UINT32_MAX);
+    // insert 会覆盖移动物品的格号；先保留两个原始位置。
+    const auto vacated_a=from_a?item_a.slot_index:UINT32_MAX;
+    const auto vacated_b=from_b?item_b.slot_index:UINT32_MAX;
+    auto e = insert(next_a,item_b,target_a,vacated_a);
     if (e != E::none) return e;
-    e = insert(next_b,item_a,target_b,from_b?item_b.slot_index:UINT32_MAX);
+    e = insert(next_b,item_a,target_b,vacated_b);
     if (e != E::none) return e;
     // 所有可能失败的分配和容量检查已结束；回调只提交角色属性。
     static_assert(std::is_nothrow_move_assignable_v<InventorySnapshot>);

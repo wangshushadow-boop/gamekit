@@ -1,6 +1,7 @@
 #include "nautilus/nautilus_game.hpp"
 #include <cmath>
 #include <algorithm>
+#include <stdexcept>
 namespace nautilus {
 bool Game::restore_inventory_and_wallets(const PlayerData& player,const PlanetProgress& world){
     using E=gamekit::inventory::InventoryError;

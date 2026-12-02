@@ -78,6 +78,17 @@ int main(){
     CHECK(characters.get_snapshot(id).value.effective_attributes.defense==5 && attack()==20);
     CHECK(eq.unequip(id,Slot::main_hand)==E::none && attack()==12);
     CHECK(eq.detach(id)==E::none && eq.empty());
+    // 来自另一背包高编号格的装备，换下物品必须回到同一格。
+    auto alt=bags.create(30,10000).value;
+    CHECK(eq.attach(id,bag)==E::none);
+    CHECK(eq.equip(id,Slot::main_hand,iron)==E::none);
+    CHECK(bags.add_at(alt,"steel_sword",1,24)==IE::none);
+    const auto new_steel=bags.get_snapshot(alt).value.items[0].id;
+    CHECK(eq.equip_from(id,Slot::main_hand,alt,new_steel)==E::none&&attack()==27);
+    CHECK(bags.get_snapshot(alt).value.items[0].id==iron&&bags.get_snapshot(alt).value.items[0].slot_index==24);
+    CHECK(eq.unequip_to(id,Slot::main_hand,alt,29)==E::none&&attack()==12);
+    CHECK(bags.get_snapshot(alt).value.items.back().id==new_steel&&bags.get_snapshot(alt).value.items.back().slot_index==29);
+    CHECK(eq.detach(id)==E::none);
     // 重量不足的卸下必须保留属性、物品归属。
     auto id2=characters.create("soldier").value, bag2=bags.create(3,2000).value;
     CHECK(eq.attach(id2,bag2)==E::none);

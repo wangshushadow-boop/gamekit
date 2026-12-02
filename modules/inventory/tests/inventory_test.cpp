@@ -59,6 +59,11 @@ int main(){
     CHECK(m.move_item(p,bread_id,q,1)==E::none);
     CHECK(m.get_snapshot(p).value.items[0].definition_id=="iron_sword"&&m.get_snapshot(p).value.items[0].slot_index==2);
     CHECK(m.get_snapshot(q).value.items.back().id==bread_id&&m.get_snapshot(q).value.items.back().slot_index==1);
+    auto tiny=m.create(1,100).value;
+    CHECK(m.move_item(q,bread_id,tiny,0)==E::weight_limit);
+    CHECK(m.get_snapshot(q).value.items.back().id==bread_id&&m.get_snapshot(tiny).value.items.empty());
+    CHECK(m.move_item(q,bread_id,p,8)==E::slots_full);
+    CHECK(m.get_snapshot(q).value.items.back().slot_index==1);
     // 固定随机种子验证拆分、合并与转移不增发物品。
     auto x=m.create(64,100000).value,y=m.create(64,100000).value;
     CHECK(m.add(x,"bread",100)==E::none);

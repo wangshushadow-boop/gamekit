@@ -142,8 +142,12 @@ uint32_t Game::player_item_count(std::string_view definition) const{
 }
 std::vector<uint64_t> Game::preferred_bags(std::string_view item) const{
     auto order=bags_;
-    // 先尝试有同种物品的背包；同优先级按玩家背包顺序。
-    std::stable_partition(order.begin(),order.end(),[&](auto bag){return item_count(bag,item)>0;});
+    // 优先未满的同种堆，再尝试其余背包；同优先级保持玩家顺序。
+    const auto d=value(inventory_.get_definition(item));
+    std::stable_partition(order.begin(),order.end(),[&](auto bag){
+        const auto snapshot=value(inventory_.get_snapshot(bag));
+        return std::any_of(snapshot.items.begin(),snapshot.items.end(),[&](const auto& row){return row.definition_id==item&&row.quantity<d.max_stack;});
+    });
     return order;
 }
 inv::InventoryError Game::add_player(std::string_view item,uint32_t quantity){
@@ -178,7 +182,9 @@ void Game::trade(uint32_t action){
     if(distance(actors_[0].pose.p,home_)>config_.shop_reach){say(NAUTILUS_SHOP_FAR);return;}
     if(action==NAUTILUS_BUY_TOOL&&(owned_gear_mask()&(1u<<NAUTILUS_GEAR_STEEL))){say(NAUTILUS_TOOL_OWNED);return;}
     const auto item=action==NAUTILUS_BUY_SEED?"nautilus_seed":action==NAUTILUS_BUY_TOOL?"nautilus_steel_tool":"nautilus_berry";
-    for(auto bag:preferred_bags(item)){
+    auto order=preferred_bags(item);
+    if(action==NAUTILUS_SELL_BERRY)std::stable_partition(order.begin(),order.end(),[&](auto bag){return item_count(bag,item)>0;});
+    for(auto bag:order){
         const auto e=economy_.trade(inventory_,next_request_++,"nautilus_shop",item,
             action==NAUTILUS_SELL_BERRY?ECONOMY_SELL:ECONOMY_BUY,1,player_wallet_,merchant_wallet_,bag,merchant_bag_);
         if(e==ECONOMY_OK){say(NAUTILUS_TRADE_DONE);return;}

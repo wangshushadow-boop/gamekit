@@ -105,5 +105,9 @@ int main(int argc,char** argv){
     CHECK(rows[0].id==old_tool&&rows[0].slot==NAUTILUS_BAG_ITEM&&rows[0].bag_index==2&&rows[0].slot_index==14);
     CHECK(rows[1].id==steel_tool&&rows[1].slot==NAUTILUS_SLOT_MAIN_HAND);
     CHECK(nautilus_get_player_attributes(ctx,&attributes)==0&&attributes.attack==9);
+    CHECK(nautilus_unequip_slot(ctx,NAUTILUS_SLOT_MAIN_HAND,1,29)==0);
+    CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0&&rows[0].id==steel_tool&&rows[0].bag_index==1&&rows[0].slot_index==29);
+    CHECK(nautilus_equip_item(ctx,steel_tool,NAUTILUS_SLOT_MAIN_HAND)==0);
+    CHECK(nautilus_get_player_attributes(ctx,&attributes)==0&&attributes.attack==9);
     nautilus_destroy(ctx);puts("Nautilus current universe and player panel C ABI passed");
 }
