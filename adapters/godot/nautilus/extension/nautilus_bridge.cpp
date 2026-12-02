@@ -75,7 +75,7 @@ public:
            nautilus_get_shop(ctx,&shop)) return {};
         Dictionary d, attr, market; Array actors,bushes,resources,buildings;
         d["tick"]=int64_t(s.tick); d["universe_tick"]=int64_t(u.tick); d["radius"]=s.radius; d["height"]=s.height;
-        d["equipment_mask"]=s.equipment_mask;d["swing"]=s.swing; d["stance"]=s.stance; d["message"]=s.message;
+        d["equipment_mask"]=s.equipment_mask;d["swing"]=s.swing; d["swing_duration"]=s.swing_duration; d["dodge_phase"]=s.dodge_phase; d["stance"]=s.stance; d["message"]=s.message;
         d["planet_id"]=int64_t(u.current_planet_id); d["home_id"]=int64_t(u.home_planet_id);
         d["style"]=p.style; d["weather"]=p.weather; d["day"]=h.day_fraction;
         d["seed"]=p.seed; d["berries"]=s.berries; d["friendship"]=int64_t(s.friendship);

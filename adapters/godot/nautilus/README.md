@@ -61,3 +61,7 @@ godot --headless --path build/godot-win/godot/nautilus --script res://smoke.gd
 ## 鼠标光标
 
 使用 assets/ui/cursors/nautilus 下共享的四张原创 SVG：普通箭头、指向、抓取和按住拖动。保持原生光标热点与鼠标锁定机制，锁定视角仍隐藏鼠标；浏览器原生物品拖放期间的反馈由平台控制。
+
+## 混合动作模式
+
+Q 前向闪避（可在按键设置修改）。普通走跑、后退、蹲伏和跳跃位移由 C++ 决定，新增 KayKit 1.1 精确动作名；攻击和闪避按权威阶段采样。闪避使用 Dodge_Forward 原始根位移的归一化曲线，20ms 固定步按 world.yaml 的期望距离推进，复用现有球面阻挡查询；不与普通移动叠加，碰撞损失不补偿，不提供无敌帧。角色骨骼水平位移仍在表现端消除。已登记六组 Rig_Medium 资源，构建前按 prepare_assets.py --print-commands 的提示手动补齐；不修改正式角色模型、存档格式或通用模块。新增键位后旧的个人键位配置按现有严格校验回到默认值。

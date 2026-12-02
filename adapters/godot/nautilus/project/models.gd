@@ -137,15 +137,29 @@ static func set_equipment(holder:Node3D,mask:int)->void:
 	for part in holder.get_meta("gear_parts",[]):
 		part[1].visible=bool(mask&(1<<part[0]))
 
-func animate(model: Node3D, names: Array, loop: bool) -> void:
+func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0) -> void:
 	if not model.has_meta("clips"): return
 	var animator: AnimationPlayer = model.get_meta("clips")
-	if model.get_meta("pose","")==names[0]: return
-	model.set_meta("pose",names[0])
+	if model.get_meta("pose","")==names[0] and phase<0: return
+	var selected:StringName=&""
 	for desired in names:
 		for clip in animator.get_animation_list():
+			if str(clip).to_lower()==desired:
+				selected=clip
+				break
+		if selected!=&"":break
+		for clip in animator.get_animation_list():
 			if str(clip).to_lower().contains(desired):
-				var animation := animator.get_animation(clip)
-				animation.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
-				animator.play(clip,.12)
-				return
+				selected=clip
+				break
+		if selected!=&"":break
+	if selected==&"":return
+	var animation:=animator.get_animation(selected)
+	animation.loop_mode=Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+	if model.get_meta("pose","")!=names[0]:
+		animator.play(selected,.12 if phase<0 else 0.0)
+		model.set_meta("pose",names[0])
+	if phase>=0:
+		# 根位移已由 C++ 提交，按权威阶段直接采样姿态。
+		animator.seek(clampf(phase,0.0,1.0)*animation.length,true)
+		animator.pause()

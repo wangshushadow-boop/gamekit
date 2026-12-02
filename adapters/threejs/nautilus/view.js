@@ -206,7 +206,15 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         previousFade=fade;
     }
     let frameState=null;
+    let motionTick=null,lastPlayerPosition=null,playerMoving=false,playerBackward=false;
     function draw(island,dt,time,moving){
+        if(motionTick!==island.tick){
+            const p=island.player.p,forward=island.player.f;
+            const delta=lastPlayerPosition?p.map((v,i)=>v-lastPlayerPosition[i]):[0,0,0];
+            playerMoving=delta.some(v=>Math.abs(v)>1e-6);
+            playerBackward=delta.reduce((sum,v,i)=>sum+v*forward[i],0)<0;
+            lastPlayerPosition=p.slice();motionTick=island.tick;
+        }
         const width=canvas.clientWidth,height=canvas.clientHeight;
         if(canvas.width!==Math.floor(width*renderer.getPixelRatio()) || canvas.height!==Math.floor(height*renderer.getPixelRatio())){
             renderer.setSize(width,height,false);camera.aspect=width/Math.max(1,height);camera.updateProjectionMatrix();orbit.resize(camera.aspect);
@@ -243,11 +251,17 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
             const g=actors[i];orient(g,a.p,a.f,surfaceRadius(a.p));
             if(i===0){
                 const sprinting=island.stance==='sprint', guarding=island.stance==='guard';
-                const bob=moving && !island.height?Math.abs(Math.sin(time*(sprinting?14:8)))*.09:0;
+                const crouching=island.stance==='crouch',dodging=island.stance==='dodge';
+                const bob=!g.animation&&playerMoving&&!island.height?Math.abs(Math.sin(time*(sprinting?14:8)))*.09:0;
                 g.translateY(island.height+bob);
-                g.scale.y=island.stance==='crouch'?.62:guarding?.88:1;
-                if(sprinting)g.rotateX(-.15);
-                g.animation?.play(island.swing>0?((island.equipment_mask&16)?['bow','ranged','attack']:['1h_melee_attack_chop','chop','attack','swing']):island.height?['jump']:guarding?['block_idle','blocking','block','guard','idle']:moving?(sprinting?['run','walk']:['walk','run']):['idle'],dt);
+                g.scale.y=!g.animation&&crouching?.62:1;
+                if(!g.animation&&sprinting)g.rotateX(-.15);
+                const names=dodging?['dodge_forward']:island.swing>0?
+                    ((island.equipment_mask&16)?['ranged_bow_release']:((island.equipment_mask&11)?['chopping']:['melee_1h_attack_chop'])):
+                    island.height?['jump_idle']:guarding?['melee_blocking']:crouching?['crouching']:playerMoving?
+                    (playerBackward?['walking_backwards']:sprinting?['running_a']:['walking_a']):['idle_a'];
+                const phase=dodging?island.dodge_phase:island.swing>0?1-island.swing/island.swing_duration:null;
+                g.animation?.play(names,dt,phase);
                 if(g.gear)g.gear.update(island.equipment_mask);
                 else if(g.tool)g.tool.visible=!!(island.equipment_mask&31);
                 // 真实骨骼模型由动画带动斧子；仅几何占位使用简化的挥动。

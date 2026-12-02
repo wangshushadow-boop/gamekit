@@ -154,13 +154,20 @@ func draw_state(state: Dictionary,dt: float=0.02) -> void:
 		pose(actors[i],row.p,row.f,state.height if i==0 else 0.0)
 		var actor:=actors[i]
 		if i==0:
-			var clips:Array=["idle"]
-			if state.swing>0: clips=["bow","ranged","attack"] if int(state.equipment_mask)&16 else ["melee_attack","attack"]
-			elif state.height>0: clips=["jump"]
-			elif state.stance==3: clips=["block","guard"]
-			elif moving: clips=["run","walk"] if state.stance==1 else ["walk"]
-			art.animate(actor,clips,state.swing==0)
-			actor.scale.y=.66 if state.stance==2 else 1.0
+			var clips:Array=["idle_a"]
+			var phase:float=-1.0
+			if state.stance==4:
+				clips=["dodge_forward"]
+				phase=state.dodge_phase
+			elif state.swing>0:
+				clips=["ranged_bow_release"] if int(state.equipment_mask)&16 else (["chopping"] if int(state.equipment_mask)&11 else ["melee_1h_attack_chop"])
+				phase=1.0-state.swing/state.swing_duration
+			elif state.height>0: clips=["jump_idle"]
+			elif state.stance==3: clips=["melee_blocking"]
+			elif state.stance==2: clips=["crouching"]
+			elif moving: clips=["walking_backwards"] if (player.p-previous).dot(player.f)<0 else (["running_a"] if state.stance==1 else ["walking_a"])
+			art.animate(actor,clips,phase<0,phase)
+			actor.scale.y=1.0
 			art.set_equipment(actor,int(state.equipment_mask))
 		else:
 			art.animate(actor,["run","walk"] if row.mode in [2,5] else ["idle","stand"],true)

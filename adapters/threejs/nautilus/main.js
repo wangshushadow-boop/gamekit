@@ -67,9 +67,9 @@ async function start(){
         if(!store()){game.restoreUniverse(before);throw Error('宇宙存档失败，已回滚旅行。');}
         location.reload();
     },text=>{warning=text;document.querySelector('#star-info').textContent=text;});
-    const actions={interact:'interact',plant:'plant',jump:'jump',primary_action:'primaryAction'};
+    const actions={interact:'interact',plant:'plant',jump:'jump',dodge:'dodge',primary_action:'primaryAction'};
     const continuous=new Set(['walk_forward','walk_back','steer_left','steer_right','sprint','crouch','secondary_action']);
-    const codes={interact:1,plant:2,primaryAction:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,equipBasicTool:17,
+    const codes={interact:1,plant:2,primaryAction:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,equipBasicTool:17,dodge:18,
         gatherWood:10,gatherStone:11,craftBench:12,craftCabin:13,placeBench:14,placeCabin:15,removeBuilding:16};
     let dirty=false,walk=0,mouse=null;
     function clearInput(){bindings.clear();walk=0;game.pause();}
@@ -85,7 +85,7 @@ async function start(){
         game.input(walk,steer,flags,action);
     }
     function act(action){
-        if(starMap.isOpen()||(action==='primaryAction'&&!draw.isSurfaceView()))return;
+        if(starMap.isOpen()||(['primaryAction','dodge'].includes(action)&&!draw.isSurfaceView()))return;
         try{input(codes[action]);dirty=true;}catch(e){warning=e.message;}
     }
     for(const button of hud.querySelectorAll('[data-action]'))button.onclick=()=>act(button.dataset.action);

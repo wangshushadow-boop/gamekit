@@ -89,9 +89,22 @@ export async function loadArt(url){
             socket.add(item);return item;
         }
         pinRoot();
-        function play(names,dt){
+        function play(names,dt,phase=null){
             const wanted=names.map(n=>clips.find(c=>c.name.toLowerCase()===n)||clips.find(c=>c.name.toLowerCase().includes(n))).find(Boolean)||clips[0];
-            if(wanted){const next=mixer.clipAction(wanted);if(next!==current){current?.fadeOut(.12);next.reset().fadeIn(.12).play();current=next;}}
+            if(wanted){
+                const next=mixer.clipAction(wanted);
+                if(next!==current){
+                    if(phase===null)current?.fadeOut(.12);else mixer.stopAllAction();
+                    next.reset().setLoop(phase===null?T.LoopRepeat:T.LoopOnce,phase===null?Infinity:1);
+                    next.clampWhenFinished=phase!==null;
+                    if(phase===null)next.fadeIn(.12);
+                    next.play();current=next;
+                }
+                if(phase!==null){
+                    // 根骨骼水平位移由 pinRoot 消除，姿态按 C++ 阶段采样。
+                    next.paused=true;next.time=Math.max(0,Math.min(1,phase))*wanted.duration;
+                }
+            }
             mixer.update(Math.max(0,Math.min(dt,.1)));
             pinRoot();
         }

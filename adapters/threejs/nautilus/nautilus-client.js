@@ -4,7 +4,7 @@
         '采到一颗浆果。靠近兔子喂食，或换个地方种下。','先获得浆果或种子。','离其他果丛再远一点。','已种下浆果，稍后会结果。',
         '你在家门口醒来了。','小动物回窝休养了。','挡住了正面冲撞，受到的伤害降低。','被冲撞了！转向侧面避开下一击。',
         '绒耳兔受惊跑开了。','壳角兽开始刨地，快躲开！','举起工具……','挥了一下，目标不在前方近处。','果园已满。','请靠近家园商店。','交易成功。','交易失败：余额、库存或容量不足。','已拥有钢制工具。','已穿戴装备。','附近没有可采集的资源。','采集成功。','制作完成，可以摆放。','材料或成品不足。','这里不能摆放，请转向或换个位置。','建造完成。','已收回背包。','附近没有可收回的建筑。','建筑数量已达上限。','只有星球所有者可以种植、建造或拆除。'];
-    const kinds=['player','rabbit','beast'],modes=['idle','windup','charge','recover','stunned','flee','rest'],stances=['walk','sprint','crouch','guard'];
+    const kinds=['player','rabbit','beast'],modes=['idle','windup','charge','recover','stunned','flee','rest'],stances=['walk','sprint','crouch','guard','dodge'];
     const check=e=>{if(e!==0)throw new Error('Nautilus API 错误码 '+e);};
     const vector=(v,o)=>[v.getFloat64(o,true),v.getFloat64(o+8,true),v.getFloat64(o+16,true)];
     class NautilusClient{
@@ -52,7 +52,7 @@
         }
         snapshot(){
             // 与 C API 的有界角色快照同步；只读有效行。
-            const actorBytes=16*80,bytes=actorBytes+120;
+            const actorBytes=16*80,bytes=actorBytes+128;
             return this.buffer(bytes,p=>{
                 check(this.wasm._nautilus_get_snapshot(this.context,p));
                 const v=this.view(p,bytes),actorCount=v.getUint32(actorBytes+112,true);
@@ -65,7 +65,7 @@
                 const count=v.getUint32(actorBytes+108,true),result={player:actors[0],animals:actors.slice(1),rock:vector(v,actorBytes),home:vector(v,actorBytes+24),
                     radius:v.getFloat64(actorBytes+48,true),height:v.getFloat64(actorBytes+56,true),swing:v.getFloat64(actorBytes+64,true),swing_duration:v.getFloat64(actorBytes+72,true),
                     tick:v.getBigUint64(actorBytes+80,true),friendship:Number(v.getBigUint64(actorBytes+88,true)),berries:v.getUint32(actorBytes+96,true),
-                    stance:stances[v.getUint32(actorBytes+100,true)],message:messages[v.getUint32(actorBytes+104,true)],bush_count:count,equipment_mask:v.getUint32(actorBytes+116,true)};
+                    stance:stances[v.getUint32(actorBytes+100,true)],message:messages[v.getUint32(actorBytes+104,true)],bush_count:count,equipment_mask:v.getUint32(actorBytes+116,true),dodge_phase:v.getFloat64(actorBytes+120,true)};
                 result.bushes=this.buffer(count*32,b=>{check(this.wasm._nautilus_get_bushes(this.context,b,count));return this.readBushes(b,count);});
                 result.shop=this.shop();result.planet=this.planet();result.estate=this.estate(result.planet.resource_count);
                 result.universe=this.universe();result.climate=this.weather(result.universe.current_planet_id);return result;

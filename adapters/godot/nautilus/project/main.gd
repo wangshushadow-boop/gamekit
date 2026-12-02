@@ -4,7 +4,7 @@ const WorldView=preload("res://world_view.gd")
 const HUD=preload("res://hud.gd")
 const InputBindings=preload("res://input/bindings.gd")
 const CursorStyle=preload("res://ui/cursor.gd")
-const COMMANDS={"interact":1,"plant":2,"jump":4,"primary_action":3}
+const COMMANDS={"interact":1,"plant":2,"jump":4,"dodge":18,"primary_action":3}
 const MOTION=["walk_forward","walk_back","steer_left","steer_right","sprint","crouch","secondary_action"]
 const PANELS={"inventory":0,"home":1,"shop":2,"star_map":3}
 var bindings=InputBindings.new()
@@ -119,7 +119,7 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 		if not repeated:bindings.down(key)
 		return true
 	if COMMANDS.has(action):
-		if not repeated and (action!="primary_action" or view.distance<60):pending.append(COMMANDS[action])
+		if not repeated and (action not in ["primary_action","dodge"] or view.distance<60):pending.append(COMMANDS[action])
 		return true
 	return false
 
