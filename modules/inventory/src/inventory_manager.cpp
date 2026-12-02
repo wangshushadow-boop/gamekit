@@ -16,6 +16,15 @@ bool identifier(std::string_view id) {
 auto find_item(InventorySnapshot& bag, ItemId id) {
     return std::find_if(bag.items.begin(), bag.items.end(), [id](const auto& i) { return i.id == id; });
 }
+auto find_slot(InventorySnapshot& bag,std::uint32_t slot) {
+    return std::find_if(bag.items.begin(),bag.items.end(),[slot](const auto& i){return i.slot_index==slot;});
+}
+std::uint32_t free_slot(InventorySnapshot& bag){
+    // 第一个空格；只扫描实际存在的实例，不按容量分配巨型数组。
+    for(std::uint32_t slot=0;slot<bag.max_slots;++slot)
+        if(find_slot(bag,slot)==bag.items.end())return slot;
+    return UINT32_MAX;
+}
 std::uint64_t weight(std::uint32_t quantity, std::uint32_t unit_weight_g) {
     return std::uint64_t(quantity) * unit_weight_g;
 }
@@ -90,12 +99,55 @@ InventoryError InventoryManager::add(InventoryId id, std::string_view definition
     }
     while (remaining) {
         auto added = static_cast<std::uint32_t>(std::min<std::uint64_t>(remaining,d.max_stack));
-        next.items.push_back({next_id++,d.id,added}); remaining -= added;
+        next.items.push_back({next_id++,d.id,added,free_slot(next)}); remaining -= added;
     }
     next.weight_g += extra;
     bag = std::move(next);
     next_item_id_ = next_id;
     return E::none;
+}
+InventoryError InventoryManager::add_at(InventoryId id,std::string_view definition_id,std::uint32_t quantity,std::uint32_t slot){
+    if(is_reserved(id)||!quantity)return E::invalid_argument;
+    auto it=inventories_.find(id);if(it==inventories_.end())return E::invalid_inventory;
+    auto d=definitions_.find(std::string(definition_id));if(d==definitions_.end())return E::unknown_definition;
+    auto& bag=it->second;
+    if(quantity>d->second.max_stack||slot>=bag.max_slots)return E::invalid_argument;
+    if(find_slot(bag,slot)!=bag.items.end())return E::slots_full;
+    const auto w=weight(quantity,d->second.unit_weight_g);
+    if(w>bag.max_weight_g-bag.weight_g)return E::weight_limit;
+    if(!next_item_id_)return E::id_exhausted;
+    bag.items.push_back({next_item_id_,d->second.id,quantity,slot});
+    bag.weight_g+=w;++next_item_id_;return E::none;
+}
+InventoryError InventoryManager::move_item(InventoryId source,ItemId id,InventoryId target,std::uint32_t slot){
+    if(is_reserved(source)||is_reserved(target))return E::invalid_argument;
+    auto ia=inventories_.find(source),ib=inventories_.find(target);
+    if(ia==inventories_.end()||ib==inventories_.end())return E::invalid_inventory;
+    auto& a=ia->second;auto& b=ib->second;
+    auto from=find_item(a,id);if(from==a.items.end())return E::invalid_item;
+    if(slot==UINT32_MAX)slot=free_slot(b);
+    if(slot>=b.max_slots)return E::slots_full;
+    auto to=find_slot(b,slot);
+    if(source==target&&to==from)return E::none;
+    if(to!=b.items.end()&&to->definition_id==from->definition_id){
+        const auto& d=definitions_.at(from->definition_id);
+        const auto moved=std::min(from->quantity,d.max_stack-to->quantity);
+        if(moved){
+            const auto w=weight(moved,d.unit_weight_g);
+            if(source!=target&&w>b.max_weight_g-b.weight_g)return E::weight_limit;
+            to->quantity+=moved;from->quantity-=moved;
+            if(source!=target){a.weight_g-=w;b.weight_g+=w;}
+            if(!from->quantity)a.items.erase(from);
+            return E::none;
+        }
+    }
+    // 同容器只变更格号；跨容器由已有原子交换负责重量、容量及唯一归属。
+    if(source==target){
+        if(to!=b.items.end())std::swap(from->slot_index,to->slot_index);
+        else from->slot_index=slot;
+        return E::none;
+    }
+    return exchange_items(source,target,id,to==b.items.end()?0:to->id,[]{return true;},from->slot_index,slot);
 }
 InventoryError InventoryManager::remove(InventoryId id, ItemId item_id, std::uint32_t quantity) {
     if (is_reserved(id)) return E::invalid_argument;
@@ -125,7 +177,7 @@ Result<ItemId> InventoryManager::split(InventoryId id, ItemId item_id, std::uint
     const auto index = static_cast<std::size_t>(item-bag.items.begin());
     const auto new_id = next_item_id_;
     // push_back 可能重新分配，因此只保存索引。
-    bag.items.push_back({new_id,item->definition_id,quantity});
+    bag.items.push_back({new_id,item->definition_id,quantity,free_slot(bag)});
     bag.items[index].quantity -= quantity;
     ++next_item_id_;
     return {E::none,new_id};
@@ -163,7 +215,7 @@ Result<ItemId> InventoryManager::transfer(InventoryId source_id, InventoryId tar
     if (!whole && !next_item_id_) return {E::id_exhausted};
     const auto moved_id = whole ? item->id : next_item_id_;
     // 完整转移保持实例 ID；部分转移创建新 ID。不自动合并，调用者可显式 merge。
-    target.items.push_back({moved_id,item->definition_id,quantity});
+    target.items.push_back({moved_id,item->definition_id,quantity,free_slot(target)});
     target.weight_g += moved_weight;
     source.weight_g -= moved_weight;
     item->quantity -= quantity;
@@ -195,7 +247,7 @@ InventoryError InventoryManager::destroy_reserved(InventoryId id) {
     return E::none;
 }
 InventoryError InventoryManager::exchange_items(InventoryId a, InventoryId b, ItemId from_a, ItemId from_b,
-                                               const std::function<bool()>& commit_other) {
+                                               const std::function<bool()>& commit_other,std::uint32_t target_a,std::uint32_t target_b) {
     if (a == b || (!from_a && !from_b) || !commit_other) return E::invalid_argument;
     auto ia = inventories_.find(a), ib = inventories_.find(b);
     if (ia == inventories_.end() || ib == inventories_.end()) return E::invalid_inventory;
@@ -211,18 +263,21 @@ InventoryError InventoryManager::exchange_items(InventoryId a, InventoryId b, It
         return true;
     };
     if (!extract(next_a,from_a,item_a) || !extract(next_b,from_b,item_b)) return E::invalid_item;
-    auto insert = [&](InventorySnapshot& bag, ItemInstance& item) {
+    auto insert = [&](InventorySnapshot& bag, ItemInstance& item,std::uint32_t requested,std::uint32_t vacated) {
         if (!item.id) return E::none;
         if (bag.items.size() >= bag.max_slots) return E::slots_full;
         const auto w = weight(item.quantity,definitions_.at(item.definition_id).unit_weight_g);
         if (w > bag.max_weight_g - bag.weight_g) return E::weight_limit;
+        const auto slot=requested!=UINT32_MAX?requested:vacated!=UINT32_MAX?vacated:free_slot(bag);
+        if(slot>=bag.max_slots||find_slot(bag,slot)!=bag.items.end())return E::slots_full;
+        item.slot_index=slot;
         bag.items.push_back(std::move(item));
         bag.weight_g += w;
         return E::none;
     };
-    auto e = insert(next_a,item_b);
+    auto e = insert(next_a,item_b,target_a,from_a?item_a.slot_index:UINT32_MAX);
     if (e != E::none) return e;
-    e = insert(next_b,item_a);
+    e = insert(next_b,item_a,target_b,from_b?item_b.slot_index:UINT32_MAX);
     if (e != E::none) return e;
     // 所有可能失败的分配和容量检查已结束；回调只提交角色属性。
     static_assert(std::is_nothrow_move_assignable_v<InventorySnapshot>);
@@ -259,7 +314,7 @@ InventoryError InventoryManager::transfer_quantity(InventoryId source_id,Invento
     left=quantity;
     for(auto& item:next_b.items)if(item.definition_id==d.id){auto n=std::min(left,d.max_stack-item.quantity);item.quantity+=n;left-=n;}
     auto next_id=next_item_id_;
-    while(left){auto n=std::min(left,d.max_stack);next_b.items.push_back({next_id++,d.id,n});left-=n;}
+    while(left){auto n=std::min(left,d.max_stack);next_b.items.push_back({next_id++,d.id,n,free_slot(next_b)});left-=n;}
     next_a.weight_g-=w;next_b.weight_g+=w;
     static_assert(std::is_nothrow_move_assignable_v<InventorySnapshot>);
     if(!commit_other())return E::invalid_argument;

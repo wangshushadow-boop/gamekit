@@ -47,6 +47,18 @@ int main(){
     auto c=m.create(1,10000).value;
     CHECK(m.transfer(a,c,item,1).value==item);
     CHECK(m.transfer(a,c,id,1).error==E::slots_full);
+    // 固定格号、跨包交换及同种部分合并。
+    auto p=m.create(8,10000).value,q=m.create(8,10000).value;
+    CHECK(m.add_at(p,"bread",12,6)==E::none);
+    CHECK(m.add_at(q,"bread",15,4)==E::none);
+    auto bread_id=m.get_snapshot(p).value.items[0].id;
+    CHECK(m.move_item(p,bread_id,q,4)==E::none);
+    CHECK(m.get_snapshot(p).value.items[0].quantity==7&&m.get_snapshot(q).value.items[0].quantity==20);
+    CHECK(m.move_item(p,bread_id,p,2)==E::none&&m.get_snapshot(p).value.items[0].slot_index==2);
+    CHECK(m.add_at(q,"iron_sword",1,1)==E::none);
+    CHECK(m.move_item(p,bread_id,q,1)==E::none);
+    CHECK(m.get_snapshot(p).value.items[0].definition_id=="iron_sword"&&m.get_snapshot(p).value.items[0].slot_index==2);
+    CHECK(m.get_snapshot(q).value.items.back().id==bread_id&&m.get_snapshot(q).value.items.back().slot_index==1);
     // 固定随机种子验证拆分、合并与转移不增发物品。
     auto x=m.create(64,100000).value,y=m.create(64,100000).value;
     CHECK(m.add(x,"bread",100)==E::none);
@@ -65,8 +77,8 @@ int main(){
         }
         std::set<ItemId> ids;std::uint64_t total=0;
         for(auto bag:{x,y}){
-            auto state=m.get_snapshot(bag).value;std::uint64_t local=0;
-            for(auto i:state.items){CHECK(i.quantity>0 && i.quantity<=20 && ids.insert(i.id).second);local+=i.quantity;}
+            auto state=m.get_snapshot(bag).value;std::uint64_t local=0;std::set<uint32_t> slots;
+            for(auto i:state.items){CHECK(i.quantity>0 && i.quantity<=20 && ids.insert(i.id).second&&i.slot_index<state.max_slots&&slots.insert(i.slot_index).second);local+=i.quantity;}
             CHECK(state.weight_g==local*200 && state.items.size()<=state.max_slots);total+=local;
         }
         CHECK(total==100);

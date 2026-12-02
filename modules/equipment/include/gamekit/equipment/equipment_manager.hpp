@@ -19,11 +19,14 @@ public:
     EquipmentError equip(character::CharacterId character_id, Slot slot, inventory::ItemId item_id);
     EquipmentError unequip(character::CharacterId character_id, Slot slot);
     EquipmentError swap(character::CharacterId character_id, Slot slot, inventory::ItemId item_id);
+    // 调用方校验容器属于角色；装备模块仍原子提交属性和实例归属。
+    EquipmentError equip_from(character::CharacterId id,Slot slot,inventory::InventoryId bag,inventory::ItemId item);
+    EquipmentError unequip_to(character::CharacterId id,Slot slot,inventory::InventoryId bag,std::uint32_t target=UINT32_MAX);
     bool empty() const noexcept { return loadouts_.empty(); }
 private:
     struct Loadout { EquipmentLoadout state; inventory::InventoryId storage_id = 0; };
     EquipmentError change(character::CharacterId id, Slot slot, inventory::ItemId incoming,
-                          bool require_occupied);
+                          bool require_occupied,inventory::InventoryId bag=0,std::uint32_t target=UINT32_MAX);
     character::CharacterManager& characters_;
     inventory::InventoryManager& inventories_;
     std::unordered_map<std::string,EquipmentDefinition> definitions_; // 按 item_definition_id 索引

@@ -22,6 +22,7 @@ struct ItemInstance {
     ItemId id = 0;
     std::string definition_id;
     std::uint32_t quantity = 0;
+    std::uint32_t slot_index = 0; // 容器内固定格子；删除其他物品不改变本格
 };
 struct InventorySnapshot {
     InventoryId id = 0;

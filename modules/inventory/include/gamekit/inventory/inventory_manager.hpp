@@ -15,6 +15,10 @@ public:
     InventoryError destroy(InventoryId inventory_id); // 仅允许空背包
     Result<InventorySnapshot> get_snapshot(InventoryId inventory_id) const;
     InventoryError add(InventoryId inventory_id, std::string_view definition_id, std::uint32_t quantity);
+    // 指定空格创建一堆；用于严格的持久化恢复，不自动合并。
+    InventoryError add_at(InventoryId id,std::string_view definition_id,std::uint32_t quantity,std::uint32_t slot);
+    // 移动完整堆；空格移动、异种交换、同种尽量合并。失败无副作用。
+    InventoryError move_item(InventoryId source,ItemId item,InventoryId target,std::uint32_t slot);
     InventoryError remove(InventoryId inventory_id, ItemId item_id, std::uint32_t quantity);
     Result<ItemId> split(InventoryId inventory_id, ItemId item_id, std::uint32_t quantity);
     InventoryError merge(InventoryId inventory_id, ItemId source_id, ItemId target_id);
@@ -32,7 +36,8 @@ public:
     // 双向交换完整实例，0 表示该方向不移动。先准备两份容器数据，
     // commit_other 成功后仅执行不抛异常的提交；回调不得重入 InventoryManager。
     InventoryError exchange_items(InventoryId a, InventoryId b, ItemId from_a, ItemId from_b,
-                                  const std::function<bool()>& commit_other);
+                                  const std::function<bool()>& commit_other,
+                                  std::uint32_t target_a=UINT32_MAX,std::uint32_t target_b=UINT32_MAX);
 private:
     std::unordered_set<InventoryId> reserved_, claimed_;
     std::unordered_map<std::string, ItemDefinition> definitions_;

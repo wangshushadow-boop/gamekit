@@ -108,12 +108,23 @@ EquipmentError EquipmentManager::swap(character::CharacterId id,Slot slot,invent
 EquipmentError EquipmentManager::unequip(character::CharacterId id,Slot slot) {
     return change(id,slot,0,true);
 }
-EquipmentError EquipmentManager::change(character::CharacterId id,Slot slot,inventory::ItemId incoming,bool occupied) {
+EquipmentError EquipmentManager::equip_from(character::CharacterId id,Slot slot,inventory::InventoryId bag,inventory::ItemId item){
+    if(!item||!bag||static_cast<size_t>(slot)>=slot_count)return E::invalid_argument;
+    const auto state=get_loadout(id);if(!state)return state.error;
+    return change(id,slot,item,state.value.items[static_cast<size_t>(slot)]!=0,bag);
+}
+EquipmentError EquipmentManager::unequip_to(character::CharacterId id,Slot slot,inventory::InventoryId bag,std::uint32_t target){
+    if(!bag)return E::invalid_inventory;
+    return change(id,slot,0,true,bag,target);
+}
+EquipmentError EquipmentManager::change(character::CharacterId id,Slot slot,inventory::ItemId incoming,bool occupied,inventory::InventoryId bag_id,std::uint32_t target) {
     const auto index=static_cast<std::size_t>(slot);
     if(index>=slot_count)return E::invalid_argument;
     auto it=loadouts_.find(id);
     if(it==loadouts_.end())return E::not_attached;
     auto& loadout=it->second;
+    if(!bag_id)bag_id=loadout.state.inventory_id;
+    if(inventories_.is_reserved(bag_id))return E::invalid_inventory;
     const auto outgoing=loadout.state.items[index];
     if(occupied && !outgoing)return E::slot_empty;
     if(!occupied && outgoing)return E::slot_occupied;
@@ -123,7 +134,7 @@ EquipmentError EquipmentManager::change(character::CharacterId id,Slot slot,inve
     const auto source="equipment."+std::to_string(loadout.storage_id)+"."+std::to_string(index);
     std::vector<character::Modifier> modifiers;
     if(incoming) {
-        auto bag=inventories_.get_snapshot(loadout.state.inventory_id);
+        auto bag=inventories_.get_snapshot(bag_id);
         if(!bag)return E::invalid_inventory;
         auto item=std::find_if(bag.value.items.begin(),bag.value.items.end(),[&](const auto& x){return x.id==incoming;});
         if(item==bag.value.items.end() || item->quantity!=1)return E::invalid_item;
@@ -134,10 +145,10 @@ EquipmentError EquipmentManager::change(character::CharacterId id,Slot slot,inve
     }
     auto result=CE::none;
     // 背包先准备双向交换，属性替换成功后仅提交无异常的容器移动。
-    auto error=inventories_.exchange_items(loadout.state.inventory_id,loadout.storage_id,incoming,outgoing,[&]{
+    auto error=inventories_.exchange_items(bag_id,loadout.storage_id,incoming,outgoing,[&]{
         result=characters_.replace_modifiers(id,source,modifiers);
         return result==CE::none;
-    });
+    },target);
     if(result!=CE::none)return E::character_rejected;
     if(error!=IE::none)return translate(error);
     loadout.state.items[index]=incoming;

@@ -25,3 +25,7 @@
 ## P3 组合扩展
 
 claim/release_claim 管理独占绑定；create_reserved/destroy_reserved 管理保留容器；exchange_items 对两个容器先准备完整实例双向交换，校验容量与重量后调用不重入的外部提交回调，成功后无异常提交。普通 C API 无新增写入保留容器的入口，原有接口保持兼容。详见 [装备设计](../../equipment/docs/design.md)。
+
+## 固定格子与多容器
+
+ItemInstance.slot_index 为固定位置，不随删除压缩。新堆分配首个空格。add_at 严格恢复指定格，move_item 支持空格移动、不同物品交换及同定义部分合并；跨容器重量、容量和实例归属原子校验。exchange_items 支持指定目标格，默认优先复用被交换出的格子。
