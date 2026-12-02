@@ -1,4 +1,12 @@
 set(NAUTILUS_SOURCES src/nautilus_game.cpp src/player_view.cpp src/collision.cpp src/sphere.cpp src/config.cpp src/simulation_clock.cpp src/save.cpp src/home.cpp src/planet.cpp src/ecology.cpp src/weather.cpp src/universe.cpp src/universe_save.cpp)
+if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
+    # 部分中文 MSVC 环境中 Ninja 读不到 /showIncludes。显式跟踪布局头，
+    # 避免同一个 DLL 中的目标文件按不同偏移读取 Game 或 Config。
+    file(GLOB nautilus_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.hpp")
+    set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
+        tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/api_test.c
+        APPEND PROPERTY OBJECT_DEPENDS "${nautilus_headers}")
+endif()
 find_package(yaml-cpp 0.7 CONFIG REQUIRED)
 add_library(nautilus_core STATIC ${NAUTILUS_SOURCES})
 target_include_directories(nautilus_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

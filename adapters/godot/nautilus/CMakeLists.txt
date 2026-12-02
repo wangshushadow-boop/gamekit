@@ -13,6 +13,10 @@ if(WIN32)
 endif()
 add_subdirectory("${GAMEKIT_GODOT_CPP_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/godot-cpp" EXCLUDE_FROM_ALL)
 add_library(nautilus_godot SHARED extension/nautilus_bridge.cpp)
+if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
+    set_property(SOURCE extension/nautilus_bridge.cpp APPEND PROPERTY OBJECT_DEPENDS
+        "${GAMEKIT_ROOT}/games/nautilus/include/nautilus/nautilus_api.h")
+endif()
 target_link_libraries(nautilus_godot PRIVATE godot::cpp nautilus_api)
 target_include_directories(nautilus_godot PRIVATE "${GAMEKIT_ROOT}/adapters/godot/common")
 set_target_properties(nautilus_godot PROPERTIES
