@@ -11,8 +11,8 @@ const attributes=[
     ['stamina','stamina','体力',a=>format(a.stamina)+'/'+format(a.max_stamina)]
 ];
 const slots=[
-    ['main_hand','hand','主手'],['off_hand','defense','副手'],['head','head','头部'],
-    ['chest','chest','身体'],['legs','legs','腿部'],['feet','feet','脚部'],['ring','ring','饰品']
+    ['main_hand','slot_main_hand','主手'],['off_hand','slot_off_hand','副手'],['head','slot_head','头部'],
+    ['chest','slot_chest','身体'],['legs','slot_legs','腿部'],['feet','slot_feet','脚部'],['ring','slot_ring','饰品']
 ];
 const filters=[
     ['all','grid','全部',()=>true],
@@ -38,7 +38,7 @@ export function bindCharacterPanel({art,game,equip,unequip}){
     const slotsRoot=document.querySelector('#equipment-slots');
     const slotElements=slots.map(([key,symbol,label],i)=>{
         const e=element('div','equipment-slot');e.dataset.slot=String(i);e.dataset.position=key;e.title=label;
-        e.setAttribute('aria-label',label+'：空');slotsRoot.append(e);return e;
+        e.setAttribute('aria-label',label+'：空');e.append(icon(symbol));slotsRoot.append(e);return e;
     });
     const filterRoot=document.querySelector('#item-filters'),grid=document.querySelector('#item-grid'),capacity=document.querySelector('#capacity');
     let active='all',pack=null,signature='',drag=null;
@@ -131,7 +131,8 @@ export function bindCharacterPanel({art,game,equip,unequip}){
         slots.forEach(([key,symbol,label],i)=>{
             const item=next.items.find(row=>row.slot===i),e=slotElements[i];
             e.classList.toggle('equipped',!!item);
-            e.replaceChildren(...(item?[itemIcon(item)]:[]));
+            // 空槽轮廓仅说明用途，不是实际物品，不可拖动。
+            e.replaceChildren(item?itemIcon(item):icon(symbol));
             setSource(e,item);e.title=label+'：'+(item?item.name+' · 拖回背包卸下':'空');
             e.setAttribute('aria-label',e.title);
             e.dataset.definitionId=item?.definition_id||'';

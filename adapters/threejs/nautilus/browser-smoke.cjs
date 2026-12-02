@@ -146,18 +146,26 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         assert.equal(await page.locator('#equipment-preview').getAttribute('data-rendered'),'true');
         assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_tool');
         assert.equal(await page.locator('.equipment-slot.equipped').count(),7);
-        // 真正鼠标拖放：不允许错槽、点击不换装、拖回背包后槽位无任何图标。
+        // 所有真实物品必须有可见 SVG，空背包格子不绘制图标。
+        const visibleIcons=await page.locator('.equipment-slot.equipped, #item-grid [data-definition-id]').evaluateAll(nodes=>nodes.map(node=>{
+            const svg=node.querySelector('svg'),bounds=svg?.getBBox();
+            return {definition:node.dataset.definitionId,icon:svg?.dataset.icon,width:bounds?.width||0,height:bounds?.height||0};
+        }));
+        assert.equal(visibleIcons.length,18);
+        assert.ok(visibleIcons.every(x=>x.icon&&x.icon!=='resource'&&x.width>0&&x.height>0),'every supported item has its own nonempty icon');
+        // 真正鼠标拖放：不允许错槽、点击不换装、拖回背包后恢复槽位轮廓。
         await page.locator('[data-position="head"]').dragTo(page.locator('#item-grid'));
         await page.waitForFunction(()=>!document.querySelector('[data-position="head"]').dataset.definitionId);
-        assert.equal(await page.locator('[data-position="head"] svg').count(),0);
+        assert.equal(await page.locator('[data-position="head"] svg').getAttribute('data-icon'),'slot_head');
         await page.locator('#item-filters [data-filter="armor"]').click();
         const helmet=page.locator('#item-grid [data-definition-id="nautilus_helmet"]');
         await helmet.click();
-        assert.equal(await page.locator('[data-position="head"] svg').count(),0);
+        assert.equal(await page.locator('[data-position="head"] svg').getAttribute('data-icon'),'slot_head');
         await helmet.dragTo(page.locator('[data-position="main_hand"]'));
         assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_tool');
         await helmet.dragTo(page.locator('[data-position="head"]'));
         await page.waitForFunction(()=>document.querySelector('[data-position="head"]').dataset.definitionId==='nautilus_helmet');
+        assert.equal(await page.locator('[data-position="head"] svg').getAttribute('data-icon'),'gear_helmet');
         await page.locator('#item-filters [data-filter="all"]').click();
         assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_tool"]').count(),0);
         await page.keyboard.press('b');

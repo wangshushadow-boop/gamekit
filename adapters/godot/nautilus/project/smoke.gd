@@ -64,6 +64,26 @@ func run() -> void:
 	if not check(occupied==7 and scene.game.snapshot().attributes.defense>0,"七槽默认穿戴"):return
 	# 与原生拖放回调共用的校验和提交路径；不伪造物品、不直接改 UI 状态。
 	var bag=scene.hud.bag
+	# 核对真实初始物品的全部图标，不只检查 texture 非空。
+	var skin=preload("res://ui/skin.gd")
+	if not check(bag.ITEM_ICONS.size()==18 and initial_pack.items.size()==18,"全部物品图标映射"):return
+	for row in initial_pack.items:
+		var key:String=row.definition.trim_prefix("nautilus_")
+		if not check(bag.ITEM_ICONS.has(key),"未映射物品 "+key):return
+		var texture:Texture2D=bag.item_icon(row.definition)
+		if not check(texture==skin.ITEM_TEXTURES[bag.ITEM_ICONS[key]],"物品独立纹理 "+key):return
+		if row.slot>=0:
+			if not check(bag.slot_images[row.slot].texture==texture,"装备槽使用物品实际图标 "+key):return
+	for name_text in skin.ITEM_TEXTURES:
+		var texture:Texture2D=skin.ITEM_TEXTURES[name_text]
+		if not check(texture.get_width()==96 and texture.get_height()==96,"图标尺寸 "+name_text):return
+		# 无窗口也可用 CPU 解析 SVG 并检查 Alpha；有渲染设备时额外核对导入纹理。
+		var pixels:=Image.new()
+		var raw:=FileAccess.get_file_as_string("res://ui/item_icons/"+str(name_text)+".svg")
+		if not check(pixels.load_svg_from_string(raw)==OK and pixels.get_used_rect().get_area()>0,"SVG 不是空白 "+name_text):return
+		var imported:Image=texture.get_image()
+		if imported!=null and not imported.is_empty():
+			if not check(imported.get_used_rect().get_area()>0,"导入纹理不是空白 "+name_text):return
 	var defense:float=scene.game.snapshot().attributes.defense
 	var helmet:Dictionary={}
 	for item in initial_pack.items:
@@ -72,13 +92,13 @@ func run() -> void:
 	var worn:Dictionary={"id":helmet.id,"slot":2}
 	if not check(bag.can_drop_bag(Vector2.ZERO,worn),"装备拖回背包可卸下"):return
 	bag.drop_bag(Vector2.ZERO,worn)
-	if not check(scene.game.snapshot().attributes.defense<defense and bag.slot_images[2].texture==null,"卸下后空槽无图标"):return
+	if not check(scene.game.snapshot().attributes.defense<defense and bag.slot_images[2].texture==bag.slot_icon(2),"卸下后恢复槽位轮廓"):return
 	var in_bag:Dictionary={"id":helmet.id,"slot":-2}
 	if not check(not bag.can_drop_slot(Vector2.ZERO,in_bag,0) and bag.can_drop_slot(Vector2.ZERO,in_bag,2),"错槽拒绝、正确槽接受"):return
 	bag.drop_slot(Vector2.ZERO,in_bag,0)
-	if not check(bag.slot_images[2].texture==null,"错槽不改变装备"):return
+	if not check(bag.slot_images[2].texture==bag.slot_icon(2),"错槽不改变装备"):return
 	bag.drop_slot(Vector2.ZERO,in_bag,2)
-	if not check(scene.game.snapshot().attributes.defense==defense and bag.slot_images[2].texture!=null,"拖放穿戴恢复"):return
+	if not check(scene.game.snapshot().attributes.defense==defense and bag.slot_images[2].texture==bag.item_icon("nautilus_helmet"),"拖放穿戴恢复实际图标"):return
 	var bindings=scene.bindings
 	if not check(bindings.action_for("KeyW")=="walk_forward" and bindings.assign(bindings.current,"inventory",0,"KeyW").is_empty(),"默认与冲突检测"):return
 	if not check(bindings.assign(bindings.current,"inventory",0,"Tab").inventory==["Tab","KeyB"],"同动作备用键互换"):return

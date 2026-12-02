@@ -1,5 +1,13 @@
 // 纯 UI 矢量符号，不创建第二套美术资源库。
 const shapes={
+    slot_main_hand:'<path d="m3 21 5-5m-3-3 6 6M8 14 18 3l4-1-1 4L11 17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+    slot_off_hand:'<path d="M12 2 21 5v7c0 5-4 8-9 10-5-2-9-5-9-10V5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 6v12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>',
+    slot_head:'<path d="M3 16v-5a9 9 0 0 1 18 0v5h-5v-4H8v4Zm-1 2h20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>',
+    slot_chest:'<path d="m8 3 4 3 4-3 7 5-4 5-3-2v10H8V11l-3 2-4-5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 17h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>',
+    slot_legs:'<path d="M5 3h14l1 18h-7l-1-11-1 11H4Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 6h14" stroke="currentColor" stroke-width="1.2"/>',
+    slot_feet:'<path d="M3 3h7v12l3 4v2H1v-5l2-4Zm12 0h7v12l2 4v2H14v-5l1-4Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M3 7h7m5 0h7" stroke="currentColor" stroke-width="1.2"/>',
+    slot_ring:'<circle cx="12" cy="15" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m7 4 5-3 5 3-5 5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
+
     gear_sword:'<path d="m3 21 4-4 2 2-4 4Z" fill="#875631" stroke="#684022"/><path d="m5 14 5 5 2-2-5-5Z" fill="#dbb369" stroke="#9b773b"/><path d="m9 13 10-11 3-1-1 4-10 11Z" fill="#bdc8cf" stroke="#6b7c87"/><path d="m12 12 8-8" stroke="#edf3f4" stroke-width="1.2"/>',
     gear_axe:'<path d="m4 22 9-16 2 1-9 17Z" fill="#a5703d" stroke="#714b2b"/><path d="M10 3q8-3 13 5l-4 8-8-7Z" fill="#8797a0" stroke="#596a72"/><path d="m19 15 4-7-2-1-4 7Z" fill="#cad5d8"/>',
     gear_bow:'<path d="M6 2C21 5 21 19 6 22" stroke="#794b28" stroke-width="4.4" fill="none" stroke-linecap="round"/><path d="M6 2C20 6 20 18 6 22" stroke="#c69458" stroke-width="2" fill="none"/><path d="M6 2 9 12 6 22" stroke="#a08b64" stroke-width="1.1" fill="none"/>',
@@ -46,7 +54,7 @@ const shapes={
 export function icon(name){
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
-    svg.classList.add('ui-icon');svg.innerHTML=shapes[name]||shapes.resource;
+    svg.classList.add('ui-icon');svg.dataset.icon=shapes[name]?name:'resource';svg.innerHTML=shapes[name]||shapes.resource;
     return svg;
 }
 const itemIcons={nautilus_berry:'berry',nautilus_seed:'seed',nautilus_wood:'wood',nautilus_stone:'stone',

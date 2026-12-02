@@ -6,8 +6,40 @@ const CREAM:=Color("#fff5e5")
 const EDGE:=Color("#e3d5ba")
 const ACTIVE:=Color("#d6e3b3")
 const ATLAS:=preload("res://ui/icons.svg")
-const SYMBOLS:="star food tool_filter more health stamina attack defense speed bag coin berry seed friendship wood stone tool steel bench cabin grid head chest legs feet ring hand resource person close gear_sword gear_axe gear_bow gear_shield gear_helmet gear_chest gear_leggings gear_boots gear_ring gear_vest"
+const SYMBOLS:="star food tool_filter more health stamina attack defense speed bag coin berry seed friendship wood stone tool steel bench cabin grid head chest legs feet ring hand resource person close"
+# 物品与槽位使用独立纹理，显式预载保证导出时包含全部资源。
+const ITEM_TEXTURES={
+	"berry":preload("res://ui/item_icons/berry.svg"),
+	"seed":preload("res://ui/item_icons/seed.svg"),
+	"wood":preload("res://ui/item_icons/wood.svg"),
+	"stone":preload("res://ui/item_icons/stone.svg"),
+	"tool":preload("res://ui/item_icons/tool.svg"),
+	"steel":preload("res://ui/item_icons/steel.svg"),
+	"bench":preload("res://ui/item_icons/bench.svg"),
+	"cabin":preload("res://ui/item_icons/cabin.svg"),
+	"gear_sword":preload("res://ui/item_icons/gear_sword.svg"),
+	"gear_axe":preload("res://ui/item_icons/gear_axe.svg"),
+	"gear_bow":preload("res://ui/item_icons/gear_bow.svg"),
+	"gear_shield":preload("res://ui/item_icons/gear_shield.svg"),
+	"gear_helmet":preload("res://ui/item_icons/gear_helmet.svg"),
+	"gear_chest":preload("res://ui/item_icons/gear_chest.svg"),
+	"gear_leggings":preload("res://ui/item_icons/gear_leggings.svg"),
+	"gear_boots":preload("res://ui/item_icons/gear_boots.svg"),
+	"gear_ring":preload("res://ui/item_icons/gear_ring.svg"),
+	"gear_vest":preload("res://ui/item_icons/gear_vest.svg"),
+	"slot_main_hand":preload("res://ui/item_icons/slot_main_hand.svg"),
+	"slot_off_hand":preload("res://ui/item_icons/slot_off_hand.svg"),
+	"slot_head":preload("res://ui/item_icons/slot_head.svg"),
+	"slot_chest":preload("res://ui/item_icons/slot_chest.svg"),
+	"slot_legs":preload("res://ui/item_icons/slot_legs.svg"),
+	"slot_feet":preload("res://ui/item_icons/slot_feet.svg"),
+	"slot_ring":preload("res://ui/item_icons/slot_ring.svg"),
+	"item_unknown":preload("res://ui/item_icons/item_unknown.svg")
+}
 static var textures:Dictionary={}
+
+static func item_texture(id:String)->Texture2D:
+	return ITEM_TEXTURES.get(id,ITEM_TEXTURES["item_unknown"])
 
 static func icon(id:String)->AtlasTexture:
 	if not textures.has(id):

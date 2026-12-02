@@ -1,6 +1,7 @@
 extends VBoxContainer
 const NautilusTheme=preload("res://ui/skin.gd")
 const SLOT_NAMES=["主手","副手","头部","身体","腿部","脚部","戒指"]
+const SLOT_ICONS=["slot_main_hand","slot_off_hand","slot_head","slot_chest","slot_legs","slot_feet","slot_ring"]
 const FILTERS=["全部","防具","材料及种子","食物","武器及工具","其他"]
 const ITEM_ICONS={"berry":"berry","seed":"seed","wood":"wood","stone":"stone","tool":"tool","steel_tool":"steel","bench":"bench","cabin":"cabin","sword":"gear_sword","axe":"gear_axe","bow":"gear_bow","shield":"gear_shield","helmet":"gear_helmet","chest":"gear_chest","leggings":"gear_leggings","boots":"gear_boots","ring":"gear_ring","leather_vest":"gear_vest"}
 signal equip_requested(item_id:int,target_slot:int)
@@ -87,9 +88,9 @@ func add_slots(parent:Control,order:Array)->void:
 		tile.add_theme_stylebox_override("panel",NautilusTheme.box(Color("#f6ebd5"),10,5))
 		column.add_child(tile)
 		slots[slot]=tile
-		# 空槽只保留背景与边框，不使用占位轮廓。
+		# 空槽显示低对比度轮廓，穿戴后用物品独立彩图替换。
 		var image:=NautilusTheme.picture("resource",34)
-		image.texture=null
+		image.texture=slot_icon(slot)
 		tile.add_child(image)
 		tile.mouse_filter=Control.MOUSE_FILTER_STOP
 		tile.set_drag_forwarding(drag_slot.bind(slot),can_drop_slot.bind(slot),drop_slot.bind(slot))
@@ -155,7 +156,7 @@ func draw_inventory(data:Dictionary)->void:
 	if inventory==data:return
 	inventory=data
 	for i in slots.size():
-		slot_images[i].texture=null
+		slot_images[i].texture=slot_icon(i)
 		slot_images[i].self_modulate=Color.WHITE
 		slots[i].tooltip_text=SLOT_NAMES[i]+"：空"
 		slots[i].add_theme_stylebox_override("panel",NautilusTheme.box(Color("#f6ebd5"),10,8))
@@ -167,8 +168,11 @@ func draw_inventory(data:Dictionary)->void:
 		slots[row.slot].add_theme_stylebox_override("panel",NautilusTheme.box(Color("#e6edcf"),10,8,Color("#b6ca97")))
 	draw_items()
 
+func slot_icon(slot:int)->Texture2D:
+	return NautilusTheme.item_texture(SLOT_ICONS[slot])
+
 func item_icon(definition:String)->Texture2D:
-	return NautilusTheme.icon(ITEM_ICONS.get(definition.trim_prefix("nautilus_"),"resource"))
+	return NautilusTheme.item_texture(ITEM_ICONS.get(definition.trim_prefix("nautilus_"),"item_unknown"))
 
 func draw_items()->void:
 	for cell in items.get_children():
@@ -186,7 +190,10 @@ func draw_items()->void:
 		cell.icon=item_icon(row.definition)
 		cell.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 		cell.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		cell.add_theme_constant_override("icon_max_width",32)
+		cell.add_theme_constant_override("icon_max_width",36)
+		# 图标保留原色，避免主题将彩色物品染成白色或绿色。
+		for state in ["normal","hover","pressed","focus","hover_pressed","disabled"]:
+			cell.add_theme_color_override("icon_"+state+"_color",Color.WHITE)
 		cell.text="×"+str(row.quantity)
 		if row.slot==-2 and row.target_slot>=0:
 			cell.tooltip_text+=" · 拖到装备槽"

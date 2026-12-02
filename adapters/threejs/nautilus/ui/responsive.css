@@ -173,8 +173,9 @@ button.item-cell:hover{border-color:#6c9d62;background:#e6eccf}
     .star-actions button{padding:5px 8px;font-size:12px}
 }
 
-/* 装备槽空时只显示方框；有效拖放目标高亮，物品由真实快照更新。 */
+/* 空槽显示浅棕色轮廓；有装备显示真实彩图，拖放高亮保持不变。 */
 .equipment-slot:not(.equipped){background:linear-gradient(#fcf0dc,#f4e7cf)}
+.equipment-slot:not(.equipped) .ui-icon{color:#aa9a80}
 .equipment-slot.equipped .ui-icon{color:#326341}
 .equipment-slot[draggable="true"],.item-cell[draggable="true"]{cursor:grab;user-select:none}
 .equipment-slot.drop-target,.item-grid.drop-target{outline:1px dashed #609663;outline-offset:-2px}
