@@ -8,5 +8,10 @@ for %%F in (Nautilus.exe Nautilus.pck nautilus_api.dll nautilus_godot.dll data\w
         exit /b 1
     )
 )
+copy /Y "%~dp0..\games\nautilus\templates\character\player.yaml" "%dist%\data\templates\character\player.yaml" >nul
+if errorlevel 1 (
+    echo Failed to copy player.yaml to the Godot export. 1>&2
+    exit /b 1
+)
 start "" /D "%dist%" "%dist%\Nautilus.exe"
 exit /b %errorlevel%
