@@ -16,8 +16,9 @@ async function main() {
     });
     const catalog = JSON.parse(await fs.readFile(path.join(source,'catalog.json'),'utf8'));
     await fs.mkdir(output,{recursive:true});
-    for (const model of catalog.models) {
-        const doc = await io.read(path.join(source,model.file));
+    // 基础蒙皮与动作包分别转换：不能依赖上次构建遗留的 player.glb。
+    for (const model of catalog.models) for (const filename of new Set([model.file, model.source_file].filter(Boolean))) {
+        const doc = await io.read(path.join(source,filename));
         // 角色的水平位移由球面模拟驱动；动画只提供竖直起伏与骨骼姿势。
         if (model.rig) for (const animation of doc.getRoot().listAnimations()) {
             for (const channel of animation.listChannels()) {
@@ -51,7 +52,7 @@ async function main() {
             }
             if (['EXT_meshopt_compression','KHR_draco_mesh_compression'].includes(ext.extensionName)) ext.dispose();
         }
-        await io.write(path.join(output,model.file),doc);
+        await io.write(path.join(output,filename),doc);
     }
     await fs.copyFile(path.join(source,'catalog.json'),path.join(output,'catalog.json'));
     await fs.copyFile(path.join(source,'CREDITS.md'),path.join(output,'CREDITS.md'));

@@ -2,6 +2,7 @@ extends RefCounted
 # 缓存引擎导入后的 PackedScene 与归一化变换。每个实例保留自己的骨架和动画。
 var entries := {}
 var scenes := {}
+var action_scenes := {}
 var offsets := {}
 var gear_visuals:Array=[]
 
@@ -23,11 +24,13 @@ func instantiate(role: String) -> Node3D:
 		push_error("缺少模型绑定：" + role)
 		return holder
 	var row: Dictionary = entries[role]
+	# 角色的蒙皮来自原始资源，独立动作来自本次构建的合成模型。
+	var model_file:=str(row.get("source_file",row.file))
 	if not scenes.has(role):
-		scenes[role] = load("res://art/" + str(row.file))
+		scenes[role] = load("res://art/" + model_file)
 	var packed: PackedScene = scenes[role]
 	if packed == null:
-		push_error("模型导入失败：" + str(row.file))
+		push_error("模型导入失败：" + model_file)
 		return holder
 	var model: Node3D = packed.instantiate()
 	holder.add_child(model)
@@ -51,7 +54,73 @@ func instantiate(role: String) -> Node3D:
 	var clips := model.find_children("*","AnimationPlayer",true,false)
 	if not clips.is_empty():
 		holder.set_meta("clips",clips[0])
+	if row.has("animation_sources"):
+		# 新动作必须成功安装；失败时保留可见基础网格并报错，不能静默通过验收。
+		var count:=install_actions(role,row,model)
+		if count>0:holder.set_meta("external_action_count",count)
+		else:push_error("独立动作安装失败："+role)
 	return holder
+
+# 合成 GLB 仅作动作供体，不让其中的网格、蒙皮或 RESET 姿态覆盖基础角色。
+# 动作只驱动同名骨骼的位置和旋转；模型比例由表现配置维护，不接收外部缩放或道具节点轨道。
+func install_actions(role:String,row:Dictionary,model:Node3D)->int:
+	if not action_scenes.has(role):
+		action_scenes[role]=load("res://art/"+str(row.file))
+	var packed:PackedScene=action_scenes[role]
+	if packed==null:
+		push_error("动作模型导入失败："+str(row.file))
+		return 0
+	var donor:Node=packed.instantiate()
+	var from_players:=donor.find_children("*","AnimationPlayer",true,false)
+	var to_players:=model.find_children("*","AnimationPlayer",true,false)
+	if from_players.is_empty() or to_players.is_empty():
+		donor.free()
+		push_error("动作供体或基础角色缺少 AnimationPlayer："+role)
+		return 0
+	var source_player:AnimationPlayer=from_players[0]
+	var target_player:AnimationPlayer=to_players[0]
+	var source_root:Node=source_player.get_node_or_null(source_player.root_node)
+	var target_root:Node=target_player.get_node_or_null(target_player.root_node)
+	if source_root==null or target_root==null:
+		donor.free()
+		push_error("动画根节点无效："+role)
+		return 0
+	var library:=AnimationLibrary.new()
+	var available:={}
+	for clip_name in source_player.get_animation_list():
+		available[str(clip_name).get_file().to_lower()]=clip_name
+	for source in row.animation_sources:
+		for wanted in source.clips:
+			var key:=str(wanted).to_lower()
+			if not available.has(key):
+				donor.free()
+				push_error("动作缺失："+str(wanted))
+				return 0
+			var clip:=source_player.get_animation(available[key]).duplicate(true) as Animation
+			for track in range(clip.get_track_count()-1,-1,-1):
+				var kind:=clip.track_get_type(track)
+				var path:=clip.track_get_path(track)
+				if kind not in [Animation.TYPE_POSITION_3D,Animation.TYPE_ROTATION_3D] or path.get_subname_count()!=1:
+					clip.remove_track(track)
+					continue
+				var node_path:=NodePath(str(path.get_concatenated_names()) if path.get_name_count()>0 else ".")
+				var source_bone:Skeleton3D=source_root.get_node_or_null(node_path) as Skeleton3D
+				if source_bone==null:
+					clip.remove_track(track)
+					continue
+				var target_bone:Skeleton3D=target_root.get_node_or_null(node_path) as Skeleton3D
+				var bone:=path.get_subname(0)
+				if source_bone.find_bone(bone)<0 or target_bone==null or target_bone.find_bone(bone)<0:
+					donor.free()
+					push_error("动作骨骼路径不匹配："+str(wanted)+"/"+str(path))
+					return 0
+			if clip.get_track_count()==0 or library.add_animation(StringName(key),clip)!=OK:
+				donor.free()
+				push_error("动作没有有效骨骼轨道："+str(wanted))
+				return 0
+	donor.free()
+	if target_player.add_animation_library(&"actions",library)!=OK:return 0
+	return library.get_animation_list().size()
 
 func bounds_of(node: Node, parent: Transform3D):
 	var transform := parent
@@ -143,8 +212,13 @@ func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0) -> void:
 	if model.get_meta("pose","")==names[0] and phase<0: return
 	var selected:StringName=&""
 	for desired in names:
+		# 优先使用独立动作库，即使基础角色自带同名动作。
+		var action:=StringName("actions/"+str(desired).to_lower())
+		if animator.has_animation(action):
+			selected=action
+			break
 		for clip in animator.get_animation_list():
-			if str(clip).to_lower()==desired:
+			if str(clip).get_file().to_lower()==desired:
 				selected=clip
 				break
 		if selected!=&"":break

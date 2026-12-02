@@ -62,13 +62,43 @@ func run() -> void:
 	if not check(starter.berries==10 and starter.seeds==10 and starter.wood==20 and starter.stone==20 and starter.benches==2 and starter.cabins==2,"新家园初始物资"):return
 	if not check(scene.game.inventory().items.size()==18,"全套初始物品"):return
 	if not check(scene.view.art.entries.size()==19 and scene.view.actors[0].has_meta("clips") and scene.view.actors[0].has_meta("axe_head"),"模型、骨骼、持具"): return
-	var animation_player:AnimationPlayer=scene.view.actors[0].get_meta("clips")
-	for wanted in ["dodge_forward","crouching","chopping"]:
-		var found:=false
-		for clip in animation_player.get_animation_list():
-			if String(clip).get_file().to_lower()==wanted:
-				found=true
-		if not check(found,"KayKit 独立动画 "+wanted):return
+	# 所有角色实例必须保留可见的蒙皮，且确实安装新动作，不接受仅回退基础动画。
+	var player_model:Node3D=scene.view.actors[0]
+	var animation_player:AnimationPlayer=player_model.get_meta("clips")
+	var player_entry:Dictionary=scene.view.art.entries["player"]
+	var action_count:=0
+	for source in player_entry.animation_sources:action_count+=source.clips.size()
+	var player_instances:Array[Node3D]=[player_model]
+	player_instances.append_array(scene.hud.figures)
+	for holder in player_instances:
+		if not check(action_count>0 and int(holder.get_meta("external_action_count",0))==action_count,"角色、头像和背包安装完整独立动作"):return
+		var visible_skin:=false
+		for node in holder.find_children("*","MeshInstance3D",true,false):
+			var mesh:=node as MeshInstance3D
+			if mesh.mesh!=null and mesh.skin!=null and mesh.is_visible_in_tree() and mesh.get_aabb().size.length_squared()>0:visible_skin=true
+		if not check(visible_skin,"角色、头像和背包可见蒙皮非空"):return
+	if not check(animation_player.has_animation_library(&"actions"),"独立动作库"):return
+	var skeleton:=player_model.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
+	# 每个新动作采样首、中、末段，检查骨骼没有飞离角色或塌缩。
+	for source in player_entry.animation_sources:
+		for wanted in source.clips:
+			var action:=StringName("actions/"+str(wanted).to_lower())
+			if not check(animation_player.has_animation(action),"KayKit 独立动画 "+str(wanted)):return
+			var clip:=animation_player.get_animation(action)
+			if not check(clip.get_track_count()>0 and clip.length>0,"动作包含有效轨道 "+str(wanted)):return
+			animation_player.play(action)
+			for phase:float in [0.0,0.5,0.99]:
+				animation_player.seek(clip.length*phase,true)
+				skeleton.force_update_all_bone_transforms()
+				for bone in skeleton.get_bone_count():
+					var pose:=skeleton.get_bone_global_pose(bone)
+					var position:=player_model.to_local(skeleton.to_global(pose.origin))
+					var rest_scale:=skeleton.get_bone_global_rest(bone).basis.get_scale().abs()
+					var pose_scale:=pose.basis.get_scale().abs()
+					if not check(position.is_finite() and position.length()<10.0 and pose.basis.is_finite() and pose_scale.x>=rest_scale.x*.01 and pose_scale.y>=rest_scale.y*.01 and pose_scale.z>=rest_scale.z*.01,"动作骨骼变换有效 "+str(wanted)+"/"+skeleton.get_bone_name(bone)):return
+	player_model.set_meta("pose","")
+	scene.view.art.animate(player_model,["idle_a"],true)
+	if not check(animation_player.current_animation=="actions/idle_a","默认优先播放新待机动作"):return
 	if not check(scene.view.star_nodes.size()==game.planets().size()-1,"宇宙星图"):return
 	scene.view.overview()
 	scene.view.draw_state(scene.game.snapshot(),1)
