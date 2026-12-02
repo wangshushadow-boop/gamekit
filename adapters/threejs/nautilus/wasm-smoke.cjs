@@ -4,13 +4,16 @@ const NautilusClient=require('./nautilus-client.js');
     const dir=path.resolve(process.argv[2]||'build/web/site','nautilus');
     const wasm=await require(path.join(dir,'nautilus.js'))({wasmBinary:fs.readFileSync(path.join(dir,'nautilus.wasm'))});
     assert.throws(()=>new NautilusClient(wasm,42,1n,1n,0));
+    const config=fs.readFileSync(path.resolve(__dirname,'../../../games/nautilus/world.yaml'),'utf8');
+    const extra=key=>Number(config.match(new RegExp('^'+key+':\\s*(\\d+)','m'))[1]);
+    const rabbits=1+extra('wild_rabbits'),beasts=2+extra('wild_beasts');
     const starter=new NautilusClient(wasm,42,1n,1n,1,true);
     try{
         const s=starter.snapshot();assert.equal(s.berries,10);assert.equal(s.shop.seeds,10);
         assert.equal(s.estate.wood,20);assert.equal(s.estate.stone,20);
         assert.equal(s.estate.benches,2);assert.equal(s.estate.cabins,2);
-        assert.equal(s.animals.filter(x=>x.kind==='rabbit').length,3);
-        assert.equal(s.animals.filter(x=>x.kind==='beast').length,7);
+        assert.equal(s.animals.filter(x=>x.kind==='rabbit').length,rabbits);
+        assert.equal(s.animals.filter(x=>x.kind==='beast').length,beasts);
         assert.equal(starter.inventory().items.length,18);
         for(const [action,attack] of [[9,9],[17,5]]){starter.input(0,0,0,action);starter.update(20);assert.equal(starter.attributes().attack,attack);}
         assert.equal(starter.inventory().items.filter(x=>x.slot>=0).length,7);
@@ -43,7 +46,7 @@ const NautilusClient=require('./nautilus-client.js');
         assert.ok(scenery.length>100);assert.equal(scenery[0].kind,1);assert.equal(scenery[1].kind,2);
         assert.deepEqual(game.scenery(),scenery);
         let s=game.snapshot();assert.equal(s.player.hp,30);assert.equal(s.player.attack,5);
-        assert.equal(s.animals.length,10);assert.equal(s.bushes.length,1);
+        assert.equal(s.animals.length,rabbits+beasts);assert.equal(s.bushes.length,1);
         assert.equal(game.attributes().health,30);assert.equal(game.attributes().attack,5);assert.equal(game.attributes().stamina,100);
         const template=fs.readFileSync(path.resolve(__dirname,'../../../games/nautilus/templates/character/player.yaml'),'utf8');
         const speed=Number(template.match(/^\s*movement_speed_mps:\s*([^\s#]+)/m)[1]);

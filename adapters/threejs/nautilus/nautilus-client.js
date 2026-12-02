@@ -51,21 +51,25 @@
             return Array.from({length:count},(_,i)=>({p:vector(v,i*32),ready:v.getFloat64(i*32+24,true)}));
         }
         snapshot(){
-            // 与 C API 的有界角色快照同步；只读有效行。
-            const actorBytes=16*80,bytes=actorBytes+128;
+            // 先读头部，再按实际数量分配角色行。
+            const bytes=128;
             return this.buffer(bytes,p=>{
                 check(this.wasm._nautilus_get_snapshot(this.context,p));
-                const v=this.view(p,bytes),actorCount=v.getUint32(actorBytes+112,true);
-                if(actorCount<1||actorCount>16)throw Error('角色快照数量非法');
-                const actors=Array.from({length:actorCount},(_,i)=>{
+                const actorCount=this.view(p,bytes).getUint32(112,true);
+                const actors=this.buffer(actorCount*80,rows=>{
+                    check(this.wasm._nautilus_get_actors(this.context,rows,actorCount));
+                    const v=this.view(rows,actorCount*80);
+                    return Array.from({length:actorCount},(_,i)=>{
                     const o=i*80;return {p:vector(v,o),f:vector(v,o+24),id:v.getBigUint64(o+48,true),
                         hp:v.getFloat32(o+56,true),max_health:v.getFloat32(o+60,true),attack:v.getFloat32(o+64,true),
                         kind:kinds[v.getUint32(o+68,true)],mode:modes[v.getUint32(o+72,true)]};
+                    });
                 });
-                const count=v.getUint32(actorBytes+108,true),result={player:actors[0],animals:actors.slice(1),rock:vector(v,actorBytes),home:vector(v,actorBytes+24),
-                    radius:v.getFloat64(actorBytes+48,true),height:v.getFloat64(actorBytes+56,true),swing:v.getFloat64(actorBytes+64,true),swing_duration:v.getFloat64(actorBytes+72,true),
-                    tick:v.getBigUint64(actorBytes+80,true),friendship:Number(v.getBigUint64(actorBytes+88,true)),berries:v.getUint32(actorBytes+96,true),
-                    stance:stances[v.getUint32(actorBytes+100,true)],message:messages[v.getUint32(actorBytes+104,true)],bush_count:count,equipment_mask:v.getUint32(actorBytes+116,true),dodge_phase:v.getFloat64(actorBytes+120,true)};
+                const v=this.view(p,bytes);
+                const count=v.getUint32(108,true),result={player:actors[0],animals:actors.slice(1),rock:vector(v,0),home:vector(v,24),
+                    radius:v.getFloat64(48,true),height:v.getFloat64(56,true),swing:v.getFloat64(64,true),swing_duration:v.getFloat64(72,true),
+                    tick:v.getBigUint64(80,true),friendship:Number(v.getBigUint64(88,true)),berries:v.getUint32(96,true),
+                    stance:stances[v.getUint32(100,true)],message:messages[v.getUint32(104,true)],bush_count:count,equipment_mask:v.getUint32(116,true),dodge_phase:v.getFloat64(120,true)};
                 result.bushes=this.buffer(count*32,b=>{check(this.wasm._nautilus_get_bushes(this.context,b,count));return this.readBushes(b,count);});
                 result.shop=this.shop();result.planet=this.planet();result.estate=this.estate(result.planet.resource_count);
                 result.universe=this.universe();result.climate=this.weather(result.universe.current_planet_id);return result;
@@ -93,24 +97,28 @@
             });
         }
         inventory(){
-            // 固定 C ABI：头部 552 字节、物品行 192 字节。
-            return this.buffer(552,p=>{
+            // 固定 C ABI：头部 40 字节、物品行 192 字节。
+            return this.buffer(40,p=>{
                 check(this.wasm._nautilus_get_player_inventory(this.context,p,0,0));
-                const count=this.view(p,552).getUint32(36,true);
+                const count=this.view(p,40).getUint32(36,true);
                 return this.buffer(count*192,rows=>{
                     check(this.wasm._nautilus_get_player_inventory(this.context,p,rows,count));
-                    const h=this.view(p,552),v=this.view(rows,count*192),out={},decoder=new TextDecoder();
+                    const h=this.view(p,40),v=this.view(rows,count*192),out={},decoder=new TextDecoder();
                     ['gold','bag_weight_g','bag_max_weight_g'].forEach((k,i)=>out[k]=h.getBigUint64(i*8,true));
                     ['bag_slots','bag_count','bag_used','item_count'].forEach((k,i)=>out[k]=h.getUint32(24+i*4,true));
                     const str=(base,offset,length)=>{
                         const bytes=this.wasm.HEAPU8.subarray(base+offset,base+offset+length);
                         const end=bytes.indexOf(0);return decoder.decode(end<0?bytes:bytes.subarray(0,end));
                     };
-                    out.bag_names=Array.from({length:out.bag_count},(_,i)=>str(p,40+i*64,64));
+
                     out.items=Array.from({length:count},(_,i)=>{
                         const o=i*192;return {id:v.getBigUint64(o,true),quantity:v.getUint32(o+8,true),slot:v.getInt32(o+12,true),
                             definition_id:str(rows,o+16,64),name:str(rows,o+80,64),category:str(rows,o+144,32),
                             target_slot:v.getInt32(o+176,true),bag_index:v.getInt32(o+180,true),slot_index:v.getUint32(o+184,true)};
+                    });
+                    out.bag_names=this.buffer(out.bag_count*64,names=>{
+                        check(this.wasm._nautilus_get_bag_names(this.context,names,out.bag_count));
+                        return Array.from({length:out.bag_count},(_,i)=>str(names,i*64,64));
                     });
                     return out;
                 });

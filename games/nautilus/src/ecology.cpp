@@ -49,6 +49,7 @@ void Game::spawn_wildlife(){
     };
     auto spawn=[&](uint32_t kind,uint32_t count){
         for(uint32_t i=0;i<count;++i){
+            const auto before=actors_.size();
             for(uint32_t attempt=0;attempt<4096;++attempt){
                 const auto phi=2*std::numbers::pi*random();
                 // 每类至少一只在出生区外围，其余均匀分布于陆地。
@@ -61,6 +62,7 @@ void Game::spawn_wildlife(){
                 Actor a;a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};a.id=create_actor(kind);
                 actors_.push_back(a);break;
             }
+            if(actors_.size()==before)throw std::runtime_error("星球可用出生空间不足");
         }
     };
     spawn(NAUTILUS_RABBIT,config_.wild_rabbits);

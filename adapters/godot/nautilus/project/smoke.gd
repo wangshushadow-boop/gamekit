@@ -21,7 +21,7 @@ func run() -> void:
 	if not check(game.start(preload("res://main.gd").data_root(),42,1)==0,"初始化失败"): return
 	if not check(game.spatial_smoke(),"Godot 原生空间查询"):return
 	var state: Dictionary = game.snapshot()
-	if not check(state.actors.size()==11 and state.attributes.health>0,"角色快照"): return
+	if not check(state.actors.size()>=4 and state.attributes.health>0,"角色快照"): return
 	if not check(game.terrain().heights.size()==129*65 and game.scenery().size()>100,"地形及障碍目录"): return
 	if not check(game.inventory().items.size()>0 and game.planets().size()>0,"背包和星球目录"): return
 	if not check(game.submit(1,0,0,0)==0 and game.advance(100)==5,"模拟固定步"): return
@@ -56,7 +56,7 @@ func run() -> void:
 	if not check(scene.hud.intro.visible and not scene.hud.intro.continue_button.visible and scene.hud.intro.cards.size()==4,"首次家园选择"):return
 	scene.hud.intro.seed_box.value=42
 	scene.hud.intro.cards[0].pressed.emit()
-	if not check(scene.ready_to_play and scene.view.actors.size()==11,"场景初始化"): return
+	if not check(scene.ready_to_play and scene.view.actors.size()==state.actors.size(),"场景初始化"): return
 	if not check(scene.view.resources.size()==scene.game.snapshot().resources.size(),"资源表现"): return
 	var click:=InputEventMouseButton.new()
 	click.position=Vector2(620,400)

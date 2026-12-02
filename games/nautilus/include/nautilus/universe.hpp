@@ -25,7 +25,7 @@ public:
     nautilus_universe_state state()const noexcept;
     std::span<const PlanetEntry> planets()const noexcept{return planets_;}
     bool get_weather(uint64_t id,nautilus_weather_state& out)const noexcept;
-    nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
+    nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id=0);
     uint32_t update(double elapsed_ms);
     nautilus_error travel(uint64_t id,uint32_t action);
     std::string save()const;

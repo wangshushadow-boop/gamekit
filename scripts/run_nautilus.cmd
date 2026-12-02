@@ -1,17 +1,29 @@
 @echo off
 setlocal
-set "dist=%~dp0..\build\godot-win\dist"
+set "build_dir=%~dp0..\build\godot-win"
+set "dist=%build_dir%\dist"
+if not exist "%build_dir%\CMakeCache.txt" (
+    echo Configure build/godot-win first. See adapters/godot/nautilus/README.md. 1>&2
+    exit /b 1
+)
+rem Reuse the tools selected at configure time, including when launched from Explorer.
+set "cmake_exe=cmake"
+set "cxx="
+for /f "usebackq tokens=1,* delims==" %%K in ("%build_dir%\CMakeCache.txt") do (
+    if "%%K"=="CMAKE_COMMAND:INTERNAL" set "cmake_exe=%%L"
+    if "%%K"=="CMAKE_CXX_COMPILER:FILEPATH" set "cxx=%%L"
+)
+if defined cxx for %%C in ("%cxx:/=\%") do if /i "%%~nxC"=="cl.exe" (
+    call "%%~dpC..\..\..\..\..\..\Auxiliary\Build\vcvars64.bat"
+    if errorlevel 1 exit /b 1
+)
+"%cmake_exe%" --build "%build_dir%" --target nautilus_windows
+if errorlevel 1 exit /b 1
 for %%F in (Nautilus.exe Nautilus.pck nautilus_api.dll nautilus_godot.dll data\world.yaml) do (
     if not exist "%dist%\%%F" (
         echo Missing Godot export file: %%F 1>&2
-        echo From the repository root, run: cmake --build build/godot-win --target nautilus_windows 1>&2
         exit /b 1
     )
-)
-copy /Y "%~dp0..\games\nautilus\templates\character\player.yaml" "%dist%\data\templates\character\player.yaml" >nul
-if errorlevel 1 (
-    echo Failed to copy player.yaml to the Godot export. 1>&2
-    exit /b 1
 )
 set "bindings=%APPDATA%\Godot\app_userdata\Nautilus - Godot\input_bindings.yaml"
 if exist "%bindings%" (

@@ -12,14 +12,14 @@ struct nautilus_context {
     const nautilus::Game* active()const noexcept{return &universe->game();}
 };
 static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && offsetof(nautilus_actor,kind)==68);
-static_assert(sizeof(nautilus_snapshot)==1408 && offsetof(nautilus_snapshot,dodge_phase)==1400 && offsetof(nautilus_snapshot,radius)==1328 && offsetof(nautilus_snapshot,tick)==1360 && offsetof(nautilus_snapshot,bush_count)==1388 && offsetof(nautilus_snapshot,actor_count)==1392);
+static_assert(sizeof(nautilus_snapshot)==128 && offsetof(nautilus_snapshot,dodge_phase)==120);
 static_assert(sizeof(nautilus_shop_state)==80);
 static_assert(sizeof(nautilus_resource)==40 && sizeof(nautilus_building)==64 && sizeof(nautilus_home_state)==56);
 static_assert(sizeof(nautilus_planet_state)==32 && sizeof(nautilus_terrain_sample)==8);
 static_assert(sizeof(nautilus_planet_record)==56 && sizeof(nautilus_universe_state)==40 && sizeof(nautilus_weather_state)==48);
 static_assert(sizeof(nautilus_bush)==32 && sizeof(nautilus_event)==16);
 static_assert(sizeof(nautilus_player_attributes)==32);
-static_assert(sizeof(nautilus_player_inventory_state)==552 && offsetof(nautilus_player_inventory_state,bag_slots)==24 && offsetof(nautilus_player_inventory_state,bag_names)==40);
+static_assert(sizeof(nautilus_player_inventory_state)==40 && offsetof(nautilus_player_inventory_state,bag_slots)==24);
 static_assert(sizeof(nautilus_player_item)==192 && offsetof(nautilus_player_item,definition_id)==16 && offsetof(nautilus_player_item,category)==144 && offsetof(nautilus_player_item,target_slot)==176);
 namespace {
 template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return NAUTILUS_INTERNAL_ERROR;}}
@@ -65,8 +65,8 @@ nautilus_error nautilus_submit_motion(nautilus_context* c,nautilus_vec3 movement
     const auto valid=[](nautilus_vec3 v){return nautilus::dot(v,v)==0||nautilus::valid_unit(v);};
     if(!c||!valid(movement)||!valid(facing))return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{
-        const auto result=c->universe->submit_input(nautilus::dot(movement,movement)>0,0,flags,action);
-        if(result==NAUTILUS_OK)c->active()->set_motion(movement,facing,action,locked_id);
+        const auto result=c->universe->submit_input(nautilus::dot(movement,movement)>0,0,flags,action,locked_id);
+        if(result==NAUTILUS_OK)c->active()->set_motion(movement,facing,action);
         return result;
     });
 }
@@ -80,7 +80,22 @@ nautilus_error nautilus_pause(nautilus_context* c){
 }
 nautilus_error nautilus_get_snapshot(const nautilus_context* c,nautilus_snapshot* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{*out=c->active()->snapshot();return NAUTILUS_OK;});
+    return guard([&]{*out=c->active()->snapshot_header();return NAUTILUS_OK;});
+}
+nautilus_error nautilus_get_actors(const nautilus_context* c,nautilus_actor* out,uint32_t capacity){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    if(capacity<c->active()->actor_count())return NAUTILUS_BUFFER_TOO_SMALL;
+    return guard([&]{c->active()->read_actors({out,capacity});return NAUTILUS_OK;});
+}
+nautilus_error nautilus_get_bag_names(const nautilus_context* c,nautilus_bag_name* out,uint32_t capacity){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    const auto& names=c->active()->bag_names();
+    if(capacity<names.size())return NAUTILUS_BUFFER_TOO_SMALL;
+    for(size_t i=0;i<names.size();++i){
+        std::copy(names[i].begin(),names[i].end(),out[i].text);
+        out[i].text[names[i].size()]='\0';
+    }
+    return NAUTILUS_OK;
 }
 nautilus_error nautilus_get_bushes(const nautilus_context* c,nautilus_bush* out,uint32_t capacity){
     if(!c||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;

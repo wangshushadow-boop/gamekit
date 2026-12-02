@@ -12,10 +12,11 @@ int main(int argc,char** argv){
     auto initial=game.snapshot();
     CHECK(initial.actors[0].hp==30&&initial.actors[0].attack==5&&initial.berries==0&&initial.bush_count==1);
     CHECK(initial.actors[1].hp==12&&initial.actors[2].attack==8);
-    CHECK(initial.actor_count==11);
+    const auto config=load_config(root/"world.yaml");
+    CHECK(initial.actor_count==4+config.wild_rabbits+config.wild_beasts);
     unsigned rabbits=0,beasts=0;
     for(uint32_t i=1;i<initial.actor_count;++i){rabbits+=initial.actors[i].kind==NAUTILUS_RABBIT;beasts+=initial.actors[i].kind==NAUTILUS_BEAST;}
-    CHECK(rabbits==3&&beasts==7);
+    CHECK(rabbits==1+config.wild_rabbits&&beasts==2+config.wild_beasts);
     Game seeded(root,42);
     for(uint32_t i=0;i<initial.actor_count;++i)CHECK(angular(initial.actors[i].p,seeded.snapshot().actors[i].p)<1e-6);
     Game stocked(root,42);stocked.grant_starter_items();
@@ -33,7 +34,7 @@ int main(int argc,char** argv){
         CHECK(stocked_restored.move_item(row.id,2,19)==0);
     CHECK(stocked_restored.rename_bag(2,"材料")==0);
     Game layout_restored(root,42);CHECK(layout_restored.restore_split(stocked_restored.capture_player(),stocked_restored.capture_planet(0)));
-    CHECK(std::string_view(layout_restored.player_inventory().state.bag_names[2])=="材料");
+    CHECK(std::string_view(layout_restored.bag_names()[2])=="材料");
     for(const auto& row:layout_restored.player_inventory().items)if(std::string_view(row.definition_id)=="nautilus_wood")
         CHECK(row.bag_index==2&&row.slot_index==19&&row.quantity==20);
     const auto defense=stocked_restored.player_attributes().defense;

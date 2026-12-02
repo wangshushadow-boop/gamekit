@@ -226,7 +226,11 @@ func draw_state(state: Dictionary,dt: float=0.02) -> void:
 	# 先跟随球面切平面，再沿最短角转向；中途换向从当前显示姿态继续。
 	visual_facing=(transport*visual_facing).slide(up).normalized()
 	var angle:=visual_facing.signed_angle_to(player.f,up)
-	visual_facing=visual_facing.rotated(up,move_toward(0.0,angle,VISUAL_TURN_RATE*dt))
+	# 前摇已经逐步转身，模型直接跟随，确保落刀方向和命中判定一致。
+	if state.swing>0:
+		visual_facing=player.f
+	else:
+		visual_facing=visual_facing.rotated(up,move_toward(0.0,angle,VISUAL_TURN_RATE*dt))
 	up_before=up
 	distance=exp(lerpf(log(distance),log(wanted),1-exp(-9*dt)))
 	# 大星球要先离开地表再向星心取景；远景适当放大地标，近景仍用真实尺寸。

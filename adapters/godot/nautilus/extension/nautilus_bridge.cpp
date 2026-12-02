@@ -92,8 +92,9 @@ public:
         market["buy"]=int64_t(shop.berry_buy_price); market["sell"]=int64_t(shop.berry_sell_price);
         market["seed"]=int64_t(shop.seed_price); market["tool"]=int64_t(shop.tool_price);
         d["shop"]=market;
-        for(uint32_t i=0;i<s.actor_count;++i) {
-            const auto& x=s.actors[i];
+        std::vector<nautilus_actor> actor_rows(s.actor_count);
+        if(nautilus_get_actors(ctx,actor_rows.data(),s.actor_count))return {};
+        for(const auto& x:actor_rows) {
             Dictionary row; row["id"]=int64_t(x.id); row["p"]=vec(x.p); row["f"]=vec(x.f);
             row["kind"]=x.kind; row["mode"]=x.mode; row["hp"]=x.hp; actors.append(row);
         }
@@ -135,7 +136,9 @@ public:
         if(nautilus_get_player_inventory(ctx,&s,rows.data(),s.item_count)) return {};
         Dictionary d; Array items,names;
         d["gold"]=int64_t(s.gold); d["used"]=s.bag_used; d["slots"]=s.bag_slots; d["bag_count"]=s.bag_count;
-        for(uint32_t i=0;i<s.bag_count;++i)names.append(String::utf8(s.bag_names[i]));
+        std::vector<nautilus_bag_name> bag_names(s.bag_count);
+        if(nautilus_get_bag_names(ctx,bag_names.data(),s.bag_count))return {};
+        for(const auto& name:bag_names)names.append(String::utf8(name.text));
         d["bag_names"]=names;
         d["weight"]=int64_t(s.bag_weight_g); d["max_weight"]=int64_t(s.bag_max_weight_g);
         for(const auto& x:rows) { Dictionary row; row["id"]=int64_t(x.id); row["name"]=String::utf8(x.name);

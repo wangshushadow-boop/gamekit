@@ -1,3 +1,4 @@
+#include <limits>
 #include "nautilus/universe.hpp"
 #include <yaml-cpp/yaml.h>
 #include <charconv>
@@ -45,16 +46,16 @@ PlayerData decode_player(const Node& n){
     keys(n,{"player_id","home_planet_id","current_planet_id","gold","p","f","hp","gear_equipped","collection_mask","bag_names","stacks"});
     auto u32=[&](const char* k){return static_cast<uint32_t>(integer(n[k],UINT32_MAX));};
     PlayerData p{integer(n["player_id"]),integer(n["home_planet_id"]),integer(n["current_planet_id"]),integer(n["gold"],9007199254740991ULL),
-        vector(n["p"]),vector(n["f"]),number(n["hp"],0,1e9),u32("gear_equipped"),u32("collection_mask")};
+        vector(n["p"]),vector(n["f"]),number(n["hp"],0,std::numeric_limits<double>::max()),u32("gear_equipped"),u32("collection_mask")};
     require(p.player_id&&p.current_planet_id&&p.hp>0&&valid_pose({p.p,p.f})&&p.gear_equipped<(1u<<NAUTILUS_GEAR_COUNT)&&p.collection_mask<=127);
-    const auto names=n["bag_names"];require(names.IsSequence()&&names.size()>0&&names.size()<=NAUTILUS_MAX_BAGS);
+    const auto names=n["bag_names"];require(names.IsSequence()&&names.size()>0&&names.size()<=INT32_MAX);
     for(const auto& name:names){require(name.IsScalar());p.bag_names.push_back(name.Scalar());require(!p.bag_names.back().empty()&&p.bag_names.back().size()<NAUTILUS_BAG_NAME_BYTES);}
-    const auto stacks=n["stacks"];require(stacks.IsSequence()&&stacks.size()<=NAUTILUS_MAX_BAGS*256);
+    const auto stacks=n["stacks"];require(stacks.IsSequence());
     for(const auto& row:stacks){
         keys(row,{"definition_id","quantity","bag_index","slot_index"});
         require(row["definition_id"].IsScalar());
         p.stacks.push_back({row["definition_id"].Scalar(),static_cast<uint32_t>(integer(row["quantity"],UINT32_MAX)),
-            static_cast<uint32_t>(integer(row["bag_index"],names.size()-1)),static_cast<uint32_t>(integer(row["slot_index"],255))});
+            static_cast<uint32_t>(integer(row["bag_index"],names.size()-1)),static_cast<uint32_t>(integer(row["slot_index"],UINT32_MAX))});
         require(p.stacks.back().quantity>0);
     }
     return p;
@@ -76,9 +77,9 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
     p.merchant_seeds=static_cast<uint32_t>(integer(n["merchant_seeds"],UINT32_MAX));p.merchant_tool_stock=static_cast<uint32_t>(integer(n["merchant_tool_stock"],1));
     p.next_building_id=integer(n["next_building_id"],9007199254740992ULL);require(p.next_building_id>0);
     const auto resources=n["resource_ready"];require(resources.IsSequence()&&resources.size()==p.resource_ready.size());
-    for(size_t i=0;i<p.resource_ready.size();++i)p.resource_ready[i]=number(resources[i],0,1e9);
+    for(size_t i=0;i<p.resource_ready.size();++i)p.resource_ready[i]=number(resources[i],0,std::numeric_limits<double>::max());
     const auto bushes=n["bushes"];require(bushes.IsSequence()&&bushes.size()>0&&bushes.size()<=4096);
-    for(const auto& row:bushes){keys(row,{"p","ready"});p.bushes.push_back({vector(row["p"]),number(row["ready"],0,1e9)});}
+    for(const auto& row:bushes){keys(row,{"p","ready"});p.bushes.push_back({vector(row["p"]),number(row["ready"],0,std::numeric_limits<double>::max())});}
     const auto buildings=n["buildings"];require(buildings.IsSequence()&&buildings.size()<=128);std::unordered_set<uint64_t> ids;
     for(const auto& row:buildings){
         keys(row,{"id","kind","p","f"});

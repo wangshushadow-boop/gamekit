@@ -35,7 +35,7 @@ struct Config {
     double player_radius_m,tree_radius_m,rock_radius_m,house_radius_m,bench_radius_m,cabin_radius_m,table_radius_m,chair_radius_m,ship_radius_m;
     uint32_t starter_berries,starter_seeds,starter_wood,starter_stone,starter_benches,starter_cabins,starter_steel_tool,wild_rabbits,wild_beasts,starter_gear,bag_count;
     double dodge_duration_s,dodge_distance_m;
-    std::array<double,10> dodge_curve{};
+    std::vector<double> dodge_curve{};
 };
 Config load_config(const std::filesystem::path& path);
 class SimulationClock {
@@ -49,6 +49,7 @@ struct PlayerInventoryView {
     nautilus_player_inventory_state state{};
     std::vector<nautilus_player_item> items;
 };
+struct GameSnapshot : nautilus_snapshot { std::vector<nautilus_actor> actors; };
 class Game {
 public:
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
@@ -60,12 +61,16 @@ public:
     nautilus_error rename_bag(uint32_t bag,std::string_view name);
     Game(const Game&)=delete;
     Game& operator=(const Game&)=delete;
-    nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
-    void set_motion(Vec3 movement,Vec3 facing,uint32_t action,uint64_t locked_id);
+    nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id=0);
+    void set_motion(Vec3 movement,Vec3 facing,uint32_t action);
     uint32_t update(double elapsed_ms);
     void pause();
     void set_spatial_query(gamekit::spatial::SpatialQuery query) noexcept {spatial_query_=query;}
-    nautilus_snapshot snapshot() const;
+    GameSnapshot snapshot() const;
+    nautilus_snapshot snapshot_header() const;
+    size_t actor_count() const {return actors_.size();}
+    void read_actors(std::span<nautilus_actor> out) const;
+    const auto& bag_names() const {return bag_names_;}
     nautilus_player_attributes player_attributes() const;
     PlayerInventoryView player_inventory() const;
     std::vector<nautilus_bush> bushes() const {return bushes_;}
@@ -185,6 +190,7 @@ private:
     std::deque<Action> actions_;
     std::optional<size_t> melee_target_, gather_target_;
     Vec3 swing_from_{}, swing_toward_{};
+    double melee_step_m_=0;
     std::deque<nautilus_event> events_;
     SimulationClock clock_;
 };

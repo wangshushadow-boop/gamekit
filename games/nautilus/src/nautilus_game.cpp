@@ -87,11 +87,11 @@ void Game::grant_starter_items(){
         std::pair{"nautilus_cabin",config_.starter_cabins}})
         if(count)require(add_player(name,count)==inv::InventoryError::none,"starter inventory capacity");
     if(config_.starter_steel_tool)
-        require(add_player("nautilus_steel_tool",1)==inv::InventoryError::none,"starter tool capacity");
+        require(add_player("nautilus_steel_tool",config_.starter_steel_tool)==inv::InventoryError::none,"starter tool capacity");
     if(config_.starter_gear){
         // 全套装备发放后穿戴六个非主手槽；备用武器与皮甲留在普通背包。
         for(uint32_t i=NAUTILUS_GEAR_SWORD;i<NAUTILUS_GEAR_COUNT;++i)
-            require(add_player(gear_names[i],1)==inv::InventoryError::none,"starter gear capacity");
+            require(add_player(gear_names[i],config_.starter_gear)==inv::InventoryError::none,"starter gear capacity");
         for(uint32_t i=NAUTILUS_GEAR_SHIELD;i<=NAUTILUS_GEAR_RING;++i)
             require(equip_definition(i),"starter gear equip");
     }
@@ -378,21 +378,30 @@ void Game::select_melee_target(uint64_t locked_id){
     // 朝向相近（同一 5° 区间）时选择距离较近的目标。
     int best_band=std::numeric_limits<int>::max();
     double best_distance=0;
+    bool best_in_reach=false;
     for(size_t i=1;i<actors_.size();++i){
         const auto& actor=actors_[i];
         if(actor.mode==NAUTILUS_REST||(locked_id&&actor.id!=locked_id))continue;
         const auto d=distance(pose.p,actor.pose.p);
-        if(std::hypot(d,height_)>rule_.range_m||!visible(pose.p,actor.pose.p))continue;
+        const double separation=std::hypot(d,height_);
+        const bool in_reach=separation<=rule_.range_m;
+        // 两倍近战距离内可以踏步出手，伤害仍由落刀判定。
+        if(separation>2*rule_.range_m||!visible(pose.p,actor.pose.p))continue;
         const auto direction=d<.001?pose.f:toward(pose.p,actor.pose.p);
         const auto angle=angular(pose.f,direction)*180/std::numbers::pi;
-        if(!locked_id&&angle>60)continue;
         const int band=static_cast<int>(angle/5);
-        if(band>best_band||(band==best_band&&d>=best_distance))continue;
+        if(melee_target_){
+            if(best_in_reach&&!in_reach)continue;
+            if(in_reach==best_in_reach&&(band>best_band||(band==best_band&&d>=best_distance)))continue;
+        }
+        best_in_reach=in_reach;
         best_band=band;
         best_distance=d;
         melee_target_=i;
         swing_from_=pose.f;
         swing_toward_=direction;
+        // 留少量落刀余量，避免球面距离的舍入误差造成边界挥空。
+        melee_step_m_=!height_&&d>rule_.range_m?d-rule_.range_m+0.01:0.;
     }
 }
 void Game::strike(){
@@ -501,6 +510,17 @@ void Game::step(double dt){
     }
     const auto before=swing_;swing_=std::max(0.,before-dt);
     if(before>c.tool_recovery&&melee_target_){
+        const auto& target=actors_[*melee_target_];
+        if(melee_step_m_>0&&!walk_&&!height_&&target.mode!=NAUTILUS_REST){
+            const double gap=distance(player.pose.p,target.pose.p)-rule_.range_m;
+            if(gap>0&&visible(player.pose.p,target.pose.p)){
+                // 只在前摇内沿出手方向迈步；手动移动优先，受阻的位移不补偿。
+                const double windup_dt=std::min(dt,before-c.tool_recovery);
+                Pose travel{player.pose.p,toward(player.pose.p,swing_toward_)};
+                move_pose(travel,std::min(gap+0.01,melee_step_m_*windup_dt/c.tool_windup),false);
+                player.pose.p=travel.p;
+            }
+        }
         // 按前摇进度转向出手时的方向，目标仍能在落刀前闪开。
         const double t=std::clamp(1-(swing_-c.tool_recovery)/c.tool_windup,0.,1.);
         Pose aim{player.pose.p,toward(player.pose.p,swing_from_)};
@@ -563,7 +583,7 @@ void Game::update_animal(size_t index,double dt){
             move_pose(a.pose,dt*value(characters_.get_snapshot(a.id)).effective_attributes.movement_speed_mps,true);
         }
         if(a.kind==NAUTILUS_BEAST&&!night){
-            std::array<ai::Candidate,NAUTILUS_MAX_ACTORS> candidates{};
+            std::vector<ai::Candidate> candidates(actors_.size());
             uint32_t count=0;
             for(size_t i=2;i<actors_.size();++i)if(i!=index&&actors_[i].kind==NAUTILUS_BEAST){
                 const auto& other=actors_[i];const auto dist=distance(a.pose.p,other.pose.p);
@@ -589,16 +609,15 @@ void Game::update_animal(size_t index,double dt){
     if(a.mode==NAUTILUS_FLEE)move_pose(a.pose,dt*3,true);
     if(!a.timer){if(a.mode==NAUTILUS_REST)respawn(index);a.mode=NAUTILUS_IDLE;}
 }
-nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
+nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
     if(walk<-1||walk>1||steer<-1||steer>1||flags>7||action>NAUTILUS_DODGE_FORWARD)return NAUTILUS_INVALID_ARGUMENT;
     if(action&&actions_.size()>=64)return NAUTILUS_QUEUE_FULL;
-    if(action)actions_.push_back({action,0});
+    if(action)actions_.push_back({action,locked_id});
     movement_.reset();
     walk_=walk;steer_=steer;flags_=flags;return NAUTILUS_OK;
 }
-void Game::set_motion(Vec3 movement,Vec3 facing,uint32_t action,uint64_t locked_id){
+void Game::set_motion(Vec3 movement,Vec3 facing,uint32_t action){
     movement_=movement;facing_=facing;
-    if(action==NAUTILUS_PRIMARY_ACTION)actions_.back().locked_id=locked_id;
     if(action==NAUTILUS_DODGE_FORWARD)evade_direction_=movement;
 }
 uint32_t Game::update(double elapsed_ms){
@@ -607,13 +626,22 @@ uint32_t Game::update(double elapsed_ms){
     return steps;
 }
 void Game::pause(){clock_.reset();actions_.clear();walk_=steer_=0;walk_forward_.reset();movement_.reset();flags_=0;dodge_elapsed_=-1;if(stance_==NAUTILUS_DODGE||stance_==NAUTILUS_BACKSTEP)stance_=NAUTILUS_WALK;}
-nautilus_snapshot Game::snapshot() const {
-    nautilus_snapshot out{};
-    out.actor_count=static_cast<uint32_t>(actors_.size());out.equipment_mask=equipment_mask();
+GameSnapshot Game::snapshot() const {
+    GameSnapshot result{};
+    static_cast<nautilus_snapshot&>(result)=snapshot_header();
+    result.actors.resize(result.actor_count);
+    read_actors(result.actors);
+    return result;
+}
+void Game::read_actors(std::span<nautilus_actor> out) const {
     for(size_t i=0;i<actors_.size();++i){
         const auto& a=actors_[i];const auto s=value(characters_.get_snapshot(a.id));
-        out.actors[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack,a.kind,a.mode,0};
+        out[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack,a.kind,a.mode,0};
     }
+}
+nautilus_snapshot Game::snapshot_header() const {
+    nautilus_snapshot out{};
+    out.actor_count=static_cast<uint32_t>(actors_.size());out.equipment_mask=equipment_mask();
     out.rock=rock_;out.home=home_;out.radius=config_.radius;out.height=height_;out.swing=swing_;
     out.swing_duration=config_.tool_windup+config_.tool_recovery;
     out.dodge_phase=dodge_elapsed_<0?-1.:std::clamp(dodge_elapsed_/config_.dodge_duration_s,0.,1.);

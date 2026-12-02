@@ -35,7 +35,6 @@ PlayerInventoryView Game::player_inventory() const{
     auto& s=view.state;
     s.gold=checked(economy_.balance(player_wallet_));
     s.bag_slots=config_.bag_slots;s.bag_count=static_cast<uint32_t>(bags_.size());
-    view.items.reserve(bags_.size()*config_.bag_slots+eq::slot_count);
     auto append=[&](uint64_t id,std::string_view definition,uint32_t quantity,int32_t slot,int32_t bag_index,uint32_t cell){
         const auto d=checked(inventory_.get_definition(definition));
         nautilus_player_item row{};row.id=id;row.quantity=quantity;row.slot=slot;row.bag_index=bag_index;row.slot_index=cell;
@@ -47,7 +46,6 @@ PlayerInventoryView Game::player_inventory() const{
     for(uint32_t i=0;i<bags_.size();++i){
         const auto bag=checked(inventory_.get_snapshot(bags_[i]));
         s.bag_weight_g+=bag.weight_g;s.bag_max_weight_g+=bag.max_weight_g;s.bag_used+=static_cast<uint32_t>(bag.items.size());
-        copy_text(s.bag_names[i],bag_names_[i]);
         for(const auto& row:bag.items)append(row.id,row.definition_id,row.quantity,NAUTILUS_BAG_ITEM,static_cast<int32_t>(i),row.slot_index);
     }
     // 实例 ID 来自 EquipmentManager；定义编号由成功的装备事务更新。

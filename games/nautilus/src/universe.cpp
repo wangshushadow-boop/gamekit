@@ -90,12 +90,12 @@ bool Universe::get_weather(uint64_t id,nautilus_weather_state& out)const noexcep
 void Universe::refresh_weather()noexcept{
     active_->set_time(tick_);
 }
-nautilus_error Universe::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
+nautilus_error Universe::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
     // 非家园星球可访问、采集、交易；不能种植、建造或拆除他人遗留建筑。
     if(current_id_!=home_id_&&(action==NAUTILUS_PLANT||action==NAUTILUS_PLACE_BENCH||action==NAUTILUS_PLACE_CABIN||action==NAUTILUS_REMOVE_BUILDING)){
         const auto e=active_->submit_input(walk,steer,flags,0);if(e==NAUTILUS_OK)active_->deny_action();return e;
     }
-    return active_->submit_input(walk,steer,flags,action);
+    return active_->submit_input(walk,steer,flags,action,locked_id);
 }
 uint32_t Universe::update(double elapsed_ms){
     const auto steps=active_->update(elapsed_ms);tick_+=steps;return steps;

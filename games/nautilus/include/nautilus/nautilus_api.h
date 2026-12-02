@@ -36,9 +36,7 @@ typedef struct nautilus_actor {
     uint32_t kind,mode,reserved;
 } nautilus_actor;
 typedef struct nautilus_bush { nautilus_vec3 p; double ready; } nautilus_bush;
-enum { NAUTILUS_MAX_ACTORS=16 };
 typedef struct nautilus_snapshot {
-    nautilus_actor actors[NAUTILUS_MAX_ACTORS]; /* 第 0 行玩家，其余为有效生物；仅 actor_count 行有效 */
     nautilus_vec3 rock,home;
     double radius,height,swing,swing_duration;
     uint64_t tick,friendship;
@@ -104,13 +102,14 @@ typedef struct nautilus_player_item {
     int32_t bag_index; /* -1 为已装备；其余为玩家背包编号 */
     uint32_t slot_index,reserved; /* 背包内固定格号 */
 } nautilus_player_item;
-enum { NAUTILUS_MAX_BAGS=8, NAUTILUS_BAG_NAME_BYTES=64 };
+enum { NAUTILUS_BAG_NAME_BYTES=64 };
 typedef struct nautilus_player_inventory_state {
     uint64_t gold,bag_weight_g,bag_max_weight_g;
     uint32_t bag_slots,bag_count,bag_used,item_count; /* 每包格数、背包数、总占用、快照行数 */
-    char bag_names[NAUTILUS_MAX_BAGS][NAUTILUS_BAG_NAME_BYTES];
 } nautilus_player_inventory_state;
 NAUTILUS_API nautilus_error nautilus_get_player_attributes(const nautilus_context*,nautilus_player_attributes*);
+typedef struct nautilus_bag_name { char text[NAUTILUS_BAG_NAME_BYTES]; } nautilus_bag_name;
+NAUTILUS_API nautilus_error nautilus_get_bag_names(const nautilus_context*,nautilus_bag_name*,uint32_t capacity);
 /* out=NULL/capacity=0 只查询头部；之后按 item_count 分配，调用方串行读取。 */
 NAUTILUS_API nautilus_error nautilus_get_player_inventory(const nautilus_context*,nautilus_player_inventory_state*,
     nautilus_player_item* out,uint32_t capacity);
@@ -134,6 +133,7 @@ NAUTILUS_API nautilus_error nautilus_submit_motion(nautilus_context* context,nau
 NAUTILUS_API nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);
 NAUTILUS_API nautilus_error nautilus_pause(nautilus_context* context);
 NAUTILUS_API nautilus_error nautilus_get_snapshot(const nautilus_context* context,nautilus_snapshot* out);
+NAUTILUS_API nautilus_error nautilus_get_actors(const nautilus_context*,nautilus_actor*,uint32_t capacity);
 /* 调用方先读 snapshot.bush_count，再提供足够的缓冲区；调用必须串行。 */
 NAUTILUS_API nautilus_error nautilus_get_bushes(const nautilus_context* context,nautilus_bush* out,uint32_t capacity);
 NAUTILUS_API nautilus_error nautilus_read_events(nautilus_context* context,nautilus_event* out,uint32_t capacity,uint32_t* written);
