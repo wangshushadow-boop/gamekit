@@ -102,7 +102,8 @@ def resolve_models(catalog_path, presentation_path):
                         or len(set(wanted)) != len(wanted) or names.intersection(wanted)):
                     raise ValueError("非法动画资源：" + str(aid))
                 names.update(wanted)
-                row["animation_sources"].append(dict(source, clips=wanted))
+                # 独立动画也使用统一的资源 ID，供缺失资源诊断使用。
+                row["animation_sources"].append(dict(source, asset_id=aid, clips=wanted))
         models.append(row)
     if not models:
         raise ValueError("没有游戏资源引用")
