@@ -356,6 +356,7 @@ void Game::primary_action(uint64_t locked_id){
     // 当前主动作依赖主手工具；空槽或不支持的工具不执行。
     if(!item)return;
     if(dodge_elapsed_>=0||swing_>0||stance_==NAUTILUS_GUARD||(flags_&NAUTILUS_INPUT_SECONDARY))return;
+    melee_step_m_=0;
     melee_target_.reset();
     gather_target_.reset();
     if(worn_[0]!=NAUTILUS_GEAR_BOW+1)select_melee_target(locked_id);
@@ -484,6 +485,9 @@ void Game::step(double dt){
         const double delta=c.dodge_distance_m*(dodge_progress(next)-dodge_progress(dodge_elapsed_));
         move_pose(player.pose,delta*(backstep_?-.65:1.)*(water_at(player.pose.p)?.5:1.),false);
         dodge_elapsed_=next;
+    }else if(swing_>0&&melee_target_&&melee_step_m_<=0){
+        // 挥击动画双脚着地，收招后恢复方向输入。
+        walk_forward_.reset();
     }else if(movement_){
         if(walk_){
             Pose travel{player.pose.p,toward(player.pose.p,*movement_)};
@@ -508,19 +512,31 @@ void Game::step(double dt){
         walk_forward_.reset();
         if(steer_)turn(player.pose,steer_*c.turn_speed*dt);
     }
-    const auto before=swing_;swing_=std::max(0.,before-dt);
-    if(before>c.tool_recovery&&melee_target_){
+    bool approaching=false;
+    if(melee_step_m_>0&&melee_target_&&swing_>0){
         const auto& target=actors_[*melee_target_];
-        if(melee_step_m_>0&&!walk_&&!height_&&target.mode!=NAUTILUS_REST){
-            const double gap=distance(player.pose.p,target.pose.p)-rule_.range_m;
-            if(gap>0&&visible(player.pose.p,target.pose.p)){
-                // 只在前摇内沿出手方向迈步；手动移动优先，受阻的位移不补偿。
-                const double windup_dt=std::min(dt,before-c.tool_recovery);
-                Pose travel{player.pose.p,toward(player.pose.p,swing_toward_)};
-                move_pose(travel,std::min(gap+0.01,melee_step_m_*windup_dt/c.tool_windup),false);
-                player.pose.p=travel.p;
+        const double gap=distance(player.pose.p,target.pose.p)-rule_.range_m;
+        if(!walk_&&!height_&&gap>0&&target.mode!=NAUTILUS_REST&&visible(player.pose.p,target.pose.p)){
+            // 接敌使用行走速度与行走动画；受阻或走完本次步长后开始挥击。
+            const double step=std::min({speed*dt,gap+0.01,melee_step_m_});
+            player.pose.f=toward(player.pose.p,target.pose.p);
+            if(step>0&&move_pose(player.pose,step,false)){
+                melee_step_m_=std::max(0.,melee_step_m_-step);
+                swing_from_=player.pose.f;
+                swing_toward_=player.pose.f;
+                approaching=true;
             }
         }
+        if(!approaching){
+            melee_step_m_=0;
+            swing_from_=player.pose.f;
+            if(distance(player.pose.p,target.pose.p)>.001)
+                swing_toward_=toward(player.pose.p,target.pose.p);
+        }
+    }
+    const auto before=swing_;
+    if(!approaching)swing_=std::max(0.,before-dt);
+    if(!approaching&&before>c.tool_recovery&&melee_target_){
         // 按前摇进度转向出手时的方向，目标仍能在落刀前闪开。
         const double t=std::clamp(1-(swing_-c.tool_recovery)/c.tool_windup,0.,1.);
         Pose aim{player.pose.p,toward(player.pose.p,swing_from_)};
@@ -642,7 +658,7 @@ void Game::read_actors(std::span<nautilus_actor> out) const {
 nautilus_snapshot Game::snapshot_header() const {
     nautilus_snapshot out{};
     out.actor_count=static_cast<uint32_t>(actors_.size());out.equipment_mask=equipment_mask();
-    out.rock=rock_;out.home=home_;out.radius=config_.radius;out.height=height_;out.swing=swing_;
+    out.rock=rock_;out.home=home_;out.radius=config_.radius;out.height=height_;out.swing=melee_step_m_>0?0.:swing_;
     out.swing_duration=config_.tool_windup+config_.tool_recovery;
     out.dodge_phase=dodge_elapsed_<0?-1.:std::clamp(dodge_elapsed_/config_.dodge_duration_s,0.,1.);
     out.tick=tick_;out.friendship=friendship_;out.berries=berries();out.stance=stance_;out.message=message_;out.bush_count=static_cast<uint32_t>(bushes_.size());
