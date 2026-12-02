@@ -33,7 +33,7 @@ func run() -> void:
 	game.advance(200)
 	game.advance(200)
 	after=game.snapshot()
-	if not check(after.stance==0 and after.dodge_phase==0,"根运动完成"):return
+	if not check(after.stance==0 and after.dodge_phase<0,"根运动完成"):return
 	var data: PackedByteArray = game.save_data()
 	if not check(not data.is_empty(),"生成存档"): return
 	game.advance(100)

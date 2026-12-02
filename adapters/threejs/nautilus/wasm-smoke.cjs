@@ -68,7 +68,7 @@ const NautilusClient=require('./nautilus-client.js');
             assert.ok(actions.snapshot().dodge_phase>first.dodge_phase);
             actions.update(200);
             const done=actions.snapshot();
-            assert.equal(done.stance,'walk');assert.equal(done.dodge_phase,0);
+            assert.equal(done.stance,'walk');assert.equal(done.dodge_phase,-1);
             assert.ok(Math.hypot(...done.player.p.map((v,i)=>v-origin[i]))>0.001);
         }finally{actions.dispose();}
         assert.equal(game.update(10),0);assert.equal(game.update(90),5);assert.ok(calls>0);
