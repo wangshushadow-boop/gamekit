@@ -27,7 +27,7 @@ void require(bool ok,const char* message){if(!ok)throw std::runtime_error(messag
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style)
-    :config_(load_config(root/"world.yaml")),planet_(root,style,seed),rng_(seed),player_id_(player_id),planet_id_(planet_id),climate_(load_planet_climate(root,style)){
+    :config_(load_config(root/"world.yaml")),planet_(root,style,seed,config_.radius),rng_(seed),player_id_(player_id),planet_id_(planet_id),climate_(load_planet_climate(root,style)){
     set_time(0);
     require(player_id_&&planet_id_,"world identity");
     for(auto kind:kinds) {
@@ -350,24 +350,68 @@ void Game::prepare(size_t beast,size_t target){
     if(distance(a.pose.p,b.pose.p)>.001)a.pose.f=toward(a.pose.p,b.pose.p);
     a.target=target;a.mode=NAUTILUS_WINDUP;a.timer=config_.windup;
 }
-void Game::primary_action(){
+void Game::primary_action(uint64_t locked_id){
     const auto loadout=value(equipment_.get_loadout(actors_[0].id));
     const auto item=loadout.items[static_cast<size_t>(eq::Slot::main_hand)];
     // 当前主动作依赖主手工具；空槽或不支持的工具不执行。
     if(!item)return;
     if(dodge_elapsed_>=0||swing_>0||stance_==NAUTILUS_GUARD||(flags_&NAUTILUS_INPUT_SECONDARY))return;
+    melee_target_.reset();
+    gather_target_.reset();
+    if(worn_[0]!=NAUTILUS_GEAR_BOW+1)select_melee_target(locked_id);
     swing_=config_.tool_windup+config_.tool_recovery;say(NAUTILUS_SWING);
 }
+void Game::select_melee_target(uint64_t locked_id){
+    const auto& pose=actors_[0].pose;
+    const auto main=worn_[0];
+    const bool tool=main==NAUTILUS_GEAR_TOOL+1||main==NAUTILUS_GEAR_STEEL+1||main==NAUTILUS_GEAR_AXE+1;
+    if(tool&&!locked_id){
+        double nearest=config_.reach;
+        for(size_t i=0;i<resources_.size();++i){
+            const auto& node=resources_[i];
+            if(!can_gather_resource(node))continue;
+            const auto d=distance(pose.p,node.p);
+            if(d<=nearest){gather_target_=i;nearest=d;}
+        }
+        if(gather_target_)return;
+    }
+    // 朝向相近（同一 5° 区间）时选择距离较近的目标。
+    int best_band=std::numeric_limits<int>::max();
+    double best_distance=0;
+    for(size_t i=1;i<actors_.size();++i){
+        const auto& actor=actors_[i];
+        if(actor.mode==NAUTILUS_REST||(locked_id&&actor.id!=locked_id))continue;
+        const auto d=distance(pose.p,actor.pose.p);
+        if(std::hypot(d,height_)>rule_.range_m||!visible(pose.p,actor.pose.p))continue;
+        const auto direction=d<.001?pose.f:toward(pose.p,actor.pose.p);
+        const auto angle=angular(pose.f,direction)*180/std::numbers::pi;
+        if(!locked_id&&angle>60)continue;
+        const int band=static_cast<int>(angle/5);
+        if(band>best_band||(band==best_band&&d>=best_distance))continue;
+        best_band=band;
+        best_distance=d;
+        melee_target_=i;
+        swing_from_=pose.f;
+        swing_toward_=direction;
+    }
+}
 void Game::strike(){
+    if(worn_[0]!=NAUTILUS_GEAR_BOW+1){
+        if(gather_target_&&can_gather_resource(resources_[*gather_target_])){
+            collect_resource(resources_[*gather_target_]);
+            return;
+        }
+        if(melee_target_&&actors_[*melee_target_].mode!=NAUTILUS_REST&&hit(0,*melee_target_))return;
+        say(NAUTILUS_MISS);
+        return;
+    }
     std::vector<size_t> targets;
     for(size_t i=1;i<actors_.size();++i)targets.push_back(i);
     std::stable_sort(targets.begin(),targets.end(),[&](size_t a,size_t b){
         return distance(actors_[0].pose.p,actors_[a].pose.p)<distance(actors_[0].pose.p,actors_[b].pose.p);
     });
     for(auto i:targets)if(actors_[i].mode!=NAUTILUS_REST&&hit(0,i))return;
-    const auto main=worn_[0];
-    const bool can_gather=main==NAUTILUS_GEAR_TOOL+1||main==NAUTILUS_GEAR_STEEL+1||main==NAUTILUS_GEAR_AXE+1;
-    if(!can_gather||!gather_in_front())say(NAUTILUS_MISS);
+    say(NAUTILUS_MISS);
 }
 void Game::jump(){
     if(dodge_elapsed_>=0||height_>0||vertical_speed_>0||stance_==NAUTILUS_GUARD||stance_==NAUTILUS_CROUCH||
@@ -376,7 +420,9 @@ void Game::jump(){
 }
 void Game::dodge(){
     if(dodge_elapsed_>=0||swing_>0||height_>0||vertical_speed_>0||
-        (flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH)))return;
+        (!movement_&&(flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH))))return;
+    backstep_=movement_&&dot(evade_direction_,evade_direction_)==0;
+    if(movement_&&!backstep_)actors_[0].pose.f=toward(actors_[0].pose.p,evade_direction_);
     dodge_elapsed_=0;
 }
 double Game::dodge_progress(double elapsed) const noexcept{
@@ -392,11 +438,11 @@ void Game::step(double dt){
     if(dodge_elapsed_>=config_.dodge_duration_s)dodge_elapsed_=-1;
     while(!actions_.empty()){
         const auto action=actions_.front();actions_.pop_front();
-        switch(action){case NAUTILUS_INTERACT:interact();break;case NAUTILUS_PLANT:plant();break;
-            case NAUTILUS_PRIMARY_ACTION:primary_action();break;
+        switch(action.kind){case NAUTILUS_INTERACT:interact();break;case NAUTILUS_PLANT:plant();break;
+            case NAUTILUS_PRIMARY_ACTION:primary_action(action.locked_id);break;
             case NAUTILUS_JUMP:jump();break;
             case NAUTILUS_DODGE_FORWARD:dodge();break;
-            case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:trade(action);break;
+            case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:trade(action.kind);break;
             case NAUTILUS_EQUIP_TOOL:equip_tool();break;
             case NAUTILUS_EQUIP_BASIC_TOOL:equip_tool(false);break;
             case NAUTILUS_GATHER_WOOD:gather(NAUTILUS_WOOD);break;
@@ -422,19 +468,48 @@ void Game::step(double dt){
     // 水域可涉水通行，但速度减半；建筑和种植仍需陆地。
     if(water_at(player.pose.p))speed*=.5;
     if(dodge_elapsed_>=0){
-        stance_=NAUTILUS_DODGE;
+        walk_forward_.reset();
+        stance_=backstep_?NAUTILUS_BACKSTEP:NAUTILUS_DODGE;
         const double next=std::min(c.dodge_duration_s,dodge_elapsed_+dt);
         // 只提交本步动画期望增量；阻挡时不补偿丢失距离，不与普通移动叠加。
         const double delta=c.dodge_distance_m*(dodge_progress(next)-dodge_progress(dodge_elapsed_));
-        move_pose(player.pose,delta*(water_at(player.pose.p)?.5:1.),false);
+        move_pose(player.pose,delta*(backstep_?-.65:1.)*(water_at(player.pose.p)?.5:1.),false);
         dodge_elapsed_=next;
+    }else if(movement_){
+        if(walk_){
+            Pose travel{player.pose.p,toward(player.pose.p,*movement_)};
+            move_pose(travel,speed*dt,false,true);
+            player.pose=travel;
+        }
+        if(dot(facing_,facing_)>0)player.pose.f=toward(player.pose.p,facing_);
+    }else if(walk_){
+        // 持续行走时保留输入基准，避免每个固定步都在上一次斜向上再转 45 度。
+        Pose movement{player.pose.p,walk_forward_.value_or(player.pose.f)};
+        const double offset=walk_*steer_*std::numbers::pi/4;
+        if(steer_)turn(movement,offset);
+        const auto start=movement.p;
+        move_pose(movement,walk_*speed*dt,false,true);
+        player.pose=movement;
+        // 沿障碍滑动时使用实际位移在终点的切线；倒退时身体朝向相反。
+        if(start.x!=movement.p.x||start.y!=movement.p.y||start.z!=movement.p.z)
+            player.pose.f=scale(toward(movement.p,start),-walk_);
+        if(steer_)turn(movement,-offset);
+        walk_forward_=movement.f;
     }else{
-        // 倒退位移沿朝向的反方向，转身也反向才能让 A/D 指向移动轨迹的左右。
-        const int turn_input=walk_<0?-steer_:steer_;
-        turn(player.pose,turn_input*c.turn_speed*dt);
-        if(walk_)move_pose(player.pose,walk_*speed*dt,false,true);
+        walk_forward_.reset();
+        if(steer_)turn(player.pose,steer_*c.turn_speed*dt);
     }
     const auto before=swing_;swing_=std::max(0.,before-dt);
+    if(before>c.tool_recovery&&melee_target_){
+        // 按前摇进度转向出手时的方向，目标仍能在落刀前闪开。
+        const double t=std::clamp(1-(swing_-c.tool_recovery)/c.tool_windup,0.,1.);
+        Pose aim{player.pose.p,toward(player.pose.p,swing_from_)};
+        const auto dest=toward(aim.p,swing_toward_);
+        Pose right=aim;
+        turn(right,std::numbers::pi/2);
+        turn(aim,t*std::atan2(dot(right.f,dest),dot(aim.f,dest)));
+        player.pose.f=aim.f;
+    }
     if(before>c.tool_recovery&&swing_<=c.tool_recovery)strike();
     const auto growth=environment_.plant_growth_multiplier;
     for(auto& bush:bushes_)bush.ready=std::max(0.,bush.ready-dt*growth);
@@ -517,15 +592,21 @@ void Game::update_animal(size_t index,double dt){
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
     if(walk<-1||walk>1||steer<-1||steer>1||flags>7||action>NAUTILUS_DODGE_FORWARD)return NAUTILUS_INVALID_ARGUMENT;
     if(action&&actions_.size()>=64)return NAUTILUS_QUEUE_FULL;
-    if(action)actions_.push_back(action);
+    if(action)actions_.push_back({action,0});
+    movement_.reset();
     walk_=walk;steer_=steer;flags_=flags;return NAUTILUS_OK;
+}
+void Game::set_motion(Vec3 movement,Vec3 facing,uint32_t action,uint64_t locked_id){
+    movement_=movement;facing_=facing;
+    if(action==NAUTILUS_PRIMARY_ACTION)actions_.back().locked_id=locked_id;
+    if(action==NAUTILUS_DODGE_FORWARD)evade_direction_=movement;
 }
 uint32_t Game::update(double elapsed_ms){
     const auto steps=clock_.accumulate(elapsed_ms);
     for(uint32_t i=0;i<steps;++i)step(.02);
     return steps;
 }
-void Game::pause(){clock_.reset();actions_.clear();walk_=steer_=0;flags_=0;dodge_elapsed_=-1;if(stance_==NAUTILUS_DODGE)stance_=NAUTILUS_WALK;}
+void Game::pause(){clock_.reset();actions_.clear();walk_=steer_=0;walk_forward_.reset();movement_.reset();flags_=0;dodge_elapsed_=-1;if(stance_==NAUTILUS_DODGE||stance_==NAUTILUS_BACKSTEP)stance_=NAUTILUS_WALK;}
 nautilus_snapshot Game::snapshot() const {
     nautilus_snapshot out{};
     out.actor_count=static_cast<uint32_t>(actors_.size());out.equipment_mask=equipment_mask();

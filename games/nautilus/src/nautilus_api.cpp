@@ -61,6 +61,15 @@ nautilus_error nautilus_submit_input(nautilus_context* c,int32_t walk,int32_t st
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{return c->universe->submit_input(walk,steer,flags,action);});
 }
+nautilus_error nautilus_submit_motion(nautilus_context* c,nautilus_vec3 movement,nautilus_vec3 facing,uint32_t flags,uint32_t action,uint64_t locked_id){
+    const auto valid=[](nautilus_vec3 v){return nautilus::dot(v,v)==0||nautilus::valid_unit(v);};
+    if(!c||!valid(movement)||!valid(facing))return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{
+        const auto result=c->universe->submit_input(nautilus::dot(movement,movement)>0,0,flags,action);
+        if(result==NAUTILUS_OK)c->active()->set_motion(movement,facing,action,locked_id);
+        return result;
+    });
+}
 nautilus_error nautilus_update(nautilus_context* c,double elapsed_ms,uint32_t* steps){
     if(!c||!steps||!std::isfinite(elapsed_ms)||elapsed_ms<0)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{c->active()->set_spatial_query(c->spatial);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});

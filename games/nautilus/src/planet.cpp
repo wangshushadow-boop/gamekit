@@ -33,7 +33,7 @@ GridPoint grid(Vec3 p) noexcept{
     return {ix,iy,x-ix,y-iy};
 }
 }
-Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed):style_(style),seed_(seed){
+Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,double radius):style_(style),seed_(seed){
     if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("planet style");
     samples_.resize(W*H);
     const char* names[]={"forest","ocean","desert","snow"};
@@ -41,13 +41,21 @@ Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed):s
     // 地形使用独立随机流，不受战斗、采集或渲染调用顺序影响。
     std::mt19937 rng(seed^0x8f1bbcdcU);
     const double a=random01(rng)*2*pi,b=random01(rng)*2*pi,c=random01(rng)*2*pi;
+    const double relief=profile_.mountain_height_m*std::clamp(radius/30.,1.,8.);
+    const double frequency=std::clamp(std::sqrt(radius/30.),1.,2.5);
     for(uint32_t iy=0;iy<H;++iy)for(uint32_t ix=0;ix<W;++ix){
         const double theta=iy*pi/(H-1),phi=(ix%(W-1))*2*pi/(W-1);
         const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
         const double x=p.x*std::cos(a)+p.z*std::sin(a),z=-p.x*std::sin(a)+p.z*std::cos(a);
-        const double noise=.52*std::sin(4*x+2*p.y+b)+.30*std::sin(7*z-3*x+c)+.18*std::cos(11*p.y+4*z+a);
+        double noise=.52*std::sin((4*x+2*p.y)*frequency+b)+.30*std::sin((7*z-3*x)*frequency+c)+.18*std::cos((11*p.y+4*z)*frequency+a);
+        if(radius>=90.&&theta*radius<80.){
+            // 大星球在出生地步行范围内保留一处盆地，方位随种子旋转。
+            const double basin=std::hypot(theta*radius*std::cos(phi-a)-48.,theta*radius*std::sin(phi-a));
+            noise=std::lerp(profile_.water_level-.15,noise,smooth((basin-10.)/12.));
+        }
         const double ridge=std::max(0.,noise-profile_.water_level);
-        const double safe=1-smooth((p.y-.76)/.18);
+        // 出生点周围按地表米数留出平地，避免半径放大后留下大片空旷平原。
+        const double safe=smooth((theta*radius-11.)/12.);
         // 简化水系：连续的曲折河道带和低地水面，不做真实流域模拟。
         const bool river=std::abs(z+.28*std::sin(5*x+b)+.12*std::sin(9*p.y+c))<profile_.river_width;
         const bool water=noise<profile_.water_level;
@@ -55,8 +63,8 @@ Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed):s
         if(safe>.8&&(water||river)){
             s.height_m=static_cast<float>(-.35*safe);s.surface=river?NAUTILUS_RIVER:NAUTILUS_WATER;
         }else{
-            s.height_m=static_cast<float>(profile_.mountain_height_m*ridge*ridge*safe);
-            s.surface=s.height_m>profile_.mountain_height_m*.48?NAUTILUS_MOUNTAIN:NAUTILUS_LAND;
+            s.height_m=static_cast<float>(relief*ridge*ridge*safe);
+            s.surface=s.height_m>relief*.48?NAUTILUS_MOUNTAIN:NAUTILUS_LAND;
         }
     }
 }

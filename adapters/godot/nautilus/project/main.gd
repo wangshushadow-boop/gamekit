@@ -4,8 +4,11 @@ const WorldView=preload("res://world_view.gd")
 const HUD=preload("res://hud.gd")
 const InputBindings=preload("res://input/bindings.gd")
 const CursorStyle=preload("res://ui/cursor.gd")
-const COMMANDS={"interact":1,"plant":2,"jump":4,"dodge":18,"primary_action":3}
-const MOTION=["walk_forward","walk_back","steer_left","steer_right","sprint","crouch","secondary_action"]
+const COMMANDS={"interact":1,"plant":2,"jump":4,"primary_action":3}
+const MOTION=["walk_forward","walk_back","move_left","move_right","crouch","secondary_action"]
+const DASH_HOLD_MS:=250
+var evade_pressed_at:=-1
+var evade_direction:=Vector3.ZERO
 const PANELS={"inventory":0,"home":1,"shop":2,"star_map":3}
 var bindings=InputBindings.new()
 var save_path:="user://nautilus.yaml"
@@ -70,6 +73,7 @@ func enter_world()->void:
 	hud.feedback.hide()
 
 func release_mouse()->void:
+	evade_pressed_at=-1
 	capture=false
 	bindings.clear(true)
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -115,11 +119,19 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 			else:view.wanted=WorldView.HOME_DISTANCE
 		return true
 	if not allows_world_input():return false
+	if action=="lock_on":
+		if not repeated and view.distance<60:view.toggle_lock()
+		return true
+	if action=="evade_dash":
+		if not repeated and evade_pressed_at<0 and view.distance<60:
+			bindings.down(key)
+			evade_pressed_at=Time.get_ticks_msec()
+		return true
 	if action in MOTION:
 		if not repeated:bindings.down(key)
 		return true
 	if COMMANDS.has(action):
-		if not repeated and (action not in ["primary_action","dodge"] or view.distance<60):pending.append(COMMANDS[action])
+		if not repeated and (action!="primary_action" or view.distance<60):pending.append(COMMANDS[action])
 		return true
 	return false
 
@@ -129,6 +141,11 @@ func _input(event:InputEvent)->void:
 		return
 	var key:String=bindings.token(event)
 	if not key.is_empty() and not event.is_pressed():
+		if bindings.held.get(key)=="evade_dash" and evade_pressed_at>=0:
+			if Time.get_ticks_msec()-evade_pressed_at<DASH_HOLD_MS and allows_world_input() and view.distance<60:
+				evade_direction=movement_direction()
+				pending.append(18)
+			evade_pressed_at=-1
 		bindings.up(key)
 	if not ready_to_play:
 		if event is InputEventKey and event.pressed and not event.echo and bindings.action_for(key)=="settings":
@@ -162,7 +179,7 @@ func _unhandled_input(event:InputEvent)->void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index==MOUSE_BUTTON_WHEEL_UP:view.zoom(.82);return
 		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN:view.zoom(1/.82);return
-		if not capture and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+		if not capture and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_MIDDLE]:
 			var id:int=view.pick_star(event.position) if event.button_index==MOUSE_BUTTON_LEFT else 0
 			if id:
 				hud.show_tab(3)
@@ -175,21 +192,30 @@ func _unhandled_input(event:InputEvent)->void:
 			var key:String=bindings.token(event)
 			dispatch_action(bindings.action_for(key),key,false)
 
+func movement_direction() -> Vector3:
+	var forward:Vector3=view.lock_facing() if view.lock_target>=0 else view.camera_forward()
+	var right:=forward.cross(view.up_before)
+	var x:=int(bindings.pressed("move_right"))-int(bindings.pressed("move_left"))
+	var z:=int(bindings.pressed("walk_forward"))-int(bindings.pressed("walk_back"))
+	return (right*x+forward*z).normalized()
+
 func _physics_process(delta:float)->void:
 	if not ready_to_play:return
-	var walk:=0
-	var steer:=0
+	var movement:=Vector3.ZERO
+	var facing:=Vector3.ZERO
 	var flags:=0
 	if get_window().has_focus() and allows_world_input():
-		walk=int(bindings.pressed("walk_forward"))-int(bindings.pressed("walk_back"))
-		steer=int(bindings.pressed("steer_right"))-int(bindings.pressed("steer_left"))
-		flags=int(bindings.pressed("sprint")) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2)
-	game.submit(walk,steer,flags,0)
+		movement=movement_direction()
+		var sprint:=evade_pressed_at>=0 and Time.get_ticks_msec()-evade_pressed_at>=DASH_HOLD_MS and movement!=Vector3.ZERO
+		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2)
+		facing=view.lock_facing() if view.lock_target>=0 and not sprint else movement
 	var acted:=not pending.is_empty()
 	for action in pending:
-		var result:int=game.submit(walk,steer,flags,action)
+		var locked_id:int=view.lock_id if action==COMMANDS.primary_action and view.lock_target>=0 else 0
+		var result:int=game.submit_motion(evade_direction if action==18 else movement,facing,flags,action,locked_id)
 		if result!=0:hud.notice("操作失败：%d"%result)
 	pending.clear()
+	game.submit_motion(movement,facing,flags,0,0)
 	var steps:int=game.advance(delta*1000)
 	if steps<0:
 		ready_to_play=false

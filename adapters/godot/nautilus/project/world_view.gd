@@ -10,6 +10,8 @@ var actors: Array[Node3D] = []
 var resources: Array[Node3D] = []
 var bushes: Array[Node3D] = []
 var buildings := {}
+var scenery_nodes: Array[Node3D] = []
+var scenery_scale := 1.0
 var camera := Camera3D.new()
 var sun := DirectionalLight3D.new()
 var sky := Environment.new()
@@ -17,6 +19,15 @@ var weather_fx := CPUParticles3D.new()
 var previous := Vector3.ZERO
 var up_before := Vector3.UP
 var heading := Vector3.FORWARD
+var visual_facing := Vector3.FORWARD
+var lock_target := -1
+var lock_id := 0
+var switch_motion := 0.0
+var next_switch_ms := 0
+var target_rows: Array = []
+var lock_marker := Label3D.new()
+const LOCK_RANGE_M := 18.0
+const VISUAL_TURN_RATE := (PI / 4.0) / 0.15
 var yaw := 0.0
 const HOME_DISTANCE:=9.928242
 var pitch := atan2(4.4,8.9)
@@ -27,6 +38,11 @@ var star_nodes := {}
 const STYLES := [Color.WHITE, Color("#98bd84"),Color("#79afd2"),Color("#d2aa78"),Color("#d6e2e9")]
 
 func _ready() -> void:
+	lock_marker.text="◇"
+	lock_marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	lock_marker.font_size=44
+	add_child(lock_marker)
+	lock_marker.hide()
 	for node in [terrain,surface,stars,camera,sun,weather_fx]: add_child(node)
 	camera.current = true
 	camera.fov = 49
@@ -63,6 +79,8 @@ func spawn(role: String,p: Vector3) -> Node3D:
 	return node
 
 func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -> void:
+	lock_target=-1
+	lock_marker.hide()
 	for parent in [surface,stars]:
 		for node in parent.get_children():
 			parent.remove_child(node)
@@ -71,11 +89,14 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	resources.clear()
 	bushes.clear()
 	buildings.clear()
+	scenery_nodes.clear()
+	scenery_scale=1.0
 	star_nodes.clear()
 	terrain.rebuild(data,state.radius,state.style)
 	const roles=["","house","rock","tree","tree_alt","pine","dry_tree","table","chair","ship"]
 	for row in scenery:
 		var prop:=spawn(roles[row.kind],row.p)
+		scenery_nodes.append(prop)
 		if row.kind==1: prop.rotate_object_local(Vector3.UP,PI)
 	for row in state.actors: actors.append(spawn(["player","rabbit","beast"][row.kind],row.p))
 	var timber:String={3:"dry_tree",4:"pine"}.get(state.style,"tree_alt")
@@ -107,17 +128,26 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 		mat.albedo_color=STYLES[row.style]
 		body.material_override=mat
 		stars.add_child(body)
-		body.position=(row.position-center)*5
+		body.position=(row.position-center)*5*maxf(1.0,state.radius/30.0)
 		star_nodes[row.id]=body
 		extent=maxf(extent,body.position.length()+state.radius)
 	previous=state.actors[0].p
 	up_before=previous
 	heading=state.actors[0].f
+	visual_facing=heading
 	wanted=HOME_DISTANCE
 	distance=HOME_DISTANCE
 	yaw=0
 
 func rotate_view(delta: Vector2) -> void:
+	if lock_target>=0:
+		if Time.get_ticks_msec()<next_switch_ms:return
+		switch_motion=switch_motion+delta.x if signf(delta.x)==signf(switch_motion) else delta.x
+		if absf(switch_motion)>=32.0:
+			select_target(signf(switch_motion))
+			switch_motion=0.0
+			next_switch_ms=Time.get_ticks_msec()+280
+		return
 	yaw-=delta.x*.006
 	pitch=clampf(pitch+delta.y*.005,.02,1.35)
 
@@ -125,6 +155,7 @@ func zoom(factor: float) -> void:
 	wanted=clampf(wanted*factor,2.5,60000)
 
 func overview() -> void:
+	lock_target=-1
 	wanted=clampf(extent*1.18/sin(deg_to_rad(camera.fov*.5)),2.5,60000)
 
 func pick_star(pixel: Vector2) -> int:
@@ -145,18 +176,79 @@ func pick_star(pixel: Vector2) -> int:
 			depth=d
 	return best
 
+func camera_forward() -> Vector3:
+	return heading.rotated(up_before,yaw).normalized()
+
+func lock_facing() -> Vector3:
+	if lock_target<0:return Vector3.ZERO
+	var p:Vector3=target_rows[lock_target].p
+	return p.slide(up_before).normalized()
+
+func can_lock(i:int) -> bool:
+	var row:Dictionary=target_rows[i]
+	return row.kind==2 and row.hp>0 and row.mode!=6 and actors[0].position.distance_to(actors[i].position)<=LOCK_RANGE_M
+
+func toggle_lock() -> void:
+	if lock_target>=0:
+		lock_target=-1
+		return
+	select_target(0.0)
+	if lock_target<0:
+		heading=visual_facing
+		yaw=0
+
+func select_target(side:float) -> void:
+	var best:=INF
+	var center:=get_viewport().get_visible_rect().get_center()
+	if side!=0.0:center=camera.unproject_position(actors[lock_target].global_position)
+	var selected:=-1
+	for i in range(1,target_rows.size()):
+		var point:=actors[i].global_position
+		if not can_lock(i) or not camera.is_position_in_frustum(point):continue
+		var offset:=camera.unproject_position(point)-center
+		if side!=0.0 and offset.x*side<=0:continue
+		var score:=offset.length_squared()
+		if score<best:
+			best=score
+			selected=i
+	if selected>=0:
+		lock_target=selected
+		lock_id=target_rows[selected].id
+		switch_motion=0.0
+
 func draw_state(state: Dictionary,dt: float=0.02) -> void:
+	target_rows=state.actors
 	var player: Dictionary=state.actors[0]
 	var moving: bool=previous.distance_squared_to(player.p)>1e-10
+	var up:Vector3=player.p.normalized()
+	var transport:=Quaternion(up_before,up)
+	heading=(transport*heading).slide(up).normalized()
+	# 先跟随球面切平面，再沿最短角转向；中途换向从当前显示姿态继续。
+	visual_facing=(transport*visual_facing).slide(up).normalized()
+	var angle:=visual_facing.signed_angle_to(player.f,up)
+	visual_facing=visual_facing.rotated(up,move_toward(0.0,angle,VISUAL_TURN_RATE*dt))
+	up_before=up
+	distance=exp(lerpf(log(distance),log(wanted),1-exp(-9*dt)))
+	# 大星球要先离开地表再向星心取景；远景适当放大地标，近景仍用真实尺寸。
+	var orbit_scale:=maxf(1.0,state.radius/30.0)
+	var focus:=smoothstep(35*orbit_scale,125*orbit_scale,distance)
+	var landmark_scale:=lerpf(1.0,minf(orbit_scale,5.0),focus)
+	if not is_equal_approx(scenery_scale,landmark_scale):
+		for prop in scenery_nodes:prop.scale=Vector3.ONE*landmark_scale
+		scenery_scale=landmark_scale
 	for i in range(actors.size()):
 		var row: Dictionary=state.actors[i]
-		pose(actors[i],row.p,row.f,state.height if i==0 else 0.0)
 		var actor:=actors[i]
 		if i==0:
+			var hop:=0.15*sin(PI*state.dodge_phase) if state.stance==5 else 0.0
+			pose(actor,row.p,visual_facing,state.height+hop)
 			var clips:Array=["idle_loop"]
 			var phase:float=-1.0
 			if state.stance==4:
 				clips=["roll"]
+				phase=state.dodge_phase
+			elif state.stance==5:
+				clips=["jump_loop"]
 				phase=state.dodge_phase
 			elif state.swing>0:
 				clips=["pistol_shoot"] if int(state.equipment_mask)&16 else (["treechopping_loop"] if int(state.equipment_mask)&11 else ["sword_regular_a"])
@@ -170,8 +262,9 @@ func draw_state(state: Dictionary,dt: float=0.02) -> void:
 			actor.scale.y=1.0
 			art.set_equipment(actor,int(state.equipment_mask))
 		else:
+			pose(actor,row.p,row.f)
 			art.animate(actor,["run","walk"] if row.mode in [2,5] else ["idle","stand"],true)
-			actor.scale.y=.7 if row.mode in [1,6] else 1.0
+			actor.scale=Vector3(1,.7 if row.mode in [1,6] else 1.0,1)*landmark_scale
 	previous=player.p
 	while bushes.size()<state.bushes.size(): bushes.append(spawn("bush",state.bushes[bushes.size()].p))
 	for i in bushes.size():
@@ -185,25 +278,28 @@ func draw_state(state: Dictionary,dt: float=0.02) -> void:
 			var role:="bench" if row.kind==1 else ("cabin" if state.style==2 else "house")
 			buildings[row.id]=spawn(role,row.p)
 		pose(buildings[row.id],row.p,row.f)
+		buildings[row.id].scale=Vector3.ONE*landmark_scale
 	for id in buildings.keys():
 		if not live.has(id):
 			buildings[id].queue_free()
 			buildings.erase(id)
-	var up:Vector3=player.p
-	heading=(Quaternion(up_before,up)*heading).slide(up).normalized()
-	up_before=up
-	distance=exp(lerpf(log(distance),log(wanted),1-exp(-9*dt)))
-	var focus:=smoothstep(35,125,distance)
 	var target:Vector3=(actors[0].position+up*(.6 if state.stance==2 else 1.0))*(1-focus)
+	if lock_target>=0 and (lock_target>=target_rows.size() or target_rows[lock_target].id!=lock_id or not can_lock(lock_target) or distance>=60):
+		lock_target=-1
+	lock_marker.visible=lock_target>=0
+	if lock_target>=0:
+		var aim:=lock_facing()
+		if aim.length_squared()>0.5:
+			yaw=rotate_toward(yaw,heading.signed_angle_to(aim,up),8.0*dt)
+		lock_marker.position=actors[lock_target].position+Vector3(target_rows[lock_target].p)*0.95
 	var front:=heading.rotated(up,yaw)
 	camera.position=target+distance*(up*sin(pitch)-front*cos(pitch))
 	camera.far=distance+extent*2+250
 	camera.near=maxf(.05,distance*.0001)
-	camera.look_at(target,up)
+	camera.look_at(target.lerp(lock_marker.position,0.4) if lock_target>=0 else target,up)
 	for node in star_nodes.values():
 		var diameter:=maxf(state.radius*2,camera.position.distance_to(node.position)*.004)
 		node.scale=Vector3.ONE*diameter
-	surface.visible=distance<180
 	var daylight:=(.72 if state.weather!=0 else 1.0)*(.2+.8*maxf(0,sin((state.day-.25)*TAU)))
 	# 环境光只负责补亮背光面，给正午直射下的雪地和人物保留色差。
 	sky.ambient_light_energy = lerpf(0.22, 0.42, daylight)

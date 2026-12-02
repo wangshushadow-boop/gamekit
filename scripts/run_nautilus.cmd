@@ -13,5 +13,13 @@ if errorlevel 1 (
     echo Failed to copy player.yaml to the Godot export. 1>&2
     exit /b 1
 )
+set "bindings=%APPDATA%\Godot\app_userdata\Nautilus - Godot\input_bindings.yaml"
+if exist "%bindings%" (
+    del /q "%bindings%"
+    if exist "%bindings%" (
+        echo Failed to reset Nautilus key bindings. 1>&2
+        exit /b 1
+    )
+)
 start "" /D "%dist%" "%dist%\Nautilus.exe"
 exit /b %errorlevel%

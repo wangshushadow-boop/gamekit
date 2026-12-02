@@ -24,6 +24,7 @@ protected:
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
+        ClassDB::bind_method(D_METHOD("submit_motion","movement","facing","flags","action","locked_id"), &NautilusBridge::submit_motion);
         ClassDB::bind_method(D_METHOD("equip_item","id","target_slot"), &NautilusBridge::equip_item, DEFVAL(-1));
         ClassDB::bind_method(D_METHOD("unequip_slot","slot","bag","cell"), &NautilusBridge::unequip_slot, DEFVAL(-1), DEFVAL(-1));
         ClassDB::bind_method(D_METHOD("move_item","id","bag","cell"), &NautilusBridge::move_item, DEFVAL(-1));
@@ -53,6 +54,9 @@ public:
     int rename_bag(int bag,const String& name){return bag>=0?nautilus_rename_bag(ctx,uint32_t(bag),name.utf8().get_data()):NAUTILUS_INVALID_ARGUMENT;}
     int submit(int walk,int steer,int flags,int action) {
         return nautilus_submit_input(ctx,walk,steer,flags,action);
+    }
+    int submit_motion(Vector3 movement,Vector3 facing,int flags,int action,int64_t locked_id) {
+        return nautilus_submit_motion(ctx,{movement.x,movement.y,movement.z},{facing.x,facing.y,facing.z},flags,action,locked_id);
     }
     int advance(double ms) {
         uint32_t steps=0;

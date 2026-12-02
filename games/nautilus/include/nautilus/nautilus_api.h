@@ -16,7 +16,7 @@ enum { NAUTILUS_OK=0, NAUTILUS_INVALID_ARGUMENT=1, NAUTILUS_BUFFER_TOO_SMALL=2,
        NAUTILUS_CONFIG_ERROR=3, NAUTILUS_INVALID_SAVE=4, NAUTILUS_QUEUE_FULL=5, NAUTILUS_INTERNAL_ERROR=6, NAUTILUS_DENIED=7, NAUTILUS_UNKNOWN_PLANET=8 };
 enum { NAUTILUS_PLAYER=0, NAUTILUS_RABBIT=1, NAUTILUS_BEAST=2 };
 enum { NAUTILUS_IDLE=0, NAUTILUS_WINDUP=1, NAUTILUS_CHARGE=2, NAUTILUS_RECOVER=3, NAUTILUS_STUNNED=4, NAUTILUS_FLEE=5, NAUTILUS_REST=6 };
-enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3, NAUTILUS_DODGE=4 };
+enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3, NAUTILUS_DODGE=4, NAUTILUS_BACKSTEP=5 };
 enum { NAUTILUS_INPUT_SPRINT=1, NAUTILUS_INPUT_CROUCH=2, NAUTILUS_INPUT_SECONDARY=4 };
 enum { NAUTILUS_ACTION_NONE=0, NAUTILUS_INTERACT=1, NAUTILUS_PLANT=2, NAUTILUS_PRIMARY_ACTION=3, NAUTILUS_JUMP=4, NAUTILUS_BUY_BERRY=5, NAUTILUS_SELL_BERRY=6, NAUTILUS_BUY_SEED=7, NAUTILUS_BUY_TOOL=8, NAUTILUS_EQUIP_TOOL=9,
        NAUTILUS_GATHER_WOOD=10, NAUTILUS_GATHER_STONE=11, NAUTILUS_CRAFT_BENCH=12, NAUTILUS_CRAFT_CABIN=13,
@@ -127,6 +127,9 @@ NAUTILUS_API nautilus_error nautilus_rename_bag(nautilus_context*,uint32_t bag,c
 NAUTILUS_API void nautilus_destroy(nautilus_context* context);
 /* 连续输入 walk/steer ∈ {-1,0,1}，单次动作按提交顺序排队。 */
 NAUTILUS_API nautilus_error nautilus_submit_input(nautilus_context* context,int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
+/* 球面切向输入：movement 和 facing 为单位向量或零；零分别表示静止和保持朝向。 */
+/* locked_id 为本次主手动作的手动锁定角色 ID，传 0 使用自由攻击。 */
+NAUTILUS_API nautilus_error nautilus_submit_motion(nautilus_context* context,nautilus_vec3 movement,nautilus_vec3 facing,uint32_t flags,uint32_t action,uint64_t locked_id);
 /* 外部提供实际经过毫秒；内部 20ms 固定步，最多补算 10 步。 */
 NAUTILUS_API nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);
 NAUTILUS_API nautilus_error nautilus_pause(nautilus_context* context);

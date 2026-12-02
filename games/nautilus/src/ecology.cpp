@@ -52,7 +52,10 @@ void Game::spawn_wildlife(){
             for(uint32_t attempt=0;attempt<4096;++attempt){
                 const auto phi=2*std::numbers::pi*random();
                 // 每类至少一只在出生区外围，其余均匀分布于陆地。
-                const auto theta=(i==0&&attempt<512)?(12+8*random())/config_.radius:std::acos(2*random()-1);
+                double theta;
+                if(i==0&&attempt<512)theta=(12+8*random())/config_.radius;
+                else if(config_.radius>=90.&&i<=count/2&&attempt<512)theta=(25+45*random())/config_.radius;
+                else theta=std::acos(2*random()-1);
                 const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
                 if(!safe(p))continue;
                 Actor a;a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};a.id=create_actor(kind);

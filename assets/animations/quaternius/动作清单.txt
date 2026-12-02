@@ -1,0 +1,97 @@
+﻿Quaternius 免费 Standard 动作清单
+每代含 42 个动作和 1 个参考姿势。中文按片段名释义；时长取 Godot 普通版 GLB 实际关键帧时间范围。
+_RM 为根位移版本，动作名相同。两份 ZIP 内的 License.txt 均标注 CC0 1.0 Universal。
+
+UAL1 Standard
+https://quaternius.itch.io/universal-animation-library
+片段名称                     时长           中文用途
+A_TPose                      2.500 秒    T姿势
+Crouch_Fwd_Loop              2.000 秒    蹲伏前进
+Crouch_Idle_Loop             2.933 秒    蹲伏待机
+Dance_Loop                   1.000 秒    舞蹈
+Death01                      2.400 秒    死亡
+Driving_Loop                 1.667 秒    驾驶
+Fixing_Kneeling              5.200 秒    跪姿维修
+Hit_Chest                    0.333 秒    胸部受击
+Hit_Head                     0.433 秒    头部受击
+Idle_Loop                    2.500 秒    站立待机
+Idle_Talking_Loop            2.933 秒    站姿交谈
+Idle_Torch_Loop              1.267 秒    持火把待机
+Interact                     2.000 秒    交互
+Jog_Fwd_Loop                 0.933 秒    向前慢跑
+Jump_Land                    1.267 秒    跳跃落地
+Jump_Loop                    2.500 秒    跳跃空中
+Jump_Start                   1.333 秒    起跳
+PickUp_Table                 0.833 秒    从桌面拾取
+Pistol_Aim_Down              0.167 秒    手枪向下瞄准
+Pistol_Aim_Neutral           0.167 秒    手枪平举瞄准
+Pistol_Aim_Up                0.167 秒    手枪向上瞄准
+Pistol_Idle_Loop             1.667 秒    持枪待机
+Pistol_Reload                1.667 秒    手枪换弹
+Pistol_Shoot                 0.633 秒    手枪射击
+Punch_Cross                  1.000 秒    后手直拳
+Punch_Jab                    0.867 秒    刺拳
+Push_Loop                    2.667 秒    推物
+Roll                         1.467 秒    翻滚
+Sitting_Enter                1.300 秒    坐下
+Sitting_Exit                 1.033 秒    从坐姿起身
+Sitting_Idle_Loop            1.667 秒    坐姿待机
+Sitting_Talking_Loop         2.933 秒    坐姿交谈
+Spell_Simple_Enter           0.533 秒    施法起手
+Spell_Simple_Exit            0.433 秒    施法收势
+Spell_Simple_Idle_Loop       2.100 秒    施法待机
+Spell_Simple_Shoot           0.500 秒    释放法术
+Sprint_Loop                  0.667 秒    冲刺
+Swim_Fwd_Loop                1.333 秒    向前游泳
+Swim_Idle_Loop               3.333 秒    水中待机
+Sword_Attack                 1.533 秒    挥剑
+Sword_Idle                   1.667 秒    持剑待机
+Walk_Formal_Loop             1.333 秒    正式步态
+Walk_Loop                    1.333 秒    普通行走
+
+UAL2 Standard
+https://quaternius.itch.io/universal-animation-library-2
+片段名称                     时长           中文用途
+A_TPose                      2.500 秒    T姿势
+Chest_Open                   1.367 秒    开箱
+ClimbUp_1m                   0.667 秒    攀上一米高台
+Consume                      1.333 秒    消耗物品
+Farm_Harvest                 2.500 秒    收获
+Farm_PlantSeed               2.767 秒    播种
+Farm_Watering                3.800 秒    浇水
+Hit_Knockback                0.833 秒    被击退
+Idle_FoldArms_Loop           2.500 秒    抱臂待机
+Idle_Lantern_Loop            2.500 秒    提灯待机
+Idle_No_Loop                 2.500 秒    否定动作
+Idle_Rail_Call               2.500 秒    倚栏呼喊
+Idle_Rail_Loop               2.500 秒    倚栏待机
+Idle_Shield_Break            1.067 秒    持盾破防
+Idle_Shield_Loop             2.500 秒    持盾待机
+Idle_TalkingPhone_Loop       2.933 秒    打电话
+LayToIdle                    1.533 秒    从躺姿起身
+Melee_Hook                   0.467 秒    勾拳
+Melee_Hook_Rec               0.600 秒    勾拳收势
+NinjaJump_Idle_Loop          2.000 秒    忍者空中姿态
+NinjaJump_Land               1.267 秒    忍者落地
+NinjaJump_Start              0.967 秒    忍者起跳
+OverhandThrow                1.333 秒    过肩投掷
+Shield_Dash                  1.100 秒    持盾突进
+Shield_OneShot               0.833 秒    持盾单次动作
+Slide_Exit                   0.500 秒    结束滑行
+Slide_Loop                   2.000 秒    持续滑行
+Slide_Start                  0.833 秒    开始滑行
+Sword_Block                  1.233 秒    持剑格挡
+Sword_Dash                   1.567 秒    持剑突进
+Sword_Heavy_Combo            4.333 秒    重击连段
+Sword_Regular_A              0.433 秒    普通剑击A
+Sword_Regular_A_Rec          0.967 秒    剑击A收势
+Sword_Regular_B              0.533 秒    普通剑击B
+Sword_Regular_B_Rec          1.033 秒    剑击B收势
+Sword_Regular_C              2.000 秒    普通剑击C
+Sword_Regular_Combo          3.000 秒    普通剑连击
+TreeChopping_Loop            0.967 秒    砍树
+Walk_Carry_Loop              2.000 秒    搬运步行
+Yes                          2.500 秒    肯定动作
+Zombie_Idle_Loop             1.333 秒    僵尸待机
+Zombie_Scratch               1.800 秒    僵尸抓挠
+Zombie_Walk_Fwd_Loop         1.333 秒    僵尸前进

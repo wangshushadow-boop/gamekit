@@ -25,21 +25,12 @@ void Game::gather(uint32_t kind){
     if(!best){say(NAUTILUS_RESOURCE_MISSING);return;}
     collect_resource(*best);
 }
-// 挥动命中时检查前方可采集资源；沿用背包、恢复冷却与图鉴规则。
-bool Game::gather_in_front(){
-    if(height_>config_.charge_height)return false;
+// 出手和落刀共用前方 90° 的采集范围。
+bool Game::can_gather_resource(const nautilus_resource& resource) const{
+    if(resource.ready>0||height_>config_.charge_height)return false;
     const auto& pose=actors_[0].pose;
-    nautilus_resource* best=nullptr;double nearest=config_.reach;
-    for(auto& r:resources_)if(r.ready==0){
-        const auto d=distance(pose.p,r.p);
-        // 采集锥角为前方 90°，避免左键采到身后资源。
-        if(d<=nearest&&(d<.001||dot(pose.f,toward(pose.p,r.p))>=0.7071067811865476)){
-            nearest=d;best=&r;
-        }
-    }
-    if(!best)return false;
-    // 直接操作已选中的资源，不能回到按种类搜索（可能采错目标）。
-    collect_resource(*best);return true;
+    const double d=distance(pose.p,resource.p);
+    return d<=config_.reach&&(d<.001||dot(pose.f,toward(pose.p,resource.p))>=0.7071067811865476);
 }
 void Game::collect_resource(nautilus_resource& resource){
     if(add_player(resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone",1)!=E::none){say(NAUTILUS_BAG_FULL);return;}

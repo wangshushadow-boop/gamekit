@@ -7,7 +7,7 @@ Nautilus 仅采用引擎无关的 Universe → Game → 六个 Game Kit 模块�
 | 接口 | 职责 |
 | --- | --- |
 | nautilus_create_universe / nautilus_destroy | 创建、释放当前宇宙会话（四种初始星球风格） |
-| nautilus_submit_input / nautilus_update / nautilus_pause | 提交输入；20ms 固定步，最多 10 步补算；暂停清空输入 |
+| nautilus_submit_input / nautilus_submit_motion / nautilus_update / nautilus_pause | 提交输入；20ms 固定步，最多 10 步补算；暂停清空输入 |
 | nautilus_get_snapshot / get_bushes / read_events | 活动星球角色、状态及事件快照 |
 | nautilus_get_shop / get_home / get_buildings | 玩家经济、家园、建筑快照 |
 | nautilus_get_player_attributes / get_player_inventory | 真实角色有效属性、背包/工具袋实例、装备槽及金币只读快照 |
@@ -56,4 +56,9 @@ world.yaml 配置 bag_count=3、bag_slots=30 与单包重量上限。所有玩�
 
 ## 混合移动与动作
 
-普通移动由球面固定步推进。以角色当前朝向为基准，W+A、W+D 分别向左前、右前移动，S+A、S+D 分别向左后、右后移动。单按 A/D 原地转身。前向闪避 Q 是首个根运动动作，采用 Quaternius UAL1 Roll（原片约 1.467 秒，以玩法配置的持续时间播放），归一化累计曲线存入 world.yaml；首版期望距离为 0.35m 的玩法参数。C++ 每 20ms 对曲线插值，只提交本步差值给玩家的球面碰撞移动逻辑，复用障碍物提供者，遇阻不补偿，普通走跑和转向暂停，攻击、跳跃、格挡或蹲伏期间不开始闪避。闪避没有无敌效果。暂停、复活清理临时阶段，旅行及读档不保存该动作。C API 快照增加 dodge_phase（-1 或 0..1），两端根据权威进度采样同一动画并去除水平根运动；不新增核心模块或动画线程。正式角色改变骨骼时需离线重定向；构建期拒绝基础姿态不匹配的直接合并。
+普通移动和闪避均由 C++ 每 20ms 在球面上推进。桌面版通过 nautilus_submit_motion 分别提交移动与面向的单位切向量，零向量表示静止或保留朝向。Godot 负责镜头和目标选择；自由移动面向行进方向，锁定后可朝向敌人绕行、后撤，与盾牌输入独立。轻按 Shift 时记录当时的方向；有方向时沿该方向翻滚，无方向时保持朝向并向后短跳。两者都按 world.yaml 的归一化累计曲线计算位移，碰撞阻挡时不补偿，不提供无敌效果。快照以 stance 和 dodge_phase 表达闪避类型和进度。网页端继续通过 nautilus_submit_input 提交前后与转向输入。
+## 近战辅助转向
+
+接受近战主手动作时，在角色朝向左右各 60°、武器射程内且视线可达的生物中选定本次目标。夹角按 5° 分档，先选更靠近正前方的一档，档内选最近者。Godot 手动锁定时，动作携带目标角色 ID，只尝试该目标。普通工具、钢制工具和战斧自由挥动时，先选择前方采集范围内最近的可用资源。
+
+角色在挥击前摇内平滑转向出手时的位置。落刀时对同一目标重新判定，越界、遮挡或目标进入休息状态都会挥空。采集同样复核资源状态、朝向和距离。辅助转向只影响角色，猎弓沿用放箭时的命中判定。

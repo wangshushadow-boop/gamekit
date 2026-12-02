@@ -14,6 +14,7 @@
 #include <array>
 #include <deque>
 #include <filesystem>
+#include <optional>
 #include <random>
 #include <span>
 #include <vector>
@@ -60,6 +61,7 @@ public:
     Game(const Game&)=delete;
     Game& operator=(const Game&)=delete;
     nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
+    void set_motion(Vec3 movement,Vec3 facing,uint32_t action,uint64_t locked_id);
     uint32_t update(double elapsed_ms);
     void pause();
     void set_spatial_query(gamekit::spatial::SpatialQuery query) noexcept {spatial_query_=query;}
@@ -134,8 +136,9 @@ private:
     float roll();
     void interact();
     void plant();
-    void primary_action();
-    bool gather_in_front();
+    void primary_action(uint64_t locked_id);
+    void select_melee_target(uint64_t locked_id);
+    bool can_gather_resource(const nautilus_resource& resource) const;
     void collect_resource(nautilus_resource& resource);
     void jump();
     void dodge();
@@ -174,7 +177,14 @@ private:
     double swing_=0,height_=0,vertical_speed_=0,dodge_elapsed_=-1;
     uint32_t stance_=NAUTILUS_WALK,message_=NAUTILUS_WELCOME,flags_=0;
     int32_t walk_=0,steer_=0;
-    std::deque<uint32_t> actions_;
+    std::optional<Vec3> walk_forward_;
+    std::optional<Vec3> movement_;
+    Vec3 facing_{},evade_direction_{};
+    bool backstep_=false;
+    struct Action { uint32_t kind; uint64_t locked_id; };
+    std::deque<Action> actions_;
+    std::optional<size_t> melee_target_, gather_target_;
+    Vec3 swing_from_{}, swing_toward_{};
     std::deque<nautilus_event> events_;
     SimulationClock clock_;
 };
