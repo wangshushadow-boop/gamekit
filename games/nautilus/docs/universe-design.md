@@ -31,3 +31,5 @@ adapters/threejs/nautilus/star-map.js 展示 XY 投影、完整 XYZ、筛选、�
 Three.js 的 universe-view.js 从真实目录创建非活动星球的低模球体与光点代理；所有坐标以当前星球为相对原点，按表现配置映射比例。camera.js 使用同一相机做连续缩放，视锥内天体始终参与渲染并接受地表深度遮挡；按屏幕像素直径渐进切换球体/光点，地表细节与天气渐隐，远景天空渐变。点击星球使用原有 Universe 旅行与所有权接口。未访问星球不实例化 C++ Game，远景地貌仅为风格代理。
 
 装备首版将玩家装备持有及穿戴状态改为 gear_owned/gear_equipped 位掩码，存档 schema_version=2；不兼容旧格式，不自动删除旧存档。
+
+自由背包改为 schema_version=3，玩家持有物品通过 stacks（definition_id、quantity、bag_index、slot_index）与 bag_names 保存，穿戴仍使用 gear_equipped；不再按物品类型分配容器。旅行和恢复重建同一布局，旧版本不兼容。

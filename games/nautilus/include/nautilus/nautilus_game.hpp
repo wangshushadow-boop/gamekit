@@ -24,7 +24,7 @@ struct Config {
     double radius,sprint_speed,crouch_speed,jump_speed,gravity,charge_height,guard_damage_factor,turn_speed,
         reach,regrow,rest,tool_windup,tool_recovery,windup,charge_speed;
     uint32_t bag_slots;
-    uint64_t bag_weight_g,tool_bag_weight_g;
+    uint64_t bag_weight_g;
     uint64_t player_gold,merchant_gold;
     uint32_t merchant_berries,merchant_seeds,merchant_slots;
     uint64_t merchant_weight_g;
@@ -32,7 +32,7 @@ struct Config {
     double resource_regrow_s;
     uint32_t bench_wood,cabin_wood,cabin_stone;
     double player_radius_m,tree_radius_m,rock_radius_m,house_radius_m,bench_radius_m,cabin_radius_m,table_radius_m,chair_radius_m,ship_radius_m;
-    uint32_t starter_berries,starter_seeds,starter_wood,starter_stone,starter_benches,starter_cabins,starter_steel_tool,wild_rabbits,wild_beasts,starter_gear,tool_bag_slots;
+    uint32_t starter_berries,starter_seeds,starter_wood,starter_stone,starter_benches,starter_cabins,starter_steel_tool,wild_rabbits,wild_beasts,starter_gear,bag_count;
 };
 Config load_config(const std::filesystem::path& path);
 class SimulationClock {
@@ -52,7 +52,9 @@ public:
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
     void grant_starter_items();
     nautilus_error equip_item(uint64_t item_id,int32_t target_slot=-1);
-    nautilus_error unequip_slot(uint32_t slot);
+    nautilus_error unequip_slot(uint32_t slot,int32_t bag=-1,uint32_t cell=UINT32_MAX);
+    nautilus_error move_item(uint64_t id,uint32_t bag,uint32_t cell);
+    nautilus_error rename_bag(uint32_t bag,std::string_view name);
     Game(const Game&)=delete;
     Game& operator=(const Game&)=delete;
     nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
@@ -90,7 +92,10 @@ private:
     bool add_berry(uint32_t quantity=1);
     bool take_berry();
     uint32_t item_count(uint64_t bag,std::string_view item) const;
-    bool take_item(uint64_t bag,std::string_view item);
+    uint32_t player_item_count(std::string_view item) const;
+    bool take_item(std::string_view item);
+    gamekit::inventory::InventoryError add_player(std::string_view item,uint32_t quantity);
+    std::vector<uint64_t> preferred_bags(std::string_view item) const;
     void trade(uint32_t action);
     bool restore_inventory_and_wallets(const PlayerData&,const PlanetProgress&);
     bool restore_buildings(const PlanetProgress&);
@@ -98,7 +103,7 @@ private:
     bool equip_definition(uint32_t gear);
     uint32_t equipment_mask() const noexcept;
     uint32_t owned_gear_mask() const;
-    bool restore_gear(uint32_t owned,uint32_t worn);
+    bool restore_bags(const PlayerData& player);
     static int gear_index(std::string_view definition);
     static constexpr std::array<std::string_view,NAUTILUS_GEAR_COUNT> gear_names={"nautilus_tool","nautilus_steel_tool","nautilus_sword","nautilus_axe","nautilus_bow","nautilus_shield","nautilus_helmet","nautilus_chest","nautilus_leggings","nautilus_boots","nautilus_ring","nautilus_leather_vest"};
     std::array<gamekit::equipment::Slot,NAUTILUS_GEAR_COUNT> gear_slots_{};
@@ -148,7 +153,9 @@ private:
     gamekit::ai::Rule forage_rule_{},follow_rule_{},rival_rule_{};
     std::mt19937 rng_;
     std::vector<Actor> actors_=std::vector<Actor>(4);
-    uint64_t bag_=0,tool_bag_=0,tick_=0,friendship_=0;
+    std::vector<uint64_t> bags_;
+    std::vector<std::string> bag_names_;
+    uint64_t tick_=0,friendship_=0;
     std::vector<nautilus_bush> bushes_;
     Vec3 rock_,home_;
     uint64_t player_id_,planet_id_,next_building_id_=1;

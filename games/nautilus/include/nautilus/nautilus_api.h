@@ -85,7 +85,7 @@ typedef struct nautilus_player_attributes {
     uint32_t reserved;
 } nautilus_player_attributes;
 enum {
-    NAUTILUS_BAG_ITEM=-1, NAUTILUS_TOOL_BAG_ITEM=-2,
+    NAUTILUS_BAG_ITEM=-1,
     NAUTILUS_SLOT_MAIN_HAND=0, NAUTILUS_SLOT_OFF_HAND=1, NAUTILUS_SLOT_HEAD=2,
     NAUTILUS_SLOT_CHEST=3, NAUTILUS_SLOT_LEGS=4, NAUTILUS_SLOT_FEET=5,
     NAUTILUS_SLOT_RING=6, NAUTILUS_SLOT_COUNT=7
@@ -100,11 +100,14 @@ typedef struct nautilus_player_item {
     int32_t slot; /* 负数表示背包，非负数为装备槽 */
     char definition_id[64],name[64],category[32]; /* UTF-8，NUL 结尾 */
     int32_t target_slot; /* 可装备的目标槽，-1 表示不可穿戴 */
-    uint32_t reserved;
+    int32_t bag_index; /* -1 为已装备；其余为玩家背包编号 */
+    uint32_t slot_index,reserved; /* 背包内固定格号 */
 } nautilus_player_item;
+enum { NAUTILUS_MAX_BAGS=8, NAUTILUS_BAG_NAME_BYTES=64 };
 typedef struct nautilus_player_inventory_state {
-    uint64_t gold,bag_weight_g,bag_max_weight_g,tool_weight_g,tool_max_weight_g;
-    uint32_t bag_slots,tool_slots,bag_used,tool_used,item_count,reserved;
+    uint64_t gold,bag_weight_g,bag_max_weight_g;
+    uint32_t bag_slots,bag_count,bag_used,item_count; /* 每包格数、背包数、总占用、快照行数 */
+    char bag_names[NAUTILUS_MAX_BAGS][NAUTILUS_BAG_NAME_BYTES];
 } nautilus_player_inventory_state;
 NAUTILUS_API nautilus_error nautilus_get_player_attributes(const nautilus_context*,nautilus_player_attributes*);
 /* out=NULL/capacity=0 只查询头部；之后按 item_count 分配，调用方串行读取。 */
@@ -113,10 +116,13 @@ NAUTILUS_API nautilus_error nautilus_get_player_inventory(const nautilus_context
 
 /* 客户端注册同步空间查询；NULL 恢复原生参考实现。注册不写入存档。 */
 NAUTILUS_API nautilus_error nautilus_set_spatial_query(nautilus_context*,gamekit_segment_query provider,void* user);
-/* 实例 ID 来自背包快照；卸下后回到装备袋。 */
+/* 实例 ID 来自背包快照；装备可来自任意玩家背包。 */
 /* target_slot 为用户拖放的目标槽；-1 为按定义自动选择（非 UI 命令）。 */
 NAUTILUS_API nautilus_error nautilus_equip_item(nautilus_context*,uint64_t item_id,int32_t target_slot);
-NAUTILUS_API nautilus_error nautilus_unequip_slot(nautilus_context*,uint32_t slot);
+/* bag=-1 自动选择，cell=UINT32_MAX 自动选择空格。 */
+NAUTILUS_API nautilus_error nautilus_unequip_slot(nautilus_context*,uint32_t slot,int32_t bag,uint32_t cell);
+NAUTILUS_API nautilus_error nautilus_move_item(nautilus_context*,uint64_t item_id,uint32_t bag,uint32_t cell);
+NAUTILUS_API nautilus_error nautilus_rename_bag(nautilus_context*,uint32_t bag,const char* name);
 NAUTILUS_API void nautilus_destroy(nautilus_context* context);
 /* 连续输入 walk/steer ∈ {-1,0,1}，单次动作按提交顺序排队。 */
 NAUTILUS_API nautilus_error nautilus_submit_input(nautilus_context* context,int32_t walk,int32_t steer,uint32_t flags,uint32_t action);

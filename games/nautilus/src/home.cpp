@@ -42,7 +42,7 @@ bool Game::gather_in_front(){
     collect_resource(*best);return true;
 }
 void Game::collect_resource(nautilus_resource& resource){
-    if(inventory_.add(bag_,resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone",1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
+    if(add_player(resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone",1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
     resource.ready=config_.resource_regrow_s;
     collection_mask_|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
     say(NAUTILUS_GATHERED);
@@ -51,17 +51,21 @@ void Game::craft(uint32_t kind){
     if(distance(actors_[0].pose.p,home_)>config_.shop_reach){say(NAUTILUS_SHOP_FAR);return;}
     uint32_t wood=kind==NAUTILUS_BENCH?config_.bench_wood:config_.cabin_wood;
     uint32_t stone=kind==NAUTILUS_CABIN?config_.cabin_stone:0;
-    if(item_count(bag_,"nautilus_wood")<wood||item_count(bag_,"nautilus_stone")<stone){say(NAUTILUS_NEED_MATERIALS);return;}
-    const auto old=inventory_.get_snapshot(bag_);
-    if(!old)throw std::runtime_error("craft inventory");
+    if(player_item_count("nautilus_wood")<wood||player_item_count("nautilus_stone")<stone){say(NAUTILUS_NEED_MATERIALS);return;}
+    std::vector<gamekit::inventory::InventorySnapshot> old;
+    for(auto bag:bags_){
+        auto snapshot=inventory_.get_snapshot(bag);
+        if(!snapshot)throw std::runtime_error("craft inventory");
+        old.push_back(std::move(snapshot.value));
+    }
     // 保守容量规则：必须先能放入成品。预检原料后，添加成品与扣减原料之间不分配内存。
     // Inventory add 失败不改变背包；下列 remove 只操作已验证的不同定义和原有 ID。
-    if(inventory_.add(bag_,building_item(kind),1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
-    for(const auto& i:old.value.items){
+    if(add_player(building_item(kind),1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
+    for(const auto& bag:old)for(const auto& i:bag.items){
         auto* remaining=i.definition_id=="nautilus_wood"?&wood:i.definition_id=="nautilus_stone"?&stone:nullptr;
         if(!remaining||!*remaining)continue;
         const auto n=std::min(*remaining,i.quantity);
-        if(inventory_.remove(bag_,i.id,n)!=E::none)throw std::runtime_error("craft invariant");
+        if(inventory_.remove(bag.id,i.id,n)!=E::none)throw std::runtime_error("craft invariant");
         *remaining-=n;
     }
     say(NAUTILUS_CRAFTED);
@@ -77,14 +81,14 @@ bool Game::can_place(Vec3 p,uint32_t kind) const{
     return true;
 }
 void Game::place_building(uint32_t kind){
-    if(!item_count(bag_,building_item(kind))){say(NAUTILUS_NEED_MATERIALS);return;}
+    if(!player_item_count(building_item(kind))){say(NAUTILUS_NEED_MATERIALS);return;}
     if(buildings_.size()>=max_buildings||next_building_id_>max_building_id){say(NAUTILUS_BUILDING_LIMIT);return;}
     auto pose=actors_[0].pose;
     advance(pose,2.5/config_.radius);
     if(distance(actors_[0].pose.p,pose.p)<building_radius(kind)+config_.player_radius_m||!can_place(pose.p,kind)){say(NAUTILUS_PLACE_BLOCKED);return;}
     // 先预留建筑存储；扣除成品后只执行不分配的值写入。
     buildings_.reserve(buildings_.size()+1);
-    if(take_item(bag_,building_item(kind))){
+    if(take_item(building_item(kind))){
         buildings_.push_back({pose.p,pose.f,next_building_id_++,kind,0});
         say(NAUTILUS_PLACED);
     }
@@ -96,12 +100,12 @@ void Game::remove_building(){
         if(d<=nearest){nearest=d;best=i;}
     }
     if(best==buildings_.end()){say(NAUTILUS_NO_BUILDING);return;}
-    if(inventory_.add(bag_,building_item(best->kind),1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
+    if(add_player(building_item(best->kind),1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
     buildings_.erase(best);say(NAUTILUS_REMOVED);
 }
 nautilus_home_state Game::home_state() const{
-    nautilus_home_state out{player_id_,planet_id_,environment_.state.day_fraction,item_count(bag_,"nautilus_wood"),item_count(bag_,"nautilus_stone"),
-        item_count(bag_,"nautilus_bench"),item_count(bag_,"nautilus_cabin"),static_cast<uint32_t>(buildings_.size()),
+    nautilus_home_state out{player_id_,planet_id_,environment_.state.day_fraction,player_item_count("nautilus_wood"),player_item_count("nautilus_stone"),
+        player_item_count("nautilus_bench"),player_item_count("nautilus_cabin"),static_cast<uint32_t>(buildings_.size()),
         config_.bench_wood,config_.cabin_wood,config_.cabin_stone};
     return out;
 }

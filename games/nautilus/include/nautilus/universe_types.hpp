@@ -1,14 +1,18 @@
 #pragma once
 #include "nautilus_api.h"
 #include <array>
+#include <string>
 #include <vector>
 namespace nautilus {
 // 玩家与星球的持久状态分别所有；活动星球的 Game 仍以六模块为运行时权威。
+struct SavedStack {std::string definition_id;uint32_t quantity,bag_index,slot_index;};
 struct PlayerData {
     uint64_t player_id=0,home_planet_id=0,current_planet_id=0,gold=0;
     nautilus_vec3 p{0,1,0},f{0,0,-1};
     double hp=30;
-    uint32_t berries=0,seeds=0,wood=0,stone=0,benches=0,cabins=0,gear_owned=1,gear_equipped=1,collection_mask=0;
+    uint32_t gear_equipped=1,collection_mask=0;
+    std::vector<std::string> bag_names;
+    std::vector<SavedStack> stacks;
 };
 struct PlanetProgress {
     uint64_t saved_tick=0,friendship=0,merchant_gold=0,next_building_id=1;

@@ -5,10 +5,6 @@ namespace nautilus {
 bool Game::restore_inventory_and_wallets(const PlayerData& player,const PlanetProgress& world){
     using E=gamekit::inventory::InventoryError;
     // 玩家资产与当地商店分别恢复，所有修改仅发生于候选 Game。
-    for(const auto& [name,count]:{std::pair{"nautilus_berry",player.berries},std::pair{"nautilus_seed",player.seeds},
-        std::pair{"nautilus_wood",player.wood},std::pair{"nautilus_stone",player.stone},
-        std::pair{"nautilus_bench",player.benches},std::pair{"nautilus_cabin",player.cabins}})
-        if(count&&inventory_.add(bag_,name,count)!=E::none)return false;
     auto replace_stock=[&](std::string_view item,uint32_t count){
         const auto old=inventory_.get_snapshot(merchant_bag_);
         if(!old)return false;
@@ -20,7 +16,7 @@ bool Game::restore_inventory_and_wallets(const PlayerData& player,const PlanetPr
     if(!replace_stock("nautilus_berry",0)||!replace_stock("nautilus_seed",0)||!replace_stock("nautilus_steel_tool",0))return false;
     if(!replace_stock("nautilus_berry",world.merchant_berries)||!replace_stock("nautilus_seed",world.merchant_seeds)||
        !replace_stock("nautilus_steel_tool",world.merchant_tool_stock))return false;
-    if(!restore_gear(player.gear_owned,player.gear_equipped))return false;
+    if(!restore_bags(player))return false;
     auto set_balance=[&](uint64_t wallet,uint64_t initial,uint64_t desired){
         if(desired>initial)return economy_.deposit(next_request_++,wallet,desired-initial)==ECONOMY_OK;
         if(desired<initial)return economy_.withdraw(next_request_++,wallet,initial-desired)==ECONOMY_OK;
@@ -29,9 +25,15 @@ bool Game::restore_inventory_and_wallets(const PlayerData& player,const PlanetPr
     return set_balance(player_wallet_,config_.player_gold,player.gold)&&set_balance(merchant_wallet_,config_.merchant_gold,world.merchant_gold);
 }
 PlayerData Game::capture_player()const{
-    const auto p=snapshot();const auto e=shop();const auto h=home_state();
-    return {player_id_,0,planet_id_,e.gold,p.actors[0].p,p.actors[0].f,p.actors[0].hp,p.berries,e.seeds,
-        h.wood,h.stone,h.benches,h.cabins,owned_gear_mask(),equipment_mask(),collection_mask_};
+    const auto p=snapshot();const auto e=shop();
+    PlayerData out{player_id_,0,planet_id_,e.gold,p.actors[0].p,p.actors[0].f,p.actors[0].hp,equipment_mask(),collection_mask_};
+    out.bag_names=bag_names_;
+    for(uint32_t bag=0;bag<bags_.size();++bag){
+        const auto state=inventory_.get_snapshot(bags_[bag]);
+        if(!state)throw std::runtime_error("capture bag");
+        for(const auto& row:state.value.items)out.stacks.push_back({row.definition_id,row.quantity,bag,row.slot_index});
+    }
+    return out;
 }
 PlanetProgress Game::capture_planet(uint64_t tick)const{
     PlanetProgress out;
@@ -44,7 +46,7 @@ PlanetProgress Game::capture_planet(uint64_t tick)const{
 bool Game::restore_split(const PlayerData& player,const PlanetProgress& world){
     const auto current=characters_.get_snapshot(actors_[0].id);
     if(tick_||berries()||!current||player.player_id!=player_id_||player.current_planet_id!=planet_id_||
-        player.collection_mask>127||(player.gear_equipped&~player.gear_owned)||
+        player.collection_mask>127||
         world.merchant_tool_stock>1||world.friendship>9007199254740991ULL||
         !valid_pose({player.p,player.f})||!std::isfinite(player.hp)||player.hp<=0||
         player.hp>current.value.effective_attributes.max_health||world.bushes.empty()||world.bushes.size()>4096||

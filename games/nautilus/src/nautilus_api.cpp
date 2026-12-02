@@ -19,8 +19,8 @@ static_assert(sizeof(nautilus_planet_state)==32 && sizeof(nautilus_terrain_sampl
 static_assert(sizeof(nautilus_planet_record)==56 && sizeof(nautilus_universe_state)==40 && sizeof(nautilus_weather_state)==48);
 static_assert(sizeof(nautilus_bush)==32 && sizeof(nautilus_event)==16);
 static_assert(sizeof(nautilus_player_attributes)==32);
-static_assert(sizeof(nautilus_player_inventory_state)==64 && offsetof(nautilus_player_inventory_state,bag_slots)==40);
-static_assert(sizeof(nautilus_player_item)==184 && offsetof(nautilus_player_item,definition_id)==16 && offsetof(nautilus_player_item,category)==144 && offsetof(nautilus_player_item,target_slot)==176);
+static_assert(sizeof(nautilus_player_inventory_state)==552 && offsetof(nautilus_player_inventory_state,bag_slots)==24 && offsetof(nautilus_player_inventory_state,bag_names)==40);
+static_assert(sizeof(nautilus_player_item)==192 && offsetof(nautilus_player_item,definition_id)==16 && offsetof(nautilus_player_item,category)==144 && offsetof(nautilus_player_item,target_slot)==176);
 namespace {
 template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return NAUTILUS_INTERNAL_ERROR;}}
 }
@@ -53,7 +53,9 @@ nautilus_error nautilus_set_spatial_query(nautilus_context* c,gamekit_segment_qu
     c->spatial={provider,user};return NAUTILUS_OK;
 }
 nautilus_error nautilus_equip_item(nautilus_context* c,uint64_t id,int32_t target_slot){if(!c)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->equip_item(id,target_slot);});}
-nautilus_error nautilus_unequip_slot(nautilus_context* c,uint32_t slot){if(!c)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->unequip_slot(slot);});}
+nautilus_error nautilus_unequip_slot(nautilus_context* c,uint32_t slot,int32_t bag,uint32_t cell){if(!c)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->unequip_slot(slot,bag,cell);});}
+nautilus_error nautilus_move_item(nautilus_context* c,uint64_t id,uint32_t bag,uint32_t cell){if(!c)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->move_item(id,bag,cell);});}
+nautilus_error nautilus_rename_bag(nautilus_context* c,uint32_t bag,const char* name){if(!c||!name)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->rename_bag(bag,name);});}
 void nautilus_destroy(nautilus_context* c){delete c;}
 nautilus_error nautilus_submit_input(nautilus_context* c,int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;

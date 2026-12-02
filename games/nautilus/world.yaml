@@ -15,10 +15,9 @@ tool_windup: 0.16 # 玩家工具挥出到命中判定的时间，秒
 tool_recovery: 0.39 # 工具命中判定后的恢复时间，秒
 windup: 0.85 # 壳角兽冲撞前摇，秒
 charge_speed: 6 # 冲撞速度，米/秒
-bag_slots: 64 # 浆果背包槽位数
-bag_weight_g: 64000 # 浆果背包最大重量，克
-tool_bag_weight_g: 30000 # 装备袋最大重量，克；可容纳整套装备卸下
-tool_bag_slots: 16 # 装备袋槽位数，至少 12
+bag_count: 3 # 玩家独立背包数量，1 至 8
+bag_slots: 30 # 每个背包格数，1 至 256
+bag_weight_g: 64000 # 每个背包最大重量，克
 player_gold: 20 # 玩家初始金币，整数
 merchant_gold: 1000 # 商店初始金币，整数
 merchant_berries: 20 # 商店初始浆果数量

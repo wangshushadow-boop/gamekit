@@ -26,6 +26,16 @@ int main(int argc,char** argv){
     Game stocked_restored(root,42);CHECK(stocked_restored.restore_split(stocked.capture_player(),stocked.capture_planet(0)));
     CHECK(stocked_restored.home_state().wood==20&&stocked_restored.shop().tool_owned==1);
     CHECK(stocked_restored.player_inventory().items.size()==18);
+    // 任意物品可在三个独立背包中选择格号，读档保留名称及位置。
+    auto pack=stocked_restored.player_inventory();
+    CHECK(pack.state.bag_count==3&&pack.state.bag_slots==30);
+    for(const auto& row:pack.items)if(std::string_view(row.definition_id)=="nautilus_wood")
+        CHECK(stocked_restored.move_item(row.id,2,19)==0);
+    CHECK(stocked_restored.rename_bag(2,"材料")==0);
+    Game layout_restored(root,42);CHECK(layout_restored.restore_split(stocked_restored.capture_player(),stocked_restored.capture_planet(0)));
+    CHECK(std::string_view(layout_restored.player_inventory().state.bag_names[2])=="材料");
+    for(const auto& row:layout_restored.player_inventory().items)if(std::string_view(row.definition_id)=="nautilus_wood")
+        CHECK(row.bag_index==2&&row.slot_index==19&&row.quantity==20);
     const auto defense=stocked_restored.player_attributes().defense;
     CHECK(defense>0&&stocked_restored.unequip_slot(NAUTILUS_SLOT_HEAD)==0);
     CHECK(stocked_restored.player_attributes().defense<defense);
@@ -169,7 +179,7 @@ int main(int argc,char** argv){
         }
     }
     // 从真实存档恢复到兔子旁，检查喂食使用 Inventory。
-    Game feeding(root,42);auto food=feeding.capture_player();food.berries=1;
+    Game feeding(root,42);auto food=feeding.capture_player();food.stacks.push_back({"nautilus_berry",1,0,0});
     auto rabbit=feeding.snapshot().actors[1];food.p=rabbit.p;food.f=rabbit.f;
     CHECK(feeding.restore_split(food,feeding.capture_planet(0)));
     CHECK(feeding.submit_input(0,0,0,NAUTILUS_INTERACT)==0);feeding.update(20);
