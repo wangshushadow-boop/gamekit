@@ -44,3 +44,5 @@ foreach(file bindings.mjs settings.mjs)
 endforeach()
 
 configure_file("${GAMEKIT_ROOT}/adapters/threejs/common/spatial/segment-query.mjs" "${GAMEKIT_WEB_SITE_DIR}/common/spatial/segment-query.mjs" COPYONLY)
+
+configure_file("${NAUTILUS_DIR}/config/gear_visual.yaml" "${GAMEKIT_WEB_SITE_DIR}/nautilus/config/gear_visual.yaml" COPYONLY)

@@ -27,6 +27,7 @@ add_custom_target(nautilus_godot_project ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/project" "${project_dir}"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/adapters/godot/common/input" "${project_dir}/input"
     COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/games/nautilus/config/input.yaml" "${project_dir}/input/defaults.yaml"
+    COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/games/nautilus/config/gear_visual.yaml" "${project_dir}/gear_visual.yaml"
     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:nautilus_godot>" "${project_dir}/bin/"
     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:nautilus_api>" "${project_dir}/bin/"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/games/nautilus/templates" "${project_dir}/data/templates"

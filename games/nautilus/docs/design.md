@@ -45,3 +45,7 @@ player_view.cpp 组合 CharacterManager、InventoryManager、EquipmentManager、
 ## 新家园试玩物资及原住生物
 
 world.yaml 的 starter_* 配置只在用户创建新宇宙时发放，普通工具保持主手装备、钢制工具在工具袋；两种工具均可切换，不复制装备实例。原存档及旅行不发放。wild_rabbits/wild_beasts 控制额外生物数量，默认共 3 兔、7 壳角兽。额外生物使用各自 Seed 出生点，避开水域、硬障碍和其他出生点；复用已有角色、战斗、逃跑、归巢和复活流程。仅原始绒耳兔支持既有喂养/跟随，其他兔子为野生生物。原住生物当前为中立/反击，不新增驯化或新物种。未找到合法位置时少量刷新而非重叠生成。
+
+## 完整装备首版
+
+使用现有 EquipmentManager 的七槽原子穿脱/换装接口；背包实例 ID 通过游戏 C API 同步提交。新建家园默认主手普通工具、副手木盾、皮盔、铁甲、护腿、皮靴、旅人戒指，背包另有钢制工具、铁剑、战斧、猎弓、皮甲。物品与属性配置由 templates/inventory、templates/equipment 提供；装备袋容量由 world.yaml 控制。主手为空不攻击；普通工具、钢制工具和战斧可采集，剑近战，猎弓用配置化 10 米直接命中规则（无箭矢、弹道、弹药）。防御与体力修正由 Character 计算。装备快照最后 32 位为 equipment_mask；存档 schema_version=2，使用 gear_owned/gear_equipped 保存定义集合，校验槽位冲突，旧格式不迁移。客户端读取 games/nautilus/config/gear_visual.yaml 的程序化占位表现，手持物绑定骨骼，防具为非蒙皮部件；正式 GLB 装备资源与动画另行验证。点击背包装备、点击角色槽位卸下。

@@ -44,7 +44,7 @@ func run() -> void:
 	if not check(scene.view.resources.size()==scene.game.snapshot().resources.size(),"资源表现"): return
 	var starter:Dictionary=scene.game.snapshot()
 	if not check(starter.berries==10 and starter.seeds==10 and starter.wood==20 and starter.stone==20 and starter.benches==2 and starter.cabins==2,"新家园初始物资"):return
-	if not check(scene.game.inventory().items.size()==8,"全套初始物品"):return
+	if not check(scene.game.inventory().items.size()==18,"全套初始物品"):return
 	if not check(scene.view.art.entries.size()==19 and scene.view.actors[0].has_meta("clips") and scene.view.actors[0].has_meta("axe_head"),"模型、骨骼、持具"): return
 	if not check(scene.view.star_nodes.size()==game.planets().size()-1,"宇宙星图"):return
 	scene.view.overview()
@@ -56,6 +56,18 @@ func run() -> void:
 	for row in scene.view.art.entries.values():
 		if not check(ResourceLoader.exists("res://art/"+str(row.file),"PackedScene"),"缺少导入模型 "+str(row.file)):return
 	# 键位草稿、冲突、持久化与恢复默认独立于世界存档。
+	# 检查七槽真实穿戴、卸下、再次穿戴与属性变化。
+	var initial_pack:Dictionary=scene.game.inventory()
+	var occupied:=0
+	for item in initial_pack.items:
+		if item.slot>=0:occupied+=1
+	if not check(occupied==7 and scene.game.snapshot().attributes.defense>0,"七槽默认穿戴"):return
+	var defense:float=scene.game.snapshot().attributes.defense
+	if not check(scene.game.unequip_slot(2)==0 and scene.game.snapshot().attributes.defense<defense,"卸下头盔"):return
+	for item in scene.game.inventory().items:
+		if item.definition=="nautilus_helmet":
+			if not check(scene.game.equip_item(item.id)==0,"重新穿戴头盔"):return
+	if not check(scene.game.snapshot().attributes.defense==defense,"防御恢复"):return
 	var bindings=scene.bindings
 	if not check(bindings.action_for("KeyW")=="walk_forward" and bindings.assign(bindings.current,"inventory",0,"KeyW").is_empty(),"默认与冲突检测"):return
 	if not check(bindings.assign(bindings.current,"inventory",0,"Tab").inventory==["Tab","KeyB"],"同动作备用键互换"):return

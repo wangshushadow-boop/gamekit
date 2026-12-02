@@ -145,6 +145,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>!document.pointerLockElement&&!document.querySelector('#inventory-panel').hidden);
         assert.equal(await page.locator('#equipment-preview').getAttribute('data-rendered'),'true');
         assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_tool');
+        assert.equal(await page.locator('.equipment-slot.equipped').count(),7);
         assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_tool"]').count(),0);
         await page.keyboard.press('b');
         assert.equal(await page.locator('#inventory-panel').isVisible(),false);
@@ -210,7 +211,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>document.querySelector('[data-stat="attack"]').textContent==='5');
         await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').click();
         await page.waitForFunction(()=>document.querySelector('[data-stat="attack"]').textContent==='9');
-        await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('tool_equipped: 1'));
+        await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('gear_equipped: 2018'));
         await page.keyboard.press('b');
         // 读取真实存档，向出生点后方空地转身，避免时间敏感的自动转向测试。
         // 用真实 C++ 输入转身，测试存档往返，不直接伪造业务数据。

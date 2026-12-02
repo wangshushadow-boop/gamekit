@@ -47,7 +47,7 @@ int main(int argc,char** argv){
     nautilus_player_inventory_state inventory;
     nautilus_player_item rows[80];
     CHECK(nautilus_get_player_inventory(ctx,&inventory,NULL,0)==0);
-    CHECK(inventory.gold==20&&inventory.bag_slots==64&&inventory.tool_slots==2&&inventory.item_count==1);
+    CHECK(inventory.gold==20&&inventory.bag_slots==64&&inventory.tool_slots==16&&inventory.item_count==1);
     CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0);
     CHECK(rows[0].slot==NAUTILUS_SLOT_MAIN_HAND&&strcmp(rows[0].definition_id,"nautilus_tool")==0&&rows[0].quantity==1);
     const uint64_t basic_tool=rows[0].id;

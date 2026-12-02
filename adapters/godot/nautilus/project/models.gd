@@ -3,8 +3,15 @@ extends RefCounted
 var entries := {}
 var scenes := {}
 var offsets := {}
+var gear_visuals:Array=[]
 
 func _init() -> void:
+	var lines:=PackedStringArray()
+	for line in FileAccess.get_file_as_string("res://gear_visual.yaml").split("\n"):
+		if not line.strip_edges().begins_with("#"):lines.append(line)
+	var gear_data:Variant=JSON.parse_string("\n".join(lines))
+	if gear_data is Array:gear_visuals=gear_data
+	else:push_error("装备表现配置缺失")
 	var raw = JSON.parse_string(FileAccess.get_file_as_string("res://art/catalog.json"))
 	if raw is Dictionary:
 		for row in raw.models:
@@ -58,32 +65,77 @@ func bounds_of(node: Node, parent: Transform3D):
 		if b != null: bounds = b if bounds == null else bounds.merge(b)
 	return bounds
 
+# 手部装备跟随实际挂点；防具为非蒙皮低模部件，优先绑定对应骨骼。
+const GEAR_BONES={"off_hand":["handslotl"],"head":["head"],"chest":["chest","spine2","spine"],"leg_l":["upperlegl","thighl"],"leg_r":["upperlegr","thighr"],"foot_l":["footl"],"foot_r":["footr"]}
+func find_bone(skeleton:Skeleton3D,names:Array)->int:
+	for i in skeleton.get_bone_count():
+		var name_text:=skeleton.get_bone_name(i).to_lower().replace(".","").replace("_","").replace("-","")
+		if name_text in names:return i
+	return -1
+
+func attachment(skeleton:Skeleton3D,index:int)->BoneAttachment3D:
+	var node:=BoneAttachment3D.new()
+	skeleton.add_child(node)
+	node.bone_idx=index
+	return node
+
 func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
-	var rigs := model.find_children("*","Skeleton3D",true,false)
-	if rigs.is_empty(): return
-	var skeleton: Skeleton3D = rigs[0]
-	var slot := int(skeleton.find_bone(rig.main_hand))
-	if slot < 0: return
-	var hand := BoneAttachment3D.new()
-	skeleton.add_child(hand)
-	hand.bone_idx = slot
-	var tool := Node3D.new()
+	var rigs:=model.find_children("*","Skeleton3D",true,false)
+	if rigs.is_empty():return
+	var skeleton:Skeleton3D=rigs[0]
+	var slot:=int(skeleton.find_bone(rig.main_hand))
+	if slot<0:return
+	var hand:=attachment(skeleton,slot)
+	var tool:=Node3D.new()
 	hand.add_child(tool)
-	# 资源绑定以米配置；消除导入模型缩放对手持工具尺寸的影响。
-	tool.scale = Vector3.ONE / model.scale.y
-	tool.position = Vector3(rig.grip_offset_m[0],rig.grip_offset_m[1],rig.grip_offset_m[2])/model.scale.y
-	tool.rotation = Vector3(rig.grip_rotation_rad[0],rig.grip_rotation_rad[1],rig.grip_rotation_rad[2])
-	for part in [[Vector3(.065,.53,.065),Vector3.ZERO,Color.SADDLE_BROWN],[Vector3(.22,.15,.08),Vector3(.085,.205,0),Color.SLATE_GRAY]]:
-		var piece := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = part[0]
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = part[2]
-		box.material = mat
-		piece.mesh = box
-		piece.position = part[1]
-		tool.add_child(piece)
-		if part[1]!=Vector3.ZERO: holder.set_meta("axe_head",mat)
+	tool.scale=Vector3.ONE/model.scale.y
+	tool.position=Vector3(rig.grip_offset_m[0],rig.grip_offset_m[1],rig.grip_offset_m[2])/model.scale.y
+	tool.rotation=Vector3(rig.grip_rotation_rad[0],rig.grip_rotation_rad[1],rig.grip_rotation_rad[2])
+	var pieces:Array=[]
+	# 从骨架局部到 holder 的变换，兼容实例尚未加入场景树。
+	var skeleton_to_holder:=Transform3D.IDENTITY
+	var current:Node=skeleton
+	while current!=holder:
+		if current is Node3D:skeleton_to_holder=current.transform*skeleton_to_holder
+		current=current.get_parent()
+	for row in gear_visuals:
+		var group:=Node3D.new()
+		var anchor_name:String=row.anchor
+		if anchor_name=="main_hand":
+			tool.add_child(group)
+		else:
+			var index:=find_bone(skeleton,GEAR_BONES.get(anchor_name,[]))
+			if index>=0:
+				var socket:=attachment(skeleton,index)
+				socket.add_child(group)
+				if anchor_name=="off_hand":
+					group.scale=Vector3.ONE/model.scale.y
+				else:
+					group.transform=(skeleton_to_holder*skeleton.get_bone_global_pose(index)).affine_inverse()
+			else:
+				holder.add_child(group)
+				if anchor_name=="off_hand":group.position=Vector3(.55,.82,0)
+		for part in row.parts:
+			var mesh:=BoxMesh.new()
+			mesh.size=Vector3(part.size_m[0],part.size_m[1],part.size_m[2])
+			var mat:=StandardMaterial3D.new()
+			mat.albedo_color=Color(part.color)
+			mesh.material=mat
+			var node:=MeshInstance3D.new()
+			node.mesh=mesh
+			group.add_child(node)
+			node.position=Vector3(part.position_m[0],part.position_m[1],part.position_m[2])
+			node.rotation.z=part.rotation_z_rad
+			if int(row.gear)==0 and node.position!=Vector3.ZERO:holder.set_meta("axe_head",mat)
+		pieces.append([int(row.gear),group])
+	holder.set_meta("gear_parts",pieces)
+	set_equipment(holder,1)
+
+static func set_equipment(holder:Node3D,mask:int)->void:
+	if holder.get_meta("gear_mask",-1)==mask:return
+	holder.set_meta("gear_mask",mask)
+	for part in holder.get_meta("gear_parts",[]):
+		part[1].visible=bool(mask&(1<<part[0]))
 
 func animate(model: Node3D, names: Array, loop: bool) -> void:
 	if not model.has_meta("clips"): return

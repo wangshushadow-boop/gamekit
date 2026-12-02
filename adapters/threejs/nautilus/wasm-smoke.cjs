@@ -11,11 +11,19 @@ const NautilusClient=require('./nautilus-client.js');
         assert.equal(s.estate.benches,2);assert.equal(s.estate.cabins,2);
         assert.equal(s.animals.filter(x=>x.kind==='rabbit').length,3);
         assert.equal(s.animals.filter(x=>x.kind==='beast').length,7);
-        assert.equal(starter.inventory().items.length,8);
+        assert.equal(starter.inventory().items.length,18);
         for(const [action,attack] of [[9,9],[17,5]]){starter.input(0,0,0,action);starter.update(20);assert.equal(starter.attributes().attack,attack);}
+        assert.equal(starter.inventory().items.filter(x=>x.slot>=0).length,7);
+        const defense=starter.attributes().defense;
+        starter.unequipSlot(2);assert.ok(starter.attributes().defense<defense);
+        starter.equipItem(starter.inventory().items.find(x=>x.definition_id==='nautilus_helmet').id);
+        assert.equal(starter.attributes().defense,defense);
+        const sword=starter.inventory().items.find(x=>x.definition_id==='nautilus_sword');
+        starter.equipItem(sword.id);assert.equal(starter.attributes().attack,8);
+        assert.equal(starter.inventory().items.find(x=>x.slot===0).id,sword.id);
         const before=starter.saveUniverse();starter.restoreUniverse(before);assert.equal(starter.snapshot().estate.wood,20);
         const target=starter.planets().find(p=>p.status===0);starter.travel(target.id);assert.equal(starter.snapshot().berries,10);
-        assert.equal(starter.snapshot().estate.wood,20);assert.equal(starter.inventory().items.length,8);
+        assert.equal(starter.snapshot().estate.wood,20);assert.equal(starter.inventory().items.length,18);
     }finally{starter.dispose();}
     const game=new NautilusClient(wasm,42);
     try{
@@ -34,7 +42,7 @@ const NautilusClient=require('./nautilus-client.js');
         assert.equal(game.attributes().health,30);assert.equal(game.attributes().attack,5);assert.equal(game.attributes().stamina,100);
         assert.equal(game.attributes().defense,0);assert.ok(Math.abs(game.attributes().movement_speed_mps-2.1)<1e-5);
         const initialPack=game.inventory();
-        assert.equal(initialPack.gold,20n);assert.equal(initialPack.bag_slots,64);assert.equal(initialPack.tool_slots,2);
+        assert.equal(initialPack.gold,20n);assert.equal(initialPack.bag_slots,64);assert.equal(initialPack.tool_slots,16);
         assert.equal(initialPack.items.length,1);assert.equal(initialPack.items[0].slot,0);
         assert.equal(initialPack.items[0].definition_id,'nautilus_tool');assert.equal(initialPack.items[0].name,'工具');
         const actions=new NautilusClient(wasm,42,8n,9n);

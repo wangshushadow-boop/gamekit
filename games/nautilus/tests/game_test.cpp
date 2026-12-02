@@ -25,6 +25,22 @@ int main(int argc,char** argv){
     CHECK(stocked.submit_input(0,0,0,NAUTILUS_EQUIP_BASIC_TOOL)==0);stocked.update(20);CHECK(stocked.snapshot().actors[0].attack==5);
     Game stocked_restored(root,42);CHECK(stocked_restored.restore_split(stocked.capture_player(),stocked.capture_planet(0)));
     CHECK(stocked_restored.home_state().wood==20&&stocked_restored.shop().tool_owned==1);
+    CHECK(stocked_restored.player_inventory().items.size()==18);
+    const auto defense=stocked_restored.player_attributes().defense;
+    CHECK(defense>0&&stocked_restored.unequip_slot(NAUTILUS_SLOT_HEAD)==0);
+    CHECK(stocked_restored.player_attributes().defense<defense);
+    const auto items=stocked_restored.player_inventory().items;
+    for(const auto& row:items)if(std::string_view(row.definition_id)=="nautilus_helmet")
+        CHECK(stocked_restored.equip_item(row.id)==0);
+    CHECK(stocked_restored.player_attributes().defense==defense);
+    for(const auto& row:stocked_restored.player_inventory().items)if(std::string_view(row.definition_id)=="nautilus_sword")
+        CHECK(stocked_restored.equip_item(row.id)==0);
+    CHECK(stocked_restored.player_attributes().attack==8);
+    CHECK(stocked_restored.unequip_slot(NAUTILUS_SLOT_MAIN_HAND)==0&&stocked_restored.player_attributes().attack==0);
+    CHECK(stocked_restored.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==0);
+    stocked_restored.update(20);CHECK(stocked_restored.snapshot().swing==0);
+    Game gear_saved(root,42);CHECK(gear_saved.restore_split(stocked_restored.capture_player(),stocked_restored.capture_planet(0)));
+    CHECK(gear_saved.snapshot().equipment_mask==stocked_restored.snapshot().equipment_mask);
     CHECK(game.submit_input(2,0,0,0)==NAUTILUS_INVALID_ARGUMENT);
     CHECK(game.update(10)==0&&game.update(100)==5&&game.update(90)==5);
     CHECK(game.snapshot().tick==10);
