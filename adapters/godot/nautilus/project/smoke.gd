@@ -27,6 +27,13 @@ func run() -> void:
 	if not check(game.submit(1,0,0,0)==0 and game.advance(100)==5,"模拟固定步"): return
 	var after: Dictionary = game.snapshot()
 	if not check(after.tick==state.tick+5 and after.actors[0].p.distance_to(state.actors[0].p)>0.001,"真实移动"): return
+	if not check(game.submit(0,0,0,18)==0 and game.advance(20)==1,"根运动动作命令"):return
+	var dodging:Dictionary=game.snapshot()
+	if not check(dodging.stance==4 and dodging.dodge_phase>0 and dodging.dodge_phase<1,"根运动阶段"):return
+	game.advance(200)
+	game.advance(200)
+	after=game.snapshot()
+	if not check(after.stance==0 and after.dodge_phase==0,"根运动完成"):return
 	var data: PackedByteArray = game.save_data()
 	if not check(not data.is_empty(),"生成存档"): return
 	game.advance(100)
@@ -55,6 +62,13 @@ func run() -> void:
 	if not check(starter.berries==10 and starter.seeds==10 and starter.wood==20 and starter.stone==20 and starter.benches==2 and starter.cabins==2,"新家园初始物资"):return
 	if not check(scene.game.inventory().items.size()==18,"全套初始物品"):return
 	if not check(scene.view.art.entries.size()==19 and scene.view.actors[0].has_meta("clips") and scene.view.actors[0].has_meta("axe_head"),"模型、骨骼、持具"): return
+	var animation_player:AnimationPlayer=scene.view.actors[0].get_meta("clips")
+	for wanted in ["dodge_forward","crouching","chopping"]:
+		var found:=false
+		for clip in animation_player.get_animation_list():
+			if String(clip).get_file().to_lower()==wanted:
+				found=true
+		if not check(found,"KayKit 独立动画 "+wanted):return
 	if not check(scene.view.star_nodes.size()==game.planets().size()-1,"宇宙星图"):return
 	scene.view.overview()
 	scene.view.draw_state(scene.game.snapshot(),1)
