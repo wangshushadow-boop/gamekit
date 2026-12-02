@@ -33,7 +33,7 @@ async function start(){
     if(!game){
         const {seed,style}=await choosePlanet();
         const planetId=BigInt(crypto.getRandomValues(new Uint32Array(1))[0])+2n;
-        game=new NautilusClient(wasm,seed,1n,planetId,style);
+        game=new NautilusClient(wasm,seed,1n,planetId,style,true);
     }
     let state=game.snapshot();
     let art=null;
@@ -56,7 +56,7 @@ async function start(){
     },text=>{warning=text;document.querySelector('#star-info').textContent=text;});
     const held=new Set(),heldKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift','control','g']);
     const actions={e:'interact',r:'plant',' ':'jump'};
-    const codes={interact:1,plant:2,primaryAction:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,
+    const codes={interact:1,plant:2,primaryAction:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,equipBasicTool:17,
         gatherWood:10,gatherStone:11,craftBench:12,craftCabin:13,placeBench:14,placeCabin:15,removeBuilding:16};
     let dirty=false,walk=0,mouse=null;
     function clearInput(){held.clear();walk=0;game.pause();}
@@ -75,7 +75,7 @@ async function start(){
         try{input(codes[action]);dirty=true;}catch(e){warning=e.message;}
     }
     for(const button of hud.querySelectorAll('[data-action]'))button.onclick=()=>act(button.dataset.action);
-    const character=bindCharacterPanel({art,game,equip:()=>act('equipTool')});
+    const character=bindCharacterPanel({art,game,equip:definition=>act(definition==='nautilus_steel_tool'?'equipTool':'equipBasicTool')});
     character.updateAttributes();stats.hidden=false;hud.dataset.ready='true';
     function showStar(id){
         mouse?.release();clearInput();layout.close();starMap.open(id);

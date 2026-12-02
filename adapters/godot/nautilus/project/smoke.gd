@@ -20,7 +20,7 @@ func run() -> void:
 	var game = NautilusBridge.new()
 	if not check(game.start(preload("res://main.gd").data_root(),42,1)==0,"初始化失败"): return
 	var state: Dictionary = game.snapshot()
-	if not check(state.actors.size()==4 and state.attributes.health>0,"角色快照"): return
+	if not check(state.actors.size()==11 and state.attributes.health>0,"角色快照"): return
 	if not check(game.terrain().heights.size()==129*65 and game.scenery().size()>100,"地形及障碍目录"): return
 	if not check(game.inventory().items.size()>0 and game.planets().size()>0,"背包和星球目录"): return
 	if not check(game.submit(1,0,0,0)==0 and game.advance(100)==5,"模拟固定步"): return
@@ -38,8 +38,11 @@ func run() -> void:
 	if not check(scene.hud.intro.visible and not scene.hud.intro.continue_button.visible and scene.hud.intro.cards.size()==4,"首次家园选择"):return
 	scene.hud.intro.seed_box.value=42
 	scene.hud.intro.cards[0].pressed.emit()
-	if not check(scene.ready_to_play and scene.view.actors.size()==4,"场景初始化"): return
+	if not check(scene.ready_to_play and scene.view.actors.size()==11,"场景初始化"): return
 	if not check(scene.view.resources.size()==scene.game.snapshot().resources.size(),"资源表现"): return
+	var starter:Dictionary=scene.game.snapshot()
+	if not check(starter.berries==10 and starter.seeds==10 and starter.wood==20 and starter.stone==20 and starter.benches==2 and starter.cabins==2,"新家园初始物资"):return
+	if not check(scene.game.inventory().items.size()==8,"全套初始物品"):return
 	if not check(scene.view.art.entries.size()==19 and scene.view.actors[0].has_meta("clips") and scene.view.actors[0].has_meta("axe_head"),"模型、骨骼、持具"): return
 	if not check(scene.view.star_nodes.size()==game.planets().size()-1,"宇宙星图"):return
 	scene.view.overview()
@@ -55,7 +58,11 @@ func run() -> void:
 		scene.game.submit(0,0,0,action)
 		scene.game.advance(20)
 	var equipped:Dictionary=scene.game.snapshot()
-	if not check(equipped.shop.gold==6 and equipped.seeds==1 and equipped.attributes.attack==9,"交易和装备"):return
+	if not check(equipped.shop.gold==21 and equipped.seeds==11 and equipped.attributes.attack==9,"交易和装备"):return
+	for action in [17,9]:
+		scene.game.submit(0,0,0,action)
+		scene.game.advance(20)
+		if not check(scene.game.snapshot().attributes.attack==(5 if action==17 else 9),"主手双向切换"):return
 	if not check(scene.save_game(),"写入桌面存档"):return
 	scene.set_physics_process(false)
 	var next=load("res://main.tscn").instantiate()
@@ -69,7 +76,7 @@ func run() -> void:
 	await process_frame
 	if not check(not next.hud.intro.replace_dialog.visible and FileAccess.get_file_as_bytes(temp_save)==previous_save and not next.ready_to_play,"取消创建保留进度"):return
 	next.hud.intro.continue_button.pressed.emit()
-	if not check(next.ready_to_play and next.game.snapshot().shop.gold==6 and next.game.snapshot().equipped,"重启读取家园"):return
+	if not check(next.ready_to_play and next.game.snapshot().shop.gold==21 and next.game.snapshot().equipped,"重启读取家园"):return
 	# 用真实按键事件验证解锁鼠标、关菜单、远景下的移动。
 	if root.has_focus():
 		next.view.distance=100

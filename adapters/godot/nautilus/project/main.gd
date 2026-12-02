@@ -49,7 +49,7 @@ func continue_game()->void:
 		hud.intro.title.text="存档读取失败，请检查存档或创建新家园。"
 
 func new_home(seed:int,style:int)->void:
-	var result:int=game.start(data_root(),seed,style,int(seed)+2)
+	var result:int=game.start(data_root(),seed,style,int(seed)+2,true)
 	if result!=0:
 		hud.notice("创建星球失败：%s" % result)
 		return

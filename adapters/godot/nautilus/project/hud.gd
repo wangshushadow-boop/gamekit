@@ -93,7 +93,7 @@ func _ready()->void:
 	tabs.tabs_visible=false
 	bag.name="背包"
 	tabs.add_child(bag)
-	bag.equip_requested.connect(func():action_requested.emit(9))
+	bag.equip_requested.connect(func(action):action_requested.emit(action))
 	for name_text in ["家园","商店","星图"]:
 		var tab:=VBoxContainer.new()
 		tab.name=name_text
