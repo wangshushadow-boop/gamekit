@@ -1,3 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path d="M8 15V10q0-3 2.5-3 1.8 0 2.5 1.4V7q0-3 2.6-3 2.2 0 2.5 2.7 2.7-2.6 4.5.6 3.8-1 4.4 2.6v9q0 9-9 9h-3q-5 0-8-5l-3-5q-1.4-3 .6-4.1Q6 13 8 15Z" fill="#182f24" opacity=".24" transform="translate(1 1)"/><path d="M8 15V10q0-3 2.5-3 1.8 0 2.5 1.4V7q0-3 2.6-3 2.2 0 2.5 2.7 2.7-2.6 4.5.6 3.8-1 4.4 2.6v9q0 9-9 9h-3q-5 0-8-5l-3-5q-1.4-3 .6-4.1Q6 13 8 15Z" fill="#e9cc91" stroke="#263f2f" stroke-width="1.8" stroke-linejoin="round"/><path d="M13 9v5m5-7v7m5-5v5M9 18q4-4 10-2" stroke="#a77c45" stroke-width="1.2" fill="none" stroke-linecap="round"/><path d="M11 24h14l-2 4H15Z" fill="#75a06c"/>
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#f8cf82"/><stop offset=".48" stop-color="#a96128"/><stop offset="1" stop-color="#58260f"/></linearGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2=".75" y2="1"><stop stop-color="#61d8d8"/><stop offset=".45" stop-color="#058c96"/><stop offset="1" stop-color="#004b58"/></linearGradient>
+  </defs>
+  <path d="M8 15 V10 Q8 7 10.5 7 Q12.3 7 13 8.4 V7 Q13 4 15.6 4 Q17.8 4 18.1 6.7 Q20.8 4.1 22.6 7.3 Q26.4 6.3 27 9.9 V18.9 Q27 27.9 18 27.9 H15 Q10 27.9 7 22.9 L4 17.9 Q2.6 14.9 4.6 13.8 Q6 13 8 15Z" fill="#28170e" opacity=".65" transform="translate(.65 1.05)"/>
+  <path d="M8 15 V10 Q8 7 10.5 7 Q12.3 7 13 8.4 V7 Q13 4 15.6 4 Q17.8 4 18.1 6.7 Q20.8 4.1 22.6 7.3 Q26.4 6.3 27 9.9 V18.9 Q27 27.9 18 27.9 H15 Q10 27.9 7 22.9 L4 17.9 Q2.6 14.9 4.6 13.8 Q6 13 8 15Z" fill="url(#wood)" stroke="#482614" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="M10.6 9.8 V13 M15.6 6.8 V12.3 M20.2 8 V12.7 M24.5 9.8 V13 M12 25.7 Q19 28 23.7 24.3" fill="none" stroke="#6f3919" stroke-opacity=".72" stroke-width=".65" stroke-linecap="round"/>
+  <path d="M10 16 Q13 14 16.3 15 Q19.7 16 23.4 14.7 Q24.4 15 24.3 17.2 L24 20 Q23 25.1 18 25.1 H15.5 Q11.5 25.1 9.5 21.5 L7 17.8 Q6.5 16.2 8 16.8 L9 18Z" fill="url(#gem)" stroke="#69401d" stroke-width="1.45" stroke-linejoin="round"/>
+  <path d="M10 16 Q13 14 16.3 15 Q19.7 16 23.4 14.7 Q24.4 15 24.3 17.2 L24 20 Q23 25.1 18 25.1 H15.5 Q11.5 25.1 9.5 21.5 L7 17.8 Q6.5 16.2 8 16.8 L9 18Z" fill="none" stroke="#f6cb76" stroke-opacity=".75" stroke-width=".45"/>
+  <path d="M11.3 18 Q15 16.3 18.6 17.7 Q15.4 18.6 14.3 22.5 Q12 21.8 11.3 18Z" fill="#00f1b8" opacity=".38"/>
+  <path d="M10.3 17.4 Q15.1 15.3 21.6 16.6" fill="none" stroke="#e8ffff" stroke-opacity=".9" stroke-width="1.15" stroke-linecap="round"/>
 </svg>
