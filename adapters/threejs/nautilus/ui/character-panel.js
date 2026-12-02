@@ -49,12 +49,12 @@ export function bindCharacterPanel({art,game,equip}){
         const scroll=grid.scrollTop;
         grid.replaceChildren();
         for(const item of rows){
-            const canEquip=item.definition_id==='nautilus_steel_tool'&&item.slot===-2;
+            const canEquip=['nautilus_tool','nautilus_steel_tool'].includes(item.definition_id)&&item.slot===-2;
             const cell=element(canEquip?'button':'div','item-cell');cell.dataset.itemId=String(item.id);cell.dataset.definitionId=item.definition_id;
             cell.title=item.name+(canEquip?' · 点击装备':'')+' ×'+item.quantity;
             cell.setAttribute('aria-label',cell.title);cell.append(itemIcon(item));
             const count=element('span','item-count');count.textContent='×'+item.quantity;cell.append(count);
-            if(canEquip){cell.type='button';cell.onclick=equip;}
+            if(canEquip){cell.type='button';cell.onclick=()=>equip(item.definition_id);}
             grid.append(cell);
         }
         const total=active==='all'?pack.bag_slots+pack.tool_slots:Math.max(10,Math.ceil(rows.length/5)*5);

@@ -74,3 +74,11 @@ flowchart LR
 依赖方向：最终游戏适配 → 游戏业务 → 通用模块；最终游戏适配也使用通用引擎能力和统一资源库。games/ 不引用 adapters/，common 不引用任何具体游戏。发布路径仍为 build/web/site，原 /nautilus/、/demo.html 等 URL、存档键不变。
 
 资源发布：`scripts/prepare_assets.py` 将游戏表现引用与全局资源目录解析为运行时 catalog.json；按引用校验并复制 GLB，复用旧缓存。构建工具输出手动下载命令但不执行。无需在浏览器解析 YAML，不新增 YAML 解析依赖。
+
+## 公共输入配置
+
+common/input 定义跨引擎物理键协议；games/<game>/config/input.yaml 定义该游戏动作及默认绑定；adapters/<engine>/common/input 负责键鼠映射、配置持久化和通用设置控件。最终游戏适配将动作转换为现有 C API 命令。游戏业务层不读取客户端键位配置。
+
+## 空间查询与导航能力边界
+
+common/include/gamekit/spatial 定义通用几何查询与局部导航契约，不实现物理或寻路；adapters/<engine>/common/spatial 提供引擎几何查询。Nautilus 保留球面权威姿态及局部方向策略，使用注入的同步 C ABI 提供者。无窗口验证使用游戏参考几何，不依赖引擎。首版不是全局路径规划系统，避免为球形世界提前引入平面 NavMesh。

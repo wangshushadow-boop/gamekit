@@ -4,7 +4,7 @@ const SLOT_ICONS=["hand","defense","head","chest","legs","feet","ring"]
 const SLOT_NAMES=["主手","副手","头部","身体","腿部","脚部","戒指"]
 const FILTERS=["全部","防具","材料及种子","食物","武器及工具","其他"]
 const ITEM_ICONS={"berry":"berry","seed":"seed","wood":"wood","stone":"stone","tool":"tool","steel_tool":"steel","bench":"bench","cabin":"cabin"}
-signal equip_requested
+signal equip_requested(action:int)
 var resources:Array[Label]=[]
 var slots:Array[PanelContainer]=[]
 var slot_images:Array[TextureRect]=[]
@@ -134,7 +134,8 @@ func draw_items()->void:
 		cell.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_theme_constant_override("icon_max_width",32)
 		cell.text="×"+str(row.quantity)
-		if row.definition=="nautilus_steel_tool":cell.pressed.connect(equip_requested.emit)
+		if row.slot==-2 and row.definition in ["nautilus_tool","nautilus_steel_tool"]:
+			cell.pressed.connect(equip_requested.emit.bind(9 if row.definition=="nautilus_steel_tool" else 17))
 		items.add_child(cell)
 	var count:int=inventory.slots+inventory.tool_slots if active_filter==0 else maxi(10,ceili(items.get_child_count()/5.0)*5)
 	var empty:=NautilusTheme.box(Color("#e9ddc8"),10,0)

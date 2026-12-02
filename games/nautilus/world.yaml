@@ -40,3 +40,16 @@ cabin_radius_m: 1.25 # 自建小屋半径
 table_radius_m: 0.55 # 桌子半径
 chair_radius_m: 0.35 # 椅子半径
 ship_radius_m: 1.2 # 飞船停放足迹半径
+
+# 新游戏试玩物资：只在创建家园时发放，旅行或读档不会重复发放。
+starter_berries: 10 # 浆果，个
+starter_seeds: 10 # 种子，个
+starter_wood: 20 # 木材，件
+starter_stone: 20 # 石料，件
+starter_benches: 2 # 木长椅，件
+starter_cabins: 2 # 小屋套件，件
+starter_steel_tool: 1 # 钢制工具，0 或 1；普通工具默认装备主手
+
+# 每颗星球额外的原住生物；保留初始 1 兔、2 壳角兽。总角色数不超过 16。
+wild_rabbits: 2 # 额外野生绒耳兔数量
+wild_beasts: 5 # 额外野生壳角兽数量

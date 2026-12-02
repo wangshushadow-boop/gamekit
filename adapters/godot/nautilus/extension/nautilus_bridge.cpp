@@ -8,6 +8,7 @@
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 #include "nautilus/nautilus_api.h"
+#include "spatial/segment_query.hpp"
 #include <vector>
 
 using namespace godot;
@@ -21,10 +22,11 @@ class NautilusBridge : public RefCounted {
     nautilus_context* ctx = nullptr;
 protected:
     static void _bind_methods() {
-        ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id"), &NautilusBridge::start, DEFVAL(1));
+        ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
         ClassDB::bind_method(D_METHOD("advance","elapsed_ms"), &NautilusBridge::advance);
         ClassDB::bind_method(D_METHOD("pause_input"), &NautilusBridge::pause_input);
+        ClassDB::bind_method(D_METHOD("spatial_smoke"), &NautilusBridge::spatial_smoke);
         ClassDB::bind_method(D_METHOD("snapshot"), &NautilusBridge::snapshot);
         ClassDB::bind_method(D_METHOD("terrain"), &NautilusBridge::terrain);
         ClassDB::bind_method(D_METHOD("scenery"), &NautilusBridge::scenery);
@@ -36,9 +38,10 @@ protected:
     }
 public:
     ~NautilusBridge() override { nautilus_destroy(ctx); }
-    int start(const String& root, int64_t seed, int style, int64_t planet_id) {
+    int start(const String& root, int64_t seed, int style, int64_t planet_id, bool starter_kit) {
         if(ctx || seed<0 || seed>UINT32_MAX || planet_id<1) return NAUTILUS_INVALID_ARGUMENT;
-        return nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,planet_id,style,&ctx);
+        const auto result=nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,planet_id,style,starter_kit?1u:0u,&ctx);
+        return result==NAUTILUS_OK?nautilus_set_spatial_query(ctx,gamekit::godot_adapter::segment_query,nullptr):result;
     }
     int submit(int walk,int steer,int flags,int action) {
         return nautilus_submit_input(ctx,walk,steer,flags,action);
@@ -49,6 +52,13 @@ public:
         return result==NAUTILUS_OK?int(steps):-result;
     }
     int pause_input() { return nautilus_pause(ctx); }
+    // 验证实际引擎几何提供者，不修改游戏状态。
+    bool spatial_smoke() const {
+        const double shape[]={0,0,0,1};
+        const double through[]={-2,0,0,2,0,0},clear[]={-2,2,0,2,2,0},exit[]={0,0,0,2,0,0};
+        const auto q=gamekit::godot_adapter::segment_query;
+        return q(nullptr,through,shape,1,0,0,0)==1&&q(nullptr,clear,shape,1,0,0,0)==0&&q(nullptr,exit,shape,1,0,0,1)==0;
+    }
     Dictionary snapshot() const {
         nautilus_snapshot s{}; nautilus_player_attributes a{}; nautilus_home_state h{};
         nautilus_planet_state p{}; nautilus_universe_state u{}; nautilus_shop_state shop{};
@@ -70,7 +80,8 @@ public:
         market["buy"]=int64_t(shop.berry_buy_price); market["sell"]=int64_t(shop.berry_sell_price);
         market["seed"]=int64_t(shop.seed_price); market["tool"]=int64_t(shop.tool_price);
         d["shop"]=market;
-        for(const auto& x:s.actors) {
+        for(uint32_t i=0;i<s.actor_count;++i) {
+            const auto& x=s.actors[i];
             Dictionary row; row["id"]=int64_t(x.id); row["p"]=vec(x.p); row["f"]=vec(x.f);
             row["kind"]=x.kind; row["mode"]=x.mode; row["hp"]=x.hp; actors.append(row);
         }

@@ -27,6 +27,20 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         assert.equal(await page.locator('#inventory-panel').isVisible(),false);
         assert.equal(await page.locator('[data-stat="health"]').textContent(),'30/30');
         assert.equal(await page.locator('[data-stat="attack"]').textContent(),'5');
+        // 设置 UI 修改真实快捷键，旧键失效、新键生效，恢复后继续原有回归。
+        await page.locator('#input-settings-button').click();
+        await page.locator('#input-settings [data-action="inventory"][data-slot="0"]').click();
+        await page.keyboard.press('j');
+        await page.getByRole('button',{name:'保存应用'}).click();
+        assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nautilus.input')).inventory[0]),'KeyJ');
+        await page.keyboard.press('b');
+        assert.equal(await page.locator('#inventory-panel').isVisible(),false);
+        await page.keyboard.press('j');
+        await page.waitForFunction(()=>!document.querySelector('#inventory-panel').hidden);
+        await page.keyboard.press('j');
+        await page.locator('#input-settings-button').click();
+        await page.getByRole('button',{name:'恢复默认',exact:true}).click();
+        await page.getByRole('button',{name:'保存应用'}).click();
         await checkLayout(page);
         await page.evaluate(async()=>{
             const {PerspectiveCamera,Scene}=await import('../vendor/three.module.js');
@@ -170,8 +184,8 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.keyboard.press('e');
         await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('采到'));
         await page.keyboard.press('b');
-        await page.waitForFunction(()=>document.querySelector('[data-stat="berries"]').textContent==='1');
-        assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_berry"] .item-count').textContent(),'×1');
+        await page.waitForFunction(()=>document.querySelector('[data-stat="berries"]').textContent==='11');
+        assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_berry"] .item-count').textContent(),'×11');
         await page.keyboard.press('t');
         await page.click('#sellBerry');
         await page.waitForFunction(()=>document.querySelector('#shop-info').textContent.includes('金币 23'));
@@ -184,14 +198,18 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('已种下'));
         await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('merchant_seeds: 29'));
         await page.keyboard.press('t');
-        await page.click('#buyTool');
-        await page.waitForFunction(()=>document.querySelector('#shop-info').textContent.includes('金币 6'));
+        assert.equal(await page.locator('#buyTool').isDisabled(),true);
+        await page.waitForFunction(()=>document.querySelector('#shop-info').textContent.includes('金币 21'));
         await page.keyboard.press('b');
         await page.locator('#item-filters [data-filter="weapon"]').click();
         await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').click();
         await page.waitForFunction(()=>document.querySelector('[data-stat="attack"]').textContent==='9'&&document.querySelector('[data-position="main_hand"]').dataset.definitionId==='nautilus_steel_tool');
         assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').count(),0);
         assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_tool"]').count(),1);
+        await page.locator('#item-grid [data-definition-id="nautilus_tool"]').click();
+        await page.waitForFunction(()=>document.querySelector('[data-stat="attack"]').textContent==='5');
+        await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').click();
+        await page.waitForFunction(()=>document.querySelector('[data-stat="attack"]').textContent==='9');
         await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('tool_equipped: 1'));
         await page.keyboard.press('b');
         // 读取真实存档，向出生点后方空地转身，避免时间敏感的自动转向测试。
@@ -212,15 +230,15 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await load();assert.equal(client.snapshot().bush_count,2);
         assert.equal(await page.locator('[data-stat="attack"]').textContent(),'9');
         await page.keyboard.press('b');
-        assert.equal(await page.locator('[data-stat="gold"]').textContent(),'6');
+        assert.equal(await page.locator('[data-stat="gold"]').textContent(),'21');
         assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_steel_tool');
         await page.keyboard.press('h');
         await page.click('#gatherWood');
-        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('木材 1'));
+        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('木材 21'));
         await page.click('#gatherStone');
-        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('石料 1'));
+        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('石料 21'));
         await page.click('#craftBench');
-        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('长椅 1'));
+        await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('长椅 3'));
         await page.click('#placeBench');
         await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('已摆放 1'));
         await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('next_building_id: 2'));
@@ -255,7 +273,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.click('#star-visit');
         await page.waitForFunction(()=>document.querySelector('#hud').dataset.style==='2'&&document.querySelector('#hud').dataset.owned==='false');
         await page.keyboard.press('b');
-        assert.equal(await page.locator('[data-stat="gold"]').textContent(),'6');
+        assert.equal(await page.locator('[data-stat="gold"]').textContent(),'21');
         await page.keyboard.press('b');
         await page.keyboard.press('m');
         await page.locator('[data-planet-id="'+target.id+'"]').click();

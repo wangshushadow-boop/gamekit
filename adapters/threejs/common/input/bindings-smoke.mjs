@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {InputBindings,parse,validate,assign,keyboardToken} from './bindings.mjs';
+const definitions=parse(fs.readFileSync(new URL('../../../../games/nautilus/config/input.yaml',import.meta.url),'utf8'));
+const storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+let b=new InputBindings(definitions,'test');
+assert.equal(b.action('KeyW'),'walk_forward');assert.equal(keyboardToken('ControlLeft'),'Ctrl');
+assert.deepEqual(assign(b.current,'inventory',0,'Tab').inventory,['Tab','KeyB']);
+assert.deepEqual(assign(b.current,'inventory',0,'KeyB').inventory,['KeyB','Tab']);
+assert.equal(assign(b.current,'inventory',0,'KeyW'),null);
+const draft=assign(b.current,'inventory',0,'KeyW',true);assert.equal(draft.walk_forward.includes('KeyW'),false);
+b.save(draft);assert.equal(b.down('KeyW','KeyW'),'inventory');b.up('KeyW');assert.equal(b.pressed('inventory'),false);
+b=new InputBindings(definitions,'test');assert.equal(b.action('KeyW'),'inventory');
+assert.throws(()=>validate({...draft,inventory:['Escape']},b.defaults));
+b.save(b.defaults);assert.equal(b.action('KeyW'),'walk_forward');
+console.log('Shared input bindings OK');

@@ -14,6 +14,7 @@ endif()
 add_subdirectory("${GAMEKIT_GODOT_CPP_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/godot-cpp" EXCLUDE_FROM_ALL)
 add_library(nautilus_godot SHARED extension/nautilus_bridge.cpp)
 target_link_libraries(nautilus_godot PRIVATE godot::cpp nautilus_api)
+target_include_directories(nautilus_godot PRIVATE "${GAMEKIT_ROOT}/adapters/godot/common")
 set_target_properties(nautilus_godot PROPERTIES
     BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
 # 只向构建目录复制 Godot 工程、原生库和现有业务模板，不污染源代码。
@@ -24,6 +25,8 @@ set(GAMEKIT_GODOT_ART_TOOLS "${GAMEKIT_ROOT}/build/deps/godot-art" CACHE PATH "L
 add_custom_target(nautilus_godot_project ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${project_dir}/bin"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/project" "${project_dir}"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/adapters/godot/common/input" "${project_dir}/input"
+    COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/games/nautilus/config/input.yaml" "${project_dir}/input/defaults.yaml"
     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:nautilus_godot>" "${project_dir}/bin/"
     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:nautilus_api>" "${project_dir}/bin/"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/games/nautilus/templates" "${project_dir}/data/templates"

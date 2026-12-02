@@ -7,11 +7,12 @@
 struct nautilus_context {
     std::filesystem::path root;
     std::unique_ptr<nautilus::Universe> universe;
+    gamekit::spatial::SpatialQuery spatial{};
     nautilus::Game* active() noexcept{return &universe->game();}
     const nautilus::Game* active()const noexcept{return &universe->game();}
 };
 static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && offsetof(nautilus_actor,kind)==68);
-static_assert(sizeof(nautilus_snapshot)==432 && offsetof(nautilus_snapshot,radius)==368 && offsetof(nautilus_snapshot,tick)==400 && offsetof(nautilus_snapshot,bush_count)==428);
+static_assert(sizeof(nautilus_snapshot)==1400 && offsetof(nautilus_snapshot,radius)==1328 && offsetof(nautilus_snapshot,tick)==1360 && offsetof(nautilus_snapshot,bush_count)==1388 && offsetof(nautilus_snapshot,actor_count)==1392);
 static_assert(sizeof(nautilus_shop_state)==80);
 static_assert(sizeof(nautilus_resource)==40 && sizeof(nautilus_building)==64 && sizeof(nautilus_home_state)==56);
 static_assert(sizeof(nautilus_planet_state)==32 && sizeof(nautilus_terrain_sample)==8);
@@ -47,6 +48,10 @@ nautilus_error nautilus_get_player_inventory(const nautilus_context* c,nautilus_
         std::copy(snapshot.items.begin(),snapshot.items.end(),out);return NAUTILUS_OK;
     });
 }
+nautilus_error nautilus_set_spatial_query(nautilus_context* c,gamekit_segment_query provider,void* user){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    c->spatial={provider,user};return NAUTILUS_OK;
+}
 void nautilus_destroy(nautilus_context* c){delete c;}
 nautilus_error nautilus_submit_input(nautilus_context* c,int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
@@ -54,7 +59,7 @@ nautilus_error nautilus_submit_input(nautilus_context* c,int32_t walk,int32_t st
 }
 nautilus_error nautilus_update(nautilus_context* c,double elapsed_ms,uint32_t* steps){
     if(!c||!steps||!std::isfinite(elapsed_ms)||elapsed_ms<0)return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
+    return guard([&]{c->active()->set_spatial_query(c->spatial);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
 }
 nautilus_error nautilus_pause(nautilus_context* c){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
@@ -100,11 +105,11 @@ nautilus_error nautilus_get_resources(const nautilus_context* c,nautilus_resourc
     return guard([&]{auto rows=c->active()->resources();if(rows.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
         std::copy(rows.begin(),rows.end(),out);return NAUTILUS_OK;});
 }
-nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,nautilus_context** out){
-    if(!root||!*root||!out||!player_id||!planet_id||style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)return NAUTILUS_INVALID_ARGUMENT;
+nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,uint32_t starter_kit,nautilus_context** out){
+    if(!root||!*root||!out||!player_id||!planet_id||starter_kit>1||style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)return NAUTILUS_INVALID_ARGUMENT;
     try{
         auto c=std::make_unique<nautilus_context>();c->root=std::filesystem::u8path(root);
-        c->universe=std::make_unique<nautilus::Universe>(c->root,seed,player_id,planet_id,style);
+        c->universe=std::make_unique<nautilus::Universe>(c->root,seed,player_id,planet_id,style,starter_kit!=0);
         *out=c.release();return NAUTILUS_OK;
     }catch(const std::bad_alloc&){return NAUTILUS_INTERNAL_ERROR;}catch(...){return NAUTILUS_CONFIG_ERROR;}
 }

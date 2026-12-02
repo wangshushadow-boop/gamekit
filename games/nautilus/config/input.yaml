@@ -1,0 +1,21 @@
+# 默认键位：JSON 兼容 YAML，键名为抽象动作；label 为显示名称，keys 为最多两个物理键。
+{
+  "walk_forward": {"label": "前进", "keys": ["KeyW","ArrowUp"]},
+  "walk_back": {"label": "后退", "keys": ["KeyS","ArrowDown"]},
+  "steer_left": {"label": "左转", "keys": ["KeyA","ArrowLeft"]},
+  "steer_right": {"label": "右转", "keys": ["KeyD","ArrowRight"]},
+  "sprint": {"label": "冲刺", "keys": ["Shift"]},
+  "crouch": {"label": "蹲下", "keys": ["Ctrl"]},
+  "jump": {"label": "跳跃", "keys": ["Space"]},
+  "interact": {"label": "互动", "keys": ["KeyE"]},
+  "plant": {"label": "种植", "keys": ["KeyR"]},
+  "primary_action": {"label": "主手动作", "keys": ["MouseLeft"]},
+  "secondary_action": {"label": "副手动作", "keys": ["MouseRight","KeyG"]},
+  "inventory": {"label": "背包", "keys": ["KeyB","Tab"]},
+  "home": {"label": "家园", "keys": ["KeyH"]},
+  "shop": {"label": "商店", "keys": ["KeyT"]},
+  "star_map": {"label": "星图", "keys": ["KeyM"]},
+  "overview": {"label": "宇宙视角", "keys": ["KeyV"]},
+  "surface_view": {"label": "返回地表", "keys": ["Home"]},
+  "settings": {"label": "按键设置", "keys": ["F10"]}
+}

@@ -42,13 +42,15 @@ UniverseConfig load_universe_config(const std::filesystem::path& path){
     c.allow_claim=o["allow_claim"].as<bool>();c.allow_relocation=o["allow_relocation"].as<bool>();c.allow_abandon=o["allow_abandon"].as<bool>();
     return c;
 }
-Universe::Universe(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style)
+Universe::Universe(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit)
     :root_(root),config_(load_universe_config(root/"templates/universe.yaml")),player_id_(player_id),initial_id_(planet_id),
      home_id_(planet_id),current_id_(planet_id),initial_seed_(seed),initial_style_(style){
     if(!player_id||!planet_id||style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("宇宙身份");
     for(size_t i=0;i<climates_.size();++i)climates_[i]=load_planet_climate(root,static_cast<uint32_t>(i)+NAUTILUS_FOREST);
     generate();
-    active_=std::make_unique<Game>(root_,seed,player_id_,planet_id,style);refresh_weather();
+    active_=std::make_unique<Game>(root_,seed,player_id_,planet_id,style);
+    if(starter_kit)active_->grant_starter_items();
+    refresh_weather();
 }
 void Universe::generate(){
     planets_.push_back({{initial_id_,player_id_,0,0,0,initial_style_,initial_seed_,NAUTILUS_PRIVATE,0},{}});

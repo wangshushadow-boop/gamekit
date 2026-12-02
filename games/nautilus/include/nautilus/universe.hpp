@@ -19,7 +19,7 @@ struct PlanetEntry {
 };
 class Universe {
 public:
-    Universe(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style);
+    Universe(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit=false);
     Game& game() noexcept{return *active_;}
     const Game& game()const noexcept{return *active_;}
     nautilus_universe_state state()const noexcept;
