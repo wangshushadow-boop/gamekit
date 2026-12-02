@@ -71,11 +71,11 @@ func run() -> void:
 		var key:String=row.definition.trim_prefix("nautilus_")
 		if not check(bag.ITEM_ICONS.has(key),"未映射物品 "+key):return
 		var texture:Texture2D=bag.item_icon(row.definition)
-		if not check(texture==skin.ITEM_TEXTURES[bag.ITEM_ICONS[key]],"物品独立纹理 "+key):return
+		if not check(texture==skin.item_texture(bag.ITEM_ICONS[key]),"物品独立纹理 "+key):return
 		if row.slot>=0:
 			if not check(bag.slot_images[row.slot].texture==texture,"装备槽使用物品实际图标 "+key):return
-	for name_text in skin.ITEM_TEXTURES:
-		var texture:Texture2D=skin.ITEM_TEXTURES[name_text]
+	for name_text in skin.ITEM_NAMES:
+		var texture:Texture2D=skin.item_texture(name_text)
 		if not check(texture.get_width()==96 and texture.get_height()==96,"图标尺寸 "+name_text):return
 		# 无窗口也可用 CPU 解析 SVG 并检查 Alpha；有渲染设备时额外核对导入纹理。
 		var pixels:=Image.new()
@@ -84,6 +84,15 @@ func run() -> void:
 		var imported:Image=texture.get_image()
 		if imported!=null and not imported.is_empty():
 			if not check(imported.get_used_rect().get_area()>0,"导入纹理不是空白 "+name_text):return
+	# user:// SVG 从未被编辑器导入，验证无导入缓存也能直接创建独立图标。
+	var unimported_path:="user://smoke-icon-%s.svg"%OS.get_process_id()
+	var source:=FileAccess.open(unimported_path,FileAccess.WRITE)
+	if not check(source!=null,"创建未导入图标样本"):return
+	source.store_string(FileAccess.get_file_as_string("res://ui/item_icons/gear_helmet.svg"))
+	source.close()
+	var uncached:Texture2D=skin.load_item_texture(unimported_path)
+	DirAccess.remove_absolute(unimported_path)
+	if not check(uncached!=null and uncached.get_width()==96 and uncached.get_height()==96,"无需导入缓存即可加载 SVG"):return
 	var defense:float=scene.game.snapshot().attributes.defense
 	var helmet:Dictionary={}
 	for item in initial_pack.items:

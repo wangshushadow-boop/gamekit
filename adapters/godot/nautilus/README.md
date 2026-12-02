@@ -47,3 +47,7 @@ godot --headless --path build/godot-win/godot/nautilus --script res://smoke.gd
 ## 初始试玩物资与生物
 
 新建家园默认装备普通工具，并发放钢制工具、10 浆果、10 种子、20 木材、20 石料、2 长椅和 2 小屋套件。背包中可点击两种工具进行双向换装。世界配置位于 games/nautilus/world.yaml；读档、旅行不会重复发放。默认刷新 3 只绒耳兔与 7 只壳角兽（含原有角色），同 Seed 出生点一致，新增生物避开水域和硬障碍。仅原始绒耳兔支持现有喂养跟随；其他为野生动物。未添加仅有美术的物种或武器。
+
+## 增量构建与资源导入
+
+更新仓库后需先构建 `nautilus_godot_project`，确保新增脚本和资源被复制到生成的 Godot 工程。首次构建或新增 GLB 等导入资源后，先执行 `godot --headless --path <构建目录>/godot/nautilus --editor --import` 再启动。装备独立 SVG 优先直接解码源文件，导出版本使用已导入纹理，不再要求新增图标预先生成导入缓存；缺失单个图标只显示通用占位并给出警告。无需删除 user:// 存档。

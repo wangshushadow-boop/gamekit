@@ -7,39 +7,33 @@ const EDGE:=Color("#e3d5ba")
 const ACTIVE:=Color("#d6e3b3")
 const ATLAS:=preload("res://ui/icons.svg")
 const SYMBOLS:="star food tool_filter more health stamina attack defense speed bag coin berry seed friendship wood stone tool steel bench cabin grid head chest legs feet ring hand resource person close"
-# 物品与槽位使用独立纹理，显式预载保证导出时包含全部资源。
-const ITEM_TEXTURES={
-	"berry":preload("res://ui/item_icons/berry.svg"),
-	"seed":preload("res://ui/item_icons/seed.svg"),
-	"wood":preload("res://ui/item_icons/wood.svg"),
-	"stone":preload("res://ui/item_icons/stone.svg"),
-	"tool":preload("res://ui/item_icons/tool.svg"),
-	"steel":preload("res://ui/item_icons/steel.svg"),
-	"bench":preload("res://ui/item_icons/bench.svg"),
-	"cabin":preload("res://ui/item_icons/cabin.svg"),
-	"gear_sword":preload("res://ui/item_icons/gear_sword.svg"),
-	"gear_axe":preload("res://ui/item_icons/gear_axe.svg"),
-	"gear_bow":preload("res://ui/item_icons/gear_bow.svg"),
-	"gear_shield":preload("res://ui/item_icons/gear_shield.svg"),
-	"gear_helmet":preload("res://ui/item_icons/gear_helmet.svg"),
-	"gear_chest":preload("res://ui/item_icons/gear_chest.svg"),
-	"gear_leggings":preload("res://ui/item_icons/gear_leggings.svg"),
-	"gear_boots":preload("res://ui/item_icons/gear_boots.svg"),
-	"gear_ring":preload("res://ui/item_icons/gear_ring.svg"),
-	"gear_vest":preload("res://ui/item_icons/gear_vest.svg"),
-	"slot_main_hand":preload("res://ui/item_icons/slot_main_hand.svg"),
-	"slot_off_hand":preload("res://ui/item_icons/slot_off_hand.svg"),
-	"slot_head":preload("res://ui/item_icons/slot_head.svg"),
-	"slot_chest":preload("res://ui/item_icons/slot_chest.svg"),
-	"slot_legs":preload("res://ui/item_icons/slot_legs.svg"),
-	"slot_feet":preload("res://ui/item_icons/slot_feet.svg"),
-	"slot_ring":preload("res://ui/item_icons/slot_ring.svg"),
-	"item_unknown":preload("res://ui/item_icons/item_unknown.svg")
-}
+# 独立图标不能在脚本编译期 preload：增量构建可能尚未生成新 SVG 的导入缓存。
+const ITEM_NAMES=["berry","seed","wood","stone","tool","steel","bench","cabin","gear_sword","gear_axe","gear_bow","gear_shield","gear_helmet","gear_chest","gear_leggings","gear_boots","gear_ring","gear_vest","slot_main_hand","slot_off_hand","slot_head","slot_chest","slot_legs","slot_feet","slot_ring","item_unknown"]
 static var textures:Dictionary={}
+static var item_textures:Dictionary={}
+
+static func load_item_texture(path:String)->Texture2D:
+	# 开发目录优先直接解码源 SVG，不依赖 .godot/imported 缓存；只在首次使用时执行。
+	if FileAccess.file_exists(path):
+		var pixels:=Image.new()
+		if pixels.load_svg_from_string(FileAccess.get_file_as_string(path))==OK and not pixels.is_empty() and pixels.get_used_rect().get_area()>0:
+			return ImageTexture.create_from_image(pixels)
+	# 导出包使用 Godot 已导入的纹理资源；all_resources 会包含这些 SVG。
+	if ResourceLoader.exists(path,"Texture2D"):
+		return ResourceLoader.load(path,"Texture2D") as Texture2D
+	return null
 
 static func item_texture(id:String)->Texture2D:
-	return ITEM_TEXTURES.get(id,ITEM_TEXTURES["item_unknown"])
+	if id not in ITEM_NAMES:id="item_unknown"
+	if not item_textures.has(id):
+		var path:="res://ui/item_icons/"+id+".svg"
+		var texture:=load_item_texture(path)
+		if texture==null:
+			push_warning("装备图标缺失："+path+"；请重新构建 Godot 工程。")
+			# 缺失单个表现资源时仍可启动游戏，不使公共 UI 脚本编译失败。
+			texture=item_texture("item_unknown") if id!="item_unknown" else icon("resource")
+		item_textures[id]=texture
+	return item_textures[id]
 
 static func icon(id:String)->AtlasTexture:
 	if not textures.has(id):
