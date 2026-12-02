@@ -6,7 +6,7 @@ const CREAM:=Color("#fff5e5")
 const EDGE:=Color("#e3d5ba")
 const ACTIVE:=Color("#d6e3b3")
 const ATLAS:=preload("res://ui/icons.svg")
-const SYMBOLS:="star food tool_filter more health stamina attack defense speed bag coin berry seed friendship wood stone tool steel bench cabin grid head chest legs feet ring hand resource person close"
+const SYMBOLS:="star food tool_filter more health stamina attack defense speed bag coin berry seed friendship wood stone tool steel bench cabin grid head chest legs feet ring hand resource person close gear_sword gear_axe gear_bow gear_shield gear_helmet gear_chest gear_leggings gear_boots gear_ring gear_vest"
 static var textures:Dictionary={}
 
 static func icon(id:String)->AtlasTexture:

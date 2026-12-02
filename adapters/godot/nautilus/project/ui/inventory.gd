@@ -1,10 +1,9 @@
 extends VBoxContainer
 const NautilusTheme=preload("res://ui/skin.gd")
-const SLOT_ICONS=["hand","defense","head","chest","legs","feet","ring"]
 const SLOT_NAMES=["主手","副手","头部","身体","腿部","脚部","戒指"]
 const FILTERS=["全部","防具","材料及种子","食物","武器及工具","其他"]
-const ITEM_ICONS={"berry":"berry","seed":"seed","wood":"wood","stone":"stone","tool":"tool","steel_tool":"steel","bench":"bench","cabin":"cabin","sword":"attack","axe":"tool_filter","bow":"tool_filter","shield":"defense","helmet":"head","chest":"chest","leggings":"legs","boots":"feet","ring":"ring","leather_vest":"chest"}
-signal equip_requested(item_id:int)
+const ITEM_ICONS={"berry":"berry","seed":"seed","wood":"wood","stone":"stone","tool":"tool","steel_tool":"steel","bench":"bench","cabin":"cabin","sword":"gear_sword","axe":"gear_axe","bow":"gear_bow","shield":"gear_shield","helmet":"gear_helmet","chest":"gear_chest","leggings":"gear_leggings","boots":"gear_boots","ring":"gear_ring","leather_vest":"gear_vest"}
+signal equip_requested(item_id:int,target_slot:int)
 signal unequip_requested(slot:int)
 var resources:Array[Label]=[]
 var slots:Array[PanelContainer]=[]
@@ -61,6 +60,9 @@ func _ready()->void:
 	items.add_theme_constant_override("h_separation",6)
 	items.add_theme_constant_override("v_separation",6)
 	scroll.add_child(items)
+	# 背包区域和各个格子都接受来自装备槽的卸下拖放。
+	scroll.set_drag_forwarding(Callable(),can_drop_bag,drop_bag)
+	items.set_drag_forwarding(Callable(),can_drop_bag,drop_bag)
 
 func strip()->HBoxContainer:
 	var panel:=PanelContainer.new()
@@ -85,19 +87,60 @@ func add_slots(parent:Control,order:Array)->void:
 		tile.add_theme_stylebox_override("panel",NautilusTheme.box(Color("#f6ebd5"),10,5))
 		column.add_child(tile)
 		slots[slot]=tile
-		var image:=NautilusTheme.picture(SLOT_ICONS[slot],28,Color("#b8aa90"))
+		# 空槽只保留背景与边框，不使用占位轮廓。
+		var image:=NautilusTheme.picture("resource",34)
+		image.texture=null
 		tile.add_child(image)
 		tile.mouse_filter=Control.MOUSE_FILTER_STOP
-		tile.gui_input.connect(slot_input.bind(slot))
+		tile.set_drag_forwarding(drag_slot.bind(slot),can_drop_slot.bind(slot),drop_slot.bind(slot))
 		slot_images[slot]=image
 
-func slot_input(event:InputEvent,slot:int)->void:
-	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-		for row in inventory.get("items",[]):
-			if row.slot==slot:
-				unequip_requested.emit(slot)
-				slots[slot].accept_event()
-				return
+func item_by_id(id:int)->Dictionary:
+	for row in inventory.get("items",[]):
+		if row.id==id:return row
+	return {}
+
+func dragged_item(data:Variant)->Dictionary:
+	if not data is Dictionary or not data.has("id") or not data.has("slot"):return {}
+	var row:=item_by_id(int(data.id))
+	return row if not row.is_empty() and row.slot==data.slot else {}
+
+func drag_preview(row:Dictionary,source:Control)->Dictionary:
+	var picture:=TextureRect.new()
+	picture.texture=item_icon(row.definition)
+	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.custom_minimum_size=Vector2(50,50)
+	picture.size=Vector2(50,50)
+	picture.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	source.set_drag_preview(picture)
+	return {"id":row.id,"slot":row.slot}
+
+func drag_slot(_position:Vector2,slot:int)->Variant:
+	for row in inventory.get("items",[]):
+		if row.slot==slot:return drag_preview(row,slots[slot])
+	return null
+
+func drag_item(_position:Vector2,id:int,source:Control)->Variant:
+	var row:=item_by_id(id)
+	if row.is_empty() or row.slot!=-2 or row.target_slot<0:return null
+	return drag_preview(row,source)
+
+func can_drop_slot(_position:Vector2,data:Variant,slot:int)->bool:
+	var row:=dragged_item(data)
+	return not row.is_empty() and row.slot==-2 and row.target_slot==slot
+
+func drop_slot(position:Vector2,data:Variant,slot:int)->void:
+	if can_drop_slot(position,data,slot):
+		equip_requested.emit(int(data.id),slot)
+
+func can_drop_bag(_position:Vector2,data:Variant)->bool:
+	var row:=dragged_item(data)
+	return not row.is_empty() and row.slot>=0
+
+func drop_bag(position:Vector2,data:Variant)->void:
+	if can_drop_bag(position,data):
+		unequip_requested.emit(int(data.slot))
 
 func select_filter(index:int)->void:
 	active_filter=index
@@ -112,15 +155,15 @@ func draw_inventory(data:Dictionary)->void:
 	if inventory==data:return
 	inventory=data
 	for i in slots.size():
-		slot_images[i].texture=NautilusTheme.icon(SLOT_ICONS[i])
-		slot_images[i].self_modulate=Color("#b8aa90")
+		slot_images[i].texture=null
+		slot_images[i].self_modulate=Color.WHITE
 		slots[i].tooltip_text=SLOT_NAMES[i]+"：空"
 		slots[i].add_theme_stylebox_override("panel",NautilusTheme.box(Color("#f6ebd5"),10,8))
 	for row in data.items:
 		if row.slot<0:continue
 		slot_images[row.slot].texture=item_icon(row.definition)
 		slot_images[row.slot].self_modulate=Color.WHITE
-		slots[row.slot].tooltip_text=SLOT_NAMES[row.slot]+"："+row.name+" · 点击卸下"
+		slots[row.slot].tooltip_text=SLOT_NAMES[row.slot]+"："+row.name+" · 拖回背包卸下"
 		slots[row.slot].add_theme_stylebox_override("panel",NautilusTheme.box(Color("#e6edcf"),10,8,Color("#b6ca97")))
 	draw_items()
 
@@ -145,9 +188,12 @@ func draw_items()->void:
 		cell.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_theme_constant_override("icon_max_width",32)
 		cell.text="×"+str(row.quantity)
-		if row.slot==-2 and row.category in ["weapon","armor","accessory"]:
-			cell.tooltip_text+=" · 点击装备"
-			cell.pressed.connect(equip_requested.emit.bind(row.id))
+		if row.slot==-2 and row.target_slot>=0:
+			cell.tooltip_text+=" · 拖到装备槽"
+			cell.mouse_default_cursor_shape=Control.CURSOR_DRAG
+			cell.set_drag_forwarding(drag_item.bind(row.id,cell),can_drop_bag,drop_bag)
+		else:
+			cell.set_drag_forwarding(Callable(),can_drop_bag,drop_bag)
 		items.add_child(cell)
 	var count:int=inventory.slots+inventory.tool_slots if active_filter==0 else maxi(10,ceili(items.get_child_count()/5.0)*5)
 	var empty:=NautilusTheme.box(Color("#e9ddc8"),10,0)
@@ -156,4 +202,5 @@ func draw_items()->void:
 		cell.custom_minimum_size=Vector2(0,72)
 		cell.size_flags_horizontal=SIZE_EXPAND_FILL
 		cell.add_theme_stylebox_override("panel",empty)
+		cell.set_drag_forwarding(Callable(),can_drop_bag,drop_bag)
 		items.add_child(cell)

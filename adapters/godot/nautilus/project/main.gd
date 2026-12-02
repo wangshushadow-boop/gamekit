@@ -34,7 +34,7 @@ func _ready()->void:
 	hud.intro.home_requested.connect(new_home)
 	hud.intro.continue_requested.connect(continue_game)
 	hud.action_requested.connect(func(action):pending.append(action))
-	hud.bag.equip_requested.connect(func(id):change_equipment(game.equip_item(id)))
+	hud.bag.equip_requested.connect(func(id,slot):change_equipment(game.equip_item(id,slot)))
 	hud.bag.unequip_requested.connect(func(slot):change_equipment(game.unequip_slot(slot)))
 	hud.travel_requested.connect(travel)
 	hud.show_start(FileAccess.file_exists(save_path))

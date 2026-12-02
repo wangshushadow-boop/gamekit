@@ -168,6 +168,11 @@ func setup_preview(art)->void:
 		var actor:Node3D=art.instantiate("player")
 		figures.append(actor)
 		port.add_child(actor)
+		# 预览采样待机动画，避免显示导入模型默认的 T pose。
+		art.animate(actor,["idle"],true)
+		if actor.has_meta("clips"):
+			var animation:AnimationPlayer=actor.get_meta("clips")
+			animation.advance(.18)
 		var environment:=Environment.new()
 		environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 		environment.ambient_light_color=Color("#fff4df")

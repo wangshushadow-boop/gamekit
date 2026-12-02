@@ -62,12 +62,23 @@ func run() -> void:
 	for item in initial_pack.items:
 		if item.slot>=0:occupied+=1
 	if not check(occupied==7 and scene.game.snapshot().attributes.defense>0,"七槽默认穿戴"):return
+	# 与原生拖放回调共用的校验和提交路径；不伪造物品、不直接改 UI 状态。
+	var bag=scene.hud.bag
 	var defense:float=scene.game.snapshot().attributes.defense
-	if not check(scene.game.unequip_slot(2)==0 and scene.game.snapshot().attributes.defense<defense,"卸下头盔"):return
-	for item in scene.game.inventory().items:
-		if item.definition=="nautilus_helmet":
-			if not check(scene.game.equip_item(item.id)==0,"重新穿戴头盔"):return
-	if not check(scene.game.snapshot().attributes.defense==defense,"防御恢复"):return
+	var helmet:Dictionary={}
+	for item in initial_pack.items:
+		if item.definition=="nautilus_helmet":helmet=item
+	if not check(not helmet.is_empty(),"头盔实例"):return
+	var worn:Dictionary={"id":helmet.id,"slot":2}
+	if not check(bag.can_drop_bag(Vector2.ZERO,worn),"装备拖回背包可卸下"):return
+	bag.drop_bag(Vector2.ZERO,worn)
+	if not check(scene.game.snapshot().attributes.defense<defense and bag.slot_images[2].texture==null,"卸下后空槽无图标"):return
+	var in_bag:Dictionary={"id":helmet.id,"slot":-2}
+	if not check(not bag.can_drop_slot(Vector2.ZERO,in_bag,0) and bag.can_drop_slot(Vector2.ZERO,in_bag,2),"错槽拒绝、正确槽接受"):return
+	bag.drop_slot(Vector2.ZERO,in_bag,0)
+	if not check(bag.slot_images[2].texture==null,"错槽不改变装备"):return
+	bag.drop_slot(Vector2.ZERO,in_bag,2)
+	if not check(scene.game.snapshot().attributes.defense==defense and bag.slot_images[2].texture!=null,"拖放穿戴恢复"):return
 	var bindings=scene.bindings
 	if not check(bindings.action_for("KeyW")=="walk_forward" and bindings.assign(bindings.current,"inventory",0,"KeyW").is_empty(),"默认与冲突检测"):return
 	if not check(bindings.assign(bindings.current,"inventory",0,"Tab").inventory==["Tab","KeyB"],"同动作备用键互换"):return
