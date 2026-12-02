@@ -121,7 +121,7 @@ void Game::respawn(size_t index){
     require(characters_.destroy(a.id)==ch::CharacterError::none,"destroy actor");
     a.id=create_actor(a.kind);a.pose=a.nest;a.mode=NAUTILUS_IDLE;a.timer=0;
     if(index==0){
-        swing_=height_=vertical_speed_=0;stance_=NAUTILUS_WALK;
+        swing_=height_=vertical_speed_=0;dodge_elapsed_=-1;stance_=NAUTILUS_WALK;
         const auto recovered=value(inventory_.get_snapshot(recovery));
         for(uint32_t slot=0;slot<old_worn.size();++slot)if(old_worn[slot]){
             auto item=std::find_if(recovered.items.begin(),recovered.items.end(),[&](const auto& row){return row.definition_id==gear_names[old_worn[slot]-1];});
@@ -355,7 +355,7 @@ void Game::primary_action(){
     const auto item=loadout.items[static_cast<size_t>(eq::Slot::main_hand)];
     // 当前主动作依赖主手工具；空槽或不支持的工具不执行。
     if(!item)return;
-    if(swing_>0||stance_==NAUTILUS_GUARD||(flags_&NAUTILUS_INPUT_SECONDARY))return;
+    if(dodge_elapsed_>=0||swing_>0||stance_==NAUTILUS_GUARD||(flags_&NAUTILUS_INPUT_SECONDARY))return;
     swing_=config_.tool_windup+config_.tool_recovery;say(NAUTILUS_SWING);
 }
 void Game::strike(){
@@ -370,17 +370,32 @@ void Game::strike(){
     if(!can_gather||!gather_in_front())say(NAUTILUS_MISS);
 }
 void Game::jump(){
-    if(height_>0||vertical_speed_>0||stance_==NAUTILUS_GUARD||stance_==NAUTILUS_CROUCH||
+    if(dodge_elapsed_>=0||height_>0||vertical_speed_>0||stance_==NAUTILUS_GUARD||stance_==NAUTILUS_CROUCH||
         (flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH)))return;
     vertical_speed_=config_.jump_speed;
 }
+void Game::dodge(){
+    if(dodge_elapsed_>=0||swing_>0||height_>0||vertical_speed_>0||
+        (flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH)))return;
+    dodge_elapsed_=0;
+}
+double Game::dodge_progress(double elapsed) const noexcept{
+    // 动画原始 root.Z 等间隔采样；固定步插值累计距离，不受渲染帧率影响。
+    const auto& curve=config_.dodge_curve;
+    const double x=std::clamp(elapsed/config_.dodge_duration_s,0.,1.)*(curve.size()-1);
+    const size_t i=static_cast<size_t>(x);
+    if(i+1>=curve.size())return curve.back();
+    return std::lerp(curve[i],curve[i+1],x-i);
+}
 void Game::step(double dt){
     ++tick_;set_time(universe_tick_+1);
+    if(dodge_elapsed_>=config_.dodge_duration_s)dodge_elapsed_=-1;
     while(!actions_.empty()){
         const auto action=actions_.front();actions_.pop_front();
         switch(action){case NAUTILUS_INTERACT:interact();break;case NAUTILUS_PLANT:plant();break;
             case NAUTILUS_PRIMARY_ACTION:primary_action();break;
             case NAUTILUS_JUMP:jump();break;
+            case NAUTILUS_DODGE_FORWARD:dodge();break;
             case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:trade(action);break;
             case NAUTILUS_EQUIP_TOOL:equip_tool();break;
             case NAUTILUS_EQUIP_BASIC_TOOL:equip_tool(false);break;
@@ -406,8 +421,17 @@ void Game::step(double dt){
     else if((flags_&NAUTILUS_INPUT_SPRINT)&&walk_>0&&!swing_){stance_=NAUTILUS_SPRINT;speed=c.sprint_speed;}
     // 水域可涉水通行，但速度减半；建筑和种植仍需陆地。
     if(water_at(player.pose.p))speed*=.5;
-    turn(player.pose,steer_*c.turn_speed*dt);
-    if(walk_)move_player(walk_*speed*dt);
+    if(dodge_elapsed_>=0){
+        stance_=NAUTILUS_DODGE;
+        const double next=std::min(c.dodge_duration_s,dodge_elapsed_+dt);
+        // 只提交本步动画期望增量；阻挡时不补偿丢失距离，不与普通移动叠加。
+        const double delta=c.dodge_distance_m*(dodge_progress(next)-dodge_progress(dodge_elapsed_));
+        move_player(delta*(water_at(player.pose.p)?.5:1.));
+        dodge_elapsed_=next;
+    }else{
+        turn(player.pose,steer_*c.turn_speed*dt);
+        if(walk_)move_player(walk_*speed*dt);
+    }
     const auto before=swing_;swing_=std::max(0.,before-dt);
     if(before>c.tool_recovery&&swing_<=c.tool_recovery)strike();
     const auto growth=environment_.plant_growth_multiplier;
@@ -489,7 +513,7 @@ void Game::update_animal(size_t index,double dt){
     if(!a.timer){if(a.mode==NAUTILUS_REST)respawn(index);a.mode=NAUTILUS_IDLE;}
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
-    if(walk<-1||walk>1||steer<-1||steer>1||flags>7||action>NAUTILUS_EQUIP_BASIC_TOOL)return NAUTILUS_INVALID_ARGUMENT;
+    if(walk<-1||walk>1||steer<-1||steer>1||flags>7||action>NAUTILUS_DODGE_FORWARD)return NAUTILUS_INVALID_ARGUMENT;
     if(action&&actions_.size()>=64)return NAUTILUS_QUEUE_FULL;
     if(action)actions_.push_back(action);
     walk_=walk;steer_=steer;flags_=flags;return NAUTILUS_OK;
@@ -499,7 +523,7 @@ uint32_t Game::update(double elapsed_ms){
     for(uint32_t i=0;i<steps;++i)step(.02);
     return steps;
 }
-void Game::pause(){clock_.reset();actions_.clear();walk_=steer_=0;flags_=0;}
+void Game::pause(){clock_.reset();actions_.clear();walk_=steer_=0;flags_=0;dodge_elapsed_=-1;if(stance_==NAUTILUS_DODGE)stance_=NAUTILUS_WALK;}
 nautilus_snapshot Game::snapshot() const {
     nautilus_snapshot out{};
     out.actor_count=static_cast<uint32_t>(actors_.size());out.equipment_mask=equipment_mask();
@@ -509,6 +533,7 @@ nautilus_snapshot Game::snapshot() const {
     }
     out.rock=rock_;out.home=home_;out.radius=config_.radius;out.height=height_;out.swing=swing_;
     out.swing_duration=config_.tool_windup+config_.tool_recovery;
+    out.dodge_phase=dodge_elapsed_<0?-1.:std::clamp(dodge_elapsed_/config_.dodge_duration_s,0.,1.);
     out.tick=tick_;out.friendship=friendship_;out.berries=berries();out.stance=stance_;out.message=message_;out.bush_count=static_cast<uint32_t>(bushes_.size());
     return out;
 }

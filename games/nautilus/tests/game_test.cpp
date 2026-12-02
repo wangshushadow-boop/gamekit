@@ -90,7 +90,23 @@ int main(int argc,char** argv){
     actions.update(20);CHECK(actions.snapshot().stance==NAUTILUS_WALK);
     CHECK(actions.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==NAUTILUS_OK);
     actions.update(20);CHECK(actions.snapshot().swing>0);
-    CHECK(actions.submit_input(0,0,0,NAUTILUS_EQUIP_BASIC_TOOL+1)==NAUTILUS_INVALID_ARGUMENT);
+    CHECK(actions.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD+1)==NAUTILUS_INVALID_ARGUMENT);
+    // 根运动在固定步推进，普通前进/转向不能叠加，暂停清除未完成动作。
+    Game dodging(root,42), batched_dodge(root,42);
+    const auto start_dodge=dodging.snapshot().actors[0];
+    CHECK(dodging.submit_input(1,1,0,NAUTILUS_DODGE_FORWARD)==NAUTILUS_OK);
+    CHECK(batched_dodge.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD)==NAUTILUS_OK);
+    for(int i=0;i<19;++i)dodging.update(20);
+    batched_dodge.update(200);batched_dodge.update(180);
+    const auto end_dodge=dodging.snapshot(),end_batch=batched_dodge.snapshot();
+    CHECK(end_dodge.stance==NAUTILUS_DODGE&&end_dodge.dodge_phase==1);
+    CHECK(angular(end_dodge.actors[0].p,end_batch.actors[0].p)<1e-6);
+    CHECK(angular(start_dodge.p,end_dodge.actors[0].p)*end_dodge.radius>.05);
+    CHECK(angular(start_dodge.p,end_dodge.actors[0].p)*end_dodge.radius<=load_config(root/"world.yaml").dodge_distance_m+1e-6);
+    dodging.pause();CHECK(dodging.snapshot().dodge_phase<0&&dodging.snapshot().stance==NAUTILUS_WALK);
+    Game guarded_dodge(root,42);
+    CHECK(guarded_dodge.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,NAUTILUS_DODGE_FORWARD)==NAUTILUS_OK);
+    guarded_dodge.update(20);CHECK(guarded_dodge.snapshot().stance==NAUTILUS_GUARD);
     Game harvesting(root,42);
     auto gatherer=harvesting.capture_player();
     gatherer.f=toward(gatherer.p,harvesting.resources()[0].p);
@@ -128,6 +144,20 @@ int main(int argc,char** argv){
     CHECK(house.kind==NAUTILUS_SCENERY_HOUSE);
     approach(house_collision,house.p,house.radius_m);
     check_block(house_collision,house.p,house.radius_m);
+    // 用现有引擎无关障碍物查询验证闪避根运动不穿过房屋。
+    const auto dodge_stop=house.radius_m+collision_config.player_radius_m;
+    Game dodge_collision(root,42);
+    auto dodge_player=dodge_collision.capture_player();
+    Pose dodge_start{house.p,toward(house.p,Pose{}.p)};
+    advance(dodge_start,(dodge_stop+.08)/collision_config.radius);
+    dodge_player.p=dodge_start.p;dodge_player.f=toward(dodge_start.p,house.p);
+    CHECK(dodge_collision.restore_split(dodge_player,dodge_collision.capture_planet(0)));
+    CHECK(dodge_collision.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD)==NAUTILUS_OK);
+    for(int i=0;i<19;++i){
+        dodge_collision.update(20);
+        CHECK(angular(dodge_collision.snapshot().actors[0].p,house.p)*collision_config.radius>=dodge_stop-1e-6);
+    }
+    CHECK(angular(dodge_collision.snapshot().actors[0].p,house.p)*collision_config.radius<dodge_stop+.08);
     Game rock_collision(root,42);
     const auto rock=rock_collision.scenery()[1];
     CHECK(rock.kind==NAUTILUS_SCENERY_ROCK);

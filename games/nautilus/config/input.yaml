@@ -7,6 +7,7 @@
   "sprint": {"label": "冲刺", "keys": ["Shift"]},
   "crouch": {"label": "蹲下", "keys": ["Ctrl"]},
   "jump": {"label": "跳跃", "keys": ["Space"]},
+  "dodge": {"label": "前向闪避", "keys": ["KeyQ"]},
   "interact": {"label": "互动", "keys": ["KeyE"]},
   "plant": {"label": "种植", "keys": ["KeyR"]},
   "primary_action": {"label": "主手动作", "keys": ["MouseLeft"]},

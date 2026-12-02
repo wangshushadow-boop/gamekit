@@ -12,7 +12,7 @@ struct nautilus_context {
     const nautilus::Game* active()const noexcept{return &universe->game();}
 };
 static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && offsetof(nautilus_actor,kind)==68);
-static_assert(sizeof(nautilus_snapshot)==1400 && offsetof(nautilus_snapshot,radius)==1328 && offsetof(nautilus_snapshot,tick)==1360 && offsetof(nautilus_snapshot,bush_count)==1388 && offsetof(nautilus_snapshot,actor_count)==1392);
+static_assert(sizeof(nautilus_snapshot)==1408 && offsetof(nautilus_snapshot,dodge_phase)==1400 && offsetof(nautilus_snapshot,radius)==1328 && offsetof(nautilus_snapshot,tick)==1360 && offsetof(nautilus_snapshot,bush_count)==1388 && offsetof(nautilus_snapshot,actor_count)==1392);
 static_assert(sizeof(nautilus_shop_state)==80);
 static_assert(sizeof(nautilus_resource)==40 && sizeof(nautilus_building)==64 && sizeof(nautilus_home_state)==56);
 static_assert(sizeof(nautilus_planet_state)==32 && sizeof(nautilus_terrain_sample)==8);

@@ -33,6 +33,8 @@ struct Config {
     uint32_t bench_wood,cabin_wood,cabin_stone;
     double player_radius_m,tree_radius_m,rock_radius_m,house_radius_m,bench_radius_m,cabin_radius_m,table_radius_m,chair_radius_m,ship_radius_m;
     uint32_t starter_berries,starter_seeds,starter_wood,starter_stone,starter_benches,starter_cabins,starter_steel_tool,wild_rabbits,wild_beasts,starter_gear,bag_count;
+    double dodge_duration_s,dodge_distance_m;
+    std::array<double,10> dodge_curve{};
 };
 Config load_config(const std::filesystem::path& path);
 class SimulationClock {
@@ -137,6 +139,8 @@ private:
     bool gather_in_front();
     void collect_resource(nautilus_resource& resource);
     void jump();
+    void dodge();
+    double dodge_progress(double elapsed) const noexcept;
     bool hit(size_t from,size_t to);
     void prepare(size_t beast,size_t target);
     void strike();
@@ -168,7 +172,7 @@ private:
     uint64_t universe_tick_=0;
     uint32_t collection_mask_=0;
     std::vector<nautilus_building> buildings_;
-    double swing_=0,height_=0,vertical_speed_=0;
+    double swing_=0,height_=0,vertical_speed_=0,dodge_elapsed_=-1;
     uint32_t stance_=NAUTILUS_WALK,message_=NAUTILUS_WELCOME,flags_=0;
     int32_t walk_=0,steer_=0;
     std::deque<uint32_t> actions_;
