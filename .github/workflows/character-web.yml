@@ -17,6 +17,11 @@ on:
       - 'adapters/threejs/**'
       - 'CMakeLists.txt'
       - '.github/workflows/character-web.yml'
+  pull_request:
+    paths:
+      - 'games/nautilus/**'
+      - 'adapters/threejs/**'
+      - '.github/workflows/character-web.yml'
   workflow_dispatch:
     inputs:
       deploy_pages:
