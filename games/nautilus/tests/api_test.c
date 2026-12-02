@@ -3,9 +3,25 @@
 #include <stdlib.h>
 #include <string.h>
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"%d: %s\n",__LINE__,#x);exit(1);}}while(0)
+/* 注入阻挡提供者，验证查询真实执行。 */
+static int32_t block_all(void* user,const double* segment,const double* shapes,uint32_t count,double radius,double margin,int32_t escape){
+    int* calls=user;
+    if(segment&&shapes&&count>0&&radius>0&&margin>=0&&escape==1)(*calls)++;
+    return 1;
+}
 int main(int argc,char** argv){
     CHECK(argc==2);
     nautilus_context* ctx=NULL;
+    nautilus_context* blocked=NULL;int calls=0;uint32_t blocked_steps=0;
+    CHECK(nautilus_create_universe(argv[1],42,11,22,NAUTILUS_FOREST,&blocked)==0);
+    nautilus_snapshot before_block,after_block;CHECK(nautilus_get_snapshot(blocked,&before_block)==0);
+    CHECK(nautilus_set_spatial_query(blocked,block_all,&calls)==0);
+    CHECK(nautilus_submit_input(blocked,1,0,0,0)==0&&nautilus_update(blocked,100,&blocked_steps)==0&&calls>0);
+    CHECK(nautilus_get_snapshot(blocked,&after_block)==0);
+    for(int i=0;i<4;i++)CHECK(after_block.actors[i].p.x==before_block.actors[i].p.x&&after_block.actors[i].p.y==before_block.actors[i].p.y&&after_block.actors[i].p.z==before_block.actors[i].p.z);
+    CHECK(nautilus_set_spatial_query(blocked,NULL,NULL)==0&&nautilus_update(blocked,100,&blocked_steps)==0);
+    CHECK(nautilus_get_snapshot(blocked,&after_block)==0&&after_block.actors[0].p.z<-.001);
+    nautilus_destroy(blocked);
     CHECK(nautilus_create_universe(argv[1],42,11,22,0,&ctx)==NAUTILUS_INVALID_ARGUMENT&&!ctx);
     CHECK(nautilus_create_universe(argv[1],42,11,22,NAUTILUS_FOREST,&ctx)==0&&ctx);
     uint32_t scenery_count=0;

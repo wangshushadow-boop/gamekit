@@ -9,6 +9,7 @@
 #include "gamekit/equipment/equipment_manager.hpp"
 #include "gamekit/combat/combat_calculator.hpp"
 #include "gamekit/ai/ai_calculator.hpp"
+#include "gamekit/spatial/spatial_query.hpp"
 #include "gamekit/economy/economy_manager.hpp"
 #include <array>
 #include <deque>
@@ -52,6 +53,7 @@ public:
     nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
     uint32_t update(double elapsed_ms);
     void pause();
+    void set_spatial_query(gamekit::spatial::SpatialQuery query) noexcept {spatial_query_=query;}
     nautilus_snapshot snapshot() const;
     nautilus_player_attributes player_attributes() const;
     PlayerInventoryView player_inventory() const;
@@ -102,7 +104,10 @@ private:
     void init_scenery();
     double building_radius(uint32_t kind) const noexcept;
     double resource_radius(uint32_t kind) const noexcept;
-    bool obstacles_block(Vec3 from,Vec3 to) const noexcept;
+    void refresh_obstacles();
+    bool visible(Vec3 from,Vec3 to) const noexcept;
+    bool can_approach(Vec3 from,Vec3 goal) const noexcept;
+    bool move_pose(Pose& pose,double distance_m,bool avoid) const noexcept;
     void move_player(double distance_m);
     void say(uint32_t message);
     double distance(Vec3 a,Vec3 b) const {return angular(a,b)*config_.radius;}
@@ -136,6 +141,8 @@ private:
     uint64_t player_id_,planet_id_,next_building_id_=1;
     std::vector<nautilus_resource> resources_;
     std::vector<nautilus_scenery> scenery_;
+    gamekit::spatial::SpatialQuery spatial_query_{};
+    std::vector<double> obstacles_; // 当前固定步的 xyz + 足迹半径
     ClimateTemplate climate_;
     WeatherFrame environment_{};
     uint64_t universe_tick_=0;

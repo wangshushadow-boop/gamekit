@@ -1,4 +1,5 @@
 #include "nautilus/nautilus_game.hpp"
+#include "gamekit/spatial/navigation.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -41,28 +42,113 @@ void Game::init_scenery(){
         if(clear(p,radius))add(p,kind,radius);
     }
 }
-bool Game::obstacles_block(Vec3 from,Vec3 to) const noexcept{
-    const auto blocked=[&](Vec3 p,double radius){
-        const auto limit=std::cos((radius+config_.player_radius_m)/config_.radius);
-        const auto next=dot(to,p);
-        // 允许已重叠的角色沿远离障碍物方向退出；禁止继续深入。
-        return next>limit&&next>dot(from,p)+1e-12;
+namespace {
+using gamekit::spatial::NavigationRequest;
+using gamekit::spatial::NavigationResult;
+using gamekit::spatial::Point;
+using gamekit::spatial::SpatialQuery;
+Point point(Vec3 p){return {p.x,p.y,p.z};}
+Vec3 vector(Point p){return {p[0],p[1],p[2]};}
+
+// 无引擎测试的球面参考提供者；框架没有几何算法实现。
+int32_t reference_query(void*,const double* line,const double* spheres,uint32_t count,
+    double radius,double margin,int32_t escape){
+    const Vec3 a{line[0],line[1],line[2]}, b{line[3],line[4],line[5]};
+    const Vec3 d{b.x-a.x,b.y-a.y,b.z-a.z};
+    const auto len2=dot(d,d);
+    constexpr double epsilon=1e-10;
+    for(uint32_t n=0;n<count;++n){
+        const auto* s=spheres+4*n;
+        const Vec3 v{a.x-s[0],a.y-s[1],a.z-s[2]}, end{b.x-s[0],b.y-s[1],b.z-s[2]};
+        const double r=radius>0?2*radius*std::sin((s[3]+margin)/(2*radius)):s[3]+margin;
+        const auto start2=dot(v,v),end2=dot(end,end);
+        const auto t=len2>0?std::clamp(-dot(v,d)/len2,0.,1.):0.;
+        const Vec3 closest{v.x+d.x*t,v.y+d.y*t,v.z+d.z*t};
+        const auto near2=dot(closest,closest);
+        if(escape&&start2<r*r&&end2>start2+epsilon&&near2>=start2-epsilon)continue;
+        if(near2<r*r-epsilon)return 1;
+    }
+    return 0;
+}
+bool blocked(SpatialQuery query,std::span<const double> obstacles,double radius,
+    Vec3 from,Vec3 to,double clearance,bool escape){
+    const auto a=scale(from,radius),b=scale(to,radius);
+    if(!query.provider)query={reference_query,nullptr};
+    return query.blocked({a.x,a.y,a.z,b.x,b.y,b.z},obstacles,radius,clearance,escape);
+}
+
+// Nautilus 球面局部运动策略：只选择方向和推进姿态，几何检测由提供者完成。
+// 玩家和冲撞不自动绕障；不维护第二套物理状态。
+class SurfaceNavigation final: public gamekit::spatial::Navigation {
+public:
+    SurfaceNavigation(SpatialQuery q,std::span<const double> shapes,double r):query_(q),shapes_(shapes),radius_(r){}
+    NavigationResult move(const NavigationRequest& request) const noexcept override {
+        Pose pose{scale(vector(request.position),1/radius_),vector(request.forward)};
+        double remaining=request.distance_m,travelled=0;
+        const double max_step=std::min(.08,request.clearance_m*.5);
+        while(std::abs(remaining)>1e-9){
+            const double step=std::clamp(remaining,-max_step,max_step);
+            Pose next=pose;advance(next,step/radius_);
+            const bool direct=clear(pose,next,request.clearance_m);
+            if(request.avoid&&step>0){
+                const double look=std::max(step,request.clearance_m*2);
+                Pose probe=pose;advance(probe,look/radius_);
+                if(!direct||!clear(pose,probe,request.clearance_m)){
+                    bool found=false;
+                    // 小范围固定角度试探，不进行全局路径规划。
+                    for(double angle:{.5235987756,-.5235987756,1.0471975512,-1.0471975512,1.5707963268,-1.5707963268,2.0943951024,-2.0943951024}){
+                        Pose candidate=pose;turn(candidate,angle);
+                        probe=candidate;advance(probe,look/radius_);
+                        if(!clear(pose,probe,request.clearance_m))continue;
+                        advance(candidate,step/radius_);
+                        if(!clear(pose,candidate,request.clearance_m))continue;
+                        next=candidate;found=true;break;
+                    }
+                    if(!found&&!direct)break;
+                }
+            }else if(!direct)break;
+            pose=next;remaining-=step;travelled+=step;
+        }
+        return {point(scale(pose.p,radius_)),point(pose.f),travelled,std::abs(remaining)>1e-9};
+    }
+private:
+    bool clear(Pose from,Pose to,double clearance) const noexcept {
+        return !blocked(query_,shapes_,radius_,from.p,to.p,clearance,true);
+    }
+    SpatialQuery query_;
+    std::span<const double> shapes_;
+    double radius_;
+};
+}
+void Game::refresh_obstacles(){
+    obstacles_.clear();
+    obstacles_.reserve(4*(scenery_.size()+resources_.size()+buildings_.size()));
+    const auto add=[&](Vec3 p,double r){
+        p=scale(p,config_.radius);
+        obstacles_.insert(obstacles_.end(),{p.x,p.y,p.z,r});
     };
-    for(const auto& s:scenery_)if(blocked(s.p,s.radius_m))return true;
-    // 冷却仅影响是否可采集，实体始终占据同一足迹。
-    for(const auto& r:resources_)if(blocked(r.p,resource_radius(r.kind)))return true;
-    for(const auto& b:buildings_)if(blocked(b.p,building_radius(b.kind)))return true;
-    return false;
+    for(const auto& s:scenery_)add(s.p,s.radius_m);
+    // 资源冷却不改变足迹；建造和拆除在动作处理后同一固定步生效。
+    for(const auto& r:resources_)add(r.p,resource_radius(r.kind));
+    for(const auto& b:buildings_)add(b.p,building_radius(b.kind));
+}
+bool Game::visible(Vec3 from,Vec3 to) const noexcept {
+    return !blocked(spatial_query_,obstacles_,config_.radius,from,to,0,false);
+}
+bool Game::can_approach(Vec3 from,Vec3 goal) const noexcept {
+    // 只表示目标近旁或存在局部可行步，不冒充全局可达性。
+    if(distance(from,goal)<=1)return true;
+    Pose probe{from,toward(from,goal)};
+    return move_pose(probe,.08,true);
+}
+bool Game::move_pose(Pose& pose,double distance_m,bool avoid) const noexcept {
+    const SurfaceNavigation nav(spatial_query_,obstacles_,config_.radius);
+    const auto result=nav.move({point(scale(pose.p,config_.radius)),point(pose.f),distance_m,config_.player_radius_m,avoid});
+    if(std::abs(result.travelled_m)>1e-9)
+        pose={scale(vector(result.position),1/config_.radius),vector(result.forward)};
+    return !result.blocked;
 }
 void Game::move_player(double distance_m){
-    auto& pose=actors_[0].pose;
-    // 小步扫描球面路径，冲刺或更高移速也不能跳过细树干。
-    const double max_step=std::min(.08,config_.player_radius_m*.5);
-    while(std::abs(distance_m)>1e-9){
-        const double step=std::clamp(distance_m,-max_step,max_step);
-        auto next=pose;advance(next,step/config_.radius);
-        if(obstacles_block(pose.p,next.p))break;
-        pose=next;distance_m-=step;
-    }
+    move_pose(actors_[0].pose,distance_m,false);
 }
 }

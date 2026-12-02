@@ -7,6 +7,7 @@
 struct nautilus_context {
     std::filesystem::path root;
     std::unique_ptr<nautilus::Universe> universe;
+    gamekit::spatial::SpatialQuery spatial{};
     nautilus::Game* active() noexcept{return &universe->game();}
     const nautilus::Game* active()const noexcept{return &universe->game();}
 };
@@ -47,6 +48,10 @@ nautilus_error nautilus_get_player_inventory(const nautilus_context* c,nautilus_
         std::copy(snapshot.items.begin(),snapshot.items.end(),out);return NAUTILUS_OK;
     });
 }
+nautilus_error nautilus_set_spatial_query(nautilus_context* c,gamekit_segment_query provider,void* user){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    c->spatial={provider,user};return NAUTILUS_OK;
+}
 void nautilus_destroy(nautilus_context* c){delete c;}
 nautilus_error nautilus_submit_input(nautilus_context* c,int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
@@ -54,7 +59,7 @@ nautilus_error nautilus_submit_input(nautilus_context* c,int32_t walk,int32_t st
 }
 nautilus_error nautilus_update(nautilus_context* c,double elapsed_ms,uint32_t* steps){
     if(!c||!steps||!std::isfinite(elapsed_ms)||elapsed_ms<0)return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
+    return guard([&]{c->active()->set_spatial_query(c->spatial);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
 }
 nautilus_error nautilus_pause(nautilus_context* c){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;

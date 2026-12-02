@@ -1,6 +1,7 @@
 #ifndef NAUTILUS_API_H
 #define NAUTILUS_API_H
 #include <stdint.h>
+#include "gamekit/spatial/types.h"
 #if defined(_WIN32) && defined(nautilus_api_EXPORTS)
 #define NAUTILUS_API __declspec(dllexport)
 #else
@@ -103,6 +104,8 @@ NAUTILUS_API nautilus_error nautilus_get_player_attributes(const nautilus_contex
 NAUTILUS_API nautilus_error nautilus_get_player_inventory(const nautilus_context*,nautilus_player_inventory_state*,
     nautilus_player_item* out,uint32_t capacity);
 
+/* 客户端注册同步空间查询；NULL 恢复原生参考实现。注册不写入存档。 */
+NAUTILUS_API nautilus_error nautilus_set_spatial_query(nautilus_context*,gamekit_segment_query provider,void* user);
 NAUTILUS_API void nautilus_destroy(nautilus_context* context);
 /* 连续输入 walk/steer ∈ {-1,0,1}，单次动作按提交顺序排队。 */
 NAUTILUS_API nautilus_error nautilus_submit_input(nautilus_context* context,int32_t walk,int32_t steer,uint32_t flags,uint32_t action);
