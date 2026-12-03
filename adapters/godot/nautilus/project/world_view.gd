@@ -187,6 +187,14 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	var rock_source: Node3D
 	var cacti: Array[Node] = []
 	var sandstone: Array[Node] = []
+	var snow_pines: Array[Node] = []
+	var snow_rocks: Array[Node] = []
+	var pine_source: Node3D
+	if state.style == 4:
+		pine_source = preload("res://art/snow_pine/pine.glb").instantiate()
+		rock_source = preload("res://art/snow_rock/rock.glb").instantiate()
+		snow_pines = pine_source.find_children("*","MeshInstance3D",true,false)
+		snow_rocks = rock_source.find_children("*","MeshInstance3D",true,false)
 	if state.style == 3:
 		cactus_source = preload("res://art/cactus/cactus.glb").instantiate()
 		rock_source = preload("res://art/sandstone/sandstone.glb").instantiate()
@@ -201,6 +209,8 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 			prop = spawn_ground_model(palms,row.p,scenery_nodes.size(),art.entries[role].height)
 		elif state.style == 3 and row.kind in [3,4,5]:
 			prop = spawn_ground_model(cacti,row.p,scenery_nodes.size(),1.15+0.22*(scenery_nodes.size()%4))
+		elif state.style == 4 and row.kind in [2,3,4,5,6]:
+			prop = spawn_ground_model(snow_rocks if row.kind == 2 else snow_pines,row.p,scenery_nodes.size(),art.entries[role].height)
 		else:
 			prop = spawn(role,row.p)
 		scenery_nodes.append(prop)
@@ -234,12 +244,16 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 			resources.append(spawn_ground_model(palms,row.p,resources.size(),art.entries[timber].height))
 		elif state.style == 3 and row.kind != 1:
 			resources.append(spawn_ground_model(sandstone,row.p,resources.size(),art.entries["rock"].height))
+		elif state.style == 4:
+			var wood: bool = row.kind == 1
+			resources.append(spawn_ground_model(snow_pines if wood else snow_rocks,row.p,resources.size(),art.entries["pine" if wood else "rock"].height))
 		else:
 			resources.append(spawn(timber if row.kind==1 else "rock",row.p))
 	if palm_source: palm_source.free()
 	if cactus_source: cactus_source.free()
 	if rock_source: rock_source.free()
-	for i in range(0 if state.style == 3 else 42):
+	if pine_source: pine_source.free()
+	for i in range(42 if state.style in [1,2] else 0):
 		var p:=Vector3(sin(i*17.0)*.4,1,cos(i*12.0)*.4).normalized()
 		spawn("flower",p)
 	if state.style==2:

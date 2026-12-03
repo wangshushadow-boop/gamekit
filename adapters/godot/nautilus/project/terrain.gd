@@ -38,7 +38,7 @@ func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Ar
 					for site in tree_sites:
 						nearest_sq = minf(nearest_sq, p.distance_squared_to(site) * radius * radius)
 				surface_mask.append(Vector2(1.0 - smoothstep(4.0, 60.0, nearest_sq),0))
-			elif style in [2,3]:
+			elif style in [2,3,4]:
 				var kind: int = data.surfaces[k]
 				surface_mask.append(Vector2(float(kind in [1,2]),float(kind == 3)))
 			if y < rows - 1 and x < width - 1:
@@ -63,7 +63,18 @@ func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Ar
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh = result
-	shore_vertices = vertices if style in [2,3] else PackedVector3Array()
+	shore_vertices = vertices if style in [2,3,4] else PackedVector3Array()
+	if style == 4:
+		var winter := ShaderMaterial.new()
+		winter.shader = preload("res://snow_ground.gdshader")
+		winter.set_shader_parameter("powder",preload("res://art/powder_snow/color.jpg"))
+		winter.set_shader_parameter("snow_normal",preload("res://art/powder_snow/normal.jpg"))
+		winter.set_shader_parameter("worn_snow",preload("res://art/worn_snow/color.jpg"))
+		winter.set_shader_parameter("ice",preload("res://art/lake_ice/color.ktx2"))
+		winter.set_shader_parameter("ice_normal",preload("res://art/lake_ice/normal.ktx2"))
+		winter.set_shader_parameter("home",Vector3.UP*(radius+heights[0]))
+		material_override = winter
+		return
 	if style == 3:
 		var desert := ShaderMaterial.new()
 		desert.shader = preload("res://desert_ground.gdshader")

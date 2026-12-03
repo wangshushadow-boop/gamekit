@@ -485,6 +485,20 @@ func run() -> void:
 	replacement.hud.intro.cards[3].pressed.emit()
 	replacement.hud.intro.replace_dialog.get_ok_button().pressed.emit()
 	if not check(replacement.ready_to_play and replacement.game.snapshot().style==4,"确认后创建冰雪家园"):return
+	var winter = replacement.view.terrain.material_override
+	if not check(winter is ShaderMaterial and winter.shader == preload("res://snow_ground.gdshader"),"冰雪地形材质"):return
+	for slot in ["powder","snow_normal","worn_snow","ice","ice_normal"]:
+		if not check(winter.get_shader_parameter(slot) is Texture2D,"冰雪贴图 "+slot):return
+	var pine_source := preload("res://art/snow_pine/pine.glb").instantiate()
+	var rock_source := preload("res://art/snow_rock/rock.glb").instantiate()
+	var pine: Mesh = pine_source.find_children("*","MeshInstance3D",true,false)[0].mesh
+	var rock: Mesh = rock_source.find_children("*","MeshInstance3D",true,false)[0].mesh
+	pine_source.free()
+	rock_source.free()
+	var winter_resources: Array = replacement.game.snapshot().resources
+	for i in winter_resources.size():
+		var prop = replacement.view.resources[i].get_child(0)
+		if not check(prop is MeshInstance3D and prop.mesh == (pine if winter_resources[i].kind == 1 else rock),"冰雪木石采集点模型"):return
 	replacement.game = NautilusBridge.new()
 	replacement.new_home(42,2)
 	var sea_material = replacement.view.terrain.material_override

@@ -6,6 +6,48 @@
   "checked_on": "2026-12-01",
   # 场景资源按全局 ID 登记；directory 是根资源库目录，files 列出相对路径、原文件 MD5 与手动下载地址。
   "scene_assets": {
+    "textures.snow_02": {
+      "directory": "textures/polyhaven/snow_02",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/snow_02",
+      "files": [
+        {"file":"color.jpg","md5":"fc54766c6b36ff298699115a619d440b","url":"https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_diff_1k.jpg"},
+        {"file":"normal.jpg","md5":"f16b5701f9ad521cdd6af10c1d6d2b48","url":"https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_nor_gl_1k.jpg"}
+      ]
+    },
+    "textures.snow_04": {
+      "directory": "textures/polyhaven/snow_04",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/snow_04",
+      "files": [
+        {"file":"color.jpg","md5":"2f0b4c5ab7d3a79700a9f0a463199893","url":"https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_04/snow_04_diff_1k.jpg"}
+      ]
+    },
+    "textures.lake_ice": {
+      "directory": "textures/tevy/lake_ice",
+      "license": "CC0-1.0",
+      "source": "https://tevy.dev/materials/ice",
+      "files": [
+        {"file":"color.ktx2","md5":"c7f2d1ec6281b8c313a6a7eb04f3ff61","url":"https://tevy.dev/materials/ice/v1/color-1k.ktx2"},
+        {"file":"normal.ktx2","md5":"9392e7cd756fc6b3442ca7b22a098b2b","url":"https://tevy.dev/materials/ice/v1/normal-1k.ktx2"}
+      ]
+    },
+    "vegetation.snow_pine": {
+      "directory": "vegetation/quaternius/snow_pine",
+      "license": "CC0-1.0",
+      "source": "https://poly.pizza/m/17vQv2X5rh",
+      "files": [
+        {"file":"pine.glb","md5":"9429d503cd9779f8f25cbafd6a2766d3","url":"https://static.poly.pizza/1e077c40-f8df-4322-9faf-964faecc5860.glb"}
+      ]
+    },
+    "environments.snow_rock": {
+      "directory": "environments/quaternius/snow_rock",
+      "license": "CC0-1.0",
+      "source": "https://poly.pizza/m/eZRzCg5BcR",
+      "files": [
+        {"file":"rock.glb","md5":"636916a43bbb6d0397ad0c8c389a5921","url":"https://static.poly.pizza/3d9f39ed-af7d-491a-90a3-957036099b1d.glb"}
+      ]
+    },
     "textures.desert_sand": {
       "directory": "textures/tevy/desert_sand",
       "license": "CC0-1.0",

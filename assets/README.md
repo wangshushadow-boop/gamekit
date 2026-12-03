@@ -10,6 +10,8 @@ catalog.yaml 的 source_path 相对 assets/；模型二进制由用户手动准�
 
 ## 授权来源
 
+冰雪星球使用 Rob Tuytel 的 [Snow 02](https://polyhaven.com/a/snow_02) 粉雪与 [Snow 04](https://polyhaven.com/a/snow_04) 泥雪、tevy 的 [Lake Ice](https://tevy.dev/materials/ice) v1，以及 Quaternius 的 [Pine Tree with Snow](https://poly.pizza/m/17vQv2X5rh) 和 [Rock Snow](https://poly.pizza/m/eZRzCg5BcR)。五款素材均为 CC0，地表采用 1K 贴图。各文件来源和校验值登记在 catalog.yaml，由 `--scene-assets --print-commands` 输出缺失资源的手动下载命令。
+
 沙漠使用 tevy 的 [Desert Sand](https://tevy.dev/materials/desert-sand) v1（1K KTX2 颜色与 OpenGL 法线）、Mint 的 [Desert Sandstone Rock](https://mint.gg/free-3d-models/desert-sandstone-rock) 和 Quaternius 的 [Cactus](https://poly.pizza/m/HsEJgRLQWX)。三者均为 CC0；与海岛共用已登记的棕榈。目录记录各文件地址和 MD5，使用同一套 `--scene-assets --print-commands` 和 `--scene-assets --check` 离线准备流程。
 
 海岛采用 Rob Tuytel 的 [Coast Sand 01](https://polyhaven.com/a/coast_sand_01)、Quaternius 的 [Palm Trees](https://poly.pizza/m/VYslw9DEi6) 与 ProcTexture 的 [Ocean Normal Map](https://proctexture.com/textures/water/normal-maps/ocean-normal-map)，三者均为 CC0。1K OpenGL 水纹 PNG 由作者页面直接导出并随仓库保存。沙地与五株棕榈使用目录中记录的原文件和校验值，与森林素材共用手动准备命令。
