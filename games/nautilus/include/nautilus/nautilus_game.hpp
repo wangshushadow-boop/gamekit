@@ -17,13 +17,15 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace nautilus {
 struct Config {
     uint32_t schema_version=1;
     double radius,sprint_speed,crouch_speed,jump_speed,gravity,charge_height,guard_damage_factor,turn_speed,
-        reach,regrow,rest,melee_assist_range_m,tool_windup,tool_recovery,windup,charge_speed;
+        reach,regrow,rest,melee_assist_range_m,windup,charge_speed;
     uint32_t bag_slots;
     uint64_t bag_weight_g;
     uint64_t player_gold,merchant_gold;
@@ -37,15 +39,26 @@ struct Config {
     double dodge_duration_s,dodge_distance_m;
     std::vector<double> dodge_curve{};
     // P1 战斗时序及受击业务参数，单位与 world.yaml 对应。
-    double sword_windup_s=0,sword_recovery_s=0,attack_active_s=0;
     double hit_stun_s=0,hit_stun_cooldown_s=0,knockback_m=0,knockback_s=0;
     // 独立武器业务参数：距离、时间、伤害倍率、硬直/击退倍率。
-    double sword_range_m=0,axe_range_m=0,axe_windup_s=0,axe_recovery_s=0,axe_damage_scale=0,axe_impact_scale=0;
-    double bow_windup_s=0,bow_recovery_s=0,bow_range_m=0,bow_damage_scale=0,bow_impact_scale=0;
-    double heavy_windup_scale=0,heavy_recovery_scale=0,heavy_damage_scale=0,heavy_impact_scale=0,heavy_stamina=0;
+    double sword_range_m=0,axe_range_m=0,bow_range_m=0;
+    // P3 通用动作与防御参数，具体攻击定义由 actions.yaml 加载。
+    double dodge_stamina=0,dodge_invulnerable_s=0,sprint_stamina_per_s=0,stamina_regen_delay_s=0;
+    double perfect_guard_s=0,perfect_guard_stamina=0,perfect_guard_stun_s=0,perfect_counter_window_s=0;
+    double rabbit_poise=0,beast_poise=0,charge_poise_scale=0,poise_recovery_per_s=0;
     double sweep_approach_m=0,guard_half_angle_deg=0,guard_stamina=0,guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
 };
 Config load_config(const std::filesystem::path& path);
+// 一个动作定义只包含玩法时序、输入规则和表现语义，不依赖引擎对象。
+struct AttackDefinition {
+    std::string id,animation,next_action;
+    uint32_t gear=0;
+    bool heavy=false,entry=false,cancel_windup=false;
+    double windup_s=0,active_s=0,recovery_s=0,stamina_cost=0,damage_scale=1,impact_scale=1;
+    double buffer_s=0,cancel_recovery_s=0;
+    uint32_t cancel_actions=0;
+};
+std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::path& path);
 class SimulationClock {
 public:
     uint32_t accumulate(double elapsed_ms) noexcept;
@@ -112,6 +125,7 @@ private:
         // 硬直独立于 AI 模式：结束后继续原有逃跑/反击；冷却避免永久锁死。
         double hit_stun=0,hit_stun_cooldown=0,push_remaining_m=0,push_remaining_s=0;
         Vec3 push_direction{};
+        double poise_damage=0; // 累计冲击值，超过韧性阈值才硬直
     };
     uint64_t create_actor(uint32_t kind);
     void respawn(size_t actor);
@@ -160,6 +174,14 @@ private:
     void interact();
     void plant();
     void primary_action(uint64_t locked_id,bool heavy=false);
+    bool start_attack(const AttackDefinition&,uint64_t locked_id,uint32_t combo_step);
+    const AttackDefinition* find_attack(std::string_view id) const noexcept;
+    const AttackDefinition* entry_attack(uint32_t gear,bool heavy) const noexcept;
+    bool can_cancel_attack(uint32_t action) const noexcept;
+    void cancel_attack() noexcept;
+    void consume_buffered_attack();
+    bool spend_stamina(double amount);
+    uint32_t player_action_mode() const noexcept;
     void select_melee_target(uint64_t locked_id);
     bool can_gather_resource(const nautilus_resource& resource) const;
     void collect_resource(nautilus_resource& resource);
@@ -175,6 +197,7 @@ private:
     void step(double dt);
     void update_animal(size_t index,double dt);
     Config config_;
+    std::vector<AttackDefinition> attack_definitions_; // 初始化后只读，活动定义指针在 Game 生命周期内有效
     Planet planet_;
     gamekit::character::CharacterManager characters_;
     gamekit::inventory::InventoryManager inventory_;
@@ -215,9 +238,16 @@ private:
     std::optional<size_t> melee_target_, gather_target_;
     Vec3 swing_from_{}, swing_toward_{};
     double melee_step_m_=0;
-    double attack_windup_=0,attack_recovery_=0;
+    double attack_windup_=0,attack_recovery_=0,attack_active_=0;
     uint32_t attack_gear_=0;
     bool attack_resolved_=false,attack_heavy_=false,attack_counter_=false;
+    const AttackDefinition* attack_definition_=nullptr;
+    uint64_t attack_serial_=0;
+    uint32_t combo_step_=0;
+    struct BufferedAttack { uint64_t locked_id; bool heavy; double remaining_s; };
+    std::optional<BufferedAttack> buffered_attack_;
+    double stamina_regen_delay_=0,guard_age_=0;
+    bool guard_held_=false,perfect_guard_used_=false;
     double attack_damage_scale_=1,attack_impact_scale_=1,guard_stun_=0,counter_left_=0;
     nautilus_weapon_sweep weapon_sweep_=nullptr;
     void* sweep_user_=nullptr;

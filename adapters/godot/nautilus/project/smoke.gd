@@ -49,7 +49,7 @@ func run() -> void:
 	# 无需实机音频设备的表现配置与事件反馈检查。
 	var feedback=scene.view.feedback
 	if not check(feedback.config.size()>0 and feedback.impact_sound!=null,"战斗表现配置及合成音效"):return
-	if not check(is_equal_approx(feedback.attack_phase({"elapsed_s":.18,"duration_s":.56,"windup_s":.18,"gear":3}),feedback.contact_phase(3)),"剑击接触帧映射"):return
+	if not check(is_equal_approx(feedback.attack_phase({"elapsed_s":.18,"duration_s":.56,"windup_s":.18,"animation":"sword_regular_a"}),feedback.contact_phase("sword_regular_a")),"剑击接触帧映射"):return
 	# 检查共享资源尺寸、热点及非空像素；headless 不调用窗口光标接口。
 	var cursor_style=preload("res://ui/cursor.gd")
 	for row in cursor_style.SHAPES:

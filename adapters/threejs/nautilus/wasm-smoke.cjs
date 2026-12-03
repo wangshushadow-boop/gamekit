@@ -96,7 +96,10 @@ const NautilusClient=require('./nautilus-client.js');
             assert.equal(actions.snapshot().stance,'guard');
             actions.input(0,0,4,3);actions.update(20);assert.equal(actions.snapshot().swing,0);
             actions.input(0,0,0);actions.update(20);assert.equal(actions.snapshot().stance,'walk');
-            actions.input(0,0,0,3);actions.update(20);assert.ok(actions.snapshot().swing>0);
+            actions.input(0,0,0,3);actions.update(20);
+            // 自动接敌期间 swing 为零，等待真正进入挥击；不修改网页表现层。
+            for(let i=0;i<50&&actions.snapshot().swing<=0;i++)actions.update(20);
+            assert.ok(actions.snapshot().swing>0);
             assert.throws(()=>actions.input(0,0,0,19));
             actions.input(0,0,0);
             for(let i=0;i<20&&actions.snapshot().swing>0;i++)actions.update(200);

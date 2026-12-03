@@ -215,14 +215,14 @@ static func set_equipment(holder:Node3D,mask:int)->void:
 	for part in holder.get_meta("gear_parts",[]):
 		part[1].visible=bool(mask&(1<<part[0]))
 
-func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0, backwards:bool=false) -> void:
-	if not model.has_meta("clips"): return
+func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0, backwards:bool=false) -> bool:
+	if names.is_empty() or not model.has_meta("clips"): return false
 	var animator: AnimationPlayer = model.get_meta("clips")
 	animator.speed_scale=-1.0 if backwards else 1.0
 	if model.get_meta("pose","")==names[0] and phase<0:
 		# 局部顿帧暂停过的循环动画必须恢复，不能永久停在上一帧。
 		if not animator.is_playing():animator.play()
-		return
+		return true
 	var selected:StringName=&""
 	for desired in names:
 		# 优先使用独立动作库，即使基础角色自带同名动作。
@@ -240,13 +240,17 @@ func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0, backward
 				selected=clip
 				break
 		if selected!=&"":break
-	if selected==&"":return
+	if selected==&"":return false
 	var animation:=animator.get_animation(selected)
 	animation.loop_mode=Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
 	if model.get_meta("pose","")!=names[0]:
 		animator.play(selected,.12 if phase<0 else 0.0,1.0,backwards)
 		model.set_meta("pose",names[0])
 	if phase>=0:
-		# 根位移已由 C++ 提交，按权威阶段直接采样姿态。
+		# 每次采样确保动画处于活动状态，立即应用骨骼，再暂停等待下一固定步。
+		# 隐藏碰撞骨架与可见骨架走同一采样路径，不接受上一个动作的残留姿势。
+		animator.play(selected,0.0,1.0,backwards)
 		animator.seek(clampf(phase,0.0,1.0)*animation.length,true)
+		animator.advance(0.0)
 		animator.pause()
+	return true

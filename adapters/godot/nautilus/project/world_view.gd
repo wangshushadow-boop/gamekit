@@ -277,24 +277,26 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 				clips=["jump_loop"]
 				phase=state.dodge_phase
 			elif int(state.attack.stage)>=2:
-				var gear:int=state.attack.gear
-				clips=feedback.attack_clips(gear,bool(state.attack.heavy))
+				clips=feedback.attack_clips(state.attack)
 				# 前摇结束对应配置的动画接触帧，而非所有武器强制使用同一归一化进度。
 				phase=feedback.attack_phase(state.attack)
 				if feedback.is_outgoing_frozen(int(row.id)):
-					phase=feedback.contact_phase(gear,bool(state.attack.heavy))
+					phase=feedback.contact_phase(str(state.attack.animation))
 			elif feedback.reaction(int(row.id))>0:
 				clips=["hit_chest"] # 若模型没有此动作，仍有程序化倾斜反馈
 				phase=1.0-feedback.reaction(int(row.id))
 			elif state.height>0: clips=["jump_loop"]
-			elif state.stance==3: clips=["sword_block"]
+			elif state.stance==3:
+				clips=["sword_block"]
+				phase=float(feedback.config.get("shield_guard_phase",.35)) # 可见盾牌与碰撞姿态一致
 			elif state.stance==2: clips=["crouch_fwd_loop"] if moving else ["crouch_idle_loop"]
 			elif moving: clips=["sprint_loop"] if state.stance==1 else ["walk_loop"]
 			var backwards:bool=clips[0] in ["walk_loop","crouch_fwd_loop"] and (player.p-previous).dot(player.f)<0
 			if feedback.is_frozen(int(row.id)) and not feedback.is_outgoing_frozen(int(row.id)):
 				feedback.pause_animation(actor)
 			else:
-				art.animate(actor,clips,phase<0,phase,backwards)
+				if not art.animate(actor,clips,phase<0,phase,backwards) and int(state.attack.stage)>=2:
+					push_error("可见攻击动画缺失："+str(state.attack.animation))
 			actor.scale.y=1.0
 			art.set_equipment(actor,int(state.equipment_mask))
 			# 人形受击动作不可用时，程序化轻微倾斜仍然可见。

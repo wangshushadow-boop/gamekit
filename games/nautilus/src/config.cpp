@@ -14,11 +14,11 @@ Config load_config(const std::filesystem::path& path) {
     if(docs.size()!=1||!docs[0].IsMap())throw std::runtime_error("world.yaml 格式无效");
     const auto& n=docs[0];
     const std::unordered_set<std::string> keys{"schema_version","radius","sprint_speed","crouch_speed","jump_speed","gravity",
-        "charge_height","guard_damage_factor","turn_speed","reach","regrow","rest","melee_assist_range_m","tool_windup","tool_recovery","windup","charge_speed",
+        "charge_height","guard_damage_factor","turn_speed","reach","regrow","rest","melee_assist_range_m","windup","charge_speed",
         "bag_slots","bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s","bench_wood","cabin_wood","cabin_stone",
         "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","bench_radius_m","cabin_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
         "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","bag_count","dodge_duration_s","dodge_distance_m","dodge_curve",
-        "sword_windup_s","sword_recovery_s","attack_active_s","hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","sword_range_m","axe_range_m","axe_windup_s","axe_recovery_s","axe_damage_scale","axe_impact_scale","bow_windup_s","bow_recovery_s","bow_range_m","bow_damage_scale","bow_impact_scale","heavy_windup_scale","heavy_recovery_scale","heavy_damage_scale","heavy_impact_scale","heavy_stamina","sweep_approach_m","guard_half_angle_deg","guard_stamina","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale"};
+        "hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","sword_range_m","axe_range_m","bow_range_m","sweep_approach_m","guard_half_angle_deg","guard_stamina","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale","dodge_stamina","dodge_invulnerable_s","sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stamina","perfect_guard_stun_s","perfect_counter_window_s","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s"};
     std::unordered_set<std::string> seen;
     for(const auto& e:n){const auto k=e.first.as<std::string>();if(!keys.contains(k)||!seen.insert(k).second)throw std::runtime_error("未知或重复字段: "+k);}
     if(seen.size()!=keys.size())throw std::runtime_error("缺少世界配置字段");
@@ -33,51 +33,37 @@ Config load_config(const std::filesystem::path& path) {
     auto integer=[&](const char* k){const auto x=number(k);if(std::floor(x)!=x||x>UINT32_MAX)throw std::runtime_error("需要整数");return static_cast<uint32_t>(x);};
     Config c{integer("schema_version"),number("radius"),number("sprint_speed"),number("crouch_speed"),number("jump_speed"),
         number("gravity"),number("charge_height"),number("guard_damage_factor"),number("turn_speed"),number("reach"),number("regrow"),
-        number("rest"),number("melee_assist_range_m"),number("tool_windup"),number("tool_recovery"),number("windup"),number("charge_speed"),
+        number("rest"),number("melee_assist_range_m"),number("windup"),number("charge_speed"),
         integer("bag_slots"),integer("bag_weight_g"),integer("player_gold"),integer("merchant_gold"),
         integer("merchant_berries"),integer("merchant_seeds"),integer("merchant_slots"),integer("merchant_weight_g"),number("shop_reach"),number("resource_regrow_s"),integer("bench_wood"),integer("cabin_wood"),integer("cabin_stone"),
         number("player_radius_m"),number("tree_radius_m"),number("rock_radius_m"),number("house_radius_m"),number("bench_radius_m"),number("cabin_radius_m"),number("table_radius_m"),number("chair_radius_m"),number("ship_radius_m"),
         integer("starter_berries"),integer("starter_seeds"),integer("starter_wood"),integer("starter_stone"),integer("starter_benches"),integer("starter_cabins"),integer("starter_steel_tool"),integer("wild_rabbits"),integer("wild_beasts"),integer("starter_gear"),integer("bag_count"),number("dodge_duration_s"),number("dodge_distance_m")};
-    c.sword_windup_s=number("sword_windup_s");c.sword_recovery_s=number("sword_recovery_s");
-    c.attack_active_s=number("attack_active_s");c.hit_stun_s=number("hit_stun_s");
-    c.hit_stun_cooldown_s=number("hit_stun_cooldown_s");c.knockback_m=number("knockback_m");c.knockback_s=number("knockback_s");
-    // 命中窗口包含在原有命中后时长内；确保至少覆盖一个固定逻辑步。
-    if(c.sword_windup_s<.02||c.attack_active_s<.02||c.attack_active_s>=c.sword_recovery_s||
-        c.attack_active_s>=c.tool_recovery||c.hit_stun_cooldown_s<c.hit_stun_s||
-        c.knockback_s<.02||c.knockback_s>c.hit_stun_s||c.knockback_m>5)
-        throw std::runtime_error("战斗反馈配置非法");
-    // P2 独立武器、重击、盾牌与反击参数，配置字段与代码同名。
-    c.sword_range_m=number("sword_range_m");
-    c.axe_range_m=number("axe_range_m");
-    c.axe_windup_s=number("axe_windup_s");
-    c.axe_recovery_s=number("axe_recovery_s");
-    c.axe_damage_scale=number("axe_damage_scale");
-    c.axe_impact_scale=number("axe_impact_scale");
-    c.bow_windup_s=number("bow_windup_s");
-    c.bow_recovery_s=number("bow_recovery_s");
-    c.bow_range_m=number("bow_range_m");
-    c.bow_damage_scale=number("bow_damage_scale");
-    c.bow_impact_scale=number("bow_impact_scale");
-    c.heavy_windup_scale=number("heavy_windup_scale");
-    c.heavy_recovery_scale=number("heavy_recovery_scale");
-    c.heavy_damage_scale=number("heavy_damage_scale");
-    c.heavy_impact_scale=number("heavy_impact_scale");
-    c.heavy_stamina=number("heavy_stamina");
-    c.sweep_approach_m=number("sweep_approach_m");
-    c.guard_half_angle_deg=number("guard_half_angle_deg");
-    c.guard_stamina=number("guard_stamina");
-    c.guard_stun_s=number("guard_stun_s");
-    c.stamina_regen_mps=number("stamina_regen_mps");
-    c.counter_window_s=number("counter_window_s");
-    c.counter_damage_scale=number("counter_damage_scale");
-    if(c.sword_range_m<=0||c.axe_range_m<=0||c.bow_range_m<=0||c.sweep_approach_m<=0||
+    c.hit_stun_s=number("hit_stun_s");c.hit_stun_cooldown_s=number("hit_stun_cooldown_s");
+    c.knockback_m=number("knockback_m");c.knockback_s=number("knockback_s");
+    c.sword_range_m=number("sword_range_m");c.axe_range_m=number("axe_range_m");c.bow_range_m=number("bow_range_m");
+    c.sweep_approach_m=number("sweep_approach_m");c.guard_half_angle_deg=number("guard_half_angle_deg");
+    c.guard_stamina=number("guard_stamina");c.guard_stun_s=number("guard_stun_s");c.stamina_regen_mps=number("stamina_regen_mps");
+    c.counter_window_s=number("counter_window_s");c.counter_damage_scale=number("counter_damage_scale");
+    c.dodge_stamina=number("dodge_stamina");
+    c.dodge_invulnerable_s=number("dodge_invulnerable_s");
+    c.sprint_stamina_per_s=number("sprint_stamina_per_s");
+    c.stamina_regen_delay_s=number("stamina_regen_delay_s");
+    c.perfect_guard_s=number("perfect_guard_s");
+    c.perfect_guard_stamina=number("perfect_guard_stamina");
+    c.perfect_guard_stun_s=number("perfect_guard_stun_s");
+    c.perfect_counter_window_s=number("perfect_counter_window_s");
+    c.rabbit_poise=number("rabbit_poise");
+    c.beast_poise=number("beast_poise");
+    c.charge_poise_scale=number("charge_poise_scale");
+    c.poise_recovery_per_s=number("poise_recovery_per_s");
+    if(c.hit_stun_s<=0||c.hit_stun_cooldown_s<c.hit_stun_s||c.knockback_s<.02||c.knockback_s>c.hit_stun_s||
+       c.knockback_m>5||c.sword_range_m<=0||c.axe_range_m<=0||c.bow_range_m<=0||c.sweep_approach_m<=0||
        c.sweep_approach_m>std::min(c.sword_range_m,c.axe_range_m)||c.sweep_approach_m>1.8||
-       c.axe_windup_s<.02||c.bow_windup_s<.02||c.axe_recovery_s<=c.attack_active_s||c.bow_recovery_s<=c.attack_active_s||
-       c.heavy_windup_scale<1||c.heavy_recovery_scale<1||c.heavy_damage_scale<1||c.heavy_impact_scale<1||
        c.guard_half_angle_deg>180||c.guard_half_angle_deg<=0||c.counter_damage_scale<1||
-       c.axe_damage_scale<=0||c.bow_damage_scale<=0||c.axe_impact_scale<=0||c.bow_impact_scale<=0||
-       c.knockback_m*std::max({1.,c.axe_impact_scale,c.bow_impact_scale})*c.heavy_impact_scale>5)
-        throw std::runtime_error("P2 武器配置非法");
+       c.dodge_stamina<=0||c.dodge_invulnerable_s>c.dodge_duration_s||c.perfect_guard_s<=0||
+       c.perfect_guard_stamina>c.guard_stamina||c.perfect_counter_window_s<c.counter_window_s||
+       c.rabbit_poise<=0||c.beast_poise<=0||c.charge_poise_scale<1||c.poise_recovery_per_s<=0)
+        throw std::runtime_error("P3 战斗配置非法");
     const auto curve=n["dodge_curve"];
     if(!curve.IsSequence()||curve.size()<2||c.dodge_duration_s<=0||
         c.dodge_distance_m<=0)throw std::runtime_error("闪避配置非法");
@@ -92,11 +78,75 @@ Config load_config(const std::filesystem::path& path) {
     // 背包索引用有符号 32 位表示；快照角色数包含玩家和三只初始动物。
     if(!c.bag_count||c.bag_count>INT32_MAX||uint64_t(c.wild_rabbits)+c.wild_beasts>UINT32_MAX-4)
         throw std::runtime_error("角色数量或背包数量无法用接口字段表示");
-    if(c.schema_version!=1||c.radius<=0||c.gravity<=0||c.regrow<=0||c.rest<=0||c.melee_assist_range_m<=0||c.tool_windup<=0||c.tool_recovery<=0||
+    if(c.schema_version!=1||c.radius<=0||c.gravity<=0||c.regrow<=0||c.rest<=0||c.melee_assist_range_m<=0||
         c.windup<=0||c.guard_damage_factor>1||!c.bag_slots||!c.bag_weight_g||!c.merchant_slots||!c.merchant_weight_g||c.shop_reach<=0||c.resource_regrow_s<=0||!c.bench_wood||!c.cabin_wood||!c.cabin_stone)
         throw std::runtime_error("世界配置非法");
     for(double r:{c.player_radius_m,c.tree_radius_m,c.rock_radius_m,c.house_radius_m,c.bench_radius_m,c.cabin_radius_m,c.table_radius_m,c.chair_radius_m,c.ship_radius_m})
         if(r<=0)throw std::runtime_error("障碍物碰撞半径非法");
     return c;
+}
+
+std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::path& path){
+    const auto docs=YAML::LoadAllFromFile(path.string());
+    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=2||!docs[0]["schema_version"]||
+       docs[0]["schema_version"].as<uint32_t>()!=1||!docs[0]["actions"].IsSequence())
+        throw std::runtime_error("actions.yaml 格式非法");
+    const auto rows=docs[0]["actions"];
+    if(rows.size()==0||rows.size()>128)throw std::runtime_error("动作数量非法");
+    const std::unordered_set<std::string> fields{"id","animation","next_action","gear","heavy","entry","cancel_windup",
+        "windup_s","active_s","recovery_s","stamina_cost","damage_scale","impact_scale","buffer_s","cancel_recovery_s","cancel_actions"};
+    std::vector<AttackDefinition> result;
+    std::unordered_set<std::string> ids;
+    for(const auto& row:rows){
+        if(!row.IsMap())throw std::runtime_error("动作必须为映射");
+        std::unordered_set<std::string> seen;
+        for(const auto& e:row){const auto key=e.first.as<std::string>();if(!fields.contains(key)||!seen.insert(key).second)throw std::runtime_error("动作未知或重复字段："+key);}
+        if(seen.size()!=fields.size())throw std::runtime_error("动作字段缺失");
+        auto number=[&](const char* key){
+            const auto v=row[key].as<double>();
+            if(!std::isfinite(v)||v<0||v>100)throw std::runtime_error("动作数值非法");
+            return v;
+        };
+        AttackDefinition a;
+        a.id=row["id"].as<std::string>();a.animation=row["animation"].as<std::string>();a.next_action=row["next_action"].as<std::string>();
+        a.gear=row["gear"].as<uint32_t>();a.heavy=row["heavy"].as<bool>();a.entry=row["entry"].as<bool>();a.cancel_windup=row["cancel_windup"].as<bool>();
+        a.windup_s=number("windup_s");a.active_s=number("active_s");a.recovery_s=number("recovery_s");
+        a.stamina_cost=number("stamina_cost");a.damage_scale=number("damage_scale");a.impact_scale=number("impact_scale");
+        a.buffer_s=number("buffer_s");a.cancel_recovery_s=number("cancel_recovery_s");
+        if(!row["cancel_actions"].IsSequence())throw std::runtime_error("动作取消配置非法");
+        for(const auto& item:row["cancel_actions"]){
+            const auto name=item.as<std::string>();
+            const uint32_t flag=name=="dodge"?NAUTILUS_CANCEL_DODGE:name=="guard"?NAUTILUS_CANCEL_GUARD:
+                name=="move"?NAUTILUS_CANCEL_MOVE:name=="jump"?NAUTILUS_CANCEL_JUMP:0;
+            if(!flag||(a.cancel_actions&flag))throw std::runtime_error("未知或重复取消动作");
+            a.cancel_actions|=flag;
+        }
+        if(a.id.empty()||a.id.size()>=48||a.animation.empty()||a.animation.size()>=48||!ids.insert(a.id).second||
+           a.gear<1||a.gear>NAUTILUS_GEAR_BOW+1||a.windup_s<.02||a.active_s<.02||a.recovery_s<.02||
+           a.windup_s+a.active_s+a.recovery_s>10||a.damage_scale<=0||a.impact_scale<=0||a.impact_scale>5||
+           a.buffer_s>a.recovery_s||a.cancel_recovery_s>a.recovery_s||(a.heavy&&!a.next_action.empty()))
+            throw std::runtime_error("动作参数非法："+a.id);
+        result.push_back(std::move(a));
+    }
+    // 每种主手装备必须恰有一个轻击入口；剑、斧还各有重击入口。
+    for(uint32_t gear=1;gear<=NAUTILUS_GEAR_BOW+1;++gear)for(bool heavy:{false,true}){
+        const auto count=std::count_if(result.begin(),result.end(),[&](const auto& a){return a.entry&&a.gear==gear&&a.heavy==heavy;});
+        if(count!=(!heavy||gear==NAUTILUS_GEAR_SWORD+1||gear==NAUTILUS_GEAR_AXE+1?1:0))
+            throw std::runtime_error("动作入口缺失或重复");
+    }
+    std::unordered_set<std::string> reachable;
+    for(const auto& first:result)if(first.entry){
+        const AttackDefinition* a=&first;
+        std::unordered_set<std::string> chain;
+        while(a){
+            if(!chain.insert(a->id).second||!reachable.insert(a->id).second)throw std::runtime_error("连击循环或重复引用");
+            if(a->next_action.empty())break;
+            const auto next=std::find_if(result.begin(),result.end(),[&](const auto& b){return b.id==a->next_action;});
+            if(next==result.end()||next->entry||next->heavy||next->gear!=a->gear)throw std::runtime_error("无效连击后继");
+            a=&*next;
+        }
+    }
+    if(reachable.size()!=result.size())throw std::runtime_error("不可达的动作定义");
+    return result;
 }
 }

@@ -4,10 +4,12 @@ var trail_samples:Array[Dictionary]=[]
 var trail_mesh:MeshInstance3D
 var trail_material:StandardMaterial3D
 var trail_time:float=0.0
+var trail_serial:int=0
 
 func reset()->void:
 	trail_samples.clear()
 	trail_time=0.0
+	trail_serial=0
 	if is_instance_valid(trail_mesh):trail_mesh.queue_free()
 	trail_mesh=null
 
@@ -40,8 +42,8 @@ func query(q:Dictionary,candidates:Array,actor:Node3D,terrain:Node3D,art:RefCoun
 	if front.length_squared()<.5:return null
 	actor.global_transform=Transform3D(Basis(front.cross(up).normalized(),up,-front),terrain.surface_position(up,float(q.height_m)))
 	var gear:int=q.gear
-	var heavy:bool=q.heavy
-	var clips:Array=feedback.attack_clips(gear,heavy)
+	var clips:Array=feedback.attack_clips(q)
+	if clips.is_empty():return null
 	var steps:int=clampi(int(config.get("sweep_substeps",4)),1,8)
 	var blade_radius:float=float(config.get("blade_radius_m",.09))
 	var targets:Array[Dictionary]=[]
@@ -56,8 +58,8 @@ func query(q:Dictionary,candidates:Array,actor:Node3D,terrain:Node3D,art:RefCoun
 	var previous:PackedVector3Array=PackedVector3Array()
 	for j in range(steps+1):
 		var elapsed:float=lerpf(float(q.previous_s),float(q.elapsed_s),float(j)/steps)
-		var phase:float=feedback.attack_phase({"gear":gear,"heavy":heavy,"elapsed_s":elapsed,"windup_s":q.windup_s,"duration_s":q.duration_s})
-		art.animate(actor,clips,false,phase)
+		var phase:float=feedback.attack_phase({"animation":q.animation,"elapsed_s":elapsed,"windup_s":q.windup_s,"duration_s":q.duration_s})
+		if not art.animate(actor,clips,false,phase):return null
 		var blade:PackedVector3Array=blade_points(actor,gear,config)
 		if blade.size()!=2:return null
 		for i in range(targets.size()):
@@ -97,7 +99,7 @@ func query_shield(attacker:Vector3,p:Vector3,f:Vector3,height:float,actor:Node3D
 	var front:=f.slide(up).normalized()
 	actor.global_transform=Transform3D(Basis(front.cross(up).normalized(),up,-front),terrain.surface_position(up,height))
 	# 固定格挡接触姿态；不依赖渲染帧中循环动画所处时间。
-	art.animate(actor,["sword_block"],false,float(config.shield_guard_phase))
+	if not art.animate(actor,["sword_block"],false,float(config.shield_guard_phase)):return null
 	var skeleton:Skeleton3D=actor.get_meta("weapon_skeleton")
 	var group:Node3D=actor.get_meta("shield_mount")
 	skeleton.force_update_all_bone_transforms()
@@ -113,6 +115,10 @@ func query_shield(attacker:Vector3,p:Vector3,f:Vector3,height:float,actor:Node3D
 
 func update_trail(parent:Node3D,actor:Node3D,attack:Dictionary,dt:float,config:Dictionary,visible:bool)->void:
 	trail_time+=dt
+	var serial:int=int(attack.get("serial",0))
+	if serial>0 and serial!=trail_serial:
+		trail_samples.clear() # 避免上一段刀刃轨迹跨越到下一段
+		trail_serial=serial
 	var lifetime:float=float(config.get("trail_lifetime_s",.14))
 	while not trail_samples.is_empty() and trail_time-float(trail_samples[0].time)>lifetime:trail_samples.pop_front()
 	if visible and int(attack.stage)==3 and int(attack.gear)!=5:

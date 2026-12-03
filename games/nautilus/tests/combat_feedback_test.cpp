@@ -117,7 +117,7 @@ int main(int argc,char** argv){
     for(const auto& item:pack.items)if(std::string_view(item.definition_id)=="nautilus_sword")CHECK(heavy.equip_item(item.id)==0);
     const auto stamina=heavy.player_attributes().stamina;
     CHECK(heavy.submit_input(0,0,0,NAUTILUS_HEAVY_ATTACK)==0);heavy.update(20);
-    CHECK(heavy.attack_state().heavy==1&&heavy.attack_state().windup_s>config.sword_windup_s);
+    CHECK(heavy.attack_state().heavy==1&&heavy.attack_state().windup_s>.18);
     CHECK(heavy.player_attributes().stamina<stamina);
     return 0;
 }

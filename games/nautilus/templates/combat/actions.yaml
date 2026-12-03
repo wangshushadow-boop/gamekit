@@ -1,0 +1,172 @@
+# Nautilus P3 攻击动作定义。单一时序来源，严禁在表现层另行定义业务时间。
+schema_version: 1 # 配置格式版本
+actions: # 主手轻击、连击及重击列表
+  - id: "tool_light" # 动作唯一语义 ID
+    gear: 1 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
+    heavy: false # 是否为重击
+    entry: true # 是否可从待机直接进入
+    animation: "treechopping_loop" # 动画语义名称，两套骨架共用
+    next_action: "" # 下一个轻击 ID；空字符串表示连击结束
+    windup_s: 0.16 # 前摇时间，秒，至少20ms
+    active_s: 0.12 # 有效命中时间，秒，至少20ms
+    recovery_s: 0.27 # 收招时间，秒，不含有效窗口
+    stamina_cost: 3 # 开始时消耗体力，点
+    damage_scale: 1 # 武器属性伤害倍率
+    impact_scale: 1 # 冲击/硬直/击退倍率
+    buffer_s: 0.23 # 收招末尾允许提前输入的窗口，秒
+    cancel_recovery_s: 0.15 # 收招末尾允许动作取消的窗口，秒
+    cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+
+  - id: "steel_tool_light" # 动作唯一语义 ID
+    gear: 2 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
+    heavy: false # 是否为重击
+    entry: true # 是否可从待机直接进入
+    animation: "treechopping_loop" # 动画语义名称，两套骨架共用
+    next_action: "" # 下一个轻击 ID；空字符串表示连击结束
+    windup_s: 0.16 # 前摇时间，秒，至少20ms
+    active_s: 0.12 # 有效命中时间，秒，至少20ms
+    recovery_s: 0.27 # 收招时间，秒，不含有效窗口
+    stamina_cost: 3 # 开始时消耗体力，点
+    damage_scale: 1 # 武器属性伤害倍率
+    impact_scale: 1 # 冲击/硬直/击退倍率
+    buffer_s: 0.23 # 收招末尾允许提前输入的窗口，秒
+    cancel_recovery_s: 0.15 # 收招末尾允许动作取消的窗口，秒
+    cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+
+  - id: "sword_attack_01" # 动作唯一语义 ID
+    gear: 3 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
+    heavy: false # 是否为重击
+    entry: true # 是否可从待机直接进入
+    animation: "sword_regular_a" # 动画语义名称，两套骨架共用
+    next_action: "sword_attack_02" # 下一个轻击 ID；空字符串表示连击结束
+    windup_s: 0.18 # 前摇时间，秒，至少20ms
+    active_s: 0.12 # 有效命中时间，秒，至少20ms
+    recovery_s: 0.26 # 收招时间，秒，不含有效窗口
+    stamina_cost: 8 # 开始时消耗体力，点
+    damage_scale: 1 # 武器属性伤害倍率
+    impact_scale: 1 # 冲击/硬直/击退倍率
+    buffer_s: 0.24 # 收招末尾允许提前输入的窗口，秒
+    cancel_recovery_s: 0.16 # 收招末尾允许动作取消的窗口，秒
+    cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+
+  - id: "sword_attack_02" # 动作唯一语义 ID
+    gear: 3 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
+    heavy: false # 是否为重击
+    entry: false # 是否可从待机直接进入
+    animation: "sword_regular_b" # 动画语义名称，两套骨架共用
+    next_action: "sword_attack_03" # 下一个轻击 ID；空字符串表示连击结束
+    windup_s: 0.16 # 前摇时间，秒，至少20ms
+    active_s: 0.14 # 有效命中时间，秒，至少20ms
+    recovery_s: 0.24 # 收招时间，秒，不含有效窗口
+    stamina_cost: 8 # 开始时消耗体力，点
+    damage_scale: 1.05 # 武器属性伤害倍率
+    impact_scale: 1.15 # 冲击/硬直/击退倍率
+    buffer_s: 0.22 # 收招末尾允许提前输入的窗口，秒
+    cancel_recovery_s: 0.14 # 收招末尾允许动作取消的窗口，秒
+    cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+
+  - id: "sword_attack_03" # 动作唯一语义 ID
+    gear: 3 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
+    heavy: false # 是否为重击
+    entry: false # 是否可从待机直接进入
+    animation: "sword_regular_c" # 动画语义名称，两套骨架共用
+    next_action: "" # 下一个轻击 ID；空字符串表示连击结束
+    windup_s: 0.24 # 前摇时间，秒，至少20ms
+    active_s: 0.16 # 有效命中时间，秒，至少20ms
+    recovery_s: 0.36 # 收招时间，秒，不含有效窗口
+    stamina_cost: 12 # 开始时消耗体力，点
+    damage_scale: 1.25 # 武器属性伤害倍率
+    impact_scale: 1.5 # 冲击/硬直/击退倍率
+    buffer_s: 0.3 # 收招末尾允许提前输入的窗口，秒
+    cancel_recovery_s: 0.18 # 收招末尾允许动作取消的窗口，秒
+    cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+
+  - id: "sword_heavy" # 动作唯一语义 ID
+    gear: 3 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
+    heavy: true # 是否为重击
+    entry: true # 是否可从待机直接进入
+    animation: "sword_regular_b" # 动画语义名称，两套骨架共用
+    next_action: "" # 下一个轻击 ID；空字符串表示连击结束
+    windup_s: 0.315 # 前摇时间，秒，至少20ms
+    active_s: 0.12 # 有效命中时间，秒，至少20ms
+    recovery_s: 0.469 # 收招时间，秒，不含有效窗口
+    stamina_cost: 18 # 开始时消耗体力，点
+    damage_scale: 1.6 # 武器属性伤害倍率
+    impact_scale: 2 # 冲击/硬直/击退倍率
+    buffer_s: 0.28 # 收招末尾允许提前输入的窗口，秒
+    cancel_recovery_s: 0.2 # 收招末尾允许动作取消的窗口，秒
+    cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+
+  - id: "axe_attack_01" # 动作唯一语义 ID
+    gear: 4 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
+    heavy: false # 是否为重击
+    entry: true # 是否可从待机直接进入
+    animation: "treechopping_loop" # 动画语义名称，两套骨架共用
+    next_action: "axe_attack_02" # 下一个轻击 ID；空字符串表示连击结束
+    windup_s: 0.24 # 前摇时间，秒，至少20ms
+    active_s: 0.12 # 有效命中时间，秒，至少20ms
+    recovery_s: 0.32 # 收招时间，秒，不含有效窗口
+    stamina_cost: 10 # 开始时消耗体力，点
+    damage_scale: 1 # 武器属性伤害倍率
+    impact_scale: 1.3 # 冲击/硬直/击退倍率
+    buffer_s: 0.28 # 收招末尾允许提前输入的窗口，秒
+    cancel_recovery_s: 0.18 # 收招末尾允许动作取消的窗口，秒
+    cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+
+  - id: "axe_attack_02" # 动作唯一语义 ID
+    gear: 4 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
+    heavy: false # 是否为重击
+    entry: false # 是否可从待机直接进入
+    animation: "sword_regular_b" # 动画语义名称，两套骨架共用
+    next_action: "" # 下一个轻击 ID；空字符串表示连击结束
+    windup_s: 0.26 # 前摇时间，秒，至少20ms
+    active_s: 0.14 # 有效命中时间，秒，至少20ms
+    recovery_s: 0.34 # 收招时间，秒，不含有效窗口
+    stamina_cost: 12 # 开始时消耗体力，点
+    damage_scale: 1.15 # 武器属性伤害倍率
+    impact_scale: 1.5 # 冲击/硬直/击退倍率
+    buffer_s: 0.3 # 收招末尾允许提前输入的窗口，秒
+    cancel_recovery_s: 0.18 # 收招末尾允许动作取消的窗口，秒
+    cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+
+  - id: "axe_heavy" # 动作唯一语义 ID
+    gear: 4 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
+    heavy: true # 是否为重击
+    entry: true # 是否可从待机直接进入
+    animation: "sword_regular_c" # 动画语义名称，两套骨架共用
+    next_action: "" # 下一个轻击 ID；空字符串表示连击结束
+    windup_s: 0.42 # 前摇时间，秒，至少20ms
+    active_s: 0.12 # 有效命中时间，秒，至少20ms
+    recovery_s: 0.562 # 收招时间，秒，不含有效窗口
+    stamina_cost: 18 # 开始时消耗体力，点
+    damage_scale: 1.6 # 武器属性伤害倍率
+    impact_scale: 2.6 # 冲击/硬直/击退倍率
+    buffer_s: 0.3 # 收招末尾允许提前输入的窗口，秒
+    cancel_recovery_s: 0.2 # 收招末尾允许动作取消的窗口，秒
+    cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+
+  - id: "bow_light" # 动作唯一语义 ID
+    gear: 5 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
+    heavy: false # 是否为重击
+    entry: true # 是否可从待机直接进入
+    animation: "pistol_shoot" # 动画语义名称，两套骨架共用
+    next_action: "" # 下一个轻击 ID；空字符串表示连击结束
+    windup_s: 0.3 # 前摇时间，秒，至少20ms
+    active_s: 0.12 # 有效命中时间，秒，至少20ms
+    recovery_s: 0.3 # 收招时间，秒，不含有效窗口
+    stamina_cost: 6 # 开始时消耗体力，点
+    damage_scale: 1 # 武器属性伤害倍率
+    impact_scale: 0.5 # 冲击/硬直/击退倍率
+    buffer_s: 0.25 # 收招末尾允许提前输入的窗口，秒
+    cancel_recovery_s: 0.16 # 收招末尾允许动作取消的窗口，秒
+    cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止

@@ -78,7 +78,7 @@ typedef struct nautilus_scenery {
 NAUTILUS_API nautilus_error nautilus_get_scenery(const nautilus_context*,nautilus_scenery* out,uint32_t capacity,uint32_t* written);
 typedef struct nautilus_event { uint64_t tick; uint32_t message,reserved; } nautilus_event;
 /* 战斗事件与 UI 消息分离：实际扣血后产生一次；位置是命中时的单位径向，方向为切向受力方向。 */
-enum { NAUTILUS_IMPACT_BLOCKED=1, NAUTILUS_IMPACT_CRITICAL=2, NAUTILUS_IMPACT_KILLED=4, NAUTILUS_IMPACT_STAGGER=8, NAUTILUS_IMPACT_HEAVY=16, NAUTILUS_IMPACT_CONTACT=32, NAUTILUS_IMPACT_COUNTER=64 };
+enum { NAUTILUS_IMPACT_BLOCKED=1, NAUTILUS_IMPACT_CRITICAL=2, NAUTILUS_IMPACT_KILLED=4, NAUTILUS_IMPACT_STAGGER=8, NAUTILUS_IMPACT_HEAVY=16, NAUTILUS_IMPACT_CONTACT=32, NAUTILUS_IMPACT_COUNTER=64, NAUTILUS_IMPACT_PERFECT_GUARD=128 };
 typedef struct nautilus_impact {
     uint64_t event_id,tick,attacker_id,target_id;
     nautilus_vec3 p,direction;
@@ -88,9 +88,17 @@ typedef struct nautilus_impact {
 } nautilus_impact;
 /* 有效窗口内按固定步扫掠；无引擎参考执行器仍使用单次判定。Approach 不推进动画时间。 */
 enum { NAUTILUS_ATTACK_IDLE=0,NAUTILUS_ATTACK_APPROACH=1,NAUTILUS_ATTACK_WINDUP=2,NAUTILUS_ATTACK_ACTIVE=3,NAUTILUS_ATTACK_RECOVERY=4 };
+/* 动作取消能力位；有效攻击窗口一律禁止主动取消。 */
+enum { NAUTILUS_CANCEL_DODGE=1, NAUTILUS_CANCEL_GUARD=2, NAUTILUS_CANCEL_MOVE=4, NAUTILUS_CANCEL_JUMP=8 };
+enum { NAUTILUS_PLAYER_IDLE=0, NAUTILUS_PLAYER_MOVE=1, NAUTILUS_PLAYER_ATTACK=2, NAUTILUS_PLAYER_GUARD=3,
+       NAUTILUS_PLAYER_DODGE=4, NAUTILUS_PLAYER_AIRBORNE=5, NAUTILUS_PLAYER_STAGGER=6 };
 typedef struct nautilus_attack_state {
     double elapsed_s,duration_s,windup_s,active_s;
     uint32_t stage,gear,heavy,counter;
+    uint64_t serial;
+    uint32_t combo_step,buffered,cancel_actions,player_action;
+    double counter_left_s,guard_age_s;
+    char action_id[48],animation[48]; /* UTF-8 语义 ID；空串表示无攻击 */
 } nautilus_attack_state;
 /* 同步武器几何接口：只读当前逻辑位姿、时序和候选，输出每行是否接触及世界接触点。
  * 不能回调游戏 API；指针仅在本次调用有效。返回 0 成功，非零失败（禁止回退为隔空命中）。 */
@@ -98,6 +106,7 @@ typedef struct nautilus_sweep_request {
     nautilus_vec3 p,f;
     double height_m,previous_s,elapsed_s,duration_s,windup_s,active_s;
     uint32_t gear,heavy;
+    char animation[48]; /* 与可见动画使用同一动作定义 */
 } nautilus_sweep_request;
 typedef struct nautilus_sweep_candidate { uint64_t id; nautilus_vec3 p; uint32_t kind; } nautilus_sweep_candidate;
 typedef struct nautilus_sweep_contact { nautilus_vec3 point; uint32_t hit; } nautilus_sweep_contact;

@@ -15,34 +15,28 @@ reach: 2.4 # 喂食与采摘距离，米
 regrow: 35 # 浆果再次成熟所需秒数
 rest: 20 # 动物死亡后原地倒地等待重生的秒数
 melee_assist_range_m: 6 # 近战辅助选敌与自动接近的最大距离，米，须大于零；伤害距离由武器决定。
-tool_windup: 0.16 # 玩家工具挥出到命中判定的时间，秒
-tool_recovery: 0.39 # 工具命中后的总时长（含命中窗口），秒
-sword_windup_s: 0.18 # 普通剑击前摇，秒；至少一个 20ms 逻辑步
-sword_recovery_s: 0.38 # 普通剑击命中后的总时长，秒（0.12 有效窗口 + 0.26 收招）
-attack_active_s: 0.12 # 有效命中阶段，秒；Godot 每个固定步执行武器扫掠
 sword_range_m: 2.0 # 剑最大合法攻击距离，米；实际命中还需接触碰撞体
 axe_range_m: 1.8 # 斧最大合法攻击距离，米
-axe_windup_s: 0.24 # 斧轻击前摇，秒
-axe_recovery_s: 0.44 # 斧命中后总时长（含有效窗口），秒
-axe_damage_scale: 1.0 # 斧伤害倍率，实际基础伤害来自装备
-axe_impact_scale: 1.3 # 斧硬直及击退倍率
-bow_windup_s: 0.30 # 弓释放前摇，秒
-bow_recovery_s: 0.42 # 弓释放后总时长，秒
 bow_range_m: 10.0 # 弓最大射程，米；P2 仍为直接命中
-bow_damage_scale: 1.0 # 弓伤害倍率
-bow_impact_scale: 0.5 # 弓硬直及击退倍率
-heavy_windup_scale: 1.75 # 重击前摇倍率
-heavy_recovery_scale: 1.55 # 重击命中后时长倍率
-heavy_damage_scale: 1.6 # 重击伤害倍率
-heavy_impact_scale: 2.0 # 重击硬直与击退倍率
-heavy_stamina: 18 # 重击消耗体力点
 sweep_approach_m: 0.95 # Godot 近战辅助接敌目标距离，米；不是伤害判定距离
 guard_half_angle_deg: 65 # 盾牌防御扇形半角，度
 guard_stamina: 12 # 成功格挡消耗体力点
 guard_stun_s: 0.12 # 格挡后短暂移动及攻击锁定，秒
-stamina_regen_mps: 12 # 空闲体力恢复速率，点/秒
+stamina_regen_mps: 12 # 非攻击、闪避、格挡、冲刺且恢复延迟结束后的体力恢复速率，点/秒
 counter_window_s: 0.65 # 成功格挡后可反击的时间窗口，秒
 counter_damage_scale: 1.25 # 格挡后首次近战反击伤害倍率
+dodge_stamina: 14 # 每次闪避消耗体力，点
+dodge_invulnerable_s: 0.22 # 闪避开始后的无敌窗口，秒；不得超过闪避时长
+sprint_stamina_per_s: 10 # 冲刺每秒消耗体力，点/秒
+stamina_regen_delay_s: 0.45 # 最后一次体力消耗后恢复延迟，秒
+perfect_guard_s: 0.12 # 新举盾后的完美格挡窗口，秒；一次举盾只触发一次
+perfect_guard_stamina: 4 # 完美格挡体力消耗，点；不得超过普通格挡
+perfect_guard_stun_s: 0.30 # 完美格挡使攻击怪物眩晕的时长，秒
+perfect_counter_window_s: 1.0 # 完美格挡后反击窗口，秒
+rabbit_poise: 0.5 # 兔子韧性阈值，冲击点
+beast_poise: 1.0 # 壳角兽普通韧性阈值，冲击点
+charge_poise_scale: 1.8 # 壳角兽冲撞中韧性倍率（霸体）
+poise_recovery_per_s: 0.8 # 未持续受击时韧性恢复速度，冲击点/秒
 hit_stun_s: 0.22 # 玩家有效攻击造成的非致命动物硬直，秒
 hit_stun_cooldown_s: 0.7 # 同一动物再次被施加硬直的最小间隔，秒；期间仍可扣血
 knockback_m: 0.25 # 普通命中期望击退距离，米；碰撞可以缩短

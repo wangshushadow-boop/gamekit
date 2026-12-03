@@ -39,7 +39,7 @@ class NautilusBridge : public RefCounted {
         if(!self.sweep_callback.is_valid())return -1;
         Dictionary request;request["p"]=vec(q->p);request["f"]=vec(q->f);request["height_m"]=q->height_m;
         request["previous_s"]=q->previous_s;request["elapsed_s"]=q->elapsed_s;request["duration_s"]=q->duration_s;
-        request["windup_s"]=q->windup_s;request["active_s"]=q->active_s;request["gear"]=q->gear;request["heavy"]=bool(q->heavy);
+        request["windup_s"]=q->windup_s;request["active_s"]=q->active_s;request["gear"]=q->gear;request["heavy"]=bool(q->heavy);request["animation"]=String::utf8(q->animation);
         Array rows;
         for(uint32_t i=0;i<count;++i){
             Dictionary row;row["p"]=vec(candidates[i].p);row["kind"]=candidates[i].kind;row["id"]=int64_t(candidates[i].id);rows.append(row);
@@ -163,6 +163,10 @@ public:
         action["stage"]=attack.stage;action["elapsed_s"]=attack.elapsed_s;action["duration_s"]=attack.duration_s;
         action["windup_s"]=attack.windup_s;action["active_s"]=attack.active_s;action["gear"]=attack.gear;
         action["heavy"]=bool(attack.heavy);action["counter"]=bool(attack.counter);
+        action["serial"]=int64_t(attack.serial);action["combo_step"]=attack.combo_step;action["buffered"]=bool(attack.buffered);
+        action["cancel_actions"]=attack.cancel_actions;action["player_action"]=attack.player_action;
+        action["counter_left_s"]=attack.counter_left_s;action["guard_age_s"]=attack.guard_age_s;
+        action["action_id"]=String::utf8(attack.action_id);action["animation"]=String::utf8(attack.animation);
         d["attack"]=action;
         d["equipment_mask"]=s.equipment_mask;d["swing"]=s.swing; d["swing_duration"]=s.swing_duration; d["dodge_phase"]=s.dodge_phase; d["stance"]=s.stance; d["message"]=s.message;
         d["planet_id"]=int64_t(u.current_planet_id); d["home_id"]=int64_t(u.home_planet_id);

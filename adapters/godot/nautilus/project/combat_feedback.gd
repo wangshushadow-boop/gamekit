@@ -21,8 +21,10 @@ func _ready()->void:
 		push_error("战斗表现配置缺失或格式非法")
 		return
 	config=data
-	for key in ["tool_contact_phase","sword_contact_phase","bow_contact_phase","heavy_contact_phase"]:
-		if not config.has(key) or float(config[key])<=0 or float(config[key])>=1:
+	if not config.has("clip_contact_phases") or not config.clip_contact_phases is Dictionary:
+		push_error("缺少动作接触点配置");config.clear();return
+	for key in config.clip_contact_phases:
+		if float(config.clip_contact_phases[key])<=0 or float(config.clip_contact_phases[key])>=1:
 			push_error("非法动画接触点："+key);config.clear();return
 	for key in ["hit_stop_s","block_stop_s","heavy_stop_s","reaction_s","reaction_angle_rad","death_fall_s","camera_shake_s","camera_shake_m","camera_shake_hz","effect_range_m","max_effects_per_update","particle_count","particle_lifetime_s","particle_speed_mps"]:
 		if not config.has(key) or float(config[key])<=0:
@@ -76,17 +78,18 @@ func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float)->void:
 		var near:bool=player_p.angle_to(Vector3(event.p))*radius<=float(config.effect_range_m)
 		if not near and not player_hit:continue
 		var blocked:bool=(flags&1)!=0
+		var perfect:bool=(flags&128)!=0 # 完美格挡独立反馈
 		var heavy:bool=(flags&86)!=0 # 暴击、致命、重击或反击
 		var target:int=event.target_id
 		var attacker:int=event.attacker_id
-		var stop:float=float(config.block_stop_s if blocked else (config.heavy_stop_s if heavy else config.hit_stop_s))
+		var stop:float=float(config.heavy_stop_s if perfect else (config.block_stop_s if blocked else (config.heavy_stop_s if heavy else config.hit_stop_s)))
 		if player_hit:
-			# 只对当前攻击双方顿帧，避免 50 只动物互斗导致全场卡顿。
+			# 只对当前攻击双方顿帧，不影响其他动物与世界模拟。
 			freezes[attacker]=maxf(float(freezes.get(attacker,0.0)),stop)
 			freezes[target]=maxf(float(freezes.get(target,0.0)),stop)
 			if int(event.attacker_kind)==0:outgoing_freezes[attacker]=true
 			shake_left=float(config.camera_shake_s)
-			shake_scale=1.5 if heavy else (.65 if blocked else 1.0)
+			shake_scale=1.2 if perfect else (1.5 if heavy else (.65 if blocked else 1.0))
 		if float(event.damage)>0 or blocked:
 			reactions[target]={"left":float(config.reaction_s),"direction":Vector3(event.direction),"strength":.45 if blocked else 1.0}
 		if (flags&4)!=0:dead[target]=0.0
@@ -95,7 +98,7 @@ func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float)->void:
 			var h:float=.35 if int(event.target_kind)==1 else .85
 			var point:Vector3=terrain.surface_position(Vector3(event.p),h)
 			if (flags&32)!=0:point=event.contact_world # 实际刀刃接触点优先
-			spawn_impact(point,Vector3(event.direction),Vector3(event.p),blocked)
+			spawn_impact(point,Vector3(event.direction),Vector3(event.p),blocked,perfect)
 			effects+=1
 
 func is_frozen(id:int)->bool:
@@ -112,20 +115,16 @@ func death_progress(id:int)->float:
 	if not dead.has(id):return 1.0
 	return smoothstep(0.0,float(config.get("death_fall_s",.35)),float(dead[id]))
 
-func attack_clips(gear:int,heavy:bool)->Array:
-	if heavy:return ["sword_regular_b"] # 现有第二套挥击动作，重击节奏由业务配置
-	if gear==5:return ["pistol_shoot"]
-	if gear in [1,2,4]:return ["treechopping_loop"]
-	return ["sword_regular_a"]
+func attack_clips(attack:Dictionary)->Array:
+	# 动画名称由 C++ 动作定义提供，不在表现层推导连击顺序。
+	var name_text:String=str(attack.get("animation",""))
+	return [] if name_text.is_empty() else [name_text]
 
-func contact_phase(gear:int,heavy:bool=false)->float:
-	if heavy:return float(config.get("heavy_contact_phase",.46))
-	if gear==3:return float(config.get("sword_contact_phase",.48))
-	if gear==5:return float(config.get("bow_contact_phase",.35))
-	return float(config.get("tool_contact_phase",.42))
+func contact_phase(animation:String)->float:
+	return float(config.get("clip_contact_phases",{}).get(animation,.48))
 
 func attack_phase(attack:Dictionary)->float:
-	var contact:float=contact_phase(int(attack.gear),bool(attack.get("heavy",false)))
+	var contact:float=contact_phase(str(attack.get("animation","")))
 	var elapsed:float=float(attack.elapsed_s)
 	var windup:float=float(attack.windup_s)
 	var duration:float=float(attack.duration_s)
@@ -156,7 +155,7 @@ func camera_offset()->Vector2:
 	var wave:float=age*TAU*float(config.camera_shake_hz)
 	return Vector2(sin(wave+1.2),cos(wave*1.31))*float(config.camera_shake_m)*envelope*shake_scale
 
-func spawn_impact(point:Vector3,direction:Vector3,up:Vector3,blocked:bool)->void:
+func spawn_impact(point:Vector3,direction:Vector3,up:Vector3,blocked:bool,perfect:bool=false)->void:
 	# 无外部资源依赖：低多边形短寿命火花/冲击粒子与合成撞击声。
 	var root:=Node3D.new()
 	add_child(root)
@@ -177,7 +176,7 @@ func spawn_impact(point:Vector3,direction:Vector3,up:Vector3,blocked:bool)->void
 	mesh.size=Vector3(.035,.035,.09)
 	var material:=StandardMaterial3D.new()
 	material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color=Color("#ffe3a0") if blocked else Color("#ff9d42")
+	material.albedo_color=Color("#b9e9ff") if perfect else (Color("#ffe3a0") if blocked else Color("#ff9d42"))
 	mesh.material=material
 	particles.mesh=mesh
 	root.add_child(particles)

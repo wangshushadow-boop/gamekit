@@ -1,0 +1,88 @@
+#include "nautilus/nautilus_game.hpp"
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <string_view>
+#define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
+using namespace nautilus;
+
+// 空挥隔离动作状态测试，不受随机怪物位置、自动接敌和几何影响。
+static constexpr uint64_t no_target=UINT64_MAX;
+static void step(Game& g){CHECK(g.update(20)==1);}
+static void attack(Game& g,uint32_t action=NAUTILUS_PRIMARY_ACTION){
+    CHECK(g.submit_input(0,0,0,action,no_target)==NAUTILUS_OK);step(g);
+}
+static void equip_sword(Game& g){
+    g.grant_starter_items();
+    for(const auto& item:g.player_inventory().items)
+        if(std::string_view(item.definition_id)=="nautilus_sword"){CHECK(g.equip_item(item.id)==0);return;}
+    CHECK(false);
+}
+static void until_buffer(Game& g){
+    for(int i=0;i<100;++i){
+        const auto s=g.attack_state();
+        if(s.stage==NAUTILUS_ATTACK_RECOVERY&&s.duration_s-s.elapsed_s<=.18)return;
+        step(g);
+    }
+    CHECK(false);
+}
+static void until_combo(Game& g,uint32_t combo){
+    for(int i=0;i<100;++i){if(g.attack_state().combo_step==combo)return;step(g);}
+    CHECK(false);
+}
+int main(int argc,char** argv){
+    CHECK(argc==2);
+    const std::filesystem::path root(argv[1]);
+    const auto cfg=load_config(root/"world.yaml");
+    const auto profiles=load_attack_definitions(root/"templates/combat/actions.yaml");
+    CHECK(profiles.size()==10);
+    Game combo(root,42);equip_sword(combo);
+    attack(combo);
+    auto s=combo.attack_state();
+    CHECK(s.stage==NAUTILUS_ATTACK_WINDUP&&s.combo_step==1&&std::string_view(s.animation)=="sword_regular_a");
+    CHECK(std::abs(combo.player_attributes().stamina-92)<.001);
+    const auto serial=s.serial;
+    attack(combo);CHECK(!combo.attack_state().buffered&&combo.attack_state().serial==serial);
+    for(int i=0;i<100&&combo.attack_state().stage!=NAUTILUS_ATTACK_ACTIVE;++i)step(combo);
+    CHECK(combo.attack_state().stage==NAUTILUS_ATTACK_ACTIVE&&combo.attack_state().cancel_actions==0);
+    CHECK(combo.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD)==0);step(combo);
+    CHECK(combo.attack_state().serial==serial&&combo.snapshot().dodge_phase<0);
+    until_buffer(combo);attack(combo);CHECK(combo.attack_state().buffered==1);
+    attack(combo);CHECK(combo.attack_state().buffered==1);
+    until_combo(combo,2);s=combo.attack_state();
+    CHECK(s.serial==serial+1&&std::string_view(s.action_id)=="sword_attack_02"&&std::string_view(s.animation)=="sword_regular_b");
+    CHECK(std::abs(combo.player_attributes().stamina-84)<.001);
+    until_buffer(combo);attack(combo);until_combo(combo,3);s=combo.attack_state();
+    CHECK(s.serial==serial+2&&std::string_view(s.animation)=="sword_regular_c");
+    CHECK(std::abs(combo.player_attributes().stamina-72)<.001);
+    for(int i=0;i<100&&combo.attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)step(combo);
+    CHECK(combo.attack_state().stage==NAUTILUS_ATTACK_IDLE);
+    const auto spent=combo.player_attributes().stamina;
+    for(int i=0;i<50;++i)step(combo);
+    CHECK(combo.player_attributes().stamina>spent);
+    attack(combo);CHECK(combo.attack_state().combo_step==1);
+    // 前摇可被闪避取消，旧攻击不会继续命中，取消不返还体力。
+    const auto before=combo.player_attributes().stamina;
+    CHECK(combo.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD)==0);step(combo);
+    CHECK(combo.attack_state().stage==NAUTILUS_ATTACK_IDLE&&combo.snapshot().dodge_phase>=0);
+    CHECK(std::abs(combo.player_attributes().stamina-(before-cfg.dodge_stamina))<.001);
+    combo.pause();CHECK(!combo.attack_state().buffered&&combo.snapshot().dodge_phase<0);
+    // 前摇举盾取消；持续举盾计时不能每一帧重置完美格挡窗口。
+    Game guard(root,42);equip_sword(guard);attack(guard);
+    CHECK(guard.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==0);step(guard);
+    CHECK(guard.attack_state().stage==NAUTILUS_ATTACK_IDLE&&guard.attack_state().player_action==NAUTILUS_PLAYER_GUARD);
+    for(int i=0;i<20;++i)step(guard);
+    CHECK(guard.attack_state().guard_age_s>cfg.perfect_guard_s);
+    CHECK(guard.submit_input(0,0,0,0)==0);step(guard);
+    CHECK(guard.attack_state().guard_age_s==0);
+    // 重击入口独立于轻击连段，体力不足不能启动。
+    Game heavy(root,42);equip_sword(heavy);attack(heavy,NAUTILUS_HEAVY_ATTACK);
+    CHECK(heavy.attack_state().heavy&&std::string_view(heavy.attack_state().action_id)=="sword_heavy");
+    CHECK(std::abs(heavy.player_attributes().stamina-82)<.001);
+    for(int i=0;i<6;++i){
+        for(int n=0;n<100&&heavy.attack_state().stage!=NAUTILUS_ATTACK_IDLE;++n)step(heavy);
+        attack(heavy,NAUTILUS_HEAVY_ATTACK);
+    }
+    CHECK(heavy.player_attributes().stamina>=0&&heavy.player_attributes().stamina<=100);
+    return 0;
+}
