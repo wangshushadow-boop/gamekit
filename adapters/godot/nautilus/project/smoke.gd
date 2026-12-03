@@ -75,15 +75,14 @@ func run() -> void:
 	send_key(KEY_F8,false)
 	var tuning=scene.tuning
 	if not check(tuning.visible and not scene.allows_world_input(),"F8 打开"):return
-	var input_index:int=tuning.category.get_item_index(1)
-	tuning.select_category(input_index)
 	var idx:int=-1
 	for i in tuning.files.item_count:
+		if not check("详细" in tuning.files.get_popup().get_item_tooltip(i),"文件悬停说明"):return
 		if tuning.files.get_item_text(i)==tuning.INPUT:idx=i
 	if not check(idx>=0,"输入配置目录"):return
 	tuning.select_file(idx)
 	var lock_field:Dictionary=tuning.documents[tuning.INPUT].rows.back()
-	if not check(lock_field.key=="lock_range_m" and lock_field.help!="","字段名和说明"):return
+	if not check(lock_field.key=="lock_range_m" and "详细" in lock_field.help,"字段名和说明"):return
 	var original=scene.view.lock_range_m
 	lock_field.draft="27"
 	if not check(scene.view.lock_range_m==original,"草稿不改变当前游戏"):return

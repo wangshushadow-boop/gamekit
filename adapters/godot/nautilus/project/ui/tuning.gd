@@ -8,7 +8,7 @@ const BINDINGS="adapters/godot/nautilus/input_defaults.yaml"
 const FEEDBACK="adapters/godot/nautilus/project/combat_feedback.yaml"
 const MOVEMENT="adapters/godot/nautilus/project/movement_visual.yaml"
 const PAGE_SIZE=50
-var category:=OptionButton.new()
+const Help=preload("res://ui/tuning_help.gd")
 var files:=OptionButton.new()
 var fields:=VBoxContainer.new()
 var status:=Label.new()
@@ -48,12 +48,7 @@ func _ready()->void:
 	close.text="关闭（F8）"
 	close.pressed.connect(dismiss)
 	bar.add_child(close)
-	var selectors:=HBoxContainer.new()
-	layout.add_child(selectors)
-	selectors.add_child(category)
-	selectors.add_child(files)
-	files.size_flags_horizontal=SIZE_EXPAND_FILL
-	category.item_selected.connect(select_category)
+	layout.add_child(files)
 	files.item_selected.connect(select_file)
 	layout.add_child(scroll)
 	scroll.size_flags_vertical=SIZE_EXPAND_FILL
@@ -96,9 +91,7 @@ func group_for(path:String)->String:
 
 func register(path:String,source:String)->void:
 	var group:=group_for(path)
-	if not catalog.has(group):
-		catalog[group]={}
-		category.add_item(group)
+	if not catalog.has(group):catalog[group]={}
 	catalog[group][path]=source
 
 func discover(dir:String,prefix:String)->void:
@@ -132,21 +125,30 @@ func open_panel()->void:
 			discover(game_scene.data_root().path_join("templates"),"games/nautilus/templates")
 			register("games/nautilus/config/gear_visual.yaml","res://gear_visual.yaml")
 			register("modules/combat/templates/example.yaml",game_scene.data_root().path_join("combat.yaml"))
-		category.select(0)
-		select_category(0)
+		var groups:Array=catalog.keys()
+		groups.sort()
+		groups.erase("World")
+		groups.push_front("World")
+		for group in groups:
+			var paths:Array=catalog[group].keys()
+			paths.sort()
+			for path in paths:
+				files.add_item(path)
+				var source:=FileAccess.open(catalog[group][path],FileAccess.READ)
+				var summary:=str(path).get_file()
+				if source:
+					var header:=source.get_line().strip_edges()
+					if header.begins_with("#"):summary=header.trim_prefix("#").strip_edges()
+				var mode:="支持应用到当前游戏。" if path in [WORLD,ACTIONS,INPUT,BINDINGS,MOVEMENT,FEEDBACK] else "写入后，在相应模板加载或构建时生效。"
+				files.get_popup().set_item_tooltip(files.item_count-1,Help.format_tip(summary,str(group)+" · "+str(path)+"\n"+mode))
+		files.select(0)
+		select_file(0)
 	show()
 	move_to_front()
 
-func select_category(index:int)->void:
-	files.clear()
-	var paths:Array=catalog[category.get_item_text(index)].keys()
-	paths.sort()
-	for path in paths:files.add_item(path)
-	files.select(0)
-	select_file(0)
-
 func select_file(index:int)->void:
 	current=files.get_item_text(index)
+	files.tooltip_text=files.get_popup().get_item_tooltip(index)
 	if not documents.has(current):
 		var source:String=catalog[group_for(current)][current]
 		var raw:=FileAccess.get_file_as_string(source).replace("\r\n","\n")
@@ -154,14 +156,7 @@ func select_file(index:int)->void:
 		var rows:Array=parsed.get("rows",[])
 		var lines:=raw.split("\n")
 		for row in rows:
-			var line:String=lines[row.line]
-			var comment:=line.find(" #")
-			var help:=line.substr(comment+2).strip_edges() if comment>=0 else ""
-			var i:int=row.line-1
-			while help.is_empty() and i>=0:
-				if lines[i].strip_edges().begins_with("#"):help=lines[i].strip_edges().trim_prefix("#").strip_edges()
-				i-=1
-			row.help=help if not help.is_empty() else str(row.path)
+			row.help=Help.field(row,lines)
 			row.draft=row.value
 		documents[current]={"raw":raw,"written":raw,"rows":rows,"error":parsed.get("error","")}
 	page=0
@@ -187,6 +182,8 @@ func draw_rows()->void:
 		if parent!=last_parent and not parent.is_empty():
 			var section:=Label.new()
 			section.text=parent
+			section.mouse_filter=MOUSE_FILTER_STOP
+			section.tooltip_text=Help.format_tip("配置分组 "+parent,"下方字段均属于 "+parent+"。")
 			fields.add_child(section)
 		last_parent=parent
 		var line:=HBoxContainer.new()
@@ -201,6 +198,7 @@ func draw_rows()->void:
 		var edit:=LineEdit.new()
 		edit.custom_minimum_size.x=190
 		edit.text=row.draft
+		edit.tooltip_text=row.help
 		edit.text_changed.connect(func(value):row.draft=value)
 		line.add_child(edit)
 	var count:=maxi(1,ceili(float(rows.size())/PAGE_SIZE))
