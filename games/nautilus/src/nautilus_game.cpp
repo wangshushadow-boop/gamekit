@@ -88,11 +88,19 @@ void Game::grant_starter_items(){
     if(config_.starter_steel_tool)
         require(add_player("nautilus_steel_tool",config_.starter_steel_tool)==inv::InventoryError::none,"starter tool capacity");
     if(config_.starter_gear){
-        // 全套装备发放后穿戴六个非主手槽；备用武器与皮甲留在普通背包。
+        // 全套装备发放后穿戴六个非主手槽；其余备用装备留在背包。
         for(uint32_t i=NAUTILUS_GEAR_SWORD;i<NAUTILUS_GEAR_COUNT;++i)
             require(add_player(gear_names[i],config_.starter_gear)==inv::InventoryError::none,"starter gear capacity");
         for(uint32_t i=NAUTILUS_GEAR_SHIELD;i<=NAUTILUS_GEAR_RING;++i)
             require(equip_definition(i),"starter gear equip");
+    }
+    // 新家园默认主手由配置决定。已发放的剑直接装备，普通工具原实例回到背包。
+    // 即使关闭额外装备套装，也保证指定的初始主手存在且不重复发放。
+    const int main=gear_index(config_.starter_main_hand);
+    require(main>=0&&gear_slots_[main]==eq::Slot::main_hand,"starter main hand");
+    if(!equip_definition(static_cast<uint32_t>(main))){
+        require(add_player(config_.starter_main_hand,1)==inv::InventoryError::none,"starter main hand item");
+        require(equip_definition(static_cast<uint32_t>(main)),"starter main hand equip");
     }
 }
 
@@ -471,10 +479,11 @@ void Game::primary_action(uint64_t locked_id,bool heavy){
     const auto* definition=entry_attack(worn_[0],heavy);
     if(!definition||(flags_&NAUTILUS_INPUT_SECONDARY)||guard_stun_>0||dodge_elapsed_>=0)return;
     if(swing_>0){
-        // 只保留一条待执行输入，且仅在配置的收招缓冲窗口内接受；避免无限堆积。
-        if(!buffered_attack_&&attack_definition_&&attack_state().stage==NAUTILUS_ATTACK_RECOVERY&&
+        // buffer_s 表示允许缓存时的最大剩余攻击时间，默认覆盖完整攻击周期。
+        // 接敌冻结 swing，已缓存输入随当前动作保留；多次点击不无限排队或重复消耗体力。
+        if(!buffered_attack_&&attack_definition_&&attack_definition_->buffer_s>0&&
            swing_<=attack_definition_->buffer_s+1e-9)
-            buffered_attack_=BufferedAttack{locked_id,heavy,swing_+.10};
+            buffered_attack_=BufferedAttack{locked_id,heavy};
         return;
     }
     start_attack(*definition,locked_id,1);
@@ -619,11 +628,11 @@ void Game::step(double dt){
     if(guarding&&swing_>0&&can_cancel_attack(NAUTILUS_CANCEL_GUARD)&&!height_&&dodge_elapsed_<0)cancel_attack();
     // 固定步先处理保护/闪避门禁，再消费输入。连击只在前一动作自然完成后开始。
     if(buffered_attack_){
-        buffered_attack_->remaining_s-=dt;
-        if(buffered_attack_->remaining_s<=0||guarding)buffered_attack_.reset();
+        if(guarding)buffered_attack_.reset();
         else if(swing_<=0)consume_buffered_attack();
     }
-    if(swing_<=0&&!buffered_attack_&&!guarding&&dodge_elapsed_<0&&
+    // 本固定步有待处理动作时先不恢复体力，避免攻击开始帧既恢复又扣除。
+    if(actions_.empty()&&swing_<=0&&!buffered_attack_&&!guarding&&dodge_elapsed_<0&&
         !(walk_&&(flags_&NAUTILUS_INPUT_SPRINT))&&stamina_regen_delay_<=0){
         const auto player=value(characters_.get_snapshot(actors_[0].id));
         if(player.stamina<player.effective_attributes.max_stamina)

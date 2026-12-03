@@ -46,6 +46,7 @@ struct Config {
     double dodge_stamina=0,dodge_invulnerable_s=0,sprint_stamina_per_s=0,stamina_regen_delay_s=0;
     double perfect_guard_s=0,perfect_guard_stamina=0,perfect_guard_stun_s=0,perfect_counter_window_s=0;
     double rabbit_poise=0,beast_poise=0,charge_poise_scale=0,poise_recovery_per_s=0;
+    std::string starter_main_hand; // 新家园初始主手物品定义 ID，不影响已存档装备
     double sweep_approach_m=0,guard_half_angle_deg=0,guard_stamina=0,guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
 };
 Config load_config(const std::filesystem::path& path);
@@ -244,7 +245,8 @@ private:
     const AttackDefinition* attack_definition_=nullptr;
     uint64_t attack_serial_=0;
     uint32_t combo_step_=0;
-    struct BufferedAttack { uint64_t locked_id; bool heavy; double remaining_s; };
+    // 缓冲随当前动作生命周期保留；接敌不推进攻击时间，也不提前过期。
+    struct BufferedAttack { uint64_t locked_id; bool heavy; };
     std::optional<BufferedAttack> buffered_attack_;
     double stamina_regen_delay_=0,guard_age_=0;
     bool guard_held_=false,perfect_guard_used_=false;

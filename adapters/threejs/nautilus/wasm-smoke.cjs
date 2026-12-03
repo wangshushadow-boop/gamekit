@@ -15,6 +15,8 @@ const NautilusClient=require('./nautilus-client.js');
         assert.equal(s.animals.filter(x=>x.kind==='rabbit').length,rabbits);
         assert.equal(s.animals.filter(x=>x.kind==='beast').length,beasts);
         assert.equal(starter.inventory().items.length,18);
+        assert.equal(starter.inventory().items.find(x=>x.slot===0).definition_id,'nautilus_sword');
+        assert.equal(starter.inventory().items.find(x=>x.definition_id==='nautilus_tool').slot,-1);
         for(const [action,attack] of [[9,9],[17,5]]){starter.input(0,0,0,action);starter.update(20);assert.equal(starter.attributes().attack,attack);}
         assert.equal(starter.inventory().items.filter(x=>x.slot>=0).length,7);
         const defense=starter.attributes().defense;

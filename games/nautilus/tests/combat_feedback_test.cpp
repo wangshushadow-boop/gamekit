@@ -114,7 +114,7 @@ int main(int argc,char** argv){
     // 重击需要剑/斧；使用真实装备接口确认体力、时序及重击标志。
     Game heavy(root,42);heavy.grant_starter_items();
     const auto pack=heavy.player_inventory();
-    for(const auto& item:pack.items)if(std::string_view(item.definition_id)=="nautilus_sword")CHECK(heavy.equip_item(item.id)==0);
+    for(const auto& item:pack.items)if(std::string_view(item.definition_id)=="nautilus_sword"&&item.slot!=NAUTILUS_SLOT_MAIN_HAND)CHECK(heavy.equip_item(item.id)==0);
     const auto stamina=heavy.player_attributes().stamina;
     CHECK(heavy.submit_input(0,0,0,NAUTILUS_HEAVY_ATTACK)==0);heavy.update(20);
     CHECK(heavy.attack_state().heavy==1&&heavy.attack_state().windup_s>.18);

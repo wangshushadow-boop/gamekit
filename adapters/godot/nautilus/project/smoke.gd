@@ -164,7 +164,7 @@ func run() -> void:
 	if not check(scene.view.distance>140,"宇宙视角"):return
 	scene.hud.show_tab(0)
 	scene.hud.bag.draw_inventory(scene.game.inventory())
-	if not check(scene.hud.bag.slots[0].tooltip_text.contains("工具"),"装备界面"):return
+	if not check(scene.hud.bag.slots[0].tooltip_text.contains("剑"),"新家园默认装备剑"):return
 	# 通过 GUI 使用的输入处理路径验证：按下、移动、释放与独立模型旋转。
 	var preview=scene.hud.bag
 	var portrait_yaw:float=scene.hud.figures[0].rotation.y

@@ -76,10 +76,11 @@ starter_wood: 20 # 木材，件
 starter_stone: 20 # 石料，件
 starter_benches: 2 # 木长椅，件
 starter_cabins: 2 # 小屋套件，件
-starter_steel_tool: 1 # 新家园发放的钢制工具数量，非负整数；普通工具默认装备主手
+starter_steel_tool: 1 # 新家园发放的钢制工具数量，非负整数；普通工具保留在背包
 
 # 每颗星球额外的原住生物；保留初始 1 兔、2 壳角兽。按配置数量生成。
 wild_rabbits: 2 # 额外野生绒耳兔数量
 wild_beasts: 50 # 额外野生壳角兽数量
 
 starter_gear: 1 # 新家园发放武器、防具与饰品的套数，非负整数，最多穿戴一套
+starter_main_hand: nautilus_sword # 新家园默认主手物品定义 ID；不覆盖已有存档装备

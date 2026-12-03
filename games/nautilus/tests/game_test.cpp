@@ -20,6 +20,16 @@ int main(int argc,char** argv){
     Game seeded(root,42);
     for(uint32_t i=0;i<initial.actor_count;++i)CHECK(angular(initial.actors[i].p,seeded.snapshot().actors[i].p)<1e-6);
     Game stocked(root,42);stocked.grant_starter_items();
+    // 新家园的剑已装备，普通工具仍在背包；保存、恢复不额外发放。
+    CHECK(stocked.player_attributes().attack==8);
+    unsigned sword_count=0,tool_count=0;
+    for(const auto& row:stocked.player_inventory().items){
+        if(std::string_view(row.definition_id)=="nautilus_sword"){++sword_count;CHECK(row.slot==NAUTILUS_SLOT_MAIN_HAND);}
+        if(std::string_view(row.definition_id)=="nautilus_tool"){++tool_count;CHECK(row.slot==NAUTILUS_BAG_ITEM);}
+    }
+    CHECK(sword_count==1&&tool_count==1);
+    Game default_restored(root,42);CHECK(default_restored.restore_split(stocked.capture_player(),stocked.capture_planet(0)));
+    CHECK(default_restored.player_attributes().attack==8&&default_restored.player_inventory().items.size()==18);
     CHECK(stocked.snapshot().berries==10&&stocked.shop().seeds==10&&stocked.home_state().wood==20&&stocked.home_state().stone==20);
     CHECK(stocked.home_state().benches==2&&stocked.home_state().cabins==2&&stocked.shop().tool_owned==1);
     CHECK(stocked.submit_input(0,0,0,NAUTILUS_EQUIP_TOOL)==0);stocked.update(20);CHECK(stocked.snapshot().actors[0].attack==9);
