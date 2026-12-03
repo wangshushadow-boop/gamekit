@@ -1,0 +1,203 @@
+extends Node3D
+# 仅负责 Godot 战斗表现；不写入 C++ 权威位姿、生命值或全局时间。
+var config:Dictionary={}
+var reactions:Dictionary={}
+var freezes:Dictionary={}
+var outgoing_freezes:Dictionary={} # 只有玩家主动命中才锁定到攻击接触帧
+var dead:Dictionary={}
+var effect_nodes:Array[Node3D]=[]
+var last_event_id:int=0
+var shake_left:float=0.0
+var shake_scale:float=1.0
+var impact_sound:AudioStreamWAV
+var block_sound:AudioStreamWAV
+
+func _ready()->void:
+	var lines:=PackedStringArray()
+	for line in FileAccess.get_file_as_string("res://combat_feedback.yaml").split("\n"):
+		if not line.strip_edges().begins_with("#"):lines.append(line)
+	var data:Variant=JSON.parse_string("\n".join(lines))
+	if not data is Dictionary:
+		push_error("战斗表现配置缺失或格式非法")
+		return
+	config=data
+	for key in ["tool_contact_phase","sword_contact_phase","bow_contact_phase"]:
+		if not config.has(key) or float(config[key])<=0 or float(config[key])>=1:
+			push_error("非法动画接触点："+key);config.clear();return
+	for key in ["hit_stop_s","block_stop_s","heavy_stop_s","reaction_s","reaction_angle_rad","death_fall_s","camera_shake_s","camera_shake_m","camera_shake_hz","effect_range_m","max_effects_per_update","particle_count","particle_lifetime_s","particle_speed_mps"]:
+		if not config.has(key) or float(config[key])<=0:
+			push_error("非法战斗表现配置："+key);config.clear();return
+	if not config.has("impact_volume_db"):
+		push_error("缺少战斗音效音量");config.clear();return
+	impact_sound=make_sound(false)
+	block_sound=make_sound(true)
+
+func reset()->void:
+	# 星球切换、读档时事件编号可重置；清空旧角色与特效。
+	reactions.clear()
+	freezes.clear()
+	outgoing_freezes.clear()
+	dead.clear()
+	last_event_id=0
+	shake_left=0
+	for node in effect_nodes:
+		if is_instance_valid(node):node.queue_free()
+	effect_nodes.clear()
+
+func advance(dt:float)->void:
+	# 仅推进局部表现时钟，世界模拟保持 50Hz。
+	for id in freezes.keys():
+		freezes[id]=float(freezes[id])-dt
+		if freezes[id]<=0:
+			freezes.erase(id)
+			outgoing_freezes.erase(id)
+	for id in reactions.keys():
+		if is_frozen(int(id)):continue
+		var row:Dictionary=reactions[id]
+		row.left=maxf(0.0,float(row.left)-dt)
+		if row.left<=0:reactions.erase(id)
+	for id in dead.keys():
+		dead[id]=float(dead[id])+dt
+		# 原地死亡姿态由快照 REST 保持；旧 ID 不无限累积。
+		if dead[id]>float(config.get("death_fall_s",.35))+1.0:dead.erase(id)
+	shake_left=maxf(0.0,shake_left-dt)
+	for i in range(effect_nodes.size()-1,-1,-1):
+		if not is_instance_valid(effect_nodes[i]):effect_nodes.remove_at(i)
+
+func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float)->void:
+	if config.is_empty():return
+	var effects:int=0
+	for event in events:
+		var event_id:int=event.event_id
+		if event_id<=last_event_id:continue
+		last_event_id=event_id
+		var flags:int=event.flags
+		var player_hit:bool=int(event.attacker_kind)==0 or int(event.target_kind)==0
+		var near:bool=player_p.angle_to(Vector3(event.p))*radius<=float(config.effect_range_m)
+		if not near and not player_hit:continue
+		var blocked:bool=(flags&1)!=0
+		var heavy:bool=(flags&6)!=0
+		var target:int=event.target_id
+		var attacker:int=event.attacker_id
+		var stop:float=float(config.block_stop_s if blocked else (config.heavy_stop_s if heavy else config.hit_stop_s))
+		if player_hit:
+			# 只对当前攻击双方顿帧，避免 50 只动物互斗导致全场卡顿。
+			freezes[attacker]=maxf(float(freezes.get(attacker,0.0)),stop)
+			freezes[target]=maxf(float(freezes.get(target,0.0)),stop)
+			if int(event.attacker_kind)==0:outgoing_freezes[attacker]=true
+			shake_left=float(config.camera_shake_s)
+			shake_scale=1.5 if heavy else (.65 if blocked else 1.0)
+		if float(event.damage)>0 or blocked:
+			reactions[target]={"left":float(config.reaction_s),"direction":Vector3(event.direction),"strength":.45 if blocked else 1.0}
+		if (flags&4)!=0:dead[target]=0.0
+		if near and effects<int(config.max_effects_per_update):
+			# 单位径向转为地形表面世界坐标；动物身体中部为估计接触点。
+			var h:float=.35 if int(event.target_kind)==1 else .85
+			spawn_impact(terrain.surface_position(Vector3(event.p),h),Vector3(event.direction),Vector3(event.p),blocked)
+			effects+=1
+
+func is_frozen(id:int)->bool:
+	return freezes.has(id)
+
+func is_outgoing_frozen(id:int)->bool:
+	return is_frozen(id) and outgoing_freezes.has(id)
+
+func reaction(id:int)->float:
+	if not reactions.has(id):return 0.0
+	return clampf(float(reactions[id].left)/float(config.reaction_s),0.0,1.0)
+
+func death_progress(id:int)->float:
+	if not dead.has(id):return 1.0
+	return smoothstep(0.0,float(config.get("death_fall_s",.35)),float(dead[id]))
+
+func contact_phase(gear:int)->float:
+	if gear==3:return float(config.get("sword_contact_phase",.48))
+	if gear==5:return float(config.get("bow_contact_phase",.35))
+	return float(config.get("tool_contact_phase",.42))
+
+func attack_phase(attack:Dictionary)->float:
+	var contact:float=contact_phase(int(attack.gear))
+	var elapsed:float=float(attack.elapsed_s)
+	var windup:float=float(attack.windup_s)
+	var duration:float=float(attack.duration_s)
+	if elapsed<=windup:return contact*clampf(elapsed/maxf(windup,.001),0.0,1.0)
+	return lerpf(contact,1.0,clampf((elapsed-windup)/maxf(duration-windup,.001),0.0,1.0))
+
+func pause_animation(actor:Node3D)->void:
+	if actor.has_meta("clips"):
+		var animator:AnimationPlayer=actor.get_meta("clips")
+		animator.pause()
+
+func apply_reaction(actor:Node3D,id:int)->void:
+	var amount:float=reaction(id)
+	if amount<=0:return
+	var row:Dictionary=reactions[id]
+	# 受力切向转换到角色局部空间；侧击与正面攻击产生不同倾斜方向。
+	var local:Vector3=actor.basis.orthonormalized().inverse()*Vector3(row.direction)
+	var axis:=Vector3(local.z,0,-local.x).normalized()
+	if axis.length_squared()<.001:axis=Vector3.RIGHT
+	var strength:float=float(config.reaction_angle_rad)*float(row.strength)*amount
+	actor.rotate_object_local(axis,strength)
+
+func camera_offset()->Vector2:
+	if shake_left<=0 or config.is_empty():return Vector2.ZERO
+	var duration:float=float(config.camera_shake_s)
+	var age:float=duration-shake_left
+	var envelope:float=pow(shake_left/duration,2)
+	var wave:float=age*TAU*float(config.camera_shake_hz)
+	return Vector2(sin(wave+1.2),cos(wave*1.31))*float(config.camera_shake_m)*envelope*shake_scale
+
+func spawn_impact(point:Vector3,direction:Vector3,up:Vector3,blocked:bool)->void:
+	# 无外部资源依赖：低多边形短寿命火花/冲击粒子与合成撞击声。
+	var root:=Node3D.new()
+	add_child(root)
+	root.global_position=point
+	effect_nodes.append(root)
+	var particles:=CPUParticles3D.new()
+	particles.emitting=false
+	particles.one_shot=true
+	particles.amount=int(config.particle_count)
+	particles.lifetime=float(config.particle_lifetime_s)
+	particles.explosiveness=1.0
+	particles.direction=(direction+up*.35).normalized()
+	particles.spread=65
+	particles.gravity=-up*6.0
+	particles.initial_velocity_min=float(config.particle_speed_mps)*.45
+	particles.initial_velocity_max=float(config.particle_speed_mps)
+	var mesh:=BoxMesh.new()
+	mesh.size=Vector3(.035,.035,.09)
+	var material:=StandardMaterial3D.new()
+	material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color=Color("#ffe3a0") if blocked else Color("#ff9d42")
+	mesh.material=material
+	particles.mesh=mesh
+	root.add_child(particles)
+	particles.emitting=true
+	var audio:=AudioStreamPlayer3D.new()
+	audio.stream=block_sound if blocked else impact_sound
+	audio.volume_db=float(config.impact_volume_db)
+	audio.max_distance=float(config.effect_range_m)
+	root.add_child(audio)
+	audio.play()
+	get_tree().create_timer(maxf(particles.lifetime,.15)+.1).timeout.connect(func():
+		if is_instance_valid(root):root.queue_free())
+
+func make_sound(blocked:bool)->AudioStreamWAV:
+	# 22.05kHz 单声道 PCM：低频撞击 + 短噪声；格挡使用高频金属声。
+	var rate:int=22050
+	var count:int=int(rate*.12)
+	var bytes:=PackedByteArray()
+	bytes.resize(count*2)
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=937 if blocked else 527
+	for i in range(count):
+		var t:float=float(i)/rate
+		var tone:float=sin(TAU*(720.0 if blocked else 100.0)*t)
+		var sample:float=(tone*.55+rng.randf_range(-1.0,1.0)*.45)*exp(-38.0*t)*minf(t*500.0,1.0)
+		bytes.encode_s16(i*2,int(clampf(sample,-1,1)*28000))
+	var stream:=AudioStreamWAV.new()
+	stream.format=AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate=rate
+	stream.stereo=false
+	stream.data=bytes
+	return stream

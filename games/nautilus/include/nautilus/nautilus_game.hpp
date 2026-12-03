@@ -36,6 +36,9 @@ struct Config {
     uint32_t starter_berries,starter_seeds,starter_wood,starter_stone,starter_benches,starter_cabins,starter_steel_tool,wild_rabbits,wild_beasts,starter_gear,bag_count;
     double dodge_duration_s,dodge_distance_m;
     std::vector<double> dodge_curve{};
+    // P1 战斗时序及受击业务参数，单位与 world.yaml 对应。
+    double sword_windup_s=0,sword_recovery_s=0,attack_active_s=0;
+    double hit_stun_s=0,hit_stun_cooldown_s=0,knockback_m=0,knockback_s=0;
 };
 Config load_config(const std::filesystem::path& path);
 class SimulationClock {
@@ -78,6 +81,8 @@ public:
     PlayerInventoryView player_inventory() const;
     std::vector<nautilus_bush> bushes() const {return bushes_;}
     uint32_t read_events(std::span<nautilus_event> out);
+    uint32_t read_impacts(std::span<nautilus_impact> out);
+    nautilus_attack_state attack_state() const noexcept;
     nautilus_shop_state shop() const;
     nautilus_home_state home_state() const;
     std::span<const nautilus_building> buildings() const noexcept{return buildings_;}
@@ -97,6 +102,9 @@ private:
         uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
         double timer=0;
         size_t target=0;
+        // 硬直独立于 AI 模式：结束后继续原有逃跑/反击；冷却避免永久锁死。
+        double hit_stun=0,hit_stun_cooldown=0,push_remaining_m=0,push_remaining_s=0;
+        Vec3 push_direction{};
     };
     uint64_t create_actor(uint32_t kind);
     void respawn(size_t actor);
@@ -197,6 +205,11 @@ private:
     std::optional<size_t> melee_target_, gather_target_;
     Vec3 swing_from_{}, swing_toward_{};
     double melee_step_m_=0;
+    double attack_windup_=0,attack_recovery_=0;
+    uint32_t attack_gear_=0;
+    bool attack_resolved_=false;
+    uint64_t next_impact_id_=1;
+    std::deque<nautilus_impact> impacts_;
     std::deque<nautilus_event> events_;
     SimulationClock clock_;
 };

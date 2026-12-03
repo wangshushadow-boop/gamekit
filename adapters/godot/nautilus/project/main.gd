@@ -241,7 +241,8 @@ func refresh(force:bool,dt:float=.02)->void:
 		view.rebuild(state,game.terrain(),game.scenery(),planets)
 		hud.set_planets(planets)
 		active_planet=state.planet_id
-	view.draw_state(state,dt)
+	# 事件只在本次刷新消费，旅行/读档重建会清理旧星球反馈。
+	view.draw_state(state,dt,game.read_impacts())
 	hud.draw_state(state)
 	if hud.panel.visible and hud.tabs.current_tab==0:hud.bag.draw_inventory(game.inventory())
 

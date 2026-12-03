@@ -77,6 +77,20 @@ typedef struct nautilus_scenery {
 /* out=NULL/capacity=0 查询数量；静态目录只需在进入星球时读取一次。 */
 NAUTILUS_API nautilus_error nautilus_get_scenery(const nautilus_context*,nautilus_scenery* out,uint32_t capacity,uint32_t* written);
 typedef struct nautilus_event { uint64_t tick; uint32_t message,reserved; } nautilus_event;
+/* 战斗事件与 UI 消息分离：实际扣血后产生一次；位置是命中时的单位径向，方向为切向受力方向。 */
+enum { NAUTILUS_IMPACT_BLOCKED=1, NAUTILUS_IMPACT_CRITICAL=2, NAUTILUS_IMPACT_KILLED=4, NAUTILUS_IMPACT_STAGGER=8 };
+typedef struct nautilus_impact {
+    uint64_t event_id,tick,attacker_id,target_id;
+    nautilus_vec3 p,direction;
+    float damage; /* 实际扣除生命值，不包含超杀伤害 */
+    uint32_t flags,attacker_kind,target_kind,gear; /* gear: NAUTILUS_GEAR_* + 1；0 表示非装备攻击 */
+} nautilus_impact;
+/* Active 首个固定步判定一次，P1 不使用武器扫掠。Approach 不推进动画时间。 */
+enum { NAUTILUS_ATTACK_IDLE=0,NAUTILUS_ATTACK_APPROACH=1,NAUTILUS_ATTACK_WINDUP=2,NAUTILUS_ATTACK_ACTIVE=3,NAUTILUS_ATTACK_RECOVERY=4 };
+typedef struct nautilus_attack_state {
+    double elapsed_s,duration_s,windup_s,active_s;
+    uint32_t stage,gear;
+} nautilus_attack_state;
 
 /* UI 只读快照，属性来自 CharacterManager 的有效属性。 */
 typedef struct nautilus_player_attributes {
@@ -140,6 +154,9 @@ NAUTILUS_API nautilus_error nautilus_get_actors(const nautilus_context*,nautilus
 /* 调用方先读 snapshot.bush_count，再提供足够的缓冲区；调用必须串行。 */
 NAUTILUS_API nautilus_error nautilus_get_bushes(const nautilus_context* context,nautilus_bush* out,uint32_t capacity);
 NAUTILUS_API nautilus_error nautilus_read_events(nautilus_context* context,nautilus_event* out,uint32_t capacity,uint32_t* written);
+/* 一次性顺序消费；固定容量，传入 0 不消费。事件不写入存档。 */
+NAUTILUS_API nautilus_error nautilus_read_impacts(nautilus_context*,nautilus_impact* out,uint32_t capacity,uint32_t* written);
+NAUTILUS_API nautilus_error nautilus_get_attack_state(const nautilus_context*,nautilus_attack_state* out);
 NAUTILUS_API nautilus_error nautilus_get_shop(const nautilus_context* context,nautilus_shop_state* out);
 NAUTILUS_API nautilus_error nautilus_get_home(const nautilus_context*,nautilus_home_state* out);
 NAUTILUS_API nautilus_error nautilus_get_buildings(const nautilus_context*,nautilus_building* out,uint32_t capacity);

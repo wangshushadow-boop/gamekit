@@ -23,6 +23,7 @@ func run() -> void:
 	if not check(game.motion_smoke(),"Godot 运动执行器：通行、阻挡、跳跃"):return
 	var state: Dictionary = game.snapshot()
 	if not check(state.actors.size()>=4 and state.attributes.health>0,"角色快照"): return
+	if not check(state.attack.stage==0 and game.read_impacts().is_empty(),"战斗状态与空事件队列"):return
 	if not check(game.terrain().heights.size()==129*65 and game.scenery().size()>100,"地形及障碍目录"): return
 	if not check(game.inventory().items.size()>0 and game.planets().size()>0,"背包和星球目录"): return
 	if not check(game.submit(1,0,0,0)==0 and game.advance(100)==5,"模拟固定步"): return
@@ -45,6 +46,10 @@ func run() -> void:
 	scene.bindings.path="user://smoke-input-%s.yaml"%OS.get_process_id()
 	root.add_child(scene)
 	await process_frame
+	# 无需实机音频设备的表现配置与事件反馈检查。
+	var feedback=scene.view.feedback
+	if not check(feedback.config.size()>0 and feedback.impact_sound!=null,"战斗表现配置及合成音效"):return
+	if not check(is_equal_approx(feedback.attack_phase({"elapsed_s":.18,"duration_s":.56,"windup_s":.18,"gear":3}),feedback.contact_phase(3)),"剑击接触帧映射"):return
 	# 检查共享资源尺寸、热点及非空像素；headless 不调用窗口光标接口。
 	var cursor_style=preload("res://ui/cursor.gd")
 	for row in cursor_style.SHAPES:
@@ -58,6 +63,20 @@ func run() -> void:
 	scene.hud.intro.seed_box.value=42
 	scene.hud.intro.cards[0].pressed.emit()
 	if not check(scene.ready_to_play and scene.view.actors.size()==state.actors.size(),"场景初始化"): return
+	# 用确定性命中事件测试 Godot 消费、局部顿帧和重复事件去重；不伪造 C++ 伤害。
+	var live:Dictionary=scene.game.snapshot()
+	var target_row:Dictionary=live.actors[1]
+	var simulated:Dictionary={"event_id":1,"tick":1,"attacker_id":live.actors[0].id,"target_id":target_row.id,
+		"attacker_kind":0,"target_kind":1,"flags":8,"damage":5.0,"gear":3,
+		"p":target_row.p,"direction":target_row.f}
+	feedback.consume([simulated],scene.view.terrain,live.actors[0].p,live.radius)
+	if not check(feedback.is_outgoing_frozen(int(live.actors[0].id)) and feedback.reaction(int(target_row.id))>0,"局部顿帧与受击反应"):return
+	var effect_count:int=feedback.effect_nodes.size()
+	feedback.consume([simulated],scene.view.terrain,live.actors[0].p,live.radius)
+	if not check(effect_count>0 and feedback.effect_nodes.size()==effect_count,"粒子/音效事件只执行一次"):return
+	feedback.advance(1.0)
+	if not check(not feedback.is_frozen(int(target_row.id)) and feedback.camera_offset()==Vector2.ZERO,"顿帧和相机震动恢复"):return
+	feedback.reset()
 	if not check(scene.view.resources.size()==scene.game.snapshot().resources.size(),"资源表现"): return
 	var click:=InputEventMouseButton.new()
 	click.position=Vector2(620,400)

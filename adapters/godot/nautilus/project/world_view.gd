@@ -2,6 +2,8 @@ extends Node3D
 # 场景只显示游戏快照。球面碰撞、动物行为和建筑归属均由 C++ 决定。
 const Terrain = preload("res://terrain.gd")
 const Models = preload("res://models.gd")
+const CombatFeedback = preload("res://combat_feedback.gd")
+var feedback := CombatFeedback.new()
 var terrain := Terrain.new()
 var art := Models.new()
 var surface := Node3D.new()
@@ -43,7 +45,7 @@ func _ready() -> void:
 	lock_marker.font_size=44
 	add_child(lock_marker)
 	lock_marker.hide()
-	for node in [terrain,surface,stars,camera,sun,weather_fx]: add_child(node)
+	for node in [terrain,surface,stars,camera,sun,weather_fx,feedback]: add_child(node)
 	camera.current = true
 	camera.fov = 49
 	sky.background_mode = Environment.BG_COLOR
@@ -81,6 +83,9 @@ func spawn(role: String,p: Vector3) -> Node3D:
 func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -> void:
 	lock_target=-1
 	lock_marker.hide()
+	feedback.reset()
+	camera.h_offset=0.0
+	camera.v_offset=0.0
 	for parent in [surface,stars]:
 		for node in parent.get_children():
 			parent.remove_child(node)
@@ -216,7 +221,9 @@ func select_target(side:float) -> void:
 		lock_id=target_rows[selected].id
 		switch_motion=0.0
 
-func draw_state(state: Dictionary,dt: float=0.02) -> void:
+func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
+	feedback.advance(dt)
+	feedback.consume(impacts,terrain,state.actors[0].p,state.radius)
 	target_rows=state.actors
 	var player: Dictionary=state.actors[0]
 	var moving: bool=previous.distance_squared_to(player.p)>1e-10
@@ -254,21 +261,43 @@ func draw_state(state: Dictionary,dt: float=0.02) -> void:
 			elif state.stance==5:
 				clips=["jump_loop"]
 				phase=state.dodge_phase
-			elif state.swing>0:
-				clips=["pistol_shoot"] if int(state.equipment_mask)&16 else (["treechopping_loop"] if int(state.equipment_mask)&11 else ["sword_regular_a"])
-				phase=1.0-state.swing/state.swing_duration
+			elif int(state.attack.stage)>=2:
+				var gear:int=state.attack.gear
+				clips=["pistol_shoot"] if gear==5 else (["treechopping_loop"] if gear in [1,2,4] else ["sword_regular_a"])
+				# 前摇结束对应配置的动画接触帧，而非所有武器强制使用同一归一化进度。
+				phase=feedback.attack_phase(state.attack)
+				if feedback.is_outgoing_frozen(int(row.id)):
+					phase=feedback.contact_phase(gear)
+			elif feedback.reaction(int(row.id))>0:
+				clips=["hit_chest"] # 若模型没有此动作，仍有程序化倾斜反馈
+				phase=1.0-feedback.reaction(int(row.id))
 			elif state.height>0: clips=["jump_loop"]
 			elif state.stance==3: clips=["sword_block"]
 			elif state.stance==2: clips=["crouch_fwd_loop"] if moving else ["crouch_idle_loop"]
 			elif moving: clips=["sprint_loop"] if state.stance==1 else ["walk_loop"]
 			var backwards:bool=clips[0] in ["walk_loop","crouch_fwd_loop"] and (player.p-previous).dot(player.f)<0
-			art.animate(actor,clips,phase<0,phase,backwards)
+			if feedback.is_frozen(int(row.id)) and not feedback.is_outgoing_frozen(int(row.id)):
+				feedback.pause_animation(actor)
+			else:
+				art.animate(actor,clips,phase<0,phase,backwards)
 			actor.scale.y=1.0
 			art.set_equipment(actor,int(state.equipment_mask))
+			# 人形受击动作不可用时，程序化轻微倾斜仍然可见。
+			feedback.apply_reaction(actor,int(row.id))
 		else:
 			pose(actor,row.p,row.f)
-			art.animate(actor,["run","walk"] if row.mode in [2,5] else ["idle","stand"],true)
-			actor.scale=Vector3(1,.7 if row.mode in [1,6] else 1.0,1)*landmark_scale
+			actor.scale=Vector3(1,.85 if row.mode==1 else 1.0,1)*landmark_scale
+			if row.mode==6 and float(row.hp)<=0:
+				# 动物没有通用人形死亡骨骼：原地渐进侧倒，重生后恢复正常。
+				var fall:float=feedback.death_progress(int(row.id))
+				actor.rotate_object_local(Vector3.FORWARD,PI*.5*fall)
+				actor.position+=Vector3(row.p)*.25*fall
+				feedback.pause_animation(actor)
+			elif feedback.is_frozen(int(row.id)):
+				feedback.pause_animation(actor)
+			else:
+				art.animate(actor,["run","walk"] if row.mode in [2,5] else ["idle","stand"],true)
+				feedback.apply_reaction(actor,int(row.id))
 	previous=player.p
 	while bushes.size()<state.bushes.size(): bushes.append(spawn("bush",state.bushes[bushes.size()].p))
 	for i in bushes.size():
@@ -301,6 +330,10 @@ func draw_state(state: Dictionary,dt: float=0.02) -> void:
 	camera.far=distance+extent*2+250
 	camera.near=maxf(.05,distance*.0001)
 	camera.look_at(target.lerp(lock_marker.position,0.4) if lock_target>=0 else target,up)
+	# 震动只修改相机显示偏移，不写回瞄准方向、角色位置或世界时间。
+	var shake:Vector2=feedback.camera_offset() if distance<60 else Vector2.ZERO
+	camera.h_offset=shake.x
+	camera.v_offset=shake.y
 	for node in star_nodes.values():
 		var diameter:=maxf(state.radius*2,camera.position.distance_to(node.position)*.004)
 		node.scale=Vector3.ONE*diameter

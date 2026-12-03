@@ -1,0 +1,39 @@
+# Godot P1 战斗表现配置；JSON 兼容 YAML，仅在初始化时解析。
+{
+  # 工具攻击动画接触点，归一化 0..1；需按模型逐帧调校
+  "tool_contact_phase": 0.42,
+  # Sword_Regular_A 动画接触点，归一化 0..1；首版估计值
+  "sword_contact_phase": 0.48,
+  # 弓/占位射击动画接触点，归一化 0..1
+  "bow_contact_phase": 0.35,
+  # 普通命中局部表现顿帧，秒；不暂停 C++ 逻辑
+  "hit_stop_s": 0.05,
+  # 格挡顿帧，秒
+  "block_stop_s": 0.04,
+  # 暴击和致命攻击顿帧，秒
+  "heavy_stop_s": 0.09,
+  # 程序化受击反应持续时间，秒
+  "reaction_s": 0.22,
+  # 受击最大身体倾斜角度，弧度
+  "reaction_angle_rad": 0.28,
+  # 动物侧倒持续时间，秒
+  "death_fall_s": 0.35,
+  # 镜头震动持续时间，秒
+  "camera_shake_s": 0.16,
+  # 普通攻击最大镜头偏移，米
+  "camera_shake_m": 0.075,
+  # 震动振荡频率，赫兹
+  "camera_shake_hz": 26,
+  # 命中特效可见距离，米
+  "effect_range_m": 18,
+  # 单次刷新至多生成的粒子/声音实例数，正整数
+  "max_effects_per_update": 6,
+  # 每个命中特效的粒子数量，正整数
+  "particle_count": 12,
+  # 粒子存活时间，秒
+  "particle_lifetime_s": 0.24,
+  # 粒子初速度，米/秒
+  "particle_speed_mps": 3.5,
+  # 命中音效音量，dB
+  "impact_volume_db": -9
+}

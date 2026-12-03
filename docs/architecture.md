@@ -86,3 +86,7 @@ common/include/gamekit/spatial 定义通用几何查询与局部导航契约，�
 ## 引擎运动执行器（第一阶段）
 
 `common/include/gamekit/spatial/types.h` 定义同步球面和径向运动提供者，游戏级 C ABI 注册；Godot 由 `adapters/godot/common/spatial/surface_motion.hpp` 执行实际移动、阻挡、滑动、局部绕障及跳跃积分。C++ 游戏层保留动作许可、速度、朝向意图、翻滚期望距离、球面业务坐标、存档和只读实际位姿镜像；不得在已注册提供者时再次积分。AI 可达性探测仍为只读几何查询。旅行和读档后继续使用同一提供者，出生/传送由游戏规则决定初始位置。Three.js 通过 WASM 注册 `adapters/threejs/common/spatial/surface-motion.mjs`，使用 Vector3/Line3 执行同一运动契约。原生无窗口使用原有参考执行器。当前两端实现基于各自向量与几何查询的球面足迹运动；Godot，尚未使用 CharacterBody3D、PhysicsServer3D 或动画 Root Motion 直接驱动。真实地形物理与客户端状态所有权迁移需独立验收，不能视为已完成。
+
+## 战斗反馈边界（Nautilus P1）
+
+游戏业务维护攻击时序、有效命中、硬直冷却、击退意图和结构化命中事件；Combat/Character 仍只负责数值计算和状态提交。Motion Provider 执行实际击退，Godot 通过事件驱动局部顿帧、受击姿势、倒地、镜头偏移、粒子和音效，不修改权威状态。事件队列有界且不进入存档，切换星球或读档重建会清空表现缓存。Three.js 后续补充表现层，不新增引擎依赖。

@@ -212,7 +212,10 @@ func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0, backward
 	if not model.has_meta("clips"): return
 	var animator: AnimationPlayer = model.get_meta("clips")
 	animator.speed_scale=-1.0 if backwards else 1.0
-	if model.get_meta("pose","")==names[0] and phase<0: return
+	if model.get_meta("pose","")==names[0] and phase<0:
+		# 局部顿帧暂停过的循环动画必须恢复，不能永久停在上一帧。
+		if not animator.is_playing():animator.play()
+		return
 	var selected:StringName=&""
 	for desired in names:
 		# 优先使用独立动作库，即使基础角色自带同名动作。

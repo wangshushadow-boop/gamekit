@@ -117,6 +117,14 @@ nautilus_error nautilus_read_events(nautilus_context* c,nautilus_event* out,uint
     if(!c||!written||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{*written=capacity?c->active()->read_events({out,capacity}):0;return NAUTILUS_OK;});
 }
+nautilus_error nautilus_read_impacts(nautilus_context* c,nautilus_impact* out,uint32_t capacity,uint32_t* written){
+    if(!c||!written||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{*written=capacity?c->active()->read_impacts({out,capacity}):0;return NAUTILUS_OK;});
+}
+nautilus_error nautilus_get_attack_state(const nautilus_context* c,nautilus_attack_state* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{*out=c->active()->attack_state();return NAUTILUS_OK;});
+}
 nautilus_error nautilus_get_shop(const nautilus_context* c,nautilus_shop_state* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{*out=c->active()->shop();return NAUTILUS_OK;});

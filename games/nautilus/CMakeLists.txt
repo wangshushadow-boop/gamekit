@@ -4,7 +4,7 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     # 避免同一个 DLL 中的目标文件按不同偏移读取 Game 或 Config。
     file(GLOB nautilus_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.hpp")
     set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
-        tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/api_test.c
+        tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/api_test.c tests/combat_feedback_test.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${nautilus_headers}")
 endif()
 find_package(yaml-cpp 0.7 CONFIG REQUIRED)
@@ -32,6 +32,9 @@ if(BUILD_TESTING)
     add_executable(nautilus_test tests/game_test.cpp)
     target_link_libraries(nautilus_test PRIVATE nautilus_core)
     add_test(NAME nautilus.core COMMAND nautilus_test "${DATA_DIR}")
+    add_executable(nautilus_combat_feedback_test tests/combat_feedback_test.cpp)
+    target_link_libraries(nautilus_combat_feedback_test PRIVATE nautilus_core)
+    add_test(NAME nautilus.combat_feedback COMMAND nautilus_combat_feedback_test "${DATA_DIR}")
     add_executable(nautilus_planet_test tests/planet_test.cpp)
     target_link_libraries(nautilus_planet_test PRIVATE nautilus_core)
     add_test(NAME nautilus.planet COMMAND nautilus_planet_test "${DATA_DIR}")

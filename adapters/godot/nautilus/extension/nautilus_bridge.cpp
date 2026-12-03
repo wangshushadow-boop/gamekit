@@ -34,6 +34,7 @@ protected:
         ClassDB::bind_method(D_METHOD("spatial_smoke"), &NautilusBridge::spatial_smoke);
         ClassDB::bind_method(D_METHOD("motion_smoke"), &NautilusBridge::motion_smoke);
         ClassDB::bind_method(D_METHOD("snapshot"), &NautilusBridge::snapshot);
+        ClassDB::bind_method(D_METHOD("read_impacts"), &NautilusBridge::read_impacts);
         ClassDB::bind_method(D_METHOD("terrain"), &NautilusBridge::terrain);
         ClassDB::bind_method(D_METHOD("scenery"), &NautilusBridge::scenery);
         ClassDB::bind_method(D_METHOD("inventory"), &NautilusBridge::inventory);
@@ -85,6 +86,20 @@ public:
             surface_motion(nullptr,&request,shapes,1,&blocked)==0&&blocked.blocked&&std::abs(blocked.p[2])<1e-6&&
             vertical_motion(nullptr,0,4,9.8,.02,jump)==0&&jump[0]>0&&jump[1]<4;
     }
+    // 结构化事件按固定容量批量读出；与快照分离，UI 重绘不会再次触发命中。
+    Array read_impacts() {
+        nautilus_impact rows[256]{};uint32_t count=0;Array out;
+        if(nautilus_read_impacts(ctx,rows,256,&count)!=NAUTILUS_OK)return out;
+        for(uint32_t i=0;i<count;++i){
+            const auto& e=rows[i];Dictionary d;
+            d["event_id"]=int64_t(e.event_id);d["tick"]=int64_t(e.tick);
+            d["attacker_id"]=int64_t(e.attacker_id);d["target_id"]=int64_t(e.target_id);
+            d["p"]=vec(e.p);d["direction"]=vec(e.direction);d["damage"]=e.damage;
+            d["flags"]=e.flags;d["attacker_kind"]=e.attacker_kind;d["target_kind"]=e.target_kind;d["gear"]=e.gear;
+            out.append(d);
+        }
+        return out;
+    }
     Dictionary snapshot() const {
         nautilus_snapshot s{}; nautilus_player_attributes a{}; nautilus_home_state h{};
         nautilus_planet_state p{}; nautilus_universe_state u{}; nautilus_shop_state shop{};
@@ -93,6 +108,12 @@ public:
            nautilus_get_shop(ctx,&shop)) return {};
         Dictionary d, attr, market; Array actors,bushes,resources,buildings;
         d["tick"]=int64_t(s.tick); d["universe_tick"]=int64_t(u.tick); d["radius"]=s.radius; d["height"]=s.height;
+        nautilus_attack_state attack{};
+        if(nautilus_get_attack_state(ctx,&attack)!=NAUTILUS_OK)return {};
+        Dictionary action;
+        action["stage"]=attack.stage;action["elapsed_s"]=attack.elapsed_s;action["duration_s"]=attack.duration_s;
+        action["windup_s"]=attack.windup_s;action["active_s"]=attack.active_s;action["gear"]=attack.gear;
+        d["attack"]=action;
         d["equipment_mask"]=s.equipment_mask;d["swing"]=s.swing; d["swing_duration"]=s.swing_duration; d["dodge_phase"]=s.dodge_phase; d["stance"]=s.stance; d["message"]=s.message;
         d["planet_id"]=int64_t(u.current_planet_id); d["home_id"]=int64_t(u.home_planet_id);
         d["style"]=p.style; d["weather"]=p.weather; d["day"]=h.day_fraction;

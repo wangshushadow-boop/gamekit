@@ -16,7 +16,8 @@ Config load_config(const std::filesystem::path& path) {
         "charge_height","guard_damage_factor","turn_speed","reach","regrow","rest","melee_assist_range_m","tool_windup","tool_recovery","windup","charge_speed",
         "bag_slots","bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s","bench_wood","cabin_wood","cabin_stone",
         "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","bench_radius_m","cabin_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
-        "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","bag_count","dodge_duration_s","dodge_distance_m","dodge_curve"};
+        "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","bag_count","dodge_duration_s","dodge_distance_m","dodge_curve",
+        "sword_windup_s","sword_recovery_s","attack_active_s","hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s"};
     std::unordered_set<std::string> seen;
     for(const auto& e:n){const auto k=e.first.as<std::string>();if(!keys.contains(k)||!seen.insert(k).second)throw std::runtime_error("未知或重复字段: "+k);}
     if(seen.size()!=keys.size())throw std::runtime_error("缺少世界配置字段");
@@ -36,6 +37,14 @@ Config load_config(const std::filesystem::path& path) {
         integer("merchant_berries"),integer("merchant_seeds"),integer("merchant_slots"),integer("merchant_weight_g"),number("shop_reach"),number("resource_regrow_s"),integer("bench_wood"),integer("cabin_wood"),integer("cabin_stone"),
         number("player_radius_m"),number("tree_radius_m"),number("rock_radius_m"),number("house_radius_m"),number("bench_radius_m"),number("cabin_radius_m"),number("table_radius_m"),number("chair_radius_m"),number("ship_radius_m"),
         integer("starter_berries"),integer("starter_seeds"),integer("starter_wood"),integer("starter_stone"),integer("starter_benches"),integer("starter_cabins"),integer("starter_steel_tool"),integer("wild_rabbits"),integer("wild_beasts"),integer("starter_gear"),integer("bag_count"),number("dodge_duration_s"),number("dodge_distance_m")};
+    c.sword_windup_s=number("sword_windup_s");c.sword_recovery_s=number("sword_recovery_s");
+    c.attack_active_s=number("attack_active_s");c.hit_stun_s=number("hit_stun_s");
+    c.hit_stun_cooldown_s=number("hit_stun_cooldown_s");c.knockback_m=number("knockback_m");c.knockback_s=number("knockback_s");
+    // 命中窗口包含在原有命中后时长内；确保至少覆盖一个固定逻辑步。
+    if(c.sword_windup_s<.02||c.attack_active_s<.02||c.attack_active_s>=c.sword_recovery_s||
+        c.attack_active_s>=c.tool_recovery||c.hit_stun_cooldown_s<c.hit_stun_s||
+        c.knockback_s<.02||c.knockback_s>c.hit_stun_s||c.knockback_m>5)
+        throw std::runtime_error("战斗反馈配置非法");
     const auto curve=n["dodge_curve"];
     if(!curve.IsSequence()||curve.size()<2||c.dodge_duration_s<=0||
         c.dodge_distance_m<=0)throw std::runtime_error("闪避配置非法");

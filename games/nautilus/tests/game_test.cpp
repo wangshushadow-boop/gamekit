@@ -102,7 +102,9 @@ int main(int argc,char** argv){
     CHECK(actions.submit_input(0,0,0,0)==NAUTILUS_OK);
     actions.update(20);CHECK(actions.snapshot().stance==NAUTILUS_WALK);
     CHECK(actions.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==NAUTILUS_OK);
-    actions.update(20);CHECK(actions.snapshot().swing>0);
+    // 自动接敌期间旧快照故意隐藏挥击进度，验证真实攻击状态而不是要求立即挥刀。
+    actions.update(20);CHECK(actions.attack_state().stage==NAUTILUS_ATTACK_APPROACH||
+        actions.attack_state().stage==NAUTILUS_ATTACK_WINDUP||actions.attack_state().stage==NAUTILUS_ATTACK_ACTIVE);
     CHECK(actions.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD+1)==NAUTILUS_INVALID_ARGUMENT);
     // 根运动在固定步推进，普通前进/转向不能叠加，暂停清除未完成动作。
     Game dodging(root,42), batched_dodge(root,42);
@@ -215,7 +217,8 @@ int main(int argc,char** argv){
     Game moving(root,42);
     CHECK(moving.submit_input(1,0,0,0)==0);
     for(int i=0;i<5;++i)moving.update(200);
-    CHECK(moving.snapshot().actors[0].p.z<-.05);
+    // 世界半径可以配置；以实际米制位移而不是旧小星球的单位向量阈值验收。
+    CHECK(moving.snapshot().actors[0].p.z<0&&angular(Pose{}.p,moving.snapshot().actors[0].p)*collision_config.radius>1.5);
     CHECK(moving.submit_input(0,0,0,NAUTILUS_JUMP)==0);
     moving.update(20);CHECK(moving.snapshot().height>0);
     // 兔子经通用 AI 选择最近成熟果丛，向其移动；不要求平面坐标。
@@ -255,13 +258,28 @@ int main(int argc,char** argv){
     const auto beast=fighting.snapshot().actors[2];
     combat_save.p=pose.p;combat_save.f=toward(pose.p,beast.p);
     CHECK(fighting.restore_split(combat_save,fighting.capture_planet(0)));
-    CHECK(fighting.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==0);fighting.update(200);
+    CHECK(fighting.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,beast.id)==0);
+    fighting.update(100);CHECK(fighting.snapshot().actors[2].hp==12);
+    fighting.update(100);
     CHECK(fighting.snapshot().actors[2].hp==7&&fighting.snapshot().actors[2].mode==NAUTILUS_WINDUP);
+    // 命中事件与实际扣血一致；同一攻击只产生一次，读取后不会重复消费。
+    std::array<nautilus_impact,256> impacts{};
+    const auto impact_count=fighting.read_impacts(impacts);
+    unsigned player_hits=0;
+    for(uint32_t i=0;i<impact_count;++i)if(impacts[i].attacker_id==fighting.snapshot().actors[0].id){
+        ++player_hits;CHECK(impacts[i].target_id==beast.id&&impacts[i].damage==5);
+        CHECK((impacts[i].flags&NAUTILUS_IMPACT_STAGGER)!=0&&valid_unit(impacts[i].p));
+    }
+    CHECK(player_hits==1&&fighting.read_impacts(impacts)==0);
+    const auto after_hit=fighting.snapshot().actors[2].p;
+    fighting.update(100);
+    CHECK(angular(after_hit,fighting.snapshot().actors[2].p)*collision_config.radius<=config.knockback_m+.01);
+    CHECK(fighting.snapshot().actors[2].mode==NAUTILUS_WINDUP);
     for(int i=0;i<8;++i)fighting.update(200);
     CHECK(fighting.snapshot().actors[0].hp<30);
     Game dying(root,42);daytime(dying);combat_save.hp=1;CHECK(dying.restore_split(combat_save,dying.capture_planet(0)));
     auto old=dying.snapshot().actors[0].id;
-    CHECK(dying.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==0);
+    CHECK(dying.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,beast.id)==0);
     for(int i=0;i<10;++i)dying.update(200);
     auto player=dying.snapshot().actors[0];
     CHECK(player.id!=old&&player.hp==30&&player.attack==5);
