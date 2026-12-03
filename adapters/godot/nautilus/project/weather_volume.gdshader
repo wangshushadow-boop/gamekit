@@ -4,7 +4,7 @@ uniform float strength = 1.;
 uniform float variation = 0.;
 uniform float daylight = 1.;
 uniform bool curtain = false;
-uniform vec4 tint : source_color = vec4(.83,.88,.94,1.);
+uniform vec4 tint : source_color = vec4(1.);
 varying vec3 local_pos;
 varying vec3 ray;
 float hash3(vec3 p) {
@@ -35,6 +35,8 @@ void fragment() {
 	}
 	float optical_depth=sum*path/8.;
 	float opacity=1.-exp(-optical_depth*(curtain?.37:2.7));
-	ALBEDO=tint.rgb*mix(.16,.94,daylight)*clamp(light/max(sum,.001),.38,.95);
+	float shade=clamp(light/max(sum,.001),.38,.95);
+	// 白云仅保留柔和的体积明暗，降水幕沿用各自的浓淡。
+	ALBEDO=tint.rgb*(curtain ? mix(.16,.94,daylight)*shade : mix(.16,1.,daylight)*mix(.84,1.,shade));
 	ALPHA=opacity*strength;
 }
