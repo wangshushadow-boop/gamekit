@@ -44,6 +44,53 @@ int main(int argc,char** argv){
     CHECK(!policies.attack.permits(action_tags::alive|action_tags::airborne));
     const auto profiles=load_attack_definitions(root/"templates/combat/actions.yaml");
     CHECK(profiles.size()==10);
+    // 按下即开始准备；蓄力期间既不扣体力，也不命中，释放后续接已有前摇。
+    Game charged(root,42);equip_sword(charged);
+    const auto charge_stamina=charged.player_attributes().stamina;
+    attack(charged,NAUTILUS_ATTACK_PRESS);
+    CHECK(charged.attack_state().stage==NAUTILUS_ATTACK_PREPARE);
+    CHECK(charged.attack_state().attack_prepare_fraction>0);
+    const auto charge_early=charged.attack_state().attack_prepare_fraction;
+    for(int i=0;i<60;++i)step(charged);
+    auto held=charged.attack_state();
+    CHECK(held.stage==NAUTILUS_ATTACK_CHARGE&&held.heavy&&held.attack_charge_phase==1);
+    CHECK(held.attack_prepare_fraction>charge_early);
+    CHECK(charged.player_attributes().stamina==charge_stamina);
+    std::array<nautilus_impact,16> impacts{};CHECK(charged.read_impacts(impacts)==0);
+    attack(charged,NAUTILUS_ATTACK_RELEASE);
+    auto committed=charged.attack_state();
+    CHECK(committed.stage==NAUTILUS_ATTACK_WINDUP&&committed.heavy);
+    CHECK(std::abs(committed.elapsed_s/committed.windup_s-held.attack_prepare_fraction)<.001);
+    CHECK(std::abs(charged.player_attributes().stamina-(charge_stamina-18))<.001);
+    // 同一固定步的短按释放、快速重复点击，保留一条下一段连击。
+    Game quick(root,42);equip_sword(quick);
+    CHECK(quick.submit_input(0,0,0,NAUTILUS_ATTACK_PRESS,no_target)==0);
+    CHECK(quick.submit_input(0,0,0,NAUTILUS_ATTACK_RELEASE)==0);step(quick);
+    CHECK(quick.attack_state().stage==NAUTILUS_ATTACK_PREPARE);
+    CHECK(quick.submit_input(0,0,0,NAUTILUS_ATTACK_PRESS,no_target)==0);
+    CHECK(quick.submit_input(0,0,0,NAUTILUS_ATTACK_RELEASE)==0);step(quick);
+    CHECK(quick.attack_state().buffered);
+    for(int i=0;i<100&&quick.attack_state().combo_step!=2;++i)step(quick);
+    CHECK(quick.attack_state().combo_step==2&&!quick.attack_state().heavy);
+    // 取消蓄力后旧的鼠标释放不再造成攻击。
+    Game interrupted(root,42);equip_sword(interrupted);attack(interrupted,NAUTILUS_ATTACK_PRESS);
+    CHECK(interrupted.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD)==0);step(interrupted);
+    CHECK(interrupted.snapshot().dodge_phase>=0&&interrupted.attack_state().stage==NAUTILUS_ATTACK_IDLE);
+    attack(interrupted,NAUTILUS_ATTACK_RELEASE);
+    for(int i=0;i<60;++i)step(interrupted);
+    CHECK(interrupted.attack_state().stage==NAUTILUS_ATTACK_IDLE);
+    // 有明确目标时，按下就接敌；接敌前不显示准备姿态、无伤害。
+    Game approach(root,42);equip_sword(approach);
+    const auto unobstructed=[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;};
+    approach.set_spatial_query({unobstructed,nullptr});
+    const auto start=approach.snapshot();
+    CHECK(approach.submit_input(0,0,0,NAUTILUS_ATTACK_PRESS,start.actors[1].id)==0);step(approach);
+    CHECK(approach.attack_state().stage==NAUTILUS_ATTACK_APPROACH);
+    CHECK(approach.attack_state().attack_prepare_fraction==0);
+    CHECK(angular(approach.snapshot().actors[0].p,start.actors[0].p)>1e-6);
+    attack(approach,NAUTILUS_ATTACK_RELEASE);
+    for(int i=0;i<100&&approach.attack_state().stage==NAUTILUS_ATTACK_APPROACH;++i)step(approach);
+    CHECK(approach.attack_state().stage!=NAUTILUS_ATTACK_APPROACH);
     Game combo(root,42);equip_sword(combo);
     const auto initial_stamina=combo.player_attributes().stamina;
     attack(combo);

@@ -457,6 +457,7 @@ void Game::select_melee_target(uint64_t locked_id){
         if(separation>config_.melee_assist_range_m||!visible(pose.p,actor.pose.p))continue;
         const auto direction=d<.001?pose.f:toward(pose.p,actor.pose.p);
         const auto angle=angular(pose.f,direction)*180/std::numbers::pi;
+        if(preparing_attack()&&!locked_id&&angle>config_.attack_assist_angle_deg)continue;
         const int band=static_cast<int>(angle/5);
         if(melee_target_){
             if(best_in_reach&&!in_reach)continue;
@@ -600,9 +601,12 @@ void Game::step(double dt){
     if(melee_step_m_>0&&melee_target_&&attack_remaining()>0){
         const auto& target=actors_[*melee_target_];
         const double gap=distance(player.pose.p,target.pose.p)-approach_range();
-        if(!walk_&&!height_&&gap>0&&target.mode!=NAUTILUS_REST&&visible(player.pose.p,target.pose.p)){
+        if(preparing_attack())attack_approach_s_+=dt;
+        const bool within_budget=!preparing_attack()||attack_approach_s_<=config_.attack_approach_max_s+1e-9;
+        if(within_budget&&!walk_&&!height_&&gap>0&&target.mode!=NAUTILUS_REST&&distance(player.pose.p,target.pose.p)<=config_.melee_assist_range_m&&visible(player.pose.p,target.pose.p)){
             // 接敌使用行走速度与行走动画；受阻或走完本次步长后开始挥击。
-            const double step=std::min({speed*dt,gap+0.01,melee_step_m_});
+            const double approach_speed=preparing_attack()?speed*std::clamp(gap/.6,.35,1.):speed;
+            const double step=std::min({approach_speed*dt,gap+0.01,melee_step_m_});
             player.pose.f=toward(player.pose.p,target.pose.p);
             if(step>0&&move_pose(player.pose,step,false)){
                 melee_step_m_=std::max(0.,melee_step_m_-step);
@@ -618,8 +622,11 @@ void Game::step(double dt){
                 swing_toward_=toward(player.pose.p,target.pose.p);
         }
     }
-    const auto before=attack_remaining();
-    if(body_actions_.timeline.id()==NAUTILUS_PRIMARY_ACTION)body_actions_.timeline.advance(dt,approaching);
+    // 先推进准备阶段；释放后的正式攻击从下一固定步继续，准备阶段绝不提交命中。
+    const bool was_preparing=preparing_attack();
+    if(was_preparing)update_attack_prepare(dt,approaching);
+    const auto before=was_preparing?0.:attack_remaining();
+    if(!was_preparing&&body_actions_.timeline.id()==NAUTILUS_PRIMARY_ACTION)body_actions_.timeline.advance(dt,approaching);
     if(!approaching&&before>attack_recovery_&&melee_target_){
         // 按前摇进度转向出手时的方向，目标仍能在落刀前闪开。
         const double t=std::clamp(1-(attack_remaining()-attack_recovery_)/attack_windup_,0.,1.);
@@ -650,6 +657,9 @@ void Game::step(double dt){
     // 在完成本固定步后开启下一段，避免快照在两段之间出现一帧待机。
     if(body_actions_.timeline.id()==NAUTILUS_PRIMARY_ACTION&&body_actions_.timeline.complete()){
         body_actions_.timeline.finish();consume_buffered_attack();
+        if(!body_actions_.timeline.active()&&attack_input_held_&&!buffered_dodge()){
+            if(!begin_attack_prepare(attack_press_target_,true))clear_attack_input();
+        }
     }
 }
 void Game::update_animal(size_t index,double dt){
@@ -734,7 +744,7 @@ void Game::update_animal(size_t index,double dt){
     if(!a.timer){if(a.mode==NAUTILUS_REST)respawn(index);a.mode=NAUTILUS_IDLE;}
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
-    if(walk<-1||walk>1||steer<-1||steer>1||flags>15||(action>NAUTILUS_DODGE_FORWARD&&action!=NAUTILUS_HEAVY_ATTACK&&action!=NAUTILUS_STEP_EVADE))return NAUTILUS_INVALID_ARGUMENT;
+    if(walk<-1||walk>1||steer<-1||steer>1||flags>15||(action>NAUTILUS_DODGE_FORWARD&&action!=NAUTILUS_HEAVY_ATTACK&&action!=NAUTILUS_STEP_EVADE&&action!=NAUTILUS_ATTACK_PRESS&&action!=NAUTILUS_ATTACK_RELEASE))return NAUTILUS_INVALID_ARGUMENT;
     if(action&&actions_.size()>=64)return NAUTILUS_QUEUE_FULL;
     if(action)actions_.push_back({action,locked_id});
     movement_.reset();
@@ -753,6 +763,7 @@ uint32_t Game::update(double elapsed_ms){
 void Game::pause(){
     clock_.reset();actions_.clear();body_actions_.buffer.clear();walk_=steer_=0;walk_forward_.reset();movement_.reset();
     if(dodge_elapsed()>=0)body_actions_.timeline.cancel();
+    if(preparing_attack())cancel_attack();else clear_attack_input();
     flags_=0;guard_held_=perfect_guard_used_=false;guard_age_=0;jump_charge_s_=0;
     if(stance_==NAUTILUS_DODGE||stance_==NAUTILUS_STEP_DODGE||stance_==NAUTILUS_GUARD)stance_=NAUTILUS_WALK;
 }
@@ -772,9 +783,9 @@ void Game::read_actors(std::span<nautilus_actor> out) const {
 nautilus_snapshot Game::snapshot_header() const {
     nautilus_snapshot out{};
     out.actor_count=static_cast<uint32_t>(actors_.size());out.equipment_mask=equipment_mask();
-    out.rock=rock_;out.home=home_;out.radius=config_.radius;out.height=height_;out.swing=melee_step_m_>0?0.:attack_remaining();
+    out.rock=rock_;out.home=home_;out.radius=config_.radius;out.height=height_;out.swing=melee_step_m_>0||preparing_attack()?0.:attack_remaining();
     const auto* idle=entry_attack(worn_[0],false);
-    out.swing_duration=attack_remaining()>0?attack_windup_+attack_recovery_:
+    out.swing_duration=attack_remaining()>0&&!preparing_attack()?attack_windup_+attack_recovery_:
         (idle?idle->windup_s+idle->active_s+idle->recovery_s:1.);
     out.dodge_phase=dodge_elapsed()<0?-1.:std::clamp(dodge_elapsed()/dodge_duration(),0.,1.);
     out.tick=tick_;out.friendship=friendship_;out.berries=berries();out.stance=stance_;out.message=message_;out.bush_count=static_cast<uint32_t>(bushes_.size());
@@ -788,6 +799,17 @@ nautilus_attack_state Game::attack_state() const noexcept{
     state.buffered=buffered_attack();state.dodge_buffered=buffered_dodge();
     if(attack_remaining()<=0||!attack_definition_)return state;
     state.serial=body_actions_.timeline.serial();state.combo_step=combo_step_;
+    if(preparing_attack()){
+        const auto* preview=attack_definition_;
+        if(preparation_hold()+1e-9>=config_.attack_hold_threshold_s)if(const auto* heavy=entry_attack(worn_[0],true))preview=heavy;
+        state.stage=melee_step_m_>0?NAUTILUS_ATTACK_APPROACH:(preparation_hold()+1e-9>=config_.attack_hold_threshold_s?NAUTILUS_ATTACK_CHARGE:NAUTILUS_ATTACK_PREPARE);
+        state.gear=preview->gear;state.heavy=preview->heavy;state.cancel_actions=attack_cancel_mask();
+        state.attack_charge_phase=std::clamp(preparation_hold()/config_.attack_charge_max_s,0.,1.);
+        state.attack_prepare_fraction=preparation_fraction();
+        std::copy(preview->id.begin(),preview->id.end(),state.action_id);
+        std::copy(preview->animation.begin(),preview->animation.end(),state.animation);
+        return state;
+    }
     std::copy(attack_definition_->id.begin(),attack_definition_->id.end(),state.action_id);
     std::copy(attack_definition_->animation.begin(),attack_definition_->animation.end(),state.animation);
     state.duration_s=body_actions_.timeline.duration();state.windup_s=attack_windup_;

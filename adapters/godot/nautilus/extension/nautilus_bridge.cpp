@@ -167,6 +167,7 @@ public:
         action["cancel_actions"]=attack.cancel_actions;action["player_action"]=attack.player_action;
         action["dodge_buffered"]=bool(attack.dodge_buffered);
         action["counter_left_s"]=attack.counter_left_s;action["guard_age_s"]=attack.guard_age_s;
+        action["attack_charge_phase"]=attack.attack_charge_phase;action["attack_prepare_fraction"]=attack.attack_prepare_fraction;
         action["jump_charge_phase"]=attack.jump_charge_phase;action["evade_direction"]=vec(attack.evade_direction);
         action["action_id"]=String::utf8(attack.action_id);action["animation"]=String::utf8(attack.animation);
         d["attack"]=action;

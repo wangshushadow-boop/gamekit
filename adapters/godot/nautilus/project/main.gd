@@ -75,6 +75,9 @@ func enter_world()->void:
 	hud.feedback.hide()
 
 func release_mouse()->void:
+	if ready_to_play and gestures.attack_key!="":game.pause_input()
+	while 22 in pending:pending.erase(22)
+	while 23 in pending:pending.erase(23)
 	capture=false
 	gestures.reset()
 	bindings.clear(true)
@@ -142,7 +145,7 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 			queue_evade(18,movement_direction())
 		return true
 	if action=="primary_action":
-		if not repeated and view.distance<60:gestures.attack_pressed(key,Time.get_ticks_msec())
+		if not repeated and view.distance<60 and gestures.attack_pressed(key):pending.append(22)
 		return true
 	if action=="jump":
 		# 按下只记录蓄力状态，松开最后一个跳跃键才提交起跳命令。
@@ -163,6 +166,8 @@ func queue_evade(action:int,direction:Vector3)->void:
 	gestures.cancel_attack()
 	while 3 in pending:pending.erase(3)
 	while 20 in pending:pending.erase(20)
+	while 22 in pending:pending.erase(22)
+	while 23 in pending:pending.erase(23)
 	evade_direction=direction
 	pending.append(action)
 
@@ -173,7 +178,7 @@ func release_key(key:String)->void:
 	if action=="jump" and not bindings.pressed("jump") and ready_to_play and allows_world_input() and view.distance<60:
 		if not 4 in pending:pending.append(4)
 	if key==gestures.attack_key:
-		var attack:int=gestures.attack_released(key,Time.get_ticks_msec())
+		var attack:int=gestures.attack_released(key)
 		if attack>0 and ready_to_play and allows_world_input() and view.distance<60:pending.append(attack)
 
 func direction_for(action:String)->Vector3:
@@ -258,7 +263,7 @@ func _physics_process(delta:float)->void:
 		facing=view.lock_facing() if view.lock_target>=0 and not sprint else movement
 	var acted:=not pending.is_empty()
 	for action in pending:
-		var locked_id:int=view.lock_id if action in [3,20] and view.lock_target>=0 else 0
+		var locked_id:int=view.lock_id if action in [3,20,22] and view.lock_target>=0 else 0
 		var result:int=game.submit_motion(evade_direction if action in [18,21] else movement,facing,flags,action,locked_id)
 		if result!=0:hud.notice("操作失败：%d"%result)
 	pending.clear()

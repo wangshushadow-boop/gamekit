@@ -17,6 +17,12 @@ reach: 2.4 # 喂食与采摘距离，米
 regrow: 35 # 浆果再次成熟所需秒数
 rest: 20 # 动物死亡后原地倒地等待重生的秒数
 melee_assist_range_m: 6 # 近战辅助选敌与自动接近的最大距离，米，须大于零；伤害距离由武器决定。
+attack_hold_threshold_s: 0.25 # 左键长按重击阈值，秒；C++ 固定步判定
+attack_charge_max_s: 0.8 # 满蓄力时间，秒；达到后保持姿态直到释放
+attack_prepare_min_s: 0.12 # 接敌结束后的最短公共准备时间，秒
+attack_approach_max_s: 1.2 # 按下攻击后的自动接敌时间上限，秒
+attack_assist_angle_deg: 60 # 未锁定时自动接敌最大半角，度
+attack_charge_damage_max: 2.0 # 满蓄力重击伤害倍率（不含反击等独立修正）
 sword_range_m: 2.0 # 剑最大合法攻击距离，米；实际命中还需接触碰撞体
 axe_range_m: 1.8 # 斧最大合法攻击距离，米
 bow_range_m: 10.0 # 弓最大射程，米；P2 仍为直接命中

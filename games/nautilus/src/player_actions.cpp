@@ -1,5 +1,6 @@
 #include "nautilus/nautilus_game.hpp"
 #include <algorithm>
+#include <numbers>
 #include <stdexcept>
 
 namespace nautilus {
@@ -45,6 +46,7 @@ gamekit::action::Tags Game::action_tags() const noexcept{
 }
 double Game::attack_remaining() const noexcept{
     const auto& t=body_actions_.timeline;
+    if(preparing_attack())return std::max(.02,t.remaining()); // 满蓄力仍占用全身动作组，直到释放
     return t.id()==NAUTILUS_PRIMARY_ACTION?t.remaining():0.;
 }
 double Game::dodge_elapsed() const noexcept{
@@ -63,6 +65,7 @@ void Game::clear_attack_buffer() noexcept{
     if(buffered_attack())body_actions_.buffer.clear();
 }
 uint32_t Game::attack_cancel_mask() const noexcept{
+    if(preparing_attack())return NAUTILUS_CANCEL_DODGE|NAUTILUS_CANCEL_GUARD;
     if(!attack_definition_||attack_remaining()<=0)return 0;
     const auto& t=body_actions_.timeline;
     const auto mask=attack_definition_->cancel_actions;
@@ -82,25 +85,32 @@ bool Game::can_cancel_attack(uint32_t action) const noexcept{
     return (attack_cancel_mask()&action)!=0;
 }
 void Game::cancel_attack() noexcept{
-    if(body_actions_.timeline.id()==NAUTILUS_PRIMARY_ACTION)body_actions_.timeline.cancel();
+    if(body_actions_.timeline.id()==NAUTILUS_PRIMARY_ACTION||preparing_attack())body_actions_.timeline.cancel();
+    clear_attack_input();
     melee_step_m_=0;melee_target_.reset();gather_target_.reset();attack_hits_.clear();
     attack_definition_=nullptr;clear_attack_buffer();combo_step_=0;
     attack_resolved_=attack_heavy_=attack_counter_=attack_landed_=false;
 }
-bool Game::start_attack(const AttackDefinition& definition,uint64_t locked_id,uint32_t combo_step){
+bool Game::start_attack(const AttackDefinition& definition,uint64_t locked_id,uint32_t combo_step,bool prepared,double prefix){
     const double duration=definition.windup_s+definition.active_s+definition.recovery_s;
     const auto tags=action_tags();
     if(definition.gear!=worn_[0]||!body_actions_.timeline.can_start(NAUTILUS_PRIMARY_ACTION,duration,action_policies_.attack,tags))return false;
     if(!spend_stamina(definition.stamina_cost))return false;
     require(body_actions_.timeline.start(NAUTILUS_PRIMARY_ACTION,duration,action_policies_.attack,tags),"start attack timeline");
-    melee_step_m_=0;melee_target_.reset();gather_target_.reset();
+    if(!prepared){melee_step_m_=0;melee_target_.reset();gather_target_.reset();}
     attack_definition_=&definition;combo_step_=combo_step;
     attack_gear_=definition.gear;attack_resolved_=false;attack_heavy_=definition.heavy;attack_landed_=false;attack_hits_.clear();
     attack_windup_=definition.windup_s;attack_active_=definition.active_s;attack_recovery_=definition.active_s+definition.recovery_s;
     attack_damage_scale_=definition.damage_scale;attack_impact_scale_=definition.impact_scale;
     attack_counter_=counter_left_>0&&attack_gear_!=NAUTILUS_GEAR_BOW+1;
     if(attack_counter_){attack_damage_scale_*=config_.counter_damage_scale;counter_left_=0;}
-    if(attack_gear_!=NAUTILUS_GEAR_BOW+1)select_melee_target(locked_id);
+    if(!prepared&&attack_gear_!=NAUTILUS_GEAR_BOW+1)select_melee_target(locked_id);
+    if(prepared){
+        // 从已展示的准备进度继续，绝不从动画起点重新播放前摇。
+        body_actions_.timeline.advance(definition.windup_s*std::clamp(prefix,0.,.85));
+        if(definition.heavy)attack_damage_scale_*=std::lerp(1.,std::max(1.,config_.attack_charge_damage_max/definition.damage_scale),
+            std::clamp((preparation_hold()-config_.attack_hold_threshold_s)/(config_.attack_charge_max_s-config_.attack_hold_threshold_s),0.,1.));
+    }
     say(NAUTILUS_SWING);
     return true;
 }
@@ -114,9 +124,86 @@ void Game::consume_buffered_attack(){
     if(!definition)definition=entry_attack(worn_[0],heavy);
     if(definition)start_attack(*definition,next.locked_id,next_step);
 }
+bool Game::preparing_attack() const noexcept{return body_actions_.timeline.id()==NAUTILUS_ATTACK_PRESS;}
+void Game::clear_attack_input() noexcept{
+    attack_input_held_=attack_release_pending_=false;attack_hold_s_=attack_released_hold_s_=attack_approach_s_=0;attack_press_target_=0;
+}
+bool Game::begin_attack_prepare(uint64_t locked_id,bool chain){
+    const auto* definition=entry_attack(worn_[0],false);
+    uint32_t combo=1;
+    if(chain&&attack_definition_&&attack_definition_->gear==worn_[0]&&!attack_definition_->next_action.empty()){
+        if(const auto* next=find_attack(attack_definition_->next_action)){definition=next;combo=combo_step_+1;}
+    }
+    if(!definition||buffered_dodge()||!body_actions_.timeline.can_start(NAUTILUS_ATTACK_PRESS,config_.attack_charge_max_s,action_policies_.attack,action_tags()))return false;
+    if(!body_actions_.timeline.start(NAUTILUS_ATTACK_PRESS,config_.attack_charge_max_s,action_policies_.attack,action_tags()))return false;
+    melee_step_m_=0;melee_target_.reset();gather_target_.reset();attack_hits_.clear();
+    attack_definition_=definition;attack_gear_=definition->gear;combo_step_=combo;
+    attack_heavy_=attack_counter_=attack_resolved_=attack_landed_=false;
+    attack_approach_s_=0;
+    if(attack_gear_!=NAUTILUS_GEAR_BOW+1)select_melee_target(locked_id);
+    return true;
+}
+void Game::attack_press(uint64_t locked_id){
+    if(attack_input_held_||buffered_dodge()||
+       !entry_attack(worn_[0],false)||!action_policies_.attack.permits(action_tags()))return;
+    attack_input_held_=true;attack_hold_s_=0;attack_press_target_=locked_id;
+    // 已提交的挥击不能被下一次按下打断；释放时进入原有单槽连击缓冲。
+    if(!body_actions_.timeline.active()&&!begin_attack_prepare(locked_id))clear_attack_input();
+}
+void Game::attack_release(){
+    if(!attack_input_held_)return; // 被闪避、格挡或暂停取消后的释放无效
+    attack_input_held_=false;
+    if(preparing_attack()&&!attack_release_pending_){attack_released_hold_s_=attack_hold_s_;attack_release_pending_=true;return;}
+    const bool heavy=attack_hold_s_+1e-9>=config_.attack_hold_threshold_s&&entry_attack(worn_[0],true)!=nullptr;
+    const auto target=attack_press_target_;
+    // 前一个短按已释放但还在接敌/准备时，也允许保存一次后继攻击。
+    attack_hold_s_=0;attack_press_target_=0;
+    primary_action(target,heavy);
+}
+double Game::preparation_fraction() const noexcept{
+    if(!preparing_attack())return 0;
+    const double settle=std::clamp(body_actions_.timeline.elapsed()/config_.attack_prepare_min_s,0.,1.);
+    const double charge=std::clamp(preparation_hold()/config_.attack_charge_max_s,0.,1.);
+    // 至少完成一次短准备；蓄力姿态始终停在有效命中之前。
+    return .85*settle*std::max(.55,charge);
+}
+void Game::update_attack_prepare(double dt,bool approaching){
+    if(!preparing_attack())return;
+    if(approaching)return; // 走到目标前才开始准备姿态
+    body_actions_.timeline.advance(dt);
+    if(melee_target_){
+        auto& player=actors_[0];const auto& target=actors_[*melee_target_];
+        if(target.mode!=NAUTILUS_REST&&distance(player.pose.p,target.pose.p)>.001&&
+           distance(player.pose.p,target.pose.p)<=config_.melee_assist_range_m&&visible(player.pose.p,target.pose.p)){
+            const auto desired=toward(player.pose.p,target.pose.p);
+            Pose right=player.pose;turn(right,std::numbers::pi/2);
+            const auto angle=std::atan2(dot(right.f,desired),dot(player.pose.f,desired));
+            turn(player.pose,std::clamp(angle,-config_.turn_speed*dt*3.,config_.turn_speed*dt*3.));
+        }
+        swing_from_=swing_toward_=player.pose.f;
+    }
+    if(!attack_release_pending_||body_actions_.timeline.elapsed()+1e-9<config_.attack_prepare_min_s)return;
+    const auto* definition=attack_definition_;
+    uint32_t combo=combo_step_;
+    if(preparation_hold()+1e-9>=config_.attack_hold_threshold_s)
+        if(const auto* heavy=entry_attack(worn_[0],true)){definition=heavy;combo=1;}
+    const double prefix=preparation_fraction();
+    body_actions_.timeline.cancel();
+    const bool started=definition&&start_attack(*definition,attack_press_target_,combo,true,prefix);
+    if(!started)cancel_attack();
+    else{
+        // 已缓存的下一击及尚未松开的下一次按键保留，当前释放数据清空。
+        attack_release_pending_=false;attack_released_hold_s_=attack_approach_s_=0;
+        if(!attack_input_held_){attack_hold_s_=0;attack_press_target_=0;}
+    }
+}
 void Game::primary_action(uint64_t locked_id,bool heavy){
     const auto* definition=entry_attack(worn_[0],heavy);
     if(!definition||buffered_dodge()||!action_policies_.attack.permits(action_tags()))return;
+    if(preparing_attack()){
+        if(attack_release_pending_)body_actions_.buffer.offer(Action{static_cast<uint32_t>(heavy?NAUTILUS_HEAVY_ATTACK:NAUTILUS_PRIMARY_ACTION),locked_id,{}},action_policies_.attack.priority);
+        return;
+    }
     if(attack_remaining()>0){
         // buffer_s 表示允许缓存时的最大剩余攻击时间，默认覆盖完整攻击周期。
         // 接敌冻结 swing，已缓存输入随当前动作保留；多次点击不无限排队或重复消耗体力。
@@ -213,6 +300,8 @@ void Game::process_action_requests(double dt){
         switch(action.kind){case NAUTILUS_INTERACT:interact();break;case NAUTILUS_PLANT:plant();break;
             case NAUTILUS_PRIMARY_ACTION:primary_action(action.locked_id);break;
             case NAUTILUS_HEAVY_ATTACK:primary_action(action.locked_id,true);break;
+            case NAUTILUS_ATTACK_PRESS:attack_press(action.locked_id);break;
+            case NAUTILUS_ATTACK_RELEASE:attack_release();break;
             case NAUTILUS_JUMP:jump();break;
             case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:trade(action.kind);break;
             case NAUTILUS_EQUIP_TOOL:equip_tool();break;
@@ -225,6 +314,10 @@ void Game::process_action_requests(double dt){
             case NAUTILUS_PLACE_CABIN:place_building(NAUTILUS_CABIN);break;
             case NAUTILUS_REMOVE_BUILDING:remove_building();break;
             default:break;}
+    }
+    if(attack_input_held_){
+        if(!action_policies_.attack.permits(action_tags())){if(preparing_attack())cancel_attack();else clear_attack_input();}
+        else attack_hold_s_=std::min(config_.attack_charge_max_s,attack_hold_s_+dt);
     }
     // 地面按住只累计蓄力，松开命令在上面的动作处理阶段消费此前的时间。
     if((flags_&NAUTILUS_INPUT_JUMP_HELD)&&height_<=0&&vertical_speed_==0&&dodge_elapsed()<0&&guard_stun_<=0&&

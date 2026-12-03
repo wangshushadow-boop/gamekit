@@ -265,7 +265,7 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 	visual_facing=(transport*visual_facing).slide(up).normalized()
 	var angle:=visual_facing.signed_angle_to(player.f,up)
 	# 前摇已经逐步转身，模型直接跟随，确保落刀方向和命中判定一致。
-	if state.swing>0 or state.dodge_phase>=0:
+	if state.swing>0 or state.dodge_phase>=0 or int(state.attack.stage) in [1,5,6]:
 		# 闪避方向立即跟随权威位姿，不等待普通转向插值。
 		visual_facing=player.f
 	else:
@@ -307,7 +307,11 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			elif int(state.attack.stage)==1:
 				# 自动接敌时只使用行走/待机动作，不预摆挥剑姿势。
 				clips=["walk_loop"] if moving else ["idle_loop"]
-			elif int(state.attack.stage)>=2:
+			elif int(state.attack.stage) in [5,6]:
+				# 使用实际攻击动画的前摇部分逐步准备，释放从同一采样进度继续。
+				clips=feedback.attack_clips(state.attack)
+				phase=feedback.contact_phase(str(state.attack.animation))*float(state.attack.attack_prepare_fraction)
+			elif int(state.attack.stage) in [2,3,4]:
 				clips=feedback.attack_clips(state.attack)
 				# 前摇结束对应配置的动画接触帧，而非所有武器强制使用同一归一化进度。
 				phase=feedback.attack_phase(state.attack)
@@ -324,7 +328,7 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			elif moving: clips=["sprint_loop"] if state.stance==1 else ["walk_loop"]
 			var backwards:bool=clips[0] in ["walk_loop","crouch_fwd_loop"] and (player.p-previous).dot(player.f)<0
 			# 闪避取消必须即时显示，旧受击顿帧不能覆盖新动作。
-			if state.dodge_phase<0 and int(state.attack.stage)!=1 and feedback.is_frozen(int(row.id)) and not feedback.is_outgoing_frozen(int(row.id)):
+			if state.dodge_phase<0 and int(state.attack.stage) not in [1,5,6] and feedback.is_frozen(int(row.id)) and not feedback.is_outgoing_frozen(int(row.id)):
 				feedback.pause_animation(actor)
 			else:
 				if not art.animate(actor,clips,phase<0,phase,backwards) and int(state.attack.stage)>=2:

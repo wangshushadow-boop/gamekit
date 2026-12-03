@@ -18,7 +18,7 @@ Config load_config(const std::filesystem::path& path) {
         "bag_slots","bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s","bench_wood","cabin_wood","cabin_stone",
         "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","bench_radius_m","cabin_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
         "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","bag_count","dodge_duration_s","dodge_distance_m","dodge_curve",
-        "hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","sword_range_m","axe_range_m","bow_range_m","sweep_approach_m","guard_half_angle_deg","guard_stamina","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale","dodge_stamina","dodge_invulnerable_s","sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stamina","perfect_guard_stun_s","perfect_counter_window_s","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s","starter_main_hand","attack_dodge_cancel_phase","step_dodge_duration_s","step_dodge_distance_m","step_dodge_stamina","step_dodge_invulnerable_s","jump_hold_max_s","jump_min_speed"};
+        "hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","sword_range_m","axe_range_m","bow_range_m","sweep_approach_m","guard_half_angle_deg","guard_stamina","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale","dodge_stamina","dodge_invulnerable_s","sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stamina","perfect_guard_stun_s","perfect_counter_window_s","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s","starter_main_hand","attack_dodge_cancel_phase","step_dodge_duration_s","step_dodge_distance_m","step_dodge_stamina","step_dodge_invulnerable_s","jump_hold_max_s","jump_min_speed","attack_hold_threshold_s","attack_charge_max_s","attack_prepare_min_s","attack_approach_max_s","attack_assist_angle_deg","attack_charge_damage_max"};
     std::unordered_set<std::string> seen;
     for(const auto& e:n){const auto k=e.first.as<std::string>();if(!keys.contains(k)||!seen.insert(k).second)throw std::runtime_error("未知或重复字段: "+k);}
     if(seen.size()!=keys.size())throw std::runtime_error("缺少世界配置字段");
@@ -46,6 +46,13 @@ Config load_config(const std::filesystem::path& path) {
     c.counter_window_s=number("counter_window_s");c.counter_damage_scale=number("counter_damage_scale");
     c.dodge_stamina=number("dodge_stamina");
     c.attack_dodge_cancel_phase=number("attack_dodge_cancel_phase");
+    c.attack_hold_threshold_s=number("attack_hold_threshold_s");c.attack_charge_max_s=number("attack_charge_max_s");
+    c.attack_prepare_min_s=number("attack_prepare_min_s");c.attack_approach_max_s=number("attack_approach_max_s");
+    c.attack_assist_angle_deg=number("attack_assist_angle_deg");c.attack_charge_damage_max=number("attack_charge_damage_max");
+    if(c.attack_hold_threshold_s<.02||c.attack_charge_max_s<=c.attack_hold_threshold_s||c.attack_charge_max_s>5||
+       c.attack_prepare_min_s<.02||c.attack_prepare_min_s>c.attack_hold_threshold_s||c.attack_approach_max_s<.02||
+       c.attack_assist_angle_deg<=0||c.attack_assist_angle_deg>180||c.attack_charge_damage_max<1)
+        throw std::runtime_error("攻击准备配置非法");
     c.step_dodge_duration_s=number("step_dodge_duration_s");c.step_dodge_distance_m=number("step_dodge_distance_m");
     c.step_dodge_stamina=number("step_dodge_stamina");c.step_dodge_invulnerable_s=number("step_dodge_invulnerable_s");
     c.jump_hold_max_s=number("jump_hold_max_s");c.jump_min_speed=number("jump_min_speed");

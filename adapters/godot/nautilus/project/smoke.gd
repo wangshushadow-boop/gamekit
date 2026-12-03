@@ -77,13 +77,11 @@ func run() -> void:
 		gesture.direction_released(direction)
 		if not check(gesture.direction_pressed(direction,2190),"方向双击闪身"):return
 	if not check(not gesture.direction_pressed("move_left",3000) and not gesture.direction_pressed("move_left",3300),"双击超时无闪身"):return
-	gesture.attack_pressed("MouseLeft",4000)
-	if not check(gesture.attack_released("MouseLeft",4100)==3,"短按轻击"):return
-	gesture.attack_pressed("MouseLeft",5000)
-	if not check(gesture.attack_released("MouseLeft",5250)==20,"长按重击"):return
-	gesture.attack_pressed("MouseLeft",6000)
+	if not check(gesture.attack_pressed("MouseLeft") and not gesture.attack_pressed("MouseLeft"),"攻击按下只提交一次"):return
+	if not check(gesture.attack_released("MouseLeft")==23,"松开仅提交释放意图"):return
+	gesture.attack_pressed("MouseLeft")
 	gesture.cancel_attack()
-	if not check(gesture.attack_released("MouseLeft",6300)==0,"闪避取消蓄力输入"):return
+	if not check(gesture.attack_released("MouseLeft")==0,"闪避取消蓄力输入"):return
 	scene.dispatch_action("dodge","Shift",false)
 	if not check(scene.pending==[18],"翻滚按下立即提交，无需松开"):return
 	scene.release_key("Shift")
@@ -136,18 +134,18 @@ func run() -> void:
 	click.button_index=MOUSE_BUTTON_LEFT
 	click.pressed=true
 	root.push_input(click,true)
-	if not check(scene.capture and scene.pending.is_empty() and scene.gestures.attack_key=="MouseLeft","按下只记录攻击时长，不预摆攻击姿势"):return
+	if not check(scene.capture and scene.pending==[22] and scene.gestures.attack_key=="MouseLeft","按下立即提交接敌或蓄力"):return
+	scene._physics_process(.02)
+	if not check(int(scene.game.snapshot().attack.stage) in [1,5,6],"尚未释放已启动接敌或准备"):return
 	click.pressed=false
 	root.push_input(click,true)
-	if not check(scene.pending==[3],"首次短按释放轻击一次"):return
+	if not check(scene.pending==[23],"首次释放仅提交一次"):return
 	scene._physics_process(.02)
-	if not check(scene.game.snapshot().attack.stage>0,"左键实际启动攻击或接敌"):return
 	click.pressed=true
 	root.push_input(click,true)
-	scene.gestures.attack_started_ms-=scene.gestures.heavy_hold_ms
 	click.pressed=false
 	root.push_input(click,true)
-	if not check(scene.pending==[20],"捕获后长按释放重击一次"):return
+	if not check(scene.pending==[22,23],"捕获后再次按下释放"):return
 	scene.release_input()
 	click.button_index=MOUSE_BUTTON_RIGHT
 	click.pressed=true

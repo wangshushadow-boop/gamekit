@@ -45,6 +45,7 @@ struct Config {
     double sword_range_m=0,axe_range_m=0,bow_range_m=0;
     // P3 通用动作与防御参数，具体攻击定义由 actions.yaml 加载。
     double dodge_stamina=0,dodge_invulnerable_s=0,sprint_stamina_per_s=0,stamina_regen_delay_s=0;
+    double attack_hold_threshold_s=0,attack_charge_max_s=0,attack_prepare_min_s=0,attack_approach_max_s=0,attack_assist_angle_deg=0,attack_charge_damage_max=0;
     double attack_dodge_cancel_phase=0; // 攻击归一化进度小于此值才允许立即闪避
     double step_dodge_duration_s=0,step_dodge_distance_m=0,step_dodge_stamina=0,step_dodge_invulnerable_s=0;
     double jump_hold_max_s=0,jump_min_speed=0; // 蓄力时长上限与最小起跳速度
@@ -187,7 +188,14 @@ private:
     void interact();
     void plant();
     void primary_action(uint64_t locked_id,bool heavy=false);
-    bool start_attack(const AttackDefinition&,uint64_t locked_id,uint32_t combo_step);
+    bool start_attack(const AttackDefinition&,uint64_t locked_id,uint32_t combo_step,bool prepared=false,double prefix=0.);
+    bool preparing_attack() const noexcept;
+    void attack_press(uint64_t locked_id);
+    void attack_release();
+    bool begin_attack_prepare(uint64_t locked_id,bool chain=false);
+    void update_attack_prepare(double dt,bool approaching);
+    double preparation_fraction() const noexcept;
+    void clear_attack_input() noexcept;
     const AttackDefinition* find_attack(std::string_view id) const noexcept;
     const AttackDefinition* entry_attack(uint32_t gear,bool heavy) const noexcept;
     bool can_cancel_attack(uint32_t action) const noexcept;
@@ -265,6 +273,11 @@ private:
     std::optional<size_t> melee_target_, gather_target_;
     Vec3 swing_from_{}, swing_toward_{};
     double melee_step_m_=0;
+    // 按键意图和准备阶段不结算伤害、不提前扣体力；同一全身动作组拥有阶段时钟。
+    bool attack_input_held_=false,attack_release_pending_=false;
+    double attack_hold_s_=0,attack_released_hold_s_=0,attack_approach_s_=0;
+    double preparation_hold() const noexcept{return attack_release_pending_?attack_released_hold_s_:attack_hold_s_;}
+    uint64_t attack_press_target_=0;
     double attack_windup_=0,attack_recovery_=0,attack_active_=0;
     uint32_t attack_gear_=0;
     bool attack_resolved_=false,attack_heavy_=false,attack_counter_=false;
