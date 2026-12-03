@@ -16,7 +16,7 @@ actions: # 主手轻击、连击及重击列表
     buffer_s: 0.55 # 允许缓存输入的最大剩余攻击时间，秒；默认覆盖整个攻击周期
     cancel_recovery_s: 0.15 # 收招末尾允许动作取消的窗口，秒
     cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
-    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段仅允许世界配置授权的 dodge
 
   - id: "steel_tool_light" # 动作唯一语义 ID
     gear: 2 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
@@ -33,7 +33,7 @@ actions: # 主手轻击、连击及重击列表
     buffer_s: 0.55 # 允许缓存输入的最大剩余攻击时间，秒；默认覆盖整个攻击周期
     cancel_recovery_s: 0.15 # 收招末尾允许动作取消的窗口，秒
     cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
-    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段仅允许世界配置授权的 dodge
 
   - id: "sword_attack_01" # 动作唯一语义 ID
     gear: 3 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
@@ -50,7 +50,7 @@ actions: # 主手轻击、连击及重击列表
     buffer_s: 0.56 # 允许缓存输入的最大剩余攻击时间，秒；默认覆盖整个攻击周期
     cancel_recovery_s: 0.16 # 收招末尾允许动作取消的窗口，秒
     cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
-    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段仅允许世界配置授权的 dodge
 
   - id: "sword_attack_02" # 动作唯一语义 ID
     gear: 3 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
@@ -67,7 +67,7 @@ actions: # 主手轻击、连击及重击列表
     buffer_s: 0.54 # 允许缓存输入的最大剩余攻击时间，秒；默认覆盖整个攻击周期
     cancel_recovery_s: 0.14 # 收招末尾允许动作取消的窗口，秒
     cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
-    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段仅允许世界配置授权的 dodge
 
   - id: "sword_attack_03" # 动作唯一语义 ID
     gear: 3 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
@@ -84,7 +84,7 @@ actions: # 主手轻击、连击及重击列表
     buffer_s: 0.76 # 允许缓存输入的最大剩余攻击时间，秒；默认覆盖整个攻击周期
     cancel_recovery_s: 0.18 # 收招末尾允许动作取消的窗口，秒
     cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
-    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段仅允许世界配置授权的 dodge
 
   - id: "sword_heavy" # 动作唯一语义 ID
     gear: 3 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
@@ -101,7 +101,7 @@ actions: # 主手轻击、连击及重击列表
     buffer_s: 0.904 # 允许缓存输入的最大剩余攻击时间，秒；默认覆盖整个攻击周期
     cancel_recovery_s: 0.2 # 收招末尾允许动作取消的窗口，秒
     cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
-    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段仅允许世界配置授权的 dodge
 
   - id: "axe_attack_01" # 动作唯一语义 ID
     gear: 4 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
@@ -118,7 +118,7 @@ actions: # 主手轻击、连击及重击列表
     buffer_s: 0.68 # 允许缓存输入的最大剩余攻击时间，秒；默认覆盖整个攻击周期
     cancel_recovery_s: 0.18 # 收招末尾允许动作取消的窗口，秒
     cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
-    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段仅允许世界配置授权的 dodge
 
   - id: "axe_attack_02" # 动作唯一语义 ID
     gear: 4 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
@@ -135,7 +135,7 @@ actions: # 主手轻击、连击及重击列表
     buffer_s: 0.74 # 允许缓存输入的最大剩余攻击时间，秒；默认覆盖整个攻击周期
     cancel_recovery_s: 0.18 # 收招末尾允许动作取消的窗口，秒
     cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
-    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段仅允许世界配置授权的 dodge
 
   - id: "axe_heavy" # 动作唯一语义 ID
     gear: 4 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
@@ -152,7 +152,7 @@ actions: # 主手轻击、连击及重击列表
     buffer_s: 1.102 # 允许缓存输入的最大剩余攻击时间，秒；默认覆盖整个攻击周期
     cancel_recovery_s: 0.2 # 收招末尾允许动作取消的窗口，秒
     cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
-    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段仅允许世界配置授权的 dodge
 
   - id: "bow_light" # 动作唯一语义 ID
     gear: 5 # 主手装备定义编号 + 1（工具1、钢制工具2、剑3、斧4、弓5）
@@ -169,4 +169,4 @@ actions: # 主手轻击、连击及重击列表
     buffer_s: 0.72 # 允许缓存输入的最大剩余攻击时间，秒；默认覆盖整个攻击周期
     cancel_recovery_s: 0.16 # 收招末尾允许动作取消的窗口，秒
     cancel_windup: true # 是否允许在接敌/前摇阶段闪避或举盾取消
-    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段始终禁止
+    cancel_actions: [dodge, guard, move, jump] # 允许的取消动作；有效攻击阶段仅允许世界配置授权的 dodge

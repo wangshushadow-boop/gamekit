@@ -249,7 +249,8 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 	visual_facing=(transport*visual_facing).slide(up).normalized()
 	var angle:=visual_facing.signed_angle_to(player.f,up)
 	# 前摇已经逐步转身，模型直接跟随，确保落刀方向和命中判定一致。
-	if state.swing>0:
+	if state.swing>0 or state.dodge_phase>=0:
+		# 闪避方向立即跟随权威位姿，不等待普通转向插值。
 		visual_facing=player.f
 	else:
 		visual_facing=visual_facing.rotated(up,move_toward(0.0,angle,VISUAL_TURN_RATE*dt))
@@ -292,7 +293,8 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			elif state.stance==2: clips=["crouch_fwd_loop"] if moving else ["crouch_idle_loop"]
 			elif moving: clips=["sprint_loop"] if state.stance==1 else ["walk_loop"]
 			var backwards:bool=clips[0] in ["walk_loop","crouch_fwd_loop"] and (player.p-previous).dot(player.f)<0
-			if feedback.is_frozen(int(row.id)) and not feedback.is_outgoing_frozen(int(row.id)):
+			# 闪避取消必须即时显示，旧受击顿帧不能覆盖新动作。
+			if state.dodge_phase<0 and feedback.is_frozen(int(row.id)) and not feedback.is_outgoing_frozen(int(row.id)):
 				feedback.pause_animation(actor)
 			else:
 				if not art.animate(actor,clips,phase<0,phase,backwards) and int(state.attack.stage)>=2:

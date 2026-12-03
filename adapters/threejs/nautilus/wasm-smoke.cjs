@@ -84,7 +84,7 @@ const NautilusClient=require('./nautilus-client.js');
         assert.deepEqual(game.scenery(),scenery);
         let s=game.snapshot();assert.equal(s.player.hp,30);assert.equal(s.player.attack,5);
         assert.equal(s.animals.length,rabbits+beasts);assert.equal(s.bushes.length,1);
-        assert.equal(game.attributes().health,30);assert.equal(game.attributes().attack,5);assert.equal(game.attributes().stamina,100);
+        assert.equal(game.attributes().health,30);assert.equal(game.attributes().attack,5);assert.equal(game.attributes().stamina,300);
         const template=fs.readFileSync(path.resolve(__dirname,'../../../games/nautilus/templates/character/player.yaml'),'utf8');
         const speed=Number(template.match(/^\s*movement_speed_mps:\s*([^\s#]+)/m)[1]);
         assert.equal(game.attributes().defense,0);assert.ok(Math.abs(game.attributes().movement_speed_mps-speed)<1e-5);
@@ -125,7 +125,8 @@ const NautilusClient=require('./nautilus-client.js');
         assert.equal(game.snapshot().bush_count,2);
         game.restoreUniverse(saved);assert.equal(game.snapshot().berries,1);assert.equal(game.snapshot().bush_count,1);
         game.input(1,0,0);for(let i=0;i<5;i++)game.update(200);
-        assert.ok(game.snapshot().player.p[2]<-.05);
+        // 星球半径为米制配置，不能以旧小星球的径向坐标阈值验收。
+        assert.ok(game.snapshot().player.p[2]<0 && Math.abs(game.snapshot().player.p[2])*256>1.5);
         game.restoreUniverse(saved);
         assert.equal(game.snapshot().shop.gold,20);
         game.input(0,0,0,6);game.update(20);assert.equal(game.snapshot().shop.gold,23);assert.equal(game.snapshot().berries,0);

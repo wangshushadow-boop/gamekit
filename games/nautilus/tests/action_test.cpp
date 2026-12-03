@@ -49,9 +49,8 @@ int main(int argc,char** argv){
     // 前摇阶段提前点击就应缓存，而非丢弃；当前挥击仍完整执行。
     attack(combo);CHECK(combo.attack_state().buffered&&combo.attack_state().serial==serial);
     for(int i=0;i<100&&combo.attack_state().stage!=NAUTILUS_ATTACK_ACTIVE;++i)step(combo);
-    CHECK(combo.attack_state().stage==NAUTILUS_ATTACK_ACTIVE&&combo.attack_state().cancel_actions==0);
-    CHECK(combo.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD)==0);step(combo);
-    CHECK(combo.attack_state().serial==serial&&combo.snapshot().dodge_phase<0);
+    CHECK(combo.attack_state().stage==NAUTILUS_ATTACK_ACTIVE);
+    CHECK(combo.attack_state().cancel_actions==NAUTILUS_CANCEL_DODGE); // 仅闪避拥有打断特权
     until_buffer(combo);attack(combo);CHECK(combo.attack_state().buffered==1);
     attack(combo);CHECK(combo.attack_state().buffered==1);
     until_combo(combo,2);s=combo.attack_state();
@@ -76,6 +75,31 @@ int main(int argc,char** argv){
     CHECK(combo.attack_state().stage==NAUTILUS_ATTACK_IDLE&&combo.snapshot().dodge_phase>=0&&!combo.attack_state().buffered);
     CHECK(std::abs(combo.player_attributes().stamina-(before-cfg.dodge_stamina))<.001);
     combo.pause();CHECK(!combo.attack_state().buffered&&combo.snapshot().dodge_phase<0);
+    // 有效命中阶段也能被闪避打断；同一固定步内攻击输入不能抢占闪避。
+    Game active_cancel(root,42);equip_sword(active_cancel);attack(active_cancel);
+    for(int i=0;i<100&&active_cancel.attack_state().stage!=NAUTILUS_ATTACK_ACTIVE;++i)step(active_cancel);
+    CHECK(active_cancel.attack_state().stage==NAUTILUS_ATTACK_ACTIVE);
+    attack(active_cancel);CHECK(active_cancel.attack_state().buffered);
+    const auto active_stamina=active_cancel.player_attributes().stamina;
+    CHECK(active_cancel.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,no_target)==0);
+    CHECK(active_cancel.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD)==0);step(active_cancel);
+    CHECK(active_cancel.attack_state().stage==NAUTILUS_ATTACK_IDLE&&!active_cancel.attack_state().buffered);
+    CHECK(active_cancel.snapshot().stance==NAUTILUS_DODGE);
+    CHECK(std::abs(active_cancel.player_attributes().stamina-(active_stamina-cfg.dodge_stamina))<.001);
+    // 提前多次按键只保存一次；上一段完成后下一个固定步启动，无空闲帧，无重复扣费。
+    const auto first_cost=active_cancel.player_attributes().stamina;
+    for(int i=0;i<3;++i){CHECK(active_cancel.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD)==0);step(active_cancel);}
+    CHECK(std::abs(active_cancel.player_attributes().stamina-first_cost)<.001);
+    double last=active_cancel.snapshot().dodge_phase;bool chained=false;
+    for(int i=0;i<100;++i){
+        step(active_cancel);const double phase=active_cancel.snapshot().dodge_phase;
+        CHECK(phase>=0);
+        if(phase<last){chained=true;break;}last=phase;
+    }
+    CHECK(chained&&std::abs(active_cancel.player_attributes().stamina-(first_cost-cfg.dodge_stamina))<.001);
+    for(int i=0;i<100&&active_cancel.snapshot().dodge_phase>=0;++i)step(active_cancel);
+    CHECK(active_cancel.snapshot().dodge_phase<0&&active_cancel.attack_state().stage==NAUTILUS_ATTACK_IDLE);
+    attack(active_cancel);CHECK(active_cancel.attack_state().combo_step==1);
     // 前摇举盾取消；持续举盾计时不能每一帧重置完美格挡窗口。
     Game guard(root,42);equip_sword(guard);attack(guard);
     CHECK(guard.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==0);step(guard);

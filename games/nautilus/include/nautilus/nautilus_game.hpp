@@ -44,6 +44,7 @@ struct Config {
     double sword_range_m=0,axe_range_m=0,bow_range_m=0;
     // P3 通用动作与防御参数，具体攻击定义由 actions.yaml 加载。
     double dodge_stamina=0,dodge_invulnerable_s=0,sprint_stamina_per_s=0,stamina_regen_delay_s=0;
+    bool dodge_cancel_any_stage=false; // 闪避特权：允许在有效攻击和收招前期取消
     double perfect_guard_s=0,perfect_guard_stamina=0,perfect_guard_stun_s=0,perfect_counter_window_s=0;
     double rabbit_poise=0,beast_poise=0,charge_poise_scale=0,poise_recovery_per_s=0;
     std::string starter_main_hand; // 新家园初始主手物品定义 ID，不影响已存档装备
@@ -187,7 +188,7 @@ private:
     bool can_gather_resource(const nautilus_resource& resource) const;
     void collect_resource(nautilus_resource& resource);
     void jump();
-    void dodge();
+    bool dodge(std::optional<Vec3> direction={});
     double dodge_progress(double elapsed) const noexcept;
     bool hit(size_t from,size_t to,const Vec3* contact=nullptr);
     void prepare(size_t beast,size_t target);
@@ -232,9 +233,12 @@ private:
     int32_t walk_=0,steer_=0;
     std::optional<Vec3> walk_forward_;
     std::optional<Vec3> movement_;
-    Vec3 facing_{},evade_direction_{};
+    Vec3 facing_{};
     bool backstep_=false;
-    struct Action { uint32_t kind; uint64_t locked_id; };
+    // 每条闪避指令保存按键瞬间的方向；nullopt 是原生/网页前滚，零向量是 Godot 后撤。
+    struct Action { uint32_t kind; uint64_t locked_id; std::optional<Vec3> dodge_direction{}; };
+    struct BufferedDodge { std::optional<Vec3> direction; };
+    std::optional<BufferedDodge> buffered_dodge_;
     std::deque<Action> actions_;
     std::optional<size_t> melee_target_, gather_target_;
     Vec3 swing_from_{}, swing_toward_{};

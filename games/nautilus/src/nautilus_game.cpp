@@ -129,7 +129,7 @@ void Game::respawn(size_t index){
     a.id=create_actor(a.kind);a.pose=a.nest;a.mode=NAUTILUS_IDLE;a.timer=0;
     a.hit_stun=a.hit_stun_cooldown=a.push_remaining_m=a.push_remaining_s=a.poise_damage=0;
     if(index==0){
-        cancel_attack();height_=vertical_speed_=0;guard_stun_=counter_left_=0;dodge_elapsed_=-1;stance_=NAUTILUS_WALK;
+        cancel_attack();buffered_dodge_.reset();height_=vertical_speed_=0;guard_stun_=counter_left_=0;dodge_elapsed_=-1;stance_=NAUTILUS_WALK;
         guard_held_=perfect_guard_used_=false;guard_age_=stamina_regen_delay_=0;
         const auto recovered=value(inventory_.get_snapshot(recovery));
         for(uint32_t slot=0;slot<old_worn.size();++slot)if(old_worn[slot]){
@@ -439,12 +439,8 @@ bool Game::spend_stamina(double amount){
 }
 bool Game::can_cancel_attack(uint32_t action) const noexcept{
     if(swing_<=0)return true;
-    if(!attack_definition_||!(attack_definition_->cancel_actions&action))return false;
-    const auto state=attack_state();
-    if(state.stage==NAUTILUS_ATTACK_ACTIVE)return false;
-    if(state.stage==NAUTILUS_ATTACK_APPROACH||state.stage==NAUTILUS_ATTACK_WINDUP)
-        return attack_definition_->cancel_windup&&(action==NAUTILUS_CANCEL_DODGE||action==NAUTILUS_CANCEL_GUARD);
-    return state.stage==NAUTILUS_ATTACK_RECOVERY&&swing_<=attack_definition_->cancel_recovery_s+1e-9;
+    // 取消权限使用同一份状态计算，保证公开快照与业务判断一致。
+    return (attack_state().cancel_actions&action)!=0;
 }
 void Game::cancel_attack() noexcept{
     swing_=0;melee_step_m_=0;melee_target_.reset();gather_target_.reset();attack_hits_.clear();
@@ -602,14 +598,21 @@ void Game::jump(){
     if(swing_>0)cancel_attack();
     vertical_speed_=config_.jump_speed;
 }
-void Game::dodge(){
-    if(guard_stun_>0||dodge_elapsed_>=0||height_>0||vertical_speed_>0||
-        (flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH))||!can_cancel_attack(NAUTILUS_CANCEL_DODGE))return;
-    if(!spend_stamina(config_.dodge_stamina))return;
-    if(swing_>0)cancel_attack();
-    backstep_=movement_&&dot(evade_direction_,evade_direction_)==0;
-    if(movement_&&!backstep_)actors_[0].pose.f=toward(actors_[0].pose.p,evade_direction_);
+bool Game::dodge(std::optional<Vec3> direction){
+    if(guard_stun_>0||height_>0||vertical_speed_>0||
+        (flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH)))return false;
+    // 翻滚不可重置自身进度；提前按键仅保存下一次，实际启动才扣体力。
+    if(dodge_elapsed_>=0){
+        if(!buffered_dodge_)buffered_dodge_=BufferedDodge{direction};
+        return true;
+    }
+    if(!can_cancel_attack(NAUTILUS_CANCEL_DODGE)||!spend_stamina(config_.dodge_stamina))return false;
+    // 取消尚未结算的命中及连招缓存，已经生效的伤害不回滚。
+    cancel_attack();
+    backstep_=direction.has_value()&&dot(*direction,*direction)==0;
+    if(direction&&!backstep_)actors_[0].pose.f=toward(actors_[0].pose.p,*direction);
     dodge_elapsed_=0;
+    return true;
 }
 double Game::dodge_progress(double elapsed) const noexcept{
     // 动画原始 root.Z 等间隔采样；固定步插值累计距离，不受渲染帧率影响。
@@ -623,7 +626,19 @@ void Game::step(double dt){
     ++tick_;set_time(universe_tick_+1);
     guard_stun_=std::max(0.,guard_stun_-dt);counter_left_=std::max(0.,counter_left_-dt);
     stamina_regen_delay_=std::max(0.,stamina_regen_delay_-dt);
-    if(dodge_elapsed_>=config_.dodge_duration_s)dodge_elapsed_=-1;
+    if(dodge_elapsed_>=config_.dodge_duration_s-1e-9)dodge_elapsed_=-1;
+    // 已缓存闪避在上一段结束的第一个固定步执行，无额外冷却。
+    if(buffered_dodge_&&dodge_elapsed_<0){
+        const auto next=*buffered_dodge_;buffered_dodge_.reset();
+        dodge(next.direction);
+    }
+    // 同一固定步内，闪避先于攻击、连击缓冲及普通移动；多次按键合并为一次。
+    const auto evade=std::find_if(actions_.begin(),actions_.end(),[](const Action& a){return a.kind==NAUTILUS_DODGE_FORWARD;});
+    if(evade!=actions_.end()){
+        const auto direction=evade->dodge_direction;
+        std::erase_if(actions_,[](const Action& a){return a.kind==NAUTILUS_DODGE_FORWARD;});
+        dodge(direction);
+    }
     const bool guarding=(flags_&NAUTILUS_INPUT_SECONDARY)!=0;
     if(guarding&&swing_>0&&can_cancel_attack(NAUTILUS_CANCEL_GUARD)&&!height_&&dodge_elapsed_<0)cancel_attack();
     // 固定步先处理保护/闪避门禁，再消费输入。连击只在前一动作自然完成后开始。
@@ -644,7 +659,6 @@ void Game::step(double dt){
             case NAUTILUS_PRIMARY_ACTION:primary_action(action.locked_id);break;
             case NAUTILUS_HEAVY_ATTACK:primary_action(action.locked_id,true);break;
             case NAUTILUS_JUMP:jump();break;
-            case NAUTILUS_DODGE_FORWARD:dodge();break;
             case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:trade(action.kind);break;
             case NAUTILUS_EQUIP_TOOL:equip_tool();break;
             case NAUTILUS_EQUIP_BASIC_TOOL:equip_tool(false);break;
@@ -691,7 +705,7 @@ void Game::step(double dt){
     }else if(dodge_elapsed_>=0){
         walk_forward_.reset();
         stance_=backstep_?NAUTILUS_BACKSTEP:NAUTILUS_DODGE;
-        const double next=std::min(c.dodge_duration_s,dodge_elapsed_+dt);
+        const double next=dodge_elapsed_+dt>=c.dodge_duration_s-1e-9?c.dodge_duration_s:dodge_elapsed_+dt;
         // 只提交本步动画期望增量；阻挡时不补偿丢失距离，不与普通移动叠加。
         const double delta=c.dodge_distance_m*(dodge_progress(next)-dodge_progress(dodge_elapsed_));
         move_pose(player.pose,delta*(backstep_?-.65:1.)*(water_at(player.pose.p)?.5:1.),false);
@@ -867,7 +881,8 @@ nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint
 }
 void Game::set_motion(Vec3 movement,Vec3 facing,uint32_t action){
     movement_=movement;facing_=facing;
-    if(action==NAUTILUS_DODGE_FORWARD)evade_direction_=movement;
+    if(action==NAUTILUS_DODGE_FORWARD&&!actions_.empty()&&actions_.back().kind==action)
+        actions_.back().dodge_direction=movement;
 }
 uint32_t Game::update(double elapsed_ms){
     const auto steps=clock_.accumulate(elapsed_ms);
@@ -875,7 +890,7 @@ uint32_t Game::update(double elapsed_ms){
     return steps;
 }
 void Game::pause(){
-    clock_.reset();actions_.clear();buffered_attack_.reset();walk_=steer_=0;walk_forward_.reset();movement_.reset();
+    clock_.reset();actions_.clear();buffered_attack_.reset();buffered_dodge_.reset();walk_=steer_=0;walk_forward_.reset();movement_.reset();
     flags_=0;dodge_elapsed_=-1;guard_held_=perfect_guard_used_=false;guard_age_=0;
     if(stance_==NAUTILUS_DODGE||stance_==NAUTILUS_BACKSTEP||stance_==NAUTILUS_GUARD)stance_=NAUTILUS_WALK;
 }
@@ -922,6 +937,7 @@ nautilus_attack_state Game::attack_state() const noexcept{
         state.cancel_actions=attack_definition_->cancel_actions&(NAUTILUS_CANCEL_DODGE|NAUTILUS_CANCEL_GUARD);
     else if(state.stage==NAUTILUS_ATTACK_RECOVERY&&swing_<=attack_definition_->cancel_recovery_s+1e-9)
         state.cancel_actions=attack_definition_->cancel_actions;
+    if(config_.dodge_cancel_any_stage)state.cancel_actions|=attack_definition_->cancel_actions&NAUTILUS_CANCEL_DODGE;
     return state;
 }
 uint32_t Game::read_impacts(std::span<nautilus_impact> out){

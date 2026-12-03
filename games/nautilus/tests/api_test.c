@@ -66,7 +66,7 @@ int main(int argc,char** argv){
     nautilus_player_attributes attributes;
     CHECK(nautilus_get_player_attributes(ctx,&attributes)==0);
     CHECK(attributes.health==30&&attributes.max_health==30&&attributes.attack==5&&attributes.defense==0);
-    CHECK(attributes.stamina==100&&attributes.max_stamina==100&&attributes.movement_speed_mps>2.0f);
+    CHECK(attributes.stamina==300&&attributes.max_stamina==300&&attributes.movement_speed_mps>2.0f);
     nautilus_player_inventory_state inventory;
     nautilus_player_item rows[80];
     CHECK(nautilus_get_player_inventory(ctx,&inventory,NULL,0)==0);

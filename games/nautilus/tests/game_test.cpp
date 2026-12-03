@@ -121,8 +121,9 @@ int main(int argc,char** argv){
     const auto start_dodge=dodging.snapshot().actors[0];
     CHECK(dodging.submit_input(1,1,0,NAUTILUS_DODGE_FORWARD)==NAUTILUS_OK);
     CHECK(batched_dodge.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD)==NAUTILUS_OK);
-    for(int i=0;i<19;++i)dodging.update(20);
-    batched_dodge.update(200);batched_dodge.update(180);
+    const int dodge_steps=static_cast<int>(std::ceil(load_config(root/"world.yaml").dodge_duration_s/.02-1e-9));
+    for(int i=0;i<dodge_steps;++i)dodging.update(20);
+    batched_dodge.update(200);batched_dodge.update((dodge_steps-10)*20);
     const auto end_dodge=dodging.snapshot(),end_batch=batched_dodge.snapshot();
     CHECK(end_dodge.stance==NAUTILUS_DODGE&&end_dodge.dodge_phase==1);
     CHECK(angular(end_dodge.actors[0].p,end_batch.actors[0].p)<1e-6);

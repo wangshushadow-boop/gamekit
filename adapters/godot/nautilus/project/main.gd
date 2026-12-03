@@ -6,9 +6,7 @@ const InputBindings=preload("res://input/bindings.gd")
 const CursorStyle=preload("res://ui/cursor.gd")
 # 重击使用独立动作编号，默认 F 键；左键继续轻击。
 const COMMANDS={"interact":1,"plant":2,"jump":4,"primary_action":3,"heavy_attack":20}
-const MOTION=["walk_forward","walk_back","move_left","move_right","crouch","secondary_action"]
-const DASH_HOLD_MS:=250
-var evade_pressed_at:=-1
+const MOTION=["walk_forward","walk_back","move_left","move_right","crouch","secondary_action","sprint"]
 var evade_direction:=Vector3.ZERO
 const PANELS={"inventory":0,"home":1,"shop":2,"star_map":3}
 var bindings=InputBindings.new()
@@ -74,7 +72,6 @@ func enter_world()->void:
 	hud.feedback.hide()
 
 func release_mouse()->void:
-	evade_pressed_at=-1
 	capture=false
 	bindings.clear(true)
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -123,10 +120,11 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 	if action=="lock_on":
 		if not repeated and view.distance<60:view.toggle_lock()
 		return true
-	if action=="evade_dash":
-		if not repeated and evade_pressed_at<0 and view.distance<60:
-			bindings.down(key)
-			evade_pressed_at=Time.get_ticks_msec()
+	if action=="dodge":
+		# 按下立即闪避，记录这一刻的方向；不再等待 Shift 松开或判断长按。
+		if not repeated and view.distance<60:
+			evade_direction=movement_direction()
+			pending.append(18)
 		return true
 	if action in MOTION:
 		if not repeated:bindings.down(key)
@@ -142,11 +140,6 @@ func _input(event:InputEvent)->void:
 		return
 	var key:String=bindings.token(event)
 	if not key.is_empty() and not event.is_pressed():
-		if bindings.held.get(key)=="evade_dash" and evade_pressed_at>=0:
-			if Time.get_ticks_msec()-evade_pressed_at<DASH_HOLD_MS and allows_world_input() and view.distance<60:
-				evade_direction=movement_direction()
-				pending.append(18)
-			evade_pressed_at=-1
 		bindings.up(key)
 	if not ready_to_play:
 		if event is InputEventKey and event.pressed and not event.echo and bindings.action_for(key)=="settings":
@@ -207,7 +200,7 @@ func _physics_process(delta:float)->void:
 	var flags:=0
 	if get_window().has_focus() and allows_world_input():
 		movement=movement_direction()
-		var sprint:=evade_pressed_at>=0 and Time.get_ticks_msec()-evade_pressed_at>=DASH_HOLD_MS and movement!=Vector3.ZERO
+		var sprint:=bindings.pressed("sprint") and movement!=Vector3.ZERO
 		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2)
 		facing=view.lock_facing() if view.lock_target>=0 and not sprint else movement
 	var acted:=not pending.is_empty()

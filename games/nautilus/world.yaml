@@ -2,7 +2,7 @@
 schema_version: 1 # 配置格式版本
 radius: 256 # 星球半径，米，大于零
 sprint_speed: 10 # 前进冲刺速度，米/秒，大于行走速度
-dodge_duration_s: 0.375 # 前向闪避时间，秒；按此玩法时长采样 UAL1 Roll
+dodge_duration_s: 0.32 # 闪避时间，秒；按此玩法时长采样 UAL1 Roll，无额外冷却
 dodge_distance_m: 0.35 # 前向闪避期望总距离，米；玩法调校值，碰撞可缩短
 dodge_curve: [0, 0.18803419, 0.37606837, 0.56410259, 0.75213676, 0.94017097, 1, 1, 1, 1] # UAL1 Roll 根位移等时间采样的累计比例，至少两个采样点，首尾为 0/1
 crouch_speed: 1.0 # 蹲下或举防时移动速度，米/秒
@@ -22,13 +22,14 @@ sweep_approach_m: 0.95 # Godot 近战辅助接敌目标距离，米；不是伤�
 guard_half_angle_deg: 65 # 盾牌防御扇形半角，度
 guard_stamina: 12 # 成功格挡消耗体力点
 guard_stun_s: 0.12 # 格挡后短暂移动及攻击锁定，秒
-stamina_regen_mps: 12 # 非攻击、闪避、格挡、冲刺且恢复延迟结束后的体力恢复速率，点/秒
+stamina_regen_mps: 60 # 测试阶段提高恢复速度； 非攻击、闪避、格挡、冲刺且恢复延迟结束后的体力恢复速率，点/秒
 counter_window_s: 0.65 # 成功格挡后可反击的时间窗口，秒
 counter_damage_scale: 1.25 # 格挡后首次近战反击伤害倍率
-dodge_stamina: 14 # 每次闪避消耗体力，点
+dodge_stamina: 8 # 每次闪避消耗体力，点；测试阶段降低消耗
+dodge_cancel_any_stage: true # 允许闪避打断攻击任意阶段，仍要求动作定义允许 dodge
 dodge_invulnerable_s: 0.22 # 闪避开始后的无敌窗口，秒；不得超过闪避时长
 sprint_stamina_per_s: 10 # 冲刺每秒消耗体力，点/秒
-stamina_regen_delay_s: 0.45 # 最后一次体力消耗后恢复延迟，秒
+stamina_regen_delay_s: 0.20 # 测试阶段缩短恢复延迟； 最后一次体力消耗后恢复延迟，秒
 perfect_guard_s: 0.12 # 新举盾后的完美格挡窗口，秒；一次举盾只触发一次
 perfect_guard_stamina: 4 # 完美格挡体力消耗，点；不得超过普通格挡
 perfect_guard_stun_s: 0.30 # 完美格挡使攻击怪物眩晕的时长，秒

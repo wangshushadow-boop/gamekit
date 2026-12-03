@@ -63,6 +63,11 @@ func run() -> void:
 	scene.hud.intro.seed_box.value=42
 	scene.hud.intro.cards[0].pressed.emit()
 	if not check(scene.ready_to_play and scene.view.actors.size()==state.actors.size(),"场景初始化"): return
+	if not check(scene.bindings.action_for("Shift")=="dodge" and scene.bindings.action_for("KeyX")=="sprint","独立闪避和冲刺键位"):return
+	scene.dispatch_action("dodge","Shift",false)
+	if not check(scene.pending==[18],"闪避按下立即提交，无需松开"):return
+	scene.pending.clear()
+	if not check(scene.game.snapshot().attributes.max_stamina>=300,"测试体力上限"):return
 	# 用确定性命中事件测试 Godot 消费、局部顿帧和重复事件去重；不伪造 C++ 伤害。
 	var live:Dictionary=scene.game.snapshot()
 	var target_row:Dictionary=live.actors[1]
