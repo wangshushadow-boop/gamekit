@@ -25,7 +25,6 @@ var previous := Vector3.ZERO
 var up_before := Vector3.UP
 var heading := Vector3.FORWARD
 var visual_facing := Vector3.FORWARD
-var attack_preparing:bool=false # 输入层只提示蓄力姿态，不参与命中
 var lock_target := -1
 var lock_id := 0
 var switch_motion := 0.0
@@ -279,6 +278,9 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 				# 闪身暂用快速步态采样及侧倾，不把短步闪避显示为翻滚或跳跃。
 				clips=["walk_loop"]
 				phase=lerpf(.15,.65,float(state.dodge_phase))
+			elif int(state.attack.stage)==1:
+				# 自动接敌时只使用行走/待机动作，不预摆挥剑姿势。
+				clips=["walk_loop"] if moving else ["idle_loop"]
 			elif int(state.attack.stage)>=2:
 				clips=feedback.attack_clips(state.attack)
 				# 前摇结束对应配置的动画接触帧，而非所有武器强制使用同一归一化进度。
@@ -292,14 +294,11 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			elif state.stance==3:
 				clips=["sword_block"]
 				phase=float(feedback.config.get("shield_guard_phase",.35)) # 可见盾牌与碰撞姿态一致
-			elif attack_preparing and (int(state.equipment_mask)&12)!=0:
-				clips=["sword_regular_b"]
-				phase=.12 # 蓄力只展示准备姿态；松开后由权威攻击时钟接管
 			elif state.stance==2: clips=["crouch_fwd_loop"] if moving else ["crouch_idle_loop"]
 			elif moving: clips=["sprint_loop"] if state.stance==1 else ["walk_loop"]
 			var backwards:bool=clips[0] in ["walk_loop","crouch_fwd_loop"] and (player.p-previous).dot(player.f)<0
 			# 闪避取消必须即时显示，旧受击顿帧不能覆盖新动作。
-			if state.dodge_phase<0 and feedback.is_frozen(int(row.id)) and not feedback.is_outgoing_frozen(int(row.id)):
+			if state.dodge_phase<0 and int(state.attack.stage)!=1 and feedback.is_frozen(int(row.id)) and not feedback.is_outgoing_frozen(int(row.id)):
 				feedback.pause_animation(actor)
 			else:
 				if not art.animate(actor,clips,phase<0,phase,backwards) and int(state.attack.stage)>=2:

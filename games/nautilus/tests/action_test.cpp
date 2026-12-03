@@ -123,17 +123,19 @@ int main(int argc,char** argv){
     CHECK(late.snapshot().dodge_phase<0&&!late.attack_state().dodge_buffered);
     for(int i=0;i<30;++i)step(late);
     CHECK(late.snapshot().dodge_phase<0&&late.attack_state().stage==NAUTILUS_ATTACK_IDLE);
-    // 短按立即低跳，长按仍立即起跳但上升更高；释放后再按不产生二段加力。
+    // 蓄力期间保持地面，释放才起跳；长短按对应不同初速度且满蓄力不自动起跳。
     Game low(root,42),high(root,42),medium(root,42);
+    CHECK(high.submit_input(0,0,NAUTILUS_INPUT_JUMP_HELD,0)==0);
+    CHECK(medium.submit_input(0,0,NAUTILUS_INPUT_JUMP_HELD,0)==0);
+    for(int i=0;i<6;++i){step(medium);CHECK(medium.snapshot().height==0);}
+    for(int i=0;i<30;++i){step(high);CHECK(high.snapshot().height==0);}
     CHECK(low.submit_input(0,0,0,NAUTILUS_JUMP)==0);
-    CHECK(high.submit_input(0,0,NAUTILUS_INPUT_JUMP_HELD,NAUTILUS_JUMP)==0);
-    CHECK(medium.submit_input(0,0,NAUTILUS_INPUT_JUMP_HELD,NAUTILUS_JUMP)==0);
+    CHECK(high.submit_input(0,0,0,NAUTILUS_JUMP)==0);
+    CHECK(medium.submit_input(0,0,0,NAUTILUS_JUMP)==0);
     step(low);step(high);step(medium);
-    CHECK(low.snapshot().height>0&&high.snapshot().height>0);
+    CHECK(low.snapshot().height>0&&high.snapshot().height>low.snapshot().height);
     double low_peak=low.snapshot().height,high_peak=high.snapshot().height,mid_peak=medium.snapshot().height;
     for(int i=0;i<100;++i){
-        if(i==5)CHECK(medium.submit_input(0,0,0,0)==0);
-        if(i==14)CHECK(high.submit_input(0,0,0,0)==0);
         step(low);step(high);step(medium);
         low_peak=std::max(low_peak,low.snapshot().height);
         high_peak=std::max(high_peak,high.snapshot().height);
@@ -141,6 +143,13 @@ int main(int argc,char** argv){
     }
     CHECK(high_peak>mid_peak&&mid_peak>low_peak&&low_peak>.1);
     CHECK(low.snapshot().height==0&&medium.snapshot().height==0&&high.snapshot().height==0);
+    CHECK(std::abs(high_peak-cfg.jump_speed*cfg.jump_speed/(2*cfg.gravity))<.01);
+    // 暂停清空蓄力，旧蓄力不能带入下一次短跳。
+    Game cleared(root,42);CHECK(cleared.submit_input(0,0,NAUTILUS_INPUT_JUMP_HELD,0)==0);
+    for(int i=0;i<20;++i)step(cleared);
+    cleared.pause();
+    CHECK(cleared.submit_input(0,0,0,NAUTILUS_JUMP)==0);step(cleared);
+    CHECK(std::abs(cleared.snapshot().height-(cfg.jump_min_speed*.02-.5*cfg.gravity*.02*.02))<1e-8);
     // 前摇举盾取消；持续举盾计时不能每一帧重置完美格挡窗口。
     Game guard(root,42);equip_sword(guard);attack(guard);
     CHECK(guard.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==0);step(guard);

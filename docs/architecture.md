@@ -109,4 +109,4 @@ Nautilus 的闪身、翻滚共用一个高优先级单槽，与攻击缓冲互�
 
 ### 方向手势与可变跳跃
 
-Godot 输入层通过可注入时间的识别器把双击、长短按和持续按住转换为动作命令/持续标志，不在适配层计算体力、伤害或实际移动。`NAUTILUS_STEP_EVADE` 表示闪身，翻滚仍使用 `NAUTILUS_DODGE_FORWARD`，两者共享单个高优先级缓冲槽，替换攻击缓冲；攻击进度达到 `attack_dodge_cancel_phase` 后等待自然结束。`NAUTILUS_INPUT_JUMP_HELD` 只影响当前起跳的上升阶段，竖直积分仍走 Motion Provider。动作执行参数在 world.yaml，识别阈值在 Godot input_behavior.yaml。
+Godot 输入层通过可注入时间的识别器把双击、长短按和持续按住转换为动作命令/持续标志，不在适配层计算体力、伤害或实际移动。`NAUTILUS_STEP_EVADE` 表示闪身，翻滚仍使用 `NAUTILUS_DODGE_FORWARD`，两者共享单个高优先级缓冲槽，替换攻击缓冲；攻击进度达到 `attack_dodge_cancel_phase` 后等待自然结束。`NAUTILUS_INPUT_JUMP_HELD` 仅在地面累计蓄力时长，释放后提交 `NAUTILUS_JUMP`，按蓄力比例确定起跳初速度；竖直积分仍走 Motion Provider。动作执行参数在 world.yaml，识别阈值在 Godot input_behavior.yaml。

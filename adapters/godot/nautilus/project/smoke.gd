@@ -98,6 +98,14 @@ func run() -> void:
 		scene.pending.clear()
 	scene.gestures.reset()
 	if not check(scene.game.snapshot().attributes.max_stamina>=300,"测试体力上限"):return
+	# 跳跃按下只维持蓄力标志，松开提交且只提交一次起跳动作。
+	scene.dispatch_action("jump","Space",false)
+	if not check(scene.pending.is_empty() and scene.bindings.pressed("jump"),"按住空格不提交起跳"):return
+	scene.release_key("Space")
+	if not check(scene.pending==[4] and not scene.bindings.pressed("jump"),"松开空格提交起跳"):return
+	scene.release_key("Space")
+	if not check(scene.pending==[4],"重复释放不产生第二次跳跃"):return
+	scene.pending.clear()
 	# 用确定性命中事件测试 Godot 消费、局部顿帧和重复事件去重；不伪造 C++ 伤害。
 	var live:Dictionary=scene.game.snapshot()
 	var target_row:Dictionary=live.actors[1]
@@ -128,7 +136,7 @@ func run() -> void:
 	click.button_index=MOUSE_BUTTON_LEFT
 	click.pressed=true
 	root.push_input(click,true)
-	if not check(scene.capture and scene.pending.is_empty() and scene.gestures.attack_key=="MouseLeft","按下进入攻击准备"):return
+	if not check(scene.capture and scene.pending.is_empty() and scene.gestures.attack_key=="MouseLeft","按下只记录攻击时长，不预摆攻击姿势"):return
 	click.pressed=false
 	root.push_input(click,true)
 	if not check(scene.pending==[3],"首次短按释放轻击一次"):return

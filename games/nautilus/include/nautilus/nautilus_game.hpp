@@ -46,7 +46,7 @@ struct Config {
     double dodge_stamina=0,dodge_invulnerable_s=0,sprint_stamina_per_s=0,stamina_regen_delay_s=0;
     double attack_dodge_cancel_phase=0; // 攻击归一化进度小于此值才允许立即闪避
     double step_dodge_duration_s=0,step_dodge_distance_m=0,step_dodge_stamina=0,step_dodge_invulnerable_s=0;
-    double jump_hold_max_s=0,jump_hold_gravity_scale=0,jump_release_speed=0;
+    double jump_hold_max_s=0,jump_min_speed=0; // 蓄力时长上限与最小起跳速度
     double perfect_guard_s=0,perfect_guard_stamina=0,perfect_guard_stun_s=0,perfect_counter_window_s=0;
     double rabbit_poise=0,beast_poise=0,charge_poise_scale=0,poise_recovery_per_s=0;
     std::string starter_main_hand; // 新家园初始主手物品定义 ID，不影响已存档装备
@@ -240,8 +240,7 @@ private:
     Vec3 facing_{};
     uint32_t dodge_kind_=NAUTILUS_DODGE_FORWARD;
     Vec3 dodge_direction_{}; // 闪避运动方向独立于身体朝向，随球面移动传递
-    double jump_age_=0;
-    bool jump_hold_active_=false;
+    double jump_charge_s_=0; // 地面按住空格累计的蓄力时长，松开后清空
     // 每条闪避指令保存按键瞬间的方向；nullopt 是原生/网页前滚，零向量表示后撤。
     struct Action { uint32_t kind; uint64_t locked_id; std::optional<Vec3> dodge_direction{}; };
     struct BufferedDodge { uint32_t kind; std::optional<Vec3> direction; };

@@ -133,6 +133,7 @@ int main(int argc,char** argv){
     // 测试不受随机障碍影响：清除几何遮挡，仅测米制位移及方向；硬障碍仍由下方独立测试覆盖。
     const auto no_obstacle=[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;};
     const auto dodge_cfg=load_config(root/"world.yaml");
+    CHECK(dodge_cfg.dodge_distance_m==3.5&&dodge_cfg.step_dodge_distance_m==2.0);
     for(const auto kind:{NAUTILUS_DODGE_FORWARD,NAUTILUS_STEP_EVADE}){
         for(double angle:{0.,std::numbers::pi/2,-std::numbers::pi/2,std::numbers::pi}){
             Game directional(root,42);directional.set_spatial_query({no_obstacle,nullptr});

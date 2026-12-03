@@ -3,13 +3,12 @@ schema_version: 1 # 配置格式版本
 radius: 256 # 星球半径，米，大于零
 sprint_speed: 10 # 前进冲刺速度，米/秒，大于行走速度
 dodge_duration_s: 0.40 # 方向翻滚时间，秒；采样 UAL1 Roll，无额外冷却
-dodge_distance_m: 2.0 # 方向翻滚期望总距离，米；碰撞、水域可缩短
+dodge_distance_m: 3.5 # 方向翻滚期望总距离，米；碰撞、水域可缩短
 dodge_curve: [0, 0.18803419, 0.37606837, 0.56410259, 0.75213676, 0.94017097, 1, 1, 1, 1] # UAL1 Roll 根位移等时间采样的累计比例，至少两个采样点，首尾为 0/1
 crouch_speed: 1.0 # 蹲下或举防时移动速度，米/秒
-jump_speed: 5.0 # 按下空格的起跳径向初速度，米/秒
-jump_hold_max_s: 0.25 # 持续按住空格可延长上升的最大时间，秒
-jump_hold_gravity_scale: 0.45 # 按住期间上升重力倍率，0 到 1
-jump_release_speed: 2.5 # 极短按松开时上升速度上限，随按住时长逐渐放宽，米/秒
+jump_speed: 5.0 # 满蓄力松开空格时最大起跳径向速度，米/秒
+jump_hold_max_s: 0.25 # 地面蓄力时长上限，秒；达到上限仍需松开才起跳
+jump_min_speed: 2.5 # 短按松开时最小起跳径向速度，米/秒
 gravity: 10.0 # 指向星心的重力加速度，米/秒²，大于零
 charge_height: 0.65 # 地面冲撞能碰到玩家的最大离地高度，米
 guard_damage_factor: 0.25 # 正面格挡后保留的伤害比例，0 到 1
@@ -31,7 +30,7 @@ counter_damage_scale: 1.25 # 格挡后首次近战反击伤害倍率
 dodge_stamina: 10 # 每次方向翻滚消耗体力，点
 attack_dodge_cancel_phase: 0.5 # 攻击进度小于50%可立即闪避，达到后仅缓存一次
 step_dodge_duration_s: 0.20 # 闪身持续时间，秒
-step_dodge_distance_m: 0.8 # 闪身移动距离，米
+step_dodge_distance_m: 2.0 # 闪身期望移动距离，米；碰撞、水域可缩短
 step_dodge_stamina: 5 # 闪身体力消耗，点
 step_dodge_invulnerable_s: 0.10 # 闪身无敌窗口，秒
 dodge_invulnerable_s: 0.22 # 闪避开始后的无敌窗口，秒；不得超过闪避时长

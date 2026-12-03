@@ -130,7 +130,7 @@ void Game::respawn(size_t index){
     a.hit_stun=a.hit_stun_cooldown=a.push_remaining_m=a.push_remaining_s=a.poise_damage=0;
     if(index==0){
         cancel_attack();buffered_dodge_.reset();height_=vertical_speed_=0;guard_stun_=counter_left_=0;dodge_elapsed_=-1;stance_=NAUTILUS_WALK;
-        guard_held_=perfect_guard_used_=false;guard_age_=stamina_regen_delay_=0;jump_age_=0;jump_hold_active_=false;
+        guard_held_=perfect_guard_used_=false;guard_age_=stamina_regen_delay_=0;jump_charge_s_=0;
         const auto recovered=value(inventory_.get_snapshot(recovery));
         for(uint32_t slot=0;slot<old_worn.size();++slot)if(old_worn[slot]){
             auto item=std::find_if(recovered.items.begin(),recovered.items.end(),[&](const auto& row){return row.definition_id==gear_names[old_worn[slot]-1];});
@@ -592,12 +592,15 @@ void Game::strike(){
     say(NAUTILUS_MISS);
 }
 void Game::jump(){
-    if(guard_stun_>0||dodge_elapsed_>=0||height_>0||vertical_speed_>0||stance_==NAUTILUS_GUARD||stance_==NAUTILUS_CROUCH||
-        (flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH)))return;
+    // 起跳命令代表释放空格，先取出并清空蓄力，失败时也不保留旧输入。
+    const double charge=std::clamp(jump_charge_s_/config_.jump_hold_max_s,0.,1.);
+    jump_charge_s_=0;
+    if(guard_stun_>0||dodge_elapsed_>=0||height_>0||vertical_speed_!=0||stance_==NAUTILUS_GUARD||stance_==NAUTILUS_CROUCH||
+        (flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH|NAUTILUS_INPUT_JUMP_HELD)))return;
     if(buffered_dodge_||!can_cancel_attack(NAUTILUS_CANCEL_JUMP))return;
     if(swing_>0)cancel_attack();
-    vertical_speed_=config_.jump_speed;
-    jump_age_=0;jump_hold_active_=true;
+    // 蓄力只改变起跳初速度；竖直积分继续由现有运动执行器负责。
+    vertical_speed_=std::lerp(config_.jump_min_speed,config_.jump_speed,charge);
 }
 double Game::dodge_duration() const noexcept{
     return dodge_kind_==NAUTILUS_STEP_EVADE?config_.step_dodge_duration_s:config_.dodge_duration_s;
@@ -684,22 +687,17 @@ void Game::step(double dt){
             case NAUTILUS_REMOVE_BUILDING:remove_building();break;
             default:break;}
     }
+    // 地面按住只累计蓄力，松开命令在上面的动作处理阶段消费此前的时间。
+    if((flags_&NAUTILUS_INPUT_JUMP_HELD)&&height_<=0&&vertical_speed_==0&&dodge_elapsed_<0&&guard_stun_<=0&&
+        !buffered_dodge_&&!(flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH))&&can_cancel_attack(NAUTILUS_CANCEL_JUMP))
+        jump_charge_s_=std::min(config_.jump_hold_max_s,jump_charge_s_+dt);
+    else jump_charge_s_=0;
     // 有缓冲的连击优先于普通移动取消，避免按方向键时丢掉下一段。
     if(walk_&&swing_>0&&!buffered_attack_&&!buffered_dodge_&&can_cancel_attack(NAUTILUS_CANCEL_MOVE))cancel_attack();
     refresh_obstacles(); // 动态建筑变化在本固定步生效。
     const auto& c=config_;auto& player=actors_[0];
     if(vertical_speed_||height_){
-        // 空格按下立即起跳，按住阶段降低上升重力；提前松开截断上升速度，不能在空中再次加力。
-        double gravity=c.gravity;
-        if(jump_hold_active_&&vertical_speed_>0&&jump_age_<c.jump_hold_max_s-1e-9){
-            if(flags_&NAUTILUS_INPUT_JUMP_HELD)gravity*=c.jump_hold_gravity_scale;
-            else{
-                const double held=std::clamp(jump_age_/c.jump_hold_max_s,0.,1.);
-                vertical_speed_=std::min(vertical_speed_,std::lerp(c.jump_release_speed,c.jump_speed,held));
-                jump_hold_active_=false;
-            }
-        }else jump_hold_active_=false;
-        jump_age_+=dt;
+        const double gravity=c.gravity; // 起跳后不再根据按键改变重力或上升速度。
         if(vertical_motion_){
             double actual[2]{};
             require(vertical_motion_(motion_user_,height_,vertical_speed_,gravity,dt,actual)==0&&
@@ -922,7 +920,7 @@ uint32_t Game::update(double elapsed_ms){
 }
 void Game::pause(){
     clock_.reset();actions_.clear();buffered_attack_.reset();buffered_dodge_.reset();walk_=steer_=0;walk_forward_.reset();movement_.reset();
-    flags_=0;dodge_elapsed_=-1;guard_held_=perfect_guard_used_=false;guard_age_=0;jump_hold_active_=false;
+    flags_=0;dodge_elapsed_=-1;guard_held_=perfect_guard_used_=false;guard_age_=0;jump_charge_s_=0;
     if(stance_==NAUTILUS_DODGE||stance_==NAUTILUS_STEP_DODGE||stance_==NAUTILUS_GUARD)stance_=NAUTILUS_WALK;
 }
 GameSnapshot Game::snapshot() const {

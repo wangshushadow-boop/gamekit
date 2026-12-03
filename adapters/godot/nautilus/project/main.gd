@@ -145,10 +145,9 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 		if not repeated and view.distance<60:gestures.attack_pressed(key,Time.get_ticks_msec())
 		return true
 	if action=="jump":
-		if not repeated and not bindings.held.has(key):
-			var was_held:bool=bindings.pressed(action)
+		# 按下只记录蓄力状态，松开最后一个跳跃键才提交起跳命令。
+		if not repeated and not bindings.held.has(key) and view.distance<60:
 			bindings.down(key)
-			if not was_held and view.distance<60:pending.append(4)
 		return true
 	if action in MOTION:
 		if not repeated:bindings.down(key)
@@ -171,6 +170,8 @@ func release_key(key:String)->void:
 	var action:String=bindings.held.get(key,"")
 	bindings.up(key)
 	if action in DIRECTIONS and not bindings.pressed(action):gestures.direction_released(action)
+	if action=="jump" and not bindings.pressed("jump") and ready_to_play and allows_world_input() and view.distance<60:
+		if not 4 in pending:pending.append(4)
 	if key==gestures.attack_key:
 		var attack:int=gestures.attack_released(key,Time.get_ticks_msec())
 		if attack>0 and ready_to_play and allows_world_input() and view.distance<60:pending.append(attack)
@@ -255,7 +256,6 @@ func _physics_process(delta:float)->void:
 		var sprint:bool=gestures.sprinting and bindings.pressed("walk_forward") and not bindings.pressed("walk_back") and movement!=Vector3.ZERO
 		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2) | (int(bindings.pressed("jump"))<<3)
 		facing=view.lock_facing() if view.lock_target>=0 and not sprint else movement
-	view.attack_preparing=gestures.attack_key!="" and allows_world_input()
 	var acted:=not pending.is_empty()
 	for action in pending:
 		var locked_id:int=view.lock_id if action in [3,20] and view.lock_target>=0 else 0
