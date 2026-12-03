@@ -251,7 +251,8 @@ func _physics_process(delta:float)->void:
 	var flags:=0
 	if get_window().has_focus() and allows_world_input():
 		movement=movement_direction()
-		var sprint:=gestures.sprinting and bindings.pressed("walk_forward") and not bindings.pressed("walk_back") and movement!=Vector3.ZERO
+		# gestures 为动态脚本实例，显式声明布尔类型，避免 GDScript 无法推断。
+		var sprint:bool=gestures.sprinting and bindings.pressed("walk_forward") and not bindings.pressed("walk_back") and movement!=Vector3.ZERO
 		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2) | (int(bindings.pressed("jump"))<<3)
 		facing=view.lock_facing() if view.lock_target>=0 and not sprint else movement
 	view.attack_preparing=gestures.attack_key!="" and allows_world_input()
