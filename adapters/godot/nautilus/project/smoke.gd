@@ -30,6 +30,11 @@ func run() -> void:
 	if not check(state.attack.stage==0 and game.read_impacts().is_empty(),"战斗状态与空事件队列"):return
 	if not check(game.terrain().heights.size()==129*65 and game.scenery().size()>100,"地形及障碍目录"): return
 	if not check(game.inventory().items.size()>0 and game.planets().size()>0,"背包和星球目录"): return
+	var before_jump:PackedByteArray=game.save_data()
+	if not check(game.submit(0,0,0,4)==0 and game.advance(200)==10,"地面短跳"):return
+	var first_height:float=game.snapshot().height
+	if not check(game.submit(0,0,8,28)==0 and game.advance(200)==10 and game.snapshot().height>first_height+.6,"空地按下空格触发第二跳"):return
+	if not check(game.restore_data(before_jump)==0,"恢复二段跳用例前的位置"):return
 	if not check(game.submit(1,0,0,0)==0 and game.advance(100)==5,"模拟固定步"): return
 	var after: Dictionary = game.snapshot()
 	if not check(after.tick==state.tick+5 and after.actors[0].p.distance_to(state.actors[0].p)>0.001,"真实移动"): return
@@ -175,13 +180,14 @@ func run() -> void:
 		scene.pending.clear()
 	scene.gestures.reset()
 	if not check(scene.game.snapshot().attributes.max_stamina>=300,"测试体力上限"):return
-	# 跳跃按下只维持蓄力标志，松开提交且只提交一次起跳动作。
+	# 持续按住或系统按键重复不能触发第二跳。
 	scene.dispatch_action("jump","Space",false)
-	if not check(scene.pending.is_empty() and scene.bindings.pressed("jump"),"按住空格不提交起跳"):return
+	scene.dispatch_action("jump","Space",true)
+	if not check(scene.pending==[28] and scene.bindings.pressed("jump"),"只发送一次跳跃按下"):return
 	scene.release_key("Space")
-	if not check(scene.pending==[4] and not scene.bindings.pressed("jump"),"松开空格提交起跳"):return
+	if not check(scene.pending==[28,4] and not scene.bindings.pressed("jump"),"松开空格提交起跳"):return
 	scene.release_key("Space")
-	if not check(scene.pending==[4],"重复释放不产生第二次跳跃"):return
+	if not check(scene.pending==[28,4],"重复释放不产生第二次跳跃"):return
 	scene.pending.clear()
 	# 用确定性命中事件测试 Godot 消费、局部顿帧和重复事件去重；不伪造 C++ 伤害。
 	var live:Dictionary=scene.game.snapshot()

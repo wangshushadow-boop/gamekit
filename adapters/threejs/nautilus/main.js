@@ -88,7 +88,11 @@ async function start(){
     }
     function act(action){
         if(starMap.isOpen()||(['primaryAction','dodge'].includes(action)&&!draw.isSurfaceView()))return;
-        try{input(codes[action]);dirty=true;}catch(e){warning=e.message;}
+        try{
+            // 网页的一次跳跃点击提交一对按下与释放，地面和空中共用业务判断。
+            if(action==='jump')input(28);
+            input(codes[action]);dirty=true;
+        }catch(e){warning=e.message;}
     }
     for(const button of hud.querySelectorAll('[data-action]'))button.onclick=()=>act(button.dataset.action);
     function changeEquipment(fn){

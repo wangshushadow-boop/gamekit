@@ -234,6 +234,7 @@ private:
     bool can_gather_resource(const nautilus_resource& resource) const;
     void collect_resource(nautilus_resource& resource);
     void jump();
+    void press_jump();
     bool dodge(uint32_t kind,std::optional<Vec3> direction={});
     double dodge_duration() const noexcept;
     double dodge_invulnerability() const noexcept;
@@ -300,6 +301,7 @@ private:
     Vec3 facing_{};
     Vec3 dodge_direction_{}; // 闪避运动方向独立于身体朝向，随球面移动传递
     double jump_charge_s_=0; // 地面按住空格累计的蓄力时长，松开后清空
+    bool air_jump_ready_=false,air_jump_press_=false;
     // 每条闪避指令保存按键瞬间的方向；nullopt 是原生/网页前滚，零向量表示后撤。
     struct Action { uint32_t kind; uint64_t locked_id; std::optional<Vec3> dodge_direction{}; };
     gamekit::action::Controller<Action> body_actions_; // 全身互斥组、共享单槽缓存

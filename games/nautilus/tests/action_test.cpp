@@ -216,6 +216,24 @@ int main(int argc,char** argv){
     CHECK(high_peak>mid_peak&&mid_peak>low_peak&&low_peak>.1);
     CHECK(low.snapshot().height==0&&medium.snapshot().height==0&&high.snapshot().height==0);
     CHECK(std::abs(high_peak-cfg.jump_speed*cfg.jump_speed/(2*cfg.gravity))<.01);
+    // 两次完整跳跃周期：下落时可以二跳，第三次按压不会改变轨迹，按到落地再松开也不会起跳。
+    Game double_jump(root,42);
+    for(int cycle=0;cycle<2;++cycle){
+        CHECK(double_jump.submit_input(0,0,0,NAUTILUS_JUMP)==0);
+        double_jump.update(200);double_jump.update(100);
+        const auto before=double_jump.snapshot().height;
+        CHECK(double_jump.submit_input(0,0,NAUTILUS_INPUT_JUMP_HELD,NAUTILUS_JUMP_PRESS)==0);
+        double_jump.update(200);
+        CHECK(std::abs(double_jump.snapshot().height-before-cfg.jump_speed*.2+.5*cfg.gravity*.2*.2)<1e-6);
+        CHECK(double_jump.submit_input(0,0,0,NAUTILUS_JUMP)==0);
+        CHECK(double_jump.submit_input(0,0,NAUTILUS_INPUT_JUMP_HELD,NAUTILUS_JUMP_PRESS)==0);
+        double_jump.update(200);
+        CHECK(std::abs(double_jump.snapshot().height-before-cfg.jump_speed*.4+.5*cfg.gravity*.4*.4)<1e-6);
+        for(int i=0;i<8;++i)double_jump.update(200);
+        CHECK(double_jump.snapshot().height==0&&double_jump.attack_state().jump_charge_phase==0);
+        CHECK(double_jump.submit_input(0,0,0,NAUTILUS_JUMP)==0);step(double_jump);
+        CHECK(double_jump.snapshot().height==0);
+    }
     // 移动蓄力不改变原有位移与冲刺模式。
     for(uint32_t flags:{0u,uint32_t(NAUTILUS_INPUT_SPRINT)}){
         Game baseline(root,42),charging(root,42);

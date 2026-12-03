@@ -240,15 +240,25 @@ uint32_t Game::player_action_mode() const noexcept{
     if(stance_==NAUTILUS_GUARD)return NAUTILUS_PLAYER_GUARD;
     return walk_||steer_?NAUTILUS_PLAYER_MOVE:NAUTILUS_PLAYER_IDLE;
 }
+void Game::press_jump(){
+    air_jump_press_=height_>0||vertical_speed_!=0;
+    if(!air_jump_press_||!air_jump_ready_||guard_stun_>0||dodge_elapsed()>=0||attack_remaining()>0||
+       (flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH)))return;
+    vertical_speed_=config_.jump_speed;
+    air_jump_ready_=false;
+}
 void Game::jump(){
     // 起跳命令代表释放空格，先取出并清空蓄力，失败时也不保留旧输入。
     const double charge=std::clamp(jump_charge_s_/config_.jump_hold_max_s,0.,1.);
     jump_charge_s_=0;
+    // 空中按下已经处理，即使一直按到落地，松键也不再触发地面跳。
+    if(air_jump_press_){air_jump_press_=false;return;}
     if(!action_policies_.jump.permits(action_tags()))return;
     if(buffered_dodge()||!can_cancel_attack(NAUTILUS_CANCEL_JUMP))return;
     if(attack_remaining()>0)cancel_attack();
     // 蓄力只改变起跳初速度；竖直积分继续由现有运动执行器负责。
     vertical_speed_=std::lerp(config_.jump_min_speed,config_.jump_speed,charge);
+    air_jump_ready_=true;
 }
 double Game::dodge_duration() const noexcept{
     return body_actions_.timeline.id()==NAUTILUS_STEP_EVADE?config_.step_dodge_duration_s:config_.dodge_duration_s;
@@ -325,6 +335,7 @@ void Game::process_action_requests(double dt){
             case NAUTILUS_ATTACK_PRESS:attack_press(action.locked_id);break;
             case NAUTILUS_ATTACK_RELEASE:attack_release();break;
             case NAUTILUS_JUMP:jump();break;
+            case NAUTILUS_JUMP_PRESS:press_jump();break;
             case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:trade(action.kind);break;
             case NAUTILUS_EQUIP_TOOL:equip_tool();break;
             case NAUTILUS_EQUIP_BASIC_TOOL:equip_tool(false);break;
@@ -342,7 +353,7 @@ void Game::process_action_requests(double dt){
         else attack_hold_s_=std::min(worn_[0]==NAUTILUS_GEAR_BOW+1?config_.bow_draw_s:config_.attack_charge_max_s,attack_hold_s_+dt);
     }
     // 地面按住只累计蓄力，松开命令在上面的动作处理阶段消费此前的时间。
-    if((flags_&NAUTILUS_INPUT_JUMP_HELD)&&height_<=0&&vertical_speed_==0&&dodge_elapsed()<0&&guard_stun_<=0&&
+    if((flags_&NAUTILUS_INPUT_JUMP_HELD)&&!air_jump_press_&&height_<=0&&vertical_speed_==0&&dodge_elapsed()<0&&guard_stun_<=0&&
         !buffered_dodge()&&!(flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH))&&can_cancel_attack(NAUTILUS_CANCEL_JUMP))
         jump_charge_s_=std::min(config_.jump_hold_max_s,jump_charge_s_+dt);
     else jump_charge_s_=0;

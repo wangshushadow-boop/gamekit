@@ -28,6 +28,27 @@ var session_changes:Dictionary={}
 var current:=""
 var page:=0
 
+class FieldRow extends HBoxContainer:
+	const HOVER_COLOR:=Color(0.42,0.75,1.0,0.23)
+
+	func enable_hover(label:Label,edit:LineEdit)->void:
+		# 字段名、间隙和编辑框都属于同一行；直接绘制底色，不额外铺设拦截鼠标的控件。
+		mouse_filter=MOUSE_FILTER_PASS
+		for control:Control in [self,label,edit]:
+			control.mouse_entered.connect(queue_redraw)
+			control.mouse_exited.connect(queue_redraw)
+			control.mouse_entered.connect(edit.queue_redraw)
+			control.mouse_exited.connect(edit.queue_redraw)
+		edit.draw.connect(func():
+			if pointer_over_row():edit.draw_rect(Rect2(Vector2.ZERO,edit.size),HOVER_COLOR))
+
+	func pointer_over_row()->bool:
+		var hovered:=get_viewport().gui_get_hovered_control()
+		return hovered==self or (hovered!=null and is_ancestor_of(hovered))
+
+	func _draw()->void:
+		if pointer_over_row():draw_rect(Rect2(Vector2.ZERO,size),HOVER_COLOR)
+
 func _ready()->void:
 	hide()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -236,7 +257,7 @@ func draw_rows(field_index:int=-1)->void:
 			section.tooltip_text=Help.format_tip("配置分组 "+parent,"下方字段均属于 "+parent+"。")
 			fields.add_child(section)
 		last_parent=parent
-		var line:=HBoxContainer.new()
+		var line:=FieldRow.new()
 		fields.add_child(line)
 		var label:=Help.FieldLabel.new()
 		label.text=str(row.path).get_slice(".",str(row.path).count("."))
@@ -253,6 +274,7 @@ func draw_rows(field_index:int=-1)->void:
 		edit.tooltip_text=row.help
 		edit.text_changed.connect(func(value):row.draft=value)
 		line.add_child(edit)
+		line.enable_hover(label,edit)
 		if i==field_index:target=edit
 	var count:=maxi(1,ceili(float(rows.size())/PAGE_SIZE))
 	pages.text="%d / %d"%[page+1,count]

@@ -171,8 +171,9 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 		if not repeated and view.distance<60 and gestures.attack_pressed(key):pending.append(22)
 		return true
 	if action=="jump":
-		# 按下只记录蓄力状态，松开最后一个跳跃键才提交起跳命令。
+		# 地面松键起跳，空中再按触发第二跳；多个绑定共享同一次按压。
 		if not repeated and not bindings.held.has(key) and view.distance<60:
+			if not bindings.pressed("jump"):pending.append(28)
 			bindings.down(key)
 		return true
 	if action in MOTION:
@@ -208,7 +209,7 @@ func release_key(key:String)->void:
 			pending.erase(22)
 			game.pause_input()
 	if action=="jump" and not bindings.pressed("jump") and ready_to_play and allows_world_input() and view.distance<60:
-		if not 4 in pending:pending.append(4)
+		pending.append(4)
 	if key==gestures.attack_key:
 		var attack:int=gestures.attack_released(key)
 		if attack>0 and ready_to_play and allows_world_input() and view.distance<60:

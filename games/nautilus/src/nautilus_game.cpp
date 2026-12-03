@@ -132,6 +132,7 @@ void Game::respawn(size_t index){
         arrows_.clear();bow_sight_.reset();
         desired_gear_=0;cancel_attack();body_actions_.reset();height_=vertical_speed_=0;guard_stun_=counter_left_=0;stance_=NAUTILUS_WALK;
         guard_held_=perfect_guard_used_=false;guard_age_=stamina_regen_delay_=0;jump_charge_s_=0;
+        air_jump_ready_=air_jump_press_=false;
         const auto recovered=value(inventory_.get_snapshot(recovery));
         for(uint32_t slot=0;slot<old_worn.size();++slot)if(old_worn[slot]){
             auto item=std::find_if(recovered.items.begin(),recovered.items.end(),[&](const auto& row){return row.definition_id==gear_names[old_worn[slot]-1];});
@@ -576,6 +577,7 @@ void Game::step(double dt){
             height_=std::max(0.,height_+vertical_speed_*dt-.5*gravity*dt*dt);
             vertical_speed_=height_>0?vertical_speed_-gravity*dt:0;
         }
+        if(height_==0)air_jump_ready_=false;
     }
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
     stance_=NAUTILUS_WALK;
@@ -825,7 +827,7 @@ void Game::update_animal(size_t index,double dt){
     if(!a.timer){if(a.mode==NAUTILUS_REST)respawn(index);a.mode=NAUTILUS_IDLE;}
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
-    if(walk<-1||walk>1||steer<-1||steer>1||flags>31||(action>NAUTILUS_DODGE_FORWARD&&(action<NAUTILUS_HEAVY_ATTACK||action>NAUTILUS_QUICKSLOT_4)))return NAUTILUS_INVALID_ARGUMENT;
+    if(walk<-1||walk>1||steer<-1||steer>1||flags>31||(action>NAUTILUS_DODGE_FORWARD&&(action<NAUTILUS_HEAVY_ATTACK||action>NAUTILUS_JUMP_PRESS)))return NAUTILUS_INVALID_ARGUMENT;
     if(action&&actions_.size()>=64)return NAUTILUS_QUEUE_FULL;
     if(action)actions_.push_back({action,locked_id});
     movement_.reset();
@@ -847,6 +849,7 @@ void Game::pause(){
     if(dodge_elapsed()>=0)body_actions_.timeline.cancel();
     if(preparing_attack())cancel_attack();else clear_attack_input();
     flags_=0;guard_held_=perfect_guard_used_=false;guard_age_=0;jump_charge_s_=0;
+    air_jump_press_=false;
     if(stance_==NAUTILUS_DODGE||stance_==NAUTILUS_STEP_DODGE||stance_==NAUTILUS_GUARD)stance_=NAUTILUS_WALK;
 }
 GameSnapshot Game::snapshot() const {
