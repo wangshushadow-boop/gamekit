@@ -67,7 +67,8 @@
         "animations.quaternius_ual2": [
           "TreeChopping_Loop",
           "Sword_Block",
-          "Sword_Regular_A"
+          "Sword_Regular_A",
+          "Sword_Regular_B"
         ]
       }
     },

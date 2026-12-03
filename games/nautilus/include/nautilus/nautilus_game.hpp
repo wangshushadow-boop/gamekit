@@ -39,6 +39,11 @@ struct Config {
     // P1 战斗时序及受击业务参数，单位与 world.yaml 对应。
     double sword_windup_s=0,sword_recovery_s=0,attack_active_s=0;
     double hit_stun_s=0,hit_stun_cooldown_s=0,knockback_m=0,knockback_s=0;
+    // 独立武器业务参数：距离、时间、伤害倍率、硬直/击退倍率。
+    double sword_range_m=0,axe_range_m=0,axe_windup_s=0,axe_recovery_s=0,axe_damage_scale=0,axe_impact_scale=0;
+    double bow_windup_s=0,bow_recovery_s=0,bow_range_m=0,bow_damage_scale=0,bow_impact_scale=0;
+    double heavy_windup_scale=0,heavy_recovery_scale=0,heavy_damage_scale=0,heavy_impact_scale=0,heavy_stamina=0;
+    double sweep_approach_m=0,guard_half_angle_deg=0,guard_stamina=0,guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
 };
 Config load_config(const std::filesystem::path& path);
 class SimulationClock {
@@ -83,6 +88,8 @@ public:
     uint32_t read_events(std::span<nautilus_event> out);
     uint32_t read_impacts(std::span<nautilus_impact> out);
     nautilus_attack_state attack_state() const noexcept;
+    void set_weapon_sweep(nautilus_weapon_sweep provider,void* user) noexcept {weapon_sweep_=provider;sweep_user_=user;}
+    void set_shield_query(nautilus_shield_query provider,void* user) noexcept {shield_query_=provider;shield_user_=user;}
     nautilus_shop_state shop() const;
     nautilus_home_state home_state() const;
     std::span<const nautilus_building> buildings() const noexcept{return buildings_;}
@@ -152,16 +159,19 @@ private:
     float roll();
     void interact();
     void plant();
-    void primary_action(uint64_t locked_id);
+    void primary_action(uint64_t locked_id,bool heavy=false);
     void select_melee_target(uint64_t locked_id);
     bool can_gather_resource(const nautilus_resource& resource) const;
     void collect_resource(nautilus_resource& resource);
     void jump();
     void dodge();
     double dodge_progress(double elapsed) const noexcept;
-    bool hit(size_t from,size_t to);
+    bool hit(size_t from,size_t to,const Vec3* contact=nullptr);
     void prepare(size_t beast,size_t target);
     void strike();
+    void sweep_attack(double previous_s,double elapsed_s);
+    double attack_range() const noexcept;
+    double approach_range() const noexcept;
     void step(double dt);
     void update_animal(size_t index,double dt);
     Config config_;
@@ -207,7 +217,16 @@ private:
     double melee_step_m_=0;
     double attack_windup_=0,attack_recovery_=0;
     uint32_t attack_gear_=0;
-    bool attack_resolved_=false;
+    bool attack_resolved_=false,attack_heavy_=false,attack_counter_=false;
+    double attack_damage_scale_=1,attack_impact_scale_=1,guard_stun_=0,counter_left_=0;
+    nautilus_weapon_sweep weapon_sweep_=nullptr;
+    void* sweep_user_=nullptr;
+    nautilus_shield_query shield_query_=nullptr;
+    void* shield_user_=nullptr;
+    bool attack_landed_=false;
+    std::vector<uint64_t> attack_hits_; // 同一次挥击按实例 ID 去重，重生实例也不会继承旧命中记录
+    std::vector<nautilus_sweep_candidate> sweep_candidates_;
+    std::vector<nautilus_sweep_contact> sweep_contacts_;
     uint64_t next_impact_id_=1;
     std::deque<nautilus_impact> impacts_;
     std::deque<nautilus_event> events_;

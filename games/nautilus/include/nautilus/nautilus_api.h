@@ -20,7 +20,7 @@ enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3, 
 enum { NAUTILUS_INPUT_SPRINT=1, NAUTILUS_INPUT_CROUCH=2, NAUTILUS_INPUT_SECONDARY=4 };
 enum { NAUTILUS_ACTION_NONE=0, NAUTILUS_INTERACT=1, NAUTILUS_PLANT=2, NAUTILUS_PRIMARY_ACTION=3, NAUTILUS_JUMP=4, NAUTILUS_BUY_BERRY=5, NAUTILUS_SELL_BERRY=6, NAUTILUS_BUY_SEED=7, NAUTILUS_BUY_TOOL=8, NAUTILUS_EQUIP_TOOL=9,
        NAUTILUS_GATHER_WOOD=10, NAUTILUS_GATHER_STONE=11, NAUTILUS_CRAFT_BENCH=12, NAUTILUS_CRAFT_CABIN=13,
-       NAUTILUS_PLACE_BENCH=14, NAUTILUS_PLACE_CABIN=15, NAUTILUS_REMOVE_BUILDING=16, NAUTILUS_EQUIP_BASIC_TOOL=17, NAUTILUS_DODGE_FORWARD=18 };
+       NAUTILUS_PLACE_BENCH=14, NAUTILUS_PLACE_CABIN=15, NAUTILUS_REMOVE_BUILDING=16, NAUTILUS_EQUIP_BASIC_TOOL=17, NAUTILUS_DODGE_FORWARD=18, NAUTILUS_HEAVY_ATTACK=20 };
 enum { NAUTILUS_WELCOME=0, NAUTILUS_FED=1, NAUTILUS_NO_FRUIT=2, NAUTILUS_BAG_FULL=3,
        NAUTILUS_COLLECTED=4, NAUTILUS_NEED_BERRY=5, NAUTILUS_TOO_CLOSE=6, NAUTILUS_PLANTED=7,
        NAUTILUS_RESPAWN=8, NAUTILUS_ANIMAL_REST=9, NAUTILUS_BLOCKED=10, NAUTILUS_HURT=11,
@@ -78,19 +78,33 @@ typedef struct nautilus_scenery {
 NAUTILUS_API nautilus_error nautilus_get_scenery(const nautilus_context*,nautilus_scenery* out,uint32_t capacity,uint32_t* written);
 typedef struct nautilus_event { uint64_t tick; uint32_t message,reserved; } nautilus_event;
 /* 战斗事件与 UI 消息分离：实际扣血后产生一次；位置是命中时的单位径向，方向为切向受力方向。 */
-enum { NAUTILUS_IMPACT_BLOCKED=1, NAUTILUS_IMPACT_CRITICAL=2, NAUTILUS_IMPACT_KILLED=4, NAUTILUS_IMPACT_STAGGER=8 };
+enum { NAUTILUS_IMPACT_BLOCKED=1, NAUTILUS_IMPACT_CRITICAL=2, NAUTILUS_IMPACT_KILLED=4, NAUTILUS_IMPACT_STAGGER=8, NAUTILUS_IMPACT_HEAVY=16, NAUTILUS_IMPACT_CONTACT=32, NAUTILUS_IMPACT_COUNTER=64 };
 typedef struct nautilus_impact {
     uint64_t event_id,tick,attacker_id,target_id;
     nautilus_vec3 p,direction;
+    nautilus_vec3 contact_world; /* 实际扫掠接触点，米；CONTACT 标志存在时有效 */
     float damage; /* 实际扣除生命值，不包含超杀伤害 */
     uint32_t flags,attacker_kind,target_kind,gear; /* gear: NAUTILUS_GEAR_* + 1；0 表示非装备攻击 */
 } nautilus_impact;
-/* Active 首个固定步判定一次，P1 不使用武器扫掠。Approach 不推进动画时间。 */
+/* 有效窗口内按固定步扫掠；无引擎参考执行器仍使用单次判定。Approach 不推进动画时间。 */
 enum { NAUTILUS_ATTACK_IDLE=0,NAUTILUS_ATTACK_APPROACH=1,NAUTILUS_ATTACK_WINDUP=2,NAUTILUS_ATTACK_ACTIVE=3,NAUTILUS_ATTACK_RECOVERY=4 };
 typedef struct nautilus_attack_state {
     double elapsed_s,duration_s,windup_s,active_s;
-    uint32_t stage,gear;
+    uint32_t stage,gear,heavy,counter;
 } nautilus_attack_state;
+/* 同步武器几何接口：只读当前逻辑位姿、时序和候选，输出每行是否接触及世界接触点。
+ * 不能回调游戏 API；指针仅在本次调用有效。返回 0 成功，非零失败（禁止回退为隔空命中）。 */
+typedef struct nautilus_sweep_request {
+    nautilus_vec3 p,f;
+    double height_m,previous_s,elapsed_s,duration_s,windup_s,active_s;
+    uint32_t gear,heavy;
+} nautilus_sweep_request;
+typedef struct nautilus_sweep_candidate { uint64_t id; nautilus_vec3 p; uint32_t kind; } nautilus_sweep_candidate;
+typedef struct nautilus_sweep_contact { nautilus_vec3 point; uint32_t hit; } nautilus_sweep_contact;
+typedef int32_t (*nautilus_weapon_sweep)(void*,const nautilus_sweep_request*,const nautilus_sweep_candidate*,uint32_t,nautilus_sweep_contact*);
+/* 防御几何：从冲撞者到玩家身体的路径与盾牌代理体检测；只读，不提交伤害。
+ * 返回 1 接触、0 无接触、负数失败。point 为世界米制接触点。 */
+typedef int32_t (*nautilus_shield_query)(void*,nautilus_vec3 attacker,nautilus_vec3 p,nautilus_vec3 f,double height_m,nautilus_vec3* point);
 
 /* UI 只读快照，属性来自 CharacterManager 的有效属性。 */
 typedef struct nautilus_player_attributes {
@@ -157,6 +171,8 @@ NAUTILUS_API nautilus_error nautilus_read_events(nautilus_context* context,nauti
 /* 一次性顺序消费；固定容量，传入 0 不消费。事件不写入存档。 */
 NAUTILUS_API nautilus_error nautilus_read_impacts(nautilus_context*,nautilus_impact* out,uint32_t capacity,uint32_t* written);
 NAUTILUS_API nautilus_error nautilus_get_attack_state(const nautilus_context*,nautilus_attack_state* out);
+NAUTILUS_API nautilus_error nautilus_set_weapon_sweep(nautilus_context*,nautilus_weapon_sweep provider,void* user);
+NAUTILUS_API nautilus_error nautilus_set_shield_query(nautilus_context*,nautilus_shield_query provider,void* user);
 NAUTILUS_API nautilus_error nautilus_get_shop(const nautilus_context* context,nautilus_shop_state* out);
 NAUTILUS_API nautilus_error nautilus_get_home(const nautilus_context*,nautilus_home_state* out);
 NAUTILUS_API nautilus_error nautilus_get_buildings(const nautilus_context*,nautilus_building* out,uint32_t capacity);

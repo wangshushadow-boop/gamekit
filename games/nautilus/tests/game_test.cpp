@@ -105,7 +105,7 @@ int main(int argc,char** argv){
     // 自动接敌期间旧快照故意隐藏挥击进度，验证真实攻击状态而不是要求立即挥刀。
     actions.update(20);CHECK(actions.attack_state().stage==NAUTILUS_ATTACK_APPROACH||
         actions.attack_state().stage==NAUTILUS_ATTACK_WINDUP||actions.attack_state().stage==NAUTILUS_ATTACK_ACTIVE);
-    CHECK(actions.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD+1)==NAUTILUS_INVALID_ARGUMENT);
+    CHECK(actions.submit_input(0,0,0,19)==NAUTILUS_INVALID_ARGUMENT);
     // 根运动在固定步推进，普通前进/转向不能叠加，暂停清除未完成动作。
     Game dodging(root,42), batched_dodge(root,42);
     const auto start_dodge=dodging.snapshot().actors[0];

@@ -3,7 +3,10 @@ extends Node3D
 const Terrain = preload("res://terrain.gd")
 const Models = preload("res://models.gd")
 const CombatFeedback = preload("res://combat_feedback.gd")
+const WeaponSweep = preload("res://weapon_sweep.gd")
+var weapon_sweep := WeaponSweep.new()
 var feedback := CombatFeedback.new()
+var sweep_actor:Node3D
 var terrain := Terrain.new()
 var art := Models.new()
 var surface := Node3D.new()
@@ -84,6 +87,7 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	lock_target=-1
 	lock_marker.hide()
 	feedback.reset()
+	weapon_sweep.reset()
 	camera.h_offset=0.0
 	camera.v_offset=0.0
 	for parent in [surface,stars]:
@@ -104,6 +108,9 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 		scenery_nodes.append(prop)
 		if row.kind==1: prop.rotate_object_local(Vector3.UP,PI)
 	for row in state.actors: actors.append(spawn(["player","rabbit","beast"][row.kind],row.p))
+	# 独立隐藏骨架用于固定步采样，不影响画面顿帧、插值或可见角色姿态。
+	sweep_actor=spawn("player",state.actors[0].p)
+	sweep_actor.hide()
 	var timber:String={3:"dry_tree",4:"pine"}.get(state.style,"tree_alt")
 	for row in state.resources: resources.append(spawn(timber if row.kind==1 else "rock",row.p))
 	for i in range(42):
@@ -221,6 +228,14 @@ func select_target(side:float) -> void:
 		lock_id=target_rows[selected].id
 		switch_motion=0.0
 
+func query_weapon_sweep(request:Dictionary,candidates:Array)->Variant:
+	if not is_instance_valid(sweep_actor):return null
+	return weapon_sweep.query(request,candidates,sweep_actor,terrain,art,feedback)
+
+func query_shield(attacker:Vector3,p:Vector3,f:Vector3,height:float)->Variant:
+	if not is_instance_valid(sweep_actor):return null
+	return weapon_sweep.query_shield(attacker,p,f,height,sweep_actor,terrain,art,feedback.config)
+
 func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 	feedback.advance(dt)
 	feedback.consume(impacts,terrain,state.actors[0].p,state.radius)
@@ -263,11 +278,11 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 				phase=state.dodge_phase
 			elif int(state.attack.stage)>=2:
 				var gear:int=state.attack.gear
-				clips=["pistol_shoot"] if gear==5 else (["treechopping_loop"] if gear in [1,2,4] else ["sword_regular_a"])
+				clips=feedback.attack_clips(gear,bool(state.attack.heavy))
 				# 前摇结束对应配置的动画接触帧，而非所有武器强制使用同一归一化进度。
 				phase=feedback.attack_phase(state.attack)
 				if feedback.is_outgoing_frozen(int(row.id)):
-					phase=feedback.contact_phase(gear)
+					phase=feedback.contact_phase(gear,bool(state.attack.heavy))
 			elif feedback.reaction(int(row.id))>0:
 				clips=["hit_chest"] # 若模型没有此动作，仍有程序化倾斜反馈
 				phase=1.0-feedback.reaction(int(row.id))
@@ -298,6 +313,8 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			else:
 				art.animate(actor,["run","walk"] if row.mode in [2,5] else ["idle","stand"],true)
 				feedback.apply_reaction(actor,int(row.id))
+	# 拖尾仅使用可见武器挂点的实际世界轨迹，随攻击结束自然消散。
+	weapon_sweep.update_trail(self,actors[0],state.attack,dt,feedback.config,distance<60)
 	previous=player.p
 	while bushes.size()<state.bushes.size(): bushes.append(spawn("bush",state.bushes[bushes.size()].p))
 	for i in bushes.size():

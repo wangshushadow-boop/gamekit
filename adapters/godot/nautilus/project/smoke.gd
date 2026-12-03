@@ -77,6 +77,16 @@ func run() -> void:
 	feedback.advance(1.0)
 	if not check(not feedback.is_frozen(int(target_row.id)) and feedback.camera_offset()==Vector2.ZERO,"顿帧和相机震动恢复"):return
 	feedback.reset()
+	# 检查实际骨骼武器采样与空间扫掠，命中测试不依赖随机野兽站位。
+	var sweep=scene.view.weapon_sweep
+	var blade:PackedVector3Array=sweep.blade_points(scene.view.sweep_actor,3,feedback.config)
+	if not check(blade.size()==2 and blade[0].distance_to(blade[1])>.2,"剑刃真实骨骼挂点"):return
+	if not check(sweep.segment_contact(Vector3(-1,0,0),Vector3(1,0,0),Vector3(0,-1,0),Vector3(0,1,0),.1).size()==2,"扫掠接触"):
+		return
+	if not check(sweep.segment_contact(Vector3(-1,0,0),Vector3(1,0,0),Vector3(0,2,0),Vector3(0,3,0),.1).is_empty(),"扫掠不命中远处目标"):return
+	if not check(sweep.box_contact(Vector3(0,0,-1),Vector3(0,0,1),Vector3(.2,.3,.1))>=0,"盾牌盒碰撞"):return
+	if not check(sweep.box_contact(Vector3(1,0,-1),Vector3(1,0,1),Vector3(.2,.3,.1))<0,"冲撞路径绕过盾牌"):return
+	if not check(scene.bindings.action_for("KeyF")=="heavy_attack","重击默认键位"):return
 	if not check(scene.view.resources.size()==scene.game.snapshot().resources.size(),"资源表现"): return
 	var click:=InputEventMouseButton.new()
 	click.position=Vector2(620,400)
@@ -85,7 +95,7 @@ func run() -> void:
 	root.push_input(click,true)
 	if not check(scene.capture and scene.pending==[3],"首次地表左键触发主手一次"):return
 	scene._physics_process(.02)
-	if not check(scene.game.snapshot().swing>0,"左键实际启动挥击"):return
+	if not check(scene.game.snapshot().attack.stage>0,"左键实际启动攻击或接敌"):return
 	click.pressed=false
 	root.push_input(click,true)
 	click.pressed=true
@@ -102,7 +112,7 @@ func run() -> void:
 	root.push_input(click,true)
 	if not check(not scene.bindings.pressed("secondary_action"),"松开右键释放副手"):return
 	scene.release_input()
-	while scene.game.snapshot().swing>0:scene._physics_process(.02)
+	while scene.game.snapshot().attack.stage>0:scene._physics_process(.02)
 	var starter:Dictionary=scene.game.snapshot()
 	if not check(starter.berries==10 and starter.seeds==10 and starter.wood==20 and starter.stone==20 and starter.benches==2 and starter.cabins==2,"新家园初始物资"):return
 	if not check(scene.game.inventory().items.size()==18,"全套初始物品"):return

@@ -2,6 +2,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/callable.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
@@ -20,6 +21,42 @@ Vector3 vec(nautilus_vec3 p) { return Vector3(p.x,p.y,p.z); }
 class NautilusBridge : public RefCounted {
     GDCLASS(NautilusBridge, RefCounted)
     nautilus_context* ctx = nullptr;
+    Callable sweep_callback,shield_callback;
+    static int32_t shield(void* user,nautilus_vec3 attacker,nautilus_vec3 p,nautilus_vec3 f,double height,nautilus_vec3* point){
+        auto& self=*static_cast<NautilusBridge*>(user);
+        if(!self.shield_callback.is_valid())return -1;
+        const Variant result=self.shield_callback.call(vec(attacker),vec(p),vec(f),height);
+        if(result.get_type()!=Variant::DICTIONARY)return -1;
+        const Dictionary row=result;
+        if(!row.has("hit"))return -1;
+        if(!bool(row["hit"]))return 0;
+        if(!row.has("point"))return -1;
+        const Vector3 contact=row["point"];*point={contact.x,contact.y,contact.z};return 1;
+    }
+    // 只转换数据并同步调用 Godot 几何提供者，绝不在 bridge 计算伤害。
+    static int32_t sweep(void* user,const nautilus_sweep_request* q,const nautilus_sweep_candidate* candidates,uint32_t count,nautilus_sweep_contact* out){
+        auto& self=*static_cast<NautilusBridge*>(user);
+        if(!self.sweep_callback.is_valid())return -1;
+        Dictionary request;request["p"]=vec(q->p);request["f"]=vec(q->f);request["height_m"]=q->height_m;
+        request["previous_s"]=q->previous_s;request["elapsed_s"]=q->elapsed_s;request["duration_s"]=q->duration_s;
+        request["windup_s"]=q->windup_s;request["active_s"]=q->active_s;request["gear"]=q->gear;request["heavy"]=bool(q->heavy);
+        Array rows;
+        for(uint32_t i=0;i<count;++i){
+            Dictionary row;row["p"]=vec(candidates[i].p);row["kind"]=candidates[i].kind;row["id"]=int64_t(candidates[i].id);rows.append(row);
+        }
+        const Variant result=self.sweep_callback.call(request,rows);
+        if(result.get_type()!=Variant::ARRAY)return -1;
+        const Array hits=result;
+        for(int64_t i=0;i<hits.size();++i){
+            const Variant item=hits[i];if(item.get_type()!=Variant::DICTIONARY)return -1;
+            const Dictionary row=item;
+            if(!row.has("index")||!row.has("point"))return -1;
+            const int64_t index=row["index"];if(index<0||index>=count)return -1;
+            const Vector3 point=row["point"];
+            out[index]={{point.x,point.y,point.z},1};
+        }
+        return 0;
+    }
 protected:
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
@@ -35,6 +72,8 @@ protected:
         ClassDB::bind_method(D_METHOD("motion_smoke"), &NautilusBridge::motion_smoke);
         ClassDB::bind_method(D_METHOD("snapshot"), &NautilusBridge::snapshot);
         ClassDB::bind_method(D_METHOD("read_impacts"), &NautilusBridge::read_impacts);
+        ClassDB::bind_method(D_METHOD("set_weapon_sweep","callback"), &NautilusBridge::set_weapon_sweep);
+        ClassDB::bind_method(D_METHOD("set_shield_query","callback"), &NautilusBridge::set_shield_query);
         ClassDB::bind_method(D_METHOD("terrain"), &NautilusBridge::terrain);
         ClassDB::bind_method(D_METHOD("scenery"), &NautilusBridge::scenery);
         ClassDB::bind_method(D_METHOD("inventory"), &NautilusBridge::inventory);
@@ -69,6 +108,16 @@ public:
         return result==NAUTILUS_OK?int(steps):-result;
     }
     int pause_input() { return nautilus_pause(ctx); }
+    int set_shield_query(const Callable& callback){
+        if(!callback.is_valid())return NAUTILUS_INVALID_ARGUMENT;
+        shield_callback=callback;
+        return nautilus_set_shield_query(ctx,shield,this);
+    }
+    int set_weapon_sweep(const Callable& callback){
+        if(!callback.is_valid())return NAUTILUS_INVALID_ARGUMENT;
+        sweep_callback=callback;
+        return nautilus_set_weapon_sweep(ctx,sweep,this);
+    }
     // 验证实际引擎几何提供者，不修改游戏状态。
     bool spatial_smoke() const {
         const double shape[]={0,0,0,1};
@@ -94,7 +143,7 @@ public:
             const auto& e=rows[i];Dictionary d;
             d["event_id"]=int64_t(e.event_id);d["tick"]=int64_t(e.tick);
             d["attacker_id"]=int64_t(e.attacker_id);d["target_id"]=int64_t(e.target_id);
-            d["p"]=vec(e.p);d["direction"]=vec(e.direction);d["damage"]=e.damage;
+            d["p"]=vec(e.p);d["direction"]=vec(e.direction);d["contact_world"]=vec(e.contact_world);d["damage"]=e.damage;
             d["flags"]=e.flags;d["attacker_kind"]=e.attacker_kind;d["target_kind"]=e.target_kind;d["gear"]=e.gear;
             out.append(d);
         }
@@ -113,6 +162,7 @@ public:
         Dictionary action;
         action["stage"]=attack.stage;action["elapsed_s"]=attack.elapsed_s;action["duration_s"]=attack.duration_s;
         action["windup_s"]=attack.windup_s;action["active_s"]=attack.active_s;action["gear"]=attack.gear;
+        action["heavy"]=bool(attack.heavy);action["counter"]=bool(attack.counter);
         d["attack"]=action;
         d["equipment_mask"]=s.equipment_mask;d["swing"]=s.swing; d["swing_duration"]=s.swing_duration; d["dodge_phase"]=s.dodge_phase; d["stance"]=s.stance; d["message"]=s.message;
         d["planet_id"]=int64_t(u.current_planet_id); d["home_id"]=int64_t(u.home_planet_id);

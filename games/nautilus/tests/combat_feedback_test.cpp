@@ -9,6 +9,13 @@ using namespace nautilus;
 // 隔离战斗时序与障碍物分布：本测试让几何查询全部通行；碰撞由原有独立测试覆盖。
 static int32_t clear_query(void*,const double*,const double*,uint32_t,double,double,int32_t){return 0;}
 
+// 模拟引擎：对指定目标每次都报告接触，验证业务不会重复扣血；也能故意不返回接触。
+struct SweepProbe{uint64_t id;unsigned calls=0;bool contact=false;};
+static int32_t sweep_probe(void* user,const nautilus_sweep_request*,const nautilus_sweep_candidate* rows,uint32_t n,nautilus_sweep_contact* out){
+    auto& probe=*static_cast<SweepProbe*>(user);++probe.calls;
+    for(uint32_t i=0;i<n;++i)if(rows[i].id==probe.id&&probe.contact)out[i]={{0,256,0},1};
+    return 0;
+}
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
@@ -67,5 +74,28 @@ int main(int argc,char** argv){
         }
     }
     CHECK(killed);
+    // 已注册扫掠时，即使目标在数值范围内也不得隔空扣血。
+    Game swept(root,42);CHECK(swept.restore_split(player,swept.capture_planet(0)));
+    swept.set_spatial_query({clear_query,nullptr});SweepProbe probe{swept.snapshot().actors[2].id};
+    swept.set_weapon_sweep(sweep_probe,&probe);
+    CHECK(swept.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,probe.id)==0);
+    for(int i=0;i<50&&(!i||swept.attack_state().stage!=NAUTILUS_ATTACK_IDLE);++i)swept.update(20);
+    CHECK(probe.calls>0&&swept.snapshot().actors[2].hp==target.hp);
+    probe.contact=true;probe.calls=0;
+    CHECK(swept.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,probe.id)==0);
+    for(int i=0;i<50&&(!i||swept.attack_state().stage!=NAUTILUS_ATTACK_IDLE);++i)swept.update(20);
+    CHECK(probe.calls>0&&swept.snapshot().actors[2].hp==target.hp-5);
+    unsigned contacts=0;
+    for(uint32_t i=0,n=swept.read_impacts(events);i<n;++i)
+        if(events[i].attacker_id==swept.snapshot().actors[0].id){++contacts;CHECK(events[i].flags&NAUTILUS_IMPACT_CONTACT);}
+    CHECK(contacts==1);
+    // 重击需要剑/斧；使用真实装备接口确认体力、时序及重击标志。
+    Game heavy(root,42);heavy.grant_starter_items();
+    const auto pack=heavy.player_inventory();
+    for(const auto& item:pack.items)if(std::string_view(item.definition_id)=="nautilus_sword")CHECK(heavy.equip_item(item.id)==0);
+    const auto stamina=heavy.player_attributes().stamina;
+    CHECK(heavy.submit_input(0,0,0,NAUTILUS_HEAVY_ATTACK)==0);heavy.update(20);
+    CHECK(heavy.attack_state().heavy==1&&heavy.attack_state().windup_s>config.sword_windup_s);
+    CHECK(heavy.player_attributes().stamina<stamina);
     return 0;
 }

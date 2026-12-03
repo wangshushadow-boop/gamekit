@@ -181,6 +181,9 @@ func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
 				socket.add_child(group)
 				if anchor_name=="off_hand":
 					group.scale=Vector3.ONE/model.scale.y
+					if int(row.gear)==5:
+						holder.set_meta("shield_bone",index)
+						holder.set_meta("shield_mount",group)
 				else:
 					group.transform=(skeleton_to_holder*skeleton.get_bone_global_pose(index)).affine_inverse()
 			else:
@@ -199,6 +202,10 @@ func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
 			node.rotation.z=part.rotation_z_rad
 			if int(row.gear)==0 and node.position!=Vector3.ZERO:holder.set_meta("axe_head",mat)
 		pieces.append([int(row.gear),group])
+	# 武器碰撞与拖尾共用真实手部骨骼和装备局部变换；无需复制模型尺寸。
+	holder.set_meta("weapon_skeleton",skeleton)
+	holder.set_meta("weapon_bone",slot)
+	holder.set_meta("weapon_mount",tool)
 	holder.set_meta("gear_parts",pieces)
 	set_equipment(holder,1)
 

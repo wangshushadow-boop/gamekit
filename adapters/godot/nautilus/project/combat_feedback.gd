@@ -21,7 +21,7 @@ func _ready()->void:
 		push_error("战斗表现配置缺失或格式非法")
 		return
 	config=data
-	for key in ["tool_contact_phase","sword_contact_phase","bow_contact_phase"]:
+	for key in ["tool_contact_phase","sword_contact_phase","bow_contact_phase","heavy_contact_phase"]:
 		if not config.has(key) or float(config[key])<=0 or float(config[key])>=1:
 			push_error("非法动画接触点："+key);config.clear();return
 	for key in ["hit_stop_s","block_stop_s","heavy_stop_s","reaction_s","reaction_angle_rad","death_fall_s","camera_shake_s","camera_shake_m","camera_shake_hz","effect_range_m","max_effects_per_update","particle_count","particle_lifetime_s","particle_speed_mps"]:
@@ -76,7 +76,7 @@ func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float)->void:
 		var near:bool=player_p.angle_to(Vector3(event.p))*radius<=float(config.effect_range_m)
 		if not near and not player_hit:continue
 		var blocked:bool=(flags&1)!=0
-		var heavy:bool=(flags&6)!=0
+		var heavy:bool=(flags&86)!=0 # 暴击、致命、重击或反击
 		var target:int=event.target_id
 		var attacker:int=event.attacker_id
 		var stop:float=float(config.block_stop_s if blocked else (config.heavy_stop_s if heavy else config.hit_stop_s))
@@ -93,7 +93,9 @@ func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float)->void:
 		if near and effects<int(config.max_effects_per_update):
 			# 单位径向转为地形表面世界坐标；动物身体中部为估计接触点。
 			var h:float=.35 if int(event.target_kind)==1 else .85
-			spawn_impact(terrain.surface_position(Vector3(event.p),h),Vector3(event.direction),Vector3(event.p),blocked)
+			var point:Vector3=terrain.surface_position(Vector3(event.p),h)
+			if (flags&32)!=0:point=event.contact_world # 实际刀刃接触点优先
+			spawn_impact(point,Vector3(event.direction),Vector3(event.p),blocked)
 			effects+=1
 
 func is_frozen(id:int)->bool:
@@ -110,13 +112,20 @@ func death_progress(id:int)->float:
 	if not dead.has(id):return 1.0
 	return smoothstep(0.0,float(config.get("death_fall_s",.35)),float(dead[id]))
 
-func contact_phase(gear:int)->float:
+func attack_clips(gear:int,heavy:bool)->Array:
+	if heavy:return ["sword_regular_b"] # 现有第二套挥击动作，重击节奏由业务配置
+	if gear==5:return ["pistol_shoot"]
+	if gear in [1,2,4]:return ["treechopping_loop"]
+	return ["sword_regular_a"]
+
+func contact_phase(gear:int,heavy:bool=false)->float:
+	if heavy:return float(config.get("heavy_contact_phase",.46))
 	if gear==3:return float(config.get("sword_contact_phase",.48))
 	if gear==5:return float(config.get("bow_contact_phase",.35))
 	return float(config.get("tool_contact_phase",.42))
 
 func attack_phase(attack:Dictionary)->float:
-	var contact:float=contact_phase(int(attack.gear))
+	var contact:float=contact_phase(int(attack.gear),bool(attack.get("heavy",false)))
 	var elapsed:float=float(attack.elapsed_s)
 	var windup:float=float(attack.windup_s)
 	var duration:float=float(attack.duration_s)

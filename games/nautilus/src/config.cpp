@@ -1,6 +1,7 @@
 #include "nautilus/nautilus_game.hpp"
 #include <yaml-cpp/yaml.h>
 #include <cmath>
+#include <algorithm>
 #include <fstream>
 #include <stdexcept>
 #include <unordered_set>
@@ -17,7 +18,7 @@ Config load_config(const std::filesystem::path& path) {
         "bag_slots","bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s","bench_wood","cabin_wood","cabin_stone",
         "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","bench_radius_m","cabin_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
         "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","bag_count","dodge_duration_s","dodge_distance_m","dodge_curve",
-        "sword_windup_s","sword_recovery_s","attack_active_s","hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s"};
+        "sword_windup_s","sword_recovery_s","attack_active_s","hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","sword_range_m","axe_range_m","axe_windup_s","axe_recovery_s","axe_damage_scale","axe_impact_scale","bow_windup_s","bow_recovery_s","bow_range_m","bow_damage_scale","bow_impact_scale","heavy_windup_scale","heavy_recovery_scale","heavy_damage_scale","heavy_impact_scale","heavy_stamina","sweep_approach_m","guard_half_angle_deg","guard_stamina","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale"};
     std::unordered_set<std::string> seen;
     for(const auto& e:n){const auto k=e.first.as<std::string>();if(!keys.contains(k)||!seen.insert(k).second)throw std::runtime_error("未知或重复字段: "+k);}
     if(seen.size()!=keys.size())throw std::runtime_error("缺少世界配置字段");
@@ -45,6 +46,38 @@ Config load_config(const std::filesystem::path& path) {
         c.attack_active_s>=c.tool_recovery||c.hit_stun_cooldown_s<c.hit_stun_s||
         c.knockback_s<.02||c.knockback_s>c.hit_stun_s||c.knockback_m>5)
         throw std::runtime_error("战斗反馈配置非法");
+    // P2 独立武器、重击、盾牌与反击参数，配置字段与代码同名。
+    c.sword_range_m=number("sword_range_m");
+    c.axe_range_m=number("axe_range_m");
+    c.axe_windup_s=number("axe_windup_s");
+    c.axe_recovery_s=number("axe_recovery_s");
+    c.axe_damage_scale=number("axe_damage_scale");
+    c.axe_impact_scale=number("axe_impact_scale");
+    c.bow_windup_s=number("bow_windup_s");
+    c.bow_recovery_s=number("bow_recovery_s");
+    c.bow_range_m=number("bow_range_m");
+    c.bow_damage_scale=number("bow_damage_scale");
+    c.bow_impact_scale=number("bow_impact_scale");
+    c.heavy_windup_scale=number("heavy_windup_scale");
+    c.heavy_recovery_scale=number("heavy_recovery_scale");
+    c.heavy_damage_scale=number("heavy_damage_scale");
+    c.heavy_impact_scale=number("heavy_impact_scale");
+    c.heavy_stamina=number("heavy_stamina");
+    c.sweep_approach_m=number("sweep_approach_m");
+    c.guard_half_angle_deg=number("guard_half_angle_deg");
+    c.guard_stamina=number("guard_stamina");
+    c.guard_stun_s=number("guard_stun_s");
+    c.stamina_regen_mps=number("stamina_regen_mps");
+    c.counter_window_s=number("counter_window_s");
+    c.counter_damage_scale=number("counter_damage_scale");
+    if(c.sword_range_m<=0||c.axe_range_m<=0||c.bow_range_m<=0||c.sweep_approach_m<=0||
+       c.sweep_approach_m>std::min(c.sword_range_m,c.axe_range_m)||c.sweep_approach_m>1.8||
+       c.axe_windup_s<.02||c.bow_windup_s<.02||c.axe_recovery_s<=c.attack_active_s||c.bow_recovery_s<=c.attack_active_s||
+       c.heavy_windup_scale<1||c.heavy_recovery_scale<1||c.heavy_damage_scale<1||c.heavy_impact_scale<1||
+       c.guard_half_angle_deg>180||c.guard_half_angle_deg<=0||c.counter_damage_scale<1||
+       c.axe_damage_scale<=0||c.bow_damage_scale<=0||c.axe_impact_scale<=0||c.bow_impact_scale<=0||
+       c.knockback_m*std::max({1.,c.axe_impact_scale,c.bow_impact_scale})*c.heavy_impact_scale>5)
+        throw std::runtime_error("P2 武器配置非法");
     const auto curve=n["dodge_curve"];
     if(!curve.IsSequence()||curve.size()<2||c.dodge_duration_s<=0||
         c.dodge_distance_m<=0)throw std::runtime_error("闪避配置非法");

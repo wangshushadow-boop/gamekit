@@ -11,6 +11,10 @@ struct nautilus_context {
     gamekit_surface_motion surface_motion=nullptr;
     gamekit_vertical_motion vertical_motion=nullptr;
     void* motion_user=nullptr;
+    nautilus_weapon_sweep sweep=nullptr;
+    void* sweep_user=nullptr;
+    nautilus_shield_query shield=nullptr;
+    void* shield_user=nullptr;
     nautilus::Game* active() noexcept{return &universe->game();}
     const nautilus::Game* active()const noexcept{return &universe->game();}
 };
@@ -63,6 +67,14 @@ nautilus_error nautilus_set_motion_provider(nautilus_context* c,gamekit_surface_
     c->surface_motion=surface;c->vertical_motion=vertical;c->motion_user=user;
     return NAUTILUS_OK;
 }
+nautilus_error nautilus_set_weapon_sweep(nautilus_context* c,nautilus_weapon_sweep provider,void* user){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    c->sweep=provider;c->sweep_user=user;return NAUTILUS_OK;
+}
+nautilus_error nautilus_set_shield_query(nautilus_context* c,nautilus_shield_query provider,void* user){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    c->shield=provider;c->shield_user=user;return NAUTILUS_OK;
+}
 nautilus_error nautilus_equip_item(nautilus_context* c,uint64_t id,int32_t target_slot){if(!c)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->equip_item(id,target_slot);});}
 nautilus_error nautilus_unequip_slot(nautilus_context* c,uint32_t slot,int32_t bag,uint32_t cell){if(!c)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->unequip_slot(slot,bag,cell);});}
 nautilus_error nautilus_move_item(nautilus_context* c,uint64_t id,uint32_t bag,uint32_t cell){if(!c)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->move_item(id,bag,cell);});}
@@ -83,7 +95,7 @@ nautilus_error nautilus_submit_motion(nautilus_context* c,nautilus_vec3 movement
 }
 nautilus_error nautilus_update(nautilus_context* c,double elapsed_ms,uint32_t* steps){
     if(!c||!steps||!std::isfinite(elapsed_ms)||elapsed_ms<0)return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{c->active()->set_spatial_query(c->spatial);c->active()->set_motion_provider(c->surface_motion,c->vertical_motion,c->motion_user);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
+    return guard([&]{c->active()->set_spatial_query(c->spatial);c->active()->set_motion_provider(c->surface_motion,c->vertical_motion,c->motion_user);c->active()->set_weapon_sweep(c->sweep,c->sweep_user);c->active()->set_shield_query(c->shield,c->shield_user);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
 }
 nautilus_error nautilus_pause(nautilus_context* c){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;

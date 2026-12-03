@@ -1,4 +1,4 @@
-# Godot P1 战斗表现配置；JSON 兼容 YAML，仅在初始化时解析。
+# Godot P2 战斗表现配置；JSON 兼容 YAML，仅在初始化时解析。
 {
   # 工具攻击动画接触点，归一化 0..1；需按模型逐帧调校
   "tool_contact_phase": 0.42,
@@ -6,6 +6,35 @@
   "sword_contact_phase": 0.48,
   # 弓/占位射击动画接触点，归一化 0..1
   "bow_contact_phase": 0.35,
+  # 重击动画接触点，归一化 0..1；待逐帧校准
+  "heavy_contact_phase": 0.46,
+  # 每个固定步骨骼采样间隔数；越高越不易漏检，正整数 1..8
+  "sweep_substeps": 4,
+  # 刀刃扫掠半径，米；按低模刀刃厚度与采样误差调校
+  "blade_radius_m": 0.09,
+  # 刀刃根/尖或刃口两端，武器挂点局部米制坐标，与 gear_visual.yaml 一致
+  "sword_blade": [[0,0.17,0],[0,0.91,0]],
+  "axe_blade": [[0.25,0.36,0],[0.25,0.60,0]],
+  "tool_blade": [[0.19,0.13,0],[0.19,0.28,0]],
+  # 盾牌防御固定动画采样进度，0..1
+  "shield_guard_phase": 0.35,
+  # 盾牌局部盒半尺寸，米，对应装备模型
+  "shield_half_extents_m": [0.235,0.29,0.075],
+  # 壳角兽冲撞路径代理半径、接触高度，米
+  "charge_proxy_radius_m": 0.22,
+  "charge_contact_height_m": 0.85,
+  # 玩家防御时身体接触高度，米
+  "guard_body_height_m": 0.95,
+  # 兔子碰撞胶囊半径/高度，米
+  "rabbit_hurt_radius_m": 0.28,
+  "rabbit_hurt_height_m": 0.65,
+  # 壳角兽碰撞胶囊半径/高度，米
+  "beast_hurt_radius_m": 0.48,
+  "beast_hurt_height_m": 1.65,
+  # 武器拖尾保留时间，秒
+  "trail_lifetime_s": 0.14,
+  # 武器拖尾最多采样点数，正整数
+  "trail_max_samples": 12,
   # 普通命中局部表现顿帧，秒；不暂停 C++ 逻辑
   "hit_stop_s": 0.05,
   # 格挡顿帧，秒

@@ -4,7 +4,8 @@ const WorldView=preload("res://world_view.gd")
 const HUD=preload("res://hud.gd")
 const InputBindings=preload("res://input/bindings.gd")
 const CursorStyle=preload("res://ui/cursor.gd")
-const COMMANDS={"interact":1,"plant":2,"jump":4,"primary_action":3}
+# 重击使用独立动作编号，默认 F 键；左键继续轻击。
+const COMMANDS={"interact":1,"plant":2,"jump":4,"primary_action":3,"heavy_attack":20}
 const MOTION=["walk_forward","walk_back","move_left","move_right","crouch","secondary_action"]
 const DASH_HOLD_MS:=250
 var evade_pressed_at:=-1
@@ -131,7 +132,7 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 		if not repeated:bindings.down(key)
 		return true
 	if COMMANDS.has(action):
-		if not repeated and (action!="primary_action" or view.distance<60):pending.append(COMMANDS[action])
+		if not repeated and (action not in ["primary_action","heavy_attack"] or view.distance<60):pending.append(COMMANDS[action])
 		return true
 	return false
 
@@ -211,7 +212,7 @@ func _physics_process(delta:float)->void:
 		facing=view.lock_facing() if view.lock_target>=0 and not sprint else movement
 	var acted:=not pending.is_empty()
 	for action in pending:
-		var locked_id:int=view.lock_id if action==COMMANDS.primary_action and view.lock_target>=0 else 0
+		var locked_id:int=view.lock_id if action in [COMMANDS.primary_action,COMMANDS.heavy_attack] and view.lock_target>=0 else 0
 		var result:int=game.submit_motion(evade_direction if action==18 else movement,facing,flags,action,locked_id)
 		if result!=0:hud.notice("操作失败：%d"%result)
 	pending.clear()
@@ -239,6 +240,9 @@ func refresh(force:bool,dt:float=.02)->void:
 	if force or active_planet!=state.planet_id:
 		var planets:Array=game.planets()
 		view.rebuild(state,game.terrain(),game.scenery(),planets)
+		# 隐藏骨骼采样器已就绪；回调只读传入数据，不再访问游戏 API。
+		if game.set_weapon_sweep(view.query_weapon_sweep)!=0 or game.set_shield_query(view.query_shield)!=0:
+			push_error("注册武器扫掠失败");ready_to_play=false;return
 		hud.set_planets(planets)
 		active_planet=state.planet_id
 	# 事件只在本次刷新消费，旅行/读档重建会清理旧星球反馈。
