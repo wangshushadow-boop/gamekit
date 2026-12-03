@@ -10,6 +10,8 @@ catalog.yaml 的 source_path 相对 assets/；模型二进制由用户手动准�
 
 ## 授权来源
 
+森林地表采用 eye-candy.xyz 的 [Forest Floor](https://polyhaven.com/a/forest_floor)；四株蕨类来自 Rico Cilliers 与 Rob Tuytel 的 [Fern 02](https://polyhaven.com/a/fern_02)。两者均为 Poly Haven CC0，使用 1K 文件。完整 glTF、缓冲、纹理及独立透明遮罩按全局 ID 登记在 catalog.yaml。首次准备 Godot 客户端时执行 `python scripts/prepare_assets.py --scene-assets --print-commands`，手动执行输出的下载命令，再用 `--scene-assets --check` 核对原文件。
+
 catalog.yaml 是资源来源清单（并非游戏业务 YAML），记录作者原始授权页面、来源仓库、固定提交、Git blob SHA、原始字节数与表现尺寸。第三方仓库只用于取得有明确 CC0 来源的已转换 GLB，不继承仓库代码的 MIT 等授权。Nature GLB 来源的原始许可记录位于 `public/assets/world/quaternius/licenses/Stylized_Nature_MegaKit_Standard_LICENSE.txt`；showcase 的 `LICENSES.md` 记录对应 CC0 包；KayKit 仓库 LICENSE.txt 为 CC0。Ultimate Monsters 的 Bunny/Armabee 来自 space-ship 的 docs/ASSETS.md 所列 Poly Pizza CC0 转换模型；家具来自 hearth-webmcp 的 public/assets/CREDITS.md，逐项记录原始作者和 CC0。详见 [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。
 COZY FARM 需要合法购买；本次不购买、不下载。Low Poly Farm 禁止独立资产再分发，不进入公开仓库或静态发布包。其余未接入包待真实玩法需要再补。没有使用付费额外版或 Source 专用 shader。
 

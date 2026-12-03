@@ -4,6 +4,58 @@
 {
   "schema_version": 1,
   "checked_on": "2026-12-01",
+  # 场景资源按全局 ID 登记；directory 是根资源库目录，files 列出相对路径、原文件 MD5 与手动下载地址。
+  "scene_assets": {
+    "textures.forest_floor": {
+      "directory": "textures/polyhaven/forest_floor",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/forest_floor",
+      "files": [
+        {
+          "file": "forest_floor.jpg",
+          "md5": "d67f308e4b8be6a65989e8dc76ec40fe",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_floor/forest_floor_diff_1k.jpg"
+        }
+      ]
+    },
+    "vegetation.fern_02": {
+      "directory": "vegetation/polyhaven/fern_02",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/fern_02",
+      "files": [
+        {
+          "file": "fern_02.gltf",
+          "md5": "cf276874d37bfb73c299504a6b355b77",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/fern_02/fern_02_1k.gltf"
+        },
+        {
+          "file": "textures/fern_02_alpha_1k.png",
+          "md5": "1421e5e36946c23a7ddcc907de89025c",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/fern_02/fern_02_alpha_1k.png"
+        },
+        {
+          "file": "textures/fern_02_arm_1k.jpg",
+          "md5": "1bbb2b22951f450720d28e17d93a2987",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/fern_02/fern_02_arm_1k.jpg"
+        },
+        {
+          "file": "textures/fern_02_diff_1k.jpg",
+          "md5": "82c18a6cfd5ae91c37c0e078f591181c",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/fern_02/fern_02_diff_1k.jpg"
+        },
+        {
+          "file": "textures/fern_02_nor_gl_1k.jpg",
+          "md5": "43aed63dff79554f6064627515afd9d7",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/fern_02/fern_02_nor_gl_1k.jpg"
+        },
+        {
+          "file": "fern_02.bin",
+          "md5": "c061e9255f7d36ae9ce0e92ef3e100b2",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/fern_02/fern_02.bin"
+        }
+      ]
+    }
+  },
   "packs": [
     {
       "pack": "01 Stylized Nature MegaKit",

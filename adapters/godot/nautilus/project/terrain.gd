@@ -5,7 +5,7 @@ var width: int
 var rows: int
 var heights: PackedFloat32Array
 
-func rebuild(data: Dictionary, r: float, style: int) -> void:
+func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Array) -> void:
 	radius = r
 	width = data.width
 	rows = data.height
@@ -21,6 +21,7 @@ func rebuild(data: Dictionary, r: float, style: int) -> void:
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	var forest_mask := PackedVector2Array()
 	for y in range(rows):
 		for x in range(width):
 			var theta := PI * y / (rows - 1)
@@ -29,6 +30,13 @@ func rebuild(data: Dictionary, r: float, style: int) -> void:
 			var k := y * width + x
 			vertices.append(p * (radius + heights[k]))
 			colors.append(palette[data.surfaces[k]])
+			if style == 1:
+				# 林地遮罩只在生成网格时计算；水岸、河流和山岩保留原有颜色。
+				var nearest_sq := 64.0
+				if data.surfaces[k] == 0:
+					for site in tree_sites:
+						nearest_sq = minf(nearest_sq, p.distance_squared_to(site) * radius * radius)
+				forest_mask.append(Vector2(1.0 - smoothstep(4.0, 60.0, nearest_sq),0))
 			if y < rows - 1 and x < width - 1:
 				indices.append_array(PackedInt32Array([k,k+width,k+1,k+1,k+width,k+width+1]))
 	# 用实际高差计算坡面法线，经度方向跨接缝取样。
@@ -46,9 +54,18 @@ func rebuild(data: Dictionary, r: float, style: int) -> void:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
+	if style == 1:
+		arrays[Mesh.ARRAY_TEX_UV2] = forest_mask
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh = result
+	if style == 1:
+		var forest := ShaderMaterial.new()
+		forest.shader = preload("res://forest_floor.gdshader")
+		forest.set_shader_parameter("grass",preload("res://ground_texture.tres"))
+		forest.set_shader_parameter("leaves",preload("res://art/forest_floor/forest_floor.jpg"))
+		material_override = forest
+		return
 	var material := StandardMaterial3D.new()
 	# 用米制三平面投影覆盖整个球面；缩远时由 mipmap 滤掉地面细纹。
 	material.albedo_texture = preload("res://ground_texture.tres")
@@ -61,6 +78,50 @@ func rebuild(data: Dictionary, r: float, style: int) -> void:
 	material.vertex_color_is_srgb = true
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material_override = material
+
+func plant_ferns(parent: Node3D, sites: PackedVector3Array, data: Dictionary, seed_value: int) -> void:
+	# glTF 将四株蕨类排成展览网格；取各自网格，在树下单独摆放。
+	var source := preload("res://art/fern/fern_02.gltf").instantiate()
+	var variants := source.find_children("*","MeshInstance3D",true,false)
+	var leaf_material := ShaderMaterial.new()
+	leaf_material.shader = preload("res://fern.gdshader")
+	leaf_material.set_shader_parameter("leaf_color",preload("res://art/fern/textures/fern_02_diff_1k.jpg"))
+	leaf_material.set_shader_parameter("leaf_alpha",preload("res://art/fern/textures/fern_02_alpha_1k.png"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for site in sites:
+		var east := site.cross(Vector3.RIGHT if absf(site.y) > 0.9 else Vector3.UP).normalized()
+		for i in range(3):
+			var offset := east.rotated(site,rng.randf_range(0,TAU)) * rng.randf_range(1.2,3.8)
+			var up := (site * radius + offset).normalized()
+			var x := fposmod(atan2(up.z,up.x),TAU) / TAU * (width-1)
+			var y := acos(clampf(up.y,-1,1)) / PI * (rows-1)
+			if data.surfaces[roundi(y)*width+roundi(x)] != 0: continue
+			var contact = ground_contact(vertices,up,floori(x),floori(y))
+			if contact == null: continue
+			var fern := MeshInstance3D.new()
+			fern.mesh = variants[rng.randi_range(0,variants.size()-1)].mesh
+			fern.material_override = leaf_material
+			fern.visibility_range_end = 32
+			fern.visibility_range_end_margin = 3
+			var forward := east.slide(up).normalized().rotated(up,rng.randf_range(0,TAU))
+			var basis := Basis(forward.cross(up),up,-forward)
+			fern.transform = Transform3D(basis.scaled(Vector3.ONE*rng.randf_range(0.65,1.15)),contact-up*0.015)
+			parent.add_child(fern)
+	source.free()
+
+# 小型植被直接贴合显示三角面，避免粗网格的球面插值使叶根悬空。
+func ground_contact(vertices: PackedVector3Array, up: Vector3, x: int, y: int) -> Variant:
+	for row in range(maxi(0,y-1),mini(rows-1,y+2)):
+		var k := row*width + mini(x,width-2)
+		var a := vertices[k+width]
+		var b := vertices[k+1]
+		var hit = Geometry3D.ray_intersects_triangle(Vector3.ZERO,up,vertices[k],a,b)
+		if hit != null: return hit
+		hit = Geometry3D.ray_intersects_triangle(Vector3.ZERO,up,b,a,vertices[k+width+1])
+		if hit != null: return hit
+	return null
 
 func surface_position(p: Vector3, offset: float = 0.0) -> Vector3:
 	var x := fposmod(atan2(p.z,p.x),TAU) / TAU * (width-1)

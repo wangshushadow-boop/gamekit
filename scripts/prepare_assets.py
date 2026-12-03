@@ -191,6 +191,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--presentation", type=Path, default=PRESENTATION)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--scene-assets", action="store_true", help="同时准备客户端使用的地表贴图与多文件 glTF")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="只检查，不复制文件")
     mode.add_argument("--print-commands", action="store_true", help="只打印缺少资源的手动下载命令")
@@ -198,6 +199,31 @@ def main():
     try:
         models = resolve_models(CATALOG, args.presentation)
         output = args.output.resolve()
+        if args.scene_assets:
+            assets = read_manifest(CATALOG)["scene_assets"]
+            scene_files = []
+            commands = []
+            for role, asset_id in read_manifest(args.presentation)["scene_assets"].items():
+                asset = assets[asset_id]
+                if asset["license"] != "CC0-1.0":
+                    raise ValueError("未授权的场景资源：" + asset_id)
+                for entry in asset["files"]:
+                    src = ASSET_ROOT / asset["directory"] / entry["file"]
+                    dst = output / role / entry["file"]
+                    if not src.resolve().is_relative_to(ASSET_ROOT) or not dst.resolve().is_relative_to(output):
+                        raise ValueError("非法场景资源路径：" + entry["file"])
+                    if not src.is_file() or hashlib.md5(src.read_bytes()).hexdigest() != entry["md5"]:
+                        commands.append("mkdir -p " + shlex.quote(str(src.parent)) + " && " +
+                                        shlex.join(["curl", "-fL", entry["url"], "-o", str(src)]))
+                    scene_files.append((src, dst))
+            if commands:
+                print("# 请手动准备场景资源：\n" + "\n".join(commands))
+                if not args.print_commands:
+                    return 1
+            if not args.print_commands and not args.check:
+                for src, dst in scene_files:
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(src, dst)
         ready, missing = [], []
         for item in source_models(models):
             canonical = ASSET_ROOT / item["source_path"]

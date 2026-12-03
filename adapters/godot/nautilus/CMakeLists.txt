@@ -17,6 +17,12 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     set_property(SOURCE extension/nautilus_bridge.cpp APPEND PROPERTY OBJECT_DEPENDS
         "${GAMEKIT_ROOT}/games/nautilus/include/nautilus/nautilus_api.h")
 endif()
+find_package(yaml-cpp 0.7 CONFIG REQUIRED)
+if(TARGET yaml-cpp::yaml-cpp)
+    target_link_libraries(nautilus_godot PRIVATE yaml-cpp::yaml-cpp)
+else()
+    target_link_libraries(nautilus_godot PRIVATE yaml-cpp)
+endif()
 target_link_libraries(nautilus_godot PRIVATE godot::cpp nautilus_api)
 target_include_directories(nautilus_godot PRIVATE "${GAMEKIT_ROOT}/adapters/godot/common")
 set_target_properties(nautilus_godot PROPERTIES
@@ -38,7 +44,9 @@ add_custom_target(nautilus_godot_project ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/games/nautilus/templates" "${project_dir}/data/templates"
     COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/games/nautilus/world.yaml" "${project_dir}/data/world.yaml"
     COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/modules/combat/templates/example.yaml" "${project_dir}/data/combat.yaml"
-    COMMAND "${Python3_EXECUTABLE}" "${GAMEKIT_ROOT}/scripts/prepare_assets.py" --output "${CMAKE_CURRENT_BINARY_DIR}/source-art"
+    COMMAND "${Python3_EXECUTABLE}" "${GAMEKIT_ROOT}/scripts/prepare_assets.py" --scene-assets --output "${CMAKE_CURRENT_BINARY_DIR}/source-art"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_BINARY_DIR}/source-art/fern" "${project_dir}/art/fern"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_BINARY_DIR}/source-art/forest_floor" "${project_dir}/art/forest_floor"
     COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare_models.cjs" "${GAMEKIT_GODOT_ART_TOOLS}" "${CMAKE_CURRENT_BINARY_DIR}/source-art" "${project_dir}/art"
     DEPENDS nautilus_godot nautilus_api VERBATIM)
 

@@ -16,3 +16,5 @@
 
 # 统一资源库中的手动准备模型（授权、来源和哈希由 catalog.yaml 管理）
 /assets/**/*.glb
+/assets/vegetation/polyhaven/fern_02/
+/assets/textures/polyhaven/forest_floor/

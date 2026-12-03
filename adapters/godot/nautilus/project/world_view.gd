@@ -113,7 +113,15 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	scenery_nodes.clear()
 	scenery_scale=1.0
 	star_nodes.clear()
-	terrain.rebuild(data,state.radius,state.style)
+	var tree_sites := PackedVector3Array()
+	if state.style == 1:
+		for row in scenery:
+			if row.kind in [3,4,5,6]: tree_sites.append(row.p)
+		for row in state.resources:
+			if row.kind == 1: tree_sites.append(row.p)
+	terrain.rebuild(data,state.radius,state.style,tree_sites)
+	if state.style == 1:
+		terrain.plant_ferns(surface,tree_sites,data,state.seed)
 	const roles=["","house","rock","tree","tree_alt","pine","dry_tree","table","chair","ship"]
 	for row in scenery:
 		var prop:=spawn(roles[row.kind],row.p)

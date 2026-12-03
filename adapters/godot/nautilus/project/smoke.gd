@@ -63,6 +63,13 @@ func run() -> void:
 	scene.hud.intro.seed_box.value=42
 	scene.hud.intro.cards[0].pressed.emit()
 	if not check(scene.ready_to_play and scene.view.actors.size()==state.actors.size(),"场景初始化"): return
+	var forest_material = scene.view.terrain.material_override
+	if not check(forest_material is ShaderMaterial and forest_material.get_shader_parameter("leaves") is Texture2D,"森林落叶纹理"):return
+	var fern_meshes := {}
+	for child in scene.view.surface.get_children():
+		if child is MeshInstance3D and child.material_override is ShaderMaterial and child.material_override.shader == preload("res://fern.gdshader"):
+			fern_meshes[child.mesh] = true
+	if not check(fern_meshes.size()==4,"森林四种蕨丛实例"):return
 	# F8 实际打开面板；仅在测试专用目录验证回写。
 	send_key(KEY_F8,true)
 	send_key(KEY_F8,false)
