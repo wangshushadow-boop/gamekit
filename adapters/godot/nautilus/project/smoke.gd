@@ -525,7 +525,7 @@ func run() -> void:
 	if not check(replacement.ready_to_play and replacement.game.snapshot().style==4,"确认后创建冰雪家园"):return
 	var winter = replacement.view.terrain.material_override
 	if not check(winter is ShaderMaterial and winter.shader == preload("res://snow_ground.gdshader"),"冰雪地形材质"):return
-	for slot in ["powder","snow_normal","worn_snow","ice","ice_normal"]:
+	for slot in ["powder","snow_normal","worn_snow","ice","ice_normal","fractures"]:
 		if not check(winter.get_shader_parameter(slot) is Texture2D,"冰雪贴图 "+slot):return
 	var pine_source := preload("res://art/snow_pine/pine.glb").instantiate()
 	var rock_source := preload("res://art/snow_rock/rock.glb").instantiate()

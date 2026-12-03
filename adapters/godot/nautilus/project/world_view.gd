@@ -62,9 +62,7 @@ func _ready() -> void:
 	camera.fov = 49
 	sky.background_mode = Environment.BG_COLOR
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	sky.ambient_light_color = Color("#fff5de")
 	sky.tonemap_mode = Environment.TONE_MAPPER_ACES
-	sun.light_color = Color("#ffe4ab")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 48.0
 	var environment := WorldEnvironment.new()
@@ -150,6 +148,9 @@ func plant_desert_cacti(cacti: Array[Node], data: Dictionary, state: Dictionary)
 		spawn_ground_model(cacti,p,i,rng.randf_range(0.55,1.25))
 
 func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -> void:
+	# 雪原由偏冷的天空光补亮阴影；回到其他星球时恢复暖色日照。
+	sky.ambient_light_color = Color("#e8effc") if state.style == 4 else Color("#fff5de")
+	sun.light_color = Color("#fff1e3") if state.style == 4 else Color("#ffe4ab")
 	lock_target=-1
 	lock_marker.hide()
 	feedback.reset()
@@ -541,7 +542,7 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 		node.scale=Vector3.ONE*diameter
 	var daylight:=(.72 if state.weather!=0 else 1.0)*(.2+.8*maxf(0,sin((state.day-.25)*TAU)))
 	# 环境光只负责补亮背光面，给正午直射下的雪地和人物保留色差。
-	sky.ambient_light_energy = lerpf(0.22, 0.42, daylight)
+	sky.ambient_light_energy = lerpf(0.36, 0.40, daylight) if state.style == 4 else lerpf(0.22, 0.42, daylight)
 	sun.light_energy = lerpf(0.12, 0.72, daylight)
 	sun.position=up*35-front*20-front.cross(up)*15
 	sun.look_at(Vector3.ZERO,up)

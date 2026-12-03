@@ -72,6 +72,7 @@ func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Ar
 		winter.set_shader_parameter("worn_snow",preload("res://art/worn_snow/color.jpg"))
 		winter.set_shader_parameter("ice",preload("res://art/lake_ice/color.ktx2"))
 		winter.set_shader_parameter("ice_normal",preload("res://art/lake_ice/normal.ktx2"))
+		winter.set_shader_parameter("fractures",preload("res://lake_fractures.tres"))
 		winter.set_shader_parameter("home",Vector3.UP*(radius+heights[0]))
 		material_override = winter
 		return
