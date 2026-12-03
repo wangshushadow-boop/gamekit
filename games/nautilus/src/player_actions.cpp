@@ -155,7 +155,7 @@ bool Game::begin_attack_prepare(uint64_t locked_id,bool chain){
     return true;
 }
 void Game::attack_press(uint64_t locked_id){
-    if(attack_input_held_||buffered_dodge()||
+    if(switching()||attack_input_held_||buffered_dodge()||
        !entry_attack(worn_[0],false)||!action_policies_.attack.permits(action_tags()))return;
     attack_input_held_=true;attack_hold_s_=0;attack_press_target_=locked_id;
     // 已提交的挥击不能被下一次按下打断；释放时进入原有单槽连击缓冲。
@@ -250,7 +250,7 @@ double Game::dodge_invulnerability() const noexcept{
     return body_actions_.timeline.id()==NAUTILUS_STEP_EVADE?config_.step_dodge_invulnerable_s:config_.dodge_invulnerable_s;
 }
 bool Game::dodge(uint32_t kind,std::optional<Vec3> direction){
-    if(flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH))return false;
+    if(switching()||(flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH)))return false;
     // 两种闪避共用一个槽。后半段、空中、硬直或已在闪避时，等待当前动作完成。
     if(!action_policies_.evade.permits(action_tags())||!can_cancel_attack(NAUTILUS_CANCEL_DODGE)){
         body_actions_.buffer.offer(Action{kind,0,direction},action_policies_.evade.priority);
@@ -308,6 +308,10 @@ void Game::process_action_requests(double dt){
     }
     while(!actions_.empty()){
         const auto action=actions_.front();actions_.pop_front();
+        if(action.kind>=NAUTILUS_QUICKSLOT_1&&action.kind<=NAUTILUS_QUICKSLOT_4){
+            select_quickslot(action.kind-NAUTILUS_QUICKSLOT_1);
+            continue;
+        }
         switch(action.kind){case NAUTILUS_INTERACT:interact();break;case NAUTILUS_PLANT:plant();break;
             case NAUTILUS_PRIMARY_ACTION:primary_action(action.locked_id);break;
             case NAUTILUS_HEAVY_ATTACK:primary_action(action.locked_id,true);break;

@@ -25,6 +25,10 @@ int main(int argc,char** argv){
         }
     }
     CHECK(target&&public_id);
+    CHECK(u.game().bind_quickslot(3,NAUTILUS_GEAR_TOOL+1)==0);
+    auto bound=Universe::restore(root,u.save());
+    CHECK(bound->game().quickbar().slots[3]==NAUTILUS_GEAR_TOOL+1);
+    CHECK(bound->travel(target,NAUTILUS_VISIT)==0&&bound->game().quickbar().slots[3]==NAUTILUS_GEAR_TOOL+1);
     nautilus_weather_state home{},again{},other{},later{};
     CHECK(u.get_weather(22,home)&&same.get_weather(22,again)&&u.get_weather(target,other));
     CHECK(home.type==again.type&&home.remaining_s==again.remaining_s&&home.temperature_c==again.temperature_c);

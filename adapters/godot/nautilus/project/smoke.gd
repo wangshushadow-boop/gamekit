@@ -331,6 +331,40 @@ func run() -> void:
 	bag.select_bag(2)
 	if not check(bag.items.get_child_count()==30 and bag.items.get_child(17).tooltip_text.contains("木"),"格号真实绘制"):return
 	bag.select_bag(0)
+	# 真实背包拖放协议、数字键、换装中点、技能提示与右键清空。
+	scene.view.distance=scene.view.HOME_DISTANCE
+	scene.view.wanted=scene.view.distance
+	scene.refresh(false)
+	var bar=scene.hud.quickbar
+	if not check(bar.visible and bar.editing and bar.assigned==PackedInt32Array([0,0,0,0]),"自由槽初始为空"):return
+	var bow:Dictionary={}
+	for row in scene.game.inventory().items:
+		if row.definition=="nautilus_bow":bow=row
+	var payload:Dictionary={"id":bow.id,"slot":bow.slot,"bag":bow.bag_index,"cell":bow.slot_index}
+	if not check(bar.can_drop(Vector2.ZERO,payload,2) and not bar.can_drop(Vector2.ZERO,worn,2),"主手拖放筛选"):return
+	bar.drop(Vector2.ZERO,payload,2)
+	bar.drop(Vector2.ZERO,{"quickslot":2,"gear":5},1)
+	if not check(bar.assigned==PackedInt32Array([0,5,0,0]) and scene.game.inventory().items.size()==18,"快捷槽换位不转移物品"):return
+	send_key(KEY_2,true)
+	send_key(KEY_2,false)
+	if not check(scene.pending.is_empty(),"背包中数字键不换装"):return
+	scene.hud.panel.hide()
+	send_key(KEY_2,true)
+	send_key(KEY_2,false)
+	if not check(scene.pending==[25],"数字键选择对应快捷槽"):return
+	for i in 7:scene._physics_process(.02)
+	if not check(scene.game.snapshot().quickbar.held==3 and scene.view.weapon_change.active and scene.view.weapon_change.influence>.85,"收刀时仍握剑且上半身动作生效"):return
+	scene._physics_process(.02)
+	if not check(scene.game.snapshot().quickbar.held==5 and bar.skills.text.contains("射击"),"动作中点更换主手及提示"):return
+	for i in 8:scene._physics_process(.02)
+	if not check(not scene.view.weapon_change.active,"拔出后恢复移动姿势"):return
+	scene.hud.show_tab(0)
+	scene.refresh(false)
+	var clear_event:=InputEventMouseButton.new()
+	clear_event.button_index=MOUSE_BUTTON_RIGHT
+	clear_event.pressed=true
+	bar.slot_input(clear_event,1)
+	if not check(bar.assigned[1]==0 and scene.game.snapshot().quickbar.held==5,"右键清槽保留手中武器"):return
 	var bindings=scene.bindings
 	if not check(bindings.action_for("KeyW")=="walk_forward" and bindings.assign(bindings.current,"inventory",0,"KeyW").is_empty(),"默认与冲突检测"):return
 	if not check(bindings.assign(bindings.current,"inventory",0,"Tab").inventory==["Tab","KeyB"],"同动作备用键互换"):return

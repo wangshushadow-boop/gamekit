@@ -13,6 +13,7 @@ signal action_requested(action:int)
 signal travel_requested(id:int,action:int)
 var intro:=StartMenu.new()
 var bag:=Inventory.new()
+var quickbar:=preload("res://ui/quickbar.gd").new()
 var compact:=PanelContainer.new()
 var portrait_icon:=TextureRect.new()
 var attributes:Array[Label]=[]
@@ -137,6 +138,17 @@ func _ready()->void:
 	settings_button.offset_top=-56
 	settings_button.offset_right=-16
 	settings_button.offset_bottom=-16
+	root.add_child(quickbar)
+	quickbar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	quickbar.alignment=BoxContainer.ALIGNMENT_CENTER
+	quickbar.offset_top=-64
+	quickbar.offset_bottom=-12
+	quickbar.hide()
+	# 给拖放目标留出一行，背包窄窗口下也不会挡住快捷槽。
+	panel.visibility_changed.connect(func():panel.offset_bottom=-82 if panel.visible and tabs.current_tab==0 else -16)
+	tabs.tab_changed.connect(func(index):panel.offset_bottom=-82 if index==0 else -16)
+	feedback.offset_top=-120
+	feedback.offset_bottom=-84
 	root.add_child(settings_overlay)
 	settings_overlay.color=Color(0,0,0,.45)
 	settings_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

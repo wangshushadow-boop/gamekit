@@ -28,6 +28,7 @@ struct Config {
     double radius,sprint_speed,crouch_speed,jump_speed,gravity,charge_height,guard_damage_factor,turn_speed,
         reach,regrow,rest,melee_assist_range_m,windup,charge_speed;
     double beast_alert_range_m,beast_charge_start_m,beast_leash_m,beast_chase_speed_mps;
+    double weapon_switch_s;
     uint32_t bag_slots;
     uint64_t bag_weight_g;
     uint64_t player_gold,merchant_gold;
@@ -91,6 +92,9 @@ public:
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
     void grant_starter_items();
+    nautilus_quickbar quickbar() const;
+    nautilus_error bind_quickslot(uint32_t slot,uint32_t gear);
+    nautilus_error swap_quickslots(uint32_t first,uint32_t second);
     nautilus_error equip_item(uint64_t item_id,int32_t target_slot=-1);
     nautilus_error unequip_slot(uint32_t slot,int32_t bag=-1,uint32_t cell=UINT32_MAX);
     nautilus_error move_item(uint64_t id,uint32_t bag,uint32_t cell);
@@ -160,6 +164,15 @@ private:
     uint32_t equipment_mask() const noexcept;
     uint32_t owned_gear_mask() const;
     bool restore_bags(const PlayerData& player);
+    // 全身时间线负责动作互斥，行走仍独立推进。待切换装备只保留最后一次选择。
+    static constexpr uint32_t switch_action=NAUTILUS_QUICKSLOT_1;
+    std::array<uint32_t,NAUTILUS_QUICKSLOT_COUNT> quickslots_{};
+    uint32_t desired_gear_=0;
+    void select_quickslot(uint32_t index);
+    void start_weapon_switch_if_ready();
+    void update_weapon_switch(double dt);
+    bool switching() const noexcept {return body_actions_.timeline.id()==switch_action;}
+    nautilus_error equip_bag_item(uint64_t item_id,int32_t target_slot);
     static int gear_index(std::string_view definition);
     static constexpr std::array<std::string_view,NAUTILUS_GEAR_COUNT> gear_names={"nautilus_tool","nautilus_steel_tool","nautilus_sword","nautilus_axe","nautilus_bow","nautilus_shield","nautilus_helmet","nautilus_chest","nautilus_leggings","nautilus_boots","nautilus_ring","nautilus_leather_vest"};
     std::array<gamekit::equipment::Slot,NAUTILUS_GEAR_COUNT> gear_slots_{};

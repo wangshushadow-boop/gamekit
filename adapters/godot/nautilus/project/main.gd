@@ -47,6 +47,9 @@ func _ready()->void:
 	hud.bag.move_requested.connect(func(id,bag,cell):change_equipment(game.move_item(id,bag,cell)))
 	hud.bag.rename_requested.connect(func(bag,name_text):change_equipment(game.rename_bag(bag,name_text)))
 	hud.bag.rename_started.connect(release_input)
+	hud.quickbar.inventory=hud.bag
+	hud.quickbar.bind_requested.connect(func(slot,gear):change_equipment(game.bind_quickslot(slot,gear)))
+	hud.quickbar.swap_requested.connect(func(first,second):change_equipment(game.swap_quickslots(first,second)))
 	hud.travel_requested.connect(travel)
 	hud.show_start(FileAccess.file_exists(save_path))
 
@@ -122,6 +125,10 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 			if hud.tabs.current_tab!=0:hud.panel.hide()
 			if action=="overview":view.overview()
 			else:view.wanted=WorldView.HOME_DISTANCE
+		return true
+	if action.begins_with("quickslot_"):
+		if not repeated and not hud.panel.visible and view.distance<60:
+			pending.append(24+int(action.trim_prefix("quickslot_"))-1)
 		return true
 	if not allows_world_input():return false
 	if action=="lock_on":
@@ -304,6 +311,9 @@ func refresh(force:bool,dt:float=.02)->void:
 	# 事件只在本次刷新消费，旅行/读档重建会清理旧星球反馈。
 	view.draw_state(state,dt,game.read_impacts())
 	hud.draw_state(state)
+	hud.quickbar.visible=view.distance<60 and not hud.intro.visible and not hud.settings.visible and (not hud.panel.visible or hud.tabs.current_tab==0)
+	if hud.quickbar.visible:
+		hud.quickbar.render(state.quickbar,int(state.equipment_mask),bindings.current,hud.panel.visible)
 	if hud.panel.visible and hud.tabs.current_tab==0:hud.bag.draw_inventory(game.inventory())
 
 func travel(id:int,action:int)->void:

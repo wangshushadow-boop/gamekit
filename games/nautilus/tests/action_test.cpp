@@ -233,5 +233,51 @@ int main(int argc,char** argv){
         attack(heavy,NAUTILUS_HEAVY_ATTACK);
     }
     CHECK(heavy.player_attributes().stamina>=0&&heavy.player_attributes().stamina<=heavy.player_attributes().max_stamina);
+    Game change(root,42);
+    constexpr auto sword=NAUTILUS_GEAR_SWORD+1,axe=NAUTILUS_GEAR_AXE+1,bow=NAUTILUS_GEAR_BOW+1;
+    CHECK(change.bind_quickslot(0,bow)==NAUTILUS_DENIED);
+    equip_sword(change);
+    CHECK(change.bind_quickslot(1,NAUTILUS_GEAR_SHIELD+1)==NAUTILUS_DENIED);
+    CHECK(change.bind_quickslot(0,axe)==0&&change.bind_quickslot(1,bow)==0);
+    CHECK(change.swap_quickslots(1,3)==0&&change.quickbar().slots[1]==0);
+    attack(change,NAUTILUS_QUICKSLOT_2);
+    CHECK(change.quickbar().phase<0&&change.quickbar().held==sword);
+    attack(change,NAUTILUS_ATTACK_PRESS);
+    attack(change,NAUTILUS_QUICKSLOT_1);
+    attack(change,NAUTILUS_QUICKSLOT_4);
+    CHECK(change.quickbar().pending==bow&&change.quickbar().phase<0);
+    for(int i=0;i<20;++i)step(change);
+    attack(change,NAUTILUS_ATTACK_RELEASE);
+    bool old_heavy=false;
+    for(int i=0;i<120&&change.quickbar().phase<0;++i){
+        old_heavy|=std::string_view(change.attack_state().action_id)=="sword_heavy";
+        CHECK(change.quickbar().held==sword);
+        step(change);
+    }
+    CHECK(old_heavy&&change.quickbar().phase>=0);
+    for(int i=0;i<30&&change.quickbar().phase>=0;++i){
+        CHECK(change.quickbar().held==(change.quickbar().phase<.5?sword:bow));
+        step(change);
+    }
+    CHECK(change.quickbar().held==bow&&change.quickbar().phase<0);
+    attack(change);
+    CHECK(std::string_view(change.attack_state().action_id)=="bow_light");
+
+    Game moving_switch(root,42);equip_sword(moving_switch);
+    CHECK(moving_switch.bind_quickslot(2,bow)==0&&moving_switch.bind_quickslot(0,axe)==0);
+    attack(moving_switch,NAUTILUS_STEP_EVADE);
+    attack(moving_switch,NAUTILUS_QUICKSLOT_3);
+    CHECK(moving_switch.quickbar().pending==bow&&moving_switch.quickbar().phase<0);
+    for(int i=0;i<40&&moving_switch.quickbar().phase<0;++i)step(moving_switch);
+    CHECK(moving_switch.quickbar().phase>=0);
+    const auto before_switch=moving_switch.snapshot().actors[0].p;
+    CHECK(moving_switch.submit_input(1,0,0,NAUTILUS_QUICKSLOT_1)==0);
+    for(int i=0;i<20;++i)step(moving_switch);
+    CHECK(moving_switch.quickbar().held==axe&&angular(before_switch,moving_switch.snapshot().actors[0].p)>.0001);
+    CHECK(moving_switch.bind_quickslot(0,0)==0&&moving_switch.quickbar().held==axe);
+    CHECK(moving_switch.submit_input(0,0,0,NAUTILUS_QUICKSLOT_3)==0);
+    CHECK(moving_switch.submit_input(0,0,0,NAUTILUS_ATTACK_PRESS)==0);
+    step(moving_switch);
+    CHECK(moving_switch.quickbar().phase>0&&moving_switch.attack_state().stage==NAUTILUS_ATTACK_IDLE);
     return 0;
 }

@@ -10,6 +10,8 @@ var combat_debug=CombatDebug.new()
 var weapon_sweep := WeaponSweep.new()
 var feedback := CombatFeedback.new()
 var sweep_actor:Node3D
+const WeaponChange=preload("res://weapon_change.gd")
+var weapon_change:WeaponChange
 var jump_prepare:JumpPreparation
 var movement_visual:Dictionary={}
 var terrain := Terrain.new()
@@ -119,6 +121,13 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	# 准备姿态只安装到可见玩家骨架，绝不影响隐藏武器碰撞骨架。
 	jump_prepare=null
 	var skeleton:Skeleton3D=actors[0].get_meta("weapon_skeleton",null) as Skeleton3D
+	weapon_change=null
+	if skeleton!=null:
+		var motion:=WeaponChange.new()
+		if motion.configure(skeleton,int(actors[0].get_meta("weapon_bone",-1))):
+			skeleton.add_child(motion)
+			weapon_change=motion
+		else:motion.free()
 	var animator:AnimationPlayer=actors[0].get_meta("clips",null) as AnimationPlayer
 	if skeleton!=null and animator!=null and not movement_visual.is_empty():
 		var modifier:JumpPreparation=JumpPreparation.new()
@@ -357,6 +366,7 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 				var charge:float=float(state.attack.get("jump_charge_phase",0.0))
 				var allowed:bool=state.height<=0 and int(state.attack.stage)==0 and int(state.stance) in [0,1] and feedback.reaction(int(row.id))<=0
 				jump_prepare.set_charge(charge if allowed else 0.0,moving,dt,not allowed)
+			if is_instance_valid(weapon_change):weapon_change.set_phase(float(state.quickbar.phase))
 			actor.scale.y=1.0
 			art.set_equipment(actor,int(state.equipment_mask))
 			# 人形受击动作不可用时，程序化轻微倾斜仍然可见。

@@ -129,7 +129,7 @@ void Game::respawn(size_t index){
     a.id=create_actor(a.kind);a.pose=a.nest;a.mode=NAUTILUS_IDLE;a.timer=0;
     a.hit_stun=a.hit_stun_cooldown=a.push_remaining_m=a.push_remaining_s=a.poise_damage=0;
     if(index==0){
-        cancel_attack();body_actions_.reset();height_=vertical_speed_=0;guard_stun_=counter_left_=0;stance_=NAUTILUS_WALK;
+        desired_gear_=0;cancel_attack();body_actions_.reset();height_=vertical_speed_=0;guard_stun_=counter_left_=0;stance_=NAUTILUS_WALK;
         guard_held_=perfect_guard_used_=false;guard_age_=stamina_regen_delay_=0;jump_charge_s_=0;
         const auto recovered=value(inventory_.get_snapshot(recovery));
         for(uint32_t slot=0;slot<old_worn.size();++slot)if(old_worn[slot]){
@@ -172,7 +172,14 @@ uint32_t Game::berries() const{return player_item_count("nautilus_berry");}
 bool Game::add_berry(uint32_t quantity){return add_player("nautilus_berry",quantity)==inv::InventoryError::none;}
 bool Game::take_item(std::string_view definition){
     for(auto bag:bags_)for(const auto& item:value(inventory_.get_snapshot(bag)).items)if(item.definition_id==definition){
-        require(inventory_.remove(bag,item.id,1)==inv::InventoryError::none,"consume item");return true;
+        require(inventory_.remove(bag,item.id,1)==inv::InventoryError::none,"consume item");
+        const int gear=gear_index(definition);
+        if(gear>=0&&!(owned_gear_mask()&(1u<<gear))){
+            const auto removed=static_cast<uint32_t>(gear+1);
+            std::replace(quickslots_.begin(),quickslots_.end(),removed,0u);
+            if(desired_gear_==removed)desired_gear_=0;
+        }
+        return true;
     }
     return false;
 }
@@ -216,8 +223,14 @@ uint32_t Game::owned_gear_mask() const{
     return mask;
 }
 nautilus_error Game::equip_item(uint64_t item_id,int32_t target_slot){
+    if(attack_remaining()>0||dodge_elapsed()>=0||switching())return NAUTILUS_DENIED;
+    const auto result=equip_bag_item(item_id,target_slot);
+    if(result==NAUTILUS_OK)desired_gear_=0;
+    return result;
+}
+nautilus_error Game::equip_bag_item(uint64_t item_id,int32_t target_slot){
     if(target_slot < -1 || target_slot >= NAUTILUS_SLOT_COUNT)return NAUTILUS_INVALID_ARGUMENT;
-    if(!item_id||attack_remaining()>0)return NAUTILUS_DENIED;
+    if(!item_id)return NAUTILUS_DENIED;
     for(auto bag:bags_)for(const auto& row:value(inventory_.get_snapshot(bag)).items)if(row.id==item_id){
         const int gear=gear_index(row.definition_id);
         if(gear<0)return NAUTILUS_INVALID_ARGUMENT;
@@ -233,7 +246,7 @@ nautilus_error Game::equip_item(uint64_t item_id,int32_t target_slot){
 }
 nautilus_error Game::unequip_slot(uint32_t slot,int32_t bag,uint32_t cell){
     if(slot>=worn_.size()||bag < -1||bag>=static_cast<int32_t>(bags_.size())||(bag<0&&cell!=UINT32_MAX))return NAUTILUS_INVALID_ARGUMENT;
-    if(!worn_[slot]||attack_remaining()>0)return NAUTILUS_DENIED;
+    if(!worn_[slot]||attack_remaining()>0||switching()||dodge_elapsed()>=0)return NAUTILUS_DENIED;
     if(bag>=0&&cell!=UINT32_MAX){
         if(cell>=config_.bag_slots)return NAUTILUS_INVALID_ARGUMENT;
         for(const auto& row:value(inventory_.get_snapshot(bags_[bag])).items)if(row.slot_index==cell){
@@ -244,7 +257,7 @@ nautilus_error Game::unequip_slot(uint32_t slot,int32_t bag,uint32_t cell){
     for(size_t i=0;i<bags_.size();++i){
         if(bag>=0&&i!=static_cast<size_t>(bag))continue;
         if(equipment_.unequip_to(actors_[0].id,static_cast<eq::Slot>(slot),bags_[i],cell)==eq::EquipmentError::none){
-            worn_[slot]=0;return NAUTILUS_OK;
+            worn_[slot]=0;desired_gear_=0;return NAUTILUS_OK;
         }
     }
     return NAUTILUS_DENIED;
@@ -265,12 +278,13 @@ bool Game::equip_definition(uint32_t gear){
     if(gear>=gear_names.size())return false;
     if(worn_[static_cast<size_t>(gear_slots_[gear])]==gear+1)return true;
     for(auto bag:bags_)for(const auto& row:value(inventory_.get_snapshot(bag)).items)
-        if(row.definition_id==gear_names[gear])return equip_item(row.id)==NAUTILUS_OK;
+        if(row.definition_id==gear_names[gear])return equip_bag_item(row.id,-1)==NAUTILUS_OK;
     return false;
 }
 void Game::equip_tool(bool steel){
     // 快捷装备命令与背包装备接口一致：攻击中禁止换武器，避免动画与伤害不匹配。
-    if(attack_remaining()>0){say(NAUTILUS_TRADE_REJECTED);return;}
+    if(attack_remaining()>0||switching()||dodge_elapsed()>=0){say(NAUTILUS_TRADE_REJECTED);return;}
+    desired_gear_=0;
     if(!equip_definition(steel?NAUTILUS_GEAR_STEEL:NAUTILUS_GEAR_TOOL))say(NAUTILUS_TRADE_REJECTED);
     else say(NAUTILUS_TOOL_EQUIPPED);
 }
@@ -541,6 +555,7 @@ void Game::step(double dt){
     guard_stun_=std::max(0.,guard_stun_-dt);counter_left_=std::max(0.,counter_left_-dt);
     stamina_regen_delay_=std::max(0.,stamina_regen_delay_-dt);
     process_action_requests(dt);
+    update_weapon_switch(dt);
     refresh_obstacles(); // 动态建筑变化在本固定步生效。
     const auto& c=config_;auto& player=actors_[0];
     if(vertical_speed_||height_){
@@ -675,8 +690,10 @@ void Game::step(double dt){
         attack_debug_.status=NAUTILUS_DEBUG_FINISHED;
         if(melee_target_)attack_debug_.target_distance_m=distance(player.pose.p,actors_[*melee_target_].pose.p);
         last_attack_debug_=attack_debug_;
-        body_actions_.timeline.finish();consume_buffered_attack();
-        if(!body_actions_.timeline.active()&&attack_input_held_&&!buffered_dodge()){
+        body_actions_.timeline.finish();
+        if(desired_gear_)clear_attack_buffer();
+        else consume_buffered_attack();
+        if(!desired_gear_&&!body_actions_.timeline.active()&&attack_input_held_&&!buffered_dodge()){
             if(!begin_attack_prepare(attack_press_target_,true))clear_attack_input();
         }
     }
@@ -799,7 +816,7 @@ void Game::update_animal(size_t index,double dt){
     if(!a.timer){if(a.mode==NAUTILUS_REST)respawn(index);a.mode=NAUTILUS_IDLE;}
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
-    if(walk<-1||walk>1||steer<-1||steer>1||flags>15||(action>NAUTILUS_DODGE_FORWARD&&action!=NAUTILUS_HEAVY_ATTACK&&action!=NAUTILUS_STEP_EVADE&&action!=NAUTILUS_ATTACK_PRESS&&action!=NAUTILUS_ATTACK_RELEASE))return NAUTILUS_INVALID_ARGUMENT;
+    if(walk<-1||walk>1||steer<-1||steer>1||flags>15||(action>NAUTILUS_DODGE_FORWARD&&(action<NAUTILUS_HEAVY_ATTACK||action>NAUTILUS_QUICKSLOT_4)))return NAUTILUS_INVALID_ARGUMENT;
     if(action&&actions_.size()>=64)return NAUTILUS_QUEUE_FULL;
     if(action)actions_.push_back({action,locked_id});
     movement_.reset();
@@ -816,6 +833,7 @@ uint32_t Game::update(double elapsed_ms){
     return steps;
 }
 void Game::pause(){
+    desired_gear_=0;if(switching())body_actions_.timeline.cancel();
     clock_.reset();actions_.clear();body_actions_.buffer.clear();walk_=steer_=0;walk_forward_.reset();movement_.reset();
     if(dodge_elapsed()>=0)body_actions_.timeline.cancel();
     if(preparing_attack())cancel_attack();else clear_attack_input();

@@ -28,7 +28,7 @@ bool Game::restore_inventory_and_wallets(const PlayerData& player,const PlanetPr
 PlayerData Game::capture_player()const{
     const auto p=snapshot();const auto e=shop();
     PlayerData out{player_id_,0,planet_id_,e.gold,p.actors[0].p,p.actors[0].f,p.actors[0].hp,equipment_mask(),collection_mask_};
-    out.bag_names=bag_names_;
+    out.bag_names=bag_names_;out.quickslots=quickslots_;
     for(uint32_t bag=0;bag<bags_.size();++bag){
         const auto state=inventory_.get_snapshot(bags_[bag]);
         if(!state)throw std::runtime_error("capture bag");
@@ -58,6 +58,11 @@ bool Game::restore_split(const PlayerData& player,const PlanetProgress& world){
         if(!valid_unit(b.p)||water_at(b.p)||!std::isfinite(b.ready)||b.ready<0||b.ready>config_.regrow)return false;
     for(auto ready:world.resource_ready)if(!std::isfinite(ready)||ready<0||ready>config_.resource_regrow_s)return false;
     if(!restore_inventory_and_wallets(player,world)||!characters_.apply_health_delta(actors_[0].id,delta))return false;
+    for(size_t i=0;i<player.quickslots.size();++i){
+        const auto gear=player.quickslots[i];
+        if(gear&&std::find(quickslots_.begin(),quickslots_.end(),gear)!=quickslots_.end())return false;
+        if(bind_quickslot(i,gear)!=NAUTILUS_OK)return false;
+    }
     actors_[0].pose={player.p,player.f};friendship_=world.friendship;bushes_=world.bushes;
     if(!restore_buildings(world))return false;
     for(size_t i=0;i<resources_.size();++i)resources_[i].ready=world.resource_ready[i];

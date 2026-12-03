@@ -1,4 +1,4 @@
-set(NAUTILUS_SOURCES src/nautilus_game.cpp src/player_actions.cpp src/player_view.cpp src/collision.cpp src/sphere.cpp src/config.cpp src/simulation_clock.cpp src/save.cpp src/home.cpp src/planet.cpp src/ecology.cpp src/weather.cpp src/universe.cpp src/universe_save.cpp)
+set(NAUTILUS_SOURCES src/nautilus_game.cpp src/player_actions.cpp src/quickslots.cpp src/player_view.cpp src/collision.cpp src/sphere.cpp src/config.cpp src/simulation_clock.cpp src/save.cpp src/home.cpp src/planet.cpp src/ecology.cpp src/weather.cpp src/universe.cpp src/universe_save.cpp)
 if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     # 部分中文 MSVC 环境中 Ninja 读不到 /showIncludes。显式跟踪布局头，
     # 避免同一个 DLL 中的目标文件按不同偏移读取 Game 或 Config。

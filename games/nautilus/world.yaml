@@ -54,6 +54,7 @@ hit_stun_s: 0.22 # 玩家有效攻击造成的非致命动物硬直，秒
 hit_stun_cooldown_s: 0.7 # 同一动物再次被施加硬直的最小间隔，秒；期间仍可扣血
 knockback_m: 0.25 # 普通命中期望击退距离，米；碰撞可以缩短
 knockback_s: 0.12 # 击退分步执行时长，秒；不得大于硬直时长
+weapon_switch_s: 0.30 # 主手收起至拔出总时长，秒，中点更换模型与属性
 windup: 0.85 # 壳角兽冲撞前摇，秒
 charge_speed: 6 # 冲撞速度，米/秒
 beast_alert_range_m: 5 # 壳角兽发现可见玩家的球面距离，米

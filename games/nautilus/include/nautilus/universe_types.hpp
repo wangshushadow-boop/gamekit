@@ -13,6 +13,7 @@ struct PlayerData {
     uint32_t gear_equipped=1,collection_mask=0;
     std::vector<std::string> bag_names;
     std::vector<SavedStack> stacks;
+    std::array<uint32_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
 };
 struct PlanetProgress {
     uint64_t saved_tick=0,friendship=0,merchant_gold=0,next_building_id=1;

@@ -62,6 +62,8 @@ protected:
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
         ClassDB::bind_method(D_METHOD("submit_motion","movement","facing","flags","action","locked_id"), &NautilusBridge::submit_motion);
+        ClassDB::bind_method(D_METHOD("bind_quickslot","slot","gear"), &NautilusBridge::bind_quickslot);
+        ClassDB::bind_method(D_METHOD("swap_quickslots","first","second"), &NautilusBridge::swap_quickslots);
         ClassDB::bind_method(D_METHOD("equip_item","id","target_slot"), &NautilusBridge::equip_item, DEFVAL(-1));
         ClassDB::bind_method(D_METHOD("unequip_slot","slot","bag","cell"), &NautilusBridge::unequip_slot, DEFVAL(-1), DEFVAL(-1));
         ClassDB::bind_method(D_METHOD("move_item","id","bag","cell"), &NautilusBridge::move_item, DEFVAL(-1));
@@ -92,6 +94,8 @@ public:
         if(query_result!=NAUTILUS_OK)return query_result;
         return nautilus_set_motion_provider(ctx,gamekit::godot_adapter::surface_motion,gamekit::godot_adapter::vertical_motion,nullptr);
     }
+    int bind_quickslot(int slot,int gear){return nautilus_bind_quickslot(ctx,slot,gear);}
+    int swap_quickslots(int first,int second){return nautilus_swap_quickslots(ctx,first,second);}
     int equip_item(int64_t id,int target_slot){return id>0?nautilus_equip_item(ctx,uint64_t(id),target_slot):NAUTILUS_INVALID_ARGUMENT;}
     int unequip_slot(int slot,int bag,int cell){return slot>=0&&cell>=-1?nautilus_unequip_slot(ctx,uint32_t(slot),bag,uint32_t(cell)):NAUTILUS_INVALID_ARGUMENT;}
     int move_item(int64_t id,int bag,int cell){return id>0&&bag>=0&&cell>=-1?nautilus_move_item(ctx,uint64_t(id),uint32_t(bag),uint32_t(cell)):NAUTILUS_INVALID_ARGUMENT;}
@@ -157,6 +161,11 @@ public:
            nautilus_get_shop(ctx,&shop)) return {};
         Dictionary d, attr, market; Array actors,bushes,resources,buildings;
         d["tick"]=int64_t(s.tick); d["universe_tick"]=int64_t(u.tick); d["radius"]=s.radius; d["height"]=s.height;
+        nautilus_quickbar bar{};
+        if(nautilus_get_quickbar(ctx,&bar)!=NAUTILUS_OK)return {};
+        PackedInt32Array slots;for(auto gear:bar.slots)slots.append(gear);
+        Dictionary quick;quick["slots"]=slots;quick["held"]=bar.held;quick["pending"]=bar.pending;
+        quick["phase"]=bar.phase;d["quickbar"]=quick;
         nautilus_attack_state attack{};
         if(nautilus_get_attack_state(ctx,&attack)!=NAUTILUS_OK)return {};
         Dictionary action;

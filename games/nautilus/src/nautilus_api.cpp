@@ -75,6 +75,18 @@ nautilus_error nautilus_set_shield_query(nautilus_context* c,nautilus_shield_que
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
     c->shield=provider;c->shield_user=user;return NAUTILUS_OK;
 }
+nautilus_error nautilus_get_quickbar(const nautilus_context* c,nautilus_quickbar* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{*out=c->active()->quickbar();return NAUTILUS_OK;});
+}
+nautilus_error nautilus_bind_quickslot(nautilus_context* c,uint32_t slot,uint32_t gear){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->active()->bind_quickslot(slot,gear);});
+}
+nautilus_error nautilus_swap_quickslots(nautilus_context* c,uint32_t first,uint32_t second){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->active()->swap_quickslots(first,second);});
+}
 nautilus_error nautilus_equip_item(nautilus_context* c,uint64_t id,int32_t target_slot){if(!c)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->equip_item(id,target_slot);});}
 nautilus_error nautilus_unequip_slot(nautilus_context* c,uint32_t slot,int32_t bag,uint32_t cell){if(!c)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->unequip_slot(slot,bag,cell);});}
 nautilus_error nautilus_move_item(nautilus_context* c,uint64_t id,uint32_t bag,uint32_t cell){if(!c)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{return c->active()->move_item(id,bag,cell);});}

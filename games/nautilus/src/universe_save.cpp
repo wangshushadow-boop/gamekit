@@ -11,10 +11,12 @@ namespace {
 using Node=YAML::Node;
 Node sequence(){return Node(YAML::NodeType::Sequence);}
 void require(bool ok){if(!ok)throw std::runtime_error("宇宙存档数据无效");}
-void keys(const Node& n,std::initializer_list<const char*> names){
-    require(n.IsMap()&&n.size()==names.size());
+void keys(const Node& n,std::initializer_list<const char*> names,const char* optional=nullptr){
+    require(n.IsMap());
     std::unordered_set<std::string> expected(names.begin(),names.end());
+    if(optional&&n[optional])expected.insert(optional);
     for(const auto& row:n)require(expected.erase(row.first.as<std::string>())==1);
+    require(expected.empty());
 }
 uint64_t integer(const Node& n,uint64_t max=UINT64_MAX){
     require(n.IsScalar());
@@ -40,16 +42,21 @@ Node encode_player(const PlayerData& p){
         Node row;row["definition_id"]=item.definition_id;row["quantity"]=item.quantity;
         row["bag_index"]=item.bag_index;row["slot_index"]=item.slot_index;stacks.push_back(row);
     }
+    auto slots=sequence();for(auto gear:p.quickslots)slots.push_back(gear);n["quickslots"]=slots;
     n["stacks"]=stacks;return n;
 }
 PlayerData decode_player(const Node& n){
-    keys(n,{"player_id","home_planet_id","current_planet_id","gold","p","f","hp","gear_equipped","collection_mask","bag_names","stacks"});
+    keys(n,{"player_id","home_planet_id","current_planet_id","gold","p","f","hp","gear_equipped","collection_mask","bag_names","stacks"},"quickslots");
     auto u32=[&](const char* k){return static_cast<uint32_t>(integer(n[k],UINT32_MAX));};
     PlayerData p{integer(n["player_id"]),integer(n["home_planet_id"]),integer(n["current_planet_id"]),integer(n["gold"],9007199254740991ULL),
         vector(n["p"]),vector(n["f"]),number(n["hp"],0,std::numeric_limits<double>::max()),u32("gear_equipped"),u32("collection_mask")};
     require(p.player_id&&p.current_planet_id&&p.hp>0&&valid_pose({p.p,p.f})&&p.gear_equipped<(1u<<NAUTILUS_GEAR_COUNT)&&p.collection_mask<=127);
     const auto names=n["bag_names"];require(names.IsSequence()&&names.size()>0&&names.size()<=INT32_MAX);
     for(const auto& name:names){require(name.IsScalar());p.bag_names.push_back(name.Scalar());require(!p.bag_names.back().empty()&&p.bag_names.back().size()<NAUTILUS_BAG_NAME_BYTES);}
+    if(const auto slots=n["quickslots"]){
+        require(slots.IsSequence()&&slots.size()==p.quickslots.size());
+        for(size_t i=0;i<p.quickslots.size();++i)p.quickslots[i]=static_cast<uint32_t>(integer(slots[i],NAUTILUS_GEAR_COUNT));
+    }
     const auto stacks=n["stacks"];require(stacks.IsSequence());
     for(const auto& row:stacks){
         keys(row,{"definition_id","quantity","bag_index","slot_index"});

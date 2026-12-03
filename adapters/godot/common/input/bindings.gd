@@ -60,6 +60,18 @@ func load_defaults(file:String)->bool:
 	current=defaults.duplicate(true)
 	if FileAccess.file_exists(path):
 		var user:Variant=parse(FileAccess.get_file_as_string(path))
+		# 新动作采用尚未被玩家占用的默认键，保留已有自定义键和主动解绑的动作。
+		if user is Dictionary:
+			var used:Array=[]
+			for keys in user.values():
+				if keys is Array:used.append_array(keys)
+			for action in defaults:
+				if user.has(action):continue
+				user[action]=[]
+				for key in defaults[action]:
+					if key not in used:
+						user[action].append(key)
+						used.append(key)
 		if valid(user):current=user
 		else:warning="个人键位无效，已使用默认值"
 	apply()

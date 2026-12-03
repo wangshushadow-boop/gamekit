@@ -20,7 +20,7 @@ enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3, 
 enum { NAUTILUS_INPUT_SPRINT=1, NAUTILUS_INPUT_CROUCH=2, NAUTILUS_INPUT_SECONDARY=4, NAUTILUS_INPUT_JUMP_HELD=8 }; /* 地面跳跃蓄力；NAUTILUS_JUMP 表示释放并起跳 */
 enum { NAUTILUS_ACTION_NONE=0, NAUTILUS_INTERACT=1, NAUTILUS_PLANT=2, NAUTILUS_PRIMARY_ACTION=3, NAUTILUS_JUMP=4, NAUTILUS_BUY_BERRY=5, NAUTILUS_SELL_BERRY=6, NAUTILUS_BUY_SEED=7, NAUTILUS_BUY_TOOL=8, NAUTILUS_EQUIP_TOOL=9,
        NAUTILUS_GATHER_WOOD=10, NAUTILUS_GATHER_STONE=11, NAUTILUS_CRAFT_BENCH=12, NAUTILUS_CRAFT_CABIN=13,
-       NAUTILUS_PLACE_BENCH=14, NAUTILUS_PLACE_CABIN=15, NAUTILUS_REMOVE_BUILDING=16, NAUTILUS_EQUIP_BASIC_TOOL=17, NAUTILUS_DODGE_FORWARD=18, NAUTILUS_HEAVY_ATTACK=20, NAUTILUS_STEP_EVADE=21, NAUTILUS_ATTACK_PRESS=22, NAUTILUS_ATTACK_RELEASE=23 };
+       NAUTILUS_PLACE_BENCH=14, NAUTILUS_PLACE_CABIN=15, NAUTILUS_REMOVE_BUILDING=16, NAUTILUS_EQUIP_BASIC_TOOL=17, NAUTILUS_DODGE_FORWARD=18, NAUTILUS_HEAVY_ATTACK=20, NAUTILUS_STEP_EVADE=21, NAUTILUS_ATTACK_PRESS=22, NAUTILUS_ATTACK_RELEASE=23, NAUTILUS_QUICKSLOT_1=24, NAUTILUS_QUICKSLOT_2=25, NAUTILUS_QUICKSLOT_3=26, NAUTILUS_QUICKSLOT_4=27 };
 enum { NAUTILUS_WELCOME=0, NAUTILUS_FED=1, NAUTILUS_NO_FRUIT=2, NAUTILUS_BAG_FULL=3,
        NAUTILUS_COLLECTED=4, NAUTILUS_NEED_BERRY=5, NAUTILUS_TOO_CLOSE=6, NAUTILUS_PLANTED=7,
        NAUTILUS_RESPAWN=8, NAUTILUS_ANIMAL_REST=9, NAUTILUS_BLOCKED=10, NAUTILUS_HURT=11,
@@ -173,6 +173,12 @@ NAUTILUS_API nautilus_error nautilus_set_spatial_query(nautilus_context*,gamekit
 NAUTILUS_API nautilus_error nautilus_set_motion_provider(nautilus_context*,gamekit_surface_motion,gamekit_vertical_motion,void* user);
 /* 实例 ID 来自背包快照；装备可来自任意玩家背包。 */
 /* target_slot 为用户拖放的目标槽；-1 为按定义自动选择（非 UI 命令）。 */
+enum { NAUTILUS_QUICKSLOT_COUNT=4 };
+/* 槽位保存装备定义编号 + 1，0 为空。phase 在换装之外为 -1。 */
+typedef struct { uint32_t slots[NAUTILUS_QUICKSLOT_COUNT], held, pending; double phase; } nautilus_quickbar;
+NAUTILUS_API nautilus_error nautilus_bind_quickslot(nautilus_context*,uint32_t slot,uint32_t gear);
+NAUTILUS_API nautilus_error nautilus_swap_quickslots(nautilus_context*,uint32_t first,uint32_t second);
+NAUTILUS_API nautilus_error nautilus_get_quickbar(const nautilus_context*,nautilus_quickbar*);
 NAUTILUS_API nautilus_error nautilus_equip_item(nautilus_context*,uint64_t item_id,int32_t target_slot);
 /* bag=-1 自动选择，cell=UINT32_MAX 自动选择空格。 */
 NAUTILUS_API nautilus_error nautilus_unequip_slot(nautilus_context*,uint32_t slot,int32_t bag,uint32_t cell);
