@@ -373,7 +373,7 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			elif feedback.is_frozen(int(row.id)):
 				feedback.pause_animation(actor)
 			else:
-				art.animate(actor,["run","walk"] if row.mode in [2,5] else ["idle","stand"],true)
+				art.animate(actor,["run","walk"] if row.mode in [2,5,7,8] else ["idle","stand"],true)
 				feedback.apply_reaction(actor,int(row.id))
 	# 拖尾仅使用可见武器挂点的实际世界轨迹，随攻击结束自然消散。
 	weapon_sweep.update_trail(self,actors[0],state.attack,dt,feedback.config,distance<60)

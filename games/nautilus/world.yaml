@@ -56,6 +56,10 @@ knockback_m: 0.25 # 普通命中期望击退距离，米；碰撞可以缩短
 knockback_s: 0.12 # 击退分步执行时长，秒；不得大于硬直时长
 windup: 0.85 # 壳角兽冲撞前摇，秒
 charge_speed: 6 # 冲撞速度，米/秒
+beast_alert_range_m: 5 # 壳角兽发现可见玩家的球面距离，米
+beast_charge_start_m: 2.4 # 开始冲撞前摇的距离，米，须小于警戒距离
+beast_leash_m: 10 # 玩家或追击者超出此离巢距离时脱战，米，须大于警戒距离
+beast_chase_speed_mps: 2.4 # 壳角兽追击和脱战归巢的速度，米/秒
 bag_count: 3 # 玩家独立背包数量，正整数
 bag_slots: 30 # 每个背包格数，正整数
 bag_weight_g: 64000 # 每个背包最大重量，克

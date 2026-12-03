@@ -42,6 +42,67 @@ int main(int argc,char** argv){
             CHECK(current.actors[i].mode==NAUTILUS_IDLE);
         }
     }
+    // 玩家停在警戒圈内且全程不输入。验证同一只壳角兽追近、预警、两次命中。
+    Game hostile(root,42);
+    auto visitor=hostile.capture_player();
+    const auto hunter=hostile.snapshot().actors[2];
+    Pose approach{hunter.p,toward(hunter.p,visitor.p)};
+    advance(approach,(config.beast_alert_range_m+config.beast_charge_start_m)*.5/config.radius);
+    visitor.p=approach.p;visitor.f=approach.f;
+    CHECK(hostile.restore_split(visitor,hostile.capture_planet(0)));
+    // 使用实际场景的参考碰撞与视线查询。
+    hostile.update(20);
+    CHECK(hostile.snapshot().actors[2].mode==NAUTILUS_CHASE);
+    CHECK(angular(hostile.snapshot().actors[2].p,visitor.p)<angular(hunter.p,visitor.p));
+    unsigned charges=0;
+    bool warned=false;
+    for(int i=0;i<350&&charges<2;++i){
+        hostile.update(20);
+        if(hostile.snapshot().actors[2].mode==NAUTILUS_WINDUP)warned=true;
+        for(uint32_t j=0,n=hostile.read_impacts(peaceful_events);j<n;++j){
+            const auto& event=peaceful_events[j];
+            CHECK(event.target_kind==NAUTILUS_PLAYER&&event.attacker_kind==NAUTILUS_BEAST);
+            if(event.attacker_id==hunter.id){
+                CHECK(warned&&event.damage>0);
+                ++charges;warned=false;
+            }
+        }
+    }
+    CHECK(charges==2&&hostile.snapshot().actors[0].hp<visitor.hp);
+
+    // 只遮挡视线，允许角色正常移动。遮挡时不索敌，追击途中失去视线后走回巢穴。
+    bool occluded=true;
+    Game retreat(root,42);
+    CHECK(retreat.restore_split(visitor,retreat.capture_planet(0)));
+    retreat.set_spatial_query({[](void* user,const double*,const double*,uint32_t,double,double margin,int32_t)->int32_t{
+        return *static_cast<bool*>(user)&&margin==0;
+    },&occluded});
+    retreat.update(200);
+    CHECK(retreat.snapshot().actors[2].mode==NAUTILUS_IDLE);
+    occluded=false;
+    for(int i=0;i<2;++i)retreat.update(200);
+    CHECK(retreat.snapshot().actors[2].mode==NAUTILUS_CHASE);
+    occluded=true;
+    retreat.update(20);
+    CHECK(retreat.snapshot().actors[2].mode==NAUTILUS_RETURN);
+    for(int i=0;i<10;++i)retreat.update(200);
+    CHECK(retreat.snapshot().actors[2].mode==NAUTILUS_IDLE);
+    CHECK(angular(retreat.snapshot().actors[2].p,hunter.p)*config.radius<=.3);
+    CHECK(retreat.read_impacts(peaceful_events)==0);
+
+    // 玩家沿离巢方向冲刺，追击者不能越过领地持续索敌。
+    Game leash(root,42);
+    CHECK(leash.restore_split(visitor,leash.capture_planet(0)));
+    leash.set_spatial_query({clear_query,nullptr});
+    leash.update(200);
+    CHECK(leash.snapshot().actors[2].mode==NAUTILUS_CHASE);
+    CHECK(leash.submit_input(1,0,NAUTILUS_INPUT_SPRINT,0)==NAUTILUS_OK);
+    bool disengaged=false;
+    for(int i=0;i<200&&!disengaged;++i){
+        leash.update(20);
+        disengaged=leash.snapshot().actors[2].mode==NAUTILUS_RETURN;
+    }
+    CHECK(disengaged&&angular(leash.snapshot().actors[0].p,hunter.p)*config.radius>config.beast_leash_m);
     Game game(root,42);
     const auto target=game.snapshot().actors[2];
     const auto spawn=game.capture_player();

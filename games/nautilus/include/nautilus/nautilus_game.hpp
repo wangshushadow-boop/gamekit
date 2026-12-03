@@ -27,6 +27,7 @@ struct Config {
     uint32_t schema_version=1;
     double radius,sprint_speed,crouch_speed,jump_speed,gravity,charge_height,guard_damage_factor,turn_speed,
         reach,regrow,rest,melee_assist_range_m,windup,charge_speed;
+    double beast_alert_range_m,beast_charge_start_m,beast_leash_m,beast_chase_speed_mps;
     uint32_t bag_slots;
     uint64_t bag_weight_g;
     uint64_t player_gold,merchant_gold;
@@ -228,6 +229,7 @@ private:
     double approach_range() const noexcept;
     void step(double dt);
     void update_animal(size_t index,double dt);
+    bool update_beast_pursuit(size_t index,double dt);
     Config config_;
     ActionPolicies action_policies_;
     std::vector<AttackDefinition> attack_definitions_; // 初始化后只读，活动定义指针在 Game 生命周期内有效

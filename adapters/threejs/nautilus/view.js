@@ -272,7 +272,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
                     g.tool.rotation.z=guarding?1.15:0;
                 }
             }else{
-                g.animation?.play(a.mode==='charge'?['run','attack']:a.mode==='rest'?['idle']:['walk','idle'],dt);
+                g.animation?.play(a.mode==='charge'?['run','attack']:a.mode==='chase'?['run','walk']:a.mode==='rest'?['idle']:['walk','idle'],dt);
                 g.scale.y=a.mode==='windup'?.68:a.mode==='rest'?.48:1;
                 g.rotateZ(a.mode==='stunned'?Math.sin(time*12)*.18:0);
             }

@@ -399,7 +399,15 @@ bool Game::hit(size_t from,size_t to,const Vec3* contact){
     impacts_.push_back({next_impact_id_++,universe_tick_,a.id,b.id,b.pose.p,direction,impact_point?*impact_point:Vec3{},damage,
         impact_flags,a.kind,b.kind,from==0?attack_gear_:0u});
     if(change.died){
-        if(to==0){respawn(0);say(NAUTILUS_RESPAWN);}
+        if(to==0){
+            respawn(0);
+            for(auto& animal:actors_){
+                if(animal.kind==NAUTILUS_BEAST&&animal.mode!=NAUTILUS_REST&&animal.mode!=NAUTILUS_IDLE){
+                    animal.mode=NAUTILUS_RETURN;animal.timer=0;
+                }
+            }
+            say(NAUTILUS_RESPAWN);
+        }
         else{
             // 死亡位置保留到重生，不再瞬移回巢；死亡不继续执行硬直位移。
             b.hit_stun=b.push_remaining_m=b.push_remaining_s=0;
@@ -410,16 +418,17 @@ bool Game::hit(size_t from,size_t to,const Vec3* contact){
         b.pose.f=scale(toward(b.pose.p,a.pose.p),-1);b.mode=NAUTILUS_FLEE;b.timer=1.2;say(NAUTILUS_RABBIT_FLEE);
     }else if((impact_flags&NAUTILUS_IMPACT_STAGGER)||b.mode==NAUTILUS_IDLE){
         // 硬直冷却内的轻击不会重新开始已在执行的反击前摇或冲撞。
-        prepare(to,from);say(NAUTILUS_BEAST_WINDUP);
+        prepare(to,from);
     }
     return true;
 }
 void Game::prepare(size_t beast,size_t target){
-    // 壳角兽仅对玩家反击，不向其他野生生物进入战斗前摇。
+    // 主动攻击和受击反击共用同一前摇，目标只能是玩家。
     if(beast==0||target!=0||actors_[beast].kind!=NAUTILUS_BEAST)return;
     auto& a=actors_[beast];const auto& b=actors_[target];
     if(distance(a.pose.p,b.pose.p)>.001)a.pose.f=toward(a.pose.p,b.pose.p);
     a.target=target;a.mode=NAUTILUS_WINDUP;a.timer=config_.windup;
+    say(NAUTILUS_BEAST_WINDUP);
 }
 // 统一动作门禁：当前阶段、取消权限、体力与下一段定义只在业务层决策。
 double Game::attack_range() const noexcept{
@@ -672,6 +681,39 @@ void Game::step(double dt){
         }
     }
 }
+bool Game::update_beast_pursuit(size_t index,double dt){
+    auto& beast=actors_[index];
+    const auto& c=config_;
+    if(beast.mode==NAUTILUS_RETURN){
+        const double home_distance=distance(beast.pose.p,beast.nest.p);
+        if(home_distance<=.3){
+            beast.mode=NAUTILUS_IDLE;
+        }else{
+            beast.pose.f=toward(beast.pose.p,beast.nest.p);
+            move_pose(beast.pose,std::min(home_distance,dt*c.beast_chase_speed_mps),true);
+        }
+        return true;
+    }
+    if(beast.mode!=NAUTILUS_IDLE&&beast.mode!=NAUTILUS_CHASE)return false;
+
+    const auto player=actors_[0].pose.p;
+    const double gap=distance(beast.pose.p,player);
+    if(beast.mode==NAUTILUS_IDLE&&gap>c.beast_alert_range_m)return false;
+    if(distance(beast.nest.p,player)>c.beast_leash_m||
+       distance(beast.nest.p,beast.pose.p)>c.beast_leash_m||!visible(beast.pose.p,player)){
+        if(beast.mode==NAUTILUS_IDLE)return false;
+        beast.mode=NAUTILUS_RETURN;
+    }else if(gap<=c.beast_charge_start_m){
+        prepare(index,0);
+    }else{
+        beast.mode=NAUTILUS_CHASE;
+        beast.pose.f=toward(beast.pose.p,player);
+        if(!move_pose(beast.pose,std::min(dt*c.beast_chase_speed_mps,gap),true))
+            beast.mode=NAUTILUS_RETURN;
+    }
+    return true;
+}
+
 void Game::update_animal(size_t index,double dt){
     auto& a=actors_[index];const auto& c=config_;
     a.hit_stun_cooldown=std::max(0.,a.hit_stun_cooldown-dt);
@@ -693,6 +735,7 @@ void Game::update_animal(size_t index,double dt){
         return; // 不推进原 AI 前摇、冲撞或逃跑计时
     }
     a.timer=std::max(0.,a.timer-dt);
+    if(a.kind==NAUTILUS_BEAST&&update_beast_pursuit(index,dt))return;
     if(a.mode==NAUTILUS_IDLE){
         const auto angle_to=[&](Vec3 p){
             return static_cast<float>(distance(a.pose.p,p)<.001?0:angular(a.pose.f,toward(a.pose.p,p))*180/std::numbers::pi);
@@ -735,7 +778,6 @@ void Game::update_animal(size_t index,double dt){
             a.pose.f=toward(a.pose.p,goal);
             move_pose(a.pose,dt*value(characters_.get_snapshot(a.id)).effective_attributes.movement_speed_mps,true);
         }
-        // 野怪不主动选敌，保留觅食、跟随、归巢和受到玩家攻击后的反击。
         return;
     }
     // 防御性校验：任何非玩家目标都不能触发野怪冲撞。
@@ -746,10 +788,13 @@ void Game::update_animal(size_t index,double dt){
     if(a.mode==NAUTILUS_CHARGE){
         if(actors_[a.target].mode!=NAUTILUS_REST&&distance(a.pose.p,actors_[a.target].pose.p)<1.35&&hit(index,a.target)){
             // 完美格挡已经将攻击者设为眩晕，不得被普通收招覆盖。
-            if(a.mode!=NAUTILUS_STUNNED){a.mode=NAUTILUS_RECOVER;a.timer=1;}return;
+            if(a.mode==NAUTILUS_CHARGE){a.mode=NAUTILUS_RECOVER;a.timer=1;}return;
         }
         if(!move_pose(a.pose,dt*c.charge_speed,false)){a.mode=NAUTILUS_STUNNED;a.timer=2;return;}
     }
+    // 冲空也保留收招窗口，收招或眩晕结束后重新检查玩家位置和活动范围。
+    if(a.mode==NAUTILUS_CHARGE&&!a.timer){a.mode=NAUTILUS_RECOVER;a.timer=1;return;}
+    if((a.mode==NAUTILUS_RECOVER||a.mode==NAUTILUS_STUNNED)&&!a.timer){a.mode=NAUTILUS_CHASE;return;}
     if(a.mode==NAUTILUS_FLEE)move_pose(a.pose,dt*3,true);
     if(!a.timer){if(a.mode==NAUTILUS_REST)respawn(index);a.mode=NAUTILUS_IDLE;}
 }
