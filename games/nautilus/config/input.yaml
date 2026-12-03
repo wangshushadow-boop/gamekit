@@ -1,4 +1,4 @@
-# 默认键位：JSON 兼容 YAML，键名为抽象动作；label 为显示名称，keys 为最多两个物理键。
+# 设置网页版各动作的名称和默认键位；keys 最多接受两个物理键。
 {
   "walk_forward": {"label": "前进", "keys": ["KeyW","ArrowUp"]},
   "walk_back": {"label": "后退", "keys": ["KeyS","ArrowDown"]},

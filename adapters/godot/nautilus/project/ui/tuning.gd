@@ -9,6 +9,7 @@ const FEEDBACK="adapters/godot/nautilus/project/combat_feedback.yaml"
 const MOVEMENT="adapters/godot/nautilus/project/movement_visual.yaml"
 const PAGE_SIZE=50
 const Help=preload("res://ui/tuning_help.gd")
+var search:=LineEdit.new()
 var files:=OptionButton.new()
 var fields:=VBoxContainer.new()
 var status:=Label.new()
@@ -20,6 +21,8 @@ var pages:=Label.new()
 var scroll:=ScrollContainer.new()
 var project_root:=""
 var catalog:Dictionary={}
+var file_tips:Dictionary={}
+var matched_rows:Dictionary={}
 var documents:Dictionary={}
 var session_changes:Dictionary={}
 var current:=""
@@ -48,6 +51,10 @@ func _ready()->void:
 	close.text="关闭（F8）"
 	close.pressed.connect(dismiss)
 	bar.add_child(close)
+	search.placeholder_text="搜索文件名、字段名或说明"
+	search.clear_button_enabled=true
+	search.text_changed.connect(filter_files)
+	layout.add_child(search)
 	layout.add_child(files)
 	files.item_selected.connect(select_file)
 	layout.add_child(scroll)
@@ -133,48 +140,90 @@ func open_panel()->void:
 			var paths:Array=catalog[group].keys()
 			paths.sort()
 			for path in paths:
-				files.add_item(path)
 				var source:=FileAccess.open(catalog[group][path],FileAccess.READ)
-				var summary:=str(path).get_file()
+				var summary:=""
 				if source:
 					var header:=source.get_line().strip_edges()
-					if header.begins_with("#"):summary=header.trim_prefix("#").strip_edges()
-				var mode:="支持应用到当前游戏。" if path in [WORLD,ACTIONS,INPUT,BINDINGS,MOVEMENT,FEEDBACK] else "写入后，在相应模板加载或构建时生效。"
-				files.get_popup().set_item_tooltip(files.item_count-1,Help.format_tip(summary,str(group)+" · "+str(path)+"\n"+mode))
-		files.select(0)
-		select_file(0)
+					if header.begins_with("#"):summary=header.trim_prefix("#").get_slice("；",0).strip_edges()
+				file_tips[path]=summary
+		filter_files(search.text)
 	show()
 	move_to_front()
+	search.grab_focus()
 
-func select_file(index:int)->void:
-	current=files.get_item_text(index)
-	files.tooltip_text=files.get_popup().get_item_tooltip(index)
-	if not documents.has(current):
-		var source:String=catalog[group_for(current)][current]
+func document(path:String)->Dictionary:
+	if not documents.has(path):
+		var source:String=catalog[group_for(path)][path]
 		var raw:=FileAccess.get_file_as_string(source).replace("\r\n","\n")
 		var parsed:Dictionary=game_scene.game.inspect_yaml(raw)
 		var rows:Array=parsed.get("rows",[])
 		var lines:=raw.split("\n")
 		for row in rows:
-			row.help=Help.field(row,lines)
+			var explanation:=Help.field(row,lines)
+			row.search_text=str(row.path)+"\n"+explanation
+			row.help=explanation+"字段路径："+str(row.path)+"\n载入值："+str(row.value)
 			row.draft=row.value
-		documents[current]={"raw":raw,"written":raw,"rows":rows,"error":parsed.get("error","")}
-	page=0
+		documents[path]={"raw":raw,"written":raw,"rows":rows,"error":parsed.get("error","")}
+	return documents[path]
+
+func filter_files(text:String,field_index:int=-1)->void:
+	var query:=text.strip_edges()
+	files.clear()
+	matched_rows.clear()
+	var selected:=0
+	for path:String in file_tips:
+		var tip:String=file_tips[path]
+		if not query.is_empty() and path.findn(query)<0 and tip.findn(query)<0:
+			var matches:Array=[]
+			for row in document(path).rows:
+				if str(row.search_text).findn(query)>=0:
+					matches.append(row)
+			if matches.is_empty():continue
+			matched_rows[path]=matches
+		var index:=files.item_count
+		files.add_item(path)
+		files.get_popup().set_item_tooltip(index,tip)
+		if path==current:selected=index
+	files.disabled=files.item_count==0
+	if files.disabled:
+		current=""
+		page=0
+		files.tooltip_text=""
+		status.text="没有匹配的配置。"
+		draw_rows()
+	else:
+		files.select(selected)
+		select_file(selected,field_index)
+
+func select_file(index:int,field_index:int=-1)->void:
+	current=files.get_item_text(index)
+	files.tooltip_text=files.get_popup().get_item_tooltip(index)
+	var doc:=document(current)
+	page=floori(float(maxi(0,field_index))/PAGE_SIZE)
 	status.text="编辑后点击应用或写入。"
 	if not live_file():status.text="此模板在加载或构建时生效；可直接写入仓库。"
-	if documents[current].error!="":status.text=str(documents[current].error)
-	draw_rows()
+	if not search.text.is_empty():status.text+=" 右键字段名可查看完整文件。"
+	if doc.error!="":status.text=str(doc.error)
+	draw_rows(field_index)
 
 func live_file()->bool:
 	return current in [WORLD,ACTIONS,INPUT,BINDINGS,MOVEMENT,FEEDBACK]
 
-func draw_rows()->void:
+func open_field_file(event:InputEvent,row:Dictionary)->void:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:
+		get_viewport().set_input_as_handled()
+		var index:int=documents[current].rows.find(row)
+		search.text=""
+		filter_files("",index)
+
+func draw_rows(field_index:int=-1)->void:
 	for child in fields.get_children():
 		fields.remove_child(child)
 		child.queue_free()
 	scroll.scroll_vertical=0
-	var rows:Array=documents[current].rows
+	var rows:Array=matched_rows.get(current,documents[current].rows) if not current.is_empty() else []
 	var last_parent:=""
+	var target:LineEdit
 	for i in range(page*PAGE_SIZE,mini(rows.size(),(page+1)*PAGE_SIZE)):
 		var row:Dictionary=rows[i]
 		var full:String=row.path
@@ -191,6 +240,8 @@ func draw_rows()->void:
 		var label:=Label.new()
 		label.text=str(row.path).get_slice(".",str(row.path).count("."))
 		label.tooltip_text=row.help
+		if not search.text.is_empty():
+			label.gui_input.connect(open_field_file.bind(row))
 		label.mouse_filter=MOUSE_FILTER_STOP
 		label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.size_flags_horizontal=SIZE_EXPAND_FILL
@@ -201,12 +252,18 @@ func draw_rows()->void:
 		edit.tooltip_text=row.help
 		edit.text_changed.connect(func(value):row.draft=value)
 		line.add_child(edit)
+		if i==field_index:target=edit
 	var count:=maxi(1,ceili(float(rows.size())/PAGE_SIZE))
 	pages.text="%d / %d"%[page+1,count]
 	previous.disabled=page==0
 	following.disabled=page+1>=count
 	apply_button.disabled=not live_file() or rows.is_empty()
 	save_button.disabled=project_root.is_empty() or rows.is_empty()
+	if target:
+		target.grab_focus()
+		# 等容器排版完成后再滚动，确保靠近页尾的字段也可见。
+		await get_tree().process_frame
+		if is_instance_valid(target) and target.has_focus():scroll.ensure_control_visible(target)
 
 func draft()->String:
 	# 偏移基于最初读取的 UTF-8 字节串；依次拼接修改，不重新格式化 YAML。

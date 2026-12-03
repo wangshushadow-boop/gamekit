@@ -1,4 +1,4 @@
-# Godot 运动表现配置，JSON 兼容 YAML；不影响业务位移及跳跃数值。
+# 调整角色蓄力起跳的准备姿态和翻滚动画的转向时机。
 {
   # 现有原地蹲姿动画，用作地面起跳准备姿态
   "jump_prepare_clip": "crouch_idle_loop",

@@ -54,7 +54,7 @@ struct Config {
     double perfect_guard_s=0,perfect_guard_stamina=0,perfect_guard_stun_s=0,perfect_counter_window_s=0;
     double rabbit_poise=0,beast_poise=0,charge_poise_scale=0,poise_recovery_per_s=0;
     std::string starter_main_hand; // 新家园初始主手物品定义 ID，不影响已存档装备
-    double sweep_approach_m=0,guard_half_angle_deg=0,guard_stamina=0,guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
+    double guard_half_angle_deg=0,guard_stamina=0,guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
 };
 Config load_config(const std::filesystem::path& path);
 // 游戏标签与动作意图的映射在组合层定义，模块本身不依赖 Nautilus。
@@ -240,7 +240,6 @@ private:
     void strike();
     void sweep_attack(double previous_s,double elapsed_s);
     double attack_range() const noexcept;
-    double approach_range() const noexcept;
     void step(double dt);
     void update_animal(size_t index,double dt);
     bool update_beast_pursuit(size_t index,double dt);

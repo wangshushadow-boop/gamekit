@@ -2,6 +2,7 @@
 #include <cmath>
 #include <algorithm>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <string_view>
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
@@ -85,6 +86,7 @@ int main(int argc,char** argv){
     Game approach(root,42);equip_sword(approach);
     const auto unobstructed=[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;};
     approach.set_spatial_query({unobstructed,nullptr});
+    approach.set_weapon_sweep([](void*,const nautilus_sweep_request*,const nautilus_sweep_candidate*,uint32_t,nautilus_sweep_contact*)->int32_t{return 0;},nullptr);
     const auto start=approach.snapshot();
     CHECK(approach.submit_input(0,0,0,NAUTILUS_ATTACK_PRESS,start.actors[1].id)==0);step(approach);
     CHECK(approach.attack_state().stage==NAUTILUS_ATTACK_APPROACH);
@@ -93,6 +95,20 @@ int main(int argc,char** argv){
     attack(approach,NAUTILUS_ATTACK_RELEASE);
     for(int i=0;i<100&&approach.attack_state().stage==NAUTILUS_ATTACK_APPROACH;++i)step(approach);
     CHECK(approach.attack_state().stage!=NAUTILUS_ATTACK_APPROACH);
+    const auto stopped=approach.snapshot().actors[0].p;
+    const double initial_gap=angular(start.actors[0].p,start.actors[1].p)*cfg.radius-cfg.sword_range_m;
+    CHECK(angular(start.actors[0].p,stopped)*cfg.radius<=initial_gap+.011);
+    // 通过 F8 使用的调参接口扩大剑的范围，已在范围内的目标应直接进入出招准备。
+    std::ifstream world(root/"world.yaml");
+    std::string tuned,line;
+    while(std::getline(world,line))tuned+=(line.starts_with("sword_range_m:")?"sword_range_m: 5":line)+"\n";
+    approach.pause();
+    approach.apply_tuning(false,tuned.c_str(),false);
+    CHECK(approach.submit_input(0,0,0,NAUTILUS_ATTACK_PRESS,start.actors[1].id)==0);
+    step(approach);
+    const auto ready=approach.attack_state();
+    CHECK(ready.stage==NAUTILUS_ATTACK_PREPARE&&ready.debug.target_id==start.actors[1].id);
+    CHECK(ready.debug.attack_range_m==5&&angular(stopped,approach.snapshot().actors[0].p)*cfg.radius<.001);
     Game combo(root,42);equip_sword(combo);
     const auto initial_stamina=combo.player_attributes().stamina;
     attack(combo);

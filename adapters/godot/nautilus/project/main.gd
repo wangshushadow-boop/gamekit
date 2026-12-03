@@ -8,7 +8,7 @@ const Gestures=preload("res://input_gestures.gd")
 # 键位只产生输入意图；长短按、双击识别不进入 C++ 业务。
 const COMMANDS={"interact":1,"plant":2}
 const DIRECTIONS=["walk_forward","walk_back","move_left","move_right"]
-const MOTION=["crouch","secondary_action"]
+const MOTION=["sprint","crouch","secondary_action"]
 var tuning=preload("res://ui/tuning.gd").new()
 var restore_capture:=false
 var gestures=Gestures.new()
@@ -148,10 +148,9 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 			var was_held:bool=bindings.pressed(action)
 			bindings.down(key)
 			if not was_held:
-				var double_tap:bool=gestures.direction_pressed(action,Time.get_ticks_msec())
-				if double_tap and view.distance<60 and not bindings.pressed("dodge") and action!="walk_forward":
+				if action!="walk_forward" and gestures.direction_pressed(action,Time.get_ticks_msec()) and view.distance<60 and not bindings.pressed("dodge"):
 					queue_evade(21,direction_for(action))
-				# Shift 先于方向键、且尚未提交固定步时，补全本次翻滚方向。
+				# 翻滚键先于方向键、且尚未提交固定步时，补全本次翻滚方向。
 				if bindings.pressed("dodge") and 18 in pending and evade_direction==Vector3.ZERO:
 					evade_direction=movement_direction()
 		return true
@@ -190,7 +189,6 @@ func queue_evade(action:int,direction:Vector3)->void:
 func release_key(key:String)->void:
 	var action:String=bindings.held.get(key,"")
 	bindings.up(key)
-	if action in DIRECTIONS and not bindings.pressed(action):gestures.direction_released(action)
 	if action=="jump" and not bindings.pressed("jump") and ready_to_play and allows_world_input() and view.distance<60:
 		if not 4 in pending:pending.append(4)
 	if key==gestures.attack_key:
@@ -288,8 +286,7 @@ func _physics_process(delta:float)->void:
 	var flags:=0
 	if get_window().has_focus() and allows_world_input():
 		movement=movement_direction()
-		# gestures 为动态脚本实例，显式声明布尔类型，避免 GDScript 无法推断。
-		var sprint:bool=gestures.sprinting and bindings.pressed("walk_forward") and not bindings.pressed("walk_back") and movement!=Vector3.ZERO
+		var sprint:bool=bindings.pressed("sprint") and movement!=Vector3.ZERO
 		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2) | (int(bindings.pressed("jump"))<<3)
 		facing=view.lock_facing() if view.lock_target>=0 and not sprint else movement
 	var acted:=not pending.is_empty()

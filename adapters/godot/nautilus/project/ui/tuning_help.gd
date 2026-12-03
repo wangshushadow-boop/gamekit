@@ -90,4 +90,4 @@ static func field(row:Dictionary,lines:PackedStringArray)->String:
 	if row.key=="required_tags":details+="列表里的标签必须全部满足才能开始该动作。\n"
 	if row.key=="blocked_tags":details+="只要当前状态带有其中一个标签，就会阻止动作启动。\n"
 	if row.key=="priority":details+="多个请求争用动作缓存时，优先级较高的请求优先保留。\n"
-	return format_tip(chunks[0],details+"字段路径："+str(row.path)+"\n载入值："+str(row.value))
+	return format_tip(chunks[0],details)

@@ -451,11 +451,9 @@ double Game::attack_range() const noexcept{
     if(attack_gear_==NAUTILUS_GEAR_BOW+1)return config_.bow_range_m;
     return rule_.range_m;
 }
-double Game::approach_range() const noexcept{
-    return weapon_sweep_?std::min(attack_range(),config_.sweep_approach_m):attack_range();
-}
 void Game::select_melee_target(uint64_t locked_id){
     const auto& pose=actors_[0].pose;
+    const double range=attack_range();
     const auto main=worn_[0];
     const bool tool=main==NAUTILUS_GEAR_TOOL+1||main==NAUTILUS_GEAR_STEEL+1||main==NAUTILUS_GEAR_AXE+1;
     if(tool&&!locked_id){
@@ -477,7 +475,7 @@ void Game::select_melee_target(uint64_t locked_id){
         if(actor.mode==NAUTILUS_REST||(locked_id&&actor.id!=locked_id))continue;
         const auto d=distance(pose.p,actor.pose.p);
         const double separation=std::hypot(d,height_);
-        const bool in_reach=separation<=approach_range();
+        const bool in_reach=separation<=range;
         // 辅助范围内可以踏步出手，伤害仍由落刀判定。
         if(separation>config_.melee_assist_range_m)continue;
         ++attack_debug_.near_targets;
@@ -498,7 +496,7 @@ void Game::select_melee_target(uint64_t locked_id){
         swing_from_=pose.f;
         swing_toward_=direction;
         // 留少量落刀余量，避免球面距离的舍入误差造成边界挥空。
-        melee_step_m_=!height_&&d>approach_range()?d-approach_range()+0.01:0.;
+        melee_step_m_=!height_&&d>range?d-range+0.01:0.;
     }
 }
 void Game::sweep_attack(double previous_s,double elapsed_s){
@@ -631,7 +629,7 @@ void Game::step(double dt){
     bool approaching=false;
     if(melee_step_m_>0&&melee_target_&&attack_remaining()>0){
         const auto& target=actors_[*melee_target_];
-        const double gap=distance(player.pose.p,target.pose.p)-approach_range();
+        const double gap=distance(player.pose.p,target.pose.p)-attack_range();
         if(preparing_attack())attack_approach_s_+=dt;
         const bool within_budget=!preparing_attack()||attack_approach_s_<=config_.attack_approach_max_s+1e-9;
         if(within_budget&&!walk_&&!height_&&gap>0&&target.mode!=NAUTILUS_REST&&distance(player.pose.p,target.pose.p)<=config_.melee_assist_range_m&&visible(player.pose.p,target.pose.p)){

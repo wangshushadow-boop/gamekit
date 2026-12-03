@@ -1,6 +1,7 @@
 /build/
 /out/
 /.cache/
+*.pyc
 **/node_modules/
 **/dist/
 **/CMakeFiles/

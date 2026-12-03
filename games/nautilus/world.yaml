@@ -1,4 +1,4 @@
-# 星球与生物的数值只在载入时读取。
+# 设置星球大小、生物数量，以及角色移动和战斗的数值。
 schema_version: 1 # 配置格式版本
 radius: 256 # 星球半径，米，大于零
 sprint_speed: 10 # 前进冲刺速度，米/秒，大于行走速度
@@ -23,10 +23,9 @@ attack_prepare_min_s: 0.12 # 接敌结束后的最短公共准备时间，秒
 attack_approach_max_s: 1.2 # 按下攻击后的自动接敌时间上限，秒
 attack_assist_angle_deg: 60 # 未锁定时自动接敌最大半角，度
 attack_charge_damage_max: 2.0 # 满蓄力重击伤害倍率（不含反击等独立修正）
-sword_range_m: 2.0 # 剑最大合法攻击距离，米；实际命中还需接触碰撞体
-axe_range_m: 1.8 # 斧最大合法攻击距离，米
+sword_range_m: 2.0 # 剑的攻击距离，米；自动接敌进入此范围即停步挥击，Godot 命中还需剑刃接触目标
+axe_range_m: 1.8 # 斧的攻击距离，米；自动接敌进入此范围即停步挥击，Godot 命中还需斧刃接触目标
 bow_range_m: 10.0 # 弓最大射程，米；P2 仍为直接命中
-sweep_approach_m: 0.95 # Godot 近战辅助接敌目标距离，米；不是伤害判定距离
 guard_half_angle_deg: 65 # 盾牌防御扇形半角，度
 guard_stamina: 12 # 成功格挡消耗体力点
 guard_stun_s: 0.12 # 格挡后短暂移动及攻击锁定，秒

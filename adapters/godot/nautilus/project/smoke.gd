@@ -16,6 +16,10 @@ func send_key(code:Key,pressed:bool)->void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
+func set_search(box:LineEdit,query:String)->void:
+	box.text=query
+	box.text_changed.emit(query)
+
 func run() -> void:
 	var game = NautilusBridge.new()
 	if not check(game.start(preload("res://main.gd").data_root(),42,1)==0,"初始化失败"): return
@@ -75,9 +79,11 @@ func run() -> void:
 	send_key(KEY_F8,false)
 	var tuning=scene.tuning
 	if not check(tuning.visible and not scene.allows_world_input(),"F8 打开"):return
+	var total_files:int=tuning.files.item_count
 	var idx:int=-1
 	for i in tuning.files.item_count:
-		if not check("详细" in tuning.files.get_popup().get_item_tooltip(i),"文件悬停说明"):return
+		var tip:String=tuning.files.get_popup().get_item_tooltip(i)
+		if not check(not tip.is_empty() and tuning.files.get_item_text(i) not in tip and "写入后" not in tip,"文件悬停只说明用途"):return
 		if tuning.files.get_item_text(i)==tuning.INPUT:idx=i
 	if not check(idx>=0,"输入配置目录"):return
 	tuning.select_file(idx)
@@ -85,6 +91,34 @@ func run() -> void:
 	if not check(lock_field.key=="lock_range_m" and "详细" in lock_field.help,"字段名和说明"):return
 	var original=scene.view.lock_range_m
 	lock_field.draft="27"
+	set_search(tuning.search,"INPUT_BEHAVIOR.yaml")
+	if not check(tuning.files.item_count==1 and tuning.current==tuning.INPUT and tuning.fields.get_child_count()==2,"按文件名搜索显示所有字段"):return
+	set_search(tuning.search,"LOCK_RANGE_M")
+	if not check(tuning.current==tuning.INPUT and tuning.fields.get_child_count()==1 and tuning.fields.get_child(0).get_child(0).text=="lock_range_m","按字段名搜索"):return
+	set_search(tuning.search,"手动锁定目标的最大距离")
+	if not check(tuning.current==tuning.INPUT and tuning.fields.get_child_count()==1,"按字段说明搜索"):return
+	set_search(tuning.search,"starter_main_hand")
+	if not check(tuning.current==tuning.WORLD and tuning.fields.get_child_count()==1,"搜索世界配置末页字段"):return
+	await process_frame
+	await process_frame
+	var field_click:=InputEventMouseButton.new()
+	field_click.button_index=MOUSE_BUTTON_RIGHT
+	field_click.position=tuning.fields.get_child(0).get_child(0).get_global_rect().get_center()
+	field_click.pressed=true
+	root.push_input(field_click,true)
+	field_click.pressed=false
+	root.push_input(field_click,true)
+	await process_frame
+	await process_frame
+	var focused:=root.gui_get_focus_owner()
+	if not check(tuning.search.text.is_empty() and tuning.files.item_count==total_files and tuning.current==tuning.WORLD and tuning.page>0 and tuning.fields.get_child_count()>1,"右键展开原文件并跳转到字段所在页"):return
+	if not check(focused is LineEdit and focused.get_parent().get_child(0).text=="starter_main_hand" and tuning.scroll.get_global_rect().has_point(focused.get_global_rect().get_center()),"跳转字段已定位且可见"):return
+	set_search(tuning.search,"无匹配")
+	if not check(tuning.files.item_count==0 and tuning.fields.get_child_count()==0 and tuning.apply_button.disabled and tuning.save_button.disabled,"无匹配结果"):return
+	set_search(tuning.search,"")
+	if not check(tuning.files.item_count==total_files,"清除搜索恢复目录"):return
+	tuning.select_file(idx)
+	if not check(tuning.documents[tuning.INPUT].rows.back().draft=="27","跨搜索保留文件草稿"):return
 	if not check(scene.view.lock_range_m==original,"草稿不改变当前游戏"):return
 	var source_root:String=tuning.project_root
 	tuning.project_root=ProjectSettings.globalize_path("user://f8-test")
@@ -104,18 +138,22 @@ func run() -> void:
 	send_key(KEY_F8,true)
 	send_key(KEY_F8,false)
 	if not check(not tuning.visible and scene.allows_world_input(),"F8 返回游戏"):return
-	if not check(scene.bindings.action_for("Shift")=="dodge" and scene.bindings.action_for("KeyX")=="" and scene.bindings.action_for("KeyF")=="","取消独立冲刺和重击键"):return
+	if not check(scene.bindings.action_for("Shift")=="sprint" and scene.bindings.action_for("Alt")=="dodge","默认 Shift 快跑、Alt 翻滚"):return
+	if not check(scene.bindings.action_for("KeyX")=="" and scene.bindings.action_for("KeyF")=="","无独立重击键"):return
+	send_key(KEY_W,true)
+	send_key(KEY_W,false)
+	send_key(KEY_W,true)
+	if not check(scene.pending.is_empty() and not scene.bindings.pressed("sprint"),"双击 W 仍然步行"):return
+	send_key(KEY_SHIFT,true)
+	if not check(scene.bindings.pressed("sprint") and scene.pending.is_empty(),"按住 Shift 快跑"):return
+	send_key(KEY_SHIFT,false)
+	if not check(not scene.bindings.pressed("sprint") and scene.bindings.pressed("walk_forward"),"松开 Shift 继续步行"):return
+	send_key(KEY_W,false)
 	# 可注入时间的输入识别器：不依赖真实等待或 CI 帧率。
 	var gesture=preload("res://input_gestures.gd").new()
 	if not check(gesture.load_config("res://input_behavior.yaml"),"输入行为配置"):return
-	if not check(not gesture.direction_pressed("walk_forward",1000),"单击 W 普通走路"):return
-	gesture.direction_released("walk_forward")
-	if not check(gesture.direction_pressed("walk_forward",1150) and gesture.sprinting,"双击 W 冲刺"):return
-	gesture.direction_released("walk_forward")
-	if not check(not gesture.sprinting,"松开 W 停止冲刺"):return
 	for direction in ["move_left","move_right","walk_back"]:
 		if not check(not gesture.direction_pressed(direction,2000),"方向首次点击"):return
-		gesture.direction_released(direction)
 		if not check(gesture.direction_pressed(direction,2190),"方向双击闪身"):return
 	if not check(not gesture.direction_pressed("move_left",3000) and not gesture.direction_pressed("move_left",3300),"双击超时无闪身"):return
 	if not check(gesture.attack_pressed("MouseLeft") and not gesture.attack_pressed("MouseLeft"),"攻击按下只提交一次"):return
@@ -123,9 +161,9 @@ func run() -> void:
 	gesture.attack_pressed("MouseLeft")
 	gesture.cancel_attack()
 	if not check(gesture.attack_released("MouseLeft")==0,"闪避取消蓄力输入"):return
-	scene.dispatch_action("dodge","Shift",false)
+	send_key(KEY_ALT,true)
 	if not check(scene.pending==[18],"翻滚按下立即提交，无需松开"):return
-	scene.release_key("Shift")
+	send_key(KEY_ALT,false)
 	scene.pending.clear()
 	scene.gestures.reset()
 	for pair in [["move_left","KeyA"],["move_right","KeyD"],["walk_back","KeyS"]]:
@@ -511,9 +549,6 @@ func run() -> void:
 		if not check(palm is MeshInstance3D and palm.mesh != null,"海岛木材点棕榈网格"):return
 		palm_count += 1
 	if not check(palm_count > 0,"海岛木材点可见"):return
-	DirAccess.remove_absolute(temp_save)
-	print("Nautilus Godot smoke OK")
-	quit(0)
 	replacement.game = NautilusBridge.new()
 	replacement.new_home(42,3)
 	var dune = replacement.view.terrain.material_override
@@ -523,3 +558,6 @@ func run() -> void:
 		var visible_model = replacement.view.resources[i].get_child(0)
 		if desert_resources[i].kind != 1:
 			if not check(visible_model is MeshInstance3D and visible_model.mesh != null,"沙漠石材点显示砂岩"):return
+	DirAccess.remove_absolute(temp_save)
+	print("Nautilus Godot smoke OK")
+	quit(0)

@@ -3,7 +3,6 @@ extends RefCounted
 var double_tap_window_ms:int=250
 var lock_range_m:=18.0
 var taps:Dictionary={}
-var sprinting:bool=false
 var attack_key:String=""
 
 func load_config(path:String)->bool:
@@ -23,12 +22,8 @@ func direction_pressed(action:String,now_ms:int)->bool:
 	var double_tap:bool=previous>=0 and now_ms>=previous and now_ms-previous<=double_tap_window_ms
 	if double_tap:
 		taps.erase(action) # 第三次按下视为新的一组双击
-		if action=="walk_forward":sprinting=true
 	else:taps[action]=now_ms
 	return double_tap
-
-func direction_released(action:String)->void:
-	if action=="walk_forward":sprinting=false
 
 func attack_pressed(key:String)->bool:
 	if attack_key!="":return false
@@ -45,5 +40,4 @@ func cancel_attack()->void:
 
 func reset()->void:
 	taps.clear()
-	sprinting=false
 	cancel_attack()
