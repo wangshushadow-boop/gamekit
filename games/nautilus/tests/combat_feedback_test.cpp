@@ -20,6 +20,28 @@ int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
     const auto config=load_config(root/"world.yaml");
+    // 白昼且无障碍遮挡时，旧版野怪会相互选敌。玩家不输入，连续模拟 30 秒，
+    // 验证所有动物的 ID、生命值、战斗模式与命中事件均无互斗副作用。
+    Game peaceful(root,42);
+    peaceful.set_spatial_query({clear_query,nullptr});
+    bool daylight=false;
+    for(uint64_t tick=0;tick<180*50;tick+=50){
+        peaceful.set_time(tick);
+        const auto day=peaceful.home_state().day_fraction;
+        if(day>.3&&day<.7&&peaceful.planet_state().weather!=NAUTILUS_STORM){daylight=true;break;}
+    }
+    CHECK(daylight);
+    const auto initial=peaceful.snapshot();
+    std::array<nautilus_impact,256> peaceful_events{};
+    for(int step=0;step<150;++step){
+        CHECK(peaceful.update(200)==10);
+        const auto current=peaceful.snapshot();
+        CHECK(current.actor_count==initial.actor_count&&peaceful.read_impacts(peaceful_events)==0);
+        for(size_t i=0;i<current.actors.size();++i){
+            CHECK(current.actors[i].id==initial.actors[i].id&&current.actors[i].hp==initial.actors[i].hp);
+            CHECK(current.actors[i].mode==NAUTILUS_IDLE);
+        }
+    }
     Game game(root,42);
     const auto target=game.snapshot().actors[2];
     const auto spawn=game.capture_player();

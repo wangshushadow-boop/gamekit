@@ -182,7 +182,7 @@ private:
     gamekit::economy::EconomyManager economy_;
     uint64_t player_wallet_=0,merchant_wallet_=0,merchant_bag_=0,next_request_=1;
     gamekit::combat::Rule rule_{},bow_rule_{};
-    gamekit::ai::Rule forage_rule_{},follow_rule_{},rival_rule_{};
+    gamekit::ai::Rule forage_rule_{},follow_rule_{};
     std::mt19937 rng_;
     std::vector<Actor> actors_=std::vector<Actor>(4);
     std::vector<uint64_t> bags_;

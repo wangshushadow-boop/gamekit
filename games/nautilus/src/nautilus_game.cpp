@@ -62,7 +62,6 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     bow_rule_=value(co::load_template(root/"templates/combat/bow.yaml")).rule;
     forage_rule_=value(ai::load_template(root/"templates/ai/forage.yaml")).rule;
     follow_rule_=value(ai::load_template(root/"templates/ai/follow.yaml")).rule;
-    rival_rule_=value(ai::load_template(root/"templates/ai/rival.yaml")).rule;
     for(uint32_t i=0;i<config_.bag_count;++i){
         bags_.push_back(value(inventory_.create(config_.bag_slots,config_.bag_weight_g)));
         bag_names_.push_back("背包 "+std::to_string(i+1));
@@ -320,6 +319,8 @@ void Game::plant(){
     if(take_item("nautilus_seed")||take_berry()){bushes_.push_back({p,config_.regrow});say(NAUTILUS_PLANTED);}
 }
 bool Game::hit(size_t from,size_t to,const Vec3* contact){
+    // Nautilus 野生生物互为中立：结算入口兜底禁止 NPC 对 NPC 造成伤害。
+    if(from==to||(from!=0&&to!=0))return false;
     auto& a=actors_[from];auto& b=actors_[to];
     const auto source=value(characters_.get_snapshot(a.id)),target=value(characters_.get_snapshot(b.id));
     if(!source.alive||!target.alive)return false;
@@ -360,7 +361,7 @@ bool Game::hit(size_t from,size_t to,const Vec3* contact){
         value(characters_.apply_stamina_delta(b.id,-static_cast<float>(config_.guard_stamina)));
         guard_stun_=config_.guard_stun_s;counter_left_=config_.counter_window_s;
     }
-    // 仅玩家攻击施加动物硬直/击退，不改变 NPC 之间的战斗节奏；格挡、零伤害和死亡不施加。
+    // 玩家有效攻击可以施加动物硬直/击退；格挡、零伤害和死亡不施加。
     if(from==0&&to!=0&&damage>0&&!result.blocked&&!change.died&&b.hit_stun_cooldown<=0){
         b.hit_stun=config_.hit_stun_s*attack_impact_scale_;
         b.hit_stun_cooldown=std::max(config_.hit_stun_cooldown_s,b.hit_stun);
@@ -382,13 +383,15 @@ bool Game::hit(size_t from,size_t to,const Vec3* contact){
     }else if(to==0)say(result.blocked?NAUTILUS_BLOCKED:NAUTILUS_HURT);
     else if(b.kind==NAUTILUS_RABBIT){
         b.pose.f=scale(toward(b.pose.p,a.pose.p),-1);b.mode=NAUTILUS_FLEE;b.timer=1.2;say(NAUTILUS_RABBIT_FLEE);
-    }else if(from!=0||(impact_flags&NAUTILUS_IMPACT_STAGGER)||b.mode==NAUTILUS_IDLE){
+    }else if((impact_flags&NAUTILUS_IMPACT_STAGGER)||b.mode==NAUTILUS_IDLE){
         // 硬直冷却内的轻击不会重新开始已在执行的反击前摇或冲撞。
         prepare(to,from);say(NAUTILUS_BEAST_WINDUP);
     }
     return true;
 }
 void Game::prepare(size_t beast,size_t target){
+    // 壳角兽仅对玩家反击，不向其他野生生物进入战斗前摇。
+    if(beast==0||target!=0||actors_[beast].kind!=NAUTILUS_BEAST)return;
     auto& a=actors_[beast];const auto& b=actors_[target];
     if(distance(a.pose.p,b.pose.p)>.001)a.pose.f=toward(a.pose.p,b.pose.p);
     a.target=target;a.mode=NAUTILUS_WINDUP;a.timer=config_.windup;
@@ -747,22 +750,12 @@ void Game::update_animal(size_t index,double dt){
             a.pose.f=toward(a.pose.p,goal);
             move_pose(a.pose,dt*value(characters_.get_snapshot(a.id)).effective_attributes.movement_speed_mps,true);
         }
-        if(a.kind==NAUTILUS_BEAST&&!night){
-            std::vector<ai::Candidate> candidates(actors_.size());
-            uint32_t count=0;
-            for(size_t i=2;i<actors_.size();++i)if(i!=index&&actors_[i].kind==NAUTILUS_BEAST){
-                const auto& other=actors_[i];const auto dist=distance(a.pose.p,other.pose.p);
-                candidates[count++]={other.id,static_cast<float>(dist),angle_to(other.pose.p),0,0,
-                    other.mode==NAUTILUS_IDLE?(perceive(other.pose.p,rival_rule_.radius_m)|AI_ALIVE|AI_HOSTILE):0u,0};
-            }
-            const auto self=value(characters_.get_snapshot(a.id));
-            ai::Intent intent{};
-            require(ai::decide(rival_rule_,{0,count,self.health/self.effective_attributes.max_health,0,rival_rule_.radius_m,1},
-                std::span<const ai::Candidate>(candidates).first(count),intent)==AI_OK,"AI rival decision");
-            if(intent.action==AI_ATTACK)for(size_t i=2;i<actors_.size();++i)
-                if(i!=index&&actors_[i].id==intent.target_id){prepare(index,i);break;}
-        }
+        // 野怪不主动选敌，保留觅食、跟随、归巢和受到玩家攻击后的反击。
         return;
+    }
+    // 防御性校验：任何非玩家目标都不能触发野怪冲撞。
+    if((a.mode==NAUTILUS_WINDUP||a.mode==NAUTILUS_CHARGE)&&a.target!=0){
+        a.mode=NAUTILUS_IDLE;a.timer=0;return;
     }
     if(a.mode==NAUTILUS_WINDUP&&!a.timer){a.mode=NAUTILUS_CHARGE;a.timer=.8;}
     if(a.mode==NAUTILUS_CHARGE){
