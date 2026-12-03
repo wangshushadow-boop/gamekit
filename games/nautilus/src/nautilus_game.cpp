@@ -561,14 +561,14 @@ void Game::step(double dt){
         const double previous=body_actions_.timeline.elapsed();
         body_actions_.timeline.advance(dt);
         const double next=body_actions_.timeline.elapsed();
-        // 权威位移以米计算；碰撞阻挡不补偿，闪身保持身体朝向、翻滚朝移动方向。
+        // 权威位移以米计算；两种闪避均保存原朝向，球面法向变化时平行传输。
         const double distance_m=step_dodge?c.step_dodge_distance_m:c.dodge_distance_m;
         const double delta=distance_m*(dodge_progress(next)-dodge_progress(previous));
-        const auto face=player.pose.f;
-        Pose travel{player.pose.p,toward(player.pose.p,dodge_direction_)};
-        move_pose(travel,delta*(water_at(player.pose.p)?.5:1.),false);
+        const auto before_pose=player.pose;
+        Pose travel{before_pose.p,toward(before_pose.p,dodge_direction_)};
+        move_pose(travel,delta*(water_at(before_pose.p)?.5:1.),false);
         player.pose=travel;dodge_direction_=travel.f;
-        if(step_dodge)player.pose.f=toward(travel.p,face);
+        player.pose.f=transport_tangent(before_pose.p,travel.p,before_pose.f);
     }else if(attack_remaining()>0&&melee_step_m_<=0){
         // 挥击动画双脚着地，收招后恢复方向输入。
         walk_forward_.reset();
@@ -783,6 +783,8 @@ nautilus_snapshot Game::snapshot_header() const {
 nautilus_attack_state Game::attack_state() const noexcept{
     nautilus_attack_state state{};
     state.player_action=player_action_mode();state.counter_left_s=counter_left_;state.guard_age_s=guard_age_;
+    state.jump_charge_phase=std::clamp(jump_charge_s_/config_.jump_hold_max_s,0.,1.);
+    if(dodge_elapsed()>=0)state.evade_direction=dodge_direction_;
     state.buffered=buffered_attack();state.dodge_buffered=buffered_dodge();
     if(attack_remaining()<=0||!attack_definition_)return state;
     state.serial=body_actions_.timeline.serial();state.combo_step=combo_step_;

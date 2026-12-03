@@ -151,7 +151,10 @@ int main(int argc,char** argv){
             // 水域减半，陆地完整位移；不允许原地播放动画。
             CHECK(moved>=expected*.49&&moved<=expected+.001);
             CHECK(dot(toward(initial.p,result.actors[0].p),aim.f)>.99);
-            if(kind==NAUTILUS_STEP_EVADE)CHECK(dot(result.actors[0].f,initial.f)>.99);
+            const auto expected_facing=transport_tangent(initial.p,result.actors[0].p,initial.f);
+            CHECK(dot(result.actors[0].f,expected_facing)>.99999); // 翻滚和闪身均保持原朝向
+            directional.update(20);
+            CHECK(directional.snapshot().dodge_phase<0&&dot(directional.snapshot().actors[0].f,expected_facing)>.99999);
         }
     }
     Game guarded_dodge(root,42);

@@ -114,3 +114,7 @@ Godot 输入层通过可注入时间的识别器把双击、长短按和持续�
 ## Action v0.1
 
 新增 `modules/action` 无依赖 C++20 模块，包含 Policy/Tags、Timeline、CancelWindow、PriorityBuffer 和 Controller。Nautilus 全身攻击及闪避采用同一个 Timeline 和共享缓冲，消除原来独立的 swing/dodge 时钟及双缓存。跳跃使用同一标签准入，落地仍由 Motion Provider 决定；游戏拥有具体攻击链、伤害、位移与资源扣除。`templates/action/policies.yaml` 定义游戏标签与缓存优先级，`templates/combat/actions.yaml` 定义武器时序和取消条件。当前实际使用一个全身互斥组，其他组可以独立实例化，未新增动画混合树或网络能力。原生和 WASM 共用头文件，现有游戏 C ABI 不变。
+
+### 移动表现叠加
+
+蓄力进度与闪避运动方向属于业务只读快照；Godot 可见玩家通过 SkeletonModifier3D 在基础动画之后叠加准备姿态，不暂停移动循环、不作用于隐藏扫掠骨架。两类闪避业务朝向在球面位移前后做平行传输，翻滚的临时转向只作用于可见模型，不改摄像机或权威朝向。

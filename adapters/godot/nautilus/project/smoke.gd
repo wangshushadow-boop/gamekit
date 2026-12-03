@@ -179,6 +179,18 @@ func run() -> void:
 		if not check(visible_skin,"角色、头像和背包可见蒙皮非空"):return
 	if not check(animation_player.has_animation_library(&"actions"),"独立动作库"):return
 	var skeleton:=player_model.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
+	var prepare=scene.view.jump_prepare
+	if not check(is_instance_valid(prepare) and not prepare.target_rotations.is_empty(),"跳跃准备骨架及采样姿态有效"):return
+	scene.view.art.animate(player_model,["walk_loop"],true)
+	prepare.set_charge(.3,true,.2)
+	var shallow:float=prepare.influence
+	prepare.set_charge(1.0,true,.2)
+	if not check(prepare.influence>shallow and prepare.influence<.5 and animation_player.current_animation=="Walk","蓄力增加姿态权重且步行动画不断"):return
+	var moving_weight:float=prepare.influence
+	prepare.set_charge(1.0,false,.2)
+	if not check(prepare.influence>moving_weight,"静止蓄力幅度大于移动"):return
+	prepare.set_charge(0.0,false,.02,true)
+	if not check(prepare.influence==0.0 and not prepare.active,"起跳清除准备混合"):return
 	# 每个新动作采样首、中、末段，检查骨骼没有飞离角色或塌缩。
 	for source in player_entry.animation_sources:
 		for wanted in source.clips:

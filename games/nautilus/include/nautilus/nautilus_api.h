@@ -99,6 +99,8 @@ typedef struct nautilus_attack_state {
     uint32_t combo_step,buffered,cancel_actions,player_action;
     uint32_t dodge_buffered; /* 闪避/翻滚共用一个高优先级缓冲槽 */
     double counter_left_s,guard_age_s;
+    double jump_charge_phase; /* 地面跳跃蓄力进度 0..1；松开后归零 */
+    nautilus_vec3 evade_direction; /* 闪避期间位移切向；非闪避为零 */
     char action_id[48],animation[48]; /* UTF-8 语义 ID；空串表示无攻击 */
 } nautilus_attack_state;
 /* 同步武器几何接口：只读当前逻辑位姿、时序和候选，输出每行是否接触及世界接触点。

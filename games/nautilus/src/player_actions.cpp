@@ -165,7 +165,7 @@ bool Game::dodge(uint32_t kind,std::optional<Vec3> direction){
     auto& player=actors_[0];
     Vec3 desired=direction?(dot(*direction,*direction)>0?*direction:scale(player.pose.f,-1)):player.pose.f;
     dodge_direction_=toward(player.pose.p,desired);
-    if(kind==NAUTILUS_DODGE_FORWARD)player.pose.f=dodge_direction_; // 翻滚朝移动方向
+    // 位移方向与业务朝向完全分离；翻滚的临时转身仅由表现层处理。
     const double duration=kind==NAUTILUS_STEP_EVADE?config_.step_dodge_duration_s:config_.dodge_duration_s;
     require(body_actions_.timeline.start(kind,duration,action_policies_.evade,action_tags()),"start evade timeline");
     return true;

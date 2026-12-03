@@ -1,0 +1,17 @@
+# Godot 运动表现配置，JSON 兼容 YAML；不影响业务位移及跳跃数值。
+{
+  # 现有原地蹲姿动画，用作地面起跳准备姿态
+  "jump_prepare_clip": "crouch_idle_loop",
+  # 准备姿态在动画中的采样比例，0..1
+  "jump_prepare_sample_phase": 0.5,
+  # 静止蓄力时准备姿态的最大混合权重，0..1
+  "jump_prepare_idle_weight": 0.9,
+  # 移动蓄力时最大混合权重，保留步态，0..1
+  "jump_prepare_move_weight": 0.32,
+  # 混合权重每秒最大变化量，正数
+  "jump_prepare_blend_speed": 10.0,
+  # 翻滚动画临时转向完成的归一化进度
+  "roll_turn_in_phase": 0.15,
+  # 翻滚收势开始恢复原朝向的归一化进度
+  "roll_turn_out_phase": 0.65
+}

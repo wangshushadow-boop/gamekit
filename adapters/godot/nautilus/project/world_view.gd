@@ -4,9 +4,12 @@ const Terrain = preload("res://terrain.gd")
 const Models = preload("res://models.gd")
 const CombatFeedback = preload("res://combat_feedback.gd")
 const WeaponSweep = preload("res://weapon_sweep.gd")
+const JumpPreparation = preload("res://jump_preparation.gd")
 var weapon_sweep := WeaponSweep.new()
 var feedback := CombatFeedback.new()
 var sweep_actor:Node3D
+var jump_prepare:JumpPreparation
+var movement_visual:Dictionary={}
 var terrain := Terrain.new()
 var art := Models.new()
 var surface := Node3D.new()
@@ -43,6 +46,7 @@ var star_nodes := {}
 const STYLES := [Color.WHITE, Color("#98bd84"),Color("#79afd2"),Color("#d2aa78"),Color("#d6e2e9")]
 
 func _ready() -> void:
+	movement_visual=JumpPreparation.load_config("res://movement_visual.yaml")
 	lock_marker.text="◇"
 	lock_marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	lock_marker.font_size=44
@@ -108,6 +112,18 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 		scenery_nodes.append(prop)
 		if row.kind==1: prop.rotate_object_local(Vector3.UP,PI)
 	for row in state.actors: actors.append(spawn(["player","rabbit","beast"][row.kind],row.p))
+	# 准备姿态只安装到可见玩家骨架，绝不影响隐藏武器碰撞骨架。
+	jump_prepare=null
+	var skeleton:Skeleton3D=actors[0].get_meta("weapon_skeleton",null) as Skeleton3D
+	var animator:AnimationPlayer=actors[0].get_meta("clips",null) as AnimationPlayer
+	if skeleton!=null and animator!=null and not movement_visual.is_empty():
+		var modifier:JumpPreparation=JumpPreparation.new()
+		if modifier.configure(skeleton,animator,movement_visual):
+			skeleton.add_child(modifier)
+			jump_prepare=modifier
+		else:
+			modifier.free()
+			push_error("跳跃准备姿态资源缺失")
 	# 独立隐藏骨架用于固定步采样，不影响画面顿帧、插值或可见角色姿态。
 	sweep_actor=spawn("player",state.actors[0].p)
 	sweep_actor.hide()
@@ -268,7 +284,17 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 		var actor:=actors[i]
 		if i==0:
 			var hop:=0.08*sin(PI*state.dodge_phase) if state.stance==5 else 0.0
-			pose(actor,row.p,visual_facing,state.height+hop)
+			var render_facing:Vector3=visual_facing
+			if state.stance==4:
+				# 临时朝翻滚方向播放，末段平滑回到原逻辑朝向；摄像机和业务朝向均不改变。
+				var direction:Vector3=Vector3(state.attack.get("evade_direction",Vector3.ZERO)).slide(up).normalized()
+				if direction.length_squared()>.5:
+					var roll_phase:float=float(state.dodge_phase)
+					var turn_in:float=float(movement_visual.get("roll_turn_in_phase",.15))
+					var turn_out:float=float(movement_visual.get("roll_turn_out_phase",.65))
+					var weight:float=smoothstep(0.0,turn_in,roll_phase)*(1.0-smoothstep(turn_out,1.0,roll_phase))
+					render_facing=visual_facing.rotated(up,visual_facing.signed_angle_to(direction,up)*weight)
+			pose(actor,row.p,render_facing,state.height+hop)
 			var clips:Array=["idle_loop"]
 			var phase:float=-1.0
 			if state.stance==4:
@@ -303,6 +329,11 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			else:
 				if not art.animate(actor,clips,phase<0,phase,backwards) and int(state.attack.stage)>=2:
 					push_error("可见攻击动画缺失："+str(state.attack.animation))
+			# 保留行走/冲刺动画循环，仅叠加由蓄力进度驱动的准备姿态。
+			if is_instance_valid(jump_prepare):
+				var charge:float=float(state.attack.get("jump_charge_phase",0.0))
+				var allowed:bool=state.height<=0 and int(state.attack.stage)==0 and int(state.stance) in [0,1] and feedback.reaction(int(row.id))<=0
+				jump_prepare.set_charge(charge if allowed else 0.0,moving,dt,not allowed)
 			actor.scale.y=1.0
 			art.set_equipment(actor,int(state.equipment_mask))
 			# 人形受击动作不可用时，程序化轻微倾斜仍然可见。

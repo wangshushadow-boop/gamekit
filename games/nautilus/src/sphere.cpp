@@ -15,6 +15,13 @@ Vec3 toward(Vec3 a,Vec3 b) noexcept {
     if(dot(tangent,tangent)<.5) tangent=unit(cross(a,std::abs(a.y)>.9?Vec3{1,0,0}:Vec3{0,1,0}));
     return tangent;
 }
+// 沿最短球面弧平行传输切向量，保持原朝向与运动方向的相对夹角。
+Vec3 transport_tangent(Vec3 from,Vec3 to,Vec3 tangent) noexcept {
+    const double denominator=1+dot(from,to);
+    if(denominator<1e-9)return toward(to,tangent); // 对跖点方向不唯一；固定步不会到达此情况
+    const auto sum=mix(from,1,to,1);
+    return toward(to,mix(tangent,1,sum,-dot(tangent,to)/denominator));
+}
 bool valid_unit(Vec3 p) noexcept {
     return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z)&&std::abs(std::hypot(p.x,p.y,p.z)-1)<.001;
 }

@@ -132,12 +132,15 @@ int main(int argc,char** argv){
     CHECK(high.submit_input(0,0,NAUTILUS_INPUT_JUMP_HELD,0)==0);
     CHECK(medium.submit_input(0,0,NAUTILUS_INPUT_JUMP_HELD,0)==0);
     for(int i=0;i<6;++i){step(medium);CHECK(medium.snapshot().height==0);}
+    CHECK(medium.attack_state().jump_charge_phase>0&&medium.attack_state().jump_charge_phase<1);
     for(int i=0;i<30;++i){step(high);CHECK(high.snapshot().height==0);}
+    CHECK(high.attack_state().jump_charge_phase==1);
     CHECK(low.submit_input(0,0,0,NAUTILUS_JUMP)==0);
     CHECK(high.submit_input(0,0,0,NAUTILUS_JUMP)==0);
     CHECK(medium.submit_input(0,0,0,NAUTILUS_JUMP)==0);
     step(low);step(high);step(medium);
     CHECK(low.snapshot().height>0&&high.snapshot().height>low.snapshot().height);
+    CHECK(high.attack_state().jump_charge_phase==0&&medium.attack_state().jump_charge_phase==0);
     double low_peak=low.snapshot().height,high_peak=high.snapshot().height,mid_peak=medium.snapshot().height;
     for(int i=0;i<100;++i){
         step(low);step(high);step(medium);
@@ -148,6 +151,16 @@ int main(int argc,char** argv){
     CHECK(high_peak>mid_peak&&mid_peak>low_peak&&low_peak>.1);
     CHECK(low.snapshot().height==0&&medium.snapshot().height==0&&high.snapshot().height==0);
     CHECK(std::abs(high_peak-cfg.jump_speed*cfg.jump_speed/(2*cfg.gravity))<.01);
+    // 移动蓄力不改变原有位移与冲刺模式。
+    for(uint32_t flags:{0u,uint32_t(NAUTILUS_INPUT_SPRINT)}){
+        Game baseline(root,42),charging(root,42);
+        CHECK(baseline.submit_input(1,0,flags,0)==0);
+        CHECK(charging.submit_input(1,0,flags|NAUTILUS_INPUT_JUMP_HELD,0)==0);
+        for(int i=0;i<10;++i){step(baseline);step(charging);}
+        CHECK(charging.attack_state().jump_charge_phase>0&&charging.snapshot().height==0);
+        CHECK(angular(baseline.snapshot().actors[0].p,charging.snapshot().actors[0].p)<1e-6);
+        CHECK(baseline.snapshot().stance==charging.snapshot().stance);
+    }
     // 暂停清空蓄力，旧蓄力不能带入下一次短跳。
     Game cleared(root,42);CHECK(cleared.submit_input(0,0,NAUTILUS_INPUT_JUMP_HELD,0)==0);
     for(int i=0;i<20;++i)step(cleared);
