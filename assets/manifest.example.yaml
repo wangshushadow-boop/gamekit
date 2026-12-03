@@ -1,13 +1,13 @@
 # 美术资源索引示例；当前仅登记规划中的资源
-schema_version: 1 # 配置格式版本
+schema_version: 1 # 配置格式版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
 assets:
-  - id: character.infantry_basic # 角色模型资源唯一标识
-    type: model # 资源类别：模型
-    status: planned # 资源状态：规划中
-    source_path: null # 原始文件路径，当前未提供文件
-    license: null # 资源授权，导入前必须填写
-  - id: weapon.iron_sword # 武器模型资源唯一标识
-    type: model # 资源类别：模型
-    status: planned # 资源状态：规划中
-    source_path: null # 原始文件路径，当前未提供文件
-    license: null # 资源授权，导入前必须填写
+  - id: character.infantry_basic # 角色模型资源唯一标识｜用来从其他配置引用这条定义。同类定义应使用不同的 ID；改名时同步修改引用它的条目。
+    type: model # 资源类别：模型｜填写资源种类。例如 model 指模型，供目录识别用途。
+    status: planned # 资源状态：规划中｜记录素材准备状态。planned 表示只有规划记录，资源尚未提供。
+    source_path: null # 原始文件路径，当前未提供文件｜原始素材在 assets 下的相对位置。填写 null 表示还没有可用源文件。
+    license: null # 资源授权，导入前必须填写｜填入原作者给出的授权信息。null 表示还没有登记授权，导入前须核实。
+  - id: weapon.iron_sword # 武器模型资源唯一标识｜用来从其他配置引用这条定义。同类定义应使用不同的 ID；改名时同步修改引用它的条目。
+    type: model # 资源类别：模型｜填写资源种类。例如 model 指模型，供目录识别用途。
+    status: planned # 资源状态：规划中｜记录素材准备状态。planned 表示只有规划记录，资源尚未提供。
+    source_path: null # 原始文件路径，当前未提供文件｜原始素材在 assets 下的相对位置。填写 null 表示还没有可用源文件。
+    license: null # 资源授权，导入前必须填写｜填入原作者给出的授权信息。null 表示还没有登记授权，导入前须核实。

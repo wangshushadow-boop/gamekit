@@ -1,7 +1,7 @@
 # 木材
-schema_version: 1 # 配置版本
-id: nautilus_wood # 物品定义 ID
-name: 木材 # 显示名称
-category: resource # 类别
-max_stack: 100 # 单堆数量上限
-unit_weight_g: 250 # 单件重量，克
+schema_version: 1 # 配置版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
+id: nautilus_wood # 物品定义 ID｜用来从其他配置引用这条定义。同类定义应使用不同的 ID；改名时同步修改引用它的条目。
+name: 木材 # 显示名称｜界面向玩家展示的名称。可修改文字；其他定义通过 id 找到此条目。
+category: resource # 类别｜物品的分类标识，用于把同类物品归组，例如 food 表示食物。
+max_stack: 100 # 单堆数量上限｜一格中同一物品最多能叠多少件。填 1 时每件单独占一格。
+unit_weight_g: 250 # 单件重量，克｜一件物品的重量，单位克。一叠的总重量等于此值乘以件数，计入背包负重。

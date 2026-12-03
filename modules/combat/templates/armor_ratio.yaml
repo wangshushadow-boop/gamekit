@@ -1,12 +1,12 @@
 # 比例护甲规则，可被任意引擎调用
-schema_version: 1 # 配置格式版本
-id: armor_ratio # 规则唯一标识
+schema_version: 1 # 配置格式版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
+id: armor_ratio # 规则唯一标识｜用来从其他配置引用这条定义。同类定义应使用不同的 ID；改名时同步修改引用它的条目。
 rule: # 数值计算参数
-  defense_rule: armor_ratio # 护甲公式：伤害×常量/(常量+防御)
-  armor_scale: 100 # 护甲常量，正数
-  range_m: 2 # 最大距离，米
-  half_angle_deg: 90 # 攻击扇形半角，度
-  hit_probability: 0.9 # 命中概率，0..1
-  damage_multiplier: 1 # 伤害倍率，非负
-  critical_rate: 0.2 # 暴击概率，0..1
-  critical_multiplier: 2 # 暴击倍率，至少 1
+  defense_rule: armor_ratio # 护甲公式：伤害×常量/(常量+防御)｜attack_minus_defense 按攻击力减防御力计算；armor_ratio 使用比例减伤公式。改变它会改变防御力折算伤害的方法。
+  armor_scale: 100 # 护甲常量，正数｜使用比例护甲公式时，防御折算系数等于此值除以此值加防御的和。相同防御下，常量越大，减伤越少。
+  range_m: 2 # 最大距离，米｜本条战斗规则允许的最大命中距离，单位米。Nautilus 武器另有世界配置和接触检测，实际能击中还须满足相应条件。
+  half_angle_deg: 90 # 攻击扇形半角，度｜以朝向为中心，左右各允许偏离多少度。90 表示前方半圈，180 表示全方向。
+  hit_probability: 0.9 # 命中概率，0..1｜一次合法攻击通过随机命中判定的概率，填 0 到 1。例如 0.9 表示 90%。
+  damage_multiplier: 1 # 伤害倍率，非负｜把该规则算出的伤害乘以此数。1 保持原倍率，2 表示两倍。
+  critical_rate: 0.2 # 暴击概率，0..1｜命中后出现暴击的概率，填 0 到 1。0 关闭随机暴击，0.2 表示 20%。
+  critical_multiplier: 2 # 暴击倍率，至少 1｜发生暴击时的伤害倍率，至少为 1。例如 2 表示这次暴击造成普通伤害的两倍。

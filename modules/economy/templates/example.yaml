@@ -1,11 +1,11 @@
 # 固定市场报价示例
-schema_version: 1 # 配置版本
-id: market.basic # 市场唯一 ID
-currency_id: gold # 交易货币 ID
+schema_version: 1 # 配置版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
+id: market.basic # 市场唯一 ID｜用来从其他配置引用这条定义。同类定义应使用不同的 ID；改名时同步修改引用它的条目。
+currency_id: gold # 交易货币 ID｜商品报价使用哪种货币。买卖双方按同一货币的最小单位记账。
 quotes: # 商品报价
-  - item_definition_id: iron_sword # 商品定义 ID
-    buy_price_minor: 100 # 玩家买入单价，最小货币单位
-    sell_price_minor: 60 # 玩家卖出单价，最小货币单位
-  - item_definition_id: bread # 商品定义 ID
-    buy_price_minor: 5 # 玩家买入单价
-    sell_price_minor: 3 # 玩家卖出单价
+  - item_definition_id: iron_sword # 商品定义 ID｜引用背包中的物品定义 ID。填写该物品模板的 id，使这条装备规则或报价作用到正确的物品。
+    buy_price_minor: 100 # 玩家买入单价，最小货币单位｜玩家买一件商品需要付给商店的金额。单价乘以数量就是总价，单位由 currency_id 指定。
+    sell_price_minor: 60 # 玩家卖出单价，最小货币单位｜商店收购一件商品付给玩家的金额。只对玩法允许出售的商品生效。
+  - item_definition_id: bread # 商品定义 ID｜引用背包中的物品定义 ID。填写该物品模板的 id，使这条装备规则或报价作用到正确的物品。
+    buy_price_minor: 5 # 玩家买入单价｜玩家买一件商品需要付给商店的金额。单价乘以数量就是总价，单位由 currency_id 指定。
+    sell_price_minor: 3 # 玩家卖出单价｜商店收购一件商品付给玩家的金额。只对玩法允许出售的商品生效。

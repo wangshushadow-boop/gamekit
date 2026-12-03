@@ -1,6 +1,6 @@
 # 公共输入规范；此文件记录协议，运行时使用游戏默认配置中的动作集合。
-version: 1 # 输入配置协议版本
-max_bindings: 2 # 每个动作最多两个绑定，允许为空
-reserved: [Escape] # 安全退出键，不可绑定
-keyboard: [KeyA-KeyZ, Digit0-Digit9, F1-F12, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Shift, Ctrl, Alt, Space, Tab, Home, End, PageUp, PageDown, Insert, Delete, Backspace, Minus, Equal, BracketLeft, BracketRight, Backslash, Semicolon, Quote, Comma, Period, Slash, Backquote] # 物理键名称
-mouse: [MouseLeft, MouseRight, MouseMiddle, MouseBack, MouseForward] # 鼠标按钮；滚轮保留为连续缩放
+version: 1 # 输入配置协议版本｜输入协议采用的版本号。此文件说明键名规范，实际动作绑定在各端默认键位文件里。
+max_bindings: 2 # 每个动作最多两个绑定，允许为空｜每个动作可登记几个备用键。现行设置界面提供两个位置，也可留空。
+reserved: [Escape] # 安全退出键，不可绑定｜列出的按键由系统保留。例如 Escape 用来退出或释放鼠标，不能再绑定给游戏动作。
+keyboard: [KeyA-KeyZ, Digit0-Digit9, F1-F12, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Shift, Ctrl, Alt, Space, Tab, Home, End, PageUp, PageDown, Insert, Delete, Backspace, Minus, Equal, BracketLeft, BracketRight, Backslash, Semicolon, Quote, Comma, Period, Slash, Backquote] # 物理键名称｜协议识别的物理键名称。键位表必须使用这些拼写，例如 KeyW 表示键盘 W 的位置。
+mouse: [MouseLeft, MouseRight, MouseMiddle, MouseBack, MouseForward] # 鼠标按钮；滚轮保留为连续缩放｜协议识别的鼠标按钮名称。MouseLeft 为左键，MouseRight 为右键，MouseMiddle 为按下滚轮。

@@ -2,6 +2,31 @@
 # height_m：目标模型高度（米，正数）；rotation_rad：绕 Y 轴修正（弧度）。
 # animations：资源 ID 到 clips（精确动作名称列表）及 retarget（骨架转换方式）；构建时合入角色 GLB。
 # rig：骨骼根节点、主手挂点、清空手部挂点和内置道具；grip_offset_m/rotation_rad 是挂点局部米制偏移与弧度。
+# schema_version｜配置格式版本｜加载器用这个整数识别文档结构。保持当前支持的版本，否则配置可能无法载入。
+# powder_snow｜新雪地表纹理｜为新雪地表纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# worn_snow｜营地踩实的雪地纹理｜为营地踩实的雪地纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# lake_ice｜结冰湖面纹理｜为结冰湖面纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# snow_pine｜覆雪松树模型｜为覆雪松树模型选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# snow_rock｜雪地石料点模型｜为雪地石料点模型选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# desert_sand｜沙漠地表纹理｜为沙漠地表纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# sandstone｜沙漠石料点模型｜为沙漠石料点模型选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# cactus｜沙漠仙人掌模型｜为沙漠仙人掌模型选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# coast_sand｜海岸沙地纹理｜为海岸沙地纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# ocean_normal｜海面波纹法线贴图｜为海面波纹法线贴图选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# palms｜海岸棕榈模型｜为海岸棕榈模型选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# forest_floor｜林地地表纹理｜为林地地表纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# fern｜林下蕨类模型｜为林下蕨类模型选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# asset_id｜场景对象使用的模型｜填写根资源目录里已有的全局 ID。重新准备模型后，此对象将使用引用的素材。
+# height_m｜模型在场景里的目标高度｜单位米。加载时把原模型按比例缩放到指定高度；碰撞尺寸由游戏规则另行设置。
+# rotation_rad｜原模型的朝向修正｜绕 Y 轴旋转，单位弧度。模型默认背对前方时可用约 3.14 弧度转半圈。
+# root_bone｜角色骨架的根节点名｜用于定位角色根骨骼。名称要与原模型完全一致。
+# main_hand｜主手骨骼名｜手持装备绑定在这个骨骼上并随动画运动。应填模型中实际存在的骨骼名。
+# hand_slots｜导入时处理的手部挂点｜填模型中对应的手部节点名，以便把游戏装备挂在预定位置。
+# hidden_nodes｜导入时隐藏的模型节点｜列出应隐藏的内置道具名，避免与游戏装备同时显示。空列表表示不指定节点。
+# grip_offset_m｜握柄相对手骨的偏移｜三个分量分别是局部 X、Y、Z 的平移米数。握点偏离手掌时微调相应分量。
+# grip_rotation_rad｜握柄相对手骨的转角｜按局部 X、Y、Z 顺序填弧度。用它校正剑刃或工具头的朝向。
+# retarget｜动画映射到角色骨架的方法｜same_rig 用于相同骨架；其他值须是构建工具支持的转换方式。
+# clips｜要导入的动作片段｜填源动画中的准确片段名。构建角色时只引入列出的动作，拼写须与原文件一致。
 {
   "schema_version": 1,
   # 各生态使用的全局场景资源 ID，包括海岸沙地、波纹法线和棕榈模型。

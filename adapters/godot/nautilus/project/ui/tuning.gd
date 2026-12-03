@@ -158,10 +158,11 @@ func document(path:String)->Dictionary:
 		var parsed:Dictionary=game_scene.game.inspect_yaml(raw)
 		var rows:Array=parsed.get("rows",[])
 		var lines:=raw.split("\n")
+		var notes:=Help.glossary(lines)
 		for row in rows:
-			var explanation:=Help.field(row,lines)
+			var explanation:=Help.field(row,lines,notes)
 			row.search_text=str(row.path)+"\n"+explanation
-			row.help=explanation+"字段路径："+str(row.path)+"\n载入值："+str(row.value)
+			row.help=explanation+"\n\n字段路径："+str(row.path)+"\n载入值："+str(row.value)
 			row.draft=row.value
 		documents[path]={"raw":raw,"written":raw,"rows":rows,"error":parsed.get("error","")}
 	return documents[path]
@@ -237,7 +238,7 @@ func draw_rows(field_index:int=-1)->void:
 		last_parent=parent
 		var line:=HBoxContainer.new()
 		fields.add_child(line)
-		var label:=Label.new()
+		var label:=Help.FieldLabel.new()
 		label.text=str(row.path).get_slice(".",str(row.path).count("."))
 		label.tooltip_text=row.help
 		if not search.text.is_empty():
@@ -246,7 +247,7 @@ func draw_rows(field_index:int=-1)->void:
 		label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.size_flags_horizontal=SIZE_EXPAND_FILL
 		line.add_child(label)
-		var edit:=LineEdit.new()
+		var edit:=Help.FieldEdit.new()
 		edit.custom_minimum_size.x=190
 		edit.text=row.draft
 		edit.tooltip_text=row.help

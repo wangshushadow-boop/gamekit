@@ -1,14 +1,14 @@
 # Nautilus 动作组准入与缓存优先级；仅启动时解析，通用 Action 模块不认识这些标签名。
-schema_version: 1 # 配置版本
+schema_version: 1 # 配置版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
 attack: # 攻击动作族（含轻击、重击和连击）
-  priority: 60 # 单槽缓存优先级，正整数
-  required_tags: [alive, grounded] # 必须同时具备的状态标签
-  blocked_tags: [staggered, guard_input, evading] # 任一存在则不能启动
+  priority: 60 # 单槽缓存优先级，正整数｜同一时刻争用一个动作缓存时，数值较高的请求优先保留。它不会改变动作速度。
+  required_tags: [alive, grounded] # 必须同时具备的状态标签｜列表里的状态必须全部成立才能开始该动作。例如 alive 和 grounded 要求角色存活且已经着地。
+  blocked_tags: [staggered, guard_input, evading] # 任一存在则不能启动｜当前状态只要命中列表中的任意标签就不能立即出招。例如 evading 表示正在闪避。
 evade: # 闪身与翻滚共享动作族
-  priority: 80 # 必须高于攻击缓存优先级
-  required_tags: [alive, grounded] # 地面可执行，空中请求可缓存至落地
-  blocked_tags: [staggered, guard_input, crouch_input, evading] # 阻止即时启动；具体是否缓存由业务判断
+  priority: 80 # 必须高于攻击缓存优先级｜同一时刻争用一个动作缓存时，数值较高的请求优先保留。它不会改变动作速度。
+  required_tags: [alive, grounded] # 地面可执行，空中请求可缓存至落地｜列表里的状态必须全部成立才能开始该动作。例如 alive 和 grounded 要求角色存活且已经着地。
+  blocked_tags: [staggered, guard_input, crouch_input, evading] # 阻止即时启动；具体是否缓存由业务判断｜当前状态只要命中列表中的任意标签就不能立即出招。例如 evading 表示正在闪避。
 jump: # 松开空格提交起跳意图
-  priority: 40 # 动作优先级；首版跳跃不进入缓冲槽
-  required_tags: [alive, grounded] # 仅地面可以起跳
-  blocked_tags: [staggered, guard_input, crouch_input, guard_pose, crouch_pose, evading, jump_held] # 禁止起跳条件
+  priority: 40 # 动作优先级；首版跳跃不进入缓冲槽｜同一时刻争用一个动作缓存时，数值较高的请求优先保留。它不会改变动作速度。
+  required_tags: [alive, grounded] # 仅地面可以起跳｜列表里的状态必须全部成立才能开始该动作。例如 alive 和 grounded 要求角色存活且已经着地。
+  blocked_tags: [staggered, guard_input, crouch_input, guard_pose, crouch_pose, evading, jump_held] # 禁止起跳条件｜当前状态只要命中列表中的任意标签就不能立即出招。例如 evading 表示正在闪避。

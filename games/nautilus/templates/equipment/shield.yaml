@@ -1,9 +1,9 @@
 # 木盾装备规则
-schema_version: 1 # 格式版本
-id: equipment.nautilus_shield # 装备规则 ID
-item_definition_id: nautilus_shield # 对应物品定义
-slot: off_hand # 装备槽
+schema_version: 1 # 格式版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
+id: equipment.nautilus_shield # 装备规则 ID｜用来从其他配置引用这条定义。同类定义应使用不同的 ID；改名时同步修改引用它的条目。
+item_definition_id: nautilus_shield # 对应物品定义｜引用背包中的物品定义 ID。填写该物品模板的 id，使这条装备规则或报价作用到正确的物品。
+slot: off_hand # 装备槽｜装备穿戴后占用的位置。例如 main_hand 是主手，head 是头部；同一槽位只能穿戴一件。
 modifiers: # 有效属性修正
-  - attribute: defense # 属性名称
-    operation: add # 加法修正
-    value: 1.5 # 属性增量
+  - attribute: defense # 属性名称｜选择要修改的角色属性。例如 attack 修改攻击力，defense 修改防御力。
+    operation: add # 加法修正｜add 将 value 加到属性上；multiply 按 value 倍缩放属性。例如增加 5 点用 add 和 5。
+    value: 1.5 # 属性增量｜填写与 operation 配套的数值。例如 add 配 8 表示增加 8 点；multiply 配 1.2 表示乘以 1.2。

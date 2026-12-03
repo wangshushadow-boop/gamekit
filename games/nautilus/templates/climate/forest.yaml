@@ -1,38 +1,38 @@
 # 独立星球气候模板
-schema_version: 1 # 配置版本
-day_length_s: 180 # 昼夜周期，模拟秒
-temperature_min_c: 10 # 基础最低温，摄氏度
-temperature_max_c: 28 # 基础最高温，摄氏度
+schema_version: 1 # 配置版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
+day_length_s: 180 # 昼夜周期，模拟秒｜一个完整昼夜需要多少模拟秒。调大后天色变化更慢。
+temperature_min_c: 10 # 基础最低温，摄氏度｜星球基础温度区间的低端，单位摄氏度。与最高温一起定义气候范围。
+temperature_max_c: 28 # 基础最高温，摄氏度｜星球基础温度区间的高端，单位摄氏度。应不低于最低温。
 weather: # 天气权重列表
-  - type: sunny # 天气类型
-    weight: 50 # 相对随机权重
-    duration_min_s: 60 # 最短模拟秒
-    duration_max_s: 180 # 最长模拟秒
-    wind_mps: 1 # 风速，米每秒
-    humidity: 0.45 # 相对湿度，0..1
-    plant_growth_multiplier: 1 # 作物生长倍率
-    animals_hide: false # 闲置动物是否回巢
-  - type: rain # 天气类型
-    weight: 30 # 相对随机权重
-    duration_min_s: 30 # 最短模拟秒
-    duration_max_s: 90 # 最长模拟秒
-    wind_mps: 3 # 风速，米每秒
-    humidity: 0.85 # 相对湿度，0..1
-    plant_growth_multiplier: 1.25 # 作物生长倍率
-    animals_hide: false # 闲置动物是否回巢
-  - type: fog # 天气类型
-    weight: 15 # 相对随机权重
-    duration_min_s: 20 # 最短模拟秒
-    duration_max_s: 60 # 最长模拟秒
-    wind_mps: 1 # 风速，米每秒
-    humidity: 0.95 # 相对湿度，0..1
-    plant_growth_multiplier: 1 # 作物生长倍率
-    animals_hide: false # 闲置动物是否回巢
-  - type: storm # 天气类型
-    weight: 5 # 相对随机权重
-    duration_min_s: 15 # 最短模拟秒
-    duration_max_s: 45 # 最长模拟秒
-    wind_mps: 12 # 风速，米每秒
-    humidity: 0.95 # 相对湿度，0..1
-    plant_growth_multiplier: 1.5 # 作物生长倍率
-    animals_hide: true # 闲置动物是否回巢
+  - type: sunny # 天气类型｜这一组天气参数对应的天气名称。例如 rain 表示下雨，切换到它时会采用本组持续时间、湿度和风速。
+    weight: 50 # 相对随机权重｜每次选择天气时，这类天气占全部权重的份额。权重 20 和 60 并列时，两者的相对机会为 1 比 3。
+    duration_min_s: 60 # 最短模拟秒｜这种天气一次至少持续多少模拟秒。与 duration_max_s 一起限定随机持续时间。
+    duration_max_s: 180 # 最长模拟秒｜这种天气一次最多持续多少模拟秒。调高可能出现更长的天气过程，须不低于最短时长。
+    wind_mps: 1 # 风速，米每秒｜当前天气的风速，单位米/秒。调高会提高星球天气快照中的风速。
+    humidity: 0.45 # 相对湿度，0..1｜空气相对湿度，填 0 到 1。例如 0.85 表示 85%。
+    plant_growth_multiplier: 1 # 作物生长倍率｜植物生长进度按此倍率推进。1 为基础速度，2 表示相同模拟时间内积累两倍进度。
+    animals_hide: false # 闲置动物是否回巢｜true 表示这种天气下闲置动物寻求回巢；false 表示天气不触发这一行为。
+  - type: rain # 天气类型｜这一组天气参数对应的天气名称。例如 rain 表示下雨，切换到它时会采用本组持续时间、湿度和风速。
+    weight: 30 # 相对随机权重｜每次选择天气时，这类天气占全部权重的份额。权重 20 和 60 并列时，两者的相对机会为 1 比 3。
+    duration_min_s: 30 # 最短模拟秒｜这种天气一次至少持续多少模拟秒。与 duration_max_s 一起限定随机持续时间。
+    duration_max_s: 90 # 最长模拟秒｜这种天气一次最多持续多少模拟秒。调高可能出现更长的天气过程，须不低于最短时长。
+    wind_mps: 3 # 风速，米每秒｜当前天气的风速，单位米/秒。调高会提高星球天气快照中的风速。
+    humidity: 0.85 # 相对湿度，0..1｜空气相对湿度，填 0 到 1。例如 0.85 表示 85%。
+    plant_growth_multiplier: 1.25 # 作物生长倍率｜植物生长进度按此倍率推进。1 为基础速度，2 表示相同模拟时间内积累两倍进度。
+    animals_hide: false # 闲置动物是否回巢｜true 表示这种天气下闲置动物寻求回巢；false 表示天气不触发这一行为。
+  - type: fog # 天气类型｜这一组天气参数对应的天气名称。例如 rain 表示下雨，切换到它时会采用本组持续时间、湿度和风速。
+    weight: 15 # 相对随机权重｜每次选择天气时，这类天气占全部权重的份额。权重 20 和 60 并列时，两者的相对机会为 1 比 3。
+    duration_min_s: 20 # 最短模拟秒｜这种天气一次至少持续多少模拟秒。与 duration_max_s 一起限定随机持续时间。
+    duration_max_s: 60 # 最长模拟秒｜这种天气一次最多持续多少模拟秒。调高可能出现更长的天气过程，须不低于最短时长。
+    wind_mps: 1 # 风速，米每秒｜当前天气的风速，单位米/秒。调高会提高星球天气快照中的风速。
+    humidity: 0.95 # 相对湿度，0..1｜空气相对湿度，填 0 到 1。例如 0.85 表示 85%。
+    plant_growth_multiplier: 1 # 作物生长倍率｜植物生长进度按此倍率推进。1 为基础速度，2 表示相同模拟时间内积累两倍进度。
+    animals_hide: false # 闲置动物是否回巢｜true 表示这种天气下闲置动物寻求回巢；false 表示天气不触发这一行为。
+  - type: storm # 天气类型｜这一组天气参数对应的天气名称。例如 rain 表示下雨，切换到它时会采用本组持续时间、湿度和风速。
+    weight: 5 # 相对随机权重｜每次选择天气时，这类天气占全部权重的份额。权重 20 和 60 并列时，两者的相对机会为 1 比 3。
+    duration_min_s: 15 # 最短模拟秒｜这种天气一次至少持续多少模拟秒。与 duration_max_s 一起限定随机持续时间。
+    duration_max_s: 45 # 最长模拟秒｜这种天气一次最多持续多少模拟秒。调高可能出现更长的天气过程，须不低于最短时长。
+    wind_mps: 12 # 风速，米每秒｜当前天气的风速，单位米/秒。调高会提高星球天气快照中的风速。
+    humidity: 0.95 # 相对湿度，0..1｜空气相对湿度，填 0 到 1。例如 0.85 表示 85%。
+    plant_growth_multiplier: 1.5 # 作物生长倍率｜植物生长进度按此倍率推进。1 为基础速度，2 表示相同模拟时间内积累两倍进度。
+    animals_hide: true # 闲置动物是否回巢｜true 表示这种天气下闲置动物寻求回巢；false 表示天气不触发这一行为。

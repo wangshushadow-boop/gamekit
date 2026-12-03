@@ -1,4 +1,6 @@
 # 设置桌面版各动作的名称和默认键位；keys 最多接受两个物理键。
+# label｜按键设置里的动作名称｜玩家看到的是这段文字。改名只影响界面显示，实际绑定在 keys 中设置。
+# keys｜触发这个动作的物理按键｜最多填两个键名，任一个都能触发。例如 KeyW 是 W 键，MouseRight 是鼠标右键。空列表表示未绑定。
 {
   "walk_forward": {"label": "前进", "keys": ["KeyW","ArrowUp"]},
   "walk_back": {"label": "后退", "keys": ["KeyS","ArrowDown"]},

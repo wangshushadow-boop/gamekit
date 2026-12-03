@@ -1,14 +1,14 @@
 # 家园商店
-schema_version: 1 # 配置版本
-id: nautilus_shop # 市场 ID
-currency_id: gold # 金币，最小单位为一枚
+schema_version: 1 # 配置版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
+id: nautilus_shop # 市场 ID｜用来从其他配置引用这条定义。同类定义应使用不同的 ID；改名时同步修改引用它的条目。
+currency_id: gold # 金币，最小单位为一枚｜商品报价使用哪种货币。买卖双方按同一货币的最小单位记账。
 quotes: # 商品报价
-  - item_definition_id: nautilus_berry # 浆果
-    buy_price_minor: 5 # 买入单价，金币
-    sell_price_minor: 3 # 卖出单价，金币
-  - item_definition_id: nautilus_seed # 种子
-    buy_price_minor: 2 # 买入单价，金币
-    sell_price_minor: 1 # 卖出单价，金币（本游戏不开放卖种子）
-  - item_definition_id: nautilus_steel_tool # 钢制工具
-    buy_price_minor: 15 # 买入单价，金币
-    sell_price_minor: 9 # 卖出单价，金币（本游戏不开放卖工具）
+  - item_definition_id: nautilus_berry # 浆果｜引用背包中的物品定义 ID。填写该物品模板的 id，使这条装备规则或报价作用到正确的物品。
+    buy_price_minor: 5 # 买入单价，金币｜玩家买一件商品需要付给商店的金额。单价乘以数量就是总价，单位由 currency_id 指定。
+    sell_price_minor: 3 # 卖出单价，金币｜商店收购一件商品付给玩家的金额。只对玩法允许出售的商品生效。
+  - item_definition_id: nautilus_seed # 种子｜引用背包中的物品定义 ID。填写该物品模板的 id，使这条装备规则或报价作用到正确的物品。
+    buy_price_minor: 2 # 买入单价，金币｜玩家买一件商品需要付给商店的金额。单价乘以数量就是总价，单位由 currency_id 指定。
+    sell_price_minor: 1 # 卖出单价，金币（本游戏不开放卖种子）｜商店收购一件商品付给玩家的金额。只对玩法允许出售的商品生效。
+  - item_definition_id: nautilus_steel_tool # 钢制工具｜引用背包中的物品定义 ID。填写该物品模板的 id，使这条装备规则或报价作用到正确的物品。
+    buy_price_minor: 15 # 买入单价，金币｜玩家买一件商品需要付给商店的金额。单价乘以数量就是总价，单位由 currency_id 指定。
+    sell_price_minor: 9 # 卖出单价，金币（本游戏不开放卖工具）｜商店收购一件商品付给玩家的金额。只对玩法允许出售的商品生效。
