@@ -193,7 +193,7 @@ NAUTILUS_API nautilus_error nautilus_submit_motion(nautilus_context* context,nau
 /* 外部提供实际经过毫秒；内部 20ms 固定步，最多补算 10 步。 */
 NAUTILUS_API nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);
 /* 调试面板提交整份 UTF-8 配置，校验成功才替换运行值。 */
-NAUTILUS_API nautilus_error nautilus_apply_tuning(nautilus_context* context,uint32_t attacks,const char* yaml);
+NAUTILUS_API nautilus_error nautilus_apply_tuning(nautilus_context* context,uint32_t attacks,const char* yaml,uint32_t validate_only);
 NAUTILUS_API nautilus_error nautilus_pause(nautilus_context* context);
 NAUTILUS_API nautilus_error nautilus_get_snapshot(const nautilus_context* context,nautilus_snapshot* out);
 NAUTILUS_API nautilus_error nautilus_get_actors(const nautilus_context*,nautilus_actor*,uint32_t capacity);

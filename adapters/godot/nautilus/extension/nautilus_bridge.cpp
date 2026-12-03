@@ -11,6 +11,7 @@
 #include "nautilus/nautilus_api.h"
 #include "spatial/surface_motion.hpp"
 #include <vector>
+#include "tuning_yaml.hpp"
 
 using namespace godot;
 namespace {
@@ -58,8 +59,10 @@ class NautilusBridge : public RefCounted {
         return 0;
     }
 protected:
+    Dictionary inspect_yaml(const String& source) const{return tuning_yaml::inspect(source);}
     static void _bind_methods() {
-        ClassDB::bind_method(D_METHOD("apply_tuning","attacks","yaml"),&NautilusBridge::apply_tuning);
+        ClassDB::bind_method(D_METHOD("inspect_yaml","source"),&NautilusBridge::inspect_yaml);
+        ClassDB::bind_method(D_METHOD("apply_tuning","attacks","yaml","validate_only"),&NautilusBridge::apply_tuning,DEFVAL(false));
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
         ClassDB::bind_method(D_METHOD("submit_motion","movement","facing","flags","action","locked_id"), &NautilusBridge::submit_motion);
@@ -87,7 +90,7 @@ protected:
     }
 public:
     ~NautilusBridge() override { nautilus_destroy(ctx); }
-    int apply_tuning(bool attacks,const String& yaml){return nautilus_apply_tuning(ctx,attacks,yaml.utf8().get_data());}
+    int apply_tuning(bool attacks,const String& yaml,bool validate_only){return nautilus_apply_tuning(ctx,attacks,yaml.utf8().get_data(),validate_only);}
     int start(const String& root, int64_t seed, int style, int64_t planet_id, bool starter_kit) {
         if(ctx || seed<0 || seed>UINT32_MAX || planet_id<1) return NAUTILUS_INVALID_ARGUMENT;
         const auto result=nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,planet_id,style,starter_kit?1u:0u,&ctx);

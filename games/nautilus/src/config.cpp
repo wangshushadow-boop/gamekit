@@ -180,10 +180,11 @@ std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::pat
     return parse_attacks(YAML::LoadAllFromFile(path.string()));
 }
 
-void Game::apply_tuning(bool attacks,const char* yaml){
+void Game::apply_tuning(bool attacks,const char* yaml,bool validate_only){
     const auto docs=YAML::LoadAll(yaml);
     if(attacks){
         auto next=parse_attacks(docs);
+        if(validate_only)return;
         // 活动动作引用当前定义；切换定义前须结束该动作。
         if(attack_remaining()>0)throw std::runtime_error("请等当前攻击结束");
         attack_definition_=nullptr;
@@ -191,6 +192,7 @@ void Game::apply_tuning(bool attacks,const char* yaml){
         return;
     }
     auto next=parse_world(docs);
+    if(validate_only)return;
     // 创建期字段对应现有实例或已生成的地形，调参时保留其权威值。
     next.schema_version=config_.schema_version;
     next.radius=config_.radius;
