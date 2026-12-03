@@ -63,6 +63,60 @@ func run() -> void:
 	scene.hud.intro.seed_box.value=42
 	scene.hud.intro.cards[0].pressed.emit()
 	if not check(scene.ready_to_play and scene.view.actors.size()==state.actors.size(),"场景初始化"): return
+	# F8 实际打开面板；仅在测试专用目录验证回写。
+	send_key(KEY_F8,true)
+	send_key(KEY_F8,false)
+	var tuning=scene.tuning
+	if not check(tuning.visible and not scene.allows_world_input() and tuning.category.item_count>10,"F8 分类与输入隔离"):return
+	var lock_row:Dictionary={}
+	for row in tuning.rows:
+		if row.key=="lock_range_m":lock_row=row
+	if not check(not lock_row.is_empty() and not str(lock_row.help).is_empty(),"参数提示"):return
+	var editor:=LineEdit.new()
+	editor.text="27"
+	tuning.apply_edit(lock_row,editor)
+	if not check(scene.view.lock_range_m==27,"当前场景立即应用"):return
+	editor.text="-3"
+	tuning.apply_edit(lock_row,editor)
+	if not check(scene.view.lock_range_m==27 and editor.text=="27","非法参数回滚"):return
+	# C++ 重新校验整份配置：当前商店交易范围立即变化，招式非法时保留原值。
+	var shop_row:Dictionary={}
+	var move_row:Dictionary={}
+	for row in tuning.rows:
+		if row.key=="shop_reach":shop_row=row
+		if row.group=="招式 · sword_light_1" and row.key=="damage_scale":move_row=row
+		if move_row.is_empty() and row.doc=="actions" and row.key=="damage_scale":move_row=row
+	if not check(not shop_row.is_empty() and not move_row.is_empty(),"世界与招式参数索引"):return
+	var original_shop:String=shop_row.value
+	editor.text="0.001"
+	tuning.apply_edit(shop_row,editor)
+	if not check(not scene.game.snapshot().shop.near and shop_row.value=="0.001","当前世界使用新交易距离"):return
+	editor.text=original_shop
+	tuning.apply_edit(shop_row,editor)
+	if not check(scene.game.snapshot().shop.near,"恢复交易距离"):return
+	var original_scale:String=move_row.value
+	editor.text="-1"
+	tuning.apply_edit(move_row,editor)
+	if not check(move_row.value==original_scale,"拒绝非法招式倍率"):return
+	editor.text="1.1"
+	tuning.apply_edit(move_row,editor)
+	if not check(move_row.value=="1.1","当前会话接受招式配置"):return
+	editor.text=original_scale
+	tuning.apply_edit(move_row,editor)
+	var source_root:String=tuning.project_root
+	tuning.project_root=ProjectSettings.globalize_path("user://f8-test")
+	var target:String=tuning.project_root.path_join(tuning.FILES.input)
+	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
+	var output:=FileAccess.open(target,FileAccess.WRITE)
+	output.store_string(tuning.baseline.input)
+	output.close()
+	tuning.save_files()
+	if not check(FileAccess.get_file_as_string(target)==tuning.documents.input and tuning.modified.is_empty(),"F8 写回及注释保留"):return
+	tuning.project_root=source_root
+	editor.free()
+	send_key(KEY_F8,true)
+	send_key(KEY_F8,false)
+	if not check(not tuning.visible and scene.allows_world_input(),"F8 返回游戏"):return
 	if not check(scene.bindings.action_for("Shift")=="dodge" and scene.bindings.action_for("KeyX")=="" and scene.bindings.action_for("KeyF")=="","取消独立冲刺和重击键"):return
 	# 可注入时间的输入识别器：不依赖真实等待或 CI 帧率。
 	var gesture=preload("res://input_gestures.gd").new()

@@ -7,10 +7,7 @@
 #include <unordered_set>
 #include <string>
 namespace nautilus {
-Config load_config(const std::filesystem::path& path) {
-    std::ifstream in(path);
-    if(!in)throw std::runtime_error("world.yaml 不可读");
-    const auto docs=YAML::LoadAll(in);
+static Config parse_world(const std::vector<YAML::Node>& docs) {
     if(docs.size()!=1||!docs[0].IsMap())throw std::runtime_error("world.yaml 格式无效");
     const auto& n=docs[0];
     const std::unordered_set<std::string> keys{"schema_version","radius","sprint_speed","crouch_speed","jump_speed","gravity",
@@ -111,8 +108,13 @@ Config load_config(const std::filesystem::path& path) {
     return c;
 }
 
-std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::path& path){
-    const auto docs=YAML::LoadAllFromFile(path.string());
+Config load_config(const std::filesystem::path& path){
+    std::ifstream in(path);
+    if(!in)throw std::runtime_error("world.yaml 不可读");
+    return parse_world(YAML::LoadAll(in));
+}
+
+static std::vector<AttackDefinition> parse_attacks(const std::vector<YAML::Node>& docs){
     if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=2||!docs[0]["schema_version"]||
        docs[0]["schema_version"].as<uint32_t>()!=1||!docs[0]["actions"].IsSequence())
         throw std::runtime_error("actions.yaml 格式非法");
@@ -174,6 +176,55 @@ std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::pat
     if(reachable.size()!=result.size())throw std::runtime_error("不可达的动作定义");
     return result;
 }
+std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::path& path){
+    return parse_attacks(YAML::LoadAllFromFile(path.string()));
+}
+
+void Game::apply_tuning(bool attacks,const char* yaml){
+    const auto docs=YAML::LoadAll(yaml);
+    if(attacks){
+        auto next=parse_attacks(docs);
+        // 活动动作引用当前定义；切换定义前须结束该动作。
+        if(attack_remaining()>0)throw std::runtime_error("请等当前攻击结束");
+        attack_definition_=nullptr;
+        attack_definitions_=std::move(next);
+        return;
+    }
+    auto next=parse_world(docs);
+    // 创建期字段对应现有实例或已生成的地形，调参时保留其权威值。
+    next.schema_version=config_.schema_version;
+    next.radius=config_.radius;
+    next.bag_count=config_.bag_count;
+    next.bag_slots=config_.bag_slots;
+    next.bag_weight_g=config_.bag_weight_g;
+    next.player_gold=config_.player_gold;
+    next.merchant_gold=config_.merchant_gold;
+    next.merchant_slots=config_.merchant_slots;
+    next.merchant_weight_g=config_.merchant_weight_g;
+    next.merchant_berries=config_.merchant_berries;
+    next.merchant_seeds=config_.merchant_seeds;
+    next.wild_rabbits=config_.wild_rabbits;
+    next.wild_beasts=config_.wild_beasts;
+    next.starter_berries=config_.starter_berries;
+    next.starter_seeds=config_.starter_seeds;
+    next.starter_wood=config_.starter_wood;
+    next.starter_stone=config_.starter_stone;
+    next.starter_benches=config_.starter_benches;
+    next.starter_cabins=config_.starter_cabins;
+    next.starter_steel_tool=config_.starter_steel_tool;
+    next.starter_gear=config_.starter_gear;
+    next.starter_main_hand=config_.starter_main_hand;
+    next.tree_radius_m=config_.tree_radius_m;
+    next.rock_radius_m=config_.rock_radius_m;
+    next.house_radius_m=config_.house_radius_m;
+    next.bench_radius_m=config_.bench_radius_m;
+    next.cabin_radius_m=config_.cabin_radius_m;
+    next.table_radius_m=config_.table_radius_m;
+    next.chair_radius_m=config_.chair_radius_m;
+    next.ship_radius_m=config_.ship_radius_m;
+    config_=std::move(next);
+}
+
 ActionPolicies load_action_policies(const std::filesystem::path& path){
     namespace tag=nautilus::action_tags;
     const auto docs=YAML::LoadAllFromFile(path.string());

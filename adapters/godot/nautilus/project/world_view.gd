@@ -38,7 +38,7 @@ var switch_motion := 0.0
 var next_switch_ms := 0
 var target_rows: Array = []
 var lock_marker := Label3D.new()
-const LOCK_RANGE_M := 18.0
+var lock_range_m := 18.0
 const VISUAL_TURN_RATE := (PI / 4.0) / 0.15
 var yaw := 0.0
 const HOME_DISTANCE:=9.928242
@@ -229,7 +229,7 @@ func lock_facing() -> Vector3:
 
 func can_lock(i:int) -> bool:
 	var row:Dictionary=target_rows[i]
-	return row.kind==2 and row.hp>0 and row.mode!=6 and actors[0].position.distance_to(actors[i].position)<=LOCK_RANGE_M
+	return row.kind==2 and row.hp>0 and row.mode!=6 and actors[0].position.distance_to(actors[i].position)<=lock_range_m
 
 func toggle_lock() -> void:
 	if lock_target>=0:

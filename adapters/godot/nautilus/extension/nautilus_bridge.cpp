@@ -59,6 +59,7 @@ class NautilusBridge : public RefCounted {
     }
 protected:
     static void _bind_methods() {
+        ClassDB::bind_method(D_METHOD("apply_tuning","attacks","yaml"),&NautilusBridge::apply_tuning);
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
         ClassDB::bind_method(D_METHOD("submit_motion","movement","facing","flags","action","locked_id"), &NautilusBridge::submit_motion);
@@ -86,6 +87,7 @@ protected:
     }
 public:
     ~NautilusBridge() override { nautilus_destroy(ctx); }
+    int apply_tuning(bool attacks,const String& yaml){return nautilus_apply_tuning(ctx,attacks,yaml.utf8().get_data());}
     int start(const String& root, int64_t seed, int style, int64_t planet_id, bool starter_kit) {
         if(ctx || seed<0 || seed>UINT32_MAX || planet_id<1) return NAUTILUS_INVALID_ARGUMENT;
         const auto result=nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,planet_id,style,starter_kit?1u:0u,&ctx);

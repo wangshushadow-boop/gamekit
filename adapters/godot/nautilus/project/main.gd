@@ -9,6 +9,8 @@ const Gestures=preload("res://input_gestures.gd")
 const COMMANDS={"interact":1,"plant":2}
 const DIRECTIONS=["walk_forward","walk_back","move_left","move_right"]
 const MOTION=["crouch","secondary_action"]
+var tuning=preload("res://ui/tuning.gd").new()
+var restore_capture:=false
 var gestures=Gestures.new()
 var evade_direction:=Vector3.ZERO
 const PANELS={"inventory":0,"home":1,"shop":2,"star_map":3}
@@ -31,8 +33,15 @@ func _ready()->void:
 	if not bindings.load_defaults("res://input/defaults.yaml") or not gestures.load_config("res://input_behavior.yaml"):
 		push_error("缺少或无效的公共输入配置")
 		return
+	view.lock_range_m=gestures.lock_range_m
 	add_child(view)
 	add_child(hud)
+	hud.add_child(tuning)
+	tuning.game_scene=self
+	tuning.closed.connect(func():
+		if restore_capture and get_window().has_focus():
+			capture=true
+			Input.mouse_mode=Input.MOUSE_MODE_CAPTURED)
 	CursorStyle.install()
 	CursorStyle.mark_buttons(hud)
 	hud.settings.config=bindings
@@ -99,7 +108,7 @@ func _notification(what:int)->void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and ready_to_play: save_game()
 
 func allows_world_input()->bool:
-	return not hud.settings.visible and (not hud.panel.visible or hud.tabs.current_tab==0)
+	return not tuning.visible and not hud.settings.visible and (not hud.panel.visible or hud.tabs.current_tab==0)
 
 func open_settings()->void:
 	release_input()
@@ -199,6 +208,16 @@ func direction_for(action:String)->Vector3:
 	return Vector3.ZERO
 
 func _input(event:InputEvent)->void:
+	if ready_to_play and not hud.settings.visible and event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode==KEY_F8 or (tuning.visible and event.physical_keycode==KEY_ESCAPE):
+			if tuning.visible:tuning.dismiss()
+			else:
+				restore_capture=capture
+				release_input()
+				tuning.open_panel()
+			get_viewport().set_input_as_handled()
+			return
+	if tuning.visible:return
 	if hud.settings.visible:
 		if hud.settings.handle(event):get_viewport().set_input_as_handled()
 		return
@@ -301,6 +320,7 @@ func change_equipment(result:int)->void:
 func refresh(force:bool,dt:float=.02)->void:
 	var state:Dictionary=game.snapshot()
 	if force or active_planet!=state.planet_id:
+		tuning.reapply()
 		var planets:Array=game.planets()
 		view.rebuild(state,game.terrain(),game.scenery(),planets)
 		# 隐藏骨骼采样器已就绪；回调只读传入数据，不再访问游戏 API。

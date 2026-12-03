@@ -92,6 +92,7 @@ public:
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
     void grant_starter_items();
+    void apply_tuning(bool attacks,const char* yaml);
     nautilus_quickbar quickbar() const;
     nautilus_error bind_quickslot(uint32_t slot,uint32_t gear);
     nautilus_error swap_quickslots(uint32_t first,uint32_t second);

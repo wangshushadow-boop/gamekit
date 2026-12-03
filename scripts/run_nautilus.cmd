@@ -33,5 +33,6 @@ if exist "%bindings%" (
         exit /b 1
     )
 )
+for %%R in ("%~dp0..") do set "GAMEKIT_PROJECT_ROOT=%%~fR"
 start "" /D "%dist%" "%dist%\Nautilus.exe"
 exit /b %errorlevel%

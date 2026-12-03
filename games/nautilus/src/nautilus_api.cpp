@@ -109,6 +109,11 @@ nautilus_error nautilus_update(nautilus_context* c,double elapsed_ms,uint32_t* s
     if(!c||!steps||!std::isfinite(elapsed_ms)||elapsed_ms<0)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{c->active()->set_spatial_query(c->spatial);c->active()->set_motion_provider(c->surface_motion,c->vertical_motion,c->motion_user);c->active()->set_weapon_sweep(c->sweep,c->sweep_user);c->active()->set_shield_query(c->shield,c->shield_user);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
 }
+nautilus_error nautilus_apply_tuning(nautilus_context* c,uint32_t attacks,const char* yaml){
+    if(!c||!yaml||attacks>1)return NAUTILUS_INVALID_ARGUMENT;
+    try{c->active()->apply_tuning(attacks!=0,yaml);return NAUTILUS_OK;}
+    catch(const std::exception&){return NAUTILUS_INVALID_ARGUMENT;}
+}
 nautilus_error nautilus_pause(nautilus_context* c){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{c->active()->pause();return NAUTILUS_OK;});
