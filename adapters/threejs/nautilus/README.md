@@ -72,4 +72,8 @@ node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps
 
 ## 混合动作模式
 
-主角使用 Quaternius UAL1 Standard 人形和基础动作，倒退时反播步行，弓使用单手发射占位；砍树、剑击和格挡使用 UAL2 Standard。Q 翻滚按 world.yaml 的持续时间和距离采样 Roll 曲线，由 C++ 处理球面移动和碰撞。
+主角使用 Quaternius UAL1 Standard 人形和基础动作，倒退时反播步行，弓使用单手发射占位；砍树、剑击和格挡使用 UAL2 Standard。Q 翻滚按 world.yaml 的持续时间和距离采样 Roll 曲线，C++ 下发翻滚期望距离，由 Three.js 运动执行器处理球面移动和碰撞。
+
+## 球面运动执行器
+
+浏览器启动时通过 WASM C ABI 注册 Three.js 运动提供者（`common/spatial/surface-motion.mjs`），使用 Vector3 / Line3 执行球面移动、碰撞、滑动、局部绕障和径向跳跃积分；C++ 仅缓存反馈供战斗、AI、存档使用，保留速度规则及动作时序。回调随会话释放，读档和旅行保留注册。尚未接入独立刚体物理或动画 Root Motion。

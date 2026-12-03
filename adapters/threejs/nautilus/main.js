@@ -11,6 +11,7 @@ import {icon} from './ui/icons.js';
 import {InputBindings,parse,keyboardToken,mouseKeys} from '../common/input/bindings.mjs';
 import {bindSettings} from '../common/input/settings.mjs';
 import {createSegmentQuery} from '../common/spatial/segment-query.mjs';
+import {createMotionProvider} from '../common/spatial/surface-motion.mjs';
 
 async function start(){
     const hud=document.querySelector('#hud'),layout=bindLayout(hud);
@@ -48,6 +49,7 @@ async function start(){
         game=new NautilusClient(wasm,seed,1n,planetId,style,true);
     }
     game.setSpatialQuery(createSegmentQuery());
+    game.setMotionProvider(createMotionProvider());
     let state=game.snapshot();
     let art=null;
     try{art=await loadArt();hud.dataset.artCount=String(art.count);hud.dataset.artTotal=String(art.total);}

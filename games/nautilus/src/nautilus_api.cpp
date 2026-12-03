@@ -14,6 +14,9 @@ struct nautilus_context {
     nautilus::Game* active() noexcept{return &universe->game();}
     const nautilus::Game* active()const noexcept{return &universe->game();}
 };
+static_assert(sizeof(gamekit_surface_motion_request)==80 && offsetof(gamekit_surface_motion_request,distance_m)==48 &&
+    offsetof(gamekit_surface_motion_request,avoid)==72 && offsetof(gamekit_surface_motion_request,slide)==76);
+static_assert(sizeof(gamekit_surface_motion_result)==56 && offsetof(gamekit_surface_motion_result,blocked)==48);
 static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && offsetof(nautilus_actor,kind)==68);
 static_assert(sizeof(nautilus_snapshot)==128 && offsetof(nautilus_snapshot,dodge_phase)==120);
 static_assert(sizeof(nautilus_shop_state)==80);

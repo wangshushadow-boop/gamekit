@@ -40,7 +40,42 @@ const NautilusClient=require('./nautilus-client.js');
         assert.equal(query([-2,0,0,2,0,0],shape,1,0,0,0),1);
         assert.equal(query([-2,2,0,2,2,0],shape,1,0,0,0),0);
         assert.equal(query([0,0,0,2,0,0],shape,1,0,0,1),0);
-        let calls=0;
+        const {createMotionProvider}=await import(require('node:url').pathToFileURL(path.resolve(dir,'../common/spatial/surface-motion.mjs')).href);
+        const provider=createMotionProvider();
+        const request={p:[0,1,0],f:[0,0,-1],distance_m:.5,radius_m:30,clearance_m:.3,avoid:false,slide:false};
+        const free=provider.surface(request,new Float64Array(),0);
+        assert.equal(free.blocked,false);assert.ok(free.p[2]<-.01);
+        const wall=new Float64Array([0,30,-.4,.3]);
+        const blocked=provider.surface(request,wall,1);
+        assert.equal(blocked.blocked,true);assert.ok(Math.abs(blocked.p[2])<1e-9);
+        const jump=provider.vertical(0,4,9.8,.02);assert.ok(jump[0]>0&&jump[1]<4);
+        assert.deepEqual(provider.vertical(.01,-3,9.8,.02),[0,0]);
+        // 实际 WASM 回调：替换执行器时核心不得重复推进位置。
+        const motionTest=new NautilusClient(wasm,42);
+        try{
+            let moves=0,jumps=0;
+            const origin=motionTest.snapshot().player.p;
+            assert.throws(()=>motionTest.setMotionProvider({surface:provider.surface}));
+            motionTest.setMotionProvider({
+                surface(q){moves++;return {p:q.p,f:q.f,blocked:true};},
+                vertical(){jumps++;return [.25,0];}
+            });
+            motionTest.input(1,0,0);assert.equal(motionTest.update(20),1);
+            assert.ok(moves>0);assert.deepEqual(motionTest.snapshot().player.p,origin);
+            motionTest.input(0,0,0,4);motionTest.update(20);
+            assert.ok(jumps>0);assert.equal(motionTest.snapshot().height,.25);
+            const saved=motionTest.saveUniverse();motionTest.restoreUniverse(saved);
+            const before=moves;motionTest.input(1,0,0);motionTest.update(20);assert.ok(moves>before);
+            motionTest.setMotionProvider(provider);
+            motionTest.input(1,0,0);motionTest.update(100);
+            assert.notDeepEqual(motionTest.snapshot().player.p,origin);
+            motionTest.setMotionProvider(null);
+        }finally{motionTest.dispose();}
+        let calls=0,motionCalls=0;
+        game.setMotionProvider({
+            surface(...args){motionCalls++;return provider.surface(...args);},
+            vertical:provider.vertical
+        });
         game.setSpatialQuery((...args)=>{calls++;return query(...args);});
         const scenery=game.scenery();
         assert.ok(scenery.length>100);assert.equal(scenery[0].kind,1);assert.equal(scenery[1].kind,2);
@@ -76,7 +111,7 @@ const NautilusClient=require('./nautilus-client.js');
             assert.equal(done.stance,'walk');assert.equal(done.dodge_phase,-1);
             assert.ok(Math.hypot(...done.player.p.map((v,i)=>v-origin[i]))>0.001);
         }finally{actions.dispose();}
-        assert.equal(game.update(10),0);assert.equal(game.update(90),5);assert.ok(calls>0);
+        assert.equal(game.update(10),0);assert.equal(game.update(90),5);assert.ok(calls>0);assert.ok(motionCalls>0);
         assert.equal(game.update(1000),10);assert.equal(game.snapshot().tick,15n);
         game.input(0,0,0,1);game.update(20);assert.equal(game.snapshot().berries,1);
         const saved=game.saveUniverse();

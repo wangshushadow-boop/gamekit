@@ -35,6 +35,47 @@
             if(this.spatialFunction)wasm.removeFunction(this.spatialFunction);
             this.spatialFunction=next;
         }
+        // 运动回调与会话绑定；WASM32 C ABI 的请求/响应布局由 C++ 静态断言锁定。
+        setMotionProvider(provider){
+            if(provider!=null&&(typeof provider.surface!=='function'||typeof provider.vertical!=='function'))
+                throw Error('运动提供者必须同时实现 surface 和 vertical');
+            const wasm=this.wasm;
+            let surface=0,vertical=0;
+            try{
+                if(provider){
+                    surface=wasm.addFunction((user,request,spheres,count,result)=>{
+                        try{
+                            const v=this.view(request,80);
+                            const q={p:vector(v,0),f:vector(v,24),distance_m:v.getFloat64(48,true),
+                                radius_m:v.getFloat64(56,true),clearance_m:v.getFloat64(64,true),
+                                avoid:v.getInt32(72,true)!==0,slide:v.getInt32(76,true)!==0};
+                            const actual=provider.surface(q,new Float64Array(wasm.HEAPU8.buffer,spheres,count*4),count);
+                            if(actual?.p?.length!==3||actual?.f?.length!==3||
+                                ![...actual.p,...actual.f].every(Number.isFinite)||typeof actual.blocked!=='boolean')return -1;
+                            const out=this.view(result,56);
+                            for(let i=0;i<3;i++){out.setFloat64(i*8,actual.p[i],true);out.setFloat64(24+i*8,actual.f[i],true);}
+                            out.setInt32(48,Number(actual.blocked),true);return 0;
+                        }catch{return -1;}
+                    },'iiiiii');
+                    vertical=wasm.addFunction((user,height,speed,gravity,dt,result)=>{
+                        try{
+                            const actual=provider.vertical(height,speed,gravity,dt);
+                            if(actual?.length!==2||!Array.from(actual).every(Number.isFinite))return -1;
+                            const out=this.view(result,16);
+                            out.setFloat64(0,actual[0],true);out.setFloat64(8,actual[1],true);return 0;
+                        }catch{return -1;}
+                    },'iiddddi');
+                }
+                check(wasm._nautilus_set_motion_provider(this.context,surface,vertical,0));
+            }catch(error){
+                if(surface)wasm.removeFunction(surface);
+                if(vertical)wasm.removeFunction(vertical);
+                throw error;
+            }
+            if(this.surfaceFunction)wasm.removeFunction(this.surfaceFunction);
+            if(this.verticalFunction)wasm.removeFunction(this.verticalFunction);
+            this.surfaceFunction=surface;this.verticalFunction=vertical;
+        }
         equipItem(id,targetSlot=-1){check(this.wasm._nautilus_equip_item(this.context,BigInt(id),targetSlot));}
         unequipSlot(slot,bag=-1,cell=0xffffffff){check(this.wasm._nautilus_unequip_slot(this.context,slot,bag,cell));}
         moveItem(id,bag,cell=0xffffffff){check(this.wasm._nautilus_move_item(this.context,BigInt(id),bag,cell));}
@@ -204,7 +245,14 @@
             const bytes=new TextEncoder().encode(text);
             this.buffer(bytes.length,p=>{this.wasm.HEAPU8.set(bytes,p);check(this.wasm._nautilus_restore_universe(this.context,p,bytes.length));});
         }
-        dispose(){if(this.context)this.wasm._nautilus_destroy(this.context);this.context=0;if(this.spatialFunction)this.wasm.removeFunction(this.spatialFunction);this.spatialFunction=0;}
+        dispose(){
+            if(this.context)this.wasm._nautilus_destroy(this.context);
+            this.context=0;
+            for(const key of ['spatialFunction','surfaceFunction','verticalFunction']){
+                if(this[key])this.wasm.removeFunction(this[key]);
+                this[key]=0;
+            }
+        }
     }
     root.NautilusClient=NautilusClient;
     if(typeof module!=='undefined'&&module.exports)module.exports=NautilusClient;
