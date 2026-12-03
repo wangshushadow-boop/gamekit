@@ -36,6 +36,7 @@ endif()
 # 角色、背包、装备、战斗、AI、经济模块均已实现。
 add_subdirectory(common)
 add_subdirectory(modules/character)
+add_subdirectory(modules/action)
 add_subdirectory(modules/inventory)
 add_subdirectory(modules/equipment)
 add_subdirectory(modules/combat)

@@ -1,10 +1,11 @@
-set(NAUTILUS_SOURCES src/nautilus_game.cpp src/player_view.cpp src/collision.cpp src/sphere.cpp src/config.cpp src/simulation_clock.cpp src/save.cpp src/home.cpp src/planet.cpp src/ecology.cpp src/weather.cpp src/universe.cpp src/universe_save.cpp)
+set(NAUTILUS_SOURCES src/nautilus_game.cpp src/player_actions.cpp src/player_view.cpp src/collision.cpp src/sphere.cpp src/config.cpp src/simulation_clock.cpp src/save.cpp src/home.cpp src/planet.cpp src/ecology.cpp src/weather.cpp src/universe.cpp src/universe_save.cpp)
 if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     # 部分中文 MSVC 环境中 Ninja 读不到 /showIncludes。显式跟踪布局头，
     # 避免同一个 DLL 中的目标文件按不同偏移读取 Game 或 Config。
     file(GLOB nautilus_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.hpp")
+    list(APPEND nautilus_headers "${GAMEKIT_ROOT}/modules/action/include/gamekit/action/action_controller.hpp")
     set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
-        tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/api_test.c tests/combat_feedback_test.cpp
+        tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${nautilus_headers}")
 endif()
 find_package(yaml-cpp 0.7 CONFIG REQUIRED)
@@ -12,7 +13,7 @@ add_library(nautilus_core STATIC ${NAUTILUS_SOURCES})
 target_include_directories(nautilus_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_features(nautilus_core PUBLIC cxx_std_20)
 set_target_properties(nautilus_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(nautilus_core PUBLIC gamekit::common gamekit::equipment gamekit::character gamekit::inventory gamekit::combat gamekit::ai gamekit::economy)
+target_link_libraries(nautilus_core PUBLIC gamekit::common gamekit::equipment gamekit::character gamekit::inventory gamekit::combat gamekit::ai gamekit::economy gamekit::action)
 if(TARGET yaml-cpp::yaml-cpp)
     target_link_libraries(nautilus_core PRIVATE yaml-cpp::yaml-cpp)
 else()
@@ -25,7 +26,7 @@ target_include_directories(nautilus_api PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/incl
 set(DATA_DIR "${CMAKE_CURRENT_BINARY_DIR}/data")
 configure_file(world.yaml "${DATA_DIR}/world.yaml" COPYONLY)
 configure_file("../../modules/combat/templates/example.yaml" "${DATA_DIR}/combat.yaml" COPYONLY)
-foreach(file character/player.yaml character/rabbit.yaml character/beast.yaml inventory/berry.yaml inventory/tool.yaml equipment/tool.yaml ai/forage.yaml ai/follow.yaml inventory/seed.yaml inventory/steel_tool.yaml equipment/steel_tool.yaml economy/shop.yaml inventory/wood.yaml inventory/stone.yaml inventory/bench.yaml inventory/cabin.yaml planet/forest.yaml planet/ocean.yaml planet/desert.yaml planet/snow.yaml universe.yaml climate/forest.yaml climate/ocean.yaml climate/desert.yaml climate/snow.yaml inventory/sword.yaml equipment/sword.yaml inventory/axe.yaml equipment/axe.yaml inventory/bow.yaml equipment/bow.yaml inventory/shield.yaml equipment/shield.yaml inventory/helmet.yaml equipment/helmet.yaml inventory/chest.yaml equipment/chest.yaml inventory/leggings.yaml equipment/leggings.yaml inventory/boots.yaml equipment/boots.yaml inventory/ring.yaml equipment/ring.yaml inventory/leather_vest.yaml equipment/leather_vest.yaml combat/bow.yaml combat/actions.yaml)
+foreach(file character/player.yaml character/rabbit.yaml character/beast.yaml inventory/berry.yaml inventory/tool.yaml equipment/tool.yaml ai/forage.yaml ai/follow.yaml inventory/seed.yaml inventory/steel_tool.yaml equipment/steel_tool.yaml economy/shop.yaml inventory/wood.yaml inventory/stone.yaml inventory/bench.yaml inventory/cabin.yaml planet/forest.yaml planet/ocean.yaml planet/desert.yaml planet/snow.yaml universe.yaml climate/forest.yaml climate/ocean.yaml climate/desert.yaml climate/snow.yaml inventory/sword.yaml equipment/sword.yaml inventory/axe.yaml equipment/axe.yaml inventory/bow.yaml equipment/bow.yaml inventory/shield.yaml equipment/shield.yaml inventory/helmet.yaml equipment/helmet.yaml inventory/chest.yaml equipment/chest.yaml inventory/leggings.yaml equipment/leggings.yaml inventory/boots.yaml equipment/boots.yaml inventory/ring.yaml equipment/ring.yaml inventory/leather_vest.yaml equipment/leather_vest.yaml combat/bow.yaml combat/actions.yaml action/policies.yaml)
     configure_file("templates/${file}" "${DATA_DIR}/templates/${file}" COPYONLY)
 endforeach()
 if(BUILD_TESTING)

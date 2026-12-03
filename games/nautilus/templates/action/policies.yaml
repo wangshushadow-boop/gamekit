@@ -1,0 +1,14 @@
+# Nautilus 动作组准入与缓存优先级；仅启动时解析，通用 Action 模块不认识这些标签名。
+schema_version: 1 # 配置版本
+attack: # 攻击动作族（含轻击、重击和连击）
+  priority: 60 # 单槽缓存优先级，正整数
+  required_tags: [alive, grounded] # 必须同时具备的状态标签
+  blocked_tags: [staggered, guard_input, evading] # 任一存在则不能启动
+evade: # 闪身与翻滚共享动作族
+  priority: 80 # 必须高于攻击缓存优先级
+  required_tags: [alive, grounded] # 地面可执行，空中请求可缓存至落地
+  blocked_tags: [staggered, guard_input, crouch_input, evading] # 阻止即时启动；具体是否缓存由业务判断
+jump: # 松开空格提交起跳意图
+  priority: 40 # 动作优先级；首版跳跃不进入缓冲槽
+  required_tags: [alive, grounded] # 仅地面可以起跳
+  blocked_tags: [staggered, guard_input, crouch_input, guard_pose, crouch_pose, evading, jump_held] # 禁止起跳条件

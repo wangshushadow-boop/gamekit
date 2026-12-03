@@ -15,7 +15,7 @@
 
 ## 代码结构与配置
 
-- include/nautilus/、src/：Universe、Game、天气、地形、生态、家园、玩家与星球数据持久化；六个通用模块提供角色、物品、装备、战斗、AI、经济。
+- include/nautilus/、src/：Universe、Game、天气、地形、生态、家园、玩家与星球数据持久化；七个通用模块提供角色、物品、装备、战斗、AI、经济。
 - templates/universe.yaml：区块、Seed、坐标最小间距、星球权重、所有权策略。
 - templates/planet/、templates/climate/：四种星球地形与气候；每颗星球全部使用统一程序化生成及天气系统。
 - templates/presentation.yaml：全局美术资源 ID 引用。

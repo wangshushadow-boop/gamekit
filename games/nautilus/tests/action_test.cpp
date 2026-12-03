@@ -38,6 +38,10 @@ int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
     const auto cfg=load_config(root/"world.yaml");
+    const auto policies=load_action_policies(root/"templates/action/policies.yaml");
+    CHECK(policies.evade.priority>policies.attack.priority);
+    CHECK(policies.attack.permits(action_tags::alive|action_tags::grounded));
+    CHECK(!policies.attack.permits(action_tags::alive|action_tags::airborne));
     const auto profiles=load_attack_definitions(root/"templates/combat/actions.yaml");
     CHECK(profiles.size()==10);
     Game combo(root,42);equip_sword(combo);

@@ -8,7 +8,7 @@ set(COMBAT_DIR "${GAMEKIT_ROOT}/modules/combat")
 set(AI_DIR "${GAMEKIT_ROOT}/modules/ai")
 set(ECONOMY_DIR "${GAMEKIT_ROOT}/modules/economy")
 add_executable(nautilus
-    "${NAUTILUS_DIR}/src/nautilus_game.cpp" "${NAUTILUS_DIR}/src/player_view.cpp" "${NAUTILUS_DIR}/src/collision.cpp" "${NAUTILUS_DIR}/src/sphere.cpp"
+    "${NAUTILUS_DIR}/src/nautilus_game.cpp" "${NAUTILUS_DIR}/src/player_actions.cpp" "${NAUTILUS_DIR}/src/player_view.cpp" "${NAUTILUS_DIR}/src/collision.cpp" "${NAUTILUS_DIR}/src/sphere.cpp"
     "${NAUTILUS_DIR}/src/config.cpp" "${NAUTILUS_DIR}/src/simulation_clock.cpp"
     "${NAUTILUS_DIR}/src/save.cpp" "${NAUTILUS_DIR}/src/home.cpp" "${NAUTILUS_DIR}/src/planet.cpp" "${NAUTILUS_DIR}/src/ecology.cpp" "${NAUTILUS_DIR}/src/weather.cpp" "${NAUTILUS_DIR}/src/universe.cpp" "${NAUTILUS_DIR}/src/universe_save.cpp" "${NAUTILUS_DIR}/src/nautilus_api.cpp"
     "${CHARACTER_DIR}/src/character_manager.cpp" "${CHARACTER_DIR}/src/template_loader.cpp"
@@ -18,7 +18,7 @@ add_executable(nautilus
     "${AI_DIR}/src/ai_calculator.cpp" "${AI_DIR}/src/template_loader.cpp"
     "${ECONOMY_DIR}/src/economy_manager.cpp" "${ECONOMY_DIR}/src/template_loader.cpp"
 )
-target_include_directories(nautilus PRIVATE "${GAMEKIT_ROOT}/common/include" "${NAUTILUS_DIR}/include" "${CHARACTER_DIR}/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include" "${COMBAT_DIR}/include" "${AI_DIR}/include" "${ECONOMY_DIR}/include")
+target_include_directories(nautilus PRIVATE "${GAMEKIT_ROOT}/common/include" "${NAUTILUS_DIR}/include" "${CHARACTER_DIR}/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include" "${COMBAT_DIR}/include" "${AI_DIR}/include" "${ECONOMY_DIR}/include" "${GAMEKIT_ROOT}/modules/action/include")
 target_link_libraries(nautilus PRIVATE yaml-cpp::yaml-cpp)
 set_target_properties(nautilus PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}/nautilus")
 target_link_options(nautilus PRIVATE

@@ -5,6 +5,7 @@
 #include "weather.hpp"
 #include "universe_types.hpp"
 #include "gamekit/character/character_manager.hpp"
+#include "gamekit/action/action_controller.hpp"
 #include "gamekit/inventory/inventory_manager.hpp"
 #include "gamekit/equipment/equipment_manager.hpp"
 #include "gamekit/combat/combat_calculator.hpp"
@@ -53,6 +54,14 @@ struct Config {
     double sweep_approach_m=0,guard_half_angle_deg=0,guard_stamina=0,guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
 };
 Config load_config(const std::filesystem::path& path);
+// 游戏标签与动作意图的映射在组合层定义，模块本身不依赖 Nautilus。
+namespace action_tags {
+inline constexpr gamekit::action::Tags alive=1ull<<0,grounded=1ull<<1,airborne=1ull<<2,
+    staggered=1ull<<3,guard_input=1ull<<4,crouch_input=1ull<<5,attacking=1ull<<6,evading=1ull<<7,
+    moving=1ull<<8,sprinting=1ull<<9,guard_pose=1ull<<10,crouch_pose=1ull<<11,jump_held=1ull<<12;
+}
+struct ActionPolicies {gamekit::action::Policy attack,evade,jump;};
+ActionPolicies load_action_policies(const std::filesystem::path& path);
 // 一个动作定义只包含玩法时序、输入规则和表现语义，不依赖引擎对象。
 struct AttackDefinition {
     std::string id,animation,next_action;
@@ -182,6 +191,14 @@ private:
     const AttackDefinition* find_attack(std::string_view id) const noexcept;
     const AttackDefinition* entry_attack(uint32_t gear,bool heavy) const noexcept;
     bool can_cancel_attack(uint32_t action) const noexcept;
+    uint32_t attack_cancel_mask() const noexcept;
+    void process_action_requests(double dt);
+    gamekit::action::Tags action_tags() const noexcept;
+    double attack_remaining() const noexcept;
+    double dodge_elapsed() const noexcept;
+    bool buffered_attack() const noexcept;
+    bool buffered_dodge() const noexcept;
+    void clear_attack_buffer() noexcept;
     void cancel_attack() noexcept;
     void consume_buffered_attack();
     bool spend_stamina(double amount);
@@ -203,6 +220,7 @@ private:
     void step(double dt);
     void update_animal(size_t index,double dt);
     Config config_;
+    ActionPolicies action_policies_;
     std::vector<AttackDefinition> attack_definitions_; // 初始化后只读，活动定义指针在 Game 生命周期内有效
     Planet planet_;
     gamekit::character::CharacterManager characters_;
@@ -232,19 +250,17 @@ private:
     uint64_t universe_tick_=0;
     uint32_t collection_mask_=0;
     std::vector<nautilus_building> buildings_;
-    double swing_=0,height_=0,vertical_speed_=0,dodge_elapsed_=-1;
+    double height_=0,vertical_speed_=0;
     uint32_t stance_=NAUTILUS_WALK,message_=NAUTILUS_WELCOME,flags_=0;
     int32_t walk_=0,steer_=0;
     std::optional<Vec3> walk_forward_;
     std::optional<Vec3> movement_;
     Vec3 facing_{};
-    uint32_t dodge_kind_=NAUTILUS_DODGE_FORWARD;
     Vec3 dodge_direction_{}; // 闪避运动方向独立于身体朝向，随球面移动传递
     double jump_charge_s_=0; // 地面按住空格累计的蓄力时长，松开后清空
     // 每条闪避指令保存按键瞬间的方向；nullopt 是原生/网页前滚，零向量表示后撤。
     struct Action { uint32_t kind; uint64_t locked_id; std::optional<Vec3> dodge_direction{}; };
-    struct BufferedDodge { uint32_t kind; std::optional<Vec3> direction; };
-    std::optional<BufferedDodge> buffered_dodge_;
+    gamekit::action::Controller<Action> body_actions_; // 全身互斥组、共享单槽缓存
     std::deque<Action> actions_;
     std::optional<size_t> melee_target_, gather_target_;
     Vec3 swing_from_{}, swing_toward_{};
@@ -253,11 +269,7 @@ private:
     uint32_t attack_gear_=0;
     bool attack_resolved_=false,attack_heavy_=false,attack_counter_=false;
     const AttackDefinition* attack_definition_=nullptr;
-    uint64_t attack_serial_=0;
     uint32_t combo_step_=0;
-    // 缓冲随当前动作生命周期保留；接敌不推进攻击时间，也不提前过期。
-    struct BufferedAttack { uint64_t locked_id; bool heavy; };
-    std::optional<BufferedAttack> buffered_attack_;
     double stamina_regen_delay_=0,guard_age_=0;
     bool guard_held_=false,perfect_guard_used_=false;
     double attack_damage_scale_=1,attack_impact_scale_=1,guard_stun_=0,counter_left_=0;

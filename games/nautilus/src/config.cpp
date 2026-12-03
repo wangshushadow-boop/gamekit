@@ -160,4 +160,38 @@ std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::pat
     if(reachable.size()!=result.size())throw std::runtime_error("不可达的动作定义");
     return result;
 }
+ActionPolicies load_action_policies(const std::filesystem::path& path){
+    namespace tag=nautilus::action_tags;
+    const auto docs=YAML::LoadAllFromFile(path.string());
+    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=4||docs[0]["schema_version"].as<uint32_t>()!=1)
+        throw std::runtime_error("动作准入配置非法");
+    auto tags=[](const YAML::Node& list){
+        if(!list.IsSequence())throw std::runtime_error("动作标签必须为序列");
+        gamekit::action::Tags mask=0;
+        for(const auto& row:list){
+            const auto name=row.as<std::string>();
+            const gamekit::action::Tags bit=name=="alive"?tag::alive:name=="grounded"?tag::grounded:
+                name=="airborne"?tag::airborne:name=="staggered"?tag::staggered:name=="guard_input"?tag::guard_input:
+                name=="crouch_input"?tag::crouch_input:name=="attacking"?tag::attacking:name=="evading"?tag::evading:
+                name=="moving"?tag::moving:name=="sprinting"?tag::sprinting:name=="guard_pose"?tag::guard_pose:
+                name=="crouch_pose"?tag::crouch_pose:name=="jump_held"?tag::jump_held:0;
+            if(!bit||(mask&bit))throw std::runtime_error("未知或重复动作标签："+name);
+            mask|=bit;
+        }
+        return mask;
+    };
+    auto parse=[&](const char* name){
+        const auto row=docs[0][name];
+        if(!row.IsMap()||row.size()!=3||!row["priority"]||!row["required_tags"]||!row["blocked_tags"])
+            throw std::runtime_error("动作准入字段非法");
+        gamekit::action::Policy policy{row["priority"].as<uint32_t>(),tags(row["required_tags"]),tags(row["blocked_tags"])};
+        if(!policy.priority||policy.priority>1000||(policy.required_tags&policy.blocked_tags))
+            throw std::runtime_error("动作优先级或标签冲突");
+        return policy;
+    };
+    ActionPolicies policies{parse("attack"),parse("evade"),parse("jump")};
+    if(policies.evade.priority<=policies.attack.priority)throw std::runtime_error("闪避缓存优先级必须大于攻击");
+    return policies;
+}
+
 }

@@ -4,13 +4,14 @@
 
 ## 范围与当前状态
 
-六个核心模块已实现初版，原生及 WASM 已通过此前 CI；Nautilus 独立为游戏项目，本地人工验收与美术浏览器回归仍待完成。
+六个既有核心模块已实现初版，新增 Action v0.1 已接入 Nautilus（验收以当前 CI 为准）；既有原生及 WASM 已通过此前 CI；Nautilus 独立为游戏项目，本地人工验收与美术浏览器回归仍待完成。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
 | [角色](modules/character/README.md) | 属性、状态和生命周期 | CI 与本地测试通过 |
 | [背包](modules/inventory/README.md) | 物品及容器 | CI 通过，待本地验收 |
 | [装备](modules/equipment/README.md) | 装备槽与属性修正 | CI 通过，待本地验收 |
+| [动作](modules/action/README.md) | 生命周期、标签、取消窗口、优先级缓存 | v0.1，待验收 |
 | [战斗](modules/combat/README.md) | 独立命中、伤害、效果、批量计算 | v0.1 实现，待验收 |
 | [AI](modules/ai/README.md) | 感知、评分、方向、阵型、批量决策 | v0.1 实现，待验收 |
 | [经济](modules/economy/README.md) | 货币、报价、交易流水 | v0.1 实现，待本地验收 |
@@ -20,7 +21,7 @@
 
 ```text
 game-kit/
-├── modules/          # 六个 C++ 逻辑模块
+├── modules/          # 七个 C++ 逻辑模块
 ├── assets/           # 全局资源目录、模型与授权
 ├── common/           # 按实际需求抽取公共类型
 ├── adapters/         # 最终引擎实现与运行入口
@@ -84,7 +85,7 @@ ctest --preset dev
 
 ## 游戏业务与最终产品
 
-[Nautilus 螺屿](games/nautilus/README.md)：纯 C++ 游戏核心直接组合六个模块，引擎无关业务位于 games/nautilus；最终网页实现位于 [adapters/threejs/nautilus](adapters/threejs/nautilus/)。游戏通过 templates/presentation.yaml 引用根 assets/，不重复保存模型。构建后访问 http://localhost:8080/nautilus/ 。
+[Nautilus 螺屿](games/nautilus/README.md)：纯 C++ 游戏核心直接组合七个模块，引擎无关业务位于 games/nautilus；最终网页实现位于 [adapters/threejs/nautilus](adapters/threejs/nautilus/)。游戏通过 templates/presentation.yaml 引用根 assets/，不重复保存模型。构建后访问 http://localhost:8080/nautilus/ 。
 
 ## Godot 原生客户端（首版）
 

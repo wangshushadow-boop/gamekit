@@ -1,0 +1,10 @@
+# 纯 C++20 通用动作控制器，无引擎与其他模块依赖。
+add_library(gamekit_action INTERFACE)
+add_library(gamekit::action ALIAS gamekit_action)
+target_compile_features(gamekit_action INTERFACE cxx_std_20)
+target_include_directories(gamekit_action INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+if(BUILD_TESTING)
+    add_executable(action_test tests/action_test.cpp)
+    target_link_libraries(action_test PRIVATE gamekit::action)
+    add_test(NAME action.core COMMAND action_test)
+endif()
