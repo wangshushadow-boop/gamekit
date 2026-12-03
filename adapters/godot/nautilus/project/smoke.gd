@@ -500,3 +500,12 @@ func run() -> void:
 	DirAccess.remove_absolute(temp_save)
 	print("Nautilus Godot smoke OK")
 	quit(0)
+	replacement.game = NautilusBridge.new()
+	replacement.new_home(42,3)
+	var dune = replacement.view.terrain.material_override
+	if not check(dune is ShaderMaterial and dune.get_shader_parameter("sand") is Texture2D and dune.get_shader_parameter("ridges") is Texture2D,"沙地颜色与风纹法线导入"):return
+	var desert_resources: Array = replacement.game.snapshot().resources
+	for i in desert_resources.size():
+		var visible_model = replacement.view.resources[i].get_child(0)
+		if desert_resources[i].kind != 1:
+			if not check(visible_model is MeshInstance3D and visible_model.mesh != null,"沙漠石材点显示砂岩"):return

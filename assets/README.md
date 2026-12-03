@@ -10,6 +10,8 @@ catalog.yaml 的 source_path 相对 assets/；模型二进制由用户手动准�
 
 ## 授权来源
 
+沙漠使用 tevy 的 [Desert Sand](https://tevy.dev/materials/desert-sand) v1（1K KTX2 颜色与 OpenGL 法线）、Mint 的 [Desert Sandstone Rock](https://mint.gg/free-3d-models/desert-sandstone-rock) 和 Quaternius 的 [Cactus](https://poly.pizza/m/HsEJgRLQWX)。三者均为 CC0；与海岛共用已登记的棕榈。目录记录各文件地址和 MD5，使用同一套 `--scene-assets --print-commands` 和 `--scene-assets --check` 离线准备流程。
+
 海岛采用 Rob Tuytel 的 [Coast Sand 01](https://polyhaven.com/a/coast_sand_01)、Quaternius 的 [Palm Trees](https://poly.pizza/m/VYslw9DEi6) 与 ProcTexture 的 [Ocean Normal Map](https://proctexture.com/textures/water/normal-maps/ocean-normal-map)，三者均为 CC0。1K OpenGL 水纹 PNG 由作者页面直接导出并随仓库保存。沙地与五株棕榈使用目录中记录的原文件和校验值，与森林素材共用手动准备命令。
 
 森林地表采用 eye-candy.xyz 的 [Forest Floor](https://polyhaven.com/a/forest_floor)；四株蕨类来自 Rico Cilliers 与 Rob Tuytel 的 [Fern 02](https://polyhaven.com/a/fern_02)。两者均为 Poly Haven CC0，使用 1K 文件。完整 glTF、缓冲、纹理及独立透明遮罩按全局 ID 登记在 catalog.yaml。首次准备 Godot 客户端时执行 `python scripts/prepare_assets.py --scene-assets --print-commands`，手动执行输出的下载命令，再用 `--scene-assets --check` 核对原文件。

@@ -38,7 +38,7 @@ func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Ar
 					for site in tree_sites:
 						nearest_sq = minf(nearest_sq, p.distance_squared_to(site) * radius * radius)
 				surface_mask.append(Vector2(1.0 - smoothstep(4.0, 60.0, nearest_sq),0))
-			elif style == 2:
+			elif style in [2,3]:
 				var kind: int = data.surfaces[k]
 				surface_mask.append(Vector2(float(kind in [1,2]),float(kind == 3)))
 			if y < rows - 1 and x < width - 1:
@@ -63,7 +63,14 @@ func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Ar
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh = result
-	shore_vertices = vertices if style == 2 else PackedVector3Array()
+	shore_vertices = vertices if style in [2,3] else PackedVector3Array()
+	if style == 3:
+		var desert := ShaderMaterial.new()
+		desert.shader = preload("res://desert_ground.gdshader")
+		desert.set_shader_parameter("sand",preload("res://art/desert_sand/color.ktx2"))
+		desert.set_shader_parameter("ridges",preload("res://art/desert_sand/normal.ktx2"))
+		material_override = desert
+		return
 	if style == 2:
 		var ocean := ShaderMaterial.new()
 		ocean.shader = preload("res://ocean_shore.gdshader")
@@ -144,7 +151,7 @@ func surface_position(p: Vector3, offset: float = 0.0) -> Vector3:
 	var h := lerpf(lerpf(heights[k],heights[k+1],x-ix),lerpf(heights[k+width],heights[k+width+1],x-ix),y-iy)
 	return p * (radius+h+offset)
 
-func palm_foot(p: Vector3) -> Vector3:
+func prop_foot(p: Vector3) -> Vector3:
 	var x := floori(fposmod(atan2(p.z,p.x),TAU) / TAU * (width-1))
 	var y := floori(acos(clampf(p.y,-1,1)) / PI * (rows-1))
 	var contact = ground_contact(shore_vertices,p,x,y)

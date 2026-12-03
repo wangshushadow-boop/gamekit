@@ -94,24 +94,60 @@ func spawn(role: String,p: Vector3) -> Node3D:
 	pose(node,p)
 	return node
 
-func spawn_palm(variants: Array[Node], p: Vector3, index: int, height_m: float) -> Node3D:
+func spawn_ground_model(variants: Array[Node], p: Vector3, index: int, height_m: float) -> Node3D:
 	var source := variants[index % variants.size()] as MeshInstance3D
-	var palm := MeshInstance3D.new()
-	palm.mesh = source.mesh
-	# 原文件把五株棕榈横排展示；保留各自的导入轴向，并按游戏树高落地。
+	var model := MeshInstance3D.new()
+	model.mesh = source.mesh
+	# 保留模型导入轴向，按目标高度归一化，并将展示用平移归零。
 	var axis := source.transform.basis
-	var bounds := Transform3D(axis,Vector3.ZERO)*palm.get_aabb()
+	var bounds := Transform3D(axis,Vector3.ZERO)*model.get_aabb()
 	var scale_factor := height_m/bounds.size.y
 	var foot := bounds.get_center()
 	foot.y = bounds.position.y
-	palm.transform = Transform3D(axis.scaled(Vector3.ONE*scale_factor),-foot*scale_factor)
+	model.transform = Transform3D(axis.scaled(Vector3.ONE*scale_factor),-foot*scale_factor)
 	var root := Node3D.new()
-	root.add_child(palm)
+	root.add_child(model)
 	surface.add_child(root)
 	pose(root,p)
-	root.position = terrain.palm_foot(p.normalized())
+	root.position = terrain.prop_foot(p.normalized())
 	root.rotate_object_local(Vector3.UP,index*2.4)
 	return root
+
+func plant_oasis_palms(palms: Array[Node],data: Dictionary,radius: float) -> void:
+	# 只在真实水边的陆地格上种棕榈，按米控制间距，避免高纬经线聚集。
+	var sites := PackedVector3Array()
+	var cols: int = data.width
+	for y in range(1,data.height-1):
+		for x in range(cols-1):
+			var k := y*cols+x
+			if data.surfaces[k] != 0: continue
+			var neighbors := [k-cols,k+cols,y*cols+posmod(x-1,cols-1),y*cols+posmod(x+1,cols-1)]
+			if not neighbors.any(func(i): return data.surfaces[i] in [1,2]): continue
+			var theta := PI*y/float(data.height-1)
+			var phi := TAU*x/float(cols-1)
+			var p := Vector3(sin(theta)*cos(phi),cos(theta),sin(theta)*sin(phi))
+			var spaced := true
+			for previous in sites:
+				if previous.distance_to(p)*radius < 11.0:
+					spaced = false
+					break
+			if spaced:
+				scenery_nodes.append(spawn_ground_model(palms,p,k,3.1+0.2*(k%4)))
+				sites.append(p)
+				if sites.size() == 24: return
+
+func plant_desert_cacti(cacti: Array[Node], data: Dictionary, state: Dictionary) -> void:
+	# 由种子在家园外围散布仙人掌，重进星球或恢复存档时不会随玩家位置改变。
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(state.seed)
+	for i in range(30):
+		var phi := rng.randf_range(0.0,TAU)
+		var theta := rng.randf_range(7.0,36.0)/float(state.radius)
+		var x := roundi(phi/TAU*(data.width-1))
+		var y := roundi(theta/PI*(data.height-1))
+		if data.surfaces[y*data.width+x] != 0: continue
+		var p := Vector3(sin(theta)*cos(phi),cos(theta),sin(theta)*sin(phi))
+		spawn_ground_model(cacti,p,i,rng.randf_range(0.55,1.25))
 
 func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -> void:
 	lock_target=-1
@@ -144,14 +180,27 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	const roles=["","house","rock","tree","tree_alt","pine","dry_tree","table","chair","ship"]
 	var palm_source: Node3D
 	var palms: Array[Node] = []
-	if state.style == 2:
+	if state.style in [2,3]:
 		palm_source = preload("res://art/palms/palms.glb").instantiate()
 		palms = palm_source.find_children("*","MeshInstance3D",true,false)
+	var cactus_source: Node3D
+	var rock_source: Node3D
+	var cacti: Array[Node] = []
+	var sandstone: Array[Node] = []
+	if state.style == 3:
+		cactus_source = preload("res://art/cactus/cactus.glb").instantiate()
+		rock_source = preload("res://art/sandstone/sandstone.glb").instantiate()
+		cacti = cactus_source.find_children("*","MeshInstance3D",true,false)
+		sandstone = rock_source.find_children("*","MeshInstance3D",true,false)
+		plant_oasis_palms(palms,data,state.radius)
+		plant_desert_cacti(cacti,data,state)
 	for row in scenery:
 		var role: String = roles[row.kind]
 		var prop: Node3D
 		if state.style == 2 and row.kind in [3,4,5,6]:
-			prop = spawn_palm(palms,row.p,scenery_nodes.size(),art.entries[role].height)
+			prop = spawn_ground_model(palms,row.p,scenery_nodes.size(),art.entries[role].height)
+		elif state.style == 3 and row.kind in [3,4,5]:
+			prop = spawn_ground_model(cacti,row.p,scenery_nodes.size(),1.15+0.22*(scenery_nodes.size()%4))
 		else:
 			prop = spawn(role,row.p)
 		scenery_nodes.append(prop)
@@ -182,11 +231,15 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	var timber:String={3:"dry_tree",4:"pine"}.get(state.style,"tree_alt")
 	for row in state.resources:
 		if state.style == 2 and row.kind == 1:
-			resources.append(spawn_palm(palms,row.p,resources.size(),art.entries[timber].height))
+			resources.append(spawn_ground_model(palms,row.p,resources.size(),art.entries[timber].height))
+		elif state.style == 3 and row.kind != 1:
+			resources.append(spawn_ground_model(sandstone,row.p,resources.size(),art.entries["rock"].height))
 		else:
 			resources.append(spawn(timber if row.kind==1 else "rock",row.p))
 	if palm_source: palm_source.free()
-	for i in range(42):
+	if cactus_source: cactus_source.free()
+	if rock_source: rock_source.free()
+	for i in range(0 if state.style == 3 else 42):
 		var p:=Vector3(sin(i*17.0)*.4,1,cos(i*12.0)*.4).normalized()
 		spawn("flower",p)
 	if state.style==2:

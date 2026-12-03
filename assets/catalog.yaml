@@ -6,6 +6,27 @@
   "checked_on": "2026-12-01",
   # 场景资源按全局 ID 登记；directory 是根资源库目录，files 列出相对路径、原文件 MD5 与手动下载地址。
   "scene_assets": {
+    "textures.desert_sand": {
+      "directory": "textures/tevy/desert_sand",
+      "license": "CC0-1.0",
+      "source": "https://tevy.dev/materials/desert-sand",
+      "files": [
+        {"file":"color.ktx2","md5":"90af0291211cdb5a571fb3dc9ef38306","url":"https://tevy.dev/materials/desert-sand/v1/color-1k.ktx2"},
+        {"file":"normal.ktx2","md5":"042030c4a97f1edcabd477185ab73678","url":"https://tevy.dev/materials/desert-sand/v1/normal-1k.ktx2"}
+      ]
+    },
+    "environments.desert_sandstone": {
+      "directory": "environments/mint",
+      "license": "CC0-1.0",
+      "source": "https://mint.gg/free-3d-models/desert-sandstone-rock",
+      "files": [{"file":"sandstone.glb","md5":"1354b99836b7a18c5ed966040f490722","url":"https://cdn.mint.gg/owned-artifacts/cf528af71de466f8f8db11802996673d70a7bbe2a25f2601c701c2ae9c0a7704"}]
+    },
+    "vegetation.desert_cactus": {
+      "directory": "vegetation/quaternius/desert",
+      "license": "CC0-1.0",
+      "source": "https://poly.pizza/m/HsEJgRLQWX",
+      "files": [{"file":"cactus.glb","md5":"202f22b0dec649f0d06ca9f662c82dec","url":"https://static.poly.pizza/c9bfa77b-fc43-402a-aee4-f34b2581b0f6.glb"}]
+    },
     "textures.coast_sand_01": {
       "directory": "textures/polyhaven/coast_sand_01",
       "license": "CC0-1.0",

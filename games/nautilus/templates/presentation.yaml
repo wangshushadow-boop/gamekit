@@ -6,6 +6,10 @@
   "schema_version": 1,
   # 各生态使用的全局场景资源 ID，包括海岸沙地、波纹法线和棕榈模型。
   "scene_assets": {
+    # 风纹细沙、石材点砂岩和林外仙人掌的全局资源 ID。
+    "desert_sand": "textures.desert_sand",
+    "sandstone": "environments.desert_sandstone",
+    "cactus": "vegetation.desert_cactus",
     "coast_sand": "textures.coast_sand_01",
     "ocean_normal": "textures.ocean_normal",
     "palms": "vegetation.coastal_palms",
