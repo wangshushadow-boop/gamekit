@@ -35,7 +35,7 @@ counter_window_s: 0.65 # 成功格挡后可反击的时间窗口，秒
 counter_damage_scale: 1.25 # 格挡后首次近战反击伤害倍率
 dodge_stamina: 10 # 每次方向翻滚消耗体力，点
 attack_dodge_cancel_phase: 0.5 # 攻击进度小于50%可立即闪避，达到后仅缓存一次
-step_dodge_duration_s: 0.20 # 闪身持续时间，秒
+step_dodge_duration_s: 0.32 # 闪身持续时间，秒；采样 KayKit 四向 0.375 秒动作
 step_dodge_distance_m: 2.0 # 闪身期望移动距离，米；碰撞、水域可缩短
 step_dodge_stamina: 5 # 闪身体力消耗，点
 step_dodge_invulnerable_s: 0.10 # 闪身无敌窗口，秒

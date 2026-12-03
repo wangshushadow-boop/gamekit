@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 import prepare_assets as art
 from merge_animations import pack_glb, unpack_glb, merge_animations
+from retarget_animations import norm, mul, inv, rotate, sample
 
 
 class LocalArtTest(unittest.TestCase):
@@ -34,6 +35,16 @@ class LocalArtTest(unittest.TestCase):
         self.assertEqual(merged, merge_animations(a, [(b, ["Dodge_Forward"])]))
         with self.assertRaises(ValueError):
             merge_animations(a, [(b, ["missing"])])
+
+    def test_retarget_rotation_math(self):
+        from math import sqrt
+        q = (0, 0, sqrt(.5), sqrt(.5))
+        self.assertAlmostEqual(rotate(q, (1,0,0))[1], 1)
+        self.assertAlmostEqual(mul(q, inv(q))[3], 1)
+        middle = sample(([0.,1.],[(0,0,0,1),q],"LINEAR"),.5,True)
+        self.assertAlmostEqual(sum(x*x for x in middle),1)
+        self.assertAlmostEqual(rotate(middle,(1,0,0))[0],sqrt(.5))
+        self.assertAlmostEqual(rotate(middle,(1,0,0))[1],sqrt(.5))
 
     def test_missing_and_copy(self):
         with tempfile.TemporaryDirectory() as tmp:

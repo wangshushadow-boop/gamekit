@@ -198,6 +198,9 @@ func run() -> void:
 			if mesh.mesh!=null and mesh.skin!=null and mesh.is_visible_in_tree() and mesh.get_aabb().size.length_squared()>0:visible_skin=true
 		if not check(visible_skin,"角色、头像和背包可见蒙皮非空"):return
 	if not check(animation_player.has_animation_library(&"actions"),"独立动作库"):return
+	for pair in [[Vector3.LEFT,"dodge_left"],[Vector3.RIGHT,"dodge_right"],[Vector3.BACK,"dodge_backward"],[Vector3.FORWARD,"dodge_forward"]]:
+		if not check(scene.view.step_dodge_clip(pair[0],Vector3.FORWARD,Vector3.UP)==pair[1],"方向动画映射 "+str(pair[1])):return
+		if not check(animation_player.has_animation(StringName("actions/"+str(pair[1]))),"KayKit 闪避动画已安装 "+str(pair[1])):return
 	var skeleton:=player_model.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
 	var prepare=scene.view.jump_prepare
 	if not check(is_instance_valid(prepare) and not prepare.target_rotations.is_empty(),"跳跃准备骨架及采样姿态有效"):return
@@ -215,7 +218,7 @@ func run() -> void:
 	for source in player_entry.animation_sources:
 		for wanted in source.clips:
 			var action:=StringName("actions/"+str(wanted).to_lower())
-			if not check(animation_player.has_animation(action),"UAL2 独立动画 "+str(wanted)):return
+			if not check(animation_player.has_animation(action),"独立动画 "+str(wanted)):return
 			var clip:=animation_player.get_animation(action)
 			if not check(clip.get_track_count()>0 and clip.length>0,"动作包含有效轨道 "+str(wanted)):return
 			animation_player.play(action)

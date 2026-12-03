@@ -1,6 +1,6 @@
 # 游戏表现引用：键为游戏语义对象，asset_id 为根资源库 ID。
 # height_m：目标模型高度（米，正数）；rotation_rad：绕 Y 轴修正（弧度）。
-# animations：资源 ID 到精确动作名称列表，构建时将同骨骼动作合入角色 GLB。
+# animations：资源 ID 到 clips（精确动作名称列表）及 retarget（骨架转换方式）；构建时合入角色 GLB。
 # rig：骨骼根节点、主手挂点、清空手部挂点和内置道具；grip_offset_m/rotation_rad 是挂点局部米制偏移与弧度。
 {
   "schema_version": 1,
@@ -64,13 +64,14 @@
         ]
       },
       "animations": {
-        "animations.quaternius_ual2": [
-          "TreeChopping_Loop",
-          "Sword_Block",
-          "Sword_Regular_A",
-          "Sword_Regular_B",
-          "Sword_Regular_C"
-        ]
+        "animations.quaternius_ual2": {
+          "retarget": "same_rig",
+          "clips": ["TreeChopping_Loop", "Sword_Block", "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C"]
+        },
+        "animations.kaykit_movement_advanced": {
+          "retarget": "kaykit_medium_to_ual",
+          "clips": ["Dodge_Left", "Dodge_Right", "Dodge_Backward", "Dodge_Forward"]
+        }
       }
     },
     "beast": {

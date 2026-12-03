@@ -11,6 +11,7 @@ import struct
 import sys
 from urllib.parse import quote
 from merge_animations import merge_animations
+from retarget_animations import retarget_kaykit
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSET_ROOT = ROOT / "assets"
@@ -95,7 +96,10 @@ def resolve_models(catalog_path, presentation_path):
                 raise ValueError("动作库必须绑定有骨骼的角色：" + role)
             row["animation_sources"] = []
             names = set()
-            for aid, wanted in clips.items():
+            for aid, spec in clips.items():
+                if not isinstance(spec, dict) or set(spec) != {"clips", "retarget"} or spec["retarget"] not in ("same_rig", "kaykit_medium_to_ual"):
+                    raise ValueError("非法动画重定向定义：" + str(aid))
+                wanted = spec["clips"]
                 source = by_id.get(aid)
                 if (not source or source["category"] != "animations" or source["license"] != "CC0-1.0"
                         or not isinstance(wanted, list) or not wanted or any(not isinstance(n, str) or not n for n in wanted)
@@ -103,7 +107,7 @@ def resolve_models(catalog_path, presentation_path):
                     raise ValueError("非法动画资源：" + str(aid))
                 names.update(wanted)
                 # 独立动画也使用统一的资源 ID，供缺失资源诊断使用。
-                row["animation_sources"].append(dict(source, asset_id=aid, clips=wanted))
+                row["animation_sources"].append(dict(source, asset_id=aid, clips=wanted, retarget=spec["retarget"]))
         models.append(row)
     if not models:
         raise ValueError("没有游戏资源引用")
@@ -162,9 +166,14 @@ def prepared_name(model):
 
 
 def prepared_bytes(model, output):
-    return merge_animations((output / model["file"]).read_bytes(),
-                            [((output / a["file"]).read_bytes(), a["clips"])
-                             for a in model["animation_sources"]])
+    base = (output / model["file"]).read_bytes()
+    for a in model["animation_sources"]:
+        donor = (output / a["file"]).read_bytes()
+        if a["retarget"] == "same_rig":
+            base = merge_animations(base, [(donor, a["clips"])])
+        else:
+            base = retarget_kaykit(base, donor, a["clips"])
+    return base
 
 
 def runtime_manifest(models):

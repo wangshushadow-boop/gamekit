@@ -260,6 +260,17 @@ func query_shield(attacker:Vector3,p:Vector3,f:Vector3,height:float)->Variant:
 	if not is_instance_valid(sweep_actor):return null
 	return weapon_sweep.query_shield(attacker,p,f,height,sweep_actor,terrain,art,feedback.config)
 
+# 根据闪避请求的切向与角色自身朝向选择动画，不根据碰撞后的实际位移选择。
+static func step_dodge_clip(direction:Vector3,forward:Vector3,up:Vector3)->String:
+	var front:Vector3=forward.slide(up).normalized()
+	var travel:Vector3=direction.slide(up).normalized()
+	var right:Vector3=front.cross(up).normalized()
+	var lateral:float=travel.dot(right)
+	var longitudinal:float=travel.dot(front)
+	if absf(lateral)>absf(longitudinal):
+		return "dodge_right" if lateral>0 else "dodge_left"
+	return "dodge_backward" if longitudinal<0 else "dodge_forward"
+
 func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 	feedback.advance(dt)
 	feedback.consume(impacts,terrain,state.actors[0].p,state.radius)
@@ -291,7 +302,6 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 		var row: Dictionary=state.actors[i]
 		var actor:=actors[i]
 		if i==0:
-			var hop:=0.08*sin(PI*state.dodge_phase) if state.stance==5 else 0.0
 			var render_facing:Vector3=visual_facing
 			if state.stance==4:
 				# 临时朝翻滚方向播放，末段平滑回到原逻辑朝向；摄像机和业务朝向均不改变。
@@ -302,16 +312,17 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 					var turn_out:float=float(movement_visual.get("roll_turn_out_phase",.65))
 					var weight:float=smoothstep(0.0,turn_in,roll_phase)*(1.0-smoothstep(turn_out,1.0,roll_phase))
 					render_facing=visual_facing.rotated(up,visual_facing.signed_angle_to(direction,up)*weight)
-			pose(actor,row.p,render_facing,state.height+hop)
+			pose(actor,row.p,render_facing,state.height)
 			var clips:Array=["idle_loop"]
 			var phase:float=-1.0
 			if state.stance==4:
 				clips=["roll"]
 				phase=state.dodge_phase
 			elif state.stance==5:
-				# 闪身暂用快速步态采样及侧倾，不把短步闪避显示为翻滚或跳跃。
-				clips=["walk_loop"]
-				phase=lerpf(.15,.65,float(state.dodge_phase))
+				# 四向专用原地动画，逻辑朝向保持不变。碰撞阻挡也不改变动画方向。
+				var evade:Vector3=state.attack.get("evade_direction",Vector3.ZERO)
+				clips=[step_dodge_clip(evade,Vector3(player.f),up)]
+				phase=state.dodge_phase
 			elif int(state.attack.stage)==1:
 				# 自动接敌时只使用行走/待机动作，不预摆挥剑姿势。
 				clips=["walk_loop"] if moving else ["idle_loop"]
@@ -339,8 +350,8 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			if state.dodge_phase<0 and int(state.attack.stage) not in [1,5,6] and feedback.is_frozen(int(row.id)) and not feedback.is_outgoing_frozen(int(row.id)):
 				feedback.pause_animation(actor)
 			else:
-				if not art.animate(actor,clips,phase<0,phase,backwards) and int(state.attack.stage)>=2:
-					push_error("可见攻击动画缺失："+str(state.attack.animation))
+				if not art.animate(actor,clips,phase<0,phase,backwards) and (int(state.attack.stage)>=2 or state.stance==5):
+					push_error("可见动作动画缺失："+str(clips))
 			# 保留行走/冲刺动画循环，仅叠加由蓄力进度驱动的准备姿态。
 			if is_instance_valid(jump_prepare):
 				var charge:float=float(state.attack.get("jump_charge_phase",0.0))
@@ -349,11 +360,7 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			actor.scale.y=1.0
 			art.set_equipment(actor,int(state.equipment_mask))
 			# 人形受击动作不可用时，程序化轻微倾斜仍然可见。
-			if state.stance==5:
-				var motion:Vector3=(player.p-previous).slide(up).normalized()
-				var local:Vector3=actor.basis.orthonormalized().inverse()*motion
-				actor.rotate_object_local(Vector3(local.z,0,-local.x).normalized() if motion.length_squared()>.01 else Vector3.RIGHT,.20*sin(PI*float(state.dodge_phase)))
-			elif state.dodge_phase<0:feedback.apply_reaction(actor,int(row.id))
+			if state.dodge_phase<0:feedback.apply_reaction(actor,int(row.id))
 		else:
 			pose(actor,row.p,row.f)
 			actor.scale=Vector3(1,.85 if row.mode==1 else 1.0,1)*landmark_scale

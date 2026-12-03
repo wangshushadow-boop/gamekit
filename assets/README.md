@@ -20,3 +20,9 @@ COZY FARM 需要合法购买；本次不购买、不下载。Low Poly Farm 禁�
 主角使用 Universal Animation Library Standard 的人形和基础动作，另从 Universal Animation Library 2 Standard 合入剑击、格挡和砍树。两份免费包均为 CC0 1.0，来源与内容哈希见 catalog.yaml，作者许可见 quaternius-ual-license.txt。
 
 在新环境运行 `python scripts/prepare_assets.py --print-commands` 可查看缺失资源的手动准备命令。也可以从作者下载两代 Standard ZIP，将 Unreal-Godot 目录中的 UAL1_Standard.glb 放在 assets/characters/quaternius/，将 UAL2_Standard.glb 放在 assets/animations/quaternius/。
+
+## KayKit 方向性闪身
+
+KayKit Character Animations Free 1.1，作者 Kay Lousberg，CC0 1.0。原始 `Rig_Medium_MovementAdvanced.glb` 使用固定提交及 Git blob 哈希登记在 catalog.yaml；来源仓库同时保存作者原许可。四个 Dodge 动作源时长 0.375 秒，源文件包含根位移，离线重定向时移除根运动及水平骨盆位移，仅保留垂直起伏和旋转。目标为现有 Quaternius UAL 骨架，构建不会联网，不替换角色网格、装备挂点或原动作库。原始 GLB 不提交，使用 prepare_assets.py --print-commands 手动准备。
+
+作者许可：[KayKit](https://kaylousberg.com/game-assets/character-animations)；[许可原文](https://github.com/NoLimitNexus/game-models/blob/d188ebf93ceb3c4b95ba9bc6b1856cd1fd34915d/licenses/kaykit-character-animations.txt)。

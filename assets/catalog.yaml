@@ -106,9 +106,29 @@
       "license": "CC0-1.0",
       "source": "https://quaternius.itch.io/universal-animation-library-2",
       "state": "active"
+    },
+    {
+      "pack": "KayKit Character Animations Free 1.1",
+      "license": "CC0-1.0",
+      "source": "https://kaylousberg.itch.io/kaykit-character-animations",
+      "state": "active"
     }
   ],
   "models": [
+    {
+      "id": "animations.kaykit_movement_advanced",
+      "file": "Rig_Medium_MovementAdvanced.glb",
+      "repo": "NoLimitNexus/game-models",
+      "commit": "d188ebf93ceb3c4b95ba9bc6b1856cd1fd34915d",
+      "path": "library/animations/Rig_Medium_MovementAdvanced.glb",
+      "blob_sha": "7a5a7c8a40f912743d1456efc10e55ed4a201561",
+      "size": 287088,
+      "author": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "source": "https://kaylousberg.itch.io/kaykit-character-animations",
+      "category": "animations",
+      "source_path": "animations/kaykit/Rig_Medium_MovementAdvanced.glb"
+    },
     {
       "id": "vegetation.common_tree_1",
       "file": "tree.glb",
