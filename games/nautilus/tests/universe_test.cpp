@@ -32,6 +32,20 @@ int main(int argc,char** argv){
     nautilus_weather_state home{},again{},other{},later{};
     CHECK(u.get_weather(22,home)&&same.get_weather(22,again)&&u.get_weather(target,other));
     CHECK(home.type==again.type&&home.remaining_s==again.remaining_s&&home.temperature_c==again.temperature_c);
+    CHECK(home.seasonal_moisture==again.seasonal_moisture);
+    // 以固定段长隔离季节权重；跨种子统计同样基础权重的晴天与雨天。
+    const ClimateTemplate seasons{180,0,20,{
+        {NAUTILUS_CLEAR,1,20,20,1,.3,1,false},{NAUTILUS_RAIN,1,20,20,2,.9,1,false}}};
+    int dry_rain=0,wet_rain=0;
+    for(uint32_t seed=0;seed<64;++seed){
+        for(uint64_t slot=0;slot<32;++slot){
+            const auto w=weather_at(seasons,seed,22,slot*1000+500).state;
+            CHECK(w.seasonal_moisture>=0&&w.seasonal_moisture<=1);
+            if(w.type==NAUTILUS_RAIN && w.seasonal_moisture<.25)++dry_rain;
+            if(w.type==NAUTILUS_RAIN && w.seasonal_moisture>.75)++wet_rain;
+        }
+    }
+    CHECK(wet_rain>2*dry_rain && dry_rain>0);
     CHECK(home.day_fraction!=other.day_fraction||home.type!=other.type||home.temperature_c!=other.temperature_c);
     for(int i=0;i<50;++i)u.update(200);
     CHECK(u.get_weather(target,later)&&later.day_fraction!=other.day_fraction);

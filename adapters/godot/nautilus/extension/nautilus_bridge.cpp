@@ -199,6 +199,9 @@ public:
         d["attack"]=action;
         d["equipment_mask"]=s.equipment_mask;d["swing"]=s.swing; d["swing_duration"]=s.swing_duration; d["dodge_phase"]=s.dodge_phase; d["stance"]=s.stance; d["message"]=s.message;
         d["planet_id"]=int64_t(u.current_planet_id); d["home_id"]=int64_t(u.home_planet_id);
+        nautilus_weather_state climate{};
+        nautilus_get_weather(ctx,u.current_planet_id,&climate);
+        d["seasonal_moisture"]=climate.seasonal_moisture;
         d["style"]=p.style; d["weather"]=p.weather; d["day"]=h.day_fraction;
         d["seed"]=p.seed; d["berries"]=s.berries; d["friendship"]=int64_t(s.friendship);
         d["seeds"]=shop.seeds; d["equipped"]=bool(shop.tool_equipped);

@@ -56,10 +56,21 @@ WeatherFrame weather_at(const ClimateTemplate& c,uint32_t seed,uint64_t id,uint6
     // 32 段由星球 ID/Seed 决定的周期，每段权重和时长由配置控制；最多遍历 32 段。
     std::array<const WeatherRule*,32> rules{};std::array<uint32_t,32> durations{};
     const auto key=mix(id^uint64_t(seed));
-    uint32_t weight=0,total=0;for(const auto& r:c.weather)weight+=r.weight;
+    // 每八段经历一次干湿循环，相位随星球变化。
+    const auto phase=mix(key^0x5ea50ULL)%8;
+    const auto moisture=[phase](double slot){
+        return .5-.5*std::cos((slot+phase)*2*std::numbers::pi/8.);
+    };
+    uint32_t total=0;
     for(uint32_t i=0;i<rules.size();++i){
-        auto pick=mix(key+2*i)%weight;
-        for(const auto& r:c.weather){if(pick<r.weight){rules[i]=&r;break;}pick-=r.weight;}
+        const double wet=moisture(i+.5);
+        const auto weight=[wet](const WeatherRule& r){
+            const bool dry=r.type==NAUTILUS_CLEAR || r.type==NAUTILUS_SAND; // 晴天和沙尘在旱季更常见。
+            return static_cast<uint32_t>(r.weight*(1+7*(dry?1-wet:wet)));
+        };
+        uint32_t sum=0;for(const auto& r:c.weather)sum+=weight(r);
+        auto pick=mix(key+2*i)%sum;
+        for(const auto& r:c.weather){if(pick<weight(r)){rules[i]=&r;break;}pick-=weight(r);}
         const auto& r=*rules[i];durations[i]=r.duration_min_s+static_cast<uint32_t>(mix(key+2*i+1)%(r.duration_max_s-r.duration_min_s+1));total+=durations[i];
     }
     const double seconds=double(tick% (uint64_t(total)*50))*.02;
@@ -70,6 +81,7 @@ WeatherFrame weather_at(const ClimateTemplate& c,uint32_t seed,uint64_t id,uint6
     const double day=std::fmod(double(tick)*.02/c.day_length_s+offset,1.);
     const double warm=.5+.5*std::sin((day-.25)*2*std::numbers::pi);
     const double temperature=c.temperature_min_c+(c.temperature_max_c-c.temperature_min_c)*warm;
-    return {{temperature,r.wind_mps,r.humidity,durations[slot]-remaining,day,r.type,0},r.plant_growth_multiplier,r.animals_hide};
+    return {{temperature,r.wind_mps,r.humidity,durations[slot]-remaining,day,r.type,
+        static_cast<float>(moisture(slot+remaining/durations[slot]))},r.plant_growth_multiplier,r.animals_hide};
 }
 }

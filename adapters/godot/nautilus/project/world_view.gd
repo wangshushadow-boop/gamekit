@@ -27,7 +27,7 @@ var scenery_scale := 1.0
 var camera := Camera3D.new()
 var sun := DirectionalLight3D.new()
 var sky := Environment.new()
-var weather_fx := CPUParticles3D.new()
+var weather_fx := preload("res://cloud_weather.gd").new()
 var previous := Vector3.ZERO
 var up_before := Vector3.UP
 var heading := Vector3.FORWARD
@@ -68,16 +68,6 @@ func _ready() -> void:
 	var environment := WorldEnvironment.new()
 	environment.environment = sky
 	add_child(environment)
-	var drop := SphereMesh.new()
-	drop.radius=.04
-	drop.height=.08
-	weather_fx.mesh=drop
-	weather_fx.amount=90
-	weather_fx.lifetime=1.4
-	weather_fx.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
-	weather_fx.emission_box_extents=Vector3(5,.2,5)
-	weather_fx.local_coords=true
-	weather_fx.emitting=false
 
 func pose(node: Node3D,p: Vector3,f: Vector3=Vector3.ZERO,height: float=0) -> void:
 	var up:=p.normalized()
@@ -553,8 +543,4 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 	sky.background_color=sky_color.lerp(Color("#10182c").srgb_to_linear(),focus).linear_to_srgb()
 	sky.fog_enabled=state.weather in [4,5] and focus<.2
 	sky.fog_density=.012
-	weather_fx.transform=actors[0].transform
-	weather_fx.translate_object_local(Vector3.UP*3)
-	weather_fx.gravity=Vector3(1,-8,0)
-	weather_fx.color=Color.WHEAT if state.weather==2 else Color.WHITE if state.weather==3 else Color.LIGHT_BLUE
-	weather_fx.emitting=state.weather in [1,2,3,5] and distance<60
+	weather_fx.draw_weather(state,terrain,camera)

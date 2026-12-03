@@ -224,7 +224,8 @@ typedef struct nautilus_universe_state {
 } nautilus_universe_state;
 typedef struct nautilus_weather_state {
     double temperature_c,wind_mps,humidity,remaining_s,day_fraction;
-    uint32_t type,reserved;
+    uint32_t type;
+    float seasonal_moisture; /* 旱季至雨季，0..1 */
 } nautilus_weather_state;
 /* 初始家园 Seed 与风格由玩家选定；宇宙 Seed 来自 universe.yaml。 */
 NAUTILUS_API nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,uint32_t starter_kit,nautilus_context** out);
