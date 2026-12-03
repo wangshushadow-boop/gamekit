@@ -75,3 +75,7 @@ godot --headless --path build/godot-win/godot/nautilus --script res://smoke.gd
 主角使用 Quaternius UAL1 Standard 人形和基础动作，倒退时反播步行，弓使用单手发射占位；砍树、剑击和格挡使用 UAL2 Standard。Q 翻滚按 world.yaml 的持续时间和距离采样 Roll 曲线，由 C++ 处理球面移动和碰撞。
 
 Godot 构建同时转换原始角色 GLB 与合成动作 GLB，运行时实例化原始蒙皮和骨架，将合成文件中清单声明的独立动作安装到 `actions` 动画库并优先播放。外部动作仅绑定同名骨骼的位置与旋转，剔除缩放和非骨骼轨道，保持角色比例和装备挂点。基础角色、头像与背包预览共用该表现路径；动作加载失败会明确报错，smoke 验收不允许静默回退。Three.js 仍使用共享合成 GLB，C++ 权威位移不变。
+
+## 球面运动执行器第一阶段
+
+Godot bridge 注册同步运动提供者。实际移动、碰撞后的位姿和径向跳跃积分由 Godot 适配层计算，C++ 保存反馈镜像用于战斗、AI 和存档；朝向意图、动作时序及翻滚距离仍由业务控制。底层使用 Godot Vector3/Geometry3D 与既有球面足迹；暂未接入 CharacterBody3D 或地形刚体物理。Smoke Test 新增运动提供者通行、阻挡和跳跃验证，原生 C API 测试验证业务不会二次推进位置。

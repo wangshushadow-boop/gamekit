@@ -467,8 +467,16 @@ void Game::step(double dt){
     refresh_obstacles(); // 动态建筑变化在本固定步生效。
     const auto& c=config_;auto& player=actors_[0];
     if(vertical_speed_||height_){
-        height_=std::max(0.,height_+vertical_speed_*dt-.5*c.gravity*dt*dt);
-        vertical_speed_=height_>0?vertical_speed_-c.gravity*dt:0;
+        if(vertical_motion_){
+            double actual[2]{};
+            require(vertical_motion_(motion_user_,height_,vertical_speed_,c.gravity,dt,actual)==0&&
+                std::isfinite(actual[0])&&std::isfinite(actual[1])&&actual[0]>=0&&
+                (actual[0]>0||actual[1]==0),"invalid motion feedback");
+            height_=actual[0];vertical_speed_=actual[1];
+        }else{
+            height_=std::max(0.,height_+vertical_speed_*dt-.5*c.gravity*dt*dt);
+            vertical_speed_=height_>0?vertical_speed_-c.gravity*dt:0;
+        }
     }
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
     stance_=NAUTILUS_WALK;

@@ -8,7 +8,7 @@
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 #include "nautilus/nautilus_api.h"
-#include "spatial/segment_query.hpp"
+#include "spatial/surface_motion.hpp"
 #include <vector>
 
 using namespace godot;
@@ -32,6 +32,7 @@ protected:
         ClassDB::bind_method(D_METHOD("advance","elapsed_ms"), &NautilusBridge::advance);
         ClassDB::bind_method(D_METHOD("pause_input"), &NautilusBridge::pause_input);
         ClassDB::bind_method(D_METHOD("spatial_smoke"), &NautilusBridge::spatial_smoke);
+        ClassDB::bind_method(D_METHOD("motion_smoke"), &NautilusBridge::motion_smoke);
         ClassDB::bind_method(D_METHOD("snapshot"), &NautilusBridge::snapshot);
         ClassDB::bind_method(D_METHOD("terrain"), &NautilusBridge::terrain);
         ClassDB::bind_method(D_METHOD("scenery"), &NautilusBridge::scenery);
@@ -46,7 +47,10 @@ public:
     int start(const String& root, int64_t seed, int style, int64_t planet_id, bool starter_kit) {
         if(ctx || seed<0 || seed>UINT32_MAX || planet_id<1) return NAUTILUS_INVALID_ARGUMENT;
         const auto result=nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,planet_id,style,starter_kit?1u:0u,&ctx);
-        return result==NAUTILUS_OK?nautilus_set_spatial_query(ctx,gamekit::godot_adapter::segment_query,nullptr):result;
+        if(result!=NAUTILUS_OK)return result;
+        const auto query_result=nautilus_set_spatial_query(ctx,gamekit::godot_adapter::segment_query,nullptr);
+        if(query_result!=NAUTILUS_OK)return query_result;
+        return nautilus_set_motion_provider(ctx,gamekit::godot_adapter::surface_motion,gamekit::godot_adapter::vertical_motion,nullptr);
     }
     int equip_item(int64_t id,int target_slot){return id>0?nautilus_equip_item(ctx,uint64_t(id),target_slot):NAUTILUS_INVALID_ARGUMENT;}
     int unequip_slot(int slot,int bag,int cell){return slot>=0&&cell>=-1?nautilus_unequip_slot(ctx,uint32_t(slot),bag,uint32_t(cell)):NAUTILUS_INVALID_ARGUMENT;}
@@ -70,6 +74,16 @@ public:
         const double through[]={-2,0,0,2,0,0},clear[]={-2,2,0,2,2,0},exit[]={0,0,0,2,0,0};
         const auto q=gamekit::godot_adapter::segment_query;
         return q(nullptr,through,shape,1,0,0,0)==1&&q(nullptr,clear,shape,1,0,0,0)==0&&q(nullptr,exit,shape,1,0,0,1)==0;
+    }
+    bool motion_smoke() const {
+        const gamekit_surface_motion_request request{{0,1,0},{0,0,-1},.5,30,.3,0,0};
+        gamekit_surface_motion_result free{},blocked{};
+        const double shapes[]={0,30,-.4,.3};
+        double jump[2]{};
+        using namespace gamekit::godot_adapter;
+        return surface_motion(nullptr,&request,nullptr,0,&free)==0&&!free.blocked&&free.p[2]<-.01&&
+            surface_motion(nullptr,&request,shapes,1,&blocked)==0&&blocked.blocked&&std::abs(blocked.p[2])<1e-6&&
+            vertical_motion(nullptr,0,4,9.8,.02,jump)==0&&jump[0]>0&&jump[1]<4;
     }
     Dictionary snapshot() const {
         nautilus_snapshot s{}; nautilus_player_attributes a{}; nautilus_home_state h{};

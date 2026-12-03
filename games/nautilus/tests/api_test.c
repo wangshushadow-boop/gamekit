@@ -10,6 +10,14 @@ static int32_t block_all(void* user,const double* segment,const double* shapes,u
     if(segment&&shapes&&count>0&&radius>0&&margin>=0&&escape==1)(*calls)++;
     return 1;
 }
+/* 提供者控制实际运动；只读探测不使用此回调。 */
+static int32_t stop_surface(void* user,const gamekit_surface_motion_request* q,const double* shapes,uint32_t count,gamekit_surface_motion_result* out){
+    (void)shapes;(void)count;
+    ++*(int*)user;memcpy(out->p,q->p,sizeof(out->p));memcpy(out->f,q->f,sizeof(out->f));out->blocked=1;return 0;
+}
+static int32_t test_vertical(void* user,double height,double speed,double gravity,double dt,double out[2]){
+    (void)user;(void)height;(void)speed;(void)gravity;(void)dt;out[0]=.25;out[1]=0;return 0;
+}
 int main(int argc,char** argv){
     CHECK(argc==2);
     nautilus_context* ctx=NULL;
@@ -25,6 +33,16 @@ int main(int argc,char** argv){
     for(uint32_t i=0;i<before_block.actor_count;i++)CHECK(after[i].p.x==before[i].p.x&&after[i].p.y==before[i].p.y&&after[i].p.z==before[i].p.z);
     CHECK(nautilus_set_spatial_query(blocked,NULL,NULL)==0&&nautilus_update(blocked,100,&blocked_steps)==0);
     CHECK(nautilus_get_snapshot(blocked,&after_block)==0&&nautilus_get_actors(blocked,after,before_block.actor_count)==0&&after[0].p.z<-.001);
+    /* 切换运动提供者后，核心不得自行推进同一位置。 */
+    memcpy(before,after,before_block.actor_count*sizeof(*before));calls=0;
+    CHECK(nautilus_set_motion_provider(blocked,stop_surface,NULL,&calls)==NAUTILUS_INVALID_ARGUMENT);
+    CHECK(nautilus_set_motion_provider(blocked,stop_surface,test_vertical,&calls)==0);
+    CHECK(nautilus_update(blocked,20,&blocked_steps)==0&&calls>0);
+    CHECK(nautilus_get_actors(blocked,after,before_block.actor_count)==0);
+    CHECK(after[0].p.x==before[0].p.x&&after[0].p.y==before[0].p.y&&after[0].p.z==before[0].p.z);
+    CHECK(nautilus_submit_input(blocked,0,0,0,NAUTILUS_JUMP)==0&&nautilus_update(blocked,20,&blocked_steps)==0);
+    CHECK(nautilus_get_snapshot(blocked,&after_block)==0&&after_block.height==.25);
+    CHECK(nautilus_set_motion_provider(blocked,NULL,NULL,NULL)==0);
     free(before);free(after);
     nautilus_destroy(blocked);
     CHECK(nautilus_create_universe(argv[1],42,11,22,0,0,&ctx)==NAUTILUS_INVALID_ARGUMENT&&!ctx);

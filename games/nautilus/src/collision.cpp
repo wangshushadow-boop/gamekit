@@ -182,9 +182,23 @@ bool Game::can_approach(Vec3 from,Vec3 goal) const noexcept {
     // 只表示目标近旁或存在局部可行步，不冒充全局可达性。
     if(distance(from,goal)<=1)return true;
     Pose probe{from,toward(from,goal)};
-    return move_pose(probe,.08,true);
+    // AI 探测只读，不调用实际运动执行器。
+    const SurfaceNavigation nav(spatial_query_,obstacles_,config_.radius,false);
+    return !nav.move({point(scale(probe.p,config_.radius)),point(probe.f),.08,config_.player_radius_m,true}).blocked;
 }
 bool Game::move_pose(Pose& pose,double distance_m,bool avoid,bool slide) const noexcept {
+    if(surface_motion_){
+        const gamekit_surface_motion_request request{{pose.p.x,pose.p.y,pose.p.z},
+            {pose.f.x,pose.f.y,pose.f.z},distance_m,config_.radius,config_.player_radius_m,int32_t(avoid),int32_t(slide)};
+        gamekit_surface_motion_result result{};
+        if(surface_motion_(motion_user_,&request,obstacles_.data(),uint32_t(obstacles_.size()/4),&result)!=0)return false;
+        const Pose actual{{result.p[0],result.p[1],result.p[2]},{result.f[0],result.f[1],result.f[2]}};
+        // 无效反馈不允许污染世界状态，也不在同一步回退到另一个运动权威。
+        if(!valid_pose(actual)||(result.blocked!=0&&result.blocked!=1)||
+            distance(pose.p,actual.p)>std::abs(distance_m)+.01)return false;
+        pose=actual;
+        return result.blocked==0;
+    }
     const SurfaceNavigation nav(spatial_query_,obstacles_,config_.radius,slide);
     const auto result=nav.move({point(scale(pose.p,config_.radius)),point(pose.f),distance_m,config_.player_radius_m,avoid});
     if(std::abs(result.travelled_m)>1e-9)

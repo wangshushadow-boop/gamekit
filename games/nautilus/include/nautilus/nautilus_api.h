@@ -116,6 +116,9 @@ NAUTILUS_API nautilus_error nautilus_get_player_inventory(const nautilus_context
 
 /* 客户端注册同步空间查询；NULL 恢复原生参考实现。注册不写入存档。 */
 NAUTILUS_API nautilus_error nautilus_set_spatial_query(nautilus_context*,gamekit_segment_query provider,void* user);
+/* 注册引擎运动执行器；两回调必须同时非空或同时为 NULL（无引擎参考执行器）。
+ * 注册跨旅行及读档有效，不序列化。实际位姿以执行器返回值为准。 */
+NAUTILUS_API nautilus_error nautilus_set_motion_provider(nautilus_context*,gamekit_surface_motion,gamekit_vertical_motion,void* user);
 /* 实例 ID 来自背包快照；装备可来自任意玩家背包。 */
 /* target_slot 为用户拖放的目标槽；-1 为按定义自动选择（非 UI 命令）。 */
 NAUTILUS_API nautilus_error nautilus_equip_item(nautilus_context*,uint64_t item_id,int32_t target_slot);

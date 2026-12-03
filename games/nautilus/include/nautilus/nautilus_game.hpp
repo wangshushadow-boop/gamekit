@@ -66,6 +66,9 @@ public:
     uint32_t update(double elapsed_ms);
     void pause();
     void set_spatial_query(gamekit::spatial::SpatialQuery query) noexcept {spatial_query_=query;}
+    void set_motion_provider(gamekit_surface_motion surface,gamekit_vertical_motion vertical,void* user) noexcept {
+        surface_motion_=surface;vertical_motion_=vertical;motion_user_=user;
+    }
     GameSnapshot snapshot() const;
     nautilus_snapshot snapshot_header() const;
     size_t actor_count() const {return actors_.size();}
@@ -173,6 +176,9 @@ private:
     std::vector<nautilus_resource> resources_;
     std::vector<nautilus_scenery> scenery_;
     gamekit::spatial::SpatialQuery spatial_query_{};
+    gamekit_surface_motion surface_motion_=nullptr;
+    gamekit_vertical_motion vertical_motion_=nullptr;
+    void* motion_user_=nullptr;
     std::vector<double> obstacles_; // 当前固定步的 xyz + 足迹半径
     ClimateTemplate climate_;
     WeatherFrame environment_{};
