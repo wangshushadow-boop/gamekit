@@ -63,10 +63,40 @@ func run() -> void:
 	scene.hud.intro.seed_box.value=42
 	scene.hud.intro.cards[0].pressed.emit()
 	if not check(scene.ready_to_play and scene.view.actors.size()==state.actors.size(),"场景初始化"): return
-	if not check(scene.bindings.action_for("Shift")=="dodge" and scene.bindings.action_for("KeyX")=="sprint","独立闪避和冲刺键位"):return
+	if not check(scene.bindings.action_for("Shift")=="dodge" and scene.bindings.action_for("KeyX")=="" and scene.bindings.action_for("KeyF")=="","取消独立冲刺和重击键"):return
+	# 可注入时间的输入识别器：不依赖真实等待或 CI 帧率。
+	var gesture=preload("res://input_gestures.gd").new()
+	if not check(gesture.load_config("res://input_behavior.yaml"),"输入行为配置"):return
+	if not check(not gesture.direction_pressed("walk_forward",1000),"单击 W 普通走路"):return
+	gesture.direction_released("walk_forward")
+	if not check(gesture.direction_pressed("walk_forward",1150) and gesture.sprinting,"双击 W 冲刺"):return
+	gesture.direction_released("walk_forward")
+	if not check(not gesture.sprinting,"松开 W 停止冲刺"):return
+	for direction in ["move_left","move_right","walk_back"]:
+		if not check(not gesture.direction_pressed(direction,2000),"方向首次点击"):return
+		gesture.direction_released(direction)
+		if not check(gesture.direction_pressed(direction,2190),"方向双击闪身"):return
+	if not check(not gesture.direction_pressed("move_left",3000) and not gesture.direction_pressed("move_left",3300),"双击超时无闪身"):return
+	gesture.attack_pressed("MouseLeft",4000)
+	if not check(gesture.attack_released("MouseLeft",4100)==3,"短按轻击"):return
+	gesture.attack_pressed("MouseLeft",5000)
+	if not check(gesture.attack_released("MouseLeft",5250)==20,"长按重击"):return
+	gesture.attack_pressed("MouseLeft",6000)
+	gesture.cancel_attack()
+	if not check(gesture.attack_released("MouseLeft",6300)==0,"闪避取消蓄力输入"):return
 	scene.dispatch_action("dodge","Shift",false)
-	if not check(scene.pending==[18],"闪避按下立即提交，无需松开"):return
+	if not check(scene.pending==[18],"翻滚按下立即提交，无需松开"):return
+	scene.release_key("Shift")
 	scene.pending.clear()
+	scene.gestures.reset()
+	for pair in [["move_left","KeyA"],["move_right","KeyD"],["walk_back","KeyS"]]:
+		scene.dispatch_action(pair[0],pair[1],false)
+		scene.release_key(pair[1])
+		scene.dispatch_action(pair[0],pair[1],false)
+		if not check(scene.pending==[21] and scene.evade_direction.length()>.9,"双击方向实际提交闪身"):return
+		scene.release_key(pair[1])
+		scene.pending.clear()
+	scene.gestures.reset()
 	if not check(scene.game.snapshot().attributes.max_stamina>=300,"测试体力上限"):return
 	# 用确定性命中事件测试 Godot 消费、局部顿帧和重复事件去重；不伪造 C++ 伤害。
 	var live:Dictionary=scene.game.snapshot()
@@ -91,23 +121,25 @@ func run() -> void:
 	if not check(sweep.segment_contact(Vector3(-1,0,0),Vector3(1,0,0),Vector3(0,2,0),Vector3(0,3,0),.1).is_empty(),"扫掠不命中远处目标"):return
 	if not check(sweep.box_contact(Vector3(0,0,-1),Vector3(0,0,1),Vector3(.2,.3,.1))>=0,"盾牌盒碰撞"):return
 	if not check(sweep.box_contact(Vector3(1,0,-1),Vector3(1,0,1),Vector3(.2,.3,.1))<0,"冲撞路径绕过盾牌"):return
-	if not check(scene.bindings.action_for("KeyF")=="heavy_attack","重击默认键位"):return
+	if not check(scene.bindings.action_for("MouseLeft")=="primary_action","鼠标左键统一攻击"):return
 	if not check(scene.view.resources.size()==scene.game.snapshot().resources.size(),"资源表现"): return
 	var click:=InputEventMouseButton.new()
 	click.position=Vector2(620,400)
 	click.button_index=MOUSE_BUTTON_LEFT
 	click.pressed=true
 	root.push_input(click,true)
-	if not check(scene.capture and scene.pending==[3],"首次地表左键触发主手一次"):return
+	if not check(scene.capture and scene.pending.is_empty() and scene.gestures.attack_key=="MouseLeft","按下进入攻击准备"):return
+	click.pressed=false
+	root.push_input(click,true)
+	if not check(scene.pending==[3],"首次短按释放轻击一次"):return
 	scene._physics_process(.02)
 	if not check(scene.game.snapshot().attack.stage>0,"左键实际启动攻击或接敌"):return
-	click.pressed=false
-	root.push_input(click,true)
 	click.pressed=true
 	root.push_input(click,true)
-	if not check(scene.pending==[3],"捕获后的左键触发主手一次"):return
+	scene.gestures.attack_started_ms-=scene.gestures.heavy_hold_ms
 	click.pressed=false
 	root.push_input(click,true)
+	if not check(scene.pending==[20],"捕获后长按释放重击一次"):return
 	scene.release_input()
 	click.button_index=MOUSE_BUTTON_RIGHT
 	click.pressed=true

@@ -165,6 +165,7 @@ public:
         action["heavy"]=bool(attack.heavy);action["counter"]=bool(attack.counter);
         action["serial"]=int64_t(attack.serial);action["combo_step"]=attack.combo_step;action["buffered"]=bool(attack.buffered);
         action["cancel_actions"]=attack.cancel_actions;action["player_action"]=attack.player_action;
+        action["dodge_buffered"]=bool(attack.dodge_buffered);
         action["counter_left_s"]=attack.counter_left_s;action["guard_age_s"]=attack.guard_age_s;
         action["action_id"]=String::utf8(attack.action_id);action["animation"]=String::utf8(attack.animation);
         d["attack"]=action;

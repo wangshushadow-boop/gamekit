@@ -4,9 +4,12 @@ const WorldView=preload("res://world_view.gd")
 const HUD=preload("res://hud.gd")
 const InputBindings=preload("res://input/bindings.gd")
 const CursorStyle=preload("res://ui/cursor.gd")
-# 重击使用独立动作编号，默认 F 键；左键继续轻击。
-const COMMANDS={"interact":1,"plant":2,"jump":4,"primary_action":3,"heavy_attack":20}
-const MOTION=["walk_forward","walk_back","move_left","move_right","crouch","secondary_action","sprint"]
+const Gestures=preload("res://input_gestures.gd")
+# 键位只产生输入意图；长短按、双击识别不进入 C++ 业务。
+const COMMANDS={"interact":1,"plant":2}
+const DIRECTIONS=["walk_forward","walk_back","move_left","move_right"]
+const MOTION=["crouch","secondary_action"]
+var gestures=Gestures.new()
 var evade_direction:=Vector3.ZERO
 const PANELS={"inventory":0,"home":1,"shop":2,"star_map":3}
 var bindings=InputBindings.new()
@@ -25,7 +28,7 @@ static func data_root()->String:
 	return ProjectSettings.globalize_path("res://data") if OS.has_feature("editor") else OS.get_executable_path().get_base_dir().path_join("data")
 
 func _ready()->void:
-	if not bindings.load_defaults("res://input/defaults.yaml"):
+	if not bindings.load_defaults("res://input/defaults.yaml") or not gestures.load_config("res://input_behavior.yaml"):
 		push_error("缺少或无效的公共输入配置")
 		return
 	add_child(view)
@@ -73,6 +76,7 @@ func enter_world()->void:
 
 func release_mouse()->void:
 	capture=false
+	gestures.reset()
 	bindings.clear(true)
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
@@ -120,19 +124,66 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 	if action=="lock_on":
 		if not repeated and view.distance<60:view.toggle_lock()
 		return true
+	if action in DIRECTIONS:
+		if not repeated and not bindings.held.has(key):
+			var was_held:bool=bindings.pressed(action)
+			bindings.down(key)
+			if not was_held:
+				var double_tap:bool=gestures.direction_pressed(action,Time.get_ticks_msec())
+				if double_tap and view.distance<60 and not bindings.pressed("dodge") and action!="walk_forward":
+					queue_evade(21,direction_for(action))
+				# Shift 先于方向键、且尚未提交固定步时，补全本次翻滚方向。
+				if bindings.pressed("dodge") and 18 in pending and evade_direction==Vector3.ZERO:
+					evade_direction=movement_direction()
+		return true
 	if action=="dodge":
-		# 按下立即闪避，记录这一刻的方向；不再等待 Shift 松开或判断长按。
-		if not repeated and view.distance<60:
-			evade_direction=movement_direction()
-			pending.append(18)
+		if not repeated and not bindings.held.has(key) and view.distance<60:
+			bindings.down(key)
+			queue_evade(18,movement_direction())
+		return true
+	if action=="primary_action":
+		if not repeated and view.distance<60:gestures.attack_pressed(key,Time.get_ticks_msec())
+		return true
+	if action=="jump":
+		if not repeated and not bindings.held.has(key):
+			var was_held:bool=bindings.pressed(action)
+			bindings.down(key)
+			if not was_held and view.distance<60:pending.append(4)
 		return true
 	if action in MOTION:
 		if not repeated:bindings.down(key)
 		return true
 	if COMMANDS.has(action):
-		if not repeated and (action not in ["primary_action","heavy_attack"] or view.distance<60):pending.append(COMMANDS[action])
+		if not repeated:pending.append(COMMANDS[action])
 		return true
 	return false
+
+func queue_evade(action:int,direction:Vector3)->void:
+	# 同一固定步最多发送一个闪避方向，取消未释放的蓄力和本帧攻击意图。
+	if 18 in pending or 21 in pending:return
+	gestures.cancel_attack()
+	while 3 in pending:pending.erase(3)
+	while 20 in pending:pending.erase(20)
+	evade_direction=direction
+	pending.append(action)
+
+func release_key(key:String)->void:
+	var action:String=bindings.held.get(key,"")
+	bindings.up(key)
+	if action in DIRECTIONS and not bindings.pressed(action):gestures.direction_released(action)
+	if key==gestures.attack_key:
+		var attack:int=gestures.attack_released(key,Time.get_ticks_msec())
+		if attack>0 and ready_to_play and allows_world_input() and view.distance<60:pending.append(attack)
+
+func direction_for(action:String)->Vector3:
+	var forward:Vector3=view.lock_facing() if view.lock_target>=0 else view.camera_forward()
+	var right:=forward.cross(view.up_before)
+	match action:
+		"walk_forward":return forward.normalized()
+		"walk_back":return -forward.normalized()
+		"move_left":return -right.normalized()
+		"move_right":return right.normalized()
+	return Vector3.ZERO
 
 func _input(event:InputEvent)->void:
 	if hud.settings.visible:
@@ -140,7 +191,7 @@ func _input(event:InputEvent)->void:
 		return
 	var key:String=bindings.token(event)
 	if not key.is_empty() and not event.is_pressed():
-		bindings.up(key)
+		release_key(key)
 	if not ready_to_play:
 		if event is InputEventKey and event.pressed and not event.echo and bindings.action_for(key)=="settings":
 			open_settings()
@@ -200,13 +251,14 @@ func _physics_process(delta:float)->void:
 	var flags:=0
 	if get_window().has_focus() and allows_world_input():
 		movement=movement_direction()
-		var sprint:=bindings.pressed("sprint") and movement!=Vector3.ZERO
-		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2)
+		var sprint:=gestures.sprinting and bindings.pressed("walk_forward") and not bindings.pressed("walk_back") and movement!=Vector3.ZERO
+		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2) | (int(bindings.pressed("jump"))<<3)
 		facing=view.lock_facing() if view.lock_target>=0 and not sprint else movement
+	view.attack_preparing=gestures.attack_key!="" and allows_world_input()
 	var acted:=not pending.is_empty()
 	for action in pending:
-		var locked_id:int=view.lock_id if action in [COMMANDS.primary_action,COMMANDS.heavy_attack] and view.lock_target>=0 else 0
-		var result:int=game.submit_motion(evade_direction if action==18 else movement,facing,flags,action,locked_id)
+		var locked_id:int=view.lock_id if action in [3,20] and view.lock_target>=0 else 0
+		var result:int=game.submit_motion(evade_direction if action in [18,21] else movement,facing,flags,action,locked_id)
 		if result!=0:hud.notice("操作失败：%d"%result)
 	pending.clear()
 	game.submit_motion(movement,facing,flags,0,0)

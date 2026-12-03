@@ -130,6 +130,29 @@ int main(int argc,char** argv){
     CHECK(angular(start_dodge.p,end_dodge.actors[0].p)*end_dodge.radius>.05);
     CHECK(angular(start_dodge.p,end_dodge.actors[0].p)*end_dodge.radius<=load_config(root/"world.yaml").dodge_distance_m+1e-6);
     dodging.pause();CHECK(dodging.snapshot().dodge_phase<0&&dodging.snapshot().stance==NAUTILUS_WALK);
+    // 测试不受随机障碍影响：清除几何遮挡，仅测米制位移及方向；硬障碍仍由下方独立测试覆盖。
+    const auto no_obstacle=[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;};
+    const auto dodge_cfg=load_config(root/"world.yaml");
+    for(const auto kind:{NAUTILUS_DODGE_FORWARD,NAUTILUS_STEP_EVADE}){
+        for(double angle:{0.,std::numbers::pi/2,-std::numbers::pi/2,std::numbers::pi}){
+            Game directional(root,42);directional.set_spatial_query({no_obstacle,nullptr});
+            const auto initial=directional.snapshot().actors[0];
+            Pose aim{initial.p,initial.f};turn(aim,angle);
+            CHECK(directional.submit_input(1,0,0,kind)==0);
+            directional.set_motion(aim.f,initial.f,kind);
+            CHECK(directional.submit_input(0,0,0,0)==0);directional.set_motion({},initial.f,0);
+            const double duration=kind==NAUTILUS_STEP_EVADE?dodge_cfg.step_dodge_duration_s:dodge_cfg.dodge_duration_s;
+            const double expected=kind==NAUTILUS_STEP_EVADE?dodge_cfg.step_dodge_distance_m:dodge_cfg.dodge_distance_m;
+            for(int i=0;i<static_cast<int>(std::ceil(duration/.02-1e-9));++i)directional.update(20);
+            const auto result=directional.snapshot();
+            CHECK(result.stance==(kind==NAUTILUS_STEP_EVADE?NAUTILUS_STEP_DODGE:NAUTILUS_DODGE)&&result.dodge_phase==1);
+            const double moved=angular(initial.p,result.actors[0].p)*dodge_cfg.radius;
+            // 水域减半，陆地完整位移；不允许原地播放动画。
+            CHECK(moved>=expected*.49&&moved<=expected+.001);
+            CHECK(dot(toward(initial.p,result.actors[0].p),aim.f)>.99);
+            if(kind==NAUTILUS_STEP_EVADE)CHECK(dot(result.actors[0].f,initial.f)>.99);
+        }
+    }
     Game guarded_dodge(root,42);
     CHECK(guarded_dodge.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,NAUTILUS_DODGE_FORWARD)==NAUTILUS_OK);
     guarded_dodge.update(20);CHECK(guarded_dodge.snapshot().stance==NAUTILUS_GUARD);

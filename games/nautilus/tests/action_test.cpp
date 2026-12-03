@@ -1,5 +1,6 @@
 #include "nautilus/nautilus_game.hpp"
 #include <cmath>
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <string_view>
@@ -50,7 +51,7 @@ int main(int argc,char** argv){
     attack(combo);CHECK(combo.attack_state().buffered&&combo.attack_state().serial==serial);
     for(int i=0;i<100&&combo.attack_state().stage!=NAUTILUS_ATTACK_ACTIVE;++i)step(combo);
     CHECK(combo.attack_state().stage==NAUTILUS_ATTACK_ACTIVE);
-    CHECK(combo.attack_state().cancel_actions==NAUTILUS_CANCEL_DODGE); // 仅闪避拥有打断特权
+    CHECK(combo.attack_state().cancel_actions==NAUTILUS_CANCEL_DODGE); // 当前有效阶段仍在前50%
     until_buffer(combo);attack(combo);CHECK(combo.attack_state().buffered==1);
     attack(combo);CHECK(combo.attack_state().buffered==1);
     until_combo(combo,2);s=combo.attack_state();
@@ -75,7 +76,7 @@ int main(int argc,char** argv){
     CHECK(combo.attack_state().stage==NAUTILUS_ATTACK_IDLE&&combo.snapshot().dodge_phase>=0&&!combo.attack_state().buffered);
     CHECK(std::abs(combo.player_attributes().stamina-(before-cfg.dodge_stamina))<.001);
     combo.pause();CHECK(!combo.attack_state().buffered&&combo.snapshot().dodge_phase<0);
-    // 有效命中阶段也能被闪避打断；同一固定步内攻击输入不能抢占闪避。
+    // 有效命中阶段但尚未到50%时可以打断；同一固定步攻击输入不能抢占闪避。
     Game active_cancel(root,42);equip_sword(active_cancel);attack(active_cancel);
     for(int i=0;i<100&&active_cancel.attack_state().stage!=NAUTILUS_ATTACK_ACTIVE;++i)step(active_cancel);
     CHECK(active_cancel.attack_state().stage==NAUTILUS_ATTACK_ACTIVE);
@@ -100,6 +101,46 @@ int main(int argc,char** argv){
     for(int i=0;i<100&&active_cancel.snapshot().dodge_phase>=0;++i)step(active_cancel);
     CHECK(active_cancel.snapshot().dodge_phase<0&&active_cancel.attack_state().stage==NAUTILUS_ATTACK_IDLE);
     attack(active_cancel);CHECK(active_cancel.attack_state().combo_step==1);
+    // 达到50%之后，闪避必须替换下一段攻击并等当前动作完整结束。
+    Game late(root,42);equip_sword(late);attack(late);attack(late);
+    const auto late_serial=late.attack_state().serial;
+    for(int i=0;i<100&&late.attack_state().elapsed_s+1e-9<late.attack_state().duration_s*.5;++i)step(late);
+    CHECK(late.attack_state().serial==late_serial&&!(late.attack_state().cancel_actions&NAUTILUS_CANCEL_DODGE));
+    CHECK(late.attack_state().buffered);
+    const auto late_stamina=late.player_attributes().stamina;
+    CHECK(late.submit_input(0,0,0,NAUTILUS_STEP_EVADE)==0);step(late);
+    CHECK(late.attack_state().dodge_buffered&&!late.attack_state().buffered&&late.snapshot().dodge_phase<0);
+    CHECK(late.attack_state().serial==late_serial);
+    // 重复翻滚不能抢占已缓存的闪身，攻击也不能再插队。
+    CHECK(late.submit_input(0,0,0,NAUTILUS_DODGE_FORWARD)==0);
+    CHECK(late.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,no_target)==0);step(late);
+    CHECK(late.attack_state().dodge_buffered&&!late.attack_state().buffered&&late.snapshot().dodge_phase<0);
+    CHECK(std::abs(late.player_attributes().stamina-late_stamina)<.001);
+    for(int i=0;i<100&&late.snapshot().dodge_phase<0;++i)step(late);
+    CHECK(late.snapshot().stance==NAUTILUS_STEP_DODGE&&late.attack_state().stage==NAUTILUS_ATTACK_IDLE&&!late.attack_state().dodge_buffered);
+    CHECK(std::abs(late.player_attributes().stamina-(late_stamina-cfg.step_dodge_stamina))<.001);
+    for(int i=0;i<100&&late.snapshot().dodge_phase>=0;++i)step(late);
+    CHECK(late.snapshot().dodge_phase<0&&!late.attack_state().dodge_buffered);
+    for(int i=0;i<30;++i)step(late);
+    CHECK(late.snapshot().dodge_phase<0&&late.attack_state().stage==NAUTILUS_ATTACK_IDLE);
+    // 短按立即低跳，长按仍立即起跳但上升更高；释放后再按不产生二段加力。
+    Game low(root,42),high(root,42),medium(root,42);
+    CHECK(low.submit_input(0,0,0,NAUTILUS_JUMP)==0);
+    CHECK(high.submit_input(0,0,NAUTILUS_INPUT_JUMP_HELD,NAUTILUS_JUMP)==0);
+    CHECK(medium.submit_input(0,0,NAUTILUS_INPUT_JUMP_HELD,NAUTILUS_JUMP)==0);
+    step(low);step(high);step(medium);
+    CHECK(low.snapshot().height>0&&high.snapshot().height>0);
+    double low_peak=low.snapshot().height,high_peak=high.snapshot().height,mid_peak=medium.snapshot().height;
+    for(int i=0;i<100;++i){
+        if(i==5)CHECK(medium.submit_input(0,0,0,0)==0);
+        if(i==14)CHECK(high.submit_input(0,0,0,0)==0);
+        step(low);step(high);step(medium);
+        low_peak=std::max(low_peak,low.snapshot().height);
+        high_peak=std::max(high_peak,high.snapshot().height);
+        mid_peak=std::max(mid_peak,medium.snapshot().height);
+    }
+    CHECK(high_peak>mid_peak&&mid_peak>low_peak&&low_peak>.1);
+    CHECK(low.snapshot().height==0&&medium.snapshot().height==0&&high.snapshot().height==0);
     // 前摇举盾取消；持续举盾计时不能每一帧重置完美格挡窗口。
     Game guard(root,42);equip_sword(guard);attack(guard);
     CHECK(guard.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==0);step(guard);
