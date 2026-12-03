@@ -8,6 +8,12 @@
     "sword_regular_c": 0.45,
     "pistol_shoot": 0.35
   },
+  # 战斗调试默认关闭，运行中 F9 可切换
+  "debug_enabled": false,
+  # 绘制玩家周围实际受击胶囊的范围，米
+  "debug_radius_m": 12.0,
+  # 保留最近的隐藏骨架采样数，8..512；关闭时不记录
+  "debug_sample_limit": 128,
   # 每个固定步骨骼采样间隔数；越高越不易漏检，正整数 1..8
   "sweep_substeps": 4,
   # 刀刃扫掠半径，米；按低模刀刃厚度与采样误差调校

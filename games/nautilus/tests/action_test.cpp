@@ -53,6 +53,7 @@ int main(int argc,char** argv){
     const auto charge_early=charged.attack_state().attack_prepare_fraction;
     for(int i=0;i<60;++i)step(charged);
     auto held=charged.attack_state();
+    CHECK(held.debug.status==NAUTILUS_DEBUG_RUNNING&&held.debug.serial>0&&held.debug.applied_hits==0);
     CHECK(held.stage==NAUTILUS_ATTACK_CHARGE&&held.heavy&&held.attack_charge_phase==1);
     CHECK(held.attack_prepare_fraction>charge_early);
     CHECK(charged.player_attributes().stamina==charge_stamina);
@@ -79,6 +80,7 @@ int main(int argc,char** argv){
     attack(interrupted,NAUTILUS_ATTACK_RELEASE);
     for(int i=0;i<60;++i)step(interrupted);
     CHECK(interrupted.attack_state().stage==NAUTILUS_ATTACK_IDLE);
+    CHECK(interrupted.attack_state().debug.status==NAUTILUS_DEBUG_CANCELLED);
     // 有明确目标时，按下就接敌；接敌前不显示准备姿态、无伤害。
     Game approach(root,42);equip_sword(approach);
     const auto unobstructed=[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;};

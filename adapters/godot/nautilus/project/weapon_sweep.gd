@@ -5,8 +5,14 @@ var trail_mesh:MeshInstance3D
 var trail_material:StandardMaterial3D
 var trail_time:float=0.0
 var trail_serial:int=0
+var debug_enabled:bool=false
+var debug_samples:Array[Dictionary]=[]
+var debug_contacts:Array[Vector3]=[]
+var debug_serial:int=0
+var debug_sample_limit:int=128
 
 func reset()->void:
+	clear_debug()
 	trail_samples.clear()
 	trail_time=0.0
 	trail_serial=0
@@ -34,8 +40,32 @@ func segment_contact(a:Vector3,b:Vector3,c:Vector3,d:Vector3,radius:float)->Pack
 	if pair.size()==2 and pair[0].distance_squared_to(pair[1])<=radius*radius:return pair
 	return PackedVector3Array()
 
+func clear_debug()->void:
+	debug_samples.clear()
+	debug_contacts.clear()
+	debug_serial=0
+
+func begin_debug_attack(serial:int)->void:
+	if not debug_enabled or serial==debug_serial:return
+	clear_debug()
+	debug_serial=serial
+
+func set_debug(enabled:bool,limit:int=128)->void:
+	debug_enabled=enabled
+	debug_sample_limit=clampi(limit,8,512)
+	clear_debug()
+
+# 绘制与实际扫掠使用完全相同的胶囊端点和半径；刀刃厚度只在碰撞时叠加。
+func hurt_capsule(row:Dictionary,terrain:Node3D,config:Dictionary)->Dictionary:
+	var rabbit:bool=int(row.kind)==1
+	var radius:float=float(config.get("rabbit_hurt_radius_m",.28) if rabbit else config.get("beast_hurt_radius_m",.48))
+	var height:float=float(config.get("rabbit_hurt_height_m",.65) if rabbit else config.get("beast_hurt_height_m",1.65))
+	var normal:Vector3=Vector3(row.p).normalized()
+	return {"a":terrain.surface_position(normal,radius),"b":terrain.surface_position(normal,maxf(radius,height-radius)),"r":radius,"up":normal}
+
 func query(q:Dictionary,candidates:Array,actor:Node3D,terrain:Node3D,art:RefCounted,feedback:Node3D)->Variant:
 	var config:Dictionary=feedback.config
+	if debug_enabled:begin_debug_attack(int(q.get("debug_serial",0)))
 	if config.is_empty():return null
 	var up:Vector3=Vector3(q.p).normalized()
 	var front:Vector3=Vector3(q.f).slide(up).normalized()
@@ -48,11 +78,9 @@ func query(q:Dictionary,candidates:Array,actor:Node3D,terrain:Node3D,art:RefCoun
 	var blade_radius:float=float(config.get("blade_radius_m",.09))
 	var targets:Array[Dictionary]=[]
 	for row in candidates:
-		var rabbit:bool=int(row.kind)==1
-		var radius:float=float(config.get("rabbit_hurt_radius_m",.28) if rabbit else config.get("beast_hurt_radius_m",.48))
-		var height:float=float(config.get("rabbit_hurt_height_m",.65) if rabbit else config.get("beast_hurt_height_m",1.65))
-		var normal:Vector3=Vector3(row.p).normalized()
-		targets.append({"a":terrain.surface_position(normal,radius),"b":terrain.surface_position(normal,maxf(radius,height-radius)),"r":radius+blade_radius})
+		var capsule:Dictionary=hurt_capsule(row,terrain,config)
+		capsule.r=float(capsule.r)+blade_radius
+		targets.append(capsule)
 	var hits:Array=[]
 	var seen:Dictionary={}
 	var previous:PackedVector3Array=PackedVector3Array()
@@ -62,6 +90,9 @@ func query(q:Dictionary,candidates:Array,actor:Node3D,terrain:Node3D,art:RefCoun
 		if not art.animate(actor,clips,false,phase):return null
 		var blade:PackedVector3Array=blade_points(actor,gear,config)
 		if blade.size()!=2:return null
+		if debug_enabled:
+			debug_samples.append({"a":blade[0],"b":blade[1],"previous":previous.duplicate()})
+			if debug_samples.size()>debug_sample_limit:debug_samples.pop_front()
 		for i in range(targets.size()):
 			if seen.has(i):continue
 			var target:Dictionary=targets[i]
@@ -74,6 +105,9 @@ func query(q:Dictionary,candidates:Array,actor:Node3D,terrain:Node3D,art:RefCoun
 			if not pair.is_empty():
 				seen[i]=true
 				hits.append({"index":i,"point":pair[0]})
+				if debug_enabled:
+					debug_contacts.append(pair[0])
+					if debug_contacts.size()>debug_sample_limit:debug_contacts.pop_front()
 		previous=blade
 	return hits
 

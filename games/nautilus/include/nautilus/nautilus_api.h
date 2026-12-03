@@ -92,6 +92,14 @@ enum { NAUTILUS_ATTACK_IDLE=0,NAUTILUS_ATTACK_APPROACH=1,NAUTILUS_ATTACK_WINDUP=
 enum { NAUTILUS_CANCEL_DODGE=1, NAUTILUS_CANCEL_GUARD=2, NAUTILUS_CANCEL_MOVE=4, NAUTILUS_CANCEL_JUMP=8 };
 enum { NAUTILUS_PLAYER_IDLE=0, NAUTILUS_PLAYER_MOVE=1, NAUTILUS_PLAYER_ATTACK=2, NAUTILUS_PLAYER_GUARD=3,
        NAUTILUS_PLAYER_DODGE=4, NAUTILUS_PLAYER_AIRBORNE=5, NAUTILUS_PLAYER_STAGGER=6 };
+/* 只读战斗诊断：最近一次攻击（包括接敌）的累计计数；不改变判定结果。 */
+enum { NAUTILUS_DEBUG_NONE=0,NAUTILUS_DEBUG_RUNNING=1,NAUTILUS_DEBUG_FINISHED=2,NAUTILUS_DEBUG_CANCELLED=3 };
+typedef struct nautilus_combat_debug {
+    uint64_t serial,target_id;
+    uint32_t status,near_targets,selection_occluded,selection_angle;
+    uint32_t sweep_calls,candidate_samples,geometry_contacts,range_rejected,occluded_rejected,other_rejected,applied_hits;
+    double target_distance_m,attack_range_m;
+} nautilus_combat_debug;
 typedef struct nautilus_attack_state {
     double elapsed_s,duration_s,windup_s,active_s;
     uint32_t stage,gear,heavy,counter;
@@ -103,6 +111,8 @@ typedef struct nautilus_attack_state {
     double jump_charge_phase; /* 地面跳跃蓄力进度 0..1；松开后归零 */
     nautilus_vec3 evade_direction; /* 闪避期间位移切向；非闪避为零 */
     char action_id[48],animation[48]; /* UTF-8 语义 ID；空串表示无攻击 */
+    nautilus_combat_debug debug; /* 当前/最近一次攻击，空闲时仍可查看 */
+    nautilus_combat_debug last_debug; /* 最近完成或取消的攻击，连击切换后仍保留 */
 } nautilus_attack_state;
 /* 同步武器几何接口：只读当前逻辑位姿、时序和候选，输出每行是否接触及世界接触点。
  * 不能回调游戏 API；指针仅在本次调用有效。返回 0 成功，非零失败（禁止回退为隔空命中）。 */
@@ -111,6 +121,7 @@ typedef struct nautilus_sweep_request {
     double height_m,previous_s,elapsed_s,duration_s,windup_s,active_s;
     uint32_t gear,heavy;
     char animation[48]; /* 与可见动画使用同一动作定义 */
+    uint64_t debug_serial; /* 隔离各次攻击的几何采样 */
 } nautilus_sweep_request;
 typedef struct nautilus_sweep_candidate { uint64_t id; nautilus_vec3 p; uint32_t kind; } nautilus_sweep_candidate;
 typedef struct nautilus_sweep_contact { nautilus_vec3 point; uint32_t hit; } nautilus_sweep_contact;

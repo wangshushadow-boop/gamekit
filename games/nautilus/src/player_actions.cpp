@@ -84,7 +84,17 @@ bool Game::can_cancel_attack(uint32_t action) const noexcept{
     // 业务判断与快照共用取消窗口，不在每步复制动作字符串。
     return (attack_cancel_mask()&action)!=0;
 }
+void Game::begin_combat_debug() noexcept{
+    const auto serial=attack_debug_.serial+1;
+    attack_debug_={};attack_debug_.serial=serial;attack_debug_.status=NAUTILUS_DEBUG_RUNNING;
+    attack_debug_.attack_range_m=attack_range();
+}
 void Game::cancel_attack() noexcept{
+    if(attack_debug_.status==NAUTILUS_DEBUG_RUNNING){
+        attack_debug_.status=NAUTILUS_DEBUG_CANCELLED;
+        if(melee_target_)attack_debug_.target_distance_m=distance(actors_[0].pose.p,actors_[*melee_target_].pose.p);
+        last_attack_debug_=attack_debug_;
+    }
     if(body_actions_.timeline.id()==NAUTILUS_PRIMARY_ACTION||preparing_attack())body_actions_.timeline.cancel();
     clear_attack_input();
     melee_step_m_=0;melee_target_.reset();gather_target_.reset();attack_hits_.clear();
@@ -104,6 +114,7 @@ bool Game::start_attack(const AttackDefinition& definition,uint64_t locked_id,ui
     attack_damage_scale_=definition.damage_scale;attack_impact_scale_=definition.impact_scale;
     attack_counter_=counter_left_>0&&attack_gear_!=NAUTILUS_GEAR_BOW+1;
     if(attack_counter_){attack_damage_scale_*=config_.counter_damage_scale;counter_left_=0;}
+    if(!prepared)begin_combat_debug();
     if(!prepared&&attack_gear_!=NAUTILUS_GEAR_BOW+1)select_melee_target(locked_id);
     if(prepared){
         // 从已展示的准备进度继续，绝不从动画起点重新播放前摇。
@@ -139,7 +150,7 @@ bool Game::begin_attack_prepare(uint64_t locked_id,bool chain){
     melee_step_m_=0;melee_target_.reset();gather_target_.reset();attack_hits_.clear();
     attack_definition_=definition;attack_gear_=definition->gear;combo_step_=combo;
     attack_heavy_=attack_counter_=attack_resolved_=attack_landed_=false;
-    attack_approach_s_=0;
+    attack_approach_s_=0;begin_combat_debug();
     if(attack_gear_!=NAUTILUS_GEAR_BOW+1)select_melee_target(locked_id);
     return true;
 }

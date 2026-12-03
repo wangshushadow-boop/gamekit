@@ -38,7 +38,7 @@ class NautilusBridge : public RefCounted {
         auto& self=*static_cast<NautilusBridge*>(user);
         if(!self.sweep_callback.is_valid())return -1;
         Dictionary request;request["p"]=vec(q->p);request["f"]=vec(q->f);request["height_m"]=q->height_m;
-        request["previous_s"]=q->previous_s;request["elapsed_s"]=q->elapsed_s;request["duration_s"]=q->duration_s;
+        request["debug_serial"]=int64_t(q->debug_serial);request["previous_s"]=q->previous_s;request["elapsed_s"]=q->elapsed_s;request["duration_s"]=q->duration_s;
         request["windup_s"]=q->windup_s;request["active_s"]=q->active_s;request["gear"]=q->gear;request["heavy"]=bool(q->heavy);request["animation"]=String::utf8(q->animation);
         Array rows;
         for(uint32_t i=0;i<count;++i){
@@ -170,6 +170,18 @@ public:
         action["attack_charge_phase"]=attack.attack_charge_phase;action["attack_prepare_fraction"]=attack.attack_prepare_fraction;
         action["jump_charge_phase"]=attack.jump_charge_phase;action["evade_direction"]=vec(attack.evade_direction);
         action["action_id"]=String::utf8(attack.action_id);action["animation"]=String::utf8(attack.animation);
+        const auto debug_dict=[](const nautilus_combat_debug& info){
+        Dictionary diagnostic;
+        diagnostic["serial"]=int64_t(info.serial);diagnostic["target_id"]=int64_t(info.target_id);
+        diagnostic["status"]=info.status;diagnostic["near_targets"]=info.near_targets;
+        diagnostic["selection_occluded"]=info.selection_occluded;diagnostic["selection_angle"]=info.selection_angle;
+        diagnostic["sweep_calls"]=info.sweep_calls;diagnostic["candidate_samples"]=info.candidate_samples;
+        diagnostic["geometry_contacts"]=info.geometry_contacts;diagnostic["range_rejected"]=info.range_rejected;
+        diagnostic["occluded_rejected"]=info.occluded_rejected;diagnostic["other_rejected"]=info.other_rejected;
+        diagnostic["applied_hits"]=info.applied_hits;diagnostic["target_distance_m"]=info.target_distance_m;
+        diagnostic["attack_range_m"]=info.attack_range_m;return diagnostic;
+        };
+        action["debug"]=debug_dict(attack.debug);action["last_debug"]=debug_dict(attack.last_debug);
         d["attack"]=action;
         d["equipment_mask"]=s.equipment_mask;d["swing"]=s.swing; d["swing_duration"]=s.swing_duration; d["dodge_phase"]=s.dodge_phase; d["stance"]=s.stance; d["message"]=s.message;
         d["planet_id"]=int64_t(u.current_planet_id); d["home_id"]=int64_t(u.home_planet_id);

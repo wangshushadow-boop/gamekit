@@ -209,6 +209,11 @@ func _input(event:InputEvent)->void:
 			get_viewport().set_input_as_handled()
 			return
 	if event is InputEventKey:
+		# 开发专用固定快捷键，独立于玩家键位配置，避免旧绑定失效。
+		if event.physical_keycode==KEY_F9 and event.pressed and not event.echo:
+			view.set_combat_debug(not view.combat_debug.enabled)
+			get_viewport().set_input_as_handled()
+			return
 		if hud.bag.rename_edit.has_focus():
 			if event.physical_keycode==KEY_ESCAPE and event.pressed:
 				hud.bag.cancel_rename()

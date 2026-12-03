@@ -1,0 +1,146 @@
+extends Node3D
+# 只读诊断表现。一个 ImmediateMesh 批量绘制，不在每个固定步创建碰撞对象。
+const CAPSULE_COLOR=Color(.15,.9,1.0,.85)
+const TARGET_COLOR=Color(1.0,.9,.15,1)
+const BLADE_COLOR=Color(1.0,.45,.12,.85)
+const CONTACT_COLOR=Color(.2,1.0,.3,1)
+const STAGES=["待机","接敌","前摇","有效攻击","收招","准备","蓄力"]
+var enabled:bool=false
+var mesh:=ImmediateMesh.new()
+var geometry:=MeshInstance3D.new()
+var panel:=PanelContainer.new()
+var label:=Label.new()
+var last_logged_serial:int=0
+var layer:=CanvasLayer.new()
+var material:=StandardMaterial3D.new()
+
+func _ready()->void:
+	material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.vertex_color_use_as_albedo=true
+	material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.no_depth_test=true
+	geometry.mesh=mesh
+	add_child(geometry)
+	layer.layer=8
+	add_child(layer)
+	layer.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	panel.offset_left=-355
+	panel.offset_right=-12
+	panel.offset_top=12
+	panel.offset_bottom=12
+	panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var style:=StyleBoxFlat.new()
+	style.bg_color=Color(.03,.06,.08,.88)
+	style.content_margin_left=10
+	style.content_margin_right=10
+	style.content_margin_top=8
+	style.content_margin_bottom=8
+	panel.add_theme_stylebox_override("panel",style)
+	panel.add_child(label)
+	label.add_theme_font_size_override("font_size",13)
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	set_enabled(false)
+
+func set_enabled(value:bool)->void:
+	enabled=value
+	panel.visible=value
+	geometry.visible=value
+	reset()
+
+func reset()->void:
+	mesh.clear_surfaces()
+	last_logged_serial=0
+	label.text="战斗 Debug · F9"
+
+func line(a:Vector3,b:Vector3,color:Color)->void:
+	mesh.surface_set_color(color)
+	mesh.surface_add_vertex(to_local(a))
+	mesh.surface_set_color(color)
+	mesh.surface_add_vertex(to_local(b))
+
+func ring(center:Vector3,x:Vector3,y:Vector3,r:float,color:Color)->void:
+	for i in range(16):
+		var a:float=TAU*float(i)/16.0
+		var b:float=TAU*float(i+1)/16.0
+		line(center+r*(x*cos(a)+y*sin(a)),center+r*(x*cos(b)+y*sin(b)),color)
+
+func capsule(shape:Dictionary,color:Color)->void:
+	var a:Vector3=shape.a
+	var b:Vector3=shape.b
+	var up:Vector3=shape.up
+	var r:float=shape.r
+	var x:Vector3=up.cross(Vector3.RIGHT if absf(up.x)<.9 else Vector3.FORWARD).normalized()
+	var y:Vector3=up.cross(x).normalized()
+	ring(a,x,y,r,color)
+	ring(b,x,y,r,color)
+	for axis:Vector3 in [x,y,-x,-y]:
+		line(a+axis*r,b+axis*r,color)
+		for j in range(8):
+			var t:float=PI*.5*float(j)/8.0
+			var next:float=PI*.5*float(j+1)/8.0
+			line(a+r*(axis*cos(t)-up*sin(t)),a+r*(axis*cos(next)-up*sin(next)),color)
+			line(b+r*(axis*cos(t)+up*sin(t)),b+r*(axis*cos(next)+up*sin(next)),color)
+
+func summary(info:Dictionary)->String:
+	if int(info.get("status",0))==0:return "尚无攻击记录"
+	if int(info.status)==3:return "动作取消"
+	if int(info.applied_hits)>0:return "已结算命中"
+	if int(info.status)==1:return "动作执行中"
+	if int(info.geometry_contacts)>0:return "几何接触后未结算（检查拒绝计数）"
+	if int(info.sweep_calls)>0 and int(info.candidate_samples)>0:return "扫掠未接触受击胶囊"
+	if int(info.sweep_calls)>0:return "有效窗口无候选（距离/死亡/去重）"
+	if int(info.selection_occluded)>0:return "选敌存在障碍遮挡"
+	if int(info.selection_angle)>0:return "选敌存在角度剔除"
+	return "无扫掠记录（空挥/采集/直接结算）"
+
+func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,_impacts:Array,near_view:bool)->void:
+	if not enabled:return
+	var attack:Dictionary=state.attack
+	var info:Dictionary=attack.get("debug",{})
+	var serial:int=int(info.get("serial",0))
+	var target_id:int=int(info.get("target_id",0))
+	# 同一次攻击的采样保留到下次攻击；若固定步先产生了新轨迹，此调用不会清除它。
+	sweep.begin_debug_attack(serial)
+	var completed:Dictionary=attack.get("last_debug",{})
+	var completed_serial:int=int(completed.get("serial",0))
+	label.text="战斗 Debug · F9\n阶段：%s  %s\n目标 ID：%s  距离 %.2f / %.2f m\n附近选敌 %d  遮挡 %d  角度 %d\n扫掠 %d  候选 %d  接触 %d\n拒绝：距离 %d  遮挡 %d  其他 %d\n实际命中 %d\n结果：%s\n青：受击体  黄：目标\n橙：刀刃采样  绿：几何接触"%[
+		STAGES[clampi(int(attack.stage),0,STAGES.size()-1)],str(attack.animation),str(target_id) if target_id!=0 else "无",
+		float(info.get("target_distance_m",0)),float(info.get("attack_range_m",0)),
+		int(info.get("near_targets",0)),int(info.get("selection_occluded",0)),int(info.get("selection_angle",0)),
+		int(info.get("sweep_calls",0)),int(info.get("candidate_samples",0)),int(info.get("geometry_contacts",0)),
+		int(info.get("range_rejected",0)),int(info.get("occluded_rejected",0)),int(info.get("other_rejected",0)),
+		int(info.get("applied_hits",0)),summary(info)]
+	if completed_serial>0 and completed_serial!=last_logged_serial:
+		print("[CombatDebug] #",completed_serial," target=",completed.get("target_id",0)," ",summary(completed)," ",completed)
+		last_logged_serial=completed_serial
+	mesh.clear_surfaces()
+	if not near_view or config.is_empty():return
+	var player:Dictionary=state.actors[0]
+	var up:Vector3=Vector3(player.p).normalized()
+	var start:Vector3=terrain.surface_position(up,.75+float(state.height))
+	var range_m:float=float(config.get("debug_radius_m",12.0))
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES,material)
+	# 至少两顶点，确保没有怪物或采样时仍有合法绘制面。
+	line(start,start+Vector3(player.f)*.6,TARGET_COLOR)
+	for i in range(1,state.actors.size()):
+		var row:Dictionary=state.actors[i]
+		if float(row.hp)<=0:continue
+		var normal:Vector3=Vector3(row.p).normalized()
+		if up.angle_to(normal)*float(state.radius)>range_m:continue
+		var selected:bool=int(row.id)==target_id
+		var shape:Dictionary=sweep.hurt_capsule(row,terrain,config)
+		capsule(shape,TARGET_COLOR if selected else CAPSULE_COLOR)
+		if selected:line(start,shape.b,TARGET_COLOR)
+	for sample in sweep.debug_samples:
+		var a:Vector3=sample.a
+		var b:Vector3=sample.b
+		line(a,b,BLADE_COLOR)
+		var previous:PackedVector3Array=sample.previous
+		if previous.size()==2:
+			line(previous[0],a,BLADE_COLOR)
+			line(previous[1],b,BLADE_COLOR)
+	for point:Vector3 in sweep.debug_contacts:
+		for axis:Vector3 in [Vector3.RIGHT,Vector3.UP,Vector3.FORWARD]:
+			line(point-axis*.08,point+axis*.08,CONTACT_COLOR)
+	mesh.surface_end()

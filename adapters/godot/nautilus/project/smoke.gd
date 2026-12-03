@@ -120,6 +120,28 @@ func run() -> void:
 	feedback.reset()
 	# 检查实际骨骼武器采样与空间扫掠，命中测试不依赖随机野兽站位。
 	var sweep=scene.view.weapon_sweep
+	if not check(not scene.view.combat_debug.enabled and not sweep.debug_enabled,"调试默认关闭"):return
+	var debug_key:=InputEventKey.new()
+	debug_key.physical_keycode=KEY_F9
+	debug_key.pressed=true
+	root.push_input(debug_key,true)
+	scene.view.draw_state(scene.game.snapshot())
+	if not check(scene.view.combat_debug.enabled and sweep.debug_enabled and scene.view.combat_debug.panel.visible,"开启调试显示"):return
+	var capsule:Dictionary=sweep.hurt_capsule({"kind":1,"p":scene.game.snapshot().actors[0].p},scene.view.terrain,feedback.config)
+	if not check(is_equal_approx(float(capsule.r),float(feedback.config.rabbit_hurt_radius_m)),"调试与扫掠共享实际胶囊参数"):return
+	# 真实隐藏骨架采样：无需发生伤害即可验证轨迹缓存及攻击编号隔离。
+	var debug_player:Dictionary=scene.game.snapshot().actors[0]
+	var debug_request:Dictionary={"p":debug_player.p,"f":debug_player.f,"height_m":0.0,"gear":3,"animation":"sword_regular_a",
+		"previous_s":.18,"elapsed_s":.20,"windup_s":.18,"duration_s":.56,"debug_serial":1}
+	var debug_result:Variant=sweep.query(debug_request,[],scene.view.sweep_actor,scene.view.terrain,scene.view.art,feedback)
+	if not check(debug_result is Array and not sweep.debug_samples.is_empty(),"真实刀刃扫掠采样"):return
+	sweep.begin_debug_attack(2)
+	if not check(sweep.debug_samples.is_empty() and sweep.debug_contacts.is_empty(),"不同攻击轨迹隔离"):return
+	debug_key.pressed=false
+	root.push_input(debug_key,true)
+	debug_key.pressed=true
+	root.push_input(debug_key,true)
+	if not check(not scene.view.combat_debug.panel.visible and sweep.debug_samples.is_empty() and not sweep.debug_enabled,"关闭调试清理缓存"):return
 	var blade:PackedVector3Array=sweep.blade_points(scene.view.sweep_actor,3,feedback.config)
 	if not check(blade.size()==2 and blade[0].distance_to(blade[1])>.2,"剑刃真实骨骼挂点"):return
 	if not check(sweep.segment_contact(Vector3(-1,0,0),Vector3(1,0,0),Vector3(0,-1,0),Vector3(0,1,0),.1).size()==2,"扫掠接触"):

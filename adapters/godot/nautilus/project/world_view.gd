@@ -5,6 +5,8 @@ const Models = preload("res://models.gd")
 const CombatFeedback = preload("res://combat_feedback.gd")
 const WeaponSweep = preload("res://weapon_sweep.gd")
 const JumpPreparation = preload("res://jump_preparation.gd")
+const CombatDebug = preload("res://combat_debug.gd")
+var combat_debug=CombatDebug.new()
 var weapon_sweep := WeaponSweep.new()
 var feedback := CombatFeedback.new()
 var sweep_actor:Node3D
@@ -52,7 +54,8 @@ func _ready() -> void:
 	lock_marker.font_size=44
 	add_child(lock_marker)
 	lock_marker.hide()
-	for node in [terrain,surface,stars,camera,sun,weather_fx,feedback]: add_child(node)
+	for node in [terrain,surface,stars,camera,sun,weather_fx,feedback,combat_debug]: add_child(node)
+	set_combat_debug(bool(feedback.config.get("debug_enabled",false)))
 	camera.current = true
 	camera.fov = 49
 	sky.background_mode = Environment.BG_COLOR
@@ -92,6 +95,7 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	lock_marker.hide()
 	feedback.reset()
 	weapon_sweep.reset()
+	combat_debug.reset()
 	camera.h_offset=0.0
 	camera.v_offset=0.0
 	for parent in [surface,stars]:
@@ -244,6 +248,10 @@ func select_target(side:float) -> void:
 		lock_id=target_rows[selected].id
 		switch_motion=0.0
 
+func set_combat_debug(enabled:bool)->void:
+	combat_debug.set_enabled(enabled)
+	weapon_sweep.set_debug(enabled,int(feedback.config.get("debug_sample_limit",128)))
+
 func query_weapon_sweep(request:Dictionary,candidates:Array)->Variant:
 	if not is_instance_valid(sweep_actor):return null
 	return weapon_sweep.query(request,candidates,sweep_actor,terrain,art,feedback)
@@ -362,6 +370,8 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 				feedback.apply_reaction(actor,int(row.id))
 	# 拖尾仅使用可见武器挂点的实际世界轨迹，随攻击结束自然消散。
 	weapon_sweep.update_trail(self,actors[0],state.attack,dt,feedback.config,distance<60)
+	if combat_debug.enabled:
+		combat_debug.draw(state,terrain,weapon_sweep,feedback.config,impacts,distance<60)
 	previous=player.p
 	while bushes.size()<state.bushes.size(): bushes.append(spawn("bush",state.bushes[bushes.size()].p))
 	for i in bushes.size():

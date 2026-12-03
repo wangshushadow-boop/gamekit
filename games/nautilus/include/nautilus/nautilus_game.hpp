@@ -196,6 +196,7 @@ private:
     void update_attack_prepare(double dt,bool approaching);
     double preparation_fraction() const noexcept;
     void clear_attack_input() noexcept;
+    void begin_combat_debug() noexcept;
     const AttackDefinition* find_attack(std::string_view id) const noexcept;
     const AttackDefinition* entry_attack(uint32_t gear,bool heavy) const noexcept;
     bool can_cancel_attack(uint32_t action) const noexcept;
@@ -291,6 +292,7 @@ private:
     nautilus_shield_query shield_query_=nullptr;
     void* shield_user_=nullptr;
     bool attack_landed_=false;
+    nautilus_combat_debug attack_debug_{},last_attack_debug_{}; // 固定大小诊断计数，不做额外空间查询
     std::vector<uint64_t> attack_hits_; // 同一次挥击按实例 ID 去重，重生实例也不会继承旧命中记录
     std::vector<nautilus_sweep_candidate> sweep_candidates_;
     std::vector<nautilus_sweep_contact> sweep_contacts_;
