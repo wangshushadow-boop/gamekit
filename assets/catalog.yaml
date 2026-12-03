@@ -6,6 +6,25 @@
   "checked_on": "2026-12-01",
   # 场景资源按全局 ID 登记；directory 是根资源库目录，files 列出相对路径、原文件 MD5 与手动下载地址。
   "scene_assets": {
+    "textures.coast_sand_01": {
+      "directory": "textures/polyhaven/coast_sand_01",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/coast_sand_01",
+      "files": [{"file":"coast_sand.jpg","md5":"a1e243fc8635806381505c7dc44b192a","url":"https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_01/coast_sand_01_diff_1k.jpg"}]
+    },
+    "vegetation.coastal_palms": {
+      "directory": "vegetation/quaternius/coastal_palms",
+      "license": "CC0-1.0",
+      "source": "https://poly.pizza/m/VYslw9DEi6",
+      "files": [{"file":"palms.glb","md5":"04e7c69f8c7c815c5b0f77e4c03de0d6","url":"https://static.poly.pizza/88fb0209-5e1e-4cb0-9d11-112e6140ab13.glb"}]
+    },
+    "textures.ocean_normal": {
+      "directory": "textures/proctexture/ocean_normal",
+      "license": "CC0-1.0",
+      "source": "https://proctexture.com/textures/water/normal-maps/ocean-normal-map",
+      # 生成器导出的 PNG 随仓库分发，没有独立下载地址。
+      "files": [{"file":"ocean_normal.png","md5":"55d49c802ce313aeab8c33abd3c696aa"}]
+    },
     "textures.forest_floor": {
       "directory": "textures/polyhaven/forest_floor",
       "license": "CC0-1.0",

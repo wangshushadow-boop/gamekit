@@ -94,6 +94,25 @@ func spawn(role: String,p: Vector3) -> Node3D:
 	pose(node,p)
 	return node
 
+func spawn_palm(variants: Array[Node], p: Vector3, index: int, height_m: float) -> Node3D:
+	var source := variants[index % variants.size()] as MeshInstance3D
+	var palm := MeshInstance3D.new()
+	palm.mesh = source.mesh
+	# 原文件把五株棕榈横排展示；保留各自的导入轴向，并按游戏树高落地。
+	var axis := source.transform.basis
+	var bounds := Transform3D(axis,Vector3.ZERO)*palm.get_aabb()
+	var scale_factor := height_m/bounds.size.y
+	var foot := bounds.get_center()
+	foot.y = bounds.position.y
+	palm.transform = Transform3D(axis.scaled(Vector3.ONE*scale_factor),-foot*scale_factor)
+	var root := Node3D.new()
+	root.add_child(palm)
+	surface.add_child(root)
+	pose(root,p)
+	root.position = terrain.palm_foot(p.normalized())
+	root.rotate_object_local(Vector3.UP,index*2.4)
+	return root
+
 func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -> void:
 	lock_target=-1
 	lock_marker.hide()
@@ -123,8 +142,18 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	if state.style == 1:
 		terrain.plant_ferns(surface,tree_sites,data,state.seed)
 	const roles=["","house","rock","tree","tree_alt","pine","dry_tree","table","chair","ship"]
+	var palm_source: Node3D
+	var palms: Array[Node] = []
+	if state.style == 2:
+		palm_source = preload("res://art/palms/palms.glb").instantiate()
+		palms = palm_source.find_children("*","MeshInstance3D",true,false)
 	for row in scenery:
-		var prop:=spawn(roles[row.kind],row.p)
+		var role: String = roles[row.kind]
+		var prop: Node3D
+		if state.style == 2 and row.kind in [3,4,5,6]:
+			prop = spawn_palm(palms,row.p,scenery_nodes.size(),art.entries[role].height)
+		else:
+			prop = spawn(role,row.p)
 		scenery_nodes.append(prop)
 		if row.kind==1: prop.rotate_object_local(Vector3.UP,PI)
 	for row in state.actors: actors.append(spawn(["player","rabbit","beast"][row.kind],row.p))
@@ -151,7 +180,12 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	sweep_actor=spawn("player",state.actors[0].p)
 	sweep_actor.hide()
 	var timber:String={3:"dry_tree",4:"pine"}.get(state.style,"tree_alt")
-	for row in state.resources: resources.append(spawn(timber if row.kind==1 else "rock",row.p))
+	for row in state.resources:
+		if state.style == 2 and row.kind == 1:
+			resources.append(spawn_palm(palms,row.p,resources.size(),art.entries[timber].height))
+		else:
+			resources.append(spawn(timber if row.kind==1 else "rock",row.p))
+	if palm_source: palm_source.free()
 	for i in range(42):
 		var p:=Vector3(sin(i*17.0)*.4,1,cos(i*12.0)*.4).normalized()
 		spawn("flower",p)

@@ -486,6 +486,18 @@ func run() -> void:
 	replacement.hud.intro.cards[3].pressed.emit()
 	replacement.hud.intro.replace_dialog.get_ok_button().pressed.emit()
 	if not check(replacement.ready_to_play and replacement.game.snapshot().style==4,"确认后创建冰雪家园"):return
+	replacement.game = NautilusBridge.new()
+	replacement.new_home(42,2)
+	var sea_material = replacement.view.terrain.material_override
+	if not check(sea_material is ShaderMaterial and sea_material.get_shader_parameter("sand") is Texture2D and sea_material.get_shader_parameter("waves") is Texture2D,"海岸沙地与水纹导入"):return
+	var palm_count := 0
+	var ocean_resources: Array = replacement.game.snapshot().resources
+	for i in ocean_resources.size():
+		if ocean_resources[i].kind != 1: continue
+		var palm = replacement.view.resources[i].get_child(0)
+		if not check(palm is MeshInstance3D and palm.mesh != null,"海岛木材点棕榈网格"):return
+		palm_count += 1
+	if not check(palm_count > 0,"海岛木材点可见"):return
 	DirAccess.remove_absolute(temp_save)
 	print("Nautilus Godot smoke OK")
 	quit(0)

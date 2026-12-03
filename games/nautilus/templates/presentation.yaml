@@ -4,8 +4,11 @@
 # rig：骨骼根节点、主手挂点、清空手部挂点和内置道具；grip_offset_m/rotation_rad 是挂点局部米制偏移与弧度。
 {
   "schema_version": 1,
-  # 森林地面与林下植被使用的全局场景资源 ID。
+  # 各生态使用的全局场景资源 ID，包括海岸沙地、波纹法线和棕榈模型。
   "scene_assets": {
+    "coast_sand": "textures.coast_sand_01",
+    "ocean_normal": "textures.ocean_normal",
+    "palms": "vegetation.coastal_palms",
     "forest_floor": "textures.forest_floor",
     "fern": "vegetation.fern_02"
   },

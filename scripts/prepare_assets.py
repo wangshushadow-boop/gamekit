@@ -213,8 +213,11 @@ def main():
                     if not src.resolve().is_relative_to(ASSET_ROOT) or not dst.resolve().is_relative_to(output):
                         raise ValueError("非法场景资源路径：" + entry["file"])
                     if not src.is_file() or hashlib.md5(src.read_bytes()).hexdigest() != entry["md5"]:
-                        commands.append("mkdir -p " + shlex.quote(str(src.parent)) + " && " +
-                                        shlex.join(["curl", "-fL", entry["url"], "-o", str(src)]))
+                        if "url" in entry:
+                            commands.append("mkdir -p " + shlex.quote(str(src.parent)) + " && " +
+                                            shlex.join(["curl", "-fL", entry["url"], "-o", str(src)]))
+                        else:
+                            commands.append(shlex.join(["git", "restore", "--", src.relative_to(ROOT).as_posix()]))
                     scene_files.append((src, dst))
             if commands:
                 print("# 请手动准备场景资源：\n" + "\n".join(commands))

@@ -4,6 +4,7 @@ var radius: float
 var width: int
 var rows: int
 var heights: PackedFloat32Array
+var shore_vertices := PackedVector3Array()
 
 func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Array) -> void:
 	radius = r
@@ -21,7 +22,7 @@ func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Ar
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var forest_mask := PackedVector2Array()
+	var surface_mask := PackedVector2Array()
 	for y in range(rows):
 		for x in range(width):
 			var theta := PI * y / (rows - 1)
@@ -36,7 +37,10 @@ func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Ar
 				if data.surfaces[k] == 0:
 					for site in tree_sites:
 						nearest_sq = minf(nearest_sq, p.distance_squared_to(site) * radius * radius)
-				forest_mask.append(Vector2(1.0 - smoothstep(4.0, 60.0, nearest_sq),0))
+				surface_mask.append(Vector2(1.0 - smoothstep(4.0, 60.0, nearest_sq),0))
+			elif style == 2:
+				var kind: int = data.surfaces[k]
+				surface_mask.append(Vector2(float(kind in [1,2]),float(kind == 3)))
 			if y < rows - 1 and x < width - 1:
 				indices.append_array(PackedInt32Array([k,k+width,k+1,k+1,k+width,k+width+1]))
 	# 用实际高差计算坡面法线，经度方向跨接缝取样。
@@ -54,11 +58,19 @@ func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Ar
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
-	if style == 1:
-		arrays[Mesh.ARRAY_TEX_UV2] = forest_mask
+	if not surface_mask.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV2] = surface_mask
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh = result
+	shore_vertices = vertices if style == 2 else PackedVector3Array()
+	if style == 2:
+		var ocean := ShaderMaterial.new()
+		ocean.shader = preload("res://ocean_shore.gdshader")
+		ocean.set_shader_parameter("sand",preload("res://art/coast_sand/coast_sand.jpg"))
+		ocean.set_shader_parameter("waves",preload("res://art/ocean_normal/ocean_normal.png"))
+		material_override = ocean
+		return
 	if style == 1:
 		var forest := ShaderMaterial.new()
 		forest.shader = preload("res://forest_floor.gdshader")
@@ -131,3 +143,9 @@ func surface_position(p: Vector3, offset: float = 0.0) -> Vector3:
 	var k := iy*width+ix
 	var h := lerpf(lerpf(heights[k],heights[k+1],x-ix),lerpf(heights[k+width],heights[k+width+1],x-ix),y-iy)
 	return p * (radius+h+offset)
+
+func palm_foot(p: Vector3) -> Vector3:
+	var x := floori(fposmod(atan2(p.z,p.x),TAU) / TAU * (width-1))
+	var y := floori(acos(clampf(p.y,-1,1)) / PI * (rows-1))
+	var contact = ground_contact(shore_vertices,p,x,y)
+	return (contact if contact != null else surface_position(p)) - p*0.06
