@@ -65,6 +65,8 @@ func _ready() -> void:
 	sky.ambient_light_color = Color("#fff5de")
 	sky.tonemap_mode = Environment.TONE_MAPPER_ACES
 	sun.light_color = Color("#ffe4ab")
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 48.0
 	var environment := WorldEnvironment.new()
 	environment.environment = sky
 	add_child(environment)

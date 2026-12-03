@@ -10,7 +10,7 @@ func rebuild(data: Dictionary, r: float, style: int) -> void:
 	width = data.width
 	rows = data.height
 	heights = data.heights
-	var palette: Array[Color] = [Color("#9dca77"), Color("#76b8d9"), Color("#65b6d3"), Color("#859e78")]
+	var palette: Array[Color] = [Color("#749976"), Color("#76b8d9"), Color("#65b6d3"), Color("#859282")]
 	if style == 3:
 		palette.assign([Color("#e6c28a"),Color("#367d9c"),Color("#409ca6"),Color("#bc8b66")])
 	elif style == 4:
@@ -50,6 +50,13 @@ func rebuild(data: Dictionary, r: float, style: int) -> void:
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh = result
 	var material := StandardMaterial3D.new()
+	# 用米制三平面投影覆盖整个球面；缩远时由 mipmap 滤掉地面细纹。
+	material.albedo_texture = preload("res://ground_texture.tres")
+	material.uv1_triplanar = true
+	material.uv1_scale = Vector3.ONE / 8.0
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	material.roughness = 1.0
+	material.metallic_specular = 0.0
 	material.vertex_color_use_as_albedo = true
 	material.vertex_color_is_srgb = true
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
