@@ -434,9 +434,31 @@ func run() -> void:
 	for i in 7:scene._physics_process(.02)
 	if not check(scene.game.snapshot().quickbar.held==3 and scene.view.weapon_change.active and scene.view.weapon_change.influence>.85,"收刀时仍握剑且上半身动作生效"):return
 	scene._physics_process(.02)
-	if not check(scene.game.snapshot().quickbar.held==5 and bar.skills.text.contains("射击"),"动作中点更换主手及提示"):return
+	if not check(scene.game.snapshot().quickbar.held==5 and bar.skills.text.contains("拉弓") and bar.skills.text.contains("瞄准"),"动作中点更换主手及提示"):return
 	for i in 8:scene._physics_process(.02)
 	if not check(not scene.view.weapon_change.active,"拔出后恢复移动姿势"):return
+	var before_archery:PackedByteArray=scene.game.save_data()
+	scene.dispatch_action("secondary_action","MouseRight",false)
+	scene.dispatch_action("primary_action","MouseLeft",false)
+	for i in 32:scene._physics_process(.02)
+	if not check(scene.reticle.visible and scene.reticle.charge>=1 and scene.view.actors[0].get_meta("pose")=="ranged_bow_draw","举弓与满弓反馈"):return
+	scene.view.rotate_view(Vector2(0,-155))
+	scene._physics_process(.02)
+	scene.release_key("MouseLeft")
+	scene._physics_process(.02)
+	if not check(scene.game.snapshot().arrows.size()==1 and scene.view.arrow_nodes.size()==1,"松手立即产生可见飞行箭"):return
+	for i in 50:scene._physics_process(.02)
+	if not check(scene.game.snapshot().arrows.is_empty(),"箭飞出射程后回收"):return
+	scene.dispatch_action("primary_action","MouseLeft",false)
+	scene._physics_process(.02)
+	scene.dispatch_action("dodge","Alt",false)
+	scene.release_key("MouseLeft")
+	scene._physics_process(.02)
+	if not check(scene.game.snapshot().dodge_phase>=0 and scene.game.snapshot().arrows.is_empty() and not scene.reticle.visible,"翻滚取消拉弓"):return
+	scene.release_key("Alt")
+	scene.release_key("MouseRight")
+	if not check(scene.game.restore_data(before_archery)==0,"恢复射箭用例前的商店位置"):return
+	scene.refresh(true)
 	scene.hud.show_tab(0)
 	scene.refresh(false)
 	var clear_event:=InputEventMouseButton.new()

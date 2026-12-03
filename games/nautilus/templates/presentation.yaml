@@ -111,6 +111,10 @@
           "retarget": "same_rig",
           "clips": ["TreeChopping_Loop", "Sword_Block", "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C"]
         },
+        "animations.kaykit_medium_combatranged": {
+          "retarget": "kaykit_medium_to_ual",
+          "clips": ["Ranged_Bow_Idle", "Ranged_Bow_Draw", "Ranged_Bow_Release"]
+        },
         "animations.kaykit_movement_advanced": {
           "retarget": "kaykit_medium_to_ual",
           "clips": ["Dodge_Left", "Dodge_Right", "Dodge_Backward", "Dodge_Forward"]

@@ -171,7 +171,8 @@ func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
 		current=current.get_parent()
 	for row in gear_visuals:
 		var group:=Node3D.new()
-		var anchor_name:String=row.anchor
+		# KayKit 射箭动作使用左手持弓、右手扣弦。
+		var anchor_name:String="off_hand" if int(row.gear)==4 else row.anchor
 		if anchor_name=="main_hand":
 			tool.add_child(group)
 		else:
@@ -200,7 +201,9 @@ func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
 			group.add_child(node)
 			node.position=Vector3(part.position_m[0],part.position_m[1],part.position_m[2])
 			node.rotation.z=part.rotation_z_rad
+			if part.get("role","")=="bow_string":holder.set_meta("bow_string",node)
 			if int(row.gear)==0 and node.position!=Vector3.ZERO:holder.set_meta("axe_head",mat)
+		if int(row.gear)==4:holder.set_meta("bow_mount",group)
 		pieces.append([int(row.gear),group])
 	# 武器碰撞与拖尾共用真实手部骨骼和装备局部变换；无需复制模型尺寸。
 	holder.set_meta("weapon_skeleton",skeleton)
@@ -213,7 +216,7 @@ static func set_equipment(holder:Node3D,mask:int)->void:
 	if holder.get_meta("gear_mask",-1)==mask:return
 	holder.set_meta("gear_mask",mask)
 	for part in holder.get_meta("gear_parts",[]):
-		part[1].visible=bool(mask&(1<<part[0]))
+		part[1].visible=bool(mask&(1<<part[0])) and not (part[0]==5 and mask&(1<<4))
 
 func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0, backwards:bool=false) -> bool:
 	if names.is_empty() or not model.has_meta("clips"): return false

@@ -12,6 +12,9 @@ var feedback := CombatFeedback.new()
 var sweep_actor:Node3D
 const WeaponChange=preload("res://weapon_change.gd")
 var weapon_change:WeaponChange
+const BowFootwork=preload("res://bow_footwork.gd")
+var bow_feet:BowFootwork
+var bow_visual:=preload("res://bow_visual.gd").new()
 var jump_prepare:JumpPreparation
 var movement_visual:Dictionary={}
 var terrain := Terrain.new()
@@ -25,6 +28,10 @@ var buildings := {}
 var scenery_nodes: Array[Node3D] = []
 var scenery_scale := 1.0
 var camera := Camera3D.new()
+var bow_aim:=false
+var aim_elevation:=0.0
+var aim_offset:=0.0
+var arrow_nodes:Dictionary={}
 var sun := DirectionalLight3D.new()
 var sky := Environment.new()
 var weather_fx := preload("res://cloud_weather.gd").new()
@@ -207,6 +214,7 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 		scenery_nodes.append(prop)
 		if row.kind==1: prop.rotate_object_local(Vector3.UP,PI)
 	for row in state.actors: actors.append(spawn(["player","rabbit","beast"][row.kind],row.p))
+	bow_visual.configure(actors[0])
 	# 准备姿态只安装到可见玩家骨架，绝不影响隐藏武器碰撞骨架。
 	jump_prepare=null
 	var skeleton:Skeleton3D=actors[0].get_meta("weapon_skeleton",null) as Skeleton3D
@@ -218,6 +226,10 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 			weapon_change=motion
 		else:motion.free()
 	var animator:AnimationPlayer=actors[0].get_meta("clips",null) as AnimationPlayer
+	if skeleton!=null and animator!=null:
+		bow_feet=BowFootwork.new()
+		bow_feet.configure(skeleton,animator)
+		skeleton.add_child(bow_feet)
 	if skeleton!=null and animator!=null and not movement_visual.is_empty():
 		var modifier:JumpPreparation=JumpPreparation.new()
 		if modifier.configure(skeleton,animator,movement_visual):
@@ -282,7 +294,47 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	distance=HOME_DISTANCE
 	yaw=0
 
+func set_bow_aim(active:bool)->void:
+	if active==bow_aim:return
+	bow_aim=active
+	aim_offset=0
+	aim_elevation=0
+
+func draw_arrows(rows:Array)->void:
+	var live:={}
+	for row in rows:
+		live[row.id]=true
+		if not arrow_nodes.has(row.id):
+			var shaft:=MeshInstance3D.new()
+			var mesh:=BoxMesh.new()
+			mesh.size=Vector3(.035,.035,.68)
+			var material:=StandardMaterial3D.new()
+			material.albedo_color=Color("#e9c785")
+			mesh.material=material
+			shaft.mesh=mesh
+			var feathers:=MeshInstance3D.new()
+			var tail:=PrismMesh.new()
+			tail.size=Vector3(.10,.08,.12)
+			feathers.mesh=tail
+			feathers.position.z=.28
+			shaft.add_child(feathers)
+			add_child(shaft)
+			arrow_nodes[row.id]=shaft
+		var node:Node3D=arrow_nodes[row.id]
+		var direction:Vector3=row.direction
+		node.position=Vector3(row.p)-direction*.34
+		node.look_at(node.position+direction,Vector3.UP if absf(direction.y)<.95 else Vector3.RIGHT)
+	for id in arrow_nodes.keys():
+		if not live.has(id):
+			arrow_nodes[id].queue_free()
+			arrow_nodes.erase(id)
+
 func rotate_view(delta: Vector2) -> void:
+	if bow_aim:
+		if lock_target>=0:aim_offset=clampf(aim_offset-delta.x*.003,-.65,.65)
+		else:yaw-=delta.x*.003
+		aim_elevation=clampf(aim_elevation-delta.y*.003,-1.1,1.1)
+		return
 	if lock_target>=0:
 		if Time.get_ticks_msec()<next_switch_ms:return
 		switch_motion=switch_motion+delta.x if signf(delta.x)==signf(switch_motion) else delta.x
@@ -295,9 +347,11 @@ func rotate_view(delta: Vector2) -> void:
 	pitch=clampf(pitch+delta.y*.005,.02,1.35)
 
 func zoom(factor: float) -> void:
+	if bow_aim:return
 	wanted=clampf(wanted*factor,2.5,60000)
 
 func overview() -> void:
+	set_bow_aim(false)
 	lock_target=-1
 	wanted=clampf(extent*1.18/sin(deg_to_rad(camera.fov*.5)),2.5,60000)
 
@@ -434,6 +488,14 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 				var evade:Vector3=state.attack.get("evade_direction",Vector3.ZERO)
 				clips=[step_dodge_clip(evade,Vector3(player.f),up)]
 				phase=state.dodge_phase
+			elif int(state.attack.gear)==5 and int(state.attack.stage) in [5,6]:
+				clips=["ranged_bow_draw"]
+				phase=state.attack.attack_charge_phase
+			elif int(state.attack.gear)==5 and int(state.attack.stage) in [2,3,4]:
+				clips=[str(state.attack.animation)]
+				phase=clampf((state.attack.elapsed_s-state.attack.windup_s)/(state.attack.duration_s-state.attack.windup_s),0,1)
+			elif bow_aim:
+				clips=["ranged_bow_idle"]
 			elif int(state.attack.stage)==1:
 				# 自动接敌时只使用行走/待机动作，不预摆挥剑姿势。
 				clips=["walk_loop"] if moving else ["idle_loop"]
@@ -468,9 +530,17 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 				var charge:float=float(state.attack.get("jump_charge_phase",0.0))
 				var allowed:bool=state.height<=0 and int(state.attack.stage)==0 and int(state.stance) in [0,1] and feedback.reaction(int(row.id))<=0
 				jump_prepare.set_charge(charge if allowed else 0.0,moving,dt,not allowed)
+			if is_instance_valid(bow_feet):
+				var stride:float=previous.distance_to(player.p)*float(state.radius)
+				if Vector3(player.p-previous).dot(player.f)<0:stride=-stride
+				bow_feet.advance_step(stride,moving and str(clips[0]).begins_with("ranged_bow"))
 			if is_instance_valid(weapon_change):weapon_change.set_phase(float(state.quickbar.phase))
 			actor.scale.y=1.0
 			art.set_equipment(actor,int(state.equipment_mask))
+			if state.quickbar.held==5:
+				var drawing:bool=state.attack.gear==5 and state.attack.stage in [5,6]
+				var hand:Node3D=actor.get_meta("weapon_mount")
+				bow_visual.update(bow_aim,-camera.global_basis.z,up,hand.global_position,state.attack.attack_charge_phase,drawing)
 			# 人形受击动作不可用时，程序化轻微倾斜仍然可见。
 			if state.dodge_phase<0:feedback.apply_reaction(actor,int(row.id))
 		else:
@@ -518,11 +588,21 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 		if aim.length_squared()>0.5:
 			yaw=rotate_toward(yaw,heading.signed_angle_to(aim,up),8.0*dt)
 		lock_marker.position=actors[lock_target].position+Vector3(target_rows[lock_target].p)*0.95
-	var front:=heading.rotated(up,yaw)
+	var front:=heading.rotated(up,yaw+aim_offset)
 	camera.position=target+distance*(up*sin(pitch)-front*cos(pitch))
 	camera.far=distance+extent*2+250
 	camera.near=maxf(.05,distance*.0001)
-	camera.look_at(target.lerp(lock_marker.position,0.4) if lock_target>=0 else target,up)
+	if bow_aim:
+		var side:=front.cross(up).normalized()
+		camera.position=actors[0].position+up*1.6+side*.55-front*2.1
+		var sight:=front
+		if lock_target>=0:
+			sight=(lock_marker.position-camera.position).normalized().rotated(up,aim_offset)
+		sight=sight.rotated(sight.cross(up).normalized(),aim_elevation)
+		camera.look_at(camera.position+sight,up)
+	else:
+		camera.look_at(target.lerp(lock_marker.position,0.4) if lock_target>=0 else target,up)
+	draw_arrows(state.arrows)
 	# 震动只修改相机显示偏移，不写回瞄准方向、角色位置或世界时间。
 	var shake:Vector2=feedback.camera_offset() if distance<60 else Vector2.ZERO
 	camera.h_offset=shake.x

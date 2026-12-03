@@ -156,8 +156,8 @@ def retarget_kaykit(base, donor, wanted):
     clips = {a["name"]:a for a in src["animations"]}
     output=dst.setdefault("animations",[])
     for name in wanted:
-        if name not in ("Dodge_Left","Dodge_Right","Dodge_Backward","Dodge_Forward") or name not in clips:
-            raise ValueError("缺少 KayKit 闪避动作："+name)
+        if name not in clips:
+            raise ValueError("缺少 KayKit 动作："+name)
         tracks, times = {}, set()
         for ch in clips[name]["channels"]:
             i,p = ch["target"]["node"],ch["target"]["path"]
@@ -174,10 +174,10 @@ def retarget_kaykit(base, donor, wanted):
             tracks[i,p]=(ts,vs,interpolation)
             times.update(ts)
         if not times or (hips,"translation") not in tracks or any((i,"rotation") not in tracks for i in mapping.values()):
-            raise ValueError("闪避骨骼轨道不完整")
+            raise ValueError("动作骨骼轨道不完整")
         times=sorted(times)
-        if times[0]<0 or times[-1]<=times[0] or times[-1]>2:
-            raise ValueError("闪避动画时长非法")
+        if times[0]<0 or times[-1]<=times[0]:
+            raise ValueError("动画时长非法")
         frames={i:[] for i in target.order}
         translations=[]
         for time in times:

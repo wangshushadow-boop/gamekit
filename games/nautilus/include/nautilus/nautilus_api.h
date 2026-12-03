@@ -17,7 +17,7 @@ enum { NAUTILUS_OK=0, NAUTILUS_INVALID_ARGUMENT=1, NAUTILUS_BUFFER_TOO_SMALL=2,
 enum { NAUTILUS_PLAYER=0, NAUTILUS_RABBIT=1, NAUTILUS_BEAST=2 };
 enum { NAUTILUS_IDLE=0, NAUTILUS_WINDUP=1, NAUTILUS_CHARGE=2, NAUTILUS_RECOVER=3, NAUTILUS_STUNNED=4, NAUTILUS_FLEE=5, NAUTILUS_REST=6, NAUTILUS_CHASE=7, NAUTILUS_RETURN=8 };
 enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3, NAUTILUS_DODGE=4, NAUTILUS_STEP_DODGE=5 };
-enum { NAUTILUS_INPUT_SPRINT=1, NAUTILUS_INPUT_CROUCH=2, NAUTILUS_INPUT_SECONDARY=4, NAUTILUS_INPUT_JUMP_HELD=8 }; /* 地面跳跃蓄力；NAUTILUS_JUMP 表示释放并起跳 */
+enum { NAUTILUS_INPUT_SPRINT=1, NAUTILUS_INPUT_CROUCH=2, NAUTILUS_INPUT_SECONDARY=4, NAUTILUS_INPUT_JUMP_HELD=8, NAUTILUS_INPUT_BOW_AIM=16 }; /* 地面跳跃蓄力；NAUTILUS_JUMP 表示释放并起跳 */
 enum { NAUTILUS_ACTION_NONE=0, NAUTILUS_INTERACT=1, NAUTILUS_PLANT=2, NAUTILUS_PRIMARY_ACTION=3, NAUTILUS_JUMP=4, NAUTILUS_BUY_BERRY=5, NAUTILUS_SELL_BERRY=6, NAUTILUS_BUY_SEED=7, NAUTILUS_BUY_TOOL=8, NAUTILUS_EQUIP_TOOL=9,
        NAUTILUS_GATHER_WOOD=10, NAUTILUS_GATHER_STONE=11, NAUTILUS_CRAFT_BENCH=12, NAUTILUS_CRAFT_CABIN=13,
        NAUTILUS_PLACE_BENCH=14, NAUTILUS_PLACE_CABIN=15, NAUTILUS_REMOVE_BUILDING=16, NAUTILUS_EQUIP_BASIC_TOOL=17, NAUTILUS_DODGE_FORWARD=18, NAUTILUS_HEAVY_ATTACK=20, NAUTILUS_STEP_EVADE=21, NAUTILUS_ATTACK_PRESS=22, NAUTILUS_ATTACK_RELEASE=23, NAUTILUS_QUICKSLOT_1=24, NAUTILUS_QUICKSLOT_2=25, NAUTILUS_QUICKSLOT_3=26, NAUTILUS_QUICKSLOT_4=27 };
@@ -202,6 +202,10 @@ NAUTILUS_API nautilus_error nautilus_get_bushes(const nautilus_context* context,
 NAUTILUS_API nautilus_error nautilus_read_events(nautilus_context* context,nautilus_event* out,uint32_t capacity,uint32_t* written);
 /* 一次性顺序消费；固定容量，传入 0 不消费。事件不写入存档。 */
 NAUTILUS_API nautilus_error nautilus_read_impacts(nautilus_context*,nautilus_impact* out,uint32_t capacity,uint32_t* written);
+/* 飞行箭使用星球中心为原点的米制坐标。瞄准射线只用于下一次放箭。 */
+typedef struct nautilus_arrow { uint64_t id; nautilus_vec3 p,direction; } nautilus_arrow;
+NAUTILUS_API nautilus_error nautilus_set_bow_sight(nautilus_context*,nautilus_vec3 camera,nautilus_vec3 direction,nautilus_vec3 grip);
+NAUTILUS_API nautilus_error nautilus_get_arrows(const nautilus_context*,nautilus_arrow* out,uint32_t capacity,uint32_t* written);
 NAUTILUS_API nautilus_error nautilus_get_attack_state(const nautilus_context*,nautilus_attack_state* out);
 NAUTILUS_API nautilus_error nautilus_set_weapon_sweep(nautilus_context*,nautilus_weapon_sweep provider,void* user);
 NAUTILUS_API nautilus_error nautilus_set_shield_query(nautilus_context*,nautilus_shield_query provider,void* user);

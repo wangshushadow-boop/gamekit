@@ -16,7 +16,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
         "bag_slots","bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s","bench_wood","cabin_wood","cabin_stone",
         "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","bench_radius_m","cabin_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
         "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","bag_count","dodge_duration_s","dodge_distance_m","dodge_curve",
-        "hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","sword_range_m","axe_range_m","bow_range_m","guard_half_angle_deg","guard_stamina","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale","dodge_stamina","dodge_invulnerable_s","sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stamina","perfect_guard_stun_s","perfect_counter_window_s","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s","starter_main_hand","attack_dodge_cancel_phase","step_dodge_duration_s","step_dodge_distance_m","step_dodge_stamina","step_dodge_invulnerable_s","jump_hold_max_s","jump_min_speed","attack_hold_threshold_s","attack_charge_max_s","attack_prepare_min_s","attack_approach_max_s","attack_assist_angle_deg","attack_charge_damage_max"};
+        "hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","sword_range_m","axe_range_m","bow_range_m","bow_draw_s","bow_arrow_speed_mps","guard_half_angle_deg","guard_stamina","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale","dodge_stamina","dodge_invulnerable_s","sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stamina","perfect_guard_stun_s","perfect_counter_window_s","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s","starter_main_hand","attack_dodge_cancel_phase","step_dodge_duration_s","step_dodge_distance_m","step_dodge_stamina","step_dodge_invulnerable_s","jump_hold_max_s","jump_min_speed","attack_hold_threshold_s","attack_charge_max_s","attack_prepare_min_s","attack_approach_max_s","attack_assist_angle_deg","attack_charge_damage_max"};
     std::unordered_set<std::string> seen;
     for(const auto& e:n){const auto k=e.first.as<std::string>();if(!keys.contains(k)||!seen.insert(k).second)throw std::runtime_error("未知或重复字段: "+k);}
     if(seen.size()!=keys.size())throw std::runtime_error("缺少世界配置字段");
@@ -45,6 +45,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     c.hit_stun_s=number("hit_stun_s");c.hit_stun_cooldown_s=number("hit_stun_cooldown_s");
     c.knockback_m=number("knockback_m");c.knockback_s=number("knockback_s");
     c.sword_range_m=number("sword_range_m");c.axe_range_m=number("axe_range_m");c.bow_range_m=number("bow_range_m");
+    c.bow_draw_s=number("bow_draw_s");c.bow_arrow_speed_mps=number("bow_arrow_speed_mps");
     c.guard_half_angle_deg=number("guard_half_angle_deg");
     c.guard_stamina=number("guard_stamina");c.guard_stun_s=number("guard_stun_s");c.stamina_regen_mps=number("stamina_regen_mps");
     c.counter_window_s=number("counter_window_s");c.counter_damage_scale=number("counter_damage_scale");
@@ -79,7 +80,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     const std::unordered_set<std::string> main_hands{"nautilus_tool","nautilus_steel_tool","nautilus_sword","nautilus_axe","nautilus_bow"};
     if(!main_hands.contains(c.starter_main_hand))throw std::runtime_error("初始主手物品非法");
     if(c.hit_stun_s<=0||c.hit_stun_cooldown_s<c.hit_stun_s||c.knockback_s<.02||c.knockback_s>c.hit_stun_s||
-       c.knockback_m>5||c.sword_range_m<=0||c.axe_range_m<=0||c.bow_range_m<=0||
+       c.knockback_m>5||c.sword_range_m<=0||c.axe_range_m<=0||c.bow_range_m<=0||c.bow_draw_s<=0||c.bow_arrow_speed_mps<=0||
        c.guard_half_angle_deg>180||c.guard_half_angle_deg<=0||c.counter_damage_scale<1||
        c.dodge_stamina<=0||c.dodge_invulnerable_s>c.dodge_duration_s||c.perfect_guard_s<=0||
        c.perfect_guard_stamina>c.guard_stamina||c.perfect_counter_window_s<c.counter_window_s||

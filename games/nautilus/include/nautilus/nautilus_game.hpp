@@ -44,7 +44,7 @@ struct Config {
     // P1 战斗时序及受击业务参数，单位与 world.yaml 对应。
     double hit_stun_s=0,hit_stun_cooldown_s=0,knockback_m=0,knockback_s=0;
     // 独立武器业务参数：距离、时间、伤害倍率、硬直/击退倍率。
-    double sword_range_m=0,axe_range_m=0,bow_range_m=0;
+    double sword_range_m=0,axe_range_m=0,bow_range_m=0,bow_draw_s=0,bow_arrow_speed_mps=0;
     // P3 通用动作与防御参数，具体攻击定义由 actions.yaml 加载。
     double dodge_stamina=0,dodge_invulnerable_s=0,sprint_stamina_per_s=0,stamina_regen_delay_s=0;
     double attack_hold_threshold_s=0,attack_charge_max_s=0,attack_prepare_min_s=0,attack_approach_max_s=0,attack_assist_angle_deg=0,attack_charge_damage_max=0;
@@ -92,6 +92,9 @@ public:
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
     void grant_starter_items();
+    void set_bow_sight(Vec3 camera,Vec3 direction,Vec3 grip){bow_sight_=BowSight{camera,direction,grip};}
+    size_t arrow_count() const noexcept{return arrows_.size();}
+    void read_arrows(std::span<nautilus_arrow> out) const;
     void apply_tuning(bool attacks,const char* yaml,bool validate_only);
     nautilus_quickbar quickbar() const;
     nautilus_error bind_quickslot(uint32_t slot,uint32_t gear);
@@ -235,7 +238,22 @@ private:
     double dodge_duration() const noexcept;
     double dodge_invulnerability() const noexcept;
     double dodge_progress(double elapsed) const noexcept;
-    bool hit(size_t from,size_t to,const Vec3* contact=nullptr);
+    struct Arrow {
+        nautilus_arrow flight;
+        double speed,remaining,damage_scale,impact_scale;
+        float attack;
+        uint64_t attack_serial;
+        double embedded_s=0;
+    };
+    std::vector<Arrow> arrows_;
+    struct BowSight { Vec3 camera,direction,grip; };
+    std::optional<BowSight> bow_sight_;
+    uint64_t next_arrow_id_=1;
+    void loose_arrow(double charge);
+    void advance_arrows(double dt);
+    struct ArrowContact { double distance; size_t actor; bool hit; };
+    ArrowContact trace_arrow(Vec3 origin,Vec3 direction,double length) const;
+    bool hit(size_t from,size_t to,const Vec3* contact=nullptr,const Arrow* arrow=nullptr);
     void prepare(size_t beast,size_t target);
     void strike();
     void sweep_attack(double previous_s,double elapsed_s);

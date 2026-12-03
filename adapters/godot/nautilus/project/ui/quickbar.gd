@@ -80,11 +80,14 @@ func render(state:Dictionary,mask:int,bindings:Dictionary,edit:bool)->void:
 	var held:=int(state.held)
 	var primary:=key_name(bindings,"primary_action")
 	var hints:=PackedStringArray()
-	if held>0:
+	if held==5:
+		hints.append(key_name(bindings,"secondary_action")+" 瞄准")
+		hints.append("按住"+primary+" 拉弓，松开发射")
+	elif held>0:
 		var verb:String=["","采集","采集","轻击","挥斧","射击"][held]
 		hints.append(primary+" "+verb)
 		if held in [3,4]:hints.append("长按"+primary+" 重击")
-	if mask&(1<<5):hints.append(key_name(bindings,"secondary_action")+" 格挡")
+	if held!=5 and mask&(1<<5):hints.append(key_name(bindings,"secondary_action")+" 格挡")
 	skills.text=(" · " if not narrow else "\n").join(hints)
 	skills.visible=not hints.is_empty() and not edit
 

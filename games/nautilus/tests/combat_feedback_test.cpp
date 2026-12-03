@@ -2,6 +2,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 using namespace nautilus;
@@ -16,10 +17,51 @@ static int32_t sweep_probe(void* user,const nautilus_sweep_request*,const nautil
     for(uint32_t i=0;i<n;++i)if(rows[i].id==probe.id&&probe.contact)out[i]={{0,256,0},1};
     return 0;
 }
+
+// 同一只向浆果丛横移的兔子：放慢箭速以区分瞄准旧位置和瞄准预计到达点。
+static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_house){
+    Game stock(root,42);stock.grant_starter_items();
+    for(const auto& item:stock.player_inventory().items)
+        if(std::string_view(item.definition_id)=="nautilus_bow")CHECK(stock.equip_item(item.id)==NAUTILUS_OK);
+    const auto config=load_config(root/"world.yaml");
+    const Planet terrain(root,NAUTILUS_FOREST,42,config.radius);
+    auto player=stock.capture_player();
+    player.p=place(behind_house?-6.:5.,behind_house?-1.:0.,config.radius).p;
+    const auto rabbit=stock.snapshot().actors[1];
+    const auto berry=stock.capture_planet(0).bushes[0].p;
+    Pose predicted{rabbit.p,toward(rabbit.p,berry)};
+    if(lead)advance(predicted,(angular(rabbit.p,berry)*config.radius-1.)/config.radius);
+    player.f=toward(player.p,predicted.p);
+    Game game(root,42);CHECK(game.restore_split(player,stock.capture_planet(0)));
+    game.set_spatial_query({clear_query,nullptr});
+    std::ifstream input(root/"world.yaml");std::string yaml,line;
+    while(std::getline(input,line))yaml+=(line.starts_with("bow_arrow_speed_mps:")?"bow_arrow_speed_mps: 3":line)+"\n";
+    game.apply_tuning(false,yaml.c_str(),false);
+    for(int tick=0;tick<9000;tick+=50){
+        game.set_time(tick);
+        if(game.home_state().day_fraction>.35&&game.home_state().day_fraction<.65&&game.planet_state().weather!=NAUTILUS_STORM)break;
+    }
+    const auto origin=scale(player.p,config.radius+terrain.height(player.p)+1.15);
+    const auto aim=scale(predicted.p,config.radius+terrain.height(predicted.p)+.35);
+    const Vec3 delta{aim.x-origin.x,aim.y-origin.y,aim.z-origin.z};
+    game.set_bow_sight(origin,scale(delta,1/std::sqrt(dot(delta,delta))),origin);
+    CHECK(game.submit_input(0,0,NAUTILUS_INPUT_BOW_AIM,NAUTILUS_ATTACK_PRESS)==NAUTILUS_OK);
+    CHECK(game.submit_input(0,0,NAUTILUS_INPUT_BOW_AIM,NAUTILUS_ATTACK_RELEASE)==NAUTILUS_OK);
+    game.update(20);
+    CHECK(game.arrow_count()==1&&game.snapshot().actors[1].hp==rabbit.hp);
+    for(int i=0;i<900&&game.arrow_count();++i)game.update(20);
+    const auto after=game.snapshot().actors[1];
+    CHECK(!game.arrow_count());
+    CHECK(angular(after.p,rabbit.p)*config.radius>.3);
+    CHECK((after.hp<rabbit.hp)==(lead&&!behind_house));
+}
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
     const auto config=load_config(root/"world.yaml");
+    bow_flight(root,false,false);
+    bow_flight(root,true,false);
+    bow_flight(root,true,true);
     // 白昼且无障碍遮挡时，旧版野怪会相互选敌。玩家不输入，连续模拟 30 秒，
     // 验证所有动物的 ID、生命值、战斗模式与命中事件均无互斗副作用。
     Game peaceful(root,42);

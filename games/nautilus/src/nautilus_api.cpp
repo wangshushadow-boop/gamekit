@@ -36,6 +36,18 @@ template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return 
 }
 static_assert(sizeof(nautilus_scenery)==40 && offsetof(nautilus_scenery,radius_m)==24);
 extern "C" {
+nautilus_error nautilus_set_bow_sight(nautilus_context* c,nautilus_vec3 origin,nautilus_vec3 direction,nautilus_vec3 grip){
+    const auto finite=[](nautilus_vec3 v){return std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z);};
+    if(!c||!finite(origin)||!finite(grip)||!nautilus::valid_unit(direction))return NAUTILUS_INVALID_ARGUMENT;
+    c->active()->set_bow_sight(origin,direction,grip);return NAUTILUS_OK;
+}
+nautilus_error nautilus_get_arrows(const nautilus_context* c,nautilus_arrow* out,uint32_t capacity,uint32_t* written){
+    if(!c||!written||(!out&&capacity))return NAUTILUS_INVALID_ARGUMENT;
+    *written=static_cast<uint32_t>(c->active()->arrow_count());
+    if(!out)return NAUTILUS_OK;
+    if(capacity<*written)return NAUTILUS_BUFFER_TOO_SMALL;
+    c->active()->read_arrows({out,capacity});return NAUTILUS_OK;
+}
 nautilus_error nautilus_get_scenery(const nautilus_context* c,nautilus_scenery* out,uint32_t capacity,uint32_t* written){
     if(!c||!written||(!out&&capacity))return NAUTILUS_INVALID_ARGUMENT;
     const auto rows=c->active()->scenery();*written=static_cast<uint32_t>(rows.size());

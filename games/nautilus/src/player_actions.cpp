@@ -90,6 +90,7 @@ void Game::begin_combat_debug() noexcept{
     attack_debug_.attack_range_m=attack_range();
 }
 void Game::cancel_attack() noexcept{
+    bow_sight_.reset();
     if(attack_debug_.status==NAUTILUS_DEBUG_RUNNING){
         attack_debug_.status=NAUTILUS_DEBUG_CANCELLED;
         if(melee_target_)attack_debug_.target_distance_m=distance(actors_[0].pose.p,actors_[*melee_target_].pose.p);
@@ -121,6 +122,10 @@ bool Game::start_attack(const AttackDefinition& definition,uint64_t locked_id,ui
         body_actions_.timeline.advance(definition.windup_s*std::clamp(prefix,0.,.85));
         if(definition.heavy)attack_damage_scale_*=std::lerp(1.,std::max(1.,config_.attack_charge_damage_max/definition.damage_scale),
             std::clamp((preparation_hold()-config_.attack_hold_threshold_s)/(config_.attack_charge_max_s-config_.attack_hold_threshold_s),0.,1.));
+    }
+    if(attack_gear_==NAUTILUS_GEAR_BOW+1&&prepared){
+        loose_arrow(std::clamp(preparation_hold()/config_.bow_draw_s,0.,1.));
+        body_actions_.timeline.advance(std::max(0.,attack_windup_-body_actions_.timeline.elapsed()));
     }
     say(NAUTILUS_SWING);
     return true;
@@ -155,6 +160,7 @@ bool Game::begin_attack_prepare(uint64_t locked_id,bool chain){
     return true;
 }
 void Game::attack_press(uint64_t locked_id){
+    if(worn_[0]==NAUTILUS_GEAR_BOW+1&&body_actions_.timeline.active())return;
     if(switching()||attack_input_held_||buffered_dodge()||
        !entry_attack(worn_[0],false)||!action_policies_.attack.permits(action_tags()))return;
     attack_input_held_=true;attack_hold_s_=0;attack_press_target_=locked_id;
@@ -173,6 +179,7 @@ void Game::attack_release(){
 }
 double Game::preparation_fraction() const noexcept{
     if(!preparing_attack())return 0;
+    if(attack_gear_==NAUTILUS_GEAR_BOW+1)return std::clamp(preparation_hold()/config_.bow_draw_s,0.,1.);
     const double settle=std::clamp(body_actions_.timeline.elapsed()/config_.attack_prepare_min_s,0.,1.);
     const double charge=std::clamp(preparation_hold()/config_.attack_charge_max_s,0.,1.);
     // 至少完成一次短准备；蓄力姿态始终停在有效命中之前。
@@ -193,7 +200,7 @@ void Game::update_attack_prepare(double dt,bool approaching){
         }
         swing_from_=swing_toward_=player.pose.f;
     }
-    if(!attack_release_pending_||body_actions_.timeline.elapsed()+1e-9<config_.attack_prepare_min_s)return;
+    if(!attack_release_pending_||(attack_gear_!=NAUTILUS_GEAR_BOW+1&&body_actions_.timeline.elapsed()+1e-9<config_.attack_prepare_min_s))return;
     const auto* definition=attack_definition_;
     uint32_t combo=combo_step_;
     if(preparation_hold()+1e-9>=config_.attack_hold_threshold_s)
@@ -332,7 +339,7 @@ void Game::process_action_requests(double dt){
     }
     if(attack_input_held_){
         if(!action_policies_.attack.permits(action_tags())){if(preparing_attack())cancel_attack();else clear_attack_input();}
-        else attack_hold_s_=std::min(config_.attack_charge_max_s,attack_hold_s_+dt);
+        else attack_hold_s_=std::min(worn_[0]==NAUTILUS_GEAR_BOW+1?config_.bow_draw_s:config_.attack_charge_max_s,attack_hold_s_+dt);
     }
     // 地面按住只累计蓄力，松开命令在上面的动作处理阶段消费此前的时间。
     if((flags_&NAUTILUS_INPUT_JUMP_HELD)&&height_<=0&&vertical_speed_==0&&dodge_elapsed()<0&&guard_stun_<=0&&

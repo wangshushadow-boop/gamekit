@@ -65,6 +65,7 @@ protected:
         ClassDB::bind_method(D_METHOD("apply_tuning","attacks","yaml","validate_only"),&NautilusBridge::apply_tuning,DEFVAL(false));
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
+        ClassDB::bind_method(D_METHOD("set_bow_sight","origin","direction","grip"),&NautilusBridge::set_bow_sight);
         ClassDB::bind_method(D_METHOD("submit_motion","movement","facing","flags","action","locked_id"), &NautilusBridge::submit_motion);
         ClassDB::bind_method(D_METHOD("bind_quickslot","slot","gear"), &NautilusBridge::bind_quickslot);
         ClassDB::bind_method(D_METHOD("swap_quickslots","first","second"), &NautilusBridge::swap_quickslots);
@@ -107,6 +108,9 @@ public:
     int rename_bag(int bag,const String& name){return bag>=0?nautilus_rename_bag(ctx,uint32_t(bag),name.utf8().get_data()):NAUTILUS_INVALID_ARGUMENT;}
     int submit(int walk,int steer,int flags,int action) {
         return nautilus_submit_input(ctx,walk,steer,flags,action);
+    }
+    int set_bow_sight(Vector3 origin,Vector3 direction,Vector3 grip){
+        return nautilus_set_bow_sight(ctx,{origin.x,origin.y,origin.z},{direction.x,direction.y,direction.z},{grip.x,grip.y,grip.z});
     }
     int submit_motion(Vector3 movement,Vector3 facing,int flags,int action,int64_t locked_id) {
         return nautilus_submit_motion(ctx,{movement.x,movement.y,movement.z},{facing.x,facing.y,facing.z},flags,action,locked_id);
@@ -197,6 +201,17 @@ public:
         };
         action["debug"]=debug_dict(attack.debug);action["last_debug"]=debug_dict(attack.last_debug);
         d["attack"]=action;
+        uint32_t arrow_count=0;Array arrows;
+        if(nautilus_get_arrows(ctx,nullptr,0,&arrow_count)!=NAUTILUS_OK)return {};
+        if(arrow_count){
+            std::vector<nautilus_arrow> rows(arrow_count);
+            if(nautilus_get_arrows(ctx,rows.data(),arrow_count,&arrow_count)!=NAUTILUS_OK)return {};
+            for(const auto& row:rows){
+                Dictionary flight;flight["id"]=int64_t(row.id);flight["p"]=vec(row.p);flight["direction"]=vec(row.direction);
+                arrows.append(flight);
+            }
+        }
+        d["arrows"]=arrows;
         d["equipment_mask"]=s.equipment_mask;d["swing"]=s.swing; d["swing_duration"]=s.swing_duration; d["dodge_phase"]=s.dodge_phase; d["stance"]=s.stance; d["message"]=s.message;
         d["planet_id"]=int64_t(u.current_planet_id); d["home_id"]=int64_t(u.home_planet_id);
         nautilus_weather_state climate{};
