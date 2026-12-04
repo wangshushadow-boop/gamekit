@@ -41,7 +41,7 @@ typedef struct nautilus_snapshot {
     nautilus_vec3 rock,home;
     double radius,height,swing,swing_duration;
     uint64_t tick,friendship;
-    uint32_t berries,stance,message,bush_count,actor_count,equipment_mask; /* 当前装备定义位掩码 */
+    uint32_t berries,stance,message,bush_count,actor_count,equipment_mask; /* 前 32 个定义的旧诊断投影；实际装备使用 get_equipped_gears */
     double dodge_phase; /* -1 非闪避；0..1 为权威根运动进度 */
 } nautilus_snapshot;
 typedef struct nautilus_shop_state {
@@ -85,7 +85,7 @@ typedef struct nautilus_impact {
     nautilus_vec3 p,direction;
     nautilus_vec3 contact_world; /* 实际扫掠接触点，米；CONTACT 标志存在时有效 */
     float damage; /* 实际扣除生命值，不包含超杀伤害 */
-    uint32_t flags,attacker_kind,target_kind,gear; /* gear: NAUTILUS_GEAR_* + 1；0 表示非装备攻击 */
+    uint32_t flags,attacker_kind,target_kind,gear; /* gear: 动态目录索引；0 表示非装备攻击 */
 } nautilus_impact;
 /* 有效窗口内按固定步扫掠；无引擎参考执行器仍使用单次判定。Approach 不推进动画时间。 */
 enum { NAUTILUS_ATTACK_IDLE=0,NAUTILUS_ATTACK_APPROACH=1,NAUTILUS_ATTACK_WINDUP=2,NAUTILUS_ATTACK_ACTIVE=3,NAUTILUS_ATTACK_RECOVERY=4,NAUTILUS_ATTACK_PREPARE=5,NAUTILUS_ATTACK_CHARGE=6 };
@@ -142,7 +142,7 @@ enum {
     NAUTILUS_SLOT_CHEST=3, NAUTILUS_SLOT_LEGS=4, NAUTILUS_SLOT_FEET=5,
     NAUTILUS_SLOT_RING=6, NAUTILUS_SLOT_COUNT=7
 };
-/* 定义编号稳定对应当前游戏模板与表现位。 */
+/* 仅供内置样例与参考测试的目录初始顺序；新增定义不受枚举限制。 */
 enum { NAUTILUS_GEAR_TOOL=0, NAUTILUS_GEAR_STEEL, NAUTILUS_GEAR_SWORD, NAUTILUS_GEAR_AXE, NAUTILUS_GEAR_BOW,
        NAUTILUS_GEAR_SHIELD, NAUTILUS_GEAR_HELMET, NAUTILUS_GEAR_CHEST, NAUTILUS_GEAR_LEGGINGS, NAUTILUS_GEAR_BOOTS,
        NAUTILUS_GEAR_RING, NAUTILUS_GEAR_LEATHER_VEST, NAUTILUS_GEAR_COUNT };
@@ -178,6 +178,17 @@ NAUTILUS_API nautilus_error nautilus_set_motion_provider(nautilus_context*,gamek
 /* target_slot 为用户拖放的目标槽；-1 为按定义自动选择（非 UI 命令）。 */
 enum { NAUTILUS_QUICKSLOT_COUNT=4 };
 /* 槽位保存装备定义编号 + 1，0 为空。phase 在换装之外为 -1。 */
+/* 装备定义索引由目录动态生成；表现按 visual/geometry 语义查找，不使用位掩码。 */
+typedef struct nautilus_gear_info {
+    uint32_t slot,projectile,guard,gather,heavy;
+    char definition_id[64],name[64],visual[64],icon[64],blade[64];
+} nautilus_gear_info;
+typedef struct {uint64_t slots[NAUTILUS_QUICKSLOT_COUNT],held,pending;double phase;} nautilus_instance_quickbar;
+NAUTILUS_API uint32_t nautilus_gear_count(const nautilus_context*);
+NAUTILUS_API nautilus_error nautilus_get_gear_info(const nautilus_context*,uint32_t gear,nautilus_gear_info*);
+NAUTILUS_API nautilus_error nautilus_get_equipped_gears(const nautilus_context*,uint32_t* out,uint32_t capacity);
+NAUTILUS_API nautilus_error nautilus_bind_quickslot_item(nautilus_context*,uint32_t slot,uint64_t item);
+NAUTILUS_API nautilus_error nautilus_get_instance_quickbar(const nautilus_context*,nautilus_instance_quickbar*);
 typedef struct { uint32_t slots[NAUTILUS_QUICKSLOT_COUNT], held, pending; double phase; } nautilus_quickbar;
 NAUTILUS_API nautilus_error nautilus_bind_quickslot(nautilus_context*,uint32_t slot,uint32_t gear);
 NAUTILUS_API nautilus_error nautilus_swap_quickslots(nautilus_context*,uint32_t first,uint32_t second);

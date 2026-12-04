@@ -257,14 +257,14 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
                 g.scale.y=!g.animation&&crouching?.62:1;
                 if(!g.animation&&sprinting)g.rotateX(-.15);
                 const names=dodging?['roll']:island.swing>0?
-                    ((island.equipment_mask&16)?['pistol_shoot']:((island.equipment_mask&11)?['treechopping_loop']:['sword_regular_a'])):
+                    (island.held_info?.projectile?['pistol_shoot']:(island.held_info?.gather?['treechopping_loop']:['sword_regular_a'])):
                     island.height?['jump_loop']:guarding?['sword_block']:crouching?[playerMoving?'crouch_fwd_loop':'crouch_idle_loop']:playerMoving?
                     (sprinting?['sprint_loop']:['walk_loop']):['idle_loop'];
                 const phase=dodging?island.dodge_phase:island.swing>0?1-island.swing/island.swing_duration:null;
                 const backwards=playerBackward&&['walk_loop','crouch_fwd_loop'].includes(names[0]);
                 g.animation?.play(names,dt,phase,backwards);
-                if(g.gear)g.gear.update(island.equipment_mask);
-                else if(g.tool)g.tool.visible=!!(island.equipment_mask&31);
+                if(g.gear)g.gear.update(island.equipment_visuals);
+                else if(g.tool)g.tool.visible=!!island.held_info;
                 // 真实骨骼模型由动画带动斧子；仅几何占位使用简化的挥动。
                 if(!g.animation&&g.tool){
                     const cycle=island.swing_duration;

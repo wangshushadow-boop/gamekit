@@ -206,3 +206,11 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 - InventorySystem 为武装 NPC 使用独立真实物品容器与 EquipmentManager 实例绑定，属性修正仍由 CharacterManager 提供。NPC 初始发放支持空槽装备；释放/重生回收绑定。玩家背包、快捷栏、存档格式不变，完整物品实例目录和 NPC 持久化仍属于后续阶段。
 - 投射物记录发射者实例 ID、装备与发射时数值，重生清除旧实例的箭矢，迭代中延迟删除；NPC 弓箭使用真实飞行，当前玩家网页的单次参考路径保持原样。NPC 近战使用数值参考命中；Godot 隐藏武器扫掠/盾面采样仍为玩家专属，新增人形敌人时需接入角色级表现及几何提供者。阵营规则当前为业务代码内显式关系，后续按玩法需求配置化。
 - 新增 `nautilus.shared_combat` 独立集成场景：同动作定义、独立装备属性、体力、前摇、连击、NPC 对 NPC 剑与弓、野兽反击 NPC、友方拒绝、过期 ID。测试不新增默认游戏怪物或美术资源。R3 物品实例目录、R4 统一所有动作组生命周期仍未完成。
+
+## R3 装备目录、实例引用与表现解耦
+
+- `templates/equipment/catalog.yaml` 声明装备定义 ID、物品/装备模板文件、表现 ID、图标、几何模板和初始发放规则。运行时索引由目录生成，WeaponSystem 使用动态表，不以固定枚举或位掩码决定能力。原有枚举与位掩码仅保留为已有原生诊断投影，不是装备权威或持久化格式。
+- EquipmentManager 拥有实际装备实例，InventorySystem 缓存槽位的定义索引；同定义装备可拥有多件。快捷栏、待换装和重生恢复按具体物品实例 ID；读档/旅行在候选 Game 中根据存档实例引用建立新运行时 ID 映射，保持绑定对应关系，不承诺运行时数字 ID 跨会话不变。
+- 宇宙存档升级 schema_version 4：equipped 与 stacks 记录定义 ID、实际槽位及保存实例 ID；quickslots 引用保存实例 ID。旧版 schema 3 不迁移，遵守开发期不兼容规则。读取顺序无关，不再限制 32 件装备定义。
+- 新 C API gear_info / equipped_gears / instance_quickbar；Godot 与 Three.js 根据目录的表现 ID、武器能力及几何模板显示，不再按固定武器编号选模型或判定弓箭。可复用现有表现/动作集，或新增 gear_visual.yaml 条目与几何参数。新机制/新动作类别仍需要实现相应能力执行器。
+- 新增 `nautilus.dynamic_gear` 使用仅配置新增的 25 种武器（跨过 32 位），验证同定义两实例、快捷栏、属性、动作、目录重排、保存/恢复及旅行。保持核心通用模块不改。

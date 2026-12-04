@@ -92,3 +92,7 @@ SpatialSystem 独立拥有索引、几何提供者和障碍缓存；MovementSyst
 ## R2 角色级战斗
 
 玩家和武装 NPC 共用武器定义、动作启动、体力/连击及 CombatExecutor。野兽通过相同命令入口解析自身能力。阵营依据角色模板的 faction，投射物记录发射者实例。新增 `nautilus.shared_combat` 验证 NPC 对 NPC 战斗；默认星球不增加人形敌人，完整 NPC 装备 UI、动画和引擎几何仍待接入。
+
+## R3 数据驱动装备
+
+新增装备时在 `templates/equipment/catalog.yaml` 登记定义、物品与装备模板、visual/icon/blade；创建对应 inventory/equipment YAML，并在 `templates/combat/weapons.yaml` 为主手绑定现有 moveset（可独立配置射程、拉弓与箭速）。复用美术表现即可，无须 C++ 枚举或客户端逐件判断。新外观在 `config/gear_visual.yaml` 增加 visual 条目。存档升级至 v4，旧版开发存档不兼容；快捷栏按实例而非定义绑定。新增 `nautilus.dynamic_gear`。

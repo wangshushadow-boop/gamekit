@@ -39,10 +39,28 @@ class NautilusBridge : public RefCounted {
     mutable std::vector<nautilus_building> last_buildings;
     mutable Array visual_bushes,visual_resources,visual_buildings;
     Callable sweep_callback,shield_callback;
+    mutable Dictionary gear_cache,gear_by_definition;
+    mutable bool gear_loaded=false;
+    void load_gears()const{
+        if(gear_loaded)return;
+        gear_cache.clear();gear_by_definition.clear();
+        for(uint32_t i=1;i<=nautilus_gear_count(ctx);++i){
+            nautilus_gear_info info{};if(nautilus_get_gear_info(ctx,i,&info)!=NAUTILUS_OK)continue;
+            Dictionary row;row["definition"]=String::utf8(info.definition_id);row["name"]=String::utf8(info.name);
+            row["visual"]=String::utf8(info.visual);row["icon"]=String::utf8(info.icon);row["blade"]=String::utf8(info.blade);
+            row["projectile"]=bool(info.projectile);row["guard"]=bool(info.guard);row["gather"]=bool(info.gather);row["heavy"]=bool(info.heavy);row["slot"]=info.slot;
+            gear_cache[i]=row;gear_by_definition[row["definition"]]=row;
+        }
+        gear_loaded=true;
+    }
+    Dictionary gear(uint32_t id)const{load_gears();return gear_cache.get(id,Dictionary{});}
     static int32_t shield(void* user,nautilus_vec3 attacker,nautilus_vec3 p,nautilus_vec3 f,double height,nautilus_vec3* point){
         auto& self=*static_cast<NautilusBridge*>(user);
         if(!self.shield_callback.is_valid())return -1;
-        const Variant result=self.shield_callback.call(vec(attacker),vec(p),vec(f),height);
+        uint32_t equipped[NAUTILUS_SLOT_COUNT]{};
+        if(nautilus_get_equipped_gears(self.ctx,equipped,NAUTILUS_SLOT_COUNT)!=NAUTILUS_OK)return -1;
+        const String visual=self.gear(equipped[NAUTILUS_SLOT_OFF_HAND]).get("visual",String());
+        const Variant result=self.shield_callback.call(vec(attacker),vec(p),vec(f),height,visual);
         if(result.get_type()!=Variant::DICTIONARY)return -1;
         const Dictionary row=result;
         if(!row.has("hit"))return -1;
@@ -56,7 +74,7 @@ class NautilusBridge : public RefCounted {
         if(!self.sweep_callback.is_valid())return -1;
         Dictionary request;request["p"]=vec(q->p);request["f"]=vec(q->f);request["height_m"]=q->height_m;
         request["debug_serial"]=int64_t(q->debug_serial);request["previous_s"]=q->previous_s;request["elapsed_s"]=q->elapsed_s;request["duration_s"]=q->duration_s;
-        request["windup_s"]=q->windup_s;request["active_s"]=q->active_s;request["gear"]=q->gear;request["heavy"]=bool(q->heavy);request["animation"]=String::utf8(q->animation);
+        request["windup_s"]=q->windup_s;request["active_s"]=q->active_s;request["gear"]=q->gear;request["blade"]=self.gear(q->gear).get("blade",String());request["heavy"]=bool(q->heavy);request["animation"]=String::utf8(q->animation);
         Array rows;
         for(uint32_t i=0;i<count;++i){
             Dictionary row;row["p"]=vec(candidates[i].p);row["kind"]=candidates[i].kind;row["id"]=int64_t(candidates[i].id);rows.append(row);
@@ -83,7 +101,7 @@ protected:
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
         ClassDB::bind_method(D_METHOD("set_bow_sight","origin","direction","grip"),&NautilusBridge::set_bow_sight);
         ClassDB::bind_method(D_METHOD("submit_motion","movement","facing","flags","action","locked_id"), &NautilusBridge::submit_motion);
-        ClassDB::bind_method(D_METHOD("bind_quickslot","slot","gear"), &NautilusBridge::bind_quickslot);
+        ClassDB::bind_method(D_METHOD("bind_quickslot","slot","item_id"), &NautilusBridge::bind_quickslot);
         ClassDB::bind_method(D_METHOD("swap_quickslots","first","second"), &NautilusBridge::swap_quickslots);
         ClassDB::bind_method(D_METHOD("equip_item","id","target_slot"), &NautilusBridge::equip_item, DEFVAL(-1));
         ClassDB::bind_method(D_METHOD("unequip_slot","slot","bag","cell"), &NautilusBridge::unequip_slot, DEFVAL(-1), DEFVAL(-1));
@@ -115,6 +133,7 @@ public:
     ~NautilusBridge() override { nautilus_destroy(ctx); }
     int apply_tuning(bool attacks,const String& yaml,bool validate_only){return nautilus_apply_tuning(ctx,attacks,yaml.utf8().get_data(),validate_only);}
     int start(const String& root, int64_t seed, int style, int64_t planet_id, bool starter_kit) {
+        gear_loaded=false;
         if(ctx || seed<0 || seed>UINT32_MAX || planet_id<1) return NAUTILUS_INVALID_ARGUMENT;
         const auto result=nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,planet_id,style,starter_kit?1u:0u,&ctx);
         if(result!=NAUTILUS_OK)return result;
@@ -122,7 +141,7 @@ public:
         if(query_result!=NAUTILUS_OK)return query_result;
         return nautilus_set_motion_provider(ctx,gamekit::godot_adapter::surface_motion,gamekit::godot_adapter::vertical_motion,nullptr);
     }
-    int bind_quickslot(int slot,int gear){return nautilus_bind_quickslot(ctx,slot,gear);}
+    int bind_quickslot(int slot,int64_t item){return item<0?NAUTILUS_INVALID_ARGUMENT:nautilus_bind_quickslot_item(ctx,slot,uint64_t(item));}
     int swap_quickslots(int first,int second){return nautilus_swap_quickslots(ctx,first,second);}
     int equip_item(int64_t id,int target_slot){return id>0?nautilus_equip_item(ctx,uint64_t(id),target_slot):NAUTILUS_INVALID_ARGUMENT;}
     int unequip_slot(int slot,int bag,int cell){return slot>=0&&cell>=-1?nautilus_unequip_slot(ctx,uint32_t(slot),bag,uint32_t(cell)):NAUTILUS_INVALID_ARGUMENT;}
@@ -218,16 +237,25 @@ public:
            nautilus_get_shop(ctx,&shop)) return {};
         Dictionary d, attr, market; Array actors,bushes,resources,buildings;
         d["tick"]=int64_t(s.tick); d["universe_tick"]=int64_t(u.tick); d["radius"]=s.radius; d["height"]=s.height;
-        nautilus_quickbar bar{};
-        if(nautilus_get_quickbar(ctx,&bar)!=NAUTILUS_OK)return {};
-        PackedInt32Array slots;for(auto gear:bar.slots)slots.append(gear);
+        nautilus_quickbar bar{};nautilus_instance_quickbar instances{};
+        if(nautilus_get_quickbar(ctx,&bar)!=NAUTILUS_OK||nautilus_get_instance_quickbar(ctx,&instances)!=NAUTILUS_OK)return {};
+        PackedInt64Array slots;Array slot_info;
+        for(size_t i=0;i<NAUTILUS_QUICKSLOT_COUNT;++i){slots.append(int64_t(instances.slots[i]));slot_info.append(gear(bar.slots[i]));}
         Dictionary quick;quick["slots"]=slots;quick["held"]=bar.held;quick["pending"]=bar.pending;
-        quick["phase"]=bar.phase;d["quickbar"]=quick;
+        quick["held_item"]=int64_t(instances.held);quick["pending_item"]=int64_t(instances.pending);
+        quick["slot_info"]=slot_info;quick["held_info"]=gear(bar.held);
+        quick["phase"]=instances.phase;d["quickbar"]=quick;
+        uint32_t equipped[NAUTILUS_SLOT_COUNT]{};
+        if(nautilus_get_equipped_gears(ctx,equipped,NAUTILUS_SLOT_COUNT)!=NAUTILUS_OK)return {};
+        Array visuals;bool guard=false;
+        for(auto id:equipped)if(id){const auto info=gear(id);visuals.append(info.get("visual",String()));guard|=bool(info.get("guard",false));}
+        d["equipment_visuals"]=visuals;d["guard_capable"]=guard;
         nautilus_attack_state attack{};
         if(nautilus_get_attack_state(ctx,&attack)!=NAUTILUS_OK)return {};
         Dictionary action;
         action["stage"]=attack.stage;action["elapsed_s"]=attack.elapsed_s;action["duration_s"]=attack.duration_s;
         action["windup_s"]=attack.windup_s;action["active_s"]=attack.active_s;action["gear"]=attack.gear;
+        const auto attack_info=gear(attack.gear);action["projectile"]=attack_info.get("projectile",false);action["blade"]=attack_info.get("blade",String());
         action["heavy"]=bool(attack.heavy);action["counter"]=bool(attack.counter);
         action["serial"]=int64_t(attack.serial);action["combo_step"]=attack.combo_step;action["buffered"]=bool(attack.buffered);
         action["cancel_actions"]=attack.cancel_actions;action["player_action"]=attack.player_action;
@@ -361,7 +389,8 @@ public:
         d["weight"]=int64_t(s.bag_weight_g); d["max_weight"]=int64_t(s.bag_max_weight_g);
         for(const auto& x:rows) { Dictionary row; row["id"]=int64_t(x.id); row["name"]=String::utf8(x.name);
             row["quantity"]=x.quantity; row["slot"]=x.slot; row["target_slot"]=x.target_slot; row["bag_index"]=x.bag_index; row["slot_index"]=int64_t(x.slot_index); row["category"]=String::utf8(x.category);
-            row["definition"]=String::utf8(x.definition_id); items.append(row); }
+            row["definition"]=String::utf8(x.definition_id);load_gears();
+            const Dictionary info=gear_by_definition.get(row["definition"],Dictionary{});row["icon"]=info.get("icon",String());items.append(row); }
         d["items"]=items; return d;
     }
     Array planets() const {
@@ -388,6 +417,7 @@ public:
         return data;
     }
     int restore_data(const PackedByteArray& data) {
+        gear_loaded=false;
         if(data.is_empty() || data.size()>8*1024*1024) return NAUTILUS_INVALID_ARGUMENT;
         return nautilus_restore_universe(ctx,reinterpret_cast<const char*>(data.ptr()),uint32_t(data.size()));
     }

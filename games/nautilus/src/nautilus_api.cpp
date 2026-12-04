@@ -35,6 +35,8 @@ namespace {
 template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return NAUTILUS_INTERNAL_ERROR;}}
 }
 static_assert(sizeof(nautilus_scenery)==40 && offsetof(nautilus_scenery,radius_m)==24);
+static_assert(sizeof(nautilus_gear_info)==340 && offsetof(nautilus_gear_info,definition_id)==20 && offsetof(nautilus_gear_info,blade)==276);
+static_assert(sizeof(nautilus_instance_quickbar)==56 && offsetof(nautilus_instance_quickbar,phase)==48);
 extern "C" {
 nautilus_error nautilus_set_bow_sight(nautilus_context* c,nautilus_vec3 origin,nautilus_vec3 direction,nautilus_vec3 grip){
     const auto finite=[](nautilus_vec3 v){return std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z);};
@@ -90,6 +92,24 @@ nautilus_error nautilus_set_weapon_sweep(nautilus_context* c,nautilus_weapon_swe
 nautilus_error nautilus_set_shield_query(nautilus_context* c,nautilus_shield_query provider,void* user){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
     c->shield=provider;c->shield_user=user;return NAUTILUS_OK;
+}
+uint32_t nautilus_gear_count(const nautilus_context* c){return c?c->active()->gear_count():0;}
+nautilus_error nautilus_get_gear_info(const nautilus_context* c,uint32_t gear,nautilus_gear_info* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->active()->gear_info(gear,*out)?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;});
+}
+nautilus_error nautilus_get_equipped_gears(const nautilus_context* c,uint32_t* out,uint32_t capacity){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    if(capacity<NAUTILUS_SLOT_COUNT)return NAUTILUS_BUFFER_TOO_SMALL;
+    c->active()->read_equipped_gears(out);return NAUTILUS_OK;
+}
+nautilus_error nautilus_bind_quickslot_item(nautilus_context* c,uint32_t slot,uint64_t item){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->active()->bind_quickslot_item(slot,item);});
+}
+nautilus_error nautilus_get_instance_quickbar(const nautilus_context* c,nautilus_instance_quickbar* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{*out=c->active()->instance_quickbar();return NAUTILUS_OK;});
 }
 nautilus_error nautilus_get_quickbar(const nautilus_context* c,nautilus_quickbar* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;

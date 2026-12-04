@@ -11,7 +11,7 @@ bool Game::restore_inventory_and_wallets(const PlayerData& player,const PlanetPr
 PlayerData Game::capture_player()const{
     // 保存玩家无需构造整场 NPC 快照。
     const auto& p=player_actor().pose;const auto a=player_attributes();const auto e=shop();
-    PlayerData out{player_id_,0,planet_id_,e.gold,p.p,p.f,a.health,equipment_mask(),collection_mask_};
+    PlayerData out{player_id_,0,planet_id_,e.gold,p.p,p.f,a.health,collection_mask_};
     out.quickslots=quickslots_;
     inventory_system_.capture(out);
     return out;
@@ -30,19 +30,16 @@ bool Game::restore_split(const PlayerData& player,const PlanetProgress& world){
         player.collection_mask>127||
         world.merchant_tool_stock>1||world.friendship>9007199254740991ULL||
         !valid_pose({player.p,player.f})||!std::isfinite(player.hp)||player.hp<=0||
-        player.hp>current.value.effective_attributes.max_health||world.bushes.empty()||world.bushes.size()>4096||
+        world.bushes.empty()||world.bushes.size()>4096||
         world.buildings.size()>128)return false;
-    const auto delta=static_cast<float>(player.hp-current.value.health);
-    if(double(current.value.health)+delta<=0)return false;
     for(const auto& b:world.bushes)
         if(!valid_unit(b.p)||water_at(b.p)||!std::isfinite(b.ready)||b.ready<0||b.ready>config_.regrow)return false;
     for(auto ready:world.resource_ready)if(!std::isfinite(ready)||ready<0||ready>config_.resource_regrow_s)return false;
-    if(!restore_inventory_and_wallets(player,world)||!characters_.apply_health_delta(actors_[0].id,delta))return false;
-    for(size_t i=0;i<player.quickslots.size();++i){
-        const auto gear=player.quickslots[i];
-        if(gear&&std::find(quickslots_.begin(),quickslots_.end(),gear)!=quickslots_.end())return false;
-        if(bind_quickslot(i,gear)!=NAUTILUS_OK)return false;
-    }
+    if(!restore_inventory_and_wallets(player,world))return false;
+    const auto equipped=characters_.get_snapshot(actors_[0].id);
+    if(!equipped||player.hp>equipped.value.effective_attributes.max_health)return false;
+    const auto delta=static_cast<float>(player.hp-equipped.value.health);
+    if(double(equipped.value.health)+delta<=0||!characters_.apply_health_delta(actors_[0].id,delta))return false;
     actors_[0].pose={player.p,player.f};friendship_=world.friendship;bushes_=world.bushes;
     if(!restore_buildings(world))return false;
     for(size_t i=0;i<resources_.size();++i)resources_[i].ready=world.resource_ready[i];

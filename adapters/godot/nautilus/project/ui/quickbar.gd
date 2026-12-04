@@ -1,18 +1,15 @@
 extends HBoxContainer
 
 const NautilusTheme=preload("res://ui/skin.gd")
-# 与 C ABI 的主手装备定义编号对应。0 为空，仅展示按键。
-const DEFINITIONS=["","tool","steel_tool","sword","axe","bow"]
-const NAMES=["","工具","钢制工具","剑","斧","弓"]
-const ICONS=["","tool","steel","gear_sword","gear_axe","gear_bow"]
-signal bind_requested(slot:int,gear:int)
+# 快捷栏直接绑定物品实例，名称/图标/能力均来自目录描述。
+signal bind_requested(slot:int,item_id:int)
 signal swap_requested(first:int,second:int)
 var inventory
 var tiles:Array[Panel]=[]
 var icons:Array[TextureRect]=[]
 var keys:Array[Label]=[]
 var skills:=Label.new()
-var assigned:=PackedInt32Array([0,0,0,0])
+var assigned:=PackedInt64Array([0,0,0,0])
 var editing:=false
 var last_layout:Array=[]
 
@@ -58,36 +55,36 @@ func key_name(bindings:Dictionary,action:String)->String:
 	var raw:=str(options[0])
 	return {"MouseLeft":"左键","MouseRight":"右键","MouseMiddle":"中键"}.get(raw,raw.trim_prefix("Digit").trim_prefix("Key"))
 
-func render(state:Dictionary,mask:int,bindings:Dictionary,edit:bool)->void:
+func render(state:Dictionary,guard:bool,bindings:Dictionary,edit:bool)->void:
 	var narrow:=get_viewport_rect().size.x<650
-	var layout:Array=[state.slots,state.held,state.pending,mask,bindings,edit,narrow]
+	var layout:Array=[state.slots,state.held_item,state.pending_item,state.slot_info,state.held_info,guard,bindings,edit,narrow]
 	if layout==last_layout:return
 	last_layout=layout.duplicate(true)
 	assigned=state.slots
 	editing=edit
 	for i in range(4):
-		var gear:=assigned[i]
-		var selected:bool=gear>0 and gear==int(state.held)
-		var waiting:bool=gear>0 and gear==int(state.pending)
+		var item:=assigned[i]
+		var info:Dictionary=state.slot_info[i]
+		var selected:bool=item>0 and item==int(state.held_item)
+		var waiting:bool=item>0 and item==int(state.pending_item)
 		var border:=Color("#f2c765") if selected else (Color("#b6d499") if waiting else Color("#778474"))
 		var style:=NautilusTheme.box(Color("#495741") if selected else Color("#27372fe8"),8,0,border)
 		style.set_border_width_all(3 if selected else (2 if waiting else 1))
 		tiles[i].add_theme_stylebox_override("panel",style)
 		tiles[i].mouse_filter=MOUSE_FILTER_STOP if edit else MOUSE_FILTER_IGNORE
-		tiles[i].tooltip_text=NAMES[gear] if gear else "拖入主手武器或工具"
-		icons[i].texture=NautilusTheme.item_texture(ICONS[gear]) if gear else null
+		tiles[i].tooltip_text=str(info.get("name","武器")) if item else "拖入主手武器或工具"
+		icons[i].texture=NautilusTheme.item_texture(str(info.get("icon","item_unknown"))) if item else null
 		keys[i].text=key_name(bindings,"quickslot_"+str(i+1))
-	var held:=int(state.held)
+	var held:Dictionary=state.held_info
 	var primary:=key_name(bindings,"primary_action")
 	var hints:=PackedStringArray()
-	if held==5:
+	if bool(held.get("projectile",false)):
 		hints.append(key_name(bindings,"secondary_action")+" 瞄准")
 		hints.append("按住"+primary+" 拉弓，松开发射")
-	elif held>0:
-		var verb:String=["","采集","采集","轻击","挥斧","射击"][held]
-		hints.append(primary+" "+verb)
-		if held in [3,4]:hints.append("长按"+primary+" 重击")
-	if held!=5 and mask&(1<<5):hints.append(key_name(bindings,"secondary_action")+" 格挡")
+	elif not held.is_empty():
+		hints.append(primary+(" 采集" if bool(held.get("gather",false)) else " 轻击"))
+		if bool(held.get("heavy",false)):hints.append("长按"+primary+" 重击")
+	if not bool(held.get("projectile",false)) and guard:hints.append(key_name(bindings,"secondary_action")+" 格挡")
 	skills.text=(" · " if not narrow else "\n").join(hints)
 	skills.visible=not hints.is_empty() and not edit
 
@@ -103,19 +100,19 @@ func drag_slot(_pos:Vector2,index:int)->Variant:
 	preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	preview.custom_minimum_size=Vector2(44,44)
 	tiles[index].set_drag_preview(preview)
-	return {"quickslot":index,"gear":assigned[index]}
+	return {"quickslot":index,"item_id":assigned[index]}
 
 func can_drop(_pos:Vector2,data:Variant,_index:int)->bool:
 	if not editing or not data is Dictionary:return false
 	if data.has("quickslot"):
 		var source:=int(data.quickslot)
-		return source>=0 and source<4 and assigned[source]!=0 and assigned[source]==data.get("gear",0)
+		return source>=0 and source<4 and assigned[source]!=0 and assigned[source]==data.get("item_id",0)
 	var row:Dictionary=inventory.dragged_item(data)
-	return not row.is_empty() and row.target_slot==0 and DEFINITIONS.find(str(row.definition).trim_prefix("nautilus_"))>0
+	return not row.is_empty() and row.target_slot==0
 
 func drop(pos:Vector2,data:Variant,index:int)->void:
 	if not can_drop(pos,data,index):return
 	if data.has("quickslot"):swap_requested.emit(int(data.quickslot),index)
 	else:
 		var row:Dictionary=inventory.dragged_item(data)
-		bind_requested.emit(index,DEFINITIONS.find(str(row.definition).trim_prefix("nautilus_")))
+		bind_requested.emit(index,int(row.id))

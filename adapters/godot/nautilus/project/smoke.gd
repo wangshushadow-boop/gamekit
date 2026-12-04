@@ -256,7 +256,7 @@ func run() -> void:
 	if not check(is_equal_approx(float(capsule.r),float(feedback.config.rabbit_hurt_radius_m)),"调试与扫掠共享实际胶囊参数"):return
 	# 真实隐藏骨架采样：无需发生伤害即可验证轨迹缓存及攻击编号隔离。
 	var debug_player:Dictionary=scene.game.snapshot().actors[0]
-	var debug_request:Dictionary={"p":debug_player.p,"f":debug_player.f,"height_m":0.0,"gear":3,"animation":"sword_regular_a",
+	var debug_request:Dictionary={"p":debug_player.p,"f":debug_player.f,"height_m":0.0,"gear":3,"blade":"sword_blade","animation":"sword_regular_a",
 		"previous_s":.18,"elapsed_s":.20,"windup_s":.18,"duration_s":.56,"debug_serial":1}
 	var debug_result:Variant=sweep.query(debug_request,[],scene.view.sweep_actor,scene.view.terrain,scene.view.art,feedback)
 	if not check(debug_result is Array and not sweep.debug_samples.is_empty(),"真实刀刃扫掠采样"):return
@@ -267,7 +267,7 @@ func run() -> void:
 	debug_key.pressed=true
 	root.push_input(debug_key,true)
 	if not check(not scene.view.combat_debug.panel.visible and sweep.debug_samples.is_empty() and not sweep.debug_enabled,"关闭调试清理缓存"):return
-	var blade:PackedVector3Array=sweep.blade_points(scene.view.sweep_actor,3,feedback.config)
+	var blade:PackedVector3Array=sweep.blade_points(scene.view.sweep_actor,"sword_blade",feedback.config)
 	if not check(blade.size()==2 and blade[0].distance_to(blade[1])>.2,"剑刃真实骨骼挂点"):return
 	if not check(sweep.segment_contact(Vector3(-1,0,0),Vector3(1,0,0),Vector3(0,-1,0),Vector3(0,1,0),.1).size()==2,"扫掠接触"):
 		return
@@ -461,15 +461,15 @@ func run() -> void:
 	scene.view.wanted=scene.view.distance
 	scene.refresh(false)
 	var bar=scene.hud.quickbar
-	if not check(bar.visible and bar.editing and bar.assigned==PackedInt32Array([0,0,0,0]),"自由槽初始为空"):return
+	if not check(bar.visible and bar.editing and bar.assigned==PackedInt64Array([0,0,0,0]),"自由槽初始为空"):return
 	var bow:Dictionary={}
 	for row in scene.game.inventory().items:
 		if row.definition=="nautilus_bow":bow=row
 	var payload:Dictionary={"id":bow.id,"slot":bow.slot,"bag":bow.bag_index,"cell":bow.slot_index}
 	if not check(bar.can_drop(Vector2.ZERO,payload,2) and not bar.can_drop(Vector2.ZERO,worn,2),"主手拖放筛选"):return
 	bar.drop(Vector2.ZERO,payload,2)
-	bar.drop(Vector2.ZERO,{"quickslot":2,"gear":5},1)
-	if not check(bar.assigned==PackedInt32Array([0,5,0,0]) and scene.game.inventory().items.size()==18,"快捷槽换位不转移物品"):return
+	bar.drop(Vector2.ZERO,{"quickslot":2,"item_id":bow.id},1)
+	if not check(bar.assigned==PackedInt64Array([0,bow.id,0,0]) and scene.game.inventory().items.size()==18,"快捷槽换位不转移物品"):return
 	send_key(KEY_2,true)
 	send_key(KEY_2,false)
 	if not check(scene.pending.is_empty(),"背包中数字键不换装"):return

@@ -69,9 +69,9 @@ export function createCharacterPreview(art,portrait,figure){
         for(const name of ['pointerup','pointercancel','lostpointercapture'])figure.addEventListener(name,stop);
         window.addEventListener('blur',()=>stop());
         drawPortrait();
-        return {update(mask){
-            if(previous===mask)return;
-            previous=mask;gear.update(mask);drawPortrait();drawFigure();
+        return {update(visuals){
+            const key=JSON.stringify(visuals);if(previous===key)return;
+            previous=key;gear.update(visuals);drawPortrait();drawFigure();
         }};
     }catch(error){
         renderer?.dispose();console.warn('角色预览不可用',error);

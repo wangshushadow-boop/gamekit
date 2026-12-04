@@ -24,15 +24,17 @@ void Game::grant_starter_items(){
     if(config_.starter_steel_tool)
         require(add_player("nautilus_steel_tool",config_.starter_steel_tool)==inv::InventoryError::none,"starter tool capacity");
     if(config_.starter_gear){
-        // 全套装备发放后穿戴六个非主手槽；其余备用装备留在背包。
-        for(uint32_t i=NAUTILUS_GEAR_SWORD;i<NAUTILUS_GEAR_COUNT;++i)
-            require(add_player(InventorySystem::gear_names[i],config_.starter_gear)==inv::InventoryError::none,"starter gear capacity");
-        for(uint32_t i=NAUTILUS_GEAR_SHIELD;i<=NAUTILUS_GEAR_RING;++i)
-            require(equip_definition(i),"starter gear equip");
+        // 初始物资与穿戴由目录声明，不依赖固定装备区间。
+        for(uint32_t i=0;i<inventory_system_.gear_count();++i){
+            const auto& row=inventory_system_.catalog().at(i);
+            if(row.starter)require(add_player(row.definition_id,config_.starter_gear)==inv::InventoryError::none,"starter gear capacity");
+        }
+        for(uint32_t i=0;i<inventory_system_.gear_count();++i)
+            if(inventory_system_.catalog().at(i).starter_equip)require(equip_definition(i),"starter gear equip");
     }
     // 新家园默认主手由配置决定。已发放的剑直接装备，普通工具原实例回到背包。
     // 即使关闭额外装备套装，也保证指定的初始主手存在且不重复发放。
-    const int main=InventorySystem::gear_index(config_.starter_main_hand);
+    const int main=inventory_system_.gear_index(config_.starter_main_hand);
     require(main>=0&&inventory_system_.gear_slot(main)==eq::Slot::main_hand,"starter main hand");
     if(!equip_definition(static_cast<uint32_t>(main))){
         require(add_player(config_.starter_main_hand,1)==inv::InventoryError::none,"starter main hand item");
@@ -47,17 +49,27 @@ uint32_t Game::berries() const{return player_item_count("nautilus_berry");}
 bool Game::add_berry(uint32_t quantity){return add_player("nautilus_berry",quantity)==inv::InventoryError::none;}
 bool Game::take_item(std::string_view definition){
     if(!inventory_system_.take_item(definition))return false;
-    const int gear=InventorySystem::gear_index(definition);
-    if(gear>=0&&!(owned_gear_mask()&(1u<<gear))){
-        const auto removed=static_cast<uint32_t>(gear+1);
-        std::replace(quickslots_.begin(),quickslots_.end(),removed,0u);
-        if(desired_gear_==removed)desired_gear_=0;
-    }
+    // 消费可能删除一个具体实例；只清理不再拥有的实例，不影响同定义其他武器。
+    for(auto& item:quickslots_)if(item&&!inventory_system_.player_item_gear(item))item=0;
+    if(desired_item_&&!inventory_system_.player_item_gear(desired_item_))desired_item_=0;
     return true;
 }
 bool Game::take_berry(){return take_item("nautilus_berry");}
+bool Game::gear_info(uint32_t gear,nautilus_gear_info& out) const{
+    if(!gear||gear>inventory_system_.gear_count())return false;
+    const auto& row=inventory_system_.catalog().at(gear-1);
+    out={};
+    out.slot=static_cast<uint32_t>(inventory_system_.gear_slot(gear-1));
+    out.projectile=weapon_system_.projectile(gear,ability_system_);
+    out.guard=weapon_system_.profile(gear).guard;
+    out.gather=weapon_system_.gathers(gear,ability_system_);
+    out.heavy=ability_system_.resolve(NAUTILUS_PLAYER,weapon_system_.profile(gear).moveset_index,true).attack!=nullptr;
+    const auto copy=[](auto& to,std::string_view from){if(from.size()>=sizeof(to))throw std::runtime_error("gear text too long");std::copy(from.begin(),from.end(),to);};
+    copy(out.definition_id,row.definition_id);copy(out.name,inventory_system_.gear_display_name(gear-1));
+    copy(out.visual,row.visual);copy(out.icon,row.icon);copy(out.blade,row.blade);
+    return true;
+}
 uint32_t Game::equipment_mask() const noexcept{return inventory_system_.equipment_mask();}
-uint32_t Game::owned_gear_mask() const{return inventory_system_.owned_gear_mask();}
 nautilus_shop_state Game::shop() const{
     return economy_system_.shop(inventory_system_,distance(actors_[0].pose.p,home_)<=config_.shop_reach);
 }
@@ -68,7 +80,7 @@ void Game::trade(uint32_t action){
 nautilus_error Game::equip_item(uint64_t item_id,int32_t target_slot){
     if(action_system_.attack_remaining()>0||action_system_.dodge_elapsed()>=0||switching())return NAUTILUS_DENIED;
     const auto result=equip_bag_item(item_id,target_slot);
-    if(result==NAUTILUS_OK)desired_gear_=0;
+    if(result==NAUTILUS_OK)desired_item_=0;
     return result;
 }
 
@@ -84,7 +96,7 @@ nautilus_error Game::unequip_slot(uint32_t slot,int32_t bag,uint32_t cell){
     const auto result=inventory_system_.unequip_slot(actors_[0].id,slot,bag,cell,swapped);
     if(result==NAUTILUS_OK){
         if(swapped)say(NAUTILUS_TOOL_EQUIPPED);
-        desired_gear_=0;
+        desired_item_=0;
     }
     return result;
 }
@@ -99,15 +111,23 @@ bool Game::equip_definition(uint32_t gear){
 void Game::equip_tool(bool steel){
     // 快捷装备命令与背包装备接口一致：攻击中禁止换武器，避免动画与伤害不匹配。
     if(action_system_.attack_remaining()>0||switching()||action_system_.dodge_elapsed()>=0){say(NAUTILUS_TRADE_REJECTED);return;}
-    desired_gear_=0;
-    if(!equip_definition(steel?NAUTILUS_GEAR_STEEL:NAUTILUS_GEAR_TOOL))say(NAUTILUS_TRADE_REJECTED);
+    desired_item_=0;
+    if(!equip_definition(static_cast<uint32_t>(inventory_system_.gear_index(steel?"nautilus_steel_tool":"nautilus_tool"))))say(NAUTILUS_TRADE_REJECTED);
     else say(NAUTILUS_TOOL_EQUIPPED);
 }
 
 bool Game::restore_bags(const PlayerData& player){
     uint32_t equipped_count=0;
-    if(!inventory_system_.restore_bags(actors_[0].id,player,equipped_count))return false;
-    desired_gear_=0;
+    std::unordered_map<uint64_t,uint64_t> ids;
+    if(!inventory_system_.restore_bags(actors_[0].id,player,equipped_count,&ids))return false;
+    quickslots_.fill(0);desired_item_=0;
+    for(size_t i=0;i<player.quickslots.size();++i){
+        const auto saved=player.quickslots[i];
+        if(!saved)continue;
+        const auto found=ids.find(saved);
+        if(found==ids.end()||std::find(quickslots_.begin(),quickslots_.end(),found->second)!=quickslots_.end()||
+           bind_quickslot_item(static_cast<uint32_t>(i),found->second)!=NAUTILUS_OK)return false;
+    }
     for(uint32_t i=0;i<equipped_count;++i)say(NAUTILUS_TOOL_EQUIPPED);
     return true;
 }

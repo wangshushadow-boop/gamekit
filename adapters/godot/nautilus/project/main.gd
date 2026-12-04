@@ -366,7 +366,7 @@ func refresh(force:bool,dt:float=.02)->void:
 	if state.is_empty():return
 	if active_planet!=state.planet_id and state.has("actor_ids"):state=game.snapshot()
 	var snapshot_ms:float=float(Time.get_ticks_usec()-snapshot_start)/1000.0
-	bow_equipped=int(state.quickbar.held)==5
+	bow_equipped=bool(state.quickbar.held_info.get("projectile",false))
 	if not bow_equipped or state.dodge_phase>=0 or state.quickbar.phase>=0:
 		view.set_bow_aim(false)
 	elif get_window().has_focus() and allows_world_input() and not hud.panel.visible and view.distance<60:
@@ -390,7 +390,7 @@ func refresh(force:bool,dt:float=.02)->void:
 	hud.draw_state(state)
 	hud.quickbar.visible=view.distance<60 and not hud.intro.visible and not hud.settings.visible and (not hud.panel.visible or hud.tabs.current_tab==0)
 	if hud.quickbar.visible:
-		hud.quickbar.render(state.quickbar,int(state.equipment_mask),bindings.current,hud.panel.visible)
+		hud.quickbar.render(state.quickbar,bool(state.guard_capable),bindings.current,hud.panel.visible)
 	if hud.panel.visible and hud.tabs.current_tab==0:refresh_inventory()
 	refresh_perf=view.view_perf.duplicate()
 	refresh_perf["snapshot_ms"]=snapshot_ms

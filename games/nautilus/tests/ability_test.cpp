@@ -42,7 +42,7 @@ int main(int argc,char** argv){
              "  - {item_id: nautilus_bow, moveset: bow, range_source: bow, range_m: 0, draw_s: 0.8, projectile_speed_mps: 40, guard: false}\n";
         CHECK(out.good());
     }
-    WeaponSystem shared;shared.load(fixture,abilities);
+    WeaponSystem shared;shared.load(fixture,abilities,GearCatalog::load(root));
     CHECK(shared.profile(tool).moveset_index==shared.profile(sword).moveset_index);
     CHECK(abilities.resolve(NAUTILUS_PLAYER,shared.profile(tool).moveset_index,false).attack==light);
     CHECK(shared.range(tool,config,1)==3);

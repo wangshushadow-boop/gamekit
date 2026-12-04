@@ -77,8 +77,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     c.charge_poise_scale=number("charge_poise_scale");
     c.poise_recovery_per_s=number("poise_recovery_per_s");
     c.starter_main_hand=n["starter_main_hand"].as<std::string>();
-    const std::unordered_set<std::string> main_hands{"nautilus_tool","nautilus_steel_tool","nautilus_sword","nautilus_axe","nautilus_bow"};
-    if(!main_hands.contains(c.starter_main_hand))throw std::runtime_error("初始主手物品非法");
+    if(c.starter_main_hand.empty()||c.starter_main_hand.size()>=64)throw std::runtime_error("初始主手物品 ID 非法");
     if(c.hit_stun_s<=0||c.hit_stun_cooldown_s<c.hit_stun_s||c.knockback_s<.02||c.knockback_s>c.hit_stun_s||
        c.knockback_m>5||c.sword_range_m<=0||c.axe_range_m<=0||c.bow_range_m<=0||c.bow_draw_s<=0||c.bow_arrow_speed_mps<=0||
        c.guard_half_angle_deg>180||c.guard_half_angle_deg<=0||c.counter_damage_scale<1||
@@ -211,6 +210,8 @@ void Game::apply_tuning(bool attacks,const char* yaml,bool validate_only){
         return;
     }
     auto next=parse_world(docs);
+    const auto starter=inventory_system_.gear_index(next.starter_main_hand);
+    if(starter<0||inventory_system_.gear_slot(starter)!=gamekit::equipment::Slot::main_hand)throw std::runtime_error("初始主手物品非法");
     if(validate_only)return;
     // 创建期字段对应现有实例或已生成的地形，调参时保留其权威值。
     next.schema_version=config_.schema_version;

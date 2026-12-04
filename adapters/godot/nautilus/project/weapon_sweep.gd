@@ -21,14 +21,13 @@ func reset()->void:
 
 # 使用真实骨骼姿态、武器挂点及装备局部米制尺寸。
 # 剑用刀刃根/尖，斧和工具用刃口横向端点，不将整个手臂当武器。
-func blade_points(actor:Node3D,gear:int,config:Dictionary)->PackedVector3Array:
+func blade_points(actor:Node3D,key:String,config:Dictionary)->PackedVector3Array:
 	if not actor.has_meta("weapon_skeleton") or not actor.has_meta("weapon_mount"):return PackedVector3Array()
 	var skeleton:Skeleton3D=actor.get_meta("weapon_skeleton")
 	var mount:Node3D=actor.get_meta("weapon_mount")
 	var bone:int=actor.get_meta("weapon_bone")
 	skeleton.force_update_all_bone_transforms()
 	var transform:Transform3D=skeleton.global_transform*skeleton.get_bone_global_pose(bone)*mount.transform
-	var key:String="sword_blade" if gear==3 else ("axe_blade" if gear==4 else ("tool_blade" if gear in [1,2] else ""))
 	if key.is_empty() or not config.has(key):return PackedVector3Array()
 	var endpoints:Array=config[key]
 	var a:=Vector3(float(endpoints[0][0]),float(endpoints[0][1]),float(endpoints[0][2]))
@@ -71,7 +70,7 @@ func query(q:Dictionary,candidates:Array,actor:Node3D,terrain:Node3D,art:RefCoun
 	var front:Vector3=Vector3(q.f).slide(up).normalized()
 	if front.length_squared()<.5:return null
 	actor.global_transform=Transform3D(Basis(front.cross(up).normalized(),up,-front),terrain.surface_position(up,float(q.height_m)))
-	var gear:int=q.gear
+	var blade_key:String=str(q.get("blade",""))
 	var clips:Array=feedback.attack_clips(q)
 	if clips.is_empty():return null
 	var steps:int=clampi(int(config.get("sweep_substeps",4)),1,8)
@@ -88,7 +87,7 @@ func query(q:Dictionary,candidates:Array,actor:Node3D,terrain:Node3D,art:RefCoun
 		var elapsed:float=lerpf(float(q.previous_s),float(q.elapsed_s),float(j)/steps)
 		var phase:float=feedback.attack_phase({"animation":q.animation,"elapsed_s":elapsed,"windup_s":q.windup_s,"duration_s":q.duration_s})
 		if not art.animate(actor,clips,false,phase):return null
-		var blade:PackedVector3Array=blade_points(actor,gear,config)
+		var blade:PackedVector3Array=blade_points(actor,blade_key,config)
 		if blade.size()!=2:return null
 		if debug_enabled:
 			debug_samples.append({"a":blade[0],"b":blade[1],"previous":previous.duplicate()})
@@ -155,8 +154,8 @@ func update_trail(parent:Node3D,actor:Node3D,attack:Dictionary,dt:float,config:D
 		trail_serial=serial
 	var lifetime:float=float(config.get("trail_lifetime_s",.14))
 	while not trail_samples.is_empty() and trail_time-float(trail_samples[0].time)>lifetime:trail_samples.pop_front()
-	if visible and int(attack.stage)==3 and int(attack.gear)!=5:
-		var blade:PackedVector3Array=blade_points(actor,int(attack.gear),config)
+	if visible and int(attack.stage)==3 and not bool(attack.get("projectile",false)):
+		var blade:PackedVector3Array=blade_points(actor,str(attack.get("blade","")),config)
 		if blade.size()==2:
 			if trail_samples.is_empty() or Vector3(trail_samples[-1].b).distance_squared_to(blade[1])>0.000001:
 				trail_samples.append({"a":blade[0],"b":blade[1],"time":trail_time})

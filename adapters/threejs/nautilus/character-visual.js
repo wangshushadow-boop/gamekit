@@ -36,11 +36,14 @@ export function attachTool(actor){
             root.add(group);const bone=socket(row.anchor);
             if(bone){root.updateMatrixWorld(true);bone.attach(group);}
         }
-        pieces.push({gear:row.gear,group});
+        pieces.push({visual:row.visual,role:row.role,group});
     }
-    let previous=-1;
-    function update(mask){if(previous===mask)return;previous=mask;
-        for(const {gear,group} of pieces)group.visible=!!(mask&(1<<gear));}
-    update(1);
+    let previous=null;
+    function update(visuals){
+        const key=JSON.stringify(visuals);if(previous===key)return;previous=key;
+        const active=new Set(visuals),bow=pieces.some(p=>p.role==='bow'&&active.has(p.visual));
+        for(const {visual,role,group} of pieces)group.visible=active.has(visual)&&!(role==='shield'&&bow);
+    }
+    update(['tool']);
     return {tool,update};
 }

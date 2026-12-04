@@ -61,4 +61,11 @@ const itemIcons={nautilus_berry:'berry',nautilus_seed:'seed',nautilus_wood:'wood
     nautilus_tool:'tool',nautilus_steel_tool:'steel',nautilus_bench:'bench',nautilus_cabin:'cabin',
     nautilus_sword:'gear_sword',nautilus_axe:'gear_axe',nautilus_bow:'gear_bow',nautilus_shield:'gear_shield',nautilus_helmet:'gear_helmet',
     nautilus_chest:'gear_chest',nautilus_leggings:'gear_leggings',nautilus_boots:'gear_boots',nautilus_ring:'gear_ring',nautilus_leather_vest:'gear_vest'};
-export const itemIcon=item=>icon(itemIcons[item.definition_id]||'resource');
+export function itemIcon(item){
+    const name=item.icon||itemIcons[item.definition_id]||'resource';
+    if(shapes[name])return icon(name);
+    if(!/^[A-Za-z0-9_-]+$/.test(name))return icon('resource');
+    const image=document.createElement('img');image.classList.add('ui-icon');image.dataset.icon=name;
+    image.alt='';image.src=new URL('./item_icons/'+name+'.svg',import.meta.url).href;
+    image.onerror=()=>image.replaceWith(icon('resource'));return image;
+}

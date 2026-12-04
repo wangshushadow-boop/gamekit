@@ -91,6 +91,28 @@
             const v=this.view(p,count*32);
             return Array.from({length:count},(_,i)=>({p:vector(v,i*32),ready:v.getFloat64(i*32+24,true)}));
         }
+        gearCatalog(){
+            if(this.catalog)return this.catalog;
+            const byIndex=[null],byDefinition=new Map(),decoder=new TextDecoder();
+            const count=this.wasm._nautilus_gear_count(this.context);
+            this.buffer(340,p=>{
+                for(let id=1;id<=count;id++){
+                    check(this.wasm._nautilus_get_gear_info(this.context,id,p));
+                    const v=this.view(p,340),str=o=>{const bytes=this.wasm.HEAPU8.subarray(p+o,p+o+64),n=bytes.indexOf(0);return decoder.decode(n<0?bytes:bytes.subarray(0,n));};
+                    const row={slot:v.getUint32(0,true),projectile:!!v.getUint32(4,true),guard:!!v.getUint32(8,true),gather:!!v.getUint32(12,true),heavy:!!v.getUint32(16,true),definition_id:str(20),name:str(84),visual:str(148),icon:str(212),blade:str(276)};
+                    byIndex.push(row);byDefinition.set(row.definition_id,row);
+                }
+            });
+            return this.catalog={byIndex,byDefinition};
+        }
+        equipment(){
+            const catalog=this.gearCatalog();
+            return this.buffer(7*4,p=>{
+                check(this.wasm._nautilus_get_equipped_gears(this.context,p,7));
+                const v=this.view(p,28);
+                return Array.from({length:7},(_,i)=>catalog.byIndex[v.getUint32(i*4,true)]||null);
+            });
+        }
         snapshot(){
             // 先读头部，再按实际数量分配角色行。
             const bytes=128;
@@ -111,6 +133,9 @@
                     radius:v.getFloat64(48,true),height:v.getFloat64(56,true),swing:v.getFloat64(64,true),swing_duration:v.getFloat64(72,true),
                     tick:v.getBigUint64(80,true),friendship:Number(v.getBigUint64(88,true)),berries:v.getUint32(96,true),
                     stance:stances[v.getUint32(100,true)],message:messages[v.getUint32(104,true)],bush_count:count,equipment_mask:v.getUint32(116,true),dodge_phase:v.getFloat64(120,true)};
+                result.equipment=this.equipment();
+                result.equipment_visuals=result.equipment.filter(Boolean).map(row=>row.visual);
+                result.held_info=result.equipment[0];
                 result.bushes=this.buffer(count*32,b=>{check(this.wasm._nautilus_get_bushes(this.context,b,count));return this.readBushes(b,count);});
                 result.shop=this.shop();result.planet=this.planet();result.estate=this.estate(result.planet.resource_count);
                 result.universe=this.universe();result.climate=this.weather(result.universe.current_planet_id);return result;
@@ -138,6 +163,7 @@
             });
         }
         inventory(){
+            const catalog=this.gearCatalog();
             // 固定 C ABI：头部 40 字节、物品行 192 字节。
             return this.buffer(40,p=>{
                 check(this.wasm._nautilus_get_player_inventory(this.context,p,0,0));
@@ -154,7 +180,7 @@
 
                     out.items=Array.from({length:count},(_,i)=>{
                         const o=i*192;return {id:v.getBigUint64(o,true),quantity:v.getUint32(o+8,true),slot:v.getInt32(o+12,true),
-                            definition_id:str(rows,o+16,64),name:str(rows,o+80,64),category:str(rows,o+144,32),
+                            definition_id:str(rows,o+16,64),icon:catalog.byDefinition.get(str(rows,o+16,64))?.icon,name:str(rows,o+80,64),category:str(rows,o+144,32),
                             target_slot:v.getInt32(o+176,true),bag_index:v.getInt32(o+180,true),slot_index:v.getUint32(o+184,true)};
                     });
                     out.bag_names=this.buffer(out.bag_count*64,names=>{
@@ -244,6 +270,7 @@
         restoreUniverse(text){
             const bytes=new TextEncoder().encode(text);
             this.buffer(bytes.length,p=>{this.wasm.HEAPU8.set(bytes,p);check(this.wasm._nautilus_restore_universe(this.context,p,bytes.length));});
+            this.catalog=null;
         }
         dispose(){
             if(this.context)this.wasm._nautilus_destroy(this.context);

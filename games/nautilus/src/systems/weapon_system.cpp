@@ -1,20 +1,21 @@
 #include "nautilus/systems/weapon_system.hpp"
-#include "nautilus/systems/inventory_system.hpp"
 #include <yaml-cpp/yaml.h>
 #include <cmath>
+#include <algorithm>
+#include <utility>
 #include <stdexcept>
 namespace nautilus {
-void WeaponSystem::load(const std::filesystem::path& root,const AbilitySystem& abilities){
+void WeaponSystem::load(const std::filesystem::path& root,const AbilitySystem& abilities,const GearCatalog& catalog){
     const auto docs=YAML::LoadAllFromFile((root/"templates/combat/weapons.yaml").string());
     if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=2||docs[0]["schema_version"].as<uint32_t>()!=1||!docs[0]["weapons"].IsSequence())
         throw std::runtime_error("武器能力配置格式非法");
-    decltype(profiles_) candidate{};
-    std::array<bool,NAUTILUS_GEAR_COUNT+1> seen{};
+    std::vector<WeaponProfile> candidate(catalog.size()+1);
+    std::vector<bool> seen(catalog.size()+1);
     for(const auto& row:docs[0]["weapons"]){
         if(!row.IsMap()||row.size()!=7||!row["item_id"]||!row["moveset"]||!row["range_source"]||!row["range_m"]||!row["guard"]||!row["draw_s"]||!row["projectile_speed_mps"])
             throw std::runtime_error("武器能力字段非法");
         const auto item=row["item_id"].as<std::string>();
-        const auto gear=InventorySystem::gear_index(item);
+        const auto gear=catalog.index(item);
         if(gear<0||seen[gear+1])throw std::runtime_error("武器物品定义未知或重复："+item);
         seen[gear+1]=true;
         auto& p=candidate[gear+1];
@@ -39,7 +40,8 @@ void WeaponSystem::load(const std::filesystem::path& root,const AbilitySystem& a
         if((p.draw_s>0||p.projectile_speed_mps>0)&&(!moveset||moveset->hit_type!=HitType::projectile))
             throw std::runtime_error("非投射物动作集不得配置拉弓或箭速："+item);
     }
-    profiles_=candidate;
+    double maximum=0;for(const auto& row:candidate)maximum=std::max(maximum,row.range_m);
+    profiles_=std::move(candidate);max_override_=maximum;
 }
 const WeaponProfile& WeaponSystem::profile(uint32_t gear) const noexcept{return profiles_[gear<profiles_.size()?gear:0];}
 double WeaponSystem::range(uint32_t gear,const Config& config,double normal_range) const noexcept{
@@ -51,6 +53,10 @@ double WeaponSystem::range(uint32_t gear,const Config& config,double normal_rang
         case RangeSource::bow:return config.bow_range_m;
         default:return normal_range;
     }
+}
+double WeaponSystem::max_range(const Config& c,double normal) const noexcept{
+    // 配置任意多装备也不在固定步遍历目录；默认射程调参仍即时生效。
+    return std::max({normal,c.sword_range_m,c.axe_range_m,c.bow_range_m,max_override_});
 }
 double WeaponSystem::draw_time(uint32_t gear,const Config& config) const noexcept{
     const auto& p=profile(gear);

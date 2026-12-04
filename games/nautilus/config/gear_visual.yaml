@@ -1,6 +1,6 @@
-# 共享程序化低模装备表现；gear 对应 C API 装备位，anchor 为挂点语义。
+# 共享程序化低模装备表现；visual 对应装备目录中的表现 ID，anchor 为挂点语义。
 # size_m/position_m 为米；手部为挂点局部坐标，其他为人物根坐标。color 为色值，rotation_z_rad 为弧度。
-# gear｜装备外观编号｜选择这组部件随哪件装备显示。外观表从 0 编号，例如普通工具为 0、剑为 2；战斗动作表中的编号比这里大 1。
+# visual｜表现配置 ID｜由装备目录引用，与运行时装备编号无关。
 # anchor｜外观跟随的部位｜例如 main_hand 表示主手，off_hand 表示副手。改变挂点会改变装备跟随身体的位置。
 # size_m｜部件在三个轴上的尺寸｜按 X、Y、Z 顺序填完整边长，单位米。增大单个分量只沿对应轴拉长该部件。
 # position_m｜部件中心的位置｜按 X、Y、Z 顺序填米数。手持物以挂点为原点，穿戴部件以角色根位置为基准。
@@ -8,7 +8,8 @@
 # rotation_z_rad｜部件绕局部 Z 轴的转角｜单位为弧度。0 保持原方向，约 1.57 旋转四分之一圈。
 [
   {
-    "gear": 0,
+    "visual": "tool",
+    "role": "tool",
     "anchor": "main_hand",
     "parts": [
       {
@@ -42,7 +43,7 @@
     ]
   },
   {
-    "gear": 1,
+    "visual": "steel_tool",
     "anchor": "main_hand",
     "parts": [
       {
@@ -76,7 +77,7 @@
     ]
   },
   {
-    "gear": 2,
+    "visual": "sword",
     "anchor": "main_hand",
     "parts": [
       {
@@ -138,7 +139,7 @@
     ]
   },
   {
-    "gear": 3,
+    "visual": "axe",
     "anchor": "main_hand",
     "parts": [
       {
@@ -186,7 +187,8 @@
     ]
   },
   {
-    "gear": 4,
+    "visual": "bow",
+    "role": "bow",
     "anchor": "main_hand",
     "parts": [
       {
@@ -250,7 +252,8 @@
     ]
   },
   {
-    "gear": 5,
+    "visual": "shield",
+    "role": "shield",
     "anchor": "off_hand",
     "parts": [
       {
@@ -298,7 +301,7 @@
     ]
   },
   {
-    "gear": 6,
+    "visual": "helmet",
     "anchor": "head",
     "parts": [
       {
@@ -332,7 +335,7 @@
     ]
   },
   {
-    "gear": 7,
+    "visual": "chest",
     "anchor": "chest",
     "parts": [
       {
@@ -366,7 +369,7 @@
     ]
   },
   {
-    "gear": 8,
+    "visual": "leggings",
     "anchor": "leg_l",
     "parts": [
       {
@@ -386,7 +389,7 @@
     ]
   },
   {
-    "gear": 8,
+    "visual": "leggings",
     "anchor": "leg_r",
     "parts": [
       {
@@ -406,7 +409,7 @@
     ]
   },
   {
-    "gear": 9,
+    "visual": "boots",
     "anchor": "foot_l",
     "parts": [
       {
@@ -426,7 +429,7 @@
     ]
   },
   {
-    "gear": 9,
+    "visual": "boots",
     "anchor": "foot_r",
     "parts": [
       {
@@ -446,7 +449,7 @@
     ]
   },
   {
-    "gear": 10,
+    "visual": "ring",
     "anchor": "off_hand",
     "parts": [
       {
@@ -466,7 +469,7 @@
     ]
   },
   {
-    "gear": 11,
+    "visual": "leather_vest",
     "anchor": "chest",
     "parts": [
       {

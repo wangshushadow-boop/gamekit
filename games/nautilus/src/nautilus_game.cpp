@@ -27,13 +27,20 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     }
     inventory_system_.load_templates(root);
     ability_system_.load(root);
-    weapon_system_.load(root,ability_system_);
+    weapon_system_.load(root,ability_system_,inventory_system_.catalog());
+    const auto starter=inventory_system_.gear_index(config_.starter_main_hand);
+    require(starter>=0&&inventory_system_.gear_slot(starter)==gamekit::equipment::Slot::main_hand,"starter main hand catalog");
+    std::array<bool,NAUTILUS_SLOT_COUNT> starter_slots{};
     // 装备定义是权威；启动时拒绝主手缺少能力或错误的能力槽位。
-    for(uint32_t i=0;i<NAUTILUS_GEAR_COUNT;++i){
+    for(uint32_t i=0;i<inventory_system_.gear_count();++i){
         const auto& p=weapon_system_.profile(i+1);
         const auto slot=inventory_system_.gear_slot(i);
         require((slot==gamekit::equipment::Slot::main_hand)==(p.moveset_index!=0),"main hand ability mapping");
         require(!p.guard||slot==gamekit::equipment::Slot::off_hand,"guard ability slot");
+        const auto& row=inventory_system_.catalog().at(i);
+        if(row.starter_equip){const auto j=static_cast<size_t>(slot);require(!starter_slots[j]&&slot!=gamekit::equipment::Slot::main_hand,"starter slot conflict");starter_slots[j]=true;}
+        const auto* moveset=ability_system_.moveset(p.moveset_index);
+        require(!moveset||moveset->hit_type!=HitType::sweep||!row.blade.empty(),"sweep blade profile");
     }
     economy_system_.initialize(root,config_);
     inventory_system_.create_merchant();
@@ -42,7 +49,7 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     inventory_system_.create_player_bags();
     require(add_player("nautilus_tool",1)==inv::InventoryError::none,"create tool");
     actors_.assign_id(0,create_actor(NAUTILUS_PLAYER));inventory_system_.attach(actors_.player().id);
-    require(equip_definition(NAUTILUS_GEAR_TOOL),"initial tool");
+    require(equip_definition(static_cast<uint32_t>(inventory_system_.gear_index("nautilus_tool"))),"initial tool");
     const double x[]={1,4,7},z[]={-3,-6,-8};
     for(size_t i=1;i<actors_.size();++i){
         auto& a=actors_[i];a.kind=i==1?NAUTILUS_RABBIT:NAUTILUS_BEAST;
@@ -97,7 +104,7 @@ ActionEffects Game::action_effects() noexcept{
         [](void* u,ActorId source,double charge){static_cast<Game*>(u)->combat_executor_.loose_arrow(source,charge);},
         [](void* u,const ActorCommand& command){static_cast<Game*>(u)->dispatch_world_command(command);},
         [](void* u,uint32_t message){static_cast<Game*>(u)->say(message);},
-        [](void* u){static_cast<Game*>(u)->desired_gear_=0;}};
+        [](void* u){static_cast<Game*>(u)->desired_item_=0;}};
 }
 void Game::dispatch_world_command(const ActorCommand& action){
     if(action.kind>=NAUTILUS_QUICKSLOT_1&&action.kind<=NAUTILUS_QUICKSLOT_4){select_quickslot(action.kind-NAUTILUS_QUICKSLOT_1);return;}
@@ -132,8 +139,7 @@ void Game::prepare(ActorId source,ActorId target){
 }
 void Game::update_npcs(double dt){
     double critical=std::max({config_.reach,config_.melee_assist_range_m,config_.beast_alert_range_m,config_.bow_range_m});
-    for(uint32_t gear=1;gear<=NAUTILUS_GEAR_COUNT;++gear)
-        critical=std::max(critical,weapon_system_.range(gear,config_,combat_system_.normal_rule().range_m));
+    critical=std::max(critical,weapon_system_.max_range(config_,combat_system_.normal_rule().range_m));
     NpcStep step{actors_,characters_,config_,scheduler_,significance_,ability_system_,action_system_.status_rules(),
         spatial_system_,movement_system_,profiler_,bushes_,environment_,tick_,friendship_,critical+2,npc_effects()};
     npc_system_.update(step,dt);
@@ -157,7 +163,7 @@ void Game::step(double dt){
     {Profiler::Scope timer(profiler_,Profiler::combat);combat_executor_.update_player_attack(dt,speed);combat_executor_.advance_arrows(dt);}
     {Profiler::Scope timer(profiler_,Profiler::world);advance_cooldowns(dt);update_ecology();}
     {Profiler::Scope timer(profiler_,Profiler::npc);update_npcs(dt);}
-    {Profiler::Scope timer(profiler_,Profiler::action);combat_executor_.finish_player_attack(desired_gear_!=0);}
+    {Profiler::Scope timer(profiler_,Profiler::action);combat_executor_.finish_player_attack(desired_item_!=0);}
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
     return PlayerController::submit(actors_.player(),walk,steer,flags,action,locked_id);

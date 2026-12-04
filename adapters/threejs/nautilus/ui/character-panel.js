@@ -137,7 +137,7 @@ export function bindCharacterPanel({art,game,equip,unequip,move,rename}){
             e.setAttribute('aria-label',e.title);
             e.dataset.definitionId=item?.definition_id||'';
         });
-        preview.update(state.equipment_mask);
+        preview.update(state.equipment_visuals);
         drawItems();
     }
     return {updateAttributes,updateInventory};

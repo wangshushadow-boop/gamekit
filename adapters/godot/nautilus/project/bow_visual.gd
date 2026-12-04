@@ -5,13 +5,23 @@ var upper:MeshInstance3D
 var lower:MeshInstance3D
 var shaft:MeshInstance3D
 var mount_rest:Basis
+var upper_rest:Transform3D
 var center:Vector3
 var height:float
 
 func configure(actor:Node3D)->void:
-	mount=actor.get_meta("bow_mount")
+	var next:Node3D=actor.get_meta("bow_mount",null)
+	if not is_instance_valid(next) or next==mount:return
+	if is_instance_valid(mount):
+		mount.basis=mount_rest
+		if is_instance_valid(upper):
+			upper.transform=upper_rest
+	if is_instance_valid(lower):lower.queue_free()
+	if is_instance_valid(shaft):shaft.queue_free()
+	mount=next
 	upper=actor.get_meta("bow_string")
 	mount_rest=mount.basis
+	upper_rest=upper.transform
 	center=upper.position
 	height=upper.mesh.size.y
 	lower=upper.duplicate() as MeshInstance3D
@@ -30,6 +40,7 @@ func segment(node:MeshInstance3D,a:Vector3,b:Vector3)->void:
 	node.basis=Basis(Quaternion(Vector3.UP,delta.normalized())).scaled_local(Vector3(1,delta.length()/height,1))
 
 func update(aiming:bool,front:Vector3,up:Vector3,hand:Vector3,charge:float,drawing:bool)->void:
+	if not is_instance_valid(mount):return
 	if aiming:
 		var x:=-front.normalized()
 		var z:=x.cross(up).normalized()

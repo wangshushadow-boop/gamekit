@@ -24,7 +24,7 @@ var panel_title:=Label.new()
 var bag_symbol:=NautilusTheme.picture("bag",25)
 var figures:Array[Node3D]=[]
 var viewports:Array[SubViewport]=[]
-var equipment_mask:=-1
+var equipment_visuals:Array=[]
 const Models=preload("res://models.gd")
 var home_info:=Label.new()
 var shop_info:=Label.new()
@@ -229,10 +229,10 @@ func draw_state(state:Dictionary)->void:
 	bag.draw_resources(state)
 	home_info.text="木材 %s　石料 %s　长椅 %s　小屋 %s" % [state.wood,state.stone,state.benches,state.cabins]
 	shop_info.text="浆果 买 %d / 卖 %d　种子 %d　工具 %d\n%s" % [state.shop.buy,state.shop.sell,state.shop.seed,state.shop.tool,"可交易" if state.shop.near else "请靠近家园商店"]
-	if equipment_mask!=int(state.equipment_mask):
-		equipment_mask=int(state.equipment_mask)
+	if equipment_visuals!=state.equipment_visuals:
+		equipment_visuals=state.equipment_visuals.duplicate()
 		for i in figures.size():
-			Models.set_equipment(figures[i],equipment_mask)
+			Models.set_equipment(figures[i],equipment_visuals)
 			viewports[i].render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func set_planets(rows:Array)->void:

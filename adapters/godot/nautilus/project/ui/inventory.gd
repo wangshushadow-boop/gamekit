@@ -249,6 +249,8 @@ func slot_icon(slot:int)->Texture2D:
 	return NautilusTheme.item_texture(SLOT_ICONS[slot])
 
 func item_icon(definition:String)->Texture2D:
+	for row in inventory.get("items",[]):
+		if row.definition==definition and not str(row.get("icon","")).is_empty():return NautilusTheme.item_texture(str(row.icon))
 	return NautilusTheme.item_texture(ITEM_ICONS.get(definition.trim_prefix("nautilus_"),"item_unknown"))
 
 func draw_items()->void:

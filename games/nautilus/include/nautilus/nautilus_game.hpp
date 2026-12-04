@@ -59,6 +59,11 @@ public:
     void read_arrows(std::span<nautilus_arrow> out) const{combat_executor_.read_arrows(out);}
     void apply_tuning(bool attacks,const char* yaml,bool validate_only);
     nautilus_quickbar quickbar() const;
+    nautilus_instance_quickbar instance_quickbar() const;
+    nautilus_error bind_quickslot_item(uint32_t slot,uint64_t item);
+    uint32_t gear_count()const noexcept{return static_cast<uint32_t>(inventory_system_.gear_count());}
+    bool gear_info(uint32_t gear,nautilus_gear_info& out) const;
+    void read_equipped_gears(uint32_t* out)const noexcept{for(uint32_t i=0;i<NAUTILUS_SLOT_COUNT;++i)out[i]=inventory_system_.worn(i);}
     nautilus_error bind_quickslot(uint32_t slot,uint32_t gear);
     nautilus_error swap_quickslots(uint32_t first,uint32_t second);
     nautilus_error equip_item(uint64_t item_id,int32_t target_slot=-1);
@@ -128,12 +133,11 @@ private:
     void equip_tool(bool steel=true);
     bool equip_definition(uint32_t gear);
     uint32_t equipment_mask() const noexcept;
-    uint32_t owned_gear_mask() const;
     bool restore_bags(const PlayerData& player);
     // 全身时间线负责动作互斥，行走仍独立推进。待切换装备只保留最后一次选择。
     static constexpr uint32_t switch_action=NAUTILUS_QUICKSLOT_1;
-    std::array<uint32_t,NAUTILUS_QUICKSLOT_COUNT> quickslots_{};
-    uint32_t desired_gear_=0;
+    std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots_{};
+    uint64_t desired_item_=0;
     void select_quickslot(uint32_t index);
     void start_weapon_switch_if_ready();
     void update_weapon_switch(double dt);

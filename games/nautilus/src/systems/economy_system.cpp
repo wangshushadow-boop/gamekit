@@ -26,7 +26,7 @@ nautilus_shop_state EconomySystem::shop(const InventorySystem& inventory,bool ne
         value(economy_.quote("nautilus_shop","nautilus_seed",ECONOMY_BUY,1)).unit_price_minor,
         value(economy_.quote("nautilus_shop","nautilus_steel_tool",ECONOMY_BUY,1)).unit_price_minor,
         inventory.player_item_count("nautilus_seed"),inventory.merchant_item_count("nautilus_berry"),inventory.merchant_item_count("nautilus_seed"),
-        (inventory.owned_gear_mask()&(1u<<NAUTILUS_GEAR_STEEL))?1u:0u,inventory.worn(0)==NAUTILUS_GEAR_STEEL+1?1u:0u,inventory.merchant_item_count("nautilus_steel_tool"),
+        inventory.owns_definition("nautilus_steel_tool")?1u:0u,inventory.worn(0)==static_cast<uint32_t>(inventory.gear_index("nautilus_steel_tool")+1)?1u:0u,inventory.merchant_item_count("nautilus_steel_tool"),
         near_shop?1u:0u,0};
 }
 

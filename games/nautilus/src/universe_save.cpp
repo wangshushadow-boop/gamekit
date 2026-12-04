@@ -36,33 +36,45 @@ nautilus_vec3 vector(const Node& n){
 Node encode_player(const PlayerData& p){
     Node n;n["player_id"]=p.player_id;n["home_planet_id"]=p.home_planet_id;n["current_planet_id"]=p.current_planet_id;
     n["gold"]=p.gold;n["p"]=vec(p.p);n["f"]=vec(p.f);n["hp"]=p.hp;
-    n["gear_equipped"]=p.gear_equipped;n["collection_mask"]=p.collection_mask;
+    n["collection_mask"]=p.collection_mask;
+    auto equipped=sequence();for(const auto& item:p.equipped){
+        Node row;row["definition_id"]=item.definition_id;row["slot"]=item.slot;row["item_id"]=item.item_id;equipped.push_back(row);
+    }
+    n["equipped"]=equipped;
     auto names=sequence();for(const auto& name:p.bag_names)names.push_back(name);n["bag_names"]=names;
     auto stacks=sequence();for(const auto& item:p.stacks){
         Node row;row["definition_id"]=item.definition_id;row["quantity"]=item.quantity;
-        row["bag_index"]=item.bag_index;row["slot_index"]=item.slot_index;stacks.push_back(row);
+        row["bag_index"]=item.bag_index;row["slot_index"]=item.slot_index;row["item_id"]=item.item_id;stacks.push_back(row);
     }
     auto slots=sequence();for(auto gear:p.quickslots)slots.push_back(gear);n["quickslots"]=slots;
     n["stacks"]=stacks;return n;
 }
 PlayerData decode_player(const Node& n){
-    keys(n,{"player_id","home_planet_id","current_planet_id","gold","p","f","hp","gear_equipped","collection_mask","bag_names","stacks"},"quickslots");
+    keys(n,{"player_id","home_planet_id","current_planet_id","gold","p","f","hp","equipped","collection_mask","bag_names","stacks","quickslots"});
     auto u32=[&](const char* k){return static_cast<uint32_t>(integer(n[k],UINT32_MAX));};
     PlayerData p{integer(n["player_id"]),integer(n["home_planet_id"]),integer(n["current_planet_id"]),integer(n["gold"],9007199254740991ULL),
-        vector(n["p"]),vector(n["f"]),number(n["hp"],0,std::numeric_limits<double>::max()),u32("gear_equipped"),u32("collection_mask")};
-    require(p.player_id&&p.current_planet_id&&p.hp>0&&valid_pose({p.p,p.f})&&p.gear_equipped<(1u<<NAUTILUS_GEAR_COUNT)&&p.collection_mask<=127);
+        vector(n["p"]),vector(n["f"]),number(n["hp"],0,std::numeric_limits<double>::max()),u32("collection_mask")};
+    require(p.player_id&&p.current_planet_id&&p.hp>0&&valid_pose({p.p,p.f})&&p.collection_mask<=127);
     const auto names=n["bag_names"];require(names.IsSequence()&&names.size()>0&&names.size()<=INT32_MAX);
     for(const auto& name:names){require(name.IsScalar());p.bag_names.push_back(name.Scalar());require(!p.bag_names.back().empty()&&p.bag_names.back().size()<NAUTILUS_BAG_NAME_BYTES);}
     if(const auto slots=n["quickslots"]){
         require(slots.IsSequence()&&slots.size()==p.quickslots.size());
-        for(size_t i=0;i<p.quickslots.size();++i)p.quickslots[i]=static_cast<uint32_t>(integer(slots[i],NAUTILUS_GEAR_COUNT));
+        for(size_t i=0;i<p.quickslots.size();++i)p.quickslots[i]=integer(slots[i]);
+    }
+    std::unordered_set<uint64_t> item_ids;
+    const auto equipped=n["equipped"];require(equipped.IsSequence()&&equipped.size()<=NAUTILUS_SLOT_COUNT);
+    for(const auto& row:equipped){
+        keys(row,{"definition_id","slot","item_id"});
+        const auto id=integer(row["item_id"]);require(id&&item_ids.insert(id).second&&row["definition_id"].IsScalar());
+        p.equipped.push_back({row["definition_id"].Scalar(),static_cast<uint32_t>(integer(row["slot"],NAUTILUS_SLOT_COUNT-1)),id});
     }
     const auto stacks=n["stacks"];require(stacks.IsSequence());
     for(const auto& row:stacks){
-        keys(row,{"definition_id","quantity","bag_index","slot_index"});
+        keys(row,{"definition_id","quantity","bag_index","slot_index","item_id"});
+        const auto id=integer(row["item_id"]);require(id&&item_ids.insert(id).second);
         require(row["definition_id"].IsScalar());
         p.stacks.push_back({row["definition_id"].Scalar(),static_cast<uint32_t>(integer(row["quantity"],UINT32_MAX)),
-            static_cast<uint32_t>(integer(row["bag_index"],names.size()-1)),static_cast<uint32_t>(integer(row["slot_index"],UINT32_MAX))});
+            static_cast<uint32_t>(integer(row["bag_index"],names.size()-1)),static_cast<uint32_t>(integer(row["slot_index"],UINT32_MAX)),id});
         require(p.stacks.back().quantity>0);
     }
     return p;
@@ -98,7 +110,7 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
 }
 }
 std::string Universe::save()const{
-    Node n;n["schema_version"]=3;n["generator_version"]=1;n["universe_seed"]=config_.seed;
+    Node n;n["schema_version"]=4;n["generator_version"]=1;n["universe_seed"]=config_.seed;
     n["initial_planet_id"]=initial_id_;n["initial_seed"]=initial_seed_;n["initial_style"]=initial_style_;n["tick"]=tick_;
     auto player=active_->capture_player();player.home_planet_id=home_id_;n["player"]=encode_player(player);
     auto rows=sequence();
@@ -118,7 +130,7 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
     require(!text.empty()&&text.size()<=8*1024*1024);
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
     keys(n,{"schema_version","generator_version","universe_seed","initial_planet_id","initial_seed","initial_style","tick","player","planets"});
-    require(integer(n["schema_version"])==3&&integer(n["generator_version"])==1);
+    require(integer(n["schema_version"])==4&&integer(n["generator_version"])==1);
     auto player=decode_player(n["player"]);
     auto next=std::make_unique<Universe>(root,static_cast<uint32_t>(integer(n["initial_seed"],UINT32_MAX)),player.player_id,
         integer(n["initial_planet_id"]),static_cast<uint32_t>(integer(n["initial_style"],NAUTILUS_SNOW)));
@@ -145,6 +157,7 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
         // 不补算后再验证原始数据，避免损坏的恢复时间被截断而漏检。
         auto verify=std::make_unique<Game>(root,e.data.seed,player.player_id,e.data.planet_id,e.data.style);
         neutral.hp=verify->snapshot().actors[0].max_health;
+        neutral.equipped.push_back({"nautilus_tool",NAUTILUS_SLOT_MAIN_HAND,0});
         require(verify->restore_split(neutral,*e.progress));
     }
     next->active_=next->activate(*active,player,&*active->progress);active->progress.reset();

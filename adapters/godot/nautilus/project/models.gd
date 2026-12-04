@@ -172,7 +172,8 @@ func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
 	for row in gear_visuals:
 		var group:=Node3D.new()
 		# KayKit 射箭动作使用左手持弓、右手扣弦。
-		var anchor_name:String="off_hand" if int(row.gear)==4 else row.anchor
+		var role:String=str(row.get("role",""))
+		var anchor_name:String="off_hand" if role=="bow" else row.anchor
 		if anchor_name=="main_hand":
 			tool.add_child(group)
 		else:
@@ -182,7 +183,8 @@ func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
 				socket.add_child(group)
 				if anchor_name=="off_hand":
 					group.scale=Vector3.ONE/model.scale.y
-					if int(row.gear)==5:
+					if role=="shield":
+						group.set_meta("shield_bone",index)
 						holder.set_meta("shield_bone",index)
 						holder.set_meta("shield_mount",group)
 				else:
@@ -201,22 +203,35 @@ func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
 			group.add_child(node)
 			node.position=Vector3(part.position_m[0],part.position_m[1],part.position_m[2])
 			node.rotation.z=part.rotation_z_rad
-			if part.get("role","")=="bow_string":holder.set_meta("bow_string",node)
-			if int(row.gear)==0 and node.position!=Vector3.ZERO:holder.set_meta("axe_head",mat)
-		if int(row.gear)==4:holder.set_meta("bow_mount",group)
-		pieces.append([int(row.gear),group])
+			if part.get("role","")=="bow_string":
+				group.set_meta("bow_string",node)
+				holder.set_meta("bow_string",node)
+			if role=="tool" and node.position!=Vector3.ZERO:holder.set_meta("axe_head",mat)
+		if role=="bow":holder.set_meta("bow_mount",group)
+		pieces.append([str(row.visual),group,role])
 	# 武器碰撞与拖尾共用真实手部骨骼和装备局部变换；无需复制模型尺寸。
 	holder.set_meta("weapon_skeleton",skeleton)
 	holder.set_meta("weapon_bone",slot)
 	holder.set_meta("weapon_mount",tool)
 	holder.set_meta("gear_parts",pieces)
-	set_equipment(holder,1)
+	set_equipment(holder,["tool"])
 
-static func set_equipment(holder:Node3D,mask:int)->void:
-	if holder.get_meta("gear_mask",-1)==mask:return
-	holder.set_meta("gear_mask",mask)
-	for part in holder.get_meta("gear_parts",[]):
-		part[1].visible=bool(mask&(1<<part[0])) and not (part[0]==5 and mask&(1<<4))
+static func set_equipment(holder:Node3D,visuals:Array)->void:
+	if holder.get_meta("gear_visuals",[])==visuals:return
+	holder.set_meta("gear_visuals",visuals.duplicate())
+	var parts:Array=holder.get_meta("gear_parts",[])
+	var bow_visible:bool=false
+	for part in parts:
+		if part[2]=="bow" and part[0] in visuals:bow_visible=true
+	for part in parts:
+		var group:Node3D=part[1]
+		group.visible=part[0] in visuals and not (part[2]=="shield" and bow_visible)
+		if group.visible and part[2]=="bow" and group.has_meta("bow_string"):
+			holder.set_meta("bow_mount",group)
+			holder.set_meta("bow_string",group.get_meta("bow_string"))
+		if group.visible and part[2]=="shield" and group.has_meta("shield_bone"):
+			holder.set_meta("shield_mount",group)
+			holder.set_meta("shield_bone",group.get_meta("shield_bone"))
 
 func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0, backwards:bool=false) -> bool:
 	if names.is_empty() or not model.has_meta("clips"): return false

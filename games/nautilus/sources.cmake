@@ -10,6 +10,7 @@ set(NAUTILUS_SOURCES
     src/actor/actor_registry.cpp
     src/controllers/player_controller.cpp
     src/systems/inventory_system.cpp
+    src/systems/gear_catalog.cpp
     src/systems/economy_system.cpp
     src/systems/player_assets.cpp
     src/systems/movement_system.cpp

@@ -236,7 +236,7 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 		if row.kind==1: prop.rotate_object_local(Vector3.UP,PI)
 	scenery_nodes=static_batch.build(surface,scenery_nodes,render_config)
 	for row in state.actors: actors.append(spawn(["player","rabbit","beast"][row.kind],row.p))
-	bow_visual.configure(actors[0])
+	bow_visual=preload("res://bow_visual.gd").new()
 	# 准备姿态只安装到可见玩家骨架，绝不影响隐藏武器碰撞骨架。
 	jump_prepare=null
 	var skeleton:Skeleton3D=actors[0].get_meta("weapon_skeleton",null) as Skeleton3D
@@ -444,7 +444,8 @@ func query_weapon_sweep(request:Dictionary,candidates:Array)->Variant:
 	if not is_instance_valid(sweep_actor):return null
 	return weapon_sweep.query(request,candidates,sweep_actor,terrain,art,feedback)
 
-func query_shield(attacker:Vector3,p:Vector3,f:Vector3,height:float)->Variant:
+func query_shield(attacker:Vector3,p:Vector3,f:Vector3,height:float,visual:String="shield")->Variant:
+	art.set_equipment(sweep_actor,[visual])
 	if not is_instance_valid(sweep_actor):return null
 	return weapon_sweep.query_shield(attacker,p,f,height,sweep_actor,terrain,art,feedback.config)
 
@@ -515,10 +516,10 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 				var evade:Vector3=state.attack.get("evade_direction",Vector3.ZERO)
 				clips=[step_dodge_clip(evade,Vector3(player.f),up)]
 				phase=state.dodge_phase
-			elif int(state.attack.gear)==5 and int(state.attack.stage) in [5,6]:
+			elif bool(state.attack.projectile) and int(state.attack.stage) in [5,6]:
 				clips=["ranged_bow_draw"]
 				phase=state.attack.attack_charge_phase
-			elif int(state.attack.gear)==5 and int(state.attack.stage) in [2,3,4]:
+			elif bool(state.attack.projectile) and int(state.attack.stage) in [2,3,4]:
 				clips=[str(state.attack.animation)]
 				phase=clampf((state.attack.elapsed_s-state.attack.windup_s)/(state.attack.duration_s-state.attack.windup_s),0,1)
 			elif bow_aim:
@@ -563,9 +564,10 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 				bow_feet.advance_step(stride,moving and str(clips[0]).begins_with("ranged_bow"))
 			if is_instance_valid(weapon_change):weapon_change.set_phase(float(state.quickbar.phase))
 			actor.scale.y=1.0
-			art.set_equipment(actor,int(state.equipment_mask))
-			if state.quickbar.held==5:
-				var drawing:bool=state.attack.gear==5 and state.attack.stage in [5,6]
+			art.set_equipment(actor,state.equipment_visuals)
+			if bool(state.quickbar.held_info.get("projectile",false)) and actor.has_meta("bow_mount"):
+				bow_visual.configure(actor)
+				var drawing:bool=bool(state.attack.projectile) and state.attack.stage in [5,6]
 				var hand:Node3D=actor.get_meta("weapon_mount")
 				bow_visual.update(bow_aim,-camera.global_basis.z,up,hand.global_position,state.attack.attack_charge_phase,drawing)
 			# 人形受击动作不可用时，程序化轻微倾斜仍然可见。

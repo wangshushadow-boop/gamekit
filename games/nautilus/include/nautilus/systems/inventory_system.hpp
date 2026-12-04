@@ -1,6 +1,7 @@
 #pragma once
 #include "nautilus/nautilus_api.h"
 #include "nautilus/universe_types.hpp"
+#include "nautilus/systems/gear_catalog.hpp"
 #include "gamekit/equipment/equipment_manager.hpp"
 #include "gamekit/economy/economy_manager.hpp"
 #include <array>
@@ -29,13 +30,20 @@ public:
     void create_player_bags();
     void attach(uint64_t actor);
     // 重生时使用内部临时容器，保留原始装备实例。
-    struct Recovery {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};};
+    struct Recovery {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};};
     Recovery release_for_respawn(uint64_t actor);
     void restore_after_respawn(uint64_t actor,const Recovery& recovery);
 
-    static constexpr std::array<std::string_view,NAUTILUS_GEAR_COUNT> gear_names={"nautilus_tool","nautilus_steel_tool","nautilus_sword","nautilus_axe","nautilus_bow","nautilus_shield","nautilus_helmet","nautilus_chest","nautilus_leggings","nautilus_boots","nautilus_ring","nautilus_leather_vest"};
-    static int gear_index(std::string_view definition);
+    const GearCatalog& catalog()const noexcept{return catalog_;}
+    size_t gear_count()const noexcept{return catalog_.size();}
+    int gear_index(std::string_view definition)const noexcept{return catalog_.index(definition);}
+    std::string_view gear_name(uint32_t index)const{return catalog_.at(index).definition_id;}
+    std::string gear_display_name(uint32_t index)const{return inventory_.get_definition(gear_name(index)).value.name;}
     gamekit::equipment::Slot gear_slot(uint32_t gear) const noexcept{return gear_slots_[gear];}
+    uint64_t worn_item(uint32_t slot) const noexcept;
+    uint32_t player_item_gear(uint64_t item)const;
+    uint64_t first_owned_gear(uint32_t gear)const;
+    bool owns_definition(std::string_view definition)const;
     // 仅成功的物品事务（或恢复候选）使表现缓存失效；不参与存档。
     uint64_t revision() const noexcept{return revision_;}
     uint32_t worn(uint32_t slot) const noexcept{return worn_[slot];}
@@ -44,7 +52,6 @@ public:
     bool equip_npc(uint64_t actor,uint32_t gear); // gear 是现有定义编号 + 1，R3 再替换为通用实例目录
     void release_npc(uint64_t actor);
     uint32_t equipment_mask() const noexcept;
-    uint32_t owned_gear_mask() const;
     const std::vector<std::string>& bag_names() const noexcept{return bag_names_;}
     uint32_t player_item_count(std::string_view definition) const;
     uint32_t merchant_item_count(std::string_view definition) const{return item_count(merchant_bag_,definition);}
@@ -59,7 +66,8 @@ public:
     uint32_t craft(uint32_t wood,uint32_t stone,std::string_view product);
     PlayerInventoryView view(uint64_t actor,uint64_t gold) const;
     void capture(PlayerData& player) const;
-    bool restore_bags(uint64_t actor,const PlayerData& player,uint32_t& equipped_count);
+    bool restore_bags(uint64_t actor,const PlayerData& player,uint32_t& equipped_count,
+        std::unordered_map<uint64_t,uint64_t>* restored_ids=nullptr);
     bool restore_merchant_stock(const PlanetProgress& world);
     // 对外只开放原子交易操作，不暴露 InventoryManager 或容器 ID。
     uint32_t trade(gamekit::economy::EconomyManager& economy,uint64_t& request,
@@ -76,7 +84,8 @@ private:
     uint64_t revision_=1;
     std::vector<uint64_t> bags_;
     std::vector<std::string> bag_names_;
-    std::array<gamekit::equipment::Slot,NAUTILUS_GEAR_COUNT> gear_slots_{};
+    GearCatalog catalog_;
+    std::vector<gamekit::equipment::Slot> gear_slots_;
     // 0 为空槽，其他为定义编号 + 1；成功的装备事务才更新映射。
     std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn_{};
 };

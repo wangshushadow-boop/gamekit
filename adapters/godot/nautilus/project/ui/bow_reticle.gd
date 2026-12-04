@@ -23,12 +23,12 @@ func _ready()->void:
 
 func update_aim(aiming:bool,attack:Dictionary)->void:
 	visible=aiming
-	var fraction:=float(attack.attack_charge_phase) if aiming and attack.gear==5 else 0.0
+	var fraction:=float(attack.attack_charge_phase) if aiming and bool(attack.get("projectile",false)) else 0.0
 	if fraction>=1 and charge<1:
 		string_sound.pitch_scale=1.4
 		string_sound.volume_db=-15
 		string_sound.play()
-	if attack.gear==5 and attack.stage in [2,3,4] and attack.serial!=last_shot:
+	if bool(attack.get("projectile",false)) and attack.stage in [2,3,4] and attack.serial!=last_shot:
 		last_shot=attack.serial
 		string_sound.pitch_scale=.82
 		string_sound.volume_db=-8
