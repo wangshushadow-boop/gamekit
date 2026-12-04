@@ -42,10 +42,26 @@ jobs:
         run: |
           cmake -S . -B build/godot -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GODOT=ON -DGAMEKIT_GODOT_CPP_DIR="$RUNNER_TEMP/godot-cpp"
           cmake --build build/godot --target nautilus_godot -j2
-      - name: CI provision Godot runtime and art
+      - name: CI provision Godot runtime
         run: |
           curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+      - name: Godot homestead integration without scene assets
+        run: |
+          project="$RUNNER_TEMP/nautilus-homestead"
+          godot="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
+          mkdir -p "$project/bin" "$project/ui"
+          printf '%s\n' 'config_version=5' '[rendering]' 'renderer/rendering_method="gl_compatibility"' > "$project/project.godot"
+          cp adapters/godot/nautilus/project/{nautilus.gdextension,homestead_smoke.gd} "$project/"
+          cp adapters/godot/nautilus/project/ui/homestead.gd "$project/ui/"
+          cp build/godot/adapters/godot/nautilus/libnautilus_godot.so build/godot/games/nautilus/libnautilus_api.so "$project/bin/"
+          cp -R build/godot/games/nautilus/data "$project/data"
+          "$godot" --headless --path "$project" --editor --import
+          "$godot" --headless --path "$project" --script res://homestead_smoke.gd --quit-after 600 2>&1 | tee "$RUNNER_TEMP/nautilus-homestead.log"
+          grep -F 'Nautilus Godot homestead smoke OK' "$RUNNER_TEMP/nautilus-homestead.log"
+          if grep -E 'SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/nautilus-homestead.log"; then exit 1; fi
+      - name: CI provision scene art
+        run: |
           npm install --prefix build/deps/godot-art --no-save --no-package-lock @gltf-transform/core@4.2.1 @gltf-transform/extensions@4.2.1 meshoptimizer@0.23.0 draco3dgltf@1.5.7
           python3 scripts/prepare_assets.py --scene-assets --print-commands > "$RUNNER_TEMP/godot-models.sh"
           # 输出实际失败的资源命令；禁止跳过缺失资源或伪造占位文件。
