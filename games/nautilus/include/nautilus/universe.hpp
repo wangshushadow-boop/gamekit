@@ -22,6 +22,7 @@ class Universe {
 public:
     Universe(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit=false);
     void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
+    bool at_home()const noexcept{return current_id_==home_id_;}
     const auto& data_root()const noexcept{return root_;}
     Game& game() noexcept{return *active_;}
     const Game& game()const noexcept{return *active_;}

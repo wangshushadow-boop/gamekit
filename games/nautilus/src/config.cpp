@@ -14,8 +14,8 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     const std::unordered_set<std::string> keys{"schema_version","radius","sprint_speed","crouch_speed","jump_speed","gravity",
         "charge_height","turn_speed","reach","regrow","rest","melee_assist_range_m","windup","charge_speed",
         "beast_alert_range_m","beast_charge_start_m","beast_leash_m","beast_chase_speed_mps","weapon_switch_s",
-        "bag_slots","bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s","bench_wood","cabin_wood","cabin_stone",
-        "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","bench_radius_m","cabin_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
+        "bag_slots","bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s",
+        "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
         "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","bag_count","dodge_duration_s","dodge_distance_m","dodge_curve",
         "hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale","dodge_stamina","dodge_invulnerable_s","sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stun_s","perfect_counter_window_s","human_poise","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s","starter_main_hand","attack_dodge_cancel_phase","step_dodge_duration_s","step_dodge_distance_m","step_dodge_stamina","step_dodge_invulnerable_s","jump_hold_max_s","jump_min_speed","attack_hold_threshold_s","attack_charge_max_s","attack_prepare_min_s","attack_approach_max_s","attack_assist_angle_deg","attack_charge_damage_max"};
     std::unordered_set<std::string> seen;
@@ -35,8 +35,8 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
         number("rest"),number("melee_assist_range_m"),number("windup"),number("charge_speed"),
         number("beast_alert_range_m"),number("beast_charge_start_m"),number("beast_leash_m"),number("beast_chase_speed_mps"),number("weapon_switch_s"),
         integer("bag_slots"),integer("bag_weight_g"),integer("player_gold"),integer("merchant_gold"),
-        integer("merchant_berries"),integer("merchant_seeds"),integer("merchant_slots"),integer("merchant_weight_g"),number("shop_reach"),number("resource_regrow_s"),integer("bench_wood"),integer("cabin_wood"),integer("cabin_stone"),
-        number("player_radius_m"),number("tree_radius_m"),number("rock_radius_m"),number("house_radius_m"),number("bench_radius_m"),number("cabin_radius_m"),number("table_radius_m"),number("chair_radius_m"),number("ship_radius_m"),
+        integer("merchant_berries"),integer("merchant_seeds"),integer("merchant_slots"),integer("merchant_weight_g"),number("shop_reach"),number("resource_regrow_s"),
+        number("player_radius_m"),number("tree_radius_m"),number("rock_radius_m"),number("house_radius_m"),number("table_radius_m"),number("chair_radius_m"),number("ship_radius_m"),
         integer("starter_berries"),integer("starter_seeds"),integer("starter_wood"),integer("starter_stone"),integer("starter_benches"),integer("starter_cabins"),integer("starter_steel_tool"),integer("wild_rabbits"),integer("wild_beasts"),integer("starter_gear"),integer("bag_count"),number("dodge_duration_s"),number("dodge_distance_m")};
     if(c.weapon_switch_s<.04||c.weapon_switch_s>3)throw std::runtime_error("换装动作时长无效");
     if(c.beast_chase_speed_mps<=0||c.beast_charge_start_m<=0||c.charge_speed<=0||
@@ -97,15 +97,15 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     if(!c.bag_count||c.bag_count>INT32_MAX||uint64_t(c.wild_rabbits)+c.wild_beasts>UINT32_MAX-4)
         throw std::runtime_error("角色数量或背包数量无法用接口字段表示");
     if(c.schema_version!=1||c.radius<=0||c.gravity<=0||c.regrow<=0||c.rest<=0||c.melee_assist_range_m<=0||
-        c.windup<=0||!c.bag_slots||!c.bag_weight_g||!c.merchant_slots||!c.merchant_weight_g||c.shop_reach<=0||c.resource_regrow_s<=0||!c.bench_wood||!c.cabin_wood||!c.cabin_stone)
+        c.windup<=0||!c.bag_slots||!c.bag_weight_g||!c.merchant_slots||!c.merchant_weight_g||c.shop_reach<=0||c.resource_regrow_s<=0)
         throw std::runtime_error("世界配置非法");
-    for(double r:{c.player_radius_m,c.tree_radius_m,c.rock_radius_m,c.house_radius_m,c.bench_radius_m,c.cabin_radius_m,c.table_radius_m,c.chair_radius_m,c.ship_radius_m})
+    for(double r:{c.player_radius_m,c.tree_radius_m,c.rock_radius_m,c.house_radius_m,c.table_radius_m,c.chair_radius_m,c.ship_radius_m})
         if(r<=0)throw std::runtime_error("障碍物碰撞半径非法");
     return c;
 }
 
 // 玩家资产由宇宙拥有。这里只取首次生成星球时使用的世界字段。
-static constexpr const char* planet_keys[]={"radius","wild_rabbits","wild_beasts","merchant_gold","merchant_slots","merchant_weight_g","merchant_berries","merchant_seeds","tree_radius_m","rock_radius_m","house_radius_m","bench_radius_m","cabin_radius_m","table_radius_m","chair_radius_m","ship_radius_m"};
+static constexpr const char* planet_keys[]={"radius","wild_rabbits","wild_beasts","merchant_gold","merchant_slots","merchant_weight_g","merchant_berries","merchant_seeds","tree_radius_m","rock_radius_m","house_radius_m","table_radius_m","chair_radius_m","ship_radius_m"};
 std::string planet_world_settings(const std::filesystem::path& path){
     const auto world=YAML::LoadFile(path.string());YAML::Node selected;
     for(auto key:planet_keys)selected[key]=world[key];
@@ -120,7 +120,9 @@ Config load_config(const std::filesystem::path& path,const std::string& generati
         if(docs.size()!=1||!stored.IsMap()||stored.size()!=std::size(planet_keys))throw std::runtime_error("星球创建配置非法");
         for(auto key:planet_keys){if(!stored[key])throw std::runtime_error("缺少星球创建参数");docs[0][key]=stored[key];}
     }
-    return parse_world(docs);
+    auto config = parse_world(docs);
+    config.home = load_home_catalog(path.parent_path()/"templates/home/catalog.yaml");
+    return config;
 }
 
 static gamekit::action::Tags parse_state_tags(const YAML::Node& list){
@@ -313,8 +315,7 @@ void Game::apply_tuning(uint32_t domain,const char* yaml,bool validate_only){
     next.tree_radius_m=config_.tree_radius_m;
     next.rock_radius_m=config_.rock_radius_m;
     next.house_radius_m=config_.house_radius_m;
-    next.bench_radius_m=config_.bench_radius_m;
-    next.cabin_radius_m=config_.cabin_radius_m;
+    next.home=config_.home;
     next.table_radius_m=config_.table_radius_m;
     next.chair_radius_m=config_.chair_radius_m;
     next.ship_radius_m=config_.ship_radius_m;

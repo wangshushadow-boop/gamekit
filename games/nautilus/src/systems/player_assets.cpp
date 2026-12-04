@@ -37,8 +37,8 @@ void PlayerAssetsSystem::grant_starter_items(){
     // 物资走现有背包接口，容量和重量约束仍然生效；失败时新宇宙构造失败。
     for(const auto& [name,count]:{std::pair{"nautilus_berry",config_.starter_berries},
         std::pair{"nautilus_seed",config_.starter_seeds},std::pair{"nautilus_wood",config_.starter_wood},
-        std::pair{"nautilus_stone",config_.starter_stone},std::pair{"nautilus_bench",config_.starter_benches},
-        std::pair{"nautilus_cabin",config_.starter_cabins}})
+        std::pair{"nautilus_stone",config_.starter_stone},std::pair{config_.home.building(NAUTILUS_BENCH)->kit_item.c_str(),config_.starter_benches},
+        std::pair{config_.home.building(NAUTILUS_CABIN)->kit_item.c_str(),config_.starter_cabins}})
         if(count)require(add_player(name,count)==inv::InventoryError::none,"starter inventory capacity");
     if(config_.starter_steel_tool)
         require(add_player("nautilus_steel_tool",config_.starter_steel_tool)==inv::InventoryError::none,"starter tool capacity");
@@ -66,8 +66,9 @@ uint32_t PlayerAssetsSystem::player_item_count(std::string_view definition) cons
 inv::InventoryError PlayerAssetsSystem::add_player(std::string_view item,uint32_t quantity){return inventory_system_.add_player(item,quantity);}
 uint32_t PlayerAssetsSystem::berries() const{return player_item_count("nautilus_berry");}
 bool PlayerAssetsSystem::add_berry(uint32_t quantity){return add_player("nautilus_berry",quantity)==inv::InventoryError::none;}
-bool PlayerAssetsSystem::take_item(std::string_view definition){
-    if(!inventory_system_.take_item(definition))return false;
+bool PlayerAssetsSystem::take_item(std::string_view definition,uint32_t quantity){
+    if(!inventory_system_.take_item(definition,quantity))return false;
+    if(inventory_system_.gear_index(definition)<0)return true; // 原料和消耗品不会被绑定到武器格
     // 消费可能删除一个具体实例；只清理不再拥有的实例，不影响同定义其他武器。
     for(auto& item:quickslots_)if(item&&!inventory_system_.player_item_gear(item))item=0;
     if(player_actor().pending_item&&!inventory_system_.player_item_gear(player_actor().pending_item))player_actor().pending_item=0;

@@ -38,6 +38,11 @@ set(NAUTILUS_SOURCES
     src/config.cpp
     src/simulation_clock.cpp
     src/save.cpp
+    src/systems/construction_system.cpp
+    src/systems/facility_system.cpp
+    src/systems/warehouse.cpp
+    src/systems/home_catalog.cpp
+    src/home_view.cpp
     src/home.cpp
     src/planet.cpp
     src/ecology.cpp

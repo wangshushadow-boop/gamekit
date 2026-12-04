@@ -1,0 +1,238 @@
+#include "nautilus/nautilus_api.h"
+#include <yaml-cpp/yaml.h>
+#include <set>
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <numbers>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#define CHECK(expr) do { if (!(expr)) { std::cerr << __LINE__ << ": " << #expr << '\n'; std::exit(1); } } while (false)
+
+namespace {
+constexpr uint64_t home_planet = 22;
+
+YAML::Node saved(nautilus_context* ctx) {
+    uint32_t size = 0;
+    CHECK(nautilus_save_universe(ctx, nullptr, 0, &size) == NAUTILUS_OK);
+    std::string bytes(size, '\0');
+    CHECK(nautilus_save_universe(ctx, bytes.data(), size, &size) == NAUTILUS_OK);
+    return YAML::Load(bytes);
+}
+
+nautilus_error restore(nautilus_context* ctx, const YAML::Node& data) {
+    const auto bytes = YAML::Dump(data);
+    return nautilus_restore_universe(ctx, bytes.data(), static_cast<uint32_t>(bytes.size()));
+}
+
+YAML::Node home_progress(const YAML::Node& data) {
+    for (const auto& row : data["planets"])
+        if (row["planet_id"].as<uint64_t>() == home_planet) return row["progress"];
+    std::abort();
+}
+
+YAML::Node facility_record(const YAML::Node& data, uint64_t building_id) {
+    for (const auto& row : home_progress(data)["facilities"])
+        if (row["building_id"].as<uint64_t>() == building_id) return row;
+    std::abort();
+}
+
+nautilus_facility_state state(nautilus_context* ctx, uint64_t id) {
+    nautilus_facility_state out{};
+    CHECK(nautilus_get_facility(ctx, id, &out) == NAUTILUS_OK);
+    CHECK(out.building_id == id);
+    return out;
+}
+
+std::vector<nautilus_player_item> bag(nautilus_context* ctx) {
+    nautilus_player_inventory_state out{};
+    CHECK(nautilus_get_player_inventory(ctx, &out, nullptr, 0) == NAUTILUS_OK);
+    std::vector<nautilus_player_item> rows(out.item_count);
+    CHECK(nautilus_get_player_inventory(ctx, &out, rows.data(), out.item_count) == NAUTILUS_OK);
+    return rows;
+}
+
+std::vector<nautilus_player_item> stock(nautilus_context* ctx, uint64_t id) {
+    uint32_t count = 0;
+    CHECK(nautilus_get_warehouse_items(ctx, id, nullptr, 0, &count) == NAUTILUS_OK);
+    std::vector<nautilus_player_item> rows(count);
+    CHECK(nautilus_get_warehouse_items(ctx, id, rows.data(), count, &count) == NAUTILUS_OK);
+    return rows;
+}
+
+nautilus_player_item stack(nautilus_context* ctx, std::string_view definition) {
+    for (const auto& item : bag(ctx))
+        if (item.slot == NAUTILUS_BAG_ITEM && item.definition_id == definition) return item;
+    return {};
+}
+
+uint64_t build(nautilus_context* ctx, uint32_t kind) {
+    nautilus_build_option before{}, after{};
+    CHECK(nautilus_get_build_option(ctx, kind, &before) == NAUTILUS_OK);
+    CHECK(nautilus_craft_building(ctx, kind) == NAUTILUS_OK);
+    CHECK(nautilus_get_build_option(ctx, kind, &after) == NAUTILUS_OK && after.owned == before.owned + 1);
+    // 沿球面转身寻找合法位置。实际放置、碰撞和朝向均从公开客户端接口读取。
+    constexpr double rotation = std::numbers::pi / 3;
+    for (unsigned i = 0; i < 72; ++i) {
+        const double angle = i * std::numbers::pi / 36;
+        const nautilus_vec3 direction{std::sin(angle), 0, std::cos(angle)};
+        uint32_t steps = 0, allowed = 0;
+        CHECK(nautilus_submit_motion(ctx, {}, direction, 0, 0, 0) == NAUTILUS_OK);
+        CHECK(nautilus_update(ctx, 20, &steps) == NAUTILUS_OK && steps == 1);
+        nautilus_building preview{};
+        CHECK(nautilus_preview_building(ctx, kind, rotation, &preview, &allowed) == NAUTILUS_OK);
+        if (!allowed) continue;
+        CHECK(nautilus_place_building(ctx, kind, rotation) == NAUTILUS_OK);
+        nautilus_home_state home{};
+        CHECK(nautilus_get_home(ctx, &home) == NAUTILUS_OK && home.building_count == 1);
+        nautilus_building building{};
+        CHECK(nautilus_get_buildings(ctx, &building, 1) == NAUTILUS_OK && building.kind == kind);
+        CHECK(building.p.x == preview.p.x && building.p.y == preview.p.y && building.p.z == preview.p.z);
+        CHECK(building.f.x == preview.f.x && building.f.y == preview.f.y && building.f.z == preview.f.z);
+        return building.id;
+    }
+    std::cerr << "找不到设施放置位置 " << kind << '\n';
+    std::abort();
+}
+
+uint64_t public_planet(nautilus_context* ctx) {
+    nautilus_universe_state universe{};
+    CHECK(nautilus_get_universe(ctx, &universe) == NAUTILUS_OK);
+    std::vector<nautilus_planet_record> planets(universe.planet_count);
+    CHECK(nautilus_get_planets(ctx, planets.data(), universe.planet_count) == NAUTILUS_OK);
+    for (const auto& row : planets) if (row.status == NAUTILUS_PUBLIC) return row.planet_id;
+    std::abort();
+}
+
+void warehouse(nautilus_context* ctx) {
+    const auto id = build(ctx, NAUTILUS_WAREHOUSE);
+    const auto berries = stack(ctx, "nautilus_berry");
+    CHECK(berries.quantity >= 3 && state(ctx, id).capacity > 0);
+    CHECK(nautilus_facility_action(ctx, id, NAUTILUS_DEPOSIT, berries.id, 3) == NAUTILUS_OK);
+    CHECK(stack(ctx, "nautilus_berry").quantity == berries.quantity - 3);
+    CHECK(stock(ctx, id).size() == 1 && stock(ctx, id)[0].quantity == 3);
+    CHECK(nautilus_remove_building(ctx, id) != NAUTILUS_OK);
+    auto full = saved(ctx);
+    const auto record = facility_record(full, id);
+    // 装满每个格子，改用另一种物品转入；失败后玩家与仓库均应保持原有数量。
+    auto items = record["items"];
+    const auto capacity = state(ctx, id).capacity;
+    for (uint32_t cell = 1; cell < capacity; ++cell) {
+        auto item = YAML::Clone(items[0]);
+        item["slot_index"] = cell;
+        item["quantity"] = 1;
+        items.push_back(item);
+    }
+    const auto original = saved(ctx);
+    CHECK(restore(ctx, full) == NAUTILUS_OK);
+    const auto wood = stack(ctx, "nautilus_wood");
+    CHECK(nautilus_facility_action(ctx, id, NAUTILUS_DEPOSIT, wood.id, 1) == NAUTILUS_NO_SPACE);
+    CHECK(stack(ctx, "nautilus_wood").quantity == wood.quantity && stock(ctx, id).size() == capacity);
+    CHECK(restore(ctx, original) == NAUTILUS_OK);
+
+    const auto away = public_planet(ctx);
+    CHECK(nautilus_travel(ctx, away, NAUTILUS_VISIT) == NAUTILUS_OK);
+    nautilus_home_state other{};
+    CHECK(nautilus_get_home(ctx, &other) == NAUTILUS_OK && other.building_count == 0);
+    CHECK(nautilus_place_building(ctx, NAUTILUS_WAREHOUSE, 0) == NAUTILUS_DENIED);
+    CHECK(nautilus_facility_action(ctx, id, NAUTILUS_WITHDRAW, 1, 1) == NAUTILUS_DENIED);
+    // 即使坏记录属于休眠星球，整份读档也必须失败且保留当前会话。
+    auto broken = saved(ctx);
+    facility_record(broken, id)["items"][0]["definition_id"] = "unknown_item";
+    CHECK(restore(ctx, broken) == NAUTILUS_INVALID_SAVE);
+    nautilus_universe_state active{};
+    CHECK(nautilus_get_universe(ctx, &active) == NAUTILUS_OK && active.current_planet_id == away);
+    CHECK(nautilus_travel(ctx, home_planet, NAUTILUS_VISIT) == NAUTILUS_OK);
+    const auto restored = stock(ctx, id);
+    CHECK(restored.size() == 1 && restored[0].quantity == 3);
+    CHECK(nautilus_facility_action(ctx, id, NAUTILUS_WITHDRAW, restored[0].id, 3) == NAUTILUS_OK);
+    CHECK(stack(ctx, "nautilus_berry").quantity == berries.quantity && stock(ctx, id).empty());
+    CHECK(nautilus_remove_building(ctx, id) == NAUTILUS_OK);
+}
+
+// 模拟关掉客户端后经过足够长时间，避免真实等待作物或丹炉计时。
+void finish_offline(nautilus_context* ctx, uint64_t id) {
+    auto data = saved(ctx);
+    auto task = facility_record(data, id);
+    CHECK(task["ready_at_ms"].as<uint64_t>() > 1);
+    task["ready_at_ms"] = 1;
+    CHECK(restore(ctx, data) == NAUTILUS_OK);
+    CHECK(state(ctx, id).phase == 2 && state(ctx, id).remaining_ms == 0);
+}
+
+// 用真实背包的格数构造满包存档；物资留在丹炉中，腾出空间后仍然可领。
+void check_full_bag_claim(nautilus_context* ctx, uint64_t furnace) {
+    const auto ready = saved(ctx);
+    auto full = YAML::Clone(ready);
+    auto stacks = full["player"]["stacks"];
+    std::set<std::pair<uint32_t,uint32_t>> occupied;
+    for (const auto& row : stacks)
+        occupied.emplace(row["bag_index"].as<uint32_t>(), row["slot_index"].as<uint32_t>());
+    nautilus_player_inventory_state inventory{};
+    CHECK(nautilus_get_player_inventory(ctx, &inventory, nullptr, 0) == NAUTILUS_OK);
+    uint64_t fixture_id = 1000000;
+    for (uint32_t bag_index = 0; bag_index < inventory.bag_count; ++bag_index) {
+        for (uint32_t cell = 0; cell < inventory.bag_slots; ++cell) {
+            if (occupied.contains({bag_index,cell})) continue;
+            YAML::Node row;
+            row["bag_index"] = bag_index;
+            row["slot_index"] = cell;
+            row["item_id"] = ++fixture_id;
+            row["definition_id"] = "nautilus_berry";
+            row["quantity"] = 1;
+            stacks.push_back(row);
+        }
+    }
+    CHECK(restore(ctx, full) == NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, 0, 0) == NAUTILUS_NO_SPACE);
+    CHECK(state(ctx, furnace).phase == 2 && !stack(ctx, "nautilus_healing_pill").id);
+    CHECK(restore(ctx, ready) == NAUTILUS_OK);
+}
+
+void production(nautilus_context* ctx) {
+    const auto plot = build(ctx, NAUTILUS_FARMLAND);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_SOW, 0, 0) == NAUTILUS_OK);
+    CHECK(state(ctx, plot).phase == 1 && state(ctx, plot).remaining_ms > 0);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_SOW, 0, 0) != NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, 0, 0) == NAUTILUS_NOT_READY);
+    CHECK(nautilus_remove_building(ctx, plot) != NAUTILUS_OK);
+    finish_offline(ctx, plot);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, 0, 0) == NAUTILUS_OK);
+    CHECK(state(ctx, plot).phase == 0);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, 0, 0) != NAUTILUS_OK);
+    CHECK(nautilus_remove_building(ctx, plot) == NAUTILUS_OK);
+
+    const auto furnace = build(ctx, NAUTILUS_FURNACE);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_BREW, 0, 0) == NAUTILUS_OK);
+    CHECK(state(ctx, furnace).phase == 1);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, 0, 0) == NAUTILUS_NOT_READY);
+    finish_offline(ctx, furnace);
+    check_full_bag_claim(ctx, furnace);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, 0, 0) == NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, 0, 0) != NAUTILUS_OK);
+    nautilus_player_attributes a{};
+    CHECK(nautilus_get_player_attributes(ctx, &a) == NAUTILUS_OK);
+    auto player_state = saved(ctx);
+    player_state["player"]["hp"] = a.max_health;
+    CHECK(restore(ctx, player_state) == NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, 0, NAUTILUS_USE_PILL, 0, 0) == NAUTILUS_FULL_HEALTH);
+    CHECK(stack(ctx, "nautilus_healing_pill").quantity == 1);
+    player_state["player"]["hp"] = 1;
+    CHECK(restore(ctx, player_state) == NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, 0, NAUTILUS_USE_PILL, 0, 0) == NAUTILUS_OK);
+    CHECK(nautilus_get_player_attributes(ctx, &a) == NAUTILUS_OK && a.health > 1 && a.health <= a.max_health);
+    CHECK(nautilus_facility_action(ctx, 0, NAUTILUS_USE_PILL, 0, 0) != NAUTILUS_OK);
+}
+}
+
+int main(int argc, char** argv) {
+    CHECK(argc == 2);
+    nautilus_context* raw = nullptr;
+    CHECK(nautilus_create_universe(argv[1], 42, 11, home_planet, NAUTILUS_FOREST, 1, &raw) == NAUTILUS_OK);
+    std::unique_ptr<nautilus_context, decltype(&nautilus_destroy)> ctx(raw, nautilus_destroy);
+    warehouse(ctx.get());
+    production(ctx.get());
+}

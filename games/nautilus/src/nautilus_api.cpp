@@ -24,6 +24,8 @@ static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && o
 static_assert(sizeof(nautilus_snapshot)==128 && offsetof(nautilus_snapshot,dodge_phase)==120);
 static_assert(sizeof(nautilus_shop_state)==80);
 static_assert(sizeof(nautilus_resource)==40 && sizeof(nautilus_building)==64 && sizeof(nautilus_home_state)==56);
+static_assert(sizeof(nautilus_build_option)==80 && sizeof(nautilus_facility_state)==32);
+static_assert(sizeof(nautilus_home_process)==152 && offsetof(nautilus_home_process,input_name)==24);
 static_assert(sizeof(nautilus_planet_state)==32 && sizeof(nautilus_terrain_sample)==8);
 static_assert(sizeof(nautilus_planet_record)==56 && sizeof(nautilus_universe_state)==40 && sizeof(nautilus_weather_state)==48);
 static_assert(sizeof(nautilus_bush)==32 && sizeof(nautilus_event)==16);
@@ -32,6 +34,20 @@ static_assert(sizeof(nautilus_player_inventory_state)==40 && offsetof(nautilus_p
 static_assert(sizeof(nautilus_player_item)==192 && offsetof(nautilus_player_item,definition_id)==16 && offsetof(nautilus_player_item,category)==144 && offsetof(nautilus_player_item,target_slot)==176);
 namespace {
 template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return NAUTILUS_INTERNAL_ERROR;}}
+// 旧输入命令显示游戏消息，直接交互接口返回可由两端一致处理的错误码。
+nautilus_error construction_result(uint32_t message){
+    switch(message){
+        case NAUTILUS_CRAFTED: case NAUTILUS_PLACED: case NAUTILUS_REMOVED:return NAUTILUS_OK;
+        case NAUTILUS_BAG_FULL: case NAUTILUS_BUILDING_LIMIT:return NAUTILUS_NO_SPACE;
+        case NAUTILUS_SHOP_FAR: case NAUTILUS_NO_BUILDING:return NAUTILUS_OUT_OF_REACH;
+        case NAUTILUS_NEED_MATERIALS:return NAUTILUS_NO_MATERIALS;
+        case NAUTILUS_PLACE_BLOCKED:return NAUTILUS_INVALID_PLACEMENT;
+        case NAUTILUS_FACILITY_OCCUPIED:return NAUTILUS_FACILITY_BUSY;
+        default:return NAUTILUS_DENIED;
+    }
+}
+bool valid_building_kind(uint32_t kind){return kind>=NAUTILUS_BENCH&&kind<=NAUTILUS_FURNACE;}
+
 }
 static_assert(sizeof(nautilus_scenery)==40 && offsetof(nautilus_scenery,radius_m)==24);
 static_assert(sizeof(nautilus_gear_info)==352 && offsetof(nautilus_gear_info,definition_id)==20 && offsetof(nautilus_gear_info,blade)==276);
@@ -243,6 +259,61 @@ nautilus_error nautilus_get_buildings(const nautilus_context* c,nautilus_buildin
     if(!c||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{const auto rows=c->active()->buildings();if(rows.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
         if(!rows.empty())std::copy(rows.begin(),rows.end(),out);return NAUTILUS_OK;});
+}
+nautilus_error nautilus_get_build_option(const nautilus_context* c,uint32_t kind,nautilus_build_option* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->active()->build_option(kind,*out)?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;});
+}
+nautilus_error nautilus_get_home_process(const nautilus_context* c,uint32_t kind,nautilus_home_process* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->active()->home_process(kind,*out)?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;});
+}
+nautilus_error nautilus_preview_building(const nautilus_context* c,uint32_t kind,double angle,nautilus_building* out,uint32_t* allowed){
+    if(!c||!out||!allowed||!valid_building_kind(kind)||!std::isfinite(angle))return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{
+        *allowed=c->active()->preview_building(kind,angle,*out)&&c->universe->at_home();
+        return NAUTILUS_OK;
+    });
+}
+nautilus_error nautilus_craft_building(nautilus_context* c,uint32_t kind){
+    if(!c||!valid_building_kind(kind))return NAUTILUS_INVALID_ARGUMENT;
+    if(!c->universe->at_home())return NAUTILUS_DENIED;
+    return guard([&]{return construction_result(c->active()->craft_building(kind));});
+}
+nautilus_error nautilus_place_building(nautilus_context* c,uint32_t kind,double angle){
+    if(!c||!valid_building_kind(kind)||!std::isfinite(angle))return NAUTILUS_INVALID_ARGUMENT;
+    if(!c->universe->at_home())return NAUTILUS_DENIED;
+    return guard([&]{return construction_result(c->active()->place_building(kind,angle));});
+}
+nautilus_error nautilus_remove_building(nautilus_context* c,uint64_t id){
+    if(!c||!id)return NAUTILUS_INVALID_ARGUMENT;
+    if(!c->universe->at_home())return NAUTILUS_DENIED;
+    return guard([&]{return construction_result(c->active()->remove_building(id));});
+}
+nautilus_error nautilus_get_facility(const nautilus_context* c,uint64_t id,nautilus_facility_state* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    if(!c->universe->at_home())return NAUTILUS_DENIED;
+    return guard([&]{return c->active()->facility_state(id,*out);});
+}
+nautilus_error nautilus_get_warehouse_items(const nautilus_context* c,uint64_t id,nautilus_player_item* out,uint32_t capacity,uint32_t* written){
+    if(!c||!id||!written||(!out&&capacity))return NAUTILUS_INVALID_ARGUMENT;
+    *written=0;
+    if(!c->universe->at_home())return NAUTILUS_DENIED;
+    return guard([&]() -> nautilus_error {
+        std::vector<nautilus_player_item> rows;
+        const auto error=c->active()->warehouse_items(id,rows);
+        if(error!=NAUTILUS_OK)return error;
+        *written=static_cast<uint32_t>(rows.size());
+        if(!out)return NAUTILUS_OK;
+        if(capacity<rows.size())return NAUTILUS_BUFFER_TOO_SMALL;
+        std::copy(rows.begin(),rows.end(),out);
+        return NAUTILUS_OK;
+    });
+}
+nautilus_error nautilus_facility_action(nautilus_context* c,uint64_t id,uint32_t op,uint64_t item,uint32_t count){
+    if(!c||op<NAUTILUS_DEPOSIT||op>NAUTILUS_USE_PILL)return NAUTILUS_INVALID_ARGUMENT;
+    if(op!=NAUTILUS_USE_PILL&&!c->universe->at_home())return NAUTILUS_DENIED;
+    return guard([&]{return c->active()->facility_action(id,op,item,count);});
 }
 nautilus_error nautilus_get_planet(const nautilus_context* c,nautilus_planet_state* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;

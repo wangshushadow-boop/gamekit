@@ -87,6 +87,57 @@ PlanetGeneration decode_generation(const Node& n){
     keys(n,{"world","terrain","actors"});
     return {n["world"].as<std::string>(),n["terrain"].as<std::string>(),n["actors"].as<std::string>()};
 }
+Node encode_facility(const SavedFacility& facility){
+    Node row;
+    row["building_id"]=facility.building_id;
+    if(facility.task_id.empty()){
+        auto items=sequence();
+        for(const auto& stack:facility.items){
+            Node item;
+            item["definition_id"]=stack.definition_id;
+            item["quantity"]=stack.quantity;
+            item["slot_index"]=stack.slot_index;
+            items.push_back(item);
+        }
+        row["items"]=items;
+    }else{
+        row["task_id"]=facility.task_id;
+        row["ready_at_ms"]=facility.ready_at_ms;
+    }
+    return row;
+}
+SavedFacility decode_facility(const Node& row,const std::vector<nautilus_building>& buildings){
+    SavedFacility facility;
+    facility.building_id=integer(row["building_id"]);
+    const auto found=std::find_if(buildings.begin(),buildings.end(),[&](const auto& b){
+        return b.id==facility.building_id;
+    });
+    require(found!=buildings.end());
+    if(found->kind==NAUTILUS_WAREHOUSE){
+        keys(row,{"building_id","items"});
+        const auto items=row["items"];
+        require(items.IsSequence()&&items.size()>0);
+        std::unordered_set<uint32_t> slots;
+        for(const auto& item:items){
+            keys(item,{"definition_id","quantity","slot_index"});
+            require(item["definition_id"].IsScalar());
+            StoredItem stack{item["definition_id"].Scalar(),
+                static_cast<uint32_t>(integer(item["quantity"],UINT32_MAX)),
+                static_cast<uint32_t>(integer(item["slot_index"],UINT32_MAX))};
+            require(!stack.definition_id.empty()&&stack.quantity&&slots.insert(stack.slot_index).second);
+            facility.items.push_back(std::move(stack));
+        }
+    }else{
+        require(found->kind==NAUTILUS_FARMLAND||found->kind==NAUTILUS_FURNACE);
+        keys(row,{"building_id","task_id","ready_at_ms"});
+        require(row["task_id"].IsScalar());
+        facility.task_id=row["task_id"].Scalar();
+        // Unix 毫秒，最高支持公元 9999 年，拒绝溢出或负数。
+        facility.ready_at_ms=integer(row["ready_at_ms"],253402300799999ULL);
+        require(!facility.task_id.empty()&&facility.ready_at_ms>0);
+    }
+    return facility;
+}
 Node encode_progress(const PlanetProgress& p){
     Node n;n["saved_tick"]=p.saved_tick;n["friendship"]=p.friendship;n["merchant_gold"]=p.merchant_gold;
     n["merchant_berries"]=p.merchant_berries;n["merchant_seeds"]=p.merchant_seeds;n["merchant_tool_stock"]=p.merchant_tool_stock;
@@ -94,10 +145,13 @@ Node encode_progress(const PlanetProgress& p){
     auto resources=sequence();for(auto ready:p.resource_ready)resources.push_back(ready);n["resource_ready"]=resources;
     auto bushes=sequence();for(const auto& b:p.bushes){Node row;row["p"]=vec(b.p);row["ready"]=b.ready;bushes.push_back(row);}n["bushes"]=bushes;
     auto buildings=sequence();for(const auto& b:p.buildings){Node row;row["id"]=b.id;row["kind"]=b.kind;row["p"]=vec(b.p);row["f"]=vec(b.f);buildings.push_back(row);}n["buildings"]=buildings;
+    auto facilities=sequence();
+    for(const auto& facility:p.facilities)facilities.push_back(encode_facility(facility));
+    n["facilities"]=facilities;
     return n;
 }
 PlanetProgress decode_progress(const Node& n,uint64_t tick){
-    keys(n,{"saved_tick","friendship","merchant_gold","merchant_berries","merchant_seeds","merchant_tool_stock","next_building_id","resource_ready","bushes","buildings"});
+    keys(n,{"saved_tick","friendship","merchant_gold","merchant_berries","merchant_seeds","merchant_tool_stock","next_building_id","resource_ready","bushes","buildings","facilities"});
     PlanetProgress p;
     p.saved_tick=integer(n["saved_tick"],tick);p.friendship=integer(n["friendship"],9007199254740991ULL);
     p.merchant_gold=integer(n["merchant_gold"],9007199254740991ULL);p.merchant_berries=static_cast<uint32_t>(integer(n["merchant_berries"],UINT32_MAX));
@@ -110,15 +164,23 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
     const auto buildings=n["buildings"];require(buildings.IsSequence()&&buildings.size()<=128);std::unordered_set<uint64_t> ids;
     for(const auto& row:buildings){
         keys(row,{"id","kind","p","f"});
-        const auto id=integer(row["id"],p.next_building_id-1);const auto kind=static_cast<uint32_t>(integer(row["kind"],2));
+        const auto id=integer(row["id"],p.next_building_id-1);const auto kind=static_cast<uint32_t>(integer(row["kind"],NAUTILUS_FURNACE));
         const auto pos=vector(row["p"]),forward=vector(row["f"]);
         require(id&&kind&&ids.insert(id).second&&valid_pose({pos,forward}));p.buildings.push_back({pos,forward,id,kind,0});
+    }
+    const auto facilities=n["facilities"];
+    require(facilities.IsSequence()&&facilities.size()<=buildings.size());
+    std::unordered_set<uint64_t> occupied;
+    for(const auto& row:facilities){
+        auto facility=decode_facility(row,p.buildings);
+        require(occupied.insert(facility.building_id).second);
+        p.facilities.push_back(std::move(facility));
     }
     return p;
 }
 }
 std::string Universe::save()const{
-    Node n;n["schema_version"]=4;n["generator_version"]=1;n["universe_seed"]=config_.seed;
+    Node n;n["schema_version"]=5;n["generator_version"]=1;n["universe_seed"]=config_.seed;
     n["initial_planet_id"]=initial_id_;n["initial_seed"]=initial_seed_;n["initial_style"]=initial_style_;n["tick"]=tick_;
     auto player=active_->capture_player();player.home_planet_id=home_id_;n["player"]=encode_player(player);
     auto rows=sequence();
@@ -152,7 +214,7 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
     require(!text.empty()&&text.size()<=8*1024*1024);
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
     keys(n,{"schema_version","generator_version","universe_seed","initial_planet_id","initial_seed","initial_style","tick","player","planets"},"generation");
-    require(integer(n["schema_version"])==4&&integer(n["generator_version"])==1);
+    require(integer(n["schema_version"])==5&&integer(n["generator_version"])==1);
     auto player=decode_player(n["player"]);
     auto next=std::make_unique<Universe>(root,static_cast<uint32_t>(integer(n["initial_seed"],UINT32_MAX)),player.player_id,
         integer(n["initial_planet_id"]),static_cast<uint32_t>(integer(n["initial_style"],NAUTILUS_SNOW)));

@@ -113,6 +113,19 @@ public:
     nautilus_shop_state shop()const{return player_assets_.shop(world_system_.near_shop());}
     nautilus_home_state home_state()const{return world_system_.home_state(player_id_,planet_id_,environment_system_.frame().state.day_fraction);}
     std::span<const nautilus_building> buildings() const noexcept{return world_system_.buildings();}
+    bool build_option(uint32_t kind,nautilus_build_option& out) const;
+    bool home_process(uint32_t kind,nautilus_home_process& out) const;
+    bool preview_building(uint32_t kind,double rotation,nautilus_building& out) const {
+        return world_system_.preview_building(kind,rotation,out);
+    }
+    uint32_t craft_building(uint32_t kind){return world_system_.craft(kind);}
+    uint32_t place_building(uint32_t kind,double rotation){return world_system_.place_building(kind,rotation);}
+    uint32_t remove_building(uint64_t id){return world_system_.remove_building(id);}
+    nautilus_error facility_action(uint64_t id,uint32_t op,uint64_t item,uint32_t count){
+        return world_system_.facility_action(id,op,item,count);
+    }
+    nautilus_error facility_state(uint64_t id,nautilus_facility_state& out)const{return world_system_.facility_state(id,out);}
+    nautilus_error warehouse_items(uint64_t id,std::vector<nautilus_player_item>& out)const{return world_system_.warehouse_items(id,out);}
     nautilus_planet_state planet_state()const{return world_system_.planet_state(environment_system_.frame().state.type);}
     std::span<const nautilus_terrain_sample> terrain() const{return planet_.samples();}
     std::span<const nautilus_scenery> scenery() const noexcept{return world_system_.scenery();}

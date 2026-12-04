@@ -64,10 +64,22 @@ void InventorySystem::apply_template(const std::filesystem::path& root,const std
     if(!validate_only)++revision_;
 }
 void InventorySystem::load_templates(const std::filesystem::path& root){
-    for(auto name:{"berry","seed","wood","stone","bench","cabin"}) {
-        auto d=value(inv::load_template(root/"templates/inventory"/(std::string(name)+".yaml")));
-        require(inventory_.register_template(std::move(d))==inv::InventoryError::none,"item template");
+    // 家园目录直接引用背包定义；作物、配方产物和套件均随配置加载。
+    std::unordered_set<std::string> loaded;
+    const auto load_item = [&](const std::string& id) {
+        if (!loaded.insert(id).second) return;
+        const auto path = root/"templates/inventory"/(id.substr(std::string_view("nautilus_").size())+".yaml");
+        auto item = value(inv::load_template(path));
+        require(item.id == id, "家园物品模板标识与文件名不一致");
+        require(inventory_.register_template(std::move(item)) == E::none, "家园物品注册失败");
+    };
+    for (const auto* id : {"nautilus_berry", "nautilus_seed", "nautilus_wood", "nautilus_stone"}) load_item(id);
+    for (const auto& building : config_.home.buildings) {
+        load_item(building.kit_item);
+        require(value(inventory_.get_definition(building.kit_item)).category == "building", "套件物品必须属于建筑类别");
     }
+    for (const auto* id : {&config_.home.crop.seed_item, &config_.home.crop.output_item,
+                           &config_.home.recipe.input_item, &config_.home.recipe.output_item}) load_item(*id);
     catalog_=GearCatalog::load(root);
     gear_slots_.clear();gear_slots_.reserve(catalog_.size());
     for(size_t i=0;i<catalog_.size();++i){
@@ -200,12 +212,27 @@ inv::InventoryError InventorySystem::add_player(std::string_view item,uint32_t q
     }
     return error;
 }
-bool InventorySystem::take_item(std::string_view definition){
-    for(auto bag:bags_)for(const auto& item:value(inventory_.get_snapshot(bag)).items)if(item.definition_id==definition){
-        require(inventory_.remove(bag,item.id,1)==inv::InventoryError::none,"consume item");
-        ++revision_;return true;
+bool InventorySystem::take_item(std::string_view definition,uint32_t quantity){
+    if(!quantity)return false;
+    struct Debit {uint64_t bag,item; uint32_t amount;};
+    std::vector<Debit> debits;
+    uint32_t remaining=quantity;
+    // 先准备完整扣料清单；跨背包材料不足时所有实例保持原样。
+    for(auto bag:bags_){
+        const auto snapshot=value(inventory_.get_snapshot(bag));
+        for(const auto& row:snapshot.items)if(row.definition_id==definition){
+            const auto amount=std::min(remaining,row.quantity);
+            debits.push_back({bag,row.id,amount});
+            remaining-=amount;
+            if(!remaining)break;
+        }
+        if(!remaining)break;
     }
-    return false;
+    if(remaining)return false;
+    for(const auto& debit:debits)
+        require(inventory_.remove(debit.bag,debit.item,debit.amount)==E::none,"consume inventory invariant");
+    ++revision_;
+    return true;
 }
 uint64_t InventorySystem::worn_item_for(ActorId actor,uint32_t slot)const noexcept{
     if(slot>=NAUTILUS_SLOT_COUNT)return 0;
@@ -375,30 +402,32 @@ uint32_t InventorySystem::craft(uint32_t wood,uint32_t stone,std::string_view pr
     }
     return NAUTILUS_CRAFTED;
 }
+nautilus_player_item InventorySystem::item_view(uint64_t id,std::string_view definition,uint32_t quantity,
+    int32_t slot,int32_t bag_index,uint32_t cell) const{
+    const auto d=checked(inventory_.get_definition(definition));
+    nautilus_player_item row{};
+    row.id=id;row.quantity=quantity;row.slot=slot;row.bag_index=bag_index;row.slot_index=cell;
+    const int gear=gear_index(definition);
+    row.target_slot=gear<0?-1:static_cast<int32_t>(gear_slots_[gear]);
+    copy_text(row.definition_id,d.id);copy_text(row.name,d.name);copy_text(row.category,d.category);
+    return row;
+}
 PlayerInventoryView InventorySystem::view(uint64_t actor,uint64_t gold) const{
     const auto equipment=checked(equipment_.get_loadout(actor));
     PlayerInventoryView view;
     auto& s=view.state;
     s.gold=gold;
     s.bag_slots=config_.bag_slots;s.bag_count=static_cast<uint32_t>(bags_.size());
-    auto append=[&](uint64_t id,std::string_view definition,uint32_t quantity,int32_t slot,int32_t bag_index,uint32_t cell){
-        const auto d=checked(inventory_.get_definition(definition));
-        nautilus_player_item row{};row.id=id;row.quantity=quantity;row.slot=slot;row.bag_index=bag_index;row.slot_index=cell;
-        const int gear=gear_index(definition);
-        row.target_slot=gear<0?-1:static_cast<int32_t>(gear_slots_[gear]);
-        copy_text(row.definition_id,d.id);copy_text(row.name,d.name);copy_text(row.category,d.category);
-        view.items.push_back(row);
-    };
     for(uint32_t i=0;i<bags_.size();++i){
         const auto bag=checked(inventory_.get_snapshot(bags_[i]));
         s.bag_weight_g+=bag.weight_g;s.bag_max_weight_g+=bag.max_weight_g;s.bag_used+=static_cast<uint32_t>(bag.items.size());
-        for(const auto& row:bag.items)append(row.id,row.definition_id,row.quantity,NAUTILUS_BAG_ITEM,static_cast<int32_t>(i),row.slot_index);
+        for(const auto& row:bag.items)view.items.push_back(item_view(row.id,row.definition_id,row.quantity,NAUTILUS_BAG_ITEM,static_cast<int32_t>(i),row.slot_index));
     }
     // 实例 ID 来自 EquipmentManager；定义编号由成功的装备事务更新。
     for(size_t i=0;i<equipment.items.size();++i){
         const auto id=equipment.items[i];if(!id)continue;
         if(!worn_[i]||worn_[i]>gear_count())throw std::runtime_error("装备定义不一致");
-        append(id,gear_name(worn_[i]-1),1,static_cast<int32_t>(i),-1,UINT32_MAX);
+        view.items.push_back(item_view(id,gear_name(worn_[i]-1),1,static_cast<int32_t>(i),-1,UINT32_MAX));
     }
     if(view.items.size()>std::numeric_limits<uint32_t>::max())throw std::runtime_error("物品快照过大");
     s.item_count=static_cast<uint32_t>(view.items.size());

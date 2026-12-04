@@ -13,7 +13,9 @@ extern "C" {
 typedef struct nautilus_context nautilus_context;
 typedef int32_t nautilus_error;
 enum { NAUTILUS_OK=0, NAUTILUS_INVALID_ARGUMENT=1, NAUTILUS_BUFFER_TOO_SMALL=2,
-       NAUTILUS_CONFIG_ERROR=3, NAUTILUS_INVALID_SAVE=4, NAUTILUS_QUEUE_FULL=5, NAUTILUS_INTERNAL_ERROR=6, NAUTILUS_DENIED=7, NAUTILUS_UNKNOWN_PLANET=8 };
+       NAUTILUS_CONFIG_ERROR=3, NAUTILUS_INVALID_SAVE=4, NAUTILUS_QUEUE_FULL=5, NAUTILUS_INTERNAL_ERROR=6, NAUTILUS_DENIED=7, NAUTILUS_UNKNOWN_PLANET=8,
+       NAUTILUS_OUT_OF_REACH=9, NAUTILUS_NO_MATERIALS=10, NAUTILUS_NO_SPACE=11, NAUTILUS_FACILITY_BUSY=12,
+       NAUTILUS_NOT_READY=13, NAUTILUS_FULL_HEALTH=14, NAUTILUS_INVALID_PLACEMENT=15 };
 enum { NAUTILUS_PLAYER=0, NAUTILUS_RABBIT=1, NAUTILUS_BEAST=2 };
 enum { NAUTILUS_IDLE=0, NAUTILUS_WINDUP=1, NAUTILUS_CHARGE=2, NAUTILUS_RECOVER=3, NAUTILUS_STUNNED=4, NAUTILUS_FLEE=5, NAUTILUS_REST=6, NAUTILUS_CHASE=7, NAUTILUS_RETURN=8 };
 enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3, NAUTILUS_DODGE=4, NAUTILUS_STEP_DODGE=5 };
@@ -30,7 +32,7 @@ enum { NAUTILUS_WELCOME=0, NAUTILUS_FED=1, NAUTILUS_NO_FRUIT=2, NAUTILUS_BAG_FUL
        NAUTILUS_RABBIT_FLEE=12, NAUTILUS_BEAST_WINDUP=13, NAUTILUS_SWING=14, NAUTILUS_MISS=15,
        NAUTILUS_GARDEN_FULL=16, NAUTILUS_SHOP_FAR=17, NAUTILUS_TRADE_DONE=18, NAUTILUS_TRADE_REJECTED=19, NAUTILUS_TOOL_OWNED=20, NAUTILUS_TOOL_EQUIPPED=21,
        NAUTILUS_RESOURCE_MISSING=22, NAUTILUS_GATHERED=23, NAUTILUS_CRAFTED=24, NAUTILUS_NEED_MATERIALS=25,
-       NAUTILUS_PLACE_BLOCKED=26, NAUTILUS_PLACED=27, NAUTILUS_REMOVED=28, NAUTILUS_NO_BUILDING=29, NAUTILUS_BUILDING_LIMIT=30, NAUTILUS_OWNERSHIP_REQUIRED=31 };
+       NAUTILUS_PLACE_BLOCKED=26, NAUTILUS_PLACED=27, NAUTILUS_REMOVED=28, NAUTILUS_NO_BUILDING=29, NAUTILUS_BUILDING_LIMIT=30, NAUTILUS_OWNERSHIP_REQUIRED=31, NAUTILUS_FACILITY_OCCUPIED=32 };
 typedef struct nautilus_vec3 { double x,y,z; } nautilus_vec3;
 typedef struct nautilus_actor {
     nautilus_vec3 p,f; /* 单位法向、切向朝向 */
@@ -50,9 +52,26 @@ typedef struct nautilus_shop_state {
     uint64_t gold,merchant_gold,berry_buy_price,berry_sell_price,seed_price,tool_price;
     uint32_t seeds,merchant_berries,merchant_seeds,tool_owned,tool_equipped,merchant_tool_stock,shop_near,reserved;
 } nautilus_shop_state;
-enum { NAUTILUS_WOOD=1, NAUTILUS_STONE=2, NAUTILUS_BENCH=1, NAUTILUS_CABIN=2, NAUTILUS_STARTER_RESOURCES=4 };
+enum { NAUTILUS_WOOD=1, NAUTILUS_STONE=2, NAUTILUS_BENCH=1, NAUTILUS_CABIN=2, NAUTILUS_WAREHOUSE=3, NAUTILUS_FARMLAND=4, NAUTILUS_FURNACE=5, NAUTILUS_STARTER_RESOURCES=4 };
 typedef struct nautilus_resource { nautilus_vec3 p; double ready; uint32_t kind,reserved; } nautilus_resource;
 typedef struct nautilus_building { nautilus_vec3 p,f; uint64_t id; uint32_t kind,reserved; } nautilus_building;
+/* 建筑目录、库存和价格由游戏层返回。旋转角使用弧度。 */
+typedef struct nautilus_build_option {
+    uint32_t kind,wood,stone,owned;
+    char name[64];
+} nautilus_build_option;
+typedef struct nautilus_home_process {
+    double duration_s,heal_hp;
+    uint32_t input_count,output_count;
+    char input_name[64],output_name[64];
+} nautilus_home_process;
+enum { NAUTILUS_DEPOSIT=1, NAUTILUS_WITHDRAW=2, NAUTILUS_SOW=3, NAUTILUS_HARVEST=4,
+       NAUTILUS_BREW=5, NAUTILUS_CLAIM=6, NAUTILUS_USE_PILL=7 };
+enum { NAUTILUS_FACILITY_IDLE=0, NAUTILUS_FACILITY_RUNNING=1, NAUTILUS_FACILITY_READY=2 };
+typedef struct nautilus_facility_state {
+    uint64_t building_id,remaining_ms;
+    uint32_t kind,phase,item_count,capacity;
+} nautilus_facility_state;
 typedef struct nautilus_home_state {
     uint64_t player_id,planet_id;
     double day_fraction; /* 一天的进度，0..1 */
@@ -272,6 +291,20 @@ NAUTILUS_API nautilus_error nautilus_set_pose_sampler(nautilus_context*,nautilus
 NAUTILUS_API nautilus_error nautilus_get_shop(const nautilus_context* context,nautilus_shop_state* out);
 NAUTILUS_API nautilus_error nautilus_get_home(const nautilus_context*,nautilus_home_state* out);
 NAUTILUS_API nautilus_error nautilus_get_buildings(const nautilus_context*,nautilus_building* out,uint32_t capacity);
+NAUTILUS_API nautilus_error nautilus_get_build_option(const nautilus_context*,uint32_t kind,nautilus_build_option*);
+NAUTILUS_API nautilus_error nautilus_get_home_process(const nautilus_context*,uint32_t kind,nautilus_home_process*);
+NAUTILUS_API nautilus_error nautilus_preview_building(const nautilus_context*,uint32_t kind,double rotation_rad,
+    nautilus_building* out,uint32_t* allowed);
+NAUTILUS_API nautilus_error nautilus_craft_building(nautilus_context*,uint32_t kind);
+NAUTILUS_API nautilus_error nautilus_place_building(nautilus_context*,uint32_t kind,double rotation_rad);
+NAUTILUS_API nautilus_error nautilus_remove_building(nautilus_context*,uint64_t building_id);
+/* 读取 id=0 时查询最近设施；修改必须指定当前星球上可交互的设施实例。 */
+NAUTILUS_API nautilus_error nautilus_get_facility(const nautilus_context*,uint64_t building_id,nautilus_facility_state*);
+NAUTILUS_API nautilus_error nautilus_get_warehouse_items(const nautilus_context*,uint64_t building_id,
+    nautilus_player_item* out,uint32_t capacity,uint32_t* written);
+/* 存取指定实例和数量；服丹使用 building_id=0；其他操作忽略 item_id 和 quantity。 */
+NAUTILUS_API nautilus_error nautilus_facility_action(nautilus_context*,uint64_t building_id,uint32_t operation,
+    uint64_t item_id,uint32_t quantity);
 NAUTILUS_API nautilus_error nautilus_get_planet(const nautilus_context*,nautilus_planet_state*);
 NAUTILUS_API nautilus_error nautilus_get_terrain(const nautilus_context*,nautilus_terrain_sample*,uint32_t capacity);
 NAUTILUS_API nautilus_error nautilus_get_resources(const nautilus_context*,nautilus_resource*,uint32_t capacity);

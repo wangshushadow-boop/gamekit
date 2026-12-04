@@ -7,12 +7,8 @@
 namespace nautilus {
 namespace {
 using E=gamekit::inventory::InventoryError;
-constexpr std::size_t max_buildings=128;
 constexpr size_t max_bushes=4096;
 constexpr uint64_t max_friendship=9007199254740991ULL; // 客户端可精确表示的整数上限
-constexpr uint64_t max_building_id=9007199254740991ULL;
-const char* building_item(uint32_t kind){return kind==NAUTILUS_BENCH?"nautilus_bench":"nautilus_cabin";}
-bool valid_kind(uint32_t kind){return kind==NAUTILUS_BENCH||kind==NAUTILUS_CABIN;}
 }
 void WorldSystem::interact(){
     const auto& player=actors_[0];const auto& rabbit=actors_[1];
@@ -29,7 +25,7 @@ void WorldSystem::interact(){
 void WorldSystem::plant(){
     if(!assets_.berries()&&!assets_.player_item_count("nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
     const auto p=actors_[0].pose.p;
-    const bool near_building=std::any_of(buildings_.begin(),buildings_.end(),[&](const auto& b){return distance(p,b.p)<building_radius(b.kind)+.55;});
+    const bool near_building=std::any_of(buildings().begin(),buildings().end(),[&](const auto& b){return distance(p,b.p)<building_radius(b.kind)+.55;});
     if(water_at(p)||near_building||std::any_of(bushes_.begin(),bushes_.end(),[&](const auto& b){return distance(p,b.p)<1.3;})){say(NAUTILUS_TOO_CLOSE);return;}
     if(bushes_.size()>=max_bushes){say(NAUTILUS_GARDEN_FULL);return;}
     // 先预留内存再消耗物品，失败不会丢失浆果。
@@ -87,69 +83,42 @@ void WorldSystem::collect_resource(size_t index){
     collection_mask_|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
     say(NAUTILUS_GATHERED);
 }
-void WorldSystem::craft(uint32_t kind){
-    if(distance(actors_[0].pose.p,home_)>config_.shop_reach){say(NAUTILUS_SHOP_FAR);return;}
-    uint32_t wood=kind==NAUTILUS_BENCH?config_.bench_wood:config_.cabin_wood;
-    uint32_t stone=kind==NAUTILUS_CABIN?config_.cabin_stone:0;
-    say(assets_.craft(wood,stone,building_item(kind)));
+uint32_t WorldSystem::craft(uint32_t kind){
+    const auto result = construction_.craft(*this, kind);
+    say(result);
+    return result;
 }
-bool WorldSystem::can_place(Vec3 p,uint32_t kind) const{
-    const auto r=building_radius(kind);
-    if(water_at(p))return false;
-    if(distance(p,Pose{}.p)<r+.5)return false;
-    for(const auto& s:scenery_)if(distance(p,s.p)<s.radius_m+r+.1)return false;
-    for(const auto& node:resources_)if(distance(p,node.p)<resource_radius(node.kind)+r+.1)return false;
-    for(const auto& bush:bushes_)if(distance(p,bush.p)<.55+r)return false;
-    for(const auto& b:buildings_)if(distance(p,b.p)<building_radius(b.kind)+r+.1)return false;
-    return true;
+bool WorldSystem::preview_building(uint32_t kind,double rotation_rad,nautilus_building& out) const{
+    return construction_.preview(*this, kind, rotation_rad, out);
 }
-void WorldSystem::place_building(uint32_t kind){
-    if(!assets_.player_item_count(building_item(kind))){say(NAUTILUS_NEED_MATERIALS);return;}
-    if(buildings_.size()>=max_buildings||next_building_id_>max_building_id){say(NAUTILUS_BUILDING_LIMIT);return;}
-    auto pose=actors_[0].pose;
-    advance(pose,2.5/config_.radius);
-    if(distance(actors_[0].pose.p,pose.p)<building_radius(kind)+config_.player_radius_m||!can_place(pose.p,kind)){say(NAUTILUS_PLACE_BLOCKED);return;}
-    // 先预留建筑存储；扣除成品后只执行不分配的值写入。
-    buildings_.reserve(buildings_.size()+1);
-    if(assets_.take_item(building_item(kind))){
-        buildings_.push_back({pose.p,pose.f,next_building_id_++,kind,0});invalidate_obstacles();
-        say(NAUTILUS_PLACED);
-    }
+uint32_t WorldSystem::place_building(uint32_t kind,double rotation_rad){
+    const auto result = construction_.place(*this, kind, rotation_rad);
+    say(result);
+    return result;
 }
-void WorldSystem::remove_building(){
-    auto best=buildings_.end();double nearest=config_.reach;
-    for(auto i=buildings_.begin();i!=buildings_.end();++i){
-        const auto d=distance(actors_[0].pose.p,i->p);
-        if(d<=nearest){nearest=d;best=i;}
-    }
-    if(best==buildings_.end()){say(NAUTILUS_NO_BUILDING);return;}
-    if(assets_.add_player(building_item(best->kind),1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
-    buildings_.erase(best);invalidate_obstacles();say(NAUTILUS_REMOVED);
+uint32_t WorldSystem::remove_building(uint64_t id){
+    const auto result = construction_.remove(*this, id);
+    say(result);
+    return result;
 }
 nautilus_home_state WorldSystem::home_state(uint64_t player_id,uint64_t planet_id,double day_fraction) const{
+    const auto& bench=*config_.home.building(NAUTILUS_BENCH);
+    const auto& cabin=*config_.home.building(NAUTILUS_CABIN);
     nautilus_home_state out{player_id,planet_id,day_fraction,assets_.player_item_count("nautilus_wood"),assets_.player_item_count("nautilus_stone"),
-        assets_.player_item_count("nautilus_bench"),assets_.player_item_count("nautilus_cabin"),static_cast<uint32_t>(buildings_.size()),
-        config_.bench_wood,config_.cabin_wood,config_.cabin_stone};
+        assets_.player_item_count(bench.kit_item),assets_.player_item_count(cabin.kit_item),static_cast<uint32_t>(buildings().size()),
+        bench.wood,cabin.wood,cabin.stone};
     return out;
 }
-bool WorldSystem::restore_buildings(const PlanetProgress& world){
-    if(world.buildings.size()>max_buildings||!world.next_building_id||world.next_building_id>max_building_id+1)return false;
-    for(const auto& b:world.buildings){
-        if(b.reserved||!valid_kind(b.kind)||!b.id||b.id>=world.next_building_id||!valid_pose({b.p,b.f})||
-            !can_place(b.p,b.kind)||distance(actors_[0].pose.p,b.p)<building_radius(b.kind)||
-            std::any_of(buildings_.begin(),buildings_.end(),[&](const auto& old){return old.id==b.id;}))return false;
-        buildings_.push_back(b);
-    }
-    next_building_id_=world.next_building_id;invalidate_obstacles();return true;
-}
 void WorldSystem::capture(PlanetProgress& out)const{
-    out.friendship=friendship_;out.next_building_id=next_building_id_;
+    out.friendship=friendship_;
+    construction_.capture(out);
+    capture_facilities(out);
     for(size_t i=0;i<resources_.size();++i)out.resource_ready[i]=resources_[i].ready;
-    out.bushes=bushes_;out.buildings=buildings_;
+    out.bushes=bushes_;
 }
 bool WorldSystem::validate_progress(const PlanetProgress& world)const{
     if(resources_.size()!=NAUTILUS_GENERATED_RESOURCES||world.friendship>max_friendship||world.bushes.empty()||world.bushes.size()>max_bushes||
-       world.buildings.size()>max_buildings)return false;
+       world.buildings.size()>ConstructionSystem::max_buildings)return false;
     for(const auto& b:world.bushes)
         if(!valid_unit(b.p)||water_at(b.p)||!std::isfinite(b.ready)||b.ready<0||b.ready>config_.regrow)return false;
     for(auto ready:world.resource_ready)if(!std::isfinite(ready)||ready<0||ready>config_.resource_regrow_s)return false;
@@ -159,7 +128,7 @@ bool WorldSystem::restore_progress(const PlanetProgress& world,uint32_t collecti
     if(!validate_progress(world)||collection_mask>127)return false;
     // 仅在新建候选会话上恢复；失败时上层丢弃候选，不污染活动星球。
     friendship_=world.friendship;bushes_=world.bushes;
-    if(!restore_buildings(world))return false;
+    if(!construction_.restore(*this,world)||!restore_facilities(world))return false;
     for(size_t i=0;i<resources_.size();++i)resources_[i].ready=world.resource_ready[i];
     collection_mask_=collection_mask;rebuild_spatial();refresh_obstacles();return true;
 }

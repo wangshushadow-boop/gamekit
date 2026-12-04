@@ -6,7 +6,8 @@
 #include <stdexcept>
 namespace nautilus {
 double SpatialSystem::building_radius(uint32_t kind) const noexcept{
-    return kind==NAUTILUS_BENCH?config_.bench_radius_m:config_.cabin_radius_m;
+    const auto* building = config_.home.building(kind);
+    return building ? building->radius_m : 0.;
 }
 double SpatialSystem::resource_radius(uint32_t kind) const noexcept{
     return kind==NAUTILUS_WOOD?config_.tree_radius_m:config_.rock_radius_m;

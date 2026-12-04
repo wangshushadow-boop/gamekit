@@ -1,0 +1,46 @@
+schema_version: 1 # 家园目录格式版本
+buildings: # 建筑类型、套件成本和球面占地半径
+  - kind: 1 # 长椅的稳定类型编号
+    name: 长椅 # 建造菜单名称
+    kit_item: nautilus_bench # 套件物品定义
+    wood: 1 # 制作一份套件所需木材数
+    stone: 0 # 制作一份套件所需石料数
+    radius_m: 0.65 # 占地与阻挡半径，米
+  - kind: 2 # 小屋的稳定类型编号
+    name: 小屋 # 建造菜单名称
+    kit_item: nautilus_cabin # 套件物品定义
+    wood: 2 # 所需木材数
+    stone: 1 # 所需石料数
+    radius_m: 1.25 # 占地与阻挡半径，米
+  - kind: 3 # 仓库的稳定类型编号
+    name: 仓库 # 建造菜单名称
+    kit_item: nautilus_warehouse # 套件物品定义
+    wood: 3 # 所需木材数
+    stone: 1 # 所需石料数
+    radius_m: 0.9 # 占地与阻挡半径，米
+  - kind: 4 # 灵田的稳定类型编号
+    name: 灵田 # 建造菜单名称
+    kit_item: nautilus_farmland # 套件物品定义
+    wood: 2 # 所需木材数
+    stone: 1 # 所需石料数
+    radius_m: 0.85 # 占地与阻挡半径，米
+  - kind: 5 # 丹炉的稳定类型编号
+    name: 丹炉 # 建造菜单名称
+    kit_item: nautilus_furnace # 套件物品定义
+    wood: 1 # 所需木材数
+    stone: 3 # 所需石料数
+    radius_m: 0.75 # 占地与阻挡半径，米
+warehouse_slots: 24 # 单个仓库独立拥有的储物格数量
+warehouse_weight_g: 100000 # 单个仓库的总负重上限，克
+crop: # 首版灵田作物
+  seed_item: nautilus_seed # 每次播种消耗一颗种子，可从家园商店购买
+  output_item: nautilus_spirit_herb # 收获时获得的物品定义
+  output_count: 2 # 每块成熟灵田每次收获的数量
+  growth_s: 30 # 从播种到成熟的实际秒数
+recipe: # 首版丹炉配方
+  input_item: nautilus_spirit_herb # 开炉时消耗的原料
+  input_count: 2 # 一炉需要的原料数量
+  output_item: nautilus_healing_pill # 一炉产出的丹药物品定义
+  output_count: 1 # 一炉的成品数量
+  duration_s: 20 # 一炉完成的实际秒数
+  heal_hp: 20 # 使用一颗成品回复的生命值

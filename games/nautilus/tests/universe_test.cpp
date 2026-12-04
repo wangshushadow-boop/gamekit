@@ -1,5 +1,6 @@
 #include "nautilus/universe.hpp"
 #include <cmath>
+#include <yaml-cpp/yaml.h>
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
@@ -78,6 +79,28 @@ int main(int argc,char** argv){
     CHECK(restored->game().shop().gold==before.gold&&restored->game().home_state().building_count==1);
     CHECK(restored->travel(target,NAUTILUS_RELOCATE)==0&&restored->game().bushes().size()==2&&restored->state().home_planet_id==target);
     CHECK(restored->game().shop().gold==before.gold);
+    // 原家园处于休眠状态，损坏的设施仍必须在加载时被拒绝，不能延迟到访问时发现。
+    const auto valid=restored->save();
+    auto rejects_facility=[&](uint32_t kind,const char* records){
+        auto data=YAML::Load(valid);
+        auto progress=data["planets"][0]["progress"];
+        CHECK(progress["buildings"][0]["id"].as<uint64_t>()==1);
+        progress["buildings"][0]["kind"]=kind;
+        progress["facilities"]=YAML::Load(records);
+        try{Universe::restore(root,YAML::Dump(data));}
+        catch(const std::exception&){return true;}
+        return false;
+    };
+    CHECK(rejects_facility(NAUTILUS_FARMLAND,"[{building_id: 2, task_id: herb, ready_at_ms: 1}]"));
+    CHECK(rejects_facility(NAUTILUS_WAREHOUSE,R"([{building_id: 1, items: [
+        {definition_id: nautilus_wood, quantity: 1, slot_index: 0},
+        {definition_id: nautilus_stone, quantity: 1, slot_index: 0}]}])"));
+    CHECK(rejects_facility(NAUTILUS_WAREHOUSE,
+        "[{building_id: 1, items: [{definition_id: nautilus_wood, quantity: 4294967295, slot_index: 0}]}]"));
+    CHECK(rejects_facility(NAUTILUS_FURNACE,R"([{building_id: 1, task_id: nautilus_healing_pill, ready_at_ms: 1},
+        {building_id: 1, task_id: nautilus_healing_pill, ready_at_ms: 1}])"));
+    CHECK(rejects_facility(NAUTILUS_FURNACE,"[{building_id: 1, task_id: pill, ready_at_ms: -1}]"));
+    CHECK(rejects_facility(NAUTILUS_BENCH,"[{building_id: 1, task_id: herb, ready_at_ms: 1}]"));
     bool rejected=false;try{Universe::restore(root,"schema_version: 999");}catch(const std::exception&){rejected=true;}CHECK(rejected);
     std::cout<<"Universe: deterministic sectors, independent weather, ownership, travel, split persistence passed\n";
 }

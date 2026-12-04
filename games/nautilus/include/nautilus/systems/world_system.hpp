@@ -1,7 +1,9 @@
 #pragma once
 #include "nautilus/systems/spatial_system.hpp"
+#include "nautilus/systems/construction_system.hpp"
 #include "nautilus/systems/player_assets_system.hpp"
 #include "nautilus/planet.hpp"
+#include <map>
 #include "nautilus/universe_types.hpp"
 namespace nautilus {
 // 星球内资源、植物、家园与探索状态的唯一权威；空间索引由 SpatialSystem 维护。
@@ -11,15 +13,19 @@ public:
         const Planet& planet,ActorRegistry& actors,PlayerAssetsSystem& assets,MessageSink messages={})
         :config_(config),scheduler_(scheduler),spatial_system_(spatial),planet_(planet),actors_(actors),assets_(assets),messages_(messages){}
     void initialize();
+    nautilus_error facility_action(uint64_t building_id,uint32_t operation,uint64_t item_id,uint32_t quantity);
+    nautilus_error facility_state(uint64_t building_id,nautilus_facility_state& out) const;
+    nautilus_error warehouse_items(uint64_t building_id,std::vector<nautilus_player_item>& out) const;
     void interact();
     void plant();
-    void craft(uint32_t kind);
-    void place_building(uint32_t kind);
-    void remove_building();
+    uint32_t craft(uint32_t kind);
+    bool preview_building(uint32_t kind,double rotation_rad,nautilus_building& out) const;
+    uint32_t place_building(uint32_t kind,double rotation_rad=0.);
+    uint32_t remove_building(uint64_t id=0);
     bool can_gather_resource(const nautilus_resource& resource)const;
     void collect_resource(size_t index);
     void rebuild_spatial();
-    void refresh_obstacles(){spatial_system_.refresh_obstacles(scenery_,resources_,buildings_);}
+    void refresh_obstacles(){spatial_system_.refresh_obstacles(scenery_,resources_,construction_.buildings());}
     void advance_cooldowns(double dt,double growth);
     void update_ecology();
     bool water_at(Vec3 p)const;
@@ -31,18 +37,24 @@ public:
     const auto& bushes()const noexcept{return bushes_;}
     const auto& resources()const noexcept{return resources_;}
     const auto& scenery()const noexcept{return scenery_;}
-    const auto& buildings()const noexcept{return buildings_;}
+    const auto& buildings()const noexcept{return construction_.buildings();}
     nautilus_home_state home_state(uint64_t player_id,uint64_t planet_id,double day_fraction)const;
     nautilus_planet_state planet_state(uint32_t weather)const;
     void capture(PlanetProgress& out)const;
     bool validate_progress(const PlanetProgress& world)const;
     bool restore_progress(const PlanetProgress& world,uint32_t collection_mask);
 private:
+    const nautilus_building* reachable_facility(uint64_t building_id) const;
+    bool facility_occupied(uint64_t building_id) const;
+    void erase_facility(uint64_t building_id);
+    void capture_facilities(PlanetProgress& out) const;
+    bool restore_facilities(const PlanetProgress& world);
+    // 农田和丹炉独立计时；完成后保留截止时间，直到成功收取产物。
+    std::map<uint64_t,uint64_t> facility_deadlines_;
     void init_resources();
     void init_scenery();
     void update_home(double dt);
-    bool can_place(Vec3 p,uint32_t kind)const;
-    bool restore_buildings(const PlanetProgress& world);
+    friend class ConstructionSystem;
     double distance(Vec3 a,Vec3 b)const{return spatial_system_.distance(a,b);}
     double building_radius(uint32_t kind)const noexcept{return spatial_system_.building_radius(kind);}
     double resource_radius(uint32_t kind)const noexcept{return spatial_system_.resource_radius(kind);}
@@ -55,12 +67,12 @@ private:
     ActorRegistry& actors_;
     PlayerAssetsSystem& assets_;
     MessageSink messages_;
-    uint64_t friendship_=0,next_building_id_=1;
+    uint64_t friendship_=0;
     uint32_t collection_mask_=0;
     std::vector<nautilus_bush> bushes_;
     std::vector<nautilus_resource> resources_;
     std::vector<nautilus_scenery> scenery_;
-    std::vector<nautilus_building> buildings_;
+    ConstructionSystem construction_;
     std::vector<size_t> active_bushes_,active_resources_;
     Vec3 rock_{},home_{};
 };

@@ -39,6 +39,7 @@ public:
 
     const GearCatalog& catalog()const noexcept{return catalog_;}
     size_t gear_count()const noexcept{return catalog_.size();}
+    std::string item_display_name(std::string_view id)const{return inventory_.get_definition(id).value.name;}
     int gear_index(std::string_view definition)const noexcept{return catalog_.index(definition);}
     std::string_view gear_name(uint32_t index)const{return catalog_.at(index).definition_id;}
     std::string gear_display_name(uint32_t index)const{return inventory_.get_definition(gear_name(index)).value.name;}
@@ -63,7 +64,13 @@ public:
     uint32_t player_item_count(std::string_view definition) const;
     uint32_t merchant_item_count(std::string_view definition) const{return item_count(merchant_bag_,definition);}
     gamekit::inventory::InventoryError add_player(std::string_view item,uint32_t quantity);
-    bool take_item(std::string_view definition);
+    bool take_item(std::string_view definition,uint32_t quantity=1);
+    nautilus_error transfer_warehouse(uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity);
+    std::vector<nautilus_player_item> warehouse_items(uint64_t building_id) const;
+    std::vector<StoredItem> capture_warehouse(uint64_t building_id) const;
+    uint32_t warehouse_used_slots(uint64_t building_id) const;
+    bool restore_warehouse(const SavedFacility& facility);
+    void erase_warehouse(uint64_t building_id);
     nautilus_error equip_bag_item(uint64_t actor,uint64_t item_id,int32_t target_slot);
     bool equip_definition(uint64_t actor,uint32_t gear,bool& changed);
     bool valid_unequip_arguments(uint32_t slot,int32_t bag,uint32_t cell) const noexcept;
@@ -80,6 +87,11 @@ public:
     uint32_t trade(gamekit::economy::EconomyManager& economy,uint64_t& request,
         uint64_t player_wallet,uint64_t merchant_wallet,uint32_t action);
 private:
+    gamekit::inventory::InventorySnapshot warehouse_snapshot(uint64_t building_id) const;
+    uint64_t ensure_warehouse(uint64_t building_id);
+    nautilus_player_item item_view(uint64_t id,std::string_view definition,uint32_t quantity,
+        int32_t slot,int32_t bag_index,uint32_t cell) const;
+    std::unordered_map<uint64_t,uint64_t> warehouse_bags_;
     uint32_t item_count(uint64_t bag,std::string_view definition) const;
     std::vector<uint64_t> preferred_bags(std::string_view item) const;
     const Config& config_;

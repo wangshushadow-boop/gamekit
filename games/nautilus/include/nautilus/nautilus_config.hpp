@@ -1,4 +1,5 @@
 #pragma once
+#include "nautilus/systems/home_catalog.hpp"
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -18,8 +19,7 @@ struct Config {
     uint64_t merchant_weight_g;
     double shop_reach;
     double resource_regrow_s;
-    uint32_t bench_wood,cabin_wood,cabin_stone;
-    double player_radius_m,tree_radius_m,rock_radius_m,house_radius_m,bench_radius_m,cabin_radius_m,table_radius_m,chair_radius_m,ship_radius_m;
+    double player_radius_m,tree_radius_m,rock_radius_m,house_radius_m,table_radius_m,chair_radius_m,ship_radius_m;
     uint32_t starter_berries,starter_seeds,starter_wood,starter_stone,starter_benches,starter_cabins,starter_steel_tool,wild_rabbits,wild_beasts,starter_gear,bag_count;
     double dodge_duration_s,dodge_distance_m;
     std::vector<double> dodge_curve{};
@@ -35,6 +35,7 @@ struct Config {
     double human_poise=0,rabbit_poise=0,beast_poise=0,charge_poise_scale=0,poise_recovery_per_s=0;
     std::string starter_main_hand; // 新家园初始主手物品定义 ID，不影响已存档装备
     double guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
+    HomeCatalog home{};
 };
 Config load_config(const std::filesystem::path& path,const std::string& generation={});
 std::string planet_world_settings(const std::filesystem::path& path);

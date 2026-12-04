@@ -22,11 +22,24 @@ struct PlanetGeneration {
     std::string world,terrain,actors;
     bool operator==(const PlanetGeneration&)const=default;
 };
+// 仓库槽位在星球内持久化，容器和物品的运行时句柄由活动会话分配。
+struct StoredItem {
+    std::string definition_id;
+    uint32_t quantity=0,slot_index=0;
+};
+// 空设施仅有建筑实例。种植与生产任务使用绝对完成时间，离开星球也能继续。
+struct SavedFacility {
+    uint64_t building_id=0;
+    std::string task_id;
+    uint64_t ready_at_ms=0;
+    std::vector<StoredItem> items;
+};
 struct PlanetProgress {
     uint64_t saved_tick=0,friendship=0,merchant_gold=0,next_building_id=1;
     uint32_t merchant_berries=0,merchant_seeds=0,merchant_tool_stock=1;
     std::array<double,NAUTILUS_GENERATED_RESOURCES> resource_ready{};
     std::vector<nautilus_bush> bushes;
     std::vector<nautilus_building> buildings;
+    std::vector<SavedFacility> facilities;
 };
 }

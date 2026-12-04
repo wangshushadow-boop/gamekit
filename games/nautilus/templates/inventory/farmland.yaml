@@ -1,0 +1,7 @@
+# 灵田套件
+schema_version: 1 # 物品模板版本
+id: nautilus_farmland # 背包和家园引用的物品定义
+name: 灵田套件 # 背包显示名称
+category: building # 物品类别
+max_stack: 10 # 每格最多叠放的件数
+unit_weight_g: 750 # 单件重量，克
