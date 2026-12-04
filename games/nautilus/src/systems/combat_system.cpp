@@ -74,12 +74,6 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
         const auto t=shape?segment_box(path,shape->first,shape->second,geometry_.charge_radius):std::nullopt;
         guard_geometry=t.has_value();blocking=guard_geometry;
         if(t)guard_contact=add(path.a,scale(sub(path.b,path.a),*t));
-    }else if(blocking&&shield_query_){
-        const nautilus_shield_request request{a.id,b.id,a.pose.p,b.pose.p,b.pose.f,b.height_,action_system_.guard_gear(b),b.kind};
-        const auto query=shield_query_(shield_user_,&request,&guard_contact);
-        require(query==0||query==1,"shield geometry provider failed");
-        guard_geometry=query==1&&std::isfinite(guard_contact.x)&&std::isfinite(guard_contact.y)&&std::isfinite(guard_contact.z);
-        blocking=guard_geometry;
     }
     const bool perfect=blocking&&perfect_timing;
     const auto angle=dist<.001?0.:angular(a.pose.f,toward(a.pose.p,b.pose.p))*180/std::numbers::pi;
@@ -205,40 +199,6 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
         combat.melee_step_m_=!owner.height_&&d>range?d-range+0.01:0.;
     }
 }
-void CombatExecutor::sweep_attack(ActorRuntime& owner,double previous_s,double elapsed_s){
-    if(pose_sampler_){sampled_sweep(owner,previous_s,elapsed_s);return;}
-    // 原生专项测试可注入旧接触探针；客户端统一使用上面的挂点采样接口。
-    const auto& player=owner;auto& combat=*owner.combat;
-    const auto source=actors_.index_of(owner.id);if(!source)return;
-    sweep_candidates_.clear();
-    for(auto i:spatial_system_.actors_near(player.pose.p,action_system_.attack_range(owner),actors_.size())){
-        if(i==*source)continue;
-        const auto& a=actors_[i];
-        if(a.mode==NAUTILUS_REST||!action_system_.can_attack(owner.id,a.id)||distance(player.pose.p,a.pose.p)>action_system_.attack_range(owner)||
-           std::find(combat.attack_hits_.begin(),combat.attack_hits_.end(),a.id)!=combat.attack_hits_.end())continue;
-        sweep_candidates_.push_back({a.id,a.pose.p,a.kind,a.height_});
-    }
-    ++combat.attack_debug_.sweep_calls;combat.attack_debug_.candidate_samples+=static_cast<uint32_t>(sweep_candidates_.size());
-    if(sweep_candidates_.empty())return;
-    sweep_contacts_.assign(sweep_candidates_.size(),{});
-    nautilus_sweep_request request{player.pose.p,player.pose.f,owner.height_,previous_s,elapsed_s,
-        combat.attack_windup_+combat.attack_recovery_,combat.attack_windup_,combat.attack_active_,combat.attack_gear_,uint32_t(combat.attack_heavy_),{},combat.attack_debug_.serial,owner.id,owner.kind};
-    if(combat.attack_definition_)std::copy(combat.attack_definition_->animation.begin(),combat.attack_definition_->animation.end(),request.animation);
-    // 提供者失败时明确失败，禁止退回数值扇形造成隔空伤害。
-    require(weapon_sweep_(sweep_user_,&request,sweep_candidates_.data(),uint32_t(sweep_candidates_.size()),sweep_contacts_.data())==0,"weapon sweep provider failed");
-    for(size_t j=0;j<sweep_candidates_.size();++j){
-        const auto& contact=sweep_contacts_[j];
-        if(!contact.hit)continue;
-        ++combat.attack_debug_.geometry_contacts;
-        const auto id=sweep_candidates_[j].id;
-        if(!std::isfinite(contact.point.x)||!std::isfinite(contact.point.y)||!std::isfinite(contact.point.z)){++combat.attack_debug_.other_rejected;continue;}
-        // 几何提供者只确认接触，业务再次校验存活、距离、视线并提交伤害。
-        const auto found=actors_.index_of(id);
-        if(!found||*found==*source||actors_[*found].mode==NAUTILUS_REST){++combat.attack_debug_.other_rejected;continue;}
-        combat.attack_hits_.push_back(id);
-        if(resolve_hit(*source,*found,&contact.point))combat.attack_landed_=true;
-    }
-}
 std::optional<size_t> CombatExecutor::find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const{
     double nearest=config_.reach;std::optional<size_t> best;
     for(auto i:spatial_system_.resources_near(actor.pose.p,config_.reach,resources_.size())){
@@ -280,9 +240,9 @@ void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick)
             }
             break;
         case AbilityKind::melee:
-            if(pose_sampler_||weapon_sweep_){
+            if(pose_sampler_){
                 const double end=combat.attack_windup_+combat.attack_active_;
-                sweep_attack(owner,std::clamp(tick.previous,combat.attack_windup_,end),std::clamp(tick.elapsed,combat.attack_windup_,end));
+                sampled_sweep(owner,std::clamp(tick.previous,combat.attack_windup_,end),std::clamp(tick.elapsed,combat.attack_windup_,end));
                 if(owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION)return;
                 if(tick.elapsed>=end-1e-9&&!combat.attack_landed_&&!combat.attack_resolved_)effects_.say(effects_.user,NAUTILUS_MISS);
                 if(tick.elapsed>=end-1e-9)combat.attack_resolved_=true;

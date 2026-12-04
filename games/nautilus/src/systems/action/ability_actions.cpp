@@ -1,0 +1,303 @@
+#include "nautilus/systems/action/ability_actions.hpp"
+#include "nautilus/systems/combat_relations.hpp"
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <stdexcept>
+#include <utility>
+
+namespace nautilus {
+namespace {
+void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
+template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
+}
+bool AbilityActions::start_innate(const AbilityRequest& request) {
+    const auto source=ctx_.actors_.index_of(request.actor),target=ctx_.actors_.index_of(request.target);
+    if(!source||!target||!queries_.can_attack(request.actor,request.target))return false;
+    auto& a=ctx_.actors_[*source];const auto& b=ctx_.actors_[*target];
+    const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate;
+    if(a.control||queries_.preferred_attack_gear(a)||!ability||ability->hit_type!=HitType::contact_charge||
+       !(queries_.actor_tags(a)&action_tags::alive)||a.mode==NAUTILUS_REST)return false;
+    // 保留受击反击：可以建立准备状态，硬直期间由能力推进门禁暂停。
+    if(queries_.distance(a.pose.p,b.pose.p)>.001)a.pose.f=toward(a.pose.p,b.pose.p);
+    a.target_id=b.id;a.set_mode(NAUTILUS_WINDUP,ctx_.config_.windup);
+    ctx_.effects_.say(ctx_.effects_.user,NAUTILUS_BEAST_WINDUP);return true;
+}
+
+bool AbilityActions::advance_innate(ActorRuntime& a,double dt) {
+    if(queries_.execution(a).kind!=AbilityKind::contact_charge)return false;
+    if(ctx_.status_rules_.hit_stun_pauses&&a.status.hit_stun>1e-9)return true;
+    a.advance_mode(dt); // 自身能力也只由动作域推进时钟
+    if(a.mode==NAUTILUS_RECOVER||a.mode==NAUTILUS_STUNNED){
+        if(!a.mode_remaining())a.set_mode(NAUTILUS_CHASE);
+        return true;
+    }
+    const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate;
+    if(!ability||!queries_.can_attack(a.id,a.target_id)){a.set_mode(NAUTILUS_IDLE);return true;}
+    if(a.mode==NAUTILUS_WINDUP&&!a.mode_remaining())a.set_mode(NAUTILUS_CHARGE,ability->active_s);
+    return true;
+}
+
+void AbilityActions::finish_contact(ActorRuntime& a,bool obstructed) {
+    if(a.mode!=NAUTILUS_CHARGE)return;
+    if(obstructed){interrupt_innate(a,2.);return;}
+    if(const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate)a.set_mode(NAUTILUS_RECOVER,ability->recovery_s);
+}
+
+void AbilityActions::interrupt_innate(ActorRuntime& a,double duration) {
+    if(queries_.execution(a).kind==AbilityKind::contact_charge)a.set_mode(NAUTILUS_STUNNED,duration);
+}
+
+void AbilityActions::stop_sustained(ActorRuntime& a)noexcept {
+    if(a.combat)a.combat->sustained.clear();
+    if(a.stance_==NAUTILUS_GUARD)a.stance_=NAUTILUS_WALK;
+}
+
+AbilityKind AbilityActions::update_sustained(ActorRuntime& a,double dt) {
+    if(!a.combat||!a.control)return AbilityKind::none;
+    ResolvedBinding selected{};AbilityKind kind=AbilityKind::none;
+    if(!a.height_&&queries_.dodge_elapsed(a)<0&&queries_.switch_phase(a)<0&&a.mode!=NAUTILUS_REST){
+        const auto guard=queries_.guard_binding(a,true);
+        if(guard.gear&&queries_.attack_remaining(a)<=0&&ctx_.action_policies_.guard.permits(queries_.actor_tags(a))){
+            selected=guard;kind=AbilityKind::guard;
+        }else if(!a.status.staggered()&&queries_.aim_requested(a)){
+            for(auto channel:{InputChannel::primary,InputChannel::secondary}){
+                const auto b=queries_.binding(a,channel);
+                if(b.kind==BindingKind::aim&&b.gear==queries_.movement_attack_gear(a)&&
+                    (a.control->flags_&(input_flag(channel)|NAUTILUS_INPUT_BOW_AIM))){selected=b;kind=AbilityKind::aim;break;}
+            }
+        }
+    }
+    const auto item=selected.gear?ctx_.inventory_system_.worn_item_for(a.id,selected.slot):0;
+    auto& held=a.combat->sustained;
+    if(!item){stop_sustained(a);return AbilityKind::none;}
+    if(held.kind!=kind||held.item!=item)held={kind,selected.gear,item,0.,false};
+    else held.age_s+=dt;
+    return kind;
+}
+
+void AbilityActions::clear_definition_references()noexcept {
+    for(auto& actor:ctx_.actors_)if(actor.combat)actor.combat->attack_definition_=nullptr;
+}
+
+void AbilityActions::clear_attack_buffer(ActorRuntime& actor) noexcept {
+    if(queries_.buffered_attack(actor))actor.state.body().buffer.clear();
+}
+
+void AbilityActions::begin_combat_debug(ActorRuntime& actor) noexcept {
+    const auto serial=(*actor.combat).attack_debug_.serial+1;
+    (*actor.combat).attack_debug_={};(*actor.combat).attack_debug_.serial=serial;(*actor.combat).attack_debug_.status=NAUTILUS_DEBUG_RUNNING;
+    (*actor.combat).attack_debug_.attack_range_m=queries_.attack_range(actor);
+}
+
+void AbilityActions::cancel_attack(ActorRuntime& actor) noexcept {
+    if(!actor.combat)return;
+    (*actor.combat).bow_sight_.reset();
+    if((*actor.combat).attack_debug_.status==NAUTILUS_DEBUG_RUNNING){
+        (*actor.combat).attack_debug_.status=NAUTILUS_DEBUG_CANCELLED;
+        if(queries_.melee_target_index(actor))(*actor.combat).attack_debug_.target_distance_m=queries_.distance(actor.pose.p,ctx_.actors_[*queries_.melee_target_index(actor)].pose.p);
+        (*actor.combat).last_attack_debug_=(*actor.combat).attack_debug_;
+    }
+    if(actor.state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION||queries_.preparing_attack(actor))actor.state.body().timeline.cancel();
+    clear_attack_input(actor);
+    (*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();(*actor.combat).attack_hits_.clear();
+    (*actor.combat).attack_definition_=nullptr;(*actor.combat).attack_gear_=0;(*actor.combat).attack_item_=0;(*actor.combat).projectile_target_=0;clear_attack_buffer(actor);(*actor.combat).combo_step_=0;
+    (*actor.combat).attack_resolved_=(*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).attack_landed_=false;
+}
+
+bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinition& definition,ActorId locked_id,uint32_t combo_step,bool prepared,double prefix,InputChannel channel) {
+    if(!actor.combat||!actor.id||(locked_id&&locked_id!=UINT64_MAX&&!queries_.can_attack(actor.id,locked_id)))return false;
+    auto& combat=*actor.combat;
+    const double duration=definition.windup_s+definition.active_s+definition.recovery_s;
+    const auto tags=queries_.actor_tags(actor);
+    const auto gear=queries_.attack_gear(actor,channel);const auto item=queries_.attack_item(actor,channel);
+    if(!gear||!item||(prepared&&combat.attack_item_!=item)||!queries_.owns_action(gear,definition)||!actor.state.can_start(NAUTILUS_PRIMARY_ACTION,duration,queries_.attack_rule(definition),tags))return false;
+    if(!ctx_.spend_stamina(actor,definition.stamina_cost))return false;
+    require(actor.start_action({NAUTILUS_PRIMARY_ACTION,locked_id,{},actor.id},duration,queries_.attack_rule(definition),tags),"start attack timeline");
+    if(!prepared){combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();}
+    combat.attack_definition_=&definition;combat.combo_step_=combo_step;
+    combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.projectile_target_=queries_.has_projectile(combat.attack_gear_)?locked_id:0;
+    combat.attack_resolved_=false;combat.attack_heavy_=definition.heavy;combat.attack_landed_=false;combat.attack_hits_.clear();
+    combat.attack_windup_=definition.windup_s;combat.attack_active_=definition.active_s;combat.attack_recovery_=definition.active_s+definition.recovery_s;
+    combat.attack_damage_scale_=definition.damage_scale;combat.attack_impact_scale_=definition.impact_scale;
+    combat.attack_counter_=combat.counter_left_>0&&!queries_.has_projectile(combat.attack_gear_);
+    if(combat.attack_counter_){combat.attack_damage_scale_*=ctx_.config_.counter_damage_scale;combat.counter_left_=0;}
+    if(!prepared){
+        const auto serial=combat.attack_debug_.serial+1;
+        combat.attack_debug_={};combat.attack_debug_.serial=serial;combat.attack_debug_.status=NAUTILUS_DEBUG_RUNNING;
+        combat.attack_debug_.attack_range_m=queries_.attack_range(actor);
+    }
+    if(!prepared&&!queries_.has_projectile(combat.attack_gear_))ctx_.effects_.execute(ctx_.effects_.user,{AbilityEffectKind::select_target,actor.id,locked_id});
+    if(prepared){
+        // 从已展示的准备进度继续，绝不从动画起点重新播放前摇。
+        actor.state.body().timeline.advance(definition.windup_s*std::clamp(prefix,0.,.85));
+        if(definition.heavy)combat.attack_damage_scale_*=std::lerp(1.,std::max(1.,ctx_.config_.attack_charge_damage_max/definition.damage_scale),
+            std::clamp(((combat.attack_release_pending_?combat.attack_released_hold_s_:combat.attack_hold_s_)-ctx_.config_.attack_hold_threshold_s)/(ctx_.config_.attack_charge_max_s-ctx_.config_.attack_hold_threshold_s),0.,1.));
+    }
+    if(queries_.has_projectile(combat.attack_gear_)&&prepared){
+        ctx_.effects_.execute(ctx_.effects_.user,{AbilityEffectKind::launch_projectile,actor.id,locked_id,std::clamp((combat.attack_release_pending_?combat.attack_released_hold_s_:combat.attack_hold_s_)/queries_.projectile_draw(combat.attack_gear_),0.,1.)});
+        actor.state.body().timeline.advance(std::max(0.,combat.attack_windup_-actor.state.body().timeline.elapsed()));
+    }
+    if(actor.id==ctx_.actors_.player().id)ctx_.effects_.say(ctx_.effects_.user,NAUTILUS_SWING);
+    return true;
+}
+
+void AbilityActions::consume_buffered_attack(ActorRuntime& actor) {
+    if(!actor.combat)return;
+    auto& combat=*actor.combat;
+    if(!queries_.buffered_attack(actor)||actor.state.body().timeline.active())return;
+    const auto next=*actor.state.body().buffer.take();
+    if(next.actor_id!=actor.id)return;
+    const auto channel=attack_channel(next.kind);const bool heavy=is_heavy_command(next.kind);
+    const auto item=queries_.attack_item(actor,channel);
+    if(!item||item!=next.source_item)return;
+    // 连段只能继承同一通道、同一装备实例的动作定义。
+    const auto* definition=!heavy&&combat.attack_channel_==channel&&combat.attack_item_==item&&combat.attack_definition_&&!combat.attack_definition_->next_action.empty()
+        ?queries_.next_attack(*combat.attack_definition_):nullptr;
+    const uint32_t next_step=definition?combat.combo_step_+1:1;
+    if(!definition)definition=queries_.entry_attack(actor,heavy,channel);
+    if(definition)start_weapon_attack(actor,*definition,next.locked_id,next_step,false,0.,channel);
+}
+
+void AbilityActions::clear_attack_input(ActorRuntime& actor) noexcept {
+    (*actor.combat).attack_input_held_=(*actor.combat).attack_release_pending_=false;(*actor.combat).attack_hold_s_=(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_approach_s_=0;(*actor.combat).attack_press_target_=0;(*actor.combat).attack_input_item_=0;
+}
+
+bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_id,bool chain) {
+    auto& combat=*actor.combat;
+    const auto channel=combat.attack_input_held_?combat.attack_input_channel_:InputChannel::primary;
+    const auto gear=queries_.attack_gear(actor,channel);const auto item=queries_.attack_item(actor,channel);
+    if(!gear||!item||(combat.attack_input_held_&&item!=combat.attack_input_item_))return false;
+    const auto* definition=queries_.entry_attack(actor,false,channel);
+    uint32_t combo=1;
+    if(chain&&combat.attack_channel_==channel&&combat.attack_item_==item&&(*actor.combat).attack_definition_&&queries_.owns_action(gear,*(*actor.combat).attack_definition_)&&!(*actor.combat).attack_definition_->next_action.empty()){
+        if(const auto* next=queries_.next_attack(*(*actor.combat).attack_definition_)){definition=next;combo=(*actor.combat).combo_step_+1;}
+    }
+    if(!definition||queries_.buffered_dodge(actor)||!actor.state.can_start(NAUTILUS_ATTACK_PRESS,ctx_.config_.attack_charge_max_s,queries_.attack_rule(*definition,true),queries_.actor_tags(actor)))return false;
+    if(!actor.start_action({NAUTILUS_ATTACK_PRESS,locked_id,{},actor.id},ctx_.config_.attack_charge_max_s,queries_.attack_rule(*definition,true),queries_.actor_tags(actor)))return false;
+    (*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();(*actor.combat).attack_hits_.clear();
+    (*actor.combat).attack_definition_=definition;combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.combo_step_=combo;
+    (*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).attack_resolved_=(*actor.combat).attack_landed_=false;
+    (*actor.combat).attack_approach_s_=0;begin_combat_debug(actor);
+    if(!queries_.has_projectile((*actor.combat).attack_gear_))ctx_.effects_.execute(ctx_.effects_.user,{AbilityEffectKind::select_target,actor.id,locked_id});
+    return true;
+}
+
+bool AbilityActions::attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel) {
+    if(locked_id&&locked_id!=UINT64_MAX&&!queries_.can_attack(actor.id,locked_id))return false;
+    const auto gear=queries_.attack_gear(actor,channel);const auto item=queries_.attack_item(actor,channel);
+    if(!gear||!item||(queries_.has_projectile(gear)&&actor.state.body().timeline.active()))return false;
+    if(queries_.preparing_attack(actor)&&actor.combat->attack_channel_!=channel)return false;
+    const auto* definition=queries_.entry_attack(actor,false,channel);
+    if(queries_.switching(actor)||(*actor.combat).attack_input_held_||queries_.buffered_dodge(actor)||
+       !definition||!queries_.attack_rule(*definition,true).permits(queries_.actor_tags(actor)))return false;
+    (*actor.combat).attack_input_held_=true;(*actor.combat).attack_input_channel_=channel;(*actor.combat).attack_input_item_=item;(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=locked_id;
+    // 已提交的挥击不能被下一次按下打断；释放时进入原有单槽连击缓冲。
+    if(!actor.state.body().timeline.active()&&!begin_attack_prepare(actor,locked_id)){clear_attack_input(actor);return false;}
+    return true;
+}
+
+bool AbilityActions::attack_release(ActorRuntime& actor,InputChannel channel) {
+    if(!(*actor.combat).attack_input_held_||(*actor.combat).attack_input_channel_!=channel)return false;
+    if(queries_.attack_item(actor,channel)!=actor.combat->attack_input_item_){cancel_attack(actor);return false;} // 被闪避、格挡或暂停取消后的释放无效
+    (*actor.combat).attack_input_held_=false;
+    if(queries_.preparing_attack(actor)&&!(*actor.combat).attack_release_pending_){(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_hold_s_;(*actor.combat).attack_release_pending_=true;return true;}
+    const bool heavy=(*actor.combat).attack_hold_s_+1e-9>=ctx_.config_.attack_hold_threshold_s&&queries_.entry_attack(actor,true,channel)!=nullptr;
+    const auto target=(*actor.combat).attack_press_target_;
+    // 前一个短按已释放但还在接敌/准备时，也允许保存一次后继攻击。
+    (*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=0;
+    return primary_action(actor,target,heavy,channel);
+}
+
+void AbilityActions::update_attack_prepare(ActorRuntime& actor, double dt,bool approaching) {
+    if(!queries_.preparing_attack(actor))return;
+    if(approaching)return; // 走到目标前才开始准备姿态
+    actor.state.body().timeline.advance(dt);
+    if(queries_.melee_target_index(actor)){
+        auto& player=actor;const auto& target=ctx_.actors_[*queries_.melee_target_index(actor)];
+        if(target.mode!=NAUTILUS_REST&&queries_.distance(player.pose.p,target.pose.p)>.001&&
+           queries_.distance(player.pose.p,target.pose.p)<=ctx_.config_.melee_assist_range_m&&queries_.visible(player.pose.p,target.pose.p)){
+            const auto desired=toward(player.pose.p,target.pose.p);
+            Pose right=player.pose;turn(right,std::numbers::pi/2);
+            const auto angle=std::atan2(dot(right.f,desired),dot(player.pose.f,desired));
+            turn(player.pose,std::clamp(angle,-ctx_.config_.turn_speed*dt*3.,ctx_.config_.turn_speed*dt*3.));
+        }
+        (*actor.combat).swing_from_=(*actor.combat).swing_toward_=player.pose.f;
+    }
+    if(!(*actor.combat).attack_release_pending_||(!queries_.has_projectile((*actor.combat).attack_gear_)&&actor.state.body().timeline.elapsed()+1e-9<ctx_.config_.attack_prepare_min_s))return;
+    const auto* definition=(*actor.combat).attack_definition_;
+    uint32_t combo=(*actor.combat).combo_step_;
+    if(queries_.preparation_hold(actor)+1e-9>=ctx_.config_.attack_hold_threshold_s)
+        if(const auto* heavy=queries_.entry_attack(actor,(*actor.combat).attack_gear_,true)){definition=heavy;combo=1;}
+    const double prefix=queries_.preparation_fraction(actor);
+    actor.state.body().timeline.cancel();
+    const bool started=definition&&start_weapon_attack(actor,*definition,(*actor.combat).attack_press_target_,combo,true,prefix,actor.combat->attack_channel_);
+    if(!started)cancel_attack(actor);
+    else{
+        // 已缓存的下一击及尚未松开的下一次按键保留，当前释放数据清空。
+        (*actor.combat).attack_release_pending_=false;(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_approach_s_=0;
+        if(!(*actor.combat).attack_input_held_){(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=0;}
+    }
+}
+
+bool AbilityActions::primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy,InputChannel channel) {
+    const auto* definition=queries_.entry_attack(actor,heavy,channel);const auto item=queries_.attack_item(actor,channel);
+    if(locked_id&&locked_id!=UINT64_MAX&&!queries_.can_attack(actor.id,locked_id))return false;
+    if(!definition||queries_.buffered_dodge(actor)||!queries_.attack_rule(*definition).permits(queries_.actor_tags(actor)))return false;
+    if(queries_.preparing_attack(actor)){
+        if((*actor.combat).attack_release_pending_){actor.state.body().buffer.offer(ActorCommand{attack_command(channel,heavy),locked_id,{},actor.id,item},ctx_.action_policies_.attack.priority);return true;}
+        return false;
+    }
+    if(queries_.attack_remaining(actor)>0){
+        // buffer_s 表示允许缓存时的最大剩余攻击时间，默认覆盖完整攻击周期。
+        // 接敌冻结 swing，已缓存输入随当前动作保留；多次点击不无限排队或重复消耗体力。
+        if((*actor.combat).attack_definition_&&(*actor.combat).attack_definition_->buffer_s>0&&
+           queries_.attack_remaining(actor)<=(*actor.combat).attack_definition_->buffer_s+1e-9)
+            {actor.state.body().buffer.offer(ActorCommand{attack_command(channel,heavy),locked_id,{},actor.id,item},ctx_.action_policies_.attack.priority);return true;}
+        return false;
+    }
+    return start_weapon_attack(actor,*definition,locked_id,1,false,0.,channel);
+}
+
+AbilityTick AbilityActions::advance_weapon(ActorRuntime& actor,double dt,bool approaching) {
+    AbilityTick result{};result.execution=queries_.execution(actor);
+    if(!actor.combat||actor.status.staggered())return result;
+    if(queries_.preparing_attack(actor)){update_attack_prepare(actor,dt,approaching);return result;}
+    auto& timeline=actor.state.body().timeline;
+    if(timeline.id()!=NAUTILUS_PRIMARY_ACTION||timeline.complete())return result;
+    result.serial=timeline.serial();result.previous=timeline.elapsed();
+    timeline.advance(dt,approaching);result.elapsed=timeline.elapsed();
+    const auto& c=*actor.combat;
+    result.active_window=!approaching&&result.previous<c.attack_windup_+c.attack_active_-1e-9&&result.elapsed>=c.attack_windup_-1e-9;
+    return result;
+}
+
+void AbilityActions::finish_ability(ActorRuntime& owner) {
+    if(!owner.combat)return;
+    auto& combat=*owner.combat;auto& timeline=owner.state.body().timeline;
+    if(timeline.id()!=NAUTILUS_PRIMARY_ACTION||!timeline.complete())return;
+    // 完成事件与下一段原子衔接；旧输入不得跨装备实例执行。
+    combat.attack_debug_.status=NAUTILUS_DEBUG_FINISHED;
+    if(queries_.melee_target_index(owner))combat.attack_debug_.target_distance_m=queries_.distance(owner.pose.p,ctx_.actors_[*queries_.melee_target_index(owner)].pose.p);
+    combat.last_attack_debug_=combat.attack_debug_;
+    timeline.finish();
+    if(owner.pending_item)clear_attack_buffer(owner);
+    else consume_buffered_attack(owner);
+    if(!owner.pending_item&&!timeline.active()&&combat.attack_input_held_&&!queries_.buffered_dodge(owner)){
+        if(!begin_attack_prepare(owner,combat.attack_press_target_,true))clear_attack_input(owner);
+    }
+    if(!timeline.active()){
+        combat.attack_definition_=nullptr;combat.attack_item_=0;combat.attack_gear_=0;
+        combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();combat.attack_hits_.clear();
+    }
+}
+
+void AbilityActions::tick_attack_hold(ActorRuntime& actor,double dt) {
+    if((*actor.combat).attack_input_held_){
+        const auto channel=actor.combat->attack_input_channel_;const auto gear=queries_.attack_gear(actor,channel);
+        const auto* definition=queries_.attack_item(actor,channel)==actor.combat->attack_input_item_?(queries_.preparing_attack(actor)?(*actor.combat).attack_definition_:queries_.entry_attack(actor,false,channel)):nullptr;
+        if(!definition||!queries_.attack_rule(*definition,true).permits(queries_.actor_tags(actor))){if(queries_.preparing_attack(actor))cancel_attack(actor);else clear_attack_input(actor);}
+        else (*actor.combat).attack_hold_s_=std::min(queries_.has_projectile(gear)?queries_.projectile_draw(gear):ctx_.config_.attack_charge_max_s,(*actor.combat).attack_hold_s_+dt);
+    }
+}
+}

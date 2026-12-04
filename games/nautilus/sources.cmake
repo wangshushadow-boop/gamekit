@@ -24,7 +24,11 @@ set(NAUTILUS_SOURCES
     src/systems/significance_system.cpp
     src/systems/lod_system.cpp
     src/systems/snapshot.cpp
-    src/player_actions.cpp
+    src/systems/action/action_context.cpp
+    src/systems/action/action_queries.cpp
+    src/systems/action/ability_actions.cpp
+    src/systems/action/locomotion_actions.cpp
+    src/systems/action/equipment_actions.cpp
     src/bow.cpp
     src/quickslots.cpp
     src/player_view.cpp

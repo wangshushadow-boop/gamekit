@@ -40,7 +40,7 @@ class NautilusBridge : public RefCounted {
     mutable std::vector<nautilus_resource> last_resources;
     mutable std::vector<nautilus_building> last_buildings;
     mutable Array visual_bushes,visual_resources,visual_buildings;
-    Callable sweep_callback,shield_callback,pose_callback;
+    Callable pose_callback;
     mutable Dictionary gear_cache,gear_by_definition;
     mutable bool gear_loaded=false;
     void load_gears()const{
@@ -70,46 +70,6 @@ class NautilusBridge : public RefCounted {
         const auto convert=[](Vector3 v){return nautilus_vec3{v.x,v.y,v.z};};
         *out={convert(values[0]),convert(values[1]),convert(values[2]),convert(values[3])};return 0;
     }
-    static int32_t shield(void* user,const nautilus_shield_request* q,nautilus_vec3* point){
-        auto& self=*static_cast<NautilusBridge*>(user);
-        if(!self.shield_callback.is_valid())return -1;
-        // 回调不读取/修改业务；实际防御者及其盾牌由请求直接提供。
-        if(!self.gear_loaded)return -1;
-        const Dictionary gear=self.gear_cache.get(q->gear,Dictionary{});
-        const String visual=gear.get("visual",String());
-        const Variant result=self.shield_callback.call(vec(q->attacker),vec(q->p),vec(q->f),q->height_m,visual,int64_t(q->defender_id));
-        if(result.get_type()!=Variant::DICTIONARY)return -1;
-        const Dictionary row=result;
-        if(!row.has("hit"))return -1;
-        if(!bool(row["hit"]))return 0;
-        if(!row.has("point"))return -1;
-        const Vector3 contact=row["point"];*point={contact.x,contact.y,contact.z};return 1;
-    }
-    // 只转换数据并同步调用 Godot 几何提供者，绝不在 bridge 计算伤害。
-    static int32_t sweep(void* user,const nautilus_sweep_request* q,const nautilus_sweep_candidate* candidates,uint32_t count,nautilus_sweep_contact* out){
-        auto& self=*static_cast<NautilusBridge*>(user);
-        if(!self.sweep_callback.is_valid())return -1;
-        if(!self.gear_loaded)return -1;
-        Dictionary request;request["actor_id"]=int64_t(q->actor_id);request["actor_kind"]=q->actor_kind;request["p"]=vec(q->p);request["f"]=vec(q->f);request["height_m"]=q->height_m;
-        request["debug_serial"]=int64_t(q->debug_serial);request["previous_s"]=q->previous_s;request["elapsed_s"]=q->elapsed_s;request["duration_s"]=q->duration_s;
-        request["windup_s"]=q->windup_s;request["active_s"]=q->active_s;request["gear"]=q->gear;request["blade"]=self.gear(q->gear).get("blade",String());request["heavy"]=bool(q->heavy);request["animation"]=String::utf8(q->animation);
-        Array rows;
-        for(uint32_t i=0;i<count;++i){
-            Dictionary row;row["p"]=vec(candidates[i].p);row["kind"]=candidates[i].kind;row["id"]=int64_t(candidates[i].id);row["height_m"]=candidates[i].height_m;rows.append(row);
-        }
-        const Variant result=self.sweep_callback.call(request,rows);
-        if(result.get_type()!=Variant::ARRAY)return -1;
-        const Array hits=result;
-        for(int64_t i=0;i<hits.size();++i){
-            const Variant item=hits[i];if(item.get_type()!=Variant::DICTIONARY)return -1;
-            const Dictionary row=item;
-            if(!row.has("index")||!row.has("point"))return -1;
-            const int64_t index=row["index"];if(index<0||index>=count)return -1;
-            const Vector3 point=row["point"];
-            out[index]={{point.x,point.y,point.z},1};
-        }
-        return 0;
-    }
 protected:
     Dictionary inspect_yaml(const String& source) const{return tuning_yaml::inspect(source);}
     static void _bind_methods() {
@@ -138,8 +98,6 @@ protected:
         ClassDB::bind_method(D_METHOD("inventory_revision"), &NautilusBridge::inventory_revision);
         ClassDB::bind_method(D_METHOD("read_impacts"), &NautilusBridge::read_impacts);
         ClassDB::bind_method(D_METHOD("set_pose_sampler","callback"),&NautilusBridge::set_pose_sampler);
-        ClassDB::bind_method(D_METHOD("set_weapon_sweep","callback"), &NautilusBridge::set_weapon_sweep);
-        ClassDB::bind_method(D_METHOD("set_shield_query","callback"), &NautilusBridge::set_shield_query);
         ClassDB::bind_method(D_METHOD("terrain"), &NautilusBridge::terrain);
         ClassDB::bind_method(D_METHOD("scenery"), &NautilusBridge::scenery);
         ClassDB::bind_method(D_METHOD("inventory"), &NautilusBridge::inventory);
@@ -205,16 +163,6 @@ public:
     int set_pose_sampler(const Callable& callback){
         load_gears();pose_callback=callback;
         return nautilus_set_pose_sampler(ctx,callback.is_valid()?sample_pose:nullptr,this);
-    }
-    int set_shield_query(const Callable& callback){
-        if(!callback.is_valid())return NAUTILUS_INVALID_ARGUMENT;
-        shield_callback=callback;
-        return nautilus_set_shield_query(ctx,shield,this);
-    }
-    int set_weapon_sweep(const Callable& callback){
-        if(!callback.is_valid())return NAUTILUS_INVALID_ARGUMENT;
-        sweep_callback=callback;
-        return nautilus_set_weapon_sweep(ctx,sweep,this);
     }
     // 验证实际引擎几何提供者，不修改游戏状态。
     bool spatial_smoke() const {

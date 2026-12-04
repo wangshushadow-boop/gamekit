@@ -1,5 +1,6 @@
 #pragma once
 #include "nautilus/systems/action_system.hpp"
+#include "nautilus/systems/combat_system.hpp"
 #include "nautilus/systems/movement_system.hpp"
 #include "nautilus/systems/combat_geometry.hpp"
 namespace nautilus {
@@ -32,8 +33,6 @@ public:
     Vec3 ground_position(const ActorRuntime& a)const noexcept{return ground(a);}
     Capsule body_shape(const ActorRuntime& a)const noexcept{return hurt_body(a);}
     void set_pose_sampler(nautilus_pose_sampler provider,void* user)noexcept{pose_sampler_=provider;pose_user_=user;}
-    void set_weapon_sweep(nautilus_weapon_sweep provider,void* user)noexcept{weapon_sweep_=provider;sweep_user_=user;}
-    void set_shield_query(nautilus_shield_query provider,void* user)noexcept{shield_query_=provider;shield_user_=user;}
     // 单一机制执行入口；由 ActionSystem 推进生命周期。
     bool advance_ability(ActorRuntime& actor,double dt,double speed=0);
     void execute_effect(const AbilityEffect& effect);
@@ -68,12 +67,6 @@ private:
     void execute_active(ActorRuntime& actor,const AbilityTick& tick);
     void advance_weapon(ActorRuntime& actor,double dt,double speed);
     bool advance_contact(ActorRuntime& actor,double dt);
-    void sweep_attack(ActorRuntime& actor,double previous_s,double elapsed_s);
-    ActorRuntime& player_actor()noexcept{return actors_.player();}
-    const ActorRuntime& player_actor()const noexcept{return actors_.player();}
-    PlayerState& player_state()noexcept{return *player_actor().control;}
-    AbilityRuntime& combat_state()noexcept{return *player_actor().combat;}
-    const AbilityRuntime& combat_state()const noexcept{return *player_actor().combat;}
     double distance(Vec3 a,Vec3 b)const noexcept{return spatial_system_.distance(a,b);}
     bool visible(Vec3 a,Vec3 b)const noexcept{return spatial_system_.visible(a,b);}
     const InnateAbility* innate_ability(uint32_t kind)const noexcept{return ability_system_.resolve(kind,0,false).innate;}
@@ -99,11 +92,5 @@ private:
     CombatGeometry geometry_;
     nautilus_pose_sampler pose_sampler_=nullptr;
     void* pose_user_=nullptr;
-    nautilus_weapon_sweep weapon_sweep_=nullptr;
-    void* sweep_user_=nullptr;
-    nautilus_shield_query shield_query_=nullptr;
-    void* shield_user_=nullptr;
-    std::vector<nautilus_sweep_candidate> sweep_candidates_;
-    std::vector<nautilus_sweep_contact> sweep_contacts_;
 };
 }

@@ -54,8 +54,8 @@ int main(int argc,char** argv){
     struct Ports {ActionSystem* actions=nullptr;CombatExecutor* battle=nullptr;} ports;
     ActionEffects effects{&ports,
         [](void* u,const AbilityEffect& effect){static_cast<Ports*>(u)->battle->execute_effect(effect);},
-        [](void*,const ActorCommand&){},[](void*,uint32_t){},[](void*){}};
-    ActionSystem actions(config,actors,characters,inventory,weapons,abilities,spatial,rules,
+        [](void*,const ActorCommand&){},[](void*,uint32_t){}};
+    ActionSystem actions(config,actors,characters,inventory,weapons,abilities,spatial,
         load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects);
     ports.actions=&actions;
     std::vector<nautilus_resource> resources;const std::vector<nautilus_scenery> scenery;const std::vector<nautilus_building> buildings;
@@ -219,23 +219,11 @@ int main(int argc,char** argv){
     CHECK(actions.request_switch(player,p_sword)&&actions.request_switch(raider,n_sword));
     for(int i=0;i<50;++i){actions.update_switch(player,.02);actions.update_switch(raider,.02);}
     CHECK(inventory.worn_item_for(player.id,0)==p_sword&&inventory.worn_item_for(raider.id,0)==n_sword);
-    // 同一几何提供者必须收到两个不同的攻击者 ID。返回空接触，两者都不得退回数值命中。
-    struct SweepProbe{ActorId a,b;unsigned a_calls=0,b_calls=0;} probe{player.id,raider.id};
-    battle.set_weapon_sweep([](void* u,const nautilus_sweep_request* q,const nautilus_sweep_candidate*,uint32_t,nautilus_sweep_contact*)->int32_t{
-        auto& s=*static_cast<SweepProbe*>(u);
-        if(q->actor_id==s.a)++s.a_calls;else if(q->actor_id==s.b)++s.b_calls;else return -1;
-        return q->actor_kind==NAUTILUS_PLAYER?0:-1;
-    },&probe);
     player.pose=place(0,0,config.radius);raider.pose=place(0,-1,config.radius);
     player.pose.f=toward(player.pose.p,raider.pose.p);raider.pose.f=toward(raider.pose.p,player.pose.p);
     spatial.update_actor(actors,player);spatial.update_actor(actors,raider);
     const auto before_player=characters.get_snapshot(player.id).value.health,before_npc=characters.get_snapshot(raider.id).value.health;
-    CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,raider.id,{},player.id}));
-    CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,player.id,{},raider.id}));
-    for(int i=0;i<60;++i)for(auto* actor:{&player,&raider}){battle.advance_ability(*actor,.02,0);actions.finish_ability(*actor);}
-    CHECK(probe.a_calls>0&&probe.b_calls>0&&probe.a_calls==probe.b_calls);
-    CHECK(characters.get_snapshot(player.id).value.health==before_player&&characters.get_snapshot(raider.id).value.health==before_npc);
-    // 真实新协议：只提供骨骼挂点（不返回是否命中），命中由公共 C++ 几何计算。
+    // 统一生产协议：仅提供骨骼挂点，玩家与 NPC 的空挥与防御都由 C++ 公共几何计算。
     battle.load_geometry(root);
     struct PoseProbe{ActorId player,npc;unsigned player_calls=0,npc_calls=0,shield_calls=0,sword_guard_calls=0;bool miss=true;} pose_probe{player.id,raider.id};
     battle.set_pose_sampler([](void* u,const nautilus_pose_sample_request* q,nautilus_socket_frame* out)->int32_t{
@@ -298,6 +286,14 @@ int main(int argc,char** argv){
     }
     }
     CHECK(pose_probe.shield_calls>0&&pose_probe.sword_guard_calls>0);
+    // 暂停与换装取消必须按角色实例作用，不得隐式清空玩家的请求。
+    player.pending_item=123;raider.pending_item=456;
+    player.control->walk_=1;raider.control->walk_=-1;
+    actions.pause(raider);
+    CHECK(raider.pending_item==0&&raider.control->walk_==0);
+    CHECK(player.pending_item==123&&player.control->walk_==1);
+    actions.pause(player);
+    CHECK(player.pending_item==0&&player.control->walk_==0);
     // 销毁装备绑定前必须卸下；释放后玩家库存与属性不受影响。
     const auto old_id=archer.id;
     inventory.release_npc(old_id);CHECK(inventory.worn_for(old_id,0)==0);

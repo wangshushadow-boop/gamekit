@@ -86,7 +86,12 @@ int main(int argc,char** argv){
     Game approach(root,42);equip_sword(approach);
     const auto unobstructed=[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;};
     approach.set_spatial_query({unobstructed,nullptr});
-    approach.set_weapon_sweep([](void*,const nautilus_sweep_request*,const nautilus_sweep_candidate*,uint32_t,nautilus_sweep_contact*)->int32_t{return 0;},nullptr);
+    // 只注入远离受击体的挂点；是否命中仍由生产环境的 C++ 几何计算决定。
+    approach.set_pose_sampler([](void*,const nautilus_pose_sample_request* q,nautilus_socket_frame* out)->int32_t{
+        const auto up=scale(q->origin,1/std::sqrt(dot(q->origin,q->origin)));
+        const auto f=q->forward;const Vec3 right{f.y*up.z-f.z*up.y,f.z*up.x-f.x*up.z,f.x*up.y-f.y*up.x};
+        *out={add(q->origin,scale(up,4.)),right,f,up};return 0;
+    },nullptr);
     const auto start=approach.snapshot();
     CHECK(approach.submit_input(0,0,0,NAUTILUS_ATTACK_PRESS,start.actors[1].id)==0);step(approach);
     CHECK(approach.attack_state().stage==NAUTILUS_ATTACK_APPROACH);

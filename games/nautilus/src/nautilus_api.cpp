@@ -13,10 +13,6 @@ struct nautilus_context {
     void* motion_user=nullptr;
     nautilus_pose_sampler pose_sampler=nullptr;
     void* pose_user=nullptr;
-    nautilus_weapon_sweep sweep=nullptr;
-    void* sweep_user=nullptr;
-    nautilus_shield_query shield=nullptr;
-    void* shield_user=nullptr;
     nautilus::Game* active() noexcept{return &universe->game();}
     const nautilus::Game* active()const noexcept{return &universe->game();}
 };
@@ -108,14 +104,6 @@ nautilus_error nautilus_set_pose_sampler(nautilus_context* c,nautilus_pose_sampl
     if(result!=NAUTILUS_OK){c->active()->set_pose_sampler(c->pose_sampler,c->pose_user);return result;}
     c->pose_sampler=provider;c->pose_user=user;return NAUTILUS_OK;
 }
-nautilus_error nautilus_set_weapon_sweep(nautilus_context* c,nautilus_weapon_sweep provider,void* user){
-    if(!c)return NAUTILUS_INVALID_ARGUMENT;
-    c->sweep=provider;c->sweep_user=user;return NAUTILUS_OK;
-}
-nautilus_error nautilus_set_shield_query(nautilus_context* c,nautilus_shield_query provider,void* user){
-    if(!c)return NAUTILUS_INVALID_ARGUMENT;
-    c->shield=provider;c->shield_user=user;return NAUTILUS_OK;
-}
 uint32_t nautilus_gear_count(const nautilus_context* c){return c?c->active()->gear_count():0;}
 nautilus_error nautilus_get_gear_info(const nautilus_context* c,uint32_t gear,nautilus_gear_info* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
@@ -182,7 +170,7 @@ nautilus_error nautilus_get_performance(const nautilus_context* c,nautilus_perfo
 }
 nautilus_error nautilus_update(nautilus_context* c,double elapsed_ms,uint32_t* steps){
     if(!c||!steps||!std::isfinite(elapsed_ms)||elapsed_ms<0)return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{c->active()->set_spatial_query(c->spatial);c->active()->set_motion_provider(c->surface_motion,c->vertical_motion,c->motion_user);c->active()->set_pose_sampler(c->pose_sampler,c->pose_user);c->active()->set_weapon_sweep(c->sweep,c->sweep_user);c->active()->set_shield_query(c->shield,c->shield_user);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
+    return guard([&]{c->active()->set_spatial_query(c->spatial);c->active()->set_motion_provider(c->surface_motion,c->vertical_motion,c->motion_user);c->active()->set_pose_sampler(c->pose_sampler,c->pose_user);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
 }
 nautilus_error nautilus_apply_tuning(nautilus_context* c,uint32_t domain,const char* yaml,uint32_t validate_only){
     if(!c||!yaml||domain>NAUTILUS_TUNING_WEAPONS)return NAUTILUS_INVALID_ARGUMENT;

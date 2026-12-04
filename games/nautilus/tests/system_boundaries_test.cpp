@@ -64,13 +64,13 @@ int main(int argc,char** argv){
     SpatialSystem combat_spatial(config,scheduler,profiler);combat_spatial.rebuild(combat_actors,{},{});
     uint64_t selected=0;
     ActionEffects effects{&selected,[](void* u,const AbilityEffect& effect){if(effect.kind==AbilityEffectKind::select_target)*static_cast<uint64_t*>(u)=effect.target;},
-        [](void*,const ActorCommand&){},[](void*,uint32_t){},[](void*){}};
-    ActionSystem actions(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,rules,
+        [](void*,const ActorCommand&){},[](void*,uint32_t){}};
+    ActionSystem actions(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,
         load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects);
     combat_actors.player().control->actions_.push_back({NAUTILUS_PRIMARY_ACTION,beast.value,{},player.value});
-    actions.process_action_requests(.02);
-    CHECK(actions.attack_remaining()>0&&selected==beast.value);
-    CHECK(actions.attack_state().gear==NAUTILUS_GEAR_SWORD+1);
+    actions.process_action_requests(combat_actors.player(),.02);
+    CHECK(actions.attack_remaining(combat_actors.player())>0&&selected==beast.value);
+    CHECK(actions.attack_state(combat_actors.player()).gear==NAUTILUS_GEAR_SWORD+1);
     std::vector<nautilus_resource> resources;
     const std::vector<nautilus_scenery> scenery;
     const std::vector<nautilus_building> buildings;
@@ -81,9 +81,9 @@ int main(int argc,char** argv){
     CombatExecutor battle(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,combat_motion,actions,rules,
         planet,resources,scenery,buildings,tick,battle_effects);
     battle.execute_effect({AbilityEffectKind::select_target,player.value,beast.value});
-    CHECK(actions.melee_target_index()==1);
-    actions.cancel_attack();
-    CHECK(actions.attack_remaining()==0);
+    CHECK(actions.melee_target_index(combat_actors.player())==1);
+    actions.cancel_attack(combat_actors.player());
+    CHECK(actions.attack_remaining(combat_actors.player())==0);
     // 新领域系统同样不依赖 Game；快捷栏绑定的是现有装备实例。
     EconomySystem economy;
     PlayerAssetsSystem assets(config,combat_actors,characters,inventory,economy,actions,weapons,abilities);

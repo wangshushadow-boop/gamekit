@@ -158,3 +158,8 @@ NPC 通过 ActionSystem 的只读 AbilityOptions 获取实际输入通道的轻�
 - 新增双手能力占用、WASM 装备与存档回归、次通道释放校验；修正可用投射能力标签、候选换装评分比较。双手占用只屏蔽副手能力与可见表现，装备及被动属性仍保留，未改变通用装备规则。
 - 武装 NPC 性能单独运行：`cmake --build --preset release --target nautilus_performance_benchmark` 后执行 `./build/release/games/nautilus/nautilus_performance_benchmark ./build/release/games/nautilus/data --combatants`。10/50/100 人、两阵营混合装备、固定 Seed，50 步预热和 200 步测量，输出真实固定步平均值、P95/P99、活跃峰值和人形之间命中事件。为隔离场景遮挡，使用可见性测试提供者；不代表真实引擎骨骼、GPU 帧率或全局寻路。
 - 双端完整通过、实际骨骼碰撞及可见动画人工验收前，P6 不标记完成；外部资源失败须保留失败状态与具体资源日志，不用占位资源绕过。
+
+
+## 动作域职责收敛（架构 P1）
+
+ActionSystem 仅负责统一动作请求、固定步协调、跨域状态取消；内部组合 ActionQueries（只读标签/准入/能力快照）、AbilityActions（攻击、持续能力及自身能力）、LocomotionActions（跳跃/闪避）、EquipmentActions（换装）。ActionContext 仅集中既有依赖与体力操作，组件不复制角色状态或时间线，不反向访问 Game 或 ActionSystem。所有动作入口显式接收 ActorRuntime 或 ActorId；删除 player_actions.cpp 与隐式玩家包装，配置和存档结构不变。删除旧武器扫掠/盾面结果回调及对应 Godot 桥接，统一使用 nautilus_set_pose_sampler 采样挂点；原生专项测试也走真实几何执行器。原生无引擎数值基准仍保留；已注册采样器失败时不允许回退。C ABI 删除旧接口，须重编客户端。

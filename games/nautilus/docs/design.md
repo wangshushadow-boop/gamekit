@@ -123,3 +123,10 @@ ActionSystem 提供当前及预览装备组合的 AbilityOptions（只读数值�
 ## P6 能力执行验收约束
 
 同一武器实例的输入解析、准入、伤害/资源提交和客户端表现使用统一权威数据；组合武器配置不得引入额外 C++ 武器类别。原生、WASM 和 Godot 桥接均独立验证；浏览器和 Godot 必须运行真实资产才能关闭集成验收。性能区分野生动物与武装 NPC，不将参考数值判定当成真实骨骼渲染性能。验收失败保持明确状态。
+
+
+## 动作域内部组件（架构 P1）
+
+`systems/action/` 中 ActionQueries 统一派生角色标签、取消窗口、能力选项及快照；AbilityActions 管理武器与自身能力时钟；LocomotionActions 仅负责运动动作准入、跳跃初速度与闪避方向；EquipmentActions 负责实例换装申请和时间线中点事务。ActionSystem 调度这些组件而非复制执行逻辑，StateController 仍持有权威动作组及缓冲；CharacterManager 仍拥有体力数值；InventorySystem 持有装备归属。固定步阶段与业务参数不变。通过 shared_combat 和 system_boundaries 回归显式角色接口、暂停隔离、两角色共享执行。
+
+角色碰撞只保留挂点采样协议与明确的无引擎数值参考路径；删除返回命中结果的旧回调、适配器绑定与专用测试分支。测试以实际挂点构造空挥和格挡，不直接注入命中结论。

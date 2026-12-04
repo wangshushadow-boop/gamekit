@@ -73,11 +73,11 @@ void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const n
 nautilus_snapshot Game::snapshot_header() const {
     nautilus_snapshot out{};
     out.actor_count=static_cast<uint32_t>(actors_.size());out.equipment_mask=player_assets_.equipment_mask();
-    out.rock=world_system_.rock();out.home=world_system_.home();out.radius=config_.radius;out.height=player_actor().height_;out.swing=combat_state().melee_step_m_>0||action_system_.preparing_attack()?0.:action_system_.attack_remaining();
+    out.rock=world_system_.rock();out.home=world_system_.home();out.radius=config_.radius;out.height=player_actor().height_;out.swing=combat_state().melee_step_m_>0||action_system_.preparing_attack(player_actor())?0.:action_system_.attack_remaining(player_actor());
     const auto* idle=action_system_.entry_attack(player_actor(),false,action_system_.preferred_attack_channel(player_actor()));
-    out.swing_duration=action_system_.attack_remaining()>0&&!action_system_.preparing_attack()?combat_state().attack_windup_+combat_state().attack_recovery_:
+    out.swing_duration=action_system_.attack_remaining(player_actor())>0&&!action_system_.preparing_attack(player_actor())?combat_state().attack_windup_+combat_state().attack_recovery_:
         (idle?idle->windup_s+idle->active_s+idle->recovery_s:1.);
-    out.dodge_phase=action_system_.dodge_elapsed()<0?-1.:std::clamp(action_system_.dodge_elapsed()/action_system_.dodge_duration(),0.,1.);
+    out.dodge_phase=action_system_.dodge_elapsed(player_actor())<0?-1.:std::clamp(action_system_.dodge_elapsed(player_actor())/action_system_.dodge_duration(player_actor()),0.,1.);
     out.tick=tick_;out.friendship=world_system_.friendship();out.berries=player_assets_.berries();out.stance=player_actor().stance_;out.message=events_.message();out.bush_count=static_cast<uint32_t>(world_system_.bushes().size());
     return out;
 }

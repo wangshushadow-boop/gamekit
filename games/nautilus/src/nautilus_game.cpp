@@ -13,7 +13,7 @@ namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 }
 Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style)
-    :config_(load_config(root/"world.yaml")),scheduler_(load_performance_config(root/"templates/performance.yaml")),significance_(load_lod_config(root/"templates/lod.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),planet_(root,style,seed,config_.radius),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,spatial_system_,combat_system_,load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),action_effects()),player_id_(player_id),planet_id_(planet_id),environment_system_(root,style,planet_.seed(),planet_id_,scheduler_){
+    :config_(load_config(root/"world.yaml")),scheduler_(load_performance_config(root/"templates/performance.yaml")),significance_(load_lod_config(root/"templates/lod.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),planet_(root,style,seed,config_.radius),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,spatial_system_,load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),action_effects()),player_id_(player_id),planet_id_(planet_id),environment_system_(root,style,planet_.seed(),planet_id_,scheduler_){
     set_time(0);
     require(player_id_&&planet_id_,"world identity");
     actor_lifecycle_.register_templates(root);
@@ -36,8 +36,7 @@ ActionEffects Game::action_effects() noexcept{
     return {this,
         [](void* u,const AbilityEffect& effect){static_cast<Game*>(u)->combat_executor_.execute_effect(effect);},
         [](void* u,const ActorCommand& command){static_cast<Game*>(u)->dispatch_world_command(command);},
-        [](void* u,uint32_t message){static_cast<Game*>(u)->say(message);},
-        [](void* u){static_cast<Game*>(u)->player_actor().pending_item=0;}};
+        [](void* u,uint32_t message){static_cast<Game*>(u)->say(message);}};
 }
 void Game::dispatch_world_command(const ActorCommand& action){
     if(action.kind>=NAUTILUS_QUICKSLOT_1&&action.kind<=NAUTILUS_QUICKSLOT_4){player_assets_.select_quickslot(action.kind-NAUTILUS_QUICKSLOT_1);return;}
@@ -129,6 +128,6 @@ uint32_t Game::update(double elapsed_ms){
 }
 void Game::pause(){
     clock_.reset();
-    action_system_.pause();
+    action_system_.pause(player_actor());
 }
 }

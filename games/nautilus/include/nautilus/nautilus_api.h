@@ -117,8 +117,6 @@ typedef struct nautilus_attack_state {
     nautilus_combat_debug debug; /* 当前/最近一次攻击，空闲时仍可查看 */
     nautilus_combat_debug last_debug; /* 最近完成或取消的攻击，连击切换后仍保留 */
 } nautilus_attack_state;
-/* 同步武器几何接口：只读当前逻辑位姿、时序和候选，输出每行是否接触及世界接触点。
- * 不能回调游戏 API；指针仅在本次调用有效。返回 0 成功，非零失败（禁止回退为隔空命中）。 */
 /* 采样请求由 C++ 决定动画相位与世界原点。提供者只返回挂点的仿射变换。
  * 禁止回调业务 API；0 成功，非零失败。类型 0 主手刃、1 副手盾、2 持弓挂点。 */
 typedef struct nautilus_pose_sample_request {
@@ -130,22 +128,6 @@ typedef struct nautilus_pose_sample_request {
 } nautilus_pose_sample_request;
 typedef struct nautilus_socket_frame {nautilus_vec3 origin,x,y,z;} nautilus_socket_frame;
 typedef int32_t (*nautilus_pose_sampler)(void*,const nautilus_pose_sample_request*,nautilus_socket_frame*);
-typedef struct nautilus_sweep_request {
-    nautilus_vec3 p,f;
-    double height_m,previous_s,elapsed_s,duration_s,windup_s,active_s;
-    uint32_t gear,heavy;
-    char animation[48]; /* 与可见动画使用同一动作定义 */
-    uint64_t debug_serial; /* 隔离各次攻击的几何采样 */
-    uint64_t actor_id; uint32_t actor_kind;
-} nautilus_sweep_request;
-typedef struct nautilus_sweep_candidate { uint64_t id; nautilus_vec3 p; uint32_t kind; double height_m; } nautilus_sweep_candidate;
-typedef struct nautilus_sweep_contact { nautilus_vec3 point; uint32_t hit; } nautilus_sweep_contact;
-typedef int32_t (*nautilus_weapon_sweep)(void*,const nautilus_sweep_request*,const nautilus_sweep_candidate*,uint32_t,nautilus_sweep_contact*);
-/* 防御几何：从冲撞者到玩家身体的路径与盾牌代理体检测；只读，不提交伤害。
- * 返回 1 接触、0 无接触、负数失败。point 为世界米制接触点。 */
-typedef struct nautilus_shield_request {uint64_t attacker_id,defender_id;nautilus_vec3 attacker,p,f;double height_m;uint32_t gear,defender_kind;} nautilus_shield_request;
-typedef int32_t (*nautilus_shield_query)(void*,const nautilus_shield_request*,nautilus_vec3* point);
-
 /* UI 只读快照，属性来自 CharacterManager 的有效属性。 */
 typedef struct nautilus_player_attributes {
     float health,max_health,stamina,max_stamina,attack,defense,movement_speed_mps;
@@ -275,8 +257,6 @@ NAUTILUS_API nautilus_error nautilus_set_bow_sight(nautilus_context*,nautilus_ve
 NAUTILUS_API nautilus_error nautilus_get_arrows(const nautilus_context*,nautilus_arrow* out,uint32_t capacity,uint32_t* written);
 NAUTILUS_API nautilus_error nautilus_get_attack_state(const nautilus_context*,nautilus_attack_state* out);
 NAUTILUS_API nautilus_error nautilus_set_pose_sampler(nautilus_context*,nautilus_pose_sampler,void* user);
-NAUTILUS_API nautilus_error nautilus_set_weapon_sweep(nautilus_context*,nautilus_weapon_sweep provider,void* user);
-NAUTILUS_API nautilus_error nautilus_set_shield_query(nautilus_context*,nautilus_shield_query provider,void* user);
 NAUTILUS_API nautilus_error nautilus_get_shop(const nautilus_context* context,nautilus_shop_state* out);
 NAUTILUS_API nautilus_error nautilus_get_home(const nautilus_context*,nautilus_home_state* out);
 NAUTILUS_API nautilus_error nautilus_get_buildings(const nautilus_context*,nautilus_building* out,uint32_t capacity);

@@ -104,11 +104,9 @@ public:
     std::span<const nautilus_bush> bush_view() const noexcept{return world_system_.bushes();}
     uint32_t read_events(std::span<nautilus_event> out);
     uint32_t read_impacts(std::span<nautilus_impact> out);
-    nautilus_attack_state attack_state() const noexcept{return action_system_.attack_state();}
+    nautilus_attack_state attack_state() const noexcept{return action_system_.attack_state(player_actor());}
     void set_pose_sampler(nautilus_pose_sampler provider,void* user)noexcept{combat_executor_.set_pose_sampler(provider,user);}
     void validate_pose_sampler()const{combat_executor_.validate_pose_sampler();}
-    void set_weapon_sweep(nautilus_weapon_sweep provider,void* user) noexcept {combat_executor_.set_weapon_sweep(provider,user);}
-    void set_shield_query(nautilus_shield_query provider,void* user) noexcept {combat_executor_.set_shield_query(provider,user);}
     nautilus_shop_state shop()const{return player_assets_.shop(world_system_.near_shop());}
     nautilus_home_state home_state()const{return world_system_.home_state(player_id_,planet_id_,environment_system_.frame().state.day_fraction);}
     std::span<const nautilus_building> buildings() const noexcept{return world_system_.buildings();}
