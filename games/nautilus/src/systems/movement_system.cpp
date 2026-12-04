@@ -23,8 +23,8 @@ bool MovementSystem::execute(ActorRuntime& actor,const ActorCommand& command,dou
 bool MovementSystem::water_at(Vec3 p)const{
     const auto surface=planet_.surface(p);return surface==NAUTILUS_WATER||surface==NAUTILUS_RIVER;
 }
-double MovementSystem::update_player(double dt,ActionSystem& actions,bool projectile){
-    const auto& c=config_;auto& player=actors_.player();
+double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem& actions,bool projectile){
+    const auto& c=config_;
     auto& input=*player.control;auto& combat=*player.combat;
     const auto& policies=actions.policies();
     if(player.vertical_speed_||player.height_){
@@ -33,12 +33,12 @@ double MovementSystem::update_player(double dt,ActionSystem& actions,bool projec
     }
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
     player.stance_=NAUTILUS_WALK;
-    if(!player.height_&&(input.flags_&NAUTILUS_INPUT_SECONDARY)&&!actions.attack_remaining()&&policies.guard.permits(actions.action_tags())){player.stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
+    if(!player.height_&&(input.flags_&NAUTILUS_INPUT_SECONDARY)&&!actions.attack_remaining(player)&&policies.guard.permits(actions.actor_tags(player))){player.stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
     else if(!player.height_&&(input.flags_&NAUTILUS_INPUT_CROUCH)){player.stance_=NAUTILUS_CROUCH;speed=c.crouch_speed;}
-    else if((input.flags_&NAUTILUS_INPUT_SPRINT)&&input.walk_>0&&policies.sprint.permits(actions.action_tags())&&
-        actions.spend_stamina(c.sprint_stamina_per_s*dt)){player.stance_=NAUTILUS_SPRINT;speed=c.sprint_speed;}
+    else if((input.flags_&NAUTILUS_INPUT_SPRINT)&&input.walk_>0&&policies.sprint.permits(actions.actor_tags(player))&&
+        actions.spend_stamina(player,c.sprint_stamina_per_s*dt)){player.stance_=NAUTILUS_SPRINT;speed=c.sprint_speed;}
     // 完美格挡计时从实际进入防御姿态开始，而不是从按键被阻塞时开始。
-    if(player.stance_==NAUTILUS_GUARD&&actions.dodge_elapsed()<0){
+    if(player.stance_==NAUTILUS_GUARD&&actions.dodge_elapsed(player)<0){
         if(!combat.guard_held_){combat.guard_held_=true;combat.guard_age_=0;combat.perfect_guard_used_=false;}
         else combat.guard_age_+=dt;
     }else{combat.guard_held_=false;combat.guard_age_=0;combat.perfect_guard_used_=false;}
@@ -48,10 +48,19 @@ double MovementSystem::update_player(double dt,ActionSystem& actions,bool projec
     if(water_at(player.pose.p))speed*=.5;
     // 主动移动倍率由动作定义提供，自动接敌仍使用未缩放的移动速度。
     const auto* action=combat.attack_definition_;
-    const double movement_scale=actions.attack_remaining()>0&&combat.melee_step_m_<=0&&!bow_aim?(action?action->movement_scale:0.):1.;
+    const double movement_scale=actions.attack_remaining(player)>0&&combat.melee_step_m_<=0&&!bow_aim?(action?action->movement_scale:0.):1.;
+    if(player.status.push_remaining_s>1e-9&&player.status.push_remaining_m>1e-9){
+        const auto before=player.pose;
+        const double slice=std::min(dt,player.status.push_remaining_s);
+        const double displacement=player.status.push_remaining_m*slice/player.status.push_remaining_s;
+        execute(player,ActorCommand::move(player.id,toward(player.pose.p,player.status.push_direction)),displacement,false);
+        player.status.push_direction=player.pose.f;player.pose.f=transport_tangent(before.p,player.pose.p,before.f);
+        player.status.push_remaining_m=std::max(0.,player.status.push_remaining_m-displacement);
+        player.status.push_remaining_s=std::max(0.,player.status.push_remaining_s-slice);
+    }
     if(player.status.staggered()){
         input.walk_forward_.reset();
-    }else if(actions.dodge_elapsed()>=0){
+    }else if(actions.dodge_elapsed(player)>=0){
         input.walk_forward_.reset();
         const bool step_dodge=player.state.body().timeline.id()==NAUTILUS_STEP_EVADE;
         player.stance_=step_dodge?NAUTILUS_STEP_DODGE:NAUTILUS_DODGE;
@@ -60,7 +69,7 @@ double MovementSystem::update_player(double dt,ActionSystem& actions,bool projec
         const double next=player.state.body().timeline.elapsed();
         // 权威位移以米计算；两种闪避均保存原朝向，球面法向变化时平行传输。
         const double distance_m=step_dodge?c.step_dodge_distance_m:c.dodge_distance_m;
-        const double delta=distance_m*(actions.dodge_progress(next)-actions.dodge_progress(previous));
+        const double delta=distance_m*(actions.dodge_progress(player,next)-actions.dodge_progress(player,previous));
         const auto before_pose=player.pose;
         execute(player,ActorCommand::move(player.id,toward(before_pose.p,input.dodge_direction_)),delta*(water_at(before_pose.p)?.5:1.),false);
         input.dodge_direction_=player.pose.f;

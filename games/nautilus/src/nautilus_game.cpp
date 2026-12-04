@@ -8,6 +8,7 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <yaml-cpp/yaml.h>
 
 namespace nautilus {
 namespace ch=gamekit::character;
@@ -57,8 +58,35 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     }
     bushes_.push_back({place(0,-1.7,config_.radius).p,0});
     rock_=place(4,-9,config_.radius).p;home_=place(-3,-2,config_.radius).p;
-    init_home();init_scenery();spawn_wildlife();rebuild_spatial();refresh_obstacles();
+    init_home();init_scenery();spawn_wildlife();spawn_combatants(root);rebuild_spatial();refresh_obstacles();
     for(auto& actor:actors_)actor.state.configure(group_rules_);
+    step_speeds_.resize(actors_.size());
+}
+void Game::spawn_combatants(const std::filesystem::path& root){
+    const auto n=YAML::LoadFile((root/"templates/combat/actors.yaml").string());
+    require(n.IsMap()&&n.size()==2&&n["schema_version"].as<uint32_t>()==1&&n["actors"].IsSequence()&&n["actors"].size()<=128,"combatant config");
+    for(const auto& row:n["actors"]){
+        require(row.IsMap()&&row.size()==5&&row["gear"].IsSequence()&&row["spares"].IsSequence(),"combatant row");
+        const auto x=row["x_m"].as<double>(),z=row["z_m"].as<double>();
+        const auto faction=row["faction"].as<std::string>();
+        require(std::isfinite(x)&&std::isfinite(z)&&std::hypot(x,z)<config_.radius*2&&
+            (faction=="settlers"||faction=="raiders"||faction=="wildlife"),"combatant placement or faction");
+        ActorRuntime actor;actor.kind=NAUTILUS_PLAYER;actor.pose=actor.nest=place(x,z,config_.radius);
+        actor.id=create_actor(actor.kind,faction);actor.enable_weapon_control();
+        for(const auto& item:row["gear"]){
+            const auto gear=inventory_system_.gear_index(item.as<std::string>());
+            require(gear>=0&&inventory_system_.equip_npc(actor.id,static_cast<uint32_t>(gear+1)),"combatant gear");
+        }
+        for(const auto& item:row["spares"]){
+            const auto gear=inventory_system_.gear_index(item.as<std::string>());
+            require(gear>=0&&inventory_system_.gear_slot(gear)==gamekit::equipment::Slot::main_hand,"combatant spare");
+            const auto instance=inventory_system_.grant_npc_item(actor.id,static_cast<uint32_t>(gear+1));
+            require(instance!=0,"combatant spare capacity");actor.ai_weapon_items.push_back(instance);
+        }
+        const auto held=inventory_system_.worn_item_for(actor.id,0);
+        if(held)actor.ai_weapon_items.push_back(held);
+        actors_.append(std::move(actor));
+    }
 }
 uint64_t Game::create_actor(uint32_t kind,std::string_view faction){
     return value(characters_.create(std::string("nautilus_")+kinds[kind],faction));
@@ -69,18 +97,13 @@ void Game::respawn(size_t index){
     InventorySystem::Recovery recovery{};
     const auto old_id=a.id;
     const auto faction=value(characters_.get_snapshot(old_id)).faction;
-    std::array<uint32_t,NAUTILUS_SLOT_COUNT> npc_gear{};
-    if(index==0)recovery=inventory_system_.release_for_respawn(a.id);
-    else{
-        for(uint32_t i=0;i<NAUTILUS_SLOT_COUNT;++i)npc_gear[i]=inventory_system_.worn_for(a.id,i);
-        inventory_system_.release_npc(a.id);
-        action_system_.clear_actor_actions(a);
-    }
+    recovery=inventory_system_.release_for_respawn(a.id);
+    if(index!=0)action_system_.clear_actor_actions(a);
     combat_executor_.remove_arrows(old_id);
     require(characters_.destroy(a.id)==ch::CharacterError::none,"destroy actor");
     actors_.assign_id(index,create_actor(a.kind,faction));a.pose=a.nest;a.target_id=0;
     if(index==0)inventory_system_.attach(a.id);
-    if(index!=0){a.set_mode(NAUTILUS_IDLE);if(a.combat)*a.combat={};for(auto gear:npc_gear)if(gear)require(inventory_system_.equip_npc(a.id,gear),"NPC respawn gear");}
+    if(index!=0){a.set_mode(NAUTILUS_IDLE);if(a.control)*a.control={};a.height_=a.vertical_speed_=0;a.stance_=NAUTILUS_WALK;if(a.combat)*a.combat={};inventory_system_.restore_after_respawn(a.id,recovery);}
     else a.mode=NAUTILUS_IDLE;
     a.status.clear();a.ai_perceived=a.ai_goal_valid=false;a.ai_food.reset();a.ai_follow=a.ai_observed_player=0;
     a.simulation_lod=0;a.idle_steps=0;a.last_decision_tick=a.last_perception_tick=0;
@@ -104,7 +127,7 @@ ActionEffects Game::action_effects() noexcept{
         [](void* u,ActorId source,double charge){static_cast<Game*>(u)->combat_executor_.loose_arrow(source,charge);},
         [](void* u,const ActorCommand& command){static_cast<Game*>(u)->dispatch_world_command(command);},
         [](void* u,uint32_t message){static_cast<Game*>(u)->say(message);},
-        [](void* u){static_cast<Game*>(u)->desired_item_=0;}};
+        [](void* u){static_cast<Game*>(u)->player_actor().pending_item=0;}};
 }
 void Game::dispatch_world_command(const ActorCommand& action){
     if(action.kind>=NAUTILUS_QUICKSLOT_1&&action.kind<=NAUTILUS_QUICKSLOT_4){select_quickslot(action.kind-NAUTILUS_QUICKSLOT_1);return;}
@@ -132,18 +155,21 @@ NpcEffects Game::npc_effects() noexcept{
         [](void* u,const ActorCommand& command){return static_cast<Game*>(u)->action_system_.request_attack(command);},
         [](void* u,ActorRuntime& actor,double dt){return static_cast<Game*>(u)->combat_executor_.update_npc_weapon(actor,dt);},
         [](void* u,ActorId source,ActorId target){return static_cast<Game*>(u)->action_system_.can_attack(source,target);},
-        [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->combat_executor_.npc_weapon_range(a);}};
+        [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->combat_executor_.npc_weapon_range(a);},
+        [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);return g.weapon_system_.profile(g.action_system_.worn(a,1)).guard;},
+        [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);const auto gear=g.action_system_.worn(a,0);return g.action_system_.has_projectile(gear)?g.action_system_.projectile_draw(gear):((a.id%3==0)?g.config_.attack_hold_threshold_s+.1:.1);},
+        [](void* u,const ActorRuntime& a,uint64_t item)noexcept->double{try{const auto& g=*static_cast<Game*>(u);const auto gear=g.inventory_system_.item_gear_for(a.id,item);return gear?g.weapon_system_.range(gear,g.config_,g.combat_system_.normal_rule().range_m):0.;}catch(...){return 0.;}}};
 }
 void Game::prepare(ActorId source,ActorId target){
     npc_system_.prepare(AIController::attack(source,target),npc_effects());
 }
-void Game::update_npcs(double dt){
+NpcStep Game::npc_step(){
     double critical=std::max({config_.reach,config_.melee_assist_range_m,config_.beast_alert_range_m,config_.bow_range_m});
     critical=std::max(critical,weapon_system_.max_range(config_,combat_system_.normal_rule().range_m));
-    NpcStep step{actors_,characters_,config_,scheduler_,significance_,ability_system_,action_system_.status_rules(),
+    return {actors_,characters_,config_,scheduler_,significance_,ability_system_,action_system_.status_rules(),
         spatial_system_,movement_system_,profiler_,bushes_,environment_,tick_,friendship_,critical+2,npc_effects()};
-    npc_system_.update(step,dt);
 }
+void Game::update_npcs(double dt){auto step=npc_step();npc_system_.update(step,dt);}
 CombatEffects Game::combat_effects() noexcept{
     return {this,
         [](void* u,size_t index){static_cast<Game*>(u)->respawn(index);},
@@ -155,18 +181,34 @@ CombatEffects Game::combat_effects() noexcept{
 void Game::step(double dt){
     ++tick_;
     {Profiler::Scope timer(profiler_,Profiler::world);set_time(universe_tick_+1);}
-    action_system_.tick_player_status(dt);
-    {Profiler::Scope timer(profiler_,Profiler::action);action_system_.process_action_requests(dt);update_weapon_switch(dt);}
+    const auto controlled=[](const ActorRuntime& a){return a.control&&a.combat&&a.mode!=NAUTILUS_REST;};
+    // 控制者只产生意图；同一固定步阶段对所有武器角色执行，不再分别推进玩家与 NPC。
+    {Profiler::Scope timer(profiler_,Profiler::npc);auto step=npc_step();npc_system_.collect_weapon_intents(step);}
+    {Profiler::Scope timer(profiler_,Profiler::action);
+        for(auto& actor:actors_)if(controlled(actor)){
+            action_system_.tick_actor_status(actor,dt);
+            action_system_.process_action_requests(actor,dt);
+            action_system_.update_switch(actor,dt);
+        }
+    }
     {Profiler::Scope timer(profiler_,Profiler::spatial);refresh_obstacles();}
-    double speed;
-    {Profiler::Scope timer(profiler_,Profiler::movement);speed=movement_system_.update_player(dt,action_system_,action_system_.has_projectile(inventory_system_.worn(0)));}
-    {Profiler::Scope timer(profiler_,Profiler::combat);combat_executor_.update_player_attack(dt,speed);combat_executor_.advance_arrows(dt);}
+    {Profiler::Scope timer(profiler_,Profiler::movement);
+        for(size_t i=0;i<actors_.size();++i){auto& actor=actors_[i];if(controlled(actor))
+            step_speeds_[i]=movement_system_.update_actor(actor,dt,action_system_,action_system_.has_projectile(action_system_.worn(actor,0)));}
+    }
+    {Profiler::Scope timer(profiler_,Profiler::combat);
+        for(size_t i=0;i<actors_.size();++i){auto& actor=actors_[i];if(controlled(actor))combat_executor_.update_weapon_attack(actor,dt,step_speeds_[i]);}
+        combat_executor_.advance_arrows(dt);
+    }
     {Profiler::Scope timer(profiler_,Profiler::world);advance_cooldowns(dt);update_ecology();}
     {Profiler::Scope timer(profiler_,Profiler::npc);update_npcs(dt);}
-    {Profiler::Scope timer(profiler_,Profiler::action);combat_executor_.finish_player_attack(desired_item_!=0);}
+    {Profiler::Scope timer(profiler_,Profiler::action);
+        for(auto& actor:actors_)if(controlled(actor))combat_executor_.finish_weapon_attack(actor,actor.pending_item!=0);
+    }
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
-    return PlayerController::submit(actors_.player(),walk,steer,flags,action,locked_id);
+    if(action==actor_switch_command)return NAUTILUS_INVALID_ARGUMENT;
+    return ActorInputController::submit(actors_.player(),walk,steer,flags,action,locked_id);
 }
 void Game::set_motion(Vec3 movement,Vec3 facing,uint32_t action){
     PlayerController::set_motion(actors_.player(),movement,facing,action);

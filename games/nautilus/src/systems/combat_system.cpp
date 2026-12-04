@@ -37,12 +37,12 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     auto& a=actors_[from];auto& b=actors_[to];
     const auto source=value(characters_.get_snapshot(a.id)),target=value(characters_.get_snapshot(b.id));
     auto* attack=a.combat.get();auto* defense=b.combat.get();
-    const bool player_target=bool(b.control);
+    const bool player_target=b.id==actors_.player().id;
     if(!source.alive||!target.alive||!hostile(source.faction,target.faction)){if(attack)++attack->attack_debug_.other_rejected;return false;}
     const auto dist=distance(a.pose.p,b.pose.p);
     // 闪避无敌仅在配置的起始窗口内生效，AI 仍继续冲撞。
     const auto target_tags=action_system_.actor_tags(b);
-    if((target_tags&nautilus::action_tags::invulnerable)||(player_target&&!attack&&b.height_>config_.charge_height))return false;
+    if((target_tags&nautilus::action_tags::invulnerable)||(!attack&&b.height_>config_.charge_height))return false;
     const auto gear=arrow?arrow->gear:attack?attack->attack_gear_:0u;
     const auto* innate=!gear?innate_ability(a.kind):nullptr;
     if(!gear&&!innate)return false;
@@ -62,8 +62,9 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     bool blocking=defense&&b.stance_==NAUTILUS_GUARD&&weapon_system_.profile(action_system_.worn(b,1)).guard&&
         target.stamina>=block_cost&&(dist<.001||angular(b.pose.f,toward(b.pose.p,a.pose.p))*180/std::numbers::pi<=config_.guard_half_angle_deg);
     Vec3 guard_contact{};bool guard_geometry=false;
-    if(blocking&&player_target&&shield_query_){
-        const auto query=shield_query_(shield_user_,a.pose.p,b.pose.p,b.pose.f,b.height_,&guard_contact);
+    if(blocking&&shield_query_){
+        const nautilus_shield_request request{a.id,b.id,a.pose.p,b.pose.p,b.pose.f,b.height_,action_system_.worn(b,1),b.kind};
+        const auto query=shield_query_(shield_user_,&request,&guard_contact);
         require(query==0||query==1,"shield geometry provider failed");
         guard_geometry=query==1&&std::isfinite(guard_contact.x)&&std::isfinite(guard_contact.y)&&std::isfinite(guard_contact.z);
         blocking=guard_geometry;
@@ -97,18 +98,20 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
             else{action_system_.cancel_attack(a);a.status.hit_stun=config_.perfect_guard_stun_s;}
         }else{action_system_.apply_guard_stun(b,config_.guard_stun_s*impact_scale);defense->counter_left_=config_.counter_window_s;}
     }
-    // 玩家有效攻击可以施加动物硬直/击退；格挡、零伤害和死亡不施加。
-    if(!player_target&&damage>0&&!result.blocked&&!change.died)
+    // 所有角色依据身体类型的韧性及动作标签承受硬直/击退；控制者不参与计算。
+    if(damage>0&&!result.blocked&&!change.died)
         b.status.poise_damage+=impact_scale;
-    const double poise=(b.kind==NAUTILUS_RABBIT?config_.rabbit_poise:config_.beast_poise)*
+    const double poise=(b.kind==NAUTILUS_PLAYER?config_.human_poise:b.kind==NAUTILUS_RABBIT?config_.rabbit_poise:config_.beast_poise)*
         ((target_tags&nautilus::action_tags::poise_boosted)?config_.charge_poise_scale:1.);
-    if(!player_target&&damage>0&&!result.blocked&&!change.died&&!(target_tags&nautilus::action_tags::super_armor)&&b.status.hit_stun_cooldown<=0&&b.status.poise_damage+1e-9>=poise){
+    if(damage>0&&!result.blocked&&!change.died&&!(target_tags&nautilus::action_tags::super_armor)&&b.status.hit_stun_cooldown<=0&&b.status.poise_damage+1e-9>=poise){
         b.status.poise_damage=0;
         b.status.hit_stun=config_.hit_stun_s*impact_scale;
         b.status.hit_stun_cooldown=std::max(config_.hit_stun_cooldown_s,b.status.hit_stun);
         b.status.push_remaining_m=config_.knockback_m*impact_scale;
         b.status.push_remaining_s=config_.knockback_s*impact_scale;b.status.push_direction=direction;
         impact_flags|=NAUTILUS_IMPACT_STAGGER;
+        // 同种武器角色同样中断；野兽等自身能力保留原受击暂停策略。
+        if(b.control)action_system_.clear_actor_actions(b);
     }
     // 在死亡重生或位移之前捕获命中地点和实例 ID；表现端只消费一次，不参与伤害计算。
     combat_system_.record_impact({0,universe_tick_,a.id,b.id,b.pose.p,direction,impact_point?*impact_point:Vec3{},damage,
@@ -152,7 +155,7 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
     const auto& pose=owner.pose;
     const double range=action_system_.attack_range(owner);
     const auto main=action_system_.worn(owner,0);
-    const bool tool=owner.control&&weapon_system_.gathers(main,ability_system_);
+    const bool tool=owner.id==actors_.player().id&&weapon_system_.gathers(main,ability_system_);
     if(tool&&!locked_id){
         double nearest=config_.reach;
         for(auto i:spatial_system_.resources_near(pose.p,config_.reach,resources_.size())){
@@ -167,7 +170,7 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
     int best_band=std::numeric_limits<int>::max();
     double best_distance=0;
     bool best_in_reach=false;
-    for(auto i:spatial_system_.actors_near(pose.p,config_.melee_assist_range_m,actors_.size())){
+    for(auto i:spatial_system_.actors_near(pose.p,std::max(range,config_.melee_assist_range_m),actors_.size())){
         if(i==*source_index)continue;
         const auto& actor=actors_[i];
         if(actor.mode==NAUTILUS_REST||(locked_id&&actor.id!=locked_id)||!action_system_.can_attack(owner.id,actor.id))continue;
@@ -175,7 +178,7 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
         const double separation=std::hypot(d,owner.height_-actor.height_);
         const bool in_reach=separation<=range;
         // 辅助范围内可以踏步出手，伤害仍由落刀判定。
-        if(separation>config_.melee_assist_range_m)continue;
+        if(separation>std::max(range,config_.melee_assist_range_m))continue;
         ++combat.attack_debug_.near_targets;
         if(!visible(pose.p,actor.pose.p)){++combat.attack_debug_.selection_occluded;continue;}
         const auto direction=d<.001?pose.f:toward(pose.p,actor.pose.p);
@@ -207,13 +210,13 @@ void CombatExecutor::sweep_attack(ActorRuntime& owner,double previous_s,double e
         const auto& a=actors_[i];
         if(a.mode==NAUTILUS_REST||!action_system_.can_attack(owner.id,a.id)||distance(player.pose.p,a.pose.p)>action_system_.attack_range(owner)||
            std::find(combat.attack_hits_.begin(),combat.attack_hits_.end(),a.id)!=combat.attack_hits_.end())continue;
-        sweep_candidates_.push_back({a.id,a.pose.p,a.kind});
+        sweep_candidates_.push_back({a.id,a.pose.p,a.kind,a.height_});
     }
     ++combat.attack_debug_.sweep_calls;combat.attack_debug_.candidate_samples+=static_cast<uint32_t>(sweep_candidates_.size());
     if(sweep_candidates_.empty())return;
     sweep_contacts_.assign(sweep_candidates_.size(),{});
     nautilus_sweep_request request{player.pose.p,player.pose.f,owner.height_,previous_s,elapsed_s,
-        combat.attack_windup_+combat.attack_recovery_,combat.attack_windup_,combat.attack_active_,combat.attack_gear_,uint32_t(combat.attack_heavy_),{},combat.attack_debug_.serial};
+        combat.attack_windup_+combat.attack_recovery_,combat.attack_windup_,combat.attack_active_,combat.attack_gear_,uint32_t(combat.attack_heavy_),{},combat.attack_debug_.serial,owner.id,owner.kind};
     if(combat.attack_definition_)std::copy(combat.attack_definition_->animation.begin(),combat.attack_definition_->animation.end(),request.animation);
     // 提供者失败时明确失败，禁止退回数值扇形造成隔空伤害。
     require(weapon_sweep_(sweep_user_,&request,sweep_candidates_.data(),uint32_t(sweep_candidates_.size()),sweep_contacts_.data())==0,"weapon sweep provider failed");
@@ -234,28 +237,20 @@ void CombatExecutor::strike(ActorRuntime& owner){
     auto& combat=*owner.combat;const auto source=actors_.index_of(owner.id);if(!source)return;
     // 网页端的单次攻击命令没有瞄准射线，仍按其朝向和距离选敌。
     if(action_system_.has_projectile(combat.attack_gear_)){
-        // NPC 弓箭使用真实飞行投射物；玩家网页单次指令保持既有参考命中路径。
-        if(!owner.control){loose_arrow(owner.id,1.);return;}
-        auto targets=spatial_system_.actors_near(owner.pose.p,action_system_.attack_range(owner),actors_.size());
-        std::erase(targets,*source);
-        std::stable_sort(targets.begin(),targets.end(),[&](size_t a,size_t b){
-            return distance(owner.pose.p,actors_[a].pose.p)<distance(owner.pose.p,actors_[b].pose.p);
-        });
-        for(auto i:targets)if(actors_[i].mode!=NAUTILUS_REST&&resolve_hit(*source,i))return;
-        if(owner.control)effects_.say(effects_.user,NAUTILUS_MISS);
-        return;
+        // 直接攻击指令也使用同一飞行投射物（无镜头时按目标/朝向发射）。
+        loose_arrow(owner.id,1.);return;
     }
     if(combat.gather_target_&&effects_.can_gather(effects_.user,resources_[*combat.gather_target_])){
         effects_.collect(effects_.user,resources_[*combat.gather_target_]);
         return;
     }
     if(action_system_.melee_target_index(owner)&&actors_[*action_system_.melee_target_index(owner)].mode!=NAUTILUS_REST&&resolve_hit(*source,*action_system_.melee_target_index(owner)))return;
-    if(owner.control)effects_.say(effects_.user,NAUTILUS_MISS);
+    if(owner.id==actors_.player().id)effects_.say(effects_.user,NAUTILUS_MISS);
 
 }
 void CombatExecutor::update_player_attack(double dt,double speed){update_weapon_attack(actors_.player(),dt,speed);}
 void CombatExecutor::update_weapon_attack(ActorRuntime& owner,double dt,double speed){
-    if(!owner.combat)return;
+    if(!owner.combat||owner.status.staggered())return;
     auto& player=owner;auto& combat=*owner.combat;
     bool approaching=false;
     if(combat.melee_step_m_>0&&action_system_.melee_target_index(owner)&&action_system_.attack_remaining(owner)>0){
@@ -263,7 +258,7 @@ void CombatExecutor::update_weapon_attack(ActorRuntime& owner,double dt,double s
         const double gap=distance(player.pose.p,target.pose.p)-action_system_.attack_range(owner);
         if((owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS))combat.attack_approach_s_+=dt;
         const bool within_budget=!(owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS)||combat.attack_approach_s_<=config_.attack_approach_max_s+1e-9;
-        if(within_budget&&(!owner.control||!owner.control->walk_)&&!owner.height_&&gap>0&&target.mode!=NAUTILUS_REST&&distance(player.pose.p,target.pose.p)<=config_.melee_assist_range_m&&visible(player.pose.p,target.pose.p)){
+        if(within_budget&&(!owner.control||!owner.control->walk_)&&!owner.height_&&gap>0&&target.mode!=NAUTILUS_REST&&distance(player.pose.p,target.pose.p)<=std::max(config_.melee_assist_range_m,action_system_.attack_range(owner))&&visible(player.pose.p,target.pose.p)){
             // 接敌使用行走速度与行走动画；受阻或走完本次步长后开始挥击。
             const double approach_speed=(owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS)?speed*std::clamp(gap/.6,.35,1.):speed;
             const double step=std::min({approach_speed*dt,gap+0.01,combat.melee_step_m_});
@@ -284,7 +279,7 @@ void CombatExecutor::update_weapon_attack(ActorRuntime& owner,double dt,double s
     }
     // 先推进准备阶段；释放后的正式攻击从下一固定步继续，准备阶段绝不提交命中。
     const bool was_preparing=(owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS);
-    if(was_preparing&&owner.control)action_system_.update_attack_prepare(dt,approaching);
+    if(was_preparing)action_system_.update_attack_prepare(owner,dt,approaching);
     const auto before=was_preparing?0.:action_system_.attack_remaining(owner);
     if(!was_preparing&&owner.state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION)owner.state.body().timeline.advance(dt,approaching);
     if(!approaching&&before>combat.attack_recovery_&&action_system_.melee_target_index(owner)){
@@ -299,7 +294,7 @@ void CombatExecutor::update_weapon_attack(ActorRuntime& owner,double dt,double s
     }
     if(!approaching&&before>0&&action_system_.attack_remaining(owner)<=combat.attack_recovery_+1e-9){
         // 采集与无引擎近战参考实现单次结算；Godot 近战在有效窗口连续扫掠。
-        if(owner.control&&weapon_sweep_&&!action_system_.has_projectile(combat.attack_gear_)&&!combat.gather_target_){
+        if(weapon_sweep_&&!action_system_.has_projectile(combat.attack_gear_)&&!combat.gather_target_){
             const double duration=combat.attack_windup_+combat.attack_recovery_;
             const double end=combat.attack_windup_+combat.attack_active_;
             const double previous=duration-before,elapsed=duration-action_system_.attack_remaining(owner);
@@ -320,35 +315,27 @@ void CombatExecutor::finish_weapon_attack(ActorRuntime& owner,bool pending_weapo
         if(action_system_.melee_target_index(owner))combat.attack_debug_.target_distance_m=distance(player.pose.p,actors_[*action_system_.melee_target_index(owner)].pose.p);
         combat.last_attack_debug_=combat.attack_debug_;
         owner.state.body().timeline.finish();
-        if(!owner.control){action_system_.consume_buffered_attack(owner);return;}
-        if(pending_weapon)action_system_.clear_attack_buffer();
-        else action_system_.consume_buffered_attack();
-        if(!pending_weapon&&!owner.state.body().timeline.active()&&combat.attack_input_held_&&!action_system_.buffered_dodge()){
-            if(!action_system_.begin_attack_prepare(combat.attack_press_target_,true))action_system_.clear_attack_input();
+        if(pending_weapon)action_system_.clear_attack_buffer(owner);
+        else action_system_.consume_buffered_attack(owner);
+        if(!pending_weapon&&!owner.state.body().timeline.active()&&combat.attack_input_held_&&!action_system_.buffered_dodge(owner)){
+            if(!action_system_.begin_attack_prepare(owner,combat.attack_press_target_,true))action_system_.clear_attack_input(owner);
         }
     }
 }
 bool CombatExecutor::update_npc_weapon(ActorRuntime& actor,double dt){
-    if(!action_system_.worn(actor,0)||actor.control||actor.mode==NAUTILUS_REST)return false;
-    if(actor.combat){
-        auto& c=*actor.combat;
-        c.stamina_regen_delay_=std::max(0.,c.stamina_regen_delay_-dt);
-        c.counter_left_=std::max(0.,c.counter_left_-dt);
-    }
-    if(actor.status.staggered())return true;
-    if(actor.state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION){
-        const auto speed=value(characters_.get_snapshot(actor.id)).effective_attributes.movement_speed_mps;
-        update_weapon_attack(actor,dt,speed);finish_weapon_attack(actor);
-        return true;
-    }
-    const auto stats=value(characters_.get_snapshot(actor.id));
-    if((!actor.combat||actor.combat->stamina_regen_delay_<=0)&&stats.stamina<stats.effective_attributes.max_stamina)
-        value(characters_.apply_stamina_delta(actor.id,static_cast<float>(config_.stamina_regen_mps*dt)));
-    return false;
+    if(actor.id==actors_.player().id||actor.mode==NAUTILUS_REST||(!actor.control&&!action_system_.worn(actor,0)))return false;
+    actor.enable_weapon_control();
+    action_system_.tick_actor_status(actor,dt);
+    action_system_.process_action_requests(actor,dt);
+    action_system_.update_switch(actor,dt);
+    const double speed=movement_system_.update_actor(actor,dt,action_system_,action_system_.has_projectile(action_system_.worn(actor,0)));
+    if(!actor.status.staggered())update_weapon_attack(actor,dt,speed);
+    finish_weapon_attack(actor,actor.pending_item!=0);
+    return true;
 }
 double CombatExecutor::npc_weapon_range(const ActorRuntime& actor)const noexcept{
     const auto gear=action_system_.worn(actor,0);
-    return gear&&!actor.control?weapon_system_.range(gear,config_,combat_system_.normal_rule().range_m):0.;
+    return gear&&actor.id!=actors_.player().id?weapon_system_.range(gear,config_,combat_system_.normal_rule().range_m):0.;
 }
 bool CombatExecutor::advance_innate(ActorRuntime& a,double dt){
     // AI 选择目标与追击；自身能力的前摇、接触命中、收招由战斗执行器负责。

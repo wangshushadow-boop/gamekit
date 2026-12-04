@@ -16,7 +16,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
         "bag_slots","bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s","bench_wood","cabin_wood","cabin_stone",
         "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","bench_radius_m","cabin_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
         "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","bag_count","dodge_duration_s","dodge_distance_m","dodge_curve",
-        "hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","sword_range_m","axe_range_m","bow_range_m","bow_draw_s","bow_arrow_speed_mps","guard_half_angle_deg","guard_stamina","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale","dodge_stamina","dodge_invulnerable_s","sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stamina","perfect_guard_stun_s","perfect_counter_window_s","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s","starter_main_hand","attack_dodge_cancel_phase","step_dodge_duration_s","step_dodge_distance_m","step_dodge_stamina","step_dodge_invulnerable_s","jump_hold_max_s","jump_min_speed","attack_hold_threshold_s","attack_charge_max_s","attack_prepare_min_s","attack_approach_max_s","attack_assist_angle_deg","attack_charge_damage_max"};
+        "hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","sword_range_m","axe_range_m","bow_range_m","bow_draw_s","bow_arrow_speed_mps","guard_half_angle_deg","guard_stamina","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale","dodge_stamina","dodge_invulnerable_s","sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stamina","perfect_guard_stun_s","perfect_counter_window_s","human_poise","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s","starter_main_hand","attack_dodge_cancel_phase","step_dodge_duration_s","step_dodge_distance_m","step_dodge_stamina","step_dodge_invulnerable_s","jump_hold_max_s","jump_min_speed","attack_hold_threshold_s","attack_charge_max_s","attack_prepare_min_s","attack_approach_max_s","attack_assist_angle_deg","attack_charge_damage_max"};
     std::unordered_set<std::string> seen;
     for(const auto& e:n){const auto k=e.first.as<std::string>();if(!keys.contains(k)||!seen.insert(k).second)throw std::runtime_error("未知或重复字段: "+k);}
     if(seen.size()!=keys.size())throw std::runtime_error("缺少世界配置字段");
@@ -72,6 +72,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     c.perfect_guard_stamina=number("perfect_guard_stamina");
     c.perfect_guard_stun_s=number("perfect_guard_stun_s");
     c.perfect_counter_window_s=number("perfect_counter_window_s");
+    c.human_poise=number("human_poise");
     c.rabbit_poise=number("rabbit_poise");
     c.beast_poise=number("beast_poise");
     c.charge_poise_scale=number("charge_poise_scale");
@@ -83,7 +84,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
        c.guard_half_angle_deg>180||c.guard_half_angle_deg<=0||c.counter_damage_scale<1||
        c.dodge_stamina<=0||c.dodge_invulnerable_s>c.dodge_duration_s||c.perfect_guard_s<=0||
        c.perfect_guard_stamina>c.guard_stamina||c.perfect_counter_window_s<c.counter_window_s||
-       c.rabbit_poise<=0||c.beast_poise<=0||c.charge_poise_scale<1||c.poise_recovery_per_s<=0)
+       c.human_poise<=0||c.rabbit_poise<=0||c.beast_poise<=0||c.charge_poise_scale<1||c.poise_recovery_per_s<=0)
         throw std::runtime_error("P3 战斗配置非法");
     const auto curve=n["dodge_curve"];
     if(!curve.IsSequence()||curve.size()<2||c.dodge_duration_s<=0||

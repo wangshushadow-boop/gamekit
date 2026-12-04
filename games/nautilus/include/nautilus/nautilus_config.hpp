@@ -34,7 +34,7 @@ struct Config {
     double step_dodge_duration_s=0,step_dodge_distance_m=0,step_dodge_stamina=0,step_dodge_invulnerable_s=0;
     double jump_hold_max_s=0,jump_min_speed=0; // 蓄力时长上限与最小起跳速度
     double perfect_guard_s=0,perfect_guard_stamina=0,perfect_guard_stun_s=0,perfect_counter_window_s=0;
-    double rabbit_poise=0,beast_poise=0,charge_poise_scale=0,poise_recovery_per_s=0;
+    double human_poise=0,rabbit_poise=0,beast_poise=0,charge_poise_scale=0,poise_recovery_per_s=0;
     std::string starter_main_hand; // 新家园初始主手物品定义 ID，不影响已存档装备
     double guard_half_angle_deg=0,guard_stamina=0,guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
 };

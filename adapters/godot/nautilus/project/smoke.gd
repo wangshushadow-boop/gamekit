@@ -235,10 +235,10 @@ func run() -> void:
 	var simulated:Dictionary={"event_id":1,"tick":1,"attacker_id":live.actors[0].id,"target_id":target_row.id,
 		"attacker_kind":0,"target_kind":1,"flags":8,"damage":5.0,"gear":3,
 		"p":target_row.p,"direction":target_row.f}
-	feedback.consume([simulated],scene.view.terrain,live.actors[0].p,live.radius)
+	feedback.consume([simulated],scene.view.terrain,live.actors[0].p,live.radius,int(live.actors[0].id))
 	if not check(feedback.is_outgoing_frozen(int(live.actors[0].id)) and feedback.reaction(int(target_row.id))>0,"局部顿帧与受击反应"):return
 	var effect_count:int=feedback.effect_nodes.size()
-	feedback.consume([simulated],scene.view.terrain,live.actors[0].p,live.radius)
+	feedback.consume([simulated],scene.view.terrain,live.actors[0].p,live.radius,int(live.actors[0].id))
 	if not check(effect_count>0 and feedback.effect_nodes.size()==effect_count,"粒子/音效事件只执行一次"):return
 	feedback.advance(1.0)
 	if not check(not feedback.is_frozen(int(target_row.id)) and feedback.camera_offset()==Vector2.ZERO,"顿帧和相机震动恢复"):return
@@ -256,7 +256,7 @@ func run() -> void:
 	if not check(is_equal_approx(float(capsule.r),float(feedback.config.rabbit_hurt_radius_m)),"调试与扫掠共享实际胶囊参数"):return
 	# 真实隐藏骨架采样：无需发生伤害即可验证轨迹缓存及攻击编号隔离。
 	var debug_player:Dictionary=scene.game.snapshot().actors[0]
-	var debug_request:Dictionary={"p":debug_player.p,"f":debug_player.f,"height_m":0.0,"gear":3,"blade":"sword_blade","animation":"sword_regular_a",
+	var debug_request:Dictionary={"actor_id":debug_player.id,"p":debug_player.p,"f":debug_player.f,"height_m":0.0,"gear":3,"blade":"sword_blade","animation":"sword_regular_a",
 		"previous_s":.18,"elapsed_s":.20,"windup_s":.18,"duration_s":.56,"debug_serial":1}
 	var debug_result:Variant=sweep.query(debug_request,[],scene.view.sweep_actor,scene.view.terrain,scene.view.art,feedback)
 	if not check(debug_result is Array and not sweep.debug_samples.is_empty(),"真实刀刃扫掠采样"):return

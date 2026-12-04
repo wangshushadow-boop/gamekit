@@ -1,4 +1,5 @@
 #include "nautilus/systems/npc_system.hpp"
+#include "nautilus/controllers/player_controller.hpp"
 #include "nautilus/controllers/ai_controller.hpp"
 #include "gamekit/ai/template_loader.hpp"
 #include <algorithm>
@@ -56,8 +57,22 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
     }
     if(beast.mode!=NAUTILUS_IDLE&&beast.mode!=NAUTILUS_CHASE){beast.ai_perceived=false;return false;}
 
-    const auto target=step.actors.index_of(beast.target_id);
-    const auto& enemy=target?step.actors[*target]:step.actors.player();
+    // 自身能力同样根据阵营关系选目标，不假定对手是本地玩家。
+    auto target=step.actors.index_of(beast.target_id);
+    const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,beast.id,id);};
+    if(target&&!valid(step.actors[*target].id))target.reset();
+    if(!target&&beast.mode==NAUTILUS_CHASE){beast.set_mode(NAUTILUS_RETURN);return true;}
+    if(!target||beast.mode==NAUTILUS_IDLE){
+        double nearest=c.beast_alert_range_m;
+        target.reset();
+        for(auto i:step.spatial.actors_near(beast.pose.p,nearest,step.actors.size())){
+            const auto& candidate=step.actors[i];
+            const double gap=step.spatial.distance(beast.pose.p,candidate.pose.p);
+            if(gap<=nearest&&valid(candidate.id)){nearest=gap;target=i;}
+        }
+    }
+    if(!target){beast.ai_perceived=false;return false;}
+    const auto& enemy=step.actors[*target];
     const auto player=enemy.pose.p;
     const double gap=step.spatial.distance(beast.pose.p,player);
     if(beast.mode==NAUTILUS_IDLE&&gap>c.beast_alert_range_m){beast.ai_perceived=false;return false;}
@@ -85,8 +100,64 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
     return true;
 }
 
+void NpcSystem::collect_weapon_intents(NpcStep& step){
+    const auto& c=step.config;
+    for(size_t index=1;index<step.actors.size();++index){
+        auto& a=step.actors[index];
+    // 武器角色使用与玩家相同的意图、动作、运动与状态推进。
+    const double weapon_range=step.effects.weapon_range?step.effects.weapon_range(step.effects.user,a):0.;
+    if((weapon_range>0||a.control)&&a.mode!=NAUTILUS_REST){
+        a.enable_weapon_control();
+        auto& combat=*a.combat;
+        const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
+        const double sense=std::max(c.beast_alert_range_m,weapon_range+6.);
+        if(!a.ai_goal_valid||(a.target_id&&!valid(a.target_id))||due(step,a,false)){
+            step.profiler.decision();a.last_decision_tick=step.tick;a.ai_goal_valid=true;
+            double nearest=sense;ActorId selected=0;
+            for(auto i:step.spatial.actors_near(a.pose.p,sense,step.actors.size())){
+                const auto& b=step.actors[i];const double gap=step.spatial.distance(a.pose.p,b.pose.p);
+                if(gap<=nearest&&valid(b.id)&&step.spatial.visible(a.pose.p,b.pose.p)){nearest=gap;selected=b.id;}
+            }
+            a.target_id=selected;
+        }
+        uint32_t flags=0,action=0;uint64_t command_target=a.target_id;Vec3 move{},face=a.pose.f;
+        const auto current=step.actors.index_of(a.target_id);
+        if(current&&valid(a.target_id)){
+            const auto& enemy=step.actors[*current];
+            const double gap=step.spatial.distance(a.pose.p,enemy.pose.p);
+            if(gap>.001)face=toward(a.pose.p,enemy.pose.p);
+            const auto phase=enemy.state.body().timeline.id();
+            const bool danger=gap<=std::max(weapon_range,2.)+1.5&&(phase==NAUTILUS_PRIMARY_ACTION||enemy.mode==NAUTILUS_WINDUP||enemy.mode==NAUTILUS_CHARGE);
+            const bool busy=a.state.body().timeline.active()||a.state.equipment().timeline.active();
+            if(danger&&!busy&&!combat.attack_input_held_){
+                // 防御意图由 AI 选择，准入、无敌帧与体力仍由公共执行层决定。
+                if(step.effects.guard_capable&&step.effects.guard_capable(step.effects.user,a))flags|=NAUTILUS_INPUT_SECONDARY;
+                else if((step.tick+a.id)%50==0){action=NAUTILUS_STEP_EVADE;move=scale(face,-1);}
+            }
+            if(!busy&&!flags&&!action&&!combat.attack_input_held_&&step.effects.item_range&&a.ai_weapon_items.size()>1){
+                // 优先能覆盖目标的最短射程武器；目标在远处时选择最长射程。
+                double best=weapon_range;uint64_t choice=0;
+                for(auto item:a.ai_weapon_items){const double r=step.effects.item_range(step.effects.user,a,item);if(r<=0)continue;
+                    if((gap>best&&r>best)||(gap<=r&&r<best&&gap<=best)){best=r;choice=item;}}
+                if(choice){action=actor_switch_command;command_target=choice;}
+            }
+            if(combat.attack_input_held_){
+                const double hold=step.effects.charge_time?step.effects.charge_time(step.effects.user,a):.2;
+                if(combat.attack_hold_s_+1e-9>=hold)action=NAUTILUS_ATTACK_RELEASE;
+            }else if(!busy&&!flags&&!action&&weapon_range>0){
+                if(gap>weapon_range*.9){move=face;}
+                else if(step.spatial.visible(a.pose.p,enemy.pose.p))action=NAUTILUS_ATTACK_PRESS;
+            }
+        }else if(combat.attack_input_held_)action=NAUTILUS_ATTACK_RELEASE;
+        ActorInputController::submit(a,dot(move,move)>.1?1:0,0,flags,action,command_target);
+        ActorInputController::set_motion(a,move,face,action);
+        continue;
+    }
+    }
+}
 void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
     auto& a=step.actors[index];const auto& c=step.config;
+    if(a.control&&a.mode!=NAUTILUS_REST)return; // 统一武器角色固定步已处理
     a.status.tick_common(dt);
     a.status.poise_damage=std::max(0.,a.status.poise_damage-c.poise_recovery_per_s*dt);
     if(a.status.hit_stun>1e-9&&a.mode!=NAUTILUS_REST){
@@ -102,28 +173,6 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
         }
         a.status.tick_hit_stun(dt);
         if(step.status_rules.hit_stun_pauses)return; // 默认不推进原 AI 前摇、冲撞或逃跑计时
-    }
-    if(step.effects.update_weapon&&step.effects.update_weapon(step.effects.user,a,dt))return;
-    // 武装 NPC 的非战斗选敌属于 AI，而非战斗执行器。靠近目标时提交同一 ActorCommand。
-    const double weapon_range=step.effects.weapon_range?step.effects.weapon_range(step.effects.user,a):0.;
-    if(weapon_range>0&&a.mode!=NAUTILUS_REST&&!a.state.body().timeline.active()){
-        ActorId target=0;double nearest=weapon_range;
-        if(!a.ai_goal_valid||due(step,a,false)){
-            step.profiler.decision();a.last_decision_tick=step.tick;a.ai_goal_valid=true;
-            for(auto i:step.spatial.actors_near(a.pose.p,nearest,step.actors.size())){
-                const auto& b=step.actors[i];const auto d=step.spatial.distance(a.pose.p,b.pose.p);
-                if(d<=nearest&&step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,b.id)&&step.spatial.visible(a.pose.p,b.pose.p)){nearest=d;target=b.id;}
-            }
-            a.target_id=target;
-        }
-        if(const auto selected=step.actors.index_of(a.target_id);selected&&step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,a.target_id)){
-            const auto& b=step.actors[*selected];const auto gap=step.spatial.distance(a.pose.p,b.pose.p);
-            if(gap<=weapon_range&&step.spatial.visible(a.pose.p,b.pose.p)){
-                if(gap>.001)a.pose.f=toward(a.pose.p,b.pose.p);
-                prepare(AIController::attack(a.id,b.id),step.effects);
-            }
-        }
-        return;
     }
     a.advance_mode(dt);
     double idle_dt=dt;

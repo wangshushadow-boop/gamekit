@@ -174,19 +174,20 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         }
         return g;
     }
-    const bushes=[],actors=[island.player,...island.animals].map(a=>{
+    const bushes=[],actors=[island.player,...island.animals].map((a,i)=>{
         const kind=a.kind||'player',g=new T.Group(),model=art?.actor(kind==='player'?'player':kind==='beast'?(style===4?'beast':'armabee'):'rabbit');
         if(model){
             g.add(model.object);g.animation=model;
             if(kind==='player'){
-                g.name='player-actor';
+                g.name=i===0?'player-actor':'npc-combatant';
                 g.gear=attachTool(model);g.tool=g.gear.tool;
             }
         }
         else{const fallback=figure(kind);g.add(fallback);g.tool=fallback.tool;}
-        if(kind==='player')g.name='player-actor';
+        if(kind==='player')g.name=i===0?'player-actor':'npc-combatant';
         surface.add(g);return g;
     });
+    const arrowModels=new Map(),arrowGeometry=new T.BoxGeometry(.035,.68,.035),arrowMaterial=new T.MeshStandardMaterial({color:0xe9c785});
     // 地表材质采用抖动渐隐，保留深度写入；已加载模型不重复创建。
     function fadeDetails(fade){
         surface.visible=fade>.002;
@@ -249,26 +250,37 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         });
         [island.player,...island.animals].forEach((a,i)=>{
             const g=actors[i];orient(g,a.p,a.f,surfaceRadius(a.p));
-            if(i===0){
-                const sprinting=island.stance==='sprint', guarding=island.stance==='guard';
-                const crouching=island.stance==='crouch',dodging=island.stance==='dodge';
-                const bob=!g.animation&&playerMoving&&!island.height?Math.abs(Math.sin(time*(sprinting?14:8)))*.09:0;
-                g.translateY(island.height+bob);
-                g.scale.y=!g.animation&&crouching?.62:1;
-                if(!g.animation&&sprinting)g.rotateX(-.15);
-                const names=dodging?['roll']:island.swing>0?
-                    (island.held_info?.projectile?['pistol_shoot']:(island.held_info?.gather?['treechopping_loop']:['sword_regular_a'])):
-                    island.height?['jump_loop']:guarding?['sword_block']:crouching?[playerMoving?'crouch_fwd_loop':'crouch_idle_loop']:playerMoving?
-                    (sprinting?['sprint_loop']:['walk_loop']):['idle_loop'];
-                const phase=dodging?island.dodge_phase:island.swing>0?1-island.swing/island.swing_duration:null;
-                const backwards=playerBackward&&['walk_loop','crouch_fwd_loop'].includes(names[0]);
+            const combat=island.combat_actors.get(a.id);
+            if(combat&&a.mode!=='rest'){
+                const sprinting=combat.stance===1,guarding=combat.stance===3,crouching=combat.stance===2,dodging=combat.stance===4||combat.stance===5;
+                const moving=i===0?playerMoving:combat.moving;
+                const bob=!g.animation&&moving&&!combat.height?Math.abs(Math.sin(time*(sprinting?14:8)))*.09:0;
+                g.translateY(combat.height+bob);g.scale.y=!g.animation&&crouching?.62:1;
+                let names=['idle_loop'],phase=null;
+                if(dodging){
+                    if(combat.stance===4)names=['roll'];
+                    else{
+                        const f=new T.Vector3(...a.f),d=new T.Vector3(...combat.evade),up=new T.Vector3(...a.p),right=new T.Vector3().crossVectors(f,up);
+                        const x=d.dot(right),z=d.dot(f);
+                        names=[Math.abs(x)>Math.abs(z)?(x>0?'dodge_right':'dodge_left'):(z<0?'dodge_backward':'dodge_forward')];
+                    }
+                    phase=combat.dodge_phase;
+                }else if(combat.stage===5||combat.stage===6){
+                    names=[combat.projectile?'ranged_bow_draw':combat.animation];phase=combat.projectile?combat.charge:combat.prepare;
+                }else if(combat.stage>=2&&combat.stage<=4){
+                    names=[combat.animation];phase=Math.max(0,Math.min(1,combat.elapsed/Math.max(.001,combat.duration)));
+                }else if(combat.switch_phase>=0){
+                    names=['sword_equip','idle_loop'];phase=combat.switch_phase;
+                }else if(combat.height)names=['jump_loop'];
+                else if(guarding)names=['sword_block'];
+                else if(crouching)names=[moving?'crouch_fwd_loop':'crouch_idle_loop'];
+                else if(moving)names=[sprinting?'sprint_loop':'walk_loop'];
+                const backwards=i===0&&playerBackward&&['walk_loop','crouch_fwd_loop'].includes(names[0]);
                 g.animation?.play(names,dt,phase,backwards);
-                if(g.gear)g.gear.update(island.equipment_visuals);
-                else if(g.tool)g.tool.visible=!!island.held_info;
-                // 真实骨骼模型由动画带动斧子；仅几何占位使用简化的挥动。
+                if(g.gear)g.gear.update(combat.equipment_visuals);
+                else if(g.tool)g.tool.visible=!!combat.held_info;
                 if(!g.animation&&g.tool){
-                    const cycle=island.swing_duration;
-                    g.tool.rotation.x=-.3-1.6*Math.sin(island.swing/cycle*Math.PI);
+                    g.tool.rotation.x=-.3-1.6*Math.sin(combat.duration>0?combat.elapsed/combat.duration*Math.PI:0);
                     g.tool.rotation.z=guarding?1.15:0;
                 }
             }else{
@@ -277,6 +289,13 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
                 g.rotateZ(a.mode==='stunned'?Math.sin(time*12)*.18:0);
             }
         });
+        const liveArrows=new Set(island.arrows.map(a=>a.id));
+        for(const [id,node] of arrowModels)if(!liveArrows.has(id)){surface.remove(node);arrowModels.delete(id);}
+        for(const arrow of island.arrows){
+            if(!arrowModels.has(arrow.id)){const node=new T.Mesh(arrowGeometry,arrowMaterial);surface.add(node);arrowModels.set(arrow.id,node);}
+            const node=arrowModels.get(arrow.id),direction=new T.Vector3(...arrow.direction).normalize();
+            node.position.set(...arrow.p).addScaledVector(direction,-.34);node.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),direction);
+        }
         // 不再因人物与相机之间存在障碍而隐藏实体。远景仍由统一 LOD 控制。
         }
         // 即便不更新远处地表细节，业务仍在 C++ 中独立运行。

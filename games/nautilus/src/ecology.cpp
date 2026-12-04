@@ -70,7 +70,7 @@ void Game::spawn_wildlife(){
 }
 void Game::update_ecology(){
     const auto p=actors_[0].pose.p;
-    for(auto i:spatial_system_.actors_near(p,config_.reach,actors_.size()))if(i&&distance(p,actors_[i].pose.p)<=config_.reach)
+    for(auto i:spatial_system_.actors_near(p,config_.reach,actors_.size()))if(i&&actors_[i].kind!=NAUTILUS_PLAYER&&distance(p,actors_[i].pose.p)<=config_.reach)
         collection_mask_|=actors_[i].kind==NAUTILUS_RABBIT?NAUTILUS_FOUND_RABBIT:NAUTILUS_FOUND_BEAST;
     if(water_at(p))collection_mask_|=NAUTILUS_FOUND_WATER;
     if(planet_.surface(p)==NAUTILUS_MOUNTAIN)collection_mask_|=NAUTILUS_FOUND_MOUNTAIN;

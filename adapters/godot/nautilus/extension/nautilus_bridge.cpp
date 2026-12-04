@@ -33,6 +33,7 @@ class NautilusBridge : public RefCounted {
     mutable std::vector<nautilus_resource> resource_rows;
     mutable std::vector<nautilus_building> building_rows;
     mutable std::vector<nautilus_arrow> arrow_rows;
+    mutable std::vector<nautilus_actor_combat_frame> combat_rows;
     // 紧凑帧只给表现层；果丛/资源 ready 在这里编码为 0/1（成熟/冷却）。
     mutable std::vector<nautilus_bush> last_bushes;
     mutable std::vector<nautilus_resource> last_resources;
@@ -54,13 +55,14 @@ class NautilusBridge : public RefCounted {
         gear_loaded=true;
     }
     Dictionary gear(uint32_t id)const{load_gears();return gear_cache.get(id,Dictionary{});}
-    static int32_t shield(void* user,nautilus_vec3 attacker,nautilus_vec3 p,nautilus_vec3 f,double height,nautilus_vec3* point){
+    static int32_t shield(void* user,const nautilus_shield_request* q,nautilus_vec3* point){
         auto& self=*static_cast<NautilusBridge*>(user);
         if(!self.shield_callback.is_valid())return -1;
-        uint32_t equipped[NAUTILUS_SLOT_COUNT]{};
-        if(nautilus_get_equipped_gears(self.ctx,equipped,NAUTILUS_SLOT_COUNT)!=NAUTILUS_OK)return -1;
-        const String visual=self.gear(equipped[NAUTILUS_SLOT_OFF_HAND]).get("visual",String());
-        const Variant result=self.shield_callback.call(vec(attacker),vec(p),vec(f),height,visual);
+        // 回调不读取/修改业务；实际防御者及其盾牌由请求直接提供。
+        if(!self.gear_loaded)return -1;
+        const Dictionary gear=self.gear_cache.get(q->gear,Dictionary{});
+        const String visual=gear.get("visual",String());
+        const Variant result=self.shield_callback.call(vec(q->attacker),vec(q->p),vec(q->f),q->height_m,visual,int64_t(q->defender_id));
         if(result.get_type()!=Variant::DICTIONARY)return -1;
         const Dictionary row=result;
         if(!row.has("hit"))return -1;
@@ -72,12 +74,13 @@ class NautilusBridge : public RefCounted {
     static int32_t sweep(void* user,const nautilus_sweep_request* q,const nautilus_sweep_candidate* candidates,uint32_t count,nautilus_sweep_contact* out){
         auto& self=*static_cast<NautilusBridge*>(user);
         if(!self.sweep_callback.is_valid())return -1;
-        Dictionary request;request["p"]=vec(q->p);request["f"]=vec(q->f);request["height_m"]=q->height_m;
+        if(!self.gear_loaded)return -1;
+        Dictionary request;request["actor_id"]=int64_t(q->actor_id);request["actor_kind"]=q->actor_kind;request["p"]=vec(q->p);request["f"]=vec(q->f);request["height_m"]=q->height_m;
         request["debug_serial"]=int64_t(q->debug_serial);request["previous_s"]=q->previous_s;request["elapsed_s"]=q->elapsed_s;request["duration_s"]=q->duration_s;
         request["windup_s"]=q->windup_s;request["active_s"]=q->active_s;request["gear"]=q->gear;request["blade"]=self.gear(q->gear).get("blade",String());request["heavy"]=bool(q->heavy);request["animation"]=String::utf8(q->animation);
         Array rows;
         for(uint32_t i=0;i<count;++i){
-            Dictionary row;row["p"]=vec(candidates[i].p);row["kind"]=candidates[i].kind;row["id"]=int64_t(candidates[i].id);rows.append(row);
+            Dictionary row;row["p"]=vec(candidates[i].p);row["kind"]=candidates[i].kind;row["id"]=int64_t(candidates[i].id);row["height_m"]=candidates[i].height_m;rows.append(row);
         }
         const Variant result=self.sweep_callback.call(request,rows);
         if(result.get_type()!=Variant::ARRAY)return -1;
@@ -277,6 +280,24 @@ public:
         };
         action["debug"]=debug_dict(attack.debug);action["last_debug"]=debug_dict(attack.last_debug);
         d["attack"]=action;
+        uint32_t combat_count=0;
+        if(nautilus_get_combat_actors(ctx,nullptr,0,&combat_count)!=NAUTILUS_OK)return {};
+        combat_rows.resize(combat_count);
+        if(combat_count&&nautilus_get_combat_actors(ctx,combat_rows.data(),combat_count,&combat_count)!=NAUTILUS_OK)return {};
+        Dictionary combat_actors;
+        for(const auto& x:combat_rows){
+            Dictionary actor,attack,quick;Array equipped_visuals;
+            actor["height"]=x.height_m;actor["stance"]=x.stance;actor["dodge_phase"]=x.dodge_phase;actor["moving"]=bool(x.moving);
+            actor["bow_aim"]=bool(x.flags&NAUTILUS_INPUT_BOW_AIM);
+            attack["stage"]=x.stage;attack["gear"]=x.gear;attack["elapsed_s"]=x.elapsed_s;attack["duration_s"]=x.duration_s;
+            attack["windup_s"]=x.windup_s;attack["active_s"]=x.active_s;attack["attack_charge_phase"]=x.charge;
+            attack["attack_prepare_fraction"]=x.prepare;attack["jump_charge_phase"]=x.jump;attack["evade_direction"]=vec(x.evade_direction);
+            attack["animation"]=String::utf8(x.animation);attack["projectile"]=gear(x.gear).get("projectile",false);
+            quick["phase"]=x.switch_phase;quick["held_info"]=gear(x.gears[0]);
+            for(auto id:x.gears)if(id)equipped_visuals.append(gear(id).get("visual",String()));
+            actor["attack"]=attack;actor["quickbar"]=quick;actor["equipment_visuals"]=equipped_visuals;combat_actors[int64_t(x.id)]=actor;
+        }
+        d["combat_actors"]=combat_actors;
         uint32_t arrow_count=0;Array arrows;
         if(nautilus_get_arrows(ctx,nullptr,0,&arrow_count)!=NAUTILUS_OK)return {};
         if(arrow_count){

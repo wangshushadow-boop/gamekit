@@ -123,13 +123,15 @@ typedef struct nautilus_sweep_request {
     uint32_t gear,heavy;
     char animation[48]; /* 与可见动画使用同一动作定义 */
     uint64_t debug_serial; /* 隔离各次攻击的几何采样 */
+    uint64_t actor_id; uint32_t actor_kind;
 } nautilus_sweep_request;
-typedef struct nautilus_sweep_candidate { uint64_t id; nautilus_vec3 p; uint32_t kind; } nautilus_sweep_candidate;
+typedef struct nautilus_sweep_candidate { uint64_t id; nautilus_vec3 p; uint32_t kind; double height_m; } nautilus_sweep_candidate;
 typedef struct nautilus_sweep_contact { nautilus_vec3 point; uint32_t hit; } nautilus_sweep_contact;
 typedef int32_t (*nautilus_weapon_sweep)(void*,const nautilus_sweep_request*,const nautilus_sweep_candidate*,uint32_t,nautilus_sweep_contact*);
 /* 防御几何：从冲撞者到玩家身体的路径与盾牌代理体检测；只读，不提交伤害。
  * 返回 1 接触、0 无接触、负数失败。point 为世界米制接触点。 */
-typedef int32_t (*nautilus_shield_query)(void*,nautilus_vec3 attacker,nautilus_vec3 p,nautilus_vec3 f,double height_m,nautilus_vec3* point);
+typedef struct nautilus_shield_request {uint64_t attacker_id,defender_id;nautilus_vec3 attacker,p,f;double height_m;uint32_t gear,defender_kind;} nautilus_shield_request;
+typedef int32_t (*nautilus_shield_query)(void*,const nautilus_shield_request*,nautilus_vec3* point);
 
 /* UI 只读快照，属性来自 CharacterManager 的有效属性。 */
 typedef struct nautilus_player_attributes {
@@ -184,6 +186,15 @@ typedef struct nautilus_gear_info {
     char definition_id[64],name[64],visual[64],icon[64],blade[64];
 } nautilus_gear_info;
 typedef struct {uint64_t slots[NAUTILUS_QUICKSLOT_COUNT],held,pending;double phase;} nautilus_instance_quickbar;
+/* 表现层批量读取所有具备武器控制能力的角色；控制者身份不影响布局和语义。 */
+typedef struct nautilus_actor_combat_frame {
+    uint64_t id;
+    double height_m,dodge_phase,switch_phase,elapsed_s,duration_s,windup_s,active_s,charge,prepare,jump;
+    nautilus_vec3 evade_direction;
+    uint32_t stance,stage,flags,gear,gears[NAUTILUS_SLOT_COUNT],moving;
+    char animation[48];
+} nautilus_actor_combat_frame;
+NAUTILUS_API nautilus_error nautilus_get_combat_actors(const nautilus_context*,nautilus_actor_combat_frame*,uint32_t capacity,uint32_t* written);
 NAUTILUS_API uint32_t nautilus_gear_count(const nautilus_context*);
 NAUTILUS_API nautilus_error nautilus_get_gear_info(const nautilus_context*,uint32_t gear,nautilus_gear_info*);
 NAUTILUS_API nautilus_error nautilus_get_equipped_gears(const nautilus_context*,uint32_t* out,uint32_t capacity);

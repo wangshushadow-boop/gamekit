@@ -20,6 +20,9 @@ struct NpcEffects {
     bool (*update_weapon)(void*,ActorRuntime&,double)=nullptr;
     bool (*can_attack)(void*,ActorId,ActorId)=nullptr;
     double (*weapon_range)(void*,const ActorRuntime&) noexcept=nullptr;
+    bool (*guard_capable)(void*,const ActorRuntime&) noexcept=nullptr;
+    double (*charge_time)(void*,const ActorRuntime&) noexcept=nullptr;
+    double (*item_range)(void*,const ActorRuntime&,uint64_t) noexcept=nullptr;
 };
 struct NpcStep {
     ActorRegistry& actors;
@@ -42,6 +45,7 @@ class NpcSystem {
 public:
     void load_rules(const std::filesystem::path& root);
     void update(NpcStep& step,double dt);
+    void collect_weapon_intents(NpcStep& step);
     void prepare(const ActorCommand& command,const NpcEffects& effects);
     void begin_frame() noexcept{far_updates_=far_deferred_=0;}
     nautilus_lod_state lod_state(const SignificanceSystem& significance)const noexcept;

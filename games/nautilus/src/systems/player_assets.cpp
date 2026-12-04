@@ -51,7 +51,7 @@ bool Game::take_item(std::string_view definition){
     if(!inventory_system_.take_item(definition))return false;
     // 消费可能删除一个具体实例；只清理不再拥有的实例，不影响同定义其他武器。
     for(auto& item:quickslots_)if(item&&!inventory_system_.player_item_gear(item))item=0;
-    if(desired_item_&&!inventory_system_.player_item_gear(desired_item_))desired_item_=0;
+    if(player_actor().pending_item&&!inventory_system_.player_item_gear(player_actor().pending_item))player_actor().pending_item=0;
     return true;
 }
 bool Game::take_berry(){return take_item("nautilus_berry");}
@@ -80,7 +80,7 @@ void Game::trade(uint32_t action){
 nautilus_error Game::equip_item(uint64_t item_id,int32_t target_slot){
     if(action_system_.attack_remaining()>0||action_system_.dodge_elapsed()>=0||switching())return NAUTILUS_DENIED;
     const auto result=equip_bag_item(item_id,target_slot);
-    if(result==NAUTILUS_OK)desired_item_=0;
+    if(result==NAUTILUS_OK)player_actor().pending_item=0;
     return result;
 }
 
@@ -96,7 +96,7 @@ nautilus_error Game::unequip_slot(uint32_t slot,int32_t bag,uint32_t cell){
     const auto result=inventory_system_.unequip_slot(actors_[0].id,slot,bag,cell,swapped);
     if(result==NAUTILUS_OK){
         if(swapped)say(NAUTILUS_TOOL_EQUIPPED);
-        desired_item_=0;
+        player_actor().pending_item=0;
     }
     return result;
 }
@@ -111,7 +111,7 @@ bool Game::equip_definition(uint32_t gear){
 void Game::equip_tool(bool steel){
     // 快捷装备命令与背包装备接口一致：攻击中禁止换武器，避免动画与伤害不匹配。
     if(action_system_.attack_remaining()>0||switching()||action_system_.dodge_elapsed()>=0){say(NAUTILUS_TRADE_REJECTED);return;}
-    desired_item_=0;
+    player_actor().pending_item=0;
     if(!equip_definition(static_cast<uint32_t>(inventory_system_.gear_index(steel?"nautilus_steel_tool":"nautilus_tool"))))say(NAUTILUS_TRADE_REJECTED);
     else say(NAUTILUS_TOOL_EQUIPPED);
 }
@@ -120,7 +120,7 @@ bool Game::restore_bags(const PlayerData& player){
     uint32_t equipped_count=0;
     std::unordered_map<uint64_t,uint64_t> ids;
     if(!inventory_system_.restore_bags(actors_[0].id,player,equipped_count,&ids))return false;
-    quickslots_.fill(0);desired_item_=0;
+    quickslots_.fill(0);player_actor().pending_item=0;
     for(size_t i=0;i<player.quickslots.size();++i){
         const auto saved=player.quickslots[i];
         if(!saved)continue;

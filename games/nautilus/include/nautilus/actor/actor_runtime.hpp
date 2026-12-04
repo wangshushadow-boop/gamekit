@@ -9,7 +9,7 @@ namespace nautilus {
 struct AttackDefinition;
 struct BowSight { Vec3 camera,direction,grip; };
 // 仅保存输入和移动手势；战斗运行数据属于独立的可选组件。
-struct PlayerState {
+struct ActorInputState {
     uint32_t flags_=0;
     int32_t walk_=0,steer_=0;
     std::optional<Vec3> walk_forward_;
@@ -22,6 +22,7 @@ struct PlayerState {
     std::deque<ActorCommand> actions_;
 };
 // 武器战斗上下文为可选组件，角色属性及武器定义不在此复制。
+using PlayerState=ActorInputState; // 旧输入适配器的类型名，不再代表玩家身份
 struct CombatState {
     std::optional<uint64_t> melee_target_; // 只保存实例 ID，死亡重生后旧目标自动失效
     std::optional<size_t> gather_target_;
@@ -59,13 +60,16 @@ struct ActorRuntime {
     uint64_t last_decision_tick=0,last_perception_tick=0;
     std::optional<size_t> ai_food;
     ActorId ai_follow=0,ai_observed_player=0;
+    std::vector<uint64_t> ai_weapon_items; // AI 可选装备实例，仅引用库存权威
+    uint64_t pending_item=0; // 待换装实例；同一动作组中点提交
     double height_=0,vertical_speed_=0;
     uint32_t stance_=NAUTILUS_WALK;
     StatusState status;
     StateController state;
-    std::unique_ptr<PlayerState> control; // 仅为玩家控制器分配
+    std::unique_ptr<ActorInputState> control; // 通用意图组件，玩家和武装 NPC 均使用
     std::unique_ptr<CombatState> combat; // 持武器角色按需分配；野兽冲撞使用轻量时间线
 
+    void enable_weapon_control(){if(!control)control=std::make_unique<ActorInputState>();if(!combat)combat=std::make_unique<CombatState>();}
     bool start_action(const ActorCommand& command,double duration,const ActionRule& policy,gamekit::action::Tags tags) noexcept;
     // NPC 行为阶段沿用同一 Action Timeline，受击时不推进；不再维护重复 timer。
     void set_mode(uint32_t next,double duration=0);

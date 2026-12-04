@@ -88,6 +88,8 @@ public:
     nautilus_snapshot snapshot_header() const;
     size_t actor_count() const {return actors_.size();}
     void read_actors(std::span<nautilus_actor> out) const;
+    uint32_t combat_actor_count()const noexcept;
+    void read_combat_actors(std::span<nautilus_actor_combat_frame> out)const noexcept;
     const auto& bag_names() const {return inventory_system_.bag_names();}
     nautilus_player_attributes player_attributes() const;
     PlayerInventoryView player_inventory() const;
@@ -137,13 +139,12 @@ private:
     // 全身时间线负责动作互斥，行走仍独立推进。待切换装备只保留最后一次选择。
     static constexpr uint32_t switch_action=NAUTILUS_QUICKSLOT_1;
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots_{};
-    uint64_t desired_item_=0;
     void select_quickslot(uint32_t index);
-    void start_weapon_switch_if_ready();
     void update_weapon_switch(double dt);
     bool switching() const noexcept {return player_actor().state.equipment().timeline.id()==switch_action;}
     nautilus_error equip_bag_item(uint64_t item_id,int32_t target_slot);
     void spawn_wildlife();
+    void spawn_combatants(const std::filesystem::path& root);
     void init_home();
     void update_home(double dt);
     void update_ecology();
@@ -175,6 +176,7 @@ private:
     NpcEffects npc_effects() noexcept;
     void step(double dt);
     // 固定步顺序不变；移动、攻击与收尾独立组织。
+    NpcStep npc_step();
     void update_npcs(double dt);
     Config config_;
     SystemScheduler scheduler_;
@@ -198,6 +200,7 @@ private:
     CombatSystem combat_system_;
     NpcSystem npc_system_;
     ActorRegistry actors_;
+    std::vector<double> step_speeds_; // 固定步暂存，初始化后复用
     ActionSystem action_system_;
     MovementSystem movement_system_{config_,spatial_system_,actors_,characters_,planet_};
     uint64_t tick_=0,friendship_=0;

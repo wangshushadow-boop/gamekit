@@ -11,7 +11,8 @@ public:
         gamekit::character::CharacterManager& characters,const Planet& planet)
         :config_(config),spatial_(spatial),actors_(actors),characters_(characters),planet_(planet){}
     bool execute(ActorRuntime& actor,const ActorCommand& command,double distance_m,bool avoid,bool slide=false) noexcept;
-    double update_player(double dt,ActionSystem& actions,bool projectile);
+    double update_player(double dt,ActionSystem& actions,bool projectile){return update_actor(actors_.player(),dt,actions,projectile);}
+    double update_actor(ActorRuntime& player,double dt,ActionSystem& actions,bool projectile);
 private:
     bool water_at(Vec3 p)const;
     const Config& config_;

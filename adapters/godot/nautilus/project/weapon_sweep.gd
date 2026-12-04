@@ -11,6 +11,7 @@ var debug_contacts:Array[Vector3]=[]
 var debug_serial:int=0
 var debug_sample_limit:int=128
 
+var debug_actor_id:int=0
 func reset()->void:
 	clear_debug()
 	trail_samples.clear()
@@ -60,11 +61,12 @@ func hurt_capsule(row:Dictionary,terrain:Node3D,config:Dictionary)->Dictionary:
 	var radius:float=float(config.get("rabbit_hurt_radius_m",.28) if rabbit else config.get("beast_hurt_radius_m",.48))
 	var height:float=float(config.get("rabbit_hurt_height_m",.65) if rabbit else config.get("beast_hurt_height_m",1.65))
 	var normal:Vector3=Vector3(row.p).normalized()
-	return {"a":terrain.surface_position(normal,radius),"b":terrain.surface_position(normal,maxf(radius,height-radius)),"r":radius,"up":normal}
+	var elevation:float=float(row.get("height_m",0.0))
+	return {"a":terrain.surface_position(normal,elevation+radius),"b":terrain.surface_position(normal,elevation+maxf(radius,height-radius)),"r":radius,"up":normal}
 
 func query(q:Dictionary,candidates:Array,actor:Node3D,terrain:Node3D,art:RefCounted,feedback:Node3D)->Variant:
 	var config:Dictionary=feedback.config
-	if debug_enabled:begin_debug_attack(int(q.get("debug_serial",0)))
+	if debug_enabled and int(q.get("actor_id",0))==int(debug_actor_id):begin_debug_attack(int(q.get("debug_serial",0)))
 	if config.is_empty():return null
 	var up:Vector3=Vector3(q.p).normalized()
 	var front:Vector3=Vector3(q.f).slide(up).normalized()
@@ -89,7 +91,7 @@ func query(q:Dictionary,candidates:Array,actor:Node3D,terrain:Node3D,art:RefCoun
 		if not art.animate(actor,clips,false,phase):return null
 		var blade:PackedVector3Array=blade_points(actor,blade_key,config)
 		if blade.size()!=2:return null
-		if debug_enabled:
+		if debug_enabled and int(q.get("actor_id",0))==debug_actor_id:
 			debug_samples.append({"a":blade[0],"b":blade[1],"previous":previous.duplicate()})
 			if debug_samples.size()>debug_sample_limit:debug_samples.pop_front()
 		for i in range(targets.size()):
@@ -104,7 +106,7 @@ func query(q:Dictionary,candidates:Array,actor:Node3D,terrain:Node3D,art:RefCoun
 			if not pair.is_empty():
 				seen[i]=true
 				hits.append({"index":i,"point":pair[0]})
-				if debug_enabled:
+				if debug_enabled and int(q.get("actor_id",0))==debug_actor_id:
 					debug_contacts.append(pair[0])
 					if debug_contacts.size()>debug_sample_limit:debug_contacts.pop_front()
 		previous=blade

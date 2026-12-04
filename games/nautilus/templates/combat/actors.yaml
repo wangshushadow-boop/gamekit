@@ -1,0 +1,8 @@
+# 可配置人形战斗角色。默认保持既有星球内容；取消下面示例注释即可体验共享战斗。
+# x_m/z_m 为球面出生偏移；faction 使用现有阵营关系。gear 初始穿戴，spares 为备用主手实例。
+# 两个角色可使用同一装备定义，互不共享库存或体力。
+schema_version: 1
+actors: []
+# actors:
+#   - {x_m: 0, z_m: -12, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: [nautilus_bow]}
+#   - {x_m: 3, z_m: -12, faction: settlers, gear: [nautilus_sword], spares: []}

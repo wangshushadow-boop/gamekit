@@ -3,7 +3,7 @@ extends Node3D
 var config:Dictionary={}
 var reactions:Dictionary={}
 var freezes:Dictionary={}
-var outgoing_freezes:Dictionary={} # 只有玩家主动命中才锁定到攻击接触帧
+var outgoing_freezes:Dictionary={} # 每个攻击者独立锁定到接触帧
 var dead:Dictionary={}
 var effect_nodes:Array[Node3D]=[]
 var effect_pool=preload("res://object_pool.gd").new()
@@ -78,7 +78,7 @@ func advance(dt:float)->void:
 			effect_pool.recycle(node)
 			effect_nodes.remove_at(i)
 
-func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float)->void:
+func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float,player_id:int)->void:
 	if config.is_empty():return
 	var effects:int=0
 	for event in events:
@@ -86,7 +86,7 @@ func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float)->void:
 		if event_id<=last_event_id:continue
 		last_event_id=event_id
 		var flags:int=event.flags
-		var player_hit:bool=int(event.attacker_kind)==0 or int(event.target_kind)==0
+		var player_hit:bool=int(event.attacker_id)==player_id or int(event.target_id)==player_id
 		var near:bool=player_p.angle_to(Vector3(event.p))*radius<=float(config.effect_range_m)
 		if not near and not player_hit:continue
 		var blocked:bool=(flags&1)!=0
@@ -95,11 +95,12 @@ func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float)->void:
 		var target:int=event.target_id
 		var attacker:int=event.attacker_id
 		var stop:float=float(config.heavy_stop_s if perfect else (config.block_stop_s if blocked else (config.heavy_stop_s if heavy else config.hit_stop_s)))
-		if player_hit:
-			# 只对当前攻击双方顿帧，不影响其他动物与世界模拟。
+		if near or player_hit:
+			# 只对当前攻击双方顿帧，不影响其他角色与世界模拟。
 			freezes[attacker]=maxf(float(freezes.get(attacker,0.0)),stop)
 			freezes[target]=maxf(float(freezes.get(target,0.0)),stop)
-			if int(event.attacker_kind)==0:outgoing_freezes[attacker]=true
+			outgoing_freezes[attacker]=true
+		if player_hit:
 			shake_left=float(config.camera_shake_s)
 			shake_scale=1.2 if perfect else (1.5 if heavy else (.65 if blocked else 1.0))
 		if float(event.damage)>0 or blocked:

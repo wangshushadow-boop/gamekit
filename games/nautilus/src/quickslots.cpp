@@ -6,7 +6,7 @@ nautilus_instance_quickbar Game::instance_quickbar() const{
     nautilus_instance_quickbar state{};
     std::copy(quickslots_.begin(),quickslots_.end(),state.slots);
     state.held=inventory_system_.worn_item(NAUTILUS_SLOT_MAIN_HAND);
-    state.pending=desired_item_;
+    state.pending=player_actor().pending_item;
     state.phase=switching()?player_actor().state.equipment().timeline.progress():-1.;
     return state;
 }
@@ -39,7 +39,7 @@ nautilus_error Game::bind_quickslot_item(uint32_t slot,uint64_t item){
         if(!gear||inventory_system_.gear_slot(gear-1)!=gamekit::equipment::Slot::main_hand)return NAUTILUS_DENIED;
     }
     if(quickslots_[slot]==item)return NAUTILUS_OK;
-    if(desired_item_==quickslots_[slot])desired_item_=0;
+    if(player_actor().pending_item==quickslots_[slot])player_actor().pending_item=0;
     if(item)std::replace(quickslots_.begin(),quickslots_.end(),item,uint64_t{0});
     quickslots_[slot]=item;
     return NAUTILUS_OK;
@@ -52,35 +52,8 @@ nautilus_error Game::swap_quickslots(uint32_t first,uint32_t second){
 }
 
 void Game::select_quickslot(uint32_t index){
-    const auto item=quickslots_[index];
-    if(!item)return;
-    desired_item_=item==inventory_system_.worn_item(0)?0:item;
-    if(desired_item_)action_system_.clear_attack_buffer();
-    // 同一固定步先选槽再按攻击时，由先到的换装先占用动作组。
-    start_weapon_switch_if_ready();
+    const auto item=quickslots_[index];if(!item)return;
+    if(!action_system_.request_switch(player_actor(),item)&&!inventory_system_.player_item_gear(item))quickslots_[index]=0;
 }
-
-void Game::start_weapon_switch_if_ready(){
-    if(!desired_item_||action_system_.buffered_dodge())return;
-    if(player_actor().start_action({switch_action,0,{},player_actor().id},config_.weapon_switch_s,action_system_.policies().weapon_switch,action_system_.action_tags()))
-        action_system_.clear_attack_input();
-}
-
-void Game::update_weapon_switch(double dt){
-    start_weapon_switch_if_ready();
-    if(!switching())return;
-    auto& timeline=player_actor().state.equipment().timeline;
-    // 前半段仍握旧武器。中点取最后的选择，事务成功后模型、属性和 HUD 一起更新。
-    const double previous=timeline.progress();
-    timeline.advance(dt);
-    if(previous<.5&&timeline.progress()>=.5&&desired_item_){
-        const auto item=desired_item_;
-        desired_item_=0;
-        if(item!=inventory_system_.worn_item(0)&&equip_bag_item(item,NAUTILUS_SLOT_MAIN_HAND)!=NAUTILUS_OK){
-            if(!inventory_system_.player_item_gear(item))std::replace(quickslots_.begin(),quickslots_.end(),item,uint64_t{0});
-            say(NAUTILUS_TRADE_REJECTED);
-        }
-    }
-    if(timeline.complete())timeline.finish();
-}
+void Game::update_weapon_switch(double dt){action_system_.update_switch(player_actor(),dt);}
 }

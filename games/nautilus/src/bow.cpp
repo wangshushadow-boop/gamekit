@@ -12,8 +12,8 @@ Vec3 normalized(Vec3 v){const double n=std::hypot(v.x,v.y,v.z);return n>1e-9?sca
 CombatExecutor::ArrowContact CombatExecutor::trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length) const{
     ArrowContact nearest{length,0,false};
     // 使用当地地面为底的有限圆柱。射线沿整段求首次相交，高速箭也不会穿过薄目标。
-    const auto cylinder=[&](Vec3 up,double radius,double height,size_t actor){
-        const Vec3 base=scale(up,config_.radius+planet_.height(up));
+    const auto cylinder=[&](Vec3 up,double radius,double height,size_t actor,double elevation=0.){
+        const Vec3 base=scale(up,config_.radius+planet_.height(up)+elevation);
         const auto delta=difference(origin,base);
         const double y=dot(delta,up),dy=dot(direction,up);
         const auto side=along(delta,up,-y),velocity=along(direction,up,-dy);
@@ -36,7 +36,7 @@ CombatExecutor::ArrowContact CombatExecutor::trace_arrow(ActorId source,Vec3 ori
         const auto& actor=actors_[i];
         if(actor.mode==NAUTILUS_REST||!action_system_.can_attack(source,actor.id))continue;
         const bool rabbit=actor.kind==NAUTILUS_RABBIT;
-        cylinder(actor.pose.p,rabbit?.28:.48,rabbit?.65:1.65,i+1);
+        cylinder(actor.pose.p,rabbit?.28:.48,rabbit?.65:1.65,i+1,actor.height_);
     }
     for(const auto& s:scenery_){
         const bool tree=s.kind>=NAUTILUS_SCENERY_TREE&&s.kind<=NAUTILUS_SCENERY_DRY_TREE;
@@ -73,7 +73,8 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
     auto& combat=*player.combat;
     Vec3 origin=scale(player.pose.p,config_.radius+planet_.height(player.pose.p)+player.height_+1.15);
     auto direction=player.pose.f;
-    if(combat.bow_sight_){
+    const bool explicit_sight=combat.bow_sight_.has_value();
+    if(explicit_sight){
         const auto& ray=*combat.bow_sight_;
         const auto offset_to_grip=difference(ray.grip,origin);
         if(dot(offset_to_grip,offset_to_grip)<4)origin=ray.grip;
@@ -85,7 +86,7 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
         direction=dot(offset,ray.direction)>0?normalized(offset):ray.direction;
         combat.bow_sight_.reset();
     }
-    if(!player.control&&combat.projectile_target_&&action_system_.can_attack(player.id,combat.projectile_target_)){
+    if(!explicit_sight&&combat.projectile_target_&&action_system_.can_attack(player.id,combat.projectile_target_)){
         const auto target=actors_.index_of(combat.projectile_target_);
         if(target){
             const auto& actor=actors_[*target];

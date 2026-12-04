@@ -214,3 +214,10 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 - 宇宙存档升级 schema_version 4：equipped 与 stacks 记录定义 ID、实际槽位及保存实例 ID；quickslots 引用保存实例 ID。旧版 schema 3 不迁移，遵守开发期不兼容规则。读取顺序无关，不再限制 32 件装备定义。
 - 新 C API gear_info / equipped_gears / instance_quickbar；Godot 与 Three.js 根据目录的表现 ID、武器能力及几何模板显示，不再按固定武器编号选模型或判定弓箭。可复用现有表现/动作集，或新增 gear_visual.yaml 条目与几何参数。新机制/新动作类别仍需要实现相应能力执行器。
 - 新增 `nautilus.dynamic_gear` 使用仅配置新增的 25 种武器（跨过 32 位），验证同定义两实例、快捷栏、属性、动作、目录重排、保存/恢复及旅行。保持核心通用模块不改。
+
+## R2.1 统一角色战斗能力与调度
+
+- 武器角色的控制组件不表示玩家身份。ActorInputController 统一意图校验；ActionSystem 的准入、蓄力、轻重击、缓冲、取消、闪避、跳跃、格挡、体力与换装均以 ActorRuntime 为参数。玩家专属公开接口仅转发。NpcSystem 在动作阶段前收集 AI 意图，所有具备战斗控制组件的角色使用同一 50Hz 执行循环，动物自身能力仍为独立能力策略。
+- 装备切换在 ActionSystem 同一 equipment 时间线中点提交具体实例，InventorySystem 对玩家与 NPC 执行同一装备事务；NPC 重生保留备用物品和装备实例。投射物统一真实飞行，显式瞄准射线与目标 ID 只是输入方式。
+- 人形的韧性、硬直和击退不依赖是否为玩家。玩家即时重生、UI/镜头和世界互动仍为游戏角色职责。武器及盾牌几何回调携带攻击者/防御者实例与实际装备，所有武器角色均使用同一已注册提供者；无提供者时均使用原生参考判定。回调失败不退回隔空命中。
+- `nautilus_get_combat_actors` 仅返回具备战斗组件的角色紧凑帧；Godot 可见同型人形共用动画选择与姿态修饰逻辑，独立隐藏采样器同步服务所有攻击者；Three.js 读取相同角色帧与箭矢。默认出生保持原样，可通过 actors.yaml 启用示例战斗；本版不实现其他骨骼类型或多人同步。

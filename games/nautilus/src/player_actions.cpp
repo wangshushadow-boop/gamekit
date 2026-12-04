@@ -30,58 +30,59 @@ double ActionSystem::attack_remaining(const ActorRuntime& actor)const noexcept{
     if(t.id()==NAUTILUS_ATTACK_PRESS)return std::max(.02,t.remaining());
     return t.id()==NAUTILUS_PRIMARY_ACTION?t.remaining():0.;
 }
-double ActionSystem::dodge_elapsed() const noexcept{
-    const auto& t=player_actor().state.body().timeline;
+double ActionSystem::dodge_elapsed(const ActorRuntime& actor) const noexcept{
+    const auto& t=actor.state.body().timeline;
     return t.id()==NAUTILUS_DODGE_FORWARD||t.id()==NAUTILUS_STEP_EVADE?t.elapsed():-1.;
 }
 bool ActionSystem::buffered_attack(const ActorRuntime& actor) const noexcept{
     const auto* entry=actor.state.body().buffer.peek();
     return entry&&(entry->payload.kind==NAUTILUS_PRIMARY_ACTION||entry->payload.kind==NAUTILUS_HEAVY_ATTACK);
 }
-bool ActionSystem::buffered_dodge() const noexcept{
-    const auto* entry=player_actor().state.body().buffer.peek();
+bool ActionSystem::buffered_dodge(const ActorRuntime& actor) const noexcept{
+    const auto* entry=actor.state.body().buffer.peek();
     return entry&&(entry->payload.kind==NAUTILUS_DODGE_FORWARD||entry->payload.kind==NAUTILUS_STEP_EVADE);
 }
-void ActionSystem::clear_attack_buffer() noexcept{
-    if(buffered_attack())player_actor().state.body().buffer.clear();
+void ActionSystem::clear_attack_buffer(ActorRuntime& actor) noexcept{
+    if(buffered_attack(actor))actor.state.body().buffer.clear();
 }
-uint32_t ActionSystem::attack_cancel_mask() const noexcept{
-    if(preparing_attack())return NAUTILUS_CANCEL_DODGE|NAUTILUS_CANCEL_GUARD;
-    if(!combat_state().attack_definition_||attack_remaining()<=0)return 0;
-    const auto& t=player_actor().state.body().timeline;
-    const auto mask=combat_state().attack_definition_->cancel_actions;
+uint32_t ActionSystem::attack_cancel_mask(const ActorRuntime& actor) const noexcept{
+    if(preparing_attack(actor))return NAUTILUS_CANCEL_DODGE|NAUTILUS_CANCEL_GUARD;
+    if(!actor.combat||!(*actor.combat).attack_definition_||attack_remaining(actor)<=0)return 0;
+    const auto& t=actor.state.body().timeline;
+    const auto mask=(*actor.combat).attack_definition_->cancel_actions;
     // 具体窗口由动作配置换算，通用模块统一判定左闭右开边界。
     const std::array<gamekit::action::CancelWindow,3> windows{{
-        {combat_state().attack_definition_->cancel_windup?mask&uint32_t(NAUTILUS_CANCEL_GUARD):0u,0.,combat_state().attack_windup_},
-        {mask&~uint32_t(NAUTILUS_CANCEL_DODGE),t.duration()-combat_state().attack_definition_->cancel_recovery_s,t.duration()},
+        {(*actor.combat).attack_definition_->cancel_windup?mask&uint32_t(NAUTILUS_CANCEL_GUARD):0u,0.,(*actor.combat).attack_windup_},
+        {mask&~uint32_t(NAUTILUS_CANCEL_DODGE),t.duration()-(*actor.combat).attack_definition_->cancel_recovery_s,t.duration()},
         {mask&uint32_t(NAUTILUS_CANCEL_DODGE),0.,t.duration()*config_.attack_dodge_cancel_phase}
     }};
     auto allowed=gamekit::action::cancel_mask(t.elapsed(),windows);
-    if(combat_state().melee_step_m_>0)allowed|=mask&NAUTILUS_CANCEL_DODGE;
+    if((*actor.combat).melee_step_m_>0)allowed|=mask&NAUTILUS_CANCEL_DODGE;
     return allowed;
 }
-bool ActionSystem::can_cancel_attack(uint32_t action) const noexcept{
-    if(attack_remaining()<=0)return true;
+bool ActionSystem::can_cancel_attack(const ActorRuntime& actor, uint32_t action) const noexcept{
+    if(attack_remaining(actor)<=0)return true;
     // 业务判断与快照共用取消窗口，不在每步复制动作字符串。
-    return (attack_cancel_mask()&action)!=0;
+    return (attack_cancel_mask(actor)&action)!=0;
 }
-void ActionSystem::begin_combat_debug() noexcept{
-    const auto serial=combat_state().attack_debug_.serial+1;
-    combat_state().attack_debug_={};combat_state().attack_debug_.serial=serial;combat_state().attack_debug_.status=NAUTILUS_DEBUG_RUNNING;
-    combat_state().attack_debug_.attack_range_m=attack_range();
+void ActionSystem::begin_combat_debug(ActorRuntime& actor) noexcept{
+    const auto serial=(*actor.combat).attack_debug_.serial+1;
+    (*actor.combat).attack_debug_={};(*actor.combat).attack_debug_.serial=serial;(*actor.combat).attack_debug_.status=NAUTILUS_DEBUG_RUNNING;
+    (*actor.combat).attack_debug_.attack_range_m=attack_range(actor);
 }
-void ActionSystem::cancel_attack() noexcept{
-    combat_state().bow_sight_.reset();
-    if(combat_state().attack_debug_.status==NAUTILUS_DEBUG_RUNNING){
-        combat_state().attack_debug_.status=NAUTILUS_DEBUG_CANCELLED;
-        if(melee_target_index())combat_state().attack_debug_.target_distance_m=distance(actors_[0].pose.p,actors_[*melee_target_index()].pose.p);
-        combat_state().last_attack_debug_=combat_state().attack_debug_;
+void ActionSystem::cancel_attack(ActorRuntime& actor) noexcept{
+    if(!actor.combat)return;
+    (*actor.combat).bow_sight_.reset();
+    if((*actor.combat).attack_debug_.status==NAUTILUS_DEBUG_RUNNING){
+        (*actor.combat).attack_debug_.status=NAUTILUS_DEBUG_CANCELLED;
+        if(melee_target_index(actor))(*actor.combat).attack_debug_.target_distance_m=distance(actor.pose.p,actors_[*melee_target_index(actor)].pose.p);
+        (*actor.combat).last_attack_debug_=(*actor.combat).attack_debug_;
     }
-    if(player_actor().state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION||preparing_attack())player_actor().state.body().timeline.cancel();
-    clear_attack_input();
-    combat_state().melee_step_m_=0;combat_state().melee_target_.reset();combat_state().gather_target_.reset();combat_state().attack_hits_.clear();
-    combat_state().attack_definition_=nullptr;combat_state().projectile_target_=0;clear_attack_buffer();combat_state().combo_step_=0;
-    combat_state().attack_resolved_=combat_state().attack_heavy_=combat_state().attack_counter_=combat_state().attack_landed_=false;
+    if(actor.state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION||preparing_attack(actor))actor.state.body().timeline.cancel();
+    clear_attack_input(actor);
+    (*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();(*actor.combat).attack_hits_.clear();
+    (*actor.combat).attack_definition_=nullptr;(*actor.combat).projectile_target_=0;clear_attack_buffer(actor);(*actor.combat).combo_step_=0;
+    (*actor.combat).attack_resolved_=(*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).attack_landed_=false;
 }
 bool ActionSystem::start_weapon_attack(ActorRuntime& actor,const AttackDefinition& definition,ActorId locked_id,uint32_t combo_step,bool prepared,double prefix){
     if(!actor.combat||!actor.id||(locked_id&&locked_id!=UINT64_MAX&&!can_attack(actor.id,locked_id)))return false;
@@ -115,7 +116,7 @@ bool ActionSystem::start_weapon_attack(ActorRuntime& actor,const AttackDefinitio
         effects_.loose_arrow(effects_.user,actor.id,std::clamp((combat.attack_release_pending_?combat.attack_released_hold_s_:combat.attack_hold_s_)/projectile_draw(combat.attack_gear_),0.,1.));
         actor.state.body().timeline.advance(std::max(0.,combat.attack_windup_-actor.state.body().timeline.elapsed()));
     }
-    if(actor.control)effects_.say(effects_.user,NAUTILUS_SWING);
+    if(actor.id==actors_.player().id)effects_.say(effects_.user,NAUTILUS_SWING);
     return true;
 }
 void ActionSystem::consume_buffered_attack(ActorRuntime& actor){
@@ -131,58 +132,59 @@ void ActionSystem::consume_buffered_attack(ActorRuntime& actor){
     if(!definition)definition=entry_attack(actor,heavy);
     if(definition)start_weapon_attack(actor,*definition,next.locked_id,next_step);
 }
-bool ActionSystem::preparing_attack() const noexcept{return player_actor().state.body().timeline.id()==NAUTILUS_ATTACK_PRESS;}
-void ActionSystem::clear_attack_input() noexcept{
-    combat_state().attack_input_held_=combat_state().attack_release_pending_=false;combat_state().attack_hold_s_=combat_state().attack_released_hold_s_=combat_state().attack_approach_s_=0;combat_state().attack_press_target_=0;
+bool ActionSystem::preparing_attack(const ActorRuntime& actor) const noexcept{return actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS;}
+void ActionSystem::clear_attack_input(ActorRuntime& actor) noexcept{
+    (*actor.combat).attack_input_held_=(*actor.combat).attack_release_pending_=false;(*actor.combat).attack_hold_s_=(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_approach_s_=0;(*actor.combat).attack_press_target_=0;
 }
-bool ActionSystem::begin_attack_prepare(uint64_t locked_id,bool chain){
-    const auto* definition=entry_attack(inventory_system_.worn(0),false);
+bool ActionSystem::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_id,bool chain){
+    const auto* definition=entry_attack(actor,false);
     uint32_t combo=1;
-    if(chain&&combat_state().attack_definition_&&owns_action(inventory_system_.worn(0),*combat_state().attack_definition_)&&!combat_state().attack_definition_->next_action.empty()){
-        if(const auto* next=next_attack(*combat_state().attack_definition_)){definition=next;combo=combat_state().combo_step_+1;}
+    if(chain&&(*actor.combat).attack_definition_&&owns_action(worn(actor,0),*(*actor.combat).attack_definition_)&&!(*actor.combat).attack_definition_->next_action.empty()){
+        if(const auto* next=next_attack(*(*actor.combat).attack_definition_)){definition=next;combo=(*actor.combat).combo_step_+1;}
     }
-    if(!definition||buffered_dodge()||!player_actor().state.can_start(NAUTILUS_ATTACK_PRESS,config_.attack_charge_max_s,attack_rule(*definition,true),action_tags()))return false;
-    if(!player_actor().start_action({NAUTILUS_ATTACK_PRESS,locked_id,{},player_actor().id},config_.attack_charge_max_s,attack_rule(*definition,true),action_tags()))return false;
-    combat_state().melee_step_m_=0;combat_state().melee_target_.reset();combat_state().gather_target_.reset();combat_state().attack_hits_.clear();
-    combat_state().attack_definition_=definition;combat_state().attack_gear_=inventory_system_.worn(0);combat_state().combo_step_=combo;
-    combat_state().attack_heavy_=combat_state().attack_counter_=combat_state().attack_resolved_=combat_state().attack_landed_=false;
-    combat_state().attack_approach_s_=0;begin_combat_debug();
-    if(!has_projectile(combat_state().attack_gear_))effects_.select_melee_target(effects_.user,player_actor().id,locked_id);
+    if(!definition||buffered_dodge(actor)||!actor.state.can_start(NAUTILUS_ATTACK_PRESS,config_.attack_charge_max_s,attack_rule(*definition,true),actor_tags(actor)))return false;
+    if(!actor.start_action({NAUTILUS_ATTACK_PRESS,locked_id,{},actor.id},config_.attack_charge_max_s,attack_rule(*definition,true),actor_tags(actor)))return false;
+    (*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();(*actor.combat).attack_hits_.clear();
+    (*actor.combat).attack_definition_=definition;(*actor.combat).attack_gear_=worn(actor,0);(*actor.combat).combo_step_=combo;
+    (*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).attack_resolved_=(*actor.combat).attack_landed_=false;
+    (*actor.combat).attack_approach_s_=0;begin_combat_debug(actor);
+    if(!has_projectile((*actor.combat).attack_gear_))effects_.select_melee_target(effects_.user,actor.id,locked_id);
     return true;
 }
-void ActionSystem::attack_press(uint64_t locked_id){
-    if(has_projectile(inventory_system_.worn(0))&&player_actor().state.body().timeline.active())return;
-    const auto* definition=entry_attack(inventory_system_.worn(0),false);
-    if(switching()||combat_state().attack_input_held_||buffered_dodge()||
-       !definition||!attack_rule(*definition,true).permits(action_tags()))return;
-    combat_state().attack_input_held_=true;combat_state().attack_hold_s_=0;combat_state().attack_press_target_=locked_id;
+void ActionSystem::attack_press(ActorRuntime& actor, uint64_t locked_id){
+    if(locked_id&&locked_id!=UINT64_MAX&&!can_attack(actor.id,locked_id))return;
+    if(has_projectile(worn(actor,0))&&actor.state.body().timeline.active())return;
+    const auto* definition=entry_attack(actor,false);
+    if(switching(actor)||(*actor.combat).attack_input_held_||buffered_dodge(actor)||
+       !definition||!attack_rule(*definition,true).permits(actor_tags(actor)))return;
+    (*actor.combat).attack_input_held_=true;(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=locked_id;
     // 已提交的挥击不能被下一次按下打断；释放时进入原有单槽连击缓冲。
-    if(!player_actor().state.body().timeline.active()&&!begin_attack_prepare(locked_id))clear_attack_input();
+    if(!actor.state.body().timeline.active()&&!begin_attack_prepare(actor,locked_id))clear_attack_input(actor);
 }
-void ActionSystem::attack_release(){
-    if(!combat_state().attack_input_held_)return; // 被闪避、格挡或暂停取消后的释放无效
-    combat_state().attack_input_held_=false;
-    if(preparing_attack()&&!combat_state().attack_release_pending_){combat_state().attack_released_hold_s_=combat_state().attack_hold_s_;combat_state().attack_release_pending_=true;return;}
-    const bool heavy=combat_state().attack_hold_s_+1e-9>=config_.attack_hold_threshold_s&&entry_attack(inventory_system_.worn(0),true)!=nullptr;
-    const auto target=combat_state().attack_press_target_;
+void ActionSystem::attack_release(ActorRuntime& actor){
+    if(!(*actor.combat).attack_input_held_)return; // 被闪避、格挡或暂停取消后的释放无效
+    (*actor.combat).attack_input_held_=false;
+    if(preparing_attack(actor)&&!(*actor.combat).attack_release_pending_){(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_hold_s_;(*actor.combat).attack_release_pending_=true;return;}
+    const bool heavy=(*actor.combat).attack_hold_s_+1e-9>=config_.attack_hold_threshold_s&&entry_attack(actor,true)!=nullptr;
+    const auto target=(*actor.combat).attack_press_target_;
     // 前一个短按已释放但还在接敌/准备时，也允许保存一次后继攻击。
-    combat_state().attack_hold_s_=0;combat_state().attack_press_target_=0;
-    primary_action(target,heavy);
+    (*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=0;
+    primary_action(actor,target,heavy);
 }
-double ActionSystem::preparation_fraction() const noexcept{
-    if(!preparing_attack())return 0;
-    if(has_projectile(combat_state().attack_gear_))return std::clamp(preparation_hold()/projectile_draw(combat_state().attack_gear_),0.,1.);
-    const double settle=std::clamp(player_actor().state.body().timeline.elapsed()/config_.attack_prepare_min_s,0.,1.);
-    const double charge=std::clamp(preparation_hold()/config_.attack_charge_max_s,0.,1.);
+double ActionSystem::preparation_fraction(const ActorRuntime& actor) const noexcept{
+    if(!preparing_attack(actor))return 0;
+    if(has_projectile((*actor.combat).attack_gear_))return std::clamp(preparation_hold(actor)/projectile_draw((*actor.combat).attack_gear_),0.,1.);
+    const double settle=std::clamp(actor.state.body().timeline.elapsed()/config_.attack_prepare_min_s,0.,1.);
+    const double charge=std::clamp(preparation_hold(actor)/config_.attack_charge_max_s,0.,1.);
     // 至少完成一次短准备；蓄力姿态始终停在有效命中之前。
     return .85*settle*std::max(.55,charge);
 }
-void ActionSystem::update_attack_prepare(double dt,bool approaching){
-    if(!preparing_attack())return;
+void ActionSystem::update_attack_prepare(ActorRuntime& actor, double dt,bool approaching){
+    if(!preparing_attack(actor))return;
     if(approaching)return; // 走到目标前才开始准备姿态
-    player_actor().state.body().timeline.advance(dt);
-    if(melee_target_index()){
-        auto& player=actors_[0];const auto& target=actors_[*melee_target_index()];
+    actor.state.body().timeline.advance(dt);
+    if(melee_target_index(actor)){
+        auto& player=actor;const auto& target=actors_[*melee_target_index(actor)];
         if(target.mode!=NAUTILUS_REST&&distance(player.pose.p,target.pose.p)>.001&&
            distance(player.pose.p,target.pose.p)<=config_.melee_assist_range_m&&visible(player.pose.p,target.pose.p)){
             const auto desired=toward(player.pose.p,target.pose.p);
@@ -190,158 +192,161 @@ void ActionSystem::update_attack_prepare(double dt,bool approaching){
             const auto angle=std::atan2(dot(right.f,desired),dot(player.pose.f,desired));
             turn(player.pose,std::clamp(angle,-config_.turn_speed*dt*3.,config_.turn_speed*dt*3.));
         }
-        combat_state().swing_from_=combat_state().swing_toward_=player.pose.f;
+        (*actor.combat).swing_from_=(*actor.combat).swing_toward_=player.pose.f;
     }
-    if(!combat_state().attack_release_pending_||(!has_projectile(combat_state().attack_gear_)&&player_actor().state.body().timeline.elapsed()+1e-9<config_.attack_prepare_min_s))return;
-    const auto* definition=combat_state().attack_definition_;
-    uint32_t combo=combat_state().combo_step_;
-    if(preparation_hold()+1e-9>=config_.attack_hold_threshold_s)
-        if(const auto* heavy=entry_attack(inventory_system_.worn(0),true)){definition=heavy;combo=1;}
-    const double prefix=preparation_fraction();
-    player_actor().state.body().timeline.cancel();
-    const bool started=definition&&start_attack(*definition,combat_state().attack_press_target_,combo,true,prefix);
-    if(!started)cancel_attack();
+    if(!(*actor.combat).attack_release_pending_||(!has_projectile((*actor.combat).attack_gear_)&&actor.state.body().timeline.elapsed()+1e-9<config_.attack_prepare_min_s))return;
+    const auto* definition=(*actor.combat).attack_definition_;
+    uint32_t combo=(*actor.combat).combo_step_;
+    if(preparation_hold(actor)+1e-9>=config_.attack_hold_threshold_s)
+        if(const auto* heavy=entry_attack(actor,true)){definition=heavy;combo=1;}
+    const double prefix=preparation_fraction(actor);
+    actor.state.body().timeline.cancel();
+    const bool started=definition&&start_weapon_attack(actor,*definition,(*actor.combat).attack_press_target_,combo,true,prefix);
+    if(!started)cancel_attack(actor);
     else{
         // 已缓存的下一击及尚未松开的下一次按键保留，当前释放数据清空。
-        combat_state().attack_release_pending_=false;combat_state().attack_released_hold_s_=combat_state().attack_approach_s_=0;
-        if(!combat_state().attack_input_held_){combat_state().attack_hold_s_=0;combat_state().attack_press_target_=0;}
+        (*actor.combat).attack_release_pending_=false;(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_approach_s_=0;
+        if(!(*actor.combat).attack_input_held_){(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=0;}
     }
 }
-void ActionSystem::primary_action(uint64_t locked_id,bool heavy){
-    const auto* definition=entry_attack(inventory_system_.worn(0),heavy);
-    if(!definition||buffered_dodge()||!attack_rule(*definition).permits(action_tags()))return;
-    if(preparing_attack()){
-        if(combat_state().attack_release_pending_)player_actor().state.body().buffer.offer(ActorCommand{static_cast<uint32_t>(heavy?NAUTILUS_HEAVY_ATTACK:NAUTILUS_PRIMARY_ACTION),locked_id,{},player_actor().id},action_policies_.attack.priority);
-        return;
+bool ActionSystem::primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy){
+    const auto* definition=entry_attack(actor,heavy);
+    if(locked_id&&locked_id!=UINT64_MAX&&!can_attack(actor.id,locked_id))return false;
+    if(!definition||buffered_dodge(actor)||!attack_rule(*definition).permits(actor_tags(actor)))return false;
+    if(preparing_attack(actor)){
+        if((*actor.combat).attack_release_pending_){actor.state.body().buffer.offer(ActorCommand{static_cast<uint32_t>(heavy?NAUTILUS_HEAVY_ATTACK:NAUTILUS_PRIMARY_ACTION),locked_id,{},actor.id},action_policies_.attack.priority);return true;}
+        return false;
     }
-    if(attack_remaining()>0){
+    if(attack_remaining(actor)>0){
         // buffer_s 表示允许缓存时的最大剩余攻击时间，默认覆盖完整攻击周期。
         // 接敌冻结 swing，已缓存输入随当前动作保留；多次点击不无限排队或重复消耗体力。
-        if(combat_state().attack_definition_&&combat_state().attack_definition_->buffer_s>0&&
-           attack_remaining()<=combat_state().attack_definition_->buffer_s+1e-9)
-            player_actor().state.body().buffer.offer(ActorCommand{static_cast<uint32_t>(heavy?NAUTILUS_HEAVY_ATTACK:NAUTILUS_PRIMARY_ACTION),locked_id,{},player_actor().id},action_policies_.attack.priority);
-        return;
+        if((*actor.combat).attack_definition_&&(*actor.combat).attack_definition_->buffer_s>0&&
+           attack_remaining(actor)<=(*actor.combat).attack_definition_->buffer_s+1e-9)
+            {actor.state.body().buffer.offer(ActorCommand{static_cast<uint32_t>(heavy?NAUTILUS_HEAVY_ATTACK:NAUTILUS_PRIMARY_ACTION),locked_id,{},actor.id},action_policies_.attack.priority);return true;}
+        return false;
     }
-    start_attack(*definition,locked_id,1);
+    return start_weapon_attack(actor,*definition,locked_id,1);
 }
-uint32_t ActionSystem::player_action_mode() const noexcept{
-    if(player_actor().status.staggered())return NAUTILUS_PLAYER_STAGGER;
-    if(dodge_elapsed()>=0)return NAUTILUS_PLAYER_DODGE;
-    if(attack_remaining()>0)return NAUTILUS_PLAYER_ATTACK;
-    if(player_actor().height_>0||player_actor().vertical_speed_>0)return NAUTILUS_PLAYER_AIRBORNE;
-    if(player_actor().stance_==NAUTILUS_GUARD)return NAUTILUS_PLAYER_GUARD;
-    return player_state().walk_||player_state().steer_?NAUTILUS_PLAYER_MOVE:NAUTILUS_PLAYER_IDLE;
+uint32_t ActionSystem::player_action_mode(const ActorRuntime& actor) const noexcept{
+    if(actor.status.staggered())return NAUTILUS_PLAYER_STAGGER;
+    if(dodge_elapsed(actor)>=0)return NAUTILUS_PLAYER_DODGE;
+    if(attack_remaining(actor)>0)return NAUTILUS_PLAYER_ATTACK;
+    if(actor.height_>0||actor.vertical_speed_>0)return NAUTILUS_PLAYER_AIRBORNE;
+    if(actor.stance_==NAUTILUS_GUARD)return NAUTILUS_PLAYER_GUARD;
+    return (*actor.control).walk_||(*actor.control).steer_?NAUTILUS_PLAYER_MOVE:NAUTILUS_PLAYER_IDLE;
 }
-void ActionSystem::press_jump(){
-    player_state().air_jump_press_=player_actor().height_>0||player_actor().vertical_speed_!=0;
-    if(!player_state().air_jump_press_||!player_state().air_jump_ready_||!action_policies_.air_jump.permits(action_tags()))return;
-    player_actor().vertical_speed_=config_.jump_speed;
-    player_state().air_jump_ready_=false;
+void ActionSystem::press_jump(ActorRuntime& actor){
+    (*actor.control).air_jump_press_=actor.height_>0||actor.vertical_speed_!=0;
+    if(!(*actor.control).air_jump_press_||!(*actor.control).air_jump_ready_||!action_policies_.air_jump.permits(actor_tags(actor)))return;
+    actor.vertical_speed_=config_.jump_speed;
+    (*actor.control).air_jump_ready_=false;
 }
-void ActionSystem::jump(){
+void ActionSystem::jump(ActorRuntime& actor){
     // 起跳命令代表释放空格，先取出并清空蓄力，失败时也不保留旧输入。
-    const double charge=std::clamp(player_state().jump_charge_s_/config_.jump_hold_max_s,0.,1.);
-    player_state().jump_charge_s_=0;
+    const double charge=std::clamp((*actor.control).jump_charge_s_/config_.jump_hold_max_s,0.,1.);
+    (*actor.control).jump_charge_s_=0;
     // 空中按下已经处理，即使一直按到落地，松键也不再触发地面跳。
-    if(player_state().air_jump_press_){player_state().air_jump_press_=false;return;}
-    if(buffered_dodge())return;
-    const auto admission=player_actor().state.arbitrate(action_policies_.jump,action_tags(),attack_remaining()>0,can_cancel_attack(NAUTILUS_CANCEL_JUMP),false);
+    if((*actor.control).air_jump_press_){(*actor.control).air_jump_press_=false;return;}
+    if(buffered_dodge(actor))return;
+    const auto admission=actor.state.arbitrate(action_policies_.jump,actor_tags(actor),attack_remaining(actor)>0,can_cancel_attack(actor,NAUTILUS_CANCEL_JUMP),false);
     if(admission==Admission::reject)return;
-    if(admission==Admission::interrupt)cancel_attack();
+    if(admission==Admission::interrupt)cancel_attack(actor);
     // 蓄力只改变起跳初速度；竖直积分继续由现有运动执行器负责。
-    player_actor().vertical_speed_=std::lerp(config_.jump_min_speed,config_.jump_speed,charge);
-    player_state().air_jump_ready_=true;
+    actor.vertical_speed_=std::lerp(config_.jump_min_speed,config_.jump_speed,charge);
+    (*actor.control).air_jump_ready_=true;
 }
-double ActionSystem::dodge_duration() const noexcept{
-    return player_actor().state.body().timeline.id()==NAUTILUS_STEP_EVADE?config_.step_dodge_duration_s:config_.dodge_duration_s;
+double ActionSystem::dodge_duration(const ActorRuntime& actor) const noexcept{
+    return actor.state.body().timeline.id()==NAUTILUS_STEP_EVADE?config_.step_dodge_duration_s:config_.dodge_duration_s;
 }
-double ActionSystem::dodge_invulnerability() const noexcept{
-    return player_actor().state.body().timeline.id()==NAUTILUS_STEP_EVADE?config_.step_dodge_invulnerable_s:config_.dodge_invulnerable_s;
+double ActionSystem::dodge_invulnerability(const ActorRuntime& actor) const noexcept{
+    return actor.state.body().timeline.id()==NAUTILUS_STEP_EVADE?config_.step_dodge_invulnerable_s:config_.dodge_invulnerable_s;
 }
-bool ActionSystem::dodge(uint32_t kind,std::optional<Vec3> direction){
-    if(switching()||(player_state().flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH)))return false;
+bool ActionSystem::dodge(ActorRuntime& actor, uint32_t kind,std::optional<Vec3> direction){
+    if(switching(actor)||((*actor.control).flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH)))return false;
     // 两种闪避共用一个槽。后半段、空中、硬直或已在闪避时，等待当前动作完成。
-    const auto admission=player_actor().state.arbitrate(action_policies_.evade,action_tags(),player_actor().state.body().timeline.active(),can_cancel_attack(NAUTILUS_CANCEL_DODGE),true);
+    const auto admission=actor.state.arbitrate(action_policies_.evade,actor_tags(actor),actor.state.body().timeline.active(),can_cancel_attack(actor,NAUTILUS_CANCEL_DODGE),true);
     if(admission==Admission::reject)return false;
     if(admission==Admission::buffer){
-        player_actor().state.body().buffer.offer(ActorCommand{kind,0,direction,player_actor().id},action_policies_.evade.priority);
+        actor.state.body().buffer.offer(ActorCommand{kind,0,direction,actor.id},action_policies_.evade.priority);
         return true;
     }
     const double cost=kind==NAUTILUS_STEP_EVADE?config_.step_dodge_stamina:config_.dodge_stamina;
-    if(!spend_stamina(cost))return false;
+    if(!spend_stamina(actor,cost))return false;
     // 成功开始才扣体力；已提交伤害保留，剩余命中与连击全部取消。
-    cancel_attack();player_actor().state.body().buffer.clear();
-    auto& player=actors_[0];
+    cancel_attack(actor);actor.state.body().buffer.clear();
+    auto& player=actor;
     Vec3 desired=direction?(dot(*direction,*direction)>0?*direction:scale(player.pose.f,-1)):player.pose.f;
-    player_state().dodge_direction_=toward(player.pose.p,desired);
+    (*actor.control).dodge_direction_=toward(player.pose.p,desired);
     // 位移方向与业务朝向完全分离；翻滚的临时转身仅由表现层处理。
     const double duration=kind==NAUTILUS_STEP_EVADE?config_.step_dodge_duration_s:config_.dodge_duration_s;
-    require(player_actor().start_action({kind,0,direction,player_actor().id},duration,action_policies_.evade,action_tags()),"start evade timeline");
+    require(actor.start_action({kind,0,direction,actor.id},duration,action_policies_.evade,actor_tags(actor)),"start evade timeline");
     return true;
 }
-double ActionSystem::dodge_progress(double elapsed) const noexcept{
-    const double t=std::clamp(elapsed/dodge_duration(),0.,1.);
+double ActionSystem::dodge_progress(const ActorRuntime& actor, double elapsed) const noexcept{
+    const double t=std::clamp(elapsed/dodge_duration(actor),0.,1.);
     // 闪身使用平滑加减速；翻滚按真实动作的累计根位移比例推进。
-    if(player_actor().state.body().timeline.id()==NAUTILUS_STEP_EVADE)return t*t*(3-2*t);
+    if(actor.state.body().timeline.id()==NAUTILUS_STEP_EVADE)return t*t*(3-2*t);
     const auto& curve=config_.dodge_curve;
     const double x=t*(curve.size()-1);
     const size_t i=static_cast<size_t>(x);
     if(i+1>=curve.size())return curve.back();
     return std::lerp(curve[i],curve[i+1],x-i);
 }
-void ActionSystem::process_action_requests(double dt){
-    if(dodge_elapsed()>=0&&player_actor().state.body().timeline.complete())player_actor().state.body().timeline.finish();
+void ActionSystem::process_action_requests(ActorRuntime& actor, double dt){
+    if(!actor.control||!actor.combat||actor.mode==NAUTILUS_REST)return;
+    if(dodge_elapsed(actor)>=0&&actor.state.body().timeline.complete())actor.state.body().timeline.finish();
     // 一次动作只保存一个后续闪避；已缓存时，本固定步新增的重复闪避全部丢弃。
-    std::erase_if(player_state().actions_,[&](const ActorCommand& a){return a.actor_id!=player_actor().id;});
+    std::erase_if((*actor.control).actions_,[&](const ActorCommand& a){return a.actor_id!=actor.id;});
     const auto is_evade=[](const ActorCommand& a){return a.kind==NAUTILUS_DODGE_FORWARD||a.kind==NAUTILUS_STEP_EVADE;};
-    const auto evade=std::find_if(player_state().actions_.begin(),player_state().actions_.end(),is_evade);
+    const auto evade=std::find_if((*actor.control).actions_.begin(),(*actor.control).actions_.end(),is_evade);
     std::optional<ActorCommand> incoming;
-    if(evade!=player_state().actions_.end())incoming=*evade;
-    std::erase_if(player_state().actions_,is_evade);
-    const bool guarding=(player_state().flags_&NAUTILUS_INPUT_SECONDARY)!=0;
-    if((player_state().flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH))&&buffered_dodge())player_actor().state.body().buffer.clear();
-    if(buffered_dodge()){
-        if(!player_actor().state.body().timeline.active()&&action_policies_.evade.permits(action_tags())){
-            const auto next=*player_actor().state.body().buffer.take();if(next.actor_id==player_actor().id)dodge(next.kind,next.dodge_direction);
+    if(evade!=(*actor.control).actions_.end())incoming=*evade;
+    std::erase_if((*actor.control).actions_,is_evade);
+    const bool guarding=((*actor.control).flags_&NAUTILUS_INPUT_SECONDARY)!=0;
+    if(((*actor.control).flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH))&&buffered_dodge(actor))actor.state.body().buffer.clear();
+    if(buffered_dodge(actor)){
+        if(!actor.state.body().timeline.active()&&action_policies_.evade.permits(actor_tags(actor))){
+            const auto next=*actor.state.body().buffer.take();if(next.actor_id==actor.id)dodge(actor,next.kind,next.dodge_direction);
         }
-    }else if(incoming)dodge(incoming->kind,incoming->dodge_direction);
+    }else if(incoming)dodge(actor,incoming->kind,incoming->dodge_direction);
     // 缓存闪避优先于攻击缓冲，且在后半段等待自然完成，不被普通移动/格挡抢占。
-    if(guarding&&attack_remaining()>0&&!buffered_dodge()&&
-        player_actor().state.arbitrate(action_policies_.guard,action_tags(),true,can_cancel_attack(NAUTILUS_CANCEL_GUARD),false)==Admission::interrupt)cancel_attack();
-    if(buffered_attack()){
-        if(guarding)clear_attack_buffer();
-        else if(attack_remaining()<=0)consume_buffered_attack();
+    if(guarding&&attack_remaining(actor)>0&&!buffered_dodge(actor)&&
+        actor.state.arbitrate(action_policies_.guard,actor_tags(actor),true,can_cancel_attack(actor,NAUTILUS_CANCEL_GUARD),false)==Admission::interrupt)cancel_attack(actor);
+    if(buffered_attack(actor)){
+        if(guarding)clear_attack_buffer(actor);
+        else if(attack_remaining(actor)<=0)consume_buffered_attack(actor);
     }
     // 本固定步有待处理动作时先不恢复体力，避免攻击开始帧既恢复又扣除。
-    if(player_state().actions_.empty()&&attack_remaining()<=0&&!buffered_attack()&&!guarding&&dodge_elapsed()<0&&
-        !(player_state().walk_&&(player_state().flags_&NAUTILUS_INPUT_SPRINT))&&combat_state().stamina_regen_delay_<=0){
-        const auto player=value(characters_.get_snapshot(actors_[0].id));
+    if((*actor.control).actions_.empty()&&attack_remaining(actor)<=0&&!buffered_attack(actor)&&!guarding&&dodge_elapsed(actor)<0&&
+        !((*actor.control).walk_&&((*actor.control).flags_&NAUTILUS_INPUT_SPRINT))&&(*actor.combat).stamina_regen_delay_<=0){
+        const auto player=value(characters_.get_snapshot(actor.id));
         if(player.stamina<player.effective_attributes.max_stamina)
             value(characters_.apply_stamina_delta(player.id,static_cast<float>(config_.stamina_regen_mps*dt)));
     }
-    while(!player_state().actions_.empty()){
-        const auto action=player_state().actions_.front();player_state().actions_.pop_front();
+    while(!(*actor.control).actions_.empty()){
+        const auto action=(*actor.control).actions_.front();(*actor.control).actions_.pop_front();
         switch(action.kind){
-            case NAUTILUS_PRIMARY_ACTION:primary_action(action.locked_id);break;
-            case NAUTILUS_HEAVY_ATTACK:primary_action(action.locked_id,true);break;
-            case NAUTILUS_ATTACK_PRESS:attack_press(action.locked_id);break;
-            case NAUTILUS_ATTACK_RELEASE:attack_release();break;
-            case NAUTILUS_JUMP:jump();break;
-            case NAUTILUS_JUMP_PRESS:press_jump();break;
-            default:effects_.world_command(effects_.user,action);break;
+            case NAUTILUS_PRIMARY_ACTION:request_attack(action);break;
+            case NAUTILUS_HEAVY_ATTACK:request_attack(action);break;
+            case NAUTILUS_ATTACK_PRESS:attack_press(actor,action.locked_id);break;
+            case NAUTILUS_ATTACK_RELEASE:attack_release(actor);break;
+            case NAUTILUS_JUMP:jump(actor);break;
+            case NAUTILUS_JUMP_PRESS:press_jump(actor);break;
+            case actor_switch_command:request_switch(actor,action.locked_id);break;
+            default:if(actor.id==actors_.player().id)effects_.world_command(effects_.user,action);break;
         }
     }
-    if(combat_state().attack_input_held_){
-        const auto* definition=preparing_attack()?combat_state().attack_definition_:entry_attack(inventory_system_.worn(0),false);
-        if(!definition||!attack_rule(*definition,true).permits(action_tags())){if(preparing_attack())cancel_attack();else clear_attack_input();}
-        else combat_state().attack_hold_s_=std::min(has_projectile(inventory_system_.worn(0))?projectile_draw(inventory_system_.worn(0)):config_.attack_charge_max_s,combat_state().attack_hold_s_+dt);
+    if((*actor.combat).attack_input_held_){
+        const auto* definition=preparing_attack(actor)?(*actor.combat).attack_definition_:entry_attack(actor,false);
+        if(!definition||!attack_rule(*definition,true).permits(actor_tags(actor))){if(preparing_attack(actor))cancel_attack(actor);else clear_attack_input(actor);}
+        else (*actor.combat).attack_hold_s_=std::min(has_projectile(worn(actor,0))?projectile_draw(worn(actor,0)):config_.attack_charge_max_s,(*actor.combat).attack_hold_s_+dt);
     }
     // 地面按住只累计蓄力，松开命令在上面的动作处理阶段消费此前的时间。
-    if((player_state().flags_&NAUTILUS_INPUT_JUMP_HELD)&&!player_state().air_jump_press_&&player_actor().height_<=0&&player_actor().vertical_speed_==0&&dodge_elapsed()<0&&player_actor().status.guard_stun<=0&&
-        !buffered_dodge()&&!(player_state().flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH))&&can_cancel_attack(NAUTILUS_CANCEL_JUMP))
-        player_state().jump_charge_s_=std::min(config_.jump_hold_max_s,player_state().jump_charge_s_+dt);
-    else player_state().jump_charge_s_=0;
+    if(((*actor.control).flags_&NAUTILUS_INPUT_JUMP_HELD)&&!(*actor.control).air_jump_press_&&actor.height_<=0&&actor.vertical_speed_==0&&dodge_elapsed(actor)<0&&actor.status.guard_stun<=0&&
+        !buffered_dodge(actor)&&!((*actor.control).flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH))&&can_cancel_attack(actor,NAUTILUS_CANCEL_JUMP))
+        (*actor.control).jump_charge_s_=std::min(config_.jump_hold_max_s,(*actor.control).jump_charge_s_+dt);
+    else (*actor.control).jump_charge_s_=0;
     // 有缓冲的连击优先于普通移动取消，避免按方向键时丢掉下一段。
-    if(player_state().walk_&&attack_remaining()>0&&!buffered_attack()&&!buffered_dodge()&&can_cancel_attack(NAUTILUS_CANCEL_MOVE))cancel_attack();
+    if((*actor.control).walk_&&attack_remaining(actor)>0&&!buffered_attack(actor)&&!buffered_dodge(actor)&&can_cancel_attack(actor,NAUTILUS_CANCEL_MOVE))cancel_attack(actor);
 }
 }

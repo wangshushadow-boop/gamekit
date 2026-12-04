@@ -1,6 +1,8 @@
 // 玩家与 NPC 共享武器动作的独立集成场景，不依赖 Game、Godot 或玩家专属控制器。
 #include "nautilus/systems/combat_executor.hpp"
 #include "nautilus/systems/npc_system.hpp"
+#include "nautilus/controllers/player_controller.hpp"
+#include <cmath>
 #include "gamekit/character/template_loader.hpp"
 #include <array>
 #include <cstdlib>
@@ -110,6 +112,85 @@ int main(int argc,char** argv){
     for(int i=0;i<100&&beast.mode!=NAUTILUS_RECOVER;++i){beast.advance_mode(.02);battle.advance_innate(beast,.02);}
     CHECK(characters.get_snapshot(raider.id).value.health<raider_hp);
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==beast.id&&impacts[0].target_id==raider.id);
+    // 完整动作一致性：同一个输入控制器、时间线、蓄力、格挡、闪避和换装。
+    for(auto* actor:{&player,&raider}){
+        actor->enable_weapon_control();actions.clear_actor_actions(*actor);actor->status.clear();
+        *actor->control={};*actor->combat={};actor->height_=actor->vertical_speed_=0;actor->stance_=NAUTILUS_WALK;
+        const auto stats=characters.get_snapshot(actor->id).value;
+        CHECK(characters.apply_stamina_delta(actor->id,stats.effective_attributes.max_stamina-stats.stamina));
+        CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_ATTACK_PRESS,UINT64_MAX)==NAUTILUS_OK);
+    }
+    for(int i=0;i<60;++i)for(auto* actor:{&player,&raider}){
+        actions.tick_actor_status(*actor,.02);actions.process_action_requests(*actor,.02);
+        battle.update_weapon_attack(*actor,.02,0);
+    }
+    const auto p_charge=actions.attack_state(player),n_charge=actions.attack_state(raider);
+    CHECK(p_charge.stage==NAUTILUS_ATTACK_CHARGE&&n_charge.stage==p_charge.stage&&n_charge.heavy&&p_charge.heavy);
+    CHECK(n_charge.attack_charge_phase==p_charge.attack_charge_phase&&n_charge.attack_prepare_fraction==p_charge.attack_prepare_fraction);
+    for(auto* actor:{&player,&raider}){
+        CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_ATTACK_RELEASE,0)==NAUTILUS_OK);
+        actions.process_action_requests(*actor,.02);battle.update_weapon_attack(*actor,.02,0);
+    }
+    CHECK(player.combat->attack_definition_==raider.combat->attack_definition_&&raider.combat->attack_heavy_);
+    CHECK(characters.get_snapshot(player.id).value.stamina==characters.get_snapshot(raider.id).value.stamina);
+    actions.cancel_attack(player);actions.cancel_attack(raider);
+    CHECK(inventory.add_player("nautilus_shield",1)==gamekit::inventory::InventoryError::none);
+    CHECK(inventory.equip_definition(player.id,NAUTILUS_GEAR_SHIELD,changed)&&changed);
+    CHECK(inventory.equip_npc(raider.id,NAUTILUS_GEAR_SHIELD+1));
+    for(auto* actor:{&player,&raider}){
+        CHECK(ActorInputController::submit(*actor,0,0,NAUTILUS_INPUT_SECONDARY,0,0)==NAUTILUS_OK);
+        actions.process_action_requests(*actor,.02);movement.update_actor(*actor,.02,actions,false);
+        CHECK(actor->stance_==NAUTILUS_GUARD&&actor->combat->guard_held_);
+    }
+    CHECK(player.combat->guard_age_==raider.combat->guard_age_);
+    for(auto* actor:{&player,&raider}){
+        CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_STEP_EVADE,0)==NAUTILUS_OK);
+        ActorInputController::set_motion(*actor,{},actor->pose.f,NAUTILUS_STEP_EVADE);
+        actions.process_action_requests(*actor,.02);movement.update_actor(*actor,.02,actions,false);
+        CHECK(actor->stance_==NAUTILUS_STEP_DODGE);
+        CHECK(actions.actor_tags(*actor)&action_tags::invulnerable);
+    }
+    CHECK(actions.dodge_elapsed(player)==actions.dodge_elapsed(raider));
+    CHECK(characters.get_snapshot(player.id).value.stamina==characters.get_snapshot(raider.id).value.stamina);
+    for(auto* actor:{&player,&raider}){
+        actions.clear_actor_actions(*actor);*actor->control={};actor->stance_=NAUTILUS_WALK;
+        CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_JUMP,0)==NAUTILUS_OK);
+        actions.process_action_requests(*actor,.02);movement.update_actor(*actor,.02,actions,false);
+        CHECK(actor->height_>0);
+    }
+    CHECK(player.height_==raider.height_&&player.vertical_speed_==raider.vertical_speed_);
+    for(auto* actor:{&player,&raider}){actor->height_=actor->vertical_speed_=0;actions.clear_actor_actions(*actor);*actor->control={};}
+    CHECK(inventory.add_player("nautilus_bow",1)==gamekit::inventory::InventoryError::none);
+    const auto p_bow=inventory.first_owned_gear_for(player.id,NAUTILUS_GEAR_BOW+1);
+    const auto n_bow=inventory.grant_npc_item(raider.id,NAUTILUS_GEAR_BOW+1);
+    const auto p_sword=inventory.worn_item_for(player.id,0),n_sword=inventory.worn_item_for(raider.id,0);
+    CHECK(p_bow&&n_bow&&!actions.request_switch(player,n_bow)&&!actions.request_switch(raider,p_bow));
+    CHECK(actions.request_switch(player,p_bow)&&actions.request_switch(raider,n_bow));
+    for(int i=0;i<50;++i){
+        actions.update_switch(player,.02);actions.update_switch(raider,.02);
+        CHECK(actions.switch_phase(player)==actions.switch_phase(raider));
+        CHECK(inventory.worn_for(player.id,0)==inventory.worn_for(raider.id,0));
+    }
+    CHECK(inventory.worn_item_for(player.id,0)==p_bow&&inventory.worn_item_for(raider.id,0)==n_bow);
+    CHECK(actions.request_switch(player,p_sword)&&actions.request_switch(raider,n_sword));
+    for(int i=0;i<50;++i){actions.update_switch(player,.02);actions.update_switch(raider,.02);}
+    CHECK(inventory.worn_item_for(player.id,0)==p_sword&&inventory.worn_item_for(raider.id,0)==n_sword);
+    // 同一几何提供者必须收到两个不同的攻击者 ID。返回空接触，两者都不得退回数值命中。
+    struct SweepProbe{ActorId a,b;unsigned a_calls=0,b_calls=0;} probe{player.id,raider.id};
+    battle.set_weapon_sweep([](void* u,const nautilus_sweep_request* q,const nautilus_sweep_candidate*,uint32_t,nautilus_sweep_contact*)->int32_t{
+        auto& s=*static_cast<SweepProbe*>(u);
+        if(q->actor_id==s.a)++s.a_calls;else if(q->actor_id==s.b)++s.b_calls;else return -1;
+        return q->actor_kind==NAUTILUS_PLAYER?0:-1;
+    },&probe);
+    player.pose=place(0,0,config.radius);raider.pose=place(0,-1,config.radius);
+    player.pose.f=toward(player.pose.p,raider.pose.p);raider.pose.f=toward(raider.pose.p,player.pose.p);
+    spatial.update_actor(actors,player);spatial.update_actor(actors,raider);
+    const auto before_player=characters.get_snapshot(player.id).value.health,before_npc=characters.get_snapshot(raider.id).value.health;
+    CHECK(actions.request_attack({NAUTILUS_PRIMARY_ACTION,raider.id,{},player.id}));
+    CHECK(actions.request_attack({NAUTILUS_PRIMARY_ACTION,player.id,{},raider.id}));
+    for(int i=0;i<60;++i)for(auto* actor:{&player,&raider}){battle.update_weapon_attack(*actor,.02,0);battle.finish_weapon_attack(*actor);}
+    CHECK(probe.a_calls>0&&probe.b_calls>0&&probe.a_calls==probe.b_calls);
+    CHECK(characters.get_snapshot(player.id).value.health==before_player&&characters.get_snapshot(raider.id).value.health==before_npc);
     // 销毁装备绑定前必须卸下；释放后玩家库存与属性不受影响。
     const auto old_id=archer.id;
     inventory.release_npc(old_id);CHECK(inventory.worn_for(old_id,0)==0);

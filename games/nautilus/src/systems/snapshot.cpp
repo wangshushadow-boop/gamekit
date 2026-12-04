@@ -25,6 +25,23 @@ void Game::read_actors(std::span<nautilus_actor> out) const {
         out[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack,a.kind,a.mode,0};
     }
 }
+uint32_t Game::combat_actor_count()const noexcept{
+    return static_cast<uint32_t>(std::count_if(actors_.begin(),actors_.end(),[](const auto& a){return a.control&&a.combat;}));
+}
+void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const noexcept{
+    size_t n=0;
+    for(const auto& a:actors_)if(a.control&&a.combat){
+        auto& row=out[n++];row={};const auto state=action_system_.attack_state(a);
+        row.id=a.id;row.height_m=a.height_;row.stance=a.stance_;row.stage=state.stage;row.flags=a.control->flags_;
+        row.dodge_phase=action_system_.dodge_elapsed(a)<0?-1.:std::clamp(action_system_.dodge_elapsed(a)/action_system_.dodge_duration(a),0.,1.);
+        row.switch_phase=action_system_.switch_phase(a);
+        row.elapsed_s=state.elapsed_s;row.duration_s=state.duration_s;row.windup_s=state.windup_s;row.active_s=state.active_s;
+        row.charge=state.attack_charge_phase;row.prepare=state.attack_prepare_fraction;row.jump=state.jump_charge_phase;
+        row.evade_direction=state.evade_direction;row.gear=state.gear;row.moving=a.control->walk_!=0||state.stage==NAUTILUS_ATTACK_APPROACH;
+        for(uint32_t i=0;i<NAUTILUS_SLOT_COUNT;++i)row.gears[i]=action_system_.worn(a,i);
+        std::copy(std::begin(state.animation),std::end(state.animation),row.animation);
+    }
+}
 nautilus_snapshot Game::snapshot_header() const {
     nautilus_snapshot out{};
     out.actor_count=static_cast<uint32_t>(actors_.size());out.equipment_mask=equipment_mask();

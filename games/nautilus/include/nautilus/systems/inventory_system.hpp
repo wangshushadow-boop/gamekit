@@ -2,6 +2,7 @@
 #include "nautilus/nautilus_api.h"
 #include "nautilus/universe_types.hpp"
 #include "nautilus/systems/gear_catalog.hpp"
+#include "nautilus/actor/actor_command.hpp"
 #include "gamekit/equipment/equipment_manager.hpp"
 #include "gamekit/economy/economy_manager.hpp"
 #include <array>
@@ -30,7 +31,7 @@ public:
     void create_player_bags();
     void attach(uint64_t actor);
     // 重生时使用内部临时容器，保留原始装备实例。
-    struct Recovery {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};};
+    struct Recovery {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};uint64_t npc_bag=0;};
     Recovery release_for_respawn(uint64_t actor);
     void restore_after_respawn(uint64_t actor,const Recovery& recovery);
 
@@ -40,7 +41,11 @@ public:
     std::string_view gear_name(uint32_t index)const{return catalog_.at(index).definition_id;}
     std::string gear_display_name(uint32_t index)const{return inventory_.get_definition(gear_name(index)).value.name;}
     gamekit::equipment::Slot gear_slot(uint32_t gear) const noexcept{return gear_slots_[gear];}
-    uint64_t worn_item(uint32_t slot) const noexcept;
+    uint64_t worn_item(uint32_t slot) const noexcept{return worn_item_for(player_actor_id_,slot);}
+    uint64_t worn_item_for(ActorId actor,uint32_t slot)const noexcept;
+    uint32_t item_gear_for(ActorId actor,uint64_t item)const;
+    uint64_t grant_npc_item(ActorId actor,uint32_t gear);
+    uint64_t first_owned_gear_for(ActorId actor,uint32_t gear)const;
     uint32_t player_item_gear(uint64_t item)const;
     uint64_t first_owned_gear(uint32_t gear)const;
     bool owns_definition(std::string_view definition)const;
@@ -49,7 +54,7 @@ public:
     uint32_t worn(uint32_t slot) const noexcept{return worn_[slot];}
     // NPC 使用真实 Equipment/Inventory 事务，不借用玩家背包或攻击属性。
     uint32_t worn_for(uint64_t actor,uint32_t slot)const noexcept;
-    bool equip_npc(uint64_t actor,uint32_t gear); // gear 是现有定义编号 + 1，R3 再替换为通用实例目录
+    bool equip_npc(uint64_t actor,uint32_t gear); // 初始发放；运行时换装使用同一 equip_bag_item
     void release_npc(uint64_t actor);
     uint32_t equipment_mask() const noexcept;
     const std::vector<std::string>& bag_names() const noexcept{return bag_names_;}

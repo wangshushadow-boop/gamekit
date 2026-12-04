@@ -113,6 +113,40 @@
                 return Array.from({length:7},(_,i)=>catalog.byIndex[v.getUint32(i*4,true)]||null);
             });
         }
+        combatActors(){
+            const catalog=this.gearCatalog(),decoder=new TextDecoder();
+            return this.buffer(4,countPtr=>{
+                check(this.wasm._nautilus_get_combat_actors(this.context,0,0,countPtr));
+                const count=this.view(countPtr,4).getUint32(0,true);
+                return this.buffer(count*208,p=>{
+                    check(this.wasm._nautilus_get_combat_actors(this.context,p,count,countPtr));
+                    const v=this.view(p,count*208),rows=new Map();
+                    for(let i=0;i<count;i++){
+                        const o=i*208,raw=this.wasm.HEAPU8.subarray(p+o+160,p+o+208),end=raw.indexOf(0);
+                        const equipped=Array.from({length:7},(_,slot)=>catalog.byIndex[v.getUint32(o+128+slot*4,true)]||null);
+                        const gear=catalog.byIndex[v.getUint32(o+124,true)];
+                        rows.set(v.getBigUint64(o,true),{height:v.getFloat64(o+8,true),dodge_phase:v.getFloat64(o+16,true),
+                            switch_phase:v.getFloat64(o+24,true),elapsed:v.getFloat64(o+32,true),duration:v.getFloat64(o+40,true),
+                            windup:v.getFloat64(o+48,true),active:v.getFloat64(o+56,true),charge:v.getFloat64(o+64,true),prepare:v.getFloat64(o+72,true),
+                            evade:vector(v,o+88),stance:v.getUint32(o+112,true),stage:v.getUint32(o+116,true),flags:v.getUint32(o+120,true),
+                            projectile:!!gear?.projectile,equipment_visuals:equipped.filter(Boolean).map(x=>x.visual),held_info:equipped[0],
+                            moving:!!v.getUint32(o+156,true),animation:decoder.decode(end<0?raw:raw.subarray(0,end))});
+                    }
+                    return rows;
+                });
+            });
+        }
+        arrows(){
+            return this.buffer(4,countPtr=>{
+                check(this.wasm._nautilus_get_arrows(this.context,0,0,countPtr));
+                const count=this.view(countPtr,4).getUint32(0,true);
+                return this.buffer(count*56,p=>{
+                    check(this.wasm._nautilus_get_arrows(this.context,p,count,countPtr));
+                    const v=this.view(p,count*56);
+                    return Array.from({length:count},(_,i)=>({id:v.getBigUint64(i*56,true),p:vector(v,i*56+8),direction:vector(v,i*56+32)}));
+                });
+            });
+        }
         snapshot(){
             // 先读头部，再按实际数量分配角色行。
             const bytes=128;
@@ -133,6 +167,7 @@
                     radius:v.getFloat64(48,true),height:v.getFloat64(56,true),swing:v.getFloat64(64,true),swing_duration:v.getFloat64(72,true),
                     tick:v.getBigUint64(80,true),friendship:Number(v.getBigUint64(88,true)),berries:v.getUint32(96,true),
                     stance:stances[v.getUint32(100,true)],message:messages[v.getUint32(104,true)],bush_count:count,equipment_mask:v.getUint32(116,true),dodge_phase:v.getFloat64(120,true)};
+                result.combat_actors=this.combatActors();result.arrows=this.arrows();
                 result.equipment=this.equipment();
                 result.equipment_visuals=result.equipment.filter(Boolean).map(row=>row.visual);
                 result.held_info=result.equipment[0];

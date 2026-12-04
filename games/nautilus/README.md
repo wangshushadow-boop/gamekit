@@ -96,3 +96,11 @@ SpatialSystem 独立拥有索引、几何提供者和障碍缓存；MovementSyst
 ## R3 数据驱动装备
 
 新增装备时在 `templates/equipment/catalog.yaml` 登记定义、物品与装备模板、visual/icon/blade；创建对应 inventory/equipment YAML，并在 `templates/combat/weapons.yaml` 为主手绑定现有 moveset（可独立配置射程、拉弓与箭速）。复用美术表现即可，无须 C++ 枚举或客户端逐件判断。新外观在 `config/gear_visual.yaml` 增加 visual 条目。存档升级至 v4，旧版开发存档不兼容；快捷栏按实例而非定义绑定。新增 `nautilus.dynamic_gear`。
+
+## R2.1 完整角色级战斗
+
+`ActorInputState` 和 `CombatState` 属于所有武器角色；玩家/AI 只生成统一命令。固定步对全部角色按同样的状态、动作、换装、运动、命中、收尾阶段执行。角色级几何请求带 actor ID、身体种类、候选高度及实际防御者装备；两端使用角色战斗帧驱动表现，Godot 同型人形共用同步隐藏采样骨架。普通人形韧性由 `human_poise` 配置。
+
+`templates/combat/actors.yaml` 默认空列表，替换为文件内示例可在星球中生成可战斗人形角色（含备用武器）。NPC 独立库存、同实例换装，重生保留实例；自动追击、蓄力、格挡、闪避及择械仍是 AI 策略。玩家有本地 UI 与即时重生规则，不影响伤害和动作执行。Three.js 共用原生数值几何路径，Godot 使用真实采样；不保证两引擎几何完全相同。
+
+新增 `nautilus.combatants` 与扩展 `nautilus.shared_combat` 验证角色身份无关的蓄力、体力、闪避、跳跃、换装和扫掠提供者。几何回调 ABI 改动需重编客户端；未改变存档 v4 结构，配置出生 NPC 不持久化战斗进度。
