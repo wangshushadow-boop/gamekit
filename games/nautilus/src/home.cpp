@@ -20,7 +20,7 @@ void Game::interact(){
         if(take_berry()){friendship_=std::min(friendship_+1,max_friendship);say(NAUTILUS_FED);}return;
     }
     auto it=bushes_.end();
-    for(auto i:nearby(bush_index_,player.pose.p,config_.reach,bushes_.size()))if(bushes_[i].ready==0&&distance(player.pose.p,bushes_[i].p)<config_.reach){it=bushes_.begin()+i;break;}
+    for(auto i:spatial_system_.bushes_near(player.pose.p,config_.reach,bushes_.size()))if(bushes_[i].ready==0&&distance(player.pose.p,bushes_[i].p)<config_.reach){it=bushes_.begin()+i;break;}
     if(it==bushes_.end()){say(NAUTILUS_NO_FRUIT);return;}
     active_bushes_.reserve(active_bushes_.size()+1);
     if(!add_berry()){say(NAUTILUS_BAG_FULL);return;}
@@ -36,7 +36,7 @@ void Game::plant(){
     bushes_.reserve(bushes_.size()+1);active_bushes_.reserve(active_bushes_.size()+1);
     if(take_item("nautilus_seed")||take_berry()){
         bushes_.push_back({p,config_.regrow});active_bushes_.push_back(bushes_.size()-1);
-        if(scheduler_.config().spatial_index)try{bush_index_.update(bushes_.size()-1,scale(p,config_.radius));}catch(...){/* 索引数量不一致时退回全量查询 */}
+        spatial_system_.append_bush(bushes_.size()-1,p);
         say(NAUTILUS_PLANTED);
     }
 }
@@ -45,6 +45,13 @@ void Game::update_home(double dt){
     // 保留每 20ms 的冷却精度；不扫描已经成熟的资源。
     for(auto i:active_resources_)resources_[i].ready=std::max(0.,resources_[i].ready-dt);
     std::erase_if(active_resources_,[&](size_t i){return resources_[i].ready==0;});
+}
+// 冷却队列属于世界资源，而不是空间索引。
+void Game::rebuild_spatial(){
+    spatial_system_.rebuild(actors_,bushes_,resources_);
+    active_bushes_.clear();active_resources_.clear();
+    for(size_t i=0;i<bushes_.size();++i)if(bushes_[i].ready>0)active_bushes_.push_back(i);
+    for(size_t i=0;i<resources_.size();++i)if(resources_[i].ready>0)active_resources_.push_back(i);
 }
 void Game::advance_cooldowns(double dt){
     const auto growth=environment_.plant_growth_multiplier;
@@ -61,7 +68,7 @@ void Game::advance_cooldowns(double dt){
 }
 void Game::gather(uint32_t kind){
     nautilus_resource* best=nullptr;double nearest=config_.reach;
-    for(auto i:nearby(resource_index_,actors_[0].pose.p,config_.reach,resources_.size())){
+    for(auto i:spatial_system_.resources_near(actors_[0].pose.p,config_.reach,resources_.size())){
         auto& r=resources_[i];if(r.kind!=kind||r.ready!=0)continue;
         const auto d=distance(actors_[0].pose.p,r.p);
         if(d<=nearest){nearest=d;best=&r;}

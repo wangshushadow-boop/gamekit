@@ -13,8 +13,10 @@
 #include "nautilus/core/budget_manager.hpp"
 #include "nautilus/systems/significance_system.hpp"
 #include "nautilus/core/profiler.hpp"
-#include "nautilus/spatial/spatial_hash.hpp"
-#include "nautilus/systems/combat_system.hpp"
+#include "nautilus/systems/spatial_system.hpp"
+#include "nautilus/systems/movement_system.hpp"
+#include "nautilus/systems/action_system.hpp"
+#include "nautilus/systems/combat_executor.hpp"
 #include "nautilus/systems/npc_system.hpp"
 #include "nautilus/systems/inventory_system.hpp"
 #include "nautilus/systems/economy_system.hpp"
@@ -53,8 +55,8 @@ public:
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
     void grant_starter_items();
     void set_bow_sight(Vec3 camera,Vec3 direction,Vec3 grip){combat_state().bow_sight_=BowSight{camera,direction,grip};}
-    size_t arrow_count() const noexcept{return arrows_.size();}
-    void read_arrows(std::span<nautilus_arrow> out) const;
+    size_t arrow_count() const noexcept{return combat_executor_.arrow_count();}
+    void read_arrows(std::span<nautilus_arrow> out) const{combat_executor_.read_arrows(out);}
     void apply_tuning(bool attacks,const char* yaml,bool validate_only);
     nautilus_quickbar quickbar() const;
     nautilus_error bind_quickslot(uint32_t slot,uint32_t gear);
@@ -70,12 +72,12 @@ public:
     uint32_t update(double elapsed_ms);
     void pause();
     void set_focus_actor(uint64_t id) noexcept{focus_actor_=id;}
-    nautilus_lod_state lod_state() const noexcept;
+    nautilus_lod_state lod_state() const noexcept{return npc_system_.lod_state(significance_);}
     void set_profiling(bool enabled) noexcept{profiler_.enabled(enabled);}
     nautilus_performance_state performance() const noexcept{return profiler_.frame();}
-    void set_spatial_query(gamekit::spatial::SpatialQuery query) noexcept {spatial_query_=query;}
+    void set_spatial_query(gamekit::spatial::SpatialQuery query) noexcept {spatial_system_.set_query(query);}
     void set_motion_provider(gamekit_surface_motion surface,gamekit_vertical_motion vertical,void* user) noexcept {
-        surface_motion_=surface;vertical_motion_=vertical;motion_user_=user;
+        spatial_system_.set_motion(surface,vertical,user);
     }
     GameSnapshot snapshot() const;
     nautilus_snapshot snapshot_header() const;
@@ -90,9 +92,9 @@ public:
     std::span<const nautilus_bush> bush_view() const noexcept{return bushes_;}
     uint32_t read_events(std::span<nautilus_event> out);
     uint32_t read_impacts(std::span<nautilus_impact> out);
-    nautilus_attack_state attack_state() const noexcept;
-    void set_weapon_sweep(nautilus_weapon_sweep provider,void* user) noexcept {weapon_sweep_=provider;sweep_user_=user;}
-    void set_shield_query(nautilus_shield_query provider,void* user) noexcept {shield_query_=provider;shield_user_=user;}
+    nautilus_attack_state attack_state() const noexcept{return action_system_.attack_state();}
+    void set_weapon_sweep(nautilus_weapon_sweep provider,void* user) noexcept {combat_executor_.set_weapon_sweep(provider,user);}
+    void set_shield_query(nautilus_shield_query provider,void* user) noexcept {combat_executor_.set_shield_query(provider,user);}
     nautilus_shop_state shop() const;
     nautilus_home_state home_state() const;
     std::span<const nautilus_building> buildings() const noexcept{return buildings_;}
@@ -112,14 +114,6 @@ private:
     const PlayerState& player_state() const noexcept{return *player_actor().control;}
     CombatState& combat_state() noexcept{return *player_actor().combat;}
     const CombatState& combat_state() const noexcept{return *player_actor().combat;}
-    std::optional<size_t> melee_target_index() const noexcept{
-        const auto id=combat_state().melee_target_;
-        return id?actors_.index_of(*id):std::nullopt;
-    }
-    double preparation_hold() const noexcept{
-        const auto& state=combat_state();
-        return state.attack_release_pending_?state.attack_released_hold_s_:state.attack_hold_s_;
-    }
     uint64_t create_actor(uint32_t kind);
     void respawn(size_t actor);
     uint32_t berries() const;
@@ -158,109 +152,35 @@ private:
     void remove_building();
     bool can_place(Vec3 p,uint32_t kind) const;
     void init_scenery();
-    double building_radius(uint32_t kind) const noexcept;
-    double resource_radius(uint32_t kind) const noexcept;
-    void refresh_obstacles();
+    double building_radius(uint32_t kind) const noexcept{return spatial_system_.building_radius(kind);}
+    double resource_radius(uint32_t kind) const noexcept{return spatial_system_.resource_radius(kind);}
+    void refresh_obstacles(){spatial_system_.refresh_obstacles(scenery_,resources_,buildings_);}
     void rebuild_spatial();
-    void update_actor_spatial(const ActorRuntime& actor) noexcept;
-    std::vector<size_t> nearby(const SpatialHash& index,Vec3 p,double range,size_t count) const;
-    std::span<const double> local_obstacles(Vec3 from,Vec3 to,double padding,std::vector<double>& scratch) const noexcept;
-    void invalidate_obstacles() noexcept{obstacles_dirty_=true;}
+    void invalidate_obstacles() noexcept{spatial_system_.invalidate_obstacles();}
     void advance_cooldowns(double dt);
-    bool visible(Vec3 from,Vec3 to) const noexcept;
-    bool can_approach(Vec3 from,Vec3 goal) const noexcept;
-    bool move_pose(Pose& pose,double distance_m,bool avoid,bool slide=false) const noexcept;
-    bool execute_actor_motion(ActorRuntime& actor,const ActorCommand& command,double distance_m,bool avoid,bool slide=false) noexcept;
     void say(uint32_t message);
-    double distance(Vec3 a,Vec3 b) const {return angular(a,b)*config_.radius;}
+    double distance(Vec3 a,Vec3 b) const {return spatial_system_.distance(a,b);}
     void interact();
     void plant();
-    void primary_action(uint64_t locked_id,bool heavy=false);
-    bool start_attack(const AttackDefinition&,uint64_t locked_id,uint32_t combo_step,bool prepared=false,double prefix=0.);
-    bool preparing_attack() const noexcept;
-    void attack_press(uint64_t locked_id);
-    void attack_release();
-    bool begin_attack_prepare(uint64_t locked_id,bool chain=false);
-    void update_attack_prepare(double dt,bool approaching);
-    double preparation_fraction() const noexcept;
-    void clear_attack_input() noexcept;
-    void begin_combat_debug() noexcept;
-    const AttackDefinition* next_attack(const AttackDefinition& action) const noexcept{return ability_system_.next(action);}
-    double projectile_draw(uint32_t gear) const noexcept{return weapon_system_.draw_time(gear,config_);}
-    bool has_projectile(uint32_t gear) const noexcept{return weapon_system_.projectile(gear,ability_system_);}
-    bool owns_action(uint32_t gear,const AttackDefinition& action) const noexcept{return weapon_system_.profile(gear).moveset_index==action.moveset_index;}
-    const InnateAbility* innate_ability(uint32_t kind) const noexcept{return ability_system_.resolve(kind,0,false).innate;}
-    const AttackDefinition* entry_attack(uint32_t gear,bool heavy) const noexcept;
-    bool can_cancel_attack(uint32_t action) const noexcept;
-    uint32_t attack_cancel_mask() const noexcept;
-    void process_action_requests(double dt);
-    gamekit::action::Tags action_tags() const noexcept;
-    gamekit::action::Tags actor_tags(const ActorRuntime& actor) const noexcept;
-    ActionRule attack_rule(const AttackDefinition& definition,bool preparing=false) const noexcept;
-    void apply_guard_stun(double duration);
-    void clear_actor_actions(ActorRuntime& actor);
-    double attack_remaining() const noexcept;
-    double dodge_elapsed() const noexcept;
-    bool buffered_attack() const noexcept;
-    bool buffered_dodge() const noexcept;
-    void clear_attack_buffer() noexcept;
-    void cancel_attack() noexcept;
-    void consume_buffered_attack();
-    bool spend_stamina(double amount);
-    uint32_t player_action_mode() const noexcept;
-    void select_melee_target(uint64_t locked_id);
+    ActionEffects action_effects() noexcept;
+    void dispatch_world_command(const ActorCommand& command);
+    CombatEffects combat_effects() noexcept;
     bool can_gather_resource(const nautilus_resource& resource) const;
     void collect_resource(nautilus_resource& resource);
-    void jump();
-    void press_jump();
-    bool dodge(uint32_t kind,std::optional<Vec3> direction={});
-    double dodge_duration() const noexcept;
-    double dodge_invulnerability() const noexcept;
-    double dodge_progress(double elapsed) const noexcept;
-    struct Arrow {
-        nautilus_arrow flight;
-        double speed,remaining,damage_scale,impact_scale;
-        float attack;
-        uint64_t attack_serial;
-        uint32_t gear=0; // 发射时的装备编号，换装后仍保持原投射物语义
-        double embedded_s=0;
-    };
-    std::vector<Arrow> arrows_;
-    uint64_t next_arrow_id_=1;
-    void loose_arrow(double charge);
-    void advance_arrows(double dt);
-    struct ArrowContact { double distance; size_t actor; bool hit; };
-    ArrowContact trace_arrow(Vec3 origin,Vec3 direction,double length) const;
-    bool hit(size_t from,size_t to,const Vec3* contact=nullptr,const Arrow* arrow=nullptr);
     void prepare(size_t beast,size_t target);
-    void execute_npc_attack(const ActorCommand& command);
-    void strike();
-    void sweep_attack(double previous_s,double elapsed_s);
-    double attack_range() const noexcept;
+    NpcEffects npc_effects() noexcept;
     void step(double dt);
     // 固定步顺序不变；移动、攻击与收尾独立组织。
-    double update_player_movement(double dt);
-    void update_player_attack(double dt,double speed);
-    void finish_player_attack();
-    void update_animal(size_t index,double dt);
     void update_npcs(double dt);
-    bool npc_due(const ActorRuntime& actor,bool perception) const noexcept;
-    bool update_beast_pursuit(size_t index,double dt);
     Config config_;
     SystemScheduler scheduler_;
     SignificanceSystem significance_;
-    BudgetManager ai_budget_;
-    uint64_t focus_actor_=0,far_updates_=0,far_deferred_=0;
-    std::array<uint32_t,3> lod_counts_{};
+    uint64_t focus_actor_=0;
     mutable Profiler profiler_;
-    SpatialHash actor_index_,bush_index_,resource_index_,obstacle_index_;
-    bool obstacles_dirty_=true,actor_index_valid_=true;
-    double max_obstacle_radius_=0;
+    SpatialSystem spatial_system_{config_,scheduler_,profiler_};
     // 只推进活跃冷却，保留逐固定步精度和存档中剩余秒数。
     std::vector<size_t> active_bushes_,active_resources_;
-    ActionPolicies action_policies_;
     GroupRules group_rules_;
-    StatusRules status_rules_;
     AbilitySystem ability_system_;
     WeaponSystem weapon_system_;
     Planet planet_;
@@ -274,17 +194,14 @@ private:
     CombatSystem combat_system_;
     NpcSystem npc_system_;
     ActorRegistry actors_;
+    ActionSystem action_system_;
+    MovementSystem movement_system_{config_,spatial_system_,actors_,characters_,planet_};
     uint64_t tick_=0,friendship_=0;
     std::vector<nautilus_bush> bushes_;
     Vec3 rock_,home_;
     uint64_t player_id_,planet_id_,next_building_id_=1;
     std::vector<nautilus_resource> resources_;
     std::vector<nautilus_scenery> scenery_;
-    gamekit::spatial::SpatialQuery spatial_query_{};
-    gamekit_surface_motion surface_motion_=nullptr;
-    gamekit_vertical_motion vertical_motion_=nullptr;
-    void* motion_user_=nullptr;
-    std::vector<double> obstacles_; // 当前固定步的 xyz + 足迹半径
     ClimateTemplate climate_;
     WeatherSchedule weather_schedule_;
     WeatherFrame environment_{};
@@ -292,13 +209,8 @@ private:
     uint32_t collection_mask_=0;
     std::vector<nautilus_building> buildings_;
     uint32_t message_=NAUTILUS_WELCOME;
-    // 引擎查询回调属于活动场景，而非角色实例。
-    nautilus_weapon_sweep weapon_sweep_=nullptr;
-    void* sweep_user_=nullptr;
-    nautilus_shield_query shield_query_=nullptr;
-    void* shield_user_=nullptr;
-    std::vector<nautilus_sweep_candidate> sweep_candidates_;
-    std::vector<nautilus_sweep_contact> sweep_contacts_;
+    CombatExecutor combat_executor_{config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,
+        spatial_system_,movement_system_,action_system_,combat_system_,planet_,resources_,scenery_,buildings_,universe_tick_,combat_effects()};
     std::deque<nautilus_event> events_;
     SimulationClock clock_;
 };

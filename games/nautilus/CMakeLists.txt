@@ -5,7 +5,7 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     file(GLOB_RECURSE nautilus_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.hpp")
     list(APPEND nautilus_headers "${GAMEKIT_ROOT}/modules/action/include/gamekit/action/action_controller.hpp")
     set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
-        tests/inventory_revision_test.cpp tests/lod_test.cpp tests/scheduler_test.cpp tests/spatial_index_test.cpp tests/performance_benchmark.cpp tests/state_controller_test.cpp tests/ability_test.cpp tests/actor_runtime_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
+        tests/system_boundaries_test.cpp tests/inventory_revision_test.cpp tests/lod_test.cpp tests/scheduler_test.cpp tests/spatial_index_test.cpp tests/performance_benchmark.cpp tests/state_controller_test.cpp tests/ability_test.cpp tests/actor_runtime_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${nautilus_headers}")
 endif()
 find_package(yaml-cpp 0.7 CONFIG REQUIRED)
@@ -30,6 +30,9 @@ foreach(file character/player.yaml character/rabbit.yaml character/beast.yaml in
     configure_file("templates/${file}" "${DATA_DIR}/templates/${file}" COPYONLY)
 endforeach()
 if(BUILD_TESTING)
+    add_executable(nautilus_system_boundaries_test tests/system_boundaries_test.cpp)
+    target_link_libraries(nautilus_system_boundaries_test PRIVATE nautilus_core)
+    add_test(NAME nautilus.system_boundaries COMMAND nautilus_system_boundaries_test "${DATA_DIR}")
     add_executable(nautilus_inventory_revision_test tests/inventory_revision_test.cpp)
     target_link_libraries(nautilus_inventory_revision_test PRIVATE nautilus_core)
     add_test(NAME nautilus.inventory_revision COMMAND nautilus_inventory_revision_test "${DATA_DIR}")

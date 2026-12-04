@@ -84,3 +84,7 @@ cmake --build --preset release --target nautilus_performance_benchmark -j2
 ```
 
 输出 100/500/1000/2000 NPC 原生固定步对照 CSV；不能代表真实密集战斗或 Godot GPU 帧率。
+
+## R1 业务系统职责收敛
+
+SpatialSystem 独立拥有索引、几何提供者和障碍缓存；MovementSystem 执行水平/垂直运动；ActionSystem 负责输入动作、准入、蓄力、连击、闪避、体力及取消；CombatExecutor 负责接敌、命中、箭矢、扫掠和攻击收尾（CombatSystem 仍拥有规则、随机流与命中事件）；NpcSystem 负责 NPC 执行与 LOD 预算。Game 保留实例生命周期、世界容器、存档和跨系统命令接线，固定步顺序不变。系统实现不依赖 Game 头，也不使用 friend 或全局服务定位器。R2 的玩家/NPC 武器能力统一、R3 的物品实例化不属于本次。

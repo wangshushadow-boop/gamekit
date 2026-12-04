@@ -66,7 +66,7 @@ void Game::trade(uint32_t action){
     say(economy_system_.trade(inventory_system_,action));
 }
 nautilus_error Game::equip_item(uint64_t item_id,int32_t target_slot){
-    if(attack_remaining()>0||dodge_elapsed()>=0||switching())return NAUTILUS_DENIED;
+    if(action_system_.attack_remaining()>0||action_system_.dodge_elapsed()>=0||switching())return NAUTILUS_DENIED;
     const auto result=equip_bag_item(item_id,target_slot);
     if(result==NAUTILUS_OK)desired_gear_=0;
     return result;
@@ -79,7 +79,7 @@ nautilus_error Game::equip_bag_item(uint64_t item_id,int32_t target_slot){
 }
 nautilus_error Game::unequip_slot(uint32_t slot,int32_t bag,uint32_t cell){
     if(!inventory_system_.valid_unequip_arguments(slot,bag,cell))return NAUTILUS_INVALID_ARGUMENT;
-    if(!inventory_system_.worn(slot)||attack_remaining()>0||switching()||dodge_elapsed()>=0)return NAUTILUS_DENIED;
+    if(!inventory_system_.worn(slot)||action_system_.attack_remaining()>0||switching()||action_system_.dodge_elapsed()>=0)return NAUTILUS_DENIED;
     bool swapped=false;
     const auto result=inventory_system_.unequip_slot(actors_[0].id,slot,bag,cell,swapped);
     if(result==NAUTILUS_OK){
@@ -98,7 +98,7 @@ bool Game::equip_definition(uint32_t gear){
 }
 void Game::equip_tool(bool steel){
     // 快捷装备命令与背包装备接口一致：攻击中禁止换武器，避免动画与伤害不匹配。
-    if(attack_remaining()>0||switching()||dodge_elapsed()>=0){say(NAUTILUS_TRADE_REJECTED);return;}
+    if(action_system_.attack_remaining()>0||switching()||action_system_.dodge_elapsed()>=0){say(NAUTILUS_TRADE_REJECTED);return;}
     desired_gear_=0;
     if(!equip_definition(steel?NAUTILUS_GEAR_STEEL:NAUTILUS_GEAR_TOOL))say(NAUTILUS_TRADE_REJECTED);
     else say(NAUTILUS_TOOL_EQUIPPED);

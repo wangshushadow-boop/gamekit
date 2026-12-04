@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/systems/combat_executor.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -9,7 +9,7 @@ Vec3 difference(Vec3 a,Vec3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 Vec3 normalized(Vec3 v){const double n=std::hypot(v.x,v.y,v.z);return n>1e-9?scale(v,1/n):Vec3{};}
 }
 
-Game::ArrowContact Game::trace_arrow(Vec3 origin,Vec3 direction,double length) const{
+CombatExecutor::ArrowContact CombatExecutor::trace_arrow(Vec3 origin,Vec3 direction,double length) const{
     ArrowContact nearest{length,0,false};
     // 使用当地地面为底的有限圆柱。射线沿整段求首次相交，高速箭也不会穿过薄目标。
     const auto cylinder=[&](Vec3 up,double radius,double height,size_t actor){
@@ -43,11 +43,11 @@ Game::ArrowContact Game::trace_arrow(Vec3 origin,Vec3 direction,double length) c
         cylinder(s.p,s.radius_m,tree?3.:2*s.radius_m,0);
     }
     for(const auto& r:resources_){
-        const double radius=resource_radius(r.kind);
+        const double radius=spatial_system_.resource_radius(r.kind);
         cylinder(r.p,radius,r.kind==NAUTILUS_WOOD?3.:2*radius,0);
     }
     for(const auto& b:buildings_){
-        const double radius=building_radius(b.kind);
+        const double radius=spatial_system_.building_radius(b.kind);
         cylinder(b.p,radius,2*radius,0);
     }
     const auto below_ground=[&](double t){
@@ -67,7 +67,7 @@ Game::ArrowContact Game::trace_arrow(Vec3 origin,Vec3 direction,double length) c
     return nearest;
 }
 
-void Game::loose_arrow(double charge){
+void CombatExecutor::loose_arrow(double charge){
     const auto& player=actors_[0];
     Vec3 origin=scale(player.pose.p,config_.radius+planet_.height(player.pose.p)+player_actor().height_+1.15);
     auto direction=player.pose.f;
@@ -76,7 +76,7 @@ void Game::loose_arrow(double charge){
         const auto offset_to_grip=difference(ray.grip,origin);
         if(dot(offset_to_grip,offset_to_grip)<4)origin=ray.grip;
         const auto offset_to_camera=difference(ray.camera,origin);
-        const double range=attack_range()+std::sqrt(dot(offset_to_camera,offset_to_camera));
+        const double range=action_system_.attack_range()+std::sqrt(dot(offset_to_camera,offset_to_camera));
         const auto target=trace_arrow(ray.camera,ray.direction,range);
         const auto offset=difference(along(ray.camera,ray.direction,target.distance),origin);
         // 镜头贴墙时仍向前出箭，由发射点到目标的实际路径决定阻挡。
@@ -85,11 +85,11 @@ void Game::loose_arrow(double charge){
     }
     const auto source=characters_.get_snapshot(player.id).value.effective_attributes;
     arrows_.push_back({{next_arrow_id_++,origin,direction},weapon_system_.projectile_speed(combat_state().attack_gear_,config_)*std::lerp(.55,1.,charge),
-        attack_range(),combat_state().attack_damage_scale_*std::lerp(.7,1.5,charge),combat_state().attack_impact_scale_,source.attack,combat_state().attack_debug_.serial,combat_state().attack_gear_});
+        action_system_.attack_range(),combat_state().attack_damage_scale_*std::lerp(.7,1.5,charge),combat_state().attack_impact_scale_,source.attack,combat_state().attack_debug_.serial,combat_state().attack_gear_});
     combat_state().attack_resolved_=true;
 }
 
-void Game::advance_arrows(double dt){
+void CombatExecutor::advance_arrows(double dt){
     for(auto& arrow:arrows_){
         if(arrow.embedded_s>0){
             arrow.embedded_s=std::max(0.,arrow.embedded_s-dt);
@@ -102,7 +102,7 @@ void Game::advance_arrows(double dt){
         arrow.remaining-=step;
         if(contact.hit)arrow.remaining=0;
         if(contact.actor){
-            const bool landed=hit(0,contact.actor,&flight.p,&arrow);
+            const bool landed=resolve_hit(0,contact.actor,&flight.p,&arrow);
             for(auto* info:{&combat_state().attack_debug_,&combat_state().last_attack_debug_}){
                 if(info->serial!=arrow.attack_serial)continue;
                 ++info->geometry_contacts;
@@ -116,7 +116,7 @@ void Game::advance_arrows(double dt){
     std::erase_if(arrows_,[](const Arrow& arrow){return arrow.remaining<=0&&arrow.embedded_s<=0;});
 }
 
-void Game::read_arrows(std::span<nautilus_arrow> out) const{
+void CombatExecutor::read_arrows(std::span<nautilus_arrow> out) const{
     for(size_t i=0;i<arrows_.size();++i)out[i]=arrows_[i].flight;
 }
 }

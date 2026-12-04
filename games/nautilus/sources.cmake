@@ -3,6 +3,7 @@ set(NAUTILUS_SOURCES
     src/nautilus_game.cpp
     src/core/system_scheduler.cpp
     src/spatial/spatial_index.cpp
+    src/spatial/spatial_system.cpp
     src/actor/actor_runtime.cpp
     src/actor/state_controller.cpp
     src/systems/action_system.cpp

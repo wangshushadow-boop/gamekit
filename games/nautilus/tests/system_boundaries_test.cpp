@@ -1,0 +1,89 @@
+// 不包含 nautilus_game.hpp：独立空间与运动系统可直接构造和测试。
+#include "nautilus/systems/spatial_system.hpp"
+#include "nautilus/systems/movement_system.hpp"
+#include "nautilus/systems/action_system.hpp"
+#include "nautilus/systems/combat_executor.hpp"
+#include "nautilus/systems/npc_system.hpp"
+#include <cstdlib>
+#include <iostream>
+#include <cmath>
+#include "gamekit/character/template_loader.hpp"
+#define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
+using namespace nautilus;
+int main(int argc,char** argv){
+    CHECK(argc==2);
+    const std::filesystem::path root(argv[1]);
+    const auto config=load_config(root/"world.yaml");
+    SystemScheduler scheduler;Profiler profiler;
+    SpatialSystem spatial(config,scheduler,profiler);
+    ActorRegistry actors(2);actors.assign_id(0,1);actors.assign_id(1,2);
+    actors[1].pose=place(20,0,config.radius);
+    const std::vector<nautilus_bush> bushes{{actors[1].pose.p,0}};
+    spatial.rebuild(actors,bushes,{});
+    CHECK(spatial.actors_near(actors[0].pose.p,1,2)==std::vector<size_t>{0});
+    CHECK(spatial.bushes_near(actors[1].pose.p,1,1)==std::vector<size_t>{0});
+    spatial.refresh_obstacles({}, {}, {});
+    const auto previous=actors[0].pose.p;
+    CHECK(spatial.move_pose(actors[0].pose,1,false));
+    spatial.update_actor(actors,actors[0]);
+    CHECK(std::abs(spatial.distance(previous,actors[0].pose.p)-1)<1e-6);
+    actors[0].vertical_speed_=config.jump_speed;
+    spatial.move_vertical(actors[0],.02);
+    CHECK(actors[0].height_>0);
+    // 错误的命令不得驱动其他实例；实际角色移动后索引必须同步。
+    Planet planet(root,NAUTILUS_FOREST,42,config.radius);
+    gamekit::character::CharacterManager characters;
+    MovementSystem movement(config,spatial,actors,characters,planet);
+    const auto p=actors[1].pose.p;
+    CHECK(!movement.execute(actors[1],ActorCommand::move(1),.1,false));
+    CHECK(dot(p,actors[1].pose.p)>.999999);
+    CHECK(movement.execute(actors[1],ActorCommand::move(2),.1,false));
+    CHECK(spatial.distance(p,actors[1].pose.p)>.09);
+    // 独立动作系统：实际模板、库存、角色属性与动作规则均通过公开接口装配。
+    for(const auto name:{"player","beast"}){
+        auto definition=gamekit::character::load_template(root/"templates/character"/(std::string(name)+".yaml"));
+        CHECK(definition);
+        CHECK(characters.register_template(std::move(definition.value))==gamekit::character::CharacterError::none);
+    }
+    const auto player=characters.create("nautilus_player"),beast=characters.create("nautilus_beast");
+    CHECK(player&&beast);
+    ActorRegistry combat_actors(2);
+    combat_actors.assign_id(0,player.value);combat_actors.assign_id(1,beast.value);
+    combat_actors[1].kind=NAUTILUS_BEAST;combat_actors[1].pose=place(0,-1,config.radius);
+    combat_actors[0].pose.f=toward(combat_actors[0].pose.p,combat_actors[1].pose.p);
+    InventorySystem inventory(characters,config);
+    inventory.load_templates(root);inventory.create_player_bags();inventory.attach(player.value);
+    CHECK(inventory.add_player("nautilus_sword",1)==gamekit::inventory::InventoryError::none);
+    bool changed=false;CHECK(inventory.equip_definition(player.value,NAUTILUS_GEAR_SWORD,changed)&&changed);
+    AbilitySystem abilities;abilities.load(root);
+    WeaponSystem weapons;weapons.load(root,abilities);
+    CombatSystem rules(42);rules.load_rules(root);
+    SpatialSystem combat_spatial(config,scheduler,profiler);combat_spatial.rebuild(combat_actors,{},{});
+    uint64_t selected=0;
+    ActionEffects effects{&selected,[](void* u,uint64_t id){*static_cast<uint64_t*>(u)=id;},
+        [](void*,double){},[](void*,const ActorCommand&){},[](void*,uint32_t){},[](void*){}};
+    ActionSystem actions(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,rules,
+        load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects);
+    combat_actors.player().control->actions_.push_back({NAUTILUS_PRIMARY_ACTION,beast.value,{},player.value});
+    actions.process_action_requests(.02);
+    CHECK(actions.attack_remaining()>0&&selected==beast.value);
+    CHECK(actions.attack_state().gear==NAUTILUS_GEAR_SWORD+1);
+    std::vector<nautilus_resource> resources;
+    const std::vector<nautilus_scenery> scenery;
+    const std::vector<nautilus_building> buildings;
+    const uint64_t tick=1;
+    MovementSystem combat_motion(config,combat_spatial,combat_actors,characters,planet);
+    CombatEffects battle_effects{nullptr,[](void*,size_t){},[](void*,size_t,size_t){},[](void*,uint32_t){},
+        [](void*,const nautilus_resource&){return false;},[](void*,nautilus_resource&){}};
+    CombatExecutor battle(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,combat_motion,actions,rules,
+        planet,resources,scenery,buildings,tick,battle_effects);
+    battle.select_melee_target(beast.value);
+    CHECK(actions.melee_target_index()==1);
+    actions.cancel_attack();
+    CHECK(actions.attack_remaining()==0);
+    NpcSystem npc;npc.load_rules(root);
+    NpcEffects npc_effects{nullptr,[](void*,size_t,size_t){return false;},[](void*,size_t){},[](void*,uint32_t){},nullptr};
+    npc.prepare(combat_actors,config,abilities,{NAUTILUS_PRIMARY_ACTION,player.value,{},beast.value},npc_effects);
+    CHECK(combat_actors[1].mode==NAUTILUS_WINDUP&&combat_actors[1].target_id==player.value);
+    return 0;
+}

@@ -1,0 +1,50 @@
+#pragma once
+#include "nautilus/nautilus_config.hpp"
+#include "nautilus/actor/actor_registry.hpp"
+#include "nautilus/core/system_scheduler.hpp"
+#include "nautilus/core/profiler.hpp"
+#include "nautilus/spatial/spatial_hash.hpp"
+#include "gamekit/spatial/spatial_query.hpp"
+#include <span>
+namespace nautilus {
+// 维护派生空间索引与引擎几何接口，不拥有角色、资源或建筑的权威数据。
+class SpatialSystem {
+public:
+    SpatialSystem(const Config& config,const SystemScheduler& scheduler,Profiler& profiler)
+        :config_(config),scheduler_(scheduler),profiler_(profiler){}
+    void set_query(gamekit::spatial::SpatialQuery query) noexcept{spatial_query_=query;}
+    void set_motion(gamekit_surface_motion surface,gamekit_vertical_motion vertical,void* user) noexcept{
+        surface_motion_=surface;vertical_motion_=vertical;motion_user_=user;
+    }
+    void rebuild(const ActorRegistry& actors,std::span<const nautilus_bush> bushes,std::span<const nautilus_resource> resources);
+    void update_actor(const ActorRegistry& actors,const ActorRuntime& actor) noexcept;
+    void append_bush(size_t index,Vec3 p) noexcept;
+    std::vector<size_t> actors_near(Vec3 p,double range,size_t count) const{return nearby(actor_index_,p,range,count);}
+    std::vector<size_t> bushes_near(Vec3 p,double range,size_t count) const{return nearby(bush_index_,p,range,count);}
+    std::vector<size_t> resources_near(Vec3 p,double range,size_t count) const{return nearby(resource_index_,p,range,count);}
+    void invalidate_obstacles() noexcept{obstacles_dirty_=true;}
+    void refresh_obstacles(std::span<const nautilus_scenery> scenery,std::span<const nautilus_resource> resources,std::span<const nautilus_building> buildings);
+    double distance(Vec3 a,Vec3 b)const noexcept{return angular(a,b)*config_.radius;}
+    double building_radius(uint32_t kind)const noexcept;
+    double resource_radius(uint32_t kind)const noexcept;
+    bool visible(Vec3 from,Vec3 to)const noexcept;
+    bool can_approach(Vec3 from,Vec3 goal)const noexcept;
+    bool move_pose(Pose& pose,double distance_m,bool avoid,bool slide=false)const noexcept;
+    // 垂直运动与水平运动共用提供者生命周期；错误反馈不污染位姿。
+    void move_vertical(ActorRuntime& actor,double dt)const;
+private:
+    std::vector<size_t> nearby(const SpatialHash& index,Vec3 p,double range,size_t count)const;
+    std::span<const double> local_obstacles(Vec3 from,Vec3 to,double padding,std::vector<double>& scratch)const noexcept;
+    const Config& config_;
+    const SystemScheduler& scheduler_;
+    Profiler& profiler_;
+    SpatialHash actor_index_,bush_index_,resource_index_,obstacle_index_;
+    bool obstacles_dirty_=true,actor_index_valid_=true;
+    double max_obstacle_radius_=0;
+    gamekit::spatial::SpatialQuery spatial_query_{};
+    gamekit_surface_motion surface_motion_=nullptr;
+    gamekit_vertical_motion vertical_motion_=nullptr;
+    void* motion_user_=nullptr;
+    std::vector<double> obstacles_;
+};
+}

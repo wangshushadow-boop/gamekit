@@ -191,3 +191,10 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 - Godot 静态景物按网格资源、材质、阴影及空间块分组 MultiMesh；复杂节点、特殊材质覆盖与蒙皮动画回退原模型，动态采集点与建筑保留节点。地标缩放保持原变换，远端静态块降低阴影，复用导入网格 LOD 偏置（不生成新网格）。箭矢与冲击粒子/音频节点池可配置空闲上限，旅行/读档清除旧表现节点。
 - `render_performance.yaml` 提供独立表现开关；F7 细分跨语言快照、HUD、场景/角色更新、动画手动采样、draw calls、视口渲染 CPU/GPU 计时及批处理/对象池数量。渲染计时在诊断开启时采样，指标重叠不可简单相加，headless 无 GPU 值。
 - P6 CI 38/38 原生测试与 WASM 冒烟通过；500 NPC 平均原生固定步约 0.0159ms，暂不将 Job System/主业务 SoA 引入热循环。新增库存版本测试和 Godot 紧凑快照/合批/池验证。原生 `--stress` 使用 100/500/1000/2000 NPC、同 Seed 移动玩家，不冒充密集战斗或 GPU 压测。是否进一步改造由真实渲染和密集战斗剖析决定。
+
+## R1 Nautilus 业务执行边界
+
+- SpatialSystem 管理派生索引、障碍缓存、水平/垂直 Motion Provider；只接收明确的角色/资源/建筑数据，不拥有第二份权威位置。MovementSystem 接收角色命令，通过 SpatialSystem 更新位姿及索引，向 ActionSystem 查询状态和消耗体力，不复制动作时间计算。
+- ActionSystem 独立持有动作策略、状态效果规则，管理玩家动作的准入、时序、缓存、蓄力、闪避和取消，输出只读动作快照。CombatExecutor 持有投射物、几何回调和扫掠暂存，执行选敌、接敌、命中和收尾，复用原 CombatSystem 规则、随机流和事件。
+- NpcSystem 持有 LOD 计数、软预算、AI 规则，执行感知和决策、NPC 行为推进。NpcStep 仅包含该步必要引用及只读世界信息，命中、消息与重生通过显式端口提交。Game 负责组装 ActionEffects/CombatEffects/NpcEffects，路由世界交互命令，维持原有同步执行顺序。端口不暴露 Game 类型和任意内部字段。
+- 状态仍按 ActorRuntime/Character/Inventory 的原所有权存放，动作和战斗执行之间保留明确的同步协作，不改变存档、C ABI、YAML、玩法或固定步配置。Home/生态/存档的世界数据仍由 Game 维护；后续仅在确有需要时独立抽取。新增无 Game 头的 nautilus.system_boundaries 测试，其他回归测试继续检查完整会话行为。

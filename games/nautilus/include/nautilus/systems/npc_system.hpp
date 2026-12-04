@@ -1,18 +1,59 @@
 #pragma once
 #include "gamekit/ai/ai_calculator.hpp"
+#include "nautilus/systems/movement_system.hpp"
+#include "nautilus/systems/ability_system.hpp"
+#include "nautilus/systems/significance_system.hpp"
+#include "nautilus/core/budget_manager.hpp"
+#include "nautilus/weather.hpp"
+#include <array>
 #include <filesystem>
 #include <span>
 namespace nautilus {
-// 感知评分和行为选择只依赖输入候选；角色位姿、行为执行与引擎查询由调用方负责。
+// NPC 执行只能提交命中、重生和消息；不会访问 Game 或库存、玩家输入。
+struct NpcEffects {
+    void* user=nullptr;
+    bool (*hit)(void*,size_t,size_t)=nullptr;
+    void (*respawn)(void*,size_t)=nullptr;
+    void (*say)(void*,uint32_t)=nullptr;
+    bool (*is_combat_focus)(void*,ActorId) noexcept=nullptr;
+};
+struct NpcStep {
+    ActorRegistry& actors;
+    gamekit::character::CharacterManager& characters;
+    const Config& config;
+    const SystemScheduler& scheduler;
+    const SignificanceSystem& significance;
+    const AbilitySystem& abilities;
+    const StatusRules& status_rules;
+    SpatialSystem& spatial;
+    MovementSystem& movement;
+    Profiler& profiler;
+    std::span<const nautilus_bush> bushes;
+    const WeatherFrame& environment;
+    uint64_t tick,friendship;
+    double critical_m;
+    NpcEffects effects;
+};
 class NpcSystem {
 public:
     void load_rules(const std::filesystem::path& root);
+    void update(NpcStep& step,double dt);
+    void prepare(ActorRegistry& actors,const Config& config,const AbilitySystem& abilities,
+        const ActorCommand& command,const NpcEffects& effects);
+    void begin_frame() noexcept{far_updates_=far_deferred_=0;}
+    nautilus_lod_state lod_state(const SignificanceSystem& significance)const noexcept;
     double forage_radius() const noexcept{return forage_rule_.radius_m;}
     double follow_radius() const noexcept{return follow_rule_.radius_m;}
     gamekit::ai::TargetResult select_food(std::span<const gamekit::ai::Candidate> candidates) const;
     gamekit::ai::TargetResult select_friend(const gamekit::ai::Candidate& candidate) const;
     uint32_t choose_rabbit_action(bool food_available,bool follow_available) const;
 private:
+    bool due(const NpcStep& step,const ActorRuntime& actor,bool perception)const noexcept;
+    bool update_beast_pursuit(NpcStep& step,size_t index,double dt);
+    void update_animal(NpcStep& step,size_t index,double dt);
+    BudgetManager budget_;
+    uint64_t far_updates_=0,far_deferred_=0;
+    std::array<uint32_t,3> lod_counts_{};
     gamekit::ai::Rule forage_rule_{},follow_rule_{};
 };
 }

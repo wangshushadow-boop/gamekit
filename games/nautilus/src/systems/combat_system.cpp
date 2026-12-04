@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/systems/combat_executor.hpp"
 #include "gamekit/combat/template_loader.hpp"
 #include <algorithm>
 #include <cmath>
@@ -30,7 +30,7 @@ uint32_t CombatSystem::read_impacts(std::span<nautilus_impact> out){
     return written;
 }
 // 战斗时序、命中校验、反馈和攻击结束；数值仍由通用 Combat 模块计算。
-bool Game::hit(size_t from,size_t to,const Vec3* contact,const Arrow* arrow){
+bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const Arrow* arrow){
     // Nautilus 野生生物互为中立：结算入口兜底禁止 NPC 对 NPC 造成伤害。
     if(from==to||(from!=0&&to!=0))return false;
     auto& a=actors_[from];auto& b=actors_[to];
@@ -38,15 +38,15 @@ bool Game::hit(size_t from,size_t to,const Vec3* contact,const Arrow* arrow){
     if(!source.alive||!target.alive){if(from==0)++combat_state().attack_debug_.other_rejected;return false;}
     const auto dist=distance(a.pose.p,b.pose.p);
     // 闪避无敌仅在配置的起始窗口内生效，AI 仍继续冲撞。
-    const auto target_tags=actor_tags(b);
+    const auto target_tags=action_system_.actor_tags(b);
     if((target_tags&nautilus::action_tags::invulnerable)||(to==0&&player_actor().height_>config_.charge_height))return false;
     const auto gear=from==0?(arrow?arrow->gear:combat_state().attack_gear_):0u;
     const auto* innate=from!=0?innate_ability(a.kind):nullptr;
     if(from!=0&&!innate)return false;
     const auto impact_scale=innate?innate->impact_scale:(arrow?arrow->impact_scale:combat_state().attack_impact_scale_);
-    auto attack_rule=from==0&&has_projectile(gear)?combat_system_.bow_rule():combat_system_.normal_rule();
+    auto attack_rule=from==0&&action_system_.has_projectile(gear)?combat_system_.bow_rule():combat_system_.normal_rule();
     if(from==0){
-        if(!arrow)attack_rule.range_m=static_cast<float>(attack_range());
+        if(!arrow)attack_rule.range_m=static_cast<float>(action_system_.attack_range());
         attack_rule.damage_multiplier*=static_cast<float>(arrow?arrow->damage_scale:combat_state().attack_damage_scale_);
     }
     if(innate)attack_rule.damage_multiplier*=static_cast<float>(innate->damage_scale);
@@ -85,12 +85,12 @@ bool Game::hit(size_t from,size_t to,const Vec3* contact,const Arrow* arrow){
         (from==0&&!arrow&&combat_state().attack_heavy_?NAUTILUS_IMPACT_HEAVY:0u)|(from==0&&!arrow&&combat_state().attack_counter_?NAUTILUS_IMPACT_COUNTER:0u)|
         (impact_point?NAUTILUS_IMPACT_CONTACT:0u)|(result.blocked&&perfect?NAUTILUS_IMPACT_PERFECT_GUARD:0u);
     if(to==0&&result.blocked&&!change.died){
-        spend_stamina(block_cost);
+        action_system_.spend_stamina(block_cost);
         if(perfect){
             // 完美格挡不扣血，打断冲撞者，且每次举盾仅能触发一次。
             combat_state().perfect_guard_used_=true;player_actor().status.guard_stun=0;combat_state().counter_left_=config_.perfect_counter_window_s;
             a.set_mode(NAUTILUS_STUNNED,config_.perfect_guard_stun_s);
-        }else{apply_guard_stun(config_.guard_stun_s*impact_scale);combat_state().counter_left_=config_.counter_window_s;}
+        }else{action_system_.apply_guard_stun(config_.guard_stun_s*impact_scale);combat_state().counter_left_=config_.counter_window_s;}
     }
     // 玩家有效攻击可以施加动物硬直/击退；格挡、零伤害和死亡不施加。
     if(from==0&&to!=0&&damage>0&&!result.blocked&&!change.died)
@@ -110,44 +110,41 @@ bool Game::hit(size_t from,size_t to,const Vec3* contact,const Arrow* arrow){
         impact_flags,a.kind,b.kind,from==0?gear:0u});
     if(change.died){
         // 死亡事件优先于所有动作组；已提交的命中事件仍保留。
-        clear_actor_actions(b);b.status.clear();
+        action_system_.clear_actor_actions(b);b.status.clear();
         if(to==0){
-            respawn(0);
+            effects_.respawn(effects_.user,0);
             for(auto& animal:actors_){
                 if(innate_ability(animal.kind)&&animal.mode!=NAUTILUS_REST&&animal.mode!=NAUTILUS_IDLE){
                     animal.set_mode(NAUTILUS_RETURN,0);
                 }
             }
-            say(NAUTILUS_RESPAWN);
+            effects_.say(effects_.user,NAUTILUS_RESPAWN);
         }
         else{
             // 死亡位置保留到重生，不再瞬移回巢；死亡不继续执行硬直位移。
             b.status.hit_stun=b.status.push_remaining_m=b.status.push_remaining_s=0;
-            b.set_mode(NAUTILUS_REST,config_.rest);say(NAUTILUS_ANIMAL_REST);
+            b.set_mode(NAUTILUS_REST,config_.rest);effects_.say(effects_.user,NAUTILUS_ANIMAL_REST);
         }
-    }else if(to==0)say(result.blocked?NAUTILUS_BLOCKED:NAUTILUS_HURT);
+    }else if(to==0)effects_.say(effects_.user,result.blocked?NAUTILUS_BLOCKED:NAUTILUS_HURT);
     else if(b.kind==NAUTILUS_RABBIT){
-        b.pose.f=scale(toward(b.pose.p,a.pose.p),-1);b.set_mode(NAUTILUS_FLEE,1.2);say(NAUTILUS_RABBIT_FLEE);
+        b.pose.f=scale(toward(b.pose.p,a.pose.p),-1);b.set_mode(NAUTILUS_FLEE,1.2);effects_.say(effects_.user,NAUTILUS_RABBIT_FLEE);
     }else if((impact_flags&NAUTILUS_IMPACT_STAGGER)||b.mode==NAUTILUS_IDLE){
         // 硬直冷却内的轻击不会重新开始已在执行的反击前摇或冲撞。
-        prepare(to,from);
+        effects_.prepare_npc(effects_.user,to,from);
     }
     return true;
 }
 // 统一动作门禁：当前阶段、取消权限、体力与下一段定义只在业务层决策。
-double Game::attack_range() const noexcept{
-    return weapon_system_.range(combat_state().attack_gear_,config_,combat_system_.normal_rule().range_m);
-}
-void Game::select_melee_target(uint64_t locked_id){
+void CombatExecutor::select_melee_target(uint64_t locked_id){
     const auto& pose=actors_[0].pose;
-    const double range=attack_range();
+    const double range=action_system_.attack_range();
     const auto main=inventory_system_.worn(0);
     const bool tool=weapon_system_.gathers(main,ability_system_);
     if(tool&&!locked_id){
         double nearest=config_.reach;
-        for(auto i:nearby(resource_index_,pose.p,config_.reach,resources_.size())){
+        for(auto i:spatial_system_.resources_near(pose.p,config_.reach,resources_.size())){
             const auto& node=resources_[i];
-            if(!can_gather_resource(node))continue;
+            if(!effects_.can_gather(effects_.user,node))continue;
             const auto d=distance(pose.p,node.p);
             if(d<=nearest){combat_state().gather_target_=i;nearest=d;}
         }
@@ -157,7 +154,7 @@ void Game::select_melee_target(uint64_t locked_id){
     int best_band=std::numeric_limits<int>::max();
     double best_distance=0;
     bool best_in_reach=false;
-    for(auto i:nearby(actor_index_,pose.p,config_.melee_assist_range_m,actors_.size())){
+    for(auto i:spatial_system_.actors_near(pose.p,config_.melee_assist_range_m,actors_.size())){
         if(i==0)continue;
         const auto& actor=actors_[i];
         if(actor.mode==NAUTILUS_REST||(locked_id&&actor.id!=locked_id))continue;
@@ -170,9 +167,9 @@ void Game::select_melee_target(uint64_t locked_id){
         if(!visible(pose.p,actor.pose.p)){++combat_state().attack_debug_.selection_occluded;continue;}
         const auto direction=d<.001?pose.f:toward(pose.p,actor.pose.p);
         const auto angle=angular(pose.f,direction)*180/std::numbers::pi;
-        if(preparing_attack()&&!locked_id&&angle>config_.attack_assist_angle_deg){++combat_state().attack_debug_.selection_angle;continue;}
+        if(action_system_.preparing_attack()&&!locked_id&&angle>config_.attack_assist_angle_deg){++combat_state().attack_debug_.selection_angle;continue;}
         const int band=static_cast<int>(angle/5);
-        if(melee_target_index()){
+        if(action_system_.melee_target_index()){
             if(best_in_reach&&!in_reach)continue;
             if(in_reach==best_in_reach&&(band>best_band||(band==best_band&&d>=best_distance)))continue;
         }
@@ -187,14 +184,14 @@ void Game::select_melee_target(uint64_t locked_id){
         combat_state().melee_step_m_=!player_actor().height_&&d>range?d-range+0.01:0.;
     }
 }
-void Game::sweep_attack(double previous_s,double elapsed_s){
+void CombatExecutor::sweep_attack(double previous_s,double elapsed_s){
     // 每个有效固定步收集近邻；锁定只控制接敌方向，不禁止刀刃横扫其他敌人。
     const auto& player=actors_[0];
     sweep_candidates_.clear();
-    for(auto i:nearby(actor_index_,player.pose.p,attack_range(),actors_.size())){
+    for(auto i:spatial_system_.actors_near(player.pose.p,action_system_.attack_range(),actors_.size())){
         if(i==0)continue;
         const auto& a=actors_[i];
-        if(a.mode==NAUTILUS_REST||distance(player.pose.p,a.pose.p)>attack_range()||
+        if(a.mode==NAUTILUS_REST||distance(player.pose.p,a.pose.p)>action_system_.attack_range()||
            std::find(combat_state().attack_hits_.begin(),combat_state().attack_hits_.end(),a.id)!=combat_state().attack_hits_.end())continue;
         sweep_candidates_.push_back({a.id,a.pose.p,a.kind});
     }
@@ -216,43 +213,43 @@ void Game::sweep_attack(double previous_s,double elapsed_s){
         const auto found=actors_.index_of(id);
         if(!found||!*found||actors_[*found].mode==NAUTILUS_REST){++combat_state().attack_debug_.other_rejected;continue;}
         combat_state().attack_hits_.push_back(id);
-        if(hit(0,*found,&contact.point))combat_state().attack_landed_=true;
+        if(resolve_hit(0,*found,&contact.point))combat_state().attack_landed_=true;
     }
 }
-void Game::strike(){
+void CombatExecutor::strike(){
     // 网页端的单次攻击命令没有瞄准射线，仍按其朝向和距离选敌。
-    if(has_projectile(combat_state().attack_gear_)){
-        auto targets=nearby(actor_index_,actors_[0].pose.p,attack_range(),actors_.size());
+    if(action_system_.has_projectile(combat_state().attack_gear_)){
+        auto targets=spatial_system_.actors_near(actors_[0].pose.p,action_system_.attack_range(),actors_.size());
         std::erase(targets,size_t{0});
         std::stable_sort(targets.begin(),targets.end(),[&](size_t a,size_t b){
             return distance(actors_[0].pose.p,actors_[a].pose.p)<distance(actors_[0].pose.p,actors_[b].pose.p);
         });
-        for(auto i:targets)if(actors_[i].mode!=NAUTILUS_REST&&hit(0,i))return;
-        say(NAUTILUS_MISS);
+        for(auto i:targets)if(actors_[i].mode!=NAUTILUS_REST&&resolve_hit(0,i))return;
+        effects_.say(effects_.user,NAUTILUS_MISS);
         return;
     }
-    if(combat_state().gather_target_&&can_gather_resource(resources_[*combat_state().gather_target_])){
-        collect_resource(resources_[*combat_state().gather_target_]);
+    if(combat_state().gather_target_&&effects_.can_gather(effects_.user,resources_[*combat_state().gather_target_])){
+        effects_.collect(effects_.user,resources_[*combat_state().gather_target_]);
         return;
     }
-    if(melee_target_index()&&actors_[*melee_target_index()].mode!=NAUTILUS_REST&&hit(0,*melee_target_index()))return;
-    say(NAUTILUS_MISS);
+    if(action_system_.melee_target_index()&&actors_[*action_system_.melee_target_index()].mode!=NAUTILUS_REST&&resolve_hit(0,*action_system_.melee_target_index()))return;
+    effects_.say(effects_.user,NAUTILUS_MISS);
 
 }
-void Game::update_player_attack(double dt,double speed){
+void CombatExecutor::update_player_attack(double dt,double speed){
     auto& player=actors_[0];
     bool approaching=false;
-    if(combat_state().melee_step_m_>0&&melee_target_index()&&attack_remaining()>0){
-        const auto& target=actors_[*melee_target_index()];
-        const double gap=distance(player.pose.p,target.pose.p)-attack_range();
-        if(preparing_attack())combat_state().attack_approach_s_+=dt;
-        const bool within_budget=!preparing_attack()||combat_state().attack_approach_s_<=config_.attack_approach_max_s+1e-9;
+    if(combat_state().melee_step_m_>0&&action_system_.melee_target_index()&&action_system_.attack_remaining()>0){
+        const auto& target=actors_[*action_system_.melee_target_index()];
+        const double gap=distance(player.pose.p,target.pose.p)-action_system_.attack_range();
+        if(action_system_.preparing_attack())combat_state().attack_approach_s_+=dt;
+        const bool within_budget=!action_system_.preparing_attack()||combat_state().attack_approach_s_<=config_.attack_approach_max_s+1e-9;
         if(within_budget&&!player_state().walk_&&!player_actor().height_&&gap>0&&target.mode!=NAUTILUS_REST&&distance(player.pose.p,target.pose.p)<=config_.melee_assist_range_m&&visible(player.pose.p,target.pose.p)){
             // 接敌使用行走速度与行走动画；受阻或走完本次步长后开始挥击。
-            const double approach_speed=preparing_attack()?speed*std::clamp(gap/.6,.35,1.):speed;
+            const double approach_speed=action_system_.preparing_attack()?speed*std::clamp(gap/.6,.35,1.):speed;
             const double step=std::min({approach_speed*dt,gap+0.01,combat_state().melee_step_m_});
             player.pose.f=toward(player.pose.p,target.pose.p);
-            if(step>0&&execute_actor_motion(player,ActorCommand::move(player.id),step,false)){
+            if(step>0&&movement_system_.execute(player,ActorCommand::move(player.id),step,false)){
                 combat_state().melee_step_m_=std::max(0.,combat_state().melee_step_m_-step);
                 combat_state().swing_from_=player.pose.f;
                 combat_state().swing_toward_=player.pose.f;
@@ -267,13 +264,13 @@ void Game::update_player_attack(double dt,double speed){
         }
     }
     // 先推进准备阶段；释放后的正式攻击从下一固定步继续，准备阶段绝不提交命中。
-    const bool was_preparing=preparing_attack();
-    if(was_preparing)update_attack_prepare(dt,approaching);
-    const auto before=was_preparing?0.:attack_remaining();
+    const bool was_preparing=action_system_.preparing_attack();
+    if(was_preparing)action_system_.update_attack_prepare(dt,approaching);
+    const auto before=was_preparing?0.:action_system_.attack_remaining();
     if(!was_preparing&&player_actor().state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION)player_actor().state.body().timeline.advance(dt,approaching);
-    if(!approaching&&before>combat_state().attack_recovery_&&melee_target_index()){
+    if(!approaching&&before>combat_state().attack_recovery_&&action_system_.melee_target_index()){
         // 按前摇进度转向出手时的方向，目标仍能在落刀前闪开。
-        const double t=std::clamp(1-(attack_remaining()-combat_state().attack_recovery_)/combat_state().attack_windup_,0.,1.);
+        const double t=std::clamp(1-(action_system_.attack_remaining()-combat_state().attack_recovery_)/combat_state().attack_windup_,0.,1.);
         Pose aim{player.pose.p,toward(player.pose.p,combat_state().swing_from_)};
         const auto dest=toward(aim.p,combat_state().swing_toward_);
         Pose right=aim;
@@ -281,31 +278,31 @@ void Game::update_player_attack(double dt,double speed){
         turn(aim,t*std::atan2(dot(right.f,dest),dot(aim.f,dest)));
         player.pose.f=aim.f;
     }
-    if(!approaching&&before>0&&attack_remaining()<=combat_state().attack_recovery_+1e-9){
+    if(!approaching&&before>0&&action_system_.attack_remaining()<=combat_state().attack_recovery_+1e-9){
         // 采集与无引擎近战参考实现单次结算；Godot 近战在有效窗口连续扫掠。
-        if(weapon_sweep_&&!has_projectile(combat_state().attack_gear_)&&!combat_state().gather_target_){
+        if(weapon_sweep_&&!action_system_.has_projectile(combat_state().attack_gear_)&&!combat_state().gather_target_){
             const double duration=combat_state().attack_windup_+combat_state().attack_recovery_;
             const double end=combat_state().attack_windup_+combat_state().attack_active_;
-            const double previous=duration-before,elapsed=duration-attack_remaining();
+            const double previous=duration-before,elapsed=duration-action_system_.attack_remaining();
             if(previous<end-1e-9&&elapsed>=combat_state().attack_windup_-1e-9)
                 sweep_attack(std::clamp(previous,combat_state().attack_windup_,end),std::clamp(elapsed,combat_state().attack_windup_,end));
-            if(elapsed>=end-1e-9&&!combat_state().attack_landed_&&!combat_state().attack_resolved_)say(NAUTILUS_MISS);
+            if(elapsed>=end-1e-9&&!combat_state().attack_landed_&&!combat_state().attack_resolved_)effects_.say(effects_.user,NAUTILUS_MISS);
             if(elapsed>=end-1e-9)combat_state().attack_resolved_=true;
         }else if(!combat_state().attack_resolved_){combat_state().attack_resolved_=true;strike();}
     }
 }
-void Game::finish_player_attack(){
+void CombatExecutor::finish_player_attack(bool pending_weapon){
     const auto& player=actors_[0];
     // 在完成本固定步后开启下一段，避免快照在两段之间出现一帧待机。
     if(player_actor().state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION&&player_actor().state.body().timeline.complete()){
         combat_state().attack_debug_.status=NAUTILUS_DEBUG_FINISHED;
-        if(melee_target_index())combat_state().attack_debug_.target_distance_m=distance(player.pose.p,actors_[*melee_target_index()].pose.p);
+        if(action_system_.melee_target_index())combat_state().attack_debug_.target_distance_m=distance(player.pose.p,actors_[*action_system_.melee_target_index()].pose.p);
         combat_state().last_attack_debug_=combat_state().attack_debug_;
         player_actor().state.body().timeline.finish();
-        if(desired_gear_)clear_attack_buffer();
-        else consume_buffered_attack();
-        if(!desired_gear_&&!player_actor().state.body().timeline.active()&&combat_state().attack_input_held_&&!buffered_dodge()){
-            if(!begin_attack_prepare(combat_state().attack_press_target_,true))clear_attack_input();
+        if(pending_weapon)action_system_.clear_attack_buffer();
+        else action_system_.consume_buffered_attack();
+        if(!pending_weapon&&!player_actor().state.body().timeline.active()&&combat_state().attack_input_held_&&!action_system_.buffered_dodge()){
+            if(!action_system_.begin_attack_prepare(combat_state().attack_press_target_,true))action_system_.clear_attack_input();
         }
     }
 }

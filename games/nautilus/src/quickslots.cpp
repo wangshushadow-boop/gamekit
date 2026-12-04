@@ -33,15 +33,15 @@ void Game::select_quickslot(uint32_t index){
     const auto gear=quickslots_[index];
     if(!gear)return;
     desired_gear_=gear==inventory_system_.worn(0)?0:gear;
-    if(desired_gear_)clear_attack_buffer();
+    if(desired_gear_)action_system_.clear_attack_buffer();
     // 同一固定步先选槽再按攻击时，由先到的换装先占用动作组。
     start_weapon_switch_if_ready();
 }
 
 void Game::start_weapon_switch_if_ready(){
-    if(!desired_gear_||buffered_dodge())return;
-    if(player_actor().start_action({switch_action,0,{},player_actor().id},config_.weapon_switch_s,action_policies_.weapon_switch,action_tags()))
-        clear_attack_input();
+    if(!desired_gear_||action_system_.buffered_dodge())return;
+    if(player_actor().start_action({switch_action,0,{},player_actor().id},config_.weapon_switch_s,action_system_.policies().weapon_switch,action_system_.action_tags()))
+        action_system_.clear_attack_input();
 }
 
 void Game::update_weapon_switch(double dt){
