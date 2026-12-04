@@ -4,18 +4,37 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <vector>
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 using namespace nautilus;
 
 // 隔离战斗时序与障碍物分布：本测试让几何查询全部通行；碰撞由原有独立测试覆盖。
 static int32_t clear_query(void*,const double*,const double*,uint32_t,double,double,int32_t){return 0;}
 
-// 模拟引擎：对指定目标每次都报告接触，验证业务不会重复扣血；也能故意不返回接触。
-struct SweepProbe{uint64_t id;unsigned calls=0;bool contact=false;};
-static int32_t sweep_probe(void* user,const nautilus_sweep_request*,const nautilus_sweep_candidate* rows,uint32_t n,nautilus_sweep_contact* out){
-    auto& probe=*static_cast<SweepProbe*>(user);++probe.calls;
-    for(uint32_t i=0;i<n;++i)if(rows[i].id==probe.id&&probe.contact)out[i]={{0,256,0},1};
+// 模拟引擎挂点采样，不直接返回命中结论。接触与空挥均由公共 C++ 几何判定。
+struct PoseProbe{uint64_t id;unsigned calls=0;bool contact=false;Vec3 center{};};
+static int32_t pose_probe(void* user,const nautilus_pose_sample_request* q,nautilus_socket_frame* out){
+    auto& probe=*static_cast<PoseProbe*>(user);++probe.calls;
+    const auto up=scale(q->origin,1/std::sqrt(dot(q->origin,q->origin)));
+    const auto f=q->forward;
+    const Vec3 right{f.y*up.z-f.z*up.y,f.z*up.x-f.x*up.z,f.x*up.y-f.y*up.x};
+    // 命中模式让刃线穿过受击胶囊中部；空挥模式将刃线放在角色上方四米。
+    const auto origin=probe.contact?add(probe.center,scale(up,-.2)):add(q->origin,scale(up,4.));
+    *out={origin,right,up,f};
     return 0;
+}
+static void step_sampled_attack(Game& game,PoseProbe& probe){
+    std::vector<nautilus_hurt_body> bodies(game.actor_count());
+    for(int i=0;i<50&&(!i||game.attack_state().stage!=NAUTILUS_ATTACK_IDLE);++i){
+        // 固定步外获取权威胶囊；采样回调内不反向调用游戏接口。
+        game.read_hurt_bodies(bodies);
+        bool found=false;
+        for(const auto& body:bodies)if(body.id==probe.id){
+            probe.center=scale(add(body.a,body.b),.5);found=true;break;
+        }
+        CHECK(found);
+        CHECK(game.update(20)==1);
+    }
 }
 
 // 同一只向浆果丛横移的兔子：放慢箭速以区分瞄准旧位置和瞄准预计到达点。
@@ -199,20 +218,22 @@ int main(int argc,char** argv){
         }
     }
     CHECK(killed);
-    // 已注册扫掠时，即使目标在数值范围内也不得隔空扣血。
+    // 注册挂点采样器后，即使目标在数值范围内也不得隔空扣血。
     Game swept(root,42);CHECK(swept.restore_split(player,swept.capture_planet(0)));
-    swept.set_spatial_query({clear_query,nullptr});SweepProbe probe{swept.snapshot().actors[2].id};
-    swept.set_weapon_sweep(sweep_probe,&probe);
+    swept.set_spatial_query({clear_query,nullptr});PoseProbe probe{swept.snapshot().actors[2].id};
+    swept.set_pose_sampler(pose_probe,&probe);
     CHECK(swept.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,probe.id)==0);
-    for(int i=0;i<50&&(!i||swept.attack_state().stage!=NAUTILUS_ATTACK_IDLE);++i)swept.update(20);
+    step_sampled_attack(swept,probe);
     CHECK(probe.calls>0&&swept.snapshot().actors[2].hp==target.hp);
+    for(uint32_t i=0,n=swept.read_impacts(events);i<n;++i)
+        CHECK(events[i].attacker_id!=swept.snapshot().actors[0].id);
     probe.contact=true;probe.calls=0;
     CHECK(swept.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,probe.id)==0);
-    for(int i=0;i<50&&(!i||swept.attack_state().stage!=NAUTILUS_ATTACK_IDLE);++i)swept.update(20);
+    step_sampled_attack(swept,probe);
     CHECK(probe.calls>0&&swept.snapshot().actors[2].hp==target.hp-5);
     unsigned contacts=0;
     for(uint32_t i=0,n=swept.read_impacts(events);i<n;++i)
-        if(events[i].attacker_id==swept.snapshot().actors[0].id){++contacts;CHECK(events[i].flags&NAUTILUS_IMPACT_CONTACT);}
+        if(events[i].attacker_id==swept.snapshot().actors[0].id){++contacts;CHECK(events[i].target_id==probe.id&&(events[i].flags&NAUTILUS_IMPACT_CONTACT));}
     CHECK(contacts==1);
     // 重击需要剑/斧；使用真实装备接口确认体力、时序及重击标志。
     Game heavy(root,42);heavy.grant_starter_items();
