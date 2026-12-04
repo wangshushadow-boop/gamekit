@@ -93,10 +93,11 @@ AbilityExecution ActionQueries::execution(const ActorRuntime& actor)const noexce
         const auto phase=c.melee_step_m_>0?AbilityPhase::approach:timeline.id()==NAUTILUS_ATTACK_PRESS?AbilityPhase::prepare:
             timeline.elapsed()<c.attack_windup_-1e-9?AbilityPhase::windup:
             timeline.elapsed()<c.attack_windup_+c.attack_active_-1e-9?AbilityPhase::active:AbilityPhase::recovery;
-        return {kind,phase,c.attack_gear_,c.attack_item_,c.melee_target_.value_or(c.projectile_target_?c.projectile_target_:c.attack_press_target_)};
+        const ActorId target=kind==AbilityKind::projectile?c.projectile_target_:c.melee_target_.value_or(0);
+        return {kind,phase,c.attack_gear_,c.attack_item_,target};
     }
     const auto& held=c.sustained;
-    if(held.kind!=AbilityKind::none)return {held.kind,AbilityPhase::sustained,held.gear,held.item,0};
+    if(held.kind!=AbilityKind::none)return {held.kind,AbilityPhase::sustained,held.gear,held.item,held.kind==AbilityKind::aim?actor.target_id:0};
     return {};
 }
 

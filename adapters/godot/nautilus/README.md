@@ -61,6 +61,7 @@ Linux 使用同样的依赖和 `GAMEKIT_BUILD_GODOT=ON`、`GAMEKIT_GODOT_CPP_DIR
 
 ```sh
 godot --headless --path build/godot-win/godot/nautilus --editor --import
+godot --headless --path build/godot-win/godot/nautilus --script res://action_pose_test.gd
 godot --headless --path build/godot-win/godot/nautilus --script res://smoke.gd
 ```
 

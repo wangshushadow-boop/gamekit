@@ -125,6 +125,7 @@ typedef struct nautilus_pose_sample_request {
     double phase;
     uint32_t kind,gear,socket,reserved;
     char animation[48];
+    nautilus_vec3 action_direction; /* 世界单位方向，零表示原动画 */
 } nautilus_pose_sample_request;
 typedef struct nautilus_socket_frame {nautilus_vec3 origin,x,y,z;} nautilus_socket_frame;
 typedef int32_t (*nautilus_pose_sampler)(void*,const nautilus_pose_sample_request*,nautilus_socket_frame*);
@@ -196,6 +197,7 @@ typedef struct nautilus_actor_combat_frame {
     uint32_t guard_gear,reserved; // 当前可用防御装备定义，0 表示无能力
     uint32_t primary_gear,primary_binding,secondary_gear,secondary_binding; // 两个输入通道的权威来源及能力类型
     char guard_animation[48],aim_animation[48],switch_animation[48]; // 配置决定表现；蓄力动画使用 animation 字段
+    nautilus_vec3 action_direction; /* 世界单位方向，零表示原动画 */
 } nautilus_actor_combat_frame;
 typedef struct nautilus_hurt_body {uint64_t id;nautilus_vec3 a,b;double radius;} nautilus_hurt_body;
 NAUTILUS_API nautilus_error nautilus_get_hurt_bodies(const nautilus_context*,nautilus_hurt_body*,uint32_t capacity);
@@ -251,9 +253,9 @@ NAUTILUS_API nautilus_error nautilus_get_bushes(const nautilus_context* context,
 NAUTILUS_API nautilus_error nautilus_read_events(nautilus_context* context,nautilus_event* out,uint32_t capacity,uint32_t* written);
 /* 一次性顺序消费；固定容量，传入 0 不消费。事件不写入存档。 */
 NAUTILUS_API nautilus_error nautilus_read_impacts(nautilus_context*,nautilus_impact* out,uint32_t capacity,uint32_t* written);
-/* 飞行箭使用星球中心为原点的米制坐标。瞄准射线只用于下一次放箭。 */
+/* 飞行箭使用星球中心为原点的米制坐标。瞄准射线按固定步输入，用于瞄准姿势与释放。 */
 typedef struct nautilus_arrow { uint64_t id; nautilus_vec3 p,direction; } nautilus_arrow;
-NAUTILUS_API nautilus_error nautilus_set_bow_sight(nautilus_context*,nautilus_vec3 camera,nautilus_vec3 direction,nautilus_vec3 grip);
+NAUTILUS_API nautilus_error nautilus_set_aim_ray(nautilus_context*,nautilus_vec3 camera,nautilus_vec3 direction);
 NAUTILUS_API nautilus_error nautilus_get_arrows(const nautilus_context*,nautilus_arrow* out,uint32_t capacity,uint32_t* written);
 NAUTILUS_API nautilus_error nautilus_get_attack_state(const nautilus_context*,nautilus_attack_state* out);
 NAUTILUS_API nautilus_error nautilus_set_pose_sampler(nautilus_context*,nautilus_pose_sampler,void* user);

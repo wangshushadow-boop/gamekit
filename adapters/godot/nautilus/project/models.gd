@@ -213,6 +213,7 @@ func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
 		pieces.append([str(row.visual),group,role])
 	# 武器碰撞与拖尾共用真实手部骨骼和装备局部变换；无需复制模型尺寸。
 	holder.set_meta("weapon_skeleton",skeleton)
+	holder.set_meta("aim_spine",find_bone(skeleton,["spine01","spine","chest"]))
 	holder.set_meta("weapon_bone",slot)
 	holder.set_meta("weapon_mount",tool)
 	holder.set_meta("gear_parts",pieces)

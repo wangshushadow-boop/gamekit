@@ -65,6 +65,7 @@ int main(int argc,char** argv){
         [](void*,uint32_t){},[](void*,const nautilus_resource&){return false;},[](void*,size_t){}};
     CombatExecutor battle(config,actors,characters,inventory,weapons,abilities,spatial,movement,actions,rules,planet,resources,scenery,buildings,tick,combat_effects);
     ports.battle=&battle;
+    battle.load_geometry(root);
     // 独立集成测试复用与 Game 相同的固定步阶段，不再维护 NPC 专用推进函数。
     const auto step_actor=[&](ActorRuntime& actor,double dt){
         actions.tick_actor_status(actor,dt);actions.process_action_requests(actor,dt);actions.update_switch(actor,dt);
@@ -118,6 +119,8 @@ int main(int argc,char** argv){
     const auto old_hp=characters.get_snapshot(target.id).value.health;
     for(int i=0;i<100&&!battle.arrow_count();++i)step_actor(archer,.02);
     CHECK(battle.arrow_count()==1&&actions.execution(archer).kind==AbilityKind::projectile);
+    nautilus_arrow npc_arrow{};battle.read_arrows({&npc_arrow,1});
+    CHECK(dot(archer.combat->action_direction_,npc_arrow.direction)>.999);
     battle.execute_effect({AbilityEffectKind::launch_projectile,archer.id,target.id,1.});
     for(int i=0;i<3;++i)step_actor(archer,.02);CHECK(battle.arrow_count()==1); // 重复效果与固定步都不能再次发射
     for(int i=0;i<100&&battle.arrow_count();++i)battle.advance_arrows(.02);
@@ -224,7 +227,6 @@ int main(int argc,char** argv){
     spatial.update_actor(actors,player);spatial.update_actor(actors,raider);
     const auto before_player=characters.get_snapshot(player.id).value.health,before_npc=characters.get_snapshot(raider.id).value.health;
     // 统一生产协议：仅提供骨骼挂点，玩家与 NPC 的空挥与防御都由 C++ 公共几何计算。
-    battle.load_geometry(root);
     struct PoseProbe{ActorId player,npc;unsigned player_calls=0,npc_calls=0,shield_calls=0,sword_guard_calls=0;bool miss=true;} pose_probe{player.id,raider.id};
     battle.set_pose_sampler([](void* u,const nautilus_pose_sample_request* q,nautilus_socket_frame* out)->int32_t{
         auto& p=*static_cast<PoseProbe*>(u);
@@ -286,6 +288,42 @@ int main(int argc,char** argv){
     }
     }
     CHECK(pose_probe.shield_calls>0&&pose_probe.sword_guard_calls>0);
+    // 在种子地形上选一段一米内有明显高差的坡，让两种控制者互换上下坡。
+    bool found_slope=false;
+    for(int x=-100;x<100&&!found_slope;x+=2)for(int z=-100;z<100&&!found_slope;z+=2){
+        auto low=place(x,z,config.radius),high=place(x+1,z,config.radius);
+        if(planet.height(high.p)-planet.height(low.p)<.25)continue;
+        player.pose=low;raider.pose=high;found_slope=true;
+    }
+    CHECK(found_slope);
+    for(auto* actor:{&player,&raider})spatial.update_actor(actors,*actor);
+    for(auto* source:{&player,&raider}){
+        auto& defender=source==&player?raider:player;
+        actions.clear_actor_actions(*source);actions.clear_actor_actions(defender);
+        source->status.clear();defender.status.clear();*source->control={};*defender.control={};
+        source->stance_=defender.stance_=NAUTILUS_WALK;
+        source->pose.f=toward(source->pose.p,defender.pose.p);
+        const auto stats=characters.get_snapshot(source->id).value;
+        CHECK(characters.apply_stamina_delta(source->id,stats.effective_attributes.max_stamina-stats.stamina));
+        const double sign=source==&player?1.:-1.;
+        // 合成剑刃沿动作方向出手，接触仍由实际扫掠算法求交。
+        battle.set_pose_sampler([](void*,const nautilus_pose_sample_request* q,nautilus_socket_frame* out)->int32_t{
+            const auto up=scale(q->origin,1/std::sqrt(dot(q->origin,q->origin)));
+            const auto dir=q->action_direction;
+            if(!valid_unit(dir))return -1;
+            const auto cross=[](Vec3 a,Vec3 b)->Vec3{return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};};
+            const auto side=cross(dir,up);
+            const auto right=scale(side,1/std::sqrt(dot(side,side)));
+            *out={add(add(q->origin,scale(up,.825)),scale(dir,.35)),right,dir,cross(right,dir)};
+            return 0;
+        },nullptr);
+        const auto hp=characters.get_snapshot(defender.id).value.health;
+        CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,defender.id,{},source->id}));
+        battle.advance_ability(*source,.02);
+        CHECK(sign*dot(source->combat->action_direction_,source->pose.p)>.15);
+        for(int n=0;n<60&&actions.attack_remaining(*source)>0;++n){battle.advance_ability(*source,.02);actions.finish_ability(*source);}
+        CHECK(characters.get_snapshot(defender.id).value.health<hp);
+    }
     // 暂停与换装取消必须按角色实例作用，不得隐式清空玩家的请求。
     player.pending_item=123;raider.pending_item=456;
     player.control->walk_=1;raider.control->walk_=-1;

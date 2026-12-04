@@ -83,7 +83,7 @@ void ActorLifecycleSystem::respawn(size_t index){
     a.ai_hold_goal_s=0;a.ai_last_switch_tick=a.ai_last_evade_tick=a.ai_retreat_since_tick=0;
     spatial_system_.update_actor(actors_,a);
     if(index==0){
-        combat_state().bow_sight_.reset();
+        combat_state().aim_ray_.reset();
         action_system_.clear_actor_actions(a);player_state().actions_.clear();player_actor().height_=player_actor().vertical_speed_=0;player_actor().status.guard_stun=combat_state().counter_left_=0;player_actor().stance_=NAUTILUS_WALK;
         action_system_.stop_sustained(a);combat_state().stamina_regen_delay_=0;player_state().jump_charge_s_=0;
         player_state().air_jump_ready_=player_state().air_jump_press_=false;

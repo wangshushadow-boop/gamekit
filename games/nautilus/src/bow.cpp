@@ -80,7 +80,9 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
     const auto& attack=weapon_system_.profile(combat.attack_gear_).attack;
     if(!attack||!attack->projectile)return;
     const auto& projectile=*attack->projectile;
-    Vec3 origin=scale(player.pose.p,config_.radius+planet_.height(player.pose.p)+player.height_+projectile.launch_height_m);
+    const auto action=action_system_.execution(player);
+    Vec3 origin=action_origin(player,action);
+    const auto target=update_action_direction(player,action,origin);
     if(pose_sampler_){
         const auto* launch=geometry_.projectile_origin(projectile.geometry);
         if(!launch)throw std::runtime_error("missing projectile origin");
@@ -88,29 +90,12 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
         origin=socket_point(frame,*launch);
     }
     auto direction=player.pose.f;
-    const bool explicit_sight=combat.bow_sight_.has_value();
-    if(explicit_sight){
-        const auto& ray=*combat.bow_sight_;
-        const auto offset_to_grip=difference(ray.grip,origin);
-        if(!pose_sampler_&&dot(offset_to_grip,offset_to_grip)<4)origin=ray.grip;
-        const auto offset_to_camera=difference(ray.camera,origin);
-        const double range=action_system_.attack_range(player)+std::sqrt(dot(offset_to_camera,offset_to_camera));
-        const auto target=trace_arrow(source_id,ray.camera,ray.direction,range);
-        const auto offset=difference(along(ray.camera,ray.direction,target.distance),origin);
-        // 镜头贴墙时仍向前出箭，由发射点到目标的实际路径决定阻挡。
-        direction=dot(offset,ray.direction)>0?normalized(offset):ray.direction;
-        combat.bow_sight_.reset();
+    if(target&&valid_unit(combat.action_direction_)){
+        direction=combat.action_direction_;
+        const auto offset=difference(*target,origin);
+        if(dot(offset,direction)>0)direction=normalized(offset);
     }
-    if(!explicit_sight&&combat.projectile_target_&&action_system_.can_attack(player.id,combat.projectile_target_)){
-        const auto target=actors_.index_of(combat.projectile_target_);
-        if(target){
-            const auto& actor=actors_[*target];
-            const double h=geometry_.body(actor.kind).height*.5;
-            const auto aim=scale(actor.pose.p,config_.radius+planet_.height(actor.pose.p)+actor.height_+h);
-            const auto toward_target=normalized(difference(aim,origin));
-            if(dot(toward_target,toward_target)>0)direction=toward_target;
-        }
-    }
+    combat.aim_ray_.reset();
     const auto source=characters_.get_snapshot(player.id).value.effective_attributes;
     arrows_.push_back({{next_arrow_id_++,origin,direction},source_id,projectile.speed_mps*std::lerp(projectile.min_speed_factor,1.,charge),
         action_system_.attack_range(player),combat.attack_damage_scale_*std::lerp(projectile.min_damage_factor,projectile.max_damage_factor,charge),combat.attack_impact_scale_,source.attack,combat.attack_debug_.serial,combat.attack_gear_,0.,projectile.embedded_s});

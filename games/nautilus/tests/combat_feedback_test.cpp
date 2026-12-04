@@ -63,7 +63,14 @@ static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_h
     const auto origin=scale(player.p,config.radius+terrain.height(player.p)+1.15);
     const auto aim=scale(predicted.p,config.radius+terrain.height(predicted.p)+.35);
     const Vec3 delta{aim.x-origin.x,aim.y-origin.y,aim.z-origin.z};
-    game.set_bow_sight(origin,scale(delta,1/std::sqrt(dot(delta,delta))),origin);
+    CHECK(game.submit_input(0,0,NAUTILUS_INPUT_BOW_AIM,0)==NAUTILUS_OK);
+    std::vector<nautilus_actor_combat_frame> frames(game.combat_actor_count());
+    for(double pitch:{.6,.2}){
+        const auto dir=add(scale(player.f,std::cos(pitch)),scale(player.p,std::sin(pitch)));
+        game.set_aim_ray(origin,dir);game.update(20);game.read_combat_actors(frames);
+        CHECK(dot(frames[0].action_direction,dir)>.999);
+    }
+    game.set_aim_ray(origin,scale(delta,1/std::sqrt(dot(delta,delta))));
     CHECK(game.submit_input(0,0,NAUTILUS_INPUT_BOW_AIM,NAUTILUS_ATTACK_PRESS)==NAUTILUS_OK);
     CHECK(game.submit_input(0,0,NAUTILUS_INPUT_BOW_AIM,NAUTILUS_ATTACK_RELEASE)==NAUTILUS_OK);
     game.update(20);

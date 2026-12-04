@@ -224,11 +224,6 @@ func release_key(key:String)->void:
 	if key==gestures.attack_key:
 		var attack:int=gestures.attack_released(key)
 		if attack>0 and ready_to_play and allows_world_input() and view.distance<60:
-			var binding:Dictionary=secondary_binding if attack==31 else primary_binding
-			if bool(binding.get("info",{}).get("projectile",false)):
-				var center:=get_viewport().get_visible_rect().get_center()
-				var bow:Node3D=view.actors[0].get_meta("bow_mount",null)
-				if is_instance_valid(bow):game.set_bow_sight(view.camera.project_ray_origin(center),view.camera.project_ray_normal(center),bow.global_position)
 			pending.append(attack)
 
 func direction_for(action:String)->Vector3:
@@ -326,6 +321,9 @@ func _physics_process(delta:float)->void:
 	var facing:=Vector3.ZERO
 	var flags:=0
 	if get_window().has_focus() and allows_world_input():
+		if bool(primary_binding.get("info",{}).get("projectile",false)) or bool(secondary_binding.get("info",{}).get("projectile",false)):
+			var center:=get_viewport().get_visible_rect().get_center()
+			game.set_aim_ray(view.camera.project_ray_origin(center),view.camera.project_ray_normal(center))
 		movement=movement_direction()
 		var sprint:bool=bindings.pressed("sprint") and movement!=Vector3.ZERO and not view.bow_aim
 		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2) | (int(bindings.pressed("primary_action"))<<5) | (int(view.bow_aim)<<4) | (int(bindings.pressed("jump"))<<3)

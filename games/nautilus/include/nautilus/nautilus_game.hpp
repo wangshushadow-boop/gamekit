@@ -58,7 +58,7 @@ public:
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
     void grant_starter_items(){player_assets_.grant_starter_items();}
-    void set_bow_sight(Vec3 camera,Vec3 direction,Vec3 grip){combat_state().bow_sight_=BowSight{camera,direction,grip};}
+    void set_aim_ray(Vec3 camera,Vec3 direction){combat_state().aim_ray_=AimRay{camera,direction};}
     size_t arrow_count() const noexcept{return combat_executor_.arrow_count();}
     void read_arrows(std::span<nautilus_arrow> out) const{combat_executor_.read_arrows(out);}
     void apply_tuning(uint32_t domain,const char* yaml,bool validate_only);

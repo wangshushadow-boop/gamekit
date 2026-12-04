@@ -34,6 +34,11 @@ struct AbilityExecution {
     uint32_t gear=0;
     uint64_t item=0;
     ActorId target=0;
+    // 持续瞄准实时跟随；准备和前摇允许修正，进入有效段后保留出手方向。
+    bool tracks_direction()const noexcept{
+        return kind==AbilityKind::aim||((kind==AbilityKind::melee||kind==AbilityKind::projectile||kind==AbilityKind::gather)&&
+            (phase==AbilityPhase::prepare||phase==AbilityPhase::windup));
+    }
 };
 // AI 读取动作域投影，不保存定义指针、不复制状态机；换装预览只改变候选装备组合。
 struct AttackOption {

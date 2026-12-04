@@ -17,7 +17,9 @@ const WeaponChange=preload("res://weapon_change.gd")
 var weapon_change:WeaponChange
 const BowFootwork=preload("res://bow_footwork.gd")
 var bow_feet:BowFootwork
-var bow_visual:=preload("res://bow_visual.gd").new()
+const ActionPose=preload("res://action_pose.gd")
+const BowVisual=preload("res://bow_visual.gd")
+var bow_visual:=BowVisual.new()
 var jump_prepare:JumpPreparation
 var movement_visual:Dictionary={}
 var terrain := Terrain.new()
@@ -429,10 +431,14 @@ func set_combat_debug(enabled:bool)->void:
 	weapon_sweep.set_debug(enabled,int(feedback.config.get("debug_sample_limit",128)))
 
 func make_combat_visuals(actor:Node3D,p:Vector3)->Dictionary:
-	var result:Dictionary={"previous":p,"id":0,"bow":preload("res://bow_visual.gd").new(),"change":null,"feet":null,"jump":null,"trail":WeaponSweep.new()}
+	var result:Dictionary={"previous":p,"id":0,"bow":BowVisual.new(),"aim_pose":null,"change":null,"feet":null,"jump":null,"trail":WeaponSweep.new()}
 	var skeleton:Skeleton3D=actor.get_meta("weapon_skeleton",null) as Skeleton3D
 	var animator:AnimationPlayer=actor.get_meta("clips",null) as AnimationPlayer
 	if skeleton==null:return result
+	var aim_pose:=ActionPose.new()
+	aim_pose.actor=actor
+	skeleton.add_child(aim_pose)
+	result.aim_pose=aim_pose
 	var change:=WeaponChange.new()
 	if change.configure(skeleton,animator):
 		skeleton.add_child(change)
@@ -468,8 +474,11 @@ func sample_combat_pose(q:Dictionary)->PackedVector3Array:
 		if found:break
 	if not found:return PackedVector3Array()
 	if not art.animate(sweep_actor,[str(q.animation)],false,float(q.phase)):return PackedVector3Array()
+	ActionPose.apply_offset(sweep_actor,q.action_direction)
 	var transform:Transform3D=weapon_sweep.socket_transform(sweep_actor,int(q.socket),str(q.visual))
 	if absf(transform.basis.determinant())<.000001:return PackedVector3Array()
+	if int(q.socket)==2 and not Vector3(q.action_direction).is_zero_approx():
+		transform.basis=BowVisual.aim_basis(q.action_direction,up,front)
 	if not str(q.blade).is_empty():weapon_sweep.record_pose(q,transform,feedback.config)
 	return PackedVector3Array([transform.origin,transform.basis.x,transform.basis.y,transform.basis.z])
 
@@ -484,7 +493,7 @@ static func step_dodge_clip(direction:Vector3,forward:Vector3,up:Vector3)->Strin
 		return "dodge_right" if lateral>0 else "dodge_left"
 	return "dodge_backward" if longitudinal<0 else "dodge_forward"
 
-func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vector3,state:Dictionary,visual:Dictionary,dt:float,radius:float,aiming:bool,aim_direction:Vector3)->void:
+func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vector3,state:Dictionary,visual:Dictionary,dt:float,radius:float,aiming:bool)->void:
 	if int(visual.id)!=actor_id:
 		visual.id=actor_id;visual.previous=p;visual.trail.reset()
 	var prior:Vector3=visual.previous
@@ -551,6 +560,8 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 	else:
 		if not art.animate(actor,clips,phase<0,phase,backwards) and (int(state.attack.stage)>=2 or state.stance in [3,5] or aiming):
 			push_error("可见动作动画缺失："+str(clips))
+	var aim_direction:Vector3=state.action_direction
+	if visual.aim_pose!=null:visual.aim_pose.direction=aim_direction
 	# 保留行走/冲刺动画循环，仅叠加由蓄力进度驱动的准备姿态。
 	if is_instance_valid(jump_modifier):
 		var charge:float=float(state.attack.get("jump_charge_phase",0.0))
@@ -566,8 +577,7 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 	if (bool(state.get("primary_binding",{}).get("info",{}).get("projectile",false)) or bool(state.get("secondary_binding",{}).get("info",{}).get("projectile",false))) and actor.has_meta("bow_mount"):
 		bow_modifier.configure(actor)
 		var drawing:bool=bool(state.attack.projectile) and state.attack.stage in [5,6]
-		var hand:Node3D=actor.get_meta("weapon_mount")
-		bow_modifier.update(aiming,aim_direction,up,hand.global_position,state.attack.attack_charge_phase,drawing)
+		bow_modifier.update(aim_direction if aiming or bool(state.attack.projectile) else Vector3.ZERO,up,f,state.attack.attack_charge_phase,drawing)
 	# 人形受击动作不可用时，程序化轻微倾斜仍然可见。
 	if state.dodge_phase<0 and int(state.attack.stage)==0 and state.stance!=3:feedback.apply_reaction(actor,actor_id)
 	visual.trail.update_trail(self,actor,state.attack,dt,feedback.config,distance<60 and camera.is_position_in_frustum(actor.global_position))
@@ -611,13 +621,13 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 		if i==0:
 			var combat:Dictionary=state.combat_actors[actor_id]
 			# 玩家也用公共帧；UI 调试仍读取独立的详细玩家快照。
-			draw_combat_actor(actor,actor_id,player.p,player.f,visual_facing,combat,humanoid_visuals[0],dt,float(state.radius),bow_aim,-camera.global_basis.z)
+			draw_combat_actor(actor,actor_id,player.p,player.f,visual_facing,combat,humanoid_visuals[0],dt,float(state.radius),bool(combat.bow_aim))
 		elif state.get("combat_actors",{}).has(actor_id) and target_rows.mode_at(i)!=6:
 			var combat:Dictionary=state.combat_actors[actor_id]
 			var p:Vector3=target_rows.position_at(i)
 			var f:Vector3=target_rows.forward_at(i)
 			if not humanoid_visuals.has(i):humanoid_visuals[i]=make_combat_visuals(actor,p)
-			draw_combat_actor(actor,actor_id,p,f,f,combat,humanoid_visuals[i],dt,float(state.radius),bool(combat.bow_aim),f)
+			draw_combat_actor(actor,actor_id,p,f,f,combat,humanoid_visuals[i],dt,float(state.radius),bool(combat.bow_aim))
 		else:
 			var p:Vector3=target_rows.position_at(i)
 			var f:Vector3=target_rows.forward_at(i)

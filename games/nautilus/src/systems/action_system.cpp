@@ -85,7 +85,7 @@ void ActionSystem::pause(ActorRuntime& actor) {
     if(!actor.control||!actor.combat)return;
     auto& input=*actor.control;auto& combat=*actor.combat;
     actor.pending_item=0;if(queries_.switching(actor))actor.state.equipment().timeline.cancel();
-    combat.bow_sight_.reset();input.actions_.clear();actor.state.body().buffer.clear();input.walk_=input.steer_=0;input.walk_forward_.reset();input.movement_.reset();
+    combat.aim_ray_.reset();input.actions_.clear();actor.state.body().buffer.clear();input.walk_=input.steer_=0;input.walk_forward_.reset();input.movement_.reset();
     if(queries_.dodge_elapsed(actor)>=0)actor.state.body().timeline.cancel();
     if(queries_.preparing_attack(actor))abilities_.cancel_attack(actor);else abilities_.clear_attack_input(actor);
     input.flags_=0;abilities_.stop_sustained(actor);input.jump_charge_s_=0;

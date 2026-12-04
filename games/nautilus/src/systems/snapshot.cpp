@@ -43,6 +43,7 @@ void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const n
         row.evade_direction=state.evade_direction;row.gear=state.gear;row.moving=a.control->walk_!=0||state.stage==NAUTILUS_ATTACK_APPROACH;
         for(uint32_t i=0;i<NAUTILUS_SLOT_COUNT;++i)row.gears[i]=action_system_.worn(a,i);
         std::copy(std::begin(state.animation),std::end(state.animation),row.animation);
+        if(state.stage||action_system_.aim_active(a))row.action_direction=a.combat->action_direction_;
         row.serial=state.serial;row.world_origin=add(combat_executor_.ground_position(a),scale(a.pose.p,a.height_));
         const auto& geometry=combat_executor_.geometry();
         const bool projectile=action_system_.has_projectile(state.gear);

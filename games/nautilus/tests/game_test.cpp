@@ -174,9 +174,20 @@ int main(int argc,char** argv){
     auto gatherer=harvesting.capture_player();
     gatherer.f=toward(gatherer.p,harvesting.resources()[0].p);
     CHECK(harvesting.restore_split(gatherer,harvesting.capture_planet(0)));
+    harvesting.grant_starter_items();
+    bool has_axe=false;
+    for(const auto& item:harvesting.player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_axe"){
+        CHECK(harvesting.equip_item(item.id)==NAUTILUS_OK);has_axe=true;
+    }
+    CHECK(has_axe);
+    const auto wood_before=harvesting.home_state().wood;
     CHECK(harvesting.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==NAUTILUS_OK);
-    harvesting.update(200);
-    CHECK(harvesting.home_state().wood==1&&harvesting.resources()[0].ready>0);
+    harvesting.update(20);
+    std::vector<nautilus_actor_combat_frame> harvest_frames(harvesting.combat_actor_count());
+    harvesting.read_combat_actors(harvest_frames);
+    CHECK(harvest_frames[0].gear==NAUTILUS_GEAR_AXE+1&&dot(harvest_frames[0].action_direction,gatherer.f)>.9);
+    for(int step=0;step<50&&harvesting.home_state().wood==wood_before;++step)harvesting.update(20);
+    CHECK(harvesting.home_state().wood==wood_before+1&&harvesting.resources()[0].ready>0);
     CHECK(harvesting.snapshot().message==NAUTILUS_GATHERED);
     // 从障碍物外侧朝中心冲刺，必须停在足迹之外，且能够后退离开。
     const auto collision_config=load_config(root/"world.yaml");

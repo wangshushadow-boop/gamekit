@@ -258,6 +258,11 @@ void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick)
 }
 bool CombatExecutor::advance_ability(ActorRuntime& actor,double dt,double speed){
     const auto active=action_system_.execution(actor);
+    if(actor.combat){
+        if(active.tracks_direction()&&active.gear&&(!actor.combat->attack_resolved_||active.kind==AbilityKind::aim))
+            update_action_direction(actor,active,action_origin(actor,active));
+        else if(active.kind==AbilityKind::none||active.phase==AbilityPhase::approach)actor.combat->action_direction_={};
+    }
     if(active.kind==AbilityKind::contact_charge)return advance_contact(actor,dt);
     if(active.kind==AbilityKind::melee||active.kind==AbilityKind::projectile||active.kind==AbilityKind::gather){
         advance_weapon(actor,dt,speed);return true;

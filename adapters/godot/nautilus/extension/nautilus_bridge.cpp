@@ -61,7 +61,7 @@ class NautilusBridge : public RefCounted {
         if(!self.pose_callback.is_valid()||!self.gear_loaded)return -1;
         const Dictionary info=self.gear_cache.get(q->gear,Dictionary{});
         Dictionary row;row["actor_id"]=int64_t(q->actor_id);row["serial"]=int64_t(q->serial);
-        row["origin"]=vec(q->origin);row["forward"]=vec(q->forward);row["phase"]=q->phase;
+        row["action_direction"]=vec(q->action_direction);row["origin"]=vec(q->origin);row["forward"]=vec(q->forward);row["phase"]=q->phase;
         row["kind"]=q->kind;row["gear"]=q->gear;row["socket"]=q->socket;
         row["animation"]=String::utf8(q->animation);row["visual"]=info.get("visual",String());row["blade"]=info.get("blade",String());
         const Variant result=self.pose_callback.call(row);
@@ -77,7 +77,7 @@ protected:
         ClassDB::bind_method(D_METHOD("apply_tuning","domain","yaml","validate_only"),&NautilusBridge::apply_tuning,DEFVAL(false));
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
-        ClassDB::bind_method(D_METHOD("set_bow_sight","origin","direction","grip"),&NautilusBridge::set_bow_sight);
+        ClassDB::bind_method(D_METHOD("set_aim_ray","origin","direction"),&NautilusBridge::set_aim_ray);
         ClassDB::bind_method(D_METHOD("submit_motion","movement","facing","flags","action","locked_id"), &NautilusBridge::submit_motion);
         ClassDB::bind_method(D_METHOD("bind_quickslot","slot","item_id"), &NautilusBridge::bind_quickslot);
         ClassDB::bind_method(D_METHOD("swap_quickslots","first","second"), &NautilusBridge::swap_quickslots);
@@ -127,8 +127,8 @@ public:
     int submit(int walk,int steer,int flags,int action) {
         return nautilus_submit_input(ctx,walk,steer,flags,action);
     }
-    int set_bow_sight(Vector3 origin,Vector3 direction,Vector3 grip){
-        return nautilus_set_bow_sight(ctx,{origin.x,origin.y,origin.z},{direction.x,direction.y,direction.z},{grip.x,grip.y,grip.z});
+    int set_aim_ray(Vector3 origin,Vector3 direction){
+        return nautilus_set_aim_ray(ctx,{origin.x,origin.y,origin.z},{direction.x,direction.y,direction.z});
     }
     int submit_motion(Vector3 movement,Vector3 facing,int flags,int action,int64_t locked_id) {
         return nautilus_submit_motion(ctx,{movement.x,movement.y,movement.z},{facing.x,facing.y,facing.z},flags,action,locked_id);
@@ -262,7 +262,7 @@ public:
             attack["attack_prepare_fraction"]=x.prepare;attack["jump_charge_phase"]=x.jump;attack["evade_direction"]=vec(x.evade_direction);
             attack["animation"]=String::utf8(x.animation);attack["projectile"]=gear(x.gear).get("projectile",false);
             attack["blade"]=gear(x.gear).get("blade",String());attack["socket"]=gear(x.gear).get("attack_socket",0);attack["visual"]=gear(x.gear).get("visual",String());attack["serial"]=int64_t(x.serial);
-            attack["pose_phase"]=x.pose_phase;actor["guard_phase"]=x.guard_phase;actor["guard_gear"]=x.guard_gear;
+            actor["action_direction"]=vec(x.action_direction);attack["pose_phase"]=x.pose_phase;actor["guard_phase"]=x.guard_phase;actor["guard_gear"]=x.guard_gear;
             actor["guard_animation"]=String::utf8(x.guard_animation);actor["aim_animation"]=String::utf8(x.aim_animation);
             actor["switch_animation"]=String::utf8(x.switch_animation);
             const auto binding=[&](uint32_t id,uint32_t kind){Dictionary b;b["gear"]=id;b["kind"]=kind;b["info"]=gear(id);return b;};

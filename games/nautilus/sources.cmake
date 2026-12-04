@@ -24,6 +24,7 @@ set(NAUTILUS_SOURCES
     src/systems/significance_system.cpp
     src/systems/lod_system.cpp
     src/systems/snapshot.cpp
+    src/systems/action/action_direction.cpp
     src/systems/action/action_context.cpp
     src/systems/action/action_queries.cpp
     src/systems/action/ability_actions.cpp

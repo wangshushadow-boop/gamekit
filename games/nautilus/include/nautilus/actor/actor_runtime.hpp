@@ -9,7 +9,7 @@
 #include <vector>
 namespace nautilus {
 struct AttackDefinition;
-struct BowSight { Vec3 camera,direction,grip; };
+struct AimRay { Vec3 camera,direction; };
 // 仅保存输入和移动手势；战斗运行数据属于独立的可选组件。
 struct ActorInputState {
     uint32_t flags_=0;
@@ -29,6 +29,7 @@ using PlayerState=ActorInputState; // 旧输入适配器的类型名，不再代
 struct AbilityRuntime {
     std::optional<uint64_t> melee_target_; // 只保存实例 ID，死亡重生后旧目标自动失效
     std::optional<size_t> gather_target_;
+    Vec3 action_direction_{}; // 当前动作的世界指向，零向量使用原动画
     Vec3 swing_from_{}, swing_toward_{};
     double melee_step_m_=0;
     // 按键意图和准备阶段不结算伤害、不提前扣体力；同一全身动作组拥有阶段时钟。
@@ -51,7 +52,7 @@ struct AbilityRuntime {
     std::array<Vec3,2> last_blade_{}; // 同一动作连续固定步末端的世界刃线
     ActorId blade_actor_=0;uint64_t blade_serial_=0;double blade_elapsed_=-1;
     std::vector<uint64_t> attack_hits_; // 同一次挥击按实例 ID 去重，重生实例也不会继承旧命中记录
-    std::optional<BowSight> bow_sight_;
+    std::optional<AimRay> aim_ray_;
 };
 // 所有角色共享实例标识、球面位姿、受击状态及动作时钟；属性仍归 CharacterManager。
 struct ActorRuntime {

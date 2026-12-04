@@ -258,7 +258,7 @@ func run() -> void:
 	# 真实隐藏骨架采样：无需发生伤害即可验证轨迹缓存及攻击编号隔离。
 	var debug_player:Dictionary=scene.game.snapshot().actors[0]
 	sweep.debug_actor_id=int(debug_player.id)
-	var sample:Dictionary={"actor_id":debug_player.id,"serial":1,"origin":scene.view.terrain.surface_position(debug_player.p,0.0),"forward":debug_player.f,"kind":0,"gear":3,"socket":0,"visual":"sword","blade":"sword_blade","animation":"sword_regular_a","phase":.48}
+	var sample:Dictionary={"actor_id":debug_player.id,"serial":1,"action_direction":Vector3.ZERO,"origin":scene.view.terrain.surface_position(debug_player.p,0.0),"forward":debug_player.f,"kind":0,"gear":3,"socket":0,"visual":"sword","blade":"sword_blade","animation":"sword_regular_a","phase":.48}
 	var debug_result:PackedVector3Array=scene.view.sample_combat_pose(sample)
 	if not check(debug_result.size()==4 and not sweep.debug_samples.is_empty(),"真实挂点采样"):return
 	sample.actor_id=int(debug_player.id)+10000

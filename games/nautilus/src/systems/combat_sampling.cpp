@@ -52,6 +52,7 @@ Capsule CombatExecutor::hurt_body(const ActorRuntime& a)const noexcept{return bo
 SocketFrame CombatExecutor::sample_socket(const ActorRuntime& a,uint32_t gear,uint32_t socket,std::string_view clip,double phase,uint64_t serial)const{
     nautilus_pose_sample_request q{};
     q.actor_id=a.id;q.serial=serial;q.origin=add(ground(a),scale(a.pose.p,a.height_));q.forward=a.pose.f;q.phase=phase;
+    if(serial&&a.combat)q.action_direction=a.combat->action_direction_;
     q.kind=a.kind;q.gear=gear;q.socket=socket;
     if(clip.empty()||clip.size()>=sizeof(q.animation)||!pose_sampler_)throw std::runtime_error("invalid pose sample");
     std::copy(clip.begin(),clip.end(),q.animation);
