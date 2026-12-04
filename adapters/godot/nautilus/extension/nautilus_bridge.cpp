@@ -76,6 +76,8 @@ protected:
         ClassDB::bind_method(D_METHOD("advance","elapsed_ms"), &NautilusBridge::advance);
         ClassDB::bind_method(D_METHOD("set_profiling","enabled"), &NautilusBridge::set_profiling);
         ClassDB::bind_method(D_METHOD("performance"), &NautilusBridge::performance);
+        ClassDB::bind_method(D_METHOD("set_focus_actor","id"), &NautilusBridge::set_focus_actor);
+        ClassDB::bind_method(D_METHOD("lod"), &NautilusBridge::lod);
         ClassDB::bind_method(D_METHOD("pause_input"), &NautilusBridge::pause_input);
         ClassDB::bind_method(D_METHOD("spatial_smoke"), &NautilusBridge::spatial_smoke);
         ClassDB::bind_method(D_METHOD("motion_smoke"), &NautilusBridge::motion_smoke);
@@ -116,6 +118,16 @@ public:
     }
     int submit_motion(Vector3 movement,Vector3 facing,int flags,int action,int64_t locked_id) {
         return nautilus_submit_motion(ctx,{movement.x,movement.y,movement.z},{facing.x,facing.y,facing.z},flags,action,locked_id);
+    }
+    int set_focus_actor(int64_t id){return id>=0?nautilus_set_focus_actor(ctx,uint64_t(id)):NAUTILUS_INVALID_ARGUMENT;}
+    Dictionary lod()const{
+        nautilus_lod_state s{};Dictionary d;
+        if(nautilus_get_lod(ctx,&s)!=NAUTILUS_OK)return d;
+        Array counts;for(auto n:s.counts)counts.append(n);
+        d["counts"]=counts;d["far_updates"]=int64_t(s.far_updates);d["far_deferred"]=int64_t(s.far_deferred);
+        Dictionary a;a["enabled"]=s.animation_enabled!=0;a["near_hz"]=s.animation_near_hz;a["far_hz"]=s.animation_far_hz;
+        a["near_m"]=s.animation_near_m;a["far_m"]=s.animation_far_m;a["hysteresis_m"]=s.animation_hysteresis_m;a["budget_ms"]=s.animation_budget_ms;
+        d["animation"]=a;return d;
     }
     int set_profiling(bool enabled){return nautilus_set_profiling(ctx,enabled?1u:0u);}
     Dictionary performance() const{

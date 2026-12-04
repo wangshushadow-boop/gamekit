@@ -25,6 +25,12 @@ func run() -> void:
 	if not check(game.start(preload("res://main.gd").data_root(),42,1)==0,"初始化失败"): return
 	if not check(game.spatial_smoke(),"Godot 原生空间查询"):return
 	if not check(game.motion_smoke(),"Godot 运动执行器：通行、阻挡、跳跃"):return
+	var lod:Dictionary=game.lod()
+	if not check(lod.has("animation") and lod.counts.size()==3,"LOD 配置桥接"):return
+	var budget=preload("res://animation_budget.gd").new()
+	budget.configure(lod.animation)
+	if not check(budget.classify(2,100,false,false)==3 and budget.classify(3,100,false,true)==0,"离屏动画暂停与关键动作提升"):return
+	if not check(budget.classify(0,16,true,false)==0 and budget.classify(1,16,true,false)==1,"动画分级滞回"):return
 	var state: Dictionary = game.snapshot()
 	if not check(state.actors.size()>=4 and state.attributes.health>0,"角色快照"): return
 	if not check(state.attack.stage==0 and game.read_impacts().is_empty(),"战斗状态与空事件队列"):return

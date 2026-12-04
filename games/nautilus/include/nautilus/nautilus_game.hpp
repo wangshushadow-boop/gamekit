@@ -10,6 +10,8 @@
 #include "nautilus/actor/actor_registry.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/core/system_scheduler.hpp"
+#include "nautilus/core/budget_manager.hpp"
+#include "nautilus/systems/significance_system.hpp"
 #include "nautilus/core/profiler.hpp"
 #include "nautilus/spatial/spatial_hash.hpp"
 #include "nautilus/systems/combat_system.hpp"
@@ -67,6 +69,8 @@ public:
     void set_motion(Vec3 movement,Vec3 facing,uint32_t action);
     uint32_t update(double elapsed_ms);
     void pause();
+    void set_focus_actor(uint64_t id) noexcept{focus_actor_=id;}
+    nautilus_lod_state lod_state() const noexcept;
     void set_profiling(bool enabled) noexcept{profiler_.enabled(enabled);}
     nautilus_performance_state performance() const noexcept{return profiler_.frame();}
     void set_spatial_query(gamekit::spatial::SpatialQuery query) noexcept {spatial_query_=query;}
@@ -236,9 +240,15 @@ private:
     void update_player_attack(double dt,double speed);
     void finish_player_attack();
     void update_animal(size_t index,double dt);
+    void update_npcs(double dt);
+    bool npc_due(const ActorRuntime& actor,bool perception) const noexcept;
     bool update_beast_pursuit(size_t index,double dt);
     Config config_;
     SystemScheduler scheduler_;
+    SignificanceSystem significance_;
+    BudgetManager ai_budget_;
+    uint64_t focus_actor_=0,far_updates_=0,far_deferred_=0;
+    std::array<uint32_t,3> lod_counts_{};
     mutable Profiler profiler_;
     SpatialHash actor_index_,bush_index_,resource_index_,obstacle_index_;
     bool obstacles_dirty_=true,actor_index_valid_=true;

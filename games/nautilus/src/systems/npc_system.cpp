@@ -70,8 +70,8 @@ bool Game::update_beast_pursuit(size_t index,double dt){
     const double gap=distance(beast.pose.p,player);
     if(beast.mode==NAUTILUS_IDLE&&gap>c.beast_alert_range_m){beast.ai_perceived=false;return false;}
     // 进入攻击距离、首次发现或目标实例变化立即确认视线；追击距离与脱战每步判断。
-    if(!beast.ai_perceived||beast.ai_observed_player!=actors_[0].id||gap<=c.beast_charge_start_m||scheduler_.perception(tick_,beast.id)){
-        profiler_.perception();beast.ai_player_visible=visible(beast.pose.p,player);
+    if(beast.mode==NAUTILUS_CHASE||!beast.ai_perceived||beast.ai_observed_player!=actors_[0].id||gap<=c.beast_charge_start_m||npc_due(beast,true)){
+        profiler_.perception();beast.last_perception_tick=tick_;beast.ai_player_visible=visible(beast.pose.p,player);
         beast.ai_perceived=true;beast.ai_observed_player=actors_[0].id;
     }
     if(distance(beast.nest.p,player)>c.beast_leash_m||
@@ -108,6 +108,15 @@ void Game::update_animal(size_t index,double dt){
         if(status_rules_.hit_stun_pauses)return; // 默认不推进原 AI 前摇、冲撞或逃跑计时
     }
     a.advance_mode(dt);
+    double idle_dt=dt;
+    if(a.simulation_lod==2&&a.mode==NAUTILUS_IDLE){
+        const auto& lod=significance_.config();
+        ++a.idle_steps;
+        const bool overdue=a.idle_steps>=lod.max_defer_steps;
+        if(!overdue&&!scheduler_.due(tick_,a.id,lod.far_motion_hz))return;
+        if(!ai_budget_.admit(overdue)){++far_deferred_;return;}
+        ++far_updates_;idle_dt=dt*a.idle_steps;a.idle_steps=0;
+    }else a.idle_steps=0;
     if(innate_ability(a.kind)&&update_beast_pursuit(index,dt))return;
     if(a.mode==NAUTILUS_IDLE){
         const auto angle_to=[&](Vec3 p){
@@ -125,8 +134,8 @@ void Game::update_animal(size_t index,double dt){
             const bool invalid_food=a.ai_food&&(*a.ai_food>=bushes_.size()||bushes_[*a.ai_food].ready>0);
             const bool invalid_follow=a.ai_follow&&a.ai_follow!=actors_[0].id;
             const bool fresh=!a.ai_goal_valid||invalid_food||invalid_follow;
-            if(fresh||scheduler_.perception(tick_,a.id)){
-                profiler_.perception();
+            if(fresh||npc_due(a,true)){
+                profiler_.perception();a.last_perception_tick=tick_;
                 std::vector<ai::Candidate> candidates;
                 const auto ids=nearby(bush_index_,a.pose.p,npc_system_.forage_radius(),bushes_.size());
                 candidates.reserve(ids.size());
@@ -142,8 +151,8 @@ void Game::update_animal(size_t index,double dt){
                 const auto follow=npc_system_.select_friend(friend_candidate);
                 a.ai_follow=follow.id;
             }
-            if(fresh||scheduler_.decision(tick_,a.id)){
-                profiler_.decision();
+            if(fresh||npc_due(a,false)){
+                profiler_.decision();a.last_decision_tick=tick_;
                 a.ai_action=npc_system_.choose_rabbit_action(a.ai_food.has_value(),a.ai_follow!=0);
                 a.ai_goal_valid=true;
             }
@@ -155,7 +164,7 @@ void Game::update_animal(size_t index,double dt){
         if(night)goal=a.nest.p;
         if(distance(a.pose.p,goal)>1){
             a.pose.f=toward(a.pose.p,goal);
-            execute_actor_motion(a,AIController::move(a.id),dt*value(characters_.get_snapshot(a.id)).effective_attributes.movement_speed_mps,true);
+            execute_actor_motion(a,AIController::move(a.id),idle_dt*value(characters_.get_snapshot(a.id)).effective_attributes.movement_speed_mps,true);
         }
         return;
     }

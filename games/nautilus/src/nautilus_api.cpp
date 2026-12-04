@@ -117,6 +117,14 @@ nautilus_error nautilus_submit_motion(nautilus_context* c,nautilus_vec3 movement
         return result;
     });
 }
+nautilus_error nautilus_set_focus_actor(nautilus_context* c,uint64_t id){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    c->active()->set_focus_actor(id);return NAUTILUS_OK;
+}
+nautilus_error nautilus_get_lod(const nautilus_context* c,nautilus_lod_state* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    *out=c->active()->lod_state();return NAUTILUS_OK;
+}
 nautilus_error nautilus_set_profiling(nautilus_context* c,uint32_t enabled){
     if(!c||enabled>1)return NAUTILUS_INVALID_ARGUMENT;
     c->active()->set_profiling(enabled!=0);return NAUTILUS_OK;

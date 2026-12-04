@@ -50,7 +50,7 @@ jobs:
           cmake --preset dev
           cmake --build --preset dev -j2
           ctest --preset dev
-      - name: Nautilus P5 performance benchmark
+      - name: Nautilus P5-P6 performance benchmark
         if: ${{ !cancelled() }}
         run: |
           cmake --preset release

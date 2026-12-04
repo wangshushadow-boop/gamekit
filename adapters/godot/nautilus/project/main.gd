@@ -329,14 +329,15 @@ func _physics_process(delta:float)->void:
 		if result!=0:hud.notice("操作失败：%d"%result)
 	pending.clear()
 	game.submit_motion(movement,facing,flags,0,0)
+	game.set_focus_actor(view.lock_id if view.lock_target>=0 else 0)
 	if performance_panel.visible:game.set_profiling(true)
 	var steps:int=game.advance(delta*1000)
-	if performance_panel.visible and steps>=0:performance_panel.sample(game.performance(),delta)
 	if steps<0:
 		ready_to_play=false
 		hud.notice("模拟失败：%d"%steps)
 	elif steps>0:
 		refresh(false,steps*.02)
+		if performance_panel.visible:performance_panel.sample(game.performance(),delta,game.lod(),view.animation_budget.stats())
 		save_elapsed+=steps*.02
 		if acted or save_elapsed>=3:
 			save_game()
@@ -361,6 +362,8 @@ func refresh(force:bool,dt:float=.02)->void:
 		tuning.reapply()
 		var planets:Array=game.planets()
 		view.rebuild(state,game.terrain(),game.scenery(),planets)
+		var lod:Dictionary=game.lod()
+		view.animation_budget.configure(lod.get("animation",{}))
 		# 隐藏骨骼采样器已就绪；回调只读传入数据，不再访问游戏 API。
 		if game.set_weapon_sweep(view.query_weapon_sweep)!=0 or game.set_shield_query(view.query_shield)!=0:
 			push_error("注册武器扫掠失败");ready_to_play=false;return

@@ -6,6 +6,8 @@ const CombatFeedback = preload("res://combat_feedback.gd")
 const WeaponSweep = preload("res://weapon_sweep.gd")
 const JumpPreparation = preload("res://jump_preparation.gd")
 const CombatDebug = preload("res://combat_debug.gd")
+const AnimationBudget=preload("res://animation_budget.gd")
+var animation_budget=AnimationBudget.new()
 var combat_debug=CombatDebug.new()
 var weapon_sweep := WeaponSweep.new()
 var feedback := CombatFeedback.new()
@@ -160,6 +162,7 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 			parent.remove_child(node)
 			node.queue_free()
 	actors.clear()
+	animation_budget.reset()
 	resources.clear()
 	bushes.clear()
 	buildings.clear()
@@ -437,6 +440,7 @@ static func step_dodge_clip(direction:Vector3,forward:Vector3,up:Vector3)->Strin
 	return "dodge_backward" if longitudinal<0 else "dodge_forward"
 
 func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
+	animation_budget.begin()
 	feedback.advance(dt)
 	feedback.consume(impacts,terrain,state.actors[0].p,state.radius)
 	target_rows=state.actors
@@ -546,16 +550,16 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 		else:
 			pose(actor,row.p,row.f)
 			actor.scale=Vector3(1,.85 if row.mode==1 else 1.0,1)*landmark_scale
-			if row.mode==6 and float(row.hp)<=0:
-				# 动物没有通用人形死亡骨骼：原地渐进侧倒，重生后恢复正常。
+			var dead:bool=row.mode==6 and float(row.hp)<=0
+			var frozen:bool=dead or feedback.is_frozen(int(row.id))
+			var important:bool=int(row.mode) in [1,2,3,4,5,6,7,8] or (lock_target>=0 and int(row.id)==lock_id) or feedback.reaction(int(row.id))>0 or frozen
+			animation_budget.update(actor,row,camera,art,dt,important,frozen)
+			if dead:
+				# 动物死亡仍按业务事件完整表现，不参与动画降频。
 				var fall:float=feedback.death_progress(int(row.id))
 				actor.rotate_object_local(Vector3.FORWARD,PI*.5*fall)
 				actor.position+=Vector3(row.p)*.25*fall
-				feedback.pause_animation(actor)
-			elif feedback.is_frozen(int(row.id)):
-				feedback.pause_animation(actor)
-			else:
-				art.animate(actor,["run","walk"] if row.mode in [2,5,7,8] else ["idle","stand"],true)
+			elif not frozen:
 				feedback.apply_reaction(actor,int(row.id))
 	# 拖尾仅使用可见武器挂点的实际世界轨迹，随攻击结束自然消散。
 	weapon_sweep.update_trail(self,actors[0],state.attack,dt,feedback.config,distance<60)

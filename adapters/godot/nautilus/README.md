@@ -171,3 +171,6 @@ KayKit Free 1.1 Rig_Medium 的 Dodge_Left/Right/Backward/Forward 经离线重定
 ### F7 性能诊断
 
 F7 开关 CPU 模拟诊断：最近 update 阶段耗时、最近 240 次非空 update 的 P95/P99、空间查询候选、AI 决策/感知、障碍重建与固定步积余/丢弃时间。FPS 为引擎报告值，逻辑耗时不含渲染及 UI。F8/F9 功能不变。性能配置 `templates/performance.yaml` 重启生效。
+
+### P6 动画预算
+NPC 表现动画按相机距离和视锥分级，完整/30Hz/10Hz/离屏暂停；锁定、战斗、受击及死亡表现保持完整。独立隐藏命中骨架不降频。F7 显示各级数量、手动采样/调度开销和推迟次数，LOD0 自动骨骼求值时间不计入该手动指标。参数位于 `templates/lod.yaml`，重启加载。

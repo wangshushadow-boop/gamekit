@@ -17,7 +17,7 @@ void require(bool ok,const char* message){if(!ok)throw std::runtime_error(messag
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style)
-    :config_(load_config(root/"world.yaml")),scheduler_(load_performance_config(root/"templates/performance.yaml")),action_policies_(load_action_policies(root/"templates/action/policies.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),status_rules_(load_status_rules(root/"templates/status/effects.yaml")),planet_(root,style,seed,config_.radius),combat_system_(seed),player_id_(player_id),planet_id_(planet_id),climate_(load_planet_climate(root,style)),weather_schedule_(climate_,planet_.seed(),planet_id_){
+    :config_(load_config(root/"world.yaml")),scheduler_(load_performance_config(root/"templates/performance.yaml")),significance_(load_lod_config(root/"templates/lod.yaml")),action_policies_(load_action_policies(root/"templates/action/policies.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),status_rules_(load_status_rules(root/"templates/status/effects.yaml")),planet_(root,style,seed,config_.radius),combat_system_(seed),player_id_(player_id),planet_id_(planet_id),climate_(load_planet_climate(root,style)),weather_schedule_(climate_,planet_.seed(),planet_id_){
     set_time(0);
     require(player_id_&&planet_id_,"world identity");
     for(auto kind:kinds) {
@@ -67,6 +67,7 @@ void Game::respawn(size_t index){
     if(index!=0)a.set_mode(NAUTILUS_IDLE);
     else a.mode=NAUTILUS_IDLE;
     a.status.clear();a.ai_perceived=a.ai_goal_valid=false;a.ai_food.reset();a.ai_follow=a.ai_observed_player=0;
+    a.simulation_lod=0;a.idle_steps=0;a.last_decision_tick=a.last_perception_tick=0;
     update_actor_spatial(a);
     if(index==0){
         arrows_.clear();combat_state().bow_sight_.reset();
@@ -92,7 +93,7 @@ void Game::step(double dt){
     {Profiler::Scope timer(profiler_,Profiler::movement);speed=update_player_movement(dt);}
     {Profiler::Scope timer(profiler_,Profiler::combat);update_player_attack(dt,speed);advance_arrows(dt);}
     {Profiler::Scope timer(profiler_,Profiler::world);advance_cooldowns(dt);update_ecology();}
-    {Profiler::Scope timer(profiler_,Profiler::npc);for(size_t i=1;i<actors_.size();++i)update_animal(i,dt);}
+    {Profiler::Scope timer(profiler_,Profiler::npc);update_npcs(dt);}
     {Profiler::Scope timer(profiler_,Profiler::action);finish_player_attack();}
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
@@ -102,7 +103,7 @@ void Game::set_motion(Vec3 movement,Vec3 facing,uint32_t action){
     PlayerController::set_motion(actors_.player(),movement,facing,action);
 }
 uint32_t Game::update(double elapsed_ms){
-    profiler_.begin(elapsed_ms);
+    profiler_.begin(elapsed_ms);far_updates_=far_deferred_=0;
     const auto steps=clock_.accumulate(elapsed_ms);
     for(uint32_t i=0;i<steps;++i)step(.02);
     profiler_.end(steps,clock_.backlog(),clock_.dropped());

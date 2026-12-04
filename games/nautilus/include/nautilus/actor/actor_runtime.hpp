@@ -53,6 +53,9 @@ struct ActorRuntime {
     // 低频 AI 缓存只保存目标 ID 或果丛下标；运动仍逐固定步执行。
     bool ai_perceived=false,ai_goal_valid=false,ai_player_visible=false;
     uint32_t ai_action=0;
+    uint8_t simulation_lod=0;
+    uint32_t idle_steps=0; // 仅远端闲置移动的累计固定步
+    uint64_t last_decision_tick=0,last_perception_tick=0;
     std::optional<size_t> ai_food;
     ActorId ai_follow=0,ai_observed_player=0;
     double height_=0,vertical_speed_=0;

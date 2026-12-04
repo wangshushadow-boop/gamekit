@@ -69,3 +69,6 @@ cmake --build --preset release --target nautilus_performance_benchmark -j2
 ```
 
 同一 Seed 下输出 10/50/100/500 NPC 的参考/优化对比 CSV，报告 CPU 固定步 mean/P95/P99、阶段耗时及候选计数。真实渲染帧率需在 Godot 端另测。新增 `nautilus.scheduler` 和 `nautilus.spatial_index` 测试。
+
+## P6 LOD 与预算
+`templates/lod.yaml` 定义模拟和表现 LOD；可关闭 simulation.enabled 进行 P5 对照，关闭 animation.enabled 恢复 NPC 原动画更新。F7 显示分级及预算计数。原生基准现在输出 reference/p5/p6 三档；新增 `nautilus.lod` 测试。非活跃星球维持已有 Universe 抽象推进，未做网格 LOD 或多线程。

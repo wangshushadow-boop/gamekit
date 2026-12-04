@@ -31,38 +31,47 @@ int main(int argc,char** argv){
     fs::remove_all(fixture);fs::create_directories(fixture);
     fs::copy(root/"templates",fixture/"templates",fs::copy_options::recursive);
     fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
-    std::cout<<"npc,mode,mean_ms,p95_ms,p99_ms,queries,candidates,full_candidates,decisions,perceptions,rebuilds,action_ms,movement_ms,combat_ms,npc_ms,world_ms,spatial_ms\n";
+    std::cout<<"npc,mode,mean_ms,p95_ms,p99_ms,queries,candidates,full_candidates,decisions,perceptions,rebuilds,action_ms,movement_ms,combat_ms,npc_ms,world_ms,spatial_ms,lod0,lod1,lod2,far_updates,far_deferred\n";
     for(int count:{10,50,100,500}){
         auto world=read(root/"world.yaml");
         // 三只初始 NPC 已存在；保持同一 Seed、地图及两类动物比例。
         field(world,"wild_rabbits",std::to_string((count-3)/2));
         field(world,"wild_beasts",std::to_string(count-3-(count-3)/2));
         write(fixture/"world.yaml",world);
-        for(bool optimized:{false,true}){
+        for(int mode:{0,1,2}){
             auto performance=read(root/"templates/performance.yaml");
-            if(!optimized)for(auto key:{"spatial_index","staggered_ai","dirty_obstacles","cache_weather","active_cooldowns"})field(performance,key,"false");
+            if(mode==0)for(auto key:{"spatial_index","staggered_ai","dirty_obstacles","cache_weather","active_cooldowns"})field(performance,key,"false");
             write(fixture/"templates/performance.yaml",performance);
+            auto lod=read(root/"templates/lod.yaml");
+            const auto pos=lod.find("  enabled: true");
+            if(pos==std::string::npos)throw std::runtime_error("simulation LOD flag");
+            if(mode!=2)lod.replace(pos,15,"  enabled: false");
+            const auto budget=lod.find("  budget_ms: 0.5");
+            if(budget!=std::string::npos)lod.replace(budget,16,"  budget_ms: 0");
+            write(fixture/"templates/lod.yaml",lod);
             Game game(fixture,42);
             if(game.actor_count()!=size_t(count+1))throw std::runtime_error("actor count");
             for(uint64_t tick=0;tick<180*50;tick+=50){game.set_time(tick);if(game.home_state().day_fraction>.3&&game.home_state().day_fraction<.7)break;}
             for(int i=0;i<50;++i)game.update(20);
             game.set_profiling(true);
             std::vector<double> samples;
-            uint64_t queries=0,candidates=0,full=0,decisions=0,perceptions=0,rebuilds=0;
+            uint64_t queries=0,candidates=0,full=0,decisions=0,perceptions=0,rebuilds=0,far_updates=0,far_deferred=0;
             double phase[6]{};
             for(int i=0;i<150;++i){
                 const auto start=std::chrono::steady_clock::now();game.update(20);
                 samples.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count());
                 const auto p=game.performance();
+                const auto lod_state=game.lod_state();far_updates+=lod_state.far_updates;far_deferred+=lod_state.far_deferred;
                 queries+=p.spatial_queries;candidates+=p.spatial_candidates;full+=p.spatial_full_candidates;
                 decisions+=p.ai_decisions;perceptions+=p.ai_perceptions;rebuilds+=p.obstacle_rebuilds;
                 for(int j=0;j<6;++j)phase[j]+=p.phase_ms[j];
             }
             std::sort(samples.begin(),samples.end());
-            std::cout<<count<<','<<(optimized?"optimized":"reference")<<','<<std::accumulate(samples.begin(),samples.end(),0.)/samples.size()<<','
+            std::cout<<count<<','<<(mode==0?"reference":mode==1?"p5":"p6")<<','<<std::accumulate(samples.begin(),samples.end(),0.)/samples.size()<<','
                 <<percentile(samples,.95)<<','<<percentile(samples,.99)<<','<<queries<<','<<candidates<<','<<full<<','<<decisions<<','<<perceptions<<','<<rebuilds;
             for(double ms:phase)std::cout<<','<<ms/samples.size();
-            std::cout<<std::endl;
+            const auto last=game.lod_state();for(auto n:last.counts)std::cout<<','<<n;
+            std::cout<<','<<far_updates<<','<<far_deferred<<std::endl;
         }
     }
     fs::remove_all(fixture);

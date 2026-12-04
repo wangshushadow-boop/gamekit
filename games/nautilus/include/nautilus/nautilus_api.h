@@ -199,6 +199,15 @@ typedef struct nautilus_performance_state {
     uint64_t spatial_queries,spatial_candidates,spatial_full_candidates,ai_decisions,ai_perceptions,obstacle_rebuilds;
     uint32_t steps;
 } nautilus_performance_state;
+/* P6 独立诊断与表现配置；不修改原有快照或性能结构布局。 */
+typedef struct nautilus_lod_state {
+    uint32_t counts[3]; /* 活动星球 NPC 的 LOD0/1/2 数量，不含玩家 */
+    uint32_t animation_enabled,animation_near_hz,animation_far_hz;
+    uint64_t far_updates,far_deferred;
+    double animation_near_m,animation_far_m,animation_hysteresis_m,animation_budget_ms;
+} nautilus_lod_state;
+NAUTILUS_API nautilus_error nautilus_set_focus_actor(nautilus_context*,uint64_t actor_id);
+NAUTILUS_API nautilus_error nautilus_get_lod(const nautilus_context*,nautilus_lod_state*);
 NAUTILUS_API nautilus_error nautilus_set_profiling(nautilus_context*,uint32_t enabled);
 NAUTILUS_API nautilus_error nautilus_get_performance(const nautilus_context*,nautilus_performance_state*);
 NAUTILUS_API nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);

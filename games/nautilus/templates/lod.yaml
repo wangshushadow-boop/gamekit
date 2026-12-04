@@ -1,0 +1,22 @@
+schema_version: 1 # LOD 配置版本
+simulation:
+  enabled: true # false 保留 P5 全频移动及原决策频率
+  near_m: 30 # LOD0 弧长半径，米；不会低于实际交互/武器安全范围
+  far_m: 70 # LOD1 外边界，米；更远为 LOD2
+  hysteresis_m: 5 # 降级延迟距离，避免临界抖动
+  near_decision_hz: 5 # LOD1 决策频率，整除 50
+  near_perception_hz: 2 # LOD1 感知频率，整除 50
+  far_decision_hz: 1 # LOD2 决策频率
+  far_perception_hz: 1 # LOD2 感知频率
+  far_motion_hz: 10 # 远端闲置角色移动频率，累计时间仍使用精确碰撞
+  max_far_updates: 64 # 每固定步远端软预算数量
+  max_defer_steps: 10 # 最大延迟步数，超出软预算也执行，防止饥饿
+  budget_ms: 0.5 # 远端 AI 软时间预算；0 只使用数量预算（可复现基准）
+animation:
+  enabled: true # 只影响可见 NPC 表现骨架，不影响命中采样器
+  near_m: 15 # 镜头到角色距离，米，近处全频
+  far_m: 45 # 中距离外边界
+  hysteresis_m: 3 # 表现降级滞回距离
+  near_hz: 30 # 中距离骨骼采样频率
+  far_hz: 10 # 远距离可见骨骼采样频率
+  budget_ms: 1.5 # 非关键骨骼采样软预算，毫秒
