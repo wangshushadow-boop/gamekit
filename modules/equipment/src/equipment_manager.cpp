@@ -17,7 +17,7 @@ bool identifier(std::string_view id) {
 }
 bool compatible(Slot slot,const std::string& category) {
     switch(slot) {
-        case Slot::main_hand: return category=="weapon";
+        case Slot::main_hand: return category=="weapon" || category=="tool";
         case Slot::off_hand: return category=="weapon" || category=="armor";
         case Slot::head: case Slot::chest: case Slot::legs: case Slot::feet: return category=="armor";
         case Slot::ring: return category=="accessory";

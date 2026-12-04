@@ -27,6 +27,9 @@ int main(){
     CHECK(eq.register_template({1,"eq.bad","bad",Slot::main_hand,{{A::attack,O::multiply,std::numeric_limits<float>::max()}}})==E::none);
     CHECK(eq.register_template({1,"eq.food","bread",Slot::main_hand,{}})==E::incompatible_slot);
     CHECK(eq.register_template({1,"eq.other","iron_sword",Slot::main_hand,{}})==E::duplicate_definition);
+    CHECK(bags.register_template({1,"hammer","建造锤","tool",1,650,{}})==IE::none);
+    CHECK(eq.register_template({1,"eq.hammer_head","hammer",Slot::head,{}})==E::incompatible_slot);
+    CHECK(eq.register_template({1,"eq.hammer","hammer",Slot::main_hand,{}})==E::none);
     auto id=characters.create("soldier").value;
     auto bag=bags.create(2,5000).value;
     CHECK(eq.attach(id,bag)==E::none);
