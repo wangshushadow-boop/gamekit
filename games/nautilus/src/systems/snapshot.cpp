@@ -46,7 +46,7 @@ nautilus_attack_state Game::attack_state() const noexcept{
     if(attack_remaining()>0&&melee_target_index())state.debug.target_distance_m=distance(actors_[0].pose.p,actors_[*melee_target_index()].pose.p);
     if(attack_remaining()>0)state.debug.attack_range_m=attack_range();
     if(attack_remaining()<=0||!combat_state().attack_definition_)return state;
-    state.serial=player_actor().body_actions.timeline.serial();state.combo_step=combat_state().combo_step_;
+    state.serial=player_actor().state.body().timeline.serial();state.combo_step=combat_state().combo_step_;
     if(preparing_attack()){
         const auto* preview=combat_state().attack_definition_;
         if(preparation_hold()+1e-9>=config_.attack_hold_threshold_s)if(const auto* heavy=entry_attack(inventory_system_.worn(0),true))preview=heavy;
@@ -60,9 +60,9 @@ nautilus_attack_state Game::attack_state() const noexcept{
     }
     std::copy(combat_state().attack_definition_->id.begin(),combat_state().attack_definition_->id.end(),state.action_id);
     std::copy(combat_state().attack_definition_->animation.begin(),combat_state().attack_definition_->animation.end(),state.animation);
-    state.duration_s=player_actor().body_actions.timeline.duration();state.windup_s=combat_state().attack_windup_;
+    state.duration_s=player_actor().state.body().timeline.duration();state.windup_s=combat_state().attack_windup_;
     state.active_s=combat_state().attack_active_;state.gear=combat_state().attack_gear_;state.heavy=combat_state().attack_heavy_;state.counter=combat_state().attack_counter_;
-    state.elapsed_s=player_actor().body_actions.timeline.elapsed();
+    state.elapsed_s=player_actor().state.body().timeline.elapsed();
     if(combat_state().melee_step_m_>0)state.stage=NAUTILUS_ATTACK_APPROACH;
     else if(state.elapsed_s<state.windup_s-1e-9)state.stage=NAUTILUS_ATTACK_WINDUP;
     else if(state.elapsed_s<state.windup_s+state.active_s-1e-9)state.stage=NAUTILUS_ATTACK_ACTIVE;

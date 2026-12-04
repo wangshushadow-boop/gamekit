@@ -1,0 +1,2 @@
+schema_version: 1 # 动作组拓扑版本
+body_equipment_exclusive: true # 当前动画和命中契约要求全身动作与换装互斥；移动可独立并行

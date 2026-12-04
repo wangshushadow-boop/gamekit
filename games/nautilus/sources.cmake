@@ -2,6 +2,8 @@
 set(NAUTILUS_SOURCES
     src/nautilus_game.cpp
     src/actor/actor_runtime.cpp
+    src/actor/state_controller.cpp
+    src/systems/action_system.cpp
     src/actor/actor_registry.cpp
     src/controllers/player_controller.cpp
     src/systems/inventory_system.cpp

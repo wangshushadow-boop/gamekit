@@ -1,14 +1,50 @@
-# Nautilus 动作组准入与缓存优先级；仅启动时解析，通用 Action 模块不认识这些标签名。
-schema_version: 1 # 配置版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
-attack: # 攻击动作族（含轻击、重击和连击）
-  priority: 60 # 单槽缓存优先级，正整数｜同一时刻争用一个动作缓存时，数值较高的请求优先保留。它不会改变动作速度。
-  required_tags: [alive, grounded] # 必须同时具备的状态标签｜列表里的状态必须全部成立才能开始该动作。例如 alive 和 grounded 要求角色存活且已经着地。
-  blocked_tags: [staggered, guard_input, evading] # 任一存在则不能启动｜当前状态只要命中列表中的任意标签就不能立即出招。例如 evading 表示正在闪避。
-evade: # 闪身与翻滚共享动作族
-  priority: 80 # 必须高于攻击缓存优先级｜同一时刻争用一个动作缓存时，数值较高的请求优先保留。它不会改变动作速度。
-  required_tags: [alive, grounded] # 地面可执行，空中请求可缓存至落地｜列表里的状态必须全部成立才能开始该动作。例如 alive 和 grounded 要求角色存活且已经着地。
-  blocked_tags: [staggered, guard_input, crouch_input, evading] # 阻止即时启动；具体是否缓存由业务判断｜当前状态只要命中列表中的任意标签就不能立即出招。例如 evading 表示正在闪避。
-jump: # 松开空格提交起跳意图
-  priority: 40 # 动作优先级；首版跳跃不进入缓冲槽｜同一时刻争用一个动作缓存时，数值较高的请求优先保留。它不会改变动作速度。
-  required_tags: [alive, grounded] # 仅地面可以起跳｜列表里的状态必须全部成立才能开始该动作。例如 alive 和 grounded 要求角色存活且已经着地。
-  blocked_tags: [staggered, guard_input, crouch_input, guard_pose, crouch_pose, evading, jump_held] # 禁止起跳条件｜当前状态只要命中列表中的任意标签就不能立即出招。例如 evading 表示正在闪避。
+# 游戏动作准入、缓存优先级与所属时间线；标签只在加载时解析。
+schema_version: 2 # 版本 2：增加动作组和授予标签
+attack:
+  priority: 60 # 单槽缓存优先级，保留原手感
+  group: body # 全身动作组
+  required_tags: [alive, grounded] # 存活且在地面
+  blocked_tags: [staggered, guard_input, evading, switching] # 硬直、举盾输入、闪避和换装阻止出招
+  granted_tags: [] # 攻击事实由时间线派生；可额外授予效果标签
+charge:
+  priority: 60 # 与攻击相同优先级
+  group: body # 蓄力占用同一组
+  required_tags: [alive, grounded] # 地面准备
+  blocked_tags: [staggered, guard_input, evading, switching] # 保持原准入
+  granted_tags: [] # 满蓄力仍占组，但不授予正式攻击效果
+evade:
+  priority: 80 # 高于攻击缓存
+  group: body # 闪身与翻滚互斥
+  required_tags: [alive, grounded] # 空中请求可缓冲
+  blocked_tags: [staggered, guard_input, crouch_input, evading, switching] # 换装与格挡期间拒绝或等待
+  granted_tags: [] # 无敌由具体动作窗口派生，不覆盖整个闪避
+weapon_switch:
+  priority: 20 # 换装不抢占当前全身动作
+  group: equipment # 独立装备时间线，与全身组互斥
+  required_tags: [alive] # 存活
+  blocked_tags: [staggered, switching, attacking, evading] # 等待当前动作
+  granted_tags: [] # 切换事实由装备组派生
+jump:
+  priority: 40 # 不进入单槽缓存
+  group: none # 地面起跳由运动域执行
+  required_tags: [alive, grounded] # 地面起跳
+  blocked_tags: [staggered, guard_input, crouch_input, guard_pose, crouch_pose, evading, jump_held] # 原有起跳约束
+  granted_tags: [] # 空中状态由实际位姿派生
+air_jump:
+  priority: 40 # 空中额外一次跳跃
+  group: none # 不占用动作组
+  required_tags: [alive, airborne] # 必须已在空中
+  blocked_tags: [staggered, evading, attacking, guard_input, crouch_input] # 保留二段跳限制
+  granted_tags: [] # 运动域负责空中状态
+guard:
+  priority: 50 # 格挡取消仍须满足逐招取消窗口
+  group: none # 持续姿态，可与移动并行
+  required_tags: [alive, grounded] # 地面举盾
+  blocked_tags: [evading] # 不抢占翻滚
+  granted_tags: [] # 格挡由实际姿态派生
+sprint:
+  priority: 10 # 普通运动请求
+  group: none # 移动域独立
+  required_tags: [alive] # 不额外限制空中
+  blocked_tags: [staggered, attacking, evading] # 动作中不冲刺
+  granted_tags: [] # 实际姿态由 Movement 更新

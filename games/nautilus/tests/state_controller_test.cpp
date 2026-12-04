@@ -1,0 +1,89 @@
+#include "nautilus/nautilus_game.hpp"
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <string>
+#include <string_view>
+#define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
+using namespace nautilus;
+namespace tag=nautilus::action_tags;
+int main(int argc,char** argv){
+    CHECK(argc==2);
+    const std::filesystem::path root(argv[1]);
+    const auto rules=load_action_policies(root/"templates/action/policies.yaml");
+    const auto groups=load_group_rules(root/"templates/action/groups.yaml");
+    const auto effects=load_status_rules(root/"templates/status/effects.yaml");
+    CHECK(effects.guard_stun_interrupts&&effects.hit_stun_pauses);
+    ActorRegistry actors(2);
+    actors.assign_id(0,11);actors.assign_id(1,22);
+    auto& actor=actors.player();
+    actor.state.configure(groups);
+    actor.control->walk_=1;
+    auto context=StateContext{true,true,true};
+    auto tags=actor.state.view(actor,context).tags();
+    CHECK((tags&(tag::alive|tag::grounded|tag::moving|tag::armed|tag::guard_capable|tag::projectile_capable))==
+        (tag::alive|tag::grounded|tag::moving|tag::armed|tag::guard_capable|tag::projectile_capable));
+    // 允许移动与装备并行，但全身动作不能与切换组并行。
+    CHECK(actor.start_action({NAUTILUS_QUICKSLOT_1,0,{},11},.3,rules.weapon_switch,tags));
+    tags=actor.state.view(actor,context).tags();
+    CHECK((tags&tag::switching)&&(tags&tag::moving));
+    CHECK(!actor.start_action({NAUTILUS_PRIMARY_ACTION,22,{},11},.5,rules.attack,tags));
+    actor.state.equipment().timeline.advance(.3);
+    CHECK(actor.state.equipment().timeline.finish());
+    CHECK(!(actor.state.view(actor,context).tags()&tag::switching));
+    // 取消窗口优先于优先级；不允许取消则只缓存。
+    auto attack=rules.attack;attack.granted_tags=tag::super_armor|tag::invulnerable;
+    CHECK(actor.start_action({NAUTILUS_PRIMARY_ACTION,22,{},11},.5,attack,actor.state.view(actor,context).tags()));
+    tags=actor.state.view(actor,context).tags();
+    CHECK((tags&tag::attacking)&&(tags&tag::super_armor)&&(tags&tag::invulnerable));
+    CHECK(actor.state.arbitrate(rules.evade,tags,true,false,true)==Admission::buffer);
+    CHECK(actor.state.arbitrate(rules.evade,tags,true,true,true)==Admission::interrupt);
+    CHECK(actor.state.arbitrate(rules.jump,tags,true,false,false)==Admission::reject);
+    actor.state.body().timeline.cancel();
+    CHECK(!(actor.state.view(actor,context).tags()&(tag::super_armor|tag::invulnerable|tag::attacking)));
+    // 动作授予与定时效果可以叠加；结束其中一个来源不撤销另一个。
+    actor.status.grant_invulnerability(.4);
+    CHECK(actor.start_action({NAUTILUS_PRIMARY_ACTION,22,{},11},.2,attack,actor.state.view(actor,context).tags()));
+    actor.state.body().timeline.advance(.2);
+    CHECK(actor.state.body().timeline.finish());
+    tags=actor.state.view(actor,context).tags();
+    CHECK((tags&tag::invulnerable)&&!(tags&tag::super_armor));
+    actor.status.tick_common(.4);
+    CHECK(!(actor.state.view(actor,context).tags()&tag::invulnerable));
+    actor.status.guard_stun=.2;
+    CHECK(actor.state.view(actor,context).tags()&tag::staggered);
+    CHECK(!actor.start_action({NAUTILUS_PRIMARY_ACTION,22,{},11},.5,attack,actor.state.view(actor,context).tags()));
+    actor.status.tick_common(.2);
+    CHECK(!(actor.state.view(actor,context).tags()&tag::staggered));
+    actor.height_=1;tags=actor.state.view(actor,context).tags();
+    CHECK((tags&tag::airborne)&&!(tags&tag::grounded));
+    CHECK(actor.state.arbitrate(rules.evade,tags,false,true,true)==Admission::buffer);
+    CHECK(rules.air_jump.permits(tags));
+    auto& beast=actors[1];beast.kind=NAUTILUS_BEAST;beast.target_id=11;
+    beast.set_mode(NAUTILUS_CHARGE,.8);
+    CHECK(beast.state.view(beast).tags()&tag::poise_boosted);
+    beast.set_mode(NAUTILUS_REST,1);
+    CHECK((beast.state.view(beast).tags()&tag::dead)&&!(beast.state.view(beast).tags()&tag::poise_boosted));
+    CHECK(beast.state.arbitrate(rules.evade,beast.state.view(beast).tags(),false,true,true)==Admission::reject);
+    actor.state.reset();actor.status.clear();
+    CHECK(!actor.state.granted_tags()&&!actor.status.tags());
+    // 使用实际 Game 的装备组，验证暂停清理待切换命令且不错误地执行交易。
+    Game game(root,42);game.grant_starter_items();
+    CHECK(game.bind_quickslot(0,NAUTILUS_GEAR_BOW+1)==NAUTILUS_OK);
+    CHECK(game.submit_input(1,0,0,NAUTILUS_QUICKSLOT_1)==NAUTILUS_OK);
+    game.update(20);
+    CHECK(game.quickbar().phase>=0&&game.quickbar().pending==NAUTILUS_GEAR_BOW+1);
+    game.pause();
+    CHECK(game.quickbar().phase<0&&game.quickbar().pending==0&&game.quickbar().held==NAUTILUS_GEAR_SWORD+1);
+    // 调参时拒绝伪造生命周期标签，避免动作永久变为存活/死亡状态。
+    std::ifstream in(root/"templates/combat/actions.yaml");
+    std::string yaml((std::istreambuf_iterator<char>(in)),{});
+    const auto pos=yaml.find("granted_tags: []");
+    CHECK(pos!=std::string::npos);
+    yaml.replace(pos,std::string("granted_tags: []").size(),"granted_tags: [alive]");
+    bool rejected=false;
+    try{game.apply_tuning(true,yaml.c_str(),true);}catch(const std::exception&){rejected=true;}
+    CHECK(rejected);
+    return 0;
+}

@@ -38,8 +38,8 @@ bool Game::hit(size_t from,size_t to,const Vec3* contact,const Arrow* arrow){
     if(!source.alive||!target.alive){if(from==0)++combat_state().attack_debug_.other_rejected;return false;}
     const auto dist=distance(a.pose.p,b.pose.p);
     // 闪避无敌仅在配置的起始窗口内生效，AI 仍继续冲撞。
-    if(to==0&&(player_actor().height_>config_.charge_height||
-        (dodge_elapsed()>=0&&dodge_elapsed()<dodge_invulnerability())))return false;
+    const auto target_tags=actor_tags(b);
+    if((target_tags&nautilus::action_tags::invulnerable)||(to==0&&player_actor().height_>config_.charge_height))return false;
     const auto gear=from==0?(arrow?arrow->gear:combat_state().attack_gear_):0u;
     const auto* innate=from!=0?innate_ability(a.kind):nullptr;
     if(from!=0&&!innate)return false;
@@ -88,27 +88,29 @@ bool Game::hit(size_t from,size_t to,const Vec3* contact,const Arrow* arrow){
         spend_stamina(block_cost);
         if(perfect){
             // 完美格挡不扣血，打断冲撞者，且每次举盾仅能触发一次。
-            combat_state().perfect_guard_used_=true;combat_state().guard_stun_=0;combat_state().counter_left_=config_.perfect_counter_window_s;
+            combat_state().perfect_guard_used_=true;player_actor().status.guard_stun=0;combat_state().counter_left_=config_.perfect_counter_window_s;
             a.set_mode(NAUTILUS_STUNNED,config_.perfect_guard_stun_s);
-        }else{combat_state().guard_stun_=config_.guard_stun_s*impact_scale;combat_state().counter_left_=config_.counter_window_s;}
+        }else{apply_guard_stun(config_.guard_stun_s*impact_scale);combat_state().counter_left_=config_.counter_window_s;}
     }
     // 玩家有效攻击可以施加动物硬直/击退；格挡、零伤害和死亡不施加。
     if(from==0&&to!=0&&damage>0&&!result.blocked&&!change.died)
-        b.poise_damage+=impact_scale;
+        b.status.poise_damage+=impact_scale;
     const double poise=(b.kind==NAUTILUS_RABBIT?config_.rabbit_poise:config_.beast_poise)*
-        (b.mode==NAUTILUS_CHARGE?config_.charge_poise_scale:1.);
-    if(from==0&&to!=0&&damage>0&&!result.blocked&&!change.died&&b.hit_stun_cooldown<=0&&b.poise_damage+1e-9>=poise){
-        b.poise_damage=0;
-        b.hit_stun=config_.hit_stun_s*impact_scale;
-        b.hit_stun_cooldown=std::max(config_.hit_stun_cooldown_s,b.hit_stun);
-        b.push_remaining_m=config_.knockback_m*impact_scale;
-        b.push_remaining_s=config_.knockback_s*impact_scale;b.push_direction=direction;
+        ((target_tags&nautilus::action_tags::poise_boosted)?config_.charge_poise_scale:1.);
+    if(from==0&&to!=0&&damage>0&&!result.blocked&&!change.died&&!(target_tags&nautilus::action_tags::super_armor)&&b.status.hit_stun_cooldown<=0&&b.status.poise_damage+1e-9>=poise){
+        b.status.poise_damage=0;
+        b.status.hit_stun=config_.hit_stun_s*impact_scale;
+        b.status.hit_stun_cooldown=std::max(config_.hit_stun_cooldown_s,b.status.hit_stun);
+        b.status.push_remaining_m=config_.knockback_m*impact_scale;
+        b.status.push_remaining_s=config_.knockback_s*impact_scale;b.status.push_direction=direction;
         impact_flags|=NAUTILUS_IMPACT_STAGGER;
     }
     // 在死亡重生或位移之前捕获命中地点和实例 ID；表现端只消费一次，不参与伤害计算。
     combat_system_.record_impact({0,universe_tick_,a.id,b.id,b.pose.p,direction,impact_point?*impact_point:Vec3{},damage,
         impact_flags,a.kind,b.kind,from==0?gear:0u});
     if(change.died){
+        // 死亡事件优先于所有动作组；已提交的命中事件仍保留。
+        clear_actor_actions(b);b.status.clear();
         if(to==0){
             respawn(0);
             for(auto& animal:actors_){
@@ -120,7 +122,7 @@ bool Game::hit(size_t from,size_t to,const Vec3* contact,const Arrow* arrow){
         }
         else{
             // 死亡位置保留到重生，不再瞬移回巢；死亡不继续执行硬直位移。
-            b.hit_stun=b.push_remaining_m=b.push_remaining_s=0;
+            b.status.hit_stun=b.status.push_remaining_m=b.status.push_remaining_s=0;
             b.set_mode(NAUTILUS_REST,config_.rest);say(NAUTILUS_ANIMAL_REST);
         }
     }else if(to==0)say(result.blocked?NAUTILUS_BLOCKED:NAUTILUS_HURT);
@@ -266,7 +268,7 @@ void Game::update_player_attack(double dt,double speed){
     const bool was_preparing=preparing_attack();
     if(was_preparing)update_attack_prepare(dt,approaching);
     const auto before=was_preparing?0.:attack_remaining();
-    if(!was_preparing&&player_actor().body_actions.timeline.id()==NAUTILUS_PRIMARY_ACTION)player_actor().body_actions.timeline.advance(dt,approaching);
+    if(!was_preparing&&player_actor().state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION)player_actor().state.body().timeline.advance(dt,approaching);
     if(!approaching&&before>combat_state().attack_recovery_&&melee_target_index()){
         // 按前摇进度转向出手时的方向，目标仍能在落刀前闪开。
         const double t=std::clamp(1-(attack_remaining()-combat_state().attack_recovery_)/combat_state().attack_windup_,0.,1.);
@@ -293,14 +295,14 @@ void Game::update_player_attack(double dt,double speed){
 void Game::finish_player_attack(){
     const auto& player=actors_[0];
     // 在完成本固定步后开启下一段，避免快照在两段之间出现一帧待机。
-    if(player_actor().body_actions.timeline.id()==NAUTILUS_PRIMARY_ACTION&&player_actor().body_actions.timeline.complete()){
+    if(player_actor().state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION&&player_actor().state.body().timeline.complete()){
         combat_state().attack_debug_.status=NAUTILUS_DEBUG_FINISHED;
         if(melee_target_index())combat_state().attack_debug_.target_distance_m=distance(player.pose.p,actors_[*melee_target_index()].pose.p);
         combat_state().last_attack_debug_=combat_state().attack_debug_;
-        player_actor().body_actions.timeline.finish();
+        player_actor().state.body().timeline.finish();
         if(desired_gear_)clear_attack_buffer();
         else consume_buffered_attack();
-        if(!desired_gear_&&!player_actor().body_actions.timeline.active()&&combat_state().attack_input_held_&&!buffered_dodge()){
+        if(!desired_gear_&&!player_actor().state.body().timeline.active()&&combat_state().attack_input_held_&&!buffered_dodge()){
             if(!begin_attack_prepare(combat_state().attack_press_target_,true))clear_attack_input();
         }
     }

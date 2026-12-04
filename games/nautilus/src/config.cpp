@@ -114,14 +114,35 @@ Config load_config(const std::filesystem::path& path){
     return parse_world(YAML::LoadAll(in));
 }
 
+static gamekit::action::Tags parse_state_tags(const YAML::Node& list){
+    namespace tag=nautilus::action_tags;
+        if(!list.IsSequence())throw std::runtime_error("动作标签必须为序列");
+        gamekit::action::Tags mask=0;
+        for(const auto& row:list){
+            const auto name=row.as<std::string>();
+            const gamekit::action::Tags bit=name=="alive"?tag::alive:name=="grounded"?tag::grounded:
+                name=="airborne"?tag::airborne:name=="staggered"?tag::staggered:name=="guard_input"?tag::guard_input:
+                name=="crouch_input"?tag::crouch_input:name=="attacking"?tag::attacking:name=="evading"?tag::evading:
+                name=="moving"?tag::moving:name=="sprinting"?tag::sprinting:name=="guard_pose"?tag::guard_pose:
+                name=="crouch_pose"?tag::crouch_pose:name=="jump_held"?tag::jump_held:
+                name=="dead"?tag::dead:name=="charging"?tag::charging:name=="switching"?tag::switching:
+                name=="armed"?tag::armed:name=="guard_capable"?tag::guard_capable:name=="projectile_capable"?tag::projectile_capable:
+                name=="invulnerable"?tag::invulnerable:name=="super_armor"?tag::super_armor:
+                name=="poise_boosted"?tag::poise_boosted:name=="movement_restricted"?tag::movement_restricted:0;
+            if(!bit||(mask&bit))throw std::runtime_error("未知或重复动作标签："+name);
+            mask|=bit;
+        }
+        return mask;
+}
+
 static std::vector<AttackDefinition> parse_attacks(const std::vector<YAML::Node>& docs){
     if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=2||!docs[0]["schema_version"]||
-       docs[0]["schema_version"].as<uint32_t>()!=2||!docs[0]["actions"].IsSequence())
+       docs[0]["schema_version"].as<uint32_t>()!=3||!docs[0]["actions"].IsSequence())
         throw std::runtime_error("actions.yaml 格式非法");
     const auto rows=docs[0]["actions"];
     if(rows.size()==0||rows.size()>128)throw std::runtime_error("动作数量非法");
     const std::unordered_set<std::string> fields{"id","animation","next_action","moveset","heavy","entry","cancel_windup",
-        "windup_s","active_s","recovery_s","stamina_cost","damage_scale","impact_scale","buffer_s","cancel_recovery_s","movement_scale","cancel_actions"};
+        "windup_s","active_s","recovery_s","stamina_cost","damage_scale","impact_scale","buffer_s","cancel_recovery_s","movement_scale","cancel_actions","required_tags","blocked_tags","granted_tags"};
     std::vector<AttackDefinition> result;
     std::unordered_set<std::string> ids;
     for(const auto& row:rows){
@@ -140,6 +161,8 @@ static std::vector<AttackDefinition> parse_attacks(const std::vector<YAML::Node>
         a.windup_s=number("windup_s");a.active_s=number("active_s");a.recovery_s=number("recovery_s");
         a.stamina_cost=number("stamina_cost");a.damage_scale=number("damage_scale");a.impact_scale=number("impact_scale");
         a.buffer_s=number("buffer_s");a.cancel_recovery_s=number("cancel_recovery_s");a.movement_scale=number("movement_scale");
+        a.required_tags=parse_state_tags(row["required_tags"]);a.blocked_tags=parse_state_tags(row["blocked_tags"]);a.granted_tags=parse_state_tags(row["granted_tags"]);
+        if((a.required_tags&a.blocked_tags)||(a.granted_tags&~(action_tags::invulnerable|action_tags::super_armor)))throw std::runtime_error("逐招状态标签非法："+a.id);
         if(!row["cancel_actions"].IsSequence())throw std::runtime_error("动作取消配置非法");
         for(const auto& item:row["cancel_actions"]){
             const auto name=item.as<std::string>();
@@ -224,37 +247,42 @@ void Game::apply_tuning(bool attacks,const char* yaml,bool validate_only){
 }
 
 ActionPolicies load_action_policies(const std::filesystem::path& path){
-    namespace tag=nautilus::action_tags;
     const auto docs=YAML::LoadAllFromFile(path.string());
-    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=4||docs[0]["schema_version"].as<uint32_t>()!=1)
+    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=9||docs[0]["schema_version"].as<uint32_t>()!=2)
         throw std::runtime_error("动作准入配置非法");
-    auto tags=[](const YAML::Node& list){
-        if(!list.IsSequence())throw std::runtime_error("动作标签必须为序列");
-        gamekit::action::Tags mask=0;
-        for(const auto& row:list){
-            const auto name=row.as<std::string>();
-            const gamekit::action::Tags bit=name=="alive"?tag::alive:name=="grounded"?tag::grounded:
-                name=="airborne"?tag::airborne:name=="staggered"?tag::staggered:name=="guard_input"?tag::guard_input:
-                name=="crouch_input"?tag::crouch_input:name=="attacking"?tag::attacking:name=="evading"?tag::evading:
-                name=="moving"?tag::moving:name=="sprinting"?tag::sprinting:name=="guard_pose"?tag::guard_pose:
-                name=="crouch_pose"?tag::crouch_pose:name=="jump_held"?tag::jump_held:0;
-            if(!bit||(mask&bit))throw std::runtime_error("未知或重复动作标签："+name);
-            mask|=bit;
-        }
-        return mask;
-    };
-    auto parse=[&](const char* name){
+    const auto parse=[&](const char* name,ActionGroup expected){
         const auto row=docs[0][name];
-        if(!row.IsMap()||row.size()!=3||!row["priority"]||!row["required_tags"]||!row["blocked_tags"])
+        if(!row.IsMap()||row.size()!=5||!row["priority"]||!row["required_tags"]||!row["blocked_tags"]||!row["granted_tags"]||!row["group"])
             throw std::runtime_error("动作准入字段非法");
-        gamekit::action::Policy policy{row["priority"].as<uint32_t>(),tags(row["required_tags"]),tags(row["blocked_tags"])};
-        if(!policy.priority||policy.priority>1000||(policy.required_tags&policy.blocked_tags))
-            throw std::runtime_error("动作优先级或标签冲突");
-        return policy;
+        const auto group=row["group"].as<std::string>();
+        const auto parsed=group=="body"?ActionGroup::body:group=="equipment"?ActionGroup::equipment:ActionGroup::none;
+        if((group!="body"&&group!="equipment"&&group!="none")||parsed!=expected)throw std::runtime_error("动作组非法");
+        ActionRule rule{{row["priority"].as<uint32_t>(),parse_state_tags(row["required_tags"]),parse_state_tags(row["blocked_tags"])},
+            parse_state_tags(row["granted_tags"]),parsed};
+        // 只允许动作授予动作/效果标签，不可伪造装备、生命或移动事实。
+        constexpr auto allowed=action_tags::invulnerable|action_tags::super_armor;
+        if(!rule.priority||rule.priority>1000||(rule.required_tags&rule.blocked_tags)||(rule.granted_tags&~allowed)||
+           (parsed==ActionGroup::none&&rule.granted_tags))throw std::runtime_error("动作优先级或标签冲突");
+        return rule;
     };
-    ActionPolicies policies{parse("attack"),parse("evade"),parse("jump")};
-    if(policies.evade.priority<=policies.attack.priority)throw std::runtime_error("闪避缓存优先级必须大于攻击");
-    return policies;
+    ActionPolicies p{parse("attack",ActionGroup::body),parse("evade",ActionGroup::body),parse("jump",ActionGroup::none),
+        parse("charge",ActionGroup::body),parse("weapon_switch",ActionGroup::equipment),parse("guard",ActionGroup::none),
+        parse("sprint",ActionGroup::none),parse("air_jump",ActionGroup::none)};
+    if(p.evade.priority<=p.attack.priority||p.evade.priority<=p.charge.priority)throw std::runtime_error("闪避缓存优先级必须大于攻击");
+    if(p.charge.granted_tags)throw std::runtime_error("准备阶段不得授予正式攻击效果");
+    return p;
+}
+GroupRules load_group_rules(const std::filesystem::path& path){
+    const auto docs=YAML::LoadAllFromFile(path.string());
+    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=2||docs[0]["schema_version"].as<uint32_t>()!=1||
+       !docs[0]["body_equipment_exclusive"].as<bool>())throw std::runtime_error("当前动作组必须保持全身与装备互斥");
+    return {true};
+}
+StatusRules load_status_rules(const std::filesystem::path& path){
+    const auto docs=YAML::LoadAllFromFile(path.string());
+    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=3||docs[0]["schema_version"].as<uint32_t>()!=1)
+        throw std::runtime_error("状态效果规则非法");
+    return {docs[0]["guard_stun_interrupts"].as<bool>(),docs[0]["hit_stun_pauses"].as<bool>()};
 }
 
 }

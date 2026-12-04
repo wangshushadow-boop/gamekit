@@ -17,7 +17,7 @@ void require(bool ok,const char* message){if(!ok)throw std::runtime_error(messag
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style)
-    :config_(load_config(root/"world.yaml")),action_policies_(load_action_policies(root/"templates/action/policies.yaml")),planet_(root,style,seed,config_.radius),combat_system_(seed),player_id_(player_id),planet_id_(planet_id),climate_(load_planet_climate(root,style)){
+    :config_(load_config(root/"world.yaml")),action_policies_(load_action_policies(root/"templates/action/policies.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),status_rules_(load_status_rules(root/"templates/status/effects.yaml")),planet_(root,style,seed,config_.radius),combat_system_(seed),player_id_(player_id),planet_id_(planet_id),climate_(load_planet_climate(root,style)){
     set_time(0);
     require(player_id_&&planet_id_,"world identity");
     for(auto kind:kinds) {
@@ -50,6 +50,7 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     bushes_.push_back({place(0,-1.7,config_.radius).p,0});
     rock_=place(4,-9,config_.radius).p;home_=place(-3,-2,config_.radius).p;
     init_home();init_scenery();spawn_wildlife();refresh_obstacles();
+    for(auto& actor:actors_)actor.state.configure(group_rules_);
 }
 uint64_t Game::create_actor(uint32_t kind){
     auto id=value(characters_.create(std::string("nautilus_")+kinds[kind]));
@@ -65,10 +66,10 @@ void Game::respawn(size_t index){
     actors_.assign_id(index,create_actor(a.kind));a.pose=a.nest;a.target_id=0;
     if(index!=0)a.set_mode(NAUTILUS_IDLE);
     else a.mode=NAUTILUS_IDLE;
-    a.hit_stun=a.hit_stun_cooldown=a.push_remaining_m=a.push_remaining_s=a.poise_damage=0;
+    a.status.clear();
     if(index==0){
         arrows_.clear();combat_state().bow_sight_.reset();
-        desired_gear_=0;cancel_attack();player_actor().body_actions.reset();player_state().actions_.clear();player_actor().height_=player_actor().vertical_speed_=0;combat_state().guard_stun_=combat_state().counter_left_=0;player_actor().stance_=NAUTILUS_WALK;
+        clear_actor_actions(a);player_state().actions_.clear();player_actor().height_=player_actor().vertical_speed_=0;player_actor().status.guard_stun=combat_state().counter_left_=0;player_actor().stance_=NAUTILUS_WALK;
         combat_state().guard_held_=combat_state().perfect_guard_used_=false;combat_state().guard_age_=combat_state().stamina_regen_delay_=0;player_state().jump_charge_s_=0;
         player_state().air_jump_ready_=player_state().air_jump_press_=false;
         inventory_system_.restore_after_respawn(a.id,recovery);
@@ -81,7 +82,7 @@ void Game::say(uint32_t message){
 }
 void Game::step(double dt){
     ++tick_;set_time(universe_tick_+1);
-    combat_state().guard_stun_=std::max(0.,combat_state().guard_stun_-dt);combat_state().counter_left_=std::max(0.,combat_state().counter_left_-dt);
+    player_actor().status.tick_common(dt);player_actor().status.tick_hit_stun(dt);combat_state().counter_left_=std::max(0.,combat_state().counter_left_-dt);
     combat_state().stamina_regen_delay_=std::max(0.,combat_state().stamina_regen_delay_-dt);
     process_action_requests(dt);
     update_weapon_switch(dt);
@@ -109,9 +110,9 @@ uint32_t Game::update(double elapsed_ms){
     return steps;
 }
 void Game::pause(){
-    desired_gear_=0;if(switching())player_actor().body_actions.timeline.cancel();
-    combat_state().bow_sight_.reset();clock_.reset();player_state().actions_.clear();player_actor().body_actions.buffer.clear();player_state().walk_=player_state().steer_=0;player_state().walk_forward_.reset();player_state().movement_.reset();
-    if(dodge_elapsed()>=0)player_actor().body_actions.timeline.cancel();
+    desired_gear_=0;if(switching())player_actor().state.equipment().timeline.cancel();
+    combat_state().bow_sight_.reset();clock_.reset();player_state().actions_.clear();player_actor().state.body().buffer.clear();player_state().walk_=player_state().steer_=0;player_state().walk_forward_.reset();player_state().movement_.reset();
+    if(dodge_elapsed()>=0)player_actor().state.body().timeline.cancel();
     if(preparing_attack())cancel_attack();else clear_attack_input();
     player_state().flags_=0;combat_state().guard_held_=combat_state().perfect_guard_used_=false;combat_state().guard_age_=0;player_state().jump_charge_s_=0;
     player_state().air_jump_press_=false;

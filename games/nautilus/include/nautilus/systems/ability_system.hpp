@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 #include "nautilus/nautilus_api.h"
+#include "nautilus/actor/state_tags.hpp"
 
 namespace nautilus {
 // 一个动作定义只包含玩法时序、输入规则和表现语义，不依赖引擎对象。
@@ -17,6 +18,7 @@ struct AttackDefinition {
     double buffer_s=0,cancel_recovery_s=0;
     double movement_scale=0; // 普通攻击期间的主动移动倍率；不影响自动接敌和闪避
     uint32_t cancel_actions=0;
+    gamekit::action::Tags required_tags=0,blocked_tags=0,granted_tags=0;
 };
 std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::path& path);
 

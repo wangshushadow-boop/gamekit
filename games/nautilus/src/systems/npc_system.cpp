@@ -85,21 +85,21 @@ bool Game::update_beast_pursuit(size_t index,double dt){
 
 void Game::update_animal(size_t index,double dt){
     auto& a=actors_[index];const auto& c=config_;
-    a.hit_stun_cooldown=std::max(0.,a.hit_stun_cooldown-dt);
-    a.poise_damage=std::max(0.,a.poise_damage-c.poise_recovery_per_s*dt);
-    if(a.hit_stun>1e-9&&a.mode!=NAUTILUS_REST){
+    a.status.tick_common(dt);
+    a.status.poise_damage=std::max(0.,a.status.poise_damage-c.poise_recovery_per_s*dt);
+    if(a.status.hit_stun>1e-9&&a.mode!=NAUTILUS_REST){
         // 受力方向保持在球面切平面；每步由已注册的 Motion Provider 执行碰撞。
-        if(a.push_remaining_s>1e-9&&a.push_remaining_m>1e-9){
-            const double slice=std::min(dt,a.push_remaining_s);
-            const double step=a.push_remaining_m*slice/a.push_remaining_s;
+        if(a.status.push_remaining_s>1e-9&&a.status.push_remaining_m>1e-9){
+            const double slice=std::min(dt,a.status.push_remaining_s);
+            const double step=a.status.push_remaining_m*slice/a.status.push_remaining_s;
             const auto facing=a.pose.f;
-            execute_actor_motion(a,AIController::move(a.id,toward(a.pose.p,a.push_direction)),step,false);
-            a.push_direction=a.pose.f;a.pose.f=toward(a.pose.p,facing);
-            a.push_remaining_m=std::max(0.,a.push_remaining_m-step);
-            a.push_remaining_s=std::max(0.,a.push_remaining_s-slice);
+            execute_actor_motion(a,AIController::move(a.id,toward(a.pose.p,a.status.push_direction)),step,false);
+            a.status.push_direction=a.pose.f;a.pose.f=toward(a.pose.p,facing);
+            a.status.push_remaining_m=std::max(0.,a.status.push_remaining_m-step);
+            a.status.push_remaining_s=std::max(0.,a.status.push_remaining_s-slice);
         }
-        a.hit_stun=std::max(0.,a.hit_stun-dt);
-        return; // 不推进原 AI 前摇、冲撞或逃跑计时
+        a.status.tick_hit_stun(dt);
+        if(status_rules_.hit_stun_pauses)return; // 默认不推进原 AI 前摇、冲撞或逃跑计时
     }
     a.advance_mode(dt);
     if(innate_ability(a.kind)&&update_beast_pursuit(index,dt))return;

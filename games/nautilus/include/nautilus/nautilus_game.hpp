@@ -8,6 +8,7 @@
 #include "nautilus/systems/ability_system.hpp"
 #include "nautilus/systems/weapon_system.hpp"
 #include "nautilus/actor/actor_registry.hpp"
+#include "nautilus/actor/state_controller.hpp"
 #include "nautilus/systems/combat_system.hpp"
 #include "nautilus/systems/npc_system.hpp"
 #include "nautilus/systems/inventory_system.hpp"
@@ -31,14 +32,6 @@
 #include <vector>
 
 namespace nautilus {
-// 游戏标签与动作意图的映射在组合层定义，模块本身不依赖 Nautilus。
-namespace action_tags {
-inline constexpr gamekit::action::Tags alive=1ull<<0,grounded=1ull<<1,airborne=1ull<<2,
-    staggered=1ull<<3,guard_input=1ull<<4,crouch_input=1ull<<5,attacking=1ull<<6,evading=1ull<<7,
-    moving=1ull<<8,sprinting=1ull<<9,guard_pose=1ull<<10,crouch_pose=1ull<<11,jump_held=1ull<<12;
-}
-struct ActionPolicies {gamekit::action::Policy attack,evade,jump;};
-ActionPolicies load_action_policies(const std::filesystem::path& path);
 class SimulationClock {
 public:
     uint32_t accumulate(double elapsed_ms) noexcept;
@@ -136,7 +129,7 @@ private:
     void select_quickslot(uint32_t index);
     void start_weapon_switch_if_ready();
     void update_weapon_switch(double dt);
-    bool switching() const noexcept {return player_actor().body_actions.timeline.id()==switch_action;}
+    bool switching() const noexcept {return player_actor().state.equipment().timeline.id()==switch_action;}
     nautilus_error equip_bag_item(uint64_t item_id,int32_t target_slot);
     void spawn_wildlife();
     void init_home();
@@ -182,6 +175,10 @@ private:
     uint32_t attack_cancel_mask() const noexcept;
     void process_action_requests(double dt);
     gamekit::action::Tags action_tags() const noexcept;
+    gamekit::action::Tags actor_tags(const ActorRuntime& actor) const noexcept;
+    ActionRule attack_rule(const AttackDefinition& definition,bool preparing=false) const noexcept;
+    void apply_guard_stun(double duration);
+    void clear_actor_actions(ActorRuntime& actor);
     double attack_remaining() const noexcept;
     double dodge_elapsed() const noexcept;
     bool buffered_attack() const noexcept;
@@ -229,6 +226,8 @@ private:
     bool update_beast_pursuit(size_t index,double dt);
     Config config_;
     ActionPolicies action_policies_;
+    GroupRules group_rules_;
+    StatusRules status_rules_;
     AbilitySystem ability_system_;
     WeaponSystem weapon_system_;
     Planet planet_;

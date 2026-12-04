@@ -36,9 +36,9 @@ double Game::update_player_movement(double dt){
     }
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
     player_actor().stance_=NAUTILUS_WALK;
-    if(!player_actor().height_&&(player_state().flags_&NAUTILUS_INPUT_SECONDARY)&&!attack_remaining()){player_actor().stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
+    if(!player_actor().height_&&(player_state().flags_&NAUTILUS_INPUT_SECONDARY)&&!attack_remaining()&&action_policies_.guard.permits(action_tags())){player_actor().stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
     else if(!player_actor().height_&&(player_state().flags_&NAUTILUS_INPUT_CROUCH)){player_actor().stance_=NAUTILUS_CROUCH;speed=c.crouch_speed;}
-    else if((player_state().flags_&NAUTILUS_INPUT_SPRINT)&&player_state().walk_>0&&!attack_remaining()&&dodge_elapsed()<0&&combat_state().guard_stun_<=0&&
+    else if((player_state().flags_&NAUTILUS_INPUT_SPRINT)&&player_state().walk_>0&&action_policies_.sprint.permits(action_tags())&&
         spend_stamina(c.sprint_stamina_per_s*dt)){player_actor().stance_=NAUTILUS_SPRINT;speed=c.sprint_speed;}
     // 完美格挡计时从实际进入防御姿态开始，而不是从按键被阻塞时开始。
     if(player_actor().stance_==NAUTILUS_GUARD&&dodge_elapsed()<0){
@@ -52,15 +52,15 @@ double Game::update_player_movement(double dt){
     // 主动移动倍率由动作定义提供，自动接敌仍使用未缩放的移动速度。
     const auto* action=combat_state().attack_definition_;
     const double movement_scale=attack_remaining()>0&&combat_state().melee_step_m_<=0&&!bow_aim?(action?action->movement_scale:0.):1.;
-    if(combat_state().guard_stun_>0){
+    if(player_actor().status.staggered()){
         player_state().walk_forward_.reset();
     }else if(dodge_elapsed()>=0){
         player_state().walk_forward_.reset();
-        const bool step_dodge=player_actor().body_actions.timeline.id()==NAUTILUS_STEP_EVADE;
+        const bool step_dodge=player_actor().state.body().timeline.id()==NAUTILUS_STEP_EVADE;
         player_actor().stance_=step_dodge?NAUTILUS_STEP_DODGE:NAUTILUS_DODGE;
-        const double previous=player_actor().body_actions.timeline.elapsed();
-        player_actor().body_actions.timeline.advance(dt);
-        const double next=player_actor().body_actions.timeline.elapsed();
+        const double previous=player_actor().state.body().timeline.elapsed();
+        player_actor().state.body().timeline.advance(dt);
+        const double next=player_actor().state.body().timeline.elapsed();
         // 权威位移以米计算；两种闪避均保存原朝向，球面法向变化时平行传输。
         const double distance_m=step_dodge?c.step_dodge_distance_m:c.dodge_distance_m;
         const double delta=distance_m*(dodge_progress(next)-dodge_progress(previous));

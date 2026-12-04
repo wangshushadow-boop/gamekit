@@ -1,6 +1,7 @@
 #pragma once
 #include "nautilus/actor/actor_command.hpp"
-#include "gamekit/action/action_controller.hpp"
+#include "nautilus/actor/state_controller.hpp"
+#include "nautilus/actor/status_effect.hpp"
 #include <deque>
 #include <memory>
 #include <vector>
@@ -37,7 +38,7 @@ struct CombatState {
     uint32_t combo_step_=0;
     double stamina_regen_delay_=0,guard_age_=0;
     bool guard_held_=false,perfect_guard_used_=false;
-    double attack_damage_scale_=1,attack_impact_scale_=1,guard_stun_=0,counter_left_=0;
+    double attack_damage_scale_=1,attack_impact_scale_=1,counter_left_=0;
     bool attack_landed_=false;
     nautilus_combat_debug attack_debug_{},last_attack_debug_{}; // 固定大小诊断计数，不做额外空间查询
     std::vector<uint64_t> attack_hits_; // 同一次挥击按实例 ID 去重，重生实例也不会继承旧命中记录
@@ -51,17 +52,15 @@ struct ActorRuntime {
     ActorId target_id=0;
     double height_=0,vertical_speed_=0;
     uint32_t stance_=NAUTILUS_WALK;
-    double hit_stun=0,hit_stun_cooldown=0,push_remaining_m=0,push_remaining_s=0;
-    Vec3 push_direction{};
-    double poise_damage=0;
-    gamekit::action::Controller<ActorCommand> body_actions;
+    StatusState status;
+    StateController state;
     std::unique_ptr<PlayerState> control; // 仅为玩家控制器分配
     std::unique_ptr<CombatState> combat; // 武器战斗能力所需的运行数据；野兽冲撞使用轻量时间线
 
-    bool start_action(const ActorCommand& command,double duration,const gamekit::action::Policy& policy,gamekit::action::Tags tags) noexcept;
+    bool start_action(const ActorCommand& command,double duration,const ActionRule& policy,gamekit::action::Tags tags) noexcept;
     // NPC 行为阶段沿用同一 Action Timeline，受击时不推进；不再维护重复 timer。
     void set_mode(uint32_t next,double duration=0);
-    void advance_mode(double dt) noexcept {body_actions.timeline.advance(dt);}
-    double mode_remaining() const noexcept {return body_actions.timeline.remaining();}
+    void advance_mode(double dt) noexcept {state.body().timeline.advance(dt);}
+    double mode_remaining() const noexcept {return state.body().timeline.remaining();}
 };
 }
