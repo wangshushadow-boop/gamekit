@@ -7,7 +7,7 @@ nautilus_quickbar Game::quickbar() const{
     std::copy(quickslots_.begin(),quickslots_.end(),state.slots);
     state.held=inventory_system_.worn(NAUTILUS_SLOT_MAIN_HAND);
     state.pending=desired_gear_;
-    state.phase=switching()?body_actions_.timeline.progress():-1.;
+    state.phase=switching()?player_actor().body_actions.timeline.progress():-1.;
     return state;
 }
 
@@ -39,15 +39,15 @@ void Game::select_quickslot(uint32_t index){
 }
 
 void Game::start_weapon_switch_if_ready(){
-    if(!desired_gear_||body_actions_.timeline.active()||buffered_dodge()||guard_stun_>0)return;
-    if(body_actions_.timeline.start(switch_action,config_.weapon_switch_s,{},action_tags()))
+    if(!desired_gear_||player_actor().body_actions.timeline.active()||buffered_dodge()||player_state().guard_stun_>0)return;
+    if(player_actor().start_action({switch_action,0,{},player_actor().id},config_.weapon_switch_s,{},action_tags()))
         clear_attack_input();
 }
 
 void Game::update_weapon_switch(double dt){
     start_weapon_switch_if_ready();
     if(!switching())return;
-    auto& timeline=body_actions_.timeline;
+    auto& timeline=player_actor().body_actions.timeline;
     // 前半段仍握旧武器。中点取最后的选择，事务成功后模型、属性和 HUD 一起更新。
     const double previous=timeline.progress();
     timeline.advance(dt);

@@ -1,4 +1,5 @@
 #include "nautilus/nautilus_game.hpp"
+#include "nautilus/controllers/player_controller.hpp"
 #include "gamekit/character/template_loader.hpp"
 #include <algorithm>
 #include <cmath>
@@ -30,12 +31,12 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     npc_system_.load_rules(root);
     inventory_system_.create_player_bags();
     require(add_player("nautilus_tool",1)==inv::InventoryError::none,"create tool");
-    actors_[0].id=create_actor(NAUTILUS_PLAYER);
+    actors_.assign_id(0,create_actor(NAUTILUS_PLAYER));
     require(equip_definition(NAUTILUS_GEAR_TOOL),"initial tool");
     const double x[]={1,4,7},z[]={-3,-6,-8};
     for(size_t i=1;i<actors_.size();++i){
         auto& a=actors_[i];a.kind=i==1?NAUTILUS_RABBIT:NAUTILUS_BEAST;
-        a.pose=a.nest=place(x[i-1],z[i-1],config_.radius);a.id=create_actor(a.kind);
+        a.pose=a.nest=place(x[i-1],z[i-1],config_.radius);actors_.assign_id(i,create_actor(a.kind));
     }
     bushes_.push_back({place(0,-1.7,config_.radius).p,0});
     rock_=place(4,-9,config_.radius).p;home_=place(-3,-2,config_.radius).p;
@@ -52,13 +53,15 @@ void Game::respawn(size_t index){
     InventorySystem::Recovery recovery{};
     if(index==0)recovery=inventory_system_.release_for_respawn(a.id);
     require(characters_.destroy(a.id)==ch::CharacterError::none,"destroy actor");
-    a.id=create_actor(a.kind);a.pose=a.nest;a.mode=NAUTILUS_IDLE;a.timer=0;
+    actors_.assign_id(index,create_actor(a.kind));a.pose=a.nest;a.target_id=0;
+    if(index!=0)a.set_mode(NAUTILUS_IDLE);
+    else a.mode=NAUTILUS_IDLE;
     a.hit_stun=a.hit_stun_cooldown=a.push_remaining_m=a.push_remaining_s=a.poise_damage=0;
     if(index==0){
-        arrows_.clear();bow_sight_.reset();
-        desired_gear_=0;cancel_attack();body_actions_.reset();height_=vertical_speed_=0;guard_stun_=counter_left_=0;stance_=NAUTILUS_WALK;
-        guard_held_=perfect_guard_used_=false;guard_age_=stamina_regen_delay_=0;jump_charge_s_=0;
-        air_jump_ready_=air_jump_press_=false;
+        arrows_.clear();player_state().bow_sight_.reset();
+        desired_gear_=0;cancel_attack();player_actor().body_actions.reset();player_state().actions_.clear();player_actor().height_=player_actor().vertical_speed_=0;player_state().guard_stun_=player_state().counter_left_=0;player_actor().stance_=NAUTILUS_WALK;
+        player_state().guard_held_=player_state().perfect_guard_used_=false;player_state().guard_age_=player_state().stamina_regen_delay_=0;player_state().jump_charge_s_=0;
+        player_state().air_jump_ready_=player_state().air_jump_press_=false;
         inventory_system_.restore_after_respawn(a.id,recovery);
     }
 }
@@ -69,8 +72,8 @@ void Game::say(uint32_t message){
 }
 void Game::step(double dt){
     ++tick_;set_time(universe_tick_+1);
-    guard_stun_=std::max(0.,guard_stun_-dt);counter_left_=std::max(0.,counter_left_-dt);
-    stamina_regen_delay_=std::max(0.,stamina_regen_delay_-dt);
+    player_state().guard_stun_=std::max(0.,player_state().guard_stun_-dt);player_state().counter_left_=std::max(0.,player_state().counter_left_-dt);
+    player_state().stamina_regen_delay_=std::max(0.,player_state().stamina_regen_delay_-dt);
     process_action_requests(dt);
     update_weapon_switch(dt);
     refresh_obstacles(); // 动态建筑变化在本固定步生效。
@@ -86,16 +89,10 @@ void Game::step(double dt){
     finish_player_attack();
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
-    if(walk<-1||walk>1||steer<-1||steer>1||flags>31||(action>NAUTILUS_DODGE_FORWARD&&(action<NAUTILUS_HEAVY_ATTACK||action>NAUTILUS_JUMP_PRESS)))return NAUTILUS_INVALID_ARGUMENT;
-    if(action&&actions_.size()>=64)return NAUTILUS_QUEUE_FULL;
-    if(action)actions_.push_back({action,locked_id});
-    movement_.reset();
-    walk_=walk;steer_=steer;flags_=flags;return NAUTILUS_OK;
+    return PlayerController::submit(actors_.player(),walk,steer,flags,action,locked_id);
 }
 void Game::set_motion(Vec3 movement,Vec3 facing,uint32_t action){
-    movement_=movement;facing_=facing;
-    if((action==NAUTILUS_DODGE_FORWARD||action==NAUTILUS_STEP_EVADE)&&!actions_.empty()&&actions_.back().kind==action)
-        actions_.back().dodge_direction=movement;
+    PlayerController::set_motion(actors_.player(),movement,facing,action);
 }
 uint32_t Game::update(double elapsed_ms){
     const auto steps=clock_.accumulate(elapsed_ms);
@@ -103,12 +100,12 @@ uint32_t Game::update(double elapsed_ms){
     return steps;
 }
 void Game::pause(){
-    desired_gear_=0;if(switching())body_actions_.timeline.cancel();
-    bow_sight_.reset();clock_.reset();actions_.clear();body_actions_.buffer.clear();walk_=steer_=0;walk_forward_.reset();movement_.reset();
-    if(dodge_elapsed()>=0)body_actions_.timeline.cancel();
+    desired_gear_=0;if(switching())player_actor().body_actions.timeline.cancel();
+    player_state().bow_sight_.reset();clock_.reset();player_state().actions_.clear();player_actor().body_actions.buffer.clear();player_state().walk_=player_state().steer_=0;player_state().walk_forward_.reset();player_state().movement_.reset();
+    if(dodge_elapsed()>=0)player_actor().body_actions.timeline.cancel();
     if(preparing_attack())cancel_attack();else clear_attack_input();
-    flags_=0;guard_held_=perfect_guard_used_=false;guard_age_=0;jump_charge_s_=0;
-    air_jump_press_=false;
-    if(stance_==NAUTILUS_DODGE||stance_==NAUTILUS_STEP_DODGE||stance_==NAUTILUS_GUARD)stance_=NAUTILUS_WALK;
+    player_state().flags_=0;player_state().guard_held_=player_state().perfect_guard_used_=false;player_state().guard_age_=0;player_state().jump_charge_s_=0;
+    player_state().air_jump_press_=false;
+    if(player_actor().stance_==NAUTILUS_DODGE||player_actor().stance_==NAUTILUS_STEP_DODGE||player_actor().stance_==NAUTILUS_GUARD)player_actor().stance_=NAUTILUS_WALK;
 }
 }

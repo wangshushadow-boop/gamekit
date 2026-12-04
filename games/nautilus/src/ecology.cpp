@@ -59,8 +59,8 @@ void Game::spawn_wildlife(){
                 else theta=std::acos(2*random()-1);
                 const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
                 if(!safe(p))continue;
-                Actor a;a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};a.id=create_actor(kind);
-                actors_.push_back(a);break;
+                ActorRuntime a;a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};a.id=create_actor(kind);
+                actors_.append(std::move(a));break;
             }
             if(actors_.size()==before)throw std::runtime_error("星球可用出生空间不足");
         }

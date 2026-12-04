@@ -5,6 +5,7 @@
 #include "weather.hpp"
 #include "universe_types.hpp"
 #include "nautilus_config.hpp"
+#include "nautilus/actor/actor_registry.hpp"
 #include "nautilus/systems/combat_system.hpp"
 #include "nautilus/systems/npc_system.hpp"
 #include "nautilus/systems/inventory_system.hpp"
@@ -59,7 +60,7 @@ public:
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
     void grant_starter_items();
-    void set_bow_sight(Vec3 camera,Vec3 direction,Vec3 grip){bow_sight_=BowSight{camera,direction,grip};}
+    void set_bow_sight(Vec3 camera,Vec3 direction,Vec3 grip){player_state().bow_sight_=BowSight{camera,direction,grip};}
     size_t arrow_count() const noexcept{return arrows_.size();}
     void read_arrows(std::span<nautilus_arrow> out) const;
     void apply_tuning(bool attacks,const char* yaml,bool validate_only);
@@ -106,17 +107,18 @@ public:
     void set_time(uint64_t tick) noexcept;
     void deny_action(){say(NAUTILUS_OWNERSHIP_REQUIRED);}
 private:
-    struct Actor {
-        Pose pose,nest;
-        uint64_t id=0;
-        uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
-        double timer=0;
-        size_t target=0;
-        // 硬直独立于 AI 模式：结束后继续原有逃跑/反击；冷却避免永久锁死。
-        double hit_stun=0,hit_stun_cooldown=0,push_remaining_m=0,push_remaining_s=0;
-        Vec3 push_direction{};
-        double poise_damage=0; // 累计冲击值，超过韧性阈值才硬直
-    };
+    ActorRuntime& player_actor() noexcept{return actors_.player();}
+    const ActorRuntime& player_actor() const noexcept{return actors_.player();}
+    PlayerState& player_state() noexcept{return *player_actor().control;}
+    const PlayerState& player_state() const noexcept{return *player_actor().control;}
+    std::optional<size_t> melee_target_index() const noexcept{
+        const auto id=player_state().melee_target_;
+        return id?actors_.index_of(*id):std::nullopt;
+    }
+    double preparation_hold() const noexcept{
+        const auto& state=player_state();
+        return state.attack_release_pending_?state.attack_released_hold_s_:state.attack_hold_s_;
+    }
     uint64_t create_actor(uint32_t kind);
     void respawn(size_t actor);
     uint32_t berries() const;
@@ -140,7 +142,7 @@ private:
     void select_quickslot(uint32_t index);
     void start_weapon_switch_if_ready();
     void update_weapon_switch(double dt);
-    bool switching() const noexcept {return body_actions_.timeline.id()==switch_action;}
+    bool switching() const noexcept {return player_actor().body_actions.timeline.id()==switch_action;}
     nautilus_error equip_bag_item(uint64_t item_id,int32_t target_slot);
     void spawn_wildlife();
     void init_home();
@@ -161,6 +163,7 @@ private:
     bool visible(Vec3 from,Vec3 to) const noexcept;
     bool can_approach(Vec3 from,Vec3 goal) const noexcept;
     bool move_pose(Pose& pose,double distance_m,bool avoid,bool slide=false) const noexcept;
+    bool execute_actor_motion(ActorRuntime& actor,const ActorCommand& command,double distance_m,bool avoid,bool slide=false) const noexcept;
     void say(uint32_t message);
     double distance(Vec3 a,Vec3 b) const {return angular(a,b)*config_.radius;}
     void interact();
@@ -207,8 +210,6 @@ private:
         double embedded_s=0;
     };
     std::vector<Arrow> arrows_;
-    struct BowSight { Vec3 camera,direction,grip; };
-    std::optional<BowSight> bow_sight_;
     uint64_t next_arrow_id_=1;
     void loose_arrow(double charge);
     void advance_arrows(double dt);
@@ -216,6 +217,7 @@ private:
     ArrowContact trace_arrow(Vec3 origin,Vec3 direction,double length) const;
     bool hit(size_t from,size_t to,const Vec3* contact=nullptr,const Arrow* arrow=nullptr);
     void prepare(size_t beast,size_t target);
+    void execute_npc_attack(const ActorCommand& command);
     void strike();
     void sweep_attack(double previous_s,double elapsed_s);
     double attack_range() const noexcept;
@@ -236,7 +238,7 @@ private:
     EconomySystem economy_system_;
     CombatSystem combat_system_;
     NpcSystem npc_system_;
-    std::vector<Actor> actors_=std::vector<Actor>(4);
+    ActorRegistry actors_;
     uint64_t tick_=0,friendship_=0;
     std::vector<nautilus_bush> bushes_;
     Vec3 rock_,home_;
@@ -253,42 +255,12 @@ private:
     uint64_t universe_tick_=0;
     uint32_t collection_mask_=0;
     std::vector<nautilus_building> buildings_;
-    double height_=0,vertical_speed_=0;
-    uint32_t stance_=NAUTILUS_WALK,message_=NAUTILUS_WELCOME,flags_=0;
-    int32_t walk_=0,steer_=0;
-    std::optional<Vec3> walk_forward_;
-    std::optional<Vec3> movement_;
-    Vec3 facing_{};
-    Vec3 dodge_direction_{}; // 闪避运动方向独立于身体朝向，随球面移动传递
-    double jump_charge_s_=0; // 地面按住空格累计的蓄力时长，松开后清空
-    bool air_jump_ready_=false,air_jump_press_=false;
-    // 每条闪避指令保存按键瞬间的方向；nullopt 是原生/网页前滚，零向量表示后撤。
-    struct Action { uint32_t kind; uint64_t locked_id; std::optional<Vec3> dodge_direction{}; };
-    gamekit::action::Controller<Action> body_actions_; // 全身互斥组、共享单槽缓存
-    std::deque<Action> actions_;
-    std::optional<size_t> melee_target_, gather_target_;
-    Vec3 swing_from_{}, swing_toward_{};
-    double melee_step_m_=0;
-    // 按键意图和准备阶段不结算伤害、不提前扣体力；同一全身动作组拥有阶段时钟。
-    bool attack_input_held_=false,attack_release_pending_=false;
-    double attack_hold_s_=0,attack_released_hold_s_=0,attack_approach_s_=0;
-    double preparation_hold() const noexcept{return attack_release_pending_?attack_released_hold_s_:attack_hold_s_;}
-    uint64_t attack_press_target_=0;
-    double attack_windup_=0,attack_recovery_=0,attack_active_=0;
-    uint32_t attack_gear_=0;
-    bool attack_resolved_=false,attack_heavy_=false,attack_counter_=false;
-    const AttackDefinition* attack_definition_=nullptr;
-    uint32_t combo_step_=0;
-    double stamina_regen_delay_=0,guard_age_=0;
-    bool guard_held_=false,perfect_guard_used_=false;
-    double attack_damage_scale_=1,attack_impact_scale_=1,guard_stun_=0,counter_left_=0;
+    uint32_t message_=NAUTILUS_WELCOME;
+    // 引擎查询回调属于活动场景，而非角色实例。
     nautilus_weapon_sweep weapon_sweep_=nullptr;
     void* sweep_user_=nullptr;
     nautilus_shield_query shield_query_=nullptr;
     void* shield_user_=nullptr;
-    bool attack_landed_=false;
-    nautilus_combat_debug attack_debug_{},last_attack_debug_{}; // 固定大小诊断计数，不做额外空间查询
-    std::vector<uint64_t> attack_hits_; // 同一次挥击按实例 ID 去重，重生实例也不会继承旧命中记录
     std::vector<nautilus_sweep_candidate> sweep_candidates_;
     std::vector<nautilus_sweep_contact> sweep_contacts_;
     std::deque<nautilus_event> events_;

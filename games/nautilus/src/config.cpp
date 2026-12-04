@@ -187,7 +187,7 @@ void Game::apply_tuning(bool attacks,const char* yaml,bool validate_only){
         if(validate_only)return;
         // 活动动作引用当前定义；切换定义前须结束该动作。
         if(attack_remaining()>0)throw std::runtime_error("请等当前攻击结束");
-        attack_definition_=nullptr;
+        player_state().attack_definition_=nullptr;
         attack_definitions_=std::move(next);
         return;
     }

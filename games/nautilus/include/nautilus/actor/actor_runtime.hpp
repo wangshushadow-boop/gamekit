@@ -1,0 +1,64 @@
+#pragma once
+#include "nautilus/actor/actor_command.hpp"
+#include "gamekit/action/action_controller.hpp"
+#include <deque>
+#include <memory>
+#include <vector>
+namespace nautilus {
+struct AttackDefinition;
+struct BowSight { Vec3 camera,direction,grip; };
+// 只有玩家当前需要完整的武器操作、输入缓冲及调试数据；野生动物不分配这些容器。
+// P3 再将武器动作能力从该组件抽为可选的通用装备能力。
+struct PlayerState {
+    uint32_t flags_=0;
+    int32_t walk_=0,steer_=0;
+    std::optional<Vec3> walk_forward_;
+    std::optional<Vec3> movement_;
+    Vec3 facing_{};
+    Vec3 dodge_direction_{}; // 闪避运动方向独立于身体朝向，随球面移动传递
+    double jump_charge_s_=0; // 地面按住空格累计的蓄力时长，松开后清空
+    bool air_jump_ready_=false,air_jump_press_=false;
+    // 每条闪避指令保存按键瞬间的方向；nullopt 是原生/网页前滚，零向量表示后撤。
+    std::deque<ActorCommand> actions_;
+    std::optional<uint64_t> melee_target_; // 只保存实例 ID，死亡重生后旧目标自动失效
+    std::optional<size_t> gather_target_;
+    Vec3 swing_from_{}, swing_toward_{};
+    double melee_step_m_=0;
+    // 按键意图和准备阶段不结算伤害、不提前扣体力；同一全身动作组拥有阶段时钟。
+    bool attack_input_held_=false,attack_release_pending_=false;
+    double attack_hold_s_=0,attack_released_hold_s_=0,attack_approach_s_=0;
+    uint64_t attack_press_target_=0;
+    double attack_windup_=0,attack_recovery_=0,attack_active_=0;
+    uint32_t attack_gear_=0;
+    bool attack_resolved_=false,attack_heavy_=false,attack_counter_=false;
+    const AttackDefinition* attack_definition_=nullptr;
+    uint32_t combo_step_=0;
+    double stamina_regen_delay_=0,guard_age_=0;
+    bool guard_held_=false,perfect_guard_used_=false;
+    double attack_damage_scale_=1,attack_impact_scale_=1,guard_stun_=0,counter_left_=0;
+    bool attack_landed_=false;
+    nautilus_combat_debug attack_debug_{},last_attack_debug_{}; // 固定大小诊断计数，不做额外空间查询
+    std::vector<uint64_t> attack_hits_; // 同一次挥击按实例 ID 去重，重生实例也不会继承旧命中记录
+    std::optional<BowSight> bow_sight_;
+};
+// 所有角色共享实例标识、球面位姿、受击状态及动作时钟；属性仍归 CharacterManager。
+struct ActorRuntime {
+    Pose pose,nest;
+    ActorId id=0;
+    uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
+    ActorId target_id=0;
+    double height_=0,vertical_speed_=0;
+    uint32_t stance_=NAUTILUS_WALK;
+    double hit_stun=0,hit_stun_cooldown=0,push_remaining_m=0,push_remaining_s=0;
+    Vec3 push_direction{};
+    double poise_damage=0;
+    gamekit::action::Controller<ActorCommand> body_actions;
+    std::unique_ptr<PlayerState> control; // 只为拥有玩家控制能力的实例创建
+
+    bool start_action(const ActorCommand& command,double duration,const gamekit::action::Policy& policy,gamekit::action::Tags tags) noexcept;
+    // NPC 行为阶段沿用同一 Action Timeline，受击时不推进；不再维护重复 timer。
+    void set_mode(uint32_t next,double duration=0);
+    void advance_mode(double dt) noexcept {body_actions.timeline.advance(dt);}
+    double mode_remaining() const noexcept {return body_actions.timeline.remaining();}
+};
+}

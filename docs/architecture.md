@@ -141,3 +141,11 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 - 不改变固定步顺序、C ABI、YAML 字段、资源或存档格式；原生与 WASM 编译同一批业务源文件。
 
 系统测试：`ctest --preset dev -R nautilus.systems`，覆盖资产归属、重生回收、交易、命中事件队列与 AI 评分；全量 `ctest --preset dev` 验证原玩法。原生、Godot 与 WASM 统一引用 `games/nautilus/sources.cmake`。
+
+## Nautilus P2 角色运行时
+
+- `ActorRegistry` 以连续数组持有角色实例，用 ID 到索引的映射解析跨帧目标；重生更换 ID，旧目标和旧命令不再有效。
+- `ActorRuntime` 独立拥有球面位姿、运动高度、受击状态和 Action Controller。CharacterManager 继续拥有属性及生命，InventorySystem 继续拥有装备。玩家专属输入、蓄力和武器上下文暂放可选 PlayerState，动物不分配这些容器。
+- PlayerController 将 C ABI 输入翻译成 ActorCommand；AIController 生成同结构的攻击和移动意图。执行层使用实例 ID 验证命令，统一运动入口及现有命中结算；野兽前摇、冲撞、收招、眩晕和休眠使用每个角色的 Action Timeline，不再另存 timer。
+- 原固定步顺序、公开 ABI、配置与存档格式不变。P2 不引入 ECS，不改变玩家武器动作定义；P3 才将玩家武器能力扩展为其他角色可选能力。角色控制器目前只负责命令转换，AI 目标策略仍由 Game 与 NpcSystem 组合。
+- 新增 `nautilus.actor_runtime` 独立测试，覆盖实例隔离、命令身份、动作时钟及重生 ID 失效。

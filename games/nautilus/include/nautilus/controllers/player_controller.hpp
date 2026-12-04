@@ -1,0 +1,10 @@
+#pragma once
+#include "nautilus/actor/actor_runtime.hpp"
+namespace nautilus {
+// 输入翻译与队列容量约束，不执行伤害、移动或装备事务。
+class PlayerController {
+public:
+    static nautilus_error submit(ActorRuntime& actor,int32_t walk,int32_t steer,uint32_t flags,uint32_t action,ActorId target);
+    static void set_motion(ActorRuntime& actor,Vec3 movement,Vec3 facing,uint32_t action);
+};
+}

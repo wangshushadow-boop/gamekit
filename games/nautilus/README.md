@@ -43,3 +43,5 @@ node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps
 
 `include/nautilus/systems/` 是业务子系统接口；`src/systems/` 存放库存、经济、玩家资产协调、移动、战斗、NPC 与快照的实现。库存、经济、战斗规则/事件、AI 规则分别由独立对象所有；角色运行时仍由 Game 协调，后续 P2 单独迁移。固定步顺序和现有存档/C API 不变。
 新增独立业务系统回归测试 `nautilus.systems`；原生与 WASM 共用 `sources.cmake`。
+
+P2：角色运行时见 `include/nautilus/actor/` 与 `src/actor/`；输入控制器位于 `controllers/`，通过 ActorCommand 共享动作、移动执行。新增 `nautilus.actor_runtime` 回归测试。

@@ -5,7 +5,7 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     file(GLOB_RECURSE nautilus_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.hpp")
     list(APPEND nautilus_headers "${GAMEKIT_ROOT}/modules/action/include/gamekit/action/action_controller.hpp")
     set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
-        tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
+        tests/actor_runtime_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${nautilus_headers}")
 endif()
 find_package(yaml-cpp 0.7 CONFIG REQUIRED)
@@ -30,6 +30,9 @@ foreach(file character/player.yaml character/rabbit.yaml character/beast.yaml in
     configure_file("templates/${file}" "${DATA_DIR}/templates/${file}" COPYONLY)
 endforeach()
 if(BUILD_TESTING)
+    add_executable(nautilus_actor_runtime_test tests/actor_runtime_test.cpp)
+    target_link_libraries(nautilus_actor_runtime_test PRIVATE nautilus_core)
+    add_test(NAME nautilus.actor_runtime COMMAND nautilus_actor_runtime_test)
     add_executable(nautilus_systems_test tests/systems_test.cpp)
     target_link_libraries(nautilus_systems_test PRIVATE nautilus_core)
     add_test(NAME nautilus.systems COMMAND nautilus_systems_test "${DATA_DIR}")

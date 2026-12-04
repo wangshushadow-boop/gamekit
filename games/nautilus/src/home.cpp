@@ -49,7 +49,7 @@ void Game::gather(uint32_t kind){
 }
 // 出手和落刀共用前方 90° 的采集范围。
 bool Game::can_gather_resource(const nautilus_resource& resource) const{
-    if(resource.ready>0||height_>config_.charge_height)return false;
+    if(resource.ready>0||player_actor().height_>config_.charge_height)return false;
     const auto& pose=actors_[0].pose;
     const double d=distance(pose.p,resource.p);
     return d<=config_.reach&&(d<.001||dot(pose.f,toward(pose.p,resource.p))>=0.7071067811865476);

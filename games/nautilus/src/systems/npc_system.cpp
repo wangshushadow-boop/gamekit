@@ -1,4 +1,5 @@
 #include "nautilus/nautilus_game.hpp"
+#include "nautilus/controllers/ai_controller.hpp"
 #include "gamekit/ai/template_loader.hpp"
 #include <algorithm>
 #include <cmath>
@@ -34,13 +35,18 @@ uint32_t NpcSystem::choose_rabbit_action(bool food_available,bool follow_availab
     require(ai::choose_action(options,action)==AI_OK,"AI choose rabbit action");
     return action;
 }
-// NPC 行为更新保留现有策略；共享 Actor Runtime 留待 P2。
+// AI 负责选择行为，执行层推进 ActorRuntime 的共享动作时间线与运动。
 void Game::prepare(size_t beast,size_t target){
-    // 主动攻击和受击反击共用同一前摇，目标只能是玩家。
-    if(beast==0||target!=0||actors_[beast].kind!=NAUTILUS_BEAST)return;
-    auto& a=actors_[beast];const auto& b=actors_[target];
+    execute_npc_attack(AIController::attack(actors_[beast].id,actors_[target].id));
+}
+void Game::execute_npc_attack(const ActorCommand& command){
+    // 主动进攻与受击反击共用命令入口，过期目标或非玩家目标直接拒绝。
+    const auto source=actors_.index_of(command.actor_id),target=actors_.index_of(command.locked_id);
+    if(command.kind!=NAUTILUS_PRIMARY_ACTION||!source||!target||*source==0||*target!=0)return;
+    auto& a=actors_[*source];const auto& b=actors_[*target];
+    if(a.kind!=NAUTILUS_BEAST||a.mode==NAUTILUS_REST)return;
     if(distance(a.pose.p,b.pose.p)>.001)a.pose.f=toward(a.pose.p,b.pose.p);
-    a.target=target;a.mode=NAUTILUS_WINDUP;a.timer=config_.windup;
+    a.target_id=b.id;a.set_mode(NAUTILUS_WINDUP,config_.windup);
     say(NAUTILUS_BEAST_WINDUP);
 }
 bool Game::update_beast_pursuit(size_t index,double dt){
@@ -49,10 +55,10 @@ bool Game::update_beast_pursuit(size_t index,double dt){
     if(beast.mode==NAUTILUS_RETURN){
         const double home_distance=distance(beast.pose.p,beast.nest.p);
         if(home_distance<=.3){
-            beast.mode=NAUTILUS_IDLE;
+            beast.set_mode(NAUTILUS_IDLE);
         }else{
             beast.pose.f=toward(beast.pose.p,beast.nest.p);
-            move_pose(beast.pose,std::min(home_distance,dt*c.beast_chase_speed_mps),true);
+            execute_actor_motion(beast,AIController::move(beast.id),std::min(home_distance,dt*c.beast_chase_speed_mps),true);
         }
         return true;
     }
@@ -64,14 +70,14 @@ bool Game::update_beast_pursuit(size_t index,double dt){
     if(distance(beast.nest.p,player)>c.beast_leash_m||
        distance(beast.nest.p,beast.pose.p)>c.beast_leash_m||!visible(beast.pose.p,player)){
         if(beast.mode==NAUTILUS_IDLE)return false;
-        beast.mode=NAUTILUS_RETURN;
+        beast.set_mode(NAUTILUS_RETURN);
     }else if(gap<=c.beast_charge_start_m){
         prepare(index,0);
     }else{
-        beast.mode=NAUTILUS_CHASE;
+        beast.set_mode(NAUTILUS_CHASE);
         beast.pose.f=toward(beast.pose.p,player);
-        if(!move_pose(beast.pose,std::min(dt*c.beast_chase_speed_mps,gap),true))
-            beast.mode=NAUTILUS_RETURN;
+        if(!execute_actor_motion(beast,AIController::move(beast.id),std::min(dt*c.beast_chase_speed_mps,gap),true))
+            beast.set_mode(NAUTILUS_RETURN);
     }
     return true;
 }
@@ -86,17 +92,15 @@ void Game::update_animal(size_t index,double dt){
             const double slice=std::min(dt,a.push_remaining_s);
             const double step=a.push_remaining_m*slice/a.push_remaining_s;
             const auto facing=a.pose.f;
-            Pose push{a.pose.p,toward(a.pose.p,a.push_direction)};
-            move_pose(push,step,false);
-            a.pose.p=push.p;a.pose.f=toward(push.p,facing);
-            a.push_direction=push.f;
+            execute_actor_motion(a,AIController::move(a.id,toward(a.pose.p,a.push_direction)),step,false);
+            a.push_direction=a.pose.f;a.pose.f=toward(a.pose.p,facing);
             a.push_remaining_m=std::max(0.,a.push_remaining_m-step);
             a.push_remaining_s=std::max(0.,a.push_remaining_s-slice);
         }
         a.hit_stun=std::max(0.,a.hit_stun-dt);
         return; // 不推进原 AI 前摇、冲撞或逃跑计时
     }
-    a.timer=std::max(0.,a.timer-dt);
+    a.advance_mode(dt);
     if(a.kind==NAUTILUS_BEAST&&update_beast_pursuit(index,dt))return;
     if(a.mode==NAUTILUS_IDLE){
         const auto angle_to=[&](Vec3 p){
@@ -133,26 +137,27 @@ void Game::update_animal(size_t index,double dt){
         if(night)goal=a.nest.p;
         if(distance(a.pose.p,goal)>1){
             a.pose.f=toward(a.pose.p,goal);
-            move_pose(a.pose,dt*value(characters_.get_snapshot(a.id)).effective_attributes.movement_speed_mps,true);
+            execute_actor_motion(a,AIController::move(a.id),dt*value(characters_.get_snapshot(a.id)).effective_attributes.movement_speed_mps,true);
         }
         return;
     }
-    // 防御性校验：任何非玩家目标都不能触发野怪冲撞。
-    if((a.mode==NAUTILUS_WINDUP||a.mode==NAUTILUS_CHARGE)&&a.target!=0){
-        a.mode=NAUTILUS_IDLE;a.timer=0;return;
+    // 仅允许当前玩家实例作为目标，重生前的 ID 不再有效。
+    const auto target=actors_.index_of(a.target_id);
+    if((a.mode==NAUTILUS_WINDUP||a.mode==NAUTILUS_CHARGE)&&(!target||*target!=0)){
+        a.set_mode(NAUTILUS_IDLE);return;
     }
-    if(a.mode==NAUTILUS_WINDUP&&!a.timer){a.mode=NAUTILUS_CHARGE;a.timer=.8;}
+    if(a.mode==NAUTILUS_WINDUP&&!a.mode_remaining())a.set_mode(NAUTILUS_CHARGE,.8);
     if(a.mode==NAUTILUS_CHARGE){
-        if(actors_[a.target].mode!=NAUTILUS_REST&&distance(a.pose.p,actors_[a.target].pose.p)<1.35&&hit(index,a.target)){
+        if(actors_[*target].mode!=NAUTILUS_REST&&distance(a.pose.p,actors_[*target].pose.p)<1.35&&hit(index,*target)){
             // 完美格挡已经将攻击者设为眩晕，不得被普通收招覆盖。
-            if(a.mode==NAUTILUS_CHARGE){a.mode=NAUTILUS_RECOVER;a.timer=1;}return;
+            if(a.mode==NAUTILUS_CHARGE){a.set_mode(NAUTILUS_RECOVER,1);}return;
         }
-        if(!move_pose(a.pose,dt*c.charge_speed,false)){a.mode=NAUTILUS_STUNNED;a.timer=2;return;}
+        if(!execute_actor_motion(a,AIController::move(a.id),dt*c.charge_speed,false)){a.set_mode(NAUTILUS_STUNNED,2);return;}
     }
     // 冲空也保留收招窗口，收招或眩晕结束后重新检查玩家位置和活动范围。
-    if(a.mode==NAUTILUS_CHARGE&&!a.timer){a.mode=NAUTILUS_RECOVER;a.timer=1;return;}
-    if((a.mode==NAUTILUS_RECOVER||a.mode==NAUTILUS_STUNNED)&&!a.timer){a.mode=NAUTILUS_CHASE;return;}
-    if(a.mode==NAUTILUS_FLEE)move_pose(a.pose,dt*3,true);
-    if(!a.timer){if(a.mode==NAUTILUS_REST)respawn(index);a.mode=NAUTILUS_IDLE;}
+    if(a.mode==NAUTILUS_CHARGE&&!a.mode_remaining()){a.set_mode(NAUTILUS_RECOVER,1);return;}
+    if((a.mode==NAUTILUS_RECOVER||a.mode==NAUTILUS_STUNNED)&&!a.mode_remaining()){a.set_mode(NAUTILUS_CHASE);return;}
+    if(a.mode==NAUTILUS_FLEE)execute_actor_motion(a,AIController::move(a.id),dt*3,true);
+    if(!a.mode_remaining()){if(a.mode==NAUTILUS_REST)respawn(index);else a.set_mode(NAUTILUS_IDLE);}
 }
 }
