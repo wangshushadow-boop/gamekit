@@ -18,7 +18,7 @@ public:
     void place_building(uint32_t kind);
     void remove_building();
     bool can_gather_resource(const nautilus_resource& resource)const;
-    void collect_resource(nautilus_resource& resource);
+    void collect_resource(size_t index);
     void rebuild_spatial();
     void refresh_obstacles(){spatial_system_.refresh_obstacles(scenery_,resources_,buildings_);}
     void advance_cooldowns(double dt,double growth);
@@ -33,8 +33,6 @@ public:
     const auto& resources()const noexcept{return resources_;}
     const auto& scenery()const noexcept{return scenery_;}
     const auto& buildings()const noexcept{return buildings_;}
-    // 战斗执行器借用稳定的容器对象；采集写入仍走 collect_resource。
-    std::vector<nautilus_resource>& combat_resources()noexcept{return resources_;}
     nautilus_home_state home_state(uint64_t player_id,uint64_t planet_id,double day_fraction)const;
     nautilus_planet_state planet_state(uint32_t weather)const;
     void capture(PlanetProgress& out)const;

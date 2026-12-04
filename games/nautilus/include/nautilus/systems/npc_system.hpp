@@ -44,6 +44,7 @@ struct NpcStep {
 class NpcSystem {
 public:
     void load_rules(const std::filesystem::path& root);
+    double weapon_charge_time(const ActorRuntime& actor,const ActionSystem& actions,const Config& config)const noexcept;
     void update(NpcStep& step,double dt);
     void collect_weapon_intents(NpcStep& step);
     void prepare(const ActorCommand& command,const NpcEffects& effects);

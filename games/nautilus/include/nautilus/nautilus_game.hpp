@@ -21,6 +21,9 @@
 #include "nautilus/systems/inventory_system.hpp"
 #include "nautilus/systems/economy_system.hpp"
 #include "nautilus/systems/actor_lifecycle_system.hpp"
+#include "nautilus/systems/session_persistence.hpp"
+#include "nautilus/systems/environment_system.hpp"
+#include "nautilus/core/session_events.hpp"
 #include "gamekit/character/character_manager.hpp"
 #include "gamekit/action/action_controller.hpp"
 #include "gamekit/inventory/inventory_manager.hpp"
@@ -107,27 +110,23 @@ public:
     void set_weapon_sweep(nautilus_weapon_sweep provider,void* user) noexcept {combat_executor_.set_weapon_sweep(provider,user);}
     void set_shield_query(nautilus_shield_query provider,void* user) noexcept {combat_executor_.set_shield_query(provider,user);}
     nautilus_shop_state shop()const{return player_assets_.shop(world_system_.near_shop());}
-    nautilus_home_state home_state()const{return world_system_.home_state(player_id_,planet_id_,environment_.state.day_fraction);}
+    nautilus_home_state home_state()const{return world_system_.home_state(player_id_,planet_id_,environment_system_.frame().state.day_fraction);}
     std::span<const nautilus_building> buildings() const noexcept{return world_system_.buildings();}
-    nautilus_planet_state planet_state()const{return world_system_.planet_state(weather());}
+    nautilus_planet_state planet_state()const{return world_system_.planet_state(environment_system_.frame().state.type);}
     std::span<const nautilus_terrain_sample> terrain() const{return planet_.samples();}
     std::span<const nautilus_scenery> scenery() const noexcept{return world_system_.scenery();}
     std::span<const nautilus_resource> resources() const{return world_system_.resources();}
-    PlayerData capture_player() const;
-    PlanetProgress capture_planet(uint64_t tick) const;
-    bool restore_split(const PlayerData&,const PlanetProgress&);
-    void set_time(uint64_t tick) noexcept;
+    PlayerData capture_player()const{return persistence_.capture_player();}
+    PlanetProgress capture_planet(uint64_t tick)const{return persistence_.capture_planet(tick);}
+    bool restore_split(const PlayerData& player,const PlanetProgress& world){return persistence_.restore_split(player,world);}
+    void set_time(uint64_t tick)noexcept{environment_system_.set_time(tick);}
     void deny_action(){say(NAUTILUS_OWNERSHIP_REQUIRED);}
 private:
     ActorRuntime& player_actor() noexcept{return actors_.player();}
     const ActorRuntime& player_actor() const noexcept{return actors_.player();}
-    PlayerState& player_state() noexcept{return *player_actor().control;}
-    const PlayerState& player_state() const noexcept{return *player_actor().control;}
     CombatState& combat_state() noexcept{return *player_actor().combat;}
     const CombatState& combat_state() const noexcept{return *player_actor().combat;}
-    bool restore_inventory_and_wallets(const PlayerData&,const PlanetProgress&);
-    uint32_t weather() const noexcept;
-    void say(uint32_t message);
+    void say(uint32_t message){events_.publish(tick_,message);}
     ActionEffects action_effects() noexcept;
     void dispatch_world_command(const ActorCommand& command);
     CombatEffects combat_effects() noexcept;
@@ -159,18 +158,15 @@ private:
     MovementSystem movement_system_{config_,spatial_system_,actors_,characters_,planet_};
     uint64_t tick_=0;
     uint64_t player_id_,planet_id_;
+    SessionEvents events_;
     MessageSink messages_{this,[](void* u,uint32_t message){static_cast<Game*>(u)->say(message);}};
     PlayerAssetsSystem player_assets_{config_,actors_,characters_,inventory_system_,economy_system_,action_system_,weapon_system_,ability_system_,messages_};
     WorldSystem world_system_{config_,scheduler_,spatial_system_,planet_,actors_,player_assets_,messages_};
-    ClimateTemplate climate_;
-    WeatherSchedule weather_schedule_;
-    WeatherFrame environment_{};
-    uint64_t universe_tick_=0;
-    uint32_t message_=NAUTILUS_WELCOME;
+    EnvironmentSystem environment_system_;
     CombatExecutor combat_executor_{config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,
-        spatial_system_,movement_system_,action_system_,combat_system_,planet_,world_system_.combat_resources(),world_system_.scenery(),world_system_.buildings(),universe_tick_,combat_effects()};
+        spatial_system_,movement_system_,action_system_,combat_system_,planet_,world_system_.resources(),world_system_.scenery(),world_system_.buildings(),environment_system_.tick(),combat_effects()};
     ActorLifecycleSystem actor_lifecycle_{config_,planet_,actors_,characters_,inventory_system_,player_assets_,action_system_,combat_executor_,spatial_system_,world_system_};
-    std::deque<nautilus_event> events_;
+    SessionPersistence persistence_{config_,actors_,characters_,inventory_system_,economy_system_,player_assets_,world_system_,player_id_,planet_id_,tick_};
     SimulationClock clock_;
 };
 }

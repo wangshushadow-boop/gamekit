@@ -12,6 +12,7 @@ public:
         const AbilitySystem& abilities,MessageSink messages={})
         :config_(config),actors_(actors),characters_(characters),inventory_system_(inventory),economy_system_(economy),
          action_system_(actions),weapon_system_(weapons),ability_system_(abilities),messages_(messages){}
+    void validate_catalog()const;
     void grant_starter_items();
     uint32_t player_item_count(std::string_view definition)const;
     gamekit::inventory::InventoryError add_player(std::string_view item,uint32_t quantity);

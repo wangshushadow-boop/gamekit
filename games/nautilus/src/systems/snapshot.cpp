@@ -65,11 +65,11 @@ nautilus_snapshot Game::snapshot_header() const {
     out.swing_duration=action_system_.attack_remaining()>0&&!action_system_.preparing_attack()?combat_state().attack_windup_+combat_state().attack_recovery_:
         (idle?idle->windup_s+idle->active_s+idle->recovery_s:1.);
     out.dodge_phase=action_system_.dodge_elapsed()<0?-1.:std::clamp(action_system_.dodge_elapsed()/action_system_.dodge_duration(),0.,1.);
-    out.tick=tick_;out.friendship=world_system_.friendship();out.berries=player_assets_.berries();out.stance=player_actor().stance_;out.message=message_;out.bush_count=static_cast<uint32_t>(world_system_.bushes().size());
+    out.tick=tick_;out.friendship=world_system_.friendship();out.berries=player_assets_.berries();out.stance=player_actor().stance_;out.message=events_.message();out.bush_count=static_cast<uint32_t>(world_system_.bushes().size());
     return out;
 }
 uint32_t Game::read_impacts(std::span<nautilus_impact> out){return combat_system_.read_impacts(out);}
 uint32_t Game::read_events(std::span<nautilus_event> out){
-    uint32_t written=0;while(written<out.size()&&!events_.empty()){out[written++]=events_.front();events_.pop_front();}return written;
+    return events_.read(out);
 }
 }

@@ -254,7 +254,7 @@ void CombatExecutor::strike(ActorRuntime& owner){
         loose_arrow(owner.id,1.);return;
     }
     if(combat.gather_target_&&effects_.can_gather(effects_.user,resources_[*combat.gather_target_])){
-        effects_.collect(effects_.user,resources_[*combat.gather_target_]);
+        effects_.collect(effects_.user,*combat.gather_target_);
         return;
     }
     if(action_system_.melee_target_index(owner)&&actors_[*action_system_.melee_target_index(owner)].mode!=NAUTILUS_REST&&resolve_hit(*source,*action_system_.melee_target_index(owner)))return;

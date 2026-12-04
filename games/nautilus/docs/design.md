@@ -1,6 +1,6 @@
 # Nautilus 当前业务接口
 
-Nautilus 仅采用引擎无关的 Universe → Game → 六个 Game Kit 模块的结构。当前开发版不维护历史格式和兼容 ABI。详细宇宙、所有权、存档和天气见 [universe-design.md](universe-design.md)。
+Nautilus 采用引擎无关的 Universe → Game（组合根）→ 游戏领域系统 → 通用 Game Kit 模块结构。当前开发版不维护历史格式和兼容 ABI。详细宇宙、所有权、存档和天气见 [universe-design.md](universe-design.md)。
 
 ## C ABI
 
@@ -78,3 +78,19 @@ world.yaml 的生物、背包和格子数量按配置分配。背包头部为 40
 每八段天气经历一个干湿循环，每段持续时间取自当前星球的气候模板。星球 Seed 与 ID 决定起始季节和天气序列，宇宙模拟时间决定当前进度。季节改变已有天气的抽取权重，湿季中仍会放晴。存档恢复和离开星球期间共用同一时间基准。
 
 Godot 将云分布在球面世界坐标中。各区域每隔 23–49 模拟秒得到新的位置偏移、长宽、厚度和密度目标，连续过渡。旱季云少，湿季云多。降水集中在厚云内部，近处可见雨丝或飘雪，远处用渐淡的降水幕表现。镜头距离只影响近景粒子的绘制。动物和植物仍按原有的星球级天气规则更新。
+
+## 当前会话状态所有权（R1.1）
+
+| 所有者 | 权威状态或职责 |
+| --- | --- |
+| ActorRegistry / CharacterManager | 角色实例、控制与战斗组件 / 角色属性 |
+| WorldSystem | 星球资源、果丛、场景、建筑、探索与冷却 |
+| InventorySystem / EconomySystem | 物品与装备 / 钱包及交易 |
+| PlayerAssetsSystem | 玩家快捷栏、装备门禁、只读库存缓存 |
+| ActorLifecycleSystem | 创建、生成、重生及关联资源恢复 |
+| EnvironmentSystem | 活动星球时间、天气采样 |
+| SessionPersistence | 跨领域捕获、候选恢复编排 |
+| SessionEvents | 消息与有界事件队列 |
+| Game | 装配、输入分发、固定步、公开快照与调参协调 |
+
+领域系统不包含 Game 头，不反向调用 Game；消息与跨域效果以明确回调连接。资源采集的修改权归 WorldSystem，战斗执行器只读资源并提交采集索引。C ABI、存档 v4 与通用核心模块不变。

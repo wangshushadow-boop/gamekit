@@ -22,6 +22,7 @@ void ActorLifecycleSystem::register_templates(const std::filesystem::path& root)
     }
 }
 void ActorLifecycleSystem::initialize_actors(){
+    require(actors_.size()==4,"initial actor layout");
     inventory_system_.create_player_bags();
     require(assets_.add_player("nautilus_tool",1)==inv::InventoryError::none,"create tool");
     actors_.assign_id(0,create_actor(NAUTILUS_PLAYER));inventory_system_.attach(actors_.player().id);

@@ -1,4 +1,5 @@
 #include "nautilus/systems/npc_system.hpp"
+#include "nautilus/systems/action_system.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include "nautilus/controllers/ai_controller.hpp"
 #include "gamekit/ai/template_loader.hpp"
@@ -18,6 +19,10 @@ namespace ai=gamekit::ai;
 void NpcSystem::load_rules(const std::filesystem::path& root){
     forage_rule_=value(ai::load_template(root/"templates/ai/forage.yaml")).rule;
     follow_rule_=value(ai::load_template(root/"templates/ai/follow.yaml")).rule;
+}
+double NpcSystem::weapon_charge_time(const ActorRuntime& actor,const ActionSystem& actions,const Config& config)const noexcept{
+    const auto gear=actions.worn(actor,0);
+    return actions.has_projectile(gear)?actions.projectile_draw(gear):((actor.id%3==0)?config.attack_hold_threshold_s+.1:.1);
 }
 ai::TargetResult NpcSystem::select_food(std::span<const ai::Candidate> candidates) const{
     ai::TargetResult result{};

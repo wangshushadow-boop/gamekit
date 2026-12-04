@@ -63,7 +63,7 @@ int main(int argc,char** argv){
     uint64_t tick=1;
     CombatEffects combat_effects{&ports,[](void*,size_t){},
         [](void* u,ActorId source,ActorId target){static_cast<Ports*>(u)->actions->request_attack({NAUTILUS_PRIMARY_ACTION,target,{},source});},
-        [](void*,uint32_t){},[](void*,const nautilus_resource&){return false;},[](void*,nautilus_resource&){}};
+        [](void*,uint32_t){},[](void*,const nautilus_resource&){return false;},[](void*,size_t){}};
     CombatExecutor battle(config,actors,characters,inventory,weapons,abilities,spatial,movement,actions,rules,planet,resources,scenery,buildings,tick,combat_effects);
     ports.battle=&battle;
     CHECK(actions.can_attack(raider.id,target.id));

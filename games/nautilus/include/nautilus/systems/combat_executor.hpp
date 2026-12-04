@@ -10,14 +10,14 @@ struct CombatEffects {
     void (*prepare_npc)(void*,ActorId,ActorId);
     void (*say)(void*,uint32_t);
     bool (*can_gather)(void*,const nautilus_resource&);
-    void (*collect)(void*,nautilus_resource&);
+    void (*collect)(void*,size_t);
 };
 class CombatExecutor {
 public:
     CombatExecutor(const Config& config,ActorRegistry& actors,gamekit::character::CharacterManager& characters,
         const InventorySystem& inventory,const WeaponSystem& weapons,const AbilitySystem& abilities,
         const SpatialSystem& spatial,MovementSystem& movement,ActionSystem& actions,CombatSystem& rules,
-        const Planet& planet,std::vector<nautilus_resource>& resources,
+        const Planet& planet,const std::vector<nautilus_resource>& resources,
         const std::vector<nautilus_scenery>& scenery,const std::vector<nautilus_building>& buildings,
         const uint64_t& universe_tick,CombatEffects effects)
         :config_(config),actors_(actors),characters_(characters),inventory_system_(inventory),weapon_system_(weapons),
@@ -89,7 +89,7 @@ private:
     ActionSystem& action_system_;
     CombatSystem& combat_system_;
     const Planet& planet_;
-    std::vector<nautilus_resource>& resources_;
+    const std::vector<nautilus_resource>& resources_;
     const std::vector<nautilus_scenery>& scenery_;
     const std::vector<nautilus_building>& buildings_;
     const uint64_t& universe_tick_;

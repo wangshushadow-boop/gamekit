@@ -3,6 +3,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 namespace nautilus {
 namespace {
 template<class T> auto checked(T result){

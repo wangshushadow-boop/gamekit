@@ -5,6 +5,8 @@
 #include "nautilus/systems/combat_executor.hpp"
 #include "nautilus/systems/npc_system.hpp"
 #include "nautilus/systems/actor_lifecycle_system.hpp"
+#include "nautilus/systems/environment_system.hpp"
+#include "nautilus/core/session_events.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <cmath>
@@ -75,7 +77,7 @@ int main(int argc,char** argv){
     const uint64_t tick=1;
     MovementSystem combat_motion(config,combat_spatial,combat_actors,characters,planet);
     CombatEffects battle_effects{nullptr,[](void*,size_t){},[](void*,size_t,size_t){},[](void*,uint32_t){},
-        [](void*,const nautilus_resource&){return false;},[](void*,nautilus_resource&){}};
+        [](void*,const nautilus_resource&){return false;},[](void*,size_t){}};
     CombatExecutor battle(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,combat_motion,actions,rules,
         planet,resources,scenery,buildings,tick,battle_effects);
     battle.select_melee_target(beast.value);
@@ -105,5 +107,21 @@ int main(int argc,char** argv){
         [](void* u,const ActorCommand& command){return static_cast<ActionSystem*>(u)->request_attack(command);}};
     npc.prepare({NAUTILUS_PRIMARY_ACTION,player.value,{},beast.value},npc_effects);
     CHECK(combat_actors[1].mode==NAUTILUS_WINDUP&&combat_actors[1].target_id==player.value);
+    ActorLifecycleSystem lifecycle(config,planet,combat_actors,characters,inventory,assets,actions,battle,combat_spatial,world);
+    const auto old_id=combat_actors[1].id;
+    lifecycle.respawn(1);
+    CHECK(combat_actors[1].id!=old_id&&!combat_actors.index_of(old_id));
+    CHECK(combat_actors[1].mode==NAUTILUS_IDLE&&combat_actors.index_of(combat_actors[1].id)==1);
+    CHECK(inventory.worn_item(0)==held&&assets.instance_quickbar().slots[1]==held);
+    EnvironmentSystem environment(root,NAUTILUS_FOREST,42,1,scheduler);
+    environment.set_time(123);
+    const auto expected=weather_at(load_planet_climate(root,NAUTILUS_FOREST),42,1,123);
+    CHECK(environment.tick()==123&&environment.frame().state.type==expected.state.type);
+    CHECK(std::abs(environment.frame().plant_growth_multiplier-expected.plant_growth_multiplier)<1e-9);
+    SessionEvents messages;
+    for(uint64_t i=0;i<130;++i)messages.publish(i,NAUTILUS_COLLECTED);
+    std::array<nautilus_event,128> events{};
+    CHECK(messages.read(events)==128&&events.front().tick==2&&events.back().tick==129);
+    CHECK(messages.message()==NAUTILUS_COLLECTED&&messages.read(events)==0);
     return 0;
 }

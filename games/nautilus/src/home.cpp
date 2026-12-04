@@ -41,6 +41,7 @@ void WorldSystem::plant(){
     }
 }
 void WorldSystem::initialize(){
+    if(!resources_.empty()||!bushes_.empty()||!scenery_.empty())throw std::logic_error("world already initialized");
     bushes_.push_back({place(0,-1.7,config_.radius).p,0});
     rock_=place(4,-9,config_.radius).p;home_=place(-3,-2,config_.radius).p;
     init_resources();init_scenery();
@@ -77,7 +78,7 @@ void WorldSystem::gather(uint32_t kind){
         if(d<=nearest){nearest=d;best=&r;}
     }
     if(!best){say(NAUTILUS_RESOURCE_MISSING);return;}
-    collect_resource(*best);
+    collect_resource(size_t(best-resources_.data()));
 }
 // 出手和落刀共用前方 90° 的采集范围。
 bool WorldSystem::can_gather_resource(const nautilus_resource& resource) const{
@@ -86,11 +87,13 @@ bool WorldSystem::can_gather_resource(const nautilus_resource& resource) const{
     const double d=distance(pose.p,resource.p);
     return d<=config_.reach&&(d<.001||dot(pose.f,toward(pose.p,resource.p))>=0.7071067811865476);
 }
-void WorldSystem::collect_resource(nautilus_resource& resource){
+void WorldSystem::collect_resource(size_t index){
+    if(index>=resources_.size()||resources_[index].ready!=0)return;
+    auto& resource=resources_[index];
     active_resources_.reserve(active_resources_.size()+1);
     if(assets_.add_player(resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone",1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
     resource.ready=config_.resource_regrow_s;
-    active_resources_.push_back(size_t(&resource-resources_.data()));
+    active_resources_.push_back(index);
     collection_mask_|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
     say(NAUTILUS_GATHERED);
 }
@@ -155,7 +158,7 @@ void WorldSystem::capture(PlanetProgress& out)const{
     out.bushes=bushes_;out.buildings=buildings_;
 }
 bool WorldSystem::validate_progress(const PlanetProgress& world)const{
-    if(world.friendship>max_friendship||world.bushes.empty()||world.bushes.size()>max_bushes||
+    if(resources_.size()!=NAUTILUS_GENERATED_RESOURCES||world.friendship>max_friendship||world.bushes.empty()||world.bushes.size()>max_bushes||
        world.buildings.size()>max_buildings)return false;
     for(const auto& b:world.bushes)
         if(!valid_unit(b.p)||water_at(b.p)||!std::isfinite(b.ready)||b.ready<0||b.ready>config_.regrow)return false;

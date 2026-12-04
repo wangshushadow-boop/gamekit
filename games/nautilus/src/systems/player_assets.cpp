@@ -5,6 +5,7 @@
 #include <numbers>
 #include <stdexcept>
 #include <utility>
+#include <unordered_map>
 
 namespace nautilus {
 namespace {
@@ -14,6 +15,22 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 namespace inv=gamekit::inventory;
 namespace eq=gamekit::equipment;
 // 玩家资产规则：初始发放、动作门禁、快捷栏与事件协调。
+void PlayerAssetsSystem::validate_catalog()const{
+    const auto starter=inventory_system_.gear_index(config_.starter_main_hand);
+    require(starter>=0&&inventory_system_.gear_slot(starter)==gamekit::equipment::Slot::main_hand,"starter main hand catalog");
+    std::array<bool,NAUTILUS_SLOT_COUNT> starter_slots{};
+    // 装备定义是权威；启动时拒绝主手缺少能力或错误的能力槽位。
+    for(uint32_t i=0;i<inventory_system_.gear_count();++i){
+        const auto& p=weapon_system_.profile(i+1);
+        const auto slot=inventory_system_.gear_slot(i);
+        require((slot==gamekit::equipment::Slot::main_hand)==(p.moveset_index!=0),"main hand ability mapping");
+        require(!p.guard||slot==gamekit::equipment::Slot::off_hand,"guard ability slot");
+        const auto& row=inventory_system_.catalog().at(i);
+        if(row.starter_equip){const auto j=static_cast<size_t>(slot);require(!starter_slots[j]&&slot!=gamekit::equipment::Slot::main_hand,"starter slot conflict");starter_slots[j]=true;}
+        const auto* moveset=ability_system_.moveset(p.moveset_index);
+        require(!moveset||moveset->hit_type!=HitType::sweep||!row.blade.empty(),"sweep blade profile");
+    }
+}
 void PlayerAssetsSystem::grant_starter_items(){
     // 物资走现有背包接口，容量和重量约束仍然生效；失败时新宇宙构造失败。
     for(const auto& [name,count]:{std::pair{"nautilus_berry",config_.starter_berries},

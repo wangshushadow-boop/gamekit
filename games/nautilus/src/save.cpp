@@ -1,28 +1,28 @@
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/systems/session_persistence.hpp"
 #include <cmath>
 #include <algorithm>
 #include <stdexcept>
 namespace nautilus {
-bool Game::restore_inventory_and_wallets(const PlayerData& player,const PlanetProgress& world){
-    // 只操作候选 Game；顺序保持商店库存、玩家背包、钱包余额。
+bool SessionPersistence::restore_inventory_and_wallets(const PlayerData& player,const PlanetProgress& world){
+    // 只操作候选会话；顺序保持商店库存、玩家背包、钱包余额。
     if(!inventory_system_.restore_merchant_stock(world)||!player_assets_.restore_bags(player))return false;
     return economy_system_.restore_balances(config_,player,world);
 }
-PlayerData Game::capture_player()const{
+PlayerData SessionPersistence::capture_player()const{
     // 保存玩家无需构造整场 NPC 快照。
-    const auto& p=player_actor().pose;const auto a=player_attributes();const auto e=shop();
+    const auto& p=actors_.player().pose;const auto a=player_assets_.player_attributes();const auto e=player_assets_.shop(world_system_.near_shop());
     PlayerData out{player_id_,0,planet_id_,e.gold,p.p,p.f,a.health,world_system_.collection_mask()};
     out.quickslots=player_assets_.quickslots();
     inventory_system_.capture(out);
     return out;
 }
-PlanetProgress Game::capture_planet(uint64_t tick)const{
+PlanetProgress SessionPersistence::capture_planet(uint64_t tick)const{
     PlanetProgress out;
-    const auto s=shop();out.saved_tick=tick;out.merchant_gold=s.merchant_gold;
+    const auto s=player_assets_.shop(world_system_.near_shop());out.saved_tick=tick;out.merchant_gold=s.merchant_gold;
     out.merchant_berries=s.merchant_berries;out.merchant_seeds=s.merchant_seeds;out.merchant_tool_stock=s.merchant_tool_stock;
     world_system_.capture(out);return out;
 }
-bool Game::restore_split(const PlayerData& player,const PlanetProgress& world){
+bool SessionPersistence::restore_split(const PlayerData& player,const PlanetProgress& world){
     const auto current=characters_.get_snapshot(actors_[0].id);
     if(tick_||player_assets_.berries()||!current||player.player_id!=player_id_||player.current_planet_id!=planet_id_||
         player.collection_mask>127||
