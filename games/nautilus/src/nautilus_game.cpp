@@ -63,11 +63,9 @@ NpcEffects Game::npc_effects() noexcept{
         },
         [](void* u,const AbilityRequest& request){return static_cast<Game*>(u)->action_system_.request_ability(request);},
         [](void* u,ActorId source,ActorId target){return static_cast<Game*>(u)->action_system_.can_attack(source,target);},
-        [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->combat_executor_.npc_weapon_range(a);},
-        [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);return g.action_system_.guard_flag(a);},
-        [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);return g.npc_system_.weapon_charge_time(a,g.action_system_,g.config_);},
-        [](void* u,const ActorRuntime& a,uint64_t item)noexcept->double{try{const auto& g=*static_cast<Game*>(u);const auto gear=g.inventory_system_.item_gear_for(a.id,item);return gear?g.weapon_system_.range(gear):0.;}catch(...){return 0.;}},
-        [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->action_system_.preferred_attack_channel(a);}};
+        [](void* u,const ActorRuntime& a,uint64_t item){return static_cast<Game*>(u)->action_system_.ability_options(a,item);},
+        [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->action_system_.execution(a);},
+        [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->action_system_.threat_range(a);}};
 }
 void Game::prepare(ActorId source,ActorId target){
     npc_system_.prepare(AIController::attack(source,target),npc_effects());
@@ -116,7 +114,7 @@ void Game::step(double dt){
     }
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
-    if(action==actor_switch_command)return NAUTILUS_INVALID_ARGUMENT;
+    if(action==actor_switch_command||action==actor_cancel_ability_command)return NAUTILUS_INVALID_ARGUMENT;
     return ActorInputController::submit(actors_.player(),walk,steer,flags,action,locked_id);
 }
 void Game::set_motion(Vec3 movement,Vec3 facing,uint32_t action){

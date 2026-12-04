@@ -3,6 +3,7 @@
 #include "nautilus/controllers/player_controller.hpp"
 #include "nautilus/controllers/ai_controller.hpp"
 #include "gamekit/ai/template_loader.hpp"
+#include <yaml-cpp/yaml.h>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -19,10 +20,34 @@ namespace ai=gamekit::ai;
 void NpcSystem::load_rules(const std::filesystem::path& root){
     forage_rule_=value(ai::load_template(root/"templates/ai/forage.yaml")).rule;
     follow_rule_=value(ai::load_template(root/"templates/ai/follow.yaml")).rule;
+    const auto n=YAML::LoadFile((root/"templates/ai/combat.yaml").string());
+    require(n.IsMap()&&n.size()==14&&n["schema_version"].as<uint32_t>()==1,"NPC combat tactics schema");
+    const auto number=[&](const char* key,double lo,double hi){
+        const auto v=n[key].as<double>();
+        require(std::isfinite(v)&&v>=lo&&v<=hi,"NPC combat tactics value");return v;
+    };
+    combat_tactics_={number("sense_margin_m",0,100),number("engage_fraction",.01,1),number("projectile_min_range_m",.01,100),
+        number("melee_reach_bonus",0,100),number("projectile_close_penalty",0,100),number("approach_penalty_per_m",0,100),
+        number("heavy_exposed_bonus",0,100),number("stamina_weight",0,100),number("switch_margin",0,100),
+        number("switch_cooldown_s",0,60),number("evade_cooldown_s",0,60),number("threat_margin_m",0,100),number("max_retreat_s",0,10)};
 }
-double NpcSystem::weapon_charge_time(const ActorRuntime& actor,const ActionSystem& actions,const Config& config)const noexcept{
-    const auto gear=actor.combat&&actor.combat->attack_input_held_?actions.attack_gear(actor,actor.combat->attack_input_channel_):actions.preferred_attack_gear(actor);
-    return actions.has_projectile(gear)?actions.projectile_draw(gear):((actor.id%3==0)?config.attack_hold_threshold_s+.1:.1);
+std::optional<AttackChoice> NpcSystem::choose_attack(const AbilityOptions& options,double gap,bool exposed)const noexcept{
+    std::optional<AttackChoice> best;
+    const auto& c=combat_tactics_;
+    for(const auto& candidate:options.attacks){
+        if(!candidate.gear||!candidate.admissible||candidate.range_m<=0||candidate.duration_s<=0||
+           candidate.stamina_cost>options.stamina+1e-6)continue;
+        // 比较伤害效率、接敌代价、体力和机会窗口；不使用武器名称、类别或固定主通道。
+        double score=candidate.damage_scale/std::max(.02,candidate.duration_s+candidate.hold_s)
+            -c.stamina_weight*candidate.stamina_cost/std::max(1.,options.stamina)
+            -c.approach_penalty_per_m*std::max(0.,gap-candidate.range_m*c.engage_fraction);
+        if(candidate.kind==AbilityKind::melee&&gap<=candidate.range_m*c.engage_fraction)score+=c.melee_reach_bonus;
+        if(candidate.kind==AbilityKind::projectile)score-=c.projectile_close_penalty*std::clamp(1-gap/c.projectile_min_range_m,0.,1.);
+        if(candidate.heavy&&exposed)score+=c.heavy_exposed_bonus;
+        // 严格大于：相同分数稳定选择先枚举项，避免每步抖动。
+        if(!best||score>best->score+1e-9)best=AttackChoice{candidate,score};
+    }
+    return best;
 }
 ai::TargetResult NpcSystem::select_food(std::span<const ai::Candidate> candidates) const{
     ai::TargetResult result{};
@@ -106,17 +131,20 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
 }
 
 void NpcSystem::collect_weapon_intents(NpcStep& step){
-    const auto& c=step.config;
+    if(!step.effects.ability_options)return;
+    const auto& c=step.config;const auto& tactics=combat_tactics_;
+    const auto elapsed=[&](uint64_t last,double seconds){return !last||double(step.tick-last)*.02+1e-9>=seconds;};
     for(size_t index=1;index<step.actors.size();++index){
         auto& a=step.actors[index];
-    // 武器角色使用与玩家相同的意图、动作、运动与状态推进。
-    const double weapon_range=step.effects.weapon_range?step.effects.weapon_range(step.effects.user,a):0.;
-    if((weapon_range>0||a.control)&&a.mode!=NAUTILUS_REST){
-        a.enable_weapon_control();
-        auto& combat=*a.combat;
+        // 普通动物仍使用原轻量自身能力，不为其分配人形能力查询及库存状态。
+        if(!a.control||!a.combat||a.mode==NAUTILUS_REST)continue;
+        const auto options=step.effects.ability_options(step.effects.user,a,0);
         const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
-        const double sense=std::max(c.beast_alert_range_m,weapon_range+6.);
-        if(!a.ai_goal_valid||(a.target_id&&!valid(a.target_id))||due(step,a,false)){
+        // 有备用装备时也考虑潜在交互距离，实际换装收益在目标确定后计算。
+        const double sense=std::max({c.beast_alert_range_m,options.max_range_m+tactics.sense_margin_m,
+            a.ai_weapon_items.size()>1?step.critical_m:0.});
+        // 蓄力目标不可在中途重选；目标失效时通过统一取消命令结束准备。
+        if(!options.holding&&!options.awaiting_commit&&(!a.ai_goal_valid||(a.target_id&&!valid(a.target_id))||due(step,a,false))){
             step.profiler.decision();a.last_decision_tick=step.tick;a.ai_goal_valid=true;
             double nearest=sense;ActorId selected=0;
             for(auto i:step.spatial.actors_near(a.pose.p,sense,step.actors.size())){
@@ -126,38 +154,75 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
             a.target_id=selected;
         }
         uint32_t flags=0,action=0;uint64_t command_target=a.target_id;Vec3 move{},face=a.pose.f;
-        const auto current=step.actors.index_of(a.target_id);
-        if(current&&valid(a.target_id)){
-            const auto& enemy=step.actors[*current];
-            const double gap=step.spatial.distance(a.pose.p,enemy.pose.p);
+        const auto target_id=(options.holding||options.awaiting_commit)?options.held_target:a.target_id;
+        const auto current=step.actors.index_of(target_id);
+        if(current&&valid(target_id)){
+            const auto& enemy=step.actors[*current];const double gap=step.spatial.distance(a.pose.p,enemy.pose.p);
             if(gap>.001)face=toward(a.pose.p,enemy.pose.p);
-            const auto phase=enemy.state.body().timeline.id();
-            const bool danger=gap<=std::max(weapon_range,2.)+1.5&&(phase==NAUTILUS_PRIMARY_ACTION||enemy.mode==NAUTILUS_WINDUP||enemy.mode==NAUTILUS_CHARGE);
-            const bool busy=a.state.body().timeline.active()||a.state.equipment().timeline.active();
-            if(danger&&!busy&&!combat.attack_input_held_){
-                // 防御意图由 AI 选择，准入、无敌帧与体力仍由公共执行层决定。
-                if(const auto guard=step.effects.guard_flag?step.effects.guard_flag(step.effects.user,a):0u)flags|=guard;
-                else if((step.tick+a.id)%50==0){action=NAUTILUS_STEP_EVADE;move=scale(face,-1);}
+            const bool visible=step.spatial.visible(a.pose.p,enemy.pose.p);
+            const auto threat=step.effects.execution?step.effects.execution(step.effects.user,enemy):AbilityExecution{};
+            const auto threat_range=step.effects.threat_range?step.effects.threat_range(step.effects.user,enemy):0.;
+            const bool hostile_phase=threat.phase==AbilityPhase::prepare||threat.phase==AbilityPhase::windup||threat.phase==AbilityPhase::active;
+            const bool danger=visible&&hostile_phase&&threat_range>0&&gap<=threat_range+tactics.threat_margin_m&&
+                (!threat.target||threat.target==a.id||threat.kind==AbilityKind::melee||threat.kind==AbilityKind::contact_charge);
+            const bool exposed=threat.kind==AbilityKind::guard||threat.phase==AbilityPhase::recovery||threat.phase==AbilityPhase::interrupted||enemy.status.staggered();
+            if((options.holding||options.awaiting_commit)&&(!visible||gap>options.held_range_m+tactics.threat_margin_m)){
+                action=actor_cancel_ability_command;a.ai_hold_goal_s=0;
+            }else if(danger){
+                // 防御仅在实际威胁、体力足够和公共取消窗口允许时产生意图。
+                const GuardOption* guard=nullptr;
+                if(options.can_cancel_guard)for(const auto& g:options.guards)
+                    if(g.gear&&g.admissible&&(!guard||g.stamina_cost<guard->stamina_cost||
+                        (g.stamina_cost==guard->stamina_cost&&g.half_angle_deg>guard->half_angle_deg)))guard=&g;
+                if(guard)flags|=guard->flag;
+                else if(options.can_evade&&options.can_cancel_evade&&elapsed(a.ai_last_evade_tick,tactics.evade_cooldown_s)){
+                    action=NAUTILUS_STEP_EVADE;move=scale(face,-1);a.ai_last_evade_tick=step.tick;
+                }
             }
-            if(!busy&&!flags&&!action&&!combat.attack_input_held_&&step.effects.item_range&&a.ai_weapon_items.size()>1){
-                // 优先能覆盖目标的最短射程武器；目标在远处时选择最长射程。
-                double best=weapon_range;uint64_t choice=0;
-                for(auto item:a.ai_weapon_items){const double r=step.effects.item_range(step.effects.user,a,item);if(r<=0)continue;
-                    if((gap>best&&r>best)||(gap<=r&&r<best&&gap<=best)){best=r;choice=item;}}
-                if(choice){action=actor_switch_command;command_target=choice;}
+            if(!flags&&!action){
+                if(options.holding){
+                    // 释放使用原通道和计划的蓄力时长；不根据角色 ID 随机决定轻重击。
+                    if(options.held_s+1e-9>=a.ai_hold_goal_s)action=attack_release_command(options.held_channel);
+                }else if(!options.busy&&!options.awaiting_commit){
+                    const auto equipped=choose_attack(options,gap,exposed);
+                    auto best=equipped;uint64_t change=0;
+                    if(options.can_switch&&elapsed(a.ai_last_switch_tick,tactics.switch_cooldown_s)){
+                        for(const auto item:a.ai_weapon_items){
+                            const auto preview=step.effects.ability_options(step.effects.user,a,item);
+                            const auto candidate=choose_attack(preview,gap,exposed);
+                            if(candidate&&(!best||candidate->score>best->score+tactics.switch_margin)){
+                                best=candidate;change=item;
+                            }
+                        }
+                    }
+                    if(change){
+                        action=actor_switch_command;command_target=change;a.ai_last_switch_tick=step.tick;a.ai_retreat_since_tick=0;
+                    }else if(equipped){
+                        const auto& option=equipped->option;
+                        if(gap>option.range_m*tactics.engage_fraction){move=face;a.ai_retreat_since_tick=0;}
+                        else{
+                            bool retreat=false;
+                            if(option.kind==AbilityKind::projectile&&gap<std::min(tactics.projectile_min_range_m,option.range_m*tactics.engage_fraction)){
+                                if(!a.ai_retreat_since_tick)a.ai_retreat_since_tick=step.tick;
+                                Pose probe{a.pose.p,scale(face,-1)};advance(probe,2./c.radius);
+                                // 仅尝试有限时间的局部退让；堵在墙角或持续被追击也能主动射击。
+                                retreat=!elapsed(a.ai_retreat_since_tick,tactics.max_retreat_s)&&step.spatial.can_approach(a.pose.p,probe.p);
+                            }
+                            if(retreat)move=scale(face,-1);
+                            else if(visible){
+                                a.ai_retreat_since_tick=0;a.ai_hold_goal_s=option.hold_s;action=attack_press_command(option.channel);
+                            }
+                        }
+                    }
+                    // 没有可负担的能力时保持空闲恢复体力，而非每步提交必然失败的请求。
+                }
             }
-            if(combat.attack_input_held_){
-                const double hold=step.effects.charge_time?step.effects.charge_time(step.effects.user,a):.2;
-                if(combat.attack_hold_s_+1e-9>=hold)action=attack_release_command(combat.attack_input_channel_);
-            }else if(!busy&&!flags&&!action&&weapon_range>0){
-                if(gap>weapon_range*.9){move=face;}
-                else if(step.spatial.visible(a.pose.p,enemy.pose.p))action=attack_press_command(step.effects.attack_channel?step.effects.attack_channel(step.effects.user,a):InputChannel::primary);
-            }
-        }else if(combat.attack_input_held_)action=attack_release_command(combat.attack_input_channel_);
+        }else{
+            a.ai_retreat_since_tick=0;
+            if(options.holding||options.awaiting_commit){action=actor_cancel_ability_command;a.ai_hold_goal_s=0;a.ai_goal_valid=false;}
+        }
         ActorInputController::submit(a,dot(move,move)>.1?1:0,0,flags,action,command_target);
         ActorInputController::set_motion(a,move,face,action);
-        continue;
-    }
     }
 }
 void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){

@@ -347,10 +347,6 @@ void CombatExecutor::advance_weapon(ActorRuntime& owner,double dt,double speed){
     }
     execute_active(owner,tick);
 }
-double CombatExecutor::npc_weapon_range(const ActorRuntime& actor)const noexcept{
-    const auto gear=action_system_.preferred_attack_gear(actor);
-    return actor.id!=actors_.player().id?weapon_system_.range(gear):0.;
-}
 bool CombatExecutor::advance_contact(ActorRuntime& a,double dt){
     // 动作域统一推进冲撞的准备、有效和恢复；这里只处理实际接触与移动结果。
     if(!action_system_.advance_innate(a,dt))return false;

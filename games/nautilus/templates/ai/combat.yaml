@@ -1,0 +1,15 @@
+# 人形战斗策略：仅影响 NPC 选择，不修改能力准入、伤害、动画或时钟。
+schema_version: 1 # 严格配置版本
+sense_margin_m: 6.0 # 当前能力射程之外的感知余量，米
+engage_fraction: 0.9 # 目标进入射程的此比例后出手，0 < 值 <= 1
+projectile_min_range_m: 3.0 # 投射物过近时的期望拉开距离，米
+melee_reach_bonus: 0.9 # 近战在可攻击距离内的评分加成，非负
+projectile_close_penalty: 1.5 # 投射物过近的最大评分扣减，非负
+approach_penalty_per_m: 0.16 # 每米接敌距离的评分扣减，非负
+heavy_exposed_bonus: 1.3 # 敌人防御或恢复阶段时重击加分，非负
+stamina_weight: 0.8 # 体力消耗占剩余体力比例的评分权重，非负
+switch_margin: 0.35 # 预计换装后评分必须超过现状的最小收益，非负
+switch_cooldown_s: 0.8 # 连续换装意图最短间隔，秒
+evade_cooldown_s: 0.65 # 连续闪避意图最短间隔，秒
+threat_margin_m: 0.5 # 敌方能力威胁射程的安全余量，米
+max_retreat_s: 0.6 # 贴身远程最多连续退让时间，秒；到期或受阻后正常出招

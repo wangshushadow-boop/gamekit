@@ -113,3 +113,8 @@ Godot 将云分布在球面世界坐标中。各区域每隔 23–49 模拟秒�
 - `CombatExecutor::advance_ability` 根据 `AbilityExecution` 选择执行机制，正式动作只消费 `AbilityTick` 的有效区间。蓄力发射使用同一投射机制；采集与近战互斥，资源失效不会转成伤害。
 - `CombatSystem` 负责伤害与命中事件；`WorldSystem` 负责库存及资源冷却提交。直接采集保留原即时交互语义，不绕过动作准入。
 - 自身冲撞的前摇、有效期、恢复及中断由 ActionSystem 管理；NPC 仅推进非战斗行为时钟。禁止再次增加玩家/NPC 专用推进入口。
+
+
+## NPC 能力决策（P5）
+
+ActionSystem 提供当前及预览装备组合的 AbilityOptions（只读数值，无定义指针）；NpcSystem 比较两通道的所有轻/重击，依据独立 YAML 评分；实际格挡、闪避、攻击、换装都通过已有 ActorCommand/AbilityRequest。选择目标仍沿用空间索引与错峰感知，执行中的蓄力逐步检查原目标、视线与距离；内部取消命令不开放给 C ABI。换装及闪避间隔属于 AI 意图缓存，重生清空，不复制权威动作时钟。明确保留轻量动物策略及原局部运动，不引入额外线程或通用 AI 框架。

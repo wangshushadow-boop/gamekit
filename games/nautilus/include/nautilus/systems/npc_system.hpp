@@ -18,11 +18,10 @@ struct NpcEffects {
     bool (*is_combat_focus)(void*,ActorId) noexcept=nullptr;
     bool (*request_ability)(void*,const AbilityRequest&)=nullptr;
     bool (*can_attack)(void*,ActorId,ActorId)=nullptr;
-    double (*weapon_range)(void*,const ActorRuntime&) noexcept=nullptr;
-    uint32_t (*guard_flag)(void*,const ActorRuntime&) noexcept=nullptr; // 由能力绑定返回真实防御通道
-    double (*charge_time)(void*,const ActorRuntime&) noexcept=nullptr;
-    double (*item_range)(void*,const ActorRuntime&,uint64_t) noexcept=nullptr;
-    InputChannel (*attack_channel)(void*,const ActorRuntime&) noexcept=nullptr;
+    // 动作域返回只读能力视图；preview_item 非零时预览真实换装后的绑定。
+    AbilityOptions (*ability_options)(void*,const ActorRuntime&,uint64_t)=nullptr;
+    AbilityExecution (*execution)(void*,const ActorRuntime&) noexcept=nullptr;
+    double (*threat_range)(void*,const ActorRuntime&) noexcept=nullptr;
 };
 struct NpcStep {
     ActorRegistry& actors;
@@ -41,10 +40,18 @@ struct NpcStep {
     double critical_m;
     NpcEffects effects;
 };
+// 战术评分参数独立于动作能力配置；不引入新的通用 AI 框架。
+struct NpcCombatTactics {
+    double sense_margin_m=0,engage_fraction=0,projectile_min_range_m=0,melee_reach_bonus=0,projectile_close_penalty=0;
+    double approach_penalty_per_m=0,heavy_exposed_bonus=0,stamina_weight=0,switch_margin=0;
+    double switch_cooldown_s=0,evade_cooldown_s=0,threat_margin_m=0,max_retreat_s=0;
+};
+struct AttackChoice {AttackOption option;double score=0;};
 class NpcSystem {
 public:
     void load_rules(const std::filesystem::path& root);
-    double weapon_charge_time(const ActorRuntime& actor,const ActionSystem& actions,const Config& config)const noexcept;
+    std::optional<AttackChoice> choose_attack(const AbilityOptions& options,double gap,bool exposed)const noexcept;
+    const NpcCombatTactics& combat_tactics()const noexcept{return combat_tactics_;}
     void update(NpcStep& step,double dt);
     void collect_weapon_intents(NpcStep& step);
     void prepare(const ActorCommand& command,const NpcEffects& effects);
@@ -63,5 +70,6 @@ private:
     uint64_t far_updates_=0,far_deferred_=0;
     std::array<uint32_t,3> lod_counts_{};
     gamekit::ai::Rule forage_rule_{},follow_rule_{};
+    NpcCombatTactics combat_tactics_;
 };
 }

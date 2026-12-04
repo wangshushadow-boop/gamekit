@@ -37,7 +37,6 @@ public:
     // 单一机制执行入口；由 ActionSystem 推进生命周期。
     bool advance_ability(ActorRuntime& actor,double dt,double speed=0);
     void execute_effect(const AbilityEffect& effect);
-    double npc_weapon_range(const ActorRuntime& actor)const noexcept;
     void advance_arrows(double dt);
     size_t arrow_count()const noexcept{return arrows_.size();}
     void clear_arrows()noexcept{arrows_.clear();}

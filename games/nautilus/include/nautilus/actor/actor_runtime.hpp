@@ -68,6 +68,9 @@ struct ActorRuntime {
     std::optional<size_t> ai_food;
     ActorId ai_follow=0,ai_observed_player=0;
     std::vector<uint64_t> ai_weapon_items; // AI 可选装备实例，仅引用库存权威
+    // AI 计划仅记录意图和冷却，不是能力时钟；重生后清空。
+    double ai_hold_goal_s=0;
+    uint64_t ai_last_switch_tick=0,ai_last_evade_tick=0,ai_retreat_since_tick=0;
     uint64_t pending_item=0; // 待换装实例；同一动作组中点提交
     double height_=0,vertical_speed_=0;
     uint32_t stance_=NAUTILUS_WALK;

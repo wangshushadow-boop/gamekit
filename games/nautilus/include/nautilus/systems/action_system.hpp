@@ -69,6 +69,8 @@ public:
     bool request_ability(const AbilityRequest& request);
     bool submit_ability(const ActorCommand& command){const auto request=decode_ability_request(command);return request&&request_ability(*request);}
     AbilityExecution execution(const ActorRuntime& actor)const noexcept;
+    AbilityOptions ability_options(const ActorRuntime& actor,uint64_t preview_item=0)const;
+    double threat_range(const ActorRuntime& actor)const noexcept;
     AbilityTick advance_weapon(ActorRuntime& actor,double dt,bool approaching);
     void finish_ability(ActorRuntime& actor);
     bool advance_innate(ActorRuntime& actor,double dt);

@@ -97,6 +97,12 @@ bool ActionSystem::request_ability(const AbilityRequest& request){
     if(actor.mode==NAUTILUS_REST)return false;
     // 松键只消费本角色当前按住的通道；目标消失时也必须允许取消蓄力。
     if(request.intent==AbilityIntent::release)return actor.combat&&attack_release(actor,request.channel);
+    if(request.intent==AbilityIntent::cancel_prepare){
+        if(!actor.combat)return false;
+        if(preparing_attack(actor)){cancel_attack(actor);return true;}
+        if(actor.combat->attack_input_held_){clear_attack_input(actor);return true;}
+        return false; // 已提交的正式攻击只能走原有取消窗口
+    }
     if(request.intent==AbilityIntent::gather){
         // 直接采集是原有世界交互能力，无武器要求；同样经过存活、落地、动作互斥门禁。
         if((request.resource_kind!=NAUTILUS_WOOD&&request.resource_kind!=NAUTILUS_STONE)||
@@ -144,11 +150,90 @@ AbilityExecution ActionSystem::execution(const ActorRuntime& actor)const noexcep
         const auto phase=c.melee_step_m_>0?AbilityPhase::approach:timeline.id()==NAUTILUS_ATTACK_PRESS?AbilityPhase::prepare:
             timeline.elapsed()<c.attack_windup_-1e-9?AbilityPhase::windup:
             timeline.elapsed()<c.attack_windup_+c.attack_active_-1e-9?AbilityPhase::active:AbilityPhase::recovery;
-        return {kind,phase,c.attack_gear_,c.attack_item_,c.melee_target_.value_or(c.projectile_target_)};
+        return {kind,phase,c.attack_gear_,c.attack_item_,c.melee_target_.value_or(c.projectile_target_?c.projectile_target_:c.attack_press_target_)};
     }
     const auto& held=c.sustained;
     if(held.kind!=AbilityKind::none)return {held.kind,AbilityPhase::sustained,held.gear,held.item,0};
     return {};
+}
+double ActionSystem::threat_range(const ActorRuntime& actor)const noexcept{
+    const auto active=execution(actor);
+    if(active.kind==AbilityKind::contact_charge){
+        const auto* ability=ability_system_.resolve(actor.kind,0,false).innate;
+        return ability?std::max(config_.beast_charge_start_m,ability->contact_range_m+config_.charge_speed*ability->active_s):0.;
+    }
+    if(active.kind==AbilityKind::melee||active.kind==AbilityKind::projectile)return weapon_system_.range(active.gear);
+    return 0.;
+}
+AbilityOptions ActionSystem::ability_options(const ActorRuntime& actor,uint64_t preview_item)const{
+    AbilityOptions result;
+    const auto stats=characters_.get_snapshot(actor.id);
+    if(!stats||!stats.value.alive||actor.mode==NAUTILUS_REST)return result;
+    result.stamina=stats.value.stamina;result.execution=execution(actor);result.threat_range_m=threat_range(actor);
+    result.busy=actor.state.body().timeline.active()||actor.state.equipment().timeline.active()||actor.pending_item;
+    if(actor.combat){
+        const auto& c=*actor.combat;
+        result.holding=c.attack_input_held_;result.awaiting_commit=c.attack_release_pending_;
+        result.held_channel=c.attack_input_channel_;result.held_item=c.attack_input_item_;
+        result.held_target=c.attack_press_target_;result.held_s=c.attack_hold_s_;
+        result.held_range_m=weapon_system_.range(c.attack_gear_);
+    }
+    auto tags=actor_tags(actor);
+    // 预测下一条意图时，旧 AI 防御输入可释放；不删除硬直、空中等客观标签。
+    tags&=~action_tags::guard_input;
+    result.can_switch=!result.busy&&!result.holding&&!buffered_dodge(actor)&&action_policies_.weapon_switch.permits(tags);
+    result.evade_cost=config_.step_dodge_stamina;
+    result.can_evade=action_policies_.evade.permits(tags)&&result.stamina+1e-6>=result.evade_cost;
+    result.can_cancel_guard=can_cancel_attack(actor,NAUTILUS_CANCEL_GUARD)&&!buffered_dodge(actor);
+    result.can_cancel_evade=can_cancel_attack(actor,NAUTILUS_CANCEL_DODGE)&&!buffered_dodge(actor);
+    std::array<uint32_t,2> gear{worn(actor,0),worn(actor,1)};
+    std::array<uint64_t,2> items{inventory_system_.worn_item_for(actor.id,0),inventory_system_.worn_item_for(actor.id,1)};
+    if(preview_item){
+        const auto next=inventory_system_.item_gear_for(actor.id,preview_item);
+        if(!next)return {};
+        const auto slot=static_cast<size_t>(inventory_system_.gear_slot(next-1));
+        if(slot>=gear.size()||items[slot]==preview_item)return {};
+        gear[slot]=next;items[slot]=preview_item;
+    }
+    // 能力标签按预览穿戴重新推导，其他准入标签保持真实。
+    tags&=~(action_tags::armed|action_tags::guard_capable|action_tags::projectile_capable);
+    std::array<ResolvedBinding,2> bindings{weapon_system_.binding(gear[0],gear[1],InputChannel::primary),
+        weapon_system_.binding(gear[0],gear[1],InputChannel::secondary)};
+    for(const auto& b:bindings){
+        if(b.kind==BindingKind::attack){tags|=action_tags::armed;if(has_projectile(b.gear))tags|=action_tags::projectile_capable;}
+        if(b.kind==BindingKind::guard)tags|=action_tags::guard_capable;
+    }
+    for(size_t i=0;i<bindings.size();++i){
+        const auto b=bindings[i];const auto channel=static_cast<InputChannel>(i);
+        if(!b.gear||!items[b.slot])continue;
+        if(b.kind==BindingKind::attack){
+            const bool projectile=has_projectile(b.gear);
+            const auto* light=ability_system_.resolve(actor.kind,weapon_system_.moveset_index(b.gear),false).attack;
+            for(size_t h=0;h<2;++h){
+                const auto* d=ability_system_.resolve(actor.kind,weapon_system_.moveset_index(b.gear),h!=0).attack;
+                if(!d||!light)continue;
+                auto& option=result.attacks[2*i+h];
+                option.gear=b.gear;option.item=items[b.slot];option.channel=channel;option.heavy=h!=0;
+                option.kind=projectile?AbilityKind::projectile:AbilityKind::melee;
+                option.range_m=weapon_system_.range(b.gear);option.stamina_cost=d->stamina_cost;
+                option.windup_s=d->windup_s;option.duration_s=d->windup_s+d->active_s+d->recovery_s;
+                option.hold_s=projectile?projectile_draw(b.gear):h?std::min(config_.attack_charge_max_s,config_.attack_hold_threshold_s+.04):std::min(.1,config_.attack_hold_threshold_s*.5);
+                // 同一武器若兼有投射重击，轻击不得因满蓄力自动落入重击阈值。
+                const bool has_heavy=ability_system_.resolve(actor.kind,weapon_system_.moveset_index(b.gear),true).attack!=nullptr;
+                if(projectile&&has_heavy&&!h)option.hold_s=std::min(option.hold_s,std::max(0.,config_.attack_hold_threshold_s-.04));
+                const bool hold_reachable=!projectile||!h||option.hold_s+1e-9>=config_.attack_hold_threshold_s;
+                option.damage_scale=d->damage_scale;
+                option.admissible=hold_reachable&&attack_rule(*d).permits(tags)&&attack_rule(*light,true).permits(tags)&&result.stamina+1e-6>=option.stamina_cost;
+                result.max_range_m=std::max(result.max_range_m,option.range_m);
+            }
+        }else if(b.kind==BindingKind::guard){
+            const auto& g=*weapon_system_.profile(b.gear).guard;
+            auto& option=result.guards[i];option.gear=b.gear;option.flag=input_flag(channel);
+            option.stamina_cost=g.stamina;option.half_angle_deg=g.half_angle_deg;
+            option.admissible=action_policies_.guard.permits(tags)&&result.stamina+1e-6>=g.stamina;
+        }
+    }
+    return result;
 }
 bool ActionSystem::advance_innate(ActorRuntime& a,double dt){
     if(execution(a).kind!=AbilityKind::contact_charge)return false;

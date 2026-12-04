@@ -80,6 +80,7 @@ void ActorLifecycleSystem::respawn(size_t index){
     else a.mode=NAUTILUS_IDLE;
     a.status.clear();a.ai_perceived=a.ai_goal_valid=false;a.ai_food.reset();a.ai_follow=a.ai_observed_player=0;
     a.simulation_lod=0;a.idle_steps=0;a.last_decision_tick=a.last_perception_tick=0;
+    a.ai_hold_goal_s=0;a.ai_last_switch_tick=a.ai_last_evade_tick=a.ai_retreat_since_tick=0;
     spatial_system_.update_actor(actors_,a);
     if(index==0){
         combat_state().bow_sight_.reset();

@@ -79,6 +79,18 @@ int main(int argc,char** argv){
     CHECK(characters.get_snapshot(raider.id).value.stamina==before.stamina);
     // 同一个武器模板提供同一个动作定义；没有复制 NPC 动作时序。
     CHECK(actions.entry_attack(raider,false)==actions.entry_attack(player,false));
+    // AI 候选由同一动作域生成；查询不扣体力、不修改装备或动作。
+    const auto options=actions.ability_options(raider);
+    CHECK(options.attacks[0].gear==NAUTILUS_GEAR_SWORD+1&&options.attacks[0].admissible&&options.attacks[1].heavy);
+    CHECK(options.guards[1].gear==NAUTILUS_GEAR_SWORD+1&&options.guards[1].admissible);
+    CHECK(options.max_range_m==weapons.range(NAUTILUS_GEAR_SWORD+1)&&options.can_evade);
+    CHECK(characters.get_snapshot(raider.id).value.stamina==before.stamina);
+    CHECK(!actions.ability_options(raider,UINT64_MAX).attacks[0].gear); // 不存在的实例不得成为换装候选
+    CHECK(actions.request_ability({raider.id,target.id,InputChannel::primary,AbilityIntent::press,false}));
+    CHECK(actions.ability_options(raider).holding);
+    CHECK(actions.submit_ability({actor_cancel_ability_command,0,{},raider.id}));
+    CHECK(!actions.ability_options(raider).holding&&actions.execution(raider).kind==AbilityKind::none);
+    CHECK(characters.get_snapshot(raider.id).value.stamina==before.stamina);
     const auto* definition=actions.entry_attack(raider,false);CHECK(definition);
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,raider.id,{},player.id}));
     CHECK(player.combat->attack_definition_==definition);
@@ -183,6 +195,14 @@ int main(int argc,char** argv){
     const auto n_bow=inventory.grant_npc_item(raider.id,NAUTILUS_GEAR_BOW+1);
     const auto p_sword=inventory.worn_item_for(player.id,0),n_sword=inventory.worn_item_for(raider.id,0);
     CHECK(p_bow&&n_bow&&!actions.request_switch(player,n_bow)&&!actions.request_switch(raider,p_bow));
+    // 真实备用实例的预览只计算替换后绑定，不能改变库存或装备。
+    NpcSystem tactics;tactics.load_rules(root);
+    const auto current=actions.ability_options(raider),preview=actions.ability_options(raider,n_bow);
+    CHECK(current.attacks[0].gear==NAUTILUS_GEAR_SWORD+1&&preview.attacks[0].gear==NAUTILUS_GEAR_BOW+1);
+    CHECK(preview.attacks[0].item==n_bow&&!preview.guards[1].gear);
+    CHECK(inventory.worn_item_for(raider.id,0)==n_sword);
+    CHECK(tactics.choose_attack(preview,15,false)->score>tactics.choose_attack(current,15,false)->score+tactics.combat_tactics().switch_margin);
+    CHECK(tactics.choose_attack(current,1,false)->score>tactics.choose_attack(preview,1,false)->score+tactics.combat_tactics().switch_margin);
     CHECK(actions.request_switch(player,p_bow)&&actions.request_switch(raider,n_bow));
     for(int i=0;i<50;++i){
         actions.update_switch(player,.02);actions.update_switch(raider,.02);

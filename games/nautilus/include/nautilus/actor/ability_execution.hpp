@@ -1,9 +1,10 @@
 #pragma once
 #include "nautilus/actor/actor_command.hpp"
 #include <optional>
+#include <array>
 namespace nautilus {
 // 能力请求不依赖物理输入、装备槽或控制者身份；只在入口解码命令。
-enum class AbilityIntent : uint8_t { activate, press, release, gather };
+enum class AbilityIntent : uint8_t { activate, press, release, gather, cancel_prepare };
 struct AbilityRequest {
     ActorId actor=0,target=0;
     InputChannel channel=InputChannel::primary;
@@ -18,6 +19,8 @@ inline std::optional<AbilityRequest> decode_ability_request(const ActorCommand& 
         return AbilityRequest{command.actor_id,command.locked_id,channel,AbilityIntent::press,false};
     if(command.kind==NAUTILUS_ATTACK_RELEASE||command.kind==NAUTILUS_SECONDARY_ATTACK_RELEASE)
         return AbilityRequest{command.actor_id,0,channel,AbilityIntent::release,false};
+    if(command.kind==actor_cancel_ability_command)
+        return AbilityRequest{command.actor_id,0,InputChannel::primary,AbilityIntent::cancel_prepare,false};
     if(command.kind==NAUTILUS_GATHER_WOOD||command.kind==NAUTILUS_GATHER_STONE)
         return AbilityRequest{command.actor_id,0,InputChannel::primary,AbilityIntent::gather,false,static_cast<uint32_t>(command.kind==NAUTILUS_GATHER_WOOD?NAUTILUS_WOOD:NAUTILUS_STONE)};
     return {};
@@ -31,6 +34,34 @@ struct AbilityExecution {
     uint32_t gear=0;
     uint64_t item=0;
     ActorId target=0;
+};
+// AI 读取动作域投影，不保存定义指针、不复制状态机；换装预览只改变候选装备组合。
+struct AttackOption {
+    uint32_t gear=0;
+    uint64_t item=0;
+    InputChannel channel=InputChannel::primary;
+    AbilityKind kind=AbilityKind::none;
+    bool heavy=false,admissible=false;
+    double range_m=0,stamina_cost=0,windup_s=0,duration_s=0,hold_s=0,damage_scale=0;
+};
+struct GuardOption {
+    uint32_t gear=0,flag=0;
+    double stamina_cost=0,half_angle_deg=0;
+    bool admissible=false;
+};
+struct AbilityOptions {
+    std::array<AttackOption,4> attacks{}; // 两个通道，每通道轻击及重击
+    std::array<GuardOption,2> guards{};
+    bool can_evade=false,can_switch=false,can_cancel_guard=false,can_cancel_evade=false;
+    double stamina=0,max_range_m=0,evade_cost=0;
+    AbilityExecution execution;
+    bool holding=false,awaiting_commit=false,busy=false;
+    InputChannel held_channel=InputChannel::primary;
+    uint64_t held_item=0;
+    ActorId held_target=0;
+    double held_s=0,held_range_m=0;
+    // 威胁范围来自正在执行的能力，不从 NPC 自己的武器猜测。
+    double threat_range_m=0;
 };
 struct AbilityTick {
     AbilityExecution execution;
