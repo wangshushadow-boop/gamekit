@@ -79,7 +79,7 @@ bool PlayerAssetsSystem::gear_info(uint32_t gear,nautilus_gear_info& out) const{
     const auto& row=inventory_system_.catalog().at(gear-1);
     out={};
     out.slot=static_cast<uint32_t>(inventory_system_.gear_slot(gear-1));
-    out.projectile=weapon_system_.projectile(gear,ability_system_);
+    out.projectile=weapon_system_.projectile(gear);
     out.guard=weapon_system_.can_guard(gear);
     out.attack=weapon_system_.moveset_index(gear)!=0;
     const auto& profile=weapon_system_.profile(gear);
