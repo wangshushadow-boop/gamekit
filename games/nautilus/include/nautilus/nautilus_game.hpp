@@ -55,18 +55,21 @@ private:
 struct GameSnapshot : nautilus_snapshot { std::vector<nautilus_actor> actors; };
 class Game {
 public:
-    Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
+    Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST,const PlanetGeneration& generation={});
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
     void grant_starter_items(){player_assets_.grant_starter_items();}
     void set_aim_ray(Vec3 camera,Vec3 direction){combat_state().aim_ray_=AimRay{camera,direction};}
     size_t arrow_count() const noexcept{return combat_executor_.arrow_count();}
     void read_arrows(std::span<nautilus_arrow> out) const{combat_executor_.read_arrows(out);}
     void apply_tuning(uint32_t domain,const char* yaml,bool validate_only);
+    void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
+    void set_climate(ClimateTemplate climate){environment_system_.set_climate(std::move(climate));}
     nautilus_quickbar quickbar()const{return player_assets_.quickbar();}
     nautilus_instance_quickbar instance_quickbar()const{return player_assets_.instance_quickbar();}
     nautilus_error bind_quickslot_item(uint32_t slot,uint64_t item){return player_assets_.bind_quickslot_item(slot,item);}
     uint32_t gear_count()const noexcept{return static_cast<uint32_t>(inventory_system_.gear_count());}
     bool gear_info(uint32_t gear,nautilus_gear_info& out)const{return player_assets_.gear_info(gear,out);}
+    bool weapon_geometry(uint32_t gear,nautilus_weapon_geometry& out)const;
     void read_equipped_gears(uint32_t* out)const noexcept{for(uint32_t i=0;i<NAUTILUS_SLOT_COUNT;++i)out[i]=inventory_system_.worn(i);}
     nautilus_error bind_quickslot(uint32_t slot,uint32_t gear){return player_assets_.bind_quickslot(slot,gear);}
     nautilus_error swap_quickslots(uint32_t first,uint32_t second){return player_assets_.swap_quickslots(first,second);}

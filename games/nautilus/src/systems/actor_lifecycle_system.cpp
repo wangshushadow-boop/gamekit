@@ -33,8 +33,8 @@ void ActorLifecycleSystem::initialize_actors(){
         a.pose=a.nest=place(x[i-1],z[i-1],config_.radius);actors_.assign_id(i,create_actor(a.kind));
     }
 }
-void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root){
-    const auto n=YAML::LoadFile((root/"templates/combat/actors.yaml").string());
+void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,const std::string& yaml){
+    const auto n=yaml.empty()?YAML::LoadFile((root/"templates/combat/actors.yaml").string()):YAML::Load(yaml);
     require(n.IsMap()&&n.size()==2&&n["schema_version"].as<uint32_t>()==1&&n["actors"].IsSequence()&&n["actors"].size()<=128,"combatant config");
     for(const auto& row:n["actors"]){
         require(row.IsMap()&&row.size()==5&&row["gear"].IsSequence()&&row["spares"].IsSequence(),"combatant row");

@@ -183,6 +183,12 @@ typedef struct nautilus_gear_info {
     uint32_t attack; /* 是否具备攻击能力；与格挡相互独立 */
     uint32_t attack_socket,occupies_off_hand; /* 攻击几何挂点；占用副手时仅隐藏表现与能力，不移除装备 */
 } nautilus_gear_info;
+/* 当前装备配置解析后的挂点局部几何。刀刃半径以世界米计。 */
+typedef struct nautilus_weapon_geometry {
+    nautilus_vec3 blade_a,blade_b,guard_center,guard_half,projectile_origin;
+    double blade_radius_m;
+    uint32_t guard_socket;
+} nautilus_weapon_geometry;
 typedef struct {uint64_t slots[NAUTILUS_QUICKSLOT_COUNT],held,pending;double phase;uint64_t off_hand;} nautilus_instance_quickbar; /* held/off_hand 分别为两手实例 */
 /* 表现层批量读取所有具备武器控制能力的角色；控制者身份不影响布局和语义。 */
 typedef struct nautilus_actor_combat_frame {
@@ -204,6 +210,7 @@ NAUTILUS_API nautilus_error nautilus_get_hurt_bodies(const nautilus_context*,nau
 NAUTILUS_API nautilus_error nautilus_get_combat_actors(const nautilus_context*,nautilus_actor_combat_frame*,uint32_t capacity,uint32_t* written);
 NAUTILUS_API uint32_t nautilus_gear_count(const nautilus_context*);
 NAUTILUS_API nautilus_error nautilus_get_gear_info(const nautilus_context*,uint32_t gear,nautilus_gear_info*);
+NAUTILUS_API nautilus_error nautilus_get_weapon_geometry(const nautilus_context*,uint32_t gear,nautilus_weapon_geometry*);
 NAUTILUS_API nautilus_error nautilus_get_equipped_gears(const nautilus_context*,uint32_t* out,uint32_t capacity);
 NAUTILUS_API nautilus_error nautilus_bind_quickslot_item(nautilus_context*,uint32_t slot,uint64_t item);
 NAUTILUS_API nautilus_error nautilus_get_instance_quickbar(const nautilus_context*,nautilus_instance_quickbar*);
@@ -243,7 +250,10 @@ NAUTILUS_API nautilus_error nautilus_set_profiling(nautilus_context*,uint32_t en
 NAUTILUS_API nautilus_error nautilus_get_performance(const nautilus_context*,nautilus_performance_state*);
 NAUTILUS_API nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);
 /* 调试面板提交整份 UTF-8 配置，校验成功才替换运行值。 */
-enum { NAUTILUS_TUNING_WORLD=0,NAUTILUS_TUNING_ACTIONS=1,NAUTILUS_TUNING_WEAPONS=2 };
+enum { NAUTILUS_TUNING_WORLD=0,NAUTILUS_TUNING_ACTIONS=1,NAUTILUS_TUNING_WEAPONS=2,NAUTILUS_TUNING_GEOMETRY=3 };
+// 配置目录由运行端持有到下次成功替换或销毁会话；错误文本在下次调用前有效。
+NAUTILUS_API const char* nautilus_tuning_error(const nautilus_context*);
+NAUTILUS_API nautilus_error nautilus_apply_rules(nautilus_context*,const char* staged_root,const char* path,uint32_t validate_only);
 NAUTILUS_API nautilus_error nautilus_apply_tuning(nautilus_context* context,uint32_t domain,const char* yaml,uint32_t validate_only);
 NAUTILUS_API nautilus_error nautilus_pause(nautilus_context* context);
 NAUTILUS_API nautilus_error nautilus_get_snapshot(const nautilus_context* context,nautilus_snapshot* out);

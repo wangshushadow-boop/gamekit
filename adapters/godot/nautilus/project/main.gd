@@ -16,7 +16,6 @@ var primary_binding:Dictionary={}
 var secondary_binding:Dictionary={}
 var aim_action:String=""
 var reticle:=preload("res://ui/bow_reticle.gd").new()
-var restore_capture:=false
 var gestures=Gestures.new()
 var evade_direction:=Vector3.ZERO
 const PANELS={"inventory":0,"home":1,"shop":2,"star_map":3}
@@ -47,14 +46,12 @@ func _ready()->void:
 	add_child(hud)
 	hud.add_child(performance_panel)
 	hud.add_child(reticle)
-	hud.add_child(tuning)
 	tuning.game_scene=self
-	tuning.closed.connect(func():
-		if restore_capture and get_window().has_focus():
-			capture=true
-			Input.mouse_mode=Input.MOUSE_MODE_CAPTURED)
+	add_child(tuning)
+	get_window().focus_exited.connect(release_input)
 	CursorStyle.install()
 	CursorStyle.mark_buttons(hud)
+	CursorStyle.mark_buttons(tuning)
 	hud.settings.config=bindings
 	hud.settings_requested.connect(open_settings)
 	hud.settings.closed.connect(func():bindings.clear();hud.settings_overlay.hide())
@@ -75,14 +72,18 @@ func _ready()->void:
 
 func continue_game()->void:
 	# 等玩家选择继续后再读档，停留在启动菜单时不推进模拟或写入存档。
-	if game.start(data_root(),42,1)==0 and game.restore_data(FileAccess.get_file_as_bytes(save_path))==0:
+	var data:=FileAccess.get_file_as_bytes(save_path)
+	var overrides:Variant=tuning.DATA.decode(data)
+	var root:String=tuning.prepare_start(overrides.get("base",{}),overrides.get("creation",{})) if overrides is Dictionary else ""
+	if root!="" and game.start(root,42,1)==0 and game.restore_data(tuning.DATA.progress(data))==0:
 		enter_world()
 	else:
 		game=NautilusBridge.new()
 		hud.intro.title.text="存档读取失败，请检查存档或创建新家园。"
 
 func new_home(seed:int,style:int)->void:
-	var result:int=game.start(data_root(),seed,style,int(seed)+2,true)
+	var root:String=tuning.prepare_start(tuning.next_defaults())
+	var result:int=game.start(root,seed,style,int(seed)+2,true) if root!="" else ERR_CANT_OPEN
 	if result!=0:
 		hud.notice("创建星球失败：%s" % result)
 		return
@@ -94,6 +95,7 @@ func new_home(seed:int,style:int)->void:
 func enter_world()->void:
 	hud.intro.hide()
 	ready_to_play=true
+	tuning.reapply()
 	refresh(true)
 	hud.feedback.hide()
 
@@ -118,12 +120,11 @@ func release_input()->void:
 
 func _notification(what:int)->void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and ready_to_play:
-		release_input()
 		save_game()
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and ready_to_play: save_game()
 
 func allows_world_input()->bool:
-	return not tuning.visible and not hud.settings.visible and (not hud.panel.visible or hud.tabs.current_tab==0)
+	return not hud.settings.visible and (not hud.panel.visible or hud.tabs.current_tab==0)
 
 func open_settings()->void:
 	release_input()
@@ -237,16 +238,13 @@ func direction_for(action:String)->Vector3:
 	return Vector3.ZERO
 
 func _input(event:InputEvent)->void:
-	if ready_to_play and not hud.settings.visible and event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode==KEY_F8 or (tuning.visible and event.physical_keycode==KEY_ESCAPE):
-			if tuning.visible:tuning.dismiss()
+	if not hud.settings.visible and event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode==KEY_F8:
+			if tuning.visible:tuning.hide()
 			else:
-				restore_capture=capture
-				release_input()
 				tuning.open_panel()
 			get_viewport().set_input_as_handled()
 			return
-	if tuning.visible:return
 	if hud.settings.visible:
 		if hud.settings.handle(event):get_viewport().set_input_as_handled()
 		return
@@ -365,7 +363,7 @@ func refresh_inventory(force:bool=false)->void:
 	hud.bag.draw_inventory(data)
 	inventory_revision_seen=revision
 
-func refresh(force:bool,dt:float=.02)->void:
+func refresh(force:bool,dt:float=.02,keep_camera:bool=false)->void:
 	var snapshot_start:int=Time.get_ticks_usec()
 	var state:Dictionary=game.snapshot() if force or view.combat_debug.enabled or not bool(view.render_config.get("packed_snapshot",true)) else game.frame_snapshot()
 	if state.is_empty():return
@@ -382,9 +380,8 @@ func refresh(force:bool,dt:float=.02)->void:
 	reticle.update_aim(view.bow_aim,state.attack)
 	if force or active_planet!=state.planet_id:
 		inventory_revision_seen=-1
-		tuning.reapply()
 		var planets:Array=game.planets()
-		view.rebuild(state,game.terrain(),game.scenery(),planets)
+		view.rebuild(state,game.terrain(),game.scenery(),planets,keep_camera and active_planet==state.planet_id)
 		var lod:Dictionary=game.lod()
 		view.animation_budget.configure(lod.get("animation",{}))
 		# 隐藏骨骼采样器已就绪；回调只读传入数据，不再访问游戏 API。
@@ -409,8 +406,10 @@ func travel(id:int,action:int)->void:
 	var before:PackedByteArray=game.save_data()
 	var result:int=game.travel(id,action)
 	if result==0:
+		tuning.reapply()
 		if not save_game():
 			game.restore_data(before)
+			tuning.reapply()
 			refresh(true)
 			return
 		hud.panel.hide()
@@ -418,7 +417,7 @@ func travel(id:int,action:int)->void:
 	hud.notice("抵达星球" if result==0 else "旅行请求失败：%s"%result)
 
 func save_game()->bool:
-	var data:PackedByteArray=game.save_data()
+	var data:PackedByteArray=tuning.DATA.encode(game.save_data(),tuning.save_config())
 	var file:=FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if data.is_empty() or not file:
 		hud.notice("写入存档失败")

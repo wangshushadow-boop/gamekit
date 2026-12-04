@@ -1,2 +1,4 @@
+# schema_version｜配置格式版本｜加载器按当前版本读取字段和约束，版本号必须与该文件支持的格式一致。
+# body_equipment_exclusive｜全身与装备动作互斥｜当前执行器要求 true，使换装和全身招式不会同时占用角色。
 schema_version: 1 # 动作组拓扑版本
 body_equipment_exclusive: true # 当前动画和命中契约要求全身动作与换装互斥；移动可独立并行

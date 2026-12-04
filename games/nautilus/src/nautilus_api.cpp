@@ -6,6 +6,7 @@
 #include <new>
 struct nautilus_context {
     std::filesystem::path root;
+    std::string tuning_error;
     std::unique_ptr<nautilus::Universe> universe;
     gamekit::spatial::SpatialQuery spatial{};
     gamekit_surface_motion surface_motion=nullptr;
@@ -109,6 +110,10 @@ nautilus_error nautilus_get_gear_info(const nautilus_context* c,uint32_t gear,na
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{return c->active()->gear_info(gear,*out)?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;});
 }
+nautilus_error nautilus_get_weapon_geometry(const nautilus_context* c,uint32_t gear,nautilus_weapon_geometry* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->active()->weapon_geometry(gear,*out)?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;});
+}
 nautilus_error nautilus_get_equipped_gears(const nautilus_context* c,uint32_t* out,uint32_t capacity){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
     if(capacity<NAUTILUS_SLOT_COUNT)return NAUTILUS_BUFFER_TOO_SMALL;
@@ -172,8 +177,17 @@ nautilus_error nautilus_update(nautilus_context* c,double elapsed_ms,uint32_t* s
     if(!c||!steps||!std::isfinite(elapsed_ms)||elapsed_ms<0)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{c->active()->set_spatial_query(c->spatial);c->active()->set_motion_provider(c->surface_motion,c->vertical_motion,c->motion_user);c->active()->set_pose_sampler(c->pose_sampler,c->pose_user);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
 }
+const char* nautilus_tuning_error(const nautilus_context* c){return c?c->tuning_error.c_str():"游戏尚未启动";}
+nautilus_error nautilus_apply_rules(nautilus_context* c,const char* root,const char* path,uint32_t validate_only){
+    if(!c||!root||!path)return NAUTILUS_INVALID_ARGUMENT;
+    try{
+        c->tuning_error.clear();
+        c->universe->apply_rules(std::filesystem::u8path(root),path,validate_only!=0);
+        return NAUTILUS_OK;
+    }catch(const std::exception& e){c->tuning_error=e.what();return NAUTILUS_CONFIG_ERROR;}
+}
 nautilus_error nautilus_apply_tuning(nautilus_context* c,uint32_t domain,const char* yaml,uint32_t validate_only){
-    if(!c||!yaml||domain>NAUTILUS_TUNING_WEAPONS)return NAUTILUS_INVALID_ARGUMENT;
+    if(!c||!yaml||domain>NAUTILUS_TUNING_GEOMETRY)return NAUTILUS_INVALID_ARGUMENT;
     try{c->active()->apply_tuning(domain,yaml,validate_only!=0);return NAUTILUS_OK;}
     catch(const std::exception&){return NAUTILUS_INVALID_ARGUMENT;}
 }
@@ -276,7 +290,7 @@ nautilus_error nautilus_save_universe(const nautilus_context* c,char* out,uint32
 }
 nautilus_error nautilus_restore_universe(nautilus_context* c,const char* data,uint32_t size){
     if(!c||!data||!size)return NAUTILUS_INVALID_ARGUMENT;
-    try{auto next=nautilus::Universe::restore(c->root,{data,size});c->universe=std::move(next);return NAUTILUS_OK;}
+    try{auto next=nautilus::Universe::restore(c->universe->data_root(),{data,size});c->universe=std::move(next);return NAUTILUS_OK;}
     catch(const std::bad_alloc&){return NAUTILUS_INTERNAL_ERROR;}catch(...){return NAUTILUS_INVALID_SAVE;}
 }
 }

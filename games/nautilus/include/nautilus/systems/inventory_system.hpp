@@ -20,12 +20,14 @@ struct PlayerInventoryView {
 
 // 玩家容器、物品实例和穿戴映射统一维护；不读取动作时间线或引擎状态。
 // 角色属性和物品归属仍以底层 Character / Equipment / Inventory 模块为权威。
+class CombatGeometry;
 class InventorySystem {
 public:
     InventorySystem(gamekit::character::CharacterManager& characters,const Config& config)
         : config_(config),equipment_(characters,inventory_) {}
     InventorySystem(const InventorySystem&)=delete;
     InventorySystem& operator=(const InventorySystem&)=delete;
+    void apply_template(const std::filesystem::path& root,const std::filesystem::path& path,const CombatGeometry& geometry,bool validate_only);
     void load_templates(const std::filesystem::path& root);
     void create_merchant();
     void create_player_bags();

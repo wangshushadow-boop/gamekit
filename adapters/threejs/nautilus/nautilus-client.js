@@ -8,9 +8,9 @@
     const check=e=>{if(e!==0)throw new Error('Nautilus API 错误码 '+e);};
     const vector=(v,o)=>[v.getFloat64(o,true),v.getFloat64(o+8,true),v.getFloat64(o+16,true)];
     class NautilusClient{
-        constructor(wasm,seed=1,playerId=1n,planetId=1n,style=1,starterKit=false){
+        constructor(wasm,seed=1,playerId=1n,planetId=1n,style=1,starterKit=false,dataRoot="/nautilus"){
             this.wasm=wasm;
-            const bytes=new TextEncoder().encode('/nautilus\0');
+            const bytes=new TextEncoder().encode(dataRoot+'\0');
             this.context=this.buffer(bytes.length,p=>this.buffer(4,out=>{
                 wasm.HEAPU8.set(bytes,p);check(wasm._nautilus_create_universe(p,seed,playerId,planetId,style,Number(starterKit),out));return this.view(out,4).getUint32(0,true);
             }));
@@ -19,6 +19,19 @@
             const p=this.wasm._malloc(Math.max(size,1));
             if(!p)throw Error('WASM 内存不足');
             try{return fn(p);}finally{this.wasm._free(p);}
+        }
+        applyConfig(root,path){
+            const text=(value,fn)=>{
+                const bytes=new TextEncoder().encode(value+'\0');
+                return this.buffer(bytes.length,p=>{this.wasm.HEAPU8.set(bytes,p);return fn(p);});
+            };
+            const result=text(root,r=>text(path,p=>this.wasm._nautilus_apply_rules(this.context,r,p,0)));
+            if(result)throw Error(this.wasm.UTF8ToString(this.wasm._nautilus_tuning_error(this.context)));
+            this.catalog=null;
+            this.gearCatalog();
+        }
+        validatePose(){
+            if(this.poseFunction)check(this.wasm._nautilus_set_pose_sampler(this.context,this.poseFunction,0));
         }
         view(p,n){return new DataView(this.wasm.HEAPU8.buffer,p,n);}
         // 回调与会话生命周期绑定；指针仅在同步查询期间有效。
@@ -78,14 +91,15 @@
         }
         setPoseSampler(sampler){
             // 目录必须预加载；同步采样回调期间禁止再次进入游戏 API。
-            const catalog=this.gearCatalog(),wasm=this.wasm,decoder=new TextDecoder();
+            this.gearCatalog();
+            const wasm=this.wasm,decoder=new TextDecoder();
             const next=sampler?wasm.addFunction((user,request,result)=>{
                 try{
                     const v=this.view(request,136),bytes=wasm.HEAPU8.subarray(request+88,request+136),end=bytes.indexOf(0);
                     const q={actor_id:v.getBigUint64(0,true),serial:v.getBigUint64(8,true),origin:vector(v,16),forward:vector(v,40),
                         phase:v.getFloat64(64,true),kind:v.getUint32(72,true),gear:v.getUint32(76,true),socket:v.getUint32(80,true),
                         animation:decoder.decode(end<0?bytes:bytes.subarray(0,end))};
-                    q.visual=catalog.byIndex[q.gear]?.visual;
+                    q.visual=this.catalog.byIndex[q.gear]?.visual;
                     const frame=sampler(q);
                     if(!frame||frame.length!==4||frame.some(p=>p.length!==3||!p.every(Number.isFinite)))return -1;
                     const out=this.view(result,96);

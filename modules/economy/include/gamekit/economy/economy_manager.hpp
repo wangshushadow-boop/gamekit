@@ -10,6 +10,7 @@ namespace gamekit::economy {
 class EconomyManager {
 public:
     Error register_currency(std::string id);
+    Error replace_market(MarketDefinition market);
     Error register_market(MarketDefinition market);
     Result<uint64_t> create_wallet(std::string_view currency);
     Error destroy_wallet(uint64_t wallet);

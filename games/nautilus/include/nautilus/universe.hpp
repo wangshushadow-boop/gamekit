@@ -16,10 +16,13 @@ UniverseConfig load_universe_config(const std::filesystem::path& path);
 struct PlanetEntry {
     nautilus_planet_record data{};
     std::optional<PlanetProgress> progress;
+    PlanetGeneration generation;
 };
 class Universe {
 public:
     Universe(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit=false);
+    void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
+    const auto& data_root()const noexcept{return root_;}
     Game& game() noexcept{return *active_;}
     const Game& game()const noexcept{return *active_;}
     nautilus_universe_state state()const noexcept;
@@ -41,6 +44,7 @@ private:
     std::array<ClimateTemplate,4> climates_;
     uint64_t player_id_,initial_id_,home_id_,current_id_,tick_=0;
     uint32_t initial_seed_,initial_style_;
+    std::array<PlanetGeneration,4> generation_defaults_;
     std::vector<PlanetEntry> planets_;
     std::unique_ptr<Game> active_;
 };

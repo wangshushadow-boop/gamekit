@@ -309,6 +309,10 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         renderer.render(scene,camera);
         return frameState;
     }
+    draw.applyCamera=next=>{
+        for(const section of ['camera','universe','lod'])Object.assign(config[section],next[section]);
+        orbit.resize(camera.aspect,universe.rescale());
+    };
     draw.pickPlanet=(x,y)=>frameState?universe.pick(x,y,canvas,camera,terrainModel.mesh):null;
     draw.isSurfaceView=()=>!frameState||frameState.space<.5;
     draw.rotate=orbit.rotate;draw.home=orbit.home;draw.overview=orbit.overview;

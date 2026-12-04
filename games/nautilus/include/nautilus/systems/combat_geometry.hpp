@@ -6,6 +6,7 @@
 #include <string_view>
 #include <map>
 #include <optional>
+namespace YAML {class Node;}
 namespace nautilus {
 // 引擎只提供挂点仿射变换。业务层统一动画相位与米制几何，不依赖场景节点。
 struct Segment {Vec3 a,b;};
@@ -26,6 +27,7 @@ double phase_at(double elapsed,double windup,double duration,double contact)noex
 class CombatGeometry {
 public:
     static CombatGeometry load(const std::filesystem::path& root);
+    static CombatGeometry parse(const YAML::Node& node);
     const BladeProfile* blade(std::string_view id)const noexcept;
     const ShieldProfile* shield(std::string_view id)const noexcept;
     const Vec3* projectile_origin(std::string_view id)const noexcept;

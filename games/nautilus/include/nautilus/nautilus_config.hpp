@@ -36,5 +36,6 @@ struct Config {
     std::string starter_main_hand; // 新家园初始主手物品定义 ID，不影响已存档装备
     double guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
 };
-Config load_config(const std::filesystem::path& path);
+Config load_config(const std::filesystem::path& path,const std::string& generation={});
+std::string planet_world_settings(const std::filesystem::path& path);
 }

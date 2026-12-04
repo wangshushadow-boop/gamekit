@@ -18,6 +18,14 @@ void EconomySystem::initialize(const std::filesystem::path& root,const Config& c
     if(config.player_gold)require(economy_.deposit(next_request_++,player_wallet_,config.player_gold)==ECONOMY_OK,"player gold");
     if(config.merchant_gold)require(economy_.deposit(next_request_++,merchant_wallet_,config.merchant_gold)==ECONOMY_OK,"merchant gold");
 }
+void EconomySystem::apply_prices(const std::filesystem::path& root,bool validate_only){
+    auto market=value(ec::load_template(root/"templates/economy/shop.yaml"));
+    auto candidate=economy_;
+    require(candidate.replace_market(std::move(market))==ECONOMY_OK,"市场名称或货币与现有钱包不符");
+    for(auto item:{"nautilus_berry","nautilus_seed","nautilus_steel_tool"})
+        require(bool(candidate.quote("nautilus_shop",item,ECONOMY_BUY,1)),"商店缺少必需的商品报价");
+    if(!validate_only)economy_=std::move(candidate);
+}
 uint64_t EconomySystem::player_gold() const{return value(economy_.balance(player_wallet_));}
 nautilus_shop_state EconomySystem::shop(const InventorySystem& inventory,bool near_shop) const {
     return {value(economy_.balance(player_wallet_)),value(economy_.balance(merchant_wallet_)),

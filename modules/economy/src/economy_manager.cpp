@@ -36,6 +36,11 @@ Error EconomyManager::register_market(MarketDefinition m){
     if(!currencies_.contains(m.currency_id))return ECONOMY_UNKNOWN_CURRENCY;
     auto id=m.id;return markets_.emplace(std::move(id),std::move(m)).second?ECONOMY_OK:ECONOMY_DUPLICATE;
 }
+Error EconomyManager::replace_market(MarketDefinition market){
+    auto it=markets_.find(market.id);
+    if(it==markets_.end()||!valid_market(market)||it->second.currency_id!=market.currency_id)return ECONOMY_INVALID_ARGUMENT;
+    it->second=std::move(market);return ECONOMY_OK;
+}
 Result<uint64_t> EconomyManager::create_wallet(std::string_view currency){
     if(!currencies_.contains(std::string(currency)))return {ECONOMY_UNKNOWN_CURRENCY};
     if(!next_wallet_)return {ECONOMY_OVERFLOW};

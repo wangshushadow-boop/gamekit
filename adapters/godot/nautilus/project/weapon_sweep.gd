@@ -45,22 +45,26 @@ func record_pose(q:Dictionary,transform:Transform3D,config:Dictionary)->void:
 	if not debug_enabled or int(q.actor_id)!=debug_actor_id or int(q.serial)==0:return
 	begin_debug_attack(int(q.serial))
 	var key:String=str(q.blade)
-	if not config.has(key):return
-	var endpoints:Array=config[key]
-	var a:Vector3=transform*Vector3(float(endpoints[0][0]),float(endpoints[0][1]),float(endpoints[0][2]))
-	var b:Vector3=transform*Vector3(float(endpoints[1][0]),float(endpoints[1][1]),float(endpoints[1][2]))
+	var blade:Dictionary=config.blades.get(key,{})
+	if blade.is_empty():return
+	var points:=blade_segment(transform,blade)
+	var a:=points[0]
+	var b:=points[1]
 	var previous:=PackedVector3Array()
 	if not debug_samples.is_empty():previous=PackedVector3Array([debug_samples[-1].a,debug_samples[-1].b])
-	debug_samples.append({"a":a,"b":b,"previous":previous})
+	debug_samples.append({"a":a,"b":b,"r":float(blade.radius),"previous":previous})
 	if debug_samples.size()>debug_sample_limit:debug_samples.pop_front()
 
 func blade_points(actor:Node3D,key:String,config:Dictionary,socket:int=0,visual:String="")->PackedVector3Array:
 	var transform:Transform3D=socket_transform(actor,socket,visual)
 	if absf(transform.basis.determinant())<.000001:return PackedVector3Array()
-	if key.is_empty() or not config.has(key):return PackedVector3Array()
-	var endpoints:Array=config[key]
-	var a:=Vector3(float(endpoints[0][0]),float(endpoints[0][1]),float(endpoints[0][2]))
-	var b:=Vector3(float(endpoints[1][0]),float(endpoints[1][1]),float(endpoints[1][2]))
+	var blade:Dictionary=config.get("blades",{}).get(key,{})
+	if blade.is_empty():return PackedVector3Array()
+	return blade_segment(transform,blade)
+
+func blade_segment(transform:Transform3D,blade:Dictionary)->PackedVector3Array:
+	var a:=Vector3(blade.a[0],blade.a[1],blade.a[2])
+	var b:=Vector3(blade.b[0],blade.b[1],blade.b[2])
 	return PackedVector3Array([transform*a,transform*b])
 
 func clear_debug()->void:

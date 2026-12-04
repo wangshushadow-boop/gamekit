@@ -17,11 +17,15 @@ static func format_tip(summary:String,detail:String)->String:
 	return "概述\n%s\n\n详细\n%s"%[summary,detail]
 
 static func field(row:Dictionary,lines:PackedStringArray,notes:Dictionary)->String:
-	# 行尾注释优先，其次查当前文件的词条，再查紧邻字段的独立注释。
+	# 先使用分为两段的行尾说明；简短行注可由路径或字段词条补全。
 	var line:String=lines[row.line]
 	var split:=line.find(" #")
 	var note:=line.substr(split+2).strip_edges() if split>=0 else ""
-	if note.is_empty() and notes.has(row.key):return notes[row.key]
+	if SEPARATOR not in note:
+		if notes.has(row.path):return notes[row.path]
+		for pattern:String in notes:
+			if "*" in pattern and str(row.path).match(pattern):return notes[pattern]
+		if notes.has(row.key):return notes[row.key]
 	if note.is_empty() and row.line>0:
 		var previous:=lines[row.line-1].strip_edges()
 		if previous.begins_with("#"):note=previous.trim_prefix("#").strip_edges()

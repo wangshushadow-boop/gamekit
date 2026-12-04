@@ -3,6 +3,10 @@ extends Node3D
 const CAPSULE_COLOR=Color(.15,.9,1.0,.85)
 const TARGET_COLOR=Color(1.0,.9,.15,1)
 const BLADE_COLOR=Color(1.0,.45,.12,.85)
+const EQUIPPED_COLOR=Color(.95,.95,1)
+const GUARD_COLOR=Color(.85,.45,1)
+const BOW_COLOR=Color(.4,.65,1)
+const BowVisual=preload("res://bow_visual.gd")
 const CONTACT_COLOR=Color(.2,1.0,.3,1)
 const STAGES=["待机","接敌","前摇","有效攻击","收招","准备","蓄力"]
 var enabled:bool=false
@@ -68,7 +72,7 @@ func ring(center:Vector3,x:Vector3,y:Vector3,r:float,color:Color)->void:
 func capsule(shape:Dictionary,color:Color)->void:
 	var a:Vector3=shape.a
 	var b:Vector3=shape.b
-	var up:Vector3=shape.up
+	var up:Vector3=shape.get("up",(b-a).normalized())
 	var r:float=shape.r
 	var x:Vector3=up.cross(Vector3.RIGHT if absf(up.x)<.9 else Vector3.FORWARD).normalized()
 	var y:Vector3=up.cross(x).normalized()
@@ -82,6 +86,31 @@ func capsule(shape:Dictionary,color:Color)->void:
 			line(a+r*(axis*cos(t)-up*sin(t)),a+r*(axis*cos(next)-up*sin(next)),color)
 			line(b+r*(axis*cos(t)+up*sin(t)),b+r*(axis*cos(next)+up*sin(next)),color)
 
+func guard_box(frame:Transform3D,center:Vector3,half_size:Vector3)->void:
+	for i in range(8):
+		var corner:=center+Vector3(half_size.x if i&1 else -half_size.x,half_size.y if i&2 else -half_size.y,half_size.z if i&4 else -half_size.z)
+		for axis in range(3):
+			if i&(1<<axis):continue
+			var other:=corner
+			other[axis]+=2.0*half_size[axis]
+			line(frame*corner,frame*other,GUARD_COLOR)
+
+func draw_weapon(actor:Node3D,item:Dictionary,sweep:RefCounted,direction:Vector3,up:Vector3,facing:Vector3)->void:
+	if item.has("guard_center"):
+		var guard:Transform3D=sweep.socket_transform(actor,item.guard_socket,item.visual)
+		if absf(guard.basis.determinant())>.000001:guard_box(guard,item.guard_center,item.guard_half)
+	if not item.has("blade_a") and not item.has("projectile_origin"):return
+	var frame:Transform3D=sweep.socket_transform(actor,item.attack_socket,item.visual)
+	if absf(frame.basis.determinant())<.000001:return
+	if item.has("blade_a"):
+		capsule({"a":frame*Vector3(item.blade_a),"b":frame*Vector3(item.blade_b),"r":item.blade_radius},EQUIPPED_COLOR)
+	else:
+		if int(item.attack_socket)==2 and not direction.is_zero_approx():
+			frame.basis=BowVisual.aim_basis(direction,up,facing)
+		var origin:Vector3=frame*Vector3(item.projectile_origin)
+		for axis:Vector3 in [Vector3.RIGHT,Vector3.UP,Vector3.FORWARD]:
+			line(origin-axis*.07,origin+axis*.07,BOW_COLOR)
+
 func summary(info:Dictionary)->String:
 	if int(info.get("status",0))==0:return "尚无攻击记录"
 	if int(info.status)==3:return "动作取消"
@@ -94,7 +123,7 @@ func summary(info:Dictionary)->String:
 	if int(info.selection_angle)>0:return "选敌存在角度剔除"
 	return "无扫掠记录（空挥/采集/直接结算）"
 
-func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,_impacts:Array,near_view:bool)->void:
+func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,actors:Array[Node3D],near_view:bool)->void:
 	if not enabled:return
 	var attack:Dictionary=state.attack
 	var info:Dictionary=attack.get("debug",{})
@@ -111,6 +140,7 @@ func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,_im
 		int(info.get("sweep_calls",0)),int(info.get("candidate_samples",0)),int(info.get("geometry_contacts",0)),
 		int(info.get("range_rejected",0)),int(info.get("occluded_rejected",0)),int(info.get("other_rejected",0)),
 		int(info.get("applied_hits",0)),summary(info)]
+	label.text+="\n装备预览　白：刀刃　紫：格挡盒　蓝十字：发射点\n橙色胶囊：最近采样　蓝线：在场箭矢朝向"
 	if completed_serial>0 and completed_serial!=last_logged_serial:
 		print("[CombatDebug] #",completed_serial," target=",completed.get("target_id",0)," ",summary(completed)," ",completed)
 		last_logged_serial=completed_serial
@@ -123,18 +153,25 @@ func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,_im
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES,material)
 	# 至少两顶点，确保没有怪物或采样时仍有合法绘制面。
 	line(start,start+Vector3(player.f)*.6,TARGET_COLOR)
-	for i in range(1,state.actors.size()):
-		var row:Dictionary=state.actors[i].duplicate()
-		row["height_m"]=state.combat_actors.get(int(row.id),{}).get("height",0.0)
+	for i in range(state.actors.size()):
+		var row:Dictionary=state.actors[i]
 		if float(row.hp)<=0:continue
 		var normal:Vector3=Vector3(row.p).normalized()
 		if up.angle_to(normal)*float(state.radius)>range_m:continue
+		var combat:Dictionary=state.combat_actors.get(int(row.id),{})
+		for item:Dictionary in combat.get("held_weapons",[]):
+			draw_weapon(actors[i],item,sweep,combat.action_direction,normal,row.f)
+		if i==0:continue
 		var selected:bool=int(row.id)==target_id
 		var shape:Dictionary=state.get("hurt_bodies",{}).get(int(row.id),{}).duplicate()
 		if shape.is_empty():continue
 		shape["up"]=normal
 		capsule(shape,TARGET_COLOR if selected else CAPSULE_COLOR)
 		if selected:line(start,shape.b,TARGET_COLOR)
+	for arrow:Dictionary in state.arrows:
+		var tip:Vector3=arrow.p
+		if tip.distance_to(start)<=range_m:
+			line(tip-Vector3(arrow.direction)*.35,tip,BOW_COLOR)
 	for sample in sweep.debug_samples:
 		var a:Vector3=sample.a
 		var b:Vector3=sample.b
@@ -146,4 +183,6 @@ func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,_im
 	for point:Vector3 in sweep.debug_contacts:
 		for axis:Vector3 in [Vector3.RIGHT,Vector3.UP,Vector3.FORWARD]:
 			line(point-axis*.08,point+axis*.08,CONTACT_COLOR)
+	if not sweep.debug_samples.is_empty():
+		capsule(sweep.debug_samples[-1],BLADE_COLOR)
 	mesh.surface_end()

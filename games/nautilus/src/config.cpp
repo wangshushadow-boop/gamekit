@@ -3,6 +3,7 @@
 #include <cmath>
 #include <algorithm>
 #include <fstream>
+#include "gamekit/character/template_loader.hpp"
 #include <stdexcept>
 #include <unordered_set>
 #include <string>
@@ -103,10 +104,23 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     return c;
 }
 
-Config load_config(const std::filesystem::path& path){
+// 玩家资产由宇宙拥有。这里只取首次生成星球时使用的世界字段。
+static constexpr const char* planet_keys[]={"radius","wild_rabbits","wild_beasts","merchant_gold","merchant_slots","merchant_weight_g","merchant_berries","merchant_seeds","tree_radius_m","rock_radius_m","house_radius_m","bench_radius_m","cabin_radius_m","table_radius_m","chair_radius_m","ship_radius_m"};
+std::string planet_world_settings(const std::filesystem::path& path){
+    const auto world=YAML::LoadFile(path.string());YAML::Node selected;
+    for(auto key:planet_keys)selected[key]=world[key];
+    return YAML::Dump(selected);
+}
+Config load_config(const std::filesystem::path& path,const std::string& generation){
     std::ifstream in(path);
     if(!in)throw std::runtime_error("world.yaml 不可读");
-    return parse_world(YAML::LoadAll(in));
+    auto docs=YAML::LoadAll(in);
+    if(!generation.empty()){
+        const auto stored=YAML::Load(generation);
+        if(docs.size()!=1||!stored.IsMap()||stored.size()!=std::size(planet_keys))throw std::runtime_error("星球创建配置非法");
+        for(auto key:planet_keys){if(!stored[key])throw std::runtime_error("缺少星球创建参数");docs[0][key]=stored[key];}
+    }
+    return parse_world(docs);
 }
 
 static gamekit::action::Tags parse_state_tags(const YAML::Node& list){
@@ -193,7 +207,55 @@ std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::pat
     return parse_attacks(YAML::LoadAllFromFile(path.string()));
 }
 
+void Game::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
+    if(path=="templates/performance.yaml"){
+        SystemScheduler next(load_performance_config(root/path));
+        if(!validate_only){scheduler_=next;world_system_.rebuild_spatial();world_system_.refresh_obstacles();}
+    }else if(path=="templates/lod.yaml"){
+        SignificanceSystem next(load_lod_config(root/path));
+        if(!validate_only)significance_=next;
+    }else if(path=="templates/action/policies.yaml"){
+        auto next=load_action_policies(root/path);
+        if(!validate_only)action_system_.set_policies(next);
+    }else if(path=="templates/status/effects.yaml"){
+        auto next=load_status_rules(root/path);
+        if(!validate_only)action_system_.set_status_rules(next);
+    }else if(path=="templates/action/groups.yaml"){
+        auto next=load_group_rules(root/path);
+        if(!validate_only){group_rules_=next;for(auto& actor:actors_)actor.state.configure(next);}
+    }else if(path=="templates/ai/combat.yaml"||path=="templates/ai/forage.yaml"||path=="templates/ai/follow.yaml"){
+        auto next=npc_system_;next.load_rules(root);
+        if(!validate_only)npc_system_=std::move(next);
+    }else if(path=="combat.yaml"||path=="templates/combat/projectile.yaml"){
+        auto next=combat_system_;next.load_rules(root);
+        if(!validate_only)combat_system_=std::move(next);
+    }else if(path=="templates/combat/movesets.yaml"||path=="templates/combat/innate.yaml"){
+        AbilitySystem abilities;abilities.load(root);
+        WeaponSystem weapons;weapons.load(root,abilities,inventory_system_.catalog());
+        combat_executor_.validate_weapon_profiles(weapons,abilities);
+        if(!validate_only){
+            if(action_system_.any_attack_active()||combat_executor_.arrow_count())throw std::runtime_error("请等攻击结束");
+            action_system_.clear_definition_references();
+            ability_system_=std::move(abilities);weapon_system_=std::move(weapons);
+        }
+    }else if(std::filesystem::path(path).parent_path()=="templates/character"){
+        auto candidate=gamekit::character::load_template(root/path);
+        if(!candidate||candidate.value.id!="nautilus_"+std::filesystem::path(path).stem().string()||
+           characters_.replace_template(std::move(candidate.value),validate_only)!=gamekit::character::CharacterError::none)
+            throw std::runtime_error("角色模板无效");
+    }else if(std::filesystem::path(path).parent_path()=="templates/equipment"||std::filesystem::path(path).parent_path()=="templates/inventory"){
+        inventory_system_.apply_template(root,path,combat_executor_.geometry(),validate_only);
+    }else if(path=="templates/economy/shop.yaml"){
+        economy_system_.apply_prices(root,validate_only);
+    }else throw std::runtime_error("未知规则配置");
+}
 void Game::apply_tuning(uint32_t domain,const char* yaml,bool validate_only){
+    if(domain==NAUTILUS_TUNING_GEOMETRY){
+        const auto docs=YAML::LoadAll(yaml);
+        if(docs.size()!=1)throw std::runtime_error("需要一个几何配置文档");
+        combat_executor_.replace_geometry(CombatGeometry::parse(docs.front()),validate_only);
+        return;
+    }
     if(domain==NAUTILUS_TUNING_WEAPONS){
         auto candidate=weapon_system_;
         candidate.load_yaml(yaml,ability_system_,inventory_system_.catalog());

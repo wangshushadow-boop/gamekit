@@ -52,6 +52,67 @@ Universe::Universe(const std::filesystem::path& root,uint32_t seed,uint64_t play
     if(starter_kit)active_->grant_starter_items();
     refresh_weather();
 }
+void Universe::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
+    if(path=="templates/universe.yaml"){
+        const auto next=load_universe_config(root/path);
+        if(!validate_only){
+            config_.allow_claim=next.allow_claim;config_.allow_abandon=next.allow_abandon;
+            config_.allow_relocation=next.allow_relocation;
+        }
+        return;
+    }
+    if(path=="world.yaml"||path=="templates/combat/actors.yaml"){
+        auto next=generation_defaults_;
+        if(path=="world.yaml"){
+            const auto docs=YAML::LoadAllFromFile((root/path).string());
+            if(docs.size()!=1)throw std::runtime_error("世界配置格式错误");
+            const auto yaml=YAML::Dump(docs[0]);
+            const auto selected=planet_world_settings(root/path);
+            for(auto& defaults:next)defaults.world=selected;
+            Game candidate(root_,initial_seed_,player_id_,initial_id_,initial_style_,next[initial_style_-NAUTILUS_FOREST]);
+            active_->apply_tuning(NAUTILUS_TUNING_WORLD,yaml.c_str(),validate_only);
+        }else{
+            const auto yaml=YAML::Dump(YAML::LoadFile((root/path).string()));
+            for(auto& defaults:next)defaults.actors=yaml;
+            Game candidate(root_,initial_seed_,player_id_,initial_id_,initial_style_,next[initial_style_-NAUTILUS_FOREST]);
+        }
+        if(!validate_only)generation_defaults_=std::move(next);
+        return;
+    }
+    constexpr const char* styles[]={"forest","ocean","desert","snow"};
+    for(uint32_t i=0;i<climates_.size();++i){
+        if(path=="templates/planet/"+std::string(styles[i])+".yaml"){
+            auto yaml=YAML::Dump(YAML::LoadFile((root/path).string()));
+            auto next=generation_defaults_[i];next.terrain=yaml;
+            Game candidate(root_,initial_seed_,player_id_,initial_id_,i+NAUTILUS_FOREST,next);
+            if(!validate_only)generation_defaults_[i]=std::move(next);
+            return;
+        }
+        if(path!="templates/climate/"+std::string(styles[i])+".yaml")continue;
+        auto next=load_planet_climate(root,i+NAUTILUS_FOREST);
+        if(!validate_only){
+            if(find(current_id_)->data.style==i+NAUTILUS_FOREST)active_->set_climate(next);
+            climates_[i]=std::move(next);root_=root;
+        }
+        return;
+    }
+    const auto parent=std::filesystem::path(path).parent_path();
+    if(parent=="templates/character"||parent=="templates/inventory"||parent=="templates/equipment"){
+        // 检查已访问星球的库存/角色约束。现有 Game 的瞬时战斗状态继续由原实例持有。
+        auto persisted=save();
+        try{Universe::restore(root,persisted);}
+        catch(const std::runtime_error&){throw std::runtime_error("此修改与现有存档中的物品、属性或容量不相容");}
+    }
+    auto next_root=root;
+    if(path=="templates/combat/actions.yaml"||path=="templates/combat/weapons.yaml"||path=="templates/combat/geometry.yaml"){
+        const auto docs=YAML::LoadAllFromFile((root/path).string());
+        if(docs.size()!=1)throw std::runtime_error("需要一个战斗配置文档");
+        const auto domain=path=="templates/combat/actions.yaml"?NAUTILUS_TUNING_ACTIONS:
+            path=="templates/combat/weapons.yaml"?NAUTILUS_TUNING_WEAPONS:NAUTILUS_TUNING_GEOMETRY;
+        active_->apply_tuning(domain,YAML::Dump(docs.front()).c_str(),validate_only);
+    }else active_->apply_rules(root,path,validate_only);
+    if(!validate_only)root_.swap(next_root);
+}
 void Universe::generate(){
     planets_.push_back({{initial_id_,player_id_,0,0,0,initial_style_,initial_seed_,NAUTILUS_PRIVATE,0},{}});
     const auto radius=static_cast<int64_t>(config_.sector_radius),side=config_.sector_size,half=side/2;
@@ -101,7 +162,7 @@ uint32_t Universe::update(double elapsed_ms){
     const auto steps=active_->update(elapsed_ms);tick_+=steps;return steps;
 }
 std::unique_ptr<Game> Universe::activate(const PlanetEntry& e,const PlayerData& player,const PlanetProgress* saved)const{
-    auto next=std::make_unique<Game>(root_,e.data.seed,player_id_,e.data.planet_id,e.data.style);
+    auto next=std::make_unique<Game>(root_,e.data.seed,player_id_,e.data.planet_id,e.data.style,saved?e.generation:generation_defaults_[e.data.style-NAUTILUS_FOREST]);
     auto progress=saved?*saved:next->capture_planet(tick_);
     if(progress.saved_tick>tick_)throw std::runtime_error("星球时间超前");
     // 休眠生态使用基础速度恢复，气候/昼夜按全局时间计算；不补算动物/战斗。
@@ -128,6 +189,7 @@ nautilus_error Universe::travel(uint64_t id,uint32_t action){
         auto progress=active_->capture_planet(tick_);
         auto player=active_->capture_player();player.current_planet_id=id;player.p={0,1,0};player.f={0,0,-1};
         auto next=activate(*target,player,target->progress?&*target->progress:nullptr);
+        if(!target->progress)target->generation=generation_defaults_[target->data.style-NAUTILUS_FOREST];
         auto* source=find(current_id_);source->progress=std::move(progress);
         target->progress.reset();active_=std::move(next);current_id_=id;
     }else active_->pause();

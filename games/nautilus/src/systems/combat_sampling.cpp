@@ -9,14 +9,20 @@ Vec3 lerp(Vec3 a,Vec3 b,double t)noexcept{return add(a,scale(sub(b,a),t));}
 Vec3 unit(Vec3 p)noexcept{const double n=std::sqrt(dot(p,p));return n>1e-9?scale(p,1/n):Vec3{};}
 }
 void CombatExecutor::load_geometry(const std::filesystem::path& root){
-    auto geometry=CombatGeometry::load(root);
-    geometry_=std::move(geometry);
-    validate_weapon_profiles(weapon_system_,ability_system_);
+    replace_geometry(CombatGeometry::load(root),false);
+}
+void CombatExecutor::replace_geometry(CombatGeometry candidate,bool validate_only){
+    // 候选执行器复用当前装备、动作与骨架校验，失败时保留原有几何与飞行箭。
+    validate_weapon_profiles(weapon_system_,ability_system_,candidate);
+    if(!validate_only){
+        geometry_=std::move(candidate);
+        for(auto& actor:actors_)if(actor.combat)actor.combat->blade_elapsed_=-1;
+    }
 }
 void CombatExecutor::validate_pose_sampler(const AbilitySystem& abilities)const{
     validate_weapon_profiles(weapon_system_,abilities);
 }
-void CombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const AbilitySystem& abilities)const{
+void CombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const AbilitySystem& abilities,const CombatGeometry& geometry)const{
     const auto& actor=actors_.player();
     for(uint32_t gear=1;gear<=inventory_system_.gear_count();++gear){
         const auto& row=inventory_system_.catalog().at(gear-1);
@@ -27,7 +33,7 @@ void CombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const 
             sample_socket(actor,gear,static_cast<uint32_t>(socket),profile.switch_animation,.5,0);
         }
         if(profile.guard){
-            const auto* shape=geometry_.shield(profile.guard->geometry);
+            const auto* shape=geometry.shield(profile.guard->geometry);
             if(!shape)throw std::runtime_error("缺少格挡几何："+row.definition_id);
             if(pose_sampler_)sample_socket(actor,gear,static_cast<uint32_t>(profile.guard->socket),profile.guard->animation,shape->phase,0);
         }
@@ -35,15 +41,15 @@ void CombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const 
         const auto& attack=*profile.attack;
         if(attack.projectile){
             const auto& p=*attack.projectile;
-            if(!geometry_.projectile_origin(p.geometry))throw std::runtime_error("缺少投射几何："+row.definition_id);
+            if(!geometry.projectile_origin(p.geometry))throw std::runtime_error("缺少投射几何："+row.definition_id);
             if(pose_sampler_){
                 sample_socket(actor,gear,static_cast<uint32_t>(attack.socket),p.prepare_animation,1.,0);
                 sample_socket(actor,gear,static_cast<uint32_t>(attack.socket),p.aim_animation,0.,0);
             }
-        }else if(!geometry_.blade(row.blade))throw std::runtime_error("缺少攻击几何："+row.definition_id);
+        }else if(!geometry.blade(row.blade))throw std::runtime_error("缺少攻击几何："+row.definition_id);
         if(pose_sampler_){
             for(const auto& action:abilities.definitions())if(action.moveset_index==attack.moveset_index)
-                sample_socket(actor,gear,static_cast<uint32_t>(attack.socket),action.animation,geometry_.contact_phase(action.animation),0);
+                sample_socket(actor,gear,static_cast<uint32_t>(attack.socket),action.animation,geometry.contact_phase(action.animation),0);
         }
     }
 }

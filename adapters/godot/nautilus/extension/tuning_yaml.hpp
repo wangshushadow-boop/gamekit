@@ -22,13 +22,18 @@ inline void fields(const YAML::Node& node,const std::string& path,const std::str
             fields(node[i],path+"["+std::to_string(i)+"]",key,text,rows);
         return;
     }
-    if(!node.IsScalar()&&!inline_list)return;
+    if(!node.IsScalar()&&!node.IsNull()&&!inline_list)return;
     const auto mark=node.Mark();
     const size_t begin=static_cast<size_t>(mark.pos);
     if(begin>=text.size())return;
     size_t end=begin;
     const char quote=text[begin];
-    if(inline_list){
+    if(node.IsNull()){
+        // 显式 null 也列在配置面板；映射中的空白值没有可替换的文本范围。
+        if(text.compare(begin,4,"null")==0)end=begin+4;
+        else if(text[begin]=='~')end=begin+1;
+        else return;
+    }else if(inline_list){
         int depth=0;
         char delimiter=0;
         do{

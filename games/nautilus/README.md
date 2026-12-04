@@ -48,7 +48,7 @@ P2：角色运行时见 `include/nautilus/actor/` 与 `src/actor/`；输入控�
 
 ## P3 武器与能力配置（首版）
 
-`templates/combat/weapons.yaml` 将装备物品定义映射至动作集，可分别配置攻击距离、投射物蓄力/速度和格挡能力；`movesets.yaml` 声明轻重击入口、命中类型及采集能力；`actions.yaml` v2 使用 moveset 而非 gear 编号，定义逐招时序、体力、连击、取消窗口和主动移动倍率；`innate.yaml` 声明野兽自身冲撞能力。旧动作 YAML 不兼容，使用仓库新文件。启动时校验所有引用，F8 应用动作配置前先完整校验，动作集/自身能力及武器结构配置重启生效；武器数值和动画可热更新。
+`templates/combat/weapons.yaml` 将装备物品定义映射至动作集，可分别配置攻击距离、投射物蓄力/速度和格挡能力；`movesets.yaml` 声明轻重击入口、命中类型及采集能力；`actions.yaml` v2 使用 moveset 而非 gear 编号，定义逐招时序、体力、连击、取消窗口和主动移动倍率；`innate.yaml` 声明野兽自身冲撞能力。旧动作 YAML 不兼容，使用仓库新文件。启动时校验所有引用，F8 应用动作配置前先完整校验，动作集、自身能力、武器数值和动画可在 F8 应用，涉及装备结构的调整在新家园使用。
 
 武器属性仍由 Equipment 模块提供。动作集共享只读定义，固定步按索引读取；换装成功后下一次动作从实际穿戴解析能力。新增 `nautilus.abilities` 测试覆盖动作集共享、独立射程、非法引用、连击、装备切换和自身能力。当前装备目录与客户端表现仍使用固定装备编号，新增任意装备物品的全链路配置化、人形 NPC 完整武器执行留待后续迁移，不宣称已经支持。
 
@@ -56,7 +56,7 @@ P2：角色运行时见 `include/nautilus/actor/` 与 `src/actor/`；输入控�
 
 `actor/state_controller.hpp` 聚合生命周期、移动、动作、装备、效果和输入标签；`status_effect.hpp` 统一硬直、击退、韧性及定时效果。全身动作与装备切换使用独立时间线，默认互斥；移动保持独立，不需要复制角色状态。逐招取消窗口优先于动作优先级，标签授予与动作实例绑定，结束、取消及死亡时撤销。普通格挡硬直默认中断当前动作及待换装；动物受击硬直默认暂停原动作。
 
-配置：`templates/action/policies.yaml` v2 增加各动作族组别和标签，`groups.yaml` 声明当前互斥拓扑，`templates/status/effects.yaml` 定义硬直反应；`templates/combat/actions.yaml` v3 增加逐招 required_tags、blocked_tags、granted_tags。旧配置不兼容；F8 可热应用逐招动作，其他新规则重启加载。新增 `nautilus.state_controller` 测试。当前仅实现必要的两组时间线，不引入上半身独立动画执行或完整 GAS。
+配置：`templates/action/policies.yaml` v2 增加各动作族组别和标签，`groups.yaml` 声明当前互斥拓扑，`templates/status/effects.yaml` 定义硬直反应；`templates/combat/actions.yaml` v3 增加逐招 required_tags、blocked_tags、granted_tags。旧配置不兼容；F8 可应用逐招动作、准入策略和状态规则。新增 `nautilus.state_controller` 测试。当前仅实现必要的两组时间线，不引入上半身独立动画执行或完整 GAS。
 
 ## P5 性能配置与基准
 

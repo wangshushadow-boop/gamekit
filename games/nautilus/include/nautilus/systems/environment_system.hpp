@@ -13,6 +13,9 @@ public:
         tick_=tick;
         frame_=scheduler_.config().cache_weather?schedule_.at(tick):weather_at(climate_,seed_,planet_id_,tick);
     }
+    void set_climate(ClimateTemplate climate){
+        climate_=std::move(climate);schedule_=WeatherSchedule(climate_,seed_,planet_id_);set_time(tick_);
+    }
     // 战斗事件借用稳定的时钟引用。
     const uint64_t& tick()const noexcept{return tick_;}
     const WeatherFrame& frame()const noexcept{return frame_;}

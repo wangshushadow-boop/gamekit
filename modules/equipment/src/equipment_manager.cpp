@@ -59,6 +59,25 @@ EquipmentError EquipmentManager::register_template(EquipmentDefinition d) {
     definitions_.emplace(std::move(key),std::move(d));
     return E::none;
 }
+EquipmentError EquipmentManager::replace_template(EquipmentDefinition d,bool validate_only){
+    auto it=definitions_.find(d.item_definition_id);
+    if(!valid_definition(d)||it==definitions_.end()||d.id!=it->second.id||d.slot!=it->second.slot)return E::invalid_argument;
+    std::vector<character::CharacterManager::ModifierUpdate> updates;
+    const auto index=static_cast<size_t>(d.slot);
+    for(const auto& [id,loadout]:loadouts_){
+        if(!loadout.state.items[index])continue;
+        const auto storage=inventories_.get_snapshot(loadout.storage_id);
+        if(!storage)return E::invalid_inventory;
+        for(const auto& item:storage.value.items)if(item.id==loadout.state.items[index]&&item.definition_id==d.item_definition_id){
+            auto& update=updates.emplace_back();
+            update.id=id;update.source="equipment."+std::to_string(loadout.storage_id)+"."+std::to_string(index);
+            for(const auto& m:d.modifiers)update.modifiers.push_back({update.source,m.attribute,m.operation,m.value});
+        }
+    }
+    if(characters_.replace_modifiers_batch(updates,validate_only)!=CE::none)return E::character_rejected;
+    if(!validate_only)it->second=std::move(d);
+    return E::none;
+}
 EquipmentError EquipmentManager::attach(character::CharacterId id,inventory::InventoryId bag) {
     if(loadouts_.contains(id)) return E::already_attached;
     auto s=characters_.get_snapshot(id);

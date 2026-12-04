@@ -35,3 +35,9 @@ summary{cursor:pointer;font-weight:bold}
 .star-list button{font-size:11px;text-align:left;padding:5px;background:#fffdf5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .star-list button.selected{background:#cde4c2;border-color:#6d9a74}
 .star-actions{display:flex;gap:7px;justify-content:center;flex-wrap:wrap}
+
+#game-config {width:min(860px,90vw);background:#fff5e5;color:#294036;border:1px solid #cebfa6;border-radius:12px;padding:18px}
+#game-config::backdrop {background:#111a}
+#game-config select,#game-config textarea {box-sizing:border-box;display:block;width:100%;margin-bottom:10px}
+#game-config textarea {height:55vh;font:14px/1.5 monospace;tab-size:2;white-space:pre}
+#game-config button {margin-right:8px}

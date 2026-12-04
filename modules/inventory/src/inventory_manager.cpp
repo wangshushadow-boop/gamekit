@@ -41,6 +41,27 @@ InventoryError InventoryManager::register_template(ItemDefinition d) {
     definitions_.emplace(std::move(id), std::move(d));
     return E::none;
 }
+InventoryError InventoryManager::replace_template(ItemDefinition d,bool validate_only){
+    auto it=definitions_.find(d.id);
+    if(!valid_definition(d)||it==definitions_.end()||d.category!=it->second.category)return E::invalid_argument;
+    std::vector<std::pair<InventoryId,uint64_t>> weights;
+    for(const auto& [id,bag]:inventories_){
+        uint64_t total=0;
+        for(const auto& item:bag.items){
+            const auto& def=item.definition_id==d.id?d:definitions_.at(item.definition_id);
+            if(item.quantity>def.max_stack)return E::incompatible_items;
+            const auto amount=weight(item.quantity,def.unit_weight_g);
+            if(amount>bag.max_weight_g-total)return E::weight_limit;
+            total+=amount;
+        }
+        weights.emplace_back(id,total);
+    }
+    if(!validate_only){
+        it->second=std::move(d);
+        for(const auto& [id,total]:weights)inventories_.at(id).weight_g=total;
+    }
+    return E::none;
+}
 Result<ItemDefinition> InventoryManager::get_definition(std::string_view id) const {
     auto it = definitions_.find(std::string(id));
     if (it == definitions_.end()) return {E::unknown_definition};

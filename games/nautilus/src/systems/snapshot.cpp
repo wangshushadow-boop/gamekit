@@ -12,6 +12,30 @@ namespace {
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 // 游戏 C ABI 的只读快照和有界事件消费，不参与玩法决策。
+bool Game::weapon_geometry(uint32_t gear,nautilus_weapon_geometry& out)const{
+    if(!gear||gear>inventory_system_.gear_count())return false;
+    out={};
+    const auto& profile=weapon_system_.profile(gear);
+    const auto& geometry=combat_executor_.geometry();
+    if(profile.attack){
+        if(profile.attack->projectile){
+            const auto* origin=geometry.projectile_origin(profile.attack->projectile->geometry);
+            if(!origin)return false;
+            out.projectile_origin=*origin;
+        }else{
+            const auto* blade=geometry.blade(inventory_system_.catalog().at(gear-1).blade);
+            if(!blade)return false;
+            out.blade_a=blade->local.a;out.blade_b=blade->local.b;out.blade_radius_m=blade->radius;
+        }
+    }
+    if(profile.guard){
+        const auto* box=geometry.shield(profile.guard->geometry);
+        if(!box)return false;
+        out.guard_center=box->center;out.guard_half=box->half;
+        out.guard_socket=static_cast<uint32_t>(profile.guard->socket);
+    }
+    return true;
+}
 GameSnapshot Game::snapshot() const {
     GameSnapshot result{};
     static_cast<nautilus_snapshot&>(result)=snapshot_header();

@@ -25,10 +25,12 @@ public:
         ability_system_(abilities),spatial_system_(spatial),movement_system_(movement),action_system_(actions),
         combat_system_(rules),planet_(planet),resources_(resources),scenery_(scenery),buildings_(buildings),
         universe_tick_(universe_tick),effects_(effects){}
+    void replace_geometry(CombatGeometry candidate,bool validate_only);
     void load_geometry(const std::filesystem::path& root);
     void validate_pose_sampler()const{validate_pose_sampler(ability_system_);}
     void validate_pose_sampler(const AbilitySystem& abilities)const;
-    void validate_weapon_profiles(const WeaponSystem& weapons,const AbilitySystem& abilities)const;
+    void validate_weapon_profiles(const WeaponSystem& weapons,const AbilitySystem& abilities)const{validate_weapon_profiles(weapons,abilities,geometry_);}
+    void validate_weapon_profiles(const WeaponSystem& weapons,const AbilitySystem& abilities,const CombatGeometry& geometry)const;
     const CombatGeometry& geometry()const noexcept{return geometry_;}
     Vec3 ground_position(const ActorRuntime& a)const noexcept{return ground(a);}
     Capsule body_shape(const ActorRuntime& a)const noexcept{return hurt_body(a);}

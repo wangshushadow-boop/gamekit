@@ -12,8 +12,8 @@ namespace nautilus {
 namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 }
-Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style)
-    :config_(load_config(root/"world.yaml")),scheduler_(load_performance_config(root/"templates/performance.yaml")),significance_(load_lod_config(root/"templates/lod.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),planet_(root,style,seed,config_.radius),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,spatial_system_,load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),action_effects()),player_id_(player_id),planet_id_(planet_id),environment_system_(root,style,planet_.seed(),planet_id_,scheduler_){
+Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation)
+    :config_(load_config(root/"world.yaml",generation.world)),scheduler_(load_performance_config(root/"templates/performance.yaml")),significance_(load_lod_config(root/"templates/lod.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),planet_(root,style,seed,config_.radius,generation.terrain),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,spatial_system_,load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),action_effects()),player_id_(player_id),planet_id_(planet_id),environment_system_(root,style,planet_.seed(),planet_id_,scheduler_){
     set_time(0);
     require(player_id_&&planet_id_,"world identity");
     actor_lifecycle_.register_templates(root);
@@ -27,7 +27,7 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     combat_system_.load_rules(root);
     npc_system_.load_rules(root);
     actor_lifecycle_.initialize_actors();
-    world_system_.initialize();actor_lifecycle_.spawn_wildlife();actor_lifecycle_.spawn_combatants(root);
+    world_system_.initialize();actor_lifecycle_.spawn_wildlife();actor_lifecycle_.spawn_combatants(root,generation.actors);
     world_system_.rebuild_spatial();world_system_.refresh_obstacles();
     for(auto& actor:actors_)actor.state.configure(group_rules_);
     step_speeds_.resize(actors_.size());

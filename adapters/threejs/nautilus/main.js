@@ -1,3 +1,4 @@
+import {configFiles,bindTuning} from './tuning.js';
 import {createView} from './view.js';
 import {loadArt} from './art.js';
 import {createCombatPoseSampler} from './combat-pose.js';
@@ -33,21 +34,23 @@ async function start(){
     try{raw=localStorage.getItem(key);}
     catch{warning='无法读取存档，本次游玩不会写入存档。';writable=false;}
     const canvas=document.querySelector('#world-canvas'),stats=document.querySelector('#stats'),message=document.querySelector('#message');
+    const files=configFiles(wasm.FS);
     let game;
     if(raw){
-        game=new NautilusClient(wasm);
-        try{game.restoreUniverse(raw);}
+        try{game=new NautilusClient(wasm,1,1n,1n,1,false,files.start(raw));game.restoreUniverse(files.progress(raw));files.reapply(game);}
         catch{
-            game.dispose();
+            game?.dispose();
             if(!confirm('存档与当前开发版本不匹配或已损坏。重新开始？'))throw Error('请重新开始游戏后再进入。');
             raw=null; // 不进行迁移；成功创建新宇宙后才覆盖此 key。
             game=null;
         }
     }
     if(!game){
+        const tuning=await bindTuning({files,wasm,suspend:()=>bindings.clear(),changed:()=>{}});
         const {seed,style}=await choosePlanet();
+        tuning.dispose();
         const planetId=BigInt(crypto.getRandomValues(new Uint32Array(1))[0])+2n;
-        game=new NautilusClient(wasm,seed,1n,planetId,style,true);
+        game=new NautilusClient(wasm,seed,1n,planetId,style,true,files.start(null));
     }
     game.setSpatialQuery(createSegmentQuery());
     game.setMotionProvider(createMotionProvider());
@@ -61,7 +64,7 @@ async function start(){
     const draw=createView(canvas,state,game.terrain(),art,game.planets(),config,game.scenery());
     function store(){
         if(!writable)return false;
-        try{localStorage.setItem(key,game.saveUniverse());return true;}
+        try{localStorage.setItem(key,files.save(game.saveUniverse()));return true;}
         catch{warning='浏览器未能保存本次进度。';return false;}
     }
     if(!raw)store();
@@ -79,8 +82,9 @@ async function start(){
     let dirty=false,walk=0,mouse=null;
     function clearInput(){bindings.clear();walk=0;game.pause();}
     suspend=()=>{mouse?.release();clearInput();};resume=clearInput;
+    const tuning=await bindTuning({files,game,bindings,draw,art,suspend,changed:()=>{state=game.snapshot();dirty=true;}});
     function allowsWorldInput(){
-        return !settings.isOpen()&&!starMap.isOpen()&&(!layout.isOpen()||layout.active()==='inventory');
+        return !tuning.open&&!settings.isOpen()&&!starMap.isOpen()&&(!layout.isOpen()||layout.active()==='inventory');
     }
     function input(action=0){
         const active=document.hasFocus()&&allowsWorldInput();
@@ -152,7 +156,7 @@ async function start(){
         return true;
     }
     window.addEventListener('keydown',e=>{
-        if(settings.isOpen()||e.metaKey)return;
+        if(tuning.open||settings.isOpen()||e.metaKey)return;
         if(e.code==='Escape'){
             if(e.defaultPrevented)return;
             if(starMap.isOpen()){e.preventDefault();starMap.close();}
@@ -172,7 +176,7 @@ async function start(){
     });
     // 背包与地表共用同一模拟，切换道具时持续提交移动输入。
     const timer=setInterval(()=>{
-        if(document.hidden||starMap.isOpen()||settings.isOpen()){previous=performance.now();bindings.clear();walk=0;return;}
+        if(document.hidden||tuning.open||starMap.isOpen()||settings.isOpen()){previous=performance.now();bindings.clear();walk=0;return;}
         try{
             const now=performance.now(),elapsed=now-previous;previous=now;
             input();

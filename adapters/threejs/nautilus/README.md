@@ -77,3 +77,7 @@ node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps
 ## 球面运动执行器
 
 浏览器启动时通过 WASM C ABI 注册 Three.js 运动提供者（`common/spatial/surface-motion.mjs`），使用 Vector3 / Line3 执行球面移动、碰撞、滑动、局部绕障和径向跳跃积分；C++ 仅缓存反馈供战斗、AI、存档使用，保留速度规则及动作时序。回调随会话释放，读档和旅行保留注册。尚未接入独立刚体物理或动画 Root Motion。
+
+## F8 游戏配置
+
+在创建界面按 F8 可设置新家园的业务模板。进入游戏后，面板同时列出此端的相机、键位和装备外观。选择文件，按 YAML 中的中文说明修改后点「应用」。已探索星球保留原生成参数，创建期设置用于新实例。浏览器通过本地存储保存进度和新家园默认值。

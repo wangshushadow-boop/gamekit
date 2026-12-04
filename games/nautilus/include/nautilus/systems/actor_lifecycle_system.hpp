@@ -13,7 +13,7 @@ public:
     void register_templates(const std::filesystem::path& root);
     void initialize_actors();
     void spawn_wildlife();
-    void spawn_combatants(const std::filesystem::path& root);
+    void spawn_combatants(const std::filesystem::path& root,const std::string& yaml={});
     void respawn(size_t index);
 private:
     uint64_t create_actor(uint32_t kind,std::string_view faction={});

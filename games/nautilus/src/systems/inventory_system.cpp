@@ -1,5 +1,6 @@
 #include "nautilus/systems/inventory_system.hpp"
 #include "nautilus/nautilus_config.hpp"
+#include "nautilus/systems/combat_geometry.hpp"
 #include "gamekit/inventory/template_loader.hpp"
 #include "gamekit/equipment/template_loader.hpp"
 #include <algorithm>
@@ -38,6 +39,30 @@ static_assert(static_cast<int>(eq::Slot::ring)==NAUTILUS_SLOT_RING);
 static_assert(eq::slot_count==NAUTILUS_SLOT_COUNT);
 }
 
+void InventorySystem::apply_template(const std::filesystem::path& root,const std::filesystem::path& path,const CombatGeometry& geometry,bool validate_only){
+    if(path=="templates/equipment/catalog.yaml"){
+        auto next=GearCatalog::load(root);
+        require(next.size()==catalog_.size(),"gear count");
+        for(size_t i=0;i<next.size();++i){
+            const auto& a=next.at(i);const auto& b=catalog_.at(i);
+            require(a.definition_id==b.definition_id&&a.item_file==b.item_file&&a.equipment_file==b.equipment_file,"gear identity");
+            require((a.blade.empty()&&b.blade.empty())||geometry.blade(a.blade),"gear blade");
+        }
+        if(!validate_only)catalog_=std::move(next);
+    }else if(path.parent_path()=="templates/inventory"){
+        auto next=value(inv::load_template(root/path));
+        auto index=catalog_.index(next.id);
+        if(index>=0)require(next.max_stack==1&&path.filename()==catalog_.at(index).item_file,"gear item");
+        else require(next.id=="nautilus_"+path.stem().string(),"item identity");
+        require(inventory_.replace_template(std::move(next),validate_only)==E::none,"新物品定义与现有堆叠、背包重量上限或类别不相容");
+    }else{
+        require(path.parent_path()=="templates/equipment","equipment path");
+        auto next=value(eq::load_template(root/path));const auto index=catalog_.index(next.item_definition_id);
+        require(index>=0&&path.filename()==catalog_.at(index).equipment_file,"gear identity");
+        require(equipment_.replace_template(std::move(next),validate_only)==eq::EquipmentError::none,"装备标识、槽位或修正值与现有穿戴状态不相容");
+    }
+    if(!validate_only)++revision_;
+}
 void InventorySystem::load_templates(const std::filesystem::path& root){
     for(auto name:{"berry","seed","wood","stone","bench","cabin"}) {
         auto d=value(inv::load_template(root/"templates/inventory"/(std::string(name)+".yaml")));

@@ -10,7 +10,7 @@ double length(Vec3 p)noexcept{return std::sqrt(dot(p,p));}
 Vec3 at(Segment s,double t)noexcept{return add(s.a,scale(sub(s.b,s.a),t));}
 double clamp(double t)noexcept{return std::clamp(t,0.,1.);}
 bool finite(Vec3 p)noexcept{return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z);}
-void check(bool ok){if(!ok)throw std::runtime_error("combat geometry config invalid");}
+void check(bool ok){if(!ok)throw std::runtime_error("战斗几何字段、尺寸或范围无效，请核对相应字段说明");}
 double number(const YAML::Node& v,double lo,double hi){const auto n=v.as<double>();check(std::isfinite(n)&&n>=lo&&n<=hi);return n;}
 Vec3 vector(const YAML::Node& n,double lo,double hi){check(n.IsSequence()&&n.size()==3);return {number(n[0],lo,hi),number(n[1],lo,hi),number(n[2],lo,hi)};}
 }
@@ -90,7 +90,9 @@ double phase_at(double elapsed,double windup,double duration,double contact)noex
     return std::lerp(contact,1.,clamp((elapsed-windup)/std::max(duration-windup,.001)));
 }
 CombatGeometry CombatGeometry::load(const std::filesystem::path& root){
-    const auto n=YAML::LoadFile((root/"templates/combat/geometry.yaml").string());
+    return parse(YAML::LoadFile((root/"templates/combat/geometry.yaml").string()));
+}
+CombatGeometry CombatGeometry::parse(const YAML::Node& n){
     check(n.IsMap()&&n.size()==8&&n["schema_version"].as<int>()==1);
     CombatGeometry g;
     g.substeps=static_cast<unsigned>(number(n["sweep_substeps"],1,8));check(n["sweep_substeps"].as<unsigned>()==g.substeps);

@@ -1,13 +1,21 @@
-extends ColorRect
-signal closed
+extends Window
 var game_scene
 const WORLD="games/nautilus/world.yaml"
 const ACTIONS="games/nautilus/templates/combat/actions.yaml"
 const WEAPONS="games/nautilus/templates/combat/weapons.yaml"
+const GEOMETRY="games/nautilus/templates/combat/geometry.yaml"
 const INPUT="adapters/godot/nautilus/project/input_behavior.yaml"
 const BINDINGS="adapters/godot/nautilus/input_defaults.yaml"
 const FEEDBACK="adapters/godot/nautilus/project/combat_feedback.yaml"
 const MOVEMENT="adapters/godot/nautilus/project/movement_visual.yaml"
+const DATA=preload("res://ui/tuning_data.gd")
+const RENDER="adapters/godot/nautilus/project/render_performance.yaml"
+const GEAR="games/nautilus/config/gear_visual.yaml"
+const COMBAT="modules/combat/templates/example.yaml"
+const PRESENTATION="games/nautilus/templates/presentation.yaml"
+const NEXT_HOME="user://nautilus-new-home-defaults.json"
+var base_overrides:Dictionary={}
+var session_root:DirAccess
 const PAGE_SIZE=50
 const Help=preload("res://ui/tuning_help.gd")
 var search:=LineEdit.new()
@@ -50,39 +58,35 @@ class FieldRow extends HBoxContainer:
 	func _draw()->void:
 		if pointer_over_row():draw_rect(Rect2(Vector2.ZERO,size),HOVER_COLOR)
 
+func _init()->void:
+	visible=false
+	title="Nautilus · 游戏配置"
+	force_native=true
+	transient=true
+	disable_3d=true
+	gui_embed_subwindows=true
+	min_size=Vector2i(420,320)
+
 func _ready()->void:
-	hide()
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	color=Color(.04,.06,.08,.75)
+	close_requested.connect(hide)
+	window_input.connect(on_window_input)
 	var shell:=PanelContainer.new()
 	add_child(shell)
-	shell.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	shell.anchor_left=.08
-	shell.anchor_right=.92
-	shell.anchor_top=.06
-	shell.anchor_bottom=.94
+	shell.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var layout:=VBoxContainer.new()
 	shell.add_child(layout)
-	var bar:=HBoxContainer.new()
-	layout.add_child(bar)
-	var title:=Label.new()
-	title.text="游戏配置"
-	title.size_flags_horizontal=SIZE_EXPAND_FILL
-	bar.add_child(title)
-	var close:=Button.new()
-	close.text="关闭（F8）"
-	close.pressed.connect(dismiss)
-	bar.add_child(close)
 	search.placeholder_text="搜索文件名、字段名或说明"
 	search.clear_button_enabled=true
 	search.text_changed.connect(filter_files)
 	layout.add_child(search)
+	files.fit_to_longest_item=false
+	files.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	layout.add_child(files)
 	files.item_selected.connect(select_file)
 	layout.add_child(scroll)
-	scroll.size_flags_vertical=SIZE_EXPAND_FILL
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	scroll.add_child(fields)
-	fields.size_flags_horizontal=SIZE_EXPAND_FILL
+	fields.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	layout.add_child(status)
 	var footer:=HBoxContainer.new()
@@ -93,7 +97,7 @@ func _ready()->void:
 	previous.pressed.connect(func():page-=1;draw_rows())
 	following.pressed.connect(func():page+=1;draw_rows())
 	var spacer:=Control.new()
-	spacer.size_flags_horizontal=SIZE_EXPAND_FILL
+	spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	footer.add_child(spacer)
 	apply_button.text="应用"
 	apply_button.tooltip_text="将当前文件草稿应用到本次游戏"
@@ -104,18 +108,27 @@ func _ready()->void:
 	save_button.pressed.connect(write_current)
 	footer.add_child(save_button)
 
-func dismiss()->void:
-	hide()
-	closed.emit()
+func on_window_input(event:InputEvent)->void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_F8,KEY_ESCAPE]:
+		set_input_as_handled()
+		hide()
+
+func place_beside_game()->void:
+	var main_window:Window=game_scene.get_window()
+	var area:=DisplayServer.screen_get_usable_rect(main_window.current_screen)
+	if not area.has_area():return
+	size=Vector2i(600,720).min((area.size-Vector2i(24,64)).max(min_size))
+	var x:=main_window.position.x+main_window.size.x+8
+	if x+size.x>area.end.x:x=main_window.position.x-size.x-8
+	if x<area.position.x:x=area.end.x-size.x-8
+	position=Vector2i(x,clampi(main_window.position.y,area.position.y+32,area.end.y-size.y-8))
 
 func group_for(path:String)->String:
 	if path==WORLD:return "World"
 	if path in [INPUT,BINDINGS] or "/input" in path:return "输入配置"
 	if path.begins_with("games/nautilus/templates/"):
 		return "游戏模板 / "+path.trim_prefix("games/nautilus/templates/").get_base_dir() if path.get_base_dir()!="games/nautilus/templates" else "宇宙与表现"
-	if path.begins_with("modules/"):return "通用模块 / "+path.split("/")[1]
-	if path.begins_with("assets/"):return "资源目录"
-	if path.begins_with("adapters/threejs/"):return "Three.js"
+	if path==COMBAT:return "游戏模板 / combat"
 	return "Godot 与装备表现"
 
 func register(path:String,source:String)->void:
@@ -133,6 +146,7 @@ func discover(dir:String,prefix:String)->void:
 
 func open_panel()->void:
 	if catalog.is_empty():
+		place_beside_game()
 		project_root=OS.get_environment("GAMEKIT_PROJECT_ROOT")
 		if not FileAccess.file_exists(project_root.path_join(WORLD)):
 			project_root=""
@@ -147,13 +161,10 @@ func open_panel()->void:
 		register(BINDINGS,"res://input/defaults.yaml")
 		register(MOVEMENT,"res://movement_visual.yaml")
 		register(FEEDBACK,"res://combat_feedback.yaml")
-		if project_root!="":
-			for dir in ["games/nautilus","adapters/godot/nautilus","adapters/threejs/nautilus","common","modules","assets"]:
-				discover(project_root.path_join(dir),dir)
-		else:
-			discover(game_scene.data_root().path_join("templates"),"games/nautilus/templates")
-			register("games/nautilus/config/gear_visual.yaml","res://gear_visual.yaml")
-			register("modules/combat/templates/example.yaml",game_scene.data_root().path_join("combat.yaml"))
+		register(RENDER,"res://render_performance.yaml")
+		register(GEAR,"res://gear_visual.yaml")
+		register(COMBAT,game_scene.data_root().path_join("combat.yaml"))
+		discover(game_scene.data_root().path_join("templates"),"games/nautilus/templates")
 		var groups:Array=catalog.keys()
 		groups.sort()
 		groups.erase("World")
@@ -168,25 +179,31 @@ func open_panel()->void:
 					var header:=source.get_line().strip_edges()
 					if header.begins_with("#"):summary=header.trim_prefix("#").get_slice("；",0).strip_edges()
 				file_tips[path]=summary
-		filter_files(search.text)
+	filter_files(search.text)
 	show()
-	move_to_front()
+	grab_focus()
 	search.grab_focus()
+
+func describe(raw:String,written:String)->Dictionary:
+	var parsed:Dictionary=game_scene.game.inspect_yaml(raw)
+	var rows:Array=parsed.get("rows",[])
+	var lines:=raw.split("\n")
+	var notes:=Help.glossary(lines)
+	for row in rows:
+		var explanation:=Help.field(row,lines,notes)
+		row.search_text=str(row.path)+"\n"+explanation
+		row.help=explanation+"\n\n字段路径："+str(row.path)+"\n载入值："+str(row.value)
+		row.draft=row.value
+	return {"raw":raw,"written":written,"rows":rows,"error":parsed.get("error","")}
 
 func document(path:String)->Dictionary:
 	if not documents.has(path):
 		var source:String=catalog[group_for(path)][path]
 		var raw:=FileAccess.get_file_as_string(source).replace("\r\n","\n")
-		var parsed:Dictionary=game_scene.game.inspect_yaml(raw)
-		var rows:Array=parsed.get("rows",[])
-		var lines:=raw.split("\n")
-		var notes:=Help.glossary(lines)
-		for row in rows:
-			var explanation:=Help.field(row,lines,notes)
-			row.search_text=str(row.path)+"\n"+explanation
-			row.help=explanation+"\n\n字段路径："+str(row.path)+"\n载入值："+str(row.value)
-			row.draft=row.value
-		documents[path]={"raw":raw,"written":raw,"rows":rows,"error":parsed.get("error","")}
+		var written:=raw
+		var key:=native_path(path)
+		raw=session_changes.get(path,base_overrides.get(key,raw)) if game_scene.ready_to_play else next_defaults().get(key,raw)
+		documents[path]=describe(raw,written)
 	return documents[path]
 
 func filter_files(text:String,field_index:int=-1)->void:
@@ -224,13 +241,100 @@ func select_file(index:int,field_index:int=-1)->void:
 	var doc:=document(current)
 	page=floori(float(maxi(0,field_index))/PAGE_SIZE)
 	status.text="编辑后点击应用或写入。"
-	if not live_file():status.text="此模板在加载或构建时生效；可直接写入仓库。"
+	if current==PRESENTATION:status.text="模型尺寸、朝向和握点可在当前场景应用。导入新素材和烘焙动画需要构建资源。"
+	if not game_scene.ready_to_play:status.text="在开始菜单应用业务配置，将用于新家园。"
 	if not search.text.is_empty():status.text+=" 右键字段名可查看完整文件。"
 	if doc.error!="":status.text=str(doc.error)
 	draw_rows(field_index)
 
 func live_file()->bool:
-	return current in [WORLD,ACTIONS,WEAPONS,INPUT,BINDINGS,MOVEMENT,FEEDBACK]
+	return not current.is_empty() and (game_scene.ready_to_play or native_path(current)!="")
+
+func native_path(path:String)->String:
+	if path==COMBAT:return "combat.yaml"
+	if path==WORLD or (path.begins_with("games/nautilus/templates/") and path!=PRESENTATION):
+		return path.trim_prefix("games/nautilus/")
+	return ""
+
+func definition_file(key:String)->bool:
+	return key.begins_with("templates/inventory/") or key.begins_with("templates/character/") or key.begins_with("templates/equipment/")
+
+func prepare_start(overrides:Dictionary,applied:Dictionary={})->String:
+	# 保存生成、角色和物品定义的基线，项目重建后原存档仍能复原自己的星图和背包。
+	overrides=overrides.duplicate()
+	var base:String=game_scene.data_root()
+	for key:String in ["world.yaml","templates/universe.yaml","templates/combat/actors.yaml","templates/equipment/catalog.yaml"]:
+		if not overrides.has(key):overrides[key]=FileAccess.get_file_as_string(base.path_join(key))
+	for group:String in ["planet","inventory","equipment","character"]:
+		var folder:="templates/"+group
+		for name in DirAccess.get_files_at(base.path_join(folder)):
+			var key:=folder.path_join(name)
+			if name.ends_with(".yaml") and not overrides.has(key):overrides[key]=FileAccess.get_file_as_string(base.path_join(key))
+	var staged:DirAccess
+	if not overrides.is_empty():
+		staged=DATA.stage(game_scene.data_root(),overrides)
+		if not staged:return ""
+	session_root=staged
+	base_overrides=overrides.duplicate()
+	session_changes.clear()
+	for key:String in applied:
+		if is_generation_file(key):session_changes["games/nautilus/"+key]=applied[key]
+	documents.clear()
+	if visible:filter_files.call_deferred(search.text)
+	return staged.get_current_dir() if staged else game_scene.data_root()
+
+func next_defaults()->Dictionary:
+	if not FileAccess.file_exists(NEXT_HOME):return {}
+	var values:Variant=JSON.parse_string(FileAccess.get_file_as_string(NEXT_HOME))
+	return values if values is Dictionary else {}
+
+func save_defaults(values:Dictionary)->bool:
+	var file:=FileAccess.open(NEXT_HOME+".tmp",FileAccess.WRITE)
+	if not file or not file.store_string(JSON.stringify(values)):return false
+	file.flush()
+	var ok:=file.get_error()==OK
+	file.close()
+	return ok and DirAccess.rename_absolute(NEXT_HOME+".tmp",NEXT_HOME)==OK
+
+func apply_native(content:String,validate_only:bool=false)->bool:
+	var key:=native_path(current)
+	var in_world:bool=game_scene.ready_to_play
+	var defaults:=next_defaults()
+	defaults[key]=content
+	var overrides:=base_overrides.duplicate() if in_world else defaults.duplicate()
+	overrides[key]=content
+	var staged:=DATA.stage(game_scene.data_root(),overrides)
+	if not staged:
+		status.text="无法准备临时配置目录。"
+		return false
+	var root:=staged.get_current_dir()
+	var result:int
+	if not in_world:
+		var probe:=NautilusBridge.new()
+		result=probe.start(root,42,1,1,true)
+	else:
+		result=game_scene.game.apply_rules(root,key,validate_only)
+	if result!=0:
+		status.text=("应用失败："+str(game_scene.game.tuning_error())) if in_world else "创建参数无法通过新家园加载器校验，请检查参数与引用。"
+		return false
+	if validate_only:return true
+	if in_world and key=="templates/equipment/catalog.yaml" and game_scene.game.set_pose_sampler(game_scene.view.sample_combat_pose)!=0:
+		var previous_root:String=session_root.get_current_dir() if session_root else game_scene.data_root()
+		game_scene.game.apply_rules(previous_root,key)
+		status.text="装备外观与角色的实际武器挂点不匹配，已恢复当前目录。"
+		return false
+	if in_world:
+		session_changes[current]=content
+		if not is_generation_file(key):
+			base_overrides[key]=content
+			session_root=staged
+		if current==GEOMETRY:game_scene.view.apply_combat_geometry(game_scene.bindings.parse(content))
+		if key=="templates/lod.yaml":game_scene.view.animation_budget.configure(game_scene.game.lod().animation)
+	if not in_world or current==WORLD or key=="templates/universe.yaml" or definition_file(key) or key.begins_with("templates/planet/") or key=="templates/combat/actors.yaml":
+		if not save_defaults(defaults):
+			status.text="本次会话已接受配置，但无法保存新家园默认值。" if in_world else "无法保存新家园默认值。"
+			return false
+	return true
 
 func open_field_file(event:InputEvent,row:Dictionary)->void:
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:
@@ -254,7 +358,7 @@ func draw_rows(field_index:int=-1)->void:
 		if parent!=last_parent and not parent.is_empty():
 			var section:=Label.new()
 			section.text=parent
-			section.mouse_filter=MOUSE_FILTER_STOP
+			section.mouse_filter=Control.MOUSE_FILTER_STOP
 			section.tooltip_text=Help.format_tip("配置分组 "+parent,"下方字段均属于 "+parent+"。")
 			fields.add_child(section)
 		last_parent=parent
@@ -265,9 +369,9 @@ func draw_rows(field_index:int=-1)->void:
 		label.tooltip_text=row.help
 		if not search.text.is_empty():
 			label.gui_input.connect(open_field_file.bind(row))
-		label.mouse_filter=MOUSE_FILTER_STOP
+		label.mouse_filter=Control.MOUSE_FILTER_STOP
 		label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-		label.size_flags_horizontal=SIZE_EXPAND_FILL
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		line.add_child(label)
 		var edit:=Help.FieldEdit.new()
 		edit.custom_minimum_size.x=190
@@ -282,7 +386,7 @@ func draw_rows(field_index:int=-1)->void:
 	previous.disabled=page==0
 	following.disabled=page+1>=count
 	apply_button.disabled=not live_file() or rows.is_empty()
-	save_button.disabled=project_root.is_empty() or rows.is_empty()
+	save_button.disabled=project_root.is_empty() or rows.is_empty() or (not game_scene.ready_to_play and current==MOVEMENT)
 	if target:
 		target.grab_focus()
 		# 等容器排版完成后再滚动，确保靠近页尾的字段也可见。
@@ -302,10 +406,6 @@ func draft()->String:
 		pos=row.end
 	result.append_array(bytes.slice(pos))
 	return result.get_string_from_utf8()
-
-# 领域编号与 C ABI 一致；武器配置使用独立事务。
-func tuning_domain(path:String)->int:
-	return 2 if path==WEAPONS else (1 if path==ACTIONS else 0)
 
 func validate(content:String)->bool:
 	var parsed:Dictionary=game_scene.game.inspect_yaml(content)
@@ -329,12 +429,11 @@ func validate(content:String)->bool:
 		if parsed.rows[i].path!=original[i].path:
 			status.text="字段结构改变："+str(original[i].path)
 			return false
-	if current in [WORLD,ACTIONS,WEAPONS] and game_scene.game.apply_tuning(tuning_domain(current),content,true)!=0:
-		status.text="配置校验失败，请检查取值及关联参数。"
-		return false
-	var raw:String=documents[current].raw
-	while raw.strip_edges().begins_with("#"):
-		raw=raw.strip_edges().substr(raw.strip_edges().find("\n")+1)
+	var raw:=""
+	for line in str(documents[current].raw).split("\n"):
+		if not line.strip_edges().is_empty() and not line.strip_edges().begins_with("#"):
+			raw=line.strip_edges()
+			break
 	if raw.strip_edges().begins_with("{") or raw.strip_edges().begins_with("["):
 		var data:Variant=game_scene.bindings.parse(content)
 		if data==null:
@@ -350,32 +449,42 @@ func binding_keys(data:Variant)->Dictionary:
 	var keys:Dictionary={}
 	if not data is Dictionary:return keys
 	for key in data:
-		if not data[key] is Dictionary or not data[key].get("keys") is Array:return {}
+		if not data[key] is Dictionary or not data[key].get("keys") is Array or not data[key].get("label") is String:return {}
 		keys[key]=data[key].keys
 	return keys if game_scene.bindings.valid(keys) else {}
 
 func apply_current()->void:
 	var content:=draft()
 	if not validate(content):return
-	if current in [WORLD,ACTIONS,WEAPONS]:
-		if game_scene.game.apply_tuning(tuning_domain(current),content)!=0:
-			status.text="当前动作尚未结束，请稍后再应用。"
-			return
-		session_changes[current]=content
+	if native_path(current)!="":
+		if not apply_native(content):return
 	elif current==BINDINGS:
 		var data:Dictionary=game_scene.bindings.parse(content)
 		game_scene.bindings.current=binding_keys(data)
+		game_scene.bindings.defaults=game_scene.bindings.current.duplicate(true)
+		for action in data:game_scene.bindings.labels[action]=data[action].label
 		game_scene.bindings.apply()
 	else:
 		if not apply_adapter(content):return
+	var previous_page:=page
+	documents[current]=describe(content,documents[current].written)
+	filter_files(search.text)
+	if current!="":
+		page=mini(previous_page,maxi(0,ceili(float(matched_rows.get(current,documents[current].rows).size())/PAGE_SIZE)-1))
+		draw_rows()
 	status.text="已应用到当前游戏："+current
-	if current==WORLD:status.text+="（创建期字段需重新创建对应实例）"
+	if not game_scene.ready_to_play:status.text="已保存为新家园默认值。"
+	elif current==WORLD:status.text+="（初始物资用于新家园，地形和出生数量用于首次进入的星球）"
+	elif current.ends_with("/universe.yaml"):status.text+="（所有权规则立即生效，星图生成参数用于新家园）"
+	elif "/planet/" in current or current.ends_with("/actors.yaml"):status.text="已应用到此后首次进入的星球。"
+
 
 func write_current()->void:
 	if project_root.is_empty():return
 	var content:=draft()
 	if not validate(content):return
-	if current in [INPUT,MOVEMENT,FEEDBACK] and not apply_adapter(content,true):return
+	if native_path(current)!="" and not apply_native(content,true):return
+	if current in [INPUT,MOVEMENT,FEEDBACK,GEAR,RENDER] and not apply_adapter(content,true):return
 	var path:=project_root.path_join(current)
 	var old:=FileAccess.get_file_as_string(path)
 	if not FileAccess.file_exists(path) or old.replace("\r\n","\n")!=documents[current].written:
@@ -398,12 +507,32 @@ func write_current()->void:
 		DirAccess.remove_absolute(temp)
 	status.text="写入失败："+path
 
+func is_generation_file(key:String)->bool:
+	return key in ["world.yaml","templates/universe.yaml","templates/combat/actors.yaml"] or key.begins_with("templates/planet/")
+
+func save_config()->Dictionary:
+	var creation:Dictionary={}
+	for path:String in session_changes:
+		var key:=native_path(path)
+		if is_generation_file(key):creation[key]=session_changes[path]
+	return {"base":base_overrides,"creation":creation}
+
 func reapply()->void:
-	for path in session_changes:
-		if game_scene.game.apply_tuning(tuning_domain(path),session_changes[path])!=0:push_error("无法恢复调参："+str(path))
+	# 世界参数中的非生成字段属于活动 Game；场景跳转后以原有玩家和星球状态再应用。
+	if session_changes.has(WORLD) and game_scene.game.apply_tuning(0,session_changes[WORLD])!=0:
+		push_error("无法恢复世界调参")
+	var universe_path:="games/nautilus/templates/universe.yaml"
+	if session_changes.has(universe_path):
+		var overrides:=base_overrides.duplicate()
+		overrides[native_path(universe_path)]=session_changes[universe_path]
+		var staged:=DATA.stage(game_scene.data_root(),overrides)
+		if not staged or game_scene.game.apply_rules(staged.get_current_dir(),native_path(universe_path))!=0:
+			push_error("无法恢复所有权规则")
+	if base_overrides.has(native_path(GEOMETRY)):
+		game_scene.view.apply_combat_geometry(game_scene.bindings.parse(base_overrides[native_path(GEOMETRY)]))
 
 func apply_adapter(content:String,validate_only:bool=false)->bool:
-	var data:Dictionary=game_scene.bindings.parse(content)
+	var data:Variant=game_scene.bindings.parse(content)
 	status.text="配置值无效，请检查字段类型、范围和关联参数。"
 	for row in documents[current].rows:
 		var original:String=row.value
@@ -412,6 +541,7 @@ func apply_adapter(content:String,validate_only:bool=false)->bool:
 		if data.lock_range_m<=0 or data.double_tap_window_s<.05 or data.double_tap_window_s>1:return false
 		if not validate_only:
 			game_scene.gestures.double_tap_window_ms=roundi(data.double_tap_window_s*1000)
+			game_scene.gestures.lock_range_m=data.lock_range_m
 			game_scene.view.lock_range_m=data.lock_range_m
 	elif current==MOVEMENT:
 		if not data.jump_prepare_clip is String or data.jump_prepare_blend_speed<=0:return false
@@ -424,34 +554,98 @@ func apply_adapter(content:String,validate_only:bool=false)->bool:
 		if not modifier.configure(skeleton,actor.get_meta("clips"),data):
 			modifier.free()
 			return false
-		if validate_only:modifier.free()
-		else:
-			if is_instance_valid(game_scene.view.jump_prepare):
-				game_scene.view.jump_prepare.free()
-			skeleton.add_child(modifier)
-			game_scene.view.jump_prepare=modifier
+		modifier.free()
+		if not validate_only:
 			game_scene.view.movement_visual=data
+			game_scene.refresh(true,0.0,true)
+	elif current==RENDER:
+		if data.tile_m<1 or data.mesh_lod_bias<=0 or data.shadow_distance_m<0 or data.pool_limit<0 or data.pool_limit>1024 or data.pool_limit!=floor(data.pool_limit):return false
+		if not validate_only:
+			game_scene.view.render_config=data
+			game_scene.view.arrow_pool.limit=int(data.pool_limit)
+			game_scene.view.feedback.effect_pool.limit=int(data.pool_limit)
+			game_scene.refresh(true,0.0,true)
+	elif current==GEAR:
+		var art=game_scene.view.art
+		if not data is Array or data.size()!=art.gear_visuals.size():return false
+		for index in data.size():
+			var row:Dictionary=data[index]
+			var old:Dictionary=art.gear_visuals[index]
+			if row.visual!=old.visual or row.get("role","")!=old.get("role",""):return false
+			if row.anchor!="main_hand" and not art.GEAR_BONES.has(row.anchor):return false
+			for part in row.parts:
+				if not valid_vector(part.size_m) or not valid_vector(part.position_m) or not Color.html_is_valid(part.color):return false
+				for axis in part.size_m:
+					if axis<=0:return false
+		if not validate_only:
+			var previous_visuals:Array=art.gear_visuals
+			art.gear_visuals=data
+			if not refresh_models():
+				art.gear_visuals=previous_visuals
+				restore_models()
+				return false
+	elif current==PRESENTATION:
+		if not apply_presentation(data,validate_only):return false
 	else:
 		if not data.debug_enabled is bool:return false
-		for key in ["sword_blade","axe_blade","tool_blade"]:
-			if not data[key] is Array or data[key].size()!=2:return false
-			for point in data[key]:
-				if not valid_vector(point):return false
-		if not valid_vector(data.shield_half_extents_m):return false
 		for key in data:
-			if data[key] is float and key!="impact_volume_db" and data[key]<=0:return false
-		for key in ["debug_sample_limit","sweep_substeps","trail_max_samples","particle_count","max_effects_per_update"]:
+			if key!="debug_enabled" and (not (data[key] is float or data[key] is int) or not is_finite(float(data[key]))):return false
+			if key not in ["debug_enabled","impact_volume_db"] and float(data[key])<=0:return false
+		for key in ["debug_sample_limit","trail_max_samples","particle_count","max_effects_per_update"]:
 			if data[key]!=floor(data[key]):return false
-		if data.debug_sample_limit<8 or data.debug_sample_limit>512 or data.sweep_substeps>8:return false
+		if data.debug_sample_limit<8 or data.debug_sample_limit>512:return false
 		if data.trail_max_samples<2 or data.trail_max_samples>64:return false
-		for phase in data.clip_contact_phases.values():
-			if phase<=0 or phase>=1:return false
-		for extent in data.shield_half_extents_m:
-			if extent<=0:return false
 		if not validate_only:
-			game_scene.view.feedback.config=data
+			game_scene.view.feedback.config.merge(data,true)
 			game_scene.view.set_combat_debug(data.debug_enabled)
 	return true
+
+func apply_presentation(data:Dictionary,validate_only:bool)->bool:
+	var art=game_scene.view.art
+	var baseline:Dictionary=game_scene.bindings.parse(FileAccess.get_file_as_string(game_scene.data_root().path_join("templates/presentation.yaml")))
+	if data.schema_version!=baseline.schema_version or data.scene_assets!=baseline.scene_assets:
+		status.text="场景资源映射由构建时导入，需写入后重新构建。"
+		return false
+	var entries:Dictionary=art.entries.duplicate(true)
+	for id:String in data.bindings:
+		var row:Dictionary=data.bindings[id]
+		var source:Dictionary=baseline.bindings[id]
+		if row.asset_id!=source.asset_id or row.get("animations")!=source.get("animations"):
+			status.text="素材或动作片段需要重新导入。可先写入项目，再构建资源。"
+			return false
+		if row.height_m<=0:return false
+		var entry:Dictionary=entries[id]
+		entry.height=row.height_m
+		entry.rotation=row.rotation_rad
+		if row.has("rig"):
+			for key in row.rig:
+				if key in ["grip_offset_m","grip_rotation_rad"]:
+					if not valid_vector(row.rig[key]):return false
+					entry.rig[key]=row.rig[key]
+				elif row.rig[key]!=source.rig[key]:
+					status.text="骨架绑定需要重新导入模型。"
+					return false
+	if not validate_only:
+		var original_entries:Dictionary=art.entries
+		art.entries=entries
+		art.offsets.clear()
+		if not refresh_models():
+			art.entries=original_entries
+			art.offsets.clear()
+			restore_models()
+			return false
+	return true
+
+func refresh_models()->bool:
+	game_scene.refresh(true,0.0,true)
+	if not game_scene.ready_to_play:return false
+	game_scene.hud.setup_preview(game_scene.view.art)
+	return true
+
+func restore_models()->void:
+	game_scene.ready_to_play=true
+	refresh_models()
+	status.text="新模型参数未通过武器挂点校验，已恢复原参数。"
 
 func valid_vector(value:Variant)->bool:
 	if not value is Array or value.size()!=3:return false

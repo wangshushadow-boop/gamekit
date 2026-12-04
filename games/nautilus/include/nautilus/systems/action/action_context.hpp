@@ -20,8 +20,8 @@ struct ActionContext {
     const WeaponSystem& weapon_system_;
     const AbilitySystem& ability_system_;
     const SpatialSystem& spatial_;
-    const ActionPolicies action_policies_;
-    const StatusRules status_rules_;
+    ActionPolicies action_policies_;
+    StatusRules status_rules_;
     const ActionEffects effects_;
     // 角色体力的唯一数值来源仍是 CharacterManager。
     bool spend_stamina(ActorRuntime& actor,double amount);

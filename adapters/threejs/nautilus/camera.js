@@ -30,11 +30,13 @@ export function createOrbitCamera(canvas,camera,config,extent,radius,initialPlay
         orbit.targetDistance=clamp(orbit.targetDistance*Math.exp(clamp(e.deltaY*unit*c.zoom_speed,-4,4)),c.min_distance,orbit.maxDistance);
     },{passive:false});
     let overviewDistance=c.max_distance;
-    function resize(aspect){
+    function resize(aspect,newExtent=extent){
+        extent=newExtent;
+        orbit.pitch=clamp(orbit.pitch,c.min_pitch,c.max_pitch);
         // max_distance 为默认上限；超大配置/窄屏时至少允许完整目录入镜。
         overviewDistance=Math.max(c.min_distance,fitDistance(extent,camera.fov,aspect,c.fit_margin));
         orbit.maxDistance=Math.max(c.max_distance,overviewDistance);
-        orbit.targetDistance=Math.min(orbit.targetDistance,orbit.maxDistance);
+        orbit.targetDistance=clamp(orbit.targetDistance,c.min_distance,orbit.maxDistance);
     }
     function update(player,surfaceRadius,height,stance,dt){
         orbit.distance=dampDistance(orbit.distance,orbit.targetDistance,dt,c.damping);
@@ -55,5 +57,5 @@ export function createOrbitCamera(canvas,camera,config,extent,radius,initialPlay
         return {...lod,distance:orbit.distance,up,forward,target,playerTarget};
     }
     resize(Math.max(.01,canvas.clientWidth/Math.max(1,canvas.clientHeight)));
-    return {update,resize,rotate,home:()=>{orbit.targetDistance=initialDistance;},overview:()=>{orbit.targetDistance=overviewDistance;}};
+    return {update,resize,rotate,home:()=>{orbit.targetDistance=clamp(initialDistance,c.min_distance,orbit.maxDistance);},overview:()=>{orbit.targetDistance=overviewDistance;}};
 }

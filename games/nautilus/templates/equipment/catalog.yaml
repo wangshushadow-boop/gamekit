@@ -1,4 +1,13 @@
 # 装备定义目录。新增装备只增加一行及物品/装备 YAML；不依赖 C++ 固定枚举。
+# schema_version｜目录格式版本｜当前目录加载器按版本 1 校验装备条目。
+# definition_id｜装备定义 ID｜库存、装备及存档共用的标识。每种装备唯一，修改需要同步所有引用。
+# item_file｜物品模板文件｜相对于 templates/inventory 的文件名，提供该物品的堆叠、重量等属性。
+# equipment_file｜穿戴模板文件｜相对于 templates/equipment 的文件名，提供装备槽和属性修正。
+# visual｜外观标识｜选择 gear_visual.yaml 中的表现定义，影响穿戴或手持时显示的模型。
+# icon｜图标标识｜选择物品栏和装备栏使用的图标资源。
+# blade｜刀刃几何标识｜引用战斗几何中 blades 下的条目，用于近战扫掠；无刀刃的装备可填空字符串。
+# starter｜初始发放｜true 时按世界配置的 starter_gear 数量向新玩家发放此装备。
+# starter_equip｜初始穿戴｜true 时为新建角色穿戴该装备；主手由世界配置的 starter_main_hand 指定。
 # definition_id 是持久化语义；item_file/equipment_file 相对于 templates/inventory 与 templates/equipment。
 # visual 对应 gear_visual.yaml 的表现配置 ID；icon 对应图标资源；blade 对应武器扫掠配置中的几何模板。
 # starter 随 starter_gear 发放，starter_equip 表示初始自动穿戴；主手仍由 world.yaml 的 starter_main_hand 决定。

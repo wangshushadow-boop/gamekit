@@ -12,6 +12,8 @@ public:
         :ctx_{config,actors,characters,inventory,weapons,abilities,spatial,policies,status,effects}{}
     ActionSystem(const ActionSystem&)=delete;
     ActionSystem& operator=(const ActionSystem&)=delete;
+    void set_policies(ActionPolicies policies){ctx_.action_policies_=policies;}
+    void set_status_rules(StatusRules rules){ctx_.status_rules_=rules;}
     double dodge_elapsed(const ActorRuntime& actor) const noexcept{return queries_.dodge_elapsed(actor);}
     void cancel_attack(ActorRuntime& actor) noexcept{return abilities_.cancel_attack(actor);}
     bool preparing_attack(const ActorRuntime& actor) const noexcept{return queries_.preparing_attack(actor);}

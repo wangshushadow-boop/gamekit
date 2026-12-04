@@ -29,24 +29,11 @@ func _ready()->void:
 	var geometry:Variant=JSON.parse_string("\n".join(lines))
 	if not geometry is Dictionary:
 		push_error("公共战斗几何配置缺失");config.clear();return
-	config["bodies"]=geometry.bodies
-	config["clip_contact_phases"]=geometry.clip_contact_phases
-	config["sweep_substeps"]=geometry.sweep_substeps
-	for key in geometry.blades:config[key]=[geometry.blades[key].a,geometry.blades[key].b]
-	config["blade_radius_m"]=geometry.blades.sword_blade.radius
-	config["shield_guard_phase"]=geometry.shields.shield.phase
-	config["shield_half_extents_m"]=geometry.shields.shield.half
-	config["charge_proxy_radius_m"]=geometry.charge.radius
-	config["charge_contact_height_m"]=geometry.charge.height
-	config["guard_body_height_m"]=geometry.charge.guard_height
-	config["rabbit_hurt_radius_m"]=geometry.bodies.rabbit.radius
-	config["rabbit_hurt_height_m"]=geometry.bodies.rabbit.height
-	config["beast_hurt_radius_m"]=geometry.bodies.beast.radius
-	config["beast_hurt_height_m"]=geometry.bodies.beast.height
+	apply_geometry(geometry)
 	if not config.has("clip_contact_phases") or not config.clip_contact_phases is Dictionary:
 		push_error("缺少动作接触点配置");config.clear();return
 	for key in config.clip_contact_phases:
-		if float(config.clip_contact_phases[key])<=0 or float(config.clip_contact_phases[key])>=1:
+		if float(config.clip_contact_phases[key])<0 or float(config.clip_contact_phases[key])>1:
 			push_error("非法动画接触点："+key);config.clear();return
 	for key in ["hit_stop_s","block_stop_s","heavy_stop_s","reaction_s","reaction_angle_rad","death_fall_s","camera_shake_s","camera_shake_m","camera_shake_hz","effect_range_m","max_effects_per_update","particle_count","particle_lifetime_s","particle_speed_mps"]:
 		if not config.has(key) or float(config[key])<=0:
@@ -55,6 +42,19 @@ func _ready()->void:
 		push_error("缺少战斗音效音量");config.clear();return
 	impact_sound=make_sound(false)
 	block_sound=make_sound(true)
+
+func apply_geometry(geometry:Dictionary)->void:
+	config["bodies"]=geometry.bodies
+	config["clip_contact_phases"]=geometry.clip_contact_phases
+	config["sweep_substeps"]=geometry.sweep_substeps
+	config["blades"]=geometry.blades
+	config["charge_proxy_radius_m"]=geometry.charge.radius
+	config["charge_contact_height_m"]=geometry.charge.height
+	config["guard_body_height_m"]=geometry.charge.guard_height
+	config["rabbit_hurt_radius_m"]=geometry.bodies.rabbit.radius
+	config["rabbit_hurt_height_m"]=geometry.bodies.rabbit.height
+	config["beast_hurt_radius_m"]=geometry.bodies.beast.radius
+	config["beast_hurt_height_m"]=geometry.bodies.beast.height
 
 func reset()->void:
 	# 星球切换、读档时事件编号可重置；清空旧角色与特效。

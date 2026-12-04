@@ -54,16 +54,17 @@ export async function loadArt(url){
             const anchor=item.rig?requireBone(gltf.scene,item.rig.root_bone).getWorldPosition(new T.Vector3()):center;
             gltf.scene.position.sub(new T.Vector3(anchor.x,bounds.min.y,anchor.z));
             pivot.scale.setScalar(item.height/size.y);pivot.rotation.y=item.rotation;
-            templates.set(item.id,{root,clips,rig:item.rig});
+            templates.set(item.id,{root,clips,rig:item.rig,sizeY:size.y,instances:new Set()});
         }catch(error){failed.push(item.id);console.warn('美术资源加载失败',item.id,item.asset_id,String(error));}
     }));
     draco.dispose();
     function model(id){
-        const template=templates.get(id);return template?clone(template.root):null;
+        const template=templates.get(id);if(!template)return null;
+        const instance=clone(template.root);template.instances.add(new WeakRef(instance));return instance;
     }
     function actor(id){
         const template=templates.get(id);if(!template)return null;
-        const object=clone(template.root),mixer=new T.AnimationMixer(object);
+        const object=model(id),mixer=new T.AnimationMixer(object);
         const clips=template.clips,rig=template.rig,motion=object.children[0];
         const rootBone=rig?requireBone(object,rig.root_bone):null;
         const position=new T.Vector3(),scale=new T.Vector3();
@@ -124,5 +125,33 @@ export async function loadArt(url){
         }
         return {object,play,sample,equipMainHand};
     }
-    return {model,actor,count:templates.size,total:catalog.models.length,failed};
+    function applyPresentation(bindings){
+        for(const [id,row] of Object.entries(bindings)){
+            if(!templates.has(id)||!Number.isFinite(row.height_m)||row.height_m<=0||!Number.isFinite(row.rotation_rad))throw Error('模型或表现尺寸无效 '+id);
+            if(row.rig&&[row.rig.grip_offset_m,row.rig.grip_rotation_rad].some(v=>!Array.isArray(v)||v.length!==3||!v.every(Number.isFinite)))throw Error('握点坐标无效');
+        }
+        for(const [id,row] of Object.entries(bindings)){
+            const t=templates.get(id);
+            function resize(root){
+                const pivot=root.children[0].children[0];
+                pivot.scale.setScalar(row.height_m/t.sizeY);pivot.rotation.y=row.rotation_rad;
+            }
+            resize(t.root);
+            if(row.rig)Object.assign(t.rig,{grip_offset_m:row.rig.grip_offset_m,grip_rotation_rad:row.rig.grip_rotation_rad});
+            for(const ref of t.instances){
+                const instance=ref.deref();
+                if(!instance){t.instances.delete(ref);continue;}
+                resize(instance);
+                if(!row.rig)continue;
+                const tool=instance.getObjectByName('main-hand-tool');
+                if(tool?.parent){
+                    instance.updateMatrixWorld(true);
+                    const scale=instance.getWorldScale(new T.Vector3()).divide(tool.parent.getWorldScale(new T.Vector3()));
+                    tool.scale.copy(scale);tool.position.fromArray(row.rig.grip_offset_m).multiply(scale);
+                    tool.rotation.set(...row.rig.grip_rotation_rad);
+                }
+            }
+        }
+    }
+    return {model,actor,applyPresentation,count:templates.size,total:catalog.models.length,failed};
 }

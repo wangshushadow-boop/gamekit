@@ -1,4 +1,5 @@
 #include <limits>
+#include <algorithm>
 #include "nautilus/universe.hpp"
 #include <yaml-cpp/yaml.h>
 #include <charconv>
@@ -79,6 +80,13 @@ PlayerData decode_player(const Node& n){
     }
     return p;
 }
+Node encode_generation(const PlanetGeneration& g){
+    Node n;n["world"]=g.world;n["terrain"]=g.terrain;n["actors"]=g.actors;return n;
+}
+PlanetGeneration decode_generation(const Node& n){
+    keys(n,{"world","terrain","actors"});
+    return {n["world"].as<std::string>(),n["terrain"].as<std::string>(),n["actors"].as<std::string>()};
+}
 Node encode_progress(const PlanetProgress& p){
     Node n;n["saved_tick"]=p.saved_tick;n["friendship"]=p.friendship;n["merchant_gold"]=p.merchant_gold;
     n["merchant_berries"]=p.merchant_berries;n["merchant_seeds"]=p.merchant_seeds;n["merchant_tool_stock"]=p.merchant_tool_stock;
@@ -114,6 +122,14 @@ std::string Universe::save()const{
     n["initial_planet_id"]=initial_id_;n["initial_seed"]=initial_seed_;n["initial_style"]=initial_style_;n["tick"]=tick_;
     auto player=active_->capture_player();player.home_planet_id=home_id_;n["player"]=encode_player(player);
     auto rows=sequence();
+    // 多颗星球共享同一组生成参数，存档只保存一份。
+    std::vector<PlanetGeneration> generations;
+    auto index=[&](const PlanetGeneration& g){
+        auto it=std::find(generations.begin(),generations.end(),g);
+        if(it!=generations.end())return size_t(it-generations.begin());
+        generations.push_back(g);return generations.size()-1;
+    };
+    auto defaults=sequence();for(const auto& g:generation_defaults_)defaults.push_back(index(g));
     for(const auto& e:planets_){
         Node row;row["planet_id"]=e.data.planet_id;row["owner_id"]=e.data.owner_id;row["status"]=e.data.status;
         // 坐标和初始模板也写入存档用于验证，避免生成规则变动导致静默错位。
@@ -121,7 +137,13 @@ std::string Universe::save()const{
         if(e.data.planet_id==current_id_)row["progress"]=encode_progress(active_->capture_planet(tick_));
         else if(e.progress)row["progress"]=encode_progress(*e.progress);
         else row["progress"]=Node(YAML::NodeType::Null);
+        if(e.generation!=PlanetGeneration{})row["generation"]=index(e.generation);
         rows.push_back(row);
+    }
+    if(generations.size()>1||generations.front()!=PlanetGeneration{}){
+        Node tuning;tuning["defaults"]=defaults;auto profiles=sequence();
+        for(const auto& g:generations)profiles.push_back(encode_generation(g));
+        tuning["profiles"]=profiles;n["generation"]=tuning;
     }
     n["planets"]=rows;YAML::Emitter out;out.SetDoublePrecision(17);out<<n;if(!out.good())throw std::runtime_error("宇宙存档编码失败");return out.c_str();
 }
@@ -129,17 +151,24 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
     // 读档先重建候选宇宙，不修改当前会话；仅接受有限大小的文本与确定性目录。
     require(!text.empty()&&text.size()<=8*1024*1024);
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
-    keys(n,{"schema_version","generator_version","universe_seed","initial_planet_id","initial_seed","initial_style","tick","player","planets"});
+    keys(n,{"schema_version","generator_version","universe_seed","initial_planet_id","initial_seed","initial_style","tick","player","planets"},"generation");
     require(integer(n["schema_version"])==4&&integer(n["generator_version"])==1);
     auto player=decode_player(n["player"]);
     auto next=std::make_unique<Universe>(root,static_cast<uint32_t>(integer(n["initial_seed"],UINT32_MAX)),player.player_id,
         integer(n["initial_planet_id"]),static_cast<uint32_t>(integer(n["initial_style"],NAUTILUS_SNOW)));
     require(integer(n["universe_seed"])==next->config_.seed);
     next->tick_=integer(n["tick"],9007199254740991ULL);next->home_id_=player.home_planet_id;next->current_id_=player.current_planet_id;
+    std::vector<PlanetGeneration> profiles;
+    if(const auto tuning=n["generation"]){
+        keys(tuning,{"defaults","profiles"});const auto list=tuning["profiles"],defaults=tuning["defaults"];
+        require(list.IsSequence()&&list.size()>0&&defaults.IsSequence()&&defaults.size()==4);
+        for(const auto& item:list)profiles.push_back(decode_generation(item));
+        for(size_t i=0;i<4;++i)next->generation_defaults_[i]=profiles[integer(defaults[i],profiles.size()-1)];
+    }
     const auto rows=n["planets"];require(rows.IsSequence()&&rows.size()==next->planets_.size());
     uint32_t owned=0;std::unordered_set<uint64_t> seen;
     for(const auto& row:rows){
-        keys(row,{"planet_id","owner_id","status","x","y","z","style","seed","progress"});
+        keys(row,{"planet_id","owner_id","status","x","y","z","style","seed","progress"},"generation");
         const auto id=integer(row["planet_id"]),owner=integer(row["owner_id"]),status=integer(row["status"],NAUTILUS_PUBLIC);
         auto* e=next->find(id);require(e&&seen.insert(id).second);
         require(row["x"].as<int64_t>()==e->data.x&&row["y"].as<int64_t>()==e->data.y&&row["z"].as<int64_t>()==e->data.z&&
@@ -147,6 +176,7 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
         require((status==NAUTILUS_PUBLIC)==(e->data.status==NAUTILUS_PUBLIC));
         if(status==NAUTILUS_PRIVATE){require(owner==player.player_id&&id==player.home_planet_id);++owned;}else require(owner==0);
         e->data.owner_id=owner;e->data.status=static_cast<uint32_t>(status);
+        if(row["generation"]){require(!profiles.empty()&&!row["progress"].IsNull());e->generation=profiles[integer(row["generation"],profiles.size()-1)];}
         if(!row["progress"].IsNull())e->progress=decode_progress(row["progress"],next->tick_);
     }
     require(owned==(player.home_planet_id?1u:0u));
@@ -155,7 +185,7 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
     for(auto& e:next->planets_)if(e.progress&&e.data.planet_id!=player.current_planet_id){
         PlayerData neutral{};neutral.player_id=player.player_id;neutral.current_planet_id=e.data.planet_id;
         // 不补算后再验证原始数据，避免损坏的恢复时间被截断而漏检。
-        auto verify=std::make_unique<Game>(root,e.data.seed,player.player_id,e.data.planet_id,e.data.style);
+        auto verify=std::make_unique<Game>(root,e.data.seed,player.player_id,e.data.planet_id,e.data.style,e.generation);
         neutral.hp=verify->snapshot().actors[0].max_health;
         neutral.equipped.push_back({"nautilus_tool",NAUTILUS_SLOT_MAIN_HAND,0});
         require(verify->restore_split(neutral,*e.progress));

@@ -12,6 +12,7 @@ public:
         : characters_(characters), inventories_(inventories) {}
     EquipmentManager(const EquipmentManager&) = delete;
     EquipmentManager& operator=(const EquipmentManager&) = delete;
+    EquipmentError replace_template(EquipmentDefinition definition,bool validate_only);
     EquipmentError register_template(EquipmentDefinition definition);
     EquipmentError attach(character::CharacterId character_id, inventory::InventoryId inventory_id);
     EquipmentError detach(character::CharacterId character_id); // 必须先卸下全部装备

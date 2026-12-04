@@ -1,4 +1,5 @@
 # 共享程序化低模装备表现；visual 对应装备目录中的表现 ID，anchor 为挂点语义。
+# role｜装备或部件的表现用途｜弓使用 bow 指定持弓手，bow_string 标记可随蓄力变形的弓弦；tool 标记工具模型。
 # size_m/position_m 为米；手部为挂点局部坐标，其他为人物根坐标。color 为色值，rotation_z_rad 为弧度。
 # visual｜表现配置 ID｜由装备目录引用，与运行时装备编号无关。
 # anchor｜外观跟随的部位｜例如 main_hand 表示主手，off_hand 表示副手。改变挂点会改变装备跟随身体的位置。

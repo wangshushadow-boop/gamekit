@@ -5,6 +5,7 @@ namespace nautilus {
 class EconomySystem {
 public:
     void initialize(const std::filesystem::path& root,const Config& config);
+    void apply_prices(const std::filesystem::path& root,bool validate_only);
     uint64_t player_gold() const;
     nautilus_shop_state shop(const InventorySystem& inventory,bool near_shop) const;
     uint32_t trade(InventorySystem& inventory,uint32_t action);

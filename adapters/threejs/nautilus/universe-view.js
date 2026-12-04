@@ -56,7 +56,7 @@ export function createUniverseView(scene,rows,currentId,radius,config){
         const glow=new T.Sprite(new T.SpriteMaterial({map:texture,color:tint,transparent:true,depthWrite:false,depthTest:true,fog:false,toneMapped:false}));
         glow.position.copy(position);sphere.userData.planetId=glow.userData.planetId=String(p.id);
         sphere.visible=glow.visible=false;
-        group.add(sphere,glow);entries.push({id:p.id,position,sphere,glow,diameter:0,depth:0});
+        group.add(sphere,glow);entries.push({planet:p,id:p.id,position,sphere,glow,diameter:0,depth:0});
     }
     const view=new T.Vector3(),projected=new T.Vector3(),raycaster=new T.Raycaster();
     const pointer=new T.Vector2(),frustum=new T.Frustum(),projection=new T.Matrix4();
@@ -100,5 +100,14 @@ export function createUniverseView(scene,rows,currentId,radius,config){
         }
         return best;
     }
-    return {extent,update,pick,stats:()=>({total:entries.length,visible,points:pointCount,spheres:sphereCount})};
+    function rescale(){
+        extent=radius;
+        for(const e of entries){
+            e.position.fromArray(relativePosition(e.planet,origin,config.universe.world_units_per_universe_unit));
+            e.glow.position.copy(e.position);e.sphere.position.copy(e.position);
+            extent=Math.max(extent,e.position.length()+radius);
+        }
+        return extent;
+    }
+    return {extent,rescale,update,pick,stats:()=>({total:entries.length,visible,points:pointCount,spheres:sphereCount})};
 }

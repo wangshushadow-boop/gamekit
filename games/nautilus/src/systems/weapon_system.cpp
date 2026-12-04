@@ -123,7 +123,7 @@ bool WeaponSystem::same_layout(const WeaponSystem& other)const noexcept{
     for(size_t i=0;i<profiles_.size();++i){
         const auto& a=profiles_[i];const auto& b=other.profiles_[i];
         if(bool(a.attack)!=bool(b.attack)||bool(a.guard)!=bool(b.guard)||a.occupies_off_hand!=b.occupies_off_hand)return false;
-        for(size_t k=0;k<2;++k)if(a.bindings[k].kind!=b.bindings[k].kind||a.bindings[k].priority!=b.bindings[k].priority)return false;
+        for(size_t k=0;k<2;++k)if(a.bindings[k].kind!=b.bindings[k].kind)return false;
         if(a.attack&&(a.attack->moveset_index!=b.attack->moveset_index||a.attack->socket!=b.attack->socket||
             bool(a.attack->projectile)!=bool(b.attack->projectile)))return false;
         if(a.guard&&(a.guard->socket!=b.guard->socket||a.guard->geometry!=b.guard->geometry))return false;

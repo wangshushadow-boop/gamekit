@@ -170,6 +170,9 @@ func notice(message:String)->void:
 	feedback.show()
 
 func setup_preview(art)->void:
+	for viewport in viewports:viewport.queue_free()
+	viewports.clear()
+	figures.clear()
 	# 头像和装备各取独立正交构图，只在装备变化或预览旋转时重绘。
 	for face:bool in [true,false]:
 		var port:=SubViewport.new()
@@ -180,6 +183,7 @@ func setup_preview(art)->void:
 		viewports.append(port)
 		var actor:Node3D=art.instantiate("player")
 		figures.append(actor)
+		Models.set_equipment(actor,equipment_visuals)
 		port.add_child(actor)
 		# 预览采样待机动画，避免显示导入模型默认的 T pose。
 		art.animate(actor,["idle_loop"],true)

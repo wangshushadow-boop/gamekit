@@ -75,6 +75,18 @@ CharacterError CharacterManager::register_template(CharacterDefinition d) {
     definitions_.emplace(std::move(id), std::move(d));
     return E::none;
 }
+CharacterError CharacterManager::replace_template(CharacterDefinition d,bool validate_only){
+    auto it=definitions_.find(d.id);
+    if(it==definitions_.end()||!valid_definition(d))return E::invalid_argument;
+    auto next=states_;
+    for(auto& state:next)if(state.definition==&it->second){
+        if(!calculate(d.attributes,state.modifiers,state.effective_attributes))return E::invalid_argument;
+        state.health=std::min(state.health,state.effective_attributes.max_health);
+        state.stamina=std::min(state.stamina,state.effective_attributes.max_stamina);
+    }
+    if(!validate_only){it->second=std::move(d);states_.swap(next);}
+    return E::none;
+}
 CharacterManager::CharacterState* CharacterManager::find(CharacterId id) {
     auto it = indices_.find(id);
     return it == indices_.end() ? nullptr : &states_[it->second];
@@ -194,6 +206,18 @@ CharacterError CharacterManager::replace_modifiers(CharacterId id, std::string_v
         modifiers.push_back(m);
     }
     return update_modifiers(*s, std::move(modifiers));
+}
+CharacterError CharacterManager::replace_modifiers_batch(std::span<const ModifierUpdate> updates,bool validate_only){
+    // 候选状态仍引用本管理器的稳定定义；多角色装备同时更新或全部回滚。
+    auto original=states_;
+    try{
+        for(const auto& update:updates){
+            auto result=replace_modifiers(update.id,update.source,update.modifiers);
+            if(result!=E::none){states_.swap(original);return result;}
+        }
+    }catch(...){states_.swap(original);throw;}
+    if(validate_only)states_.swap(original);
+    return E::none;
 }
 CharacterError CharacterManager::remove_modifiers(CharacterId id, std::string_view source_id) {
     auto* s = find(id);

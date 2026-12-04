@@ -161,12 +161,13 @@ func plant_desert_cacti(cacti: Array[Node], data: Dictionary, state: Dictionary)
 		var p := Vector3(sin(theta)*cos(phi),cos(theta),sin(theta)*sin(phi))
 		spawn_ground_model(cacti,p,i,rng.randf_range(0.55,1.25))
 
-func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -> void:
+func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,keep_camera:bool=false) -> void:
 	# 雪原由偏冷的天空光补亮阴影；回到其他星球时恢复暖色日照。
 	sky.ambient_light_color = Color("#e8effc") if state.style == 4 else Color("#fff5de")
 	sun.light_color = Color("#fff1e3") if state.style == 4 else Color("#ffe4ab")
-	lock_target=-1
-	lock_marker.hide()
+	if not keep_camera:
+		lock_target=-1
+		lock_marker.hide()
 	feedback.reset()
 	for node in arrow_nodes.values():
 		if is_instance_valid(node):node.queue_free()
@@ -298,13 +299,14 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 		body.position=(row.position-center)*5*maxf(1.0,state.radius/30.0)
 		star_nodes[row.id]=body
 		extent=maxf(extent,body.position.length()+state.radius)
-	previous=state.actors[0].p
-	up_before=previous
-	heading=state.actors[0].f
-	visual_facing=heading
-	wanted=HOME_DISTANCE
-	distance=HOME_DISTANCE
-	yaw=0
+	if not keep_camera:
+		previous=state.actors[0].p
+		up_before=previous
+		heading=state.actors[0].f
+		visual_facing=heading
+		wanted=HOME_DISTANCE
+		distance=HOME_DISTANCE
+		yaw=0
 
 func set_bow_aim(active:bool)->void:
 	if active==bow_aim:return
@@ -481,6 +483,10 @@ func sample_combat_pose(q:Dictionary)->PackedVector3Array:
 		transform.basis=BowVisual.aim_basis(q.action_direction,up,front)
 	if not str(q.blade).is_empty():weapon_sweep.record_pose(q,transform,feedback.config)
 	return PackedVector3Array([transform.origin,transform.basis.x,transform.basis.y,transform.basis.z])
+
+func apply_combat_geometry(geometry:Dictionary)->void:
+	feedback.apply_geometry(geometry)
+	weapon_sweep.clear_debug()
 
 # 根据闪避请求的切向与角色自身朝向选择动画，不根据碰撞后的实际位移选择。
 static func step_dodge_clip(direction:Vector3,forward:Vector3,up:Vector3)->String:
@@ -660,7 +666,7 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			weapon_sweep.debug_contacts.append(Vector3(impact.contact_world))
 			if weapon_sweep.debug_contacts.size()>weapon_sweep.debug_sample_limit:weapon_sweep.debug_contacts.pop_front()
 	if combat_debug.enabled:
-		combat_debug.draw(state,terrain,weapon_sweep,feedback.config,impacts,distance<60)
+		combat_debug.draw(state,terrain,weapon_sweep,feedback.config,actors,distance<60)
 	previous=player.p
 	while bushes.size()<state.bushes.size(): bushes.append(spawn("bush",state.bushes[bushes.size()].p))
 	for i in bushes.size():

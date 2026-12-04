@@ -13,8 +13,7 @@ constexpr double pi=std::numbers::pi;
 constexpr uint32_t W=NAUTILUS_TERRAIN_WIDTH,H=NAUTILUS_TERRAIN_HEIGHT;
 double smooth(double x){x=std::clamp(x,0.,1.);return x*x*(3-2*x);}
 double random01(std::mt19937& rng){return double(rng())/4294967296.;}
-PlanetProfile load_profile(const std::filesystem::path& path){
-    const auto n=YAML::LoadFile(path.string());
+PlanetProfile load_profile(const YAML::Node& n){
     if(!n.IsMap()||n.size()!=5)throw std::runtime_error("星球配置字段");
     std::unordered_set<std::string> keys{"schema_version","mountain_height_m","water_level","river_width","wood_nodes"};
     for(const auto& row:n)if(!keys.erase(row.first.as<std::string>()))throw std::runtime_error("星球配置重复或未知键");
@@ -33,11 +32,11 @@ GridPoint grid(Vec3 p) noexcept{
     return {ix,iy,x-ix,y-iy};
 }
 }
-Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,double radius):style_(style),seed_(seed){
+Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,double radius,const std::string& terrain_yaml):style_(style),seed_(seed){
     if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("planet style");
     samples_.resize(W*H);
     const char* names[]={"forest","ocean","desert","snow"};
-    profile_=load_profile(root/"templates/planet"/(std::string(names[style-NAUTILUS_FOREST])+".yaml"));
+    profile_=load_profile(terrain_yaml.empty()?YAML::LoadFile((root/"templates/planet"/(std::string(names[style-NAUTILUS_FOREST])+".yaml")).string()):YAML::Load(terrain_yaml));
     // 地形使用独立随机流，不受战斗、采集或渲染调用顺序影响。
     std::mt19937 rng(seed^0x8f1bbcdcU);
     const double a=random01(rng)*2*pi,b=random01(rng)*2*pi,c=random01(rng)*2*pi;

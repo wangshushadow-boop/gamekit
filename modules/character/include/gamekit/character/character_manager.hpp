@@ -10,6 +10,7 @@ namespace gamekit::character {
 // 玩家和 NPC 使用同一管理器；调用者负责串行调用。
 class CharacterManager {
 public:
+    CharacterError replace_template(CharacterDefinition definition,bool validate_only);
     CharacterError register_template(CharacterDefinition definition);
     Result<CharacterId> create(std::string_view definition_id,
                                std::string_view faction = {}, Transform transform = {});
@@ -24,6 +25,8 @@ public:
     // 一次替换同一来源的全部修正；只重新计算和夹紧一次。
     CharacterError replace_modifiers(CharacterId id, std::string_view source_id,
                                      std::span<const Modifier> modifiers);
+    struct ModifierUpdate {CharacterId id;std::string source;std::vector<Modifier> modifiers;};
+    CharacterError replace_modifiers_batch(std::span<const ModifierUpdate> updates,bool validate_only);
     CharacterError remove_modifiers(CharacterId id, std::string_view source_id);
     Result<HealthChange> apply_health_delta(CharacterId id, float delta);
     Result<float> apply_stamina_delta(CharacterId id, float delta);

@@ -51,6 +51,16 @@ class NautilusBridge : public RefCounted {
             Dictionary row;row["definition"]=String::utf8(info.definition_id);row["name"]=String::utf8(info.name);
             row["visual"]=String::utf8(info.visual);row["icon"]=String::utf8(info.icon);row["blade"]=String::utf8(info.blade);
             row["projectile"]=bool(info.projectile);row["guard"]=bool(info.guard);row["attack"]=bool(info.attack);row["attack_socket"]=info.attack_socket;row["occupies_off_hand"]=bool(info.occupies_off_hand);row["gather"]=bool(info.gather);row["heavy"]=bool(info.heavy);row["slot"]=info.slot;
+            nautilus_weapon_geometry shape{};
+            if(nautilus_get_weapon_geometry(ctx,i,&shape)==NAUTILUS_OK){
+                if(info.attack&&!info.projectile){
+                    row["blade_a"]=vec(shape.blade_a);row["blade_b"]=vec(shape.blade_b);row["blade_radius"]=shape.blade_radius_m;
+                }
+                if(info.guard){
+                    row["guard_center"]=vec(shape.guard_center);row["guard_half"]=vec(shape.guard_half);row["guard_socket"]=shape.guard_socket;
+                }
+                if(info.projectile)row["projectile_origin"]=vec(shape.projectile_origin);
+            }
             gear_cache[i]=row;gear_by_definition[row["definition"]]=row;
         }
         gear_loaded=true;
@@ -74,6 +84,8 @@ protected:
     Dictionary inspect_yaml(const String& source) const{return tuning_yaml::inspect(source);}
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("inspect_yaml","source"),&NautilusBridge::inspect_yaml);
+        ClassDB::bind_method(D_METHOD("tuning_error"),&NautilusBridge::tuning_error);
+        ClassDB::bind_method(D_METHOD("apply_rules","root","path","validate_only"),&NautilusBridge::apply_rules,DEFVAL(false));
         ClassDB::bind_method(D_METHOD("apply_tuning","domain","yaml","validate_only"),&NautilusBridge::apply_tuning,DEFVAL(false));
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
@@ -108,7 +120,17 @@ protected:
     }
 public:
     ~NautilusBridge() override { nautilus_destroy(ctx); }
-    int apply_tuning(uint32_t domain,const String& yaml,bool validate_only){return nautilus_apply_tuning(ctx,domain,yaml.utf8().get_data(),validate_only);}
+    String tuning_error()const{return String::utf8(nautilus_tuning_error(ctx));}
+    int apply_rules(const String& root,const String& path,bool validate_only){auto result=nautilus_apply_rules(ctx,root.utf8().get_data(),path.utf8().get_data(),validate_only);
+        if(!validate_only&&result==NAUTILUS_OK&&(path.begins_with("templates/inventory/")||path.begins_with("templates/equipment/")||path.begins_with("templates/combat/"))){gear_loaded=false;load_gears();}
+        return result;}
+    int apply_tuning(uint32_t domain,const String& yaml,bool validate_only){
+        const auto result=nautilus_apply_tuning(ctx,domain,yaml.utf8().get_data(),validate_only);
+        if(result==NAUTILUS_OK&&!validate_only&&(domain==NAUTILUS_TUNING_GEOMETRY||domain==NAUTILUS_TUNING_WEAPONS)){
+            gear_loaded=false;load_gears();
+        }
+        return result;
+    }
     int start(const String& root, int64_t seed, int style, int64_t planet_id, bool starter_kit) {
         gear_loaded=false;
         if(ctx || seed<0 || seed>UINT32_MAX || planet_id<1) return NAUTILUS_INVALID_ARGUMENT;
@@ -274,7 +296,14 @@ public:
             }
             actor["world_origin"]=vec(x.world_origin);
             quick["phase"]=x.switch_phase;quick["held_info"]=gear(x.gears[0]);
-            for(uint32_t slot=0;slot<NAUTILUS_SLOT_COUNT;++slot)if(x.gears[slot]&&!(slot==NAUTILUS_SLOT_OFF_HAND&&bool(gear(x.gears[0]).get("occupies_off_hand",false))))equipped_visuals.append(gear(x.gears[slot]).get("visual",String()));
+            Array held_weapons;
+            for(uint32_t slot=0;slot<NAUTILUS_SLOT_COUNT;++slot){
+                if(!x.gears[slot]||(slot==NAUTILUS_SLOT_OFF_HAND&&bool(gear(x.gears[0]).get("occupies_off_hand",false))))continue;
+                const Dictionary item=gear(x.gears[slot]);
+                equipped_visuals.append(item.get("visual",String()));
+                if(!compact&&slot<=NAUTILUS_SLOT_OFF_HAND)held_weapons.append(item);
+            }
+            if(!compact)actor["held_weapons"]=held_weapons;
             actor["attack"]=attack;actor["quickbar"]=quick;actor["equipment_visuals"]=equipped_visuals;combat_actors[int64_t(x.id)]=actor;
         }
         d["combat_actors"]=combat_actors;

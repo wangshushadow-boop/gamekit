@@ -123,7 +123,7 @@ func run() -> void:
 	send_key(KEY_F8,true)
 	send_key(KEY_F8,false)
 	var tuning=scene.tuning
-	if not check(tuning.visible and not scene.allows_world_input(),"F8 打开"):return
+	if not check(tuning.visible and tuning.force_native and scene.allows_world_input(),"F8 配置窗口与游戏可同时使用"):return
 	var total_files:int=tuning.files.item_count
 	var idx:int=-1
 	for i in tuning.files.item_count:
@@ -150,12 +150,12 @@ func run() -> void:
 	field_click.button_index=MOUSE_BUTTON_RIGHT
 	field_click.position=tuning.fields.get_child(0).get_child(0).get_global_rect().get_center()
 	field_click.pressed=true
-	root.push_input(field_click,true)
+	tuning.push_input(field_click,true)
 	field_click.pressed=false
-	root.push_input(field_click,true)
+	tuning.push_input(field_click,true)
 	await process_frame
 	await process_frame
-	var focused:=root.gui_get_focus_owner()
+	var focused:Control=tuning.gui_get_focus_owner()
 	if not check(tuning.search.text.is_empty() and tuning.files.item_count==total_files and tuning.current==tuning.WORLD and tuning.page>0 and tuning.fields.get_child_count()>1,"右键展开原文件并跳转到字段所在页"):return
 	if not check(focused is LineEdit and focused.get_parent().get_child(0).text=="starter_main_hand" and tuning.scroll.get_global_rect().has_point(focused.get_global_rect().get_center()),"跳转字段已定位且可见"):return
 	set_search(tuning.search,"无匹配")
