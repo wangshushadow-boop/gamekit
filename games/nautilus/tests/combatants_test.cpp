@@ -48,7 +48,9 @@ int main(int argc,char** argv){
         std::ifstream source(root/"templates/combat/weapons.yaml");
         std::string yaml{std::istreambuf_iterator<char>(source),{}};
         const auto at=yaml.find("  - item_id: nautilus_shield");CHECK(at!=std::string::npos);
-        yaml.replace(at,yaml.size()-at,
+        // 仅替换盾牌这一项，保留排在它后面的工具和武器定义。
+        const auto next=yaml.find("\n  - ",at+1);
+        yaml.replace(at,next==std::string::npos?next:next+1-at,
             "  - {item_id: nautilus_shield, occupies_off_hand: false, switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: shield, range_m: 5, projectile: null}}, bindings: {primary: {ability: none, priority: 0}, secondary: {ability: attack, priority: 30}}}\n");
         {std::ofstream file(fixture/"templates/combat/weapons.yaml");file<<yaml;}
         {std::ofstream file(fixture/"templates/combat/actors.yaml");file<<"schema_version: 1\nactors:\n  - {x_m: -3.4, z_m: 0, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: []}\n";}
