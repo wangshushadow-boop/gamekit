@@ -13,6 +13,7 @@ set(NAUTILUS_SOURCES
     src/systems/gear_catalog.cpp
     src/systems/economy_system.cpp
     src/systems/player_assets.cpp
+    src/systems/actor_lifecycle_system.cpp
     src/systems/movement_system.cpp
     src/systems/ability_system.cpp
     src/systems/weapon_system.cpp

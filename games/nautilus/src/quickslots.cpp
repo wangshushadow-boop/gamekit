@@ -1,8 +1,8 @@
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/systems/player_assets_system.hpp"
 #include <algorithm>
 
 namespace nautilus {
-nautilus_instance_quickbar Game::instance_quickbar() const{
+nautilus_instance_quickbar PlayerAssetsSystem::instance_quickbar() const{
     nautilus_instance_quickbar state{};
     std::copy(quickslots_.begin(),quickslots_.end(),state.slots);
     state.held=inventory_system_.worn_item(NAUTILUS_SLOT_MAIN_HAND);
@@ -10,7 +10,7 @@ nautilus_instance_quickbar Game::instance_quickbar() const{
     state.phase=switching()?player_actor().state.equipment().timeline.progress():-1.;
     return state;
 }
-nautilus_quickbar Game::quickbar() const{
+nautilus_quickbar PlayerAssetsSystem::quickbar() const{
     // 旧只读投影仅用于已有诊断；真实快捷栏绑定的是实例。
     const auto instances=instance_quickbar();
     nautilus_quickbar state{};
@@ -26,13 +26,13 @@ nautilus_quickbar Game::quickbar() const{
     state.pending=gear_of(instances.pending);
     state.phase=instances.phase;return state;
 }
-nautilus_error Game::bind_quickslot(uint32_t slot,uint32_t gear){
+nautilus_error PlayerAssetsSystem::bind_quickslot(uint32_t slot,uint32_t gear){
     if(slot>=quickslots_.size()||gear>inventory_system_.gear_count())return NAUTILUS_INVALID_ARGUMENT;
     const auto item=inventory_system_.first_owned_gear(gear);
     if(gear&&!item)return NAUTILUS_DENIED;
     return bind_quickslot_item(slot,item);
 }
-nautilus_error Game::bind_quickslot_item(uint32_t slot,uint64_t item){
+nautilus_error PlayerAssetsSystem::bind_quickslot_item(uint32_t slot,uint64_t item){
     if(slot>=quickslots_.size())return NAUTILUS_INVALID_ARGUMENT;
     if(item){
         const auto gear=inventory_system_.player_item_gear(item);
@@ -45,15 +45,15 @@ nautilus_error Game::bind_quickslot_item(uint32_t slot,uint64_t item){
     return NAUTILUS_OK;
 }
 
-nautilus_error Game::swap_quickslots(uint32_t first,uint32_t second){
+nautilus_error PlayerAssetsSystem::swap_quickslots(uint32_t first,uint32_t second){
     if(first>=quickslots_.size()||second>=quickslots_.size())return NAUTILUS_INVALID_ARGUMENT;
     std::swap(quickslots_[first],quickslots_[second]);
     return NAUTILUS_OK;
 }
 
-void Game::select_quickslot(uint32_t index){
+void PlayerAssetsSystem::select_quickslot(uint32_t index){
+    if(index>=quickslots_.size())return;
     const auto item=quickslots_[index];if(!item)return;
     if(!action_system_.request_switch(player_actor(),item)&&!inventory_system_.player_item_gear(item))quickslots_[index]=0;
 }
-void Game::update_weapon_switch(double dt){action_system_.update_switch(player_actor(),dt);}
 }

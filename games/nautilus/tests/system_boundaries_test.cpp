@@ -4,6 +4,7 @@
 #include "nautilus/systems/action_system.hpp"
 #include "nautilus/systems/combat_executor.hpp"
 #include "nautilus/systems/npc_system.hpp"
+#include "nautilus/systems/actor_lifecycle_system.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <cmath>
@@ -81,6 +82,24 @@ int main(int argc,char** argv){
     CHECK(actions.melee_target_index()==1);
     actions.cancel_attack();
     CHECK(actions.attack_remaining()==0);
+    // 新领域系统同样不依赖 Game；快捷栏绑定的是现有装备实例。
+    EconomySystem economy;
+    PlayerAssetsSystem assets(config,combat_actors,characters,inventory,economy,actions,weapons,abilities);
+    const auto held=inventory.worn_item(0);
+    CHECK(held&&assets.bind_quickslot_item(0,held)==NAUTILUS_OK);
+    CHECK(assets.swap_quickslots(0,1)==NAUTILUS_OK);
+    CHECK(assets.instance_quickbar().slots[1]==held&&assets.instance_quickbar().slots[0]==0);
+    WorldSystem world(config,scheduler,combat_spatial,planet,combat_actors,assets);
+    world.initialize();world.rebuild_spatial();world.refresh_obstacles();
+    CHECK(world.resources().size()==NAUTILUS_GENERATED_RESOURCES&&!world.bushes().empty());
+    PlanetProgress progress;world.capture(progress);
+    CHECK(world.validate_progress(progress));
+    progress.resource_ready[0]=config.resource_regrow_s;
+    CHECK(world.restore_progress(progress,0));
+    CHECK(world.resources()[0].ready==config.resource_regrow_s);
+    world.advance_cooldowns(.02,1);
+    CHECK(std::abs(world.resources()[0].ready-std::max(0.,config.resource_regrow_s-.02))<1e-9);
+    progress.bushes.clear();CHECK(!world.validate_progress(progress));
     NpcSystem npc;npc.load_rules(root);
     NpcEffects npc_effects{&actions,[](void*,ActorRuntime&,double){return false;},[](void*,size_t){},[](void*,uint32_t){},nullptr,
         [](void* u,const ActorCommand& command){return static_cast<ActionSystem*>(u)->request_attack(command);}};

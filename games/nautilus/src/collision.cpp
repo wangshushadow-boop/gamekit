@@ -1,11 +1,11 @@
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/systems/world_system.hpp"
 #include "gamekit/spatial/navigation.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
 namespace nautilus {
-void Game::init_scenery(){
+void WorldSystem::init_scenery(){
     const auto& c=config_;
     auto add=[&](Vec3 p,uint32_t kind,double radius){scenery_.push_back({p,radius,kind,0});};
     add(home_,NAUTILUS_SCENERY_HOUSE,c.house_radius_m);

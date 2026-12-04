@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/systems/player_assets_system.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -14,7 +14,7 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 namespace inv=gamekit::inventory;
 namespace eq=gamekit::equipment;
 // 玩家资产规则：初始发放、动作门禁、快捷栏与事件协调。
-void Game::grant_starter_items(){
+void PlayerAssetsSystem::grant_starter_items(){
     // 物资走现有背包接口，容量和重量约束仍然生效；失败时新宇宙构造失败。
     for(const auto& [name,count]:{std::pair{"nautilus_berry",config_.starter_berries},
         std::pair{"nautilus_seed",config_.starter_seeds},std::pair{"nautilus_wood",config_.starter_wood},
@@ -43,19 +43,19 @@ void Game::grant_starter_items(){
 }
 
 // 仅负责动作门禁、跨系统通知与快捷栏失效，不直接访问物品容器。
-uint32_t Game::player_item_count(std::string_view definition) const{return inventory_system_.player_item_count(definition);}
-inv::InventoryError Game::add_player(std::string_view item,uint32_t quantity){return inventory_system_.add_player(item,quantity);}
-uint32_t Game::berries() const{return player_item_count("nautilus_berry");}
-bool Game::add_berry(uint32_t quantity){return add_player("nautilus_berry",quantity)==inv::InventoryError::none;}
-bool Game::take_item(std::string_view definition){
+uint32_t PlayerAssetsSystem::player_item_count(std::string_view definition) const{return inventory_system_.player_item_count(definition);}
+inv::InventoryError PlayerAssetsSystem::add_player(std::string_view item,uint32_t quantity){return inventory_system_.add_player(item,quantity);}
+uint32_t PlayerAssetsSystem::berries() const{return player_item_count("nautilus_berry");}
+bool PlayerAssetsSystem::add_berry(uint32_t quantity){return add_player("nautilus_berry",quantity)==inv::InventoryError::none;}
+bool PlayerAssetsSystem::take_item(std::string_view definition){
     if(!inventory_system_.take_item(definition))return false;
     // 消费可能删除一个具体实例；只清理不再拥有的实例，不影响同定义其他武器。
     for(auto& item:quickslots_)if(item&&!inventory_system_.player_item_gear(item))item=0;
     if(player_actor().pending_item&&!inventory_system_.player_item_gear(player_actor().pending_item))player_actor().pending_item=0;
     return true;
 }
-bool Game::take_berry(){return take_item("nautilus_berry");}
-bool Game::gear_info(uint32_t gear,nautilus_gear_info& out) const{
+bool PlayerAssetsSystem::take_berry(){return take_item("nautilus_berry");}
+bool PlayerAssetsSystem::gear_info(uint32_t gear,nautilus_gear_info& out) const{
     if(!gear||gear>inventory_system_.gear_count())return false;
     const auto& row=inventory_system_.catalog().at(gear-1);
     out={};
@@ -69,27 +69,27 @@ bool Game::gear_info(uint32_t gear,nautilus_gear_info& out) const{
     copy(out.visual,row.visual);copy(out.icon,row.icon);copy(out.blade,row.blade);
     return true;
 }
-uint32_t Game::equipment_mask() const noexcept{return inventory_system_.equipment_mask();}
-nautilus_shop_state Game::shop() const{
-    return economy_system_.shop(inventory_system_,distance(actors_[0].pose.p,home_)<=config_.shop_reach);
+uint32_t PlayerAssetsSystem::equipment_mask() const noexcept{return inventory_system_.equipment_mask();}
+nautilus_shop_state PlayerAssetsSystem::shop(bool near_shop) const{
+    return economy_system_.shop(inventory_system_,near_shop);
 }
-void Game::trade(uint32_t action){
-    if(distance(actors_[0].pose.p,home_)>config_.shop_reach){say(NAUTILUS_SHOP_FAR);return;}
+void PlayerAssetsSystem::trade(uint32_t action,bool near_shop){
+    if(!near_shop){say(NAUTILUS_SHOP_FAR);return;}
     say(economy_system_.trade(inventory_system_,action));
 }
-nautilus_error Game::equip_item(uint64_t item_id,int32_t target_slot){
+nautilus_error PlayerAssetsSystem::equip_item(uint64_t item_id,int32_t target_slot){
     if(action_system_.attack_remaining()>0||action_system_.dodge_elapsed()>=0||switching())return NAUTILUS_DENIED;
     const auto result=equip_bag_item(item_id,target_slot);
     if(result==NAUTILUS_OK)player_actor().pending_item=0;
     return result;
 }
 
-nautilus_error Game::equip_bag_item(uint64_t item_id,int32_t target_slot){
+nautilus_error PlayerAssetsSystem::equip_bag_item(uint64_t item_id,int32_t target_slot){
     const auto result=inventory_system_.equip_bag_item(actors_[0].id,item_id,target_slot);
     if(result==NAUTILUS_OK)say(NAUTILUS_TOOL_EQUIPPED);
     return result;
 }
-nautilus_error Game::unequip_slot(uint32_t slot,int32_t bag,uint32_t cell){
+nautilus_error PlayerAssetsSystem::unequip_slot(uint32_t slot,int32_t bag,uint32_t cell){
     if(!inventory_system_.valid_unequip_arguments(slot,bag,cell))return NAUTILUS_INVALID_ARGUMENT;
     if(!inventory_system_.worn(slot)||action_system_.attack_remaining()>0||switching()||action_system_.dodge_elapsed()>=0)return NAUTILUS_DENIED;
     bool swapped=false;
@@ -100,15 +100,15 @@ nautilus_error Game::unequip_slot(uint32_t slot,int32_t bag,uint32_t cell){
     }
     return result;
 }
-nautilus_error Game::move_item(uint64_t id,uint32_t bag,uint32_t cell){return inventory_system_.move_item(id,bag,cell);}
-nautilus_error Game::rename_bag(uint32_t bag,std::string_view name){return inventory_system_.rename_bag(bag,name);}
-bool Game::equip_definition(uint32_t gear){
+nautilus_error PlayerAssetsSystem::move_item(uint64_t id,uint32_t bag,uint32_t cell){return inventory_system_.move_item(id,bag,cell);}
+nautilus_error PlayerAssetsSystem::rename_bag(uint32_t bag,std::string_view name){return inventory_system_.rename_bag(bag,name);}
+bool PlayerAssetsSystem::equip_definition(uint32_t gear){
     bool changed=false;
     const bool result=inventory_system_.equip_definition(actors_[0].id,gear,changed);
     if(changed)say(NAUTILUS_TOOL_EQUIPPED);
     return result;
 }
-void Game::equip_tool(bool steel){
+void PlayerAssetsSystem::equip_tool(bool steel){
     // 快捷装备命令与背包装备接口一致：攻击中禁止换武器，避免动画与伤害不匹配。
     if(action_system_.attack_remaining()>0||switching()||action_system_.dodge_elapsed()>=0){say(NAUTILUS_TRADE_REJECTED);return;}
     player_actor().pending_item=0;
@@ -116,7 +116,7 @@ void Game::equip_tool(bool steel){
     else say(NAUTILUS_TOOL_EQUIPPED);
 }
 
-bool Game::restore_bags(const PlayerData& player){
+bool PlayerAssetsSystem::restore_bags(const PlayerData& player){
     uint32_t equipped_count=0;
     std::unordered_map<uint64_t,uint64_t> ids;
     if(!inventory_system_.restore_bags(actors_[0].id,player,equipped_count,&ids))return false;

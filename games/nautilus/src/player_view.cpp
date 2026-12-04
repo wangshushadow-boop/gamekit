@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/systems/player_assets_system.hpp"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -10,12 +10,12 @@ template<class T> auto checked(T result){
     return std::move(result.value);
 }
 }
-nautilus_player_attributes Game::player_attributes() const{
+nautilus_player_attributes PlayerAssetsSystem::player_attributes() const{
     const auto s=checked(characters_.get_snapshot(actors_[0].id));
     const auto& a=s.effective_attributes;
     return {s.health,a.max_health,s.stamina,a.max_stamina,a.attack,a.defense,a.movement_speed_mps,0};
 }
-const PlayerInventoryView& Game::player_inventory_view() const{
+const PlayerInventoryView& PlayerAssetsSystem::player_inventory_view() const{
     const auto revision=inventory_revision(),gold=economy_system_.player_gold(),actor=actors_[0].id;
     if(inventory_cache_revision_!=revision||inventory_cache_gold_!=gold||inventory_cache_actor_!=actor){
         inventory_view_cache_=inventory_system_.view(actor,gold);
@@ -23,5 +23,5 @@ const PlayerInventoryView& Game::player_inventory_view() const{
     }
     return inventory_view_cache_;
 }
-PlayerInventoryView Game::player_inventory() const{return player_inventory_view();}
+PlayerInventoryView PlayerAssetsSystem::player_inventory() const{return player_inventory_view();}
 }
