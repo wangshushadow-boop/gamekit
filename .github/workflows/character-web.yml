@@ -64,6 +64,11 @@ jobs:
           cmake --build --preset release --target nautilus_performance_benchmark -j2
           ./build/release/games/nautilus/nautilus_performance_benchmark ./build/release/games/nautilus/data --stress | tee /tmp/nautilus-stress.csv
         shell: bash
+      - name: Nautilus weapon ability armed NPC benchmark
+        run: |
+          set -o pipefail
+          cmake --build --preset release --target nautilus_performance_benchmark -j2
+          ./build/release/games/nautilus/nautilus_performance_benchmark ./build/release/games/nautilus/data --combatants | tee /tmp/nautilus-armed-combat.csv
       - name: Inventory benchmark
         run: |
           cmake --preset release

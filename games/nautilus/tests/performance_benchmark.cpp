@@ -9,6 +9,8 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <array>
+#include <unordered_set>
 using namespace nautilus;
 namespace fs=std::filesystem;
 static std::string read(const fs::path& p){
@@ -25,8 +27,64 @@ static void write(const fs::path& path,const std::string& value){std::ofstream o
 static double percentile(const std::vector<double>& samples,double q){
     return samples[std::min(samples.size()-1,size_t(std::ceil(samples.size()*q))-1)];
 }
+// 武装角色压力场景：原生参考碰撞，无引擎渲染；与原野生动物基准分开报告。
+static void benchmark_combatants(const fs::path& root){
+    const auto fixture=root/"weapon_p6_battle_fixture";
+    fs::remove_all(fixture);fs::create_directories(fixture);
+    fs::copy(root/"templates",fixture/"templates",fs::copy_options::recursive);
+    fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
+    auto world=read(root/"world.yaml");
+    field(world,"wild_rabbits","0");field(world,"wild_beasts","0");
+    write(fixture/"world.yaml",world);
+    std::cout<<"armed_npc,mean_ms,p95_ms,p99_ms,active_peak,npc_impacts,blocked_impacts,action_ms,movement_ms,combat_ms,npc_ms,world_ms,spatial_ms\n";
+    for(int count:{10,50,100}){
+        std::string scenario="schema_version: 1\nactors:\n";
+        // 两阵营交错出生；混合近战、防御、投射与备用装备，不用测试专属战斗逻辑。
+        for(int i=0;i<count;++i){
+            const double x=-9.+(i%10)*1.8,z=8.+(i/10)*1.8;
+            const std::string faction=i%2?"raiders":"settlers";
+            const std::string gear=i%3==0?"nautilus_axe":i%3==1?"nautilus_sword, nautilus_shield":"nautilus_bow";
+            scenario+="  - {x_m: "+std::to_string(x)+", z_m: "+std::to_string(z)+", faction: "+faction+
+                ", gear: ["+gear+"], spares: ["+(i%3==2?"nautilus_sword":"nautilus_bow")+"]}\n";
+        }
+        write(fixture/"templates/combat/actors.yaml",scenario);
+        Game game(fixture,42);
+        if(game.combat_actor_count()!=uint32_t(count+1))throw std::runtime_error("armed actor count");
+        // 隔离地图遮挡的差异，仅用于可重复压力场景；仍使用实际位移和角色能力/伤害执行。
+        game.set_spatial_query({[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;},nullptr});
+        game.set_profiling(true);
+        std::vector<double> samples;std::vector<nautilus_actor_combat_frame> rows(count+1);
+        std::array<nautilus_impact,256> impacts{};uint64_t hits=0,blocks=0,peak=0;
+        double phase[6]{};
+        for(int i=0;i<250;++i){
+            const auto begin=std::chrono::steady_clock::now();
+            if(game.update(20)!=1)throw std::runtime_error("combat fixed step");
+            const auto ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count();
+            game.read_combat_actors(rows);
+            std::unordered_set<uint64_t> npc_ids;uint64_t active=0;
+            for(size_t k=1;k<rows.size();++k){
+                npc_ids.insert(rows[k].id);if(rows[k].stage>0||rows[k].stance==NAUTILUS_GUARD)++active;
+            }
+            const auto n=game.read_impacts(impacts);
+            // 首 50 步预热；只在后 200 步统计性能和事件。
+            if(i<50)continue;
+            samples.push_back(ms);peak=std::max(peak,active);
+            for(uint32_t k=0;k<n;++k)if(npc_ids.contains(impacts[k].attacker_id)&&npc_ids.contains(impacts[k].target_id)){
+                ++hits;if(impacts[k].flags&NAUTILUS_IMPACT_BLOCKED)++blocks;
+            }
+            const auto profile=game.performance();for(int k=0;k<6;++k)phase[k]+=profile.phase_ms[k];
+        }
+        std::sort(samples.begin(),samples.end());
+        std::cout<<count<<','<<std::accumulate(samples.begin(),samples.end(),0.)/samples.size()<<','<<percentile(samples,.95)<<','<<percentile(samples,.99)<<','<<peak<<','<<hits<<','<<blocks;
+        for(double ms:phase)std::cout<<','<<ms/samples.size();
+        std::cout<<std::endl;
+        if(!peak||!hits)throw std::runtime_error("armed battle benchmark produced no combat impacts");
+    }
+    fs::remove_all(fixture);
+}
 int main(int argc,char** argv){
     if(argc!=2&&argc!=3)return 2;
+    if(argc==3&&std::string_view(argv[2])=="--combatants"){benchmark_combatants(fs::path(argv[1]));return 0;}
     const bool stress=argc==3&&std::string_view(argv[2])=="--stress";
     if(argc==3&&!stress)return 2;
     const fs::path root(argv[1]),fixture=root/"p5_benchmark_fixture";
