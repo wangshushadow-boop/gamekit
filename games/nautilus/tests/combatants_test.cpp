@@ -43,6 +43,7 @@ int main(int argc,char** argv){
     candidates.stamina=100;candidates.attacks[2].admissible=false;
     CHECK(npc.choose_attack(candidates,15,false)->option.gear==1);
     // 真实 Game 调度：两通道同时为攻击，距离使副手得分更高。
+    // 放在玩家左侧，避开默认位于 (1,-3) 的兔子，保证最近敌人的距离不落入主手射程。
     {
         std::ifstream source(root/"templates/combat/weapons.yaml");
         std::string yaml{std::istreambuf_iterator<char>(source),{}};
@@ -50,7 +51,7 @@ int main(int argc,char** argv){
         yaml.replace(at,yaml.size()-at,
             "  - {item_id: nautilus_shield, occupies_off_hand: false, switch_animation: sword_equip, capabilities: {attack: {moveset: sword, socket: shield, range_m: 5, projectile: null}}, bindings: {primary: {ability: none, priority: 0}, secondary: {ability: attack, priority: 30}}}\n");
         {std::ofstream file(fixture/"templates/combat/weapons.yaml");file<<yaml;}
-        {std::ofstream file(fixture/"templates/combat/actors.yaml");file<<"schema_version: 1\nactors:\n  - {x_m: 0, z_m: -3.4, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: []}\n";}
+        {std::ofstream file(fixture/"templates/combat/actors.yaml");file<<"schema_version: 1\nactors:\n  - {x_m: -3.4, z_m: 0, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: []}\n";}
         Game dual(fixture,42);
         const auto unobstructed=[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;};
         dual.set_spatial_query({unobstructed,nullptr});
