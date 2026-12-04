@@ -56,7 +56,7 @@ jobs:
           cp adapters/godot/nautilus/project/ui/homestead.gd "$project/ui/"
           cp build/godot/adapters/godot/nautilus/libnautilus_godot.so build/godot/games/nautilus/libnautilus_api.so "$project/bin/"
           cp -R build/godot/games/nautilus/data "$project/data"
-          "$godot" --headless --path "$project" --editor --import
+          set -o pipefail
           "$godot" --headless --path "$project" --script res://homestead_smoke.gd --quit-after 600 2>&1 | tee "$RUNNER_TEMP/nautilus-homestead.log"
           grep -F 'Nautilus Godot homestead smoke OK' "$RUNNER_TEMP/nautilus-homestead.log"
           if grep -E 'SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/nautilus-homestead.log"; then exit 1; fi

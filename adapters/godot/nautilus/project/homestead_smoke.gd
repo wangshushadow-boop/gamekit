@@ -30,6 +30,10 @@ func press(text:String)->bool:
 	return false
 
 func run()->void:
+	# 纯脚本测试直接加载运行库，预览和仓库交互都使用真实扩展。
+	if not ClassDB.class_exists(&"NautilusBridge"):
+		var result:=GDExtensionManager.load_extension("res://nautilus.gdextension")
+		if not check(result==GDExtensionManager.LOAD_STATUS_OK,"载入家园运行库"):return
 	game=ClassDB.instantiate(&"NautilusBridge")
 	if not check(game!=null,"加载已编译的 NautilusBridge"):return
 	if not check(game.start(ProjectSettings.globalize_path("res://data"),42,1,22,true)==0,"创建个人星球与初始物品"):return
