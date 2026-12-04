@@ -59,12 +59,9 @@ SocketFrame CombatExecutor::sample_socket(const ActorRuntime& a,uint32_t gear,ui
     return f;
 }
 bool CombatExecutor::guard_available(const ActorRuntime& a,Vec3 incoming)const{
-    if(!a.combat||a.stance_!=NAUTILUS_GUARD||!action_system_.guard_gear(a))return false;
-    const auto& c=*a.combat;
+    if(!action_system_.guard_active(a))return false;
     const auto& ability=*weapon_system_.profile(action_system_.guard_gear(a)).guard;
-    // 换装或释放防御后旧姿态不得继续提供碰撞保护。
-    if(!c.guard_held_||c.guard_item_!=action_system_.guard_item(a)||!action_system_.guard_requested(a))return false;
-    const bool perfect=c.guard_held_&&!c.perfect_guard_used_&&c.guard_age_<=config_.perfect_guard_s+1e-9;
+    const bool perfect=action_system_.perfect_guard(a);
     const auto stats=characters_.get_snapshot(a.id);
     if(!stats||!stats.value.alive||stats.value.stamina<(perfect?ability.perfect_stamina:ability.stamina))return false;
     const auto tangent=sub(incoming,scale(a.pose.p,dot(incoming,a.pose.p)));

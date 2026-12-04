@@ -34,17 +34,11 @@ public:
     void set_pose_sampler(nautilus_pose_sampler provider,void* user)noexcept{pose_sampler_=provider;pose_user_=user;}
     void set_weapon_sweep(nautilus_weapon_sweep provider,void* user)noexcept{weapon_sweep_=provider;sweep_user_=user;}
     void set_shield_query(nautilus_shield_query provider,void* user)noexcept{shield_query_=provider;shield_user_=user;}
-    void select_melee_target(uint64_t locked_id){select_melee_target(actors_.player().id,locked_id);}
-    void select_melee_target(ActorId source,ActorId locked_id);
-    void loose_arrow(ActorId source,double charge);
-    void update_weapon_attack(ActorRuntime& actor,double dt,double speed);
-    void finish_weapon_attack(ActorRuntime& actor,bool pending_weapon=false);
-    bool update_npc_weapon(ActorRuntime& actor,double dt);
+    // 单一机制执行入口；由 ActionSystem 推进生命周期。
+    bool advance_ability(ActorRuntime& actor,double dt,double speed=0);
+    void execute_effect(const AbilityEffect& effect);
     double npc_weapon_range(const ActorRuntime& actor)const noexcept;
-    bool advance_innate(ActorRuntime& actor,double dt);
     void advance_arrows(double dt);
-    void update_player_attack(double dt,double speed);
-    void finish_player_attack(bool pending_weapon);
     size_t arrow_count()const noexcept{return arrows_.size();}
     void clear_arrows()noexcept{arrows_.clear();}
     void remove_arrows(ActorId source)noexcept;
@@ -69,13 +63,18 @@ private:
     bool guard_available(const ActorRuntime& actor,Vec3 incoming)const;
     std::optional<std::pair<SocketFrame,ShieldProfile>> guard_shape(const ActorRuntime& actor,Vec3 incoming)const;
     void sampled_sweep(ActorRuntime& actor,double previous_s,double elapsed_s);
-    void strike(ActorRuntime& actor);
+    std::optional<size_t> find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const;
+    void select_melee_target(ActorId source,ActorId locked_id);
+    void loose_arrow(ActorId source,double charge);
+    void execute_active(ActorRuntime& actor,const AbilityTick& tick);
+    void advance_weapon(ActorRuntime& actor,double dt,double speed);
+    bool advance_contact(ActorRuntime& actor,double dt);
     void sweep_attack(ActorRuntime& actor,double previous_s,double elapsed_s);
     ActorRuntime& player_actor()noexcept{return actors_.player();}
     const ActorRuntime& player_actor()const noexcept{return actors_.player();}
     PlayerState& player_state()noexcept{return *player_actor().control;}
-    CombatState& combat_state()noexcept{return *player_actor().combat;}
-    const CombatState& combat_state()const noexcept{return *player_actor().combat;}
+    AbilityRuntime& combat_state()noexcept{return *player_actor().combat;}
+    const AbilityRuntime& combat_state()const noexcept{return *player_actor().combat;}
     double distance(Vec3 a,Vec3 b)const noexcept{return spatial_system_.distance(a,b);}
     bool visible(Vec3 a,Vec3 b)const noexcept{return spatial_system_.visible(a,b);}
     const InnateAbility* innate_ability(uint32_t kind)const noexcept{return ability_system_.resolve(kind,0,false).innate;}

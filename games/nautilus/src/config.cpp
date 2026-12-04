@@ -202,7 +202,7 @@ void Game::apply_tuning(uint32_t domain,const char* yaml,bool validate_only){
         combat_executor_.validate_weapon_profiles(candidate,ability_system_);
         if(validate_only)return;
         if(action_system_.any_attack_active()||combat_executor_.arrow_count())throw std::runtime_error("请等攻击及投射物结束");
-        for(const auto& actor:actors_)if(action_system_.switch_phase(actor)>=0||actor.stance_==NAUTILUS_GUARD)
+        for(const auto& actor:actors_)if(action_system_.switch_phase(actor)>=0||(actor.combat&&actor.combat->sustained.kind!=AbilityKind::none))
             throw std::runtime_error("请先结束换装或防御");
         weapon_system_=std::move(candidate);
         return;

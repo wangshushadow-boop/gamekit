@@ -36,7 +36,9 @@ void ActionSystem::clear_actor_actions(ActorRuntime& actor){
     if(actor.id==player_actor().id){
         effects_.clear_weapon_request(effects_.user);
     }
-    cancel_attack(actor);
+    const bool innate=execution(actor).kind==AbilityKind::contact_charge;
+    cancel_attack(actor);stop_sustained(actor);
+    if(innate)actor.set_mode(NAUTILUS_IDLE);
     if(actor.control){actor.control->actions_.clear();actor.control->jump_charge_s_=0;actor.control->walk_forward_.reset();}
     actor.pending_item=0;
     actor.state.reset();
@@ -44,8 +46,12 @@ void ActionSystem::clear_actor_actions(ActorRuntime& actor){
 void ActionSystem::apply_guard_stun(ActorRuntime& actor,double duration){
     if(actor_tags(actor)&nautilus::action_tags::super_armor)return;
     actor.status.guard_stun=std::max(0.,duration);
-    if(actor.status.guard_stun>0&&status_rules_.guard_stun_interrupts)
+    if(actor.status.guard_stun>0&&status_rules_.guard_stun_interrupts){
+        // 普通格挡硬直取消攻击/换装，但不重新开启已消耗的完美格挡窗口。
+        const auto guard=actor.combat?actor.combat->sustained:SustainedAbility{};
         clear_actor_actions(actor);
+        if(actor.combat&&guard.kind==AbilityKind::guard){actor.combat->sustained=guard;actor.stance_=NAUTILUS_GUARD;}
+    }
 }
 double ActionSystem::attack_range() const noexcept{
     return attack_range(player_actor());
@@ -84,28 +90,132 @@ bool ActionSystem::can_attack(ActorId source,ActorId target)const{
     const auto a=characters_.get_snapshot(source),b=characters_.get_snapshot(target);
     return a&&b&&a.value.alive&&b.value.alive&&hostile(a.value.faction,b.value.faction);
 }
-bool ActionSystem::request_attack(const ActorCommand& command){
-    const auto source=actors_.index_of(command.actor_id);
-    if(!source||!is_attack_command(command.kind))return false;
+bool ActionSystem::request_ability(const AbilityRequest& request){
+    const auto source=actors_.index_of(request.actor);
+    if(!source)return false;
     auto& actor=actors_[*source];
-    if(command.locked_id&&command.locked_id!=UINT64_MAX&&!can_attack(actor.id,command.locked_id))return false;
-    const bool heavy=is_heavy_command(command.kind);const auto channel=attack_channel(command.kind);
-    if(entry_attack(actor,heavy,channel)){
-        actor.enable_weapon_control();
-        return primary_action(actor,command.locked_id,heavy,channel);
+    if(actor.mode==NAUTILUS_REST)return false;
+    // 松键只消费本角色当前按住的通道；目标消失时也必须允许取消蓄力。
+    if(request.intent==AbilityIntent::release)return actor.combat&&attack_release(actor,request.channel);
+    if(request.intent==AbilityIntent::gather){
+        // 直接采集是原有世界交互能力，无武器要求；同样经过存活、落地、动作互斥门禁。
+        if((request.resource_kind!=NAUTILUS_WOOD&&request.resource_kind!=NAUTILUS_STONE)||
+            actor.id!=player_actor().id||!actor.combat||attack_remaining(actor)>0||dodge_elapsed(actor)>=0||
+            switching(actor)||!action_policies_.attack.permits(actor_tags(actor)))return false;
+        effects_.execute(effects_.user,{AbilityEffectKind::gather_resource,actor.id,0,0.,request.resource_kind});
+        return true;
     }
-    return channel==InputChannel::primary&&!heavy&&!preferred_attack_gear(actor)&&start_innate(command);
+    if(request.target&&request.target!=UINT64_MAX&&!can_attack(actor.id,request.target))return false;
+    if(entry_attack(actor,request.intent==AbilityIntent::activate&&request.heavy,request.channel)){
+        actor.enable_weapon_control();
+        if(request.intent==AbilityIntent::press)return attack_press(actor,request.target,request.channel);
+        return primary_action(actor,request.target,request.heavy,request.channel);
+    }
+    return request.intent==AbilityIntent::activate&&request.channel==InputChannel::primary&&!request.heavy&&
+        !preferred_attack_gear(actor)&&start_innate(request);
 }
-bool ActionSystem::start_innate(const ActorCommand& command){
-    const auto source=actors_.index_of(command.actor_id),target=actors_.index_of(command.locked_id);
-    if(command.kind!=NAUTILUS_PRIMARY_ACTION||!source||!target||!can_attack(command.actor_id,command.locked_id))return false;
+bool ActionSystem::start_innate(const AbilityRequest& request){
+    const auto source=actors_.index_of(request.actor),target=actors_.index_of(request.target);
+    if(!source||!target||!can_attack(request.actor,request.target))return false;
     auto& a=actors_[*source];const auto& b=actors_[*target];
     const auto* ability=ability_system_.resolve(a.kind,0,false).innate;
-    if(preferred_attack_gear(a)||!ability||ability->hit_type!=HitType::contact_charge||a.mode==NAUTILUS_REST)return false;
-    // 保持原反击规则：野兽受击后的前摇可重启；受击暂停仍由状态效果控制。
+    if(a.control||preferred_attack_gear(a)||!ability||ability->hit_type!=HitType::contact_charge||
+       !(actor_tags(a)&action_tags::alive)||a.mode==NAUTILUS_REST)return false;
+    // 保留受击反击：可以建立准备状态，硬直期间由能力推进门禁暂停。
     if(distance(a.pose.p,b.pose.p)>.001)a.pose.f=toward(a.pose.p,b.pose.p);
     a.target_id=b.id;a.set_mode(NAUTILUS_WINDUP,config_.windup);
     effects_.say(effects_.user,NAUTILUS_BEAST_WINDUP);return true;
+}
+AbilityExecution ActionSystem::execution(const ActorRuntime& actor)const noexcept{
+    if(!actor.id||actor.mode==NAUTILUS_REST)return {};
+    if(!actor.control&&actor.state.body().timeline.id()==npc_phase_base+actor.mode&&ability_system_.resolve(actor.kind,0,false).innate){
+        switch(actor.mode){
+            case NAUTILUS_WINDUP:return {AbilityKind::contact_charge,AbilityPhase::windup,0,0,actor.target_id};
+            case NAUTILUS_CHARGE:return {AbilityKind::contact_charge,AbilityPhase::active,0,0,actor.target_id};
+            case NAUTILUS_RECOVER:return {AbilityKind::contact_charge,AbilityPhase::recovery,0,0,actor.target_id};
+            case NAUTILUS_STUNNED:return {AbilityKind::contact_charge,AbilityPhase::interrupted,0,0,actor.target_id};
+            default:break;
+        }
+    }
+    if(!actor.combat)return {};
+    const auto& c=*actor.combat;const auto& timeline=actor.state.body().timeline;
+    if(timeline.id()==NAUTILUS_ATTACK_PRESS||timeline.id()==NAUTILUS_PRIMARY_ACTION){
+        const auto kind=has_projectile(c.attack_gear_)?AbilityKind::projectile:c.gather_target_?AbilityKind::gather:AbilityKind::melee;
+        const auto phase=c.melee_step_m_>0?AbilityPhase::approach:timeline.id()==NAUTILUS_ATTACK_PRESS?AbilityPhase::prepare:
+            timeline.elapsed()<c.attack_windup_-1e-9?AbilityPhase::windup:
+            timeline.elapsed()<c.attack_windup_+c.attack_active_-1e-9?AbilityPhase::active:AbilityPhase::recovery;
+        return {kind,phase,c.attack_gear_,c.attack_item_,c.melee_target_.value_or(c.projectile_target_)};
+    }
+    const auto& held=c.sustained;
+    if(held.kind!=AbilityKind::none)return {held.kind,AbilityPhase::sustained,held.gear,held.item,0};
+    return {};
+}
+bool ActionSystem::advance_innate(ActorRuntime& a,double dt){
+    if(execution(a).kind!=AbilityKind::contact_charge)return false;
+    if(status_rules_.hit_stun_pauses&&a.status.hit_stun>1e-9)return true;
+    a.advance_mode(dt); // 自身能力也只由动作域推进时钟
+    if(a.mode==NAUTILUS_RECOVER||a.mode==NAUTILUS_STUNNED){
+        if(!a.mode_remaining())a.set_mode(NAUTILUS_CHASE);
+        return true;
+    }
+    const auto* ability=ability_system_.resolve(a.kind,0,false).innate;
+    if(!ability||!can_attack(a.id,a.target_id)){a.set_mode(NAUTILUS_IDLE);return true;}
+    if(a.mode==NAUTILUS_WINDUP&&!a.mode_remaining())a.set_mode(NAUTILUS_CHARGE,ability->active_s);
+    return true;
+}
+void ActionSystem::finish_contact(ActorRuntime& a,bool obstructed){
+    if(a.mode!=NAUTILUS_CHARGE)return;
+    if(obstructed){interrupt_innate(a,2.);return;}
+    if(const auto* ability=ability_system_.resolve(a.kind,0,false).innate)a.set_mode(NAUTILUS_RECOVER,ability->recovery_s);
+}
+void ActionSystem::interrupt_innate(ActorRuntime& a,double duration){
+    if(execution(a).kind==AbilityKind::contact_charge)a.set_mode(NAUTILUS_STUNNED,duration);
+}
+void ActionSystem::stop_sustained(ActorRuntime& a)noexcept{
+    if(a.combat)a.combat->sustained.clear();
+    if(a.stance_==NAUTILUS_GUARD)a.stance_=NAUTILUS_WALK;
+}
+AbilityKind ActionSystem::update_sustained(ActorRuntime& a,double dt){
+    if(!a.combat||!a.control)return AbilityKind::none;
+    ResolvedBinding selected{};AbilityKind kind=AbilityKind::none;
+    if(!a.height_&&dodge_elapsed(a)<0&&switch_phase(a)<0&&a.mode!=NAUTILUS_REST){
+        const auto guard=guard_binding(a,true);
+        if(guard.gear&&attack_remaining(a)<=0&&action_policies_.guard.permits(actor_tags(a))){
+            selected=guard;kind=AbilityKind::guard;
+        }else if(!a.status.staggered()&&aim_requested(a)){
+            for(auto channel:{InputChannel::primary,InputChannel::secondary}){
+                const auto b=binding(a,channel);
+                if(b.kind==BindingKind::aim&&b.gear==movement_attack_gear(a)&&
+                    (a.control->flags_&(input_flag(channel)|NAUTILUS_INPUT_BOW_AIM))){selected=b;kind=AbilityKind::aim;break;}
+            }
+        }
+    }
+    const auto item=selected.gear?inventory_system_.worn_item_for(a.id,selected.slot):0;
+    auto& held=a.combat->sustained;
+    if(!item){stop_sustained(a);return AbilityKind::none;}
+    if(held.kind!=kind||held.item!=item)held={kind,selected.gear,item,0.,false};
+    else held.age_s+=dt;
+    return kind;
+}
+bool ActionSystem::guard_active(const ActorRuntime& a)const noexcept{
+    if(!a.combat||a.stance_!=NAUTILUS_GUARD||switch_phase(a)>=0)return false;
+    const auto& held=a.combat->sustained;
+    return held.kind==AbilityKind::guard&&held.item&&held.item==guard_item(a)&&held.gear==guard_gear(a);
+}
+bool ActionSystem::perfect_guard(const ActorRuntime& a)const noexcept{
+    return guard_active(a)&&!a.combat->sustained.perfect_used&&a.combat->sustained.age_s<=config_.perfect_guard_s+1e-9;
+}
+void ActionSystem::consume_guard(ActorRuntime& a,bool perfect,double impact_scale){
+    if(!guard_active(a))return;
+    const auto& profile=*weapon_system_.profile(a.combat->sustained.gear).guard;
+    if(!spend_stamina(a,perfect?profile.perfect_stamina:profile.stamina))return;
+    if(perfect){
+        a.combat->sustained.perfect_used=true;a.status.guard_stun=0;
+        a.combat->counter_left_=config_.perfect_counter_window_s;
+    }else{
+        apply_guard_stun(a,config_.guard_stun_s*impact_scale);
+        a.combat->counter_left_=config_.counter_window_s;
+    }
 }
 bool ActionSystem::any_attack_active()const noexcept{
     for(const auto& actor:actors_)if(actor.combat&&attack_remaining(actor)>0)return true;
@@ -117,7 +227,8 @@ void ActionSystem::clear_definition_references()noexcept{
 nautilus_attack_state ActionSystem::attack_state(const ActorRuntime& actor) const noexcept{
     nautilus_attack_state state{};
     if(!actor.control||!actor.combat)return state;
-    state.player_action=player_action_mode(actor);state.counter_left_s=(*actor.combat).counter_left_;state.guard_age_s=(*actor.combat).guard_age_;
+    state.player_action=player_action_mode(actor);state.counter_left_s=actor.combat->counter_left_;
+    state.guard_age_s=actor.combat->sustained.kind==AbilityKind::guard?actor.combat->sustained.age_s:0.;
     state.jump_charge_phase=std::clamp((*actor.control).jump_charge_s_/config_.jump_hold_max_s,0.,1.);
     if(dodge_elapsed(actor)>=0)state.evade_direction=(*actor.control).dodge_direction_;
     state.buffered=buffered_attack(actor);state.dodge_buffered=buffered_dodge(actor);
@@ -171,7 +282,7 @@ void ActionSystem::start_switch(ActorRuntime& actor){
     if(!actor.pending_item||buffered_dodge(actor))return;
     if(actor.start_action({NAUTILUS_QUICKSLOT_1,0,{},actor.id},config_.weapon_switch_s,action_policies_.weapon_switch,actor_tags(actor))){
         actor.combat->switch_gear_=inventory_system_.item_gear_for(actor.id,actor.pending_item);
-        clear_attack_input(actor);
+        clear_attack_input(actor);stop_sustained(actor);
     }
 }
 void ActionSystem::update_switch(ActorRuntime& actor,double dt){
@@ -194,7 +305,7 @@ void ActionSystem::pause(){
     combat_state().bow_sight_.reset();player_state().actions_.clear();player_actor().state.body().buffer.clear();player_state().walk_=player_state().steer_=0;player_state().walk_forward_.reset();player_state().movement_.reset();
     if(dodge_elapsed()>=0)player_actor().state.body().timeline.cancel();
     if(preparing_attack())cancel_attack();else clear_attack_input();
-    player_state().flags_=0;combat_state().guard_held_=combat_state().perfect_guard_used_=false;combat_state().guard_age_=0;combat_state().guard_item_=0;player_state().jump_charge_s_=0;
+    player_state().flags_=0;stop_sustained(player_actor());player_state().jump_charge_s_=0;
     player_state().air_jump_press_=false;
     if(player_actor().stance_==NAUTILUS_DODGE||player_actor().stance_==NAUTILUS_STEP_DODGE||player_actor().stance_==NAUTILUS_GUARD)player_actor().stance_=NAUTILUS_WALK;
 }

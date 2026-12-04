@@ -12,12 +12,11 @@ namespace nautilus {
 // NPC 执行只能提交命中、重生和消息；不会访问 Game 或库存、玩家输入。
 struct NpcEffects {
     void* user=nullptr;
-    bool (*advance_innate)(void*,ActorRuntime&,double)=nullptr;
+    bool (*advance_ability)(void*,ActorRuntime&,double)=nullptr;
     void (*respawn)(void*,size_t)=nullptr;
     void (*say)(void*,uint32_t)=nullptr;
     bool (*is_combat_focus)(void*,ActorId) noexcept=nullptr;
-    bool (*request_attack)(void*,const ActorCommand&)=nullptr;
-    bool (*update_weapon)(void*,ActorRuntime&,double)=nullptr;
+    bool (*request_ability)(void*,const AbilityRequest&)=nullptr;
     bool (*can_attack)(void*,ActorId,ActorId)=nullptr;
     double (*weapon_range)(void*,const ActorRuntime&) noexcept=nullptr;
     uint32_t (*guard_flag)(void*,const ActorRuntime&) noexcept=nullptr; // 由能力绑定返回真实防御通道

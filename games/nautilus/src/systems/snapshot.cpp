@@ -35,7 +35,7 @@ void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const n
     size_t n=0;
     for(const auto& a:actors_)if(a.control&&a.combat){
         auto& row=out[n++];row={};const auto state=action_system_.attack_state(a);
-        row.id=a.id;row.height_m=a.height_;row.stance=a.stance_;row.stage=state.stage;row.flags=(a.control->flags_&~uint32_t(NAUTILUS_INPUT_BOW_AIM))|(action_system_.aim_requested(a)?uint32_t(NAUTILUS_INPUT_BOW_AIM):0u);
+        row.id=a.id;row.height_m=a.height_;row.stance=a.stance_;row.stage=state.stage;row.flags=(a.control->flags_&~uint32_t(NAUTILUS_INPUT_BOW_AIM))|(action_system_.aim_active(a)?uint32_t(NAUTILUS_INPUT_BOW_AIM):0u);
         row.dodge_phase=action_system_.dodge_elapsed(a)<0?-1.:std::clamp(action_system_.dodge_elapsed(a)/action_system_.dodge_duration(a),0.,1.);
         row.switch_phase=action_system_.switch_phase(a);
         row.elapsed_s=state.elapsed_s;row.duration_s=state.duration_s;row.windup_s=state.windup_s;row.active_s=state.active_s;

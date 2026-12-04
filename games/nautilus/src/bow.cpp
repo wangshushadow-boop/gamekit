@@ -76,6 +76,7 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
     const auto index=actors_.index_of(source_id);if(!index)return;
     auto& player=actors_[*index];if(!player.combat)return;
     auto& combat=*player.combat;
+    if(combat.attack_resolved_||player.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION)return; // 同一能力实例最多发射一次
     const auto& attack=weapon_system_.profile(combat.attack_gear_).attack;
     if(!attack||!attack->projectile)return;
     const auto& projectile=*attack->projectile;

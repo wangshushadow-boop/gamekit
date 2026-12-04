@@ -5,7 +5,7 @@ namespace nautilus {
 ActorRegistry::ActorRegistry(size_t count):rows_(count){
     if(count==0)throw std::invalid_argument("actor registry requires player");
     rows_.front().control=std::make_unique<PlayerState>();
-    rows_.front().combat=std::make_unique<CombatState>();
+    rows_.front().combat=std::make_unique<AbilityRuntime>();
 }
 void ActorRegistry::assign_id(size_t index,ActorId id){
     auto& actor=rows_.at(index);

@@ -70,16 +70,6 @@ void WorldSystem::advance_cooldowns(double dt,double growth){
     std::erase_if(active_bushes_,[&](size_t i){return bushes_[i].ready==0;});
     update_home(dt);
 }
-void WorldSystem::gather(uint32_t kind){
-    nautilus_resource* best=nullptr;double nearest=config_.reach;
-    for(auto i:spatial_system_.resources_near(actors_[0].pose.p,config_.reach,resources_.size())){
-        auto& r=resources_[i];if(r.kind!=kind||r.ready!=0)continue;
-        const auto d=distance(actors_[0].pose.p,r.p);
-        if(d<=nearest){nearest=d;best=&r;}
-    }
-    if(!best){say(NAUTILUS_RESOURCE_MISSING);return;}
-    collect_resource(size_t(best-resources_.data()));
-}
 // 出手和落刀共用前方 90° 的采集范围。
 bool WorldSystem::can_gather_resource(const nautilus_resource& resource) const{
     if(resource.ready>0||actors_.player().height_>config_.charge_height)return false;

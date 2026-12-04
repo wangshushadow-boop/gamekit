@@ -34,8 +34,7 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
 }
 ActionEffects Game::action_effects() noexcept{
     return {this,
-        [](void* u,ActorId source,ActorId target){static_cast<Game*>(u)->combat_executor_.select_melee_target(source,target);},
-        [](void* u,ActorId source,double charge){static_cast<Game*>(u)->combat_executor_.loose_arrow(source,charge);},
+        [](void* u,const AbilityEffect& effect){static_cast<Game*>(u)->combat_executor_.execute_effect(effect);},
         [](void* u,const ActorCommand& command){static_cast<Game*>(u)->dispatch_world_command(command);},
         [](void* u,uint32_t message){static_cast<Game*>(u)->say(message);},
         [](void* u){static_cast<Game*>(u)->player_actor().pending_item=0;}};
@@ -46,7 +45,6 @@ void Game::dispatch_world_command(const ActorCommand& action){
         case NAUTILUS_INTERACT:world_system_.interact();break;case NAUTILUS_PLANT:world_system_.plant();break;
         case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:player_assets_.trade(action.kind,world_system_.near_shop());break;
         case NAUTILUS_EQUIP_TOOL:player_assets_.equip_tool();break;case NAUTILUS_EQUIP_BASIC_TOOL:player_assets_.equip_tool(false);break;
-        case NAUTILUS_GATHER_WOOD:world_system_.gather(NAUTILUS_WOOD);break;case NAUTILUS_GATHER_STONE:world_system_.gather(NAUTILUS_STONE);break;
         case NAUTILUS_CRAFT_BENCH:world_system_.craft(NAUTILUS_BENCH);break;case NAUTILUS_CRAFT_CABIN:world_system_.craft(NAUTILUS_CABIN);break;
         case NAUTILUS_PLACE_BENCH:world_system_.place_building(NAUTILUS_BENCH);break;case NAUTILUS_PLACE_CABIN:world_system_.place_building(NAUTILUS_CABIN);break;
         case NAUTILUS_REMOVE_BUILDING:world_system_.remove_building();break;default:break;
@@ -55,7 +53,7 @@ void Game::dispatch_world_command(const ActorCommand& action){
 // 组合根只接线跨系统效果，不在 NPC 中暴露 Game 的私有状态。
 NpcEffects Game::npc_effects() noexcept{
     return {this,
-        [](void* u,ActorRuntime& actor,double dt){return static_cast<Game*>(u)->combat_executor_.advance_innate(actor,dt);},
+        [](void* u,ActorRuntime& actor,double dt){return static_cast<Game*>(u)->combat_executor_.advance_ability(actor,dt);},
         [](void* user,size_t index){static_cast<Game*>(user)->actor_lifecycle_.respawn(index);},
         [](void* user,uint32_t message){static_cast<Game*>(user)->say(message);},
         [](void* user,ActorId id)noexcept{
@@ -63,8 +61,7 @@ NpcEffects Game::npc_effects() noexcept{
             const auto& c=g.combat_state();
             return id==g.focus_actor_||id==c.melee_target_.value_or(0)||id==c.attack_press_target_||g.combat_executor_.arrow_count()!=0;
         },
-        [](void* u,const ActorCommand& command){return static_cast<Game*>(u)->action_system_.request_attack(command);},
-        [](void* u,ActorRuntime& actor,double dt){return static_cast<Game*>(u)->combat_executor_.update_npc_weapon(actor,dt);},
+        [](void* u,const AbilityRequest& request){return static_cast<Game*>(u)->action_system_.request_ability(request);},
         [](void* u,ActorId source,ActorId target){return static_cast<Game*>(u)->action_system_.can_attack(source,target);},
         [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->combat_executor_.npc_weapon_range(a);},
         [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);return g.action_system_.guard_flag(a);},
@@ -109,13 +106,13 @@ void Game::step(double dt){
             step_speeds_[i]=movement_system_.update_actor(actor,dt,action_system_,action_system_.has_projectile(action_system_.movement_attack_gear(actor)));}
     }
     {Profiler::Scope timer(profiler_,Profiler::combat);
-        for(size_t i=0;i<actors_.size();++i){auto& actor=actors_[i];if(controlled(actor))combat_executor_.update_weapon_attack(actor,dt,step_speeds_[i]);}
+        for(size_t i=0;i<actors_.size();++i){auto& actor=actors_[i];if(controlled(actor))combat_executor_.advance_ability(actor,dt,step_speeds_[i]);}
         combat_executor_.advance_arrows(dt);
     }
     {Profiler::Scope timer(profiler_,Profiler::world);world_system_.advance_cooldowns(dt,environment_system_.frame().plant_growth_multiplier);world_system_.update_ecology();}
     {Profiler::Scope timer(profiler_,Profiler::npc);update_npcs(dt);}
     {Profiler::Scope timer(profiler_,Profiler::action);
-        for(auto& actor:actors_)if(controlled(actor))combat_executor_.finish_weapon_attack(actor,actor.pending_item!=0);
+        for(auto& actor:actors_)if(controlled(actor))action_system_.finish_ability(actor);
     }
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){

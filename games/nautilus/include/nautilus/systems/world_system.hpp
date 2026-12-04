@@ -13,7 +13,6 @@ public:
     void initialize();
     void interact();
     void plant();
-    void gather(uint32_t kind);
     void craft(uint32_t kind);
     void place_building(uint32_t kind);
     void remove_building();

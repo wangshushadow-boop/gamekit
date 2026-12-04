@@ -44,7 +44,7 @@ uint32_t NpcSystem::choose_rabbit_action(bool food_available,bool follow_availab
 // AI 负责选择行为，执行层推进 ActorRuntime 的共享动作时间线与运动。
 void NpcSystem::prepare(const ActorCommand& command,const NpcEffects& effects){
     // 只提交攻击意图；动作系统统一选择武器能力或自身能力。
-    if(effects.request_attack)effects.request_attack(effects.user,command);
+    if(const auto request=decode_ability_request(command);request&&effects.request_ability)effects.request_ability(effects.user,*request);
 }
 bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
     auto& beast=step.actors[index];
@@ -179,6 +179,8 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
         a.status.tick_hit_stun(dt);
         if(step.status_rules.hit_stun_pauses)return; // 默认不推进原 AI 前摇、冲撞或逃跑计时
     }
+    // 自身战斗能力由统一执行入口推进，NPC 仅推进非战斗行为时钟。
+    if(step.effects.advance_ability&&step.effects.advance_ability(step.effects.user,a,dt))return;
     a.advance_mode(dt);
     double idle_dt=dt;
     if(a.simulation_lod==2&&a.mode==NAUTILUS_IDLE){
@@ -240,7 +242,6 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
         }
         return;
     }
-    if(step.effects.advance_innate&&step.effects.advance_innate(step.effects.user,a,dt))return;
     if(a.mode==NAUTILUS_FLEE)step.movement.execute(a,AIController::move(a.id),dt*3,true);
     if(!a.mode_remaining()){if(a.mode==NAUTILUS_REST)step.effects.respawn(step.effects.user,index);else a.set_mode(NAUTILUS_IDLE);}
 }

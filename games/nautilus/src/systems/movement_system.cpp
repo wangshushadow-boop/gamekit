@@ -33,18 +33,14 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     }
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
     player.stance_=NAUTILUS_WALK;
-    if(!player.height_&&actions.guard_requested(player)&&!actions.attack_remaining(player)&&actions.switch_phase(player)<0&&policies.guard.permits(actions.actor_tags(player))){player.stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
+    const auto sustained=actions.update_sustained(player,dt);
+    if(sustained==AbilityKind::guard){player.stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
     else if(!player.height_&&(input.flags_&NAUTILUS_INPUT_CROUCH)){player.stance_=NAUTILUS_CROUCH;speed=c.crouch_speed;}
     else if((input.flags_&NAUTILUS_INPUT_SPRINT)&&input.walk_>0&&policies.sprint.permits(actions.actor_tags(player))&&
         actions.spend_stamina(player,c.sprint_stamina_per_s*dt)){player.stance_=NAUTILUS_SPRINT;speed=c.sprint_speed;}
-    // 完美格挡计时从实际进入防御姿态开始，而不是从按键被阻塞时开始。
-    if(player.stance_==NAUTILUS_GUARD&&actions.dodge_elapsed(player)<0){
-        const auto item=actions.guard_item(player);
-        if(!combat.guard_held_||combat.guard_item_!=item){combat.guard_held_=true;combat.guard_age_=0;combat.perfect_guard_used_=false;combat.guard_item_=item;}
-        else combat.guard_age_+=dt;
-    }else{combat.guard_held_=false;combat.guard_age_=0;combat.perfect_guard_used_=false;combat.guard_item_=0;}
+    // 持续能力已由动作域准入并计时；运动域只消费姿态和速度。
     // 水域可涉水通行，但速度减半；建筑和种植仍需陆地。
-    const bool bow_aim=projectile&&actions.aim_requested(player);
+    const bool bow_aim=projectile&&sustained==AbilityKind::aim;
     if(bow_aim)speed=c.crouch_speed;
     if(water_at(player.pose.p))speed*=.5;
     // 主动移动倍率由动作定义提供，自动接敌仍使用未缩放的移动速度。

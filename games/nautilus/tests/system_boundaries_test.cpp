@@ -63,8 +63,8 @@ int main(int argc,char** argv){
     CombatSystem rules(42);rules.load_rules(root);
     SpatialSystem combat_spatial(config,scheduler,profiler);combat_spatial.rebuild(combat_actors,{},{});
     uint64_t selected=0;
-    ActionEffects effects{&selected,[](void* u,ActorId,ActorId id){*static_cast<uint64_t*>(u)=id;},
-        [](void*,ActorId,double){},[](void*,const ActorCommand&){},[](void*,uint32_t){},[](void*){}};
+    ActionEffects effects{&selected,[](void* u,const AbilityEffect& effect){if(effect.kind==AbilityEffectKind::select_target)*static_cast<uint64_t*>(u)=effect.target;},
+        [](void*,const ActorCommand&){},[](void*,uint32_t){},[](void*){}};
     ActionSystem actions(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,rules,
         load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects);
     combat_actors.player().control->actions_.push_back({NAUTILUS_PRIMARY_ACTION,beast.value,{},player.value});
@@ -80,7 +80,7 @@ int main(int argc,char** argv){
         [](void*,const nautilus_resource&){return false;},[](void*,size_t){}};
     CombatExecutor battle(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,combat_motion,actions,rules,
         planet,resources,scenery,buildings,tick,battle_effects);
-    battle.select_melee_target(beast.value);
+    battle.execute_effect({AbilityEffectKind::select_target,player.value,beast.value});
     CHECK(actions.melee_target_index()==1);
     actions.cancel_attack();
     CHECK(actions.attack_remaining()==0);
@@ -104,7 +104,7 @@ int main(int argc,char** argv){
     progress.bushes.clear();CHECK(!world.validate_progress(progress));
     NpcSystem npc;npc.load_rules(root);
     NpcEffects npc_effects{&actions,[](void*,ActorRuntime&,double){return false;},[](void*,size_t){},[](void*,uint32_t){},nullptr,
-        [](void* u,const ActorCommand& command){return static_cast<ActionSystem*>(u)->request_attack(command);}};
+        [](void* u,const AbilityRequest& request){return static_cast<ActionSystem*>(u)->request_ability(request);}};
     npc.prepare({NAUTILUS_PRIMARY_ACTION,player.value,{},beast.value},npc_effects);
     CHECK(combat_actors[1].mode==NAUTILUS_WINDUP&&combat_actors[1].target_id==player.value);
     ActorLifecycleSystem lifecycle(config,planet,combat_actors,characters,inventory,assets,actions,battle,combat_spatial,world);

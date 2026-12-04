@@ -7,8 +7,7 @@ namespace nautilus {
 // 跨域副作用端口：动作系统不能直接调用 Game，也不能访问世界容器。
 struct ActionEffects {
     void* user;
-    void (*select_melee_target)(void*,ActorId,ActorId);
-    void (*loose_arrow)(void*,ActorId,double);
+    void (*execute)(void*,const AbilityEffect&); // 统一跨域效果请求
     void (*world_command)(void*,const ActorCommand&);
     void (*say)(void*,uint32_t);
     void (*clear_weapon_request)(void*);
@@ -30,8 +29,8 @@ public:
     bool preparing_attack(const ActorRuntime& actor) const noexcept;
     void clear_attack_input(ActorRuntime& actor) noexcept;
     bool begin_attack_prepare(ActorRuntime& actor, uint64_t locked_id,bool chain=false);
-    void attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel=InputChannel::primary);
-    void attack_release(ActorRuntime& actor,InputChannel channel=InputChannel::primary);
+    bool attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel=InputChannel::primary);
+    bool attack_release(ActorRuntime& actor,InputChannel channel=InputChannel::primary);
     double preparation_fraction(const ActorRuntime& actor) const noexcept;
     void update_attack_prepare(ActorRuntime& actor, double dt,bool approaching);
     bool primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy=false,InputChannel channel=InputChannel::primary);
@@ -67,8 +66,20 @@ public:
     bool spend_stamina(double amount){return spend_stamina(player_actor(),amount);}
     bool spend_stamina(ActorRuntime& actor,double amount);
     bool can_attack(ActorId source,ActorId target)const;
-    bool request_attack(const ActorCommand& command);
-    bool start_innate(const ActorCommand& command);
+    bool request_ability(const AbilityRequest& request);
+    bool submit_ability(const ActorCommand& command){const auto request=decode_ability_request(command);return request&&request_ability(*request);}
+    AbilityExecution execution(const ActorRuntime& actor)const noexcept;
+    AbilityTick advance_weapon(ActorRuntime& actor,double dt,bool approaching);
+    void finish_ability(ActorRuntime& actor);
+    bool advance_innate(ActorRuntime& actor,double dt);
+    void finish_contact(ActorRuntime& actor,bool obstructed=false);
+    void interrupt_innate(ActorRuntime& actor,double duration);
+    AbilityKind update_sustained(ActorRuntime& actor,double dt);
+    void stop_sustained(ActorRuntime& actor)noexcept;
+    bool guard_active(const ActorRuntime& actor)const noexcept;
+    bool perfect_guard(const ActorRuntime& actor)const noexcept;
+    void consume_guard(ActorRuntime& actor,bool perfect,double impact_scale);
+    bool aim_active(const ActorRuntime& actor)const noexcept{return actor.combat&&actor.combat->sustained.kind==AbilityKind::aim;}
     bool start_weapon_attack(ActorRuntime& actor,const AttackDefinition& definition,ActorId target,uint32_t combo,bool prepared=false,double prefix=0.,InputChannel channel=InputChannel::primary);
     double attack_remaining(const ActorRuntime& actor)const noexcept;
     double attack_range(const ActorRuntime& actor)const noexcept;
@@ -123,8 +134,8 @@ private:
     const ActorRuntime& player_actor()const noexcept{return actors_.player();}
     PlayerState& player_state()noexcept{return *player_actor().control;}
     const PlayerState& player_state()const noexcept{return *player_actor().control;}
-    CombatState& combat_state()noexcept{return *player_actor().combat;}
-    const CombatState& combat_state()const noexcept{return *player_actor().combat;}
+    AbilityRuntime& combat_state()noexcept{return *player_actor().combat;}
+    const AbilityRuntime& combat_state()const noexcept{return *player_actor().combat;}
     double distance(Vec3 a,Vec3 b)const noexcept{return spatial_.distance(a,b);}
     bool visible(Vec3 a,Vec3 b)const noexcept{return spatial_.visible(a,b);}
     bool switching()const noexcept{return switching(player_actor());}
@@ -149,6 +160,7 @@ private:
     void jump(){jump(player_actor());}
     void press_jump(){press_jump(player_actor());}
     bool dodge(uint32_t kind,std::optional<Vec3> direction={}){return dodge(player_actor(),kind,direction);}
+    bool start_innate(const AbilityRequest& request);
     ActionRule attack_rule(const AttackDefinition& definition,bool preparing=false)const noexcept;
     const Config& config_;
     ActorRegistry& actors_;

@@ -2,6 +2,7 @@
 #include "nautilus/actor/actor_command.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/actor/status_effect.hpp"
+#include "nautilus/actor/ability_execution.hpp"
 #include <deque>
 #include <array>
 #include <memory>
@@ -24,7 +25,8 @@ struct ActorInputState {
 };
 // 武器战斗上下文为可选组件，角色属性及武器定义不在此复制。
 using PlayerState=ActorInputState; // 旧输入适配器的类型名，不再代表玩家身份
-struct CombatState {
+// 能力运行数据：有限时长动作仍由 StateController 持有权威时间线。
+struct AbilityRuntime {
     std::optional<uint64_t> melee_target_; // 只保存实例 ID，死亡重生后旧目标自动失效
     std::optional<size_t> gather_target_;
     Vec3 swing_from_{}, swing_toward_{};
@@ -41,9 +43,8 @@ struct CombatState {
     bool attack_resolved_=false,attack_heavy_=false,attack_counter_=false;
     const AttackDefinition* attack_definition_=nullptr;
     uint32_t combo_step_=0;
-    double stamina_regen_delay_=0,guard_age_=0;
-    bool guard_held_=false,perfect_guard_used_=false;
-    uint64_t guard_item_=0; // 本次防御的装备实例；切换来源不能沿用旧计时
+    double stamina_regen_delay_=0;
+    SustainedAbility sustained; // 格挡、瞄准共享持续能力生命周期
     double attack_damage_scale_=1,attack_impact_scale_=1,counter_left_=0;
     bool attack_landed_=false;
     nautilus_combat_debug attack_debug_{},last_attack_debug_{}; // 固定大小诊断计数，不做额外空间查询
@@ -73,9 +74,9 @@ struct ActorRuntime {
     StatusState status;
     StateController state;
     std::unique_ptr<ActorInputState> control; // 通用意图组件，玩家和武装 NPC 均使用
-    std::unique_ptr<CombatState> combat; // 持武器角色按需分配；野兽冲撞使用轻量时间线
+    std::unique_ptr<AbilityRuntime> combat; // 持武器角色按需分配；野兽冲撞使用轻量时间线
 
-    void enable_weapon_control(){if(!control)control=std::make_unique<ActorInputState>();if(!combat)combat=std::make_unique<CombatState>();}
+    void enable_weapon_control(){if(!control)control=std::make_unique<ActorInputState>();if(!combat)combat=std::make_unique<AbilityRuntime>();}
     bool start_action(const ActorCommand& command,double duration,const ActionRule& policy,gamekit::action::Tags tags) noexcept;
     // NPC 行为阶段沿用同一 Action Timeline，受击时不推进；不再维护重复 timer。
     void set_mode(uint32_t next,double duration=0);

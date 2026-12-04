@@ -354,6 +354,11 @@ int main(int argc,char** argv){
     auto full=trading.capture_player();auto merchant=trading.capture_planet(0);
     Game economy_restored(root,42);CHECK(economy_restored.restore_split(full,merchant));
     CHECK(economy_restored.shop().gold==6&&economy_restored.snapshot().actors[0].attack==9&&economy_restored.shop().merchant_berries==21);
+    // 直接采集也必须经过动作门禁：攻击期间不能借世界命令额外发放资源。
+    Game gathering_blocked(root,42);
+    CHECK(gathering_blocked.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);gathering_blocked.update(20);
+    CHECK(gathering_blocked.submit_input(0,0,0,NAUTILUS_GATHER_WOOD)==NAUTILUS_OK);gathering_blocked.update(20);
+    CHECK(gathering_blocked.home_state().wood==0);
     // 家园闭环：独立身份、采集冷却、制作、摆放、收回、存档。
     Game estate(root,42,11,22);
     auto start=estate.capture_player();start.f={0,0,1};

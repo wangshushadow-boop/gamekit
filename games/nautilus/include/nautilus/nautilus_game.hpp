@@ -124,8 +124,8 @@ public:
 private:
     ActorRuntime& player_actor() noexcept{return actors_.player();}
     const ActorRuntime& player_actor() const noexcept{return actors_.player();}
-    CombatState& combat_state() noexcept{return *player_actor().combat;}
-    const CombatState& combat_state() const noexcept{return *player_actor().combat;}
+    AbilityRuntime& combat_state() noexcept{return *player_actor().combat;}
+    const AbilityRuntime& combat_state() const noexcept{return *player_actor().combat;}
     void say(uint32_t message){events_.publish(tick_,message);}
     ActionEffects action_effects() noexcept;
     void dispatch_world_command(const ActorCommand& command);

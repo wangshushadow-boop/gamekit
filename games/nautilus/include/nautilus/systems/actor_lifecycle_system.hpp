@@ -19,7 +19,7 @@ private:
     uint64_t create_actor(uint32_t kind,std::string_view faction={});
     ActorRuntime& player_actor()noexcept{return actors_.player();}
     PlayerState& player_state()noexcept{return *player_actor().control;}
-    CombatState& combat_state()noexcept{return *player_actor().combat;}
+    AbilityRuntime& combat_state()noexcept{return *player_actor().combat;}
     double distance(Vec3 a,Vec3 b)const{return spatial_system_.distance(a,b);}
     double resource_radius(uint32_t kind)const noexcept{return spatial_system_.resource_radius(kind);}
     const Config& config_;
