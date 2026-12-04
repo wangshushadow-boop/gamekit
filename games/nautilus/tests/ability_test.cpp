@@ -50,9 +50,9 @@ int main(int argc,char** argv){
     {
         std::ofstream out(fixture/"templates/combat/weapons.yaml");
         out<<"schema_version: 4\nweapons:\n"
-             "  - {item_id: nautilus_tool, occupies_off_hand: false, switch_animation: sword_equip, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 3, projectile: null}, guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n"
-             "  - {item_id: nautilus_sword, occupies_off_hand: false, switch_animation: sword_equip, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 2, projectile: null}}, bindings: {primary: {ability: none, priority: 0}, secondary: {ability: attack, priority: 10}}}\n"
-             "  - {item_id: nautilus_bow, occupies_off_hand: true, switch_animation: sword_equip, capabilities: {attack: {moveset: bow, socket: projectile, range_m: 25, projectile: {draw_s: 0.8, speed_mps: 40, min_speed_factor: 0.55, min_damage_factor: 0.7, max_damage_factor: 1.5, launch_height_m: 1.15, embedded_s: 0.45, geometry: bow, prepare_animation: ranged_bow_draw, aim_animation: ranged_bow_idle}}, guard: {geometry: shield, socket: projectile, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n";
+             "  - {item_id: nautilus_tool, occupies_off_hand: false, switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 3, projectile: null}, guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n"
+             "  - {item_id: nautilus_sword, occupies_off_hand: false, switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 2, projectile: null}}, bindings: {primary: {ability: none, priority: 0}, secondary: {ability: attack, priority: 10}}}\n"
+             "  - {item_id: nautilus_bow, occupies_off_hand: true, switch_animation: sword_idle, capabilities: {attack: {moveset: bow, socket: projectile, range_m: 25, projectile: {draw_s: 0.8, speed_mps: 40, min_speed_factor: 0.55, min_damage_factor: 0.7, max_damage_factor: 1.5, launch_height_m: 1.15, embedded_s: 0.45, geometry: bow, prepare_animation: ranged_bow_draw, aim_animation: ranged_bow_idle}}, guard: {geometry: shield, socket: projectile, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n";
         CHECK(out.good());
     }
     WeaponSystem shared;shared.load(fixture,abilities,GearCatalog::load(root));
@@ -68,7 +68,7 @@ int main(int argc,char** argv){
         CHECK(rejected&&shared.can_guard(tool)&&shared.range(tool)==3);
     };
     check_invalid("schema_version: 3\nweapons: []\n");
-    const std::string prefix="schema_version: 4\nweapons: [{item_id: nautilus_sword, occupies_off_hand: false, switch_animation: sword_equip, capabilities: {guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: ";
+    const std::string prefix="schema_version: 4\nweapons: [{item_id: nautilus_sword, occupies_off_hand: false, switch_animation: sword_idle, capabilities: {guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: ";
     check_invalid(prefix+"{primary: {ability: none, priority: 0}, secondary: {ability: none, priority: 0}}}]");
     check_invalid(prefix+"{primary: {ability: attack, priority: 1}, secondary: {ability: guard, priority: 1}}}]");
     check_invalid(prefix+"{primary: {ability: guard, priority: 0}, secondary: {ability: none, priority: 0}}}]");
@@ -136,8 +136,8 @@ int main(int argc,char** argv){
         const auto start=yaml.find("  - item_id: "+std::string(id));CHECK(start!=std::string::npos);
         const auto end=yaml.find("  - item_id:",start+3);yaml.replace(start,end==std::string::npos?yaml.size()-start:end-start,row);
     };
-    replace_row("nautilus_sword","  - {item_id: nautilus_sword, occupies_off_hand: false, switch_animation: sword_equip, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 2.4, projectile: null}, guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: guard, priority: 20}, secondary: {ability: attack, priority: 10}}}\n");
-    replace_row("nautilus_shield","  - {item_id: nautilus_shield, occupies_off_hand: false, switch_animation: sword_equip, capabilities: {attack: {moveset: sword, socket: shield, range_m: 1.8, projectile: null}, guard: {geometry: shield, socket: shield, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: guard, priority: 10}, secondary: {ability: attack, priority: 30}}}\n");
+    replace_row("nautilus_sword","  - {item_id: nautilus_sword, occupies_off_hand: false, switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 2.4, projectile: null}, guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: guard, priority: 20}, secondary: {ability: attack, priority: 10}}}\n");
+    replace_row("nautilus_shield","  - {item_id: nautilus_shield, occupies_off_hand: false, switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: shield, range_m: 1.8, projectile: null}, guard: {geometry: shield, socket: shield, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: guard, priority: 10}, secondary: {ability: attack, priority: 30}}}\n");
     {std::ofstream out(routed_root/"templates/combat/weapons.yaml");out<<yaml;}
     {
         Game routed(routed_root,42);routed.grant_starter_items();

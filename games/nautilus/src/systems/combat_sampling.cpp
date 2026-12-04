@@ -21,6 +21,11 @@ void CombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const 
     for(uint32_t gear=1;gear<=inventory_system_.gear_count();++gear){
         const auto& row=inventory_system_.catalog().at(gear-1);
         const auto& profile=weapons.profile(gear);
+        // 换装也是配置动画：启动与热更新时用实际装备挂点验证，不能回退到待机。
+        if(pose_sampler_&&(profile.attack||profile.guard)){
+            const auto socket=profile.attack?profile.attack->socket:profile.guard->socket;
+            sample_socket(actor,gear,static_cast<uint32_t>(socket),profile.switch_animation,.5,0);
+        }
         if(profile.guard){
             const auto* shape=geometry_.shield(profile.guard->geometry);
             if(!shape)throw std::runtime_error("缺少格挡几何："+row.definition_id);

@@ -434,7 +434,7 @@ func make_combat_visuals(actor:Node3D,p:Vector3)->Dictionary:
 	var animator:AnimationPlayer=actor.get_meta("clips",null) as AnimationPlayer
 	if skeleton==null:return result
 	var change:=WeaponChange.new()
-	if change.configure(skeleton,int(actor.get_meta("weapon_bone",-1))):
+	if change.configure(skeleton,animator):
 		skeleton.add_child(change)
 		result.change=change
 	else:change.free()
@@ -549,7 +549,7 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 	if state.dodge_phase<0 and int(state.attack.stage)==0 and int(state.stance)!=3 and feedback.is_frozen(actor_id) and not feedback.is_outgoing_frozen(actor_id):
 		feedback.pause_animation(actor)
 	else:
-		if not art.animate(actor,clips,phase<0,phase,backwards) and (int(state.attack.stage)>=2 or state.stance==5):
+		if not art.animate(actor,clips,phase<0,phase,backwards) and (int(state.attack.stage)>=2 or state.stance in [3,5] or aiming):
 			push_error("可见动作动画缺失："+str(clips))
 	# 保留行走/冲刺动画循环，仅叠加由蓄力进度驱动的准备姿态。
 	if is_instance_valid(jump_modifier):
@@ -560,7 +560,7 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 		var stride:float=prior.distance_to(p)*radius
 		if Vector3(p-prior).dot(f)<0:stride=-stride
 		feet_modifier.advance_step(stride,moving and (aiming or (bool(state.attack.projectile) and int(state.attack.stage) in [2,3,4,5,6])))
-	if is_instance_valid(change_modifier):change_modifier.set_phase(float(state.quickbar.phase))
+	if is_instance_valid(change_modifier):change_modifier.set_phase(float(state.quickbar.phase),str(state.switch_animation))
 	actor.scale.y=1.0
 	art.set_equipment(actor,state.equipment_visuals)
 	if (bool(state.get("primary_binding",{}).get("info",{}).get("projectile",false)) or bool(state.get("secondary_binding",{}).get("info",{}).get("projectile",false))) and actor.has_meta("bow_mount"):

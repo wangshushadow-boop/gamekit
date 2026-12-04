@@ -92,6 +92,32 @@ const NautilusClient=require('./nautilus-client.js');
         assert.equal(initialPack.gold,20n);assert.equal(initialPack.bag_slots,30);assert.equal(initialPack.bag_count,3);
         assert.equal(initialPack.items.length,1);assert.equal(initialPack.items[0].slot,0);
         assert.equal(initialPack.items[0].definition_id,'nautilus_tool');assert.equal(initialPack.items[0].name,'工具');
+        // 综合 ABI 回归：装备能力解析、占用副手、动画字段、保存恢复。
+        const composed=new NautilusClient(wasm,42,8n,10n,1,true);
+        try{
+            const frame=()=>{const s=composed.snapshot();return s.combat_actors.get(s.player.id);};
+            assert.equal(frame().primary_binding.kind,1);
+            assert.equal(frame().secondary_binding.kind,2);
+            assert.equal(frame().guard_gear,6);
+            const sword=composed.inventory().items.find(x=>x.definition_id==='nautilus_sword').id;
+            const bow=composed.inventory().items.find(x=>x.definition_id==='nautilus_bow').id;
+            composed.equipItem(bow);
+            assert.equal(frame().secondary_binding.kind,3);
+            assert.equal(frame().guard_gear,0);
+            assert.equal(frame().aim_animation,'ranged_bow_idle');
+            assert.ok(!frame().equipment_visuals.includes('shield'));
+            assert.ok(composed.inventory().items.some(x=>x.slot===1&&x.definition_id==='nautilus_shield'));
+            composed.input(0,0,4);composed.update(20);
+            assert.ok(frame().flags&16);
+            composed.input(0,0,0);composed.update(20);
+            composed.equipItem(sword);
+            assert.equal(frame().guard_gear,6);
+            composed.unequipSlot(1);
+            assert.equal(frame().guard_gear,3);
+            assert.equal(frame().guard_animation,'sword_block');
+            composed.restoreUniverse(composed.saveUniverse());
+            assert.equal(frame().guard_gear,3);
+        }finally{composed.dispose();}
         const actions=new NautilusClient(wasm,42,8n,9n,1,true);
         actions.unequipSlot(1); // 主手剑自身同时提供攻击和防御
         try{

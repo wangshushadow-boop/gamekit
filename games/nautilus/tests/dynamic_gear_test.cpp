@@ -33,7 +33,7 @@ int main(int argc,char** argv){
         write(fixture/"templates/inventory"/(name+".yaml"),item);
         write(fixture/"templates/equipment"/(name+".yaml"),gear);
         catalog+="  - {definition_id: "+id+", item_file: "+name+".yaml, equipment_file: "+name+".yaml, visual: sword, icon: gear_sword, blade: sword_blade, starter: "+(i==24?"true":"false")+", starter_equip: false}\n";
-        weapons+="  - {item_id: "+id+", occupies_off_hand: false, switch_animation: sword_equip, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 3.2, projectile: null}, guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n";
+        weapons+="  - {item_id: "+id+", occupies_off_hand: "+(i==24?"true":"false")+", switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 3.2, projectile: null}, guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n";
     }
     write(fixture/"templates/equipment/catalog.yaml",catalog);
     write(fixture/"templates/combat/weapons.yaml",weapons);
@@ -45,6 +45,14 @@ int main(int argc,char** argv){
     nautilus_gear_info info{};CHECK(game.gear_info(gears[0],info));
     CHECK(std::string_view(info.definition_id)=="nautilus_variant_24"&&std::string_view(info.visual)=="sword"&&info.heavy&&info.attack&&info.guard);
     CHECK(game.player_attributes().attack==13);
+    // 末尾变体同时是双手武器：占用副手只暂停其输入与表现，不改变装备实例。
+    CHECK(info.occupies_off_hand&&gears[1]==NAUTILUS_GEAR_SHIELD+1);
+    std::vector<nautilus_actor_combat_frame> occupied(game.combat_actor_count());game.read_combat_actors(occupied);
+    CHECK(occupied.front().secondary_gear==gears[0]&&occupied.front().secondary_binding==NAUTILUS_BIND_GUARD);
+    CHECK(occupied.front().gears[1]==gears[1]);
+    CHECK(game.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==NAUTILUS_OK);universe.update(20);
+    CHECK(game.snapshot().stance==NAUTILUS_GUARD);
+    CHECK(game.submit_input(0,0,0,0)==NAUTILUS_OK);universe.update(20);
     // 新增武器不改 C++ 即可独立攻击和格挡；移除盾牌验证主手来源。
     CHECK(game.unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
     CHECK(game.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==NAUTILUS_OK);universe.update(20);

@@ -2,7 +2,7 @@ schema_version: 4 # 配置版本，必须为 4；能力数值及动画由本文�
 weapons: # 每件装备的能力、数值、表现语义与输入绑定
   - item_id: nautilus_tool # 装备目录中的定义 ID
     occupies_off_hand: false # 占用副手时暂停副手能力和表现
-    switch_animation: sword_equip # 换装动画 ID；可按装备独立指定
+    switch_animation: sword_idle # 换装动画 ID；使用已导入的持剑待机片段过渡，可按装备指定其他片段
     capabilities: # 可组合的能力定义
       attack: # 攻击与连击能力
         moveset: tool # 动作集 ID
@@ -14,7 +14,7 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
       secondary: {ability: none, priority: 0} # 次动作
   - item_id: nautilus_steel_tool # 装备目录中的定义 ID
     occupies_off_hand: false # 占用副手时暂停副手能力和表现
-    switch_animation: sword_equip # 换装动画 ID；可按装备独立指定
+    switch_animation: sword_idle # 换装动画 ID；使用已导入的持剑待机片段过渡，可按装备指定其他片段
     capabilities: # 可组合的能力定义
       attack: # 攻击与连击能力
         moveset: steel_tool # 动作集 ID
@@ -26,7 +26,7 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
       secondary: {ability: none, priority: 0} # 次动作
   - item_id: nautilus_sword # 装备目录中的定义 ID
     occupies_off_hand: false # 占用副手时暂停副手能力和表现
-    switch_animation: sword_equip # 换装动画 ID；可按装备独立指定
+    switch_animation: sword_idle # 换装动画 ID；使用已导入的持剑待机片段过渡，可按装备指定其他片段
     capabilities: # 可组合的能力定义
       attack: # 攻击与连击能力
         moveset: sword # 动作集 ID
@@ -46,7 +46,7 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
       secondary: {ability: guard, priority: 10} # 次动作
   - item_id: nautilus_axe # 装备目录中的定义 ID
     occupies_off_hand: false # 占用副手时暂停副手能力和表现
-    switch_animation: sword_equip # 换装动画 ID；可按装备独立指定
+    switch_animation: sword_idle # 换装动画 ID；使用已导入的持剑待机片段过渡，可按装备指定其他片段
     capabilities: # 可组合的能力定义
       attack: # 攻击与连击能力
         moveset: axe # 动作集 ID
@@ -58,7 +58,7 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
       secondary: {ability: none, priority: 0} # 次动作
   - item_id: nautilus_bow # 装备目录中的定义 ID
     occupies_off_hand: true # 占用副手时暂停副手能力和表现
-    switch_animation: sword_equip # 换装动画 ID；可按装备独立指定
+    switch_animation: sword_idle # 换装动画 ID；使用已导入的持剑待机片段过渡，可按装备指定其他片段
     capabilities: # 可组合的能力定义
       attack: # 攻击与连击能力
         moveset: bow # 动作集 ID
@@ -80,7 +80,7 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
       secondary: {ability: aim, priority: 30} # 次动作
   - item_id: nautilus_shield # 装备目录中的定义 ID
     occupies_off_hand: false # 占用副手时暂停副手能力和表现
-    switch_animation: sword_equip # 换装动画 ID；可按装备独立指定
+    switch_animation: sword_idle # 换装动画 ID；使用已导入的持剑待机片段过渡，可按装备指定其他片段
     capabilities: # 可组合的能力定义
       guard: # 独立防御能力
         geometry: shield # 格挡盒 ID

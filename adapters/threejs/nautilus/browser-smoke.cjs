@@ -47,7 +47,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
             const updateScene=Scene.prototype.updateMatrixWorld;
             Scene.prototype.updateMatrixWorld=function(force){if(this.getObjectByName('universe-planets'))window.testScene=this;return updateScene.call(this,force);};
             const update=PerspectiveCamera.prototype.updateMatrixWorld;
-            PerspectiveCamera.prototype.updateMatrixWorld=function(force){window.testCamera=this;return update.call(this,force);};
+            PerspectiveCamera.prototype.updateMatrixWorld=function(force){if(this.name==='nautilus-world-camera')window.testCamera=this;return update.call(this,force);};
         });
         await page.waitForFunction(()=>!!window.testCamera&&!!window.testScene);
         // 真实角色模型的骨骼挂点与原地转向；不以包围盒中心代替业务位置。
@@ -75,9 +75,12 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         };
         // 记录真实提交到 WASM 的离散动作；首次点击不得顺带使用道具。
         await page.evaluate(()=>{
-            window.testPrimaryActions=[];window.testSecondary=false;window.testGuardSeen=false;window.testStance='';window.testSwing=0;
+            window.testPrimaryActions=[];window.testFreezeSimulation=false;window.testSecondary=false;window.testGuardSeen=false;window.testStance='';window.testSwing=0;
             const snapshot=NautilusClient.prototype.snapshot;
             NautilusClient.prototype.snapshot=function(){const s=snapshot.call(this);testStance=s.stance;testSwing=s.swing;return s;};
+            // 人物预览用例只隔离模拟步，不替换真实渲染、输入或 Pointer Lock。
+            const advance=NautilusClient.prototype.update;
+            NautilusClient.prototype.update=function(ms){return window.testFreezeSimulation?0:advance.call(this,ms);};
             const input=NautilusClient.prototype.input;
             NautilusClient.prototype.input=function(walk,steer,flags,action=0){
                 if(action===3)testPrimaryActions.push(action);
@@ -163,6 +166,9 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         const figure=page.locator('#equipment-preview'),rect=await figure.boundingBox();
         assert.ok((await figure.evaluate(e=>getComputedStyle(e).cursor)).includes('grab.svg'));
         assert.ok((await page.locator('#bag-tabs [data-bag="0"]').evaluate(e=>getComputedStyle(e).cursor)).includes('point.svg'));
+        await page.evaluate(()=>{testFreezeSimulation=true;});
+        // 相机继续真实渲染；隔离背包期间可能发生的自动战斗/重生位移。
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         const viewBefore=await page.evaluate(()=>({figure:document.querySelector('#equipment-preview').toDataURL(),portrait:document.querySelector('#portrait').toDataURL(),camera:testCamera.position.toArray(),yaw:Number(document.querySelector('#equipment-preview').dataset.previewYaw)}));
         await page.mouse.move(rect.x+rect.width*.3,rect.y+rect.height*.5);
         await page.mouse.down();
@@ -173,7 +179,8 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         const viewAfter=await page.evaluate(()=>({figure:document.querySelector('#equipment-preview').toDataURL(),portrait:document.querySelector('#portrait').toDataURL(),camera:testCamera.position.toArray(),yaw:Number(document.querySelector('#equipment-preview').dataset.previewYaw)}));
         assert.notEqual(viewBefore.figure,viewAfter.figure);
         assert.equal(viewBefore.portrait,viewAfter.portrait);
-        assert.ok(Math.hypot(...viewAfter.camera.map((v,i)=>v-viewBefore.camera[i]))<.1);
+        assert.ok(Math.hypot(...viewAfter.camera.map((v,i)=>v-viewBefore.camera[i]))<.1,`预览拖动不得改变世界相机：${JSON.stringify({before:viewBefore.camera,after:viewAfter.camera})}`);
+        await page.evaluate(()=>{testFreezeSimulation=false;});
         await page.mouse.move(rect.x+rect.width*.4,rect.y+rect.height*.5);
         assert.equal(Number(await figure.getAttribute('data-preview-yaw')),viewAfter.yaw);
         assert.equal(await page.evaluate(()=>document.pointerLockElement),null);

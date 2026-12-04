@@ -6,10 +6,10 @@ namespace nautilus {
 // 角色状态来自现有权威数据及当前动作组，不保存会过期的标签副本。
 gamekit::action::Tags ActionSystem::actor_tags(const ActorRuntime& actor) const noexcept{
     StateContext context;
-    const auto gear=movement_attack_gear(actor);
     context.armed=preferred_attack_gear(actor)!=0;
     context.guard_capable=guard_gear(actor)!=0;
-    context.projectile_capable=has_projectile(gear);
+    // 标签表达当前全部可用能力，而不是偏好的主攻通道，保持 AI 预览与执行准入一致。
+    context.projectile_capable=has_projectile(attack_gear(actor,InputChannel::primary))||has_projectile(attack_gear(actor,InputChannel::secondary));
     context.guard_input=guard_requested(actor);
     if(actor.combat){
         const auto& combat=*actor.combat;

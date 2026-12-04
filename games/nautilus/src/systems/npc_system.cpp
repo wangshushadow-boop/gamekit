@@ -190,7 +190,8 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
                         for(const auto item:a.ai_weapon_items){
                             const auto preview=step.effects.ability_options(step.effects.user,a,item);
                             const auto candidate=choose_attack(preview,gap,exposed);
-                            if(candidate&&(!best||candidate->score>best->score+tactics.switch_margin)){
+                            // 收益阈值只和当前装备比较，候选之间取真正最高分。
+                            if(candidate&&(!equipped||candidate->score>equipped->score+tactics.switch_margin)&&(!best||candidate->score>best->score+1e-9)){
                                 best=candidate;change=item;
                             }
                         }

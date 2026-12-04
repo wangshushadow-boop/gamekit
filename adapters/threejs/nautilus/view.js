@@ -63,6 +63,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
     const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.08,220);
+    camera.name='nautilus-world-camera'; // 独立于角色预览等离屏相机
     renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
     const renderWeather=createWeatherView(scene);
     const R=island.radius;
@@ -270,14 +271,14 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
                 }else if(combat.stage>=2&&combat.stage<=4){
                     names=[combat.animation];phase=combat.pose_phase;
                 }else if(combat.switch_phase>=0){
-                    names=[combat.switch_animation,'idle_loop'];phase=combat.switch_phase;
+                    names=[combat.switch_animation];phase=combat.switch_phase;
                 }else if(combat.height)names=['jump_loop'];
                 else if(guarding){names=[combat.guard_animation];phase=combat.guard_phase;}
                 else if(combat.flags&16)names=[combat.aim_animation];
                 else if(crouching)names=[moving?'crouch_fwd_loop':'crouch_idle_loop'];
                 else if(moving)names=[sprinting?'sprint_loop':'walk_loop'];
                 const backwards=i===0&&playerBackward&&['walk_loop','crouch_fwd_loop'].includes(names[0]);
-                if(g.animation&&!g.animation.play(names,dt,phase,backwards)&&phase!==null&&combat.stage>=2&&combat.stage<=6)throw Error('角色战斗动画缺失 '+names[0]);
+                if(g.animation&&!g.animation.play(names,dt,phase,backwards)&&phase!==null&&((combat.stage>=2&&combat.stage<=6)||combat.switch_phase>=0||guarding))throw Error('角色战斗动画缺失 '+names[0]);
                 if(g.gear)g.gear.update(combat.equipment_visuals);
                 else if(g.tool)g.tool.visible=!!combat.held_info;
                 if(!g.animation&&g.tool){

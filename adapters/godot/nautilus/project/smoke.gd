@@ -203,6 +203,7 @@ func run() -> void:
 	if not check(not gesture.direction_pressed("move_left",3000) and not gesture.direction_pressed("move_left",3300),"双击超时无闪身"):return
 	if not check(gesture.attack_pressed("MouseLeft") and not gesture.attack_pressed("MouseLeft"),"攻击按下只提交一次"):return
 	if not check(gesture.attack_released("MouseLeft")==23,"松开仅提交释放意图"):return
+	if not check(gesture.attack_pressed("MouseRight",true) and gesture.attack_released("MouseLeft")==0 and gesture.attack_released("MouseRight")==31,"次通道攻击必须由同一按键释放"):return
 	gesture.attack_pressed("MouseLeft")
 	gesture.cancel_attack()
 	if not check(gesture.attack_released("MouseLeft")==0,"闪避取消蓄力输入"):return
@@ -476,7 +477,7 @@ func run() -> void:
 	send_key(KEY_2,false)
 	if not check(scene.pending==[25],"数字键选择对应快捷槽"):return
 	for i in 7:scene._physics_process(.02)
-	if not check(scene.game.snapshot().quickbar.held==3 and scene.view.weapon_change.active and scene.view.weapon_change.influence>.85,"收刀时仍握剑且上半身动作生效"):return
+	if not check(scene.game.snapshot().quickbar.held==3 and scene.view.weapon_change.active and scene.view.weapon_change.influence>.85 and scene.view.weapon_change.clip_name==scene.game.snapshot().combat_actors[scene.game.snapshot().actors[0].id].switch_animation,"收刀时仍握剑且配置上半身动作生效"):return
 	scene._physics_process(.02)
 	if not check(scene.game.snapshot().quickbar.held==5 and bar.skills.text.contains("拉弓") and bar.skills.text.contains("瞄准"),"动作中点更换主手及提示"):return
 	for i in 8:scene._physics_process(.02)

@@ -4,7 +4,7 @@
         '采到一颗浆果。靠近兔子喂食，或换个地方种下。','先获得浆果或种子。','离其他果丛再远一点。','已种下浆果，稍后会结果。',
         '你在家门口醒来了。','小动物回窝休养了。','挡住了正面冲撞，受到的伤害降低。','被冲撞了！转向侧面避开下一击。',
         '绒耳兔受惊跑开了。','壳角兽开始刨地，快躲开！','举起工具……','挥了一下，目标不在前方近处。','果园已满。','请靠近家园商店。','交易成功。','交易失败：余额、库存或容量不足。','已拥有钢制工具。','已穿戴装备。','附近没有可采集的资源。','采集成功。','制作完成，可以摆放。','材料或成品不足。','这里不能摆放，请转向或换个位置。','建造完成。','已收回背包。','附近没有可收回的建筑。','建筑数量已达上限。','只有星球所有者可以种植、建造或拆除。'];
-    const kinds=['player','rabbit','beast'],modes=['idle','windup','charge','recover','stunned','flee','rest','chase','return'],stances=['walk','sprint','crouch','guard','dodge'];
+    const kinds=['player','rabbit','beast'],modes=['idle','windup','charge','recover','stunned','flee','rest','chase','return'],stances=['walk','sprint','crouch','guard','dodge','step_dodge'];
     const check=e=>{if(e!==0)throw new Error('Nautilus API 错误码 '+e);};
     const vector=(v,o)=>[v.getFloat64(o,true),v.getFloat64(o+8,true),v.getFloat64(o+16,true)];
     class NautilusClient{

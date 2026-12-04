@@ -49,7 +49,7 @@ int main(int argc,char** argv){
         std::string yaml{std::istreambuf_iterator<char>(source),{}};
         const auto at=yaml.find("  - item_id: nautilus_shield");CHECK(at!=std::string::npos);
         yaml.replace(at,yaml.size()-at,
-            "  - {item_id: nautilus_shield, occupies_off_hand: false, switch_animation: sword_equip, capabilities: {attack: {moveset: sword, socket: shield, range_m: 5, projectile: null}}, bindings: {primary: {ability: none, priority: 0}, secondary: {ability: attack, priority: 30}}}\n");
+            "  - {item_id: nautilus_shield, occupies_off_hand: false, switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: shield, range_m: 5, projectile: null}}, bindings: {primary: {ability: none, priority: 0}, secondary: {ability: attack, priority: 30}}}\n");
         {std::ofstream file(fixture/"templates/combat/weapons.yaml");file<<yaml;}
         {std::ofstream file(fixture/"templates/combat/actors.yaml");file<<"schema_version: 1\nactors:\n  - {x_m: -3.4, z_m: 0, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: []}\n";}
         Game dual(fixture,42);
