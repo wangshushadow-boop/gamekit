@@ -39,7 +39,7 @@ template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return 
 static_assert(sizeof(nautilus_scenery)==40 && offsetof(nautilus_scenery,radius_m)==24);
 static_assert(sizeof(nautilus_gear_info)==352 && offsetof(nautilus_gear_info,definition_id)==20 && offsetof(nautilus_gear_info,blade)==276);
 static_assert(sizeof(nautilus_instance_quickbar)==64 && offsetof(nautilus_instance_quickbar,phase)==48);
-static_assert(sizeof(nautilus_actor_combat_frame)==280 && offsetof(nautilus_actor_combat_frame,stance)==112 && offsetof(nautilus_actor_combat_frame,animation)==160 && offsetof(nautilus_actor_combat_frame,pose_phase)==216);
+static_assert(sizeof(nautilus_actor_combat_frame)==424 && offsetof(nautilus_actor_combat_frame,stance)==112 && offsetof(nautilus_actor_combat_frame,animation)==160 && offsetof(nautilus_actor_combat_frame,pose_phase)==216);
 static_assert(sizeof(nautilus_pose_sample_request)==136 && offsetof(nautilus_pose_sample_request,animation)==88 && sizeof(nautilus_socket_frame)==96);
 extern "C" {
 nautilus_error nautilus_get_hurt_bodies(const nautilus_context* c,nautilus_hurt_body* out,uint32_t capacity){
@@ -184,9 +184,9 @@ nautilus_error nautilus_update(nautilus_context* c,double elapsed_ms,uint32_t* s
     if(!c||!steps||!std::isfinite(elapsed_ms)||elapsed_ms<0)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{c->active()->set_spatial_query(c->spatial);c->active()->set_motion_provider(c->surface_motion,c->vertical_motion,c->motion_user);c->active()->set_pose_sampler(c->pose_sampler,c->pose_user);c->active()->set_weapon_sweep(c->sweep,c->sweep_user);c->active()->set_shield_query(c->shield,c->shield_user);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
 }
-nautilus_error nautilus_apply_tuning(nautilus_context* c,uint32_t attacks,const char* yaml,uint32_t validate_only){
-    if(!c||!yaml||attacks>1)return NAUTILUS_INVALID_ARGUMENT;
-    try{c->active()->apply_tuning(attacks!=0,yaml,validate_only!=0);return NAUTILUS_OK;}
+nautilus_error nautilus_apply_tuning(nautilus_context* c,uint32_t domain,const char* yaml,uint32_t validate_only){
+    if(!c||!yaml||domain>NAUTILUS_TUNING_WEAPONS)return NAUTILUS_INVALID_ARGUMENT;
+    try{c->active()->apply_tuning(domain,yaml,validate_only!=0);return NAUTILUS_OK;}
     catch(const std::exception&){return NAUTILUS_INVALID_ARGUMENT;}
 }
 nautilus_error nautilus_pause(nautilus_context* c){

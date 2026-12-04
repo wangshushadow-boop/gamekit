@@ -69,15 +69,15 @@ NpcEffects Game::npc_effects() noexcept{
         [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->combat_executor_.npc_weapon_range(a);},
         [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);return g.action_system_.guard_flag(a);},
         [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);return g.npc_system_.weapon_charge_time(a,g.action_system_,g.config_);},
-        [](void* u,const ActorRuntime& a,uint64_t item)noexcept->double{try{const auto& g=*static_cast<Game*>(u);const auto gear=g.inventory_system_.item_gear_for(a.id,item);return gear?g.weapon_system_.range(gear,g.config_,g.combat_system_.normal_rule().range_m):0.;}catch(...){return 0.;}},
+        [](void* u,const ActorRuntime& a,uint64_t item)noexcept->double{try{const auto& g=*static_cast<Game*>(u);const auto gear=g.inventory_system_.item_gear_for(a.id,item);return gear?g.weapon_system_.range(gear):0.;}catch(...){return 0.;}},
         [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->action_system_.preferred_attack_channel(a);}};
 }
 void Game::prepare(ActorId source,ActorId target){
     npc_system_.prepare(AIController::attack(source,target),npc_effects());
 }
 NpcStep Game::npc_step(){
-    double critical=std::max({config_.reach,config_.melee_assist_range_m,config_.beast_alert_range_m,config_.bow_range_m});
-    critical=std::max(critical,weapon_system_.max_range(config_,combat_system_.normal_rule().range_m));
+    double critical=std::max({config_.reach,config_.melee_assist_range_m,config_.beast_alert_range_m});
+    critical=std::max(critical,weapon_system_.max_range());
     return {actors_,characters_,config_,scheduler_,significance_,ability_system_,action_system_.status_rules(),
         spatial_system_,movement_system_,profiler_,world_system_.bushes(),environment_system_.frame(),tick_,world_system_.friendship(),critical+2,npc_effects()};
 }

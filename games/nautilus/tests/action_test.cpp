@@ -96,14 +96,15 @@ int main(int argc,char** argv){
     for(int i=0;i<100&&approach.attack_state().stage==NAUTILUS_ATTACK_APPROACH;++i)step(approach);
     CHECK(approach.attack_state().stage!=NAUTILUS_ATTACK_APPROACH);
     const auto stopped=approach.snapshot().actors[0].p;
-    const double initial_gap=angular(start.actors[0].p,start.actors[1].p)*cfg.radius-cfg.sword_range_m;
+    const double initial_gap=angular(start.actors[0].p,start.actors[1].p)*cfg.radius-2.;
     CHECK(angular(start.actors[0].p,stopped)*cfg.radius<=initial_gap+.011);
     // 通过 F8 使用的调参接口扩大剑的范围，已在范围内的目标应直接进入出招准备。
-    std::ifstream world(root/"world.yaml");
+    std::ifstream world(root/"templates/combat/weapons.yaml");
     std::string tuned,line;
-    while(std::getline(world,line))tuned+=(line.starts_with("sword_range_m:")?"sword_range_m: 5":line)+"\n";
+    while(std::getline(world,line))tuned+=(line.starts_with("        range_m: 2.0")?"        range_m: 5":line)+"\n";
     approach.pause();
-    approach.apply_tuning(false,tuned.c_str(),false);
+    for(int i=0;i<100&&approach.attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)step(approach);
+    approach.apply_tuning(NAUTILUS_TUNING_WEAPONS,tuned.c_str(),false);
     CHECK(approach.submit_input(0,0,0,NAUTILUS_ATTACK_PRESS,start.actors[1].id)==0);
     step(approach);
     const auto ready=approach.attack_state();

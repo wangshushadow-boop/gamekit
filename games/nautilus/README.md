@@ -48,7 +48,7 @@ P2：角色运行时见 `include/nautilus/actor/` 与 `src/actor/`；输入控�
 
 ## P3 武器与能力配置（首版）
 
-`templates/combat/weapons.yaml` 将装备物品定义映射至动作集，可分别配置攻击距离、投射物蓄力/速度和格挡能力；`movesets.yaml` 声明轻重击入口、命中类型及采集能力；`actions.yaml` v2 使用 moveset 而非 gear 编号，定义逐招时序、体力、连击、取消窗口和主动移动倍率；`innate.yaml` 声明野兽自身冲撞能力。旧动作 YAML 不兼容，使用仓库新文件。启动时校验所有引用，F8 应用动作配置前先完整校验，动作集/武器/自身能力配置重启生效。
+`templates/combat/weapons.yaml` 将装备物品定义映射至动作集，可分别配置攻击距离、投射物蓄力/速度和格挡能力；`movesets.yaml` 声明轻重击入口、命中类型及采集能力；`actions.yaml` v2 使用 moveset 而非 gear 编号，定义逐招时序、体力、连击、取消窗口和主动移动倍率；`innate.yaml` 声明野兽自身冲撞能力。旧动作 YAML 不兼容，使用仓库新文件。启动时校验所有引用，F8 应用动作配置前先完整校验，动作集/自身能力及武器结构配置重启生效；武器数值和动画可热更新。
 
 武器属性仍由 Equipment 模块提供。动作集共享只读定义，固定步按索引读取；换装成功后下一次动作从实际穿戴解析能力。新增 `nautilus.abilities` 测试覆盖动作集共享、独立射程、非法引用、连击、装备切换和自身能力。当前装备目录与客户端表现仍使用固定装备编号，新增任意装备物品的全链路配置化、人形 NPC 完整武器执行留待后续迁移，不宣称已经支持。
 
@@ -95,7 +95,7 @@ SpatialSystem 独立拥有索引、几何提供者和障碍缓存；MovementSyst
 
 ## R3 数据驱动装备
 
-新增装备时在 `templates/equipment/catalog.yaml` 登记定义、物品与装备模板、visual/icon/blade；创建对应 inventory/equipment YAML，并在 `templates/combat/weapons.yaml` 为主手绑定现有 moveset（可独立配置射程、拉弓与箭速）。复用美术表现即可，无须 C++ 枚举或客户端逐件判断。新外观在 `config/gear_visual.yaml` 增加 visual 条目。存档升级至 v4，旧版开发存档不兼容；快捷栏按实例而非定义绑定。新增 `nautilus.dynamic_gear`。
+新增装备时在 `templates/equipment/catalog.yaml` 登记定义、物品与装备模板、visual/icon/blade；创建对应 inventory/equipment YAML，并在 `templates/combat/weapons.yaml` 为手持装备绑定现有 moveset（可独立配置射程、拉弓与箭速）。复用美术表现即可，无须 C++ 枚举或客户端逐件判断。新外观在 `config/gear_visual.yaml` 增加 visual 条目。存档升级至 v4，旧版开发存档不兼容；快捷栏按实例而非定义绑定。新增 `nautilus.dynamic_gear`。
 
 ## R2.1 完整角色级战斗
 
@@ -133,4 +133,9 @@ SpatialSystem 独立拥有索引、几何提供者和障碍缓存；MovementSyst
 
 ## 武器能力组合 P2：输入通道与装备解耦
 
-`weapons.yaml` v3 为每个装备声明 primary / secondary 绑定（attack、guard、aim 或 none），以及竞争优先级；高优先级获胜，同优先级主手先于副手。武器占用副手时由 occupies_off_hand 声明，保留装备与存档，仅暂时禁用副手能力和表现。攻击和防御均可来自任一手，采样使用各自声明的真实挂点。攻击按下、释放、重击、连段及缓存记录通道和装备实例，不允许错误通道释放或换装后执行旧意图。AI 查询同一绑定，当前优先选择主通道攻击、否则次通道；更复杂的技能选择留给 P5。Godot 与 Three.js 读取权威绑定，不自行判断剑盾类别。快捷栏可切换两手装备，存档 v4 不变；C ABI 与客户端同步重编。动画/射程类别默认值配置化仍属于 P3。
+`weapons.yaml` v3 为每个装备声明 primary / secondary 绑定（attack、guard、aim 或 none），以及竞争优先级；高优先级获胜，同优先级主手先于副手。武器占用副手时由 occupies_off_hand 声明，保留装备与存档，仅暂时禁用副手能力和表现。攻击和防御均可来自任一手，采样使用各自声明的真实挂点。攻击按下、释放、重击、连段及缓存记录通道和装备实例，不允许错误通道释放或换装后执行旧意图。AI 查询同一绑定，当前优先选择主通道攻击、否则次通道；更复杂的技能选择留给 P5。Godot 与 Three.js 读取权威绑定，不自行判断剑盾类别。快捷栏可切换两手装备，存档 v4 不变；C ABI 与客户端同步重编。后续 P3 已移除类别默认值并将动画参数配置化。
+
+
+## 武器能力组合 P3：数值与动画配置
+
+`weapons.yaml` v4 是武器射程、投射参数、格挡角度/减伤/体力、准备/瞄准/格挡/换装动画的唯一配置来源。移除 `world.yaml` 中旧的剑斧弓及格挡专属参数；没有类别回退或旧版解析。普通近战的非投射能力使用 `projectile: null`；投射能力显式声明飞行速度、充能时长、伤害/速度倍率、发射点几何和动画。碰撞与可见姿态读取同一配置。F8 可在攻击、格挡、换装和在途投射物结束后热更新武器数值及动画，结构、输入绑定或几何挂点变动需重建会话。世界通用动作策略、完美格挡时机、反击窗口、硬直和移动规则仍为通用配置，不复制至每件武器。C ABI 角色快照新增动画字符串，两端须重新构建；存档 v4 不变。

@@ -3,6 +3,7 @@ signal closed
 var game_scene
 const WORLD="games/nautilus/world.yaml"
 const ACTIONS="games/nautilus/templates/combat/actions.yaml"
+const WEAPONS="games/nautilus/templates/combat/weapons.yaml"
 const INPUT="adapters/godot/nautilus/project/input_behavior.yaml"
 const BINDINGS="adapters/godot/nautilus/input_defaults.yaml"
 const FEEDBACK="adapters/godot/nautilus/project/combat_feedback.yaml"
@@ -229,7 +230,7 @@ func select_file(index:int,field_index:int=-1)->void:
 	draw_rows(field_index)
 
 func live_file()->bool:
-	return current in [WORLD,ACTIONS,INPUT,BINDINGS,MOVEMENT,FEEDBACK]
+	return current in [WORLD,ACTIONS,WEAPONS,INPUT,BINDINGS,MOVEMENT,FEEDBACK]
 
 func open_field_file(event:InputEvent,row:Dictionary)->void:
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:
@@ -302,6 +303,10 @@ func draft()->String:
 	result.append_array(bytes.slice(pos))
 	return result.get_string_from_utf8()
 
+# 领域编号与 C ABI 一致；武器配置使用独立事务。
+func tuning_domain(path:String)->int:
+	return 2 if path==WEAPONS else (1 if path==ACTIONS else 0)
+
 func validate(content:String)->bool:
 	var parsed:Dictionary=game_scene.game.inspect_yaml(content)
 	if not parsed.has("rows"):
@@ -324,7 +329,7 @@ func validate(content:String)->bool:
 		if parsed.rows[i].path!=original[i].path:
 			status.text="字段结构改变："+str(original[i].path)
 			return false
-	if current in [WORLD,ACTIONS] and game_scene.game.apply_tuning(current==ACTIONS,content,true)!=0:
+	if current in [WORLD,ACTIONS,WEAPONS] and game_scene.game.apply_tuning(tuning_domain(current),content,true)!=0:
 		status.text="配置校验失败，请检查取值及关联参数。"
 		return false
 	var raw:String=documents[current].raw
@@ -352,8 +357,8 @@ func binding_keys(data:Variant)->Dictionary:
 func apply_current()->void:
 	var content:=draft()
 	if not validate(content):return
-	if current in [WORLD,ACTIONS]:
-		if game_scene.game.apply_tuning(current==ACTIONS,content)!=0:
+	if current in [WORLD,ACTIONS,WEAPONS]:
+		if game_scene.game.apply_tuning(tuning_domain(current),content)!=0:
 			status.text="当前动作尚未结束，请稍后再应用。"
 			return
 		session_changes[current]=content
@@ -395,7 +400,7 @@ func write_current()->void:
 
 func reapply()->void:
 	for path in session_changes:
-		if game_scene.game.apply_tuning(path==ACTIONS,session_changes[path])!=0:push_error("无法恢复调参："+str(path))
+		if game_scene.game.apply_tuning(tuning_domain(path),session_changes[path])!=0:push_error("无法恢复调参："+str(path))
 
 func apply_adapter(content:String,validate_only:bool=false)->bool:
 	var data:Dictionary=game_scene.bindings.parse(content)
@@ -438,7 +443,7 @@ func apply_adapter(content:String,validate_only:bool=false)->bool:
 		for key in ["debug_sample_limit","sweep_substeps","trail_max_samples","particle_count","max_effects_per_update"]:
 			if data[key]!=floor(data[key]):return false
 		if data.debug_sample_limit<8 or data.debug_sample_limit>512 or data.sweep_substeps>8:return false
-		if data.trail_max_samples<2 or data.trail_max_samples>64 or data.shield_guard_phase>1:return false
+		if data.trail_max_samples<2 or data.trail_max_samples>64:return false
 		for phase in data.clip_contact_phases.values():
 			if phase<=0 or phase>=1:return false
 		for extent in data.shield_half_extents_m:

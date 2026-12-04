@@ -4,10 +4,18 @@
 #include <algorithm>
 #include <utility>
 #include <stdexcept>
+#include <fstream>
+#include <iterator>
 namespace nautilus {
 void WeaponSystem::load(const std::filesystem::path& root,const AbilitySystem& abilities,const GearCatalog& catalog){
-    const auto docs=YAML::LoadAllFromFile((root/"templates/combat/weapons.yaml").string());
-    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=2||docs[0]["schema_version"].as<uint32_t>()!=3||!docs[0]["weapons"].IsSequence())
+    std::ifstream in(root/"templates/combat/weapons.yaml");
+    if(!in)throw std::runtime_error("缺少武器能力配置");
+    const std::string yaml{std::istreambuf_iterator<char>(in),{}};
+    load_yaml(yaml,abilities,catalog);
+}
+void WeaponSystem::load_yaml(std::string_view yaml,const AbilitySystem& abilities,const GearCatalog& catalog){
+    const auto docs=YAML::LoadAll(std::string(yaml));
+    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=2||docs[0]["schema_version"].as<uint32_t>()!=4||!docs[0]["weapons"].IsSequence())
         throw std::runtime_error("武器能力配置格式非法");
     const auto parse_socket=[](const YAML::Node& node){
         const auto socket=node.as<std::string>();
@@ -16,50 +24,66 @@ void WeaponSystem::load(const std::filesystem::path& root,const AbilitySystem& a
         if(socket=="projectile")return CombatSocket::projectile;
         throw std::runtime_error("未知装备挂点："+socket);
     };
+    const auto number=[](const YAML::Node& row,const char* key,double lo,double hi){
+        const double v=row[key].as<double>();
+        if(!std::isfinite(v)||v<lo||v>hi)throw std::runtime_error(std::string("武器能力数值非法：")+key);
+        return v;
+    };
+    const auto clip=[](const YAML::Node& node){
+        const auto name=node.as<std::string>();
+        if(name.empty()||name.size()>=48)throw std::runtime_error("武器动画名称非法："+name);
+        return name;
+    };
     std::vector<WeaponProfile> candidate(catalog.size()+1);
     std::vector<bool> seen(catalog.size()+1);
     for(const auto& row:docs[0]["weapons"]){
-        if(!row.IsMap()||row.size()!=4||!row["item_id"]||!row["capabilities"]||!row["capabilities"].IsMap()||!row["bindings"]||!row["occupies_off_hand"])
+        if(!row.IsMap()||row.size()!=5||!row["switch_animation"]||!row["item_id"]||!row["capabilities"]||!row["capabilities"].IsMap()||!row["bindings"]||!row["occupies_off_hand"])
             throw std::runtime_error("武器能力字段非法");
         const auto item=row["item_id"].as<std::string>();
         const auto gear=catalog.index(item);
         if(gear<0||seen[gear+1])throw std::runtime_error("武器物品定义未知或重复："+item);
         seen[gear+1]=true;
-        auto& p=candidate[gear+1];
+        auto& p=candidate[gear+1];p.switch_animation=clip(row["switch_animation"]);
         const auto caps=row["capabilities"];
         if(caps.size()==0||caps.size()>2)throw std::runtime_error("武器能力列表为空或过多："+item);
         // 每种能力独立解析；拒绝重复或未知能力，不保留旧版平铺字段。
         for(const auto& entry:caps){
             const auto key=entry.first.as<std::string>();const auto data=entry.second;
             if(key=="attack"){
-                if(p.attack||!data.IsMap()||data.size()!=6||!data["socket"]||!data["moveset"]||!data["range_source"]||!data["range_m"]||!data["draw_s"]||!data["projectile_speed_mps"])
+                if(p.attack||!data.IsMap()||data.size()!=4||!data["socket"]||!data["moveset"]||!data["range_m"]||!data["projectile"])
                     throw std::runtime_error("攻击能力字段非法："+item);
                 AttackCapability a;a.socket=parse_socket(data["socket"]);
                 a.moveset_index=abilities.moveset_id(data["moveset"].as<std::string>());
                 if(!a.moveset_index)throw std::runtime_error("未知攻击动作集："+item);
-                const auto source=data["range_source"].as<std::string>();
-                if(source=="normal")a.range_source=RangeSource::normal;
-                else if(source=="sword")a.range_source=RangeSource::sword;
-                else if(source=="axe")a.range_source=RangeSource::axe;
-                else if(source=="bow")a.range_source=RangeSource::bow;
-                else throw std::runtime_error("武器距离来源非法："+item);
-                a.range_m=data["range_m"].as<double>();
-                a.draw_s=data["draw_s"].as<double>();a.projectile_speed_mps=data["projectile_speed_mps"].as<double>();
-                if(!std::isfinite(a.range_m)||a.range_m<0||a.range_m>1000)throw std::runtime_error("武器距离非法："+item);
-                if(!std::isfinite(a.draw_s)||a.draw_s<0||a.draw_s>10||(a.draw_s>0&&a.draw_s<.02)||
-                   !std::isfinite(a.projectile_speed_mps)||a.projectile_speed_mps<0||a.projectile_speed_mps>1000)
-                    throw std::runtime_error("投射物参数非法："+item);
+                a.range_m=number(data,"range_m",.001,1000);
                 const auto* moveset=abilities.moveset(a.moveset_index);
-                if((moveset->hit_type==HitType::projectile)!=(a.socket==CombatSocket::projectile))throw std::runtime_error("攻击类型与挂点不一致："+item);
-                if((a.draw_s>0||a.projectile_speed_mps>0)&&moveset->hit_type!=HitType::projectile)
-                    throw std::runtime_error("非投射物动作集不得配置拉弓或箭速："+item);
+                const bool projectile=moveset->hit_type==HitType::projectile;
+                if(projectile!=(a.socket==CombatSocket::projectile)||projectile!=data["projectile"].IsMap())
+                    throw std::runtime_error("攻击类型、挂点和投射参数不一致："+item);
+                if(projectile){
+                    const auto q=data["projectile"];
+                    if(q.size()!=10)throw std::runtime_error("投射能力字段非法："+item);
+                    ProjectileCapability v;
+                    v.draw_s=number(q,"draw_s",.02,10);v.speed_mps=number(q,"speed_mps",.001,1000);
+                    v.min_speed_factor=number(q,"min_speed_factor",.001,1);
+                    v.min_damage_factor=number(q,"min_damage_factor",0,100);
+                    v.max_damage_factor=number(q,"max_damage_factor",v.min_damage_factor,100);
+                    v.launch_height_m=number(q,"launch_height_m",0,5);v.embedded_s=number(q,"embedded_s",0,10);
+                    v.geometry=q["geometry"].as<std::string>();
+                    v.prepare_animation=clip(q["prepare_animation"]);v.aim_animation=clip(q["aim_animation"]);
+                    if(v.geometry.empty())throw std::runtime_error("投射挂点几何不能为空："+item);
+                    a.projectile=std::move(v);
+                }else if(!data["projectile"].IsNull())throw std::runtime_error("非投射攻击必须声明 projectile: null");
                 p.attack=std::move(a);
             }else if(key=="guard"){
-                if(p.guard||!data.IsMap()||data.size()!=2||!data["geometry"]||!data["socket"])
+                if(p.guard||!data.IsMap()||data.size()!=7||!data["geometry"]||!data["socket"]||!data["animation"])
                     throw std::runtime_error("格挡能力字段非法："+item);
                 GuardCapability g;
                 g.geometry=data["geometry"].as<std::string>();
-                g.socket=parse_socket(data["socket"]);
+                g.socket=parse_socket(data["socket"]);g.animation=clip(data["animation"]);
+                g.half_angle_deg=number(data,"half_angle_deg",.001,180);
+                g.damage_factor=number(data,"damage_factor",0,1);
+                g.stamina=number(data,"stamina",0,10000);g.perfect_stamina=number(data,"perfect_stamina",0,g.stamina);
                 if(g.geometry.empty())throw std::runtime_error("格挡几何为空："+item);
                 p.guard=std::move(g);
             }else throw std::runtime_error("未知武器能力："+key);
@@ -85,32 +109,27 @@ void WeaponSystem::load(const std::filesystem::path& root,const AbilitySystem& a
         if(bool(p.attack)!=attack_bound||bool(p.guard)!=guard_bound)throw std::runtime_error("存在未绑定的武器能力："+item);
     }
     double maximum=0;for(const auto& row:candidate)if(row.attack)maximum=std::max(maximum,row.attack->range_m);
-    profiles_=std::move(candidate);max_override_=maximum;
+    profiles_=std::move(candidate);max_range_=maximum;
 }
 const WeaponProfile& WeaponSystem::profile(uint32_t gear) const noexcept{return profiles_[gear<profiles_.size()?gear:0];}
-double WeaponSystem::range(uint32_t gear,const Config& config,double normal_range) const noexcept{
-    const auto& attack=profile(gear).attack;
-    if(!attack)return 0.;
-    const auto& p=*attack;
-    if(p.range_m>0)return p.range_m;
-    switch(p.range_source){
-        case RangeSource::sword:return config.sword_range_m;
-        case RangeSource::axe:return config.axe_range_m;
-        case RangeSource::bow:return config.bow_range_m;
-        default:return normal_range;
+double WeaponSystem::range(uint32_t gear)const noexcept{
+    const auto& a=profile(gear).attack;return a?a->range_m:0.;
+}
+double WeaponSystem::draw_time(uint32_t gear)const noexcept{
+    const auto& a=profile(gear).attack;return a&&a->projectile?a->projectile->draw_s:0.;
+}
+bool WeaponSystem::same_layout(const WeaponSystem& other)const noexcept{
+    if(profiles_.size()!=other.profiles_.size())return false;
+    for(size_t i=0;i<profiles_.size();++i){
+        const auto& a=profiles_[i];const auto& b=other.profiles_[i];
+        if(bool(a.attack)!=bool(b.attack)||bool(a.guard)!=bool(b.guard)||a.occupies_off_hand!=b.occupies_off_hand)return false;
+        for(size_t k=0;k<2;++k)if(a.bindings[k].kind!=b.bindings[k].kind||a.bindings[k].priority!=b.bindings[k].priority)return false;
+        if(a.attack&&(a.attack->moveset_index!=b.attack->moveset_index||a.attack->socket!=b.attack->socket||
+            bool(a.attack->projectile)!=bool(b.attack->projectile)))return false;
+        if(a.guard&&(a.guard->socket!=b.guard->socket||a.guard->geometry!=b.guard->geometry))return false;
+        if(a.attack&&a.attack->projectile&&a.attack->projectile->geometry!=b.attack->projectile->geometry)return false;
     }
-}
-double WeaponSystem::max_range(const Config& c,double normal) const noexcept{
-    // 配置任意多装备也不在固定步遍历目录；默认射程调参仍即时生效。
-    return std::max({normal,c.sword_range_m,c.axe_range_m,c.bow_range_m,max_override_});
-}
-double WeaponSystem::draw_time(uint32_t gear,const Config& config) const noexcept{
-    const auto& p=profile(gear).attack;
-    return p&&p->draw_s>0?p->draw_s:config.bow_draw_s;
-}
-double WeaponSystem::projectile_speed(uint32_t gear,const Config& config) const noexcept{
-    const auto& p=profile(gear).attack;
-    return p&&p->projectile_speed_mps>0?p->projectile_speed_mps:config.bow_arrow_speed_mps;
+    return true;
 }
 ResolvedBinding WeaponSystem::binding(uint32_t main,uint32_t off,InputChannel channel)const noexcept{
     ResolvedBinding selected{};uint32_t priority=0;
@@ -120,10 +139,6 @@ ResolvedBinding WeaponSystem::binding(uint32_t main,uint32_t off,InputChannel ch
         if(b.kind!=BindingKind::none&&b.priority>priority){selected={gears[slot],slot,b.kind};priority=b.priority;}
     }
     return selected;
-}
-bool WeaponSystem::projectile(uint32_t gear,const AbilitySystem& abilities) const noexcept{
-    const auto* m=abilities.moveset(moveset_index(gear));
-    return m&&m->hit_type==HitType::projectile;
 }
 bool WeaponSystem::gathers(uint32_t gear,const AbilitySystem& abilities) const noexcept{
     const auto* m=abilities.moveset(moveset_index(gear));

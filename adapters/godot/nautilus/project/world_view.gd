@@ -517,13 +517,13 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 		clips=[step_dodge_clip(evade,Vector3(f),up)]
 		phase=state.dodge_phase
 	elif bool(state.attack.projectile) and int(state.attack.stage) in [5,6]:
-		clips=["ranged_bow_draw"]
+		clips=[str(state.attack.animation)]
 		phase=float(state.attack.pose_phase)
 	elif bool(state.attack.projectile) and int(state.attack.stage) in [2,3,4]:
 		clips=[str(state.attack.animation)]
 		phase=float(state.attack.pose_phase)
 	elif aiming:
-		clips=["ranged_bow_idle"]
+		clips=[str(state.aim_animation)]
 	elif int(state.attack.stage)==1:
 		# 自动接敌时只使用行走/待机动作，不预摆挥剑姿势。
 		clips=["walk_loop"] if moving else ["idle_loop"]
@@ -540,7 +540,7 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 		phase=1.0-feedback.reaction(actor_id)
 	elif state.height>0: clips=["jump_loop"]
 	elif state.stance==3:
-		clips=["sword_block"]
+		clips=[str(state.guard_animation)]
 		phase=float(state.guard_phase) # 可见盾牌与碰撞姿态一致
 	elif state.stance==2: clips=["crouch_fwd_loop"] if moving else ["crouch_idle_loop"]
 	elif moving: clips=["sprint_loop"] if state.stance==1 else ["walk_loop"]
@@ -559,7 +559,7 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 	if is_instance_valid(feet_modifier):
 		var stride:float=prior.distance_to(p)*radius
 		if Vector3(p-prior).dot(f)<0:stride=-stride
-		feet_modifier.advance_step(stride,moving and str(clips[0]).begins_with("ranged_bow"))
+		feet_modifier.advance_step(stride,moving and (aiming or (bool(state.attack.projectile) and int(state.attack.stage) in [2,3,4,5,6])))
 	if is_instance_valid(change_modifier):change_modifier.set_phase(float(state.quickbar.phase))
 	actor.scale.y=1.0
 	art.set_equipment(actor,state.equipment_visuals)

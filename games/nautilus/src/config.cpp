@@ -11,12 +11,12 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     if(docs.size()!=1||!docs[0].IsMap())throw std::runtime_error("world.yaml 格式无效");
     const auto& n=docs[0];
     const std::unordered_set<std::string> keys{"schema_version","radius","sprint_speed","crouch_speed","jump_speed","gravity",
-        "charge_height","guard_damage_factor","turn_speed","reach","regrow","rest","melee_assist_range_m","windup","charge_speed",
+        "charge_height","turn_speed","reach","regrow","rest","melee_assist_range_m","windup","charge_speed",
         "beast_alert_range_m","beast_charge_start_m","beast_leash_m","beast_chase_speed_mps","weapon_switch_s",
         "bag_slots","bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s","bench_wood","cabin_wood","cabin_stone",
         "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","bench_radius_m","cabin_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
         "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","bag_count","dodge_duration_s","dodge_distance_m","dodge_curve",
-        "hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","sword_range_m","axe_range_m","bow_range_m","bow_draw_s","bow_arrow_speed_mps","guard_half_angle_deg","guard_stamina","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale","dodge_stamina","dodge_invulnerable_s","sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stamina","perfect_guard_stun_s","perfect_counter_window_s","human_poise","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s","starter_main_hand","attack_dodge_cancel_phase","step_dodge_duration_s","step_dodge_distance_m","step_dodge_stamina","step_dodge_invulnerable_s","jump_hold_max_s","jump_min_speed","attack_hold_threshold_s","attack_charge_max_s","attack_prepare_min_s","attack_approach_max_s","attack_assist_angle_deg","attack_charge_damage_max"};
+        "hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale","dodge_stamina","dodge_invulnerable_s","sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stun_s","perfect_counter_window_s","human_poise","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s","starter_main_hand","attack_dodge_cancel_phase","step_dodge_duration_s","step_dodge_distance_m","step_dodge_stamina","step_dodge_invulnerable_s","jump_hold_max_s","jump_min_speed","attack_hold_threshold_s","attack_charge_max_s","attack_prepare_min_s","attack_approach_max_s","attack_assist_angle_deg","attack_charge_damage_max"};
     std::unordered_set<std::string> seen;
     for(const auto& e:n){const auto k=e.first.as<std::string>();if(!keys.contains(k)||!seen.insert(k).second)throw std::runtime_error("未知或重复字段: "+k);}
     if(seen.size()!=keys.size())throw std::runtime_error("缺少世界配置字段");
@@ -30,7 +30,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     };
     auto integer=[&](const char* k){const auto x=number(k);if(std::floor(x)!=x||x>UINT32_MAX)throw std::runtime_error("需要整数");return static_cast<uint32_t>(x);};
     Config c{integer("schema_version"),number("radius"),number("sprint_speed"),number("crouch_speed"),number("jump_speed"),
-        number("gravity"),number("charge_height"),number("guard_damage_factor"),number("turn_speed"),number("reach"),number("regrow"),
+        number("gravity"),number("charge_height"),number("turn_speed"),number("reach"),number("regrow"),
         number("rest"),number("melee_assist_range_m"),number("windup"),number("charge_speed"),
         number("beast_alert_range_m"),number("beast_charge_start_m"),number("beast_leash_m"),number("beast_chase_speed_mps"),number("weapon_switch_s"),
         integer("bag_slots"),integer("bag_weight_g"),integer("player_gold"),integer("merchant_gold"),
@@ -44,10 +44,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
         throw std::runtime_error("壳角兽追击距离或速度非法");
     c.hit_stun_s=number("hit_stun_s");c.hit_stun_cooldown_s=number("hit_stun_cooldown_s");
     c.knockback_m=number("knockback_m");c.knockback_s=number("knockback_s");
-    c.sword_range_m=number("sword_range_m");c.axe_range_m=number("axe_range_m");c.bow_range_m=number("bow_range_m");
-    c.bow_draw_s=number("bow_draw_s");c.bow_arrow_speed_mps=number("bow_arrow_speed_mps");
-    c.guard_half_angle_deg=number("guard_half_angle_deg");
-    c.guard_stamina=number("guard_stamina");c.guard_stun_s=number("guard_stun_s");c.stamina_regen_mps=number("stamina_regen_mps");
+    c.guard_stun_s=number("guard_stun_s");c.stamina_regen_mps=number("stamina_regen_mps");
     c.counter_window_s=number("counter_window_s");c.counter_damage_scale=number("counter_damage_scale");
     c.dodge_stamina=number("dodge_stamina");
     c.attack_dodge_cancel_phase=number("attack_dodge_cancel_phase");
@@ -69,7 +66,6 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     c.sprint_stamina_per_s=number("sprint_stamina_per_s");
     c.stamina_regen_delay_s=number("stamina_regen_delay_s");
     c.perfect_guard_s=number("perfect_guard_s");
-    c.perfect_guard_stamina=number("perfect_guard_stamina");
     c.perfect_guard_stun_s=number("perfect_guard_stun_s");
     c.perfect_counter_window_s=number("perfect_counter_window_s");
     c.human_poise=number("human_poise");
@@ -80,10 +76,9 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     c.starter_main_hand=n["starter_main_hand"].as<std::string>();
     if(c.starter_main_hand.empty()||c.starter_main_hand.size()>=64)throw std::runtime_error("初始主手物品 ID 非法");
     if(c.hit_stun_s<=0||c.hit_stun_cooldown_s<c.hit_stun_s||c.knockback_s<.02||c.knockback_s>c.hit_stun_s||
-       c.knockback_m>5||c.sword_range_m<=0||c.axe_range_m<=0||c.bow_range_m<=0||c.bow_draw_s<=0||c.bow_arrow_speed_mps<=0||
-       c.guard_half_angle_deg>180||c.guard_half_angle_deg<=0||c.counter_damage_scale<1||
+       c.knockback_m>5||c.counter_damage_scale<1||
        c.dodge_stamina<=0||c.dodge_invulnerable_s>c.dodge_duration_s||c.perfect_guard_s<=0||
-       c.perfect_guard_stamina>c.guard_stamina||c.perfect_counter_window_s<c.counter_window_s||
+       c.perfect_counter_window_s<c.counter_window_s||
        c.human_poise<=0||c.rabbit_poise<=0||c.beast_poise<=0||c.charge_poise_scale<1||c.poise_recovery_per_s<=0)
         throw std::runtime_error("P3 战斗配置非法");
     const auto curve=n["dodge_curve"];
@@ -101,7 +96,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     if(!c.bag_count||c.bag_count>INT32_MAX||uint64_t(c.wild_rabbits)+c.wild_beasts>UINT32_MAX-4)
         throw std::runtime_error("角色数量或背包数量无法用接口字段表示");
     if(c.schema_version!=1||c.radius<=0||c.gravity<=0||c.regrow<=0||c.rest<=0||c.melee_assist_range_m<=0||
-        c.windup<=0||c.guard_damage_factor>1||!c.bag_slots||!c.bag_weight_g||!c.merchant_slots||!c.merchant_weight_g||c.shop_reach<=0||c.resource_regrow_s<=0||!c.bench_wood||!c.cabin_wood||!c.cabin_stone)
+        c.windup<=0||!c.bag_slots||!c.bag_weight_g||!c.merchant_slots||!c.merchant_weight_g||c.shop_reach<=0||c.resource_regrow_s<=0||!c.bench_wood||!c.cabin_wood||!c.cabin_stone)
         throw std::runtime_error("世界配置非法");
     for(double r:{c.player_radius_m,c.tree_radius_m,c.rock_radius_m,c.house_radius_m,c.bench_radius_m,c.cabin_radius_m,c.table_radius_m,c.chair_radius_m,c.ship_radius_m})
         if(r<=0)throw std::runtime_error("障碍物碰撞半径非法");
@@ -198,9 +193,23 @@ std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::pat
     return parse_attacks(YAML::LoadAllFromFile(path.string()));
 }
 
-void Game::apply_tuning(bool attacks,const char* yaml,bool validate_only){
+void Game::apply_tuning(uint32_t domain,const char* yaml,bool validate_only){
+    if(domain==NAUTILUS_TUNING_WEAPONS){
+        auto candidate=weapon_system_;
+        candidate.load_yaml(yaml,ability_system_,inventory_system_.catalog());
+        // 只热更新数值/动画；结构变化需重建会话，避免旧装备和客户端缓存失效。
+        if(!weapon_system_.same_layout(candidate))throw std::runtime_error("武器能力结构变化需要重启会话");
+        combat_executor_.validate_weapon_profiles(candidate,ability_system_);
+        if(validate_only)return;
+        if(action_system_.any_attack_active()||combat_executor_.arrow_count())throw std::runtime_error("请等攻击及投射物结束");
+        for(const auto& actor:actors_)if(action_system_.switch_phase(actor)>=0||actor.stance_==NAUTILUS_GUARD)
+            throw std::runtime_error("请先结束换装或防御");
+        weapon_system_=std::move(candidate);
+        return;
+    }
+    if(domain>NAUTILUS_TUNING_WEAPONS)throw std::runtime_error("未知调参领域");
     const auto docs=YAML::LoadAll(yaml);
-    if(attacks){
+    if(domain==NAUTILUS_TUNING_ACTIONS){
         auto candidate=ability_system_;
         candidate.replace_actions(parse_attacks(docs));
         // 热更新也必须通过实际骨骼资源校验，失败时原定义保持有效。

@@ -108,8 +108,8 @@ public:
     uint32_t movement_attack_gear(const ActorRuntime& actor)const noexcept{
         return actor.combat&&attack_remaining(actor)>0?actor.combat->attack_gear_:preferred_attack_gear(actor);
     }
-    bool has_projectile(uint32_t gear) const noexcept{return weapon_system_.projectile(gear,ability_system_);}
-    double projectile_draw(uint32_t gear) const noexcept{return weapon_system_.draw_time(gear,config_);}
+    bool has_projectile(uint32_t gear) const noexcept{return weapon_system_.projectile(gear);}
+    double projectile_draw(uint32_t gear) const noexcept{return weapon_system_.draw_time(gear);}
     gamekit::action::Tags action_tags() const noexcept;
     gamekit::action::Tags actor_tags(const ActorRuntime& actor) const noexcept;
     void clear_actor_actions(ActorRuntime& actor);

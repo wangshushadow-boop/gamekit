@@ -27,6 +27,7 @@ public:
     void load_geometry(const std::filesystem::path& root);
     void validate_pose_sampler()const{validate_pose_sampler(ability_system_);}
     void validate_pose_sampler(const AbilitySystem& abilities)const;
+    void validate_weapon_profiles(const WeaponSystem& weapons,const AbilitySystem& abilities)const;
     const CombatGeometry& geometry()const noexcept{return geometry_;}
     Vec3 ground_position(const ActorRuntime& a)const noexcept{return ground(a);}
     Capsule body_shape(const ActorRuntime& a)const noexcept{return hurt_body(a);}
@@ -56,7 +57,7 @@ private:
         float attack;
         uint64_t attack_serial;
         uint32_t gear=0; // 发射时的装备语义，换装后不改变
-        double embedded_s=0;
+        double embedded_s=0,embedded_duration_s=0; // 发射时捕获，避免调参改变在途投射物
     };
     struct ArrowContact {double distance;size_t actor;bool hit;bool shield=false;};
     ArrowContact trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length) const;

@@ -140,11 +140,12 @@
             return this.buffer(4,countPtr=>{
                 check(this.wasm._nautilus_get_combat_actors(this.context,0,0,countPtr));
                 const count=this.view(countPtr,4).getUint32(0,true);
-                return this.buffer(count*280,p=>{
+                return this.buffer(count*424,p=>{
                     check(this.wasm._nautilus_get_combat_actors(this.context,p,count,countPtr));
-                    const v=this.view(p,count*280),rows=new Map();
+                    const v=this.view(p,count*424),rows=new Map();
                     for(let i=0;i<count;i++){
-                        const o=i*280,raw=this.wasm.HEAPU8.subarray(p+o+160,p+o+208),end=raw.indexOf(0);
+                        const o=i*424,raw=this.wasm.HEAPU8.subarray(p+o+160,p+o+208),end=raw.indexOf(0);
+                        const clip=offset=>{const bytes=this.wasm.HEAPU8.subarray(p+o+offset,p+o+offset+48),n=bytes.indexOf(0);return decoder.decode(n<0?bytes:bytes.subarray(0,n));};
                         const equipped=Array.from({length:7},(_,slot)=>catalog.byIndex[v.getUint32(o+128+slot*4,true)]||null);
                         const gear=catalog.byIndex[v.getUint32(o+124,true)];
                         rows.set(v.getBigUint64(o,true),{height:v.getFloat64(o+8,true),dodge_phase:v.getFloat64(o+16,true),
@@ -152,7 +153,7 @@
                             windup:v.getFloat64(o+48,true),active:v.getFloat64(o+56,true),charge:v.getFloat64(o+64,true),prepare:v.getFloat64(o+72,true),
                             evade:vector(v,o+88),stance:v.getUint32(o+112,true),stage:v.getUint32(o+116,true),flags:v.getUint32(o+120,true),
                             projectile:!!gear?.projectile,equipment_visuals:equipped.filter((x,slot)=>x&&!(slot===1&&equipped[0]?.occupies_off_hand)).map(x=>x.visual),held_info:equipped[0],
-                            moving:!!v.getUint32(o+156,true),animation:decoder.decode(end<0?raw:raw.subarray(0,end)),serial:v.getBigUint64(o+208,true),pose_phase:v.getFloat64(o+216,true),guard_phase:v.getFloat64(o+224,true),world_origin:vector(v,o+232),guard_gear:v.getUint32(o+256,true),primary_binding:{gear:v.getUint32(o+264,true),kind:v.getUint32(o+268,true)},secondary_binding:{gear:v.getUint32(o+272,true),kind:v.getUint32(o+276,true)}});
+                            moving:!!v.getUint32(o+156,true),animation:decoder.decode(end<0?raw:raw.subarray(0,end)),serial:v.getBigUint64(o+208,true),pose_phase:v.getFloat64(o+216,true),guard_phase:v.getFloat64(o+224,true),world_origin:vector(v,o+232),guard_gear:v.getUint32(o+256,true),primary_binding:{gear:v.getUint32(o+264,true),kind:v.getUint32(o+268,true)},secondary_binding:{gear:v.getUint32(o+272,true),kind:v.getUint32(o+276,true)},guard_animation:clip(280),aim_animation:clip(328),switch_animation:clip(376)});
                     }
                     return rows;
                 });

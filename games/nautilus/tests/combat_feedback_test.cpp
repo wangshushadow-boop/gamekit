@@ -34,9 +34,9 @@ static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_h
     player.f=toward(player.p,predicted.p);
     Game game(root,42);CHECK(game.restore_split(player,stock.capture_planet(0)));
     game.set_spatial_query({clear_query,nullptr});
-    std::ifstream input(root/"world.yaml");std::string yaml,line;
-    while(std::getline(input,line))yaml+=(line.starts_with("bow_arrow_speed_mps:")?"bow_arrow_speed_mps: 3":line)+"\n";
-    game.apply_tuning(false,yaml.c_str(),false);
+    std::ifstream input(root/"templates/combat/weapons.yaml");std::string yaml,line;
+    while(std::getline(input,line))yaml+=(line.starts_with("          speed_mps:")?"          speed_mps: 3":line)+"\n";
+    game.apply_tuning(NAUTILUS_TUNING_WEAPONS,yaml.c_str(),false);
     for(int tick=0;tick<9000;tick+=50){
         game.set_time(tick);
         if(game.home_state().day_fraction>.35&&game.home_state().day_fraction<.65&&game.planet_state().weather!=NAUTILUS_STORM)break;

@@ -213,6 +213,7 @@ typedef struct nautilus_actor_combat_frame {
     nautilus_vec3 world_origin; // 权威根节点世界位置（含地形和高度）
     uint32_t guard_gear,reserved; // 当前可用防御装备定义，0 表示无能力
     uint32_t primary_gear,primary_binding,secondary_gear,secondary_binding; // 两个输入通道的权威来源及能力类型
+    char guard_animation[48],aim_animation[48],switch_animation[48]; // 配置决定表现；蓄力动画使用 animation 字段
 } nautilus_actor_combat_frame;
 typedef struct nautilus_hurt_body {uint64_t id;nautilus_vec3 a,b;double radius;} nautilus_hurt_body;
 NAUTILUS_API nautilus_error nautilus_get_hurt_bodies(const nautilus_context*,nautilus_hurt_body*,uint32_t capacity);
@@ -258,7 +259,8 @@ NAUTILUS_API nautilus_error nautilus_set_profiling(nautilus_context*,uint32_t en
 NAUTILUS_API nautilus_error nautilus_get_performance(const nautilus_context*,nautilus_performance_state*);
 NAUTILUS_API nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);
 /* 调试面板提交整份 UTF-8 配置，校验成功才替换运行值。 */
-NAUTILUS_API nautilus_error nautilus_apply_tuning(nautilus_context* context,uint32_t attacks,const char* yaml,uint32_t validate_only);
+enum { NAUTILUS_TUNING_WORLD=0,NAUTILUS_TUNING_ACTIONS=1,NAUTILUS_TUNING_WEAPONS=2 };
+NAUTILUS_API nautilus_error nautilus_apply_tuning(nautilus_context* context,uint32_t domain,const char* yaml,uint32_t validate_only);
 NAUTILUS_API nautilus_error nautilus_pause(nautilus_context* context);
 NAUTILUS_API nautilus_error nautilus_get_snapshot(const nautilus_context* context,nautilus_snapshot* out);
 NAUTILUS_API nautilus_error nautilus_get_actors(const nautilus_context*,nautilus_actor*,uint32_t capacity);

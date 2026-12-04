@@ -114,7 +114,7 @@ protected:
     Dictionary inspect_yaml(const String& source) const{return tuning_yaml::inspect(source);}
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("inspect_yaml","source"),&NautilusBridge::inspect_yaml);
-        ClassDB::bind_method(D_METHOD("apply_tuning","attacks","yaml","validate_only"),&NautilusBridge::apply_tuning,DEFVAL(false));
+        ClassDB::bind_method(D_METHOD("apply_tuning","domain","yaml","validate_only"),&NautilusBridge::apply_tuning,DEFVAL(false));
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
         ClassDB::bind_method(D_METHOD("set_bow_sight","origin","direction","grip"),&NautilusBridge::set_bow_sight);
@@ -150,7 +150,7 @@ protected:
     }
 public:
     ~NautilusBridge() override { nautilus_destroy(ctx); }
-    int apply_tuning(bool attacks,const String& yaml,bool validate_only){return nautilus_apply_tuning(ctx,attacks,yaml.utf8().get_data(),validate_only);}
+    int apply_tuning(uint32_t domain,const String& yaml,bool validate_only){return nautilus_apply_tuning(ctx,domain,yaml.utf8().get_data(),validate_only);}
     int start(const String& root, int64_t seed, int style, int64_t planet_id, bool starter_kit) {
         gear_loaded=false;
         if(ctx || seed<0 || seed>UINT32_MAX || planet_id<1) return NAUTILUS_INVALID_ARGUMENT;
@@ -315,6 +315,8 @@ public:
             attack["animation"]=String::utf8(x.animation);attack["projectile"]=gear(x.gear).get("projectile",false);
             attack["blade"]=gear(x.gear).get("blade",String());attack["socket"]=gear(x.gear).get("attack_socket",0);attack["visual"]=gear(x.gear).get("visual",String());attack["serial"]=int64_t(x.serial);
             attack["pose_phase"]=x.pose_phase;actor["guard_phase"]=x.guard_phase;actor["guard_gear"]=x.guard_gear;
+            actor["guard_animation"]=String::utf8(x.guard_animation);actor["aim_animation"]=String::utf8(x.aim_animation);
+            actor["switch_animation"]=String::utf8(x.switch_animation);
             const auto binding=[&](uint32_t id,uint32_t kind){Dictionary b;b["gear"]=id;b["kind"]=kind;b["info"]=gear(id);return b;};
             const auto primary=binding(x.primary_gear,x.primary_binding),secondary=binding(x.secondary_gear,x.secondary_binding);
             actor["primary_binding"]=primary;actor["secondary_binding"]=secondary;

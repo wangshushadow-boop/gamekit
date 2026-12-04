@@ -46,7 +46,7 @@ void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const n
         row.serial=state.serial;row.world_origin=add(combat_executor_.ground_position(a),scale(a.pose.p,a.height_));
         const auto& geometry=combat_executor_.geometry();
         const bool projectile=action_system_.has_projectile(state.gear);
-        row.pose_phase=-1;row.guard_phase=.35;
+        row.pose_phase=-1;row.guard_phase=0;
         if(state.stage==NAUTILUS_ATTACK_PREPARE||state.stage==NAUTILUS_ATTACK_CHARGE)
             row.pose_phase=projectile?state.attack_charge_phase:geometry.contact_phase(state.animation)*state.attack_prepare_fraction;
         else if(state.stage>=NAUTILUS_ATTACK_WINDUP&&state.stage<=NAUTILUS_ATTACK_RECOVERY)
@@ -58,6 +58,15 @@ void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const n
         if(const auto gear=row.guard_gear){
             const auto& capability=*weapon_system_.profile(gear).guard;
             if(const auto* profile=geometry.shield(capability.geometry))row.guard_phase=profile->phase;
+            std::copy(capability.animation.begin(),capability.animation.end(),row.guard_animation);
+        }
+        for(const auto b:{primary,secondary})if(b.kind==BindingKind::aim){
+            const auto& p=*weapon_system_.profile(b.gear).attack->projectile;
+            std::copy(p.aim_animation.begin(),p.aim_animation.end(),row.aim_animation);break;
+        }
+        if(row.switch_phase>=0){
+            const auto& animation=weapon_system_.profile(a.combat->switch_gear_).switch_animation;
+            std::copy(animation.begin(),animation.end(),row.switch_animation);
         }
     }
 }

@@ -61,7 +61,7 @@ public:
     void set_bow_sight(Vec3 camera,Vec3 direction,Vec3 grip){combat_state().bow_sight_=BowSight{camera,direction,grip};}
     size_t arrow_count() const noexcept{return combat_executor_.arrow_count();}
     void read_arrows(std::span<nautilus_arrow> out) const{combat_executor_.read_arrows(out);}
-    void apply_tuning(bool attacks,const char* yaml,bool validate_only);
+    void apply_tuning(uint32_t domain,const char* yaml,bool validate_only);
     nautilus_quickbar quickbar()const{return player_assets_.quickbar();}
     nautilus_instance_quickbar instance_quickbar()const{return player_assets_.instance_quickbar();}
     nautilus_error bind_quickslot_item(uint32_t slot,uint64_t item){return player_assets_.bind_quickslot_item(slot,item);}

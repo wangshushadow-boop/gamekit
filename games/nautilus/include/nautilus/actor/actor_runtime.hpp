@@ -35,7 +35,7 @@ struct CombatState {
     uint64_t attack_press_target_=0;
     ActorId projectile_target_=0; // NPC 发射时使用稳定目标 ID，玩家仍使用镜头瞄准
     double attack_windup_=0,attack_recovery_=0,attack_active_=0;
-    uint32_t attack_gear_=0;
+    uint32_t attack_gear_=0,switch_gear_=0; // 换装目标定义保留到动作结束
     InputChannel attack_channel_=InputChannel::primary,attack_input_channel_=InputChannel::primary;
     uint64_t attack_item_=0,attack_input_item_=0; // 正式动作及按住意图分别绑定装备实例
     bool attack_resolved_=false,attack_heavy_=false,attack_counter_=false;

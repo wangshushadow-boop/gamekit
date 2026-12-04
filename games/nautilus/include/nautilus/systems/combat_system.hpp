@@ -12,12 +12,12 @@ public:
     explicit CombatSystem(uint32_t seed):rng_(seed){}
     void load_rules(const std::filesystem::path& root);
     const gamekit::combat::Rule& normal_rule() const noexcept{return rule_;}
-    const gamekit::combat::Rule& bow_rule() const noexcept{return bow_rule_;}
+    const gamekit::combat::Rule& projectile_rule() const noexcept{return projectile_rule_;}
     float roll();
     void record_impact(nautilus_impact impact);
     uint32_t read_impacts(std::span<nautilus_impact> out);
 private:
-    gamekit::combat::Rule rule_{},bow_rule_{};
+    gamekit::combat::Rule rule_{},projectile_rule_{};
     std::mt19937 rng_;
     uint64_t next_impact_id_=1;
     std::deque<nautilus_impact> impacts_;

@@ -266,14 +266,14 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
                     }
                     phase=combat.dodge_phase;
                 }else if(combat.stage===5||combat.stage===6){
-                    names=[combat.projectile?'ranged_bow_draw':combat.animation];phase=combat.pose_phase;
+                    names=[combat.animation];phase=combat.pose_phase;
                 }else if(combat.stage>=2&&combat.stage<=4){
                     names=[combat.animation];phase=combat.pose_phase;
                 }else if(combat.switch_phase>=0){
-                    names=['sword_equip','idle_loop'];phase=combat.switch_phase;
+                    names=[combat.switch_animation,'idle_loop'];phase=combat.switch_phase;
                 }else if(combat.height)names=['jump_loop'];
-                else if(guarding){names=['sword_block'];phase=combat.guard_phase;}
-                else if(combat.flags&16)names=['ranged_bow_idle'];
+                else if(guarding){names=[combat.guard_animation];phase=combat.guard_phase;}
+                else if(combat.flags&16)names=[combat.aim_animation];
                 else if(crouching)names=[moving?'crouch_fwd_loop':'crouch_idle_loop'];
                 else if(moving)names=[sprinting?'sprint_loop':'walk_loop'];
                 const backwards=i===0&&playerBackward&&['walk_loop','crouch_fwd_loop'].includes(names[0]);

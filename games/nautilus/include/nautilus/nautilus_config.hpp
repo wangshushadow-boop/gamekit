@@ -7,7 +7,7 @@ namespace nautilus {
 // 游戏配置独立于 Game，子系统只读取配置契约，不依赖组合对象。
 struct Config {
     uint32_t schema_version=1;
-    double radius,sprint_speed,crouch_speed,jump_speed,gravity,charge_height,guard_damage_factor,turn_speed,
+    double radius,sprint_speed,crouch_speed,jump_speed,gravity,charge_height,turn_speed,
         reach,regrow,rest,melee_assist_range_m,windup,charge_speed;
     double beast_alert_range_m,beast_charge_start_m,beast_leash_m,beast_chase_speed_mps;
     double weapon_switch_s;
@@ -25,18 +25,16 @@ struct Config {
     std::vector<double> dodge_curve{};
     // P1 战斗时序及受击业务参数，单位与 world.yaml 对应。
     double hit_stun_s=0,hit_stun_cooldown_s=0,knockback_m=0,knockback_s=0;
-    // 独立武器业务参数：距离、时间、伤害倍率、硬直/击退倍率。
-    double sword_range_m=0,axe_range_m=0,bow_range_m=0,bow_draw_s=0,bow_arrow_speed_mps=0;
     // P3 通用动作与防御参数，具体攻击定义由 actions.yaml 加载。
     double dodge_stamina=0,dodge_invulnerable_s=0,sprint_stamina_per_s=0,stamina_regen_delay_s=0;
     double attack_hold_threshold_s=0,attack_charge_max_s=0,attack_prepare_min_s=0,attack_approach_max_s=0,attack_assist_angle_deg=0,attack_charge_damage_max=0;
     double attack_dodge_cancel_phase=0; // 攻击归一化进度小于此值才允许立即闪避
     double step_dodge_duration_s=0,step_dodge_distance_m=0,step_dodge_stamina=0,step_dodge_invulnerable_s=0;
     double jump_hold_max_s=0,jump_min_speed=0; // 蓄力时长上限与最小起跳速度
-    double perfect_guard_s=0,perfect_guard_stamina=0,perfect_guard_stun_s=0,perfect_counter_window_s=0;
+    double perfect_guard_s=0,perfect_guard_stun_s=0,perfect_counter_window_s=0;
     double human_poise=0,rabbit_poise=0,beast_poise=0,charge_poise_scale=0,poise_recovery_per_s=0;
     std::string starter_main_hand; // 新家园初始主手物品定义 ID，不影响已存档装备
-    double guard_half_angle_deg=0,guard_stamina=0,guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
+    double guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
 };
 Config load_config(const std::filesystem::path& path);
 }

@@ -16,7 +16,7 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 namespace co=gamekit::combat;
 void CombatSystem::load_rules(const std::filesystem::path& root){
     rule_=value(co::load_template(root/"combat.yaml")).rule;
-    bow_rule_=value(co::load_template(root/"templates/combat/bow.yaml")).rule;
+    projectile_rule_=value(co::load_template(root/"templates/combat/projectile.yaml")).rule;
 }
 float CombatSystem::roll(){return std::min(std::generate_canonical<float,24>(rng_),std::nextafter(1.f,0.f));}
 // 有界事件队列不进入存档；事件序号由战斗系统统一分配。
@@ -49,7 +49,7 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     if(shield_tested&&shield_contact&&!guard_available(b,arrow?scale(arrow->flight.direction,-1):sub(a.pose.p,b.pose.p)))return false;
     if(!arrow&&((gear&&a.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION)||(!gear&&a.mode!=NAUTILUS_CHARGE)))return false;
     const auto impact_scale=innate?innate->impact_scale:(arrow?arrow->impact_scale:attack->attack_impact_scale_);
-    auto attack_rule=action_system_.has_projectile(gear)?combat_system_.bow_rule():combat_system_.normal_rule();
+    auto attack_rule=action_system_.has_projectile(gear)?combat_system_.projectile_rule():combat_system_.normal_rule();
     if(gear){
         if(!arrow)attack_rule.range_m=static_cast<float>(action_system_.attack_range(a));
         attack_rule.damage_multiplier*=static_cast<float>(arrow?arrow->damage_scale:attack->attack_damage_scale_);
@@ -59,7 +59,8 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     if(!arrow&&!visible(a.pose.p,b.pose.p)){if(attack)++attack->attack_debug_.occluded_rejected;return false;}
     // 盾牌必须实际装备且体力足够；方向扇形先粗筛，Godot 再检测冲撞路径与盾面。
     const bool perfect_timing=defense&&defense->guard_held_&&!defense->perfect_guard_used_&&defense->guard_age_<=config_.perfect_guard_s+1e-9;
-    const double block_cost=perfect_timing?config_.perfect_guard_stamina:config_.guard_stamina;
+    const auto& guard_profile=weapon_system_.profile(action_system_.guard_gear(b)).guard;
+    const double block_cost=guard_profile?(perfect_timing?guard_profile->perfect_stamina:guard_profile->stamina):0.;
     const auto incoming=arrow?scale(arrow->flight.direction,-1):sub(a.pose.p,b.pose.p);
     bool blocking=guard_available(b,incoming);
     Vec3 guard_contact{};bool guard_geometry=false;
@@ -86,7 +87,7 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     const auto height=std::abs(a.height_-b.height_);
     co::AttackInput input{{contact?COMBAT_HIT_EXTERNAL:COMBAT_HIT_GEOMETRY,contact?1u:0u,static_cast<float>(std::hypot(dist,height)),static_cast<float>(angle),combat_system_.roll()},
         {arrow?arrow->attack:source.effective_attributes.attack,combat_system_.roll()},
-        {target.effective_attributes.defense,0,blocking?1.f:0.f,static_cast<float>(perfect?0.:config_.guard_damage_factor),0}};
+        {target.effective_attributes.defense,0,blocking?1.f:0.f,static_cast<float>(perfect?0.:guard_profile?guard_profile->damage_factor:1.),0}};
     co::AttackResult result{};
     require(co::resolve_attack(attack_rule,input,result)==COMBAT_OK,"combat resolve");
     if(!result.hit){if(attack)++attack->attack_debug_.other_rejected;return false;}
@@ -349,7 +350,7 @@ bool CombatExecutor::update_npc_weapon(ActorRuntime& actor,double dt){
 }
 double CombatExecutor::npc_weapon_range(const ActorRuntime& actor)const noexcept{
     const auto gear=action_system_.preferred_attack_gear(actor);
-    return actor.id!=actors_.player().id?weapon_system_.range(gear,config_,combat_system_.normal_rule().range_m):0.;
+    return actor.id!=actors_.player().id?weapon_system_.range(gear):0.;
 }
 bool CombatExecutor::advance_innate(ActorRuntime& a,double dt){
     // AI 选择目标与追击；自身能力的前摇、接触命中、收招由战斗执行器负责。

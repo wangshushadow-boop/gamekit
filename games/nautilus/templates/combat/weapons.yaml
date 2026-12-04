@@ -1,79 +1,95 @@
-schema_version: 3 # 配置版本，必须为 3；能力与输入绑定独立定义
-weapons: # 装备定义、能力与输入通道
-  - item_id: nautilus_tool # 装备定义 ID
-    occupies_off_hand: false # 是否占用副手表现和能力；持弓时副手装备仍保留但暂不可用
+schema_version: 4 # 配置版本，必须为 4；能力数值及动画由本文件唯一声明
+weapons: # 每件装备的能力、数值、表现语义与输入绑定
+  - item_id: nautilus_tool # 装备目录中的定义 ID
+    occupies_off_hand: false # 占用副手时暂停副手能力和表现
+    switch_animation: sword_equip # 换装动画 ID；可按装备独立指定
     capabilities: # 可组合的能力定义
-      attack: # 攻击及连击能力
+      attack: # 攻击与连击能力
         moveset: tool # 动作集 ID
-        socket: weapon # 实际碰撞/发射挂点（weapon、shield、projectile）
-        range_source: normal # 射程默认来源
-        range_m: 0 # 独立射程（米），0 表示使用默认值
-        draw_s: 0 # 投射物蓄力（秒），0 使用默认值
-        projectile_speed_mps: 0 # 满蓄力速度（米/秒），0 使用默认值
-    bindings: # primary/secondary 是输入通道，不是装备槽位；两手竞争时高优先级优先
-      primary: {ability: attack, priority: 10} # 主动作；none 的优先级必须为 0
-      secondary: {ability: none, priority: 0} # 次动作，支持 attack/guard/aim/none
-  - item_id: nautilus_steel_tool # 装备定义 ID
-    occupies_off_hand: false # 是否占用副手表现和能力；持弓时副手装备仍保留但暂不可用
+        socket: weapon # 实际碰撞/发射挂点
+        range_m: 1.8 # 独立射程，米；必须为正数，不使用类别默认值
+        projectile: null # 非投射攻击没有投射参数
+    bindings: # 主/次输入通道；优先级较高者获胜
+      primary: {ability: attack, priority: 10} # 主动作
+      secondary: {ability: none, priority: 0} # 次动作
+  - item_id: nautilus_steel_tool # 装备目录中的定义 ID
+    occupies_off_hand: false # 占用副手时暂停副手能力和表现
+    switch_animation: sword_equip # 换装动画 ID；可按装备独立指定
     capabilities: # 可组合的能力定义
-      attack: # 攻击及连击能力
+      attack: # 攻击与连击能力
         moveset: steel_tool # 动作集 ID
-        socket: weapon # 实际碰撞/发射挂点（weapon、shield、projectile）
-        range_source: normal # 射程默认来源
-        range_m: 0 # 独立射程（米），0 表示使用默认值
-        draw_s: 0 # 投射物蓄力（秒），0 使用默认值
-        projectile_speed_mps: 0 # 满蓄力速度（米/秒），0 使用默认值
-    bindings: # primary/secondary 是输入通道，不是装备槽位；两手竞争时高优先级优先
-      primary: {ability: attack, priority: 10} # 主动作；none 的优先级必须为 0
-      secondary: {ability: none, priority: 0} # 次动作，支持 attack/guard/aim/none
-  - item_id: nautilus_sword # 装备定义 ID
-    occupies_off_hand: false # 是否占用副手表现和能力；持弓时副手装备仍保留但暂不可用
+        socket: weapon # 实际碰撞/发射挂点
+        range_m: 1.8 # 独立射程，米；必须为正数，不使用类别默认值
+        projectile: null # 非投射攻击没有投射参数
+    bindings: # 主/次输入通道；优先级较高者获胜
+      primary: {ability: attack, priority: 10} # 主动作
+      secondary: {ability: none, priority: 0} # 次动作
+  - item_id: nautilus_sword # 装备目录中的定义 ID
+    occupies_off_hand: false # 占用副手时暂停副手能力和表现
+    switch_animation: sword_equip # 换装动画 ID；可按装备独立指定
     capabilities: # 可组合的能力定义
-      attack: # 攻击及连击能力
+      attack: # 攻击与连击能力
         moveset: sword # 动作集 ID
-        socket: weapon # 实际碰撞/发射挂点（weapon、shield、projectile）
-        range_source: sword # 射程默认来源
-        range_m: 0 # 独立射程（米），0 表示使用默认值
-        draw_s: 0 # 投射物蓄力（秒），0 使用默认值
-        projectile_speed_mps: 0 # 满蓄力速度（米/秒），0 使用默认值
-      guard: # 格挡能力
+        socket: weapon # 实际碰撞/发射挂点
+        range_m: 2.0 # 独立射程，米；必须为正数，不使用类别默认值
+        projectile: null # 非投射攻击没有投射参数
+      guard: # 独立防御能力
         geometry: sword # 格挡盒 ID
-        socket: weapon # 实际挂点
-    bindings: # primary/secondary 是输入通道，不是装备槽位；两手竞争时高优先级优先
-      primary: {ability: attack, priority: 10} # 主动作；none 的优先级必须为 0
-      secondary: {ability: guard, priority: 10} # 次动作，支持 attack/guard/aim/none
-  - item_id: nautilus_axe # 装备定义 ID
-    occupies_off_hand: false # 是否占用副手表现和能力；持弓时副手装备仍保留但暂不可用
+        socket: weapon # 实际格挡挂点
+        animation: sword_block # 可见格挡与隐藏碰撞采样共用动画 ID
+        half_angle_deg: 65 # 防御扇形半角，度，0 到 180（不含 0）
+        damage_factor: 0.25 # 普通格挡剩余伤害倍率，0 到 1
+        stamina: 12 # 普通格挡消耗体力点
+        perfect_stamina: 4 # 完美格挡消耗体力点，不大于普通消耗
+    bindings: # 主/次输入通道；优先级较高者获胜
+      primary: {ability: attack, priority: 10} # 主动作
+      secondary: {ability: guard, priority: 10} # 次动作
+  - item_id: nautilus_axe # 装备目录中的定义 ID
+    occupies_off_hand: false # 占用副手时暂停副手能力和表现
+    switch_animation: sword_equip # 换装动画 ID；可按装备独立指定
     capabilities: # 可组合的能力定义
-      attack: # 攻击及连击能力
+      attack: # 攻击与连击能力
         moveset: axe # 动作集 ID
-        socket: weapon # 实际碰撞/发射挂点（weapon、shield、projectile）
-        range_source: axe # 射程默认来源
-        range_m: 0 # 独立射程（米），0 表示使用默认值
-        draw_s: 0 # 投射物蓄力（秒），0 使用默认值
-        projectile_speed_mps: 0 # 满蓄力速度（米/秒），0 使用默认值
-    bindings: # primary/secondary 是输入通道，不是装备槽位；两手竞争时高优先级优先
-      primary: {ability: attack, priority: 10} # 主动作；none 的优先级必须为 0
-      secondary: {ability: none, priority: 0} # 次动作，支持 attack/guard/aim/none
-  - item_id: nautilus_bow # 装备定义 ID
-    occupies_off_hand: true # 是否占用副手表现和能力；持弓时副手装备仍保留但暂不可用
+        socket: weapon # 实际碰撞/发射挂点
+        range_m: 1.8 # 独立射程，米；必须为正数，不使用类别默认值
+        projectile: null # 非投射攻击没有投射参数
+    bindings: # 主/次输入通道；优先级较高者获胜
+      primary: {ability: attack, priority: 10} # 主动作
+      secondary: {ability: none, priority: 0} # 次动作
+  - item_id: nautilus_bow # 装备目录中的定义 ID
+    occupies_off_hand: true # 占用副手时暂停副手能力和表现
+    switch_animation: sword_equip # 换装动画 ID；可按装备独立指定
     capabilities: # 可组合的能力定义
-      attack: # 攻击及连击能力
+      attack: # 攻击与连击能力
         moveset: bow # 动作集 ID
-        socket: projectile # 实际碰撞/发射挂点（weapon、shield、projectile）
-        range_source: bow # 射程默认来源
-        range_m: 0 # 独立射程（米），0 表示使用默认值
-        draw_s: 0 # 投射物蓄力（秒），0 使用默认值
-        projectile_speed_mps: 0 # 满蓄力速度（米/秒），0 使用默认值
-    bindings: # primary/secondary 是输入通道，不是装备槽位；两手竞争时高优先级优先
-      primary: {ability: attack, priority: 10} # 主动作；none 的优先级必须为 0
-      secondary: {ability: aim, priority: 30} # 次动作，支持 attack/guard/aim/none
-  - item_id: nautilus_shield # 装备定义 ID
-    occupies_off_hand: false # 是否占用副手表现和能力；持弓时副手装备仍保留但暂不可用
+        socket: projectile # 实际碰撞/发射挂点
+        range_m: 25.0 # 独立射程，米；必须为正数，不使用类别默认值
+        projectile: # 投射能力参数，非投射攻击必须为 null
+          draw_s: 0.6 # 满蓄力时间，秒
+          speed_mps: 32 # 满蓄力速度，米/秒
+          min_speed_factor: 0.55 # 最小速度相对满蓄力倍率，0 到 1
+          min_damage_factor: 0.7 # 最小蓄力伤害倍率，非负
+          max_damage_factor: 1.5 # 满蓄力伤害倍率，不小于最小倍率
+          launch_height_m: 1.15 # 无骨架参考发射高度，米
+          embedded_s: 0.45 # 命中障碍物后的停留时间，秒
+          geometry: bow # 发射点几何 ID，引用 geometry.yaml
+          prepare_animation: ranged_bow_draw # 蓄力及发射点采样动画 ID
+          aim_animation: ranged_bow_idle # 持续瞄准动画 ID
+    bindings: # 主/次输入通道；优先级较高者获胜
+      primary: {ability: attack, priority: 10} # 主动作
+      secondary: {ability: aim, priority: 30} # 次动作
+  - item_id: nautilus_shield # 装备目录中的定义 ID
+    occupies_off_hand: false # 占用副手时暂停副手能力和表现
+    switch_animation: sword_equip # 换装动画 ID；可按装备独立指定
     capabilities: # 可组合的能力定义
-      guard: # 格挡能力
+      guard: # 独立防御能力
         geometry: shield # 格挡盒 ID
-        socket: shield # 实际挂点
-    bindings: # primary/secondary 是输入通道，不是装备槽位；两手竞争时高优先级优先
-      primary: {ability: none, priority: 0} # 主动作；none 的优先级必须为 0
-      secondary: {ability: guard, priority: 20} # 次动作，支持 attack/guard/aim/none
+        socket: shield # 实际格挡挂点
+        animation: sword_block # 可见格挡与隐藏碰撞采样共用动画 ID
+        half_angle_deg: 65 # 防御扇形半角，度，0 到 180（不含 0）
+        damage_factor: 0.25 # 普通格挡剩余伤害倍率，0 到 1
+        stamina: 12 # 普通格挡消耗体力点
+        perfect_stamina: 4 # 完美格挡消耗体力点，不大于普通消耗
+    bindings: # 主/次输入通道；优先级较高者获胜
+      primary: {ability: none, priority: 0} # 主动作
+      secondary: {ability: guard, priority: 20} # 次动作

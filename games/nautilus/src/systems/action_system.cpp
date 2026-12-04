@@ -51,7 +51,7 @@ double ActionSystem::attack_range() const noexcept{
     return attack_range(player_actor());
 }
 double ActionSystem::attack_range(const ActorRuntime& actor)const noexcept{
-    return weapon_system_.range(actor.combat?actor.combat->attack_gear_:0,config_,combat_rules_.normal_rule().range_m);
+    return weapon_system_.range(actor.combat?actor.combat->attack_gear_:0);
 }
 std::optional<size_t> ActionSystem::melee_target_index(const ActorRuntime& actor)const noexcept{
     if(!actor.combat||!actor.combat->melee_target_)return {};
@@ -134,7 +134,9 @@ nautilus_attack_state ActionSystem::attack_state(const ActorRuntime& actor) cons
         state.attack_charge_phase=std::clamp(preparation_hold(actor)/(has_projectile((*actor.combat).attack_gear_)?projectile_draw((*actor.combat).attack_gear_):config_.attack_charge_max_s),0.,1.);
         state.attack_prepare_fraction=preparation_fraction(actor);
         std::copy(preview->id.begin(),preview->id.end(),state.action_id);
-        std::copy(preview->animation.begin(),preview->animation.end(),state.animation);
+        const auto& attack=*weapon_system_.profile(state.gear).attack;
+        const auto& animation=attack.projectile?attack.projectile->prepare_animation:preview->animation;
+        std::copy(animation.begin(),animation.end(),state.animation);
         return state;
     }
     std::copy((*actor.combat).attack_definition_->id.begin(),(*actor.combat).attack_definition_->id.end(),state.action_id);
@@ -167,8 +169,10 @@ bool ActionSystem::request_switch(ActorRuntime& actor,uint64_t item){
 }
 void ActionSystem::start_switch(ActorRuntime& actor){
     if(!actor.pending_item||buffered_dodge(actor))return;
-    if(actor.start_action({NAUTILUS_QUICKSLOT_1,0,{},actor.id},config_.weapon_switch_s,action_policies_.weapon_switch,actor_tags(actor)))
+    if(actor.start_action({NAUTILUS_QUICKSLOT_1,0,{},actor.id},config_.weapon_switch_s,action_policies_.weapon_switch,actor_tags(actor))){
+        actor.combat->switch_gear_=inventory_system_.item_gear_for(actor.id,actor.pending_item);
         clear_attack_input(actor);
+    }
 }
 void ActionSystem::update_switch(ActorRuntime& actor,double dt){
     start_switch(actor);
@@ -183,7 +187,7 @@ void ActionSystem::update_switch(ActorRuntime& actor,double dt){
             inventory_system_.equip_bag_item(actor.id,item,slot)==NAUTILUS_OK);
         if(actor.id==actors_.player().id)effects_.say(effects_.user,ok?NAUTILUS_TOOL_EQUIPPED:NAUTILUS_TRADE_REJECTED);
     }
-    if(timeline.complete())timeline.finish();
+    if(timeline.complete()){timeline.finish();actor.combat->switch_gear_=0;}
 }
 void ActionSystem::pause(){
     effects_.clear_weapon_request(effects_.user);player_actor().pending_item=0;if(switching())player_actor().state.equipment().timeline.cancel();

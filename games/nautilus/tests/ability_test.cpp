@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <iterator>
+#include <cmath>
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 using namespace nautilus;
 int main(int argc,char** argv){
@@ -23,7 +24,7 @@ int main(int argc,char** argv){
     CHECK(abilities.resolve(NAUTILUS_PLAYER,sword_set,true).attack->id=="sword_heavy");
     CHECK(!abilities.resolve(NAUTILUS_PLAYER,weapons.moveset_index(tool),true).attack);
     CHECK(weapons.gathers(tool,abilities)&&!weapons.gathers(sword,abilities));
-    CHECK(weapons.projectile(bow,abilities)&&!weapons.projectile(sword,abilities));
+    CHECK(weapons.projectile(bow)&&!weapons.projectile(sword));
     constexpr auto shield=NAUTILUS_GEAR_SHIELD+1;
     CHECK(weapons.can_guard(shield)&&!weapons.moveset_index(shield));
     CHECK(weapons.can_guard(sword)&&weapons.moveset_index(sword));
@@ -31,9 +32,13 @@ int main(int argc,char** argv){
     CHECK(weapons.binding(sword,0,InputChannel::secondary).gear==sword);
     CHECK(weapons.binding(sword,shield,InputChannel::secondary).gear==shield);
     CHECK(weapons.binding(bow,shield,InputChannel::secondary).kind==BindingKind::aim);
-    CHECK(weapons.range(shield,config,1)==0);
-    CHECK(weapons.range(sword,config,1)==config.sword_range_m);
-    CHECK(weapons.draw_time(bow,config)==config.bow_draw_s);
+    CHECK(weapons.range(shield)==0);
+    CHECK(weapons.range(sword)==2);
+    CHECK(weapons.draw_time(bow)==.6&&weapons.range(bow)==25&&weapons.max_range()==25);
+    CHECK(weapons.profile(sword).guard->animation=="sword_block");
+    CHECK(weapons.profile(sword).guard->stamina==12&&weapons.profile(sword).guard->perfect_stamina==4);
+    CHECK(!weapons.profile(tool).attack->projectile&&weapons.draw_time(tool)==0);
+
     CHECK(!abilities.resolve(NAUTILUS_RABBIT,0,false).innate);
     const auto* beast=abilities.resolve(NAUTILUS_BEAST,0,false).innate;
     CHECK(beast&&beast->id=="beast_charge"&&beast->active_s==.8);
@@ -44,26 +49,26 @@ int main(int argc,char** argv){
     std::filesystem::create_directories(fixture/"templates/combat");
     {
         std::ofstream out(fixture/"templates/combat/weapons.yaml");
-        out<<"schema_version: 3\nweapons:\n"
-             "  - {item_id: nautilus_tool, occupies_off_hand: false, capabilities: {attack: {moveset: sword, socket: weapon, range_source: normal, range_m: 3, draw_s: 0, projectile_speed_mps: 0}, guard: {geometry: sword, socket: weapon}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n"
-             "  - {item_id: nautilus_sword, occupies_off_hand: false, capabilities: {attack: {moveset: sword, socket: weapon, range_source: sword, range_m: 0, draw_s: 0, projectile_speed_mps: 0}}, bindings: {primary: {ability: none, priority: 0}, secondary: {ability: attack, priority: 10}}}\n"
-             "  - {item_id: nautilus_bow, occupies_off_hand: true, capabilities: {attack: {moveset: bow, socket: projectile, range_source: bow, range_m: 0, draw_s: 0.8, projectile_speed_mps: 40}, guard: {geometry: shield, socket: projectile}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n";
+        out<<"schema_version: 4\nweapons:\n"
+             "  - {item_id: nautilus_tool, occupies_off_hand: false, switch_animation: sword_equip, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 3, projectile: null}, guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n"
+             "  - {item_id: nautilus_sword, occupies_off_hand: false, switch_animation: sword_equip, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 2, projectile: null}}, bindings: {primary: {ability: none, priority: 0}, secondary: {ability: attack, priority: 10}}}\n"
+             "  - {item_id: nautilus_bow, occupies_off_hand: true, switch_animation: sword_equip, capabilities: {attack: {moveset: bow, socket: projectile, range_m: 25, projectile: {draw_s: 0.8, speed_mps: 40, min_speed_factor: 0.55, min_damage_factor: 0.7, max_damage_factor: 1.5, launch_height_m: 1.15, embedded_s: 0.45, geometry: bow, prepare_animation: ranged_bow_draw, aim_animation: ranged_bow_idle}}, guard: {geometry: shield, socket: projectile, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n";
         CHECK(out.good());
     }
     WeaponSystem shared;shared.load(fixture,abilities,GearCatalog::load(root));
     CHECK(shared.moveset_index(tool)==shared.moveset_index(sword));
     CHECK(abilities.resolve(NAUTILUS_PLAYER,shared.moveset_index(tool),false).attack==light);
-    CHECK(shared.range(tool,config,1)==3);
-    CHECK(shared.draw_time(bow,config)==.8&&shared.projectile_speed(bow,config)==40);
+    CHECK(shared.range(tool)==3);
+    CHECK(shared.draw_time(bow)==.8&&shared.profile(bow).attack->projectile->speed_mps==40);
     CHECK(shared.can_guard(tool)&&!shared.can_guard(sword)&&shared.binding(bow,shield,InputChannel::secondary).gear==bow);
     // 严格拒绝旧版本、未绑定能力、未知能力和无效优先级，失败不污染当前定义。
     const auto check_invalid=[&](std::string_view yaml){
         {std::ofstream out(fixture/"templates/combat/weapons.yaml");out<<yaml;}
         bool rejected=false;try{shared.load(fixture,abilities,GearCatalog::load(root));}catch(const std::exception&){rejected=true;}
-        CHECK(rejected&&shared.can_guard(tool)&&shared.range(tool,config,1)==3);
+        CHECK(rejected&&shared.can_guard(tool)&&shared.range(tool)==3);
     };
-    check_invalid("schema_version: 2\nweapons: []\n");
-    const std::string prefix="schema_version: 3\nweapons: [{item_id: nautilus_sword, occupies_off_hand: false, capabilities: {guard: {geometry: sword, socket: weapon}}, bindings: ";
+    check_invalid("schema_version: 3\nweapons: []\n");
+    const std::string prefix="schema_version: 4\nweapons: [{item_id: nautilus_sword, occupies_off_hand: false, switch_animation: sword_equip, capabilities: {guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: ";
     check_invalid(prefix+"{primary: {ability: none, priority: 0}, secondary: {ability: none, priority: 0}}}]");
     check_invalid(prefix+"{primary: {ability: attack, priority: 1}, secondary: {ability: guard, priority: 1}}}]");
     check_invalid(prefix+"{primary: {ability: guard, priority: 0}, secondary: {ability: none, priority: 0}}}]");
@@ -93,6 +98,33 @@ int main(int argc,char** argv){
     CHECK(game.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);
     game.update(20);
     CHECK(game.attack_state().gear==bow&&std::string_view(game.attack_state().action_id)=="bow_light");
+    // 调参只替换能力数值及动画，原始配置失败时不改变权威定义。
+    {
+        Game tuned(root,42);tuned.grant_starter_items();
+        CHECK(tuned.unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
+        std::ifstream source(root/"templates/combat/weapons.yaml");
+        std::string changed{std::istreambuf_iterator<char>(source),{}};
+        const auto change=[&](std::string_view from,std::string_view to){
+            const auto at=changed.find(from);CHECK(at!=std::string::npos);changed.replace(at,from.size(),to);
+        };
+        change("range_m: 2.0","range_m: 4.2");
+        change("animation: sword_block","animation: sword_regular_a");
+        change("stamina: 12","stamina: 7");
+        tuned.apply_tuning(NAUTILUS_TUNING_WEAPONS,changed.c_str(),true);
+        tuned.apply_tuning(NAUTILUS_TUNING_WEAPONS,changed.c_str(),false);
+        std::vector<nautilus_actor_combat_frame> frames(tuned.combat_actor_count());tuned.read_combat_actors(frames);
+        CHECK(std::string_view(frames[0].guard_animation)=="sword_regular_a");
+        CHECK(tuned.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);tuned.update(20);
+        CHECK(std::abs(tuned.attack_state().debug.attack_range_m-4.2)<1e-9);
+        bool blocked=false;try{tuned.apply_tuning(NAUTILUS_TUNING_WEAPONS,changed.c_str(),false);}catch(const std::exception&){blocked=true;}
+        CHECK(blocked);
+        for(int i=0;i<100&&tuned.attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)tuned.update(20);
+        change("range_m: 4.2","range_m: 0");
+        blocked=false;try{tuned.apply_tuning(NAUTILUS_TUNING_WEAPONS,changed.c_str(),false);}catch(const std::exception&){blocked=true;}
+        CHECK(blocked);
+        CHECK(tuned.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);tuned.update(20);
+        CHECK(std::abs(tuned.attack_state().debug.attack_range_m-4.2)<1e-9);
+    }
     // 完整会话使用同一配置交换输入语义；副手可通过右键攻击，主手可通过左键格挡。
     namespace fs=std::filesystem;
     const auto routed_root=root/"p2_input_binding_fixture";
@@ -104,8 +136,8 @@ int main(int argc,char** argv){
         const auto start=yaml.find("  - item_id: "+std::string(id));CHECK(start!=std::string::npos);
         const auto end=yaml.find("  - item_id:",start+3);yaml.replace(start,end==std::string::npos?yaml.size()-start:end-start,row);
     };
-    replace_row("nautilus_sword","  - {item_id: nautilus_sword, occupies_off_hand: false, capabilities: {attack: {moveset: sword, socket: weapon, range_source: normal, range_m: 2.4, draw_s: 0, projectile_speed_mps: 0}, guard: {geometry: sword, socket: weapon}}, bindings: {primary: {ability: guard, priority: 20}, secondary: {ability: attack, priority: 10}}}\n");
-    replace_row("nautilus_shield","  - {item_id: nautilus_shield, occupies_off_hand: false, capabilities: {attack: {moveset: sword, socket: shield, range_source: normal, range_m: 1.8, draw_s: 0, projectile_speed_mps: 0}, guard: {geometry: shield, socket: shield}}, bindings: {primary: {ability: guard, priority: 10}, secondary: {ability: attack, priority: 30}}}\n");
+    replace_row("nautilus_sword","  - {item_id: nautilus_sword, occupies_off_hand: false, switch_animation: sword_equip, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 2.4, projectile: null}, guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: guard, priority: 20}, secondary: {ability: attack, priority: 10}}}\n");
+    replace_row("nautilus_shield","  - {item_id: nautilus_shield, occupies_off_hand: false, switch_animation: sword_equip, capabilities: {attack: {moveset: sword, socket: shield, range_m: 1.8, projectile: null}, guard: {geometry: shield, socket: shield, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: guard, priority: 10}, secondary: {ability: attack, priority: 30}}}\n");
     {std::ofstream out(routed_root/"templates/combat/weapons.yaml");out<<yaml;}
     {
         Game routed(routed_root,42);routed.grant_starter_items();

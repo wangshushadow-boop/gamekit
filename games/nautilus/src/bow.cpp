@@ -76,11 +76,14 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
     const auto index=actors_.index_of(source_id);if(!index)return;
     auto& player=actors_[*index];if(!player.combat)return;
     auto& combat=*player.combat;
-    Vec3 origin=scale(player.pose.p,config_.radius+planet_.height(player.pose.p)+player.height_+1.15);
+    const auto& attack=weapon_system_.profile(combat.attack_gear_).attack;
+    if(!attack||!attack->projectile)return;
+    const auto& projectile=*attack->projectile;
+    Vec3 origin=scale(player.pose.p,config_.radius+planet_.height(player.pose.p)+player.height_+projectile.launch_height_m);
     if(pose_sampler_){
-        const auto* launch=geometry_.projectile_origin(inventory_system_.catalog().at(combat.attack_gear_-1).visual);
+        const auto* launch=geometry_.projectile_origin(projectile.geometry);
         if(!launch)throw std::runtime_error("missing projectile origin");
-        const auto frame=sample_socket(player,combat.attack_gear_,static_cast<uint32_t>(weapon_system_.profile(combat.attack_gear_).attack->socket),"ranged_bow_draw",charge,player.state.body().timeline.serial());
+        const auto frame=sample_socket(player,combat.attack_gear_,static_cast<uint32_t>(attack->socket),projectile.prepare_animation,charge,player.state.body().timeline.serial());
         origin=socket_point(frame,*launch);
     }
     auto direction=player.pose.f;
@@ -108,8 +111,8 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
         }
     }
     const auto source=characters_.get_snapshot(player.id).value.effective_attributes;
-    arrows_.push_back({{next_arrow_id_++,origin,direction},source_id,weapon_system_.projectile_speed(combat.attack_gear_,config_)*std::lerp(.55,1.,charge),
-        action_system_.attack_range(player),combat.attack_damage_scale_*std::lerp(.7,1.5,charge),combat.attack_impact_scale_,source.attack,combat.attack_debug_.serial,combat.attack_gear_});
+    arrows_.push_back({{next_arrow_id_++,origin,direction},source_id,projectile.speed_mps*std::lerp(projectile.min_speed_factor,1.,charge),
+        action_system_.attack_range(player),combat.attack_damage_scale_*std::lerp(projectile.min_damage_factor,projectile.max_damage_factor,charge),combat.attack_impact_scale_,source.attack,combat.attack_debug_.serial,combat.attack_gear_,0.,projectile.embedded_s});
     combat.attack_resolved_=true;
 }
 
@@ -141,7 +144,7 @@ void CombatExecutor::advance_arrows(double dt){
             }
         }else if(contact.hit){
             // 未命中动物时让箭在落点短暂停留，玩家可以据此调整下一箭。
-            arrow.embedded_s=.45;
+            arrow.embedded_s=arrow.embedded_duration_s;
         }
     }
     std::erase_if(arrows_,[](const Arrow& arrow){return arrow.remaining<=0&&arrow.embedded_s<=0;});
