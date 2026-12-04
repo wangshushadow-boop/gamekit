@@ -1,0 +1,52 @@
+#include "nautilus/nautilus_game.hpp"
+#include <numeric>
+namespace nautilus {
+void Game::rebuild_spatial(){
+    const double cell=scheduler_.config().cell_m;
+    actor_index_.clear(cell);bush_index_.clear(cell);resource_index_.clear(cell);
+    active_bushes_.clear();active_resources_.clear();
+    if(scheduler_.config().spatial_index)for(size_t i=0;i<actors_.size();++i)actor_index_.update(i,scale(actors_[i].pose.p,config_.radius));
+    for(size_t i=0;i<bushes_.size();++i){
+        if(scheduler_.config().spatial_index)bush_index_.update(i,scale(bushes_[i].p,config_.radius));
+        if(bushes_[i].ready>0)active_bushes_.push_back(i);
+    }
+    for(size_t i=0;i<resources_.size();++i){
+        if(scheduler_.config().spatial_index)resource_index_.update(i,scale(resources_[i].p,config_.radius));
+        if(resources_[i].ready>0)active_resources_.push_back(i);
+    }
+    actor_index_valid_=true;invalidate_obstacles();
+}
+void Game::update_actor_spatial(const ActorRuntime& actor) noexcept{
+    if(!scheduler_.config().spatial_index||!actor_index_valid_)return;
+    const auto index=actors_.index_of(actor.id);
+    if(!index){actor_index_valid_=false;return;}
+    try{actor_index_.update(*index,scale(actor.pose.p,config_.radius));}
+    catch(...){actor_index_valid_=false;} // 分配失败回退全量查询，不漏目标
+}
+std::vector<size_t> Game::nearby(const SpatialHash& index,Vec3 p,double range,size_t count) const{
+    std::vector<size_t> result;
+    if(scheduler_.config().spatial_index&&index.size()==count&&(&index!=&actor_index_||actor_index_valid_)){
+        // 弧长 >= 弦长，使用弧长作为 AABB 半径不会漏掉球面范围内对象。
+        try{index.near(scale(p,config_.radius),range+1e-7,result);}
+        catch(...){result.resize(count);std::iota(result.begin(),result.end(),size_t{0});}
+    }else{result.resize(count);std::iota(result.begin(),result.end(),size_t{0});}
+    profiler_.query(result.size(),count);
+    return result;
+}
+std::span<const double> Game::local_obstacles(Vec3 from,Vec3 to,double padding,std::vector<double>& scratch) const noexcept{
+    if(!scheduler_.config().spatial_index||obstacle_index_.size()!=obstacles_.size()/4){
+        profiler_.query(obstacles_.size()/4,obstacles_.size()/4);return obstacles_;
+    }
+    try{
+        from=scale(from,config_.radius);to=scale(to,config_.radius);
+        const double pad=padding+max_obstacle_radius_+1e-7;
+        std::vector<size_t> ids;
+        obstacle_index_.query({std::min(from.x,to.x)-pad,std::min(from.y,to.y)-pad,std::min(from.z,to.z)-pad},
+            {std::max(from.x,to.x)+pad,std::max(from.y,to.y)+pad,std::max(from.z,to.z)+pad},ids);
+        scratch.clear();scratch.reserve(ids.size()*4);
+        for(auto id:ids)scratch.insert(scratch.end(),obstacles_.begin()+id*4,obstacles_.begin()+id*4+4);
+        profiler_.query(ids.size(),obstacles_.size()/4);
+        return scratch;
+    }catch(...){profiler_.query(obstacles_.size()/4,obstacles_.size()/4);return obstacles_;}
+}
+}

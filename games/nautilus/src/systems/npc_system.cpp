@@ -54,6 +54,7 @@ bool Game::update_beast_pursuit(size_t index,double dt){
     auto& beast=actors_[index];
     const auto& c=config_;
     if(beast.mode==NAUTILUS_RETURN){
+        beast.ai_perceived=false;
         const double home_distance=distance(beast.pose.p,beast.nest.p);
         if(home_distance<=.3){
             beast.set_mode(NAUTILUS_IDLE);
@@ -63,19 +64,24 @@ bool Game::update_beast_pursuit(size_t index,double dt){
         }
         return true;
     }
-    if(beast.mode!=NAUTILUS_IDLE&&beast.mode!=NAUTILUS_CHASE)return false;
+    if(beast.mode!=NAUTILUS_IDLE&&beast.mode!=NAUTILUS_CHASE){beast.ai_perceived=false;return false;}
 
     const auto player=actors_[0].pose.p;
     const double gap=distance(beast.pose.p,player);
-    if(beast.mode==NAUTILUS_IDLE&&gap>c.beast_alert_range_m)return false;
+    if(beast.mode==NAUTILUS_IDLE&&gap>c.beast_alert_range_m){beast.ai_perceived=false;return false;}
+    // 进入攻击距离、首次发现或目标实例变化立即确认视线；追击距离与脱战每步判断。
+    if(!beast.ai_perceived||beast.ai_observed_player!=actors_[0].id||gap<=c.beast_charge_start_m||scheduler_.perception(tick_,beast.id)){
+        profiler_.perception();beast.ai_player_visible=visible(beast.pose.p,player);
+        beast.ai_perceived=true;beast.ai_observed_player=actors_[0].id;
+    }
     if(distance(beast.nest.p,player)>c.beast_leash_m||
-       distance(beast.nest.p,beast.pose.p)>c.beast_leash_m||!visible(beast.pose.p,player)){
+       distance(beast.nest.p,beast.pose.p)>c.beast_leash_m||!beast.ai_player_visible){
         if(beast.mode==NAUTILUS_IDLE)return false;
         beast.set_mode(NAUTILUS_RETURN);
     }else if(gap<=c.beast_charge_start_m){
-        prepare(index,0);
+        profiler_.decision();prepare(index,0);
     }else{
-        beast.set_mode(NAUTILUS_CHASE);
+        if(beast.mode!=NAUTILUS_CHASE){profiler_.decision();beast.set_mode(NAUTILUS_CHASE);}
         beast.pose.f=toward(beast.pose.p,player);
         if(!execute_actor_motion(beast,AIController::move(beast.id),std::min(dt*c.beast_chase_speed_mps,gap),true))
             beast.set_mode(NAUTILUS_RETURN);
@@ -115,23 +121,34 @@ void Game::update_animal(size_t index,double dt){
         };
         auto goal=index<4?actors_[2].nest.p:a.nest.p; // 新增原住生物在各自出生区活动
         if(a.kind==NAUTILUS_RABBIT){
-            // 业务提供球面距离及可用性；通用 AI 只负责筛选和评分。
-            goal=a.nest.p;
-            std::vector<ai::Candidate> candidates;
-            candidates.reserve(bushes_.size());
-            for(size_t k=0;k<bushes_.size();++k){
-                const auto& bush=bushes_[k];
-                candidates.push_back({uint64_t(k+1),static_cast<float>(distance(a.pose.p,bush.p)),angle_to(bush.p),0,0,
-                    bush.ready==0&&(index==1||distance(a.nest.p,bush.p)<12)?perceive(bush.p,npc_system_.forage_radius()):0u,0});
+            // 感知与决策分别错峰；缓存仅引用稳定果丛下标及角色实例 ID。
+            const bool invalid_food=a.ai_food&&(*a.ai_food>=bushes_.size()||bushes_[*a.ai_food].ready>0);
+            const bool invalid_follow=a.ai_follow&&a.ai_follow!=actors_[0].id;
+            const bool fresh=!a.ai_goal_valid||invalid_food||invalid_follow;
+            if(fresh||scheduler_.perception(tick_,a.id)){
+                profiler_.perception();
+                std::vector<ai::Candidate> candidates;
+                const auto ids=nearby(bush_index_,a.pose.p,npc_system_.forage_radius(),bushes_.size());
+                candidates.reserve(ids.size());
+                for(auto k:ids){
+                    const auto& bush=bushes_[k];
+                    if(bush.ready>0||(index!=1&&distance(a.nest.p,bush.p)>=12))continue;
+                    candidates.push_back({uint64_t(k+1),static_cast<float>(distance(a.pose.p,bush.p)),angle_to(bush.p),0,0,perceive(bush.p,npc_system_.forage_radius()),0});
+                }
+                const auto food=npc_system_.select_food(candidates);
+                a.ai_food=food.id?std::optional<size_t>(size_t(food.id-1)):std::nullopt;
+                const ai::Candidate friend_candidate{actors_[0].id,static_cast<float>(distance(a.pose.p,actors_[0].pose.p)),angle_to(actors_[0].pose.p),0,0,
+                    index==1&&friendship_?(perceive(actors_[0].pose.p,npc_system_.follow_radius())|AI_ALIVE):0u,0};
+                const auto follow=npc_system_.select_friend(friend_candidate);
+                a.ai_follow=follow.id;
             }
-            const auto food=npc_system_.select_food(candidates);
-            const auto player_distance=distance(a.pose.p,actors_[0].pose.p);
-            const ai::Candidate friend_candidate{actors_[0].id,static_cast<float>(player_distance),angle_to(actors_[0].pose.p),0,0,
-                index==1&&friendship_?(perceive(actors_[0].pose.p,npc_system_.follow_radius())|AI_ALIVE):0u,0};
-            const auto follow=npc_system_.select_friend(friend_candidate);
-            const auto action=npc_system_.choose_rabbit_action(food.id!=0,follow.id!=0);
-            if(action==1)goal=bushes_[food.index].p;
-            else if(action==2)goal=actors_[0].pose.p;
+            if(fresh||scheduler_.decision(tick_,a.id)){
+                profiler_.decision();
+                a.ai_action=npc_system_.choose_rabbit_action(a.ai_food.has_value(),a.ai_follow!=0);
+                a.ai_goal_valid=true;
+            }
+            if(a.ai_action==1&&a.ai_food)goal=bushes_[*a.ai_food].p;
+            else if(a.ai_action==2&&a.ai_follow==actors_[0].id)goal=actors_[0].pose.p;
         }
         // 夜晚或恶劣天气回巢休息，战斗中的动物不强制打断。
         const bool night=environment_.state.day_fraction<.22||environment_.state.day_fraction>.78||environment_.animals_hide;

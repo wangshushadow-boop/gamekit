@@ -3,6 +3,9 @@
 #include <cstdlib>
 #include <iostream>
 #include <numbers>
+#include <fstream>
+#include <iterator>
+#include <string>
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 using namespace nautilus;
 int main(int argc,char** argv){
@@ -171,12 +174,22 @@ int main(int argc,char** argv){
     // 从障碍物外侧朝中心冲刺，必须停在足迹之外，且能够后退离开。
     const auto collision_config=load_config(root/"world.yaml");
     auto check_block=[&](Game& g,Vec3 center,double radius){
+        // 几何测试隔离战斗/死亡重生：原断言不放宽，单独的战斗测试继续覆盖主动攻击与复活。
+        std::ifstream in(root/"world.yaml");
+        std::string tuning((std::istreambuf_iterator<char>(in)),{});
+        for(const auto& [key,value]:{std::pair{"beast_charge_start_m","0.05"},std::pair{"beast_alert_range_m","0.1"},std::pair{"beast_leash_m","0.2"}}){
+            const auto pos=tuning.find(std::string("\n")+key+":");CHECK(pos!=std::string::npos);
+            const auto end=tuning.find('\n',pos+1);
+            tuning.replace(pos+1,end-pos-1,std::string(key)+": "+value);
+        }
+        g.apply_tuning(false,tuning.c_str(),false);
         const double stop=radius+collision_config.player_radius_m;
         const auto before=g.snapshot().actors[0];
         CHECK(angular(before.p,center)*collision_config.radius>stop);
         CHECK(g.submit_input(1,0,NAUTILUS_INPUT_SPRINT,0)==0);
         for(int n=0;n<30;++n){
             g.update(200);
+            CHECK(g.snapshot().actors[0].id==before.id);
             CHECK(angular(g.snapshot().actors[0].p,center)*collision_config.radius>=stop-1e-6);
         }
         const double final=angular(g.snapshot().actors[0].p,center)*collision_config.radius;

@@ -2,6 +2,7 @@ extends Node3D
 
 const WorldView=preload("res://world_view.gd")
 const HUD=preload("res://hud.gd")
+const PerformancePanel=preload("res://ui/performance_panel.gd")
 const InputBindings=preload("res://input/bindings.gd")
 const CursorStyle=preload("res://ui/cursor.gd")
 const Gestures=preload("res://input_gestures.gd")
@@ -21,6 +22,7 @@ var save_path:="user://nautilus.yaml"
 var game=NautilusBridge.new()
 var view=WorldView.new()
 var hud=HUD.new()
+var performance_panel=PerformancePanel.new()
 var active_planet:=-1
 var pending:Array[int]=[]
 var ready_to_play:=false
@@ -38,6 +40,7 @@ func _ready()->void:
 	view.lock_range_m=gestures.lock_range_m
 	add_child(view)
 	add_child(hud)
+	hud.add_child(performance_panel)
 	hud.add_child(reticle)
 	hud.add_child(tuning)
 	tuning.game_scene=self
@@ -258,6 +261,11 @@ func _input(event:InputEvent)->void:
 			return
 	if event is InputEventKey:
 		# 开发专用固定快捷键，独立于玩家键位配置，避免旧绑定失效。
+		if event.physical_keycode==KEY_F7 and event.pressed and not event.echo:
+			performance_panel.set_enabled(not performance_panel.visible)
+			game.set_profiling(performance_panel.visible)
+			get_viewport().set_input_as_handled()
+			return
 		if event.physical_keycode==KEY_F9 and event.pressed and not event.echo:
 			view.set_combat_debug(not view.combat_debug.enabled)
 			get_viewport().set_input_as_handled()
@@ -321,7 +329,9 @@ func _physics_process(delta:float)->void:
 		if result!=0:hud.notice("操作失败：%d"%result)
 	pending.clear()
 	game.submit_motion(movement,facing,flags,0,0)
+	if performance_panel.visible:game.set_profiling(true)
 	var steps:int=game.advance(delta*1000)
+	if performance_panel.visible and steps>=0:performance_panel.sample(game.performance(),delta)
 	if steps<0:
 		ready_to_play=false
 		hud.notice("模拟失败：%d"%steps)

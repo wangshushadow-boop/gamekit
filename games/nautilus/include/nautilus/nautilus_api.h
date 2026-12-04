@@ -192,6 +192,15 @@ NAUTILUS_API nautilus_error nautilus_submit_input(nautilus_context* context,int3
 /* locked_id 为本次主手动作的手动锁定角色 ID，传 0 使用自由攻击。 */
 NAUTILUS_API nautilus_error nautilus_submit_motion(nautilus_context* context,nautilus_vec3 movement,nautilus_vec3 facing,uint32_t flags,uint32_t action,uint64_t locked_id);
 /* 外部提供实际经过毫秒；内部 20ms 固定步，最多补算 10 步。 */
+/* P5 只读性能诊断；不改变既有结构布局。耗时为最近一次 update 的累计毫秒。 */
+typedef struct nautilus_performance_state {
+    double input_ms,backlog_ms,dropped_ms;
+    double phase_ms[6]; /* action, movement, combat, npc, world, spatial */
+    uint64_t spatial_queries,spatial_candidates,spatial_full_candidates,ai_decisions,ai_perceptions,obstacle_rebuilds;
+    uint32_t steps;
+} nautilus_performance_state;
+NAUTILUS_API nautilus_error nautilus_set_profiling(nautilus_context*,uint32_t enabled);
+NAUTILUS_API nautilus_error nautilus_get_performance(const nautilus_context*,nautilus_performance_state*);
 NAUTILUS_API nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);
 /* 调试面板提交整份 UTF-8 配置，校验成功才替换运行值。 */
 NAUTILUS_API nautilus_error nautilus_apply_tuning(nautilus_context* context,uint32_t attacks,const char* yaml,uint32_t validate_only);

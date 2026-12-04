@@ -1,0 +1,69 @@
+#include "nautilus/nautilus_game.hpp"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <numeric>
+#include <stdexcept>
+#include <string>
+#include <vector>
+using namespace nautilus;
+namespace fs=std::filesystem;
+static std::string read(const fs::path& p){
+    std::ifstream in(p);if(!in)throw std::runtime_error("read "+p.string());
+    return {std::istreambuf_iterator<char>(in),{}};
+}
+static void field(std::string& yaml,const std::string& key,const std::string& value){
+    const auto pos=yaml.find("\n"+key+":");
+    if(pos==std::string::npos)throw std::runtime_error(key);
+    const auto end=yaml.find('\n',pos+1);
+    yaml.replace(pos+1,end-pos-1,key+": "+value);
+}
+static void write(const fs::path& path,const std::string& value){std::ofstream out(path);out<<value;if(!out)throw std::runtime_error(path.string());}
+static double percentile(const std::vector<double>& samples,double q){
+    return samples[std::min(samples.size()-1,size_t(std::ceil(samples.size()*q))-1)];
+}
+int main(int argc,char** argv){
+    if(argc!=2)return 2;
+    const fs::path root(argv[1]),fixture=root/"p5_benchmark_fixture";
+    fs::remove_all(fixture);fs::create_directories(fixture);
+    fs::copy(root/"templates",fixture/"templates",fs::copy_options::recursive);
+    fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
+    std::cout<<"npc,mode,mean_ms,p95_ms,p99_ms,queries,candidates,full_candidates,decisions,perceptions,rebuilds,action_ms,movement_ms,combat_ms,npc_ms,world_ms,spatial_ms\n";
+    for(int count:{10,50,100,500}){
+        auto world=read(root/"world.yaml");
+        // 三只初始 NPC 已存在；保持同一 Seed、地图及两类动物比例。
+        field(world,"wild_rabbits",std::to_string((count-3)/2));
+        field(world,"wild_beasts",std::to_string(count-3-(count-3)/2));
+        write(fixture/"world.yaml",world);
+        for(bool optimized:{false,true}){
+            auto performance=read(root/"templates/performance.yaml");
+            if(!optimized)for(auto key:{"spatial_index","staggered_ai","dirty_obstacles","cache_weather","active_cooldowns"})field(performance,key,"false");
+            write(fixture/"templates/performance.yaml",performance);
+            Game game(fixture,42);
+            if(game.actor_count()!=size_t(count+1))throw std::runtime_error("actor count");
+            for(uint64_t tick=0;tick<180*50;tick+=50){game.set_time(tick);if(game.home_state().day_fraction>.3&&game.home_state().day_fraction<.7)break;}
+            for(int i=0;i<50;++i)game.update(20);
+            game.set_profiling(true);
+            std::vector<double> samples;
+            uint64_t queries=0,candidates=0,full=0,decisions=0,perceptions=0,rebuilds=0;
+            double phase[6]{};
+            for(int i=0;i<150;++i){
+                const auto start=std::chrono::steady_clock::now();game.update(20);
+                samples.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count());
+                const auto p=game.performance();
+                queries+=p.spatial_queries;candidates+=p.spatial_candidates;full+=p.spatial_full_candidates;
+                decisions+=p.ai_decisions;perceptions+=p.ai_perceptions;rebuilds+=p.obstacle_rebuilds;
+                for(int j=0;j<6;++j)phase[j]+=p.phase_ms[j];
+            }
+            std::sort(samples.begin(),samples.end());
+            std::cout<<count<<','<<(optimized?"optimized":"reference")<<','<<std::accumulate(samples.begin(),samples.end(),0.)/samples.size()<<','
+                <<percentile(samples,.95)<<','<<percentile(samples,.99)<<','<<queries<<','<<candidates<<','<<full<<','<<decisions<<','<<perceptions<<','<<rebuilds;
+            for(double ms:phase)std::cout<<','<<ms/samples.size();
+            std::cout<<std::endl;
+        }
+    }
+    fs::remove_all(fixture);
+}

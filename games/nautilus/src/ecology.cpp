@@ -33,7 +33,7 @@ void Game::init_resources(){
 uint32_t Game::weather()const noexcept{return environment_.state.type;}
 void Game::set_time(uint64_t tick)noexcept{
     universe_tick_=tick;
-    environment_=weather_at(climate_,planet_.seed(),planet_id_,tick);
+    environment_=scheduler_.config().cache_weather?weather_schedule_.at(tick):weather_at(climate_,planet_.seed(),planet_id_,tick);
 }
 void Game::spawn_wildlife(){
     // 单独随机流，保证同 Seed 的出生点一致且不改变战斗随机序列。
@@ -70,7 +70,7 @@ void Game::spawn_wildlife(){
 }
 void Game::update_ecology(){
     const auto p=actors_[0].pose.p;
-    for(std::size_t i=1;i<actors_.size();++i)if(distance(p,actors_[i].pose.p)<=config_.reach)
+    for(auto i:nearby(actor_index_,p,config_.reach,actors_.size()))if(i&&distance(p,actors_[i].pose.p)<=config_.reach)
         collection_mask_|=actors_[i].kind==NAUTILUS_RABBIT?NAUTILUS_FOUND_RABBIT:NAUTILUS_FOUND_BEAST;
     if(water_at(p))collection_mask_|=NAUTILUS_FOUND_WATER;
     if(planet_.surface(p)==NAUTILUS_MOUNTAIN)collection_mask_|=NAUTILUS_FOUND_MOUNTAIN;

@@ -52,36 +52,38 @@ ClimateTemplate load_planet_climate(const std::filesystem::path& root,uint32_t s
     constexpr const char* names[]={"forest","ocean","desert","snow"};
     return load_climate(root/"templates/climate"/(std::string(names[style-NAUTILUS_FOREST])+".yaml"));
 }
-WeatherFrame weather_at(const ClimateTemplate& c,uint32_t seed,uint64_t id,uint64_t tick) noexcept{
-    // 32 段由星球 ID/Seed 决定的周期，每段权重和时长由配置控制；最多遍历 32 段。
-    std::array<const WeatherRule*,32> rules{};std::array<uint32_t,32> durations{};
+WeatherSchedule::WeatherSchedule(const ClimateTemplate& c,uint32_t seed,uint64_t id) noexcept
+    :day_length_s_(c.day_length_s),temperature_min_c_(c.temperature_min_c),temperature_max_c_(c.temperature_max_c){
     const auto key=mix(id^uint64_t(seed));
-    // 每八段经历一次干湿循环，相位随星球变化。
-    const auto phase=mix(key^0x5ea50ULL)%8;
-    const auto moisture=[phase](double slot){
-        return .5-.5*std::cos((slot+phase)*2*std::numbers::pi/8.);
-    };
-    uint32_t total=0;
-    for(uint32_t i=0;i<rules.size();++i){
-        const double wet=moisture(i+.5);
+    phase_=mix(key^0x5ea50ULL)%8;
+    offset_=double(mix(key^0xa11ceULL)%10000)/10000.;
+    for(uint32_t i=0;i<rules_.size();++i){
+        const double wet=.5-.5*std::cos((i+.5+phase_)*2*std::numbers::pi/8.);
         const auto weight=[wet](const WeatherRule& r){
-            const bool dry=r.type==NAUTILUS_CLEAR || r.type==NAUTILUS_SAND; // 晴天和沙尘在旱季更常见。
+            const bool dry=r.type==NAUTILUS_CLEAR || r.type==NAUTILUS_SAND;
             return static_cast<uint32_t>(r.weight*(1+7*(dry?1-wet:wet)));
         };
         uint32_t sum=0;for(const auto& r:c.weather)sum+=weight(r);
         auto pick=mix(key+2*i)%sum;
-        for(const auto& r:c.weather){if(pick<weight(r)){rules[i]=&r;break;}pick-=weight(r);}
-        const auto& r=*rules[i];durations[i]=r.duration_min_s+static_cast<uint32_t>(mix(key+2*i+1)%(r.duration_max_s-r.duration_min_s+1));total+=durations[i];
+        for(const auto& r:c.weather){if(pick<weight(r)){rules_[i]=r;break;}pick-=weight(r);}
+        const auto& r=rules_[i];
+        durations_[i]=r.duration_min_s+static_cast<uint32_t>(mix(key+2*i+1)%(r.duration_max_s-r.duration_min_s+1));
+        total_+=durations_[i];
     }
-    const double seconds=double(tick% (uint64_t(total)*50))*.02;
+}
+WeatherFrame WeatherSchedule::at(uint64_t tick)const noexcept{
+    const double seconds=double(tick%(uint64_t(total_)*50))*.02;
     auto remaining=seconds;uint32_t slot=0;
-    while(slot+1<rules.size()&&remaining>=durations[slot]){remaining-=durations[slot];++slot;}
-    const auto& r=*rules[slot];
-    const double offset=double(mix(key^0xa11ceULL)%10000)/10000.;
-    const double day=std::fmod(double(tick)*.02/c.day_length_s+offset,1.);
+    while(slot+1<rules_.size()&&remaining>=durations_[slot]){remaining-=durations_[slot];++slot;}
+    const auto& r=rules_[slot];
+    const double day=std::fmod(double(tick)*.02/day_length_s_+offset_,1.);
     const double warm=.5+.5*std::sin((day-.25)*2*std::numbers::pi);
-    const double temperature=c.temperature_min_c+(c.temperature_max_c-c.temperature_min_c)*warm;
-    return {{temperature,r.wind_mps,r.humidity,durations[slot]-remaining,day,r.type,
-        static_cast<float>(moisture(slot+remaining/durations[slot]))},r.plant_growth_multiplier,r.animals_hide};
+    const double temperature=temperature_min_c_+(temperature_max_c_-temperature_min_c_)*warm;
+    const double moisture=.5-.5*std::cos((slot+remaining/durations_[slot]+phase_)*2*std::numbers::pi/8.);
+    return {{temperature,r.wind_mps,r.humidity,durations_[slot]-remaining,day,r.type,static_cast<float>(moisture)},
+        r.plant_growth_multiplier,r.animals_hide};
+}
+WeatherFrame weather_at(const ClimateTemplate& c,uint32_t seed,uint64_t id,uint64_t tick) noexcept{
+    return WeatherSchedule(c,seed,id).at(tick);
 }
 }

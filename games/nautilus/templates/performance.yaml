@@ -1,0 +1,9 @@
+schema_version: 1 # 性能配置版本
+spatial_index: true # 空间哈希粗筛；false 保留全量参考查询
+staggered_ai: true # 分频及按角色 ID 错峰；false 每固定步决策
+dirty_obstacles: true # 障碍物仅在建造、拆除、恢复或初始化时重建
+decision_hz: 10 # NPC 非战斗决策频率，必须整除 50；移动、受击、命中仍为 50Hz
+perception_hz: 5 # NPC 感知频率，必须整除 50 且不高于决策频率
+cell_m: 4 # 三维空间哈希单元边长，米；最终使用球面距离或引擎几何判定
+cache_weather: true # 预计算确定性天气周期，仍按 20ms 读取精确天气/时间，不造成光照或生长跳变
+active_cooldowns: true # 只遍历未成熟资源；false 每步全量扫描，用于对照基准

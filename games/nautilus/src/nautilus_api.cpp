@@ -117,6 +117,14 @@ nautilus_error nautilus_submit_motion(nautilus_context* c,nautilus_vec3 movement
         return result;
     });
 }
+nautilus_error nautilus_set_profiling(nautilus_context* c,uint32_t enabled){
+    if(!c||enabled>1)return NAUTILUS_INVALID_ARGUMENT;
+    c->active()->set_profiling(enabled!=0);return NAUTILUS_OK;
+}
+nautilus_error nautilus_get_performance(const nautilus_context* c,nautilus_performance_state* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    *out=c->active()->performance();return NAUTILUS_OK;
+}
 nautilus_error nautilus_update(nautilus_context* c,double elapsed_ms,uint32_t* steps){
     if(!c||!steps||!std::isfinite(elapsed_ms)||elapsed_ms<0)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{c->active()->set_spatial_query(c->spatial);c->active()->set_motion_provider(c->surface_motion,c->vertical_motion,c->motion_user);c->active()->set_weapon_sweep(c->sweep,c->sweep_user);c->active()->set_shield_query(c->shield,c->shield_user);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});

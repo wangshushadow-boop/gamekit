@@ -57,3 +57,15 @@ P2：角色运行时见 `include/nautilus/actor/` 与 `src/actor/`；输入控�
 `actor/state_controller.hpp` 聚合生命周期、移动、动作、装备、效果和输入标签；`status_effect.hpp` 统一硬直、击退、韧性及定时效果。全身动作与装备切换使用独立时间线，默认互斥；移动保持独立，不需要复制角色状态。逐招取消窗口优先于动作优先级，标签授予与动作实例绑定，结束、取消及死亡时撤销。普通格挡硬直默认中断当前动作及待换装；动物受击硬直默认暂停原动作。
 
 配置：`templates/action/policies.yaml` v2 增加各动作族组别和标签，`groups.yaml` 声明当前互斥拓扑，`templates/status/effects.yaml` 定义硬直反应；`templates/combat/actions.yaml` v3 增加逐招 required_tags、blocked_tags、granted_tags。旧配置不兼容；F8 可热应用逐招动作，其他新规则重启加载。新增 `nautilus.state_controller` 测试。当前仅实现必要的两组时间线，不引入上半身独立动画执行或完整 GAS。
+
+## P5 性能配置与基准
+
+`templates/performance.yaml` 管理空间哈希、感知/决策分频、障碍物脏更新、天气缓存及活跃资源队列。原生 50Hz 模拟精度保持不变。Godot F7 查看性能诊断。
+
+```bash
+cmake --preset release
+cmake --build --preset release --target nautilus_performance_benchmark -j2
+./build/release/games/nautilus/nautilus_performance_benchmark ./build/release/games/nautilus/data
+```
+
+同一 Seed 下输出 10/50/100/500 NPC 的参考/优化对比 CSV，报告 CPU 固定步 mean/P95/P99、阶段耗时及候选计数。真实渲染帧率需在 Godot 端另测。新增 `nautilus.scheduler` 和 `nautilus.spatial_index` 测试。

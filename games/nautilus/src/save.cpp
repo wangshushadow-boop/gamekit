@@ -45,6 +45,6 @@ bool Game::restore_split(const PlayerData& player,const PlanetProgress& world){
     actors_[0].pose={player.p,player.f};friendship_=world.friendship;bushes_=world.bushes;
     if(!restore_buildings(world))return false;
     for(size_t i=0;i<resources_.size();++i)resources_[i].ready=world.resource_ready[i];
-    collection_mask_=player.collection_mask;return true;
+    collection_mask_=player.collection_mask;rebuild_spatial();refresh_obstacles();return true;
 }
 }

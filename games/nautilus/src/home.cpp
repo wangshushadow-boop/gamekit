@@ -19,10 +19,12 @@ void Game::interact(){
     if(rabbit.mode!=NAUTILUS_REST&&distance(player.pose.p,rabbit.pose.p)<config_.reach&&berries()){
         if(take_berry()){friendship_=std::min(friendship_+1,max_friendship);say(NAUTILUS_FED);}return;
     }
-    auto it=std::find_if(bushes_.begin(),bushes_.end(),[&](const auto& b){return b.ready==0&&distance(player.pose.p,b.p)<config_.reach;});
+    auto it=bushes_.end();
+    for(auto i:nearby(bush_index_,player.pose.p,config_.reach,bushes_.size()))if(bushes_[i].ready==0&&distance(player.pose.p,bushes_[i].p)<config_.reach){it=bushes_.begin()+i;break;}
     if(it==bushes_.end()){say(NAUTILUS_NO_FRUIT);return;}
+    active_bushes_.reserve(active_bushes_.size()+1);
     if(!add_berry()){say(NAUTILUS_BAG_FULL);return;}
-    it->ready=config_.regrow;collection_mask_|=NAUTILUS_FOUND_BERRY;say(NAUTILUS_COLLECTED);
+    it->ready=config_.regrow;active_bushes_.push_back(size_t(it-bushes_.begin()));collection_mask_|=NAUTILUS_FOUND_BERRY;say(NAUTILUS_COLLECTED);
 }
 void Game::plant(){
     if(!berries()&&!player_item_count("nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
@@ -31,16 +33,36 @@ void Game::plant(){
     if(water_at(p)||near_building||std::any_of(bushes_.begin(),bushes_.end(),[&](const auto& b){return distance(p,b.p)<1.3;})){say(NAUTILUS_TOO_CLOSE);return;}
     if(bushes_.size()>=max_bushes){say(NAUTILUS_GARDEN_FULL);return;}
     // 先预留内存再消耗物品，失败不会丢失浆果。
-    bushes_.reserve(bushes_.size()+1);
-    if(take_item("nautilus_seed")||take_berry()){bushes_.push_back({p,config_.regrow});say(NAUTILUS_PLANTED);}
+    bushes_.reserve(bushes_.size()+1);active_bushes_.reserve(active_bushes_.size()+1);
+    if(take_item("nautilus_seed")||take_berry()){
+        bushes_.push_back({p,config_.regrow});active_bushes_.push_back(bushes_.size()-1);
+        if(scheduler_.config().spatial_index)try{bush_index_.update(bushes_.size()-1,scale(p,config_.radius));}catch(...){/* 索引数量不一致时退回全量查询 */}
+        say(NAUTILUS_PLANTED);
+    }
 }
 void Game::init_home(){init_resources();}
 void Game::update_home(double dt){
-    for(auto& r:resources_)r.ready=std::max(0.,r.ready-dt);
+    // 保留每 20ms 的冷却精度；不扫描已经成熟的资源。
+    for(auto i:active_resources_)resources_[i].ready=std::max(0.,resources_[i].ready-dt);
+    std::erase_if(active_resources_,[&](size_t i){return resources_[i].ready==0;});
+}
+void Game::advance_cooldowns(double dt){
+    const auto growth=environment_.plant_growth_multiplier;
+    if(!scheduler_.config().active_cooldowns){
+        for(auto& bush:bushes_)bush.ready=std::max(0.,bush.ready-dt*growth);
+        for(auto& resource:resources_)resource.ready=std::max(0.,resource.ready-dt);
+        std::erase_if(active_bushes_,[&](size_t i){return bushes_[i].ready==0;});
+        std::erase_if(active_resources_,[&](size_t i){return resources_[i].ready==0;});
+        return;
+    }
+    for(auto i:active_bushes_)bushes_[i].ready=std::max(0.,bushes_[i].ready-dt*growth);
+    std::erase_if(active_bushes_,[&](size_t i){return bushes_[i].ready==0;});
+    update_home(dt);
 }
 void Game::gather(uint32_t kind){
     nautilus_resource* best=nullptr;double nearest=config_.reach;
-    for(auto& r:resources_)if(r.kind==kind&&r.ready==0){
+    for(auto i:nearby(resource_index_,actors_[0].pose.p,config_.reach,resources_.size())){
+        auto& r=resources_[i];if(r.kind!=kind||r.ready!=0)continue;
         const auto d=distance(actors_[0].pose.p,r.p);
         if(d<=nearest){nearest=d;best=&r;}
     }
@@ -55,8 +77,10 @@ bool Game::can_gather_resource(const nautilus_resource& resource) const{
     return d<=config_.reach&&(d<.001||dot(pose.f,toward(pose.p,resource.p))>=0.7071067811865476);
 }
 void Game::collect_resource(nautilus_resource& resource){
+    active_resources_.reserve(active_resources_.size()+1);
     if(add_player(resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone",1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
     resource.ready=config_.resource_regrow_s;
+    active_resources_.push_back(size_t(&resource-resources_.data()));
     collection_mask_|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
     say(NAUTILUS_GATHERED);
 }
@@ -85,7 +109,7 @@ void Game::place_building(uint32_t kind){
     // 先预留建筑存储；扣除成品后只执行不分配的值写入。
     buildings_.reserve(buildings_.size()+1);
     if(take_item(building_item(kind))){
-        buildings_.push_back({pose.p,pose.f,next_building_id_++,kind,0});
+        buildings_.push_back({pose.p,pose.f,next_building_id_++,kind,0});invalidate_obstacles();
         say(NAUTILUS_PLACED);
     }
 }
@@ -97,7 +121,7 @@ void Game::remove_building(){
     }
     if(best==buildings_.end()){say(NAUTILUS_NO_BUILDING);return;}
     if(add_player(building_item(best->kind),1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
-    buildings_.erase(best);say(NAUTILUS_REMOVED);
+    buildings_.erase(best);invalidate_obstacles();say(NAUTILUS_REMOVED);
 }
 nautilus_home_state Game::home_state() const{
     nautilus_home_state out{player_id_,planet_id_,environment_.state.day_fraction,player_item_count("nautilus_wood"),player_item_count("nautilus_stone"),
@@ -113,6 +137,6 @@ bool Game::restore_buildings(const PlanetProgress& world){
             std::any_of(buildings_.begin(),buildings_.end(),[&](const auto& old){return old.id==b.id;}))return false;
         buildings_.push_back(b);
     }
-    next_building_id_=world.next_building_id;return true;
+    next_building_id_=world.next_building_id;invalidate_obstacles();return true;
 }
 }

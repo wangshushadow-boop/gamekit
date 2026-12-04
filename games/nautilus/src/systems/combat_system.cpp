@@ -145,7 +145,7 @@ void Game::select_melee_target(uint64_t locked_id){
     const bool tool=weapon_system_.gathers(main,ability_system_);
     if(tool&&!locked_id){
         double nearest=config_.reach;
-        for(size_t i=0;i<resources_.size();++i){
+        for(auto i:nearby(resource_index_,pose.p,config_.reach,resources_.size())){
             const auto& node=resources_[i];
             if(!can_gather_resource(node))continue;
             const auto d=distance(pose.p,node.p);
@@ -157,7 +157,8 @@ void Game::select_melee_target(uint64_t locked_id){
     int best_band=std::numeric_limits<int>::max();
     double best_distance=0;
     bool best_in_reach=false;
-    for(size_t i=1;i<actors_.size();++i){
+    for(auto i:nearby(actor_index_,pose.p,config_.melee_assist_range_m,actors_.size())){
+        if(i==0)continue;
         const auto& actor=actors_[i];
         if(actor.mode==NAUTILUS_REST||(locked_id&&actor.id!=locked_id))continue;
         const auto d=distance(pose.p,actor.pose.p);
@@ -190,7 +191,8 @@ void Game::sweep_attack(double previous_s,double elapsed_s){
     // 每个有效固定步收集近邻；锁定只控制接敌方向，不禁止刀刃横扫其他敌人。
     const auto& player=actors_[0];
     sweep_candidates_.clear();
-    for(size_t i=1;i<actors_.size();++i){
+    for(auto i:nearby(actor_index_,player.pose.p,attack_range(),actors_.size())){
+        if(i==0)continue;
         const auto& a=actors_[i];
         if(a.mode==NAUTILUS_REST||distance(player.pose.p,a.pose.p)>attack_range()||
            std::find(combat_state().attack_hits_.begin(),combat_state().attack_hits_.end(),a.id)!=combat_state().attack_hits_.end())continue;
@@ -211,17 +213,17 @@ void Game::sweep_attack(double previous_s,double elapsed_s){
         const auto id=sweep_candidates_[j].id;
         if(!std::isfinite(contact.point.x)||!std::isfinite(contact.point.y)||!std::isfinite(contact.point.z)){++combat_state().attack_debug_.other_rejected;continue;}
         // 几何提供者只确认接触，业务再次校验存活、距离、视线并提交伤害。
-        const auto found=std::find_if(actors_.begin()+1,actors_.end(),[&](const ActorRuntime& a){return a.id==id;});
-        if(found==actors_.end()||found->mode==NAUTILUS_REST){++combat_state().attack_debug_.other_rejected;continue;}
+        const auto found=actors_.index_of(id);
+        if(!found||!*found||actors_[*found].mode==NAUTILUS_REST){++combat_state().attack_debug_.other_rejected;continue;}
         combat_state().attack_hits_.push_back(id);
-        if(hit(0,size_t(found-actors_.begin()),&contact.point))combat_state().attack_landed_=true;
+        if(hit(0,*found,&contact.point))combat_state().attack_landed_=true;
     }
 }
 void Game::strike(){
     // 网页端的单次攻击命令没有瞄准射线，仍按其朝向和距离选敌。
     if(has_projectile(combat_state().attack_gear_)){
-        std::vector<size_t> targets;
-        for(size_t i=1;i<actors_.size();++i)targets.push_back(i);
+        auto targets=nearby(actor_index_,actors_[0].pose.p,attack_range(),actors_.size());
+        std::erase(targets,size_t{0});
         std::stable_sort(targets.begin(),targets.end(),[&](size_t a,size_t b){
             return distance(actors_[0].pose.p,actors_[a].pose.p)<distance(actors_[0].pose.p,actors_[b].pose.p);
         });

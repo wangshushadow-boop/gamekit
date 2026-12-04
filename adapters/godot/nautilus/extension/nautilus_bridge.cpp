@@ -74,6 +74,8 @@ protected:
         ClassDB::bind_method(D_METHOD("move_item","id","bag","cell"), &NautilusBridge::move_item, DEFVAL(-1));
         ClassDB::bind_method(D_METHOD("rename_bag","bag","name"), &NautilusBridge::rename_bag);
         ClassDB::bind_method(D_METHOD("advance","elapsed_ms"), &NautilusBridge::advance);
+        ClassDB::bind_method(D_METHOD("set_profiling","enabled"), &NautilusBridge::set_profiling);
+        ClassDB::bind_method(D_METHOD("performance"), &NautilusBridge::performance);
         ClassDB::bind_method(D_METHOD("pause_input"), &NautilusBridge::pause_input);
         ClassDB::bind_method(D_METHOD("spatial_smoke"), &NautilusBridge::spatial_smoke);
         ClassDB::bind_method(D_METHOD("motion_smoke"), &NautilusBridge::motion_smoke);
@@ -114,6 +116,17 @@ public:
     }
     int submit_motion(Vector3 movement,Vector3 facing,int flags,int action,int64_t locked_id) {
         return nautilus_submit_motion(ctx,{movement.x,movement.y,movement.z},{facing.x,facing.y,facing.z},flags,action,locked_id);
+    }
+    int set_profiling(bool enabled){return nautilus_set_profiling(ctx,enabled?1u:0u);}
+    Dictionary performance() const{
+        nautilus_performance_state p{};Dictionary d;
+        if(nautilus_get_performance(ctx,&p)!=NAUTILUS_OK)return d;
+        d["steps"]=p.steps;d["input_ms"]=p.input_ms;d["backlog_ms"]=p.backlog_ms;d["dropped_ms"]=p.dropped_ms;
+        d["queries"]=int64_t(p.spatial_queries);d["candidates"]=int64_t(p.spatial_candidates);
+        d["full_candidates"]=int64_t(p.spatial_full_candidates);d["decisions"]=int64_t(p.ai_decisions);
+        d["perceptions"]=int64_t(p.ai_perceptions);d["rebuilds"]=int64_t(p.obstacle_rebuilds);
+        Array phases;for(double ms:p.phase_ms)phases.append(ms);d["phases"]=phases;
+        return d;
     }
     int advance(double ms) {
         uint32_t steps=0;

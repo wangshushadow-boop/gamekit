@@ -50,6 +50,11 @@ struct ActorRuntime {
     ActorId id=0;
     uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
     ActorId target_id=0;
+    // 低频 AI 缓存只保存目标 ID 或果丛下标；运动仍逐固定步执行。
+    bool ai_perceived=false,ai_goal_valid=false,ai_player_visible=false;
+    uint32_t ai_action=0;
+    std::optional<size_t> ai_food;
+    ActorId ai_follow=0,ai_observed_player=0;
     double height_=0,vertical_speed_=0;
     uint32_t stance_=NAUTILUS_WALK;
     StatusState status;

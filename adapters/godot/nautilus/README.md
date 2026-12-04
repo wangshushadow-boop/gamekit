@@ -167,3 +167,7 @@ KayKit Free 1.1 Rig_Medium 的 Dodge_Left/Right/Backward/Forward 经离线重定
 ### P4 状态仲裁
 
 逐招动作配置升级为 `actions.yaml` v3，增加 `required_tags`、`blocked_tags` 和 `granted_tags`，F8 应用时验证标签。全身动作与装备组独立计时但保持互斥，移动可并行；新动作族与状态效果规则重启加载。普通格挡硬直默认取消当前动作和待切换装备，已提交的装备不回退。
+
+### F7 性能诊断
+
+F7 开关 CPU 模拟诊断：最近 update 阶段耗时、最近 240 次非空 update 的 P95/P99、空间查询候选、AI 决策/感知、障碍重建与固定步积余/丢弃时间。FPS 为引擎报告值，逻辑耗时不含渲染及 UI。F8/F9 功能不变。性能配置 `templates/performance.yaml` 重启生效。

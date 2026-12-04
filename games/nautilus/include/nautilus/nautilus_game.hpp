@@ -9,6 +9,9 @@
 #include "nautilus/systems/weapon_system.hpp"
 #include "nautilus/actor/actor_registry.hpp"
 #include "nautilus/actor/state_controller.hpp"
+#include "nautilus/core/system_scheduler.hpp"
+#include "nautilus/core/profiler.hpp"
+#include "nautilus/spatial/spatial_hash.hpp"
 #include "nautilus/systems/combat_system.hpp"
 #include "nautilus/systems/npc_system.hpp"
 #include "nautilus/systems/inventory_system.hpp"
@@ -35,9 +38,11 @@ namespace nautilus {
 class SimulationClock {
 public:
     uint32_t accumulate(double elapsed_ms) noexcept;
-    void reset() noexcept {accumulator_=0;}
+    void reset() noexcept {accumulator_=0;dropped_=0;}
+    double backlog()const noexcept{return accumulator_;}
+    double dropped()const noexcept{return dropped_;}
 private:
-    double accumulator_=0;
+    double accumulator_=0,dropped_=0;
 };
 struct GameSnapshot : nautilus_snapshot { std::vector<nautilus_actor> actors; };
 class Game {
@@ -62,6 +67,8 @@ public:
     void set_motion(Vec3 movement,Vec3 facing,uint32_t action);
     uint32_t update(double elapsed_ms);
     void pause();
+    void set_profiling(bool enabled) noexcept{profiler_.enabled(enabled);}
+    nautilus_performance_state performance() const noexcept{return profiler_.frame();}
     void set_spatial_query(gamekit::spatial::SpatialQuery query) noexcept {spatial_query_=query;}
     void set_motion_provider(gamekit_surface_motion surface,gamekit_vertical_motion vertical,void* user) noexcept {
         surface_motion_=surface;vertical_motion_=vertical;motion_user_=user;
@@ -147,10 +154,16 @@ private:
     double building_radius(uint32_t kind) const noexcept;
     double resource_radius(uint32_t kind) const noexcept;
     void refresh_obstacles();
+    void rebuild_spatial();
+    void update_actor_spatial(const ActorRuntime& actor) noexcept;
+    std::vector<size_t> nearby(const SpatialHash& index,Vec3 p,double range,size_t count) const;
+    std::span<const double> local_obstacles(Vec3 from,Vec3 to,double padding,std::vector<double>& scratch) const noexcept;
+    void invalidate_obstacles() noexcept{obstacles_dirty_=true;}
+    void advance_cooldowns(double dt);
     bool visible(Vec3 from,Vec3 to) const noexcept;
     bool can_approach(Vec3 from,Vec3 goal) const noexcept;
     bool move_pose(Pose& pose,double distance_m,bool avoid,bool slide=false) const noexcept;
-    bool execute_actor_motion(ActorRuntime& actor,const ActorCommand& command,double distance_m,bool avoid,bool slide=false) const noexcept;
+    bool execute_actor_motion(ActorRuntime& actor,const ActorCommand& command,double distance_m,bool avoid,bool slide=false) noexcept;
     void say(uint32_t message);
     double distance(Vec3 a,Vec3 b) const {return angular(a,b)*config_.radius;}
     void interact();
@@ -225,6 +238,13 @@ private:
     void update_animal(size_t index,double dt);
     bool update_beast_pursuit(size_t index,double dt);
     Config config_;
+    SystemScheduler scheduler_;
+    mutable Profiler profiler_;
+    SpatialHash actor_index_,bush_index_,resource_index_,obstacle_index_;
+    bool obstacles_dirty_=true,actor_index_valid_=true;
+    double max_obstacle_radius_=0;
+    // 只推进活跃冷却，保留逐固定步精度和存档中剩余秒数。
+    std::vector<size_t> active_bushes_,active_resources_;
     ActionPolicies action_policies_;
     GroupRules group_rules_;
     StatusRules status_rules_;
@@ -250,6 +270,7 @@ private:
     void* motion_user_=nullptr;
     std::vector<double> obstacles_; // 当前固定步的 xyz + 足迹半径
     ClimateTemplate climate_;
+    WeatherSchedule weather_schedule_;
     WeatherFrame environment_{};
     uint64_t universe_tick_=0;
     uint32_t collection_mask_=0;

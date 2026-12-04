@@ -164,34 +164,47 @@ private:
 };
 }
 void Game::refresh_obstacles(){
-    obstacles_.clear();
+    if(scheduler_.config().dirty_obstacles&&!obstacles_dirty_)return;
+    profiler_.rebuild();
+    obstacles_.clear();max_obstacle_radius_=0;
+    obstacle_index_.clear(scheduler_.config().cell_m);
     obstacles_.reserve(4*(scenery_.size()+resources_.size()+buildings_.size()));
     const auto add=[&](Vec3 p,double r){
         p=scale(p,config_.radius);
+        if(scheduler_.config().spatial_index)obstacle_index_.update(obstacles_.size()/4,p);
+        max_obstacle_radius_=std::max(max_obstacle_radius_,r);
         obstacles_.insert(obstacles_.end(),{p.x,p.y,p.z,r});
     };
     for(const auto& s:scenery_)add(s.p,s.radius_m);
     // 资源冷却不改变足迹；建造和拆除在动作处理后同一固定步生效。
     for(const auto& r:resources_)add(r.p,resource_radius(r.kind));
     for(const auto& b:buildings_)add(b.p,building_radius(b.kind));
+    obstacles_dirty_=false;
 }
 bool Game::visible(Vec3 from,Vec3 to) const noexcept {
-    return !blocked(spatial_query_,obstacles_,config_.radius,from,to,0,false);
+    std::vector<double> scratch;
+    const auto shapes=local_obstacles(from,to,0,scratch);
+    return !blocked(spatial_query_,shapes,config_.radius,from,to,0,false);
 }
 bool Game::can_approach(Vec3 from,Vec3 goal) const noexcept {
     // 只表示目标近旁或存在局部可行步，不冒充全局可达性。
     if(distance(from,goal)<=1)return true;
     Pose probe{from,toward(from,goal)};
     // AI 探测只读，不调用实际运动执行器。
-    const SurfaceNavigation nav(spatial_query_,obstacles_,config_.radius,false);
+    std::vector<double> scratch;
+    const auto shapes=local_obstacles(from,from,.08+3*config_.player_radius_m,scratch);
+    const SurfaceNavigation nav(spatial_query_,shapes,config_.radius,false);
     return !nav.move({point(scale(probe.p,config_.radius)),point(probe.f),.08,config_.player_radius_m,true}).blocked;
 }
 bool Game::move_pose(Pose& pose,double distance_m,bool avoid,bool slide) const noexcept {
+    // 所有局部步、绕障探针和侧滑均在最大行程+探测余量内；保留原始障碍顺序。
+    std::vector<double> scratch;
+    const auto shapes=local_obstacles(pose.p,pose.p,std::abs(distance_m)+3*config_.player_radius_m+.08,scratch);
     if(surface_motion_){
         const gamekit_surface_motion_request request{{pose.p.x,pose.p.y,pose.p.z},
             {pose.f.x,pose.f.y,pose.f.z},distance_m,config_.radius,config_.player_radius_m,int32_t(avoid),int32_t(slide)};
         gamekit_surface_motion_result result{};
-        if(surface_motion_(motion_user_,&request,obstacles_.data(),uint32_t(obstacles_.size()/4),&result)!=0)return false;
+        if(surface_motion_(motion_user_,&request,shapes.data(),uint32_t(shapes.size()/4),&result)!=0)return false;
         const Pose actual{{result.p[0],result.p[1],result.p[2]},{result.f[0],result.f[1],result.f[2]}};
         // 无效反馈不允许污染世界状态，也不在同一步回退到另一个运动权威。
         if(!valid_pose(actual)||(result.blocked!=0&&result.blocked!=1)||
@@ -199,7 +212,7 @@ bool Game::move_pose(Pose& pose,double distance_m,bool avoid,bool slide) const n
         pose=actual;
         return result.blocked==0;
     }
-    const SurfaceNavigation nav(spatial_query_,obstacles_,config_.radius,slide);
+    const SurfaceNavigation nav(spatial_query_,shapes,config_.radius,slide);
     const auto result=nav.move({point(scale(pose.p,config_.radius)),point(pose.f),distance_m,config_.player_radius_m,avoid});
     if(std::abs(result.travelled_m)>1e-9)
         pose={scale(vector(result.position),1/config_.radius),vector(result.forward)};

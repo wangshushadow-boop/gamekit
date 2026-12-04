@@ -12,10 +12,11 @@ namespace {
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 // 玩家、AI、击退与自动接敌统一经过此处；原有 Motion Provider 保持不变。
-bool Game::execute_actor_motion(ActorRuntime& actor,const ActorCommand& command,double distance_m,bool avoid,bool slide) const noexcept{
+bool Game::execute_actor_motion(ActorRuntime& actor,const ActorCommand& command,double distance_m,bool avoid,bool slide) noexcept{
     if(command.actor_id!=actor.id||!actor.id||command.kind!=actor_move_command)return false;
     if(command.dodge_direction)actor.pose.f=*command.dodge_direction;
-    return move_pose(actor.pose,distance_m,avoid,slide);
+    const bool moved=move_pose(actor.pose,distance_m,avoid,slide);
+    update_actor_spatial(actor);return moved;
 }
 // 运动与姿态更新；实际位移仍由原有 Motion Provider 执行。
 double Game::update_player_movement(double dt){
