@@ -65,6 +65,7 @@ void InventorySystem::create_player_bags(){
 }
 void InventorySystem::attach(uint64_t actor){
     require(equipment_.attach(actor,bags_.front())==eq::EquipmentError::none,"attach tool bag");
+    player_actor_id_=actor;
     ++revision_;
 }
 InventorySystem::Recovery InventorySystem::release_for_respawn(uint64_t actor){
@@ -86,6 +87,47 @@ void InventorySystem::restore_after_respawn(uint64_t actor,const Recovery& token
     }
     worn_=old_worn;++revision_;
     require(inventory_.destroy(recovery)==inv::InventoryError::none,"release recovery bag");
+}
+uint32_t InventorySystem::worn_for(uint64_t actor,uint32_t slot)const noexcept{
+    if(slot>=NAUTILUS_SLOT_COUNT||!actor)return 0;
+    if(actor==player_actor_id_)return worn_[slot];
+    const auto it=npc_loadouts_.find(actor);return it==npc_loadouts_.end()?0:it->second.worn[slot];
+}
+bool InventorySystem::equip_npc(uint64_t actor,uint32_t gear){
+    if(!actor||actor==player_actor_id_||!gear||gear>gear_names.size())return false;
+    const auto slot=gear_slots_[gear-1];const auto index=static_cast<size_t>(slot);
+    auto it=npc_loadouts_.find(actor);
+    if(it==npc_loadouts_.end()){
+        auto bag=inventory_.create(NAUTILUS_SLOT_COUNT+1,UINT64_MAX);
+        if(!bag)return false;
+        if(equipment_.attach(actor,bag.value)!=eq::EquipmentError::none){inventory_.destroy(bag.value);return false;}
+        it=npc_loadouts_.emplace(actor,NpcLoadout{bag.value,{}}).first;
+    }
+    auto& loadout=it->second;
+    if(loadout.worn[index]==gear)return true;
+    // 只允许初始发放空槽；NPC 换装事务由后续物品实例化阶段处理。
+    if(loadout.worn[index])return false;
+    const auto definition=gear_names[gear-1];
+    if(inventory_.add(loadout.bag,definition,1)!=E::none)return false;
+    const auto snapshot=value(inventory_.get_snapshot(loadout.bag));
+    for(const auto& item:snapshot.items)if(item.definition_id==definition){
+        if(equipment_.equip_from(actor,slot,loadout.bag,item.id)!=eq::EquipmentError::none){
+            require(inventory_.remove(loadout.bag,item.id,1)==E::none,"NPC equip rollback");return false;
+        }
+        loadout.worn[index]=gear;return true;
+    }
+    throw std::logic_error("NPC item missing");
+}
+void InventorySystem::release_npc(uint64_t actor){
+    const auto it=npc_loadouts_.find(actor);if(it==npc_loadouts_.end())return;
+    auto& row=it->second;
+    for(size_t i=0;i<row.worn.size();++i)if(row.worn[i])
+        require(equipment_.unequip_to(actor,static_cast<eq::Slot>(i),row.bag)==eq::EquipmentError::none,"NPC unequip");
+    require(equipment_.detach(actor)==eq::EquipmentError::none,"NPC detach");
+    for(const auto& item:value(inventory_.get_snapshot(row.bag)).items)
+        require(inventory_.remove(row.bag,item.id,item.quantity)==E::none,"NPC remove item");
+    require(inventory_.destroy(row.bag)==E::none,"NPC destroy bag");
+    npc_loadouts_.erase(it);
 }
 uint32_t InventorySystem::item_count(uint64_t bag,std::string_view definition) const {
     uint64_t total=0;

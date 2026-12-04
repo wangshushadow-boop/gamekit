@@ -15,26 +15,27 @@ const AttackDefinition* ActionSystem::entry_attack(uint32_t gear,bool heavy) con
     // 以实际穿戴的物品解析动作集；换装成功后下一次请求自然读取新能力。
     return ability_system_.resolve(NAUTILUS_PLAYER,weapon_system_.profile(gear).moveset_index,heavy).attack;
 }
-bool ActionSystem::spend_stamina(double amount){
-    const auto player=value(characters_.get_snapshot(actors_[0].id));
+bool ActionSystem::spend_stamina(ActorRuntime& actor,double amount){
+    const auto player=value(characters_.get_snapshot(actor.id));
     if(player.stamina+1e-6<amount)return false;
     if(amount>0){
         value(characters_.apply_stamina_delta(player.id,-static_cast<float>(amount)));
-        combat_state().stamina_regen_delay_=config_.stamina_regen_delay_s;
+        if(actor.combat)actor.combat->stamina_regen_delay_=config_.stamina_regen_delay_s;
     }
     return true;
 }
-double ActionSystem::attack_remaining() const noexcept{
-    const auto& t=player_actor().state.body().timeline;
-    if(preparing_attack())return std::max(.02,t.remaining()); // 满蓄力仍占用全身动作组，直到释放
+double ActionSystem::attack_remaining()const noexcept{return attack_remaining(player_actor());}
+double ActionSystem::attack_remaining(const ActorRuntime& actor)const noexcept{
+    const auto& t=actor.state.body().timeline;
+    if(t.id()==NAUTILUS_ATTACK_PRESS)return std::max(.02,t.remaining());
     return t.id()==NAUTILUS_PRIMARY_ACTION?t.remaining():0.;
 }
 double ActionSystem::dodge_elapsed() const noexcept{
     const auto& t=player_actor().state.body().timeline;
     return t.id()==NAUTILUS_DODGE_FORWARD||t.id()==NAUTILUS_STEP_EVADE?t.elapsed():-1.;
 }
-bool ActionSystem::buffered_attack() const noexcept{
-    const auto* entry=player_actor().state.body().buffer.peek();
+bool ActionSystem::buffered_attack(const ActorRuntime& actor) const noexcept{
+    const auto* entry=actor.state.body().buffer.peek();
     return entry&&(entry->payload.kind==NAUTILUS_PRIMARY_ACTION||entry->payload.kind==NAUTILUS_HEAVY_ATTACK);
 }
 bool ActionSystem::buffered_dodge() const noexcept{
@@ -79,47 +80,56 @@ void ActionSystem::cancel_attack() noexcept{
     if(player_actor().state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION||preparing_attack())player_actor().state.body().timeline.cancel();
     clear_attack_input();
     combat_state().melee_step_m_=0;combat_state().melee_target_.reset();combat_state().gather_target_.reset();combat_state().attack_hits_.clear();
-    combat_state().attack_definition_=nullptr;clear_attack_buffer();combat_state().combo_step_=0;
+    combat_state().attack_definition_=nullptr;combat_state().projectile_target_=0;clear_attack_buffer();combat_state().combo_step_=0;
     combat_state().attack_resolved_=combat_state().attack_heavy_=combat_state().attack_counter_=combat_state().attack_landed_=false;
 }
-bool ActionSystem::start_attack(const AttackDefinition& definition,uint64_t locked_id,uint32_t combo_step,bool prepared,double prefix){
+bool ActionSystem::start_weapon_attack(ActorRuntime& actor,const AttackDefinition& definition,ActorId locked_id,uint32_t combo_step,bool prepared,double prefix){
+    if(!actor.combat||!actor.id||(locked_id&&locked_id!=UINT64_MAX&&!can_attack(actor.id,locked_id)))return false;
+    auto& combat=*actor.combat;
     const double duration=definition.windup_s+definition.active_s+definition.recovery_s;
-    const auto tags=action_tags();
-    if(!owns_action(inventory_system_.worn(0),definition)||!player_actor().state.can_start(NAUTILUS_PRIMARY_ACTION,duration,attack_rule(definition),tags))return false;
-    if(!spend_stamina(definition.stamina_cost))return false;
-    require(player_actor().start_action({NAUTILUS_PRIMARY_ACTION,locked_id,{},player_actor().id},duration,attack_rule(definition),tags),"start attack timeline");
-    if(!prepared){combat_state().melee_step_m_=0;combat_state().melee_target_.reset();combat_state().gather_target_.reset();}
-    combat_state().attack_definition_=&definition;combat_state().combo_step_=combo_step;
-    combat_state().attack_gear_=inventory_system_.worn(0);combat_state().attack_resolved_=false;combat_state().attack_heavy_=definition.heavy;combat_state().attack_landed_=false;combat_state().attack_hits_.clear();
-    combat_state().attack_windup_=definition.windup_s;combat_state().attack_active_=definition.active_s;combat_state().attack_recovery_=definition.active_s+definition.recovery_s;
-    combat_state().attack_damage_scale_=definition.damage_scale;combat_state().attack_impact_scale_=definition.impact_scale;
-    combat_state().attack_counter_=combat_state().counter_left_>0&&!has_projectile(combat_state().attack_gear_);
-    if(combat_state().attack_counter_){combat_state().attack_damage_scale_*=config_.counter_damage_scale;combat_state().counter_left_=0;}
-    if(!prepared)begin_combat_debug();
-    if(!prepared&&!has_projectile(combat_state().attack_gear_))effects_.select_melee_target(effects_.user,locked_id);
+    const auto tags=actor_tags(actor);
+    if(!owns_action(worn(actor,0),definition)||!actor.state.can_start(NAUTILUS_PRIMARY_ACTION,duration,attack_rule(definition),tags))return false;
+    if(!spend_stamina(actor,definition.stamina_cost))return false;
+    require(actor.start_action({NAUTILUS_PRIMARY_ACTION,locked_id,{},actor.id},duration,attack_rule(definition),tags),"start attack timeline");
+    if(!prepared){combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();}
+    combat.attack_definition_=&definition;combat.combo_step_=combo_step;
+    combat.attack_gear_=worn(actor,0);combat.projectile_target_=has_projectile(combat.attack_gear_)?locked_id:0;
+    combat.attack_resolved_=false;combat.attack_heavy_=definition.heavy;combat.attack_landed_=false;combat.attack_hits_.clear();
+    combat.attack_windup_=definition.windup_s;combat.attack_active_=definition.active_s;combat.attack_recovery_=definition.active_s+definition.recovery_s;
+    combat.attack_damage_scale_=definition.damage_scale;combat.attack_impact_scale_=definition.impact_scale;
+    combat.attack_counter_=combat.counter_left_>0&&!has_projectile(combat.attack_gear_);
+    if(combat.attack_counter_){combat.attack_damage_scale_*=config_.counter_damage_scale;combat.counter_left_=0;}
+    if(!prepared){
+        const auto serial=combat.attack_debug_.serial+1;
+        combat.attack_debug_={};combat.attack_debug_.serial=serial;combat.attack_debug_.status=NAUTILUS_DEBUG_RUNNING;
+        combat.attack_debug_.attack_range_m=attack_range(actor);
+    }
+    if(!prepared&&!has_projectile(combat.attack_gear_))effects_.select_melee_target(effects_.user,actor.id,locked_id);
     if(prepared){
         // 从已展示的准备进度继续，绝不从动画起点重新播放前摇。
-        player_actor().state.body().timeline.advance(definition.windup_s*std::clamp(prefix,0.,.85));
-        if(definition.heavy)combat_state().attack_damage_scale_*=std::lerp(1.,std::max(1.,config_.attack_charge_damage_max/definition.damage_scale),
-            std::clamp((preparation_hold()-config_.attack_hold_threshold_s)/(config_.attack_charge_max_s-config_.attack_hold_threshold_s),0.,1.));
+        actor.state.body().timeline.advance(definition.windup_s*std::clamp(prefix,0.,.85));
+        if(definition.heavy)combat.attack_damage_scale_*=std::lerp(1.,std::max(1.,config_.attack_charge_damage_max/definition.damage_scale),
+            std::clamp(((combat.attack_release_pending_?combat.attack_released_hold_s_:combat.attack_hold_s_)-config_.attack_hold_threshold_s)/(config_.attack_charge_max_s-config_.attack_hold_threshold_s),0.,1.));
     }
-    if(has_projectile(combat_state().attack_gear_)&&prepared){
-        effects_.loose_arrow(effects_.user,std::clamp(preparation_hold()/projectile_draw(combat_state().attack_gear_),0.,1.));
-        player_actor().state.body().timeline.advance(std::max(0.,combat_state().attack_windup_-player_actor().state.body().timeline.elapsed()));
+    if(has_projectile(combat.attack_gear_)&&prepared){
+        effects_.loose_arrow(effects_.user,actor.id,std::clamp((combat.attack_release_pending_?combat.attack_released_hold_s_:combat.attack_hold_s_)/projectile_draw(combat.attack_gear_),0.,1.));
+        actor.state.body().timeline.advance(std::max(0.,combat.attack_windup_-actor.state.body().timeline.elapsed()));
     }
-    effects_.say(effects_.user,NAUTILUS_SWING);
+    if(actor.control)effects_.say(effects_.user,NAUTILUS_SWING);
     return true;
 }
-void ActionSystem::consume_buffered_attack(){
-    if(!buffered_attack()||player_actor().state.body().timeline.active())return;
-    const auto next=*player_actor().state.body().buffer.take();
-    if(next.actor_id!=player_actor().id)return;
+void ActionSystem::consume_buffered_attack(ActorRuntime& actor){
+    if(!actor.combat)return;
+    auto& combat=*actor.combat;
+    if(!buffered_attack(actor)||actor.state.body().timeline.active())return;
+    const auto next=*actor.state.body().buffer.take();
+    if(next.actor_id!=actor.id)return;
     const bool heavy=next.kind==NAUTILUS_HEAVY_ATTACK;
-    const auto* definition=!heavy&&combat_state().attack_definition_&&!combat_state().attack_definition_->next_action.empty()
-        ?next_attack(*combat_state().attack_definition_):nullptr;
-    const uint32_t next_step=definition?combat_state().combo_step_+1:1;
-    if(!definition)definition=entry_attack(inventory_system_.worn(0),heavy);
-    if(definition)start_attack(*definition,next.locked_id,next_step);
+    const auto* definition=!heavy&&combat.attack_definition_&&!combat.attack_definition_->next_action.empty()
+        ?next_attack(*combat.attack_definition_):nullptr;
+    const uint32_t next_step=definition?combat.combo_step_+1:1;
+    if(!definition)definition=entry_attack(actor,heavy);
+    if(definition)start_weapon_attack(actor,*definition,next.locked_id,next_step);
 }
 bool ActionSystem::preparing_attack() const noexcept{return player_actor().state.body().timeline.id()==NAUTILUS_ATTACK_PRESS;}
 void ActionSystem::clear_attack_input() noexcept{
@@ -137,7 +147,7 @@ bool ActionSystem::begin_attack_prepare(uint64_t locked_id,bool chain){
     combat_state().attack_definition_=definition;combat_state().attack_gear_=inventory_system_.worn(0);combat_state().combo_step_=combo;
     combat_state().attack_heavy_=combat_state().attack_counter_=combat_state().attack_resolved_=combat_state().attack_landed_=false;
     combat_state().attack_approach_s_=0;begin_combat_debug();
-    if(!has_projectile(combat_state().attack_gear_))effects_.select_melee_target(effects_.user,locked_id);
+    if(!has_projectile(combat_state().attack_gear_))effects_.select_melee_target(effects_.user,player_actor().id,locked_id);
     return true;
 }
 void ActionSystem::attack_press(uint64_t locked_id){

@@ -60,8 +60,8 @@ int main(int argc,char** argv){
     CombatSystem rules(42);rules.load_rules(root);
     SpatialSystem combat_spatial(config,scheduler,profiler);combat_spatial.rebuild(combat_actors,{},{});
     uint64_t selected=0;
-    ActionEffects effects{&selected,[](void* u,uint64_t id){*static_cast<uint64_t*>(u)=id;},
-        [](void*,double){},[](void*,const ActorCommand&){},[](void*,uint32_t){},[](void*){}};
+    ActionEffects effects{&selected,[](void* u,ActorId,ActorId id){*static_cast<uint64_t*>(u)=id;},
+        [](void*,ActorId,double){},[](void*,const ActorCommand&){},[](void*,uint32_t){},[](void*){}};
     ActionSystem actions(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,rules,
         load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects);
     combat_actors.player().control->actions_.push_back({NAUTILUS_PRIMARY_ACTION,beast.value,{},player.value});
@@ -82,8 +82,9 @@ int main(int argc,char** argv){
     actions.cancel_attack();
     CHECK(actions.attack_remaining()==0);
     NpcSystem npc;npc.load_rules(root);
-    NpcEffects npc_effects{nullptr,[](void*,size_t,size_t){return false;},[](void*,size_t){},[](void*,uint32_t){},nullptr};
-    npc.prepare(combat_actors,config,abilities,{NAUTILUS_PRIMARY_ACTION,player.value,{},beast.value},npc_effects);
+    NpcEffects npc_effects{&actions,[](void*,ActorRuntime&,double){return false;},[](void*,size_t){},[](void*,uint32_t){},nullptr,
+        [](void* u,const ActorCommand& command){return static_cast<ActionSystem*>(u)->request_attack(command);}};
+    npc.prepare({NAUTILUS_PRIMARY_ACTION,player.value,{},beast.value},npc_effects);
     CHECK(combat_actors[1].mode==NAUTILUS_WINDUP&&combat_actors[1].target_id==player.value);
     return 0;
 }

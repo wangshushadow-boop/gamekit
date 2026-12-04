@@ -9,7 +9,7 @@ Vec3 difference(Vec3 a,Vec3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 Vec3 normalized(Vec3 v){const double n=std::hypot(v.x,v.y,v.z);return n>1e-9?scale(v,1/n):Vec3{};}
 }
 
-CombatExecutor::ArrowContact CombatExecutor::trace_arrow(Vec3 origin,Vec3 direction,double length) const{
+CombatExecutor::ArrowContact CombatExecutor::trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length) const{
     ArrowContact nearest{length,0,false};
     // 使用当地地面为底的有限圆柱。射线沿整段求首次相交，高速箭也不会穿过薄目标。
     const auto cylinder=[&](Vec3 up,double radius,double height,size_t actor){
@@ -32,11 +32,11 @@ CombatExecutor::ArrowContact CombatExecutor::trace_arrow(Vec3 origin,Vec3 direct
         }else if(y<0||y>height)return;
         if(enter<=leave)nearest={enter,actor,true};
     };
-    for(size_t i=1;i<actors_.size();++i){
+    for(size_t i=0;i<actors_.size();++i){
         const auto& actor=actors_[i];
-        if(actor.mode==NAUTILUS_REST)continue;
+        if(actor.mode==NAUTILUS_REST||!action_system_.can_attack(source,actor.id))continue;
         const bool rabbit=actor.kind==NAUTILUS_RABBIT;
-        cylinder(actor.pose.p,rabbit?.28:.48,rabbit?.65:1.65,i);
+        cylinder(actor.pose.p,rabbit?.28:.48,rabbit?.65:1.65,i+1);
     }
     for(const auto& s:scenery_){
         const bool tree=s.kind>=NAUTILUS_SCENERY_TREE&&s.kind<=NAUTILUS_SCENERY_DRY_TREE;
@@ -67,43 +67,62 @@ CombatExecutor::ArrowContact CombatExecutor::trace_arrow(Vec3 origin,Vec3 direct
     return nearest;
 }
 
-void CombatExecutor::loose_arrow(double charge){
-    const auto& player=actors_[0];
-    Vec3 origin=scale(player.pose.p,config_.radius+planet_.height(player.pose.p)+player_actor().height_+1.15);
+void CombatExecutor::loose_arrow(ActorId source_id,double charge){
+    const auto index=actors_.index_of(source_id);if(!index)return;
+    auto& player=actors_[*index];if(!player.combat)return;
+    auto& combat=*player.combat;
+    Vec3 origin=scale(player.pose.p,config_.radius+planet_.height(player.pose.p)+player.height_+1.15);
     auto direction=player.pose.f;
-    if(combat_state().bow_sight_){
-        const auto& ray=*combat_state().bow_sight_;
+    if(combat.bow_sight_){
+        const auto& ray=*combat.bow_sight_;
         const auto offset_to_grip=difference(ray.grip,origin);
         if(dot(offset_to_grip,offset_to_grip)<4)origin=ray.grip;
         const auto offset_to_camera=difference(ray.camera,origin);
-        const double range=action_system_.attack_range()+std::sqrt(dot(offset_to_camera,offset_to_camera));
-        const auto target=trace_arrow(ray.camera,ray.direction,range);
+        const double range=action_system_.attack_range(player)+std::sqrt(dot(offset_to_camera,offset_to_camera));
+        const auto target=trace_arrow(source_id,ray.camera,ray.direction,range);
         const auto offset=difference(along(ray.camera,ray.direction,target.distance),origin);
         // 镜头贴墙时仍向前出箭，由发射点到目标的实际路径决定阻挡。
         direction=dot(offset,ray.direction)>0?normalized(offset):ray.direction;
-        combat_state().bow_sight_.reset();
+        combat.bow_sight_.reset();
+    }
+    if(!player.control&&combat.projectile_target_&&action_system_.can_attack(player.id,combat.projectile_target_)){
+        const auto target=actors_.index_of(combat.projectile_target_);
+        if(target){
+            const auto& actor=actors_[*target];
+            const double h=actor.kind==NAUTILUS_RABBIT?.32:.82;
+            const auto aim=scale(actor.pose.p,config_.radius+planet_.height(actor.pose.p)+actor.height_+h);
+            const auto toward_target=normalized(difference(aim,origin));
+            if(dot(toward_target,toward_target)>0)direction=toward_target;
+        }
     }
     const auto source=characters_.get_snapshot(player.id).value.effective_attributes;
-    arrows_.push_back({{next_arrow_id_++,origin,direction},weapon_system_.projectile_speed(combat_state().attack_gear_,config_)*std::lerp(.55,1.,charge),
-        action_system_.attack_range(),combat_state().attack_damage_scale_*std::lerp(.7,1.5,charge),combat_state().attack_impact_scale_,source.attack,combat_state().attack_debug_.serial,combat_state().attack_gear_});
-    combat_state().attack_resolved_=true;
+    arrows_.push_back({{next_arrow_id_++,origin,direction},source_id,weapon_system_.projectile_speed(combat.attack_gear_,config_)*std::lerp(.55,1.,charge),
+        action_system_.attack_range(player),combat.attack_damage_scale_*std::lerp(.7,1.5,charge),combat.attack_impact_scale_,source.attack,combat.attack_debug_.serial,combat.attack_gear_});
+    combat.attack_resolved_=true;
 }
 
 void CombatExecutor::advance_arrows(double dt){
+    // 命中可能同步触发重生；迭代期间回收仅标记，结束再删除。
+    struct Guard {bool& flag;~Guard(){flag=false;}} guard{advancing_arrows_};
+    advancing_arrows_=true;
     for(auto& arrow:arrows_){
+        if(!arrow.source)continue;
         if(arrow.embedded_s>0){
             arrow.embedded_s=std::max(0.,arrow.embedded_s-dt);
             continue;
         }
         auto& flight=arrow.flight;
         const double step=std::min(arrow.remaining,arrow.speed*dt);
-        const auto contact=trace_arrow(flight.p,flight.direction,step);
+        const auto source=actors_.index_of(arrow.source);
+        if(!source){arrow.remaining=0;continue;}
+        const auto contact=trace_arrow(arrow.source,flight.p,flight.direction,step);
         flight.p=along(flight.p,flight.direction,contact.distance);
         arrow.remaining-=step;
         if(contact.hit)arrow.remaining=0;
         if(contact.actor){
-            const bool landed=resolve_hit(0,contact.actor,&flight.p,&arrow);
-            for(auto* info:{&combat_state().attack_debug_,&combat_state().last_attack_debug_}){
+            const bool landed=resolve_hit(*source,contact.actor-1,&flight.p,&arrow);
+            auto* state=actors_[*source].combat.get();if(!state)continue;
+            for(auto* info:{&state->attack_debug_,&state->last_attack_debug_}){
                 if(info->serial!=arrow.attack_serial)continue;
                 ++info->geometry_contacts;
                 if(landed)++info->applied_hits;
@@ -116,6 +135,10 @@ void CombatExecutor::advance_arrows(double dt){
     std::erase_if(arrows_,[](const Arrow& arrow){return arrow.remaining<=0&&arrow.embedded_s<=0;});
 }
 
+void CombatExecutor::remove_arrows(ActorId source)noexcept{
+    if(!advancing_arrows_){std::erase_if(arrows_,[&](const Arrow& a){return a.source==source;});return;}
+    for(auto& arrow:arrows_)if(arrow.source==source){arrow.source=0;arrow.remaining=0;arrow.embedded_s=0;}
+}
 void CombatExecutor::read_arrows(std::span<nautilus_arrow> out) const{
     for(size_t i=0;i<arrows_.size();++i)out[i]=arrows_[i].flight;
 }

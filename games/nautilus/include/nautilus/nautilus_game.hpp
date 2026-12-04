@@ -114,7 +114,7 @@ private:
     const PlayerState& player_state() const noexcept{return *player_actor().control;}
     CombatState& combat_state() noexcept{return *player_actor().combat;}
     const CombatState& combat_state() const noexcept{return *player_actor().combat;}
-    uint64_t create_actor(uint32_t kind);
+    uint64_t create_actor(uint32_t kind,std::string_view faction={});
     void respawn(size_t actor);
     uint32_t berries() const;
     bool add_berry(uint32_t quantity=1);
@@ -167,7 +167,7 @@ private:
     CombatEffects combat_effects() noexcept;
     bool can_gather_resource(const nautilus_resource& resource) const;
     void collect_resource(nautilus_resource& resource);
-    void prepare(size_t beast,size_t target);
+    void prepare(ActorId source,ActorId target);
     NpcEffects npc_effects() noexcept;
     void step(double dt);
     // 固定步顺序不变；移动、攻击与收尾独立组织。

@@ -1,21 +1,24 @@
 #include "nautilus/systems/action_system.hpp"
+#include "nautilus/systems/combat_relations.hpp"
 #include <algorithm>
 #include <cmath>
 namespace nautilus {
 // 角色状态来自现有权威数据及当前动作组，不保存会过期的标签副本。
 gamekit::action::Tags ActionSystem::actor_tags(const ActorRuntime& actor) const noexcept{
     StateContext context;
-    if(actor.id==player_actor().id){
-        const auto main=inventory_system_.worn(0);
-        context.armed=main!=0;
-        context.guard_capable=weapon_system_.profile(inventory_system_.worn(1)).guard;
-        context.projectile_capable=has_projectile(main);
-        const auto elapsed=dodge_elapsed();
-        context.dodge_invulnerable=elapsed>=0&&elapsed<dodge_invulnerability();
-        const auto* action=combat_state().attack_definition_;
-        const bool aiming=context.projectile_capable&&(player_state().flags_&NAUTILUS_INPUT_BOW_AIM);
+    const auto main=worn(actor,0);
+    context.armed=main!=0;
+    context.guard_capable=weapon_system_.profile(worn(actor,1)).guard;
+    context.projectile_capable=has_projectile(main);
+    if(actor.combat){
+        const auto& combat=*actor.combat;
+        const auto& timeline=actor.state.body().timeline;
+        const bool dodge=timeline.id()==NAUTILUS_DODGE_FORWARD||timeline.id()==NAUTILUS_STEP_EVADE;
+        context.dodge_invulnerable=dodge&&timeline.elapsed()<(timeline.id()==NAUTILUS_STEP_EVADE?config_.step_dodge_invulnerable_s:config_.dodge_invulnerable_s);
+        const auto* action=combat.attack_definition_;
+        const bool aiming=context.projectile_capable&&actor.control&&(actor.control->flags_&NAUTILUS_INPUT_BOW_AIM);
         context.movement_restricted=actor.status.staggered()||
-            (attack_remaining()>0&&combat_state().melee_step_m_<=0&&!aiming&&(!action||action->movement_scale<=0));
+            (attack_remaining(actor)>0&&combat.melee_step_m_<=0&&!aiming&&(!action||action->movement_scale<=0));
     }
     return actor.state.view(actor,context).tags();
 }
@@ -36,17 +39,80 @@ void ActionSystem::clear_actor_actions(ActorRuntime& actor){
         player_state().jump_charge_s_=0;
         player_state().walk_forward_.reset();
     }
+    else cancel_attack(actor);
     actor.state.reset();
 }
-void ActionSystem::apply_guard_stun(double duration){
-    auto& actor=player_actor();
+void ActionSystem::apply_guard_stun(ActorRuntime& actor,double duration){
     if(actor_tags(actor)&nautilus::action_tags::super_armor)return;
     actor.status.guard_stun=std::max(0.,duration);
     if(actor.status.guard_stun>0&&status_rules_.guard_stun_interrupts)
         clear_actor_actions(actor);
 }
 double ActionSystem::attack_range() const noexcept{
-    return weapon_system_.range(combat_state().attack_gear_,config_,combat_rules_.normal_rule().range_m);
+    return attack_range(player_actor());
+}
+double ActionSystem::attack_range(const ActorRuntime& actor)const noexcept{
+    return weapon_system_.range(actor.combat?actor.combat->attack_gear_:0,config_,combat_rules_.normal_rule().range_m);
+}
+std::optional<size_t> ActionSystem::melee_target_index(const ActorRuntime& actor)const noexcept{
+    if(!actor.combat||!actor.combat->melee_target_)return {};
+    return actors_.index_of(*actor.combat->melee_target_);
+}
+const AttackDefinition* ActionSystem::entry_attack(const ActorRuntime& actor,bool heavy)const noexcept{
+    return ability_system_.resolve(actor.kind,weapon_system_.profile(worn(actor,0)).moveset_index,heavy).attack;
+}
+bool ActionSystem::can_attack(ActorId source,ActorId target)const{
+    if(!source||!target||source==target||!actors_.index_of(source)||!actors_.index_of(target))return false;
+    const auto a=characters_.get_snapshot(source),b=characters_.get_snapshot(target);
+    return a&&b&&a.value.alive&&b.value.alive&&hostile(a.value.faction,b.value.faction);
+}
+bool ActionSystem::request_attack(const ActorCommand& command){
+    const auto source=actors_.index_of(command.actor_id);
+    if(!source||(command.kind!=NAUTILUS_PRIMARY_ACTION&&command.kind!=NAUTILUS_HEAVY_ATTACK))return false;
+    auto& actor=actors_[*source];
+    if(command.locked_id&&command.locked_id!=UINT64_MAX&&!can_attack(actor.id,command.locked_id))return false;
+    const bool heavy=command.kind==NAUTILUS_HEAVY_ATTACK;
+    if(const auto* definition=entry_attack(actor,heavy)){
+        if(!actor.combat)actor.combat=std::make_unique<CombatState>();
+        const auto& current=*actor.combat;
+        if(attack_remaining(actor)>0){
+            if(!attack_rule(*definition).permits(actor_tags(actor))||!current.attack_definition_||
+               current.attack_definition_->buffer_s<=0||attack_remaining(actor)>current.attack_definition_->buffer_s+1e-9)return false;
+            actor.state.body().buffer.offer(command,action_policies_.attack.priority);
+            return true;
+        }
+        return start_weapon_attack(actor,*definition,command.locked_id,1);
+    }
+    return !heavy&&start_innate(command);
+}
+bool ActionSystem::start_innate(const ActorCommand& command){
+    const auto source=actors_.index_of(command.actor_id),target=actors_.index_of(command.locked_id);
+    if(command.kind!=NAUTILUS_PRIMARY_ACTION||!source||!target||!can_attack(command.actor_id,command.locked_id))return false;
+    auto& a=actors_[*source];const auto& b=actors_[*target];
+    const auto* ability=ability_system_.resolve(a.kind,0,false).innate;
+    if(worn(a,0)||!ability||ability->hit_type!=HitType::contact_charge||a.mode==NAUTILUS_REST)return false;
+    // 保持原反击规则：野兽受击后的前摇可重启；受击暂停仍由状态效果控制。
+    if(distance(a.pose.p,b.pose.p)>.001)a.pose.f=toward(a.pose.p,b.pose.p);
+    a.target_id=b.id;a.set_mode(NAUTILUS_WINDUP,config_.windup);
+    effects_.say(effects_.user,NAUTILUS_BEAST_WINDUP);return true;
+}
+void ActionSystem::cancel_attack(ActorRuntime& actor)noexcept{
+    if(actor.control){cancel_attack();return;}
+    if(!actor.combat)return;
+    auto& c=*actor.combat;
+    if(actor.state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION)actor.state.body().timeline.cancel();
+    actor.state.body().buffer.clear();
+    c.attack_definition_=nullptr;c.projectile_target_=0;c.melee_target_.reset();c.gather_target_.reset();c.attack_hits_.clear();
+    c.melee_step_m_=0;c.attack_resolved_=true;c.attack_landed_=false;
+    if(c.attack_debug_.status==NAUTILUS_DEBUG_RUNNING)c.attack_debug_.status=NAUTILUS_DEBUG_CANCELLED;
+    c.last_attack_debug_=c.attack_debug_;
+}
+bool ActionSystem::any_attack_active()const noexcept{
+    for(const auto& actor:actors_)if(actor.combat&&attack_remaining(actor)>0)return true;
+    return false;
+}
+void ActionSystem::clear_definition_references()noexcept{
+    for(auto& actor:actors_)if(actor.combat)actor.combat->attack_definition_=nullptr;
 }
 nautilus_attack_state ActionSystem::attack_state() const noexcept{
     nautilus_attack_state state{};

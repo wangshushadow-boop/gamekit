@@ -6,7 +6,7 @@ namespace nautilus {
 struct CombatEffects {
     void* user;
     void (*respawn)(void*,size_t);
-    void (*prepare_npc)(void*,size_t,size_t);
+    void (*prepare_npc)(void*,ActorId,ActorId);
     void (*say)(void*,uint32_t);
     bool (*can_gather)(void*,const nautilus_resource&);
     void (*collect)(void*,nautilus_resource&);
@@ -25,18 +25,25 @@ public:
         universe_tick_(universe_tick),effects_(effects){}
     void set_weapon_sweep(nautilus_weapon_sweep provider,void* user)noexcept{weapon_sweep_=provider;sweep_user_=user;}
     void set_shield_query(nautilus_shield_query provider,void* user)noexcept{shield_query_=provider;shield_user_=user;}
-    void select_melee_target(uint64_t locked_id);
-    void loose_arrow(double charge);
+    void select_melee_target(uint64_t locked_id){select_melee_target(actors_.player().id,locked_id);}
+    void select_melee_target(ActorId source,ActorId locked_id);
+    void loose_arrow(ActorId source,double charge);
+    void update_weapon_attack(ActorRuntime& actor,double dt,double speed);
+    void finish_weapon_attack(ActorRuntime& actor,bool pending_weapon=false);
+    bool update_npc_weapon(ActorRuntime& actor,double dt);
+    double npc_weapon_range(const ActorRuntime& actor)const noexcept;
+    bool advance_innate(ActorRuntime& actor,double dt);
     void advance_arrows(double dt);
     void update_player_attack(double dt,double speed);
     void finish_player_attack(bool pending_weapon);
-    bool hit(size_t from,size_t to){return resolve_hit(from,to);}
     size_t arrow_count()const noexcept{return arrows_.size();}
     void clear_arrows()noexcept{arrows_.clear();}
+    void remove_arrows(ActorId source)noexcept;
     void read_arrows(std::span<nautilus_arrow> out)const;
 private:
     struct Arrow {
         nautilus_arrow flight;
+        ActorId source;
         double speed,remaining,damage_scale,impact_scale;
         float attack;
         uint64_t attack_serial;
@@ -44,10 +51,11 @@ private:
         double embedded_s=0;
     };
     struct ArrowContact {double distance;size_t actor;bool hit;};
-    ArrowContact trace_arrow(Vec3 origin,Vec3 direction,double length) const;
+    ArrowContact trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length) const;
+    bool hit_actor(ActorId source,ActorId target);
     bool resolve_hit(size_t from,size_t to,const Vec3* contact=nullptr,const Arrow* arrow=nullptr);
-    void strike();
-    void sweep_attack(double previous_s,double elapsed_s);
+    void strike(ActorRuntime& actor);
+    void sweep_attack(ActorRuntime& actor,double previous_s,double elapsed_s);
     ActorRuntime& player_actor()noexcept{return actors_.player();}
     const ActorRuntime& player_actor()const noexcept{return actors_.player();}
     PlayerState& player_state()noexcept{return *player_actor().control;}
@@ -73,6 +81,7 @@ private:
     const uint64_t& universe_tick_;
     CombatEffects effects_;
     std::vector<Arrow> arrows_;
+    bool advancing_arrows_=false;
     uint64_t next_arrow_id_=1;
     nautilus_weapon_sweep weapon_sweep_=nullptr;
     void* sweep_user_=nullptr;

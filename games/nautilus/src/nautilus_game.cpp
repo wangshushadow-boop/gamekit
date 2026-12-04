@@ -41,7 +41,7 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     npc_system_.load_rules(root);
     inventory_system_.create_player_bags();
     require(add_player("nautilus_tool",1)==inv::InventoryError::none,"create tool");
-    actors_.assign_id(0,create_actor(NAUTILUS_PLAYER));
+    actors_.assign_id(0,create_actor(NAUTILUS_PLAYER));inventory_system_.attach(actors_.player().id);
     require(equip_definition(NAUTILUS_GEAR_TOOL),"initial tool");
     const double x[]={1,4,7},z[]={-3,-6,-8};
     for(size_t i=1;i<actors_.size();++i){
@@ -53,25 +53,33 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     init_home();init_scenery();spawn_wildlife();rebuild_spatial();refresh_obstacles();
     for(auto& actor:actors_)actor.state.configure(group_rules_);
 }
-uint64_t Game::create_actor(uint32_t kind){
-    auto id=value(characters_.create(std::string("nautilus_")+kinds[kind]));
-    if(kind==NAUTILUS_PLAYER)inventory_system_.attach(id);
-    return id;
+uint64_t Game::create_actor(uint32_t kind,std::string_view faction){
+    return value(characters_.create(std::string("nautilus_")+kinds[kind],faction));
 }
 void Game::respawn(size_t index){
     auto& a=actors_[index];
     // 完整会话拥有各模块；死亡实例不复活，工具仍保留原物品 ID。
     InventorySystem::Recovery recovery{};
+    const auto old_id=a.id;
+    const auto faction=value(characters_.get_snapshot(old_id)).faction;
+    std::array<uint32_t,NAUTILUS_SLOT_COUNT> npc_gear{};
     if(index==0)recovery=inventory_system_.release_for_respawn(a.id);
+    else{
+        for(uint32_t i=0;i<NAUTILUS_SLOT_COUNT;++i)npc_gear[i]=inventory_system_.worn_for(a.id,i);
+        inventory_system_.release_npc(a.id);
+        action_system_.clear_actor_actions(a);
+    }
+    combat_executor_.remove_arrows(old_id);
     require(characters_.destroy(a.id)==ch::CharacterError::none,"destroy actor");
-    actors_.assign_id(index,create_actor(a.kind));a.pose=a.nest;a.target_id=0;
-    if(index!=0)a.set_mode(NAUTILUS_IDLE);
+    actors_.assign_id(index,create_actor(a.kind,faction));a.pose=a.nest;a.target_id=0;
+    if(index==0)inventory_system_.attach(a.id);
+    if(index!=0){a.set_mode(NAUTILUS_IDLE);if(a.combat)*a.combat={};for(auto gear:npc_gear)if(gear)require(inventory_system_.equip_npc(a.id,gear),"NPC respawn gear");}
     else a.mode=NAUTILUS_IDLE;
     a.status.clear();a.ai_perceived=a.ai_goal_valid=false;a.ai_food.reset();a.ai_follow=a.ai_observed_player=0;
     a.simulation_lod=0;a.idle_steps=0;a.last_decision_tick=a.last_perception_tick=0;
     spatial_system_.update_actor(actors_,a);
     if(index==0){
-        combat_executor_.clear_arrows();combat_state().bow_sight_.reset();
+        combat_state().bow_sight_.reset();
         action_system_.clear_actor_actions(a);player_state().actions_.clear();player_actor().height_=player_actor().vertical_speed_=0;player_actor().status.guard_stun=combat_state().counter_left_=0;player_actor().stance_=NAUTILUS_WALK;
         combat_state().guard_held_=combat_state().perfect_guard_used_=false;combat_state().guard_age_=combat_state().stamina_regen_delay_=0;player_state().jump_charge_s_=0;
         player_state().air_jump_ready_=player_state().air_jump_press_=false;
@@ -85,8 +93,8 @@ void Game::say(uint32_t message){
 }
 ActionEffects Game::action_effects() noexcept{
     return {this,
-        [](void* u,uint64_t id){static_cast<Game*>(u)->combat_executor_.select_melee_target(id);},
-        [](void* u,double charge){static_cast<Game*>(u)->combat_executor_.loose_arrow(charge);},
+        [](void* u,ActorId source,ActorId target){static_cast<Game*>(u)->combat_executor_.select_melee_target(source,target);},
+        [](void* u,ActorId source,double charge){static_cast<Game*>(u)->combat_executor_.loose_arrow(source,charge);},
         [](void* u,const ActorCommand& command){static_cast<Game*>(u)->dispatch_world_command(command);},
         [](void* u,uint32_t message){static_cast<Game*>(u)->say(message);},
         [](void* u){static_cast<Game*>(u)->desired_gear_=0;}};
@@ -106,17 +114,21 @@ void Game::dispatch_world_command(const ActorCommand& action){
 // 组合根只接线跨系统效果，不在 NPC 中暴露 Game 的私有状态。
 NpcEffects Game::npc_effects() noexcept{
     return {this,
-        [](void* user,size_t from,size_t to){return static_cast<Game*>(user)->combat_executor_.hit(from,to);},
+        [](void* u,ActorRuntime& actor,double dt){return static_cast<Game*>(u)->combat_executor_.advance_innate(actor,dt);},
         [](void* user,size_t index){static_cast<Game*>(user)->respawn(index);},
         [](void* user,uint32_t message){static_cast<Game*>(user)->say(message);},
         [](void* user,ActorId id)noexcept{
             const auto& g=*static_cast<Game*>(user);
             const auto& c=g.combat_state();
             return id==g.focus_actor_||id==c.melee_target_.value_or(0)||id==c.attack_press_target_||g.combat_executor_.arrow_count()!=0;
-        }};
+        },
+        [](void* u,const ActorCommand& command){return static_cast<Game*>(u)->action_system_.request_attack(command);},
+        [](void* u,ActorRuntime& actor,double dt){return static_cast<Game*>(u)->combat_executor_.update_npc_weapon(actor,dt);},
+        [](void* u,ActorId source,ActorId target){return static_cast<Game*>(u)->action_system_.can_attack(source,target);},
+        [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->combat_executor_.npc_weapon_range(a);}};
 }
-void Game::prepare(size_t beast,size_t target){
-    npc_system_.prepare(actors_,config_,ability_system_,AIController::attack(actors_[beast].id,actors_[target].id),npc_effects());
+void Game::prepare(ActorId source,ActorId target){
+    npc_system_.prepare(AIController::attack(source,target),npc_effects());
 }
 void Game::update_npcs(double dt){
     double critical=std::max({config_.reach,config_.melee_assist_range_m,config_.beast_alert_range_m,config_.bow_range_m});
@@ -129,7 +141,7 @@ void Game::update_npcs(double dt){
 CombatEffects Game::combat_effects() noexcept{
     return {this,
         [](void* u,size_t index){static_cast<Game*>(u)->respawn(index);},
-        [](void* u,size_t from,size_t to){static_cast<Game*>(u)->prepare(from,to);},
+        [](void* u,ActorId from,ActorId to){static_cast<Game*>(u)->prepare(from,to);},
         [](void* u,uint32_t message){static_cast<Game*>(u)->say(message);},
         [](void* u,const nautilus_resource& resource){return static_cast<Game*>(u)->can_gather_resource(resource);},
         [](void* u,nautilus_resource& resource){static_cast<Game*>(u)->collect_resource(resource);}};

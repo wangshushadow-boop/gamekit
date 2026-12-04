@@ -12,10 +12,14 @@ namespace nautilus {
 // NPC 执行只能提交命中、重生和消息；不会访问 Game 或库存、玩家输入。
 struct NpcEffects {
     void* user=nullptr;
-    bool (*hit)(void*,size_t,size_t)=nullptr;
+    bool (*advance_innate)(void*,ActorRuntime&,double)=nullptr;
     void (*respawn)(void*,size_t)=nullptr;
     void (*say)(void*,uint32_t)=nullptr;
     bool (*is_combat_focus)(void*,ActorId) noexcept=nullptr;
+    bool (*request_attack)(void*,const ActorCommand&)=nullptr;
+    bool (*update_weapon)(void*,ActorRuntime&,double)=nullptr;
+    bool (*can_attack)(void*,ActorId,ActorId)=nullptr;
+    double (*weapon_range)(void*,const ActorRuntime&) noexcept=nullptr;
 };
 struct NpcStep {
     ActorRegistry& actors;
@@ -38,8 +42,7 @@ class NpcSystem {
 public:
     void load_rules(const std::filesystem::path& root);
     void update(NpcStep& step,double dt);
-    void prepare(ActorRegistry& actors,const Config& config,const AbilitySystem& abilities,
-        const ActorCommand& command,const NpcEffects& effects);
+    void prepare(const ActorCommand& command,const NpcEffects& effects);
     void begin_frame() noexcept{far_updates_=far_deferred_=0;}
     nautilus_lod_state lod_state(const SignificanceSystem& significance)const noexcept;
     double forage_radius() const noexcept{return forage_rule_.radius_m;}

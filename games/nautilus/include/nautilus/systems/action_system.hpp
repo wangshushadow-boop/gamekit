@@ -7,8 +7,8 @@ namespace nautilus {
 // 跨域副作用端口：动作系统不能直接调用 Game，也不能访问世界容器。
 struct ActionEffects {
     void* user;
-    void (*select_melee_target)(void*,uint64_t);
-    void (*loose_arrow)(void*,double);
+    void (*select_melee_target)(void*,ActorId,ActorId);
+    void (*loose_arrow)(void*,ActorId,double);
     void (*world_command)(void*,const ActorCommand&);
     void (*say)(void*,uint32_t);
     void (*clear_weapon_request)(void*);
@@ -29,12 +29,28 @@ public:
     void cancel_attack() noexcept;
     void clear_attack_input() noexcept;
     void clear_attack_buffer() noexcept;
-    void consume_buffered_attack();
+    void consume_buffered_attack(){consume_buffered_attack(player_actor());}
+    void consume_buffered_attack(ActorRuntime& actor);
     bool begin_attack_prepare(uint64_t locked_id,bool chain=false);
     bool preparing_attack() const noexcept;
-    bool buffered_attack() const noexcept;
+    bool buffered_attack() const noexcept{return buffered_attack(player_actor());}
+    bool buffered_attack(const ActorRuntime& actor)const noexcept;
     bool buffered_dodge() const noexcept;
-    bool spend_stamina(double amount);
+    bool spend_stamina(double amount){return spend_stamina(player_actor(),amount);}
+    bool spend_stamina(ActorRuntime& actor,double amount);
+    bool can_attack(ActorId source,ActorId target)const;
+    bool request_attack(const ActorCommand& command);
+    bool start_innate(const ActorCommand& command);
+    bool start_weapon_attack(ActorRuntime& actor,const AttackDefinition& definition,ActorId target,uint32_t combo,bool prepared=false,double prefix=0.);
+    double attack_remaining(const ActorRuntime& actor)const noexcept;
+    double attack_range(const ActorRuntime& actor)const noexcept;
+    std::optional<size_t> melee_target_index(const ActorRuntime& actor)const noexcept;
+    void cancel_attack(ActorRuntime& actor)noexcept;
+    void apply_guard_stun(ActorRuntime& actor,double duration);
+    bool any_attack_active()const noexcept;
+    void clear_definition_references()noexcept;
+    uint32_t worn(const ActorRuntime& actor,uint32_t slot)const noexcept{return inventory_system_.worn_for(actor.id,slot);}
+    const AttackDefinition* entry_attack(const ActorRuntime& actor,bool heavy)const noexcept;
     double attack_remaining() const noexcept;
     double dodge_elapsed() const noexcept;
     double dodge_duration() const noexcept;
@@ -46,7 +62,7 @@ public:
     gamekit::action::Tags action_tags() const noexcept;
     gamekit::action::Tags actor_tags(const ActorRuntime& actor) const noexcept;
     void clear_actor_actions(ActorRuntime& actor);
-    void apply_guard_stun(double duration);
+    void apply_guard_stun(double duration){apply_guard_stun(player_actor(),duration);}
     nautilus_attack_state attack_state() const noexcept;
     std::optional<size_t> melee_target_index()const noexcept{
         const auto id=combat_state().melee_target_;return id?actors_.index_of(*id):std::nullopt;
@@ -67,7 +83,7 @@ private:
     const AttackDefinition* next_attack(const AttackDefinition& action)const noexcept{return ability_system_.next(action);}
     bool owns_action(uint32_t gear,const AttackDefinition& action)const noexcept{return weapon_system_.profile(gear).moveset_index==action.moveset_index;}
     void begin_combat_debug() noexcept;
-    bool start_attack(const AttackDefinition&,uint64_t locked_id,uint32_t combo_step,bool prepared=false,double prefix=0.);
+    bool start_attack(const AttackDefinition& d,uint64_t target,uint32_t combo,bool prepared=false,double prefix=0.){return start_weapon_attack(player_actor(),d,target,combo,prepared,prefix);}
     void attack_press(uint64_t locked_id);
     void attack_release();
     double preparation_fraction() const noexcept;

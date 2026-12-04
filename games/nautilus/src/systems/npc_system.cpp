@@ -36,15 +36,9 @@ uint32_t NpcSystem::choose_rabbit_action(bool food_available,bool follow_availab
     return action;
 }
 // AI 负责选择行为，执行层推进 ActorRuntime 的共享动作时间线与运动。
-void NpcSystem::prepare(ActorRegistry& actors,const Config& config,const AbilitySystem& abilities,const ActorCommand& command,const NpcEffects& effects){
-    const auto source=actors.index_of(command.actor_id),target=actors.index_of(command.locked_id);
-    if(command.kind!=NAUTILUS_PRIMARY_ACTION||!source||!target||*source==0||*target!=0)return;
-    auto& a=actors[*source];const auto& b=actors[*target];
-    const auto* ability=abilities.resolve(a.kind,0,false).innate;
-    if(!ability||ability->hit_type!=HitType::contact_charge||a.mode==NAUTILUS_REST)return;
-    if(angular(a.pose.p,b.pose.p)*config.radius>.001)a.pose.f=toward(a.pose.p,b.pose.p);
-    a.target_id=b.id;a.set_mode(NAUTILUS_WINDUP,config.windup);
-    effects.say(effects.user,NAUTILUS_BEAST_WINDUP);
+void NpcSystem::prepare(const ActorCommand& command,const NpcEffects& effects){
+    // 只提交攻击意图；动作系统统一选择武器能力或自身能力。
+    if(effects.request_attack)effects.request_attack(effects.user,command);
 }
 bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
     auto& beast=step.actors[index];
@@ -62,22 +56,28 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
     }
     if(beast.mode!=NAUTILUS_IDLE&&beast.mode!=NAUTILUS_CHASE){beast.ai_perceived=false;return false;}
 
-    const auto player=step.actors[0].pose.p;
+    const auto target=step.actors.index_of(beast.target_id);
+    const auto& enemy=target?step.actors[*target]:step.actors.player();
+    const auto player=enemy.pose.p;
     const double gap=step.spatial.distance(beast.pose.p,player);
     if(beast.mode==NAUTILUS_IDLE&&gap>c.beast_alert_range_m){beast.ai_perceived=false;return false;}
+    if(step.effects.can_attack&&!step.effects.can_attack(step.effects.user,beast.id,enemy.id)){
+        if(beast.mode==NAUTILUS_CHASE){beast.set_mode(NAUTILUS_RETURN);return true;}
+        return false;
+    }
     // 进入攻击距离、首次发现或目标实例变化立即确认视线；追击距离与脱战每步判断。
-    if(beast.mode==NAUTILUS_CHASE||!beast.ai_perceived||beast.ai_observed_player!=step.actors[0].id||gap<=c.beast_charge_start_m||due(step,beast,true)){
+    if(beast.mode==NAUTILUS_CHASE||!beast.ai_perceived||beast.ai_observed_player!=enemy.id||gap<=c.beast_charge_start_m||due(step,beast,true)){
         step.profiler.perception();beast.last_perception_tick=step.tick;beast.ai_player_visible=step.spatial.visible(beast.pose.p,player);
-        beast.ai_perceived=true;beast.ai_observed_player=step.actors[0].id;
+        beast.ai_perceived=true;beast.ai_observed_player=enemy.id;
     }
     if(step.spatial.distance(beast.nest.p,player)>c.beast_leash_m||
        step.spatial.distance(beast.nest.p,beast.pose.p)>c.beast_leash_m||!beast.ai_player_visible){
         if(beast.mode==NAUTILUS_IDLE)return false;
         beast.set_mode(NAUTILUS_RETURN);
     }else if(gap<=c.beast_charge_start_m){
-        step.profiler.decision();prepare(step.actors,step.config,step.abilities,AIController::attack(beast.id,step.actors[0].id),step.effects);
+        step.profiler.decision();prepare(AIController::attack(beast.id,enemy.id),step.effects);
     }else{
-        if(beast.mode!=NAUTILUS_CHASE){step.profiler.decision();beast.set_mode(NAUTILUS_CHASE);}
+        if(beast.mode!=NAUTILUS_CHASE){step.profiler.decision();beast.set_mode(NAUTILUS_CHASE);beast.target_id=enemy.id;}
         beast.pose.f=toward(beast.pose.p,player);
         if(!step.movement.execute(beast,AIController::move(beast.id),std::min(dt*c.beast_chase_speed_mps,gap),true))
             beast.set_mode(NAUTILUS_RETURN);
@@ -102,6 +102,28 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
         }
         a.status.tick_hit_stun(dt);
         if(step.status_rules.hit_stun_pauses)return; // 默认不推进原 AI 前摇、冲撞或逃跑计时
+    }
+    if(step.effects.update_weapon&&step.effects.update_weapon(step.effects.user,a,dt))return;
+    // 武装 NPC 的非战斗选敌属于 AI，而非战斗执行器。靠近目标时提交同一 ActorCommand。
+    const double weapon_range=step.effects.weapon_range?step.effects.weapon_range(step.effects.user,a):0.;
+    if(weapon_range>0&&a.mode!=NAUTILUS_REST&&!a.state.body().timeline.active()){
+        ActorId target=0;double nearest=weapon_range;
+        if(!a.ai_goal_valid||due(step,a,false)){
+            step.profiler.decision();a.last_decision_tick=step.tick;a.ai_goal_valid=true;
+            for(auto i:step.spatial.actors_near(a.pose.p,nearest,step.actors.size())){
+                const auto& b=step.actors[i];const auto d=step.spatial.distance(a.pose.p,b.pose.p);
+                if(d<=nearest&&step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,b.id)&&step.spatial.visible(a.pose.p,b.pose.p)){nearest=d;target=b.id;}
+            }
+            a.target_id=target;
+        }
+        if(const auto selected=step.actors.index_of(a.target_id);selected&&step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,a.target_id)){
+            const auto& b=step.actors[*selected];const auto gap=step.spatial.distance(a.pose.p,b.pose.p);
+            if(gap<=weapon_range&&step.spatial.visible(a.pose.p,b.pose.p)){
+                if(gap>.001)a.pose.f=toward(a.pose.p,b.pose.p);
+                prepare(AIController::attack(a.id,b.id),step.effects);
+            }
+        }
+        return;
     }
     a.advance_mode(dt);
     double idle_dt=dt;
@@ -164,24 +186,7 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
         }
         return;
     }
-    // 仅允许当前玩家实例作为目标，重生前的 ID 不再有效。
-    const auto target=step.actors.index_of(a.target_id);
-    if((a.mode==NAUTILUS_WINDUP||a.mode==NAUTILUS_CHARGE)&&(!target||*target!=0)){
-        a.set_mode(NAUTILUS_IDLE);return;
-    }
-    const auto* ability=step.abilities.resolve(a.kind,0,false).innate;
-    if((a.mode==NAUTILUS_WINDUP||a.mode==NAUTILUS_CHARGE)&&!ability){a.set_mode(NAUTILUS_IDLE);return;}
-    if(a.mode==NAUTILUS_WINDUP&&!a.mode_remaining())a.set_mode(NAUTILUS_CHARGE,ability->active_s);
-    if(a.mode==NAUTILUS_CHARGE){
-        if(step.actors[*target].mode!=NAUTILUS_REST&&step.spatial.distance(a.pose.p,step.actors[*target].pose.p)<ability->contact_range_m&&step.effects.hit(step.effects.user,index,*target)){
-            // 完美格挡已经将攻击者设为眩晕，不得被普通收招覆盖。
-            if(a.mode==NAUTILUS_CHARGE){a.set_mode(NAUTILUS_RECOVER,ability->recovery_s);}return;
-        }
-        if(!step.movement.execute(a,AIController::move(a.id),dt*c.charge_speed,false)){a.set_mode(NAUTILUS_STUNNED,2);return;}
-    }
-    // 冲空也保留收招窗口，收招或眩晕结束后重新检查玩家位置和活动范围。
-    if(a.mode==NAUTILUS_CHARGE&&!a.mode_remaining()){a.set_mode(NAUTILUS_RECOVER,ability->recovery_s);return;}
-    if((a.mode==NAUTILUS_RECOVER||a.mode==NAUTILUS_STUNNED)&&!a.mode_remaining()){a.set_mode(NAUTILUS_CHASE);return;}
+    if(step.effects.advance_innate&&step.effects.advance_innate(step.effects.user,a,dt))return;
     if(a.mode==NAUTILUS_FLEE)step.movement.execute(a,AIController::move(a.id),dt*3,true);
     if(!a.mode_remaining()){if(a.mode==NAUTILUS_REST)step.effects.respawn(step.effects.user,index);else a.set_mode(NAUTILUS_IDLE);}
 }

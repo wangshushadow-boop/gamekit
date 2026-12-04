@@ -27,7 +27,7 @@ void NpcSystem::update(NpcStep& step,double dt){
     const auto thresholds=step.significance.thresholds(step.config.radius,step.critical_m);
     for(size_t i=1;i<step.actors.size();++i){
         auto& a=step.actors[i];
-        const bool forced=a.mode!=NAUTILUS_IDLE||a.status.staggered()||a.status.push_remaining_s>0||
+        const bool forced=a.mode!=NAUTILUS_IDLE||a.state.body().timeline.active()||a.status.staggered()||a.status.push_remaining_s>0||
             (step.effects.is_combat_focus&&step.effects.is_combat_focus(step.effects.user,a.id));
         const auto previous=a.simulation_lod;
         a.simulation_lod=step.significance.classify(step.actors.player().pose.p,a.pose.p,thresholds,previous,forced);

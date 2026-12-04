@@ -205,8 +205,8 @@ void Game::apply_tuning(bool attacks,const char* yaml,bool validate_only){
         candidate.replace_actions(parse_attacks(docs));
         if(validate_only)return;
         // 先完整校验引用；活动动作结束后才替换定义，避免悬空指针。
-        if(action_system_.attack_remaining()>0)throw std::runtime_error("请等当前攻击结束");
-        combat_state().attack_definition_=nullptr;
+        if(action_system_.any_attack_active())throw std::runtime_error("请等当前角色攻击结束");
+        action_system_.clear_definition_references();
         ability_system_=std::move(candidate);
         return;
     }

@@ -198,3 +198,11 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 - ActionSystem 独立持有动作策略、状态效果规则，管理玩家动作的准入、时序、缓存、蓄力、闪避和取消，输出只读动作快照。CombatExecutor 持有投射物、几何回调和扫掠暂存，执行选敌、接敌、命中和收尾，复用原 CombatSystem 规则、随机流和事件。
 - NpcSystem 持有 LOD 计数、软预算、AI 规则，执行感知和决策、NPC 行为推进。NpcStep 仅包含该步必要引用及只读世界信息，命中、消息与重生通过显式端口提交。Game 负责组装 ActionEffects/CombatEffects/NpcEffects，路由世界交互命令，维持原有同步执行顺序。端口不暴露 Game 类型和任意内部字段。
 - 状态仍按 ActorRuntime/Character/Inventory 的原所有权存放，动作和战斗执行之间保留明确的同步协作，不改变存档、C ABI、YAML、玩法或固定步配置。Home/生态/存档的世界数据仍由 Game 维护；后续仅在确有需要时独立抽取。新增无 Game 头的 nautilus.system_boundaries 测试，其他回归测试继续检查完整会话行为。
+
+## R2 Nautilus 角色级战斗执行
+
+- `ActorCommand.actor_id / locked_id` 为攻击者和目标的实例 ID；CharacterManager 的 faction 是关系权威，默认 settlers（玩家）、wildlife（动物）、raiders（预留敌对人形）。同阵营、neutral 和未知阵营不互伤。动物仍保持原有觅食/追击策略，不改变默认场景内容。
+- ActionSystem 通过 `request_attack` 解析实际穿戴装备或自身能力；玩家按键准备、释放与 NPC 指令共享 `start_weapon_attack`、体力消耗、ActionRule、连击缓存与动作定义。CombatExecutor 按 ActorRuntime 执行选敌、接敌、前摇、命中和收招；野兽冲撞的阶段推进也移入该执行器，AI 只提交意图。角色身上的 CombatState 按需分配，普通动物不分配武器上下文。
+- InventorySystem 为武装 NPC 使用独立真实物品容器与 EquipmentManager 实例绑定，属性修正仍由 CharacterManager 提供。NPC 初始发放支持空槽装备；释放/重生回收绑定。玩家背包、快捷栏、存档格式不变，完整物品实例目录和 NPC 持久化仍属于后续阶段。
+- 投射物记录发射者实例 ID、装备与发射时数值，重生清除旧实例的箭矢，迭代中延迟删除；NPC 弓箭使用真实飞行，当前玩家网页的单次参考路径保持原样。NPC 近战使用数值参考命中；Godot 隐藏武器扫掠/盾面采样仍为玩家专属，新增人形敌人时需接入角色级表现及几何提供者。阵营规则当前为业务代码内显式关系，后续按玩法需求配置化。
+- 新增 `nautilus.shared_combat` 独立集成场景：同动作定义、独立装备属性、体力、前摇、连击、NPC 对 NPC 剑与弓、野兽反击 NPC、友方拒绝、过期 ID。测试不新增默认游戏怪物或美术资源。R3 物品实例目录、R4 统一所有动作组生命周期仍未完成。

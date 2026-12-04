@@ -31,6 +31,7 @@ struct CombatState {
     bool attack_input_held_=false,attack_release_pending_=false;
     double attack_hold_s_=0,attack_released_hold_s_=0,attack_approach_s_=0;
     uint64_t attack_press_target_=0;
+    ActorId projectile_target_=0; // NPC 发射时使用稳定目标 ID，玩家仍使用镜头瞄准
     double attack_windup_=0,attack_recovery_=0,attack_active_=0;
     uint32_t attack_gear_=0;
     bool attack_resolved_=false,attack_heavy_=false,attack_counter_=false;
@@ -63,7 +64,7 @@ struct ActorRuntime {
     StatusState status;
     StateController state;
     std::unique_ptr<PlayerState> control; // 仅为玩家控制器分配
-    std::unique_ptr<CombatState> combat; // 武器战斗能力所需的运行数据；野兽冲撞使用轻量时间线
+    std::unique_ptr<CombatState> combat; // 持武器角色按需分配；野兽冲撞使用轻量时间线
 
     bool start_action(const ActorCommand& command,double duration,const ActionRule& policy,gamekit::action::Tags tags) noexcept;
     // NPC 行为阶段沿用同一 Action Timeline，受击时不推进；不再维护重复 timer。
