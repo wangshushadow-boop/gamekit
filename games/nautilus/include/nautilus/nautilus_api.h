@@ -164,6 +164,8 @@ NAUTILUS_API nautilus_error nautilus_get_player_attributes(const nautilus_contex
 typedef struct nautilus_bag_name { char text[NAUTILUS_BAG_NAME_BYTES]; } nautilus_bag_name;
 NAUTILUS_API nautilus_error nautilus_get_bag_names(const nautilus_context*,nautilus_bag_name*,uint32_t capacity);
 /* out=NULL/capacity=0 只查询头部；之后按 item_count 分配，调用方串行读取。 */
+/* 只读背包版本号：同一活动 Game 内有效；旅行/读档后客户端须重置缓存。 */
+NAUTILUS_API nautilus_error nautilus_get_inventory_revision(const nautilus_context*,uint64_t*);
 NAUTILUS_API nautilus_error nautilus_get_player_inventory(const nautilus_context*,nautilus_player_inventory_state*,
     nautilus_player_item* out,uint32_t capacity);
 

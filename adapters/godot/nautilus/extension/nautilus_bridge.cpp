@@ -7,21 +7,37 @@
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/packed_int64_array.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
+#include <chrono>
 #include <godot_cpp/variant/vector3.hpp>
 #include "nautilus/nautilus_api.h"
 #include "spatial/surface_motion.hpp"
 #include <vector>
+#include <algorithm>
 #include "tuning_yaml.hpp"
 
 using namespace godot;
 namespace {
 Vector3 vec(nautilus_vec3 p) { return Vector3(p.x,p.y,p.z); }
+bool same(nautilus_vec3 a,nautilus_vec3 b){return a.x==b.x&&a.y==b.y&&a.z==b.z;}
 }
 
 // 生命周期、类型转换及批量读取；不得在这里实现玩法规则。
 class NautilusBridge : public RefCounted {
     GDCLASS(NautilusBridge, RefCounted)
     nautilus_context* ctx = nullptr;
+    // 复用 C ABI 读取缓冲；返回给脚本的 PackedArray 按值持有，不借用这些指针。
+    mutable std::vector<nautilus_actor> actor_rows;
+    mutable std::vector<nautilus_bush> bush_rows;
+    mutable std::vector<nautilus_resource> resource_rows;
+    mutable std::vector<nautilus_building> building_rows;
+    mutable std::vector<nautilus_arrow> arrow_rows;
+    // 紧凑帧只给表现层；果丛/资源 ready 在这里编码为 0/1（成熟/冷却）。
+    mutable std::vector<nautilus_bush> last_bushes;
+    mutable std::vector<nautilus_resource> last_resources;
+    mutable std::vector<nautilus_building> last_buildings;
+    mutable Array visual_bushes,visual_resources,visual_buildings;
     Callable sweep_callback,shield_callback;
     static int32_t shield(void* user,nautilus_vec3 attacker,nautilus_vec3 p,nautilus_vec3 f,double height,nautilus_vec3* point){
         auto& self=*static_cast<NautilusBridge*>(user);
@@ -82,6 +98,8 @@ protected:
         ClassDB::bind_method(D_METHOD("spatial_smoke"), &NautilusBridge::spatial_smoke);
         ClassDB::bind_method(D_METHOD("motion_smoke"), &NautilusBridge::motion_smoke);
         ClassDB::bind_method(D_METHOD("snapshot"), &NautilusBridge::snapshot);
+        ClassDB::bind_method(D_METHOD("frame_snapshot"), &NautilusBridge::frame_snapshot);
+        ClassDB::bind_method(D_METHOD("inventory_revision"), &NautilusBridge::inventory_revision);
         ClassDB::bind_method(D_METHOD("read_impacts"), &NautilusBridge::read_impacts);
         ClassDB::bind_method(D_METHOD("set_weapon_sweep","callback"), &NautilusBridge::set_weapon_sweep);
         ClassDB::bind_method(D_METHOD("set_shield_query","callback"), &NautilusBridge::set_shield_query);
@@ -187,7 +205,12 @@ public:
         }
         return out;
     }
-    Dictionary snapshot() const {
+    int64_t inventory_revision() const{
+        uint64_t revision=0;return nautilus_get_inventory_revision(ctx,&revision)==NAUTILUS_OK?int64_t(revision):-1;
+    }
+    Dictionary snapshot() const {return snapshot_impl(false);}
+    Dictionary frame_snapshot() const {return snapshot_impl(true);}
+    Dictionary snapshot_impl(bool compact) const {
         nautilus_snapshot s{}; nautilus_player_attributes a{}; nautilus_home_state h{};
         nautilus_planet_state p{}; nautilus_universe_state u{}; nautilus_shop_state shop{};
         if(nautilus_get_snapshot(ctx,&s)||nautilus_get_player_attributes(ctx,&a)||
@@ -229,9 +252,9 @@ public:
         uint32_t arrow_count=0;Array arrows;
         if(nautilus_get_arrows(ctx,nullptr,0,&arrow_count)!=NAUTILUS_OK)return {};
         if(arrow_count){
-            std::vector<nautilus_arrow> rows(arrow_count);
-            if(nautilus_get_arrows(ctx,rows.data(),arrow_count,&arrow_count)!=NAUTILUS_OK)return {};
-            for(const auto& row:rows){
+            arrow_rows.resize(arrow_count);
+            if(nautilus_get_arrows(ctx,arrow_rows.data(),arrow_count,&arrow_count)!=NAUTILUS_OK)return {};
+            for(const auto& row:arrow_rows){
                 Dictionary flight;flight["id"]=int64_t(row.id);flight["p"]=vec(row.p);flight["direction"]=vec(row.direction);
                 arrows.append(flight);
             }
@@ -253,21 +276,55 @@ public:
         market["buy"]=int64_t(shop.berry_buy_price); market["sell"]=int64_t(shop.berry_sell_price);
         market["seed"]=int64_t(shop.seed_price); market["tool"]=int64_t(shop.tool_price);
         d["shop"]=market;
-        std::vector<nautilus_actor> actor_rows(s.actor_count);
+        actor_rows.resize(s.actor_count);
         if(nautilus_get_actors(ctx,actor_rows.data(),s.actor_count))return {};
-        for(const auto& x:actor_rows) {
-            Dictionary row; row["id"]=int64_t(x.id); row["p"]=vec(x.p); row["f"]=vec(x.f);
-            row["kind"]=x.kind; row["mode"]=x.mode; row["hp"]=x.hp; actors.append(row);
+        // 正常刷新使用 SoA 传输，玩家保留字典；调试/重建继续使用完整旧快照。
+        if(compact){
+            PackedInt64Array ids;PackedVector3Array positions,forwards;
+            PackedInt32Array kinds,modes;PackedFloat32Array hp;
+            ids.resize(s.actor_count);positions.resize(s.actor_count);forwards.resize(s.actor_count);
+            kinds.resize(s.actor_count);modes.resize(s.actor_count);hp.resize(s.actor_count);
+            auto* id=ids.ptrw();auto* pos=positions.ptrw();auto* f=forwards.ptrw();
+            auto* kind=kinds.ptrw();auto* mode=modes.ptrw();auto* health=hp.ptrw();
+            for(uint32_t i=0;i<s.actor_count;++i){
+                const auto& x=actor_rows[i];id[i]=int64_t(x.id);pos[i]=vec(x.p);f[i]=vec(x.f);
+                kind[i]=x.kind;mode[i]=x.mode;health[i]=x.hp;
+            }
+            d["actor_ids"]=ids;d["actor_positions"]=positions;d["actor_forwards"]=forwards;
+            d["actor_kinds"]=kinds;d["actor_modes"]=modes;d["actor_hp"]=hp;
         }
-        std::vector<nautilus_bush> bs(s.bush_count);
-        std::vector<nautilus_resource> rs(p.resource_count);
-        std::vector<nautilus_building> ds(h.building_count);
-        if(nautilus_get_bushes(ctx,bs.data(),s.bush_count)||
-           nautilus_get_resources(ctx,rs.data(),p.resource_count)||
-           nautilus_get_buildings(ctx,ds.data(),h.building_count)) return {};
-        for(const auto& x:bs) { Dictionary row; row["p"]=vec(x.p); row["ready"]=x.ready; bushes.append(row); }
-        for(const auto& x:rs) { Dictionary row; row["p"]=vec(x.p); row["ready"]=x.ready; row["kind"]=x.kind; resources.append(row); }
-        for(const auto& x:ds) { Dictionary row; row["p"]=vec(x.p); row["f"]=vec(x.f); row["id"]=int64_t(x.id); row["kind"]=x.kind; buildings.append(row); }
+        for(size_t i=0;i<(compact?std::min<size_t>(1,actor_rows.size()):actor_rows.size());++i){
+            const auto& x=actor_rows[i];Dictionary row;
+            row["id"]=int64_t(x.id);row["p"]=vec(x.p);row["f"]=vec(x.f);
+            row["kind"]=x.kind;row["mode"]=x.mode;row["hp"]=x.hp;actors.append(row);
+        }
+        bush_rows.resize(s.bush_count);resource_rows.resize(p.resource_count);building_rows.resize(h.building_count);
+        if(nautilus_get_bushes(ctx,bush_rows.data(),s.bush_count)||
+           nautilus_get_resources(ctx,resource_rows.data(),p.resource_count)||
+           nautilus_get_buildings(ctx,building_rows.data(),h.building_count))return {};
+        const auto make_bushes=[&]{
+            Array result;for(const auto& x:bush_rows){Dictionary row;row["p"]=vec(x.p);row["ready"]=compact?double(x.ready>0):x.ready;result.append(row);}return result;
+        };
+        const auto make_resources=[&]{
+            Array result;for(const auto& x:resource_rows){Dictionary row;row["p"]=vec(x.p);row["ready"]=compact?double(x.ready>0):x.ready;row["kind"]=x.kind;result.append(row);}return result;
+        };
+        const auto make_buildings=[&]{
+            Array result;for(const auto& x:building_rows){Dictionary row;row["p"]=vec(x.p);row["f"]=vec(x.f);row["id"]=int64_t(x.id);row["kind"]=x.kind;result.append(row);}return result;
+        };
+        if(compact){
+            // 资源倒计时的精确值由 snapshot() 提供；表现只关心成熟边界。
+            // 不能使用 memcmp：C 结构体可能包含填充字节。
+            if(last_bushes.size()!=bush_rows.size()||!std::equal(last_bushes.begin(),last_bushes.end(),bush_rows.begin(),[](const auto& a,const auto& b){return same(a.p,b.p)&&(a.ready>0)==(b.ready>0);})){
+                visual_bushes=make_bushes();last_bushes=bush_rows;
+            }
+            if(last_resources.size()!=resource_rows.size()||!std::equal(last_resources.begin(),last_resources.end(),resource_rows.begin(),[](const auto& a,const auto& b){return same(a.p,b.p)&&a.kind==b.kind&&(a.ready>0)==(b.ready>0);})){
+                visual_resources=make_resources();last_resources=resource_rows;
+            }
+            if(last_buildings.size()!=building_rows.size()||!std::equal(last_buildings.begin(),last_buildings.end(),building_rows.begin(),[](const auto& a,const auto& b){return a.id==b.id&&a.kind==b.kind&&same(a.p,b.p)&&same(a.f,b.f);})){
+                visual_buildings=make_buildings();last_buildings=building_rows;
+            }
+            bushes=visual_bushes;resources=visual_resources;buildings=visual_buildings;
+        }else{bushes=make_bushes();resources=make_resources();buildings=make_buildings();}
         d["actors"]=actors; d["bushes"]=bushes; d["resources"]=resources; d["buildings"]=buildings;
         return d;
     }

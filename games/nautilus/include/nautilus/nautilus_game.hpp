@@ -84,7 +84,10 @@ public:
     const auto& bag_names() const {return inventory_system_.bag_names();}
     nautilus_player_attributes player_attributes() const;
     PlayerInventoryView player_inventory() const;
+    const PlayerInventoryView& player_inventory_view() const;
+    uint64_t inventory_revision() const noexcept{return inventory_system_.revision();}
     std::vector<nautilus_bush> bushes() const {return bushes_;}
+    std::span<const nautilus_bush> bush_view() const noexcept{return bushes_;}
     uint32_t read_events(std::span<nautilus_event> out);
     uint32_t read_impacts(std::span<nautilus_impact> out);
     nautilus_attack_state attack_state() const noexcept;
@@ -264,6 +267,9 @@ private:
     gamekit::character::CharacterManager characters_;
     // 独立子系统拥有容器、装备与经济状态；Game 仅协调跨系统操作。
     InventorySystem inventory_system_{characters_,config_};
+    // 仅只读快照缓存，版本/金钱/实例 ID 任一变化都重新构造。
+    mutable PlayerInventoryView inventory_view_cache_;
+    mutable uint64_t inventory_cache_revision_=0,inventory_cache_gold_=0,inventory_cache_actor_=0;
     EconomySystem economy_system_;
     CombatSystem combat_system_;
     NpcSystem npc_system_;

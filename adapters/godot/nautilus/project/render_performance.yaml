@@ -1,0 +1,19 @@
+# Godot 表现配置（JSON 是 YAML 的子集，与现有表现配置读取方式一致）。
+# 仅影响客户端表现，重启生效，不修改业务模拟或命中骨架。
+# packed_snapshot：普通帧使用紧凑角色列；false 保留完整字典快照。
+# incremental_ui / incremental_pose：跳过未变化背包和闲置角色根变换。
+# batch_static：合批静态、非蒙皮、无特殊材质覆盖的景物。
+# tile_m：分块米数；保持引擎按空间块裁剪而非整颗星球一个批次。
+# mesh_lod_bias：引擎原有导入网格 LOD 偏置；不生成缺失的简化模型。
+# shadow_distance_m：远端静态块关闭阴影，0 禁用距离阴影优化。
+# pool_limit：箭矢/冲击特效各自保留的空闲节点上限，0 禁用池。
+{
+  "packed_snapshot": true,
+  "incremental_ui": true,
+  "incremental_pose": true,
+  "batch_static": true,
+  "tile_m": 96.0,
+  "mesh_lod_bias": 1.0,
+  "shadow_distance_m": 70.0,
+  "pool_limit": 64
+}

@@ -29,6 +29,9 @@ var bushes: Array[Node3D] = []
 var buildings := {}
 var scenery_nodes: Array[Node3D] = []
 var scenery_scale := 1.0
+var static_batch=preload("res://batch_renderer.gd").new()
+var arrow_pool=preload("res://object_pool.gd").new()
+var render_config:Dictionary={}
 var camera := Camera3D.new()
 var bow_aim:=false
 var aim_elevation:=0.0
@@ -45,7 +48,9 @@ var lock_target := -1
 var lock_id := 0
 var switch_motion := 0.0
 var next_switch_ms := 0
-var target_rows: Array = []
+var target_rows=preload("res://actor_frame.gd").new()
+var pose_cache:Dictionary={}
+var view_perf:Dictionary={}
 var lock_marker := Label3D.new()
 var lock_range_m := 18.0
 const VISUAL_TURN_RATE := (PI / 4.0) / 0.15
@@ -59,6 +64,13 @@ var star_nodes := {}
 const STYLES := [Color.WHITE, Color("#98bd84"),Color("#79afd2"),Color("#d2aa78"),Color("#d6e2e9")]
 
 func _ready() -> void:
+	var lines:=PackedStringArray()
+	for line in FileAccess.get_file_as_string("res://render_performance.yaml").split("\n"):
+		if not line.strip_edges().begins_with("#"):lines.append(line)
+	var settings:Variant=JSON.parse_string("\n".join(lines))
+	if settings is Dictionary:render_config=settings
+	arrow_pool.limit=clampi(int(render_config.get("pool_limit",64)),0,1024)
+	feedback.effect_pool.limit=arrow_pool.limit
 	movement_visual=JumpPreparation.load_config("res://movement_visual.yaml")
 	lock_marker.text="◇"
 	lock_marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -153,6 +165,11 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 	lock_target=-1
 	lock_marker.hide()
 	feedback.reset()
+	for node in arrow_nodes.values():
+		if is_instance_valid(node):node.queue_free()
+	arrow_nodes.clear()
+	arrow_pool.clear()
+	static_batch.reset()
 	weapon_sweep.reset()
 	combat_debug.reset()
 	camera.h_offset=0.0
@@ -162,6 +179,7 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 			parent.remove_child(node)
 			node.queue_free()
 	actors.clear()
+	pose_cache.clear()
 	animation_budget.reset()
 	resources.clear()
 	bushes.clear()
@@ -216,6 +234,7 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 			prop = spawn(role,row.p)
 		scenery_nodes.append(prop)
 		if row.kind==1: prop.rotate_object_local(Vector3.UP,PI)
+	scenery_nodes=static_batch.build(surface,scenery_nodes,render_config)
 	for row in state.actors: actors.append(spawn(["player","rabbit","beast"][row.kind],row.p))
 	bow_visual.configure(actors[0])
 	# 准备姿态只安装到可见玩家骨架，绝不影响隐藏武器碰撞骨架。
@@ -303,33 +322,35 @@ func set_bow_aim(active:bool)->void:
 	aim_offset=0
 	aim_elevation=0
 
+func create_arrow()->Node3D:
+	var shaft:=MeshInstance3D.new()
+	var mesh:=BoxMesh.new()
+	mesh.size=Vector3(.035,.035,.68)
+	var material:=StandardMaterial3D.new()
+	material.albedo_color=Color("#e9c785")
+	mesh.material=material
+	shaft.mesh=mesh
+	var feathers:=MeshInstance3D.new()
+	var tail:=PrismMesh.new()
+	tail.size=Vector3(.10,.08,.12)
+	feathers.mesh=tail
+	feathers.position.z=.28
+	shaft.add_child(feathers)
+	add_child(shaft)
+	return shaft
+
 func draw_arrows(rows:Array)->void:
-	var live:={}
+	var live:Dictionary={}
 	for row in rows:
 		live[row.id]=true
-		if not arrow_nodes.has(row.id):
-			var shaft:=MeshInstance3D.new()
-			var mesh:=BoxMesh.new()
-			mesh.size=Vector3(.035,.035,.68)
-			var material:=StandardMaterial3D.new()
-			material.albedo_color=Color("#e9c785")
-			mesh.material=material
-			shaft.mesh=mesh
-			var feathers:=MeshInstance3D.new()
-			var tail:=PrismMesh.new()
-			tail.size=Vector3(.10,.08,.12)
-			feathers.mesh=tail
-			feathers.position.z=.28
-			shaft.add_child(feathers)
-			add_child(shaft)
-			arrow_nodes[row.id]=shaft
+		if not arrow_nodes.has(row.id):arrow_nodes[row.id]=arrow_pool.acquire(create_arrow)
 		var node:Node3D=arrow_nodes[row.id]
 		var direction:Vector3=row.direction
 		node.position=Vector3(row.p)-direction*.34
 		node.look_at(node.position+direction,Vector3.UP if absf(direction.y)<.95 else Vector3.RIGHT)
 	for id in arrow_nodes.keys():
 		if not live.has(id):
-			arrow_nodes[id].queue_free()
+			arrow_pool.recycle(arrow_nodes[id])
 			arrow_nodes.erase(id)
 
 func rotate_view(delta: Vector2) -> void:
@@ -381,12 +402,11 @@ func camera_forward() -> Vector3:
 
 func lock_facing() -> Vector3:
 	if lock_target<0:return Vector3.ZERO
-	var p:Vector3=target_rows[lock_target].p
+	var p:Vector3=target_rows.position_at(lock_target)
 	return p.slide(up_before).normalized()
 
 func can_lock(i:int) -> bool:
-	var row:Dictionary=target_rows[i]
-	return row.kind==2 and row.hp>0 and row.mode!=6 and actors[0].position.distance_to(actors[i].position)<=lock_range_m
+	return target_rows.kind_at(i)==2 and target_rows.hp_at(i)>0 and target_rows.mode_at(i)!=6 and actors[0].position.distance_to(actors[i].position)<=lock_range_m
 
 func toggle_lock() -> void:
 	if lock_target>=0:
@@ -413,7 +433,7 @@ func select_target(side:float) -> void:
 			selected=i
 	if selected>=0:
 		lock_target=selected
-		lock_id=target_rows[selected].id
+		lock_id=target_rows.id_at(selected)
 		switch_motion=0.0
 
 func set_combat_debug(enabled:bool)->void:
@@ -440,10 +460,11 @@ static func step_dodge_clip(direction:Vector3,forward:Vector3,up:Vector3)->Strin
 	return "dodge_backward" if longitudinal<0 else "dodge_forward"
 
 func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
+	var view_start:int=Time.get_ticks_usec()
 	animation_budget.begin()
 	feedback.advance(dt)
 	feedback.consume(impacts,terrain,state.actors[0].p,state.radius)
-	target_rows=state.actors
+	target_rows.read(state)
 	var player: Dictionary=state.actors[0]
 	var moving: bool=previous.distance_squared_to(player.p)>1e-10
 	var up:Vector3=player.p.normalized()
@@ -466,10 +487,12 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 	var landmark_scale:=lerpf(1.0,minf(orbit_scale,5.0),focus)
 	if not is_equal_approx(scenery_scale,landmark_scale):
 		for prop in scenery_nodes:prop.scale=Vector3.ONE*landmark_scale
+		static_batch.set_scale(landmark_scale)
 		scenery_scale=landmark_scale
+	var actor_start:int=Time.get_ticks_usec()
 	for i in range(actors.size()):
-		var row: Dictionary=state.actors[i]
 		var actor:=actors[i]
+		var actor_id:int=target_rows.id_at(i)
 		if i==0:
 			var render_facing:Vector3=visual_facing
 			if state.stance==4:
@@ -481,7 +504,7 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 					var turn_out:float=float(movement_visual.get("roll_turn_out_phase",.65))
 					var weight:float=smoothstep(0.0,turn_in,roll_phase)*(1.0-smoothstep(turn_out,1.0,roll_phase))
 					render_facing=visual_facing.rotated(up,visual_facing.signed_angle_to(direction,up)*weight)
-			pose(actor,row.p,render_facing,state.height)
+			pose(actor,player.p,render_facing,state.height)
 			var clips:Array=["idle_loop"]
 			var phase:float=-1.0
 			if state.stance==4:
@@ -511,11 +534,11 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 				clips=feedback.attack_clips(state.attack)
 				# 前摇结束对应配置的动画接触帧，而非所有武器强制使用同一归一化进度。
 				phase=feedback.attack_phase(state.attack)
-				if feedback.is_outgoing_frozen(int(row.id)):
+				if feedback.is_outgoing_frozen(actor_id):
 					phase=feedback.contact_phase(str(state.attack.animation))
-			elif feedback.reaction(int(row.id))>0:
+			elif feedback.reaction(actor_id)>0:
 				clips=["hit_chest"] # 若模型没有此动作，仍有程序化倾斜反馈
-				phase=1.0-feedback.reaction(int(row.id))
+				phase=1.0-feedback.reaction(actor_id)
 			elif state.height>0: clips=["jump_loop"]
 			elif state.stance==3:
 				clips=["sword_block"]
@@ -524,7 +547,7 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			elif moving: clips=["sprint_loop"] if state.stance==1 else ["walk_loop"]
 			var backwards:bool=clips[0] in ["walk_loop","crouch_fwd_loop"] and (player.p-previous).dot(player.f)<0
 			# 闪避取消必须即时显示，旧受击顿帧不能覆盖新动作。
-			if state.dodge_phase<0 and int(state.attack.stage) not in [1,5,6] and feedback.is_frozen(int(row.id)) and not feedback.is_outgoing_frozen(int(row.id)):
+			if state.dodge_phase<0 and int(state.attack.stage) not in [1,5,6] and feedback.is_frozen(actor_id) and not feedback.is_outgoing_frozen(actor_id):
 				feedback.pause_animation(actor)
 			else:
 				if not art.animate(actor,clips,phase<0,phase,backwards) and (int(state.attack.stage)>=2 or state.stance==5):
@@ -532,7 +555,7 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			# 保留行走/冲刺动画循环，仅叠加由蓄力进度驱动的准备姿态。
 			if is_instance_valid(jump_prepare):
 				var charge:float=float(state.attack.get("jump_charge_phase",0.0))
-				var allowed:bool=state.height<=0 and int(state.attack.stage)==0 and int(state.stance) in [0,1] and feedback.reaction(int(row.id))<=0
+				var allowed:bool=state.height<=0 and int(state.attack.stage)==0 and int(state.stance) in [0,1] and feedback.reaction(actor_id)<=0
 				jump_prepare.set_charge(charge if allowed else 0.0,moving,dt,not allowed)
 			if is_instance_valid(bow_feet):
 				var stride:float=previous.distance_to(player.p)*float(state.radius)
@@ -546,21 +569,30 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 				var hand:Node3D=actor.get_meta("weapon_mount")
 				bow_visual.update(bow_aim,-camera.global_basis.z,up,hand.global_position,state.attack.attack_charge_phase,drawing)
 			# 人形受击动作不可用时，程序化轻微倾斜仍然可见。
-			if state.dodge_phase<0:feedback.apply_reaction(actor,int(row.id))
+			if state.dodge_phase<0:feedback.apply_reaction(actor,actor_id)
 		else:
-			pose(actor,row.p,row.f)
-			actor.scale=Vector3(1,.85 if row.mode==1 else 1.0,1)*landmark_scale
-			var dead:bool=row.mode==6 and float(row.hp)<=0
-			var frozen:bool=dead or feedback.is_frozen(int(row.id))
-			var important:bool=int(row.mode) in [1,2,3,4,5,6,7,8] or (lock_target>=0 and int(row.id)==lock_id) or feedback.reaction(int(row.id))>0 or frozen
-			animation_budget.update(actor,row,camera,art,dt,important,frozen)
+			var p:Vector3=target_rows.position_at(i)
+			var f:Vector3=target_rows.forward_at(i)
+			var mode:int=target_rows.mode_at(i)
+			var dead:bool=mode==6 and target_rows.hp_at(i)<=0
+			var frozen:bool=dead or feedback.is_frozen(actor_id)
+			var reaction:float=feedback.reaction(actor_id)
+			var important:bool=mode!=0 or (lock_target>=0 and actor_id==lock_id) or reaction>0 or frozen
+			var desired_scale:=Vector3(1,.85 if mode==1 else 1.0,1)*landmark_scale
+			var old:Dictionary=pose_cache.get(i,{})
+			# 仅平静且未变换的 NPC 可跳过根节点写入；受击/死亡必须恢复原始姿态。
+			if not bool(render_config.get("incremental_pose",true)) or important or bool(old.get("important",true)) or old.get("id",0)!=actor_id or old.get("p",Vector3.ZERO)!=p or old.get("f",Vector3.ZERO)!=f or old.get("scale",Vector3.ZERO)!=desired_scale:
+				pose(actor,p,f)
+				actor.scale=desired_scale
+				pose_cache[i]={"id":actor_id,"p":p,"f":f,"scale":desired_scale,"important":important}
+			animation_budget.update(actor,actor_id,mode,camera,art,dt,important,frozen)
 			if dead:
-				# 动物死亡仍按业务事件完整表现，不参与动画降频。
-				var fall:float=feedback.death_progress(int(row.id))
+				var fall:float=feedback.death_progress(actor_id)
 				actor.rotate_object_local(Vector3.FORWARD,PI*.5*fall)
-				actor.position+=Vector3(row.p)*.25*fall
+				actor.position+=p*.25*fall
 			elif not frozen:
-				feedback.apply_reaction(actor,int(row.id))
+				feedback.apply_reaction(actor,actor_id)
+	var actor_ms:float=float(Time.get_ticks_usec()-actor_start)/1000.0
 	# 拖尾仅使用可见武器挂点的实际世界轨迹，随攻击结束自然消散。
 	weapon_sweep.update_trail(self,actors[0],state.attack,dt,feedback.config,distance<60)
 	if combat_debug.enabled:
@@ -569,29 +601,35 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 	while bushes.size()<state.bushes.size(): bushes.append(spawn("bush",state.bushes[bushes.size()].p))
 	for i in bushes.size():
 		bushes[i].visible=i<state.bushes.size()
-		if bushes[i].visible: bushes[i].scale=Vector3.ONE*(.8 if state.bushes[i].ready>0 else 1.0)
-	for i in resources.size(): resources[i].scale=Vector3.ONE*(.92 if state.resources[i].ready>0 else 1.0)
+		if bushes[i].visible:
+			var wanted_scale:=Vector3.ONE*(.8 if state.bushes[i].ready>0 else 1.0)
+			if bushes[i].scale!=wanted_scale:bushes[i].scale=wanted_scale
+	for i in resources.size():
+		var wanted_scale:=Vector3.ONE*(.92 if state.resources[i].ready>0 else 1.0)
+		if resources[i].scale!=wanted_scale:resources[i].scale=wanted_scale
 	var live:={}
 	for row in state.buildings:
 		live[row.id]=true
 		if not buildings.has(row.id):
 			var role:="bench" if row.kind==1 else ("cabin" if state.style==2 else "house")
 			buildings[row.id]=spawn(role,row.p)
-		pose(buildings[row.id],row.p,row.f)
-		buildings[row.id].scale=Vector3.ONE*landmark_scale
+			pose(buildings[row.id],row.p,row.f)
+		var building:Node3D=buildings[row.id]
+		var building_scale:=Vector3.ONE*landmark_scale
+		if building.scale!=building_scale:building.scale=building_scale
 	for id in buildings.keys():
 		if not live.has(id):
 			buildings[id].queue_free()
 			buildings.erase(id)
 	var target:Vector3=(actors[0].position+up*(.6 if state.stance==2 else 1.0))*(1-focus)
-	if lock_target>=0 and (lock_target>=target_rows.size() or target_rows[lock_target].id!=lock_id or not can_lock(lock_target) or distance>=60):
+	if lock_target>=0 and (lock_target>=target_rows.size() or target_rows.id_at(lock_target)!=lock_id or not can_lock(lock_target) or distance>=60):
 		lock_target=-1
 	lock_marker.visible=lock_target>=0
 	if lock_target>=0:
 		var aim:=lock_facing()
 		if aim.length_squared()>0.5:
 			yaw=rotate_toward(yaw,heading.signed_angle_to(aim,up),8.0*dt)
-		lock_marker.position=actors[lock_target].position+Vector3(target_rows[lock_target].p)*0.95
+		lock_marker.position=actors[lock_target].position+target_rows.position_at(lock_target)*0.95
 	var front:=heading.rotated(up,yaw+aim_offset)
 	camera.position=target+distance*(up*sin(pitch)-front*cos(pitch))
 	camera.far=distance+extent*2+250
@@ -628,3 +666,5 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 	sky.fog_enabled=state.weather in [4,5] and focus<.2
 	sky.fog_density=.012
 	weather_fx.draw_weather(state,terrain,camera)
+	static_batch.update_shadows(camera.global_position)
+	view_perf={"view_ms":float(Time.get_ticks_usec()-view_start)/1000.0,"actors_ms":actor_ms,"batches":static_batch.batches.size(),"instances":static_batch.instance_count,"arrow_pool":arrow_pool.free_nodes.size(),"effect_pool":feedback.effect_pool.free_nodes.size()}

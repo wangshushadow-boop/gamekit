@@ -174,3 +174,7 @@ F7 开关 CPU 模拟诊断：最近 update 阶段耗时、最近 240 次非空 u
 
 ### P6 动画预算
 NPC 表现动画按相机距离和视锥分级，完整/30Hz/10Hz/离屏暂停；锁定、战斗、受击及死亡表现保持完整。独立隐藏命中骨架不降频。F7 显示各级数量、手动采样/调度开销和推迟次数，LOD0 自动骨骼求值时间不计入该手动指标。参数位于 `templates/lod.yaml`，重启加载。
+
+### P7 性能诊断与渲染开关
+
+F7 新增快照、HUD、角色节点/场景更新、视口 CPU/GPU 渲染时间、draw calls、静态批次/实例与空闲池计数；渲染统计不含其他视口且可能为 N/A。配置 `res://render_performance.yaml`（源码 `project/render_performance.yaml`）重启生效，可关闭 packed_snapshot、incremental_ui、incremental_pose、batch_static，或将 pool_limit 设置为 0 做对照。静态景物合批仅处理支持的网格，动态采集点、武器命中骨架不受影响。导入网格没有内建 LOD 时不自动生成简化模型。

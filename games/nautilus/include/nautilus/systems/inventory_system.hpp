@@ -35,6 +35,8 @@ public:
     static constexpr std::array<std::string_view,NAUTILUS_GEAR_COUNT> gear_names={"nautilus_tool","nautilus_steel_tool","nautilus_sword","nautilus_axe","nautilus_bow","nautilus_shield","nautilus_helmet","nautilus_chest","nautilus_leggings","nautilus_boots","nautilus_ring","nautilus_leather_vest"};
     static int gear_index(std::string_view definition);
     gamekit::equipment::Slot gear_slot(uint32_t gear) const noexcept{return gear_slots_[gear];}
+    // 仅成功的物品事务（或恢复候选）使表现缓存失效；不参与存档。
+    uint64_t revision() const noexcept{return revision_;}
     uint32_t worn(uint32_t slot) const noexcept{return worn_[slot];}
     uint32_t equipment_mask() const noexcept;
     uint32_t owned_gear_mask() const;
@@ -64,6 +66,7 @@ private:
     gamekit::inventory::InventoryManager inventory_;
     gamekit::equipment::EquipmentManager equipment_;
     uint64_t merchant_bag_=0;
+    uint64_t revision_=1;
     std::vector<uint64_t> bags_;
     std::vector<std::string> bag_names_;
     std::array<gamekit::equipment::Slot,NAUTILUS_GEAR_COUNT> gear_slots_{};

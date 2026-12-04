@@ -15,7 +15,13 @@ nautilus_player_attributes Game::player_attributes() const{
     const auto& a=s.effective_attributes;
     return {s.health,a.max_health,s.stamina,a.max_stamina,a.attack,a.defense,a.movement_speed_mps,0};
 }
-PlayerInventoryView Game::player_inventory() const{
-    return inventory_system_.view(actors_[0].id,economy_system_.player_gold());
+const PlayerInventoryView& Game::player_inventory_view() const{
+    const auto revision=inventory_revision(),gold=economy_system_.player_gold(),actor=actors_[0].id;
+    if(inventory_cache_revision_!=revision||inventory_cache_gold_!=gold||inventory_cache_actor_!=actor){
+        inventory_view_cache_=inventory_system_.view(actor,gold);
+        inventory_cache_revision_=revision;inventory_cache_gold_=gold;inventory_cache_actor_=actor;
+    }
+    return inventory_view_cache_;
 }
+PlayerInventoryView Game::player_inventory() const{return player_inventory_view();}
 }

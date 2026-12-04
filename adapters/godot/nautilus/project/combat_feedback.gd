@@ -6,6 +6,7 @@ var freezes:Dictionary={}
 var outgoing_freezes:Dictionary={} # 只有玩家主动命中才锁定到攻击接触帧
 var dead:Dictionary={}
 var effect_nodes:Array[Node3D]=[]
+var effect_pool=preload("res://object_pool.gd").new()
 var last_event_id:int=0
 var shake_left:float=0.0
 var shake_scale:float=1.0
@@ -45,6 +46,7 @@ func reset()->void:
 	for node in effect_nodes:
 		if is_instance_valid(node):node.queue_free()
 	effect_nodes.clear()
+	effect_pool.clear()
 
 func advance(dt:float)->void:
 	# 仅推进局部表现时钟，世界模拟保持 50Hz。
@@ -64,7 +66,17 @@ func advance(dt:float)->void:
 		if dead[id]>float(config.get("death_fall_s",.35))+1.0:dead.erase(id)
 	shake_left=maxf(0.0,shake_left-dt)
 	for i in range(effect_nodes.size()-1,-1,-1):
-		if not is_instance_valid(effect_nodes[i]):effect_nodes.remove_at(i)
+		if not is_instance_valid(effect_nodes[i]):
+			effect_nodes.remove_at(i)
+			continue
+		var node:Node3D=effect_nodes[i]
+		if Time.get_ticks_usec()>=int(node.get_meta("expire_usec",0)):
+			var particles:CPUParticles3D=node.get_child(0)
+			var audio:AudioStreamPlayer3D=node.get_child(1)
+			particles.emitting=false
+			audio.stop()
+			effect_pool.recycle(node)
+			effect_nodes.remove_at(i)
 
 func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float)->void:
 	if config.is_empty():return
@@ -155,40 +167,49 @@ func camera_offset()->Vector2:
 	var wave:float=age*TAU*float(config.camera_shake_hz)
 	return Vector2(sin(wave+1.2),cos(wave*1.31))*float(config.camera_shake_m)*envelope*shake_scale
 
-func spawn_impact(point:Vector3,direction:Vector3,up:Vector3,blocked:bool,perfect:bool=false)->void:
-	# 无外部资源依赖：低多边形短寿命火花/冲击粒子与合成撞击声。
+func create_impact()->Node3D:
 	var root:=Node3D.new()
 	add_child(root)
-	root.global_position=point
-	effect_nodes.append(root)
 	var particles:=CPUParticles3D.new()
 	particles.emitting=false
 	particles.one_shot=true
-	particles.amount=int(config.particle_count)
-	particles.lifetime=float(config.particle_lifetime_s)
 	particles.explosiveness=1.0
-	particles.direction=(direction+up*.35).normalized()
 	particles.spread=65
-	particles.gravity=-up*6.0
-	particles.initial_velocity_min=float(config.particle_speed_mps)*.45
-	particles.initial_velocity_max=float(config.particle_speed_mps)
 	var mesh:=BoxMesh.new()
 	mesh.size=Vector3(.035,.035,.09)
 	var material:=StandardMaterial3D.new()
 	material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color=Color("#b9e9ff") if perfect else (Color("#ffe3a0") if blocked else Color("#ff9d42"))
 	mesh.material=material
 	particles.mesh=mesh
 	root.add_child(particles)
+	root.add_child(AudioStreamPlayer3D.new())
+	return root
+
+func spawn_impact(point:Vector3,direction:Vector3,up:Vector3,blocked:bool,perfect:bool=false)->void:
+	# 复用节点、粒子网格和材质；每次重置全部变化参数及到期时间。
+	var root:Node3D=effect_pool.acquire(create_impact)
+	root.global_position=point
+	effect_nodes.append(root)
+	var particles:CPUParticles3D=root.get_child(0)
+	var audio:AudioStreamPlayer3D=root.get_child(1)
+	particles.emitting=false
+	particles.amount=int(config.particle_count)
+	particles.lifetime=float(config.particle_lifetime_s)
+	particles.direction=(direction+up*.35).normalized()
+	particles.gravity=-up*6.0
+	particles.initial_velocity_min=float(config.particle_speed_mps)*.45
+	particles.initial_velocity_max=float(config.particle_speed_mps)
+	var particle_mesh:=particles.mesh as BoxMesh
+	var material:=particle_mesh.material as StandardMaterial3D
+	material.albedo_color=Color("#b9e9ff") if perfect else (Color("#ffe3a0") if blocked else Color("#ff9d42"))
+	particles.restart()
 	particles.emitting=true
-	var audio:=AudioStreamPlayer3D.new()
+	audio.stop()
 	audio.stream=block_sound if blocked else impact_sound
 	audio.volume_db=float(config.impact_volume_db)
 	audio.max_distance=float(config.effect_range_m)
-	root.add_child(audio)
 	audio.play()
-	get_tree().create_timer(maxf(particles.lifetime,.15)+.1).timeout.connect(func():
-		if is_instance_valid(root):root.queue_free())
+	root.set_meta("expire_usec",Time.get_ticks_usec()+int((maxf(particles.lifetime,.15)+.1)*1000000.0))
 
 func make_sound(blocked:bool)->AudioStreamWAV:
 	# 22.05kHz 单声道 PCM：低频撞击 + 短噪声；格挡使用高频金属声。

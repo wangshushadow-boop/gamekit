@@ -7,7 +7,7 @@ func _ready()->void:
 	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	offset_left=12
 	offset_right=340
-	offset_top=-318
+	offset_top=-460
 	offset_bottom=-32
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -17,11 +17,13 @@ func _ready()->void:
 
 func set_enabled(value:bool)->void:
 	visible=value
+	# 渲染计时只在诊断面板打开时开启，headless/不支持的驱动可能返回 0。
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),value)
 	samples.clear()
 	elapsed=0
 	label.text="性能诊断 · F7"
 
-func sample(p:Dictionary,delta:float,lod:Dictionary={},animation:Dictionary={})->void:
+func sample(p:Dictionary,delta:float,lod:Dictionary={},animation:Dictionary={},adapter:Dictionary={})->void:
 	if p.is_empty():return
 	var phases:Array=p.get("phases",[])
 	if phases.size()!=6:return
@@ -49,3 +51,10 @@ func sample(p:Dictionary,delta:float,lod:Dictionary={},animation:Dictionary={})-
 		label.text+="\n模拟 LOD 0/1/2：%d / %d / %d\n远端执行 %d | 推迟 %d" % [simulation_counts[0],simulation_counts[1],simulation_counts[2],lod.far_updates,lod.far_deferred]
 	if animation_counts.size()==4:
 		label.text+="\n动画 LOD 0/1/2/3：%d / %d / %d / %d\n采样 %d | 推迟 %d | 调度/手动 %.2f ms" % [animation_counts[0],animation_counts[1],animation_counts[2],animation_counts[3],animation.samples,animation.deferred,animation.manual_ms]
+	if not adapter.is_empty():
+		label.text+="\n快照 %.2f | HUD %.2f ms\n场景 %.2f | 角色 %.2f ms\n渲染 Draw Calls %d | 可见物体 %d" % [adapter.snapshot_ms,adapter.hud_ms,adapter.view_ms,adapter.actors_ms,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)]
+		label.text+="\n静态批次 %d | 实例 %d | 空闲池 %d/%d" % [adapter.get("batches",0),adapter.get("instances",0),adapter.get("arrow_pool",0),adapter.get("effect_pool",0)]
+		var viewport_rid:RID=get_viewport().get_viewport_rid()
+		var cpu_ms:float=RenderingServer.viewport_get_measured_render_time_cpu(viewport_rid)
+		var gpu_ms:float=RenderingServer.viewport_get_measured_render_time_gpu(viewport_rid)
+		label.text+="\n渲染 CPU %s | GPU %s ms" % ["%.2f"%cpu_ms if cpu_ms>0 else "N/A","%.2f"%gpu_ms if gpu_ms>0 else "N/A"]

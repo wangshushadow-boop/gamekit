@@ -33,6 +33,40 @@ func run() -> void:
 	if not check(budget.classify(0,16,true,false)==0 and budget.classify(1,16,true,false)==1,"动画分级滞回"):return
 	var state: Dictionary = game.snapshot()
 	if not check(state.actors.size()>=4 and state.attributes.health>0,"角色快照"): return
+	var compact:Dictionary=game.frame_snapshot()
+	var actor_frame=preload("res://actor_frame.gd").new()
+	actor_frame.read(compact)
+	if not check(compact.actors.size()==1 and actor_frame.size()==state.actors.size(),"紧凑快照数量"):return
+	for i in actor_frame.size():
+		if not check(actor_frame.id_at(i)==state.actors[i].id and actor_frame.position_at(i).is_equal_approx(state.actors[i].p) and actor_frame.mode_at(i)==state.actors[i].mode,"紧凑快照与完整快照一致"):return
+	var before_revision:int=game.inventory_revision()
+	if not check(game.inventory_revision()==before_revision,"只读版本号"):return
+	var pool=preload("res://object_pool.gd").new()
+	var pooled:Node3D=pool.acquire(func():return Node3D.new())
+	pool.recycle(pooled)
+	if not check(pool.acquire(func():return Node3D.new())==pooled,"表现对象池复用"):return
+	pooled.free()
+	# 合批只处理静态表现，验证两实例位置与缩放而非只检查节点存在。
+	var batch_parent:=Node3D.new()
+	root.add_child(batch_parent)
+	var batch_roots:Array[Node3D]=[]
+	var shared_mesh:=BoxMesh.new()
+	for i in range(2):
+		var prop:=Node3D.new()
+		var part:=MeshInstance3D.new()
+		part.mesh=shared_mesh
+		part.position=Vector3(0,1,0)
+		prop.add_child(part)
+		batch_parent.add_child(prop)
+		prop.position=Vector3(1+i*2,0,1)
+		batch_roots.append(prop)
+	var renderer=preload("res://batch_renderer.gd").new()
+	var fallback:Array[Node3D]=renderer.build(batch_parent,batch_roots,{"batch_static":true,"tile_m":96.0})
+	if not check(fallback.is_empty() and renderer.batches.size()==1 and renderer.instance_count==2,"静态同网格合批"):return
+	renderer.set_scale(2.0)
+	var batch:MultiMeshInstance3D=renderer.batches[0].node
+	if not check(batch.multimesh.get_instance_transform(1).origin.is_equal_approx(Vector3(3,2,1)),"批量变换与原地标缩放一致"):return
+	batch_parent.queue_free()
 	if not check(state.attack.stage==0 and game.read_impacts().is_empty(),"战斗状态与空事件队列"):return
 	if not check(game.terrain().heights.size()==129*65 and game.scenery().size()>100,"地形及障碍目录"): return
 	if not check(game.inventory().items.size()>0 and game.planets().size()>0,"背包和星球目录"): return

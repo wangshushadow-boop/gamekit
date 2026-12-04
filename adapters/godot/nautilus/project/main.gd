@@ -24,6 +24,8 @@ var view=WorldView.new()
 var hud=HUD.new()
 var performance_panel=PerformancePanel.new()
 var active_planet:=-1
+var inventory_revision_seen:int=-1
+var refresh_perf:Dictionary={}
 var pending:Array[int]=[]
 var ready_to_play:=false
 var save_elapsed:=0.0
@@ -135,7 +137,7 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 			else:release_input()
 			hud.show_tab(PANELS[action])
 			if hud.panel.visible:
-				hud.bag.draw_inventory(game.inventory())
+				refresh_inventory(true)
 				hud.set_planets(game.planets())
 		return true
 	if action in ["overview","surface_view"]:
@@ -337,7 +339,7 @@ func _physics_process(delta:float)->void:
 		hud.notice("模拟失败：%d"%steps)
 	elif steps>0:
 		refresh(false,steps*.02)
-		if performance_panel.visible:performance_panel.sample(game.performance(),delta,game.lod(),view.animation_budget.stats())
+		if performance_panel.visible:performance_panel.sample(game.performance(),delta,game.lod(),view.animation_budget.stats(),refresh_perf)
 		save_elapsed+=steps*.02
 		if acted or save_elapsed>=3:
 			save_game()
@@ -350,8 +352,20 @@ func change_equipment(result:int)->void:
 	refresh(false)
 	save_game()
 
+func refresh_inventory(force:bool=false)->void:
+	var revision:int=game.inventory_revision()
+	if revision<0 or (bool(view.render_config.get("incremental_ui",true)) and not force and revision==inventory_revision_seen):return
+	var data:Dictionary=game.inventory()
+	if data.is_empty():return
+	hud.bag.draw_inventory(data)
+	inventory_revision_seen=revision
+
 func refresh(force:bool,dt:float=.02)->void:
-	var state:Dictionary=game.snapshot()
+	var snapshot_start:int=Time.get_ticks_usec()
+	var state:Dictionary=game.snapshot() if force or view.combat_debug.enabled or not bool(view.render_config.get("packed_snapshot",true)) else game.frame_snapshot()
+	if state.is_empty():return
+	if active_planet!=state.planet_id and state.has("actor_ids"):state=game.snapshot()
+	var snapshot_ms:float=float(Time.get_ticks_usec()-snapshot_start)/1000.0
 	bow_equipped=int(state.quickbar.held)==5
 	if not bow_equipped or state.dodge_phase>=0 or state.quickbar.phase>=0:
 		view.set_bow_aim(false)
@@ -359,6 +373,7 @@ func refresh(force:bool,dt:float=.02)->void:
 		view.set_bow_aim(bindings.pressed("secondary_action"))
 	reticle.update_aim(view.bow_aim,state.attack)
 	if force or active_planet!=state.planet_id:
+		inventory_revision_seen=-1
 		tuning.reapply()
 		var planets:Array=game.planets()
 		view.rebuild(state,game.terrain(),game.scenery(),planets)
@@ -371,11 +386,15 @@ func refresh(force:bool,dt:float=.02)->void:
 		active_planet=state.planet_id
 	# 事件只在本次刷新消费，旅行/读档重建会清理旧星球反馈。
 	view.draw_state(state,dt,game.read_impacts())
+	var hud_start:int=Time.get_ticks_usec()
 	hud.draw_state(state)
 	hud.quickbar.visible=view.distance<60 and not hud.intro.visible and not hud.settings.visible and (not hud.panel.visible or hud.tabs.current_tab==0)
 	if hud.quickbar.visible:
 		hud.quickbar.render(state.quickbar,int(state.equipment_mask),bindings.current,hud.panel.visible)
-	if hud.panel.visible and hud.tabs.current_tab==0:hud.bag.draw_inventory(game.inventory())
+	if hud.panel.visible and hud.tabs.current_tab==0:refresh_inventory()
+	refresh_perf=view.view_perf.duplicate()
+	refresh_perf["snapshot_ms"]=snapshot_ms
+	refresh_perf["hud_ms"]=float(Time.get_ticks_usec()-hud_start)/1000.0
 
 func travel(id:int,action:int)->void:
 	release_input()

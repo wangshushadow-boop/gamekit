@@ -72,3 +72,15 @@ cmake --build --preset release --target nautilus_performance_benchmark -j2
 
 ## P6 LOD 与预算
 `templates/lod.yaml` 定义模拟和表现 LOD；可关闭 simulation.enabled 进行 P5 对照，关闭 animation.enabled 恢复 NPC 原动画更新。F7 显示分级及预算计数。原生基准现在输出 reference/p5/p6 三档；新增 `nautilus.lod` 测试。非活跃星球维持已有 Universe 抽象推进，未做网格 LOD 或多线程。
+
+## P7 数据交互与表现优化
+
+新增库存版本号接口及缓存，Godot 普通刷新使用紧凑按列快照、静态景物 MultiMesh、对象池和增量节点更新；原有 C ABI 与存档保持兼容。权威 ActorRuntime 不迁移为全量 SoA，多线程待实测收益明确后再做。
+
+```bash
+cmake --preset release
+cmake --build --preset release --target nautilus_performance_benchmark -j2
+./build/release/games/nautilus/nautilus_performance_benchmark ./build/release/games/nautilus/data --stress
+```
+
+输出 100/500/1000/2000 NPC 原生固定步对照 CSV；不能代表真实密集战斗或 Godot GPU 帧率。

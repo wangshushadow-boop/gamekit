@@ -59,11 +59,15 @@ nautilus_error nautilus_get_player_attributes(const nautilus_context* c,nautilus
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{*out=c->active()->player_attributes();return NAUTILUS_OK;});
 }
+nautilus_error nautilus_get_inventory_revision(const nautilus_context* c,uint64_t* out){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    *out=c->active()->inventory_revision();return NAUTILUS_OK;
+}
 nautilus_error nautilus_get_player_inventory(const nautilus_context* c,nautilus_player_inventory_state* state,
     nautilus_player_item* out,uint32_t capacity){
     if(!c||!state||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{
-        const auto snapshot=c->active()->player_inventory();
+        const auto& snapshot=c->active()->player_inventory_view();
         *state=snapshot.state;
         if(!out)return NAUTILUS_OK;
         if(snapshot.items.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
@@ -167,7 +171,7 @@ nautilus_error nautilus_get_bag_names(const nautilus_context* c,nautilus_bag_nam
 }
 nautilus_error nautilus_get_bushes(const nautilus_context* c,nautilus_bush* out,uint32_t capacity){
     if(!c||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{const auto b=c->active()->bushes();if(b.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
+    return guard([&]{const auto b=c->active()->bush_view();if(b.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
         if(!b.empty())std::copy(b.begin(),b.end(),out);return NAUTILUS_OK;});
 }
 nautilus_error nautilus_read_events(nautilus_context* c,nautilus_event* out,uint32_t capacity,uint32_t* written){

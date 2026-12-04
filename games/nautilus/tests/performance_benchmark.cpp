@@ -26,13 +26,16 @@ static double percentile(const std::vector<double>& samples,double q){
     return samples[std::min(samples.size()-1,size_t(std::ceil(samples.size()*q))-1)];
 }
 int main(int argc,char** argv){
-    if(argc!=2)return 2;
+    if(argc!=2&&argc!=3)return 2;
+    const bool stress=argc==3&&std::string_view(argv[2])=="--stress";
+    if(argc==3&&!stress)return 2;
     const fs::path root(argv[1]),fixture=root/"p5_benchmark_fixture";
     fs::remove_all(fixture);fs::create_directories(fixture);
     fs::copy(root/"templates",fixture/"templates",fs::copy_options::recursive);
     fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
     std::cout<<"npc,mode,mean_ms,p95_ms,p99_ms,queries,candidates,full_candidates,decisions,perceptions,rebuilds,action_ms,movement_ms,combat_ms,npc_ms,world_ms,spatial_ms,lod0,lod1,lod2,far_updates,far_deferred\n";
-    for(int count:{10,50,100,500}){
+    const std::vector<int> counts=stress?std::vector<int>{100,500,1000,2000}:std::vector<int>{10,50,100,500};
+    for(int count:counts){
         auto world=read(root/"world.yaml");
         // 三只初始 NPC 已存在；保持同一 Seed、地图及两类动物比例。
         field(world,"wild_rabbits",std::to_string((count-3)/2));
@@ -52,6 +55,8 @@ int main(int argc,char** argv){
             Game game(fixture,42);
             if(game.actor_count()!=size_t(count+1))throw std::runtime_error("actor count");
             for(uint64_t tick=0;tick<180*50;tick+=50){game.set_time(tick);if(game.home_state().day_fraction>.3&&game.home_state().day_fraction<.7)break;}
+            // 记录一段有玩家移动的固定步；不把稀疏星球 NPC 称作密集战斗。
+            if(stress)game.submit_input(1,0,0,0);
             for(int i=0;i<50;++i)game.update(20);
             game.set_profiling(true);
             std::vector<double> samples;

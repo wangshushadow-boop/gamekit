@@ -57,6 +57,13 @@ jobs:
           cmake --build --preset release --target nautilus_performance_benchmark -j2
           ./build/release/games/nautilus/nautilus_performance_benchmark ./build/release/games/nautilus/data | tee /tmp/nautilus-perf.csv
         shell: bash
+      - name: Nautilus P7 pressure benchmark
+        if: ${{ !cancelled() }}
+        run: |
+          cmake --preset release
+          cmake --build --preset release --target nautilus_performance_benchmark -j2
+          ./build/release/games/nautilus/nautilus_performance_benchmark ./build/release/games/nautilus/data --stress | tee /tmp/nautilus-stress.csv
+        shell: bash
       - name: Inventory benchmark
         run: |
           cmake --preset release

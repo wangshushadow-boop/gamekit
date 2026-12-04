@@ -9,8 +9,9 @@ bool Game::restore_inventory_and_wallets(const PlayerData& player,const PlanetPr
     return economy_system_.restore_balances(config_,player,world);
 }
 PlayerData Game::capture_player()const{
-    const auto p=snapshot();const auto e=shop();
-    PlayerData out{player_id_,0,planet_id_,e.gold,p.actors[0].p,p.actors[0].f,p.actors[0].hp,equipment_mask(),collection_mask_};
+    // 保存玩家无需构造整场 NPC 快照。
+    const auto& p=player_actor().pose;const auto a=player_attributes();const auto e=shop();
+    PlayerData out{player_id_,0,planet_id_,e.gold,p.p,p.f,a.health,equipment_mask(),collection_mask_};
     out.quickslots=quickslots_;
     inventory_system_.capture(out);
     return out;

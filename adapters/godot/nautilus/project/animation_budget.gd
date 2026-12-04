@@ -36,20 +36,19 @@ func classify(previous:int,distance_m:float,in_view:bool,important:bool)->int:
 	if distance_m<=far+(margin if previous<=1 else 0.0):return 1
 	return 2
 
-func update(actor:Node3D,row:Dictionary,camera:Camera3D,art,dt:float,important:bool,frozen:bool)->void:
+func update(actor:Node3D,id:int,mode:int,camera:Camera3D,art,dt:float,important:bool,frozen:bool)->void:
 	var key:int=actor.get_instance_id()
 	var animator:AnimationPlayer=actor.get_meta("clips",null) as AnimationPlayer
 	var old:Dictionary=rows.get(key,{})
 	var previous:int=int(old.get("lod",0))
 	var old_id:int=int(old.get("id",0))
-	var mode:int=int(row.mode)
-	var changed:bool=old_id!=int(row.id) or int(old.get("mode",-1))!=mode or bool(old.get("frozen",false))!=frozen
+	var changed:bool=old_id!=id or int(old.get("mode",-1))!=mode or bool(old.get("frozen",false))!=frozen
 	var lod:int=classify(previous,camera.global_position.distance_to(actor.global_position),camera.is_position_in_frustum(actor.global_position),important or changed)
 	counts[lod]+=1
 	if animator==null:return
 	var original:int=int(old.get("original",animator.callback_mode_process))
 	var pending:float=float(old.get("pending",0.0))
-	var state:Dictionary={"lod":lod,"id":int(row.id),"mode":mode,"frozen":frozen,"original":original,"pending":pending}
+	var state:Dictionary={"lod":lod,"id":id,"mode":mode,"frozen":frozen,"original":original,"pending":pending}
 	rows[key]=state
 	if lod==0:
 		if int(animator.callback_mode_process)!=original:animator.callback_mode_process=original as AnimationMixer.AnimationCallbackModeProcess
