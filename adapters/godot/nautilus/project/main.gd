@@ -380,7 +380,7 @@ func refresh(force:bool,dt:float=.02)->void:
 		var lod:Dictionary=game.lod()
 		view.animation_budget.configure(lod.get("animation",{}))
 		# 隐藏骨骼采样器已就绪；回调只读传入数据，不再访问游戏 API。
-		if game.set_weapon_sweep(view.query_weapon_sweep)!=0 or game.set_shield_query(view.query_shield)!=0:
+		if game.set_pose_sampler(view.sample_combat_pose)!=0:
 			push_error("注册武器扫掠失败");ready_to_play=false;return
 		hud.set_planets(planets)
 		active_planet=state.planet_id

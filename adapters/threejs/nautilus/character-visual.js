@@ -22,9 +22,10 @@ export function attachTool(actor){
             const mesh=new T.Mesh(box,new T.MeshStandardMaterial({color:part.color,roughness:.91}));
             mesh.position.set(...part.position_m);mesh.scale.set(...part.size_m);mesh.rotation.z=part.rotation_z_rad;group.add(mesh);
         }
-        if(row.anchor==='main_hand')tool.add(group);
-        else if(row.anchor==='off_hand'){
-            const bone=socket(row.anchor);
+        const anchor=row.role==='bow'?'off_hand':row.anchor;
+        if(anchor==='main_hand')tool.add(group);
+        else if(anchor==='off_hand'){
+            const bone=socket(anchor);
             if(bone){
                 root.updateMatrixWorld(true);
                 const scale=bone.getWorldScale(new T.Vector3()),rootScale=root.getWorldScale(new T.Vector3());
@@ -33,7 +34,7 @@ export function attachTool(actor){
             }else{group.position.set(.55,.82,0);root.add(group);}
         }else{
             // 先建立根坐标下的装备外观，再保持当前变换挂入对应骨骼。
-            root.add(group);const bone=socket(row.anchor);
+            root.add(group);const bone=socket(anchor);
             if(bone){root.updateMatrixWorld(true);bone.attach(group);}
         }
         pieces.push({visual:row.visual,role:row.role,group});
@@ -45,5 +46,10 @@ export function attachTool(actor){
         for(const {visual,role,group} of pieces)group.visible=active.has(visual)&&!(role==='shield'&&bow);
     }
     update(['tool']);
-    return {tool,update};
+    function socketFor(visual,kind){
+        if(kind===0)return pieces.some(p=>p.visual===visual&&p.group.parent===tool)?tool:null;
+        const piece=pieces.find(p=>p.visual===visual&&p.role===(kind===2?'bow':'shield'));
+        return piece?.group.parent?.isBone?piece.group:null;
+    }
+    return {tool,update,socketFor};
 }

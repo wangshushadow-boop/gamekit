@@ -1,5 +1,6 @@
 import {createView} from './view.js';
 import {loadArt} from './art.js';
+import {createCombatPoseSampler} from './combat-pose.js';
 import './nautilus-client.js';
 import {choosePlanet} from './planet-menu.js';
 import {bindStarMap} from './star-map.js';
@@ -54,6 +55,8 @@ async function start(){
     let art=null;
     try{art=await loadArt();hud.dataset.artCount=String(art.count);hud.dataset.artTotal=String(art.total);}
     catch(error){console.warn('美术未加载，使用占位模型',error);hud.dataset.artCount='0';}
+    // 有真实骨架时统一使用 C++ 几何；不允许实际采样失败后静默退回数值命中。
+    game.setPoseSampler(createCombatPoseSampler(art));
     const config=await loadCameraConfig();
     const draw=createView(canvas,state,game.terrain(),art,game.planets(),config,game.scenery());
     function store(){

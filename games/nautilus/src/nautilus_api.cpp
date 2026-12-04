@@ -11,6 +11,8 @@ struct nautilus_context {
     gamekit_surface_motion surface_motion=nullptr;
     gamekit_vertical_motion vertical_motion=nullptr;
     void* motion_user=nullptr;
+    nautilus_pose_sampler pose_sampler=nullptr;
+    void* pose_user=nullptr;
     nautilus_weapon_sweep sweep=nullptr;
     void* sweep_user=nullptr;
     nautilus_shield_query shield=nullptr;
@@ -37,8 +39,14 @@ template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return 
 static_assert(sizeof(nautilus_scenery)==40 && offsetof(nautilus_scenery,radius_m)==24);
 static_assert(sizeof(nautilus_gear_info)==340 && offsetof(nautilus_gear_info,definition_id)==20 && offsetof(nautilus_gear_info,blade)==276);
 static_assert(sizeof(nautilus_instance_quickbar)==56 && offsetof(nautilus_instance_quickbar,phase)==48);
-static_assert(sizeof(nautilus_actor_combat_frame)==208 && offsetof(nautilus_actor_combat_frame,stance)==112 && offsetof(nautilus_actor_combat_frame,animation)==160);
+static_assert(sizeof(nautilus_actor_combat_frame)==256 && offsetof(nautilus_actor_combat_frame,stance)==112 && offsetof(nautilus_actor_combat_frame,animation)==160 && offsetof(nautilus_actor_combat_frame,pose_phase)==216);
+static_assert(sizeof(nautilus_pose_sample_request)==136 && offsetof(nautilus_pose_sample_request,animation)==88 && sizeof(nautilus_socket_frame)==96);
 extern "C" {
+nautilus_error nautilus_get_hurt_bodies(const nautilus_context* c,nautilus_hurt_body* out,uint32_t capacity){
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
+    if(capacity<c->active()->actor_count())return NAUTILUS_BUFFER_TOO_SMALL;
+    c->active()->read_hurt_bodies({out,c->active()->actor_count()});return NAUTILUS_OK;
+}
 nautilus_error nautilus_get_combat_actors(const nautilus_context* c,nautilus_actor_combat_frame* out,uint32_t capacity,uint32_t* written){
     if(!c||!written||(!out&&capacity))return NAUTILUS_INVALID_ARGUMENT;
     *written=c->active()->combat_actor_count();
@@ -92,6 +100,13 @@ nautilus_error nautilus_set_motion_provider(nautilus_context* c,gamekit_surface_
     if(!c||(bool(surface)!=bool(vertical)))return NAUTILUS_INVALID_ARGUMENT;
     c->surface_motion=surface;c->vertical_motion=vertical;c->motion_user=user;
     return NAUTILUS_OK;
+}
+nautilus_error nautilus_set_pose_sampler(nautilus_context* c,nautilus_pose_sampler provider,void* user){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    c->active()->set_pose_sampler(provider,user);
+    const auto result=guard([&]{c->active()->validate_pose_sampler();return NAUTILUS_OK;});
+    if(result!=NAUTILUS_OK){c->active()->set_pose_sampler(c->pose_sampler,c->pose_user);return result;}
+    c->pose_sampler=provider;c->pose_user=user;return NAUTILUS_OK;
 }
 nautilus_error nautilus_set_weapon_sweep(nautilus_context* c,nautilus_weapon_sweep provider,void* user){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
@@ -167,7 +182,7 @@ nautilus_error nautilus_get_performance(const nautilus_context* c,nautilus_perfo
 }
 nautilus_error nautilus_update(nautilus_context* c,double elapsed_ms,uint32_t* steps){
     if(!c||!steps||!std::isfinite(elapsed_ms)||elapsed_ms<0)return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{c->active()->set_spatial_query(c->spatial);c->active()->set_motion_provider(c->surface_motion,c->vertical_motion,c->motion_user);c->active()->set_weapon_sweep(c->sweep,c->sweep_user);c->active()->set_shield_query(c->shield,c->shield_user);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
+    return guard([&]{c->active()->set_spatial_query(c->spatial);c->active()->set_motion_provider(c->surface_motion,c->vertical_motion,c->motion_user);c->active()->set_pose_sampler(c->pose_sampler,c->pose_user);c->active()->set_weapon_sweep(c->sweep,c->sweep_user);c->active()->set_shield_query(c->shield,c->shield_user);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
 }
 nautilus_error nautilus_apply_tuning(nautilus_context* c,uint32_t attacks,const char* yaml,uint32_t validate_only){
     if(!c||!yaml||attacks>1)return NAUTILUS_INVALID_ARGUMENT;

@@ -89,7 +89,19 @@ export async function loadArt(url){
             socket.add(item);return item;
         }
         pinRoot();
+        function sample(name,phase){
+            const key=String(name).toLowerCase();
+            const wanted=clips.find(c=>c.name.toLowerCase()===key)||clips.find(c=>c.name.toLowerCase()===key.replace(/_loop$/,''));
+            if(!wanted||!Number.isFinite(phase))return false;
+            mixer.stopAllAction();
+            const action=mixer.clipAction(wanted);
+            action.reset().setLoop(T.LoopOnce,1);action.clampWhenFinished=true;
+            action.play();action.paused=true;action.time=Math.max(0,Math.min(1,phase))*wanted.duration;
+            mixer.update(0);pinRoot();object.updateMatrixWorld(true);current=action;
+            return true;
+        }
         function play(names,dt,phase=null,backwards=false){
+            if(phase!==null)return names.some(name=>sample(name,phase));
             const wanted=names.map(n=>clips.find(c=>c.name.toLowerCase()===n)||clips.find(c=>c.name.toLowerCase().includes(n))).find(Boolean)||clips[0];
             if(wanted){
                 const next=mixer.clipAction(wanted);
@@ -100,7 +112,8 @@ export async function loadArt(url){
                     if(phase===null)next.fadeIn(.12);
                     next.play();current=next;
                 }
-                next.timeScale=backwards?-1:1;
+                next.paused=false;next.enabled=true;next.timeScale=backwards?-1:1;
+                next.setLoop(T.LoopRepeat,Infinity);next.clampWhenFinished=false;
                 if(phase!==null){
                     // 根骨骼水平位移由 pinRoot 消除，姿态按 C++ 阶段采样。
                     next.paused=true;next.time=Math.max(0,Math.min(1,phase))*wanted.duration;
@@ -109,7 +122,7 @@ export async function loadArt(url){
             mixer.update(Math.max(0,Math.min(dt,.1)));
             pinRoot();
         }
-        return {object,play,equipMainHand};
+        return {object,play,sample,equipMainHand};
     }
     return {model,actor,count:templates.size,total:catalog.models.length,failed};
 }

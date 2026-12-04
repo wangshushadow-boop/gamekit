@@ -33,7 +33,7 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     }
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
     player.stance_=NAUTILUS_WALK;
-    if(!player.height_&&(input.flags_&NAUTILUS_INPUT_SECONDARY)&&!actions.attack_remaining(player)&&policies.guard.permits(actions.actor_tags(player))){player.stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
+    if(!projectile&&!player.height_&&(input.flags_&NAUTILUS_INPUT_SECONDARY)&&!actions.attack_remaining(player)&&policies.guard.permits(actions.actor_tags(player))){player.stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
     else if(!player.height_&&(input.flags_&NAUTILUS_INPUT_CROUCH)){player.stance_=NAUTILUS_CROUCH;speed=c.crouch_speed;}
     else if((input.flags_&NAUTILUS_INPUT_SPRINT)&&input.walk_>0&&policies.sprint.permits(actions.actor_tags(player))&&
         actions.spend_stamina(player,c.sprint_stamina_per_s*dt)){player.stance_=NAUTILUS_SPRINT;speed=c.sprint_speed;}

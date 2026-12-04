@@ -1,6 +1,7 @@
 #include "nautilus/systems/combat_executor.hpp"
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 namespace nautilus {
 namespace {
@@ -35,8 +36,12 @@ CombatExecutor::ArrowContact CombatExecutor::trace_arrow(ActorId source,Vec3 ori
     for(size_t i=0;i<actors_.size();++i){
         const auto& actor=actors_[i];
         if(actor.mode==NAUTILUS_REST||!action_system_.can_attack(source,actor.id))continue;
-        const bool rabbit=actor.kind==NAUTILUS_RABBIT;
-        cylinder(actor.pose.p,rabbit?.28:.48,rabbit?.65:1.65,i+1,actor.height_);
+        const Segment path{origin,along(origin,direction,nearest.distance)};
+        const auto body=ray_capsule(path,hurt_body(actor));
+        const auto shape=guard_shape(actor,scale(direction,-1));
+        const auto shield=shape?segment_box(path,shape->first,shape->second):std::nullopt;
+        if(shield&&(!body||*shield<=*body+1e-8))nearest={nearest.distance*(*shield),i+1,true,true};
+        else if(body)nearest={nearest.distance*(*body),i+1,true,false};
     }
     for(const auto& s:scenery_){
         const bool tree=s.kind>=NAUTILUS_SCENERY_TREE&&s.kind<=NAUTILUS_SCENERY_DRY_TREE;
@@ -72,12 +77,18 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
     auto& player=actors_[*index];if(!player.combat)return;
     auto& combat=*player.combat;
     Vec3 origin=scale(player.pose.p,config_.radius+planet_.height(player.pose.p)+player.height_+1.15);
+    if(pose_sampler_){
+        const auto* launch=geometry_.projectile_origin(inventory_system_.catalog().at(combat.attack_gear_-1).visual);
+        if(!launch)throw std::runtime_error("missing projectile origin");
+        const auto frame=sample_socket(player,combat.attack_gear_,2,"ranged_bow_draw",charge,player.state.body().timeline.serial());
+        origin=socket_point(frame,*launch);
+    }
     auto direction=player.pose.f;
     const bool explicit_sight=combat.bow_sight_.has_value();
     if(explicit_sight){
         const auto& ray=*combat.bow_sight_;
         const auto offset_to_grip=difference(ray.grip,origin);
-        if(dot(offset_to_grip,offset_to_grip)<4)origin=ray.grip;
+        if(!pose_sampler_&&dot(offset_to_grip,offset_to_grip)<4)origin=ray.grip;
         const auto offset_to_camera=difference(ray.camera,origin);
         const double range=action_system_.attack_range(player)+std::sqrt(dot(offset_to_camera,offset_to_camera));
         const auto target=trace_arrow(source_id,ray.camera,ray.direction,range);
@@ -90,7 +101,7 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
         const auto target=actors_.index_of(combat.projectile_target_);
         if(target){
             const auto& actor=actors_[*target];
-            const double h=actor.kind==NAUTILUS_RABBIT?.32:.82;
+            const double h=geometry_.body(actor.kind).height*.5;
             const auto aim=scale(actor.pose.p,config_.radius+planet_.height(actor.pose.p)+actor.height_+h);
             const auto toward_target=normalized(difference(aim,origin));
             if(dot(toward_target,toward_target)>0)direction=toward_target;
@@ -121,7 +132,7 @@ void CombatExecutor::advance_arrows(double dt){
         arrow.remaining-=step;
         if(contact.hit)arrow.remaining=0;
         if(contact.actor){
-            const bool landed=resolve_hit(*source,contact.actor-1,&flight.p,&arrow);
+            const bool landed=resolve_hit(*source,contact.actor-1,&flight.p,&arrow,contact.shield?&flight.p:nullptr,pose_sampler_!=nullptr);
             auto* state=actors_[*source].combat.get();if(!state)continue;
             for(auto* info:{&state->attack_debug_,&state->last_attack_debug_}){
                 if(info->serial!=arrow.attack_serial)continue;

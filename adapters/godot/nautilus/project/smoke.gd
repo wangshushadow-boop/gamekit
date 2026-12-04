@@ -256,10 +256,13 @@ func run() -> void:
 	if not check(is_equal_approx(float(capsule.r),float(feedback.config.rabbit_hurt_radius_m)),"调试与扫掠共享实际胶囊参数"):return
 	# 真实隐藏骨架采样：无需发生伤害即可验证轨迹缓存及攻击编号隔离。
 	var debug_player:Dictionary=scene.game.snapshot().actors[0]
-	var debug_request:Dictionary={"actor_id":debug_player.id,"p":debug_player.p,"f":debug_player.f,"height_m":0.0,"gear":3,"blade":"sword_blade","animation":"sword_regular_a",
-		"previous_s":.18,"elapsed_s":.20,"windup_s":.18,"duration_s":.56,"debug_serial":1}
-	var debug_result:Variant=sweep.query(debug_request,[],scene.view.sweep_actor,scene.view.terrain,scene.view.art,feedback)
-	if not check(debug_result is Array and not sweep.debug_samples.is_empty(),"真实刀刃扫掠采样"):return
+	sweep.debug_actor_id=int(debug_player.id)
+	var sample:Dictionary={"actor_id":debug_player.id,"serial":1,"origin":scene.view.terrain.surface_position(debug_player.p,0.0),"forward":debug_player.f,"kind":0,"gear":3,"socket":0,"visual":"sword","blade":"sword_blade","animation":"sword_regular_a","phase":.48}
+	var debug_result:PackedVector3Array=scene.view.sample_combat_pose(sample)
+	if not check(debug_result.size()==4 and not sweep.debug_samples.is_empty(),"真实挂点采样"):return
+	sample.actor_id=int(debug_player.id)+10000
+	var npc_pose:PackedVector3Array=scene.view.sample_combat_pose(sample)
+	if not check(npc_pose.size()==4 and npc_pose[0].is_equal_approx(debug_result[0]) and npc_pose[1].is_equal_approx(debug_result[1]),"同模型同姿态与控制者身份无关"):return
 	sweep.begin_debug_attack(2)
 	if not check(sweep.debug_samples.is_empty() and sweep.debug_contacts.is_empty(),"不同攻击轨迹隔离"):return
 	debug_key.pressed=false
@@ -269,11 +272,6 @@ func run() -> void:
 	if not check(not scene.view.combat_debug.panel.visible and sweep.debug_samples.is_empty() and not sweep.debug_enabled,"关闭调试清理缓存"):return
 	var blade:PackedVector3Array=sweep.blade_points(scene.view.sweep_actor,"sword_blade",feedback.config)
 	if not check(blade.size()==2 and blade[0].distance_to(blade[1])>.2,"剑刃真实骨骼挂点"):return
-	if not check(sweep.segment_contact(Vector3(-1,0,0),Vector3(1,0,0),Vector3(0,-1,0),Vector3(0,1,0),.1).size()==2,"扫掠接触"):
-		return
-	if not check(sweep.segment_contact(Vector3(-1,0,0),Vector3(1,0,0),Vector3(0,2,0),Vector3(0,3,0),.1).is_empty(),"扫掠不命中远处目标"):return
-	if not check(sweep.box_contact(Vector3(0,0,-1),Vector3(0,0,1),Vector3(.2,.3,.1))>=0,"盾牌盒碰撞"):return
-	if not check(sweep.box_contact(Vector3(1,0,-1),Vector3(1,0,1),Vector3(.2,.3,.1))<0,"冲撞路径绕过盾牌"):return
 	if not check(scene.bindings.action_for("MouseLeft")=="primary_action","鼠标左键统一攻击"):return
 	if not check(scene.view.resources.size()==scene.game.snapshot().resources.size(),"资源表现"): return
 	var click:=InputEventMouseButton.new()

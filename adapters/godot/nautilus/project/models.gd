@@ -183,6 +183,7 @@ func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
 				socket.add_child(group)
 				if anchor_name=="off_hand":
 					group.scale=Vector3.ONE/model.scale.y
+					if role=="bow":group.set_meta("bow_bone",index)
 					if role=="shield":
 						group.set_meta("shield_bone",index)
 						holder.set_meta("shield_bone",index)
@@ -228,6 +229,7 @@ static func set_equipment(holder:Node3D,visuals:Array)->void:
 		group.visible=part[0] in visuals and not (part[2]=="shield" and bow_visible)
 		if group.visible and part[2]=="bow" and group.has_meta("bow_string"):
 			holder.set_meta("bow_mount",group)
+			if group.has_meta("bow_bone"):holder.set_meta("bow_bone",group.get_meta("bow_bone"))
 			holder.set_meta("bow_string",group.get_meta("bow_string"))
 		if group.visible and part[2]=="shield" and group.has_meta("shield_bone"):
 			holder.set_meta("shield_mount",group)
@@ -253,6 +255,7 @@ func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0, backward
 				selected=clip
 				break
 		if selected!=&"":break
+		if phase>=0:continue # 精确战斗采样不能误选名称相似的动作
 		for clip in animator.get_animation_list():
 			if str(clip).to_lower().contains(desired):
 				selected=clip
@@ -267,6 +270,10 @@ func animate(model: Node3D, names: Array, loop: bool, phase:float=-1.0, backward
 	if phase>=0:
 		# 每次采样确保动画处于活动状态，立即应用骨骼，再暂停等待下一固定步。
 		# 隐藏碰撞骨架与可见骨架走同一采样路径，不接受上一个动作的残留姿势。
+		animator.stop()
+		if model.has_meta("weapon_skeleton"):
+			var skeleton:Skeleton3D=model.get_meta("weapon_skeleton")
+			for bone in skeleton.get_bone_count():skeleton.reset_bone_pose(bone)
 		animator.play(selected,0.0,1.0,backwards)
 		animator.seek(clampf(phase,0.0,1.0)*animation.length,true)
 		animator.advance(0.0)

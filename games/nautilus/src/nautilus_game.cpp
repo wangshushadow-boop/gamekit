@@ -29,6 +29,7 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     inventory_system_.load_templates(root);
     ability_system_.load(root);
     weapon_system_.load(root,ability_system_,inventory_system_.catalog());
+    combat_executor_.load_geometry(root);
     const auto starter=inventory_system_.gear_index(config_.starter_main_hand);
     require(starter>=0&&inventory_system_.gear_slot(starter)==gamekit::equipment::Slot::main_hand,"starter main hand catalog");
     std::array<bool,NAUTILUS_SLOT_COUNT> starter_slots{};
@@ -156,7 +157,7 @@ NpcEffects Game::npc_effects() noexcept{
         [](void* u,ActorRuntime& actor,double dt){return static_cast<Game*>(u)->combat_executor_.update_npc_weapon(actor,dt);},
         [](void* u,ActorId source,ActorId target){return static_cast<Game*>(u)->action_system_.can_attack(source,target);},
         [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->combat_executor_.npc_weapon_range(a);},
-        [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);return g.weapon_system_.profile(g.action_system_.worn(a,1)).guard;},
+        [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);return !g.action_system_.has_projectile(g.action_system_.worn(a,0))&&g.weapon_system_.profile(g.action_system_.worn(a,1)).guard;},
         [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);const auto gear=g.action_system_.worn(a,0);return g.action_system_.has_projectile(gear)?g.action_system_.projectile_draw(gear):((a.id%3==0)?g.config_.attack_hold_threshold_s+.1:.1);},
         [](void* u,const ActorRuntime& a,uint64_t item)noexcept->double{try{const auto& g=*static_cast<Game*>(u);const auto gear=g.inventory_system_.item_gear_for(a.id,item);return gear?g.weapon_system_.range(gear,g.config_,g.combat_system_.normal_rule().range_m):0.;}catch(...){return 0.;}}};
 }

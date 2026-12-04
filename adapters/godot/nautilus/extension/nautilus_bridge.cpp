@@ -34,12 +34,13 @@ class NautilusBridge : public RefCounted {
     mutable std::vector<nautilus_building> building_rows;
     mutable std::vector<nautilus_arrow> arrow_rows;
     mutable std::vector<nautilus_actor_combat_frame> combat_rows;
+    mutable std::vector<nautilus_hurt_body> hurt_rows;
     // 紧凑帧只给表现层；果丛/资源 ready 在这里编码为 0/1（成熟/冷却）。
     mutable std::vector<nautilus_bush> last_bushes;
     mutable std::vector<nautilus_resource> last_resources;
     mutable std::vector<nautilus_building> last_buildings;
     mutable Array visual_bushes,visual_resources,visual_buildings;
-    Callable sweep_callback,shield_callback;
+    Callable sweep_callback,shield_callback,pose_callback;
     mutable Dictionary gear_cache,gear_by_definition;
     mutable bool gear_loaded=false;
     void load_gears()const{
@@ -55,6 +56,20 @@ class NautilusBridge : public RefCounted {
         gear_loaded=true;
     }
     Dictionary gear(uint32_t id)const{load_gears();return gear_cache.get(id,Dictionary{});}
+    static int32_t sample_pose(void* user,const nautilus_pose_sample_request* q,nautilus_socket_frame* out){
+        auto& self=*static_cast<NautilusBridge*>(user);
+        if(!self.pose_callback.is_valid()||!self.gear_loaded)return -1;
+        const Dictionary info=self.gear_cache.get(q->gear,Dictionary{});
+        Dictionary row;row["actor_id"]=int64_t(q->actor_id);row["serial"]=int64_t(q->serial);
+        row["origin"]=vec(q->origin);row["forward"]=vec(q->forward);row["phase"]=q->phase;
+        row["kind"]=q->kind;row["gear"]=q->gear;row["socket"]=q->socket;
+        row["animation"]=String::utf8(q->animation);row["visual"]=info.get("visual",String());row["blade"]=info.get("blade",String());
+        const Variant result=self.pose_callback.call(row);
+        if(result.get_type()!=Variant::PACKED_VECTOR3_ARRAY)return -1;
+        const PackedVector3Array values=result;if(values.size()!=4)return -1;
+        const auto convert=[](Vector3 v){return nautilus_vec3{v.x,v.y,v.z};};
+        *out={convert(values[0]),convert(values[1]),convert(values[2]),convert(values[3])};return 0;
+    }
     static int32_t shield(void* user,const nautilus_shield_request* q,nautilus_vec3* point){
         auto& self=*static_cast<NautilusBridge*>(user);
         if(!self.shield_callback.is_valid())return -1;
@@ -122,6 +137,7 @@ protected:
         ClassDB::bind_method(D_METHOD("frame_snapshot"), &NautilusBridge::frame_snapshot);
         ClassDB::bind_method(D_METHOD("inventory_revision"), &NautilusBridge::inventory_revision);
         ClassDB::bind_method(D_METHOD("read_impacts"), &NautilusBridge::read_impacts);
+        ClassDB::bind_method(D_METHOD("set_pose_sampler","callback"),&NautilusBridge::set_pose_sampler);
         ClassDB::bind_method(D_METHOD("set_weapon_sweep","callback"), &NautilusBridge::set_weapon_sweep);
         ClassDB::bind_method(D_METHOD("set_shield_query","callback"), &NautilusBridge::set_shield_query);
         ClassDB::bind_method(D_METHOD("terrain"), &NautilusBridge::terrain);
@@ -186,6 +202,10 @@ public:
         return result==NAUTILUS_OK?int(steps):-result;
     }
     int pause_input() { return nautilus_pause(ctx); }
+    int set_pose_sampler(const Callable& callback){
+        load_gears();pose_callback=callback;
+        return nautilus_set_pose_sampler(ctx,callback.is_valid()?sample_pose:nullptr,this);
+    }
     int set_shield_query(const Callable& callback){
         if(!callback.is_valid())return NAUTILUS_INVALID_ARGUMENT;
         shield_callback=callback;
@@ -293,6 +313,8 @@ public:
             attack["windup_s"]=x.windup_s;attack["active_s"]=x.active_s;attack["attack_charge_phase"]=x.charge;
             attack["attack_prepare_fraction"]=x.prepare;attack["jump_charge_phase"]=x.jump;attack["evade_direction"]=vec(x.evade_direction);
             attack["animation"]=String::utf8(x.animation);attack["projectile"]=gear(x.gear).get("projectile",false);
+            attack["blade"]=gear(x.gear).get("blade",String());attack["serial"]=int64_t(x.serial);
+            attack["pose_phase"]=x.pose_phase;actor["guard_phase"]=x.guard_phase;actor["world_origin"]=vec(x.world_origin);
             quick["phase"]=x.switch_phase;quick["held_info"]=gear(x.gears[0]);
             for(auto id:x.gears)if(id)equipped_visuals.append(gear(id).get("visual",String()));
             actor["attack"]=attack;actor["quickbar"]=quick;actor["equipment_visuals"]=equipped_visuals;combat_actors[int64_t(x.id)]=actor;
@@ -374,6 +396,15 @@ public:
             }
             bushes=visual_bushes;resources=visual_resources;buildings=visual_buildings;
         }else{bushes=make_bushes();resources=make_resources();buildings=make_buildings();}
+        if(!compact){
+            hurt_rows.resize(s.actor_count);
+            if(nautilus_get_hurt_bodies(ctx,hurt_rows.data(),s.actor_count)!=NAUTILUS_OK)return {};
+            Dictionary shapes;for(const auto& row:hurt_rows){
+                Dictionary shape;shape["a"]=vec(row.a);shape["b"]=vec(row.b);shape["r"]=row.radius;
+                shapes[int64_t(row.id)]=shape;
+            }
+            d["hurt_bodies"]=shapes;
+        }
         d["actors"]=actors; d["bushes"]=bushes; d["resources"]=resources; d["buildings"]=buildings;
         return d;
     }

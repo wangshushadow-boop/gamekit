@@ -38,12 +38,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libyaml-cpp-dev libgl1 libx11-6 libxcursor1 libxinerama1 libxi6 libxrandr2 libasound2t64
           git clone --depth 1 --branch 10.0.0-stable https://github.com/godotengine/godot-cpp.git "$RUNNER_TEMP/godot-cpp"
-          curl -fL https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+      - name: Compile native Godot bridge independently
+        run: |
+          cmake -S . -B build/godot -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GODOT=ON -DGAMEKIT_GODOT_CPP_DIR="$RUNNER_TEMP/godot-cpp"
+          cmake --build build/godot --target nautilus_godot -j2
+      - name: CI provision Godot runtime and art
+        run: |
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
           npm install --prefix build/deps/godot-art --no-save --no-package-lock @gltf-transform/core@4.2.1 @gltf-transform/extensions@4.2.1 meshoptimizer@0.23.0 draco3dgltf@1.5.7
           python3 scripts/prepare_assets.py --scene-assets --print-commands > "$RUNNER_TEMP/godot-models.sh"
           bash -e "$RUNNER_TEMP/godot-models.sh"
-      - name: Build native Godot adapter
+      - name: Stage Godot project and run native tests
         run: |
           cmake -S . -B build/godot -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GODOT=ON -DGAMEKIT_GODOT_CPP_DIR="$RUNNER_TEMP/godot-cpp"
           cmake --build build/godot -j2

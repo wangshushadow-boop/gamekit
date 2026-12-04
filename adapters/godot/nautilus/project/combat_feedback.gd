@@ -22,6 +22,27 @@ func _ready()->void:
 		push_error("战斗表现配置缺失或格式非法")
 		return
 	config=data
+	lines.clear()
+	var geometry_path:String="res://data/templates/combat/geometry.yaml" if OS.has_feature("editor") else OS.get_executable_path().get_base_dir().path_join("data/templates/combat/geometry.yaml")
+	for line in FileAccess.get_file_as_string(geometry_path).split("\n"):
+		if not line.strip_edges().begins_with("#"):lines.append(line)
+	var geometry:Variant=JSON.parse_string("\n".join(lines))
+	if not geometry is Dictionary:
+		push_error("公共战斗几何配置缺失");config.clear();return
+	config["bodies"]=geometry.bodies
+	config["clip_contact_phases"]=geometry.clip_contact_phases
+	config["sweep_substeps"]=geometry.sweep_substeps
+	for key in geometry.blades:config[key]=[geometry.blades[key].a,geometry.blades[key].b]
+	config["blade_radius_m"]=geometry.blades.sword_blade.radius
+	config["shield_guard_phase"]=geometry.shields.shield.phase
+	config["shield_half_extents_m"]=geometry.shields.shield.half
+	config["charge_proxy_radius_m"]=geometry.charge.radius
+	config["charge_contact_height_m"]=geometry.charge.height
+	config["guard_body_height_m"]=geometry.charge.guard_height
+	config["rabbit_hurt_radius_m"]=geometry.bodies.rabbit.radius
+	config["rabbit_hurt_height_m"]=geometry.bodies.rabbit.height
+	config["beast_hurt_radius_m"]=geometry.bodies.beast.radius
+	config["beast_hurt_height_m"]=geometry.bodies.beast.height
 	if not config.has("clip_contact_phases") or not config.clip_contact_phases is Dictionary:
 		push_error("缺少动作接触点配置");config.clear();return
 	for key in config.clip_contact_phases:

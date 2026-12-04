@@ -26,7 +26,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         assert.equal(await page.locator('#portrait').getAttribute('data-rendered'),'true');
         assert.equal(await page.locator('#inventory-panel').isVisible(),false);
         assert.equal(await page.locator('[data-stat="health"]').textContent(),'30/30');
-        assert.equal(await page.locator('[data-stat="attack"]').textContent(),'5');
+        assert.equal(await page.locator('[data-stat="attack"]').textContent(),'8');
         // 设置 UI 修改真实快捷键，旧键失效、新键生效，恢复后继续原有回归。
         await page.locator('#input-settings-button').click();
         await page.locator('#input-settings [data-action="inventory"][data-slot="0"]').click();
@@ -177,7 +177,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.mouse.move(rect.x+rect.width*.4,rect.y+rect.height*.5);
         assert.equal(Number(await figure.getAttribute('data-preview-yaw')),viewAfter.yaw);
         assert.equal(await page.evaluate(()=>document.pointerLockElement),null);
-        assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_tool');
+        assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_sword');
         assert.equal(await page.locator('.equipment-slot.equipped').count(),7);
         // 所有真实物品必须有可见 SVG，空背包格子不绘制图标。
         const visibleIcons=await page.locator('.equipment-slot.equipped, #item-grid [data-definition-id]').evaluateAll(nodes=>nodes.map(node=>{
@@ -195,7 +195,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await helmet.click();
         assert.equal(await page.locator('[data-position="head"] svg').getAttribute('data-icon'),'slot_head');
         await helmet.dragTo(page.locator('[data-position="main_hand"]'));
-        assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_tool');
+        assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_sword');
         await helmet.dragTo(page.locator('[data-position="head"]'));
         await page.waitForFunction(()=>document.querySelector('[data-position="head"]').dataset.definitionId==='nautilus_helmet');
         assert.equal(await page.locator('[data-position="head"] svg').getAttribute('data-icon'),'gear_helmet');
@@ -211,7 +211,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>document.querySelector('[data-bag="2"]').textContent==='材料');
         await wood.dragTo(page.locator('#bag-tabs [data-bag="0"]'));
         await page.locator('#bag-tabs [data-bag="0"]').click();
-        assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_tool"]').count(),0);
+        assert.equal(await page.locator('#item-grid [data-definition-id="nautilus_tool"]').count(),1);
         await page.keyboard.press('b');
         assert.equal(await page.locator('#inventory-panel').isVisible(),false);
         assert.equal(await page.evaluate(()=>document.pointerLockElement),null);
@@ -276,7 +276,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>document.querySelector('[data-stat="attack"]').textContent==='5');
         await page.locator('#item-grid [data-definition-id="nautilus_steel_tool"]').dragTo(page.locator('[data-position="main_hand"]'));
         await page.waitForFunction(()=>document.querySelector('[data-stat="attack"]').textContent==='9');
-        await page.waitForFunction(()=>localStorage.getItem('nautilus.world')?.includes('gear_equipped: 2018'));
+        await page.waitForFunction(()=>/equipped:[\s\S]*?definition_id: nautilus_steel_tool\s+slot: 0/.test((localStorage.getItem('nautilus.world')||'').split('bag_names:')[0]));
         await page.keyboard.press('b');
         // 读取真实存档，向出生点后方空地转身，避免时间敏感的自动转向测试。
         // 用真实 C++ 输入转身，测试存档往返，不直接伪造业务数据。

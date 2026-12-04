@@ -76,6 +76,28 @@
             if(this.verticalFunction)wasm.removeFunction(this.verticalFunction);
             this.surfaceFunction=surface;this.verticalFunction=vertical;
         }
+        setPoseSampler(sampler){
+            // 目录必须预加载；同步采样回调期间禁止再次进入游戏 API。
+            const catalog=this.gearCatalog(),wasm=this.wasm,decoder=new TextDecoder();
+            const next=sampler?wasm.addFunction((user,request,result)=>{
+                try{
+                    const v=this.view(request,136),bytes=wasm.HEAPU8.subarray(request+88,request+136),end=bytes.indexOf(0);
+                    const q={actor_id:v.getBigUint64(0,true),serial:v.getBigUint64(8,true),origin:vector(v,16),forward:vector(v,40),
+                        phase:v.getFloat64(64,true),kind:v.getUint32(72,true),gear:v.getUint32(76,true),socket:v.getUint32(80,true),
+                        animation:decoder.decode(end<0?bytes:bytes.subarray(0,end))};
+                    q.visual=catalog.byIndex[q.gear]?.visual;
+                    const frame=sampler(q);
+                    if(!frame||frame.length!==4||frame.some(p=>p.length!==3||!p.every(Number.isFinite)))return -1;
+                    const out=this.view(result,96);
+                    frame.forEach((p,i)=>p.forEach((x,j)=>out.setFloat64(i*24+j*8,x,true)));
+                    return 0;
+                }catch(error){console.error('combat pose sampling failed',error);return -1;}
+            },'iiii'):0;
+            try{check(wasm._nautilus_set_pose_sampler(this.context,next,0));}
+            catch(error){if(next)wasm.removeFunction(next);throw error;}
+            if(this.poseFunction)wasm.removeFunction(this.poseFunction);
+            this.poseFunction=next;
+        }
         equipItem(id,targetSlot=-1){check(this.wasm._nautilus_equip_item(this.context,BigInt(id),targetSlot));}
         unequipSlot(slot,bag=-1,cell=0xffffffff){check(this.wasm._nautilus_unequip_slot(this.context,slot,bag,cell));}
         moveItem(id,bag,cell=0xffffffff){check(this.wasm._nautilus_move_item(this.context,BigInt(id),bag,cell));}
@@ -118,11 +140,11 @@
             return this.buffer(4,countPtr=>{
                 check(this.wasm._nautilus_get_combat_actors(this.context,0,0,countPtr));
                 const count=this.view(countPtr,4).getUint32(0,true);
-                return this.buffer(count*208,p=>{
+                return this.buffer(count*256,p=>{
                     check(this.wasm._nautilus_get_combat_actors(this.context,p,count,countPtr));
-                    const v=this.view(p,count*208),rows=new Map();
+                    const v=this.view(p,count*256),rows=new Map();
                     for(let i=0;i<count;i++){
-                        const o=i*208,raw=this.wasm.HEAPU8.subarray(p+o+160,p+o+208),end=raw.indexOf(0);
+                        const o=i*256,raw=this.wasm.HEAPU8.subarray(p+o+160,p+o+208),end=raw.indexOf(0);
                         const equipped=Array.from({length:7},(_,slot)=>catalog.byIndex[v.getUint32(o+128+slot*4,true)]||null);
                         const gear=catalog.byIndex[v.getUint32(o+124,true)];
                         rows.set(v.getBigUint64(o,true),{height:v.getFloat64(o+8,true),dodge_phase:v.getFloat64(o+16,true),
@@ -130,7 +152,7 @@
                             windup:v.getFloat64(o+48,true),active:v.getFloat64(o+56,true),charge:v.getFloat64(o+64,true),prepare:v.getFloat64(o+72,true),
                             evade:vector(v,o+88),stance:v.getUint32(o+112,true),stage:v.getUint32(o+116,true),flags:v.getUint32(o+120,true),
                             projectile:!!gear?.projectile,equipment_visuals:equipped.filter(Boolean).map(x=>x.visual),held_info:equipped[0],
-                            moving:!!v.getUint32(o+156,true),animation:decoder.decode(end<0?raw:raw.subarray(0,end))});
+                            moving:!!v.getUint32(o+156,true),animation:decoder.decode(end<0?raw:raw.subarray(0,end)),serial:v.getBigUint64(o+208,true),pose_phase:v.getFloat64(o+216,true),guard_phase:v.getFloat64(o+224,true),world_origin:vector(v,o+232)});
                     }
                     return rows;
                 });
@@ -310,7 +332,7 @@
         dispose(){
             if(this.context)this.wasm._nautilus_destroy(this.context);
             this.context=0;
-            for(const key of ['spatialFunction','surfaceFunction','verticalFunction']){
+            for(const key of ['spatialFunction','surfaceFunction','verticalFunction','poseFunction']){
                 if(this[key])this.wasm.removeFunction(this[key]);
                 this[key]=0;
             }

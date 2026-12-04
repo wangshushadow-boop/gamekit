@@ -25,6 +25,9 @@ void Game::read_actors(std::span<nautilus_actor> out) const {
         out[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack,a.kind,a.mode,0};
     }
 }
+void Game::read_hurt_bodies(std::span<nautilus_hurt_body> out)const noexcept{
+    for(size_t i=0;i<actors_.size();++i){const auto& actor=actors_[i];const auto cap=combat_executor_.body_shape(actor);out[i]={actor.id,cap.axis.a,cap.axis.b,cap.radius};}
+}
 uint32_t Game::combat_actor_count()const noexcept{
     return static_cast<uint32_t>(std::count_if(actors_.begin(),actors_.end(),[](const auto& a){return a.control&&a.combat;}));
 }
@@ -40,6 +43,18 @@ void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const n
         row.evade_direction=state.evade_direction;row.gear=state.gear;row.moving=a.control->walk_!=0||state.stage==NAUTILUS_ATTACK_APPROACH;
         for(uint32_t i=0;i<NAUTILUS_SLOT_COUNT;++i)row.gears[i]=action_system_.worn(a,i);
         std::copy(std::begin(state.animation),std::end(state.animation),row.animation);
+        row.serial=state.serial;row.world_origin=add(combat_executor_.ground_position(a),scale(a.pose.p,a.height_));
+        const auto& geometry=combat_executor_.geometry();
+        const bool projectile=action_system_.has_projectile(state.gear);
+        row.pose_phase=-1;row.guard_phase=.35;
+        if(state.stage==NAUTILUS_ATTACK_PREPARE||state.stage==NAUTILUS_ATTACK_CHARGE)
+            row.pose_phase=projectile?state.attack_charge_phase:geometry.contact_phase(state.animation)*state.attack_prepare_fraction;
+        else if(state.stage>=NAUTILUS_ATTACK_WINDUP&&state.stage<=NAUTILUS_ATTACK_RECOVERY)
+            row.pose_phase=projectile?std::clamp((state.elapsed_s-state.windup_s)/std::max(.001,state.duration_s-state.windup_s),0.,1.):geometry.phase(state.animation,state.elapsed_s,state.windup_s,state.duration_s);
+        if(row.gears[1]){
+            const auto* profile=geometry.shield(inventory_system_.catalog().at(row.gears[1]-1).visual);
+            if(profile)row.guard_phase=profile->phase;
+        }
     }
 }
 nautilus_snapshot Game::snapshot_header() const {

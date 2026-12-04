@@ -124,12 +124,15 @@ func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,_im
 	# 至少两顶点，确保没有怪物或采样时仍有合法绘制面。
 	line(start,start+Vector3(player.f)*.6,TARGET_COLOR)
 	for i in range(1,state.actors.size()):
-		var row:Dictionary=state.actors[i]
+		var row:Dictionary=state.actors[i].duplicate()
+		row["height_m"]=state.combat_actors.get(int(row.id),{}).get("height",0.0)
 		if float(row.hp)<=0:continue
 		var normal:Vector3=Vector3(row.p).normalized()
 		if up.angle_to(normal)*float(state.radius)>range_m:continue
 		var selected:bool=int(row.id)==target_id
-		var shape:Dictionary=sweep.hurt_capsule(row,terrain,config)
+		var shape:Dictionary=state.get("hurt_bodies",{}).get(int(row.id),{}).duplicate()
+		if shape.is_empty():continue
+		shape["up"]=normal
 		capsule(shape,TARGET_COLOR if selected else CAPSULE_COLOR)
 		if selected:line(start,shape.b,TARGET_COLOR)
 	for sample in sweep.debug_samples:

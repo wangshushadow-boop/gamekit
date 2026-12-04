@@ -178,3 +178,6 @@ NPC 表现动画按相机距离和视锥分级，完整/30Hz/10Hz/离屏暂停�
 ### P7 性能诊断与渲染开关
 
 F7 新增快照、HUD、角色节点/场景更新、视口 CPU/GPU 渲染时间、draw calls、静态批次/实例与空闲池计数；渲染统计不含其他视口且可能为 N/A。配置 `res://render_performance.yaml`（源码 `project/render_performance.yaml`）重启生效，可关闭 packed_snapshot、incremental_ui、incremental_pose、batch_static，或将 pool_limit 设置为 0 做对照。静态景物合批仅处理支持的网格，动态采集点、武器命中骨架不受影响。导入网格没有内建 LOD 时不自动生成简化模型。
+
+### R2.2 战斗几何
+几何参数已迁移到 `data/templates/combat/geometry.yaml`（源码位于 games/nautilus/templates/combat）。combat_feedback.yaml 仅维护表现反馈参数。Godot 隐藏骨架同步按 C++ 采样请求返回挂点变换，C++ 独立结算；可见人形使用相同世界根位置和业务相位。F9 绘制权威胶囊、真实刀刃采样及命中点。重新构建 native adapter 与游戏工程后运行 headless smoke。

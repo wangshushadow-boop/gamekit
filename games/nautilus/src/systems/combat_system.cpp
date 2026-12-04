@@ -31,7 +31,7 @@ uint32_t CombatSystem::read_impacts(std::span<nautilus_impact> out){
     return written;
 }
 // 战斗时序、命中校验、反馈和攻击结束；数值仍由通用 Combat 模块计算。
-bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const Arrow* arrow){
+bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const Arrow* arrow,const Vec3* shield_contact,bool shield_tested){
     // 阵营与实例存活决定命中权限，不再依赖玩家数组下标。
     if(from==to||from>=actors_.size()||to>=actors_.size())return false;
     auto& a=actors_[from];auto& b=actors_[to];
@@ -46,6 +46,7 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     const auto gear=arrow?arrow->gear:attack?attack->attack_gear_:0u;
     const auto* innate=!gear?innate_ability(a.kind):nullptr;
     if(!gear&&!innate)return false;
+    if(shield_tested&&shield_contact&&!guard_available(b,arrow?scale(arrow->flight.direction,-1):sub(a.pose.p,b.pose.p)))return false;
     if(!arrow&&((gear&&a.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION)||(!gear&&a.mode!=NAUTILUS_CHARGE)))return false;
     const auto impact_scale=innate?innate->impact_scale:(arrow?arrow->impact_scale:attack->attack_impact_scale_);
     auto attack_rule=action_system_.has_projectile(gear)?combat_system_.bow_rule():combat_system_.normal_rule();
@@ -59,10 +60,21 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     // 盾牌必须实际装备且体力足够；方向扇形先粗筛，Godot 再检测冲撞路径与盾面。
     const bool perfect_timing=defense&&defense->guard_held_&&!defense->perfect_guard_used_&&defense->guard_age_<=config_.perfect_guard_s+1e-9;
     const double block_cost=perfect_timing?config_.perfect_guard_stamina:config_.guard_stamina;
-    bool blocking=defense&&b.stance_==NAUTILUS_GUARD&&weapon_system_.profile(action_system_.worn(b,1)).guard&&
-        target.stamina>=block_cost&&(dist<.001||angular(b.pose.f,toward(b.pose.p,a.pose.p))*180/std::numbers::pi<=config_.guard_half_angle_deg);
+    const auto incoming=arrow?scale(arrow->flight.direction,-1):sub(a.pose.p,b.pose.p);
+    bool blocking=guard_available(b,incoming);
     Vec3 guard_contact{};bool guard_geometry=false;
-    if(blocking&&shield_query_){
+    if(blocking&&shield_tested){
+        guard_geometry=shield_contact!=nullptr;blocking=guard_geometry;
+        if(shield_contact)guard_contact=*shield_contact;
+    }else if(blocking&&pose_sampler_){
+        // 自身冲撞使用实际运动路径代理；武器/箭矢已经在各自扫掠中检测盾面。
+        const auto shape=guard_shape(b,incoming);
+        const Segment path{add(ground(a),scale(a.pose.p,a.height_+geometry_.charge_height)),
+            add(ground(b),scale(b.pose.p,b.height_+geometry_.guard_height))};
+        const auto t=shape?segment_box(path,shape->first,shape->second,geometry_.charge_radius):std::nullopt;
+        guard_geometry=t.has_value();blocking=guard_geometry;
+        if(t)guard_contact=add(path.a,scale(sub(path.b,path.a),*t));
+    }else if(blocking&&shield_query_){
         const nautilus_shield_request request{a.id,b.id,a.pose.p,b.pose.p,b.pose.f,b.height_,action_system_.worn(b,1),b.kind};
         const auto query=shield_query_(shield_user_,&request,&guard_contact);
         require(query==0||query==1,"shield geometry provider failed");
@@ -84,7 +96,7 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     const auto change=value(characters_.apply_health_delta(b.id,effect.applied_delta));
     const float damage=std::max(0.f,target.health-change.health);
     const auto direction=arrow?toward(b.pose.p,arrow->flight.direction):dist>.001?scale(toward(b.pose.p,a.pose.p),-1):toward(b.pose.p,a.pose.f);
-    const Vec3* impact_point=contact?contact:(result.blocked&&guard_geometry?&guard_contact:nullptr);
+    const Vec3* impact_point=result.blocked&&guard_geometry?&guard_contact:contact;
     uint32_t impact_flags=(result.blocked?NAUTILUS_IMPACT_BLOCKED:0u)|
         (result.critical?NAUTILUS_IMPACT_CRITICAL:0u)|(change.died?NAUTILUS_IMPACT_KILLED:0u)|
         (attack&&!arrow&&attack->attack_heavy_?NAUTILUS_IMPACT_HEAVY:0u)|(attack&&!arrow&&attack->attack_counter_?NAUTILUS_IMPACT_COUNTER:0u)|
@@ -95,7 +107,7 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
             // 完美格挡不扣血，打断冲撞者，且每次举盾仅能触发一次。
             defense->perfect_guard_used_=true;b.status.guard_stun=0;defense->counter_left_=config_.perfect_counter_window_s;
             if(innate)a.set_mode(NAUTILUS_STUNNED,config_.perfect_guard_stun_s);
-            else{action_system_.cancel_attack(a);a.status.hit_stun=config_.perfect_guard_stun_s;}
+            else if(!arrow){action_system_.cancel_attack(a);a.status.hit_stun=config_.perfect_guard_stun_s;}
         }else{action_system_.apply_guard_stun(b,config_.guard_stun_s*impact_scale);defense->counter_left_=config_.counter_window_s;}
     }
     // 所有角色依据身体类型的韧性及动作标签承受硬直/击退；控制者不参与计算。
@@ -201,7 +213,8 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
     }
 }
 void CombatExecutor::sweep_attack(ActorRuntime& owner,double previous_s,double elapsed_s){
-    // 每个有效固定步收集近邻；锁定只控制接敌方向，不禁止刀刃横扫其他敌人。
+    if(pose_sampler_){sampled_sweep(owner,previous_s,elapsed_s);return;}
+    // 原生专项测试可注入旧接触探针；客户端统一使用上面的挂点采样接口。
     const auto& player=owner;auto& combat=*owner.combat;
     const auto source=actors_.index_of(owner.id);if(!source)return;
     sweep_candidates_.clear();
@@ -294,12 +307,13 @@ void CombatExecutor::update_weapon_attack(ActorRuntime& owner,double dt,double s
     }
     if(!approaching&&before>0&&action_system_.attack_remaining(owner)<=combat.attack_recovery_+1e-9){
         // 采集与无引擎近战参考实现单次结算；Godot 近战在有效窗口连续扫掠。
-        if(weapon_sweep_&&!action_system_.has_projectile(combat.attack_gear_)&&!combat.gather_target_){
+        if((pose_sampler_||weapon_sweep_)&&!action_system_.has_projectile(combat.attack_gear_)&&!combat.gather_target_){
             const double duration=combat.attack_windup_+combat.attack_recovery_;
             const double end=combat.attack_windup_+combat.attack_active_;
             const double previous=duration-before,elapsed=duration-action_system_.attack_remaining(owner);
             if(previous<end-1e-9&&elapsed>=combat.attack_windup_-1e-9)
                 sweep_attack(owner,std::clamp(previous,combat.attack_windup_,end),std::clamp(elapsed,combat.attack_windup_,end));
+            if(owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION)return;
             if(elapsed>=end-1e-9&&!combat.attack_landed_&&!combat.attack_resolved_)effects_.say(effects_.user,NAUTILUS_MISS);
             if(elapsed>=end-1e-9)combat.attack_resolved_=true;
         }else if(!combat.attack_resolved_){combat.attack_resolved_=true;strike(owner);}

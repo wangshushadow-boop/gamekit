@@ -17,6 +17,8 @@ set(NAUTILUS_SOURCES
     src/systems/ability_system.cpp
     src/systems/weapon_system.cpp
     src/systems/combat_system.cpp
+    src/systems/combat_geometry.cpp
+    src/systems/combat_sampling.cpp
     src/systems/npc_system.cpp
     src/systems/significance_system.cpp
     src/systems/lod_system.cpp

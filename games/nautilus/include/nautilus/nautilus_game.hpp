@@ -89,6 +89,7 @@ public:
     size_t actor_count() const {return actors_.size();}
     void read_actors(std::span<nautilus_actor> out) const;
     uint32_t combat_actor_count()const noexcept;
+    void read_hurt_bodies(std::span<nautilus_hurt_body> out)const noexcept;
     void read_combat_actors(std::span<nautilus_actor_combat_frame> out)const noexcept;
     const auto& bag_names() const {return inventory_system_.bag_names();}
     nautilus_player_attributes player_attributes() const;
@@ -100,6 +101,8 @@ public:
     uint32_t read_events(std::span<nautilus_event> out);
     uint32_t read_impacts(std::span<nautilus_impact> out);
     nautilus_attack_state attack_state() const noexcept{return action_system_.attack_state();}
+    void set_pose_sampler(nautilus_pose_sampler provider,void* user)noexcept{combat_executor_.set_pose_sampler(provider,user);}
+    void validate_pose_sampler()const{combat_executor_.validate_pose_sampler();}
     void set_weapon_sweep(nautilus_weapon_sweep provider,void* user) noexcept {combat_executor_.set_weapon_sweep(provider,user);}
     void set_shield_query(nautilus_shield_query provider,void* user) noexcept {combat_executor_.set_shield_query(provider,user);}
     nautilus_shop_state shop() const;

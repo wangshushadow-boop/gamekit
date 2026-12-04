@@ -191,6 +191,52 @@ int main(int argc,char** argv){
     for(int i=0;i<60;++i)for(auto* actor:{&player,&raider}){battle.update_weapon_attack(*actor,.02,0);battle.finish_weapon_attack(*actor);}
     CHECK(probe.a_calls>0&&probe.b_calls>0&&probe.a_calls==probe.b_calls);
     CHECK(characters.get_snapshot(player.id).value.health==before_player&&characters.get_snapshot(raider.id).value.health==before_npc);
+    // 真实新协议：只提供骨骼挂点（不返回是否命中），命中由公共 C++ 几何计算。
+    battle.load_geometry(root);
+    struct PoseProbe{ActorId player,npc;unsigned player_calls=0,npc_calls=0,shield_calls=0;bool miss=true;} pose_probe{player.id,raider.id};
+    battle.set_pose_sampler([](void* u,const nautilus_pose_sample_request* q,nautilus_socket_frame* out)->int32_t{
+        auto& p=*static_cast<PoseProbe*>(u);
+        if(q->actor_id==p.player)++p.player_calls;else if(q->actor_id==p.npc)++p.npc_calls;else return -1;
+        const auto up=scale(q->origin,1/std::sqrt(dot(q->origin,q->origin)));
+        const auto f=q->forward;const Vec3 right{f.y*up.z-f.z*up.y,f.z*up.x-f.x*up.z,f.x*up.y-f.y*up.x};
+        if(q->socket==1){
+            ++p.shield_calls;*out={add(add(q->origin,scale(up,.8)),scale(f,.72)),right,up,f};
+        }else{
+            *out={add(q->origin,scale(up,p.miss?4.:.8)),right,f,up};
+        }
+        return q->kind==NAUTILUS_PLAYER&&q->phase>=0&&q->phase<=1?0:-1;
+    },&pose_probe);
+    for(auto* actor:{&player,&raider}){
+        actions.clear_actor_actions(*actor);actor->status.clear();*actor->control={};
+        actor->stance_=NAUTILUS_WALK;
+        const auto stats=characters.get_snapshot(actor->id).value;
+        CHECK(characters.apply_stamina_delta(actor->id,stats.effective_attributes.max_stamina-stats.stamina));
+    }
+    // 其他角色移出测试区域，固定相同输入和站位只改变控制者身份。
+    for(auto* actor:{&target,&archer,&beast}){actor->pose=place(30,30,config.radius);spatial.update_actor(actors,*actor);}
+    CHECK(actions.request_attack({NAUTILUS_PRIMARY_ACTION,raider.id,{},player.id}));
+    CHECK(actions.request_attack({NAUTILUS_PRIMARY_ACTION,player.id,{},raider.id}));
+    for(int i=0;i<60;++i)for(auto* actor:{&player,&raider}){battle.update_weapon_attack(*actor,.02,0);battle.finish_weapon_attack(*actor);}
+    CHECK(pose_probe.player_calls>0&&pose_probe.player_calls==pose_probe.npc_calls);
+    CHECK(characters.get_snapshot(player.id).value.health==before_player&&characters.get_snapshot(raider.id).value.health==before_npc);
+    // 盾牌碰撞可先于身体发生。两种控制者都必须走同一采样接口。
+    pose_probe.miss=false;
+    for(auto* source:{&player,&raider}){
+        auto& defender=source==&player?raider:player;
+        actions.clear_actor_actions(*source);actions.clear_actor_actions(defender);
+        source->status.clear();defender.status.clear();*source->control={};*defender.control={};
+        source->stance_=NAUTILUS_WALK;defender.stance_=NAUTILUS_GUARD;
+        defender.combat->guard_held_=true;defender.combat->perfect_guard_used_=false;defender.combat->guard_age_=0;
+        const auto hp=characters.get_snapshot(defender.id).value.health;
+        const auto stats=characters.get_snapshot(source->id).value;
+        CHECK(characters.apply_stamina_delta(source->id,stats.effective_attributes.max_stamina-stats.stamina));
+        CHECK(actions.request_attack({NAUTILUS_PRIMARY_ACTION,defender.id,{},source->id}));
+        for(int i=0;i<60&&actions.attack_remaining(*source)>0;++i){battle.update_weapon_attack(*source,.02,0);battle.finish_weapon_attack(*source);}
+        CHECK(characters.get_snapshot(defender.id).value.health==hp);
+        CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==source->id&&impacts[0].target_id==defender.id);
+        CHECK((impacts[0].flags&NAUTILUS_IMPACT_PERFECT_GUARD)!=0);
+    }
+    CHECK(pose_probe.shield_calls>0);
     // 销毁装备绑定前必须卸下；释放后玩家库存与属性不受影响。
     const auto old_id=archer.id;
     inventory.release_npc(old_id);CHECK(inventory.worn_for(old_id,0)==0);

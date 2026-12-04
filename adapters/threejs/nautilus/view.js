@@ -255,7 +255,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
                 const sprinting=combat.stance===1,guarding=combat.stance===3,crouching=combat.stance===2,dodging=combat.stance===4||combat.stance===5;
                 const moving=i===0?playerMoving:combat.moving;
                 const bob=!g.animation&&moving&&!combat.height?Math.abs(Math.sin(time*(sprinting?14:8)))*.09:0;
-                g.translateY(combat.height+bob);g.scale.y=!g.animation&&crouching?.62:1;
+                g.position.set(...combat.world_origin);g.translateY(bob);g.scale.y=!g.animation&&crouching?.62:1;
                 let names=['idle_loop'],phase=null;
                 if(dodging){
                     if(combat.stance===4)names=['roll'];
@@ -266,17 +266,17 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
                     }
                     phase=combat.dodge_phase;
                 }else if(combat.stage===5||combat.stage===6){
-                    names=[combat.projectile?'ranged_bow_draw':combat.animation];phase=combat.projectile?combat.charge:combat.prepare;
+                    names=[combat.projectile?'ranged_bow_draw':combat.animation];phase=combat.pose_phase;
                 }else if(combat.stage>=2&&combat.stage<=4){
-                    names=[combat.animation];phase=Math.max(0,Math.min(1,combat.elapsed/Math.max(.001,combat.duration)));
+                    names=[combat.animation];phase=combat.pose_phase;
                 }else if(combat.switch_phase>=0){
                     names=['sword_equip','idle_loop'];phase=combat.switch_phase;
                 }else if(combat.height)names=['jump_loop'];
-                else if(guarding)names=['sword_block'];
+                else if(guarding){names=['sword_block'];phase=combat.guard_phase;}
                 else if(crouching)names=[moving?'crouch_fwd_loop':'crouch_idle_loop'];
                 else if(moving)names=[sprinting?'sprint_loop':'walk_loop'];
                 const backwards=i===0&&playerBackward&&['walk_loop','crouch_fwd_loop'].includes(names[0]);
-                g.animation?.play(names,dt,phase,backwards);
+                if(g.animation&&!g.animation.play(names,dt,phase,backwards)&&phase!==null&&combat.stage>=2&&combat.stage<=6)throw Error('角色战斗动画缺失 '+names[0]);
                 if(g.gear)g.gear.update(combat.equipment_visuals);
                 else if(g.tool)g.tool.visible=!!combat.held_info;
                 if(!g.animation&&g.tool){

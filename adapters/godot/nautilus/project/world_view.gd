@@ -237,6 +237,7 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array) -
 		if row.kind==1: prop.rotate_object_local(Vector3.UP,PI)
 	scenery_nodes=static_batch.build(surface,scenery_nodes,render_config)
 	for row in state.actors: actors.append(spawn(["player","rabbit","beast"][row.kind],row.p))
+	for visual in humanoid_visuals.values():visual.trail.reset()
 	humanoid_visuals.clear()
 	for k in actors.size():
 		if int(state.actors[k].kind)==0:
@@ -428,7 +429,7 @@ func set_combat_debug(enabled:bool)->void:
 	weapon_sweep.set_debug(enabled,int(feedback.config.get("debug_sample_limit",128)))
 
 func make_combat_visuals(actor:Node3D,p:Vector3)->Dictionary:
-	var result:Dictionary={"previous":p,"bow":preload("res://bow_visual.gd").new(),"change":null,"feet":null,"jump":null}
+	var result:Dictionary={"previous":p,"id":0,"bow":preload("res://bow_visual.gd").new(),"change":null,"feet":null,"jump":null,"trail":WeaponSweep.new()}
 	var skeleton:Skeleton3D=actor.get_meta("weapon_skeleton",null) as Skeleton3D
 	var animator:AnimationPlayer=actor.get_meta("clips",null) as AnimationPlayer
 	if skeleton==null:return result
@@ -450,14 +451,27 @@ func make_combat_visuals(actor:Node3D,p:Vector3)->Dictionary:
 			else:jump.free()
 	return result
 
-func query_weapon_sweep(request:Dictionary,candidates:Array)->Variant:
-	if not is_instance_valid(sweep_actor):return null
-	return weapon_sweep.query(request,candidates,sweep_actor,terrain,art,feedback)
-
-func query_shield(attacker:Vector3,p:Vector3,f:Vector3,height:float,visual:String="shield",_defender_id:int=0)->Variant:
-	if not is_instance_valid(sweep_actor):return null
-	art.set_equipment(sweep_actor,[visual])
-	return weapon_sweep.query_shield(attacker,p,f,height,sweep_actor,terrain,art,feedback.config)
+# 所有同型人形共享同步隐藏采样器。每次按权威世界原点、朝向与相位重新取样，
+# 不从可见骨架、相机、帧率、LOD 或上一次攻击者的姿态推断命中。
+func sample_combat_pose(q:Dictionary)->PackedVector3Array:
+	if not is_instance_valid(sweep_actor) or int(q.kind)!=0:return PackedVector3Array()
+	var origin:Vector3=q.origin
+	var up:=origin.normalized()
+	var front:Vector3=Vector3(q.forward).slide(up).normalized()
+	if front.length_squared()<.5:return PackedVector3Array()
+	sweep_actor.global_transform=Transform3D(Basis(front.cross(up).normalized(),up,-front),origin)
+	art.set_equipment(sweep_actor,[str(q.visual)])
+	var found:bool=false
+	for part in sweep_actor.get_meta("gear_parts",[]):
+		if part[0]!=str(q.visual) or not part[1].visible:continue
+		found=(int(q.socket)==0 and part[1].get_parent()==sweep_actor.get_meta("weapon_mount",null)) or (int(q.socket)==1 and part[2]=="shield" and part[1].has_meta("shield_bone")) or (int(q.socket)==2 and part[2]=="bow" and part[1].has_meta("bow_bone"))
+		if found:break
+	if not found:return PackedVector3Array()
+	if not art.animate(sweep_actor,[str(q.animation)],false,float(q.phase)):return PackedVector3Array()
+	var transform:Transform3D=weapon_sweep.socket_transform(sweep_actor,int(q.socket))
+	if absf(transform.basis.determinant())<.000001:return PackedVector3Array()
+	if int(q.socket)==0:weapon_sweep.record_pose(q,transform,feedback.config)
+	return PackedVector3Array([transform.origin,transform.basis.x,transform.basis.y,transform.basis.z])
 
 # 根据闪避请求的切向与角色自身朝向选择动画，不根据碰撞后的实际位移选择。
 static func step_dodge_clip(direction:Vector3,forward:Vector3,up:Vector3)->String:
@@ -471,10 +485,12 @@ static func step_dodge_clip(direction:Vector3,forward:Vector3,up:Vector3)->Strin
 	return "dodge_backward" if longitudinal<0 else "dodge_forward"
 
 func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vector3,state:Dictionary,visual:Dictionary,dt:float,radius:float,aiming:bool,aim_direction:Vector3)->void:
+	if int(visual.id)!=actor_id:
+		visual.id=actor_id;visual.previous=p;visual.trail.reset()
 	var prior:Vector3=visual.previous
 	var moving:bool=prior.distance_squared_to(p)>1e-10
 	var up:Vector3=p.normalized()
-	var render_facing:Vector3=facing
+	var render_facing:Vector3=f if int(state.attack.stage)>0 or int(state.stance)==3 else facing
 	var jump_modifier:JumpPreparation=visual.jump
 	var feet_modifier:BowFootwork=visual.feet
 	var change_modifier:WeaponChange=visual.change
@@ -489,6 +505,7 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 			var weight:float=smoothstep(0.0,turn_in,roll_phase)*(1.0-smoothstep(turn_out,1.0,roll_phase))
 			render_facing=facing.rotated(up,facing.signed_angle_to(direction,up)*weight)
 	pose(actor,p,render_facing,state.height)
+	actor.global_position=Vector3(state.world_origin) # 与隐藏采样器一致的地面原点
 	var clips:Array=["idle_loop"]
 	var phase:float=-1.0
 	if state.stance==4:
@@ -501,10 +518,10 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 		phase=state.dodge_phase
 	elif bool(state.attack.projectile) and int(state.attack.stage) in [5,6]:
 		clips=["ranged_bow_draw"]
-		phase=state.attack.attack_charge_phase
+		phase=float(state.attack.pose_phase)
 	elif bool(state.attack.projectile) and int(state.attack.stage) in [2,3,4]:
 		clips=[str(state.attack.animation)]
-		phase=clampf((state.attack.elapsed_s-state.attack.windup_s)/(state.attack.duration_s-state.attack.windup_s),0,1)
+		phase=float(state.attack.pose_phase)
 	elif aiming:
 		clips=["ranged_bow_idle"]
 	elif int(state.attack.stage)==1:
@@ -513,25 +530,23 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 	elif int(state.attack.stage) in [5,6]:
 		# 使用实际攻击动画的前摇部分逐步准备，释放从同一采样进度继续。
 		clips=feedback.attack_clips(state.attack)
-		phase=feedback.contact_phase(str(state.attack.animation))*float(state.attack.attack_prepare_fraction)
+		phase=float(state.attack.pose_phase)
 	elif int(state.attack.stage) in [2,3,4]:
 		clips=feedback.attack_clips(state.attack)
 		# 前摇结束对应配置的动画接触帧，而非所有武器强制使用同一归一化进度。
-		phase=feedback.attack_phase(state.attack)
-		if feedback.is_outgoing_frozen(actor_id):
-			phase=feedback.contact_phase(str(state.attack.animation))
-	elif feedback.reaction(actor_id)>0:
+		phase=float(state.attack.pose_phase) # 实际战斗阶段不被表现顿帧覆盖
+	elif feedback.reaction(actor_id)>0 and state.stance!=3:
 		clips=["hit_chest"] # 若模型没有此动作，仍有程序化倾斜反馈
 		phase=1.0-feedback.reaction(actor_id)
 	elif state.height>0: clips=["jump_loop"]
 	elif state.stance==3:
 		clips=["sword_block"]
-		phase=float(feedback.config.get("shield_guard_phase",.35)) # 可见盾牌与碰撞姿态一致
+		phase=float(state.guard_phase) # 可见盾牌与碰撞姿态一致
 	elif state.stance==2: clips=["crouch_fwd_loop"] if moving else ["crouch_idle_loop"]
 	elif moving: clips=["sprint_loop"] if state.stance==1 else ["walk_loop"]
 	var backwards:bool=clips[0] in ["walk_loop","crouch_fwd_loop"] and (p-prior).dot(f)<0
 	# 闪避取消必须即时显示，旧受击顿帧不能覆盖新动作。
-	if state.dodge_phase<0 and int(state.attack.stage) not in [1,5,6] and feedback.is_frozen(actor_id) and not feedback.is_outgoing_frozen(actor_id):
+	if state.dodge_phase<0 and int(state.attack.stage)==0 and int(state.stance)!=3 and feedback.is_frozen(actor_id) and not feedback.is_outgoing_frozen(actor_id):
 		feedback.pause_animation(actor)
 	else:
 		if not art.animate(actor,clips,phase<0,phase,backwards) and (int(state.attack.stage)>=2 or state.stance==5):
@@ -554,7 +569,8 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 		var hand:Node3D=actor.get_meta("weapon_mount")
 		bow_modifier.update(aiming,aim_direction,up,hand.global_position,state.attack.attack_charge_phase,drawing)
 	# 人形受击动作不可用时，程序化轻微倾斜仍然可见。
-	if state.dodge_phase<0:feedback.apply_reaction(actor,actor_id)
+	if state.dodge_phase<0 and int(state.attack.stage)==0 and state.stance!=3:feedback.apply_reaction(actor,actor_id)
+	visual.trail.update_trail(self,actor,state.attack,dt,feedback.config,distance<60 and camera.is_position_in_frustum(actor.global_position))
 	visual.previous=p
 
 func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
@@ -593,7 +609,9 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 		var actor:=actors[i]
 		var actor_id:int=target_rows.id_at(i)
 		if i==0:
-			draw_combat_actor(actor,actor_id,player.p,player.f,visual_facing,state,humanoid_visuals[0],dt,float(state.radius),bow_aim,-camera.global_basis.z)
+			var combat:Dictionary=state.combat_actors[actor_id]
+			# 玩家也用公共帧；UI 调试仍读取独立的详细玩家快照。
+			draw_combat_actor(actor,actor_id,player.p,player.f,visual_facing,combat,humanoid_visuals[0],dt,float(state.radius),bow_aim,-camera.global_basis.z)
 		elif state.get("combat_actors",{}).has(actor_id) and target_rows.mode_at(i)!=6:
 			var combat:Dictionary=state.combat_actors[actor_id]
 			var p:Vector3=target_rows.position_at(i)
@@ -624,7 +642,11 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 				feedback.apply_reaction(actor,actor_id)
 	var actor_ms:float=float(Time.get_ticks_usec()-actor_start)/1000.0
 	# 拖尾仅使用可见武器挂点的实际世界轨迹，随攻击结束自然消散。
-	weapon_sweep.update_trail(self,actors[0],state.attack,dt,feedback.config,distance<60)
+	# F9 采样来自实际公共挂点回调，绿色接触来自权威命中事件。
+	for impact in impacts:
+		if int(impact.attacker_id)==weapon_sweep.debug_actor_id and (int(impact.flags)&32)!=0 and weapon_sweep.debug_enabled:
+			weapon_sweep.debug_contacts.append(Vector3(impact.contact_world))
+			if weapon_sweep.debug_contacts.size()>weapon_sweep.debug_sample_limit:weapon_sweep.debug_contacts.pop_front()
 	if combat_debug.enabled:
 		combat_debug.draw(state,terrain,weapon_sweep,feedback.config,impacts,distance<60)
 	previous=player.p

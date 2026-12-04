@@ -48,6 +48,7 @@ public:
     const MovesetDefinition* moveset(uint32_t index) const noexcept;
     AbilitySelection resolve(uint32_t actor_kind,uint32_t moveset_index,bool heavy) const noexcept;
     const AttackDefinition* next(const AttackDefinition& action) const noexcept;
+    const std::vector<AttackDefinition>& definitions()const noexcept{return actions_;}
 private:
     std::vector<MovesetDefinition> movesets_;
     std::vector<AttackDefinition> actions_;

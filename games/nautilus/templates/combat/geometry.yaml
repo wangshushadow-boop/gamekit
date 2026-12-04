@@ -1,0 +1,29 @@
+# 统一米制战斗几何。引擎仅采样骨骼挂点，不再独立决定是否命中。
+# blades 键对应装备目录 blade；shields 键对应盾牌 visual。新增外形须提供匹配几何。
+# bodies 为身体类型而非控制者身份。高度含胶囊端球；所有坐标为挂点局部米制。
+{
+  "schema_version": 1,
+  "sweep_substeps": 4,
+  "charge": {"radius": 0.22, "height": 0.85, "guard_height": 0.95},
+  "bodies": {
+    "human": {"radius": 0.48, "height": 1.65},
+    "rabbit": {"radius": 0.28, "height": 0.65},
+    "beast": {"radius": 0.48, "height": 1.65}
+  },
+  "clip_contact_phases": {
+    "treechopping_loop": 0.42,
+    "sword_regular_a": 0.48,
+    "sword_regular_b": 0.46,
+    "sword_regular_c": 0.45
+  },
+  "blades": {
+    "sword_blade": {"a": [0,0.17,0], "b": [0,0.91,0], "radius": 0.09},
+    "axe_blade": {"a": [0.25,0.36,0], "b": [0.25,0.60,0], "radius": 0.09},
+    "tool_blade": {"a": [0.19,0.13,0], "b": [0.19,0.28,0], "radius": 0.09}
+  },
+  # 投射物从持弓挂点局部原点发射；不依赖相机或可见骨骼修饰。
+  "projectiles": {"bow": [0,0,0]},
+  "shields": {
+    "shield": {"center": [0,0,0], "half": [0.235,0.29,0.075], "phase": 0.35}
+  }
+}

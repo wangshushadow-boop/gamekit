@@ -22,6 +22,30 @@ func reset()->void:
 
 # 使用真实骨骼姿态、武器挂点及装备局部米制尺寸。
 # 剑用刀刃根/尖，斧和工具用刃口横向端点，不将整个手臂当武器。
+func socket_transform(actor:Node3D,socket:int)->Transform3D:
+	if not actor.has_meta("weapon_skeleton"):return Transform3D(Basis(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO),Vector3.ZERO)
+	var skeleton:Skeleton3D=actor.get_meta("weapon_skeleton")
+	var mount_key:String=["weapon_mount","shield_mount","bow_mount"][clampi(socket,0,2)]
+	var bone_key:String=["weapon_bone","shield_bone","bow_bone"][clampi(socket,0,2)]
+	if not actor.has_meta(mount_key) or not actor.has_meta(bone_key):return Transform3D(Basis(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO),Vector3.ZERO)
+	var mount:Node3D=actor.get_meta(mount_key)
+	var bone:int=actor.get_meta(bone_key)
+	skeleton.force_update_all_bone_transforms()
+	return skeleton.global_transform*skeleton.get_bone_global_pose(bone)*mount.transform
+
+func record_pose(q:Dictionary,transform:Transform3D,config:Dictionary)->void:
+	if not debug_enabled or int(q.actor_id)!=debug_actor_id or int(q.serial)==0:return
+	begin_debug_attack(int(q.serial))
+	var key:String=str(q.blade)
+	if not config.has(key):return
+	var endpoints:Array=config[key]
+	var a:Vector3=transform*Vector3(float(endpoints[0][0]),float(endpoints[0][1]),float(endpoints[0][2]))
+	var b:Vector3=transform*Vector3(float(endpoints[1][0]),float(endpoints[1][1]),float(endpoints[1][2]))
+	var previous:=PackedVector3Array()
+	if not debug_samples.is_empty():previous=PackedVector3Array([debug_samples[-1].a,debug_samples[-1].b])
+	debug_samples.append({"a":a,"b":b,"previous":previous})
+	if debug_samples.size()>debug_sample_limit:debug_samples.pop_front()
+
 func blade_points(actor:Node3D,key:String,config:Dictionary)->PackedVector3Array:
 	if not actor.has_meta("weapon_skeleton") or not actor.has_meta("weapon_mount"):return PackedVector3Array()
 	var skeleton:Skeleton3D=actor.get_meta("weapon_skeleton")
@@ -34,11 +58,6 @@ func blade_points(actor:Node3D,key:String,config:Dictionary)->PackedVector3Array
 	var a:=Vector3(float(endpoints[0][0]),float(endpoints[0][1]),float(endpoints[0][2]))
 	var b:=Vector3(float(endpoints[1][0]),float(endpoints[1][1]),float(endpoints[1][2]))
 	return PackedVector3Array([transform*a,transform*b])
-
-func segment_contact(a:Vector3,b:Vector3,c:Vector3,d:Vector3,radius:float)->PackedVector3Array:
-	var pair:PackedVector3Array=Geometry3D.get_closest_points_between_segments(a,b,c,d)
-	if pair.size()==2 and pair[0].distance_squared_to(pair[1])<=radius*radius:return pair
-	return PackedVector3Array()
 
 func clear_debug()->void:
 	debug_samples.clear()
@@ -57,96 +76,13 @@ func set_debug(enabled:bool,limit:int=128)->void:
 
 # 绘制与实际扫掠使用完全相同的胶囊端点和半径；刀刃厚度只在碰撞时叠加。
 func hurt_capsule(row:Dictionary,terrain:Node3D,config:Dictionary)->Dictionary:
-	var rabbit:bool=int(row.kind)==1
-	var radius:float=float(config.get("rabbit_hurt_radius_m",.28) if rabbit else config.get("beast_hurt_radius_m",.48))
-	var height:float=float(config.get("rabbit_hurt_height_m",.65) if rabbit else config.get("beast_hurt_height_m",1.65))
+	var kind:String=["human","rabbit","beast"][clampi(int(row.kind),0,2)]
+	var body:Dictionary=config.bodies[kind]
+	var radius:float=float(body.radius)
+	var height:float=float(body.height)
 	var normal:Vector3=Vector3(row.p).normalized()
 	var elevation:float=float(row.get("height_m",0.0))
 	return {"a":terrain.surface_position(normal,elevation+radius),"b":terrain.surface_position(normal,elevation+maxf(radius,height-radius)),"r":radius,"up":normal}
-
-func query(q:Dictionary,candidates:Array,actor:Node3D,terrain:Node3D,art:RefCounted,feedback:Node3D)->Variant:
-	var config:Dictionary=feedback.config
-	if debug_enabled and int(q.get("actor_id",0))==int(debug_actor_id):begin_debug_attack(int(q.get("debug_serial",0)))
-	if config.is_empty():return null
-	var up:Vector3=Vector3(q.p).normalized()
-	var front:Vector3=Vector3(q.f).slide(up).normalized()
-	if front.length_squared()<.5:return null
-	actor.global_transform=Transform3D(Basis(front.cross(up).normalized(),up,-front),terrain.surface_position(up,float(q.height_m)))
-	var blade_key:String=str(q.get("blade",""))
-	var clips:Array=feedback.attack_clips(q)
-	if clips.is_empty():return null
-	var steps:int=clampi(int(config.get("sweep_substeps",4)),1,8)
-	var blade_radius:float=float(config.get("blade_radius_m",.09))
-	var targets:Array[Dictionary]=[]
-	for row in candidates:
-		var capsule:Dictionary=hurt_capsule(row,terrain,config)
-		capsule.r=float(capsule.r)+blade_radius
-		targets.append(capsule)
-	var hits:Array=[]
-	var seen:Dictionary={}
-	var previous:PackedVector3Array=PackedVector3Array()
-	for j in range(steps+1):
-		var elapsed:float=lerpf(float(q.previous_s),float(q.elapsed_s),float(j)/steps)
-		var phase:float=feedback.attack_phase({"animation":q.animation,"elapsed_s":elapsed,"windup_s":q.windup_s,"duration_s":q.duration_s})
-		if not art.animate(actor,clips,false,phase):return null
-		var blade:PackedVector3Array=blade_points(actor,blade_key,config)
-		if blade.size()!=2:return null
-		if debug_enabled and int(q.get("actor_id",0))==debug_actor_id:
-			debug_samples.append({"a":blade[0],"b":blade[1],"previous":previous.duplicate()})
-			if debug_samples.size()>debug_sample_limit:debug_samples.pop_front()
-		for i in range(targets.size()):
-			if seen.has(i):continue
-			var target:Dictionary=targets[i]
-			var pair:PackedVector3Array=segment_contact(blade[0],blade[1],target.a,target.b,float(target.r))
-			# 连续扫掠补充根、尖及中点轨迹，减少两个动画采样之间的穿透漏检。
-			if pair.is_empty() and previous.size()==2:
-				for t in [0.0,.25,.5,.75,1.0]:
-					pair=segment_contact(previous[0].lerp(previous[1],t),blade[0].lerp(blade[1],t),target.a,target.b,float(target.r))
-					if not pair.is_empty():break
-			if not pair.is_empty():
-				seen[i]=true
-				hits.append({"index":i,"point":pair[0]})
-				if debug_enabled and int(q.get("actor_id",0))==debug_actor_id:
-					debug_contacts.append(pair[0])
-					if debug_contacts.size()>debug_sample_limit:debug_contacts.pop_front()
-		previous=blade
-	return hits
-
-# 线段与局部盒相交的 slab 算法；返回首个接触比例，-1 表示未接触。
-func box_contact(a:Vector3,b:Vector3,half:Vector3)->float:
-	var delta:=b-a
-	var enter:float=0.0
-	var leave:float=1.0
-	for axis in range(3):
-		if absf(delta[axis])<.000001:
-			if absf(a[axis])>half[axis]:return -1.0
-			continue
-		var t1:float=(-half[axis]-a[axis])/delta[axis]
-		var t2:float=(half[axis]-a[axis])/delta[axis]
-		enter=maxf(enter,minf(t1,t2))
-		leave=minf(leave,maxf(t1,t2))
-		if enter>leave:return -1.0
-	return enter
-
-func query_shield(attacker:Vector3,p:Vector3,f:Vector3,height:float,actor:Node3D,terrain:Node3D,art:RefCounted,config:Dictionary)->Variant:
-	if not actor.has_meta("shield_bone") or not actor.has_meta("shield_mount") or config.is_empty():return null
-	var up:=p.normalized()
-	var front:=f.slide(up).normalized()
-	actor.global_transform=Transform3D(Basis(front.cross(up).normalized(),up,-front),terrain.surface_position(up,height))
-	# 固定格挡接触姿态；不依赖渲染帧中循环动画所处时间。
-	if not art.animate(actor,["sword_block"],false,float(config.shield_guard_phase)):return null
-	var skeleton:Skeleton3D=actor.get_meta("weapon_skeleton")
-	var group:Node3D=actor.get_meta("shield_mount")
-	skeleton.force_update_all_bone_transforms()
-	var transform:Transform3D=skeleton.global_transform*skeleton.get_bone_global_pose(int(actor.get_meta("shield_bone")))*group.transform
-	var inverse:Transform3D=transform.affine_inverse()
-	# 壳角兽没有精确角部武器轨迹，首版以冲撞路径 + 扩张盾牌盒表示接触。
-	var start:Vector3=terrain.surface_position(attacker.normalized(),float(config.charge_contact_height_m))
-	var finish:Vector3=terrain.surface_position(up,height+float(config.guard_body_height_m))
-	var ext:Array=config.shield_half_extents_m
-	var half:=Vector3(float(ext[0]),float(ext[1]),float(ext[2]))+Vector3.ONE*float(config.charge_proxy_radius_m)
-	var t:float=box_contact(inverse*start,inverse*finish,half)
-	return {"hit":t>=0.0,"point":start.lerp(finish,clampf(t,0.0,1.0))}
 
 func update_trail(parent:Node3D,actor:Node3D,attack:Dictionary,dt:float,config:Dictionary,visible:bool)->void:
 	trail_time+=dt

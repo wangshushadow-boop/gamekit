@@ -203,6 +203,8 @@ void Game::apply_tuning(bool attacks,const char* yaml,bool validate_only){
     if(attacks){
         auto candidate=ability_system_;
         candidate.replace_actions(parse_attacks(docs));
+        // 热更新也必须通过实际骨骼资源校验，失败时原定义保持有效。
+        combat_executor_.validate_pose_sampler(candidate);
         if(validate_only)return;
         // 先完整校验引用；活动动作结束后才替换定义，避免悬空指针。
         if(action_system_.any_attack_active())throw std::runtime_error("请等当前角色攻击结束");
