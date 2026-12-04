@@ -76,7 +76,8 @@ void InventorySystem::load_templates(const std::filesystem::path& root){
     for (const auto* id : {"nautilus_berry", "nautilus_seed", "nautilus_wood", "nautilus_stone"}) load_item(id);
     for (const auto& building : config_.home.buildings) {
         load_item(building.kit_item);
-        require(value(inventory_.get_definition(building.kit_item)).category == "building", "套件物品必须属于建筑类别");
+        const auto item = value(inventory_.get_definition(building.kit_item));
+        require(item.category == "building" || item.category == "furniture", "套件物品必须属于建筑或家具类别");
     }
     for (const auto* id : {&config_.home.crop.seed_item, &config_.home.crop.output_item,
                            &config_.home.recipe.input_item, &config_.home.recipe.output_item}) load_item(*id);
