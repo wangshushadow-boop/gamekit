@@ -79,12 +79,12 @@ func render(state:Dictionary,guard:bool,bindings:Dictionary,edit:bool)->void:
 	var primary:=key_name(bindings,"primary_action")
 	var hints:=PackedStringArray()
 	if bool(held.get("projectile",false)):
-		hints.append(key_name(bindings,"secondary_action")+" 瞄准")
+		if not guard:hints.append(key_name(bindings,"secondary_action")+" 瞄准")
 		hints.append("按住"+primary+" 拉弓，松开发射")
-	elif not held.is_empty():
+	elif bool(held.get("attack",false)):
 		hints.append(primary+(" 采集" if bool(held.get("gather",false)) else " 轻击"))
 		if bool(held.get("heavy",false)):hints.append("长按"+primary+" 重击")
-	if not bool(held.get("projectile",false)) and guard:hints.append(key_name(bindings,"secondary_action")+" 格挡")
+	if guard:hints.append(key_name(bindings,"secondary_action")+" 格挡")
 	skills.text=(" · " if not narrow else "\n").join(hints)
 	skills.visible=not hints.is_empty() and not edit
 

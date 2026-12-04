@@ -105,8 +105,15 @@ int main(int argc,char** argv){
         CHECK(dot(delta,start.f)*walk>0);
         CHECK(dot(delta,right.f)*steer>0);
     }
-    // 主动作触发工具挥动；次动作是按住格挡，释放后立即恢复普通姿态。
-    Game actions(root,42);
+    // 没有防御能力的工具不能进入格挡姿态，右键不会吞掉攻击。
+    Game no_guard(root,42);
+    CHECK(no_guard.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==NAUTILUS_OK);no_guard.update(20);
+    CHECK(no_guard.snapshot().stance==NAUTILUS_WALK);
+    CHECK(no_guard.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);no_guard.update(20);
+    CHECK(no_guard.attack_state().stage!=NAUTILUS_ATTACK_IDLE);
+    // 主手剑可独立格挡；松开后恢复正常攻击。
+    Game actions(root,42);actions.grant_starter_items();
+    CHECK(actions.unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
     CHECK(actions.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==NAUTILUS_OK);
     actions.update(20);
     CHECK(actions.snapshot().stance==NAUTILUS_GUARD&&actions.snapshot().swing==0);
@@ -160,7 +167,7 @@ int main(int argc,char** argv){
             CHECK(directional.snapshot().dodge_phase<0&&dot(directional.snapshot().actors[0].f,expected_facing)>.99999);
         }
     }
-    Game guarded_dodge(root,42);
+    Game guarded_dodge(root,42);guarded_dodge.grant_starter_items();
     CHECK(guarded_dodge.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,NAUTILUS_DODGE_FORWARD)==NAUTILUS_OK);
     guarded_dodge.update(20);CHECK(guarded_dodge.snapshot().stance==NAUTILUS_GUARD);
     Game harvesting(root,42);

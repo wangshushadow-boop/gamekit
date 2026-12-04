@@ -67,7 +67,7 @@ NpcEffects Game::npc_effects() noexcept{
         [](void* u,ActorRuntime& actor,double dt){return static_cast<Game*>(u)->combat_executor_.update_npc_weapon(actor,dt);},
         [](void* u,ActorId source,ActorId target){return static_cast<Game*>(u)->action_system_.can_attack(source,target);},
         [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->combat_executor_.npc_weapon_range(a);},
-        [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);return !g.action_system_.has_projectile(g.action_system_.worn(a,0))&&g.weapon_system_.profile(g.action_system_.worn(a,1)).guard;},
+        [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);return g.action_system_.guard_gear(a)!=0;},
         [](void* u,const ActorRuntime& a)noexcept{const auto& g=*static_cast<Game*>(u);return g.npc_system_.weapon_charge_time(a,g.action_system_,g.config_);},
         [](void* u,const ActorRuntime& a,uint64_t item)noexcept->double{try{const auto& g=*static_cast<Game*>(u);const auto gear=g.inventory_system_.item_gear_for(a.id,item);return gear?g.weapon_system_.range(gear,g.config_,g.combat_system_.normal_rule().range_m):0.;}catch(...){return 0.;}}};
 }

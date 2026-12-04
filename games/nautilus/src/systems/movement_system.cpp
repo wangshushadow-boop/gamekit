@@ -33,15 +33,16 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     }
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
     player.stance_=NAUTILUS_WALK;
-    if(!projectile&&!player.height_&&(input.flags_&NAUTILUS_INPUT_SECONDARY)&&!actions.attack_remaining(player)&&policies.guard.permits(actions.actor_tags(player))){player.stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
+    if(!player.height_&&actions.guard_requested(player)&&!actions.attack_remaining(player)&&actions.switch_phase(player)<0&&policies.guard.permits(actions.actor_tags(player))){player.stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
     else if(!player.height_&&(input.flags_&NAUTILUS_INPUT_CROUCH)){player.stance_=NAUTILUS_CROUCH;speed=c.crouch_speed;}
     else if((input.flags_&NAUTILUS_INPUT_SPRINT)&&input.walk_>0&&policies.sprint.permits(actions.actor_tags(player))&&
         actions.spend_stamina(player,c.sprint_stamina_per_s*dt)){player.stance_=NAUTILUS_SPRINT;speed=c.sprint_speed;}
     // 完美格挡计时从实际进入防御姿态开始，而不是从按键被阻塞时开始。
     if(player.stance_==NAUTILUS_GUARD&&actions.dodge_elapsed(player)<0){
-        if(!combat.guard_held_){combat.guard_held_=true;combat.guard_age_=0;combat.perfect_guard_used_=false;}
+        const auto item=actions.guard_item(player);
+        if(!combat.guard_held_||combat.guard_item_!=item){combat.guard_held_=true;combat.guard_age_=0;combat.perfect_guard_used_=false;combat.guard_item_=item;}
         else combat.guard_age_+=dt;
-    }else{combat.guard_held_=false;combat.guard_age_=0;combat.perfect_guard_used_=false;}
+    }else{combat.guard_held_=false;combat.guard_age_=0;combat.perfect_guard_used_=false;combat.guard_item_=0;}
     // 水域可涉水通行，但速度减半；建筑和种植仍需陆地。
     const bool bow_aim=projectile&&(input.flags_&NAUTILUS_INPUT_BOW_AIM);
     if(bow_aim)speed=c.crouch_speed;

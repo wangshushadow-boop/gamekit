@@ -13,7 +13,7 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 // 游戏动作编排：Action 模块拥有时钟与缓冲，业务负责定义、资源和具体副作用。
 const AttackDefinition* ActionSystem::entry_attack(uint32_t gear,bool heavy) const noexcept{
     // 以实际穿戴的物品解析动作集；换装成功后下一次请求自然读取新能力。
-    return ability_system_.resolve(NAUTILUS_PLAYER,weapon_system_.profile(gear).moveset_index,heavy).attack;
+    return ability_system_.resolve(NAUTILUS_PLAYER,weapon_system_.moveset_index(gear),heavy).attack;
 }
 bool ActionSystem::spend_stamina(ActorRuntime& actor,double amount){
     const auto player=value(characters_.get_snapshot(actor.id));
@@ -262,7 +262,7 @@ double ActionSystem::dodge_invulnerability(const ActorRuntime& actor) const noex
     return actor.state.body().timeline.id()==NAUTILUS_STEP_EVADE?config_.step_dodge_invulnerable_s:config_.dodge_invulnerable_s;
 }
 bool ActionSystem::dodge(ActorRuntime& actor, uint32_t kind,std::optional<Vec3> direction){
-    if(switching(actor)||((*actor.control).flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH)))return false;
+    if(switching(actor)||guard_requested(actor)||((*actor.control).flags_&NAUTILUS_INPUT_CROUCH))return false;
     // 两种闪避共用一个槽。后半段、空中、硬直或已在闪避时，等待当前动作完成。
     const auto admission=actor.state.arbitrate(action_policies_.evade,actor_tags(actor),actor.state.body().timeline.active(),can_cancel_attack(actor,NAUTILUS_CANCEL_DODGE),true);
     if(admission==Admission::reject)return false;
@@ -302,8 +302,8 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt){
     std::optional<ActorCommand> incoming;
     if(evade!=(*actor.control).actions_.end())incoming=*evade;
     std::erase_if((*actor.control).actions_,is_evade);
-    const bool guarding=((*actor.control).flags_&NAUTILUS_INPUT_SECONDARY)!=0;
-    if(((*actor.control).flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH))&&buffered_dodge(actor))actor.state.body().buffer.clear();
+    const bool guarding=guard_requested(actor);
+    if((guarding||((*actor.control).flags_&NAUTILUS_INPUT_CROUCH))&&buffered_dodge(actor))actor.state.body().buffer.clear();
     if(buffered_dodge(actor)){
         if(!actor.state.body().timeline.active()&&action_policies_.evade.permits(actor_tags(actor))){
             const auto next=*actor.state.body().buffer.take();if(next.actor_id==actor.id)dodge(actor,next.kind,next.dodge_direction);
@@ -343,7 +343,7 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt){
     }
     // 地面按住只累计蓄力，松开命令在上面的动作处理阶段消费此前的时间。
     if(((*actor.control).flags_&NAUTILUS_INPUT_JUMP_HELD)&&!(*actor.control).air_jump_press_&&actor.height_<=0&&actor.vertical_speed_==0&&dodge_elapsed(actor)<0&&actor.status.guard_stun<=0&&
-        !buffered_dodge(actor)&&!((*actor.control).flags_&(NAUTILUS_INPUT_SECONDARY|NAUTILUS_INPUT_CROUCH))&&can_cancel_attack(actor,NAUTILUS_CANCEL_JUMP))
+        !buffered_dodge(actor)&&!guard_requested(actor)&&!((*actor.control).flags_&NAUTILUS_INPUT_CROUCH)&&can_cancel_attack(actor,NAUTILUS_CANCEL_JUMP))
         (*actor.control).jump_charge_s_=std::min(config_.jump_hold_max_s,(*actor.control).jump_charge_s_+dt);
     else (*actor.control).jump_charge_s_=0;
     // 有缓冲的连击优先于普通移动取消，避免按方向键时丢掉下一段。

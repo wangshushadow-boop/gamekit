@@ -82,7 +82,7 @@ void ActorLifecycleSystem::respawn(size_t index){
     if(index==0){
         combat_state().bow_sight_.reset();
         action_system_.clear_actor_actions(a);player_state().actions_.clear();player_actor().height_=player_actor().vertical_speed_=0;player_actor().status.guard_stun=combat_state().counter_left_=0;player_actor().stance_=NAUTILUS_WALK;
-        combat_state().guard_held_=combat_state().perfect_guard_used_=false;combat_state().guard_age_=combat_state().stamina_regen_delay_=0;player_state().jump_charge_s_=0;
+        combat_state().guard_held_=combat_state().perfect_guard_used_=false;combat_state().guard_age_=combat_state().stamina_regen_delay_=0;combat_state().guard_item_=0;player_state().jump_charge_s_=0;
         player_state().air_jump_ready_=player_state().air_jump_press_=false;
         inventory_system_.restore_after_respawn(a.id,recovery);
     }

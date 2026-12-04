@@ -40,7 +40,7 @@ StateView StateController::view(const ActorRuntime& actor,const StateContext& co
     if(actor.control){
         const auto& input=*actor.control;
         if(input.walk_||input.steer_)out.locomotion|=tag::moving;
-        if(input.flags_&NAUTILUS_INPUT_SECONDARY)out.input|=tag::guard_input;
+        if(context.guard_capable&&(input.flags_&NAUTILUS_INPUT_SECONDARY)&&!(input.flags_&NAUTILUS_INPUT_BOW_AIM))out.input|=tag::guard_input;
         if(input.flags_&NAUTILUS_INPUT_CROUCH)out.input|=tag::crouch_input;
         if(input.flags_&NAUTILUS_INPUT_JUMP_HELD)out.input|=tag::jump_held;
     }else if(actor.mode==NAUTILUS_CHASE||actor.mode==NAUTILUS_RETURN||actor.mode==NAUTILUS_FLEE||actor.mode==NAUTILUS_CHARGE)

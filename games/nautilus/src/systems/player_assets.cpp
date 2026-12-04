@@ -19,15 +19,16 @@ void PlayerAssetsSystem::validate_catalog()const{
     const auto starter=inventory_system_.gear_index(config_.starter_main_hand);
     require(starter>=0&&inventory_system_.gear_slot(starter)==gamekit::equipment::Slot::main_hand,"starter main hand catalog");
     std::array<bool,NAUTILUS_SLOT_COUNT> starter_slots{};
-    // 装备定义是权威；启动时拒绝主手缺少能力或错误的能力槽位。
+    // P1 仍沿用主手攻击输入，格挡可由主手或副手独立提供。
     for(uint32_t i=0;i<inventory_system_.gear_count();++i){
         const auto& p=weapon_system_.profile(i+1);
         const auto slot=inventory_system_.gear_slot(i);
-        require((slot==gamekit::equipment::Slot::main_hand)==(p.moveset_index!=0),"main hand ability mapping");
-        require(!p.guard||slot==gamekit::equipment::Slot::off_hand,"guard ability slot");
+        require(!p.attack||slot==eq::Slot::main_hand,"attack input slot");
+        require(slot!=eq::Slot::main_hand||p.attack||p.guard,"main hand missing capability");
+        require(!p.guard||slot==eq::Slot::main_hand||slot==eq::Slot::off_hand,"guard requires held equipment");
         const auto& row=inventory_system_.catalog().at(i);
         if(row.starter_equip){const auto j=static_cast<size_t>(slot);require(!starter_slots[j]&&slot!=gamekit::equipment::Slot::main_hand,"starter slot conflict");starter_slots[j]=true;}
-        const auto* moveset=ability_system_.moveset(p.moveset_index);
+        const auto* moveset=ability_system_.moveset(weapon_system_.moveset_index(i+1));
         require(!moveset||moveset->hit_type!=HitType::sweep||!row.blade.empty(),"sweep blade profile");
     }
 }
@@ -78,9 +79,10 @@ bool PlayerAssetsSystem::gear_info(uint32_t gear,nautilus_gear_info& out) const{
     out={};
     out.slot=static_cast<uint32_t>(inventory_system_.gear_slot(gear-1));
     out.projectile=weapon_system_.projectile(gear,ability_system_);
-    out.guard=weapon_system_.profile(gear).guard;
+    out.guard=weapon_system_.can_guard(gear);
+    out.attack=weapon_system_.moveset_index(gear)!=0;
     out.gather=weapon_system_.gathers(gear,ability_system_);
-    out.heavy=ability_system_.resolve(NAUTILUS_PLAYER,weapon_system_.profile(gear).moveset_index,true).attack!=nullptr;
+    out.heavy=ability_system_.resolve(NAUTILUS_PLAYER,weapon_system_.moveset_index(gear),true).attack!=nullptr;
     const auto copy=[](auto& to,std::string_view from){if(from.size()>=sizeof(to))throw std::runtime_error("gear text too long");std::copy(from.begin(),from.end(),to);};
     copy(out.definition_id,row.definition_id);copy(out.name,inventory_system_.gear_display_name(gear-1));
     copy(out.visual,row.visual);copy(out.icon,row.icon);copy(out.blade,row.blade);

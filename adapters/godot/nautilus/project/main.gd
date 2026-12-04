@@ -12,6 +12,7 @@ const DIRECTIONS=["walk_forward","walk_back","move_left","move_right"]
 const MOTION=["sprint","crouch","secondary_action"]
 var tuning=preload("res://ui/tuning.gd").new()
 var bow_equipped:=false
+var bow_uses_aim_input:=false # 次动作优先使用实际可用格挡；纯远程武器仍按住瞄准
 var reticle:=preload("res://ui/bow_reticle.gd").new()
 var restore_capture:=false
 var gestures=Gestures.new()
@@ -98,7 +99,7 @@ func release_mouse()->void:
 	view.set_bow_aim(false)
 	reticle.hide()
 	for key in bindings.held.keys():
-		if bow_equipped and bindings.held[key]=="secondary_action":bindings.up(key)
+		if bow_uses_aim_input and bindings.held[key]=="secondary_action":bindings.up(key)
 	if ready_to_play and gestures.attack_key!="":game.pause_input()
 	while 22 in pending:pending.erase(22)
 	while 23 in pending:pending.erase(23)
@@ -172,7 +173,7 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 			queue_evade(18,movement_direction())
 		return true
 	if action=="primary_action":
-		if bow_equipped and (not bindings.pressed("secondary_action") or hud.panel.visible):return true
+		if bow_uses_aim_input and (not bindings.pressed("secondary_action") or hud.panel.visible):return true
 		if not repeated and view.distance<60 and gestures.attack_pressed(key):pending.append(22)
 		return true
 	if action=="jump":
@@ -184,7 +185,7 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 	if action in MOTION:
 		if not repeated:
 			bindings.down(key)
-			if action=="secondary_action" and bow_equipped and view.distance<60 and not hud.panel.visible:
+			if action=="secondary_action" and bow_uses_aim_input and view.distance<60 and not hud.panel.visible:
 				view.set_bow_aim(true)
 		return true
 	if COMMANDS.has(action):
@@ -321,7 +322,7 @@ func _physics_process(delta:float)->void:
 	if get_window().has_focus() and allows_world_input():
 		movement=movement_direction()
 		var sprint:bool=bindings.pressed("sprint") and movement!=Vector3.ZERO and not view.bow_aim
-		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action") and not bow_equipped)<<2) | (int(view.bow_aim)<<4) | (int(bindings.pressed("jump"))<<3)
+		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action") and not bow_uses_aim_input)<<2) | (int(view.bow_aim)<<4) | (int(bindings.pressed("jump"))<<3)
 		facing=view.lock_facing() if view.lock_target>=0 and not sprint else movement
 		if view.bow_aim:facing=(-view.camera.global_basis.z).slide(view.up_before).normalized()
 	var acted:=not pending.is_empty()
@@ -367,7 +368,8 @@ func refresh(force:bool,dt:float=.02)->void:
 	if active_planet!=state.planet_id and state.has("actor_ids"):state=game.snapshot()
 	var snapshot_ms:float=float(Time.get_ticks_usec()-snapshot_start)/1000.0
 	bow_equipped=bool(state.quickbar.held_info.get("projectile",false))
-	if not bow_equipped or state.dodge_phase>=0 or state.quickbar.phase>=0:
+	bow_uses_aim_input=bow_equipped and not bool(state.guard_capable)
+	if not bow_uses_aim_input or state.dodge_phase>=0 or state.quickbar.phase>=0:
 		view.set_bow_aim(false)
 	elif get_window().has_focus() and allows_world_input() and not hud.panel.visible and view.distance<60:
 		view.set_bow_aim(bindings.pressed("secondary_action"))

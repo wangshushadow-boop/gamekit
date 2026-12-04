@@ -117,11 +117,11 @@
             if(this.catalog)return this.catalog;
             const byIndex=[null],byDefinition=new Map(),decoder=new TextDecoder();
             const count=this.wasm._nautilus_gear_count(this.context);
-            this.buffer(340,p=>{
+            this.buffer(344,p=>{
                 for(let id=1;id<=count;id++){
                     check(this.wasm._nautilus_get_gear_info(this.context,id,p));
-                    const v=this.view(p,340),str=o=>{const bytes=this.wasm.HEAPU8.subarray(p+o,p+o+64),n=bytes.indexOf(0);return decoder.decode(n<0?bytes:bytes.subarray(0,n));};
-                    const row={slot:v.getUint32(0,true),projectile:!!v.getUint32(4,true),guard:!!v.getUint32(8,true),gather:!!v.getUint32(12,true),heavy:!!v.getUint32(16,true),definition_id:str(20),name:str(84),visual:str(148),icon:str(212),blade:str(276)};
+                    const v=this.view(p,344),str=o=>{const bytes=this.wasm.HEAPU8.subarray(p+o,p+o+64),n=bytes.indexOf(0);return decoder.decode(n<0?bytes:bytes.subarray(0,n));};
+                    const row={slot:v.getUint32(0,true),projectile:!!v.getUint32(4,true),guard:!!v.getUint32(8,true),gather:!!v.getUint32(12,true),heavy:!!v.getUint32(16,true),definition_id:str(20),name:str(84),visual:str(148),icon:str(212),blade:str(276),attack:!!v.getUint32(340,true)};
                     byIndex.push(row);byDefinition.set(row.definition_id,row);
                 }
             });
@@ -140,11 +140,11 @@
             return this.buffer(4,countPtr=>{
                 check(this.wasm._nautilus_get_combat_actors(this.context,0,0,countPtr));
                 const count=this.view(countPtr,4).getUint32(0,true);
-                return this.buffer(count*256,p=>{
+                return this.buffer(count*264,p=>{
                     check(this.wasm._nautilus_get_combat_actors(this.context,p,count,countPtr));
-                    const v=this.view(p,count*256),rows=new Map();
+                    const v=this.view(p,count*264),rows=new Map();
                     for(let i=0;i<count;i++){
-                        const o=i*256,raw=this.wasm.HEAPU8.subarray(p+o+160,p+o+208),end=raw.indexOf(0);
+                        const o=i*264,raw=this.wasm.HEAPU8.subarray(p+o+160,p+o+208),end=raw.indexOf(0);
                         const equipped=Array.from({length:7},(_,slot)=>catalog.byIndex[v.getUint32(o+128+slot*4,true)]||null);
                         const gear=catalog.byIndex[v.getUint32(o+124,true)];
                         rows.set(v.getBigUint64(o,true),{height:v.getFloat64(o+8,true),dodge_phase:v.getFloat64(o+16,true),
@@ -152,7 +152,7 @@
                             windup:v.getFloat64(o+48,true),active:v.getFloat64(o+56,true),charge:v.getFloat64(o+64,true),prepare:v.getFloat64(o+72,true),
                             evade:vector(v,o+88),stance:v.getUint32(o+112,true),stage:v.getUint32(o+116,true),flags:v.getUint32(o+120,true),
                             projectile:!!gear?.projectile,equipment_visuals:equipped.filter(Boolean).map(x=>x.visual),held_info:equipped[0],
-                            moving:!!v.getUint32(o+156,true),animation:decoder.decode(end<0?raw:raw.subarray(0,end)),serial:v.getBigUint64(o+208,true),pose_phase:v.getFloat64(o+216,true),guard_phase:v.getFloat64(o+224,true),world_origin:vector(v,o+232)});
+                            moving:!!v.getUint32(o+156,true),animation:decoder.decode(end<0?raw:raw.subarray(0,end)),serial:v.getBigUint64(o+208,true),pose_phase:v.getFloat64(o+216,true),guard_phase:v.getFloat64(o+224,true),world_origin:vector(v,o+232),guard_gear:v.getUint32(o+256,true)});
                     }
                     return rows;
                 });

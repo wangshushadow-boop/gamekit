@@ -41,6 +41,7 @@ struct CombatState {
     uint32_t combo_step_=0;
     double stamina_regen_delay_=0,guard_age_=0;
     bool guard_held_=false,perfect_guard_used_=false;
+    uint64_t guard_item_=0; // 本次防御的装备实例；切换来源不能沿用旧计时
     double attack_damage_scale_=1,attack_impact_scale_=1,counter_left_=0;
     bool attack_landed_=false;
     nautilus_combat_debug attack_debug_{},last_attack_debug_{}; // 固定大小诊断计数，不做额外空间查询

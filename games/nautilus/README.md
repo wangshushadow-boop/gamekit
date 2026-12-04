@@ -124,3 +124,8 @@ SpatialSystem 独立拥有索引、几何提供者和障碍缓存；MovementSyst
 - `SessionPersistence` 负责捕获/恢复时的跨领域协调，失败由 Universe 丢弃候选；`EnvironmentSystem` 负责天气及星球时钟；`SessionEvents` 持有有界消息队列。
 - Game 保留系统装配、输入路由、固定步调度、公开 C ABI 投影与配置协调；各领域不反向依赖 Game。固定步顺序、存档结构、客户端 ABI 与随机流保持不变。
 - `nautilus.system_boundaries` 增加独立领域系统的快捷栏、资源恢复、冷却、重生、环境和消息队列回归。
+
+
+## 武器能力组合 P1
+
+`templates/combat/weapons.yaml` 升级至 v2，仅接受 `capabilities` 映射。attack 与 guard 独立声明，可同时存在，攻击动作集、射程、蓄力及投射参数只属于 attack，格挡盒与实际挂点只属于 guard。默认铁剑同时支持攻击与格挡，盾牌只支持格挡；默认弓保持瞄准行为。副手有效格挡优先，持弓占用副手时只允许主手自身的格挡。没有有效防御能力时右键不进入格挡、不阻断其他动作。主手提供攻击的现有输入绑定在 P1 保留，任意手/多输入能力路由属于 P2；动画与射程默认值配置化属于 P3。客户端读取 C++ 解析出的 guard_gear 与攻击能力字段，ABI 同步更新，存档格式不变。配置与核心回归覆盖动态武器、主手防御、副手优先、玩家/NPC 一致性及非法配置拒绝。

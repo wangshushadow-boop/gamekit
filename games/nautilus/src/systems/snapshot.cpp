@@ -51,9 +51,10 @@ void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const n
             row.pose_phase=projectile?state.attack_charge_phase:geometry.contact_phase(state.animation)*state.attack_prepare_fraction;
         else if(state.stage>=NAUTILUS_ATTACK_WINDUP&&state.stage<=NAUTILUS_ATTACK_RECOVERY)
             row.pose_phase=projectile?std::clamp((state.elapsed_s-state.windup_s)/std::max(.001,state.duration_s-state.windup_s),0.,1.):geometry.phase(state.animation,state.elapsed_s,state.windup_s,state.duration_s);
-        if(row.gears[1]){
-            const auto* profile=geometry.shield(inventory_system_.catalog().at(row.gears[1]-1).visual);
-            if(profile)row.guard_phase=profile->phase;
+        row.guard_gear=action_system_.guard_gear(a);
+        if(const auto gear=row.guard_gear){
+            const auto& capability=*weapon_system_.profile(gear).guard;
+            if(const auto* profile=geometry.shield(capability.geometry))row.guard_phase=profile->phase;
         }
     }
 }

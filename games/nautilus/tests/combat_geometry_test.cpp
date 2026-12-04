@@ -7,7 +7,7 @@ using namespace nautilus;
 int main(int argc,char** argv){
     CHECK(argc==2);
     const auto geometry=CombatGeometry::load(argv[1]);
-    CHECK(geometry.blade("sword_blade")&&geometry.blade("axe_blade")&&geometry.shield("shield")&&geometry.projectile_origin("bow"));
+    CHECK(geometry.blade("sword_blade")&&geometry.blade("axe_blade")&&geometry.shield("shield")&&geometry.shield("sword")&&geometry.projectile_origin("bow"));
     CHECK(!geometry.blade("missing"));
     const auto human=body_capsule({0,0,0},{0,1,0},0,geometry.body(NAUTILUS_PLAYER));
     const auto raised=body_capsule({0,0,0},{0,1,0},2,geometry.body(NAUTILUS_PLAYER));

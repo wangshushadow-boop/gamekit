@@ -39,8 +39,8 @@ air_jump:
 guard:
   priority: 50 # 格挡取消仍须满足逐招取消窗口
   group: none # 持续姿态，可与移动并行
-  required_tags: [alive, grounded] # 地面举盾
-  blocked_tags: [evading] # 不抢占翻滚
+  required_tags: [alive, grounded, guard_capable] # 必须实际拥有可用防御能力
+  blocked_tags: [evading, switching] # 不抢占翻滚或换装
   granted_tags: [] # 格挡由实际姿态派生
 sprint:
   priority: 10 # 普通运动请求

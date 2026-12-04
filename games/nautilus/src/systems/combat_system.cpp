@@ -75,7 +75,7 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
         guard_geometry=t.has_value();blocking=guard_geometry;
         if(t)guard_contact=add(path.a,scale(sub(path.b,path.a),*t));
     }else if(blocking&&shield_query_){
-        const nautilus_shield_request request{a.id,b.id,a.pose.p,b.pose.p,b.pose.f,b.height_,action_system_.worn(b,1),b.kind};
+        const nautilus_shield_request request{a.id,b.id,a.pose.p,b.pose.p,b.pose.f,b.height_,action_system_.guard_gear(b),b.kind};
         const auto query=shield_query_(shield_user_,&request,&guard_contact);
         require(query==0||query==1,"shield geometry provider failed");
         guard_geometry=query==1&&std::isfinite(guard_contact.x)&&std::isfinite(guard_contact.y)&&std::isfinite(guard_contact.z);
@@ -349,7 +349,7 @@ bool CombatExecutor::update_npc_weapon(ActorRuntime& actor,double dt){
 }
 double CombatExecutor::npc_weapon_range(const ActorRuntime& actor)const noexcept{
     const auto gear=action_system_.worn(actor,0);
-    return gear&&actor.id!=actors_.player().id?weapon_system_.range(gear,config_,combat_system_.normal_rule().range_m):0.;
+    return actor.id!=actors_.player().id?weapon_system_.range(gear,config_,combat_system_.normal_rule().range_m):0.;
 }
 bool CombatExecutor::advance_innate(ActorRuntime& a,double dt){
     // AI 选择目标与追击；自身能力的前摇、接触命中、收招由战斗执行器负责。

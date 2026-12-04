@@ -195,6 +195,7 @@ enum { NAUTILUS_QUICKSLOT_COUNT=4 };
 typedef struct nautilus_gear_info {
     uint32_t slot,projectile,guard,gather,heavy;
     char definition_id[64],name[64],visual[64],icon[64],blade[64];
+    uint32_t attack; /* 是否具备攻击能力；与格挡相互独立 */
 } nautilus_gear_info;
 typedef struct {uint64_t slots[NAUTILUS_QUICKSLOT_COUNT],held,pending;double phase;} nautilus_instance_quickbar;
 /* 表现层批量读取所有具备武器控制能力的角色；控制者身份不影响布局和语义。 */
@@ -207,6 +208,7 @@ typedef struct nautilus_actor_combat_frame {
     uint64_t serial;
     double pose_phase,guard_phase; // 由同一几何配置计算；客户端不重算攻击相位
     nautilus_vec3 world_origin; // 权威根节点世界位置（含地形和高度）
+    uint32_t guard_gear,reserved; // 当前可用防御装备定义，0 表示无能力；由业务层解析
 } nautilus_actor_combat_frame;
 typedef struct nautilus_hurt_body {uint64_t id;nautilus_vec3 a,b;double radius;} nautilus_hurt_body;
 NAUTILUS_API nautilus_error nautilus_get_hurt_bodies(const nautilus_context*,nautilus_hurt_body*,uint32_t capacity);

@@ -13,17 +13,24 @@ int main(int argc,char** argv){
     AbilitySystem abilities;abilities.load(root);
     WeaponSystem weapons;weapons.load(root,abilities);
     constexpr auto sword=NAUTILUS_GEAR_SWORD+1,bow=NAUTILUS_GEAR_BOW+1,tool=NAUTILUS_GEAR_TOOL+1;
-    const auto sword_set=weapons.profile(sword).moveset_index;
+    const auto sword_set=weapons.moveset_index(sword);
     const auto* light=abilities.resolve(NAUTILUS_PLAYER,sword_set,false).attack;
     CHECK(light&&light->id=="sword_attack_01"&&light->movement_scale==0);
     const auto* second=abilities.next(*light);
     CHECK(second&&second->id=="sword_attack_02");
     CHECK(abilities.next(*second)->id=="sword_attack_03");
     CHECK(abilities.resolve(NAUTILUS_PLAYER,sword_set,true).attack->id=="sword_heavy");
-    CHECK(!abilities.resolve(NAUTILUS_PLAYER,weapons.profile(tool).moveset_index,true).attack);
+    CHECK(!abilities.resolve(NAUTILUS_PLAYER,weapons.moveset_index(tool),true).attack);
     CHECK(weapons.gathers(tool,abilities)&&!weapons.gathers(sword,abilities));
     CHECK(weapons.projectile(bow,abilities)&&!weapons.projectile(sword,abilities));
-    CHECK(weapons.profile(NAUTILUS_GEAR_SHIELD+1).guard);
+    constexpr auto shield=NAUTILUS_GEAR_SHIELD+1;
+    CHECK(weapons.can_guard(shield)&&!weapons.moveset_index(shield));
+    CHECK(weapons.can_guard(sword)&&weapons.moveset_index(sword));
+    CHECK(!weapons.can_guard(tool)&&weapons.guard_gear(tool,0,abilities)==0);
+    CHECK(weapons.guard_gear(sword,0,abilities)==sword);
+    CHECK(weapons.guard_gear(sword,shield,abilities)==shield);
+    CHECK(weapons.guard_gear(bow,shield,abilities)==0);
+    CHECK(weapons.range(shield,config,1)==0);
     CHECK(weapons.range(sword,config,1)==config.sword_range_m);
     CHECK(weapons.draw_time(bow,config)==config.bow_draw_s);
     CHECK(!abilities.resolve(NAUTILUS_RABBIT,0,false).innate);
@@ -36,17 +43,29 @@ int main(int argc,char** argv){
     std::filesystem::create_directories(fixture/"templates/combat");
     {
         std::ofstream out(fixture/"templates/combat/weapons.yaml");
-        out<<"schema_version: 1\nweapons:\n"
-             "  - {item_id: nautilus_tool, moveset: sword, range_source: normal, range_m: 3, draw_s: 0, projectile_speed_mps: 0, guard: false}\n"
-             "  - {item_id: nautilus_sword, moveset: sword, range_source: sword, range_m: 0, draw_s: 0, projectile_speed_mps: 0, guard: false}\n"
-             "  - {item_id: nautilus_bow, moveset: bow, range_source: bow, range_m: 0, draw_s: 0.8, projectile_speed_mps: 40, guard: false}\n";
+        out<<"schema_version: 2\nweapons:\n"
+             "  - {item_id: nautilus_tool, capabilities: {attack: {moveset: sword, range_source: normal, range_m: 3, draw_s: 0, projectile_speed_mps: 0}, guard: {geometry: sword, socket: weapon}}}\n"
+             "  - {item_id: nautilus_sword, capabilities: {attack: {moveset: sword, range_source: sword, range_m: 0, draw_s: 0, projectile_speed_mps: 0}}}\n"
+             "  - {item_id: nautilus_bow, capabilities: {attack: {moveset: bow, range_source: bow, range_m: 0, draw_s: 0.8, projectile_speed_mps: 40}, guard: {geometry: shield, socket: projectile}}}\n";
         CHECK(out.good());
     }
     WeaponSystem shared;shared.load(fixture,abilities,GearCatalog::load(root));
-    CHECK(shared.profile(tool).moveset_index==shared.profile(sword).moveset_index);
-    CHECK(abilities.resolve(NAUTILUS_PLAYER,shared.profile(tool).moveset_index,false).attack==light);
+    CHECK(shared.moveset_index(tool)==shared.moveset_index(sword));
+    CHECK(abilities.resolve(NAUTILUS_PLAYER,shared.moveset_index(tool),false).attack==light);
     CHECK(shared.range(tool,config,1)==3);
     CHECK(shared.draw_time(bow,config)==.8&&shared.projectile_speed(bow,config)==40);
+    CHECK(shared.can_guard(tool)&&!shared.can_guard(sword)&&shared.guard_gear(bow,shield,abilities)==bow);
+    // 非法旧配置、空能力、重复能力及未知引用必须拒绝；失败不污染已加载定义。
+    for(const char* bad:{
+        "schema_version: 1\nweapons: []\n",
+        "schema_version: 2\nweapons: [{item_id: nautilus_sword, capabilities: {}}]\n",
+        "schema_version: 2\nweapons: [{item_id: nautilus_sword, capabilities: {guard: {geometry: sword, socket: weapon}, guard: {geometry: sword, socket: weapon}}}]\n",
+        "schema_version: 2\nweapons: [{item_id: nautilus_sword, capabilities: {guard: {geometry: sword, socket: unknown}}}]\n",
+        "schema_version: 2\nweapons: [{item_id: nautilus_sword, capabilities: {attack: {moveset: unknown, range_source: normal, range_m: 0, draw_s: 0, projectile_speed_mps: 0}}}]\n"}){
+        {std::ofstream out(fixture/"templates/combat/weapons.yaml");out<<bad;}
+        bool rejected=false;try{shared.load(fixture,abilities,GearCatalog::load(root));}catch(const std::exception&){rejected=true;}
+        CHECK(rejected&&shared.can_guard(tool)&&shared.range(tool,config,1)==3);
+    }
     std::filesystem::remove_all(fixture);
     // 错误引用不能破坏当前能力库。
     auto invalid=load_attack_definitions(root/"templates/combat/actions.yaml");
@@ -56,6 +75,10 @@ int main(int argc,char** argv){
     CHECK(rejected&&abilities.resolve(NAUTILUS_PLAYER,sword_set,false).attack==light);
     // 实际装备事务决定下一次攻击动作，而不是直接改写状态机。
     Game game(root,42);game.grant_starter_items();
+    CHECK(game.unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
+    CHECK(game.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==NAUTILUS_OK);game.update(20);
+    CHECK(game.snapshot().stance==NAUTILUS_GUARD);
+    CHECK(game.submit_input(0,0,0,0)==NAUTILUS_OK);game.update(20);
     CHECK(game.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);
     game.update(20);
     CHECK(std::string_view(game.attack_state().action_id)=="sword_attack_01");

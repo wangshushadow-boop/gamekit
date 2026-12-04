@@ -13,10 +13,10 @@ void CombatExecutor::load_geometry(const std::filesystem::path& root){
     for(uint32_t gear=1;gear<=inventory_system_.gear_count();++gear){
         const auto& row=inventory_system_.catalog().at(gear-1);
         const auto& weapon=weapon_system_.profile(gear);
-        const auto* moveset=ability_system_.moveset(weapon.moveset_index);
+        const auto* moveset=ability_system_.moveset(weapon_system_.moveset_index(gear));
         if(moveset&&moveset->hit_type==HitType::sweep&&!geometry.blade(row.blade))throw std::runtime_error("missing blade profile: "+row.definition_id);
         if(moveset&&moveset->hit_type==HitType::projectile&&!geometry.projectile_origin(row.visual))throw std::runtime_error("missing projectile origin: "+row.definition_id);
-        if(weapon.guard&&!geometry.shield(row.visual))throw std::runtime_error("missing shield profile: "+row.definition_id);
+        if(weapon.guard&&!geometry.shield(weapon.guard->geometry))throw std::runtime_error("缺少格挡几何："+row.definition_id);
     }
     geometry_=std::move(geometry);
 }
@@ -25,12 +25,11 @@ void CombatExecutor::validate_pose_sampler(const AbilitySystem& abilities)const{
     const auto& actor=actors_.player();
     for(uint32_t gear=1;gear<=inventory_system_.gear_count();++gear){
         const auto& profile=weapon_system_.profile(gear);
-        const auto& definition=inventory_system_.catalog().at(gear-1);
-        if(profile.guard){const auto* shield=geometry_.shield(definition.visual);sample_socket(actor,gear,1,"sword_block",shield->phase,0);}
-        const auto* moveset=ability_system_.moveset(profile.moveset_index);
+        if(profile.guard){const auto* shape=geometry_.shield(profile.guard->geometry);sample_socket(actor,gear,static_cast<uint32_t>(profile.guard->socket),"sword_block",shape->phase,0);}
+        const auto* moveset=abilities.moveset(weapon_system_.moveset_index(gear));
         if(!moveset)continue;
         if(moveset->hit_type==HitType::projectile)sample_socket(actor,gear,2,"ranged_bow_draw",1.,0);
-        else if(moveset->hit_type==HitType::sweep)for(const auto& action:abilities.definitions())if(action.moveset_index==profile.moveset_index)
+        else if(moveset->hit_type==HitType::sweep)for(const auto& action:abilities.definitions())if(action.moveset_index==weapon_system_.moveset_index(gear))
             sample_socket(actor,gear,0,action.animation,geometry_.contact_phase(action.animation),0);
     }
 }
@@ -51,8 +50,10 @@ SocketFrame CombatExecutor::sample_socket(const ActorRuntime& a,uint32_t gear,ui
     return f;
 }
 bool CombatExecutor::guard_available(const ActorRuntime& a,Vec3 incoming)const{
-    if(!a.combat||a.stance_!=NAUTILUS_GUARD||(pose_sampler_&&action_system_.has_projectile(action_system_.worn(a,0)))||!weapon_system_.profile(action_system_.worn(a,1)).guard)return false;
+    if(!a.combat||a.stance_!=NAUTILUS_GUARD||!action_system_.guard_gear(a))return false;
     const auto& c=*a.combat;
+    // 换装或释放防御后旧姿态不得继续提供碰撞保护。
+    if(!c.guard_held_||c.guard_item_!=action_system_.guard_item(a)||!action_system_.guard_requested(a))return false;
     const bool perfect=c.guard_held_&&!c.perfect_guard_used_&&c.guard_age_<=config_.perfect_guard_s+1e-9;
     const auto stats=characters_.get_snapshot(a.id);
     if(!stats||!stats.value.alive||stats.value.stamina<(perfect?config_.perfect_guard_stamina:config_.guard_stamina))return false;
@@ -61,10 +62,12 @@ bool CombatExecutor::guard_available(const ActorRuntime& a,Vec3 incoming)const{
 }
 std::optional<std::pair<SocketFrame,ShieldProfile>> CombatExecutor::guard_shape(const ActorRuntime& a,Vec3 incoming)const{
     if(!pose_sampler_||!guard_available(a,incoming))return {};
-    const auto gear=action_system_.worn(a,1);
-    const auto* profile=geometry_.shield(inventory_system_.catalog().at(gear-1).visual);
-    if(!profile)throw std::runtime_error("missing shield geometry");
-    return std::pair{sample_socket(a,gear,1,"sword_block",profile->phase,a.state.body().timeline.serial()),*profile};
+    const auto gear=action_system_.guard_gear(a);
+    const auto& ability=*weapon_system_.profile(gear).guard;
+    const auto* profile=geometry_.shield(ability.geometry);
+    if(!profile)throw std::runtime_error("缺少格挡几何");
+    // 使用真正提供格挡能力的装备及挂点；防御不写入攻击拖尾序号。
+    return std::pair{sample_socket(a,gear,static_cast<uint32_t>(ability.socket),"sword_block",profile->phase,0),*profile};
 }
 void CombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double elapsed_s){
     auto& combat=*owner.combat;

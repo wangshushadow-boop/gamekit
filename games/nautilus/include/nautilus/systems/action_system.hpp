@@ -84,6 +84,13 @@ public:
     double dodge_progress(double elapsed) const noexcept{return dodge_progress(player_actor(),elapsed);}
     double attack_range() const noexcept;
     const AttackDefinition* entry_attack(uint32_t gear,bool heavy) const noexcept;
+    // 单一格挡来源解析供状态、移动、AI、碰撞和快照共同使用。
+    uint32_t guard_gear(const ActorRuntime& actor)const noexcept{return weapon_system_.guard_gear(worn(actor,0),worn(actor,1),ability_system_);}
+    uint64_t guard_item(const ActorRuntime& actor)const noexcept{
+        const auto gear=guard_gear(actor);
+        return gear?inventory_system_.worn_item_for(actor.id,gear==worn(actor,1)?1:0):0;
+    }
+    bool guard_requested(const ActorRuntime& actor)const noexcept{return actor.control&&guard_gear(actor)&&(actor.control->flags_&NAUTILUS_INPUT_SECONDARY)&&!(actor.control->flags_&NAUTILUS_INPUT_BOW_AIM);}
     bool has_projectile(uint32_t gear) const noexcept{return weapon_system_.projectile(gear,ability_system_);}
     double projectile_draw(uint32_t gear) const noexcept{return weapon_system_.draw_time(gear,config_);}
     gamekit::action::Tags action_tags() const noexcept;
@@ -111,7 +118,7 @@ private:
         const auto& c=*actor.combat;return c.attack_release_pending_?c.attack_released_hold_s_:c.attack_hold_s_;
     }
     const AttackDefinition* next_attack(const AttackDefinition& action)const noexcept{return ability_system_.next(action);}
-    bool owns_action(uint32_t gear,const AttackDefinition& action)const noexcept{return weapon_system_.profile(gear).moveset_index==action.moveset_index;}
+    bool owns_action(uint32_t gear,const AttackDefinition& action)const noexcept{return weapon_system_.moveset_index(gear)==action.moveset_index;}
     void begin_combat_debug() noexcept{begin_combat_debug(player_actor());}
     bool start_attack(const AttackDefinition& d,uint64_t target,uint32_t combo,bool prepared=false,double prefix=0.){return start_weapon_attack(player_actor(),d,target,combo,prepared,prefix);}
     void attack_press(uint64_t locked_id){attack_press(player_actor(),locked_id);}

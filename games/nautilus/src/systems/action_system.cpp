@@ -7,8 +7,8 @@ namespace nautilus {
 gamekit::action::Tags ActionSystem::actor_tags(const ActorRuntime& actor) const noexcept{
     StateContext context;
     const auto main=worn(actor,0);
-    context.armed=main!=0;
-    context.guard_capable=weapon_system_.profile(worn(actor,1)).guard;
+    context.armed=weapon_system_.moveset_index(main)!=0;
+    context.guard_capable=guard_gear(actor)!=0;
     context.projectile_capable=has_projectile(main);
     if(actor.combat){
         const auto& combat=*actor.combat;
@@ -57,7 +57,7 @@ std::optional<size_t> ActionSystem::melee_target_index(const ActorRuntime& actor
     return actors_.index_of(*actor.combat->melee_target_);
 }
 const AttackDefinition* ActionSystem::entry_attack(const ActorRuntime& actor,bool heavy)const noexcept{
-    return ability_system_.resolve(actor.kind,weapon_system_.profile(worn(actor,0)).moveset_index,heavy).attack;
+    return ability_system_.resolve(actor.kind,weapon_system_.moveset_index(worn(actor,0)),heavy).attack;
 }
 bool ActionSystem::can_attack(ActorId source,ActorId target)const{
     if(!source||!target||source==target||!actors_.index_of(source)||!actors_.index_of(target))return false;
@@ -166,7 +166,7 @@ void ActionSystem::pause(){
     combat_state().bow_sight_.reset();player_state().actions_.clear();player_actor().state.body().buffer.clear();player_state().walk_=player_state().steer_=0;player_state().walk_forward_.reset();player_state().movement_.reset();
     if(dodge_elapsed()>=0)player_actor().state.body().timeline.cancel();
     if(preparing_attack())cancel_attack();else clear_attack_input();
-    player_state().flags_=0;combat_state().guard_held_=combat_state().perfect_guard_used_=false;combat_state().guard_age_=0;player_state().jump_charge_s_=0;
+    player_state().flags_=0;combat_state().guard_held_=combat_state().perfect_guard_used_=false;combat_state().guard_age_=0;combat_state().guard_item_=0;player_state().jump_charge_s_=0;
     player_state().air_jump_press_=false;
     if(player_actor().stance_==NAUTILUS_DODGE||player_actor().stance_==NAUTILUS_STEP_DODGE||player_actor().stance_==NAUTILUS_GUARD)player_actor().stance_=NAUTILUS_WALK;
 }

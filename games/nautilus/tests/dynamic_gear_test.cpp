@@ -33,7 +33,7 @@ int main(int argc,char** argv){
         write(fixture/"templates/inventory"/(name+".yaml"),item);
         write(fixture/"templates/equipment"/(name+".yaml"),gear);
         catalog+="  - {definition_id: "+id+", item_file: "+name+".yaml, equipment_file: "+name+".yaml, visual: sword, icon: gear_sword, blade: sword_blade, starter: "+(i==24?"true":"false")+", starter_equip: false}\n";
-        weapons+="  - {item_id: "+id+", moveset: sword, range_source: normal, range_m: 3.2, draw_s: 0, projectile_speed_mps: 0, guard: false}\n";
+        weapons+="  - {item_id: "+id+", capabilities: {attack: {moveset: sword, range_source: normal, range_m: 3.2, draw_s: 0, projectile_speed_mps: 0}, guard: {geometry: sword, socket: weapon}}}\n";
     }
     write(fixture/"templates/equipment/catalog.yaml",catalog);
     write(fixture/"templates/combat/weapons.yaml",weapons);
@@ -43,8 +43,15 @@ int main(int argc,char** argv){
     uint32_t gears[NAUTILUS_SLOT_COUNT]{};game.read_equipped_gears(gears);
     CHECK(gears[0]>32);
     nautilus_gear_info info{};CHECK(game.gear_info(gears[0],info));
-    CHECK(std::string_view(info.definition_id)=="nautilus_variant_24"&&std::string_view(info.visual)=="sword"&&info.heavy);
+    CHECK(std::string_view(info.definition_id)=="nautilus_variant_24"&&std::string_view(info.visual)=="sword"&&info.heavy&&info.attack&&info.guard);
     CHECK(game.player_attributes().attack==13);
+    // 新增武器不改 C++ 即可独立攻击和格挡；移除盾牌验证主手来源。
+    CHECK(game.unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
+    CHECK(game.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==NAUTILUS_OK);universe.update(20);
+    CHECK(game.snapshot().stance==NAUTILUS_GUARD);
+    std::vector<nautilus_actor_combat_frame> frames(game.combat_actor_count());game.read_combat_actors(frames);
+    CHECK(frames.front().guard_gear==gears[0]);
+    CHECK(game.submit_input(0,0,0,0)==NAUTILUS_OK);universe.update(20);
     uint64_t equipped=0,spare=0;
     for(const auto& row:game.player_inventory().items)if(std::string_view(row.definition_id)==info.definition_id){
         if(row.slot==NAUTILUS_SLOT_MAIN_HAND)equipped=row.id;else spare=row.id;

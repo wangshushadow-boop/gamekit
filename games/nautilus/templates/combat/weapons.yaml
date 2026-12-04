@@ -1,44 +1,50 @@
-schema_version: 1 # 配置版本，必须为 1
-weapons: # 装备定义与动作集的映射；攻击属性仍来自 equipment 模板
-  - item_id: nautilus_tool # 物品定义 ID，引用现有装备模板
-    moveset: "tool" # 动作集 ID，空字符串表示无主手攻击
-    range_source: normal # 默认距离来源：normal 为战斗规则，其余引用 world.yaml 对应射程
-    range_m: 0 # 武器独立攻击距离，米；0 表示沿用距离来源
-    draw_s: 0 # 拉弓蓄力时长，秒；0 使用 world.yaml 的 bow_draw_s，非投射物必须为 0
-    projectile_speed_mps: 0 # 满蓄力投射物速度，米/秒；0 使用 world.yaml 的 bow_arrow_speed_mps
-    guard: false # 是否提供盾面格挡能力
-  - item_id: nautilus_steel_tool # 物品定义 ID，引用现有装备模板
-    moveset: "steel_tool" # 动作集 ID，空字符串表示无主手攻击
-    range_source: normal # 默认距离来源：normal 为战斗规则，其余引用 world.yaml 对应射程
-    range_m: 0 # 武器独立攻击距离，米；0 表示沿用距离来源
-    draw_s: 0 # 拉弓蓄力时长，秒；0 使用 world.yaml 的 bow_draw_s，非投射物必须为 0
-    projectile_speed_mps: 0 # 满蓄力投射物速度，米/秒；0 使用 world.yaml 的 bow_arrow_speed_mps
-    guard: false # 是否提供盾面格挡能力
-  - item_id: nautilus_sword # 物品定义 ID，引用现有装备模板
-    moveset: "sword" # 动作集 ID，空字符串表示无主手攻击
-    range_source: sword # 默认距离来源：normal 为战斗规则，其余引用 world.yaml 对应射程
-    range_m: 0 # 武器独立攻击距离，米；0 表示沿用距离来源
-    draw_s: 0 # 拉弓蓄力时长，秒；0 使用 world.yaml 的 bow_draw_s，非投射物必须为 0
-    projectile_speed_mps: 0 # 满蓄力投射物速度，米/秒；0 使用 world.yaml 的 bow_arrow_speed_mps
-    guard: false # 是否提供盾面格挡能力
-  - item_id: nautilus_axe # 物品定义 ID，引用现有装备模板
-    moveset: "axe" # 动作集 ID，空字符串表示无主手攻击
-    range_source: axe # 默认距离来源：normal 为战斗规则，其余引用 world.yaml 对应射程
-    range_m: 0 # 武器独立攻击距离，米；0 表示沿用距离来源
-    draw_s: 0 # 拉弓蓄力时长，秒；0 使用 world.yaml 的 bow_draw_s，非投射物必须为 0
-    projectile_speed_mps: 0 # 满蓄力投射物速度，米/秒；0 使用 world.yaml 的 bow_arrow_speed_mps
-    guard: false # 是否提供盾面格挡能力
-  - item_id: nautilus_bow # 物品定义 ID，引用现有装备模板
-    moveset: "bow" # 动作集 ID，空字符串表示无主手攻击
-    range_source: bow # 默认距离来源：normal 为战斗规则，其余引用 world.yaml 对应射程
-    range_m: 0 # 武器独立攻击距离，米；0 表示沿用距离来源
-    draw_s: 0 # 拉弓蓄力时长，秒；0 使用 world.yaml 的 bow_draw_s，非投射物必须为 0
-    projectile_speed_mps: 0 # 满蓄力投射物速度，米/秒；0 使用 world.yaml 的 bow_arrow_speed_mps
-    guard: false # 是否提供盾面格挡能力
-  - item_id: nautilus_shield # 物品定义 ID，引用现有装备模板
-    moveset: "" # 动作集 ID，空字符串表示无主手攻击
-    range_source: normal # 默认距离来源：normal 为战斗规则，其余引用 world.yaml 对应射程
-    range_m: 0 # 武器独立攻击距离，米；0 表示沿用距离来源
-    draw_s: 0 # 拉弓蓄力时长，秒；0 使用 world.yaml 的 bow_draw_s，非投射物必须为 0
-    projectile_speed_mps: 0 # 满蓄力投射物速度，米/秒；0 使用 world.yaml 的 bow_arrow_speed_mps
-    guard: true # 是否提供盾面格挡能力
+schema_version: 2 # 配置版本，必须为 2；不接受旧版平铺字段
+weapons: # 装备 ID 与独立能力组合；属性仍由 equipment 模板提供
+  - item_id: nautilus_tool # 装备目录中的物品定义 ID
+    capabilities: # 能力映射；攻击和格挡可同时存在，也可单独存在
+      attack: # 普攻、重击及连击入口
+        moveset: tool # 引用 movesets.yaml 的动作集 ID
+        range_source: normal # 默认射程来源（normal 或现有世界调参项）
+        range_m: 0 # 独立射程（米），0 表示使用默认来源
+        draw_s: 0 # 投射物蓄力时间（秒），0 使用默认值
+        projectile_speed_mps: 0 # 投射物满蓄力速度（米/秒），0 使用默认值
+  - item_id: nautilus_steel_tool # 装备目录中的物品定义 ID
+    capabilities: # 能力映射；攻击和格挡可同时存在，也可单独存在
+      attack: # 普攻、重击及连击入口
+        moveset: steel_tool # 引用 movesets.yaml 的动作集 ID
+        range_source: normal # 默认射程来源（normal 或现有世界调参项）
+        range_m: 0 # 独立射程（米），0 表示使用默认来源
+        draw_s: 0 # 投射物蓄力时间（秒），0 使用默认值
+        projectile_speed_mps: 0 # 投射物满蓄力速度（米/秒），0 使用默认值
+  - item_id: nautilus_sword # 装备目录中的物品定义 ID
+    capabilities: # 能力映射；攻击和格挡可同时存在，也可单独存在
+      attack: # 普攻、重击及连击入口
+        moveset: sword # 引用 movesets.yaml 的动作集 ID
+        range_source: sword # 默认射程来源（normal 或现有世界调参项）
+        range_m: 0 # 独立射程（米），0 表示使用默认来源
+        draw_s: 0 # 投射物蓄力时间（秒），0 使用默认值
+        projectile_speed_mps: 0 # 投射物满蓄力速度（米/秒），0 使用默认值
+      guard: # 防御能力，与攻击定义互不排斥
+        geometry: sword # 引用 geometry.yaml 的格挡盒 ID
+        socket: weapon # 实际采样挂点（weapon 主手、shield 副手、projectile 持弓）
+  - item_id: nautilus_axe # 装备目录中的物品定义 ID
+    capabilities: # 能力映射；攻击和格挡可同时存在，也可单独存在
+      attack: # 普攻、重击及连击入口
+        moveset: axe # 引用 movesets.yaml 的动作集 ID
+        range_source: axe # 默认射程来源（normal 或现有世界调参项）
+        range_m: 0 # 独立射程（米），0 表示使用默认来源
+        draw_s: 0 # 投射物蓄力时间（秒），0 使用默认值
+        projectile_speed_mps: 0 # 投射物满蓄力速度（米/秒），0 使用默认值
+  - item_id: nautilus_bow # 装备目录中的物品定义 ID
+    capabilities: # 能力映射；攻击和格挡可同时存在，也可单独存在
+      attack: # 普攻、重击及连击入口
+        moveset: bow # 引用 movesets.yaml 的动作集 ID
+        range_source: bow # 默认射程来源（normal 或现有世界调参项）
+        range_m: 0 # 独立射程（米），0 表示使用默认来源
+        draw_s: 0 # 投射物蓄力时间（秒），0 使用默认值
+        projectile_speed_mps: 0 # 投射物满蓄力速度（米/秒），0 使用默认值
+  - item_id: nautilus_shield # 装备目录中的物品定义 ID
+    capabilities: # 能力映射；攻击和格挡可同时存在，也可单独存在
+      guard: # 防御能力，与攻击定义互不排斥
+        geometry: shield # 引用 geometry.yaml 的格挡盒 ID
+        socket: shield # 实际采样挂点（weapon 主手、shield 副手、projectile 持弓）

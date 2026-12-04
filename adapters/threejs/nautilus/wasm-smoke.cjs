@@ -92,7 +92,8 @@ const NautilusClient=require('./nautilus-client.js');
         assert.equal(initialPack.gold,20n);assert.equal(initialPack.bag_slots,30);assert.equal(initialPack.bag_count,3);
         assert.equal(initialPack.items.length,1);assert.equal(initialPack.items[0].slot,0);
         assert.equal(initialPack.items[0].definition_id,'nautilus_tool');assert.equal(initialPack.items[0].name,'工具');
-        const actions=new NautilusClient(wasm,42,8n,9n);
+        const actions=new NautilusClient(wasm,42,8n,9n,1,true);
+        actions.unequipSlot(1); // 主手剑自身同时提供攻击和防御
         try{
             actions.input(0,0,4);actions.update(20);
             assert.equal(actions.snapshot().stance,'guard');

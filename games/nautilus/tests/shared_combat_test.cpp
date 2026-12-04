@@ -134,9 +134,8 @@ int main(int argc,char** argv){
     CHECK(player.combat->attack_definition_==raider.combat->attack_definition_&&raider.combat->attack_heavy_);
     CHECK(characters.get_snapshot(player.id).value.stamina==characters.get_snapshot(raider.id).value.stamina);
     actions.cancel_attack(player);actions.cancel_attack(raider);
-    CHECK(inventory.add_player("nautilus_shield",1)==gamekit::inventory::InventoryError::none);
-    CHECK(inventory.equip_definition(player.id,NAUTILUS_GEAR_SHIELD,changed)&&changed);
-    CHECK(inventory.equip_npc(raider.id,NAUTILUS_GEAR_SHIELD+1));
+    // 同一件剑同时提供攻击和防御，不依赖另一只手的盾牌。
+    CHECK(actions.guard_gear(player)==NAUTILUS_GEAR_SWORD+1&&actions.guard_gear(raider)==NAUTILUS_GEAR_SWORD+1);
     for(auto* actor:{&player,&raider}){
         CHECK(ActorInputController::submit(*actor,0,0,NAUTILUS_INPUT_SECONDARY,0,0)==NAUTILUS_OK);
         actions.process_action_requests(*actor,.02);movement.update_actor(*actor,.02,actions,false);
@@ -193,14 +192,18 @@ int main(int argc,char** argv){
     CHECK(characters.get_snapshot(player.id).value.health==before_player&&characters.get_snapshot(raider.id).value.health==before_npc);
     // 真实新协议：只提供骨骼挂点（不返回是否命中），命中由公共 C++ 几何计算。
     battle.load_geometry(root);
-    struct PoseProbe{ActorId player,npc;unsigned player_calls=0,npc_calls=0,shield_calls=0;bool miss=true;} pose_probe{player.id,raider.id};
+    struct PoseProbe{ActorId player,npc;unsigned player_calls=0,npc_calls=0,shield_calls=0,sword_guard_calls=0;bool miss=true;} pose_probe{player.id,raider.id};
     battle.set_pose_sampler([](void* u,const nautilus_pose_sample_request* q,nautilus_socket_frame* out)->int32_t{
         auto& p=*static_cast<PoseProbe*>(u);
         if(q->actor_id==p.player)++p.player_calls;else if(q->actor_id==p.npc)++p.npc_calls;else return -1;
         const auto up=scale(q->origin,1/std::sqrt(dot(q->origin,q->origin)));
         const auto f=q->forward;const Vec3 right{f.y*up.z-f.z*up.y,f.z*up.x-f.x*up.z,f.x*up.y-f.y*up.x};
-        if(q->socket==1){
-            ++p.shield_calls;*out={add(add(q->origin,scale(up,.8)),scale(f,.72)),right,up,f};
+        if(std::string_view(q->animation)=="sword_block"){
+            // 同一盒中心位置，不同装备挂点与局部尺寸；确认主手采样不是盾牌挂点。
+            const bool sword=q->gear==NAUTILUS_GEAR_SWORD+1;
+            if(sword){if(q->socket!=0)return -1;++p.sword_guard_calls;}
+            else{if(q->gear!=NAUTILUS_GEAR_SHIELD+1||q->socket!=1)return -1;++p.shield_calls;}
+            *out={add(add(q->origin,scale(up,sword?.26:.8)),scale(f,.72)),right,up,f};
         }else{
             *out={add(q->origin,scale(up,p.miss?4.:.8)),right,f,up};
         }
@@ -219,14 +222,26 @@ int main(int argc,char** argv){
     for(int i=0;i<60;++i)for(auto* actor:{&player,&raider}){battle.update_weapon_attack(*actor,.02,0);battle.finish_weapon_attack(*actor);}
     CHECK(pose_probe.player_calls>0&&pose_probe.player_calls==pose_probe.npc_calls);
     CHECK(characters.get_snapshot(player.id).value.health==before_player&&characters.get_snapshot(raider.id).value.health==before_npc);
-    // 盾牌碰撞可先于身体发生。两种控制者都必须走同一采样接口。
+    // 剑与盾牌均通过同一碰撞执行器；分别验证玩家/NPC 使用主手与副手格挡。
     pose_probe.miss=false;
+    for(bool with_shield:{false,true}){
+        if(with_shield){
+            CHECK(inventory.add_player("nautilus_shield",1)==gamekit::inventory::InventoryError::none);
+            CHECK(inventory.equip_definition(player.id,NAUTILUS_GEAR_SHIELD,changed)&&changed);
+            CHECK(inventory.equip_npc(raider.id,NAUTILUS_GEAR_SHIELD+1));
+            CHECK(actions.guard_gear(player)==NAUTILUS_GEAR_SHIELD+1&&actions.guard_gear(raider)==NAUTILUS_GEAR_SHIELD+1);
+        }
     for(auto* source:{&player,&raider}){
         auto& defender=source==&player?raider:player;
         actions.clear_actor_actions(*source);actions.clear_actor_actions(defender);
         source->status.clear();defender.status.clear();*source->control={};*defender.control={};
-        source->stance_=NAUTILUS_WALK;defender.stance_=NAUTILUS_GUARD;
-        defender.combat->guard_held_=true;defender.combat->perfect_guard_used_=false;defender.combat->guard_age_=0;
+        source->stance_=NAUTILUS_WALK;defender.stance_=NAUTILUS_WALK;
+        const auto defense=characters.get_snapshot(defender.id).value;
+        CHECK(characters.apply_stamina_delta(defender.id,defense.effective_attributes.max_stamina-defense.stamina));
+        CHECK(ActorInputController::submit(defender,0,0,NAUTILUS_INPUT_SECONDARY,0,0)==NAUTILUS_OK);
+        defender.combat->guard_held_=false;
+        movement.update_actor(defender,.02,actions,false);
+        CHECK(defender.stance_==NAUTILUS_GUARD);
         const auto hp=characters.get_snapshot(defender.id).value.health;
         const auto stats=characters.get_snapshot(source->id).value;
         CHECK(characters.apply_stamina_delta(source->id,stats.effective_attributes.max_stamina-stats.stamina));
@@ -236,7 +251,8 @@ int main(int argc,char** argv){
         CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==source->id&&impacts[0].target_id==defender.id);
         CHECK((impacts[0].flags&NAUTILUS_IMPACT_PERFECT_GUARD)!=0);
     }
-    CHECK(pose_probe.shield_calls>0);
+    }
+    CHECK(pose_probe.shield_calls>0&&pose_probe.sword_guard_calls>0);
     // 销毁装备绑定前必须卸下；释放后玩家库存与属性不受影响。
     const auto old_id=archer.id;
     inventory.release_npc(old_id);CHECK(inventory.worn_for(old_id,0)==0);
