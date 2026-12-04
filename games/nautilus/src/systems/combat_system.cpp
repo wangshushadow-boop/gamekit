@@ -152,6 +152,13 @@ bool CombatExecutor::hit_actor(ActorId source,ActorId target){
     const auto a=actors_.index_of(source),b=actors_.index_of(target);
     return a&&b&&resolve_hit(*a,*b);
 }
+double CombatExecutor::elevation_delta(const ActorRuntime& source,const ActorRuntime& target)const noexcept{
+    return planet_.height(target.pose.p)+target.height_-planet_.height(source.pose.p)-source.height_;
+}
+// 按当前高差换算可用的水平射程。踏步预算仍以地表米数计算。
+static double approach_gap(double surface_distance,double elevation,double range)noexcept{
+    return surface_distance-std::sqrt(std::max(0.,range*range-elevation*elevation));
+}
 // 玩家可采集；所有持武器角色共用选敌、接敌与命中执行。
 void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
     const auto source_index=actors_.index_of(source);if(!source_index)return;
@@ -174,7 +181,8 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
         const auto& actor=actors_[i];
         if(actor.mode==NAUTILUS_REST||(locked_id&&actor.id!=locked_id)||!action_system_.can_attack(owner.id,actor.id))continue;
         const auto d=distance(pose.p,actor.pose.p);
-        const double separation=std::hypot(d,owner.height_-actor.height_);
+        const double elevation=elevation_delta(owner,actor);
+        const double separation=std::hypot(d,elevation);
         const bool in_reach=separation<=range;
         // 辅助范围内可以踏步出手，伤害仍由落刀判定。
         if(separation>std::max(range,config_.melee_assist_range_m))continue;
@@ -196,7 +204,7 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
         combat.swing_from_=pose.f;
         combat.swing_toward_=direction;
         // 留少量落刀余量，避免球面距离的舍入误差造成边界挥空。
-        combat.melee_step_m_=!owner.height_&&d>range?d-range+0.01:0.;
+        combat.melee_step_m_=!owner.height_&&!in_reach?approach_gap(d,elevation,range)+0.01:0.;
     }
 }
 std::optional<size_t> CombatExecutor::find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const{
@@ -275,7 +283,7 @@ void CombatExecutor::advance_weapon(ActorRuntime& owner,double dt,double speed){
     bool approaching=false;
     if(combat.melee_step_m_>0&&action_system_.melee_target_index(owner)&&action_system_.attack_remaining(owner)>0){
         const auto& target=actors_[*action_system_.melee_target_index(owner)];
-        const double gap=distance(player.pose.p,target.pose.p)-action_system_.attack_range(owner);
+        const double gap=approach_gap(distance(player.pose.p,target.pose.p),elevation_delta(owner,target),action_system_.attack_range(owner));
         if((owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS))combat.attack_approach_s_+=dt;
         const bool within_budget=!(owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS)||combat.attack_approach_s_<=config_.attack_approach_max_s+1e-9;
         if(within_budget&&(!owner.control||!owner.control->walk_)&&!owner.height_&&gap>0&&target.mode!=NAUTILUS_REST&&distance(player.pose.p,target.pose.p)<=std::max(config_.melee_assist_range_m,action_system_.attack_range(owner))&&visible(player.pose.p,target.pose.p)){

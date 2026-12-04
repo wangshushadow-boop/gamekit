@@ -474,7 +474,7 @@ func sample_combat_pose(q:Dictionary)->PackedVector3Array:
 		if found:break
 	if not found:return PackedVector3Array()
 	if not art.animate(sweep_actor,[str(q.animation)],false,float(q.phase)):return PackedVector3Array()
-	ActionPose.apply_offset(sweep_actor,q.action_direction)
+	ActionPose.apply_offset(sweep_actor,q.action_direction,int(q.socket))
 	var transform:Transform3D=weapon_sweep.socket_transform(sweep_actor,int(q.socket),str(q.visual))
 	if absf(transform.basis.determinant())<.000001:return PackedVector3Array()
 	if int(q.socket)==2 and not Vector3(q.action_direction).is_zero_approx():
@@ -561,7 +561,9 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 		if not art.animate(actor,clips,phase<0,phase,backwards) and (int(state.attack.stage)>=2 or state.stance in [3,5] or aiming):
 			push_error("可见动作动画缺失："+str(clips))
 	var aim_direction:Vector3=state.action_direction
-	if visual.aim_pose!=null:visual.aim_pose.direction=aim_direction
+	if visual.aim_pose!=null:
+		visual.aim_pose.direction=aim_direction
+		visual.aim_pose.attack_socket=int(state.attack.socket) if int(state.attack.stage)>0 else -1
 	# 保留行走/冲刺动画循环，仅叠加由蓄力进度驱动的准备姿态。
 	if is_instance_valid(jump_modifier):
 		var charge:float=float(state.attack.get("jump_charge_phase",0.0))

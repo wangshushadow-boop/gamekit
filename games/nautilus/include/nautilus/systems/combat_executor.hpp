@@ -63,6 +63,7 @@ private:
     void sampled_sweep(ActorRuntime& actor,double previous_s,double elapsed_s);
     std::optional<size_t> find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const;
     void select_melee_target(ActorId source,ActorId locked_id);
+    double elevation_delta(const ActorRuntime& source,const ActorRuntime& target)const noexcept;
     std::optional<Vec3> update_action_direction(ActorRuntime& actor,const AbilityExecution& action,Vec3 origin)const;
     Vec3 action_origin(const ActorRuntime& actor,const AbilityExecution& action)const;
     void loose_arrow(ActorId source,double charge);

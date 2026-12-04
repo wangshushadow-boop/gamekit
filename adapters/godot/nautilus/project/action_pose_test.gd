@@ -23,6 +23,7 @@ func run()->void:
 		view.art.set_equipment(visible_actor,[row[0]])
 		view.art.animate(visible_actor,[row[1]],false,.48)
 		visual.aim_pose.direction=q.action_direction
+		visual.aim_pose.attack_socket=row[2]
 		if row[2]==2:
 			visual.bow.configure(visible_actor)
 			visual.bow.update(q.action_direction,up,front,.48,true)
