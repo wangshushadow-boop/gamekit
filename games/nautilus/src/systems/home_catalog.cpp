@@ -36,8 +36,9 @@ HomeCatalog load_home_catalog(const std::filesystem::path& path) {
     const auto docs = YAML::LoadAllFromFile(path.string());
     if (docs.size() != 1) throw std::runtime_error("家园目录必须为一个文档");
     const auto& root = docs.front();
-    check_fields(root, {"schema_version", "buildings", "warehouse_slots", "warehouse_weight_g", "crop", "recipe"});
+    check_fields(root, {"schema_version", "construction_tool", "buildings", "warehouse_slots", "warehouse_weight_g", "crop", "recipe"});
     HomeCatalog catalog;
+    catalog.construction_tool = item_id(root, "construction_tool");
     const auto buildings = root["buildings"];
     if (root["schema_version"].as<int>() != 1 || !buildings.IsSequence() || buildings.size() != catalog.buildings.size())
         throw std::runtime_error("家园目录版本或建筑数量非法");

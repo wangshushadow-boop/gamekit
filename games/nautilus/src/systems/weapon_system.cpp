@@ -45,7 +45,7 @@ void WeaponSystem::load_yaml(std::string_view yaml,const AbilitySystem& abilitie
         seen[gear+1]=true;
         auto& p=candidate[gear+1];p.switch_animation=clip(row["switch_animation"]);
         const auto caps=row["capabilities"];
-        if(caps.size()==0||caps.size()>2)throw std::runtime_error("武器能力列表为空或过多："+item);
+        if(caps.size()>2)throw std::runtime_error("武器能力列表过多："+item);
         // 每种能力独立解析；拒绝重复或未知能力，不保留旧版平铺字段。
         for(const auto& entry:caps){
             const auto key=entry.first.as<std::string>();const auto data=entry.second;

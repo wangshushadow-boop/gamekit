@@ -1,0 +1,6 @@
+# 建造锤装备规则
+schema_version: 1 # 装备模板版本
+id: equipment.nautilus_construction_hammer # 穿戴规则标识
+item_definition_id: nautilus_construction_hammer # 关联物品
+slot: main_hand # 建造锤占用主手，可绑定 1–4 快捷栏
+modifiers: [] # 不改变角色攻击力或其他战斗属性

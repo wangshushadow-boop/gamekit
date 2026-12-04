@@ -8,7 +8,7 @@ const ACTIVE:=Color("#d6e3b3")
 const ATLAS:=preload("res://ui/icons.svg")
 const SYMBOLS:="star food tool_filter more health stamina attack defense speed bag coin berry seed friendship wood stone tool steel bench cabin grid head chest legs feet ring hand resource person close"
 # 独立图标不能在脚本编译期 preload：增量构建可能尚未生成新 SVG 的导入缓存。
-const ITEM_NAMES=["berry","seed","wood","stone","tool","steel","bench","cabin","gear_sword","gear_axe","gear_bow","gear_shield","gear_helmet","gear_chest","gear_leggings","gear_boots","gear_ring","gear_vest","slot_main_hand","slot_off_hand","slot_head","slot_chest","slot_legs","slot_feet","slot_ring","item_unknown"]
+const ITEM_NAMES=["warehouse","farmland","furnace","spirit_herb","healing_pill","construction_hammer","berry","seed","wood","stone","tool","steel","bench","cabin","gear_sword","gear_axe","gear_bow","gear_shield","gear_helmet","gear_chest","gear_leggings","gear_boots","gear_ring","gear_vest","slot_main_hand","slot_off_hand","slot_head","slot_chest","slot_legs","slot_feet","slot_ring","item_unknown"]
 static var textures:Dictionary={}
 static var item_textures:Dictionary={}
 

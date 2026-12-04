@@ -25,6 +25,7 @@ struct RecipeDefinition {
 };
 
 struct HomeCatalog {
+    std::string construction_tool;
     std::array<BuildingDefinition, 5> buildings{};
     uint32_t warehouse_slots{};
     uint64_t warehouse_weight_g{};

@@ -1,0 +1,7 @@
+# 建造锤物品
+schema_version: 1 # 物品模板版本
+id: nautilus_construction_hammer # 供快捷栏、装备和家园引用的稳定标识
+name: 建造锤 # 背包和快捷栏的显示名称
+category: tool # 工具类别
+max_stack: 1 # 每把锤子单独占一格
+unit_weight_g: 650 # 单把锤子的重量，克

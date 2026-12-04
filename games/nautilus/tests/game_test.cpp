@@ -32,14 +32,27 @@ int main(int argc,char** argv){
     }
     CHECK(sword_count==1&&tool_count==1);
     Game default_restored(root,42);CHECK(default_restored.restore_split(stocked.capture_player(),stocked.capture_planet(0)));
-    CHECK(default_restored.player_attributes().attack==8&&default_restored.player_inventory().items.size()==18);
+    CHECK(default_restored.player_attributes().attack==8&&default_restored.player_inventory().items.size()==19);
+    // 建造锤是独立的主手实例：快捷换装不改变背包总数，也不会触发攻击。
+    CHECK(!default_restored.construction_tool_equipped());
+    uint64_t hammer_item=0;
+    for(const auto& item:default_restored.player_inventory().items)
+        if(std::string_view(item.definition_id)==config.home.construction_tool)hammer_item=item.id;
+    CHECK(hammer_item && default_restored.bind_quickslot_item(1,hammer_item)==NAUTILUS_OK);
+    CHECK(default_restored.submit_input(0,0,0,NAUTILUS_QUICKSLOT_2)==NAUTILUS_OK);
+    for(int i=0;i<40;++i) default_restored.update(20);
+    CHECK(default_restored.construction_tool_equipped() && default_restored.instance_quickbar().held==hammer_item);
+    CHECK(default_restored.player_attributes().attack==0);
+    CHECK(default_restored.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==NAUTILUS_OK);
+    default_restored.update(20);
+    CHECK(default_restored.snapshot().swing==0);
     CHECK(stocked.snapshot().berries==10&&stocked.shop().seeds==10&&stocked.home_state().wood==20&&stocked.home_state().stone==20);
     CHECK(stocked.home_state().benches==2&&stocked.home_state().cabins==2&&stocked.shop().tool_owned==1);
     CHECK(stocked.submit_input(0,0,0,NAUTILUS_EQUIP_TOOL)==0);stocked.update(20);CHECK(stocked.snapshot().actors[0].attack==9);
     CHECK(stocked.submit_input(0,0,0,NAUTILUS_EQUIP_BASIC_TOOL)==0);stocked.update(20);CHECK(stocked.snapshot().actors[0].attack==5);
     Game stocked_restored(root,42);CHECK(stocked_restored.restore_split(stocked.capture_player(),stocked.capture_planet(0)));
     CHECK(stocked_restored.home_state().wood==20&&stocked_restored.shop().tool_owned==1);
-    CHECK(stocked_restored.player_inventory().items.size()==18);
+    CHECK(stocked_restored.player_inventory().items.size()==19);
     // 任意物品可在三个独立背包中选择格号，读档保留名称及位置。
     auto pack=stocked_restored.player_inventory();
     CHECK(pack.state.bag_count==3&&pack.state.bag_slots==30);

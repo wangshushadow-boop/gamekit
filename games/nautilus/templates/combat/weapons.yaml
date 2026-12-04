@@ -118,3 +118,10 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
     bindings: # 主/次输入通道；优先级较高者获胜
       primary: {ability: none, priority: 0} # 主动作
       secondary: {ability: guard, priority: 20} # 次动作
+  - item_id: nautilus_construction_hammer # 建造工具的手持表现
+    occupies_off_hand: false # 副手仍然可用
+    switch_animation: sword_idle # 与已有单手工具共用换装姿势
+    capabilities: {} # 此工具只提供建造交互
+    bindings: # 两个输入通道均不绑定战斗能力
+      primary: {ability: none, priority: 0} # 主手使用由家园建造入口处理
+      secondary: {ability: none, priority: 0} # 不影响盾牌等副手装备

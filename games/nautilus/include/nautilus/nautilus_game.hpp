@@ -113,6 +113,7 @@ public:
     nautilus_shop_state shop()const{return player_assets_.shop(world_system_.near_shop());}
     nautilus_home_state home_state()const{return world_system_.home_state(player_id_,planet_id_,environment_system_.frame().state.day_fraction);}
     std::span<const nautilus_building> buildings() const noexcept{return world_system_.buildings();}
+    bool construction_tool_equipped()const;
     bool build_option(uint32_t kind,nautilus_build_option& out) const;
     bool home_process(uint32_t kind,nautilus_home_process& out) const;
     bool preview_building(uint32_t kind,double rotation,nautilus_building& out) const {

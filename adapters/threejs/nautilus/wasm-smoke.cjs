@@ -9,22 +9,37 @@ const NautilusClient=require('./nautilus-client.js');
     const rabbits=1+extra('wild_rabbits'),beasts=2+extra('wild_beasts');
     const starter=new NautilusClient(wasm,42,1n,1n,1,true);
     try{
+        // 从真实嵌入式目录读取价格/丹方，验证 WASM 的 64 位整数和结构体布局。
+        for(const kind of [3,4,5]){
+            const option=starter.buildOption(kind);
+            assert.equal(option.kind,kind);assert.ok(option.name.length);assert.ok(option.wood+option.stone>0);
+            const ghost=starter.previewBuilding(kind,Math.PI/4);
+            assert.equal(ghost.kind,kind);assert.ok(Math.abs(Math.hypot(...ghost.p)-1)<1e-8);
+            assert.ok(Math.abs(Math.hypot(...ghost.f)-1)<1e-8);
+        }
+        for(const kind of [4,5]){
+            const recipe=starter.homeProcess(kind);
+            assert.ok(recipe.duration>0&&recipe.inputCount>0&&recipe.outputCount>0);
+            assert.ok(recipe.input.length&&recipe.output.length);
+        }
         const s=starter.snapshot();assert.equal(s.berries,10);assert.equal(s.shop.seeds,10);
         assert.equal(s.estate.wood,20);assert.equal(s.estate.stone,20);
         assert.equal(s.estate.benches,2);assert.equal(s.estate.cabins,2);
         assert.equal(s.animals.filter(x=>x.kind==='rabbit').length,rabbits);
         assert.equal(s.animals.filter(x=>x.kind==='beast').length,beasts);
-        assert.equal(starter.inventory().items.length,18);
+        assert.equal(starter.inventory().items.length,19);
         assert.equal(starter.inventory().items.find(x=>x.slot===0).definition_id,'nautilus_sword');
         assert.equal(starter.inventory().items.find(x=>x.definition_id==='nautilus_tool').slot,-1);
         for(const [action,attack] of [[9,9],[17,5]]){starter.input(0,0,0,action);starter.update(20);assert.equal(starter.attributes().attack,attack);}
         assert.equal(starter.inventory().items.filter(x=>x.slot>=0).length,7);
+        const hammer=starter.inventory().items.find(x=>x.definition_id==='nautilus_construction_hammer');
+        assert.ok(hammer);starter.equipItem(hammer.id);assert.equal(starter.constructionToolEquipped(),true);
         const defense=starter.attributes().defense;
         starter.unequipSlot(2);assert.ok(starter.attributes().defense<defense);
         starter.equipItem(starter.inventory().items.find(x=>x.definition_id==='nautilus_helmet').id);
         assert.equal(starter.attributes().defense,defense);
         const sword=starter.inventory().items.find(x=>x.definition_id==='nautilus_sword');
-        starter.equipItem(sword.id);assert.equal(starter.attributes().attack,8);
+        starter.equipItem(sword.id);assert.equal(starter.constructionToolEquipped(),false);assert.equal(starter.attributes().attack,8);
         assert.equal(starter.inventory().items.find(x=>x.slot===0).id,sword.id);
         const wood=starter.inventory().items.find(x=>x.definition_id==='nautilus_wood');
         starter.moveItem(wood.id,2,19);starter.renameBag(2,'材料');
@@ -33,7 +48,7 @@ const NautilusClient=require('./nautilus-client.js');
         const before=starter.saveUniverse();starter.restoreUniverse(before);assert.equal(starter.snapshot().estate.wood,20);
         assert.equal(layout().bag_index,2);assert.equal(layout().slot_index,19);assert.equal(starter.inventory().bag_names[2],'材料');
         const target=starter.planets().find(p=>p.status===0);starter.travel(target.id);assert.equal(starter.snapshot().berries,10);
-        assert.equal(starter.snapshot().estate.wood,20);assert.equal(starter.inventory().items.length,18);assert.equal(layout().slot_index,19);
+        assert.equal(starter.snapshot().estate.wood,20);assert.equal(starter.inventory().items.length,19);assert.equal(layout().slot_index,19);
     }finally{starter.dispose();}
     const game=new NautilusClient(wasm,42);
     try{

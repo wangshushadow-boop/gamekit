@@ -107,6 +107,15 @@ protected:
         ClassDB::bind_method(D_METHOD("motion_smoke"), &NautilusBridge::motion_smoke);
         ClassDB::bind_method(D_METHOD("snapshot"), &NautilusBridge::snapshot);
         ClassDB::bind_method(D_METHOD("frame_snapshot"), &NautilusBridge::frame_snapshot);
+        ClassDB::bind_method(D_METHOD("construction_tool_equipped"), &NautilusBridge::construction_tool_equipped);
+        ClassDB::bind_method(D_METHOD("build_option","kind"), &NautilusBridge::build_option);
+        ClassDB::bind_method(D_METHOD("building_preview","kind","rotation"), &NautilusBridge::building_preview);
+        ClassDB::bind_method(D_METHOD("craft_building","kind"), &NautilusBridge::craft_building);
+        ClassDB::bind_method(D_METHOD("place_building","kind","rotation"), &NautilusBridge::place_building);
+        ClassDB::bind_method(D_METHOD("remove_building","id"), &NautilusBridge::remove_building);
+        ClassDB::bind_method(D_METHOD("home_process","kind"), &NautilusBridge::home_process);
+        ClassDB::bind_method(D_METHOD("facility","id"), &NautilusBridge::facility);
+        ClassDB::bind_method(D_METHOD("facility_action","id","operation","item","quantity"), &NautilusBridge::facility_action);
         ClassDB::bind_method(D_METHOD("inventory_revision"), &NautilusBridge::inventory_revision);
         ClassDB::bind_method(D_METHOD("read_impacts"), &NautilusBridge::read_impacts);
         ClassDB::bind_method(D_METHOD("set_pose_sampler","callback"),&NautilusBridge::set_pose_sampler);
@@ -413,6 +422,69 @@ public:
         if(nautilus_get_scenery(ctx,rows.data(),n,&n)) return out;
         for(const auto& x:rows) { Dictionary row; row["p"]=vec(x.p); row["radius"]=x.radius_m; row["kind"]=x.kind; out.append(row); }
         return out;
+    }
+    bool construction_tool_equipped() const {return nautilus_is_construction_tool_equipped(ctx)!=0;}
+    Dictionary build_option(uint32_t kind) const {
+        nautilus_build_option value{};
+        Dictionary row;
+        if(nautilus_get_build_option(ctx,kind,&value)!=NAUTILUS_OK)return row;
+        row["kind"]=value.kind;
+        row["name"]=String::utf8(value.name);
+        row["wood"]=value.wood;
+        row["stone"]=value.stone;
+        row["owned"]=value.owned;
+        return row;
+    }
+    Dictionary building_preview(uint32_t kind,double rotation) const {
+        nautilus_building building{};uint32_t allowed=0;
+        Dictionary row;
+        if(nautilus_preview_building(ctx,kind,rotation,&building,&allowed)!=NAUTILUS_OK)return row;
+        row["p"]=vec(building.p);
+        row["f"]=vec(building.f);
+        row["allowed"]=allowed!=0;
+        return row;
+    }
+    int craft_building(uint32_t kind){return nautilus_craft_building(ctx,kind);}
+    int place_building(uint32_t kind,double rotation){return nautilus_place_building(ctx,kind,rotation);}
+    int remove_building(int64_t id){return nautilus_remove_building(ctx,id);}
+    int facility_action(int64_t id,uint32_t operation,int64_t item,uint32_t quantity){
+        return nautilus_facility_action(ctx,id,operation,item,quantity);
+    }
+    Dictionary home_process(uint32_t kind) const {
+        nautilus_home_process value{};
+        Dictionary row;
+        if(nautilus_get_home_process(ctx,kind,&value)!=NAUTILUS_OK)return row;
+        row["duration_s"]=value.duration_s;
+        row["heal_hp"]=value.heal_hp;
+        row["input_name"]=String::utf8(value.input_name);
+        row["output_name"]=String::utf8(value.output_name);
+        row["input_count"]=value.input_count;
+        row["output_count"]=value.output_count;
+        return row;
+    }
+    Dictionary facility(int64_t id) const {
+        nautilus_facility_state state{};
+        Dictionary row;
+        if(nautilus_get_facility(ctx,id,&state)!=NAUTILUS_OK)return row;
+        row["kind"]=state.kind;
+        row["phase"]=state.phase;
+        row["remaining_ms"]=int64_t(state.remaining_ms);
+        row["capacity"]=state.capacity;
+        if(state.kind==NAUTILUS_WAREHOUSE){
+            std::vector<nautilus_player_item> stored(state.item_count);
+            uint32_t count=0;
+            if(nautilus_get_warehouse_items(ctx,id,stored.data(),state.item_count,&count)!=NAUTILUS_OK)return {};
+            Array items;
+            for(uint32_t i=0;i<count;++i){
+                Dictionary item;
+                item["id"]=int64_t(stored[i].id);
+                item["name"]=String::utf8(stored[i].name);
+                item["quantity"]=stored[i].quantity;
+                items.append(item);
+            }
+            row["items"]=items;
+        }
+        return row;
     }
     Dictionary inventory() const {
         nautilus_player_inventory_state s{};

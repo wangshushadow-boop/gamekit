@@ -4,7 +4,7 @@ import {applyGearVisuals} from './character-visual.js';
 
 const defaultsKey='nautilus.new-home-config';
 const header='# nautilus-config ';
-const created=path=>path==='world.yaml'||path==='templates/universe.yaml'||path==='templates/combat/actors.yaml'||path.startsWith('templates/planet/');
+const created=path=>path==='world.yaml'||path==='templates/universe.yaml'||path==='templates/home/catalog.yaml'||path==='templates/combat/actors.yaml'||path.startsWith('templates/planet/');
 
 // MEMFS 中的原始包保持可读。两个暂存目录轮换，失败的编辑不会覆盖当前实例使用的文件。
 export function configFiles(fs){
@@ -105,6 +105,8 @@ export async function bindTuning({files,game,wasm,bindings,draw,art,suspend,chan
     document.body.append(dialog);dialog.append(select,editor,status,apply,close);
     const drafts=new Map();
     for(const path of [...files.originals.keys(),...adapter.keys()].sort()){
+        // 已放置的设施依赖创建时的物品、容量和配方；家园目录只在创建页面编辑。
+        if(game&&path==='templates/home/catalog.yaml')continue;
         if(game||path!=='templates/presentation.yaml')select.add(new Option(path,path));
     }
     select.value='world.yaml';

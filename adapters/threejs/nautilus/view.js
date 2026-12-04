@@ -17,6 +17,7 @@ const materials=new Map();
 const ball=new T.SphereGeometry(1,16,12);
 const cube=new T.BoxGeometry(1,1,1);
 const cone=new T.ConeGeometry(1,1,8);
+const cylinder=new T.CylinderGeometry(1,1,1,12);
 
 function part(parent,geometry,color,position,scale) {
     if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.91}));
@@ -167,6 +168,24 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
             part(g,cube,0xc58f59,[0,.45,0],[1.15,.16,.47]);
             part(g,cube,0xd6a36d,[0,.78,.18],[1.15,.42,.12]);
             for(const x of [-.42,.42])part(g,cube,0x8b7157,[x,.21,0],[.12,.42,.35]);
+        }else if(item.kind===3){
+            // 箍带和前侧搭扣让仓储箱的朝向在预览中也清晰可见。
+            part(g,cube,0xac7748,[0,.43,0],[1.5,.72,.92]);
+            part(g,cube,0xcb9455,[0,.85,0],[1.57,.17,.98]);
+            for(const x of [-.52,.52])part(g,cube,0x5b625a,[x,.48,0],[.12,.91,1.0]);
+            part(g,cube,0xd5b261,[0,.69,-.50],[.20,.23,.07]);
+        }else if(item.kind===4){
+            part(g,cube,0x654534,[0,.07,0],[1.65,.20,1.22]);
+            for(const x of [-.79,.79])part(g,cube,0xb38a59,[x,.17,0],[.09,.19,1.30]);
+            for(const z of [-.60,.60])part(g,cube,0xb38a59,[0,.17,z],[1.66,.19,.09]);
+            for(const x of [-.48,0,.48])part(g,cube,0x815536,[x,.17,0],[.19,.13,1.04]);
+        }else if(item.kind===5){
+            part(g,cylinder,0x746252,[0,.17,0],[.59,.32,.59]);
+            oval(g,0x557e76,0,.65,0,.59,.53,.59);
+            part(g,cylinder,0xb28c52,[0,.95,0],[.49,.14,.49]);
+            part(g,cone,0x46756b,[0,1.14,0],[.54,.31,.54]);
+            oval(g,0xd9ad67,0,1.33,0,.09,.11,.09);
+            part(g,cube,0x463c35,[0,.19,-.55],[.31,.20,.08]);
         }else if(!put(g,style===2?'cabin':'house')){
             part(g,cube,0xffe6b8,[0,.73,0],[1.55,1.45,1.35]);
             const roof=part(g,new T.ConeGeometry(1,1,4),0xce8164,[0,1.73,0],[1.42,.85,1.42]);roof.rotation.y=Math.PI/4;
@@ -309,6 +328,18 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         renderer.render(scene,camera);
         return frameState;
     }
+    let ghost=null;
+    const ghostMaterial=new T.MeshBasicMaterial({color:0x5bddab,transparent:true,opacity:.53,depthWrite:false});
+    draw.setPlacementPreview=preview=>{
+        if(!preview||preview.kind!==ghost?.userData.previewKind){
+            if(ghost){surface.remove(ghost);ghost=null;}
+            if(!preview)return;
+            ghost=buildingModel(preview);ghost.userData.previewKind=preview.kind;
+            ghost.traverse(obj=>{if(obj.isMesh)obj.material=ghostMaterial;});
+        }
+        orient(ghost,preview.p,preview.f,surfaceRadius(preview.p)-.025);
+        ghostMaterial.color.setHex(preview.allowed?0x5bddab:0xe8816e);
+    };
     draw.applyCamera=next=>{
         for(const section of ['camera','universe','lod'])Object.assign(config[section],next[section]);
         orbit.resize(camera.aspect,universe.rescale());

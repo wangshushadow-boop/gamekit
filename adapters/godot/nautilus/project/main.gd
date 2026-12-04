@@ -59,6 +59,7 @@ func _ready()->void:
 	hud.intro.home_requested.connect(new_home)
 	hud.intro.continue_requested.connect(continue_game)
 	hud.action_requested.connect(func(action):pending.append(action))
+	hud.homestead.command.connect(home_command)
 	hud.bag.equip_requested.connect(func(id,slot):change_equipment(game.equip_item(id,slot)))
 	hud.bag.unequip_requested.connect(func(slot,bag,cell):change_equipment(game.unequip_slot(slot,bag,cell)))
 	hud.bag.move_requested.connect(func(id,bag,cell):change_equipment(game.move_item(id,bag,cell)))
@@ -98,6 +99,21 @@ func enter_world()->void:
 	tuning.reapply()
 	refresh(true)
 	hud.feedback.hide()
+
+func home_command(method:String,args:Array)->void:
+	var result:int=game.callv(method,args)
+	if result!=0:
+		var errors:={7:"需要当前星球的建造权限",9:"请靠近对应设施或家园工作台",10:"所需物品不足",11:"容器空间不足",12:"设施正在使用或存有物品",13:"尚未完成",14:"生命值已满",15:"此处无法放置"}
+		hud.notice(errors.get(result,"操作失败（%d）"%result))
+		return
+	if method=="place_building":hud.homestead.stop_preview()
+	hud.homestead.next_update=0
+	refresh(false)
+	hud.notice("操作完成")
+	save_game()
+
+func placing_home()->bool:
+	return hud.panel.visible and hud.tabs.current_tab==1 and hud.homestead.previewing and not hud.settings.visible
 
 func release_mouse()->void:
 	view.set_bow_aim(false)
@@ -155,7 +171,7 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 		if not repeated and not hud.panel.visible and view.distance<60:
 			pending.append(24+int(action.trim_prefix("quickslot_"))-1)
 		return true
-	if not allows_world_input():return false
+	if not allows_world_input() and not (placing_home() and action in DIRECTIONS):return false
 	if action=="lock_on":
 		if not repeated and view.distance<60:view.toggle_lock()
 		return true
@@ -164,7 +180,7 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 			var was_held:bool=bindings.pressed(action)
 			bindings.down(key)
 			if not was_held:
-				if action!="walk_forward" and gestures.direction_pressed(action,Time.get_ticks_msec()) and view.distance<60 and not bindings.pressed("dodge"):
+				if not placing_home() and action!="walk_forward" and gestures.direction_pressed(action,Time.get_ticks_msec()) and view.distance<60 and not bindings.pressed("dodge"):
 					queue_evade(21,direction_for(action))
 				# 翻滚键先于方向键、且尚未提交固定步时，补全本次翻滚方向。
 				if bindings.pressed("dodge") and 18 in pending and evade_direction==Vector3.ZERO:
@@ -176,6 +192,10 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 			queue_evade(18,movement_direction())
 		return true
 	if action in ["primary_action","secondary_action"]:
+		if action=="primary_action" and not repeated and not hud.panel.visible and view.distance<60 and game.construction_tool_equipped():
+			release_input()
+			hud.show_tab(1)
+			return true
 		if not repeated:
 			var was_held:bool=bindings.pressed(action)
 			bindings.down(key)
@@ -327,6 +347,9 @@ func _physics_process(delta:float)->void:
 		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2) | (int(bindings.pressed("primary_action"))<<5) | (int(view.bow_aim)<<4) | (int(bindings.pressed("jump"))<<3)
 		facing=view.lock_facing() if view.lock_target>=0 and not sprint else movement
 		if view.bow_aim:facing=(-view.camera.global_basis.z).slide(view.up_before).normalized()
+	if get_window().has_focus() and placing_home():
+		movement=movement_direction()
+		facing=movement
 	var acted:=not pending.is_empty()
 	for action in pending:
 		var locked_id:int=view.lock_id if action in [3,20,22,29,30,32] and view.lock_target>=0 else 0
@@ -391,12 +414,22 @@ func refresh(force:bool,dt:float=.02,keep_camera:bool=false)->void:
 		active_planet=state.planet_id
 	# 事件只在本次刷新消费，旅行/读档重建会清理旧星球反馈。
 	view.draw_state(state,dt,game.read_impacts())
+	view.refresh_facility_visuals(game,state)
 	var hud_start:int=Time.get_ticks_usec()
 	hud.draw_state(state)
 	hud.quickbar.visible=view.distance<60 and not hud.intro.visible and not hud.settings.visible and (not hud.panel.visible or hud.tabs.current_tab==0)
 	if hud.quickbar.visible:
 		hud.quickbar.render(state.quickbar,bool(state.guard_capable),bindings.current,hud.panel.visible)
 	if hud.panel.visible and hud.tabs.current_tab==0:refresh_inventory()
+	if hud.panel.visible and hud.tabs.current_tab==1:
+		hud.homestead.draw_home(game,state)
+	if placing_home():
+		var kind:int=hud.homestead.selected(hud.homestead.build_kind)
+		var preview:Dictionary=game.building_preview(kind,hud.homestead.rotation_rad)
+		view.show_placement(kind,state.style,preview)
+		hud.homestead.draw_preview(bool(preview.get("allowed",false)))
+	elif view.ghost_kind>=0:
+		view.show_placement(0,state.style,{})
 	refresh_perf=view.view_perf.duplicate()
 	refresh_perf["snapshot_ms"]=snapshot_ms
 	refresh_perf["hud_ms"]=float(Time.get_ticks_usec()-hud_start)/1000.0

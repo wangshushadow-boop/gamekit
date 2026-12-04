@@ -26,7 +26,7 @@ var figures:Array[Node3D]=[]
 var viewports:Array[SubViewport]=[]
 var equipment_visuals:Array=[]
 const Models=preload("res://models.gd")
-var home_info:=Label.new()
+var homestead:=preload("res://ui/homestead.gd").new()
 var shop_info:=Label.new()
 var chart:=Control.new()
 var details:=Label.new()
@@ -104,9 +104,11 @@ func _ready()->void:
 		var tab:=VBoxContainer.new()
 		tab.name=name_text
 		tabs.add_child(tab)
-	tabs.get_child(1).add_child(home_info)
+	tabs.get_child(1).add_child(homestead)
+	homestead.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	homestead.gather.connect(action_requested.emit)
 	tabs.get_child(2).add_child(shop_info)
-	for entry in [[1,10,"采木"],[1,11,"采石"],[1,12,"制作长椅"],[1,13,"制作小屋"],[1,14,"摆放长椅"],[1,15,"摆放小屋"],[1,16,"收回建筑"],[2,5,"买浆果"],[2,6,"卖浆果"],[2,7,"买种子"],[2,8,"买工具"]]:
+	for entry in [[2,5,"买浆果"],[2,6,"卖浆果"],[2,7,"买种子"],[2,8,"买工具"]]:
 		button(tabs.get_child(entry[0]),entry[2],action_requested.emit.bind(entry[1]))
 	var map:=tabs.get_child(3)
 	chart.custom_minimum_size=Vector2(300,100)
@@ -231,7 +233,6 @@ func draw_state(state:Dictionary)->void:
 	var values:Array=["—","%d/%d"%[a.health,a.max_health],str(a.attack).trim_suffix(".0"),str(a.defense).trim_suffix(".0"),"%.1f"%a.speed,"%d/%d"%[a.stamina,a.max_stamina]]
 	for i in attributes.size(): attributes[i].text=values[i]
 	bag.draw_resources(state)
-	home_info.text="木材 %s　石料 %s　长椅 %s　小屋 %s" % [state.wood,state.stone,state.benches,state.cabins]
 	shop_info.text="浆果 买 %d / 卖 %d　种子 %d　工具 %d\n%s" % [state.shop.buy,state.shop.sell,state.shop.seed,state.shop.tool,"可交易" if state.shop.near else "请靠近家园商店"]
 	if equipment_visuals!=state.equipment_visuals:
 		equipment_visuals=state.equipment_visuals.duplicate()

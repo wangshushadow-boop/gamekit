@@ -502,5 +502,15 @@
         "rotation_z_rad": 0
       }
     ]
+  },
+  {
+    "visual": "construction_hammer",
+    "role": "tool",
+    "anchor": "main_hand",
+    "parts": [
+      {"size_m":[0.065,0.49,0.065], "position_m":[0,0.075,0], "color":"#985e35", "rotation_z_rad":0},
+      {"size_m":[0.30,0.13,0.13], "position_m":[0,0.29,0], "color":"#677574", "rotation_z_rad":0},
+      {"size_m":[0.052,0.15,0.15], "position_m":[-0.14,0.29,0], "color":"#afbbb2", "rotation_z_rad":0}
+    ]
   }
 ]

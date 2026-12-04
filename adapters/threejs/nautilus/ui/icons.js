@@ -58,6 +58,8 @@ export function icon(name){
     return svg;
 }
 const itemIcons={nautilus_berry:'berry',nautilus_seed:'seed',nautilus_wood:'wood',nautilus_stone:'stone',
+    nautilus_warehouse:'warehouse',nautilus_farmland:'farmland',nautilus_furnace:'furnace',
+    nautilus_spirit_herb:'spirit_herb',nautilus_healing_pill:'healing_pill',nautilus_construction_hammer:'construction_hammer',
     nautilus_tool:'tool',nautilus_steel_tool:'steel',nautilus_bench:'bench',nautilus_cabin:'cabin',
     nautilus_sword:'gear_sword',nautilus_axe:'gear_axe',nautilus_bow:'gear_bow',nautilus_shield:'gear_shield',nautilus_helmet:'gear_helmet',
     nautilus_chest:'gear_chest',nautilus_leggings:'gear_leggings',nautilus_boots:'gear_boots',nautilus_ring:'gear_ring',nautilus_leather_vest:'gear_vest'};

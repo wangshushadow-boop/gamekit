@@ -1,4 +1,5 @@
 schema_version: 1 # 家园目录格式版本
+construction_tool: nautilus_construction_hammer # 装备到主手后可直接打开建造菜单的物品
 buildings: # 建筑类型、套件成本和球面占地半径
   - kind: 1 # 长椅的稳定类型编号
     name: 长椅 # 建造菜单名称

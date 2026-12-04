@@ -260,6 +260,9 @@ nautilus_error nautilus_get_buildings(const nautilus_context* c,nautilus_buildin
     return guard([&]{const auto rows=c->active()->buildings();if(rows.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
         if(!rows.empty())std::copy(rows.begin(),rows.end(),out);return NAUTILUS_OK;});
 }
+uint32_t nautilus_is_construction_tool_equipped(const nautilus_context* c){
+    return c&&c->active()->construction_tool_equipped();
+}
 nautilus_error nautilus_get_build_option(const nautilus_context* c,uint32_t kind,nautilus_build_option* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{return c->active()->build_option(kind,*out)?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;});

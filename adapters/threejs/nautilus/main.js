@@ -6,6 +6,7 @@ import './nautilus-client.js';
 import {choosePlanet} from './planet-menu.js';
 import {bindStarMap} from './star-map.js';
 import {loadCameraConfig} from './camera.js';
+import {bindHomePanel} from './ui/home-panel.js';
 import {bindLayout} from './ui/layout.js';
 import {bindMouse} from './input/mouse.js';
 import {bindCharacterPanel} from './ui/character-panel.js';
@@ -68,6 +69,9 @@ async function start(){
         catch{warning='浏览器未能保存本次进度。';return false;}
     }
     if(!raw)store();
+    const homePanel=bindHomePanel(game,draw,()=>{
+        state=game.snapshot();store();return state;
+    });
     const starMap=bindStarMap(game,(id,action)=>{
         if(!writable)throw Error('当前存档只读，无法迁移星球。');
         game.pause();const before=game.saveUniverse();
@@ -87,10 +91,11 @@ async function start(){
         return !tuning.open&&!settings.isOpen()&&!starMap.isOpen()&&(!layout.isOpen()||layout.active()==='inventory');
     }
     function input(action=0){
-        const active=document.hasFocus()&&allowsWorldInput();
+        const placing=layout.active()==='home'&&homePanel.isPreviewing()&&!settings.isOpen()&&!tuning.open&&!starMap.isOpen();
+        const active=document.hasFocus()&&(allowsWorldInput()||placing);
         walk=active?Number(bindings.pressed('walk_forward'))-Number(bindings.pressed('walk_back')):0;
         const steer=active?Number(bindings.pressed('steer_right'))-Number(bindings.pressed('steer_left')):0;
-        const flags=active?Number(bindings.pressed('sprint'))+2*Number(bindings.pressed('crouch'))+4*Number(bindings.pressed('secondary_action'))+32*Number(bindings.pressed('primary_action')):0;
+        const flags=active&&!placing?Number(bindings.pressed('sprint'))+2*Number(bindings.pressed('crouch'))+4*Number(bindings.pressed('secondary_action'))+32*Number(bindings.pressed('primary_action')):0;
         game.input(walk,steer,flags,action);
     }
     function act(action){
@@ -106,7 +111,7 @@ async function start(){
         try{fn();state=game.snapshot();store();character.updateAttributes();character.updateInventory(state);}
         catch(e){warning='背包操作失败 · '+e.message;}
     }
-    const character=bindCharacterPanel({art,game,equip:(id,slot)=>changeEquipment(()=>game.equipItem(id,slot)),unequip:(slot,bag,cell)=>changeEquipment(()=>game.unequipSlot(slot,bag,cell)),move:(id,bag,cell)=>changeEquipment(()=>game.moveItem(id,bag,cell)),rename:(bag,name)=>changeEquipment(()=>game.renameBag(bag,name))});
+    const character=bindCharacterPanel({art,game,usePill:()=>changeEquipment(()=>game.facilityAction(0,7)),equip:(id,slot)=>changeEquipment(()=>game.equipItem(id,slot)),unequip:(slot,bag,cell)=>changeEquipment(()=>game.unequipSlot(slot,bag,cell)),move:(id,bag,cell)=>changeEquipment(()=>game.moveItem(id,bag,cell)),rename:(bag,name)=>changeEquipment(()=>game.renameBag(bag,name))});
     character.updateAttributes();stats.hidden=false;hud.dataset.ready='true';
     function showStar(id){
         mouse?.release();clearInput();layout.close();starMap.open(id);
@@ -143,7 +148,13 @@ async function start(){
                 if(action==='overview')draw.overview();else draw.home();}
             return true;
         }
+        if(layout.active()==='home'&&homePanel.isPreviewing()&&['walk_forward','walk_back','steer_left','steer_right'].includes(action)){
+            if(!repeat)bindings.down(key,source);return true;
+        }
         if(!allowsWorldInput())return false;
+        if(action==='primary_action'&&!repeat&&!layout.isOpen()&&draw.isSurfaceView()&&game.constructionToolEquipped()){
+            togglePanel('home');return true;
+        }
         if(continuous.has(action)&&!repeat)bindings.down(key,source);
         // 网页保留单击攻击手感，两个物理键依据权威输入绑定提交对应通道。
         if(action==='primary_action'||action==='secondary_action'){
@@ -197,7 +208,9 @@ async function start(){
                 ['buyTool','买钢制工具 '+shop.tool_price,!shop.shop_near||shop.tool_owned||!shop.merchant_tool_stock||shop.gold<shop.tool_price]
             ]){const button=document.getElementById(id);button.textContent=label;button.disabled=!!disabled;}
         }
+        if(layout.active()!=='home'&&homePanel.isPreviewing()){homePanel.stopPreview();bindings.clear();}
         if(layout.active()==='home'){
+            homePanel.refresh(state);
             document.querySelector('#home-info').textContent='木材 '+estate.wood+' · 石料 '+estate.stone+' · 长椅 '+estate.benches+' · 小屋 '+estate.cabins+' · 已摆放 '+estate.building_count;
             const discoveries=['浆果','木材','石料','绒耳兔','壳角兽','水系','山脉'],mask=state.planet.collection_mask;
             document.querySelector('#collection-summary').textContent='探索图鉴 '+discoveries.filter((_,i)=>mask&(1<<i)).length+'/7';

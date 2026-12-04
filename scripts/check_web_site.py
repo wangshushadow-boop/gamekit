@@ -14,7 +14,7 @@ def check_site():
                 "vendor/addons/libs/draco/draco_decoder.js", "vendor/addons/libs/draco/draco_decoder.wasm", "vendor/addons/libs/draco/draco_wasm_wrapper.js",
                 "nautilus/star-map.js", "nautilus/weather-view.js", "nautilus/camera.js", "nautilus/universe-view.js",
                 "nautilus/planet-lod.mjs", "nautilus/config/camera.yaml",
-                "nautilus/ui/layout.js", "nautilus/ui/responsive.css", "nautilus/input/mouse.js", "nautilus/character-visual.js",
+                "nautilus/ui/home-panel.js", "nautilus/ui/layout.js", "nautilus/ui/responsive.css", "nautilus/input/mouse.js", "nautilus/character-visual.js",
                 "nautilus/ui/icons.js", "nautilus/ui/character-panel.js", "nautilus/ui/character-preview.js",
                 "vendor/addons/utils/BufferGeometryUtils.js", "vendor/addons/utils/SkeletonUtils.js",
                 "vendor/addons/libs/meshopt_decoder.module.js", "nautilus/art/catalog.json", "common/rendering/art-loader.js", "nautilus/art.js"]

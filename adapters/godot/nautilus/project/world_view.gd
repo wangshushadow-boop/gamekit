@@ -29,7 +29,12 @@ var stars := Node3D.new()
 var actors: Array[Node3D] = []
 var resources: Array[Node3D] = []
 var bushes: Array[Node3D] = []
+const FacilityVisual=preload("res://facility_visual.gd")
 var buildings := {}
+var placement_ghost:Node3D
+var ghost_kind:=-1
+var ghost_allowed:=false
+var next_facility_refresh:=0
 var scenery_nodes: Array[Node3D] = []
 var scenery_scale := 1.0
 var static_batch=preload("res://batch_renderer.gd").new()
@@ -105,6 +110,44 @@ func spawn(role: String,p: Vector3) -> Node3D:
 	surface.add_child(node)
 	pose(node,p)
 	return node
+
+func building_model(kind:int,style:int)->Node3D:
+	if kind==1:return art.instantiate("bench")
+	if kind==2:return art.instantiate("cabin" if style==2 else "house")
+	return FacilityVisual.create(kind)
+
+func refresh_facility_visuals(game,state:Dictionary)->void:
+	var now:=Time.get_ticks_msec()
+	if now<next_facility_refresh:return
+	next_facility_refresh=now+500
+	var player:Vector3=state.actors[0].p
+	for row in state.buildings:
+		if row.kind not in [4,5] or player.angle_to(row.p)*float(state.radius)>12.0:continue
+		var detail:Dictionary=game.facility(row.id)
+		if not detail.is_empty() and buildings.has(row.id):
+			FacilityVisual.set_phase(buildings[row.id],int(detail.phase))
+
+func show_placement(kind:int,style:int,preview:Dictionary)->void:
+	if preview.is_empty():
+		if is_instance_valid(placement_ghost):
+			placement_ghost.hide()
+			placement_ghost.queue_free()
+		placement_ghost=null
+		ghost_kind=-1
+		return
+	var rebuild_model:=not is_instance_valid(placement_ghost) or kind!=ghost_kind
+	if rebuild_model:
+		if is_instance_valid(placement_ghost):placement_ghost.queue_free()
+		placement_ghost=building_model(kind,style)
+		surface.add_child(placement_ghost)
+		ghost_kind=kind
+	if rebuild_model or ghost_allowed!=bool(preview.allowed):
+		ghost_allowed=preview.allowed
+		var material:=FacilityVisual.preview_material(ghost_allowed)
+		for mesh:MeshInstance3D in placement_ghost.find_children("*","MeshInstance3D",true,false):
+			mesh.material_override=material
+			mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pose(placement_ghost,preview.p,preview.f)
 
 func spawn_ground_model(variants: Array[Node], p: Vector3, index: int, height_m: float) -> Node3D:
 	var source := variants[index % variants.size()] as MeshInstance3D
@@ -188,6 +231,8 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,ke
 	resources.clear()
 	bushes.clear()
 	buildings.clear()
+	placement_ghost=null
+	ghost_kind=-1
 	scenery_nodes.clear()
 	scenery_scale=1.0
 	star_nodes.clear()
@@ -681,8 +726,8 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 	for row in state.buildings:
 		live[row.id]=true
 		if not buildings.has(row.id):
-			var role:="bench" if row.kind==1 else ("cabin" if state.style==2 else "house")
-			buildings[row.id]=spawn(role,row.p)
+			buildings[row.id]=building_model(row.kind,state.style)
+			surface.add_child(buildings[row.id])
 			pose(buildings[row.id],row.p,row.f)
 		var building:Node3D=buildings[row.id]
 		var building_scale:=Vector3.ONE*landmark_scale

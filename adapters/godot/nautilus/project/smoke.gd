@@ -303,8 +303,32 @@ func run() -> void:
 	scene.release_input()
 	while scene.game.snapshot().attack.stage>0:scene._physics_process(.02)
 	var starter:Dictionary=scene.game.snapshot()
+	# 从普通家园抽屉读取原生目录，切换旋转预览并确认取消不扣套件。
+	var hammer_id:int=0
+	var previous_main:int=0
+	for item in scene.game.inventory().items:
+		if item.slot==0:previous_main=int(item.id)
+		if item.definition=="nautilus_construction_hammer":hammer_id=int(item.id)
+	if not check(hammer_id>0 and previous_main>0 and scene.game.equip_item(hammer_id,0)==0 and scene.game.construction_tool_equipped(),"装备家园建造锤"):return
+	scene.dispatch_action("primary_action","MouseLeft",false)
+	if not check(scene.hud.panel.visible and scene.hud.tabs.current_tab==1 and scene.pending.is_empty(),"建造锤主手打开建造抽屉"):return
+	if not check(scene.game.equip_item(previous_main,0)==0 and not scene.game.construction_tool_equipped(),"恢复原主手"):return
+	var homestead=scene.hud.homestead
+	homestead.draw_home(scene.game,starter)
+	if not check(homestead.build_kind.item_count==5 and scene.game.home_process(5).input_count>0,"家园目录和丹方"):return
+	homestead.build_kind.select(0)
+	homestead.start_preview.pressed.emit()
+	homestead.next_update=0
+	scene.refresh(false)
+	var initial_preview:Dictionary=scene.game.building_preview(1,0.)
+	var rotated_preview:Dictionary=scene.game.building_preview(1,PI/4)
+	if not check(scene.view.ghost_kind==1 and not initial_preview.is_empty() and not rotated_preview.is_empty() and initial_preview.f.distance_to(rotated_preview.f)>.1,"球面放置虚影与旋转"):return
+	homestead.stop_preview()
+	scene.hud.panel.hide()
+	scene.refresh(false)
+	if not check(scene.view.ghost_kind<0 and scene.game.snapshot().benches==starter.benches,"取消收回预览且保留物品"):return
 	if not check(starter.berries==10 and starter.seeds==10 and starter.wood==20 and starter.stone==20 and starter.benches==2 and starter.cabins==2,"新家园初始物资"):return
-	if not check(scene.game.inventory().items.size()==18,"全套初始物品"):return
+	if not check(scene.game.inventory().items.size()==19,"全套初始物品"):return
 	if not check(scene.view.art.entries.size()==19 and scene.view.actors[0].has_meta("clips") and scene.view.actors[0].has_meta("axe_head"),"模型、骨骼、持具"): return
 	# 所有角色实例必须保留可见的蒙皮，且确实安装新动作，不接受仅回退基础动画。
 	var player_model:Node3D=scene.view.actors[0]
@@ -400,7 +424,7 @@ func run() -> void:
 	var bag=scene.hud.bag
 	# 核对真实初始物品的全部图标，不只检查 texture 非空。
 	var skin=preload("res://ui/skin.gd")
-	if not check(bag.ITEM_ICONS.size()==18 and initial_pack.items.size()==18,"全部物品图标映射"):return
+	if not check(bag.ITEM_ICONS.size()==24 and initial_pack.items.size()==19,"全部物品图标映射"):return
 	for row in initial_pack.items:
 		var key:String=row.definition.trim_prefix("nautilus_")
 		if not check(bag.ITEM_ICONS.has(key),"未映射物品 "+key):return
@@ -468,7 +492,7 @@ func run() -> void:
 	if not check(bar.can_drop(Vector2.ZERO,payload,2) and not bar.can_drop(Vector2.ZERO,worn,2),"主手拖放筛选"):return
 	bar.drop(Vector2.ZERO,payload,2)
 	bar.drop(Vector2.ZERO,{"quickslot":2,"item_id":bow.id},1)
-	if not check(bar.assigned==PackedInt64Array([0,bow.id,0,0]) and scene.game.inventory().items.size()==18,"快捷槽换位不转移物品"):return
+	if not check(bar.assigned==PackedInt64Array([0,bow.id,0,0]) and scene.game.inventory().items.size()==19,"快捷槽换位不转移物品"):return
 	send_key(KEY_2,true)
 	send_key(KEY_2,false)
 	if not check(scene.pending.is_empty(),"背包中数字键不换装"):return

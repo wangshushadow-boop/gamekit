@@ -291,6 +291,8 @@ NAUTILUS_API nautilus_error nautilus_set_pose_sampler(nautilus_context*,nautilus
 NAUTILUS_API nautilus_error nautilus_get_shop(const nautilus_context* context,nautilus_shop_state* out);
 NAUTILUS_API nautilus_error nautilus_get_home(const nautilus_context*,nautilus_home_state* out);
 NAUTILUS_API nautilus_error nautilus_get_buildings(const nautilus_context*,nautilus_building* out,uint32_t capacity);
+/* 当前主手为目录指定的建造工具时，主操作可打开建造菜单。 */
+NAUTILUS_API uint32_t nautilus_is_construction_tool_equipped(const nautilus_context*);
 NAUTILUS_API nautilus_error nautilus_get_build_option(const nautilus_context*,uint32_t kind,nautilus_build_option*);
 NAUTILUS_API nautilus_error nautilus_get_home_process(const nautilus_context*,uint32_t kind,nautilus_home_process*);
 NAUTILUS_API nautilus_error nautilus_preview_building(const nautilus_context*,uint32_t kind,double rotation_rad,

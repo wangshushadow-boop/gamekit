@@ -26,3 +26,4 @@ gear:
   - {definition_id: nautilus_boots, item_file: boots.yaml, equipment_file: boots.yaml, visual: boots, icon: gear_boots, blade: "", starter: true, starter_equip: true}
   - {definition_id: nautilus_ring, item_file: ring.yaml, equipment_file: ring.yaml, visual: ring, icon: gear_ring, blade: "", starter: true, starter_equip: true}
   - {definition_id: nautilus_leather_vest, item_file: leather_vest.yaml, equipment_file: leather_vest.yaml, visual: leather_vest, icon: gear_vest, blade: "", starter: true, starter_equip: false}
+  - {definition_id: nautilus_construction_hammer, item_file: construction_hammer.yaml, equipment_file: construction_hammer.yaml, visual: construction_hammer, icon: construction_hammer, blade: "", starter: true, starter_equip: false}

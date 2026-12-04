@@ -18,6 +18,7 @@
                 <canvas id="equipment-preview" width="320" height="360" aria-label="装备角色预览"></canvas>
             </div>
             <div class="inventory-divider" aria-hidden="true"></div>
+            <button id="inventory-use-pill" type="button" hidden>服用回血丹</button>
             <div id="bag-tabs" class="bag-tabs" aria-label="背包选择"></div>
             <output id="capacity" class="sr-only" aria-label="已使用物品槽位"></output>
             <div id="item-grid" class="item-grid" aria-label="背包物品" aria-describedby="capacity"></div>
@@ -34,6 +35,35 @@
                 <button id="placeBench" data-action="placeBench">摆放长椅</button><button id="placeCabin" data-action="placeCabin">摆放小屋</button>
                 <button id="removeBuilding" data-action="removeBuilding">收回附近建筑</button>
             </div>
+            <fieldset class="estate-tools">
+                <legend>建设设施</legend>
+                <label>建筑<select id="building-kind"></select></label>
+                <output id="building-cost"></output>
+                <div class="home-actions"><button id="craft-kit">制作套件</button><button id="start-preview">预览摆放</button></div>
+                <div id="placement" hidden>
+                    <p id="placement-help"></p>
+                    <div class="home-actions"><button id="rotate-ghost">旋转 45°</button><button id="place-kit">确认摆放</button></div>
+                    <button id="cancel-preview">取消预览</button>
+                </div>
+            </fieldset>
+            <fieldset class="estate-tools">
+                <legend>已建设施</legend>
+                <label>设施<select id="facility-id"></select></label>
+                <output id="facility-status"></output>
+                <div id="warehouse-controls" hidden>
+                    <label>取放方向<select id="transfer-direction"><option value="1">背包 → 仓库</option><option value="2">仓库 → 背包</option></select></label>
+                    <label>物品<select id="transfer-item"></select></label>
+                    <label>数量<input id="transfer-quantity" type="number" step="1" min="1" value="1"></label>
+                    <button id="transfer-confirm">转移物品</button>
+                </div>
+                <div class="home-actions">
+                    <button id="sow" hidden>播种灵草</button><button id="harvest" hidden>收获灵草</button>
+                    <button id="brew" hidden>炼制回血丹</button><button id="claim-pill" hidden>领取丹药</button>
+                    <button id="remove-facility" hidden>收回这座设施</button>
+                </div>
+            </fieldset>
+            <div class="home-actions"><button id="use-pill">服用回血丹</button></div>
+            <output class="estate-feedback" id="estate-feedback" role="status"></output>
         </div>
     </section>
     <section id="shop" class="drawer" aria-label="家园商店" hidden>

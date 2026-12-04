@@ -18,13 +18,18 @@ namespace eq=gamekit::equipment;
 void PlayerAssetsSystem::validate_catalog()const{
     const auto starter=inventory_system_.gear_index(config_.starter_main_hand);
     require(starter>=0&&inventory_system_.gear_slot(starter)==gamekit::equipment::Slot::main_hand,"starter main hand catalog");
+    const auto construction_tool=inventory_system_.gear_index(config_.home.construction_tool);
+    require(construction_tool>=0 && inventory_system_.gear_slot(construction_tool)==eq::Slot::main_hand,
+        "建造工具必须引用主手装备");
+    const auto& tool_profile=weapon_system_.profile(construction_tool+1);
+    require(!tool_profile.attack && !tool_profile.guard && !tool_profile.switch_animation.empty(), "建造工具需要换装动作并独占主手使用");
     std::array<bool,NAUTILUS_SLOT_COUNT> starter_slots{};
     // 装备槽只定义穿戴位置；两手均可提供配置声明的攻击或防御。
     for(uint32_t i=0;i<inventory_system_.gear_count();++i){
         const auto& p=weapon_system_.profile(i+1);
         const auto slot=inventory_system_.gear_slot(i);
         require(!p.attack||slot==eq::Slot::main_hand||slot==eq::Slot::off_hand,"attack requires held equipment");
-        require(slot!=eq::Slot::main_hand||p.attack||p.guard,"main hand missing capability");
+        require(slot!=eq::Slot::main_hand||p.attack||p.guard||i==static_cast<uint32_t>(construction_tool),"main hand missing capability");
         require(!p.guard||slot==eq::Slot::main_hand||slot==eq::Slot::off_hand,"guard requires held equipment");
         require(!p.occupies_off_hand||slot==eq::Slot::main_hand,"off hand occupancy requires main hand");
         const auto& row=inventory_system_.catalog().at(i);

@@ -3,7 +3,7 @@
     const messages=['前方的红果熟了，靠近后按 E 采摘。','绒耳兔吃掉了浆果，向你靠近了一点。','附近没有成熟的浆果。','背包已满。',
         '采到一颗浆果。靠近兔子喂食，或换个地方种下。','先获得浆果或种子。','离其他果丛再远一点。','已种下浆果，稍后会结果。',
         '你在家门口醒来了。','小动物回窝休养了。','挡住了正面冲撞，受到的伤害降低。','被冲撞了！转向侧面避开下一击。',
-        '绒耳兔受惊跑开了。','壳角兽开始刨地，快躲开！','举起工具……','挥了一下，目标不在前方近处。','果园已满。','请靠近家园商店。','交易成功。','交易失败：余额、库存或容量不足。','已拥有钢制工具。','已穿戴装备。','附近没有可采集的资源。','采集成功。','制作完成，可以摆放。','材料或成品不足。','这里不能摆放，请转向或换个位置。','建造完成。','已收回背包。','附近没有可收回的建筑。','建筑数量已达上限。','只有星球所有者可以种植、建造或拆除。'];
+        '绒耳兔受惊跑开了。','壳角兽开始刨地，快躲开！','举起工具……','挥了一下，目标不在前方近处。','果园已满。','请靠近家园商店。','交易成功。','交易失败：余额、库存或容量不足。','已拥有钢制工具。','已穿戴装备。','附近没有可采集的资源。','采集成功。','制作完成，可以摆放。','材料或成品不足。','这里不能摆放，请转向或换个位置。','建造完成。','已收回背包。','附近没有可收回的建筑。','建筑数量已达上限。','只有星球所有者可以种植、建造或拆除。','设施中还有物品或任务，请先收取。'];
     const kinds=['player','rabbit','beast'],modes=['idle','windup','charge','recover','stunned','flee','rest','chase','return'],stances=['walk','sprint','crouch','guard','dodge','step_dodge'];
     const check=e=>{if(e!==0)throw new Error('Nautilus API 错误码 '+e);};
     const vector=(v,o)=>[v.getFloat64(o,true),v.getFloat64(o+8,true),v.getFloat64(o+16,true)];
@@ -242,26 +242,85 @@
                 const count=this.view(p,40).getUint32(36,true);
                 return this.buffer(count*192,rows=>{
                     check(this.wasm._nautilus_get_player_inventory(this.context,p,rows,count));
-                    const h=this.view(p,40),v=this.view(rows,count*192),out={},decoder=new TextDecoder();
+                    const h=this.view(p,40),out={};
                     ['gold','bag_weight_g','bag_max_weight_g'].forEach((k,i)=>out[k]=h.getBigUint64(i*8,true));
                     ['bag_slots','bag_count','bag_used','item_count'].forEach((k,i)=>out[k]=h.getUint32(24+i*4,true));
-                    const str=(base,offset,length)=>{
-                        const bytes=this.wasm.HEAPU8.subarray(base+offset,base+offset+length);
-                        const end=bytes.indexOf(0);return decoder.decode(end<0?bytes:bytes.subarray(0,end));
-                    };
-
-                    out.items=Array.from({length:count},(_,i)=>{
-                        const o=i*192;return {id:v.getBigUint64(o,true),quantity:v.getUint32(o+8,true),slot:v.getInt32(o+12,true),
-                            definition_id:str(rows,o+16,64),icon:catalog.byDefinition.get(str(rows,o+16,64))?.icon,name:str(rows,o+80,64),category:str(rows,o+144,32),
-                            target_slot:v.getInt32(o+176,true),bag_index:v.getInt32(o+180,true),slot_index:v.getUint32(o+184,true)};
-                    });
+                    out.items=this.readItemRows(rows,count,catalog);
                     out.bag_names=this.buffer(out.bag_count*64,names=>{
                         check(this.wasm._nautilus_get_bag_names(this.context,names,out.bag_count));
-                        return Array.from({length:out.bag_count},(_,i)=>str(names,i*64,64));
+                        return Array.from({length:out.bag_count},(_,i)=>this.fixedString(names+i*64,64));
                     });
                     return out;
                 });
             });
+        }
+        fixedString(ptr,length){
+            const bytes=this.wasm.HEAPU8.subarray(ptr,ptr+length);
+            const end=bytes.indexOf(0);
+            return new TextDecoder().decode(end<0?bytes:bytes.subarray(0,end));
+        }
+        readItemRows(ptr,count,catalog=this.gearCatalog()){
+            const view=this.view(ptr,count*192);
+            return Array.from({length:count},(_,i)=>{
+                const offset=i*192,base=ptr+offset;
+                const definition_id=this.fixedString(base+16,64);
+                return {id:view.getBigUint64(offset,true),quantity:view.getUint32(offset+8,true),slot:view.getInt32(offset+12,true),
+                    definition_id,icon:catalog.byDefinition.get(definition_id)?.icon,name:this.fixedString(base+80,64),
+                    category:this.fixedString(base+144,32),target_slot:view.getInt32(offset+176,true),
+                    bag_index:view.getInt32(offset+180,true),slot_index:view.getUint32(offset+184,true)};
+            });
+        }
+        checkHome(code){
+            if(!code)return;
+            const errors={1:'设施或物品已失效。',7:'当前无法对该目标执行此操作。',9:'请靠近设施或家园工作台。',
+                10:'材料、物品或建筑套件不足。',11:'目标容器空间不足。',12:'设施正在使用或仍有物品，请先取出。',
+                13:'作物或丹药尚未就绪。',14:'生命值已满。',15:'位置被占用，请移动或转向。'};
+            const error=new Error(errors[code]||('家园操作失败（'+code+'）'));
+            error.code=code;throw error;
+        }
+        buildOption(kind){
+            return this.buffer(80,p=>{
+                this.checkHome(this.wasm._nautilus_get_build_option(this.context,kind,p));
+                const v=this.view(p,80);
+                return {kind:v.getUint32(0,true),wood:v.getUint32(4,true),stone:v.getUint32(8,true),
+                    owned:v.getUint32(12,true),name:this.fixedString(p+16,64)};
+            });
+        }
+        homeProcess(kind){
+            return this.buffer(152,p=>{
+                this.checkHome(this.wasm._nautilus_get_home_process(this.context,kind,p));
+                const v=this.view(p,152);
+                return {duration:v.getFloat64(0,true),heal:v.getFloat64(8,true),inputCount:v.getUint32(16,true),
+                    outputCount:v.getUint32(20,true),input:this.fixedString(p+24,64),output:this.fixedString(p+88,64)};
+            });
+        }
+        previewBuilding(kind,rotation){
+            return this.buffer(64,p=>this.buffer(4,ok=>{
+                this.checkHome(this.wasm._nautilus_preview_building(this.context,kind,rotation,p,ok));
+                return {...this.readBuildings(p,1)[0],allowed:!!this.view(ok,4).getUint32(0,true)};
+            }));
+        }
+        constructionToolEquipped(){return !!this.wasm._nautilus_is_construction_tool_equipped(this.context);}
+        craftBuilding(kind){this.checkHome(this.wasm._nautilus_craft_building(this.context,kind));}
+        placeBuilding(kind,rotation){this.checkHome(this.wasm._nautilus_place_building(this.context,kind,rotation));}
+        removeBuilding(id){this.checkHome(this.wasm._nautilus_remove_building(this.context,BigInt(id)));}
+        facility(id){
+            return this.buffer(32,p=>{
+                this.checkHome(this.wasm._nautilus_get_facility(this.context,BigInt(id),p));
+                const v=this.view(p,32);
+                return {id:String(v.getBigUint64(0,true)),remaining_ms:Number(v.getBigUint64(8,true)),
+                    kind:v.getUint32(16,true),phase:v.getUint32(20,true),item_count:v.getUint32(24,true),capacity:v.getUint32(28,true)};
+            });
+        }
+        warehouseItems(id){
+            return this.buffer(4,n=>{
+                const get=(p,cap)=>this.checkHome(this.wasm._nautilus_get_warehouse_items(this.context,BigInt(id),p,cap,n));
+                get(0,0);const count=this.view(n,4).getUint32(0,true);
+                return this.buffer(count*192,rows=>{get(rows,count);return this.readItemRows(rows,count);});
+            });
+        }
+        facilityAction(id,operation,item=0n,quantity=1){
+            this.checkHome(this.wasm._nautilus_facility_action(this.context,BigInt(id),operation,BigInt(item),quantity));
         }
         shop(){
             return this.buffer(80,p=>{

@@ -2,7 +2,7 @@ extends VBoxContainer
 const NautilusTheme=preload("res://ui/skin.gd")
 const SLOT_NAMES=["主手","副手","头部","身体","腿部","脚部","戒指"]
 const SLOT_ICONS=["slot_main_hand","slot_off_hand","slot_head","slot_chest","slot_legs","slot_feet","slot_ring"]
-const ITEM_ICONS={"berry":"berry","seed":"seed","wood":"wood","stone":"stone","tool":"tool","steel_tool":"steel","bench":"bench","cabin":"cabin","sword":"gear_sword","axe":"gear_axe","bow":"gear_bow","shield":"gear_shield","helmet":"gear_helmet","chest":"gear_chest","leggings":"gear_leggings","boots":"gear_boots","ring":"gear_ring","leather_vest":"gear_vest"}
+const ITEM_ICONS={"construction_hammer":"construction_hammer","spirit_herb":"spirit_herb","healing_pill":"healing_pill","warehouse":"warehouse","farmland":"farmland","furnace":"furnace","berry":"berry","seed":"seed","wood":"wood","stone":"stone","tool":"tool","steel_tool":"steel","bench":"bench","cabin":"cabin","sword":"gear_sword","axe":"gear_axe","bow":"gear_bow","shield":"gear_shield","helmet":"gear_helmet","chest":"gear_chest","leggings":"gear_leggings","boots":"gear_boots","ring":"gear_ring","leather_vest":"gear_vest"}
 signal equip_requested(item_id:int,target_slot:int)
 signal unequip_requested(slot:int,bag:int,cell:int)
 signal move_requested(id:int,bag:int,cell:int)

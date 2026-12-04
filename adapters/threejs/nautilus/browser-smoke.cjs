@@ -191,7 +191,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
             const svg=node.querySelector('svg'),bounds=svg?.getBBox();
             return {definition:node.dataset.definitionId,icon:svg?.dataset.icon,width:bounds?.width||0,height:bounds?.height||0};
         }));
-        assert.equal(visibleIcons.length,18);
+        assert.equal(visibleIcons.length,19);
         assert.ok(visibleIcons.every(x=>x.icon&&x.icon!=='resource'&&x.width>0&&x.height>0),'every supported item has its own nonempty icon');
         // 真正鼠标拖放：不允许错槽、点击不换装、拖回背包后恢复槽位轮廓。
         await page.locator('[data-position="head"]').dragTo(page.locator('#item-grid .item-cell.empty').first());
@@ -310,6 +310,13 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('木材 21'));
         await page.click('#gatherStone');
         await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('石料 21'));
+        await page.selectOption('#building-kind','3');
+        await page.click('#craft-kit');
+        await page.click('#start-preview');
+        await page.waitForSelector('#placement:not([hidden])');
+        await page.click('#rotate-ghost');
+        await page.click('#cancel-preview');
+        assert.equal(await page.locator('#placement').isVisible(),false);
         await page.click('#craftBench');
         await page.waitForFunction(()=>document.querySelector('#home-info').textContent.includes('长椅 3'));
         await page.click('#placeBench');

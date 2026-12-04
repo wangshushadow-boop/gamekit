@@ -1,5 +1,6 @@
 #include "nautilus/nautilus_game.hpp"
 #include <algorithm>
+#include <stdexcept>
 
 namespace nautilus {
 namespace {
@@ -10,6 +11,11 @@ void copy_label(char (&out)[N],std::string_view value){
     std::copy(value.begin(),value.end(),out);
     out[value.size()]='\0';
 }
+}
+
+bool Game::construction_tool_equipped()const{
+    const auto gear = inventory_system_.worn(NAUTILUS_SLOT_MAIN_HAND);
+    return gear && inventory_system_.gear_name(gear-1) == config_.home.construction_tool;
 }
 
 bool Game::build_option(uint32_t kind,nautilus_build_option& out)const{

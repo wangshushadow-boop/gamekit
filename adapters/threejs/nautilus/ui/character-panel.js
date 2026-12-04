@@ -20,7 +20,7 @@ function metric(target,key,symbol,label){
     const el=element('div','metric');el.title=label;el.append(icon(symbol));
     const value=element('output');value.dataset.stat=key;value.setAttribute('aria-label',label);el.append(value);target.append(el);return value;
 }
-export function bindCharacterPanel({art,game,equip,unequip,move,rename}){
+export function bindCharacterPanel({art,game,equip,unequip,move,rename,usePill}){
     const stats=document.querySelector('#attribute-values'),resources=document.querySelector('#resource-values');
     const attrValues=new Map(attributes.map(([key,symbol,label])=>[key,metric(stats,key,symbol,label)]));
     attrValues.get('level').parentElement.dataset.pending='true';
@@ -34,6 +34,8 @@ export function bindCharacterPanel({art,game,equip,unequip,move,rename}){
     });
     const tabRoot=document.querySelector('#bag-tabs'),grid=document.querySelector('#item-grid'),capacity=document.querySelector('#capacity');
     let active=0,pack=null,signature='',drag=null;
+    const pillButton=document.querySelector('#inventory-use-pill');
+    pillButton.onclick=usePill;
     const AUTO_CELL=0xffffffff;
     // 拖放只发送真实实例及目标包/格，业务层验证归属、容量和槽位。
     function clearDrag(){
@@ -85,6 +87,7 @@ export function bindCharacterPanel({art,game,equip,unequip,move,rename}){
                 cell.setAttribute('aria-label',cell.title);cell.append(itemIcon(item));
                 const count=element('span','item-count');count.textContent='×'+item.quantity;cell.append(count);
                 setSource(cell,item);
+                if(item.target_slot>=0)cell.ondblclick=()=>equip(item.id,item.target_slot);
             }else cell.setAttribute('aria-label','空格 '+(i+1));
             bindDrop(cell,()=>!!currentItem(),row=>dropIntoBag(row,active,i));
             grid.append(cell);
@@ -117,7 +120,10 @@ export function bindCharacterPanel({art,game,equip,unequip,move,rename}){
         for(const [key,,,read] of attributes)attrValues.get(key).textContent=read(a);
     }
     function updateInventory(state){
-        const next=game.inventory();
+        const next=game.inventory(),recipe=game.homeProcess(5);
+        pillButton.hidden=!next.items.some(item=>item.slot<0&&item.name===recipe.output);
+        pillButton.disabled=state.player.hp>=state.player.max_health;
+        pillButton.textContent='服用'+recipe.output+'（恢复 '+recipe.heal+' 生命）';
         resourceValues.get('gold').textContent=String(next.gold);
         resourceValues.get('bag-health').textContent=format(state.player.hp);
         for(const key of ['berries','seeds','friendship'])resourceValues.get(key).textContent=String(key==='seeds'?state.shop.seeds:state[key]);
