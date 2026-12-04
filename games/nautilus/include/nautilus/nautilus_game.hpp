@@ -4,6 +4,11 @@
 #include "planet.hpp"
 #include "weather.hpp"
 #include "universe_types.hpp"
+#include "nautilus_config.hpp"
+#include "nautilus/systems/combat_system.hpp"
+#include "nautilus/systems/npc_system.hpp"
+#include "nautilus/systems/inventory_system.hpp"
+#include "nautilus/systems/economy_system.hpp"
 #include "gamekit/character/character_manager.hpp"
 #include "gamekit/action/action_controller.hpp"
 #include "gamekit/inventory/inventory_manager.hpp"
@@ -23,40 +28,6 @@
 #include <vector>
 
 namespace nautilus {
-struct Config {
-    uint32_t schema_version=1;
-    double radius,sprint_speed,crouch_speed,jump_speed,gravity,charge_height,guard_damage_factor,turn_speed,
-        reach,regrow,rest,melee_assist_range_m,windup,charge_speed;
-    double beast_alert_range_m,beast_charge_start_m,beast_leash_m,beast_chase_speed_mps;
-    double weapon_switch_s;
-    uint32_t bag_slots;
-    uint64_t bag_weight_g;
-    uint64_t player_gold,merchant_gold;
-    uint32_t merchant_berries,merchant_seeds,merchant_slots;
-    uint64_t merchant_weight_g;
-    double shop_reach;
-    double resource_regrow_s;
-    uint32_t bench_wood,cabin_wood,cabin_stone;
-    double player_radius_m,tree_radius_m,rock_radius_m,house_radius_m,bench_radius_m,cabin_radius_m,table_radius_m,chair_radius_m,ship_radius_m;
-    uint32_t starter_berries,starter_seeds,starter_wood,starter_stone,starter_benches,starter_cabins,starter_steel_tool,wild_rabbits,wild_beasts,starter_gear,bag_count;
-    double dodge_duration_s,dodge_distance_m;
-    std::vector<double> dodge_curve{};
-    // P1 战斗时序及受击业务参数，单位与 world.yaml 对应。
-    double hit_stun_s=0,hit_stun_cooldown_s=0,knockback_m=0,knockback_s=0;
-    // 独立武器业务参数：距离、时间、伤害倍率、硬直/击退倍率。
-    double sword_range_m=0,axe_range_m=0,bow_range_m=0,bow_draw_s=0,bow_arrow_speed_mps=0;
-    // P3 通用动作与防御参数，具体攻击定义由 actions.yaml 加载。
-    double dodge_stamina=0,dodge_invulnerable_s=0,sprint_stamina_per_s=0,stamina_regen_delay_s=0;
-    double attack_hold_threshold_s=0,attack_charge_max_s=0,attack_prepare_min_s=0,attack_approach_max_s=0,attack_assist_angle_deg=0,attack_charge_damage_max=0;
-    double attack_dodge_cancel_phase=0; // 攻击归一化进度小于此值才允许立即闪避
-    double step_dodge_duration_s=0,step_dodge_distance_m=0,step_dodge_stamina=0,step_dodge_invulnerable_s=0;
-    double jump_hold_max_s=0,jump_min_speed=0; // 蓄力时长上限与最小起跳速度
-    double perfect_guard_s=0,perfect_guard_stamina=0,perfect_guard_stun_s=0,perfect_counter_window_s=0;
-    double rabbit_poise=0,beast_poise=0,charge_poise_scale=0,poise_recovery_per_s=0;
-    std::string starter_main_hand; // 新家园初始主手物品定义 ID，不影响已存档装备
-    double guard_half_angle_deg=0,guard_stamina=0,guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
-};
-Config load_config(const std::filesystem::path& path);
 // 游戏标签与动作意图的映射在组合层定义，模块本身不依赖 Nautilus。
 namespace action_tags {
 inline constexpr gamekit::action::Tags alive=1ull<<0,grounded=1ull<<1,airborne=1ull<<2,
@@ -81,10 +52,6 @@ public:
     void reset() noexcept {accumulator_=0;}
 private:
     double accumulator_=0;
-};
-struct PlayerInventoryView {
-    nautilus_player_inventory_state state{};
-    std::vector<nautilus_player_item> items;
 };
 struct GameSnapshot : nautilus_snapshot { std::vector<nautilus_actor> actors; };
 class Game {
@@ -117,7 +84,7 @@ public:
     nautilus_snapshot snapshot_header() const;
     size_t actor_count() const {return actors_.size();}
     void read_actors(std::span<nautilus_actor> out) const;
-    const auto& bag_names() const {return bag_names_;}
+    const auto& bag_names() const {return inventory_system_.bag_names();}
     nautilus_player_attributes player_attributes() const;
     PlayerInventoryView player_inventory() const;
     std::vector<nautilus_bush> bushes() const {return bushes_;}
@@ -155,11 +122,9 @@ private:
     uint32_t berries() const;
     bool add_berry(uint32_t quantity=1);
     bool take_berry();
-    uint32_t item_count(uint64_t bag,std::string_view item) const;
     uint32_t player_item_count(std::string_view item) const;
     bool take_item(std::string_view item);
     gamekit::inventory::InventoryError add_player(std::string_view item,uint32_t quantity);
-    std::vector<uint64_t> preferred_bags(std::string_view item) const;
     void trade(uint32_t action);
     bool restore_inventory_and_wallets(const PlayerData&,const PlanetProgress&);
     bool restore_buildings(const PlanetProgress&);
@@ -177,10 +142,6 @@ private:
     void update_weapon_switch(double dt);
     bool switching() const noexcept {return body_actions_.timeline.id()==switch_action;}
     nautilus_error equip_bag_item(uint64_t item_id,int32_t target_slot);
-    static int gear_index(std::string_view definition);
-    static constexpr std::array<std::string_view,NAUTILUS_GEAR_COUNT> gear_names={"nautilus_tool","nautilus_steel_tool","nautilus_sword","nautilus_axe","nautilus_bow","nautilus_shield","nautilus_helmet","nautilus_chest","nautilus_leggings","nautilus_boots","nautilus_ring","nautilus_leather_vest"};
-    std::array<gamekit::equipment::Slot,NAUTILUS_GEAR_COUNT> gear_slots_{};
-    std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn_{}; // 0 空槽，其他为定义编号 + 1；实例归属由 EquipmentManager 管理
     void spawn_wildlife();
     void init_home();
     void update_home(double dt);
@@ -202,7 +163,6 @@ private:
     bool move_pose(Pose& pose,double distance_m,bool avoid,bool slide=false) const noexcept;
     void say(uint32_t message);
     double distance(Vec3 a,Vec3 b) const {return angular(a,b)*config_.radius;}
-    float roll();
     void interact();
     void plant();
     void primary_action(uint64_t locked_id,bool heavy=false);
@@ -260,6 +220,10 @@ private:
     void sweep_attack(double previous_s,double elapsed_s);
     double attack_range() const noexcept;
     void step(double dt);
+    // 固定步顺序不变；移动、攻击与收尾独立组织。
+    double update_player_movement(double dt);
+    void update_player_attack(double dt,double speed);
+    void finish_player_attack();
     void update_animal(size_t index,double dt);
     bool update_beast_pursuit(size_t index,double dt);
     Config config_;
@@ -267,16 +231,12 @@ private:
     std::vector<AttackDefinition> attack_definitions_; // 初始化后只读，活动定义指针在 Game 生命周期内有效
     Planet planet_;
     gamekit::character::CharacterManager characters_;
-    gamekit::inventory::InventoryManager inventory_;
-    gamekit::equipment::EquipmentManager equipment_{characters_,inventory_};
-    gamekit::economy::EconomyManager economy_;
-    uint64_t player_wallet_=0,merchant_wallet_=0,merchant_bag_=0,next_request_=1;
-    gamekit::combat::Rule rule_{},bow_rule_{};
-    gamekit::ai::Rule forage_rule_{},follow_rule_{};
-    std::mt19937 rng_;
+    // 独立子系统拥有容器、装备与经济状态；Game 仅协调跨系统操作。
+    InventorySystem inventory_system_{characters_,config_};
+    EconomySystem economy_system_;
+    CombatSystem combat_system_;
+    NpcSystem npc_system_;
     std::vector<Actor> actors_=std::vector<Actor>(4);
-    std::vector<uint64_t> bags_;
-    std::vector<std::string> bag_names_;
     uint64_t tick_=0,friendship_=0;
     std::vector<nautilus_bush> bushes_;
     Vec3 rock_,home_;
@@ -331,8 +291,6 @@ private:
     std::vector<uint64_t> attack_hits_; // 同一次挥击按实例 ID 去重，重生实例也不会继承旧命中记录
     std::vector<nautilus_sweep_candidate> sweep_candidates_;
     std::vector<nautilus_sweep_contact> sweep_contacts_;
-    uint64_t next_impact_id_=1;
-    std::deque<nautilus_impact> impacts_;
     std::deque<nautilus_event> events_;
     SimulationClock clock_;
 };

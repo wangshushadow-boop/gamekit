@@ -5,15 +5,15 @@ namespace nautilus {
 nautilus_quickbar Game::quickbar() const{
     nautilus_quickbar state{};
     std::copy(quickslots_.begin(),quickslots_.end(),state.slots);
-    state.held=worn_[NAUTILUS_SLOT_MAIN_HAND];
+    state.held=inventory_system_.worn(NAUTILUS_SLOT_MAIN_HAND);
     state.pending=desired_gear_;
     state.phase=switching()?body_actions_.timeline.progress():-1.;
     return state;
 }
 
 nautilus_error Game::bind_quickslot(uint32_t slot,uint32_t gear){
-    if(slot>=quickslots_.size()||gear>gear_names.size())return NAUTILUS_INVALID_ARGUMENT;
-    if(gear&&(gear_slots_[gear-1]!=gamekit::equipment::Slot::main_hand||
+    if(slot>=quickslots_.size()||gear>InventorySystem::gear_names.size())return NAUTILUS_INVALID_ARGUMENT;
+    if(gear&&(inventory_system_.gear_slot(gear-1)!=gamekit::equipment::Slot::main_hand||
        !(owned_gear_mask()&(1u<<(gear-1)))))return NAUTILUS_DENIED;
     // 一个装备定义在当前玩家库存中唯一；跨背包和读档均按定义保持绑定。
     if(quickslots_[slot]==gear)return NAUTILUS_OK;
@@ -32,7 +32,7 @@ nautilus_error Game::swap_quickslots(uint32_t first,uint32_t second){
 void Game::select_quickslot(uint32_t index){
     const auto gear=quickslots_[index];
     if(!gear)return;
-    desired_gear_=gear==worn_[0]?0:gear;
+    desired_gear_=gear==inventory_system_.worn(0)?0:gear;
     if(desired_gear_)clear_attack_buffer();
     // 同一固定步先选槽再按攻击时，由先到的换装先占用动作组。
     start_weapon_switch_if_ready();

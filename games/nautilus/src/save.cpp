@@ -4,36 +4,15 @@
 #include <stdexcept>
 namespace nautilus {
 bool Game::restore_inventory_and_wallets(const PlayerData& player,const PlanetProgress& world){
-    using E=gamekit::inventory::InventoryError;
-    // 玩家资产与当地商店分别恢复，所有修改仅发生于候选 Game。
-    auto replace_stock=[&](std::string_view item,uint32_t count){
-        const auto old=inventory_.get_snapshot(merchant_bag_);
-        if(!old)return false;
-        for(const auto& row:old.value.items)if(row.definition_id==item)
-            if(inventory_.remove(merchant_bag_,row.id,row.quantity)!=E::none)return false;
-        return !count||inventory_.add(merchant_bag_,item,count)==E::none;
-    };
-    // 先清空两类库存，避免恢复过程中暂时超出容量。
-    if(!replace_stock("nautilus_berry",0)||!replace_stock("nautilus_seed",0)||!replace_stock("nautilus_steel_tool",0))return false;
-    if(!replace_stock("nautilus_berry",world.merchant_berries)||!replace_stock("nautilus_seed",world.merchant_seeds)||
-       !replace_stock("nautilus_steel_tool",world.merchant_tool_stock))return false;
-    if(!restore_bags(player))return false;
-    auto set_balance=[&](uint64_t wallet,uint64_t initial,uint64_t desired){
-        if(desired>initial)return economy_.deposit(next_request_++,wallet,desired-initial)==ECONOMY_OK;
-        if(desired<initial)return economy_.withdraw(next_request_++,wallet,initial-desired)==ECONOMY_OK;
-        return true;
-    };
-    return set_balance(player_wallet_,config_.player_gold,player.gold)&&set_balance(merchant_wallet_,config_.merchant_gold,world.merchant_gold);
+    // 只操作候选 Game；顺序保持商店库存、玩家背包、钱包余额。
+    if(!inventory_system_.restore_merchant_stock(world)||!restore_bags(player))return false;
+    return economy_system_.restore_balances(config_,player,world);
 }
 PlayerData Game::capture_player()const{
     const auto p=snapshot();const auto e=shop();
     PlayerData out{player_id_,0,planet_id_,e.gold,p.actors[0].p,p.actors[0].f,p.actors[0].hp,equipment_mask(),collection_mask_};
-    out.bag_names=bag_names_;out.quickslots=quickslots_;
-    for(uint32_t bag=0;bag<bags_.size();++bag){
-        const auto state=inventory_.get_snapshot(bags_[bag]);
-        if(!state)throw std::runtime_error("capture bag");
-        for(const auto& row:state.value.items)out.stacks.push_back({row.definition_id,row.quantity,bag,row.slot_index});
-    }
+    out.quickslots=quickslots_;
+    inventory_system_.capture(out);
     return out;
 }
 PlanetProgress Game::capture_planet(uint64_t tick)const{

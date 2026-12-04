@@ -130,3 +130,14 @@ Nautilus 在已有选敌、扫掠和结算路径记录固定大小只读诊断�
 ### 跨骨架动作导入
 
 presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继续严格合并同骨架动作；kaykit_medium_to_ual 以已登记的 23/65 骨骼版本进行离线旋转重定向及垂直骨盆起伏转换，保持目标网格、骨长、比例及原装备挂点，删除水平根运动。Godot 闪身根据权威快照方向选择四向动作，不自行计算位移。
+
+## Nautilus P1 业务层职责拆分
+
+- `Game` 保留会话初始化、固定步调度、输入及跨系统协调，不再拥有库存与钱包管理器。
+- `InventorySystem` 独立维护玩家背包、商店库存、装备映射和物品事务；只开放业务操作、只读查询及存档快照。
+- `EconomySystem` 独立维护货币、钱包、市场和流水，请求 InventorySystem 完成原有原子交易；距离和动作准入仍由 Game 判断。
+- `CombatSystem` 独立拥有战斗规则、随机流和有界命中事件；`NpcSystem` 独立拥有 AI 感知规则、目标评分与兔子行为选择。
+- `src/systems/` 将移动、战斗、NPC、玩家资产和快照按职责分离；角色位姿、动作时序和 NPC 执行状态仍由 Game 协调，P2 才迁移至共享 Actor Runtime。
+- 不改变固定步顺序、C ABI、YAML 字段、资源或存档格式；原生与 WASM 编译同一批业务源文件。
+
+系统测试：`ctest --preset dev -R nautilus.systems`，覆盖资产归属、重生回收、交易、命中事件队列与 AI 评分；全量 `ctest --preset dev` 验证原玩法。原生、Godot 与 WASM 统一引用 `games/nautilus/sources.cmake`。

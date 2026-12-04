@@ -7,10 +7,10 @@ set(EQUIPMENT_DIR "${GAMEKIT_ROOT}/modules/equipment")
 set(COMBAT_DIR "${GAMEKIT_ROOT}/modules/combat")
 set(AI_DIR "${GAMEKIT_ROOT}/modules/ai")
 set(ECONOMY_DIR "${GAMEKIT_ROOT}/modules/economy")
+include("${NAUTILUS_DIR}/sources.cmake")
+list(TRANSFORM NAUTILUS_SOURCES PREPEND "${NAUTILUS_DIR}/")
 add_executable(nautilus
-    "${NAUTILUS_DIR}/src/nautilus_game.cpp" "${NAUTILUS_DIR}/src/player_actions.cpp" "${NAUTILUS_DIR}/src/quickslots.cpp" "${NAUTILUS_DIR}/src/player_view.cpp" "${NAUTILUS_DIR}/src/collision.cpp" "${NAUTILUS_DIR}/src/sphere.cpp"
-    "${NAUTILUS_DIR}/src/config.cpp" "${NAUTILUS_DIR}/src/simulation_clock.cpp"
-    "${NAUTILUS_DIR}/src/save.cpp" "${NAUTILUS_DIR}/src/home.cpp" "${NAUTILUS_DIR}/src/planet.cpp" "${NAUTILUS_DIR}/src/ecology.cpp" "${NAUTILUS_DIR}/src/weather.cpp" "${NAUTILUS_DIR}/src/universe.cpp" "${NAUTILUS_DIR}/src/universe_save.cpp" "${NAUTILUS_DIR}/src/nautilus_api.cpp"
+    ${NAUTILUS_SOURCES} "${NAUTILUS_DIR}/src/nautilus_api.cpp"
     "${CHARACTER_DIR}/src/character_manager.cpp" "${CHARACTER_DIR}/src/template_loader.cpp"
     "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp"
     "${EQUIPMENT_DIR}/src/equipment_manager.cpp" "${EQUIPMENT_DIR}/src/template_loader.cpp"

@@ -1,0 +1,26 @@
+# 原生、Godot 与 WASM 统一使用此业务源文件清单，避免漏编或重复维护。
+set(NAUTILUS_SOURCES
+    src/nautilus_game.cpp
+    src/systems/inventory_system.cpp
+    src/systems/economy_system.cpp
+    src/systems/player_assets.cpp
+    src/systems/movement_system.cpp
+    src/systems/combat_system.cpp
+    src/systems/npc_system.cpp
+    src/systems/snapshot.cpp
+    src/player_actions.cpp
+    src/bow.cpp
+    src/quickslots.cpp
+    src/player_view.cpp
+    src/collision.cpp
+    src/sphere.cpp
+    src/config.cpp
+    src/simulation_clock.cpp
+    src/save.cpp
+    src/home.cpp
+    src/planet.cpp
+    src/ecology.cpp
+    src/weather.cpp
+    src/universe.cpp
+    src/universe_save.cpp
+)

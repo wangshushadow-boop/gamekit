@@ -8,9 +8,31 @@ namespace nautilus {
 namespace {
 using E=gamekit::inventory::InventoryError;
 constexpr std::size_t max_buildings=128;
+constexpr size_t max_bushes=4096;
+constexpr uint64_t max_friendship=9007199254740991ULL; // 客户端可精确表示的整数上限
 constexpr uint64_t max_building_id=9007199254740991ULL;
 const char* building_item(uint32_t kind){return kind==NAUTILUS_BENCH?"nautilus_bench":"nautilus_cabin";}
 bool valid_kind(uint32_t kind){return kind==NAUTILUS_BENCH||kind==NAUTILUS_CABIN;}
+}
+void Game::interact(){
+    const auto& player=actors_[0];const auto& rabbit=actors_[1];
+    if(rabbit.mode!=NAUTILUS_REST&&distance(player.pose.p,rabbit.pose.p)<config_.reach&&berries()){
+        if(take_berry()){friendship_=std::min(friendship_+1,max_friendship);say(NAUTILUS_FED);}return;
+    }
+    auto it=std::find_if(bushes_.begin(),bushes_.end(),[&](const auto& b){return b.ready==0&&distance(player.pose.p,b.p)<config_.reach;});
+    if(it==bushes_.end()){say(NAUTILUS_NO_FRUIT);return;}
+    if(!add_berry()){say(NAUTILUS_BAG_FULL);return;}
+    it->ready=config_.regrow;collection_mask_|=NAUTILUS_FOUND_BERRY;say(NAUTILUS_COLLECTED);
+}
+void Game::plant(){
+    if(!berries()&&!player_item_count("nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
+    const auto p=actors_[0].pose.p;
+    const bool near_building=std::any_of(buildings_.begin(),buildings_.end(),[&](const auto& b){return distance(p,b.p)<building_radius(b.kind)+.55;});
+    if(water_at(p)||near_building||std::any_of(bushes_.begin(),bushes_.end(),[&](const auto& b){return distance(p,b.p)<1.3;})){say(NAUTILUS_TOO_CLOSE);return;}
+    if(bushes_.size()>=max_bushes){say(NAUTILUS_GARDEN_FULL);return;}
+    // 先预留内存再消耗物品，失败不会丢失浆果。
+    bushes_.reserve(bushes_.size()+1);
+    if(take_item("nautilus_seed")||take_berry()){bushes_.push_back({p,config_.regrow});say(NAUTILUS_PLANTED);}
 }
 void Game::init_home(){init_resources();}
 void Game::update_home(double dt){
@@ -42,24 +64,7 @@ void Game::craft(uint32_t kind){
     if(distance(actors_[0].pose.p,home_)>config_.shop_reach){say(NAUTILUS_SHOP_FAR);return;}
     uint32_t wood=kind==NAUTILUS_BENCH?config_.bench_wood:config_.cabin_wood;
     uint32_t stone=kind==NAUTILUS_CABIN?config_.cabin_stone:0;
-    if(player_item_count("nautilus_wood")<wood||player_item_count("nautilus_stone")<stone){say(NAUTILUS_NEED_MATERIALS);return;}
-    std::vector<gamekit::inventory::InventorySnapshot> old;
-    for(auto bag:bags_){
-        auto snapshot=inventory_.get_snapshot(bag);
-        if(!snapshot)throw std::runtime_error("craft inventory");
-        old.push_back(std::move(snapshot.value));
-    }
-    // 保守容量规则：必须先能放入成品。预检原料后，添加成品与扣减原料之间不分配内存。
-    // Inventory add 失败不改变背包；下列 remove 只操作已验证的不同定义和原有 ID。
-    if(add_player(building_item(kind),1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
-    for(const auto& bag:old)for(const auto& i:bag.items){
-        auto* remaining=i.definition_id=="nautilus_wood"?&wood:i.definition_id=="nautilus_stone"?&stone:nullptr;
-        if(!remaining||!*remaining)continue;
-        const auto n=std::min(*remaining,i.quantity);
-        if(inventory_.remove(bag.id,i.id,n)!=E::none)throw std::runtime_error("craft invariant");
-        *remaining-=n;
-    }
-    say(NAUTILUS_CRAFTED);
+    say(inventory_system_.craft(wood,stone,building_item(kind)));
 }
 bool Game::can_place(Vec3 p,uint32_t kind) const{
     const auto r=building_radius(kind);
