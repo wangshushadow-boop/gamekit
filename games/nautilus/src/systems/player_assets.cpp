@@ -19,13 +19,14 @@ void PlayerAssetsSystem::validate_catalog()const{
     const auto starter=inventory_system_.gear_index(config_.starter_main_hand);
     require(starter>=0&&inventory_system_.gear_slot(starter)==gamekit::equipment::Slot::main_hand,"starter main hand catalog");
     std::array<bool,NAUTILUS_SLOT_COUNT> starter_slots{};
-    // P1 仍沿用主手攻击输入，格挡可由主手或副手独立提供。
+    // 装备槽只定义穿戴位置；两手均可提供配置声明的攻击或防御。
     for(uint32_t i=0;i<inventory_system_.gear_count();++i){
         const auto& p=weapon_system_.profile(i+1);
         const auto slot=inventory_system_.gear_slot(i);
-        require(!p.attack||slot==eq::Slot::main_hand,"attack input slot");
+        require(!p.attack||slot==eq::Slot::main_hand||slot==eq::Slot::off_hand,"attack requires held equipment");
         require(slot!=eq::Slot::main_hand||p.attack||p.guard,"main hand missing capability");
         require(!p.guard||slot==eq::Slot::main_hand||slot==eq::Slot::off_hand,"guard requires held equipment");
+        require(!p.occupies_off_hand||slot==eq::Slot::main_hand,"off hand occupancy requires main hand");
         const auto& row=inventory_system_.catalog().at(i);
         if(row.starter_equip){const auto j=static_cast<size_t>(slot);require(!starter_slots[j]&&slot!=gamekit::equipment::Slot::main_hand,"starter slot conflict");starter_slots[j]=true;}
         const auto* moveset=ability_system_.moveset(weapon_system_.moveset_index(i+1));
@@ -81,6 +82,9 @@ bool PlayerAssetsSystem::gear_info(uint32_t gear,nautilus_gear_info& out) const{
     out.projectile=weapon_system_.projectile(gear,ability_system_);
     out.guard=weapon_system_.can_guard(gear);
     out.attack=weapon_system_.moveset_index(gear)!=0;
+    const auto& profile=weapon_system_.profile(gear);
+    out.attack_socket=profile.attack?static_cast<uint32_t>(profile.attack->socket):0;
+    out.occupies_off_hand=profile.occupies_off_hand;
     out.gather=weapon_system_.gathers(gear,ability_system_);
     out.heavy=ability_system_.resolve(NAUTILUS_PLAYER,weapon_system_.moveset_index(gear),true).attack!=nullptr;
     const auto copy=[](auto& to,std::string_view from){if(from.size()>=sizeof(to))throw std::runtime_error("gear text too long");std::copy(from.begin(),from.end(),to);};

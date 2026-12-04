@@ -3,7 +3,7 @@ namespace nautilus {
 nautilus_error ActorInputController::submit(ActorRuntime& actor,int32_t walk,int32_t steer,uint32_t flags,uint32_t action,ActorId locked_id){
     if(!actor.control||!actor.id)return NAUTILUS_INVALID_ARGUMENT;
     auto& state=*actor.control;
-    if(walk<-1||walk>1||steer<-1||steer>1||flags>31||(action!=actor_switch_command&&action>NAUTILUS_DODGE_FORWARD&&(action<NAUTILUS_HEAVY_ATTACK||action>NAUTILUS_JUMP_PRESS)))return NAUTILUS_INVALID_ARGUMENT;
+    if(walk<-1||walk>1||steer<-1||steer>1||flags>63||(action!=actor_switch_command&&action>NAUTILUS_DODGE_FORWARD&&(action<NAUTILUS_HEAVY_ATTACK||action>NAUTILUS_SECONDARY_HEAVY_ATTACK)))return NAUTILUS_INVALID_ARGUMENT;
     if(action&&state.actions_.size()>=64)return NAUTILUS_QUEUE_FULL;
     if(action)state.actions_.push_back({action,locked_id,{},actor.id});
     state.movement_.reset();

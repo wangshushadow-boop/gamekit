@@ -17,11 +17,13 @@ enum { NAUTILUS_OK=0, NAUTILUS_INVALID_ARGUMENT=1, NAUTILUS_BUFFER_TOO_SMALL=2,
 enum { NAUTILUS_PLAYER=0, NAUTILUS_RABBIT=1, NAUTILUS_BEAST=2 };
 enum { NAUTILUS_IDLE=0, NAUTILUS_WINDUP=1, NAUTILUS_CHARGE=2, NAUTILUS_RECOVER=3, NAUTILUS_STUNNED=4, NAUTILUS_FLEE=5, NAUTILUS_REST=6, NAUTILUS_CHASE=7, NAUTILUS_RETURN=8 };
 enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3, NAUTILUS_DODGE=4, NAUTILUS_STEP_DODGE=5 };
-enum { NAUTILUS_INPUT_SPRINT=1, NAUTILUS_INPUT_CROUCH=2, NAUTILUS_INPUT_SECONDARY=4, NAUTILUS_INPUT_JUMP_HELD=8, NAUTILUS_INPUT_BOW_AIM=16 }; /* 地面跳跃蓄力；NAUTILUS_JUMP 表示释放并起跳 */
+enum { NAUTILUS_INPUT_SPRINT=1, NAUTILUS_INPUT_CROUCH=2, NAUTILUS_INPUT_SECONDARY=4, NAUTILUS_INPUT_JUMP_HELD=8, NAUTILUS_INPUT_BOW_AIM=16, NAUTILUS_INPUT_PRIMARY=32 }; /* 地面跳跃蓄力；NAUTILUS_JUMP 表示释放并起跳 */
 enum { NAUTILUS_ACTION_NONE=0, NAUTILUS_INTERACT=1, NAUTILUS_PLANT=2, NAUTILUS_PRIMARY_ACTION=3, NAUTILUS_JUMP=4, NAUTILUS_BUY_BERRY=5, NAUTILUS_SELL_BERRY=6, NAUTILUS_BUY_SEED=7, NAUTILUS_BUY_TOOL=8, NAUTILUS_EQUIP_TOOL=9,
        NAUTILUS_GATHER_WOOD=10, NAUTILUS_GATHER_STONE=11, NAUTILUS_CRAFT_BENCH=12, NAUTILUS_CRAFT_CABIN=13,
        NAUTILUS_PLACE_BENCH=14, NAUTILUS_PLACE_CABIN=15, NAUTILUS_REMOVE_BUILDING=16, NAUTILUS_EQUIP_BASIC_TOOL=17, NAUTILUS_DODGE_FORWARD=18, NAUTILUS_HEAVY_ATTACK=20, NAUTILUS_STEP_EVADE=21, NAUTILUS_ATTACK_PRESS=22, NAUTILUS_ATTACK_RELEASE=23, NAUTILUS_QUICKSLOT_1=24, NAUTILUS_QUICKSLOT_2=25, NAUTILUS_QUICKSLOT_3=26, NAUTILUS_QUICKSLOT_4=27,
-       NAUTILUS_JUMP_PRESS=28 }; /* 新按下：空中触发第二跳，地面蓄力仍在松开时起跳 */
+       NAUTILUS_JUMP_PRESS=28, NAUTILUS_SECONDARY_ACTION=29, NAUTILUS_SECONDARY_ATTACK_PRESS=30, NAUTILUS_SECONDARY_ATTACK_RELEASE=31, NAUTILUS_SECONDARY_HEAVY_ATTACK=32 };
+/* 输入通道绑定由装备配置解析，客户端只提交通道意图。 */
+enum { NAUTILUS_BIND_NONE=0, NAUTILUS_BIND_ATTACK=1, NAUTILUS_BIND_GUARD=2, NAUTILUS_BIND_AIM=3 }; /* 新按下：空中触发第二跳，地面蓄力仍在松开时起跳 */
 enum { NAUTILUS_WELCOME=0, NAUTILUS_FED=1, NAUTILUS_NO_FRUIT=2, NAUTILUS_BAG_FULL=3,
        NAUTILUS_COLLECTED=4, NAUTILUS_NEED_BERRY=5, NAUTILUS_TOO_CLOSE=6, NAUTILUS_PLANTED=7,
        NAUTILUS_RESPAWN=8, NAUTILUS_ANIMAL_REST=9, NAUTILUS_BLOCKED=10, NAUTILUS_HURT=11,
@@ -196,8 +198,9 @@ typedef struct nautilus_gear_info {
     uint32_t slot,projectile,guard,gather,heavy;
     char definition_id[64],name[64],visual[64],icon[64],blade[64];
     uint32_t attack; /* 是否具备攻击能力；与格挡相互独立 */
+    uint32_t attack_socket,occupies_off_hand; /* 攻击几何挂点；占用副手时仅隐藏表现与能力，不移除装备 */
 } nautilus_gear_info;
-typedef struct {uint64_t slots[NAUTILUS_QUICKSLOT_COUNT],held,pending;double phase;} nautilus_instance_quickbar;
+typedef struct {uint64_t slots[NAUTILUS_QUICKSLOT_COUNT],held,pending;double phase;uint64_t off_hand;} nautilus_instance_quickbar; /* held/off_hand 分别为两手实例 */
 /* 表现层批量读取所有具备武器控制能力的角色；控制者身份不影响布局和语义。 */
 typedef struct nautilus_actor_combat_frame {
     uint64_t id;
@@ -208,7 +211,8 @@ typedef struct nautilus_actor_combat_frame {
     uint64_t serial;
     double pose_phase,guard_phase; // 由同一几何配置计算；客户端不重算攻击相位
     nautilus_vec3 world_origin; // 权威根节点世界位置（含地形和高度）
-    uint32_t guard_gear,reserved; // 当前可用防御装备定义，0 表示无能力；由业务层解析
+    uint32_t guard_gear,reserved; // 当前可用防御装备定义，0 表示无能力
+    uint32_t primary_gear,primary_binding,secondary_gear,secondary_binding; // 两个输入通道的权威来源及能力类型
 } nautilus_actor_combat_frame;
 typedef struct nautilus_hurt_body {uint64_t id;nautilus_vec3 a,b;double radius;} nautilus_hurt_body;
 NAUTILUS_API nautilus_error nautilus_get_hurt_bodies(const nautilus_context*,nautilus_hurt_body*,uint32_t capacity);

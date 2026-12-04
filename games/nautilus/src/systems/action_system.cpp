@@ -6,17 +6,18 @@ namespace nautilus {
 // 角色状态来自现有权威数据及当前动作组，不保存会过期的标签副本。
 gamekit::action::Tags ActionSystem::actor_tags(const ActorRuntime& actor) const noexcept{
     StateContext context;
-    const auto main=worn(actor,0);
-    context.armed=weapon_system_.moveset_index(main)!=0;
+    const auto gear=movement_attack_gear(actor);
+    context.armed=preferred_attack_gear(actor)!=0;
     context.guard_capable=guard_gear(actor)!=0;
-    context.projectile_capable=has_projectile(main);
+    context.projectile_capable=has_projectile(gear);
+    context.guard_input=guard_requested(actor);
     if(actor.combat){
         const auto& combat=*actor.combat;
         const auto& timeline=actor.state.body().timeline;
         const bool dodge=timeline.id()==NAUTILUS_DODGE_FORWARD||timeline.id()==NAUTILUS_STEP_EVADE;
         context.dodge_invulnerable=dodge&&timeline.elapsed()<(timeline.id()==NAUTILUS_STEP_EVADE?config_.step_dodge_invulnerable_s:config_.dodge_invulnerable_s);
         const auto* action=combat.attack_definition_;
-        const bool aiming=context.projectile_capable&&actor.control&&(actor.control->flags_&NAUTILUS_INPUT_BOW_AIM);
+        const bool aiming=aim_requested(actor);
         context.movement_restricted=actor.status.staggered()||
             (attack_remaining(actor)>0&&combat.melee_step_m_<=0&&!aiming&&(!action||action->movement_scale<=0));
     }
@@ -56,8 +57,27 @@ std::optional<size_t> ActionSystem::melee_target_index(const ActorRuntime& actor
     if(!actor.combat||!actor.combat->melee_target_)return {};
     return actors_.index_of(*actor.combat->melee_target_);
 }
-const AttackDefinition* ActionSystem::entry_attack(const ActorRuntime& actor,bool heavy)const noexcept{
-    return ability_system_.resolve(actor.kind,weapon_system_.moveset_index(worn(actor,0)),heavy).attack;
+ResolvedBinding ActionSystem::guard_binding(const ActorRuntime& actor,bool requested_only)const noexcept{
+    ResolvedBinding available{};
+    for(auto channel:{InputChannel::primary,InputChannel::secondary}){
+        const auto b=binding(actor,channel);
+        if(b.kind!=BindingKind::guard)continue;
+        if(actor.control&&(actor.control->flags_&input_flag(channel)))return b;
+        if(!available.gear)available=b;
+    }
+    return requested_only?ResolvedBinding{}:available;
+}
+bool ActionSystem::aim_requested(const ActorRuntime& actor)const noexcept{
+    if(!actor.control||guard_requested(actor))return false;
+    for(auto channel:{InputChannel::primary,InputChannel::secondary}){
+        const auto b=binding(actor,channel);
+        if(b.kind==BindingKind::aim&&(actor.control->flags_&(input_flag(channel)|NAUTILUS_INPUT_BOW_AIM))&&
+            b.gear==movement_attack_gear(actor))return true;
+    }
+    return false;
+}
+const AttackDefinition* ActionSystem::entry_attack(const ActorRuntime& actor,bool heavy,InputChannel channel)const noexcept{
+    return ability_system_.resolve(actor.kind,weapon_system_.moveset_index(attack_gear(actor,channel)),heavy).attack;
 }
 bool ActionSystem::can_attack(ActorId source,ActorId target)const{
     if(!source||!target||source==target||!actors_.index_of(source)||!actors_.index_of(target))return false;
@@ -66,22 +86,22 @@ bool ActionSystem::can_attack(ActorId source,ActorId target)const{
 }
 bool ActionSystem::request_attack(const ActorCommand& command){
     const auto source=actors_.index_of(command.actor_id);
-    if(!source||(command.kind!=NAUTILUS_PRIMARY_ACTION&&command.kind!=NAUTILUS_HEAVY_ATTACK))return false;
+    if(!source||!is_attack_command(command.kind))return false;
     auto& actor=actors_[*source];
     if(command.locked_id&&command.locked_id!=UINT64_MAX&&!can_attack(actor.id,command.locked_id))return false;
-    const bool heavy=command.kind==NAUTILUS_HEAVY_ATTACK;
-    if(entry_attack(actor,heavy)){
+    const bool heavy=is_heavy_command(command.kind);const auto channel=attack_channel(command.kind);
+    if(entry_attack(actor,heavy,channel)){
         actor.enable_weapon_control();
-        return primary_action(actor,command.locked_id,heavy);
+        return primary_action(actor,command.locked_id,heavy,channel);
     }
-    return !heavy&&start_innate(command);
+    return channel==InputChannel::primary&&!heavy&&!preferred_attack_gear(actor)&&start_innate(command);
 }
 bool ActionSystem::start_innate(const ActorCommand& command){
     const auto source=actors_.index_of(command.actor_id),target=actors_.index_of(command.locked_id);
     if(command.kind!=NAUTILUS_PRIMARY_ACTION||!source||!target||!can_attack(command.actor_id,command.locked_id))return false;
     auto& a=actors_[*source];const auto& b=actors_[*target];
     const auto* ability=ability_system_.resolve(a.kind,0,false).innate;
-    if(worn(a,0)||!ability||ability->hit_type!=HitType::contact_charge||a.mode==NAUTILUS_REST)return false;
+    if(preferred_attack_gear(a)||!ability||ability->hit_type!=HitType::contact_charge||a.mode==NAUTILUS_REST)return false;
     // 保持原反击规则：野兽受击后的前摇可重启；受击暂停仍由状态效果控制。
     if(distance(a.pose.p,b.pose.p)>.001)a.pose.f=toward(a.pose.p,b.pose.p);
     a.target_id=b.id;a.set_mode(NAUTILUS_WINDUP,config_.windup);
@@ -108,9 +128,9 @@ nautilus_attack_state ActionSystem::attack_state(const ActorRuntime& actor) cons
     state.serial=actor.state.body().timeline.serial();state.combo_step=(*actor.combat).combo_step_;
     if(preparing_attack(actor)){
         const auto* preview=(*actor.combat).attack_definition_;
-        if(preparation_hold(actor)+1e-9>=config_.attack_hold_threshold_s)if(const auto* heavy=entry_attack(actor,true))preview=heavy;
+        if(preparation_hold(actor)+1e-9>=config_.attack_hold_threshold_s)if(const auto* heavy=entry_attack((*actor.combat).attack_gear_,true))preview=heavy;
         state.stage=(*actor.combat).melee_step_m_>0?NAUTILUS_ATTACK_APPROACH:(preparation_hold(actor)+1e-9>=config_.attack_hold_threshold_s?NAUTILUS_ATTACK_CHARGE:NAUTILUS_ATTACK_PREPARE);
-        state.gear=worn(actor,0);state.heavy=preview->heavy;state.cancel_actions=attack_cancel_mask(actor);
+        state.gear=(*actor.combat).attack_gear_;state.heavy=preview->heavy;state.cancel_actions=attack_cancel_mask(actor);
         state.attack_charge_phase=std::clamp(preparation_hold(actor)/(has_projectile((*actor.combat).attack_gear_)?projectile_draw((*actor.combat).attack_gear_):config_.attack_charge_max_s),0.,1.);
         state.attack_prepare_fraction=preparation_fraction(actor);
         std::copy(preview->id.begin(),preview->id.end(),state.action_id);
@@ -137,9 +157,11 @@ void ActionSystem::tick_actor_status(ActorRuntime& actor,double dt) noexcept{
 bool ActionSystem::request_switch(ActorRuntime& actor,uint64_t item){
     if(!item||actor.mode==NAUTILUS_REST)return false;
     const auto gear=inventory_system_.item_gear_for(actor.id,item);
-    if(!gear||inventory_system_.gear_slot(gear-1)!=gamekit::equipment::Slot::main_hand)return false;
+    if(!gear)return false;
+    const auto slot=static_cast<uint32_t>(inventory_system_.gear_slot(gear-1));
+    if(slot!=NAUTILUS_SLOT_MAIN_HAND&&slot!=NAUTILUS_SLOT_OFF_HAND)return false;
     actor.enable_weapon_control();
-    actor.pending_item=item==inventory_system_.worn_item_for(actor.id,0)?0:item;
+    actor.pending_item=item==inventory_system_.worn_item_for(actor.id,slot)?0:item;
     if(actor.pending_item)clear_attack_buffer(actor);
     start_switch(actor);return true;
 }
@@ -155,8 +177,10 @@ void ActionSystem::update_switch(ActorRuntime& actor,double dt){
     const double previous=timeline.progress();timeline.advance(dt);
     if(previous<.5&&timeline.progress()>=.5&&actor.pending_item){
         const auto item=actor.pending_item;actor.pending_item=0;
-        const bool ok=item==inventory_system_.worn_item_for(actor.id,0)||
-            inventory_system_.equip_bag_item(actor.id,item,NAUTILUS_SLOT_MAIN_HAND)==NAUTILUS_OK;
+        const auto gear=inventory_system_.item_gear_for(actor.id,item);
+        const auto slot=gear?static_cast<int32_t>(inventory_system_.gear_slot(gear-1)):-1;
+        const bool ok=slot>=0&&(item==inventory_system_.worn_item_for(actor.id,static_cast<uint32_t>(slot))||
+            inventory_system_.equip_bag_item(actor.id,item,slot)==NAUTILUS_OK);
         if(actor.id==actors_.player().id)effects_.say(effects_.user,ok?NAUTILUS_TOOL_EQUIPPED:NAUTILUS_TRADE_REJECTED);
     }
     if(timeline.complete())timeline.finish();

@@ -22,9 +22,17 @@ func reset()->void:
 
 # 使用真实骨骼姿态、武器挂点及装备局部米制尺寸。
 # 剑用刀刃根/尖，斧和工具用刃口横向端点，不将整个手臂当武器。
-func socket_transform(actor:Node3D,socket:int)->Transform3D:
+func socket_transform(actor:Node3D,socket:int,visual:String="")->Transform3D:
 	if not actor.has_meta("weapon_skeleton"):return Transform3D(Basis(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO),Vector3.ZERO)
 	var skeleton:Skeleton3D=actor.get_meta("weapon_skeleton")
+	# 次手攻击与格挡按实际可见装备选择挂点，不能用固定盾牌代理。
+	if socket==1 and visual!="":
+		for part in actor.get_meta("gear_parts",[]):
+			var group:Node3D=part[1]
+			if part[0]==visual and group.visible and group.has_meta("off_hand_bone"):
+				skeleton.force_update_all_bone_transforms()
+				return skeleton.global_transform*skeleton.get_bone_global_pose(int(group.get_meta("off_hand_bone")))*group.transform
+		return Transform3D(Basis(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO),Vector3.ZERO)
 	var mount_key:String=["weapon_mount","shield_mount","bow_mount"][clampi(socket,0,2)]
 	var bone_key:String=["weapon_bone","shield_bone","bow_bone"][clampi(socket,0,2)]
 	if not actor.has_meta(mount_key) or not actor.has_meta(bone_key):return Transform3D(Basis(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO),Vector3.ZERO)
@@ -46,13 +54,9 @@ func record_pose(q:Dictionary,transform:Transform3D,config:Dictionary)->void:
 	debug_samples.append({"a":a,"b":b,"previous":previous})
 	if debug_samples.size()>debug_sample_limit:debug_samples.pop_front()
 
-func blade_points(actor:Node3D,key:String,config:Dictionary)->PackedVector3Array:
-	if not actor.has_meta("weapon_skeleton") or not actor.has_meta("weapon_mount"):return PackedVector3Array()
-	var skeleton:Skeleton3D=actor.get_meta("weapon_skeleton")
-	var mount:Node3D=actor.get_meta("weapon_mount")
-	var bone:int=actor.get_meta("weapon_bone")
-	skeleton.force_update_all_bone_transforms()
-	var transform:Transform3D=skeleton.global_transform*skeleton.get_bone_global_pose(bone)*mount.transform
+func blade_points(actor:Node3D,key:String,config:Dictionary,socket:int=0,visual:String="")->PackedVector3Array:
+	var transform:Transform3D=socket_transform(actor,socket,visual)
+	if absf(transform.basis.determinant())<.000001:return PackedVector3Array()
 	if key.is_empty() or not config.has(key):return PackedVector3Array()
 	var endpoints:Array=config[key]
 	var a:=Vector3(float(endpoints[0][0]),float(endpoints[0][1]),float(endpoints[0][2]))
@@ -93,7 +97,7 @@ func update_trail(parent:Node3D,actor:Node3D,attack:Dictionary,dt:float,config:D
 	var lifetime:float=float(config.get("trail_lifetime_s",.14))
 	while not trail_samples.is_empty() and trail_time-float(trail_samples[0].time)>lifetime:trail_samples.pop_front()
 	if visible and int(attack.stage)==3 and not bool(attack.get("projectile",false)):
-		var blade:PackedVector3Array=blade_points(actor,str(attack.get("blade","")),config)
+		var blade:PackedVector3Array=blade_points(actor,str(attack.get("blade","")),config,int(attack.get("socket",0)),str(attack.get("visual","")))
 		if blade.size()==2:
 			if trail_samples.is_empty() or Vector3(trail_samples[-1].b).distance_squared_to(blade[1])>0.000001:
 				trail_samples.append({"a":blade[0],"b":blade[1],"time":trail_time})

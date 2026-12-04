@@ -273,6 +273,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
                     names=['sword_equip','idle_loop'];phase=combat.switch_phase;
                 }else if(combat.height)names=['jump_loop'];
                 else if(guarding){names=['sword_block'];phase=combat.guard_phase;}
+                else if(combat.flags&16)names=['ranged_bow_idle'];
                 else if(crouching)names=[moving?'crouch_fwd_loop':'crouch_idle_loop'];
                 else if(moving)names=[sprinting?'sprint_loop':'walk_loop'];
                 const backwards=i===0&&playerBackward&&['walk_loop','crouch_fwd_loop'].includes(names[0]);

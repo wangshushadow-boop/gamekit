@@ -73,7 +73,7 @@ async function start(){
         location.reload();
     },text=>{warning=text;document.querySelector('#star-info').textContent=text;});
     const actions={interact:'interact',plant:'plant',jump:'jump',dodge:'dodge',primary_action:'primaryAction'};
-    const continuous=new Set(['walk_forward','walk_back','steer_left','steer_right','sprint','crouch','secondary_action']);
+    const continuous=new Set(['walk_forward','walk_back','steer_left','steer_right','sprint','crouch','primary_action','secondary_action']);
     const codes={interact:1,plant:2,primaryAction:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,equipBasicTool:17,dodge:18,
         gatherWood:10,gatherStone:11,craftBench:12,craftCabin:13,placeBench:14,placeCabin:15,removeBuilding:16};
     let dirty=false,walk=0,mouse=null;
@@ -86,7 +86,7 @@ async function start(){
         const active=document.hasFocus()&&allowsWorldInput();
         walk=active?Number(bindings.pressed('walk_forward'))-Number(bindings.pressed('walk_back')):0;
         const steer=active?Number(bindings.pressed('steer_right'))-Number(bindings.pressed('steer_left')):0;
-        const flags=active?Number(bindings.pressed('sprint'))+2*Number(bindings.pressed('crouch'))+4*Number(bindings.pressed('secondary_action')):0;
+        const flags=active?Number(bindings.pressed('sprint'))+2*Number(bindings.pressed('crouch'))+4*Number(bindings.pressed('secondary_action'))+32*Number(bindings.pressed('primary_action')):0;
         game.input(walk,steer,flags,action);
     }
     function act(action){
@@ -141,6 +141,13 @@ async function start(){
         }
         if(!allowsWorldInput())return false;
         if(continuous.has(action)&&!repeat)bindings.down(key,source);
+        // 网页保留单击攻击手感，两个物理键依据权威输入绑定提交对应通道。
+        if(action==='primary_action'||action==='secondary_action'){
+            const frame=state.combat_actors.get(state.player.id);
+            const binding=action==='primary_action'?frame?.primary_binding:frame?.secondary_binding;
+            if(!repeat&&binding?.kind===1&&draw.isSurfaceView()){input(action==='primary_action'?3:29);dirty=true;}
+            return true;
+        }
         if(actions[action]&&!repeat)act(actions[action]);
         return true;
     }

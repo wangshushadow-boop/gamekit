@@ -35,7 +35,7 @@ void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const n
     size_t n=0;
     for(const auto& a:actors_)if(a.control&&a.combat){
         auto& row=out[n++];row={};const auto state=action_system_.attack_state(a);
-        row.id=a.id;row.height_m=a.height_;row.stance=a.stance_;row.stage=state.stage;row.flags=a.control->flags_;
+        row.id=a.id;row.height_m=a.height_;row.stance=a.stance_;row.stage=state.stage;row.flags=(a.control->flags_&~uint32_t(NAUTILUS_INPUT_BOW_AIM))|(action_system_.aim_requested(a)?uint32_t(NAUTILUS_INPUT_BOW_AIM):0u);
         row.dodge_phase=action_system_.dodge_elapsed(a)<0?-1.:std::clamp(action_system_.dodge_elapsed(a)/action_system_.dodge_duration(a),0.,1.);
         row.switch_phase=action_system_.switch_phase(a);
         row.elapsed_s=state.elapsed_s;row.duration_s=state.duration_s;row.windup_s=state.windup_s;row.active_s=state.active_s;
@@ -51,6 +51,9 @@ void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const n
             row.pose_phase=projectile?state.attack_charge_phase:geometry.contact_phase(state.animation)*state.attack_prepare_fraction;
         else if(state.stage>=NAUTILUS_ATTACK_WINDUP&&state.stage<=NAUTILUS_ATTACK_RECOVERY)
             row.pose_phase=projectile?std::clamp((state.elapsed_s-state.windup_s)/std::max(.001,state.duration_s-state.windup_s),0.,1.):geometry.phase(state.animation,state.elapsed_s,state.windup_s,state.duration_s);
+        const auto primary=action_system_.binding(a,InputChannel::primary),secondary=action_system_.binding(a,InputChannel::secondary);
+        row.primary_gear=primary.gear;row.primary_binding=static_cast<uint32_t>(primary.kind);
+        row.secondary_gear=secondary.gear;row.secondary_binding=static_cast<uint32_t>(secondary.kind);
         row.guard_gear=action_system_.guard_gear(a);
         if(const auto gear=row.guard_gear){
             const auto& capability=*weapon_system_.profile(gear).guard;
@@ -62,7 +65,7 @@ nautilus_snapshot Game::snapshot_header() const {
     nautilus_snapshot out{};
     out.actor_count=static_cast<uint32_t>(actors_.size());out.equipment_mask=player_assets_.equipment_mask();
     out.rock=world_system_.rock();out.home=world_system_.home();out.radius=config_.radius;out.height=player_actor().height_;out.swing=combat_state().melee_step_m_>0||action_system_.preparing_attack()?0.:action_system_.attack_remaining();
-    const auto* idle=action_system_.entry_attack(inventory_system_.worn(0),false);
+    const auto* idle=action_system_.entry_attack(player_actor(),false,action_system_.preferred_attack_channel(player_actor()));
     out.swing_duration=action_system_.attack_remaining()>0&&!action_system_.preparing_attack()?combat_state().attack_windup_+combat_state().attack_recovery_:
         (idle?idle->windup_s+idle->active_s+idle->recovery_s:1.);
     out.dodge_phase=action_system_.dodge_elapsed()<0?-1.:std::clamp(action_system_.dodge_elapsed()/action_system_.dodge_duration(),0.,1.);

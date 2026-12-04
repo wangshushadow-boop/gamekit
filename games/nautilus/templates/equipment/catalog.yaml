@@ -10,7 +10,7 @@ gear:
   - {definition_id: nautilus_sword, item_file: sword.yaml, equipment_file: sword.yaml, visual: sword, icon: gear_sword, blade: sword_blade, starter: true, starter_equip: false}
   - {definition_id: nautilus_axe, item_file: axe.yaml, equipment_file: axe.yaml, visual: axe, icon: gear_axe, blade: axe_blade, starter: true, starter_equip: false}
   - {definition_id: nautilus_bow, item_file: bow.yaml, equipment_file: bow.yaml, visual: bow, icon: gear_bow, blade: "", starter: true, starter_equip: false}
-  - {definition_id: nautilus_shield, item_file: shield.yaml, equipment_file: shield.yaml, visual: shield, icon: gear_shield, blade: "", starter: true, starter_equip: true}
+  - {definition_id: nautilus_shield, item_file: shield.yaml, equipment_file: shield.yaml, visual: shield, icon: gear_shield, blade: shield_blade, starter: true, starter_equip: true}
   - {definition_id: nautilus_helmet, item_file: helmet.yaml, equipment_file: helmet.yaml, visual: helmet, icon: gear_helmet, blade: "", starter: true, starter_equip: true}
   - {definition_id: nautilus_chest, item_file: chest.yaml, equipment_file: chest.yaml, visual: chest, icon: gear_chest, blade: "", starter: true, starter_equip: true}
   - {definition_id: nautilus_leggings, item_file: leggings.yaml, equipment_file: leggings.yaml, visual: leggings, icon: gear_leggings, blade: "", starter: true, starter_equip: true}

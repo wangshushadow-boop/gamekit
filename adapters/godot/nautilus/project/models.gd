@@ -183,6 +183,7 @@ func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
 				socket.add_child(group)
 				if anchor_name=="off_hand":
 					group.scale=Vector3.ONE/model.scale.y
+					if role!="bow":group.set_meta("off_hand_bone",index)
 					if role=="bow":group.set_meta("bow_bone",index)
 					if role=="shield":
 						group.set_meta("shield_bone",index)
@@ -221,12 +222,10 @@ static func set_equipment(holder:Node3D,visuals:Array)->void:
 	if holder.get_meta("gear_visuals",[])==visuals:return
 	holder.set_meta("gear_visuals",visuals.duplicate())
 	var parts:Array=holder.get_meta("gear_parts",[])
-	var bow_visible:bool=false
-	for part in parts:
-		if part[2]=="bow" and part[0] in visuals:bow_visible=true
+	# 显示集合由 C++ 占用规则过滤，不按武器类别再次推断。
 	for part in parts:
 		var group:Node3D=part[1]
-		group.visible=part[0] in visuals and not (part[2]=="shield" and bow_visible)
+		group.visible=part[0] in visuals
 		if group.visible and part[2]=="bow" and group.has_meta("bow_string"):
 			holder.set_meta("bow_mount",group)
 			if group.has_meta("bow_bone"):holder.set_meta("bow_bone",group.get_meta("bow_bone"))

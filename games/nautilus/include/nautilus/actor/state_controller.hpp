@@ -30,7 +30,7 @@ struct StateView {
 };
 struct StateContext {
     bool armed=false,guard_capable=false,projectile_capable=false;
-    bool dodge_invulnerable=false,movement_restricted=false;
+    bool dodge_invulnerable=false,movement_restricted=false,guard_input=false;
 };
 struct ActorRuntime;
 class StateController {

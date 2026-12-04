@@ -37,18 +37,19 @@ export function attachTool(actor){
             root.add(group);const bone=socket(anchor);
             if(bone){root.updateMatrixWorld(true);bone.attach(group);}
         }
-        pieces.push({visual:row.visual,role:row.role,group});
+        pieces.push({visual:row.visual,role:row.role,anchor,group});
     }
     let previous=null;
     function update(visuals){
         const key=JSON.stringify(visuals);if(previous===key)return;previous=key;
-        const active=new Set(visuals),bow=pieces.some(p=>p.role==='bow'&&active.has(p.visual));
-        for(const {visual,role,group} of pieces)group.visible=active.has(visual)&&!(role==='shield'&&bow);
+        const active=new Set(visuals);
+        // 可见装备列表已由 C++ 的占用规则过滤，不按武器类别再次推断。
+        for(const {visual,group} of pieces)group.visible=active.has(visual);
     }
     update(['tool']);
     function socketFor(visual,kind){
         if(kind===0)return pieces.some(p=>p.visual===visual&&p.group.parent===tool)?tool:null;
-        const piece=pieces.find(p=>p.visual===visual&&p.role===(kind===2?'bow':'shield'));
+        const piece=pieces.find(p=>p.visual===visual&&(kind===2?p.role==='bow':p.anchor==='off_hand'&&p.role!=='bow'));
         return piece?.group.parent?.isBone?piece.group:null;
     }
     return {tool,update,socketFor};

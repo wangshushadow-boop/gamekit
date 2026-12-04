@@ -21,7 +21,7 @@ void NpcSystem::load_rules(const std::filesystem::path& root){
     follow_rule_=value(ai::load_template(root/"templates/ai/follow.yaml")).rule;
 }
 double NpcSystem::weapon_charge_time(const ActorRuntime& actor,const ActionSystem& actions,const Config& config)const noexcept{
-    const auto gear=actions.worn(actor,0);
+    const auto gear=actor.combat&&actor.combat->attack_input_held_?actions.attack_gear(actor,actor.combat->attack_input_channel_):actions.preferred_attack_gear(actor);
     return actions.has_projectile(gear)?actions.projectile_draw(gear):((actor.id%3==0)?config.attack_hold_threshold_s+.1:.1);
 }
 ai::TargetResult NpcSystem::select_food(std::span<const ai::Candidate> candidates) const{
@@ -136,7 +136,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
             const bool busy=a.state.body().timeline.active()||a.state.equipment().timeline.active();
             if(danger&&!busy&&!combat.attack_input_held_){
                 // 防御意图由 AI 选择，准入、无敌帧与体力仍由公共执行层决定。
-                if(step.effects.guard_capable&&step.effects.guard_capable(step.effects.user,a))flags|=NAUTILUS_INPUT_SECONDARY;
+                if(const auto guard=step.effects.guard_flag?step.effects.guard_flag(step.effects.user,a):0u)flags|=guard;
                 else if((step.tick+a.id)%50==0){action=NAUTILUS_STEP_EVADE;move=scale(face,-1);}
             }
             if(!busy&&!flags&&!action&&!combat.attack_input_held_&&step.effects.item_range&&a.ai_weapon_items.size()>1){
@@ -148,12 +148,12 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
             }
             if(combat.attack_input_held_){
                 const double hold=step.effects.charge_time?step.effects.charge_time(step.effects.user,a):.2;
-                if(combat.attack_hold_s_+1e-9>=hold)action=NAUTILUS_ATTACK_RELEASE;
+                if(combat.attack_hold_s_+1e-9>=hold)action=attack_release_command(combat.attack_input_channel_);
             }else if(!busy&&!flags&&!action&&weapon_range>0){
                 if(gap>weapon_range*.9){move=face;}
-                else if(step.spatial.visible(a.pose.p,enemy.pose.p))action=NAUTILUS_ATTACK_PRESS;
+                else if(step.spatial.visible(a.pose.p,enemy.pose.p))action=attack_press_command(step.effects.attack_channel?step.effects.attack_channel(step.effects.user,a):InputChannel::primary);
             }
-        }else if(combat.attack_input_held_)action=NAUTILUS_ATTACK_RELEASE;
+        }else if(combat.attack_input_held_)action=attack_release_command(combat.attack_input_channel_);
         ActorInputController::submit(a,dot(move,move)>.1?1:0,0,flags,action,command_target);
         ActorInputController::set_motion(a,move,face,action);
         continue;

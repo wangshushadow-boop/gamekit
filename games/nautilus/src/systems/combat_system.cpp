@@ -149,7 +149,7 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     }else if(player_target)effects_.say(effects_.user,result.blocked?NAUTILUS_BLOCKED:NAUTILUS_HURT);
     else if(b.kind==NAUTILUS_RABBIT){
         b.pose.f=scale(toward(b.pose.p,a.pose.p),-1);b.set_mode(NAUTILUS_FLEE,1.2);effects_.say(effects_.user,NAUTILUS_RABBIT_FLEE);
-    }else if(innate_ability(b.kind)&&!action_system_.worn(b,0)&&((impact_flags&NAUTILUS_IMPACT_STAGGER)||b.mode==NAUTILUS_IDLE)){
+    }else if(innate_ability(b.kind)&&!action_system_.preferred_attack_gear(b)&&((impact_flags&NAUTILUS_IMPACT_STAGGER)||b.mode==NAUTILUS_IDLE)){
         // 硬直冷却内的轻击不会重新开始已在执行的反击前摇或冲撞。
         effects_.prepare_npc(effects_.user,b.id,a.id);
     }
@@ -166,7 +166,7 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
     auto& combat=*owner.combat;
     const auto& pose=owner.pose;
     const double range=action_system_.attack_range(owner);
-    const auto main=action_system_.worn(owner,0);
+    const auto main=combat.attack_gear_;
     const bool tool=owner.id==actors_.player().id&&weapon_system_.gathers(main,ability_system_);
     if(tool&&!locked_id){
         double nearest=config_.reach;
@@ -337,18 +337,18 @@ void CombatExecutor::finish_weapon_attack(ActorRuntime& owner,bool pending_weapo
     }
 }
 bool CombatExecutor::update_npc_weapon(ActorRuntime& actor,double dt){
-    if(actor.id==actors_.player().id||actor.mode==NAUTILUS_REST||(!actor.control&&!action_system_.worn(actor,0)))return false;
+    if(actor.id==actors_.player().id||actor.mode==NAUTILUS_REST||(!actor.control&&!action_system_.preferred_attack_gear(actor)))return false;
     actor.enable_weapon_control();
     action_system_.tick_actor_status(actor,dt);
     action_system_.process_action_requests(actor,dt);
     action_system_.update_switch(actor,dt);
-    const double speed=movement_system_.update_actor(actor,dt,action_system_,action_system_.has_projectile(action_system_.worn(actor,0)));
+    const double speed=movement_system_.update_actor(actor,dt,action_system_,action_system_.has_projectile(action_system_.movement_attack_gear(actor)));
     if(!actor.status.staggered())update_weapon_attack(actor,dt,speed);
     finish_weapon_attack(actor,actor.pending_item!=0);
     return true;
 }
 double CombatExecutor::npc_weapon_range(const ActorRuntime& actor)const noexcept{
-    const auto gear=action_system_.worn(actor,0);
+    const auto gear=action_system_.preferred_attack_gear(actor);
     return actor.id!=actors_.player().id?weapon_system_.range(gear,config_,combat_system_.normal_rule().range_m):0.;
 }
 bool CombatExecutor::advance_innate(ActorRuntime& a,double dt){

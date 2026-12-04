@@ -464,13 +464,13 @@ func sample_combat_pose(q:Dictionary)->PackedVector3Array:
 	var found:bool=false
 	for part in sweep_actor.get_meta("gear_parts",[]):
 		if part[0]!=str(q.visual) or not part[1].visible:continue
-		found=(int(q.socket)==0 and part[1].get_parent()==sweep_actor.get_meta("weapon_mount",null)) or (int(q.socket)==1 and part[2]=="shield" and part[1].has_meta("shield_bone")) or (int(q.socket)==2 and part[2]=="bow" and part[1].has_meta("bow_bone"))
+		found=(int(q.socket)==0 and part[1].get_parent()==sweep_actor.get_meta("weapon_mount",null)) or (int(q.socket)==1 and part[1].has_meta("off_hand_bone")) or (int(q.socket)==2 and part[2]=="bow" and part[1].has_meta("bow_bone"))
 		if found:break
 	if not found:return PackedVector3Array()
 	if not art.animate(sweep_actor,[str(q.animation)],false,float(q.phase)):return PackedVector3Array()
-	var transform:Transform3D=weapon_sweep.socket_transform(sweep_actor,int(q.socket))
+	var transform:Transform3D=weapon_sweep.socket_transform(sweep_actor,int(q.socket),str(q.visual))
 	if absf(transform.basis.determinant())<.000001:return PackedVector3Array()
-	if int(q.socket)==0:weapon_sweep.record_pose(q,transform,feedback.config)
+	if not str(q.blade).is_empty():weapon_sweep.record_pose(q,transform,feedback.config)
 	return PackedVector3Array([transform.origin,transform.basis.x,transform.basis.y,transform.basis.z])
 
 # 根据闪避请求的切向与角色自身朝向选择动画，不根据碰撞后的实际位移选择。
@@ -563,7 +563,7 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 	if is_instance_valid(change_modifier):change_modifier.set_phase(float(state.quickbar.phase))
 	actor.scale.y=1.0
 	art.set_equipment(actor,state.equipment_visuals)
-	if bool(state.quickbar.held_info.get("projectile",false)) and actor.has_meta("bow_mount"):
+	if (bool(state.get("primary_binding",{}).get("info",{}).get("projectile",false)) or bool(state.get("secondary_binding",{}).get("info",{}).get("projectile",false))) and actor.has_meta("bow_mount"):
 		bow_modifier.configure(actor)
 		var drawing:bool=bool(state.attack.projectile) and state.attack.stage in [5,6]
 		var hand:Node3D=actor.get_meta("weapon_mount")

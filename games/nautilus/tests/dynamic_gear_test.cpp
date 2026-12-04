@@ -33,7 +33,7 @@ int main(int argc,char** argv){
         write(fixture/"templates/inventory"/(name+".yaml"),item);
         write(fixture/"templates/equipment"/(name+".yaml"),gear);
         catalog+="  - {definition_id: "+id+", item_file: "+name+".yaml, equipment_file: "+name+".yaml, visual: sword, icon: gear_sword, blade: sword_blade, starter: "+(i==24?"true":"false")+", starter_equip: false}\n";
-        weapons+="  - {item_id: "+id+", capabilities: {attack: {moveset: sword, range_source: normal, range_m: 3.2, draw_s: 0, projectile_speed_mps: 0}, guard: {geometry: sword, socket: weapon}}}\n";
+        weapons+="  - {item_id: "+id+", occupies_off_hand: false, capabilities: {attack: {moveset: sword, socket: weapon, range_source: normal, range_m: 3.2, draw_s: 0, projectile_speed_mps: 0}, guard: {geometry: sword, socket: weapon}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n";
     }
     write(fixture/"templates/equipment/catalog.yaml",catalog);
     write(fixture/"templates/combat/weapons.yaml",weapons);

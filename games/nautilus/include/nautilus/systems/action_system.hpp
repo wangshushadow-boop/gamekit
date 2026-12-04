@@ -30,11 +30,11 @@ public:
     bool preparing_attack(const ActorRuntime& actor) const noexcept;
     void clear_attack_input(ActorRuntime& actor) noexcept;
     bool begin_attack_prepare(ActorRuntime& actor, uint64_t locked_id,bool chain=false);
-    void attack_press(ActorRuntime& actor, uint64_t locked_id);
-    void attack_release(ActorRuntime& actor);
+    void attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel=InputChannel::primary);
+    void attack_release(ActorRuntime& actor,InputChannel channel=InputChannel::primary);
     double preparation_fraction(const ActorRuntime& actor) const noexcept;
     void update_attack_prepare(ActorRuntime& actor, double dt,bool approaching);
-    bool primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy=false);
+    bool primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy=false,InputChannel channel=InputChannel::primary);
     uint32_t player_action_mode(const ActorRuntime& actor) const noexcept;
     void press_jump(ActorRuntime& actor);
     void jump(ActorRuntime& actor);
@@ -69,7 +69,7 @@ public:
     bool can_attack(ActorId source,ActorId target)const;
     bool request_attack(const ActorCommand& command);
     bool start_innate(const ActorCommand& command);
-    bool start_weapon_attack(ActorRuntime& actor,const AttackDefinition& definition,ActorId target,uint32_t combo,bool prepared=false,double prefix=0.);
+    bool start_weapon_attack(ActorRuntime& actor,const AttackDefinition& definition,ActorId target,uint32_t combo,bool prepared=false,double prefix=0.,InputChannel channel=InputChannel::primary);
     double attack_remaining(const ActorRuntime& actor)const noexcept;
     double attack_range(const ActorRuntime& actor)const noexcept;
     std::optional<size_t> melee_target_index(const ActorRuntime& actor)const noexcept;
@@ -77,20 +77,37 @@ public:
     bool any_attack_active()const noexcept;
     void clear_definition_references()noexcept;
     uint32_t worn(const ActorRuntime& actor,uint32_t slot)const noexcept{return inventory_system_.worn_for(actor.id,slot);}
-    const AttackDefinition* entry_attack(const ActorRuntime& actor,bool heavy)const noexcept;
+    const AttackDefinition* entry_attack(const ActorRuntime& actor,bool heavy,InputChannel channel=InputChannel::primary)const noexcept;
     double attack_remaining() const noexcept;
     double dodge_elapsed() const noexcept{return dodge_elapsed(player_actor());}
     double dodge_duration() const noexcept{return dodge_duration(player_actor());}
     double dodge_progress(double elapsed) const noexcept{return dodge_progress(player_actor(),elapsed);}
     double attack_range() const noexcept;
     const AttackDefinition* entry_attack(uint32_t gear,bool heavy) const noexcept;
-    // 单一格挡来源解析供状态、移动、AI、碰撞和快照共同使用。
-    uint32_t guard_gear(const ActorRuntime& actor)const noexcept{return weapon_system_.guard_gear(worn(actor,0),worn(actor,1),ability_system_);}
-    uint64_t guard_item(const ActorRuntime& actor)const noexcept{
-        const auto gear=guard_gear(actor);
-        return gear?inventory_system_.worn_item_for(actor.id,gear==worn(actor,1)?1:0):0;
+    ResolvedBinding binding(const ActorRuntime& actor,InputChannel channel)const noexcept{return weapon_system_.binding(worn(actor,0),worn(actor,1),channel);}
+    uint32_t attack_gear(const ActorRuntime& actor,InputChannel channel=InputChannel::primary)const noexcept{
+        const auto b=binding(actor,channel);return b.kind==BindingKind::attack?b.gear:0;
     }
-    bool guard_requested(const ActorRuntime& actor)const noexcept{return actor.control&&guard_gear(actor)&&(actor.control->flags_&NAUTILUS_INPUT_SECONDARY)&&!(actor.control->flags_&NAUTILUS_INPUT_BOW_AIM);}
+    InputChannel preferred_attack_channel(const ActorRuntime& actor)const noexcept{return attack_gear(actor)?InputChannel::primary:InputChannel::secondary;}
+    uint32_t preferred_attack_gear(const ActorRuntime& actor)const noexcept{return attack_gear(actor,preferred_attack_channel(actor));}
+    uint64_t attack_item(const ActorRuntime& actor,InputChannel channel)const noexcept{
+        const auto b=binding(actor,channel);return b.kind==BindingKind::attack?inventory_system_.worn_item_for(actor.id,b.slot):0;
+    }
+    // 两个通道共用同一姿态和战斗状态；同时请求格挡时主通道优先。
+    ResolvedBinding guard_binding(const ActorRuntime& actor,bool requested_only=false)const noexcept;
+    uint32_t guard_gear(const ActorRuntime& actor)const noexcept{return guard_binding(actor).gear;}
+    uint64_t guard_item(const ActorRuntime& actor)const noexcept{
+        const auto b=guard_binding(actor,true);return b.gear?inventory_system_.worn_item_for(actor.id,b.slot):0;
+    }
+    bool guard_requested(const ActorRuntime& actor)const noexcept{return guard_binding(actor,true).gear!=0;}
+    uint32_t guard_flag(const ActorRuntime& actor)const noexcept{
+        for(auto channel:{InputChannel::primary,InputChannel::secondary})if(binding(actor,channel).kind==BindingKind::guard)return input_flag(channel);
+        return 0;
+    }
+    bool aim_requested(const ActorRuntime& actor)const noexcept;
+    uint32_t movement_attack_gear(const ActorRuntime& actor)const noexcept{
+        return actor.combat&&attack_remaining(actor)>0?actor.combat->attack_gear_:preferred_attack_gear(actor);
+    }
     bool has_projectile(uint32_t gear) const noexcept{return weapon_system_.projectile(gear,ability_system_);}
     double projectile_draw(uint32_t gear) const noexcept{return weapon_system_.draw_time(gear,config_);}
     gamekit::action::Tags action_tags() const noexcept;

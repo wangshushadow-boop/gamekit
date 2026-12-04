@@ -28,9 +28,9 @@ void CombatExecutor::validate_pose_sampler(const AbilitySystem& abilities)const{
         if(profile.guard){const auto* shape=geometry_.shield(profile.guard->geometry);sample_socket(actor,gear,static_cast<uint32_t>(profile.guard->socket),"sword_block",shape->phase,0);}
         const auto* moveset=abilities.moveset(weapon_system_.moveset_index(gear));
         if(!moveset)continue;
-        if(moveset->hit_type==HitType::projectile)sample_socket(actor,gear,2,"ranged_bow_draw",1.,0);
+        if(moveset->hit_type==HitType::projectile)sample_socket(actor,gear,static_cast<uint32_t>(profile.attack->socket),"ranged_bow_draw",1.,0);
         else if(moveset->hit_type==HitType::sweep)for(const auto& action:abilities.definitions())if(action.moveset_index==weapon_system_.moveset_index(gear))
-            sample_socket(actor,gear,0,action.animation,geometry_.contact_phase(action.animation),0);
+            sample_socket(actor,gear,static_cast<uint32_t>(profile.attack->socket),action.animation,geometry_.contact_phase(action.animation),0);
     }
 }
 Vec3 CombatExecutor::ground(const ActorRuntime& a)const noexcept{return scale(a.pose.p,config_.radius+planet_.height(a.pose.p));}
@@ -94,7 +94,7 @@ void CombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double 
     for(unsigned i=0;i<=geometry_.substeps;++i){
         const auto elapsed=std::lerp(previous_s,elapsed_s,double(i)/geometry_.substeps);
         const auto phase=geometry_.phase(definition->animation,elapsed,combat.attack_windup_,combat.attack_windup_+combat.attack_recovery_);
-        const auto frame=sample_socket(owner,combat.attack_gear_,0,definition->animation,phase,combat.attack_debug_.serial);
+        const auto frame=sample_socket(owner,combat.attack_gear_,static_cast<uint32_t>(weapon_system_.profile(combat.attack_gear_).attack->socket),definition->animation,phase,combat.attack_debug_.serial);
         samples[i]={socket_point(frame,blade->local.a),socket_point(frame,blade->local.b)};
     }
     // 所有挂点采样成功才提交命中，避免同一固定步部分采样失败后的半提交。

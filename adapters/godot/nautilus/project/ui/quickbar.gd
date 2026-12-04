@@ -57,7 +57,7 @@ func key_name(bindings:Dictionary,action:String)->String:
 
 func render(state:Dictionary,guard:bool,bindings:Dictionary,edit:bool)->void:
 	var narrow:=get_viewport_rect().size.x<650
-	var layout:Array=[state.slots,state.held_item,state.pending_item,state.slot_info,state.held_info,guard,bindings,edit,narrow]
+	var layout:Array=[state.slots,state.held_item,state.off_hand_item,state.pending_item,state.slot_info,state.primary_binding,state.secondary_binding,guard,bindings,edit,narrow]
 	if layout==last_layout:return
 	last_layout=layout.duplicate(true)
 	assigned=state.slots
@@ -65,26 +65,29 @@ func render(state:Dictionary,guard:bool,bindings:Dictionary,edit:bool)->void:
 	for i in range(4):
 		var item:=assigned[i]
 		var info:Dictionary=state.slot_info[i]
-		var selected:bool=item>0 and item==int(state.held_item)
+		var selected:bool=item>0 and (item==int(state.held_item) or item==int(state.off_hand_item))
 		var waiting:bool=item>0 and item==int(state.pending_item)
 		var border:=Color("#f2c765") if selected else (Color("#b6d499") if waiting else Color("#778474"))
 		var style:=NautilusTheme.box(Color("#495741") if selected else Color("#27372fe8"),8,0,border)
 		style.set_border_width_all(3 if selected else (2 if waiting else 1))
 		tiles[i].add_theme_stylebox_override("panel",style)
 		tiles[i].mouse_filter=MOUSE_FILTER_STOP if edit else MOUSE_FILTER_IGNORE
-		tiles[i].tooltip_text=str(info.get("name","武器")) if item else "拖入主手武器或工具"
+		tiles[i].tooltip_text=str(info.get("name","武器")) if item else "拖入手持装备或工具"
 		icons[i].texture=NautilusTheme.item_texture(str(info.get("icon","item_unknown"))) if item else null
 		keys[i].text=key_name(bindings,"quickslot_"+str(i+1))
-	var held:Dictionary=state.held_info
-	var primary:=key_name(bindings,"primary_action")
 	var hints:=PackedStringArray()
-	if bool(held.get("projectile",false)):
-		if not guard:hints.append(key_name(bindings,"secondary_action")+" 瞄准")
-		hints.append("按住"+primary+" 拉弓，松开发射")
-	elif bool(held.get("attack",false)):
-		hints.append(primary+(" 采集" if bool(held.get("gather",false)) else " 轻击"))
-		if bool(held.get("heavy",false)):hints.append("长按"+primary+" 重击")
-	if guard:hints.append(key_name(bindings,"secondary_action")+" 格挡")
+	for action in ["primary_action","secondary_action"]:
+		var binding:Dictionary=state.primary_binding if action=="primary_action" else state.secondary_binding
+		var info:Dictionary=binding.get("info",{})
+		var key:=key_name(bindings,action)
+		match int(binding.get("kind",0)):
+			1:
+				if bool(info.get("projectile",false)):hints.append("按住"+key+" 拉弓，松开发射")
+				else:
+					hints.append(key+(" 采集" if bool(info.get("gather",false)) else " 轻击"))
+					if bool(info.get("heavy",false)):hints.append("长按"+key+" 重击")
+			2:hints.append(key+" 格挡")
+			3:hints.append(key+" 瞄准")
 	skills.text=(" · " if not narrow else "\n").join(hints)
 	skills.visible=not hints.is_empty() and not edit
 
@@ -108,7 +111,7 @@ func can_drop(_pos:Vector2,data:Variant,_index:int)->bool:
 		var source:=int(data.quickslot)
 		return source>=0 and source<4 and assigned[source]!=0 and assigned[source]==data.get("item_id",0)
 	var row:Dictionary=inventory.dragged_item(data)
-	return not row.is_empty() and row.target_slot==0
+	return not row.is_empty() and int(row.target_slot) in [0,1]
 
 func drop(pos:Vector2,data:Variant,index:int)->void:
 	if not can_drop(pos,data,index):return

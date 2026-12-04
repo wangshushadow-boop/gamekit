@@ -80,7 +80,7 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
     if(pose_sampler_){
         const auto* launch=geometry_.projectile_origin(inventory_system_.catalog().at(combat.attack_gear_-1).visual);
         if(!launch)throw std::runtime_error("missing projectile origin");
-        const auto frame=sample_socket(player,combat.attack_gear_,2,"ranged_bow_draw",charge,player.state.body().timeline.serial());
+        const auto frame=sample_socket(player,combat.attack_gear_,static_cast<uint32_t>(weapon_system_.profile(combat.attack_gear_).attack->socket),"ranged_bow_draw",charge,player.state.body().timeline.serial());
         origin=socket_point(frame,*launch);
     }
     auto direction=player.pose.f;

@@ -36,7 +36,7 @@ double ActionSystem::dodge_elapsed(const ActorRuntime& actor) const noexcept{
 }
 bool ActionSystem::buffered_attack(const ActorRuntime& actor) const noexcept{
     const auto* entry=actor.state.body().buffer.peek();
-    return entry&&(entry->payload.kind==NAUTILUS_PRIMARY_ACTION||entry->payload.kind==NAUTILUS_HEAVY_ATTACK);
+    return entry&&is_attack_command(entry->payload.kind);
 }
 bool ActionSystem::buffered_dodge(const ActorRuntime& actor) const noexcept{
     const auto* entry=actor.state.body().buffer.peek();
@@ -81,20 +81,21 @@ void ActionSystem::cancel_attack(ActorRuntime& actor) noexcept{
     if(actor.state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION||preparing_attack(actor))actor.state.body().timeline.cancel();
     clear_attack_input(actor);
     (*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();(*actor.combat).attack_hits_.clear();
-    (*actor.combat).attack_definition_=nullptr;(*actor.combat).projectile_target_=0;clear_attack_buffer(actor);(*actor.combat).combo_step_=0;
+    (*actor.combat).attack_definition_=nullptr;(*actor.combat).attack_item_=0;(*actor.combat).projectile_target_=0;clear_attack_buffer(actor);(*actor.combat).combo_step_=0;
     (*actor.combat).attack_resolved_=(*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).attack_landed_=false;
 }
-bool ActionSystem::start_weapon_attack(ActorRuntime& actor,const AttackDefinition& definition,ActorId locked_id,uint32_t combo_step,bool prepared,double prefix){
+bool ActionSystem::start_weapon_attack(ActorRuntime& actor,const AttackDefinition& definition,ActorId locked_id,uint32_t combo_step,bool prepared,double prefix,InputChannel channel){
     if(!actor.combat||!actor.id||(locked_id&&locked_id!=UINT64_MAX&&!can_attack(actor.id,locked_id)))return false;
     auto& combat=*actor.combat;
     const double duration=definition.windup_s+definition.active_s+definition.recovery_s;
     const auto tags=actor_tags(actor);
-    if(!owns_action(worn(actor,0),definition)||!actor.state.can_start(NAUTILUS_PRIMARY_ACTION,duration,attack_rule(definition),tags))return false;
+    const auto gear=attack_gear(actor,channel);const auto item=attack_item(actor,channel);
+    if(!gear||!item||(prepared&&combat.attack_item_!=item)||!owns_action(gear,definition)||!actor.state.can_start(NAUTILUS_PRIMARY_ACTION,duration,attack_rule(definition),tags))return false;
     if(!spend_stamina(actor,definition.stamina_cost))return false;
     require(actor.start_action({NAUTILUS_PRIMARY_ACTION,locked_id,{},actor.id},duration,attack_rule(definition),tags),"start attack timeline");
     if(!prepared){combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();}
     combat.attack_definition_=&definition;combat.combo_step_=combo_step;
-    combat.attack_gear_=worn(actor,0);combat.projectile_target_=has_projectile(combat.attack_gear_)?locked_id:0;
+    combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.projectile_target_=has_projectile(combat.attack_gear_)?locked_id:0;
     combat.attack_resolved_=false;combat.attack_heavy_=definition.heavy;combat.attack_landed_=false;combat.attack_hits_.clear();
     combat.attack_windup_=definition.windup_s;combat.attack_active_=definition.active_s;combat.attack_recovery_=definition.active_s+definition.recovery_s;
     combat.attack_damage_scale_=definition.damage_scale;combat.attack_impact_scale_=definition.impact_scale;
@@ -125,51 +126,61 @@ void ActionSystem::consume_buffered_attack(ActorRuntime& actor){
     if(!buffered_attack(actor)||actor.state.body().timeline.active())return;
     const auto next=*actor.state.body().buffer.take();
     if(next.actor_id!=actor.id)return;
-    const bool heavy=next.kind==NAUTILUS_HEAVY_ATTACK;
-    const auto* definition=!heavy&&combat.attack_definition_&&!combat.attack_definition_->next_action.empty()
+    const auto channel=attack_channel(next.kind);const bool heavy=is_heavy_command(next.kind);
+    const auto item=attack_item(actor,channel);
+    if(!item||item!=next.source_item)return;
+    // 连段只能继承同一通道、同一装备实例的动作定义。
+    const auto* definition=!heavy&&combat.attack_channel_==channel&&combat.attack_item_==item&&combat.attack_definition_&&!combat.attack_definition_->next_action.empty()
         ?next_attack(*combat.attack_definition_):nullptr;
     const uint32_t next_step=definition?combat.combo_step_+1:1;
-    if(!definition)definition=entry_attack(actor,heavy);
-    if(definition)start_weapon_attack(actor,*definition,next.locked_id,next_step);
+    if(!definition)definition=entry_attack(actor,heavy,channel);
+    if(definition)start_weapon_attack(actor,*definition,next.locked_id,next_step,false,0.,channel);
 }
 bool ActionSystem::preparing_attack(const ActorRuntime& actor) const noexcept{return actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS;}
 void ActionSystem::clear_attack_input(ActorRuntime& actor) noexcept{
-    (*actor.combat).attack_input_held_=(*actor.combat).attack_release_pending_=false;(*actor.combat).attack_hold_s_=(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_approach_s_=0;(*actor.combat).attack_press_target_=0;
+    (*actor.combat).attack_input_held_=(*actor.combat).attack_release_pending_=false;(*actor.combat).attack_hold_s_=(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_approach_s_=0;(*actor.combat).attack_press_target_=0;(*actor.combat).attack_input_item_=0;
 }
 bool ActionSystem::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_id,bool chain){
-    const auto* definition=entry_attack(actor,false);
+    auto& combat=*actor.combat;
+    const auto channel=combat.attack_input_held_?combat.attack_input_channel_:InputChannel::primary;
+    const auto gear=attack_gear(actor,channel);const auto item=attack_item(actor,channel);
+    if(!gear||!item||(combat.attack_input_held_&&item!=combat.attack_input_item_))return false;
+    const auto* definition=entry_attack(actor,false,channel);
     uint32_t combo=1;
-    if(chain&&(*actor.combat).attack_definition_&&owns_action(worn(actor,0),*(*actor.combat).attack_definition_)&&!(*actor.combat).attack_definition_->next_action.empty()){
+    if(chain&&combat.attack_channel_==channel&&combat.attack_item_==item&&(*actor.combat).attack_definition_&&owns_action(gear,*(*actor.combat).attack_definition_)&&!(*actor.combat).attack_definition_->next_action.empty()){
         if(const auto* next=next_attack(*(*actor.combat).attack_definition_)){definition=next;combo=(*actor.combat).combo_step_+1;}
     }
     if(!definition||buffered_dodge(actor)||!actor.state.can_start(NAUTILUS_ATTACK_PRESS,config_.attack_charge_max_s,attack_rule(*definition,true),actor_tags(actor)))return false;
     if(!actor.start_action({NAUTILUS_ATTACK_PRESS,locked_id,{},actor.id},config_.attack_charge_max_s,attack_rule(*definition,true),actor_tags(actor)))return false;
     (*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();(*actor.combat).attack_hits_.clear();
-    (*actor.combat).attack_definition_=definition;(*actor.combat).attack_gear_=worn(actor,0);(*actor.combat).combo_step_=combo;
+    (*actor.combat).attack_definition_=definition;combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.combo_step_=combo;
     (*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).attack_resolved_=(*actor.combat).attack_landed_=false;
     (*actor.combat).attack_approach_s_=0;begin_combat_debug(actor);
     if(!has_projectile((*actor.combat).attack_gear_))effects_.select_melee_target(effects_.user,actor.id,locked_id);
     return true;
 }
-void ActionSystem::attack_press(ActorRuntime& actor, uint64_t locked_id){
+void ActionSystem::attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel){
     if(locked_id&&locked_id!=UINT64_MAX&&!can_attack(actor.id,locked_id))return;
-    if(has_projectile(worn(actor,0))&&actor.state.body().timeline.active())return;
-    const auto* definition=entry_attack(actor,false);
+    const auto gear=attack_gear(actor,channel);const auto item=attack_item(actor,channel);
+    if(!gear||!item||(has_projectile(gear)&&actor.state.body().timeline.active()))return;
+    if(preparing_attack(actor)&&actor.combat->attack_channel_!=channel)return;
+    const auto* definition=entry_attack(actor,false,channel);
     if(switching(actor)||(*actor.combat).attack_input_held_||buffered_dodge(actor)||
        !definition||!attack_rule(*definition,true).permits(actor_tags(actor)))return;
-    (*actor.combat).attack_input_held_=true;(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=locked_id;
+    (*actor.combat).attack_input_held_=true;(*actor.combat).attack_input_channel_=channel;(*actor.combat).attack_input_item_=item;(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=locked_id;
     // 已提交的挥击不能被下一次按下打断；释放时进入原有单槽连击缓冲。
     if(!actor.state.body().timeline.active()&&!begin_attack_prepare(actor,locked_id))clear_attack_input(actor);
 }
-void ActionSystem::attack_release(ActorRuntime& actor){
-    if(!(*actor.combat).attack_input_held_)return; // 被闪避、格挡或暂停取消后的释放无效
+void ActionSystem::attack_release(ActorRuntime& actor,InputChannel channel){
+    if(!(*actor.combat).attack_input_held_||(*actor.combat).attack_input_channel_!=channel)return;
+    if(attack_item(actor,channel)!=actor.combat->attack_input_item_){cancel_attack(actor);return;} // 被闪避、格挡或暂停取消后的释放无效
     (*actor.combat).attack_input_held_=false;
     if(preparing_attack(actor)&&!(*actor.combat).attack_release_pending_){(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_hold_s_;(*actor.combat).attack_release_pending_=true;return;}
-    const bool heavy=(*actor.combat).attack_hold_s_+1e-9>=config_.attack_hold_threshold_s&&entry_attack(actor,true)!=nullptr;
+    const bool heavy=(*actor.combat).attack_hold_s_+1e-9>=config_.attack_hold_threshold_s&&entry_attack(actor,true,channel)!=nullptr;
     const auto target=(*actor.combat).attack_press_target_;
     // 前一个短按已释放但还在接敌/准备时，也允许保存一次后继攻击。
     (*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=0;
-    primary_action(actor,target,heavy);
+    primary_action(actor,target,heavy,channel);
 }
 double ActionSystem::preparation_fraction(const ActorRuntime& actor) const noexcept{
     if(!preparing_attack(actor))return 0;
@@ -198,10 +209,10 @@ void ActionSystem::update_attack_prepare(ActorRuntime& actor, double dt,bool app
     const auto* definition=(*actor.combat).attack_definition_;
     uint32_t combo=(*actor.combat).combo_step_;
     if(preparation_hold(actor)+1e-9>=config_.attack_hold_threshold_s)
-        if(const auto* heavy=entry_attack(actor,true)){definition=heavy;combo=1;}
+        if(const auto* heavy=entry_attack((*actor.combat).attack_gear_,true)){definition=heavy;combo=1;}
     const double prefix=preparation_fraction(actor);
     actor.state.body().timeline.cancel();
-    const bool started=definition&&start_weapon_attack(actor,*definition,(*actor.combat).attack_press_target_,combo,true,prefix);
+    const bool started=definition&&start_weapon_attack(actor,*definition,(*actor.combat).attack_press_target_,combo,true,prefix,actor.combat->attack_channel_);
     if(!started)cancel_attack(actor);
     else{
         // 已缓存的下一击及尚未松开的下一次按键保留，当前释放数据清空。
@@ -209,12 +220,12 @@ void ActionSystem::update_attack_prepare(ActorRuntime& actor, double dt,bool app
         if(!(*actor.combat).attack_input_held_){(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=0;}
     }
 }
-bool ActionSystem::primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy){
-    const auto* definition=entry_attack(actor,heavy);
+bool ActionSystem::primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy,InputChannel channel){
+    const auto* definition=entry_attack(actor,heavy,channel);const auto item=attack_item(actor,channel);
     if(locked_id&&locked_id!=UINT64_MAX&&!can_attack(actor.id,locked_id))return false;
     if(!definition||buffered_dodge(actor)||!attack_rule(*definition).permits(actor_tags(actor)))return false;
     if(preparing_attack(actor)){
-        if((*actor.combat).attack_release_pending_){actor.state.body().buffer.offer(ActorCommand{static_cast<uint32_t>(heavy?NAUTILUS_HEAVY_ATTACK:NAUTILUS_PRIMARY_ACTION),locked_id,{},actor.id},action_policies_.attack.priority);return true;}
+        if((*actor.combat).attack_release_pending_){actor.state.body().buffer.offer(ActorCommand{attack_command(channel,heavy),locked_id,{},actor.id,item},action_policies_.attack.priority);return true;}
         return false;
     }
     if(attack_remaining(actor)>0){
@@ -222,10 +233,10 @@ bool ActionSystem::primary_action(ActorRuntime& actor, uint64_t locked_id,bool h
         // 接敌冻结 swing，已缓存输入随当前动作保留；多次点击不无限排队或重复消耗体力。
         if((*actor.combat).attack_definition_&&(*actor.combat).attack_definition_->buffer_s>0&&
            attack_remaining(actor)<=(*actor.combat).attack_definition_->buffer_s+1e-9)
-            {actor.state.body().buffer.offer(ActorCommand{static_cast<uint32_t>(heavy?NAUTILUS_HEAVY_ATTACK:NAUTILUS_PRIMARY_ACTION),locked_id,{},actor.id},action_policies_.attack.priority);return true;}
+            {actor.state.body().buffer.offer(ActorCommand{attack_command(channel,heavy),locked_id,{},actor.id,item},action_policies_.attack.priority);return true;}
         return false;
     }
-    return start_weapon_attack(actor,*definition,locked_id,1);
+    return start_weapon_attack(actor,*definition,locked_id,1,false,0.,channel);
 }
 uint32_t ActionSystem::player_action_mode(const ActorRuntime& actor) const noexcept{
     if(actor.status.staggered())return NAUTILUS_PLAYER_STAGGER;
@@ -327,9 +338,9 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt){
         const auto action=(*actor.control).actions_.front();(*actor.control).actions_.pop_front();
         switch(action.kind){
             case NAUTILUS_PRIMARY_ACTION:request_attack(action);break;
-            case NAUTILUS_HEAVY_ATTACK:request_attack(action);break;
-            case NAUTILUS_ATTACK_PRESS:attack_press(actor,action.locked_id);break;
-            case NAUTILUS_ATTACK_RELEASE:attack_release(actor);break;
+            case NAUTILUS_HEAVY_ATTACK:case NAUTILUS_SECONDARY_ACTION:case NAUTILUS_SECONDARY_HEAVY_ATTACK:request_attack(action);break;
+            case NAUTILUS_ATTACK_PRESS:case NAUTILUS_SECONDARY_ATTACK_PRESS:attack_press(actor,action.locked_id,attack_channel(action.kind));break;
+            case NAUTILUS_ATTACK_RELEASE:case NAUTILUS_SECONDARY_ATTACK_RELEASE:attack_release(actor,attack_channel(action.kind));break;
             case NAUTILUS_JUMP:jump(actor);break;
             case NAUTILUS_JUMP_PRESS:press_jump(actor);break;
             case actor_switch_command:request_switch(actor,action.locked_id);break;
@@ -337,9 +348,10 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt){
         }
     }
     if((*actor.combat).attack_input_held_){
-        const auto* definition=preparing_attack(actor)?(*actor.combat).attack_definition_:entry_attack(actor,false);
+        const auto channel=actor.combat->attack_input_channel_;const auto gear=attack_gear(actor,channel);
+        const auto* definition=attack_item(actor,channel)==actor.combat->attack_input_item_?(preparing_attack(actor)?(*actor.combat).attack_definition_:entry_attack(actor,false,channel)):nullptr;
         if(!definition||!attack_rule(*definition,true).permits(actor_tags(actor))){if(preparing_attack(actor))cancel_attack(actor);else clear_attack_input(actor);}
-        else (*actor.combat).attack_hold_s_=std::min(has_projectile(worn(actor,0))?projectile_draw(worn(actor,0)):config_.attack_charge_max_s,(*actor.combat).attack_hold_s_+dt);
+        else (*actor.combat).attack_hold_s_=std::min(has_projectile(gear)?projectile_draw(gear):config_.attack_charge_max_s,(*actor.combat).attack_hold_s_+dt);
     }
     // 地面按住只累计蓄力，松开命令在上面的动作处理阶段消费此前的时间。
     if(((*actor.control).flags_&NAUTILUS_INPUT_JUMP_HELD)&&!(*actor.control).air_jump_press_&&actor.height_<=0&&actor.vertical_speed_==0&&dodge_elapsed(actor)<0&&actor.status.guard_stun<=0&&

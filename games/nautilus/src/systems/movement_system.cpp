@@ -44,7 +44,7 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
         else combat.guard_age_+=dt;
     }else{combat.guard_held_=false;combat.guard_age_=0;combat.perfect_guard_used_=false;combat.guard_item_=0;}
     // 水域可涉水通行，但速度减半；建筑和种植仍需陆地。
-    const bool bow_aim=projectile&&(input.flags_&NAUTILUS_INPUT_BOW_AIM);
+    const bool bow_aim=projectile&&actions.aim_requested(player);
     if(bow_aim)speed=c.crouch_speed;
     if(water_at(player.pose.p))speed*=.5;
     // 主动移动倍率由动作定义提供，自动接敌仍使用未缩放的移动速度。

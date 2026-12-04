@@ -4,6 +4,7 @@ var double_tap_window_ms:int=250
 var lock_range_m:=18.0
 var taps:Dictionary={}
 var attack_key:String=""
+var attack_secondary:=false # 释放必须使用按下时记录的通道
 
 func load_config(path:String)->bool:
 	var lines:=PackedStringArray()
@@ -25,18 +26,21 @@ func direction_pressed(action:String,now_ms:int)->bool:
 	else:taps[action]=now_ms
 	return double_tap
 
-func attack_pressed(key:String)->bool:
+func attack_pressed(key:String,secondary:bool=false)->bool:
 	if attack_key!="":return false
 	attack_key=key
+	attack_secondary=secondary
 	return true
 
 func attack_released(key:String)->int:
 	if key!=attack_key or attack_key=="":return 0
+	var command:int=31 if attack_secondary else 23
 	cancel_attack()
-	return 23 # 仅释放意图，轻重击由 C++ 权威时间判断
+	return command # 仅释放意图，轻重击由 C++ 权威时间判断
 
 func cancel_attack()->void:
 	attack_key=""
+	attack_secondary=false
 
 func reset()->void:
 	taps.clear()

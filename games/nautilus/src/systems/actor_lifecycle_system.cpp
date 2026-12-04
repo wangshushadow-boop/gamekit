@@ -50,12 +50,14 @@ void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root){
         }
         for(const auto& item:row["spares"]){
             const auto gear=inventory_system_.gear_index(item.as<std::string>());
-            require(gear>=0&&inventory_system_.gear_slot(gear)==gamekit::equipment::Slot::main_hand,"combatant spare");
+            require(gear>=0&&(inventory_system_.gear_slot(gear)==gamekit::equipment::Slot::main_hand||inventory_system_.gear_slot(gear)==gamekit::equipment::Slot::off_hand),"combatant spare");
             const auto instance=inventory_system_.grant_npc_item(actor.id,static_cast<uint32_t>(gear+1));
             require(instance!=0,"combatant spare capacity");actor.ai_weapon_items.push_back(instance);
         }
-        const auto held=inventory_system_.worn_item_for(actor.id,0);
-        if(held)actor.ai_weapon_items.push_back(held);
+        for(uint32_t hand:{NAUTILUS_SLOT_MAIN_HAND,NAUTILUS_SLOT_OFF_HAND}){
+            const auto held=inventory_system_.worn_item_for(actor.id,hand);
+            if(held)actor.ai_weapon_items.push_back(held);
+        }
         actors_.append(std::move(actor));
     }
 }

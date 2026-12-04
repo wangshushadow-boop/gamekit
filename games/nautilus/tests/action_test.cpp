@@ -271,7 +271,7 @@ int main(int argc,char** argv){
     constexpr auto sword=NAUTILUS_GEAR_SWORD+1,axe=NAUTILUS_GEAR_AXE+1,bow=NAUTILUS_GEAR_BOW+1;
     CHECK(change.bind_quickslot(0,bow)==NAUTILUS_DENIED);
     equip_sword(change);
-    CHECK(change.bind_quickslot(1,NAUTILUS_GEAR_SHIELD+1)==NAUTILUS_DENIED);
+    CHECK(change.bind_quickslot(1,NAUTILUS_GEAR_SHIELD+1)==NAUTILUS_OK); // 两手装备都可绑定快捷栏
     CHECK(change.bind_quickslot(0,axe)==0&&change.bind_quickslot(1,bow)==0);
     CHECK(change.swap_quickslots(1,3)==0&&change.quickbar().slots[1]==0);
     attack(change,NAUTILUS_QUICKSLOT_2);

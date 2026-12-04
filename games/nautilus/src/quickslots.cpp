@@ -6,6 +6,7 @@ nautilus_instance_quickbar PlayerAssetsSystem::instance_quickbar() const{
     nautilus_instance_quickbar state{};
     std::copy(quickslots_.begin(),quickslots_.end(),state.slots);
     state.held=inventory_system_.worn_item(NAUTILUS_SLOT_MAIN_HAND);
+    state.off_hand=inventory_system_.worn_item(NAUTILUS_SLOT_OFF_HAND);
     state.pending=player_actor().pending_item;
     state.phase=switching()?player_actor().state.equipment().timeline.progress():-1.;
     return state;
@@ -36,7 +37,9 @@ nautilus_error PlayerAssetsSystem::bind_quickslot_item(uint32_t slot,uint64_t it
     if(slot>=quickslots_.size())return NAUTILUS_INVALID_ARGUMENT;
     if(item){
         const auto gear=inventory_system_.player_item_gear(item);
-        if(!gear||inventory_system_.gear_slot(gear-1)!=gamekit::equipment::Slot::main_hand)return NAUTILUS_DENIED;
+        if(!gear)return NAUTILUS_DENIED;
+        const auto target=inventory_system_.gear_slot(gear-1);
+        if(target!=gamekit::equipment::Slot::main_hand&&target!=gamekit::equipment::Slot::off_hand)return NAUTILUS_DENIED;
     }
     if(quickslots_[slot]==item)return NAUTILUS_OK;
     if(player_actor().pending_item==quickslots_[slot])player_actor().pending_item=0;

@@ -50,7 +50,7 @@ class NautilusBridge : public RefCounted {
             nautilus_gear_info info{};if(nautilus_get_gear_info(ctx,i,&info)!=NAUTILUS_OK)continue;
             Dictionary row;row["definition"]=String::utf8(info.definition_id);row["name"]=String::utf8(info.name);
             row["visual"]=String::utf8(info.visual);row["icon"]=String::utf8(info.icon);row["blade"]=String::utf8(info.blade);
-            row["projectile"]=bool(info.projectile);row["guard"]=bool(info.guard);row["attack"]=bool(info.attack);row["gather"]=bool(info.gather);row["heavy"]=bool(info.heavy);row["slot"]=info.slot;
+            row["projectile"]=bool(info.projectile);row["guard"]=bool(info.guard);row["attack"]=bool(info.attack);row["attack_socket"]=info.attack_socket;row["occupies_off_hand"]=bool(info.occupies_off_hand);row["gather"]=bool(info.gather);row["heavy"]=bool(info.heavy);row["slot"]=info.slot;
             gear_cache[i]=row;gear_by_definition[row["definition"]]=row;
         }
         gear_loaded=true;
@@ -265,13 +265,13 @@ public:
         PackedInt64Array slots;Array slot_info;
         for(size_t i=0;i<NAUTILUS_QUICKSLOT_COUNT;++i){slots.append(int64_t(instances.slots[i]));slot_info.append(gear(bar.slots[i]));}
         Dictionary quick;quick["slots"]=slots;quick["held"]=bar.held;quick["pending"]=bar.pending;
-        quick["held_item"]=int64_t(instances.held);quick["pending_item"]=int64_t(instances.pending);
+        quick["held_item"]=int64_t(instances.held);quick["off_hand_item"]=int64_t(instances.off_hand);quick["pending_item"]=int64_t(instances.pending);
         quick["slot_info"]=slot_info;quick["held_info"]=gear(bar.held);
         quick["phase"]=instances.phase;d["quickbar"]=quick;
         uint32_t equipped[NAUTILUS_SLOT_COUNT]{};
         if(nautilus_get_equipped_gears(ctx,equipped,NAUTILUS_SLOT_COUNT)!=NAUTILUS_OK)return {};
         Array visuals;
-        for(auto id:equipped)if(id)visuals.append(gear(id).get("visual",String()));
+        for(uint32_t slot=0;slot<NAUTILUS_SLOT_COUNT;++slot)if(equipped[slot]&&!(slot==NAUTILUS_SLOT_OFF_HAND&&bool(gear(equipped[0]).get("occupies_off_hand",false))))visuals.append(gear(equipped[slot]).get("visual",String()));
         d["equipment_visuals"]=visuals;d["guard_capable"]=false;
         nautilus_attack_state attack{};
         if(nautilus_get_attack_state(ctx,&attack)!=NAUTILUS_OK)return {};
@@ -313,12 +313,18 @@ public:
             attack["windup_s"]=x.windup_s;attack["active_s"]=x.active_s;attack["attack_charge_phase"]=x.charge;
             attack["attack_prepare_fraction"]=x.prepare;attack["jump_charge_phase"]=x.jump;attack["evade_direction"]=vec(x.evade_direction);
             attack["animation"]=String::utf8(x.animation);attack["projectile"]=gear(x.gear).get("projectile",false);
-            attack["blade"]=gear(x.gear).get("blade",String());attack["serial"]=int64_t(x.serial);
+            attack["blade"]=gear(x.gear).get("blade",String());attack["socket"]=gear(x.gear).get("attack_socket",0);attack["visual"]=gear(x.gear).get("visual",String());attack["serial"]=int64_t(x.serial);
             attack["pose_phase"]=x.pose_phase;actor["guard_phase"]=x.guard_phase;actor["guard_gear"]=x.guard_gear;
-            if(!combat_rows.empty()&&x.id==combat_rows.front().id)d["guard_capable"]=x.guard_gear!=0;
+            const auto binding=[&](uint32_t id,uint32_t kind){Dictionary b;b["gear"]=id;b["kind"]=kind;b["info"]=gear(id);return b;};
+            const auto primary=binding(x.primary_gear,x.primary_binding),secondary=binding(x.secondary_gear,x.secondary_binding);
+            actor["primary_binding"]=primary;actor["secondary_binding"]=secondary;
+            if(!combat_rows.empty()&&x.id==combat_rows.front().id){
+                d["guard_capable"]=x.guard_gear!=0;d["primary_binding"]=primary;d["secondary_binding"]=secondary;
+                Dictionary player_bar=d["quickbar"];player_bar["primary_binding"]=primary;player_bar["secondary_binding"]=secondary;d["quickbar"]=player_bar;
+            }
             actor["world_origin"]=vec(x.world_origin);
             quick["phase"]=x.switch_phase;quick["held_info"]=gear(x.gears[0]);
-            for(auto id:x.gears)if(id)equipped_visuals.append(gear(id).get("visual",String()));
+            for(uint32_t slot=0;slot<NAUTILUS_SLOT_COUNT;++slot)if(x.gears[slot]&&!(slot==NAUTILUS_SLOT_OFF_HAND&&bool(gear(x.gears[0]).get("occupies_off_hand",false))))equipped_visuals.append(gear(x.gears[slot]).get("visual",String()));
             actor["attack"]=attack;actor["quickbar"]=quick;actor["equipment_visuals"]=equipped_visuals;combat_actors[int64_t(x.id)]=actor;
         }
         d["combat_actors"]=combat_actors;

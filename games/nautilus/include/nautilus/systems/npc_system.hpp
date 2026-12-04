@@ -20,9 +20,10 @@ struct NpcEffects {
     bool (*update_weapon)(void*,ActorRuntime&,double)=nullptr;
     bool (*can_attack)(void*,ActorId,ActorId)=nullptr;
     double (*weapon_range)(void*,const ActorRuntime&) noexcept=nullptr;
-    bool (*guard_capable)(void*,const ActorRuntime&) noexcept=nullptr;
+    uint32_t (*guard_flag)(void*,const ActorRuntime&) noexcept=nullptr; // 由能力绑定返回真实防御通道
     double (*charge_time)(void*,const ActorRuntime&) noexcept=nullptr;
     double (*item_range)(void*,const ActorRuntime&,uint64_t) noexcept=nullptr;
+    InputChannel (*attack_channel)(void*,const ActorRuntime&) noexcept=nullptr;
 };
 struct NpcStep {
     ActorRegistry& actors;
