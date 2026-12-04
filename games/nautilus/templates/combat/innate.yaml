@@ -1,0 +1,10 @@
+schema_version: 1 # 配置版本，必须为 1
+abilities: # 不依赖任何装备的角色自身攻击能力
+  - actor_kind: beast # 角色类型，引用现有角色种类
+    id: beast_charge # 自身攻击能力唯一 ID
+    hit_type: contact_charge # 接触冲撞；前摇和冲撞速度沿用 world.yaml 的 windup/charge_speed
+    active_s: 0.8 # 冲撞持续时间，秒
+    recovery_s: 1.0 # 收招时长，秒
+    contact_range_m: 1.35 # 触发冲撞命中检测的距离，米
+    damage_scale: 1.0 # 自身攻击伤害倍率
+    impact_scale: 1.0 # 自身攻击冲击倍率；当前用于普通格挡硬直

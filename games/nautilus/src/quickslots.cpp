@@ -39,7 +39,7 @@ void Game::select_quickslot(uint32_t index){
 }
 
 void Game::start_weapon_switch_if_ready(){
-    if(!desired_gear_||player_actor().body_actions.timeline.active()||buffered_dodge()||player_state().guard_stun_>0)return;
+    if(!desired_gear_||player_actor().body_actions.timeline.active()||buffered_dodge()||combat_state().guard_stun_>0)return;
     if(player_actor().start_action({switch_action,0,{},player_actor().id},config_.weapon_switch_s,{},action_tags()))
         clear_attack_input();
 }

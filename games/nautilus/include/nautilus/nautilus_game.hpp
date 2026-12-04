@@ -5,6 +5,8 @@
 #include "weather.hpp"
 #include "universe_types.hpp"
 #include "nautilus_config.hpp"
+#include "nautilus/systems/ability_system.hpp"
+#include "nautilus/systems/weapon_system.hpp"
 #include "nautilus/actor/actor_registry.hpp"
 #include "nautilus/systems/combat_system.hpp"
 #include "nautilus/systems/npc_system.hpp"
@@ -37,16 +39,6 @@ inline constexpr gamekit::action::Tags alive=1ull<<0,grounded=1ull<<1,airborne=1
 }
 struct ActionPolicies {gamekit::action::Policy attack,evade,jump;};
 ActionPolicies load_action_policies(const std::filesystem::path& path);
-// 一个动作定义只包含玩法时序、输入规则和表现语义，不依赖引擎对象。
-struct AttackDefinition {
-    std::string id,animation,next_action;
-    uint32_t gear=0;
-    bool heavy=false,entry=false,cancel_windup=false;
-    double windup_s=0,active_s=0,recovery_s=0,stamina_cost=0,damage_scale=1,impact_scale=1;
-    double buffer_s=0,cancel_recovery_s=0;
-    uint32_t cancel_actions=0;
-};
-std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::path& path);
 class SimulationClock {
 public:
     uint32_t accumulate(double elapsed_ms) noexcept;
@@ -60,7 +52,7 @@ public:
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST);
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
     void grant_starter_items();
-    void set_bow_sight(Vec3 camera,Vec3 direction,Vec3 grip){player_state().bow_sight_=BowSight{camera,direction,grip};}
+    void set_bow_sight(Vec3 camera,Vec3 direction,Vec3 grip){combat_state().bow_sight_=BowSight{camera,direction,grip};}
     size_t arrow_count() const noexcept{return arrows_.size();}
     void read_arrows(std::span<nautilus_arrow> out) const;
     void apply_tuning(bool attacks,const char* yaml,bool validate_only);
@@ -111,12 +103,14 @@ private:
     const ActorRuntime& player_actor() const noexcept{return actors_.player();}
     PlayerState& player_state() noexcept{return *player_actor().control;}
     const PlayerState& player_state() const noexcept{return *player_actor().control;}
+    CombatState& combat_state() noexcept{return *player_actor().combat;}
+    const CombatState& combat_state() const noexcept{return *player_actor().combat;}
     std::optional<size_t> melee_target_index() const noexcept{
-        const auto id=player_state().melee_target_;
+        const auto id=combat_state().melee_target_;
         return id?actors_.index_of(*id):std::nullopt;
     }
     double preparation_hold() const noexcept{
-        const auto& state=player_state();
+        const auto& state=combat_state();
         return state.attack_release_pending_?state.attack_released_hold_s_:state.attack_hold_s_;
     }
     uint64_t create_actor(uint32_t kind);
@@ -178,7 +172,11 @@ private:
     double preparation_fraction() const noexcept;
     void clear_attack_input() noexcept;
     void begin_combat_debug() noexcept;
-    const AttackDefinition* find_attack(std::string_view id) const noexcept;
+    const AttackDefinition* next_attack(const AttackDefinition& action) const noexcept{return ability_system_.next(action);}
+    double projectile_draw(uint32_t gear) const noexcept{return weapon_system_.draw_time(gear,config_);}
+    bool has_projectile(uint32_t gear) const noexcept{return weapon_system_.projectile(gear,ability_system_);}
+    bool owns_action(uint32_t gear,const AttackDefinition& action) const noexcept{return weapon_system_.profile(gear).moveset_index==action.moveset_index;}
+    const InnateAbility* innate_ability(uint32_t kind) const noexcept{return ability_system_.resolve(kind,0,false).innate;}
     const AttackDefinition* entry_attack(uint32_t gear,bool heavy) const noexcept;
     bool can_cancel_attack(uint32_t action) const noexcept;
     uint32_t attack_cancel_mask() const noexcept;
@@ -207,6 +205,7 @@ private:
         double speed,remaining,damage_scale,impact_scale;
         float attack;
         uint64_t attack_serial;
+        uint32_t gear=0; // 发射时的装备编号，换装后仍保持原投射物语义
         double embedded_s=0;
     };
     std::vector<Arrow> arrows_;
@@ -230,7 +229,8 @@ private:
     bool update_beast_pursuit(size_t index,double dt);
     Config config_;
     ActionPolicies action_policies_;
-    std::vector<AttackDefinition> attack_definitions_; // 初始化后只读，活动定义指针在 Game 生命周期内有效
+    AbilitySystem ability_system_;
+    WeaponSystem weapon_system_;
     Planet planet_;
     gamekit::character::CharacterManager characters_;
     // 独立子系统拥有容器、装备与经济状态；Game 仅协调跨系统操作。

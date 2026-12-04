@@ -71,22 +71,22 @@ void Game::loose_arrow(double charge){
     const auto& player=actors_[0];
     Vec3 origin=scale(player.pose.p,config_.radius+planet_.height(player.pose.p)+player_actor().height_+1.15);
     auto direction=player.pose.f;
-    if(player_state().bow_sight_){
-        const auto& ray=*player_state().bow_sight_;
+    if(combat_state().bow_sight_){
+        const auto& ray=*combat_state().bow_sight_;
         const auto offset_to_grip=difference(ray.grip,origin);
         if(dot(offset_to_grip,offset_to_grip)<4)origin=ray.grip;
         const auto offset_to_camera=difference(ray.camera,origin);
-        const double range=config_.bow_range_m+std::sqrt(dot(offset_to_camera,offset_to_camera));
+        const double range=attack_range()+std::sqrt(dot(offset_to_camera,offset_to_camera));
         const auto target=trace_arrow(ray.camera,ray.direction,range);
         const auto offset=difference(along(ray.camera,ray.direction,target.distance),origin);
         // 镜头贴墙时仍向前出箭，由发射点到目标的实际路径决定阻挡。
         direction=dot(offset,ray.direction)>0?normalized(offset):ray.direction;
-        player_state().bow_sight_.reset();
+        combat_state().bow_sight_.reset();
     }
     const auto source=characters_.get_snapshot(player.id).value.effective_attributes;
-    arrows_.push_back({{next_arrow_id_++,origin,direction},config_.bow_arrow_speed_mps*std::lerp(.55,1.,charge),
-        config_.bow_range_m,player_state().attack_damage_scale_*std::lerp(.7,1.5,charge),player_state().attack_impact_scale_,source.attack,player_state().attack_debug_.serial});
-    player_state().attack_resolved_=true;
+    arrows_.push_back({{next_arrow_id_++,origin,direction},weapon_system_.projectile_speed(combat_state().attack_gear_,config_)*std::lerp(.55,1.,charge),
+        attack_range(),combat_state().attack_damage_scale_*std::lerp(.7,1.5,charge),combat_state().attack_impact_scale_,source.attack,combat_state().attack_debug_.serial,combat_state().attack_gear_});
+    combat_state().attack_resolved_=true;
 }
 
 void Game::advance_arrows(double dt){
@@ -103,7 +103,7 @@ void Game::advance_arrows(double dt){
         if(contact.hit)arrow.remaining=0;
         if(contact.actor){
             const bool landed=hit(0,contact.actor,&flight.p,&arrow);
-            for(auto* info:{&player_state().attack_debug_,&player_state().last_attack_debug_}){
+            for(auto* info:{&combat_state().attack_debug_,&combat_state().last_attack_debug_}){
                 if(info->serial!=arrow.attack_serial)continue;
                 ++info->geometry_contacts;
                 if(landed)++info->applied_hits;

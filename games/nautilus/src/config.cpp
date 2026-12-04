@@ -116,12 +116,12 @@ Config load_config(const std::filesystem::path& path){
 
 static std::vector<AttackDefinition> parse_attacks(const std::vector<YAML::Node>& docs){
     if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=2||!docs[0]["schema_version"]||
-       docs[0]["schema_version"].as<uint32_t>()!=1||!docs[0]["actions"].IsSequence())
+       docs[0]["schema_version"].as<uint32_t>()!=2||!docs[0]["actions"].IsSequence())
         throw std::runtime_error("actions.yaml 格式非法");
     const auto rows=docs[0]["actions"];
     if(rows.size()==0||rows.size()>128)throw std::runtime_error("动作数量非法");
-    const std::unordered_set<std::string> fields{"id","animation","next_action","gear","heavy","entry","cancel_windup",
-        "windup_s","active_s","recovery_s","stamina_cost","damage_scale","impact_scale","buffer_s","cancel_recovery_s","cancel_actions"};
+    const std::unordered_set<std::string> fields{"id","animation","next_action","moveset","heavy","entry","cancel_windup",
+        "windup_s","active_s","recovery_s","stamina_cost","damage_scale","impact_scale","buffer_s","cancel_recovery_s","movement_scale","cancel_actions"};
     std::vector<AttackDefinition> result;
     std::unordered_set<std::string> ids;
     for(const auto& row:rows){
@@ -136,10 +136,10 @@ static std::vector<AttackDefinition> parse_attacks(const std::vector<YAML::Node>
         };
         AttackDefinition a;
         a.id=row["id"].as<std::string>();a.animation=row["animation"].as<std::string>();a.next_action=row["next_action"].as<std::string>();
-        a.gear=row["gear"].as<uint32_t>();a.heavy=row["heavy"].as<bool>();a.entry=row["entry"].as<bool>();a.cancel_windup=row["cancel_windup"].as<bool>();
+        a.moveset=row["moveset"].as<std::string>();a.heavy=row["heavy"].as<bool>();a.entry=row["entry"].as<bool>();a.cancel_windup=row["cancel_windup"].as<bool>();
         a.windup_s=number("windup_s");a.active_s=number("active_s");a.recovery_s=number("recovery_s");
         a.stamina_cost=number("stamina_cost");a.damage_scale=number("damage_scale");a.impact_scale=number("impact_scale");
-        a.buffer_s=number("buffer_s");a.cancel_recovery_s=number("cancel_recovery_s");
+        a.buffer_s=number("buffer_s");a.cancel_recovery_s=number("cancel_recovery_s");a.movement_scale=number("movement_scale");
         if(!row["cancel_actions"].IsSequence())throw std::runtime_error("动作取消配置非法");
         for(const auto& item:row["cancel_actions"]){
             const auto name=item.as<std::string>();
@@ -149,18 +149,13 @@ static std::vector<AttackDefinition> parse_attacks(const std::vector<YAML::Node>
             a.cancel_actions|=flag;
         }
         if(a.id.empty()||a.id.size()>=48||a.animation.empty()||a.animation.size()>=48||!ids.insert(a.id).second||
-           a.gear<1||a.gear>NAUTILUS_GEAR_BOW+1||a.windup_s<.02||a.active_s<.02||a.recovery_s<.02||
+           a.moveset.empty()||a.windup_s<.02||a.active_s<.02||a.recovery_s<.02||
            a.windup_s+a.active_s+a.recovery_s>10||a.damage_scale<=0||a.impact_scale<=0||a.impact_scale>5||
-           a.buffer_s>a.windup_s+a.active_s+a.recovery_s+1e-9||a.cancel_recovery_s>a.recovery_s||(a.heavy&&!a.next_action.empty()))
+           a.buffer_s>a.windup_s+a.active_s+a.recovery_s+1e-9||a.cancel_recovery_s>a.recovery_s||a.movement_scale>1||(a.heavy&&!a.next_action.empty()))
             throw std::runtime_error("动作参数非法："+a.id);
         result.push_back(std::move(a));
     }
-    // 每种主手装备必须恰有一个轻击入口；剑、斧还各有重击入口。
-    for(uint32_t gear=1;gear<=NAUTILUS_GEAR_BOW+1;++gear)for(bool heavy:{false,true}){
-        const auto count=std::count_if(result.begin(),result.end(),[&](const auto& a){return a.entry&&a.gear==gear&&a.heavy==heavy;});
-        if(count!=(!heavy||gear==NAUTILUS_GEAR_SWORD+1||gear==NAUTILUS_GEAR_AXE+1?1:0))
-            throw std::runtime_error("动作入口缺失或重复");
-    }
+    // 动作入口与装备解耦；显式入口与动作集引用由 AbilitySystem 校验。
     std::unordered_set<std::string> reachable;
     for(const auto& first:result)if(first.entry){
         const AttackDefinition* a=&first;
@@ -169,7 +164,7 @@ static std::vector<AttackDefinition> parse_attacks(const std::vector<YAML::Node>
             if(!chain.insert(a->id).second||!reachable.insert(a->id).second)throw std::runtime_error("连击循环或重复引用");
             if(a->next_action.empty())break;
             const auto next=std::find_if(result.begin(),result.end(),[&](const auto& b){return b.id==a->next_action;});
-            if(next==result.end()||next->entry||next->heavy||next->gear!=a->gear)throw std::runtime_error("无效连击后继");
+            if(next==result.end()||next->entry||next->heavy||next->moveset!=a->moveset)throw std::runtime_error("无效连击后继");
             a=&*next;
         }
     }
@@ -183,12 +178,13 @@ std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::pat
 void Game::apply_tuning(bool attacks,const char* yaml,bool validate_only){
     const auto docs=YAML::LoadAll(yaml);
     if(attacks){
-        auto next=parse_attacks(docs);
+        auto candidate=ability_system_;
+        candidate.replace_actions(parse_attacks(docs));
         if(validate_only)return;
-        // 活动动作引用当前定义；切换定义前须结束该动作。
+        // 先完整校验引用；活动动作结束后才替换定义，避免悬空指针。
         if(attack_remaining()>0)throw std::runtime_error("请等当前攻击结束");
-        player_state().attack_definition_=nullptr;
-        attack_definitions_=std::move(next);
+        combat_state().attack_definition_=nullptr;
+        ability_system_=std::move(candidate);
         return;
     }
     auto next=parse_world(docs);

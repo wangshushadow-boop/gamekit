@@ -17,7 +17,7 @@ void require(bool ok,const char* message){if(!ok)throw std::runtime_error(messag
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style)
-    :config_(load_config(root/"world.yaml")),action_policies_(load_action_policies(root/"templates/action/policies.yaml")),attack_definitions_(load_attack_definitions(root/"templates/combat/actions.yaml")),planet_(root,style,seed,config_.radius),combat_system_(seed),player_id_(player_id),planet_id_(planet_id),climate_(load_planet_climate(root,style)){
+    :config_(load_config(root/"world.yaml")),action_policies_(load_action_policies(root/"templates/action/policies.yaml")),planet_(root,style,seed,config_.radius),combat_system_(seed),player_id_(player_id),planet_id_(planet_id),climate_(load_planet_climate(root,style)){
     set_time(0);
     require(player_id_&&planet_id_,"world identity");
     for(auto kind:kinds) {
@@ -25,6 +25,15 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
         require(characters_.register_template(std::move(d))==ch::CharacterError::none,"character template");
     }
     inventory_system_.load_templates(root);
+    ability_system_.load(root);
+    weapon_system_.load(root,ability_system_);
+    // 装备定义是权威；启动时拒绝主手缺少能力或错误的能力槽位。
+    for(uint32_t i=0;i<NAUTILUS_GEAR_COUNT;++i){
+        const auto& p=weapon_system_.profile(i+1);
+        const auto slot=inventory_system_.gear_slot(i);
+        require((slot==gamekit::equipment::Slot::main_hand)==(p.moveset_index!=0),"main hand ability mapping");
+        require(!p.guard||slot==gamekit::equipment::Slot::off_hand,"guard ability slot");
+    }
     economy_system_.initialize(root,config_);
     inventory_system_.create_merchant();
     combat_system_.load_rules(root);
@@ -58,9 +67,9 @@ void Game::respawn(size_t index){
     else a.mode=NAUTILUS_IDLE;
     a.hit_stun=a.hit_stun_cooldown=a.push_remaining_m=a.push_remaining_s=a.poise_damage=0;
     if(index==0){
-        arrows_.clear();player_state().bow_sight_.reset();
-        desired_gear_=0;cancel_attack();player_actor().body_actions.reset();player_state().actions_.clear();player_actor().height_=player_actor().vertical_speed_=0;player_state().guard_stun_=player_state().counter_left_=0;player_actor().stance_=NAUTILUS_WALK;
-        player_state().guard_held_=player_state().perfect_guard_used_=false;player_state().guard_age_=player_state().stamina_regen_delay_=0;player_state().jump_charge_s_=0;
+        arrows_.clear();combat_state().bow_sight_.reset();
+        desired_gear_=0;cancel_attack();player_actor().body_actions.reset();player_state().actions_.clear();player_actor().height_=player_actor().vertical_speed_=0;combat_state().guard_stun_=combat_state().counter_left_=0;player_actor().stance_=NAUTILUS_WALK;
+        combat_state().guard_held_=combat_state().perfect_guard_used_=false;combat_state().guard_age_=combat_state().stamina_regen_delay_=0;player_state().jump_charge_s_=0;
         player_state().air_jump_ready_=player_state().air_jump_press_=false;
         inventory_system_.restore_after_respawn(a.id,recovery);
     }
@@ -72,8 +81,8 @@ void Game::say(uint32_t message){
 }
 void Game::step(double dt){
     ++tick_;set_time(universe_tick_+1);
-    player_state().guard_stun_=std::max(0.,player_state().guard_stun_-dt);player_state().counter_left_=std::max(0.,player_state().counter_left_-dt);
-    player_state().stamina_regen_delay_=std::max(0.,player_state().stamina_regen_delay_-dt);
+    combat_state().guard_stun_=std::max(0.,combat_state().guard_stun_-dt);combat_state().counter_left_=std::max(0.,combat_state().counter_left_-dt);
+    combat_state().stamina_regen_delay_=std::max(0.,combat_state().stamina_regen_delay_-dt);
     process_action_requests(dt);
     update_weapon_switch(dt);
     refresh_obstacles(); // 动态建筑变化在本固定步生效。
@@ -101,10 +110,10 @@ uint32_t Game::update(double elapsed_ms){
 }
 void Game::pause(){
     desired_gear_=0;if(switching())player_actor().body_actions.timeline.cancel();
-    player_state().bow_sight_.reset();clock_.reset();player_state().actions_.clear();player_actor().body_actions.buffer.clear();player_state().walk_=player_state().steer_=0;player_state().walk_forward_.reset();player_state().movement_.reset();
+    combat_state().bow_sight_.reset();clock_.reset();player_state().actions_.clear();player_actor().body_actions.buffer.clear();player_state().walk_=player_state().steer_=0;player_state().walk_forward_.reset();player_state().movement_.reset();
     if(dodge_elapsed()>=0)player_actor().body_actions.timeline.cancel();
     if(preparing_attack())cancel_attack();else clear_attack_input();
-    player_state().flags_=0;player_state().guard_held_=player_state().perfect_guard_used_=false;player_state().guard_age_=0;player_state().jump_charge_s_=0;
+    player_state().flags_=0;combat_state().guard_held_=combat_state().perfect_guard_used_=false;combat_state().guard_age_=0;player_state().jump_charge_s_=0;
     player_state().air_jump_press_=false;
     if(player_actor().stance_==NAUTILUS_DODGE||player_actor().stance_==NAUTILUS_STEP_DODGE||player_actor().stance_==NAUTILUS_GUARD)player_actor().stance_=NAUTILUS_WALK;
 }

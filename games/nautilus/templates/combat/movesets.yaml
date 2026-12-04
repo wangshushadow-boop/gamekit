@@ -1,0 +1,27 @@
+schema_version: 1 # 配置版本，必须为 1
+movesets: # 可由多个装备定义复用的动作集
+  - id: tool # 动作集唯一 ID
+    primary: tool_light # 主动作入口 ID，引用 actions.yaml
+    heavy: "" # 重击入口 ID，空字符串表示不支持
+    hit_type: sweep # sweep 武器扫掠；projectile 投射物
+    gather: true # 无锁定目标时是否优先尝试采集
+  - id: steel_tool # 动作集唯一 ID
+    primary: steel_tool_light # 主动作入口 ID，引用 actions.yaml
+    heavy: "" # 重击入口 ID，空字符串表示不支持
+    hit_type: sweep # sweep 武器扫掠；projectile 投射物
+    gather: true # 无锁定目标时是否优先尝试采集
+  - id: sword # 动作集唯一 ID
+    primary: sword_attack_01 # 主动作入口 ID，引用 actions.yaml
+    heavy: "sword_heavy" # 重击入口 ID，空字符串表示不支持
+    hit_type: sweep # sweep 武器扫掠；projectile 投射物
+    gather: false # 无锁定目标时是否优先尝试采集
+  - id: axe # 动作集唯一 ID
+    primary: axe_attack_01 # 主动作入口 ID，引用 actions.yaml
+    heavy: "axe_heavy" # 重击入口 ID，空字符串表示不支持
+    hit_type: sweep # sweep 武器扫掠；projectile 投射物
+    gather: true # 无锁定目标时是否优先尝试采集
+  - id: bow # 动作集唯一 ID
+    primary: bow_light # 主动作入口 ID，引用 actions.yaml
+    heavy: "" # 重击入口 ID，空字符串表示不支持
+    hit_type: projectile # sweep 武器扫掠；projectile 投射物
+    gather: false # 无锁定目标时是否优先尝试采集

@@ -44,7 +44,8 @@ void Game::execute_npc_attack(const ActorCommand& command){
     const auto source=actors_.index_of(command.actor_id),target=actors_.index_of(command.locked_id);
     if(command.kind!=NAUTILUS_PRIMARY_ACTION||!source||!target||*source==0||*target!=0)return;
     auto& a=actors_[*source];const auto& b=actors_[*target];
-    if(a.kind!=NAUTILUS_BEAST||a.mode==NAUTILUS_REST)return;
+    const auto* ability=innate_ability(a.kind);
+    if(!ability||ability->hit_type!=HitType::contact_charge||a.mode==NAUTILUS_REST)return;
     if(distance(a.pose.p,b.pose.p)>.001)a.pose.f=toward(a.pose.p,b.pose.p);
     a.target_id=b.id;a.set_mode(NAUTILUS_WINDUP,config_.windup);
     say(NAUTILUS_BEAST_WINDUP);
@@ -101,7 +102,7 @@ void Game::update_animal(size_t index,double dt){
         return; // 不推进原 AI 前摇、冲撞或逃跑计时
     }
     a.advance_mode(dt);
-    if(a.kind==NAUTILUS_BEAST&&update_beast_pursuit(index,dt))return;
+    if(innate_ability(a.kind)&&update_beast_pursuit(index,dt))return;
     if(a.mode==NAUTILUS_IDLE){
         const auto angle_to=[&](Vec3 p){
             return static_cast<float>(distance(a.pose.p,p)<.001?0:angular(a.pose.f,toward(a.pose.p,p))*180/std::numbers::pi);
@@ -146,16 +147,18 @@ void Game::update_animal(size_t index,double dt){
     if((a.mode==NAUTILUS_WINDUP||a.mode==NAUTILUS_CHARGE)&&(!target||*target!=0)){
         a.set_mode(NAUTILUS_IDLE);return;
     }
-    if(a.mode==NAUTILUS_WINDUP&&!a.mode_remaining())a.set_mode(NAUTILUS_CHARGE,.8);
+    const auto* ability=innate_ability(a.kind);
+    if((a.mode==NAUTILUS_WINDUP||a.mode==NAUTILUS_CHARGE)&&!ability){a.set_mode(NAUTILUS_IDLE);return;}
+    if(a.mode==NAUTILUS_WINDUP&&!a.mode_remaining())a.set_mode(NAUTILUS_CHARGE,ability->active_s);
     if(a.mode==NAUTILUS_CHARGE){
-        if(actors_[*target].mode!=NAUTILUS_REST&&distance(a.pose.p,actors_[*target].pose.p)<1.35&&hit(index,*target)){
+        if(actors_[*target].mode!=NAUTILUS_REST&&distance(a.pose.p,actors_[*target].pose.p)<ability->contact_range_m&&hit(index,*target)){
             // 完美格挡已经将攻击者设为眩晕，不得被普通收招覆盖。
-            if(a.mode==NAUTILUS_CHARGE){a.set_mode(NAUTILUS_RECOVER,1);}return;
+            if(a.mode==NAUTILUS_CHARGE){a.set_mode(NAUTILUS_RECOVER,ability->recovery_s);}return;
         }
         if(!execute_actor_motion(a,AIController::move(a.id),dt*c.charge_speed,false)){a.set_mode(NAUTILUS_STUNNED,2);return;}
     }
     // 冲空也保留收招窗口，收招或眩晕结束后重新检查玩家位置和活动范围。
-    if(a.mode==NAUTILUS_CHARGE&&!a.mode_remaining()){a.set_mode(NAUTILUS_RECOVER,1);return;}
+    if(a.mode==NAUTILUS_CHARGE&&!a.mode_remaining()){a.set_mode(NAUTILUS_RECOVER,ability->recovery_s);return;}
     if((a.mode==NAUTILUS_RECOVER||a.mode==NAUTILUS_STUNNED)&&!a.mode_remaining()){a.set_mode(NAUTILUS_CHASE);return;}
     if(a.mode==NAUTILUS_FLEE)execute_actor_motion(a,AIController::move(a.id),dt*3,true);
     if(!a.mode_remaining()){if(a.mode==NAUTILUS_REST)respawn(index);else a.set_mode(NAUTILUS_IDLE);}

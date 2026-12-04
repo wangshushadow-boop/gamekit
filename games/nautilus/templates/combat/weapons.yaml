@@ -1,0 +1,44 @@
+schema_version: 1 # 配置版本，必须为 1
+weapons: # 装备定义与动作集的映射；攻击属性仍来自 equipment 模板
+  - item_id: nautilus_tool # 物品定义 ID，引用现有装备模板
+    moveset: "tool" # 动作集 ID，空字符串表示无主手攻击
+    range_source: normal # 默认距离来源：normal 为战斗规则，其余引用 world.yaml 对应射程
+    range_m: 0 # 武器独立攻击距离，米；0 表示沿用距离来源
+    draw_s: 0 # 拉弓蓄力时长，秒；0 使用 world.yaml 的 bow_draw_s，非投射物必须为 0
+    projectile_speed_mps: 0 # 满蓄力投射物速度，米/秒；0 使用 world.yaml 的 bow_arrow_speed_mps
+    guard: false # 是否提供盾面格挡能力
+  - item_id: nautilus_steel_tool # 物品定义 ID，引用现有装备模板
+    moveset: "steel_tool" # 动作集 ID，空字符串表示无主手攻击
+    range_source: normal # 默认距离来源：normal 为战斗规则，其余引用 world.yaml 对应射程
+    range_m: 0 # 武器独立攻击距离，米；0 表示沿用距离来源
+    draw_s: 0 # 拉弓蓄力时长，秒；0 使用 world.yaml 的 bow_draw_s，非投射物必须为 0
+    projectile_speed_mps: 0 # 满蓄力投射物速度，米/秒；0 使用 world.yaml 的 bow_arrow_speed_mps
+    guard: false # 是否提供盾面格挡能力
+  - item_id: nautilus_sword # 物品定义 ID，引用现有装备模板
+    moveset: "sword" # 动作集 ID，空字符串表示无主手攻击
+    range_source: sword # 默认距离来源：normal 为战斗规则，其余引用 world.yaml 对应射程
+    range_m: 0 # 武器独立攻击距离，米；0 表示沿用距离来源
+    draw_s: 0 # 拉弓蓄力时长，秒；0 使用 world.yaml 的 bow_draw_s，非投射物必须为 0
+    projectile_speed_mps: 0 # 满蓄力投射物速度，米/秒；0 使用 world.yaml 的 bow_arrow_speed_mps
+    guard: false # 是否提供盾面格挡能力
+  - item_id: nautilus_axe # 物品定义 ID，引用现有装备模板
+    moveset: "axe" # 动作集 ID，空字符串表示无主手攻击
+    range_source: axe # 默认距离来源：normal 为战斗规则，其余引用 world.yaml 对应射程
+    range_m: 0 # 武器独立攻击距离，米；0 表示沿用距离来源
+    draw_s: 0 # 拉弓蓄力时长，秒；0 使用 world.yaml 的 bow_draw_s，非投射物必须为 0
+    projectile_speed_mps: 0 # 满蓄力投射物速度，米/秒；0 使用 world.yaml 的 bow_arrow_speed_mps
+    guard: false # 是否提供盾面格挡能力
+  - item_id: nautilus_bow # 物品定义 ID，引用现有装备模板
+    moveset: "bow" # 动作集 ID，空字符串表示无主手攻击
+    range_source: bow # 默认距离来源：normal 为战斗规则，其余引用 world.yaml 对应射程
+    range_m: 0 # 武器独立攻击距离，米；0 表示沿用距离来源
+    draw_s: 0 # 拉弓蓄力时长，秒；0 使用 world.yaml 的 bow_draw_s，非投射物必须为 0
+    projectile_speed_mps: 0 # 满蓄力投射物速度，米/秒；0 使用 world.yaml 的 bow_arrow_speed_mps
+    guard: false # 是否提供盾面格挡能力
+  - item_id: nautilus_shield # 物品定义 ID，引用现有装备模板
+    moveset: "" # 动作集 ID，空字符串表示无主手攻击
+    range_source: normal # 默认距离来源：normal 为战斗规则，其余引用 world.yaml 对应射程
+    range_m: 0 # 武器独立攻击距离，米；0 表示沿用距离来源
+    draw_s: 0 # 拉弓蓄力时长，秒；0 使用 world.yaml 的 bow_draw_s，非投射物必须为 0
+    projectile_speed_mps: 0 # 满蓄力投射物速度，米/秒；0 使用 world.yaml 的 bow_arrow_speed_mps
+    guard: true # 是否提供盾面格挡能力

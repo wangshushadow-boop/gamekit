@@ -7,8 +7,7 @@
 namespace nautilus {
 struct AttackDefinition;
 struct BowSight { Vec3 camera,direction,grip; };
-// 只有玩家当前需要完整的武器操作、输入缓冲及调试数据；野生动物不分配这些容器。
-// P3 再将武器动作能力从该组件抽为可选的通用装备能力。
+// 仅保存输入和移动手势；战斗运行数据属于独立的可选组件。
 struct PlayerState {
     uint32_t flags_=0;
     int32_t walk_=0,steer_=0;
@@ -20,6 +19,9 @@ struct PlayerState {
     bool air_jump_ready_=false,air_jump_press_=false;
     // 每条闪避指令保存按键瞬间的方向；nullopt 是原生/网页前滚，零向量表示后撤。
     std::deque<ActorCommand> actions_;
+};
+// 武器战斗上下文为可选组件，角色属性及武器定义不在此复制。
+struct CombatState {
     std::optional<uint64_t> melee_target_; // 只保存实例 ID，死亡重生后旧目标自动失效
     std::optional<size_t> gather_target_;
     Vec3 swing_from_{}, swing_toward_{};
@@ -53,7 +55,8 @@ struct ActorRuntime {
     Vec3 push_direction{};
     double poise_damage=0;
     gamekit::action::Controller<ActorCommand> body_actions;
-    std::unique_ptr<PlayerState> control; // 只为拥有玩家控制能力的实例创建
+    std::unique_ptr<PlayerState> control; // 仅为玩家控制器分配
+    std::unique_ptr<CombatState> combat; // 武器战斗能力所需的运行数据；野兽冲撞使用轻量时间线
 
     bool start_action(const ActorCommand& command,double duration,const gamekit::action::Policy& policy,gamekit::action::Tags tags) noexcept;
     // NPC 行为阶段沿用同一 Action Timeline，受击时不推进；不再维护重复 timer。

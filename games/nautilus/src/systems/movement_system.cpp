@@ -38,18 +38,21 @@ double Game::update_player_movement(double dt){
     player_actor().stance_=NAUTILUS_WALK;
     if(!player_actor().height_&&(player_state().flags_&NAUTILUS_INPUT_SECONDARY)&&!attack_remaining()){player_actor().stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
     else if(!player_actor().height_&&(player_state().flags_&NAUTILUS_INPUT_CROUCH)){player_actor().stance_=NAUTILUS_CROUCH;speed=c.crouch_speed;}
-    else if((player_state().flags_&NAUTILUS_INPUT_SPRINT)&&player_state().walk_>0&&!attack_remaining()&&dodge_elapsed()<0&&player_state().guard_stun_<=0&&
+    else if((player_state().flags_&NAUTILUS_INPUT_SPRINT)&&player_state().walk_>0&&!attack_remaining()&&dodge_elapsed()<0&&combat_state().guard_stun_<=0&&
         spend_stamina(c.sprint_stamina_per_s*dt)){player_actor().stance_=NAUTILUS_SPRINT;speed=c.sprint_speed;}
     // 完美格挡计时从实际进入防御姿态开始，而不是从按键被阻塞时开始。
     if(player_actor().stance_==NAUTILUS_GUARD&&dodge_elapsed()<0){
-        if(!player_state().guard_held_){player_state().guard_held_=true;player_state().guard_age_=0;player_state().perfect_guard_used_=false;}
-        else player_state().guard_age_+=dt;
-    }else{player_state().guard_held_=false;player_state().guard_age_=0;player_state().perfect_guard_used_=false;}
+        if(!combat_state().guard_held_){combat_state().guard_held_=true;combat_state().guard_age_=0;combat_state().perfect_guard_used_=false;}
+        else combat_state().guard_age_+=dt;
+    }else{combat_state().guard_held_=false;combat_state().guard_age_=0;combat_state().perfect_guard_used_=false;}
     // 水域可涉水通行，但速度减半；建筑和种植仍需陆地。
-    const bool bow_aim=inventory_system_.worn(0)==NAUTILUS_GEAR_BOW+1&&(player_state().flags_&NAUTILUS_INPUT_BOW_AIM);
+    const bool bow_aim=has_projectile(inventory_system_.worn(0))&&(player_state().flags_&NAUTILUS_INPUT_BOW_AIM);
     if(bow_aim)speed=c.crouch_speed;
     if(water_at(player.pose.p))speed*=.5;
-    if(player_state().guard_stun_>0){
+    // 主动移动倍率由动作定义提供，自动接敌仍使用未缩放的移动速度。
+    const auto* action=combat_state().attack_definition_;
+    const double movement_scale=attack_remaining()>0&&combat_state().melee_step_m_<=0&&!bow_aim?(action?action->movement_scale:0.):1.;
+    if(combat_state().guard_stun_>0){
         player_state().walk_forward_.reset();
     }else if(dodge_elapsed()>=0){
         player_state().walk_forward_.reset();
@@ -65,12 +68,12 @@ double Game::update_player_movement(double dt){
         execute_actor_motion(player,ActorCommand::move(player.id,toward(before_pose.p,player_state().dodge_direction_)),delta*(water_at(before_pose.p)?.5:1.),false);
         player_state().dodge_direction_=player.pose.f;
         player.pose.f=transport_tangent(before_pose.p,player.pose.p,before_pose.f);
-    }else if(attack_remaining()>0&&player_state().melee_step_m_<=0&&!bow_aim){
+    }else if(movement_scale<=0){
         // 挥击动画双脚着地，收招后恢复方向输入。
         player_state().walk_forward_.reset();
     }else if(player_state().movement_){
         if(player_state().walk_){
-            execute_actor_motion(player,ActorCommand::move(player.id,toward(player.pose.p,*player_state().movement_)),speed*dt,false,true);
+            execute_actor_motion(player,ActorCommand::move(player.id,toward(player.pose.p,*player_state().movement_)),speed*dt*movement_scale,false,true);
         }
         if(dot(player_state().facing_,player_state().facing_)>0)player.pose.f=toward(player.pose.p,player_state().facing_);
     }else if(player_state().walk_){
@@ -79,7 +82,7 @@ double Game::update_player_movement(double dt){
         const double offset=player_state().walk_*player_state().steer_*std::numbers::pi/4;
         if(player_state().steer_)turn(movement,offset);
         const auto requested_facing=movement.f;
-        execute_actor_motion(player,ActorCommand::move(player.id,movement.f),player_state().walk_*speed*dt,false,true);
+        execute_actor_motion(player,ActorCommand::move(player.id,movement.f),player_state().walk_*speed*dt*movement_scale,false,true);
         movement=player.pose;
         // 身体朝向保持输入意图的切向投影，不因侧滑实际速度而突然旋转。
         player.pose.f=toward(movement.p,requested_facing);

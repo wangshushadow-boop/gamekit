@@ -10,7 +10,7 @@ int main(){
     ActorRegistry actors(2);
     actors.assign_id(0,11);actors.assign_id(1,22);
     auto& player=actors[0];auto& beast=actors[1];beast.kind=NAUTILUS_BEAST;
-    CHECK(player.control&&!beast.control);
+    CHECK(player.control&&player.combat&&!beast.control&&!beast.combat);
     CHECK(PlayerController::submit(player,1,0,0,NAUTILUS_PRIMARY_ACTION,22)==NAUTILUS_OK);
     CHECK(player.control->actions_.front().actor_id==11&&player.control->actions_.front().locked_id==22);
     CHECK(PlayerController::submit(beast,1,0,0,NAUTILUS_PRIMARY_ACTION,11)==NAUTILUS_INVALID_ARGUMENT);
@@ -31,6 +31,6 @@ int main(){
     CHECK(!actors.index_of(11)&&actors.index_of(33)==0&&actors.index_of(22)==1);
     player.body_actions.reset();CHECK(!player.start_action(player.control->actions_.front(),1.,{},0));
     ActorRuntime rabbit;rabbit.id=44;rabbit.kind=NAUTILUS_RABBIT;
-    actors.append(std::move(rabbit));CHECK(actors.index_of(44)==2&&!actors[2].control);
+    actors.append(std::move(rabbit));CHECK(actors.index_of(44)==2&&!actors[2].control&&!actors[2].combat);
     return 0;
 }

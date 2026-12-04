@@ -159,3 +159,7 @@ KayKit Free 1.1 Rig_Medium 的 Dodge_Left/Right/Backward/Forward 经离线重定
 使用 `scripts/run_nautilus.cmd` 启动或从仓库内生成的 Godot 工程运行时，面板从源码目录发现配置。独立分发包仅显示随包提供的文件，未关联仓库时禁用写入。
 
 星球云层使用中性白色，云底保留浅阴影，夜间随天光变暗。
+
+### 武器能力配置
+
+动作时序位于 `templates/combat/actions.yaml` v2，使用 `moveset` 替代装备编号，并增加 `movement_scale`。F8 仍可应用逐招参数；动作集入口、武器射程覆盖、投射物参数、格挡及野兽能力映射分别见同目录的 `movesets.yaml`、`weapons.yaml`、`innate.yaml`，写入后重启游戏生效。现有装备与模型绑定不变。

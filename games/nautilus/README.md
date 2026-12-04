@@ -45,3 +45,9 @@ node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps
 新增独立业务系统回归测试 `nautilus.systems`；原生与 WASM 共用 `sources.cmake`。
 
 P2：角色运行时见 `include/nautilus/actor/` 与 `src/actor/`；输入控制器位于 `controllers/`，通过 ActorCommand 共享动作、移动执行。新增 `nautilus.actor_runtime` 回归测试。
+
+## P3 武器与能力配置（首版）
+
+`templates/combat/weapons.yaml` 将装备物品定义映射至动作集，可分别配置攻击距离、投射物蓄力/速度和格挡能力；`movesets.yaml` 声明轻重击入口、命中类型及采集能力；`actions.yaml` v2 使用 moveset 而非 gear 编号，定义逐招时序、体力、连击、取消窗口和主动移动倍率；`innate.yaml` 声明野兽自身冲撞能力。旧动作 YAML 不兼容，使用仓库新文件。启动时校验所有引用，F8 应用动作配置前先完整校验，动作集/武器/自身能力配置重启生效。
+
+武器属性仍由 Equipment 模块提供。动作集共享只读定义，固定步按索引读取；换装成功后下一次动作从实际穿戴解析能力。新增 `nautilus.abilities` 测试覆盖动作集共享、独立射程、非法引用、连击、装备切换和自身能力。当前装备目录与客户端表现仍使用固定装备编号，新增任意装备物品的全链路配置化、人形 NPC 完整武器执行留待后续迁移，不宣称已经支持。

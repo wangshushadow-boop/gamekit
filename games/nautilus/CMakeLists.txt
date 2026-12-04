@@ -5,7 +5,7 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     file(GLOB_RECURSE nautilus_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.hpp")
     list(APPEND nautilus_headers "${GAMEKIT_ROOT}/modules/action/include/gamekit/action/action_controller.hpp")
     set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
-        tests/actor_runtime_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
+        tests/ability_test.cpp tests/actor_runtime_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${nautilus_headers}")
 endif()
 find_package(yaml-cpp 0.7 CONFIG REQUIRED)
@@ -26,10 +26,13 @@ target_include_directories(nautilus_api PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/incl
 set(DATA_DIR "${CMAKE_CURRENT_BINARY_DIR}/data")
 configure_file(world.yaml "${DATA_DIR}/world.yaml" COPYONLY)
 configure_file("../../modules/combat/templates/example.yaml" "${DATA_DIR}/combat.yaml" COPYONLY)
-foreach(file character/player.yaml character/rabbit.yaml character/beast.yaml inventory/berry.yaml inventory/tool.yaml equipment/tool.yaml ai/forage.yaml ai/follow.yaml inventory/seed.yaml inventory/steel_tool.yaml equipment/steel_tool.yaml economy/shop.yaml inventory/wood.yaml inventory/stone.yaml inventory/bench.yaml inventory/cabin.yaml planet/forest.yaml planet/ocean.yaml planet/desert.yaml planet/snow.yaml universe.yaml climate/forest.yaml climate/ocean.yaml climate/desert.yaml climate/snow.yaml inventory/sword.yaml equipment/sword.yaml inventory/axe.yaml equipment/axe.yaml inventory/bow.yaml equipment/bow.yaml inventory/shield.yaml equipment/shield.yaml inventory/helmet.yaml equipment/helmet.yaml inventory/chest.yaml equipment/chest.yaml inventory/leggings.yaml equipment/leggings.yaml inventory/boots.yaml equipment/boots.yaml inventory/ring.yaml equipment/ring.yaml inventory/leather_vest.yaml equipment/leather_vest.yaml combat/bow.yaml combat/actions.yaml action/policies.yaml)
+foreach(file character/player.yaml character/rabbit.yaml character/beast.yaml inventory/berry.yaml inventory/tool.yaml equipment/tool.yaml ai/forage.yaml ai/follow.yaml inventory/seed.yaml inventory/steel_tool.yaml equipment/steel_tool.yaml economy/shop.yaml inventory/wood.yaml inventory/stone.yaml inventory/bench.yaml inventory/cabin.yaml planet/forest.yaml planet/ocean.yaml planet/desert.yaml planet/snow.yaml universe.yaml climate/forest.yaml climate/ocean.yaml climate/desert.yaml climate/snow.yaml inventory/sword.yaml equipment/sword.yaml inventory/axe.yaml equipment/axe.yaml inventory/bow.yaml equipment/bow.yaml inventory/shield.yaml equipment/shield.yaml inventory/helmet.yaml equipment/helmet.yaml inventory/chest.yaml equipment/chest.yaml inventory/leggings.yaml equipment/leggings.yaml inventory/boots.yaml equipment/boots.yaml inventory/ring.yaml equipment/ring.yaml inventory/leather_vest.yaml equipment/leather_vest.yaml combat/bow.yaml combat/actions.yaml combat/movesets.yaml combat/weapons.yaml combat/innate.yaml action/policies.yaml)
     configure_file("templates/${file}" "${DATA_DIR}/templates/${file}" COPYONLY)
 endforeach()
 if(BUILD_TESTING)
+    add_executable(nautilus_ability_test tests/ability_test.cpp)
+    target_link_libraries(nautilus_ability_test PRIVATE nautilus_core)
+    add_test(NAME nautilus.abilities COMMAND nautilus_ability_test "${DATA_DIR}")
     add_executable(nautilus_actor_runtime_test tests/actor_runtime_test.cpp)
     target_link_libraries(nautilus_actor_runtime_test PRIVATE nautilus_core)
     add_test(NAME nautilus.actor_runtime COMMAND nautilus_actor_runtime_test)

@@ -8,6 +8,8 @@ set(NAUTILUS_SOURCES
     src/systems/economy_system.cpp
     src/systems/player_assets.cpp
     src/systems/movement_system.cpp
+    src/systems/ability_system.cpp
+    src/systems/weapon_system.cpp
     src/systems/combat_system.cpp
     src/systems/npc_system.cpp
     src/systems/snapshot.cpp
