@@ -187,10 +187,17 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         assert.equal(await page.locator('[data-position="main_hand"]').getAttribute('data-definition-id'),'nautilus_sword');
         assert.equal(await page.locator('.equipment-slot.equipped').count(),7);
         // 所有真实物品必须有可见 SVG，空背包格子不绘制图标。
-        const visibleIcons=await page.locator('.equipment-slot.equipped, #item-grid [data-definition-id]').evaluateAll(nodes=>nodes.map(node=>{
-            const svg=node.querySelector('svg'),bounds=svg?.getBBox();
-            return {definition:node.dataset.definitionId,icon:svg?.dataset.icon,width:bounds?.width||0,height:bounds?.height||0};
-        }));
+        const visibleIcons=await page.locator('.equipment-slot.equipped, #item-grid [data-definition-id]').evaluateAll(nodes=>
+            Promise.all(nodes.map(async node=>{
+                const symbol=node.querySelector('.ui-icon');
+                if(symbol instanceof HTMLImageElement){
+                    // 目录图标与 Godot 共用独立 SVG 文件，等待浏览器真正解码后校验尺寸。
+                    await symbol.decode();
+                    return {icon:symbol.dataset.icon,width:symbol.naturalWidth,height:symbol.naturalHeight};
+                }
+                const bounds=symbol?.getBBox();
+                return {icon:symbol?.dataset.icon,width:bounds?.width||0,height:bounds?.height||0};
+            })));
         assert.equal(visibleIcons.length,19);
         assert.ok(visibleIcons.every(x=>x.icon&&x.icon!=='resource'&&x.width>0&&x.height>0),'every supported item has its own nonempty icon');
         // 真正鼠标拖放：不允许错槽、点击不换装、拖回背包后恢复槽位轮廓。
