@@ -404,6 +404,7 @@ func draw_rows(field_index:int=-1)->void:
 	if current==PRESENTATION:
 		grip_rows=documents[current].rows.filter(func(row):return str(row.path).begins_with(GRIP_FIELD))
 	var last_parent:=""
+	var weapon_hint:=""
 	var target:LineEdit
 	for i in range(page*PAGE_SIZE,mini(rows.size(),(page+1)*PAGE_SIZE)):
 		var row:Dictionary=rows[i]
@@ -413,23 +414,22 @@ func draw_rows(field_index:int=-1)->void:
 		if parent!=last_parent and not parent.is_empty():
 			var section:=Help.FieldLabel.new()
 			section.text=" ".repeat(depth-1)+parent
+			weapon_hint=""
 			if current==WEAPONS and parent.begins_with("weapons["):
 				# 搜索结果可能没有 item_id，从完整列表按装备标识读取中文名称。
 				var item_tip:=Help.group(parent.get_slice(".",0),documents[current].rows,documents[current].notes)
-				section.text=item_tip.get_slice("\n",1)+" · "+section.text.strip_edges()
+				weapon_hint=parent.get_slice(".",0)+" · "+item_tip.get_slice("\n",1)+"\n\n"
 			section.mouse_filter=Control.MOUSE_FILTER_STOP
 			section.mouse_entered.connect(func():
 				var doc:Dictionary=documents[current]
-				section.tooltip_text=Help.group(parent,doc.rows,doc.notes))
+				section.tooltip_text=weapon_hint+Help.group(parent,doc.rows,doc.notes))
 			fields.add_child(section)
 		last_parent=parent
 		var line:=FieldRow.new()
 		fields.add_child(line)
 		var label:=Help.FieldLabel.new()
 		label.text=" ".repeat(depth)+full.get_slice(".",depth)
-		if current==WEAPONS:
-			label.text=str(row.help).get_slice("\n",1)+" · "+full.get_slice(".",depth)
-		label.tooltip_text=row.help
+		label.tooltip_text=(weapon_hint if not parent.is_empty() else "")+row.help
 		if not search.text.is_empty():
 			label.gui_input.connect(open_field_file.bind(row))
 		label.mouse_filter=Control.MOUSE_FILTER_STOP
@@ -439,7 +439,7 @@ func draw_rows(field_index:int=-1)->void:
 		var edit:=Help.FieldEdit.new()
 		edit.custom_minimum_size.x=190
 		edit.text=row.draft
-		edit.tooltip_text=row.help
+		edit.tooltip_text=label.tooltip_text
 		var drag:NumberDrag
 		if NumberDrag.supports(row.key,row.value):
 			drag=NumberDrag.new()
