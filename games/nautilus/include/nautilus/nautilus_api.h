@@ -333,8 +333,9 @@ NAUTILUS_API nautilus_error nautilus_get_universe(const nautilus_context*,nautil
 NAUTILUS_API nautilus_error nautilus_get_planets(const nautilus_context*,nautilus_planet_record*,uint32_t capacity);
 NAUTILUS_API nautilus_error nautilus_get_weather(const nautilus_context*,uint64_t planet_id,nautilus_weather_state*);
 NAUTILUS_API nautilus_error nautilus_travel(nautilus_context*,uint64_t planet_id,uint32_t action);
-/* UTF-8 文本存档。先以 out=NULL/capacity=0 查询字节数；不含 NUL。 */
-NAUTILUS_API nautilus_error nautilus_save_universe(const nautilus_context*,char* out,uint32_t capacity,uint32_t* written);
+/* 一次生成 UTF-8 存档。只读字节由上下文持有，直到下次捕获或销毁上下文。
+   size 不含 NUL，调用方不可释放。需要保留多份快照时请自行复制。 */
+NAUTILUS_API nautilus_error nautilus_capture_save(nautilus_context*,const char** data,uint32_t* size);
 NAUTILUS_API nautilus_error nautilus_restore_universe(nautilus_context*,const char* data,uint32_t size);
 #ifdef __cplusplus
 }

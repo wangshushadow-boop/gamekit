@@ -391,11 +391,11 @@
         }
         travel(id,action=0){check(this.wasm._nautilus_travel(this.context,BigInt(id),action));}
         saveUniverse(){
-            return this.buffer(4,written=>{
-                check(this.wasm._nautilus_save_universe(this.context,0,0,written));
-                const size=this.view(written,4).getUint32(0,true);
-                return this.buffer(size,p=>{check(this.wasm._nautilus_save_universe(this.context,p,size,written));
-                    return new TextDecoder().decode(this.wasm.HEAPU8.subarray(p,p+size));});
+            return this.buffer(8,out=>{
+                check(this.wasm._nautilus_capture_save(this.context,out,out+4));
+                // 捕获可能扩展 WASM 内存，调用完成后再读取指针并立即解码。
+                const view=this.view(out,8),p=view.getUint32(0,true),size=view.getUint32(4,true);
+                return new TextDecoder().decode(this.wasm.HEAPU8.subarray(p,p+size));
             });
         }
         restoreUniverse(text){

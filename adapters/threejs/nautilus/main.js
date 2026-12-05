@@ -63,14 +63,19 @@ async function start(){
     game.setPoseSampler(createCombatPoseSampler(art));
     const config=await loadCameraConfig();
     const draw=createView(canvas,state,game.terrain(),art,game.planets(),config,game.scenery());
+    const saveIntervalMs=3000,saveBatchMs=500;
+    let batchPending=false,nextSave=performance.now()+saveIntervalMs;
+    // 家园、装备与调参合并写入，连续操作不延后首次请求。战斗只走周期存档。
+    function requestSave(){batchPending=true;nextSave=Math.min(nextSave,performance.now()+saveBatchMs);}
     function store(){
+        nextSave=performance.now()+saveIntervalMs;
         if(!writable)return false;
-        try{localStorage.setItem(key,files.save(game.saveUniverse()));return true;}
+        try{localStorage.setItem(key,files.save(game.saveUniverse()));batchPending=false;return true;}
         catch{warning='浏览器未能保存本次进度。';return false;}
     }
     if(!raw)store();
     const homePanel=bindHomePanel(game,draw,()=>{
-        state=game.snapshot();store();return state;
+        state=game.snapshot();requestSave();return state;
     });
     const starMap=bindStarMap(game,(id,action)=>{
         if(!writable)throw Error('当前存档只读，无法迁移星球。');
@@ -83,10 +88,10 @@ async function start(){
     const continuous=new Set(['walk_forward','walk_back','steer_left','steer_right','sprint','crouch','primary_action','secondary_action']);
     const codes={interact:1,plant:2,primaryAction:3,jump:4,buyBerry:5,sellBerry:6,buySeed:7,buyTool:8,equipTool:9,equipBasicTool:17,dodge:18,
         gatherWood:10,gatherStone:11,craftBench:12,craftCabin:13,placeBench:14,placeCabin:15,removeBuilding:16};
-    let dirty=false,walk=0,mouse=null;
+    let walk=0,mouse=null;
     function clearInput(){bindings.clear();walk=0;game.pause();}
     suspend=()=>{mouse?.release();clearInput();};resume=clearInput;
-    const tuning=await bindTuning({files,game,bindings,draw,art,suspend,changed:()=>{state=game.snapshot();dirty=true;}});
+    const tuning=await bindTuning({files,game,bindings,draw,art,suspend,changed:()=>{state=game.snapshot();requestSave();}});
     function allowsWorldInput(){
         return !tuning.open&&!settings.isOpen()&&!starMap.isOpen()&&(!layout.isOpen()||layout.active()==='inventory');
     }
@@ -103,12 +108,12 @@ async function start(){
         try{
             // 网页的一次跳跃点击提交一对按下与释放，地面和空中共用业务判断。
             if(action==='jump')input(28);
-            input(codes[action]);dirty=true;
+            input(codes[action]);
         }catch(e){warning=e.message;}
     }
     for(const button of hud.querySelectorAll('[data-action]'))button.onclick=()=>act(button.dataset.action);
     function changeEquipment(fn){
-        try{fn();state=game.snapshot();store();character.updateAttributes();character.updateInventory(state);}
+        try{fn();state=game.snapshot();requestSave();character.updateAttributes();character.updateInventory(state);}
         catch(e){warning='背包操作失败 · '+e.message;}
     }
     const character=bindCharacterPanel({art,game,usePill:()=>changeEquipment(()=>game.facilityAction(0,7)),equip:(id,slot)=>changeEquipment(()=>game.equipItem(id,slot)),unequip:(slot,bag,cell)=>changeEquipment(()=>game.unequipSlot(slot,bag,cell)),move:(id,bag,cell)=>changeEquipment(()=>game.moveItem(id,bag,cell)),rename:(bag,name)=>changeEquipment(()=>game.renameBag(bag,name))});
@@ -160,7 +165,7 @@ async function start(){
         if(action==='primary_action'||action==='secondary_action'){
             const frame=state.combat_actors.get(state.player.id);
             const binding=action==='primary_action'?frame?.primary_binding:frame?.secondary_binding;
-            if(!repeat&&binding?.kind===1&&draw.isSurfaceView()){input(action==='primary_action'?3:29);dirty=true;}
+            if(!repeat&&binding?.kind===1&&draw.isSurfaceView()){input(action==='primary_action'?3:29);}
             return true;
         }
         if(actions[action]&&!repeat)act(actions[action]);
@@ -180,19 +185,23 @@ async function start(){
     window.addEventListener('keyup',e=>bindings.up(e.code));
     window.addEventListener('blur',()=>bindings.clear());
     window.addEventListener('pagehide',store);
-    let previous=performance.now(),lastSave=previous,previousRender=previous,lastUi=0;
+    let previous=performance.now(),previousRender=previous,lastUi=0;
     document.addEventListener('visibilitychange',()=>{
-        previous=performance.now();clearInput();dirty=false;
+        previous=performance.now();clearInput();
         if(document.hidden)store();
     });
     // 背包与地表共用同一模拟，切换道具时持续提交移动输入。
     const timer=setInterval(()=>{
-        if(document.hidden||tuning.open||starMap.isOpen()||settings.isOpen()){previous=performance.now();bindings.clear();walk=0;return;}
+        if(document.hidden||tuning.open||starMap.isOpen()||settings.isOpen()){
+            previous=performance.now();bindings.clear();walk=0;
+            if(!document.hidden&&batchPending&&previous>=nextSave)store();
+            return;
+        }
         try{
             const now=performance.now(),elapsed=now-previous;previous=now;
             input();
-            if(game.update(elapsed)>0){state=game.snapshot();if(dirty){store();dirty=false;}}
-            if(now-lastSave>3000){store();lastSave=now;}
+            if(game.update(elapsed)>0)state=game.snapshot();
+            if(now>=nextSave)store();
         }catch(e){clearInterval(timer);warning='模拟停止 · '+e.message;}
     },10);
     function refreshUi(){

@@ -18,10 +18,9 @@ constexpr uint64_t home_planet = 22;
 
 YAML::Node saved(nautilus_context* ctx) {
     uint32_t size = 0;
-    CHECK(nautilus_save_universe(ctx, nullptr, 0, &size) == NAUTILUS_OK);
-    std::string bytes(size, '\0');
-    CHECK(nautilus_save_universe(ctx, bytes.data(), size, &size) == NAUTILUS_OK);
-    return YAML::Load(bytes);
+    const char* bytes = nullptr;
+    CHECK(nautilus_capture_save(ctx, &bytes, &size) == NAUTILUS_OK);
+    return YAML::Load(std::string(bytes, size));
 }
 
 nautilus_error restore(nautilus_context* ctx, const YAML::Node& data) {

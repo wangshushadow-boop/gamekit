@@ -31,7 +31,9 @@ var inventory_revision_seen:int=-1
 var refresh_perf:Dictionary={}
 var pending:Array[int]=[]
 var ready_to_play:=false
-var save_elapsed:=0.0
+const SAVE_INTERVAL_MS:=3000
+const SAVE_BATCH_MS:=500
+var next_save_ms:=0
 var capture:=false
 
 static func data_root()->String:
@@ -105,6 +107,7 @@ func new_home(seed:int,style:int)->void:
 		game=NautilusBridge.new()
 
 func enter_world()->void:
+	next_save_ms=Time.get_ticks_msec()+SAVE_INTERVAL_MS
 	hud.intro.hide()
 	ready_to_play=true
 	tuning.reapply()
@@ -121,7 +124,7 @@ func home_command(method:String,args:Array)->void:
 	hud.homestead.next_update=0
 	refresh(false)
 	hud.notice("操作完成")
-	save_game()
+	request_save()
 
 func placing_home()->bool:
 	return hud.panel.visible and hud.tabs.current_tab==1 and hud.homestead.previewing and not hud.settings.visible
@@ -364,7 +367,6 @@ func _physics_process(delta:float)->void:
 	if get_window().has_focus() and placing_home():
 		movement=movement_direction()
 		facing=movement
-	var acted:=not pending.is_empty()
 	for action in pending:
 		var locked_id:int=view.lock_id if action in [3,20,22,29,30,32] and view.lock_target>=0 else 0
 		var result:int=game.submit_motion(evade_direction if action in [18,21] else movement,facing,flags,action,locked_id)
@@ -380,17 +382,20 @@ func _physics_process(delta:float)->void:
 	elif steps>0:
 		refresh(false,steps*.02)
 		if performance_panel.visible:performance_panel.sample(game.performance(),delta,game.lod(),view.animation_budget.stats(),refresh_perf)
-		save_elapsed+=steps*.02
-		if acted or save_elapsed>=3:
-			save_game()
-			save_elapsed=0
+	# 攻击、移动等输入只随周期保存，避免连续战斗反复编码整个宇宙。
+	if steps>=0 and Time.get_ticks_msec()>=next_save_ms:
+		save_game()
+
+func request_save()->void:
+	# 从首笔家园或背包操作开始合并，后续操作不会推迟截止时间。
+	next_save_ms=mini(next_save_ms,Time.get_ticks_msec()+SAVE_BATCH_MS)
 
 func change_equipment(result:int)->void:
 	if result!=0:
 		hud.notice("背包操作失败：%d"%result)
 		return
 	refresh(false)
-	save_game()
+	request_save()
 
 func refresh_inventory(force:bool=false)->void:
 	var revision:int=game.inventory_revision()
@@ -455,6 +460,9 @@ func refresh(force:bool,dt:float=.02,keep_camera:bool=false)->void:
 func travel(id:int,action:int)->void:
 	release_input()
 	var before:PackedByteArray=game.save_data()
+	if before.is_empty():
+		hud.notice("无法生成旅行前存档")
+		return
 	var result:int=game.travel(id,action)
 	if result==0:
 		tuning.reapply()
@@ -468,7 +476,13 @@ func travel(id:int,action:int)->void:
 	hud.notice("抵达星球" if result==0 else "旅行请求失败：%s"%result)
 
 func save_game()->bool:
-	var data:PackedByteArray=tuning.DATA.encode(game.save_data(),tuning.save_config())
+	# 失败也按周期重试，避免每个物理帧重写。空快照不能覆盖有效存档。
+	next_save_ms=Time.get_ticks_msec()+SAVE_INTERVAL_MS
+	var progress:PackedByteArray=game.save_data()
+	if progress.is_empty():
+		hud.notice("生成存档失败")
+		return false
+	var data:PackedByteArray=tuning.DATA.encode(progress,tuning.save_config())
 	var file:=FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if data.is_empty() or not file:
 		hud.notice("写入存档失败")

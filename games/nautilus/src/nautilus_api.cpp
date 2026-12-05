@@ -7,6 +7,7 @@
 struct nautilus_context {
     std::filesystem::path root;
     std::string tuning_error;
+    std::string save_bytes;
     std::unique_ptr<nautilus::Universe> universe;
     gamekit::spatial::SpatialQuery spatial{};
     gamekit_surface_motion surface_motion=nullptr;
@@ -350,11 +351,18 @@ nautilus_error nautilus_travel(nautilus_context* c,uint64_t id,uint32_t action){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{return c->universe->travel(id,action);});
 }
-nautilus_error nautilus_save_universe(const nautilus_context* c,char* out,uint32_t capacity,uint32_t* written){
-    if(!c||!written||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{const auto data=c->universe->save();if(data.size()>8*1024*1024)return NAUTILUS_BUFFER_TOO_SMALL;
-        *written=static_cast<uint32_t>(data.size());if(!out)return NAUTILUS_OK;
-        if(data.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;std::copy(data.begin(),data.end(),out);return NAUTILUS_OK;});
+nautilus_error nautilus_capture_save(nautilus_context* c,const char** data,uint32_t* size){
+    if(data)*data=nullptr;
+    if(size)*size=0;
+    if(!c||!data||!size)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{
+        auto bytes=c->universe->save();
+        if(bytes.size()>8*1024*1024)return NAUTILUS_BUFFER_TOO_SMALL;
+        c->save_bytes.swap(bytes);
+        *data=c->save_bytes.data();
+        *size=static_cast<uint32_t>(c->save_bytes.size());
+        return NAUTILUS_OK;
+    });
 }
 nautilus_error nautilus_restore_universe(nautilus_context* c,const char* data,uint32_t size){
     if(!c||!data||!size)return NAUTILUS_INVALID_ARGUMENT;

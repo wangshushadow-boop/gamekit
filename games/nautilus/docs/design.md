@@ -14,7 +14,7 @@ Nautilus 采用引擎无关的 Universe → Game（组合根）→ 游戏领域�
 | nautilus_get_planet / get_terrain / get_resources | 星球元数据、确定性地形、16 个资源点 |
 | nautilus_get_universe / get_planets / get_weather | 玩家当前位置、家园、全局时间、星球目录与独立天气 |
 | nautilus_travel | 访问、认领/搬家、放弃 |
-| nautilus_save_universe / restore_universe | 当前分离数据 YAML 存档；候选会话验证成功后交换 |
+| nautilus_capture_save / restore_universe | 当前分离数据 YAML 存档；候选会话验证成功后交换 |
 
 所有调用串行，快照是值复制；先查询行数再提供缓冲区。角色行 80 字节、活动快照 头部 128 字节（传入按 actor_count 分配的缓冲区读取角色行）、背包商店 80 字节、家园 56 字节、星球状态 32 字节、资源行 40 字节、建筑行 64 字节、目录行 56 字节、宇宙状态 40 字节、天气 48 字节。WASM JS 解码与同一头文件同步。
 

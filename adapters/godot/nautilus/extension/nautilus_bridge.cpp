@@ -15,6 +15,7 @@
 #include "spatial/surface_motion.hpp"
 #include <vector>
 #include <algorithm>
+#include <cstring>
 #include "tuning_yaml.hpp"
 
 using namespace godot;
@@ -522,9 +523,9 @@ public:
     int travel(int64_t id,int action) { return nautilus_travel(ctx,id,action); }
     PackedByteArray save_data() const {
         uint32_t n=0; PackedByteArray data;
-        if(nautilus_save_universe(ctx,nullptr,0,&n)) return data;
-        data.resize(n);
-        if(nautilus_save_universe(ctx,reinterpret_cast<char*>(data.ptrw()),n,&n)) return {};
+        const char* bytes=nullptr;
+        if(nautilus_capture_save(ctx,&bytes,&n) || data.resize(n)!=0) return {};
+        std::memcpy(data.ptrw(),bytes,n);
         return data;
     }
     int restore_data(const PackedByteArray& data) {

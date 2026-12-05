@@ -20,7 +20,7 @@ templates/climate/{forest,ocean,desert,snow}.yaml 配置昼夜周期、气温范
 
 ## 公共接口与存档
 
-唯一会话入口 nautilus_create_universe，另提供 get_universe、get_planets、get_weather、travel、save_universe、restore_universe 与活动星球快照。目录行 56 字节，宇宙状态 40 字节，天气 48 字节。所有调用串行；未知星球/权限拒绝分别返回错误。当前文本存档为 schema_version 5 的 YAML，直接保存生成器版本、目录坐标/Seed、全局时间、PlayerData 与各已访问星球 PlanetProgress；不保存地形网格、重复天气计时器或历史结构。每颗星球通过 building_id 将有内容的设施关联到建筑。仓库存储物品定义、数量和槽位，灵田与丹炉保存任务定义和完成时间。恢复时校验目录、已访问星球、设施类型和物品容量，再整体交换候选宇宙。开发阶段不迁移历史存档或 ABI，不匹配时重新开始。8 MiB 上限；浏览器 localStorage 容量由浏览器决定，超限时报错，旅行保存失败时回滚。浏览器仅使用 nautilus.world，不读之前开发版 key。正式多人版本需数据库及账户服务。
+唯一会话入口 nautilus_create_universe，另提供 get_universe、get_planets、get_weather、travel、capture_save、restore_universe 与活动星球快照。目录行 56 字节，宇宙状态 40 字节，天气 48 字节。所有调用串行；未知星球/权限拒绝分别返回错误。当前文本存档为 schema_version 5 的 YAML，直接保存生成器版本、目录坐标/Seed、全局时间、PlayerData 与各已访问星球 PlanetProgress；不保存地形网格、重复天气计时器或历史结构。每颗星球通过 building_id 将有内容的设施关联到建筑。仓库存储物品定义、数量和槽位，灵田与丹炉保存任务定义和完成时间。恢复时校验目录、已访问星球、设施类型和物品容量，再整体交换候选宇宙。开发阶段不迁移历史存档或 ABI，不匹配时重新开始。8 MiB 上限；浏览器 localStorage 容量由浏览器决定，超限时报错，旅行保存失败时回滚。浏览器仅使用 nautilus.world，不读之前开发版 key。正式多人版本需数据库及账户服务。
 
 ## 浏览器适配
 
@@ -33,3 +33,11 @@ Three.js 的 universe-view.js 从真实目录创建非活动星球的低模球�
 装备首版将玩家装备持有及穿戴状态改为 gear_owned/gear_equipped 位掩码，存档 schema_version=2；不兼容旧格式，不自动删除旧存档。
 
 自由背包改为 schema_version=3，玩家持有物品通过 stacks（definition_id、quantity、bag_index、slot_index）与 bag_names 保存，穿戴仍使用 gear_equipped；不再按物品类型分配容器。旅行和恢复重建同一布局，旧版本不兼容。
+
+## 家园权限和自动存档
+
+Universe 在旅行、认领、放弃和恢复后同步当前星球权限。WorldSystem 在实际执行时检查种植、套件制作、放置、拆除和设施访问。外星仍可采集、交易和服药。
+
+Godot 和 Three.js 在游戏中每 3 秒保存一次。家园面板与背包操作从首次成功起最多合并 500 毫秒，旅行、新建和离开窗口等关键节点立即保存。异常退出可能丢失上次保存后的操作。存档仍为 v5。
+
+C ABI 的 `nautilus_capture_save` 一次返回只读 UTF-8 字节地址与长度。上下文保留最近一次快照，调用方须在下次捕获或销毁前复制或解码。升级后需重编 Godot 扩展和 WASM。
