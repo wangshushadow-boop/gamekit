@@ -31,11 +31,13 @@
   "clip_contact_phases": {
     "treechopping_loop": 0.42,
     "axe_chop": 0.20,
+    "punch_cross": 0.18,
     "sword_regular_a": 0.48,
     "sword_regular_b": 0.46,
     "sword_regular_c": 0.45
   },
   "blades": {
+    "fist": {"a": [0,0,-0.03], "b": [0,0,-0.10], "radius": 0.085},
     "sword_blade": {"a": [0,0.17,0], "b": [0,0.91,0], "radius": 0.09},
     "axe_blade": {"a": [0.25,0.36,0], "b": [0.25,0.60,0], "radius": 0.09},
     "tool_blade": {"a": [0.19,0.13,0], "b": [0.19,0.28,0], "radius": 0.09},
@@ -45,8 +47,9 @@
   # 投射物从持弓挂点局部原点发射；不依赖相机或可见骨骼修饰。
   "projectiles": {"bow": [0,0,0]},
   "shields": {
+    "forearms": {"center": [0,-0.06,-0.06], "half": [0.23,0.18,0.09], "phase": 0.17},
     "shield": {"center": [0,0,0], "half": [0.235,0.29,0.075], "phase": 0.35},
-    # 剑的格挡盒沿实际刀身设置；中心和半尺寸均为挂点局部米制。
-    "sword": {"center": [0,0.54,0], "half": [0.10,0.40,0.10], "phase": 0.35}
+    # 剑斧共用胸前格挡区；中心相对脚下，前方是负 Z，各轴半尺寸单位米。
+    "sword": {"center": [0,1.06,-0.34], "half": [0.41,0.5,0.16], "phase": 0.35}
   }
 }

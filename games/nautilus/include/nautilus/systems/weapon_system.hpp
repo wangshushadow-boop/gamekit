@@ -6,7 +6,9 @@
 namespace nautilus {
 // 攻击与格挡分别定义；不再通过装备类别或互斥布尔字段描述能力。
 // 挂点是表现几何语义，不用于决定输入通道。
-enum class CombatSocket : uint32_t { weapon=0,shield=1,projectile=2 };
+// 徒手能力使用独立编号，物品实例始终为零。
+inline constexpr uint32_t unarmed_gear=UINT32_MAX;
+enum class CombatSocket : uint32_t { weapon=0,shield=1,projectile=2,body=3 };
 struct ProjectileCapability {
     double draw_s=0,speed_mps=0,min_speed_factor=0,min_damage_factor=0,max_damage_factor=0;
     double launch_height_m=0,embedded_s=0; // 无骨架的参考发射高度、命中地面后的保留时间
@@ -15,6 +17,7 @@ struct ProjectileCapability {
 struct AttackCapability {
     uint32_t moveset_index=0;
     CombatSocket socket=CombatSocket::weapon;
+    float base_attack=0; // 徒手基础攻击点数，装备攻击力来自属性系统
     double range_m=0; // 唯一攻击射程；没有类别默认值或世界参数回退
     double approach_distance_m=0; // 自动接敌停步间距，载入时限制在射程内
     std::optional<ProjectileCapability> projectile;
@@ -51,6 +54,10 @@ public:
     // 两手独立声明输入能力；优先级较高者获胜，同优先级按槽位稳定排序。
     ResolvedBinding binding(uint32_t main,uint32_t off,InputChannel channel)const noexcept;
     bool occupies_off_hand(uint32_t gear)const noexcept{return profile(gear).occupies_off_hand;}
+    float base_attack(uint32_t gear)const noexcept{
+        const auto& attack=profile(gear).attack;
+        return attack?attack->base_attack:0.f;
+    }
     double range(uint32_t gear)const noexcept;
     double max_range()const noexcept{return max_range_;}
     double draw_time(uint32_t gear)const noexcept;

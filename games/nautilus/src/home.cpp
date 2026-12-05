@@ -38,8 +38,8 @@ void WorldSystem::plant(){
 }
 void WorldSystem::initialize(){
     if(!resources_.empty()||!bushes_.empty()||!scenery_.empty())throw std::logic_error("world already initialized");
-    bushes_.push_back({place(0,-1.7,config_.radius).p,0});
-    rock_=place(4,-9,config_.radius).p;home_=place(-3,-2,config_.radius).p;
+    bushes_.push_back({place(1.9,-1.7,config_.radius).p,0});
+    rock_=place(4,-9,config_.radius).p;home_=place(0,-4,config_.radius).p;
     init_resources();init_scenery();
 }
 void WorldSystem::update_home(double dt){

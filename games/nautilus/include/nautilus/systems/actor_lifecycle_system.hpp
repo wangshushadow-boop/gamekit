@@ -16,6 +16,8 @@ public:
     void spawn_combatants(const std::filesystem::path& root,const std::string& yaml={});
     void respawn(size_t index);
 private:
+    bool random_combatant_pose(Pose& pose,uint32_t salt,bool nearby) const;
+    bool safe_spawn(Vec3 p) const;
     uint64_t create_actor(uint32_t kind,std::string_view faction={});
     ActorRuntime& player_actor()noexcept{return actors_.player();}
     PlayerState& player_state()noexcept{return *player_actor().control;}

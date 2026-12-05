@@ -8,6 +8,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <random>
 #include <stdexcept>
 #include <utility>
 
@@ -21,15 +22,15 @@ void NpcSystem::load_rules(const std::filesystem::path& root){
     forage_rule_=value(ai::load_template(root/"templates/ai/forage.yaml")).rule;
     follow_rule_=value(ai::load_template(root/"templates/ai/follow.yaml")).rule;
     const auto n=YAML::LoadFile((root/"templates/ai/combat.yaml").string());
-    require(n.IsMap()&&n.size()==14&&n["schema_version"].as<uint32_t>()==1,"NPC combat tactics schema");
+    require(n.IsMap()&&n.size()==15&&n["schema_version"].as<uint32_t>()==1,"NPC combat tactics schema");
     const auto number=[&](const char* key,double lo,double hi){
         const auto v=n[key].as<double>();
         require(std::isfinite(v)&&v>=lo&&v<=hi,"NPC combat tactics value");return v;
     };
-    combat_tactics_={number("sense_margin_m",0,100),number("engage_fraction",.01,1),number("projectile_min_range_m",.01,100),
+    combat_tactics_={number("alert_range_m",0,100),number("reaction_s",0,5),number("engage_fraction",.01,1),number("projectile_min_range_m",.01,100),
         number("melee_reach_bonus",0,100),number("projectile_close_penalty",0,100),number("approach_penalty_per_m",0,100),
         number("heavy_exposed_bonus",0,100),number("stamina_weight",0,100),number("switch_margin",0,100),
-        number("switch_cooldown_s",0,60),number("evade_cooldown_s",0,60),number("threat_margin_m",0,100),number("max_retreat_s",0,10)};
+        number("switch_cooldown_s",0,60),number("defense_cooldown_s",0,60),number("threat_margin_m",0,100),number("max_retreat_s",0,10)};
 }
 std::optional<AttackChoice> NpcSystem::choose_attack(const AbilityOptions& options,double gap,bool exposed)const noexcept{
     std::optional<AttackChoice> best;
@@ -130,6 +131,24 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
     return true;
 }
 
+// 每隔一段时间在巢穴周围选择新落点；受阻时等下次换向，避免逐帧来回转身。
+static Vec3 roam_goal(NpcStep& step,ActorRuntime& a){
+    if(a.ai_roam_tick&&step.tick<a.ai_roam_tick)return a.ai_roam_goal;
+    std::minstd_rand rng(static_cast<uint32_t>(step.tick+a.id*7919));
+    const auto random=[&](){return double(rng())/rng.max();};
+    const double radius=a.kind==NAUTILUS_RABBIT?4.:a.kind==NAUTILUS_BEAST?7.:10.;
+    a.ai_roam_tick=step.tick+100+rng()%125;
+    a.ai_roam_goal=a.pose.p;
+    for(int i=0;i<12;++i){
+        Pose goal=a.nest;
+        turn(goal,2*std::numbers::pi*random());
+        advance(goal,radius*(.35+.65*random())/step.config.radius);
+        if(step.spatial.distance(a.pose.p,goal.p)<1.5||step.movement.water_at(goal.p)||
+           !step.spatial.visible(a.pose.p,goal.p)||!step.spatial.can_approach(a.pose.p,goal.p))continue;
+        a.ai_roam_goal=goal.p;break;
+    }
+    return a.ai_roam_goal;
+}
 void NpcSystem::collect_weapon_intents(NpcStep& step){
     if(!step.effects.ability_options)return;
     const auto& c=step.config;const auto& tactics=combat_tactics_;
@@ -140,9 +159,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         if(!a.control||!a.combat||a.mode==NAUTILUS_REST)continue;
         const auto options=step.effects.ability_options(step.effects.user,a,0);
         const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
-        // 有备用装备时也考虑潜在交互距离，实际换装收益在目标确定后计算。
-        const double sense=std::max({c.beast_alert_range_m,options.max_range_m+tactics.sense_margin_m,
-            a.ai_weapon_items.size()>1?step.critical_m:0.});
+        const double sense=tactics.alert_range_m;
         // 蓄力目标不可在中途重选；目标失效时通过统一取消命令结束准备。
         if(!options.holding&&!options.awaiting_commit&&(!a.ai_goal_valid||(a.target_id&&!valid(a.target_id))||due(step,a,false))){
             step.profiler.decision();a.last_decision_tick=step.tick;a.ai_goal_valid=true;
@@ -150,6 +167,9 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
             for(auto i:step.spatial.actors_near(a.pose.p,sense,step.actors.size())){
                 const auto& b=step.actors[i];const double gap=step.spatial.distance(a.pose.p,b.pose.p);
                 if(gap<=nearest&&valid(b.id)&&step.spatial.visible(a.pose.p,b.pose.p)){nearest=gap;selected=b.id;}
+            }
+            if(a.target_id!=selected){
+                a.ai_notice_tick=step.tick;a.ai_threat_tick=0;a.ai_roam_tick=0;
             }
             a.target_id=selected;
         }
@@ -165,21 +185,30 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
             const bool hostile_phase=threat.phase==AbilityPhase::prepare||threat.phase==AbilityPhase::windup||threat.phase==AbilityPhase::active;
             const bool danger=visible&&hostile_phase&&threat_range>0&&gap<=threat_range+tactics.threat_margin_m&&
                 (!threat.target||threat.target==a.id||threat.kind==AbilityKind::melee||threat.kind==AbilityKind::contact_charge);
+            if(!danger)a.ai_threat_tick=0;
+            else if(!a.ai_threat_tick)a.ai_threat_tick=step.tick;
+            const bool ready=elapsed(a.ai_notice_tick,tactics.reaction_s);
+            const bool defending=a.ai_threat_tick&&a.ai_last_defense_tick>=a.ai_threat_tick&&
+                options.execution.kind==AbilityKind::guard;
             const bool exposed=threat.kind==AbilityKind::guard||threat.phase==AbilityPhase::recovery||threat.phase==AbilityPhase::interrupted||enemy.status.staggered();
             if((options.holding||options.awaiting_commit)&&(!visible||gap>options.held_range_m+tactics.threat_margin_m)){
                 action=actor_cancel_ability_command;a.ai_hold_goal_s=0;
-            }else if(danger){
+            }else if(ready&&danger&&elapsed(a.ai_threat_tick,tactics.reaction_s)&&
+                     (defending||elapsed(a.ai_last_defense_tick,tactics.defense_cooldown_s))){
                 // 防御仅在实际威胁、体力足够和公共取消窗口允许时产生意图。
                 const GuardOption* guard=nullptr;
                 if(options.can_cancel_guard)for(const auto& g:options.guards)
                     if(g.gear&&g.admissible&&(!guard||g.stamina_cost<guard->stamina_cost||
                         (g.stamina_cost==guard->stamina_cost&&g.half_angle_deg>guard->half_angle_deg)))guard=&g;
-                if(guard)flags|=guard->flag;
-                else if(options.can_evade&&options.can_cancel_evade&&elapsed(a.ai_last_evade_tick,tactics.evade_cooldown_s)){
-                    action=NAUTILUS_STEP_EVADE;move=scale(face,-1);a.ai_last_evade_tick=step.tick;
+                if(guard){
+                    flags|=guard->flag;
+                    if(!defending)a.ai_last_defense_tick=step.tick;
+                }
+                else if(options.can_evade&&options.can_cancel_evade&&elapsed(a.ai_last_defense_tick,tactics.defense_cooldown_s)){
+                    action=NAUTILUS_STEP_EVADE;move=scale(face,-1);a.ai_last_defense_tick=step.tick;
                 }
             }
-            if(!flags&&!action){
+            if(ready&&!flags&&!action){
                 if(options.holding){
                     // 释放使用原通道和计划的蓄力时长；不根据角色 ID 随机决定轻重击。
                     if(options.held_s+1e-9>=a.ai_hold_goal_s)action=attack_release_command(options.held_channel);
@@ -221,6 +250,10 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         }else{
             a.ai_retreat_since_tick=0;
             if(options.holding||options.awaiting_commit){action=actor_cancel_ability_command;a.ai_hold_goal_s=0;a.ai_goal_valid=false;}
+            else if(!options.busy){
+                const auto goal=roam_goal(step,a);
+                if(step.spatial.distance(a.pose.p,goal)>.6)move=face=toward(a.pose.p,goal);
+            }
         }
         ActorInputController::submit(a,dot(move,move)>.1?1:0,0,flags,action,command_target);
         ActorInputController::set_motion(a,move,face,action);
@@ -268,7 +301,7 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
             if((flags&AI_VISIBLE)&&step.spatial.can_approach(a.pose.p,p))flags|=AI_REACHABLE;
             return flags;
         };
-        auto goal=index<4?step.actors[2].nest.p:a.nest.p; // 新增原住生物在各自出生区活动
+        auto goal=roam_goal(step,a);
         if(a.kind==NAUTILUS_RABBIT){
             // 感知与决策分别错峰；缓存仅引用稳定果丛下标及角色实例 ID。
             const bool invalid_food=a.ai_food&&(*a.ai_food>=step.bushes.size()||step.bushes[*a.ai_food].ready>0);
@@ -303,8 +336,12 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
         const bool night=step.environment.state.day_fraction<.22||step.environment.state.day_fraction>.78||step.environment.animals_hide;
         if(night)goal=a.nest.p;
         if(step.spatial.distance(a.pose.p,goal)>1){
+            // 生态目标隔墙或贴墙不可达时放弃本次移动，避免左右绕障反复翻转朝向。
+            if(!step.spatial.visible(a.pose.p,goal))return;
+            const auto previous=a.pose;
             a.pose.f=toward(a.pose.p,goal);
-            step.movement.execute(a,AIController::move(a.id),idle_dt*value(step.characters.get_snapshot(a.id)).effective_attributes.movement_speed_mps,true);
+            step.movement.execute(a,AIController::move(a.id),std::min(step.spatial.distance(a.pose.p,goal),idle_dt*value(step.characters.get_snapshot(a.id)).effective_attributes.movement_speed_mps),false,false);
+            if(step.spatial.distance(previous.p,a.pose.p)<1e-5)a.pose.f=previous.f;
         }
         return;
     }

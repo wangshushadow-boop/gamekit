@@ -32,7 +32,7 @@ GridPoint grid(Vec3 p) noexcept{
     return {ix,iy,x-ix,y-iy};
 }
 }
-Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,double radius,const std::string& terrain_yaml):style_(style),seed_(seed){
+Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,double radius,const std::string& terrain_yaml):style_(style),seed_(seed),radius_(radius),home_cos_(std::cos(6./radius)),home_sin_(std::sin(6./radius)){
     if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("planet style");
     samples_.resize(W*H);
     const char* names[]={"forest","ocean","desert","snow"};
@@ -54,7 +54,9 @@ Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,do
         }
         const double ridge=std::max(0.,noise-profile_.water_level);
         // 出生点周围按地表米数留出平地，避免半径放大后留下大片空旷平原。
-        const double safe=smooth((theta*radius-11.)/12.);
+        // 覆盖住宅周围的完整插值网格，避免外圈坡度插值到出生点。
+        const double ring=pi*radius/(H-1);
+        const double safe=smooth((theta*radius-std::ceil(11./ring)*ring)/12.);
         // 简化水系：连续的曲折河道带和低地水面，不做真实流域模拟。
         const bool river=std::abs(z+.28*std::sin(5*x+b)+.12*std::sin(9*p.y+c))<profile_.river_width;
         const bool water=noise<profile_.water_level;
@@ -68,6 +70,14 @@ Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,do
     }
 }
 double Planet::height(Vec3 p)const noexcept{
+    // 与两端住宅模型一致：切平面地板高 0.5 米，门前五级台阶。
+    const double up=p.y*home_cos_-p.z*home_sin_;
+    if(up>0){
+        const double x=std::abs(p.x*radius_/up),z=(p.z*home_cos_+p.y*home_sin_)*radius_/up;
+        if(x<=3&&std::abs(z)<=2.5)return (radius_+.5)/up-radius_;
+        if(x<=.84&&z>2.5&&z<4.5)
+            return (radius_+.1*std::ceil((4.5-z)/.4))/up-radius_;
+    }
     const auto g=grid(p);const auto k=g.y*W+g.x;
     const auto a=std::lerp(double(samples_[k].height_m),double(samples_[k+1].height_m),g.u);
     const auto b=std::lerp(double(samples_[k+W].height_m),double(samples_[k+W+1].height_m),g.u);

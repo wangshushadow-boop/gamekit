@@ -70,7 +70,7 @@ AbilityKind AbilityActions::update_sustained(ActorRuntime& a,double dt) {
     }
     const auto item=selected.gear?ctx_.inventory_system_.worn_item_for(a.id,selected.slot):0;
     auto& held=a.combat->sustained;
-    if(!item){stop_sustained(a);return AbilityKind::none;}
+    if(!item&&selected.gear!=unarmed_gear){stop_sustained(a);return AbilityKind::none;}
     if(held.kind!=kind||held.item!=item)held={kind,selected.gear,item,0.,false};
     else held.age_s+=dt;
     return kind;
@@ -111,7 +111,7 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
     const double duration=definition.windup_s+definition.active_s+definition.recovery_s;
     const auto tags=queries_.actor_tags(actor);
     const auto gear=queries_.attack_gear(actor,channel);const auto item=queries_.attack_item(actor,channel);
-    if(!gear||!item||(prepared&&combat.attack_item_!=item)||!queries_.owns_action(gear,definition)||!actor.state.can_start(NAUTILUS_PRIMARY_ACTION,duration,queries_.attack_rule(definition),tags))return false;
+    if(!gear||(!item&&gear!=unarmed_gear)||(prepared&&combat.attack_item_!=item)||!queries_.owns_action(gear,definition)||!actor.state.can_start(NAUTILUS_PRIMARY_ACTION,duration,queries_.attack_rule(definition),tags))return false;
     if(!ctx_.spend_stamina(actor,definition.stamina_cost))return false;
     require(actor.start_action({NAUTILUS_PRIMARY_ACTION,locked_id,{},actor.id},duration,queries_.attack_rule(definition),tags),"start attack timeline");
     if(!prepared){combat.action_direction_={};combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();}
@@ -150,7 +150,7 @@ void AbilityActions::consume_buffered_attack(ActorRuntime& actor) {
     if(next.actor_id!=actor.id)return;
     const auto channel=attack_channel(next.kind);const bool heavy=is_heavy_command(next.kind);
     const auto item=queries_.attack_item(actor,channel);
-    if(!item||item!=next.source_item)return;
+    if((!item&&queries_.attack_gear(actor,channel)!=unarmed_gear)||item!=next.source_item)return;
     // 连段只能继承同一通道、同一装备实例的动作定义。
     const auto* definition=!heavy&&combat.attack_channel_==channel&&combat.attack_item_==item&&combat.attack_definition_&&!combat.attack_definition_->next_action.empty()
         ?queries_.next_attack(*combat.attack_definition_):nullptr;
@@ -167,7 +167,7 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
     auto& combat=*actor.combat;
     const auto channel=combat.attack_input_held_?combat.attack_input_channel_:InputChannel::primary;
     const auto gear=queries_.attack_gear(actor,channel);const auto item=queries_.attack_item(actor,channel);
-    if(!gear||!item||(combat.attack_input_held_&&item!=combat.attack_input_item_))return false;
+    if(!gear||(!item&&gear!=unarmed_gear)||(combat.attack_input_held_&&item!=combat.attack_input_item_))return false;
     const auto* definition=queries_.entry_attack(actor,false,channel);
     uint32_t combo=1;
     if(chain&&combat.attack_channel_==channel&&combat.attack_item_==item&&(*actor.combat).attack_definition_&&queries_.owns_action(gear,*(*actor.combat).attack_definition_)&&!(*actor.combat).attack_definition_->next_action.empty()){
@@ -187,7 +187,7 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
 bool AbilityActions::attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel) {
     if(locked_id&&locked_id!=UINT64_MAX&&!queries_.can_attack(actor.id,locked_id))return false;
     const auto gear=queries_.attack_gear(actor,channel);const auto item=queries_.attack_item(actor,channel);
-    if(!gear||!item||(queries_.has_projectile(gear)&&actor.state.body().timeline.active()))return false;
+    if(!gear||(!item&&gear!=unarmed_gear)||(queries_.has_projectile(gear)&&actor.state.body().timeline.active()))return false;
     if(queries_.preparing_attack(actor)&&actor.combat->attack_channel_!=channel)return false;
     const auto* definition=queries_.entry_attack(actor,false,channel);
     if(queries_.switching(actor)||(*actor.combat).attack_input_held_||queries_.buffered_dodge(actor)||

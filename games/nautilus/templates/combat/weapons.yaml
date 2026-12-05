@@ -4,7 +4,7 @@
 # occupies_off_hand｜主手武器占用副手｜开启后，持有该武器会抑制副手能力和外观，例如持弓时腾出另一只手拉弦。
 # switch_animation｜换装姿势｜选择已导入的角色动画片段，换装时的可见姿势与隐藏挂点采样均使用此名称。
 # moveset｜使用的动作集｜引用 movesets.yaml 中已声明的动作集 ID，用它查找轻击、重击入口和命中方式。
-# socket｜采样挂点｜选择能力使用的骨骼挂点。近战轨迹、格挡盒或箭的发射原点按此挂点的姿态计算。
+# socket｜采样挂点｜weapon、shield 和 projectile 使用实际挂点。格挡可设为 body，按角色脚下原点和面向定位。
 # range_m｜攻击候选距离｜单位米，必须为正。目标在此距离内才进入攻击判定；扫掠武器还要实际接触受击体。
 # approach_distance_m｜自动接敌停步距离｜近战出手前期望的双方中心间距，单位米，须为正数。调小会再走近一些，实际取值最多为本武器的 range_m；省略时按射程停步。
 # ability｜输入通道触发的能力｜指定按下该通道时请求哪种已声明的能力，none 代表不绑定动作。
@@ -62,7 +62,7 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
         projectile: null # 非投射攻击没有投射参数
       guard: # 独立防御能力
         geometry: sword # 格挡盒 ID
-        socket: weapon # 实际格挡挂点
+        socket: body # 胸前格挡区，按角色朝向定位
         animation: sword_block # 可见格挡与隐藏碰撞采样共用动画 ID
         half_angle_deg: 65 # 防御扇形半角，度，0 到 180（不含 0）
         damage_factor: 0.25 # 普通格挡剩余伤害倍率，0 到 1
@@ -80,9 +80,17 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
         socket: weapon # 实际碰撞/发射挂点
         range_m: 1.8 # 独立射程，米；必须为正数，不使用类别默认值
         projectile: null # 非投射攻击没有投射参数
+      guard: # 独立防御能力
+        geometry: sword # 格挡盒 ID
+        socket: body # 胸前格挡区，按角色朝向定位
+        animation: sword_block # 可见格挡与隐藏碰撞采样共用动画 ID
+        half_angle_deg: 65 # 防御扇形半角，度，0 到 180（不含 0）
+        damage_factor: 0.25 # 普通格挡剩余伤害倍率，0 到 1
+        stamina: 12 # 普通格挡消耗体力点
+        perfect_stamina: 4 # 完美格挡消耗体力点，不大于普通消耗
     bindings: # 主/次输入通道；优先级较高者获胜
       primary: {ability: attack, priority: 10} # 主动作
-      secondary: {ability: none, priority: 0} # 次动作
+      secondary: {ability: guard, priority: 10} # 次动作
   - item_id: nautilus_bow # 装备目录中的定义 ID
     occupies_off_hand: true # 占用副手时暂停副手能力和表现
     switch_animation: sword_idle # 换装动画 ID；使用已导入的持剑待机片段过渡，可按装备指定其他片段
@@ -127,3 +135,26 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
     bindings: # 两个输入通道均不绑定战斗能力
       primary: {ability: none, priority: 0} # 主手使用由家园建造入口处理
       secondary: {ability: none, priority: 0} # 不影响盾牌等副手装备
+
+  - item_id: unarmed # 徒手能力，主手空闲且对应输入未被副手占用时可用
+    occupies_off_hand: false
+    switch_animation: idle_loop
+    capabilities:
+      attack:
+        base_attack: 4 # 徒手基础攻击点数，0 至 10000，与角色及饰品的攻击力相加
+        moveset: unarmed
+        socket: weapon
+        range_m: 1.25
+        approach_distance_m: 0.85
+        projectile: null
+      guard:
+        geometry: forearms
+        socket: shield
+        animation: punch_cross
+        half_angle_deg: 65
+        damage_factor: 0.6 # 拳臂挡住时承受原伤害的比例，0 到 1
+        stamina: 5
+        perfect_stamina: 4
+    bindings:
+      primary: {ability: attack, priority: 10}
+      secondary: {ability: guard, priority: 10}

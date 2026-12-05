@@ -104,7 +104,7 @@ SpatialSystem 独立拥有索引、几何提供者和障碍缓存；MovementSyst
 
 ## R2 角色级战斗
 
-玩家和武装 NPC 共用武器定义、动作启动、体力/连击及 CombatExecutor。野兽通过相同命令入口解析自身能力。阵营依据角色模板的 faction，投射物记录发射者实例。新增 `nautilus.shared_combat` 验证 NPC 对 NPC 战斗；默认星球不增加人形敌人，完整 NPC 装备 UI、动画和引擎几何仍待接入。
+玩家和武装 NPC 共用武器定义、动作启动、体力/连击及 CombatExecutor。野兽通过相同命令入口解析自身能力。阵营依据角色模板的 faction，投射物记录发射者实例。新增 `nautilus.shared_combat` 验证 NPC 对 NPC 战斗；默认星球随机生成 30 名掠夺者，野生动物中立。新角色在院门口空装出生，初始装备从背包自行穿戴。
 
 ## R3 数据驱动装备
 
@@ -114,7 +114,7 @@ SpatialSystem 独立拥有索引、几何提供者和障碍缓存；MovementSyst
 
 `ActorInputState` 和 `AbilityRuntime` 属于所有武器角色；玩家/AI 只生成统一命令。固定步对全部角色按同样的状态、动作、换装、运动、命中、收尾阶段执行。角色级几何请求带 actor ID、身体种类、候选高度及实际防御者装备；两端使用角色战斗帧驱动表现，Godot 同型人形共用同步隐藏采样骨架。普通人形韧性由 `human_poise` 配置。
 
-`templates/combat/actors.yaml` 默认空列表，替换为文件内示例可在星球中生成可战斗人形角色（含备用武器）。NPC 独立库存、同实例换装，重生保留实例；自动追击、蓄力、格挡、闪避及择械仍是 AI 策略。玩家有本地 UI 与即时重生规则，不影响伤害和动作执行。Three.js 共用原生数值几何路径，Godot 使用真实采样；不保证两引擎几何完全相同。
+`templates/combat/actors.yaml` 默认生成剑士、斧手和弓手，可调整出生点、阵营、穿戴和备用武器。NPC 独立库存、同实例换装，重生保留实例；自动追击、蓄力、格挡、闪避及择械仍是 AI 策略。玩家有本地 UI 与即时重生规则，不影响伤害和动作执行。Three.js 共用原生数值几何路径，Godot 使用真实采样；不保证两引擎几何完全相同。
 
 新增 `nautilus.combatants` 与扩展 `nautilus.shared_combat` 验证角色身份无关的蓄力、体力、闪避、跳跃、换装和扫掠提供者。几何回调 ABI 改动需重编客户端；未改变存档 v4 结构，配置出生 NPC 不持久化战斗进度。
 

@@ -7,10 +7,10 @@
 # icon｜图标标识｜选择物品栏和装备栏使用的图标资源。
 # blade｜刀刃几何标识｜引用战斗几何中 blades 下的条目，用于近战扫掠；无刀刃的装备可填空字符串。
 # starter｜初始发放｜true 时按世界配置的 starter_gear 数量向新玩家发放此装备。
-# starter_equip｜初始穿戴｜true 时为新建角色穿戴该装备；主手由世界配置的 starter_main_hand 指定。
+# starter_equip｜初始穿戴｜默认 false，发放后留在背包。仅非主手的初始装备可设为 true，每个槽位最多一件。
 # definition_id 是持久化语义；item_file/equipment_file 相对于 templates/inventory 与 templates/equipment。
 # visual 对应 gear_visual.yaml 的表现配置 ID；icon 对应图标资源；blade 对应武器扫掠配置中的几何模板。
-# starter 随 starter_gear 发放，starter_equip 表示初始自动穿戴；主手仍由 world.yaml 的 starter_main_hand 决定。
+# starter 随 starter_gear 发放，starter_equip 表示初始自动穿戴；starter_main_hand 指定背包中至少发放一件的主手物品。
 # 顺序仅影响运行时紧凑索引；现有参考测试保留前十二项原顺序。
 schema_version: 1
 gear:
@@ -19,11 +19,11 @@ gear:
   - {definition_id: nautilus_sword, item_file: sword.yaml, equipment_file: sword.yaml, visual: sword, icon: gear_sword, blade: sword_blade, starter: true, starter_equip: false}
   - {definition_id: nautilus_axe, item_file: axe.yaml, equipment_file: axe.yaml, visual: axe, icon: gear_axe, blade: axe_blade, starter: true, starter_equip: false}
   - {definition_id: nautilus_bow, item_file: bow.yaml, equipment_file: bow.yaml, visual: bow, icon: gear_bow, blade: "", starter: true, starter_equip: false}
-  - {definition_id: nautilus_shield, item_file: shield.yaml, equipment_file: shield.yaml, visual: shield, icon: gear_shield, blade: shield_blade, starter: true, starter_equip: true}
-  - {definition_id: nautilus_helmet, item_file: helmet.yaml, equipment_file: helmet.yaml, visual: helmet, icon: gear_helmet, blade: "", starter: true, starter_equip: true}
-  - {definition_id: nautilus_chest, item_file: chest.yaml, equipment_file: chest.yaml, visual: chest, icon: gear_chest, blade: "", starter: true, starter_equip: true}
-  - {definition_id: nautilus_leggings, item_file: leggings.yaml, equipment_file: leggings.yaml, visual: leggings, icon: gear_leggings, blade: "", starter: true, starter_equip: true}
-  - {definition_id: nautilus_boots, item_file: boots.yaml, equipment_file: boots.yaml, visual: boots, icon: gear_boots, blade: "", starter: true, starter_equip: true}
-  - {definition_id: nautilus_ring, item_file: ring.yaml, equipment_file: ring.yaml, visual: ring, icon: gear_ring, blade: "", starter: true, starter_equip: true}
+  - {definition_id: nautilus_shield, item_file: shield.yaml, equipment_file: shield.yaml, visual: shield, icon: gear_shield, blade: shield_blade, starter: true, starter_equip: false}
+  - {definition_id: nautilus_helmet, item_file: helmet.yaml, equipment_file: helmet.yaml, visual: helmet, icon: gear_helmet, blade: "", starter: true, starter_equip: false}
+  - {definition_id: nautilus_chest, item_file: chest.yaml, equipment_file: chest.yaml, visual: chest, icon: gear_chest, blade: "", starter: true, starter_equip: false}
+  - {definition_id: nautilus_leggings, item_file: leggings.yaml, equipment_file: leggings.yaml, visual: leggings, icon: gear_leggings, blade: "", starter: true, starter_equip: false}
+  - {definition_id: nautilus_boots, item_file: boots.yaml, equipment_file: boots.yaml, visual: boots, icon: gear_boots, blade: "", starter: true, starter_equip: false}
+  - {definition_id: nautilus_ring, item_file: ring.yaml, equipment_file: ring.yaml, visual: ring, icon: gear_ring, blade: "", starter: true, starter_equip: false}
   - {definition_id: nautilus_leather_vest, item_file: leather_vest.yaml, equipment_file: leather_vest.yaml, visual: leather_vest, icon: gear_vest, blade: "", starter: true, starter_equip: false}
   - {definition_id: nautilus_construction_hammer, item_file: construction_hammer.yaml, equipment_file: construction_hammer.yaml, visual: construction_hammer, icon: construction_hammer, blade: "", starter: true, starter_equip: false}

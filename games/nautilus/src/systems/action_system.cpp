@@ -40,7 +40,7 @@ bool ActionSystem::request_ability(const AbilityRequest& request) {
     if(request.intent==AbilityIntent::release)return actor.combat&&abilities_.attack_release(actor,request.channel);
     if(request.intent==AbilityIntent::cancel_prepare){
         if(!actor.combat)return false;
-        if(queries_.preparing_attack(actor)){abilities_.cancel_attack(actor);return true;}
+        if(queries_.preparing_attack(actor)||actor.combat->melee_step_m_>0){abilities_.cancel_attack(actor);return true;}
         if(actor.combat->attack_input_held_){abilities_.clear_attack_input(actor);return true;}
         return false; // 已提交的正式攻击只能走原有取消窗口
     }
@@ -87,7 +87,7 @@ void ActionSystem::pause(ActorRuntime& actor) {
     actor.pending_item=0;if(queries_.switching(actor))actor.state.equipment().timeline.cancel();
     combat.aim_ray_.reset();input.actions_.clear();actor.state.body().buffer.clear();input.walk_=input.steer_=0;input.walk_forward_.reset();input.movement_.reset();
     if(queries_.dodge_elapsed(actor)>=0)actor.state.body().timeline.cancel();
-    if(queries_.preparing_attack(actor))abilities_.cancel_attack(actor);else abilities_.clear_attack_input(actor);
+    if(queries_.preparing_attack(actor)||combat.melee_step_m_>0)abilities_.cancel_attack(actor);else abilities_.clear_attack_input(actor);
     input.flags_=0;abilities_.stop_sustained(actor);input.jump_charge_s_=0;
     input.air_jump_press_=false;
     if(actor.stance_==NAUTILUS_DODGE||actor.stance_==NAUTILUS_STEP_DODGE||actor.stance_==NAUTILUS_GUARD)actor.stance_=NAUTILUS_WALK;
@@ -136,7 +136,9 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
     }
     abilities_.tick_attack_hold(actor,dt);
     locomotion_.tick_jump_charge(actor,dt);
-    // 有缓冲的连击优先于普通移动取消，避免按方向键时丢掉下一段。
-    if((*actor.control).walk_&&queries_.attack_remaining(actor)>0&&!queries_.buffered_attack(actor)&&!queries_.buffered_dodge(actor)&&queries_.can_cancel_attack(actor,NAUTILUS_CANCEL_MOVE))abilities_.cancel_attack(actor);
+    // 接敌途中手动移动会撤销整次攻击，包括已缓冲的连击。
+    if(actor.control->walk_&&queries_.attack_remaining(actor)>0&&queries_.can_cancel_attack(actor,NAUTILUS_CANCEL_MOVE)){
+        if(actor.combat->melee_step_m_>0||(!queries_.buffered_attack(actor)&&!queries_.buffered_dodge(actor)))abilities_.cancel_attack(actor);
+    }
 }
 }

@@ -35,7 +35,7 @@ public:
     uint32_t worn(const ActorRuntime& actor,uint32_t slot)const noexcept{return ctx_.inventory_system_.worn_for(actor.id,slot);}
     const AttackDefinition* entry_attack(const ActorRuntime& actor,bool heavy,InputChannel channel=InputChannel::primary)const noexcept;
     const AttackDefinition* entry_attack(const ActorRuntime& actor,uint32_t gear,bool heavy) const noexcept;
-    ResolvedBinding binding(const ActorRuntime& actor,InputChannel channel)const noexcept{return ctx_.weapon_system_.binding(worn(actor,0),worn(actor,1),channel);}
+    ResolvedBinding binding(const ActorRuntime& actor,InputChannel channel)const noexcept{if(actor.kind!=NAUTILUS_PLAYER)return {};return ctx_.weapon_system_.binding(worn(actor,0),worn(actor,1),channel);}
     uint32_t attack_gear(const ActorRuntime& actor,InputChannel channel=InputChannel::primary)const noexcept{
         const auto b=binding(actor,channel);return b.kind==BindingKind::attack?b.gear:0;
     }

@@ -36,6 +36,7 @@ var ghost_kind:=-1
 var ghost_allowed:=false
 var next_facility_refresh:=0
 var scenery_nodes: Array[Node3D] = []
+var residence: Node3D
 var scenery_scale := 1.0
 var static_batch=preload("res://batch_renderer.gd").new()
 var arrow_pool=preload("res://object_pool.gd").new()
@@ -109,6 +110,18 @@ func spawn(role: String,p: Vector3) -> Node3D:
 	var node: Node3D=art.instantiate(role)
 	surface.add_child(node)
 	pose(node,p)
+	if role=="rabbit":
+		# 胡萝卜也在模型包围盒内。用待机脚骨定位脚底，保留走动画自身的起伏。
+		art.animate(node,["idle"],false,0.0)
+		for skeleton:Skeleton3D in node.find_children("*","Skeleton3D",true,false):
+			var left:int=art.find_bone(skeleton,["footl"])
+			var right:int=art.find_bone(skeleton,["footr"])
+			if left<0 or right<0:continue
+			var mid:=skeleton.get_bone_global_pose(left).origin.lerp(skeleton.get_bone_global_pose(right).origin,0.5)
+			var feet:=node.to_local(skeleton.to_global(mid))
+			var model:Node3D=node.get_child(0)
+			model.position+=Vector3.UP*float(art.entries[role].height)*0.02-feet
+			break
 	return node
 
 func building_model(kind:int,style:int)->Node3D:
@@ -245,6 +258,11 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,ke
 	terrain.rebuild(data,state.radius,state.style,tree_sites)
 	if state.style == 1:
 		terrain.plant_ferns(surface,tree_sites,data,state.seed)
+	residence=preload("res://residence.gd").new()
+	var home_angle:=6.0/float(state.radius)
+	var home_up:=Vector3(0,cos(home_angle),-sin(home_angle))
+	residence.transform=Transform3D(Basis(Vector3.RIGHT,-home_angle),home_up*float(state.radius))
+	surface.add_child(residence)
 	const roles=["","house","rock","tree","tree_alt","pine","dry_tree","table","chair","ship"]
 	var palm_source: Node3D
 	var palms: Array[Node] = []
@@ -271,6 +289,7 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,ke
 		plant_oasis_palms(palms,data,state.radius)
 		plant_desert_cacti(cacti,data,state)
 	for row in scenery:
+		if row.kind in [10,11]:continue # 墙和围栏由住宅统一绘制
 		var role: String = roles[row.kind]
 		var prop: Node3D
 		if state.style == 2 and row.kind in [3,4,5,6]:
@@ -443,7 +462,7 @@ func lock_facing() -> Vector3:
 	return p.slide(up_before).normalized()
 
 func can_lock(i:int) -> bool:
-	return i>0 and target_rows.kind_at(i) in [0,2] and target_rows.hp_at(i)>0 and target_rows.mode_at(i)!=6 and actors[0].position.distance_to(actors[i].position)<=lock_range_m
+	return i>0 and target_rows.kind_at(i)==0 and target_rows.hp_at(i)>0 and target_rows.mode_at(i)!=6 and actors[0].position.distance_to(actors[i].position)<=lock_range_m
 
 func toggle_lock() -> void:
 	if lock_target>=0:
@@ -513,6 +532,18 @@ func sample_combat_pose(q:Dictionary)->PackedVector3Array:
 	var front:Vector3=Vector3(q.forward).slide(up).normalized()
 	if front.length_squared()<.5:return PackedVector3Array()
 	sweep_actor.global_transform=Transform3D(Basis(front.cross(up).normalized(),up,-front),origin)
+	if int(q.gear)==0xffffffff:
+		art.set_equipment(sweep_actor,[])
+		if not art.animate(sweep_actor,[str(q.animation)],false,float(q.phase)):return PackedVector3Array()
+		ActionPose.apply_offset(sweep_actor,q.action_direction,int(q.socket))
+		var skeleton:Skeleton3D=sweep_actor.get_meta("weapon_skeleton")
+		var hands:Array=sweep_actor.get_meta("attack_hands")
+		if hands[0]<0 or hands[1]<0:return PackedVector3Array()
+		var wrist:=skeleton.to_global(skeleton.get_bone_global_pose(hands[0]).origin)
+		if int(q.socket)==1:
+			wrist=wrist.lerp(skeleton.to_global(skeleton.get_bone_global_pose(hands[1]).origin),0.5)
+		var basis:=sweep_actor.global_basis
+		return PackedVector3Array([wrist,basis.x,basis.y,basis.z])
 	art.set_equipment(sweep_actor,[str(q.visual)])
 	var found:bool=false
 	for part in sweep_actor.get_meta("gear_parts",[]):
@@ -694,9 +725,12 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 			# 仅平静且未变换的 NPC 可跳过根节点写入；受击/死亡必须恢复原始姿态。
 			if not bool(render_config.get("incremental_pose",true)) or important or bool(old.get("important",true)) or old.get("id",0)!=actor_id or old.get("p",Vector3.ZERO)!=p or old.get("f",Vector3.ZERO)!=f or old.get("scale",Vector3.ZERO)!=desired_scale:
 				pose(actor,p,f)
+				if target_rows.kind_at(i)!=0:actor.position=terrain.wildlife_foot(p.normalized())
 				actor.scale=desired_scale
 				pose_cache[i]={"id":actor_id,"p":p,"f":f,"scale":desired_scale,"important":important}
-			animation_budget.update(actor,actor_id,mode,camera,art,dt,important,frozen)
+			var walk_left:float=0.18 if old.get("p",p)!=p else maxf(0.0,float(old.get("walk_left",0.0))-dt)
+			pose_cache[i]["walk_left"]=walk_left
+			animation_budget.update(actor,actor_id,-1 if mode==0 and walk_left>0 else mode,camera,art,dt,important,frozen)
 			if dead:
 				var fall:float=feedback.death_progress(actor_id)
 				actor.rotate_object_local(Vector3.FORWARD,PI*.5*fall)
@@ -759,6 +793,7 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 		camera.look_at(camera.position+sight,up)
 	else:
 		camera.look_at(target.lerp(lock_marker.position,0.4) if lock_target>=0 else target,up)
+	residence.cutaway(actors[0].global_position,camera.global_position)
 	draw_arrows(state.arrows)
 	# 震动只修改相机显示偏移，不写回瞄准方向、角色位置或世界时间。
 	var shake:Vector2=feedback.camera_offset() if distance<60 else Vector2.ZERO

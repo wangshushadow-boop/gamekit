@@ -1,6 +1,7 @@
 extends MeshInstance3D
 # 使用核心提供的经纬网格，仅生成渲染网格和地表贴合高度。
 var radius: float
+var home_basis: Basis
 var width: int
 var rows: int
 var heights: PackedFloat32Array
@@ -8,6 +9,7 @@ var shore_vertices := PackedVector3Array()
 
 func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Array) -> void:
 	radius = r
+	home_basis = Basis(Vector3.RIGHT,6.0/r)
 	width = data.width
 	rows = data.height
 	heights = data.heights
@@ -63,7 +65,7 @@ func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Ar
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh = result
-	shore_vertices = vertices if style in [2,3,4] else PackedVector3Array()
+	shore_vertices = vertices
 	if style == 4:
 		var winter := ShaderMaterial.new()
 		winter.shader = preload("res://snow_ground.gdshader")
@@ -155,6 +157,13 @@ func ground_contact(vertices: PackedVector3Array, up: Vector3, x: int, y: int) -
 	return null
 
 func surface_position(p: Vector3, offset: float = 0.0) -> Vector3:
+	var local:=home_basis*p
+	if local.y>0:
+		var foot:=local*(radius/local.y)
+		if absf(foot.x)<=3 and absf(foot.z)<=2.5:
+			return p*((radius+0.5)/local.y+offset)
+		if absf(foot.x)<=0.84 and foot.z>2.5 and foot.z<4.5:
+			return p*((radius+0.1*ceilf((4.5-foot.z)/0.4))/local.y+offset)
 	var x := fposmod(atan2(p.z,p.x),TAU) / TAU * (width-1)
 	var y := acos(clampf(p.y,-1.0,1.0)) / PI * (rows-1)
 	var ix := mini(width-2, floori(x))
@@ -162,6 +171,14 @@ func surface_position(p: Vector3, offset: float = 0.0) -> Vector3:
 	var k := iy*width+ix
 	var h := lerpf(lerpf(heights[k],heights[k+1],x-ix),lerpf(heights[k+width],heights[k+width+1],x-ix),y-iy)
 	return p * (radius+h+offset)
+
+func wildlife_foot(p:Vector3)->Vector3:
+	var local:=home_basis*p
+	if local.y>0:
+		var foot:=local*(radius/local.y)
+		if (absf(foot.x)<=3 and absf(foot.z)<=2.5) or (absf(foot.x)<=0.84 and foot.z>2.5 and foot.z<4.5):
+			return surface_position(p)
+	return prop_foot(p)+p*0.06
 
 func prop_foot(p: Vector3) -> Vector3:
 	var x := floori(fposmod(atan2(p.z,p.x),TAU) / TAU * (width-1))

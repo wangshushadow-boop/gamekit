@@ -24,6 +24,13 @@ void CombatExecutor::validate_pose_sampler(const AbilitySystem& abilities)const{
 }
 void CombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const AbilitySystem& abilities,const CombatGeometry& geometry)const{
     const auto& actor=actors_.player();
+    const auto& fists=weapons.profile(unarmed_gear);
+    if(!geometry.blade("fist")||!fists.guard||!geometry.shield(fists.guard->geometry))throw std::runtime_error("缺少徒手攻防几何");
+    if(pose_sampler_){
+        sample_socket(actor,unarmed_gear,1,fists.guard->animation,geometry.shield(fists.guard->geometry)->phase,0);
+        for(const auto& action:abilities.definitions())if(action.moveset_index==fists.attack->moveset_index)
+            sample_socket(actor,unarmed_gear,0,action.animation,geometry.contact_phase(action.animation),0);
+    }
     for(uint32_t gear=1;gear<=inventory_system_.gear_count();++gear){
         const auto& row=inventory_system_.catalog().at(gear-1);
         const auto& profile=weapons.profile(gear);
@@ -35,7 +42,7 @@ void CombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const 
         if(profile.guard){
             const auto* shape=geometry.shield(profile.guard->geometry);
             if(!shape)throw std::runtime_error("缺少格挡几何："+row.definition_id);
-            if(pose_sampler_)sample_socket(actor,gear,static_cast<uint32_t>(profile.guard->socket),profile.guard->animation,shape->phase,0);
+            if(pose_sampler_)sample_socket(actor,gear,static_cast<uint32_t>(profile.guard->socket==CombatSocket::body?CombatSocket::weapon:profile.guard->socket),profile.guard->animation,shape->phase,0);
         }
         if(!profile.attack)continue;
         const auto& attack=*profile.attack;
@@ -80,11 +87,23 @@ bool CombatExecutor::guard_available(const ActorRuntime& a,Vec3 incoming)const{
     return dot(tangent,tangent)<1e-12||angular(a.pose.f,unit(tangent))*180/std::numbers::pi<=ability.half_angle_deg;
 }
 std::optional<std::pair<SocketFrame,ShieldProfile>> CombatExecutor::guard_shape(const ActorRuntime& a,Vec3 incoming)const{
-    if(!pose_sampler_||!guard_available(a,incoming))return {};
+    if(!guard_available(a,incoming))return {};
     const auto gear=action_system_.guard_gear(a);
     const auto& ability=*weapon_system_.profile(gear).guard;
     const auto* profile=geometry_.shield(ability.geometry);
     if(!profile)throw std::runtime_error("缺少格挡几何");
+    if(ability.socket==CombatSocket::body){
+        // 横架武器的防区固定在胸前，握点调整不会把防区旋到背后。
+        Pose right=a.pose;turn(right,std::numbers::pi/2);
+        return std::pair{SocketFrame{add(ground(a),scale(a.pose.p,a.height_)),right.f,a.pose.p,scale(a.pose.f,-1)},*profile};
+    }
+    if(!pose_sampler_){
+        if(gear!=unarmed_gear)return {};
+        // 无骨架运行端使用双腕中点的参考位置，仍按局部盒判定。
+        Pose right=a.pose;turn(right,std::numbers::pi/2);
+        const auto wrist=add(add(ground(a),scale(a.pose.p,a.height_+1.23)),scale(a.pose.f,.28));
+        return std::pair{SocketFrame{wrist,right.f,a.pose.p,scale(a.pose.f,-1)},*profile};
+    }
     // 使用真正提供格挡能力的装备及挂点；防御不写入攻击拖尾序号。
     return std::pair{sample_socket(a,gear,static_cast<uint32_t>(ability.socket),ability.animation,profile->phase,0),*profile};
 }
@@ -93,7 +112,7 @@ void CombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double 
     const auto* definition=combat.attack_definition_;if(!definition)return;
     const auto source=actors_.index_of(owner.id);if(!source)return;
     const auto source_id=owner.id,serial=owner.state.body().timeline.serial();
-    const auto* blade=geometry_.blade(inventory_system_.catalog().at(combat.attack_gear_-1).blade);
+    const auto* blade=geometry_.blade(combat.attack_gear_==unarmed_gear?"fist":inventory_system_.catalog().at(combat.attack_gear_-1).blade);
     if(!blade)throw std::runtime_error("missing blade geometry");
     struct Target{size_t index;ActorId id;Capsule body;std::optional<std::pair<SocketFrame,ShieldProfile>> shield;};
     std::vector<Target> targets;

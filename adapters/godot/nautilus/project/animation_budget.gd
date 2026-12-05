@@ -60,7 +60,7 @@ func update(actor:Node3D,id:int,mode:int,camera:Camera3D,art,dt:float,important:
 		animator.pause()
 		state.pending=0.0
 		return
-	var names:Array=["run","walk"] if mode in [2,5,7,8] else ["idle","stand"]
+	var names:Array=["walk","run"] if mode==-1 else ["run","walk"] if mode in [2,5,7,8] else ["idle","stand"]
 	if lod==3:
 		state.pending=0.0
 		return

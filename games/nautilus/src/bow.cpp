@@ -45,7 +45,8 @@ CombatExecutor::ArrowContact CombatExecutor::trace_arrow(ActorId source,Vec3 ori
     }
     for(const auto& s:scenery_){
         const bool tree=s.kind>=NAUTILUS_SCENERY_TREE&&s.kind<=NAUTILUS_SCENERY_DRY_TREE;
-        cylinder(s.p,s.radius_m,tree?3.:2*s.radius_m,0);
+        const double height=s.kind==NAUTILUS_SCENERY_HOME_WALL?3.2:s.kind==NAUTILUS_SCENERY_YARD_FENCE?.95:tree?3.:2*s.radius_m;
+        cylinder(s.p,s.radius_m,height,0);
     }
     for(const auto& r:resources_){
         const double radius=spatial_system_.resource_radius(r.kind);
@@ -121,7 +122,7 @@ void CombatExecutor::advance_arrows(double dt){
         arrow.remaining-=step;
         if(contact.hit)arrow.remaining=0;
         if(contact.actor){
-            const bool landed=resolve_hit(*source,contact.actor-1,&flight.p,&arrow,contact.shield?&flight.p:nullptr,pose_sampler_!=nullptr);
+            const bool landed=resolve_hit(*source,contact.actor-1,&flight.p,&arrow,contact.shield?&flight.p:nullptr,pose_sampler_||guard_shape(actors_[contact.actor-1],scale(flight.direction,-1)).has_value());
             auto* state=actors_[*source].combat.get();if(!state)continue;
             for(auto* info:{&state->attack_debug_,&state->last_attack_debug_}){
                 if(info->serial!=arrow.attack_serial)continue;

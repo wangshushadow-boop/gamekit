@@ -31,8 +31,18 @@ std::vector<size_t> SpatialSystem::nearby(const SpatialHash& index,Vec3 p,double
     profiler_.query(result.size(),count);
     return result;
 }
-std::span<const double> SpatialSystem::local_obstacles(Vec3 from,Vec3 to,double padding,std::vector<double>& scratch) const noexcept{
+std::span<const double> SpatialSystem::local_obstacles(Vec3 from,Vec3 to,double padding,std::vector<double>& scratch,double height) const noexcept{
+    // 只在脚底越过院栏最高的柱帽时放行，墙体和其他障碍仍保留。
+    const auto append=[&](size_t id){
+        if(height>=1.0&&id<yard_fences_.size()&&yard_fences_[id])return;
+        scratch.insert(scratch.end(),obstacles_.begin()+id*4,obstacles_.begin()+id*4+4);
+    };
     if(!scheduler_.config().spatial_index||obstacle_index_.size()!=obstacles_.size()/4){
+        if(height>=1.0){
+            scratch.clear();
+            for(size_t i=0;i<obstacles_.size()/4;++i)append(i);
+            return scratch;
+        }
         profiler_.query(obstacles_.size()/4,obstacles_.size()/4);return obstacles_;
     }
     try{
@@ -42,7 +52,7 @@ std::span<const double> SpatialSystem::local_obstacles(Vec3 from,Vec3 to,double 
         obstacle_index_.query({std::min(from.x,to.x)-pad,std::min(from.y,to.y)-pad,std::min(from.z,to.z)-pad},
             {std::max(from.x,to.x)+pad,std::max(from.y,to.y)+pad,std::max(from.z,to.z)+pad},ids);
         scratch.clear();scratch.reserve(ids.size()*4);
-        for(auto id:ids)scratch.insert(scratch.end(),obstacles_.begin()+id*4,obstacles_.begin()+id*4+4);
+        for(auto id:ids)append(id);
         profiler_.query(ids.size(),obstacles_.size()/4);
         return scratch;
     }catch(...){profiler_.query(obstacles_.size()/4,obstacles_.size()/4);return obstacles_;}

@@ -34,13 +34,13 @@ void WeaponSystem::load_yaml(std::string_view yaml,const AbilitySystem& abilitie
         if(name.empty()||name.size()>=48)throw std::runtime_error("武器动画名称非法："+name);
         return name;
     };
-    std::vector<WeaponProfile> candidate(catalog.size()+1);
-    std::vector<bool> seen(catalog.size()+1);
+    std::vector<WeaponProfile> candidate(catalog.size()+2);
+    std::vector<bool> seen(catalog.size()+2);
     for(const auto& row:docs[0]["weapons"]){
         if(!row.IsMap()||row.size()!=5||!row["switch_animation"]||!row["item_id"]||!row["capabilities"]||!row["capabilities"].IsMap()||!row["bindings"]||!row["occupies_off_hand"])
             throw std::runtime_error("武器能力字段非法");
         const auto item=row["item_id"].as<std::string>();
-        const auto gear=catalog.index(item);
+        const auto gear=item=="unarmed"?static_cast<int>(catalog.size()):catalog.index(item);
         if(gear<0||seen[gear+1])throw std::runtime_error("武器物品定义未知或重复："+item);
         seen[gear+1]=true;
         auto& p=candidate[gear+1];p.switch_animation=clip(row["switch_animation"]);
@@ -59,7 +59,9 @@ void WeaponSystem::load_yaml(std::string_view yaml,const AbilitySystem& abilitie
                 const auto* moveset=abilities.moveset(a.moveset_index);
                 const bool projectile=moveset->hit_type==HitType::projectile;
                 const bool has_approach=data["approach_distance_m"].IsDefined();
-                if(data.size()!=(has_approach?5u:4u)||(projectile&&has_approach))
+                const bool fists=item=="unarmed";
+                if(fists)a.base_attack=static_cast<float>(number(data,"base_attack",0,10000));
+                if(data.size()!=4u+has_approach+fists||(projectile&&has_approach))
                     throw std::runtime_error("攻击能力字段非法："+item);
                 a.approach_distance_m=has_approach?std::min(a.range_m,number(data,"approach_distance_m",.001,1000)):a.range_m;
                 if(projectile!=(a.socket==CombatSocket::projectile)||projectile!=data["projectile"].IsMap())
@@ -84,7 +86,7 @@ void WeaponSystem::load_yaml(std::string_view yaml,const AbilitySystem& abilitie
                     throw std::runtime_error("格挡能力字段非法："+item);
                 GuardCapability g;
                 g.geometry=data["geometry"].as<std::string>();
-                g.socket=parse_socket(data["socket"]);g.animation=clip(data["animation"]);
+                g.socket=data["socket"].as<std::string>()=="body"?CombatSocket::body:parse_socket(data["socket"]);g.animation=clip(data["animation"]);
                 g.half_angle_deg=number(data,"half_angle_deg",.001,180);
                 g.damage_factor=number(data,"damage_factor",0,1);
                 g.stamina=number(data,"stamina",0,10000);g.perfect_stamina=number(data,"perfect_stamina",0,g.stamina);
@@ -112,10 +114,14 @@ void WeaponSystem::load_yaml(std::string_view yaml,const AbilitySystem& abilitie
         }
         if(bool(p.attack)!=attack_bound||bool(p.guard)!=guard_bound)throw std::runtime_error("存在未绑定的武器能力："+item);
     }
+    const auto& fists=candidate.back();
+    if(!fists.attack||fists.attack->projectile||!fists.guard||fists.attack->socket!=CombatSocket::weapon||
+       fists.guard->socket!=CombatSocket::shield||fists.bindings[0].kind!=BindingKind::attack||
+       fists.bindings[1].kind!=BindingKind::guard||fists.occupies_off_hand)throw std::runtime_error("徒手能力配置非法");
     double maximum=0;for(const auto& row:candidate)if(row.attack)maximum=std::max(maximum,row.attack->range_m);
     profiles_=std::move(candidate);max_range_=maximum;
 }
-const WeaponProfile& WeaponSystem::profile(uint32_t gear) const noexcept{return profiles_[gear<profiles_.size()?gear:0];}
+const WeaponProfile& WeaponSystem::profile(uint32_t gear) const noexcept{return gear==unarmed_gear?profiles_.back():profiles_[gear<profiles_.size()-1?gear:0];}
 double WeaponSystem::range(uint32_t gear)const noexcept{
     const auto& a=profile(gear).attack;return a?a->range_m:0.;
 }
@@ -141,6 +147,10 @@ ResolvedBinding WeaponSystem::binding(uint32_t main,uint32_t off,InputChannel ch
     for(uint32_t slot=0;slot<gears.size();++slot){
         const auto& b=profile(gears[slot]).bindings[static_cast<size_t>(channel)];
         if(b.kind!=BindingKind::none&&b.priority>priority){selected={gears[slot],slot,b.kind};priority=b.priority;}
+    }
+    if(!main&&!selected.gear){
+        const auto& b=profile(unarmed_gear).bindings[static_cast<size_t>(channel)];
+        return {unarmed_gear,0,b.kind};
     }
     return selected;
 }

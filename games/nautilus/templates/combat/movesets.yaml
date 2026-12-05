@@ -31,3 +31,9 @@ movesets: # 可由多个装备定义复用的动作集
     heavy: "" # 重击入口 ID，空字符串表示不支持
     hit_type: projectile # sweep 武器扫掠；projectile 投射物
     gather: false # 无锁定目标时是否优先尝试采集
+
+  - id: unarmed # 空手直拳动作集
+    primary: punch # 轻击入口
+    heavy: "" # 长按松开仍出直拳
+    hit_type: sweep # 扫掠拳头胶囊
+    gather: false # 拳头仅用于战斗

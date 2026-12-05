@@ -151,7 +151,7 @@ AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t
     }
     for(size_t i=0;i<bindings.size();++i){
         const auto b=bindings[i];const auto channel=static_cast<InputChannel>(i);
-        if(!b.gear||!items[b.slot])continue;
+        if(!b.gear||(!items[b.slot]&&b.gear!=unarmed_gear))continue;
         if(b.kind==BindingKind::attack){
             const bool projectile=has_projectile(b.gear);
             const auto* light=ctx_.ability_system_.resolve(actor.kind,ctx_.weapon_system_.moveset_index(b.gear),false).attack;
@@ -185,11 +185,11 @@ AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t
 bool ActionQueries::guard_active(const ActorRuntime& a)const noexcept {
     if(!a.combat||a.stance_!=NAUTILUS_GUARD||switch_phase(a)>=0)return false;
     const auto& held=a.combat->sustained;
-    return held.kind==AbilityKind::guard&&held.item&&held.item==guard_item(a)&&held.gear==guard_gear(a);
+    return held.kind==AbilityKind::guard&&(held.item||held.gear==unarmed_gear)&&held.item==guard_item(a)&&held.gear==guard_gear(a);
 }
 
 bool ActionQueries::perfect_guard(const ActorRuntime& a)const noexcept {
-    return guard_active(a)&&!a.combat->sustained.perfect_used&&a.combat->sustained.age_s<=ctx_.config_.perfect_guard_s+1e-9;
+    return a.id==ctx_.actors_.player().id&&guard_active(a)&&guard_gear(a)!=unarmed_gear&&!a.combat->sustained.perfect_used&&a.combat->sustained.age_s<=ctx_.config_.perfect_guard_s+1e-9;
 }
 
 bool ActionQueries::any_attack_active()const noexcept {
@@ -263,7 +263,7 @@ bool ActionQueries::buffered_dodge(const ActorRuntime& actor) const noexcept {
 }
 
 uint32_t ActionQueries::attack_cancel_mask(const ActorRuntime& actor) const noexcept {
-    if(preparing_attack(actor))return NAUTILUS_CANCEL_DODGE|NAUTILUS_CANCEL_GUARD;
+    if(preparing_attack(actor))return NAUTILUS_CANCEL_DODGE|NAUTILUS_CANCEL_GUARD|(actor.combat->melee_step_m_>0?NAUTILUS_CANCEL_MOVE:0);
     if(!actor.combat||!(*actor.combat).attack_definition_||attack_remaining(actor)<=0)return 0;
     const auto& t=actor.state.body().timeline;
     const auto mask=(*actor.combat).attack_definition_->cancel_actions;
@@ -274,7 +274,7 @@ uint32_t ActionQueries::attack_cancel_mask(const ActorRuntime& actor) const noex
         {mask&uint32_t(NAUTILUS_CANCEL_DODGE),0.,t.duration()*ctx_.config_.attack_dodge_cancel_phase}
     }};
     auto allowed=gamekit::action::cancel_mask(t.elapsed(),windows);
-    if((*actor.combat).melee_step_m_>0)allowed|=mask&NAUTILUS_CANCEL_DODGE;
+    if((*actor.combat).melee_step_m_>0)allowed|=NAUTILUS_CANCEL_MOVE|(mask&NAUTILUS_CANCEL_DODGE);
     return allowed;
 }
 

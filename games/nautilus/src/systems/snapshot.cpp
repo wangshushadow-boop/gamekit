@@ -46,7 +46,7 @@ GameSnapshot Game::snapshot() const {
 void Game::read_actors(std::span<nautilus_actor> out) const {
     for(size_t i=0;i<actors_.size();++i){
         const auto& a=actors_[i];const auto s=value(characters_.get_snapshot(a.id));
-        out[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack,a.kind,a.mode,0};
+        out[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack+weapon_system_.base_attack(action_system_.preferred_attack_gear(a)),a.kind,a.mode,0};
     }
 }
 void Game::read_hurt_bodies(std::span<nautilus_hurt_body> out)const noexcept{

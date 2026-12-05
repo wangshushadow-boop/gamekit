@@ -78,7 +78,16 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
     const sun=new T.DirectionalLight(0xffe4ab,2.2);
     scene.add(sun);
     const terrainModel=terrainView(terrain,R,island.planet.style);scene.add(terrainModel.mesh);
-    const surfaceRadius=p=>R+terrainModel.sample(p).height;
+    const homeCos=Math.cos(6/R),homeSin=Math.sin(6/R);
+    function surfaceRadius(p){
+        const up=p[1]*homeCos-p[2]*homeSin;
+        if(up>0){
+            const x=Math.abs(p[0]*R/up),z=(p[2]*homeCos+p[1]*homeSin)*R/up;
+            if(x<=3&&Math.abs(z)<=2.5)return (R+.5)/up;
+            if(x<=.84&&z>2.5&&z<4.5)return (R+.1*Math.ceil((4.5-z)/.4))/up;
+        }
+        return R+terrainModel.sample(p).height;
+    }
     const style=island.planet.style;
     const treeColor=style===3?0xa8af68:style===4?0x7f9fa5:0x699f71;
     const treeAccent=style===3?0xc0c580:style===4?0xe4f2f4:0x8bb479;
@@ -91,6 +100,49 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         const tangent=vec(p).cross(Math.abs(p[1])>.95?new T.Vector3(1,0,0):new T.Vector3(0,1,0)).normalize();
         orient(g,p,tangent.toArray(),surfaceRadius(p)-.025);
         return g;
+    }
+    // 出生住宅与 collision.cpp 共用米制布局，门洞朝出生点。
+    const home=anchored(decorativePoint(0,-6,R)),roof=new T.Group(),walls=[];
+    home.position.setLength(R);
+    home.add(roof);
+    const timber=0x654435;
+    function wall(pos,size){
+        const group=new T.Group();home.add(group);
+        part(group,cube,0xf4d8a1,pos,size);
+        walls.push([group,new T.Box3().setFromCenterAndSize(vec(pos),vec(size)).expandByScalar(.28)]);
+        return group;
+    }
+    wall([0,1.45,-2.5],[6,3.5,.3]);
+    part(home,cube,0xb17c49,[0,.1,0],[6,.8,5]);
+    for(let i=0;i<5;i++){
+        const top=.5-.1*i;
+        part(home,cube,0xbfa887,[0,(top-.35)*.5,2.7+.4*i],[1.68,top+.35,.4]);
+    }
+    for(const side of [-1,1]){
+        wall([3*side,1.45,0],[.3,3.5,5]);
+        const front=wall([2*side,1.45,2.5],[2,3.5,.3]);
+        part(front,cube,timber,[side,1.45,2.5],[.3,3.5,.36]);
+        part(front,cube,timber,[2*side,1.6,2.67],[1.2,1.3,.1]);
+        for(const dx of [-.26,.26])part(front,cube,0x7eb4bd,[2*side+dx,1.6,2.74],[.46,1.1,.06]);
+        part(roof,cube,0xad4932,[1.7*side,3.85,0],[3.9,.22,6]).rotation.z=-side*Math.atan(.5);
+        for(const h of [.29,.68]){
+            part(home,cube,0xb17c49,[3*side,h,4.25],[.11,.13,3.5]);
+            part(home,cube,0xb17c49,[2*side,h,6],[2,.13,.11]);
+        }
+        for(let i=0;i<=4;i++)part(home,cube,timber,[3*side,.35,2.5+i*.875],[.18,1.2,.18]);
+        for(const x of [1,2])part(home,cube,timber,[x*side,.35,6],[.18,1.2,.18]);
+    }
+    for(let i=0;i<10;i++)part(roof,cube,0xb17c49,[0,3.2+i*.15,0],[6.1-i*.6,.16,5.25]);
+    part(roof,cube,timber,[0,2.93,2.5],[2.25,.54,.38]);
+    const roofBounds=new T.Box3(vec([-3.5,2.65,-3]),vec([3.5,5.25,3]));
+    function cutaway(player){
+        const p=home.worldToLocal(player),eye=home.worldToLocal(camera.position.clone());
+        const inside=Math.abs(p.x)<3.1&&Math.abs(p.z)<2.7&&p.y<3.2;
+        p.y+=1;
+        const ray=new T.Ray(p,eye.clone().sub(p).normalize()),hit=new T.Vector3();
+        const blocks=box=>box.containsPoint(p)||(ray.intersectBox(box,hit)&&hit.distanceToSquared(p)<=eye.distanceToSquared(p));
+        roof.visible=!inside&&!blocks(roofBounds);
+        for(const [group,box] of walls)group.visible=!blocks(box);
     }
     function house(p){
         const g=anchored(p);
@@ -113,6 +165,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
     // 位置与类型来自 C++ 静态实体目录；花草和地砖仍是无碰撞装饰。
     const roles={2:'rock',3:'tree',4:'tree_alt',5:'pine',6:'dry_tree',7:'table',8:'chair',9:'ship'};
     for(const node of scenery){
+        if(node.kind===10||node.kind===11)continue;
         if(node.kind===1){house(node.p);continue;}
         const g=anchored(node.p);g.userData.obstacleKind=node.kind;
         if(put(g,roles[node.kind]))continue;
@@ -198,6 +251,16 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         const kind=a.kind||'player',g=new T.Group(),model=art?.actor(kind==='player'?'player':kind==='beast'?(style===4?'beast':'armabee'):'rabbit');
         if(model){
             g.add(model.object);g.animation=model;
+            if(kind==='rabbit'){
+                model.sample('idle',0);
+                g.updateMatrixWorld(true);
+                const feet=[];
+                model.object.traverse(node=>{
+                    if(node.isBone&&/^foot[lr]$/i.test(node.name.replace(/[._]/g,'')))
+                        feet.push(node.getWorldPosition(new T.Vector3()));
+                });
+                if(feet.length===2)model.object.position.sub(feet[0].lerp(feet[1],.5)).y+=.025;
+            }
             if(kind==='player'){
                 g.name=i===0?'player-actor':'npc-combatant';
                 g.gear=attachTool(model);g.tool=g.gear.tool;
@@ -305,7 +368,9 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
                     g.tool.rotation.z=guarding?1.15:0;
                 }
             }else{
-                g.animation?.play(a.mode==='charge'?['run','attack']:a.mode==='chase'?['run','walk']:a.mode==='rest'?['idle']:['walk','idle'],dt);
+                g.walkLeft=g.lastPosition&&g.position.distanceToSquared(g.lastPosition)>1e-8 ? .18 : Math.max(0,(g.walkLeft||0)-dt);
+                g.lastPosition??=new T.Vector3();g.lastPosition.copy(g.position);
+                g.animation?.play(a.mode==='charge' ?['run','attack']:a.mode==='chase'?['run','walk']:a.mode==='rest'||!g.walkLeft?['idle']:['walk','idle'],dt);
                 g.scale.y=a.mode==='windup'?.68:a.mode==='rest'?.48:1;
                 g.rotateZ(a.mode==='stunned'?Math.sin(time*12)*.18:0);
             }
@@ -325,6 +390,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         sun.position.copy(up).multiplyScalar(35).addScaledVector(viewForward,-20).addScaledVector(right,-15);
         renderWeather(island,dt,surfaceRadius(island.player.p),(1-space)*surfaceFade);
         frameState={distance,surface:surfaceFade,space,...universe.stats()};
+        cutaway(vec(island.player.p).multiplyScalar(surfaceRadius(island.player.p)+island.height));
         renderer.render(scene,camera);
         return frameState;
     }

@@ -29,12 +29,12 @@ public:
     double resource_radius(uint32_t kind)const noexcept;
     bool visible(Vec3 from,Vec3 to)const noexcept;
     bool can_approach(Vec3 from,Vec3 goal)const noexcept;
-    bool move_pose(Pose& pose,double distance_m,bool avoid,bool slide=false)const noexcept;
+    bool move_pose(Pose& pose,double distance_m,bool avoid,bool slide=false,double height=0)const noexcept;
     // 垂直运动与水平运动共用提供者生命周期；错误反馈不污染位姿。
     void move_vertical(ActorRuntime& actor,double dt)const;
 private:
     std::vector<size_t> nearby(const SpatialHash& index,Vec3 p,double range,size_t count)const;
-    std::span<const double> local_obstacles(Vec3 from,Vec3 to,double padding,std::vector<double>& scratch)const noexcept;
+    std::span<const double> local_obstacles(Vec3 from,Vec3 to,double padding,std::vector<double>& scratch,double height=0)const noexcept;
     const Config& config_;
     const SystemScheduler& scheduler_;
     Profiler& profiler_;
@@ -46,5 +46,6 @@ private:
     gamekit_vertical_motion vertical_motion_=nullptr;
     void* motion_user_=nullptr;
     std::vector<double> obstacles_;
+    std::vector<bool> yard_fences_;
 };
 }

@@ -131,7 +131,7 @@ func release_mouse()->void:
 	reticle.hide()
 	for key in bindings.held.keys():
 		if aim_action!="" and bindings.held[key]==aim_action:bindings.up(key)
-	if ready_to_play and gestures.attack_key!="":game.pause_input()
+	if ready_to_play and (gestures.attack_key!="" or int(game.frame_snapshot().attack.stage)==1):game.pause_input()
 	for command in [3,20,22,23,29,30,31,32]:
 		while command in pending:pending.erase(command)
 	capture=false
@@ -427,10 +427,14 @@ func refresh(force:bool,dt:float=.02,keep_camera:bool=false)->void:
 		hud.set_planets(planets)
 		active_planet=state.planet_id
 	# 事件只在本次刷新消费，旅行/读档重建会清理旧星球反馈。
-	view.draw_state(state,dt,game.read_impacts())
+	var impacts:Array=game.read_impacts()
+	view.draw_state(state,dt,impacts)
 	view.refresh_facility_visuals(game,state)
 	var hud_start:int=Time.get_ticks_usec()
 	hud.draw_state(state)
+	for impact:Dictionary in impacts:
+		if int(impact.target_id)==int(state.actors[0].id) and (int(impact.flags)&1)!=0:
+			hud.notice("完美格挡" if (int(impact.flags)&128)!=0 else "格挡成功 · 损失 %.1f 点生命"%float(impact.damage))
 	hud.quickbar.visible=view.distance<60 and not hud.intro.visible and not hud.settings.visible and (not hud.panel.visible or hud.tabs.current_tab==0)
 	if hud.quickbar.visible:
 		hud.quickbar.render(state.quickbar,bool(state.guard_capable),bindings.current,hud.panel.visible)

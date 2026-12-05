@@ -13,8 +13,8 @@ public:
     bool execute(ActorRuntime& actor,const ActorCommand& command,double distance_m,bool avoid,bool slide=false) noexcept;
     double update_player(double dt,ActionSystem& actions,bool projectile){return update_actor(actors_.player(),dt,actions,projectile);}
     double update_actor(ActorRuntime& player,double dt,ActionSystem& actions,bool projectile);
-private:
     bool water_at(Vec3 p)const;
+private:
     const Config& config_;
     SpatialSystem& spatial_;
     ActorRegistry& actors_;

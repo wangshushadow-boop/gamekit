@@ -66,7 +66,7 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     if(blocking&&shield_tested){
         guard_geometry=shield_contact!=nullptr;blocking=guard_geometry;
         if(shield_contact)guard_contact=*shield_contact;
-    }else if(blocking&&pose_sampler_){
+    }else if(blocking&&(pose_sampler_||guard_profile->socket==CombatSocket::body||action_system_.guard_gear(b)==unarmed_gear)){
         // 自身冲撞使用实际运动路径代理；武器/箭矢已经在各自扫掠中检测盾面。
         const auto shape=guard_shape(b,incoming);
         const Segment path{add(ground(a),scale(a.pose.p,a.height_+geometry_.charge_height)),
@@ -79,7 +79,7 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     const auto angle=dist<.001?0.:angular(a.pose.f,toward(a.pose.p,b.pose.p))*180/std::numbers::pi;
     const auto height=std::abs(a.height_-b.height_);
     co::AttackInput input{{contact?COMBAT_HIT_EXTERNAL:COMBAT_HIT_GEOMETRY,contact?1u:0u,static_cast<float>(std::hypot(dist,height)),static_cast<float>(angle),combat_system_.roll()},
-        {arrow?arrow->attack:source.effective_attributes.attack,combat_system_.roll()},
+        {arrow?arrow->attack:source.effective_attributes.attack+weapon_system_.base_attack(gear),combat_system_.roll()},
         {target.effective_attributes.defense,0,blocking?1.f:0.f,static_cast<float>(perfect?0.:guard_profile?guard_profile->damage_factor:1.),0}};
     co::AttackResult result{};
     require(co::resolve_attack(attack_rule,input,result)==COMBAT_OK,"combat resolve");
@@ -198,7 +198,7 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
         combat.swing_from_=pose.f;
         combat.swing_toward_=direction;
         // 留少量落刀余量，避免球面距离的舍入误差造成边界挥空。
-        combat.melee_step_m_=!owner.height_&&separation>stop_distance?approach_gap(d,elevation,stop_distance)+0.01:0.;
+        combat.melee_step_m_=!owner.height_&&(!owner.control||!owner.control->walk_)&&separation>stop_distance?approach_gap(d,elevation,stop_distance)+0.01:0.;
     }
 }
 std::optional<size_t> CombatExecutor::find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const{

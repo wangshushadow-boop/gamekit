@@ -97,7 +97,7 @@ func guard_box(frame:Transform3D,center:Vector3,half_size:Vector3)->void:
 
 func draw_weapon(actor:Node3D,item:Dictionary,sweep:RefCounted,direction:Vector3,up:Vector3,facing:Vector3)->void:
 	if item.has("guard_center"):
-		var guard:Transform3D=sweep.socket_transform(actor,item.guard_socket,item.visual)
+		var guard:Transform3D=actor.global_transform if int(item.guard_socket)==3 else sweep.socket_transform(actor,item.guard_socket,item.visual)
 		if absf(guard.basis.determinant())>.000001:guard_box(guard,item.guard_center,item.guard_half)
 	if not item.has("blade_a") and not item.has("projectile_origin"):return
 	var frame:Transform3D=sweep.socket_transform(actor,item.attack_socket,item.visual)

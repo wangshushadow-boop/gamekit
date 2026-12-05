@@ -56,14 +56,9 @@ void PlayerAssetsSystem::grant_starter_items(){
         for(uint32_t i=0;i<inventory_system_.gear_count();++i)
             if(inventory_system_.catalog().at(i).starter_equip)require(equip_definition(i),"starter gear equip");
     }
-    // 新家园默认主手由配置决定。已发放的剑直接装备，普通工具原实例回到背包。
-    // 即使关闭额外装备套装，也保证指定的初始主手存在且不重复发放。
-    const int main=inventory_system_.gear_index(config_.starter_main_hand);
-    require(main>=0&&inventory_system_.gear_slot(main)==eq::Slot::main_hand,"starter main hand");
-    if(!equip_definition(static_cast<uint32_t>(main))){
+    // 保证初始主手物品在包内，交由玩家自行穿戴。
+    if(!player_item_count(config_.starter_main_hand))
         require(add_player(config_.starter_main_hand,1)==inv::InventoryError::none,"starter main hand item");
-        require(equip_definition(static_cast<uint32_t>(main)),"starter main hand equip");
-    }
 }
 
 // 仅负责动作门禁、跨系统通知与快捷栏失效，不直接访问物品容器。

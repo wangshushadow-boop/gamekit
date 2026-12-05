@@ -80,6 +80,9 @@ func render(state:Dictionary,guard:bool,bindings:Dictionary,edit:bool)->void:
 		var binding:Dictionary=state.primary_binding if action=="primary_action" else state.secondary_binding
 		var info:Dictionary=binding.get("info",{})
 		var key:=key_name(bindings,action)
+		if int(binding.get("gear",0))==0xffffffff:
+			hints.append(key+" 出拳" if action=="primary_action" else "按住"+key+" 护胸")
+			continue
 		match int(binding.get("kind",0)):
 			1:
 				if bool(info.get("projectile",false)):hints.append("按住"+key+" 拉弓，松开发射")

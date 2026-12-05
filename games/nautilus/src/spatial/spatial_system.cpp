@@ -129,7 +129,11 @@ void SpatialSystem::refresh_obstacles(std::span<const nautilus_scenery> scenery,
         max_obstacle_radius_=std::max(max_obstacle_radius_,r);
         obstacles_.insert(obstacles_.end(),{p.x,p.y,p.z,r});
     };
-    for(const auto& s:scenery)add(s.p,s.radius_m);
+    yard_fences_.clear();
+    for(const auto& s:scenery){
+        yard_fences_.push_back(s.kind==NAUTILUS_SCENERY_YARD_FENCE);
+        add(s.p,s.radius_m);
+    }
     // 资源冷却不改变足迹；建造和拆除在动作处理后同一固定步生效。
     for(const auto& r:resources)add(r.p,resource_radius(r.kind));
     for(const auto& b:buildings)add(b.p,building_radius(b.kind));
@@ -150,10 +154,10 @@ bool SpatialSystem::can_approach(Vec3 from,Vec3 goal) const noexcept {
     const SurfaceNavigation nav(spatial_query_,shapes,config_.radius,false);
     return !nav.move({point(scale(probe.p,config_.radius)),point(probe.f),.08,config_.player_radius_m,true}).blocked;
 }
-bool SpatialSystem::move_pose(Pose& pose,double distance_m,bool avoid,bool slide) const noexcept {
+bool SpatialSystem::move_pose(Pose& pose,double distance_m,bool avoid,bool slide,double height) const noexcept {
     // 所有局部步、绕障探针和侧滑均在最大行程+探测余量内；保留原始障碍顺序。
     std::vector<double> scratch;
-    const auto shapes=local_obstacles(pose.p,pose.p,std::abs(distance_m)+3*config_.player_radius_m+.08,scratch);
+    const auto shapes=local_obstacles(pose.p,pose.p,std::abs(distance_m)+3*config_.player_radius_m+.08,scratch,height);
     if(surface_motion_){
         const gamekit_surface_motion_request request{{pose.p.x,pose.p.y,pose.p.z},
             {pose.f.x,pose.f.y,pose.f.z},distance_m,config_.radius,config_.player_radius_m,int32_t(avoid),int32_t(slide)};
@@ -173,6 +177,7 @@ bool SpatialSystem::move_pose(Pose& pose,double distance_m,bool avoid,bool slide
     return !result.blocked;
 }
 void SpatialSystem::move_vertical(ActorRuntime& actor,double dt)const{
+    const double previous_height=actor.height_;
     const double gravity=config_.gravity;
     if(vertical_motion_){
         double actual[2]{};
@@ -183,6 +188,19 @@ void SpatialSystem::move_vertical(ActorRuntime& actor,double dt)const{
     }else{
         actor.height_=std::max(0.,actor.height_+actor.vertical_speed_*dt-.5*gravity*dt*dt);
         actor.vertical_speed_=actor.height_>0?actor.vertical_speed_-gravity*dt:0;
+    }
+    // 跳到一半停在栏杆上时托住角色，走离栏杆后再自然落地。
+    if(previous_height>=1.&&actor.height_<1.){
+        const auto foot=scale(actor.pose.p,config_.radius);
+        for(size_t i=0;i<yard_fences_.size();++i){
+            if(!yard_fences_[i])continue;
+            const auto* o=obstacles_.data()+4*i;
+            const Vec3 delta{foot.x-o[0],foot.y-o[1],foot.z-o[2]};
+            const double clearance=o[3]+config_.player_radius_m;
+            if(dot(delta,delta)<clearance*clearance){
+                actor.height_=1.;actor.vertical_speed_=0;break;
+            }
+        }
     }
 }
 }

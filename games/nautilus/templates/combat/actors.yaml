@@ -1,10 +1,10 @@
-# 可配置人形战斗角色。默认保持既有星球内容；取消下面示例注释即可体验共享战斗。
+# count｜随机出生数量｜按星球种子分布在陆地，全部条目合计最多 128 名。固定出生时以 x_m、z_m 替代 count。
 # actors｜人形角色出生列表｜每项指定地表出生偏移、阵营、初始装备和备用装备；空列表表示不生成配置人形角色。
 # schema_version｜出生列表格式版本｜当前加载器接受版本 1。
 # x_m/z_m 为球面出生偏移；faction 使用现有阵营关系。gear 初始穿戴，spares 为备用主手实例。
 # 两个角色可使用同一装备定义，互不共享库存或体力。
 schema_version: 1
-actors: []
-# actors:
-#   - {x_m: 0, z_m: -12, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: [nautilus_bow]}
-#   - {x_m: 3, z_m: -12, faction: settlers, gear: [nautilus_sword], spares: []}
+actors:
+  - {count: 10, faction: raiders, gear: [nautilus_sword, nautilus_helmet], spares: []}
+  - {count: 10, faction: raiders, gear: [nautilus_axe, nautilus_chest], spares: []}
+  - {count: 10, faction: raiders, gear: [nautilus_bow, nautilus_leather_vest], spares: []}

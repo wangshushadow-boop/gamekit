@@ -16,7 +16,7 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 bool MovementSystem::execute(ActorRuntime& actor,const ActorCommand& command,double distance_m,bool avoid,bool slide) noexcept{
     if(command.actor_id!=actor.id||!actor.id||command.kind!=actor_move_command)return false;
     if(command.dodge_direction)actor.pose.f=*command.dodge_direction;
-    const bool moved=spatial_.move_pose(actor.pose,distance_m,avoid,slide);
+    const bool moved=spatial_.move_pose(actor.pose,distance_m,avoid,slide,actor.height_);
     spatial_.update_actor(actors_,actor);return moved;
 }
 // 运动与姿态更新；实际位移仍由原有 Motion Provider 执行。
@@ -32,6 +32,8 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
         if(player.height_==0)input.air_jump_ready_=false;
     }
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
+    // 无目标巡逻采用慢走，接敌恢复角色原有移速。
+    if(player.ai_roam_tick&&!player.target_id)speed=std::min(speed,1.8);
     player.stance_=NAUTILUS_WALK;
     const auto sustained=actions.update_sustained(player,dt);
     if(sustained==AbilityKind::guard){player.stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
