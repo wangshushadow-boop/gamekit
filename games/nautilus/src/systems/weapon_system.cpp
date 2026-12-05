@@ -50,7 +50,7 @@ void WeaponSystem::load_yaml(std::string_view yaml,const AbilitySystem& abilitie
         for(const auto& entry:caps){
             const auto key=entry.first.as<std::string>();const auto data=entry.second;
             if(key=="attack"){
-                if(p.attack||!data.IsMap()||data.size()!=4||!data["socket"]||!data["moveset"]||!data["range_m"]||!data["projectile"])
+                if(p.attack||!data.IsMap()||!data["socket"]||!data["moveset"]||!data["range_m"]||!data["projectile"])
                     throw std::runtime_error("攻击能力字段非法："+item);
                 AttackCapability a;a.socket=parse_socket(data["socket"]);
                 a.moveset_index=abilities.moveset_id(data["moveset"].as<std::string>());
@@ -58,6 +58,10 @@ void WeaponSystem::load_yaml(std::string_view yaml,const AbilitySystem& abilitie
                 a.range_m=number(data,"range_m",.001,1000);
                 const auto* moveset=abilities.moveset(a.moveset_index);
                 const bool projectile=moveset->hit_type==HitType::projectile;
+                const bool has_approach=data["approach_distance_m"].IsDefined();
+                if(data.size()!=(has_approach?5u:4u)||(projectile&&has_approach))
+                    throw std::runtime_error("攻击能力字段非法："+item);
+                a.approach_distance_m=has_approach?std::min(a.range_m,number(data,"approach_distance_m",.001,1000)):a.range_m;
                 if(projectile!=(a.socket==CombatSocket::projectile)||projectile!=data["projectile"].IsMap())
                     throw std::runtime_error("攻击类型、挂点和投射参数不一致："+item);
                 if(projectile){

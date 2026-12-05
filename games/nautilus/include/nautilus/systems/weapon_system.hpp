@@ -16,6 +16,7 @@ struct AttackCapability {
     uint32_t moveset_index=0;
     CombatSocket socket=CombatSocket::weapon;
     double range_m=0; // 唯一攻击射程；没有类别默认值或世界参数回退
+    double approach_distance_m=0; // 自动接敌停步间距，载入时限制在射程内
     std::optional<ProjectileCapability> projectile;
 };
 struct GuardCapability {

@@ -6,6 +6,7 @@
 # moveset｜使用的动作集｜引用 movesets.yaml 中已声明的动作集 ID，用它查找轻击、重击入口和命中方式。
 # socket｜采样挂点｜选择能力使用的骨骼挂点。近战轨迹、格挡盒或箭的发射原点按此挂点的姿态计算。
 # range_m｜攻击候选距离｜单位米，必须为正。目标在此距离内才进入攻击判定；扫掠武器还要实际接触受击体。
+# approach_distance_m｜自动接敌停步距离｜近战出手前期望的双方中心间距，单位米，须为正数。调小会再走近一些，实际取值最多为本武器的 range_m；省略时按射程停步。
 # ability｜输入通道触发的能力｜指定按下该通道时请求哪种已声明的能力，none 代表不绑定动作。
 # priority｜输入绑定优先级｜同一输入通道可来自不同装备，优先选择数值较高的能力；未绑定的通道优先级为零。
 # geometry｜能力对应的几何标识｜格挡能力从 geometry.yaml 的 shields 取同名格挡盒，投射能力从 projectiles 取同名发射原点。
@@ -57,6 +58,7 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
         moveset: sword # 动作集 ID
         socket: weapon # 实际碰撞/发射挂点
         range_m: 2.0 # 独立射程，米；必须为正数，不使用类别默认值
+        approach_distance_m: 1.5 # 剑的接敌停步距离，米
         projectile: null # 非投射攻击没有投射参数
       guard: # 独立防御能力
         geometry: sword # 格挡盒 ID

@@ -167,15 +167,14 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
     const auto& pose=owner.pose;
     const double range=action_system_.attack_range(owner);
     const auto main=combat.attack_gear_;
+    const double stop_distance=weapon_system_.profile(main).attack->approach_distance_m;
     const bool tool=owner.id==actors_.player().id&&weapon_system_.gathers(main,ability_system_);
     if(tool&&!locked_id){
         combat.gather_target_=find_gather_target(owner,std::nullopt,true);
         if(combat.gather_target_)return;
     }
-    // 朝向相近（同一 5° 区间）时选择距离较近的目标。
-    int best_band=std::numeric_limits<int>::max();
-    double best_distance=0;
-    bool best_in_reach=false;
+    double best_distance=std::numeric_limits<double>::infinity();
+    double best_angle=std::numeric_limits<double>::infinity();
     for(auto i:spatial_system_.actors_near(pose.p,std::max(range,config_.melee_assist_range_m),actors_.size())){
         if(i==*source_index)continue;
         const auto& actor=actors_[i];
@@ -183,7 +182,6 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
         const auto d=distance(pose.p,actor.pose.p);
         const double elevation=elevation_delta(owner,actor);
         const double separation=std::hypot(d,elevation);
-        const bool in_reach=separation<=range;
         // 辅助范围内可以踏步出手，伤害仍由落刀判定。
         if(separation>std::max(range,config_.melee_assist_range_m))continue;
         ++combat.attack_debug_.near_targets;
@@ -191,20 +189,16 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
         const auto direction=d<.001?pose.f:toward(pose.p,actor.pose.p);
         const auto angle=angular(pose.f,direction)*180/std::numbers::pi;
         if(owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&!locked_id&&angle>config_.attack_assist_angle_deg){++combat.attack_debug_.selection_angle;continue;}
-        const int band=static_cast<int>(angle/5);
-        if(action_system_.melee_target_index(owner)){
-            if(best_in_reach&&!in_reach)continue;
-            if(in_reach==best_in_reach&&(band>best_band||(band==best_band&&d>=best_distance)))continue;
-        }
-        best_in_reach=in_reach;
-        best_band=band;
-        best_distance=d;
+        // 搜索角度筛选候选，按包含高差的实际间距排序。
+        if(separation>best_distance||(separation==best_distance&&angle>=best_angle))continue;
+        best_distance=separation;
+        best_angle=angle;
         combat.melee_target_=actor.id;
         combat.attack_debug_.target_id=actor.id;combat.attack_debug_.target_distance_m=d;
         combat.swing_from_=pose.f;
         combat.swing_toward_=direction;
         // 留少量落刀余量，避免球面距离的舍入误差造成边界挥空。
-        combat.melee_step_m_=!owner.height_&&!in_reach?approach_gap(d,elevation,range)+0.01:0.;
+        combat.melee_step_m_=!owner.height_&&separation>stop_distance?approach_gap(d,elevation,stop_distance)+0.01:0.;
     }
 }
 std::optional<size_t> CombatExecutor::find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const{
@@ -283,10 +277,9 @@ void CombatExecutor::advance_weapon(ActorRuntime& owner,double dt,double speed){
     bool approaching=false;
     if(combat.melee_step_m_>0&&action_system_.melee_target_index(owner)&&action_system_.attack_remaining(owner)>0){
         const auto& target=actors_[*action_system_.melee_target_index(owner)];
-        const double gap=approach_gap(distance(player.pose.p,target.pose.p),elevation_delta(owner,target),action_system_.attack_range(owner));
-        if((owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS))combat.attack_approach_s_+=dt;
-        const bool within_budget=!(owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS)||combat.attack_approach_s_<=config_.attack_approach_max_s+1e-9;
-        if(within_budget&&(!owner.control||!owner.control->walk_)&&!owner.height_&&gap>0&&target.mode!=NAUTILUS_REST&&distance(player.pose.p,target.pose.p)<=std::max(config_.melee_assist_range_m,action_system_.attack_range(owner))&&visible(player.pose.p,target.pose.p)){
+        const double stop_distance=weapon_system_.profile(combat.attack_gear_).attack->approach_distance_m;
+        const double gap=approach_gap(distance(player.pose.p,target.pose.p),elevation_delta(owner,target),stop_distance);
+        if((!owner.control||!owner.control->walk_)&&!owner.height_&&gap>0&&target.mode!=NAUTILUS_REST&&distance(player.pose.p,target.pose.p)<=std::max(config_.melee_assist_range_m,action_system_.attack_range(owner))&&visible(player.pose.p,target.pose.p)){
             // 接敌使用行走速度与行走动画；受阻或走完本次步长后开始挥击。
             const double approach_speed=(owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS)?speed*std::clamp(gap/.6,.35,1.):speed;
             const double step=std::min({approach_speed*dt,gap+0.01,combat.melee_step_m_});

@@ -34,7 +34,7 @@ struct AbilityRuntime {
     double melee_step_m_=0;
     // 按键意图和准备阶段不结算伤害、不提前扣体力；同一全身动作组拥有阶段时钟。
     bool attack_input_held_=false,attack_release_pending_=false;
-    double attack_hold_s_=0,attack_released_hold_s_=0,attack_approach_s_=0;
+    double attack_hold_s_=0,attack_released_hold_s_=0;
     uint64_t attack_press_target_=0;
     ActorId projectile_target_=0; // NPC 发射时使用稳定目标 ID，玩家仍使用镜头瞄准
     double attack_windup_=0,attack_recovery_=0,attack_active_=0;

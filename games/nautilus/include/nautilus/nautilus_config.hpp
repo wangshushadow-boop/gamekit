@@ -27,7 +27,7 @@ struct Config {
     double hit_stun_s=0,hit_stun_cooldown_s=0,knockback_m=0,knockback_s=0;
     // P3 通用动作与防御参数，具体攻击定义由 actions.yaml 加载。
     double dodge_stamina=0,dodge_invulnerable_s=0,sprint_stamina_per_s=0,stamina_regen_delay_s=0;
-    double attack_hold_threshold_s=0,attack_charge_max_s=0,attack_prepare_min_s=0,attack_approach_max_s=0,attack_assist_angle_deg=0,attack_charge_damage_max=0;
+    double attack_hold_threshold_s=0,attack_charge_max_s=0,attack_prepare_min_s=0,attack_assist_angle_deg=0,attack_charge_damage_max=0;
     double attack_dodge_cancel_phase=0; // 攻击归一化进度小于此值才允许立即闪避
     double step_dodge_duration_s=0,step_dodge_distance_m=0,step_dodge_stamina=0,step_dodge_invulnerable_s=0;
     double jump_hold_max_s=0,jump_min_speed=0; // 蓄力时长上限与最小起跳速度

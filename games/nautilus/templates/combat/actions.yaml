@@ -7,6 +7,17 @@
 # required_tags｜发动所需状态｜角色必须同时具备列表中所有状态标签才能执行该动作。空列表表示没有附加的必需标签。
 # blocked_tags｜阻止发动的状态｜角色具备列表中任一标签时阻止发动。可用来限制硬直、闪避或切换装备期间的操作。
 # granted_tags｜动作授予的状态｜列出动作有效期间临时授予的效果，例如 invulnerable 或 super_armor。动作结束或取消后移除。
+# actions｜动作列表条目｜下标只表示配置顺序。游戏按动作 id 查找招式，由动作集选择入口，并用 next_action 连接下一段。
+# actions.tool_light｜普通工具轻击｜普通工具的单段挥动。播放砍树动作，可用于采集，无后续连段。
+# actions.steel_tool_light｜钢制工具轻击｜钢制工具的单段挥动。播放砍树动作，可用于采集，无后续连段。
+# actions.sword_attack_01｜剑轻击第一段｜剑的轻击入口，默认接 sword_attack_02。
+# actions.sword_attack_02｜剑轻击第二段｜由前一招的 next_action 转入，默认接 sword_attack_03。
+# actions.sword_attack_03｜剑轻击第三段｜默认连招的收尾。next_action 为空时结束连段。
+# actions.sword_heavy｜剑蓄力重击｜剑的重击入口，长按攻击达到蓄力阈值后触发。
+# actions.axe_attack_01｜战斧轻击第一段｜战斧的轻击入口，使用翻腕下劈，默认接 axe_attack_02。
+# actions.axe_attack_02｜战斧轻击第二段｜默认由第一段接入，出招后结束连段。
+# actions.axe_heavy｜战斧蓄力重击｜战斧的重击入口，长按攻击达到蓄力阈值后触发。
+# actions.bow_light｜弓箭释放｜松开拉弓的攻击键时执行的发射动作，蓄力和投射参数来自武器能力配置。
 # movement_scale｜出招时主动移动倍率｜范围 0 至 1。0 时挥击期间不接受主动位移，1 时保留完整主动移动速度。
 schema_version: 3 # 版本 3：逐招支持必需、阻止与授予标签
 actions: # 主手轻击、连击及重击列表

@@ -88,7 +88,7 @@ func _ready()->void:
 	shell.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var layout:=VBoxContainer.new()
 	shell.add_child(layout)
-	search.placeholder_text="搜索文件名、字段名或说明"
+	search.placeholder_text="搜索文件名、字段名、字段值或说明"
 	search.clear_button_enabled=true
 	search.text_changed.connect(filter_files)
 	layout.add_child(search)
@@ -208,7 +208,7 @@ func describe(raw:String,written:String)->Dictionary:
 		row.search_text=str(row.path)+"\n"+explanation
 		row.help=explanation+"\n\n字段路径："+str(row.path)+"\n载入值："+str(row.value)
 		row.draft=row.value
-	return {"raw":raw,"written":written,"rows":rows,"error":parsed.get("error","")}
+	return {"raw":raw,"written":written,"rows":rows,"notes":notes,"error":parsed.get("error","")}
 
 func document(path:String)->Dictionary:
 	if not documents.has(path):
@@ -232,7 +232,7 @@ func filter_files(text:String,field_index:int=-1)->void:
 		if not query.is_empty() and path.findn(query)<0 and tip.findn(query)<0:
 			var matches:Array=[]
 			for row in document(path).rows:
-				if str(row.search_text).findn(query)>=0:
+				if str(row.search_text).findn(query)>=0 or str(row.draft).findn(query)>=0:
 					matches.append(row)
 			if matches.is_empty():continue
 			matched_rows[path]=matches
@@ -408,18 +408,21 @@ func draw_rows(field_index:int=-1)->void:
 	for i in range(page*PAGE_SIZE,mini(rows.size(),(page+1)*PAGE_SIZE)):
 		var row:Dictionary=rows[i]
 		var full:String=row.path
+		var depth:=full.count(".")
 		var parent:=full.left(full.rfind(".")) if "." in full else ""
 		if parent!=last_parent and not parent.is_empty():
-			var section:=Label.new()
-			section.text=parent
+			var section:=Help.FieldLabel.new()
+			section.text=" ".repeat(depth-1)+parent
 			section.mouse_filter=Control.MOUSE_FILTER_STOP
-			section.tooltip_text=Help.format_tip("配置分组 "+parent,"下方字段均属于 "+parent+"。")
+			section.mouse_entered.connect(func():
+				var doc:Dictionary=documents[current]
+				section.tooltip_text=Help.group(parent,doc.rows,doc.notes))
 			fields.add_child(section)
 		last_parent=parent
 		var line:=FieldRow.new()
 		fields.add_child(line)
 		var label:=Help.FieldLabel.new()
-		label.text=str(row.path).get_slice(".",str(row.path).count("."))
+		label.text=" ".repeat(depth)+full.get_slice(".",depth)
 		label.tooltip_text=row.help
 		if not search.text.is_empty():
 			label.gui_input.connect(open_field_file.bind(row))

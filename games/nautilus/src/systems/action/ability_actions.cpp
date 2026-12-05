@@ -160,7 +160,7 @@ void AbilityActions::consume_buffered_attack(ActorRuntime& actor) {
 }
 
 void AbilityActions::clear_attack_input(ActorRuntime& actor) noexcept {
-    (*actor.combat).attack_input_held_=(*actor.combat).attack_release_pending_=false;(*actor.combat).attack_hold_s_=(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_approach_s_=0;(*actor.combat).attack_press_target_=0;(*actor.combat).attack_input_item_=0;
+    (*actor.combat).attack_input_held_=(*actor.combat).attack_release_pending_=false;(*actor.combat).attack_hold_s_=(*actor.combat).attack_released_hold_s_=0;(*actor.combat).attack_press_target_=0;(*actor.combat).attack_input_item_=0;
 }
 
 bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_id,bool chain) {
@@ -179,7 +179,7 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
     (*actor.combat).attack_definition_=definition;combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.combo_step_=combo;
     combat.projectile_target_=queries_.has_projectile(gear)?locked_id:0;
     (*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).attack_resolved_=(*actor.combat).attack_landed_=false;
-    (*actor.combat).attack_approach_s_=0;begin_combat_debug(actor);
+    begin_combat_debug(actor);
     if(!queries_.has_projectile((*actor.combat).attack_gear_))ctx_.effects_.execute(ctx_.effects_.user,{AbilityEffectKind::select_target,actor.id,locked_id});
     return true;
 }
@@ -236,7 +236,7 @@ void AbilityActions::update_attack_prepare(ActorRuntime& actor, double dt,bool a
     if(!started)cancel_attack(actor);
     else{
         // 已缓存的下一击及尚未松开的下一次按键保留，当前释放数据清空。
-        (*actor.combat).attack_release_pending_=false;(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_approach_s_=0;
+        (*actor.combat).attack_release_pending_=false;(*actor.combat).attack_released_hold_s_=0;
         if(!(*actor.combat).attack_input_held_){(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=0;}
     }
 }

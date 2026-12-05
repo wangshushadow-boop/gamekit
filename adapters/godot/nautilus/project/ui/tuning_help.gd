@@ -16,6 +16,31 @@ static func glossary(lines:PackedStringArray)->Dictionary:
 static func format_tip(summary:String,detail:String)->String:
 	return "概述\n%s\n\n详细\n%s"%[summary,detail]
 
+static func group(path:String,rows:Array,notes:Dictionary)->String:
+	var prefix:=path+"."
+	var key:=path.get_slice(".",path.count("."))
+	var list_item:=key.ends_with("]")
+	var collection:=key.get_slice("[",0)
+	var entries:=PackedStringArray()
+	var identity:=""
+	for row:Dictionary in rows:
+		var field_path:String=row.path
+		if not field_path.begins_with(prefix):continue
+		var child:=field_path.trim_prefix(prefix)
+		if "." in child:continue
+		if child in ["id","item_id","definition_id","asset_id"]:
+			if identity.is_empty() or child=="id":identity=str(row.draft).strip_edges().trim_prefix('"').trim_suffix('"')
+		entries.append("%s · %s"%[child,str(row.search_text).get_slice("\n",2)])
+	var summary:="列表条目 "+key if list_item else key+" 配置"
+	var detail:="方括号内是列表下标，从 0 开始。" if list_item else "此分组包含以下直接字段。"
+	var tip:String=notes.get(path,notes.get(collection,""))
+	if list_item and not identity.is_empty():
+		tip=notes.get(collection+"."+identity,tip)
+	if tip.is_empty():tip=format_tip(summary,detail)
+	if not identity.is_empty():tip+="\n\n当前标识："+identity
+	if not entries.is_empty():tip+="\n\n字段\n"+"\n".join(entries)
+	return tip+"\n\n分组路径："+path
+
 static func field(row:Dictionary,lines:PackedStringArray,notes:Dictionary)->String:
 	# 先使用分为两段的行尾说明；简短行注可由路径或字段词条补全。
 	var line:String=lines[row.line]
