@@ -84,6 +84,7 @@ class NautilusBridge : public RefCounted {
 protected:
     Dictionary inspect_yaml(const String& source) const{return tuning_yaml::inspect(source);}
     static void _bind_methods() {
+        ClassDB::bind_method(D_METHOD("gear_info","id"), &NautilusBridge::gear);
         ClassDB::bind_method(D_METHOD("inspect_yaml","source"),&NautilusBridge::inspect_yaml);
         ClassDB::bind_method(D_METHOD("tuning_error"),&NautilusBridge::tuning_error);
         ClassDB::bind_method(D_METHOD("apply_rules","root","path","validate_only"),&NautilusBridge::apply_rules,DEFVAL(false));

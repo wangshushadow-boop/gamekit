@@ -1,5 +1,7 @@
 # Nautilus · 螺屿 v0.4
 
+Linux 独立服务器与 Godot 双人客户端的启动、操作和验收见 [局域网合作](docs/lan.md)。
+
 引擎无关的星球家园游戏业务。最终 Three.js 产品位于 [adapters/threejs/nautilus](../../adapters/threejs/nautilus/)，美术统一位于根 [assets](../../assets/)。
 
 ## 星球家园

@@ -1,5 +1,7 @@
 # Nautilus Godot 桌面版
 
+开始菜单的「局域网双人」使用独立席位码。启动与操作见 [局域网合作](../../../games/nautilus/docs/lan.md)。
+
 通过 `scripts/run_nautilus.cmd` 启动时，每次都会清除个人键位并使用默认设置（左键为主手动作）。游戏进度会保留。
 
 Godot **4.7.2 stable**，Windows / Linux x86_64，GDExtension 使用 godot-cpp **10.0.0-stable** 的 4.7 API。游戏命令、20 ms 固定步、星球目录、地形、天气和存档来自 games/nautilus 的 C ABI。Godot 场景管理图像、输入、相机和 Control 界面。构建和运行均无需 Three.js。

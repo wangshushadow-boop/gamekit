@@ -79,6 +79,10 @@ func _ready()->void:
 	continue_button.text="继续上次游戏"
 	continue_button.pressed.connect(continue_requested.emit)
 	row.add_child(continue_button)
+	var lan:=Button.new()
+	lan.text="局域网双人"
+	lan.pressed.connect(func():get_tree().change_scene_to_file("res://lan/client.tscn"))
+	row.add_child(lan)
 	replace_dialog.title="重新创建家园"
 	replace_dialog.dialog_text="创建新家园会覆盖当前进度。要继续吗？"
 	replace_dialog.ok_button_text="覆盖并创建"
