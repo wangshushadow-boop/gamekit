@@ -12,12 +12,19 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 void EconomySystem::initialize(const std::filesystem::path& root,const Config& config){
     auto market=value(ec::load_template(root/"templates/economy/shop.yaml"));
     require(economy_.register_currency(market.currency_id)==ECONOMY_OK,"currency");
+    currency_=market.currency_id;
     player_wallet_=value(economy_.create_wallet(market.currency_id));
     merchant_wallet_=value(economy_.create_wallet(market.currency_id));
     require(economy_.register_market(std::move(market))==ECONOMY_OK,"market");
     if(config.player_gold)require(economy_.deposit(next_request_++,player_wallet_,config.player_gold)==ECONOMY_OK,"player gold");
     if(config.merchant_gold)require(economy_.deposit(next_request_++,merchant_wallet_,config.merchant_gold)==ECONOMY_OK,"merchant gold");
 }
+uint64_t EconomySystem::create_guest_wallet(uint64_t gold){
+    auto wallet=value(economy_.create_wallet(currency_));
+    if(gold)require(economy_.deposit(next_request_++,wallet,gold)==ECONOMY_OK,"guest gold");
+    return wallet;
+}
+uint64_t EconomySystem::balance(uint64_t wallet)const{return value(economy_.balance(wallet));}
 void EconomySystem::apply_prices(const std::filesystem::path& root,bool validate_only){
     auto market=value(ec::load_template(root/"templates/economy/shop.yaml"));
     auto candidate=economy_;

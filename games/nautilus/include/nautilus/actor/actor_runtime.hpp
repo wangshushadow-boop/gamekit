@@ -56,6 +56,9 @@ struct AbilityRuntime {
 };
 // 所有角色共享实例标识、球面位姿、受击状态及动作时钟；属性仍归 CharacterManager。
 struct ActorRuntime {
+    // 玩家身份跨重生保留。NPC 的 player_id 为零，离线玩家的 session 为零。
+    uint64_t player_id=0,session=0;
+    bool present()const noexcept{return !player_id||session!=0;}
     Pose pose,nest;
     ActorId id=0;
     uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;

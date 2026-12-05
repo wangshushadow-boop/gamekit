@@ -27,6 +27,8 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     combat_system_.load_rules(root);
     npc_system_.load_rules(root);
     actor_lifecycle_.initialize_actors();
+    actors_.player().player_id=player_id_;
+    world_system_.set_owner(player_id_);
     world_system_.initialize();actor_lifecycle_.spawn_wildlife();actor_lifecycle_.spawn_combatants(root,generation.actors);
     world_system_.rebuild_spatial();world_system_.refresh_obstacles();
     for(auto& actor:actors_)actor.state.configure(group_rules_);
@@ -39,14 +41,23 @@ ActionEffects Game::action_effects() noexcept{
         [](void* u,uint32_t message){static_cast<Game*>(u)->say(message);}};
 }
 void Game::dispatch_world_command(const ActorCommand& action){
-    if(action.kind>=NAUTILUS_QUICKSLOT_1&&action.kind<=NAUTILUS_QUICKSLOT_4){player_assets_.select_quickslot(action.kind-NAUTILUS_QUICKSLOT_1);return;}
+    const auto index=actors_.index_of(action.actor_id);
+    if(!index||!actors_[*index].session)return;
+    const auto& player=actors_[*index];
+    if(action.kind>=NAUTILUS_QUICKSLOT_1&&action.kind<=NAUTILUS_QUICKSLOT_4){if(*index==0)player_assets_.select_quickslot(action.kind-NAUTILUS_QUICKSLOT_1);return;}
     switch(action.kind){
-        case NAUTILUS_INTERACT:world_system_.interact();break;case NAUTILUS_PLANT:world_system_.plant();break;
-        case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:player_assets_.trade(action.kind,world_system_.near_shop());break;
-        case NAUTILUS_EQUIP_TOOL:player_assets_.equip_tool();break;case NAUTILUS_EQUIP_BASIC_TOOL:player_assets_.equip_tool(false);break;
-        case NAUTILUS_CRAFT_BENCH:world_system_.craft(NAUTILUS_BENCH);break;case NAUTILUS_CRAFT_CABIN:world_system_.craft(NAUTILUS_CABIN);break;
-        case NAUTILUS_PLACE_BENCH:world_system_.place_building(NAUTILUS_BENCH);break;case NAUTILUS_PLACE_CABIN:world_system_.place_building(NAUTILUS_CABIN);break;
-        case NAUTILUS_REMOVE_BUILDING:world_system_.remove_building();break;default:break;
+        case NAUTILUS_INTERACT:world_system_.interact(player);break;case NAUTILUS_PLANT:world_system_.plant(player);break;
+        case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:
+            if(*index==0)player_assets_.trade(action.kind,world_system_.near_shop(player));
+            else if(world_system_.near_shop(player)){
+                for(const auto& member:members_)if(member.index==*index)
+                    economy_system_.trade_guest(inventory_system_,player.id,member.wallet,action.kind);
+            }
+            break;
+        case NAUTILUS_EQUIP_TOOL:if(*index==0)player_assets_.equip_tool();break;case NAUTILUS_EQUIP_BASIC_TOOL:if(*index==0)player_assets_.equip_tool(false);break;
+        case NAUTILUS_CRAFT_BENCH:world_system_.craft(player,NAUTILUS_BENCH);break;case NAUTILUS_CRAFT_CABIN:world_system_.craft(player,NAUTILUS_CABIN);break;
+        case NAUTILUS_PLACE_BENCH:world_system_.place_building(player,NAUTILUS_BENCH);break;case NAUTILUS_PLACE_CABIN:world_system_.place_building(player,NAUTILUS_CABIN);break;
+        case NAUTILUS_REMOVE_BUILDING:world_system_.remove_building(player);break;default:break;
     }
 }
 // 组合根只接线跨系统效果，不在 NPC 中暴露 Game 的私有状态。
@@ -81,17 +92,28 @@ CombatEffects Game::combat_effects() noexcept{
         [](void* u,size_t index){static_cast<Game*>(u)->actor_lifecycle_.respawn(index);},
         [](void* u,ActorId from,ActorId to){static_cast<Game*>(u)->prepare(from,to);},
         [](void* u,uint32_t message){static_cast<Game*>(u)->say(message);},
-        [](void* u,const nautilus_resource& resource){return static_cast<Game*>(u)->world_system_.can_gather_resource(resource);},
-        [](void* u,size_t index){static_cast<Game*>(u)->world_system_.collect_resource(index);}};
+        [](void* u,const ActorRuntime& actor,const nautilus_resource& resource){return static_cast<Game*>(u)->world_system_.can_gather_resource(actor,resource);},
+        [](void* u,const ActorRuntime& actor,size_t index){static_cast<Game*>(u)->world_system_.collect_resource(actor,index);}};
 }
 void Game::step(double dt){
     ++tick_;
     {Profiler::Scope timer(profiler_,Profiler::world);set_time(environment_system_.tick()+1);}
-    const auto controlled=[](const ActorRuntime& a){return a.control&&a.combat&&a.mode!=NAUTILUS_REST;};
+    const auto controlled=[](const ActorRuntime& a){return a.present()&&a.control&&a.combat&&a.mode!=NAUTILUS_REST;};
+    // 同一步的指令和命中按相同顺序结算。轮换在线玩家所在的槽位，NPC 顺序不变。
+    std::array<size_t,max_players> online{};
+    size_t count=0;
+    for(const auto& member:members_)if(actors_[member.index].session)online[count++]=member.index;
+    auto ordered=[&](size_t slot){
+        if(count<2||!actors_[slot].session)return slot;
+        const size_t pos=std::find(online.begin(),online.begin()+count,slot)-online.begin();
+        return online[(pos+(tick_-1)%count)%count];
+    };
     // 控制者只产生意图；同一固定步阶段对所有武器角色执行，不再分别推进玩家与 NPC。
     {Profiler::Scope timer(profiler_,Profiler::npc);auto step=npc_step();npc_system_.collect_weapon_intents(step);}
     {Profiler::Scope timer(profiler_,Profiler::action);
-        for(auto& actor:actors_)if(controlled(actor)){
+        for(size_t slot=0;slot<actors_.size();++slot){
+            auto& actor=actors_[ordered(slot)];
+            if(!controlled(actor))continue;
             action_system_.tick_actor_status(actor,dt);
             action_system_.process_action_requests(actor,dt);
             action_system_.update_switch(actor,dt);
@@ -103,7 +125,10 @@ void Game::step(double dt){
             step_speeds_[i]=movement_system_.update_actor(actor,dt,action_system_,action_system_.has_projectile(action_system_.movement_attack_gear(actor)));}
     }
     {Profiler::Scope timer(profiler_,Profiler::combat);
-        for(size_t i=0;i<actors_.size();++i){auto& actor=actors_[i];if(controlled(actor))combat_executor_.advance_ability(actor,dt,step_speeds_[i]);}
+        for(size_t slot=0;slot<actors_.size();++slot){
+            const size_t i=ordered(slot);
+            if(controlled(actors_[i]))combat_executor_.advance_ability(actors_[i],dt,step_speeds_[i]);
+        }
         combat_executor_.advance_arrows(dt);
     }
     {Profiler::Scope timer(profiler_,Profiler::world);world_system_.advance_cooldowns(dt,environment_system_.frame().plant_growth_multiplier);world_system_.update_ecology();}
@@ -113,6 +138,7 @@ void Game::step(double dt){
     }
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
+    if(!primary_session())return NAUTILUS_DENIED;
     if(action==actor_switch_command||action==actor_cancel_ability_command)return NAUTILUS_INVALID_ARGUMENT;
     return ActorInputController::submit(actors_.player(),walk,steer,flags,action,locked_id);
 }
@@ -120,6 +146,7 @@ void Game::set_motion(Vec3 movement,Vec3 facing,uint32_t action){
     PlayerController::set_motion(actors_.player(),movement,facing,action);
 }
 uint32_t Game::update(double elapsed_ms){
+    if(std::none_of(members_.begin(),members_.end(),[&](const Member& m){return actors_[m.index].session!=0;}))return 0;
     profiler_.begin(elapsed_ms);npc_system_.begin_frame();
     const auto steps=clock_.accumulate(elapsed_ms);
     for(uint32_t i=0;i<steps;++i)step(.02);
@@ -127,7 +154,7 @@ uint32_t Game::update(double elapsed_ms){
     return steps;
 }
 void Game::pause(){
-    clock_.reset();
+    if(!multiplayer())clock_.reset();
     action_system_.pause(player_actor());
 }
 }

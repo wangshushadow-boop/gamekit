@@ -25,12 +25,19 @@ void NpcSystem::update(NpcStep& step,double dt){
     lod_counts_.fill(0);
     budget_.begin(c.max_far_updates,c.enabled?c.ai_budget_ms:0);
     const auto thresholds=step.significance.thresholds(step.config.radius,step.critical_m);
+    // 在线玩家中选最近的观察点，避免访客附近的 NPC 被远景预算降级。
+    std::array<Vec3,4> observers{};
+    size_t count=0;
+    for(const auto& actor:step.actors)if(actor.session)observers.at(count++)=actor.pose.p;
     for(size_t i=1;i<step.actors.size();++i){
         auto& a=step.actors[i];
+        if(a.player_id)continue;
         const bool forced=a.mode!=NAUTILUS_IDLE||a.state.body().timeline.active()||a.state.equipment().timeline.active()||a.pending_item||a.status.staggered()||a.status.push_remaining_s>0||
             (step.effects.is_combat_focus&&step.effects.is_combat_focus(step.effects.user,a.id));
         const auto previous=a.simulation_lod;
-        a.simulation_lod=step.significance.classify(step.actors.player().pose.p,a.pose.p,thresholds,previous,forced);
+        Vec3 nearest=observers[0];
+        for(size_t j=1;j<count;++j)if(dot(observers[j],a.pose.p)>dot(nearest,a.pose.p))nearest=observers[j];
+        a.simulation_lod=step.significance.classify(nearest,a.pose.p,thresholds,previous,forced);
         if(a.simulation_lod<previous){
             // 升级立即使用当前固定步，不补发远端旧移动，防止瞬移接敌。
             a.idle_steps=0;a.ai_goal_valid=false;a.ai_perceived=false;

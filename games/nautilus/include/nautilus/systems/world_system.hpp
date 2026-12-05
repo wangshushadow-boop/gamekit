@@ -13,18 +13,22 @@ public:
         const Planet& planet,ActorRegistry& actors,PlayerAssetsSystem& assets,MessageSink messages={})
         :config_(config),scheduler_(scheduler),spatial_system_(spatial),planet_(planet),actors_(actors),assets_(assets),messages_(messages){}
     void initialize();
-    void set_home_access(bool allowed) noexcept { home_access_=allowed; }
-    nautilus_error facility_action(uint64_t building_id,uint32_t operation,uint64_t item_id,uint32_t quantity);
+    void set_owner(uint64_t owner) noexcept { owner_id_=owner; }
+    bool may_manage(const ActorRuntime& actor)const noexcept{
+        return actor.session && actor.player_id && actor.player_id==owner_id_;
+    }
+    bool near_shop(const ActorRuntime& actor)const{return distance(actor.pose.p,home_)<=config_.shop_reach;}
+    nautilus_error facility_action(const ActorRuntime& player,uint64_t building_id,uint32_t operation,uint64_t item_id,uint32_t quantity);
     nautilus_error facility_state(uint64_t building_id,nautilus_facility_state& out) const;
     nautilus_error warehouse_items(uint64_t building_id,std::vector<nautilus_player_item>& out) const;
-    void interact();
-    void plant();
-    uint32_t craft(uint32_t kind);
+    void interact(const ActorRuntime& player);
+    void plant(const ActorRuntime& player);
+    uint32_t craft(const ActorRuntime& player,uint32_t kind);
     bool preview_building(uint32_t kind,double rotation_rad,nautilus_building& out) const;
-    uint32_t place_building(uint32_t kind,double rotation_rad=0.);
-    uint32_t remove_building(uint64_t id=0);
-    bool can_gather_resource(const nautilus_resource& resource)const;
-    void collect_resource(size_t index);
+    uint32_t place_building(const ActorRuntime& player,uint32_t kind,double rotation_rad=0.);
+    uint32_t remove_building(const ActorRuntime& player,uint64_t id=0);
+    bool can_gather_resource(const ActorRuntime& player,const nautilus_resource& resource)const;
+    void collect_resource(const ActorRuntime& player,size_t index);
     void rebuild_spatial();
     void refresh_obstacles(){spatial_system_.refresh_obstacles(scenery_,resources_,construction_.buildings());}
     void advance_cooldowns(double dt,double growth);
@@ -46,7 +50,7 @@ public:
     bool restore_progress(const PlanetProgress& world,uint32_t collection_mask);
 private:
     // 单星球默认自有。Universe 在切换、放弃和恢复时同步权限，命令执行时再判定。
-    bool home_access_=true;
+    uint64_t owner_id_=1;
     const nautilus_building* reachable_facility(uint64_t building_id) const;
     bool facility_occupied(uint64_t building_id) const;
     void erase_facility(uint64_t building_id);

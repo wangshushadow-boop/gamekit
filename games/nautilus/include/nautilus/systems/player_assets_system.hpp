@@ -16,11 +16,12 @@ public:
     void grant_starter_items();
     uint32_t player_item_count(std::string_view definition)const;
     gamekit::inventory::InventoryError add_player(std::string_view item,uint32_t quantity);
+    auto give(ActorId actor,std::string_view item){return inventory_system_.give(actor,item);}
     uint32_t berries()const;
     bool add_berry(uint32_t quantity=1);
     bool take_berry();
     bool take_item(std::string_view definition,uint32_t quantity=1);
-    nautilus_error use_healing_pill();
+    nautilus_error use_healing_pill(const ActorRuntime& player);
     nautilus_error transfer_warehouse(uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity);
     auto warehouse_items(uint64_t id)const{return inventory_system_.warehouse_items(id);}
     auto capture_warehouse(uint64_t id) const{return inventory_system_.capture_warehouse(id);}

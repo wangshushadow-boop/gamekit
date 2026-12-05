@@ -31,9 +31,12 @@ public:
     void load_templates(const std::filesystem::path& root);
     void create_merchant();
     void create_player_bags();
+    bool create_guest_bag(ActorId actor);
+    gamekit::inventory::InventoryError give(ActorId actor,std::string_view item);
+    bool consume_one(ActorId actor,std::string_view item);
     void attach(uint64_t actor);
     // 重生时使用内部临时容器，保留原始装备实例。
-    struct Recovery {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};uint64_t npc_bag=0;};
+    struct Recovery {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};uint64_t actor_bag=0;};
     Recovery release_for_respawn(uint64_t actor);
     void restore_after_respawn(uint64_t actor,const Recovery& recovery);
 
@@ -85,7 +88,7 @@ public:
     bool restore_merchant_stock(const PlanetProgress& world);
     // 对外只开放原子交易操作，不暴露 InventoryManager 或容器 ID。
     uint32_t trade(gamekit::economy::EconomyManager& economy,uint64_t& request,
-        uint64_t player_wallet,uint64_t merchant_wallet,uint32_t action);
+        uint64_t player_wallet,uint64_t merchant_wallet,uint32_t action,ActorId guest=0);
 private:
     gamekit::inventory::InventorySnapshot warehouse_snapshot(uint64_t building_id) const;
     uint64_t ensure_warehouse(uint64_t building_id);
@@ -97,8 +100,8 @@ private:
     const Config& config_;
     gamekit::inventory::InventoryManager inventory_;
     gamekit::equipment::EquipmentManager equipment_;
-    struct NpcLoadout {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};};
-    std::unordered_map<uint64_t,NpcLoadout> npc_loadouts_;
+    struct ActorLoadout {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};};
+    std::unordered_map<uint64_t,ActorLoadout> actor_loadouts_;
     uint64_t player_actor_id_=0,merchant_bag_=0;
     uint64_t revision_=1;
     std::vector<uint64_t> bags_;

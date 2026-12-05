@@ -37,7 +37,8 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     auto& a=actors_[from];auto& b=actors_[to];
     const auto source=value(characters_.get_snapshot(a.id)),target=value(characters_.get_snapshot(b.id));
     auto* attack=a.combat.get();auto* defense=b.combat.get();
-    const bool player_target=b.id==actors_.player().id;
+    if(!a.present()||!b.present())return false;
+    const bool player_target=b.player_id!=0;
     if(!source.alive||!target.alive||!hostile(source.faction,target.faction)){if(attack)++attack->attack_debug_.other_rejected;return false;}
     const auto dist=distance(a.pose.p,b.pose.p);
     // 闪避无敌仅在配置的起始窗口内生效，AI 仍继续冲撞。
@@ -168,7 +169,7 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
     const double range=action_system_.attack_range(owner);
     const auto main=combat.attack_gear_;
     const double stop_distance=weapon_system_.profile(main).attack->approach_distance_m;
-    const bool tool=owner.id==actors_.player().id&&weapon_system_.gathers(main,ability_system_);
+    const bool tool=owner.session&&weapon_system_.gathers(main,ability_system_);
     if(tool&&!locked_id){
         combat.gather_target_=find_gather_target(owner,std::nullopt,true);
         if(combat.gather_target_)return;
@@ -205,7 +206,7 @@ std::optional<size_t> CombatExecutor::find_gather_target(const ActorRuntime& act
     double nearest=config_.reach;std::optional<size_t> best;
     for(auto i:spatial_system_.resources_near(actor.pose.p,config_.reach,resources_.size())){
         const auto& node=resources_[i];
-        if(node.ready>0||(kind&&node.kind!=*kind)||(directional&&!effects_.can_gather(effects_.user,node)))continue;
+        if(node.ready>0||(kind&&node.kind!=*kind)||(directional&&!effects_.can_gather(effects_.user,actor,node)))continue;
         const auto d=distance(actor.pose.p,node.p);
         if(d<=nearest){best=i;nearest=d;}
     }
@@ -216,8 +217,8 @@ void CombatExecutor::execute_effect(const AbilityEffect& effect){
         case AbilityEffectKind::select_target:select_melee_target(effect.source,effect.target);break;
         case AbilityEffectKind::launch_projectile:loose_arrow(effect.source,effect.charge);break;
         case AbilityEffectKind::gather_resource:{
-            const auto actor=actors_.index_of(effect.source);if(!actor||effect.source!=actors_.player().id)return;
-            if(const auto target=find_gather_target(actors_[*actor],effect.resource_kind,false))effects_.collect(effects_.user,*target);
+            const auto actor=actors_.index_of(effect.source);if(!actor||!actors_[*actor].session)return;
+            if(const auto target=find_gather_target(actors_[*actor],effect.resource_kind,false))effects_.collect(effects_.user,actors_[*actor],*target);
             else effects_.say(effects_.user,NAUTILUS_RESOURCE_MISSING);
             break;
         }
@@ -236,8 +237,8 @@ void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick)
             // 采集目标一旦选定，本次能力只能采集；失效时不转为攻击或重复发放资源。
             if(!combat.attack_resolved_){
                 combat.attack_resolved_=true;
-                if(combat.gather_target_&&*combat.gather_target_<resources_.size()&&effects_.can_gather(effects_.user,resources_[*combat.gather_target_]))
-                    effects_.collect(effects_.user,*combat.gather_target_);
+                if(combat.gather_target_&&*combat.gather_target_<resources_.size()&&effects_.can_gather(effects_.user,owner,resources_[*combat.gather_target_]))
+                    effects_.collect(effects_.user,owner,*combat.gather_target_);
                 else if(owner.id==actors_.player().id)effects_.say(effects_.user,NAUTILUS_RESOURCE_MISSING);
             }
             break;

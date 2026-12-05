@@ -170,6 +170,7 @@ std::unique_ptr<Game> Universe::activate(const PlanetEntry& e,const PlayerData& 
     return next;
 }
 nautilus_error Universe::travel(uint64_t id,uint32_t action){
+    if(active_->multiplayer())return NAUTILUS_DENIED;
     auto* target=find(id);if(!target)return NAUTILUS_UNKNOWN_PLANET;
     if(action>NAUTILUS_ABANDON)return NAUTILUS_INVALID_ARGUMENT;
     if(action==NAUTILUS_ABANDON){

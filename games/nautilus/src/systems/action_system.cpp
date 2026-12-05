@@ -35,7 +35,7 @@ bool ActionSystem::request_ability(const AbilityRequest& request) {
     const auto source=ctx_.actors_.index_of(request.actor);
     if(!source)return false;
     auto& actor=ctx_.actors_[*source];
-    if(actor.mode==NAUTILUS_REST)return false;
+    if(!actor.present()||actor.mode==NAUTILUS_REST)return false;
     // 松键只消费本角色当前按住的通道；目标消失时也必须允许取消蓄力。
     if(request.intent==AbilityIntent::release)return actor.combat&&abilities_.attack_release(actor,request.channel);
     if(request.intent==AbilityIntent::cancel_prepare){
@@ -47,7 +47,7 @@ bool ActionSystem::request_ability(const AbilityRequest& request) {
     if(request.intent==AbilityIntent::gather){
         // 直接采集是原有世界交互能力，无武器要求；同样经过存活、落地、动作互斥门禁。
         if((request.resource_kind!=NAUTILUS_WOOD&&request.resource_kind!=NAUTILUS_STONE)||
-            actor.id!=ctx_.actors_.player().id||!actor.combat||queries_.attack_remaining(actor)>0||queries_.dodge_elapsed(actor)>=0||
+            !actor.session||!actor.combat||queries_.attack_remaining(actor)>0||queries_.dodge_elapsed(actor)>=0||
             queries_.switching(actor)||!ctx_.action_policies_.attack.permits(queries_.actor_tags(actor)))return false;
         ctx_.effects_.execute(ctx_.effects_.user,{AbilityEffectKind::gather_resource,actor.id,0,0.,request.resource_kind});
         return true;
@@ -131,7 +131,7 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
             case NAUTILUS_JUMP:locomotion_.jump(actor);break;
             case NAUTILUS_JUMP_PRESS:locomotion_.press_jump(actor);break;
             case actor_switch_command:equipment_.request_switch(actor,action.locked_id);break;
-            default:if(actor.id==ctx_.actors_.player().id)ctx_.effects_.world_command(ctx_.effects_.user,action);break;
+            default:if(actor.session)ctx_.effects_.world_command(ctx_.effects_.user,action);break;
         }
     }
     abilities_.tick_attack_hold(actor,dt);

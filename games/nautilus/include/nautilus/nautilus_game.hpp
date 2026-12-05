@@ -119,11 +119,11 @@ public:
     bool preview_building(uint32_t kind,double rotation,nautilus_building& out) const {
         return world_system_.preview_building(kind,rotation,out);
     }
-    uint32_t craft_building(uint32_t kind){return world_system_.craft(kind);}
-    uint32_t place_building(uint32_t kind,double rotation){return world_system_.place_building(kind,rotation);}
-    uint32_t remove_building(uint64_t id){return world_system_.remove_building(id);}
+    uint32_t craft_building(uint32_t kind){return world_system_.craft(player_actor(),kind);}
+    uint32_t place_building(uint32_t kind,double rotation){return world_system_.place_building(player_actor(),kind,rotation);}
+    uint32_t remove_building(uint64_t id){return world_system_.remove_building(player_actor(),id);}
     nautilus_error facility_action(uint64_t id,uint32_t op,uint64_t item,uint32_t count){
-        return world_system_.facility_action(id,op,item,count);
+        return world_system_.facility_action(player_actor(),id,op,item,count);
     }
     nautilus_error facility_state(uint64_t id,nautilus_facility_state& out)const{return world_system_.facility_state(id,out);}
     nautilus_error warehouse_items(uint64_t id,std::vector<nautilus_player_item>& out)const{return world_system_.warehouse_items(id,out);}
@@ -135,8 +135,32 @@ public:
     PlanetProgress capture_planet(uint64_t tick)const{return persistence_.capture_planet(tick);}
     bool restore_split(const PlayerData& player,const PlanetProgress& world){return persistence_.restore_split(player,world);}
     void set_time(uint64_t tick)noexcept{environment_system_.set_time(tick);}
-    void set_home_access(bool allowed) noexcept { world_system_.set_home_access(allowed); }
+    // 本地可信入口。加入返回本 Game 内的会话句柄，0 表示拒绝。
+    static constexpr size_t max_players=4;
+    uint64_t join_player(uint64_t player_id);
+    bool leave_player(uint64_t session);
+    uint64_t primary_session()const noexcept{return player_actor().session;}
+    bool multiplayer()const noexcept{return members_.size()>1;}
+    nautilus_error submit_player(uint64_t session,uint64_t sequence,int32_t walk,int32_t steer,
+        uint32_t flags,uint32_t action,uint64_t target=0);
+    nautilus_error switch_player_item(uint64_t session,uint64_t sequence,uint64_t item);
+    nautilus_error player_facility(uint64_t session,uint64_t sequence,uint64_t building,uint32_t op,uint64_t item=0,uint32_t count=0);
+    uint32_t player_build(uint64_t session,uint64_t sequence,uint32_t kind,double angle);
+    uint32_t player_craft(uint64_t session,uint64_t sequence,uint32_t kind);
+    uint32_t player_remove(uint64_t session,uint64_t sequence,uint64_t building);
+    struct LocalView{
+        ActorId self;
+        uint64_t tick;
+        PlayerInventoryView inventory;
+        std::vector<nautilus_actor> visible;
+    };
+    std::optional<LocalView> player_view(uint64_t session)const;
+    void set_home_access(bool allowed) noexcept { world_system_.set_owner(allowed?player_id_:0); }
 private:
+    struct Member{size_t index;uint64_t wallet=0,sequence=0;};
+    std::vector<Member> members_{{0}};
+    uint64_t last_session_=1;
+    ActorRuntime* accept(uint64_t session,uint64_t sequence);
     ActorRuntime& player_actor() noexcept{return actors_.player();}
     const ActorRuntime& player_actor() const noexcept{return actors_.player();}
     AbilityRuntime& combat_state() noexcept{return *player_actor().combat;}

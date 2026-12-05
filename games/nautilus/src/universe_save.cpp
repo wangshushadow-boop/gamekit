@@ -180,6 +180,7 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
 }
 }
 std::string Universe::save()const{
+    if(active_->multiplayer())throw std::logic_error("单人存档不能保存多人会话");
     Node n;n["schema_version"]=5;n["generator_version"]=1;n["universe_seed"]=config_.seed;
     n["initial_planet_id"]=initial_id_;n["initial_seed"]=initial_seed_;n["initial_style"]=initial_style_;n["tick"]=tick_;
     auto player=active_->capture_player();player.home_planet_id=home_id_;n["player"]=encode_player(player);

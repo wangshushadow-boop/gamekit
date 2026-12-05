@@ -176,3 +176,13 @@ NPC 通过 ActionSystem 的只读 AbilityOptions 获取实际输入通道的轻�
 ## 动作域职责收敛（架构 P1）
 
 ActionSystem 仅负责统一动作请求、固定步协调、跨域状态取消；内部组合 ActionQueries（只读标签/准入/能力快照）、AbilityActions（攻击、持续能力及自身能力）、LocomotionActions（跳跃/闪避）、EquipmentActions（换装）。ActionContext 仅集中既有依赖与体力操作，组件不复制角色状态或时间线，不反向访问 Game 或 ActionSystem。所有动作入口显式接收 ActorRuntime 或 ActorId；删除 player_actions.cpp 与隐式玩家包装，配置和存档结构不变。删除旧武器扫掠/盾面结果回调及对应 Godot 桥接，统一使用 nautilus_set_pose_sampler 采样挂点；原生专项测试也走真实几何执行器。原生无引擎数值基准仍保留；已注册采样器失败时不允许回退。C ABI 删除旧接口，须重编客户端。
+
+## 本地多人原型
+
+C++ 同星球合作测试模拟主人与访客。Godot 和网页仍使用单机入口。范围和限制见 [多人会话设计](docs/universe-design.md#同星球本地合作第一阶段)。从仓库根目录运行以下命令。
+
+```sh
+cmake --preset dev
+cmake --build --preset dev --target nautilus_local_players_test
+ctest --preset dev -R nautilus.local_players -V
+```

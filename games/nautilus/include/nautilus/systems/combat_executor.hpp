@@ -10,8 +10,8 @@ struct CombatEffects {
     void (*respawn)(void*,size_t);
     void (*prepare_npc)(void*,ActorId,ActorId);
     void (*say)(void*,uint32_t);
-    bool (*can_gather)(void*,const nautilus_resource&);
-    void (*collect)(void*,size_t);
+    bool (*can_gather)(void*,const ActorRuntime&,const nautilus_resource&);
+    void (*collect)(void*,const ActorRuntime&,size_t);
 };
 class CombatExecutor {
 public:

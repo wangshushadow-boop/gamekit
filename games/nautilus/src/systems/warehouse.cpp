@@ -103,13 +103,15 @@ nautilus_error PlayerAssetsSystem::transfer_warehouse(uint64_t building_id,bool 
     return result;
 }
 
-nautilus_error PlayerAssetsSystem::use_healing_pill(){
-    const auto state=player_attributes();
-    if(state.health<=0||player_actor().mode==NAUTILUS_REST)return NAUTILUS_DENIED;
-    if(state.health>=state.max_health)return NAUTILUS_FULL_HEALTH;
+nautilus_error PlayerAssetsSystem::use_healing_pill(const ActorRuntime& player){
+    const auto snapshot=characters_.get_snapshot(player.id);
+    if(!player.session||!snapshot)return NAUTILUS_DENIED;
+    const auto& state=snapshot.value;
+    if(state.health<=0||player.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
+    if(state.health>=state.effective_attributes.max_health)return NAUTILUS_FULL_HEALTH;
     const auto& recipe=config_.home.recipe;
-    if(!take_item(recipe.output_item))return NAUTILUS_NO_MATERIALS;
-    if(!characters_.apply_health_delta(player_actor().id,static_cast<float>(recipe.heal_hp)))
+    if(!inventory_system_.consume_one(player.id,recipe.output_item))return NAUTILUS_NO_MATERIALS;
+    if(!characters_.apply_health_delta(player.id,static_cast<float>(recipe.heal_hp)))
         throw std::logic_error("使用丹药时角色生命状态无效");
     return NAUTILUS_OK;
 }

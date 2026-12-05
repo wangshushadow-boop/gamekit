@@ -77,7 +77,7 @@ int main(int argc,char** argv){
     const uint64_t tick=1;
     MovementSystem combat_motion(config,combat_spatial,combat_actors,characters,planet);
     CombatEffects battle_effects{nullptr,[](void*,size_t){},[](void*,size_t,size_t){},[](void*,uint32_t){},
-        [](void*,const nautilus_resource&){return false;},[](void*,size_t){}};
+        [](void*,const nautilus::ActorRuntime&,const nautilus_resource&){return false;},[](void*,const nautilus::ActorRuntime&,size_t){}};
     CombatExecutor battle(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,combat_motion,actions,rules,
         planet,resources,scenery,buildings,tick,battle_effects);
     battle.execute_effect({AbilityEffectKind::select_target,player.value,beast.value});

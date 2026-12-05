@@ -70,7 +70,8 @@ const AttackDefinition* ActionQueries::entry_attack(const ActorRuntime& actor,bo
 }
 
 bool ActionQueries::can_attack(ActorId source,ActorId target)const {
-    if(!source||!target||source==target||!ctx_.actors_.index_of(source)||!ctx_.actors_.index_of(target))return false;
+    const auto from=ctx_.actors_.index_of(source),to=ctx_.actors_.index_of(target);
+    if(source==target||!from||!to||!ctx_.actors_[*from].present()||!ctx_.actors_[*to].present())return false;
     const auto a=ctx_.characters_.get_snapshot(source),b=ctx_.characters_.get_snapshot(target);
     return a&&b&&a.value.alive&&b.value.alive&&hostile(a.value.faction,b.value.faction);
 }
@@ -189,7 +190,7 @@ bool ActionQueries::guard_active(const ActorRuntime& a)const noexcept {
 }
 
 bool ActionQueries::perfect_guard(const ActorRuntime& a)const noexcept {
-    return a.id==ctx_.actors_.player().id&&guard_active(a)&&guard_gear(a)!=unarmed_gear&&!a.combat->sustained.perfect_used&&a.combat->sustained.age_s<=ctx_.config_.perfect_guard_s+1e-9;
+    return a.session&&guard_active(a)&&guard_gear(a)!=unarmed_gear&&!a.combat->sustained.perfect_used&&a.combat->sustained.age_s<=ctx_.config_.perfect_guard_s+1e-9;
 }
 
 bool ActionQueries::any_attack_active()const noexcept {

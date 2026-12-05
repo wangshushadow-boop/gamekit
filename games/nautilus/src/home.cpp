@@ -10,22 +10,22 @@ using E=gamekit::inventory::InventoryError;
 constexpr size_t max_bushes=4096;
 constexpr uint64_t max_friendship=9007199254740991ULL; // 客户端可精确表示的整数上限
 }
-void WorldSystem::interact(){
-    const auto& player=actors_[0];const auto& rabbit=actors_[1];
-    if(rabbit.mode!=NAUTILUS_REST&&distance(player.pose.p,rabbit.pose.p)<config_.reach&&assets_.berries()){
+void WorldSystem::interact(const ActorRuntime& player){
+    const auto& rabbit=actors_[1];
+    if(player.id==actors_.player().id&&rabbit.mode!=NAUTILUS_REST&&distance(player.pose.p,rabbit.pose.p)<config_.reach&&assets_.berries()){
         if(assets_.take_berry()){friendship_=std::min(friendship_+1,max_friendship);say(NAUTILUS_FED);}return;
     }
     auto it=bushes_.end();
     for(auto i:spatial_system_.bushes_near(player.pose.p,config_.reach,bushes_.size()))if(bushes_[i].ready==0&&distance(player.pose.p,bushes_[i].p)<config_.reach){it=bushes_.begin()+i;break;}
     if(it==bushes_.end()){say(NAUTILUS_NO_FRUIT);return;}
     active_bushes_.reserve(active_bushes_.size()+1);
-    if(!assets_.add_berry()){say(NAUTILUS_BAG_FULL);return;}
-    it->ready=config_.regrow;active_bushes_.push_back(size_t(it-bushes_.begin()));collection_mask_|=NAUTILUS_FOUND_BERRY;say(NAUTILUS_COLLECTED);
+    if(assets_.give(player.id,"nautilus_berry")!=E::none){say(NAUTILUS_BAG_FULL);return;}
+    it->ready=config_.regrow;active_bushes_.push_back(size_t(it-bushes_.begin()));if(player.id==actors_.player().id)collection_mask_|=NAUTILUS_FOUND_BERRY;say(NAUTILUS_COLLECTED);
 }
-void WorldSystem::plant(){
-    if(!home_access_){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
+void WorldSystem::plant(const ActorRuntime& player){
+    if(!may_manage(player)){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
     if(!assets_.berries()&&!assets_.player_item_count("nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
-    const auto p=actors_[0].pose.p;
+    const auto p=player.pose.p;
     const bool near_building=std::any_of(buildings().begin(),buildings().end(),[&](const auto& b){return distance(p,b.p)<building_radius(b.kind)+.55;});
     if(water_at(p)||near_building||std::any_of(bushes_.begin(),bushes_.end(),[&](const auto& b){return distance(p,b.p)<1.3;})){say(NAUTILUS_TOO_CLOSE);return;}
     if(bushes_.size()>=max_bushes){say(NAUTILUS_GARDEN_FULL);return;}
@@ -68,37 +68,38 @@ void WorldSystem::advance_cooldowns(double dt,double growth){
     update_home(dt);
 }
 // 出手和落刀共用前方 90° 的采集范围。
-bool WorldSystem::can_gather_resource(const nautilus_resource& resource) const{
-    if(resource.ready>0||actors_.player().height_>config_.charge_height)return false;
-    const auto& pose=actors_[0].pose;
+bool WorldSystem::can_gather_resource(const ActorRuntime& player,const nautilus_resource& resource) const{
+    if(resource.ready>0||player.height_>config_.charge_height)return false;
+    const auto& pose=player.pose;
     const double d=distance(pose.p,resource.p);
     return d<=config_.reach&&(d<.001||dot(pose.f,toward(pose.p,resource.p))>=0.7071067811865476);
 }
-void WorldSystem::collect_resource(size_t index){
-    if(index>=resources_.size()||resources_[index].ready!=0)return;
+void WorldSystem::collect_resource(const ActorRuntime& player,size_t index){
+    if(!player.session||index>=resources_.size()||resources_[index].ready!=0||
+       distance(player.pose.p,resources_[index].p)>config_.reach)return;
     auto& resource=resources_[index];
     active_resources_.reserve(active_resources_.size()+1);
-    if(assets_.add_player(resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone",1)!=E::none){say(NAUTILUS_BAG_FULL);return;}
+    if(assets_.give(player.id,resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone")!=E::none){say(NAUTILUS_BAG_FULL);return;}
     resource.ready=config_.resource_regrow_s;
     active_resources_.push_back(index);
-    collection_mask_|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
+    if(player.id==actors_.player().id)collection_mask_|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
     say(NAUTILUS_GATHERED);
 }
-uint32_t WorldSystem::craft(uint32_t kind){
-    const uint32_t result = home_access_ ? construction_.craft(*this, kind) : uint32_t(NAUTILUS_OWNERSHIP_REQUIRED);
+uint32_t WorldSystem::craft(const ActorRuntime& player,uint32_t kind){
+    const uint32_t result = may_manage(player) ? construction_.craft(*this, kind) : uint32_t(NAUTILUS_OWNERSHIP_REQUIRED);
     say(result);
     return result;
 }
 bool WorldSystem::preview_building(uint32_t kind,double rotation_rad,nautilus_building& out) const{
-    return construction_.preview(*this, kind, rotation_rad, out) && home_access_;
+    return construction_.preview(*this, kind, rotation_rad, out) && may_manage(actors_.player());
 }
-uint32_t WorldSystem::place_building(uint32_t kind,double rotation_rad){
-    const uint32_t result = home_access_ ? construction_.place(*this, kind, rotation_rad) : uint32_t(NAUTILUS_OWNERSHIP_REQUIRED);
+uint32_t WorldSystem::place_building(const ActorRuntime& player,uint32_t kind,double rotation_rad){
+    const uint32_t result = may_manage(player) ? construction_.place(*this, kind, rotation_rad) : uint32_t(NAUTILUS_OWNERSHIP_REQUIRED);
     say(result);
     return result;
 }
-uint32_t WorldSystem::remove_building(uint64_t id){
-    const uint32_t result = home_access_ ? construction_.remove(*this, id) : uint32_t(NAUTILUS_OWNERSHIP_REQUIRED);
+uint32_t WorldSystem::remove_building(const ActorRuntime& player,uint64_t id){
+    const uint32_t result = may_manage(player) ? construction_.remove(*this, id) : uint32_t(NAUTILUS_OWNERSHIP_REQUIRED);
     say(result);
     return result;
 }

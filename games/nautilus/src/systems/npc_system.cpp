@@ -156,7 +156,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
     for(size_t index=1;index<step.actors.size();++index){
         auto& a=step.actors[index];
         // 普通动物仍使用原轻量自身能力，不为其分配人形能力查询及库存状态。
-        if(!a.control||!a.combat||a.mode==NAUTILUS_REST)continue;
+        if(a.player_id||!a.control||!a.combat||a.mode==NAUTILUS_REST)continue;
         const auto options=step.effects.ability_options(step.effects.user,a,0);
         const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
         const double sense=tactics.alert_range_m;
@@ -320,7 +320,7 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
                 const auto food=select_food(candidates);
                 a.ai_food=food.id?std::optional<size_t>(size_t(food.id-1)):std::nullopt;
                 const ai::Candidate friend_candidate{step.actors[0].id,static_cast<float>(step.spatial.distance(a.pose.p,step.actors[0].pose.p)),angle_to(step.actors[0].pose.p),0,0,
-                    index==1&&step.friendship?(perceive(step.actors[0].pose.p,follow_radius())|AI_ALIVE):0u,0};
+                    index==1&&step.actors[0].session&&step.friendship?(perceive(step.actors[0].pose.p,follow_radius())|AI_ALIVE):0u,0};
                 const auto follow=select_friend(friend_candidate);
                 a.ai_follow=follow.id;
             }
