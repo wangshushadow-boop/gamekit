@@ -154,10 +154,10 @@ bool SpatialSystem::can_approach(Vec3 from,Vec3 goal) const noexcept {
     const SurfaceNavigation nav(spatial_query_,shapes,config_.radius,false);
     return !nav.move({point(scale(probe.p,config_.radius)),point(probe.f),.08,config_.player_radius_m,true}).blocked;
 }
-bool SpatialSystem::move_pose(Pose& pose,double distance_m,bool avoid,bool slide,double height,std::span<const double> bodies) const noexcept {
+bool SpatialSystem::move_pose(Pose& pose,double distance_m,double clearance,bool avoid,bool slide,double height,std::span<const double> bodies) const noexcept {
     // 所有局部步、绕障探针和侧滑均在最大行程+探测余量内；保留原始障碍顺序。
     std::vector<double> scratch;
-    auto shapes=local_obstacles(pose.p,pose.p,std::abs(distance_m)+3*config_.player_radius_m+.08,scratch,height);
+    auto shapes=local_obstacles(pose.p,pose.p,std::abs(distance_m)+3*clearance+.08,scratch,height);
     if(!bodies.empty()){
         if(shapes.data()!=scratch.data())scratch.assign(shapes.begin(),shapes.end());
         scratch.insert(scratch.end(),bodies.begin(),bodies.end());
@@ -165,7 +165,7 @@ bool SpatialSystem::move_pose(Pose& pose,double distance_m,bool avoid,bool slide
     }
     if(surface_motion_){
         const gamekit_surface_motion_request request{{pose.p.x,pose.p.y,pose.p.z},
-            {pose.f.x,pose.f.y,pose.f.z},distance_m,config_.radius,config_.player_radius_m,int32_t(avoid),int32_t(slide)};
+            {pose.f.x,pose.f.y,pose.f.z},distance_m,config_.radius,clearance,int32_t(avoid),int32_t(slide)};
         gamekit_surface_motion_result result{};
         if(surface_motion_(motion_user_,&request,shapes.data(),uint32_t(shapes.size()/4),&result)!=0)return false;
         const Pose actual{{result.p[0],result.p[1],result.p[2]},{result.f[0],result.f[1],result.f[2]}};
@@ -176,7 +176,7 @@ bool SpatialSystem::move_pose(Pose& pose,double distance_m,bool avoid,bool slide
         return result.blocked==0;
     }
     const SurfaceNavigation nav(spatial_query_,shapes,config_.radius,slide);
-    const auto result=nav.move({point(scale(pose.p,config_.radius)),point(pose.f),distance_m,config_.player_radius_m,avoid});
+    const auto result=nav.move({point(scale(pose.p,config_.radius)),point(pose.f),distance_m,clearance,avoid});
     if(std::abs(result.travelled_m)>1e-9)
         pose={scale(vector(result.position),1/config_.radius),vector(result.forward)};
     return !result.blocked;

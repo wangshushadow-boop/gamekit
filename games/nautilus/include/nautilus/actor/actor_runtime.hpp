@@ -58,6 +58,9 @@ struct AbilityRuntime {
 struct PursuitMemory {
     ActorId target=0;
     Pose clue; // 最后已知位置和移动方向
+    bool retaliating=false;
+    std::optional<uint64_t> started;
+    std::optional<uint64_t> blocked_since;
     uint64_t observed=0;
     std::optional<uint64_t> lost;
     Vec3 goal{},progress{};
@@ -74,7 +77,11 @@ struct ActorRuntime {
     uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
     ActorId target_id=0;
     PursuitMemory pursuit;
-    std::optional<Vec3> retaliation_origin; // 受击或支援时攻击者的位置，用于限制追击
+    ActorId last_enemy=0;
+    const char* disengage_reason=""; // 静态调试文本，归巢后仍可查看
+    void record_disengage(const char* reason) noexcept{
+        if(target_id){last_enemy=target_id;disengage_reason=reason;}
+    }
     // 低频 AI 缓存只保存目标 ID 或果丛下标；运动仍逐固定步执行。
     bool ai_perceived=false,ai_goal_valid=false,ai_player_visible=false;
     uint32_t ai_action=0;

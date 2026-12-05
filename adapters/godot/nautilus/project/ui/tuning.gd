@@ -34,7 +34,7 @@ var scroll:=ScrollContainer.new()
 var project_root:=""
 var catalog:Dictionary={}
 var file_tips:Dictionary={}
-var matched_rows:Dictionary={}
+var search_rows:Array=[]
 var documents:Dictionary={}
 var session_changes:Dictionary={}
 var current:=""
@@ -225,17 +225,17 @@ func filter_files(text:String,field_index:int=-1)->void:
 	flush_edits()
 	var query:=text.strip_edges()
 	files.clear()
-	matched_rows.clear()
+	search_rows.clear()
 	var selected:=0
 	for path:String in file_tips:
 		var tip:String=file_tips[path]
-		if not query.is_empty() and path.findn(query)<0 and tip.findn(query)<0:
-			var matches:Array=[]
+		if not query.is_empty():
+			var whole_file:=path.findn(query)>=0 or tip.findn(query)>=0
+			var first:=search_rows.size()
 			for row in document(path).rows:
-				if str(row.search_text).findn(query)>=0 or str(row.draft).findn(query)>=0:
-					matches.append(row)
-			if matches.is_empty():continue
-			matched_rows[path]=matches
+				if whole_file or str(row.search_text).findn(query)>=0 or str(row.draft).findn(query)>=0:
+					search_rows.append({"file":files.item_count,"row":row})
+			if search_rows.size()==first:continue
 		var index:=files.item_count
 		files.add_item(path)
 		files.get_popup().set_item_tooltip(index,tip)
@@ -248,20 +248,26 @@ func filter_files(text:String,field_index:int=-1)->void:
 		status.text="没有匹配的配置。"
 		draw_rows()
 	else:
-		files.select(selected)
-		select_file(selected,field_index)
+		select_file(selected if query.is_empty() else 0,field_index)
 
-func select_file(index:int,field_index:int=-1)->void:
+func activate_file(index:int)->void:
 	flush_edits()
+	files.select(index)
 	current=files.get_item_text(index)
 	files.tooltip_text=files.get_popup().get_item_tooltip(index)
 	var doc:=document(current)
-	page=floori(float(maxi(0,field_index))/PAGE_SIZE)
+	save_button.disabled=project_root.is_empty() or doc.rows.is_empty() or (not game_scene.ready_to_play and current==MOVEMENT)
 	status.text="有效修改自动生效。「重置」恢复当前文件默认值，「写入」保存到项目。"
 	if current==PRESENTATION:status.text="模型尺寸、朝向和握点可在当前场景应用。导入新素材和烘焙动画需要构建资源。"
 	if not game_scene.ready_to_play:status.text="在开始菜单应用业务配置，将用于新家园。"
-	if not search.text.is_empty():status.text+=" 右键字段名可查看完整文件。"
+	if not search_rows.is_empty():status.text="按文件分组显示。重置和写入仅作用于上方选中的文件。右键字段名查看完整文件。"
 	if doc.error!="":status.text=str(doc.error)
+
+func select_file(index:int,field_index:int=-1)->void:
+	activate_file(index)
+	if not search_rows.is_empty() and index>0:
+		field_index=search_rows.find_custom(func(entry):return entry.file==index)
+	page=floori(float(maxi(0,field_index))/PAGE_SIZE)
 	draw_rows(field_index)
 
 func live_file()->bool:
@@ -365,9 +371,10 @@ func apply_native(content:String,validate_only:bool=false)->bool:
 			return false
 	return true
 
-func open_field_file(event:InputEvent,row:Dictionary)->void:
+func open_field_file(event:InputEvent,row:Dictionary,file_index:int)->void:
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:
 		get_viewport().set_input_as_handled()
+		activate_file(file_index)
 		var index:int=documents[current].rows.find(row)
 		search.text=""
 		filter_files("",index)
@@ -410,15 +417,30 @@ func draw_rows(field_index:int=-1)->void:
 		fields.remove_child(child)
 		child.queue_free()
 	scroll.scroll_vertical=0
-	var rows:Array=matched_rows.get(current,documents[current].rows) if not current.is_empty() else []
+	var searching:=not search_rows.is_empty()
+	var rows:Array=search_rows if searching else (documents[current].rows if not current.is_empty() else [])
 	var grip_rows:Array=[]
-	if current==PRESENTATION:
-		grip_rows=documents[current].rows.filter(func(row):return str(row.path).begins_with(GRIP_FIELD))
+	var last_file:=""
 	var last_parent:=""
 	var weapon_hint:=""
 	var target:LineEdit
 	for i in range(page*PAGE_SIZE,mini(rows.size(),(page+1)*PAGE_SIZE)):
-		var row:Dictionary=rows[i]
+		var file_index:int=rows[i].file if searching else files.selected
+		var path:=files.get_item_text(file_index)
+		var row:Dictionary=rows[i].row if searching else rows[i]
+		if path!=last_file:
+			if searching:
+				if last_file.is_empty() and field_index<0 and current!=path:activate_file(file_index)
+				fields.add_child(HSeparator.new())
+				var heading:=Label.new()
+				heading.text=path
+				heading.modulate=Color("8fd3ff")
+				heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+				fields.add_child(heading)
+			last_file=path
+			last_parent=""
+			weapon_hint=""
+			grip_rows=documents[path].rows.filter(func(entry):return str(entry.path).begins_with(GRIP_FIELD)) if path==PRESENTATION else []
 		var full:String=row.path
 		var depth:=full.count(".")
 		var parent:=full.left(full.rfind(".")) if "." in full else ""
@@ -426,13 +448,13 @@ func draw_rows(field_index:int=-1)->void:
 			var section:=Help.FieldLabel.new()
 			section.text=" ".repeat(depth-1)+parent
 			weapon_hint=""
-			if current==WEAPONS and parent.begins_with("weapons["):
+			if path==WEAPONS and parent.begins_with("weapons["):
 				# 搜索结果可能没有 item_id，从完整列表按装备标识读取中文名称。
-				var item_tip:=Help.group(parent.get_slice(".",0),documents[current].rows,documents[current].notes)
+				var item_tip:=Help.group(parent.get_slice(".",0),documents[path].rows,documents[path].notes)
 				weapon_hint=parent.get_slice(".",0)+" · "+item_tip.get_slice("\n",1)+"\n\n"
 			section.mouse_filter=Control.MOUSE_FILTER_STOP
 			section.mouse_entered.connect(func():
-				var doc:Dictionary=documents[current]
+				var doc:Dictionary=documents[path]
 				section.tooltip_text=weapon_hint+Help.group(parent,doc.rows,doc.notes))
 			fields.add_child(section)
 		last_parent=parent
@@ -442,7 +464,7 @@ func draw_rows(field_index:int=-1)->void:
 		label.text=" ".repeat(depth)+full.get_slice(".",depth)
 		label.tooltip_text=(weapon_hint if not parent.is_empty() else "")+row.help
 		if not search.text.is_empty():
-			label.gui_input.connect(open_field_file.bind(row))
+			label.gui_input.connect(open_field_file.bind(row,file_index))
 		label.mouse_filter=Control.MOUSE_FILTER_STOP
 		label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -457,7 +479,13 @@ func draw_rows(field_index:int=-1)->void:
 			drag.configure(row.key,edit,line,str(row.value).begins_with("["))
 			drag.released_value.connect(flush_edits)
 			edit.custom_minimum_size.x=130
-		edit.text_changed.connect(edit_field.bind(row,grip_rows,drag))
+		if searching:
+			edit.focus_entered.connect(func():
+				if current!=path:activate_file(file_index))
+		edit.text_changed.connect(func(value:String):
+			# 拖动数值不一定取得焦点，先应用上一文件的待处理修改。
+			if current!=path:activate_file(file_index)
+			edit_field(value,row,grip_rows,drag))
 		line.add_child(edit)
 		line.enable_hover(label,edit)
 		if i==field_index:target=edit
@@ -576,8 +604,13 @@ func reset_current()->void:
 	var old_path:=current
 	var old_page:=page
 	filter_files(search.text)
-	if current==old_path:
-		page=mini(old_page,maxi(0,ceili(float(matched_rows.get(current,reset.rows).size())/PAGE_SIZE)-1))
+	if not search_rows.is_empty():
+		for index in files.item_count:
+			if files.get_item_text(index)==old_path:
+				select_file(index)
+				break
+	elif current==old_path:
+		page=mini(old_page,maxi(0,ceili(float(reset.rows.size())/PAGE_SIZE)-1))
 		draw_rows()
 	status.text="已恢复当前文件的随包默认值："+old_path
 

@@ -27,7 +27,7 @@ int main(int argc,char** argv){
     CHECK(spatial.bushes_near(actors[1].pose.p,1,1)==std::vector<size_t>{0});
     spatial.refresh_obstacles({}, {}, {});
     const auto previous=actors[0].pose.p;
-    CHECK(spatial.move_pose(actors[0].pose,1,false));
+    CHECK(spatial.move_pose(actors[0].pose,1,config.player_radius_m,false));
     spatial.update_actor(actors,actors[0]);
     CHECK(std::abs(spatial.distance(previous,actors[0].pose.p)-1)<1e-6);
     actors[0].vertical_speed_=config.jump_speed;

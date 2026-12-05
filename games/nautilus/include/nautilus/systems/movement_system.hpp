@@ -19,6 +19,10 @@ public:
         for(unsigned i=0;i<bodies_.size();++i)bodies_[i]=geometry.body(i);
     }
 private:
+    double body_radius(unsigned kind) const noexcept {
+        return kind==NAUTILUS_PLAYER?config_.player_radius_m:bodies_[kind].radius;
+    }
+    double max_body_radius() const noexcept;
     std::array<BodyProfile,3> bodies_;
     const Config& config_;
     SpatialSystem& spatial_;

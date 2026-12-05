@@ -33,7 +33,10 @@ bool AbilityActions::advance_innate(ActorRuntime& a,double dt) {
         return true;
     }
     const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate;
-    if(!ability||!queries_.can_attack(a.id,a.target_id)){a.set_mode(NAUTILUS_IDLE);return true;}
+    if(!ability||!queries_.can_attack(a.id,a.target_id)){
+        a.record_disengage(ability?"目标失效或不可攻击":"冲撞能力不可用");
+        a.set_mode(NAUTILUS_IDLE);return true;
+    }
     if(a.mode==NAUTILUS_WINDUP&&!a.mode_remaining())a.set_mode(NAUTILUS_CHARGE,ability->active_s);
     return true;
 }

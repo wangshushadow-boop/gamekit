@@ -40,6 +40,10 @@ static void step_sampled_attack(Game& game,PoseProbe& probe){
 // 同一只向浆果丛横移的兔子：放慢箭速以区分瞄准旧位置和瞄准预计到达点。
 static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_house){
     Game stock(root,42);stock.grant_starter_items();
+    std::vector<nautilus_hurt_body> debug(stock.actor_count());
+    stock.read_hurt_bodies(debug);
+    CHECK(debug[0].alert_range_m==0&&debug[1].alert_range_m==0);
+    CHECK(debug[2].alert_range_m==load_config(root/"world.yaml").beast_alert_range_m);
     for(const auto& item:stock.player_inventory().items)
         if(std::string_view(item.definition_id)=="nautilus_bow")CHECK(stock.equip_item(item.id)==NAUTILUS_OK);
     const auto config=load_config(root/"world.yaml");
@@ -115,9 +119,14 @@ int main(int argc,char** argv){
     Game hostile(root,42);
     auto visitor=hostile.capture_player();
     const auto hunter=hostile.snapshot().actors[2];
-    Pose approach{hunter.p,scale(toward(hunter.p,visitor.p),-1)};
-    turn(approach,1.57);
-    advance(approach,(config.beast_alert_range_m+config.beast_charge_start_m)*.5/config.radius);
+    Pose approach{hunter.p,hunter.f};
+    for(int degrees:{-61,-60,0,60,61,180}){
+        auto probe=approach;
+        turn(probe,degrees*std::numbers::pi/180.);
+        advance(probe,1./config.radius);
+        CHECK(in_enemy_view(approach,probe.p)==(std::abs(degrees)<=60));
+    }
+    advance(approach,(config.beast_charge_start_m+1.3)/config.radius);
     visitor.p=approach.p;visitor.f=approach.f;
     CHECK(hostile.restore_split(visitor,hostile.capture_planet(0)));
     // 使用实际场景的参考碰撞与视线查询。
@@ -155,14 +164,15 @@ int main(int argc,char** argv){
     occluded=true;
     retreat.update(20);
     CHECK(retreat.snapshot().actors[2].mode==NAUTILUS_CHASE);
-    for(int i=0;i<config.enemy_search_duration_s/.02;++i)retreat.update(20);
+    for(int i=0;i<config.beast_min_chase_duration_s/.02&&retreat.snapshot().actors[2].mode==NAUTILUS_CHASE;++i)
+        retreat.update(20);
     CHECK(retreat.snapshot().actors[2].mode==NAUTILUS_RETURN);
     for(int i=0;i<250&&retreat.snapshot().actors[2].mode==NAUTILUS_RETURN;++i)retreat.update(20);
     CHECK(retreat.snapshot().actors[2].mode==NAUTILUS_IDLE);
     CHECK(angular(retreat.snapshot().actors[2].p,hunter.p)*config.radius<=.3);
     CHECK(retreat.read_impacts(peaceful_events)==0);
 
-    // 玩家沿离巢方向冲刺，追击者不能越过领地持续索敌。
+    // 玩家冲刺拉开间距，最短时间内不因超距脱战。
     Game leash(root,42);
     CHECK(leash.restore_split(visitor,leash.capture_planet(0)));
     leash.set_spatial_query({clear_query,nullptr});
@@ -170,11 +180,12 @@ int main(int argc,char** argv){
     CHECK(leash.snapshot().actors[2].mode==NAUTILUS_CHASE);
     CHECK(leash.submit_input(1,0,NAUTILUS_INPUT_SPRINT,0)==NAUTILUS_OK);
     bool disengaged=false;
-    for(int i=0;i<200&&!disengaged;++i){
+    for(int i=0;i<750&&!disengaged;++i){
         leash.update(20);
         disengaged=leash.snapshot().actors[2].mode==NAUTILUS_RETURN;
+        if(.2+(i+1)*.02<config.beast_min_chase_duration_s)CHECK(!disengaged);
     }
-    CHECK(disengaged&&angular(leash.snapshot().actors[0].p,hunter.p)*config.radius>config.beast_leash_m);
+    CHECK(disengaged&&angular(leash.snapshot().actors[0].p,leash.snapshot().actors[2].p)*config.radius>config.beast_leash_m);
     Game game(root,42);
     CHECK(game.equip_item(game.player_inventory().items.front().id)==0);
     const auto target=game.snapshot().actors[2];

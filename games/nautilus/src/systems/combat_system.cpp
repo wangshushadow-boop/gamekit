@@ -130,6 +130,7 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
             effects_.respawn(effects_.user,to);
             for(auto& animal:actors_){
                 if(animal.target_id==dead_id&&innate_ability(animal.kind)&&animal.mode!=NAUTILUS_REST&&animal.mode!=NAUTILUS_IDLE){
+                    animal.record_disengage("目标死亡");
                     animal.set_mode(NAUTILUS_RETURN,0);
                 }
             }
@@ -138,13 +139,14 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
         else{
             // 死亡位置保留到重生，不再瞬移回巢；死亡不继续执行硬直位移。
             b.status.hit_stun=b.status.push_remaining_m=b.status.push_remaining_s=0;
+            b.record_disengage("自身死亡");
             b.set_mode(NAUTILUS_REST,config_.rest);effects_.say(effects_.user,NAUTILUS_ANIMAL_REST);
         }
     }else if(player_target)effects_.say(effects_.user,result.blocked?NAUTILUS_BLOCKED:NAUTILUS_HURT);
     else if(b.kind==NAUTILUS_RABBIT){
         b.pose.f=scale(toward(b.pose.p,a.pose.p),-1);b.set_mode(NAUTILUS_FLEE,1.2);effects_.say(effects_.user,NAUTILUS_RABBIT_FLEE);
     }else if(innate_ability(b.kind)&&!action_system_.preferred_attack_gear(b)&&
-             (!a.player_id||dist<=config_.beast_charge_start_m)&&(!arrow||visible(b.pose.p,a.pose.p))&&
+             (!a.player_id||dist<=config_.beast_charge_start_m)&&(!arrow||(in_enemy_view(b.pose,a.pose.p)&&visible(b.pose.p,a.pose.p)))&&
              ((impact_flags&NAUTILUS_IMPACT_STAGGER)||b.mode==NAUTILUS_IDLE)){
         // 硬直冷却内的轻击不会重新开始已在执行的反击前摇或冲撞。
         effects_.prepare_npc(effects_.user,b.id,a.id);
@@ -152,18 +154,28 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     if(a.player_id&&!player_target&&b.kind!=NAUTILUS_RABBIT){
         // 只从实际命中点通知一次。即使一击致死，附近同伴仍会追击。
         Pose clue=a.pose;
-        if(arrow&&!visible(b.pose.p,a.pose.p)){
+        const bool estimated=arrow&&(!in_enemy_view(b.pose,a.pose.p)||!visible(b.pose.p,a.pose.p));
+        if(estimated){
             // 射手已经隐蔽，只能沿来箭方向估计线索点。
             clue={b.pose.p,scale(direction,-1)};
             advance(clue,config_.enemy_search_radius_m/config_.radius);
         }
         const auto alert=[&](ActorRuntime& npc){
+            if(npc.target_id!=a.id)npc.record_disengage("转向新的攻击者");
             if(!npc.control&&(npc.target_id!=a.id||npc.mode==NAUTILUS_IDLE||npc.mode==NAUTILUS_RETURN))
                 npc.set_mode(NAUTILUS_CHASE);
             npc.target_id=a.id;
-            npc.retaliation_origin=clue.p;
+            const auto started=npc.pursuit.target==a.id?npc.pursuit.started:std::nullopt;
             npc.pursuit={};
+            npc.pursuit.started=started;
             npc.pursuit.target=a.id;npc.pursuit.clue=clue;
+            npc.pursuit.retaliating=true;
+            // 受击和同伴警报可以来自背后。先转向线索，再按视野确认目标。
+            // 已开始的冲撞保持原方向。
+            if(npc.mode!=NAUTILUS_CHARGE&&npc.mode!=NAUTILUS_WINDUP){
+                if(distance(npc.pose.p,clue.p)>.001)npc.pose.f=toward(npc.pose.p,clue.p);
+                else if(estimated)npc.pose.f=clue.f;
+            }
         };
         if(!change.died)alert(b);
         const double range=config_.enemy_assist_range_m;

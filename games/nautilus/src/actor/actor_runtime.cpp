@@ -10,7 +10,7 @@ void ActorRuntime::set_mode(uint32_t next,double duration){
     state.reset();
     mode=next;
     if(next==NAUTILUS_IDLE||next==NAUTILUS_RETURN||next==NAUTILUS_REST){
-        target_id=0;retaliation_origin.reset();pursuit={};
+        target_id=0;pursuit={};
     }
     if(duration>0&&!start_action({npc_phase_base+next,target_id,{},id},duration,{},0))
         throw std::logic_error("NPC action timeline");

@@ -13,25 +13,27 @@ namespace {
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 // 玩家、AI、击退与自动接敌统一经过此处；原有 Motion Provider 保持不变。
+double MovementSystem::max_body_radius() const noexcept {
+    return std::max({config_.player_radius_m,bodies_[NAUTILUS_BEAST].radius,bodies_[NAUTILUS_RABBIT].radius});
+}
 bool MovementSystem::execute(ActorRuntime& actor,const ActorCommand& command,double distance_m,bool avoid,bool slide) noexcept{
     if(command.actor_id!=actor.id||!actor.id||command.kind!=actor_move_command)return false;
     if(command.dodge_direction)actor.pose.f=*command.dodge_direction;
     std::vector<double> bodies;
-    const bool human=actor.kind==NAUTILUS_PLAYER;
-    const double reach=std::abs(distance_m)+3*config_.player_radius_m+.08+
-        std::max(bodies_[NAUTILUS_BEAST].radius,bodies_[NAUTILUS_RABBIT].radius);
+    const double radius=body_radius(actor.kind);
+    const double reach=std::abs(distance_m)+3*radius+.08+max_body_radius();
     for(auto i:spatial_.actors_near(actor.pose.p,reach,actors_.size())){
         const auto& other=actors_[i];
-        if(human==(other.kind==NAUTILUS_PLAYER)||!other.id)continue;
+        if(other.id==actor.id||!other.id)continue;
         if(actor.height_>=other.height_+bodies_[other.kind].height||
            other.height_>=actor.height_+bodies_[actor.kind].height)continue;
         const auto stats=characters_.get_snapshot(other.id);
         if(!stats||!stats.value.alive)continue;
-        // 移动器统一加上玩家半径，两种移动方向都填动物半径，保证间距对称。
+        // 移动器加上移动方自身半径，同类和异类都按双方半径之和阻挡。
         const auto p=scale(other.pose.p,config_.radius);
-        bodies.insert(bodies.end(),{p.x,p.y,p.z,bodies_[human?other.kind:actor.kind].radius});
+        bodies.insert(bodies.end(),{p.x,p.y,p.z,body_radius(other.kind)});
     }
-    const bool moved=spatial_.move_pose(actor.pose,distance_m,avoid,slide,actor.height_,bodies);
+    const bool moved=spatial_.move_pose(actor.pose,distance_m,radius,avoid,slide,actor.height_,bodies);
     spatial_.update_actor(actors_,actor);return moved;
 }
 // 运动与姿态更新；实际位移仍由原有 Motion Provider 执行。
@@ -43,7 +45,21 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     auto& input=*player.control;auto& combat=*player.combat;
     const auto& policies=actions.policies();
     if(player.vertical_speed_||player.height_){
+        const double previous=player.height_;
         spatial_.move_vertical(player,dt);
+        // 越过低矮生物后若仍在其上方，下落时先落在身体顶部。
+        if(player.height_<previous){
+            const double radius=body_radius(player.kind);
+            for(auto i:spatial_.actors_near(player.pose.p,radius+max_body_radius(),actors_.size())){
+                const auto& other=actors_[i];
+                if(!other.id||other.id==player.id)continue;
+                const double top=other.height_+bodies_[other.kind].height;
+                if(top>previous||top<=player.height_||
+                   spatial_.distance(player.pose.p,other.pose.p)>=radius+body_radius(other.kind))continue;
+                const auto stats=characters_.get_snapshot(other.id);
+                if(stats&&stats.value.alive){player.height_=top;player.vertical_speed_=0;}
+            }
+        }
         if(player.height_==0)input.air_jump_ready_=false;
     }
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;

@@ -1,4 +1,5 @@
 #include "nautilus/nautilus_game.hpp"
+#include "nautilus/systems/combat_relations.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -49,8 +50,44 @@ void Game::read_actors(std::span<nautilus_actor> out) const {
         out[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack+weapon_system_.base_attack(action_system_.preferred_attack_gear(a)),a.kind,a.mode,0};
     }
 }
+static const char* enemy_state(const ActorRuntime& a,const ActionSystem& actions) noexcept{
+    if(a.mode==NAUTILUS_REST)return "死亡";
+    if(a.status.hit_stun>0)return "受击硬直";
+    switch(a.mode){
+        case NAUTILUS_RETURN:return "归巢";
+        case NAUTILUS_WINDUP:return "冲撞前摇";
+        case NAUTILUS_CHARGE:return "冲撞";
+        case NAUTILUS_RECOVER:return "恢复";
+        case NAUTILUS_STUNNED:return "眩晕";
+    }
+    if(a.pursuit.lost)return "搜索";
+    if(a.pursuit.blocked_since)return "追击受阻";
+    if(a.control)switch(actions.execution(a).phase){
+        case AbilityPhase::prepare:return "准备";
+        case AbilityPhase::windup:return "前摇";
+        case AbilityPhase::active:return "攻击";
+        case AbilityPhase::recovery:return "恢复";
+        case AbilityPhase::sustained:return "持续动作";
+        case AbilityPhase::interrupted:return "动作中断";
+        default:break;
+    }
+    if(!a.target_id)return "巡逻 / 待机";
+    return a.pursuit.retaliating?"反击 / 支援":"主动追击";
+}
 void Game::read_hurt_bodies(std::span<nautilus_hurt_body> out)const noexcept{
-    for(size_t i=0;i<actors_.size();++i){const auto& actor=actors_[i];const auto cap=combat_executor_.body_shape(actor);out[i]={actor.id,cap.axis.a,cap.axis.b,cap.radius};}
+    const auto player=characters_.get_snapshot(player_actor().id);
+    for(size_t i=0;i<actors_.size();++i){
+        const auto& actor=actors_[i];
+        const auto cap=combat_executor_.body_shape(actor);
+        double alert=0;
+        const auto stats=characters_.get_snapshot(actor.id);
+        const bool enemy=!actor.player_id&&actor.kind!=NAUTILUS_RABBIT&&player&&stats&&
+            hostile(stats.value.faction,player.value.faction);
+        if(enemy&&stats.value.alive)
+            alert=actor.control?npc_system_.combat_tactics().alert_range_m:config_.beast_alert_range_m;
+        out[i]={actor.id,cap.axis.a,cap.axis.b,cap.radius,alert,enemy_view_angle_deg,
+            actor.target_id,actor.last_enemy,enemy?enemy_state(actor,action_system_):"",actor.disengage_reason};
+    }
 }
 uint32_t Game::combat_actor_count()const noexcept{
     return static_cast<uint32_t>(std::count_if(actors_.begin(),actors_.end(),[](const auto& a){return a.control&&a.combat;}));

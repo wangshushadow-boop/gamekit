@@ -12,6 +12,7 @@ const STAGES=["待机","接敌","前摇","有效攻击","收招","准备","蓄�
 var enabled:bool=false
 var mesh:=ImmediateMesh.new()
 var geometry:=MeshInstance3D.new()
+var enemy_labels:Array[Label3D]=[]
 var panel:=PanelContainer.new()
 var label:=Label.new()
 var last_logged_serial:int=0
@@ -53,15 +54,51 @@ func set_enabled(value:bool)->void:
 	reset()
 
 func reset()->void:
+	for tag in enemy_labels:tag.hide()
 	mesh.clear_surfaces()
 	last_logged_serial=0
 	label.text="战斗 Debug · F9"
+
+func enemy_tag(index:int,id:int,player_id:int,shape:Dictionary,normal:Vector3)->void:
+	if index==enemy_labels.size():
+		var node:=Label3D.new()
+		node.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		node.no_depth_test=true
+		node.font_size=32
+		node.pixel_size=0.004
+		geometry.add_child(node)
+		enemy_labels.append(node)
+	var tag:=enemy_labels[index]
+	var target:=int(shape.target_id)
+	var name_text:="无" if target==0 else ("玩家 #%d"%target if target==player_id else "#%d"%target)
+	tag.text="#%d · %s\n仇恨目标 %s"%[id,shape.ai_state,name_text]
+	if int(shape.last_enemy)!=0:
+		tag.text+="\n上次脱战 #%d · %s"%[shape.last_enemy,shape.disengage_reason]
+	tag.global_position=Vector3(shape.b)+normal*(float(shape.r)+.45)
+	tag.show()
 
 func line(a:Vector3,b:Vector3,color:Color)->void:
 	mesh.surface_set_color(color)
 	mesh.surface_add_vertex(to_local(a))
 	mesh.surface_set_color(color)
 	mesh.surface_add_vertex(to_local(b))
+
+# 球面弧长与 AI 距离一致，每个顶点贴合当地地形。
+func discovery_sector(terrain:Node3D,normal:Vector3,forward:Vector3,angle:float,span:float)->void:
+	if angle<=0 or angle>=PI:return
+	var axis:=normal.cross(forward).normalized().rotated(normal,-span*.5)
+	var edge:=normal.rotated(axis,angle)
+	var previous:Vector3=terrain.surface_position(edge,.06)
+	for i in range(1,33):
+		var point:Vector3=terrain.surface_position(edge.rotated(normal,span*i/32.0),.06)
+		line(previous,point,Color("ff69b4"))
+		previous=point
+	for side:Vector3 in [axis,axis.rotated(normal,span)]:
+		previous=terrain.surface_position(normal,.06)
+		for i in range(1,17):
+			var point:Vector3=terrain.surface_position(normal.rotated(side,angle*i/16.0),.06)
+			line(previous,point,Color("ff69b4"))
+			previous=point
 
 func ring(center:Vector3,x:Vector3,y:Vector3,r:float,color:Color)->void:
 	for i in range(16):
@@ -145,26 +182,33 @@ func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,act
 		print("[CombatDebug] #",completed_serial," target=",completed.get("target_id",0)," ",summary(completed)," ",completed)
 		last_logged_serial=completed_serial
 	mesh.clear_surfaces()
+	for tag in enemy_labels:tag.hide()
+	var tag_count:=0
 	if not near_view or config.is_empty():return
 	var player:Dictionary=state.actors[0]
 	var up:Vector3=Vector3(player.p).normalized()
 	var start:Vector3=terrain.surface_position(up,.75+float(state.height))
 	var range_m:float=float(config.get("debug_radius_m",12.0))
+	label.text+="\n粉色扇形　敌人主动发现范围（仍需视线无遮挡）"
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES,material)
 	# 至少两顶点，确保没有怪物或采样时仍有合法绘制面。
 	line(start,start+Vector3(player.f)*.6,TARGET_COLOR)
 	for i in range(state.actors.size()):
 		var row:Dictionary=state.actors[i]
-		if float(row.hp)<=0:continue
 		var normal:Vector3=Vector3(row.p).normalized()
 		if up.angle_to(normal)*float(state.radius)>range_m:continue
+		var shape:Dictionary=state.get("hurt_bodies",{}).get(int(row.id),{}).duplicate()
+		if not str(shape.get("ai_state","")).is_empty():
+			enemy_tag(tag_count,int(row.id),int(player.id),shape,normal)
+			tag_count+=1
+		if float(row.hp)<=0:continue
 		var combat:Dictionary=state.combat_actors.get(int(row.id),{})
 		for item:Dictionary in combat.get("held_weapons",[]):
 			draw_weapon(actors[i],item,sweep,combat.action_direction,normal,row.f)
 		if i==0:continue
 		var selected:bool=int(row.id)==target_id
-		var shape:Dictionary=state.get("hurt_bodies",{}).get(int(row.id),{}).duplicate()
 		if shape.is_empty():continue
+		discovery_sector(terrain,normal,row.f,float(shape.alert_range_m)/float(state.radius),deg_to_rad(shape.view_angle_deg))
 		shape["up"]=normal
 		capsule(shape,TARGET_COLOR if selected else CAPSULE_COLOR)
 		if selected:line(start,shape.b,TARGET_COLOR)

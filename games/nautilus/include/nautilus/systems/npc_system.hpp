@@ -42,7 +42,7 @@ struct NpcStep {
 };
 // 战术评分参数独立于动作能力配置；不引入新的通用 AI 框架。
 struct NpcCombatTactics {
-    double alert_range_m=0,reaction_s=0,engage_fraction=0,projectile_min_range_m=0,melee_reach_bonus=0,projectile_close_penalty=0;
+    double alert_range_m=0,disengage_range_m=0,min_chase_duration_s=0,reaction_s=0,engage_fraction=0,projectile_min_range_m=0,melee_reach_bonus=0,projectile_close_penalty=0;
     double approach_penalty_per_m=0,heavy_exposed_bonus=0,stamina_weight=0,switch_margin=0;
     double switch_cooldown_s=0,defense_cooldown_s=0,threat_margin_m=0,max_retreat_s=0;
 };

@@ -225,7 +225,13 @@ typedef struct nautilus_actor_combat_frame {
     char guard_animation[48],aim_animation[48],switch_animation[48]; // 配置决定表现；蓄力动画使用 animation 字段
     nautilus_vec3 action_direction; /* 世界单位方向，零表示原动画 */
 } nautilus_actor_combat_frame;
-typedef struct nautilus_hurt_body {uint64_t id;nautilus_vec3 a,b;double radius;} nautilus_hurt_body;
+typedef struct nautilus_hurt_body {
+    uint64_t id;
+    nautilus_vec3 a,b;
+    double radius,alert_range_m,view_angle_deg;
+    uint64_t target_id,last_enemy;
+    const char *ai_state,*disengage_reason; /* 静态 UTF-8 文本，非敌人 ai_state 为空串 */
+} nautilus_hurt_body;
 NAUTILUS_API nautilus_error nautilus_get_hurt_bodies(const nautilus_context*,nautilus_hurt_body*,uint32_t capacity);
 NAUTILUS_API nautilus_error nautilus_get_combat_actors(const nautilus_context*,nautilus_actor_combat_frame*,uint32_t capacity,uint32_t* written);
 NAUTILUS_API uint32_t nautilus_gear_count(const nautilus_context*);

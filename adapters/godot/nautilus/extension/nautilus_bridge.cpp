@@ -399,6 +399,12 @@ public:
             if(nautilus_get_hurt_bodies(ctx,hurt_rows.data(),s.actor_count)!=NAUTILUS_OK)return {};
             Dictionary shapes;for(const auto& row:hurt_rows){
                 Dictionary shape;shape["a"]=vec(row.a);shape["b"]=vec(row.b);shape["r"]=row.radius;
+                shape["alert_range_m"]=row.alert_range_m;
+                shape["view_angle_deg"]=row.view_angle_deg;
+                shape["target_id"]=int64_t(row.target_id);
+                shape["last_enemy"]=int64_t(row.last_enemy);
+                shape["ai_state"]=String::utf8(row.ai_state);
+                shape["disengage_reason"]=String::utf8(row.disengage_reason);
                 shapes[int64_t(row.id)]=shape;
             }
             d["hurt_bodies"]=shapes;

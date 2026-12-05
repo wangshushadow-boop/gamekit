@@ -110,7 +110,7 @@ int main(int argc,char** argv){
     for(int i=0;i<100&&raider.combat->combo_step_!=2;++i)step_actor(raider,.02);
     CHECK(raider.combat->combo_step_==2);
     CHECK(characters.get_snapshot(target.id).value.health<hp);
-    CHECK(target.target_id==raider.id&&target.retaliation_origin&&!beast.retaliation_origin);
+    CHECK(target.target_id==raider.id&&target.pursuit.retaliating&&!beast.pursuit.retaliating);
     raider.player_id=raider.session=0;
     CHECK(characters.get_snapshot(player.id).value.health==player_hp);
     std::array<nautilus_impact,16> impacts{};
@@ -137,6 +137,7 @@ int main(int argc,char** argv){
     CHECK(target.target_id==archer.id&&beast.target_id==archer.id&&beast.mode==NAUTILUS_CHASE);
     CHECK(spatial.distance(target.pursuit.clue.p,archer.pose.p)>2);
     CHECK(spatial.distance(target.pursuit.clue.p,firing_pose.p)<2);
+    CHECK(beast.pursuit.retaliating&&in_enemy_view(beast.pose,beast.pursuit.clue.p));
     spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
     archer.pose=firing_pose;spatial.update_actor(actors,archer);
     SignificanceSystem significance;
@@ -148,6 +149,7 @@ int main(int argc,char** argv){
     NpcSystem pursuers;
     for(int i=0;i<5;++i)pursuers.update(pursuit,.02);
     CHECK(spatial.distance(beast.pose.p,archer.pose.p)<initial_gap-.1);
+    CHECK(beast.pursuit.retaliating&&spatial.distance(beast.pursuit.clue.p,archer.pose.p)<.001);
     // 遮挡后移动射手，追击记忆不能跟着墙后的真实位置移动。
     const auto seen=archer.pose;
     const std::array<nautilus_scenery,1> rock{{{place(0,-1,config.radius).p,1.,NAUTILUS_SCENERY_ROCK,0}}};
@@ -162,10 +164,14 @@ int main(int argc,char** argv){
     ++pursuit.tick;pursuers.update(pursuit,.02);
     pursuit.tick+=uint64_t(config.enemy_search_duration_s/.02)+1;
     pursuers.update(pursuit,.02);
+    CHECK(beast.target_id==archer.id&&beast.pursuit.lost);
+    pursuit.tick=*beast.pursuit.started+uint64_t(config.beast_min_chase_duration_s/.02);
+    pursuers.update(pursuit,.02);
     CHECK(beast.mode==NAUTILUS_RETURN&&!beast.target_id&&!beast.pursuit.target);
+    CHECK(beast.last_enemy==archer.id&&std::string_view(beast.disengage_reason)=="失去视线，搜索超时");
     spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
     archer.pose=seen;spatial.update_actor(actors,archer);
-    CHECK(!raider.retaliation_origin&&!player.retaliation_origin);
+    CHECK(!raider.pursuit.retaliating&&!player.pursuit.retaliating);
     archer.player_id=archer.session=0;
     target.set_mode(NAUTILUS_IDLE);beast.set_mode(NAUTILUS_IDLE);
     CHECK(characters.get_snapshot(target.id).value.health<old_hp);
@@ -382,9 +388,11 @@ int main(int argc,char** argv){
     target.enable_weapon_control();target.set_mode(NAUTILUS_IDLE);
     target.pose=place(-2,-1,config.radius);
     raider.pose=place(2,-1,config.radius);
+    target.pose.f=toward(target.pose.p,raider.pose.p);
     beast.pose=beast.nest=place(2,1,config.radius);
+    beast.pose.f=toward(beast.pose.p,raider.pose.p);
     beast.status.clear();beast.set_mode(NAUTILUS_CHASE);beast.target_id=raider.id;
-    target.target_id=raider.id;target.retaliation_origin=raider.pose.p;
+    target.target_id=raider.id;
     spatial.rebuild(actors,{},{});
     pursuit.effects.ability_options=[](void*,const ActorRuntime&,uint64_t){return AbilityOptions{};};
     pursuers.load_rules(root);
@@ -398,6 +406,24 @@ int main(int argc,char** argv){
     ++pursuit.tick;pursuers.collect_weapon_intents(pursuit);
     CHECK(target.target_id!=raider.id&&!target.pursuit.lost);
     raider.session=2;
+    // 人形主动发现后，时间和距离必须同时达标才能因距离脱战。
+    spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
+    target.set_mode(NAUTILUS_IDLE);target.ai_goal_valid=false;
+    raider.pose=place(-1,-1,config.radius);spatial.update_actor(actors,raider);
+    target.pose.f=toward(target.pose.p,raider.pose.p);
+    pursuers.collect_weapon_intents(pursuit);
+    CHECK(target.target_id==raider.id&&target.pursuit.started);
+    const auto move_raider=[&](double gap){
+        raider.pose=target.pose;advance(raider.pose,gap/config.radius);
+        spatial.update_actor(actors,raider);
+        pursuers.collect_weapon_intents(pursuit);
+    };
+    pursuit.tick=*target.pursuit.started+uint64_t(pursuers.combat_tactics().min_chase_duration_s/.02)-1;
+    move_raider(21);CHECK(target.target_id==raider.id);
+    ++pursuit.tick;
+    move_raider(19);CHECK(target.target_id==raider.id);
+    move_raider(20);CHECK(target.target_id==raider.id);
+    move_raider(21);CHECK(target.target_id!=raider.id&&target.last_enemy==raider.id);
     // 销毁装备绑定前必须卸下；释放后玩家库存与属性不受影响。
     const auto old_id=archer.id;
     inventory.release_npc(old_id);CHECK(inventory.worn_for(old_id,0)==0);
