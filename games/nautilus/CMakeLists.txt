@@ -108,3 +108,9 @@ if(BUILD_TESTING)
     target_link_libraries(nautilus_api_test PRIVATE nautilus_api)
     add_test(NAME nautilus.c_api COMMAND nautilus_api_test "${SCENARIO}")
 endif()
+
+# 独立进程只链接业务核心，Godot 仅在预导出动画时使用。
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT EMSCRIPTEN)
+    add_executable(nautilus_server server/main.cpp)
+    target_link_libraries(nautilus_server PRIVATE nautilus_core)
+endif()
