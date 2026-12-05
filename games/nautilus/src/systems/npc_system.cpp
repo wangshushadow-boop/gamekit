@@ -72,6 +72,66 @@ void NpcSystem::prepare(const ActorCommand& command,const NpcEffects& effects){
     // 只提交攻击意图；动作系统统一选择武器能力或自身能力。
     if(const auto request=decode_ability_request(command);request&&effects.request_ability)effects.request_ability(effects.user,*request);
 }
+static void observe(NpcStep& step,ActorRuntime& a,const ActorRuntime& enemy){
+    auto& m=a.pursuit;
+    Pose clue=enemy.pose;
+    if(m.target==enemy.id&&!m.lost){
+        clue.f=step.spatial.distance(clue.p,m.clue.p)>.001?
+            scale(toward(clue.p,m.clue.p),-1):m.clue.f;
+    }
+    m.target=enemy.id;m.clue=clue;m.observed=step.tick;m.lost.reset();
+}
+
+// 搜索只接收记忆和追击边界，不读取被遮挡目标的位置。
+static bool search(NpcStep& step,ActorRuntime& a,Vec3 center,double limit,Vec3& move){
+    auto& m=a.pursuit;
+    if(!m.target||m.target!=a.target_id)return false;
+    const auto& spatial=step.spatial;
+    const auto& c=step.config;
+    const auto start_goal=[&](Vec3 goal){
+        m.goal=goal;m.progress=a.pose.p;m.progress_tick=step.tick;
+    };
+    if(!m.lost){
+        m.lost=step.tick;m.probe=0;start_goal(m.clue.p);
+    }
+    if(double(step.tick-*m.lost)*.02>=c.enemy_search_duration_s)return false;
+    // 每 0.2 秒接收附近同伴的新目击，不转发搜索者的推测，也不延长搜索时间。
+    if(c.enemy_assist_range_m>0&&(step.tick-*m.lost)%10==0){
+        const auto self=step.characters.get_snapshot(a.id);
+        for(auto i:spatial.actors_near(a.pose.p,c.enemy_assist_range_m,step.actors.size())){
+            const auto& ally=step.actors[i];
+            const auto& sight=ally.pursuit;
+            if(ally.player_id||sight.lost||sight.target!=m.target||sight.observed<=m.observed||
+               spatial.distance(a.pose.p,ally.pose.p)>c.enemy_assist_range_m||
+               spatial.distance(center,sight.clue.p)>limit)continue;
+            const auto stats=step.characters.get_snapshot(ally.id);
+            if(!self||!stats||!stats.value.alive||stats.value.faction!=self.value.faction)continue;
+            m.observed=sight.observed;
+            if(spatial.distance(m.clue.p,sight.clue.p)>.3){
+                m.clue=sight.clue;m.probe=0;start_goal(m.clue.p);
+            }
+        }
+    }
+    if(spatial.distance(a.pose.p,m.progress)>.1){m.progress=a.pose.p;m.progress_tick=step.tick;}
+    if(spatial.distance(a.pose.p,m.goal)<.35||step.tick-m.progress_tick>=25||
+       spatial.distance(center,m.goal)>limit){
+        // 前方与左右两侧按实例错开顺序。无路可走则原地观察到超时。
+        constexpr double angles[]={0.,1.57,-1.57};
+        while(m.probe<3){
+            Pose next=m.clue;
+            turn(next,angles[(a.id%3+m.probe++)%3]);
+            advance(next,std::min(c.enemy_search_radius_m,limit)/c.radius);
+            if(spatial.distance(center,next.p)>limit||spatial.distance(a.pose.p,next.p)<.35||
+               step.movement.water_at(next.p)||!spatial.visible(a.pose.p,next.p)||
+               !spatial.can_approach(a.pose.p,next.p))continue;
+            start_goal(next.p);
+            move=toward(a.pose.p,next.p);return true;
+        }
+        return true;
+    }
+    move=toward(a.pose.p,m.goal);return true;
+}
+
 bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
     auto& beast=step.actors[index];
     const auto& c=step.config;
@@ -112,18 +172,32 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
         return false;
     }
     // 进入攻击距离、首次发现或目标实例变化立即确认视线；追击距离与脱战每步判断。
-    if(beast.mode==NAUTILUS_CHASE||!beast.ai_perceived||beast.ai_observed_player!=enemy.id||gap<=c.beast_charge_start_m||due(step,beast,true)){
+    if(beast.mode==NAUTILUS_CHASE||beast.ai_player_visible||!beast.ai_perceived||beast.ai_observed_player!=enemy.id||gap<=c.beast_charge_start_m||due(step,beast,true)){
         step.profiler.perception();beast.last_perception_tick=step.tick;beast.ai_player_visible=step.spatial.visible(beast.pose.p,player);
         beast.ai_perceived=true;beast.ai_observed_player=enemy.id;
+    }
+    if(!beast.ai_player_visible){
+        if(beast.mode==NAUTILUS_IDLE)return false;
+        Vec3 move{};
+        if(!search(step,beast,beast.retaliation_origin.value_or(beast.nest.p),c.beast_leash_m,move))
+            beast.set_mode(NAUTILUS_RETURN);
+        else if(dot(move,move)>.1){
+            beast.pose.f=move;
+            step.movement.execute(beast,AIController::move(beast.id),dt*c.beast_chase_speed_mps,true);
+        }
+        return true;
     }
     const bool disengage=beast.retaliation_origin?
         step.spatial.distance(*beast.retaliation_origin,player)>c.beast_leash_m:
         step.spatial.distance(beast.nest.p,player)>c.beast_leash_m||
-        step.spatial.distance(beast.nest.p,beast.pose.p)>c.beast_leash_m||!beast.ai_player_visible;
+        step.spatial.distance(beast.nest.p,beast.pose.p)>c.beast_leash_m;
     if(disengage){
         if(beast.mode==NAUTILUS_IDLE)return false;
         beast.set_mode(NAUTILUS_RETURN);
-    }else if(beast.ai_player_visible&&gap<=c.beast_charge_start_m){
+        return true;
+    }
+    observe(step,beast,enemy);
+    if(gap<=c.beast_charge_start_m){
         step.profiler.decision();prepare(AIController::attack(beast.id,enemy.id),step.effects);
     }else{
         if(beast.mode!=NAUTILUS_CHASE){step.profiler.decision();beast.set_mode(NAUTILUS_CHASE);beast.target_id=enemy.id;}
@@ -163,6 +237,20 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         const auto options=step.effects.ability_options(step.effects.user,a,0);
         const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
         const double sense=tactics.alert_range_m;
+        const auto tracked=step.actors.index_of(a.target_id);
+        if(tracked&&valid(a.target_id)&&!step.spatial.visible(a.pose.p,step.actors[*tracked].pose.p)){
+            Vec3 move{};
+            if(!search(step,a,a.retaliation_origin.value_or(a.pursuit.clue.p),sense,move)){
+                a.target_id=0;a.pursuit={};a.retaliation_origin.reset();a.ai_goal_valid=false;
+            }
+            const uint32_t cancel=(options.holding||options.awaiting_commit)?actor_cancel_ability_command:0;
+            a.ai_hold_goal_s=0;a.ai_threat_tick=0;
+            const bool walking=dot(move,move)>.1;
+            ActorInputController::submit(a,walking?1:0,0,0,cancel,0);
+            ActorInputController::set_motion(a,move,walking?move:a.pose.f,cancel);
+            continue;
+        }
+        if(!tracked||!valid(a.target_id))a.pursuit={};
         if(a.retaliation_origin){
             const auto attacker=step.actors.index_of(a.target_id);
             if(!attacker||!valid(a.target_id)||step.spatial.distance(*a.retaliation_origin,step.actors[*attacker].pose.p)>sense){
@@ -179,6 +267,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
                 if(gap<=nearest&&valid(b.id)&&step.spatial.visible(a.pose.p,b.pose.p)){nearest=gap;selected=b.id;}
             }
             if(a.target_id!=selected){
+                a.pursuit={};
                 a.ai_notice_tick=step.tick;a.ai_threat_tick=0;a.ai_roam_tick=0;
             }
             a.target_id=selected;
@@ -188,8 +277,9 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         const auto current=step.actors.index_of(target_id);
         if(current&&valid(target_id)){
             const auto& enemy=step.actors[*current];const double gap=step.spatial.distance(a.pose.p,enemy.pose.p);
-            if(gap>.001)face=toward(a.pose.p,enemy.pose.p);
             const bool visible=step.spatial.visible(a.pose.p,enemy.pose.p);
+            if(visible&&enemy.id==a.target_id)observe(step,a,enemy);
+            if(visible&&gap>.001)face=toward(a.pose.p,enemy.pose.p);
             const auto threat=step.effects.execution?step.effects.execution(step.effects.user,enemy):AbilityExecution{};
             const auto threat_range=step.effects.threat_range?step.effects.threat_range(step.effects.user,enemy):0.;
             const bool hostile_phase=threat.phase==AbilityPhase::prepare||threat.phase==AbilityPhase::windup||threat.phase==AbilityPhase::active;

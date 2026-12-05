@@ -55,6 +55,16 @@ struct AbilityRuntime {
     std::optional<AimRay> aim_ray_;
 };
 // 所有角色共享实例标识、球面位姿、受击状态及动作时钟；属性仍归 CharacterManager。
+struct PursuitMemory {
+    ActorId target=0;
+    Pose clue; // 最后已知位置和移动方向
+    uint64_t observed=0;
+    std::optional<uint64_t> lost;
+    Vec3 goal{},progress{};
+    uint64_t progress_tick=0;
+    unsigned probe=0;
+};
+
 struct ActorRuntime {
     // 玩家身份跨重生保留。NPC 的 player_id 为零，离线玩家的 session 为零。
     uint64_t player_id=0,session=0;
@@ -63,6 +73,7 @@ struct ActorRuntime {
     ActorId id=0;
     uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
     ActorId target_id=0;
+    PursuitMemory pursuit;
     std::optional<Vec3> retaliation_origin; // 受击或支援时攻击者的位置，用于限制追击
     // 低频 AI 缓存只保存目标 ID 或果丛下标；运动仍逐固定步执行。
     bool ai_perceived=false,ai_goal_valid=false,ai_player_visible=false;

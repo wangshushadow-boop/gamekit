@@ -154,8 +154,10 @@ int main(int argc,char** argv){
     CHECK(retreat.snapshot().actors[2].mode==NAUTILUS_CHASE);
     occluded=true;
     retreat.update(20);
+    CHECK(retreat.snapshot().actors[2].mode==NAUTILUS_CHASE);
+    for(int i=0;i<config.enemy_search_duration_s/.02;++i)retreat.update(20);
     CHECK(retreat.snapshot().actors[2].mode==NAUTILUS_RETURN);
-    for(int i=0;i<10;++i)retreat.update(200);
+    for(int i=0;i<250&&retreat.snapshot().actors[2].mode==NAUTILUS_RETURN;++i)retreat.update(20);
     CHECK(retreat.snapshot().actors[2].mode==NAUTILUS_IDLE);
     CHECK(angular(retreat.snapshot().actors[2].p,hunter.p)*config.radius<=.3);
     CHECK(retreat.read_impacts(peaceful_events)==0);

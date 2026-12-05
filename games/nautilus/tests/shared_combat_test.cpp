@@ -129,8 +129,16 @@ int main(int argc,char** argv){
     // 箭矢命中时按受击者的位置召集同阵营，追击实际射手。
     archer.player_id=archer.session=2;
     beast.pose=place(-4,-1,config.radius);spatial.update_actor(actors,beast);
+    const auto firing_pose=archer.pose;
+    archer.pose=place(6,-1,config.radius);spatial.update_actor(actors,archer);
+    const std::array<nautilus_scenery,1> cover{{{place(4,-1,config.radius).p,.7,NAUTILUS_SCENERY_ROCK,0}}};
+    spatial.invalidate_obstacles();spatial.refresh_obstacles(cover,{},{});
     for(int i=0;i<100&&battle.arrow_count();++i)battle.advance_arrows(.02);
     CHECK(target.target_id==archer.id&&beast.target_id==archer.id&&beast.mode==NAUTILUS_CHASE);
+    CHECK(spatial.distance(target.pursuit.clue.p,archer.pose.p)>2);
+    CHECK(spatial.distance(target.pursuit.clue.p,firing_pose.p)<2);
+    spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
+    archer.pose=firing_pose;spatial.update_actor(actors,archer);
     SignificanceSystem significance;
     NpcStep pursuit{actors,characters,config,scheduler,significance,abilities,actions.status_rules(),
         spatial,movement,profiler,{},{},tick,0,0,{}};
@@ -140,6 +148,23 @@ int main(int argc,char** argv){
     NpcSystem pursuers;
     for(int i=0;i<5;++i)pursuers.update(pursuit,.02);
     CHECK(spatial.distance(beast.pose.p,archer.pose.p)<initial_gap-.1);
+    // 遮挡后移动射手，追击记忆不能跟着墙后的真实位置移动。
+    const auto seen=archer.pose;
+    const std::array<nautilus_scenery,1> rock{{{place(0,-1,config.radius).p,1.,NAUTILUS_SCENERY_ROCK,0}}};
+    spatial.invalidate_obstacles();spatial.refresh_obstacles(rock,{},{});
+    archer.pose=place(2,-1.5,config.radius);spatial.update_actor(actors,archer);
+    ++pursuit.tick;pursuers.update(pursuit,.02);
+    CHECK(beast.pursuit.lost&&spatial.distance(beast.pursuit.clue.p,seen.p)<.001);
+    spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
+    ++pursuit.tick;pursuers.update(pursuit,.02);
+    CHECK(!beast.pursuit.lost&&spatial.distance(beast.pursuit.clue.p,archer.pose.p)<.001);
+    spatial.invalidate_obstacles();spatial.refresh_obstacles(rock,{},{});
+    ++pursuit.tick;pursuers.update(pursuit,.02);
+    pursuit.tick+=uint64_t(config.enemy_search_duration_s/.02)+1;
+    pursuers.update(pursuit,.02);
+    CHECK(beast.mode==NAUTILUS_RETURN&&!beast.target_id&&!beast.pursuit.target);
+    spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
+    archer.pose=seen;spatial.update_actor(actors,archer);
     CHECK(!raider.retaliation_origin&&!player.retaliation_origin);
     archer.player_id=archer.session=0;
     target.set_mode(NAUTILUS_IDLE);beast.set_mode(NAUTILUS_IDLE);
@@ -353,6 +378,26 @@ int main(int argc,char** argv){
     CHECK(player.pending_item==123&&player.control->walk_==1);
     actions.pause(player);
     CHECK(player.pending_item==0&&player.control->walk_==0);
+    // 人形追击者只能通过同伴目击更新被遮挡目标的线索，离线立即丢弃。
+    target.enable_weapon_control();target.set_mode(NAUTILUS_IDLE);
+    target.pose=place(-2,-1,config.radius);
+    raider.pose=place(2,-1,config.radius);
+    beast.pose=beast.nest=place(2,1,config.radius);
+    beast.status.clear();beast.set_mode(NAUTILUS_CHASE);beast.target_id=raider.id;
+    target.target_id=raider.id;target.retaliation_origin=raider.pose.p;
+    spatial.rebuild(actors,{},{});
+    pursuit.effects.ability_options=[](void*,const ActorRuntime&,uint64_t){return AbilityOptions{};};
+    pursuers.load_rules(root);
+    pursuers.collect_weapon_intents(pursuit);
+    CHECK(target.pursuit.target==raider.id);
+    spatial.invalidate_obstacles();spatial.refresh_obstacles(rock,{},{});
+    raider.pose=place(2,-2,config.radius);spatial.update_actor(actors,raider);
+    ++pursuit.tick;pursuers.update(pursuit,.02);pursuers.collect_weapon_intents(pursuit);
+    CHECK(target.pursuit.lost&&spatial.distance(target.pursuit.clue.p,raider.pose.p)<.001);
+    raider.session=0;
+    ++pursuit.tick;pursuers.collect_weapon_intents(pursuit);
+    CHECK(target.target_id!=raider.id&&!target.pursuit.lost);
+    raider.session=2;
     // 销毁装备绑定前必须卸下；释放后玩家库存与属性不受影响。
     const auto old_id=archer.id;
     inventory.release_npc(old_id);CHECK(inventory.worn_for(old_id,0)==0);
