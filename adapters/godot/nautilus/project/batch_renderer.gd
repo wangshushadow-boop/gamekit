@@ -80,12 +80,14 @@ func set_scale(value:float)->void:
 		var origin:Vector3=group.origin
 		var multi:MultiMesh=node.multimesh
 		for i in range(group.records.size()):
-			var record:Dictionary=group.records[i]
-			var root:Transform3D=record.root
-			root.basis=root.basis.scaled(Vector3.ONE*value)
-			var transform:Transform3D=root*record.local
-			transform.origin-=origin
-			multi.set_instance_transform(i,transform)
+			multi.set_instance_transform(i,instance_transform(group.records[i],origin,value))
+
+static func instance_transform(record:Dictionary,origin:Vector3,value:float)->Transform3D:
+	var root:Transform3D=record.root
+	root.basis=root.basis.scaled(Vector3.ONE*value)
+	var transform:Transform3D=root*record.local
+	transform.origin-=origin
+	return transform
 
 func update_shadows(camera_position:Vector3)->void:
 	var distance:float=float(config.get("shadow_distance_m",70.0))

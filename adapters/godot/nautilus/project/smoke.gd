@@ -65,7 +65,10 @@ func run() -> void:
 	if not check(fallback.is_empty() and renderer.batches.size()==1 and renderer.instance_count==2,"静态同网格合批"):return
 	renderer.set_scale(2.0)
 	var batch:MultiMeshInstance3D=renderer.batches[0].node
-	if not check(batch.multimesh.get_instance_transform(1).origin.is_equal_approx(Vector3(3,2,1)),"批量变换与原地标缩放一致"):return
+	# 无窗口渲染器不保留 GPU 实例数据，检查同一上传函数的输出。
+	var transformed:Transform3D=renderer.instance_transform(renderer.batches[0].records[1],batch.position,2.0)
+	if DisplayServer.get_name()!="headless":transformed=batch.multimesh.get_instance_transform(1)
+	if not check(transformed.origin.is_equal_approx(Vector3(3,2,1)),"批量变换与原地标缩放一致"):return
 	batch_parent.queue_free()
 	if not check(state.attack.stage==0 and game.read_impacts().is_empty(),"战斗状态与空事件队列"):return
 	if not check(game.terrain().heights.size()==129*65 and game.scenery().size()>100,"地形及障碍目录"): return
@@ -128,7 +131,7 @@ func run() -> void:
 	var idx:int=-1
 	for i in tuning.files.item_count:
 		var tip:String=tuning.files.get_popup().get_item_tooltip(i)
-		if not check(not tip.is_empty() and tuning.files.get_item_text(i) not in tip and "写入后" not in tip,"文件悬停只说明用途"):return
+		if not check(not tip.is_empty() and tuning.files.get_item_text(i) not in tip and "写入后" not in tip,"文件悬停只说明用途 "+tuning.files.get_item_text(i)+" "+tip):return
 		if tuning.files.get_item_text(i)==tuning.INPUT:idx=i
 	if not check(idx>=0,"输入配置目录"):return
 	tuning.select_file(idx)
@@ -302,6 +305,12 @@ func run() -> void:
 	if not check(not scene.bindings.pressed("secondary_action"),"松开右键释放副手"):return
 	scene.release_input()
 	while scene.game.snapshot().attack.stage>0:scene._physics_process(.02)
+	# 新家园空手出生；明确穿戴后再检查建造锤、七槽卸装和快捷栏。
+	var slots:Array=["nautilus_sword","nautilus_shield","nautilus_helmet","nautilus_chest","nautilus_leggings","nautilus_boots","nautilus_ring"]
+	for row in scene.game.inventory().items:
+		var slot:int=slots.find(row.definition)
+		if slot>=0 and not check(scene.game.equip_item(row.id,slot)==0,"测试角色穿戴 "+str(row.definition)):return
+	scene.refresh(false)
 	var starter:Dictionary=scene.game.snapshot()
 	# 从普通家园抽屉读取原生目录，切换旋转预览并确认取消不扣套件。
 	var hammer_id:int=0
@@ -392,7 +401,7 @@ func run() -> void:
 	if not check(scene.view.distance>140,"宇宙视角"):return
 	scene.hud.show_tab(0)
 	scene.hud.bag.draw_inventory(scene.game.inventory())
-	if not check(scene.hud.bag.slots[0].tooltip_text.contains("剑"),"新家园默认装备剑"):return
+	if not check(scene.hud.bag.slots[0].tooltip_text.contains("剑"),"测试角色装备剑"):return
 	# 通过 GUI 使用的输入处理路径验证：按下、移动、释放与独立模型旋转。
 	var preview=scene.hud.bag
 	var portrait_yaw:float=scene.hud.figures[0].rotation.y
@@ -419,7 +428,7 @@ func run() -> void:
 	var occupied:=0
 	for item in initial_pack.items:
 		if item.slot>=0:occupied+=1
-	if not check(occupied==7 and scene.game.snapshot().attributes.defense>0,"七槽默认穿戴"):return
+	if not check(occupied==7 and scene.game.snapshot().attributes.defense>0,"七槽同时穿戴"):return
 	# 与原生拖放回调共用的校验和提交路径；不伪造物品、不直接改 UI 状态。
 	var bag=scene.hud.bag
 	# 核对真实初始物品的全部图标，不只检查 texture 非空。
