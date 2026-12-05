@@ -30,6 +30,7 @@ const nautilus_building* WorldSystem::reachable_facility(uint64_t id) const{
 
 nautilus_error WorldSystem::facility_state(uint64_t id,nautilus_facility_state& out) const{
     out={};
+    if(!home_access_)return NAUTILUS_DENIED;
     const auto* building=reachable_facility(id);
     if(!building)return NAUTILUS_OUT_OF_REACH;
     out.building_id=building->id;
@@ -46,6 +47,7 @@ nautilus_error WorldSystem::facility_state(uint64_t id,nautilus_facility_state& 
 }
 
 nautilus_error WorldSystem::warehouse_items(uint64_t id,std::vector<nautilus_player_item>& out) const{
+    if(!home_access_)return NAUTILUS_DENIED;
     const auto* building=reachable_facility(id);
     if(!building)return NAUTILUS_OUT_OF_REACH;
     if(building->kind!=NAUTILUS_WAREHOUSE)return NAUTILUS_DENIED;
@@ -57,6 +59,7 @@ nautilus_error WorldSystem::facility_action(uint64_t id,uint32_t operation,uint6
     if(operation==NAUTILUS_USE_PILL)return id?NAUTILUS_INVALID_ARGUMENT:assets_.use_healing_pill();
     if(!id)return NAUTILUS_INVALID_ARGUMENT;
     if(actors_.player().mode==NAUTILUS_REST)return NAUTILUS_DENIED;
+    if(!home_access_)return NAUTILUS_DENIED;
     const auto* building=reachable_facility(id);
     if(!building)return NAUTILUS_OUT_OF_REACH;
     if(operation==NAUTILUS_DEPOSIT||operation==NAUTILUS_WITHDRAW){

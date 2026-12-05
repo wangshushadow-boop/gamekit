@@ -253,6 +253,7 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
         require(verify->restore_split(neutral,*e.progress));
     }
     next->active_=next->activate(*active,player,&*active->progress);active->progress.reset();
+    next->active_->set_home_access(next->at_home());
     return next;
 }
 }

@@ -274,34 +274,29 @@ nautilus_error nautilus_get_home_process(const nautilus_context* c,uint32_t kind
 nautilus_error nautilus_preview_building(const nautilus_context* c,uint32_t kind,double angle,nautilus_building* out,uint32_t* allowed){
     if(!c||!out||!allowed||!valid_building_kind(kind)||!std::isfinite(angle))return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{
-        *allowed=c->active()->preview_building(kind,angle,*out)&&c->universe->at_home();
+        *allowed=c->active()->preview_building(kind,angle,*out);
         return NAUTILUS_OK;
     });
 }
 nautilus_error nautilus_craft_building(nautilus_context* c,uint32_t kind){
     if(!c||!valid_building_kind(kind))return NAUTILUS_INVALID_ARGUMENT;
-    if(!c->universe->at_home())return NAUTILUS_DENIED;
     return guard([&]{return construction_result(c->active()->craft_building(kind));});
 }
 nautilus_error nautilus_place_building(nautilus_context* c,uint32_t kind,double angle){
     if(!c||!valid_building_kind(kind)||!std::isfinite(angle))return NAUTILUS_INVALID_ARGUMENT;
-    if(!c->universe->at_home())return NAUTILUS_DENIED;
     return guard([&]{return construction_result(c->active()->place_building(kind,angle));});
 }
 nautilus_error nautilus_remove_building(nautilus_context* c,uint64_t id){
     if(!c||!id)return NAUTILUS_INVALID_ARGUMENT;
-    if(!c->universe->at_home())return NAUTILUS_DENIED;
     return guard([&]{return construction_result(c->active()->remove_building(id));});
 }
 nautilus_error nautilus_get_facility(const nautilus_context* c,uint64_t id,nautilus_facility_state* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
-    if(!c->universe->at_home())return NAUTILUS_DENIED;
     return guard([&]{return c->active()->facility_state(id,*out);});
 }
 nautilus_error nautilus_get_warehouse_items(const nautilus_context* c,uint64_t id,nautilus_player_item* out,uint32_t capacity,uint32_t* written){
     if(!c||!id||!written||(!out&&capacity))return NAUTILUS_INVALID_ARGUMENT;
     *written=0;
-    if(!c->universe->at_home())return NAUTILUS_DENIED;
     return guard([&]() -> nautilus_error {
         std::vector<nautilus_player_item> rows;
         const auto error=c->active()->warehouse_items(id,rows);
@@ -315,7 +310,6 @@ nautilus_error nautilus_get_warehouse_items(const nautilus_context* c,uint64_t i
 }
 nautilus_error nautilus_facility_action(nautilus_context* c,uint64_t id,uint32_t op,uint64_t item,uint32_t count){
     if(!c||op<NAUTILUS_DEPOSIT||op>NAUTILUS_USE_PILL)return NAUTILUS_INVALID_ARGUMENT;
-    if(op!=NAUTILUS_USE_PILL&&!c->universe->at_home())return NAUTILUS_DENIED;
     return guard([&]{return c->active()->facility_action(id,op,item,count);});
 }
 nautilus_error nautilus_get_planet(const nautilus_context* c,nautilus_planet_state* out){

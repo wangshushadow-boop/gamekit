@@ -152,10 +152,6 @@ void Universe::refresh_weather()noexcept{
     active_->set_time(tick_);
 }
 nautilus_error Universe::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
-    // 非家园星球可访问、采集、交易；不能种植、建造或拆除他人遗留建筑。
-    if(current_id_!=home_id_&&(action==NAUTILUS_PLANT||action==NAUTILUS_PLACE_BENCH||action==NAUTILUS_PLACE_CABIN||action==NAUTILUS_REMOVE_BUILDING)){
-        const auto e=active_->submit_input(walk,steer,flags,0);if(e==NAUTILUS_OK)active_->deny_action();return e;
-    }
     return active_->submit_input(walk,steer,flags,action,locked_id);
 }
 uint32_t Universe::update(double elapsed_ms){
@@ -178,7 +174,7 @@ nautilus_error Universe::travel(uint64_t id,uint32_t action){
     if(action>NAUTILUS_ABANDON)return NAUTILUS_INVALID_ARGUMENT;
     if(action==NAUTILUS_ABANDON){
         if(!config_.allow_abandon||home_id_!=id||target->data.owner_id!=player_id_)return NAUTILUS_DENIED;
-        target->data.owner_id=0;target->data.status=NAUTILUS_ABANDONED;home_id_=0;active_->pause();return NAUTILUS_OK;
+        target->data.owner_id=0;target->data.status=NAUTILUS_ABANDONED;home_id_=0;active_->set_home_access(at_home());active_->pause();return NAUTILUS_OK;
     }
     if(action==NAUTILUS_VISIT&&target->data.status==NAUTILUS_PRIVATE&&target->data.owner_id!=player_id_)return NAUTILUS_DENIED;
     const bool claim=action==NAUTILUS_RELOCATE&&id!=home_id_;
@@ -197,6 +193,7 @@ nautilus_error Universe::travel(uint64_t id,uint32_t action){
         if(auto* old=find(home_id_)){old->data.owner_id=0;old->data.status=NAUTILUS_ABANDONED;}
         target->data.owner_id=player_id_;target->data.status=NAUTILUS_PRIVATE;home_id_=id;
     }
+    active_->set_home_access(at_home());
     refresh_weather();return NAUTILUS_OK;
 }
 }

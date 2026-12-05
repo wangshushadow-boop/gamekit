@@ -135,7 +135,7 @@ public:
     PlanetProgress capture_planet(uint64_t tick)const{return persistence_.capture_planet(tick);}
     bool restore_split(const PlayerData& player,const PlanetProgress& world){return persistence_.restore_split(player,world);}
     void set_time(uint64_t tick)noexcept{environment_system_.set_time(tick);}
-    void deny_action(){say(NAUTILUS_OWNERSHIP_REQUIRED);}
+    void set_home_access(bool allowed) noexcept { world_system_.set_home_access(allowed); }
 private:
     ActorRuntime& player_actor() noexcept{return actors_.player();}
     const ActorRuntime& player_actor() const noexcept{return actors_.player();}

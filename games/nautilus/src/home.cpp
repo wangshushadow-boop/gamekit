@@ -23,6 +23,7 @@ void WorldSystem::interact(){
     it->ready=config_.regrow;active_bushes_.push_back(size_t(it-bushes_.begin()));collection_mask_|=NAUTILUS_FOUND_BERRY;say(NAUTILUS_COLLECTED);
 }
 void WorldSystem::plant(){
+    if(!home_access_){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
     if(!assets_.berries()&&!assets_.player_item_count("nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
     const auto p=actors_[0].pose.p;
     const bool near_building=std::any_of(buildings().begin(),buildings().end(),[&](const auto& b){return distance(p,b.p)<building_radius(b.kind)+.55;});
@@ -84,20 +85,20 @@ void WorldSystem::collect_resource(size_t index){
     say(NAUTILUS_GATHERED);
 }
 uint32_t WorldSystem::craft(uint32_t kind){
-    const auto result = construction_.craft(*this, kind);
+    const uint32_t result = home_access_ ? construction_.craft(*this, kind) : uint32_t(NAUTILUS_OWNERSHIP_REQUIRED);
     say(result);
     return result;
 }
 bool WorldSystem::preview_building(uint32_t kind,double rotation_rad,nautilus_building& out) const{
-    return construction_.preview(*this, kind, rotation_rad, out);
+    return construction_.preview(*this, kind, rotation_rad, out) && home_access_;
 }
 uint32_t WorldSystem::place_building(uint32_t kind,double rotation_rad){
-    const auto result = construction_.place(*this, kind, rotation_rad);
+    const uint32_t result = home_access_ ? construction_.place(*this, kind, rotation_rad) : uint32_t(NAUTILUS_OWNERSHIP_REQUIRED);
     say(result);
     return result;
 }
 uint32_t WorldSystem::remove_building(uint64_t id){
-    const auto result = construction_.remove(*this, id);
+    const uint32_t result = home_access_ ? construction_.remove(*this, id) : uint32_t(NAUTILUS_OWNERSHIP_REQUIRED);
     say(result);
     return result;
 }

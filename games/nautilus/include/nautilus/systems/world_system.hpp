@@ -13,6 +13,7 @@ public:
         const Planet& planet,ActorRegistry& actors,PlayerAssetsSystem& assets,MessageSink messages={})
         :config_(config),scheduler_(scheduler),spatial_system_(spatial),planet_(planet),actors_(actors),assets_(assets),messages_(messages){}
     void initialize();
+    void set_home_access(bool allowed) noexcept { home_access_=allowed; }
     nautilus_error facility_action(uint64_t building_id,uint32_t operation,uint64_t item_id,uint32_t quantity);
     nautilus_error facility_state(uint64_t building_id,nautilus_facility_state& out) const;
     nautilus_error warehouse_items(uint64_t building_id,std::vector<nautilus_player_item>& out) const;
@@ -44,6 +45,8 @@ public:
     bool validate_progress(const PlanetProgress& world)const;
     bool restore_progress(const PlanetProgress& world,uint32_t collection_mask);
 private:
+    // 单星球默认自有。Universe 在切换、放弃和恢复时同步权限，命令执行时再判定。
+    bool home_access_=true;
     const nautilus_building* reachable_facility(uint64_t building_id) const;
     bool facility_occupied(uint64_t building_id) const;
     void erase_facility(uint64_t building_id);
