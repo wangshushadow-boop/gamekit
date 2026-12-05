@@ -10,7 +10,7 @@
   "dodge": {"label": "方向翻滚", "keys": ["Alt"]},
   "crouch": {"label": "蹲下", "keys": ["Ctrl"]},
   "jump": {"label": "跳跃", "keys": ["Space"]},
-  "lock_on": {"label": "锁定目标／重置镜头", "keys": ["KeyQ","MouseMiddle"]},
+  "lock_on": {"label": "锁定／切换目标／重置镜头", "keys": ["KeyQ","MouseMiddle"]},
   "interact": {"label": "互动", "keys": ["KeyE"]},
   "plant": {"label": "种植", "keys": ["KeyR"]},
   "primary_action": {"label": "主手攻击（短按轻击／长按重击）", "keys": ["MouseLeft"]},

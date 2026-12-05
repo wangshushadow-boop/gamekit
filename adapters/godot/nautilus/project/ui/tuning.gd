@@ -216,7 +216,7 @@ func document(path:String)->Dictionary:
 		var raw:=FileAccess.get_file_as_string(source).replace("\r\n","\n")
 		var written:=raw
 		var key:=native_path(path)
-		raw=session_changes.get(path,base_overrides.get(key,raw)) if game_scene.ready_to_play else next_defaults().get(key,raw)
+		raw=session_changes.get(path,base_overrides.get(key,raw)) if game_scene.ready_to_play else next_defaults(key=="world.yaml").get(key,raw)
 		documents[path]=describe(raw,written)
 		documents[path].defaults=written
 	return documents[path]
@@ -301,10 +301,21 @@ func prepare_start(overrides:Dictionary,applied:Dictionary={})->String:
 	if visible:filter_files.call_deferred(search.text)
 	return staged.get_current_dir() if staged else game_scene.data_root()
 
-func next_defaults()->Dictionary:
+func next_defaults(include_world:bool=true)->Dictionary:
 	if not FileAccess.file_exists(NEXT_HOME):return {}
 	var values:Variant=JSON.parse_string(FileAccess.get_file_as_string(NEXT_HOME))
-	return values if values is Dictionary else {}
+	if not values is Dictionary:return {}
+	# world 是平铺字段表。只覆盖当前模板中的同名值，保留新增字段和最新说明。
+	if include_world and values.has("world.yaml"):
+		var raw:=FileAccess.get_file_as_string(game_scene.data_root().path_join("world.yaml")).replace("\r\n","\n")
+		var saved:Dictionary=game_scene.game.inspect_yaml(values["world.yaml"])
+		var template:Dictionary=game_scene.game.inspect_yaml(raw)
+		if saved.get("error","")=="" and template.get("error","")=="":
+			var fields:Dictionary={}
+			for row in saved.rows:fields[row.path]=row.value
+			for row in template.rows:row.draft=fields.get(row.path,row.value)
+			values["world.yaml"]=render_draft({"raw":raw,"rows":template.rows})
+	return values
 
 func save_defaults(values:Dictionary)->bool:
 	var file:=FileAccess.open(NEXT_HOME+".tmp",FileAccess.WRITE)
@@ -463,8 +474,10 @@ func draw_rows(field_index:int=-1)->void:
 		if is_instance_valid(target) and target.has_focus():scroll.ensure_control_visible(target)
 
 func draft()->String:
+	return render_draft(documents[current])
+
+static func render_draft(doc:Dictionary)->String:
 	# 偏移基于最初读取的 UTF-8 字节串；依次拼接修改，不重新格式化 YAML。
-	var doc:Dictionary=documents[current]
 	var bytes:PackedByteArray=doc.raw.to_utf8_buffer()
 	var result:=PackedByteArray()
 	var pos:=0
@@ -628,11 +641,14 @@ func apply_adapter(content:String,validate_only:bool=false)->bool:
 		var original:String=row.value
 		if original.is_valid_float() and (not str(row.draft).is_valid_float() or not is_finite(str(row.draft).to_float())):return false
 	if current==INPUT:
+		if data.camera_look_up_deg<0 or data.camera_look_up_deg>85:return false
 		if data.lock_range_m<=0 or data.double_tap_window_s<.05 or data.double_tap_window_s>1:return false
 		if not validate_only:
 			game_scene.gestures.double_tap_window_ms=roundi(data.double_tap_window_s*1000)
 			game_scene.gestures.lock_range_m=data.lock_range_m
 			game_scene.view.lock_range_m=data.lock_range_m
+			game_scene.gestures.camera_look_up_deg=data.camera_look_up_deg
+			game_scene.view.camera_look_up_deg=data.camera_look_up_deg
 	elif current==MOVEMENT:
 		if not data.jump_prepare_clip is String or data.jump_prepare_blend_speed<=0:return false
 		for key in ["jump_prepare_sample_phase","jump_prepare_idle_weight","jump_prepare_move_weight"]:

@@ -55,6 +55,7 @@ func _ready()->void:
 		push_error("缺少或无效的公共输入配置")
 		return
 	view.lock_range_m=gestures.lock_range_m
+	view.camera_look_up_deg=gestures.camera_look_up_deg
 	add_child(view)
 	add_child(hud)
 	hud.add_child(performance_panel)
@@ -265,7 +266,7 @@ func release_key(key:String)->void:
 			pending.append(attack)
 
 func direction_for(action:String)->Vector3:
-	var forward:Vector3=view.lock_facing() if view.lock_target>=0 else view.camera_forward()
+	var forward:Vector3=view.camera_forward()
 	var right:=forward.cross(view.up_before)
 	match action:
 		"walk_forward":return forward.normalized()
@@ -344,7 +345,7 @@ func _unhandled_input(event:InputEvent)->void:
 			dispatch_action(bindings.action_for(key),key,false)
 
 func movement_direction() -> Vector3:
-	var forward:Vector3=view.lock_facing() if view.lock_target>=0 else view.camera_forward()
+	var forward:Vector3=view.camera_forward()
 	var right:=forward.cross(view.up_before)
 	var x:=int(bindings.pressed("move_right"))-int(bindings.pressed("move_left"))
 	var z:=int(bindings.pressed("walk_forward"))-int(bindings.pressed("walk_back"))
@@ -358,12 +359,16 @@ func _physics_process(delta:float)->void:
 	if get_window().has_focus() and allows_world_input():
 		if bool(primary_binding.get("info",{}).get("projectile",false)) or bool(secondary_binding.get("info",{}).get("projectile",false)):
 			var center:=get_viewport().get_visible_rect().get_center()
-			game.set_aim_ray(view.camera.project_ray_origin(center),view.camera.project_ray_normal(center))
+			if view.lock_target>=0:
+				var origin:Vector3=view.actors[0].global_position+view.up_before*1.3
+				game.set_aim_ray(origin,origin.direction_to(view.lock_marker.global_position))
+			else:
+				game.set_aim_ray(view.camera.project_ray_origin(center),view.camera.project_ray_normal(center))
 		movement=movement_direction()
 		var sprint:bool=bindings.pressed("sprint") and movement!=Vector3.ZERO and not view.bow_aim
 		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2) | (int(bindings.pressed("primary_action"))<<5) | (int(view.bow_aim)<<4) | (int(bindings.pressed("jump"))<<3)
 		facing=view.lock_facing() if view.lock_target>=0 and not sprint else movement
-		if view.bow_aim:facing=(-view.camera.global_basis.z).slide(view.up_before).normalized()
+		if view.bow_aim and view.lock_target<0:facing=(-view.camera.global_basis.z).slide(view.up_before).normalized()
 	if get_window().has_focus() and placing_home():
 		movement=movement_direction()
 		facing=movement
@@ -434,6 +439,12 @@ func refresh(force:bool,dt:float=.02,keep_camera:bool=false)->void:
 	# 事件只在本次刷新消费，旅行/读档重建会清理旧星球反馈。
 	var impacts:Array=game.read_impacts()
 	view.draw_state(state,dt,impacts)
+	reticle.position=Vector2.ZERO
+	if view.bow_aim and view.lock_target>=0:
+		var point:Vector3=view.lock_marker.global_position
+		if view.camera.is_position_in_frustum(point):
+			reticle.position=view.camera.unproject_position(point)-reticle.size*0.5
+		else:reticle.hide()
 	view.refresh_facility_visuals(game,state)
 	var hud_start:int=Time.get_ticks_usec()
 	hud.draw_state(state)

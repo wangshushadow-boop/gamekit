@@ -1,6 +1,7 @@
 extends RefCounted
 # 输入时间识别独立于 Godot 场景与游戏业务；测试可注入时间，不依赖真实等待。
 var double_tap_window_ms:int=250
+var camera_look_up_deg:=60.0
 var lock_range_m:=18.0
 var taps:Dictionary={}
 var attack_key:String=""
@@ -11,9 +12,12 @@ func load_config(path:String)->bool:
 	for line in FileAccess.get_file_as_string(path).split("\n"):
 		if not line.strip_edges().begins_with("#"):lines.append(line)
 	var data:Variant=JSON.parse_string("\n".join(lines))
-	if not data is Dictionary or data.size()!=2 or not data.has("lock_range_m") or not (data.lock_range_m is float or data.lock_range_m is int) or float(data.lock_range_m)<=0:return false
+	if not data is Dictionary or data.size()!=3 or not data.has("lock_range_m") or not (data.lock_range_m is float or data.lock_range_m is int) or float(data.lock_range_m)<=0:return false
 	for key in ["double_tap_window_s"]:
 		if not data.has(key) or not (data[key] is float or data[key] is int) or float(data[key])<.05 or float(data[key])>1:return false
+	var limit=data.get("camera_look_up_deg")
+	if not (limit is float or limit is int) or not is_finite(limit) or limit<0 or limit>85:return false
+	camera_look_up_deg=float(limit)
 	lock_range_m=float(data.lock_range_m)
 	double_tap_window_ms=roundi(float(data.double_tap_window_s)*1000)
 	return true

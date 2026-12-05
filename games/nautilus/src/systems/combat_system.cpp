@@ -191,8 +191,8 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
     const bool tool=owner.session&&weapon_system_.gathers(main,ability_system_);
     if(tool&&!locked_id){
         combat.gather_target_=find_gather_target(owner,std::nullopt,true);
-        if(combat.gather_target_)return;
     }
+    bool rear_target=false;
     double best_distance=std::numeric_limits<double>::infinity();
     double best_angle=std::numeric_limits<double>::infinity();
     for(auto i:spatial_system_.actors_near(pose.p,std::max(range,config_.melee_assist_range_m),actors_.size())){
@@ -208,9 +208,12 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
         if(!visible(pose.p,actor.pose.p)){++combat.attack_debug_.selection_occluded;continue;}
         const auto direction=d<.001?pose.f:toward(pose.p,actor.pose.p);
         const auto angle=angular(pose.f,direction)*180/std::numbers::pi;
-        if(owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&!locked_id&&angle>config_.attack_assist_angle_deg){++combat.attack_debug_.selection_angle;continue;}
+        const bool close_behind=owner.session&&!locked_id&&separation<=range&&angle>90.;
+        if(!close_behind&&(rear_target||combat.gather_target_))continue;
+        if(!close_behind&&owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&!locked_id&&angle>config_.attack_assist_angle_deg){++combat.attack_debug_.selection_angle;continue;}
         // 搜索角度筛选候选，按包含高差的实际间距排序。
-        if(separation>best_distance||(separation==best_distance&&angle>=best_angle))continue;
+        if(close_behind==rear_target&&(separation>best_distance||(separation==best_distance&&angle>=best_angle)))continue;
+        rear_target=close_behind;
         best_distance=separation;
         best_angle=angle;
         combat.melee_target_=actor.id;
@@ -219,6 +222,11 @@ void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
         combat.swing_toward_=direction;
         // 留少量落刀余量，避免球面距离的舍入误差造成边界挥空。
         combat.melee_step_m_=!owner.height_&&(!owner.control||!owner.control->walk_)&&separation>stop_distance?approach_gap(d,elevation,stop_distance)+0.01:0.;
+    }
+    // 候选比较完成后再回身，保证所有方向都相对起手时的朝向。
+    if(rear_target){
+        combat.gather_target_.reset();
+        owner.pose.f=combat.swing_from_=combat.swing_toward_;
     }
 }
 std::optional<size_t> CombatExecutor::find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const{

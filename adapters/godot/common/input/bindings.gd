@@ -62,6 +62,8 @@ func load_defaults(file:String)->bool:
 		var user:Variant=parse(FileAccess.get_file_as_string(path))
 		# 新动作采用尚未被玩家占用的默认键，保留已有自定义键和主动解绑的动作。
 		if user is Dictionary:
+			for action in user.keys():
+				if not defaults.has(action):user.erase(action)
 			var used:Array=[]
 			for keys in user.values():
 				if keys is Array:used.append_array(keys)

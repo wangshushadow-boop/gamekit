@@ -15,6 +15,11 @@ std::optional<Vec3> CombatExecutor::update_action_direction(ActorRuntime& actor,
         const auto& node=resources_[*combat.gather_target_];
         const double h=node.kind==NAUTILUS_WOOD?geometry_.body(actor.kind).height*.5:spatial_system_.resource_radius(node.kind);
         target=scale(node.p,config_.radius+planet_.height(node.p)+h);
+    }else if(action.target&&action_system_.can_attack(actor.id,action.target)){
+        if(auto index=actors_.index_of(action.target)){
+            const auto body=hurt_body(actors_[*index]);
+            target=scale(add(body.axis.a,body.axis.b),.5);
+        }
     }else if((action.kind==AbilityKind::aim||action.kind==AbilityKind::projectile)&&combat.aim_ray_){
         const auto& ray=*combat.aim_ray_;
         const auto offset=sub(ray.camera,origin);
@@ -22,11 +27,6 @@ std::optional<Vec3> CombatExecutor::update_action_direction(ActorRuntime& actor,
         const auto contact=trace_arrow(actor.id,ray.camera,ray.direction,range);
         target=add(ray.camera,scale(ray.direction,contact.distance));
         if(dot(sub(*target,origin),ray.direction)<=0)target=add(origin,scale(ray.direction,range));
-    }else if(action.target&&action_system_.can_attack(actor.id,action.target)){
-        if(auto index=actors_.index_of(action.target)){
-            const auto body=hurt_body(actors_[*index]);
-            target=scale(add(body.axis.a,body.axis.b),.5);
-        }
     }
     const auto delta=target?sub(*target,origin):Vec3{};
     const double length=std::sqrt(dot(delta,delta));

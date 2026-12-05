@@ -76,7 +76,7 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
         socket: body # 胸前格挡区，按角色朝向定位
         animation: sword_block # 可见格挡与隐藏碰撞采样共用动画 ID
         half_angle_deg: 65 # 防御扇形半角，度，0 到 180（不含 0）
-        damage_factor: 0.25 # 普通格挡剩余伤害倍率，0 到 1
+        damage_factor: 0 # 普通格挡剩余伤害倍率，0 到 1
         stamina: 12 # 普通格挡消耗体力点
         perfect_stamina: 4 # 完美格挡消耗体力点，不大于普通消耗
     bindings: # 主/次输入通道；优先级较高者获胜
@@ -96,7 +96,7 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
         socket: body # 胸前格挡区，按角色朝向定位
         animation: sword_block # 可见格挡与隐藏碰撞采样共用动画 ID
         half_angle_deg: 65 # 防御扇形半角，度，0 到 180（不含 0）
-        damage_factor: 0.25 # 普通格挡剩余伤害倍率，0 到 1
+        damage_factor: 0 # 普通格挡剩余伤害倍率，0 到 1
         stamina: 12 # 普通格挡消耗体力点
         perfect_stamina: 4 # 完美格挡消耗体力点，不大于普通消耗
     bindings: # 主/次输入通道；优先级较高者获胜
@@ -115,7 +115,7 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
           speed_mps: 32 # 满蓄力速度，米/秒
           min_speed_factor: 0.55 # 最小速度相对满蓄力倍率，0 到 1
           min_damage_factor: 0.7 # 最小蓄力伤害倍率，非负
-          max_damage_factor: 1.5 # 满蓄力伤害倍率，不小于最小倍率
+          max_damage_factor: 2 # 满蓄力伤害倍率，不小于最小倍率
           launch_height_m: 1.15 # 无骨架参考发射高度，米
           embedded_s: 0.45 # 命中障碍物后的停留时间，秒
           geometry: bow # 发射点几何 ID，引用 geometry.yaml
@@ -133,7 +133,7 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
         socket: shield # 实际格挡挂点
         animation: sword_block # 可见格挡与隐藏碰撞采样共用动画 ID
         half_angle_deg: 65 # 防御扇形半角，度，0 到 180（不含 0）
-        damage_factor: 0.25 # 普通格挡剩余伤害倍率，0 到 1
+        damage_factor: 0 # 普通格挡剩余伤害倍率，0 到 1
         stamina: 12 # 普通格挡消耗体力点
         perfect_stamina: 4 # 完美格挡消耗体力点，不大于普通消耗
     bindings: # 主/次输入通道；优先级较高者获胜
@@ -163,7 +163,7 @@ weapons: # 每件装备的能力、数值、表现语义与输入绑定
         socket: shield
         animation: punch_cross
         half_angle_deg: 65
-        damage_factor: 0.6 # 拳臂挡住时承受原伤害的比例，0 到 1
+        damage_factor: 0.5 # 拳臂挡住时承受原伤害的比例，0 到 1
         stamina: 5
         perfect_stamina: 4
     bindings:

@@ -45,7 +45,6 @@ var render_config:Dictionary={}
 var camera := Camera3D.new()
 var bow_aim:=false
 var aim_elevation:=0.0
-var aim_offset:=0.0
 var arrow_nodes:Dictionary={}
 var sun := DirectionalLight3D.new()
 var sky := Environment.new()
@@ -56,16 +55,16 @@ var heading := Vector3.FORWARD
 var visual_facing := Vector3.FORWARD
 var lock_target := -1
 var lock_id := 0
-var switch_motion := 0.0
-var next_switch_ms := 0
 var target_rows=preload("res://actor_frame.gd").new()
 var pose_cache:Dictionary={}
 var view_perf:Dictionary={}
+var target_ring:=MeshInstance3D.new()
 var lock_marker := Label3D.new()
 var lock_range_m := 18.0
 const VISUAL_TURN_RATE := (PI / 4.0) / 0.15
 var yaw := 0.0
 const HOME_DISTANCE:=9.928242
+var camera_look_up_deg := 60.0
 var pitch := atan2(4.4,8.9)
 var distance := HOME_DISTANCE
 var wanted := HOME_DISTANCE
@@ -85,6 +84,19 @@ func _ready() -> void:
 	lock_marker.text="◇"
 	lock_marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	lock_marker.font_size=44
+	var ring:=TorusMesh.new()
+	ring.inner_radius=0.45
+	ring.outer_radius=0.50
+	ring.rings=48
+	ring.ring_segments=8
+	var highlight:=StandardMaterial3D.new()
+	highlight.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	highlight.albedo_color=Color("#ffcf54")
+	target_ring.mesh=ring
+	target_ring.material_override=highlight
+	target_ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(target_ring)
+	target_ring.hide()
 	add_child(lock_marker)
 	lock_marker.hide()
 	for node in [terrain,surface,stars,camera,sun,weather_fx,feedback,combat_debug,enemy_hits]: add_child(node)
@@ -377,7 +389,6 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,ke
 func set_bow_aim(active:bool)->void:
 	if active==bow_aim:return
 	bow_aim=active
-	aim_offset=0
 	aim_elevation=0
 
 func create_arrow()->Node3D:
@@ -413,20 +424,11 @@ func draw_arrows(rows:Array)->void:
 
 func rotate_view(delta: Vector2) -> void:
 	if bow_aim:
-		if lock_target>=0:aim_offset=clampf(aim_offset-delta.x*.003,-.65,.65)
-		else:yaw-=delta.x*.003
+		yaw-=delta.x*.003
 		aim_elevation=clampf(aim_elevation-delta.y*.003,-1.1,1.1)
 		return
-	if lock_target>=0:
-		if Time.get_ticks_msec()<next_switch_ms:return
-		switch_motion=switch_motion+delta.x if signf(delta.x)==signf(switch_motion) else delta.x
-		if absf(switch_motion)>=32.0:
-			select_target(signf(switch_motion))
-			switch_motion=0.0
-			next_switch_ms=Time.get_ticks_msec()+280
-		return
 	yaw-=delta.x*.006
-	pitch=clampf(pitch+delta.y*.005,.02,1.35)
+	pitch=clampf(pitch+delta.y*.005,-deg_to_rad(camera_look_up_deg) if distance<60 else .02,1.35)
 
 func zoom(factor: float) -> void:
 	if bow_aim:return
@@ -468,23 +470,21 @@ func can_lock(i:int) -> bool:
 
 func toggle_lock() -> void:
 	if lock_target>=0:
-		lock_target=-1
+		switch_target()
 		return
-	select_target(0.0)
+	select_target()
 	if lock_target<0:
 		heading=visual_facing
 		yaw=0
 
-func select_target(side:float) -> void:
+func select_target() -> void:
 	var best:=INF
 	var center:=get_viewport().get_visible_rect().get_center()
-	if side!=0.0:center=camera.unproject_position(actors[lock_target].global_position)
 	var selected:=-1
 	for i in range(1,target_rows.size()):
 		var point:=actors[i].global_position
 		if not can_lock(i) or not camera.is_position_in_frustum(point):continue
 		var offset:=camera.unproject_position(point)-center
-		if side!=0.0 and offset.x*side<=0:continue
 		var score:=offset.length_squared()
 		if score<best:
 			best=score
@@ -492,7 +492,35 @@ func select_target(side:float) -> void:
 	if selected>=0:
 		lock_target=selected
 		lock_id=target_rows.id_at(selected)
-		switch_motion=0.0
+
+# 使用镜头水平夹角，目标移出画面后仍能判断左右。
+func target_bearing(i:int)->float:
+	var offset:=actors[i].global_position-camera.global_position
+	return atan2(offset.dot(camera.global_basis.x),offset.dot(camera_forward()))
+
+func switch_target()->void:
+	if lock_target<0 or lock_target>=target_rows.size():return
+	var bearing:=target_bearing(lock_target)
+	var side:=0.0 if absf(bearing)<deg_to_rad(1.0) else -signf(bearing)
+	var best_rank:=3
+	var best_distance:=INF
+	var selected:=-1
+	for i in range(1,target_rows.size()):
+		if i==lock_target or not can_lock(i):continue
+		var delta:=wrapf(target_bearing(i)-bearing,-PI,PI)
+		var rank:=0
+		if side!=0:
+			if is_zero_approx(delta):rank=2
+			elif delta*side<0:rank=1
+		var gap:=actors[0].position.distance_squared_to(actors[i].position)
+		if rank<best_rank or (rank==best_rank and gap<best_distance):
+			best_rank=rank
+			best_distance=gap
+			selected=i
+	if selected>=0:
+		lock_target=selected
+		lock_id=target_rows.id_at(selected)
+		lock_marker.position=actors[selected].position+target_rows.position_at(selected)*0.95
 
 func set_combat_debug(enabled:bool)->void:
 	combat_debug.set_enabled(enabled)
@@ -775,26 +803,45 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 	var target:Vector3=(actors[0].position+up*(.6 if state.stance==2 else 1.0))*(1-focus)
 	if lock_target>=0 and (lock_target>=target_rows.size() or target_rows.id_at(lock_target)!=lock_id or not can_lock(lock_target) or distance>=60):
 		lock_target=-1
+		lock_id=0
+	var marked:int=lock_target
+	if marked<0 and int(state.attack.stage)>0:
+		var selected:int=state.attack.get("debug",{}).get("target_id",0)
+		if selected!=0:
+			for i in range(1,target_rows.size()):
+				if target_rows.id_at(i)==selected and target_rows.hp_at(i)>0:
+					marked=i
+					break
+	target_ring.visible=marked>=0 and distance<60
+	if target_ring.visible:
+		var normal:Vector3=target_rows.position_at(marked).normalized()
+		var foot:Vector3=terrain.wildlife_foot(normal)
+		var tangent:Vector3=target_rows.forward_at(marked).normalized()
+		var across:=tangent.cross(normal)
+		var slope_x:Vector3=terrain.wildlife_foot((foot+across*0.4).normalized())-foot
+		var slope_z:Vector3=terrain.wildlife_foot((foot+tangent*0.4).normalized())-foot
+		var ground_up:=slope_x.cross(slope_z).normalized()
+		target_ring.transform=Transform3D(Basis(Quaternion(Vector3.UP,ground_up)),foot+ground_up*0.06)
 	lock_marker.visible=lock_target>=0
 	if lock_target>=0:
-		var aim:=lock_facing()
-		if aim.length_squared()>0.5:
-			yaw=rotate_toward(yaw,heading.signed_angle_to(aim,up),8.0*dt)
 		lock_marker.position=actors[lock_target].position+target_rows.position_at(lock_target)*0.95
-	var front:=heading.rotated(up,yaw+aim_offset)
-	camera.position=target+distance*(up*sin(pitch)-front*cos(pitch))
+	var front:=heading.rotated(up,yaw)
+	# 平视后只旋转视线，避免相机沿轨道钻入地下。
+	pitch=maxf(pitch,-deg_to_rad(camera_look_up_deg))
+	var orbit_pitch:=maxf(pitch,.02)
+	camera.position=target+distance*(up*sin(orbit_pitch)-front*cos(orbit_pitch))
 	camera.far=distance+extent*2+250
 	camera.near=maxf(.05,distance*.0001)
 	if bow_aim:
 		var side:=front.cross(up).normalized()
 		camera.position=actors[0].position+up*1.6+side*.55-front*2.1
 		var sight:=front
-		if lock_target>=0:
-			sight=(lock_marker.position-camera.position).normalized().rotated(up,aim_offset)
 		sight=sight.rotated(sight.cross(up).normalized(),aim_elevation)
 		camera.look_at(camera.position+sight,up)
+	elif pitch<.02 and distance<60:
+		camera.look_at(camera.position+front*cos(pitch)-up*sin(pitch),up)
 	else:
-		camera.look_at(target.lerp(lock_marker.position,0.4) if lock_target>=0 else target,up)
+		camera.look_at(target,up)
 	enemy_hits.refresh(target_rows,actors,camera,impacts,dt)
 	residence.cutaway(actors[0].global_position,camera.global_position)
 	draw_arrows(state.arrows)
