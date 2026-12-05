@@ -413,6 +413,10 @@ func draw_rows(field_index:int=-1)->void:
 		if parent!=last_parent and not parent.is_empty():
 			var section:=Help.FieldLabel.new()
 			section.text=" ".repeat(depth-1)+parent
+			if current==WEAPONS and parent.begins_with("weapons["):
+				# 搜索结果可能没有 item_id，从完整列表按装备标识读取中文名称。
+				var item_tip:=Help.group(parent.get_slice(".",0),documents[current].rows,documents[current].notes)
+				section.text=item_tip.get_slice("\n",1)+" · "+section.text.strip_edges()
 			section.mouse_filter=Control.MOUSE_FILTER_STOP
 			section.mouse_entered.connect(func():
 				var doc:Dictionary=documents[current]
@@ -423,6 +427,8 @@ func draw_rows(field_index:int=-1)->void:
 		fields.add_child(line)
 		var label:=Help.FieldLabel.new()
 		label.text=" ".repeat(depth)+full.get_slice(".",depth)
+		if current==WEAPONS:
+			label.text=str(row.help).get_slice("\n",1)+" · "+full.get_slice(".",depth)
 		label.tooltip_text=row.help
 		if not search.text.is_empty():
 			label.gui_input.connect(open_field_file.bind(row))

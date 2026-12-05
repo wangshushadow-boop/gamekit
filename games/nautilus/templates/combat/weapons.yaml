@@ -1,3 +1,14 @@
+# weapons｜装备能力列表｜方括号里的下标从 0 开始，随列表顺序变化。装备由 item_id 确定。
+# weapons.nautilus_tool｜工具｜基础工具的挥击。
+# weapons.nautilus_steel_tool｜钢制工具｜钢制工具的挥击。
+# weapons.nautilus_sword｜铁剑｜剑的攻击和格挡。
+# weapons.nautilus_axe｜战斧｜斧的攻击和格挡。
+# weapons.nautilus_bow｜猎弓｜蓄力射箭，伤害倍率影响射出的箭。
+# weapons.nautilus_shield｜木盾｜用盾牌格挡。
+# weapons.nautilus_construction_hammer｜建造锤｜用于建造，无战斗能力。
+# weapons.unarmed｜徒手｜空手攻击和拳臂格挡。
+# guard｜格挡能力｜普通格挡按配置比例承受伤害，完美格挡不掉血。未挡住时不减伤。
+# attack｜攻击能力｜配置攻击动作及命中方式。
 # projectile｜投射参数｜扫掠能力填 null；远程能力使用同文件中的参数组定义拉弓、速度和发射挂点。改变命中方式时需要同步动作集和武器结构。
 # schema_version｜配置格式版本｜加载器按当前版本读取字段和约束，版本号必须与该文件支持的格式一致。
 # item_id｜武器物品标识｜引用装备目录中的 definition_id，同一物品只能声明一次能力和输入绑定。
@@ -12,7 +23,7 @@
 # geometry｜能力对应的几何标识｜格挡能力从 geometry.yaml 的 shields 取同名格挡盒，投射能力从 projectiles 取同名发射原点。
 # animation｜格挡动画｜填已导入的角色动作片段名，举起武器后用它显示防御姿势并采样格挡盒。
 # half_angle_deg｜格挡扇形半角｜单位度，范围大于 0 且不超过 180。从正前方到一侧的最大格挡夹角，调大后可防住更侧面的来袭。
-# damage_factor｜普通格挡伤害比例｜取 0 至 1。0 表示完全抵消此次普通格挡的伤害，1 表示承受全部伤害。
+# damage_factor｜普通格挡承伤比例｜范围 0 至 1。0 不掉血，0.25 承受 25%，0.6 承受 60%，1 承受全部伤害。完美格挡始终不掉血。
 # stamina｜普通格挡体力消耗｜每次成功普通格挡所需的体力点数，体力不足时不能以该能力挡下攻击。
 # perfect_stamina｜完美格挡体力消耗｜单位为体力点，不能超过普通格挡消耗。在完美格挡窗口内按此值扣除。
 # draw_s｜满蓄力时长｜单位秒，表示从开始拉弓到满蓄力所需时间。调大后要更久才能达到最高速度与伤害。
