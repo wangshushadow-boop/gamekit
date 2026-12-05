@@ -17,6 +17,8 @@ var quickbar:=preload("res://ui/quickbar.gd").new()
 var compact:=PanelContainer.new()
 var portrait_icon:=TextureRect.new()
 var attributes:Array[Label]=[]
+var health_bar:ProgressBar
+var stamina_bar:ProgressBar
 var feedback:=Label.new()
 var panel:=PanelContainer.new()
 var tabs:=TabContainer.new()
@@ -68,6 +70,8 @@ func _ready()->void:
 	for i in symbols.size():
 		var tint:=Color.WHITE if i in [1,5] else NautilusTheme.GREEN
 		attributes.append(NautilusTheme.metric(grid,symbols[i],names[i],tint))
+	health_bar=add_meter(attributes[1],Color("#bb4350"))
+	stamina_bar=add_meter(attributes[5],Color("#187d68"))
 	root.add_child(panel)
 	panel.mouse_force_pass_scroll_events=false
 	panel.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
@@ -228,9 +232,35 @@ func show_tab(index:int)->void:
 		panel_title.text=["","家园工作台","家园商店","宇宙星图"][index]
 		panel.show()
 
+func add_meter(value_label:Label, color:Color)->ProgressBar:
+	value_label.custom_minimum_size=Vector2(112,23)
+	value_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	value_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	value_label.add_theme_font_size_override("font_size",15)
+	value_label.add_theme_color_override("font_color",Color.WHITE)
+	value_label.add_theme_color_override("font_outline_color",Color("#172829"))
+	value_label.add_theme_constant_override("outline_size",3)
+	var bar:=ProgressBar.new()
+	bar.show_percentage=false
+	bar.step=0
+	bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	bar.show_behind_parent=true
+	for style in ["background","fill"]:
+		var box:=StyleBoxFlat.new()
+		box.bg_color=color if style=="fill" else Color("#344746")
+		box.set_corner_radius_all(6)
+		bar.add_theme_stylebox_override(style,box)
+	value_label.add_child(bar)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return bar
+
 func draw_state(state:Dictionary)->void:
 	var a:Dictionary=state.attributes
-	var values:Array=["—","%d/%d"%[a.health,a.max_health],str(a.attack).trim_suffix(".0"),str(a.defense).trim_suffix(".0"),"%.1f"%a.speed,"%d/%d"%[a.stamina,a.max_stamina]]
+	health_bar.max_value=maxf(a.max_health,0.001)
+	health_bar.value=a.health
+	stamina_bar.max_value=maxf(a.max_stamina,0.001)
+	stamina_bar.value=a.stamina
+	var values:Array=["—","%d / %d"%[ceili(a.health),ceili(a.max_health)],str(a.attack).trim_suffix(".0"),str(a.defense).trim_suffix(".0"),"%.1f"%a.speed,"%d / %d"%[ceili(a.stamina),ceili(a.max_stamina)]]
 	for i in attributes.size(): attributes[i].text=values[i]
 	bag.draw_resources(state)
 	shop_info.text="浆果 买 %d / 卖 %d　种子 %d　工具 %d\n%s" % [state.shop.buy,state.shop.sell,state.shop.seed,state.shop.tool,"可交易" if state.shop.near else "请靠近家园商店"]

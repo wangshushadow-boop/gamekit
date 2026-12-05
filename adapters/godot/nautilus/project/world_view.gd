@@ -10,6 +10,7 @@ const AnimationBudget=preload("res://animation_budget.gd")
 var animation_budget=AnimationBudget.new()
 var combat_debug=CombatDebug.new()
 var weapon_sweep := WeaponSweep.new()
+var enemy_hits := preload("res://enemy_hits.gd").new()
 var feedback := CombatFeedback.new()
 var sweep_actor:Node3D
 var humanoid_visuals:Dictionary={}
@@ -86,7 +87,7 @@ func _ready() -> void:
 	lock_marker.font_size=44
 	add_child(lock_marker)
 	lock_marker.hide()
-	for node in [terrain,surface,stars,camera,sun,weather_fx,feedback,combat_debug]: add_child(node)
+	for node in [terrain,surface,stars,camera,sun,weather_fx,feedback,combat_debug,enemy_hits]: add_child(node)
 	set_combat_debug(bool(feedback.config.get("debug_enabled",false)))
 	camera.current = true
 	camera.fov = 49
@@ -238,6 +239,7 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,ke
 		for node in parent.get_children():
 			parent.remove_child(node)
 			node.queue_free()
+	enemy_hits.reset()
 	actors.clear()
 	pose_cache.clear()
 	animation_budget.reset()
@@ -793,6 +795,7 @@ func draw_state(state: Dictionary,dt: float=0.02,impacts:Array=[]) -> void:
 		camera.look_at(camera.position+sight,up)
 	else:
 		camera.look_at(target.lerp(lock_marker.position,0.4) if lock_target>=0 else target,up)
+	enemy_hits.refresh(target_rows,actors,camera,impacts,dt)
 	residence.cutaway(actors[0].global_position,camera.global_position)
 	draw_arrows(state.arrows)
 	# 震动只修改相机显示偏移，不写回瞄准方向、角色位置或世界时间。
