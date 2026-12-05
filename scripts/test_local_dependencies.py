@@ -57,7 +57,7 @@ class LocalArtTest(unittest.TestCase):
                     "blob_sha": sha, "license": "CC0-1.0", "repo": "example/assets",
                     "commit": "fixed", "path": "sample.glb"}
             catalog.write_text(json.dumps({"schema_version": 1, "models": [item]}))
-            binding = {"schema_version": 1, "bindings": {"fixture": {"asset_id": "test.fixture", "height_m": 1.5, "rotation_rad": 0}}}
+            binding = {"schema_version": 2, "bindings": {"fixture": {"asset_id": "test.fixture", "height_m": 1.5, "rotation_rad": 0}}}
             presentation.write_text(json.dumps(binding))
             catalog.with_name("README.md").write_text("test")
             with patch.object(art, "CACHE", cache), patch.object(art, "CATALOG", catalog), patch.object(art, "DEFAULT_OUTPUT", output), patch.object(art, "ASSET_ROOT", source_root), patch.object(art, "PRESENTATION", presentation):
@@ -102,7 +102,7 @@ class LocalArtTest(unittest.TestCase):
                 fixture = binding["bindings"]["fixture"]
                 fixture["rig"] = {"root_bone": "root", "main_hand": "handslot.r",
                                   "hand_slots": ["handslot.r", "handslot.l"], "hidden_nodes": ["Knife"],
-                                  "grip_offset_m": [0, 0, 0], "grip_rotation_rad": [0, 0, 0]}
+                                  "grip_offset_m": [0, 0, 0], "grip_quaternion": [0, 0, 0, 1]}
                 presentation.write_text(json.dumps(binding))
                 self.assertEqual(run()[0], 0)
                 self.assertEqual(json.loads((output / "catalog.json").read_text())["models"][0]["rig"], fixture["rig"])

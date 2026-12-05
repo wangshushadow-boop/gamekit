@@ -1,7 +1,7 @@
 # 游戏表现引用：键为游戏语义对象，asset_id 为根资源库 ID。
 # height_m：目标模型高度（米，正数）；rotation_rad：绕 Y 轴修正（弧度）。
 # animations：资源 ID 到 clips（精确动作名称列表）及 retarget（骨架转换方式）；构建时合入角色 GLB。
-# rig：骨骼根节点、主手挂点、清空手部挂点和内置道具；grip_offset_m/rotation_rad 是挂点局部米制偏移与弧度。
+# rig 定义骨骼根节点、主手挂点及隐藏节点；握柄使用手骨局部坐标的米制偏移与四元数方向。
 # schema_version｜配置格式版本｜加载器用这个整数识别文档结构。保持当前支持的版本，否则配置可能无法载入。
 # powder_snow｜新雪地表纹理｜为新雪地表纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
 # worn_snow｜营地踩实的雪地纹理｜为营地踩实的雪地纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
@@ -24,11 +24,15 @@
 # hand_slots｜导入时处理的手部挂点｜填模型中对应的手部节点名，以便把游戏装备挂在预定位置。
 # hidden_nodes｜导入时隐藏的模型节点｜列出应隐藏的内置道具名，避免与游戏装备同时显示。空列表表示不指定节点。
 # grip_offset_m｜握柄相对手骨的偏移｜三个分量分别是局部 X、Y、Z 的平移米数。握点偏离手掌时微调相应分量。
-# grip_rotation_rad｜握柄相对手骨的转角｜三个分量为局部 X、Y、Z 轴的转角，单位弧度。UAL 人形主手的握柄从小指侧指向食指侧（手骨 +Z）；绕 X 轴转 π/2，可将武器从柄到尖的 +Y 轴对齐这个方向。
+# grip_quaternion｜主手握柄相对手骨的旋转｜依次为 x、y、z、w，无单位；须为有限数且不能全为零，使用时自动归一化。[0,0,0,1] 为零旋转。
+# bindings.player.rig.grip_quaternion[0]｜握柄四元数 x｜旋转轴 X 分量乘以半角的正弦，无单位。
+# bindings.player.rig.grip_quaternion[1]｜握柄四元数 y｜旋转轴 Y 分量乘以半角的正弦，无单位。
+# bindings.player.rig.grip_quaternion[2]｜握柄四元数 z｜旋转轴 Z 分量乘以半角的正弦，无单位。
+# bindings.player.rig.grip_quaternion[3]｜握柄四元数 w｜旋转半角的余弦，无单位。四项不可全为零，使用时一起归一化。
 # retarget｜动画映射到角色骨架的方法｜same_rig 用于相同骨架；其他值须是构建工具支持的转换方式。
 # clips｜要导入的动作片段｜填源动画中的准确片段名。构建角色时只引入列出的动作，拼写须与原文件一致。
 {
-  "schema_version": 1,
+  "schema_version": 2,
   # 各生态使用的全局场景资源 ID，包括海岸沙地、波纹法线和棕榈模型。
   "scene_assets": {
     # 雪原粉雪、营地泥雪、湖冰、覆雪松树与石材点的全局资源 ID。
@@ -100,10 +104,11 @@
           0.065,
           0
         ],
-        "grip_rotation_rad": [
-          1.5707963267948966,
-          0,
-          0
+        "grip_quaternion": [
+          0.682106781187,
+          0.81,
+          0.535,
+          0.542106781187
         ]
       },
       "animations": {

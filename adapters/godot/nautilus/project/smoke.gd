@@ -135,7 +135,7 @@ func run() -> void:
 	var lock_field:Dictionary=tuning.documents[tuning.INPUT].rows.back()
 	if not check(lock_field.key=="lock_range_m" and "详细" in lock_field.help,"字段名和说明"):return
 	var original=scene.view.lock_range_m
-	lock_field.draft="27"
+	tuning.edit_field("27",lock_field,[])
 	set_search(tuning.search,"INPUT_BEHAVIOR.yaml")
 	if not check(tuning.files.item_count==1 and tuning.current==tuning.INPUT and tuning.fields.get_child_count()==2,"按文件名搜索显示所有字段"):return
 	set_search(tuning.search,"LOCK_RANGE_M")
@@ -159,12 +159,12 @@ func run() -> void:
 	if not check(tuning.search.text.is_empty() and tuning.files.item_count==total_files and tuning.current==tuning.WORLD and tuning.page>0 and tuning.fields.get_child_count()>1,"右键展开原文件并跳转到字段所在页"):return
 	if not check(focused is LineEdit and focused.get_parent().get_child(0).text=="starter_main_hand" and tuning.scroll.get_global_rect().has_point(focused.get_global_rect().get_center()),"跳转字段已定位且可见"):return
 	set_search(tuning.search,"无匹配")
-	if not check(tuning.files.item_count==0 and tuning.fields.get_child_count()==0 and tuning.apply_button.disabled and tuning.save_button.disabled,"无匹配结果"):return
+	if not check(tuning.files.item_count==0 and tuning.fields.get_child_count()==0 and tuning.reset_button.disabled and tuning.save_button.disabled,"无匹配结果"):return
 	set_search(tuning.search,"")
 	if not check(tuning.files.item_count==total_files,"清除搜索恢复目录"):return
 	tuning.select_file(idx)
 	if not check(tuning.documents[tuning.INPUT].rows.back().draft=="27","跨搜索保留文件草稿"):return
-	if not check(scene.view.lock_range_m==original,"草稿不改变当前游戏"):return
+	if not check(scene.view.lock_range_m==27,"编辑后自动更新游戏"):return
 	var source_root:String=tuning.project_root
 	tuning.project_root=ProjectSettings.globalize_path("user://f8-test")
 	var target:String=tuning.project_root.path_join(tuning.INPUT)
@@ -173,12 +173,12 @@ func run() -> void:
 	output.store_string(tuning.documents[tuning.INPUT].written)
 	output.close()
 	tuning.write_current()
-	if not check(FileAccess.get_file_as_string(target)==tuning.draft() and scene.view.lock_range_m==original,"独立写入保留注释"):return
-	tuning.apply_current()
-	if not check(scene.view.lock_range_m==27,"应用草稿"):return
-	lock_field.draft="-1"
-	tuning.apply_current()
+	if not check(FileAccess.get_file_as_string(target)==tuning.draft(),"独立写入保留注释"):return
+	tuning.edit_field("-1",lock_field,[])
+	tuning.flush_edits()
 	if not check(scene.view.lock_range_m==27,"拒绝非法配置"):return
+	tuning.reset_current()
+	if not check(scene.view.lock_range_m==original and tuning.documents[tuning.INPUT].written!=tuning.draft(),"重置随包默认值并保留项目写入"):return
 	tuning.project_root=source_root
 	send_key(KEY_F8,true)
 	send_key(KEY_F8,false)

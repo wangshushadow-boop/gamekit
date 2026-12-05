@@ -26,7 +26,7 @@ node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps
 
 `node adapters/threejs/nautilus/lod-smoke.cjs` 检查投影、光点下限、过渡及拟合；浏览器回归验证坐标一致性、缩放、星球点击与返回地表。
 
-角色使用 presentation.yaml 的 rig 配置明确指定根骨骼和主手挂点。导入时卸下原始模型的手持道具；水平旋转轴取根骨骼而非所有装备的包围盒中心；动画水平根位移由适配层消除，移动由 C++ 权威驱动。主手工具只在对应骨骼上实例化一次，跟随骨骼动画，装备状态决定表现。当前握持偏移可通过 grip_offset_m 与 grip_rotation_rad 调整。
+角色使用 presentation.yaml 的 rig 配置明确指定根骨骼和主手挂点。导入时卸下原始模型的手持道具；水平旋转轴取根骨骼而非所有装备的包围盒中心；动画水平根位移由适配层消除，移动由 C++ 权威驱动。主手工具只在对应骨骼上实例化一次，跟随骨骼动画，装备状态决定表现。握持位置由 `grip_offset_m` 控制，握持朝向由 `grip_quaternion` 的四个分量 x、y、z、w 控制，应用时自动归一化。
 
 ## 极简 HUD 与背包
 

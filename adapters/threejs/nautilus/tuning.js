@@ -134,7 +134,7 @@ export async function bindTuning({files,game,wasm,bindings,draw,art,suspend,chan
                     const copy=structuredClone(data);
                     for(const row of Object.values(copy.bindings)){
                         delete row.height_m;delete row.rotation_rad;
-                        if(row.rig){delete row.rig.grip_offset_m;delete row.rig.grip_rotation_rad;}
+                        if(row.rig){delete row.rig.grip_offset_m;delete row.rig.grip_quaternion;}
                     }
                     return JSON.stringify(copy);
                 };

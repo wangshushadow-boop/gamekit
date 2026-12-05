@@ -37,7 +37,7 @@ def read_manifest(path):
 
 def resolve_models(catalog_path, presentation_path):
     catalog, presentation = read_manifest(catalog_path), read_manifest(presentation_path)
-    if catalog["schema_version"] != 1 or presentation["schema_version"] != 1:
+    if catalog["schema_version"] != 1 or presentation["schema_version"] != 2:
         raise ValueError("不支持的资源配置版本")
     by_id, filenames, paths = {}, set(), set()
     for model in catalog["models"]:
@@ -74,7 +74,7 @@ def resolve_models(catalog_path, presentation_path):
         row = dict(model, id=role, asset_id=asset_id, height=height, rotation=rotation)
         if "rig" in binding:
             rig = binding["rig"]
-            keys = {"root_bone", "main_hand", "hand_slots", "hidden_nodes", "grip_offset_m", "grip_rotation_rad"}
+            keys = {"root_bone", "main_hand", "hand_slots", "hidden_nodes", "grip_offset_m", "grip_quaternion"}
             if not isinstance(rig, dict) or set(rig) != keys:
                 raise ValueError("非法骨骼配置：" + role)
             if any(not isinstance(rig[k], str) or not rig[k] for k in ("root_bone", "main_hand")):
@@ -85,10 +85,12 @@ def resolve_models(catalog_path, presentation_path):
                     raise ValueError("非法骨骼或隐藏节点列表：" + role)
             if rig["main_hand"] not in rig["hand_slots"]:
                 raise ValueError("主手必须属于手部挂点：" + role)
-            for key in ("grip_offset_m", "grip_rotation_rad"):
+            for key, count in (("grip_offset_m", 3), ("grip_quaternion", 4)):
                 values = rig[key]
-                if not isinstance(values, list) or len(values) != 3 or any(type(v) not in (int, float) or not math.isfinite(v) for v in values):
+                if not isinstance(values, list) or len(values) != count or any(type(v) not in (int, float) or not math.isfinite(v) for v in values):
                     raise ValueError("非法握持变换：" + role)
+            if not any(rig["grip_quaternion"]):
+                raise ValueError("握柄四元数不能全为零：" + role)
             row["rig"] = rig
         if "animations" in binding:
             clips = binding["animations"]

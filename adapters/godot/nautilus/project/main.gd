@@ -11,6 +11,7 @@ const COMMANDS={"interact":1,"plant":2}
 const DIRECTIONS=["walk_forward","walk_back","move_left","move_right"]
 const MOTION=["sprint","crouch","secondary_action"]
 var tuning=preload("res://ui/tuning.gd").new()
+var window_layout=preload("res://ui/window_layout.gd").new()
 # 两个输入通道的实际能力由 C++ 快照提供。
 var primary_binding:Dictionary={}
 var secondary_binding:Dictionary={}
@@ -38,6 +39,16 @@ static func data_root()->String:
 	return ProjectSettings.globalize_path("res://data") if OS.has_feature("editor") else OS.get_executable_path().get_base_dir().path_join("data")
 
 func _ready()->void:
+	var window:=get_window()
+	if DisplayServer.get_name()!="headless":
+		var area:=DisplayServer.screen_get_usable_rect(window.current_screen)
+		if area.has_area() and window.mode==Window.MODE_WINDOWED:
+			var frame:=window.get_size_with_decorations()-window.size
+			var restored:Vector2i=window_layout.saved_size("game",window.size,window.min_size,area.size-frame)
+			if window.size!=restored:
+				window.size=restored
+				window.move_to_center()
+		window_layout.track(window,"game")
 	if not bindings.load_defaults("res://input/defaults.yaml") or not gestures.load_config("res://input_behavior.yaml"):
 		push_error("缺少或无效的公共输入配置")
 		return
@@ -138,6 +149,9 @@ func _notification(what:int)->void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and ready_to_play:
 		save_game()
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and ready_to_play: save_game()
+
+func _exit_tree()->void:
+	window_layout.save()
 
 func allows_world_input()->bool:
 	return not hud.settings.visible and (not hud.panel.visible or hud.tabs.current_tab==0)

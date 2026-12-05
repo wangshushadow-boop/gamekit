@@ -16,6 +16,12 @@ function requireBone(object,name){
     if(!node)throw Error('找不到骨骼 '+name);
     return node;
 }
+function gripQuaternion(values){
+    if(!Array.isArray(values)||values.length!==4||!values.every(Number.isFinite))throw Error('握柄四元数需要 x、y、z、w 四个有限数');
+    const peak=Math.max(...values.map(Math.abs));
+    if(peak===0)throw Error('握柄四元数不能全为零');
+    return new T.Quaternion(...values.map(v=>v/peak)).normalize();
+}
 function prepareRig(scene,rig,clips){
     if(!rig)return clips;
     requireBone(scene,rig.root_bone);
@@ -86,7 +92,7 @@ export async function loadArt(url){
             const sx=position.x/Math.max(scale.x,1e-8),sy=position.y/Math.max(scale.y,1e-8),sz=position.z/Math.max(scale.z,1e-8);
             item.scale.set(sx,sy,sz);
             item.position.set(rig.grip_offset_m[0]*sx,rig.grip_offset_m[1]*sy,rig.grip_offset_m[2]*sz);
-            item.rotation.set(...rig.grip_rotation_rad);
+            item.quaternion.copy(gripQuaternion(rig.grip_quaternion));
             socket.add(item);return item;
         }
         pinRoot();
@@ -126,9 +132,14 @@ export async function loadArt(url){
         return {object,play,sample,equipMainHand};
     }
     function applyPresentation(bindings){
+        const orientations=new Map();
         for(const [id,row] of Object.entries(bindings)){
             if(!templates.has(id)||!Number.isFinite(row.height_m)||row.height_m<=0||!Number.isFinite(row.rotation_rad))throw Error('模型或表现尺寸无效 '+id);
-            if(row.rig&&[row.rig.grip_offset_m,row.rig.grip_rotation_rad].some(v=>!Array.isArray(v)||v.length!==3||!v.every(Number.isFinite)))throw Error('握点坐标无效');
+            if(row.rig){
+                const offset=row.rig.grip_offset_m;
+                if(!Array.isArray(offset)||offset.length!==3||!offset.every(Number.isFinite))throw Error('握点坐标无效');
+                orientations.set(id,gripQuaternion(row.rig.grip_quaternion));
+            }
         }
         for(const [id,row] of Object.entries(bindings)){
             const t=templates.get(id);
@@ -137,7 +148,7 @@ export async function loadArt(url){
                 pivot.scale.setScalar(row.height_m/t.sizeY);pivot.rotation.y=row.rotation_rad;
             }
             resize(t.root);
-            if(row.rig)Object.assign(t.rig,{grip_offset_m:row.rig.grip_offset_m,grip_rotation_rad:row.rig.grip_rotation_rad});
+            if(row.rig)Object.assign(t.rig,{grip_offset_m:row.rig.grip_offset_m,grip_quaternion:row.rig.grip_quaternion});
             for(const ref of t.instances){
                 const instance=ref.deref();
                 if(!instance){t.instances.delete(ref);continue;}
@@ -148,7 +159,7 @@ export async function loadArt(url){
                     instance.updateMatrixWorld(true);
                     const scale=instance.getWorldScale(new T.Vector3()).divide(tool.parent.getWorldScale(new T.Vector3()));
                     tool.scale.copy(scale);tool.position.fromArray(row.rig.grip_offset_m).multiply(scale);
-                    tool.rotation.set(...row.rig.grip_rotation_rad);
+                    tool.quaternion.copy(orientations.get(id));
                 }
             }
         }

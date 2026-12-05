@@ -13,6 +13,8 @@ const RENDER="adapters/godot/nautilus/project/render_performance.yaml"
 const GEAR="games/nautilus/config/gear_visual.yaml"
 const COMBAT="modules/combat/templates/example.yaml"
 const PRESENTATION="games/nautilus/templates/presentation.yaml"
+const GRIP_FIELD="bindings.player.rig.grip_quaternion["
+const NumberDrag=preload("res://ui/number_drag.gd")
 const NEXT_HOME="user://nautilus-new-home-defaults.json"
 var base_overrides:Dictionary={}
 var session_root:DirAccess
@@ -22,7 +24,8 @@ var search:=LineEdit.new()
 var files:=OptionButton.new()
 var fields:=VBoxContainer.new()
 var status:=Label.new()
-var apply_button:=Button.new()
+var reset_button:=Button.new()
+var edit_timer:=Timer.new()
 var save_button:=Button.new()
 var previous:=Button.new()
 var following:=Button.new()
@@ -66,8 +69,18 @@ func _init()->void:
 	disable_3d=true
 	gui_embed_subwindows=true
 	min_size=Vector2i(420,320)
+	# 按同一比例绘制文字和控件，较长的一边留给列表显示更多内容。
+	content_scale_size=Vector2i(600,450)
+	content_scale_mode=Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND
 
 func _ready()->void:
+	edit_timer.one_shot=true
+	edit_timer.wait_time=0.22
+	add_child(edit_timer)
+	edit_timer.timeout.connect(apply_current)
+	focus_exited.connect(flush_edits)
+	visibility_changed.connect(flush_edits)
 	close_requested.connect(hide)
 	window_input.connect(on_window_input)
 	var shell:=PanelContainer.new()
@@ -99,10 +112,10 @@ func _ready()->void:
 	var spacer:=Control.new()
 	spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	footer.add_child(spacer)
-	apply_button.text="应用"
-	apply_button.tooltip_text="将当前文件草稿应用到本次游戏"
-	apply_button.pressed.connect(apply_current)
-	footer.add_child(apply_button)
+	reset_button.text="重置"
+	reset_button.tooltip_text="恢复当前整个文件的随包默认值，包括搜索未显示的字段"
+	reset_button.pressed.connect(reset_current)
+	footer.add_child(reset_button)
 	save_button.text="写入"
 	save_button.tooltip_text="将当前文件草稿写回 Git 工作区"
 	save_button.pressed.connect(write_current)
@@ -117,11 +130,12 @@ func place_beside_game()->void:
 	var main_window:Window=game_scene.get_window()
 	var area:=DisplayServer.screen_get_usable_rect(main_window.current_screen)
 	if not area.has_area():return
-	size=Vector2i(600,720).min((area.size-Vector2i(24,64)).max(min_size))
+	size=game_scene.window_layout.saved_size("tuning",Vector2i(600,720),min_size,area.size-Vector2i(24,64))
 	var x:=main_window.position.x+main_window.size.x+8
 	if x+size.x>area.end.x:x=main_window.position.x-size.x-8
 	if x<area.position.x:x=area.end.x-size.x-8
 	position=Vector2i(x,clampi(main_window.position.y,area.position.y+32,area.end.y-size.y-8))
+	game_scene.window_layout.track(self,"tuning")
 
 func group_for(path:String)->String:
 	if path==WORLD:return "World"
@@ -204,9 +218,11 @@ func document(path:String)->Dictionary:
 		var key:=native_path(path)
 		raw=session_changes.get(path,base_overrides.get(key,raw)) if game_scene.ready_to_play else next_defaults().get(key,raw)
 		documents[path]=describe(raw,written)
+		documents[path].defaults=written
 	return documents[path]
 
 func filter_files(text:String,field_index:int=-1)->void:
+	flush_edits()
 	var query:=text.strip_edges()
 	files.clear()
 	matched_rows.clear()
@@ -236,11 +252,12 @@ func filter_files(text:String,field_index:int=-1)->void:
 		select_file(selected,field_index)
 
 func select_file(index:int,field_index:int=-1)->void:
+	flush_edits()
 	current=files.get_item_text(index)
 	files.tooltip_text=files.get_popup().get_item_tooltip(index)
 	var doc:=document(current)
 	page=floori(float(maxi(0,field_index))/PAGE_SIZE)
-	status.text="编辑后点击应用或写入。"
+	status.text="有效修改自动生效。「重置」恢复当前文件默认值，「写入」保存到项目。"
 	if current==PRESENTATION:status.text="模型尺寸、朝向和握点可在当前场景应用。导入新素材和烘焙动画需要构建资源。"
 	if not game_scene.ready_to_play:status.text="在开始菜单应用业务配置，将用于新家园。"
 	if not search.text.is_empty():status.text+=" 右键字段名可查看完整文件。"
@@ -277,6 +294,7 @@ func prepare_start(overrides:Dictionary,applied:Dictionary={})->String:
 	session_root=staged
 	base_overrides=overrides.duplicate()
 	session_changes.clear()
+	edit_timer.stop()
 	for key:String in applied:
 		if is_generation_file(key):session_changes["games/nautilus/"+key]=applied[key]
 	documents.clear()
@@ -343,12 +361,48 @@ func open_field_file(event:InputEvent,row:Dictionary)->void:
 		search.text=""
 		filter_files("",index)
 
+func preview_grip(rows:Array)->void:
+	if not game_scene.ready_to_play or rows.size()!=4:return
+	var q:Array[float]=[]
+	for row:Dictionary in rows:
+		var raw:String=row.draft
+		if not raw.is_valid_float() or not is_finite(raw.to_float()):
+			status.text="请输入四个有限数。当前保留上一次有效握姿。"
+			return
+		q.append(raw.to_float())
+	if not q.any(func(component):return component!=0):
+		status.text="四元数不能全为零。当前保留上一次有效握姿。"
+		return
+	game_scene.view.art.entries.player.rig.grip_quaternion=q
+	game_scene.view.art.update_grip(get_tree(),"player")
+	game_scene.view.weapon_sweep.clear_debug()
+	status.text="握姿已实时更新。点「写入」可保存到项目。"
+
+func flush_edits()->void:
+	if edit_timer.is_stopped():return
+	edit_timer.stop()
+	apply_current()
+
+func edit_field(value:String,row:Dictionary,grip_rows:Array,drag:NumberDrag=null)->void:
+	row.draft=value
+	if not live_file():
+		status.text="已编辑。进入游戏后可调整此配置，或点「写入」保存到项目。"
+		return
+	if current==PRESENTATION and str(row.path).begins_with(GRIP_FIELD):
+		preview_grip(grip_rows)
+		return
+	# 拖动期间按固定间隔应用，连续的鼠标事件不会推迟预览。
+	if not drag or not drag.dragging or edit_timer.is_stopped():edit_timer.start()
+
 func draw_rows(field_index:int=-1)->void:
 	for child in fields.get_children():
 		fields.remove_child(child)
 		child.queue_free()
 	scroll.scroll_vertical=0
 	var rows:Array=matched_rows.get(current,documents[current].rows) if not current.is_empty() else []
+	var grip_rows:Array=[]
+	if current==PRESENTATION:
+		grip_rows=documents[current].rows.filter(func(row):return str(row.path).begins_with(GRIP_FIELD))
 	var last_parent:=""
 	var target:LineEdit
 	for i in range(page*PAGE_SIZE,mini(rows.size(),(page+1)*PAGE_SIZE)):
@@ -377,7 +431,13 @@ func draw_rows(field_index:int=-1)->void:
 		edit.custom_minimum_size.x=190
 		edit.text=row.draft
 		edit.tooltip_text=row.help
-		edit.text_changed.connect(func(value):row.draft=value)
+		var drag:NumberDrag
+		if NumberDrag.supports(row.key,row.value):
+			drag=NumberDrag.new()
+			drag.configure(row.key,edit,line,str(row.value).begins_with("["))
+			drag.released_value.connect(flush_edits)
+			edit.custom_minimum_size.x=130
+		edit.text_changed.connect(edit_field.bind(row,grip_rows,drag))
 		line.add_child(edit)
 		line.enable_hover(label,edit)
 		if i==field_index:target=edit
@@ -385,7 +445,7 @@ func draw_rows(field_index:int=-1)->void:
 	pages.text="%d / %d"%[page+1,count]
 	previous.disabled=page==0
 	following.disabled=page+1>=count
-	apply_button.disabled=not live_file() or rows.is_empty()
+	reset_button.disabled=rows.is_empty()
 	save_button.disabled=project_root.is_empty() or rows.is_empty() or (not game_scene.ready_to_play and current==MOVEMENT)
 	if target:
 		target.grab_focus()
@@ -439,6 +499,13 @@ func validate(content:String)->bool:
 		if data==null:
 			status.text="此文件要求 JSON 兼容的 YAML 值。"
 			return false
+		if current==PRESENTATION:
+			for row:Dictionary in data.bindings.values():
+				if not row.has("rig"):continue
+				var q:Variant=row.rig.get("grip_quaternion")
+				if not valid_vector(q,4) or not q.any(func(component):return component!=0):
+					status.text="握柄四元数需要 x、y、z、w 四个有限数，且不能全为零。"
+					return false
 		if current==BINDINGS:
 			if binding_keys(data).is_empty():
 				status.text="按键无效、重复或缺少动作。"
@@ -453,11 +520,11 @@ func binding_keys(data:Variant)->Dictionary:
 		keys[key]=data[key].keys
 	return keys if game_scene.bindings.valid(keys) else {}
 
-func apply_current()->void:
+func apply_current()->bool:
 	var content:=draft()
-	if not validate(content):return
+	if not validate(content):return false
 	if native_path(current)!="":
-		if not apply_native(content):return
+		if not apply_native(content):return false
 	elif current==BINDINGS:
 		var data:Dictionary=game_scene.bindings.parse(content)
 		game_scene.bindings.current=binding_keys(data)
@@ -465,21 +532,35 @@ func apply_current()->void:
 		for action in data:game_scene.bindings.labels[action]=data[action].label
 		game_scene.bindings.apply()
 	else:
-		if not apply_adapter(content):return
-	var previous_page:=page
-	documents[current]=describe(content,documents[current].written)
-	filter_files(search.text)
-	if current!="":
-		page=mini(previous_page,maxi(0,ceili(float(matched_rows.get(current,documents[current].rows).size())/PAGE_SIZE)-1))
-		draw_rows()
+		if not apply_adapter(content):return false
 	status.text="已应用到当前游戏："+current
 	if not game_scene.ready_to_play:status.text="已保存为新家园默认值。"
 	elif current==WORLD:status.text+="（初始物资用于新家园，地形和出生数量用于首次进入的星球）"
 	elif current.ends_with("/universe.yaml"):status.text+="（所有权规则立即生效，星图生成参数用于新家园）"
 	elif "/planet/" in current or current.ends_with("/actors.yaml"):status.text="已应用到此后首次进入的星球。"
+	return true
 
+func reset_current()->void:
+	if current.is_empty():return
+	edit_timer.stop()
+	var before:Dictionary=documents[current]
+	var reset:=describe(before.defaults,before.written)
+	reset.defaults=before.defaults
+	documents[current]=reset
+	# 重置走同一条校验与应用路径，失败时保留当前编辑内容。
+	if live_file() and not apply_current():
+		documents[current]=before
+		return
+	var old_path:=current
+	var old_page:=page
+	filter_files(search.text)
+	if current==old_path:
+		page=mini(old_page,maxi(0,ceili(float(matched_rows.get(current,reset.rows).size())/PAGE_SIZE)-1))
+		draw_rows()
+	status.text="已恢复当前文件的随包默认值："+old_path
 
 func write_current()->void:
+	flush_edits()
 	if project_root.is_empty():return
 	var content:=draft()
 	if not validate(content):return
@@ -607,6 +688,8 @@ func apply_presentation(data:Dictionary,validate_only:bool)->bool:
 		status.text="场景资源映射由构建时导入，需写入后重新构建。"
 		return false
 	var entries:Dictionary=art.entries.duplicate(true)
+	var rebuild:=false
+	var changed_grips:Array[String]=[]
 	for id:String in data.bindings:
 		var row:Dictionary=data.bindings[id]
 		var source:Dictionary=baseline.bindings[id]
@@ -615,12 +698,15 @@ func apply_presentation(data:Dictionary,validate_only:bool)->bool:
 			return false
 		if row.height_m<=0:return false
 		var entry:Dictionary=entries[id]
+		if entry.height!=row.height_m or entry.rotation!=row.rotation_rad:rebuild=true
 		entry.height=row.height_m
 		entry.rotation=row.rotation_rad
 		if row.has("rig"):
+			if row.rig.grip_offset_m!=entry.rig.grip_offset_m or row.rig.grip_quaternion!=entry.rig.grip_quaternion:
+				changed_grips.append(id)
 			for key in row.rig:
-				if key in ["grip_offset_m","grip_rotation_rad"]:
-					if not valid_vector(row.rig[key]):return false
+				if key in ["grip_offset_m","grip_quaternion"]:
+					if key=="grip_offset_m" and not valid_vector(row.rig[key]):return false
 					entry.rig[key]=row.rig[key]
 				elif row.rig[key]!=source.rig[key]:
 					status.text="骨架绑定需要重新导入模型。"
@@ -628,6 +714,17 @@ func apply_presentation(data:Dictionary,validate_only:bool)->bool:
 	if not validate_only:
 		var original_entries:Dictionary=art.entries
 		art.entries=entries
+		if not rebuild:
+			for id in changed_grips:art.update_grip(get_tree(),id)
+			if changed_grips.is_empty():return true
+			if game_scene.game.set_pose_sampler(game_scene.view.sample_combat_pose)!=0:
+				art.entries=original_entries
+				for id in changed_grips:art.update_grip(get_tree(),id)
+				game_scene.game.set_pose_sampler(game_scene.view.sample_combat_pose)
+				status.text="握柄参数超出有效挂点范围，已保留上一次有效握姿。"
+				return false
+			game_scene.view.weapon_sweep.clear_debug()
+			return true
 		art.offsets.clear()
 		if not refresh_models():
 			art.entries=original_entries
@@ -647,8 +744,8 @@ func restore_models()->void:
 	refresh_models()
 	status.text="新模型参数未通过武器挂点校验，已恢复原参数。"
 
-func valid_vector(value:Variant)->bool:
-	if not value is Array or value.size()!=3:return false
+func valid_vector(value:Variant,components:int=3)->bool:
+	if not value is Array or value.size()!=components:return false
 	for axis in value:
 		if not (axis is int or axis is float) or not is_finite(float(axis)):return false
 	return true

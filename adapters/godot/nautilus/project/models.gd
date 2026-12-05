@@ -50,7 +50,7 @@ func instantiate(role: String) -> Node3D:
 		offsets[role] = Transform3D(basis,-(basis*center))
 	model.transform = offsets[role] * model.transform
 	if row.has("rig"):
-		attach_tool(model,holder,row.rig)
+		attach_tool(model,holder,row.rig,role)
 	var clips := model.find_children("*","AnimationPlayer",true,false)
 	if not clips.is_empty():
 		holder.set_meta("clips",clips[0])
@@ -150,7 +150,23 @@ func attachment(skeleton:Skeleton3D,index:int)->BoneAttachment3D:
 	node.bone_idx=index
 	return node
 
-func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
+static func grip_orientation(q:Array)->Quaternion:
+	# 先按最大分量缩放，避免转为引擎浮点数时上溢或下溢。
+	var peak:float=maxf(maxf(absf(q[0]),absf(q[1])),maxf(absf(q[2]),absf(q[3])))
+	return Quaternion(q[0]/peak,q[1]/peak,q[2]/peak,q[3]/peak).normalized()
+
+const GRIP_GROUP:="nautilus_main_hand_"
+
+func update_grip(tree:SceneTree,role:String)->void:
+	var rig:Dictionary=entries[role].rig
+	var offset:Array=rig.grip_offset_m
+	var rotation:=grip_orientation(rig.grip_quaternion)
+	# 可见模型、背包预览和隐藏的战斗采样模型共用同一套实际挂点。
+	for tool:Node3D in tree.get_nodes_in_group(GRIP_GROUP+role):
+		tool.position=Vector3(offset[0],offset[1],offset[2])*tool.scale.x
+		tool.quaternion=rotation
+
+func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary, model_role:String) -> void:
 	var rigs:=model.find_children("*","Skeleton3D",true,false)
 	if rigs.is_empty():return
 	var skeleton:Skeleton3D=rigs[0]
@@ -158,10 +174,11 @@ func attach_tool(model: Node3D, holder: Node3D, rig: Dictionary) -> void:
 	if slot<0:return
 	var hand:=attachment(skeleton,slot)
 	var tool:=Node3D.new()
+	tool.add_to_group(GRIP_GROUP+model_role)
 	hand.add_child(tool)
 	tool.scale=Vector3.ONE/model.scale.y
 	tool.position=Vector3(rig.grip_offset_m[0],rig.grip_offset_m[1],rig.grip_offset_m[2])/model.scale.y
-	tool.rotation=Vector3(rig.grip_rotation_rad[0],rig.grip_rotation_rad[1],rig.grip_rotation_rad[2])
+	tool.quaternion=grip_orientation(rig.grip_quaternion)
 	var pieces:Array=[]
 	# 从骨架局部到 holder 的变换，兼容实例尚未加入场景树。
 	var skeleton_to_holder:=Transform3D.IDENTITY
