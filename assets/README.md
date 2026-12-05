@@ -27,6 +27,8 @@ COZY FARM 需要合法购买；本次不购买、不下载。Low Poly Farm 禁�
 
 主角使用 Universal Animation Library Standard 的人形和基础动作，另从 Universal Animation Library 2 Standard 合入剑击、格挡和砍树。两份免费包均为 CC0 1.0，来源与内容哈希见 catalog.yaml，作者许可见 quaternius-ual-license.txt。
 
+战斧首段轻击使用 `Axe_Chop`。构建时从 `TreeChopping_Loop` 复制身体动作，在右手腕旋转轨道上加入向前下压和收腕的关键帧。可见角色和武器扫掠共用这段动画。F8 中的 `clip_contact_phases.axe_chop` 控制战斧开始判定接触的时机。
+
 在新环境运行 `python scripts/prepare_assets.py --print-commands` 可查看缺失资源的手动准备命令。也可以从作者下载两代 Standard ZIP，将 Unreal-Godot 目录中的 UAL1_Standard.glb 放在 assets/characters/quaternius/，将 UAL2_Standard.glb 放在 assets/animations/quaternius/。
 
 ## KayKit 方向性闪身

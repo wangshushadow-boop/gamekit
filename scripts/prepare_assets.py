@@ -11,7 +11,7 @@ import struct
 import sys
 from urllib.parse import quote
 from merge_animations import merge_animations
-from retarget_animations import retarget_kaykit
+from retarget_animations import retarget_kaykit, with_axe_chop
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSET_ROOT = ROOT / "assets"
@@ -172,6 +172,8 @@ def prepared_bytes(model, output):
     for a in model["animation_sources"]:
         donor = (output / a["file"]).read_bytes()
         if a["retarget"] == "same_rig":
+            if a["asset_id"] == "animations.quaternius_ual2" and "Axe_Chop" in a["clips"]:
+                donor = with_axe_chop(donor)
             base = merge_animations(base, [(donor, a["clips"])])
         else:
             base = retarget_kaykit(base, donor, a["clips"])

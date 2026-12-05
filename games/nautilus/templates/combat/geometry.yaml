@@ -13,6 +13,7 @@
 # phase｜格挡采样姿势｜0 至 1 的归一化动画进度，决定取哪一帧计算格挡盒的位置。
 # bow｜箭的发射原点｜持弓挂点局部坐标 [X,Y,Z]，单位米，各分量范围 −5 至 5。
 # treechopping_loop｜砍伐动作接触帧｜前摇结束对应的归一化动画进度，范围 0 至 1。
+# axe_chop｜战斧第一段下劈接触帧｜0 至 1 的动画进度；前摇在此结束，有效扫掠覆盖继续压腕至最低点的过程。
 # sword_regular_a｜第一段挥剑接触帧｜前摇结束对应的归一化动画进度，范围 0 至 1。
 # sword_regular_b｜第二段挥剑接触帧｜前摇结束对应的归一化动画进度，范围 0 至 1。
 # sword_regular_c｜第三段挥剑接触帧｜前摇结束对应的归一化动画进度，范围 0 至 1。
@@ -29,6 +30,7 @@
   },
   "clip_contact_phases": {
     "treechopping_loop": 0.42,
+    "axe_chop": 0.20,
     "sword_regular_a": 0.48,
     "sword_regular_b": 0.46,
     "sword_regular_c": 0.45

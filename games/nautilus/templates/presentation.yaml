@@ -30,7 +30,7 @@
 # bindings.player.rig.grip_quaternion[2]｜握柄四元数 z｜旋转轴 Z 分量乘以半角的正弦，无单位。
 # bindings.player.rig.grip_quaternion[3]｜握柄四元数 w｜旋转半角的余弦，无单位。四项不可全为零，使用时一起归一化。
 # retarget｜动画映射到角色骨架的方法｜same_rig 用于相同骨架；其他值须是构建工具支持的转换方式。
-# clips｜要导入的动作片段｜填源动画中的准确片段名。构建角色时只引入列出的动作，拼写须与原文件一致。
+# clips｜要导入的动作片段｜填源动画名称或构建提供的派生片段名。Axe_Chop 从 TreeChopping_Loop 派生，带战斧向前下压的右腕动作。
 {
   "schema_version": 2,
   # 各生态使用的全局场景资源 ID，包括海岸沙地、波纹法线和棕榈模型。
@@ -114,7 +114,7 @@
       "animations": {
         "animations.quaternius_ual2": {
           "retarget": "same_rig",
-          "clips": ["TreeChopping_Loop", "Sword_Block", "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C"]
+          "clips": ["TreeChopping_Loop", "Axe_Chop", "Sword_Block", "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C"]
         },
         "animations.kaykit_medium_combatranged": {
           "retarget": "kaykit_medium_to_ual",

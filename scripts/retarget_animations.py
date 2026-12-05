@@ -1,7 +1,8 @@
-"""离线重定向 KayKit Rig_Medium 到 Quaternius UAL；仅生成动画轨道。
+"""离线处理 Quaternius UAL 动作与 KayKit Rig_Medium 重定向；仅生成动画轨道。
 依赖 Python 标准库，不拷贝源蒙皮、比例或水平根运动。
 """
 import bisect
+import copy
 import math
 import struct
 from merge_animations import unpack_glb, pack_glb
@@ -133,6 +134,43 @@ def sample(track, time, rotation=False):
             return norm(tuple(u*x+v*y for x,y in zip(a,b)))
         return norm(tuple((1-t)*x+t*y for x,y in zip(a,b)))
     return tuple((1-t)*x+t*y for x,y in zip(a,b))
+
+
+def with_axe_chop(donor):
+    """从 UAL 砍树片段派生战斧下劈，只重做右腕旋转，手指和斧柄随腕一起运动。"""
+    doc, data = unpack_glb(donor)
+    source = next((a for a in doc["animations"] if a["name"] == "TreeChopping_Loop"), None)
+    if source is None:
+        raise ValueError("战斧下劈缺少 TreeChopping_Loop")
+    clip = copy.deepcopy(source)
+    clip["name"] = "Axe_Chop"
+    for channel in clip["channels"]:
+        target = channel["target"]
+        if target["path"] != "rotation" or doc["nodes"][target["node"]]["name"] != "hand_r":
+            continue
+        sampler = clip["samplers"][channel["sampler"]]
+        times = accessor(doc, data, sampler["input"], 1)
+        rotations = accessor(doc, data, sampler["output"], 4)
+        if sampler.get("interpolation", "LINEAR") != "LINEAR" or len(times) != len(rotations):
+            raise ValueError("战斧下劈需要逐帧的线性右腕旋转轨道")
+        # UAL 右手骨局部轴。起手沿用原姿势，在接触段压腕到底，随后平滑收回。
+        axis_length = math.hypot(-.83, .52, .21)
+        axis = tuple(v / axis_length for v in (-.83, .52, .21))
+        frames = []
+        for (time,), rotation in zip(times, rotations):
+            phase = time / times[-1][0]
+            down = min(1., max(0., (phase - .06) / .27))
+            back = min(1., max(0., (phase - .39) / .37))
+            weight = down*down*(3-2*down) * (1-back*back*(3-2*back))
+            half = math.radians(92) * weight / 2
+            delta = tuple(x*math.sin(half) for x in axis) + (math.cos(half),)
+            frames.append(norm(mul(rotation, delta)))
+        # 独立采样器保留原片段和其他骨骼的轨道。
+        channel["sampler"] = len(clip["samplers"])
+        clip["samplers"].append(dict(sampler, output=emit(doc, data, frames, 4)))
+        doc["animations"].append(clip)
+        return pack_glb(doc, data)
+    raise ValueError("战斧下劈缺少 hand_r 旋转轨道")
 
 
 def retarget_kaykit(base, donor, wanted):
