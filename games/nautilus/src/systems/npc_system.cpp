@@ -116,11 +116,14 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
         step.profiler.perception();beast.last_perception_tick=step.tick;beast.ai_player_visible=step.spatial.visible(beast.pose.p,player);
         beast.ai_perceived=true;beast.ai_observed_player=enemy.id;
     }
-    if(step.spatial.distance(beast.nest.p,player)>c.beast_leash_m||
-       step.spatial.distance(beast.nest.p,beast.pose.p)>c.beast_leash_m||!beast.ai_player_visible){
+    const bool disengage=beast.retaliation_origin?
+        step.spatial.distance(*beast.retaliation_origin,player)>c.beast_leash_m:
+        step.spatial.distance(beast.nest.p,player)>c.beast_leash_m||
+        step.spatial.distance(beast.nest.p,beast.pose.p)>c.beast_leash_m||!beast.ai_player_visible;
+    if(disengage){
         if(beast.mode==NAUTILUS_IDLE)return false;
         beast.set_mode(NAUTILUS_RETURN);
-    }else if(gap<=c.beast_charge_start_m){
+    }else if(beast.ai_player_visible&&gap<=c.beast_charge_start_m){
         step.profiler.decision();prepare(AIController::attack(beast.id,enemy.id),step.effects);
     }else{
         if(beast.mode!=NAUTILUS_CHASE){step.profiler.decision();beast.set_mode(NAUTILUS_CHASE);beast.target_id=enemy.id;}
@@ -160,8 +163,15 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         const auto options=step.effects.ability_options(step.effects.user,a,0);
         const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
         const double sense=tactics.alert_range_m;
+        if(a.retaliation_origin){
+            const auto attacker=step.actors.index_of(a.target_id);
+            if(!attacker||!valid(a.target_id)||step.spatial.distance(*a.retaliation_origin,step.actors[*attacker].pose.p)>sense){
+                a.retaliation_origin.reset();
+                a.ai_goal_valid=false;
+            }
+        }
         // 蓄力目标不可在中途重选；目标失效时通过统一取消命令结束准备。
-        if(!options.holding&&!options.awaiting_commit&&(!a.ai_goal_valid||(a.target_id&&!valid(a.target_id))||due(step,a,false))){
+        if(!a.retaliation_origin&&!options.holding&&!options.awaiting_commit&&(!a.ai_goal_valid||(a.target_id&&!valid(a.target_id))||due(step,a,false))){
             step.profiler.decision();a.last_decision_tick=step.tick;a.ai_goal_valid=true;
             double nearest=sense;ActorId selected=0;
             for(auto i:step.spatial.actors_near(a.pose.p,sense,step.actors.size())){

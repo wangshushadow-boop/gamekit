@@ -143,9 +143,28 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     }else if(player_target)effects_.say(effects_.user,result.blocked?NAUTILUS_BLOCKED:NAUTILUS_HURT);
     else if(b.kind==NAUTILUS_RABBIT){
         b.pose.f=scale(toward(b.pose.p,a.pose.p),-1);b.set_mode(NAUTILUS_FLEE,1.2);effects_.say(effects_.user,NAUTILUS_RABBIT_FLEE);
-    }else if(innate_ability(b.kind)&&!action_system_.preferred_attack_gear(b)&&((impact_flags&NAUTILUS_IMPACT_STAGGER)||b.mode==NAUTILUS_IDLE)){
+    }else if(innate_ability(b.kind)&&!action_system_.preferred_attack_gear(b)&&
+             (!a.player_id||dist<=config_.beast_charge_start_m)&&((impact_flags&NAUTILUS_IMPACT_STAGGER)||b.mode==NAUTILUS_IDLE)){
         // 硬直冷却内的轻击不会重新开始已在执行的反击前摇或冲撞。
         effects_.prepare_npc(effects_.user,b.id,a.id);
+    }
+    if(a.player_id&&!player_target&&b.kind!=NAUTILUS_RABBIT){
+        // 只从实际命中点通知一次。即使一击致死，附近同伴仍会追击。
+        const auto alert=[&](ActorRuntime& npc){
+            if(!npc.control&&(npc.target_id!=a.id||npc.mode==NAUTILUS_IDLE||npc.mode==NAUTILUS_RETURN))
+                npc.set_mode(NAUTILUS_CHASE);
+            npc.target_id=a.id;
+            npc.retaliation_origin=a.pose.p;
+        };
+        if(!change.died)alert(b);
+        const double range=config_.enemy_assist_range_m;
+        if(range>0)for(auto i:spatial_system_.actors_near(b.pose.p,range,actors_.size())){
+            auto& npc=actors_[i];
+            if(npc.id==b.id||npc.player_id||npc.kind==NAUTILUS_RABBIT||npc.mode==NAUTILUS_REST||
+               distance(b.pose.p,npc.pose.p)>range)continue;
+            const auto ally=characters_.get_snapshot(npc.id);
+            if(ally&&ally.value.alive&&ally.value.faction==target.faction)alert(npc);
+        }
     }
     return true;
 }

@@ -106,9 +106,12 @@ int main(int argc,char** argv){
     step_actor(raider,.02);
     CHECK(characters.get_snapshot(target.id).value.health==hp); // 前摇不能命中
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,target.id,{},raider.id}));
+    raider.player_id=raider.session=2;
     for(int i=0;i<100&&raider.combat->combo_step_!=2;++i)step_actor(raider,.02);
     CHECK(raider.combat->combo_step_==2);
     CHECK(characters.get_snapshot(target.id).value.health<hp);
+    CHECK(target.target_id==raider.id&&target.retaliation_origin&&!beast.retaliation_origin);
+    raider.player_id=raider.session=0;
     CHECK(characters.get_snapshot(player.id).value.health==player_hp);
     std::array<nautilus_impact,16> impacts{};
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==raider.id&&impacts[0].target_id==target.id);
@@ -123,7 +126,23 @@ int main(int argc,char** argv){
     CHECK(dot(archer.combat->action_direction_,npc_arrow.direction)>.999);
     battle.execute_effect({AbilityEffectKind::launch_projectile,archer.id,target.id,1.});
     for(int i=0;i<3;++i)step_actor(archer,.02);CHECK(battle.arrow_count()==1); // 重复效果与固定步都不能再次发射
+    // 箭矢命中时按受击者的位置召集同阵营，追击实际射手。
+    archer.player_id=archer.session=2;
+    beast.pose=place(-4,-1,config.radius);spatial.update_actor(actors,beast);
     for(int i=0;i<100&&battle.arrow_count();++i)battle.advance_arrows(.02);
+    CHECK(target.target_id==archer.id&&beast.target_id==archer.id&&beast.mode==NAUTILUS_CHASE);
+    SignificanceSystem significance;
+    NpcStep pursuit{actors,characters,config,scheduler,significance,abilities,actions.status_rules(),
+        spatial,movement,profiler,{},{},tick,0,0,{}};
+    pursuit.effects.user=&actions;
+    pursuit.effects.can_attack=[](void* user,ActorId a,ActorId b){return static_cast<ActionSystem*>(user)->can_attack(a,b);};
+    const auto initial_gap=spatial.distance(beast.pose.p,archer.pose.p);
+    NpcSystem pursuers;
+    for(int i=0;i<5;++i)pursuers.update(pursuit,.02);
+    CHECK(spatial.distance(beast.pose.p,archer.pose.p)<initial_gap-.1);
+    CHECK(!raider.retaliation_origin&&!player.retaliation_origin);
+    archer.player_id=archer.session=0;
+    target.set_mode(NAUTILUS_IDLE);beast.set_mode(NAUTILUS_IDLE);
     CHECK(characters.get_snapshot(target.id).value.health<old_hp);
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==archer.id&&impacts[0].target_id==target.id);
     actions.cancel_attack(archer);

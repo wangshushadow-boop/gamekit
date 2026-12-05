@@ -10,7 +10,7 @@ struct Config {
     uint32_t schema_version=1;
     double radius,sprint_speed,crouch_speed,jump_speed,gravity,charge_height,turn_speed,
         reach,regrow,rest,melee_assist_range_m,windup,charge_speed;
-    double beast_alert_range_m,beast_charge_start_m,beast_leash_m,beast_chase_speed_mps;
+    double enemy_assist_range_m,beast_alert_range_m,beast_charge_start_m,beast_leash_m,beast_chase_speed_mps;
     double weapon_switch_s;
     uint32_t bag_slots;
     uint64_t bag_weight_g;

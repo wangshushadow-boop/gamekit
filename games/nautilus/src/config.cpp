@@ -13,7 +13,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     const auto& n=docs[0];
     const std::unordered_set<std::string> keys{"schema_version","radius","sprint_speed","crouch_speed","jump_speed","gravity",
         "charge_height","turn_speed","reach","regrow","rest","melee_assist_range_m","windup","charge_speed",
-        "beast_alert_range_m","beast_charge_start_m","beast_leash_m","beast_chase_speed_mps","weapon_switch_s",
+        "enemy_assist_range_m","beast_alert_range_m","beast_charge_start_m","beast_leash_m","beast_chase_speed_mps","weapon_switch_s",
         "bag_slots","bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s",
         "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
         "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","bag_count","dodge_duration_s","dodge_distance_m","dodge_curve",
@@ -33,7 +33,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
     Config c{integer("schema_version"),number("radius"),number("sprint_speed"),number("crouch_speed"),number("jump_speed"),
         number("gravity"),number("charge_height"),number("turn_speed"),number("reach"),number("regrow"),
         number("rest"),number("melee_assist_range_m"),number("windup"),number("charge_speed"),
-        number("beast_alert_range_m"),number("beast_charge_start_m"),number("beast_leash_m"),number("beast_chase_speed_mps"),number("weapon_switch_s"),
+        number("enemy_assist_range_m"),number("beast_alert_range_m"),number("beast_charge_start_m"),number("beast_leash_m"),number("beast_chase_speed_mps"),number("weapon_switch_s"),
         integer("bag_slots"),integer("bag_weight_g"),integer("player_gold"),integer("merchant_gold"),
         integer("merchant_berries"),integer("merchant_seeds"),integer("merchant_slots"),integer("merchant_weight_g"),number("shop_reach"),number("resource_regrow_s"),
         number("player_radius_m"),number("tree_radius_m"),number("rock_radius_m"),number("house_radius_m"),number("table_radius_m"),number("chair_radius_m"),number("ship_radius_m"),

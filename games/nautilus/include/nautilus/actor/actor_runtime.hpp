@@ -63,6 +63,7 @@ struct ActorRuntime {
     ActorId id=0;
     uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
     ActorId target_id=0;
+    std::optional<Vec3> retaliation_origin; // 受击或支援时攻击者的位置，用于限制追击
     // 低频 AI 缓存只保存目标 ID 或果丛下标；运动仍逐固定步执行。
     bool ai_perceived=false,ai_goal_valid=false,ai_player_visible=false;
     uint32_t ai_action=0;

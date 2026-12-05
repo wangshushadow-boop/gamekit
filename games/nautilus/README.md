@@ -1,5 +1,7 @@
 # Nautilus · 螺屿 v0.4
 
+玩家命中敌人时，受击者及其周围的同阵营敌人优先追击该玩家。F8 的 `world.yaml` 中 `enemy_assist_range_m` 默认 5 米，设为 0 只保留自身反击。致命命中也召集同伴，支援不连锁，兔子仍逃跑。反击期间以玩家最近一次触发追击的位置为中心，野兽按 `beast_leash_m`、人形敌人按自身警戒距离解除追击优先级。
+
 人形角色与存活动物在高度重叠时互相阻挡。水平间距取 `world.yaml` 的 `player_radius_m` 与 `templates/combat/geometry.yaml` 中动物身体半径之和。步行可以贴边侧滑，闪避、击退和冲撞也检查身体碰撞。
 
 Linux 独立服务器与 Godot 双人客户端的启动、操作和验收见 [局域网合作](docs/lan.md)。
