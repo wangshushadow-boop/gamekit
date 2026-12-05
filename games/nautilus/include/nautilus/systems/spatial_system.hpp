@@ -29,7 +29,7 @@ public:
     double resource_radius(uint32_t kind)const noexcept;
     bool visible(Vec3 from,Vec3 to)const noexcept;
     bool can_approach(Vec3 from,Vec3 goal)const noexcept;
-    bool move_pose(Pose& pose,double distance_m,bool avoid,bool slide=false,double height=0)const noexcept;
+    bool move_pose(Pose& pose,double distance_m,bool avoid,bool slide=false,double height=0,std::span<const double> bodies={})const noexcept;
     // 垂直运动与水平运动共用提供者生命周期；错误反馈不污染位姿。
     void move_vertical(ActorRuntime& actor,double dt)const;
 private:

@@ -16,7 +16,22 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 bool MovementSystem::execute(ActorRuntime& actor,const ActorCommand& command,double distance_m,bool avoid,bool slide) noexcept{
     if(command.actor_id!=actor.id||!actor.id||command.kind!=actor_move_command)return false;
     if(command.dodge_direction)actor.pose.f=*command.dodge_direction;
-    const bool moved=spatial_.move_pose(actor.pose,distance_m,avoid,slide,actor.height_);
+    std::vector<double> bodies;
+    const bool human=actor.kind==NAUTILUS_PLAYER;
+    const double reach=std::abs(distance_m)+3*config_.player_radius_m+.08+
+        std::max(bodies_[NAUTILUS_BEAST].radius,bodies_[NAUTILUS_RABBIT].radius);
+    for(auto i:spatial_.actors_near(actor.pose.p,reach,actors_.size())){
+        const auto& other=actors_[i];
+        if(human==(other.kind==NAUTILUS_PLAYER)||!other.id)continue;
+        if(actor.height_>=other.height_+bodies_[other.kind].height||
+           other.height_>=actor.height_+bodies_[actor.kind].height)continue;
+        const auto stats=characters_.get_snapshot(other.id);
+        if(!stats||!stats.value.alive)continue;
+        // 移动器统一加上玩家半径，两种移动方向都填动物半径，保证间距对称。
+        const auto p=scale(other.pose.p,config_.radius);
+        bodies.insert(bodies.end(),{p.x,p.y,p.z,bodies_[human?other.kind:actor.kind].radius});
+    }
+    const bool moved=spatial_.move_pose(actor.pose,distance_m,avoid,slide,actor.height_,bodies);
     spatial_.update_actor(actors_,actor);return moved;
 }
 // 运动与姿态更新；实际位移仍由原有 Motion Provider 执行。

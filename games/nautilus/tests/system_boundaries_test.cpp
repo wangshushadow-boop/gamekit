@@ -76,6 +76,22 @@ int main(int argc,char** argv){
     const std::vector<nautilus_building> buildings;
     const uint64_t tick=1;
     MovementSystem combat_motion(config,combat_spatial,combat_actors,characters,planet);
+    // 双向大步移动不能穿过对方，贴身后仍能退开。
+    for(size_t i:{0u,1u}){
+        auto& mover=combat_actors[i];
+        const auto saved=mover.pose;
+        mover.pose.f=toward(saved.p,combat_actors[1-i].pose.p);
+        CHECK(!combat_motion.execute(mover,ActorCommand::move(mover.id),3,false));
+        CHECK(combat_spatial.distance(saved.p,mover.pose.p)<.25);
+        const auto contact=mover.pose;
+        turn(mover.pose,1.57);
+        CHECK(combat_motion.execute(mover,ActorCommand::move(mover.id),.5,false,true));
+        CHECK(combat_spatial.distance(contact.p,mover.pose.p)>.45);
+        mover.pose=contact;
+        CHECK(combat_motion.execute(mover,ActorCommand::move(mover.id),-.5,false));
+        mover.pose=saved;
+        combat_spatial.update_actor(combat_actors,mover);
+    }
     CombatEffects battle_effects{nullptr,[](void*,size_t){},[](void*,size_t,size_t){},[](void*,uint32_t){},
         [](void*,const nautilus::ActorRuntime&,const nautilus_resource&){return false;},[](void*,const nautilus::ActorRuntime&,size_t){}};
     CombatExecutor battle(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,combat_motion,actions,rules,

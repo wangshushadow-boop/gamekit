@@ -16,6 +16,7 @@ void CombatExecutor::replace_geometry(CombatGeometry candidate,bool validate_onl
     validate_weapon_profiles(weapon_system_,ability_system_,candidate);
     if(!validate_only){
         geometry_=std::move(candidate);
+        movement_system_.set_bodies(geometry_);
         for(auto& actor:actors_)if(actor.combat)actor.combat->blade_elapsed_=-1;
     }
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "nautilus/systems/combat_geometry.hpp"
 #include "nautilus/systems/spatial_system.hpp"
 #include "nautilus/planet.hpp"
 #include "gamekit/character/character_manager.hpp"
@@ -9,12 +10,16 @@ class MovementSystem {
 public:
     MovementSystem(const Config& config,SpatialSystem& spatial,ActorRegistry& actors,
         gamekit::character::CharacterManager& characters,const Planet& planet)
-        :config_(config),spatial_(spatial),actors_(actors),characters_(characters),planet_(planet){}
+        :config_(config),spatial_(spatial),actors_(actors),characters_(characters),planet_(planet){set_bodies(CombatGeometry{});}
     bool execute(ActorRuntime& actor,const ActorCommand& command,double distance_m,bool avoid,bool slide=false) noexcept;
     double update_player(double dt,ActionSystem& actions,bool projectile){return update_actor(actors_.player(),dt,actions,projectile);}
     double update_actor(ActorRuntime& player,double dt,ActionSystem& actions,bool projectile);
     bool water_at(Vec3 p)const;
+    void set_bodies(const CombatGeometry& geometry){
+        for(unsigned i=0;i<bodies_.size();++i)bodies_[i]=geometry.body(i);
+    }
 private:
+    std::array<BodyProfile,3> bodies_;
     const Config& config_;
     SpatialSystem& spatial_;
     ActorRegistry& actors_;
