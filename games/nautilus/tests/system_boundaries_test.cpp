@@ -48,7 +48,7 @@ int main(int argc,char** argv){
         CHECK(definition);
         CHECK(characters.register_template(std::move(definition.value))==gamekit::character::CharacterError::none);
     }
-    const auto player=characters.create("nautilus_player"),beast=characters.create("nautilus_beast");
+    const auto player=characters.create("nautilus_player"),beast=characters.create("nautilus_beast","raiders");
     CHECK(player&&beast);
     ActorRegistry combat_actors(2);
     combat_actors.assign_id(0,player.value);combat_actors.assign_id(1,beast.value);

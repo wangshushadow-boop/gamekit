@@ -44,7 +44,7 @@ int main(int argc,char** argv){
     CHECK(policies.attack.permits(action_tags::alive|action_tags::grounded));
     CHECK(!policies.attack.permits(action_tags::alive|action_tags::airborne));
     const auto profiles=load_attack_definitions(root/"templates/combat/actions.yaml");
-    CHECK(profiles.size()==10);
+    CHECK(profiles.size()==11);
     // 按下即开始准备；蓄力期间既不扣体力，也不命中，释放后续接已有前摇。
     Game charged(root,42);equip_sword(charged);
     const auto charge_stamina=charged.player_attributes().stamina;

@@ -53,6 +53,9 @@ int main(int argc,char** argv){
              "  - {item_id: nautilus_tool, occupies_off_hand: false, switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 3, projectile: null}, guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n"
              "  - {item_id: nautilus_sword, occupies_off_hand: false, switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 2, projectile: null}}, bindings: {primary: {ability: none, priority: 0}, secondary: {ability: attack, priority: 10}}}\n"
              "  - {item_id: nautilus_bow, occupies_off_hand: true, switch_animation: sword_idle, capabilities: {attack: {moveset: bow, socket: projectile, range_m: 25, projectile: {draw_s: 0.8, speed_mps: 40, min_speed_factor: 0.55, min_damage_factor: 0.7, max_damage_factor: 1.5, launch_height_m: 1.15, embedded_s: 0.45, geometry: bow, prepare_animation: ranged_bow_draw, aim_animation: ranged_bow_idle}}, guard: {geometry: shield, socket: projectile, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n";
+        std::ifstream original(root/"templates/combat/weapons.yaml");
+        std::string definitions((std::istreambuf_iterator<char>(original)),{});
+        out<<definitions.substr(definitions.find("  - item_id: unarmed"));
         CHECK(out.good());
     }
     WeaponSystem shared;shared.load(fixture,abilities,GearCatalog::load(root));

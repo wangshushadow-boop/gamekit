@@ -45,13 +45,14 @@ static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_h
     const auto config=load_config(root/"world.yaml");
     const Planet terrain(root,NAUTILUS_FOREST,42,config.radius);
     auto player=stock.capture_player();
-    player.p=place(behind_house?-6.:5.,behind_house?-1.:0.,config.radius).p;
+    player.p=place(behind_house?0.:-8.,behind_house?-6.:2.,config.radius).p;
     const auto rabbit=stock.snapshot().actors[1];
-    const auto berry=stock.capture_planet(0).bushes[0].p;
+    auto progress=stock.capture_planet(0);
+    const auto berry=progress.bushes[0].p=place(-9,-3,config.radius).p;
     Pose predicted{rabbit.p,toward(rabbit.p,berry)};
-    if(lead)advance(predicted,(angular(rabbit.p,berry)*config.radius-1.)/config.radius);
+    if(lead)advance(predicted,(angular(rabbit.p,berry)*config.radius-1.55)/config.radius);
     player.f=toward(player.p,predicted.p);
-    Game game(root,42);CHECK(game.restore_split(player,stock.capture_planet(0)));
+    Game game(root,42);CHECK(game.restore_split(player,progress));
     game.set_spatial_query({clear_query,nullptr});
     std::ifstream input(root/"templates/combat/weapons.yaml");std::string yaml,line;
     while(std::getline(input,line))yaml+=(line.starts_with("          speed_mps:")?"          speed_mps: 3":line)+"\n";
@@ -114,7 +115,8 @@ int main(int argc,char** argv){
     Game hostile(root,42);
     auto visitor=hostile.capture_player();
     const auto hunter=hostile.snapshot().actors[2];
-    Pose approach{hunter.p,toward(hunter.p,visitor.p)};
+    Pose approach{hunter.p,scale(toward(hunter.p,visitor.p),-1)};
+    turn(approach,1.57);
     advance(approach,(config.beast_alert_range_m+config.beast_charge_start_m)*.5/config.radius);
     visitor.p=approach.p;visitor.f=approach.f;
     CHECK(hostile.restore_split(visitor,hostile.capture_planet(0)));
@@ -172,6 +174,7 @@ int main(int argc,char** argv){
     }
     CHECK(disengaged&&angular(leash.snapshot().actors[0].p,hunter.p)*config.radius>config.beast_leash_m);
     Game game(root,42);
+    CHECK(game.equip_item(game.player_inventory().items.front().id)==0);
     const auto target=game.snapshot().actors[2];
     const auto spawn=game.capture_player();
     auto player=spawn;

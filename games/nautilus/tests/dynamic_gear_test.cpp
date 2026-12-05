@@ -40,6 +40,7 @@ int main(int argc,char** argv){
     Universe universe(fixture,42,1,1,NAUTILUS_FOREST,true);
     auto& game=universe.game();
     CHECK(game.gear_count()>32);
+    for(const auto& row:game.player_inventory().items)if(std::string_view(row.definition_id)=="nautilus_variant_24"){CHECK(game.equip_item(row.id)==0);break;}
     uint32_t gears[NAUTILUS_SLOT_COUNT]{};game.read_equipped_gears(gears);
     CHECK(gears[0]>32);
     nautilus_gear_info info{};CHECK(game.gear_info(gears[0],info));

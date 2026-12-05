@@ -33,7 +33,7 @@ void PlayerAssetsSystem::validate_catalog()const{
         require(!p.guard||slot==eq::Slot::main_hand||slot==eq::Slot::off_hand,"guard requires held equipment");
         require(!p.occupies_off_hand||slot==eq::Slot::main_hand,"off hand occupancy requires main hand");
         const auto& row=inventory_system_.catalog().at(i);
-        if(row.starter_equip){const auto j=static_cast<size_t>(slot);require(!starter_slots[j]&&slot!=gamekit::equipment::Slot::main_hand,"starter slot conflict");starter_slots[j]=true;}
+        if(row.starter_equip){const auto j=static_cast<size_t>(slot);require(!starter_slots[j],"starter slot conflict");starter_slots[j]=true;}
         const auto* moveset=ability_system_.moveset(weapon_system_.moveset_index(i+1));
         require(!moveset||moveset->hit_type!=HitType::sweep||!row.blade.empty(),"sweep blade profile");
     }
@@ -57,7 +57,7 @@ void PlayerAssetsSystem::grant_starter_items(){
             if(inventory_system_.catalog().at(i).starter_equip)require(equip_definition(i),"starter gear equip");
     }
     // 保证初始主手物品在包内，交由玩家自行穿戴。
-    if(!player_item_count(config_.starter_main_hand))
+    if(!inventory_system_.owns_definition(config_.starter_main_hand))
         require(add_player(config_.starter_main_hand,1)==inv::InventoryError::none,"starter main hand item");
 }
 

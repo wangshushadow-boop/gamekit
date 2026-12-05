@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "nautilus/nautilus_game.hpp"
 #include <cmath>
 #include <cstdlib>
@@ -13,7 +14,7 @@ int main(int argc,char** argv){
     const auto root=std::filesystem::path(argv[1]);
     Game game(root,42);
     auto initial=game.snapshot();
-    CHECK(initial.actors[0].hp==30&&initial.actors[0].attack==5&&initial.berries==0&&initial.bush_count==1);
+    CHECK(initial.actors[0].hp==30&&initial.actors[0].attack==4&&initial.berries==0&&initial.bush_count==1);
     CHECK(initial.actors[1].hp==12&&initial.actors[2].attack==8);
     const auto config=load_config(root/"world.yaml");
     CHECK(initial.actor_count==4+config.wild_rabbits+config.wild_beasts);
@@ -73,9 +74,9 @@ int main(int argc,char** argv){
     for(const auto& row:stocked_restored.player_inventory().items)if(std::string_view(row.definition_id)=="nautilus_sword")
         CHECK(stocked_restored.equip_item(row.id)==0);
     CHECK(stocked_restored.player_attributes().attack==8);
-    CHECK(stocked_restored.unequip_slot(NAUTILUS_SLOT_MAIN_HAND)==0&&stocked_restored.player_attributes().attack==0);
+    CHECK(stocked_restored.unequip_slot(NAUTILUS_SLOT_MAIN_HAND)==0&&stocked_restored.player_attributes().attack==4);
     CHECK(stocked_restored.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION)==0);
-    stocked_restored.update(20);CHECK(stocked_restored.snapshot().swing==0);
+    stocked_restored.update(20);CHECK(stocked_restored.snapshot().swing>0);
     Game gear_saved(root,42);CHECK(gear_saved.restore_split(stocked_restored.capture_player(),stocked_restored.capture_planet(0)));
     CHECK(gear_saved.snapshot().equipment_mask==stocked_restored.snapshot().equipment_mask);
     CHECK(game.submit_input(2,0,0,0)==NAUTILUS_INVALID_ARGUMENT);
@@ -120,6 +121,7 @@ int main(int argc,char** argv){
     }
     // 没有防御能力的工具不能进入格挡姿态，右键不会吞掉攻击。
     Game no_guard(root,42);
+    CHECK(no_guard.equip_item(no_guard.player_inventory().items.front().id)==0);
     CHECK(no_guard.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==NAUTILUS_OK);no_guard.update(20);
     CHECK(no_guard.snapshot().stance==NAUTILUS_WALK);
     CHECK(no_guard.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);no_guard.update(20);
@@ -230,15 +232,15 @@ int main(int argc,char** argv){
     };
     auto approach=[&](Game& g,Vec3 center,double radius){
         auto player=g.capture_player();
-        Pose start{center,toward(center,Pose{}.p)};
-        // 使用中心朝出生点的径向外侧，避免把测试初值放在障碍内部。
+        Pose start{center,scale(toward(center,Pose{}.p),radius>.3?-1.:1.)};
+        // 围墙从内侧接近，树石从远离院落的一侧接近，避免把测试初值放在障碍内部。
         advance(start,(radius+collision_config.player_radius_m+.6)/collision_config.radius);
         player.p=start.p;player.f=toward(start.p,center);
         CHECK(g.restore_split(player,g.capture_planet(0)));
     };
     Game house_collision(root,42);
-    const auto house=house_collision.scenery()[0];
-    CHECK(house.kind==NAUTILUS_SCENERY_HOUSE);
+    const auto house=*std::find_if(house_collision.scenery().begin(),house_collision.scenery().end(),[](auto row){return row.kind==NAUTILUS_SCENERY_HOME_WALL&&std::abs(row.p.x)<1e-9;});
+    CHECK(house.kind==NAUTILUS_SCENERY_HOME_WALL);
     approach(house_collision,house.p,house.radius_m);
     check_block(house_collision,house.p,house.radius_m);
     // 贴住房屋后仍能斜向前进或倒退；相反侧输入沿相反方向滑动。
@@ -278,7 +280,7 @@ int main(int argc,char** argv){
     }
     CHECK(angular(dodge_collision.snapshot().actors[0].p,house.p)*collision_config.radius<dodge_stop+.08);
     Game rock_collision(root,42);
-    const auto rock=rock_collision.scenery()[1];
+    const auto rock=*std::find_if(rock_collision.scenery().begin(),rock_collision.scenery().end(),[](auto row){return row.kind==NAUTILUS_SCENERY_ROCK;});
     CHECK(rock.kind==NAUTILUS_SCENERY_ROCK);
     approach(rock_collision,rock.p,rock.radius_m);
     check_block(rock_collision,rock.p,rock.radius_m);
@@ -305,6 +307,8 @@ int main(int argc,char** argv){
     moving.update(20);CHECK(moving.snapshot().height>0);
     // 兔子经通用 AI 选择最近成熟果丛，向其移动；不要求平面坐标。
     Game foraging(root,42);
+    auto orchard=foraging.capture_planet(0);orchard.bushes[0].p=place(-9,-3,collision_config.radius).p;
+    CHECK(foraging.restore_split(foraging.capture_player(),orchard));
     // 明确选择白昼、非恶劣天气的测试时间，避免气候影响觅食断言。
     auto daytime=[](Game& g){for(uint64_t tick=0;tick<180*50;tick+=50){g.set_time(tick);const auto day=g.home_state().day_fraction;if(day>.3&&day<.7&&g.planet_state().weather!=NAUTILUS_STORM)return;}std::exit(1);};
     daytime(foraging);auto berry=foraging.bushes()[0].p;
@@ -329,13 +333,13 @@ int main(int argc,char** argv){
         }
     }
     // 从真实存档恢复到兔子旁，检查喂食使用 Inventory。
-    Game feeding(root,42);auto food=feeding.capture_player();food.stacks.push_back({"nautilus_berry",1,0,0});
+    Game feeding(root,42);auto food=feeding.capture_player();food.stacks.push_back({"nautilus_berry",1,0,1});
     auto rabbit=feeding.snapshot().actors[1];food.p=rabbit.p;food.f=rabbit.f;
     CHECK(feeding.restore_split(food,feeding.capture_planet(0)));
     CHECK(feeding.submit_input(0,0,0,NAUTILUS_INTERACT)==0);feeding.update(20);
     CHECK(feeding.snapshot().berries==0&&feeding.snapshot().friendship==1);
     // 固定站位触发真实 Combat、Character 与 Equipment 联动。
-    Game fighting(root,42);daytime(fighting);auto combat_save=fighting.capture_player();
+    Game fighting(root,42);CHECK(fighting.equip_item(fighting.player_inventory().items.front().id)==0);daytime(fighting);auto combat_save=fighting.capture_player();
     const auto pose=place(4,-5,collision_config.radius);
     const auto beast=fighting.snapshot().actors[2];
     combat_save.p=pose.p;combat_save.f=toward(pose.p,beast.p);
@@ -366,6 +370,7 @@ int main(int argc,char** argv){
     auto player=dying.snapshot().actors[0];
     CHECK(player.id!=old&&player.hp==30&&player.attack==5);
     Game trading(root,42);
+    CHECK(trading.equip_item(trading.player_inventory().items.front().id)==0);
     const auto trade_action=[&](uint32_t a){CHECK(trading.submit_input(0,0,0,a)==0);trading.update(20);};
     CHECK(trading.shop().gold==20&&trading.shop().merchant_gold==1000);
     trade_action(NAUTILUS_INTERACT);trade_action(NAUTILUS_SELL_BERRY);
@@ -402,7 +407,6 @@ int main(int argc,char** argv){
     CHECK(estate_restored.restore_split(data,progress));
     CHECK(estate_restored.home_state().building_count==1&&estate_restored.home_state().stone==1);
     Game wrong_world(root,42,11,23);CHECK(!wrong_world.restore_split(data,progress));
-    CHECK(estate.submit_input(1,0,0,0)==0);estate.update(200);
     act(NAUTILUS_REMOVE_BUILDING);CHECK(estate.home_state().building_count==0&&estate.home_state().benches==1);
     act(NAUTILUS_PLACE_BENCH);CHECK(estate.home_state().building_count==1&&estate.buildings()[0].id==2);
     std::array<nautilus_event,128> events{};CHECK(game.read_events(events)>=2);

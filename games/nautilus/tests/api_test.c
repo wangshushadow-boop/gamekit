@@ -52,7 +52,7 @@ int main(int argc,char** argv){
     nautilus_scenery* scenery=calloc(scenery_count,sizeof(*scenery));CHECK(scenery);
     CHECK(nautilus_get_scenery(ctx,scenery,scenery_count-1,&scenery_count)==NAUTILUS_BUFFER_TOO_SMALL);
     CHECK(nautilus_get_scenery(ctx,scenery,scenery_count,&scenery_count)==0);
-    CHECK(scenery[0].kind==NAUTILUS_SCENERY_HOUSE&&scenery[0].radius_m>0&&scenery[1].kind==NAUTILUS_SCENERY_ROCK);
+    CHECK(scenery[0].kind==NAUTILUS_SCENERY_HOME_WALL&&scenery[0].radius_m>0&&scenery[1].kind==NAUTILUS_SCENERY_HOME_WALL);
     free(scenery);
     nautilus_snapshot state;CHECK(nautilus_get_snapshot(ctx,&state)==0);
     CHECK(sizeof(state)==128&&offsetof(nautilus_snapshot,dodge_phase)==120&&sizeof(nautilus_bush)==32);
@@ -65,15 +65,16 @@ int main(int argc,char** argv){
     CHECK(target);free(planets);
     nautilus_player_attributes attributes;
     CHECK(nautilus_get_player_attributes(ctx,&attributes)==0);
-    CHECK(attributes.health==30&&attributes.max_health==30&&attributes.attack==5&&attributes.defense==0);
+    CHECK(attributes.health==30&&attributes.max_health==30&&attributes.attack==4&&attributes.defense==0);
     CHECK(attributes.stamina==300&&attributes.max_stamina==300&&attributes.movement_speed_mps>2.0f);
     nautilus_player_inventory_state inventory;
     nautilus_player_item rows[80];
     CHECK(nautilus_get_player_inventory(ctx,&inventory,NULL,0)==0);
     CHECK(inventory.gold==20&&inventory.bag_slots==30&&inventory.bag_count==3&&inventory.item_count==1);
     CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0);
-    CHECK(rows[0].slot==NAUTILUS_SLOT_MAIN_HAND&&strcmp(rows[0].definition_id,"nautilus_tool")==0&&rows[0].quantity==1);
+    CHECK(rows[0].slot==NAUTILUS_BAG_ITEM&&strcmp(rows[0].definition_id,"nautilus_tool")==0&&rows[0].quantity==1);
     const uint64_t basic_tool=rows[0].id;
+    CHECK(nautilus_equip_item(ctx,basic_tool,NAUTILUS_SLOT_MAIN_HAND)==0);
     uint32_t steps=0;
     CHECK(nautilus_submit_input(ctx,0,0,0,NAUTILUS_INTERACT)==0);
     CHECK(nautilus_update(ctx,20,&steps)==0&&steps==1);
@@ -117,6 +118,7 @@ int main(int argc,char** argv){
     CHECK(nautilus_get_universe(ctx,&u)==0&&u.home_planet_id==0&&u.current_planet_id==target);
     nautilus_destroy(ctx);ctx=NULL;
     CHECK(nautilus_create_universe(argv[1],42,11,22,NAUTILUS_FOREST,0,&ctx)==0);
+    CHECK(nautilus_submit_input(ctx,0,0,0,NAUTILUS_EQUIP_BASIC_TOOL)==0&&nautilus_update(ctx,20,&steps)==0);
     CHECK(nautilus_submit_input(ctx,0,0,0,NAUTILUS_BUY_TOOL)==0&&nautilus_update(ctx,20,&steps)==0);
     CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0&&inventory.item_count==2&&inventory.bag_used==1&&inventory.gold==5);
     CHECK(rows[0].slot==NAUTILUS_BAG_ITEM&&strcmp(rows[0].definition_id,"nautilus_steel_tool")==0);

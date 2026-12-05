@@ -22,7 +22,7 @@ int main(int argc,char** argv){
         CHECK(characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     }
     ActorRegistry actors(5);
-    const char* factions[]={"settlers","raiders","settlers","raiders","wildlife"};
+    const char* factions[]={"settlers","raiders","settlers","raiders","settlers"};
     for(size_t i=0;i<actors.size();++i){
         const auto id=characters.create(i==4?"nautilus_beast":"nautilus_player",factions[i]);
         CHECK(id);actors.assign_id(i,id.value);
@@ -170,6 +170,8 @@ int main(int argc,char** argv){
         CHECK(actor->stance_==NAUTILUS_GUARD&&actions.guard_active(*actor));
     }
     CHECK(player.combat->sustained.age_s==raider.combat->sustained.age_s);
+    CHECK(!actions.perfect_guard(raider)); // AI 只能普通格挡
+    raider.player_id=2;raider.session=2; // 同一角色由第二名玩家控制后共享完美格挡
     for(auto* actor:{&player,&raider}){
         CHECK(actions.execution(*actor).kind==AbilityKind::guard&&actions.execution(*actor).phase==AbilityPhase::sustained);
         CHECK(actions.perfect_guard(*actor));actions.consume_guard(*actor,true,1.);
@@ -287,7 +289,7 @@ int main(int argc,char** argv){
         CHECK((impacts[0].flags&NAUTILUS_IMPACT_PERFECT_GUARD)!=0);
     }
     }
-    CHECK(pose_probe.shield_calls>0&&pose_probe.sword_guard_calls>0);
+    CHECK(pose_probe.shield_calls>0&&pose_probe.sword_guard_calls==0);
     // 在种子地形上选一段一米内有明显高差的坡，让两种控制者互换上下坡。
     bool found_slope=false;
     for(int x=-100;x<100&&!found_slope;x+=2)for(int z=-100;z<100&&!found_slope;z+=2){

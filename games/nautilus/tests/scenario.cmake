@@ -1,0 +1,16 @@
+# 单独的战斗场景：野兽可攻击，没有随机人形敌人干扰定点测试。
+# 实际产品配置仍由 local_players、combatants、home_facilities 等用例加载。
+set(SCENARIO "${CMAKE_CURRENT_BINARY_DIR}/combat_scenario")
+file(COPY "${DATA_DIR}/templates" "${DATA_DIR}/combat.yaml" DESTINATION "${SCENARIO}")
+file(READ "${DATA_DIR}/world.yaml" world)
+string(REGEX REPLACE "\nreach: [0-9.]+" "\nreach: 2.6" world "${world}")
+file(WRITE "${SCENARIO}/world.yaml" "${world}")
+file(WRITE "${SCENARIO}/templates/combat/actors.yaml" "schema_version: 1\nactors: []\n")
+foreach(kind rabbit beast)
+    file(READ "${DATA_DIR}/templates/character/${kind}.yaml" actor)
+    string(REPLACE "faction: wildlife" "faction: raiders" actor "${actor}")
+    file(WRITE "${SCENARIO}/templates/character/${kind}.yaml" "${actor}")
+endforeach()
+file(READ "${DATA_DIR}/templates/equipment/catalog.yaml" gear)
+string(REGEX REPLACE "(definition_id: nautilus_(sword|shield|helmet|chest|leggings|boots|ring),[^\n]*starter_equip: )false" "\\1true" gear "${gear}")
+file(WRITE "${SCENARIO}/templates/equipment/catalog.yaml" "${gear}")
