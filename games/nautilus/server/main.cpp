@@ -179,7 +179,6 @@ void send_frame(Game& g,std::vector<Peer>& peers,Clock::time_point now,const Int
             fields<<std::setprecision(11)<<"\"movement_config\":["<<cfg.sprint_speed<<','<<cfg.crouch_speed<<','<<cfg.player_radius_m<<"],"
                   <<"\"action_config\":{\"roll_s\":"<<cfg.dodge_duration_s<<",\"step_s\":"<<cfg.step_dodge_duration_s
                   <<",\"roll_m\":"<<cfg.dodge_distance_m<<",\"step_m\":"<<cfg.step_dodge_distance_m
-                  <<",\"roll_cost\":"<<cfg.dodge_stamina<<",\"step_cost\":"<<cfg.step_dodge_stamina
                   <<",\"jump_s\":"<<cfg.jump_hold_max_s<<",\"jump_min\":"<<cfg.jump_min_speed<<",\"jump_max\":"<<cfg.jump_speed
                   <<",\"gravity\":"<<cfg.gravity<<",\"switch_s\":"<<cfg.weapon_switch_s<<",\"charge_s\":"<<cfg.attack_charge_max_s<<",\"curve\":[";
             for(size_t i=0;i<cfg.dodge_curve.size();++i){if(i)fields<<',';fields<<cfg.dodge_curve[i];}

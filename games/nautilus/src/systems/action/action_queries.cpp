@@ -7,23 +7,30 @@
 #include <utility>
 
 namespace nautilus {
-gamekit::action::Tags ActionQueries::actor_tags(const ActorRuntime& actor) const noexcept {
+gamekit::action::Tags ActionQueries::actor_tags(const ActorRuntime& actor,const StateController& state) const noexcept {
     StateContext context;
     context.armed=preferred_attack_gear(actor)!=0;
     context.guard_capable=guard_gear(actor)!=0;
     // 标签表达当前全部可用能力，而不是偏好的主攻通道，保持 AI 预览与执行准入一致。
     context.projectile_capable=has_projectile(attack_gear(actor,InputChannel::primary))||has_projectile(attack_gear(actor,InputChannel::secondary));
     context.guard_input=guard_requested(actor);
-    if(actor.combat){
+    context.movement_restricted=actor.combat&&actor.status.staggered();
+    if(actor.combat&&state.body().timeline.active()){
         const auto& combat=*actor.combat;
-        const auto& timeline=actor.state.body().timeline;
+        const auto& timeline=state.body().timeline;
         context.dodge_invulnerable=dodge_elapsed(actor)>=0&&timeline.elapsed()<dodge_invulnerability(actor);
         const auto* action=combat.attack_definition_;
         const bool aiming=aim_requested(actor);
         context.movement_restricted=actor.status.staggered()||
             (attack_remaining(actor)>0&&combat.melee_step_m_<=0&&!aiming&&(!action||action->movement_scale<=0));
     }
-    return actor.state.view(actor,context).tags();
+    return state.view(actor,context).tags();
+}
+
+ActionQueries::PreparedAttack ActionQueries::release_attack(const ActorRuntime& actor,double hold) const {
+    if(hold+1e-9>=ctx_.config_.attack_hold_threshold_s)
+        if(const auto* heavy=entry_attack(actor,actor.combat->attack_gear_,true))return {heavy,1};
+    return {actor.combat->attack_definition_,actor.combat->combo_step_};
 }
 
 ActionRule ActionQueries::attack_rule(const AttackDefinition& definition,bool preparing) const noexcept {
@@ -212,8 +219,7 @@ nautilus_attack_state ActionQueries::attack_state(const ActorRuntime& actor) con
     if(attack_remaining(actor)<=0||!(*actor.combat).attack_definition_)return state;
     state.serial=actor.state.body().timeline.serial();state.combo_step=(*actor.combat).combo_step_;
     if(preparing_attack(actor)){
-        const auto* preview=(*actor.combat).attack_definition_;
-        if(preparation_hold(actor)+1e-9>=ctx_.config_.attack_hold_threshold_s)if(const auto* heavy=entry_attack(actor,(*actor.combat).attack_gear_,true))preview=heavy;
+        const auto* preview=release_attack(actor,preparation_hold(actor)).definition;
         state.stage=(*actor.combat).melee_step_m_>0?NAUTILUS_ATTACK_APPROACH:(preparation_hold(actor)+1e-9>=ctx_.config_.attack_hold_threshold_s?NAUTILUS_ATTACK_CHARGE:NAUTILUS_ATTACK_PREPARE);
         state.gear=(*actor.combat).attack_gear_;state.heavy=preview->heavy;state.cancel_actions=attack_cancel_mask(actor);
         state.attack_charge_phase=std::clamp(preparation_hold(actor)/(has_projectile((*actor.combat).attack_gear_)?projectile_draw((*actor.combat).attack_gear_):ctx_.config_.attack_charge_max_s),0.,1.);

@@ -115,7 +115,7 @@ double MovementSystem::ground_speed(Pose direction,double speed_mps)const noexce
 double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem& actions,bool projectile){
     const auto& c=config_;
     auto& input=*player.control;
-    const auto& policies=actions.policies();
+
     const bool physical=player_motion_&&player.session;
     if(physical)pending_motion_=Vec3{};
     else if(player.vertical_speed_||player.height_){
@@ -142,8 +142,8 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     player.stance_=NAUTILUS_WALK;
     const auto sustained=actions.update_sustained(player,dt);
     if(sustained==AbilityKind::guard){player.stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
-    else if(!player.height_&&(input.flags_&NAUTILUS_INPUT_CROUCH)){player.stance_=NAUTILUS_CROUCH;speed=c.crouch_speed;}
-    else if((input.flags_&NAUTILUS_INPUT_SPRINT)&&input.walk_>0&&policies.sprint.permits(actions.actor_tags(player))&&
+    else if((input.flags_&NAUTILUS_INPUT_CROUCH)&&actions.can_crouch(player)){player.stance_=NAUTILUS_CROUCH;speed=c.crouch_speed;}
+    else if((input.flags_&NAUTILUS_INPUT_SPRINT)&&input.walk_>0&&actions.can_sprint(player,dt)&&
         actions.spend_stamina(player,c.sprint_stamina_per_s*dt)){player.stance_=NAUTILUS_SPRINT;speed=c.sprint_speed;}
     // 持续能力已由动作域准入并计时；运动域只消费姿态和速度。
     // 水域可涉水通行，但速度减半；建筑和种植仍需陆地。

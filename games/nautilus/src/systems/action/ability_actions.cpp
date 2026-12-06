@@ -56,17 +56,29 @@ void AbilityActions::stop_sustained(ActorRuntime& a)noexcept {
     if(a.stance_==NAUTILUS_GUARD)a.stance_=NAUTILUS_WALK;
 }
 
+bool AbilityActions::can_sustain(const ActorRuntime& a) const {
+    return a.control&&a.combat&&!a.height_&&queries_.dodge_elapsed(a)<0&&queries_.switch_phase(a)<0&&a.mode!=NAUTILUS_REST;
+}
+
+bool AbilityActions::can_guard(const ActorRuntime& a) const {
+    return queries_.attack_remaining(a)<=0&&ctx_.action_policies_.guard.permits(queries_.actor_tags(a));
+}
+
+bool AbilityActions::can_aim(const ActorRuntime& actor,const ResolvedBinding& binding) const {
+    return !actor.status.staggered()&&binding.kind==BindingKind::aim&&binding.gear==queries_.movement_attack_gear(actor);
+}
+
 AbilityKind AbilityActions::update_sustained(ActorRuntime& a,double dt) {
     if(!a.combat||!a.control)return AbilityKind::none;
     ResolvedBinding selected{};AbilityKind kind=AbilityKind::none;
-    if(!a.height_&&queries_.dodge_elapsed(a)<0&&queries_.switch_phase(a)<0&&a.mode!=NAUTILUS_REST){
+    if(can_sustain(a)){
         const auto guard=queries_.guard_binding(a,true);
-        if(guard.gear&&queries_.attack_remaining(a)<=0&&ctx_.action_policies_.guard.permits(queries_.actor_tags(a))){
+        if(guard.gear&&can_guard(a)){
             selected=guard;kind=AbilityKind::guard;
-        }else if(!a.status.staggered()&&queries_.aim_requested(a)){
+        }else if(queries_.aim_requested(a)){
             for(auto channel:{InputChannel::primary,InputChannel::secondary}){
                 const auto b=queries_.binding(a,channel);
-                if(b.kind==BindingKind::aim&&b.gear==queries_.movement_attack_gear(a)&&
+                if(can_aim(a,b)&&
                     (a.control->flags_&(input_flag(channel)|NAUTILUS_INPUT_BOW_AIM))){selected=b;kind=AbilityKind::aim;break;}
             }
         }
@@ -108,13 +120,21 @@ void AbilityActions::cancel_attack(ActorRuntime& actor) noexcept {
     (*actor.combat).attack_resolved_=(*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).attack_landed_=false;
 }
 
+bool AbilityActions::can_start_weapon(const ActorRuntime& actor,const AttackDefinition& definition,InputChannel channel,bool prepared,const StateController& state,gamekit::action::Tags tags) const {
+    const auto gear=queries_.attack_gear(actor,channel);
+    const auto item=queries_.attack_item(actor,channel);
+    return gear&&(item||gear==unarmed_gear)&&(!prepared||actor.combat->attack_item_==item)&&queries_.owns_action(gear,definition)&&
+        state.can_start(NAUTILUS_PRIMARY_ACTION,definition.windup_s+definition.active_s+definition.recovery_s,queries_.attack_rule(definition),tags)&&
+        ctx_.has_stamina(actor,definition.stamina_cost);
+}
+
 bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinition& definition,ActorId locked_id,uint32_t combo_step,bool prepared,double prefix,InputChannel channel) {
     if(!actor.combat||!actor.id||(locked_id&&locked_id!=UINT64_MAX&&!queries_.can_attack(actor.id,locked_id)))return false;
     auto& combat=*actor.combat;
     const double duration=definition.windup_s+definition.active_s+definition.recovery_s;
     const auto tags=queries_.actor_tags(actor);
     const auto gear=queries_.attack_gear(actor,channel);const auto item=queries_.attack_item(actor,channel);
-    if(!gear||(!item&&gear!=unarmed_gear)||(prepared&&combat.attack_item_!=item)||!queries_.owns_action(gear,definition)||!actor.state.can_start(NAUTILUS_PRIMARY_ACTION,duration,queries_.attack_rule(definition),tags))return false;
+    if(!can_start_weapon(actor,definition,channel,prepared,actor.state,tags))return false;
     if(!ctx_.spend_stamina(actor,definition.stamina_cost))return false;
     require(actor.start_action({NAUTILUS_PRIMARY_ACTION,locked_id,{},actor.id},duration,queries_.attack_rule(definition),tags),"start attack timeline");
     if(!prepared){combat.action_direction_={};combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();}
@@ -166,6 +186,10 @@ void AbilityActions::clear_attack_input(ActorRuntime& actor) noexcept {
     (*actor.combat).attack_input_held_=(*actor.combat).attack_release_pending_=false;(*actor.combat).attack_hold_s_=(*actor.combat).attack_released_hold_s_=0;(*actor.combat).attack_press_target_=0;(*actor.combat).attack_input_item_=0;
 }
 
+bool AbilityActions::can_begin_prepare(const ActorRuntime& actor,const AttackDefinition& definition) const {
+    return !queries_.buffered_dodge(actor)&&actor.state.can_start(NAUTILUS_ATTACK_PRESS,ctx_.config_.attack_charge_max_s,queries_.attack_rule(definition,true),queries_.actor_tags(actor));
+}
+
 bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_id,bool chain) {
     auto& combat=*actor.combat;
     const auto channel=combat.attack_input_held_?combat.attack_input_channel_:InputChannel::primary;
@@ -176,7 +200,7 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
     if(chain&&combat.attack_channel_==channel&&combat.attack_item_==item&&(*actor.combat).attack_definition_&&queries_.owns_action(gear,*(*actor.combat).attack_definition_)&&!(*actor.combat).attack_definition_->next_action.empty()){
         if(const auto* next=queries_.next_attack(*(*actor.combat).attack_definition_)){definition=next;combo=(*actor.combat).combo_step_+1;}
     }
-    if(!definition||queries_.buffered_dodge(actor)||!actor.state.can_start(NAUTILUS_ATTACK_PRESS,ctx_.config_.attack_charge_max_s,queries_.attack_rule(*definition,true),queries_.actor_tags(actor)))return false;
+    if(!definition||!can_begin_prepare(actor,*definition))return false;
     if(!actor.start_action({NAUTILUS_ATTACK_PRESS,locked_id,{},actor.id},ctx_.config_.attack_charge_max_s,queries_.attack_rule(*definition,true),queries_.actor_tags(actor)))return false;
     (*actor.combat).action_direction_={};(*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();(*actor.combat).attack_hits_.clear();
     (*actor.combat).attack_definition_=definition;combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.combo_step_=combo;
@@ -187,30 +211,46 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
     return true;
 }
 
-bool AbilityActions::attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel) {
-    if(locked_id&&locked_id!=UINT64_MAX&&!queries_.can_attack(actor.id,locked_id))return false;
+Admission AbilityActions::press_admission(const ActorRuntime& actor,InputChannel channel) const {
     const auto gear=queries_.attack_gear(actor,channel);const auto item=queries_.attack_item(actor,channel);
-    if(!gear||(!item&&gear!=unarmed_gear)||(queries_.has_projectile(gear)&&actor.state.body().timeline.active()))return false;
-    if(queries_.preparing_attack(actor)&&actor.combat->attack_channel_!=channel)return false;
+    if(!gear||(!item&&gear!=unarmed_gear)||(queries_.has_projectile(gear)&&actor.state.body().timeline.active()))return Admission::reject;
+    if(queries_.preparing_attack(actor)&&actor.combat->attack_channel_!=channel)return Admission::reject;
     const auto* definition=queries_.entry_attack(actor,false,channel);
     if(queries_.switching(actor)||(*actor.combat).attack_input_held_||queries_.buffered_dodge(actor)||
-       !definition||!queries_.attack_rule(*definition,true).permits(queries_.actor_tags(actor)))return false;
-    (*actor.combat).attack_input_held_=true;(*actor.combat).attack_input_channel_=channel;(*actor.combat).attack_input_item_=item;(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=locked_id;
+       !definition||!queries_.attack_rule(*definition,true).permits(queries_.actor_tags(actor)))return Admission::reject;
+    if(actor.state.body().timeline.active())return Admission::buffer;
+    return can_begin_prepare(actor,*definition)?Admission::start:Admission::reject;
+}
+
+bool AbilityActions::attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel) {
+    if(locked_id&&locked_id!=UINT64_MAX&&!queries_.can_attack(actor.id,locked_id))return false;
+    const auto admission=press_admission(actor,channel);
+    if(admission==Admission::reject)return false;
+    (*actor.combat).attack_input_held_=true;(*actor.combat).attack_input_channel_=channel;(*actor.combat).attack_input_item_=queries_.attack_item(actor,channel);(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=locked_id;
     // 已提交的挥击不能被下一次按下打断；释放时进入原有单槽连击缓冲。
-    if(!actor.state.body().timeline.active()&&!begin_attack_prepare(actor,locked_id)){clear_attack_input(actor);return false;}
+    if(admission==Admission::start&&!begin_attack_prepare(actor,locked_id)){clear_attack_input(actor);return false;}
     return true;
 }
+
+bool AbilityActions::can_release_prepare(const ActorRuntime& actor,InputChannel channel) const {
+    return queries_.preparing_attack(actor)&&!actor.combat->attack_release_pending_&&actor.combat->attack_input_channel_==channel;
+}
+
 
 bool AbilityActions::attack_release(ActorRuntime& actor,InputChannel channel) {
     if(!(*actor.combat).attack_input_held_||(*actor.combat).attack_input_channel_!=channel)return false;
     if(queries_.attack_item(actor,channel)!=actor.combat->attack_input_item_){cancel_attack(actor);return false;} // 被闪避、格挡或暂停取消后的释放无效
     (*actor.combat).attack_input_held_=false;
-    if(queries_.preparing_attack(actor)&&!(*actor.combat).attack_release_pending_){(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_hold_s_;(*actor.combat).attack_release_pending_=true;return true;}
+    if(can_release_prepare(actor,channel)){(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_hold_s_;(*actor.combat).attack_release_pending_=true;return true;}
     const bool heavy=(*actor.combat).attack_hold_s_+1e-9>=ctx_.config_.attack_hold_threshold_s&&queries_.entry_attack(actor,true,channel)!=nullptr;
     const auto target=(*actor.combat).attack_press_target_;
     // 前一个短按已释放但还在接敌/准备时，也允许保存一次后继攻击。
     (*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=0;
     return primary_action(actor,target,heavy,channel);
+}
+
+bool AbilityActions::release_ready(const ActorRuntime& actor) const {
+    return queries_.has_projectile(actor.combat->attack_gear_)||actor.state.body().timeline.elapsed()+1e-9>=ctx_.config_.attack_prepare_min_s;
 }
 
 void AbilityActions::update_attack_prepare(ActorRuntime& actor, double dt,bool approaching) {
@@ -228,11 +268,8 @@ void AbilityActions::update_attack_prepare(ActorRuntime& actor, double dt,bool a
         }
         (*actor.combat).swing_from_=(*actor.combat).swing_toward_=player.pose.f;
     }
-    if(!(*actor.combat).attack_release_pending_||(!queries_.has_projectile((*actor.combat).attack_gear_)&&actor.state.body().timeline.elapsed()+1e-9<ctx_.config_.attack_prepare_min_s))return;
-    const auto* definition=(*actor.combat).attack_definition_;
-    uint32_t combo=(*actor.combat).combo_step_;
-    if(queries_.preparation_hold(actor)+1e-9>=ctx_.config_.attack_hold_threshold_s)
-        if(const auto* heavy=queries_.entry_attack(actor,(*actor.combat).attack_gear_,true)){definition=heavy;combo=1;}
+    if(!actor.combat->attack_release_pending_||!release_ready(actor))return;
+    const auto [definition,combo]=queries_.release_attack(actor,queries_.preparation_hold(actor));
     const double prefix=queries_.preparation_fraction(actor);
     actor.state.body().timeline.cancel();
     const bool started=definition&&start_weapon_attack(actor,*definition,(*actor.combat).attack_press_target_,combo,true,prefix,actor.combat->attack_channel_);
@@ -244,23 +281,28 @@ void AbilityActions::update_attack_prepare(ActorRuntime& actor, double dt,bool a
     }
 }
 
+Admission AbilityActions::attack_admission(const ActorRuntime& actor,const AttackDefinition& definition,InputChannel channel) const {
+    const auto tags=queries_.actor_tags(actor);
+    if(queries_.buffered_dodge(actor)||!queries_.attack_rule(definition).permits(tags))return Admission::reject;
+    if(queries_.preparing_attack(actor))return actor.combat->attack_release_pending_?Admission::buffer:Admission::reject;
+    const double remaining=queries_.attack_remaining(actor);
+    if(remaining>0){
+        const auto* current=actor.combat->attack_definition_;
+        return current&&current->buffer_s>0&&remaining<=current->buffer_s+1e-9?Admission::buffer:Admission::reject;
+    }
+    return can_start_weapon(actor,definition,channel,false,actor.state,tags)?Admission::start:Admission::reject;
+}
+
 bool AbilityActions::primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy,InputChannel channel) {
-    const auto* definition=queries_.entry_attack(actor,heavy,channel);const auto item=queries_.attack_item(actor,channel);
-    if(locked_id&&locked_id!=UINT64_MAX&&!queries_.can_attack(actor.id,locked_id))return false;
-    if(!definition||queries_.buffered_dodge(actor)||!queries_.attack_rule(*definition).permits(queries_.actor_tags(actor)))return false;
-    if(queries_.preparing_attack(actor)){
-        if((*actor.combat).attack_release_pending_){actor.state.body().buffer.offer(ActorCommand{attack_command(channel,heavy),locked_id,{},actor.id,item},ctx_.action_policies_.attack.priority);return true;}
-        return false;
+    const auto* definition=queries_.entry_attack(actor,heavy,channel);
+    if(!definition||(locked_id&&locked_id!=UINT64_MAX&&!queries_.can_attack(actor.id,locked_id)))return false;
+    const auto admission=attack_admission(actor,*definition,channel);
+    if(admission==Admission::buffer){
+        const auto item=queries_.attack_item(actor,channel);
+        actor.state.body().buffer.offer(ActorCommand{attack_command(channel,heavy),locked_id,{},actor.id,item},ctx_.action_policies_.attack.priority);
+        return true;
     }
-    if(queries_.attack_remaining(actor)>0){
-        // buffer_s 表示允许缓存时的最大剩余攻击时间，默认覆盖完整攻击周期。
-        // 接敌冻结 swing，已缓存输入随当前动作保留；多次点击不无限排队或重复消耗体力。
-        if((*actor.combat).attack_definition_&&(*actor.combat).attack_definition_->buffer_s>0&&
-           queries_.attack_remaining(actor)<=(*actor.combat).attack_definition_->buffer_s+1e-9)
-            {actor.state.body().buffer.offer(ActorCommand{attack_command(channel,heavy),locked_id,{},actor.id,item},ctx_.action_policies_.attack.priority);return true;}
-        return false;
-    }
-    return start_weapon_attack(actor,*definition,locked_id,1,false,0.,channel);
+    return admission==Admission::start&&start_weapon_attack(actor,*definition,locked_id,1,false,0.,channel);
 }
 
 AbilityTick AbilityActions::advance_weapon(ActorRuntime& actor,double dt,bool approaching) {

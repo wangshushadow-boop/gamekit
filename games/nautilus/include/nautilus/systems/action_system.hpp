@@ -3,6 +3,13 @@
 #include "nautilus/systems/action/equipment_actions.hpp"
 
 namespace nautilus {
+// 每条记录表示该输入此刻可以立即播放；缓冲和拒绝都不产生预播。
+struct PlayerActionPreview {
+    struct Entry { uint32_t command;std::string clip;double duration; };
+    std::vector<Entry> commands;
+    uint32_t flags=0;
+    bool airborne=false;
+};
 // 统一动作请求入口及跨域调度。执行组件均使用明确角色实例，不反向依赖本类。
 class ActionSystem {
 public:
@@ -20,6 +27,11 @@ public:
     double dodge_duration(const ActorRuntime& actor) const noexcept{return queries_.dodge_duration(actor);}
     double dodge_progress(const ActorRuntime& actor, double elapsed) const noexcept{return queries_.dodge_progress(actor,elapsed);}
     void process_action_requests(ActorRuntime& actor, double dt);
+    PlayerActionPreview player_preview(const ActorRuntime& actor) const;
+    bool can_sprint(const ActorRuntime& actor,double dt) const {
+        return policies().sprint.permits(actor_tags(actor))&&ctx_.has_stamina(actor,ctx_.config_.sprint_stamina_per_s*dt);
+    }
+    bool can_crouch(const ActorRuntime& actor) const noexcept{return !actor.height_;}
     double movement_scale(const ActorRuntime& actor,bool bow_aim)const noexcept{
         const auto& combat=*actor.combat;
         if(queries_.attack_remaining(actor)<=0||combat.melee_step_m_>0||bow_aim)return 1.;

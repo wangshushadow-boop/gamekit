@@ -90,11 +90,17 @@ func check_action_preview()->bool:
 	frame.state=fighter.duplicate()
 	frame.state.actors=[{"id":1,"hp":30,"p":Vector3.UP,"f":Vector3.RIGHT}]
 	frame.state.combat_actors={1:fighter}
-	var packet:={"attack_preview":[["draw","release",.3],["","",0.]],"slots":[3,0,0,0],"switch_clips":[[3,"equip"]]}
+	var packet:={"action_preview":[[22,"draw",.3],[4,"",0.],[28,"",0.],[24,"",0.]],"preview_flags":4,
+		"preview_airborne":false,"slots":[3,0,0,0],"switch_clips":[[3,"equip"]]}
+	playback.update_permissions(packet,0.)
 	playback.record(1,fighter,1,0.)
 	playback.input(1,22,32,Vector3.ZERO,packet,frame.state,0.,frame.timeline)
 	var draw:Dictionary=playback.draw(frame,.016,.016)
 	if draw.attack.animation!="draw" or draw.attack.pose_phase<=0:return false
+	# 服务端确认起手，并给出当前能释放的具体招式。
+	playback.confirm(1,.02)
+	packet.action_preview=[[23,"release",.3],[24,"",0.],[28,"",0.]]
+	playback.update_permissions(packet,0.)
 	playback.input(2,23,0,Vector3.ZERO,packet,frame.state,.02,frame.timeline)
 	if playback.draw(frame,.016,.036).attack.animation!="release":return false
 	# 服务端保持待机即为拒绝；下一帧不能再播放预测攻击，也不能改写业务快照。
@@ -112,7 +118,8 @@ func check_action_preview()->bool:
 	# 当前挥击未结束时连按，按下、释放和确认都不能把画面跳回起手。
 	attack.merge({"stage":4,"serial":1,"animation":"slash_b","pose_phase":.7,"duration_s":.5},true)
 	fighter.primary_binding.info.projectile=false
-	packet.attack_preview[0]=["slash_a","slash_a",.5]
+	packet.action_preview=[]
+	playback.update_permissions(packet,0.)
 	playback.record(1,fighter,7,.12)
 	playback.input(6,22,32,Vector3.ZERO,packet,frame.state,.13,frame.timeline)
 	var pressed:Dictionary=playback.draw(frame,.016,.14).attack
@@ -128,6 +135,8 @@ func check_action_preview()->bool:
 	if next.serial!=2 or not is_equal_approx(next.pose_phase,.55):return false
 	# 起跳的确认帧还没到，按下和释放攻击也应保持跳跃姿势。
 	attack.merge({"stage":0,"animation":"","pose_phase":-1.},true)
+	packet.action_preview=[[4,"",0.],[22,"slash_a",.5]]
+	playback.update_permissions(packet,0.)
 	playback.record(1,fighter,12,.22)
 	playback.input(8,4,0,Vector3.ZERO,packet,frame.state,.22,frame.timeline)
 	playback.input(9,22,32,Vector3.ZERO,packet,frame.state,.23,frame.timeline)
@@ -140,16 +149,32 @@ func check_action_preview()->bool:
 	# 即使没有本机预测轨迹，服务端给出的离地高度也应阻止预播。
 	fighter.height=.3
 	frame.state.height=.3
+	packet.action_preview=[]
+	packet.preview_airborne=true
+	playback.update_permissions(packet,.3)
 	playback.record(1,fighter,15,.28)
 	playback.input(11,22,32,Vector3.ZERO,packet,frame.state,.29,frame.timeline)
 	if playback.draw(frame,.016,.30).attack.stage!=0:return false
 	playback.input(12,23,0,Vector3.ZERO,packet,frame.state,.31,frame.timeline)
 	fighter.height=0.
 	frame.state.height=0.
+	packet.action_preview=[[22,"slash_a",.5]]
+	packet.preview_airborne=false
+	playback.update_permissions(packet,0.)
 	playback.record(1,fighter,17,.32)
 	if playback.draw(frame,.016,.32).attack.stage!=0:return false
 	playback.input(13,22,32,Vector3.ZERO,packet,frame.state,.33,frame.timeline)
-	return playback.draw(frame,.016,.34).attack.stage==5
+	if playback.draw(frame,.016,.34).attack.stage!=5:return false
+	# 规则热改允许空中预播。客户端只消费许可，不内置地面限制。
+	playback.confirm(13,.35)
+	fighter.height=.3
+	frame.state.height=.3
+	packet.preview_airborne=true
+	packet.action_preview=[[22,"air_slash",.4]]
+	playback.update_permissions(packet,.3)
+	playback.record(1,fighter,19,.36)
+	playback.input(14,22,32,Vector3.ZERO,packet,frame.state,.37,frame.timeline)
+	return playback.draw(frame,.016,.38).attack.animation=="air_slash"
 
 func _process(dt:float)->bool:
 	var now:=Time.get_ticks_usec()*.000001

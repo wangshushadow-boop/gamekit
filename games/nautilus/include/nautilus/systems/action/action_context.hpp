@@ -24,6 +24,7 @@ struct ActionContext {
     StatusRules status_rules_;
     const ActionEffects effects_;
     // 角色体力的唯一数值来源仍是 CharacterManager。
+    bool has_stamina(const ActorRuntime& actor,double amount) const;
     bool spend_stamina(ActorRuntime& actor,double amount);
 };
 }

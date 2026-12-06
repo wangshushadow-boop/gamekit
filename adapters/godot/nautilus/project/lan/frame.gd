@@ -76,6 +76,7 @@ func apply_motion(row:Array,tick:int)->void:
 	state.height=fighter.height
 
 func apply(packet:Dictionary)->bool:
+	if not packet.has_all(["action_preview","preview_flags","preview_airborne"]):return false
 	if packet.has("map"):
 		actor_cache.clear()
 		combat_cache.clear()
@@ -124,6 +125,7 @@ func apply(packet:Dictionary)->bool:
 		if id==int(packet["self"]):
 			var ack:=int(packet.get("reliable_ack",0))
 			actions.confirm(ack,clock())
+			actions.update_permissions(packet,float(x.height_m))
 			timeline.confirm_action(ack,int(x.stance),float(x.height_m))
 	var actors:Array=[]
 	# 本机排第一，队友排在 NPC 后面，增减玩家时可以保留地形和 NPC 模型。
@@ -221,8 +223,8 @@ func predict(seq:int,move:Vector3,face:Vector3,flags:int,action:int=0,packet:Dic
 	actions.input(seq,action,flags,move,packet,state,now,timeline,item)
 	if action!=0:return
 	var speed:float=state.attributes.speed
-	if flags&1:speed=sprint_speed
-	if flags&2 or flags&16 or state.stance==3:speed=crouch_speed
+	if flags&actions.preview_flags&1:speed=sprint_speed
+	if flags&actions.preview_flags&(2|16) or state.stance==3:speed=crouch_speed
 	speed*=state.movement_scale*state.surface_scale
 	if state.dodge_phase>=0:speed=0
 	timeline.input(seq,move*speed,face,now)

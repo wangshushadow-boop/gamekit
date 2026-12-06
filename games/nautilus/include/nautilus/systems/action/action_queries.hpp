@@ -12,6 +12,8 @@ public:
     bool can_cancel_attack(const ActorRuntime& actor, uint32_t action) const noexcept;
     bool preparing_attack(const ActorRuntime& actor) const noexcept;
     double preparation_fraction(const ActorRuntime& actor) const noexcept;
+    struct PreparedAttack { const AttackDefinition* definition;uint32_t combo; };
+    PreparedAttack release_attack(const ActorRuntime& actor,double hold) const;
     uint32_t actor_action_mode(const ActorRuntime& actor) const noexcept;
     double dodge_duration(const ActorRuntime& actor) const noexcept;
     double dodge_invulnerability(const ActorRuntime& actor) const noexcept;
@@ -60,7 +62,8 @@ public:
     }
     bool has_projectile(uint32_t gear) const noexcept{return ctx_.weapon_system_.projectile(gear);}
     double projectile_draw(uint32_t gear) const noexcept{return ctx_.weapon_system_.draw_time(gear);}
-    gamekit::action::Tags actor_tags(const ActorRuntime& actor) const noexcept;
+    gamekit::action::Tags actor_tags(const ActorRuntime& actor,const StateController& state) const noexcept;
+    gamekit::action::Tags actor_tags(const ActorRuntime& actor) const noexcept{return actor_tags(actor,actor.state);}
     double distance(Vec3 a,Vec3 b)const noexcept{return ctx_.spatial_.distance(a,b);}
     bool visible(Vec3 a,Vec3 b)const noexcept{return ctx_.spatial_.visible(a,b);}
     bool switching(const ActorRuntime& actor)const noexcept{return actor.state.equipment().timeline.id()==NAUTILUS_QUICKSLOT_1;}

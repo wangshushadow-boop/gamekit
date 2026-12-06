@@ -6,6 +6,10 @@ namespace nautilus {
 class LocomotionActions {
 public:
     LocomotionActions(ActionContext& ctx,const ActionQueries& queries,AbilityActions& abilities):ctx_(ctx),queries_(queries),abilities_(abilities){}
+    Admission jump_admission(const ActorRuntime& actor,gamekit::action::Tags tags) const;
+    bool can_air_jump(const ActorRuntime& actor) const;
+    bool can_charge_jump(const ActorRuntime& actor) const;
+    Admission dodge_admission(const ActorRuntime& actor,uint32_t kind) const;
     void press_jump(ActorRuntime& actor);
     void jump(ActorRuntime& actor);
     bool dodge(ActorRuntime& actor, uint32_t kind,std::optional<Vec3> direction);

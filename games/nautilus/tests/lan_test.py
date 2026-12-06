@@ -119,6 +119,19 @@ def live_tuning(port, codes):
             assert guest.read(lambda d: "live_rules" in d)["live_rules"] == accepted["live_rules"]
         _, rejected = change("world.yaml", "step_dodge_distance_m", "-1", 3)
         assert rejected["tuning_error"] and not rejected["live_rules"]
+        # 只修改服务端闪避策略，已连接的两名玩家立即失去地面闪避预播许可。
+        assert all(any(row[0] == 21 for row in peer.read()["action_preview"]) for peer in (owner, guest))
+        file = "templates/action/policies.yaml"
+        policy = bytes.fromhex(initial[file]).decode()
+        before, evade = policy.split("\nevade:", 1)
+        updated = before + "\nevade:" + evade.replace("required_tags: [alive, grounded]", "required_tags: [alive, airborne]", 1)
+        assert updated != policy
+        changes[file] = updated.encode().hex()
+        owner.send(f"T 4 {file} {changes[file]}")
+        accepted = owner.read(lambda d: d.get("tuning_ack") == 4)
+        updated_guest = guest.read(lambda d: file in d.get("live_rules", {}))
+        assert not accepted["tuning_error"]
+        assert all(all(row[0] != 21 for row in d["action_preview"]) for d in (accepted, updated_guest))
         late = Client(port, codes[1], 3)
         try:
             assert late.read()["live_rules"] == {**initial, **changes}

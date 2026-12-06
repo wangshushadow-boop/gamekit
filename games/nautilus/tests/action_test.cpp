@@ -23,6 +23,40 @@ static void equip_sword(Game& g){
         }
     CHECK(false);
 }
+static bool offered(const Game& game,uint32_t command){
+    const auto preview=game.player_view(game.primary_session(),false)->action_preview;
+    return std::any_of(preview.commands.begin(),preview.commands.end(),[&](const auto& entry){return entry.command==command;});
+}
+
+static void check_preview_rules(const std::filesystem::path& root){
+    Game game(root,42);equip_sword(game);
+    CHECK(offered(game,NAUTILUS_ATTACK_PRESS));
+    // 通过正式热加载入口只改蓄力策略，验证快照许可与实际出招同步反转。
+    const std::string policy="templates/action/policies.yaml";
+    std::ifstream input(root/policy);
+    std::string yaml{std::istreambuf_iterator<char>(input),{}};
+    const auto pos=yaml.find("[alive, grounded]",yaml.find("\ncharge:"));
+    CHECK(pos!=std::string::npos);
+    yaml.replace(pos,std::string_view("[alive, grounded]").size(),"[alive, airborne]");
+    const auto scratch=std::filesystem::current_path()/"action_preview_test";
+    CHECK(std::filesystem::create_directory(scratch));
+    std::filesystem::create_directories((scratch/policy).parent_path());
+    std::ofstream(scratch/policy)<<yaml;
+    game.apply_rules(scratch,policy,false);
+    std::filesystem::remove(scratch/policy);
+    std::filesystem::remove((scratch/policy).parent_path());
+    std::filesystem::remove(scratch/"templates");
+    std::filesystem::remove(scratch);
+    CHECK(!offered(game,NAUTILUS_ATTACK_PRESS));
+    attack(game,NAUTILUS_ATTACK_PRESS);
+    CHECK(game.attack_state().stage==NAUTILUS_ATTACK_IDLE);
+    attack(game,NAUTILUS_JUMP);
+    CHECK(game.snapshot().height>0&&offered(game,NAUTILUS_ATTACK_PRESS));
+    CHECK(!offered(game,NAUTILUS_PRIMARY_ACTION)&&!offered(game,NAUTILUS_STEP_EVADE));
+    attack(game,NAUTILUS_ATTACK_PRESS);
+    CHECK(game.attack_state().stage==NAUTILUS_ATTACK_PREPARE&&!offered(game,NAUTILUS_ATTACK_PRESS));
+}
+
 static void until_buffer(Game& g){
     for(int i=0;i<100;++i){
         const auto s=g.attack_state();
@@ -38,6 +72,7 @@ static void until_combo(Game& g,uint32_t combo){
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
+    check_preview_rules(root);
     const auto cfg=load_config(root/"world.yaml");
     const auto policies=load_action_policies(root/"templates/action/policies.yaml");
     CHECK(policies.evade.priority>policies.attack.priority);

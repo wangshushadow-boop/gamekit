@@ -11,6 +11,58 @@ namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
+PlayerActionPreview ActionSystem::player_preview(const ActorRuntime& actor) const {
+    PlayerActionPreview result;
+    const auto tags=queries_.actor_tags(actor);
+    result.airborne=(tags&action_tags::airborne)!=0;
+    if(!actor.control||!actor.combat||!(tags&action_tags::alive))return result;
+    const auto add=[&](uint32_t command){result.commands.push_back({command,{},0.});};
+    const auto clip=[&](uint32_t command,const AttackDefinition& def,const std::string& animation){
+        result.commands.push_back({command,animation,def.windup_s+def.active_s+def.recovery_s});
+    };
+    if(can_crouch(actor))result.flags|=NAUTILUS_INPUT_CROUCH;
+    if(can_sprint(actor,.02))result.flags|=NAUTILUS_INPUT_SPRINT;
+    const bool sustain=abilities_.can_sustain(actor);
+    for(auto channel:{InputChannel::primary,InputChannel::secondary}){
+        const auto binding=queries_.binding(actor,channel);
+        if(sustain&&binding.kind==BindingKind::guard&&abilities_.can_guard(actor))result.flags|=input_flag(channel);
+        if(sustain&&abilities_.can_aim(actor,binding)&&!queries_.guard_requested(actor))result.flags|=NAUTILUS_INPUT_BOW_AIM;
+        if(binding.kind!=BindingKind::attack)continue;
+        if(abilities_.press_admission(actor,channel)==Admission::start){
+            const auto& def=*queries_.entry_attack(actor,false,channel);
+            const auto& profile=ctx_.weapon_system_.profile(binding.gear).attack;
+            const bool projectile=queries_.has_projectile(binding.gear);
+            result.commands.push_back({attack_press_command(channel),projectile?profile->projectile->prepare_animation:def.animation,
+                projectile?queries_.projectile_draw(binding.gear):ctx_.config_.attack_charge_max_s});
+        }
+        for(bool heavy:{false,true}){
+            const auto* def=queries_.entry_attack(actor,heavy,channel);
+            if(def&&abilities_.attack_admission(actor,*def,channel)==Admission::start)
+                clip(attack_command(channel,heavy),*def,def->animation);
+        }
+        if(actor.combat->attack_input_held_&&abilities_.can_release_prepare(actor,channel)&&
+           actor.combat->melee_step_m_<=0&&abilities_.release_ready(actor)){
+            // 正式出招在准备时间线结束后判定，用同一控制器的只读副本查询。
+            auto after=actor.state;
+            after.body().timeline.cancel();
+            const auto* def=queries_.release_attack(actor,actor.combat->attack_hold_s_).definition;
+            if(def&&abilities_.can_start_weapon(actor,*def,channel,true,after,queries_.actor_tags(actor,after)))
+                clip(attack_release_command(channel),*def,def->animation);
+        }
+    }
+    if(!queries_.buffered_dodge(actor)){
+        for(uint32_t kind:{NAUTILUS_DODGE_FORWARD,NAUTILUS_STEP_EVADE}){
+            const auto decision=locomotion_.dodge_admission(actor,kind);
+            if(decision==Admission::start||decision==Admission::interrupt)add(kind);
+        }
+    }
+    if(result.airborne?locomotion_.can_air_jump(actor):locomotion_.can_charge_jump(actor))add(NAUTILUS_JUMP_PRESS);
+    // 释放空格的输入已清除 jump_held，快照仍可能保存按下时的标志。
+    if(locomotion_.jump_admission(actor,tags&~action_tags::jump_held)!=Admission::reject)add(NAUTILUS_JUMP);
+    if(equipment_.can_start_switch(actor))add(NAUTILUS_QUICKSLOT_1);
+    return result;
+}
+
 void ActionSystem::clear_actor_actions(ActorRuntime& actor) {
     const bool innate=queries_.execution(actor).kind==AbilityKind::contact_charge;
     abilities_.cancel_attack(actor);abilities_.stop_sustained(actor);
