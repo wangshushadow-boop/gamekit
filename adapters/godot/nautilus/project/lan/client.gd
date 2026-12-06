@@ -7,6 +7,7 @@ var reticle:=preload("res://ui/bow_reticle.gd").new()
 var tools_menu:=Button.new()
 var capture:=false
 var frame=preload("frame.gd").new()
+var motion_channel=preload("motion_channel.gd").new()
 var peer:=StreamPeerTCP.new()
 var buffer:=PackedByteArray()
 var latest:Dictionary={}
@@ -151,6 +152,7 @@ func stop(reason:String)->void:
 	for marker in markers.values():marker.queue_free()
 	markers.clear()
 	release_mouse()
+	motion_channel.close()
 	peer.disconnect_from_host()
 	deadline=0
 	joined=false
@@ -167,22 +169,23 @@ func stop(reason:String)->void:
 	login.show()
 	status.text=reason
 
-func send(kind:String,args:String)->void:
+func send(kind:String,args:String,continuous:bool=false)->void:
 	if latest.is_empty():return
 	sequence+=1
+	if continuous and motion_channel.send_move("%s %d %s"%[kind,sequence,args]):return
 	if kind=="X":frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,0)
 	if peer.put_data(("%s %d %s\n"%[kind,sequence,args]).to_utf8_buffer())!=OK:stop("发送失败，请重连")
 
 func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
 	var target:int=view.lock_id if action in [3,20,22,29,30,32] and view.lock_target>=0 else 0
-	send("I","%.7f %.7f %.7f %.7f %.7f %.7f %d %d %d"%[move.x,move.y,move.z,face.x,face.y,face.z,flags,action,target])
+	send("I","%.7f %.7f %.7f %.7f %.7f %.7f %d %d %d"%[move.x,move.y,move.z,face.x,face.y,face.z,flags,action,target],action==0)
 
 	if action==0 and not latest.is_empty():frame.predict(sequence,move,face,flags)
 
 func flush_controls()->void:
 	if view.distance<60 and (primary_binding.get("info",{}).get("projectile",false) or secondary_binding.get("info",{}).get("projectile",false)):
 		var ray:=aim_ray()
-		send("A","%.7f %.7f %.7f %.7f %.7f %.7f"%[ray[0].x,ray[0].y,ray[0].z,ray[1].x,ray[1].y,ray[1].z])
+		send("A","%.7f %.7f %.7f %.7f %.7f %.7f"%[ray[0].x,ray[0].y,ray[0].z,ray[1].x,ray[1].y,ray[1].z],pending.is_empty())
 	var movement:=movement_direction()
 	var flags:=motion_flags(movement)
 	var facing:=facing_direction(movement,flags)
@@ -275,6 +278,8 @@ func _unhandled_input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 
 func receive(packet:Dictionary)->void:
+	if packet.has("realtime"):motion_channel.start(peer.get_connected_host(),peer.get_connected_port(),packet.realtime)
+	motion_channel.merge(packet)
 	var previous:Array=frame.state.actors
 	if not frame.apply(packet):
 		stop("星球配置不同，请使用同一版本")
@@ -369,7 +374,9 @@ func _process(dt:float)->void:
 	if now>=next_input or not pending.is_empty():
 		flush_controls()
 		next_input=now+20
+	motion_channel.poll(frame,latest)
 	frame.interpolate(dt)
+	motion_channel.interpolate(frame,dt)
 	view.draw_state(frame.state,dt,frame.impacts)
 	update_reticle(reticle,frame.state.attack)
 	frame.impacts.clear()

@@ -1,3 +1,4 @@
+import {motionChannel} from './motion-channel.js';
 import {Vector3} from '../vendor/three.module.js';
 import {createView} from './view.js';
 import {loadArt} from './art.js';
@@ -19,8 +20,12 @@ try{
     }
 }catch{status.textContent='浏览器无法保存联机角色编号';login.querySelector('button').disabled=true;}
 
-function send(kind,args=''){
-    if(state&&socket?.readyState===WebSocket.OPEN)socket.send((kind+' '+(++sequence)+' '+args).trim());
+let realtime=null;
+const poses=new Map(),remoteBuffers=new Map();
+function send(kind,args='',continuous=false){
+    if(!state||socket?.readyState!==WebSocket.OPEN)return;
+    const line=(kind+' '+(++sequence)+' '+args).trim();
+    if(!continuous||!realtime?.send(line))socket.send(line);
 }
 function held(...codes){return Number(codes.some(code=>keys.has(code)));}
 function move(action=0){
@@ -31,9 +36,10 @@ function move(action=0){
     const direction=forward.clone().multiplyScalar(held('KeyW','ArrowUp')-held('KeyS','ArrowDown'))
         .addScaledVector(side,held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')).normalize();
     const flags=held('ShiftLeft','ShiftRight')+2*held('ControlLeft','ControlRight')+4*held('MouseRight','KeyG')+32*held('MouseLeft');
-    send('I',[...direction.toArray(),...forward.toArray(),flags,action,0].join(' '));
+    send('I',[...direction.toArray(),...forward.toArray(),flags,action,0].join(' '),action===0);
 }
 function stop(reason){
+    realtime?.close();realtime=null;poses.clear();remoteBuffers.clear();
     const old=socket;socket=null;
     if(old)old.close();
     clearInterval(timer);clearTimeout(joinTimeout);cancelAnimationFrame(raf);
@@ -43,6 +49,22 @@ function stop(reason){
 }
 function render(now){
     if(!draw)return;
+    // 按服务器时间播放远端位置；收包间隔大于缓冲时回到世界快照。
+    for(const actor of state.animals){
+        const samples=remoteBuffers.get(actor.id);
+        if(!samples?.length)continue;
+        const newest=samples.at(-1);
+        if(now-newest.arrival>250)continue;
+        const target=newest.tick+(now-newest.arrival-100)/20;
+        while(samples.length>2&&samples[1].tick<=target)samples.shift();
+        if(samples.length<2)continue;
+        const [a,b]=samples;
+        const alpha=Math.max(0,Math.min(1,(target-a.tick)/(b.tick-a.tick)));
+        const blend=index=>a.motion[index].map((x,i)=>x+(b.motion[index][i]-x)*alpha);
+        actor.p=new Vector3(...blend(1)).normalize().toArray();
+        actor.f=new Vector3(...blend(2)).normalize().toArray();
+        state.combat_actors.get(actor.id).world_origin=blend(3);
+    }
     heading=draw(state,Math.min(.06,(now-lastFrame)/1000),now/1000).heading;
     lastFrame=now;raf=requestAnimationFrame(render);
 }
@@ -54,6 +76,31 @@ function receive(packet,config,art){
             state.combat_actors.get(state.player.id).world_origin=origin;
         }
         return;
+    }
+    if(packet.realtime&&window.RTCPeerConnection){
+        try{realtime=motionChannel(socket,packet.realtime,msg=>{
+            const row=msg.motion,id=row[0];
+            if(!state||msg.tick<=state.tick||msg.tick<=(poses.get(id)?.tick??-1))return;
+            const a=id===state.player.id?state.player:state.animals.find(a=>a.id===id);
+            if(!a)return;
+            poses.set(id,msg);
+            if(a!==state.player){
+                const samples=remoteBuffers.get(id)??[];
+                samples.push({...msg,arrival:performance.now()});
+                if(samples.length>20)samples.shift();
+                remoteBuffers.set(id,samples);
+            }
+            a.p=row[1];a.f=row[2];
+            const fighter=state.combat_actors.get(id);
+            if(fighter)fighter.world_origin=row[3];
+            if(a===state.player)state.height=row[4];
+        });}catch{realtime=null;}
+    }
+    for(const id of remoteBuffers.keys())if(!packet.players.includes(id))remoteBuffers.delete(id);
+    for(const [id,msg] of poses){
+        if(msg.tick<=packet.tick||!packet.players.includes(id)){poses.delete(id);continue;}
+        const a=packet.actors.find(a=>a[0]===id),f=packet.combat.find(f=>f.id===id);
+        if(a&&f){a[1]=msg.motion[1];a[2]=msg.motion[2];f.world_origin=msg.motion[3];f.height_m=msg.motion[4];}
     }
     map=packet.map??map;
     if(!map||map.width*map.height!==map.terrain.length)throw Error('服务器地图版本不匹配');
@@ -100,6 +147,7 @@ login.onsubmit=async event=>{
         ws.onmessage=({data})=>{
             if(socket!==ws)return;
             try{
+                if(typeof data==='string'){realtime?.signal(JSON.parse(data)).catch(()=>realtime?.close());return;}
                 buffer+=decoder.decode(data,{stream:true});
                 const lines=buffer.split('\n');buffer=lines.pop();
                 for(const line of lines)receive(JSON.parse(line),config,art);

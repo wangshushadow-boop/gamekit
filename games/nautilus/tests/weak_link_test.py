@@ -7,7 +7,31 @@ import sys
 import lan_test
 
 
-async def check(port, codes, godot, project, seed):
+class DatagramLink(asyncio.DatagramProtocol):
+    """一个代理对应一个玩家。延迟独立采样，丢弃的数据报不重传。"""
+    def __init__(self, port, seed):
+        self.server = ("127.0.0.1", port)
+        self.random = random.Random(seed)
+        self.client = None
+        self.dropped = self.delivered = 0
+
+    def connection_made(self, transport):
+        self.transport = transport
+
+    def datagram_received(self, data, address):
+        if address == self.server:
+            destination = self.client
+        else:
+            self.client = address
+            destination = self.server
+        if self.random.random() < .01:
+            self.dropped += 1
+        elif destination:
+            self.delivered += 1
+            asyncio.get_running_loop().call_later(self.random.uniform(.04, .06), self.transport.sendto, data, destination)
+
+
+async def check(port, codes, godot, project, seed, split):
     segments = lost = connections = 0
 
     async def pipe(reader, writer, rng):
@@ -53,6 +77,13 @@ async def check(port, codes, godot, project, seed):
     async with await asyncio.start_server(accept, "127.0.0.1", 0) as proxy:
         env = dict(os.environ, LAN_PORT=str(proxy.sockets[0].getsockname()[1]),
                    LAN_OWNER=codes[0], LAN_GUEST=codes[1])
+        links = []
+        if split:
+            for i in range(2):
+                transport, link = await asyncio.get_running_loop().create_datagram_endpoint(
+                    lambda: DatagramLink(port, seed + i), local_addr=("127.0.0.1", 0))
+                env["MOTION_PORT_" + str(i)] = str(transport.get_extra_info("sockname")[1])
+                links.append(link)
         proc = await asyncio.create_subprocess_exec(godot, "--headless", "--path", project,
                                                    "--script", "res://lan/weak_link_test.gd", env=env,
                                                    stdout=asyncio.subprocess.PIPE,
@@ -60,15 +91,17 @@ async def check(port, codes, godot, project, seed):
         try:
             output, _ = await asyncio.wait_for(proc.communicate(), 30)
         finally:
+            for link in links:link.transport.close()
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
-        print(output.decode()[:2000], f"seed={seed} segments={segments} retransmissions={lost}", flush=True)
+        print("UDP" if split else "TCP",[(link.delivered, link.dropped) for link in links],output.decode()[:2000], f"seed={seed} segments={segments} retransmissions={lost}", flush=True)
         assert proc.returncode == 0 and lost and b"ERROR" not in output
 
 
 if __name__ == "__main__":
     lan_test.exe, data, lan_test.poses, engine, project = sys.argv[1:6]
     for seed in (11, 37, 83):
-        with lan_test.server(data) as args:
-            asyncio.run(check(*args, engine, project, seed))
+        for split in (False, True):
+            with lan_test.server(data) as args:
+                asyncio.run(check(*args, engine, project, seed, split))

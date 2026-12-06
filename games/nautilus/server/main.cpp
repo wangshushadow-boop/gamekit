@@ -38,8 +38,44 @@ struct Peer {
     uint64_t session=0,movement_ack=0;
     std::string input,output;
     Clock::time_point last=Clock::now(),sent=last;
-    unsigned requests=0;
+    unsigned requests=0,datagrams=0;
     bool needs_map=true;
+    std::string cookie=ticket();
+    sockaddr_in datagram_address{};
+    uint64_t applied=0,reliable_seq=0,motion_seq=0,aim_seq=0;
+    Clock::time_point datagram_time{};
+    std::vector<uint64_t> visible;
+
+    bool realtime(Clock::time_point now)const{return now-datagram_time<500ms;}
+
+    // 两条链路独立到达；业务序号按执行顺序生成，客户端移动确认仍使用输入序号。
+    bool dispatch(Game& g,const std::string& line,bool datagram){
+        std::istringstream in(line);
+        std::string op,rest;
+        int64_t seq;
+        if(!(in>>op>>seq)||seq<=0)return false;
+        std::getline(in,rest);
+        const auto serial=static_cast<uint64_t>(seq);
+        if(!datagram){
+            if(serial<=reliable_seq){result=NAUTILUS_DENIED;return true;}
+            reliable_seq=serial;
+        }else if(op!="I"&&op!="A")return false;
+        if(op=="I"){
+            std::istringstream fields(rest);
+            Vec3 move,face;
+            int flags,action,target;
+            if(!(fields>>move.x>>move.y>>move.z>>face.x>>face.y>>face.z>>flags>>action>>target)
+               ||!(fields>>std::ws).eof())return false;
+            if(datagram&&(action!=0||target!=0))return false;
+            if(action==0&&serial<=motion_seq)return !datagram;
+        }
+        if(datagram&&op=="A"&&serial<=aim_seq)return false;
+        uint64_t ack=0;
+        if(!command(g,session,op+" "+std::to_string(++applied)+rest,result,&ack))return false;
+        if(op=="A")aim_seq=std::max(aim_seq,serial);
+        if(ack){movement_ack=std::max(movement_ack,serial);motion_seq=std::max(motion_seq,serial);}
+        return true;
+    }
 
     template<class World>
     bool receive(World& g,const std::array<std::string,2>& codes){
@@ -74,7 +110,7 @@ struct Peer {
                 }
                 if(!session)return false;
             }else if constexpr(std::is_same_v<World,Game>){
-                if(!command(g,session,line,result,&movement_ack))return false;
+                if(!dispatch(g,line,false))return false;
             }else if(!command(g,session,line,result))return false;
             last=Clock::now();
         }
@@ -96,13 +132,14 @@ void send_frame(Game& g,std::vector<Peer>& peers,Clock::time_point now){
     for(const auto& p:peers)if(p.session)players.push_back(g.player_motion(p.session)->id);
     for(auto& p:peers)if(p.session&&p.output.empty()){
         p.sent=now;
-        p.output=snapshot(g,p.session,p.seat,p.result,players,{events.data(),count},p.needs_map,p.movement_ack);
+        p.output=snapshot(g,p.session,p.seat,p.result,players,{events.data(),count},p.needs_map,p.movement_ack,p.realtime(now)?&p.visible:nullptr);
+        if(p.needs_map)p.output.insert(1,"\"realtime\":\""+p.cookie+"\",");
         p.needs_map=false;
     }
 }
 // 两次世界快照之间只回传本人的脚底与朝向，避免重复编码整个星球。
 void send_motion(Game& g,std::vector<Peer>& peers,Clock::time_point now){
-    for(auto& p:peers)if(p.session&&!p.needs_map&&p.output.empty()){
+    for(auto& p:peers)if(p.session&&!p.needs_map&&!p.realtime(now)&&p.output.empty()){
         const auto motion=g.player_motion(p.session);
         if(!motion)continue;
         std::ostringstream o;
@@ -118,6 +155,50 @@ void send_frame(JoltPlatform& scene,std::vector<Peer>& peers,Clock::time_point n
     }
 }
 
+// UDP 只接受绑定凭证和连续移动，不执行攻击、交易或背包命令。
+void read_datagrams(int fd,Game& g,std::vector<Peer>& peers){
+    for(int i=0;i<128;++i){
+        char buf[320];
+        sockaddr_in from{};socklen_t size=sizeof(from);
+        const auto n=recvfrom(fd,buf,sizeof(buf),0,reinterpret_cast<sockaddr*>(&from),&size);
+        if(n<0)break;
+        if(n<=33||n>=sizeof(buf)||buf[32]!=' ')continue;
+        auto peer=std::find_if(peers.begin(),peers.end(),[&](auto& p){
+            return p.session&&p.cookie==std::string_view(buf,32);
+        });
+        if(peer==peers.end())continue;
+        std::string cmd(buf+33,n-33);
+        if(cmd=="?"){
+            sendto(fd,"{}",2,0,reinterpret_cast<sockaddr*>(&from),size);
+            continue;
+        }
+        if(peer->datagrams++<8&&peer->dispatch(g,cmd,true)){
+            peer->datagram_address=from;
+            peer->datagram_time=peer->last=Clock::now();
+        }
+    }
+}
+
+void write_datagrams(int fd,Game& g,std::vector<Peer>& peers){
+    const auto now=Clock::now();
+    if(std::none_of(peers.begin(),peers.end(),[&](auto& p){return p.session&&p.realtime(now);}))return;
+    const auto tick=g.snapshot_header().tick;
+    for(auto& source:peers){
+        if(!source.session)continue;
+        const auto motion=g.player_motion(source.session);
+        if(!motion)continue;
+        std::ostringstream out;
+        out<<std::setprecision(11)<<"{\"tick\":"<<tick<<",\"motion\":["<<motion->id<<','<<motion->pose.p
+           <<','<<motion->pose.f<<','<<motion->foot<<','<<motion->height<<','<<source.movement_ack<<"]}";
+        const auto packet=out.str();
+        for(auto& dest:peers){
+            if(!dest.session||!dest.realtime(now))continue;
+            if(&dest!=&source&&std::find(dest.visible.begin(),dest.visible.end(),motion->id)==dest.visible.end())continue;
+            sendto(fd,packet.data(),packet.size(),0,reinterpret_cast<sockaddr*>(&dest.datagram_address),sizeof(sockaddr_in));
+        }
+    }
+}
+
 template<class World>
 void serve(World& g,const char* ip,int port,const std::function<void()>& step,const std::function<void()>& save={}){
     const int listener=socket(AF_INET,SOCK_STREAM|SOCK_NONBLOCK,0),on=1;
@@ -129,6 +210,11 @@ void serve(World& g,const char* ip,int port,const std::function<void()>& step,co
        bind(listener,reinterpret_cast<sockaddr*>(&address),sizeof(address))||listen(listener,SOMAXCONN))
         throw std::runtime_error("无法监听指定 IPv4 地址和端口");
 
+    int udp=-1;
+    if constexpr(std::is_same_v<World,Game>){
+        udp=socket(AF_INET,SOCK_DGRAM|SOCK_NONBLOCK,0);
+        if(udp<0||bind(udp,reinterpret_cast<sockaddr*>(&address),sizeof(address)))throw std::runtime_error("无法监听移动数据报端口");
+    }
     std::array<std::string,2> codes{ticket(),ticket()};
     std::cout<<"OWNER "<<codes[0]<<"\nGUEST "<<codes[1]<<std::endl;
     std::vector<Peer> peers;
@@ -151,6 +237,7 @@ void serve(World& g,const char* ip,int port,const std::function<void()>& step,co
                 p=Peer{};
             }
         }
+        if constexpr(std::is_same_v<World,Game>)read_datagrams(udp,g,peers);
         std::erase_if(peers,[](const Peer& p){return p.fd<0;});
         const auto now=Clock::now();
         if(!dirty)dirty=std::any_of(peers.begin(),peers.end(),[](const Peer& p){return p.session!=0;});
@@ -158,8 +245,9 @@ void serve(World& g,const char* ip,int port,const std::function<void()>& step,co
             // 固定步长，挂起后最多补五步。慢连接只保留一个待发送快照。
             next=std::max(next,now-80ms)+20ms;
             step();
+            if constexpr(std::is_same_v<World,Game>)write_datagrams(udp,g,peers);
             frame=(frame+1)%3;
-            for(auto& p:peers)p.requests=0;
+            for(auto& p:peers){p.requests=0;p.datagrams=0;}
             if(!frame)send_frame(g,peers,now);
             else if constexpr(std::is_same_v<World,Game>)send_motion(g,peers,now);
         }
@@ -170,6 +258,7 @@ void serve(World& g,const char* ip,int port,const std::function<void()>& step,co
         std::this_thread::sleep_until(std::min(next,Clock::now()+3ms));
     }
     if(save&&dirty)save();
+    if(udp>=0)close(udp);
     close(listener);
 }
 }

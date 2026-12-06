@@ -1,5 +1,6 @@
 extends RefCounted
 # 浏览器每帧发送一条命令；服务端仍使用原有的换行协议和访客权限。
+var motion=preload("web_motion.gd").new()
 var socket:=WebSocketPeer.new()
 var upstream:=StreamPeerTCP.new()
 var public_ticket:String
@@ -13,11 +14,12 @@ func _init(incoming:StreamPeerTCP,public_code:String,guest_code:String,game_port
 	public_ticket=public_code
 	guest_ticket=guest_code
 	port=game_port
-	socket.inbound_buffer_size=16384
+	socket.inbound_buffer_size=65536
 	socket.outbound_buffer_size=262144
 	socket.accept_stream(incoming)
 
 func close()->void:
+	motion.close()
 	socket.close()
 	upstream.disconnect_from_host()
 
@@ -40,10 +42,16 @@ func poll()->bool:
 	if upstream.get_status()!=StreamPeerTCP.STATUS_CONNECTED:return false
 	while socket.get_available_packet_count():
 		var command:=socket.get_packet()
+		if command.size()>0 and command[0]==123:
+			var msg=JSON.parse_string(command.get_string_from_utf8())
+			if not msg is Dictionary:return false
+			if not motion.signal_message(socket,msg,port):motion.close()
+			continue
 		if command.size()>512 or command.is_empty() or command.has(10) or command.has(13):return false
 		pending.append_array(command)
 		pending.append(10)
 		if pending.size()>16384:return false
+	motion.poll()
 	if not pending.is_empty():
 		var sent:=upstream.put_partial_data(pending)
 		if sent[0]!=OK:return false

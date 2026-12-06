@@ -32,7 +32,17 @@ set(project_dir "${CMAKE_BINARY_DIR}/godot/nautilus")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_program(NODE_EXECUTABLE node REQUIRED)
 set(GAMEKIT_GODOT_ART_TOOLS "${GAMEKIT_ROOT}/build/deps/godot-art" CACHE PATH "Local glTF conversion dependencies")
+# 手动解压官方 GDExtension；未配置时浏览器使用 WebSocket。
+set(GAMEKIT_WEBRTC_DIR "${GAMEKIT_ROOT}/build/deps/webrtc/addons/webrtc_native" CACHE PATH "Godot WebRTC native extension directory")
+set(copy_webrtc)
+if(EXISTS "${GAMEKIT_WEBRTC_DIR}/webrtc_native.gdextension")
+    set(copy_webrtc COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_WEBRTC_DIR}" "${project_dir}/addons/webrtc_native")
+else()
+    set(copy_webrtc COMMAND ${CMAKE_COMMAND} -E rm -rf "${project_dir}/addons/webrtc_native")
+    message(STATUS "WebRTC extension unavailable: browser movement will use WebSocket")
+endif()
 add_custom_target(nautilus_godot_project ALL
+    ${copy_webrtc}
     COMMAND ${CMAKE_COMMAND} -E make_directory "${project_dir}/bin"
     COMMAND ${CMAKE_COMMAND} -E rm -f "${project_dir}/main.tscn" "${project_dir}/main.gd" "${project_dir}/ui/start_menu.gd"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/project" "${project_dir}"

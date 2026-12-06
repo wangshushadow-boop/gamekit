@@ -78,3 +78,18 @@ python3 games/nautilus/tests/weak_link_test.py "$S" "$P/data" "$B/poses.txt" "$G
 测试通过两个 TCP 会话驱动正式移动表现脚本。每方向基础延迟 50 ms，叠加均匀 ±10 ms 抖动，每个最多 1460 字节的数据段以 1% 概率模拟丢失，每次重传等待一个 RTT，并维持 TCP 顺序。三组种子分别检查输入当帧响应、远端连续停顿、撞墙后的显示偏差和停步收敛。结果衡量角色坐标，不包含显示器输入延迟、GPU 帧率或真实 TCP 拥塞控制。
 
 网页回归使用 `node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps`。提供环境变量 `NAUTILUS_WEB_TICKET` 和 `NAUTILUS_WEB_ADDRESS` 时，测试会额外通过真实宿主加入两次，在每次连接中提交移动并退出。
+
+### 实时传输
+
+TCP 登录成功后的首份地图包含本次连接的随机移动通道凭证。Godot 客户端探测同一地址和端口的 UDP，收到回包后切换连续移动和连续瞄准。服务端按模拟 tick 下发玩家位置；独立角色数据报避免把整张地图塞进 UDP。世界快照仍携带校准位置、装备、动作和其他完整状态。攻击、跳跃、停止、切换装备、交易与建造留在可靠连接。客户端和服务端分别丢弃过时的位置与连续输入。实时链路无回包约 500 ms 后客户端恢复可靠发送，连接仍可继续探测。
+
+浏览器通过已有 WebSocket 协商 WebRTC，使用无序、零重传的 DataChannel 传输同样的移动包。宿主在本机转发给同一权威进程。配置宿主构建前手动解压官方 [webrtc-native 1.2.2-stable GDExtension](https://github.com/godotengine/webrtc-native/releases/tag/1.2.2-stable) 到 `build/deps/webrtc/`，使其中存在 `addons/webrtc_native/webrtc_native.gdextension`，然后重新运行 CMake 配置和 Godot 构建。也可用 `GAMEKIT_WEBRTC_DIR` 指定其他解压目录。未安装插件、浏览器不支持或 ICE 不通时游戏继续使用 WebSocket。公网反向代理只负责信令；ICE 还需要可达的网络路径。宿主可通过 `NAUTILUS_STUN_URL` 指定 STUN 服务，当前版本面向局域网。
+
+弱网测试依次让同一场景走纯 TCP 和分流链路。每方向延迟 50±10 ms，TCP 模拟 1% 丢段等待重传，UDP 模拟 1% 独立丢包并允许乱序。分流用例验证两个玩家确实持续通过 UDP 发移动，并用远端插值缓冲接收队友位置。
+
+在仓库根目录可用以下命令准备宿主依赖。
+
+```bash
+curl -fL https://github.com/godotengine/webrtc-native/releases/download/1.2.2-stable/godot-extension-webrtc_native.zip -o /tmp/nautilus-webrtc.zip
+echo "98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5  /tmp/nautilus-webrtc.zip" | sha256sum -c - && unzip -oq /tmp/nautilus-webrtc.zip -d build/deps/webrtc
+```

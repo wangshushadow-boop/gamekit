@@ -82,8 +82,12 @@ inline std::ostream& operator<<(std::ostream& o,Vec3 p){
     return o<<'['<<p.x<<','<<p.y<<','<<p.z<<']';
 }
 // 公共角色只发可见状态和装备模板。物品实例与钱包只从当前会话读取。
-inline std::string snapshot(Game& g,uint64_t session,int seat,int result,std::span<const uint64_t> players,std::span<const nautilus_impact> impacts,bool include_map=false,uint64_t movement_ack=0){
+inline std::string snapshot(Game& g,uint64_t session,int seat,int result,std::span<const uint64_t> players,std::span<const nautilus_impact> impacts,bool include_map=false,uint64_t movement_ack=0,std::vector<uint64_t>* visible=nullptr){
     const auto view=g.player_view(session).value();
+    if(visible){
+        visible->clear();
+        for(const auto& actor:view.visible)visible->push_back(actor.id);
+    }
     std::ostringstream o;
     o<<std::setprecision(11)<<"{\"self\":"<<view.self<<",\"seat\":"<<seat
      <<",\"ack\":"<<movement_ack<<",\"tick\":"<<view.tick<<",\"result\":"<<result<<",\"gold\":"<<view.inventory.state.gold

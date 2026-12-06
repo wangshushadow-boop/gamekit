@@ -1,5 +1,7 @@
 extends SceneTree
 # 同一渲染时钟驱动两个真实 TCP 会话和正式客户端的移动表现层。
+var channels:=[preload("motion_channel.gd").new(),preload("motion_channel.gd").new()]
+var datagrams:=[0,0]
 var peers:Array=[]
 var frames:Array=[]
 var buffers:Array=[]
@@ -60,6 +62,9 @@ func _process(dt:float)->bool:
 					authority=frames[i].vec(packet.motion[3])
 					confirmed_seq=int(packet.motion[5])
 			else:
+				var port:=OS.get_environment("MOTION_PORT_"+str(i))
+				if packet.has("realtime") and not port.is_empty():channels[i].start("127.0.0.1",int(port),packet.realtime)
+				channels[i].merge(packet)
 				if not frames[i].apply(packet):
 					quit(3)
 					return false
@@ -69,6 +74,7 @@ func _process(dt:float)->bool:
 						if actor.id==packet["self"]:authority=frames[i].vec(actor.world_origin)
 					confirmed_seq=int(packet.ack)
 			end=buffers[i].find(10)
+	for i in 2:channels[i].poll(frames[i],latest[i])
 	if latest[0].get("players",[]).size()<2 or latest[1].get("players",[]).size()<2:return false
 	if started<0:
 		started=now
@@ -80,9 +86,13 @@ func _process(dt:float)->bool:
 		for i in 2:
 			var move:=Vector3.FORWARD if i==0 and age<3.5 else Vector3.ZERO
 			seq[i]+=1
-			peers[i].put_data(("I %d 0 0 %d 0 0 %d 0 0 0\n"%[seq[i],move.z,move.z]).to_utf8_buffer())
+			var line:="I %d 0 0 %d 0 0 %d 0 0 0"%[seq[i],move.z,move.z]
+			if channels[i].send_move(line):datagrams[i]+=1
+			else:peers[i].put_data((line+"\n").to_utf8_buffer())
 			frames[i].predict(seq[i],move,move,0)
-	for f in frames:f.interpolate(dt)
+	for i in 2:
+		frames[i].interpolate(dt)
+		channels[i].interpolate(frames[i],dt)
 	var local:Vector3=frames[0].state.world_origin
 	if onset<0 and local.distance_to(start_foot)>.01:onset=age
 	rollback=maxf(rollback,local.z-last_local_z)
@@ -102,5 +112,9 @@ func _process(dt:float)->bool:
 	if age>4.5:
 		var residual:=local.distance_to(authority)
 		print("按键到首次位移的帧间隔 %.1f ms，墙边显示偏差 %.3f m，远端最长停顿 %.1f ms，停止后偏差 %.3f m，最大单帧回拉 %.3f m，墙边 z %.2f"%[onset*1000,peak_correction,max_stall*1000,residual,rollback,wall_position])
+		print("移动数据报发送数 ",datagrams,"，远端缓冲角色数 ",channels[1].tracks.size(),"，确认输入 ",confirmed_seq)
+		if OS.has_environment("MOTION_PORT_0") and (datagrams.min()<100 or channels[1].tracks.is_empty()):
+			quit(2)
+			return false
 		quit(0 if onset>=0 and onset<.05 and seen_remote and max_stall<.25 and peak_correction<.45 and residual<.05 and rollback<.35 and wall_frames>=10 and confirmed_seq>20 else 1)
 	return false

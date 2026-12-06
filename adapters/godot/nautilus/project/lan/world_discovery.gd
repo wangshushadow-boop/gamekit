@@ -19,6 +19,7 @@ const WebGuest=preload("web_guest.gd")
 const WEB_PORT:=28780
 var web_listener:=TCPServer.new()
 var browsers:Array[WebGuest]=[]
+var motion_relay=preload("udp_relay.gd").new()
 var listener:=TCPServer.new()
 var relays:Array[Relay]=[]
 var dedicated:=false
@@ -63,6 +64,7 @@ func close()->void:
 	probe.close()
 	listener.stop()
 	web_listener.stop()
+	motion_relay.close()
 	for browser in browsers:browser.close()
 	browsers.clear()
 	for relay in relays:relay.disconnect_guest()
@@ -87,6 +89,7 @@ func close()->void:
 func poll(ready:bool)->void:
 	if state==IDLE:return
 	if state==HOST:
+		motion_relay.poll(GAME_PORT,relays.size()+2)
 		if dedicated and not OS.is_process_running(int(process.pid)):
 			failed.emit("Jolt 服务端已退出")
 			return
@@ -217,6 +220,9 @@ func read_startup()->void:
 			return
 		if listener.listen(0,"0.0.0.0")!=OK:
 			failed.emit("无法监听局域网玩家连接")
+			return
+		if motion_relay.listener.listen(listener.get_local_port(),"0.0.0.0")!=OK:
+			failed.emit("无法监听移动转发端口")
 			return
 		if web_listener.listen(WEB_PORT,"0.0.0.0")!=OK:
 			failed.emit("无法监听网页连接端口 28780")

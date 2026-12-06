@@ -57,6 +57,41 @@ def count(view, name):
     return sum(x[3] for x in view["items"] if x[1] == "nautilus_" + name)
 
 
+def mixed_transport(port, codes):
+    owner = Client(port, codes[0])
+    try:
+        first = owner.read()
+        key = first["realtime"]
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.connect(("127.0.0.1", port))
+            udp.settimeout(3)
+            def move(line):
+                udp.send((key + " " + line).encode())
+            move("?")
+            assert udp.recv(256) == b"{}"
+            move("I 10 0 0 0 0 0 0 0 0 0")
+            until = time.monotonic() + 3
+            while time.monotonic() < until:
+                if json.loads(udp.recv(1200))["motion"][5] == 10:
+                    break
+            else:
+                raise AssertionError("UDP movement acknowledgement timed out")
+            # 晚到的可靠购买仍然结算一次；UDP 既不能购买，也不能取消输入。
+            move("I 11 0 0 0 0 0 0 0 7 0")
+            move("X 12")
+            owner.send("I 3 0 0 0 0 0 0 0 7 0")
+            bought = owner.read(lambda d: d["gold"] < first["gold"])
+            assert count(bought, "seed") == count(first, "seed") + 1 and bought["ack"] == 10
+            owner.send("X 15")
+            owner.read(lambda d: d["ack"] == 15)
+            move("I 14 0 0 -1 0 0 -1 0 0 0")
+            assert owner.read()["ack"] == 15
+            owner.send("I 16 0 0 0 0 0 0 0 0 0")
+            owner.read(lambda d: d["ack"] == 16)
+    finally:
+        owner.close()
+
+
 def shared(port, codes):
     owner, guest = [Client(port, code) for code in codes]
     a, b = [p.read(lambda d: len(d["players"]) == 2) for p in (owner, guest)]
@@ -215,6 +250,8 @@ def clients(port, codes, godot, project):
 
 if __name__ == "__main__":
     exe, data, poses = sys.argv[1:4]
+    with server(data) as args:
+        mixed_transport(*args)
     with server(data) as args:
         shared(*args)
     with tempfile.TemporaryDirectory() as tmp:
