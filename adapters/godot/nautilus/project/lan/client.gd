@@ -189,14 +189,19 @@ func send(kind:String,args:String,continuous:bool=false)->void:
 	if latest.is_empty():return
 	sequence+=1
 	if continuous and motion_channel.send_move("%s %d %s"%[kind,sequence,args]):return
-	if kind=="X":frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,0)
+	if kind=="X":
+		frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,0)
+		frame.actions.cancel()
+		frame.timeline.end_profile()
+	if kind=="S":frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,frame.actions.held_flags,-1,latest,int(args))
 	if peer.put_data(("%s %d %s\n"%[kind,sequence,args]).to_utf8_buffer())!=OK:stop("发送失败，请重连")
 
 func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
 	var target:int=view.lock_id if action in [3,20,22,29,30,32] and view.lock_target>=0 else 0
-	send("I","%.7f %.7f %.7f %.7f %.7f %.7f %d %d %d"%[move.x,move.y,move.z,face.x,face.y,face.z,flags,action,target],action==0)
-
-	if action==0 and not latest.is_empty():frame.predict(sequence,move,face,flags)
+	# 举盾、瞄准等持续动作的边沿也走可靠通道，普通移动仍走 UDP。
+	var edge:bool=((flags^frame.actions.held_flags)&(1|2|4|16|32))!=0
+	send("I","%.7f %.7f %.7f %.7f %.7f %.7f %d %d %d"%[move.x,move.y,move.z,face.x,face.y,face.z,flags,action,target],action==0 and not edge)
+	if not latest.is_empty():frame.predict(sequence,move,face,flags,action,latest)
 
 func flush_controls()->void:
 	if view.distance<60 and (primary_binding.get("info",{}).get("projectile",false) or secondary_binding.get("info",{}).get("projectile",false)):
@@ -409,10 +414,12 @@ func _process(dt:float)->void:
 		if next_input==0 or next_input>now:next_input=now
 		next_input=now+20-(now-next_input)%20
 	motion_channel.poll(frame,latest)
-	frame.interpolate(dt)
+	var render_time:float=frame.clock()
+	frame.interpolate(dt,render_time)
 	motion_channel.interpolate(frame,dt)
-	view.draw_state(frame.state,dt,frame.impacts)
-	update_reticle(reticle,frame.state.attack)
+	var rendered:Dictionary=frame.actions.draw(frame,dt,render_time,motion_channel.tracks)
+	view.draw_state(rendered,dt,frame.impacts)
+	update_reticle(reticle,rendered.attack)
 	frame.impacts.clear()
 	for i in range(view.actors.size()-markers.size(),view.actors.size()):
 		var row:Dictionary=frame.state.actors[i]

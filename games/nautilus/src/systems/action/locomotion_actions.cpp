@@ -51,6 +51,10 @@ bool LocomotionActions::dodge(ActorRuntime& actor, uint32_t kind,std::optional<V
     (*actor.control).dodge_direction_=toward(player.pose.p,desired);
     // 位移方向与业务朝向完全分离；翻滚的临时转身仅由表现层处理。
     const double duration=kind==NAUTILUS_STEP_EVADE?ctx_.config_.step_dodge_duration_s:ctx_.config_.dodge_duration_s;
+    // 本次动作固定使用起手时的参数，热调从下一次起手生效。
+    actor.control->dodge_distance_m_=kind==NAUTILUS_STEP_EVADE?ctx_.config_.step_dodge_distance_m:ctx_.config_.dodge_distance_m;
+    actor.control->dodge_invulnerable_s_=kind==NAUTILUS_STEP_EVADE?ctx_.config_.step_dodge_invulnerable_s:ctx_.config_.dodge_invulnerable_s;
+    if(kind!=NAUTILUS_STEP_EVADE)actor.control->dodge_curve_=ctx_.config_.dodge_curve;
     require(actor.start_action({kind,0,direction,actor.id},duration,ctx_.action_policies_.evade,queries_.actor_tags(actor)),"start evade timeline");
     return true;
 }

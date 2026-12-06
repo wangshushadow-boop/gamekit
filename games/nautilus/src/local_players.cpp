@@ -234,6 +234,23 @@ std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_a
     LocalView view{actor.id,tick_,inventory_system_.view(actor.id,gold),inventory_system_.bag_names_for(actor.id),
         player_assets_.attributes_for(actor),world_system_.friendship(),actor.quickslots,{},actor.pending_item,{}};
     for(size_t i=0;i<view.slots.size();++i)if(view.slots[i])view.slot_gears[i]=inventory_system_.item_gear_for(actor.id,view.slots[i]);
+    view.movement_scale=actor.status.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));
+    view.surface_scale=movement_system_.water_at(actor.pose.p)?.5:1.;
+    for(const auto channel:{InputChannel::primary,InputChannel::secondary}){
+        const auto binding=action_system_.binding(actor,channel);
+        if(binding.kind!=BindingKind::attack)continue;
+        if(const auto* def=action_system_.entry_attack(actor,false,channel)){
+            const auto& attack=weapon_system_.profile(binding.gear).attack;
+            auto& preview=view.attack_preview[channel==InputChannel::primary?0:1];
+            preview={attack&&attack->projectile?attack->projectile->prepare_animation:def->animation,
+                def->animation,def->windup_s+def->active_s+def->recovery_s};
+        }
+    }
+    for(const auto& item:view.inventory.items){
+        if(item.slot>=0||(item.target_slot!=NAUTILUS_SLOT_MAIN_HAND&&item.target_slot!=NAUTILUS_SLOT_OFF_HAND))continue;
+        const auto gear=inventory_system_.item_gear_for(actor.id,item.id);
+        if(gear)view.switch_clips.emplace(item.id,weapon_system_.profile(gear).switch_animation);
+    }
     if(include_actors){
         std::vector<std::pair<ActorId,ActorId>> targets;
         network_actors(view.visible,targets);

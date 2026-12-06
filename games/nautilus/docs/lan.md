@@ -85,6 +85,8 @@ python3 games/nautilus/tests/lan_test.py "$S" "$P/data" "$B/poses.txt" "$GODOT" 
 
 ### 弱网移动验证
 
+Godot 联机客户端在当前挥击期间继续播放该次攻击。连续按下或释放攻击键会将输入送到服务端，后继招式和起始进度跟随服务端确认的攻击序号。
+
 使用同一个构建的服务端、数据、轨迹、Godot 和项目路径运行：
 
 ```bash

@@ -306,18 +306,18 @@ uint32_t ActionQueries::actor_action_mode(const ActorRuntime& actor) const noexc
 }
 
 double ActionQueries::dodge_duration(const ActorRuntime& actor) const noexcept {
-    return actor.state.body().timeline.id()==NAUTILUS_STEP_EVADE?ctx_.config_.step_dodge_duration_s:ctx_.config_.dodge_duration_s;
+    return actor.state.body().timeline.duration();
 }
 
 double ActionQueries::dodge_invulnerability(const ActorRuntime& actor) const noexcept {
-    return actor.state.body().timeline.id()==NAUTILUS_STEP_EVADE?ctx_.config_.step_dodge_invulnerable_s:ctx_.config_.dodge_invulnerable_s;
+    return actor.control->dodge_invulnerable_s_;
 }
 
 double ActionQueries::dodge_progress(const ActorRuntime& actor, double elapsed) const noexcept {
     const double t=std::clamp(elapsed/dodge_duration(actor),0.,1.);
     // 闪身使用平滑加减速；翻滚按真实动作的累计根位移比例推进。
     if(actor.state.body().timeline.id()==NAUTILUS_STEP_EVADE)return t*t*(3-2*t);
-    const auto& curve=ctx_.config_.dodge_curve;
+    const auto& curve=actor.control->dodge_curve_;
     const double x=t*(curve.size()-1);
     const size_t i=static_cast<size_t>(x);
     if(i+1>=curve.size())return curve.back();

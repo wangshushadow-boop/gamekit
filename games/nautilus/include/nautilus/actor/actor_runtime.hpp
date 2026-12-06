@@ -18,6 +18,8 @@ struct ActorInputState {
     std::optional<Vec3> movement_;
     Vec3 facing_{};
     Vec3 dodge_direction_{}; // 闪避运动方向独立于身体朝向，随球面移动传递
+    double dodge_distance_m_=0,dodge_invulnerable_s_=0;
+    std::vector<double> dodge_curve_;
     double jump_charge_s_=0; // 地面按住空格累计的蓄力时长，松开后清空
     bool air_jump_ready_=false,air_jump_press_=false;
     // 每条闪避指令保存按键瞬间的方向；nullopt 是原生/网页前滚，零向量表示后撤。

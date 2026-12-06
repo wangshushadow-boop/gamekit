@@ -20,6 +20,11 @@ public:
     double dodge_duration(const ActorRuntime& actor) const noexcept{return queries_.dodge_duration(actor);}
     double dodge_progress(const ActorRuntime& actor, double elapsed) const noexcept{return queries_.dodge_progress(actor,elapsed);}
     void process_action_requests(ActorRuntime& actor, double dt);
+    double movement_scale(const ActorRuntime& actor,bool bow_aim)const noexcept{
+        const auto& combat=*actor.combat;
+        if(queries_.attack_remaining(actor)<=0||combat.melee_step_m_>0||bow_aim)return 1.;
+        return combat.attack_definition_?combat.attack_definition_->movement_scale:0.;
+    }
     nautilus_attack_state attack_state(const ActorRuntime& actor)const noexcept{return queries_.attack_state(actor);}
     void tick_actor_status(ActorRuntime& actor,double dt) noexcept;
     bool request_switch(ActorRuntime& actor,uint64_t item){return equipment_.request_switch(actor,item);}

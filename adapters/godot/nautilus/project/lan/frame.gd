@@ -7,6 +7,7 @@ var actor_cache:Dictionary={}
 var combat_cache:Dictionary={}
 var remote_tracks:Dictionary={}
 var timeline=preload("motion_timeline.gd").new()
+var actions:=preload("action_playback.gd").new()
 var static_obstacles:Array=[]
 var map_obstacles:Array=[]
 var sprint_speed:float
@@ -37,7 +38,7 @@ func combat(x:Dictionary)->Dictionary:
 	for i in x.gears.size():
 		if x.gears[i]==0 or (i==1 and held.get("occupies_off_hand",false)):continue
 		visuals.append(catalog.gear_info(int(x.gears[i])).get("visual",""))
-	return {"attack":attack,"height":x.height_m,"stance":int(x.stance),"moving":bool(x.moving),
+	return {"attack":attack,"input_flags":int(x.flags),"height":x.height_m,"stance":int(x.stance),"moving":bool(x.moving),
 		"dodge_phase":x.dodge_phase,"bow_aim":bool(int(x.flags)&16),
 		"world_origin":vec(x.world_origin),"action_direction":vec(x.action_direction),
 		"guard_phase":x.guard_phase,"guard_gear":int(x.guard_gear),"guard_animation":x.guard_animation,
@@ -81,6 +82,7 @@ func apply(packet:Dictionary)->bool:
 		remote_tracks.clear()
 		var map:Dictionary=packet.map
 		timeline=preload("motion_timeline.gd").new()
+		actions=preload("action_playback.gd").new()
 		timeline.radius=map.radius
 		player_radius=map.player_radius
 		sprint_speed=map.sprint_speed
@@ -108,11 +110,21 @@ func apply(packet:Dictionary)->bool:
 	if terrain.is_empty() or packet.resources.size()!=state.resources.size():return false
 	# 可靠帧中的缺行表示本档尚未到期；只有明确离场才删除。
 	for id in packet.left:
+		actions.samples.erase(int(id))
+		actions.last_pose.erase(int(id))
 		actor_cache.erase(int(id))
 		combat_cache.erase(int(id))
 		remote_tracks.erase(int(id))
 	for x in packet.actors:actor_cache[int(x[0])]=x
-	for x in packet.combat:combat_cache[int(x.id)]=combat(x)
+	if packet.has("action_config"):actions.config=packet.action_config
+	for x in packet.combat:
+		var id:=int(x.id)
+		combat_cache[id]=combat(x)
+		actions.record(id,combat_cache[id],int(packet.tick),clock())
+		if id==int(packet["self"]):
+			var ack:=int(packet.get("reliable_ack",0))
+			actions.confirm(ack,clock())
+			timeline.confirm_action(ack,int(x.stance),float(x.height_m))
 	var actors:Array=[]
 	# 本机排第一，队友排在 NPC 后面，增减玩家时可以保留地形和 NPC 模型。
 	var partners:Array=[]
@@ -152,6 +164,8 @@ func apply(packet:Dictionary)->bool:
 		remote_tracks[id].push(int(packet.tick),{id:[vec(x[1]),vec(x[2]),fighter.get("world_origin",Vector3.ZERO)]},clock())
 	state.merge(state.combat_actors[actors[0].id],true)
 	state.attributes=packet.attributes
+	state.movement_scale=float(packet.movement_scale)
+	state.surface_scale=float(packet.surface_scale)
 	state.shop.gold=int(packet.gold)
 	state.friendship=int(packet.friendship)
 	state.berries=0
@@ -202,17 +216,21 @@ func update_prediction_config(values:Array,rebuild:bool=false)->void:
 func circle(p:Vector3,r:float)->Array:
 	return [p,pow((r+player_radius)/timeline.radius,2)]
 
-func predict(seq:int,move:Vector3,face:Vector3,flags:int)->void:
+func predict(seq:int,move:Vector3,face:Vector3,flags:int,action:int=0,packet:Dictionary={},item:int=0)->void:
+	var now:=clock()
+	actions.input(seq,action,flags,move,packet,state,now,timeline,item)
+	if action!=0:return
 	var speed:float=state.attributes.speed
 	if flags&1:speed=sprint_speed
 	if flags&2 or flags&16 or state.stance==3:speed=crouch_speed
-	if state.attack.stage!=0 or state.dodge_phase>=0:speed=0
-	timeline.input(seq,move*speed,face,clock())
+	speed*=state.movement_scale*state.surface_scale
+	if state.dodge_phase>=0:speed=0
+	timeline.input(seq,move*speed,face,now)
 
-func interpolate(dt:float)->void:
+func interpolate(dt:float,now:float)->void:
 	var local:Dictionary=state.actors[0]
 	var fighter:Dictionary=state.combat_actors[local.id]
-	fighter.world_origin=timeline.display(clock())
+	fighter.world_origin=timeline.display(now)
 	local.p=fighter.world_origin.normalized()
 	local.f=timeline.facing
 	state.world_origin=fighter.world_origin

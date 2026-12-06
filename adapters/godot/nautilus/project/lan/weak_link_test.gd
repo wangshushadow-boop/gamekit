@@ -43,8 +43,8 @@ func check_lateral_prediction()->bool:
 	return track.display(.4).distance_to(track.display(.5))<.001
 
 func _initialize()->void:
-	if not check_lateral_prediction():
-		push_error("横向冲刺预测的换向、对账或断流时间不一致")
+	if not check_lateral_prediction() or not check_action_motion() or not check_action_preview():
+		push_error("移动和动作预测的时间、位移或确认不一致")
 		quit(1)
 		return
 	Engine.max_fps=60
@@ -59,6 +59,73 @@ func _initialize()->void:
 		var peer:=StreamPeerTCP.new()
 		peers.append(peer)
 		peer.connect_to_host("127.0.0.1",int(OS.get_environment("LAN_PORT")))
+
+func check_action_motion()->bool:
+	var motion:=preload("motion_timeline.gd").new()
+	var origin:=Vector3.UP*256.
+	motion.confirm(1,origin,Vector3.RIGHT,0,1,0.)
+	var cmd:={"seq":1,"time":0.,"action":21,"duration":.32,"distance":5.,"direction":Vector3.RIGHT}
+	motion.start_profile(cmd,0.)
+	# 行走输入继续到达，也不能重复叠加闪身位移。
+	motion.input(2,Vector3.RIGHT*3.,Vector3.RIGHT,.08)
+	var half:=motion.display(.16)
+	if absf(half.x-2.5)>.002:return false
+	motion.confirm_action(2,0,0.)
+	motion.confirm(1,origin,Vector3.RIGHT,2,2,.16)
+	if not motion.profile.is_empty():return false
+	var jump:={"seq":3,"action":4,"time":.16,"speed":5.,"gravity":10.}
+	motion.input(3,Vector3.ZERO,Vector3.RIGHT,.16)
+	motion.start_profile(jump,.16)
+	motion.display(.26)
+	return absf(motion.foot.length()-origin.length()-.45)<.001
+
+func check_action_preview()->bool:
+	var frame:=preload("frame.gd").new()
+	var playback=frame.actions
+	playback.config={"charge_s":1.,"jump_s":.4,"switch_s":.3,"jump_min":4.,"jump_max":6.,"gravity":10.}
+	var attack:={"stage":0,"serial":0,"animation":"","pose_phase":-1.,"jump_charge_phase":0.,"attack_charge_phase":0.}
+	var fighter:={"input_flags":0,"attack":attack,"stance":0,"height":0.,"dodge_phase":-1.,"quickbar":{"phase":-1.},
+		"primary_binding":{"kind":1,"info":{"projectile":true}},"secondary_binding":{"kind":2},
+		"guard_animation":"guard","switch_animation":"","world_origin":Vector3.UP*256.}
+	frame.state=fighter.duplicate()
+	frame.state.actors=[{"id":1,"hp":30,"p":Vector3.UP,"f":Vector3.RIGHT}]
+	frame.state.combat_actors={1:fighter}
+	var packet:={"attack_preview":[["draw","release",.3],["","",0.]],"slots":[3,0,0,0],"switch_clips":[[3,"equip"]]}
+	playback.record(1,fighter,1,0.)
+	playback.input(1,22,32,Vector3.ZERO,packet,frame.state,0.,frame.timeline)
+	var draw:Dictionary=playback.draw(frame,.016,.016)
+	if draw.attack.animation!="draw" or draw.attack.pose_phase<=0:return false
+	playback.input(2,23,0,Vector3.ZERO,packet,frame.state,.02,frame.timeline)
+	if playback.draw(frame,.016,.036).attack.animation!="release":return false
+	# 服务端保持待机即为拒绝；下一帧不能再播放预测攻击，也不能改写业务快照。
+	playback.confirm(2,.04)
+	if playback.draw(frame,.016,.04).attack.stage!=0 or attack.stage!=0:return false
+	playback.input(3,0,4,Vector3.ZERO,packet,frame.state,.05,frame.timeline)
+	if playback.draw(frame,.016,.06).stance!=3:return false
+	playback.input(4,24,0,Vector3.ZERO,packet,frame.state,.07,frame.timeline)
+	var switching:Dictionary=playback.draw(frame,.016,.08).combat_actors[1]
+	if switching.switch_animation!="equip" or switching.quickbar.phase<=0:return false
+	playback.confirm(4,.09)
+	playback.input(5,28,8,Vector3.ZERO,packet,frame.state,.1,frame.timeline)
+	if playback.draw(frame,.016,.11).attack.jump_charge_phase<=0 or fighter.stance!=0:return false
+	playback.confirm(5,.12)
+	# 当前挥击未结束时连按，按下、释放和确认都不能把画面跳回起手。
+	attack.merge({"stage":4,"serial":1,"animation":"slash_b","pose_phase":.7,"duration_s":.5},true)
+	fighter.primary_binding.info.projectile=false
+	packet.attack_preview[0]=["slash_a","slash_a",.5]
+	playback.record(1,fighter,7,.12)
+	playback.input(6,22,32,Vector3.ZERO,packet,frame.state,.13,frame.timeline)
+	var pressed:Dictionary=playback.draw(frame,.016,.14).attack
+	playback.input(7,23,0,Vector3.ZERO,packet,frame.state,.15,frame.timeline)
+	var released:Dictionary=playback.draw(frame,.016,.16).attack
+	if pressed.animation!="slash_b" or pressed.pose_phase<=.7:return false
+	if released.animation!="slash_b" or released.pose_phase<=pressed.pose_phase:return false
+	# 即使相邻两击采用同一片段且快照落在同一阶段，新序号也要从自己的进度开始。
+	attack.merge({"serial":2,"pose_phase":.55},true)
+	playback.record(1,fighter,11,.20)
+	playback.confirm(7,.20)
+	var next:Dictionary=playback.draw(frame,.016,.20).attack
+	return next.serial==2 and is_equal_approx(next.pose_phase,.55)
 
 func _process(dt:float)->bool:
 	var now:=Time.get_ticks_usec()*.000001
@@ -112,7 +179,7 @@ func _process(dt:float)->bool:
 			else:peers[i].put_data((line+"\n").to_utf8_buffer())
 			frames[i].predict(seq[i],move,move,0)
 	for i in 2:
-		frames[i].interpolate(dt)
+		frames[i].interpolate(dt,now)
 		channels[i].interpolate(frames[i],dt)
 	var local:Vector3=frames[0].state.world_origin
 	if onset<0 and local.distance_to(start_foot)>.01:onset=age

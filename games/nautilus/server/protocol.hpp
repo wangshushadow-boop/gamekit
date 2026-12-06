@@ -134,10 +134,15 @@ inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int res
     rows("bag_names",view.bag_names,[&](auto& name){o<<std::quoted(name);});
     rows("slots",view.slots,[&](auto id){o<<id;});
     rows("slot_gears",view.slot_gears,[&](auto gear){o<<gear;});
+    o<<",\"movement_scale\":"<<view.movement_scale<<",\"surface_scale\":"<<view.surface_scale;
+    rows("attack_preview",view.attack_preview,[&](const auto& a){
+        o<<'['<<std::quoted(a.prepare)<<','<<std::quoted(a.release)<<','<<a.duration<<']';
+    });
     o<<",\"pending_item\":"<<view.pending;
     rows("items",view.inventory.items,[&](auto& x){
         o<<'['<<x.id<<','<<std::quoted(x.definition_id)<<','<<std::quoted(x.name)<<','<<x.quantity<<','<<x.slot<<','<<x.target_slot<<','<<x.bag_index<<','<<x.slot_index<<']';
     });
+    rows("switch_clips",view.switch_clips,[&](const auto& item){o<<'['<<item.first<<','<<std::quoted(item.second)<<']';});
     rows("actors",interest.updates,[&](auto id){
         const auto& x=world.actors[world.indices.at(id)];
         o<<'['<<x.id<<','<<x.p<<','<<x.f<<','<<x.kind<<','<<x.mode<<','<<x.hp<<','<<x.max_health<<']';

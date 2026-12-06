@@ -173,6 +173,10 @@ public:
         std::array<uint32_t,NAUTILUS_QUICKSLOT_COUNT> slot_gears{};
         uint64_t pending;
         std::vector<nautilus_actor> visible;
+        struct AttackPreview {std::string prepare,release;double duration=0;};
+        std::array<AttackPreview,2> attack_preview{};
+        std::unordered_map<uint64_t,std::string> switch_clips;
+        double movement_scale=1,surface_scale=1;
     };
     struct LocalMotion {ActorId id;Pose pose;Vec3 foot;double height;};
     std::optional<LocalMotion> player_motion(uint64_t session) const;

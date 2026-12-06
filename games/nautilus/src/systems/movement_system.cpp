@@ -114,7 +114,7 @@ double MovementSystem::ground_speed(Pose direction,double speed_mps)const noexce
 }
 double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem& actions,bool projectile){
     const auto& c=config_;
-    auto& input=*player.control;auto& combat=*player.combat;
+    auto& input=*player.control;
     const auto& policies=actions.policies();
     const bool physical=player_motion_&&player.session;
     if(physical)pending_motion_=Vec3{};
@@ -151,8 +151,7 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     if(bow_aim)speed=c.crouch_speed;
     if(water_at(player.pose.p))speed*=.5;
     // 主动移动倍率由动作定义提供，自动接敌仍使用未缩放的移动速度。
-    const auto* action=combat.attack_definition_;
-    const double movement_scale=actions.attack_remaining(player)>0&&combat.melee_step_m_<=0&&!bow_aim?(action?action->movement_scale:0.):1.;
+    const double movement_scale=actions.movement_scale(player,bow_aim);
     if(player.status.push_remaining_s>1e-9&&player.status.push_remaining_m>1e-9){
         const auto before=player.pose;
         const double slice=std::min(dt,player.status.push_remaining_s);
@@ -172,7 +171,7 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
         player.state.body().timeline.advance(dt);
         const double next=player.state.body().timeline.elapsed();
         // 权威位移以米计算；两种闪避均保存原朝向，球面法向变化时平行传输。
-        const double distance_m=step_dodge?c.step_dodge_distance_m:c.dodge_distance_m;
+        const double distance_m=input.dodge_distance_m_;
         const double delta=distance_m*(actions.dodge_progress(player,next)-actions.dodge_progress(player,previous));
         const auto before_pose=player.pose;
         execute(player,ActorCommand::move(player.id,toward(before_pose.p,input.dodge_direction_)),delta*(water_at(before_pose.p)?.5:1.),dt,false);
