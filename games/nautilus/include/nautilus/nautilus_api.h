@@ -277,7 +277,7 @@ NAUTILUS_API nautilus_error nautilus_set_profiling(nautilus_context*,uint32_t en
 NAUTILUS_API nautilus_error nautilus_get_performance(const nautilus_context*,nautilus_performance_state*);
 NAUTILUS_API nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);
 /* 调试面板提交整份 UTF-8 配置，校验成功才替换运行值。 */
-enum { NAUTILUS_TUNING_WORLD=0,NAUTILUS_TUNING_ACTIONS=1,NAUTILUS_TUNING_WEAPONS=2,NAUTILUS_TUNING_GEOMETRY=3 };
+enum { NAUTILUS_TUNING_WORLD=0,NAUTILUS_TUNING_ACTIONS=1,NAUTILUS_TUNING_WEAPONS=2,NAUTILUS_TUNING_GEOMETRY=3,NAUTILUS_TUNING_NPC_COMBAT=4 };
 // 配置目录由运行端持有到下次成功替换或销毁会话；错误文本在下次调用前有效。
 NAUTILUS_API const char* nautilus_tuning_error(const nautilus_context*);
 NAUTILUS_API nautilus_error nautilus_apply_rules(nautilus_context*,const char* staged_root,const char* path,uint32_t validate_only);

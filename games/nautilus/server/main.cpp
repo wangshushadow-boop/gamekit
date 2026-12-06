@@ -1,5 +1,6 @@
 #include "poses.hpp"
 #include "protocol.hpp"
+#include "live_rules.hpp"
 #include "jolt_platform.hpp"
 #include "nautilus/universe.hpp"
 #include <arpa/inet.h>
@@ -43,6 +44,9 @@ struct Peer {
     std::string cookie=ticket();
     sockaddr_in datagram_address{};
     uint64_t applied=0,reliable_seq=0,motion_seq=0,aim_seq=0;
+    uint64_t rules_sent=0,tuning_ack=0;
+    bool tuning_reply=false;
+    std::string tuning_error;
     Clock::time_point datagram_time{};
     Interest interest;
     std::vector<nautilus_impact> pending_hits;
@@ -79,7 +83,7 @@ struct Peer {
     }
 
     template<class World>
-    bool receive(World& g,const std::array<std::string,2>& codes){
+    bool receive(World& g,const std::array<std::string,2>& codes,LiveRules* rules){
         char buf[4096];
         auto n=recv(fd,buf,sizeof(buf),0);
         if(n<0)return errno==EAGAIN||errno==EINTR;
@@ -87,8 +91,9 @@ struct Peer {
         input.append(buf,n);
         for(;;){
             auto pos=input.find('\n');
-            if(pos==std::string::npos)return input.size()<=256;
-            if(pos>256||++requests>32)return false;
+            const size_t limit=seat==1&&input.starts_with("T ")?197000:256;
+            if(pos==std::string::npos)return input.size()<=limit;
+            if(pos>limit||++requests>32)return false;
             auto line=input.substr(0,pos);
             input.erase(0,pos+1);
             if(!session){
@@ -111,7 +116,21 @@ struct Peer {
                 }
                 if(!session)return false;
             }else if constexpr(std::is_same_v<World,Game>){
-                if(!dispatch(g,line,false))return false;
+                if(line.starts_with("T ")){
+                    std::istringstream fields(line.substr(2));
+                    int64_t seq;
+                    if(!rules||!(fields>>seq)||seq<=0)return false;
+                    tuning_ack=static_cast<uint64_t>(seq);
+                    tuning_reply=true;
+                    tuning_error.clear();
+                    if(seat!=1)tuning_error="只有世界主人可以修改联机规则";
+                    else if(tuning_ack<=reliable_seq)tuning_error="调参请求已过期";
+                    else{
+                        reliable_seq=tuning_ack;
+                        try{rules->apply(fields);}
+                        catch(const std::exception& e){tuning_error=e.what();}
+                    }
+                }else if(!dispatch(g,line,false))return false;
             }else if(!command(g,session,line,result))return false;
             last=Clock::now();
         }
@@ -126,7 +145,7 @@ struct Peer {
     }
 };
 
-void send_frame(Game& g,std::vector<Peer>& peers,Clock::time_point now,const InterestRules& rules){
+void send_frame(Game& g,std::vector<Peer>& peers,Clock::time_point now,const InterestRules& rules,const LiveRules& live){
     std::array<nautilus_impact,256> events;
     auto count=g.read_impacts(events);
     if(std::none_of(peers.begin(),peers.end(),[](const auto& p){return p.session!=0;}))return;
@@ -153,6 +172,16 @@ void send_frame(Game& g,std::vector<Peer>& peers,Clock::time_point now,const Int
         p.interest.select(world,self,view.tick,online);
         p.sent=now;
         p.output=snapshot(g,view,p.seat,p.result,world,p.interest,online.size(),p.pending_hits,p.needs_map,p.movement_ack);
+        if(p.rules_sent!=live.revision||p.tuning_reply){
+            std::ostringstream fields;
+            const auto& cfg=g.movement_config();
+            fields<<std::setprecision(11)<<"\"movement_config\":["<<cfg.sprint_speed<<','<<cfg.crouch_speed<<','<<cfg.player_radius_m<<"],"
+                  <<"\"live_rules\":"<<live.updates(p.rules_sent)<<",\"tuning_ack\":"<<p.tuning_ack
+                  <<",\"tuning_error\":"<<std::quoted(hex_text(p.tuning_error))<<',';
+            p.output.insert(1,fields.str());
+            p.rules_sent=live.revision;
+            p.tuning_reply=false;
+        }
         p.pending_hits.clear();
         if(p.needs_map)p.output.insert(1,"\"realtime\":\""+p.cookie+"\",");
         p.needs_map=false;
@@ -164,7 +193,7 @@ void send_motion(Game& g,std::vector<Peer>& peers,Clock::time_point now){
         const auto motion=g.player_motion(p.session);
         if(!motion)continue;
         std::ostringstream o;
-        o<<std::setprecision(11)<<"{\"motion\":["<<motion->id<<','<<motion->pose.p<<','<<motion->pose.f
+        o<<std::setprecision(11)<<"{\"tick\":"<<g.snapshot_header().tick<<",\"motion\":["<<motion->id<<','<<motion->pose.p<<','<<motion->pose.f
          <<','<<motion->foot<<','<<motion->height<<','<<p.movement_ack<<"]}\n";
         p.output=o.str();p.sent=now;
     }
@@ -242,7 +271,7 @@ void write_datagrams(int fd,Game& g,std::vector<Peer>& peers,const InterestRules
 }
 
 template<class World>
-void serve(World& g,const char* ip,int port,const std::function<void()>& step,const std::function<void()>& save={},const InterestRules& rules={}){
+void serve(World& g,const char* ip,int port,const std::function<void()>& step,const std::function<void()>& save={},const InterestRules& rules={},LiveRules* live=nullptr){
     const int listener=socket(AF_INET,SOCK_STREAM|SOCK_NONBLOCK,0),on=1;
     setsockopt(listener,SOL_SOCKET,SO_REUSEADDR,&on,sizeof(on));
     sockaddr_in address{};
@@ -273,7 +302,7 @@ void serve(World& g,const char* ip,int port,const std::function<void()>& step,co
         for(auto& p:peers){
             if(p.fd<0)continue;
             if(p.session)dirty=true;
-            if(Clock::now()-p.last>10s||!p.receive(g,codes)||!p.flush()){
+            if(Clock::now()-p.last>10s||!p.receive(g,codes,live)||!p.flush()){
                 if(p.session){g.leave_player(p.session);checkpoint=Clock::now();}
                 close(p.fd);
                 p=Peer{};
@@ -291,7 +320,7 @@ void serve(World& g,const char* ip,int port,const std::function<void()>& step,co
             frame=(frame+1)%(std::is_same_v<World,Game>?2:3);
             for(auto& p:peers){p.requests=0;p.datagrams=0;}
             if(!frame){
-                if constexpr(std::is_same_v<World,Game>)send_frame(g,peers,now,rules);
+                if constexpr(std::is_same_v<World,Game>)send_frame(g,peers,now,rules,*live);
                 else send_frame(g,peers,now);
             }
             else if constexpr(std::is_same_v<World,Game>)send_motion(g,peers,now);
@@ -342,7 +371,9 @@ int main(int argc,char** argv){
         }else world=std::make_unique<Universe>(argv[1],42,1,22,NAUTILUS_FOREST,true);
         if(world->enable_planet_physics()!=NAUTILUS_OK)throw std::runtime_error("星球碰撞初始化失败");
         auto& game=world->game();
+        auto active_world=std::filesystem::path(argv[1])/"world.yaml";
         if(const char* rules=std::getenv("NAUTILUS_ACTIVE_RULES");rules&&*rules){
+            active_world=rules;
             std::ifstream in(rules);
             if(!in)throw std::runtime_error("无法读取当前星球的运行参数");
             std::string yaml{std::istreambuf_iterator<char>(in),{}};
@@ -353,6 +384,7 @@ int main(int argc,char** argv){
         if(!existing&&!game.equip_starter_main_hand())
             throw std::runtime_error("无法装备初始主手物品");
         game.leave_player(game.primary_session());
+        lan::LiveRules live(*world,argv[1],active_world);
         lan::serve(game,argc>=4?argv[3]:"127.0.0.1",argc>=5?std::stoi(argv[4]):28777,
             [&]{world->update(20);},[&]{
                 const auto data=world->save_shared();
@@ -363,6 +395,6 @@ int main(int argc,char** argv){
                 out.close();
                 if(!out)throw std::runtime_error("无法写入世界存档");
                 std::filesystem::rename(tmp,path);
-            },lan::load_interest_rules(std::filesystem::path(argv[1])/"templates/network_interest.yaml"));
+            },live.interest,&live);
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

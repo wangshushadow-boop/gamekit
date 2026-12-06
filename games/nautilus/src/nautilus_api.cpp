@@ -207,7 +207,7 @@ nautilus_error nautilus_apply_rules(nautilus_context* c,const char* root,const c
     }catch(const std::exception& e){c->tuning_error=e.what();return NAUTILUS_CONFIG_ERROR;}
 }
 nautilus_error nautilus_apply_tuning(nautilus_context* c,uint32_t domain,const char* yaml,uint32_t validate_only){
-    if(!c||!yaml||domain>NAUTILUS_TUNING_GEOMETRY)return NAUTILUS_INVALID_ARGUMENT;
+    if(!c||!yaml||domain>NAUTILUS_TUNING_NPC_COMBAT)return NAUTILUS_INVALID_ARGUMENT;
     try{c->active()->apply_tuning(domain,yaml,validate_only!=0);return NAUTILUS_OK;}
     catch(const std::exception&){return NAUTILUS_INVALID_ARGUMENT;}
 }

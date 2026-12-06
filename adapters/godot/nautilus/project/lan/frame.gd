@@ -8,6 +8,7 @@ var combat_cache:Dictionary={}
 var remote_tracks:Dictionary={}
 var timeline=preload("motion_timeline.gd").new()
 var static_obstacles:Array=[]
+var map_obstacles:Array=[]
 var sprint_speed:float
 var crouch_speed:float
 var player_radius:float
@@ -58,12 +59,13 @@ func local_walk_direction(before:Vector3,after:Vector3,facing:Vector3)->int:
 	if delta.length_squared()<0.000001:return 0
 	return -1 if delta.dot(facing) < -0.001 else 1
 
-func apply_motion(row:Array)->void:
+func apply_motion(row:Array,tick:int)->void:
 	if state.actors.is_empty() or state.actors[0].id!=int(row[0]):return
+	if tick<=timeline.confirmed_tick:return
 	var actor:Dictionary=state.actors[0]
 	var fighter:Dictionary=state.combat_actors[actor.id]
 	var before:Vector3=actor.p
-	timeline.confirm(actor.id,vec(row[3]),vec(row[2]),int(row[5]),clock())
+	timeline.confirm(actor.id,vec(row[3]),vec(row[2]),int(row[5]),tick,clock())
 	actor.p=vec(row[1])
 	actor.f=vec(row[2])
 	fighter.walk_direction=local_walk_direction(before,actor.p,actor.f)
@@ -83,9 +85,8 @@ func apply(packet:Dictionary)->bool:
 		player_radius=map.player_radius
 		sprint_speed=map.sprint_speed
 		crouch_speed=map.crouch_speed
-		static_obstacles.clear()
-		for x in map.scenery:static_obstacles.append(circle(vec(x[0]),x[2]))
-		for x in map.resources:static_obstacles.append(circle(vec(x[0]),x[2]))
+		map_obstacles=map.scenery+map.resources
+		update_prediction_config([sprint_speed,crouch_speed,player_radius],true)
 		terrain=catalog.terrain()
 		if map.terrain.size()!=terrain.heights.size():return false
 		var heights:=PackedFloat32Array()
@@ -139,7 +140,7 @@ func apply(packet:Dictionary)->bool:
 	for row in actors:
 		var fighter:Dictionary=state.combat_actors.get(row.id,{})
 		if row.id==local.id:
-			timeline.confirm(row.id,fighter.world_origin,row.f,int(packet.ack),clock())
+			timeline.confirm(row.id,fighter.world_origin,row.f,int(packet.ack),int(packet.get("local_motion_tick",packet.tick)),clock())
 		else:
 			if row.kind==0 and row.mode!=6:timeline.obstacles.append(circle(row.p,player_radius))
 	# 各实体按实际收到的采样推进插值时钟，低频角色不会被重复的旧位置打断。
@@ -190,6 +191,14 @@ func apply(packet:Dictionary)->bool:
 static func clock()->float:
 	return Time.get_ticks_usec()*.000001
 
+func update_prediction_config(values:Array,rebuild:bool=false)->void:
+	sprint_speed=float(values[0])
+	crouch_speed=float(values[1])
+	if rebuild or player_radius!=float(values[2]):
+		player_radius=float(values[2])
+		static_obstacles.clear()
+		for x in map_obstacles:static_obstacles.append(circle(vec(x[0]),x[2]))
+
 func circle(p:Vector3,r:float)->Array:
 	return [p,pow((r+player_radius)/timeline.radius,2)]
 
@@ -203,11 +212,13 @@ func predict(seq:int,move:Vector3,face:Vector3,flags:int)->void:
 func interpolate(dt:float)->void:
 	var local:Dictionary=state.actors[0]
 	var fighter:Dictionary=state.combat_actors[local.id]
-	fighter.world_origin=timeline.display(dt,clock())
+	fighter.world_origin=timeline.display(clock())
 	local.p=fighter.world_origin.normalized()
 	local.f=timeline.facing
 	state.world_origin=fighter.world_origin
-	if not timeline.movement.is_zero_approx():fighter.walk_direction=1 if timeline.movement.dot(local.f)>=0 else -1
+	if not timeline.movement.is_zero_approx():
+		# 横移方向接近垂直时，球面投影的微小波动不应反转步行动画。
+		fighter.walk_direction=-1 if timeline.movement.normalized().dot(local.f) < -0.1 else 1
 	for row in state.actors:
 		var track=remote_tracks.get(row.id)
 		if track==null or track.samples.size()<2:continue

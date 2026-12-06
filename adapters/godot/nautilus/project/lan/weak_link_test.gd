@@ -25,7 +25,28 @@ var rollback:=0.0
 var wall_frames:=0
 var confirmed_seq:=0
 
+func check_lateral_prediction()->bool:
+	var track:=preload("motion_timeline.gd").new()
+	var origin:=Vector3.UP*256.0
+	track.confirm(1,origin,Vector3.RIGHT,0,1,0.)
+	track.input(1,Vector3.RIGHT*6.,Vector3.RIGHT,0.)
+	var first:Vector3=track.display(.016)
+	# 在两帧之间从右冲刺切到左。没有新回包时，两段位移应按各自持续时间积分。
+	track.input(2,Vector3.LEFT*6.,Vector3.LEFT,.025)
+	var turn:Vector3=track.display(.033)
+	if absf(first.x-.096)>.001 or absf(turn.x-.102)>.001:return false
+	# 同时刻连续收发快照和绘制不应改变显示位置，也不能接受迟到的旧 tick。
+	track.confirm(1,origin,Vector3.LEFT,2,3,.033)
+	track.confirm(1,origin+Vector3.RIGHT,Vector3.RIGHT,1,2,.033)
+	if track.confirmed_tick!=3 or track.display(.033).distance_to(turn)>.001:return false
+	# 丢包后只预测到上限，继续渲染不能凭空增加移动距离。
+	return track.display(.4).distance_to(track.display(.5))<.001
+
 func _initialize()->void:
+	if not check_lateral_prediction():
+		push_error("横向冲刺预测的换向、对账或断流时间不一致")
+		quit(1)
+		return
 	Engine.max_fps=60
 	codes=[OS.get_environment("LAN_GUEST"),OS.get_environment("LAN_OWNER")]
 	for i in 2:
@@ -57,7 +78,7 @@ func _process(dt:float)->bool:
 			var packet:Dictionary=JSON.parse_string(buffers[i].slice(0,end).get_string_from_utf8())
 			buffers[i]=buffers[i].slice(end+1)
 			if packet.has("motion"):
-				frames[i].apply_motion(packet.motion)
+				frames[i].apply_motion(packet.motion,int(packet.tick))
 				if i==0:
 					authority=frames[i].vec(packet.motion[3])
 					confirmed_seq=int(packet.motion[5])

@@ -16,8 +16,11 @@ var jitter:=0.0
 var sample_interval:=0.04
 var last_confirmed:=-1.0
 var predicted_time:=-1.0
+var confirmed_tick:=-1
 
 func input(seq:int,velocity:Vector3,direction:Vector3,now:float)->void:
+	# 按键之前的时间仍属于旧速度，尤其是左右冲刺换向时。
+	advance_to(now)
 	pending.append([seq,velocity,direction,now])
 	if pending.size()>64:pending.pop_front()
 	movement=velocity
@@ -35,7 +38,21 @@ func advance_local(dt:float)->void:
 		if d<circle[1] and d<up.distance_squared_to(center):return
 	foot=next
 
-func confirm(id:int,origin:Vector3,forward:Vector3,ack:int,now:float)->void:
+func advance_to(now:float)->void:
+	if last_confirmed<0:return
+	var target:=minf(now,last_confirmed+.25)
+	var elapsed:=target-predicted_time
+	if elapsed<=0:return
+	# 收包、输入和绘制共用单调时钟，每段时间只推进一次。
+	while target>predicted_time:
+		var step_end:=minf(predicted_time+.02,target)
+		advance_local(step_end-predicted_time)
+		predicted_time=step_end
+	correction*=exp(-22.0*elapsed)
+
+func confirm(id:int,origin:Vector3,forward:Vector3,ack:int,tick:int,now:float)->void:
+	if id==actor_id and tick<=confirmed_tick:return
+	advance_to(now)
 	var old:=foot+correction
 	var reset:=actor_id!=id or origin.distance_to(foot)>3.0
 	if reset:
@@ -44,6 +61,7 @@ func confirm(id:int,origin:Vector3,forward:Vector3,ack:int,now:float)->void:
 		look=Vector3.ZERO
 	while not pending.is_empty() and int(pending.front()[0])<=ack:pending.pop_front()
 	actor_id=id
+	confirmed_tick=tick
 	foot=origin
 	facing=forward
 	last_confirmed=now
@@ -56,13 +74,8 @@ func confirm(id:int,origin:Vector3,forward:Vector3,ack:int,now:float)->void:
 		advance_local(clampf(end-maxf(cmd[3],now-.25),0,.25))
 	correction=Vector3.ZERO if reset else (old-foot).limit_length(.45)
 
-func display(dt:float,now:float)->Vector3:
-	# 对账已重放至 now，渲染只补尚未模拟的时间。
-	var target:=minf(now+minf(dt,.05),last_confirmed+.25)
-	if target>predicted_time:
-		advance_local(minf(target-predicted_time,.05))
-		predicted_time=target
-	correction*=exp(-22.0*dt)
+func display(now:float)->Vector3:
+	advance_to(now)
 	return foot+correction
 
 # 播放时钟随服务器 tick 推进。突发到包时只改变播放速率，绝不倒放。

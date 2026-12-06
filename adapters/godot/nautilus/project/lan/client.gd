@@ -34,6 +34,14 @@ func button(parent:Control,title:String,callback:Callable)->void:
 	parent.add_child(b)
 
 var window_layout=preload("res://ui/window_layout.gd").new()
+var tuning:=preload("res://ui/tuning.gd").new()
+var game:NautilusBridge:
+	get:return frame.catalog
+var ready_to_play:bool:
+	get:return not latest.is_empty()
+
+func data_root()->String:
+	return preload("res://data_paths.gd").data_root()
 
 func _ready()->void:
 	var window:=get_window()
@@ -47,6 +55,9 @@ func _ready()->void:
 				window.move_to_center()
 		window_layout.track(window,"game")
 	add_child(view)
+	tuning.game_scene=self
+	tuning.network_client=true
+	add_child(tuning)
 	add_child(player_hud)
 	player_hud.add_child(reticle)
 	player_hud.quickbar.inventory=player_hud.bag
@@ -122,6 +133,9 @@ func _ready()->void:
 
 func find_world()->void:
 	if deadline:return
+	if tuning.has_meta("previous_world"):
+		get_tree().reload_current_scene()
+		return
 	login.hide()
 	status.text="正在寻找局域网世界…"
 	discovery.start(not ("--client" in OS.get_cmdline_user_args()))
@@ -149,6 +163,8 @@ func join_server(host:String,number:int,ticket:String)->void:
 func stop(reason:String)->void:
 	discovery.close()
 	latest={}
+	if tuning.connected:tuning.set_meta("previous_world",true)
+	tuning.clear_rules()
 	for marker in markers.values():marker.queue_free()
 	markers.clear()
 	release_mouse()
@@ -219,6 +235,7 @@ func release_mouse()->void:
 	send("X","")
 
 func _exit_tree()->void:
+	window_layout.save()
 	discovery.close()
 	release_mouse()
 	CursorStyle.uninstall()
@@ -231,6 +248,14 @@ func toggle_inventory()->void:
 	if player_hud.panel.visible:player_hud.bag.draw_inventory(frame.inventory(latest))
 
 func _input(event:InputEvent)->void:
+	if event is InputEventKey and event.physical_keycode==KEY_F8 and event.pressed:
+		get_viewport().set_input_as_handled()
+		if not event.echo:
+			if tuning.visible:tuning.hide()
+			else:
+				release_mouse()
+				tuning.open_panel()
+		return
 	if latest.is_empty():return
 	var key:String=bindings.token(event)
 	if (event is InputEventKey or (capture and event is InputEventMouseButton)) and bindings.action_for(key)=="inventory" and event.is_pressed():
@@ -276,6 +301,10 @@ func _unhandled_input(event:InputEvent)->void:
 		press_gameplay(bindings.action_for(key),key,false,true)
 		next_input=0
 		get_viewport().set_input_as_handled()
+
+func refresh_view()->void:
+	view.rebuild(frame.state,frame.terrain,frame.scenery,frame.catalog.planets(),true)
+	view.draw_state(frame.state,0.0)
 
 func receive(packet:Dictionary)->void:
 	if packet.has("realtime"):motion_channel.start(peer.get_connected_host(),peer.get_connected_port(),packet.realtime)
@@ -326,6 +355,11 @@ func receive(packet:Dictionary)->void:
 		markers[id]=marker
 	update_hand_bindings(state,true)
 	latest=packet
+	if packet.has("live_rules"):
+		frame.update_prediction_config(packet.movement_config)
+		if not tuning.sync_rules(packet.live_rules,int(packet.seat)==1,int(packet.tuning_ack),str(packet.tuning_error).hex_decode().get_string_from_utf8()):
+			stop("本机无法加载服务端配置："+tuning.status.text)
+			return
 	tools_menu.show()
 	var result:String={0:"",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"需要主人权限"}.get(int(packet.result),"操作未完成")
 	status.text="金币 %d · 在线 %d 人"%[int(packet.gold),int(packet.online_count)]
@@ -359,7 +393,7 @@ func _process(dt:float)->void:
 			var packet:Variant=JSON.parse_string(buffer.slice(0,end).get_string_from_utf8())
 			buffer=buffer.slice(end+1)
 			if packet is Dictionary and packet.has("motion") and not latest.is_empty():
-				frame.apply_motion(packet.motion)
+				frame.apply_motion(packet.motion,int(packet.tick))
 				end=buffer.find(10)
 				continue
 			if not packet is Dictionary or not packet.has_all(["ack","players","attributes","bag_names","bag_slots","friendship","slots","slot_gears","pending_item"]):
@@ -371,7 +405,9 @@ func _process(dt:float)->void:
 	if latest.is_empty():return
 	if now>=next_input or not pending.is_empty():
 		flush_controls()
-		next_input=now+20
+		# 保留 20 ms 节拍；60 Hz 渲染下不会每次向后取整成 33 ms。
+		if next_input==0 or next_input>now:next_input=now
+		next_input=now+20-(now-next_input)%20
 	motion_channel.poll(frame,latest)
 	frame.interpolate(dt)
 	motion_channel.interpolate(frame,dt)

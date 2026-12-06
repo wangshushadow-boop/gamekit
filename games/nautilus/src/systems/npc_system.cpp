@@ -21,7 +21,9 @@ namespace ai=gamekit::ai;
 void NpcSystem::load_rules(const std::filesystem::path& root){
     forage_rule_=value(ai::load_template(root/"templates/ai/forage.yaml")).rule;
     follow_rule_=value(ai::load_template(root/"templates/ai/follow.yaml")).rule;
-    const auto n=YAML::LoadFile((root/"templates/ai/combat.yaml").string());
+    load_combat_tactics(YAML::LoadFile((root/"templates/ai/combat.yaml").string()));
+}
+void NpcSystem::load_combat_tactics(const YAML::Node& n,bool validate_only){
     require(n.IsMap()&&n.size()==17&&n["schema_version"].as<uint32_t>()==1,"NPC combat tactics schema");
     const auto number=[&](const char* key,double lo,double hi){
         const auto v=n[key].as<double>();
@@ -29,10 +31,11 @@ void NpcSystem::load_rules(const std::filesystem::path& root){
     };
     const double alert=number("alert_range_m",0,100),disengage=number("disengage_range_m",0,1000);
     require(disengage>alert,"人形敌人脱战距离必须大于发现距离");
-    combat_tactics_={alert,disengage,number("min_chase_duration_s",0,3600),number("reaction_s",0,5),number("engage_fraction",.01,1),number("projectile_min_range_m",.01,100),
+    const NpcCombatTactics candidate{alert,disengage,number("min_chase_duration_s",0,3600),number("reaction_s",0,5),number("engage_fraction",.01,1),number("projectile_min_range_m",.01,100),
         number("melee_reach_bonus",0,100),number("projectile_close_penalty",0,100),number("approach_penalty_per_m",0,100),
         number("heavy_exposed_bonus",0,100),number("stamina_weight",0,100),number("switch_margin",0,100),
         number("switch_cooldown_s",0,60),number("defense_cooldown_s",0,60),number("threat_margin_m",0,100),number("max_retreat_s",0,10)};
+    if(!validate_only)combat_tactics_=candidate;
 }
 std::optional<AttackChoice> NpcSystem::choose_attack(const AbilityOptions& options,double gap,bool exposed)const noexcept{
     std::optional<AttackChoice> best;

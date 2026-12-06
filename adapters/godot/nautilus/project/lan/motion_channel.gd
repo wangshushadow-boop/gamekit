@@ -38,7 +38,7 @@ func poll(frame,latest:Dictionary)->void:
 		if id not in PackedInt64Array(latest.players) or tick<=int(reliable_ticks.get(id,-1)):continue
 		if tick<=int(seen.get(id,{}).get("tick",-1)):continue
 		seen[id]=msg
-		if id==int(latest.self):frame.apply_motion(row)
+		if id==int(latest.self):frame.apply_motion(row,tick)
 		elif id in PackedInt64Array(latest.players):
 			record_pose(id,tick,row[1],row[2],row[3])
 
@@ -81,7 +81,9 @@ func merge(packet:Dictionary)->void:
 				fighter.world_origin=row[3]
 				fighter.height_m=row[4]
 				break
-		if id==int(packet.self):packet.ack=row[5]
+		if id==int(packet.self):
+			packet.ack=row[5]
+			packet.local_motion_tick=int(seen[id].tick)
 
 func interpolate(frame,dt:float)->void:
 	for actor in frame.state.actors:

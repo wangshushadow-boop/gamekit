@@ -1,5 +1,12 @@
 extends Window
 var game_scene
+var network_client:=false
+var shared_files:Dictionary={}
+var queued_files:Dictionary={}
+var can_edit_shared:=false
+var connected:=false
+var request:=0
+var requested_file:=""
 const WORLD="games/nautilus/world.yaml"
 const ACTIONS="games/nautilus/templates/combat/actions.yaml"
 const WEAPONS="games/nautilus/templates/combat/weapons.yaml"
@@ -158,9 +165,8 @@ func discover(dir:String,prefix:String)->void:
 		if name.begins_with(".") or DirAccess.open(dir).is_link(name):continue
 		discover(dir.path_join(name),prefix.path_join(name))
 
-func open_panel()->void:
+func build_catalog()->void:
 	if catalog.is_empty():
-		place_beside_game()
 		project_root=OS.get_environment("GAMEKIT_PROJECT_ROOT")
 		if not FileAccess.file_exists(project_root.path_join(WORLD)):
 			project_root=""
@@ -193,6 +199,11 @@ func open_panel()->void:
 					var header:=source.get_line().strip_edges()
 					if header.begins_with("#"):summary=header.trim_prefix("#").get_slice("；",0).strip_edges()
 				file_tips[path]=summary
+func open_panel()->void:
+	if not has_meta("placed"):
+		place_beside_game()
+		set_meta("placed",true)
+	build_catalog()
 	filter_files(search.text)
 	show()
 	grab_focus()
@@ -216,10 +227,107 @@ func document(path:String)->Dictionary:
 		var raw:=FileAccess.get_file_as_string(source).replace("\r\n","\n")
 		var written:=raw
 		var key:=native_path(path)
-		raw=session_changes.get(path,base_overrides.get(key,raw)) if game_scene.ready_to_play else next_defaults(key=="world.yaml").get(key,raw)
-		documents[path]=describe(raw,written)
+		if not network_client:
+			raw=session_changes.get(path,base_overrides.get(key,raw)) if game_scene.ready_to_play else next_defaults(key=="world.yaml").get(key,raw)
+		documents[path]=describe(shared_files.get(path,raw),written)
 		documents[path].defaults=written
 	return documents[path]
+
+func wire_path(path:String)->String:
+	if path==PRESENTATION:return "templates/presentation.yaml"
+	var native:=native_path(path)
+	return path.get_file() if native.is_empty() else native
+
+func sync_rules(values:Dictionary,is_owner:bool,ack:int,error:String)->bool:
+	build_catalog()
+	var first:=not connected
+	connected=true
+	can_edit_shared=is_owner
+	var confirmed:=request!=0 and request==ack
+	var received:Dictionary={}
+	var overrides:Dictionary={}
+	for path:String in file_tips:
+		var key:=wire_path(path)
+		if values.has(key):
+			received[path]=str(values[key]).hex_decode().get_string_from_utf8().replace("\r\n","\n")
+		if native_path(path)!="" and (received.has(path) or shared_files.has(path)):
+			overrides[key]=received.get(path,shared_files.get(path))
+	var selected:=current
+	# 目录要与本地规则实例同寿命。部分加载器保留根路径，随后仍会读取关联模板。
+	if session_root:
+		for path:String in received:
+			var key:=native_path(path)
+			if key.is_empty():continue
+			var output:=FileAccess.open(session_root.get_current_dir().path_join(key),FileAccess.WRITE)
+			if not output or not output.store_string(received[path]):return false
+	for path:String in received:
+		var content:String=received[path]
+		var baseline:=FileAccess.get_file_as_string(catalog[group_for(path)][path]).replace("\r\n","\n")
+		if content!=shared_files.get(path,baseline):
+			current=path
+			var previous=documents.get(path)
+			documents[path]=describe(content,baseline)
+			documents[path].defaults=baseline
+			var applied:=true
+			var key:=native_path(path)
+			if not key.is_empty():
+				if key!="templates/network_interest.yaml":
+					if not session_root:session_root=DATA.stage(game_scene.data_root(),overrides)
+					applied=session_root!=null and game_scene.game.apply_rules(session_root.get_current_dir(),key,false)==0
+					if not applied:status.text=game_scene.game.tuning_error()
+					if applied and path==GEOMETRY:game_scene.view.apply_combat_geometry(game_scene.bindings.parse(content))
+					if applied and key=="templates/lod.yaml":game_scene.view.animation_budget.configure(game_scene.game.lod().animation)
+			else:
+				var template:Dictionary=game_scene.game.inspect_yaml(baseline)
+				var rows:Array=documents[path].rows
+				applied=template.has("rows") and rows.size()==template.rows.size()
+				if applied:
+					for i in rows.size():
+						if rows[i].path!=template.rows[i].path:
+							applied=false
+							break
+				applied=applied and validate(content) and apply_client_file(content)
+			if previous!=null:documents[path]=previous
+			else:documents.erase(path)
+			current=selected
+			if not applied:return false
+		shared_files[path]=content
+	if confirmed and not error.is_empty():
+		received[requested_file]=shared_files.get(requested_file,FileAccess.get_file_as_string(catalog[group_for(requested_file)][requested_file]))
+	for path:String in received:
+		if not documents.has(path) or queued_files.has(path) or (current==path and not edit_timer.is_stopped()):continue
+		var updated:Dictionary=game_scene.game.inspect_yaml(received[path])
+		var fields_by_path:Dictionary={}
+		for field in updated.get("rows",[]):fields_by_path[field.path]=field.value
+		for row in documents[path].rows:
+			if not fields_by_path.has(row.path):continue
+			row.draft=fields_by_path[row.path]
+			var editor:LineEdit=row.editor.get_ref() if row.has("editor") else null
+			if is_instance_valid(editor) and editor.text!=row.draft:editor.text=row.draft
+	if first and visible:filter_files(search.text)
+	if confirmed:
+		request=0
+		status.text="已同步到当前世界；创建参数在生成时使用。" if error.is_empty() else "服务端保留原值："+error
+		send_next_file()
+	return true
+
+func clear_rules()->void:
+	edit_timer.stop()
+	queued_files.clear()
+	shared_files.clear()
+	documents.clear()
+	request=0
+	connected=false
+	can_edit_shared=false
+	if visible:filter_files(search.text)
+
+func send_next_file()->void:
+	if request or queued_files.is_empty() or not can_edit_shared:return
+	requested_file=queued_files.keys()[0]
+	var content:String=queued_files[requested_file]
+	queued_files.erase(requested_file)
+	request=game_scene.sequence+1
+	game_scene.send("T",wire_path(requested_file)+" "+content.to_utf8_buffer().hex_encode())
 
 func filter_files(text:String,field_index:int=-1)->void:
 	flush_edits()
@@ -261,6 +369,7 @@ func activate_file(index:int)->void:
 	if current==PRESENTATION:status.text="模型尺寸、朝向和握点可在当前场景应用。导入新素材和烘焙动画需要构建资源。"
 	if not game_scene.ready_to_play:status.text="在开始菜单应用业务配置，将用于新家园。"
 	if not search_rows.is_empty():status.text="按文件分组显示。重置和写入仅作用于上方选中的文件。右键字段名查看完整文件。"
+	if network_client:status.text=network_hint()
 	if doc.error!="":status.text=str(doc.error)
 
 func select_file(index:int,field_index:int=-1)->void:
@@ -271,7 +380,15 @@ func select_file(index:int,field_index:int=-1)->void:
 	draw_rows(field_index)
 
 func live_file()->bool:
+	if network_client:return connected or current in [INPUT,BINDINGS,FEEDBACK]
 	return not current.is_empty() and (game_scene.ready_to_play or native_path(current)!="")
+
+func network_hint()->String:
+	if connected:return "房主修改后同步到当前世界。生成类配置在新实例上使用。"
+	if live_file():return "修改在本机实时生效。"
+	if project_root.is_empty():return "当前显示本机随包配置。请在项目中修改，再重新构建。"
+	if native_path(current)!="":return "点「写入」保存到本机项目。服务端在启动时加载世界配置，已有存档可覆盖默认值。"
+	return "点「写入」保存到本机项目，更新并重启客户端后加载。"
 
 func native_path(path:String)->String:
 	if path==COMBAT:return "combat.yaml"
@@ -333,8 +450,8 @@ func save_defaults(values:Dictionary)->bool:
 
 func apply_native(content:String,validate_only:bool=false)->bool:
 	var key:=native_path(current)
-	var in_world:bool=game_scene.ready_to_play
-	var defaults:=next_defaults()
+	var in_world:bool=game_scene.ready_to_play and not network_client
+	var defaults:Dictionary={} if network_client else next_defaults()
 	defaults[key]=content
 	var overrides:=base_overrides.duplicate() if in_world else defaults.duplicate()
 	overrides[key]=content
@@ -404,9 +521,9 @@ func flush_edits()->void:
 func edit_field(value:String,row:Dictionary,grip_rows:Array,drag:NumberDrag=null)->void:
 	row.draft=value
 	if not live_file():
-		status.text="已编辑。进入游戏后可调整此配置，或点「写入」保存到项目。"
+		status.text="已编辑。点「写入」保存到本机项目。" if network_client else "已编辑。进入游戏后可调整此配置，或点「写入」保存到项目。"
 		return
-	if current==PRESENTATION and str(row.path).begins_with(GRIP_FIELD):
+	if not connected and current==PRESENTATION and str(row.path).begins_with(GRIP_FIELD):
 		preview_grip(grip_rows)
 		return
 	# 拖动期间按固定间隔应用，连续的鼠标事件不会推迟预览。
@@ -470,11 +587,13 @@ func draw_rows(field_index:int=-1)->void:
 		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		line.add_child(label)
 		var edit:=Help.FieldEdit.new()
+		row.editor=weakref(edit)
+		if connected:edit.editable=can_edit_shared
 		edit.custom_minimum_size.x=190
 		edit.text=row.draft
 		edit.tooltip_text=label.tooltip_text
 		var drag:NumberDrag
-		if NumberDrag.supports(row.key,row.value):
+		if edit.editable and NumberDrag.supports(row.key,row.value):
 			drag=NumberDrag.new()
 			drag.configure(row.key,edit,line,str(row.value).begins_with("["))
 			drag.released_value.connect(flush_edits)
@@ -493,7 +612,7 @@ func draw_rows(field_index:int=-1)->void:
 	pages.text="%d / %d"%[page+1,count]
 	previous.disabled=page==0
 	following.disabled=page+1>=count
-	reset_button.disabled=rows.is_empty()
+	reset_button.disabled=rows.is_empty() or (connected and not can_edit_shared)
 	save_button.disabled=project_root.is_empty() or rows.is_empty() or (not game_scene.ready_to_play and current==MOVEMENT)
 	if target:
 		target.grab_focus()
@@ -573,9 +692,24 @@ func binding_keys(data:Variant)->Dictionary:
 func apply_current()->bool:
 	var content:=draft()
 	if not validate(content):return false
+	if connected:
+		if not can_edit_shared:return false
+		if content.to_utf8_buffer().size()>98304:
+			status.text="配置超过单文件同步上限。"
+			return false
+		if native_path(current)=="" and current!=BINDINGS and not apply_adapter(content,true):return false
+		queued_files[current]=content
+		status.text="等待服务端确认。"
+		send_next_file()
+		return true
 	if native_path(current)!="":
 		if not apply_native(content):return false
-	elif current==BINDINGS:
+	elif not apply_client_file(content):return false
+	status.text="已应用到本机。" if network_client else "配置已应用。"
+	return true
+
+func apply_client_file(content:String)->bool:
+	if current==BINDINGS:
 		var data:Dictionary=game_scene.bindings.parse(content)
 		game_scene.bindings.current=binding_keys(data)
 		game_scene.bindings.defaults=game_scene.bindings.current.duplicate(true)
@@ -583,11 +717,6 @@ func apply_current()->bool:
 		game_scene.bindings.apply()
 	else:
 		if not apply_adapter(content):return false
-	status.text="已应用到当前游戏："+current
-	if not game_scene.ready_to_play:status.text="已保存为新家园默认值。"
-	elif current==WORLD:status.text+="（初始物资用于新家园，地形和出生数量用于首次进入的星球）"
-	elif current.ends_with("/universe.yaml"):status.text+="（所有权规则立即生效，星图生成参数用于新家园）"
-	elif "/planet/" in current or current.ends_with("/actors.yaml"):status.text="已应用到此后首次进入的星球。"
 	return true
 
 func reset_current()->void:
@@ -696,14 +825,14 @@ func apply_adapter(content:String,validate_only:bool=false)->bool:
 		modifier.free()
 		if not validate_only:
 			game_scene.view.movement_visual=data
-			game_scene.refresh(true,0.0,true)
+			refresh_view()
 	elif current==RENDER:
 		if data.tile_m<1 or data.mesh_lod_bias<=0 or data.shadow_distance_m<0 or data.pool_limit<0 or data.pool_limit>1024 or data.pool_limit!=floor(data.pool_limit):return false
 		if not validate_only:
 			game_scene.view.render_config=data
 			game_scene.view.arrow_pool.limit=int(data.pool_limit)
 			game_scene.view.feedback.effect_pool.limit=int(data.pool_limit)
-			game_scene.refresh(true,0.0,true)
+			refresh_view()
 	elif current==GEAR:
 		var art=game_scene.view.art
 		if not data is Array or data.size()!=art.gear_visuals.size():return false
@@ -791,14 +920,19 @@ func apply_presentation(data:Dictionary,validate_only:bool)->bool:
 			return false
 	return true
 
+func refresh_view()->void:
+	if network_client:game_scene.refresh_view()
+	else:game_scene.refresh(true,0.0,true)
+
 func refresh_models()->bool:
-	game_scene.refresh(true,0.0,true)
+	refresh_view()
 	if not game_scene.ready_to_play:return false
-	game_scene.hud.setup_preview(game_scene.view.art)
+	if network_client:game_scene.player_hud.setup_preview(game_scene.view.art)
+	else:game_scene.hud.setup_preview(game_scene.view.art)
 	return true
 
 func restore_models()->void:
-	game_scene.ready_to_play=true
+	if not network_client:game_scene.ready_to_play=true
 	refresh_models()
 	status.text="新模型参数未通过武器挂点校验，已恢复原参数。"
 

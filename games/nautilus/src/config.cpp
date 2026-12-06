@@ -252,6 +252,12 @@ void Game::apply_rules(const std::filesystem::path& root,const std::string& path
     }else throw std::runtime_error("未知规则配置");
 }
 void Game::apply_tuning(uint32_t domain,const char* yaml,bool validate_only){
+    if(domain==NAUTILUS_TUNING_NPC_COMBAT){
+        const auto docs=YAML::LoadAll(yaml);
+        if(docs.size()!=1)throw std::runtime_error("需要一个人形敌人战术配置文档");
+        npc_system_.load_combat_tactics(docs.front(),validate_only);
+        return;
+    }
     if(domain==NAUTILUS_TUNING_GEOMETRY){
         const auto docs=YAML::LoadAll(yaml);
         if(docs.size()!=1)throw std::runtime_error("需要一个几何配置文档");

@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <span>
 #include <vector>
+namespace YAML {class Node;}
 namespace nautilus {
 // NPC 执行只能提交命中、重生和消息；不会访问 Game 或库存、玩家输入。
 struct NpcEffects {
@@ -51,6 +52,7 @@ struct AttackChoice {AttackOption option;double score=0;};
 class NpcSystem {
 public:
     void load_rules(const std::filesystem::path& root);
+    void load_combat_tactics(const YAML::Node& document,bool validate_only=false);
     std::optional<AttackChoice> choose_attack(const AbilityOptions& options,double gap,bool exposed)const noexcept;
     const NpcCombatTactics& combat_tactics()const noexcept{return combat_tactics_;}
     void update(NpcStep& step,double dt);

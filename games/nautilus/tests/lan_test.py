@@ -1,6 +1,7 @@
 """真实 TCP 会话、导出动画与可选的两个 Godot 进程。运行方法见 docs/lan.md。"""
 import contextlib
 import json
+import re
 import os
 from pathlib import Path
 import shutil
@@ -89,6 +90,42 @@ def mixed_transport(port, codes):
             owner.send("I 16 0 0 0 0 0 0 0 0 0")
             owner.read(lambda d: d["ack"] == 16)
     finally:
+        owner.close()
+
+
+def live_tuning(port, codes):
+    owner, guest = Client(port, codes[0]), Client(port, codes[1])
+    try:
+        initial = owner.read()["live_rules"]
+        assert guest.read()["live_rules"] == initial
+        guest.send("T 1 world.yaml 30")
+        denied = guest.read(lambda d: d.get("tuning_ack") == 1)
+        assert denied["tuning_error"] and not denied["live_rules"]
+        def change(file, key, value, seq):
+            original = bytes.fromhex(initial[file]).decode()
+            raw = re.sub(r"(?m)^(" + key + r": *)[^ #\r\n]+", lambda m: m[1] + value, original)
+            assert raw != original
+            data = raw.encode().hex()
+            owner.send(f"T {seq} {file} {data}")
+            return data, owner.read(lambda d: d.get("tuning_ack") == seq)
+
+        changes = {}
+        for seq, (file, key, value) in enumerate([
+            ("world.yaml", "step_dodge_distance_m", "5.125"),
+            ("templates/ai/combat.yaml", "alert_range_m", "12.125"),
+        ], 1):
+            changes[file], accepted = change(file, key, value, seq)
+            assert not accepted["tuning_error"] and accepted["live_rules"] == {file: changes[file]}
+            assert guest.read(lambda d: "live_rules" in d)["live_rules"] == accepted["live_rules"]
+        _, rejected = change("world.yaml", "step_dodge_distance_m", "-1", 3)
+        assert rejected["tuning_error"] and not rejected["live_rules"]
+        late = Client(port, codes[1], 3)
+        try:
+            assert late.read()["live_rules"] == {**initial, **changes}
+        finally:
+            late.close()
+    finally:
+        guest.close()
         owner.close()
 
 
@@ -298,6 +335,8 @@ if __name__ == "__main__":
     exe, data, poses = sys.argv[1:4]
     with server(data) as args:
         mixed_transport(*args)
+    with server(data) as args:
+        live_tuning(*args)
     with server(data) as args:
         shared(*args)
     with tempfile.TemporaryDirectory() as tmp:
