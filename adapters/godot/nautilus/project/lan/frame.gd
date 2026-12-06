@@ -3,9 +3,11 @@ extends RefCounted
 var catalog:=NautilusBridge.new()
 var state:Dictionary
 var impacts:Array=[]
-var motion:Dictionary={}
-var elapsed:=0.0
-var interval:=0.02
+var timeline=preload("motion_timeline.gd").new()
+var static_obstacles:Array=[]
+var sprint_speed:float
+var crouch_speed:float
+var player_radius:float
 var terrain:Dictionary
 var scenery:Array
 
@@ -58,6 +60,7 @@ func apply_motion(row:Array)->void:
 	var actor:Dictionary=state.actors[0]
 	var fighter:Dictionary=state.combat_actors[actor.id]
 	var before:Vector3=actor.p
+	timeline.confirm(actor.id,vec(row[3]),vec(row[2]),int(row[5]),clock())
 	actor.p=vec(row[1])
 	actor.f=vec(row[2])
 	fighter.walk_direction=local_walk_direction(before,actor.p,actor.f)
@@ -69,6 +72,14 @@ func apply_motion(row:Array)->void:
 func apply(packet:Dictionary)->bool:
 	if packet.has("map"):
 		var map:Dictionary=packet.map
+		timeline=preload("motion_timeline.gd").new()
+		timeline.radius=map.radius
+		player_radius=map.player_radius
+		sprint_speed=map.sprint_speed
+		crouch_speed=map.crouch_speed
+		static_obstacles.clear()
+		for x in map.scenery:static_obstacles.append(circle(vec(x[0]),x[2]))
+		for x in map.resources:static_obstacles.append(circle(vec(x[0]),x[2]))
 		terrain=catalog.terrain()
 		if map.terrain.size()!=terrain.heights.size():return false
 		var heights:=PackedFloat32Array()
@@ -100,25 +111,28 @@ func apply(packet:Dictionary)->bool:
 	actors.append_array(partners)
 	var previous:Dictionary={}
 	for old in state.actors:previous[old.id]=old
-	var origins:Dictionary=state.combat_actors
 	state.actors=actors
 	state.combat_actors={}
 	for x in packet.combat:state.combat_actors[int(x.id)]=combat(x)
 	var local:Dictionary=actors[0]
 	var before:Dictionary=previous.get(local.id,local)
 	state.combat_actors[local.id].walk_direction=local_walk_direction(before.p,local.p,local.f)
-	motion.clear()
-	elapsed=0.0
+	# 预测最多前推 250 ms，仅检查足够覆盖这段路程的障碍。
+	var range_m:=maxf(float(packet.attributes.speed),sprint_speed)*.4+2.
+	timeline.obstacles.clear()
+	for obstacle in static_obstacles:
+		if local.p.distance_to(obstacle[0])<sqrt(obstacle[1])+range_m/timeline.radius:
+			timeline.obstacles.append(obstacle)
+	for x in packet.buildings:timeline.obstacles.append(circle(vec(x[2]),x[4]))
+	var poses:Dictionary={}
 	for row in actors:
-		# 本机直接采用最新的碰撞结果，其他角色在两次快照间平滑移动。
-		if row.id==int(packet["self"]) or not previous.has(row.id):continue
-		var old:Dictionary=previous[row.id]
-		if old.p.distance_to(row.p)*state.radius>4.0:continue
-		var track:Array=[old.p,row.p,old.f,row.f]
-		if origins.has(row.id) and state.combat_actors.has(row.id):
-			track.append(origins[row.id].world_origin)
-			track.append(state.combat_actors[row.id].world_origin)
-		motion[row.id]=track
+		var fighter:Dictionary=state.combat_actors.get(row.id,{})
+		if row.id==local.id:
+			timeline.confirm(row.id,fighter.world_origin,row.f,int(packet.ack),clock())
+		else:
+			if row.kind==0 and row.mode!=6:timeline.obstacles.append(circle(row.p,player_radius))
+			poses[row.id]=[row.p,row.f,fighter.get("world_origin",Vector3.ZERO)]
+	timeline.push(int(packet.tick),poses,clock())
 	state.merge(state.combat_actors[actors[0].id],true)
 	state.attributes=packet.attributes
 	state.shop.gold=int(packet.gold)
@@ -141,7 +155,6 @@ func apply(packet:Dictionary)->bool:
 	for item in packet.items:
 		if int(item[4])==0:bar.held_item=int(item[0])
 		elif int(item[4])==1:bar.off_hand_item=int(item[0])
-	interval=clampf((int(packet.tick)-int(state.tick))*.02,.02,.1)
 	state.tick=int(packet.tick)
 	state.day=packet.day
 	state.weather=int(packet.weather)
@@ -158,17 +171,35 @@ func apply(packet:Dictionary)->bool:
 			"flags":int(x[8]),"attacker_kind":int(x[9]),"target_kind":int(x[10]),"gear":int(x[11])})
 	return true
 
-# 仅平滑挥击以外的位置与朝向，血量和物品始终取最新快照。
+static func clock()->float:
+	return Time.get_ticks_usec()*.000001
+
+func circle(p:Vector3,r:float)->Array:
+	return [p,pow((r+player_radius)/timeline.radius,2)]
+
+func predict(seq:int,move:Vector3,face:Vector3,flags:int)->void:
+	var speed:float=state.attributes.speed
+	if flags&1:speed=sprint_speed
+	if flags&2 or flags&16 or state.stance==3:speed=crouch_speed
+	if state.attack.stage!=0 or state.dodge_phase>=0:speed=0
+	timeline.input(seq,move*speed,face,clock())
+
 func interpolate(dt:float)->void:
-	elapsed+=dt
-	var blend:=minf(elapsed/interval,1.0)
+	var local:Dictionary=state.actors[0]
+	var fighter:Dictionary=state.combat_actors[local.id]
+	fighter.world_origin=timeline.display(dt,clock())
+	local.p=fighter.world_origin.normalized()
+	local.f=timeline.facing
+	state.world_origin=fighter.world_origin
+	if not timeline.movement.is_zero_approx():fighter.walk_direction=1 if timeline.movement.dot(local.f)>=0 else -1
+	var alpha:float=timeline.render_time(dt)
+	if timeline.samples.size()<2:return
 	for row in state.actors:
-		if not motion.has(row.id):continue
-		var track:Array=motion[row.id]
-		if track.size()==6:
-			var fighter:Dictionary=state.combat_actors[row.id]
-			if fighter.attack.stage!=0:continue
-			fighter.world_origin=track[4].lerp(track[5],blend)
-		row.p=track[0].lerp(track[1],blend).normalized()
-		if track[2].dot(track[3])>0:
-			row.f=track[2].lerp(track[3],blend).slide(row.p).normalized()
+		var first:Array=timeline.samples[0][1].get(row.id,[])
+		var second:Array=timeline.samples[1][1].get(row.id,[])
+		if first.is_empty() or second.is_empty():continue
+		if first[0].distance_to(second[0])*state.radius>4:continue
+		row.p=first[0].lerp(second[0],alpha).normalized()
+		row.f=first[1].slerp(second[1],alpha).slide(row.p).normalized()
+		if state.combat_actors.has(row.id):
+			state.combat_actors[row.id].world_origin=first[2].lerp(second[2],alpha)

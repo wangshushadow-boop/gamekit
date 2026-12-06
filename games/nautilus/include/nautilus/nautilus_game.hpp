@@ -94,6 +94,9 @@ public:
         spatial_system_.set_motion(surface,vertical,user);
     }
     GameSnapshot snapshot() const;
+    const Config& movement_config() const noexcept{return config_;}
+    double resource_radius(uint32_t kind)const{return spatial_system_.resource_radius(kind);}
+    double building_radius(uint32_t kind)const{return spatial_system_.building_radius(kind);}
     nautilus_snapshot snapshot_header() const;
     size_t actor_count() const {return actors_.size();}
     void read_actors(std::span<nautilus_actor> out) const;

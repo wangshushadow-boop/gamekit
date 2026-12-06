@@ -1,0 +1,106 @@
+extends SceneTree
+# 同一渲染时钟驱动两个真实 TCP 会话和正式客户端的移动表现层。
+var peers:Array=[]
+var frames:Array=[]
+var buffers:Array=[]
+var codes:Array=[]
+var joined:=[false,false]
+var seq:=[0,0]
+var latest:=[{},{}]
+var started:=-1.0
+var next_send:=0.0
+var start_foot:=Vector3.ZERO
+var onset:=-1.0
+var peak_correction:=0.0
+var previous_remote:=Vector3.ZERO
+var stalled:=0.0
+var max_stall:=0.0
+var seen_remote:=false
+var authority:=Vector3.ZERO
+var wall_position:=0.0
+var last_local_z:=0.0
+var rollback:=0.0
+var wall_frames:=0
+var confirmed_seq:=0
+
+func _initialize()->void:
+	Engine.max_fps=60
+	codes=[OS.get_environment("LAN_GUEST"),OS.get_environment("LAN_OWNER")]
+	for i in 2:
+		var frame=load("res://lan/frame.gd").new()
+		if not frame.start():
+			quit(2)
+			return
+		frames.append(frame)
+		buffers.append(PackedByteArray())
+		var peer:=StreamPeerTCP.new()
+		peers.append(peer)
+		peer.connect_to_host("127.0.0.1",int(OS.get_environment("LAN_PORT")))
+
+func _process(dt:float)->bool:
+	var now:=Time.get_ticks_usec()*.000001
+	for i in 2:
+		var peer:StreamPeerTCP=peers[i]
+		peer.poll()
+		if peer.get_status()!=StreamPeerTCP.STATUS_CONNECTED:continue
+		if not joined[i]:
+			peer.set_no_delay(true)
+			peer.put_data(("JOIN1 %s %013x\n"%[codes[i],i+10]).to_utf8_buffer())
+			joined[i]=true
+		var count:=peer.get_available_bytes()
+		if count:
+			buffers[i].append_array(peer.get_data(count)[1])
+		var end:int=buffers[i].find(10)
+		while end>=0:
+			var packet:Dictionary=JSON.parse_string(buffers[i].slice(0,end).get_string_from_utf8())
+			buffers[i]=buffers[i].slice(end+1)
+			if packet.has("motion"):
+				frames[i].apply_motion(packet.motion)
+				if i==0:
+					authority=frames[i].vec(packet.motion[3])
+					confirmed_seq=int(packet.motion[5])
+			else:
+				if not frames[i].apply(packet):
+					quit(3)
+					return false
+				latest[i]=packet
+				if i==0:
+					for actor in packet.combat:
+						if actor.id==packet["self"]:authority=frames[i].vec(actor.world_origin)
+					confirmed_seq=int(packet.ack)
+			end=buffers[i].find(10)
+	if latest[0].get("players",[]).size()<2 or latest[1].get("players",[]).size()<2:return false
+	if started<0:
+		started=now
+		start_foot=authority
+		last_local_z=start_foot.z
+	var age:=now-started
+	if now>=next_send:
+		next_send=now+.02
+		for i in 2:
+			var move:=Vector3.FORWARD if i==0 and age<3.5 else Vector3.ZERO
+			seq[i]+=1
+			peers[i].put_data(("I %d 0 0 %d 0 0 %d 0 0 0\n"%[seq[i],move.z,move.z]).to_utf8_buffer())
+			frames[i].predict(seq[i],move,move,0)
+	for f in frames:f.interpolate(dt)
+	var local:Vector3=frames[0].state.world_origin
+	if onset<0 and local.distance_to(start_foot)>.01:onset=age
+	rollback=maxf(rollback,local.z-last_local_z)
+	last_local_z=local.z
+	if absf(authority.z+8.02)<.15 and age<3.5:
+		wall_frames+=1
+		peak_correction=maxf(peak_correction,absf(local.z-authority.z))
+		wall_position=authority.z
+	for actor in frames[1].state.actors:
+		if actor.id!=int(latest[0]["self"]):continue
+		if age>.35 and age<1.4:
+			var pos:Vector3=actor.p*frames[1].state.radius
+			stalled=stalled+dt if pos.distance_to(previous_remote)<.002 else 0.0
+			max_stall=maxf(max_stall,stalled)
+			if previous_remote!=Vector3.ZERO and pos.distance_to(previous_remote)>.01:seen_remote=true
+			previous_remote=pos
+	if age>4.5:
+		var residual:=local.distance_to(authority)
+		print("按键到首次位移的帧间隔 %.1f ms，墙边显示偏差 %.3f m，远端最长停顿 %.1f ms，停止后偏差 %.3f m，最大单帧回拉 %.3f m，墙边 z %.2f"%[onset*1000,peak_correction,max_stall*1000,residual,rollback,wall_position])
+		quit(0 if onset>=0 and onset<.05 and seen_remote and max_stall<.25 and peak_correction<.45 and residual<.05 and rollback<.35 and wall_frames>=10 and confirmed_seq>20 else 1)
+	return false

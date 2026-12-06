@@ -35,7 +35,7 @@ std::string ticket(){
 
 struct Peer {
     int fd=-1,seat=0,result=0;
-    uint64_t session=0;
+    uint64_t session=0,movement_ack=0;
     std::string input,output;
     Clock::time_point last=Clock::now(),sent=last;
     unsigned requests=0;
@@ -73,6 +73,8 @@ struct Peer {
                     if(seat)session=g.join_player(seat);
                 }
                 if(!session)return false;
+            }else if constexpr(std::is_same_v<World,Game>){
+                if(!command(g,session,line,result,&movement_ack))return false;
             }else if(!command(g,session,line,result))return false;
             last=Clock::now();
         }
@@ -94,7 +96,7 @@ void send_frame(Game& g,std::vector<Peer>& peers,Clock::time_point now){
     for(const auto& p:peers)if(p.session)players.push_back(g.player_motion(p.session)->id);
     for(auto& p:peers)if(p.session&&p.output.empty()){
         p.sent=now;
-        p.output=snapshot(g,p.session,p.seat,p.result,players,{events.data(),count},p.needs_map);
+        p.output=snapshot(g,p.session,p.seat,p.result,players,{events.data(),count},p.needs_map,p.movement_ack);
         p.needs_map=false;
     }
 }
@@ -105,7 +107,7 @@ void send_motion(Game& g,std::vector<Peer>& peers,Clock::time_point now){
         if(!motion)continue;
         std::ostringstream o;
         o<<std::setprecision(11)<<"{\"motion\":["<<motion->id<<','<<motion->pose.p<<','<<motion->pose.f
-         <<','<<motion->foot<<','<<motion->height<<"]}\n";
+         <<','<<motion->foot<<','<<motion->height<<','<<p.movement_ack<<"]}\n";
         p.output=o.str();p.sent=now;
     }
 }

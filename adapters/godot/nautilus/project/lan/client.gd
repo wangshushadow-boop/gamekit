@@ -153,11 +153,14 @@ func stop(reason:String)->void:
 func send(kind:String,args:String)->void:
 	if latest.is_empty():return
 	sequence+=1
+	if kind=="X":frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,0)
 	if peer.put_data(("%s %d %s\n"%[kind,sequence,args]).to_utf8_buffer())!=OK:stop("发送失败，请重连")
 
 func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
 	var target:int=view.lock_id if action in [3,20,22,29,30,32] and view.lock_target>=0 else 0
 	send("I","%.7f %.7f %.7f %.7f %.7f %.7f %d %d %d"%[move.x,move.y,move.z,face.x,face.y,face.z,flags,action,target])
+
+	if action==0 and not latest.is_empty():frame.predict(sequence,move,face,flags)
 
 func flush_controls()->void:
 	if view.distance<60 and (primary_binding.get("info",{}).get("projectile",false) or secondary_binding.get("info",{}).get("projectile",false)):
@@ -339,7 +342,7 @@ func _process(dt:float)->void:
 				frame.apply_motion(packet.motion)
 				end=buffer.find(10)
 				continue
-			if not packet is Dictionary or not packet.has_all(["players","attributes","bag_names","bag_slots","friendship","slots","slot_gears","pending_item"]):
+			if not packet is Dictionary or not packet.has_all(["ack","players","attributes","bag_names","bag_slots","friendship","slots","slot_gears","pending_item"]):
 				stop("协议不匹配")
 				return
 			receive(packet)

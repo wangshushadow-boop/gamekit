@@ -5,7 +5,7 @@
 
 namespace nautilus::lan {
 // 一条连接只能操作绑定的会话。只允许名单中的动作，不传位置、伤害或资产余额。
-inline bool command(Game& game,uint64_t session,const std::string& line,int& result){
+inline bool command(Game& game,uint64_t session,const std::string& line,int& result,uint64_t* movement_ack=nullptr){
     std::istringstream in(line);
     std::string op;
     int64_t seq,id;
@@ -13,6 +13,7 @@ inline bool command(Game& game,uint64_t session,const std::string& line,int& res
     auto end=[&]{return (in>>std::ws).eof();};
     if(op=="X" && end()){
         result=game.cancel_player_input(session,seq);
+        if(!result&&movement_ack)*movement_ack=seq;
         return true;
     }
     if(op=="I"){
@@ -24,6 +25,7 @@ inline bool command(Game& game,uint64_t session,const std::string& line,int& res
              action==NAUTILUS_DODGE_FORWARD||(action>=NAUTILUS_HEAVY_ATTACK&&action<=NAUTILUS_QUICKSLOT_4)||
              (action>=NAUTILUS_JUMP_PRESS&&action<=NAUTILUS_SECONDARY_HEAVY_ATTACK)))return false;
         auto rc=game.submit_player(session,seq,move,face,flags,action,id);
+        if(!rc&&movement_ack)*movement_ack=seq;
         if(action||rc)result=rc;
         return true;
     }
@@ -80,11 +82,11 @@ inline std::ostream& operator<<(std::ostream& o,Vec3 p){
     return o<<'['<<p.x<<','<<p.y<<','<<p.z<<']';
 }
 // 公共角色只发可见状态和装备模板。物品实例与钱包只从当前会话读取。
-inline std::string snapshot(Game& g,uint64_t session,int seat,int result,std::span<const uint64_t> players,std::span<const nautilus_impact> impacts,bool include_map=false){
+inline std::string snapshot(Game& g,uint64_t session,int seat,int result,std::span<const uint64_t> players,std::span<const nautilus_impact> impacts,bool include_map=false,uint64_t movement_ack=0){
     const auto view=g.player_view(session).value();
     std::ostringstream o;
     o<<std::setprecision(11)<<"{\"self\":"<<view.self<<",\"seat\":"<<seat
-     <<",\"tick\":"<<view.tick<<",\"result\":"<<result<<",\"gold\":"<<view.inventory.state.gold
+     <<",\"ack\":"<<movement_ack<<",\"tick\":"<<view.tick<<",\"result\":"<<result<<",\"gold\":"<<view.inventory.state.gold
      <<",\"day\":"<<g.home_state().day_fraction<<",\"weather\":"<<g.planet_state().weather;
     auto rows=[&](const char* name,const auto& data,auto write){
         o<<','<<std::quoted(name)<<":[";
@@ -100,9 +102,12 @@ inline std::string snapshot(Game& g,uint64_t session,int seat,int result,std::sp
     if(include_map){
         const auto planet=g.planet_state();
         o<<",\"map\":{\"seed\":"<<planet.seed<<",\"planet_id\":"<<g.home_state().planet_id<<",\"style\":"<<planet.style<<",\"radius\":"<<g.snapshot_header().radius;
+        const auto& cfg=g.movement_config();
+        o<<",\"sprint_speed\":"<<cfg.sprint_speed<<",\"crouch_speed\":"<<cfg.crouch_speed
+         <<",\"player_radius\":"<<cfg.player_radius_m;
         rows("terrain",g.terrain(),[&](auto& x){o<<'['<<x.height_m<<','<<x.surface<<']';});
         rows("scenery",g.scenery(),[&](auto& x){o<<'['<<x.p<<','<<x.kind<<','<<x.radius_m<<']';});
-        rows("resources",g.resources(),[&](auto& x){o<<'['<<x.p<<','<<x.kind<<']';});
+        rows("resources",g.resources(),[&](auto& x){o<<'['<<x.p<<','<<x.kind<<','<<g.resource_radius(x.kind)<<']';});
         o<<'}';
     }
     rows("impacts",impacts,[&](auto& x){
@@ -143,7 +148,7 @@ inline std::string snapshot(Game& g,uint64_t session,int seat,int result,std::sp
     });
     rows("resources",g.resources(),[&](auto& x){o<<int(x.ready>0);});
     rows("bushes",g.bush_view(),[&](auto& x){o<<'['<<x.p<<','<<int(x.ready>0)<<']';});
-    rows("buildings",g.buildings(),[&](auto& x){o<<'['<<x.id<<','<<x.kind<<','<<x.p<<','<<x.f<<']';});
+    rows("buildings",g.buildings(),[&](auto& x){o<<'['<<x.id<<','<<x.kind<<','<<x.p<<','<<x.f<<','<<g.building_radius(x.kind)<<']';});
     std::vector<nautilus_arrow> arrows(g.arrow_count());
     g.read_arrows(arrows);
     rows("arrows",arrows,[&](auto& x){o<<'['<<x.id<<','<<x.p<<','<<x.direction<<']';});
