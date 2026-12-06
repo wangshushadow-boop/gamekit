@@ -71,7 +71,9 @@ func guest_controls(client)->bool:
 		key_event(pair[0],true)
 		if client.movement_direction().dot(pair[1])<.99:return false
 		key_event(pair[0],false)
-	await create_timer(.3).timeout
+	# 手势按实际毫秒计时，场景加载帧的耗时不属于两次按键之间的间隔。
+	var next_press:int=Time.get_ticks_msec()+client.gestures.double_tap_window_ms+1
+	while Time.get_ticks_msec()<next_press:await process_frame
 	var start:Vector3=client.frame.state.world_origin
 	key_event(KEY_D,true)
 	var moved:bool=await see_pose(client,func(s):return (s.world_origin-start).dot(right)>.25)
