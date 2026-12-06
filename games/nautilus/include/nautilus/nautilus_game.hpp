@@ -176,11 +176,15 @@ public:
     };
     struct LocalMotion {ActorId id;Pose pose;Vec3 foot;double height;};
     std::optional<LocalMotion> player_motion(uint64_t session) const;
-    std::optional<LocalView> player_view(uint64_t session)const;
+    std::optional<LocalView> player_view(uint64_t session,bool include_actors=true)const;
+    // 一个权威世界只采样一次，再按接收方裁剪。离线角色不进入网络空间索引。
+    void network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pair<ActorId,ActorId>>& targets)const;
     void set_home_access(bool allowed) noexcept { world_system_.set_owner(allowed?player_id_:0); }
 private:
     struct Member{size_t index;uint64_t wallet=0,sequence=0;};
     std::vector<Member> members_{{0}};
+    // 会话只索引成员下标；角色重生换 ID 或数组扩容不影响查找。
+    std::unordered_map<uint64_t,size_t> session_members_{{1,0}};
     std::vector<size_t> online_slots_;
     size_t physics_actor_capacity_=0;
     uint64_t last_session_=1;

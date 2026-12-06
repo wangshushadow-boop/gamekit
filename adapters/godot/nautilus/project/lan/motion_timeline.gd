@@ -13,6 +13,7 @@ var samples:Array=[]
 var playback:=-1.0
 var last_arrival:=-1.0
 var jitter:=0.0
+var sample_interval:=0.04
 var last_confirmed:=-1.0
 var predicted_time:=-1.0
 
@@ -71,6 +72,7 @@ func push(tick:int,poses:Dictionary,now:float)->void:
 		var gap:=t-float(samples.back()[0])
 		if gap<=0:return
 		jitter=lerpf(jitter,absf((now-last_arrival)-gap),.15)
+		sample_interval=lerpf(sample_interval,minf(gap,.24),.35)
 	if playback<0 or t-playback>.6:playback=t-.10
 	last_arrival=now
 	samples.append([t,poses])
@@ -79,7 +81,7 @@ func push(tick:int,poses:Dictionary,now:float)->void:
 func render_time(dt:float)->float:
 	if samples.is_empty():return 0
 	var newest:float=samples.back()[0]
-	var delay:=clampf(.10+2*jitter,.10,.24)
+	var delay:=clampf(maxf(.10,sample_interval)+2*jitter,.10,.24)
 	playback=minf(newest,playback+dt*clampf(1+(newest-playback-delay)*3,.8,1.2))
 	while samples.size()>2 and float(samples[1][0])<=playback:samples.pop_front()
 	if samples.size()<2:return 0

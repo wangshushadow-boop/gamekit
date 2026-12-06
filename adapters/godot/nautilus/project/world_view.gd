@@ -231,23 +231,45 @@ func plant_desert_cacti(cacti: Array[Node], data: Dictionary, state: Dictionary)
 		var p := Vector3(sin(theta)*cos(phi),cos(theta),sin(theta)*sin(phi))
 		spawn_ground_model(cacti,p,i,rng.randf_range(0.55,1.25))
 
-# 联机快照把队友放在末尾。只增删这个模型，保留地形、镜头和其他角色的进行中动画。
-func sync_teammates(rows:Array,first_changed:int)->void:
-	while actors.size()>first_changed:
-		var index:=actors.size()-1
-		var actor:Node3D=actors.pop_back()
-		humanoid_visuals[index].trail.reset()
-		humanoid_visuals.erase(index)
-		pose_cache.erase(index)
+# 按稳定角色 ID 复用模型及动画缓存，NPC 或队友进出不打断其余角色。
+func sync_roster(previous_rows:Array,rows:Array)->void:
+	var indices:Dictionary={}
+	for i in previous_rows.size():indices[previous_rows[i].id]=i
+	var next_actors:Array[Node3D]=[]
+	var visuals:Dictionary={}
+	var poses:Dictionary={}
+	lock_target=-1
+	for i in rows.size():
+		var row:Dictionary=rows[i]
+		if row.id==lock_id:lock_target=i
+		if indices.has(row.id):
+			var old:int=indices[row.id]
+			next_actors.append(actors[old])
+			if humanoid_visuals.has(old):visuals[i]=humanoid_visuals[old]
+			if pose_cache.has(old):poses[i]=pose_cache[old]
+			indices.erase(row.id)
+		else:
+			var actor:=spawn(["player","rabbit","beast"][row.kind],row.p)
+			next_actors.append(actor)
+			if row.kind==0:visuals[i]=make_combat_visuals(actor,row.p)
+	for old in indices.values():
+		var actor:=actors[int(old)]
+		if humanoid_visuals.has(old):humanoid_visuals[old].trail.reset()
 		animation_budget.rows.erase(actor.get_instance_id())
 		actor.hide()
 		actor.queue_free()
-	while actors.size()<rows.size():
-		var index:=actors.size()
-		var row:Dictionary=rows[index]
-		var actor:=spawn("player",row.p)
-		actors.append(actor)
-		humanoid_visuals[index]=make_combat_visuals(actor,row.p)
+	actors=next_actors
+	humanoid_visuals=visuals
+	pose_cache=poses
+	if previous_rows[0].id!=rows[0].id:bind_local_visuals()
+
+func bind_local_visuals()->void:
+	# 保留玩家 UI 和既有测试引用；实际组件由角色表现容器持有。
+	var local:Dictionary=humanoid_visuals[0]
+	weapon_change=local.change
+	jump_prepare=local.jump
+	bow_feet=local.feet
+	bow_visual=local.bow
 
 func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,keep_camera:bool=false) -> void:
 	# 雪原由偏冷的天空光补亮阴影；回到其他星球时恢复暖色日照。
@@ -343,12 +365,7 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,ke
 	for k in actors.size():
 		if int(state.actors[k].kind)==0:
 			humanoid_visuals[k]=make_combat_visuals(actors[k],Vector3(state.actors[k].p))
-	# 保留玩家 UI 和既有测试引用；实际组件由角色表现容器持有。
-	var local:Dictionary=humanoid_visuals[0]
-	weapon_change=local.change
-	jump_prepare=local.jump
-	bow_feet=local.feet
-	bow_visual=local.bow
+	bind_local_visuals()
 	# 独立隐藏骨架用于固定步采样，不影响画面顿帧、插值或可见角色姿态。
 	sweep_actor=spawn("player",state.actors[0].p)
 	sweep_actor.hide()

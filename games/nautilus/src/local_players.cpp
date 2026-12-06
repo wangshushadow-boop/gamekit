@@ -10,11 +10,13 @@ uint64_t Game::join_player(uint64_t id){
 uint64_t Game::join_member(uint64_t id,const PlayerData* saved){
     if(!id || last_session_==UINT64_MAX)return 0;
     // 角色数组只追加，重生替换角色 ID，但成员下标与钱包保持稳定。
-    for(auto& member:members_){
+    for(size_t i=0;i<members_.size();++i){
+        auto& member=members_[i];
         auto& actor=actors_[member.index];
         if(actor.player_id!=id)continue;
         if(actor.session)return 0;
         member.sequence=0;
+        session_members_.emplace(last_session_+1,i);
         return actor.session=++last_session_;
     }
     world_system_.refresh_obstacles();
@@ -64,6 +66,7 @@ uint64_t Game::join_member(uint64_t id,const PlayerData* saved){
     actor.session=++last_session_;
     actors_.append(std::move(actor));
     members_.push_back({actors_.size()-1,wallet,0});
+    session_members_.emplace(last_session_,members_.size()-1);
     step_speeds_.push_back(0);
     world_system_.rebuild_spatial();
     return last_session_;
@@ -95,35 +98,30 @@ bool Game::restore_guest(const PlayerData& data){
 }
 
 bool Game::leave_player(uint64_t session){
-    if(!session)return false;
-    for(const auto& member:members_){
-        auto& actor=actors_[member.index];
-        if(actor.session!=session)continue;
-        action_system_.pause(actor);
-        action_system_.clear_actor_actions(actor);
-        combat_executor_.remove_arrows(actor.id);
-        actor.session=0;
-        for(auto& other:actors_){
-            if(other.target_id==actor.id){other.target_id=0;other.ai_goal_valid=false;}
-            if(other.ai_follow==actor.id){other.ai_follow=0;other.ai_goal_valid=false;}
-        }
-        return true;
+    const auto it=session_members_.find(session);
+    if(it==session_members_.end())return false;
+    auto& actor=actors_[members_[it->second].index];
+    action_system_.pause(actor);
+    action_system_.clear_actor_actions(actor);
+    combat_executor_.remove_arrows(actor.id);
+    actor.session=0;
+    for(auto& other:actors_){
+        if(other.target_id==actor.id){other.target_id=0;other.ai_goal_valid=false;}
+        if(other.ai_follow==actor.id){other.ai_follow=0;other.ai_goal_valid=false;}
     }
-    return false;
+    session_members_.erase(it);
+    return true;
 }
 
 // 同一会话共用递增序号。失败也消耗序号，重试需发新请求。
 // 调用方只指定会话，不能指定执行者的角色 ID。
 ActorRuntime* Game::accept(uint64_t session,uint64_t sequence){
-    if(!session)return nullptr;
-    for(auto& member:members_){
-        auto& actor=actors_[member.index];
-        if(actor.session==session && sequence>member.sequence){
-            member.sequence=sequence;
-            return &actor;
-        }
-    }
-    return nullptr;
+    const auto it=session_members_.find(session);
+    if(it==session_members_.end())return nullptr;
+    auto& member=members_[it->second];
+    if(sequence<=member.sequence)return nullptr;
+    member.sequence=sequence;
+    return &actors_[member.index];
 }
 
 nautilus_error Game::submit_player(uint64_t session,uint64_t sequence,Vec3 movement,Vec3 facing,
@@ -205,28 +203,41 @@ uint32_t Game::player_remove(uint64_t session,uint64_t sequence,uint64_t buildin
 }
 
 std::optional<Game::LocalMotion> Game::player_motion(uint64_t session)const{
-    for(const auto& member:members_){
-        const auto& actor=actors_[member.index];
-        if(session&&actor.session==session)
-            return LocalMotion{actor.id,actor.pose,add(combat_executor_.ground_position(actor),scale(actor.pose.p,actor.height_)),actor.height_};
-    }
-    return std::nullopt;
+    const auto it=session_members_.find(session);
+    if(it==session_members_.end())return std::nullopt;
+    const auto& actor=actors_[members_[it->second].index];
+    return LocalMotion{actor.id,actor.pose,add(combat_executor_.ground_position(actor),scale(actor.pose.p,actor.height_)),actor.height_};
 }
 
-std::optional<Game::LocalView> Game::player_view(uint64_t session)const{
-    if(!session)return std::nullopt;
-    for(const auto& member:members_){
-        const auto& actor=actors_[member.index];
-        if(actor.session!=session)continue;
-        const auto gold=member.wallet?economy_system_.balance(member.wallet):economy_system_.player_gold();
-        LocalView view{actor.id,tick_,inventory_system_.view(actor.id,gold),inventory_system_.bag_names_for(actor.id),
-            player_assets_.attributes_for(actor),world_system_.friendship(),actor.quickslots,{},actor.pending_item,{}};
-        for(size_t i=0;i<view.slots.size();++i)if(view.slots[i])view.slot_gears[i]=inventory_system_.item_gear_for(actor.id,view.slots[i]);
-        view.visible.resize(actors_.size());
-        read_actors(view.visible);
-        std::erase_if(view.visible,[&](const auto& row){return !actors_[*actors_.index_of(row.id)].present();});
-        return view;
+void Game::network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pair<ActorId,ActorId>>& targets)const{
+    rows.resize(actors_.size());
+    read_actors(rows);
+    size_t count=0;
+    targets.clear();
+    for(size_t i=0;i<actors_.size();++i){
+        const auto& actor=actors_[i];
+        if(!actor.present())continue;
+        if(actor.target_id)targets.emplace_back(actor.id,actor.target_id);
+        const auto execution=action_system_.execution(actor);
+        if(execution.target&&execution.target!=actor.target_id)targets.emplace_back(actor.id,execution.target);
+        rows[count++]=rows[i];
     }
-    return std::nullopt;
+    rows.resize(count);
+}
+
+std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_actors)const{
+    const auto it=session_members_.find(session);
+    if(it==session_members_.end())return std::nullopt;
+    const auto& member=members_[it->second];
+    const auto& actor=actors_[member.index];
+    const auto gold=member.wallet?economy_system_.balance(member.wallet):economy_system_.player_gold();
+    LocalView view{actor.id,tick_,inventory_system_.view(actor.id,gold),inventory_system_.bag_names_for(actor.id),
+        player_assets_.attributes_for(actor),world_system_.friendship(),actor.quickslots,{},actor.pending_item,{}};
+    for(size_t i=0;i<view.slots.size();++i)if(view.slots[i])view.slot_gears[i]=inventory_system_.item_gear_for(actor.id,view.slots[i]);
+    if(include_actors){
+        std::vector<std::pair<ActorId,ActorId>> targets;
+        network_actors(view.visible,targets);
+    }
+    return view;
 }
 }

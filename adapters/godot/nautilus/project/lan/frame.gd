@@ -3,6 +3,9 @@ extends RefCounted
 var catalog:=NautilusBridge.new()
 var state:Dictionary
 var impacts:Array=[]
+var actor_cache:Dictionary={}
+var combat_cache:Dictionary={}
+var remote_tracks:Dictionary={}
 var timeline=preload("motion_timeline.gd").new()
 var static_obstacles:Array=[]
 var sprint_speed:float
@@ -71,6 +74,9 @@ func apply_motion(row:Array)->void:
 
 func apply(packet:Dictionary)->bool:
 	if packet.has("map"):
+		actor_cache.clear()
+		combat_cache.clear()
+		remote_tracks.clear()
 		var map:Dictionary=packet.map
 		timeline=preload("motion_timeline.gd").new()
 		timeline.radius=map.radius
@@ -99,11 +105,18 @@ func apply(packet:Dictionary)->bool:
 		state.radius=map.radius
 		state.actors=[]
 	if terrain.is_empty() or packet.resources.size()!=state.resources.size():return false
+	# 可靠帧中的缺行表示本档尚未到期；只有明确离场才删除。
+	for id in packet.left:
+		actor_cache.erase(int(id))
+		combat_cache.erase(int(id))
+		remote_tracks.erase(int(id))
+	for x in packet.actors:actor_cache[int(x[0])]=x
+	for x in packet.combat:combat_cache[int(x.id)]=combat(x)
 	var actors:Array=[]
 	# 本机排第一，队友排在 NPC 后面，增减玩家时可以保留地形和 NPC 模型。
 	var partners:Array=[]
 	var players:=PackedInt64Array(packet.players)
-	for x in packet.actors:
+	for x in actor_cache.values():
 		var row:Dictionary={"id":int(x[0]),"p":vec(x[1]),"f":vec(x[2]),"kind":int(x[3]),"mode":int(x[4]),"hp":x[5],"max_hp":x[6]}
 		if row.id==int(packet["self"]):actors.push_front(row)
 		elif row.id in players:partners.append(row)
@@ -112,8 +125,7 @@ func apply(packet:Dictionary)->bool:
 	var previous:Dictionary={}
 	for old in state.actors:previous[old.id]=old
 	state.actors=actors
-	state.combat_actors={}
-	for x in packet.combat:state.combat_actors[int(x.id)]=combat(x)
+	state.combat_actors=combat_cache
 	var local:Dictionary=actors[0]
 	var before:Dictionary=previous.get(local.id,local)
 	state.combat_actors[local.id].walk_direction=local_walk_direction(before.p,local.p,local.f)
@@ -124,15 +136,19 @@ func apply(packet:Dictionary)->bool:
 		if local.p.distance_to(obstacle[0])<sqrt(obstacle[1])+range_m/timeline.radius:
 			timeline.obstacles.append(obstacle)
 	for x in packet.buildings:timeline.obstacles.append(circle(vec(x[2]),x[4]))
-	var poses:Dictionary={}
 	for row in actors:
 		var fighter:Dictionary=state.combat_actors.get(row.id,{})
 		if row.id==local.id:
 			timeline.confirm(row.id,fighter.world_origin,row.f,int(packet.ack),clock())
 		else:
 			if row.kind==0 and row.mode!=6:timeline.obstacles.append(circle(row.p,player_radius))
-			poses[row.id]=[row.p,row.f,fighter.get("world_origin",Vector3.ZERO)]
-	timeline.push(int(packet.tick),poses,clock())
+	# 各实体按实际收到的采样推进插值时钟，低频角色不会被重复的旧位置打断。
+	for x in packet.actors:
+		var id:=int(x[0])
+		if id==local.id:continue
+		if not remote_tracks.has(id):remote_tracks[id]=preload("motion_timeline.gd").new()
+		var fighter:Dictionary=state.combat_actors.get(id,{})
+		remote_tracks[id].push(int(packet.tick),{id:[vec(x[1]),vec(x[2]),fighter.get("world_origin",Vector3.ZERO)]},clock())
 	state.merge(state.combat_actors[actors[0].id],true)
 	state.attributes=packet.attributes
 	state.shop.gold=int(packet.gold)
@@ -192,11 +208,12 @@ func interpolate(dt:float)->void:
 	local.f=timeline.facing
 	state.world_origin=fighter.world_origin
 	if not timeline.movement.is_zero_approx():fighter.walk_direction=1 if timeline.movement.dot(local.f)>=0 else -1
-	var alpha:float=timeline.render_time(dt)
-	if timeline.samples.size()<2:return
 	for row in state.actors:
-		var first:Array=timeline.samples[0][1].get(row.id,[])
-		var second:Array=timeline.samples[1][1].get(row.id,[])
+		var track=remote_tracks.get(row.id)
+		if track==null or track.samples.size()<2:continue
+		var alpha:float=track.render_time(dt)
+		var first:Array=track.samples[0][1][row.id]
+		var second:Array=track.samples[1][1][row.id]
 		if first.is_empty() or second.is_empty():continue
 		if first[0].distance_to(second[0])*state.radius>4:continue
 		row.p=first[0].lerp(second[0],alpha).normalized()

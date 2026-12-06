@@ -44,7 +44,8 @@ struct Peer {
     sockaddr_in datagram_address{};
     uint64_t applied=0,reliable_seq=0,motion_seq=0,aim_seq=0;
     Clock::time_point datagram_time{};
-    std::vector<uint64_t> visible;
+    Interest interest;
+    std::vector<nautilus_impact> pending_hits;
 
     bool realtime(Clock::time_point now)const{return now-datagram_time<500ms;}
 
@@ -125,14 +126,34 @@ struct Peer {
     }
 };
 
-void send_frame(Game& g,std::vector<Peer>& peers,Clock::time_point now){
+void send_frame(Game& g,std::vector<Peer>& peers,Clock::time_point now,const InterestRules& rules){
     std::array<nautilus_impact,256> events;
     auto count=g.read_impacts(events);
-    std::vector<uint64_t> players;
-    for(const auto& p:peers)if(p.session)players.push_back(g.player_motion(p.session)->id);
-    for(auto& p:peers)if(p.session&&p.output.empty()){
+    if(std::none_of(peers.begin(),peers.end(),[](const auto& p){return p.session!=0;}))return;
+    InterestWorld world(g,rules);
+    std::unordered_set<uint64_t> online;
+    for(const auto& p:peers)if(p.session)online.insert(g.player_motion(p.session)->id);
+    for(auto& p:peers){
+        if(!p.session)continue;
+        const auto self=g.player_motion(p.session)->id;
+        for(size_t i=0;i<count;++i){
+            const auto& hit=events[i];
+            const bool personal=hit.attacker_id==self||hit.target_id==self;
+            if(personal)p.interest.fighting_until[hit.attacker_id==self?hit.target_id:hit.attacker_id]=hit.tick+rules.combat_hold_ticks;
+            if(personal||p.interest.members.contains(hit.attacker_id)||p.interest.members.contains(hit.target_id)){
+                if(p.pending_hits.size()<256)p.pending_hits.push_back(hit);
+                else if(personal){
+                    auto other=std::find_if(p.pending_hits.begin(),p.pending_hits.end(),[&](auto& h){return h.attacker_id!=self&&h.target_id!=self;});
+                    if(other!=p.pending_hits.end())*other=hit;
+                }
+            }
+        }
+        if(!p.output.empty())continue;
+        const auto view=g.player_view(p.session,false).value();
+        p.interest.select(world,self,view.tick,online);
         p.sent=now;
-        p.output=snapshot(g,p.session,p.seat,p.result,players,{events.data(),count},p.needs_map,p.movement_ack,p.realtime(now)?&p.visible:nullptr);
+        p.output=snapshot(g,view,p.seat,p.result,world,p.interest,online.size(),p.pending_hits,p.needs_map,p.movement_ack);
+        p.pending_hits.clear();
         if(p.needs_map)p.output.insert(1,"\"realtime\":\""+p.cookie+"\",");
         p.needs_map=false;
     }
@@ -179,10 +200,11 @@ void read_datagrams(int fd,Game& g,std::vector<Peer>& peers){
     }
 }
 
-void write_datagrams(int fd,Game& g,std::vector<Peer>& peers){
+void write_datagrams(int fd,Game& g,std::vector<Peer>& peers,const InterestRules& rules){
     const auto now=Clock::now();
     if(std::none_of(peers.begin(),peers.end(),[&](auto& p){return p.session&&p.realtime(now);}))return;
     const auto tick=g.snapshot_header().tick;
+    std::unordered_map<uint64_t,std::string> packets;
     for(auto& source:peers){
         if(!source.session)continue;
         const auto motion=g.player_motion(source.session);
@@ -190,17 +212,37 @@ void write_datagrams(int fd,Game& g,std::vector<Peer>& peers){
         std::ostringstream out;
         out<<std::setprecision(11)<<"{\"tick\":"<<tick<<",\"motion\":["<<motion->id<<','<<motion->pose.p
            <<','<<motion->pose.f<<','<<motion->foot<<','<<motion->height<<','<<source.movement_ack<<"]}";
-        const auto packet=out.str();
-        for(auto& dest:peers){
-            if(!dest.session||!dest.realtime(now))continue;
-            if(&dest!=&source&&std::find(dest.visible.begin(),dest.visible.end(),motion->id)==dest.visible.end())continue;
-            sendto(fd,packet.data(),packet.size(),0,reinterpret_cast<sockaddr*>(&dest.datagram_address),sizeof(sockaddr_in));
+        packets.emplace(motion->id,out.str());
+    }
+    for(auto& dest:peers){
+        if(!dest.session||!dest.realtime(now))continue;
+        const auto self=g.player_motion(dest.session)->id;
+        auto send=[&](uint64_t id){
+            const auto it=packets.find(id);
+            if(it!=packets.end())sendto(fd,it->second.data(),it->second.size(),0,reinterpret_cast<sockaddr*>(&dest.datagram_address),sizeof(sockaddr_in));
+        };
+        send(self);
+        std::vector<uint64_t> due;
+        for(auto id:dest.interest.players){
+            const auto& sub=dest.interest.members.at(id);
+            if(id!=self&&tick>=sub.motion_sent+sub.period)due.push_back(id);
+        }
+        auto deadline=[&](uint64_t id){
+            const auto& sub=dest.interest.members.at(id);
+            const auto due_tick=sub.motion_sent+sub.period;
+            const uint64_t bonus=sub.fighting?rules.far_ticks:0;
+            return std::tuple{due_tick-std::min(due_tick,bonus),!sub.fighting,sub.period,id};
+        };
+        std::sort(due.begin(),due.end(),[&](auto a,auto b){return deadline(a)<deadline(b);});
+        for(size_t i=0;i<std::min<size_t>(rules.motion_rows,due.size());++i){
+            send(due[i]);
+            dest.interest.members.at(due[i]).motion_sent=tick;
         }
     }
 }
 
 template<class World>
-void serve(World& g,const char* ip,int port,const std::function<void()>& step,const std::function<void()>& save={}){
+void serve(World& g,const char* ip,int port,const std::function<void()>& step,const std::function<void()>& save={},const InterestRules& rules={}){
     const int listener=socket(AF_INET,SOCK_STREAM|SOCK_NONBLOCK,0),on=1;
     setsockopt(listener,SOL_SOCKET,SO_REUSEADDR,&on,sizeof(on));
     sockaddr_in address{};
@@ -245,10 +287,13 @@ void serve(World& g,const char* ip,int port,const std::function<void()>& step,co
             // 固定步长，挂起后最多补五步。慢连接只保留一个待发送快照。
             next=std::max(next,now-80ms)+20ms;
             step();
-            if constexpr(std::is_same_v<World,Game>)write_datagrams(udp,g,peers);
-            frame=(frame+1)%3;
+            if constexpr(std::is_same_v<World,Game>)write_datagrams(udp,g,peers,rules);
+            frame=(frame+1)%(std::is_same_v<World,Game>?2:3);
             for(auto& p:peers){p.requests=0;p.datagrams=0;}
-            if(!frame)send_frame(g,peers,now);
+            if(!frame){
+                if constexpr(std::is_same_v<World,Game>)send_frame(g,peers,now,rules);
+                else send_frame(g,peers,now);
+            }
             else if constexpr(std::is_same_v<World,Game>)send_motion(g,peers,now);
         }
         if(save&&dirty&&now>=checkpoint){
@@ -318,6 +363,6 @@ int main(int argc,char** argv){
                 out.close();
                 if(!out)throw std::runtime_error("无法写入世界存档");
                 std::filesystem::rename(tmp,path);
-            });
+            },lan::load_interest_rules(std::filesystem::path(argv[1])/"templates/network_interest.yaml"));
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

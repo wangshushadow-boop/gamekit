@@ -22,6 +22,7 @@ try{
 
 let realtime=null;
 const poses=new Map(),remoteBuffers=new Map();
+const actorCache=new Map(),combatCache=new Map(),reliableTicks=new Map();
 function send(kind,args='',continuous=false){
     if(!state||socket?.readyState!==WebSocket.OPEN)return;
     const line=(kind+' '+(++sequence)+' '+args).trim();
@@ -39,7 +40,7 @@ function move(action=0){
     send('I',[...direction.toArray(),...forward.toArray(),flags,action,0].join(' '),action===0);
 }
 function stop(reason){
-    realtime?.close();realtime=null;poses.clear();remoteBuffers.clear();
+    realtime?.close();realtime=null;poses.clear();remoteBuffers.clear();actorCache.clear();combatCache.clear();reliableTicks.clear();
     const old=socket;socket=null;
     if(old)old.close();
     clearInterval(timer);clearTimeout(joinTimeout);cancelAnimationFrame(raf);
@@ -55,7 +56,8 @@ function render(now){
         if(!samples?.length)continue;
         const newest=samples.at(-1);
         if(now-newest.arrival>250)continue;
-        const target=newest.tick+(now-newest.arrival-100)/20;
+        const interval=samples.length>1?(newest.tick-samples.at(-2).tick)*20:100;
+        const target=newest.tick+(now-newest.arrival-Math.max(100,Math.min(240,interval)))/20;
         while(samples.length>2&&samples[1].tick<=target)samples.shift();
         if(samples.length<2)continue;
         const [a,b]=samples;
@@ -63,10 +65,18 @@ function render(now){
         const blend=index=>a.motion[index].map((x,i)=>x+(b.motion[index][i]-x)*alpha);
         actor.p=new Vector3(...blend(1)).normalize().toArray();
         actor.f=new Vector3(...blend(2)).normalize().toArray();
-        state.combat_actors.get(actor.id).world_origin=blend(3);
+        const fighter=state.combat_actors.get(actor.id);
+        if(fighter)fighter.world_origin=blend(3);
     }
     heading=draw(state,Math.min(.06,(now-lastFrame)/1000),now/1000).heading;
     lastFrame=now;raf=requestAnimationFrame(render);
+}
+function recordMotion(id,msg){
+    const samples=remoteBuffers.get(id)??[];
+    if(samples.length&&samples.at(-1).tick>=msg.tick)return;
+    samples.push({...msg,arrival:performance.now()});
+    if(samples.length>20)samples.shift();
+    remoteBuffers.set(id,samples);
 }
 function receive(packet,config,art){
     if(packet.motion){
@@ -80,15 +90,12 @@ function receive(packet,config,art){
     if(packet.realtime&&window.RTCPeerConnection){
         try{realtime=motionChannel(socket,packet.realtime,msg=>{
             const row=msg.motion,id=row[0];
-            if(!state||msg.tick<=state.tick||msg.tick<=(poses.get(id)?.tick??-1))return;
+            if(!state||msg.tick<=(reliableTicks.get(id)??-1)||msg.tick<=(poses.get(id)?.tick??-1))return;
             const a=id===state.player.id?state.player:state.animals.find(a=>a.id===id);
             if(!a)return;
             poses.set(id,msg);
             if(a!==state.player){
-                const samples=remoteBuffers.get(id)??[];
-                samples.push({...msg,arrival:performance.now()});
-                if(samples.length>20)samples.shift();
-                remoteBuffers.set(id,samples);
+                recordMotion(id,msg);
             }
             a.p=row[1];a.f=row[2];
             const fighter=state.combat_actors.get(id);
@@ -96,18 +103,27 @@ function receive(packet,config,art){
             if(a===state.player)state.height=row[4];
         });}catch{realtime=null;}
     }
-    for(const id of remoteBuffers.keys())if(!packet.players.includes(id))remoteBuffers.delete(id);
+    if(packet.map){actorCache.clear();combatCache.clear();reliableTicks.clear();poses.clear();remoteBuffers.clear();}
+    for(const id of packet.left){
+        actorCache.delete(id);combatCache.delete(id);reliableTicks.delete(id);poses.delete(id);remoteBuffers.delete(id);
+    }
+    for(const fighter of packet.combat)combatCache.set(fighter.id,fighter);
+    for(const actor of packet.actors){
+        const [id,p,f]=actor;
+        actorCache.set(id,actor);reliableTicks.set(id,packet.tick);
+        if(id!==packet.self)recordMotion(id,{tick:packet.tick,motion:[id,p,f,combatCache.get(id)?.world_origin??[0,0,0]]});
+    }
     for(const [id,msg] of poses){
-        if(msg.tick<=packet.tick||!packet.players.includes(id)){poses.delete(id);continue;}
+        if(msg.tick<=reliableTicks.get(id)||!packet.players.includes(id)){poses.delete(id);continue;}
         const a=packet.actors.find(a=>a[0]===id),f=packet.combat.find(f=>f.id===id);
         if(a&&f){a[1]=msg.motion[1];a[2]=msg.motion[2];f.world_origin=msg.motion[3];f.height_m=msg.motion[4];}
     }
     map=packet.map??map;
     if(!map||map.width*map.height!==map.terrain.length)throw Error('服务器地图版本不匹配');
     const kinds=['player','rabbit','beast'],modes=['idle','windup','charge','recover','stunned','flee','rest','chase','return'];
-    const actors=packet.actors.map(([id,p,f,kind,mode,hp])=>({id,p,f,kind:kinds[kind],mode:modes[mode],hp}));
+    const actors=Array.from(actorCache.values(),([id,p,f,kind,mode,hp])=>({id,p,f,kind:kinds[kind],mode:modes[mode],hp}));
     const player=actors.find(a=>a.id===packet.self);
-    const combat=new Map(packet.combat.map(row=>[row.id,{...row,height:row.height_m,evade:row.evade_direction,
+    const combat=new Map(Array.from(combatCache.values(),row=>[row.id,{...row,height:row.height_m,evade:row.evade_direction,
         duration:row.duration_s,elapsed:row.elapsed_s,
         equipment_visuals:row.gears.filter((id,i)=>id&&(i!==1||!map.visuals[row.gears[0]][1])).map(id=>map.visuals[id][0])}]));
     const own=combat.get(player.id);
@@ -128,7 +144,7 @@ function receive(packet,config,art){
         $('items').replaceChildren(...items.map(([id,,name,count])=>new Option(name+' ×'+count,id)));
         if(items.some(x=>String(x[0])===selected))$('items').value=selected;
     }
-    status.textContent='在线 '+packet.players.length+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
+    status.textContent='在线 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
 }
 let joinTimeout=0;
 login.onsubmit=async event=>{

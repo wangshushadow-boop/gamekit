@@ -4,6 +4,7 @@ var peer:=PacketPeerUDP.new()
 var cookie:=""
 var seen:Dictionary={}
 var tracks:Dictionary={}
+var reliable_ticks:Dictionary={}
 var last_reply:=-10000
 var next_probe:=0
 
@@ -16,6 +17,7 @@ func close()->void:
 	cookie=""
 	seen.clear()
 	tracks.clear()
+	reliable_ticks.clear()
 	last_reply=-10000
 	next_probe=0
 
@@ -33,7 +35,7 @@ func poll(frame,latest:Dictionary)->void:
 		var row:Array=msg.motion
 		var id:=int(row[0])
 		var tick:=int(msg.tick)
-		if id==int(latest.self) and tick<=int(latest.tick):continue
+		if id not in PackedInt64Array(latest.players) or tick<=int(reliable_ticks.get(id,-1)):continue
 		if tick<=int(seen.get(id,{}).get("tick",-1)):continue
 		seen[id]=msg
 		if id==int(latest.self):frame.apply_motion(row)
@@ -52,18 +54,20 @@ func record_pose(id:int,tick:int,p:Array,f:Array,foot:Array)->void:
 func merge(packet:Dictionary)->void:
 	if cookie.is_empty():return
 	var players:=PackedInt64Array(packet.players)
+	for id in packet.left:reliable_ticks.erase(int(id))
 	# 两条链路填入同一个远端播放时钟，切换时保留已缓冲的轨迹。
 	var feet:={}
 	for fighter in packet.combat:feet[int(fighter.id)]=fighter.world_origin
 	for actor in packet.actors:
 		var id:=int(actor[0])
+		if id in players:reliable_ticks[id]=int(packet.tick)
 		if id!=int(packet.self) and id in players and feet.has(id):
 			record_pose(id,int(packet.tick),actor[1],actor[2],feet[id])
 	for id in tracks.keys():
 		if id not in players:tracks.erase(id)
 	# TCP 世界快照可能晚于同一角色的 UDP 位置，保留较新的空间采样。
 	for id in seen.keys():
-		if id not in PackedInt64Array(packet.players):
+		if id not in players:
 			seen.erase(id)
 			tracks.erase(id)
 	for actor in packet.actors:

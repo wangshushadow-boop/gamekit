@@ -1,6 +1,7 @@
 #pragma once
 #include "nautilus/nautilus_game.hpp"
 #include <iomanip>
+#include "interest.hpp"
 #include <sstream>
 
 namespace nautilus::lan {
@@ -82,12 +83,8 @@ inline std::ostream& operator<<(std::ostream& o,Vec3 p){
     return o<<'['<<p.x<<','<<p.y<<','<<p.z<<']';
 }
 // 公共角色只发可见状态和装备模板。物品实例与钱包只从当前会话读取。
-inline std::string snapshot(Game& g,uint64_t session,int seat,int result,std::span<const uint64_t> players,std::span<const nautilus_impact> impacts,bool include_map=false,uint64_t movement_ack=0,std::vector<uint64_t>* visible=nullptr){
-    const auto view=g.player_view(session).value();
-    if(visible){
-        visible->clear();
-        for(const auto& actor:view.visible)visible->push_back(actor.id);
-    }
+inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int result,const InterestWorld& world,
+                            const Interest& interest,size_t online,std::span<const nautilus_impact> impacts,bool include_map,uint64_t movement_ack){
     std::ostringstream o;
     o<<std::setprecision(11)<<"{\"self\":"<<view.self<<",\"seat\":"<<seat
      <<",\"ack\":"<<movement_ack<<",\"tick\":"<<view.tick<<",\"result\":"<<result<<",\"gold\":"<<view.inventory.state.gold
@@ -102,7 +99,10 @@ inline std::string snapshot(Game& g,uint64_t session,int seat,int result,std::sp
         }
         o<<']';
     };
-    rows("players",players,[&](auto id){o<<id;});
+    o<<",\"online_count\":"<<online;
+    rows("entered",interest.entered,[&](auto id){o<<id;});
+    rows("left",interest.left,[&](auto id){o<<id;});
+    rows("players",interest.players,[&](auto id){o<<id;});
     if(include_map){
         const auto planet=g.planet_state();
         o<<",\"map\":{\"seed\":"<<planet.seed<<",\"planet_id\":"<<g.home_state().planet_id<<",\"style\":"<<planet.style<<",\"radius\":"<<g.snapshot_header().radius;
@@ -138,13 +138,14 @@ inline std::string snapshot(Game& g,uint64_t session,int seat,int result,std::sp
     rows("items",view.inventory.items,[&](auto& x){
         o<<'['<<x.id<<','<<std::quoted(x.definition_id)<<','<<std::quoted(x.name)<<','<<x.quantity<<','<<x.slot<<','<<x.target_slot<<','<<x.bag_index<<','<<x.slot_index<<']';
     });
-    rows("actors",view.visible,[&](auto& x){
+    rows("actors",interest.updates,[&](auto id){
+        const auto& x=world.actors[world.indices.at(id)];
         o<<'['<<x.id<<','<<x.p<<','<<x.f<<','<<x.kind<<','<<x.mode<<','<<x.hp<<','<<x.max_health<<']';
     });
-    std::vector<nautilus_actor_combat_frame> combat(g.combat_actor_count());
-    g.read_combat_actors(combat);
-    std::erase_if(combat,[&](auto& x){return std::none_of(view.visible.begin(),view.visible.end(),[&](auto& a){return a.id==x.id;});});
-    rows("combat",combat,[&](auto& x){
+    std::vector<size_t> combat;
+    for(auto id:interest.updates)if(auto it=world.combat_indices.find(id);it!=world.combat_indices.end())combat.push_back(it->second);
+    rows("combat",combat,[&](size_t index){
+        const auto& x=world.combat[index];
         o<<"{\"id\":"<<x.id;
 #define FIELD(k) o<<",\"" #k "\":"<<x.k
         FIELD(world_origin);FIELD(height_m);FIELD(stance);FIELD(dodge_phase);FIELD(moving);

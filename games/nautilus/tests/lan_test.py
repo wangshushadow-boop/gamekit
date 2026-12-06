@@ -170,6 +170,52 @@ def many_players(port, codes):
             client.close()
 
 
+def distance_streams(port, codes):
+    # 使用短半径测试场景，让访客从出生点走出订阅圈再折返。
+    owner, guest = [Client(port, code) for code in codes]
+    try:
+        first = owner.read()
+        owner_key = first["realtime"]
+        guest_id = guest.read()["self"]
+        if guest_id not in first["players"]:
+            first = owner.read(lambda d: guest_id in d["entered"])
+        assert any(x[0] == guest_id for x in first["actors"])
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.connect(("127.0.0.1", port))
+            udp.settimeout(2)
+            # 凭证只随首帧发送。
+            def probe():
+                udp.send((owner_key + " I " + str(next(sequence)) + " 0 0 0 0 0 0 0 0 0").encode())
+            sequence = iter(range(1, 10000))
+            probe()
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline:
+                if json.loads(udp.recv(2048))["motion"][0] == guest_id:
+                    break
+                probe()
+            else:
+                raise AssertionError("nearby player missing on UDP")
+            guest.send("I 1 0 0 -1 0 0 -1 0 0 0")
+            left = owner.read(lambda d: guest_id in d["left"])
+            assert left["online_count"] == 2 and guest_id not in left["players"]
+            assert guest_id not in {x[0] for x in left["actors"]}
+            guest.send("X 2")
+            probe()
+            while True:
+                frame = json.loads(udp.recv(2048))
+                if frame["tick"] > left["tick"]:
+                    assert frame["motion"][0] == first["self"]
+                    if frame["tick"] >= left["tick"] + 14:
+                        break
+            guest.send("I 3 0 0 1 0 0 1 0 0 0")
+            again = owner.read(lambda d: guest_id in d["entered"])
+            assert guest_id in again["players"] and any(x[0] == guest_id for x in again["actors"])
+            assert any(x["id"] == guest_id for x in again["combat"])
+    finally:
+        owner.close()
+        guest.close()
+
+
 def restart(data, save):
     with server(data, save) as (port, codes):
         owner, guest = [Client(port, code) for code in codes]
@@ -276,6 +322,14 @@ if __name__ == "__main__":
         config.write_text(config.read_text().replace("starter_main_hand: nautilus_sword", "starter_main_hand: nautilus_bow"))
         with server(fixture) as args:
             guest_bow(*args)
+        (fixture / "templates/combat/actors.yaml").write_text("schema_version: 1\nactors: []\n")
+        interest = fixture / "templates/network_interest.yaml"
+        settings = interest.read_text()
+        for key, value in (("near_m", ".5"), ("mid_m", "1"), ("enter_m", "2"), ("leave_m", "4")):
+            settings = "\n".join(key + ": " + value if line.startswith(key + ":") else line for line in settings.split("\n"))
+        interest.write_text(settings)
+        with server(fixture) as args:
+            distance_streams(*args)
     if len(sys.argv) > 4:
         with server(data) as args:
             clients(*args, *sys.argv[4:])

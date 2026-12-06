@@ -290,10 +290,8 @@ func receive(packet:Dictionary)->void:
 		player_hud.show()
 		if player_hud.figures.is_empty():player_hud.setup_preview(view.art)
 		view.rebuild(state,frame.terrain,frame.scenery,frame.catalog.planets())
-	elif latest.players!=packet.players:
-		var index:int=state.actors.size()-packet.players.size()+1
-		while index<mini(previous.size(),state.actors.size()) and previous[index].id==state.actors[index].id:index+=1
-		view.sync_teammates(state.actors,index)
+	elif not packet.entered.is_empty() or not packet.left.is_empty():
+		view.sync_roster(previous,state.actors)
 	if player_hud.panel.visible and (latest.is_empty() or latest.items!=packet.items or latest.bag_names!=packet.bag_names):
 		player_hud.bag.draw_inventory(frame.inventory(packet))
 	player_hud.draw_personal_state(state)
@@ -330,8 +328,8 @@ func receive(packet:Dictionary)->void:
 	latest=packet
 	tools_menu.show()
 	var result:String={0:"",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"需要主人权限"}.get(int(packet.result),"操作未完成")
-	status.text="金币 %d"%int(packet.gold)
-	if not markers.is_empty():status.text+=" · %d 位队友在线"%markers.size()
+	status.text="金币 %d · 在线 %d 人"%[int(packet.gold),int(packet.online_count)]
+	if not markers.is_empty():status.text+=" · %d 位队友在附近"%markers.size()
 	if not result.is_empty():status.text+="\n"+result
 	deadline=Time.get_ticks_msec()+10000
 

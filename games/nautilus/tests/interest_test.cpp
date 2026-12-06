@@ -1,0 +1,84 @@
+#include "../server/interest.hpp"
+#include <iostream>
+#include <stdexcept>
+
+using namespace nautilus::lan;
+namespace {
+constexpr InterestRules rules{30,80,150,165,100,2,5,10,100,64,32};
+void check(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
+nautilus_actor actor(uint64_t id,double meters,double radius){
+    nautilus_actor row{};
+    row.id=id;
+    row.p={std::sin(meters/radius),std::cos(meters/radius),0};
+    return row;
+}
+void boundary(){
+    InterestWorld world(rules,256);
+    world.actors={actor(1,0,256),actor(2,30,256),actor(3,80,256),actor(4,150,256),actor(5,166,256)};
+    world.index_actors();
+    Interest set;
+    const std::unordered_set<uint64_t> online{1,2,4,5};
+    set.select(world,1,2,online);
+    check(set.entered.size()==4&&set.members.at(2).period==2&&set.members.at(3).period==5&&
+          set.members.at(4).period==10,"distance tiers");
+    check(set.players==std::vector<uint64_t>({1,2,4}),"player and NPC roster");
+    std::unordered_map<uint64_t,int> counts;
+    for(unsigned t=4;t<=102;t+=2){
+        set.select(world,1,t,online);
+        for(auto id:set.updates)++counts[id];
+        check(set.entered.empty()&&set.left.empty(),"stable membership");
+    }
+    check(counts[2]==50&&counts[3]==20&&counts[4]==10,"delivery cadence");
+    auto move=[&](double meters,unsigned tick){
+        world.actors[3]=actor(4,meters,256);
+        world.grid.update(3,nautilus::scale(world.actors[3].p,256));
+        set.select(world,1,tick,online);
+    };
+    move(165,104);
+    check(set.members.contains(4),"inclusive retention radius");
+    move(166,106);
+    check(set.left==std::vector<uint64_t>{4},"explicit removal");
+    move(158,108);
+    check(!set.members.contains(4),"hysteresis");
+    move(149,110);
+    check(set.entered==std::vector<uint64_t>{4}&&std::count(set.updates.begin(),set.updates.end(),4),"reenter with baseline");
+    world.enemies[1]={5};
+    set.select(world,1,112,online);
+    check(set.members.at(5).fighting&&set.members.at(5).period==2,"distant combat priority");
+    world.enemies.clear();
+    set.fighting_until[5]=116;
+    set.select(world,1,116,online);
+    check(set.members.contains(5),"hit retention");
+    set.select(world,1,118,online);
+    check(!set.members.contains(5),"combat expiry");
+}
+void load(size_t count,bool dense){
+    InterestWorld world(rules,256);
+    std::unordered_set<uint64_t> online;
+    for(size_t i=0;i<count;++i){
+        const double arc=dense?double(i%20):2*std::numbers::pi*world.radius*i/count;
+        world.actors.push_back(actor(i+1,arc,world.radius));
+        online.insert(i+1);
+    }
+    world.index_actors();
+    std::vector<Interest> views(count);
+    // 30 个模拟步覆盖最密场景首轮入场，再核对每个接收方的预算与公平性。
+    size_t rows=0;
+    for(unsigned tick=2;tick<=30;tick+=2){
+        rows=0;
+        for(size_t i=0;i<count;++i){
+            auto& view=views[i];
+            view.select(world,i+1,tick,online);
+            check(view.updates.front()==i+1&&view.updates.size()<=rules.snapshot_rows,"per-peer budget");
+            rows+=view.updates.size();
+        }
+    }
+    const size_t expected=dense?count:1+2*size_t(150*count/(2*std::numbers::pi*world.radius));
+    for(const auto& view:views)check(view.members.size()==expected,"complete membership under budget");
+    std::cout<<count<<(dense?" clustered":" spread")<<": members/peer="<<expected<<", rows at step 30="<<rows<<'\n';
+}
+}
+int main(){
+    boundary();
+    for(auto n:{32,128,512})for(bool dense:{false,true})load(n,dense);
+}
