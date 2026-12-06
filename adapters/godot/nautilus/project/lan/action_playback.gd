@@ -49,6 +49,8 @@ func input(seq:int,action:int,flags:int,direction:Vector3,packet:Dictionary,stat
 		command.distance=float(config.step_m if action==21 else config.roll_m)*state.surface_scale
 		command.curve=config.curve
 	elif action in [22,23,30,31,3,20,29,32]:
+		# 攻击和蓄力要求着地。本机刚起跳时，高度快照可能仍是零。
+		if state.height>0 or motion.profile.has("gravity"):return
 		var channel:=int(action in [29,30,31,32])
 		var preview:Array=packet.attack_preview[channel]
 		if str(preview[0]).is_empty():return
@@ -112,6 +114,7 @@ func preview(f:Dictionary,cmd:Dictionary,now:float)->void:
 		f.dodge_phase=t
 		return
 	if cmd.has("preview"):
+		if f.height>0:return
 		var preparing:=action in [22,30]
 		# 挥击中的后继输入由服务端缓存；只有起手或从准备姿势释放才预播。
 		if f.attack.stage!=0 and (preparing or action not in [23,31] or f.attack.stage not in [5,6]):return

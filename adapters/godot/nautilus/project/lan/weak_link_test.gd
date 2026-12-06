@@ -125,7 +125,31 @@ func check_action_preview()->bool:
 	playback.record(1,fighter,11,.20)
 	playback.confirm(7,.20)
 	var next:Dictionary=playback.draw(frame,.016,.20).attack
-	return next.serial==2 and is_equal_approx(next.pose_phase,.55)
+	if next.serial!=2 or not is_equal_approx(next.pose_phase,.55):return false
+	# 起跳的确认帧还没到，按下和释放攻击也应保持跳跃姿势。
+	attack.merge({"stage":0,"animation":"","pose_phase":-1.},true)
+	playback.record(1,fighter,12,.22)
+	playback.input(8,4,0,Vector3.ZERO,packet,frame.state,.22,frame.timeline)
+	playback.input(9,22,32,Vector3.ZERO,packet,frame.state,.23,frame.timeline)
+	var rising:Dictionary=playback.draw(frame,.016,.24).combat_actors[1]
+	if rising.height<=0 or rising.attack.stage!=0:return false
+	playback.input(10,23,0,Vector3.ZERO,packet,frame.state,.25,frame.timeline)
+	if playback.draw(frame,.016,.26).attack.stage!=0:return false
+	playback.confirm(10,.28)
+	frame.timeline.end_profile()
+	# 即使没有本机预测轨迹，服务端给出的离地高度也应阻止预播。
+	fighter.height=.3
+	frame.state.height=.3
+	playback.record(1,fighter,15,.28)
+	playback.input(11,22,32,Vector3.ZERO,packet,frame.state,.29,frame.timeline)
+	if playback.draw(frame,.016,.30).attack.stage!=0:return false
+	playback.input(12,23,0,Vector3.ZERO,packet,frame.state,.31,frame.timeline)
+	fighter.height=0.
+	frame.state.height=0.
+	playback.record(1,fighter,17,.32)
+	if playback.draw(frame,.016,.32).attack.stage!=0:return false
+	playback.input(13,22,32,Vector3.ZERO,packet,frame.state,.33,frame.timeline)
+	return playback.draw(frame,.016,.34).attack.stage==5
 
 func _process(dt:float)->bool:
 	var now:=Time.get_ticks_usec()*.000001
