@@ -110,6 +110,10 @@ nautilus_error nautilus_set_spatial_query(nautilus_context* c,gamekit_segment_qu
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
     c->spatial={provider,user};return NAUTILUS_OK;
 }
+nautilus_error nautilus_enable_planet_physics(nautilus_context* c){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->universe->enable_planet_physics();});
+}
 nautilus_error nautilus_set_motion_provider(nautilus_context* c,gamekit_surface_motion surface,gamekit_vertical_motion vertical,void* user){
     if(!c||(bool(surface)!=bool(vertical)))return NAUTILUS_INVALID_ARGUMENT;
     c->surface_motion=surface;c->vertical_motion=vertical;c->motion_user=user;
@@ -166,8 +170,7 @@ nautilus_error nautilus_submit_input(nautilus_context* c,int32_t walk,int32_t st
     return guard([&]{return c->universe->submit_input(walk,steer,flags,action);});
 }
 nautilus_error nautilus_submit_motion(nautilus_context* c,nautilus_vec3 movement,nautilus_vec3 facing,uint32_t flags,uint32_t action,uint64_t locked_id){
-    const auto valid=[](nautilus_vec3 v){return nautilus::dot(v,v)==0||nautilus::valid_unit(v);};
-    if(!c||!valid(movement)||!valid(facing))return NAUTILUS_INVALID_ARGUMENT;
+    if(!c||!nautilus::valid_input_direction(movement)||!nautilus::valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{
         const auto result=c->universe->submit_input(nautilus::dot(movement,movement)>0,0,flags,action,locked_id);
         if(result==NAUTILUS_OK)c->active()->set_motion(movement,facing,action);
@@ -366,7 +369,11 @@ nautilus_error nautilus_capture_save(nautilus_context* c,const char** data,uint3
 }
 nautilus_error nautilus_restore_universe(nautilus_context* c,const char* data,uint32_t size){
     if(!c||!data||!size)return NAUTILUS_INVALID_ARGUMENT;
-    try{auto next=nautilus::Universe::restore(c->universe->data_root(),{data,size});c->universe=std::move(next);return NAUTILUS_OK;}
+    try{
+        auto next=nautilus::Universe::restore(c->universe->data_root(),{data,size});
+        if(c->universe->uses_planet_physics()&&next->enable_planet_physics()!=NAUTILUS_OK)return NAUTILUS_INTERNAL_ERROR;
+        c->universe=std::move(next);return NAUTILUS_OK;
+    }
     catch(const std::bad_alloc&){return NAUTILUS_INTERNAL_ERROR;}catch(...){return NAUTILUS_INVALID_SAVE;}
 }
 }

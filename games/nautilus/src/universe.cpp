@@ -52,6 +52,15 @@ Universe::Universe(const std::filesystem::path& root,uint32_t seed,uint64_t play
     if(starter_kit)active_->grant_starter_items();
     refresh_weather();
 }
+nautilus_error Universe::enable_planet_physics(){
+#ifdef NAUTILUS_PLANET_PHYSICS
+    if(!physical_)active_->enable_planet_physics();
+    physical_=true;
+    return NAUTILUS_OK;
+#else
+    return NAUTILUS_DENIED;
+#endif
+}
 void Universe::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
     if(path=="templates/universe.yaml"){
         const auto next=load_universe_config(root/path);
@@ -166,6 +175,9 @@ std::unique_ptr<Game> Universe::activate(const PlanetEntry& e,const PlayerData& 
     for(auto& b:progress.bushes)b.ready=std::max(0.,b.ready-elapsed);
     for(auto& ready:progress.resource_ready)ready=std::max(0.,ready-elapsed);
     if(!next->restore_split(player,progress))throw std::runtime_error("星球状态恢复失败");
+#ifdef NAUTILUS_PLANET_PHYSICS
+    if(physical_)next->enable_planet_physics();
+#endif
     next->set_time(tick_);
     return next;
 }
@@ -184,7 +196,7 @@ nautilus_error Universe::travel(uint64_t id,uint32_t action){
     // 先完整准备候选会话与离开星球的数据。失败前不修改所有权或玩家。
     if(id!=current_id_){
         auto progress=active_->capture_planet(tick_);
-        auto player=active_->capture_player();player.current_planet_id=id;player.p={0,1,0};player.f={0,0,-1};
+        auto player=active_->capture_player();player.current_planet_id=id;player.p={0,1,0};player.f={0,0,-1};player.motion={};
         auto next=activate(*target,player,target->progress?&*target->progress:nullptr);
         if(!target->progress)target->generation=generation_defaults_[target->data.style-NAUTILUS_FOREST];
         auto* source=find(current_id_);source->progress=std::move(progress);

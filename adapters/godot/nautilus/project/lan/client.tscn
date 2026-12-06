@@ -2,5 +2,5 @@
 
 [ext_resource type="Script" path="res://lan/client.gd" id="1"]
 
-[node name="LAN" type="Node"]
+[node name="LAN" type="Node3D"]
 script = ExtResource("1")

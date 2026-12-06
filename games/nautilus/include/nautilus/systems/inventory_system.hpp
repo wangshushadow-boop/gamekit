@@ -8,6 +8,7 @@
 #include <array>
 #include <filesystem>
 #include <string_view>
+#include <span>
 #include <vector>
 #include <unordered_map>
 
@@ -31,12 +32,12 @@ public:
     void load_templates(const std::filesystem::path& root);
     void create_merchant();
     void create_player_bags();
-    bool create_guest_bag(ActorId actor);
-    gamekit::inventory::InventoryError give(ActorId actor,std::string_view item);
+    bool create_guest_bags(ActorId actor,size_t count);
+    gamekit::inventory::InventoryError give(ActorId actor,std::string_view item,uint32_t quantity=1);
     bool consume_one(ActorId actor,std::string_view item);
     void attach(uint64_t actor);
     // 重生时使用内部临时容器，保留原始装备实例。
-    struct Recovery {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};uint64_t actor_bag=0;};
+    struct Recovery {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};std::vector<uint64_t> actor_bags;};
     Recovery release_for_respawn(uint64_t actor);
     void restore_after_respawn(uint64_t actor,const Recovery& recovery);
 
@@ -64,6 +65,7 @@ public:
     void release_npc(uint64_t actor);
     uint32_t equipment_mask() const noexcept;
     const std::vector<std::string>& bag_names() const noexcept{return bag_names_;}
+    std::vector<std::string> bag_names_for(ActorId actor)const;
     uint32_t player_item_count(std::string_view definition) const;
     uint32_t merchant_item_count(std::string_view definition) const{return item_count(merchant_bag_,definition);}
     gamekit::inventory::InventoryError add_player(std::string_view item,uint32_t quantity);
@@ -76,9 +78,9 @@ public:
     void erase_warehouse(uint64_t building_id);
     nautilus_error equip_bag_item(uint64_t actor,uint64_t item_id,int32_t target_slot);
     bool equip_definition(uint64_t actor,uint32_t gear,bool& changed);
-    bool valid_unequip_arguments(uint32_t slot,int32_t bag,uint32_t cell) const noexcept;
+    bool valid_unequip_arguments(ActorId actor,uint32_t slot,int32_t bag,uint32_t cell) const noexcept;
     nautilus_error unequip_slot(uint64_t actor,uint32_t slot,int32_t bag,uint32_t cell,bool& swapped);
-    nautilus_error move_item(uint64_t id,uint32_t bag,uint32_t cell);
+    nautilus_error move_item(ActorId actor,uint64_t id,uint32_t bag,uint32_t cell);
     nautilus_error rename_bag(uint32_t bag,std::string_view name);
     uint32_t craft(uint32_t wood,uint32_t stone,std::string_view product);
     PlayerInventoryView view(uint64_t actor,uint64_t gold) const;
@@ -90,17 +92,18 @@ public:
     uint32_t trade(gamekit::economy::EconomyManager& economy,uint64_t& request,
         uint64_t player_wallet,uint64_t merchant_wallet,uint32_t action,ActorId guest=0);
 private:
+    std::span<const uint64_t> bags_for(ActorId actor) const noexcept;
     gamekit::inventory::InventorySnapshot warehouse_snapshot(uint64_t building_id) const;
     uint64_t ensure_warehouse(uint64_t building_id);
     nautilus_player_item item_view(uint64_t id,std::string_view definition,uint32_t quantity,
         int32_t slot,int32_t bag_index,uint32_t cell) const;
     std::unordered_map<uint64_t,uint64_t> warehouse_bags_;
     uint32_t item_count(uint64_t bag,std::string_view definition) const;
-    std::vector<uint64_t> preferred_bags(std::string_view item) const;
+    std::vector<uint64_t> preferred_bags(ActorId actor,std::string_view item) const;
     const Config& config_;
     gamekit::inventory::InventoryManager inventory_;
     gamekit::equipment::EquipmentManager equipment_;
-    struct ActorLoadout {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};};
+    struct ActorLoadout {std::vector<uint64_t> bags;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};};
     std::unordered_map<uint64_t,ActorLoadout> actor_loadouts_;
     uint64_t player_actor_id_=0,merchant_bag_=0;
     uint64_t revision_=1;

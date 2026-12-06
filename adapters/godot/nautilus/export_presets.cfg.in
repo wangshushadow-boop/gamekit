@@ -3,7 +3,7 @@ name="Windows"
 platform="Windows Desktop"
 runnable=true
 export_filter="all_resources"
-include_filter="art/catalog.json,input/defaults.yaml,gear_visual.yaml,combat_feedback.yaml,input_behavior.yaml,movement_visual.yaml"
+include_filter="art/catalog.json,input/defaults.yaml,gear_visual.yaml,combat_feedback.yaml,input_behavior.yaml,movement_visual.yaml,render_performance.yaml"
 exclude_filter="data/*,smoke.gd"
 export_path=""
 

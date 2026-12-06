@@ -61,7 +61,7 @@ void CombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const 
         }
     }
 }
-Vec3 CombatExecutor::ground(const ActorRuntime& a)const noexcept{return scale(a.pose.p,config_.radius+planet_.height(a.pose.p));}
+Vec3 CombatExecutor::ground(const ActorRuntime& a)const noexcept{return scale(a.pose.p,config_.radius+planet_.height(a.pose.p)+a.support_offset_m);}
 Capsule CombatExecutor::hurt_body(const ActorRuntime& a)const noexcept{return body_capsule(ground(a),a.pose.p,a.height_,geometry_.body(a.kind));}
 SocketFrame CombatExecutor::sample_socket(const ActorRuntime& a,uint32_t gear,uint32_t socket,std::string_view clip,double phase,uint64_t serial)const{
     nautilus_pose_sample_request q{};

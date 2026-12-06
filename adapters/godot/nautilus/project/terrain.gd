@@ -2,6 +2,7 @@ extends MeshInstance3D
 # 使用核心提供的经纬网格，仅生成渲染网格和地表贴合高度。
 var radius: float
 var home_basis: Basis
+var floor_blocks: Array
 var width: int
 var rows: int
 var heights: PackedFloat32Array
@@ -9,10 +10,11 @@ var shore_vertices := PackedVector3Array()
 
 func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Array) -> void:
 	radius = r
-	home_basis = Basis(Vector3.RIGHT,6.0/r)
+	home_basis = Basis(Vector3.RIGHT,float(data.home_distance_m)/r)
 	width = data.width
 	rows = data.height
 	heights = data.heights
+	floor_blocks = data.home_floor
 	var palette: Array[Color] = [Color("#749976"), Color("#76b8d9"), Color("#65b6d3"), Color("#859282")]
 	if style == 3:
 		palette.assign([Color("#e6c28a"),Color("#367d9c"),Color("#409ca6"),Color("#bc8b66")])
@@ -23,14 +25,12 @@ func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Ar
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
+	var indices: PackedInt32Array = data.indices
 	var surface_mask := PackedVector2Array()
 	for y in range(rows):
 		for x in range(width):
-			var theta := PI * y / (rows - 1)
-			var phi := TAU * (x % (width - 1)) / (width - 1)
-			var p := Vector3(sin(theta)*cos(phi), cos(theta), sin(theta)*sin(phi))
 			var k := y * width + x
+			var p: Vector3 = data.directions[k]
 			vertices.append(p * (radius + heights[k]))
 			colors.append(palette[data.surfaces[k]])
 			if style == 1:
@@ -43,8 +43,7 @@ func rebuild(data: Dictionary, r: float, style: int, tree_sites: PackedVector3Ar
 			elif style in [2,3,4]:
 				var kind: int = data.surfaces[k]
 				surface_mask.append(Vector2(float(kind in [1,2]),float(kind == 3)))
-			if y < rows - 1 and x < width - 1:
-				indices.append_array(PackedInt32Array([k,k+width,k+1,k+1,k+width,k+width+1]))
+
 	# 用实际高差计算坡面法线，经度方向跨接缝取样。
 	for y in range(rows):
 		for x in range(width):
@@ -156,14 +155,20 @@ func ground_contact(vertices: PackedVector3Array, up: Vector3, x: int, y: int) -
 		if hit != null: return hit
 	return null
 
-func surface_position(p: Vector3, offset: float = 0.0) -> Vector3:
+func home_surface_radius(p:Vector3)->float:
 	var local:=home_basis*p
-	if local.y>0:
-		var foot:=local*(radius/local.y)
-		if absf(foot.x)<=3 and absf(foot.z)<=2.5:
-			return p*((radius+0.5)/local.y+offset)
-		if absf(foot.x)<=0.84 and foot.z>2.5 and foot.z<4.5:
-			return p*((radius+0.1*ceilf((4.5-foot.z)/0.4))/local.y+offset)
+	if local.y<=0:return 0.0
+	var foot:=local*(radius/local.y)
+	for block in floor_blocks:
+		var center:Vector3=block[0]
+		var half:Vector3=block[1]*0.5
+		if absf(foot.x-center.x)<=half.x and absf(foot.z-center.z)<=half.z:
+			return (radius+center.y+half.y)/local.y
+	return 0.0
+
+func surface_position(p: Vector3, offset: float = 0.0) -> Vector3:
+	var home_r:=home_surface_radius(p)
+	if home_r>0:return p*(home_r+offset)
 	var x := fposmod(atan2(p.z,p.x),TAU) / TAU * (width-1)
 	var y := acos(clampf(p.y,-1.0,1.0)) / PI * (rows-1)
 	var ix := mini(width-2, floori(x))
@@ -173,11 +178,8 @@ func surface_position(p: Vector3, offset: float = 0.0) -> Vector3:
 	return p * (radius+h+offset)
 
 func wildlife_foot(p:Vector3)->Vector3:
-	var local:=home_basis*p
-	if local.y>0:
-		var foot:=local*(radius/local.y)
-		if (absf(foot.x)<=3 and absf(foot.z)<=2.5) or (absf(foot.x)<=0.84 and foot.z>2.5 and foot.z<4.5):
-			return surface_position(p)
+	var home_r:=home_surface_radius(p)
+	if home_r>0:return p*home_r
 	return prop_foot(p)+p*0.06
 
 func prop_foot(p: Vector3) -> Vector3:

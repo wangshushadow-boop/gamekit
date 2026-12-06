@@ -13,7 +13,8 @@ public:
         :config_(config),actors_(actors),characters_(characters),inventory_system_(inventory),economy_system_(economy),
          action_system_(actions),weapon_system_(weapons),ability_system_(abilities),messages_(messages){}
     void validate_catalog()const;
-    void grant_starter_items();
+    bool grant_starter_items(ActorId actor);
+    bool equip_starter_main_hand(ActorId actor);
     uint32_t player_item_count(std::string_view definition)const;
     gamekit::inventory::InventoryError add_player(std::string_view item,uint32_t quantity);
     auto give(ActorId actor,std::string_view item){return inventory_system_.give(actor,item);}
@@ -33,9 +34,8 @@ public:
     nautilus_shop_state shop(bool near_shop)const;
     void trade(uint32_t action,bool near_shop);
     uint32_t craft(uint32_t wood,uint32_t stone,std::string_view product){return inventory_system_.craft(wood,stone,product);}
-    nautilus_error equip_item(uint64_t item_id,int32_t target_slot);
-    nautilus_error unequip_slot(uint32_t slot,int32_t bag,uint32_t cell);
-    nautilus_error move_item(uint64_t id,uint32_t bag,uint32_t cell);
+    nautilus_error equip_item(ActorRuntime& actor,uint64_t item_id,int32_t target_slot);
+    nautilus_error unequip_slot(ActorRuntime& actor,uint32_t slot,int32_t bag,uint32_t cell);
     nautilus_error rename_bag(uint32_t bag,std::string_view name);
     bool equip_definition(uint32_t gear);
     void equip_tool(bool steel=true);
@@ -45,13 +45,15 @@ public:
     nautilus_error bind_quickslot(uint32_t slot,uint32_t gear);
     nautilus_error bind_quickslot_item(uint32_t slot,uint64_t item);
     nautilus_error swap_quickslots(uint32_t first,uint32_t second);
-    void select_quickslot(uint32_t index);
-    const auto& quickslots()const noexcept{return quickslots_;}
-    nautilus_player_attributes player_attributes()const;
+    void select_quickslot(ActorRuntime& actor,uint32_t index);
+    void select_quickslot(uint32_t index){select_quickslot(player_actor(),index);}
+    nautilus_error bind_quickslot_item(ActorRuntime& actor,uint32_t slot,uint64_t item);
+    const auto& quickslots()const noexcept{return player_actor().quickslots;}
+    nautilus_player_attributes attributes_for(const ActorRuntime& actor)const;
+    nautilus_player_attributes player_attributes()const{return attributes_for(player_actor());}
     const PlayerInventoryView& player_inventory_view()const;
     PlayerInventoryView player_inventory()const;
 private:
-    nautilus_error equip_bag_item(uint64_t item_id,int32_t target_slot);
     ActorRuntime& player_actor()noexcept{return actors_.player();}
     const ActorRuntime& player_actor()const noexcept{return actors_.player();}
     bool switching()const noexcept{return action_system_.switch_phase(player_actor())>=0;}
@@ -66,7 +68,6 @@ private:
     const WeaponSystem& weapon_system_;
     const AbilitySystem& ability_system_;
     MessageSink messages_;
-    std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots_{};
     mutable PlayerInventoryView inventory_view_cache_;
     mutable uint64_t inventory_cache_revision_=0,inventory_cache_gold_=0,inventory_cache_actor_=0;
 };

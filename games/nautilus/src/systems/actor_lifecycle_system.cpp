@@ -95,7 +95,7 @@ void ActorLifecycleSystem::respawn(size_t index){
     actors_.assign_id(index,create_actor(a.kind,faction));
     // 重生刷新落点，极端拥挤时保留原巢穴。
     if(a.random_spawn)random_combatant_pose(a.nest,static_cast<uint32_t>(a.id),false);
-    a.pose=a.nest;a.target_id=0;
+    a.pose=a.nest;a.target_id=0;a.support_offset_m=0;
     if(index==0)inventory_system_.attach(a.id);
     if(index!=0){a.set_mode(NAUTILUS_IDLE);if(a.control)*a.control={};a.height_=a.vertical_speed_=0;a.stance_=NAUTILUS_WALK;if(a.combat)*a.combat={};inventory_system_.restore_after_respawn(a.id,recovery);}
     else a.mode=NAUTILUS_IDLE;

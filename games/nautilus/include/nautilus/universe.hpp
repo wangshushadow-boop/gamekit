@@ -33,6 +33,10 @@ public:
     uint32_t update(double elapsed_ms);
     nautilus_error travel(uint64_t id,uint32_t action);
     std::string save()const;
+    std::string save_shared()const;
+    void resume_guests();
+    nautilus_error enable_planet_physics();
+    bool uses_planet_physics()const noexcept{return physical_;}
     static std::unique_ptr<Universe> restore(const std::filesystem::path& root,std::string_view text);
 private:
     PlanetEntry* find(uint64_t id) noexcept;
@@ -40,6 +44,7 @@ private:
     void generate();
     void refresh_weather() noexcept;
     std::unique_ptr<Game> activate(const PlanetEntry&,const PlayerData&,const PlanetProgress*)const;
+    bool physical_=false;
     std::filesystem::path root_;
     UniverseConfig config_;
     std::array<ClimateTemplate,4> climates_;
@@ -47,6 +52,7 @@ private:
     uint32_t initial_seed_,initial_style_;
     std::array<PlanetGeneration,4> generation_defaults_;
     std::vector<PlanetEntry> planets_;
+    std::vector<PlayerData> offline_guests_;
     std::unique_ptr<Game> active_;
 };
 }

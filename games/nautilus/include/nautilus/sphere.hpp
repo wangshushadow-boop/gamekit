@@ -18,6 +18,7 @@ Vec3 transport_tangent(Vec3 from,Vec3 to,Vec3 tangent) noexcept;
 Vec3 scale(Vec3 a,double k) noexcept;
 bool valid_pose(Pose p) noexcept;
 bool valid_unit(Vec3 p) noexcept;
+inline bool valid_input_direction(Vec3 p) noexcept {return (p.x==0&&p.y==0&&p.z==0)||valid_unit(p);}
 void turn(Pose& p,double angle) noexcept;
 void advance(Pose& p,double arc) noexcept;
 Pose place(double x,double z,double radius) noexcept;

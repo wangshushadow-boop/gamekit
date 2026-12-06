@@ -1,5 +1,6 @@
 #pragma once
 #include <limits>
+#include <functional>
 #include "nautilus/systems/combat_geometry.hpp"
 #include "nautilus/systems/spatial_system.hpp"
 #include "nautilus/planet.hpp"
@@ -13,9 +14,13 @@ public:
         gamekit::character::CharacterManager& characters,const Planet& planet)
         :config_(config),spatial_(spatial),actors_(actors),characters_(characters),planet_(planet){set_bodies(CombatGeometry{});}
     bool execute(ActorRuntime& actor,const ActorCommand& command,double distance_m,double dt,
-        bool avoid,bool slide=false,double limit_m=std::numeric_limits<double>::infinity()) noexcept;
+        bool avoid,bool slide=false,double limit_m=std::numeric_limits<double>::infinity());
     double update_player(double dt,ActionSystem& actions,bool projectile){return update_actor(actors_.player(),dt,actions,projectile);}
     double update_actor(ActorRuntime& player,double dt,ActionSystem& actions,bool projectile);
+    struct Collider {Vec3 base,up;double radius,height;};
+    using PlayerMotion=std::function<void(ActorRuntime&,BodyProfile,Vec3,double,bool,std::span<const Collider>)>;
+    void set_player_motion(PlayerMotion motion){player_motion_=std::move(motion);}
+    std::optional<Pose> guest_spawn()const;
     bool water_at(Vec3 p)const;
     // 地面步速换算为球面移动速度，负值表示倒退。
     double ground_speed(Pose direction,double speed_mps)const noexcept;
@@ -26,6 +31,9 @@ private:
     double body_radius(unsigned kind) const noexcept {
         return kind==NAUTILUS_PLAYER?config_.player_radius_m:bodies_[kind].radius;
     }
+    bool move_player(ActorRuntime& actor,Vec3 delta,double dt,bool integrate_gravity);
+    PlayerMotion player_motion_;
+    std::optional<Vec3> pending_motion_;
     double max_body_radius() const noexcept;
     std::array<BodyProfile,3> bodies_;
     const Config& config_;

@@ -1,35 +1,21 @@
-extends Node3D
+extends "res://player_controls.gd"
 
-const WorldView=preload("res://world_view.gd")
 const HUD=preload("res://hud.gd")
 const PerformancePanel=preload("res://ui/performance_panel.gd")
-const InputBindings=preload("res://input/bindings.gd")
 const CursorStyle=preload("res://ui/cursor.gd")
-const Gestures=preload("res://input_gestures.gd")
-# 键位只产生输入意图；长短按、双击识别不进入 C++ 业务。
-const COMMANDS={"interact":1,"plant":2}
-const DIRECTIONS=["walk_forward","walk_back","move_left","move_right"]
-const MOTION=["sprint","crouch","secondary_action"]
 var tuning=preload("res://ui/tuning.gd").new()
 var window_layout=preload("res://ui/window_layout.gd").new()
-# 两个输入通道的实际能力由 C++ 快照提供。
-var primary_binding:Dictionary={}
-var secondary_binding:Dictionary={}
-var aim_action:String=""
 var reticle:=preload("res://ui/bow_reticle.gd").new()
-var gestures=Gestures.new()
-var evade_direction:=Vector3.ZERO
 const PANELS={"inventory":0,"home":1,"shop":2,"star_map":3}
-var bindings=InputBindings.new()
-var save_path:="user://nautilus.yaml"
+const SaveData=preload("res://ui/tuning_data.gd")
+var save_path:=SaveData.SAVE_PATH
+var save_lock:=TCPServer.new()
 var game=NautilusBridge.new()
-var view=WorldView.new()
 var hud=HUD.new()
 var performance_panel=PerformancePanel.new()
 var active_planet:=-1
 var inventory_revision_seen:int=-1
 var refresh_perf:Dictionary={}
-var pending:Array[int]=[]
 var ready_to_play:=false
 const SAVE_INTERVAL_MS:=3000
 const SAVE_BATCH_MS:=500
@@ -51,11 +37,9 @@ func _ready()->void:
 				window.size=restored
 				window.move_to_center()
 		window_layout.track(window,"game")
-	if not bindings.load_defaults("res://input/defaults.yaml") or not gestures.load_config("res://input_behavior.yaml"):
+	if not load_gameplay_input():
 		push_error("缺少或无效的公共输入配置")
 		return
-	view.lock_range_m=gestures.lock_range_m
-	view.camera_look_up_deg=gestures.camera_look_up_deg
 	add_child(view)
 	add_child(hud)
 	hud.add_child(performance_panel)
@@ -87,27 +71,41 @@ func _ready()->void:
 
 func continue_game()->void:
 	# 等玩家选择继续后再读档，停留在启动菜单时不推进模拟或写入存档。
+	if not SaveData.hold_save(save_lock):
+		hud.intro.title.text="本机另一个世界正在使用这份存档"
+		return
 	var data:=FileAccess.get_file_as_bytes(save_path)
 	var overrides:Variant=tuning.DATA.decode(data)
 	var root:String=tuning.prepare_start(overrides.get("base",{}),overrides.get("creation",{})) if overrides is Dictionary else ""
 	if root!="" and game.start(root,42,1)==0 and game.restore_data(tuning.DATA.progress(data))==0:
 		enter_world()
 	else:
+		save_lock.stop()
 		game=NautilusBridge.new()
 		hud.intro.title.text="存档读取失败，请检查存档或创建新家园。"
 
 func new_home(seed:int,style:int)->void:
+	if not SaveData.hold_save(save_lock):
+		hud.intro.title.text="本机另一个世界正在使用这份存档"
+		return
 	var root:String=tuning.prepare_start(tuning.next_defaults())
 	var result:int=game.start(root,seed,style,int(seed)+2,true) if root!="" else ERR_CANT_OPEN
 	if result!=0:
+		save_lock.stop()
 		hud.notice("创建星球失败：%s" % result)
 		return
-	if save_game():
-		enter_world()
-	else:
-		game=NautilusBridge.new()
+	enter_world(true)
 
-func enter_world()->void:
+func enter_world(new_world:bool=false)->void:
+	if game.enable_planet_physics()!=0:
+		save_lock.stop()
+		hud.intro.title.text="星球碰撞初始化失败"
+		game=NautilusBridge.new()
+		return
+	if new_world and not save_game():
+		save_lock.stop()
+		game=NautilusBridge.new()
+		return
 	next_save_ms=Time.get_ticks_msec()+SAVE_INTERVAL_MS
 	hud.intro.hide()
 	ready_to_play=true
@@ -155,6 +153,7 @@ func _notification(what:int)->void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and ready_to_play: save_game()
 
 func _exit_tree()->void:
+	CursorStyle.uninstall()
 	window_layout.save()
 
 func allows_world_input()->bool:
@@ -190,90 +189,15 @@ func dispatch_action(action:String, key:String, repeated:bool)->bool:
 			pending.append(24+int(action.trim_prefix("quickslot_"))-1)
 		return true
 	if not allows_world_input() and not (placing_home() and action in DIRECTIONS):return false
-	if action=="lock_on":
-		if not repeated and view.distance<60:view.toggle_lock()
+	if action=="primary_action" and not repeated and not hud.panel.visible and view.distance<60 and game.construction_tool_equipped():
+		release_input()
+		hud.show_tab(1)
 		return true
-	if action in DIRECTIONS:
-		if not repeated and not bindings.held.has(key):
-			var was_held:bool=bindings.pressed(action)
-			bindings.down(key)
-			if not was_held:
-				if not placing_home() and action!="walk_forward" and gestures.direction_pressed(action,Time.get_ticks_msec()) and view.distance<60 and not bindings.pressed("dodge"):
-					queue_evade(21,direction_for(action))
-				# 翻滚键先于方向键、且尚未提交固定步时，补全本次翻滚方向。
-				if bindings.pressed("dodge") and 18 in pending and evade_direction==Vector3.ZERO:
-					evade_direction=movement_direction()
-		return true
-	if action=="dodge":
-		if not repeated and not bindings.held.has(key) and view.distance<60:
-			bindings.down(key)
-			queue_evade(18,movement_direction())
-		return true
-	if action in ["primary_action","secondary_action"]:
-		if action=="primary_action" and not repeated and not hud.panel.visible and view.distance<60 and game.construction_tool_equipped():
-			release_input()
-			hud.show_tab(1)
-			return true
-		if not repeated:
-			var was_held:bool=bindings.pressed(action)
-			bindings.down(key)
-			var binding:Dictionary=primary_binding if action=="primary_action" else secondary_binding
-			if not was_held and view.distance<60 and not hud.panel.visible:
-				if int(binding.get("kind",0))==1:
-					if bool(binding.get("info",{}).get("projectile",false)) and aim_action!="" and not bindings.pressed(aim_action):return true
-					if gestures.attack_pressed(key,action=="secondary_action"):pending.append(30 if action=="secondary_action" else 22)
-				elif int(binding.get("kind",0))==3:view.set_bow_aim(true)
-		return true
-	if action=="jump":
-		# 地面松键起跳，空中再按触发第二跳；多个绑定共享同一次按压。
-		if not repeated and not bindings.held.has(key) and view.distance<60:
-			if not bindings.pressed("jump"):pending.append(28)
-			bindings.down(key)
-		return true
-	if action in MOTION:
-		if not repeated:
-			bindings.down(key)
-		return true
-	if COMMANDS.has(action):
-		if not repeated:pending.append(COMMANDS[action])
-		return true
-	return false
-
-func queue_evade(action:int,direction:Vector3)->void:
-	# 同一固定步最多发送一个闪避方向，取消未释放的蓄力和本帧攻击意图。
-	if 18 in pending or 21 in pending:return
-	gestures.cancel_attack()
-	for command in [3,20,22,23,29,30,31,32]:
-		while command in pending:pending.erase(command)
-	evade_direction=direction
-	pending.append(action)
+	return press_gameplay(action,key,repeated,not hud.panel.visible,placing_home())
 
 func release_key(key:String)->void:
-	var action:String=bindings.held.get(key,"")
-	bindings.up(key)
-	if action==aim_action and aim_action!="" and not bindings.pressed(action):
-		view.set_bow_aim(false)
-		reticle.hide()
-		if gestures.attack_key!="":
-			gestures.cancel_attack()
-			pending.erase(22);pending.erase(30)
-			game.pause_input()
-	if action=="jump" and not bindings.pressed("jump") and ready_to_play and allows_world_input() and view.distance<60:
-		pending.append(4)
-	if key==gestures.attack_key:
-		var attack:int=gestures.attack_released(key)
-		if attack>0 and ready_to_play and allows_world_input() and view.distance<60:
-			pending.append(attack)
-
-func direction_for(action:String)->Vector3:
-	var forward:Vector3=view.camera_forward()
-	var right:=forward.cross(view.up_before)
-	match action:
-		"walk_forward":return forward.normalized()
-		"walk_back":return -forward.normalized()
-		"move_left":return -right.normalized()
-		"move_right":return right.normalized()
-	return Vector3.ZERO
+	if release_gameplay_key(key,ready_to_play and allows_world_input()):game.pause_input()
+	if not view.bow_aim:reticle.hide()
 
 func _input(event:InputEvent)->void:
 	if not hud.settings.visible and event is InputEventKey and event.pressed and not event.echo:
@@ -327,10 +251,8 @@ func _input(event:InputEvent)->void:
 
 func _unhandled_input(event:InputEvent)->void:
 	if not ready_to_play or not allows_world_input():return
-	if event is InputEventMouseMotion and capture:view.rotate_view(event.relative)
+	if view.handle_camera_input(event,capture):return
 	if event is InputEventMouseButton and event.pressed:
-		if event.button_index==MOUSE_BUTTON_WHEEL_UP:view.zoom(.82);return
-		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN:view.zoom(1/.82);return
 		if not capture and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_MIDDLE]:
 			var id:int=view.pick_star(event.position) if event.button_index==MOUSE_BUTTON_LEFT else 0
 			if id:
@@ -344,13 +266,6 @@ func _unhandled_input(event:InputEvent)->void:
 			var key:String=bindings.token(event)
 			dispatch_action(bindings.action_for(key),key,false)
 
-func movement_direction() -> Vector3:
-	var forward:Vector3=view.camera_forward()
-	var right:=forward.cross(view.up_before)
-	var x:=int(bindings.pressed("move_right"))-int(bindings.pressed("move_left"))
-	var z:=int(bindings.pressed("walk_forward"))-int(bindings.pressed("walk_back"))
-	return (right*x+forward*z).normalized()
-
 func _physics_process(delta:float)->void:
 	if not ready_to_play:return
 	var movement:=Vector3.ZERO
@@ -358,17 +273,11 @@ func _physics_process(delta:float)->void:
 	var flags:=0
 	if get_window().has_focus() and allows_world_input():
 		if bool(primary_binding.get("info",{}).get("projectile",false)) or bool(secondary_binding.get("info",{}).get("projectile",false)):
-			var center:=get_viewport().get_visible_rect().get_center()
-			if view.lock_target>=0:
-				var origin:Vector3=view.actors[0].global_position+view.up_before*1.3
-				game.set_aim_ray(origin,origin.direction_to(view.lock_marker.global_position))
-			else:
-				game.set_aim_ray(view.camera.project_ray_origin(center),view.camera.project_ray_normal(center))
+			var ray:=aim_ray()
+			game.set_aim_ray(ray[0],ray[1])
 		movement=movement_direction()
-		var sprint:bool=bindings.pressed("sprint") and movement!=Vector3.ZERO and not view.bow_aim
-		flags=int(sprint) | (int(bindings.pressed("crouch"))<<1) | (int(bindings.pressed("secondary_action"))<<2) | (int(bindings.pressed("primary_action"))<<5) | (int(view.bow_aim)<<4) | (int(bindings.pressed("jump"))<<3)
-		facing=view.lock_facing() if view.lock_target>=0 and not sprint else movement
-		if view.bow_aim and view.lock_target<0:facing=(-view.camera.global_basis.z).slide(view.up_before).normalized()
+		flags=motion_flags(movement)
+		facing=facing_direction(movement,flags)
 	if get_window().has_focus() and placing_home():
 		movement=movement_direction()
 		facing=movement
@@ -416,15 +325,7 @@ func refresh(force:bool,dt:float=.02,keep_camera:bool=false)->void:
 	if state.is_empty():return
 	if active_planet!=state.planet_id and state.has("actor_ids"):state=game.snapshot()
 	var snapshot_ms:float=float(Time.get_ticks_usec()-snapshot_start)/1000.0
-	primary_binding=state.get("primary_binding",{})
-	secondary_binding=state.get("secondary_binding",{})
-	aim_action="primary_action" if int(primary_binding.get("kind",0))==3 else ("secondary_action" if int(secondary_binding.get("kind",0))==3 else "")
-	var guard_held:bool=(int(primary_binding.get("kind",0))==2 and bindings.pressed("primary_action")) or (int(secondary_binding.get("kind",0))==2 and bindings.pressed("secondary_action"))
-	if aim_action=="" or guard_held or state.dodge_phase>=0 or state.quickbar.phase>=0:
-		view.set_bow_aim(false)
-	elif get_window().has_focus() and allows_world_input() and not hud.panel.visible and view.distance<60:
-		view.set_bow_aim(bindings.pressed(aim_action))
-	reticle.update_aim(view.bow_aim,state.attack)
+	update_hand_bindings(state,get_window().has_focus() and allows_world_input() and not hud.panel.visible)
 	if force or active_planet!=state.planet_id:
 		inventory_revision_seen=-1
 		var planets:Array=game.planets()
@@ -439,12 +340,7 @@ func refresh(force:bool,dt:float=.02,keep_camera:bool=false)->void:
 	# 事件只在本次刷新消费，旅行/读档重建会清理旧星球反馈。
 	var impacts:Array=game.read_impacts()
 	view.draw_state(state,dt,impacts)
-	reticle.position=Vector2.ZERO
-	if view.bow_aim and view.lock_target>=0:
-		var point:Vector3=view.lock_marker.global_position
-		if view.camera.is_position_in_frustum(point):
-			reticle.position=view.camera.unproject_position(point)-reticle.size*0.5
-		else:reticle.hide()
+	update_reticle(reticle,state.attack)
 	view.refresh_facility_visuals(game,state)
 	var hud_start:int=Time.get_ticks_usec()
 	hud.draw_state(state)

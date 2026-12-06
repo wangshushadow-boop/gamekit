@@ -8,6 +8,7 @@
 #include <array>
 #include <filesystem>
 #include <span>
+#include <vector>
 namespace nautilus {
 // NPC 执行只能提交命中、重生和消息；不会访问 Game 或库存、玩家输入。
 struct NpcEffects {
@@ -69,6 +70,7 @@ private:
     BudgetManager budget_;
     uint64_t far_updates_=0,far_deferred_=0;
     std::array<uint32_t,3> lod_counts_{};
+    std::vector<Vec3> observers_;
     gamekit::ai::Rule forage_rule_{},follow_rule_{};
     NpcCombatTactics combat_tactics_;
 };

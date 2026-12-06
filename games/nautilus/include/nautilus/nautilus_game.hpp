@@ -57,7 +57,8 @@ class Game {
 public:
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST,const PlanetGeneration& generation={});
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
-    void grant_starter_items(){player_assets_.grant_starter_items();}
+    void grant_starter_items();
+    bool equip_starter_main_hand(){return player_assets_.equip_starter_main_hand(actors_.player().id);}
     void set_aim_ray(Vec3 camera,Vec3 direction){combat_state().aim_ray_=AimRay{camera,direction};}
     size_t arrow_count() const noexcept{return combat_executor_.arrow_count();}
     void read_arrows(std::span<nautilus_arrow> out) const{combat_executor_.read_arrows(out);}
@@ -73,9 +74,9 @@ public:
     void read_equipped_gears(uint32_t* out)const noexcept{for(uint32_t i=0;i<NAUTILUS_SLOT_COUNT;++i)out[i]=inventory_system_.worn(i);}
     nautilus_error bind_quickslot(uint32_t slot,uint32_t gear){return player_assets_.bind_quickslot(slot,gear);}
     nautilus_error swap_quickslots(uint32_t first,uint32_t second){return player_assets_.swap_quickslots(first,second);}
-    nautilus_error equip_item(uint64_t item_id,int32_t target_slot=-1){return player_assets_.equip_item(item_id,target_slot);}
-    nautilus_error unequip_slot(uint32_t slot,int32_t bag=-1,uint32_t cell=UINT32_MAX){return player_assets_.unequip_slot(slot,bag,cell);}
-    nautilus_error move_item(uint64_t id,uint32_t bag,uint32_t cell){return player_assets_.move_item(id,bag,cell);}
+    nautilus_error equip_item(uint64_t item_id,int32_t target_slot=-1){return player_assets_.equip_item(player_actor(),item_id,target_slot);}
+    nautilus_error unequip_slot(uint32_t slot,int32_t bag=-1,uint32_t cell=UINT32_MAX){return player_assets_.unequip_slot(player_actor(),slot,bag,cell);}
+    nautilus_error move_item(uint64_t id,uint32_t bag,uint32_t cell){return inventory_system_.move_item(player_actor().id,id,bag,cell);}
     nautilus_error rename_bag(uint32_t bag,std::string_view name){return player_assets_.rename_bag(bag,name);}
     Game(const Game&)=delete;
     Game& operator=(const Game&)=delete;
@@ -83,6 +84,7 @@ public:
     void set_motion(Vec3 movement,Vec3 facing,uint32_t action);
     uint32_t update(double elapsed_ms);
     void pause();
+    void enable_planet_physics(); // 原生单机和服务端共用星球碰撞。
     void set_focus_actor(uint64_t id) noexcept{focus_actor_=id;}
     nautilus_lod_state lod_state() const noexcept{return npc_system_.lod_state(significance_);}
     void set_profiling(bool enabled) noexcept{profiler_.enabled(enabled);}
@@ -136,14 +138,23 @@ public:
     bool restore_split(const PlayerData& player,const PlanetProgress& world){return persistence_.restore_split(player,world);}
     void set_time(uint64_t tick)noexcept{environment_system_.set_time(tick);}
     // 本地可信入口。加入返回本 Game 内的会话句柄，0 表示拒绝。
-    static constexpr size_t max_players=4;
     uint64_t join_player(uint64_t player_id);
+    uint64_t owner_player_id()const noexcept{return player_id_;}
+    std::vector<PlayerData> capture_guests()const;
+    bool restore_guest(const PlayerData& data);
+    nautilus_error player_aim(uint64_t session,uint64_t seq,Vec3 camera,Vec3 direction);
+    nautilus_error player_bind_slot(uint64_t session,uint64_t seq,uint32_t slot,uint64_t item);
+    nautilus_error player_swap_slots(uint64_t session,uint64_t seq,uint32_t first,uint32_t second);
     bool leave_player(uint64_t session);
     uint64_t primary_session()const noexcept{return player_actor().session;}
     bool multiplayer()const noexcept{return members_.size()>1;}
-    nautilus_error submit_player(uint64_t session,uint64_t sequence,int32_t walk,int32_t steer,
+    nautilus_error cancel_player_input(uint64_t session,uint64_t sequence);
+    nautilus_error submit_player(uint64_t session,uint64_t sequence,Vec3 movement,Vec3 facing,
         uint32_t flags,uint32_t action,uint64_t target=0);
     nautilus_error switch_player_item(uint64_t session,uint64_t sequence,uint64_t item);
+    nautilus_error equip_player_item(uint64_t session,uint64_t sequence,uint64_t item,int32_t slot);
+    nautilus_error unequip_player_slot(uint64_t session,uint64_t sequence,uint32_t slot,int32_t bag,uint32_t cell);
+    nautilus_error move_player_item(uint64_t session,uint64_t sequence,uint64_t item,uint32_t bag,uint32_t cell);
     nautilus_error player_facility(uint64_t session,uint64_t sequence,uint64_t building,uint32_t op,uint64_t item=0,uint32_t count=0);
     uint32_t player_build(uint64_t session,uint64_t sequence,uint32_t kind,double angle);
     uint32_t player_craft(uint64_t session,uint64_t sequence,uint32_t kind);
@@ -152,14 +163,25 @@ public:
         ActorId self;
         uint64_t tick;
         PlayerInventoryView inventory;
+        std::vector<std::string> bag_names;
+        nautilus_player_attributes attributes;
+        uint64_t friendship;
+        std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> slots;
+        std::array<uint32_t,NAUTILUS_QUICKSLOT_COUNT> slot_gears{};
+        uint64_t pending;
         std::vector<nautilus_actor> visible;
     };
+    struct LocalMotion {ActorId id;Pose pose;Vec3 foot;double height;};
+    std::optional<LocalMotion> player_motion(uint64_t session) const;
     std::optional<LocalView> player_view(uint64_t session)const;
     void set_home_access(bool allowed) noexcept { world_system_.set_owner(allowed?player_id_:0); }
 private:
     struct Member{size_t index;uint64_t wallet=0,sequence=0;};
     std::vector<Member> members_{{0}};
+    std::vector<size_t> online_slots_;
+    size_t physics_actor_capacity_=0;
     uint64_t last_session_=1;
+    uint64_t join_member(uint64_t id,const PlayerData* saved);
     ActorRuntime* accept(uint64_t session,uint64_t sequence);
     ActorRuntime& player_actor() noexcept{return actors_.player();}
     const ActorRuntime& player_actor() const noexcept{return actors_.player();}

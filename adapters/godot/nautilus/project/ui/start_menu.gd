@@ -80,7 +80,7 @@ func _ready()->void:
 	continue_button.pressed.connect(continue_requested.emit)
 	row.add_child(continue_button)
 	var lan:=Button.new()
-	lan.text="局域网双人"
+	lan.text="局域网联机"
 	lan.pressed.connect(func():get_tree().change_scene_to_file("res://lan/client.tscn"))
 	row.add_child(lan)
 	replace_dialog.title="重新创建家园"

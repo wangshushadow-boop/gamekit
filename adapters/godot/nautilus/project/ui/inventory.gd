@@ -197,6 +197,7 @@ func draw_tabs()->void:
 		button.set_drag_forwarding(Callable(),can_drop_bag.bind(i,-1),drop_bag.bind(i,-1))
 		bag_tabs.add_child(button)
 		bag_buttons.append(button)
+	if not rename_requested.has_connections():return
 	var edit:=Button.new()
 	edit.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	edit.text="✎"

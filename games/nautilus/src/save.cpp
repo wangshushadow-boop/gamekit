@@ -12,6 +12,9 @@ PlayerData SessionPersistence::capture_player()const{
     // 保存玩家无需构造整场 NPC 快照。
     const auto& p=actors_.player().pose;const auto a=player_assets_.player_attributes();const auto e=player_assets_.shop(world_system_.near_shop());
     PlayerData out{player_id_,0,planet_id_,e.gold,p.p,p.f,a.health,world_system_.collection_mask()};
+    const auto& actor=actors_.player();
+    out.motion={actor.height_,actor.vertical_speed_,actor.support_offset_m,actor.control->air_jump_ready_};
+    out.stamina=a.stamina;
     out.quickslots=player_assets_.quickslots();
     inventory_system_.capture(out);
     return out;
@@ -34,7 +37,12 @@ bool SessionPersistence::restore_split(const PlayerData& player,const PlanetProg
     if(!equipped||player.hp>equipped.value.effective_attributes.max_health)return false;
     const auto delta=static_cast<float>(player.hp-equipped.value.health);
     if(double(equipped.value.health)+delta<=0||!characters_.apply_health_delta(actors_[0].id,delta))return false;
-    actors_[0].pose={player.p,player.f};
+    if(player.stamina&&(*player.stamina>equipped.value.effective_attributes.max_stamina||
+        !characters_.apply_stamina_delta(actors_[0].id,static_cast<float>(*player.stamina-equipped.value.stamina))))return false;
+    auto& actor=actors_[0];
+    actor.pose={player.p,player.f};
+    actor.height_=player.motion.height_m;actor.vertical_speed_=player.motion.vertical_speed_mps;
+    actor.support_offset_m=player.motion.support_offset_m;actor.control->air_jump_ready_=player.motion.air_jump_ready;
     return world_system_.restore_progress(world,player.collection_mask);
 }
 }

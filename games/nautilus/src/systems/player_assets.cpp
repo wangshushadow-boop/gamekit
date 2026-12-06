@@ -38,27 +38,32 @@ void PlayerAssetsSystem::validate_catalog()const{
         require(!moveset||moveset->hit_type!=HitType::sweep||!row.blade.empty(),"sweep blade profile");
     }
 }
-void PlayerAssetsSystem::grant_starter_items(){
+bool PlayerAssetsSystem::grant_starter_items(ActorId actor){
     // 物资走现有背包接口，容量和重量约束仍然生效；失败时新宇宙构造失败。
     for(const auto& [name,count]:{std::pair{"nautilus_berry",config_.starter_berries},
         std::pair{"nautilus_seed",config_.starter_seeds},std::pair{"nautilus_wood",config_.starter_wood},
         std::pair{"nautilus_stone",config_.starter_stone},std::pair{config_.home.building(NAUTILUS_BENCH)->kit_item.c_str(),config_.starter_benches},
         std::pair{config_.home.building(NAUTILUS_CABIN)->kit_item.c_str(),config_.starter_cabins}})
-        if(count)require(add_player(name,count)==inv::InventoryError::none,"starter inventory capacity");
-    if(config_.starter_steel_tool)
-        require(add_player("nautilus_steel_tool",config_.starter_steel_tool)==inv::InventoryError::none,"starter tool capacity");
+        if(count&&inventory_system_.give(actor,name,count)!=inv::InventoryError::none)return false;
+    if(config_.starter_steel_tool&&inventory_system_.give(actor,"nautilus_steel_tool",config_.starter_steel_tool)!=inv::InventoryError::none)return false;
     if(config_.starter_gear){
         // 初始物资与穿戴由目录声明，不依赖固定装备区间。
         for(uint32_t i=0;i<inventory_system_.gear_count();++i){
             const auto& row=inventory_system_.catalog().at(i);
-            if(row.starter)require(add_player(row.definition_id,config_.starter_gear)==inv::InventoryError::none,"starter gear capacity");
+            if(row.starter&&inventory_system_.give(actor,row.definition_id,config_.starter_gear)!=inv::InventoryError::none)return false;
         }
+        bool changed=false;
         for(uint32_t i=0;i<inventory_system_.gear_count();++i)
-            if(inventory_system_.catalog().at(i).starter_equip)require(equip_definition(i),"starter gear equip");
+            if(inventory_system_.catalog().at(i).starter_equip&&!inventory_system_.equip_definition(actor,i,changed))return false;
     }
     // 保证初始主手物品在包内，交由玩家自行穿戴。
-    if(!inventory_system_.owns_definition(config_.starter_main_hand))
-        require(add_player(config_.starter_main_hand,1)==inv::InventoryError::none,"starter main hand item");
+    const auto gear=inventory_system_.gear_index(config_.starter_main_hand)+1;
+    return inventory_system_.first_owned_gear_for(actor,gear)||inventory_system_.give(actor,config_.starter_main_hand)==inv::InventoryError::none;
+}
+
+bool PlayerAssetsSystem::equip_starter_main_hand(ActorId actor){
+    bool changed=false;
+    return inventory_system_.equip_definition(actor,inventory_system_.gear_index(config_.starter_main_hand),changed);
 }
 
 // 仅负责动作门禁、跨系统通知与快捷栏失效，不直接访问物品容器。
@@ -70,7 +75,7 @@ bool PlayerAssetsSystem::take_item(std::string_view definition,uint32_t quantity
     if(!inventory_system_.take_item(definition,quantity))return false;
     if(inventory_system_.gear_index(definition)<0)return true; // 原料和消耗品不会被绑定到武器格
     // 消费可能删除一个具体实例；只清理不再拥有的实例，不影响同定义其他武器。
-    for(auto& item:quickslots_)if(item&&!inventory_system_.player_item_gear(item))item=0;
+    for(auto& item:player_actor().quickslots)if(item&&!inventory_system_.player_item_gear(item))item=0;
     if(player_actor().pending_item&&!inventory_system_.player_item_gear(player_actor().pending_item))player_actor().pending_item=0;
     return true;
 }
@@ -101,30 +106,26 @@ void PlayerAssetsSystem::trade(uint32_t action,bool near_shop){
     if(!near_shop){say(NAUTILUS_SHOP_FAR);return;}
     say(economy_system_.trade(inventory_system_,action));
 }
-nautilus_error PlayerAssetsSystem::equip_item(uint64_t item_id,int32_t target_slot){
-    if(action_system_.attack_remaining(player_actor())>0||action_system_.dodge_elapsed(player_actor())>=0||switching())return NAUTILUS_DENIED;
-    const auto result=equip_bag_item(item_id,target_slot);
-    if(result==NAUTILUS_OK)player_actor().pending_item=0;
-    return result;
-}
-
-nautilus_error PlayerAssetsSystem::equip_bag_item(uint64_t item_id,int32_t target_slot){
-    const auto result=inventory_system_.equip_bag_item(actors_[0].id,item_id,target_slot);
-    if(result==NAUTILUS_OK)say(NAUTILUS_TOOL_EQUIPPED);
-    return result;
-}
-nautilus_error PlayerAssetsSystem::unequip_slot(uint32_t slot,int32_t bag,uint32_t cell){
-    if(!inventory_system_.valid_unequip_arguments(slot,bag,cell))return NAUTILUS_INVALID_ARGUMENT;
-    if(!inventory_system_.worn(slot)||action_system_.attack_remaining(player_actor())>0||switching()||action_system_.dodge_elapsed(player_actor())>=0)return NAUTILUS_DENIED;
-    bool swapped=false;
-    const auto result=inventory_system_.unequip_slot(actors_[0].id,slot,bag,cell,swapped);
+nautilus_error PlayerAssetsSystem::equip_item(ActorRuntime& actor,uint64_t item_id,int32_t target_slot){
+    if(action_system_.attack_remaining(actor)>0||action_system_.dodge_elapsed(actor)>=0||action_system_.switch_phase(actor)>=0)return NAUTILUS_DENIED;
+    const auto result=inventory_system_.equip_bag_item(actor.id,item_id,target_slot);
     if(result==NAUTILUS_OK){
-        if(swapped)say(NAUTILUS_TOOL_EQUIPPED);
-        player_actor().pending_item=0;
+        actor.pending_item=0;
+        if(actor.id==player_actor().id)say(NAUTILUS_TOOL_EQUIPPED);
     }
     return result;
 }
-nautilus_error PlayerAssetsSystem::move_item(uint64_t id,uint32_t bag,uint32_t cell){return inventory_system_.move_item(id,bag,cell);}
+nautilus_error PlayerAssetsSystem::unequip_slot(ActorRuntime& actor,uint32_t slot,int32_t bag,uint32_t cell){
+    if(!inventory_system_.valid_unequip_arguments(actor.id,slot,bag,cell))return NAUTILUS_INVALID_ARGUMENT;
+    if(action_system_.attack_remaining(actor)>0||action_system_.switch_phase(actor)>=0||action_system_.dodge_elapsed(actor)>=0)return NAUTILUS_DENIED;
+    bool swapped=false;
+    const auto result=inventory_system_.unequip_slot(actor.id,slot,bag,cell,swapped);
+    if(result==NAUTILUS_OK){
+        if(swapped&&actor.id==player_actor().id)say(NAUTILUS_TOOL_EQUIPPED);
+        actor.pending_item=0;
+    }
+    return result;
+}
 nautilus_error PlayerAssetsSystem::rename_bag(uint32_t bag,std::string_view name){return inventory_system_.rename_bag(bag,name);}
 bool PlayerAssetsSystem::equip_definition(uint32_t gear){
     bool changed=false;
@@ -144,12 +145,12 @@ bool PlayerAssetsSystem::restore_bags(const PlayerData& player){
     uint32_t equipped_count=0;
     std::unordered_map<uint64_t,uint64_t> ids;
     if(!inventory_system_.restore_bags(actors_[0].id,player,equipped_count,&ids))return false;
-    quickslots_.fill(0);player_actor().pending_item=0;
+    player_actor().quickslots.fill(0);player_actor().pending_item=0;
     for(size_t i=0;i<player.quickslots.size();++i){
         const auto saved=player.quickslots[i];
         if(!saved)continue;
         const auto found=ids.find(saved);
-        if(found==ids.end()||std::find(quickslots_.begin(),quickslots_.end(),found->second)!=quickslots_.end()||
+        if(found==ids.end()||std::find(player_actor().quickslots.begin(),player_actor().quickslots.end(),found->second)!=player_actor().quickslots.end()||
            bind_quickslot_item(static_cast<uint32_t>(i),found->second)!=NAUTILUS_OK)return false;
     }
     for(uint32_t i=0;i<equipped_count;++i)say(NAUTILUS_TOOL_EQUIPPED);

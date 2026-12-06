@@ -139,6 +139,11 @@ void SpatialSystem::refresh_obstacles(std::span<const nautilus_scenery> scenery,
     for(const auto& b:buildings)add(b.p,building_radius(b.kind));
     obstacles_dirty_=false;
 }
+bool SpatialSystem::clear_footprint(Vec3 p,double radius)const noexcept{
+    std::vector<double> scratch;
+    auto shapes=local_obstacles(p,p,radius,scratch);
+    return !blocked(spatial_query_,shapes,config_.radius,p,p,radius,false);
+}
 bool SpatialSystem::visible(Vec3 from,Vec3 to) const noexcept {
     std::vector<double> scratch;
     const auto shapes=local_obstacles(from,to,0,scratch);

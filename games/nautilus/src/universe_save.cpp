@@ -12,10 +12,10 @@ namespace {
 using Node=YAML::Node;
 Node sequence(){return Node(YAML::NodeType::Sequence);}
 void require(bool ok){if(!ok)throw std::runtime_error("宇宙存档数据无效");}
-void keys(const Node& n,std::initializer_list<const char*> names,const char* optional=nullptr){
+void keys(const Node& n,std::initializer_list<const char*> names,std::initializer_list<const char*> optional={}){
     require(n.IsMap());
     std::unordered_set<std::string> expected(names.begin(),names.end());
-    if(optional&&n[optional])expected.insert(optional);
+    for(auto key:optional)if(n[key])expected.insert(key);
     for(const auto& row:n)require(expected.erase(row.first.as<std::string>())==1);
     require(expected.empty());
 }
@@ -37,6 +37,10 @@ nautilus_vec3 vector(const Node& n){
 Node encode_player(const PlayerData& p){
     Node n;n["player_id"]=p.player_id;n["home_planet_id"]=p.home_planet_id;n["current_planet_id"]=p.current_planet_id;
     n["gold"]=p.gold;n["p"]=vec(p.p);n["f"]=vec(p.f);n["hp"]=p.hp;
+    if(p.stamina)n["stamina"]=*p.stamina;
+    auto motion=n["motion"];
+    motion["height_m"]=p.motion.height_m;motion["vertical_speed_mps"]=p.motion.vertical_speed_mps;
+    motion["support_offset_m"]=p.motion.support_offset_m;motion["air_jump_ready"]=p.motion.air_jump_ready;
     n["collection_mask"]=p.collection_mask;
     auto equipped=sequence();for(const auto& item:p.equipped){
         Node row;row["definition_id"]=item.definition_id;row["slot"]=item.slot;row["item_id"]=item.item_id;equipped.push_back(row);
@@ -51,10 +55,16 @@ Node encode_player(const PlayerData& p){
     n["stacks"]=stacks;return n;
 }
 PlayerData decode_player(const Node& n){
-    keys(n,{"player_id","home_planet_id","current_planet_id","gold","p","f","hp","equipped","collection_mask","bag_names","stacks","quickslots"});
+    keys(n,{"player_id","home_planet_id","current_planet_id","gold","p","f","hp","equipped","collection_mask","bag_names","stacks","quickslots"},{"stamina","motion"});
     auto u32=[&](const char* k){return static_cast<uint32_t>(integer(n[k],UINT32_MAX));};
     PlayerData p{integer(n["player_id"]),integer(n["home_planet_id"]),integer(n["current_planet_id"]),integer(n["gold"],9007199254740991ULL),
         vector(n["p"]),vector(n["f"]),number(n["hp"],0,std::numeric_limits<double>::max()),u32("collection_mask")};
+    if(const auto m=n["motion"]){
+        keys(m,{"height_m","vertical_speed_mps","support_offset_m","air_jump_ready"});
+        p.motion={number(m["height_m"],0,1e6),number(m["vertical_speed_mps"],-1e6,1e6),
+            number(m["support_offset_m"],-1e6,1e6),m["air_jump_ready"].as<bool>()};
+    }
+    if(n["stamina"])p.stamina=number(n["stamina"],0,std::numeric_limits<float>::max());
     require(p.player_id&&p.current_planet_id&&p.hp>0&&valid_pose({p.p,p.f})&&p.collection_mask<=127);
     const auto names=n["bag_names"];require(names.IsSequence()&&names.size()>0&&names.size()<=INT32_MAX);
     for(const auto& name:names){require(name.IsScalar());p.bag_names.push_back(name.Scalar());require(!p.bag_names.back().empty()&&p.bag_names.back().size()<NAUTILUS_BAG_NAME_BYTES);}
@@ -181,9 +191,22 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
 }
 std::string Universe::save()const{
     if(active_->multiplayer())throw std::logic_error("单人存档不能保存多人会话");
+    return save_shared();
+}
+void Universe::resume_guests(){
+    for(const auto& guest:offline_guests_)require(active_->restore_guest(guest));
+    offline_guests_.clear();
+}
+std::string Universe::save_shared()const{
     Node n;n["schema_version"]=5;n["generator_version"]=1;n["universe_seed"]=config_.seed;
     n["initial_planet_id"]=initial_id_;n["initial_seed"]=initial_seed_;n["initial_style"]=initial_style_;n["tick"]=tick_;
     auto player=active_->capture_player();player.home_planet_id=home_id_;n["player"]=encode_player(player);
+    const auto guests=active_->multiplayer()?active_->capture_guests():offline_guests_;
+    if(!guests.empty()){
+        auto list=sequence();
+        for(const auto& guest:guests)list.push_back(encode_player(guest));
+        n["guests"]=list;
+    }
     auto rows=sequence();
     // 多颗星球共享同一组生成参数，存档只保存一份。
     std::vector<PlanetGeneration> generations;
@@ -214,12 +237,21 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
     // 读档先重建候选宇宙，不修改当前会话；仅接受有限大小的文本与确定性目录。
     require(!text.empty()&&text.size()<=8*1024*1024);
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
-    keys(n,{"schema_version","generator_version","universe_seed","initial_planet_id","initial_seed","initial_style","tick","player","planets"},"generation");
+    keys(n,{"schema_version","generator_version","universe_seed","initial_planet_id","initial_seed","initial_style","tick","player","planets"},{"generation","guests"});
     require(integer(n["schema_version"])==5&&integer(n["generator_version"])==1);
     auto player=decode_player(n["player"]);
     auto next=std::make_unique<Universe>(root,static_cast<uint32_t>(integer(n["initial_seed"],UINT32_MAX)),player.player_id,
         integer(n["initial_planet_id"]),static_cast<uint32_t>(integer(n["initial_style"],NAUTILUS_SNOW)));
     require(integer(n["universe_seed"])==next->config_.seed);
+    if(const auto list=n["guests"]){
+        require(list.IsSequence());
+        std::unordered_set<uint64_t> ids{player.player_id};
+        for(const auto& entry:list){
+            auto guest=decode_player(entry);
+            require(ids.insert(guest.player_id).second&&next->find(guest.current_planet_id));
+            next->offline_guests_.push_back(std::move(guest));
+        }
+    }
     next->tick_=integer(n["tick"],9007199254740991ULL);next->home_id_=player.home_planet_id;next->current_id_=player.current_planet_id;
     std::vector<PlanetGeneration> profiles;
     if(const auto tuning=n["generation"]){
@@ -231,7 +263,7 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
     const auto rows=n["planets"];require(rows.IsSequence()&&rows.size()==next->planets_.size());
     uint32_t owned=0;std::unordered_set<uint64_t> seen;
     for(const auto& row:rows){
-        keys(row,{"planet_id","owner_id","status","x","y","z","style","seed","progress"},"generation");
+        keys(row,{"planet_id","owner_id","status","x","y","z","style","seed","progress"},{"generation"});
         const auto id=integer(row["planet_id"]),owner=integer(row["owner_id"]),status=integer(row["status"],NAUTILUS_PUBLIC);
         auto* e=next->find(id);require(e&&seen.insert(id).second);
         require(row["x"].as<int64_t>()==e->data.x&&row["y"].as<int64_t>()==e->data.y&&row["z"].as<int64_t>()==e->data.z&&

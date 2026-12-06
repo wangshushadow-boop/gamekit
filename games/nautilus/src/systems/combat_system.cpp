@@ -194,7 +194,8 @@ bool CombatExecutor::hit_actor(ActorId source,ActorId target){
     return a&&b&&resolve_hit(*a,*b);
 }
 double CombatExecutor::elevation_delta(const ActorRuntime& source,const ActorRuntime& target)const noexcept{
-    return planet_.height(target.pose.p)+target.height_-planet_.height(source.pose.p)-source.height_;
+    return planet_.height(target.pose.p)+target.height_+target.support_offset_m
+          -planet_.height(source.pose.p)-source.height_-source.support_offset_m;
 }
 // 按当前高差换算可用的水平射程。踏步预算仍以地表米数计算。
 static double approach_gap(double surface_distance,double elevation,double range)noexcept{

@@ -12,11 +12,14 @@ import time
 
 
 @contextlib.contextmanager
-def server(data):
+def server(data, save=None):
+    scratch = tempfile.TemporaryDirectory() if save is None else None
+    if scratch:
+        save = Path(scratch.name) / "world.yaml"
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    proc = subprocess.Popen([exe, data, poses, "127.0.0.1", str(port)],
+    proc = subprocess.Popen([exe, data, poses, "127.0.0.1", str(port), str(save)],
                             stdout=subprocess.PIPE, text=True)
     try:
         codes = [proc.stdout.readline().split()[1] for _ in range(2)]
@@ -24,13 +27,15 @@ def server(data):
     finally:
         proc.terminate()
         proc.wait(timeout=5)
+        if scratch:
+            scratch.cleanup()
 
 
 class Client:
-    def __init__(self, port, code):
+    def __init__(self, port, code, profile=2):
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=4)
         self.stream = self.sock.makefile("rb")
-        self.send("JOIN1 " + code)
+        self.send(f"JOIN1 {code} {profile:013x}")
 
     def send(self, command):
         self.sock.sendall((command + "\n").encode())
@@ -39,9 +44,9 @@ class Client:
         end = time.monotonic() + 4
         while time.monotonic() < end:
             row = json.loads(self.stream.readline())
-            if predicate(row):
+            if "motion" not in row and predicate(row):
                 return row
-        raise AssertionError((row["seat"], row["tick"], row["result"]))
+        raise AssertionError((row.get("seat"), row.get("tick"), row.get("result")))
 
     def close(self):
         self.stream.close()
@@ -54,15 +59,17 @@ def count(view, name):
 
 def shared(port, codes):
     owner, guest = [Client(port, code) for code in codes]
-    a, b = [p.read(lambda d: d["teammate"]) for p in (owner, guest)]
-    assert a["self"] == b["teammate"] and b["self"] == a["teammate"]
+    a, b = [p.read(lambda d: len(d["players"]) == 2) for p in (owner, guest)]
+    assert set(a["players"]) == set(b["players"]) == {a["self"], b["self"]}
+    assert a["gold"] == b["gold"] and a["bag_names"] == b["bag_names"]
+    assert sorted(x[1:] for x in a["items"]) == sorted(x[1:] for x in b["items"])
     assert not ({x[0] for x in a["items"]} & {x[0] for x in b["items"]})
     for code in (codes[0], "0" * 32):
         denied = Client(port, code)
         assert not denied.stream.readline()
         denied.close()
     for p in (owner, guest):
-        p.send("I 1 0 0 0 10 0")
+        p.send("I 1 0 0 0 0 0 0 0 10 0")
     harvested = [p.read(lambda d: d["resources"][0]) for p in (owner, guest)]
     assert sum(count(d, "wood") for d in harvested) == count(a, "wood") + count(b, "wood") + 1
     owner.send("B 2 1")
@@ -71,33 +78,120 @@ def shared(port, codes):
     assert guest.read(lambda d: d["result"] == 31)["buildings"][0][0] == building
     guest.send(f"S 3 {a['items'][0][0]}")
     guest.read(lambda d: d["result"] == 7)
-    owner.send("I 3 0 0 0 7 0\nI 3 0 0 0 7 0")
+    owner.send("I 3 0 0 0 0 0 0 0 7 0\nI 3 0 0 0 0 0 0 0 7 0")
     bought = owner.read(lambda d: d["gold"] < a["gold"])
     assert count(bought, "seed") == count(a, "seed") + 1 and bought["result"] == 7
     owner.close()
-    solo = guest.read(lambda d: not d["teammate"])
+    solo = guest.read(lambda d: len(d["players"]) == 1)
     assert solo["gold"] == b["gold"] and a["self"] not in [x[0] for x in solo["actors"]]
     owner = Client(port, codes[0])
     restored = owner.read()
     assert restored["gold"] == bought["gold"] and restored["items"] == bought["items"]
     owner.send(f"R 1 {building}")
-    owner.read(lambda d: not d["buildings"])
+    after_removal = owner.read(lambda d: not d["buildings"])
+    # 访客移动、穿脱的必须是自己的实例，房主的格位和装备保持原样。
+    worn = next(x for x in b["items"] if x[4] == 0)
+    guest.send(f"U 4 0 0 -1")
+    guest.read(lambda d: any(x[0] == worn[0] and x[4] < 0 for x in d["items"]))
+    last_bag = len(b["bag_names"]) - 1
+    guest.send(f"M 5 {worn[0]} {last_bag} {b['bag_slots'] - 1}")
+    guest.read(lambda d: any(x[0] == worn[0] and x[6:8] == [last_bag, b["bag_slots"] - 1] for x in d["items"]))
+    guest.send(f"E 6 {worn[0]} 0")
+    equipped = guest.read(lambda d: any(x[0] == worn[0] and x[4] == 0 for x in d["items"]))
+    me = next(x for x in equipped["actors"] if x[0] == equipped["self"])
+    assert equipped["attributes"]["health"] == me[5] and equipped["attributes"]["max_health"] == me[6]
+    guest.send(f"M 7 {after_removal['items'][0][0]} 0 0")
+    rejected = guest.read(lambda d: d["result"] != 0)
+    assert owner.read(lambda d: d["tick"] >= rejected["tick"])["items"] == after_removal["items"]
     # 不能在输入末尾追加执行者身份或命中结果。
-    guest.send("I 4 0 0 0 3 0 1")
-    owner.read(lambda d: not d["teammate"])
+    guest.send("I 8 0 0 0 0 0 0 0 3 0 1")
+    owner.read(lambda d: len(d["players"]) == 1)
     owner.close()
     guest.close()
 
 
+def many_players(port, codes):
+    # 越过原有的双人席位、四角色和八连接上限，检查离开、补入和重连。
+    clients = [Client(port, codes[0])]
+    try:
+        clients.extend(Client(port, codes[1], profile) for profile in range(2, 11))
+        frames = [client.read(lambda d: len(d["players"]) == 10) for client in clients]
+        ids = {d["self"] for d in frames}
+        assert len(ids) == 10
+        for frame in frames:
+            assert set(frame["players"]) == ids
+            assert ids <= {actor[0] for actor in frame["actors"]}
+        lost = frames[4]["self"]
+        clients.pop(4).close()
+        clients[0].read(lambda d: len(d["players"]) == 9 and lost not in d["players"])
+        replacement = Client(port, codes[1], 11)
+        clients.append(replacement)
+        assert replacement.read(lambda d: len(d["players"]) == 10)["self"] not in ids
+        restored = Client(port, codes[1], 5)
+        clients.append(restored)
+        assert restored.read(lambda d: len(d["players"]) == 11)["self"] == lost
+    finally:
+        for client in clients:
+            client.close()
+
+
+def restart(data, save):
+    with server(data, save) as (port, codes):
+        owner, guest = [Client(port, code) for code in codes]
+        before, visitor = [p.read(lambda d: len(d["players"]) == 2) for p in (owner, guest)]
+        owner.send("B 1 1")
+        built = owner.read(lambda d: d["buildings"])
+        held = next(x for x in visitor["items"] if x[4] == 0)
+        guest.send(f"K 1 0 {held[0]}")
+        guest.read(lambda d: d["slots"][0] == held[0])
+        guest.send("W 2 0 2")
+        guest.read(lambda d: d["slots"][2] == held[0])
+        owner.close()
+        guest.close()
+    with server(data, save) as (port, codes):
+        owner, guest = [Client(port, code) for code in codes]
+        host, visitor = [p.read(lambda d: len(d["players"]) == 2) for p in (owner, guest)]
+        assert host["buildings"] == built["buildings"] and host["gold"] == before["gold"]
+        restored = next(x for x in visitor["items"] if x[0] == visitor["slots"][2])
+        assert restored[1] == held[1] and restored[4] == 0
+        guest.send(f"K 1 1 {host['items'][0][0]}")
+        assert guest.read(lambda d: d["result"] != 0)["slots"][1] == 0
+        guest.send("U 2 0 0 -1")
+        guest.read(lambda d: all(x[4] != 0 for x in d["items"]))
+        guest.send("I 3 0 0 0 0 0 0 0 26 0")
+        guest.read(lambda d: any(x[0] == d["slots"][2] and x[4] == 0 for x in d["items"]))
+        owner.close()
+        guest.close()
+
+
 def battle(port, codes):
     owner, guest = [Client(port, code) for code in codes]
-    start = guest.read(lambda d: d["teammate"])
-    enemy = next(x for x in start["actors"] if x[3] == 0 and x[0] not in (start["self"], start["teammate"]))
-    guest.send("I 1 0 0 0 3 0")
+    start = guest.read(lambda d: len(d["players"]) == 2)
+    enemy = next(x for x in start["actors"] if x[3] == 0 and x[0] not in start["players"])
+    guest.send("I 1 0 0 0 0 0 0 0 3 0")
     owner.close()
-    hit = guest.read(lambda d: not d["teammate"] and any(
+    hit = guest.read(lambda d: len(d["players"]) == 1 and any(
         e[2] == d["self"] and e[3] == enemy[0] and e[7] > 0 for e in d["impacts"]))
     assert next(x[5] for x in hit["actors"] if x[0] == enemy[0]) < enemy[5]
+    guest.close()
+
+
+def guest_bow(port, codes):
+    owner, guest = [Client(port, code) for code in codes]
+    start = guest.read(lambda d: len(d["players"]) == 2)
+    actor = next(a for a in start["actors"] if a[0] == start["self"])
+    fighter = next(a for a in start["combat"] if a["id"] == start["self"])
+    up, forward = actor[1:3]
+    origin = [v + 1.3 * u for v, u in zip(fighter["world_origin"], up)]
+    direction = [.8 * u + .6 * f for u, f in zip(up, forward)]
+    ray = " ".join(f"{v:.8f}" for v in origin + direction)
+    guest.send(f"A 1 {ray}\nI 2 0 0 0 0 0 0 16 22 0")
+    guest.read(lambda d: any(a["id"] == d["self"] and a["charge"] >= .3 for a in d["combat"]))
+    guest.send("I 3 0 0 0 0 0 0 16 23 0")
+    shot = guest.read(lambda d: d["arrows"])["arrows"][0]
+    assert sum(a * b for a, b in zip(shot[2], direction)) > .95
+    owner.read(lambda d: any(a[0] == shot[0] for a in d["arrows"]))
+    owner.close()
     guest.close()
 
 
@@ -124,6 +218,14 @@ if __name__ == "__main__":
     with server(data) as args:
         shared(*args)
     with tempfile.TemporaryDirectory() as tmp:
+        crowded = Path(tmp) / "crowded.yaml"
+        with server(data, crowded) as args:
+            many_players(*args)
+        with server(data, crowded) as (port, codes):
+            returning = Client(port, codes[1], 11)
+            assert returning.read()["seat"] == 2
+            returning.close()
+        restart(data, Path(tmp) / "shared.yaml")
         broken = Path(tmp) / "broken"
         broken.write_text("POSE1 1\n1 0 missing\n")
         assert subprocess.run([exe, data, broken], capture_output=True, timeout=5).returncode == 1
@@ -133,6 +235,10 @@ if __name__ == "__main__":
             "schema_version: 1\nactors:\n  - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword], spares: []}\n")
         with server(fixture) as args:
             battle(*args)
+        config = fixture / "world.yaml"
+        config.write_text(config.read_text().replace("starter_main_hand: nautilus_sword", "starter_main_hand: nautilus_bow"))
+        with server(fixture) as args:
+            guest_bow(*args)
     if len(sys.argv) > 4:
         with server(data) as args:
             clients(*args, *sys.argv[4:])

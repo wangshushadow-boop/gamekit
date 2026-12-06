@@ -1,12 +1,13 @@
 @echo off
+chcp 65001 >nul
 setlocal
 set "build_dir=%~dp0..\build\godot-win"
 set "dist=%build_dir%\dist"
 if not exist "%build_dir%\CMakeCache.txt" (
-    echo Configure build/godot-win first. See adapters/godot/nautilus/README.md. 1>&2
+    echo 请先按 adapters/godot/nautilus/README.md 配置 build/godot-win。 1>&2
     exit /b 1
 )
-rem Reuse the tools selected at configure time, including when launched from Explorer.
+rem 使用配置工程时选定的编译器，双击也能找到工具。
 set "cmake_exe=cmake"
 set "cxx="
 for /f "usebackq tokens=1,* delims==" %%K in ("%build_dir%\CMakeCache.txt") do (
@@ -17,22 +18,13 @@ if defined cxx for %%C in ("%cxx:/=\%") do if /i "%%~nxC"=="cl.exe" (
     call "%%~dpC..\..\..\..\..\..\Auxiliary\Build\vcvars64.bat"
     if errorlevel 1 exit /b 1
 )
-"%cmake_exe%" --build "%build_dir%" --target nautilus_windows
+rem 导出客户端、服务端共用的游戏数据和动画轨迹。
+"%cmake_exe%" --build "%build_dir%" --target nautilus_local_windows
 if errorlevel 1 exit /b 1
 for %%F in (Nautilus.exe Nautilus.pck nautilus_api.dll nautilus_godot.dll data\world.yaml) do (
     if not exist "%dist%\%%F" (
-        echo Missing Godot export file: %%F 1>&2
+        echo 缺少导出文件 %%F 1>&2
         exit /b 1
     )
 )
-set "bindings=%APPDATA%\Godot\app_userdata\Nautilus - Godot\input_bindings.yaml"
-if exist "%bindings%" (
-    del /q "%bindings%"
-    if exist "%bindings%" (
-        echo Failed to reset Nautilus key bindings. 1>&2
-        exit /b 1
-    )
-)
-for %%R in ("%~dp0..") do set "GAMEKIT_PROJECT_ROOT=%%~fR"
-start "" /D "%dist%" "%dist%\Nautilus.exe"
-exit /b %errorlevel%
+exit /b 0

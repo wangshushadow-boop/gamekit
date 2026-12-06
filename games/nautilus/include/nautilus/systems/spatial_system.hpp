@@ -22,11 +22,13 @@ public:
     std::vector<size_t> actors_near(Vec3 p,double range,size_t count) const{return nearby(actor_index_,p,range,count);}
     std::vector<size_t> bushes_near(Vec3 p,double range,size_t count) const{return nearby(bush_index_,p,range,count);}
     std::vector<size_t> resources_near(Vec3 p,double range,size_t count) const{return nearby(resource_index_,p,range,count);}
-    void invalidate_obstacles() noexcept{obstacles_dirty_=true;}
+    void invalidate_obstacles() noexcept{obstacles_dirty_=true;++obstacle_revision_;}
+    uint64_t obstacle_revision()const noexcept{return obstacle_revision_;}
     void refresh_obstacles(std::span<const nautilus_scenery> scenery,std::span<const nautilus_resource> resources,std::span<const nautilus_building> buildings);
     double distance(Vec3 a,Vec3 b)const noexcept{return angular(a,b)*config_.radius;}
     double building_radius(uint32_t kind)const noexcept;
     double resource_radius(uint32_t kind)const noexcept;
+    bool clear_footprint(Vec3 p,double radius)const noexcept;
     bool visible(Vec3 from,Vec3 to)const noexcept;
     bool can_approach(Vec3 from,Vec3 goal)const noexcept;
     bool move_pose(Pose& pose,double distance_m,double clearance,bool avoid,bool slide=false,double height=0,std::span<const double> bodies={})const noexcept;
@@ -40,6 +42,7 @@ private:
     Profiler& profiler_;
     SpatialHash actor_index_,bush_index_,resource_index_,obstacle_index_;
     bool obstacles_dirty_=true,actor_index_valid_=true;
+    uint64_t obstacle_revision_=0;
     double max_obstacle_radius_=0;
     gamekit::spatial::SpatialQuery spatial_query_{};
     gamekit_surface_motion surface_motion_=nullptr;

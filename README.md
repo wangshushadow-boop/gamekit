@@ -15,13 +15,14 @@
 | [战斗](modules/combat/README.md) | 独立命中、伤害、效果、批量计算 | v0.1 实现，待验收 |
 | [AI](modules/ai/README.md) | 感知、评分、方向、阵型、批量决策 | v0.1 实现，待验收 |
 | [经济](modules/economy/README.md) | 货币、报价、交易流水 | v0.1 实现，待本地验收 |
+| [物理](modules/physics/README.md) | Jolt 碰撞世界、角色移动与刚体模拟 | 已接入 Nautilus 星球联机服务端 |
 | [美术资源](assets/README.md) | 统一资源库与全局 ID | 19 个 CC0 模型已登记 |
 
 ## 工程目录
 
 ```text
 game-kit/
-├── modules/          # 七个 C++ 逻辑模块
+├── modules/          # 通用 C++ 模块
 ├── assets/           # 全局资源目录、模型与授权
 ├── common/           # 按实际需求抽取公共类型
 ├── adapters/         # 最终引擎实现与运行入口

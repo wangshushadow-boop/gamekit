@@ -1,4 +1,5 @@
 #include "nautilus/planet.hpp"
+#include "nautilus/planet_geometry.hpp"
 #include <yaml-cpp/yaml.h>
 #include <algorithm>
 #include <cmath>
@@ -32,7 +33,7 @@ GridPoint grid(Vec3 p) noexcept{
     return {ix,iy,x-ix,y-iy};
 }
 }
-Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,double radius,const std::string& terrain_yaml):style_(style),seed_(seed),radius_(radius),home_cos_(std::cos(6./radius)),home_sin_(std::sin(6./radius)){
+Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,double radius,const std::string& terrain_yaml):style_(style),seed_(seed),radius_(radius),home_cos_(std::cos(home_distance_m/radius)),home_sin_(std::sin(home_distance_m/radius)){
     if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("planet style");
     samples_.resize(W*H);
     const char* names[]={"forest","ocean","desert","snow"};
@@ -44,7 +45,7 @@ Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,do
     const double frequency=std::clamp(std::sqrt(radius/30.),1.,2.5);
     for(uint32_t iy=0;iy<H;++iy)for(uint32_t ix=0;ix<W;++ix){
         const double theta=iy*pi/(H-1),phi=(ix%(W-1))*2*pi/(W-1);
-        const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
+        const Vec3 p=terrain_direction(ix,iy);
         const double x=p.x*std::cos(a)+p.z*std::sin(a),z=-p.x*std::sin(a)+p.z*std::cos(a);
         double noise=.52*std::sin((4*x+2*p.y)*frequency+b)+.30*std::sin((7*z-3*x)*frequency+c)+.18*std::cos((11*p.y+4*z)*frequency+a);
         if(radius>=90.&&theta*radius<80.){
@@ -74,9 +75,9 @@ double Planet::height(Vec3 p)const noexcept{
     const double up=p.y*home_cos_-p.z*home_sin_;
     if(up>0){
         const double x=std::abs(p.x*radius_/up),z=(p.z*home_cos_+p.y*home_sin_)*radius_/up;
-        if(x<=3&&std::abs(z)<=2.5)return (radius_+.5)/up-radius_;
-        if(x<=.84&&z>2.5&&z<4.5)
-            return (radius_+.1*std::ceil((4.5-z)/.4))/up-radius_;
+        for(const auto& b:home_floor)
+            if(x<=b.size.x*.5&&std::abs(z-b.center.z)<=b.size.z*.5)
+                return (radius_+b.center.y+b.size.y*.5)/up-radius_;
     }
     const auto g=grid(p);const auto k=g.y*W+g.x;
     const auto a=std::lerp(double(samples_[k].height_m),double(samples_[k+1].height_m),g.u);

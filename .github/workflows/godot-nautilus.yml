@@ -33,6 +33,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: jrouwe/JoltPhysics
+          ref: 0373ec0dd762e4bc2f6acdb08371ee84fa23c6db
+          path: build/deps/jolt-5.3
       - name: CI provision Godot and native dependencies
         run: |
           sudo apt-get update

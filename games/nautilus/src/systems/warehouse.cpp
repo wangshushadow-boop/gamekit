@@ -73,7 +73,7 @@ nautilus_error InventorySystem::transfer_warehouse(uint64_t building_id,bool dep
         const auto item=std::find_if(snap.value.items.begin(),snap.value.items.end(),[id](const auto& row){return row.id==id;});
         if(item==snap.value.items.end())continue;
         if(quantity>item->quantity)return NAUTILUS_NO_MATERIALS;
-        const auto targets=deposit?std::vector<uint64_t>{ensure_warehouse(building_id)}:preferred_bags(item->definition_id);
+        const auto targets=deposit?std::vector<uint64_t>{ensure_warehouse(building_id)}:preferred_bags(player_actor_id_,item->definition_id);
         for(const auto target:targets){
             E error;
             if(gear_index(item->definition_id)>=0){
@@ -97,7 +97,7 @@ nautilus_error PlayerAssetsSystem::transfer_warehouse(uint64_t building_id,bool 
     const auto result=inventory_system_.transfer_warehouse(building_id,deposit,id,quantity);
     if(result==NAUTILUS_OK&&deposit){
         // 已穿戴装备不在玩家背包中；存走的候选装备不应继续被快捷键或换装请求引用。
-        std::replace(quickslots_.begin(),quickslots_.end(),id,uint64_t{0});
+        std::replace(player_actor().quickslots.begin(),player_actor().quickslots.end(),id,uint64_t{0});
         if(player_actor().pending_item==id)player_actor().pending_item=0;
     }
     return result;

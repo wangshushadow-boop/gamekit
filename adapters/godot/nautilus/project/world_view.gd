@@ -55,6 +55,7 @@ var heading := Vector3.FORWARD
 var visual_facing := Vector3.FORWARD
 var lock_target := -1
 var lock_id := 0
+var friendly_players:=PackedInt64Array()
 var target_rows=preload("res://actor_frame.gd").new()
 var pose_cache:Dictionary={}
 var view_perf:Dictionary={}
@@ -230,6 +231,24 @@ func plant_desert_cacti(cacti: Array[Node], data: Dictionary, state: Dictionary)
 		var p := Vector3(sin(theta)*cos(phi),cos(theta),sin(theta)*sin(phi))
 		spawn_ground_model(cacti,p,i,rng.randf_range(0.55,1.25))
 
+# 联机快照把队友放在末尾。只增删这个模型，保留地形、镜头和其他角色的进行中动画。
+func sync_teammates(rows:Array,first_changed:int)->void:
+	while actors.size()>first_changed:
+		var index:=actors.size()-1
+		var actor:Node3D=actors.pop_back()
+		humanoid_visuals[index].trail.reset()
+		humanoid_visuals.erase(index)
+		pose_cache.erase(index)
+		animation_budget.rows.erase(actor.get_instance_id())
+		actor.hide()
+		actor.queue_free()
+	while actors.size()<rows.size():
+		var index:=actors.size()
+		var row:Dictionary=rows[index]
+		var actor:=spawn("player",row.p)
+		actors.append(actor)
+		humanoid_visuals[index]=make_combat_visuals(actor,row.p)
+
 func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,keep_camera:bool=false) -> void:
 	# 雪原由偏冷的天空光补亮阴影；回到其他星球时恢复暖色日照。
 	sky.ambient_light_color = Color("#e8effc") if state.style == 4 else Color("#fff5de")
@@ -273,7 +292,8 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,ke
 	if state.style == 1:
 		terrain.plant_ferns(surface,tree_sites,data,state.seed)
 	residence=preload("res://residence.gd").new()
-	var home_angle:=6.0/float(state.radius)
+	residence.floor_blocks=data.home_floor
+	var home_angle:=float(data.home_distance_m)/float(state.radius)
 	var home_up:=Vector3(0,cos(home_angle),-sin(home_angle))
 	residence.transform=Transform3D(Basis(Vector3.RIGHT,-home_angle),home_up*float(state.radius))
 	surface.add_child(residence)
@@ -422,6 +442,19 @@ func draw_arrows(rows:Array)->void:
 			arrow_pool.recycle(arrow_nodes[id])
 			arrow_nodes.erase(id)
 
+func handle_camera_input(event:InputEvent,captured:bool)->bool:
+	if captured and event is InputEventMouseMotion:
+		rotate_view(event.relative)
+		return true
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index==MOUSE_BUTTON_WHEEL_UP:
+			zoom(.82)
+			return true
+		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
+			zoom(1/.82)
+			return true
+	return false
+
 func rotate_view(delta: Vector2) -> void:
 	if bow_aim:
 		yaw-=delta.x*.003
@@ -466,7 +499,7 @@ func lock_facing() -> Vector3:
 	return p.slide(up_before).normalized()
 
 func can_lock(i:int) -> bool:
-	return i>0 and target_rows.kind_at(i)==0 and target_rows.hp_at(i)>0 and target_rows.mode_at(i)!=6 and actors[0].position.distance_to(actors[i].position)<=lock_range_m
+	return i>0 and target_rows.id_at(i) not in friendly_players and target_rows.kind_at(i)==0 and target_rows.hp_at(i)>0 and target_rows.mode_at(i)!=6 and actors[0].position.distance_to(actors[i].position)<=lock_range_m
 
 func toggle_lock() -> void:
 	if lock_target>=0:
@@ -610,6 +643,10 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 		visual.id=actor_id;visual.previous=p;visual.trail.reset()
 	var prior:Vector3=visual.previous
 	var moving:bool=prior.distance_squared_to(p)>1e-10
+	var reversing:bool=(p-prior).dot(f)<0
+	if state.has("walk_direction"):
+		moving=state.walk_direction!=0
+		reversing=state.walk_direction<0
 	var up:Vector3=p.normalized()
 	var render_facing:Vector3=f if int(state.attack.stage)>0 or int(state.stance)==3 else facing
 	var jump_modifier:JumpPreparation=visual.jump
@@ -665,7 +702,7 @@ func draw_combat_actor(actor:Node3D,actor_id:int,p:Vector3,f:Vector3,facing:Vect
 		phase=float(state.guard_phase) # 可见盾牌与碰撞姿态一致
 	elif state.stance==2: clips=["crouch_fwd_loop"] if moving else ["crouch_idle_loop"]
 	elif moving: clips=["sprint_loop"] if state.stance==1 else ["walk_loop"]
-	var backwards:bool=clips[0] in ["walk_loop","crouch_fwd_loop"] and (p-prior).dot(f)<0
+	var backwards:bool=clips[0] in ["walk_loop","crouch_fwd_loop"] and reversing
 	# 闪避取消必须即时显示，旧受击顿帧不能覆盖新动作。
 	if state.dodge_phase<0 and int(state.attack.stage)==0 and int(state.stance)!=3 and feedback.is_frozen(actor_id) and not feedback.is_outgoing_frozen(actor_id):
 		feedback.pause_animation(actor)

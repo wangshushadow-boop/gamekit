@@ -5,6 +5,9 @@ var state:Dictionary
 var impacts:Array=[]
 var motion:Dictionary={}
 var elapsed:=0.0
+var interval:=0.02
+var terrain:Dictionary
+var scenery:Array
 
 func start()->bool:
 	if catalog.start(load("res://main.gd").data_root(),42,1,22,true)!=0:return false
@@ -37,27 +40,78 @@ func combat(x:Dictionary)->Dictionary:
 		"secondary_binding":{"kind":int(x.secondary_binding),"gear":int(x.secondary_gear),"info":catalog.gear_info(int(x.secondary_gear))},
 		"quickbar":{"phase":x.switch_phase,"held_info":held},"equipment_visuals":visuals}
 
+func inventory(packet:Dictionary)->Dictionary:
+	var items:Array=[]
+	for row in packet.items:
+		items.append({"id":int(row[0]),"definition":row[1],"name":row[2],"quantity":int(row[3]),
+			"slot":int(row[4]),"target_slot":int(row[5]),"bag_index":int(row[6]),"slot_index":int(row[7])})
+	return {"items":items,"slots":int(packet.bag_slots),"bag_count":packet.bag_names.size(),"bag_names":packet.bag_names}
+
+# 本机角色按服务器采样间的实际位移选择步态，同一采样之间的渲染帧沿用该方向。
+func local_walk_direction(before:Vector3,after:Vector3,facing:Vector3)->int:
+	var delta:Vector3=(after-before)*float(state.radius)
+	if delta.length_squared()<0.000001:return 0
+	return -1 if delta.dot(facing) < -0.001 else 1
+
+func apply_motion(row:Array)->void:
+	if state.actors.is_empty() or state.actors[0].id!=int(row[0]):return
+	var actor:Dictionary=state.actors[0]
+	var fighter:Dictionary=state.combat_actors[actor.id]
+	var before:Vector3=actor.p
+	actor.p=vec(row[1])
+	actor.f=vec(row[2])
+	fighter.walk_direction=local_walk_direction(before,actor.p,actor.f)
+	fighter.world_origin=vec(row[3])
+	fighter.height=float(row[4])
+	state.world_origin=fighter.world_origin
+	state.height=fighter.height
+
 func apply(packet:Dictionary)->bool:
-	if packet.resources.size()!=state.resources.size():return false
+	if packet.has("map"):
+		var map:Dictionary=packet.map
+		terrain=catalog.terrain()
+		if map.terrain.size()!=terrain.heights.size():return false
+		var heights:=PackedFloat32Array()
+		var surfaces:=PackedInt32Array()
+		for sample in map.terrain:
+			heights.append(sample[0])
+			surfaces.append(int(sample[1]))
+		terrain.heights=heights
+		terrain.surfaces=surfaces
+		scenery=[]
+		for row in map.scenery:scenery.append({"p":vec(row[0]),"kind":int(row[1]),"radius":row[2]})
+		state.resources=[]
+		for row in map.resources:state.resources.append({"p":vec(row[0]),"kind":int(row[1]),"ready":0})
+		state.seed=int(map.seed)
+		state.planet_id=int(map.planet_id)
+		state.style=int(map.style)
+		state.radius=map.radius
+		state.actors=[]
+	if terrain.is_empty() or packet.resources.size()!=state.resources.size():return false
 	var actors:Array=[]
-	# 本机排第一，队友固定排最后。重生只更换 ID，不扰动 NPC 的模型顺序。
-	var partner:Dictionary={}
+	# 本机排第一，队友排在 NPC 后面，增减玩家时可以保留地形和 NPC 模型。
+	var partners:Array=[]
+	var players:=PackedInt64Array(packet.players)
 	for x in packet.actors:
 		var row:Dictionary={"id":int(x[0]),"p":vec(x[1]),"f":vec(x[2]),"kind":int(x[3]),"mode":int(x[4]),"hp":x[5],"max_hp":x[6]}
 		if row.id==int(packet["self"]):actors.push_front(row)
-		elif row.id==int(packet.teammate):partner=row
+		elif row.id in players:partners.append(row)
 		else:actors.append(row)
-	if not partner.is_empty():actors.append(partner)
+	actors.append_array(partners)
 	var previous:Dictionary={}
 	for old in state.actors:previous[old.id]=old
 	var origins:Dictionary=state.combat_actors
 	state.actors=actors
 	state.combat_actors={}
 	for x in packet.combat:state.combat_actors[int(x.id)]=combat(x)
+	var local:Dictionary=actors[0]
+	var before:Dictionary=previous.get(local.id,local)
+	state.combat_actors[local.id].walk_direction=local_walk_direction(before.p,local.p,local.f)
 	motion.clear()
 	elapsed=0.0
 	for row in actors:
-		if not previous.has(row.id):continue
+		# 本机直接采用最新的碰撞结果，其他角色在两次快照间平滑移动。
+		if row.id==int(packet["self"]) or not previous.has(row.id):continue
 		var old:Dictionary=previous[row.id]
 		if old.p.distance_to(row.p)*state.radius>4.0:continue
 		var track:Array=[old.p,row.p,old.f,row.f]
@@ -66,6 +120,28 @@ func apply(packet:Dictionary)->bool:
 			track.append(state.combat_actors[row.id].world_origin)
 		motion[row.id]=track
 	state.merge(state.combat_actors[actors[0].id],true)
+	state.attributes=packet.attributes
+	state.shop.gold=int(packet.gold)
+	state.friendship=int(packet.friendship)
+	state.berries=0
+	state.seeds=0
+	for item in packet.items:
+		match str(item[1]):
+			"nautilus_berry":state.berries+=int(item[3])
+			"nautilus_seed":state.seeds+=int(item[3])
+	var bar:Dictionary=state.quickbar
+	bar.slots=PackedInt64Array(packet.slots)
+	bar.slot_info=[]
+	for gear in packet.slot_gears:bar.slot_info.append(catalog.gear_info(int(gear)))
+	bar.primary_binding=state.primary_binding
+	bar.secondary_binding=state.secondary_binding
+	bar.pending_item=int(packet.pending_item)
+	bar.held_item=0
+	bar.off_hand_item=0
+	for item in packet.items:
+		if int(item[4])==0:bar.held_item=int(item[0])
+		elif int(item[4])==1:bar.off_hand_item=int(item[0])
+	interval=clampf((int(packet.tick)-int(state.tick))*.02,.02,.1)
 	state.tick=int(packet.tick)
 	state.day=packet.day
 	state.weather=int(packet.weather)
@@ -85,7 +161,7 @@ func apply(packet:Dictionary)->bool:
 # 仅平滑挥击以外的位置与朝向，血量和物品始终取最新快照。
 func interpolate(dt:float)->void:
 	elapsed+=dt
-	var blend:=minf(elapsed/0.06,1.0)
+	var blend:=minf(elapsed/interval,1.0)
 	for row in state.actors:
 		if not motion.has(row.id):continue
 		var track:Array=motion[row.id]

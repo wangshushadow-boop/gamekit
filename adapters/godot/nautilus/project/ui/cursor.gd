@@ -31,6 +31,11 @@ static func install()->void:
 		if image!=null and DisplayServer.get_name()!="headless":
 			Input.set_custom_mouse_cursor(image,row[1],row[2])
 
+static func uninstall()->void:
+	if DisplayServer.get_name()!="headless":
+		for row in SHAPES:Input.set_custom_mouse_cursor(null,row[1])
+	textures.clear()
+
 static func mark_buttons(node:Node)->void:
 	# 普通按钮使用指向手势；已有拖动或文本光标保持原样。
 	if node is BaseButton and node.mouse_default_cursor_shape==Control.CURSOR_ARROW:

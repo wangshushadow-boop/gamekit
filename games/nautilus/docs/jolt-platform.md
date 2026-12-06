@@ -19,7 +19,7 @@ cmake -S build/deps/jolt-5.3/Build -B build/jolt-sdk-build \
 cmake --build build/jolt-sdk-build --target Jolt -j8
 cmake --install build/jolt-sdk-build
 cmake -S . -B build/jolt-server -DCMAKE_BUILD_TYPE=Release \
-  -DNAUTILUS_JOLT_PLATFORM=ON -DCMAKE_PREFIX_PATH="$PWD/build/deps/jolt-install"
+  -DGAMEKIT_BUILD_PHYSICS=ON -DCMAKE_PREFIX_PATH="$PWD/build/deps/jolt-install"
 cmake --build build/jolt-server --target nautilus_server -j8
 ctest --test-dir build/jolt-server -R nautilus.jolt_platform -V
 ```

@@ -74,5 +74,9 @@ if(WIN32)
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${project_dir}/data" "${dist}/data"
             COMMAND ${CMAKE_COMMAND} -E copy "${project_dir}/art/CREDITS.md" "${dist}/CREDITS.md"
             DEPENDS nautilus_godot_project VERBATIM)
+        add_custom_target(nautilus_local_windows
+            COMMAND "${GAMEKIT_GODOT_EXECUTABLE}" --headless --path "${project_dir}"
+                    --script res://lan/bake.gd -- "${CMAKE_BINARY_DIR}/lan-poses.txt"
+            DEPENDS nautilus_windows VERBATIM)
     endif()
 endif()

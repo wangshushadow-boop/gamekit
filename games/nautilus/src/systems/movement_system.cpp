@@ -16,11 +16,54 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 double MovementSystem::max_body_radius() const noexcept {
     return std::max({config_.player_radius_m,bodies_[NAUTILUS_BEAST].radius,bodies_[NAUTILUS_RABBIT].radius});
 }
-bool MovementSystem::execute(ActorRuntime& actor,const ActorCommand& command,double distance_m,double dt,bool avoid,bool slide,double limit_m) noexcept{
+std::optional<Pose> MovementSystem::guest_spawn()const{
+    // 预留主人的出生点。访客沿院门向外取最近的空位，避免胶囊重叠后被推出去。
+    const double radius=config_.player_radius_m;
+    const double spacing=2*radius+.08;
+    for(double offset=spacing;offset<std::numbers::pi*config_.radius;offset+=spacing){
+        const double circumference=2*std::numbers::pi*config_.radius*std::sin(offset/config_.radius);
+        const int samples=std::max(8,static_cast<int>(circumference/spacing));
+        for(int i=0;i<samples;++i){
+            const double a=i*2*std::numbers::pi/samples;
+            auto candidate=place(offset*std::sin(a),-offset*std::cos(a),config_.radius);
+            if(!spatial_.clear_footprint(candidate.p,radius))continue;
+            const bool occupied=std::any_of(actors_.begin(),actors_.end(),[&](const auto& other){
+                return spatial_.distance(candidate.p,other.pose.p)<radius+body_radius(other.kind)+.04;
+            });
+            if(occupied)continue;
+            candidate.f=transport_tangent(Pose{}.p,candidate.p,Pose{}.f);
+            return candidate;
+        }
+    }
+    return std::nullopt;
+}
+bool MovementSystem::move_player(ActorRuntime& actor,Vec3 delta,double dt,bool integrate_gravity){
+    std::vector<Collider> colliders;
+    const double radius=body_radius(actor.kind);
+    for(auto i:spatial_.actors_near(actor.pose.p,std::sqrt(dot(delta,delta))+radius+max_body_radius()+.5,actors_.size())){
+        const auto& other=actors_[i];
+        if(!other.id||other.id==actor.id||!other.present())continue;
+        auto stats=characters_.get_snapshot(other.id);
+        if(!stats||!stats.value.alive)continue;
+        const double base=config_.radius+planet_.height(other.pose.p)+other.height_+other.support_offset_m;
+        colliders.push_back({scale(other.pose.p,base),other.pose.p,body_radius(other.kind),bodies_[other.kind].height});
+    }
+    const auto from=actor.pose.p;
+    player_motion_(actor,{radius,bodies_[actor.kind].height},delta,dt,integrate_gravity,colliders);
+    spatial_.update_actor(actors_,actor);
+    return dot(delta,delta)<1e-12||dot(sub(actor.pose.p,from),delta)*config_.radius>dot(delta,delta)*.01;
+}
+bool MovementSystem::execute(ActorRuntime& actor,const ActorCommand& command,double distance_m,double dt,bool avoid,bool slide,double limit_m){
     if(command.actor_id!=actor.id||!actor.id||command.kind!=actor_move_command||dt<=0)return false;
     if(command.dodge_direction)actor.pose.f=*command.dodge_direction;
     // 动作曲线给出本步平地位移；统一修正后再限制接敌距离、查询碰撞。
     distance_m=std::clamp(ground_speed(actor.pose,distance_m/dt)*dt,-limit_m,limit_m);
+    if(player_motion_&&actor.session){
+        const auto delta=scale(actor.pose.f,distance_m);
+        if(!pending_motion_)return move_player(actor,delta,dt,false);
+        *pending_motion_=add(*pending_motion_,delta);
+        return true;
+    }
     const auto from=actor.pose.p;
     std::vector<double> bodies;
     const double radius=body_radius(actor.kind);
@@ -73,7 +116,9 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     const auto& c=config_;
     auto& input=*player.control;auto& combat=*player.combat;
     const auto& policies=actions.policies();
-    if(player.vertical_speed_||player.height_){
+    const bool physical=player_motion_&&player.session;
+    if(physical)pending_motion_=Vec3{};
+    else if(player.vertical_speed_||player.height_){
         const double previous=player.height_;
         spatial_.move_vertical(player,dt);
         // 越过低矮生物后若仍在其上方，下落时先落在身体顶部。
@@ -157,6 +202,11 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     }else{
         input.walk_forward_.reset();
         if(input.steer_)turn(player.pose,input.steer_*c.turn_speed*dt);
+    }
+    if(physical){
+        const auto displacement=*pending_motion_;
+        pending_motion_.reset();
+        move_player(player,displacement,dt,true);
     }
     return speed;
 }

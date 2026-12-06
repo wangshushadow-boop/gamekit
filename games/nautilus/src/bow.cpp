@@ -1,4 +1,5 @@
 #include "nautilus/systems/combat_executor.hpp"
+#include "nautilus/planet_geometry.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -44,9 +45,7 @@ CombatExecutor::ArrowContact CombatExecutor::trace_arrow(ActorId source,Vec3 ori
         else if(body)nearest={nearest.distance*(*body),i+1,true,false};
     }
     for(const auto& s:scenery_){
-        const bool tree=s.kind>=NAUTILUS_SCENERY_TREE&&s.kind<=NAUTILUS_SCENERY_DRY_TREE;
-        const double height=s.kind==NAUTILUS_SCENERY_HOME_WALL?3.2:s.kind==NAUTILUS_SCENERY_YARD_FENCE?.95:tree?3.:2*s.radius_m;
-        cylinder(s.p,s.radius_m,height,0);
+        cylinder(s.p,s.radius_m,scenery_height(s),0);
     }
     for(const auto& r:resources_){
         const double radius=spatial_system_.resource_radius(r.kind);

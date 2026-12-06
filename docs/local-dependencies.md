@@ -12,7 +12,7 @@
 ./scripts/run_web.sh
 ```
 
-setup 默认 --native，build 默认 all；build 在编译前调用对应检查。已有可用工具、依赖及美术缓存不需要重新下载。Windows 双击 `scripts/run_nautilus.cmd` 启动已导出的 Godot 桌面版。网页版从 WSL 使用上面的构建和启动命令。
+setup 默认 --native，build 默认 all；build 在编译前调用对应检查。已有可用工具、依赖及美术缓存不需要重新下载。Windows 主机双击 `scripts/run_nautilus_server.cmd`，玩家双击 `scripts/run_nautilus_client.cmd` 加入。网页版从 WSL 使用上面的构建和启动命令。
 
 ## 缺失时手动执行（以下均不是脚本自动执行的步骤）
 

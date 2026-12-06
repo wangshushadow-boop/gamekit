@@ -1,133 +1,68 @@
 #include "jolt_platform.hpp"
-#include <Jolt/Jolt.h>
-#include <Jolt/RegisterTypes.h>
-#include <Jolt/Core/Factory.h>
-#include <Jolt/Core/JobSystemSingleThreaded.h>
-#include <Jolt/Core/TempAllocator.h>
-#include <Jolt/Physics/PhysicsSystem.h>
-#include <Jolt/Physics/Body/BodyCreationSettings.h>
-#include <Jolt/Physics/Character/Character.h>
-#include <Jolt/Physics/Collision/Shape/BoxShape.h>
-#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
-#include <Jolt/Physics/Collision/ObjectLayerPairFilterTable.h>
-#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayerInterfaceTable.h>
-#include <Jolt/Physics/Collision/BroadPhase/ObjectVsBroadPhaseLayerFilterTable.h>
-#include <array>
+#include "gamekit/physics/world.hpp"
+#include "nautilus/systems/combat_geometry.hpp"
 #include <chrono>
-#include <cmath>
 #include <iomanip>
-#include <optional>
 #include <sstream>
 #include <stdexcept>
 
 namespace nautilus::lan {
 namespace {
-using namespace JPH;
-struct Runtime {
-    Runtime(){
-        RegisterDefaultAllocator();
-        Factory::sInstance=new Factory;
-        RegisterTypes();
-    }
-    ~Runtime(){UnregisterTypes();delete Factory::sInstance;Factory::sInstance=nullptr;}
-};
-constexpr float deck_speed=2.f;
-constexpr float half_deck_height=.25f;
-constexpr float player_half_height=.85f;
-template<class V> void vector_json(std::ostream& out,const V& v){
-    out<<'['<<v.GetX()<<','<<v.GetY()<<','<<v.GetZ()<<']';
-}
+namespace physics=gamekit::physics;
+physics::Vector vector(Vec3 v){return {v.x,v.y,v.z};}
+Vec3 local(physics::Vector v){return {v.x,v.y,v.z};}
+Vec3 normalized(Vec3 v){return scale(v,1./std::sqrt(dot(v,v)));}
+constexpr double deck_speed=2.,half_deck_height=.25,player_half_height=.85;
+void vector_json(std::ostream& out,physics::Vector v){out<<'['<<v.x<<','<<v.y<<','<<v.z<<']';}
 }
 
 struct JoltPlatform::Scene {
-    Runtime runtime;
-    ObjectLayerPairFilterTable pairs{1};
-    BroadPhaseLayerInterfaceTable layers{1,1};
-    std::optional<ObjectVsBroadPhaseLayerFilterTable> filter;
-    TempAllocatorImpl scratch{4*1024*1024};
-    JobSystemSingleThreaded jobs{128};
-    PhysicsSystem physics;
-    BodyID deck,box;
+    physics::World world{16};
+    uint32_t deck,box;
     struct Seat {
-        Ref<Character> actor;
+        uint32_t actor;
         uint64_t session=0,sequence=0;
         int walk=0;
         bool jump=false;
     };
     std::array<Seat,2> seats;
     uint64_t tick=0,next_session=1;
-    double last_step_us=0;
-    float radius,gravity,jump_speed;
-    float angle()const{return static_cast<float>(tick*.02*deck_speed/radius);}
-    static Vec3 up(float a){return {std::cos(a),0,std::sin(a)};}
-    static Vec3 forward(float a){return {-std::sin(a),0,std::cos(a)};}
-    static Quat rotation(float a){
-        return Quat::sRotation(Vec3::sAxisY(),-a)*Quat::sRotation(Vec3::sAxisZ(),-.5f*JPH_PI);
-    }
+    double last_step_us=0,radius,gravity,jump_speed;
+    double angle()const{return tick*.02*deck_speed/radius;}
+    static Vec3 up(double a){return {std::cos(a),0,std::sin(a)};}
+    static Vec3 forward(double a){return {-std::sin(a),0,std::cos(a)};}
     Scene(double r,double g,double jump):radius(r),gravity(g),jump_speed(jump){
-        pairs.EnableCollision(0,0);
-        layers.MapObjectToBroadPhaseLayer(0,BroadPhaseLayer(0));
-        // 广相过滤表在构造时复制规则，必须先配置对象层和映射。
-        filter.emplace(layers,1,pairs,1);
-        physics.Init(16,0,64,32,layers,*filter,pairs);
-        physics.SetGravity(Vec3::sZero());
-        auto& bodies=physics.GetBodyInterface();
-        const RVec3 center(radius,0,0);
-        BodyCreationSettings platform(new BoxShape({4,half_deck_height,8}),center,rotation(0),EMotionType::Kinematic,0);
-        platform.mFriction=.9f;
-        deck=bodies.CreateAndAddBody(platform,EActivation::Activate);
-        BodyCreationSettings cargo(new BoxShape({.4f,.4f,.4f}),center+Vec3(.66f,1,0),rotation(0),EMotionType::Dynamic,0);
-        cargo.mOverrideMassProperties=EOverrideMassProperties::CalculateInertia;
-        cargo.mMassPropertiesOverride.mMass=12;
-        cargo.mFriction=.7f;
-        box=bodies.CreateAndAddBody(cargo,EActivation::Activate);
-        CharacterSettings settings;
-        settings.mShape=new CapsuleShape(.5f,.35f);
-        settings.mUp=up(0);
-        settings.mFriction=.5f;
-        settings.mSupportingVolume=Plane(Vec3::sAxisY(),.45f);
-        for(size_t i=0;i<seats.size();++i){
-            const Vec3 offset(half_deck_height+player_half_height+.025f,i==0?1.f:-1.f,i==0?-1.6f:0.f);
-            seats[i].actor=new Character(&settings,center+offset,rotation(0),i+1,&physics);
-            seats[i].actor->AddToPhysicsSystem();
-        }
+        auto normal=vector(up(0)),front=vector(forward(0));
+        deck=world.add_rigid_box({r,0,0},normal,front,{4,half_deck_height,8},physics::Motion::kinematic,0,.9);
+        box=world.add_rigid_box({r+.66,1,0},normal,front,{.4,.4,.4},physics::Motion::dynamic,12,.7);
+        for(size_t i=0;i<seats.size();++i)
+            seats[i].actor=world.add_rigid_character({r+half_deck_height+player_half_height+.025,i==0?1.:-1.,i==0?-1.6:0.},
+                                                     normal,.35,2*player_half_height,.45);
     }
-    ~Scene(){
-        for(auto& s:seats){s.actor->RemoveFromPhysicsSystem();s.actor=nullptr;}
-        auto& bodies=physics.GetBodyInterface();
-        for(auto id:{box,deck}){bodies.RemoveBody(id);bodies.DestroyBody(id);}
-    }
-    bool on_deck(const Character& c)const{
-        return c.GetGroundState()==CharacterBase::EGroundState::OnGround&&c.GetGroundBodyID()==deck;
-    }
+    bool on_deck(uint32_t id,physics::Support& contact)const{return world.support(id,contact)&&contact.body==deck;}
     void step(){
         const auto start=std::chrono::steady_clock::now();
-        constexpr float dt=.02f;
-        auto& bodies=physics.GetBodyInterface();
-        const float a=angle();
+        constexpr double dt=.02;
+        const double a=angle();
         ++tick;
-        bodies.MoveKinematic(deck,RVec3(up(angle())*radius),rotation(angle()),dt);
-        // 世界默认重力为零，每个动态体沿自身位置的径向加速。
-        bodies.AddLinearVelocity(box,-Vec3(bodies.GetPosition(box)).Normalized()*gravity*dt);
+        world.move_kinematic(deck,vector(scale(up(angle()),radius)),vector(up(angle())),vector(forward(angle())),dt);
+        // 重力沿各自位置指向星心；站立时继承平台接触点的平移和旋转速度。
+        const auto cargo=world.body_state(box);
+        world.set_velocity(box,vector(sub(local(cargo.velocity),scale(normalized(local(cargo.position)),gravity*dt))));
         for(auto& s:seats){
-            auto& c=*s.actor;
-            const Vec3 radial=Vec3(c.GetPosition()).Normalized();
-            c.SetUp(radial);
-            c.SetRotation(Quat::sFromTo(Vec3::sAxisY(),radial));
-            Vec3 velocity=c.GetLinearVelocity();
-            if(on_deck(c)){
-                // 接触点速度包括平台的平移与旋转。离地后保留起跳速度。
-                velocity=bodies.GetPointVelocity(deck,c.GetGroundPosition());
-                const Vec3 tangent=(forward(a)-radial*forward(a).Dot(radial)).Normalized();
-                velocity+=tangent*(s.walk*2.5f);
-                if(s.jump)velocity+=radial*jump_speed;
+            const auto body=world.body_state(s.actor);
+            const auto radial=normalized(local(body.position));
+            world.set_character_up(s.actor,vector(radial));
+            Vec3 velocity=local(body.velocity);
+            physics::Support contact;
+            if(on_deck(s.actor,contact)){
+                velocity=add(local(contact.velocity),scale(toward(radial,forward(a)),s.walk*2.5));
+                if(s.jump)velocity=add(velocity,scale(radial,jump_speed));
             }
-            c.SetLinearVelocity(velocity-radial*(gravity*dt));
+            world.set_velocity(s.actor,vector(sub(velocity,scale(radial,gravity*dt))));
             s.jump=false;
         }
-        if(physics.Update(dt,2,&scratch,&jobs)!=EPhysicsUpdateError::None)
-            throw std::runtime_error("Jolt platform update failed");
-        for(auto& s:seats)s.actor->PostSimulation(.025f);
+        world.simulate(dt,2);
         last_step_us=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count();
     }
 };
@@ -162,21 +97,22 @@ void JoltPlatform::update(unsigned ms){
 }
 std::string JoltPlatform::snapshot(int seat)const{
     const auto& s=*scene_;
-    const auto& bodies=s.physics.GetBodyInterface();
+    physics::Support support;
     std::ostringstream out;
     out<<std::setprecision(9)<<"{\"seat\":"<<seat<<",\"tick\":"<<s.tick
        <<",\"gravity_mps2\":"<<s.gravity<<",\"step_us\":"<<s.last_step_us<<",\"deck\":";
-    vector_json(out,bodies.GetPosition(s.deck));
-    out<<",\"forward\":";vector_json(out,Scene::forward(s.angle()));
-    out<<",\"box\":";vector_json(out,bodies.GetPosition(s.box));
+    vector_json(out,s.world.body_state(s.deck).position);
+    out<<",\"forward\":";vector_json(out,vector(Scene::forward(s.angle())));
+    out<<",\"box\":";vector_json(out,s.world.body_state(s.box).position);
     out<<",\"players\":[";
     for(size_t i=0;i<2;++i){
         if(i)out<<',';
-        const auto& actor=*s.seats[i].actor;
-        out<<"{\"p\":";vector_json(out,actor.GetPosition());
-        out<<",\"v\":";vector_json(out,actor.GetLinearVelocity());
-        out<<",\"on_deck\":"<<(s.on_deck(actor)?"true":"false")
-           <<",\"touching_box\":"<<(s.physics.WereBodiesInContact(actor.GetBodyID(),s.box)?"true":"false")
+        const auto id=s.seats[i].actor;
+        const auto body=s.world.body_state(id);
+        out<<"{\"p\":";vector_json(out,body.position);
+        out<<",\"v\":";vector_json(out,body.velocity);
+        out<<",\"on_deck\":"<<(s.on_deck(id,support)?"true":"false")
+           <<",\"touching_box\":"<<(s.world.touching(id,s.box)?"true":"false")
            <<",\"ack\":"<<s.seats[i].sequence<<'}';
     }
     return out.str()+"]}\n";

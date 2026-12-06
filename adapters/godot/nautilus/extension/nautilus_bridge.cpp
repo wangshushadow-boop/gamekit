@@ -11,7 +11,7 @@
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <chrono>
 #include <godot_cpp/variant/vector3.hpp>
-#include "nautilus/nautilus_api.h"
+#include "nautilus/planet_geometry.hpp"
 #include "spatial/surface_motion.hpp"
 #include <vector>
 #include <algorithm>
@@ -89,6 +89,7 @@ protected:
         ClassDB::bind_method(D_METHOD("tuning_error"),&NautilusBridge::tuning_error);
         ClassDB::bind_method(D_METHOD("apply_rules","root","path","validate_only"),&NautilusBridge::apply_rules,DEFVAL(false));
         ClassDB::bind_method(D_METHOD("apply_tuning","domain","yaml","validate_only"),&NautilusBridge::apply_tuning,DEFVAL(false));
+        ClassDB::bind_method(D_METHOD("enable_planet_physics"), &NautilusBridge::enable_planet_physics);
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
         ClassDB::bind_method(D_METHOD("set_aim_ray","origin","direction"),&NautilusBridge::set_aim_ray);
@@ -142,6 +143,7 @@ public:
         }
         return result;
     }
+    int enable_planet_physics(){return nautilus_enable_planet_physics(ctx);}
     int start(const String& root, int64_t seed, int style, int64_t planet_id, bool starter_kit) {
         gear_loaded=false;
         if(ctx || seed<0 || seed>UINT32_MAX || planet_id<1) return NAUTILUS_INVALID_ARGUMENT;
@@ -420,7 +422,18 @@ public:
         PackedFloat32Array heights; PackedInt32Array surfaces;
         heights.resize(rows.size()); surfaces.resize(rows.size());
         for(size_t i=0;i<rows.size();++i) { heights.set(i,rows[i].height_m); surfaces.set(i,rows[i].surface); }
+        PackedVector3Array directions;
+        directions.resize(rows.size());
+        for(unsigned y=0;y<p.height;++y)for(unsigned x=0;x<p.width;++x)
+            directions.set(y*p.width+x,vec(nautilus::terrain_direction(x,y)));
+        PackedInt32Array indices;
+        nautilus::terrain_triangles([&](unsigned a,unsigned b,unsigned c){
+            indices.append(a);indices.append(c);indices.append(b); // Godot 正面为顺时针
+        });
+        Array floor;
+        for(auto block:nautilus::home_floor)floor.append(Array::make(vec(block.center),vec(block.size)));
         Dictionary d; d["width"]=p.width; d["height"]=p.height; d["heights"]=heights; d["surfaces"]=surfaces;
+        d["directions"]=directions;d["indices"]=indices;d["home_floor"]=floor;d["home_distance_m"]=nautilus::home_distance_m;
         return d;
     }
     Array scenery() const {

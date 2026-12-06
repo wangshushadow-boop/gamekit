@@ -6,6 +6,7 @@ const Inventory=preload("res://ui/inventory.gd")
 const InputSettings=preload("res://input/settings.gd")
 signal settings_requested
 var settings=InputSettings.new()
+var settings_button:Button
 var settings_overlay:=ColorRect.new()
 const STYLES=["","森林","海洋","沙漠","冰雪"]
 const WEATHER=["晴","雨","风沙","雪","雾","风暴"]
@@ -138,7 +139,7 @@ func _ready()->void:
 	feedback.hide()
 	intro.visibility_changed.connect(func():compact.visible=not intro.visible)
 	compact.hide()
-	var settings_button:=button(root,"设置",settings_requested.emit)
+	settings_button=button(root,"设置",settings_requested.emit)
 	settings_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	settings_button.offset_left=-96
 	settings_button.offset_top=-56
@@ -254,7 +255,7 @@ func add_meter(value_label:Label, color:Color)->ProgressBar:
 	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	return bar
 
-func draw_state(state:Dictionary)->void:
+func draw_personal_state(state:Dictionary)->void:
 	var a:Dictionary=state.attributes
 	health_bar.max_value=maxf(a.max_health,0.001)
 	health_bar.value=a.health
@@ -263,12 +264,15 @@ func draw_state(state:Dictionary)->void:
 	var values:Array=["—","%d / %d"%[ceili(a.health),ceili(a.max_health)],str(a.attack).trim_suffix(".0"),str(a.defense).trim_suffix(".0"),"%.1f"%a.speed,"%d / %d"%[ceili(a.stamina),ceili(a.max_stamina)]]
 	for i in attributes.size(): attributes[i].text=values[i]
 	bag.draw_resources(state)
-	shop_info.text="浆果 买 %d / 卖 %d　种子 %d　工具 %d\n%s" % [state.shop.buy,state.shop.sell,state.shop.seed,state.shop.tool,"可交易" if state.shop.near else "请靠近家园商店"]
 	if equipment_visuals!=state.equipment_visuals:
 		equipment_visuals=state.equipment_visuals.duplicate()
 		for i in figures.size():
 			Models.set_equipment(figures[i],equipment_visuals)
 			viewports[i].render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func draw_state(state:Dictionary)->void:
+	draw_personal_state(state)
+	shop_info.text="浆果 买 %d / 卖 %d　种子 %d　工具 %d\n%s" % [state.shop.buy,state.shop.sell,state.shop.seed,state.shop.tool,"可交易" if state.shop.near else "请靠近家园商店"]
 
 func set_planets(rows:Array)->void:
 	worlds=rows

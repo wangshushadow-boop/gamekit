@@ -34,6 +34,9 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     for(auto& actor:actors_)actor.state.configure(group_rules_);
     step_speeds_.resize(actors_.size());
 }
+void Game::grant_starter_items(){
+    require(player_assets_.grant_starter_items(actors_.player().id),"初始物资发放失败");
+}
 ActionEffects Game::action_effects() noexcept{
     return {this,
         [](void* u,const AbilityEffect& effect){static_cast<Game*>(u)->combat_executor_.execute_effect(effect);},
@@ -43,8 +46,8 @@ ActionEffects Game::action_effects() noexcept{
 void Game::dispatch_world_command(const ActorCommand& action){
     const auto index=actors_.index_of(action.actor_id);
     if(!index||!actors_[*index].session)return;
-    const auto& player=actors_[*index];
-    if(action.kind>=NAUTILUS_QUICKSLOT_1&&action.kind<=NAUTILUS_QUICKSLOT_4){if(*index==0)player_assets_.select_quickslot(action.kind-NAUTILUS_QUICKSLOT_1);return;}
+    auto& player=actors_[*index];
+    if(action.kind>=NAUTILUS_QUICKSLOT_1&&action.kind<=NAUTILUS_QUICKSLOT_4){player_assets_.select_quickslot(player,action.kind-NAUTILUS_QUICKSLOT_1);return;}
     switch(action.kind){
         case NAUTILUS_INTERACT:world_system_.interact(player);break;case NAUTILUS_PLANT:world_system_.plant(player);break;
         case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:
@@ -100,13 +103,13 @@ void Game::step(double dt){
     {Profiler::Scope timer(profiler_,Profiler::world);set_time(environment_system_.tick()+1);}
     const auto controlled=[](const ActorRuntime& a){return a.present()&&a.control&&a.combat&&a.mode!=NAUTILUS_REST;};
     // 同一步的指令和命中按相同顺序结算。轮换在线玩家所在的槽位，NPC 顺序不变。
-    std::array<size_t,max_players> online{};
-    size_t count=0;
-    for(const auto& member:members_)if(actors_[member.index].session)online[count++]=member.index;
+    online_slots_.clear();
+    for(const auto& member:members_)if(actors_[member.index].session)online_slots_.push_back(member.index);
+    const size_t count=online_slots_.size();
     auto ordered=[&](size_t slot){
         if(count<2||!actors_[slot].session)return slot;
-        const size_t pos=std::find(online.begin(),online.begin()+count,slot)-online.begin();
-        return online[(pos+(tick_-1)%count)%count];
+        const auto pos=std::lower_bound(online_slots_.begin(),online_slots_.end(),slot)-online_slots_.begin();
+        return online_slots_[(pos+(tick_-1)%count)%count];
     };
     // 控制者只产生意图；同一固定步阶段对所有武器角色执行，不再分别推进玩家与 NPC。
     {Profiler::Scope timer(profiler_,Profiler::npc);auto step=npc_step();npc_system_.collect_weapon_intents(step);}

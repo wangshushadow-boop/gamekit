@@ -117,27 +117,27 @@ InventorySystem::Recovery InventorySystem::release_for_respawn(uint64_t actor){
     const auto old_worn=player?worn_:npc->second.worn;
     const auto items=value(equipment_.get_loadout(actor)).items;
     const auto recovery=value(inventory_.create(NAUTILUS_SLOT_COUNT,UINT64_MAX));
-    const uint64_t actor_bag=player?0:npc->second.bag;
+    auto actor_bags=player?std::vector<uint64_t>{}:std::move(npc->second.bags);
     for(uint32_t slot=0;slot<old_worn.size();++slot)if(old_worn[slot])
         require(equipment_.unequip_to(actor,static_cast<eq::Slot>(slot),recovery)==eq::EquipmentError::none,"unequip on respawn");
     require(equipment_.detach(actor)==eq::EquipmentError::none,"detach on respawn");
     if(player)worn_.fill(0);else actor_loadouts_.erase(npc);
-    return {recovery,old_worn,items,actor_bag};
+    return {recovery,old_worn,items,std::move(actor_bags)};
 }
 void InventorySystem::restore_after_respawn(uint64_t actor,const Recovery& token){
     if(!token.bag)return;
     const auto recovery=token.bag;
     const auto& old_worn=token.worn;
-    if(token.actor_bag){
-        require(equipment_.attach(actor,token.actor_bag)==eq::EquipmentError::none,"reattach NPC bag");
-        actor_loadouts_.emplace(actor,ActorLoadout{token.actor_bag,{}});
+    if(!token.actor_bags.empty()){
+        require(equipment_.attach(actor,token.actor_bags.front())==eq::EquipmentError::none,"reattach NPC bag");
+        actor_loadouts_.emplace(actor,ActorLoadout{token.actor_bags,{}});
     }
     const auto recovered=value(inventory_.get_snapshot(recovery));
     for(uint32_t slot=0;slot<old_worn.size();++slot)if(old_worn[slot]){
         auto item=std::find_if(recovered.items.begin(),recovered.items.end(),[&](const auto& row){return row.id==token.items[slot]&&row.definition_id==gear_name(old_worn[slot]-1);});
         require(item!=recovered.items.end()&&equipment_.equip_from(actor,static_cast<eq::Slot>(slot),recovery,item->id)==eq::EquipmentError::none,"restore gear on respawn");
     }
-    if(token.actor_bag)actor_loadouts_.at(actor).worn=old_worn;else{worn_=old_worn;++revision_;}
+    if(!token.actor_bags.empty())actor_loadouts_.at(actor).worn=old_worn;else{worn_=old_worn;++revision_;}
     require(inventory_.destroy(recovery)==inv::InventoryError::none,"release recovery bag");
 }
 uint32_t InventorySystem::worn_for(uint64_t actor,uint32_t slot)const noexcept{
@@ -146,23 +146,23 @@ uint32_t InventorySystem::worn_for(uint64_t actor,uint32_t slot)const noexcept{
     const auto it=actor_loadouts_.find(actor);return it==actor_loadouts_.end()?0:it->second.worn[slot];
 }
 // 访客复用角色级装备容器，但遵守玩家背包的格数和负重限制。
-bool InventorySystem::create_guest_bag(ActorId actor){
-    const auto bag=inventory_.create(config_.bag_slots,config_.bag_weight_g);
-    if(!bag)return false;
-    if(equipment_.attach(actor,bag.value)!=eq::EquipmentError::none){
-        inventory_.destroy(bag.value);return false;
+bool InventorySystem::create_guest_bags(ActorId actor,size_t count){
+    std::vector<uint64_t> bags;
+    while(bags.size()<count){
+        const auto bag=inventory_.create(config_.bag_slots,config_.bag_weight_g);
+        if(!bag)break;
+        bags.push_back(bag.value);
     }
-    actor_loadouts_.emplace(actor,ActorLoadout{bag.value,{}});
-    return true;
-}
-E InventorySystem::give(ActorId actor,std::string_view item){
-    if(actor==player_actor_id_)return add_player(item,1);
-    return inventory_.add(actor_loadouts_.at(actor).bag,item,1);
+    if(!bags.empty()&&bags.size()==count&&equipment_.attach(actor,bags.front())==eq::EquipmentError::none){
+        actor_loadouts_.emplace(actor,ActorLoadout{std::move(bags),{}});
+        return true;
+    }
+    for(auto bag:bags)inventory_.destroy(bag);
+    return false;
 }
 bool InventorySystem::consume_one(ActorId actor,std::string_view item){
     if(actor==player_actor_id_)return take_item(item);
-    const auto bag=actor_loadouts_.at(actor).bag;
-    for(const auto& row:value(inventory_.get_snapshot(bag)).items)
+    for(auto bag:bags_for(actor))for(const auto& row:value(inventory_.get_snapshot(bag)).items)
         if(row.definition_id==item)return inventory_.remove(bag,row.id,1)==E::none;
     return false;
 }
@@ -173,9 +173,9 @@ uint64_t InventorySystem::grant_npc_item(ActorId actor,uint32_t gear){
         auto bag=inventory_.create(std::max(config_.bag_slots,uint32_t(NAUTILUS_SLOT_COUNT+1)),UINT64_MAX);
         if(!bag)return 0;
         if(equipment_.attach(actor,bag.value)!=eq::EquipmentError::none){inventory_.destroy(bag.value);return 0;}
-        it=actor_loadouts_.emplace(actor,ActorLoadout{bag.value,{}}).first;
+        it=actor_loadouts_.emplace(actor,ActorLoadout{{bag.value},{}}).first;
     }
-    const auto bag=it->second.bag;
+    const auto bag=it->second.bags.front();
     const auto definition=gear_name(gear-1);
     const auto before=value(inventory_.get_snapshot(bag));
     if(inventory_.add(bag,definition,1)!=E::none)return 0;
@@ -192,19 +192,19 @@ bool InventorySystem::equip_npc(uint64_t actor,uint32_t gear){
     const auto item=grant_npc_item(actor,gear);
     if(!item)return false;
     if(equip_bag_item(actor,item,static_cast<int32_t>(slot))==NAUTILUS_OK)return true;
-    require(inventory_.remove(actor_loadouts_.at(actor).bag,item,1)==E::none,"NPC equip rollback");
+    require(inventory_.remove(actor_loadouts_.at(actor).bags.front(),item,1)==E::none,"NPC equip rollback");
     return false;
 }
 void InventorySystem::release_npc(uint64_t actor){
     const auto it=actor_loadouts_.find(actor);if(it==actor_loadouts_.end())return;
-    auto& row=it->second;
-    for(size_t i=0;i<row.worn.size();++i)if(row.worn[i])
-        require(equipment_.unequip_to(actor,static_cast<eq::Slot>(i),row.bag)==eq::EquipmentError::none,"NPC unequip");
-    require(equipment_.detach(actor)==eq::EquipmentError::none,"NPC detach");
-    for(const auto& item:value(inventory_.get_snapshot(row.bag)).items)
-        require(inventory_.remove(row.bag,item.id,item.quantity)==E::none,"NPC remove item");
-    require(inventory_.destroy(row.bag)==E::none,"NPC destroy bag");
-    actor_loadouts_.erase(it);
+    const auto recovery=release_for_respawn(actor);
+    auto discard=[&](uint64_t bag){
+        for(const auto& item:value(inventory_.get_snapshot(bag)).items)
+            require(inventory_.remove(bag,item.id,item.quantity)==E::none,"discard actor item");
+        require(inventory_.destroy(bag)==E::none,"discard actor bag");
+    };
+    discard(recovery.bag);
+    for(auto bag:recovery.actor_bags)discard(bag);
 }
 uint32_t InventorySystem::item_count(uint64_t bag,std::string_view definition) const {
     uint64_t total=0;
@@ -215,8 +215,9 @@ uint32_t InventorySystem::player_item_count(std::string_view definition) const{
     uint64_t total=0;for(auto bag:bags_)total+=item_count(bag,definition);
     require(total<=UINT32_MAX,"player item count overflow");return static_cast<uint32_t>(total);
 }
-std::vector<uint64_t> InventorySystem::preferred_bags(std::string_view item) const{
-    auto order=bags_;
+std::vector<uint64_t> InventorySystem::preferred_bags(ActorId actor,std::string_view item) const{
+    const auto bags=bags_for(actor);
+    std::vector<uint64_t> order(bags.begin(),bags.end());
     // 优先未满的同种堆，再尝试其余背包；同优先级保持玩家顺序。
     const auto d=value(inventory_.get_definition(item));
     std::stable_partition(order.begin(),order.end(),[&](auto bag){
@@ -226,8 +227,11 @@ std::vector<uint64_t> InventorySystem::preferred_bags(std::string_view item) con
     return order;
 }
 inv::InventoryError InventorySystem::add_player(std::string_view item,uint32_t quantity){
+    return give(player_actor_id_,item,quantity);
+}
+inv::InventoryError InventorySystem::give(ActorId actor,std::string_view item,uint32_t quantity){
     auto error=inv::InventoryError::slots_full;
-    for(auto bag:preferred_bags(item)){
+    for(auto bag:preferred_bags(actor,item)){
         error=inventory_.add(bag,item,quantity);
         if(error==inv::InventoryError::none){++revision_;return error;}
         if(error!=inv::InventoryError::slots_full&&error!=inv::InventoryError::weight_limit)return error;
@@ -270,8 +274,7 @@ uint32_t InventorySystem::item_gear_for(ActorId actor,uint64_t item)const{
         }
         return 0;
     };
-    if(actor==player_actor_id_){for(auto bag:bags_)if(auto gear=inspect(bag))return gear;}
-    else if(const auto it=actor_loadouts_.find(actor);it!=actor_loadouts_.end())return inspect(it->second.bag);
+    for(auto bag:bags_for(actor))if(auto gear=inspect(bag))return gear;
     return 0;
 }
 uint32_t InventorySystem::player_item_gear(uint64_t item)const{return item_gear_for(player_actor_id_,item);}
@@ -282,8 +285,7 @@ uint64_t InventorySystem::first_owned_gear_for(ActorId actor,uint32_t gear)const
         for(const auto& row:value(inventory_.get_snapshot(bag)).items)if(row.definition_id==gear_name(gear-1))return row.id;
         return 0;
     };
-    if(actor==player_actor_id_){for(auto bag:bags_)if(auto item=inspect(bag))return item;}
-    else if(const auto it=actor_loadouts_.find(actor);it!=actor_loadouts_.end())return inspect(it->second.bag);
+    for(auto bag:bags_for(actor))if(auto item=inspect(bag))return item;
     return 0;
 }
 uint64_t InventorySystem::first_owned_gear(uint32_t gear)const{return first_owned_gear_for(player_actor_id_,gear);}
@@ -300,7 +302,7 @@ nautilus_error InventorySystem::equip_bag_item(uint64_t actor,uint64_t item_id,i
     const bool player=actor==player_actor_id_;
     const auto npc=actor_loadouts_.find(actor);
     if(!player&&npc==actor_loadouts_.end())return NAUTILUS_INVALID_ARGUMENT;
-    const std::span<const uint64_t> bags=player?std::span<const uint64_t>(bags_):std::span<const uint64_t>(&npc->second.bag,1);
+    const auto bags=bags_for(actor);
     for(auto bag:bags)for(const auto& row:value(inventory_.get_snapshot(bag)).items)if(row.id==item_id){
         const int gear=gear_index(row.definition_id);
         if(gear<0)return NAUTILUS_INVALID_ARGUMENT;
@@ -316,34 +318,51 @@ nautilus_error InventorySystem::equip_bag_item(uint64_t actor,uint64_t item_id,i
     return NAUTILUS_INVALID_ARGUMENT;
 }
 
-bool InventorySystem::valid_unequip_arguments(uint32_t slot,int32_t bag,uint32_t cell) const noexcept{
-    return slot<worn_.size()&&bag>=-1&&bag<static_cast<int32_t>(bags_.size())&&(bag>=0||cell==UINT32_MAX);
+std::span<const uint64_t> InventorySystem::bags_for(ActorId actor) const noexcept{
+    if(actor==player_actor_id_)return bags_;
+    const auto it=actor_loadouts_.find(actor);
+    if(it==actor_loadouts_.end())return {};
+    return it->second.bags;
+}
+std::vector<std::string> InventorySystem::bag_names_for(ActorId actor)const{
+    if(actor==player_actor_id_)return bag_names_;
+    std::vector<std::string> names;
+    for(size_t i=0;i<bags_for(actor).size();++i)names.push_back("背包 "+std::to_string(i+1));
+    return names;
+}
+bool InventorySystem::valid_unequip_arguments(ActorId actor,uint32_t slot,int32_t bag,uint32_t cell) const noexcept{
+    return slot<worn_.size()&&bag>=-1&&bag<static_cast<int32_t>(bags_for(actor).size())&&(bag>=0||cell==UINT32_MAX);
 }
 nautilus_error InventorySystem::unequip_slot(uint64_t actor,uint32_t slot,int32_t bag,uint32_t cell,bool& swapped){
     swapped=false;
-    if(!valid_unequip_arguments(slot,bag,cell))return NAUTILUS_INVALID_ARGUMENT;
-    if(!worn_[slot])return NAUTILUS_DENIED;
+    if(!valid_unequip_arguments(actor,slot,bag,cell))return NAUTILUS_INVALID_ARGUMENT;
+    if(!worn_for(actor,slot))return NAUTILUS_DENIED;
+    const auto bags=bags_for(actor);
     if(bag>=0&&cell!=UINT32_MAX){
         if(cell>=config_.bag_slots)return NAUTILUS_INVALID_ARGUMENT;
-        for(const auto& row:value(inventory_.get_snapshot(bags_[bag])).items)if(row.slot_index==cell){
+        for(const auto& row:value(inventory_.get_snapshot(bags[bag])).items)if(row.slot_index==cell){
             // 目标已占用时只允许同槽兼容装备交换，绝不覆盖物品。
             const auto result=equip_bag_item(actor,row.id,static_cast<int32_t>(slot));
             swapped=result==NAUTILUS_OK;return result;
         }
     }
-    for(size_t i=0;i<bags_.size();++i){
+    for(size_t i=0;i<bags.size();++i){
         if(bag>=0&&i!=static_cast<size_t>(bag))continue;
-        if(equipment_.unequip_to(actor,static_cast<eq::Slot>(slot),bags_[i],cell)==eq::EquipmentError::none){
-            worn_[slot]=0;++revision_;return NAUTILUS_OK;
+        if(equipment_.unequip_to(actor,static_cast<eq::Slot>(slot),bags[i],cell)==eq::EquipmentError::none){
+            if(actor==player_actor_id_){worn_[slot]=0;++revision_;}
+            else actor_loadouts_.at(actor).worn[slot]=0;
+            return NAUTILUS_OK;
         }
     }
     return NAUTILUS_DENIED;
 }
-nautilus_error InventorySystem::move_item(uint64_t id,uint32_t bag,uint32_t cell){
-    if(!id||bag>=bags_.size()||(cell!=UINT32_MAX&&cell>=config_.bag_slots))return NAUTILUS_INVALID_ARGUMENT;
-    for(auto from:bags_)for(const auto& row:value(inventory_.get_snapshot(from)).items)if(row.id==id){
-        if(inventory_.move_item(from,id,bags_[bag],cell)!=inv::InventoryError::none)return NAUTILUS_DENIED;
-        ++revision_;return NAUTILUS_OK;
+nautilus_error InventorySystem::move_item(ActorId actor,uint64_t id,uint32_t bag,uint32_t cell){
+    const auto bags=bags_for(actor);
+    if(!id||bag>=bags.size()||(cell!=UINT32_MAX&&cell>=config_.bag_slots))return NAUTILUS_INVALID_ARGUMENT;
+    for(auto from:bags)for(const auto& row:value(inventory_.get_snapshot(from)).items)if(row.id==id){
+        if(inventory_.move_item(from,id,bags[bag],cell)!=inv::InventoryError::none)return NAUTILUS_DENIED;
+        if(actor==player_actor_id_)++revision_;
+        return NAUTILUS_OK;
     }
     return NAUTILUS_INVALID_ARGUMENT;
 }
@@ -356,12 +375,13 @@ nautilus_error InventorySystem::rename_bag(uint32_t bag,std::string_view name){
 bool InventorySystem::equip_definition(uint64_t actor,uint32_t gear,bool& changed){
     changed=false;
     if(gear>=gear_count())return false;
-    if(worn_[static_cast<size_t>(gear_slots_[gear])]==gear+1)return true;
-    for(auto bag:bags_)for(const auto& row:value(inventory_.get_snapshot(bag)).items)
+    if(worn_for(actor,static_cast<uint32_t>(gear_slots_[gear]))==gear+1)return true;
+    for(auto bag:bags_for(actor))for(const auto& row:value(inventory_.get_snapshot(bag)).items)
         if(row.definition_id==gear_name(gear)){changed=equip_bag_item(actor,row.id,-1)==NAUTILUS_OK;return changed;}
     return false;
 }
 bool InventorySystem::restore_bags(uint64_t actor,const PlayerData& player,uint32_t& equipped_count,std::unordered_map<uint64_t,uint64_t>* restored_ids){
+    const auto bags=bags_for(actor);
     equipped_count=0;++revision_;
     bool swapped=false;
     std::array<bool,NAUTILUS_SLOT_COUNT> occupied{};
@@ -373,28 +393,30 @@ bool InventorySystem::restore_bags(uint64_t actor,const PlayerData& player,uint3
            static_cast<uint32_t>(gear_slots_[gear])!=row.slot||!unique(row.item_id))return false;
         occupied[row.slot]=true;
     }
-    for(const auto& row:player.stacks)if(!unique(row.item_id)||row.bag_index>=bags_.size()||
+    for(const auto& row:player.stacks)if(!unique(row.item_id)||row.bag_index>=bags.size()||
         (gear_index(row.definition_id)>=0&&row.quantity!=1))return false;
     if(!player.bag_names.empty()){
-        if(player.bag_names.size()!=bags_.size())return false;
-        for(uint32_t i=0;i<bags_.size();++i)if(rename_bag(i,player.bag_names[i])!=NAUTILUS_OK)return false;
+        if(player.bag_names.size()!=bags.size())return false;
+        if(actor==player_actor_id_)for(uint32_t i=0;i<bags.size();++i)if(rename_bag(i,player.bag_names[i])!=NAUTILUS_OK)return false;
     }
     // 候选 Game 中重建真实实例，保存 ID 作为引用键映射到本次新实例；不按定义合并武器。
-    for(uint32_t slot=0;slot<worn_.size();++slot)if(worn_[slot]&&unequip_slot(actor,slot,-1,UINT32_MAX,swapped)!=NAUTILUS_OK)return false;
-    for(auto bag:bags_)for(const auto& row:value(inventory_.get_snapshot(bag)).items)
+    for(uint32_t slot=0;slot<worn_.size();++slot)if(worn_for(actor,slot)&&unequip_slot(actor,slot,-1,UINT32_MAX,swapped)!=NAUTILUS_OK)return false;
+    for(auto bag:bags)for(const auto& row:value(inventory_.get_snapshot(bag)).items)
         if(inventory_.remove(bag,row.id,row.quantity)!=E::none)return false;
     std::unordered_map<uint64_t,uint64_t> ids;
     for(const auto& row:player.equipped){
         const auto gear=static_cast<uint32_t>(gear_index(row.definition_id));
         bool changed=false;
-        if(add_player(row.definition_id,1)!=E::none||!equip_definition(actor,gear,changed)||!changed)return false;
+        if(actor==player_actor_id_){
+            if(add_player(row.definition_id,1)!=E::none||!equip_definition(actor,gear,changed)||!changed)return false;
+        }else if(!equip_npc(actor,gear+1))return false;
         ++equipped_count;
-        if(row.item_id)ids.emplace(row.item_id,worn_item(row.slot));
+        if(row.item_id)ids.emplace(row.item_id,worn_item_for(actor,row.slot));
     }
     for(const auto& row:player.stacks){
-        if(inventory_.add_at(bags_[row.bag_index],row.definition_id,row.quantity,row.slot_index)!=E::none)return false;
+        if(inventory_.add_at(bags[row.bag_index],row.definition_id,row.quantity,row.slot_index)!=E::none)return false;
         if(row.item_id){
-            const auto snapshot=value(inventory_.get_snapshot(bags_[row.bag_index]));
+            const auto snapshot=value(inventory_.get_snapshot(bags[row.bag_index]));
             const auto found=std::find_if(snapshot.items.begin(),snapshot.items.end(),[&](const auto& item){return item.slot_index==row.slot_index;});
             if(found==snapshot.items.end())return false;
             ids.emplace(row.item_id,found->id);
@@ -439,8 +461,7 @@ PlayerInventoryView InventorySystem::view(uint64_t actor,uint64_t gold) const{
     PlayerInventoryView view;
     auto& s=view.state;
     s.gold=gold;
-    const auto bags=actor==player_actor_id_?std::span<const uint64_t>(bags_):
-        std::span<const uint64_t>(&actor_loadouts_.at(actor).bag,1);
+    const auto bags=bags_for(actor);
     const auto& worn=actor==player_actor_id_?worn_:actor_loadouts_.at(actor).worn;
     s.bag_slots=config_.bag_slots;s.bag_count=static_cast<uint32_t>(bags.size());
     for(uint32_t i=0;i<bags.size();++i){
@@ -487,7 +508,7 @@ uint32_t InventorySystem::trade(ec::EconomyManager& economy,uint64_t& request,ui
     if(action==NAUTILUS_BUY_TOOL&&first_owned_gear_for(buyer,gear_index("nautilus_steel_tool")+1))
         return NAUTILUS_TOOL_OWNED;
     const auto item=action==NAUTILUS_BUY_SEED?"nautilus_seed":action==NAUTILUS_BUY_TOOL?"nautilus_steel_tool":"nautilus_berry";
-    auto order=guest?std::vector<uint64_t>{actor_loadouts_.at(guest).bag}:preferred_bags(item);
+    auto order=preferred_bags(buyer,item);
     if(action==NAUTILUS_SELL_BERRY)std::stable_partition(order.begin(),order.end(),[&](auto bag){return item_count(bag,item)>0;});
     for(auto bag:order){
         const auto e=economy.trade(inventory_,request++,"nautilus_shop",item,

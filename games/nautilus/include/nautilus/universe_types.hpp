@@ -1,12 +1,17 @@
 #pragma once
 #include "nautilus_api.h"
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 namespace nautilus {
 // 玩家与星球的持久状态分别所有；活动星球的 Game 仍以六模块为运行时权威。
 struct SavedStack {std::string definition_id;uint32_t quantity,bag_index,slot_index;uint64_t item_id=0;};
 struct SavedEquipment {std::string definition_id;uint32_t slot;uint64_t item_id=0;};
+struct SavedPlayerMotion {
+    double height_m=0,vertical_speed_mps=0,support_offset_m=0;
+    bool air_jump_ready=false;
+};
 struct PlayerData {
     uint64_t player_id=0,home_planet_id=0,current_planet_id=0,gold=0;
     nautilus_vec3 p{0,1,0},f{0,0,-1};
@@ -16,6 +21,8 @@ struct PlayerData {
     std::vector<SavedStack> stacks;
     std::vector<SavedEquipment> equipped;
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
+    std::optional<double> stamina;
+    SavedPlayerMotion motion;
 };
 // 已访问星球固定其首次生成时选用的参数，运行规则另外覆盖。
 struct PlanetGeneration {

@@ -11,10 +11,10 @@ template<class T> auto checked(T result){
     return std::move(result.value);
 }
 }
-nautilus_player_attributes PlayerAssetsSystem::player_attributes() const{
-    const auto s=checked(characters_.get_snapshot(actors_[0].id));
+nautilus_player_attributes PlayerAssetsSystem::attributes_for(const ActorRuntime& actor) const{
+    const auto s=checked(characters_.get_snapshot(actor.id));
     const auto& a=s.effective_attributes;
-    return {s.health,a.max_health,s.stamina,a.max_stamina,a.attack+weapon_system_.base_attack(action_system_.preferred_attack_gear(player_actor())),a.defense,a.movement_speed_mps,0};
+    return {s.health,a.max_health,s.stamina,a.max_stamina,a.attack+weapon_system_.base_attack(action_system_.preferred_attack_gear(actor)),a.defense,a.movement_speed_mps,0};
 }
 const PlayerInventoryView& PlayerAssetsSystem::player_inventory_view() const{
     const auto revision=inventory_revision(),gold=economy_system_.player_gold(),actor=actors_[0].id;

@@ -5,6 +5,7 @@ const PLASTER := Color("#f4d8a1")
 const TILE := Color("#ad4932")
 const WOOD := Color("#b17c49")
 
+var floor_blocks:Array
 var roof := Node3D.new()
 var walls: Array[MeshInstance3D] = []
 var materials := {}
@@ -42,7 +43,8 @@ func _ready() -> void:
 	add_child(roof)
 	# 以出生点前方六米为中心，门与院门对齐。尺寸对应 collision.cpp。
 	wall(Vector3(0,1.45,-2.5),Vector3(6,3.5,0.3))
-	block(self,Vector3(0,0.1,0),Vector3(6,0.8,5),WOOD)
+	for i in floor_blocks.size():
+		block(self,floor_blocks[i][0],floor_blocks[i][1],WOOD if i==0 else Color("#bfa887"))
 	block(self,Vector3(0,0.505,0.3),Vector3(1.5,0.02,2.4),Color("#397e76"))
 	for side:float in [-1.0,1.0]:
 		var flank:=wall(Vector3(3*side,1.45,0),Vector3(0.3,3.5,5))
@@ -65,9 +67,7 @@ func _ready() -> void:
 	block(roof,Vector3(-1.6,4.25,-1.2),Vector3(0.65,1.7,0.65),Color("#856257"))
 	block(roof,Vector3(-1.6,5.1,-1.2),Vector3(0.79,0.16,0.79),TIMBER)
 	block(roof,Vector3(0,2.93,2.5),Vector3(2.25,0.54,0.38),TIMBER)
-	for i in range(5):
-		var top:=0.5-0.1*i
-		block(self,Vector3(0,(top-0.35)*0.5,2.7+0.4*i),Vector3(1.68,top+0.35,0.4),Color("#bfa887"))
+
 
 func cutaway(player:Vector3,eye:Vector3) -> void:
 	var p:=to_local(player)

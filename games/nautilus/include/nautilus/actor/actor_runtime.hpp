@@ -97,8 +97,10 @@ struct ActorRuntime {
     // AI 计划仅记录意图和冷却，不是能力时钟；重生后清空。
     double ai_hold_goal_s=0;
     uint64_t ai_last_switch_tick=0,ai_last_defense_tick=0,ai_retreat_since_tick=0;
+    std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
     uint64_t pending_item=0; // 待换装实例；同一动作组中点提交
     double height_=0,vertical_speed_=0;
+    double support_offset_m=0; // 实际支撑面相对业务地表采样的径向差值
     uint32_t stance_=NAUTILUS_WALK;
     StatusState status;
     StateController state;
