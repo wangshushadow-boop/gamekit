@@ -33,6 +33,51 @@ static_assert(sizeof(nautilus_bush)==32 && sizeof(nautilus_event)==16);
 static_assert(sizeof(nautilus_player_attributes)==32);
 static_assert(sizeof(nautilus_player_inventory_state)==40 && offsetof(nautilus_player_inventory_state,bag_slots)==24);
 static_assert(sizeof(nautilus_player_item)==192 && offsetof(nautilus_player_item,definition_id)==16 && offsetof(nautilus_player_item,category)==144 && offsetof(nautilus_player_item,target_slot)==176);
+// 返回本次应播放的候选行。只重放尚未确认的本机输入，不运行战斗结算。
+extern "C" int32_t nautilus_predict_action(const nautilus_command_gate* gates,uint32_t count,
+    const nautilus_predicted_input* pending,uint32_t pending_count,uint32_t command,uint32_t flags,
+    uint32_t guard_flags,uint32_t moving,uint32_t airborne,uint32_t pose,double now_s,double prepare_s,double heavy_s){
+    using namespace nautilus;
+    namespace tag=action_tags;
+    if(!gates||(!pending&&pending_count))return -1;
+    uint32_t body=0;
+    double began=0;
+    bool predicted_takeoff=false,air_jump_spent=false;
+    for(uint32_t i=0;i<pending_count;++i){
+        const auto input=pending[i];
+        if(input.command==NAUTILUS_JUMP){airborne=true;predicted_takeoff=true;continue;}
+        if(input.command==NAUTILUS_JUMP_PRESS){if(input.air_jump)air_jump_spent=true;continue;}
+        if(input.command){body=input.command;began=input.time_s;}
+    }
+    uint32_t candidate=command;
+    if(body&&!pose){
+        // 未确认的全身动作只允许从同通道的准备姿势释放。取消窗口由下一帧校准。
+        if((body!=NAUTILUS_ATTACK_PRESS&&body!=NAUTILUS_SECONDARY_ATTACK_PRESS)||
+            command!=attack_release_command(attack_channel(body))||!hold_reached(now_s-began,prepare_s))return -1;
+        candidate=attack_command(attack_channel(body));
+        if(hold_reached(now_s-began,heavy_s)){
+            const auto heavy=attack_command(attack_channel(body),true);
+            for(uint32_t i=0;i<count;++i)if(gates[i].command==heavy){candidate=heavy;break;}
+        }
+    }
+    if(!pose&&command==NAUTILUS_JUMP_PRESS&&airborne&&air_jump_spent)return -1;
+    for(uint32_t i=0;i<count;++i){
+        const auto& row=gates[i];
+        if(row.command!=candidate)continue;
+        if(!pose&&command==NAUTILUS_JUMP_PRESS&&airborne&&(row.tags&tag::grounded)&&!predicted_takeoff)continue;
+        auto tags=row.tags&~(tag::grounded|tag::airborne|tag::moving|tag::guard_input|tag::crouch_input|tag::jump_held);
+        tags|=tag::locomotion(airborne,moving)|tag::input(flags,(flags&guard_flags)!=0);
+        if(pose&&body){
+            if(body==NAUTILUS_QUICKSLOT_1)tags|=tag::switching;
+            else if(body==NAUTILUS_DODGE_FORWARD||body==NAUTILUS_STEP_EVADE)tags|=tag::evading;
+            else tags|=tag::attacking;
+        }
+        const CommandGate gate{{0,row.required_tags,row.blocked_tags},static_cast<Admission>(row.permitted),static_cast<Admission>(row.blocked),row.reject_tags};
+        const auto result=gate.decide(tags);
+        if(result==Admission::start||result==Admission::interrupt)return static_cast<int32_t>(i);
+    }
+    return -1;
+}
 namespace {
 template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return NAUTILUS_INTERNAL_ERROR;}}
 // 旧输入命令显示游戏消息，直接交互接口返回可由两端一致处理的错误码。

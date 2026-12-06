@@ -8,7 +8,7 @@ public:
     EquipmentActions(ActionContext& ctx,const ActionQueries& queries,AbilityActions& abilities):ctx_(ctx),queries_(queries),abilities_(abilities){}
     bool request_switch(ActorRuntime& actor,uint64_t item);
     void update_switch(ActorRuntime& actor,double dt);
-    bool can_start_switch(const ActorRuntime& actor) const;
+    CommandGate switch_gate(const ActorRuntime& actor) const;
     void start_switch(ActorRuntime& actor);
 private:
     ActionContext& ctx_;

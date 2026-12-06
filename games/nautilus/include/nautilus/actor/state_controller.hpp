@@ -23,6 +23,16 @@ struct StatusRules {
 };
 StatusRules load_status_rules(const std::filesystem::path& path);
 enum class Admission : uint8_t { reject, start, interrupt, buffer };
+// 装备、目标与时钟等事实由权威角色提取；同一值对象也可在客户端的预测标签上求值。
+struct CommandGate {
+    gamekit::action::Policy policy{};
+    Admission permitted=Admission::reject,blocked=Admission::reject;
+    gamekit::action::Tags reject_tags=0;
+    Admission decide(gamekit::action::Tags tags) const noexcept{
+        if(tags&reject_tags)return Admission::reject;
+        return policy.permits(tags)?permitted:blocked;
+    }
+};
 // 状态视图是按需派生的只读快照，不是第二份权威状态。
 struct StateView {
     gamekit::action::Tags lifecycle=0,locomotion=0,action=0,equipment=0,effect=0,input=0;
@@ -41,10 +51,15 @@ public:
     Controller& equipment() noexcept{return equipment_.controller;}
     const Controller& equipment() const noexcept{return equipment_.controller;}
     void configure(GroupRules rules) noexcept{rules_=rules;}
+    CommandGate start_gate(uint32_t action,double duration,const ActionRule& rule) const noexcept;
     bool can_start(uint32_t action,double duration,const ActionRule& rule,gamekit::action::Tags tags) const noexcept;
     bool start(const ActorCommand& command,double duration,const ActionRule& rule,gamekit::action::Tags tags) noexcept;
     // 取消窗口是业务输入，优先级仅用于缓冲竞争，不绕过取消条件。
-    Admission arbitrate(const ActionRule& rule,gamekit::action::Tags tags,bool current_conflict,bool cancel_allowed,bool may_buffer) const noexcept;
+    CommandGate arbitration_gate(const ActionRule& rule,bool conflict,bool cancel_allowed,bool may_buffer) const noexcept;
+    Admission arbitrate(const ActionRule& rule,gamekit::action::Tags tags,bool conflict,bool cancel_allowed,bool may_buffer) const noexcept{
+        if(!(tags&action_tags::alive))return Admission::reject;
+        return arbitration_gate(rule,conflict,cancel_allowed,may_buffer).decide(tags);
+    }
     gamekit::action::Tags granted_tags() const noexcept;
     void reset() noexcept{body_.controller.reset();equipment_.controller.reset();body_.grants=equipment_.grants=0;}
     StateView view(const ActorRuntime& actor,const StateContext& context={}) const noexcept;

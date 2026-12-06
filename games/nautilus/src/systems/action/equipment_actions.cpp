@@ -19,12 +19,13 @@ bool EquipmentActions::request_switch(ActorRuntime& actor,uint64_t item) {
     start_switch(actor);return true;
 }
 
-bool EquipmentActions::can_start_switch(const ActorRuntime& actor) const {
-    return !queries_.buffered_dodge(actor)&&actor.state.can_start(NAUTILUS_QUICKSLOT_1,ctx_.config_.weapon_switch_s,ctx_.action_policies_.weapon_switch,queries_.actor_tags(actor));
+CommandGate EquipmentActions::switch_gate(const ActorRuntime& actor) const {
+    if(queries_.buffered_dodge(actor))return {};
+    return actor.state.start_gate(NAUTILUS_QUICKSLOT_1,ctx_.config_.weapon_switch_s,ctx_.action_policies_.weapon_switch);
 }
 
 void EquipmentActions::start_switch(ActorRuntime& actor) {
-    if(!actor.pending_item||!can_start_switch(actor))return;
+    if(!actor.pending_item||switch_gate(actor).decide(queries_.actor_tags(actor))!=Admission::start)return;
     if(actor.start_action({NAUTILUS_QUICKSLOT_1,0,{},actor.id},ctx_.config_.weapon_switch_s,ctx_.action_policies_.weapon_switch,queries_.actor_tags(actor))){
         actor.combat->switch_gear_=ctx_.inventory_system_.item_gear_for(actor.id,actor.pending_item);
         abilities_.clear_attack_input(actor);abilities_.stop_sustained(actor);

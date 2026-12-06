@@ -6,9 +6,12 @@ bool StateController::other_conflicts(ActionGroup group) const noexcept{
         ((group==ActionGroup::body&&equipment().timeline.active())||
          (group==ActionGroup::equipment&&body().timeline.active()));
 }
+CommandGate StateController::start_gate(uint32_t action,double duration,const ActionRule& rule) const noexcept{
+    if(rule.group==ActionGroup::none||other_conflicts(rule.group)||!slot(rule.group).controller.timeline.can_start(action,duration,{},0))return {};
+    return {rule,Admission::start};
+}
 bool StateController::can_start(uint32_t action,double duration,const ActionRule& rule,gamekit::action::Tags tags) const noexcept{
-    return rule.group!=ActionGroup::none&&!other_conflicts(rule.group)&&
-        slot(rule.group).controller.timeline.can_start(action,duration,rule,tags);
+    return start_gate(action,duration,rule).decide(tags)==Admission::start;
 }
 bool StateController::start(const ActorCommand& command,double duration,const ActionRule& rule,gamekit::action::Tags tags) noexcept{
     if(!can_start(command.kind,duration,rule,tags))return false;
@@ -17,12 +20,10 @@ bool StateController::start(const ActorCommand& command,double duration,const Ac
     target.grants=rule.granted_tags;target.serial=target.controller.timeline.serial();
     return true;
 }
-Admission StateController::arbitrate(const ActionRule& rule,gamekit::action::Tags tags,bool conflict,bool cancel_allowed,bool may_buffer) const noexcept{
-    if(!(tags&action_tags::alive))return Admission::reject;
-    if(!rule.permits(tags)||other_conflicts(rule.group))return may_buffer?Admission::buffer:Admission::reject;
-    if(!conflict)return Admission::start;
-    if(cancel_allowed)return Admission::interrupt;
-    return may_buffer?Admission::buffer:Admission::reject;
+CommandGate StateController::arbitration_gate(const ActionRule& rule,bool conflict,bool cancel_allowed,bool may_buffer) const noexcept{
+    const auto blocked=may_buffer?Admission::buffer:Admission::reject;
+    if(other_conflicts(rule.group))return {rule,blocked,blocked,action_tags::dead};
+    return {rule,!conflict?Admission::start:cancel_allowed?Admission::interrupt:blocked,blocked,action_tags::dead};
 }
 gamekit::action::Tags StateController::granted_tags() const noexcept{
     // 与动作实例序号绑定，完成、取消或复用时间线后旧标签自动失效。
@@ -36,13 +37,12 @@ StateView StateController::view(const ActorRuntime& actor,const StateContext& co
     namespace tag=action_tags;
     StateView out;
     out.lifecycle=actor.id&&actor.mode!=NAUTILUS_REST?tag::alive:tag::dead;
-    out.locomotion=actor.height_>0||actor.vertical_speed_!=0?tag::airborne:tag::grounded;
+    const bool air=actor.height_>0||actor.vertical_speed_!=0;
+    out.locomotion=tag::locomotion(air,false);
     if(actor.control){
         const auto& input=*actor.control;
-        if(input.walk_||input.steer_)out.locomotion|=tag::moving;
-        if(context.guard_input)out.input|=tag::guard_input;
-        if(input.flags_&NAUTILUS_INPUT_CROUCH)out.input|=tag::crouch_input;
-        if(input.flags_&NAUTILUS_INPUT_JUMP_HELD)out.input|=tag::jump_held;
+        out.locomotion=tag::locomotion(air,input.walk_||input.steer_);
+        out.input=tag::input(input.flags_,context.guard_input);
     }else if(actor.mode==NAUTILUS_CHASE||actor.mode==NAUTILUS_RETURN||actor.mode==NAUTILUS_FLEE||actor.mode==NAUTILUS_CHARGE)
         out.locomotion|=tag::moving;
     if(actor.stance_==NAUTILUS_SPRINT)out.locomotion|=tag::sprinting;

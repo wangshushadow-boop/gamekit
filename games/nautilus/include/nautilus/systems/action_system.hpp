@@ -3,11 +3,12 @@
 #include "nautilus/systems/action/equipment_actions.hpp"
 
 namespace nautilus {
-// 每条记录表示该输入此刻可以立即播放；缓冲和拒绝都不产生预播。
+// 每条记录携带装备、时钟、体力导出的候选规则，本机输入与预测位姿在按键时补入。
 struct PlayerActionPreview {
-    struct Entry { uint32_t command;std::string clip;double duration; };
+    struct Entry { uint32_t command;std::string clip;double duration;CommandGate gate;gamekit::action::Tags tags; };
+
     std::vector<Entry> commands;
-    uint32_t flags=0;
+    std::vector<Entry> poses;
     bool airborne=false;
 };
 // 统一动作请求入口及跨域调度。执行组件均使用明确角色实例，不反向依赖本类。
@@ -28,10 +29,10 @@ public:
     double dodge_progress(const ActorRuntime& actor, double elapsed) const noexcept{return queries_.dodge_progress(actor,elapsed);}
     void process_action_requests(ActorRuntime& actor, double dt);
     PlayerActionPreview player_preview(const ActorRuntime& actor) const;
-    bool can_sprint(const ActorRuntime& actor,double dt) const {
-        return policies().sprint.permits(actor_tags(actor))&&ctx_.has_stamina(actor,ctx_.config_.sprint_stamina_per_s*dt);
+    CommandGate sprint_gate(const ActorRuntime& actor,double dt) const {
+        return {policies().sprint,ctx_.has_stamina(actor,ctx_.config_.sprint_stamina_per_s*dt)?Admission::start:Admission::reject};
     }
-    bool can_crouch(const ActorRuntime& actor) const noexcept{return !actor.height_;}
+    static CommandGate crouch_gate() noexcept{return {{0,action_tags::grounded,0},Admission::start};}
     double movement_scale(const ActorRuntime& actor,bool bow_aim)const noexcept{
         const auto& combat=*actor.combat;
         if(queries_.attack_remaining(actor)<=0||combat.melee_step_m_>0||bow_aim)return 1.;

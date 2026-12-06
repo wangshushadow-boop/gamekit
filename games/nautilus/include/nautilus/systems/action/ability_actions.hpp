@@ -11,14 +11,12 @@ public:
     void cancel_attack(ActorRuntime& actor) noexcept;
     void clear_attack_input(ActorRuntime& actor) noexcept;
     bool begin_attack_prepare(ActorRuntime& actor, uint64_t locked_id,bool chain=false);
-    Admission press_admission(const ActorRuntime& actor,InputChannel channel) const;
-    bool can_start_weapon(const ActorRuntime& actor,const AttackDefinition& definition,InputChannel channel,bool prepared,const StateController& state,gamekit::action::Tags tags) const;
+    CommandGate press_gate(const ActorRuntime& actor,InputChannel channel) const;
+    CommandGate weapon_gate(const ActorRuntime& actor,const AttackDefinition& definition,InputChannel channel,bool prepared,const StateController& state) const;
     bool release_ready(const ActorRuntime& actor) const;
     bool can_release_prepare(const ActorRuntime& actor,InputChannel channel) const;
-    Admission attack_admission(const ActorRuntime& actor,const AttackDefinition& definition,InputChannel channel) const;
-    bool can_sustain(const ActorRuntime& actor) const;
-    bool can_guard(const ActorRuntime& actor) const;
-    bool can_aim(const ActorRuntime& actor,const ResolvedBinding& binding) const;
+    CommandGate attack_gate(const ActorRuntime& actor,const AttackDefinition& definition,InputChannel channel) const;
+    CommandGate sustained_gate(const ActorRuntime& actor,const ResolvedBinding& binding) const;
     bool attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel=InputChannel::primary);
     bool attack_release(ActorRuntime& actor,InputChannel channel=InputChannel::primary);
     void update_attack_prepare(ActorRuntime& actor, double dt,bool approaching);

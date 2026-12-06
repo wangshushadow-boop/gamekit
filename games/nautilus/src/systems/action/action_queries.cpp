@@ -28,7 +28,7 @@ gamekit::action::Tags ActionQueries::actor_tags(const ActorRuntime& actor,const 
 }
 
 ActionQueries::PreparedAttack ActionQueries::release_attack(const ActorRuntime& actor,double hold) const {
-    if(hold+1e-9>=ctx_.config_.attack_hold_threshold_s)
+    if(hold_reached(hold,ctx_.config_.attack_hold_threshold_s))
         if(const auto* heavy=entry_attack(actor,actor.combat->attack_gear_,true))return {heavy,1};
     return {actor.combat->attack_definition_,actor.combat->combo_step_};
 }

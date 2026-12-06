@@ -5,28 +5,47 @@ var samples:Dictionary={}
 var last_pose:Dictionary={}
 var pending:Array=[]
 var held_flags:=0
-var permitted:Dictionary={}
+var rules:Array=[]
+var poses:Array=[]
+var admission:=NautilusBridge.new()
 var preview_flags:=0
 var airborne:=false
 var snapshot_above_ground:=false
-var transition_seq:=0
-var confirmed_seq:=0
 
-func update_permissions(packet:Dictionary,height:float)->void:
-	permitted.clear()
-	for row in packet.action_preview:permitted[int(row[0])]=row
-	preview_flags=int(packet.preview_flags)
+
+func update_permissions(packet:Dictionary,height:float,motion=null)->void:
+	rules=packet.action_gates
+	poses=packet.pose_gates
+	admission.set_prediction_gates(rules,poses)
 	airborne=packet.preview_airborne
 	snapshot_above_ground=height>0
-	for i in range(pending.size()-1,-1,-1):
-		var cmd:Dictionary=pending[i]
-		cmd.flags=int(cmd.flags)&preview_flags
-		if cmd.key!=0 and (not permitted.has(cmd.key) or (cmd.has("preview") and cmd.preview!=permitted[cmd.key])):
-			pending.remove_at(i)
+	# 确认帧成为新基线；按原输入顺序重放，前一个被否决的动作不影响后一个。
+	var outstanding:=pending
+	pending=[]
+	for cmd in outstanding:
+		var row:=decision(cmd.key,cmd,airborne,false)
+		if cmd.key!=0 and (row<0 or (cmd.has("preview") and cmd.preview[1]!=rules[row][1])):
+			if motion!=null and motion.profile.get("seq",-1)==cmd.seq:motion.end_profile()
+			continue
+		if cmd.has("preview"):cmd.preview=rules[row]
+		cmd.flags=pose_flags(cmd,airborne)
+		pending.append(cmd)
+
+func decision(key:int,cmd:Dictionary,in_air:bool,pose:bool)->int:
+	return admission.predict_action(pending,key,cmd.raw_flags,cmd.guard_flags,not cmd.direction.is_zero_approx(),
+		in_air,pose,cmd.time,cmd.prepare_s,config.heavy_s)
+
+func pose_flags(cmd:Dictionary,in_air:bool)->int:
+	var result:=0
+	for entry in poses:
+		var flag:=int(entry[0])
+		if cmd.raw_flags&flag and decision(flag,cmd,in_air,true)>=0:result|=flag
+	return result
+
 func cancel()->void:
 	pending.clear()
 	held_flags=0
-	transition_seq=confirmed_seq
+
 
 func record(id:int,fighter:Dictionary,tick:int,now:float)->void:
 	var old:Dictionary=samples.get(id,{})
@@ -47,29 +66,35 @@ func record(id:int,fighter:Dictionary,tick:int,now:float)->void:
 		"dodge_s":dodge_s,"switch_s":switch_s,
 		"phase":attack.pose_phase,"rate":rate,"flags":fighter.input_flags,"fighter":fighter,"previous":old}
 
-func confirm(ack:int,now:float)->void:
-	confirmed_seq=maxi(confirmed_seq,ack)
+func confirm(ack:int)->void:
 	while not pending.is_empty() and pending.front().seq<=ack:
 		pending.pop_front()
-	while not pending.is_empty() and now-float(pending.front().time)>0.4:pending.pop_front()
+
 
 func input(seq:int,action:int,flags:int,direction:Vector3,packet:Dictionary,state:Dictionary,now:float,motion,item:int=0)->void:
 	if config.is_empty():return
 	var changed:=(flags^held_flags)&(1|2|4|16|32)
 	held_flags=flags
-	if action==0 and changed==0:return
 	var key:=24 if item or action in [24,25,26,27] else action
-	# 本机改变了状态、但还没有对应的准入快照时，后续输入正常发送并等待确认。
-	var fresh:bool=transition_seq<=confirmed_seq and (state.height>0)==snapshot_above_ground
-	var allowed_flags:=preview_flags if fresh else 0
-	var input_mask:=2
-	if state.primary_binding.kind==2:input_mask|=32
-	if state.secondary_binding.kind==2:input_mask|=4
-	var new_pose_input:bool=((flags^int(state.input_flags))&input_mask)!=0
-	if not fresh or new_pose_input or not permitted.has(key):
+	var guard_flags:=0
+	if state.primary_binding.kind==2:guard_flags|=32
+	if state.secondary_binding.kind==2:guard_flags|=4
+	var in_air:bool=airborne if (state.height>0)==snapshot_above_ground else state.height>0
+	var prepare_s:float=config.prepare_s
+	if action in [23,31]:
+		var hand:Dictionary=state.primary_binding if action==23 else state.secondary_binding
+		if hand.info.get("projectile",false):prepare_s=0.
+	var command:={"seq":seq,"time":now,"raw_flags":flags,"guard_flags":guard_flags,"changed":changed,"direction":direction,"prepare_s":prepare_s}
+	preview_flags=pose_flags(command,in_air)
+	if action==0 and changed==0:return
+	var row:=decision(key,command,in_air,false)
+	for earlier in pending:
+		if earlier.key==4:in_air=true
+	if row<0:
 		if changed==0:return
 		action=0
-	var command:={"seq":seq,"time":now,"action":action,"flags":flags&allowed_flags,"changed":changed,"direction":direction}
+	command.action=action
+	command.flags=preview_flags
 	command.key=key if action!=0 else 0
 	if action in [18,21]:
 		command.duration=config.step_s if action==21 else config.roll_s
@@ -77,7 +102,7 @@ func input(seq:int,action:int,flags:int,direction:Vector3,packet:Dictionary,stat
 		command.curve=config.curve
 	elif action in [22,23,30,31,3,20,29,32]:
 		var channel:=int(action in [29,30,31,32])
-		command.preview=permitted[key]
+		command.preview=rules[row]
 		var binding:Dictionary=state.secondary_binding if channel else state.primary_binding
 		command.projectile=binding.info.get("projectile",false)
 		if action in [23,31] and not command.projectile and state.attack.animation==command.preview[1]:
@@ -89,7 +114,7 @@ func input(seq:int,action:int,flags:int,direction:Vector3,packet:Dictionary,stat
 		if not command.has("clip"):return
 		command.duration=config.switch_s
 	elif action in [28,4]:
-		command.air=action==28 and airborne
+		command.air=action==28 and in_air
 		command.speed=lerpf(config.jump_min,config.jump_max,state.attack.jump_charge_phase) if not command.air else float(config.jump_max)
 		command.gravity=config.gravity
 	elif action!=0:return
@@ -98,7 +123,7 @@ func input(seq:int,action:int,flags:int,direction:Vector3,packet:Dictionary,stat
 		motion.start_profile(command,now)
 	elif (action==4 and not command.air) or (action==28 and command.air):
 		motion.start_profile(command,now)
-	if action!=0 and not (action==28 and not command.air):transition_seq=seq
+
 	pending.append(command)
 
 func continued(source:Dictionary,sample:Dictionary,dt:float)->Dictionary:

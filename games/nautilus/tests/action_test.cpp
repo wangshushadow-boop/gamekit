@@ -25,7 +25,10 @@ static void equip_sword(Game& g){
 }
 static bool offered(const Game& game,uint32_t command){
     const auto preview=game.player_view(game.primary_session(),false)->action_preview;
-    return std::any_of(preview.commands.begin(),preview.commands.end(),[&](const auto& entry){return entry.command==command;});
+    return std::any_of(preview.commands.begin(),preview.commands.end(),[&](const auto& entry){
+        const auto decision=entry.gate.decide(entry.tags);
+        return entry.command==command&&(decision==Admission::start||decision==Admission::interrupt);
+    });
 }
 
 static void check_preview_rules(const std::filesystem::path& root){

@@ -76,7 +76,11 @@ func apply_motion(row:Array,tick:int)->void:
 	state.height=fighter.height
 
 func apply(packet:Dictionary)->bool:
-	if not packet.has_all(["action_preview","preview_flags","preview_airborne"]):return false
+	if not packet.has_all(["action_gates","pose_gates","preview_airborne"]):return false
+	for rows in [packet.action_gates,packet.pose_gates]:
+		if not rows is Array:return false
+		for row in rows:
+			if not row is Array or row.size()!=9:return false
 	if packet.has("map"):
 		actor_cache.clear()
 		combat_cache.clear()
@@ -124,8 +128,8 @@ func apply(packet:Dictionary)->bool:
 		actions.record(id,combat_cache[id],int(packet.tick),clock())
 		if id==int(packet["self"]):
 			var ack:=int(packet.get("reliable_ack",0))
-			actions.confirm(ack,clock())
-			actions.update_permissions(packet,float(x.height_m))
+			actions.confirm(ack)
+			actions.update_permissions(packet,float(x.height_m),timeline)
 			timeline.confirm_action(ack,int(x.stance),float(x.height_m))
 	var actors:Array=[]
 	# 本机排第一，队友排在 NPC 后面，增减玩家时可以保留地形和 NPC 模型。

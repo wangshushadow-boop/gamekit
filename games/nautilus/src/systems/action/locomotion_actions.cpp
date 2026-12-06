@@ -11,18 +11,22 @@ namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
-bool LocomotionActions::can_air_jump(const ActorRuntime& actor) const {
-    return actor.control->air_jump_ready_&&ctx_.action_policies_.air_jump.permits(queries_.actor_tags(actor));
+CommandGate LocomotionActions::air_jump_gate(bool ready) const {
+    if(!ready)return {};
+    auto rule=ctx_.action_policies_.air_jump;
+    rule.required_tags|=action_tags::airborne;
+    return {rule,Admission::start};
 }
 
-Admission LocomotionActions::jump_admission(const ActorRuntime& actor,gamekit::action::Tags tags) const {
-    if(actor.control->air_jump_press_||queries_.buffered_dodge(actor))return Admission::reject;
-    return actor.state.arbitrate(ctx_.action_policies_.jump,tags,queries_.attack_remaining(actor)>0,queries_.can_cancel_attack(actor,NAUTILUS_CANCEL_JUMP),false);
+CommandGate LocomotionActions::jump_gate(const ActorRuntime& actor) const {
+    if(actor.control->air_jump_press_||queries_.buffered_dodge(actor))return {};
+    const auto& rule=ctx_.action_policies_.jump;
+    return actor.state.arbitration_gate(rule,queries_.attack_remaining(actor)>0,queries_.can_cancel_attack(actor,NAUTILUS_CANCEL_JUMP),false);
 }
 
 void LocomotionActions::press_jump(ActorRuntime& actor) {
     (*actor.control).air_jump_press_=actor.height_>0||actor.vertical_speed_!=0;
-    if(!actor.control->air_jump_press_||!can_air_jump(actor))return;
+    if(air_jump_gate(actor.control->air_jump_ready_).decide(queries_.actor_tags(actor))!=Admission::start)return;
     actor.vertical_speed_=ctx_.config_.jump_speed;
     (*actor.control).air_jump_ready_=false;
 }
@@ -33,7 +37,7 @@ void LocomotionActions::jump(ActorRuntime& actor) {
     (*actor.control).jump_charge_s_=0;
     // 空中按下已经处理，即使一直按到落地，松键也不再触发地面跳。
     if((*actor.control).air_jump_press_){(*actor.control).air_jump_press_=false;return;}
-    const auto admission=jump_admission(actor,queries_.actor_tags(actor));
+    const auto admission=jump_gate(actor).decide(queries_.actor_tags(actor));
     if(admission==Admission::reject)return;
     if(admission==Admission::interrupt)abilities_.cancel_attack(actor);
     // 蓄力只改变起跳初速度；竖直积分继续由现有运动执行器负责。
@@ -41,19 +45,20 @@ void LocomotionActions::jump(ActorRuntime& actor) {
     (*actor.control).air_jump_ready_=true;
 }
 
-Admission LocomotionActions::dodge_admission(const ActorRuntime& actor,uint32_t kind) const {
-    if(queries_.switching(actor)||queries_.guard_requested(actor)||(actor.control->flags_&NAUTILUS_INPUT_CROUCH))return Admission::reject;
+CommandGate LocomotionActions::dodge_gate(const ActorRuntime& actor,uint32_t kind) const {
+    if(queries_.switching(actor))return {};
     // 两种闪避共用一个槽。后半段、空中、硬直或已在闪避时，等待当前动作完成。
-    const auto admission=actor.state.arbitrate(ctx_.action_policies_.evade,queries_.actor_tags(actor),actor.state.body().timeline.active(),queries_.can_cancel_attack(actor,NAUTILUS_CANCEL_DODGE),true);
-    if(admission==Admission::start||admission==Admission::interrupt){
+    auto gate=actor.state.arbitration_gate(ctx_.action_policies_.evade,actor.state.body().timeline.active(),queries_.can_cancel_attack(actor,NAUTILUS_CANCEL_DODGE),true);
+    gate.reject_tags|=action_tags::guard_input|action_tags::crouch_input;
+    if(gate.permitted==Admission::start||gate.permitted==Admission::interrupt){
         const double cost=kind==NAUTILUS_STEP_EVADE?ctx_.config_.step_dodge_stamina:ctx_.config_.dodge_stamina;
-        if(!ctx_.has_stamina(actor,cost))return Admission::reject;
+        if(!ctx_.has_stamina(actor,cost))gate.permitted=Admission::reject;
     }
-    return admission;
+    return gate;
 }
 
 bool LocomotionActions::dodge(ActorRuntime& actor, uint32_t kind,std::optional<Vec3> direction) {
-    const auto admission=dodge_admission(actor,kind);
+    const auto admission=dodge_gate(actor,kind).decide(queries_.actor_tags(actor));
     if(admission==Admission::reject)return false;
     if(admission==Admission::buffer){
         actor.state.body().buffer.offer(ActorCommand{kind,0,direction,actor.id},ctx_.action_policies_.evade.priority);
@@ -76,14 +81,14 @@ bool LocomotionActions::dodge(ActorRuntime& actor, uint32_t kind,std::optional<V
     return true;
 }
 
-bool LocomotionActions::can_charge_jump(const ActorRuntime& actor) const {
-    return !actor.control->air_jump_press_&&actor.height_<=0&&actor.vertical_speed_==0&&queries_.dodge_elapsed(actor)<0&&actor.status.guard_stun<=0&&
-        !queries_.buffered_dodge(actor)&&!queries_.guard_requested(actor)&&!(actor.control->flags_&NAUTILUS_INPUT_CROUCH)&&queries_.can_cancel_attack(actor,NAUTILUS_CANCEL_JUMP);
+CommandGate LocomotionActions::jump_charge_gate(const ActorRuntime& actor) const {
+    if(actor.control->air_jump_press_||actor.status.guard_stun>0||queries_.buffered_dodge(actor)||!queries_.can_cancel_attack(actor,NAUTILUS_CANCEL_JUMP))return {};
+    return {{0,action_tags::grounded,action_tags::evading|action_tags::guard_input|action_tags::crouch_input},Admission::start};
 }
 
 void LocomotionActions::tick_jump_charge(ActorRuntime& actor,double dt) {
     // 地面按住只累计蓄力，松开命令在上面的动作处理阶段消费此前的时间。
-    if((actor.control->flags_&NAUTILUS_INPUT_JUMP_HELD)&&can_charge_jump(actor))
+    if((actor.control->flags_&NAUTILUS_INPUT_JUMP_HELD)&&jump_charge_gate(actor).decide(queries_.actor_tags(actor))==Admission::start)
         (*actor.control).jump_charge_s_=std::min(ctx_.config_.jump_hold_max_s,(*actor.control).jump_charge_s_+dt);
     else (*actor.control).jump_charge_s_=0;
 }

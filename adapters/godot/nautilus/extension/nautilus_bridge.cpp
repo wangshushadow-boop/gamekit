@@ -28,6 +28,7 @@ bool same(nautilus_vec3 a,nautilus_vec3 b){return a.x==b.x&&a.y==b.y&&a.z==b.z;}
 class NautilusBridge : public RefCounted {
     GDCLASS(NautilusBridge, RefCounted)
     nautilus_context* ctx = nullptr;
+    std::vector<nautilus_command_gate> action_gates,pose_gates;
     // 复用 C ABI 读取缓冲；返回给脚本的 PackedArray 按值持有，不借用这些指针。
     mutable std::vector<nautilus_actor> actor_rows;
     mutable std::vector<nautilus_bush> bush_rows;
@@ -84,6 +85,8 @@ class NautilusBridge : public RefCounted {
 protected:
     Dictionary inspect_yaml(const String& source) const{return tuning_yaml::inspect(source);}
     static void _bind_methods() {
+        ClassDB::bind_method(D_METHOD("set_prediction_gates","actions","poses"),&NautilusBridge::set_prediction_gates);
+        ClassDB::bind_method(D_METHOD("predict_action","pending","command","flags","guard_flags","moving","airborne","pose","now","prepare_s","heavy_s"),&NautilusBridge::predict_action);
         ClassDB::bind_method(D_METHOD("gear_info","id"), &NautilusBridge::gear);
         ClassDB::bind_method(D_METHOD("inspect_yaml","source"),&NautilusBridge::inspect_yaml);
         ClassDB::bind_method(D_METHOD("tuning_error"),&NautilusBridge::tuning_error);
@@ -131,6 +134,32 @@ protected:
         ClassDB::bind_method(D_METHOD("restore_data","data"), &NautilusBridge::restore_data);
     }
 public:
+    static std::vector<nautilus_command_gate> read_gates(const Array& rows) {
+        std::vector<nautilus_command_gate> gates;
+        gates.reserve(rows.size());
+        for(int i=0;i<rows.size();++i){
+            const Array row=rows[i];
+            if(row.size()!=9)return {};
+            gates.push_back({uint32_t(int64_t(row[0])),uint32_t(int64_t(row[6])),uint32_t(int64_t(row[7])),
+                uint64_t(int64_t(row[3])),uint64_t(int64_t(row[4])),uint64_t(int64_t(row[5])),uint64_t(int64_t(row[8]))});
+        }
+        return gates;
+    }
+    void set_prediction_gates(const Array& actions,const Array& poses){
+        action_gates=read_gates(actions);
+        pose_gates=read_gates(poses);
+    }
+    int predict_action(const Array& pending,int command,int flags,int guard_flags,bool moving,bool airborne,bool pose,double now,double prepare_s,double heavy_s) const {
+        const auto& gates=pose?pose_gates:action_gates;
+        std::vector<nautilus_predicted_input> inputs;
+        inputs.reserve(pending.size());
+        for(int i=0;i<pending.size();++i){
+            const Dictionary input=pending[i];
+            inputs.push_back({uint32_t(int64_t(input["key"])),uint32_t(bool(input.get("air",false))),double(input["time"])});
+        }
+        return nautilus_predict_action(gates.data(),static_cast<uint32_t>(gates.size()),inputs.data(),static_cast<uint32_t>(inputs.size()),
+            command,flags,guard_flags,moving,airborne,pose,now,prepare_s,heavy_s);
+    }
     ~NautilusBridge() override { nautilus_destroy(ctx); }
     String tuning_error()const{return String::utf8(nautilus_tuning_error(ctx));}
     int apply_rules(const String& root,const String& path,bool validate_only){auto result=nautilus_apply_rules(ctx,root.utf8().get_data(),path.utf8().get_data(),validate_only);

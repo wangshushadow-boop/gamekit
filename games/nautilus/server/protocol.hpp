@@ -135,10 +135,15 @@ inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int res
     rows("slots",view.slots,[&](auto id){o<<id;});
     rows("slot_gears",view.slot_gears,[&](auto gear){o<<gear;});
     o<<",\"movement_scale\":"<<view.movement_scale<<",\"surface_scale\":"<<view.surface_scale;
-    o<<",\"preview_flags\":"<<view.action_preview.flags<<",\"preview_airborne\":"<<(view.action_preview.airborne?"true":"false");
-    rows("action_preview",view.action_preview.commands,[&](const auto& entry){
-        o<<'['<<entry.command<<','<<std::quoted(entry.clip)<<','<<entry.duration<<']';
-    });
+    o<<",\"preview_airborne\":"<<(view.action_preview.airborne?"true":"false");
+    const auto write_gate=[&](const auto& entry){
+        const auto& gate=entry.gate;
+        o<<'['<<entry.command<<','<<std::quoted(entry.clip)<<','<<entry.duration<<','<<entry.tags
+         <<','<<gate.policy.required_tags<<','<<gate.policy.blocked_tags<<','<<static_cast<int>(gate.permitted)
+         <<','<<static_cast<int>(gate.blocked)<<','<<gate.reject_tags<<']';
+    };
+    rows("action_gates",view.action_preview.commands,write_gate);
+    rows("pose_gates",view.action_preview.poses,write_gate);
     o<<",\"pending_item\":"<<view.pending;
     rows("items",view.inventory.items,[&](auto& x){
         o<<'['<<x.id<<','<<std::quoted(x.definition_id)<<','<<std::quoted(x.name)<<','<<x.quantity<<','<<x.slot<<','<<x.target_slot<<','<<x.bag_index<<','<<x.slot_index<<']';
