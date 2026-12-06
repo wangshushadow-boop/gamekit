@@ -140,7 +140,16 @@ inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int res
         const auto& gate=entry.gate;
         o<<'['<<entry.command<<','<<std::quoted(entry.clip)<<','<<entry.duration<<','<<entry.tags
          <<','<<gate.policy.required_tags<<','<<gate.policy.blocked_tags<<','<<static_cast<int>(gate.permitted)
-         <<','<<static_cast<int>(gate.blocked)<<','<<gate.reject_tags<<']';
+         <<','<<static_cast<int>(gate.blocked)<<','<<gate.reject_tags<<','<<gate.occupied_tags<<','<<gate.cancel_action
+         <<','<<entry.started_tags<<",[";
+        bool first=true;
+        for(const auto& window:entry.windows)if(window.mask){
+            if(!first)o<<',';
+            first=false;
+            o<<'['<<window.mask<<','<<window.begin_s<<','<<window.end_s<<']';
+        }
+        o<<"],"<<entry.input_mask<<','<<entry.elapsed<<','<<entry.windup<<','<<entry.projectile
+         <<','<<gate.stamina<<','<<gate.cost<<','<<entry.active<<','<<entry.contact<<']';
     };
     rows("action_gates",view.action_preview.commands,write_gate);
     rows("pose_gates",view.action_preview.poses,write_gate);

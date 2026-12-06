@@ -11,8 +11,13 @@ namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
+CommandGate ActionContext::stamina_gate(CommandGate gate,const ActorRuntime& actor,double amount) const {
+    gate.stamina=value(characters_.get_snapshot(actor.id)).stamina;
+    gate.cost=amount;
+    return gate;
+}
 bool ActionContext::has_stamina(const ActorRuntime& actor,double amount) const {
-    return value(characters_.get_snapshot(actor.id)).stamina+1e-6>=amount;
+    return CommandGate::enough_stamina(value(characters_.get_snapshot(actor.id)).stamina,amount);
 }
 bool ActionContext::spend_stamina(ActorRuntime& actor,double amount) {
     if(!has_stamina(actor,amount))return false;

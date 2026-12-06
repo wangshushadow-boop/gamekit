@@ -1,4 +1,5 @@
 #include "nautilus/universe.hpp"
+#include "nautilus/actor/action_motion.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -33,50 +34,113 @@ static_assert(sizeof(nautilus_bush)==32 && sizeof(nautilus_event)==16);
 static_assert(sizeof(nautilus_player_attributes)==32);
 static_assert(sizeof(nautilus_player_inventory_state)==40 && offsetof(nautilus_player_inventory_state,bag_slots)==24);
 static_assert(sizeof(nautilus_player_item)==192 && offsetof(nautilus_player_item,definition_id)==16 && offsetof(nautilus_player_item,category)==144 && offsetof(nautilus_player_item,target_slot)==176);
-// 返回本次应播放的候选行。只重放尚未确认的本机输入，不运行战斗结算。
-extern "C" int32_t nautilus_predict_action(const nautilus_command_gate* gates,uint32_t count,
-    const nautilus_predicted_input* pending,uint32_t pending_count,uint32_t command,uint32_t flags,
-    uint32_t guard_flags,uint32_t moving,uint32_t airborne,uint32_t pose,double now_s,double prepare_s,double heavy_s){
+namespace {
+int32_t heavy_release_row(const nautilus_command_gate* gates,uint32_t count,nautilus::InputChannel channel,double hold,double threshold){
+    const auto heavy=nautilus::attack_command(channel,true);
+    for(uint32_t i=0;i<count;++i)
+        if(nautilus::heavy_release(hold,threshold,gates[i].command==heavy))return static_cast<int32_t>(i);
+    return -1;
+}
+}
+extern "C" nautilus_attack_sample nautilus_sample_attack(const nautilus_command_gate* gates,uint32_t count,
+    int32_t row,double age,double elapsed,double prepare_s,double heavy_s){
+    using namespace nautilus;
+    if(!gates||row<0||static_cast<uint32_t>(row)>=count)return {-1,NAUTILUS_ATTACK_IDLE,-1.,0.};
+    const auto& action=gates[row];
+    nautilus_attack_state state{};
+    const auto channel=attack_channel(action.command);
+    if(action.command==attack_press_command(channel)){
+        const double hold=attack_hold(0.,age,action.duration);
+        state.stage=preparation_stage(hold,heavy_s);
+        state.attack_charge_phase=hold/action.duration;
+        state.attack_prepare_fraction=preparation_pose(age,hold,prepare_s,action.duration);
+        const auto heavy=heavy_release_row(gates,count,channel,hold,heavy_s);
+        if(!action.projectile&&heavy>=0)row=heavy;
+    }else{
+        state.elapsed_s=elapsed+age;state.duration_s=action.duration;state.windup_s=action.windup;
+        state.stage=swing_stage(state.elapsed_s,state.windup_s,action.active);
+    }
+    return {row,state.stage,attack_pose_phase(state,action.projectile,gates[row].contact),state.attack_charge_phase};
+}
+// 从最近的权威快照重放未确认输入。装备、体力和候选招式始终取自该快照。
+extern "C" nautilus_prediction nautilus_predict_action(const nautilus_command_gate* gates,uint32_t count,
+    const nautilus_command_gate* poses,uint32_t pose_count,const nautilus_predicted_input* pending,uint32_t pending_count,
+    uint32_t command,uint32_t flags,uint32_t moving,uint32_t airborne,double now_s,double prepare_s,double heavy_s,double charge_s){
     using namespace nautilus;
     namespace tag=action_tags;
-    if(!gates||(!pending&&pending_count))return -1;
-    uint32_t body=0;
-    double began=0;
-    bool predicted_takeoff=false,air_jump_spent=false;
+    nautilus_prediction result{-1,0,NAUTILUS_WALK,airborne,0.};
+    if((!gates&&count)||(!poses&&pose_count)||(!pending&&pending_count))return result;
+    const nautilus_command_gate* active=nullptr;
+    double began=0.,offset=0.,spent=0.;
+    bool replaced_prepare=false;
+    const auto jump_bits=tag::air_jump_ready|tag::air_jump_press;
+    auto jump_tags=(count?gates[0].tags:pose_count?poses[0].tags:0)&jump_bits;
     for(uint32_t i=0;i<pending_count;++i){
-        const auto input=pending[i];
-        if(input.command==NAUTILUS_JUMP){airborne=true;predicted_takeoff=true;continue;}
-        if(input.command==NAUTILUS_JUMP_PRESS){if(input.air_jump)air_jump_spent=true;continue;}
-        if(input.command){body=input.command;began=input.time_s;}
-    }
-    uint32_t candidate=command;
-    if(body&&!pose){
-        // 未确认的全身动作只允许从同通道的准备姿势释放。取消窗口由下一帧校准。
-        if((body!=NAUTILUS_ATTACK_PRESS&&body!=NAUTILUS_SECONDARY_ATTACK_PRESS)||
-            command!=attack_release_command(attack_channel(body))||!hold_reached(now_s-began,prepare_s))return -1;
-        candidate=attack_command(attack_channel(body));
-        if(hold_reached(now_s-began,heavy_s)){
-            const auto heavy=attack_command(attack_channel(body),true);
-            for(uint32_t i=0;i<count;++i)if(gates[i].command==heavy){candidate=heavy;break;}
+        const auto& input=pending[i];
+        if(input.stance==NAUTILUS_GUARD){
+            replaced_prepare=true;
+            if(active&&(active->started_tags&tag::attacking))active=nullptr;
+        }
+        const bool started=input.row>=0&&static_cast<uint32_t>(input.row)<count;
+        jump_tags=tag::apply_jump_input(jump_tags,input.command,input.air_jump,started);
+        if(!started)continue;
+        const auto& row=gates[input.row];
+        spent+=row.cost;
+        if(input.command==NAUTILUS_JUMP){
+            result.airborne=true;replaced_prepare=true;
+            if(active&&(active->started_tags&tag::attacking))active=nullptr;
+        }else if(row.started_tags){
+            active=&row;began=input.time_s;offset=input.elapsed;replaced_prepare=true;
         }
     }
-    if(!pose&&command==NAUTILUS_JUMP_PRESS&&airborne&&air_jump_spent)return -1;
+    const double age=std::max(0.,now_s-began);
+    auto occupied=active?active->started_tags:0;
+    uint32_t cancellations=0;
+    const bool preparing=active&&active->command==attack_press_command(attack_channel(active->command));
+    if(active){
+        if(preparing)cancellations=ActionQueries::prepare_cancellations(false);
+        else{
+            std::array<gamekit::action::CancelWindow,3> windows;
+            for(size_t i=0;i<windows.size();++i)windows[i]={active->windows[i].mask,active->windows[i].begin_s,active->windows[i].end_s};
+            cancellations=gamekit::action::cancel_mask(age+offset,windows);
+        }
+    }
+    if(command==NAUTILUS_JUMP_PRESS)jump_tags=tag::apply_jump_input(jump_tags,command,result.airborne,false);
+    uint32_t guard_mask=0;
+    for(uint32_t i=0;i<pose_count;++i)
+        if(poses[i].command&(NAUTILUS_INPUT_PRIMARY|NAUTILUS_INPUT_SECONDARY))guard_mask|=poses[i].input_mask;
+    const auto decide=[&](const nautilus_command_gate& row,gamekit::action::Tags predicted){
+        auto tags=row.tags&~(tag::grounded|tag::airborne|tag::moving|tag::guard_input|tag::crouch_input|tag::jump_held);
+        if(pending_count)tags=(tags&~(tag::sprinting|tag::crouch_pose|tag::guard_pose))|tag::stance(pending[pending_count-1].stance);
+        tags=(tags&~jump_bits)|jump_tags|tag::locomotion(result.airborne,moving)|tag::input(flags,(flags&guard_mask)!=0);
+        const CommandGate gate{{0,row.required_tags,row.blocked_tags},static_cast<Admission>(row.permitted),
+            static_cast<Admission>(row.blocked),row.reject_tags,row.occupied_tags,row.cancel_action,row.stamina,row.cost};
+        const auto admission=gate.decide(tags,predicted,cancellations,spent);
+        return admission==Admission::start||admission==Admission::interrupt;
+    };
+    for(uint32_t i=0;i<pose_count;++i)
+        if((flags&poses[i].input_mask)&&decide(poses[i],occupied))result.flags|=poses[i].command;
+    result.stance=movement_stance(result.flags,moving);
+    uint32_t candidate=command;
+    const bool releasing=preparing&&command==attack_release_command(attack_channel(active->command));
+    // 新动作已消费或取消了快照中的准备，后续松键不能再次使用旧的释放候选。
+    if(command==attack_release_command(attack_channel(command))&&!releasing&&replaced_prepare)return result;
+    if(releasing){
+        if(!release_ready(age,active->projectile,prepare_s))return result;
+        const auto channel=attack_channel(active->command);
+        candidate=attack_command(channel,heavy_release_row(gates,count,channel,attack_hold(0.,age,active->duration),heavy_s)>=0);
+        occupied=0; // 正式出招前先结束本次准备时间线。
+    }
+
     for(uint32_t i=0;i<count;++i){
         const auto& row=gates[i];
         if(row.command!=candidate)continue;
-        if(!pose&&command==NAUTILUS_JUMP_PRESS&&airborne&&(row.tags&tag::grounded)&&!predicted_takeoff)continue;
-        auto tags=row.tags&~(tag::grounded|tag::airborne|tag::moving|tag::guard_input|tag::crouch_input|tag::jump_held);
-        tags|=tag::locomotion(airborne,moving)|tag::input(flags,(flags&guard_flags)!=0);
-        if(pose&&body){
-            if(body==NAUTILUS_QUICKSLOT_1)tags|=tag::switching;
-            else if(body==NAUTILUS_DODGE_FORWARD||body==NAUTILUS_STEP_EVADE)tags|=tag::evading;
-            else tags|=tag::attacking;
-        }
-        const CommandGate gate{{0,row.required_tags,row.blocked_tags},static_cast<Admission>(row.permitted),static_cast<Admission>(row.blocked),row.reject_tags};
-        const auto result=gate.decide(tags);
-        if(result==Admission::start||result==Admission::interrupt)return static_cast<int32_t>(i);
+        if(!decide(row,occupied))continue;
+        result.row=static_cast<int32_t>(i);
+        result.elapsed=releasing?release_elapsed(row.projectile,row.windup,preparation_pose(age,age,prepare_s,charge_s)):row.elapsed;
+        break;
     }
-    return -1;
+    return result;
 }
 namespace {
 template<class F> nautilus_error guard(F&& f){try{return f();}catch(...){return NAUTILUS_INTERNAL_ERROR;}}

@@ -20,24 +20,33 @@ PlayerActionPreview ActionSystem::player_preview(const ActorRuntime& actor) cons
     const auto add=[&](uint32_t command,CommandGate gate){
         result.commands.push_back({command,{},0.,gate,tags});
     };
-    const auto pose=[&](uint32_t flag,CommandGate gate){result.poses.push_back({flag,{},0.,gate,tags});};
+    const auto pose=[&](uint32_t flag,CommandGate gate,uint32_t mask=0){
+        result.poses.push_back({flag,{},0.,gate,tags});
+        result.poses.back().input_mask=mask?mask:flag;
+    };
+    const auto attack=[&](uint32_t command,const AttackDefinition& def,CommandGate gate,gamekit::action::Tags base,bool projectile,double elapsed=0.){
+        const double duration=def.windup_s+def.active_s+def.recovery_s;
+        result.commands.push_back({command,def.animation,duration,gate,base,
+            action_tags::body(NAUTILUS_PRIMARY_ACTION)|queries_.attack_rule(def).granted_tags,
+            queries_.cancel_windows(def,duration,def.windup_s),0,elapsed,def.windup_s,projectile,def.active_s});
+    };
     pose(NAUTILUS_INPUT_CROUCH,crouch_gate());
     pose(NAUTILUS_INPUT_SPRINT,sprint_gate(actor,.02));
     for(auto channel:{InputChannel::primary,InputChannel::secondary}){
         const auto binding=queries_.binding(actor,channel);
-        if(binding.kind==BindingKind::guard)pose(input_flag(channel),abilities_.sustained_gate(actor,binding));
-        if(binding.kind==BindingKind::aim)pose(NAUTILUS_INPUT_BOW_AIM,abilities_.sustained_gate(actor,binding));
+        if(binding.kind==BindingKind::guard)pose(input_flag(channel),abilities_.sustained_gate(actor,binding,true));
+        if(binding.kind==BindingKind::aim)pose(NAUTILUS_INPUT_BOW_AIM,abilities_.sustained_gate(actor,binding),aim_input(channel));
         if(binding.kind!=BindingKind::attack)continue;
+        const bool projectile=queries_.has_projectile(binding.gear);
         if(const auto* def=queries_.entry_attack(actor,false,channel)){
             const auto& profile=ctx_.weapon_system_.profile(binding.gear).attack;
-            const bool projectile=queries_.has_projectile(binding.gear);
             result.commands.push_back({attack_press_command(channel),projectile?profile->projectile->prepare_animation:def->animation,
-                projectile?queries_.projectile_draw(binding.gear):ctx_.config_.attack_charge_max_s,abilities_.press_gate(actor,channel),tags});
+                projectile?queries_.projectile_draw(binding.gear):ctx_.config_.attack_charge_max_s,abilities_.press_gate(actor,channel),tags,
+                action_tags::body(NAUTILUS_ATTACK_PRESS)|queries_.attack_rule(*def,true).granted_tags,{},0,0.,0.,projectile});
         }
         for(bool heavy:{false,true}){
             const auto* def=queries_.entry_attack(actor,heavy,channel);
-            if(def)result.commands.push_back({attack_command(channel,heavy),def->animation,def->windup_s+def->active_s+def->recovery_s,
-                abilities_.attack_gate(actor,*def,channel),tags});
+            if(def)attack(attack_command(channel,heavy),*def,abilities_.attack_gate(actor,*def,channel),tags,projectile);
         }
         if(actor.combat->attack_input_held_&&abilities_.can_release_prepare(actor,channel)&&
            actor.combat->melee_step_m_<=0&&abilities_.release_ready(actor)){
@@ -46,21 +55,23 @@ PlayerActionPreview ActionSystem::player_preview(const ActorRuntime& actor) cons
             after.body().timeline.cancel();
             const auto* def=queries_.release_attack(actor,actor.combat->attack_hold_s_).definition;
             if(def){
-                result.commands.push_back({attack_release_command(channel),def->animation,def->windup_s+def->active_s+def->recovery_s,
-                    abilities_.weapon_gate(actor,*def,channel,true,after),queries_.actor_tags(actor,after)});
+                attack(attack_release_command(channel),*def,abilities_.weapon_gate(actor,*def,channel,true,after),
+                    queries_.actor_tags(actor,after),projectile,release_elapsed(projectile,def->windup_s,queries_.preparation_fraction(actor)));
             }
         }
     }
     if(!queries_.buffered_dodge(actor)){
         for(uint32_t kind:{NAUTILUS_DODGE_FORWARD,NAUTILUS_STEP_EVADE}){
             add(kind,locomotion_.dodge_gate(actor,kind));
+            result.commands.back().started_tags=action_tags::body(kind)|policies().evade.granted_tags;
         }
     }
     add(NAUTILUS_JUMP_PRESS,locomotion_.jump_charge_gate(actor));
     // 成功起跳后立即获得一次空中跳跃，预测端用未确认的起跳输入切换标签。
-    add(NAUTILUS_JUMP_PRESS,locomotion_.air_jump_gate(actor.control->air_jump_ready_||!result.airborne));
+    add(NAUTILUS_JUMP_PRESS,locomotion_.air_jump_gate());
     add(NAUTILUS_JUMP,locomotion_.jump_gate(actor));
     add(NAUTILUS_QUICKSLOT_1,equipment_.switch_gate(actor));
+    result.commands.back().started_tags=action_tags::switching|policies().weapon_switch.granted_tags;
     return result;
 }
 
@@ -164,8 +175,7 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
         }
     }else if(incoming)locomotion_.dodge(actor,incoming->kind,incoming->dodge_direction);
     // 缓存闪避优先于攻击缓冲，且在后半段等待自然完成，不被普通移动/格挡抢占。
-    if(guarding&&queries_.attack_remaining(actor)>0&&!queries_.buffered_dodge(actor)&&
-        actor.state.arbitrate(ctx_.action_policies_.guard,queries_.actor_tags(actor),true,queries_.can_cancel_attack(actor,NAUTILUS_CANCEL_GUARD),false)==Admission::interrupt)abilities_.cancel_attack(actor);
+    if(guarding&&abilities_.guard_interrupt_gate(actor).decide(queries_.actor_tags(actor))==Admission::interrupt)abilities_.cancel_attack(actor);
     if(queries_.buffered_attack(actor)){
         if(guarding)abilities_.clear_attack_buffer(actor);
         else if(queries_.attack_remaining(actor)<=0)abilities_.consume_buffered_attack(actor);

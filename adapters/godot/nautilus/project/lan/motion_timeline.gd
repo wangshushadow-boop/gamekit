@@ -45,11 +45,7 @@ func confirm_action(ack:int,stance:int,height:float)->void:
 func travel(t:float)->float:
 	if not profile.has("distance"):
 		return maxf(0.,profile.speed*t-.5*profile.gravity*t*t)
-	var phase:=clampf(t/float(profile.duration),0.,1.)
-	if profile.action==21:return profile.distance*smoothstep(0.,1.,phase)
-	var curve:Array=profile.curve
-	var index:=phase*(curve.size()-1)
-	return profile.distance*lerpf(curve[floori(index)],curve[ceili(index)],index-floorf(index))
+	return profile.distance*NautilusBridge.dodge_progress(profile.action,t,profile.duration,profile.curve)
 
 func integrate(start:float,end:float)->void:
 	if foot.is_zero_approx():return

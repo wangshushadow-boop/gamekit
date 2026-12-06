@@ -80,7 +80,7 @@ func apply(packet:Dictionary)->bool:
 	for rows in [packet.action_gates,packet.pose_gates]:
 		if not rows is Array:return false
 		for row in rows:
-			if not row is Array or row.size()!=9:return false
+			if not row is Array or row.size()!=21:return false
 	if packet.has("map"):
 		actor_cache.clear()
 		combat_cache.clear()
@@ -128,7 +128,7 @@ func apply(packet:Dictionary)->bool:
 		actions.record(id,combat_cache[id],int(packet.tick),clock())
 		if id==int(packet["self"]):
 			var ack:=int(packet.get("reliable_ack",0))
-			actions.confirm(ack)
+			actions.confirm(ack,int(packet.ack))
 			actions.update_permissions(packet,float(x.height_m),timeline)
 			timeline.confirm_action(ack,int(x.stance),float(x.height_m))
 	var actors:Array=[]
@@ -226,9 +226,7 @@ func predict(seq:int,move:Vector3,face:Vector3,flags:int,action:int=0,packet:Dic
 	var now:=clock()
 	actions.input(seq,action,flags,move,packet,state,now,timeline,item)
 	if action!=0:return
-	var speed:float=state.attributes.speed
-	if flags&actions.preview_flags&1:speed=sprint_speed
-	if flags&actions.preview_flags&(2|16) or state.stance==3:speed=crouch_speed
+	var speed:=NautilusBridge.stance_speed(actions.preview_stance,actions.preview_aim,state.attributes.speed,sprint_speed,crouch_speed)
 	speed*=state.movement_scale*state.surface_scale
 	if state.dodge_phase>=0:speed=0
 	timeline.input(seq,move*speed,face,now)

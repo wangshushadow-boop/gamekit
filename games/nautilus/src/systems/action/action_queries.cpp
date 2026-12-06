@@ -1,4 +1,5 @@
 #include "nautilus/systems/action/action_queries.hpp"
+#include "nautilus/actor/action_motion.hpp"
 #include "nautilus/systems/combat_relations.hpp"
 #include <algorithm>
 #include <cmath>
@@ -28,8 +29,8 @@ gamekit::action::Tags ActionQueries::actor_tags(const ActorRuntime& actor,const 
 }
 
 ActionQueries::PreparedAttack ActionQueries::release_attack(const ActorRuntime& actor,double hold) const {
-    if(hold_reached(hold,ctx_.config_.attack_hold_threshold_s))
-        if(const auto* heavy=entry_attack(actor,actor.combat->attack_gear_,true))return {heavy,1};
+    const auto* heavy=entry_attack(actor,actor.combat->attack_gear_,true);
+    if(heavy_release(hold,ctx_.config_.attack_hold_threshold_s,heavy!=nullptr))return {heavy,1};
     return {actor.combat->attack_definition_,actor.combat->combo_step_};
 }
 
@@ -66,7 +67,7 @@ bool ActionQueries::aim_requested(const ActorRuntime& actor)const noexcept {
     if(!actor.control||guard_requested(actor))return false;
     for(auto channel:{InputChannel::primary,InputChannel::secondary}){
         const auto b=binding(actor,channel);
-        if(b.kind==BindingKind::aim&&(actor.control->flags_&(input_flag(channel)|NAUTILUS_INPUT_BOW_AIM))&&
+        if(b.kind==BindingKind::aim&&(actor.control->flags_&aim_input(channel))&&
             b.gear==movement_attack_gear(actor))return true;
     }
     return false;
@@ -220,7 +221,7 @@ nautilus_attack_state ActionQueries::attack_state(const ActorRuntime& actor) con
     state.serial=actor.state.body().timeline.serial();state.combo_step=(*actor.combat).combo_step_;
     if(preparing_attack(actor)){
         const auto* preview=release_attack(actor,preparation_hold(actor)).definition;
-        state.stage=(*actor.combat).melee_step_m_>0?NAUTILUS_ATTACK_APPROACH:(preparation_hold(actor)+1e-9>=ctx_.config_.attack_hold_threshold_s?NAUTILUS_ATTACK_CHARGE:NAUTILUS_ATTACK_PREPARE);
+        state.stage=(*actor.combat).melee_step_m_>0?NAUTILUS_ATTACK_APPROACH:preparation_stage(preparation_hold(actor),ctx_.config_.attack_hold_threshold_s);
         state.gear=(*actor.combat).attack_gear_;state.heavy=preview->heavy;state.cancel_actions=attack_cancel_mask(actor);
         state.attack_charge_phase=std::clamp(preparation_hold(actor)/(has_projectile((*actor.combat).attack_gear_)?projectile_draw((*actor.combat).attack_gear_):ctx_.config_.attack_charge_max_s),0.,1.);
         state.attack_prepare_fraction=preparation_fraction(actor);
@@ -236,9 +237,7 @@ nautilus_attack_state ActionQueries::attack_state(const ActorRuntime& actor) con
     state.active_s=(*actor.combat).attack_active_;state.gear=(*actor.combat).attack_gear_;state.heavy=(*actor.combat).attack_heavy_;state.counter=(*actor.combat).attack_counter_;
     state.elapsed_s=actor.state.body().timeline.elapsed();
     if((*actor.combat).melee_step_m_>0)state.stage=NAUTILUS_ATTACK_APPROACH;
-    else if(state.elapsed_s<state.windup_s-1e-9)state.stage=NAUTILUS_ATTACK_WINDUP;
-    else if(state.elapsed_s<state.windup_s+state.active_s-1e-9)state.stage=NAUTILUS_ATTACK_ACTIVE;
-    else state.stage=NAUTILUS_ATTACK_RECOVERY;
+    else state.stage=swing_stage(state.elapsed_s,state.windup_s,state.active_s);
     state.cancel_actions=attack_cancel_mask(actor);
     return state;
 }
@@ -269,17 +268,22 @@ bool ActionQueries::buffered_dodge(const ActorRuntime& actor) const noexcept {
     return entry&&(entry->payload.kind==NAUTILUS_DODGE_FORWARD||entry->payload.kind==NAUTILUS_STEP_EVADE);
 }
 
-uint32_t ActionQueries::attack_cancel_mask(const ActorRuntime& actor) const noexcept {
-    if(preparing_attack(actor))return NAUTILUS_CANCEL_DODGE|NAUTILUS_CANCEL_GUARD|(actor.combat->melee_step_m_>0?NAUTILUS_CANCEL_MOVE:0);
-    if(!actor.combat||!(*actor.combat).attack_definition_||attack_remaining(actor)<=0)return 0;
-    const auto& t=actor.state.body().timeline;
-    const auto mask=(*actor.combat).attack_definition_->cancel_actions;
-    // 具体窗口由动作配置换算，通用模块统一判定左闭右开边界。
-    const std::array<gamekit::action::CancelWindow,3> windows{{
-        {(*actor.combat).attack_definition_->cancel_windup?mask&uint32_t(NAUTILUS_CANCEL_GUARD):0u,0.,(*actor.combat).attack_windup_},
-        {mask&~uint32_t(NAUTILUS_CANCEL_DODGE),t.duration()-(*actor.combat).attack_definition_->cancel_recovery_s,t.duration()},
-        {mask&uint32_t(NAUTILUS_CANCEL_DODGE),0.,t.duration()*ctx_.config_.attack_dodge_cancel_phase}
+ActionQueries::CancelWindows ActionQueries::cancel_windows(const AttackDefinition& definition,double duration,double windup) const noexcept {
+    const auto mask=definition.cancel_actions;
+    return {{
+        {definition.cancel_windup?mask&uint32_t(NAUTILUS_CANCEL_GUARD):0u,0.,windup},
+        {mask&~uint32_t(NAUTILUS_CANCEL_DODGE),duration-definition.cancel_recovery_s,duration},
+        {mask&uint32_t(NAUTILUS_CANCEL_DODGE),0.,duration*ctx_.config_.attack_dodge_cancel_phase}
     }};
+}
+
+uint32_t ActionQueries::attack_cancel_mask(const ActorRuntime& actor) const noexcept {
+    if(preparing_attack(actor))return prepare_cancellations(actor.combat->melee_step_m_>0);
+    if(!actor.combat||!actor.combat->attack_definition_||attack_remaining(actor)<=0)return 0;
+    const auto& t=actor.state.body().timeline;
+    const auto& definition=*actor.combat->attack_definition_;
+    const auto mask=definition.cancel_actions;
+    const auto windows=cancel_windows(definition,t.duration(),actor.combat->attack_windup_);
     auto allowed=gamekit::action::cancel_mask(t.elapsed(),windows);
     if((*actor.combat).melee_step_m_>0)allowed|=NAUTILUS_CANCEL_MOVE|(mask&NAUTILUS_CANCEL_DODGE);
     return allowed;
@@ -296,10 +300,7 @@ bool ActionQueries::preparing_attack(const ActorRuntime& actor) const noexcept {
 double ActionQueries::preparation_fraction(const ActorRuntime& actor) const noexcept {
     if(!preparing_attack(actor))return 0;
     if(has_projectile((*actor.combat).attack_gear_))return std::clamp(preparation_hold(actor)/projectile_draw((*actor.combat).attack_gear_),0.,1.);
-    const double settle=std::clamp(actor.state.body().timeline.elapsed()/ctx_.config_.attack_prepare_min_s,0.,1.);
-    const double charge=std::clamp(preparation_hold(actor)/ctx_.config_.attack_charge_max_s,0.,1.);
-    // 至少完成一次短准备；蓄力姿态始终停在有效命中之前。
-    return .85*settle*std::max(.55,charge);
+    return preparation_pose(actor.state.body().timeline.elapsed(),preparation_hold(actor),ctx_.config_.attack_prepare_min_s,ctx_.config_.attack_charge_max_s);
 }
 
 uint32_t ActionQueries::actor_action_mode(const ActorRuntime& actor) const noexcept {
@@ -320,13 +321,6 @@ double ActionQueries::dodge_invulnerability(const ActorRuntime& actor) const noe
 }
 
 double ActionQueries::dodge_progress(const ActorRuntime& actor, double elapsed) const noexcept {
-    const double t=std::clamp(elapsed/dodge_duration(actor),0.,1.);
-    // 闪身使用平滑加减速；翻滚按真实动作的累计根位移比例推进。
-    if(actor.state.body().timeline.id()==NAUTILUS_STEP_EVADE)return t*t*(3-2*t);
-    const auto& curve=actor.control->dodge_curve_;
-    const double x=t*(curve.size()-1);
-    const size_t i=static_cast<size_t>(x);
-    if(i+1>=curve.size())return curve.back();
-    return std::lerp(curve[i],curve[i+1],x-i);
+    return nautilus::dodge_progress(actor.state.body().timeline.id(),elapsed,dodge_duration(actor),actor.control->dodge_curve_);
 }
 }

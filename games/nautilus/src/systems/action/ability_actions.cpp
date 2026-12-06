@@ -56,18 +56,25 @@ void AbilityActions::stop_sustained(ActorRuntime& a)noexcept {
     if(a.stance_==NAUTILUS_GUARD)a.stance_=NAUTILUS_WALK;
 }
 
-CommandGate AbilityActions::sustained_gate(const ActorRuntime& actor,const ResolvedBinding& binding) const {
+CommandGate AbilityActions::guard_interrupt_gate(const ActorRuntime& actor) const {
+    const bool attack=queries_.attack_remaining(actor)>0;
+    if(attack&&queries_.buffered_dodge(actor))return {};
+    return actor.state.arbitration_gate(ctx_.action_policies_.guard,attack,queries_.can_cancel_attack(actor,NAUTILUS_CANCEL_GUARD),false,
+        action_tags::attacking,NAUTILUS_CANCEL_GUARD);
+}
+
+CommandGate AbilityActions::sustained_gate(const ActorRuntime& actor,const ResolvedBinding& binding,bool before_actions) const {
     if(!actor.control||!actor.combat||!binding.gear||actor.mode==NAUTILUS_REST)return {};
-    gamekit::action::Policy rule{};
+    CommandGate gate{{},Admission::start};
     if(binding.kind==BindingKind::guard){
-        if(queries_.attack_remaining(actor)>0)return {};
-        rule=ctx_.action_policies_.guard;
+        if(!before_actions&&queries_.attack_remaining(actor)>0)return {};
+        gate=guard_interrupt_gate(actor);
     }else if(binding.kind==BindingKind::aim&&binding.gear==queries_.movement_attack_gear(actor)){
-        rule.blocked_tags=action_tags::staggered|action_tags::guard_input;
+        gate.policy.blocked_tags=action_tags::staggered|action_tags::guard_input;
     }else return {};
-    rule.required_tags|=action_tags::grounded;
-    rule.blocked_tags|=action_tags::evading|action_tags::switching;
-    return {rule,Admission::start};
+    gate.policy.required_tags|=action_tags::grounded;
+    gate.policy.blocked_tags|=action_tags::evading|action_tags::switching;
+    return gate;
 }
 
 AbilityKind AbilityActions::update_sustained(ActorRuntime& a,double dt) {
@@ -82,7 +89,7 @@ AbilityKind AbilityActions::update_sustained(ActorRuntime& a,double dt) {
             for(auto channel:{InputChannel::primary,InputChannel::secondary}){
                 const auto b=queries_.binding(a,channel);
                 if(b.kind==BindingKind::aim&&sustained_gate(a,b).decide(tags)==Admission::start&&
-                    (a.control->flags_&(input_flag(channel)|NAUTILUS_INPUT_BOW_AIM))){selected=b;kind=AbilityKind::aim;break;}
+                    (a.control->flags_&aim_input(channel))){selected=b;kind=AbilityKind::aim;break;}
             }
         }
     }
@@ -127,8 +134,9 @@ CommandGate AbilityActions::weapon_gate(const ActorRuntime& actor,const AttackDe
     const auto gear=queries_.attack_gear(actor,channel);
     const auto item=queries_.attack_item(actor,channel);
     if(!gear||(!item&&gear!=unarmed_gear)||(prepared&&actor.combat->attack_item_!=item)||
-       !queries_.owns_action(gear,definition)||!ctx_.has_stamina(actor,definition.stamina_cost))return {};
-    return state.start_gate(NAUTILUS_PRIMARY_ACTION,definition.windup_s+definition.active_s+definition.recovery_s,queries_.attack_rule(definition));
+       !queries_.owns_action(gear,definition))return {};
+    auto gate=state.start_gate(NAUTILUS_PRIMARY_ACTION,definition.windup_s+definition.active_s+definition.recovery_s,queries_.attack_rule(definition));
+    return ctx_.stamina_gate(gate,actor,definition.stamina_cost);
 }
 
 bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinition& definition,ActorId locked_id,uint32_t combo_step,bool prepared,double prefix,InputChannel channel) {
@@ -156,13 +164,13 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
     if(!prepared&&!queries_.has_projectile(combat.attack_gear_))ctx_.effects_.execute(ctx_.effects_.user,{AbilityEffectKind::select_target,actor.id,locked_id});
     if(prepared){
         // 从已展示的准备进度继续，绝不从动画起点重新播放前摇。
-        actor.state.body().timeline.advance(definition.windup_s*std::clamp(prefix,0.,.85));
+        actor.state.body().timeline.advance(release_elapsed(false,definition.windup_s,prefix));
         if(definition.heavy)combat.attack_damage_scale_*=std::lerp(1.,std::max(1.,ctx_.config_.attack_charge_damage_max/definition.damage_scale),
             std::clamp(((combat.attack_release_pending_?combat.attack_released_hold_s_:combat.attack_hold_s_)-ctx_.config_.attack_hold_threshold_s)/(ctx_.config_.attack_charge_max_s-ctx_.config_.attack_hold_threshold_s),0.,1.));
     }
     if(queries_.has_projectile(combat.attack_gear_)&&prepared){
         ctx_.effects_.execute(ctx_.effects_.user,{AbilityEffectKind::launch_projectile,actor.id,locked_id,std::clamp((combat.attack_release_pending_?combat.attack_released_hold_s_:combat.attack_hold_s_)/queries_.projectile_draw(combat.attack_gear_),0.,1.)});
-        actor.state.body().timeline.advance(std::max(0.,combat.attack_windup_-actor.state.body().timeline.elapsed()));
+        actor.state.body().timeline.advance(std::max(0.,release_elapsed(true,definition.windup_s,prefix)-actor.state.body().timeline.elapsed()));
     }
     if(actor.id==ctx_.actors_.player().id)ctx_.effects_.say(ctx_.effects_.user,NAUTILUS_SWING);
     return true;
@@ -245,7 +253,7 @@ bool AbilityActions::attack_release(ActorRuntime& actor,InputChannel channel) {
     if(queries_.attack_item(actor,channel)!=actor.combat->attack_input_item_){cancel_attack(actor);return false;} // 被闪避、格挡或暂停取消后的释放无效
     (*actor.combat).attack_input_held_=false;
     if(can_release_prepare(actor,channel)){(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_hold_s_;(*actor.combat).attack_release_pending_=true;return true;}
-    const bool heavy=hold_reached(actor.combat->attack_hold_s_,ctx_.config_.attack_hold_threshold_s)&&queries_.entry_attack(actor,true,channel)!=nullptr;
+    const bool heavy=heavy_release(actor.combat->attack_hold_s_,ctx_.config_.attack_hold_threshold_s,queries_.entry_attack(actor,true,channel)!=nullptr);
     const auto target=(*actor.combat).attack_press_target_;
     // 前一个短按已释放但还在接敌/准备时，也允许保存一次后继攻击。
     (*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=0;
@@ -253,7 +261,7 @@ bool AbilityActions::attack_release(ActorRuntime& actor,InputChannel channel) {
 }
 
 bool AbilityActions::release_ready(const ActorRuntime& actor) const {
-    return queries_.has_projectile(actor.combat->attack_gear_)||hold_reached(actor.state.body().timeline.elapsed(),ctx_.config_.attack_prepare_min_s);
+    return nautilus::release_ready(actor.state.body().timeline.elapsed(),queries_.has_projectile(actor.combat->attack_gear_),ctx_.config_.attack_prepare_min_s);
 }
 
 void AbilityActions::update_attack_prepare(ActorRuntime& actor, double dt,bool approaching) {
@@ -347,7 +355,7 @@ void AbilityActions::tick_attack_hold(ActorRuntime& actor,double dt) {
         const auto channel=actor.combat->attack_input_channel_;const auto gear=queries_.attack_gear(actor,channel);
         const auto* definition=queries_.attack_item(actor,channel)==actor.combat->attack_input_item_?(queries_.preparing_attack(actor)?(*actor.combat).attack_definition_:queries_.entry_attack(actor,false,channel)):nullptr;
         if(!definition||!queries_.attack_rule(*definition,true).permits(queries_.actor_tags(actor))){if(queries_.preparing_attack(actor))cancel_attack(actor);else clear_attack_input(actor);}
-        else (*actor.combat).attack_hold_s_=std::min(queries_.has_projectile(gear)?queries_.projectile_draw(gear):ctx_.config_.attack_charge_max_s,(*actor.combat).attack_hold_s_+dt);
+        else (*actor.combat).attack_hold_s_=attack_hold((*actor.combat).attack_hold_s_,dt,queries_.has_projectile(gear)?queries_.projectile_draw(gear):ctx_.config_.attack_charge_max_s);
     }
 }
 }

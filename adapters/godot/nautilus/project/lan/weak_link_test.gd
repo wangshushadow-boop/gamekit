@@ -64,7 +64,7 @@ func check_action_motion()->bool:
 	var motion:=preload("motion_timeline.gd").new()
 	var origin:=Vector3.UP*256.
 	motion.confirm(1,origin,Vector3.RIGHT,0,1,0.)
-	var cmd:={"seq":1,"time":0.,"action":21,"duration":.32,"distance":5.,"direction":Vector3.RIGHT}
+	var cmd:={"seq":1,"time":0.,"action":21,"duration":.32,"distance":5.,"direction":Vector3.RIGHT,"curve":PackedFloat64Array()}
 	motion.start_profile(cmd,0.)
 	# 行走输入继续到达，也不能重复叠加闪身位移。
 	motion.input(2,Vector3.RIGHT*3.,Vector3.RIGHT,.08)
@@ -80,7 +80,7 @@ func check_action_motion()->bool:
 	return absf(motion.foot.length()-origin.length()-.45)<.001
 
 static func gate(command:int,clip:String="",duration:float=0.,required:int=3)->Array:
-	return [command,clip,duration,3,required,0,1,0,0]
+	return [command,clip,duration,3,required,0,1,0,0,0,0,0,[],command,0.,0.,0,0.,0.,.1,.48]
 
 func check_action_preview()->bool:
 	var frame:=preload("frame.gd").new()

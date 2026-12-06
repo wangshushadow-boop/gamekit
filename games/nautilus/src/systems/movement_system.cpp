@@ -1,4 +1,5 @@
 #include "nautilus/systems/movement_system.hpp"
+#include "nautilus/actor/action_motion.hpp"
 #include "nautilus/systems/action_system.hpp"
 #include <algorithm>
 #include <cmath>
@@ -141,14 +142,14 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     if(player.ai_roam_tick&&!player.target_id)speed=std::min(speed,1.8);
     player.stance_=NAUTILUS_WALK;
     const auto sustained=actions.update_sustained(player,dt);
-    if(sustained==AbilityKind::guard){player.stance_=NAUTILUS_GUARD;speed=c.crouch_speed;}
-    else if((input.flags_&NAUTILUS_INPUT_CROUCH)&&actions.crouch_gate().decide(actions.actor_tags(player))==Admission::start){player.stance_=NAUTILUS_CROUCH;speed=c.crouch_speed;}
-    else if((input.flags_&NAUTILUS_INPUT_SPRINT)&&input.walk_>0&&actions.sprint_gate(player,dt).decide(actions.actor_tags(player))==Admission::start&&
-        actions.spend_stamina(player,c.sprint_stamina_per_s*dt)){player.stance_=NAUTILUS_SPRINT;speed=c.sprint_speed;}
-    // 持续能力已由动作域准入并计时；运动域只消费姿态和速度。
-    // 水域可涉水通行，但速度减半；建筑和种植仍需陆地。
+    const auto tags=actions.actor_tags(player);
+    uint32_t allowed=sustained==AbilityKind::guard?uint32_t(NAUTILUS_INPUT_PRIMARY):0u;
+    if((input.flags_&NAUTILUS_INPUT_CROUCH)&&actions.crouch_gate().decide(tags)==Admission::start)allowed|=NAUTILUS_INPUT_CROUCH;
+    if((input.flags_&NAUTILUS_INPUT_SPRINT)&&actions.sprint_gate(player,dt).decide(tags)==Admission::start)allowed|=NAUTILUS_INPUT_SPRINT;
+    player.stance_=movement_stance(allowed,input.walk_>0);
+    if(player.stance_==NAUTILUS_SPRINT&&!actions.spend_stamina(player,c.sprint_stamina_per_s*dt))player.stance_=NAUTILUS_WALK;
     const bool bow_aim=projectile&&sustained==AbilityKind::aim;
-    if(bow_aim)speed=c.crouch_speed;
+    speed=stance_speed(player.stance_,bow_aim,speed,c.sprint_speed,c.crouch_speed);
     if(water_at(player.pose.p))speed*=.5;
     // 主动移动倍率由动作定义提供，自动接敌仍使用未缩放的移动速度。
     const double movement_scale=actions.movement_scale(player,bow_aim);

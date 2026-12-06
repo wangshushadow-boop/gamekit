@@ -89,6 +89,14 @@ double phase_at(double elapsed,double windup,double duration,double contact)noex
     if(elapsed<=windup)return contact*clamp(elapsed/std::max(windup,.001));
     return std::lerp(contact,1.,clamp((elapsed-windup)/std::max(duration-windup,.001)));
 }
+double attack_pose_phase(const nautilus_attack_state& state,bool projectile,double contact) noexcept {
+    if(state.stage==NAUTILUS_ATTACK_PREPARE||state.stage==NAUTILUS_ATTACK_CHARGE)
+        return projectile?state.attack_charge_phase:contact*state.attack_prepare_fraction;
+    if(state.stage>=NAUTILUS_ATTACK_WINDUP&&state.stage<=NAUTILUS_ATTACK_RECOVERY)
+        return projectile?clamp((state.elapsed_s-state.windup_s)/std::max(.001,state.duration_s-state.windup_s)):
+            phase_at(state.elapsed_s,state.windup_s,state.duration_s,contact);
+    return -1.;
+}
 CombatGeometry CombatGeometry::load(const std::filesystem::path& root){
     return parse(YAML::LoadFile((root/"templates/combat/geometry.yaml").string()));
 }

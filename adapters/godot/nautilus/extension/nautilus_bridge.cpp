@@ -6,12 +6,14 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_float64_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_int64_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <chrono>
 #include <godot_cpp/variant/vector3.hpp>
 #include "nautilus/planet_geometry.hpp"
+#include "nautilus/actor/action_motion.hpp"
 #include "spatial/surface_motion.hpp"
 #include <vector>
 #include <algorithm>
@@ -86,7 +88,11 @@ protected:
     Dictionary inspect_yaml(const String& source) const{return tuning_yaml::inspect(source);}
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("set_prediction_gates","actions","poses"),&NautilusBridge::set_prediction_gates);
-        ClassDB::bind_method(D_METHOD("predict_action","pending","command","flags","guard_flags","moving","airborne","pose","now","prepare_s","heavy_s"),&NautilusBridge::predict_action);
+        ClassDB::bind_method(D_METHOD("sample_attack","row","age","elapsed","prepare_s","heavy_s"),&NautilusBridge::sample_attack);
+        ClassDB::bind_method(D_METHOD("predict_action","pending","command","flags","moving","airborne","now","prepare_s","heavy_s","charge_s"),&NautilusBridge::predict_action);
+        ClassDB::bind_static_method("NautilusBridge",D_METHOD("stance_speed","stance","aiming","walk","sprint","crouch"),&nautilus::stance_speed);
+        ClassDB::bind_static_method("NautilusBridge",D_METHOD("jump_launch_speed","air","charge","minimum","maximum"),&nautilus::jump_launch_speed);
+        ClassDB::bind_static_method("NautilusBridge",D_METHOD("dodge_progress","command","elapsed","duration","curve"),&NautilusBridge::dodge_progress);
         ClassDB::bind_method(D_METHOD("gear_info","id"), &NautilusBridge::gear);
         ClassDB::bind_method(D_METHOD("inspect_yaml","source"),&NautilusBridge::inspect_yaml);
         ClassDB::bind_method(D_METHOD("tuning_error"),&NautilusBridge::tuning_error);
@@ -139,9 +145,18 @@ public:
         gates.reserve(rows.size());
         for(int i=0;i<rows.size();++i){
             const Array row=rows[i];
-            if(row.size()!=9)return {};
+            if(row.size()!=21)return {};
             gates.push_back({uint32_t(int64_t(row[0])),uint32_t(int64_t(row[6])),uint32_t(int64_t(row[7])),
-                uint64_t(int64_t(row[3])),uint64_t(int64_t(row[4])),uint64_t(int64_t(row[5])),uint64_t(int64_t(row[8]))});
+                uint64_t(int64_t(row[3])),uint64_t(int64_t(row[4])),uint64_t(int64_t(row[5])),uint64_t(int64_t(row[8])),
+                uint64_t(int64_t(row[9])),uint32_t(int64_t(row[10])),uint64_t(int64_t(row[11])),{},uint32_t(int64_t(row[13])),
+                double(row[14]),double(row[15]),double(row[17]),double(row[18]),double(row[2]),double(row[19]),double(row[20]),uint32_t(int64_t(row[16]))});
+            const Array windows=row[12];
+            if(windows.size()>3)return {};
+            for(int j=0;j<windows.size();++j){
+                const Array window=windows[j];
+                if(window.size()!=3)return {};
+                gates.back().windows[j]={uint32_t(int64_t(window[0])),double(window[1]),double(window[2])};
+            }
         }
         return gates;
     }
@@ -149,16 +164,29 @@ public:
         action_gates=read_gates(actions);
         pose_gates=read_gates(poses);
     }
-    int predict_action(const Array& pending,int command,int flags,int guard_flags,bool moving,bool airborne,bool pose,double now,double prepare_s,double heavy_s) const {
-        const auto& gates=pose?pose_gates:action_gates;
+    static double dodge_progress(uint32_t command,double elapsed,double duration,const PackedFloat64Array& curve){
+        return nautilus::dodge_progress(command,elapsed,duration,{curve.ptr(),static_cast<size_t>(curve.size())});
+    }
+    Dictionary predict_action(const Array& pending,int command,int flags,bool moving,bool airborne,double now,double prepare_s,double heavy_s,double charge_s) const {
         std::vector<nautilus_predicted_input> inputs;
         inputs.reserve(pending.size());
         for(int i=0;i<pending.size();++i){
             const Dictionary input=pending[i];
-            inputs.push_back({uint32_t(int64_t(input["key"])),uint32_t(bool(input.get("air",false))),double(input["time"])});
+            inputs.push_back({int32_t(int64_t(input["row"])),uint32_t(int64_t(input["input_key"])),uint32_t(bool(input["in_air"])),
+                uint32_t(int64_t(input["stance"])),double(input["time"]),double(input["elapsed"])});
         }
-        return nautilus_predict_action(gates.data(),static_cast<uint32_t>(gates.size()),inputs.data(),static_cast<uint32_t>(inputs.size()),
-            command,flags,guard_flags,moving,airborne,pose,now,prepare_s,heavy_s);
+        const auto result=nautilus_predict_action(action_gates.data(),static_cast<uint32_t>(action_gates.size()),
+            pose_gates.data(),static_cast<uint32_t>(pose_gates.size()),inputs.data(),static_cast<uint32_t>(inputs.size()),
+            command,flags,moving,airborne,now,prepare_s,heavy_s,charge_s);
+        Dictionary out;
+        out["row"]=result.row;out["flags"]=result.flags;out["stance"]=result.stance;out["in_air"]=bool(result.airborne);out["elapsed"]=result.elapsed;
+        return out;
+    }
+    Dictionary sample_attack(int row,double age,double elapsed,double prepare_s,double heavy_s) const {
+        const auto sample=nautilus_sample_attack(action_gates.data(),static_cast<uint32_t>(action_gates.size()),row,age,elapsed,prepare_s,heavy_s);
+        Dictionary out;
+        out["row"]=sample.row;out["stage"]=sample.stage;out["pose"]=sample.pose;out["charge"]=sample.charge;
+        return out;
     }
     ~NautilusBridge() override { nautilus_destroy(ctx); }
     String tuning_error()const{return String::utf8(nautilus_tuning_error(ctx));}

@@ -13,14 +13,25 @@ extern "C" {
 typedef struct nautilus_context nautilus_context;
 typedef int32_t nautilus_error;
 /* 预测只读输入：命令的装备/时钟事实随快照更新，按键时重新求值动态标签。 */
+typedef struct nautilus_cancel_window { uint32_t mask;double begin_s,end_s; } nautilus_cancel_window;
 typedef struct nautilus_command_gate {
     uint32_t command,permitted,blocked;
-    uint64_t tags,required_tags,blocked_tags,reject_tags;
+    uint64_t tags,required_tags,blocked_tags,reject_tags,occupied_tags;
+    uint32_t cancel_action;
+    uint64_t started_tags;
+    nautilus_cancel_window windows[3];
+    uint32_t input_mask;
+    double elapsed,windup,stamina,cost,duration,active,contact;
+    uint32_t projectile;
 } nautilus_command_gate;
-typedef struct nautilus_predicted_input { uint32_t command,air_jump;double time_s; } nautilus_predicted_input;
-NAUTILUS_API int32_t nautilus_predict_action(const nautilus_command_gate* gates,uint32_t count,
-    const nautilus_predicted_input* pending,uint32_t pending_count,uint32_t command,uint32_t flags,
-    uint32_t guard_flags,uint32_t moving,uint32_t airborne,uint32_t pose,double now_s,double prepare_s,double heavy_s);
+typedef struct nautilus_attack_sample { int32_t row;uint32_t stage;double pose,charge; } nautilus_attack_sample;
+NAUTILUS_API nautilus_attack_sample nautilus_sample_attack(const nautilus_command_gate* gates,uint32_t count,
+    int32_t row,double age,double elapsed,double prepare_s,double heavy_s);
+typedef struct nautilus_predicted_input { int32_t row;uint32_t command,air_jump,stance;double time_s,elapsed; } nautilus_predicted_input;
+typedef struct nautilus_prediction { int32_t row;uint32_t flags,stance,airborne;double elapsed; } nautilus_prediction;
+NAUTILUS_API nautilus_prediction nautilus_predict_action(const nautilus_command_gate* gates,uint32_t count,
+    const nautilus_command_gate* poses,uint32_t pose_count,const nautilus_predicted_input* pending,uint32_t pending_count,
+    uint32_t command,uint32_t flags,uint32_t moving,uint32_t airborne,double now_s,double prepare_s,double heavy_s,double charge_s);
 enum { NAUTILUS_OK=0, NAUTILUS_INVALID_ARGUMENT=1, NAUTILUS_BUFFER_TOO_SMALL=2,
        NAUTILUS_CONFIG_ERROR=3, NAUTILUS_INVALID_SAVE=4, NAUTILUS_QUEUE_FULL=5, NAUTILUS_INTERNAL_ERROR=6, NAUTILUS_DENIED=7, NAUTILUS_UNKNOWN_PLANET=8,
        NAUTILUS_OUT_OF_REACH=9, NAUTILUS_NO_MATERIALS=10, NAUTILUS_NO_SPACE=11, NAUTILUS_FACILITY_BUSY=12,

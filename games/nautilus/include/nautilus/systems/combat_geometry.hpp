@@ -24,6 +24,7 @@ std::optional<Vec3> segment_capsule(Segment path,Capsule capsule,double thicknes
 std::optional<double> ray_capsule(Segment path,Capsule capsule)noexcept; // 首次接触比例
 std::optional<double> segment_box(Segment path,const SocketFrame& frame,const ShieldProfile& profile,double padding=0)noexcept;
 double phase_at(double elapsed,double windup,double duration,double contact)noexcept;
+double attack_pose_phase(const nautilus_attack_state& state,bool projectile,double contact) noexcept;
 class CombatGeometry {
 public:
     static CombatGeometry load(const std::filesystem::path& root);

@@ -5,7 +5,15 @@
 namespace nautilus {
 // 每条记录携带装备、时钟、体力导出的候选规则，本机输入与预测位姿在按键时补入。
 struct PlayerActionPreview {
-    struct Entry { uint32_t command;std::string clip;double duration;CommandGate gate;gamekit::action::Tags tags; };
+    struct Entry {
+        uint32_t command;std::string clip;double duration;CommandGate gate;gamekit::action::Tags tags;
+        gamekit::action::Tags started_tags=0;
+        ActionQueries::CancelWindows windows{};
+        uint32_t input_mask=0;
+        double elapsed=0.,windup=0.;
+        bool projectile=false;
+        double active=0.,contact=0.;
+    };
 
     std::vector<Entry> commands;
     std::vector<Entry> poses;
@@ -30,7 +38,7 @@ public:
     void process_action_requests(ActorRuntime& actor, double dt);
     PlayerActionPreview player_preview(const ActorRuntime& actor) const;
     CommandGate sprint_gate(const ActorRuntime& actor,double dt) const {
-        return {policies().sprint,ctx_.has_stamina(actor,ctx_.config_.sprint_stamina_per_s*dt)?Admission::start:Admission::reject};
+        return ctx_.stamina_gate({policies().sprint,Admission::start},actor,ctx_.config_.sprint_stamina_per_s*dt);
     }
     static CommandGate crouch_gate() noexcept{return {{0,action_tags::grounded,0},Admission::start};}
     double movement_scale(const ActorRuntime& actor,bool bow_aim)const noexcept{

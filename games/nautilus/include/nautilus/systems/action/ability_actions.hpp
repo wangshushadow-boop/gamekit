@@ -16,7 +16,8 @@ public:
     bool release_ready(const ActorRuntime& actor) const;
     bool can_release_prepare(const ActorRuntime& actor,InputChannel channel) const;
     CommandGate attack_gate(const ActorRuntime& actor,const AttackDefinition& definition,InputChannel channel) const;
-    CommandGate sustained_gate(const ActorRuntime& actor,const ResolvedBinding& binding) const;
+    CommandGate guard_interrupt_gate(const ActorRuntime& actor) const;
+    CommandGate sustained_gate(const ActorRuntime& actor,const ResolvedBinding& binding,bool before_actions=false) const;
     bool attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel=InputChannel::primary);
     bool attack_release(ActorRuntime& actor,InputChannel channel=InputChannel::primary);
     void update_attack_prepare(ActorRuntime& actor, double dt,bool approaching);

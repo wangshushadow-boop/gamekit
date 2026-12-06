@@ -108,11 +108,7 @@ void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const n
         row.serial=state.serial;row.world_origin=add(combat_executor_.ground_position(a),scale(a.pose.p,a.height_));
         const auto& geometry=combat_executor_.geometry();
         const bool projectile=action_system_.has_projectile(state.gear);
-        row.pose_phase=-1;row.guard_phase=0;
-        if(state.stage==NAUTILUS_ATTACK_PREPARE||state.stage==NAUTILUS_ATTACK_CHARGE)
-            row.pose_phase=projectile?state.attack_charge_phase:geometry.contact_phase(state.animation)*state.attack_prepare_fraction;
-        else if(state.stage>=NAUTILUS_ATTACK_WINDUP&&state.stage<=NAUTILUS_ATTACK_RECOVERY)
-            row.pose_phase=projectile?std::clamp((state.elapsed_s-state.windup_s)/std::max(.001,state.duration_s-state.windup_s),0.,1.):geometry.phase(state.animation,state.elapsed_s,state.windup_s,state.duration_s);
+        row.pose_phase=attack_pose_phase(state,projectile,geometry.contact_phase(state.animation));row.guard_phase=0;
         const auto primary=action_system_.binding(a,InputChannel::primary),secondary=action_system_.binding(a,InputChannel::secondary);
         row.primary_gear=primary.gear;row.primary_binding=static_cast<uint32_t>(primary.kind);
         row.secondary_gear=secondary.gear;row.secondary_binding=static_cast<uint32_t>(secondary.kind);

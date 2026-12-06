@@ -6,45 +6,46 @@ var last_pose:Dictionary={}
 var pending:Array=[]
 var held_flags:=0
 var rules:Array=[]
-var poses:Array=[]
 var admission:=NautilusBridge.new()
-var preview_flags:=0
+var preview_stance:=0
+var preview_aim:=false
 var airborne:=false
 var snapshot_above_ground:=false
 
 
 func update_permissions(packet:Dictionary,height:float,motion=null)->void:
 	rules=packet.action_gates
-	poses=packet.pose_gates
-	admission.set_prediction_gates(rules,poses)
+	admission.set_prediction_gates(rules,packet.pose_gates)
 	airborne=packet.preview_airborne
 	snapshot_above_ground=height>0
 	# 确认帧成为新基线；按原输入顺序重放，前一个被否决的动作不影响后一个。
 	var outstanding:=pending
 	pending=[]
 	for cmd in outstanding:
-		var row:=decision(cmd.key,cmd,airborne,false)
-		if cmd.key!=0 and (row<0 or (cmd.has("preview") and cmd.preview[1]!=rules[row][1])):
+		var previous_air:bool=cmd.get("air",false)
+		var prediction:=decision(cmd,airborne)
+		var row:int=prediction.row
+		if cmd.key!=0 and (row<0 or (cmd.has("preview") and cmd.preview[1]!=rules[row][1]) or (cmd.key==28 and previous_air!=prediction.in_air)):
 			if motion!=null and motion.profile.get("seq",-1)==cmd.seq:motion.end_profile()
-			continue
-		if cmd.has("preview"):cmd.preview=rules[row]
-		cmd.flags=pose_flags(cmd,airborne)
+			if not cmd.changed and cmd.input_key not in [28,4]:continue
+			cmd=cmd.duplicate()
+			cmd.key=0
+			cmd.action=0
+			for field in ["preview","distance","clip","air"]:cmd.erase(field)
+			prediction=decision(cmd,airborne)
+		elif cmd.has("preview"):cmd.preview=rules[row]
+		cmd.merge(prediction,true)
 		pending.append(cmd)
 
-func decision(key:int,cmd:Dictionary,in_air:bool,pose:bool)->int:
-	return admission.predict_action(pending,key,cmd.raw_flags,cmd.guard_flags,not cmd.direction.is_zero_approx(),
-		in_air,pose,cmd.time,cmd.prepare_s,config.heavy_s)
+func decision(cmd:Dictionary,in_air:bool)->Dictionary:
+	return admission.predict_action(pending,cmd.key,cmd.raw_flags,cmd.moving,in_air,cmd.time,config.prepare_s,config.heavy_s,config.charge_s)
 
-func pose_flags(cmd:Dictionary,in_air:bool)->int:
-	var result:=0
-	for entry in poses:
-		var flag:=int(entry[0])
-		if cmd.raw_flags&flag and decision(flag,cmd,in_air,true)>=0:result|=flag
-	return result
 
 func cancel()->void:
 	pending.clear()
 	held_flags=0
+	preview_stance=0
+	preview_aim=false
 
 
 func record(id:int,fighter:Dictionary,tick:int,now:float)->void:
@@ -66,9 +67,10 @@ func record(id:int,fighter:Dictionary,tick:int,now:float)->void:
 		"dodge_s":dodge_s,"switch_s":switch_s,
 		"phase":attack.pose_phase,"rate":rate,"flags":fighter.input_flags,"fighter":fighter,"previous":old}
 
-func confirm(ack:int)->void:
-	while not pending.is_empty() and pending.front().seq<=ack:
-		pending.pop_front()
+func confirm(reliable_ack:int,motion_ack:int=0)->void:
+	for i in range(pending.size()-1,-1,-1):
+		var cmd:Dictionary=pending[i]
+		if cmd.seq<=(motion_ack if cmd.continuous else reliable_ack):pending.remove_at(i)
 
 
 func input(seq:int,action:int,flags:int,direction:Vector3,packet:Dictionary,state:Dictionary,now:float,motion,item:int=0)->void:
@@ -76,37 +78,27 @@ func input(seq:int,action:int,flags:int,direction:Vector3,packet:Dictionary,stat
 	var changed:=(flags^held_flags)&(1|2|4|16|32)
 	held_flags=flags
 	var key:=24 if item or action in [24,25,26,27] else action
-	var guard_flags:=0
-	if state.primary_binding.kind==2:guard_flags|=32
-	if state.secondary_binding.kind==2:guard_flags|=4
 	var in_air:bool=airborne if (state.height>0)==snapshot_above_ground else state.height>0
-	var prepare_s:float=config.prepare_s
-	if action in [23,31]:
-		var hand:Dictionary=state.primary_binding if action==23 else state.secondary_binding
-		if hand.info.get("projectile",false):prepare_s=0.
-	var command:={"seq":seq,"time":now,"raw_flags":flags,"guard_flags":guard_flags,"changed":changed,"direction":direction,"prepare_s":prepare_s}
-	preview_flags=pose_flags(command,in_air)
-	if action==0 and changed==0:return
-	var row:=decision(key,command,in_air,false)
-	for earlier in pending:
-		if earlier.key==4:in_air=true
+	var command:={"key":key,"input_key":key,"seq":seq,"time":now,"raw_flags":flags,"direction":direction,
+		"moving":not direction.is_zero_approx(),"continuous":action==0 and changed==0}
+	command.merge(decision(command,in_air))
+	var row:int=command.row
+	var aiming:bool=(int(command.flags)&16)!=0
+	command.changed=changed!=0 or preview_stance!=command.stance or preview_aim!=aiming
+	preview_stance=command.stance
+	preview_aim=aiming
+	if action==0 and not command.changed:return
 	if row<0:
-		if changed==0:return
+		if not command.changed and action not in [28,4]:return
 		action=0
 	command.action=action
-	command.flags=preview_flags
 	command.key=key if action!=0 else 0
 	if action in [18,21]:
 		command.duration=config.step_s if action==21 else config.roll_s
 		command.distance=float(config.step_m if action==21 else config.roll_m)*state.surface_scale
-		command.curve=config.curve
+		command.curve=PackedFloat64Array(config.curve)
 	elif action in [22,23,30,31,3,20,29,32]:
-		var channel:=int(action in [29,30,31,32])
 		command.preview=rules[row]
-		var binding:Dictionary=state.secondary_binding if channel else state.primary_binding
-		command.projectile=binding.info.get("projectile",false)
-		if action in [23,31] and not command.projectile and state.attack.animation==command.preview[1]:
-			command.pose_start=maxf(0.,state.attack.pose_phase)
 	elif action in [24,25,26,27] or (item and action!=0):
 		var target:int=item if item else int(packet.slots[action-24])
 		for pair in packet.switch_clips:
@@ -114,8 +106,8 @@ func input(seq:int,action:int,flags:int,direction:Vector3,packet:Dictionary,stat
 		if not command.has("clip"):return
 		command.duration=config.switch_s
 	elif action in [28,4]:
-		command.air=action==28 and in_air
-		command.speed=lerpf(config.jump_min,config.jump_max,state.attack.jump_charge_phase) if not command.air else float(config.jump_max)
+		command.air=action==28 and command.in_air
+		command.speed=NautilusBridge.jump_launch_speed(command.air,state.attack.jump_charge_phase,config.jump_min,config.jump_max)
 		command.gravity=config.gravity
 	elif action!=0:return
 	if command.has("distance"):
@@ -145,12 +137,9 @@ func preview(f:Dictionary,cmd:Dictionary,now:float)->void:
 	var age:=clampf(now-float(cmd.time),0.,.25)
 	var action:int=cmd.action
 	if cmd.changed:
-		var flags:int=cmd.flags
-		var guard:bool=(flags&(32|4))!=0
-		f.bow_aim=(flags&16)!=0
-		if guard and not str(f.guard_animation).is_empty():f.stance=3
-		elif f.stance==3:f.stance=0
-		if f.stance in [0,1,2]:f.stance=2 if flags&2 else (1 if flags&1 and not cmd.direction.is_zero_approx() else 0)
+		f.bow_aim=(int(cmd.flags)&16)!=0
+		if f.stance in [0,1,2,3]:f.stance=cmd.stance
+		if cmd.stance==3:f.attack.stage=0
 	if action in [18,21]:
 		var t:=clampf(age/float(cmd.duration),0.,1.)
 		var dir:Vector3=cmd.direction
@@ -160,12 +149,12 @@ func preview(f:Dictionary,cmd:Dictionary,now:float)->void:
 		f.dodge_phase=t
 		return
 	if cmd.has("preview"):
-		var preparing:=action in [22,30]
-		f.attack.stage=5 if preparing else 2
-		f.attack.animation=cmd.preview[1]
-		f.attack.projectile=cmd.projectile
-		f.attack.pose_phase=minf(1.,cmd.get("pose_start",0.)+minf(.25,age/maxf(.02,float(cmd.preview[2]))))
-		f.attack.attack_charge_phase=f.attack.pose_phase if preparing else 0.
+		var sample:=admission.sample_attack(cmd.row,maxf(0.,now-float(cmd.time)),cmd.elapsed,config.prepare_s,config.heavy_s)
+		f.attack.stage=sample.stage
+		f.attack.animation=rules[sample.row][1]
+		f.attack.projectile=bool(cmd.preview[16])
+		f.attack.pose_phase=sample.pose
+		f.attack.attack_charge_phase=sample.charge
 	elif cmd.has("clip"):
 		f.quickbar.phase=minf(.49,age/float(cmd.duration))
 		f.switch_animation=cmd.clip
@@ -173,6 +162,7 @@ func preview(f:Dictionary,cmd:Dictionary,now:float)->void:
 		f.attack.jump_charge_phase=minf(1.,age/float(config.jump_s))
 	elif (action==4 and not cmd.air) or (action==28 and cmd.air):
 		var rise:=maxf(0.,cmd.speed*age-.5*cmd.gravity*age*age)
+		if action==4:f.attack.stage=0
 		f.height+=rise
 		f.attack.jump_charge_phase=0.
 

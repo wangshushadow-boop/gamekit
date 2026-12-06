@@ -8,7 +8,10 @@ bool StateController::other_conflicts(ActionGroup group) const noexcept{
 }
 CommandGate StateController::start_gate(uint32_t action,double duration,const ActionRule& rule) const noexcept{
     if(rule.group==ActionGroup::none||other_conflicts(rule.group)||!slot(rule.group).controller.timeline.can_start(action,duration,{},0))return {};
-    return {rule,Admission::start};
+    const auto body=action_tags::attacking|action_tags::evading;
+    const auto equipment=action_tags::switching;
+    const auto occupied=rules_.body_equipment_exclusive?body|equipment:rule.group==ActionGroup::body?body:equipment;
+    return {rule,Admission::start,Admission::reject,0,occupied};
 }
 bool StateController::can_start(uint32_t action,double duration,const ActionRule& rule,gamekit::action::Tags tags) const noexcept{
     return start_gate(action,duration,rule).decide(tags)==Admission::start;
@@ -20,10 +23,11 @@ bool StateController::start(const ActorCommand& command,double duration,const Ac
     target.grants=rule.granted_tags;target.serial=target.controller.timeline.serial();
     return true;
 }
-CommandGate StateController::arbitration_gate(const ActionRule& rule,bool conflict,bool cancel_allowed,bool may_buffer) const noexcept{
+CommandGate StateController::arbitration_gate(const ActionRule& rule,bool conflict,bool cancel_allowed,bool may_buffer,
+    gamekit::action::Tags occupied,uint32_t cancel_action) const noexcept{
     const auto blocked=may_buffer?Admission::buffer:Admission::reject;
     if(other_conflicts(rule.group))return {rule,blocked,blocked,action_tags::dead};
-    return {rule,!conflict?Admission::start:cancel_allowed?Admission::interrupt:blocked,blocked,action_tags::dead};
+    return {rule,conflict?CommandGate::conflict_result(cancel_allowed,blocked):Admission::start,blocked,action_tags::dead,occupied,cancel_action};
 }
 gamekit::action::Tags StateController::granted_tags() const noexcept{
     // 与动作实例序号绑定，完成、取消或复用时间线后旧标签自动失效。
@@ -42,17 +46,15 @@ StateView StateController::view(const ActorRuntime& actor,const StateContext& co
     if(actor.control){
         const auto& input=*actor.control;
         out.locomotion=tag::locomotion(air,input.walk_||input.steer_);
-        out.input=tag::input(input.flags_,context.guard_input);
+        out.input=tag::input(input.flags_,context.guard_input)|tag::jump_input(input.air_jump_ready_,input.air_jump_press_);
     }else if(actor.mode==NAUTILUS_CHASE||actor.mode==NAUTILUS_RETURN||actor.mode==NAUTILUS_FLEE||actor.mode==NAUTILUS_CHARGE)
         out.locomotion|=tag::moving;
-    if(actor.stance_==NAUTILUS_SPRINT)out.locomotion|=tag::sprinting;
-    if(actor.stance_==NAUTILUS_CROUCH)out.locomotion|=tag::crouch_pose;
-    if(actor.stance_==NAUTILUS_GUARD)out.action|=tag::guard_pose;
+    const auto stance=tag::stance(actor.stance_);
+    out.locomotion|=stance&(tag::sprinting|tag::crouch_pose);
+    out.action|=stance&tag::guard_pose;
     const auto& t=body().timeline;
     // 兼容既有攻击结束帧：已完成的攻击不再阻塞移动；满蓄力仍占用动作组。
-    if(t.id()==NAUTILUS_ATTACK_PRESS)out.action|=tag::attacking|tag::charging;
-    if(t.id()==NAUTILUS_PRIMARY_ACTION&&!t.complete())out.action|=tag::attacking;
-    if(t.id()==NAUTILUS_DODGE_FORWARD||t.id()==NAUTILUS_STEP_EVADE)out.action|=tag::evading;
+    out.action|=tag::body(t.id(),t.complete());
     if(actor.mode==NAUTILUS_WINDUP||actor.mode==NAUTILUS_CHARGE)out.action|=tag::attacking;
     if(actor.mode==NAUTILUS_WINDUP)out.action|=tag::charging;
     if(context.armed)out.equipment|=tag::armed;

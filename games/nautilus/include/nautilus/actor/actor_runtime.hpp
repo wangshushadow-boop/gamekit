@@ -22,6 +22,11 @@ struct ActorInputState {
     std::vector<double> dodge_curve_;
     double jump_charge_s_=0; // 地面按住空格累计的蓄力时长，松开后清空
     bool air_jump_ready_=false,air_jump_press_=false;
+    void apply_jump_input(uint32_t command,bool air,bool started) noexcept {
+        const auto tags=action_tags::apply_jump_input(action_tags::jump_input(air_jump_ready_,air_jump_press_),command,air,started);
+        air_jump_ready_=(tags&action_tags::air_jump_ready)!=0;
+        air_jump_press_=(tags&action_tags::air_jump_press)!=0;
+    }
     // 每条闪避指令保存按键瞬间的方向；nullopt 是原生/网页前滚，零向量表示后撤。
     std::deque<ActorCommand> actions_;
 };

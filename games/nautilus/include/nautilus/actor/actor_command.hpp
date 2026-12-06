@@ -1,5 +1,6 @@
 #pragma once
 #include "nautilus/sphere.hpp"
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 namespace nautilus {
@@ -7,7 +8,24 @@ using ActorId=uint64_t;
 // 输入通道不代表装备槽；同一通道可由任意手持装备提供能力。
 enum class InputChannel : uint8_t { primary, secondary };
 inline constexpr bool hold_reached(double elapsed,double threshold) noexcept{return elapsed+1e-9>=threshold;}
+inline double attack_hold(double previous,double dt,double maximum) noexcept{return std::min(maximum,previous+dt);}
+inline constexpr bool release_ready(double elapsed,bool projectile,double minimum) noexcept{return projectile||hold_reached(elapsed,minimum);}
+inline constexpr bool heavy_release(double hold,double threshold,bool available) noexcept{return available&&hold_reached(hold,threshold);}
+inline uint32_t preparation_stage(double hold,double threshold) noexcept {
+    return hold_reached(hold,threshold)?NAUTILUS_ATTACK_CHARGE:NAUTILUS_ATTACK_PREPARE;
+}
+inline uint32_t swing_stage(double elapsed,double windup,double active) noexcept {
+    if(elapsed<windup-1e-9)return NAUTILUS_ATTACK_WINDUP;
+    return elapsed<windup+active-1e-9?NAUTILUS_ATTACK_ACTIVE:NAUTILUS_ATTACK_RECOVERY;
+}
+inline double preparation_pose(double elapsed,double hold,double minimum,double maximum) noexcept {
+    return .85*std::clamp(elapsed/minimum,0.,1.)*std::max(.55,std::clamp(hold/maximum,0.,1.));
+}
+inline double release_elapsed(bool projectile,double windup,double pose) noexcept {
+    return projectile?windup:windup*std::clamp(pose,0.,.85);
+}
 inline constexpr uint32_t input_flag(InputChannel channel)noexcept{return channel==InputChannel::primary?NAUTILUS_INPUT_PRIMARY:NAUTILUS_INPUT_SECONDARY;}
+inline constexpr uint32_t aim_input(InputChannel channel) noexcept{return input_flag(channel)|NAUTILUS_INPUT_BOW_AIM;}
 inline constexpr InputChannel attack_channel(uint32_t command)noexcept{
     return command==NAUTILUS_SECONDARY_ACTION||command==NAUTILUS_SECONDARY_ATTACK_PRESS||command==NAUTILUS_SECONDARY_ATTACK_RELEASE||command==NAUTILUS_SECONDARY_HEAVY_ATTACK?InputChannel::secondary:InputChannel::primary;
 }

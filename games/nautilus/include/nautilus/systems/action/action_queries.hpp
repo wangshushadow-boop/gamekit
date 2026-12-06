@@ -8,6 +8,11 @@ public:
     explicit ActionQueries(const ActionContext& ctx):ctx_(ctx){}
     double dodge_elapsed(const ActorRuntime& actor) const noexcept;
     bool buffered_dodge(const ActorRuntime& actor) const noexcept;
+    using CancelWindows=std::array<gamekit::action::CancelWindow,3>;
+    CancelWindows cancel_windows(const AttackDefinition& definition,double duration,double windup) const noexcept;
+    static uint32_t prepare_cancellations(bool approaching) noexcept {
+        return NAUTILUS_CANCEL_DODGE|NAUTILUS_CANCEL_GUARD|(approaching?NAUTILUS_CANCEL_MOVE:0);
+    }
     uint32_t attack_cancel_mask(const ActorRuntime& actor) const noexcept;
     bool can_cancel_attack(const ActorRuntime& actor, uint32_t action) const noexcept;
     bool preparing_attack(const ActorRuntime& actor) const noexcept;

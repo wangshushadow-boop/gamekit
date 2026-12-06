@@ -237,6 +237,7 @@ std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_a
     view.movement_scale=actor.status.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));
     view.surface_scale=movement_system_.water_at(actor.pose.p)?.5:1.;
     view.action_preview=action_system_.player_preview(actor);
+    for(auto& entry:view.action_preview.commands)if(!entry.clip.empty())entry.contact=combat_executor_.geometry().contact_phase(entry.clip);
     for(const auto& item:view.inventory.items){
         if(item.slot>=0||(item.target_slot!=NAUTILUS_SLOT_MAIN_HAND&&item.target_slot!=NAUTILUS_SLOT_OFF_HAND))continue;
         const auto gear=inventory_system_.item_gear_for(actor.id,item.id);

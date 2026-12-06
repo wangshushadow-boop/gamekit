@@ -7,7 +7,7 @@ class LocomotionActions {
 public:
     LocomotionActions(ActionContext& ctx,const ActionQueries& queries,AbilityActions& abilities):ctx_(ctx),queries_(queries),abilities_(abilities){}
     CommandGate jump_gate(const ActorRuntime& actor) const;
-    CommandGate air_jump_gate(bool ready) const;
+    CommandGate air_jump_gate() const;
     CommandGate jump_charge_gate(const ActorRuntime& actor) const;
     CommandGate dodge_gate(const ActorRuntime& actor,uint32_t kind) const;
     void press_jump(ActorRuntime& actor);

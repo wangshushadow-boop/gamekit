@@ -28,9 +28,20 @@ struct CommandGate {
     gamekit::action::Policy policy{};
     Admission permitted=Admission::reject,blocked=Admission::reject;
     gamekit::action::Tags reject_tags=0;
-    Admission decide(gamekit::action::Tags tags) const noexcept{
-        if(tags&reject_tags)return Admission::reject;
-        return policy.permits(tags)?permitted:blocked;
+    gamekit::action::Tags occupied_tags=0;
+    uint32_t cancel_action=0;
+    double stamina=0.,cost=0.;
+    static bool enough_stamina(double available,double amount) noexcept{return available+1e-6>=amount;}
+    static Admission conflict_result(bool cancel,Admission fallback) noexcept{return cancel?Admission::interrupt:fallback;}
+    Admission decide(gamekit::action::Tags tags,gamekit::action::Tags pending=0,uint32_t cancellations=0,double spent=0.) const noexcept{
+        if((tags|pending)&reject_tags)return Admission::reject;
+        if(!policy.permits(tags|pending))return blocked;
+        auto result=permitted;
+        if(result==Admission::start||result==Admission::interrupt){
+            if(pending&occupied_tags)result=conflict_result((cancellations&cancel_action)!=0,blocked);
+            if((result==Admission::start||result==Admission::interrupt)&&cost>0.&&!enough_stamina(stamina-spent,cost))return Admission::reject;
+        }
+        return result;
     }
 };
 // 状态视图是按需派生的只读快照，不是第二份权威状态。
@@ -55,7 +66,8 @@ public:
     bool can_start(uint32_t action,double duration,const ActionRule& rule,gamekit::action::Tags tags) const noexcept;
     bool start(const ActorCommand& command,double duration,const ActionRule& rule,gamekit::action::Tags tags) noexcept;
     // 取消窗口是业务输入，优先级仅用于缓冲竞争，不绕过取消条件。
-    CommandGate arbitration_gate(const ActionRule& rule,bool conflict,bool cancel_allowed,bool may_buffer) const noexcept;
+    CommandGate arbitration_gate(const ActionRule& rule,bool conflict,bool cancel_allowed,bool may_buffer,
+        gamekit::action::Tags occupied=0,uint32_t cancel_action=0) const noexcept;
     Admission arbitrate(const ActionRule& rule,gamekit::action::Tags tags,bool conflict,bool cancel_allowed,bool may_buffer) const noexcept{
         if(!(tags&action_tags::alive))return Admission::reject;
         return arbitration_gate(rule,conflict,cancel_allowed,may_buffer).decide(tags);
