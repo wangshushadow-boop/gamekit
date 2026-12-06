@@ -34,6 +34,7 @@ find_program(NODE_EXECUTABLE node REQUIRED)
 set(GAMEKIT_GODOT_ART_TOOLS "${GAMEKIT_ROOT}/build/deps/godot-art" CACHE PATH "Local glTF conversion dependencies")
 add_custom_target(nautilus_godot_project ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${project_dir}/bin"
+    COMMAND ${CMAKE_COMMAND} -E rm -f "${project_dir}/main.tscn" "${project_dir}/main.gd" "${project_dir}/ui/start_menu.gd"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/project" "${project_dir}"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/assets/ui/cursors/nautilus" "${project_dir}/ui/cursors"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/adapters/godot/common/input" "${project_dir}/input"

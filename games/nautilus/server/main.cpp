@@ -188,7 +188,7 @@ int main(int argc,char** argv){
         }
         if(argc<3||argc>6)throw std::runtime_error("nautilus_server DATA POSES [IPv4 [PORT [SAVE]]]");
         lan::Poses poses(argv[2]);
-        const std::filesystem::path path=argc==6?argv[5]:"nautilus.yaml";
+        const std::filesystem::path path=argc==6?argv[5]:"nautilus-online.yaml";
         const auto lock=open((path.string()+".lock").c_str(),O_CREAT|O_RDWR,0600);
         if(lock<0||flock(lock,LOCK_EX|LOCK_NB)!=0)throw std::runtime_error("不能独占世界存档");
         const bool existing=std::filesystem::exists(path);

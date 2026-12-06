@@ -87,9 +87,9 @@ func guest_controls(client)->bool:
 		if moved:
 			var start_time:=animator.current_animation_position
 			var start_pose:=skeleton.get_bone_pose_rotation(leg)
-			moved=await see_pose(client,func(_s):return model.get_meta("pose","")=="walk_loop" and
+			moved=await see_pose(client,func(_s):return (model.get_meta("pose","")=="walk_loop" and
 				absf(animator.current_animation_position-start_time)>.05 and
-				skeleton.get_bone_pose_rotation(leg).angle_to(start_pose)>.05)
+				skeleton.get_bone_pose_rotation(leg).angle_to(start_pose)>.05))
 	key_event(KEY_D,false)
 	if not moved:return false
 	mouse_event(MOUSE_BUTTON_RIGHT,true)

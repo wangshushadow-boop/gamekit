@@ -32,14 +32,25 @@ func button(parent:Control,title:String,callback:Callable)->void:
 	b.pressed.connect(callback)
 	parent.add_child(b)
 
+var window_layout=preload("res://ui/window_layout.gd").new()
+
 func _ready()->void:
+	var window:=get_window()
+	if DisplayServer.get_name()!="headless":
+		var area:=DisplayServer.screen_get_usable_rect(window.current_screen)
+		if area.has_area() and window.mode==Window.MODE_WINDOWED:
+			var border:=window.get_size_with_decorations()-window.size
+			var restored:Vector2i=window_layout.saved_size("game",window.size,window.min_size,area.size-border)
+			if window.size!=restored:
+				window.size=restored
+				window.move_to_center()
+		window_layout.track(window,"game")
 	add_child(view)
 	add_child(player_hud)
 	player_hud.add_child(reticle)
 	player_hud.quickbar.inventory=player_hud.bag
 	player_hud.quickbar.bind_requested.connect(func(slot,item):send("K","%d %d"%[slot,item]))
 	player_hud.quickbar.swap_requested.connect(func(first,second):send("W","%d %d"%[first,second]))
-	player_hud.intro.hide()
 	player_hud.settings_button.hide()
 	player_hud.hide()
 	player_hud.bag.equip_requested.connect(func(id,slot):send("E","%d %d"%[id,slot]))
@@ -59,7 +70,7 @@ func _ready()->void:
 	box.add_child(status)
 	box.add_child(login)
 	button(login,"重新寻找世界",find_world)
-	button(login,"返回主菜单",func():get_tree().change_scene_to_file("res://main.tscn"))
+	button(login,"退出游戏",func():get_tree().quit())
 	box.add_child(hud)
 	hud.hide()
 	tools_menu.text="世界菜单"
@@ -86,7 +97,12 @@ func _ready()->void:
 	button(row,"制作",func():send("C",str(building.selected+1)))
 	button(row,"放置",func():send("B",str(building.selected+1)))
 	button(row,"拆最近",remove_nearest)
-	button(hud,"返回主菜单",func():get_tree().change_scene_to_file("res://main.tscn"))
+	var invite:=Button.new()
+	invite.text="复制网页加入码"
+	invite.pressed.connect(func():DisplayServer.clipboard_set(discovery.public_ticket))
+	hud.add_child(invite)
+	hud.visibility_changed.connect(func():invite.visible=discovery.state==Discovery.HOST)
+	button(hud,"离开世界",func():stop("已离开世界"))
 	CursorStyle.install()
 	CursorStyle.mark_buttons(panel)
 	get_window().focus_exited.connect(release_mouse)
@@ -147,6 +163,7 @@ func stop(reason:String)->void:
 	hud.hide()
 	tools_menu.hide()
 	tools_menu.set_pressed_no_signal(false)
+	next_input=0
 	login.show()
 	status.text=reason
 

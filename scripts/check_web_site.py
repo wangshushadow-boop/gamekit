@@ -9,13 +9,12 @@ SITE = Path(__file__).resolve().parents[1] / "build/web/site"
 
 def check_site():
     required = ["index.html", "character.wasm", "inventory.wasm", "equipment.wasm", "combat.wasm",
-                "ai.wasm", "economy.wasm", "demo.html", "nautilus/index.html", "nautilus/nautilus.wasm",
+                "ai.wasm", "economy.wasm", "demo.html", "nautilus/index.html", "nautilus/main.js",
                 "vendor/three.module.js", "vendor/addons/loaders/GLTFLoader.js", "vendor/addons/loaders/DRACOLoader.js",
                 "vendor/addons/libs/draco/draco_decoder.js", "vendor/addons/libs/draco/draco_decoder.wasm", "vendor/addons/libs/draco/draco_wasm_wrapper.js",
-                "nautilus/star-map.js", "nautilus/weather-view.js", "nautilus/camera.js", "nautilus/universe-view.js",
+                "nautilus/weather-view.js", "nautilus/camera.js", "nautilus/universe-view.js",
                 "nautilus/planet-lod.mjs", "nautilus/config/camera.yaml",
-                "nautilus/ui/home-panel.js", "nautilus/ui/layout.js", "nautilus/ui/responsive.css", "nautilus/input/mouse.js", "nautilus/character-visual.js",
-                "nautilus/ui/icons.js", "nautilus/ui/character-panel.js", "nautilus/ui/character-preview.js",
+                "nautilus/character-visual.js", "nautilus/config/gear_visual.yaml",
                 "vendor/addons/utils/BufferGeometryUtils.js", "vendor/addons/utils/SkeletonUtils.js",
                 "vendor/addons/libs/meshopt_decoder.module.js", "nautilus/art/catalog.json", "common/rendering/art-loader.js", "nautilus/art.js"]
     missing = [name for name in required if not (SITE / name).is_file()]

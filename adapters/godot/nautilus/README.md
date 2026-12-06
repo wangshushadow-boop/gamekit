@@ -1,6 +1,6 @@
 # Nautilus Godot 桌面版
 
-开始菜单中的「局域网联机」自动发现世界。启动与操作见[局域网合作](../../../games/nautilus/docs/lan.md)。
+启动后自动发现世界，无现有房主时在本机启动权威服务端。启动与操作见[局域网合作](../../../games/nautilus/docs/lan.md)。
 
 先在主机运行 `scripts/run_nautilus_server.cmd`，再在每台电脑运行 `scripts/run_nautilus_client.cmd`。关闭客户端后，主机继续托管世界。
 
@@ -32,7 +32,7 @@ Godot **4.7.2 stable**，Windows / Linux x86_64，GDExtension 使用 godot-cpp *
 
 冰雪远景使用冷色环境光照亮积雪，风积雪沿岸形成断续的雪舌。湖面以米制长裂纹标示冰层，细霜纹保留在近景。验收时以同一种子、同一高位俯视镜头分别检查夜间和正午的雪坡、冰岸与湖心。
 
-首次按下文配置 `build/godot-win`，服务器主机还需要配置 WSL 的 `build/jolt-server`。修改源码后运行 `scripts/build_nautilus.cmd` 重新导出。分发时复制整个 dist 目录，里面的 DLL、PCK、data/ 和资源署名都是产品的一部分。机器需要可用的 x64 MSVC 运行库。直接打开 `dist/Nautilus.exe` 可进入单人主菜单，选择四种生态的星球卡片。输入或随机生成 Seed，点击森林、海洋、沙漠或冰雪星球即可创建家园。有存档时可点击“继续上次游戏”回到离开时的星球。重新创建家园会先询问是否覆盖进度。存档位于 `user://nautilus.yaml`，写入先落到临时文件再替换，旅行保存失败会回退到出发前。
+首次按下文配置 `build/godot-win`，服务器主机还需要配置 WSL 的 `build/jolt-server`。修改源码后运行 `scripts/build_nautilus.cmd` 重新导出。分发时复制整个 dist 目录，里面的 DLL、PCK、data/ 和资源署名都是产品的一部分。机器需要可用的 x64 MSVC 运行库。直接打开 `dist/Nautilus.exe` 可自动寻找或托管联机世界。只加入现有世界使用 `-- --client`。
 
 WASD 按镜头方向移动，鼠标环视。自由移动时人物转向行进方向；Q 或鼠标中键锁定画面内的附近野兽，再按解除。锁定时 W/S 接近或后撤，A/D 绕行，鼠标横移可切换目标。锁定与举盾独立：左键使用主手，按住右键使用副手盾。移动时按住 Shift 快跑，松开 Shift 恢复步行。双击 A/D/S 分别向左、右、后闪身。按 Alt 沿当前移动方向翻滚，原地按 Alt 向后闪避。左键短按轻击、长按重击，空格按住蓄力、松开才跳跃，按住越久起跳越高。Ctrl 蹲下，E 互动，R 种植。Esc 释放鼠标，滚轮缩放，V 查看宇宙，Home 返回地表。B 打开背包，H 打开家园，T 打开商店，M 打开星图。
 

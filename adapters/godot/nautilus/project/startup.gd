@@ -13,8 +13,7 @@ func _ready()->void:
 		server.start_server()
 		return
 	set_process(false)
-	var scene:="res://lan/client.tscn" if "--client" in args or "--lan" in args else "res://main.tscn"
-	get_tree().change_scene_to_file.call_deferred(scene)
+	get_tree().change_scene_to_file.call_deferred("res://lan/client.tscn")
 
 func _process(_dt:float)->void:
 	if server:server.poll(true)

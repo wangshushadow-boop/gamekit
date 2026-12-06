@@ -247,7 +247,8 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         }
         return g;
     }
-    const bushes=[],actors=[island.player,...island.animals].map((a,i)=>{
+    const bushes=[],actors=new Map();
+    function actorModel(a,i){
         const kind=a.kind||'player',g=new T.Group(),model=art?.actor(kind==='player'?'player':kind==='beast'?(style===4?'beast':'armabee'):'rabbit');
         if(model){
             g.add(model.object);g.animation=model;
@@ -269,7 +270,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         else{const fallback=figure(kind);g.add(fallback);g.tool=fallback.tool;}
         if(kind==='player')g.name=i===0?'player-actor':'npc-combatant';
         surface.add(g);return g;
-    });
+    }
     const arrowModels=new Map(),arrowGeometry=new T.BoxGeometry(.035,.68,.035),arrowMaterial=new T.MeshStandardMaterial({color:0xe9c785});
     // 地表材质采用抖动渐隐，保留深度写入；已加载模型不重复创建。
     function fadeDetails(fade){
@@ -331,8 +332,12 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
             }
             bushes[i].visible=b.ready===0;
         });
-        [island.player,...island.animals].forEach((a,i)=>{
-            const g=actors[i];orient(g,a.p,a.f,surfaceRadius(a.p));
+        const roster=[island.player,...island.animals];
+        const visibleIds=new Set(roster.map(a=>a.id));
+        for(const [id,g] of actors)if(!visibleIds.has(id)){surface.remove(g);actors.delete(id);}
+        roster.forEach((a,i)=>{
+            if(!actors.has(a.id))actors.set(a.id,actorModel(a,i));
+            const g=actors.get(a.id);orient(g,a.p,a.f,surfaceRadius(a.p));
             const combat=island.combat_actors.get(a.id);
             if(combat&&a.mode!=='rest'){
                 const sprinting=combat.stance===1,guarding=combat.stance===3,crouching=combat.stance===2,dodging=combat.stance===4||combat.stance===5;
@@ -389,7 +394,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         const right=viewForward.clone().cross(up);
         sun.position.copy(up).multiplyScalar(35).addScaledVector(viewForward,-20).addScaledVector(right,-15);
         renderWeather(island,dt,surfaceRadius(island.player.p),(1-space)*surfaceFade);
-        frameState={distance,surface:surfaceFade,space,...universe.stats()};
+        frameState={heading:viewForward,distance,surface:surfaceFade,space,...universe.stats()};
         cutaway(vec(island.player.p).multiplyScalar(surfaceRadius(island.player.p)+island.height));
         renderer.render(scene,camera);
         return frameState;
@@ -413,5 +418,17 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
     draw.pickPlanet=(x,y)=>frameState?universe.pick(x,y,canvas,camera,terrainModel.mesh):null;
     draw.isSurfaceView=()=>!frameState||frameState.space<.5;
     draw.rotate=orbit.rotate;draw.home=orbit.home;draw.overview=orbit.overview;
+    draw.dispose=()=>{
+        orbit.dispose();
+        const geometries=new Set(),materials=new Set();
+        scene.traverse(node=>{
+            if(node.geometry)geometries.add(node.geometry);
+            for(const material of [].concat(node.material||[]))materials.add(material);
+        });
+        for(const geometry of geometries)geometry.dispose();
+        for(const material of materials)material.dispose();
+        renderer.dispose();
+
+    };
     return draw;
 }

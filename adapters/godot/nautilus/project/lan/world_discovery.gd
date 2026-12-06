@@ -15,6 +15,10 @@ var state:=IDLE
 var probe:=PacketPeerUDP.new()
 var responder:=PacketPeerUDP.new()
 const Relay=preload("guest_listener.gd")
+const WebGuest=preload("web_guest.gd")
+const WEB_PORT:=28780
+var web_listener:=TCPServer.new()
+var browsers:Array[WebGuest]=[]
 var listener:=TCPServer.new()
 var relays:Array[Relay]=[]
 var dedicated:=false
@@ -58,6 +62,9 @@ func close()->void:
 	responder.close()
 	probe.close()
 	listener.stop()
+	web_listener.stop()
+	for browser in browsers:browser.close()
+	browsers.clear()
 	for relay in relays:relay.disconnect_guest()
 	relays.clear()
 	owner_relay=null
@@ -65,7 +72,7 @@ func close()->void:
 	if not process.is_empty():
 		# 关闭匿名管道后，启动脚本回收它自己的 Jolt 子进程。
 		process["stdio"].close()
-		# 服务端收到 EOF 后写完最后一份快照，再让主菜单读取存档。
+		# 服务端收到 EOF 后写完最后一份快照，再释放宿主锁。
 		if was_host:
 			var until:=Time.get_ticks_msec()+5000
 			while OS.is_process_running(int(process.pid)) and Time.get_ticks_msec()<until:
@@ -89,6 +96,14 @@ func poll(ready:bool)->void:
 			if not relay.guest:
 				if relay==owner_relay:owner_relay=null
 				relays.remove_at(i)
+		for i in range(browsers.size()-1,-1,-1):
+			if not browsers[i].poll():
+				browsers[i].close()
+				browsers.remove_at(i)
+		if web_listener.is_connection_available():
+			var stream:=web_listener.take_connection()
+			if browsers.size()<32:browsers.append(WebGuest.new(stream,public_ticket,guest_ticket,GAME_PORT))
+			else:stream.disconnect_from_host()
 		if listener.is_connection_available():
 			var incoming:=listener.take_connection()
 			var local_owner:=dedicated and not owner_relay and incoming.get_connected_host() in IP.get_local_addresses()
@@ -155,7 +170,7 @@ func start_host()->void:
 		failed.emit("本机另一个世界正在使用这份存档")
 		return
 	var save:=ProjectSettings.globalize_path(SaveData.SAVE_PATH)
-	var data_root:String=load("res://main.gd").data_root()
+	var data_root:String=load("res://data_paths.gd").data_root()
 	var rules:=""
 	if FileAccess.file_exists(save):
 		var config:Variant=SaveData.decode(FileAccess.get_file_as_bytes(save))
@@ -203,10 +218,13 @@ func read_startup()->void:
 		if listener.listen(0,"0.0.0.0")!=OK:
 			failed.emit("无法监听局域网玩家连接")
 			return
+		if web_listener.listen(WEB_PORT,"0.0.0.0")!=OK:
+			failed.emit("无法监听网页连接端口 28780")
+			return
 		state=HOST
 		output=""
 		public_ticket=Crypto.new().generate_random_bytes(16).hex_encode()
-		if dedicated:notice.emit("局域网服务端已就绪，可以启动客户端。")
+		if dedicated:notice.emit("局域网服务端已就绪。网页加入码："+public_ticket)
 		else:found.emit("127.0.0.1",GAME_PORT,owner_ticket)
 	elif not OS.is_process_running(int(process.pid)):
 		failed.emit("本机 Jolt 服务端启动失败，请检查构建目录和 28777 端口")

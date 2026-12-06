@@ -6,7 +6,7 @@
 
 存活角色在高度重叠时互相阻挡，包括人形之间和动物之间。水平间距取双方移动半径之和。人形使用 `world.yaml` 的 `player_radius_m`，动物使用 `templates/combat/geometry.yaml` 中对应的身体半径。场景障碍同样使用移动方自身的半径。步行可以贴边侧滑，闪避、击退和冲撞也检查身体碰撞。
 
-Linux 独立服务器与 Godot 双人客户端的启动、操作和验收见 [局域网合作](docs/lan.md)。
+Godot 桌面端与 Three.js 网页端共用同一权威服务端。启动、操作和跨端验收见 [局域网合作](docs/lan.md)。
 
 引擎无关的星球家园游戏业务。最终 Three.js 产品位于 [adapters/threejs/nautilus](../../adapters/threejs/nautilus/)，美术统一位于根 [assets](../../assets/)。
 

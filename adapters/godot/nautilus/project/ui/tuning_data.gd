@@ -21,7 +21,7 @@ static func stage(source:String,overrides:Dictionary)->DirAccess:
 	return temp
 
 # 原生存档仍是 YAML；调参基线和新实例默认值随进度一起原子写入。
-const SAVE_PATH="user://nautilus.yaml"
+const SAVE_PATH="user://nautilus-online.yaml"
 
 # 本机各窗口对同一份存档只允许一个写者。进程退出时系统自动释放监听。
 static func hold_save(lock:TCPServer)->bool:

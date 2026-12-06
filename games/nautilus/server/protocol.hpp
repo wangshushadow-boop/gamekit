@@ -104,7 +104,15 @@ inline std::string snapshot(Game& g,uint64_t session,int seat,int result,std::sp
         o<<",\"map\":{\"seed\":"<<planet.seed<<",\"planet_id\":"<<g.home_state().planet_id<<",\"style\":"<<planet.style<<",\"radius\":"<<g.snapshot_header().radius;
         const auto& cfg=g.movement_config();
         o<<",\"sprint_speed\":"<<cfg.sprint_speed<<",\"crouch_speed\":"<<cfg.crouch_speed
+         <<",\"width\":"<<planet.width<<",\"height\":"<<planet.height
          <<",\"player_radius\":"<<cfg.player_radius_m;
+        o<<",\"visuals\":[[\"\",false]";
+        for(uint32_t id=1;id<=g.gear_count();++id){
+            nautilus_gear_info info{};
+            g.gear_info(id,info);
+            o<<",["<<std::quoted(info.visual)<<','<<(info.occupies_off_hand?"true":"false")<<']';
+        }
+        o<<']';
         rows("terrain",g.terrain(),[&](auto& x){o<<'['<<x.height_m<<','<<x.surface<<']';});
         rows("scenery",g.scenery(),[&](auto& x){o<<'['<<x.p<<','<<x.kind<<','<<x.radius_m<<']';});
         rows("resources",g.resources(),[&](auto& x){o<<'['<<x.p<<','<<x.kind<<','<<g.resource_radius(x.kind)<<']';});

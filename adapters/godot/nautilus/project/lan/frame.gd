@@ -12,7 +12,7 @@ var terrain:Dictionary
 var scenery:Array
 
 func start()->bool:
-	if catalog.start(load("res://main.gd").data_root(),42,1,22,true)!=0:return false
+	if catalog.start(load("res://data_paths.gd").data_root(),42,1,22,true)!=0:return false
 	state=catalog.snapshot()
 	return not state.is_empty()
 

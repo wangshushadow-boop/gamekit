@@ -13,22 +13,24 @@ export function createOrbitCamera(canvas,camera,config,extent,radius,initialPlay
     const previousUp=new T.Vector3(...initialPlayer.p),forward=new T.Vector3(...initialPlayer.f);
     const surfaceRotation=new T.Quaternion();
     const orbit={yaw:0,pitch:Math.atan2(4.4,8.9),distance:initialDistance,targetDistance:initialDistance,maxDistance:c.max_distance};
+    const lifetime=new AbortController();
+    const options={signal:lifetime.signal};
     let drag=null;
     function rotate(dx,dy){orbit.yaw-=dx*.006;orbit.pitch=clamp(orbit.pitch+dy*.005,c.min_pitch,c.max_pitch);}
     // 触屏仍允许单指环视；鼠标锁定及相对位移由 input/mouse.js 统一处理。
     canvas.addEventListener('pointerdown',e=>{
         if(drag||e.pointerType==='mouse')return;
         e.preventDefault();drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);
-    });
+    },options);
     canvas.addEventListener('pointermove',e=>{
         if(drag?.id!==e.pointerId)return;
         rotate(e.clientX-drag.x,e.clientY-drag.y);drag.x=e.clientX;drag.y=e.clientY;
-    });
-    canvas.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId)drag=null;});
+    },options);
+    canvas.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId)drag=null;},options);
     canvas.addEventListener('wheel',e=>{
         e.preventDefault();const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
         orbit.targetDistance=clamp(orbit.targetDistance*Math.exp(clamp(e.deltaY*unit*c.zoom_speed,-4,4)),c.min_distance,orbit.maxDistance);
-    },{passive:false});
+    },{...options,passive:false});
     let overviewDistance=c.max_distance;
     function resize(aspect,newExtent=extent){
         extent=newExtent;
@@ -54,8 +56,8 @@ export function createOrbitCamera(canvas,camera,config,extent,radius,initialPlay
         const near=Math.max(.08,orbit.distance*.002),far=Math.max(220,camera.position.length()+extent+radius*2);
         if(camera.near!==near||camera.far!==far){camera.near=near;camera.far=far;camera.updateProjectionMatrix();}
         camera.up.copy(up);camera.lookAt(target);camera.updateMatrixWorld(true);
-        return {...lod,distance:orbit.distance,up,forward,target,playerTarget};
+        return {...lod,distance:orbit.distance,up,forward:heading,target,playerTarget};
     }
     resize(Math.max(.01,canvas.clientWidth/Math.max(1,canvas.clientHeight)));
-    return {update,resize,rotate,home:()=>{orbit.targetDistance=clamp(initialDistance,c.min_distance,orbit.maxDistance);},overview:()=>{orbit.targetDistance=overviewDistance;}};
+    return {update,resize,rotate,dispose:()=>lifetime.abort(),home:()=>{orbit.targetDistance=clamp(initialDistance,c.min_distance,orbit.maxDistance);},overview:()=>{orbit.targetDistance=overviewDistance;}};
 }

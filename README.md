@@ -90,4 +90,4 @@ ctest --preset dev
 
 ## Godot 原生客户端（首版）
 
-[Godot Nautilus](adapters/godot/nautilus/README.md) 提供 Windows 和 Linux x86_64 的 Godot 4.7.2 桌面适配。与网页版共用 C++ 游戏接口、配置和模型。Windows 导出程序为 `build/godot-win/dist/Nautilus.exe`。
+[Godot Nautilus](adapters/godot/nautilus/README.md) 提供 Windows 和 Linux x86_64 的 Godot 4.7.2 桌面适配。与 Three.js 网页端连接同一个 C++ 权威世界。Windows 导出程序为 `build/godot-win/dist/Nautilus.exe`。

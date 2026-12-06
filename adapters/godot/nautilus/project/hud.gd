@@ -1,7 +1,6 @@
 extends CanvasLayer
 # 原生控件只呈现快照，玩家操作通过信号交给游戏会话。
 const NautilusTheme=preload("res://ui/skin.gd")
-const StartMenu=preload("res://ui/start_menu.gd")
 const Inventory=preload("res://ui/inventory.gd")
 const InputSettings=preload("res://input/settings.gd")
 signal settings_requested
@@ -12,7 +11,6 @@ const STYLES=["","森林","海洋","沙漠","冰雪"]
 const WEATHER=["晴","雨","风沙","雪","雾","风暴"]
 signal action_requested(action:int)
 signal travel_requested(id:int,action:int)
-var intro:=StartMenu.new()
 var bag:=Inventory.new()
 var quickbar:=preload("res://ui/quickbar.gd").new()
 var compact:=PanelContainer.new()
@@ -130,15 +128,12 @@ func _ready()->void:
 		button(travel_row,entry[1],request_travel.bind(entry[0]))
 	button(travel_row,"关闭",panel.hide)
 	panel.hide()
-	root.add_child(intro)
 	root.add_child(feedback)
 	feedback.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	feedback.offset_left=16
 	feedback.offset_top=-48
 	feedback.add_theme_stylebox_override("normal",NautilusTheme.box(NautilusTheme.CREAM,10,6))
 	feedback.hide()
-	intro.visibility_changed.connect(func():compact.visible=not intro.visible)
-	compact.hide()
 	settings_button=button(root,"设置",settings_requested.emit)
 	settings_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	settings_button.offset_left=-96
@@ -167,10 +162,6 @@ func _ready()->void:
 	settings.offset_right=290
 	settings.offset_top=-290
 	settings.offset_bottom=290
-
-func show_start(has_save:bool)->void:
-	intro.continue_button.visible=has_save
-	intro.show()
 
 func notice(message:String)->void:
 	feedback.text=message

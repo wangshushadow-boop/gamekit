@@ -1,82 +1,17 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nautilus · 螺屿</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ui/responsive.css"></head>
-<body><section id="planet-menu" class="planet-menu" hidden><div class="planet-dialog"><h2>选择你的星球</h2><p>选择生态风格，山脉、水系与资源将由 Seed 随机生成。</p><div class="planet-options"><button data-style="1"><i class="planet-orb forest"></i><strong>森林星球</strong><span>森林与河谷 · 木材丰富</span></button><button data-style="2"><i class="planet-orb ocean"></i><strong>海洋星球</strong><span>岛屿与水域 · 海洋风光</span></button><button data-style="3"><i class="planet-orb desert"></i><strong>沙漠星球</strong><span>沙丘与绿洲 · 石料丰富</span></button><button data-style="4"><i class="planet-orb snow"></i><strong>冰雪星球</strong><span>雪原与山脉 · 寒带风光</span></button></div><label>生成 Seed <input id="planet-seed" type="number" min="0" max="4294967295" step="1"></label> <button id="reroll-seed">随机 Seed</button><p id="planet-error" role="alert"></p></div></section><section id="universe-menu" class="planet-menu" hidden><div class="planet-dialog universe-dialog"><h2>宇宙星图</h2><p>XY 投影 · Z 坐标见详情。星球可访问，认领或搬家后成为家园。</p>
-<svg id="star-map" viewBox="0 0 400 240" aria-label="宇宙坐标星图"></svg>
-<label>星球筛选 <select id="star-filter"><option value="all">全部</option><option value="0">无主</option><option value="1">私人</option><option value="2">废弃</option><option value="3">公共</option></select></label>
-<div id="star-list" class="star-list"></div><p id="star-info"></p><div class="star-actions"><button id="star-visit">访问</button><button id="star-claim">搬家</button><button id="star-abandon">放弃家园</button><button id="star-close">返回游戏</button></div></div></section><canvas id="world-canvas" aria-label="第三人称小星球"></canvas>
-<div id="hud" class="hud">
-    <section id="stats" class="attribute-card" aria-label="人物属性" hidden>
-        <div class="portrait-frame"><canvas id="portrait" width="192" height="192" aria-label="人物头像"></canvas></div>
-        <div id="attribute-values" class="attribute-values"></div>
-    </section>
-    <section id="inventory-panel" class="drawer inventory-drawer" aria-label="背包" hidden>
-        <header class="drawer-header"><span data-icon="bag" aria-label="背包"></span><button class="drawer-close" data-close-panel title="关闭背包（B / Esc）" aria-label="关闭背包"><span data-icon="close"></span></button></header>
-        <div class="drawer-body inventory-body">
-            <div id="resource-values" class="resource-values" aria-label="资源与金币"></div>
-            <div id="equipment-slots" class="equipment-slots" aria-label="装备">
-                <canvas id="equipment-preview" width="320" height="360" aria-label="装备角色预览"></canvas>
-            </div>
-            <div class="inventory-divider" aria-hidden="true"></div>
-            <button id="inventory-use-pill" type="button" hidden>服用回血丹</button>
-            <div id="bag-tabs" class="bag-tabs" aria-label="背包选择"></div>
-            <output id="capacity" class="sr-only" aria-label="已使用物品槽位"></output>
-            <div id="item-grid" class="item-grid" aria-label="背包物品" aria-describedby="capacity"></div>
-        </div>
-    </section>
-    <section id="home-panel" class="drawer" aria-label="家园工作台" hidden>
-        <header class="drawer-header"><span>家园工作台</span><button class="drawer-close" data-close-panel aria-label="关闭工作台"><span data-icon="close"></span></button></header>
-        <div class="drawer-body">
-            <div id="home-info"></div>
-            <details><summary id="collection-summary">探索图鉴</summary><div id="collection-info"></div></details>
-            <div class="home-actions">
-                <button id="gatherWood" data-action="gatherWood">采木材</button><button id="gatherStone" data-action="gatherStone">采石料</button>
-                <button id="craftBench" data-action="craftBench">制作长椅</button><button id="craftCabin" data-action="craftCabin">制作小屋</button>
-                <button id="placeBench" data-action="placeBench">摆放长椅</button><button id="placeCabin" data-action="placeCabin">摆放小屋</button>
-                <button id="removeBuilding" data-action="removeBuilding">收回附近建筑</button>
-            </div>
-            <fieldset class="estate-tools">
-                <legend>建设设施</legend>
-                <label>建筑<select id="building-kind"></select></label>
-                <output id="building-cost"></output>
-                <div class="home-actions"><button id="craft-kit">制作套件</button><button id="start-preview">预览摆放</button></div>
-                <div id="placement" hidden>
-                    <p id="placement-help"></p>
-                    <div class="home-actions"><button id="rotate-ghost">旋转 45°</button><button id="place-kit">确认摆放</button></div>
-                    <button id="cancel-preview">取消预览</button>
-                </div>
-            </fieldset>
-            <fieldset class="estate-tools">
-                <legend>已建设施</legend>
-                <label>设施<select id="facility-id"></select></label>
-                <output id="facility-status"></output>
-                <div id="warehouse-controls" hidden>
-                    <label>取放方向<select id="transfer-direction"><option value="1">背包 → 仓库</option><option value="2">仓库 → 背包</option></select></label>
-                    <label>物品<select id="transfer-item"></select></label>
-                    <label>数量<input id="transfer-quantity" type="number" step="1" min="1" value="1"></label>
-                    <button id="transfer-confirm">转移物品</button>
-                </div>
-                <div class="home-actions">
-                    <button id="sow" hidden>播种灵草</button><button id="harvest" hidden>收获灵草</button>
-                    <button id="brew" hidden>炼制回血丹</button><button id="claim-pill" hidden>领取丹药</button>
-                    <button id="remove-facility" hidden>收回这座设施</button>
-                </div>
-            </fieldset>
-            <div class="home-actions"><button id="use-pill">服用回血丹</button></div>
-            <output class="estate-feedback" id="estate-feedback" role="status"></output>
-        </div>
-    </section>
-    <section id="shop" class="drawer" aria-label="家园商店" hidden>
-        <header class="drawer-header"><span>家园商店</span><button class="drawer-close" data-close-panel aria-label="关闭商店"><span data-icon="close"></span></button></header>
-        <div class="drawer-body">
-            <div id="shop-info"></div>
-            <div class="shop-actions">
-                <button id="buyBerry" data-action="buyBerry">买浆果</button><button id="sellBerry" data-action="sellBerry">卖浆果</button>
-                <button id="buySeed" data-action="buySeed">买种子</button><button id="buyTool" data-action="buyTool">买钢制工具</button>
-            </div>
-        </div>
-    </section>
-    <div id="message" class="sr-only" role="status" aria-live="polite"></div>
-    <div id="error-notice" role="alert" hidden></div>
-</div>
-<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script><script src="./nautilus.js"></script><script type="module" src="main.js"></script></body></html>
+<title>Nautilus · 螺屿</title><link rel="stylesheet" href="style.css"></head>
+<body><canvas id="world-canvas" aria-label="联机星球"></canvas>
+<main class="online-panel">
+<form id="login"><h2>加入星球</h2>
+<label>服务器 <input id="address" required spellcheck="false" placeholder="ws://主机地址:28780"></label>
+<label>网页加入码 <input id="ticket" required minlength="32" maxlength="32" pattern="[a-fA-F0-9]{32}" autocomplete="off"></label>
+<button>加入世界</button></form>
+<p id="status" role="status">请输入房主世界菜单中的网页加入码。</p>
+<section id="controls" hidden><p>WASD 移动 · 拖动环视 · 空格跳跃 · 1–4 换装</p>
+<button data-act="3">主手攻击</button><button data-act="1">互动</button><button data-act="10">采木</button><button data-act="11">采石</button>
+<button data-act="7">买种子</button><button data-act="6">卖浆果</button>
+<label>背包 <select id="items"></select></label><button id="equip">装备</button><button id="leave">离开世界</button></section>
+</main>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<script type="module" src="main.js"></script></body></html>

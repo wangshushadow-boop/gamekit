@@ -41,3 +41,8 @@ summary{cursor:pointer;font-weight:bold}
 #game-config select,#game-config textarea {box-sizing:border-box;display:block;width:100%;margin-bottom:10px}
 #game-config textarea {height:55vh;font:14px/1.5 monospace;tab-size:2;white-space:pre}
 #game-config button {margin-right:8px}
+
+.online-panel{position:fixed;left:1rem;bottom:1rem;max-width:min(30rem,calc(100vw - 2rem));padding:1rem;background:#fff8e9f2;border-radius:12px;color:#304a42}
+.online-panel :is(h2,p){margin:.25rem 0 .6rem}
+.online-panel label{display:block;margin:.4rem 0}
+.online-panel input{width:18rem;max-width:100%}
