@@ -160,7 +160,7 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
             beast.set_mode(NAUTILUS_IDLE);
         }else{
             beast.pose.f=toward(beast.pose.p,beast.nest.p);
-            step.movement.execute(beast,AIController::move(beast.id),std::min(home_distance,dt*c.beast_chase_speed_mps),true);
+            step.movement.execute(beast,AIController::move(beast.id),dt*c.beast_chase_speed_mps,dt,true,false,home_distance);
         }
         return true;
     }
@@ -205,7 +205,7 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
             beast.set_mode(NAUTILUS_RETURN);
         else if(dot(move,move)>.1){
             beast.pose.f=move;
-            step.movement.execute(beast,AIController::move(beast.id),dt*c.beast_chase_speed_mps,true);
+            step.movement.execute(beast,AIController::move(beast.id),dt*c.beast_chase_speed_mps,dt,true);
         }
         return true;
     }
@@ -222,7 +222,7 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
         if(beast.mode!=NAUTILUS_CHASE){step.profiler.decision();beast.set_mode(NAUTILUS_CHASE);beast.target_id=enemy.id;}
         beast.pose.f=toward(beast.pose.p,player);
         auto& blocked=beast.pursuit.blocked_since;
-        if(step.movement.execute(beast,AIController::move(beast.id),std::min(dt*c.beast_chase_speed_mps,gap),true))
+        if(step.movement.execute(beast,AIController::move(beast.id),dt*c.beast_chase_speed_mps,dt,true,false,gap))
             blocked.reset();
         else{
             // 短暂碰撞不清空仇恨，持续受阻超过搜索时间才归巢。
@@ -397,7 +397,7 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
             const double slice=std::min(dt,a.status.push_remaining_s);
             const double displacement=a.status.push_remaining_m*slice/a.status.push_remaining_s;
             const auto facing=a.pose.f;
-            step.movement.execute(a,AIController::move(a.id,toward(a.pose.p,a.status.push_direction)),displacement,false);
+            step.movement.execute(a,AIController::move(a.id,toward(a.pose.p,a.status.push_direction)),displacement,slice,false);
             a.status.push_direction=a.pose.f;a.pose.f=toward(a.pose.p,facing);
             a.status.push_remaining_m=std::max(0.,a.status.push_remaining_m-displacement);
             a.status.push_remaining_s=std::max(0.,a.status.push_remaining_s-slice);
@@ -467,12 +467,13 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
             if(!step.spatial.visible(a.pose.p,goal))return;
             const auto previous=a.pose;
             a.pose.f=toward(a.pose.p,goal);
-            step.movement.execute(a,AIController::move(a.id),std::min(step.spatial.distance(a.pose.p,goal),idle_dt*value(step.characters.get_snapshot(a.id)).effective_attributes.movement_speed_mps),false,false);
+            const double speed=value(step.characters.get_snapshot(a.id)).effective_attributes.movement_speed_mps;
+            step.movement.execute(a,AIController::move(a.id),idle_dt*speed,idle_dt,false,false,step.spatial.distance(a.pose.p,goal));
             if(step.spatial.distance(previous.p,a.pose.p)<1e-5)a.pose.f=previous.f;
         }
         return;
     }
-    if(a.mode==NAUTILUS_FLEE)step.movement.execute(a,AIController::move(a.id),dt*3,true);
+    if(a.mode==NAUTILUS_FLEE)step.movement.execute(a,AIController::move(a.id),dt*3,dt,true);
     if(!a.mode_remaining()){if(a.mode==NAUTILUS_REST)step.effects.respawn(step.effects.user,index);else a.set_mode(NAUTILUS_IDLE);}
 }
 }

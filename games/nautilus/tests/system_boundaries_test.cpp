@@ -37,10 +37,43 @@ int main(int argc,char** argv){
     Planet planet(root,NAUTILUS_FOREST,42,config.radius);
     gamekit::character::CharacterManager characters;
     MovementSystem movement(config,spatial,actors,characters,planet);
+    // 住宅中心是平地，沿门前台阶走向住宅是上坡，倒退是下坡。
+    Pose floor{},stairs{};
+    advance(floor,6./config.radius);
+    advance(stairs,2.7/config.radius);
+    CHECK(std::abs(movement.ground_speed(floor,5.)-5.)<1e-6);
+    CHECK(movement.ground_speed(stairs,0.)==0.);
+    const auto uphill=movement.ground_speed(stairs,5.);
+    const auto downhill=-movement.ground_speed(stairs,-5.);
+    CHECK(uphill>0&&uphill<5.&&downhill>5.);
+    auto weightless=config;weightless.gravity=0.;
+    MovementSystem no_gravity(weightless,spatial,actors,characters,planet);
+    const auto projected=no_gravity.ground_speed(stairs,5.);
+    CHECK(uphill<projected&&projected<5.);
+    CHECK(std::abs(no_gravity.ground_speed(stairs,-5.)+projected)<1e-6);
+    // 动作位移走同一个入口：上台阶缩短距离，空中保持绝对高度。
+    auto& jumper=actors[0];
+    const auto saved_pose=jumper.pose;
+    const double saved_height=jumper.height_,saved_speed=jumper.vertical_speed_;
+    jumper.pose=stairs;jumper.height_=1.;jumper.vertical_speed_=-1.;
+    const auto move=ActorCommand::move(jumper.id);
+    CHECK(movement.execute(jumper,move,.1,.02,false));
+    CHECK(std::abs(spatial.distance(stairs.p,jumper.pose.p)-uphill*.02)<1e-6);
+    CHECK(jumper.height_<1.&&jumper.vertical_speed_==-1.);
+    CHECK(std::abs(jumper.height_+planet.height(jumper.pose.p)-1.-planet.height(stairs.p))<1e-6);
+    CHECK(movement.execute(jumper,move,-.1,.02,false));
+    CHECK(jumper.height_>.99);
+    jumper.pose=stairs;jumper.height_=.05;
+    CHECK(movement.execute(jumper,move,.1,.02,false));
+    CHECK(jumper.height_==0&&jumper.vertical_speed_==0);
+    jumper.pose=saved_pose;jumper.height_=saved_height;jumper.vertical_speed_=saved_speed;
+    spatial.update_actor(actors,jumper);
+    turn(stairs,std::numbers::pi/2);
+    CHECK(std::abs(movement.ground_speed(stairs,5.)-5.)<1e-6);
     const auto p=actors[1].pose.p;
-    CHECK(!movement.execute(actors[1],ActorCommand::move(1),.1,false));
+    CHECK(!movement.execute(actors[1],ActorCommand::move(1),.1,.02,false));
     CHECK(dot(p,actors[1].pose.p)>.999999);
-    CHECK(movement.execute(actors[1],ActorCommand::move(2),.1,false));
+    CHECK(movement.execute(actors[1],ActorCommand::move(2),.1,.02,false));
     CHECK(spatial.distance(p,actors[1].pose.p)>.09);
     // 独立动作系统：实际模板、库存、角色属性与动作规则均通过公开接口装配。
     for(const auto name:{"player","beast"}){
@@ -81,14 +114,14 @@ int main(int argc,char** argv){
         auto& mover=combat_actors[i];
         const auto saved=mover.pose;
         mover.pose.f=toward(saved.p,combat_actors[1-i].pose.p);
-        CHECK(!combat_motion.execute(mover,ActorCommand::move(mover.id),3,false));
+        CHECK(!combat_motion.execute(mover,ActorCommand::move(mover.id),3,.02,false));
         CHECK(combat_spatial.distance(saved.p,mover.pose.p)<.25);
         const auto contact=mover.pose;
         turn(mover.pose,1.57);
-        CHECK(combat_motion.execute(mover,ActorCommand::move(mover.id),.5,false,true));
+        CHECK(combat_motion.execute(mover,ActorCommand::move(mover.id),.5,.02,false,true));
         CHECK(combat_spatial.distance(contact.p,mover.pose.p)>.45);
         mover.pose=contact;
-        CHECK(combat_motion.execute(mover,ActorCommand::move(mover.id),-.5,false));
+        CHECK(combat_motion.execute(mover,ActorCommand::move(mover.id),-.5,.02,false));
         mover.pose=saved;
         combat_spatial.update_actor(combat_actors,mover);
     }

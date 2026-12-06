@@ -331,10 +331,12 @@ void CombatExecutor::advance_weapon(ActorRuntime& owner,double dt,double speed){
         if((!owner.control||!owner.control->walk_)&&!owner.height_&&gap>0&&target.mode!=NAUTILUS_REST&&distance(player.pose.p,target.pose.p)<=std::max(config_.melee_assist_range_m,action_system_.attack_range(owner))&&visible(player.pose.p,target.pose.p)){
             // 接敌使用行走速度与行走动画；受阻或走完本次步长后开始挥击。
             const double approach_speed=(owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS)?speed*std::clamp(gap/.6,.35,1.):speed;
-            const double step=std::min({approach_speed*dt,gap+0.01,combat.melee_step_m_});
             player.pose.f=toward(player.pose.p,target.pose.p);
-            if(step>0&&movement_system_.execute(player,ActorCommand::move(player.id),step,false)){
-                combat.melee_step_m_=std::max(0.,combat.melee_step_m_-step);
+            const auto from=player.pose.p;
+            const double limit=std::min(gap+0.01,combat.melee_step_m_);
+            if(approach_speed>0&&movement_system_.execute(player,ActorCommand::move(player.id),approach_speed*dt,dt,false,false,limit)){
+                const double remaining=combat.melee_step_m_-distance(from,player.pose.p);
+                combat.melee_step_m_=remaining>1e-6?remaining:0.;
                 combat.swing_from_=player.pose.f;
                 combat.swing_toward_=player.pose.f;
                 approaching=true;
@@ -371,7 +373,7 @@ bool CombatExecutor::advance_contact(ActorRuntime& a,double dt){
     if(distance(a.pose.p,actors_[*target].pose.p)<ability->contact_range_m&&hit_actor(a.id,a.target_id)){
         action_system_.finish_contact(a);return true;
     }
-    if(!movement_system_.execute(a,ActorCommand::move(a.id),dt*config_.charge_speed,false)){
+    if(!movement_system_.execute(a,ActorCommand::move(a.id),dt*config_.charge_speed,dt,false)){
         action_system_.finish_contact(a,true);return true;
     }
     if(!a.mode_remaining())action_system_.finish_contact(a);
