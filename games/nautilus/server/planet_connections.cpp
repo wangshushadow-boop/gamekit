@@ -1,0 +1,127 @@
+#include "planet_connections.hpp"
+#include "live_rules.hpp"
+#include "protocol.hpp"
+
+namespace nautilus::lan {
+void send_frame(Game& g,std::vector<PlanetConnection>& peers,Clock::time_point now,const LiveRules& live){
+    const auto& rules=live.interest;
+    std::array<nautilus_impact,256> events;
+    auto count=g.read_impacts(events);
+    if(std::none_of(peers.begin(),peers.end(),[](const auto& p){return p.player.session!=0;}))return;
+    InterestWorld world(g,rules);
+    std::unordered_set<uint64_t> online;
+    for(const auto& p:peers)if(p.player.session)online.insert(g.player_motion(p.player.session)->id);
+    for(auto& p:peers){
+        if(!p.player.session)continue;
+        const auto self=g.player_motion(p.player.session)->id;
+        for(size_t i=0;i<count;++i){
+            const auto& hit=events[i];
+            const bool personal=hit.attacker_id==self||hit.target_id==self;
+            if(personal)p.interest.fighting_until[hit.attacker_id==self?hit.target_id:hit.attacker_id]=hit.tick+rules.combat_hold_ticks;
+            if(personal||p.interest.members.contains(hit.attacker_id)||p.interest.members.contains(hit.target_id)){
+                if(p.pending_hits.size()<256)p.pending_hits.push_back(hit);
+                else if(personal){
+                    auto other=std::find_if(p.pending_hits.begin(),p.pending_hits.end(),[&](auto& h){return h.attacker_id!=self&&h.target_id!=self;});
+                    if(other!=p.pending_hits.end())*other=hit;
+                }
+            }
+        }
+        if(!p.wire.output.empty())continue;
+        const auto view=g.player_view(p.player.session,false).value();
+        p.interest.select(world,self,view.tick,online);
+        p.wire.sent=now;
+        const bool include_map=p.needs_map||p.collision_revision!=g.physics_scene_revision();
+        p.wire.output=snapshot(g,view,(p.player.owner ? 1 : 2),p.player.result,world,p.interest,online.size(),p.pending_hits,include_map,p.player.movement_ack);
+        p.collision_revision=g.physics_scene_revision();
+        p.wire.output.insert(1,"\"reliable_ack\":"+std::to_string(p.player.reliable_seq)+",\"aim_ack\":"+std::to_string(p.player.aim_seq)+",\"rules_revision\":"+std::to_string(live.revision)+",");
+        if(p.rules_sent!=live.revision||p.player.tuning_reply){
+            std::ostringstream fields;
+            const auto& cfg=g.movement_config();
+            fields<<std::setprecision(11)<<"\"movement_config\":["<<cfg.sprint_speed<<','<<cfg.crouch_speed<<','<<cfg.player_radius_m<<"],"
+                  <<"\"live_rules\":"<<live.updates(p.rules_sent)<<",\"tuning_ack\":"<<p.player.tuning_ack
+                  <<",\"tuning_error\":"<<std::quoted(hex_text(p.player.tuning_error))<<',';
+            p.wire.output.insert(1,fields.str());
+            p.rules_sent=live.revision;
+            p.player.tuning_reply=false;
+        }
+        p.pending_hits.clear();
+        if(p.needs_map)p.wire.output.insert(1,"\"realtime\":\""+p.cookie+"\",");
+        p.needs_map=false;
+    }
+}
+// 两次世界快照之间只回传本人的脚底与朝向，避免重复编码整个星球。
+void send_motion(Game& g,std::vector<PlanetConnection>& peers,Clock::time_point now){
+    for(auto& p:peers)if(p.player.session&&!p.needs_map&&!p.realtime(now)&&p.wire.output.empty()){
+        const auto motion=g.player_motion(p.player.session);
+        if(!motion)continue;
+        std::ostringstream o;
+        write_motion_packet(o,g.snapshot_header().tick,*motion,p.player.movement_ack,p.player.reliable_seq);
+        o<<'\n';
+        p.wire.output=o.str();p.wire.sent=now;
+    }
+}
+// UDP 只接受绑定凭证和连续移动，不执行攻击、交易或背包命令。
+void read_datagrams(int fd,Game& g,std::vector<PlanetConnection>& peers){
+    for(int i=0;i<128;++i){
+        char buf[320];
+        sockaddr_in from{};socklen_t size=sizeof(from);
+        const auto n=recvfrom(fd,buf,sizeof(buf),0,reinterpret_cast<sockaddr*>(&from),&size);
+        if(n<0)break;
+        if(n<=33||n>=sizeof(buf)||buf[32]!=' ')continue;
+        auto peer=std::find_if(peers.begin(),peers.end(),[&](auto& p){
+            return p.player.session&&p.cookie==std::string_view(buf,32);
+        });
+        if(peer==peers.end())continue;
+        std::string cmd(buf+33,n-33);
+        if(cmd=="?"){
+            sendto(fd,"{}",2,0,reinterpret_cast<sockaddr*>(&from),size);
+            continue;
+        }
+        if(peer->datagrams++<8&&peer->player.dispatch(g,cmd,true)){
+            peer->datagram_address=from;
+            peer->datagram_time=peer->wire.last=Clock::now();
+        }
+    }
+}
+
+void write_datagrams(int fd,Game& g,std::vector<PlanetConnection>& peers,const InterestRules& rules){
+    const auto now=Clock::now();
+    if(std::none_of(peers.begin(),peers.end(),[&](auto& p){return p.player.session&&p.realtime(now);}))return;
+    const auto tick=g.snapshot_header().tick;
+    std::unordered_map<uint64_t,std::string> packets;
+    for(auto& source:peers){
+        if(!source.player.session)continue;
+        const auto motion=g.player_motion(source.player.session);
+        if(!motion)continue;
+        std::ostringstream out;
+        write_motion_packet(out,tick,*motion,source.player.movement_ack,source.player.reliable_seq);
+        packets.emplace(motion->id,out.str());
+    }
+    for(auto& dest:peers){
+        if(!dest.player.session||!dest.realtime(now))continue;
+        const auto self=g.player_motion(dest.player.session)->id;
+        auto send=[&](uint64_t id){
+            const auto it=packets.find(id);
+            if(it!=packets.end())sendto(fd,it->second.data(),it->second.size(),0,reinterpret_cast<sockaddr*>(&dest.datagram_address),sizeof(sockaddr_in));
+        };
+        send(self);
+        std::vector<uint64_t> due;
+        for(auto id:dest.interest.players){
+            const auto& sub=dest.interest.members.at(id);
+            if(id!=self&&tick>=sub.motion_sent+sub.period)due.push_back(id);
+        }
+        auto deadline=[&](uint64_t id){
+            const auto& sub=dest.interest.members.at(id);
+            const auto due_tick=sub.motion_sent+sub.period;
+            const uint64_t bonus=sub.fighting?rules.far_ticks:0;
+            return std::tuple{due_tick-std::min(due_tick,bonus),!sub.fighting,sub.period,id};
+        };
+        std::sort(due.begin(),due.end(),[&](auto a,auto b){return deadline(a)<deadline(b);});
+        for(size_t i=0;i<std::min<size_t>(rules.motion_rows,due.size());++i){
+            send(due[i]);
+            dest.interest.members.at(due[i]).motion_sent=tick;
+        }
+    }
+}
+
+}

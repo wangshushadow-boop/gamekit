@@ -140,7 +140,12 @@ else()
     target_sources(nautilus_api PRIVATE src/actor/motion_prediction_unavailable.cpp)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET gamekit_physics)
-    add_executable(nautilus_server server/main.cpp server/interest_rules.cpp server/jolt_platform.cpp)
+    add_library(nautilus_jolt_platform OBJECT server/platform_host.cpp server/jolt_platform.cpp)
+    target_link_libraries(nautilus_jolt_platform PRIVATE nautilus_core gamekit_physics)
+    add_executable(nautilus_server
+        server/main.cpp server/server_host.cpp server/native_connection.cpp
+        server/player_session.cpp server/planet_connections.cpp server/interest_rules.cpp
+        server/world_store.cpp $<TARGET_OBJECTS:nautilus_jolt_platform>)
     if(TARGET yaml-cpp::yaml-cpp)
         target_link_libraries(nautilus_server PRIVATE yaml-cpp::yaml-cpp)
     else()
