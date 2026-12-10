@@ -27,13 +27,6 @@ public:
                locomotion_.jump_charge_gate(actor).decide(queries_.actor_tags(actor))==Admission::start;
     }
     void process_action_requests(ActorRuntime& actor, double dt);
-    // 固定步动作前置阶段，预测与权威使用同一顺序和同一状态机。
-    void begin_actor_step(ActorRuntime& actor,double dt){
-        tick_actor_status(actor,dt);process_action_requests(actor,dt);update_switch(actor,dt);
-    }
-    // 姿态、体力预算、持续能力和闪避时钟均由动作域决定，物理后端只消费运动意图。
-    MotionIntent prepare_motion(ActorRuntime& actor,double dt,double walk_speed,uint32_t surface,bool projectile);
-    DodgeMotion begin_dodge_step(ActorRuntime& actor,double dt);
     CommandGate sprint_gate(const ActorRuntime& actor,double dt) const {
         return ctx_.stamina_gate({policies().sprint,Admission::start},actor,ctx_.config_.sprint_stamina_per_s*dt);
     }
@@ -63,7 +56,6 @@ public:
     AbilityExecution execution(const ActorRuntime& actor)const noexcept{return queries_.execution(actor);}
     AbilityOptions ability_options(const ActorRuntime& actor,uint64_t preview_item=0)const{return queries_.ability_options(actor,preview_item);}
     double threat_range(const ActorRuntime& actor)const noexcept{return queries_.threat_range(actor);}
-    AbilityTick advance_weapon(ActorRuntime& actor,double dt,bool approaching){return abilities_.advance_weapon(actor,dt,approaching);}
     void finish_ability(ActorRuntime& actor){return abilities_.finish_ability(actor);}
     bool advance_innate(ActorRuntime& actor,double dt){return abilities_.advance_innate(actor,dt);}
     void finish_contact(ActorRuntime& actor,bool obstructed=false){return abilities_.finish_contact(actor,obstructed);}
@@ -90,6 +82,11 @@ public:
     gamekit::action::Tags actor_tags(const ActorRuntime& actor) const noexcept{return queries_.actor_tags(actor);}
     void clear_actor_actions(ActorRuntime& actor);
 private:
+    friend class ActorSimulation;
+    // 仅共享角色阶段调用，机制层及适配器不能另行推进动作时钟。
+    MotionIntent prepare_motion(ActorRuntime& actor,double dt,double walk_speed,uint32_t surface,bool projectile);
+    DodgeMotion begin_dodge_step(ActorRuntime& actor,double dt);
+    AbilityTick advance_weapon(ActorRuntime& actor,double dt,bool approaching){return abilities_.advance_weapon(actor,dt,approaching);}
     void apply_guard_stun(ActorRuntime& actor,double duration);
     ActionContext ctx_;
     ActionQueries queries_{ctx_};

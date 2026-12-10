@@ -34,9 +34,10 @@ struct AbilityExecution {
     uint32_t gear=0;
     uint64_t item=0;
     ActorId target=0;
+    bool is_weapon()const noexcept{return kind==AbilityKind::melee||kind==AbilityKind::projectile||kind==AbilityKind::gather;}
     // 持续瞄准实时跟随；准备和前摇允许修正，进入有效段后保留出手方向。
     bool tracks_direction()const noexcept{
-        return kind==AbilityKind::aim||((kind==AbilityKind::melee||kind==AbilityKind::projectile||kind==AbilityKind::gather)&&
+        return kind==AbilityKind::aim||(is_weapon()&&
             (phase==AbilityPhase::prepare||phase==AbilityPhase::windup));
     }
 };

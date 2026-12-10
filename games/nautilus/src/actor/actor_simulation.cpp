@@ -3,6 +3,7 @@
 #include <locale>
 #include <sstream>
 #include <unordered_set>
+#include <stdexcept>
 
 namespace nautilus {
 namespace {
@@ -177,5 +178,106 @@ nautilus_actor_combat_frame sample_actor_combat(const ActorRuntime& a,const Acti
         std::copy(animation.begin(),animation.end(),row.switch_animation);
     }
     return row;
+}
+
+namespace {
+struct ForcedMotionSlice {double distance=0,seconds=0;};
+ForcedMotionSlice consume_forced_motion(StatusState& status,double dt) noexcept {
+    if(status.push_remaining_s<=1e-9||status.push_remaining_m<=1e-9)return {};
+    const double slice=std::min(dt,status.push_remaining_s);
+    const double distance=status.push_remaining_m*slice/status.push_remaining_s;
+    status.push_remaining_m=std::max(0.,status.push_remaining_m-distance);
+    status.push_remaining_s=std::max(0.,status.push_remaining_s-slice);
+    return {distance,slice};
+}
+}
+bool ActorSimulation::eligible(const ActorRuntime& actor) noexcept {
+    return actor.id&&actor.present()&&actor.control&&actor.combat&&actor.mode!=NAUTILUS_REST;
+}
+
+double ActorSimulation::advance_motion(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port){
+    if(!eligible(actor))return 0.;
+    constexpr double dt=motion_step_s;
+    if(!port.facts)throw std::logic_error("missing actor motion facts");
+    const auto facts=port.facts(port.user,actor,dt);
+    const auto intent=actions.prepare_motion(actor,dt,facts.walk_speed,facts.surface,
+        actions.has_projectile(actions.movement_attack_gear(actor)));
+    auto& input=*actor.control;
+    const auto push=consume_forced_motion(actor.status,dt);
+    const auto before=actor.pose;
+    if(facts.physical){
+        if(!port.ground_speed||!port.physical_step)throw std::logic_error("missing actor physics port");
+        const auto ground_speed=[&](Pose direction,double speed){return port.ground_speed(port.user,direction,speed);};
+        Vec3 delta{};
+        if(push.seconds>0){
+            const auto dir=toward(actor.pose.p,actor.status.push_direction);
+            delta=scale(dir,ground_speed({actor.pose.p,dir},push.distance/push.seconds)*push.seconds);
+            actor.status.push_direction=dir;
+        }
+        auto dodge=actions.begin_dodge_step(actor,dt);
+        step_physical_motion(actor,input.walk_forward_,intent,dodge,dt,delta,ground_speed,
+            [&](Vec3 movement,double seconds){port.physical_step(port.user,actor,movement,seconds);});
+        if(push.seconds>0)actor.status.push_direction=transport_tangent(before.p,actor.pose.p,actor.status.push_direction);
+        if(dodge.command)input.dodge_direction_=dodge.direction;
+    }else{
+        if(!port.reference_move)throw std::logic_error("missing reference motion port");
+        const auto move=[&](Vec3 dir,double distance,double seconds,bool slide){
+            port.reference_move(port.user,actor,dir,distance,seconds,slide);
+        };
+        if(push.seconds>0){
+            move(toward(actor.pose.p,actor.status.push_direction),push.distance,push.seconds,false);
+            actor.status.push_direction=actor.pose.f;actor.pose.f=transport_tangent(before.p,actor.pose.p,before.f);
+        }
+        auto dodge=actions.begin_dodge_step(actor,dt);
+        drive_motion(actor.pose,input.walk_forward_,intent,dodge,dt,
+            [&](Vec3 direction,double distance,bool slide){move(direction,distance,dt,slide);});
+        if(dodge.command)input.dodge_direction_=dodge.direction;
+    }
+    return intent.speed*intent.water;
+}
+void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorAbilityPort& port,double speed){
+    if(!eligible(actor))return;
+    constexpr double dt=motion_step_s;
+    const auto active=actions.execution(actor);
+    if(active.kind==AbilityKind::none||active.phase==AbilityPhase::approach)actor.combat->action_direction_={};
+    const bool approaching=port.prepare&&port.prepare(port.user,actor,active,dt,speed);
+    if(!active.is_weapon()||actor.status.staggered())return;
+    // 动作时钟只在共享阶段推进；机制层只消费只读时间区间。
+    const auto tick=actions.advance_weapon(actor,dt,approaching);
+    if(port.commit)port.commit(port.user,actor,tick,approaching);
+}
+void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,const ActorSimulationPorts& ports,Profiler* profiler){
+    constexpr double dt=motion_step_s;
+    speeds_.resize(actors.size());
+    std::fill(speeds_.begin(),speeds_.end(),0.);
+    const auto measure=[&](Profiler::Phase phase,auto&& run){
+        if(profiler){Profiler::Scope timer(*profiler,phase);run();}
+        else run();
+    };
+    const auto visit=[&](bool ordered,auto&& run){
+        for(size_t slot=0;slot<actors.size();++slot){
+            const size_t index=ordered&&ports.ordered_slot?ports.ordered_slot(ports.user,slot):slot;
+            if(index>=actors.size())throw std::logic_error("actor step order");
+            if(eligible(actors[index]))run(actors[index],index);
+        }
+    };
+    // 全局阶段屏障：所有角色处理输入和换装后才刷新碰撞，所有角色移动后才结算攻击。
+    measure(Profiler::action,[&]{
+        visit(true,[&](ActorRuntime& actor,size_t){
+            actions.tick_actor_status(actor,dt);
+            actions.process_action_requests(actor,dt);
+            actions.update_switch(actor,dt);
+        });
+    });
+    if(ports.refresh_collision)measure(Profiler::spatial,[&]{ports.refresh_collision(ports.user);});
+    measure(Profiler::movement,[&]{
+        visit(false,[&](ActorRuntime& actor,size_t index){speeds_[index]=advance_motion(actor,actions,ports.motion);});
+    });
+    measure(Profiler::combat,[&]{
+        visit(true,[&](ActorRuntime& actor,size_t index){advance_weapon(actor,actions,ports.ability,speeds_[index]);});
+        if(ports.after_abilities)ports.after_abilities(ports.user,dt);
+    });
+    if(ports.before_finish)ports.before_finish(ports.user,dt);
+    measure(Profiler::action,[&]{visit(false,[&](ActorRuntime& actor,size_t){actions.finish_ability(actor);});});
 }
 }
