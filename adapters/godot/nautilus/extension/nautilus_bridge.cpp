@@ -88,7 +88,6 @@ protected:
     Dictionary inspect_yaml(const String& source) const{return tuning_yaml::inspect(source);}
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("motion_scene_start","radius","gravity","terrain","scenery","resources"),&NautilusBridge::motion_scene_start);
-        ClassDB::bind_method(D_METHOD("motion_scene_gravity","gravity"),&NautilusBridge::motion_scene_gravity);
         ClassDB::bind_method(D_METHOD("motion_scene_update","buildings","actors"),&NautilusBridge::motion_scene_update);
         ClassDB::bind_method(D_METHOD("motion_scene_load_rules","root","revision"),&NautilusBridge::motion_scene_load_rules);
         ClassDB::bind_method(D_METHOD("motion_scene_restore_actor","revision","snapshot"),&NautilusBridge::motion_scene_restore_actor);
@@ -173,7 +172,6 @@ public:
         if(result==NAUTILUS_OK){nautilus_motion_scene_destroy(prediction_scene);prediction_scene=next;}
         return result;
     }
-    int motion_scene_gravity(double gravity){return nautilus_motion_scene_gravity(prediction_scene,gravity);}
     int motion_scene_update(const Array& buildings,const Array& actors){
         std::vector<nautilus_motion_obstacle> blocks;
         if(!read_obstacles(buildings,blocks,true))return NAUTILUS_INVALID_ARGUMENT;

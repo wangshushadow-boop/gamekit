@@ -1,6 +1,5 @@
 #include "nautilus/universe.hpp"
 #include "nautilus/actor/action_motion.hpp"
-#include "nautilus/actor/native_prediction.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>

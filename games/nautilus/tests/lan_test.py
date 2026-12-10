@@ -119,10 +119,8 @@ def live_tuning(port, codes):
             assert guest.read(lambda d: "live_rules" in d)["live_rules"] == accepted["live_rules"]
         _, rejected = change("world.yaml", "step_dodge_distance_m", "-1", 3)
         assert rejected["tuning_error"] and not rejected["live_rules"]
-        # 只修改服务端闪避策略，已连接的两名玩家立即失去地面闪避预播许可。
-        def evade_required(packet):
-            return next(row[4] for row in packet["action_gates"] if row[0] == 21)
-        assert all(evade_required(peer.read()) & 2 for peer in (owner, guest))
+        # 只修改服务端闪避策略，两名玩家使用新版本的完整角色状态，不再依赖旧准入预览表。
+        previous_revision = owner.read()["rules_revision"]
         file = "templates/action/policies.yaml"
         policy = bytes.fromhex(initial[file]).decode()
         before, evade = policy.split("\nevade:", 1)
@@ -133,7 +131,12 @@ def live_tuning(port, codes):
         accepted = owner.read(lambda d: d.get("tuning_ack") == 4)
         updated_guest = guest.read(lambda d: file in d.get("live_rules", {}))
         assert not accepted["tuning_error"]
-        assert all(evade_required(d) & 4 and not evade_required(d) & 2 for d in (accepted, updated_guest))
+        assert accepted["rules_revision"] == updated_guest["rules_revision"] > previous_revision
+        for peer in (owner, guest):
+            peer.send("I 5 0 0 0 0 0 -1 0 21 0")
+            frame = peer.read(lambda d: d["reliable_ack"] >= 5 and d["ack"] >= 5)
+            actor = next(row for row in frame["combat"] if row["id"] == frame["self"])
+            assert actor["dodge_phase"] < 0 and frame["actor_simulation"]
         late = Client(port, codes[1], 3)
         try:
             assert late.read()["live_rules"] == {**initial, **changes}

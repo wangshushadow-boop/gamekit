@@ -3,22 +3,6 @@
 #include "nautilus/systems/action/equipment_actions.hpp"
 
 namespace nautilus {
-// 每条记录携带装备、时钟、体力导出的候选规则，本机输入与预测位姿在按键时补入。
-struct PlayerActionPreview {
-    struct Entry {
-        uint32_t command;std::string clip;double duration;CommandGate gate;gamekit::action::Tags tags;
-        gamekit::action::Tags started_tags=0;
-        ActionQueries::CancelWindows windows{};
-        uint32_t input_mask=0;
-        double elapsed=0.,windup=0.;
-        bool projectile=false;
-        double active=0.,contact=0.;
-    };
-
-    std::vector<Entry> commands;
-    std::vector<Entry> poses;
-    bool airborne=false;
-};
 // 统一动作请求入口及跨域调度。执行组件均使用明确角色实例，不反向依赖本类。
 class ActionSystem {
 public:
@@ -50,7 +34,6 @@ public:
     // 姿态、体力预算、持续能力和闪避时钟均由动作域决定，物理后端只消费运动意图。
     MotionIntent prepare_motion(ActorRuntime& actor,double dt,double walk_speed,uint32_t surface,bool projectile);
     DodgeMotion begin_dodge_step(ActorRuntime& actor,double dt);
-    PlayerActionPreview player_preview(const ActorRuntime& actor) const;
     CommandGate sprint_gate(const ActorRuntime& actor,double dt) const {
         return ctx_.stamina_gate({policies().sprint,Admission::start},actor,ctx_.config_.sprint_stamina_per_s*dt);
     }

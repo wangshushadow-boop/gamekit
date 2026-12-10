@@ -9,72 +9,7 @@
 namespace nautilus {
 namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
-template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
-PlayerActionPreview ActionSystem::player_preview(const ActorRuntime& actor) const {
-    PlayerActionPreview result;
-    const auto tags=queries_.actor_tags(actor);
-
-    result.airborne=(tags&action_tags::airborne)!=0;
-    if(!actor.control||!actor.combat||!(tags&action_tags::alive))return result;
-    const auto add=[&](uint32_t command,CommandGate gate){
-        result.commands.push_back({command,{},0.,gate,tags});
-    };
-    const auto pose=[&](uint32_t flag,CommandGate gate,uint32_t mask=0){
-        result.poses.push_back({flag,{},0.,gate,tags});
-        result.poses.back().input_mask=mask?mask:flag;
-    };
-    const auto attack=[&](uint32_t command,const AttackDefinition& def,CommandGate gate,gamekit::action::Tags base,bool projectile,double elapsed=0.){
-        const double duration=def.windup_s+def.active_s+def.recovery_s;
-        result.commands.push_back({command,def.animation,duration,gate,base,
-            action_tags::body(NAUTILUS_PRIMARY_ACTION)|queries_.attack_rule(def).granted_tags,
-            queries_.cancel_windows(def,duration,def.windup_s),0,elapsed,def.windup_s,projectile,def.active_s});
-    };
-    pose(NAUTILUS_INPUT_CROUCH,crouch_gate());
-    pose(NAUTILUS_INPUT_SPRINT,sprint_gate(actor,.02));
-    for(auto channel:{InputChannel::primary,InputChannel::secondary}){
-        const auto binding=queries_.binding(actor,channel);
-        if(binding.kind==BindingKind::guard)pose(input_flag(channel),abilities_.sustained_gate(actor,binding,true));
-        if(binding.kind==BindingKind::aim)pose(NAUTILUS_INPUT_BOW_AIM,abilities_.sustained_gate(actor,binding),aim_input(channel));
-        if(binding.kind!=BindingKind::attack)continue;
-        const bool projectile=queries_.has_projectile(binding.gear);
-        if(const auto* def=queries_.entry_attack(actor,false,channel)){
-            const auto& profile=ctx_.weapon_system_.profile(binding.gear).attack;
-            result.commands.push_back({attack_press_command(channel),projectile?profile->projectile->prepare_animation:def->animation,
-                projectile?queries_.projectile_draw(binding.gear):ctx_.config_.attack_charge_max_s,abilities_.press_gate(actor,channel),tags,
-                action_tags::body(NAUTILUS_ATTACK_PRESS)|queries_.attack_rule(*def,true).granted_tags,{},0,0.,0.,projectile});
-        }
-        for(bool heavy:{false,true}){
-            const auto* def=queries_.entry_attack(actor,heavy,channel);
-            if(def)attack(attack_command(channel,heavy),*def,abilities_.attack_gate(actor,*def,channel),tags,projectile);
-        }
-        if(actor.combat->attack_input_held_&&abilities_.can_release_prepare(actor,channel)&&
-           actor.combat->melee_step_m_<=0&&abilities_.release_ready(actor)){
-            // 正式出招在准备时间线结束后判定，用同一控制器的只读副本查询。
-            auto after=actor.state;
-            after.body().timeline.cancel();
-            const auto* def=queries_.release_attack(actor,actor.combat->attack_hold_s_).definition;
-            if(def){
-                attack(attack_release_command(channel),*def,abilities_.weapon_gate(actor,*def,channel,true,after),
-                    queries_.actor_tags(actor,after),projectile,release_elapsed(projectile,def->windup_s,queries_.preparation_fraction(actor)));
-            }
-        }
-    }
-    if(!queries_.buffered_dodge(actor)){
-        for(uint32_t kind:{NAUTILUS_DODGE_FORWARD,NAUTILUS_STEP_EVADE}){
-            add(kind,locomotion_.dodge_gate(actor,kind));
-            result.commands.back().started_tags=action_tags::body(kind)|policies().evade.granted_tags;
-        }
-    }
-    add(NAUTILUS_JUMP_PRESS,locomotion_.jump_charge_gate(actor));
-    // 成功起跳后立即获得一次空中跳跃，预测端用未确认的起跳输入切换标签。
-    add(NAUTILUS_JUMP_PRESS,locomotion_.air_jump_gate());
-    add(NAUTILUS_JUMP,locomotion_.jump_gate(actor));
-    add(NAUTILUS_QUICKSLOT_1,equipment_.switch_gate(actor));
-    result.commands.back().started_tags=action_tags::switching|policies().weapon_switch.granted_tags;
-    return result;
-}
-
 void ActionSystem::clear_actor_actions(ActorRuntime& actor) {
     const bool innate=queries_.execution(actor).kind==AbilityKind::contact_charge;
     abilities_.cancel_attack(actor);abilities_.stop_sustained(actor);

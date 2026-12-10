@@ -23,18 +23,12 @@ static void equip_sword(Game& g){
         }
     CHECK(false);
 }
-static bool offered(const Game& game,uint32_t command){
-    const auto preview=game.player_view(game.primary_session(),false)->action_preview;
-    return std::any_of(preview.commands.begin(),preview.commands.end(),[&](const auto& entry){
-        const auto decision=entry.gate.decide(entry.tags);
-        return entry.command==command&&(decision==Admission::start||decision==Admission::interrupt);
-    });
-}
-
-static void check_preview_rules(const std::filesystem::path& root){
+static void check_live_action_rules(const std::filesystem::path& root){
+    Game baseline(root,42);equip_sword(baseline);
+    attack(baseline,NAUTILUS_ATTACK_PRESS);
+    CHECK(baseline.attack_state().stage==NAUTILUS_ATTACK_PREPARE);
     Game game(root,42);equip_sword(game);
-    CHECK(offered(game,NAUTILUS_ATTACK_PRESS));
-    // 通过正式热加载入口只改蓄力策略，验证快照许可与实际出招同步反转。
+    // 通过正式热加载入口只改蓄力策略，直接验证真实动作状态机的准入。
     const std::string policy="templates/action/policies.yaml";
     std::ifstream input(root/policy);
     std::string yaml{std::istreambuf_iterator<char>(input),{}};
@@ -50,14 +44,19 @@ static void check_preview_rules(const std::filesystem::path& root){
     std::filesystem::remove((scratch/policy).parent_path());
     std::filesystem::remove(scratch/"templates");
     std::filesystem::remove(scratch);
-    CHECK(!offered(game,NAUTILUS_ATTACK_PRESS));
     attack(game,NAUTILUS_ATTACK_PRESS);
     CHECK(game.attack_state().stage==NAUTILUS_ATTACK_IDLE);
     attack(game,NAUTILUS_JUMP);
-    CHECK(game.snapshot().height>0&&offered(game,NAUTILUS_ATTACK_PRESS));
-    CHECK(!offered(game,NAUTILUS_PRIMARY_ACTION)&&!offered(game,NAUTILUS_STEP_EVADE));
+    CHECK(game.snapshot().height>0);
+    attack(game,NAUTILUS_PRIMARY_ACTION);
+    CHECK(game.attack_state().stage==NAUTILUS_ATTACK_IDLE);
+    attack(game,NAUTILUS_STEP_EVADE);
+    CHECK(game.snapshot().dodge_phase<0);
     attack(game,NAUTILUS_ATTACK_PRESS);
-    CHECK(game.attack_state().stage==NAUTILUS_ATTACK_PREPARE&&!offered(game,NAUTILUS_ATTACK_PRESS));
+    CHECK(game.attack_state().stage==NAUTILUS_ATTACK_PREPARE);
+    const auto serial=game.attack_state().serial;
+    attack(game,NAUTILUS_ATTACK_PRESS);
+    CHECK(game.attack_state().stage==NAUTILUS_ATTACK_PREPARE&&game.attack_state().serial==serial);
 }
 
 static void until_buffer(Game& g){
@@ -75,7 +74,7 @@ static void until_combo(Game& g,uint32_t combo){
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
-    check_preview_rules(root);
+    check_live_action_rules(root);
     const auto cfg=load_config(root/"world.yaml");
     const auto policies=load_action_policies(root/"templates/action/policies.yaml");
     CHECK(policies.evade.priority>policies.attack.priority);

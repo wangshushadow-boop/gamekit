@@ -42,7 +42,6 @@
 #include <string_view>
 #include <vector>
 
-#include "nautilus/actor/actor_simulation.hpp"
 namespace nautilus {
 class SimulationClock {
 public:
@@ -96,10 +95,6 @@ public:
     }
     GameSnapshot snapshot() const;
     const Config& movement_config() const noexcept{return config_;}
-    ActorSimulationRules actor_simulation_rules()const noexcept{
-        return {config_,weapon_system_,ability_system_,combat_executor_.geometry(),
-            action_system_.policies(),action_system_.status_rules(),group_rules_};
-    }
     uint64_t physics_scene_revision()const noexcept{return physics_scene_revision_;}
     double resource_radius(uint32_t kind)const{return spatial_system_.resource_radius(kind);}
     double building_radius(uint32_t kind)const{return spatial_system_.building_radius(kind);}
@@ -188,8 +183,6 @@ public:
         std::array<uint32_t,NAUTILUS_QUICKSLOT_COUNT> slot_gears{};
         uint64_t pending;
         std::vector<nautilus_actor> visible;
-        PlayerActionPreview action_preview;
-        std::unordered_map<uint64_t,std::string> switch_clips;
         double movement_scale=1,surface_scale=1;
         LocalMotion motion{};
         std::string actor_simulation;

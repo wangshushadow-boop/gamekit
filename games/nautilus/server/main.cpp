@@ -180,13 +180,7 @@ void send_frame(Game& g,std::vector<Peer>& peers,Clock::time_point now,const Int
             std::ostringstream fields;
             const auto& cfg=g.movement_config();
             fields<<std::setprecision(11)<<"\"movement_config\":["<<cfg.sprint_speed<<','<<cfg.crouch_speed<<','<<cfg.player_radius_m<<"],"
-                  <<"\"action_config\":{\"roll_s\":"<<cfg.dodge_duration_s<<",\"step_s\":"<<cfg.step_dodge_duration_s
-                  <<",\"roll_m\":"<<cfg.dodge_distance_m<<",\"step_m\":"<<cfg.step_dodge_distance_m
-                  <<",\"jump_s\":"<<cfg.jump_hold_max_s<<",\"jump_min\":"<<cfg.jump_min_speed<<",\"jump_max\":"<<cfg.jump_speed
-                  <<",\"gravity\":"<<cfg.gravity<<",\"switch_s\":"<<cfg.weapon_switch_s<<",\"charge_s\":"<<cfg.attack_charge_max_s
-                  <<",\"prepare_s\":"<<cfg.attack_prepare_min_s<<",\"heavy_s\":"<<cfg.attack_hold_threshold_s<<",\"curve\":[";
-            for(size_t i=0;i<cfg.dodge_curve.size();++i){if(i)fields<<',';fields<<cfg.dodge_curve[i];}
-            fields<<"]},\"live_rules\":"<<live.updates(p.rules_sent)<<",\"tuning_ack\":"<<p.tuning_ack
+                  <<"\"live_rules\":"<<live.updates(p.rules_sent)<<",\"tuning_ack\":"<<p.tuning_ack
                   <<",\"tuning_error\":"<<std::quoted(hex_text(p.tuning_error))<<',';
             p.output.insert(1,fields.str());
             p.rules_sent=live.revision;

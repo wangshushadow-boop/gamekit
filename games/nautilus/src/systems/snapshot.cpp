@@ -1,3 +1,4 @@
+#include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/nautilus_game.hpp"
 #include "nautilus/systems/combat_relations.hpp"
 #include <algorithm>

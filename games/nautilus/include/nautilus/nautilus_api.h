@@ -108,7 +108,6 @@ NAUTILUS_API nautilus_error nautilus_motion_scene_create(double radius,double gr
     const nautilus_motion_obstacle* scenery,uint32_t scenery_count,
     const nautilus_motion_obstacle* resources,uint32_t resource_count,nautilus_motion_scene** out);
 NAUTILUS_API void nautilus_motion_scene_destroy(nautilus_motion_scene*);
-NAUTILUS_API nautilus_error nautilus_motion_scene_gravity(nautilus_motion_scene*,double gravity);
 NAUTILUS_API nautilus_error nautilus_motion_scene_buildings(nautilus_motion_scene*,const nautilus_motion_obstacle*,uint32_t);
 NAUTILUS_API nautilus_error nautilus_motion_scene_actors(nautilus_motion_scene*,const nautilus_motion_collider*,uint32_t);
 /* 恢复本角色动作/运动同 tick 快照，借用已同步的只读规则。 */

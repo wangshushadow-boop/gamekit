@@ -1,3 +1,4 @@
+#include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/nautilus_game.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include <algorithm>
@@ -271,13 +272,6 @@ std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_a
         const auto& v=facts.value;
         view.actor_simulation=encode_actor_simulation(actor,{v.alive,v.stamina,v.effective_attributes.max_stamina,
             v.effective_attributes.movement_speed_mps,v.faction},worn_items,worn_gears,items);
-    }
-    view.action_preview=action_system_.player_preview(actor);
-    for(auto& entry:view.action_preview.commands)if(!entry.clip.empty())entry.contact=combat_executor_.geometry().contact_phase(entry.clip);
-    for(const auto& item:view.inventory.items){
-        if(item.slot>=0||(item.target_slot!=NAUTILUS_SLOT_MAIN_HAND&&item.target_slot!=NAUTILUS_SLOT_OFF_HAND))continue;
-        const auto gear=inventory_system_.item_gear_for(actor.id,item.id);
-        if(gear)view.switch_clips.emplace(item.id,weapon_system_.profile(gear).switch_animation);
     }
     if(include_actors){
         std::vector<std::pair<ActorId,ActorId>> targets;

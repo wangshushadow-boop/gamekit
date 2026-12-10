@@ -1,6 +1,5 @@
 #include "nautilus/actor/planet_collision_scene.hpp"
-#include "nautilus/actor/native_prediction.hpp"
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include <memory>
 #include <limits>
@@ -17,9 +16,6 @@ struct PredictionRules {
     StatusRules status;
     GroupRules groups;
     uint64_t revision=0;
-    explicit PredictionRules(ActorSimulationRules r)
-        :config(r.config),abilities(r.abilities),weapons(r.weapons),geometry(r.geometry),
-         policies(r.policies),status(r.status),groups(r.groups){}
     PredictionRules(const std::filesystem::path& root,double radius,uint64_t version)
         :config(load_config(root/"world.yaml")),geometry(CombatGeometry::load(root)),
          policies(load_action_policies(root/"templates/action/policies.yaml")),
@@ -94,18 +90,6 @@ template<class T,class Check>bool valid_rows(const T* rows,uint32_t n,Check chec
 }
 }
 
-nautilus_error nautilus::restore_actor_prediction(nautilus_motion_scene* scene,const Game& game,std::string_view text){
-    if(!scene)return NAUTILUS_INVALID_ARGUMENT;
-    try{
-        // 测试也从真实权威配置复制独立规则，随后使用正式 C ABI 恢复角色。
-        scene->prediction.reset();
-        scene->rules=std::make_unique<PredictionRules>(game.actor_simulation_rules());
-        if(std::abs(scene->radius-scene->rules->config.radius)>1e-6)return NAUTILUS_CONFIG_ERROR;
-        scene->rules->revision=1;
-        return nautilus_motion_scene_restore_actor(scene,1,std::string(text).c_str());
-    }catch(...){return NAUTILUS_INTERNAL_ERROR;}
-}
-
 extern "C" {
 uint32_t nautilus_motion_available(void){return 1;}
 double nautilus_motion_step_seconds(void){return motion_step_s;}
@@ -127,10 +111,6 @@ nautilus_error nautilus_motion_scene_create(double radius,double gravity,
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }
 void nautilus_motion_scene_destroy(nautilus_motion_scene* s){delete s;}
-nautilus_error nautilus_motion_scene_gravity(nautilus_motion_scene* s,double gravity){
-    if(!s||!positive(gravity))return NAUTILUS_INVALID_ARGUMENT;
-    s->gravity=gravity;return NAUTILUS_OK;
-}
 nautilus_error nautilus_motion_scene_buildings(nautilus_motion_scene* s,const nautilus_motion_obstacle* rows,uint32_t count){
     if(!s||count>128||!valid_rows(rows,count,obstacle))return NAUTILUS_INVALID_ARGUMENT;
     try{s->collision.buildings({rows,count});return NAUTILUS_OK;}catch(...){return NAUTILUS_INTERNAL_ERROR;}

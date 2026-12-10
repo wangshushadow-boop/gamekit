@@ -83,9 +83,11 @@ common/input 定义跨引擎物理键协议；games/<game>/config/input.yaml 定
 
 common/include/gamekit/spatial 定义通用几何查询与局部导航契约，不实现物理或寻路；adapters/<engine>/common/spatial 提供引擎几何查询。Nautilus 保留球面业务坐标及局部方向意图，使用注入的同步 C ABI 提供者。无窗口验证使用游戏参考几何，不依赖引擎。首版不是全局路径规划系统，避免为球形世界提前引入平面 NavMesh。
 
-## Nautilus 权威运动与本机预测（共享架构 P1）
+## Nautilus 共享角色动作与运动模拟（P1/P2）
 
-在线服务端与 Godot 桌面预测通过 `MotionBodyState`、`JumpMotionState`、`DodgeMotion`、`motion_pace` 和 `step_physical_motion` 共享运动状态与固定步编排。共享 `PlanetCollisionScene` 使用同一 Jolt 角色控制器、地形及障碍几何；权威与预测各自拥有独立 Jolt 世界。服务端提供动作准入、体力、强制击退、最终碰撞和权威状态；Godot 经 C ABI 调用预测，只保留输入、网络校正及表现。无 Jolt 原生测试和轻量动物仍使用参考移动器；网页保持网络轻客户端。Linux 原生扩展仅导出公开 C ABI 或 GDExtension 初始化入口，隔离包括 Jolt 在内的第三方 C++ 实现符号。具体调用及验收见 [联机文档](../games/nautilus/docs/lan.md)。
+服务器和 Godot 桌面客户端使用独立 `ActorRuntime`，直接运行同一 C++ `ActorInputController`、`ActionSystem`、`StateController`、`AbilityActions`、`EquipmentActions` 以及 `step_actor_physical`。模块 `modules/action` 保持通用时钟与缓冲，`modules/physics` 封装 Jolt；游戏特有规则保留在 `games/nautilus`。通过 `ActionAccess` 提供角色属性、装备事实和效果端口：权威端连接实际属性、装备、世界及战斗机制；预测端使用独立可见状态和影子体力，不能提交资产、伤害或世界变化。
+
+`ActorSimulationState` 从同 tick 权威快照恢复动作组、serial、缓冲及运动状态，预测规则与服务端 YAML 版本绑定。两端 Jolt 世界独立，通过相同 `PlanetCollisionScene` 构建和推进。Godot 适配器仅负责输入、快照重放、类型转换和表现，旧动作预测 C ABI 与旧 Godot 运动执行器退出。依赖隐藏世界的接敌、真实装备和命中提交仍由权威决定；网页保持轻客户端，轻量动物和非 Jolt 原生构建保留参考物理。具体接口与验收见 [联机文档](../games/nautilus/docs/lan.md)。
 
 ## 战斗反馈边界（Nautilus P1）
 

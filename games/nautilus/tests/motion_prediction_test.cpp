@@ -1,5 +1,5 @@
 #include "nautilus/nautilus_game.hpp"
-#include "nautilus/actor/native_prediction.hpp"
+#include "nautilus/actor/actor_simulation.hpp"
 #include <chrono>
 #include <iostream>
 #include <memory>
@@ -20,7 +20,7 @@ struct Comparison {
     Vec3 foot{};
     double radius=0,height=0,max_error=0,total_us=0;
     unsigned steps=0;
-    explicit Comparison(Game& g):game(g),cfg(g.movement_config()),session(g.primary_session()){
+    explicit Comparison(Game& g,const std::filesystem::path& root):game(g),cfg(g.movement_config()),session(g.primary_session()){
         game.enable_planet_physics();
         for(int i=0;i<15;++i)game.update(20);
         auto initial=game.player_motion(session).value();
@@ -33,7 +33,10 @@ struct Comparison {
         check(nautilus_motion_scene_create(cfg.radius,cfg.gravity,game.terrain().data(),uint32_t(game.terrain().size()),
               scenery.data(),uint32_t(scenery.size()),resources.data(),uint32_t(resources.size()),&raw)==NAUTILUS_OK,"create scene");
         scene.reset(raw);
-        check(restore_actor_prediction(scene.get(),game,game.player_view(session,false)->actor_simulation)==NAUTILUS_OK,"restore complete actor state");
+        const auto snapshot=game.player_view(session,false)->actor_simulation;
+        check(nautilus_motion_scene_load_rules(scene.get(),root.string().c_str(),1)==NAUTILUS_OK,"load production prediction rules");
+        check(nautilus_motion_scene_restore_actor(scene.get(),2,snapshot.c_str())==NAUTILUS_CONFIG_ERROR,"reject wrong rules revision");
+        check(nautilus_motion_scene_restore_actor(scene.get(),1,snapshot.c_str())==NAUTILUS_OK,"restore complete actor state");
     }
     void sync_colliders(){
         std::vector<nautilus_motion_obstacle> buildings;
@@ -55,10 +58,14 @@ struct Comparison {
         sync_colliders();
         check(game.submit_player(session,++sequence,move,facing,flags,action,target)==NAUTILUS_OK,"submit actual Game input");
         check(nautilus_motion_scene_actor_input(scene.get(),move,facing,flags,action,target,0,1)==NAUTILUS_OK,"submit same prediction input");
+        const auto revision=game.inventory_revision();
+        const auto before=game.player_motion(session)->state;
         const auto begin=std::chrono::steady_clock::now();
         check(nautilus_motion_scene_actor_step(scene.get(),radius,height,&predicted,&predicted_combat)==NAUTILUS_OK,"shared actor prediction step");
         foot=predicted_combat.world_origin;
         total_us+=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-begin).count();
+        check(game.inventory_revision()==revision&&dist(game.player_motion(session)->state.p,before.p)<1e-12,
+              "prediction mutated authority");
         game.update(20);
         const auto a=game.player_motion(session).value();
         ++steps;
@@ -97,7 +104,7 @@ int main(int argc,char** argv){
     if(argc!=2)return 1;
     Game g(argv[1],42);
     g.grant_starter_items();
-    Comparison c(g);
+    Comparison c(g,argv[1]);
     // 真实 Game 接收按键并推进完整动作系统；预测从初始权威状态起独立累计，不逐步校正。
     c.walk({1,0,0},15);
     for(int i=0;i<5;++i)c.step({0,0,-1},{0,0,-1},NAUTILUS_INPUT_SPRINT,0);
@@ -130,7 +137,7 @@ int main(int argc,char** argv){
         equipped=item.slot==NAUTILUS_SLOT_MAIN_HAND||combat.equip_item(item.id)==NAUTILUS_OK;break;
     }
     check(equipped,"equip sword");
-    Comparison attack(combat);
+    Comparison attack(combat,argv[1]);
     attack.step({}, {},0,NAUTILUS_ATTACK_PRESS,UINT64_MAX);
     check(attack.predicted_combat.stage==NAUTILUS_ATTACK_PREPARE,"attack prepare");
     attack.idle(35);
@@ -145,7 +152,7 @@ int main(int argc,char** argv){
     // 建筑变化和台阶使用正式场景，不再构造另一份假的权威世界。
     Game home(argv[1],42);
     home.grant_starter_items();
-    Comparison h(home);
+    Comparison h(home,argv[1]);
     check(home.place_building(NAUTILUS_BENCH,0)==NAUTILUS_PLACED,"place bench");
     h.walk({0,0,-1},60);
     check(h.foot.z>-2.2,"bench must block");
@@ -154,7 +161,7 @@ int main(int argc,char** argv){
     check(h.foot.z<-4&&h.foot.z>-8.4&&h.foot.y>h.cfg.radius+.3,"home stairs");
     h.report("buildings and stairs");
     Game multi(argv[1],42);
-    Comparison m(multi);
+    Comparison m(multi,argv[1]);
     const auto guest=multi.join_player(2);
     check(guest!=0,"join");
     m.idle(2);
@@ -170,7 +177,7 @@ int main(int argc,char** argv){
     player.p={.6,-.8,0};player.f={0,0,1};player.motion={};
     Game south(argv[1],42);
     check(south.restore_split(player,saved),"south restore");
-    Comparison s(south);
+    Comparison s(south,argv[1]);
     s.walk({0,0,1},30);
     s.step({},{},0,NAUTILUS_JUMP);
     s.idle(90);
