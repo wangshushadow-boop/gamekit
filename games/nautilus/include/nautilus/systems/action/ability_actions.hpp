@@ -18,10 +18,10 @@ public:
     CommandGate attack_gate(const ActorRuntime& actor,const AttackDefinition& definition,InputChannel channel) const;
     CommandGate guard_interrupt_gate(const ActorRuntime& actor) const;
     CommandGate sustained_gate(const ActorRuntime& actor,const ResolvedBinding& binding,bool before_actions=false) const;
-    bool attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel=InputChannel::primary);
-    bool attack_release(ActorRuntime& actor,InputChannel channel=InputChannel::primary);
+    ActionRequestResult attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel=InputChannel::primary);
+    ActionRequestResult attack_release(ActorRuntime& actor,InputChannel channel=InputChannel::primary);
     void update_attack_prepare(ActorRuntime& actor, double dt,bool approaching);
-    bool primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy=false,InputChannel channel=InputChannel::primary);
+    ActionRequestResult primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy=false,InputChannel channel=InputChannel::primary);
     void consume_buffered_attack(ActorRuntime& actor);
     AbilityTick advance_weapon(ActorRuntime& actor,double dt,bool approaching);
     void finish_ability(ActorRuntime& actor);

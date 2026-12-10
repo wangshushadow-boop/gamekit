@@ -233,7 +233,19 @@ public:
     Dictionary motion_scene_actor_step(){
         nautilus_motion_state motion{};nautilus_actor_combat_frame frame{};
         if(nautilus_motion_scene_actor_step(prediction_scene,&motion,&frame)!=NAUTILUS_OK)return {};
-        return actor_prediction_frame(motion,frame);
+        uint32_t count=0;
+        if(nautilus_motion_scene_actor_results(prediction_scene,nullptr,0,&count)!=NAUTILUS_OK)return {};
+        std::vector<nautilus_action_result> rows(count);
+        if(count&&nautilus_motion_scene_actor_results(prediction_scene,rows.data(),count,&count)!=NAUTILUS_OK)return {};
+        Array results;
+        for(const auto& row:rows){
+            Dictionary entry;
+            entry["command"]=row.command;entry["decision"]=row.decision;entry["phase"]=row.phase;
+            entry["target"]=int64_t(row.target);entry["serial"]=int64_t(row.serial);
+            results.append(entry);
+        }
+        auto value=actor_prediction_frame(motion,frame);value["requests"]=results;
+        return value;
     }
     ~NautilusBridge() override { nautilus_motion_scene_destroy(prediction_scene);nautilus_destroy(ctx); }
     String tuning_error()const{return String::utf8(nautilus_tuning_error(ctx));}

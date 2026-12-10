@@ -152,6 +152,17 @@ int main(int argc,char** argv){
     attack.step({}, {},0,NAUTILUS_ATTACK_RELEASE);
     attack.idle(70);
     check(attack.predicted_combat.stage==NAUTILUS_ATTACK_IDLE,"attack finished");
+    // 完整命令必须进入两端固定步；权威拒绝未知实例，预测返回待确认，均不启动动作。
+    constexpr uint64_t unknown=123456789;
+    attack.step({}, {},0,NAUTILUS_ATTACK_PRESS,unknown);
+    uint32_t count=0;
+    check(nautilus_motion_scene_actor_results(attack.scene.get(),nullptr,0,&count)==NAUTILUS_OK&&count==1,"prediction request count");
+    nautilus_action_result outcome{};
+    check(nautilus_motion_scene_actor_results(attack.scene.get(),&outcome,1,&count)==NAUTILUS_OK&&
+        outcome.target==unknown&&outcome.decision==NAUTILUS_ACTION_PENDING,"prediction pending result");
+    const auto confirmed=combat.player_view(attack.session,false)->action_results;
+    check(confirmed.size()==1&&confirmed[0].target==unknown&&confirmed[0].decision==NAUTILUS_ACTION_REJECTED,"authority rejects unknown instance");
+    check(attack.predicted_combat.stage==NAUTILUS_ATTACK_IDLE,"unknown command polluted action");
     attack.report("shared action lifecycle");
     // 确定性敌对场景：锁定真实敌人，使用正式服务器与 C ABI 预测各自的 Jolt 世界。
     Game duel(argv[2],42);duel.grant_starter_items();

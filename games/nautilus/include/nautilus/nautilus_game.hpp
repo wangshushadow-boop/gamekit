@@ -182,6 +182,7 @@ public:
         std::vector<nautilus_actor> visible;
         double movement_scale=1,surface_scale=1;
         std::string actor_simulation;
+        std::vector<nautilus_action_result> action_results; // 最近权威固定步的只读准入/提交反馈
     };
     bool can_attack_actor(ActorId source,ActorId target)const{return action_system_.can_attack(source,target);}
     std::optional<LocalMotion> player_motion(uint64_t session) const;

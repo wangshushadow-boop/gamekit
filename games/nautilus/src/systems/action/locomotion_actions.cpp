@@ -26,18 +26,23 @@ CommandGate LocomotionActions::jump_gate(const ActorRuntime& actor) const {
     return gate;
 }
 
-void LocomotionActions::press_jump(ActorRuntime& actor) {
+bool LocomotionActions::press_jump(ActorRuntime& actor) {
     const auto tags=queries_.actor_tags(actor);
+    const bool airborne=actor.airborne();
     const bool started=air_jump_gate().decide(tags)==Admission::start;
+    const bool admitted=airborne?started:jump_charge_gate(actor).decide(tags)==Admission::start;
     actor.control->command(actor,NAUTILUS_JUMP_PRESS,started,ctx_.config_.jump_hold_max_s,
                            ctx_.config_.jump_min_speed,ctx_.config_.jump_speed);
+    return admitted;
 }
 
-void LocomotionActions::jump(ActorRuntime& actor) {
+bool LocomotionActions::jump(ActorRuntime& actor) {
     const auto admission=jump_gate(actor).decide(queries_.actor_tags(actor));
+    const bool started=admission!=Admission::reject&&!actor.airborne()&&!actor.control->air_jump_press_;
     actor.control->command(actor,NAUTILUS_JUMP,admission!=Admission::reject,ctx_.config_.jump_hold_max_s,
                            ctx_.config_.jump_min_speed,ctx_.config_.jump_speed);
     if(admission==Admission::interrupt)abilities_.cancel_attack(actor);
+    return started;
 }
 
 CommandGate LocomotionActions::dodge_gate(const ActorRuntime& actor,uint32_t kind) const {

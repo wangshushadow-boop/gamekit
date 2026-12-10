@@ -46,8 +46,11 @@ ActionRequestResult ActionSystem::request_ability(const AbilityRequest& request)
     if(!source)return false;
     auto& actor=ctx_.actors_[*source];
     if(!actor.present()||actor.mode==NAUTILUS_REST)return false;
+    const auto facts=ctx_.access_.facts(actor.id);
+    if(!facts)return ctx_.world_.partial_world?ActionRequestStatus::awaiting_authority:ActionRequestStatus::rejected;
+    if(!facts->alive)return false;
     // 松键只消费本角色当前按住的通道；目标消失时也必须允许取消蓄力。
-    if(request.intent==AbilityIntent::release)return actor.combat&&abilities_.attack_release(actor,request.channel);
+    if(request.intent==AbilityIntent::release)return actor.combat?abilities_.attack_release(actor,request.channel):ActionRequestResult(false);
     if(request.intent==AbilityIntent::cancel_prepare){
         if(!actor.combat)return false;
         if(queries_.preparing_attack(actor)||actor.combat->melee_step_m_>0){abilities_.cancel_attack(actor);return true;}
@@ -139,22 +142,29 @@ DodgeMotion ActionSystem::begin_dodge_step(ActorRuntime& actor,double dt){
 }
 
 void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
-    if(!actor.control||!actor.combat||actor.mode==NAUTILUS_REST)return;
+    if(!actor.control)return;
+    actor.control->results_.clear();
+    if(!actor.combat||actor.mode==NAUTILUS_REST)return;
     if(queries_.dodge_elapsed(actor)>=0&&actor.state.body().timeline.complete())actor.state.body().timeline.finish();
-    // 一次动作只保存一个后续闪避；已缓存时，本固定步新增的重复闪避全部丢弃。
-    std::erase_if((*actor.control).actions_,[&](const ActorCommand& a){return a.actor_id!=actor.id;});
-    const auto is_evade=[](const ActorCommand& a){return a.kind==NAUTILUS_DODGE_FORWARD||a.kind==NAUTILUS_STEP_EVADE;};
-    const auto evade=std::find_if((*actor.control).actions_.begin(),(*actor.control).actions_.end(),is_evade);
+    // 同一固定步真实处理每条请求；拒绝、缓存、待确认不能在入队时伪装为成功。
+    const auto report=[&](const ActorCommand& command,ActionRequestResult result){report_action(actor,command,result);};
+    auto& queue=actor.control->actions_;
     std::optional<ActorCommand> incoming;
-    if(evade!=(*actor.control).actions_.end())incoming=*evade;
-    std::erase_if((*actor.control).actions_,is_evade);
+    std::erase_if(queue,[&](const ActorCommand& a){
+        if(a.actor_id!=actor.id){report(a,false);return true;}
+        if(a.kind!=NAUTILUS_DODGE_FORWARD&&a.kind!=NAUTILUS_STEP_EVADE)return false;
+        if(incoming)report(a,false);else incoming=a;
+        return true;
+    });
     const bool guarding=queries_.guard_requested(actor);
-    if((guarding||((*actor.control).flags_&NAUTILUS_INPUT_CROUCH))&&queries_.buffered_dodge(actor))actor.state.body().buffer.clear();
+    if((guarding||(actor.control->flags_&NAUTILUS_INPUT_CROUCH))&&queries_.buffered_dodge(actor))actor.state.body().buffer.clear();
     if(queries_.buffered_dodge(actor)){
+        if(incoming)report(*incoming,false);
         if(!actor.state.body().timeline.active()&&ctx_.action_policies_.evade.permits(queries_.actor_tags(actor))){
-            const auto next=*actor.state.body().buffer.take();if(next.actor_id==actor.id)locomotion_.dodge(actor,next.kind,next.dodge_direction);
+            const auto next=*actor.state.body().buffer.take();
+            if(next.actor_id==actor.id)report_action(actor,next,locomotion_.dodge(actor,next.kind,next.dodge_direction),NAUTILUS_ACTION_COMMIT);
         }
-    }else if(incoming)locomotion_.dodge(actor,incoming->kind,incoming->dodge_direction);
+    }else if(incoming)report(*incoming,locomotion_.dodge(actor,incoming->kind,incoming->dodge_direction));
     // 缓存闪避优先于攻击缓冲，且在后半段等待自然完成，不被普通移动/格挡抢占。
     if(guarding&&abilities_.guard_interrupt_gate(actor).decide(queries_.actor_tags(actor))==Admission::interrupt)abilities_.cancel_attack(actor);
     if(queries_.buffered_attack(actor)){
@@ -170,15 +180,22 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
     }
     while(!(*actor.control).actions_.empty()){
         const auto action=(*actor.control).actions_.front();(*actor.control).actions_.pop_front();
-        if(const auto request=decode_ability_request(action)){request_ability(*request);continue;}
+        if(const auto request=decode_ability_request(action)){report(action,request_ability(*request));continue;}
+        ActionRequestResult result;
         switch(action.kind){
-            case NAUTILUS_JUMP:locomotion_.jump(actor);break;
-            case NAUTILUS_JUMP_PRESS:locomotion_.press_jump(actor);break;
-            case actor_switch_command:equipment_.request_switch(actor,action.locked_id);break;
+            case NAUTILUS_JUMP:result=locomotion_.jump(actor);break;
+            case NAUTILUS_JUMP_PRESS:result=locomotion_.press_jump(actor);break;
+            case actor_switch_command:result=equipment_.request_switch(actor,action.locked_id);break;
             case NAUTILUS_QUICKSLOT_1:case NAUTILUS_QUICKSLOT_2:case NAUTILUS_QUICKSLOT_3:case NAUTILUS_QUICKSLOT_4:
-                select_quickslot(actor,action.kind-NAUTILUS_QUICKSLOT_1);break;
-            default:if(actor.session)ctx_.effects_.world_command(ctx_.effects_.user,action);break;
+                result=select_quickslot(actor,action.kind-NAUTILUS_QUICKSLOT_1);break;
+            default:
+                if(actor.session){
+                    if(ctx_.effects_.world_command){ctx_.effects_.world_command(ctx_.effects_.user,action);result=true;}
+                    else result=ActionRequestStatus::awaiting_authority;
+                }
+                break;
         }
+        report(action,result);
     }
     abilities_.tick_attack_hold(actor,dt);
     locomotion_.tick_jump_charge(actor,dt);

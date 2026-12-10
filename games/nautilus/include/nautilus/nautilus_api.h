@@ -103,6 +103,15 @@ typedef struct nautilus_motion_state {
     nautilus_vec3 dodge_direction;
     uint64_t dodge_serial;
 } nautilus_motion_state;
+/* 入队成功 != 动作准入成功。固定步处理后产生只读结果；接受包括合法缓存，待确认不伪造状态。 */
+enum { NAUTILUS_ACTION_ACCEPTED=0, NAUTILUS_ACTION_REJECTED=1, NAUTILUS_ACTION_PENDING=2 };
+enum { NAUTILUS_ACTION_REQUEST=0, NAUTILUS_ACTION_COMMIT=1 };
+typedef struct nautilus_action_result {
+    uint32_t command,decision,phase;
+    uint64_t target,serial;
+} nautilus_action_result;
+/* 读取最近一个预测固定步的请求/提交结果。out=NULL/capacity=0 查询数量，不改变模拟。 */
+NAUTILUS_API nautilus_error nautilus_motion_scene_actor_results(nautilus_motion_scene*,nautilus_action_result* out,uint32_t capacity,uint32_t* written);
 /* 无 Jolt 的原生构建明确返回 NAUTILUS_DENIED，不启用第二套预测规则。 */
 NAUTILUS_API uint32_t nautilus_motion_available(void);
 NAUTILUS_API double nautilus_motion_step_seconds(void);

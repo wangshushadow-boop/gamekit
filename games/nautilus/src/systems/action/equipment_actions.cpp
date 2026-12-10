@@ -49,7 +49,12 @@ void EquipmentActions::update_switch(ActorRuntime& actor,double dt) {
         const auto result=slot<0?NAUTILUS_DENIED:item==ctx_.access_.worn_item(actor.id,static_cast<uint32_t>(slot))?
             NAUTILUS_OK:ctx_.access_.equip(actor.id,item,slot);
         // 预测没有资产提交权。未知结果在提交边界等待权威快照，不自行改变装备。
-        if(result==NAUTILUS_NOT_READY){timeline.restore(before);return;}
+        if(result==NAUTILUS_NOT_READY){
+            timeline.restore(before);
+            report_action(actor,{actor_switch_command,item,{},actor.id},ActionRequestStatus::awaiting_authority,NAUTILUS_ACTION_COMMIT);
+            return;
+        }
+        report_action(actor,{actor_switch_command,item,{},actor.id},result==NAUTILUS_OK,NAUTILUS_ACTION_COMMIT);
         actor.pending_item=0;
         if(actor.id==ctx_.actors_.player().id)ctx_.effects_.say(ctx_.effects_.user,result==NAUTILUS_OK?NAUTILUS_TOOL_EQUIPPED:NAUTILUS_TRADE_REJECTED);
     }

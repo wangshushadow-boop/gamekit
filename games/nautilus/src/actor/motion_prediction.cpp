@@ -50,7 +50,7 @@ public:
         :rules(r),collision(world),rows(visible_rows),resources(resource_rows),cooldowns(ready),
          actions(rules.config,actors,access(),rules.weapons,rules.abilities,rules.policies,rules.status,
             {this,nullptr,
-             [](void*,const ActorCommand&){},[](void*,uint32_t){}}){
+             nullptr,[](void*,uint32_t){}}){
         restore(std::move(snapshot));
         actions.set_world_query(world_query());
     }
@@ -261,21 +261,12 @@ nautilus_error nautilus_motion_scene_actor_input(nautilus_motion_scene* scene,Ve
     if(!scene||!scene->prediction||flags>63||!valid_input_direction(movement)||!valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
     try{
         auto& p=*scene->prediction;auto& actor=p.actor();
+        if(!p.facts.alive||actor.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
         if(item)return p.actions.queue_switch(actor,item);
         if(command==actor_cancel_ability_command)
             return ActorInputController::submit_motion(actor,{}, {},0,actor_cancel_ability_command,0,bool(update_continuous));
         if(command>=actor_move_command)return NAUTILUS_INVALID_ARGUMENT;
-        // 目标准入由共享动作系统判定。待确认命令仍保存在网络输入历史，不能伪造本地动作。
-        if(const auto request=decode_ability_request({command,target,{},actor.id})){
-            const auto admission=p.actions.target_admission(*request);
-            if(!admission){
-                if(update_continuous){
-                    const auto rc=ActorInputController::submit_motion(actor,movement,facing,flags,0,0,true);
-                    if(rc!=NAUTILUS_OK)return rc;
-                }
-                return admission.code();
-            }
-        }
+        // 完整请求进入共同固定步；目标未知、动作拒绝和缓存由同一准入规则反馈。
         return ActorInputController::submit_motion(actor,movement,facing,flags,command,target,bool(update_continuous));
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }
@@ -283,6 +274,14 @@ nautilus_error nautilus_motion_scene_actor_aim(nautilus_motion_scene* scene,Vec3
     if(!scene||!scene->prediction||!finite(camera)||!valid_unit(direction))return NAUTILUS_INVALID_ARGUMENT;
     auto& p=*scene->prediction;
     return set_actor_aim(p.actor(),camera,direction,p.foot_radius(p.actor()))?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;
+}
+nautilus_error nautilus_motion_scene_actor_results(nautilus_motion_scene* scene,nautilus_action_result* out,uint32_t capacity,uint32_t* written){
+    if(!scene||!scene->prediction||!written||(!out&&capacity))return NAUTILUS_INVALID_ARGUMENT;
+    const auto& results=scene->prediction->actor().control->results_;
+    *written=static_cast<uint32_t>(results.size());
+    if(!out)return NAUTILUS_OK;
+    if(capacity<results.size())return NAUTILUS_BUFFER_TOO_SMALL;
+    std::copy(results.begin(),results.end(),out);return NAUTILUS_OK;
 }
 nautilus_error nautilus_motion_scene_actor_frame(nautilus_motion_scene* scene,nautilus_motion_state* motion,nautilus_actor_combat_frame* frame){
     if(!scene||!scene->prediction||!motion||!frame)return NAUTILUS_INVALID_ARGUMENT;
@@ -320,6 +319,7 @@ nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,
             },
             p.world_query(),{}
         };
+        a.control->results_.clear();
         if(p.facts.alive)scene->simulation.step(std::span<ActorRuntime>(&a,1),p.actions,ports);
         return nautilus_motion_scene_actor_frame(scene,motion,frame);
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}

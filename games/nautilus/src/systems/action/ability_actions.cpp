@@ -187,17 +187,21 @@ void AbilityActions::consume_buffered_attack(ActorRuntime& actor) {
     // 目标暂未进入局部世界时保留已准入的连击缓冲；已知失效仍按正常规则拒绝。
     if(buffered.locked_id&&buffered.locked_id!=UINT64_MAX&&
         !queries_.attack_permission(actor.id,buffered.locked_id).has_value())return;
+    const auto& queued=actor.state.body().buffer.peek()->payload;
+    if(queued.locked_id&&queued.locked_id!=UINT64_MAX&&!queries_.attack_permission(actor.id,queued.locked_id).has_value()){
+        report_action(actor,queued,ActionRequestStatus::awaiting_authority,NAUTILUS_ACTION_COMMIT);return;
+    }
     const auto next=*actor.state.body().buffer.take();
     if(next.actor_id!=actor.id)return;
     const auto channel=attack_channel(next.kind);const bool heavy=is_heavy_command(next.kind);
     const auto item=queries_.attack_item(actor,channel);
-    if((!item&&queries_.attack_gear(actor,channel)!=unarmed_gear)||item!=next.source_item)return;
+    if((!item&&queries_.attack_gear(actor,channel)!=unarmed_gear)||item!=next.source_item){report_action(actor,next,false,NAUTILUS_ACTION_COMMIT);return;}
     // 连段只能继承同一通道、同一装备实例的动作定义。
     const auto* definition=!heavy&&combat.attack_channel_==channel&&combat.attack_item_==item&&combat.attack_definition_&&!combat.attack_definition_->next_action.empty()
         ?queries_.next_attack(*combat.attack_definition_):nullptr;
     const uint32_t next_step=definition?combat.combo_step_+1:1;
     if(!definition)definition=queries_.entry_attack(actor,heavy,channel);
-    if(definition)start_weapon_attack(actor,*definition,next.locked_id,next_step,false,0.,channel);
+    report_action(actor,next,definition&&start_weapon_attack(actor,*definition,next.locked_id,next_step,false,0.,channel),NAUTILUS_ACTION_COMMIT);
 }
 
 void AbilityActions::clear_attack_input(ActorRuntime& actor) noexcept {
@@ -242,8 +246,8 @@ CommandGate AbilityActions::press_gate(const ActorRuntime& actor,InputChannel ch
     return actor.state.start_gate(NAUTILUS_ATTACK_PRESS,ctx_.config_.attack_charge_max_s,rule);
 }
 
-bool AbilityActions::attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel) {
-    if(locked_id&&locked_id!=UINT64_MAX&&!queries_.can_attack(actor.id,locked_id))return false;
+ActionRequestResult AbilityActions::attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel) {
+    if(locked_id&&locked_id!=UINT64_MAX){const auto known=queries_.attack_permission(actor.id,locked_id);if(!known)return ActionRequestStatus::awaiting_authority;if(!*known)return false;}
     const auto admission=press_gate(actor,channel).decide(queries_.actor_tags(actor));
     if(admission==Admission::reject)return false;
     (*actor.combat).attack_input_held_=true;(*actor.combat).attack_input_channel_=channel;(*actor.combat).attack_input_item_=queries_.attack_item(actor,channel);(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=locked_id;
@@ -257,7 +261,7 @@ bool AbilityActions::can_release_prepare(const ActorRuntime& actor,InputChannel 
 }
 
 
-bool AbilityActions::attack_release(ActorRuntime& actor,InputChannel channel) {
+ActionRequestResult AbilityActions::attack_release(ActorRuntime& actor,InputChannel channel) {
     if(!(*actor.combat).attack_input_held_||(*actor.combat).attack_input_channel_!=channel)return false;
     if(queries_.attack_item(actor,channel)!=actor.combat->attack_input_item_){cancel_attack(actor);return false;} // 被闪避、格挡或暂停取消后的释放无效
     (*actor.combat).attack_input_held_=false;
@@ -278,6 +282,8 @@ void AbilityActions::update_attack_prepare(ActorRuntime& actor, double dt,bool a
     if(approaching)return; // 走到目标前才开始准备姿态
     actor.state.body().timeline.advance(dt);
     if(!actor.combat->attack_release_pending_||!release_ready(actor))return;
+    const auto target=actor.combat->attack_press_target_;
+    if(target&&target!=UINT64_MAX&&!queries_.attack_permission(actor.id,target).has_value())return;
     const auto [definition,combo]=queries_.release_attack(actor,queries_.preparation_hold(actor));
     const double prefix=queries_.preparation_fraction(actor);
     actor.state.body().timeline.cancel();
@@ -302,9 +308,10 @@ CommandGate AbilityActions::attack_gate(const ActorRuntime& actor,const AttackDe
     return weapon_gate(actor,definition,channel,false,actor.state);
 }
 
-bool AbilityActions::primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy,InputChannel channel) {
+ActionRequestResult AbilityActions::primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy,InputChannel channel) {
     const auto* definition=queries_.entry_attack(actor,heavy,channel);
-    if(!definition||(locked_id&&locked_id!=UINT64_MAX&&!queries_.can_attack(actor.id,locked_id)))return false;
+    if(!definition)return false;
+    if(locked_id&&locked_id!=UINT64_MAX){const auto known=queries_.attack_permission(actor.id,locked_id);if(!known)return ActionRequestStatus::awaiting_authority;if(!*known)return false;}
     const auto admission=attack_gate(actor,*definition,channel).decide(queries_.actor_tags(actor));
     if(admission==Admission::buffer){
         const auto item=queries_.attack_item(actor,channel);
@@ -348,6 +355,7 @@ void AbilityActions::finish_ability(ActorRuntime& owner) {
     timeline.finish();
     if(owner.pending_item)clear_attack_buffer(owner);
     else consume_buffered_attack(owner);
+    if(!timeline.active()&&queries_.buffered_attack(owner))return; // 未知目标的已缓存命令保留原动作定义
     if(!owner.pending_item&&!timeline.active()&&combat.attack_input_held_&&!queries_.buffered_dodge(owner)&&!queries_.buffered_attack(owner)){
         if(!begin_attack_prepare(owner,combat.attack_press_target_,true))clear_attack_input(owner);
     }

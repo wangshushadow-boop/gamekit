@@ -10,8 +10,8 @@ public:
     CommandGate air_jump_gate() const;
     CommandGate jump_charge_gate(const ActorRuntime& actor) const;
     CommandGate dodge_gate(const ActorRuntime& actor,uint32_t kind) const;
-    void press_jump(ActorRuntime& actor);
-    void jump(ActorRuntime& actor);
+    bool press_jump(ActorRuntime& actor);
+    bool jump(ActorRuntime& actor);
     bool dodge(ActorRuntime& actor, uint32_t kind,std::optional<Vec3> direction);
     void tick_jump_charge(ActorRuntime& actor,double dt);
 private:

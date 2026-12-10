@@ -23,6 +23,7 @@ struct ActorInputState : JumpMotionState {
     std::vector<double> dodge_curve_;
     // 每条闪避指令保存按键瞬间的方向；nullopt 是原生/网页前滚，零向量表示后撤。
     std::deque<ActorCommand> actions_;
+    std::vector<nautilus_action_result> results_; // 最近固定步的准入/提交反馈，不进入快照
 };
 // 武器战斗上下文为可选组件，角色属性及武器定义不在此复制。
 using PlayerState=ActorInputState; // 旧输入适配器的类型名，不再代表玩家身份
@@ -120,4 +121,10 @@ struct ActorRuntime : MotionBodyState {
     void advance_mode(double dt) noexcept {state.body().timeline.advance(dt);}
     double mode_remaining() const noexcept {return state.body().timeline.remaining();}
 };
+inline void report_action(ActorRuntime& actor,const ActorCommand& command,ActionRequestResult result,uint32_t phase=NAUTILUS_ACTION_REQUEST){
+    if(!actor.control)return;
+    const bool equipment=command.kind==actor_switch_command||(command.kind>=NAUTILUS_QUICKSLOT_1&&command.kind<=NAUTILUS_QUICKSLOT_4);
+    const auto serial=equipment?actor.state.equipment().timeline.serial():actor.state.body().timeline.serial();
+    actor.control->results_.push_back({command.kind,static_cast<uint32_t>(result.status),phase,command.locked_id,serial});
+}
 }

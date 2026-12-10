@@ -246,6 +246,7 @@ std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_a
     for(size_t i=0;i<view.slots.size();++i)if(view.slots[i])view.slot_gears[i]=inventory_system_.item_gear_for(actor.id,view.slots[i]);
     view.movement_scale=actor.status.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));
     view.surface_scale=motion_surface_scale(planet_.surface(actor.pose.p));
+    if(actor.control)view.action_results=actor.control->results_;
     std::array<uint64_t,NAUTILUS_SLOT_COUNT> worn_items{};
     std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn_gears{};
     for(uint32_t k=0;k<NAUTILUS_SLOT_COUNT;++k){

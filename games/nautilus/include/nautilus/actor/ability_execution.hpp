@@ -6,9 +6,10 @@ namespace nautilus {
 // 能力请求不依赖物理输入、装备槽或控制者身份；只在入口解码命令。
 enum class AbilityIntent : uint8_t { activate, press, release, gather, cancel_prepare };
 // 业务准入与传输/入队成功是不同概念；未知事实不能当作拒绝或成功。
-enum class ActionRequestStatus : uint8_t { accepted, rejected, awaiting_authority };
+enum class ActionRequestStatus : uint8_t { accepted=NAUTILUS_ACTION_ACCEPTED, rejected=NAUTILUS_ACTION_REJECTED, awaiting_authority=NAUTILUS_ACTION_PENDING };
 struct ActionRequestResult {
-    ActionRequestStatus status;
+    ActionRequestStatus status=ActionRequestStatus::rejected;
+    constexpr ActionRequestResult()noexcept=default;
     constexpr ActionRequestResult(bool ok)noexcept:status(ok?ActionRequestStatus::accepted:ActionRequestStatus::rejected){}
     constexpr ActionRequestResult(ActionRequestStatus value)noexcept:status(value){}
     explicit constexpr operator bool()const noexcept{return status==ActionRequestStatus::accepted;}
