@@ -19,8 +19,34 @@ bool collider(const nautilus_motion_collider& v){return finite(v.base)&&valid_un
 template<class T,class Check>bool valid_rows(const T* rows,uint32_t n,Check check){
     return n==0||(rows&&std::all_of(rows,rows+n,check));
 }
+struct State {
+    MotionBodyState body;
+    JumpMotionState jump;
+    DodgeMotion dodge;
+    uint64_t serial=0;
+    explicit State(const nautilus_motion_state& s)
+        :body{{s.p,s.f},s.height_m,s.vertical_speed_mps,s.support_offset_m},
+         jump{s.jump_charge_s,bool(s.air_jump_ready),bool(s.air_jump_press)},
+         dodge{s.dodge_command,s.dodge_elapsed_s,s.dodge_duration_s,s.dodge_distance_m,s.dodge_direction,{}},
+         serial(s.dodge_serial){}
+    void write(nautilus_motion_state& s)const noexcept{
+        s={body.pose.p,body.pose.f,body.height_,body.vertical_speed_,body.support_offset_m,
+           uint32_t(jump.air_jump_ready_),uint32_t(jump.air_jump_press_),jump.jump_charge_s_,
+           dodge.command,dodge.elapsed,dodge.duration,dodge.distance,dodge.direction,serial};
+    }
+};
+bool valid_state(const nautilus_motion_state& s){
+    return valid_pose({s.p,s.f})&&std::isfinite(s.height_m)&&s.height_m>=0&&std::isfinite(s.vertical_speed_mps)&&
+        std::isfinite(s.support_offset_m)&&std::isfinite(s.jump_charge_s)&&s.jump_charge_s>=0&&
+        (!s.dodge_command||((s.dodge_command==NAUTILUS_DODGE_FORWARD||s.dodge_command==NAUTILUS_STEP_EVADE)&&
+            positive(s.dodge_duration_s)&&positive(s.dodge_distance_m)&&std::isfinite(s.dodge_elapsed_s)&&
+            s.dodge_elapsed_s>=0&&valid_unit(s.dodge_direction)));
+}
+
 }
 extern "C" {
+uint32_t nautilus_motion_available(void){return 1;}
+double nautilus_motion_step_seconds(void){return motion_step_s;}
 nautilus_error nautilus_motion_scene_create(double radius,double gravity,
     const nautilus_terrain_sample* terrain,uint32_t count,
     const nautilus_motion_obstacle* scenery,uint32_t ns,
@@ -51,47 +77,59 @@ nautilus_error nautilus_motion_scene_actors(nautilus_motion_scene* s,const nauti
     if(!s||count>2048||!valid_rows(rows,count,collider))return NAUTILUS_INVALID_ARGUMENT;
     try{if(count)s->actors.assign(rows,rows+count);else s->actors.clear();return NAUTILUS_OK;}catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }
+nautilus_error nautilus_motion_scene_action(nautilus_motion_state* state,const nautilus_motion_action* action){
+    if(!state||!action||!valid_state(*state))return NAUTILUS_INVALID_ARGUMENT;
+    State p(*state);
+    if(action->command==NAUTILUS_JUMP||action->command==NAUTILUS_JUMP_PRESS){
+        if(!positive(action->jump_hold_max_s)||!positive(action->jump_min_speed)||
+           !positive(action->jump_max_speed)||action->jump_min_speed>action->jump_max_speed)return NAUTILUS_INVALID_ARGUMENT;
+        p.jump.command(p.body,action->command,bool(action->admitted),action->jump_hold_max_s,
+                       action->jump_min_speed,action->jump_max_speed);
+    }else if(action->command==NAUTILUS_DODGE_FORWARD||action->command==NAUTILUS_STEP_EVADE){
+        if(action->admitted&&!p.dodge.active()){
+            if(!positive(action->dodge_duration_s)||!positive(action->dodge_distance_m)||!finite(action->direction))
+                return NAUTILUS_INVALID_ARGUMENT;
+            p.dodge={action->command,0.,action->dodge_duration_s,action->dodge_distance_m,
+                     dodge_direction(p.body.pose,action->direction),{}};
+            p.serial=action->serial;
+        }
+    }else if(action->command==NAUTILUS_MOTION_CANCEL){
+        p.dodge={};p.jump.jump_charge_s_=0;p.jump.air_jump_press_=false;
+    }else return NAUTILUS_INVALID_ARGUMENT;
+    p.write(*state);return NAUTILUS_OK;
+}
 nautilus_error nautilus_motion_scene_step(nautilus_motion_scene* s,nautilus_motion_state* state,double body_radius,double body_height,
     const nautilus_motion_input* in,const double* curve,uint32_t count,nautilus_vec3* foot){
-    if(!s||!state||!in||!foot||!valid_pose({state->p,state->f})||!positive(body_radius)||!positive(body_height)||
-       !std::isfinite(state->height_m)||!std::isfinite(state->vertical_speed_mps)||!std::isfinite(state->support_offset_m)||
-       !finite(in->velocity)||!finite(in->facing)||!finite(in->dodge_direction)||count>256||
-       !valid_rows(curve,count,[](double x){return std::isfinite(x);})||
-       (in->launch_jump&&!positive(in->jump_speed_mps))||
-       (in->dodge_command&&(!positive(in->dodge_duration_s)||!std::isfinite(in->dodge_elapsed_s)||
-                            !std::isfinite(in->dodge_distance_m))))return NAUTILUS_INVALID_ARGUMENT;
+    if(!s||!state||!in||!foot||!valid_state(*state)||!positive(body_radius)||!positive(body_height)||
+       !finite(in->movement)||!finite(in->facing)||!std::isfinite(in->walk_speed)||in->walk_speed<0||
+       !positive(in->sprint_speed)||!positive(in->crouch_speed)||!std::isfinite(in->movement_scale)||in->movement_scale<0||
+       !positive(in->jump_hold_max_s)||count>NAUTILUS_MOTION_CURVE_MAX||
+       !valid_rows(curve,count,[](double x){return std::isfinite(x)&&x>=0&&x<=1;})||
+       (state->dodge_command==NAUTILUS_DODGE_FORWARD&&count<2))return NAUTILUS_INVALID_ARGUMENT;
     try{
-        PlanetMotionState p{{state->p,state->f},state->height_m,state->vertical_speed_mps,state->support_offset_m,bool(state->air_jump_ready)};
-        if(in->launch_jump&&(!in->air_jump||p.air_jump_ready)){
-            p.vertical_speed_mps=in->jump_speed_mps;
-            p.air_jump_ready=!in->air_jump;
-        }
+        State p(*state);
+        p.dodge.curve={curve,count};
+        if(!p.dodge.active())p.dodge={};
         const double dt=motion_step_s;
+        p.jump.tick(in->charge_allowed&&!in->blocked&&!p.body.airborne()&&!p.dodge.active(),dt,in->jump_hold_max_s);
         const auto ground=[&](Vec3 up){return s->collision.height(up);};
-        const auto surface=s->collision.surface(p.pose.p);
+        const auto surface=s->collision.surface(p.body.pose.p);
         const double water=surface==NAUTILUS_WATER||surface==NAUTILUS_RIVER?.5:1.;
-        Vec3 direction=in->velocity;
-        double distance=std::sqrt(dot(direction,direction))*dt;
-        const bool dodge=in->dodge_command&&in->dodge_elapsed_s<in->dodge_duration_s;
-        if(dodge){
-            direction=in->dodge_direction;
-            distance=in->dodge_distance_m*(dodge_progress(in->dodge_command,in->dodge_elapsed_s+dt,in->dodge_duration_s,{curve,count})-
-                dodge_progress(in->dodge_command,in->dodge_elapsed_s,in->dodge_duration_s,{curve,count}));
-        }else if(dot(in->facing,in->facing)>1e-12)p.pose.f=toward(p.pose.p,in->facing);
+        const double speed=stance_speed(in->stance,in->aiming,in->walk_speed,in->sprint_speed,in->crouch_speed);
+        const auto before=p.body.pose.p;
         Vec3 delta{};
-        if(dot(direction,direction)>1e-12&&distance>0){
-            direction=toward(p.pose.p,direction);
-            delta=scale(direction,motion_ground_speed({p.pose.p,direction},distance*water/dt,s->radius,s->gravity,ground)*dt);
-        }
-        std::vector<nautilus_motion_collider> nearby;
-        for(const auto& a:s->actors){
-            const Vec3 off{a.up.x-p.pose.p.x,a.up.y-p.pose.p.y,a.up.z-p.pose.p.z};
-            const double reach=std::sqrt(dot(delta,delta))+body_radius+a.radius+.5;
-            if(dot(off,off)*s->radius*s->radius<=reach*reach)nearby.push_back(a);
-        }
-        s->collision.step(p,body_radius,body_height,delta,dt,true,s->gravity,nearby);
-        *state={p.pose.p,p.pose.f,p.height_m,p.vertical_speed_mps,p.support_offset_m,uint32_t(p.air_jump_ready)};
-        *foot=scale(p.pose.p,s->radius+ground(p.pose.p)+p.height_m+p.support_offset_m);
+        std::optional<Vec3> walk_forward;
+        drive_motion(p.body.pose,walk_forward,{in->movement,in->facing,dot(in->movement,in->movement)>1e-12?1:0,0,
+            speed,in->movement_scale,0.,water,bool(in->blocked)},p.dodge,dt,
+            [&](Vec3 direction,double distance,bool){
+                p.body.pose.f=direction;
+                delta=scale(direction,motion_ground_speed({p.body.pose.p,direction},distance/dt,s->radius,s->gravity,ground)*dt);
+            });
+        s->collision.step(p.body,p.jump.air_jump_ready_,body_radius,body_height,delta,dt,true,s->gravity,s->actors);
+        if(p.dodge.active())p.dodge.direction=transport_tangent(before,p.body.pose.p,p.dodge.direction);
+        else {p.dodge={};p.serial=0;}
+        p.write(*state);
+        *foot=scale(p.body.pose.p,s->radius+ground(p.body.pose.p)+p.body.height_+p.body.support_offset_m);
         return NAUTILUS_OK;
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }

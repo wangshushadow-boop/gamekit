@@ -6,16 +6,17 @@
 using namespace nautilus;
 namespace {
 void check(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
-constexpr double radius=256.,dt=.02;
+constexpr double radius=256.,dt=motion_step_s;
+struct PlanetMotionState : MotionBodyState, JumpMotionState {};
 void scene(gamekit::physics::World& world){
     // 只验证相同局部场景下的共享步进；正式星球几何和弱网另行验收。
     world.add_box({0,radius-.5,0},{0,1,0},{8,.5,8});
     world.optimize();
 }
 void step(gamekit::physics::World& world,PlanetMotionState& state,Vec3 delta){
-    step_planet_motion(world,state,.32,1.8,delta,dt,true,radius,10.,[](Vec3){return 0.;});
+    step_planet_motion(world,state,state.air_jump_ready_,.32,1.8,delta,dt,true,radius,10.,[](Vec3){return 0.;});
 }
-Vec3 foot(const PlanetMotionState& s){return scale(s.pose.p,radius+s.height_m+s.support_offset_m);}
+Vec3 foot(const PlanetMotionState& s){return scale(s.pose.p,radius+s.height_+s.support_offset_m);}
 double error(const PlanetMotionState& a,const PlanetMotionState& b){
     const auto x=foot(a),y=foot(b);
     return std::hypot(x.x-y.x,x.y-y.y,x.z-y.z);
@@ -23,9 +24,9 @@ double error(const PlanetMotionState& a,const PlanetMotionState& b){
 void same(const PlanetMotionState& a,const PlanetMotionState& b){
     auto near=[](double x,double y){return std::abs(x-y)<1e-5;};
     auto vector=[&](Vec3 x,Vec3 y){return near(x.x,y.x)&&near(x.y,y.y)&&near(x.z,y.z);};
-    check(error(a,b)<1e-4&&vector(a.pose.f,b.pose.f)&&near(a.height_m,b.height_m)&&
-          near(a.vertical_speed_mps,b.vertical_speed_mps)&&near(a.support_offset_m,b.support_offset_m)&&
-          a.air_jump_ready==b.air_jump_ready,"independent world motion mismatch");
+    check(error(a,b)<1e-4&&vector(a.pose.f,b.pose.f)&&near(a.height_,b.height_)&&
+          near(a.vertical_speed_,b.vertical_speed_)&&near(a.support_offset_m,b.support_offset_m)&&
+          a.air_jump_ready_==b.air_jump_ready_,"independent world motion mismatch");
 }
 }
 int main(){
@@ -41,16 +42,16 @@ int main(){
     }
     check(a.pose.p.x>0.,"character did not advance");
     // 直接给定已准入的起跳状态，不冒充蓄力或二段跳准入测试。
-    a.vertical_speed_mps=b.vertical_speed_mps=4.;
-    a.air_jump_ready=b.air_jump_ready=true;
+    a.vertical_speed_=b.vertical_speed_=4.;
+    a.air_jump_ready_=b.air_jump_ready_=true;
     double peak=0.;
     for(int i=0;i<90;++i){
         step(authority,a,{});step(prediction,b,{});same(a,b);
-        peak=std::max(peak,a.height_m);
+        peak=std::max(peak,a.height_);
         max_error=std::max(max_error,error(a,b));
     }
     check(peak>.15,"character did not rise");
-    check(a.height_m==0.&&!a.air_jump_ready,"landing did not reset jump state");
+    check(a.height_==0.&&!a.air_jump_ready_,"landing did not reset jump state");
     const auto saved=a;
     step(prediction,b,scale(b.pose.f,.03));
     same(a,saved);

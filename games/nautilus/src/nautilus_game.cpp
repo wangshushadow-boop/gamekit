@@ -152,7 +152,7 @@ uint32_t Game::update(double elapsed_ms){
     if(std::none_of(members_.begin(),members_.end(),[&](const Member& m){return actors_[m.index].session!=0;}))return 0;
     profiler_.begin(elapsed_ms);npc_system_.begin_frame();
     const auto steps=clock_.accumulate(elapsed_ms);
-    for(uint32_t i=0;i<steps;++i)step(.02);
+    for(uint32_t i=0;i<steps;++i)step(motion_step_s);
     profiler_.end(steps,clock_.backlog(),clock_.dropped());
     return steps;
 }

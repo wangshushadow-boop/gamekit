@@ -29,7 +29,7 @@ std::optional<Pose> MovementSystem::guest_spawn()const{
             auto candidate=place(offset*std::sin(a),-offset*std::cos(a),config_.radius);
             if(!spatial_.clear_footprint(candidate.p,radius))continue;
             const bool occupied=std::any_of(actors_.begin(),actors_.end(),[&](const auto& other){
-                return spatial_.distance(candidate.p,other.pose.p)<radius+body_radius(other.kind)+.04;
+                return other.present()&&spatial_.distance(candidate.p,other.pose.p)<radius+body_radius(other.kind)+.04;
             });
             if(occupied)continue;
             candidate.f=transport_tangent(Pose{}.p,candidate.p,Pose{}.f);
@@ -59,7 +59,7 @@ bool MovementSystem::execute(ActorRuntime& actor,const ActorCommand& command,dou
     if(command.dodge_direction)actor.pose.f=*command.dodge_direction;
     // 动作曲线给出本步平地位移；统一修正后再限制接敌距离、查询碰撞。
     distance_m=std::clamp(ground_speed(actor.pose,distance_m/dt)*dt,-limit_m,limit_m);
-    if(player_motion_&&actor.session){
+    if(uses_jolt(actor)){
         const auto delta=scale(actor.pose.f,distance_m);
         if(!pending_motion_)return move_player(actor,delta,dt,false);
         *pending_motion_=add(*pending_motion_,delta);
@@ -71,7 +71,7 @@ bool MovementSystem::execute(ActorRuntime& actor,const ActorCommand& command,dou
     const double reach=std::abs(distance_m)+3*radius+.08+max_body_radius();
     for(auto i:spatial_.actors_near(actor.pose.p,reach,actors_.size())){
         const auto& other=actors_[i];
-        if(other.id==actor.id||!other.id)continue;
+        if(other.id==actor.id||!other.id||!other.present())continue;
         if(actor.height_>=other.height_+bodies_[other.kind].height||
            other.height_>=actor.height_+bodies_[actor.kind].height)continue;
         const auto stats=characters_.get_snapshot(other.id);
@@ -103,7 +103,7 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     const auto& c=config_;
     auto& input=*player.control;
 
-    const bool physical=player_motion_&&player.session;
+    const bool physical=uses_jolt(player);
     if(physical)pending_motion_=Vec3{};
     else if(player.vertical_speed_||player.height_){
         const double previous=player.height_;
@@ -113,7 +113,7 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
             const double radius=body_radius(player.kind);
             for(auto i:spatial_.actors_near(player.pose.p,radius+max_body_radius(),actors_.size())){
                 const auto& other=actors_[i];
-                if(!other.id||other.id==player.id)continue;
+                if(!other.id||other.id==player.id||!other.present())continue;
                 const double top=other.height_+bodies_[other.kind].height;
                 if(top>previous||top<=player.height_||
                    spatial_.distance(player.pose.p,other.pose.p)>=radius+body_radius(other.kind))continue;
@@ -136,7 +136,7 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     if(player.stance_==NAUTILUS_SPRINT&&!actions.spend_stamina(player,c.sprint_stamina_per_s*dt))player.stance_=NAUTILUS_WALK;
     const bool bow_aim=projectile&&sustained==AbilityKind::aim;
     speed=stance_speed(player.stance_,bow_aim,speed,c.sprint_speed,c.crouch_speed);
-    if(water_at(player.pose.p))speed*=.5;
+    const double water=water_at(player.pose.p)?.5:1.;
     // 主动移动倍率由动作定义提供，自动接敌仍使用未缩放的移动速度。
     const double movement_scale=actions.movement_scale(player,bow_aim);
     if(player.status.push_remaining_s>1e-9&&player.status.push_remaining_m>1e-9){
@@ -148,52 +148,29 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
         player.status.push_remaining_m=std::max(0.,player.status.push_remaining_m-displacement);
         player.status.push_remaining_s=std::max(0.,player.status.push_remaining_s-slice);
     }
-    if(player.status.staggered()){
-        input.walk_forward_.reset();
-    }else if(actions.dodge_elapsed(player)>=0){
-        input.walk_forward_.reset();
-        const bool step_dodge=player.state.body().timeline.id()==NAUTILUS_STEP_EVADE;
-        player.stance_=step_dodge?NAUTILUS_STEP_DODGE:NAUTILUS_DODGE;
-        const double previous=player.state.body().timeline.elapsed();
-        player.state.body().timeline.advance(dt);
-        const double next=player.state.body().timeline.elapsed();
-        // 权威位移以米计算；两种闪避均保存原朝向，球面法向变化时平行传输。
-        const double distance_m=input.dodge_distance_m_;
-        const double delta=distance_m*(actions.dodge_progress(player,next)-actions.dodge_progress(player,previous));
-        const auto before_pose=player.pose;
-        execute(player,ActorCommand::move(player.id,toward(before_pose.p,input.dodge_direction_)),delta*(water_at(before_pose.p)?.5:1.),dt,false);
-        input.dodge_direction_=player.pose.f;
-        player.pose.f=transport_tangent(before_pose.p,player.pose.p,before_pose.f);
-    }else if(movement_scale<=0){
-        // 挥击动画双脚着地，收招后恢复方向输入。
-        input.walk_forward_.reset();
-    }else if(input.movement_){
-        if(input.walk_){
-            execute(player,ActorCommand::move(player.id,toward(player.pose.p,*input.movement_)),speed*dt*movement_scale,dt,false,true);
-        }
-        if(dot(input.facing_,input.facing_)>0)player.pose.f=toward(player.pose.p,input.facing_);
-    }else if(input.walk_){
-        // 持续行走时保留输入基准，避免每个固定步都在上一次斜向上再转 45 度。
-        Pose movement{player.pose.p,input.walk_forward_.value_or(player.pose.f)};
-        const double offset=input.walk_*input.steer_*std::numbers::pi/4;
-        if(input.steer_)turn(movement,offset);
-        const auto requested_facing=movement.f;
-        execute(player,ActorCommand::move(player.id,movement.f),input.walk_*speed*dt*movement_scale,dt,false,true);
-        movement=player.pose;
-        // 身体朝向保持输入意图的切向投影，不因侧滑实际速度而突然旋转。
-        player.pose.f=toward(movement.p,requested_facing);
-        movement.f=player.pose.f;
-        if(input.steer_)turn(movement,-offset);
-        input.walk_forward_=movement.f;
-    }else{
-        input.walk_forward_.reset();
-        if(input.steer_)turn(player.pose,input.steer_*c.turn_speed*dt);
+    DodgeMotion dodge;
+    const bool staggered=player.status.staggered();
+    if(!staggered&&actions.dodge_elapsed(player)>=0){
+        auto& timeline=player.state.body().timeline;
+        dodge={timeline.id(),timeline.elapsed(),actions.dodge_duration(player),input.dodge_distance_m_,
+               input.dodge_direction_,input.dodge_curve_};
+        player.stance_=dodge.command==NAUTILUS_STEP_EVADE?NAUTILUS_STEP_DODGE:NAUTILUS_DODGE;
+        // 权威动作时钟仍由 ActionSystem 管理；共享控制器仅消费本步区间。
+        timeline.advance(dt);
     }
+    const auto before=player.pose.p;
+    drive_motion(player.pose,input.walk_forward_,{input.movement_,input.facing_,input.walk_,input.steer_,
+        speed,movement_scale,c.turn_speed,water,staggered},dodge,dt,
+        [&](Vec3 direction,double distance,bool slide){
+            execute(player,ActorCommand::move(player.id,direction),distance,dt,false,slide);
+        });
     if(physical){
         const auto displacement=*pending_motion_;
         pending_motion_.reset();
         move_player(player,displacement,dt,true);
+        if(dodge.command)dodge.direction=transport_tangent(before,player.pose.p,dodge.direction);
     }
-    return speed;
+    if(dodge.command)input.dodge_direction_=dodge.direction;
+    return speed*water;
 }
 }

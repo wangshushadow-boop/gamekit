@@ -83,7 +83,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
        c.human_poise<=0||c.rabbit_poise<=0||c.beast_poise<=0||c.charge_poise_scale<1||c.poise_recovery_per_s<=0)
         throw std::runtime_error("P3 战斗配置非法");
     const auto curve=n["dodge_curve"];
-    if(!curve.IsSequence()||curve.size()<2||c.dodge_duration_s<=0||
+    if(!curve.IsSequence()||curve.size()<2||curve.size()>NAUTILUS_MOTION_CURVE_MAX||c.dodge_duration_s<=0||
         c.dodge_distance_m<=0)throw std::runtime_error("闪避配置非法");
     c.dodge_curve.resize(curve.size());
     for(size_t i=0;i<c.dodge_curve.size();++i){

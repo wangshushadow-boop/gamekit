@@ -92,12 +92,11 @@ protected:
         ClassDB::bind_method(D_METHOD("motion_scene_start","radius","gravity","terrain","scenery","resources"),&NautilusBridge::motion_scene_start);
         ClassDB::bind_method(D_METHOD("motion_scene_gravity","gravity"),&NautilusBridge::motion_scene_gravity);
         ClassDB::bind_method(D_METHOD("motion_scene_update","buildings","actors"),&NautilusBridge::motion_scene_update);
-        ClassDB::bind_method(D_METHOD("motion_scene_step","state","velocity","facing","profile","elapsed","launch","radius","height"),&NautilusBridge::motion_scene_step);
+        ClassDB::bind_method(D_METHOD("motion_scene_step","state","input","radius","height"),&NautilusBridge::motion_scene_step);
+        ClassDB::bind_method(D_METHOD("motion_scene_action","state","action","config"),&NautilusBridge::motion_scene_action);
+        ClassDB::bind_static_method("NautilusBridge",D_METHOD("motion_step_seconds"),&nautilus_motion_step_seconds);
         ClassDB::bind_method(D_METHOD("sample_attack","row","age","elapsed","prepare_s","heavy_s"),&NautilusBridge::sample_attack);
         ClassDB::bind_method(D_METHOD("predict_action","pending","command","flags","moving","airborne","now","prepare_s","heavy_s","charge_s"),&NautilusBridge::predict_action);
-        ClassDB::bind_static_method("NautilusBridge",D_METHOD("stance_speed","stance","aiming","walk","sprint","crouch"),&nautilus::stance_speed);
-        ClassDB::bind_static_method("NautilusBridge",D_METHOD("jump_launch_speed","air","charge","minimum","maximum"),&nautilus::jump_launch_speed);
-        ClassDB::bind_static_method("NautilusBridge",D_METHOD("dodge_progress","command","elapsed","duration","curve"),&NautilusBridge::dodge_progress);
         ClassDB::bind_method(D_METHOD("gear_info","id"), &NautilusBridge::gear);
         ClassDB::bind_method(D_METHOD("inspect_yaml","source"),&NautilusBridge::inspect_yaml);
         ClassDB::bind_method(D_METHOD("tuning_error"),&NautilusBridge::tuning_error);
@@ -169,9 +168,7 @@ public:
         action_gates=read_gates(actions);
         pose_gates=read_gates(poses);
     }
-    static double dodge_progress(uint32_t command,double elapsed,double duration,const PackedFloat64Array& curve){
-        return nautilus::dodge_progress(command,elapsed,duration,{curve.ptr(),static_cast<size_t>(curve.size())});
-    }
+
     Dictionary predict_action(const Array& pending,int command,int flags,bool moving,bool airborne,double now,double prepare_s,double heavy_s,double charge_s) const {
         std::vector<nautilus_predicted_input> inputs;
         inputs.reserve(pending.size());
@@ -237,28 +234,51 @@ public:
         const auto result=nautilus_motion_scene_buildings(prediction_scene,blocks.data(),uint32_t(blocks.size()));
         return result==NAUTILUS_OK?nautilus_motion_scene_actors(prediction_scene,nearby.data(),uint32_t(nearby.size())):result;
     }
-    Dictionary motion_scene_step(const Dictionary& state,Vector3 velocity,Vector3 facing,const Dictionary& profile,
-                                 double elapsed,bool launch,double radius,double height){
-        nautilus_motion_state motion{motion_vector(state["p"]),motion_vector(state["f"]),double(state["height"]),
-            double(state["vertical_speed"]),double(state["support_offset"]),uint32_t(bool(state["air_jump_ready"]))};
-        nautilus_motion_input input{};
-        input.velocity=motion_vector(velocity);input.facing=motion_vector(facing);
-        if(profile.has("distance")){
-            input.dodge_direction=motion_vector(profile["direction"]);
-            input.dodge_command=uint32_t(int64_t(profile["action"]));
-            input.dodge_elapsed_s=elapsed;input.dodge_duration_s=double(profile["duration"]);
-            input.dodge_distance_m=double(profile["distance"]);
-        }else if(launch&&profile.has("speed")){
-            input.launch_jump=1;input.air_jump=bool(profile.get("air",false));input.jump_speed_mps=double(profile["speed"]);
-        }
-        const PackedFloat64Array curve=profile.get("curve",PackedFloat64Array());
+    static nautilus_motion_state read_motion(const Dictionary& s){
+        return {motion_vector(s["p"]),motion_vector(s["f"]),double(s["height"]),double(s["vertical_speed"]),
+            double(s["support_offset"]),uint32_t(bool(s["air_jump_ready"])),uint32_t(bool(s["air_jump_press"])),
+            double(s["jump_charge"]),uint32_t(int64_t(s["dodge_command"])),double(s["dodge_elapsed"]),
+            double(s["dodge_duration"]),double(s["dodge_distance"]),motion_vector(s["dodge_direction"]),
+            uint64_t(int64_t(s["dodge_serial"]))};
+    }
+    static Dictionary write_motion(const nautilus_motion_state& m,const Dictionary& source){
+        Dictionary result=source.duplicate();
+        result["p"]=vec(m.p);result["f"]=vec(m.f);result["height"]=m.height_m;
+        result["vertical_speed"]=m.vertical_speed_mps;result["support_offset"]=m.support_offset_m;
+        result["air_jump_ready"]=bool(m.air_jump_ready);result["air_jump_press"]=bool(m.air_jump_press);
+        result["jump_charge"]=m.jump_charge_s;result["dodge_command"]=m.dodge_command;
+        result["dodge_elapsed"]=m.dodge_elapsed_s;result["dodge_duration"]=m.dodge_duration_s;
+        result["dodge_distance"]=m.dodge_distance_m;result["dodge_direction"]=vec(m.dodge_direction);
+        result["dodge_serial"]=int64_t(m.dodge_serial);
+        return result;
+    }
+    Dictionary motion_scene_action(const Dictionary& state,const Dictionary& action,const Dictionary& config){
+        auto m=read_motion(state);
+        const auto old_serial=m.dodge_serial;
+        const auto old_command=m.dodge_command;
+        const nautilus_motion_action a{uint32_t(int64_t(action["key"])),uint32_t(bool(action["admitted"])),
+            motion_vector(action.get("direction",Vector3{})),double(config["jump_s"]),double(config["jump_min"]),
+            double(config["jump_max"]),double(action.get("duration",0.)),double(action.get("distance",0.)),
+            uint64_t(int64_t(action["seq"]))};
+        if(nautilus_motion_scene_action(&m,&a)!=NAUTILUS_OK)return {};
+        auto out=write_motion(m,state);
+        if(!m.dodge_command)out["curve"]=PackedFloat64Array();
+        else if(m.dodge_serial!=old_serial||m.dodge_command!=old_command)
+            out["curve"]=action.get("curve",PackedFloat64Array());
+        return out;
+    }
+    Dictionary motion_scene_step(const Dictionary& state,const Dictionary& in,double radius,double height){
+        auto motion=read_motion(state);
+        const nautilus_motion_input input{motion_vector(in["movement"]),motion_vector(in["facing"]),
+            double(in["walk_speed"]),double(in["sprint_speed"]),double(in["crouch_speed"]),
+            double(in["movement_scale"]),double(in["jump_s"]),uint32_t(int64_t(in["stance"])),
+            uint32_t(bool(in["aiming"])),uint32_t(bool(in["charge_allowed"])),uint32_t(bool(in["blocked"]))};
+        const PackedFloat64Array curve=state.get("curve",PackedFloat64Array());
         nautilus_vec3 foot{};
         if(nautilus_motion_scene_step(prediction_scene,&motion,radius,height,&input,curve.ptr(),
                                       uint32_t(curve.size()),&foot)!=NAUTILUS_OK)return {};
-        Dictionary result;
-        result["p"]=vec(motion.p);result["f"]=vec(motion.f);result["height"]=motion.height_m;
-        result["vertical_speed"]=motion.vertical_speed_mps;result["support_offset"]=motion.support_offset_m;
-        result["air_jump_ready"]=bool(motion.air_jump_ready);result["foot"]=vec(foot);
+        auto result=write_motion(motion,state);
+        result["foot"]=vec(foot);
         return result;
     }
     ~NautilusBridge() override { nautilus_motion_scene_destroy(prediction_scene);nautilus_destroy(ctx); }

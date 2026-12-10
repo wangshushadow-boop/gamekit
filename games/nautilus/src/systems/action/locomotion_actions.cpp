@@ -29,21 +29,15 @@ CommandGate LocomotionActions::jump_gate(const ActorRuntime& actor) const {
 void LocomotionActions::press_jump(ActorRuntime& actor) {
     const auto tags=queries_.actor_tags(actor);
     const bool started=air_jump_gate().decide(tags)==Admission::start;
-    actor.control->apply_jump_input(NAUTILUS_JUMP_PRESS,(tags&action_tags::airborne)!=0,started);
-    if(started)actor.vertical_speed_=jump_launch_speed(true,0.,ctx_.config_.jump_min_speed,ctx_.config_.jump_speed);
+    actor.control->command(actor,NAUTILUS_JUMP_PRESS,started,ctx_.config_.jump_hold_max_s,
+                           ctx_.config_.jump_min_speed,ctx_.config_.jump_speed);
 }
 
 void LocomotionActions::jump(ActorRuntime& actor) {
-    // 起跳命令代表释放空格，先取出并清空蓄力，失败时也不保留旧输入。
-    const double charge=actor.control->jump_charge_s_/ctx_.config_.jump_hold_max_s;
-    (*actor.control).jump_charge_s_=0;
-    // 空中按下已经处理，即使一直按到落地，松键也不再触发地面跳。
     const auto admission=jump_gate(actor).decide(queries_.actor_tags(actor));
-    actor.control->apply_jump_input(NAUTILUS_JUMP,false,admission!=Admission::reject);
-    if(admission==Admission::reject)return;
+    actor.control->command(actor,NAUTILUS_JUMP,admission!=Admission::reject,ctx_.config_.jump_hold_max_s,
+                           ctx_.config_.jump_min_speed,ctx_.config_.jump_speed);
     if(admission==Admission::interrupt)abilities_.cancel_attack(actor);
-    // 蓄力只改变起跳初速度；竖直积分继续由现有运动执行器负责。
-    actor.vertical_speed_=jump_launch_speed(false,charge,ctx_.config_.jump_min_speed,ctx_.config_.jump_speed);
 }
 
 CommandGate LocomotionActions::dodge_gate(const ActorRuntime& actor,uint32_t kind) const {
@@ -69,8 +63,7 @@ bool LocomotionActions::dodge(ActorRuntime& actor, uint32_t kind,std::optional<V
     // 成功开始才扣体力；已提交伤害保留，剩余命中与连击全部取消。
     abilities_.cancel_attack(actor);actor.state.body().buffer.clear();
     auto& player=actor;
-    Vec3 desired=direction?(dot(*direction,*direction)>0?*direction:scale(player.pose.f,-1)):player.pose.f;
-    (*actor.control).dodge_direction_=toward(player.pose.p,desired);
+    actor.control->dodge_direction_=dodge_direction(player.pose,direction);
     // 位移方向与业务朝向完全分离；翻滚的临时转身仅由表现层处理。
     const double duration=kind==NAUTILUS_STEP_EVADE?ctx_.config_.step_dodge_duration_s:ctx_.config_.dodge_duration_s;
     // 本次动作固定使用起手时的参数，热调从下一次起手生效。
@@ -89,8 +82,7 @@ CommandGate LocomotionActions::jump_charge_gate(const ActorRuntime& actor) const
 
 void LocomotionActions::tick_jump_charge(ActorRuntime& actor,double dt) {
     // 地面按住只累计蓄力，松开命令在上面的动作处理阶段消费此前的时间。
-    if((actor.control->flags_&NAUTILUS_INPUT_JUMP_HELD)&&jump_charge_gate(actor).decide(queries_.actor_tags(actor))==Admission::start)
-        (*actor.control).jump_charge_s_=std::min(ctx_.config_.jump_hold_max_s,(*actor.control).jump_charge_s_+dt);
-    else (*actor.control).jump_charge_s_=0;
+    actor.control->tick((actor.control->flags_&NAUTILUS_INPUT_JUMP_HELD)&&
+        jump_charge_gate(actor).decide(queries_.actor_tags(actor))==Admission::start,dt,ctx_.config_.jump_hold_max_s);
 }
 }

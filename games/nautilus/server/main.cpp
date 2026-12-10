@@ -44,7 +44,7 @@ struct Peer {
     std::string cookie=ticket();
     sockaddr_in datagram_address{};
     uint64_t applied=0,reliable_seq=0,motion_seq=0,aim_seq=0;
-    uint64_t rules_sent=0,tuning_ack=0;
+    uint64_t rules_sent=0,tuning_ack=0,collision_revision=0;
     bool tuning_reply=false;
     std::string tuning_error;
     Clock::time_point datagram_time{};
@@ -76,7 +76,8 @@ struct Peer {
         }
         if(datagram&&op=="A"&&serial<=aim_seq)return false;
         uint64_t ack=0;
-        if(!command(g,session,op+" "+std::to_string(++applied)+rest,result,&ack))return false;
+        if(!command(g,session,op+" "+std::to_string(++applied)+rest,result,&ack,
+                    op!="I"||serial>motion_seq))return false;
         if(op=="A")aim_seq=std::max(aim_seq,serial);
         if(ack){movement_ack=std::max(movement_ack,serial);motion_seq=std::max(motion_seq,serial);}
         return true;
@@ -171,7 +172,9 @@ void send_frame(Game& g,std::vector<Peer>& peers,Clock::time_point now,const Int
         const auto view=g.player_view(p.session,false).value();
         p.interest.select(world,self,view.tick,online);
         p.sent=now;
-        p.output=snapshot(g,view,p.seat,p.result,world,p.interest,online.size(),p.pending_hits,p.needs_map,p.movement_ack);
+        const bool include_map=p.needs_map||p.collision_revision!=g.physics_scene_revision();
+        p.output=snapshot(g,view,p.seat,p.result,world,p.interest,online.size(),p.pending_hits,include_map,p.movement_ack);
+        p.collision_revision=g.physics_scene_revision();
         p.output.insert(1,"\"reliable_ack\":"+std::to_string(p.reliable_seq)+",");
         if(p.rules_sent!=live.revision||p.tuning_reply){
             std::ostringstream fields;
@@ -200,8 +203,8 @@ void send_motion(Game& g,std::vector<Peer>& peers,Clock::time_point now){
         const auto motion=g.player_motion(p.session);
         if(!motion)continue;
         std::ostringstream o;
-        o<<std::setprecision(11)<<"{\"tick\":"<<g.snapshot_header().tick<<",\"motion\":["<<motion->id<<','<<motion->pose.p<<','<<motion->pose.f
-         <<','<<motion->foot<<','<<motion->height<<','<<p.movement_ack<<','<<motion->vertical_speed<<','<<motion->support_offset<<','<<motion->air_jump_ready<<"]}\n";
+        write_motion_packet(o,g.snapshot_header().tick,*motion,p.movement_ack,p.reliable_seq);
+        o<<'\n';
         p.output=o.str();p.sent=now;
     }
 }
@@ -246,8 +249,7 @@ void write_datagrams(int fd,Game& g,std::vector<Peer>& peers,const InterestRules
         const auto motion=g.player_motion(source.session);
         if(!motion)continue;
         std::ostringstream out;
-        out<<std::setprecision(11)<<"{\"tick\":"<<tick<<",\"motion\":["<<motion->id<<','<<motion->pose.p
-           <<','<<motion->pose.f<<','<<motion->foot<<','<<motion->height<<','<<source.movement_ack<<','<<motion->vertical_speed<<','<<motion->support_offset<<','<<motion->air_jump_ready<<"]}";
+        write_motion_packet(out,tick,*motion,source.movement_ack,source.reliable_seq);
         packets.emplace(motion->id,out.str());
     }
     for(auto& dest:peers){

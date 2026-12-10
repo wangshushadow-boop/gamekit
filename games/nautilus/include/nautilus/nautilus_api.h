@@ -108,16 +108,32 @@ typedef struct nautilus_terrain_sample { float height_m; uint32_t surface; } nau
 typedef struct nautilus_motion_scene nautilus_motion_scene;
 typedef struct nautilus_motion_obstacle { nautilus_vec3 p; double radius; uint32_t kind; } nautilus_motion_obstacle;
 typedef struct nautilus_motion_collider { nautilus_vec3 base,up; double radius,height; } nautilus_motion_collider;
+enum { NAUTILUS_MOTION_CURVE_MAX=64, NAUTILUS_MOTION_CANCEL=1002 };
 typedef struct nautilus_motion_state {
     nautilus_vec3 p,f;
     double height_m,vertical_speed_mps,support_offset_m;
-    uint32_t air_jump_ready;
+    uint32_t air_jump_ready,air_jump_press;
+    double jump_charge_s;
+    uint32_t dodge_command;
+    double dodge_elapsed_s,dodge_duration_s,dodge_distance_m;
+    nautilus_vec3 dodge_direction;
+    uint64_t dodge_serial;
 } nautilus_motion_state;
 typedef struct nautilus_motion_input {
-    nautilus_vec3 velocity,facing,dodge_direction;
-    double dodge_elapsed_s,dodge_duration_s,dodge_distance_m,jump_speed_mps;
-    uint32_t dodge_command,launch_jump,air_jump;
+    nautilus_vec3 movement,facing;
+    double walk_speed,sprint_speed,crouch_speed,movement_scale,jump_hold_max_s;
+    uint32_t stance,aiming,charge_allowed,blocked;
 } nautilus_motion_input;
+typedef struct nautilus_motion_action {
+    uint32_t command,admitted;
+    nautilus_vec3 direction;
+    double jump_hold_max_s,jump_min_speed,jump_max_speed,dodge_duration_s,dodge_distance_m;
+    uint64_t serial;
+} nautilus_motion_action;
+/* 无 Jolt 的原生构建明确返回 NAUTILUS_DENIED，不启用第二套预测规则。 */
+NAUTILUS_API uint32_t nautilus_motion_available(void);
+NAUTILUS_API double nautilus_motion_step_seconds(void);
+NAUTILUS_API nautilus_error nautilus_motion_scene_action(nautilus_motion_state*,const nautilus_motion_action*);
 /* 地形按固定经纬网格传入；形状单位为米。场景和所有输入数据由调用者独立维护。 */
 NAUTILUS_API nautilus_error nautilus_motion_scene_create(double radius,double gravity,
     const nautilus_terrain_sample* terrain,uint32_t terrain_count,

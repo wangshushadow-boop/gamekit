@@ -190,9 +190,7 @@ func send(kind:String,args:String,continuous:bool=false)->void:
 	sequence+=1
 	if continuous and motion_channel.send_move("%s %d %s"%[kind,sequence,args]):return
 	if kind=="X":
-		frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,0)
-		frame.actions.cancel()
-		frame.timeline.end_profile()
+		frame.cancel_prediction(sequence)
 	if kind=="S":frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,frame.actions.held_flags,-1,latest,int(args))
 	if peer.put_data(("%s %d %s\n"%[kind,sequence,args]).to_utf8_buffer())!=OK:stop("发送失败，请重连")
 

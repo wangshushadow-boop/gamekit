@@ -4,6 +4,7 @@
 #include <span>
 #include <stdexcept>
 #include <vector>
+#include <tuple>
 
 namespace nautilus {
 // 场景只持有几何和 Jolt 世界；两端使用相同的地表、住宅、障碍形状构建。
@@ -43,7 +44,7 @@ public:
         for(const auto& row:rows)building_ids_.push_back(add(row.p,row.radius,building_height(row.radius)));
         building_rows_.assign(rows.begin(),rows.end());
     }
-    void step(PlanetMotionState& state,double body_radius,double body_height,Vec3 delta,double dt,
+    void step(MotionBodyState& state,bool& air_jump_ready,double body_radius,double body_height,Vec3 delta,double dt,
               bool integrate_gravity,double gravity,std::span<const nautilus_motion_collider> actors){
         // 临时角色碰撞体的生命周期仅限本次扫掠，绝不加入权威角色状态。
         struct TemporaryBodies {
@@ -51,9 +52,18 @@ public:
             std::vector<uint32_t> ids;
             ~TemporaryBodies(){for(auto id:ids)world.remove(id);}
         } bodies{world,{}};
-        bodies.ids.reserve(actors.size());
-        for(const auto& a:actors)bodies.ids.push_back(world.add_cylinder(vector(a.base),vector(a.up),a.radius,a.height));
-        step_planet_motion(world,state,body_radius,body_height,delta,dt,integrate_gravity,radius_,gravity,
+        // 两端在同一窄相邻域筛选并排序，服务端空间哈希只负责宽相候选。
+        nearby_.clear();
+        for(const auto& a:actors){
+            const Vec3 offset{a.up.x-state.pose.p.x,a.up.y-state.pose.p.y,a.up.z-state.pose.p.z};
+            const double reach=std::sqrt(dot(delta,delta))+body_radius+a.radius+.5;
+            if(dot(offset,offset)*radius_*radius_<=reach*reach)nearby_.push_back(a);
+        }
+        auto key=[](const auto& a){return std::tuple{a.base.x,a.base.y,a.base.z,a.up.x,a.up.y,a.up.z,a.radius,a.height};};
+        std::sort(nearby_.begin(),nearby_.end(),[&](const auto& a,const auto& b){return key(a)<key(b);});
+        bodies.ids.reserve(nearby_.size());
+        for(const auto& a:nearby_)bodies.ids.push_back(world.add_cylinder(vector(a.base),vector(a.up),a.radius,a.height));
+        step_planet_motion(world,state,air_jump_ready,body_radius,body_height,delta,dt,integrate_gravity,radius_,gravity,
                           [this](Vec3 up){return height(up);});
     }
     void optimize(){world.optimize();}
@@ -63,6 +73,7 @@ private:
     double radius_;
     std::vector<nautilus_terrain_sample> terrain_;
     gamekit::physics::World world;
+    std::vector<nautilus_motion_collider> nearby_;
     std::vector<uint32_t> building_ids_;
     std::vector<nautilus_motion_obstacle> building_rows_;
 };

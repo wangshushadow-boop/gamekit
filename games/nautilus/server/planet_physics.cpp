@@ -18,15 +18,10 @@ void Game::enable_planet_physics(){
             scene->buildings(rows);
             revision=spatial_system_.obstacle_revision();
         }
-        PlanetMotionState state{actor.pose,actor.height_,actor.vertical_speed_,actor.support_offset_m,
-                                actor.control->air_jump_ready_};
-        scene->step(state,body.radius,body.height,delta,dt,integrate_gravity,config_.gravity,nearby);
-        actor.pose=state.pose;
-        actor.height_=state.height_m;
-        actor.vertical_speed_=state.vertical_speed_mps;
-        actor.support_offset_m=state.support_offset_m;
-        actor.control->air_jump_ready_=state.air_jump_ready;
+        scene->step(actor,actor.control->air_jump_ready_,body.radius,body.height,delta,dt,
+                    integrate_gravity,config_.gravity,nearby);
     });
     physics_actor_capacity_=capacity;
+    if(!physics_scene_revision_)++physics_scene_revision_;
 }
 }

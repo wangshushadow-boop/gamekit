@@ -1,5 +1,5 @@
-#include "nautilus/actor/planet_collision_scene.hpp"
-#include "nautilus/actor/action_motion.hpp"
+#include "nautilus/nautilus_game.hpp"
+#include "nautilus/actor/motion_controller.hpp"
 #include <chrono>
 #include <iostream>
 #include <memory>
@@ -8,91 +8,157 @@
 using namespace nautilus;
 namespace {
 void check(bool ok,const char* msg){if(!ok)throw std::runtime_error(msg);}
-constexpr double radius=256.,gravity=10.,body_radius=.32,body_height=1.65;
-using Scene=std::unique_ptr<nautilus_motion_scene,decltype(&nautilus_motion_scene_destroy)>;
-Scene create(std::span<const nautilus_terrain_sample> samples){
-    nautilus_motion_scene* s=nullptr;
-    check(nautilus_motion_scene_create(radius,gravity,samples.data(),uint32_t(samples.size()),nullptr,0,nullptr,0,&s)==NAUTILUS_OK,"create scene");
-    return Scene(s,nautilus_motion_scene_destroy);
-}
-Vec3 initial_foot(const PlanetMotionState& s,const PlanetCollisionScene& world){
-    return scale(s.pose.p,radius+world.height(s.pose.p)+s.height_m+s.support_offset_m);
-}
 double dist(Vec3 a,Vec3 b){return std::hypot(a.x-b.x,a.y-b.y,a.z-b.z);}
-Vec3 direction(double x){return place(x,0,radius).p;}
-}
-int main(){
-    std::vector<nautilus_terrain_sample> samples(NAUTILUS_TERRAIN_WIDTH*NAUTILUS_TERRAIN_HEIGHT);
-    PlanetCollisionScene authority(radius,samples,32);
-    authority.optimize();
-    auto prediction=create(samples);
-    PlanetMotionState a;a.pose.f={1,0,0};
-    nautilus_motion_state b{a.pose.p,a.pose.f,0,0,0,0};
+using Scene=std::unique_ptr<nautilus_motion_scene,decltype(&nautilus_motion_scene_destroy)>;
+struct Comparison {
+    Game& game;
+    const Config& cfg;
+    uint64_t session,sequence=0;
+    Scene scene{nullptr,nautilus_motion_scene_destroy};
+    nautilus_motion_state predicted{};
     Vec3 foot{};
-    double max_error=0,total_us=0;
+    double radius=0,height=0,max_error=0,total_us=0;
     unsigned steps=0;
-    std::vector<nautilus_motion_collider> actors;
-    auto step=[&](double speed,Vec3 face,uint32_t dodge=0,double elapsed=0,double duration=1.,double distance=0.,
-                  bool jump=false,bool air=false,double launch=0.){
-        nautilus_motion_input input{};
-        input.velocity=scale({1,0,0},speed);input.facing=face;
-        input.dodge_command=dodge;input.dodge_direction={1,0,0};
-        input.dodge_elapsed_s=elapsed;input.dodge_duration_s=duration;input.dodge_distance_m=distance;
-        input.launch_jump=jump;input.air_jump=air;input.jump_speed_mps=launch;
-        const double curve[]{0,.3,.9,1.};
-        // 权威端按已准入动作构造米制位移，再调用正式场景 Motion Provider。
-        if(jump&&(!air||a.air_jump_ready)){a.vertical_speed_mps=launch;a.air_jump_ready=!air;}
-        double meters=speed*motion_step_s;
-        if(dodge)meters=distance*(dodge_progress(dodge,elapsed+motion_step_s,duration,curve)-dodge_progress(dodge,elapsed,duration,curve));
-        else if(dot(face,face)>0)a.pose.f=toward(a.pose.p,face);
-        const auto dir=toward(a.pose.p,{1,0,0});
-        const auto delta=scale(dir,motion_ground_speed({a.pose.p,dir},meters/motion_step_s,radius,gravity,
-            [&](Vec3 p){return authority.height(p);})*motion_step_s);
-        authority.step(a,body_radius,body_height,delta,motion_step_s,true,gravity,actors);
+    explicit Comparison(Game& g):game(g),cfg(g.movement_config()),session(g.primary_session()){
+        game.enable_planet_physics();
+        for(int i=0;i<15;++i)game.update(20);
+        auto initial=game.player_motion(session).value();
+        predicted=initial.state;foot=initial.foot;
+        std::vector<nautilus_motion_obstacle> scenery,resources;
+        for(auto& s:game.scenery())scenery.push_back({s.p,s.radius_m,s.kind});
+        for(auto& r:game.resources())resources.push_back({r.p,game.resource_radius(r.kind),r.kind});
+        nautilus_motion_scene* raw=nullptr;
+        check(nautilus_motion_available()==1,"physics capability");
+        check(nautilus_motion_scene_create(cfg.radius,cfg.gravity,game.terrain().data(),uint32_t(game.terrain().size()),
+              scenery.data(),uint32_t(scenery.size()),resources.data(),uint32_t(resources.size()),&raw)==NAUTILUS_OK,"create scene");
+        scene.reset(raw);
+    }
+    void sync_colliders(){
+        std::vector<nautilus_motion_obstacle> buildings;
+        for(auto& b:game.buildings())buildings.push_back({b.p,game.building_radius(b.kind),b.kind});
+        check(nautilus_motion_scene_buildings(scene.get(),buildings.data(),uint32_t(buildings.size()))==NAUTILUS_OK,"buildings");
+        std::vector<nautilus_actor> actors;
+        std::vector<std::pair<ActorId,ActorId>> targets;
+        std::vector<nautilus_motion_collider> all,others;
+        game.network_actors(actors,targets,&all);
+        const auto self=game.player_motion(session)->id;
+        for(size_t i=0;i<actors.size();++i){
+            if(actors[i].id==self){radius=all[i].radius;height=all[i].height;}
+            else if(actors[i].hp>0)others.push_back(all[i]);
+        }
+        check(radius>0&&height>0,"player collider");
+        check(nautilus_motion_scene_actors(scene.get(),others.data(),uint32_t(others.size()))==NAUTILUS_OK,"actors");
+    }
+    void step(Vec3 move={},Vec3 facing={},uint32_t flags=0,uint32_t action=0,
+              uint32_t stance=NAUTILUS_WALK,bool admitted=true){
+        sync_colliders();
+        const auto before=game.player_motion(session).value();
+        const auto speed=game.player_attributes().movement_speed_mps;
+        check(game.submit_player(session,++sequence,move,facing,flags,action)==NAUTILUS_OK,"submit actual Game input");
+        if(action){
+            const bool evade=action==NAUTILUS_STEP_EVADE;
+            const nautilus_motion_action cmd{action,uint32_t(admitted),move,cfg.jump_hold_max_s,cfg.jump_min_speed,
+                cfg.jump_speed,evade?cfg.step_dodge_duration_s:cfg.dodge_duration_s,
+                evade?cfg.step_dodge_distance_m:cfg.dodge_distance_m,sequence};
+            check(nautilus_motion_scene_action(&predicted,&cmd)==NAUTILUS_OK,"prediction action");
+        }
+        const nautilus_motion_input input{move,facing,speed,cfg.sprint_speed,cfg.crouch_speed,before.movement_scale,
+            cfg.jump_hold_max_s,stance,0,uint32_t(bool(flags&NAUTILUS_INPUT_JUMP_HELD)),uint32_t(before.blocked)};
         const auto begin=std::chrono::steady_clock::now();
-        check(nautilus_motion_scene_step(prediction.get(),&b,body_radius,body_height,&input,curve,4,&foot)==NAUTILUS_OK,"prediction step");
-        total_us+=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-begin).count();++steps;
-        max_error=std::max(max_error,dist(foot,initial_foot(a,authority)));
-        check(max_error<.003&&dist(a.pose.f,b.f)<.001&&std::abs(a.height_m-b.height_m)<.003&&
-              std::abs(a.vertical_speed_mps-b.vertical_speed_mps)<.001&&a.air_jump_ready==bool(b.air_jump_ready),"authority/prediction mismatch");
-    };
-    // 姿态速度和朝向；瞄准与蹲伏使用同一个速度函数。
-    for(auto stance:{NAUTILUS_WALK,NAUTILUS_SPRINT,NAUTILUS_CROUCH,NAUTILUS_GUARD})
-        for(int i=0;i<8;++i)step(stance_speed(stance,false,4,8,1),{1,0,0});
-    step(stance_speed(NAUTILUS_WALK,true,4,8,1),{0,0,-1});
-    for(int i=0;i<10;++i)step(0,{0,0,-1});
-    const auto before=a.pose.f;
-    for(int i=0;i<16;++i)step(0,{},NAUTILUS_STEP_EVADE,i*motion_step_s,.32,.5);
-    check(dot(before,a.pose.f)>.99,"dodge changed heading");
-    for(int i=0;i<20;++i)step(0,{},NAUTILUS_DODGE_FORWARD,i*motion_step_s,.4,.5);
-    step(0,{},0,0,1,0,true,false,jump_launch_speed(false,.8,2.5,5.));
-    for(int i=0;i<7;++i)step(0,{});
-    check(a.height_m>.1&&a.air_jump_ready,"first jump");
-    step(0,{},0,0,1,0,true,true,5.);
-    check(!a.air_jump_ready,"air jump not consumed");
-    for(int i=0;i<100;++i)step(0,{});
-    check(a.height_m==0,"land after double jump");
-    // 同一建筑变化；横向墙体阻挡，移除后恢复。
-    const double start_x=foot.x;
-    const nautilus_motion_obstacle building{direction(start_x+1.5),.4,NAUTILUS_BENCH};
-    authority.buildings({&building,1});
-    check(nautilus_motion_scene_buildings(prediction.get(),&building,1)==NAUTILUS_OK,"building add");
-    for(int i=0;i<50;++i)step(4,{1,0,0});
-    check(foot.x<start_x+1.4,"building should block");
-    authority.buildings({});
-    check(nautilus_motion_scene_buildings(prediction.get(),nullptr,0)==NAUTILUS_OK,"building remove");
-    for(int i=0;i<30;++i)step(4,{1,0,0});
-    check(foot.x>start_x+1.5,"removed building still blocks");
-    // 在线角色同样参与碰撞；离线时从预测与权威碰撞集合移除。
-    const auto p=direction(foot.x+1.4);
-    actors.push_back({scale(p,radius),p,.32,1.65});
-    check(nautilus_motion_scene_actors(prediction.get(),actors.data(),1)==NAUTILUS_OK,"actor add");
-    const auto start=foot.x;
-    for(int i=0;i<40;++i)step(4,{1,0,0});
-    check(foot.x<start+1.3,"actor should block");
-    actors.clear();
-    check(nautilus_motion_scene_actors(prediction.get(),nullptr,0)==NAUTILUS_OK,"actor remove");
-    for(int i=0;i<25;++i)step(4,{1,0,0});
-    check(foot.x>start+1.4,"offline actor still blocks");
-    std::cout<<"C ABI motion max error "<<max_error<<" m, mean step "<<total_us/steps<<" us, "<<steps<<" samples\n";
+        check(nautilus_motion_scene_step(scene.get(),&predicted,radius,height,&input,cfg.dodge_curve.data(),
+               uint32_t(cfg.dodge_curve.size()),&foot)==NAUTILUS_OK,"prediction step");
+        total_us+=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-begin).count();
+        game.update(20);
+        const auto a=game.player_motion(session).value();
+        ++steps;
+        const double error=dist(foot,a.foot);
+        max_error=std::max(max_error,error);
+        if(error>.015||dist(a.state.f,predicted.f)>.004||
+           std::abs(a.state.height_m-predicted.height_m)>.015||
+           std::abs(a.state.vertical_speed_mps-predicted.vertical_speed_mps)>.001||
+           std::abs(a.state.jump_charge_s-predicted.jump_charge_s)>.00001||
+           a.state.air_jump_ready!=predicted.air_jump_ready||a.state.air_jump_press!=predicted.air_jump_press){
+            std::cerr<<"Game vs C ABI step "<<steps<<" command "<<action<<" position error "<<error
+                     <<" height "<<a.state.height_m<<"/"<<predicted.height_m
+                     <<" velocity "<<a.state.vertical_speed_mps<<"/"<<predicted.vertical_speed_mps
+                     <<" charge "<<a.state.jump_charge_s<<"/"<<predicted.jump_charge_s<<"\n";
+            throw std::runtime_error("authoritative Game/prediction mismatch");
+        }
+        const bool active=predicted.dodge_command&&predicted.dodge_elapsed_s+1e-9<predicted.dodge_duration_s;
+        check(bool(a.state.dodge_command)==active,"dodge activity mismatch");
+        if(active)check(a.state.dodge_command==predicted.dodge_command&&
+            std::abs(a.state.dodge_elapsed_s-predicted.dodge_elapsed_s)<.00001&&
+            dist(a.state.dodge_direction,predicted.dodge_direction)<.004,"dodge state mismatch");
+    }
+    void walk(Vec3 direction,int n){while(n--)step(direction,direction);}
+    void idle(int n){while(n--)step();}
+    void report(const char* name)const{
+        std::cout<<name<<": Game vs C ABI motion max error "<<max_error<<" m, mean prediction step "
+                 <<total_us/steps<<" us, "<<steps<<" samples\n";
+    }
+};
+}
+int main(int argc,char** argv){
+    if(argc!=2)return 1;
+    Game g(argv[1],42);
+    g.grant_starter_items();
+    Comparison c(g);
+    // 真实 Game 接收按键并推进完整动作系统；预测从初始权威状态起独立累计，不逐步校正。
+    c.walk({1,0,0},15);
+    for(int i=0;i<5;++i)c.step({0,0,-1},{0,0,-1},NAUTILUS_INPUT_SPRINT,0,NAUTILUS_SPRINT);
+    for(int i=0;i<5;++i)c.step({-1,0,0},{-1,0,0},NAUTILUS_INPUT_CROUCH,0,NAUTILUS_CROUCH);
+    c.idle(10);
+    c.step({},{},NAUTILUS_INPUT_JUMP_HELD,NAUTILUS_JUMP_PRESS);
+    for(int i=0;i<30;++i)c.step({},{},NAUTILUS_INPUT_JUMP_HELD);
+    check(c.predicted.jump_charge_s>=c.cfg.jump_hold_max_s-.001,"charged jump");
+    c.step({},{},0,NAUTILUS_JUMP);
+    c.idle(7);
+    check(c.predicted.height_m>.1&&c.predicted.air_jump_ready,"first jump");
+    c.step({},{},NAUTILUS_INPUT_JUMP_HELD,NAUTILUS_JUMP_PRESS);
+    check(!c.predicted.air_jump_ready,"air jump consumed");
+    c.step({},{},0,NAUTILUS_JUMP,NAUTILUS_WALK,false);
+    c.idle(100);
+    check(c.predicted.height_m==0,"landing");
+    c.step({-1,0,0},{},0,NAUTILUS_STEP_EVADE);
+    c.idle(35);
+    c.step({1,0,0},{},0,NAUTILUS_DODGE_FORWARD);
+    c.idle(45);
+    c.report("locomotion");
+    // 延迟可靠动作不得把已提交的连续运动覆盖。
+    check(g.submit_player(c.session,++c.sequence,{0,0,-1},{0,0,-1},0,0)==NAUTILUS_OK,"new movement");
+    check(g.submit_player(c.session,++c.sequence,{1,0,0},{1,0,0},0,NAUTILUS_JUMP_PRESS,0,false)==NAUTILUS_OK,"late reliable action");
+    check(dist(g.player_motion(c.session)->movement,{0,0,-1})<1e-8,"late action overwrote movement");
+    // 建筑变化和台阶使用正式场景，不再构造另一份假的权威世界。
+    Game home(argv[1],42);
+    home.grant_starter_items();
+    Comparison h(home);
+    check(home.place_building(NAUTILUS_BENCH,0)==NAUTILUS_PLACED,"place bench");
+    h.walk({0,0,-1},60);
+    check(h.foot.z>-2.2,"bench must block");
+    check(home.remove_building(home.buildings().front().id)==NAUTILUS_REMOVED,"remove bench");
+    h.walk({0,0,-1},130);
+    check(h.foot.z<-4&&h.foot.z>-8.4&&h.foot.y>h.cfg.radius+.3,"home stairs");
+    h.report("buildings and stairs");
+    Game multi(argv[1],42);
+    Comparison m(multi);
+    const auto guest=multi.join_player(2);
+    check(guest!=0,"join");
+    m.idle(2);
+    const auto guest_pose=multi.player_motion(guest)->pose.p;
+    const auto direction=toward(multi.player_motion(m.session)->pose.p,guest_pose);
+    m.walk(direction,25);
+    const auto stopped=m.foot;
+    check(multi.leave_player(guest),"leave");
+    m.walk(direction,25);
+    check(dist(stopped,m.foot)>.1,"offline collider not removed");
+    m.report("online/offline");
+    auto saved=home.capture_planet(1);auto player=home.capture_player();
+    player.p={.6,-.8,0};player.f={0,0,1};player.motion={};
+    Game south(argv[1],42);
+    check(south.restore_split(player,saved),"south restore");
+    Comparison s(south);
+    s.walk({0,0,1},30);
+    s.step({},{},0,NAUTILUS_JUMP);
+    s.idle(90);
+    s.report("southern slope");
 }

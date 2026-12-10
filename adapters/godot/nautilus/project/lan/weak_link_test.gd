@@ -31,21 +31,25 @@ func configure_test_track(track)->bool:
 	terrain.fill([0.,0])
 	return track.configure({"radius":256.,"player_radius":.32,"gravity":10.,"terrain":terrain,"scenery":[],"resources":[]})
 
+func motion_data(height:float=0.,vertical:float=0.,air_ready:bool=false)->Array:
+	return [height,vertical,0.,air_ready,false,0.,0,0.,0.,0.,[0,0,0],0,[],false,false,1.,0,false,[0,0,0],[0,0,0]]
+
 func check_lateral_prediction()->bool:
 	var track:=preload("motion_timeline.gd").new()
 	if not configure_test_track(track):return false
 	var origin:=Vector3.UP*256.0
-	track.confirm(1,origin,Vector3.RIGHT,0,1,0.)
-	track.input(1,Vector3.RIGHT*6.,Vector3.RIGHT,0.)
+	track.confirm(1,origin,Vector3.UP,Vector3.RIGHT,0,0,1,0.,motion_data())
+	track.rules.walk_speed=6.
+	track.input(1,Vector3.RIGHT,Vector3.RIGHT,0.)
 	var first:Vector3=track.display(.016)
 	# 在两帧之间从右冲刺切到左。没有新回包时，两段位移应按各自持续时间积分。
-	track.input(2,Vector3.LEFT*6.,Vector3.LEFT,.025)
+	track.input(2,Vector3.LEFT,Vector3.LEFT,.025)
 	var turn:Vector3=track.display(.033)
 	# 未满 20ms 不推进；跨过第一步后旧输入产生 0.12m 位移。
 	if absf(first.x)>.001 or absf(turn.x-.12)>.005:return false
 	# 同时刻连续收发快照和绘制不应改变显示位置，也不能接受迟到的旧 tick。
-	track.confirm(1,origin,Vector3.LEFT,2,3,.033)
-	track.confirm(1,origin+Vector3.RIGHT,Vector3.RIGHT,1,2,.033)
+	track.confirm(1,origin,Vector3.UP,Vector3.LEFT,2,2,3,.033,motion_data())
+	track.confirm(1,origin+Vector3.RIGHT,Vector3.UP,Vector3.RIGHT,1,1,2,.033,motion_data())
 	if track.confirmed_tick!=3 or track.display(.033).distance_to(turn)>.001:return false
 	# 丢包后只预测到上限，继续渲染不能凭空增加移动距离。
 	return track.display(.4).distance_to(track.display(.5))<.001
@@ -76,22 +80,48 @@ func check_action_motion()->bool:
 	var motion:=preload("motion_timeline.gd").new()
 	if not configure_test_track(motion):return false
 	var origin:=Vector3.UP*256.
-	motion.confirm(1,origin,Vector3.RIGHT,0,1,0.)
-	var cmd:={"seq":1,"time":0.,"action":21,"duration":.32,"distance":5.,"direction":Vector3.RIGHT,"curve":PackedFloat64Array()}
-	motion.start_profile(cmd,0.)
-	# 行走输入继续到达，也不能重复叠加闪身位移。
-	motion.input(2,Vector3.RIGHT*3.,Vector3.RIGHT,.08)
+	motion.confirm(1,origin,Vector3.UP,Vector3.RIGHT,0,0,1,0.,motion_data())
+	var cmd:={"seq":1,"key":21,"admitted":true,"duration":.32,"distance":5.,"direction":Vector3.RIGHT,"curve":PackedFloat64Array()}
+	motion.queue_action(cmd,motion.rules,0.)
+	motion.input(2,Vector3.RIGHT,Vector3.RIGHT,.08)
 	var half:=motion.display(.16)
 	if absf(half.x-2.5)>.03:return false
-	motion.confirm_action(2,0,0.)
-	motion.confirm(1,origin,Vector3.RIGHT,2,2,.16)
-	if not motion.profile.is_empty():return false
-	var jump:={"seq":3,"action":4,"time":.16,"speed":5.,"gravity":10.}
-	motion.input(3,Vector3.ZERO,Vector3.RIGHT,.16)
-	motion.start_profile(jump,.16)
-	motion.display(.26)
-	# 半隐式 Euler 固定步：5 次步进后的理论离地约 0.44m，允许网格接触误差。
-	return absf(motion.predicted_height()-.44)<.03 and not motion.failed
+	# UDP 连续输入先确认，可靠闪避仍未确认：动作必须保留且只执行一次。
+	motion.confirm(1,origin,Vector3.UP,Vector3.RIGHT,2,0,2,.16,motion_data())
+	if motion.pending.size()!=1 or absf(motion.dodge_phase()-.5)>.07:return false
+	var accepted:=motion_data()
+	accepted[6]=21
+	accepted[7]=.16
+	accepted[8]=.32
+	accepted[9]=5.
+	accepted[10]=[1,0,0]
+	accepted[11]=9
+	var p:Vector3=motion.prediction_state.p
+	var f:Vector3=motion.prediction_state.f
+	motion.confirm(1,motion.foot,p,f,2,1,3,.16,accepted)
+	motion.display(.18)
+	if not motion.pending.is_empty() or motion.dodge_phase()<=.5:return false
+	# 蓄力按固定步累计；移动 ACK 超过松键序号也不能删除尚未确认的松键。
+	var jump:=preload("motion_timeline.gd").new()
+	if not configure_test_track(jump):return false
+	jump.confirm(1,origin,Vector3.UP,Vector3.RIGHT,0,0,1,0.,motion_data())
+	jump.queue_action({"seq":1,"key":28,"admitted":true},jump.rules,0.)
+	jump.input(1,Vector3.ZERO,Vector3.RIGHT,0.,0,false,true)
+	jump.display(.2)
+	if absf(jump.predicted_charge()-.5)>.01:return false
+	jump.queue_action({"seq":2,"key":4,"admitted":true},jump.rules,.2)
+	jump.input(3,Vector3.ZERO,Vector3.RIGHT,.2)
+	jump.display(.24)
+	if not jump.is_airborne() or jump.prediction_state.vertical_speed<=0.:return false
+	var charging:=motion_data()
+	charging[5]=.2
+	jump.confirm(1,origin,Vector3.UP,Vector3.RIGHT,3,1,2,.24,charging)
+	if jump.pending.size()!=1 or not jump.is_airborne():return false
+	var state:=motion_data(jump.predicted_height(),float(jump.prediction_state.vertical_speed),true)
+	jump.confirm(1,jump.foot,jump.prediction_state.p,jump.facing,3,2,3,.24,state)
+	var speed:float=jump.prediction_state.vertical_speed
+	jump.display(.26)
+	return jump.pending.is_empty() and jump.prediction_state.vertical_speed<speed and not jump.failed and not motion.failed
 
 static func gate(command:int,clip:String="",duration:float=0.,required:int=3)->Array:
 	return [command,clip,duration,3,required,0,1,0,0,0,0,0,[],command,0.,0.,0,0.,0.,.1,.48]
@@ -99,7 +129,7 @@ static func gate(command:int,clip:String="",duration:float=0.,required:int=3)->A
 func check_action_preview()->bool:
 	var frame:=preload("frame.gd").new()
 	if not configure_test_track(frame.timeline):return false
-	frame.timeline.confirm(1,Vector3.UP*256.,Vector3.RIGHT,0,1,0.)
+	frame.timeline.confirm(1,Vector3.UP*256.,Vector3.UP,Vector3.RIGHT,0,0,1,0.,motion_data())
 	var playback=frame.actions
 	playback.config={"charge_s":1.,"jump_s":.4,"switch_s":.3,"jump_min":4.,"jump_max":6.,"gravity":10.,"prepare_s":.1,"heavy_s":.4}
 	var attack:={"stage":0,"serial":0,"animation":"","pose_phase":-1.,"jump_charge_phase":0.,"attack_charge_phase":0.}
@@ -132,7 +162,9 @@ func check_action_preview()->bool:
 	if switching.switch_animation!="equip" or switching.quickbar.phase<=0:return false
 	playback.confirm(4)
 	playback.input(5,28,8,Vector3.ZERO,packet,frame.state,.1,frame.timeline)
-	if playback.draw(frame,.016,.11).attack.jump_charge_phase<=0 or fighter.stance!=0:return false
+	frame.timeline.input(5,Vector3.ZERO,Vector3.ZERO,.1,0,false,true)
+	if playback.draw(frame,.016,.12).attack.jump_charge_phase<=0 or fighter.stance!=0:return false
+	frame.timeline.input(5,Vector3.ZERO,Vector3.ZERO,.12,0,false,false)
 	playback.confirm(5)
 	# 当前挥击未结束时连按，按下、释放和确认都不能把画面跳回起手。
 	attack.merge({"stage":4,"serial":1,"animation":"slash_b","pose_phase":.7,"duration_s":.5},true)
@@ -159,16 +191,15 @@ func check_action_preview()->bool:
 	playback.record(1,fighter,12,.22)
 	playback.input(8,4,0,Vector3.ZERO,packet,frame.state,.22,frame.timeline)
 	playback.input(9,22,32,Vector3.ZERO,packet,frame.state,.23,frame.timeline)
-	var rising:Dictionary=playback.draw(frame,.016,.24).combat_actors[1]
+	var rising:Dictionary=playback.draw(frame,.016,.245).combat_actors[1]
 	if rising.height<=0 or rising.attack.stage!=0:return false
 	playback.input(10,23,0,Vector3.ZERO,packet,frame.state,.25,frame.timeline)
 	if playback.draw(frame,.016,.26).attack.stage!=0:return false
 	playback.confirm(10)
-	frame.timeline.end_profile()
 	# 即使没有本机预测轨迹，服务端给出的离地高度也应阻止预播。
 	fighter.height=.3
 	frame.state.height=.3
-	frame.timeline.confirm(1,Vector3.UP*256.3,Vector3.RIGHT,10,15,.28,.3,0.,0.,true)
+	frame.timeline.confirm(1,Vector3.UP*256.3,Vector3.UP,Vector3.RIGHT,10,10,15,.28,motion_data(.3,0.,true))
 	packet.action_gates=[gate(22,"slash_a",.5)]
 	packet.preview_airborne=true
 	playback.update_permissions(packet,.3)
@@ -178,7 +209,7 @@ func check_action_preview()->bool:
 	playback.input(12,23,0,Vector3.ZERO,packet,frame.state,.31,frame.timeline)
 	fighter.height=0.
 	frame.state.height=0.
-	frame.timeline.confirm(1,Vector3.UP*256.,Vector3.RIGHT,12,17,.32)
+	frame.timeline.confirm(1,Vector3.UP*256.,Vector3.UP,Vector3.RIGHT,12,12,17,.32,motion_data())
 	packet.action_gates=[gate(22,"slash_a",.5)]
 	packet.preview_airborne=false
 	playback.update_permissions(packet,0.)

@@ -6,7 +6,7 @@
 
 namespace nautilus::lan {
 // 一条连接只能操作绑定的会话。只允许名单中的动作，不传位置、伤害或资产余额。
-inline bool command(Game& game,uint64_t session,const std::string& line,int& result,uint64_t* movement_ack=nullptr){
+inline bool command(Game& game,uint64_t session,const std::string& line,int& result,uint64_t* movement_ack=nullptr,bool update_continuous=true){
     std::istringstream in(line);
     std::string op;
     int64_t seq,id;
@@ -25,7 +25,7 @@ inline bool command(Game& game,uint64_t session,const std::string& line,int& res
         if(!(action<=NAUTILUS_BUY_TOOL||action==NAUTILUS_GATHER_WOOD||action==NAUTILUS_GATHER_STONE||
              action==NAUTILUS_DODGE_FORWARD||(action>=NAUTILUS_HEAVY_ATTACK&&action<=NAUTILUS_QUICKSLOT_4)||
              (action>=NAUTILUS_JUMP_PRESS&&action<=NAUTILUS_SECONDARY_HEAVY_ATTACK)))return false;
-        auto rc=game.submit_player(session,seq,move,face,flags,action,id);
+        auto rc=game.submit_player(session,seq,move,face,flags,action,id,update_continuous);
         if(!rc&&movement_ack)*movement_ack=seq;
         if(action||rc)result=rc;
         return true;
@@ -82,6 +82,22 @@ inline bool command(Game& game,uint64_t session,const std::string& line,int& res
 inline std::ostream& operator<<(std::ostream& o,Vec3 p){
     return o<<'['<<p.x<<','<<p.y<<','<<p.z<<']';
 }
+// 快速位置包与可靠快照复用完全相同的运动状态布局，不根据显示高度猜测动作。
+inline void write_motion_state(std::ostream& o,const Game::LocalMotion& motion){
+    const auto& s=motion.state;
+    o<<'['<<s.height_m<<','<<s.vertical_speed_mps<<','<<s.support_offset_m<<','<<s.air_jump_ready
+     <<','<<s.air_jump_press<<','<<s.jump_charge_s<<','<<s.dodge_command<<','<<s.dodge_elapsed_s
+     <<','<<s.dodge_duration_s<<','<<s.dodge_distance_m<<','<<s.dodge_direction<<','<<s.dodge_serial<<",[";
+    for(size_t i=0;i<motion.dodge_curve.size();++i){if(i)o<<',';o<<motion.dodge_curve[i];}
+    o<<"],"<<motion.charge_allowed<<','<<motion.blocked<<','<<motion.movement_scale<<','<<motion.stance
+     <<','<<motion.aiming<<','<<motion.movement<<','<<motion.facing<<']';
+}
+inline void write_motion_packet(std::ostream& o,uint64_t tick,const Game::LocalMotion& motion,
+                                uint64_t movement_ack,uint64_t reliable_ack){
+    o<<std::setprecision(11)<<"{\"tick\":"<<tick<<",\"motion\":["<<motion.id<<','<<motion.pose.p<<','<<motion.pose.f
+     <<','<<motion.foot<<','<<motion.state.height_m<<','<<movement_ack<<','<<reliable_ack<<',';
+    write_motion_state(o,motion);o<<"]}";
+}
 // 公共角色只发可见状态和装备模板。物品实例与钱包只从当前会话读取。
 inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int result,const InterestWorld& world,
                             const Interest& interest,size_t online,std::span<const nautilus_impact> impacts,bool include_map,uint64_t movement_ack){
@@ -109,7 +125,8 @@ inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int res
         const auto& cfg=g.movement_config();
         o<<",\"sprint_speed\":"<<cfg.sprint_speed<<",\"crouch_speed\":"<<cfg.crouch_speed
          <<",\"width\":"<<planet.width<<",\"height\":"<<planet.height
-         <<",\"player_radius\":"<<cfg.player_radius_m<<",\"gravity\":"<<cfg.gravity;
+         <<",\"player_radius\":"<<cfg.player_radius_m<<",\"gravity\":"<<cfg.gravity
+         <<",\"collision_revision\":"<<g.physics_scene_revision();
         o<<",\"visuals\":[[\"\",false]";
         for(uint32_t id=1;id<=g.gear_count();++id){
             nautilus_gear_info info{};
@@ -136,8 +153,7 @@ inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int res
     rows("slot_gears",view.slot_gears,[&](auto gear){o<<gear;});
     o<<",\"movement_scale\":"<<view.movement_scale<<",\"surface_scale\":"<<view.surface_scale;
     o<<",\"preview_airborne\":"<<(view.action_preview.airborne?"true":"false");
-    o<<",\"local_motion\":["<<view.motion.height_m<<','<<view.motion.vertical_speed_mps<<','
-     <<view.motion.support_offset_m<<','<<view.motion.air_jump_ready<<']';
+    o<<",\"local_motion\":";write_motion_state(o,view.motion);
     const auto write_gate=[&](const auto& entry){
         const auto& gate=entry.gate;
         o<<'['<<entry.command<<','<<std::quoted(entry.clip)<<','<<entry.duration<<','<<entry.tags

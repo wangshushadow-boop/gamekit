@@ -95,6 +95,7 @@ public:
     }
     GameSnapshot snapshot() const;
     const Config& movement_config() const noexcept{return config_;}
+    uint64_t physics_scene_revision()const noexcept{return physics_scene_revision_;}
     double resource_radius(uint32_t kind)const{return spatial_system_.resource_radius(kind);}
     double building_radius(uint32_t kind)const{return spatial_system_.building_radius(kind);}
     nautilus_snapshot snapshot_header() const;
@@ -153,7 +154,7 @@ public:
     bool multiplayer()const noexcept{return members_.size()>1;}
     nautilus_error cancel_player_input(uint64_t session,uint64_t sequence);
     nautilus_error submit_player(uint64_t session,uint64_t sequence,Vec3 movement,Vec3 facing,
-        uint32_t flags,uint32_t action,uint64_t target=0);
+        uint32_t flags,uint32_t action,uint64_t target=0,bool update_continuous=true);
     nautilus_error switch_player_item(uint64_t session,uint64_t sequence,uint64_t item);
     nautilus_error equip_player_item(uint64_t session,uint64_t sequence,uint64_t item,int32_t slot);
     nautilus_error unequip_player_slot(uint64_t session,uint64_t sequence,uint32_t slot,int32_t bag,uint32_t cell);
@@ -162,6 +163,15 @@ public:
     uint32_t player_build(uint64_t session,uint64_t sequence,uint32_t kind,double angle);
     uint32_t player_craft(uint64_t session,uint64_t sequence,uint32_t kind);
     uint32_t player_remove(uint64_t session,uint64_t sequence,uint64_t building);
+    struct LocalMotion {
+        ActorId id=0;Pose pose;Vec3 foot{};
+        nautilus_motion_state state{};
+        std::vector<double> dodge_curve;
+        Vec3 movement{},facing{};
+        double movement_scale=1.;
+        uint32_t stance=NAUTILUS_WALK;
+        bool aiming=false,charge_allowed=false,blocked=false;
+    };
     struct LocalView{
         ActorId self;
         uint64_t tick;
@@ -176,9 +186,8 @@ public:
         PlayerActionPreview action_preview;
         std::unordered_map<uint64_t,std::string> switch_clips;
         double movement_scale=1,surface_scale=1;
-        nautilus_motion_state motion{};
+        LocalMotion motion{};
     };
-    struct LocalMotion {ActorId id;Pose pose;Vec3 foot;double height,vertical_speed,support_offset;bool air_jump_ready;};
     std::optional<LocalMotion> player_motion(uint64_t session) const;
     std::optional<LocalView> player_view(uint64_t session,bool include_actors=true)const;
     // 一个权威世界只采样一次，再按接收方裁剪。离线角色不进入网络空间索引。
@@ -192,6 +201,7 @@ private:
     std::unordered_map<uint64_t,size_t> session_members_{{1,0}};
     std::vector<size_t> online_slots_;
     size_t physics_actor_capacity_=0;
+    uint64_t physics_scene_revision_=0;
     uint64_t last_session_=1;
     uint64_t join_member(uint64_t id,const PlayerData* saved);
     ActorRuntime* accept(uint64_t session,uint64_t sequence);

@@ -1,5 +1,6 @@
 #pragma once
 #include "nautilus/actor/actor_command.hpp"
+#include "nautilus/actor/motion_controller.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/actor/status_effect.hpp"
 #include "nautilus/actor/ability_execution.hpp"
@@ -11,7 +12,7 @@ namespace nautilus {
 struct AttackDefinition;
 struct AimRay { Vec3 camera,direction; };
 // 仅保存输入和移动手势；战斗运行数据属于独立的可选组件。
-struct ActorInputState {
+struct ActorInputState : JumpMotionState {
     uint32_t flags_=0;
     int32_t walk_=0,steer_=0;
     std::optional<Vec3> walk_forward_;
@@ -20,13 +21,6 @@ struct ActorInputState {
     Vec3 dodge_direction_{}; // 闪避运动方向独立于身体朝向，随球面移动传递
     double dodge_distance_m_=0,dodge_invulnerable_s_=0;
     std::vector<double> dodge_curve_;
-    double jump_charge_s_=0; // 地面按住空格累计的蓄力时长，松开后清空
-    bool air_jump_ready_=false,air_jump_press_=false;
-    void apply_jump_input(uint32_t command,bool air,bool started) noexcept {
-        const auto tags=action_tags::apply_jump_input(action_tags::jump_input(air_jump_ready_,air_jump_press_),command,air,started);
-        air_jump_ready_=(tags&action_tags::air_jump_ready)!=0;
-        air_jump_press_=(tags&action_tags::air_jump_press)!=0;
-    }
     // 每条闪避指令保存按键瞬间的方向；nullopt 是原生/网页前滚，零向量表示后撤。
     std::deque<ActorCommand> actions_;
 };
@@ -75,11 +69,11 @@ struct PursuitMemory {
     unsigned probe=0;
 };
 
-struct ActorRuntime {
+struct ActorRuntime : MotionBodyState {
     // 玩家身份跨重生保留。NPC 的 player_id 为零，离线玩家的 session 为零。
     uint64_t player_id=0,session=0;
     bool present()const noexcept{return !player_id||session!=0;}
-    Pose pose,nest;
+    Pose nest;
     ActorId id=0;
     uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
     ActorId target_id=0;
@@ -106,8 +100,6 @@ struct ActorRuntime {
     uint64_t ai_last_switch_tick=0,ai_last_defense_tick=0,ai_retreat_since_tick=0;
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
     uint64_t pending_item=0; // 待换装实例；同一动作组中点提交
-    double height_=0,vertical_speed_=0;
-    double support_offset_m=0; // 实际支撑面相对业务地表采样的径向差值
     uint32_t stance_=NAUTILUS_WALK;
     StatusState status;
     StateController state;

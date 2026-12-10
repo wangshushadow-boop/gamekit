@@ -34,6 +34,10 @@ private:
     double body_radius(unsigned kind) const noexcept {
         return kind==NAUTILUS_PLAYER?config_.player_radius_m:bodies_[kind].radius;
     }
+    // 物理后端按角色能力选择，不按网络身份；轻量动物仍使用参考移动器。
+    bool uses_jolt(const ActorRuntime& actor)const noexcept{
+        return bool(player_motion_)&&actor.present()&&actor.control&&actor.kind==NAUTILUS_PLAYER;
+    }
     bool move_player(ActorRuntime& actor,Vec3 delta,double dt,bool integrate_gravity);
     PlayerMotion player_motion_;
     std::optional<Vec3> pending_motion_;

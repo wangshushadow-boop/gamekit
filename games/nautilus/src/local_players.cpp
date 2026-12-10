@@ -125,11 +125,22 @@ ActorRuntime* Game::accept(uint64_t session,uint64_t sequence){
 }
 
 nautilus_error Game::submit_player(uint64_t session,uint64_t sequence,Vec3 movement,Vec3 facing,
-                                   uint32_t flags,uint32_t action,uint64_t target){
+                                   uint32_t flags,uint32_t action,uint64_t target,bool update_continuous){
     auto* actor=accept(session,sequence);
     if(!actor)return NAUTILUS_DENIED;
     if(action>=actor_move_command||!valid_input_direction(movement)||!valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
     if(actor->player_id!=player_id_ && (action==NAUTILUS_EQUIP_TOOL || action==NAUTILUS_EQUIP_BASIC_TOOL))return NAUTILUS_DENIED;
+    // 可靠动作可能晚于更新的 UDP 移动；保留最新连续输入，仅排队该动作。
+    if(!update_continuous){
+        if(!action)return NAUTILUS_DENIED;
+        auto& input=*actor->control;
+        const auto saved=input.movement_;
+        const auto rc=ActorInputController::submit(*actor,input.walk_,input.steer_,input.flags_,action,target);
+        input.movement_=saved;
+        if(rc==NAUTILUS_OK&&(action==NAUTILUS_DODGE_FORWARD||action==NAUTILUS_STEP_EVADE))
+            input.actions_.back().dodge_direction=movement;
+        return rc;
+    }
     const auto rc=ActorInputController::submit(*actor,dot(movement,movement)>0,0,flags,action,target);
     if(rc==NAUTILUS_OK)ActorInputController::set_motion(*actor,movement,facing,action);
     return rc;
@@ -206,8 +217,25 @@ std::optional<Game::LocalMotion> Game::player_motion(uint64_t session)const{
     const auto it=session_members_.find(session);
     if(it==session_members_.end())return std::nullopt;
     const auto& actor=actors_[members_[it->second].index];
-    return LocalMotion{actor.id,actor.pose,add(combat_executor_.ground_position(actor),scale(actor.pose.p,actor.height_)),
-                       actor.height_,actor.vertical_speed_,actor.support_offset_m,actor.control->air_jump_ready_};
+    const auto& input=*actor.control;
+    LocalMotion out;
+    out.id=actor.id;out.pose=actor.pose;
+    out.foot=add(combat_executor_.ground_position(actor),scale(actor.pose.p,actor.height_));
+    out.state={actor.pose.p,actor.pose.f,actor.height_,actor.vertical_speed_,actor.support_offset_m,
+               uint32_t(input.air_jump_ready_),uint32_t(input.air_jump_press_),input.jump_charge_s_};
+    const auto& timeline=actor.state.body().timeline;
+    if(action_system_.dodge_elapsed(actor)>=0&&!timeline.complete()){
+        out.state.dodge_command=timeline.id();out.state.dodge_elapsed_s=timeline.elapsed();
+        out.state.dodge_duration_s=action_system_.dodge_duration(actor);out.state.dodge_distance_m=input.dodge_distance_m_;
+        out.state.dodge_direction=input.dodge_direction_;out.state.dodge_serial=timeline.serial();
+        if(timeline.id()==NAUTILUS_DODGE_FORWARD)out.dodge_curve=input.dodge_curve_;
+    }
+    out.movement=input.movement_.value_or(Vec3{});out.facing=input.facing_;
+    out.stance=actor.stance_;out.aiming=action_system_.aim_active(actor);
+    out.movement_scale=action_system_.movement_scale(actor,out.aiming);
+    out.blocked=actor.status.staggered()||actor.mode==NAUTILUS_REST;
+    out.charge_allowed=action_system_.jump_charge_allowed(actor);
+    return out;
 }
 
 void Game::network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pair<ActorId,ActorId>>& targets,
@@ -244,8 +272,7 @@ std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_a
     for(size_t i=0;i<view.slots.size();++i)if(view.slots[i])view.slot_gears[i]=inventory_system_.item_gear_for(actor.id,view.slots[i]);
     view.movement_scale=actor.status.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));
     view.surface_scale=movement_system_.water_at(actor.pose.p)?.5:1.;
-    view.motion={actor.pose.p,actor.pose.f,actor.height_,actor.vertical_speed_,actor.support_offset_m,
-                 uint32_t(actor.control->air_jump_ready_)};
+    view.motion=*player_motion(session);
     view.action_preview=action_system_.player_preview(actor);
     for(auto& entry:view.action_preview.commands)if(!entry.clip.empty())entry.contact=combat_executor_.geometry().contact_phase(entry.clip);
     for(const auto& item:view.inventory.items){

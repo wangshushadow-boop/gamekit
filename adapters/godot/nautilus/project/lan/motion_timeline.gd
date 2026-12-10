@@ -1,20 +1,20 @@
 extends RefCounted
-# GDScript 仅管理网络时间、输入历史和表现纠偏；实际推进由独立 C++ Jolt 预测器完成。
+# 只维护输入事件历史、权威恢复和显示纠偏。角色运动规则全部在共享 C++ 控制器。
 var foot:=Vector3.ZERO
 var facing:=Vector3.FORWARD
 var correction:=Vector3.ZERO
 var actor_id:=-1
-var pending:Array=[]
+var pending:Array[Dictionary]=[]
 var movement:=Vector3.ZERO
-var look:=Vector3.ZERO
-var radius:=256.0
+var radius:=256.
 var predictor:NautilusBridge
 var prediction_state:Dictionary={}
 var body_radius:=.32
 var body_height:=1.8
-var accumulator:=0.
-var launch_seq:=-1
-var reliable_ack:=-1
+var step_s:=NautilusBridge.motion_step_seconds()
+var rules:Dictionary={"walk_speed":3.,"sprint_speed":6.,"crouch_speed":1.,"jump_s":.4,"jump_min":4.,"jump_max":6.}
+var intent:Dictionary={"movement":Vector3.ZERO,"facing":Vector3.ZERO,"stance":0,"aiming":false,
+	"charge_allowed":false,"blocked":false,"movement_scale":1.}
 var failed:=false
 var samples:Array=[]
 var playback:=-1.0
@@ -24,7 +24,8 @@ var sample_interval:=0.04
 var last_confirmed:=-1.0
 var predicted_time:=-1.0
 var confirmed_tick:=-1
-var profile:Dictionary={}
+var movement_ack:=-1
+var reliable_ack:=-1
 
 func configure(map:Dictionary)->bool:
 	predictor=NautilusBridge.new()
@@ -35,92 +36,121 @@ func configure(map:Dictionary)->bool:
 func update_scene(buildings:Array,actors:Array)->bool:
 	return predictor!=null and predictor.motion_scene_update(buildings,actors)==0
 
+static func vec(v:Array)->Vector3:
+	return Vector3(v[0],v[1],v[2])
+
 func predicted_height()->float:
 	return float(prediction_state.get("height",0.))
 
-func input(seq:int,velocity:Vector3,direction:Vector3,now:float)->void:
-	# 按键之前的时间仍属于旧速度，尤其是左右冲刺换向时。
+func is_airborne()->bool:
+	return predicted_height()>0. or float(prediction_state.get("vertical_speed",0.))!=0.
+
+func predicted_charge()->float:
+	return clampf(float(prediction_state.get("jump_charge",0.))/float(rules.jump_s),0.,1.)
+
+func dodge_phase()->float:
+	if int(prediction_state.get("dodge_command",0))==0:return -1.
+	return clampf(float(prediction_state.dodge_elapsed)/float(prediction_state.dodge_duration),0.,1.)
+
+func update_rules(walk:float,sprint:float,crouch:float,action_config:Dictionary)->void:
+	rules={"walk_speed":walk,"sprint_speed":sprint,"crouch_speed":crouch,
+		"jump_s":float(action_config.jump_s),"jump_min":float(action_config.jump_min),"jump_max":float(action_config.jump_max)}
+
+func remember(event:Dictionary)->bool:
+	# 不能将尚未确认的离散动作作为普通移动静默丢弃；超限停止预测，等待权威恢复。
+	if pending.size()>=256:
+		failed=true
+		return false
+	pending.append(event)
+	return true
+
+func input(seq:int,move:Vector3,face:Vector3,now:float,stance:int=0,aiming:bool=false,charge_allowed:bool=false)->void:
 	advance_to(now)
-	pending.append([seq,velocity,direction,now,profile])
-	if pending.size()>64:pending.pop_front()
-	movement=velocity
-	look=direction
+	var event:Dictionary={"seq":seq,"time":now,"input":{"movement":move,"facing":face,
+		"stance":stance,"aiming":aiming,"charge_allowed":charge_allowed}}
+	if remember(event):apply_event(event)
 
-func start_profile(cmd:Dictionary,now:float)->void:
+func queue_action(action:Dictionary,config:Dictionary,now:float)->void:
 	advance_to(now)
-	profile=cmd
-	input(cmd.seq,movement,look,now)
+	var event:Dictionary={"seq":int(action.seq),"time":now,"action":action.duplicate(true),"config":config.duplicate()}
+	if remember(event):apply_event(event)
 
-func end_profile()->void:
-	profile={}
-	for cmd in pending:cmd[4]={}
+func set_admitted(seq:int,admitted:bool)->void:
+	for event in pending:
+		if event.has("action") and int(event.seq)==seq:event.action.admitted=admitted
 
-func confirm_action(ack:int,stance:int,height:float)->void:
-	reliable_ack=maxi(reliable_ack,ack)
-	if profile.is_empty() or ack<int(profile.seq):return
-	if profile.has("distance"):
-		if stance!=int(5 if profile.action==21 else 4):end_profile()
-	else:
-		# 起跳一经权威确认，竖直速度直接来自快照，不能重复施加初速度。
-		end_profile()
+func apply_event(event:Dictionary)->void:
+	if event.has("input"):
+		intent.merge(event.input,true)
+		movement=intent.movement
+	elif predictor!=null and not prediction_state.is_empty() and not failed:
+		var result:Dictionary=predictor.motion_scene_action(prediction_state,event.action,event.config)
+		if result.is_empty():failed=true
+		else:prediction_state=result
 
-func integrate(start:float,end:float)->void:
+func integrate_to(target:float)->void:
 	if predictor==null or prediction_state.is_empty() or failed:return
-	accumulator+=maxf(0.,end-start)
-	while accumulator+0.00000001>=.02:
-		var age:=maxf(0.,end-accumulator-float(profile.get("time",end)))
-		var launch:=profile.has("speed") and int(profile.seq)>reliable_ack and int(profile.seq)!=launch_seq
-		var result:Dictionary=predictor.motion_scene_step(prediction_state,movement,look,profile,age,launch,body_radius,body_height)
+	while predicted_time+step_s<=target+0.00000001:
+		var request:Dictionary=rules.duplicate()
+		request.merge(intent,true)
+		var result:Dictionary=predictor.motion_scene_step(prediction_state,request,body_radius,body_height)
 		if result.is_empty():
 			failed=true
 			push_error("Nautilus native motion prediction failed")
 			return
-		if launch:launch_seq=int(profile.seq)
 		prediction_state=result
 		foot=result.foot
 		facing=result.f
-		accumulator=maxf(0.,accumulator-.02)
+		predicted_time+=step_s
 
 func advance_to(now:float)->void:
 	if last_confirmed<0:return
 	var target:=minf(now,last_confirmed+.25)
-	var elapsed:=target-predicted_time
-	if elapsed<=0:return
-	# 收包、输入和绘制共用单调时钟，每段时间只推进一次。
-	integrate(predicted_time,target)
-	predicted_time=target
-	correction*=exp(-22.0*elapsed)
+	var old_time:=predicted_time
+	integrate_to(target)
+	correction*=exp(-22.0*maxf(0.,predicted_time-old_time))
 
-func confirm(id:int,origin:Vector3,forward:Vector3,ack:int,tick:int,now:float,height:float=0.,vertical_speed:float=0.,support_offset:float=0.,air_ready:bool=false)->void:
-	if id==actor_id and tick<=confirmed_tick:return
+# state 行顺序与 write_motion_state 一致；位置、动作时钟和两路 ACK 必须来自同一 tick。
+func confirm(id:int,origin:Vector3,up:Vector3,forward:Vector3,ack:int,action_ack:int,tick:int,now:float,data:Array)->void:
+	if data.size()!=20 or (id==actor_id and tick<=confirmed_tick):return
 	advance_to(now)
 	var old:=foot+correction
-	var reset:=actor_id!=id or origin.distance_to(foot)>3.0
-	if reset:
+	var changed_actor:=actor_id!=id
+	var hard_reset:=changed_actor or origin.distance_to(foot)>3.
+	var phase:=0. if changed_actor or predicted_time<0. else fposmod(now-predicted_time,step_s)
+	if changed_actor:
 		pending.clear()
-		profile={}
-		movement=Vector3.ZERO
-		look=Vector3.ZERO
-	while not pending.is_empty() and int(pending.front()[0])<=ack:pending.pop_front()
+		movement_ack=-1
+		reliable_ack=-1
+	movement_ack=maxi(movement_ack,ack)
+	reliable_ack=maxi(reliable_ack,action_ack)
+	# 连续输入与可靠动作独立确认；移动 ACK 不得删除尚未执行的跳跃/闪避。
+	for i in range(pending.size()-1,-1,-1):
+		var event:Dictionary=pending[i]
+		if int(event.seq)<=(reliable_ack if event.has("action") else movement_ack):pending.remove_at(i)
 	actor_id=id
 	confirmed_tick=tick
 	foot=origin
 	facing=forward
-	prediction_state={"p":origin.normalized(),"f":forward,"height":height,"vertical_speed":vertical_speed,
-		"support_offset":support_offset,"air_jump_ready":air_ready}
-	accumulator=0.
-	launch_seq=-1
+	prediction_state={"p":up,"f":forward,"height":float(data[0]),"vertical_speed":float(data[1]),
+		"support_offset":float(data[2]),"air_jump_ready":bool(data[3]),"air_jump_press":bool(data[4]),
+		"jump_charge":float(data[5]),"dodge_command":int(data[6]),"dodge_elapsed":float(data[7]),
+		"dodge_duration":float(data[8]),"dodge_distance":float(data[9]),"dodge_direction":vec(data[10]),
+		"dodge_serial":int(data[11]),"curve":PackedFloat64Array(data[12])}
+	intent={"charge_allowed":bool(data[13]),"blocked":bool(data[14]),"movement_scale":float(data[15]),
+		"stance":int(data[16]),"aiming":bool(data[17]),"movement":vec(data[18]),"facing":vec(data[19])}
+	movement=intent.movement
 	failed=false
 	last_confirmed=now
-	predicted_time=now
-	for i in pending.size():
-		var cmd:Array=pending[i]
-		var end:float=pending[i+1][3] if i+1<pending.size() else now
-		movement=cmd[1]
-		look=cmd[2]
-		profile=cmd[4]
-		integrate(maxf(cmd[3],now-.25),end)
-	correction=Vector3.ZERO if reset else (old-foot).limit_length(.45)
+	# 保留不足一固定步的时间相位；只重放尚未确认的输入，窗口仍为 250ms。
+	var replay_start:=now if pending.is_empty() else maxf(now-.25,float(pending.front().time))
+	var boundary:=now-phase
+	predicted_time=boundary-ceilf(maxf(0.,boundary-replay_start)/step_s)*step_s
+	for event in pending:
+		integrate_to(maxf(replay_start,minf(now,float(event.time))))
+		apply_event(event)
+	integrate_to(now)
+	correction=Vector3.ZERO if hard_reset else (old-foot).limit_length(.45)
 
 func display(now:float)->Vector3:
 	advance_to(now)
@@ -128,7 +158,7 @@ func display(now:float)->Vector3:
 
 # 播放时钟随服务器 tick 推进。突发到包时只改变播放速率，绝不倒放。
 func push(tick:int,poses:Dictionary,now:float)->void:
-	var t:=tick*.02
+	var t:=tick*step_s
 	if not samples.is_empty():
 		var gap:=t-float(samples.back()[0])
 		if gap<=0:return
