@@ -88,14 +88,13 @@ protected:
     Dictionary inspect_yaml(const String& source) const{return tuning_yaml::inspect(source);}
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("motion_scene_start","radius","gravity","terrain","scenery","resources"),&NautilusBridge::motion_scene_start);
-        ClassDB::bind_method(D_METHOD("motion_scene_update","buildings","actors"),&NautilusBridge::motion_scene_update);
+        ClassDB::bind_method(D_METHOD("motion_scene_update","buildings","actors","resources"),&NautilusBridge::motion_scene_update);
         ClassDB::bind_method(D_METHOD("motion_scene_load_rules","root","revision"),&NautilusBridge::motion_scene_load_rules);
         ClassDB::bind_method(D_METHOD("motion_scene_restore_actor","revision","snapshot"),&NautilusBridge::motion_scene_restore_actor);
-        ClassDB::bind_method(D_METHOD("motion_scene_clear_actor"),&NautilusBridge::motion_scene_clear_actor);
         ClassDB::bind_method(D_METHOD("motion_scene_actor_input","move","face","flags","command","target","item","continuous"),&NautilusBridge::motion_scene_actor_input);
         ClassDB::bind_method(D_METHOD("motion_scene_actor_aim","camera","direction"),&NautilusBridge::motion_scene_actor_aim);
         ClassDB::bind_method(D_METHOD("motion_scene_actor_frame"),&NautilusBridge::motion_scene_actor_frame);
-        ClassDB::bind_method(D_METHOD("motion_scene_actor_step","radius","height"),&NautilusBridge::motion_scene_actor_step);
+        ClassDB::bind_method(D_METHOD("motion_scene_actor_step"),&NautilusBridge::motion_scene_actor_step);
         ClassDB::bind_method(D_METHOD("capture_actor_simulation"),&NautilusBridge::capture_actor_simulation);
         ClassDB::bind_static_method("NautilusBridge",D_METHOD("motion_step_seconds"),&nautilus_motion_step_seconds);
         ClassDB::bind_method(D_METHOD("gear_info","id"), &NautilusBridge::gear);
@@ -173,7 +172,7 @@ public:
         if(result==NAUTILUS_OK){nautilus_motion_scene_destroy(prediction_scene);prediction_scene=next;}
         return result;
     }
-    int motion_scene_update(const Array& buildings,const Array& actors){
+    int motion_scene_update(const Array& buildings,const Array& actors,const Array& resources){
         std::vector<nautilus_motion_obstacle> blocks;
         if(!read_obstacles(buildings,blocks,true))return NAUTILUS_INVALID_ARGUMENT;
         std::vector<nautilus_motion_collider> nearby;
@@ -184,8 +183,10 @@ public:
             if(base.size()!=3||up.size()!=3)return NAUTILUS_INVALID_ARGUMENT;
             nearby.push_back({motion_array(base),motion_array(up),double(row[8]),double(row[9]),uint64_t(int64_t(row[0])),uint32_t(int(row[3])),uint32_t(int(row[4])),uint32_t(int(row[10]))});
         }
-        const auto result=nautilus_motion_scene_buildings(prediction_scene,blocks.data(),uint32_t(blocks.size()));
-        return result==NAUTILUS_OK?nautilus_motion_scene_actors(prediction_scene,nearby.data(),uint32_t(nearby.size())):result;
+        std::vector<uint8_t> cooldowns;cooldowns.reserve(resources.size());
+        for(int i=0;i<resources.size();++i){const int v=int(resources[i]);if(v<0||v>1)return NAUTILUS_INVALID_ARGUMENT;cooldowns.push_back(uint8_t(v));}
+        return nautilus_motion_scene_world(prediction_scene,blocks.data(),uint32_t(blocks.size()),
+            nearby.data(),uint32_t(nearby.size()),cooldowns.data(),uint32_t(cooldowns.size()));
     }
     int motion_scene_load_rules(const String& root,int64_t revision){
         return revision>0?nautilus_motion_scene_load_rules(prediction_scene,root.utf8().get_data(),uint64_t(revision)):NAUTILUS_INVALID_ARGUMENT;
@@ -193,7 +194,6 @@ public:
     int motion_scene_restore_actor(int64_t revision,const String& snapshot){
         return revision>0?nautilus_motion_scene_restore_actor(prediction_scene,uint64_t(revision),snapshot.utf8().get_data()):NAUTILUS_INVALID_ARGUMENT;
     }
-    void motion_scene_clear_actor(){nautilus_motion_scene_clear_actor(prediction_scene);}
     int motion_scene_actor_input(Vector3 move,Vector3 face,int64_t flags,int64_t command,int64_t target,int64_t item,bool continuous){
         if(flags<0||flags>63||command<0||command>UINT32_MAX||target< -1||item<0)return NAUTILUS_INVALID_ARGUMENT;
         return nautilus_motion_scene_actor_input(prediction_scene,motion_vector(move),motion_vector(face),
@@ -232,9 +232,9 @@ public:
         if(nautilus_motion_scene_actor_frame(prediction_scene,&motion,&frame)!=NAUTILUS_OK)return {};
         return actor_prediction_frame(motion,frame);
     }
-    Dictionary motion_scene_actor_step(double radius,double height){
+    Dictionary motion_scene_actor_step(){
         nautilus_motion_state motion{};nautilus_actor_combat_frame frame{};
-        if(nautilus_motion_scene_actor_step(prediction_scene,radius,height,&motion,&frame)!=NAUTILUS_OK)return {};
+        if(nautilus_motion_scene_actor_step(prediction_scene,&motion,&frame)!=NAUTILUS_OK)return {};
         return actor_prediction_frame(motion,frame);
     }
     ~NautilusBridge() override { nautilus_motion_scene_destroy(prediction_scene);nautilus_destroy(ctx); }

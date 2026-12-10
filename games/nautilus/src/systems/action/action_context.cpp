@@ -7,7 +7,7 @@
 #include <utility>
 
 namespace nautilus {
-ActionAccess ActionAccess::authority(gamekit::character::CharacterManager& characters,InventorySystem& inventory,const SpatialSystem& spatial){
+ActionAccess ActionAccess::authority(gamekit::character::CharacterManager& characters,InventorySystem& inventory){
     return {
         [&characters](ActorId id)->std::optional<ActionActorFacts>{
             const auto snapshot=characters.get_snapshot(id);
@@ -22,7 +22,10 @@ ActionAccess ActionAccess::authority(gamekit::character::CharacterManager& chara
         [&inventory](ActorId id,uint64_t item){return inventory.item_gear_for(id,item);},
         [&inventory](uint32_t gear){return inventory.gear_slot(gear);},
         [&inventory](ActorId id,uint64_t item,int32_t slot){return inventory.equip_bag_item(id,item,slot);},
-        [&spatial](Vec3 a,Vec3 b){return spatial.visible(a,b);}
+        [&characters](ActorId source,ActorId target){
+            const auto a=characters.get_snapshot(source),b=characters.get_snapshot(target);
+            return a&&b&&a.value.alive&&b.value.alive&&hostile(a.value.faction,b.value.faction);
+        }
     };
 }
 CommandGate ActionContext::stamina_gate(CommandGate gate,const ActorRuntime& actor,double amount) const {

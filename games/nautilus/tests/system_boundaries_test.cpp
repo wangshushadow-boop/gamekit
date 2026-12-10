@@ -103,7 +103,7 @@ int main(int argc,char** argv){
     uint64_t selected=0;
     ActionEffects effects{&selected,[](void* u,const AbilityEffect& effect){if(effect.kind==AbilityEffectKind::select_target)*static_cast<uint64_t*>(u)=effect.target;},
         [](void*,const ActorCommand&){},[](void*,uint32_t){}};
-    ActionSystem actions(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,
+    ActionSystem actions(config,combat_actors,characters,inventory,weapons,abilities,
         load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects);
     combat_actors.player().control->actions_.push_back({NAUTILUS_PRIMARY_ACTION,beast.value,{},player.value});
     actions.process_action_requests(combat_actors.player(),.02);

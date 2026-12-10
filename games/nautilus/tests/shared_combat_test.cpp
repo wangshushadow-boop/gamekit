@@ -56,7 +56,7 @@ int main(int argc,char** argv){
     ActionEffects effects{&ports,
         [](void* u,const AbilityEffect& effect){static_cast<Ports*>(u)->battle->execute_effect(effect);},
         [](void*,const ActorCommand&){},[](void*,uint32_t){}};
-    ActionSystem actions(config,actors,characters,inventory,weapons,abilities,spatial,
+    ActionSystem actions(config,actors,characters,inventory,weapons,abilities,
         load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects);
     ports.actions=&actions;
     std::vector<nautilus_resource> resources;const std::vector<nautilus_scenery> scenery;const std::vector<nautilus_building> buildings;

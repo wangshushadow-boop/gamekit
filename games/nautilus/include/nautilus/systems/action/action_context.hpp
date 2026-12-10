@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/systems/spatial_system.hpp"
+#include "nautilus/actor/actor_registry.hpp"
 #include "nautilus/systems/inventory_system.hpp"
 #include "nautilus/systems/weapon_system.hpp"
 #include <functional>
@@ -28,10 +28,9 @@ struct ActionAccess {
     std::function<uint32_t(ActorId,uint64_t)> item_gear;
     std::function<gamekit::equipment::Slot(uint32_t)> gear_slot;
     std::function<nautilus_error(ActorId,uint64_t,int32_t)> equip;
-    std::function<bool(Vec3,Vec3)> visible;
-    // 预测只持有相对本人的可攻击事实，不伪造其他角色阵营、生命或体力。
-    std::function<bool(ActorId,ActorId)> known_attackable{};
-    static ActionAccess authority(gamekit::character::CharacterManager&,InventorySystem&,const SpatialSystem&);
+    // 两端均从明确的角色事实端口取得可攻击关系，不伪造其他角色阵营或属性。
+    std::function<bool(ActorId,ActorId)> attackable;
+    static ActionAccess authority(gamekit::character::CharacterManager&,InventorySystem&);
 };
 // 共享依赖与配置，不拥有角色状态、不保存第二份动作时间线。
 struct ActionContext {

@@ -112,13 +112,13 @@ NAUTILUS_API nautilus_error nautilus_motion_scene_create(double radius,double gr
     const nautilus_motion_obstacle* scenery,uint32_t scenery_count,
     const nautilus_motion_obstacle* resources,uint32_t resource_count,nautilus_motion_scene** out);
 NAUTILUS_API void nautilus_motion_scene_destroy(nautilus_motion_scene*);
-NAUTILUS_API nautilus_error nautilus_motion_scene_buildings(nautilus_motion_scene*,const nautilus_motion_obstacle*,uint32_t);
-NAUTILUS_API nautilus_error nautilus_motion_scene_actors(nautilus_motion_scene*,const nautilus_motion_collider*,uint32_t);
+/* 一个历史世界样本一次提交；资源冷却 0/1 按地图固定索引排列。 */
+NAUTILUS_API nautilus_error nautilus_motion_scene_world(nautilus_motion_scene*,const nautilus_motion_obstacle*,uint32_t,
+    const nautilus_motion_collider*,uint32_t,const uint8_t*,uint32_t);
 /* 恢复本角色动作/运动同 tick 快照，借用已同步的只读规则。 */
 NAUTILUS_API nautilus_error nautilus_motion_scene_actor_aim(nautilus_motion_scene*,nautilus_vec3 camera,nautilus_vec3 direction);
 NAUTILUS_API nautilus_error nautilus_motion_scene_load_rules(nautilus_motion_scene*,const char* root,uint64_t revision);
 NAUTILUS_API nautilus_error nautilus_motion_scene_restore_actor(nautilus_motion_scene*,uint64_t revision,const char* snapshot);
-NAUTILUS_API void nautilus_motion_scene_clear_actor(nautilus_motion_scene*);
 NAUTILUS_API nautilus_error nautilus_motion_scene_actor_input(nautilus_motion_scene*,nautilus_vec3 movement,nautilus_vec3 facing,
     uint32_t flags,uint32_t command,uint64_t target,uint64_t item,uint32_t update_continuous);
 NAUTILUS_API nautilus_error nautilus_capture_actor_simulation(nautilus_context*,const char** data,uint32_t* size);
@@ -266,7 +266,7 @@ typedef struct nautilus_actor_combat_frame {
     nautilus_vec3 action_direction; /* 世界单位方向，零表示原动画 */
 } nautilus_actor_combat_frame;
 NAUTILUS_API nautilus_error nautilus_motion_scene_actor_frame(nautilus_motion_scene*,nautilus_motion_state*,nautilus_actor_combat_frame*);
-NAUTILUS_API nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene*,double body_radius,double body_height,
+NAUTILUS_API nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene*,
     nautilus_motion_state*,nautilus_actor_combat_frame*);
 typedef struct nautilus_hurt_body {
     uint64_t id;

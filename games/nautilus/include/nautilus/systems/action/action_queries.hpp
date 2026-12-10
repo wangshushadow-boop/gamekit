@@ -70,7 +70,6 @@ public:
     gamekit::action::Tags actor_tags(const ActorRuntime& actor,const StateController& state) const noexcept;
     gamekit::action::Tags actor_tags(const ActorRuntime& actor) const noexcept{return actor_tags(actor,actor.state);}
     double distance(Vec3 a,Vec3 b)const noexcept{return angular(a,b)*ctx_.config_.radius;}
-    bool visible(Vec3 a,Vec3 b)const noexcept{return ctx_.access_.visible(a,b);}
     bool switching(const ActorRuntime& actor)const noexcept{return actor.state.equipment().timeline.id()==NAUTILUS_QUICKSLOT_1;}
     double preparation_hold(const ActorRuntime& actor)const noexcept{
         const auto& c=*actor.combat;return c.attack_release_pending_?c.attack_released_hold_s_:c.attack_hold_s_;

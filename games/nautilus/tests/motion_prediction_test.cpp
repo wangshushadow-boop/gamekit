@@ -19,7 +19,7 @@ struct Comparison {
     nautilus_motion_state predicted{};
     nautilus_actor_combat_frame predicted_combat{};
     Vec3 foot{};
-    double radius=0,height=0,max_error=0,total_us=0;
+    double max_error=0,total_us=0;
     unsigned steps=0;
     explicit Comparison(Game& g,const std::filesystem::path& root,int warmup=15):game(g),cfg(g.movement_config()),session(g.primary_session()){
         game.enable_planet_physics();
@@ -42,21 +42,21 @@ struct Comparison {
     void sync_colliders(){
         std::vector<nautilus_motion_obstacle> buildings;
         for(auto& b:game.buildings())buildings.push_back({b.p,game.building_radius(b.kind),b.kind});
-        check(nautilus_motion_scene_buildings(scene.get(),buildings.data(),uint32_t(buildings.size()))==NAUTILUS_OK,"buildings");
         std::vector<nautilus_actor> actors;
         std::vector<std::pair<ActorId,ActorId>> targets;
         std::vector<nautilus_motion_collider> all,others;
         game.network_actors(actors,targets,&all);
         const auto self=game.player_motion(session)->id;
         for(size_t i=0;i<actors.size();++i){
-            if(actors[i].id==self){radius=all[i].radius;height=all[i].height;}
-            else if(actors[i].hp>0){
+            if(actors[i].id!=self&&actors[i].hp>0){
                 all[i].attackable=uint32_t(game.can_attack_actor(self,actors[i].id));
                 others.push_back(all[i]);
             }
         }
-        check(radius>0&&height>0,"player collider");
-        check(nautilus_motion_scene_actors(scene.get(),others.data(),uint32_t(others.size()))==NAUTILUS_OK,"actors");
+        std::vector<uint8_t> cooldowns;
+        for(const auto& row:game.resources())cooldowns.push_back(uint8_t(row.ready>0));
+        check(nautilus_motion_scene_world(scene.get(),buildings.data(),uint32_t(buildings.size()),others.data(),uint32_t(others.size()),
+            cooldowns.data(),uint32_t(cooldowns.size()))==NAUTILUS_OK,"world sample");
     }
     void step(Vec3 move={},Vec3 facing={},uint32_t flags=0,uint32_t action=0,uint64_t target=0){
         sync_colliders();
@@ -65,7 +65,7 @@ struct Comparison {
         const auto revision=game.inventory_revision();
         const auto before=game.player_motion(session)->state;
         const auto begin=std::chrono::steady_clock::now();
-        check(nautilus_motion_scene_actor_step(scene.get(),radius,height,&predicted,&predicted_combat)==NAUTILUS_OK,"shared actor prediction step");
+        check(nautilus_motion_scene_actor_step(scene.get(),&predicted,&predicted_combat)==NAUTILUS_OK,"shared actor prediction step");
         foot=predicted_combat.world_origin;
         total_us+=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-begin).count();
         check(game.inventory_revision()==revision&&dist(game.player_motion(session)->state.p,before.p)<1e-12,
@@ -186,10 +186,11 @@ int main(int argc,char** argv){
         }
     }
     check(enemy_index!=0,"unobstructed hostile approach fixture");
-    check(duel.restore_split(start_player,duel.capture_planet(0)),"restore approach position");
-    Comparison approach(duel,argv[2],1);
-    const auto enemy=duel.snapshot().actors[enemy_index];
-    check(duel.can_attack_actor(duel.player_motion(approach.session)->id,enemy.id),"hostile fixture");
+    Game relocated(argv[2],42); // 恢复只接受未推进且未发放初始物资的候选会话
+    check(relocated.restore_split(start_player,duel.capture_planet(0)),"restore approach position");
+    Comparison approach(relocated,argv[2],1);
+    const auto enemy=relocated.snapshot().actors[enemy_index];
+    check(relocated.can_attack_actor(relocated.player_motion(approach.session)->id,enemy.id),"hostile fixture");
     const auto start=approach.foot;
     approach.step({}, {},0,NAUTILUS_ATTACK_PRESS,enemy.id);
     check(approach.predicted_combat.stage==NAUTILUS_ATTACK_APPROACH,"locked target enters approach");

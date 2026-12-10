@@ -1,5 +1,6 @@
 #pragma once
 #include "nautilus/actor/planet_motion.hpp"
+#include "nautilus/actor/world_query.hpp"
 #include "nautilus/planet_geometry.hpp"
 #include <span>
 #include <stdexcept>
@@ -30,14 +31,34 @@ public:
     double height(Vec3 p)const noexcept{return terrain_height(terrain_,radius_,p);}
     uint32_t surface(Vec3 p)const noexcept{return terrain_surface(terrain_,p);}
     bool visible(Vec3 from,Vec3 to)const noexcept{
-        return !surface_segment_blocked(scale(from,radius_),scale(to,radius_),static_obstacles_,radius_,0,false)&&
-               !surface_segment_blocked(scale(from,radius_),scale(to,radius_),building_obstacles_,radius_,0,false);
+        const auto blocked=[&](const auto& shapes){
+            for(const auto& row:shapes){
+                const auto p=scale(row.up,radius_);
+                const std::array<double,4> sphere{p.x,p.y,p.z,row.radius};
+                if(surface_segment_blocked(scale(from,radius_),scale(to,radius_),sphere,radius_,0,false))return true;
+            }
+            return false;
+        };
+        return !blocked(static_shapes_)&&!blocked(building_shapes_);
+    }
+    double ray_distance(Vec3 origin,Vec3 direction,double length)const{
+        const auto trace=[&](const auto& shapes){
+            for(const auto& row:shapes)
+                if(const auto hit=ray_cylinder_distance(origin,direction,length,
+                    scale(row.up,radius_+height(row.up)),row.up,row.radius,row.height))length=*hit;
+        };
+        trace(static_shapes_);trace(building_shapes_);
+        if(const auto hit=ray_terrain_distance(origin,direction,length,radius_,[this](Vec3 up){return height(up);}))length=*hit;
+        return length;
     }
     void add_scenery(const nautilus_motion_obstacle& row){
-        append_obstacle(static_obstacles_,row);
-        add(row.p,row.radius,scenery_height({row.p,row.radius,row.kind,0}));
+        const auto h=scenery_height({row.p,row.radius,row.kind,0});
+        static_shapes_.push_back({row.p,row.radius,h});add(row.p,row.radius,h);
     }
-    void add_resource(const nautilus_motion_obstacle& row){append_obstacle(static_obstacles_,row);add(row.p,row.radius,resource_height(row.kind,row.radius));}
+    void add_resource(const nautilus_motion_obstacle& row){
+        const auto h=resource_height(row.kind,row.radius);
+        static_shapes_.push_back({row.p,row.radius,h});add(row.p,row.radius,h);
+    }
     void buildings(std::span<const nautilus_motion_obstacle> rows){
         // 相同建筑快照不重复创建物理体。
         const auto equal=[](const auto& a,const auto& b){
@@ -45,8 +66,8 @@ public:
         };
         if(rows.size()==building_rows_.size()&&std::equal(rows.begin(),rows.end(),building_rows_.begin(),equal))return;
         for(auto id:building_ids_)world.remove(id);
-        building_ids_.clear();building_rows_.clear();building_obstacles_.clear();
-        for(const auto& row:rows){append_obstacle(building_obstacles_,row);building_ids_.push_back(add(row.p,row.radius,building_height(row.radius)));}
+        building_ids_.clear();building_rows_.clear();building_shapes_.clear();
+        for(const auto& row:rows){const auto h=building_height(row.radius);building_shapes_.push_back({row.p,row.radius,h});building_ids_.push_back(add(row.p,row.radius,h));}
         building_rows_.assign(rows.begin(),rows.end());
     }
     void step(MotionBodyState& state,bool& air_jump_ready,double body_radius,double body_height,Vec3 delta,double dt,
@@ -74,10 +95,8 @@ public:
     }
     void optimize(){world.optimize();}
 private:
-    void append_obstacle(std::vector<double>& out,const nautilus_motion_obstacle& row){
-        const auto p=scale(row.p,radius_);out.insert(out.end(),{p.x,p.y,p.z,row.radius});
-    }
-    std::vector<double> static_obstacles_,building_obstacles_;
+    struct Shape {Vec3 up;double radius,height;};
+    std::vector<Shape> static_shapes_,building_shapes_;
     static gamekit::physics::Vector vector(Vec3 p){return {p.x,p.y,p.z};}
     uint32_t add(Vec3 p,double r,double h){return world.add_cylinder(vector(scale(p,radius_+height(p))),vector(p),r,h);}
     double radius_;

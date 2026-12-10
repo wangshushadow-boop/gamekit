@@ -41,7 +41,7 @@ int main(int argc,char** argv){
         [gear](ActorId id,uint64_t item){return item==id+100?gear:0u;},
         [](uint32_t){return gamekit::equipment::Slot::main_hand;},
         [](ActorId,uint64_t,int32_t)->nautilus_error{return NAUTILUS_DENIED;},
-        [](Vec3,Vec3){return true;}
+        [](ActorId,ActorId){return true;}
     };
     ActionEffects effects{&probe,[](void*,const AbilityEffect&){},
         [](void* u,const ActorCommand& c){static_cast<Probe*>(u)->record("input",c.actor_id);},

@@ -8,8 +8,8 @@ class ActionSystem {
 public:
     ActionSystem(const Config& config,ActorRegistry& actors,gamekit::character::CharacterManager& characters,
         InventorySystem& inventory,const WeaponSystem& weapons,const AbilitySystem& abilities,
-        const SpatialSystem& spatial,ActionPolicies policies,StatusRules status,ActionEffects effects)
-        :ActionSystem(config,actors,ActionAccess::authority(characters,inventory,spatial),weapons,abilities,policies,status,effects){}
+        ActionPolicies policies,StatusRules status,ActionEffects effects)
+        :ActionSystem(config,actors,ActionAccess::authority(characters,inventory),weapons,abilities,policies,status,effects){}
     ActionSystem(const Config& config,ActorRegistry& actors,ActionAccess access,
         const WeaponSystem& weapons,const AbilitySystem& abilities,ActionPolicies policies,StatusRules status,ActionEffects effects)
         :ctx_{config,actors,std::move(access),weapons,abilities,policies,status,effects}{}

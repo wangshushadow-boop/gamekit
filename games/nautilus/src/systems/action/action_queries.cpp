@@ -80,9 +80,7 @@ const AttackDefinition* ActionQueries::entry_attack(const ActorRuntime& actor,bo
 bool ActionQueries::can_attack(ActorId source,ActorId target)const {
     const auto from=ctx_.actors_.index_of(source),to=ctx_.actors_.index_of(target);
     if(source==target||!from||!to||!ctx_.actors_[*from].present()||!ctx_.actors_[*to].present())return false;
-    if(ctx_.access_.known_attackable)return ctx_.access_.known_attackable(source,target);
-    const auto a=ctx_.access_.facts(source),b=ctx_.access_.facts(target);
-    return a&&b&&a->alive&&b->alive&&hostile(a->faction,b->faction);
+    return ctx_.access_.attackable(source,target);
 }
 
 AbilityExecution ActionQueries::execution(const ActorRuntime& actor)const noexcept {
