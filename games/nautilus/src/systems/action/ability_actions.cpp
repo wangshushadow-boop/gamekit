@@ -183,6 +183,10 @@ void AbilityActions::consume_buffered_attack(ActorRuntime& actor) {
     if(!actor.combat)return;
     auto& combat=*actor.combat;
     if(!queries_.buffered_attack(actor)||actor.state.body().timeline.active())return;
+    const auto& buffered=actor.state.body().buffer.peek()->payload;
+    // 目标暂未进入局部世界时保留已准入的连击缓冲；已知失效仍按正常规则拒绝。
+    if(buffered.locked_id&&buffered.locked_id!=UINT64_MAX&&
+        !queries_.attack_permission(actor.id,buffered.locked_id).has_value())return;
     const auto next=*actor.state.body().buffer.take();
     if(next.actor_id!=actor.id)return;
     const auto channel=attack_channel(next.kind);const bool heavy=is_heavy_command(next.kind);
@@ -304,8 +308,7 @@ bool AbilityActions::primary_action(ActorRuntime& actor, uint64_t locked_id,bool
     const auto admission=attack_gate(actor,*definition,channel).decide(queries_.actor_tags(actor));
     if(admission==Admission::buffer){
         const auto item=queries_.attack_item(actor,channel);
-        actor.state.body().buffer.offer(ActorCommand{attack_command(channel,heavy),locked_id,{},actor.id,item},ctx_.action_policies_.attack.priority);
-        return true;
+        return actor.state.body().buffer.offer(ActorCommand{attack_command(channel,heavy),locked_id,{},actor.id,item},ctx_.action_policies_.attack.priority);
     }
     return admission==Admission::start&&start_weapon_attack(actor,*definition,locked_id,1,false,0.,channel);
 }
@@ -345,10 +348,10 @@ void AbilityActions::finish_ability(ActorRuntime& owner) {
     timeline.finish();
     if(owner.pending_item)clear_attack_buffer(owner);
     else consume_buffered_attack(owner);
-    if(!owner.pending_item&&!timeline.active()&&combat.attack_input_held_&&!queries_.buffered_dodge(owner)){
+    if(!owner.pending_item&&!timeline.active()&&combat.attack_input_held_&&!queries_.buffered_dodge(owner)&&!queries_.buffered_attack(owner)){
         if(!begin_attack_prepare(owner,combat.attack_press_target_,true))clear_attack_input(owner);
     }
-    if(!timeline.active()){
+    if(!timeline.active()&&!queries_.buffered_attack(owner)){
         combat.action_direction_={};
         combat.attack_definition_=nullptr;combat.attack_item_=0;combat.attack_gear_=0;
         combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();owner.authority_hits.reset();

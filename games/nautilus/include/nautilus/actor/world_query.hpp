@@ -40,13 +40,14 @@ struct WorldRayContact {double distance=0;ActorId actor=0;bool hit=false,shield=
 // 数据源仅枚举已知形状；最近接触、胶囊/盾面/障碍求交和同距仲裁只有这一份规则。
 class WorldRayTrace {
 public:
-    WorldRayTrace(Vec3 origin,Vec3 direction,double length):origin_(origin),direction_(direction),nearest_{length}{}
+    WorldRayTrace(Vec3 origin,Vec3 direction,double length):origin_(origin),direction_(direction),length_(length),nearest_{length}{}
     void actor(ActorId id,Capsule body,const std::optional<std::pair<SocketFrame,ShieldProfile>>& shield={})noexcept;
     void obstacle(Vec3 up,double ground_radius,double radius,double height)noexcept;
     void terrain(std::optional<double> hit)noexcept;
     const WorldRayContact& contact()const noexcept{return nearest_;}
 private:
     Vec3 origin_,direction_;
+    double length_;
     WorldRayContact nearest_;
 };
 bool gatherable(const ActorRuntime&,Vec3 up,bool ready,const Config&,bool directional)noexcept;

@@ -56,8 +56,7 @@ bool LocomotionActions::dodge(ActorRuntime& actor, uint32_t kind,std::optional<V
     const auto admission=gate.decide(queries_.actor_tags(actor));
     if(admission==Admission::reject)return false;
     if(admission==Admission::buffer){
-        actor.state.body().buffer.offer(ActorCommand{kind,0,direction,actor.id},ctx_.action_policies_.evade.priority);
-        return true;
+        return actor.state.body().buffer.offer(ActorCommand{kind,0,direction,actor.id},ctx_.action_policies_.evade.priority);
     }
     if(!ctx_.spend_stamina(actor,gate.cost))return false;
     // 成功开始才扣体力；已提交伤害保留，剩余命中与连击全部取消。
