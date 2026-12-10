@@ -9,6 +9,24 @@ nautilus_error ActorInputController::submit(ActorRuntime& actor,int32_t walk,int
     state.movement_.reset();
     state.walk_=walk;state.steer_=steer;state.flags_=flags;return NAUTILUS_OK;
 }
+nautilus_error ActorInputController::submit_motion(ActorRuntime& actor,Vec3 movement,Vec3 facing,uint32_t flags,uint32_t action,
+                                                   ActorId target,bool update_continuous){
+    if(!actor.control||!valid_input_direction(movement)||!valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
+    if(!update_continuous){
+        if(!action)return NAUTILUS_DENIED;
+        auto& input=*actor.control;
+        const auto saved=input.movement_;
+        const auto rc=submit(actor,input.walk_,input.steer_,input.flags_,action,target);
+        input.movement_=saved;
+        if(rc==NAUTILUS_OK&&(action==NAUTILUS_DODGE_FORWARD||action==NAUTILUS_STEP_EVADE))
+            input.actions_.back().dodge_direction=movement;
+        return rc;
+    }
+    const auto rc=submit(actor,dot(movement,movement)>0,0,flags,action,target);
+    if(rc==NAUTILUS_OK)set_motion(actor,movement,facing,action);
+    return rc;
+}
+
 void ActorInputController::set_motion(ActorRuntime& actor,Vec3 movement,Vec3 facing,uint32_t action){
     if(!actor.control)return;
     auto& state=*actor.control;

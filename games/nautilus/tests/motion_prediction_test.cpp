@@ -1,5 +1,5 @@
 #include "nautilus/nautilus_game.hpp"
-#include "nautilus/actor/motion_controller.hpp"
+#include "nautilus/actor/native_prediction.hpp"
 #include <chrono>
 #include <iostream>
 #include <memory>
@@ -16,6 +16,7 @@ struct Comparison {
     uint64_t session,sequence=0;
     Scene scene{nullptr,nautilus_motion_scene_destroy};
     nautilus_motion_state predicted{};
+    nautilus_actor_combat_frame predicted_combat{};
     Vec3 foot{};
     double radius=0,height=0,max_error=0,total_us=0;
     unsigned steps=0;
@@ -32,6 +33,7 @@ struct Comparison {
         check(nautilus_motion_scene_create(cfg.radius,cfg.gravity,game.terrain().data(),uint32_t(game.terrain().size()),
               scenery.data(),uint32_t(scenery.size()),resources.data(),uint32_t(resources.size()),&raw)==NAUTILUS_OK,"create scene");
         scene.reset(raw);
+        check(restore_actor_prediction(scene.get(),game,game.player_view(session,false)->actor_simulation)==NAUTILUS_OK,"restore complete actor state");
     }
     void sync_colliders(){
         std::vector<nautilus_motion_obstacle> buildings;
@@ -49,24 +51,13 @@ struct Comparison {
         check(radius>0&&height>0,"player collider");
         check(nautilus_motion_scene_actors(scene.get(),others.data(),uint32_t(others.size()))==NAUTILUS_OK,"actors");
     }
-    void step(Vec3 move={},Vec3 facing={},uint32_t flags=0,uint32_t action=0,
-              uint32_t stance=NAUTILUS_WALK,bool admitted=true){
+    void step(Vec3 move={},Vec3 facing={},uint32_t flags=0,uint32_t action=0,uint64_t target=0){
         sync_colliders();
-        const auto before=game.player_motion(session).value();
-        const auto speed=game.player_attributes().movement_speed_mps;
-        check(game.submit_player(session,++sequence,move,facing,flags,action)==NAUTILUS_OK,"submit actual Game input");
-        if(action){
-            const bool evade=action==NAUTILUS_STEP_EVADE;
-            const nautilus_motion_action cmd{action,uint32_t(admitted),move,cfg.jump_hold_max_s,cfg.jump_min_speed,
-                cfg.jump_speed,evade?cfg.step_dodge_duration_s:cfg.dodge_duration_s,
-                evade?cfg.step_dodge_distance_m:cfg.dodge_distance_m,sequence};
-            check(nautilus_motion_scene_action(&predicted,&cmd)==NAUTILUS_OK,"prediction action");
-        }
-        const nautilus_motion_input input{move,facing,speed,cfg.sprint_speed,cfg.crouch_speed,before.movement_scale,
-            cfg.jump_hold_max_s,stance,0,uint32_t(bool(flags&NAUTILUS_INPUT_JUMP_HELD)),uint32_t(before.blocked)};
+        check(game.submit_player(session,++sequence,move,facing,flags,action,target)==NAUTILUS_OK,"submit actual Game input");
+        check(nautilus_motion_scene_actor_input(scene.get(),move,facing,flags,action,target,0,1)==NAUTILUS_OK,"submit same prediction input");
         const auto begin=std::chrono::steady_clock::now();
-        check(nautilus_motion_scene_step(scene.get(),&predicted,radius,height,&input,cfg.dodge_curve.data(),
-               uint32_t(cfg.dodge_curve.size()),&foot)==NAUTILUS_OK,"prediction step");
+        check(nautilus_motion_scene_actor_step(scene.get(),radius,height,&predicted,&predicted_combat)==NAUTILUS_OK,"shared actor prediction step");
+        foot=predicted_combat.world_origin;
         total_us+=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-begin).count();
         game.update(20);
         const auto a=game.player_motion(session).value();
@@ -84,6 +75,10 @@ struct Comparison {
                      <<" charge "<<a.state.jump_charge_s<<"/"<<predicted.jump_charge_s<<"\n";
             throw std::runtime_error("authoritative Game/prediction mismatch");
         }
+        const auto combat=game.attack_state();
+        check(combat.stage==predicted_combat.stage&&combat.serial==predicted_combat.serial&&
+              std::abs(combat.elapsed_s-predicted_combat.elapsed_s)<.00001&&
+              std::abs(combat.attack_charge_phase-predicted_combat.charge)<.00001,"shared attack state mismatch");
         const bool active=predicted.dodge_command&&predicted.dodge_elapsed_s+1e-9<predicted.dodge_duration_s;
         check(bool(a.state.dodge_command)==active,"dodge activity mismatch");
         if(active)check(a.state.dodge_command==predicted.dodge_command&&
@@ -105,8 +100,8 @@ int main(int argc,char** argv){
     Comparison c(g);
     // 真实 Game 接收按键并推进完整动作系统；预测从初始权威状态起独立累计，不逐步校正。
     c.walk({1,0,0},15);
-    for(int i=0;i<5;++i)c.step({0,0,-1},{0,0,-1},NAUTILUS_INPUT_SPRINT,0,NAUTILUS_SPRINT);
-    for(int i=0;i<5;++i)c.step({-1,0,0},{-1,0,0},NAUTILUS_INPUT_CROUCH,0,NAUTILUS_CROUCH);
+    for(int i=0;i<5;++i)c.step({0,0,-1},{0,0,-1},NAUTILUS_INPUT_SPRINT,0);
+    for(int i=0;i<5;++i)c.step({-1,0,0},{-1,0,0},NAUTILUS_INPUT_CROUCH,0);
     c.idle(10);
     c.step({},{},NAUTILUS_INPUT_JUMP_HELD,NAUTILUS_JUMP_PRESS);
     for(int i=0;i<30;++i)c.step({},{},NAUTILUS_INPUT_JUMP_HELD);
@@ -116,7 +111,7 @@ int main(int argc,char** argv){
     check(c.predicted.height_m>.1&&c.predicted.air_jump_ready,"first jump");
     c.step({},{},NAUTILUS_INPUT_JUMP_HELD,NAUTILUS_JUMP_PRESS);
     check(!c.predicted.air_jump_ready,"air jump consumed");
-    c.step({},{},0,NAUTILUS_JUMP,NAUTILUS_WALK,false);
+    c.step({},{},0,NAUTILUS_JUMP);
     c.idle(100);
     check(c.predicted.height_m==0,"landing");
     c.step({-1,0,0},{},0,NAUTILUS_STEP_EVADE);
@@ -128,6 +123,21 @@ int main(int argc,char** argv){
     c.step({}, {0,0,-1});
     for(int i=0;i<5;++i)c.step({1,0,0},{0,0,-1});
     c.report("locomotion");
+    // 完整 Game 与预测端使用同一 ActionSystem，不再由测试人工指定 stance/admitted。
+    Game combat(argv[1],42);combat.grant_starter_items();
+    bool equipped=false;
+    for(const auto& item:combat.player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_sword"){
+        equipped=item.slot==NAUTILUS_SLOT_MAIN_HAND||combat.equip_item(item.id)==NAUTILUS_OK;break;
+    }
+    check(equipped,"equip sword");
+    Comparison attack(combat);
+    attack.step({}, {},0,NAUTILUS_ATTACK_PRESS,UINT64_MAX);
+    check(attack.predicted_combat.stage==NAUTILUS_ATTACK_PREPARE,"attack prepare");
+    attack.idle(35);
+    attack.step({}, {},0,NAUTILUS_ATTACK_RELEASE);
+    attack.idle(70);
+    check(attack.predicted_combat.stage==NAUTILUS_ATTACK_IDLE,"attack finished");
+    attack.report("shared action lifecycle");
     // 延迟可靠动作不得把已提交的连续运动覆盖。
     check(g.submit_player(c.session,++c.sequence,{0,0,-1},{0,0,-1},0,0)==NAUTILUS_OK,"new movement");
     check(g.submit_player(c.session,++c.sequence,{1,0,0},{1,0,0},0,NAUTILUS_JUMP_PRESS,0,false)==NAUTILUS_OK,"late reliable action");

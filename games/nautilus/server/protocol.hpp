@@ -154,6 +154,7 @@ inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int res
     o<<",\"movement_scale\":"<<view.movement_scale<<",\"surface_scale\":"<<view.surface_scale;
     o<<",\"preview_airborne\":"<<(view.action_preview.airborne?"true":"false");
     o<<",\"local_motion\":";write_motion_state(o,view.motion);
+    o<<",\"actor_simulation\":"<<std::quoted(view.actor_simulation);
     const auto write_gate=[&](const auto& entry){
         const auto& gate=entry.gate;
         o<<'['<<entry.command<<','<<std::quoted(entry.clip)<<','<<entry.duration<<','<<entry.tags

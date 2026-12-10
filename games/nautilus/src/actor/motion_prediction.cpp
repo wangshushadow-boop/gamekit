@@ -1,13 +1,62 @@
 #include "nautilus/actor/planet_collision_scene.hpp"
-#include "nautilus/actor/action_motion.hpp"
+#include "nautilus/actor/native_prediction.hpp"
+#include "nautilus/nautilus_game.hpp"
+#include "nautilus/controllers/player_controller.hpp"
 #include <memory>
 #include <limits>
 
 using namespace nautilus;
+namespace {
+// 局部角色只持有自身已知事实。无真实 CharacterManager、InventorySystem 或世界效果对象。
+class NativeActorPrediction {
+public:
+    ActorSimulationRules rules;
+    ActorRegistry actors{1};
+    ActionActorFacts facts;
+    std::array<uint64_t,NAUTILUS_SLOT_COUNT> worn_items;
+    std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn_gears;
+    std::vector<ActorItemFact> items;
+    ActionSystem actions;
+
+    NativeActorPrediction(ActorSimulationRules r,ActorSimulationState snapshot)
+        :rules(r),facts(std::move(snapshot.facts)),worn_items(snapshot.worn_items),worn_gears(snapshot.worn_gears),
+         items(std::move(snapshot.items)),
+         actions(rules.config,actors,access(),rules.weapons,rules.abilities,rules.policies,rules.status,
+            {nullptr,[](void*,const AbilityEffect&){},[](void*,const ActorCommand&){},[](void*,uint32_t){}}){
+        actors.assign_id(0,snapshot.actor.id);actors.player()=std::move(snapshot.actor);
+    }
+    ActorRuntime& actor()noexcept{return actors.player();}
+    const ActorRuntime& actor()const noexcept{return actors.player();}
+    ActionAccess access(){
+        return {
+            [this](ActorId id)->std::optional<ActionActorFacts>{if(id==actor().id)return facts;return {};},
+            [this](ActorId id,float delta){
+                if(id!=actor().id||!facts.alive)return false;
+                facts.stamina=std::clamp(facts.stamina+delta,0.f,facts.max_stamina);return true;
+            },
+            [this](ActorId id,uint32_t slot){return id==actor().id&&slot<worn_gears.size()?worn_gears[slot]:0u;},
+            [this](ActorId id,uint32_t slot){return id==actor().id&&slot<worn_items.size()?worn_items[slot]:uint64_t{0};},
+            [this](ActorId id,uint64_t item){
+                if(id!=actor().id||!item)return 0u;
+                const auto row=std::find_if(items.begin(),items.end(),[&](const auto& x){return x.id==item;});
+                return row==items.end()?0u:row->gear;
+            },
+            [this](uint32_t gear){
+                const auto row=std::find_if(items.begin(),items.end(),[&](const auto& x){return x.gear==gear+1;});
+                return static_cast<gamekit::equipment::Slot>(row==items.end()?uint32_t(NAUTILUS_SLOT_COUNT):row->slot);
+            },
+            // 换装真正提交、选敌、发射投射物及采集效果只由权威执行。
+            [](ActorId,uint64_t,int32_t)->nautilus_error{return NAUTILUS_NOT_READY;},
+            [](Vec3,Vec3){return false;}
+        };
+    }
+};
+}
 struct nautilus_motion_scene {
     double radius,gravity;
     PlanetCollisionScene collision;
     std::vector<nautilus_motion_collider> actors;
+    std::unique_ptr<NativeActorPrediction> prediction;
     nautilus_motion_scene(double r,double g,std::span<const nautilus_terrain_sample> samples,uint32_t capacity)
         :radius(r),gravity(g),collision(r,samples,capacity){}
 };
@@ -19,31 +68,19 @@ bool collider(const nautilus_motion_collider& v){return finite(v.base)&&valid_un
 template<class T,class Check>bool valid_rows(const T* rows,uint32_t n,Check check){
     return n==0||(rows&&std::all_of(rows,rows+n,check));
 }
-struct State {
-    MotionBodyState body;
-    JumpMotionState jump;
-    DodgeMotion dodge;
-    uint64_t serial=0;
-    explicit State(const nautilus_motion_state& s)
-        :body{{s.p,s.f},s.height_m,s.vertical_speed_mps,s.support_offset_m},
-         jump{s.jump_charge_s,bool(s.air_jump_ready),bool(s.air_jump_press)},
-         dodge{s.dodge_command,s.dodge_elapsed_s,s.dodge_duration_s,s.dodge_distance_m,s.dodge_direction,{}},
-         serial(s.dodge_serial){}
-    void write(nautilus_motion_state& s)const noexcept{
-        s={body.pose.p,body.pose.f,body.height_,body.vertical_speed_,body.support_offset_m,
-           uint32_t(jump.air_jump_ready_),uint32_t(jump.air_jump_press_),jump.jump_charge_s_,
-           dodge.command,dodge.elapsed,dodge.duration,dodge.distance,dodge.direction,serial};
-    }
-};
-bool valid_state(const nautilus_motion_state& s){
-    return valid_pose({s.p,s.f})&&std::isfinite(s.height_m)&&s.height_m>=0&&std::isfinite(s.vertical_speed_mps)&&
-        std::isfinite(s.support_offset_m)&&std::isfinite(s.jump_charge_s)&&s.jump_charge_s>=0&&
-        (!s.dodge_command||((s.dodge_command==NAUTILUS_DODGE_FORWARD||s.dodge_command==NAUTILUS_STEP_EVADE)&&
-            positive(s.dodge_duration_s)&&positive(s.dodge_distance_m)&&std::isfinite(s.dodge_elapsed_s)&&
-            s.dodge_elapsed_s>=0&&valid_unit(s.dodge_direction)));
 }
 
+nautilus_error nautilus::restore_actor_prediction(nautilus_motion_scene* scene,const Game& game,std::string_view text){
+    if(!scene)return NAUTILUS_INVALID_ARGUMENT;
+    try{
+        auto rules=game.actor_simulation_rules();
+        auto state=decode_actor_simulation(text,rules);
+        if(!state||std::abs(scene->radius-rules.config.radius)>1e-6)return NAUTILUS_CONFIG_ERROR;
+        scene->prediction=std::make_unique<NativeActorPrediction>(rules,std::move(*state));
+        return NAUTILUS_OK;
+    }catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }
+
 extern "C" {
 uint32_t nautilus_motion_available(void){return 1;}
 double nautilus_motion_step_seconds(void){return motion_step_s;}
@@ -77,56 +114,59 @@ nautilus_error nautilus_motion_scene_actors(nautilus_motion_scene* s,const nauti
     if(!s||count>2048||!valid_rows(rows,count,collider))return NAUTILUS_INVALID_ARGUMENT;
     try{if(count)s->actors.assign(rows,rows+count);else s->actors.clear();return NAUTILUS_OK;}catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }
-nautilus_error nautilus_motion_scene_action(nautilus_motion_state* state,const nautilus_motion_action* action){
-    if(!state||!action||!valid_state(*state))return NAUTILUS_INVALID_ARGUMENT;
-    State p(*state);
-    if(action->command==NAUTILUS_JUMP||action->command==NAUTILUS_JUMP_PRESS){
-        if(!positive(action->jump_hold_max_s)||!positive(action->jump_min_speed)||
-           !positive(action->jump_max_speed)||action->jump_min_speed>action->jump_max_speed)return NAUTILUS_INVALID_ARGUMENT;
-        p.jump.command(p.body,action->command,bool(action->admitted),action->jump_hold_max_s,
-                       action->jump_min_speed,action->jump_max_speed);
-    }else if(action->command==NAUTILUS_DODGE_FORWARD||action->command==NAUTILUS_STEP_EVADE){
-        if(action->admitted&&!p.dodge.active()){
-            if(!positive(action->dodge_duration_s)||!positive(action->dodge_distance_m)||!finite(action->direction))
-                return NAUTILUS_INVALID_ARGUMENT;
-            p.dodge={action->command,0.,action->dodge_duration_s,action->dodge_distance_m,
-                     dodge_direction(p.body.pose,action->direction),{}};
-            p.serial=action->serial;
-        }
-    }else if(action->command==NAUTILUS_MOTION_CANCEL){
-        p.dodge={};p.jump.jump_charge_s_=0;p.jump.air_jump_press_=false;
-    }else return NAUTILUS_INVALID_ARGUMENT;
-    p.write(*state);return NAUTILUS_OK;
+void nautilus_motion_scene_clear_actor(nautilus_motion_scene* scene){
+    if(scene)scene->prediction.reset();
 }
-nautilus_error nautilus_motion_scene_step(nautilus_motion_scene* s,nautilus_motion_state* state,double body_radius,double body_height,
-    const nautilus_motion_input* in,const double* curve,uint32_t count,nautilus_vec3* foot){
-    if(!s||!state||!in||!foot||!valid_state(*state)||!positive(body_radius)||!positive(body_height)||
-       !finite(in->movement)||!finite(in->facing)||!std::isfinite(in->walk_speed)||in->walk_speed<0||
-       !positive(in->sprint_speed)||!positive(in->crouch_speed)||!std::isfinite(in->movement_scale)||in->movement_scale<0||
-       !positive(in->jump_hold_max_s)||count>NAUTILUS_MOTION_CURVE_MAX||
-       !valid_rows(curve,count,[](double x){return std::isfinite(x)&&x>=0&&x<=1;})||
-       (state->dodge_command==NAUTILUS_DODGE_FORWARD&&count<2))return NAUTILUS_INVALID_ARGUMENT;
+nautilus_error nautilus_motion_scene_actor_input(nautilus_motion_scene* scene,Vec3 movement,Vec3 facing,
+    uint32_t flags,uint32_t command,uint64_t target,uint64_t item,uint32_t update_continuous){
+    if(!scene||!scene->prediction||flags>63||!valid_input_direction(movement)||!valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
     try{
-        State p(*state);
-        p.dodge.curve={curve,count};
-        if(!p.dodge.active())p.dodge={};
-        const double dt=motion_step_s;
-        p.jump.tick(in->charge_allowed&&!in->blocked&&!p.body.airborne()&&!p.dodge.active(),dt,in->jump_hold_max_s);
-        const auto ground=[&](Vec3 up){return s->collision.height(up);};
-        const auto pace=motion_pace(in->stance,in->aiming,in->walk_speed,in->sprint_speed,in->crouch_speed,
-                                    s->collision.surface(p.body.pose.p));
-        std::optional<Vec3> walk_forward;
-        const MotionIntent intent{in->movement,in->facing,dot(in->movement,in->movement)>1e-12?1:0,0,
-            pace.speed,in->movement_scale,0.,pace.surface_scale,bool(in->blocked)};
-        step_physical_motion(p.body,walk_forward,intent,p.dodge,dt,{},
-            [&](Pose direction,double v){return motion_ground_speed(direction,v,s->radius,s->gravity,ground);},
-            [&](Vec3 delta,double seconds){
-                s->collision.step(p.body,p.jump.air_jump_ready_,body_radius,body_height,delta,seconds,true,s->gravity,s->actors);
-            });
-        if(!p.dodge.active()){p.dodge={};p.serial=0;}
-        p.write(*state);
-        *foot=scale(p.body.pose.p,s->radius+ground(p.body.pose.p)+p.body.height_+p.body.support_offset_m);
+        auto& p=*scene->prediction;auto& actor=p.actor();
+        if(item){p.actions.request_switch(actor,item);return NAUTILUS_OK;}
+        if(command==actor_cancel_ability_command)
+            return ActorInputController::submit(actor,0,0,0,actor_cancel_ability_command,0);
+        if(command>=actor_move_command)return NAUTILUS_INVALID_ARGUMENT;
+        // 显式目标缺少完整可见事实时不假定准入成功；权威快照到达后恢复该动作。
+        // 仍提交持续运动和姿态输入，避免预测动作拒绝污染后续按键。
+        if(target&&target!=UINT64_MAX&&target!=actor.id&&decode_ability_request({command,target,{},actor.id})){
+            if(!update_continuous)return NAUTILUS_OK;
+            command=0;target=0;
+        }
+        return ActorInputController::submit_motion(actor,movement,facing,flags,command,target,bool(update_continuous));
+    }catch(...){return NAUTILUS_INTERNAL_ERROR;}
+}
+nautilus_error nautilus_motion_scene_actor_frame(nautilus_motion_scene* scene,nautilus_motion_state* motion,nautilus_actor_combat_frame* frame){
+    if(!scene||!scene->prediction||!motion||!frame)return NAUTILUS_INVALID_ARGUMENT;
+    try{
+        auto& p=*scene->prediction;const auto& actor=p.actor();
+        *motion=capture_motion_state(actor);
+        const auto foot=scale(actor.pose.p,scene->radius+scene->collision.height(actor.pose.p)+actor.height_+actor.support_offset_m);
+        *frame=sample_actor_combat(actor,p.actions,p.rules.weapons,p.rules.geometry,foot);
         return NAUTILUS_OK;
+    }catch(...){return NAUTILUS_INTERNAL_ERROR;}
+}
+nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,double radius,double height,
+    nautilus_motion_state* motion,nautilus_actor_combat_frame* frame){
+    if(!scene||!scene->prediction||!motion||!frame||!positive(radius)||!positive(height))return NAUTILUS_INVALID_ARGUMENT;
+    try{
+        auto& p=*scene->prediction;auto& a=p.actor();
+        if(p.facts.alive&&a.mode!=NAUTILUS_REST){
+            constexpr double dt=motion_step_s;
+            p.actions.begin_actor_step(a,dt);
+            const auto intent=p.actions.prepare_motion(a,dt,p.facts.movement_speed_mps,scene->collision.surface(a.pose.p),
+                p.actions.has_projectile(p.actions.movement_attack_gear(a)));
+            step_actor_physical(a,p.actions,intent,dt,
+                [&](Pose direction,double speed){
+                    return motion_ground_speed(direction,speed,scene->radius,scene->gravity,[&](Vec3 up){return scene->collision.height(up);});
+                },
+                [&](Vec3 delta,double seconds){
+                    scene->collision.step(a,a.control->air_jump_ready_,radius,height,delta,seconds,true,scene->gravity,scene->actors);
+                });
+            // 自动接敌及隐藏目标由服务端确定；等待已知接敌完成，不复制选敌/伤害逻辑。
+            p.actions.advance_weapon(a,dt,a.combat->melee_step_m_>0);
+            p.actions.finish_ability(a);
+        }
+        return nautilus_motion_scene_actor_frame(scene,motion,frame);
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }
 }

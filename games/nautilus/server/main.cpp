@@ -175,7 +175,7 @@ void send_frame(Game& g,std::vector<Peer>& peers,Clock::time_point now,const Int
         const bool include_map=p.needs_map||p.collision_revision!=g.physics_scene_revision();
         p.output=snapshot(g,view,p.seat,p.result,world,p.interest,online.size(),p.pending_hits,include_map,p.movement_ack);
         p.collision_revision=g.physics_scene_revision();
-        p.output.insert(1,"\"reliable_ack\":"+std::to_string(p.reliable_seq)+",");
+        p.output.insert(1,"\"reliable_ack\":"+std::to_string(p.reliable_seq)+",\"rules_revision\":"+std::to_string(live.revision)+",");
         if(p.rules_sent!=live.revision||p.tuning_reply){
             std::ostringstream fields;
             const auto& cfg=g.movement_config();

@@ -119,21 +119,9 @@ typedef struct nautilus_motion_state {
     nautilus_vec3 dodge_direction;
     uint64_t dodge_serial;
 } nautilus_motion_state;
-typedef struct nautilus_motion_input {
-    nautilus_vec3 movement,facing;
-    double walk_speed,sprint_speed,crouch_speed,movement_scale,jump_hold_max_s;
-    uint32_t stance,aiming,charge_allowed,blocked;
-} nautilus_motion_input;
-typedef struct nautilus_motion_action {
-    uint32_t command,admitted;
-    nautilus_vec3 direction;
-    double jump_hold_max_s,jump_min_speed,jump_max_speed,dodge_duration_s,dodge_distance_m;
-    uint64_t serial;
-} nautilus_motion_action;
 /* 无 Jolt 的原生构建明确返回 NAUTILUS_DENIED，不启用第二套预测规则。 */
 NAUTILUS_API uint32_t nautilus_motion_available(void);
 NAUTILUS_API double nautilus_motion_step_seconds(void);
-NAUTILUS_API nautilus_error nautilus_motion_scene_action(nautilus_motion_state*,const nautilus_motion_action*);
 /* 地形按固定经纬网格传入；形状单位为米。场景和所有输入数据由调用者独立维护。 */
 NAUTILUS_API nautilus_error nautilus_motion_scene_create(double radius,double gravity,
     const nautilus_terrain_sample* terrain,uint32_t terrain_count,
@@ -143,8 +131,12 @@ NAUTILUS_API void nautilus_motion_scene_destroy(nautilus_motion_scene*);
 NAUTILUS_API nautilus_error nautilus_motion_scene_gravity(nautilus_motion_scene*,double gravity);
 NAUTILUS_API nautilus_error nautilus_motion_scene_buildings(nautilus_motion_scene*,const nautilus_motion_obstacle*,uint32_t);
 NAUTILUS_API nautilus_error nautilus_motion_scene_actors(nautilus_motion_scene*,const nautilus_motion_collider*,uint32_t);
-NAUTILUS_API nautilus_error nautilus_motion_scene_step(nautilus_motion_scene*,nautilus_motion_state*,double body_radius,double body_height,
-    const nautilus_motion_input*,const double* dodge_curve,uint32_t curve_count,nautilus_vec3* foot);
+/* 恢复本角色动作/运动同 tick 快照，借用已同步的只读规则。 */
+NAUTILUS_API nautilus_error nautilus_motion_scene_restore_actor(nautilus_motion_scene*,const nautilus_context*,const char* snapshot);
+NAUTILUS_API void nautilus_motion_scene_clear_actor(nautilus_motion_scene*);
+NAUTILUS_API nautilus_error nautilus_motion_scene_actor_input(nautilus_motion_scene*,nautilus_vec3 movement,nautilus_vec3 facing,
+    uint32_t flags,uint32_t command,uint64_t target,uint64_t item,uint32_t update_continuous);
+NAUTILUS_API nautilus_error nautilus_capture_actor_simulation(nautilus_context*,const char** data,uint32_t* size);
 
 typedef struct nautilus_planet_state {
     uint32_t style,seed,generator_version,resource_count,weather,collection_mask,width,height;
@@ -288,6 +280,9 @@ typedef struct nautilus_actor_combat_frame {
     char guard_animation[48],aim_animation[48],switch_animation[48]; // 配置决定表现；蓄力动画使用 animation 字段
     nautilus_vec3 action_direction; /* 世界单位方向，零表示原动画 */
 } nautilus_actor_combat_frame;
+NAUTILUS_API nautilus_error nautilus_motion_scene_actor_frame(nautilus_motion_scene*,nautilus_motion_state*,nautilus_actor_combat_frame*);
+NAUTILUS_API nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene*,double body_radius,double body_height,
+    nautilus_motion_state*,nautilus_actor_combat_frame*);
 typedef struct nautilus_hurt_body {
     uint64_t id;
     nautilus_vec3 a,b;

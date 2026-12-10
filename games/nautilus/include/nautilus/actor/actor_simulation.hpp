@@ -31,6 +31,7 @@ std::string encode_actor_simulation(const ActorRuntime&,const ActionActorFacts&,
     const std::array<uint64_t,NAUTILUS_SLOT_COUNT>&,const std::array<uint32_t,NAUTILUS_SLOT_COUNT>&,
     std::span<const ActorItemFact>);
 std::optional<ActorSimulationState> decode_actor_simulation(std::string_view,const ActorSimulationRules&);
+nautilus_motion_state capture_motion_state(const ActorRuntime&) noexcept;
 nautilus_actor_combat_frame sample_actor_combat(const ActorRuntime&,const ActionSystem&,
     const WeaponSystem&,const CombatGeometry&,Vec3 foot) noexcept;
 

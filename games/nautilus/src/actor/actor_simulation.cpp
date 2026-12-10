@@ -132,6 +132,18 @@ std::optional<ActorSimulationState> decode_actor_simulation(std::string_view tex
     return std::optional<ActorSimulationState>{std::move(out)};
 }
 
+nautilus_motion_state capture_motion_state(const ActorRuntime& actor)noexcept{
+    const auto& input=*actor.control;
+    nautilus_motion_state out{actor.pose.p,actor.pose.f,actor.height_,actor.vertical_speed_,actor.support_offset_m,
+        uint32_t(input.air_jump_ready_),uint32_t(input.air_jump_press_),input.jump_charge_s_};
+    const auto& t=actor.state.body().timeline;
+    if((t.id()==NAUTILUS_DODGE_FORWARD||t.id()==NAUTILUS_STEP_EVADE)&&!t.complete()){
+        out.dodge_command=t.id();out.dodge_elapsed_s=t.elapsed();out.dodge_duration_s=t.duration();
+        out.dodge_distance_m=input.dodge_distance_m_;out.dodge_direction=input.dodge_direction_;out.dodge_serial=t.serial();
+    }
+    return out;
+}
+
 nautilus_actor_combat_frame sample_actor_combat(const ActorRuntime& a,const ActionSystem& actions,
     const WeaponSystem& weapons,const CombatGeometry& geometry,Vec3 foot) noexcept {
     nautilus_actor_combat_frame row{};const auto state=actions.attack_state(a);

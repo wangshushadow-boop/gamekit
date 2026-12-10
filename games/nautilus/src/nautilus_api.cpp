@@ -1,5 +1,6 @@
 #include "nautilus/universe.hpp"
 #include "nautilus/actor/action_motion.hpp"
+#include "nautilus/actor/native_prediction.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -9,6 +10,7 @@ struct nautilus_context {
     std::filesystem::path root;
     std::string tuning_error;
     std::string save_bytes;
+    std::string actor_simulation_bytes;
     std::unique_ptr<nautilus::Universe> universe;
     gamekit::spatial::SpatialQuery spatial{};
     gamekit_surface_motion surface_motion=nullptr;
@@ -218,6 +220,20 @@ nautilus_error nautilus_get_player_inventory(const nautilus_context* c,nautilus_
 nautilus_error nautilus_set_spatial_query(nautilus_context* c,gamekit_segment_query provider,void* user){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
     c->spatial={provider,user};return NAUTILUS_OK;
+}
+nautilus_error nautilus_motion_scene_restore_actor(nautilus_motion_scene* scene,const nautilus_context* c,const char* snapshot){
+    if(!scene||!c||!snapshot)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return nautilus::restore_actor_prediction(scene,*c->active(),snapshot);});
+}
+nautilus_error nautilus_capture_actor_simulation(nautilus_context* c,const char** data,uint32_t* size){
+    if(!c||!data||!size)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{
+        auto view=c->active()->player_view(c->active()->primary_session(),false);
+        if(!view)return NAUTILUS_DENIED;
+        c->actor_simulation_bytes=std::move(view->actor_simulation);
+        *data=c->actor_simulation_bytes.data();*size=static_cast<uint32_t>(c->actor_simulation_bytes.size());
+        return NAUTILUS_OK;
+    });
 }
 nautilus_error nautilus_enable_planet_physics(nautilus_context* c){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;

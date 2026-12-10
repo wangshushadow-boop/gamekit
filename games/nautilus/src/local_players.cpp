@@ -130,20 +130,8 @@ nautilus_error Game::submit_player(uint64_t session,uint64_t sequence,Vec3 movem
     if(!actor)return NAUTILUS_DENIED;
     if(action>=actor_move_command||!valid_input_direction(movement)||!valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
     if(actor->player_id!=player_id_ && (action==NAUTILUS_EQUIP_TOOL || action==NAUTILUS_EQUIP_BASIC_TOOL))return NAUTILUS_DENIED;
-    // 可靠动作可能晚于更新的 UDP 移动；保留最新连续输入，仅排队该动作。
-    if(!update_continuous){
-        if(!action)return NAUTILUS_DENIED;
-        auto& input=*actor->control;
-        const auto saved=input.movement_;
-        const auto rc=ActorInputController::submit(*actor,input.walk_,input.steer_,input.flags_,action,target);
-        input.movement_=saved;
-        if(rc==NAUTILUS_OK&&(action==NAUTILUS_DODGE_FORWARD||action==NAUTILUS_STEP_EVADE))
-            input.actions_.back().dodge_direction=movement;
-        return rc;
-    }
-    const auto rc=ActorInputController::submit(*actor,dot(movement,movement)>0,0,flags,action,target);
-    if(rc==NAUTILUS_OK)ActorInputController::set_motion(*actor,movement,facing,action);
-    return rc;
+    // 迟到的可靠动作不能覆盖已经到达的连续输入；两端使用同一入口。
+    return ActorInputController::submit_motion(*actor,movement,facing,flags,action,target,update_continuous);
 }
 
 nautilus_error Game::cancel_player_input(uint64_t session,uint64_t sequence){
@@ -221,15 +209,8 @@ std::optional<Game::LocalMotion> Game::player_motion(uint64_t session)const{
     LocalMotion out;
     out.id=actor.id;out.pose=actor.pose;
     out.foot=add(combat_executor_.ground_position(actor),scale(actor.pose.p,actor.height_));
-    out.state={actor.pose.p,actor.pose.f,actor.height_,actor.vertical_speed_,actor.support_offset_m,
-               uint32_t(input.air_jump_ready_),uint32_t(input.air_jump_press_),input.jump_charge_s_};
-    const auto& timeline=actor.state.body().timeline;
-    if(action_system_.dodge_elapsed(actor)>=0&&!timeline.complete()){
-        out.state.dodge_command=timeline.id();out.state.dodge_elapsed_s=timeline.elapsed();
-        out.state.dodge_duration_s=action_system_.dodge_duration(actor);out.state.dodge_distance_m=input.dodge_distance_m_;
-        out.state.dodge_direction=input.dodge_direction_;out.state.dodge_serial=timeline.serial();
-        if(timeline.id()==NAUTILUS_DODGE_FORWARD)out.dodge_curve=input.dodge_curve_;
-    }
+    out.state=capture_motion_state(actor);
+    if(out.state.dodge_command==NAUTILUS_DODGE_FORWARD)out.dodge_curve=input.dodge_curve_;
     out.movement=input.movement_.value_or(Vec3{});out.facing=input.facing_;
     out.stance=actor.stance_;out.aiming=action_system_.aim_active(actor);
     out.movement_scale=action_system_.movement_scale(actor,out.aiming);
@@ -281,8 +262,9 @@ std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_a
     }
     std::vector<ActorItemFact> items;
     for(const auto& item:view.inventory.items){
-        const auto gear=inventory_system_.item_gear_for(actor.id,item.id);
-        if(gear)items.push_back({item.id,gear,static_cast<uint32_t>(inventory_system_.gear_slot(gear-1))});
+        const auto index=inventory_system_.gear_index(item.definition_id);
+        if(index>=0)items.push_back({item.id,static_cast<uint32_t>(index+1),
+            static_cast<uint32_t>(inventory_system_.gear_slot(index))});
     }
     const auto facts=characters_.get_snapshot(actor.id);
     if(facts){
