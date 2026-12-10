@@ -22,6 +22,8 @@ var player_hud:=preload("res://hud.gd").new()
 var status:=Label.new()
 var bag:=OptionButton.new()
 var building:=OptionButton.new()
+var destinations:=OptionButton.new()
+var planets:Array=[]
 var markers:Dictionary={}
 var profile_lock:=TCPServer.new()
 var profile:=""
@@ -91,6 +93,12 @@ func _ready()->void:
 	tools_menu.toggled.connect(hud.set_visible)
 	box.add_child(tools_menu)
 	tools_menu.hide()
+	var travel:=HBoxContainer.new()
+	hud.add_child(travel)
+	travel.add_child(destinations)
+	button(travel,"前往星球",func():
+		if destinations.selected>=0:
+			send("V","%d %d"%[latest.universe_id,destinations.get_item_metadata(destinations.selected)]))
 	button(hud,"背包",toggle_inventory)
 	hud.add_child(bag)
 	bag.focus_mode=Control.FOCUS_NONE
@@ -188,11 +196,12 @@ func stop(reason:String)->void:
 func send(kind:String,args:String,continuous:bool=false)->void:
 	if latest.is_empty():return
 	sequence+=1
-	if continuous and motion_channel.send_move("%s %d %s"%[kind,sequence,args]):return
+	var line:="%d %d %d %s %d %s"%[latest.universe_id,latest.scene_id,latest.epoch,kind,sequence,args]
+	if continuous and motion_channel.send_move(line):return
 	if kind=="X":
 		frame.cancel_prediction(sequence)
 	if kind=="S":frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,frame.timeline.held_flags,0,0,int(args))
-	if peer.put_data(("%s %d %s\n"%[kind,sequence,args]).to_utf8_buffer())!=OK:stop("发送失败，请重连")
+	if peer.put_data((line+"\n").to_utf8_buffer())!=OK:stop("发送失败，请重连")
 
 func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
 	var target:int=view.lock_id if action in [3,20,22,29,30,32] and view.lock_target>=0 else 0
@@ -296,6 +305,12 @@ func _unhandled_input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 		return
 	if player_hud.panel.visible:return
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and view.distance>=60:
+		var star:int=view.pick_star(event.position)
+		if star:
+			send("V","%d %d"%[latest.universe_id,star])
+			get_viewport().set_input_as_handled()
+			return
 	if view.handle_camera_input(event,capture):return
 	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_MIDDLE]:
 		tools_menu.button_pressed=false
@@ -307,11 +322,30 @@ func _unhandled_input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 
 func refresh_view()->void:
-	view.rebuild(frame.state,frame.terrain,frame.scenery,frame.catalog.planets(),true)
+	view.rebuild(frame.state,frame.terrain,frame.scenery,planets,true)
 	view.draw_state(frame.state,0.0)
 
 func receive(packet:Dictionary)->void:
 	if packet.has("realtime"):motion_channel.start(peer.get_connected_host(),peer.get_connected_port(),packet.realtime)
+	var baseline:bool=latest.is_empty() or packet.epoch!=latest.epoch
+	if baseline:
+		if not packet.has_all(["map","destinations"]):
+			stop("缺少星图或场景基线")
+			return
+		latest={}
+		release_mouse()
+		motion_channel.clear_tracks()
+		frame.terrain.clear()
+		frame.impacts.clear()
+		for marker in markers.values():marker.queue_free()
+		markers.clear()
+		planets.clear()
+		destinations.clear()
+		for row in packet.destinations:
+			planets.append({"id":int(row.id),"style":int(row.style),"position":Vector3(row.x,row.y,row.z)})
+			destinations.add_item("星球 %d"%int(row.id))
+			destinations.set_item_metadata(destinations.item_count-1,int(row.id))
+			if int(row.id)==int(packet.scene_id):destinations.select(destinations.item_count-1)
 	motion_channel.merge(packet)
 	var previous:Array=frame.state.actors
 	if not frame.apply(packet):
@@ -322,7 +356,7 @@ func receive(packet:Dictionary)->void:
 		view.show()
 		player_hud.show()
 		if player_hud.figures.is_empty():player_hud.setup_preview(view.art)
-		view.rebuild(state,frame.terrain,frame.scenery,frame.catalog.planets())
+		view.rebuild(state,frame.terrain,frame.scenery,planets)
 	elif not packet.entered.is_empty() or not packet.left.is_empty():
 		view.sync_roster(previous,state.actors)
 	if player_hud.panel.visible and (latest.is_empty() or latest.items!=packet.items or latest.bag_names!=packet.bag_names):
@@ -341,7 +375,7 @@ func receive(packet:Dictionary)->void:
 			bag.add_item("%s ×%d%s"%[row[2],row[3]," · 已装备" if row[4]>=0 else ""])
 			bag.set_item_metadata(bag.item_count-1,int(row[0]))
 			if int(row[0])==selected:bag.select(bag.item_count-1)
-	if latest.is_empty():
+	if baseline and int(packet.epoch)==1:
 		print("Nautilus LAN connected (seat %d)" % int(packet.seat))
 
 	view.friendly_players=PackedInt64Array(packet.players)
@@ -364,8 +398,8 @@ func receive(packet:Dictionary)->void:
 			stop("本机无法加载服务端配置："+tuning.status.text)
 			return
 	tools_menu.show()
-	var result:String={0:"",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"需要主人权限"}.get(int(packet.result),"操作未完成")
-	status.text="金币 %d · 在线 %d 人"%[int(packet.gold),int(packet.online_count)]
+	var result:String={0:"",8:"无法前往所选星球",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"需要主人权限"}.get(int(packet.result),"操作未完成")
+	status.text="星球 %d · 金币 %d · 本星球 %d 人"%[int(packet.scene_id),int(packet.gold),int(packet.online_count)]
 	if not markers.is_empty():status.text+=" · %d 位队友在附近"%markers.size()
 	if not result.is_empty():status.text+="\n"+result
 	deadline=Time.get_ticks_msec()+10000
@@ -399,7 +433,7 @@ func _process(dt:float)->void:
 				# 本机角色只由完整同 tick 权威快照恢复，快速位置包不单独确认动作。
 				end=buffer.find(10)
 				continue
-			if not packet is Dictionary or not packet.has_all(["ack","players","attributes","bag_names","bag_slots","friendship","slots","slot_gears","pending_item"]):
+			if not packet is Dictionary or not packet.has_all(["universe_id","scene_id","epoch","ack","players","attributes","bag_names","bag_slots","friendship","slots","slot_gears","pending_item"]):
 				stop("协议不匹配")
 				return
 			receive(packet)

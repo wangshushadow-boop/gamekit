@@ -17,7 +17,6 @@ export function createOrbitCamera(canvas,camera,config,extent,radius,initialPlay
     const options={signal:lifetime.signal};
     let drag=null;
     function rotate(dx,dy){orbit.yaw-=dx*.006;orbit.pitch=clamp(orbit.pitch+dy*.005,c.min_pitch,c.max_pitch);}
-    // 触屏仍允许单指环视；鼠标锁定及相对位移由 input/mouse.js 统一处理。
     canvas.addEventListener('pointerdown',e=>{
         if(drag||e.pointerType==='mouse')return;
         e.preventDefault();drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);

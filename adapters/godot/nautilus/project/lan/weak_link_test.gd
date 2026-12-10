@@ -156,7 +156,7 @@ func _process(dt:float)->bool:
 		for i in 2:
 			var move:=Vector3.FORWARD if i==0 and age<3.5 else Vector3.ZERO
 			seq[i]+=1
-			var line:="I %d 0 0 %d 0 0 %d 0 0 0"%[seq[i],move.z,move.z]
+			var line:="%d %d %d I %d 0 0 %d 0 0 %d 0 0 0"%[latest[i].universe_id,latest[i].scene_id,latest[i].epoch,seq[i],move.z,move.z]
 			if channels[i].send_move(line):datagrams[i]+=1
 			else:peers[i].put_data((line+"\n").to_utf8_buffer())
 			frames[i].predict(seq[i],move,move,0)

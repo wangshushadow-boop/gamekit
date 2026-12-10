@@ -25,7 +25,7 @@ const poses=new Map(),remoteBuffers=new Map();
 const actorCache=new Map(),combatCache=new Map(),reliableTicks=new Map();
 function send(kind,args='',continuous=false){
     if(!state||socket?.readyState!==WebSocket.OPEN)return;
-    const line=(kind+' '+(++sequence)+' '+args).trim();
+    const line=(state.scope+' '+kind+' '+(++sequence)+' '+args).trim();
     if(!continuous||!realtime?.send(line))socket.send(line);
 }
 function held(...codes){return Number(codes.some(code=>keys.has(code)));}
@@ -78,9 +78,10 @@ function recordMotion(id,msg){
     if(samples.length>20)samples.shift();
     remoteBuffers.set(id,samples);
 }
+function scope(packet){return [packet.universe_id,packet.scene_id,packet.epoch].join(' ');}
 function receive(packet,config,art){
     if(packet.motion){
-        if(state&&state.player.id===packet.motion[0]){
+        if(state?.scope===scope(packet)&&state.player.id===packet.motion[0]){
             const [,p,f,origin,height]=packet.motion;
             Object.assign(state.player,{p,f});state.height=height;
             state.combat_actors.get(state.player.id).world_origin=origin;
@@ -90,7 +91,7 @@ function receive(packet,config,art){
     if(packet.realtime&&window.RTCPeerConnection){
         try{realtime=motionChannel(socket,packet.realtime,msg=>{
             const row=msg.motion,id=row[0];
-            if(!state||msg.tick<=(reliableTicks.get(id)??-1)||msg.tick<=(poses.get(id)?.tick??-1))return;
+            if(state?.scope!==scope(msg)||msg.tick<=(reliableTicks.get(id)??-1)||msg.tick<=(poses.get(id)?.tick??-1))return;
             const a=id===state.player.id?state.player:state.animals.find(a=>a.id===id);
             if(!a)return;
             poses.set(id,msg);
@@ -102,6 +103,15 @@ function receive(packet,config,art){
             if(fighter)fighter.world_origin=row[3];
             if(a===state.player)state.height=row[4];
         });}catch{realtime=null;}
+    }
+    if(state && state.scope!==scope(packet)){
+        clearInterval(timer);cancelAnimationFrame(raf);
+        draw.dispose();draw=null;heading=null;keys.clear();
+        items=[];$('items').replaceChildren();
+    }
+    if(packet.destinations){
+        $('destinations').replaceChildren(...packet.destinations.map(p=>new Option('星球 '+p.id,p.id)));
+        $('destinations').value=String(packet.scene_id);
     }
     if(packet.map){actorCache.clear();combatCache.clear();reliableTicks.clear();poses.clear();remoteBuffers.clear();}
     for(const id of packet.left){
@@ -127,14 +137,14 @@ function receive(packet,config,art){
         duration:row.duration_s,elapsed:row.elapsed_s,
         equipment_visuals:row.gears.filter((id,i)=>id&&(i!==1||!map.visuals[row.gears[0]][1])).map(id=>map.visuals[id][0])}]));
     const own=combat.get(player.id);
-    state={tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
+    state={scope:scope(packet),universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
         universe:{current_planet_id:map.planet_id},planet:{style:map.style,weather:packet.weather},height:own.height,stance:own.stance,
         estate:{day_fraction:packet.day,resources:map.resources.map(([p,kind],i)=>({p,kind,ready:packet.resources[i]})),
             buildings:packet.buildings.map(([id,kind,p,f])=>({id,kind,p,f}))},
         bushes:packet.bushes.map(([p,ready])=>({p,ready})),arrows:packet.arrows.map(([id,p,direction])=>({id,p,direction}))};
     if(!draw){
         const terrain={width:map.width,height:map.height,heights:map.terrain.map(x=>x[0]),surfaces:map.terrain.map(x=>x[1])};
-        draw=createView(canvas,state,terrain,art,[{id:map.planet_id}],config,map.scenery.map(([p,kind,radius_m])=>({p,kind,radius_m})));
+        draw=createView(canvas,state,terrain,art,packet.destinations,config,map.scenery.map(([p,kind,radius_m])=>({p,kind,radius_m})));
         controls.hidden=false;login.hidden=true;clearTimeout(joinTimeout);
         timer=setInterval(move,50);lastFrame=performance.now();raf=requestAnimationFrame(render);
     }
@@ -144,7 +154,8 @@ function receive(packet,config,art){
         $('items').replaceChildren(...items.map(([id,,name,count])=>new Option(name+' ×'+count,id)));
         if(items.some(x=>String(x[0])===selected))$('items').value=selected;
     }
-    status.textContent='在线 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
+    status.textContent='星球 '+packet.scene_id+' · 本星球 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
+    if(packet.result===8)status.textContent+=' · 无法前往所选星球';
 }
 let joinTimeout=0;
 login.onsubmit=async event=>{
@@ -173,6 +184,7 @@ login.onsubmit=async event=>{
         ws.onclose=()=>{if(socket===ws)stop('连接已断开，请检查服务器和加入码后重连');};
     }catch(error){stop(error.message);}
 };
+$('travel').onclick=()=>send('V',state.universe_id+' '+$('destinations').value);
 $('leave').onclick=()=>stop('已离开世界');
 $('equip').onclick=()=>{
     const row=items.find(x=>String(x[0])===$('items').value);
@@ -190,12 +202,15 @@ window.addEventListener('blur',()=>{keys.clear();send('X');});
 canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerdown=e=>{
     if(!state)return;
+    const star=e.button===0&&draw?.pickPlanet(e.clientX,e.clientY);
+    if(star){send('V',state.universe_id+' '+star);return;}
     canvas.setPointerCapture(e.pointerId);
     if(e.pointerType==='mouse'&&(e.button===0||e.button===2)){
         keys.add(e.button===0?'MouseLeft':'MouseRight');move(e.button===0?22:30);
     }
 };
 canvas.onpointerup=e=>{
+    if(!canvas.hasPointerCapture(e.pointerId))return;
     if(e.pointerType==='mouse'&&(e.button===0||e.button===2)){
         keys.delete(e.button===0?'MouseLeft':'MouseRight');move(e.button===0?23:31);
     }

@@ -15,7 +15,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
             for(let i=0;i<2;i++){
                 await page.locator('#login button').click();
                 await page.waitForSelector('#controls:visible');
-                assert.match(await page.locator('#status').textContent(),/在线 [1-9]/);
+                assert.match(await page.locator('#status').textContent(),/本星球 [1-9]/);
                 await page.keyboard.down('KeyD');
                 await page.waitForTimeout(300);
                 await page.keyboard.up('KeyD');
@@ -28,7 +28,6 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>/断开|超时/.test(document.querySelector('#status').textContent));
         assert(await page.locator('#login').isVisible());
         assert(await page.locator('#controls').isHidden());
-        assert.equal(await page.evaluate(()=>localStorage.getItem('nautilus.world')),null);
         assert.deepEqual(errors,[]);
         console.log('Nautilus online-only entry smoke OK');
     }finally{await browser.close();}

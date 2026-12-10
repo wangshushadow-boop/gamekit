@@ -1,47 +1,12 @@
-/* 视觉主题。窗口尺寸与布局规则集中在 ui/responsive.css。 */
 *{box-sizing:border-box}
 body{margin:0;color:#344c41;font:16px/1.45 "Trebuchet MS","Microsoft YaHei",sans-serif;background:linear-gradient(#8dcacb,#d9e7cb 58%,#ffdfaa);overflow:hidden}
 #world-canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}
 #world-canvas:active{cursor:grabbing}
-h1{margin:0;color:#244e49;font:italic bold clamp(28px,4vw,56px)/1 Georgia,serif;letter-spacing:-.055em}
-h1 span{font:600 14px sans-serif;letter-spacing:.08em;margin-left:8px}
 p{margin:0}
 button{background:#fff6dfed;border:1px solid #795e3833;box-shadow:0 3px 0 #4258412b;border-radius:12px}
 button{pointer-events:auto;touch-action:manipulation;cursor:pointer;color:inherit;font:inherit;font-weight:bold;padding:8px 12px}
 button:active{background:#ffe1a1}
 button:disabled{opacity:.55;cursor:default}
-summary{cursor:pointer;font-weight:bold}
-#collection-info{font-size:.9em;line-height:1.6}
-#planet-error{color:#b64f42;min-height:1em}
-.planet-menu[hidden]{display:none}
-.planet-menu{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 15%,#557a91,#182d48 75%);padding:16px;overflow:auto;color:#2f453b}
-.planet-dialog{background:#fff6e3;border-radius:24px;max-width:660px;width:100%;padding:24px;box-shadow:0 16px 60px #081d3366;text-align:center}
-.planet-dialog h2{margin:0;font-size:28px}
-.planet-dialog p{font-size:14px;margin:8px 0}
-.planet-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:20px 0}
-.planet-options button{display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 5px;background:#fffdf5;border:1px solid #dfd5bd;border-radius:16px}
-.planet-options button:hover{border-color:#6da98d;background:#e8f4df}
-.planet-options span{font-size:12px;line-height:1.5;font-weight:normal}
-.planet-orb{display:block;width:76px;height:76px;border-radius:50%;box-shadow:inset -10px -12px 14px #1e334d36,0 5px 9px #21323f22}
-.planet-orb.forest{background:radial-gradient(ellipse at 35% 20%,#d8efa5 0%,#8fbe75 48%,#72acc2 50%,#507a61 65%)}
-.planet-orb.ocean{background:radial-gradient(ellipse at 30% 25%,#d6ebad 15%,#7abd8a 32%,#86cbd8 34%,#437fae 100%)}
-.planet-orb.desert{background:linear-gradient(140deg,#f8e8b4,#dbb279 50%,#b87f61 52%,#e4c890 70%)}
-.planet-orb.snow{background:linear-gradient(140deg,#fff,#dce8f3 48%,#81b4d2 50%,#c5d8e5 66%)}
-.planet-dialog input,.universe-dialog select{padding:7px;border:1px solid #c9cdbd;border-radius:7px;background:white;color:#273f36}
-.planet-dialog input{width:145px;max-width:100%}
-.universe-dialog{max-width:760px}
-#star-map{display:block;background:#1b2a46;border:1px solid #55738d;border-radius:14px;width:100%}
-.star-list{overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:8px}
-.star-list button{font-size:11px;text-align:left;padding:5px;background:#fffdf5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.star-list button.selected{background:#cde4c2;border-color:#6d9a74}
-.star-actions{display:flex;gap:7px;justify-content:center;flex-wrap:wrap}
-
-#game-config {width:min(860px,90vw);background:#fff5e5;color:#294036;border:1px solid #cebfa6;border-radius:12px;padding:18px}
-#game-config::backdrop {background:#111a}
-#game-config select,#game-config textarea {box-sizing:border-box;display:block;width:100%;margin-bottom:10px}
-#game-config textarea {height:55vh;font:14px/1.5 monospace;tab-size:2;white-space:pre}
-#game-config button {margin-right:8px}
-
 .online-panel{position:fixed;left:1rem;bottom:1rem;max-width:min(30rem,calc(100vw - 2rem));padding:1rem;background:#fff8e9f2;border-radius:12px;color:#304a42}
 .online-panel :is(h2,p){margin:.25rem 0 .6rem}
 .online-panel label{display:block;margin:.4rem 0}

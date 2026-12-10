@@ -15,11 +15,14 @@ func start(host:String,port:int,key:String)->void:
 func close()->void:
 	peer.close()
 	cookie=""
+	last_reply=-10000
+	next_probe=0
+	clear_tracks()
+
+func clear_tracks()->void:
 	seen.clear()
 	tracks.clear()
 	reliable_ticks.clear()
-	last_reply=-10000
-	next_probe=0
 
 func poll(frame,latest:Dictionary)->void:
 	if cookie.is_empty():return
@@ -32,6 +35,7 @@ func poll(frame,latest:Dictionary)->void:
 		if not msg is Dictionary:continue
 		last_reply=now
 		if not msg.has("motion") or latest.is_empty():continue
+		if msg.universe_id!=latest.universe_id or msg.scene_id!=latest.scene_id or msg.epoch!=latest.epoch:continue
 		var row:Array=msg.motion
 		if row.size()!=7:continue
 		var id:=int(row[0])

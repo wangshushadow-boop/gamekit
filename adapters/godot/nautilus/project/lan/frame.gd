@@ -74,7 +74,9 @@ func apply(packet:Dictionary)->bool:
 			actions=preload("action_playback.gd").new()
 		if not map.has("gravity") or not timeline.configure(map):return false
 		terrain=catalog.terrain()
-		if map.terrain.size()!=terrain.heights.size():return false
+		terrain.width=int(map.width)
+		terrain.height=int(map.height)
+		if map.terrain.size()!=terrain.width*terrain.height:return false
 		var heights:=PackedFloat32Array()
 		var surfaces:=PackedInt32Array()
 		for sample in map.terrain:
