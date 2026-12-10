@@ -77,6 +77,7 @@ struct nautilus_motion_scene {
     std::vector<nautilus_motion_collider> actors;
     std::unique_ptr<PredictionRules> rules;
     std::unique_ptr<NativeActorPrediction> prediction;
+    ActorSimulation simulation;
     nautilus_motion_scene(double r,double g,std::span<const nautilus_terrain_sample> samples,uint32_t capacity)
         :radius(r),gravity(g),collision(r,samples,capacity){}
 };
@@ -175,22 +176,31 @@ nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,dou
     if(!scene||!scene->prediction||!motion||!frame||!positive(radius)||!positive(height))return NAUTILUS_INVALID_ARGUMENT;
     try{
         auto& p=*scene->prediction;auto& a=p.actor();
-        if(p.facts.alive&&a.mode!=NAUTILUS_REST){
-            constexpr double dt=motion_step_s;
-            p.actions.begin_actor_step(a,dt);
-            const auto intent=p.actions.prepare_motion(a,dt,p.facts.movement_speed_mps,scene->collision.surface(a.pose.p),
-                p.actions.has_projectile(p.actions.movement_attack_gear(a)));
-            step_actor_physical(a,p.actions,intent,dt,
-                [&](Pose direction,double speed){
-                    return motion_ground_speed(direction,speed,scene->radius,scene->gravity,[&](Vec3 up){return scene->collision.height(up);});
+        struct StepWorld {nautilus_motion_scene& scene;double radius,height;};
+        StepWorld world{*scene,radius,height};
+        const ActorSimulationPorts ports{
+            {&world,
+                [](void* u,ActorRuntime& actor,double){
+                    const auto& w=*static_cast<StepWorld*>(u);
+                    return ActorMotionFacts{w.scene.prediction->facts.movement_speed_mps,w.scene.collision.surface(actor.pose.p),true};
                 },
-                [&](Vec3 delta,double seconds){
-                    scene->collision.step(a,a.control->air_jump_ready_,radius,height,delta,seconds,true,scene->gravity,scene->actors);
-                });
-            // 自动接敌及隐藏目标由服务端确定；等待已知接敌完成，不复制选敌/伤害逻辑。
-            p.actions.advance_weapon(a,dt,a.combat->melee_step_m_>0);
-            p.actions.finish_ability(a);
-        }
+                [](void* u,Pose direction,double speed){
+                    const auto& s=static_cast<StepWorld*>(u)->scene;
+                    return motion_ground_speed(direction,speed,s.radius,s.gravity,[&](Vec3 up){return s.collision.height(up);});
+                },
+                [](void* u,ActorRuntime& actor,Vec3 delta,double dt){
+                    auto& w=*static_cast<StepWorld*>(u);
+                    w.scene.collision.step(actor,actor.control->air_jump_ready_,w.radius,w.height,delta,dt,true,w.scene.gravity,w.scene.actors);
+                },
+                nullptr
+            },
+            {nullptr,
+                // 尚未取得可见目标事实时等待权威接敌结果；同一动作时钟仍由 ActorSimulation 推进。
+                [](void*,ActorRuntime& actor,const AbilityExecution&,double,double){return actor.combat->melee_step_m_>0;},
+                nullptr
+            }
+        };
+        if(p.facts.alive)scene->simulation.step(std::span<ActorRuntime>(&a,1),p.actions,ports);
         return nautilus_motion_scene_actor_frame(scene,motion,frame);
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }

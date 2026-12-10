@@ -4,6 +4,7 @@
 #include "nautilus/systems/movement_system.hpp"
 #include "nautilus/systems/combat_geometry.hpp"
 namespace nautilus {
+struct ActorAbilityPort;
 // 跨系统命中副作用由组合根接线；战斗执行只依赖角色、武器及空间等显式接口。
 struct CombatEffects {
     void* user;
@@ -35,8 +36,9 @@ public:
     Vec3 ground_position(const ActorRuntime& a)const noexcept{return ground(a);}
     Capsule body_shape(const ActorRuntime& a)const noexcept{return hurt_body(a);}
     void set_pose_sampler(nautilus_pose_sampler provider,void* user)noexcept{pose_sampler_=provider;pose_user_=user;}
-    // 单一机制执行入口；由 ActionSystem 推进生命周期。
-    bool advance_ability(ActorRuntime& actor,double dt,double speed=0);
+    // 人形角色通过共享阶段端口消费权威世界查询及效果；轻量动物保留自身能力入口。
+    ActorAbilityPort simulation_port() noexcept;
+    bool advance_innate(ActorRuntime& actor,double dt);
     void execute_effect(const AbilityEffect& effect);
     void advance_arrows(double dt);
     size_t arrow_count()const noexcept{return arrows_.size();}
@@ -70,8 +72,8 @@ private:
     Vec3 action_origin(const ActorRuntime& actor,const AbilityExecution& action)const;
     void loose_arrow(ActorId source,double charge);
     void execute_active(ActorRuntime& actor,const AbilityTick& tick);
-    void advance_weapon(ActorRuntime& actor,double dt,double speed);
-    bool advance_contact(ActorRuntime& actor,double dt);
+    bool prepare_weapon_step(ActorRuntime& actor,const AbilityExecution& active,double dt,double speed);
+    void commit_weapon_step(ActorRuntime& actor,const AbilityTick& tick,bool approaching);
     double distance(Vec3 a,Vec3 b)const noexcept{return spatial_system_.distance(a,b);}
     bool visible(Vec3 a,Vec3 b)const noexcept{return spatial_system_.visible(a,b);}
     const InnateAbility* innate_ability(uint32_t kind)const noexcept{return ability_system_.resolve(kind,0,false).innate;}

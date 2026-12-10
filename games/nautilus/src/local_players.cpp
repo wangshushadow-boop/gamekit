@@ -68,7 +68,6 @@ uint64_t Game::join_member(uint64_t id,const PlayerData* saved){
     actors_.append(std::move(actor));
     members_.push_back({actors_.size()-1,wallet,0});
     session_members_.emplace(last_session_,members_.size()-1);
-    step_speeds_.push_back(0);
     world_system_.rebuild_spatial();
     return last_session_;
 }

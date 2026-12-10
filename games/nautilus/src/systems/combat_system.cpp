@@ -1,3 +1,4 @@
+#include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/systems/combat_executor.hpp"
 #include "nautilus/systems/combat_relations.hpp"
 #include "gamekit/combat/template_loader.hpp"
@@ -308,21 +309,22 @@ void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick)
         default:break;
     }
 }
-bool CombatExecutor::advance_ability(ActorRuntime& actor,double dt,double speed){
-    const auto active=action_system_.execution(actor);
-    if(actor.combat){
-        if(active.tracks_direction()&&active.gear&&(!actor.combat->attack_resolved_||active.kind==AbilityKind::aim))
-            update_action_direction(actor,active,action_origin(actor,active));
-        else if(active.kind==AbilityKind::none||active.phase==AbilityPhase::approach)actor.combat->action_direction_={};
-    }
-    if(active.kind==AbilityKind::contact_charge)return advance_contact(actor,dt);
-    if(active.kind==AbilityKind::melee||active.kind==AbilityKind::projectile||active.kind==AbilityKind::gather){
-        advance_weapon(actor,dt,speed);return true;
-    }
-    return active.kind==AbilityKind::guard||active.kind==AbilityKind::aim;
+ActorAbilityPort CombatExecutor::simulation_port() noexcept {
+    return {this,
+        [](void* u,ActorRuntime& actor,const AbilityExecution& active,double dt,double speed){
+            return static_cast<CombatExecutor*>(u)->prepare_weapon_step(actor,active,dt,speed);
+        },
+        [](void* u,ActorRuntime& actor,const AbilityTick& tick,bool approaching){
+            static_cast<CombatExecutor*>(u)->commit_weapon_step(actor,tick,approaching);
+        }
+    };
 }
-void CombatExecutor::advance_weapon(ActorRuntime& owner,double dt,double speed){
-    if(!owner.combat||owner.status.staggered())return;
+bool CombatExecutor::prepare_weapon_step(ActorRuntime& owner,const AbilityExecution& active,double dt,double speed){
+    if(!owner.combat)return false;
+    if(active.tracks_direction()&&active.gear&&(!owner.combat->attack_resolved_||active.kind==AbilityKind::aim))
+        update_action_direction(owner,active,action_origin(owner,active));
+    if(!active.is_weapon()||owner.status.staggered())return false;
+    // 自动接敌暂保留原权威查询和实际移动顺序；不在此推进动作时间线。
     auto& player=owner;auto& combat=*owner.combat;
     bool approaching=false;
     if(combat.melee_step_m_>0&&action_system_.melee_target_index(owner)&&action_system_.attack_remaining(owner)>0){
@@ -350,8 +352,11 @@ void CombatExecutor::advance_weapon(ActorRuntime& owner,double dt,double speed){
                 combat.swing_toward_=toward(player.pose.p,target.pose.p);
         }
     }
-    // 动作域推进一次并返回只读执行区间；机制层不得直接修改时间线。
-    const auto tick=action_system_.advance_weapon(owner,dt,approaching);
+    return approaching;
+}
+void CombatExecutor::commit_weapon_step(ActorRuntime& owner,const AbilityTick& tick,bool approaching){
+    auto& player=owner;auto& combat=*owner.combat;
+    // 共享模拟器已推进动作；这里仅消费时间区间和权威效果。
     const auto before=tick.elapsed>tick.previous?combat.attack_windup_+combat.attack_recovery_-tick.previous:0.;
     if(!approaching&&before>combat.attack_recovery_&&action_system_.melee_target_index(owner)){
         // 按前摇进度转向出手时的方向，目标仍能在落刀前闪开。
@@ -365,7 +370,7 @@ void CombatExecutor::advance_weapon(ActorRuntime& owner,double dt,double speed){
     }
     execute_active(owner,tick);
 }
-bool CombatExecutor::advance_contact(ActorRuntime& a,double dt){
+bool CombatExecutor::advance_innate(ActorRuntime& a,double dt){
     // 动作域统一推进冲撞的准备、有效和恢复；这里只处理实际接触与移动结果。
     if(!action_system_.advance_innate(a,dt))return false;
     if(a.mode!=NAUTILUS_CHARGE||(action_system_.status_rules().hit_stun_pauses&&a.status.hit_stun>1e-9))return true;

@@ -32,7 +32,6 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     world_system_.initialize();actor_lifecycle_.spawn_wildlife();actor_lifecycle_.spawn_combatants(root,generation.actors);
     world_system_.rebuild_spatial();world_system_.refresh_obstacles();
     for(auto& actor:actors_)actor.state.configure(group_rules_);
-    step_speeds_.resize(actors_.size());
 }
 void Game::grant_starter_items(){
     require(player_assets_.grant_starter_items(actors_.player().id),"初始物资发放失败");
@@ -65,7 +64,7 @@ void Game::dispatch_world_command(const ActorCommand& action){
 // 组合根只接线跨系统效果，不在 NPC 中暴露 Game 的私有状态。
 NpcEffects Game::npc_effects() noexcept{
     return {this,
-        [](void* u,ActorRuntime& actor,double dt){return static_cast<Game*>(u)->combat_executor_.advance_ability(actor,dt);},
+        [](void* u,ActorRuntime& actor,double dt){return static_cast<Game*>(u)->combat_executor_.advance_innate(actor,dt);},
         [](void* user,size_t index){static_cast<Game*>(user)->actor_lifecycle_.respawn(index);},
         [](void* user,uint32_t message){static_cast<Game*>(user)->say(message);},
         [](void* user,ActorId id)noexcept{
@@ -97,45 +96,32 @@ CombatEffects Game::combat_effects() noexcept{
         [](void* u,const ActorRuntime& actor,const nautilus_resource& resource){return static_cast<Game*>(u)->world_system_.can_gather_resource(actor,resource);},
         [](void* u,const ActorRuntime& actor,size_t index){static_cast<Game*>(u)->world_system_.collect_resource(actor,index);}};
 }
-void Game::step(double dt){
+void Game::step(){
     ++tick_;
     {Profiler::Scope timer(profiler_,Profiler::world);set_time(environment_system_.tick()+1);}
-    const auto controlled=[](const ActorRuntime& a){return a.present()&&a.control&&a.combat&&a.mode!=NAUTILUS_REST;};
-    // 同一步的指令和命中按相同顺序结算。轮换在线玩家所在的槽位，NPC 顺序不变。
+    // 组合根只提供全局时钟、输入来源、角色顺序和世界屏障。
     online_slots_.clear();
     for(const auto& member:members_)if(actors_[member.index].session)online_slots_.push_back(member.index);
-    const size_t count=online_slots_.size();
-    auto ordered=[&](size_t slot){
-        if(count<2||!actors_[slot].session)return slot;
-        const auto pos=std::lower_bound(online_slots_.begin(),online_slots_.end(),slot)-online_slots_.begin();
-        return online_slots_[(pos+(tick_-1)%count)%count];
-    };
-    // 控制者只产生意图；同一固定步阶段对所有武器角色执行，不再分别推进玩家与 NPC。
     {Profiler::Scope timer(profiler_,Profiler::npc);auto step=npc_step();npc_system_.collect_weapon_intents(step);}
-    {Profiler::Scope timer(profiler_,Profiler::action);
-        for(size_t slot=0;slot<actors_.size();++slot){
-            auto& actor=actors_[ordered(slot)];
-            if(!controlled(actor))continue;
-            action_system_.begin_actor_step(actor,dt);
+    const ActorSimulationPorts ports{movement_system_.simulation_port(),combat_executor_.simulation_port(),this,
+        [](void* u,size_t slot){
+            const auto& g=*static_cast<Game*>(u);
+            const size_t count=g.online_slots_.size();
+            if(count<2||!g.actors_[slot].session)return slot;
+            const auto pos=std::lower_bound(g.online_slots_.begin(),g.online_slots_.end(),slot)-g.online_slots_.begin();
+            return g.online_slots_[(pos+(g.tick_-1)%count)%count];
+        },
+        [](void* u){static_cast<Game*>(u)->world_system_.refresh_obstacles();},
+        [](void* u,double dt){static_cast<Game*>(u)->combat_executor_.advance_arrows(dt);},
+        [](void* u,double dt){
+            auto& g=*static_cast<Game*>(u);
+            {Profiler::Scope timer(g.profiler_,Profiler::world);
+                g.world_system_.advance_cooldowns(dt,g.environment_system_.frame().plant_growth_multiplier);
+                g.world_system_.update_ecology();}
+            {Profiler::Scope timer(g.profiler_,Profiler::npc);g.update_npcs(dt);}
         }
-    }
-    {Profiler::Scope timer(profiler_,Profiler::spatial);world_system_.refresh_obstacles();}
-    {Profiler::Scope timer(profiler_,Profiler::movement);
-        for(size_t i=0;i<actors_.size();++i){auto& actor=actors_[i];if(controlled(actor))
-            step_speeds_[i]=movement_system_.update_actor(actor,dt,action_system_,action_system_.has_projectile(action_system_.movement_attack_gear(actor)));}
-    }
-    {Profiler::Scope timer(profiler_,Profiler::combat);
-        for(size_t slot=0;slot<actors_.size();++slot){
-            const size_t i=ordered(slot);
-            if(controlled(actors_[i]))combat_executor_.advance_ability(actors_[i],dt,step_speeds_[i]);
-        }
-        combat_executor_.advance_arrows(dt);
-    }
-    {Profiler::Scope timer(profiler_,Profiler::world);world_system_.advance_cooldowns(dt,environment_system_.frame().plant_growth_multiplier);world_system_.update_ecology();}
-    {Profiler::Scope timer(profiler_,Profiler::npc);update_npcs(dt);}
-    {Profiler::Scope timer(profiler_,Profiler::action);
-        for(auto& actor:actors_)if(controlled(actor))action_system_.finish_ability(actor);
-    }
+    };
+    actor_simulation_.step(std::span<ActorRuntime>(actors_.begin(),actors_.end()),action_system_,ports,&profiler_);
 }
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
     if(!primary_session())return NAUTILUS_DENIED;
@@ -149,7 +135,7 @@ uint32_t Game::update(double elapsed_ms){
     if(std::none_of(members_.begin(),members_.end(),[&](const Member& m){return actors_[m.index].session!=0;}))return 0;
     profiler_.begin(elapsed_ms);npc_system_.begin_frame();
     const auto steps=clock_.accumulate(elapsed_ms);
-    for(uint32_t i=0;i<steps;++i)step(motion_step_s);
+    for(uint32_t i=0;i<steps;++i)step();
     profiler_.end(steps,clock_.backlog(),clock_.dropped());
     return steps;
 }

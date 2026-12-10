@@ -1,6 +1,5 @@
 #include "nautilus/systems/movement_system.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
-#include "nautilus/systems/action_system.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -13,7 +12,7 @@ namespace {
 [[maybe_unused]] void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
-// 玩家、AI、击退与自动接敌统一经过此处；原有 Motion Provider 保持不变。
+// 权威空间索引与实际碰撞适配；角色固定步规则位于 ActorSimulation。
 double MovementSystem::max_body_radius() const noexcept {
     return std::max({config_.player_radius_m,bodies_[NAUTILUS_BEAST].radius,bodies_[NAUTILUS_RABBIT].radius});
 }
@@ -87,14 +86,14 @@ bool MovementSystem::execute(ActorRuntime& actor,const ActorCommand& command,dou
     }
     spatial_.update_actor(actors_,actor);return moved;
 }
-// 运动与姿态更新；实际位移仍由原有 Motion Provider 执行。
+// 地形与坡度查询供共享角色模拟及轻量动物使用。
 bool MovementSystem::water_at(Vec3 p)const{
     return motion_is_water_surface(planet_.surface(p));
 }
 double MovementSystem::ground_speed(Pose direction,double speed_mps)const noexcept{
     return motion_ground_speed(direction,speed_mps,config_.radius,config_.gravity,[this](Vec3 p){return planet_.height(p);});
 }
-double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem& actions,bool projectile){
+ActorMotionFacts MovementSystem::motion_facts(ActorRuntime& player,double dt){
     auto& input=*player.control;
 
     const bool physical=uses_jolt(player);
@@ -119,25 +118,16 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
     // 无目标巡逻采用慢走，接敌恢复角色原有移速。
     if(player.ai_roam_tick&&!player.target_id)speed=std::min(speed,1.8);
-    const auto intent=actions.prepare_motion(player,dt,speed,planet_.surface(player.pose.p),projectile);
-    if(physical){
-        step_actor_physical(player,actions,intent,dt,
-            [this](Pose direction,double speed){return ground_speed(direction,speed);},
-            [&](Vec3 delta,double seconds){move_player(player,delta,seconds,true);});
-    }else{
-        // 参考物理只用于无 Jolt 的原生构建或轻量角色，不再复制 Jolt 步进。
-        const auto push=consume_forced_motion(player.status,dt);
-        if(push.seconds>0){
-            const auto before=player.pose;
-            execute(player,ActorCommand::move(player.id,toward(player.pose.p,player.status.push_direction)),push.distance,push.seconds,false);
-            player.status.push_direction=player.pose.f;player.pose.f=transport_tangent(before.p,player.pose.p,before.f);
+    return {speed,planet_.surface(player.pose.p),physical};
+}
+ActorMotionPort MovementSystem::simulation_port() noexcept {
+    return {this,
+        [](void* u,ActorRuntime& actor,double dt){return static_cast<MovementSystem*>(u)->motion_facts(actor,dt);},
+        [](void* u,Pose direction,double speed){return static_cast<MovementSystem*>(u)->ground_speed(direction,speed);},
+        [](void* u,ActorRuntime& actor,Vec3 delta,double dt){static_cast<MovementSystem*>(u)->move_player(actor,delta,dt,true);},
+        [](void* u,ActorRuntime& actor,Vec3 direction,double distance,double dt,bool slide){
+            static_cast<MovementSystem*>(u)->execute(actor,ActorCommand::move(actor.id,direction),distance,dt,false,slide);
         }
-        auto dodge=actions.begin_dodge_step(player,dt);
-        drive_motion(player.pose,input.walk_forward_,intent,dodge,dt,[&](Vec3 direction,double distance,bool slide){
-            execute(player,ActorCommand::move(player.id,direction),distance,dt,false,slide);
-        });
-        if(dodge.command)input.dodge_direction_=dodge.direction;
-    }
-    return intent.speed*intent.water;
+    };
 }
 }

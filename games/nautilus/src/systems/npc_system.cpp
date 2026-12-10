@@ -409,7 +409,7 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
         if(step.status_rules.hit_stun_pauses)return; // 默认不推进原 AI 前摇、冲撞或逃跑计时
     }
     // 自身战斗能力由统一执行入口推进，NPC 仅推进非战斗行为时钟。
-    if(step.effects.advance_ability&&step.effects.advance_ability(step.effects.user,a,dt))return;
+    if(step.effects.advance_innate&&step.effects.advance_innate(step.effects.user,a,dt))return;
     a.advance_mode(dt);
     double idle_dt=dt;
     if(a.simulation_lod==2&&a.mode==NAUTILUS_IDLE){

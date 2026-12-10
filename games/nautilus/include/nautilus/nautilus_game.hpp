@@ -8,6 +8,7 @@
 #include "nautilus/systems/ability_system.hpp"
 #include "nautilus/systems/weapon_system.hpp"
 #include "nautilus/actor/actor_registry.hpp"
+#include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/core/system_scheduler.hpp"
 #include "nautilus/core/budget_manager.hpp"
@@ -214,7 +215,7 @@ private:
     CombatEffects combat_effects() noexcept;
     void prepare(ActorId source,ActorId target);
     NpcEffects npc_effects() noexcept;
-    void step(double dt);
+    void step();
     // 固定步顺序不变；移动、攻击与收尾独立组织。
     NpcStep npc_step();
     void update_npcs(double dt);
@@ -235,7 +236,7 @@ private:
     CombatSystem combat_system_;
     NpcSystem npc_system_;
     ActorRegistry actors_;
-    std::vector<double> step_speeds_; // 固定步暂存，初始化后复用
+    ActorSimulation actor_simulation_;
     ActionSystem action_system_;
     MovementSystem movement_system_{config_,spatial_system_,actors_,characters_,planet_};
     uint64_t tick_=0;

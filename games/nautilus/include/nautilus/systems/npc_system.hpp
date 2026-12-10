@@ -14,7 +14,7 @@ namespace nautilus {
 // NPC 执行只能提交命中、重生和消息；不会访问 Game 或库存、玩家输入。
 struct NpcEffects {
     void* user=nullptr;
-    bool (*advance_ability)(void*,ActorRuntime&,double)=nullptr;
+    bool (*advance_innate)(void*,ActorRuntime&,double)=nullptr;
     void (*respawn)(void*,size_t)=nullptr;
     void (*say)(void*,uint32_t)=nullptr;
     bool (*is_combat_focus)(void*,ActorId) noexcept=nullptr;

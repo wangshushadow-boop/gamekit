@@ -6,8 +6,9 @@
 #include "nautilus/planet.hpp"
 #include "gamekit/character/character_manager.hpp"
 namespace nautilus {
-class ActionSystem;
-// 移动依赖动作域公开的状态查询和体力接口，不持有 Game。
+struct ActorMotionFacts;
+struct ActorMotionPort;
+// 权威世界的空间与物理端口；角色姿态、动作时钟和意图推进由 ActorSimulation 管理。
 class MovementSystem {
 public:
     MovementSystem(const Config& config,SpatialSystem& spatial,ActorRegistry& actors,
@@ -15,8 +16,7 @@ public:
         :config_(config),spatial_(spatial),actors_(actors),characters_(characters),planet_(planet){set_bodies(CombatGeometry{});}
     bool execute(ActorRuntime& actor,const ActorCommand& command,double distance_m,double dt,
         bool avoid,bool slide=false,double limit_m=std::numeric_limits<double>::infinity());
-    double update_player(double dt,ActionSystem& actions,bool projectile){return update_actor(actors_.player(),dt,actions,projectile);}
-    double update_actor(ActorRuntime& player,double dt,ActionSystem& actions,bool projectile);
+    ActorMotionPort simulation_port() noexcept;
     using Collider=nautilus_motion_collider;
     BodyProfile body_profile(unsigned kind) const noexcept {
         return {body_radius(kind),bodies_[kind].height};
@@ -31,6 +31,7 @@ public:
         for(unsigned i=0;i<bodies_.size();++i)bodies_[i]=geometry.body(i);
     }
 private:
+    ActorMotionFacts motion_facts(ActorRuntime& actor,double dt);
     double body_radius(unsigned kind) const noexcept {
         return kind==NAUTILUS_PLAYER?config_.player_radius_m:bodies_[kind].radius;
     }
