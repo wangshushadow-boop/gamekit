@@ -54,7 +54,7 @@ int main(int argc,char** argv){
     CombatSystem rules(42);rules.load_rules(root);
     struct Ports {ActionSystem* actions=nullptr;CombatExecutor* battle=nullptr;} ports;
     ActionEffects effects{&ports,
-        [](void* u,const AbilityEffect& effect){static_cast<Ports*>(u)->battle->execute_effect(effect);},
+        nullptr,
         [](void*,const ActorCommand&){},[](void*,uint32_t){}};
     ActionSystem actions(config,actors,characters,inventory,weapons,abilities,
         load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects);
@@ -67,6 +67,7 @@ int main(int argc,char** argv){
     CombatExecutor battle(config,actors,characters,inventory,weapons,abilities,spatial,movement,actions,rules,planet,resources,scenery,buildings,tick,combat_effects);
     ports.battle=&battle;
     battle.load_geometry(root);
+    actions.set_world_query(battle.world_query());
     // 完整角色回归直接运行正式固定步；单阶段测试也只调用共享阶段实现。
     ActorSimulation simulation;
     const ActorSimulationPorts simulation_ports{movement.simulation_port(),battle.world_query(),battle.effect_port()};
@@ -126,8 +127,7 @@ int main(int argc,char** argv){
     CHECK(battle.arrow_count()==1&&actions.execution(archer).kind==AbilityKind::projectile);
     nautilus_arrow npc_arrow{};battle.read_arrows({&npc_arrow,1});
     CHECK(dot(archer.combat->action_direction_,npc_arrow.direction)>.999);
-    battle.execute_effect({AbilityEffectKind::launch_projectile,archer.id,target.id,1.});
-    for(int i=0;i<3;++i)step_actor(archer,.02);CHECK(battle.arrow_count()==1); // 重复效果与固定步都不能再次发射
+    for(int i=0;i<3;++i)step_actor(archer,.02);CHECK(battle.arrow_count()==1); // 同一动作实例只发射一次
     // 箭矢命中时按受击者的位置召集同阵营，追击实际射手。
     archer.player_id=archer.session=2;
     beast.pose=place(-4,-1,config.radius);spatial.update_actor(actors,beast);

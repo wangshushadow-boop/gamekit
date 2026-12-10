@@ -21,6 +21,7 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     ability_system_.load(root);
     weapon_system_.load(root,ability_system_,inventory_system_.catalog());
     combat_executor_.load_geometry(root);
+    action_system_.set_world_query(combat_executor_.world_query());
     player_assets_.validate_catalog();
     economy_system_.initialize(root,config_);
     inventory_system_.create_merchant();
@@ -38,7 +39,10 @@ void Game::grant_starter_items(){
 }
 ActionEffects Game::action_effects() noexcept{
     return {this,
-        [](void* u,const AbilityEffect& effect){static_cast<Game*>(u)->combat_executor_.execute_effect(effect);},
+        [](void* u,ActorId source,size_t resource){
+            auto& g=*static_cast<Game*>(u);
+            if(const auto i=g.actors_.index_of(source))g.world_system_.collect_resource(g.actors_[*i],resource);
+        },
         [](void* u,const ActorCommand& command){static_cast<Game*>(u)->dispatch_world_command(command);},
         [](void* u,uint32_t message){static_cast<Game*>(u)->say(message);}};
 }

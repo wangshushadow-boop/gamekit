@@ -86,6 +86,9 @@ struct AbilityTick {
     uint64_t serial=0; // 绑定正式动作实例，取消或替换后旧区间不可提交
     double previous=0,elapsed=0; // 正式动作的只读时间区间，不是第二份时钟
     bool active_window=false;
+    bool first_active=false,last_active=false;
+    struct Projectile {Vec3 origin{};std::optional<Vec3> point;double charge=1.;};
+    std::optional<Projectile> projectile;
 };
 // 持续能力不占用全身时间线，记录实际装备实例和已持续时间。
 struct SustainedAbility {
@@ -96,12 +99,6 @@ struct SustainedAbility {
     bool perfect_used=false;
     void clear()noexcept{*this={};}
 };
-// 动作域到机制域的类型化效果；不允许机制层自行推进动作时钟。
-enum class AbilityEffectKind : uint8_t { select_target, launch_projectile, gather_resource };
-struct AbilityEffect {
-    AbilityEffectKind kind;
-    ActorId source,target=0;
-    double charge=0;
-    uint32_t resource_kind=0;
+
 };
 }

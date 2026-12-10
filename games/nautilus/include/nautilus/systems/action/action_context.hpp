@@ -1,5 +1,6 @@
 #pragma once
 #include "nautilus/actor/actor_registry.hpp"
+#include "nautilus/actor/world_query.hpp"
 #include "nautilus/systems/inventory_system.hpp"
 #include "nautilus/systems/weapon_system.hpp"
 #include <functional>
@@ -9,7 +10,7 @@ namespace nautilus {
 // 跨域副作用端口。只传明确请求，不允许动作组件反向调用组合根。
 struct ActionEffects {
     void* user;
-    void (*execute)(void*,const AbilityEffect&);
+    void (*gather)(void*,ActorId,size_t);
     void (*world_command)(void*,const ActorCommand&);
     void (*say)(void*,uint32_t);
 };
@@ -43,6 +44,7 @@ struct ActionContext {
     ActionPolicies action_policies_;
     StatusRules status_rules_;
     const ActionEffects effects_;
+    ActorWorldQuery world_{};
     // 权威端的唯一真实体力来源仍是 CharacterManager；预测仅操作自身估计值。
     CommandGate stamina_gate(CommandGate gate,const ActorRuntime& actor,double amount) const;
     bool has_stamina(const ActorRuntime& actor,double amount) const;

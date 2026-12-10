@@ -49,9 +49,10 @@ public:
         const std::vector<uint8_t>& ready)
         :rules(r),collision(world),rows(visible_rows),resources(resource_rows),cooldowns(ready),
          actions(rules.config,actors,access(),rules.weapons,rules.abilities,rules.policies,rules.status,
-            {this,[](void* u,const AbilityEffect& effect){static_cast<NativeActorPrediction*>(u)->on_effect(effect);},
+            {this,nullptr,
              [](void*,const ActorCommand&){},[](void*,uint32_t){}}){
         restore(std::move(snapshot));
+        actions.set_world_query(world_query());
     }
     void restore(ActorSimulationState snapshot){
         facts=std::move(snapshot.facts);worn_items=snapshot.worn_items;worn_gears=snapshot.worn_gears;items=std::move(snapshot.items);
@@ -104,14 +105,6 @@ public:
         const auto* t=row(id);if(!t)return {};
         return MotionTarget{id,t->up,std::sqrt(dot(t->base,t->base)),
             t->attackable!=0&&t->mode!=NAUTILUS_REST,collision.visible(a.pose.p,t->up),t->kind};
-    }
-    void on_effect(const AbilityEffect& effect){
-        if(effect.source!=actor().id)return;
-        if(effect.kind==AbilityEffectKind::select_target)
-            MotionController::select_target(actor(),effect.target,actions,world_query());
-        else if(effect.kind==AbilityEffectKind::launch_projectile)
-            claim_projectile(actor(),actions.execution(actor()),rules.weapons,world_query());
-        // 世界资产及伤害没有预测写入端口。
     }
     double ray_distance(const ActorRuntime& a,Vec3 origin,Vec3 direction,double length)const{
         WorldRayTrace ray(origin,direction,length);

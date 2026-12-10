@@ -59,7 +59,14 @@ ActionRequestResult ActionSystem::request_ability(const AbilityRequest& request)
         if((request.resource_kind!=NAUTILUS_WOOD&&request.resource_kind!=NAUTILUS_STONE)||
             !actor.session||!actor.combat||queries_.attack_remaining(actor)>0||queries_.dodge_elapsed(actor)>=0||
             queries_.switching(actor)||!ctx_.action_policies_.attack.permits(queries_.actor_tags(actor)))return false;
-        ctx_.effects_.execute(ctx_.effects_.user,{AbilityEffectKind::gather_resource,actor.id,0,0.,request.resource_kind});
+        const auto resource=nearest_gather_resource(actor,ctx_.config_,ctx_.world_,request.resource_kind,false);
+        if(!resource){
+            if(ctx_.world_.partial_world)return ActionRequestStatus::awaiting_authority;
+            ctx_.effects_.say(ctx_.effects_.user,NAUTILUS_RESOURCE_MISSING);
+            return false;
+        }
+        if(!ctx_.effects_.gather)return ActionRequestStatus::awaiting_authority;
+        ctx_.effects_.gather(ctx_.effects_.user,actor.id,*resource);
         return true;
     }
     const auto target=target_admission(request);

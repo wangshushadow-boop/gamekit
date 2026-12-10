@@ -41,7 +41,6 @@ public:
     ActorWorldQuery world_query() const noexcept;
     ActorEffectPort effect_port() noexcept;
     bool advance_innate(ActorRuntime& actor,double dt);
-    void execute_effect(const AbilityEffect& effect);
     void advance_arrows(double dt);
     size_t arrow_count()const noexcept{return arrows_.size();}
     void clear_arrows()noexcept{arrows_.clear();}
@@ -67,8 +66,6 @@ private:
     bool guard_available(const ActorRuntime& actor,Vec3 incoming)const;
     std::optional<std::pair<SocketFrame,ShieldProfile>> guard_shape(const ActorRuntime& actor,Vec3 incoming)const;
     void sampled_sweep(ActorRuntime& actor,double previous_s,double elapsed_s);
-    std::optional<size_t> find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const;
-    void select_melee_target(ActorId source,ActorId locked_id);
     std::optional<MotionTarget> motion_target(const ActorRuntime& source,ActorId target)const;
     void loose_arrow(ActorId source,double charge);
     void execute_active(ActorRuntime& actor,const AbilityTick& tick);

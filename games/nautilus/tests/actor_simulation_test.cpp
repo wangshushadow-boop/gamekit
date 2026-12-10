@@ -47,7 +47,7 @@ int main(int argc,char** argv){
             return true;
         }
     };
-    ActionEffects effects{&probe,[](void*,const AbilityEffect&){},
+    ActionEffects effects{&probe,nullptr,
         [](void* u,const ActorCommand& c){static_cast<Probe*>(u)->record("input",c.actor_id);},
         [](void*,uint32_t){}};
     ActionSystem actions(config,actors,std::move(access),weapons,abilities,
@@ -159,7 +159,7 @@ int main(int argc,char** argv){
             },nullptr,nullptr,nullptr,nullptr,true},
         {}
     };
-    MotionController::select_target(actor,2,actions,walking.world);
+    MotionController::select_target(actor,2,config,weapons,abilities,actions.attack_range(actor),walking.world);
     CHECK(actor.combat->melee_target_==2&&actor.combat->melee_step_m_>.5);
     const auto initial=actor.pose.p;
     const double budget=actor.combat->melee_step_m_,elapsed=timeline.elapsed();

@@ -201,26 +201,6 @@ std::optional<MotionTarget> CombatExecutor::motion_target(const ActorRuntime& so
     return MotionTarget{a.id,a.pose.p,actor_foot_radius(a,config_.radius,planet_.height(a.pose.p)),
         a.mode!=NAUTILUS_REST&&action_system_.can_attack(source.id,id),visible(source.pose.p,a.pose.p),a.kind};
 }
-// 目标排序、接敌与采集准入全部由共享运动/查询模块执行。
-void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
-    if(const auto index=actors_.index_of(source))
-        MotionController::select_target(actors_[*index],locked_id,action_system_,world_query());
-}
-std::optional<size_t> CombatExecutor::find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const{
-    return nearest_gather_resource(actor,config_,world_query(),kind,directional);
-}
-void CombatExecutor::execute_effect(const AbilityEffect& effect){
-    switch(effect.kind){
-        case AbilityEffectKind::select_target:select_melee_target(effect.source,effect.target);break;
-        case AbilityEffectKind::launch_projectile:loose_arrow(effect.source,effect.charge);break;
-        case AbilityEffectKind::gather_resource:{
-            const auto actor=actors_.index_of(effect.source);if(!actor||!actors_[*actor].session)return;
-            if(const auto target=find_gather_target(actors_[*actor],effect.resource_kind,false))effects_.collect(effects_.user,actors_[*actor],*target);
-            else effects_.say(effects_.user,NAUTILUS_RESOURCE_MISSING);
-            break;
-        }
-    }
-}
 void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick){
     if(!tick.active_window||!owner.combat||owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION||
        owner.state.body().timeline.serial()!=tick.serial)return; // 中断或连段后旧区间失效

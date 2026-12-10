@@ -14,18 +14,16 @@ MotionContribution MotionController::consume_force(StatusState& st,Pose pose,dou
     st.push_direction=toward(pose.p,st.push_direction);
     return {MotionSource::forced,st.push_direction,distance,slice,std::numeric_limits<double>::infinity(),false};
 }
-void MotionController::select_target(ActorRuntime& owner,uint64_t locked_id,const ActionSystem& actions,const ActorWorldQuery& world){
+void MotionController::select_target(ActorRuntime& owner,uint64_t locked_id,const Config& config,const WeaponSystem& weapons,
+    const AbilitySystem& abilities,double range,const ActorWorldQuery& world){
     if(!owner.combat||locked_id==UINT64_MAX||!world.target||!world.foot_radius)return;
-    const auto& config=actions.ctx_.config_;
-    const auto& weapons=actions.ctx_.weapon_system_;
     const double foot_radius=world.foot_radius(world.user,owner);
     auto& combat=*owner.combat;
     const auto& pose=owner.pose;
-    const double range=actions.attack_range(owner);
     const auto& attack=weapons.profile(combat.attack_gear_).attack;
     if(!attack)return;
     const double stop=attack->approach_distance_m;
-    if(owner.session&&!locked_id&&weapons.gathers(combat.attack_gear_,actions.ctx_.ability_system_))
+    if(owner.session&&!locked_id&&weapons.gathers(combat.attack_gear_,abilities))
         combat.gather_target_=nearest_gather_resource(owner,config,world,std::nullopt,true);
     const auto ids=locked_id?std::vector<ActorId>{locked_id}:world.nearby?world.nearby(world.user,owner.pose.p,std::max(range,config.melee_assist_range_m)):std::vector<ActorId>{};
     bool rear=false;

@@ -151,6 +151,7 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
     if(!prepared){combat.action_direction_={};combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();}
     combat.attack_definition_=&definition;combat.combo_step_=combo_step;
     combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.projectile_target_=queries_.has_projectile(combat.attack_gear_)?locked_id:0;
+    combat.projectile_charge_=1.;
     combat.attack_resolved_=false;combat.attack_heavy_=definition.heavy;combat.attack_landed_=false;combat.attack_hits_.clear();
     combat.attack_windup_=definition.windup_s;combat.attack_active_=definition.active_s;combat.attack_recovery_=definition.active_s+definition.recovery_s;
     combat.attack_damage_scale_=definition.damage_scale;combat.attack_impact_scale_=definition.impact_scale;
@@ -161,7 +162,8 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
         combat.attack_debug_={};combat.attack_debug_.serial=serial;combat.attack_debug_.status=NAUTILUS_DEBUG_RUNNING;
         combat.attack_debug_.attack_range_m=queries_.attack_range(actor);
     }
-    if(!prepared&&!queries_.has_projectile(combat.attack_gear_))ctx_.effects_.execute(ctx_.effects_.user,{AbilityEffectKind::select_target,actor.id,locked_id});
+    if(!prepared&&!queries_.has_projectile(combat.attack_gear_))
+        MotionController::select_target(actor,locked_id,ctx_.config_,ctx_.weapon_system_,ctx_.ability_system_,queries_.attack_range(actor),ctx_.world_);
     if(prepared){
         // 从已展示的准备进度继续，绝不从动画起点重新播放前摇。
         actor.state.body().timeline.advance(release_elapsed(false,definition.windup_s,prefix));
@@ -169,7 +171,7 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
             std::clamp(((combat.attack_release_pending_?combat.attack_released_hold_s_:combat.attack_hold_s_)-ctx_.config_.attack_hold_threshold_s)/(ctx_.config_.attack_charge_max_s-ctx_.config_.attack_hold_threshold_s),0.,1.));
     }
     if(queries_.has_projectile(combat.attack_gear_)&&prepared){
-        ctx_.effects_.execute(ctx_.effects_.user,{AbilityEffectKind::launch_projectile,actor.id,locked_id,std::clamp((combat.attack_release_pending_?combat.attack_released_hold_s_:combat.attack_hold_s_)/queries_.projectile_draw(combat.attack_gear_),0.,1.)});
+        combat.projectile_charge_=std::clamp((combat.attack_release_pending_?combat.attack_released_hold_s_:combat.attack_hold_s_)/queries_.projectile_draw(combat.attack_gear_),0.,1.);
         actor.state.body().timeline.advance(std::max(0.,release_elapsed(true,definition.windup_s,prefix)-actor.state.body().timeline.elapsed()));
     }
     if(actor.id==ctx_.actors_.player().id)ctx_.effects_.say(ctx_.effects_.user,NAUTILUS_SWING);
@@ -218,7 +220,8 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
     combat.projectile_target_=queries_.has_projectile(gear)?locked_id:0;
     (*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).attack_resolved_=(*actor.combat).attack_landed_=false;
     begin_combat_debug(actor);
-    if(!queries_.has_projectile((*actor.combat).attack_gear_))ctx_.effects_.execute(ctx_.effects_.user,{AbilityEffectKind::select_target,actor.id,locked_id});
+    if(!queries_.has_projectile((*actor.combat).attack_gear_))
+        MotionController::select_target(actor,locked_id,ctx_.config_,ctx_.weapon_system_,ctx_.ability_system_,queries_.attack_range(actor),ctx_.world_);
     return true;
 }
 
@@ -308,7 +311,17 @@ bool AbilityActions::primary_action(ActorRuntime& actor, uint64_t locked_id,bool
 AbilityTick AbilityActions::advance_weapon(ActorRuntime& actor,double dt,bool approaching) {
     AbilityTick result{};result.execution=queries_.execution(actor);
     if(!actor.combat||actor.status.staggered())return result;
-    if(queries_.preparing_attack(actor)){update_attack_prepare(actor,dt,approaching);return result;}
+    if(queries_.preparing_attack(actor)){
+        update_attack_prepare(actor,dt,approaching);
+        // 弓箭松键在同一固定步进入正式有效段，不从权威回调提前发射。
+        const auto& timeline=actor.state.body().timeline;
+        result.execution=queries_.execution(actor);
+        if(timeline.id()==NAUTILUS_PRIMARY_ACTION&&result.execution.kind==AbilityKind::projectile){
+            result.serial=timeline.serial();result.previous=result.elapsed=timeline.elapsed();
+            result.active_window=true;
+        }
+        return result;
+    }
     auto& timeline=actor.state.body().timeline;
     if(timeline.id()!=NAUTILUS_PRIMARY_ACTION||timeline.complete())return result;
     result.serial=timeline.serial();result.previous=timeline.elapsed();

@@ -123,6 +123,8 @@ struct StatusState;
 struct ActorMotionPort;
 struct ActorWorldQuery;
 struct AbilityTick;
+struct Config;
+class AbilitySystem;
 class WeaponSystem;
 class CombatGeometry;
 class ActionSystem;
@@ -130,7 +132,7 @@ class ActionSystem;
 class MotionController {
 public:
     static bool eligible(const ActorRuntime&) noexcept;
-    static void select_target(ActorRuntime&,uint64_t,const ActionSystem&,const ActorWorldQuery&);
+    static void select_target(ActorRuntime&,uint64_t,const Config&,const WeaponSystem&,const AbilitySystem&,double range,const ActorWorldQuery&);
     static MotionContribution consume_force(StatusState&,Pose,double dt) noexcept;
     static bool step(ActorRuntime&,ActionSystem&,const ActorMotionPort&,const ActorWorldQuery&);
     static bool prepare_attack(ActorRuntime&,ActionSystem&,const ActorWorldQuery&,bool approaching);
