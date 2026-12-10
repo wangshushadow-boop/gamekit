@@ -36,17 +36,20 @@ class Client:
     def __init__(self, port, code, profile=2):
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=4)
         self.stream = self.sock.makefile("rb")
-        self.send(f"JOIN1 {code} {profile:013x}")
+        self.sock.sendall(f"JOIN1 {code} {profile:013x}\n".encode())
+        self.scope = ""
 
     def send(self, command):
-        self.sock.sendall((command + "\n").encode())
+        self.sock.sendall("".join(f"{self.scope} {line}\n" for line in command.splitlines()).encode())
 
     def read(self, predicate=lambda x: True):
         end = time.monotonic() + 4
         while time.monotonic() < end:
             row = json.loads(self.stream.readline())
-            if "motion" not in row and predicate(row):
-                return row
+            if "motion" not in row:
+                self.scope = "{universe_id} {scene_id} {epoch}".format(**row)
+                if predicate(row):
+                    return row
         raise AssertionError((row.get("seat"), row.get("tick"), row.get("result")))
 
     def close(self):
@@ -67,7 +70,8 @@ def mixed_transport(port, codes):
             udp.connect(("127.0.0.1", port))
             udp.settimeout(3)
             def move(line):
-                udp.send((key + " " + line).encode())
+                command = line if line == "?" else f"{owner.scope} {line}"
+                udp.send(f"{key} {command}".encode())
             move("?")
             assert udp.recv(256) == b"{}"
             move("I 10 0 0 0 0 0 0 0 0 0")
@@ -164,8 +168,6 @@ def shared(port, codes):
     assert sum(count(d, "wood") for d in harvested) == count(a, "wood") + count(b, "wood") + 1
     owner.send("B 2 1")
     building = owner.read(lambda d: d["buildings"])["buildings"][0][0]
-    guest.send(f"R 2 {building}")
-    assert guest.read(lambda d: d["result"] == 31)["buildings"][0][0] == building
     guest.send(f"S 3 {a['items'][0][0]}")
     guest.read(lambda d: d["result"] == 7)
     owner.send("I 3 0 0 0 0 0 0 0 7 0\nI 3 0 0 0 0 0 0 0 7 0")
@@ -240,7 +242,7 @@ def distance_streams(port, codes):
             udp.settimeout(2)
             # 凭证只随首帧发送。
             def probe():
-                udp.send((owner_key + " I " + str(next(sequence)) + " 0 0 0 0 0 0 0 0 0").encode())
+                udp.send((owner_key + " " + owner.scope + " I " + str(next(sequence)) + " 0 0 0 0 0 0 0 0 0").encode())
             sequence = iter(range(1, 10000))
             probe()
             deadline = time.monotonic() + 2

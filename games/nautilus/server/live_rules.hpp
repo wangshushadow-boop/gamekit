@@ -56,6 +56,7 @@ public:
             changes_[name]={1,hex_text(raw)};
         }
     }
+    const std::filesystem::path& data_root()const { return staging_.path; }
     std::string updates(uint64_t since)const{
         std::ostringstream out;
         out<<'{';

@@ -34,8 +34,8 @@ nautilus_vec3 vector(const Node& n){
     nautilus_vec3 p{number(n[0],-1.001,1.001),number(n[1],-1.001,1.001),number(n[2],-1.001,1.001)};
     require(valid_unit(p));return p;
 }
-Node encode_player(const PlayerData& p){
-    Node n;n["player_id"]=p.player_id;n["home_planet_id"]=p.home_planet_id;n["current_planet_id"]=p.current_planet_id;
+Node encode_player(const PlayerData& p,uint64_t universe_id){
+    Node n;n["universe_id"]=universe_id;n["player_id"]=p.player_id;n["home_planet_id"]=p.home_planet_id;n["scene_id"]=p.current_planet_id;
     n["gold"]=p.gold;n["p"]=vec(p.p);n["f"]=vec(p.f);n["hp"]=p.hp;
     if(p.stamina)n["stamina"]=*p.stamina;
     auto motion=n["motion"];
@@ -54,10 +54,11 @@ Node encode_player(const PlayerData& p){
     auto slots=sequence();for(auto gear:p.quickslots)slots.push_back(gear);n["quickslots"]=slots;
     n["stacks"]=stacks;return n;
 }
-PlayerData decode_player(const Node& n){
-    keys(n,{"player_id","home_planet_id","current_planet_id","gold","p","f","hp","equipped","collection_mask","bag_names","stacks","quickslots"},{"stamina","motion"});
+PlayerData decode_player(const Node& n,uint64_t universe_id){
+    keys(n,{"universe_id","player_id","home_planet_id","scene_id","gold","p","f","hp","equipped","collection_mask","bag_names","stacks","quickslots"},{"stamina","motion"});
+    require(integer(n["universe_id"])==universe_id);
     auto u32=[&](const char* k){return static_cast<uint32_t>(integer(n[k],UINT32_MAX));};
-    PlayerData p{integer(n["player_id"]),integer(n["home_planet_id"]),integer(n["current_planet_id"]),integer(n["gold"],9007199254740991ULL),
+    PlayerData p{integer(n["player_id"]),integer(n["home_planet_id"]),integer(n["scene_id"]),integer(n["gold"],9007199254740991ULL),
         vector(n["p"]),vector(n["f"]),number(n["hp"],0,std::numeric_limits<double>::max()),u32("collection_mask")};
     if(const auto m=n["motion"]){
         keys(m,{"height_m","vertical_speed_mps","support_offset_m","air_jump_ready"});
@@ -190,23 +191,16 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
 }
 }
 std::string Universe::save()const{
-    if(active_->multiplayer())throw std::logic_error("单人存档不能保存多人会话");
-    return save_shared();
-}
-void Universe::resume_guests(){
-    for(const auto& guest:offline_guests_)require(active_->restore_guest(guest));
-    offline_guests_.clear();
-}
-std::string Universe::save_shared()const{
-    Node n;n["schema_version"]=5;n["generator_version"]=1;n["universe_seed"]=config_.seed;
+    Node n;n["universe_id"]=universe_id();n["schema_version"]=6;n["generator_version"]=1;n["universe_seed"]=config_.seed;
     n["initial_planet_id"]=initial_id_;n["initial_seed"]=initial_seed_;n["initial_style"]=initial_style_;n["tick"]=tick_;
-    auto player=active_->capture_player();player.home_planet_id=home_id_;n["player"]=encode_player(player);
-    const auto guests=active_->multiplayer()?active_->capture_guests():offline_guests_;
-    if(!guests.empty()){
-        auto list=sequence();
-        for(const auto& guest:guests)list.push_back(encode_player(guest));
-        n["guests"]=list;
-    }
+    auto saved=offline_;
+    for(const auto& [id,binding]:online_)saved.emplace(id,player_data(binding));
+    auto player=hosting_?saved.at(player_id_):game().capture_player();
+    player.home_planet_id=home_id_;
+    n["player"]=encode_player(player,universe_id());
+    auto guests=sequence();
+    for(const auto& [id,data]:saved)if(id!=player_id_)guests.push_back(encode_player(data,universe_id()));
+    if(guests.size())n["guests"]=guests;
     auto rows=sequence();
     // 多颗星球共享同一组生成参数，存档只保存一份。
     std::vector<PlanetGeneration> generations;
@@ -220,7 +214,7 @@ std::string Universe::save_shared()const{
         Node row;row["planet_id"]=e.data.planet_id;row["owner_id"]=e.data.owner_id;row["status"]=e.data.status;
         // 坐标和初始模板也写入存档用于验证，避免生成规则变动导致静默错位。
         row["x"]=e.data.x;row["y"]=e.data.y;row["z"]=e.data.z;row["style"]=e.data.style;row["seed"]=e.data.seed;
-        if(e.data.planet_id==current_id_)row["progress"]=encode_progress(active_->capture_planet(tick_));
+        if(auto live=scenes_.find(e.data.planet_id);live!=scenes_.end())row["progress"]=encode_progress(live->second->capture_planet(tick_));
         else if(e.progress)row["progress"]=encode_progress(*e.progress);
         else row["progress"]=Node(YAML::NodeType::Null);
         if(e.generation!=PlanetGeneration{})row["generation"]=index(e.generation);
@@ -237,19 +231,19 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
     // 读档先重建候选宇宙，不修改当前会话；仅接受有限大小的文本与确定性目录。
     require(!text.empty()&&text.size()<=8*1024*1024);
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
-    keys(n,{"schema_version","generator_version","universe_seed","initial_planet_id","initial_seed","initial_style","tick","player","planets"},{"generation","guests"});
-    require(integer(n["schema_version"])==5&&integer(n["generator_version"])==1);
-    auto player=decode_player(n["player"]);
+    keys(n,{"schema_version","universe_id","generator_version","universe_seed","initial_planet_id","initial_seed","initial_style","tick","player","planets"},{"generation","guests"});
+    require(integer(n["schema_version"])==6&&integer(n["generator_version"])==1);
+    auto player=decode_player(n["player"],integer(n["universe_id"]));
     auto next=std::make_unique<Universe>(root,static_cast<uint32_t>(integer(n["initial_seed"],UINT32_MAX)),player.player_id,
         integer(n["initial_planet_id"]),static_cast<uint32_t>(integer(n["initial_style"],NAUTILUS_SNOW)));
-    require(integer(n["universe_seed"])==next->config_.seed);
+    require(integer(n["universe_seed"])==next->config_.seed && integer(n["universe_id"])==next->universe_id());
     if(const auto list=n["guests"]){
         require(list.IsSequence());
         std::unordered_set<uint64_t> ids{player.player_id};
         for(const auto& entry:list){
-            auto guest=decode_player(entry);
+            auto guest=decode_player(entry,next->universe_id());
             require(ids.insert(guest.player_id).second&&next->find(guest.current_planet_id));
-            next->offline_guests_.push_back(std::move(guest));
+            next->offline_.emplace(guest.player_id,std::move(guest));
         }
     }
     next->tick_=integer(n["tick"],9007199254740991ULL);next->home_id_=player.home_planet_id;next->current_id_=player.current_planet_id;
@@ -275,7 +269,7 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
         if(!row["progress"].IsNull())e->progress=decode_progress(row["progress"],next->tick_);
     }
     require(owned==(player.home_planet_id?1u:0u));
-    auto* active=next->find(player.current_planet_id);require(active&&active->progress&&active->progress->saved_tick==next->tick_);
+    auto* active=next->find(player.current_planet_id);require(active&&active->progress&&active->progress->saved_tick<=next->tick_);
     // 对休眠星球同样验证物品容量、地形、建筑位置与模板；不保留完整 Game 实例。
     for(auto& e:next->planets_)if(e.progress&&e.data.planet_id!=player.current_planet_id){
         PlayerData neutral{};neutral.player_id=player.player_id;neutral.current_planet_id=e.data.planet_id;
@@ -285,8 +279,15 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
         neutral.equipped.push_back({"nautilus_tool",NAUTILUS_SLOT_MAIN_HAND,0});
         require(verify->restore_split(neutral,*e.progress));
     }
-    next->active_=next->activate(*active,player,&*active->progress);active->progress.reset();
-    next->active_->set_home_access(next->at_home());
+    // 离线角色可能分布于不同星球，装载时逐一校验其落点及随身资产。
+    for(const auto& [id,guest]:next->offline_){
+        const auto* entry=next->find(guest.current_planet_id);
+        require(entry && entry->progress);
+        next->activate(*entry,guest,&*entry->progress);
+    }
+    next->scenes_.clear();
+    next->scenes_[player.current_planet_id]=next->activate(*active,player,&*active->progress);active->progress.reset();
+    next->game().set_home_access(next->at_home());
     return next;
 }
 }

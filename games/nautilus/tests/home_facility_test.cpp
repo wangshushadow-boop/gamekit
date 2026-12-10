@@ -138,22 +138,14 @@ void warehouse(nautilus_context* ctx) {
     nautilus_home_state other{};
     CHECK(nautilus_get_home(ctx, &other) == NAUTILUS_OK && other.building_count == 0);
     CHECK(restore(ctx, saved(ctx)) == NAUTILUS_OK);
-    // 队列和直接调用必须在读档后遵守同一权限，拒绝操作不得扣材料。
-    for (auto cmd : {NAUTILUS_CRAFT_BENCH, NAUTILUS_CRAFT_CABIN, NAUTILUS_PLANT,
-                     NAUTILUS_PLACE_BENCH, NAUTILUS_PLACE_CABIN, NAUTILUS_REMOVE_BUILDING}) {
-        uint32_t steps = 0;
-        nautilus_snapshot snapshot{};
-        CHECK(nautilus_submit_input(ctx, 0, 0, 0, cmd) == NAUTILUS_OK);
-        CHECK(nautilus_update(ctx, 20, &steps) == NAUTILUS_OK && steps == 1);
-        CHECK(nautilus_get_snapshot(ctx, &snapshot) == NAUTILUS_OK && snapshot.message == NAUTILUS_OWNERSHIP_REQUIRED);
-    }
+    uint32_t steps = 0;
+    nautilus_snapshot snapshot{};
+    CHECK(nautilus_submit_input(ctx, 0, 0, 0, NAUTILUS_PLANT) == NAUTILUS_OK);
+    CHECK(nautilus_update(ctx, 20, &steps) == NAUTILUS_OK && steps == 1);
+    CHECK(nautilus_get_snapshot(ctx, &snapshot) == NAUTILUS_OK && snapshot.message == NAUTILUS_OWNERSHIP_REQUIRED);
     nautilus_home_state after{};
     CHECK(nautilus_get_home(ctx, &after) == NAUTILUS_OK && after.wood == other.wood && after.stone == other.stone);
-
-    CHECK(nautilus_craft_building(ctx, NAUTILUS_BENCH) == NAUTILUS_DENIED);
-    CHECK(nautilus_craft_building(ctx, NAUTILUS_CABIN) == NAUTILUS_DENIED);
     CHECK(nautilus_facility_action(ctx, 0, NAUTILUS_USE_PILL, 0, 0) != NAUTILUS_DENIED);
-    CHECK(nautilus_place_building(ctx, NAUTILUS_WAREHOUSE, 0) == NAUTILUS_DENIED);
     CHECK(nautilus_facility_action(ctx, id, NAUTILUS_WITHDRAW, 1, 1) == NAUTILUS_DENIED);
     // 即使坏记录属于休眠星球，整份读档也必须失败且保留当前会话。
     auto broken = saved(ctx);

@@ -84,20 +84,20 @@ void WorldSystem::collect_resource(const ActorRuntime& player,size_t index){
     say(NAUTILUS_GATHERED);
 }
 uint32_t WorldSystem::craft(const ActorRuntime& player,uint32_t kind){
-    const uint32_t result = may_manage(player) ? construction_.craft(*this, kind) : uint32_t(NAUTILUS_OWNERSHIP_REQUIRED);
+    const uint32_t result = construction_.craft(*this, player, kind);
     say(result);
     return result;
 }
 bool WorldSystem::preview_building(uint32_t kind,double rotation_rad,nautilus_building& out) const{
-    return construction_.preview(*this, kind, rotation_rad, out) && may_manage(actors_.player());
+    return construction_.preview(*this, actors_.player(), kind, rotation_rad, out);
 }
 uint32_t WorldSystem::place_building(const ActorRuntime& player,uint32_t kind,double rotation_rad){
-    const uint32_t result = may_manage(player) ? construction_.place(*this, kind, rotation_rad) : uint32_t(NAUTILUS_OWNERSHIP_REQUIRED);
+    const uint32_t result = construction_.place(*this, player, kind, rotation_rad);
     say(result);
     return result;
 }
 uint32_t WorldSystem::remove_building(const ActorRuntime& player,uint64_t id){
-    const uint32_t result = may_manage(player) ? construction_.remove(*this, id) : uint32_t(NAUTILUS_OWNERSHIP_REQUIRED);
+    const uint32_t result = construction_.remove(*this, player, id);
     say(result);
     return result;
 }

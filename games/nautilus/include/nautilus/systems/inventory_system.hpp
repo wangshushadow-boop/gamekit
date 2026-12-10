@@ -66,6 +66,7 @@ public:
     uint32_t equipment_mask() const noexcept;
     const std::vector<std::string>& bag_names() const noexcept{return bag_names_;}
     std::vector<std::string> bag_names_for(ActorId actor)const;
+    uint32_t owned_count(ActorId actor,std::string_view definition) const;
     uint32_t player_item_count(std::string_view definition) const;
     uint32_t merchant_item_count(std::string_view definition) const{return item_count(merchant_bag_,definition);}
     gamekit::inventory::InventoryError add_player(std::string_view item,uint32_t quantity);
@@ -82,7 +83,7 @@ public:
     nautilus_error unequip_slot(uint64_t actor,uint32_t slot,int32_t bag,uint32_t cell,bool& swapped);
     nautilus_error move_item(ActorId actor,uint64_t id,uint32_t bag,uint32_t cell);
     nautilus_error rename_bag(uint32_t bag,std::string_view name);
-    uint32_t craft(uint32_t wood,uint32_t stone,std::string_view product);
+    uint32_t craft(ActorId actor,uint32_t wood,uint32_t stone,std::string_view product);
     PlayerInventoryView view(uint64_t actor,uint64_t gold) const;
     void capture(PlayerData& player) const;
     bool restore_bags(uint64_t actor,const PlayerData& player,uint32_t& equipped_count,

@@ -38,6 +38,7 @@ public:
     Vec3 rock()const noexcept{return rock_;}
     Vec3 home()const noexcept{return home_;}
     uint64_t friendship()const noexcept{return friendship_;}
+    void set_collection_mask(uint32_t mask)noexcept{collection_mask_=mask;}
     uint32_t collection_mask()const noexcept{return collection_mask_;}
     const auto& bushes()const noexcept{return bushes_;}
     const auto& resources()const noexcept{return resources_;}

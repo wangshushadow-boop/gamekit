@@ -144,9 +144,9 @@ public:
     void set_time(uint64_t tick)noexcept{environment_system_.set_time(tick);}
     // 本地可信入口。加入返回本 Game 内的会话句柄，0 表示拒绝。
     uint64_t join_player(uint64_t player_id);
+    uint64_t arrive_player(const PlayerData& data);
+    PlayerData capture_member(uint64_t session) const;
     uint64_t owner_player_id()const noexcept{return player_id_;}
-    std::vector<PlayerData> capture_guests()const;
-    bool restore_guest(const PlayerData& data);
     nautilus_error player_aim(uint64_t session,uint64_t seq,Vec3 camera,Vec3 direction);
     nautilus_error player_bind_slot(uint64_t session,uint64_t seq,uint32_t slot,uint64_t item);
     nautilus_error player_swap_slots(uint64_t session,uint64_t seq,uint32_t first,uint32_t second);
@@ -192,7 +192,12 @@ public:
                         std::vector<nautilus_motion_collider>* colliders=nullptr)const;
     void set_home_access(bool allowed) noexcept { world_system_.set_owner(allowed?player_id_:0); }
 private:
-    struct Member{size_t index;uint64_t wallet=0,sequence=0;};
+    struct Member {
+        size_t index;
+        uint64_t wallet=0,sequence=0;
+        uint32_t collection_mask=0;
+        std::vector<std::string> bag_names;
+    };
     std::vector<Member> members_{{0}};
     // 会话只索引成员下标；角色重生换 ID 或数组扩容不影响查找。
     std::unordered_map<uint64_t,size_t> session_members_{{1,0}};
@@ -200,6 +205,7 @@ private:
     size_t physics_actor_capacity_=0;
     uint64_t physics_scene_revision_=0;
     uint64_t last_session_=1;
+    bool restore_member(ActorRuntime& actor,const PlayerData& saved);
     uint64_t join_member(uint64_t id,const PlayerData* saved);
     ActorRuntime* accept(uint64_t session,uint64_t sequence);
     ActorRuntime& player_actor() noexcept{return actors_.player();}

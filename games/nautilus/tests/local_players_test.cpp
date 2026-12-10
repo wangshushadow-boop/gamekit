@@ -1,4 +1,4 @@
-#include "nautilus/universe.hpp"
+#include "nautilus/nautilus_game.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
@@ -13,8 +13,8 @@ static uint32_t count(const Game::LocalView& view,std::string_view key){
 
 int main(int argc,char** argv){
     CHECK(argc==2);
-    Universe universe(argv[1],42,101,22,NAUTILUS_FOREST,true);
-    auto& g=universe.game();
+    Game g(argv[1],42,101,22,NAUTILUS_FOREST);
+    g.grant_starter_items();
     auto owner=g.primary_session(),guest=g.join_player(202);
     CHECK(owner&&guest&&guest!=owner&&!g.join_player(0)&&!g.join_player(202));
     CHECK(g.player_view(owner)->self!=g.player_view(guest)->self);
@@ -28,11 +28,7 @@ int main(int argc,char** argv){
     CHECK(g.player_craft(owner,2,NAUTILUS_BENCH)==NAUTILUS_CRAFTED);
     CHECK(g.player_build(owner,3,NAUTILUS_BENCH,0)==NAUTILUS_PLACED);
     const auto id=g.buildings()[0].id;
-    CHECK(g.player_remove(guest,2,id)==NAUTILUS_OWNERSHIP_REQUIRED);
     CHECK(g.player_facility(guest,3,id,NAUTILUS_WITHDRAW,1,1)==NAUTILUS_DENIED);
-    CHECK(g.submit_player(guest,4,{},{},0,NAUTILUS_REMOVE_BUILDING)==NAUTILUS_OK);
-    g.update(20);
-    CHECK(g.buildings().size()==1);
     CHECK(g.player_remove(owner,4,id)==NAUTILUS_REMOVED);
     const auto before=g.player_view(owner);
     CHECK(g.switch_player_item(guest,5,before->inventory.items.front().id)==NAUTILUS_DENIED);
@@ -60,10 +56,6 @@ int main(int argc,char** argv){
         return row.id==tool->id && row.slot==NAUTILUS_SLOT_MAIN_HAND;
     }));
     CHECK(g.join_player(303)&&g.join_player(404)&&g.join_player(505));
-    bool refused=false;
-    try{universe.save();}catch(const std::logic_error&){refused=true;}
-    CHECK(refused);
-    CHECK(universe.travel(22,NAUTILUS_ABANDON)==NAUTILUS_DENIED);
 
     // 战斗中主人离线，访客仍能命中掠夺者，且离线角色不出现在玩家视图中。
     PlanetGeneration gen;

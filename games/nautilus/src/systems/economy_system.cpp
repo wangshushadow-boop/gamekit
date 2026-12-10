@@ -25,6 +25,12 @@ uint64_t EconomySystem::create_guest_wallet(uint64_t gold){
     return wallet;
 }
 uint64_t EconomySystem::balance(uint64_t wallet)const{return value(economy_.balance(wallet));}
+void EconomySystem::restore_member_gold(uint64_t wallet,uint64_t gold){
+    if(!wallet)wallet=player_wallet_;
+    const auto old=balance(wallet);
+    if(old<gold)require(economy_.deposit(next_request_++,wallet,gold-old)==ECONOMY_OK,"restore gold");
+    if(old>gold)require(economy_.withdraw(next_request_++,wallet,old-gold)==ECONOMY_OK,"restore gold");
+}
 void EconomySystem::apply_prices(const std::filesystem::path& root,bool validate_only){
     auto market=value(ec::load_template(root/"templates/economy/shop.yaml"));
     auto candidate=economy_;

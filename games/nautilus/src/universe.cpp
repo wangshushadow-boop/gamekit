@@ -25,9 +25,10 @@ uint64_t mix(uint64_t x) noexcept{
 }
 UniverseConfig load_universe_config(const std::filesystem::path& path){
     const auto n=YAML::LoadFile(path.string());
-    keys(n,{"schema_version","generator_version","seed","sector_size","min_planet_distance","sector_radius","min_planets_per_sector","max_planets_per_sector","planet_weights","ownership"});
-    bounded(n["schema_version"],1,1);bounded(n["generator_version"],1,1);
+    keys(n,{"schema_version","generator_version","universe_id","seed","sector_size","min_planet_distance","sector_radius","min_planets_per_sector","max_planets_per_sector","planet_weights","ownership"});
+    bounded(n["schema_version"],2,2);bounded(n["generator_version"],1,1);
     UniverseConfig c{};
+    c.universe_id=bounded(n["universe_id"],1,9007199254740991ULL);
     c.seed=bounded(n["seed"],0,UINT64_MAX);c.sector_size=static_cast<int64_t>(bounded(n["sector_size"],400,1000000));
     c.min_planet_distance=static_cast<int64_t>(bounded(n["min_planet_distance"],1,c.sector_size/4));
     if(c.sector_size%4)throw std::runtime_error("区块边长必须为四的倍数");
@@ -48,13 +49,13 @@ Universe::Universe(const std::filesystem::path& root,uint32_t seed,uint64_t play
     if(!player_id||!planet_id||style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("宇宙身份");
     for(size_t i=0;i<climates_.size();++i)climates_[i]=load_planet_climate(root,static_cast<uint32_t>(i)+NAUTILUS_FOREST);
     generate();
-    active_=std::make_unique<Game>(root_,seed,player_id_,planet_id,style);
-    if(starter_kit)active_->grant_starter_items();
+    scenes_[planet_id]=std::make_unique<Game>(root_,seed,player_id_,planet_id,style);
+    if(starter_kit)game().grant_starter_items();
     refresh_weather();
 }
 nautilus_error Universe::enable_planet_physics(){
 #ifdef NAUTILUS_PLANET_PHYSICS
-    if(!physical_)active_->enable_planet_physics();
+    if(!physical_)game().enable_planet_physics();
     physical_=true;
     return NAUTILUS_OK;
 #else
@@ -64,6 +65,7 @@ nautilus_error Universe::enable_planet_physics(){
 void Universe::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
     if(path=="templates/universe.yaml"){
         const auto next=load_universe_config(root/path);
+        if(hosting_ && next.universe_id!=universe_id())throw std::runtime_error("运行中的宇宙不能更改编号");
         if(!validate_only){
             config_.allow_claim=next.allow_claim;config_.allow_abandon=next.allow_abandon;
             config_.allow_relocation=next.allow_relocation;
@@ -79,13 +81,14 @@ void Universe::apply_rules(const std::filesystem::path& root,const std::string& 
             const auto selected=planet_world_settings(root/path);
             for(auto& defaults:next)defaults.world=selected;
             Game candidate(root_,initial_seed_,player_id_,initial_id_,initial_style_,next[initial_style_-NAUTILUS_FOREST]);
-            active_->apply_tuning(NAUTILUS_TUNING_WORLD,yaml.c_str(),validate_only);
+            for(auto& [id,live]:scenes_)live->apply_tuning(NAUTILUS_TUNING_WORLD,yaml.c_str(),true);
+            if(!validate_only)for(auto& [id,live]:scenes_)live->apply_tuning(NAUTILUS_TUNING_WORLD,yaml.c_str(),false);
         }else{
             const auto yaml=YAML::Dump(YAML::LoadFile((root/path).string()));
             for(auto& defaults:next)defaults.actors=yaml;
             Game candidate(root_,initial_seed_,player_id_,initial_id_,initial_style_,next[initial_style_-NAUTILUS_FOREST]);
         }
-        if(!validate_only)generation_defaults_=std::move(next);
+        if(!validate_only){generation_defaults_=std::move(next);root_=root;}
         return;
     }
     constexpr const char* styles[]={"forest","ocean","desert","snow"};
@@ -100,7 +103,7 @@ void Universe::apply_rules(const std::filesystem::path& root,const std::string& 
         if(path!="templates/climate/"+std::string(styles[i])+".yaml")continue;
         auto next=load_planet_climate(root,i+NAUTILUS_FOREST);
         if(!validate_only){
-            if(find(current_id_)->data.style==i+NAUTILUS_FOREST)active_->set_climate(next);
+            for(auto& [id,live]:scenes_)if(find(id)->data.style==i+NAUTILUS_FOREST)live->set_climate(next);
             climates_[i]=std::move(next);root_=root;
         }
         return;
@@ -118,8 +121,13 @@ void Universe::apply_rules(const std::filesystem::path& root,const std::string& 
         if(docs.size()!=1)throw std::runtime_error("需要一个战斗配置文档");
         const auto domain=path=="templates/combat/actions.yaml"?NAUTILUS_TUNING_ACTIONS:
             path=="templates/combat/weapons.yaml"?NAUTILUS_TUNING_WEAPONS:NAUTILUS_TUNING_GEOMETRY;
-        active_->apply_tuning(domain,YAML::Dump(docs.front()).c_str(),validate_only);
-    }else active_->apply_rules(root,path,validate_only);
+        const auto yaml=YAML::Dump(docs.front());
+        for(auto& [id,live]:scenes_)live->apply_tuning(domain,yaml.c_str(),true);
+        if(!validate_only)for(auto& [id,live]:scenes_)live->apply_tuning(domain,yaml.c_str(),false);
+    }else{
+        for(auto& [id,live]:scenes_)live->apply_rules(root,path,true);
+        if(!validate_only)for(auto& [id,live]:scenes_)live->apply_rules(root,path,false);
+    }
     if(!validate_only)root_.swap(next_root);
 }
 void Universe::generate(){
@@ -158,16 +166,16 @@ bool Universe::get_weather(uint64_t id,nautilus_weather_state& out)const noexcep
     const auto* e=find(id);if(!e)return false;out=weather_at(climates_[e->data.style-NAUTILUS_FOREST],e->data.seed,id,tick_).state;return true;
 }
 void Universe::refresh_weather()noexcept{
-    active_->set_time(tick_);
+    game().set_time(tick_);
 }
 nautilus_error Universe::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
-    return active_->submit_input(walk,steer,flags,action,locked_id);
+    return game().submit_input(walk,steer,flags,action,locked_id);
 }
 uint32_t Universe::update(double elapsed_ms){
-    const auto steps=active_->update(elapsed_ms);tick_+=steps;return steps;
+    const auto steps=game().update(elapsed_ms);tick_+=steps;return steps;
 }
 std::unique_ptr<Game> Universe::activate(const PlanetEntry& e,const PlayerData& player,const PlanetProgress* saved)const{
-    auto next=std::make_unique<Game>(root_,e.data.seed,player_id_,e.data.planet_id,e.data.style,saved?e.generation:generation_defaults_[e.data.style-NAUTILUS_FOREST]);
+    auto next=std::make_unique<Game>(root_,e.data.seed,player.player_id,e.data.planet_id,e.data.style,saved?e.generation:generation_defaults_[e.data.style-NAUTILUS_FOREST]);
     auto progress=saved?*saved:next->capture_planet(tick_);
     if(progress.saved_tick>tick_)throw std::runtime_error("星球时间超前");
     // 休眠生态使用基础速度恢复，气候/昼夜按全局时间计算；不补算动物/战斗。
@@ -178,35 +186,131 @@ std::unique_ptr<Game> Universe::activate(const PlanetEntry& e,const PlayerData& 
 #ifdef NAUTILUS_PLANET_PHYSICS
     if(physical_)next->enable_planet_physics();
 #endif
+    next->set_climate(climates_.at(e.data.style-NAUTILUS_FOREST));
     next->set_time(tick_);
     return next;
 }
+void Universe::start_host(const std::filesystem::path& root,nautilus_pose_sampler sampler,void* user){
+    root_=root;
+    game().set_pose_sampler(sampler,user);
+    game().validate_pose_sampler();
+    host_sampler_=sampler;
+    host_sampler_user_=user;
+    offline_.emplace(player_id_,game().capture_player());
+    sleep_if_empty(current_id_);
+    hosting_=true;
+}
+
+PlayerData Universe::player_data(Binding binding)const{
+    return scenes_.at(binding.address.scene_id)->capture_member(binding.session);
+}
+
+void Universe::sleep_if_empty(uint64_t id){
+    for(const auto& [player,binding]:online_)if(binding.address.scene_id==id)return;
+    auto* entry=find(id);
+    entry->progress=scenes_.at(id)->capture_planet(tick_);
+    scenes_.erase(id);
+}
+
+std::optional<Universe::Binding> Universe::enter(uint64_t player,uint64_t id,const PlayerData* saved){
+    auto* entry=find(id);
+    if(!entry)return {};
+    if(auto live=scenes_.find(id);live!=scenes_.end()){
+        const auto session=saved?live->second->arrive_player(*saved):live->second->join_player(player);
+        if(!session)return {};
+        return Binding{{universe_id(),id},session};
+    }
+    const auto& generation=entry->progress?entry->generation:generation_defaults_[entry->data.style-NAUTILUS_FOREST];
+    PlayerData arriving;
+    if(saved)arriving=*saved;
+    else{
+        Game starter(root_,entry->data.seed,player,id,entry->data.style,generation);
+        starter.grant_starter_items();
+        if(!starter.equip_starter_main_hand())return {};
+        arriving=starter.capture_player();
+    }
+    if(arriving.current_planet_id!=id){
+        arriving.current_planet_id=id;
+        arriving.p={0,1,0};arriving.f={0,0,-1};arriving.motion={};
+    }
+    auto next=activate(*entry,arriving,entry->progress?&*entry->progress:nullptr);
+    next->set_pose_sampler(host_sampler_,host_sampler_user_);
+    if(host_sampler_)next->validate_pose_sampler();
+    next->set_home_access(entry->data.owner_id==player);
+    const auto session=next->primary_session();
+    if(!entry->progress)entry->generation=generation;
+    scenes_.emplace(id,std::move(next));
+    entry->progress.reset();
+    return Binding{{universe_id(),id},session};
+}
+
+std::optional<Universe::Binding> Universe::connect_player(uint64_t player){
+    if(!player||online_.contains(player))return {};
+    const auto it=offline_.find(player);
+    const PlayerData* saved=it==offline_.end()?nullptr:&it->second;
+    std::optional<Binding> binding;
+    try { binding=enter(player,saved?saved->current_planet_id:initial_id_,saved); }
+    catch(const std::runtime_error&) { return {}; }
+    if(binding){
+        online_.emplace(player,*binding);
+        offline_.erase(player);
+    }
+    return binding;
+}
+
+void Universe::disconnect_player(uint64_t player){
+    const auto binding=online_.at(player);
+    offline_.insert_or_assign(player,player_data(binding));
+    scene(binding.address.scene_id).leave_player(binding.session);
+    online_.erase(player);
+    sleep_if_empty(binding.address.scene_id);
+}
+
+std::optional<Universe::Binding> Universe::move_player(uint64_t player,SceneAddress destination){
+    if(destination.universe_id!=universe_id())return {};
+    auto& binding=online_.at(player);
+    if(binding.address==destination)return binding;
+    // 准备目的地成功之后才撤销来源场景里的角色会话。
+    const auto data=player_data(binding);
+    std::optional<Binding> next;
+    try { next=enter(player,destination.scene_id,&data); }
+    catch(const std::runtime_error&) { return {}; }
+    if(!next)return {};
+    const auto previous=binding;
+    binding=*next;
+    scene(previous.address.scene_id).leave_player(previous.session);
+    if(player==player_id_)current_id_=destination.scene_id;
+    sleep_if_empty(previous.address.scene_id);
+    return binding;
+}
+
+void Universe::step_host(){
+    ++tick_;
+    for(auto& [id,instance]:scenes_)instance->update(20);
+}
+
 nautilus_error Universe::travel(uint64_t id,uint32_t action){
-    if(active_->multiplayer())return NAUTILUS_DENIED;
     auto* target=find(id);if(!target)return NAUTILUS_UNKNOWN_PLANET;
     if(action>NAUTILUS_ABANDON)return NAUTILUS_INVALID_ARGUMENT;
     if(action==NAUTILUS_ABANDON){
         if(!config_.allow_abandon||home_id_!=id||target->data.owner_id!=player_id_)return NAUTILUS_DENIED;
-        target->data.owner_id=0;target->data.status=NAUTILUS_ABANDONED;home_id_=0;active_->set_home_access(at_home());active_->pause();return NAUTILUS_OK;
+        target->data.owner_id=0;target->data.status=NAUTILUS_ABANDONED;home_id_=0;game().set_home_access(at_home());game().pause();return NAUTILUS_OK;
     }
-    if(action==NAUTILUS_VISIT&&target->data.status==NAUTILUS_PRIVATE&&target->data.owner_id!=player_id_)return NAUTILUS_DENIED;
     const bool claim=action==NAUTILUS_RELOCATE&&id!=home_id_;
     if(claim&&(!config_.allow_claim||(home_id_&&!config_.allow_relocation)||
         (target->data.status!=NAUTILUS_UNCLAIMED&&target->data.status!=NAUTILUS_ABANDONED)))return NAUTILUS_DENIED;
     // 先完整准备候选会话与离开星球的数据。失败前不修改所有权或玩家。
     if(id!=current_id_){
-        auto progress=active_->capture_planet(tick_);
-        auto player=active_->capture_player();player.current_planet_id=id;player.p={0,1,0};player.f={0,0,-1};player.motion={};
-        auto next=activate(*target,player,target->progress?&*target->progress:nullptr);
-        if(!target->progress)target->generation=generation_defaults_[target->data.style-NAUTILUS_FOREST];
-        auto* source=find(current_id_);source->progress=std::move(progress);
-        target->progress.reset();active_=std::move(next);current_id_=id;
-    }else active_->pause();
+        const auto player=game().capture_player();
+        if(!enter(player_id_,id,&player))return NAUTILUS_DENIED;
+        sleep_if_empty(current_id_);
+        current_id_=id;
+    }else game().pause();
     if(claim){
         if(auto* old=find(home_id_)){old->data.owner_id=0;old->data.status=NAUTILUS_ABANDONED;}
         target->data.owner_id=player_id_;target->data.status=NAUTILUS_PRIVATE;home_id_=id;
     }
-    active_->set_home_access(at_home());
+    game().set_home_access(at_home());
     refresh_weather();return NAUTILUS_OK;
 }
 }

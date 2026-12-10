@@ -212,7 +212,10 @@ uint32_t InventorySystem::item_count(uint64_t bag,std::string_view definition) c
     require(total<=std::numeric_limits<uint32_t>::max(),"item count overflow");return static_cast<uint32_t>(total);
 }
 uint32_t InventorySystem::player_item_count(std::string_view definition) const{
-    uint64_t total=0;for(auto bag:bags_)total+=item_count(bag,definition);
+    return owned_count(player_actor_id_,definition);
+}
+uint32_t InventorySystem::owned_count(ActorId actor,std::string_view definition) const{
+    uint64_t total=0;for(auto bag:bags_for(actor))total+=item_count(bag,definition);
     require(total<=UINT32_MAX,"player item count overflow");return static_cast<uint32_t>(total);
 }
 std::vector<uint64_t> InventorySystem::preferred_bags(ActorId actor,std::string_view item) const{
@@ -400,6 +403,8 @@ bool InventorySystem::restore_bags(uint64_t actor,const PlayerData& player,uint3
         if(actor==player_actor_id_)for(uint32_t i=0;i<bags.size();++i)if(rename_bag(i,player.bag_names[i])!=NAUTILUS_OK)return false;
     }
     // 候选 Game 中重建真实实例，保存 ID 作为引用键映射到本次新实例；不按定义合并武器。
+    for(auto bag:bags)for(const auto& row:value(inventory_.get_snapshot(bag)).items)
+        if(inventory_.remove(bag,row.id,row.quantity)!=E::none)return false;
     for(uint32_t slot=0;slot<worn_.size();++slot)if(worn_for(actor,slot)&&unequip_slot(actor,slot,-1,UINT32_MAX,swapped)!=NAUTILUS_OK)return false;
     for(auto bag:bags)for(const auto& row:value(inventory_.get_snapshot(bag)).items)
         if(inventory_.remove(bag,row.id,row.quantity)!=E::none)return false;
@@ -426,17 +431,17 @@ bool InventorySystem::restore_bags(uint64_t actor,const PlayerData& player,uint3
     return true;
 }
 
-uint32_t InventorySystem::craft(uint32_t wood,uint32_t stone,std::string_view product){
-    if(player_item_count("nautilus_wood")<wood||player_item_count("nautilus_stone")<stone)return NAUTILUS_NEED_MATERIALS;
+uint32_t InventorySystem::craft(ActorId actor,uint32_t wood,uint32_t stone,std::string_view product){
+    if(owned_count(actor,"nautilus_wood")<wood||owned_count(actor,"nautilus_stone")<stone)return NAUTILUS_NEED_MATERIALS;
     std::vector<gamekit::inventory::InventorySnapshot> old;
-    for(auto bag:bags_){
+    for(auto bag:bags_for(actor)){
         auto snapshot=inventory_.get_snapshot(bag);
         if(!snapshot)throw std::runtime_error("craft inventory");
         old.push_back(std::move(snapshot.value));
     }
     // 保守容量规则：必须先能放入成品。预检原料后，添加成品与扣减原料之间不分配内存。
     // Inventory add 失败不改变背包；下列 remove 只操作已验证的不同定义和原有 ID。
-    if(add_player(product,1)!=E::none)return NAUTILUS_BAG_FULL;
+    if(give(actor,product,1)!=E::none)return NAUTILUS_BAG_FULL;
     for(const auto& bag:old)for(const auto& i:bag.items){
         auto* remaining=i.definition_id=="nautilus_wood"?&wood:i.definition_id=="nautilus_stone"?&stone:nullptr;
         if(!remaining||!*remaining)continue;

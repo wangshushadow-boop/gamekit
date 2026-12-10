@@ -20,13 +20,11 @@ std::unique_ptr<Universe> WorldStore::load(const std::filesystem::path& root) {
         if (newline == std::string::npos) throw std::runtime_error("存档配置头不完整");
         config_header_ = data.substr(0, newline + 1);
     }
-    auto world = Universe::restore(root, std::string_view(data).substr(config_header_.size()));
-    world->resume_guests();
-    return world;
+    return Universe::restore(root, std::string_view(data).substr(config_header_.size()));
 }
 
 void WorldStore::checkpoint(const Universe& world) const {
-    const auto data = world.save_shared();
+    const auto data = world.save();
     if (data.size() > 8 * 1024 * 1024) throw std::runtime_error("世界进度超出可读取的存档大小");
     const auto tmp = path_.string() + ".server.tmp";
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);

@@ -11,7 +11,7 @@ Linux 独立服务器提供可选的 `--jolt-platform` 场景，监听本机回�
 ```bash
 git clone --depth 1 --branch v5.3.0 https://github.com/jrouwe/JoltPhysics.git build/deps/jolt-5.3
 cmake -S build/deps/jolt-5.3/Build -B build/jolt-sdk-build \
-  -DCMAKE_BUILD_TYPE=Release -DINTERPROCEDURAL_OPTIMIZATION=OFF \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DINTERPROCEDURAL_OPTIMIZATION=OFF \
   -DOVERRIDE_CXX_FLAGS=OFF -DGENERATE_DEBUG_SYMBOLS=OFF \
   -DTARGET_HELLO_WORLD=OFF -DTARGET_UNIT_TESTS=OFF -DTARGET_PERFORMANCE_TEST=OFF \
   -DTARGET_SAMPLES=OFF -DTARGET_VIEWER=OFF \

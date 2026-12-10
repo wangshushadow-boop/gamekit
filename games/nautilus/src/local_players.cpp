@@ -45,58 +45,80 @@ uint64_t Game::join_member(uint64_t id,const PlayerData* saved){
         characters_.destroy(actor.id);
         return 0;
     }
-    if(saved){
-        std::unordered_map<uint64_t,uint64_t> ids;
-        uint32_t equipped=0;
-        if(!inventory_system_.restore_bags(actor.id,*saved,equipped,&ids))throw std::runtime_error("访客背包恢复失败");
-        for(size_t i=0;i<saved->quickslots.size();++i)if(auto old=saved->quickslots[i]){
-            if(!ids.contains(old)||std::find(actor.quickslots.begin(),actor.quickslots.end(),ids.at(old))!=actor.quickslots.end()||
-               player_assets_.bind_quickslot_item(actor,static_cast<uint32_t>(i),ids.at(old))!=NAUTILUS_OK)
-                throw std::runtime_error("访客快捷槽无效");
-        }
-        if(saved->current_planet_id==planet_id_){
-            actor.height_=saved->motion.height_m;actor.vertical_speed_=saved->motion.vertical_speed_mps;
-            actor.support_offset_m=saved->motion.support_offset_m;actor.control->air_jump_ready_=saved->motion.air_jump_ready;
-        }
-        const auto stats=player_assets_.attributes_for(actor);
-        if(saved->hp>stats.max_health||!characters_.apply_health_delta(actor.id,static_cast<float>(saved->hp-stats.health))||
-           (saved->stamina&&(*saved->stamina>stats.max_stamina||!characters_.apply_stamina_delta(actor.id,static_cast<float>(*saved->stamina-stats.stamina)))))
-            throw std::runtime_error("访客属性恢复失败");
+    if(saved&&!restore_member(actor,*saved)){
+        inventory_system_.release_npc(actor.id);
+        characters_.destroy(actor.id);
+        return 0;
     }
     const auto wallet=economy_system_.create_guest_wallet(saved?saved->gold:config_.player_gold);
     actor.session=++last_session_;
     actors_.append(std::move(actor));
-    members_.push_back({actors_.size()-1,wallet,0});
+    members_.push_back({actors_.size()-1,wallet,0,saved?saved->collection_mask:0,
+                        saved?saved->bag_names:inventory_system_.bag_names_for(actors_[actors_.size()-1].id)});
     session_members_.emplace(last_session_,members_.size()-1);
     world_system_.rebuild_spatial();
     return last_session_;
 }
 
-std::vector<PlayerData> Game::capture_guests()const{
-    std::vector<PlayerData> result;
-    for(const auto& member:members_){
-        if(!member.index)continue;
-        const auto& actor=actors_[member.index];
-        const auto stats=player_assets_.attributes_for(actor);
-        const auto gold=economy_system_.balance(member.wallet);
-        PlayerData data{actor.player_id,0,planet_id_,gold,actor.pose.p,actor.pose.f,stats.health,0};
-        data.bag_names=inventory_system_.bag_names_for(actor.id);
-        data.motion={actor.height_,actor.vertical_speed_,actor.support_offset_m,actor.control->air_jump_ready_};
-        data.stamina=stats.stamina;
-        data.quickslots=actor.quickslots;
-        for(const auto& item:inventory_system_.view(actor.id,gold).items){
-            if(item.slot<0)data.stacks.push_back({item.definition_id,item.quantity,static_cast<uint32_t>(item.bag_index),item.slot_index,item.id});
-            else data.equipped.push_back({item.definition_id,static_cast<uint32_t>(item.slot),item.id});
-        }
-        result.push_back(std::move(data));
+PlayerData Game::capture_member(uint64_t session) const {
+    const auto& member=members_.at(session_members_.at(session));
+    if(!member.index)return capture_player();
+    const auto& actor=actors_[member.index];
+    const auto stats=player_assets_.attributes_for(actor);
+    const auto gold=economy_system_.balance(member.wallet);
+    PlayerData data{actor.player_id,0,planet_id_,gold,actor.pose.p,actor.pose.f,stats.health,member.collection_mask};
+    data.bag_names=member.bag_names;
+    data.motion={actor.height_,actor.vertical_speed_,actor.support_offset_m,actor.control->air_jump_ready_};
+    data.stamina=stats.stamina;
+    data.quickslots=actor.quickslots;
+    for(const auto& item:inventory_system_.view(actor.id,gold).items){
+        if(item.slot<0)data.stacks.push_back({item.definition_id,item.quantity,static_cast<uint32_t>(item.bag_index),item.slot_index,item.id});
+        else data.equipped.push_back({item.definition_id,static_cast<uint32_t>(item.slot),item.id});
     }
-    return result;
-}
-bool Game::restore_guest(const PlayerData& data){
-    const auto session=join_member(data.player_id,&data);
-    return session&&leave_player(session);
+    return data;
 }
 
+bool Game::restore_member(ActorRuntime& actor,const PlayerData& saved){
+    std::unordered_map<uint64_t,uint64_t> ids;
+    uint32_t equipped=0;
+    if(!inventory_system_.restore_bags(actor.id,saved,equipped,&ids))return false;
+    actor.quickslots={};
+    for(size_t i=0;i<saved.quickslots.size();++i){
+        const auto old=saved.quickslots[i];
+        if(old&&(!ids.contains(old)||player_assets_.bind_quickslot_item(actor,i,ids.at(old))!=NAUTILUS_OK))return false;
+    }
+    const auto stats=player_assets_.attributes_for(actor);
+    if(saved.hp<=0||saved.hp>stats.max_health||!characters_.apply_health_delta(actor.id,float(saved.hp-stats.health)))return false;
+    if(saved.stamina&&(*saved.stamina>stats.max_stamina||
+       !characters_.apply_stamina_delta(actor.id,float(*saved.stamina-stats.stamina))))return false;
+    const auto motion=saved.current_planet_id==planet_id_?saved.motion:SavedPlayerMotion{};
+    actor.height_=motion.height_m;
+    actor.vertical_speed_=motion.vertical_speed_mps;
+    actor.support_offset_m=motion.support_offset_m;
+    actor.control->air_jump_ready_=motion.air_jump_ready;
+    return true;
+}
+
+uint64_t Game::arrive_player(const PlayerData& saved){
+    // 重返仍活跃的场景时，以旅行携带的状态替换离场时的离线副本。
+    for(auto& member:members_){
+        auto& actor=actors_[member.index];
+        if(actor.player_id!=saved.player_id)continue;
+        if(actor.session)return 0;
+        if(saved.current_planet_id==planet_id_)return join_player(saved.player_id);
+        world_system_.refresh_obstacles();
+        auto spawn=movement_system_.guest_spawn();
+        if(!spawn)return 0;
+        if(!restore_member(actor,saved))return 0;
+        economy_system_.restore_member_gold(member.wallet,saved.gold);
+        actor.pose=actor.nest=*spawn;
+        member.bag_names=saved.bag_names;
+        member.collection_mask=saved.collection_mask;
+        if(!member.index)world_system_.set_collection_mask(saved.collection_mask);
+        return join_player(saved.player_id);
+    }
+    return join_member(saved.player_id,&saved);
+}
 bool Game::leave_player(uint64_t session){
     const auto it=session_members_.find(session);
     if(it==session_members_.end())return false;
@@ -241,7 +263,7 @@ std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_a
     const auto& member=members_[it->second];
     const auto& actor=actors_[member.index];
     const auto gold=member.wallet?economy_system_.balance(member.wallet):economy_system_.player_gold();
-    LocalView view{actor.id,tick_,inventory_system_.view(actor.id,gold),inventory_system_.bag_names_for(actor.id),
+    LocalView view{actor.id,tick_,inventory_system_.view(actor.id,gold),member.index?member.bag_names:inventory_system_.bag_names(),
         player_assets_.attributes_for(actor),world_system_.friendship(),actor.quickslots,{},actor.pending_item,{}};
     for(size_t i=0;i<view.slots.size();++i)if(view.slots[i])view.slot_gears[i]=inventory_system_.item_gear_for(actor.id,view.slots[i]);
     view.movement_scale=actor.status.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));
