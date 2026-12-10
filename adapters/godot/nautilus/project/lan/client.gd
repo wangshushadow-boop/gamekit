@@ -25,8 +25,8 @@ var building:=OptionButton.new()
 var destinations:=OptionButton.new()
 var planets:Array=[]
 var markers:Dictionary={}
-var profile_lock:=TCPServer.new()
-var profile:=""
+var character_name:=LineEdit.new()
+var login_key:=""
 
 func button(parent:Control,title:String,callback:Callable)->void:
 	var b:=Button.new()
@@ -83,7 +83,11 @@ func _ready()->void:
 	panel.add_child(box)
 	box.add_child(status)
 	box.add_child(login)
-	button(login,"重新寻找世界",find_world)
+	character_name.placeholder_text="角色名"
+	character_name.max_length=64
+	character_name.text_submitted.connect(func(_name):find_world())
+	login.add_child(character_name)
+	button(login,"登录并进入世界",find_world)
 	button(login,"退出游戏",func():get_tree().quit())
 	box.add_child(hud)
 	hud.hide()
@@ -137,11 +141,22 @@ func _ready()->void:
 	discovery.found.connect(join_server)
 	discovery.failed.connect(stop)
 	discovery.notice.connect(func(message:String):status.text=message)
-	find_world.call_deferred()
+	status.text="输入角色名，首次登录会创建角色"
+	character_name.grab_focus()
+	if get_tree().has_meta("nautilus_join_name"):
+		character_name.text=get_tree().get_meta("nautilus_join_name")
+		get_tree().remove_meta("nautilus_join_name")
+		find_world.call_deferred()
 
 func find_world()->void:
 	if deadline:return
+	var name_bytes:=character_name.text.strip_edges().to_utf8_buffer()
+	if name_bytes.is_empty() or name_bytes.size()>64:
+		status.text="请输入角色名，最多 64 个 UTF-8 字节"
+		return
+	login_key=name_bytes.hex_encode()
 	if tuning.has_meta("previous_world"):
+		get_tree().set_meta("nautilus_join_name",character_name.text)
 		get_tree().reload_current_scene()
 		return
 	login.hide()
@@ -152,14 +167,9 @@ func join_server(host:String,number:int,ticket:String)->void:
 	if ticket.length()!=32 or not ticket.is_valid_hex_number():
 		status.text="加入码需要 32 位十六进制字符"
 		return
-	if profile.is_empty():
-		# 同机多开分用角色编号，重开窗口时复用空闲的本地编号。
-		var port:=39200
-		while port<=65535 and profile_lock.listen(port,"127.0.0.1")!=OK:port+=1
-		if port>65535:
-			stop("无法分配本机角色编号")
-			return
-		profile=("%s/%s/%d"%[OS.get_unique_id(),OS.get_user_data_dir(),port]).sha256_text().left(13)
+	if login_key.is_empty():
+		stop("请输入角色名后登录")
+		return
 	join_ticket=ticket
 	if peer.connect_to_host(host,number)!=OK:
 		stop("连接服务器失败")
@@ -416,7 +426,7 @@ func _process(dt:float)->void:
 	if not joined:
 		joined=true
 		peer.set_no_delay(true)
-		peer.put_data(("JOIN1 "+join_ticket+" "+profile+"\n").to_utf8_buffer())
+		peer.put_data(("JOIN1 "+join_ticket+" "+login_key+"\n").to_utf8_buffer())
 	# 先按字节拆行，避免分包截断 UTF-8 物品名。
 	var size:=peer.get_available_bytes()
 	if size:

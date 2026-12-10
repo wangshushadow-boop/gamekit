@@ -11,14 +11,7 @@ $('address').value=secure?'wss://'+location.host+'/nautilus-ws':'ws://'+location
 const visualAssets=Promise.all([loadCameraConfig(),loadArt().catch(()=>null)]);
 const keys=new Set();
 let socket=null,state=null,draw=null,map=null,sequence=0,timer=0,lastFrame=0,raf=0;
-let heading=null,items=[],profile;
-try{
-    profile=localStorage.getItem('nautilus.online.profile');
-    if(!/^[0-9a-f]{13}$/.test(profile)){
-        profile=Array.from(crypto.getRandomValues(new Uint8Array(7)),x=>x.toString(16).padStart(2,'0')).join('').slice(0,13);
-        localStorage.setItem('nautilus.online.profile',profile);
-    }
-}catch{status.textContent='浏览器无法保存联机角色编号';login.querySelector('button').disabled=true;}
+let heading=null,items=[];
 
 let realtime=null;
 const poses=new Map(),remoteBuffers=new Map();
@@ -163,6 +156,9 @@ login.onsubmit=async event=>{
     if(socket)return;
     login.querySelector('button').disabled=true;
     try{
+        const nameBytes=new TextEncoder().encode($('character-name').value.trim());
+        if(!nameBytes.length||nameBytes.length>64)throw Error('请输入角色名，最多 64 个 UTF-8 字节');
+        const loginKey=Array.from(nameBytes,byte=>byte.toString(16).padStart(2,'0')).join('');
         const url=new URL($('address').value);
         if(!['ws:','wss:'].includes(url.protocol)||(secure&&url.protocol!=='wss:'))throw Error('请填写可用的 WebSocket 地址');
         const [config,art]=await visualAssets;
@@ -170,7 +166,7 @@ login.onsubmit=async event=>{
         status.textContent='正在加入世界…';
         joinTimeout=setTimeout(()=>stop('连接超时，请检查地址和加入码'),10000);
         const decoder=new TextDecoder();let buffer='';
-        ws.onopen=()=>ws.send('JOIN1 '+$('ticket').value.toLowerCase()+' '+profile);
+        ws.onopen=()=>ws.send('JOIN1 '+$('ticket').value.toLowerCase()+' '+loginKey);
         ws.onmessage=({data})=>{
             if(socket!==ws)return;
             try{

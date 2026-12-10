@@ -218,7 +218,7 @@ std::optional<Universe::Binding> Universe::enter(uint64_t player,uint64_t id,con
     if(auto live=scenes_.find(id);live!=scenes_.end()){
         const auto session=saved?live->second->arrive_player(*saved):live->second->join_player(player);
         if(!session)return {};
-        return Binding{{universe_id(),id},session};
+        return Binding{{universe_id(),id},session,player};
     }
     const auto& generation=entry->progress?entry->generation:generation_defaults_[entry->data.style-NAUTILUS_FOREST];
     PlayerData arriving;
@@ -241,11 +241,26 @@ std::optional<Universe::Binding> Universe::enter(uint64_t player,uint64_t id,con
     if(!entry->progress)entry->generation=generation;
     scenes_.emplace(id,std::move(next));
     entry->progress.reset();
-    return Binding{{universe_id(),id},session};
+    return Binding{{universe_id(),id},session,player};
 }
 
-std::optional<Universe::Binding> Universe::connect_player(uint64_t player){
-    if(!player||online_.contains(player))return {};
+bool valid_character_key(std::string_view key) noexcept{
+    // 登录键是角色名 UTF-8 字节的小写十六进制编码。
+    return !key.empty() && key.size()<=128 && key.size()%2==0 &&
+           key.find_first_not_of("0123456789abcdef")==std::string_view::npos;
+}
+
+std::optional<Universe::Binding> Universe::connect_player(const std::string& login_key,bool may_bind_founder){
+    if(!valid_character_key(login_key))return {};
+    const auto character=characters_.find(login_key);
+    uint64_t player=player_id_;
+    if(character!=characters_.end())player=character->second;
+    else if(!may_bind_founder || std::ranges::any_of(characters_,[this](const auto& row){return row.second==player_id_;})){
+        // 分配新角色编号时跳过已有的在线和离线角色。
+        player=2;
+        while(player==player_id_||offline_.contains(player)||online_.contains(player))++player;
+    }
+    if(online_.contains(player))return {};
     const auto it=offline_.find(player);
     const PlayerData* saved=it==offline_.end()?nullptr:&it->second;
     std::optional<Binding> binding;
@@ -254,6 +269,7 @@ std::optional<Universe::Binding> Universe::connect_player(uint64_t player){
     if(binding){
         online_.emplace(player,*binding);
         offline_.erase(player);
+        if(character==characters_.end())characters_.emplace(login_key,player);
     }
     return binding;
 }

@@ -8,7 +8,7 @@ class LiveRules;
 // 玩家身份跨连接恢复，session 只在本次加入的活动星球中有效。
 struct PlayerSession {
     Universe::Binding binding{};
-    uint64_t player_id = 0, epoch = 1;
+    uint64_t epoch = 1;
     bool owner = false;
     int result = 0;
     uint64_t movement_ack = 0, reliable_seq = 0, motion_seq = 0, aim_seq = 0, tuning_ack = 0;

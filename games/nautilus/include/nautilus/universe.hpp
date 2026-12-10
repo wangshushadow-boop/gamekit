@@ -14,6 +14,7 @@ struct UniverseConfig {
     bool allow_claim,allow_relocation,allow_abandon;
 };
 UniverseConfig load_universe_config(const std::filesystem::path& path);
+bool valid_character_key(std::string_view key) noexcept;
 struct SceneAddress {
     uint64_t universe_id=0,scene_id=0;
     bool operator==(const SceneAddress&) const = default;
@@ -38,11 +39,11 @@ public:
     uint32_t update(double elapsed_ms);
     nautilus_error travel(uint64_t id,uint32_t action);
     std::string save()const;
-    struct Binding { SceneAddress address; uint64_t session=0; };
+    struct Binding { SceneAddress address; uint64_t session=0, player_id=0; };
     uint64_t universe_id() const noexcept { return config_.universe_id; }
     Game& scene(uint64_t id) { return *scenes_.at(id); }
     void start_host(const std::filesystem::path& root, nautilus_pose_sampler sampler, void* user);
-    std::optional<Binding> connect_player(uint64_t player);
+    std::optional<Binding> connect_player(const std::string& login_key,bool may_bind_founder);
     void disconnect_player(uint64_t player);
     std::optional<Binding> move_player(uint64_t player, SceneAddress destination);
     void step_host();
@@ -60,6 +61,7 @@ private:
     UniverseConfig config_;
     std::array<ClimateTemplate,4> climates_;
     uint64_t player_id_,initial_id_,home_id_,current_id_,tick_=0;
+    std::map<std::string,uint64_t> characters_;
     uint32_t initial_seed_,initial_style_;
     std::array<PlanetGeneration,4> generation_defaults_;
     std::vector<PlanetEntry> planets_;

@@ -1,7 +1,6 @@
 #include "player_session.hpp"
 #include "live_rules.hpp"
 #include "protocol.hpp"
-#include <charconv>
 
 namespace nautilus::lan {
 // 两条链路独立到达；业务序号按执行顺序生成，客户端移动确认仍使用输入序号。
@@ -40,17 +39,13 @@ bool PlayerSession::receive(Universe& world, const std::array<std::string, 2>& c
 
     if (!binding.session) {
         std::istringstream join(line);
-        std::string op,code,profile;
-        if(!(join>>op>>code>>profile)||op!="JOIN1"||!(join>>std::ws).eof()||profile.size()!=13)return false;
-        uint64_t id=0;
-        const auto end=profile.data()+profile.size();
-        const auto parsed=std::from_chars(profile.data(),end,id,16);
-        if(parsed.ec!=std::errc{}||parsed.ptr!=end||id<2)return false;
-        if(code==codes[0]){owner=true;id=world.state().player_id;}
-        else if(code!=codes[1]||id==world.state().player_id)return false;
-        player_id=id;
-        auto joined=world.connect_player(id);
+        std::string op,code,login_key;
+        if(!(join>>op>>code>>login_key)||op!="JOIN1"||!(join>>std::ws).eof())return false;
+        const bool host_ticket=code==codes[0];
+        if(!host_ticket&&code!=codes[1])return false;
+        auto joined=world.connect_player(login_key,host_ticket);
         if(!joined)return false;
+        owner=host_ticket;
         binding=*joined;
         return true;
     }
@@ -69,7 +64,7 @@ bool PlayerSession::receive(Universe& world, const std::array<std::string, 2>& c
         if(static_cast<uint64_t>(seq)<=reliable_seq)return true;
         reliable_seq=static_cast<uint64_t>(seq);
         result=NAUTILUS_UNKNOWN_PLANET;
-        if(auto next=world.move_player(player_id,target)){
+        if(auto next=world.move_player(binding.player_id,target)){
             if(binding.address!=next->address){++epoch;applied=0;}
             binding=*next;
             result=NAUTILUS_OK;

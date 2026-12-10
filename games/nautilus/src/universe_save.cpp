@@ -198,6 +198,7 @@ std::string Universe::save()const{
     auto player=hosting_?saved.at(player_id_):game().capture_player();
     player.home_planet_id=home_id_;
     n["player"]=encode_player(player,universe_id());
+    for(const auto& [key,id]:characters_)n["characters"][key]=id;
     auto guests=sequence();
     for(const auto& [id,data]:saved)if(id!=player_id_)guests.push_back(encode_player(data,universe_id()));
     if(guests.size())n["guests"]=guests;
@@ -231,7 +232,7 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
     // 读档先重建候选宇宙，不修改当前会话；仅接受有限大小的文本与确定性目录。
     require(!text.empty()&&text.size()<=8*1024*1024);
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
-    keys(n,{"schema_version","universe_id","generator_version","universe_seed","initial_planet_id","initial_seed","initial_style","tick","player","planets"},{"generation","guests"});
+    keys(n,{"schema_version","universe_id","generator_version","universe_seed","initial_planet_id","initial_seed","initial_style","tick","player","planets"},{"generation","guests","characters"});
     require(integer(n["schema_version"])==6&&integer(n["generator_version"])==1);
     auto player=decode_player(n["player"],integer(n["universe_id"]));
     auto next=std::make_unique<Universe>(root,static_cast<uint32_t>(integer(n["initial_seed"],UINT32_MAX)),player.player_id,
@@ -247,6 +248,16 @@ std::unique_ptr<Universe> Universe::restore(const std::filesystem::path& root,st
         }
     }
     next->tick_=integer(n["tick"],9007199254740991ULL);next->home_id_=player.home_planet_id;next->current_id_=player.current_planet_id;
+    if(const auto characters=n["characters"]){
+        require(characters.IsMap());
+        std::unordered_set<uint64_t> assigned;
+        for(const auto& row:characters){
+            const auto key=row.first.as<std::string>();
+            const auto id=integer(row.second);
+            require(valid_character_key(key) && (id==player.player_id||next->offline_.contains(id)) &&
+                    assigned.insert(id).second && next->characters_.emplace(key,id).second);
+        }
+    }
     std::vector<PlanetGeneration> profiles;
     if(const auto tuning=n["generation"]){
         keys(tuning,{"defaults","profiles"});const auto list=tuning["profiles"],defaults=tuning["defaults"];

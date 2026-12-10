@@ -43,7 +43,7 @@ void serve_universe(Universe& world, LiveRules& rules, const WorldStore& store,
             if (c.player.binding.session) {
                 dirty = true;
                 if (!keep) {
-                    world.disconnect_player(c.player.player_id);
+                    world.disconnect_player(c.player.binding.player_id);
                     checkpoint = Clock::now();
                 }
             }

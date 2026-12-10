@@ -32,11 +32,11 @@ func poll()->bool:
 		if not socket.get_available_packet_count():return true
 		var fields:=socket.get_packet().get_string_from_ascii().split(" ")
 		if fields.size()!=3 or fields[0]!="JOIN1" or fields[1]!=public_ticket:return false
-		var profile:=fields[2]
-		if profile.length()!=13 or not profile.is_valid_hex_number():return false
+		var login_key:=fields[2]
+		if login_key.is_empty() or login_key.length()>128 or not login_key.is_valid_hex_number():return false
 		if upstream.connect_to_host("127.0.0.1",port)!=OK:return false
 		authenticated=true
-		pending=("JOIN1 "+guest_ticket+" "+profile+"\n").to_ascii_buffer()
+		pending=("JOIN1 "+guest_ticket+" "+login_key+"\n").to_ascii_buffer()
 	upstream.poll()
 	if upstream.get_status()==StreamPeerTCP.STATUS_CONNECTING:return Time.get_ticks_msec()<deadline
 	if upstream.get_status()!=StreamPeerTCP.STATUS_CONNECTED:return false
