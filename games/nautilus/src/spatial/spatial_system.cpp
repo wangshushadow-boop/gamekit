@@ -133,7 +133,8 @@ bool SpatialSystem::clear_footprint(Vec3 p,double radius)const noexcept{
 bool SpatialSystem::visible(Vec3 from,Vec3 to) const noexcept {
     std::vector<double> scratch;
     const auto shapes=local_obstacles(from,to,0,scratch);
-    return !blocked(spatial_query_,shapes,config_.radius,from,to,0,false);
+    // 动作可见性固定使用共享几何；外部参考移动提供者不能改变双端攻击准入。
+    return !surface_segment_blocked(scale(from,config_.radius),scale(to,config_.radius),shapes,config_.radius,0,false);
 }
 bool SpatialSystem::can_approach(Vec3 from,Vec3 goal) const noexcept {
     // 只表示目标近旁或存在局部可行步，不冒充全局可达性。

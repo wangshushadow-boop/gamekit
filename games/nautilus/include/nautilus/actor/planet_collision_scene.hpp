@@ -41,15 +41,12 @@ public:
         };
         return !blocked(static_shapes_)&&!blocked(building_shapes_);
     }
-    double ray_distance(Vec3 origin,Vec3 direction,double length)const{
+    void trace_static(WorldRayTrace& ray,Vec3 origin,Vec3 direction)const{
         const auto trace=[&](const auto& shapes){
-            for(const auto& row:shapes)
-                if(const auto hit=ray_cylinder_distance(origin,direction,length,
-                    scale(row.up,radius_+height(row.up)),row.up,row.radius,row.height))length=*hit;
+            for(const auto& row:shapes)ray.obstacle(row.up,radius_+height(row.up),row.radius,row.height);
         };
         trace(static_shapes_);trace(building_shapes_);
-        if(const auto hit=ray_terrain_distance(origin,direction,length,radius_,[this](Vec3 up){return height(up);}))length=*hit;
-        return length;
+        ray.terrain(ray_terrain_distance(origin,direction,ray.contact().distance,radius_,[this](Vec3 up){return height(up);}));
     }
     void add_scenery(const nautilus_motion_obstacle& row){
         const auto h=scenery_height({row.p,row.radius,row.kind,0});

@@ -28,6 +28,26 @@ struct ActorEffectPort {
     void (*commit)(void*,ActorRuntime&,const AbilityTick&)=nullptr;
 };
 struct ActorAimFacts {Vec3 origin{};std::optional<Vec3> point;};
+// 角色足底半径是运动、目标事实、碰撞代理与受击几何的同一坐标契约。
+inline double actor_foot_radius(const MotionBodyState& a,double planet_radius,double terrain_height)noexcept{
+    return planet_radius+terrain_height+a.height_+a.support_offset_m;
+}
+inline Capsule actor_hit_capsule(Vec3 up,double foot_radius,BodyProfile body)noexcept{
+    return body_capsule(scale(up,foot_radius),up,0.,body);
+}
+struct WorldRayContact {double distance=0;ActorId actor=0;bool hit=false,shield=false;};
+// 数据源仅枚举已知形状；最近接触、胶囊/盾面/障碍求交和同距仲裁只有这一份规则。
+class WorldRayTrace {
+public:
+    WorldRayTrace(Vec3 origin,Vec3 direction,double length):origin_(origin),direction_(direction),nearest_{length}{}
+    void actor(ActorId id,Capsule body,const std::optional<std::pair<SocketFrame,ShieldProfile>>& shield={})noexcept;
+    void obstacle(Vec3 up,double ground_radius,double radius,double height)noexcept;
+    void terrain(std::optional<double> hit)noexcept;
+    const WorldRayContact& contact()const noexcept{return nearest_;}
+private:
+    Vec3 origin_,direction_;
+    WorldRayContact nearest_;
+};
 bool gatherable(const ActorRuntime&,Vec3 up,bool ready,const Config&,bool directional)noexcept;
 std::optional<size_t> nearest_gather_resource(const ActorRuntime&,const Config&,const ActorWorldQuery&,
     std::optional<uint32_t> kind,bool directional);

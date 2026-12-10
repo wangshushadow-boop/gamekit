@@ -3,6 +3,26 @@
 #include "nautilus/systems/weapon_system.hpp"
 #include <limits>
 namespace nautilus {
+void WorldRayTrace::actor(ActorId id,Capsule body,const std::optional<std::pair<SocketFrame,ShieldProfile>>& shield)noexcept{
+    if(!id)return;
+    const Segment path{origin_,add(origin_,scale(direction_,nearest_.distance))};
+    const auto body_hit=ray_capsule(path,body);
+    const auto shield_hit=shield?segment_box(path,shield->first,shield->second):std::nullopt;
+    const bool guarded=shield_hit&&(!body_hit||*shield_hit<=*body_hit+1e-8);
+    const auto hit=guarded?shield_hit:body_hit;
+    if(!hit)return;
+    const double distance=nearest_.distance*(*hit);
+    // 同距目标按稳定实例 ID 决定，不依赖 AOI/容器枚举顺序。
+    if(nearest_.hit&&std::abs(distance-nearest_.distance)<=1e-9&&(!nearest_.actor||id>=nearest_.actor))return;
+    nearest_={distance,id,true,guarded};
+}
+void WorldRayTrace::obstacle(Vec3 up,double ground_radius,double radius,double height)noexcept{
+    if(const auto hit=ray_cylinder_distance(origin_,direction_,nearest_.distance,scale(up,ground_radius),up,radius,height))
+        nearest_={*hit,0,true,false};
+}
+void WorldRayTrace::terrain(std::optional<double> hit)noexcept{
+    if(hit&&*hit<=nearest_.distance)nearest_={*hit,0,true,false};
+}
 bool gatherable(const ActorRuntime& actor,Vec3 up,bool ready,const Config& config,bool directional)noexcept{
     if(!ready)return false;
     const double d=angular(actor.pose.p,up)*config.radius;

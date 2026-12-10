@@ -45,7 +45,7 @@ bool MovementSystem::move_player(ActorRuntime& actor,Vec3 delta,double dt){
         if(!other.id||other.id==actor.id||!other.present())continue;
         auto stats=characters_.get_snapshot(other.id);
         if(!stats||!stats.value.alive)continue;
-        const double base=config_.radius+planet_.height(other.pose.p)+other.height_+other.support_offset_m;
+        const double base=actor_foot_radius(other,config_.radius,planet_.height(other.pose.p));
         colliders.push_back({scale(other.pose.p,base),other.pose.p,body_radius(other.kind),bodies_[other.kind].height,other.id,other.kind,other.mode,0});
     }
     const auto from=actor.pose.p;

@@ -13,36 +13,24 @@ Vec3 normalized(Vec3 v){const double n=std::hypot(v.x,v.y,v.z);return n>1e-9?sca
 }
 
 CombatExecutor::ArrowContact CombatExecutor::trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length,bool include_shields) const{
-    ArrowContact nearest{length,0,false};
-    // 公共射线求交只消费几何，盾牌的实际命中留给权威飞行结算。
-    const auto cylinder=[&](Vec3 up,double radius,double height){
-        if(const auto hit=ray_cylinder_distance(origin,direction,nearest.distance,
-            scale(up,config_.radius+planet_.height(up)),up,radius,height))nearest={*hit,0,true};
-    };
-    for(size_t i=0;i<actors_.size();++i){
-        const auto& actor=actors_[i];
+    WorldRayTrace ray(origin,direction,length);
+    for(const auto& actor:actors_){
         if(actor.mode==NAUTILUS_REST||!action_system_.can_attack(source,actor.id))continue;
-        const Segment path{origin,along(origin,direction,nearest.distance)};
-        const auto body=ray_capsule(path,hurt_body(actor));
-        const auto shape=include_shields?guard_shape(actor,scale(direction,-1)):std::nullopt;
-        const auto shield=shape?segment_box(path,shape->first,shape->second):std::nullopt;
-        if(shield&&(!body||*shield<=*body+1e-8))nearest={nearest.distance*(*shield),i+1,true,true};
-        else if(body)nearest={nearest.distance*(*body),i+1,true,false};
+        ray.actor(actor.id,hurt_body(actor),include_shields?guard_shape(actor,scale(direction,-1)):std::nullopt);
     }
-    for(const auto& s:scenery_){
-        cylinder(s.p,s.radius_m,scenery_height(s));
-    }
+    for(const auto& s:scenery_)ray.obstacle(s.p,config_.radius+planet_.height(s.p),s.radius_m,scenery_height(s));
     for(const auto& r:resources_){
         const double radius=spatial_system_.resource_radius(r.kind);
-        cylinder(r.p,radius,resource_height(r.kind,radius));
+        ray.obstacle(r.p,config_.radius+planet_.height(r.p),radius,resource_height(r.kind,radius));
     }
     for(const auto& b:buildings_){
         const double radius=spatial_system_.building_radius(b.kind);
-        cylinder(b.p,radius,building_height(radius));
+        ray.obstacle(b.p,config_.radius+planet_.height(b.p),radius,building_height(radius));
     }
-    if(const auto ground_hit=ray_terrain_distance(origin,direction,nearest.distance,config_.radius,
-        [this](Vec3 up){return planet_.height(up);}))nearest={*ground_hit,0,true};
-    return nearest;
+    ray.terrain(ray_terrain_distance(origin,direction,ray.contact().distance,config_.radius,[this](Vec3 up){return planet_.height(up);}));
+    const auto& contact=ray.contact();
+    const auto index=contact.actor?actors_.index_of(contact.actor):std::nullopt;
+    return {contact.distance,index?*index+1:0,contact.hit,contact.shield};
 }
 
 void CombatExecutor::loose_arrow(ActorId source_id,double charge){

@@ -98,7 +98,7 @@ public:
         const auto i=targets.find(id);return i==targets.end()?nullptr:&rows[i->second];
     }
     double foot_radius(const ActorRuntime& a)const noexcept{
-        return rules.config.radius+collision.height(a.pose.p)+a.height_+a.support_offset_m;
+        return actor_foot_radius(a,rules.config.radius,collision.height(a.pose.p));
     }
     std::optional<MotionTarget> target(const ActorRuntime& a,ActorId id)const{
         const auto* t=row(id);if(!t)return {};
@@ -114,12 +114,13 @@ public:
         // 世界资产及伤害没有预测写入端口。
     }
     double ray_distance(const ActorRuntime& a,Vec3 origin,Vec3 direction,double length)const{
+        WorldRayTrace ray(origin,direction,length);
         for(const auto& row:rows){
             if(row.id==a.id||!row.attackable||row.mode==NAUTILUS_REST)continue;
-            const auto body=body_capsule(row.base,row.up,0.,rules.geometry.body(row.kind));
-            if(const auto hit=ray_capsule({origin,add(origin,scale(direction,length))},body))length*=*hit;
+            ray.actor(row.id,actor_hit_capsule(row.up,std::sqrt(dot(row.base,row.base)),rules.geometry.body(row.kind)));
         }
-        return collision.ray_distance(origin,direction,length);
+        collision.trace_static(ray,origin,direction);
+        return ray.contact().distance;
     }
     ActorWorldQuery world_query()const noexcept{
         return {this,&rules.geometry,

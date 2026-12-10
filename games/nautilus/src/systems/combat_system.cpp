@@ -198,7 +198,7 @@ std::optional<MotionTarget> CombatExecutor::motion_target(const ActorRuntime& so
     const auto index=actors_.index_of(id);
     if(!index||!actors_[*index].present())return {};
     const auto& a=actors_[*index];
-    return MotionTarget{a.id,a.pose.p,config_.radius+planet_.height(a.pose.p)+a.height_+a.support_offset_m,
+    return MotionTarget{a.id,a.pose.p,actor_foot_radius(a,config_.radius,planet_.height(a.pose.p)),
         a.mode!=NAUTILUS_REST&&action_system_.can_attack(source.id,id),visible(source.pose.p,a.pose.p),a.kind};
 }
 // 目标排序、接敌与采集准入全部由共享运动/查询模块执行。
@@ -260,7 +260,7 @@ ActorWorldQuery CombatExecutor::world_query() const noexcept {
     return {this,&geometry_,
         [](const void* u,const ActorRuntime& a){
             const auto& g=*static_cast<const CombatExecutor*>(u);
-            return g.config_.radius+g.planet_.height(a.pose.p)+a.height_+a.support_offset_m;
+            return actor_foot_radius(a,g.config_.radius,g.planet_.height(a.pose.p));
         },
         [](const void* u,const ActorRuntime& a,ActorId id){return static_cast<const CombatExecutor*>(u)->motion_target(a,id);},
         [](const void* u,Vec3 up,double range){
