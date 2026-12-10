@@ -113,21 +113,17 @@ nautilus_error nautilus_motion_scene_step(nautilus_motion_scene* s,nautilus_moti
         const double dt=motion_step_s;
         p.jump.tick(in->charge_allowed&&!in->blocked&&!p.body.airborne()&&!p.dodge.active(),dt,in->jump_hold_max_s);
         const auto ground=[&](Vec3 up){return s->collision.height(up);};
-        const auto surface=s->collision.surface(p.body.pose.p);
-        const double water=surface==NAUTILUS_WATER||surface==NAUTILUS_RIVER?.5:1.;
-        const double speed=stance_speed(in->stance,in->aiming,in->walk_speed,in->sprint_speed,in->crouch_speed);
-        const auto before=p.body.pose.p;
-        Vec3 delta{};
+        const auto pace=motion_pace(in->stance,in->aiming,in->walk_speed,in->sprint_speed,in->crouch_speed,
+                                    s->collision.surface(p.body.pose.p));
         std::optional<Vec3> walk_forward;
-        drive_motion(p.body.pose,walk_forward,{in->movement,in->facing,dot(in->movement,in->movement)>1e-12?1:0,0,
-            speed,in->movement_scale,0.,water,bool(in->blocked)},p.dodge,dt,
-            [&](Vec3 direction,double distance,bool){
-                p.body.pose.f=direction;
-                delta=scale(direction,motion_ground_speed({p.body.pose.p,direction},distance/dt,s->radius,s->gravity,ground)*dt);
+        const MotionIntent intent{in->movement,in->facing,dot(in->movement,in->movement)>1e-12?1:0,0,
+            pace.speed,in->movement_scale,0.,pace.surface_scale,bool(in->blocked)};
+        step_physical_motion(p.body,walk_forward,intent,p.dodge,dt,{},
+            [&](Pose direction,double v){return motion_ground_speed(direction,v,s->radius,s->gravity,ground);},
+            [&](Vec3 delta,double seconds){
+                s->collision.step(p.body,p.jump.air_jump_ready_,body_radius,body_height,delta,seconds,true,s->gravity,s->actors);
             });
-        s->collision.step(p.body,p.jump.air_jump_ready_,body_radius,body_height,delta,dt,true,s->gravity,s->actors);
-        if(p.dodge.active())p.dodge.direction=transport_tangent(before,p.body.pose.p,p.dodge.direction);
-        else {p.dodge={};p.serial=0;}
+        if(!p.dodge.active()){p.dodge={};p.serial=0;}
         p.write(*state);
         *foot=scale(p.body.pose.p,s->radius+ground(p.body.pose.p)+p.body.height_+p.body.support_offset_m);
         return NAUTILUS_OK;

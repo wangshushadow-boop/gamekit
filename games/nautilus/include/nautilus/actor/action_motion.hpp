@@ -16,6 +16,17 @@ inline double stance_speed(uint32_t stance,bool aiming,double walk,double sprint
     if(aiming||stance==NAUTILUS_CROUCH||stance==NAUTILUS_GUARD)return crouch;
     return stance==NAUTILUS_SPRINT?sprint:walk;
 }
+// 当前地表的分类及速度倍率由运动规则唯一维护，AI 查询、快照和预测均复用。
+inline bool motion_is_water_surface(uint32_t surface) noexcept {
+    return surface==NAUTILUS_WATER||surface==NAUTILUS_RIVER;
+}
+inline double motion_surface_scale(uint32_t surface) noexcept {
+    return motion_is_water_surface(surface)?.5:1.;
+}
+struct MotionPace {double speed,surface_scale;};
+inline MotionPace motion_pace(uint32_t stance,bool aiming,double walk,double sprint,double crouch,uint32_t surface) noexcept {
+    return {stance_speed(stance,aiming,walk,sprint,crouch),motion_surface_scale(surface)};
+}
 inline double jump_launch_speed(bool air,double charge,double minimum,double maximum) noexcept {
     return air?maximum:std::lerp(minimum,maximum,std::clamp(charge,0.,1.));
 }

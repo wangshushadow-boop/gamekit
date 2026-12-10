@@ -59,12 +59,7 @@ bool MovementSystem::execute(ActorRuntime& actor,const ActorCommand& command,dou
     if(command.dodge_direction)actor.pose.f=*command.dodge_direction;
     // 动作曲线给出本步平地位移；统一修正后再限制接敌距离、查询碰撞。
     distance_m=std::clamp(ground_speed(actor.pose,distance_m/dt)*dt,-limit_m,limit_m);
-    if(uses_jolt(actor)){
-        const auto delta=scale(actor.pose.f,distance_m);
-        if(!pending_motion_)return move_player(actor,delta,dt,false);
-        *pending_motion_=add(*pending_motion_,delta);
-        return true;
-    }
+    if(uses_jolt(actor))return move_player(actor,scale(actor.pose.f,distance_m),dt,false);
     const auto from=actor.pose.p;
     std::vector<double> bodies;
     const double radius=body_radius(actor.kind);
@@ -94,7 +89,7 @@ bool MovementSystem::execute(ActorRuntime& actor,const ActorCommand& command,dou
 }
 // 运动与姿态更新；实际位移仍由原有 Motion Provider 执行。
 bool MovementSystem::water_at(Vec3 p)const{
-    const auto surface=planet_.surface(p);return surface==NAUTILUS_WATER||surface==NAUTILUS_RIVER;
+    return motion_is_water_surface(planet_.surface(p));
 }
 double MovementSystem::ground_speed(Pose direction,double speed_mps)const noexcept{
     return motion_ground_speed(direction,speed_mps,config_.radius,config_.gravity,[this](Vec3 p){return planet_.height(p);});
@@ -104,8 +99,7 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     auto& input=*player.control;
 
     const bool physical=uses_jolt(player);
-    if(physical)pending_motion_=Vec3{};
-    else if(player.vertical_speed_||player.height_){
+    if(!physical&&(player.vertical_speed_||player.height_)){
         const double previous=player.height_;
         spatial_.move_vertical(player,dt);
         // 越过低矮生物后若仍在其上方，下落时先落在身体顶部。
@@ -135,16 +129,24 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     player.stance_=movement_stance(allowed,input.walk_>0);
     if(player.stance_==NAUTILUS_SPRINT&&!actions.spend_stamina(player,c.sprint_stamina_per_s*dt))player.stance_=NAUTILUS_WALK;
     const bool bow_aim=projectile&&sustained==AbilityKind::aim;
-    speed=stance_speed(player.stance_,bow_aim,speed,c.sprint_speed,c.crouch_speed);
-    const double water=water_at(player.pose.p)?.5:1.;
+    const auto pace=motion_pace(player.stance_,bow_aim,speed,c.sprint_speed,c.crouch_speed,planet_.surface(player.pose.p));
     // 主动移动倍率由动作定义提供，自动接敌仍使用未缩放的移动速度。
     const double movement_scale=actions.movement_scale(player,bow_aim);
+    Vec3 forced_delta{};
     if(player.status.push_remaining_s>1e-9&&player.status.push_remaining_m>1e-9){
         const auto before=player.pose;
         const double slice=std::min(dt,player.status.push_remaining_s);
         const double displacement=player.status.push_remaining_m*slice/player.status.push_remaining_s;
-        execute(player,ActorCommand::move(player.id,toward(player.pose.p,player.status.push_direction)),displacement,slice,false);
-        player.status.push_direction=player.pose.f;player.pose.f=transport_tangent(before.p,player.pose.p,before.f);
+        const auto direction=toward(player.pose.p,player.status.push_direction);
+        if(physical){
+            // 击退由权威提供，和主动意图合并后交给共享固定步，不能额外推进重力。
+            forced_delta=scale(direction,ground_speed({player.pose.p,direction},displacement/slice)*slice);
+            player.status.push_direction=direction;
+        }else{
+            execute(player,ActorCommand::move(player.id,direction),displacement,slice,false);
+            player.status.push_direction=player.pose.f;
+            player.pose.f=transport_tangent(before.p,player.pose.p,before.f);
+        }
         player.status.push_remaining_m=std::max(0.,player.status.push_remaining_m-displacement);
         player.status.push_remaining_s=std::max(0.,player.status.push_remaining_s-slice);
     }
@@ -158,19 +160,23 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
         // 权威动作时钟仍由 ActionSystem 管理；共享控制器仅消费本步区间。
         timeline.advance(dt);
     }
-    const auto before=player.pose.p;
-    drive_motion(player.pose,input.walk_forward_,{input.movement_,input.facing_,input.walk_,input.steer_,
-        speed,movement_scale,c.turn_speed,water,staggered},dodge,dt,
-        [&](Vec3 direction,double distance,bool slide){
-            execute(player,ActorCommand::move(player.id,direction),distance,dt,false,slide);
-        });
+    const MotionIntent intent{input.movement_,input.facing_,input.walk_,input.steer_,
+        pace.speed,movement_scale,c.turn_speed,pace.surface_scale,staggered};
     if(physical){
-        const auto displacement=*pending_motion_;
-        pending_motion_.reset();
-        move_player(player,displacement,dt,true);
-        if(dodge.command)dodge.direction=transport_tangent(before,player.pose.p,dodge.direction);
+        const auto before=player.pose.p;
+        step_physical_motion(player,input.walk_forward_,intent,dodge,dt,forced_delta,
+            [this](Pose direction,double v){return ground_speed(direction,v);},
+            [&](Vec3 delta,double seconds){move_player(player,delta,seconds,true);});
+        if(dot(forced_delta,forced_delta)>0)
+            player.status.push_direction=transport_tangent(before,player.pose.p,player.status.push_direction);
+    }else{
+        // 轻量动物及不启用 Jolt 的原生构建保留实际需要的参考移动器。
+        drive_motion(player.pose,input.walk_forward_,intent,dodge,dt,
+            [&](Vec3 direction,double distance,bool slide){
+                execute(player,ActorCommand::move(player.id,direction),distance,dt,false,slide);
+            });
     }
     if(dodge.command)input.dodge_direction_=dodge.direction;
-    return speed*water;
+    return pace.speed*pace.surface_scale;
 }
 }

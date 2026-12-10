@@ -123,6 +123,10 @@ int main(int argc,char** argv){
     c.idle(35);
     c.step({1,0,0},{},0,NAUTILUS_DODGE_FORWARD);
     c.idle(45);
+    // 静止转向与侧移必须同样经过共享固定步，不能由客户端另算朝向。
+    c.step({}, {0,0,1});
+    c.step({}, {0,0,-1});
+    for(int i=0;i<5;++i)c.step({1,0,0},{0,0,-1});
     c.report("locomotion");
     // 延迟可靠动作不得把已提交的连续运动覆盖。
     check(g.submit_player(c.session,++c.sequence,{0,0,-1},{0,0,-1},0,0)==NAUTILUS_OK,"new movement");

@@ -91,4 +91,20 @@ void drive_motion(Pose& pose,std::optional<Vec3>& walk_forward,const MotionInten
         if(in.steer)turn(pose,in.steer*in.turn_speed*dt);
     }
 }
+
+// Jolt 固定步编排：先将动作意图转换成切向位移，再只提交一次物理步。
+// 外部强制位移由权威提供；预测传零。回调只读取地形或执行本端独立物理场景。
+template<class GroundSpeed,class Step>
+void step_physical_motion(MotionBodyState& body,std::optional<Vec3>& walk_forward,
+                          const MotionIntent& intent,DodgeMotion& dodge,double dt,Vec3 delta,
+                          GroundSpeed&& ground_speed,Step&& step){
+    const auto before=body.pose.p;
+    drive_motion(body.pose,walk_forward,intent,dodge,dt,[&](Vec3 direction,double distance,bool){
+        body.pose.f=direction;
+        const auto displacement=scale(direction,ground_speed({body.pose.p,direction},distance/dt)*dt);
+        delta={delta.x+displacement.x,delta.y+displacement.y,delta.z+displacement.z};
+    });
+    step(delta,dt);
+    if(dodge.command)dodge.direction=transport_tangent(before,body.pose.p,dodge.direction);
+}
 }

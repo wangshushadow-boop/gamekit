@@ -83,9 +83,9 @@ common/input 定义跨引擎物理键协议；games/<game>/config/input.yaml 定
 
 common/include/gamekit/spatial 定义通用几何查询与局部导航契约，不实现物理或寻路；adapters/<engine>/common/spatial 提供引擎几何查询。Nautilus 保留球面业务坐标及局部方向意图，使用注入的同步 C ABI 提供者。无窗口验证使用游戏参考几何，不依赖引擎。首版不是全局路径规划系统，避免为球形世界提前引入平面 NavMesh。
 
-## 引擎运动执行器（第一阶段）
+## Nautilus 权威运动与本机预测（共享架构 P1）
 
-`common/include/gamekit/spatial/types.h` 定义同步球面和径向运动提供者，游戏级 C ABI 注册；Godot 由 `adapters/godot/common/spatial/surface_motion.hpp` 执行实际移动、阻挡、滑动、局部绕障及跳跃积分。C++ 游戏层保留动作许可、速度、朝向意图、翻滚期望距离、球面业务坐标、存档和只读实际位姿镜像；不得在已注册提供者时再次积分。AI 可达性探测仍为只读几何查询。旅行和读档后继续使用同一提供者，出生/传送由游戏规则决定初始位置。Three.js 通过 WASM 注册 `adapters/threejs/common/spatial/surface-motion.mjs`，使用 Vector3/Line3 执行同一运动契约。原生无窗口使用原有参考执行器。当前两端实现基于各自向量与几何查询的球面足迹运动；Godot，尚未使用 CharacterBody3D、PhysicsServer3D 或动画 Root Motion 直接驱动。真实地形物理与客户端状态所有权迁移需独立验收，不能视为已完成。
+在线服务端与 Godot 桌面预测通过 `MotionBodyState`、`JumpMotionState`、`DodgeMotion`、`motion_pace` 和 `step_physical_motion` 共享运动状态与固定步编排。共享 `PlanetCollisionScene` 使用同一 Jolt 角色控制器、地形及障碍几何；权威与预测各自拥有独立 Jolt 世界。服务端提供动作准入、体力、强制击退、最终碰撞和权威状态；Godot 经 C ABI 调用预测，只保留输入、网络校正及表现。无 Jolt 原生测试和轻量动物仍使用参考移动器；网页保持网络轻客户端。Linux 原生扩展仅导出公开 C ABI 或 GDExtension 初始化入口，隔离包括 Jolt 在内的第三方 C++ 实现符号。具体调用及验收见 [联机文档](../games/nautilus/docs/lan.md)。
 
 ## 战斗反馈边界（Nautilus P1）
 

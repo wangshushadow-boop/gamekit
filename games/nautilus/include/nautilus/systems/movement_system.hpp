@@ -40,7 +40,6 @@ private:
     }
     bool move_player(ActorRuntime& actor,Vec3 delta,double dt,bool integrate_gravity);
     PlayerMotion player_motion_;
-    std::optional<Vec3> pending_motion_;
     double max_body_radius() const noexcept;
     std::array<BodyProfile,3> bodies_;
     const Config& config_;

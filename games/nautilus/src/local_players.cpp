@@ -271,7 +271,7 @@ std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_a
         player_assets_.attributes_for(actor),world_system_.friendship(),actor.quickslots,{},actor.pending_item,{}};
     for(size_t i=0;i<view.slots.size();++i)if(view.slots[i])view.slot_gears[i]=inventory_system_.item_gear_for(actor.id,view.slots[i]);
     view.movement_scale=actor.status.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));
-    view.surface_scale=movement_system_.water_at(actor.pose.p)?.5:1.;
+    view.surface_scale=motion_surface_scale(planet_.surface(actor.pose.p));
     view.motion=*player_motion(session);
     view.action_preview=action_system_.player_preview(actor);
     for(auto& entry:view.action_preview.commands)if(!entry.clip.empty())entry.contact=combat_executor_.geometry().contact_phase(entry.clip);
