@@ -191,15 +191,15 @@ func send(kind:String,args:String,continuous:bool=false)->void:
 	if continuous and motion_channel.send_move("%s %d %s"%[kind,sequence,args]):return
 	if kind=="X":
 		frame.cancel_prediction(sequence)
-	if kind=="S":frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,frame.actions.held_flags,-1,latest,int(args))
+	if kind=="S":frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,frame.timeline.held_flags,0,0,int(args))
 	if peer.put_data(("%s %d %s\n"%[kind,sequence,args]).to_utf8_buffer())!=OK:stop("发送失败，请重连")
 
 func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
 	var target:int=view.lock_id if action in [3,20,22,29,30,32] and view.lock_target>=0 else 0
 	# 举盾、瞄准等持续动作的边沿也走可靠通道，普通移动仍走 UDP。
-	var edge:bool=((flags^frame.actions.held_flags)&(1|2|4|16|32))!=0
+	var edge:bool=((flags^frame.timeline.held_flags)&(1|2|4|8|16|32))!=0
 	send("I","%.7f %.7f %.7f %.7f %.7f %.7f %d %d %d"%[move.x,move.y,move.z,face.x,face.y,face.z,flags,action,target],action==0 and not edge)
-	if not latest.is_empty():frame.predict(sequence,move,face,flags,action,latest)
+	if not latest.is_empty():frame.predict(sequence,move,face,flags,action,target)
 
 func flush_controls()->void:
 	if view.distance<60 and (primary_binding.get("info",{}).get("projectile",false) or secondary_binding.get("info",{}).get("projectile",false)):
@@ -396,7 +396,7 @@ func _process(dt:float)->void:
 			var packet:Variant=JSON.parse_string(buffer.slice(0,end).get_string_from_utf8())
 			buffer=buffer.slice(end+1)
 			if packet is Dictionary and packet.has("motion") and not latest.is_empty():
-				frame.apply_motion(packet.motion,int(packet.tick))
+				# 本机角色只由完整同 tick 权威快照恢复，快速位置包不单独确认动作。
 				end=buffer.find(10)
 				continue
 			if not packet is Dictionary or not packet.has_all(["ack","players","attributes","bag_names","bag_slots","friendship","slots","slot_gears","pending_item"]):

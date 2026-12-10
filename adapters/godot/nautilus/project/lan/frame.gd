@@ -1,5 +1,5 @@
 extends RefCounted
-# 网络只传动态量。模板和视觉定义来自同版数据，不推进本地模拟。
+# 网络帧提供可见事实及完整本机角色快照；C++ 负责角色模拟。
 var catalog:=NautilusBridge.new()
 var state:Dictionary
 var impacts:Array=[]
@@ -21,8 +21,8 @@ func start()->bool:
 	state=catalog.snapshot()
 	return not state.is_empty()
 
-static func vec(v:Array)->Vector3:
-	return Vector3(v[0],v[1],v[2])
+static func vec(v:Variant)->Vector3:
+	return v if v is Vector3 else Vector3(v[0],v[1],v[2])
 
 func combat(x:Dictionary)->Dictionary:
 	var gear:Dictionary=catalog.gear_info(int(x.gear))
@@ -60,22 +60,6 @@ func local_walk_direction(before:Vector3,after:Vector3,facing:Vector3)->int:
 	if delta.length_squared()<0.000001:return 0
 	return -1 if delta.dot(facing) < -0.001 else 1
 
-func apply_motion(row:Array,tick:int)->void:
-	if row.size()!=8 or not row[7] is Array or row[7].size()!=20:return
-	if state.actors.is_empty() or state.actors[0].id!=int(row[0]):return
-	if tick<=timeline.confirmed_tick:return
-	var actor:Dictionary=state.actors[0]
-	var fighter:Dictionary=state.combat_actors[actor.id]
-	var before:Vector3=actor.p
-	timeline.confirm(actor.id,vec(row[3]),vec(row[1]),vec(row[2]),int(row[5]),int(row[6]),tick,clock(),row[7])
-	actor.p=vec(row[1])
-	actor.f=vec(row[2])
-	fighter.walk_direction=local_walk_direction(before,actor.p,actor.f)
-	fighter.world_origin=vec(row[3])
-	fighter.height=float(row[4])
-	state.world_origin=fighter.world_origin
-	state.height=fighter.height
-
 func update_colliders()->bool:
 	var nearby:Array=[]
 	for row in actor_cache.values():
@@ -92,12 +76,8 @@ func apply_remote_motion(row:Array,tick:int)->void:
 	collider_ticks[id]=tick
 
 func apply(packet:Dictionary)->bool:
-	if not packet.has_all(["action_gates","pose_gates","preview_airborne","local_motion"]):return false
-	if not packet.local_motion is Array or packet.local_motion.size()!=20:return false
-	for rows in [packet.action_gates,packet.pose_gates]:
-		if not rows is Array:return false
-		for row in rows:
-			if not row is Array or row.size()!=21:return false
+	if not packet.has_all(["actor_simulation","rules_revision","reliable_ack"]):return false
+	if not packet.actor_simulation is String or packet.actor_simulation.is_empty():return false
 	if packet.has("map"):
 		var map:Dictionary=packet.map
 		var same_world:bool=not terrain.is_empty() and int(state.planet_id)==int(map.planet_id) and int(state.seed)==int(map.seed)
@@ -134,7 +114,6 @@ func apply(packet:Dictionary)->bool:
 	# 可靠帧中的缺行表示本档尚未到期；只有明确离场才删除。
 	for id in packet.left:
 		actions.samples.erase(int(id))
-		actions.last_pose.erase(int(id))
 		actor_cache.erase(int(id))
 		collider_ticks.erase(int(id))
 		combat_cache.erase(int(id))
@@ -149,20 +128,11 @@ func apply(packet:Dictionary)->bool:
 			x[7]=old_row[7]
 		else:collider_ticks[id]=int(packet.tick)
 		actor_cache[id]=x
-	if packet.has("action_config"):
-		actions.config=packet.action_config
-		if timeline.predictor==null or timeline.predictor.motion_scene_gravity(float(actions.config.gravity))!=0:return false
-	if packet.has("movement_config"):update_prediction_config(packet.movement_config)
-	if actions.config.is_empty():return false
-	timeline.update_rules(float(packet.attributes.speed),sprint_speed,crouch_speed,actions.config)
+	if not timeline.sync_rules(packet):return false
 	for x in packet.combat:
 		var id:=int(x.id)
 		combat_cache[id]=combat(x)
 		actions.record(id,combat_cache[id],int(packet.tick),clock())
-		if id==int(packet["self"]):
-			var ack:=int(packet.get("reliable_ack",0))
-			actions.confirm(ack,int(packet.ack))
-			actions.update_permissions(packet,float(x.height_m),timeline)
 	var actors:Array=[]
 	# 本机排第一，队友排在 NPC 后面，增减玩家时可以保留地形和 NPC 模型。
 	var partners:Array=[]
@@ -190,10 +160,9 @@ func apply(packet:Dictionary)->bool:
 	for row in actor_cache.values():
 		if int(row[0])!=local.id and float(row[5])>0:nearby.append(row)
 	if not timeline.update_scene(collision_buildings,nearby):return false
-	var local_motion:Array=packet.local_motion
 	var local_fighter:Dictionary=state.combat_actors[local.id]
-	timeline.confirm(local.id,local_fighter.world_origin,local.p,local.f,int(packet.ack),
-		int(packet.get("local_motion_reliable_ack",packet.reliable_ack)),int(packet.get("local_motion_tick",packet.tick)),clock(),local_motion)
+	if not timeline.confirm(local.id,local_fighter.world_origin,int(packet.ack),int(packet.reliable_ack),
+		int(packet.tick),clock(),packet.actor_simulation,int(packet.rules_revision)):return false
 	# 各实体按实际收到的采样推进插值时钟，低频角色不会被重复的旧位置打断。
 	for x in packet.actors:
 		var id:=int(x[0])
@@ -250,19 +219,11 @@ func update_prediction_config(values:Array)->void:
 	player_radius=float(values[2])
 	timeline.body_radius=player_radius
 
-func predict(seq:int,move:Vector3,face:Vector3,flags:int,action:int=0,packet:Dictionary={},item:int=0)->void:
-	var now:=clock()
-	timeline.advance_to(now)
-	actions.input(seq,action,flags,move,packet,state,now,timeline,item)
-	if item:return
-	var charge:bool=actions.charge_allowed(flags,move,now,timeline)
-	timeline.input(seq,move,face,now,actions.preview_stance,actions.preview_aim,charge)
+func predict(seq:int,move:Vector3,face:Vector3,flags:int,action:int=0,target:int=0,item:int=0)->void:
+	timeline.input(seq,move,face,flags,clock(),action,target,item)
 
 func cancel_prediction(seq:int)->void:
-	var now:=clock()
-	actions.cancel()
-	timeline.input(seq,Vector3.ZERO,Vector3.ZERO,now)
-	timeline.queue_action({"seq":seq,"key":1002,"admitted":true},actions.config,now)
+	timeline.input(seq,Vector3.ZERO,Vector3.ZERO,0,clock(),1002)
 
 func interpolate(dt:float,now:float)->void:
 	var local:Dictionary=state.actors[0]
@@ -271,7 +232,7 @@ func interpolate(dt:float,now:float)->void:
 	local.p=timeline.prediction_state.get("p",fighter.world_origin.normalized())
 	local.f=timeline.facing
 	state.world_origin=fighter.world_origin
-	fighter.height=timeline.predicted_height()
+	fighter.height=float(timeline.prediction_state.get("height",fighter.height))
 	state.height=fighter.height
 	if not timeline.movement.is_zero_approx():
 		# 横移方向接近垂直时，球面投影的微小波动不应反转步行动画。

@@ -28,7 +28,6 @@ func poll(frame,latest:Dictionary)->void:
 		peer.put_packet((cookie+" ?").to_ascii_buffer())
 		next_probe=now+250
 	var changed_colliders:=false
-	var local_motion:Dictionary={}
 	while peer.get_available_packet_count():
 		var msg=JSON.parse_string(peer.get_packet().get_string_from_utf8())
 		if not msg is Dictionary:continue
@@ -41,13 +40,11 @@ func poll(frame,latest:Dictionary)->void:
 		if id not in PackedInt64Array(latest.players) or tick<=int(reliable_ticks.get(id,-1)):continue
 		if tick<=int(seen.get(id,{}).get("tick",-1)):continue
 		seen[id]=msg
-		if id==int(latest.self):local_motion=msg
-		else:
+		if id!=int(latest.self):
 			frame.apply_remote_motion(row,tick)
 			changed_colliders=true
 			record_pose(id,tick,row[1],row[2],row[3])
 	if changed_colliders and not frame.update_colliders():push_error("Nautilus collision update failed")
-	if not local_motion.is_empty():frame.apply_motion(local_motion.motion,int(local_motion.tick))
 
 func send_move(line:String)->bool:
 	return not cookie.is_empty() and Time.get_ticks_msec()-last_reply<500 and peer.put_packet((cookie+" "+line).to_ascii_buffer())==OK
@@ -79,7 +76,7 @@ func merge(packet:Dictionary)->void:
 			tracks.erase(id)
 	for actor in packet.actors:
 		var id:=int(actor[0])
-		if not seen.has(id) or int(seen[id].tick)<=int(packet.tick):continue
+		if id==int(packet.self) or not seen.has(id) or int(seen[id].tick)<=int(packet.tick):continue
 		var row:Array=seen[id].motion
 		actor[1]=row[1]
 		actor[2]=row[2]
@@ -89,11 +86,6 @@ func merge(packet:Dictionary)->void:
 				fighter.world_origin=row[3]
 				fighter.height_m=row[4]
 				break
-		if id==int(packet.self):
-			packet.ack=row[5]
-			packet.local_motion_reliable_ack=row[6]
-			packet.local_motion=row[7]
-			packet.local_motion_tick=int(seen[id].tick)
 
 func interpolate(frame,dt:float)->void:
 	for actor in frame.state.actors:
