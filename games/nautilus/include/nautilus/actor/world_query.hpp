@@ -2,6 +2,7 @@
 #include "nautilus/actor/actor_runtime.hpp"
 #include "nautilus/systems/combat_geometry.hpp"
 #include <vector>
+#include <utility>
 namespace nautilus {
 struct Config;
 class WeaponSystem;

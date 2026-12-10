@@ -1,4 +1,5 @@
 #include "nautilus/systems/action/action_context.hpp"
+#include "nautilus/nautilus_config.hpp"
 #include "nautilus/systems/combat_relations.hpp"
 #include <algorithm>
 #include <cmath>

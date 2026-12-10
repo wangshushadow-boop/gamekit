@@ -200,5 +200,23 @@ int main(int argc,char** argv){
     motion.known=true;motion.blocked=true;
     simulation.step(std::span<ActorRuntime>(&actor,1),actions,walking);
     CHECK(motion.calls==3&&actor.combat->melee_step_m_==0&&timeline.elapsed()>elapsed);
-    std::cout<<"shared actor simulation barriers, approach, recovery and single physics step OK\n";
+    // 预测没有效果回调也必须消费同一个有效段，不能由权威命中改变动作生命周期。
+    actions.cancel_attack(actor);
+    CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,UINT64_MAX,{},actor.id}));
+    unsigned first=0,last=0;
+    struct Counts{unsigned* first;unsigned* last;} counts{&first,&last};
+    const ActorEffectPort observed{&counts,[](void* u,ActorRuntime& a,const AbilityTick& tick){
+        auto& c=*static_cast<Counts*>(u);
+        if(tick.first_active){++*c.first;CHECK(a.combat->effect_started_);}
+        if(tick.last_active)++*c.last;
+    }};
+    for(int i=0;i<100&&timeline.active()&&!timeline.complete();++i)
+        ActorSimulation::advance_weapon(actor,actions,walking.world,observed,false);
+    CHECK(first==1&&last==1&&actor.combat->effect_started_&&!actor.authority_hits);
+    actions.cancel_attack(actor);
+    CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,UINT64_MAX,{},actor.id}));
+    for(int i=0;i<100&&timeline.active()&&!timeline.complete();++i)
+        ActorSimulation::advance_weapon(actor,actions,walking.world,{},false);
+    CHECK(actor.combat->effect_started_&&!actor.authority_hits);
+    std::cout<<"shared actor simulation barriers, approach, recovery, effect consumption and single physics step OK\n";
 }

@@ -1,4 +1,5 @@
 #include "nautilus/systems/combat_geometry.hpp"
+#include "nautilus/actor/world_query.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -28,6 +29,21 @@ int main(int argc,char** argv){
     CHECK(!segment_box({{-2,.8,1},{2,.8,1}},f,shield));
     auto invalid=f;invalid.x={0,0,0};CHECK(!valid_socket(invalid));
     CHECK(!segment_box(hit,invalid,shield));
+    // 权威和预测都用同一个最近接触累加器，枚举顺序不改变同距目标。
+    WorldRayTrace first(hit.a,{1,0,0},4.),second(hit.a,{1,0,0},4.);
+    first.actor(8,human);first.actor(3,human);
+    second.actor(3,human);second.actor(8,human);
+    CHECK(first.contact().actor==3&&second.contact().actor==3);
+    CHECK(std::abs(first.contact().distance-second.contact().distance)<1e-9);
+    WorldRayTrace guarded(hit.a,{1,0,0},4.);
+    guarded.actor(3,human,std::pair{f,shield});
+    CHECK(guarded.contact().shield&&guarded.contact().distance<first.contact().distance);
+    guarded.obstacle({0,1,0},0.,.1,1.8);
+    CHECK(guarded.contact().shield); // 更远的障碍不能覆盖最近盾面
+    WorldRayTrace obstacle({-2,.8,0},{1,0,0},4.);
+    obstacle.actor(3,human);
+    obstacle.obstacle({0,1,0},0.,1.,1.8);
+    CHECK(obstacle.contact().hit&&!obstacle.contact().actor&&std::abs(obstacle.contact().distance-1.)<1e-9);
     CHECK(geometry.phase("sword_regular_a",0,.2,.6)==0);
     CHECK(geometry.phase("sword_regular_a",.2,.2,.6)==.48);
     CHECK(geometry.phase("sword_regular_a",.6,.2,.6)==1);

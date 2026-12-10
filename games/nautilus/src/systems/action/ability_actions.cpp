@@ -128,6 +128,7 @@ void AbilityActions::cancel_attack(ActorRuntime& actor) noexcept {
     (*actor.combat).action_direction_={};(*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();actor.authority_hits.reset();
     (*actor.combat).attack_definition_=nullptr;(*actor.combat).attack_gear_=0;(*actor.combat).attack_item_=0;(*actor.combat).projectile_target_=0;clear_attack_buffer(actor);(*actor.combat).combo_step_=0;
     (*actor.combat).effect_started_=(*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=false;
+    actor.combat->projectile_charge_=1.;
 }
 
 CommandGate AbilityActions::weapon_gate(const ActorRuntime& actor,const AttackDefinition& definition,InputChannel channel,bool prepared,const StateController& state) const {
@@ -219,6 +220,7 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
     (*actor.combat).attack_definition_=definition;combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.combo_step_=combo;
     combat.projectile_target_=queries_.has_projectile(gear)?locked_id:0;
     (*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).effect_started_=false;
+    combat.projectile_charge_=1.;
     begin_combat_debug(actor);
     if(!queries_.has_projectile((*actor.combat).attack_gear_))
         MotionController::select_target(actor,locked_id,ctx_.config_,ctx_.weapon_system_,ctx_.ability_system_,queries_.attack_range(actor),ctx_.world_);
