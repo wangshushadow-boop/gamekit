@@ -53,19 +53,41 @@ public:
     }
     void restore(ActorSimulationState snapshot){
         facts=std::move(snapshot.facts);worn_items=snapshot.worn_items;worn_gears=snapshot.worn_gears;items=std::move(snapshot.items);
-        ActorRegistry next(1);next.assign_id(0,snapshot.actor.id);next.player()=std::move(snapshot.actor);
-        actors=std::move(next);sync_targets();
+        if(actor().id==snapshot.actor.id)actor()=std::move(snapshot.actor);
+        else{
+            ActorRegistry next(1);next.assign_id(0,snapshot.actor.id);next.player()=std::move(snapshot.actor);
+            actors=std::move(next);
+        }
+        sync_targets();
     }
     // 远端代理只含公开几何/敌对事实，无控制和战斗组件，不参加本机模拟。
     void sync_targets(){
-        ActorRegistry next(1);next.assign_id(0,actor().id);
-        std::unordered_map<ActorId,size_t> indices;
-        for(size_t i=0;i<rows.size();++i){
-            const auto& row=rows[i];
-            if(!row.id||row.id==actor().id)continue;
-            ActorRuntime remote;remote.id=row.id;remote.kind=row.kind;remote.mode=row.mode;
+        const auto self=actor().id;
+        size_t count=1;
+        bool same=true;
+        for(const auto& row:rows)if(row.id&&row.id!=self){
+            ++count;if(!actors.index_of(row.id))same=false;
+        }
+        const auto update=[&](ActorRuntime& remote,const nautilus_motion_collider& row){
+            remote.id=row.id;remote.kind=row.kind;remote.mode=row.mode;
             remote.pose={row.up,toward(row.up,{0,0,-1})};
             remote.height_=std::max(0.,std::sqrt(dot(row.base,row.base))-rules.config.radius-collision.height(row.up));
+        };
+        if(same&&actors.size()==count){
+            // UDP 位置更新通常不改变订阅成员；复用现有代理，只更新事实。
+            targets.clear();
+            for(size_t i=0;i<rows.size();++i){
+                const auto& row=rows[i];if(!row.id||row.id==self)continue;
+                update(actors[*actors.index_of(row.id)],row);targets.emplace(row.id,i);
+            }
+            return;
+        }
+        ActorRegistry next(1);next.assign_id(0,self);
+        std::unordered_map<ActorId,size_t> indices;
+        indices.reserve(count-1);
+        for(size_t i=0;i<rows.size();++i){
+            const auto& row=rows[i];if(!row.id||row.id==self)continue;
+            ActorRuntime remote;update(remote,row);
             next.append(std::move(remote));indices.emplace(row.id,i);
         }
         next.player()=std::move(actor());actors=std::move(next);targets=std::move(indices);

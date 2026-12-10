@@ -95,7 +95,7 @@ func _initialize()->void:
 		peer.connect_to_host("127.0.0.1",int(OS.get_environment("LAN_PORT")))
 
 func _process(dt:float)->bool:
-	if peers.size()!=2:return true
+	if peers.size()!=2:return false # 初始化阶段已请求退出，保留明确的退出码
 	var now:=Time.get_ticks_usec()*.000001
 	for i in 2:
 		var peer:StreamPeerTCP=peers[i]

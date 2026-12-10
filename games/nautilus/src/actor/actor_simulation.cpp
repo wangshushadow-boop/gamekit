@@ -99,8 +99,10 @@ std::optional<ActorSimulationState> decode_actor_simulation(std::string_view tex
     size_t count=0;if(!(in>>count)||count>64)return {};
     for(size_t n=0;n<count;++n){
         ActorCommand cmd;
-        if(!(in>>cmd.kind>>cmd.locked_id>>cmd.actor_id>>cmd.source_item)||cmd.actor_id!=a.id||
-           !read_optional(in,cmd.dodge_direction))return {};
+        if(!(in>>cmd.kind>>cmd.locked_id>>cmd.actor_id>>cmd.source_item)||cmd.actor_id!=a.id||!cmd.kind||
+           (cmd.kind>NAUTILUS_DODGE_FORWARD&&(cmd.kind<NAUTILUS_HEAVY_ATTACK||cmd.kind>NAUTILUS_SECONDARY_HEAVY_ATTACK)&&
+            cmd.kind!=actor_switch_command&&cmd.kind!=actor_cancel_ability_command)||
+           !read_optional(in,cmd.dodge_direction)||(cmd.dodge_direction&&!valid_input_direction(*cmd.dodge_direction)))return {};
         i.actions_.push_back(cmd);
     }
     if(!(in>>i.dodge_distance_m_>>i.dodge_invulnerable_s_>>count)||count>NAUTILUS_MOTION_CURVE_MAX||

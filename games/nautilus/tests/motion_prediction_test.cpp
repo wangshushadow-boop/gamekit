@@ -1,5 +1,6 @@
 #include "nautilus/nautilus_game.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
+#include "nautilus/planet_geometry.hpp"
 #include <chrono>
 #include <iostream>
 #include <memory>
@@ -20,9 +21,9 @@ struct Comparison {
     Vec3 foot{};
     double radius=0,height=0,max_error=0,total_us=0;
     unsigned steps=0;
-    explicit Comparison(Game& g,const std::filesystem::path& root):game(g),cfg(g.movement_config()),session(g.primary_session()){
+    explicit Comparison(Game& g,const std::filesystem::path& root,int warmup=15):game(g),cfg(g.movement_config()),session(g.primary_session()){
         game.enable_planet_physics();
-        for(int i=0;i<15;++i)game.update(20);
+        for(int i=0;i<warmup;++i)game.update(20);
         auto initial=game.player_motion(session).value();
         predicted=initial.state;foot=initial.foot;
         std::vector<nautilus_motion_obstacle> scenery,resources;
@@ -157,9 +158,37 @@ int main(int argc,char** argv){
     for(const auto& item:duel.player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_sword"){
         check(item.slot==NAUTILUS_SLOT_MAIN_HAND||duel.equip_item(item.id)==NAUTILUS_OK,"duel sword");break;
     }
-    Comparison approach(duel,argv[2]);
     const auto initial_duel=duel.snapshot();
-    const auto enemy=initial_duel.actors[1]; // 独立夹具中第一个敌对动物
+    const auto& cfg=duel.movement_config();
+    std::vector<double> obstacles;
+    const auto add_obstacle=[&](Vec3 up,double radius){
+        const auto center=scale(up,cfg.radius);
+        obstacles.insert(obstacles.end(),{center.x,center.y,center.z,radius});
+    };
+    for(const auto& s:duel.scenery())add_obstacle(s.p,s.radius_m);
+    for(const auto& s:duel.resources())add_obstacle(s.p,duel.resource_radius(s.kind));
+    for(const auto& b:duel.buildings())add_obstacle(b.p,duel.building_radius(b.kind));
+    // 选择确定性无遮挡的真实地形站位，不覆盖生产空间查询或碰撞端口。
+    size_t enemy_index=0;
+    auto start_player=duel.capture_player();
+    for(size_t k=1;k<initial_duel.actors.size()&&!enemy_index;++k){
+        const auto& enemy=initial_duel.actors[k];
+        if(!duel.can_attack_actor(initial_duel.actors[0].id,enemy.id))continue;
+        for(int angle=0;angle<32;++angle){
+            Pose source{enemy.p,toward(enemy.p,Pose{}.p)};
+            turn(source,angle*2.*std::numbers::pi/32.);
+            advance(source,4./cfg.radius);
+            if(std::abs(terrain_height(duel.terrain(),cfg.radius,source.p)-
+                        terrain_height(duel.terrain(),cfg.radius,enemy.p))>.5)continue;
+            if(surface_segment_blocked(scale(source.p,cfg.radius),scale(enemy.p,cfg.radius),obstacles,cfg.radius,.5,false))continue;
+            start_player.p=source.p;start_player.f=toward(source.p,enemy.p);start_player.motion={};
+            enemy_index=k;break;
+        }
+    }
+    check(enemy_index!=0,"unobstructed hostile approach fixture");
+    check(duel.restore_split(start_player,duel.capture_planet(0)),"restore approach position");
+    Comparison approach(duel,argv[2],1);
+    const auto enemy=duel.snapshot().actors[enemy_index];
     check(duel.can_attack_actor(duel.player_motion(approach.session)->id,enemy.id),"hostile fixture");
     const auto start=approach.foot;
     approach.step({}, {},0,NAUTILUS_ATTACK_PRESS,enemy.id);

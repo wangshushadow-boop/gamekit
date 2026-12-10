@@ -50,8 +50,17 @@ static void check_live_action_rules(const std::filesystem::path& root){
     CHECK(game.snapshot().height>0);
     attack(game,NAUTILUS_PRIMARY_ACTION);
     CHECK(game.attack_state().stage==NAUTILUS_ATTACK_IDLE);
-    attack(game,NAUTILUS_STEP_EVADE);
-    CHECK(game.snapshot().dodge_phase<0);
+    // 空中闪避会进入高优先级缓冲，必须独立验证，避免干扰本用例的热加载蓄力准入。
+    Game airborne_evade(root,42);equip_sword(airborne_evade);
+    attack(airborne_evade,NAUTILUS_JUMP);
+    attack(airborne_evade,NAUTILUS_STEP_EVADE);
+    CHECK(airborne_evade.snapshot().dodge_phase<0);
+    bool buffered_evade_started=false;
+    for(int i=0;i<100&&!buffered_evade_started;++i){
+        step(airborne_evade);
+        buffered_evade_started=airborne_evade.snapshot().dodge_phase>=0;
+    }
+    CHECK(buffered_evade_started);
     attack(game,NAUTILUS_ATTACK_PRESS);
     CHECK(game.attack_state().stage==NAUTILUS_ATTACK_PREPARE);
     const auto serial=game.attack_state().serial;
