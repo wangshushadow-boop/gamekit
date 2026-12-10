@@ -206,13 +206,13 @@ nautilus_actor_combat_frame sample_actor_combat(const ActorRuntime& a,const Acti
     return row;
 }
 
-void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorAbilityPort& world,bool approaching){
+void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorWorldQuery& world,const ActorEffectPort& effects,bool approaching){
     if(!MotionController::eligible(actor))return;
     approaching=MotionController::prepare_attack(actor,actions,world,approaching);
     if(!actions.execution(actor).is_weapon()||actor.status.staggered())return;
     const auto tick=actions.advance_weapon(actor,motion_step_s,approaching);
     MotionController::finish_attack(actor,actions,world,tick,approaching);
-    if(world.commit)world.commit(world.user,actor,tick);
+    if(effects.commit)effects.commit(effects.user,actor,tick);
 }
 void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,const ActorSimulationPorts& ports,Profiler* profiler){
     constexpr double dt=motion_step_s;
@@ -239,10 +239,10 @@ void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,
     });
     if(ports.refresh_collision)measure(Profiler::spatial,[&]{ports.refresh_collision(ports.user);});
     measure(Profiler::movement,[&]{
-        visit(false,[&](ActorRuntime& actor,size_t index){approaching_[index]=MotionController::step(actor,actions,ports.motion,ports.ability);});
+        visit(false,[&](ActorRuntime& actor,size_t index){approaching_[index]=MotionController::step(actor,actions,ports.motion,ports.world);});
     });
     measure(Profiler::combat,[&]{
-        visit(true,[&](ActorRuntime& actor,size_t index){advance_weapon(actor,actions,ports.ability,approaching_[index]!=0);});
+        visit(true,[&](ActorRuntime& actor,size_t index){advance_weapon(actor,actions,ports.world,ports.effects,approaching_[index]!=0);});
         if(ports.after_abilities)ports.after_abilities(ports.user,dt);
     });
     if(ports.before_finish)ports.before_finish(ports.user,dt);

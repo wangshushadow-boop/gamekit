@@ -142,10 +142,8 @@ nautilus_error Game::cancel_player_input(uint64_t session,uint64_t sequence){
 nautilus_error Game::player_aim(uint64_t session,uint64_t seq,Vec3 camera,Vec3 direction){
     auto* actor=accept(session,seq);
     if(!actor||!actor->combat)return NAUTILUS_DENIED;
-    const auto offset=sub(camera,scale(actor->pose.p,config_.radius+planet_.height(actor->pose.p)+actor->support_offset_m+actor->height_));
-    if(!std::isfinite(dot(offset,offset))||dot(offset,offset)>70.*70.||!valid_unit(direction))return NAUTILUS_INVALID_ARGUMENT;
-    actor->combat->aim_ray_=AimRay{camera,direction};
-    return NAUTILUS_OK;
+    const double foot_radius=config_.radius+planet_.height(actor->pose.p)+actor->support_offset_m+actor->height_;
+    return set_actor_aim(*actor,camera,direction,foot_radius)?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;
 }
 nautilus_error Game::player_bind_slot(uint64_t session,uint64_t seq,uint32_t slot,uint64_t item){
     auto* actor=accept(session,seq);

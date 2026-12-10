@@ -58,6 +58,7 @@ struct MotionTarget {
     Vec3 up{};
     double foot_radius=0;
     bool attackable=false,visible=false;
+    uint32_t kind=NAUTILUS_PLAYER;
 };
 // 运动来源的优先级由唯一仲裁器定义；强制位移独立合成，禁止隐式覆盖普通输入。
 enum class MotionSource : uint8_t { none, locomotion, approach, action, forced };
@@ -120,16 +121,19 @@ struct MotionIntent {
 struct ActorRuntime;
 struct StatusState;
 struct ActorMotionPort;
-struct ActorAbilityPort;
+struct ActorWorldQuery;
 struct AbilityTick;
+class WeaponSystem;
+class CombatGeometry;
 class ActionSystem;
 // 不持有引擎、世界或角色容器。统一意图仲裁、坡度修正、物理反馈和攻击转向。
 class MotionController {
 public:
     static bool eligible(const ActorRuntime&) noexcept;
+    static void select_target(ActorRuntime&,uint64_t,const ActionSystem&,const ActorWorldQuery&);
     static MotionContribution consume_force(StatusState&,Pose,double dt) noexcept;
-    static bool step(ActorRuntime&,ActionSystem&,const ActorMotionPort&,const ActorAbilityPort&);
-    static bool prepare_attack(ActorRuntime&,ActionSystem&,const ActorAbilityPort&,bool approaching);
-    static void finish_attack(ActorRuntime&,ActionSystem&,const ActorAbilityPort&,const AbilityTick&,bool approaching);
+    static bool step(ActorRuntime&,ActionSystem&,const ActorMotionPort&,const ActorWorldQuery&);
+    static bool prepare_attack(ActorRuntime&,ActionSystem&,const ActorWorldQuery&,bool approaching);
+    static void finish_attack(ActorRuntime&,ActionSystem&,const ActorWorldQuery&,const AbilityTick&,bool approaching);
 };
 }

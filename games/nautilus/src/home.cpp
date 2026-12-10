@@ -1,3 +1,4 @@
+#include "nautilus/actor/world_query.hpp"
 #include "nautilus/systems/world_system.hpp"
 #include <algorithm>
 #include <cmath>
@@ -69,10 +70,7 @@ void WorldSystem::advance_cooldowns(double dt,double growth){
 }
 // 出手和落刀共用前方 90° 的采集范围。
 bool WorldSystem::can_gather_resource(const ActorRuntime& player,const nautilus_resource& resource) const{
-    if(resource.ready>0||player.height_>config_.charge_height)return false;
-    const auto& pose=player.pose;
-    const double d=distance(pose.p,resource.p);
-    return d<=config_.reach&&(d<.001||dot(pose.f,toward(pose.p,resource.p))>=0.7071067811865476);
+    return gatherable(player,resource.p,resource.ready==0,config_,true);
 }
 void WorldSystem::collect_resource(const ActorRuntime& player,size_t index){
     if(!player.session||index>=resources_.size()||resources_[index].ready!=0||

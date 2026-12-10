@@ -199,35 +199,15 @@ std::optional<MotionTarget> CombatExecutor::motion_target(const ActorRuntime& so
     if(!index||!actors_[*index].present())return {};
     const auto& a=actors_[*index];
     return MotionTarget{a.id,a.pose.p,config_.radius+planet_.height(a.pose.p)+a.height_+a.support_offset_m,
-        a.mode!=NAUTILUS_REST&&action_system_.can_attack(source.id,id),visible(source.pose.p,a.pose.p)};
+        a.mode!=NAUTILUS_REST&&action_system_.can_attack(source.id,id),visible(source.pose.p,a.pose.p),a.kind};
 }
-// 权威仅枚举候选及选择可采集资源，角色目标排序与接敌预算属于共享运动规则。
+// 目标排序、接敌与采集准入全部由共享运动/查询模块执行。
 void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
-    const auto source_index=actors_.index_of(source);if(!source_index)return;
-    auto& owner=actors_[*source_index];if(!owner.combat)return;
-    auto& combat=*owner.combat;
-    const double range=action_system_.attack_range(owner);
-    if(owner.session&&weapon_system_.gathers(combat.attack_gear_,ability_system_)&&!locked_id)
-        combat.gather_target_=find_gather_target(owner,std::nullopt,true);
-    if(locked_id==UINT64_MAX)return;
-    std::vector<MotionTarget> candidates;
-    for(auto i:spatial_system_.actors_near(owner.pose.p,std::max(range,config_.melee_assist_range_m),actors_.size())){
-        const auto id=actors_[i].id;
-        if(id==source||(locked_id&&id!=locked_id))continue;
-        if(const auto target=motion_target(owner,id))candidates.push_back(*target);
-    }
-    select_motion_target(owner,locked_id,config_,action_system_,weapon_system_,
-        config_.radius+planet_.height(owner.pose.p)+owner.height_+owner.support_offset_m,candidates);
+    if(const auto index=actors_.index_of(source))
+        MotionController::select_target(actors_[*index],locked_id,action_system_,world_query());
 }
 std::optional<size_t> CombatExecutor::find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const{
-    double nearest=config_.reach;std::optional<size_t> best;
-    for(auto i:spatial_system_.resources_near(actor.pose.p,config_.reach,resources_.size())){
-        const auto& node=resources_[i];
-        if(node.ready>0||(kind&&node.kind!=*kind)||(directional&&!effects_.can_gather(effects_.user,actor,node)))continue;
-        const auto d=distance(actor.pose.p,node.p);
-        if(d<=nearest){best=i;nearest=d;}
-    }
-    return best;
+    return nearest_gather_resource(actor,config_,world_query(),kind,directional);
 }
 void CombatExecutor::execute_effect(const AbilityEffect& effect){
     switch(effect.kind){
@@ -276,21 +256,36 @@ void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick)
         default:break;
     }
 }
-ActorAbilityPort CombatExecutor::simulation_port() noexcept {
-    return {this,
-        [](void* u,const ActorRuntime& a){
-            const auto& g=*static_cast<CombatExecutor*>(u);
+ActorWorldQuery CombatExecutor::world_query() const noexcept {
+    return {this,&geometry_,
+        [](const void* u,const ActorRuntime& a){
+            const auto& g=*static_cast<const CombatExecutor*>(u);
             return g.config_.radius+g.planet_.height(a.pose.p)+a.height_+a.support_offset_m;
         },
-        [](void* u,const ActorRuntime& a,ActorId target){return static_cast<CombatExecutor*>(u)->motion_target(a,target);},
-        [](void* u,const ActorRuntime& a,const AbilityExecution& active)->std::optional<ActorAimFacts>{
-            const auto& g=*static_cast<CombatExecutor*>(u);
-            const auto origin=g.action_origin(a,active);
-            return ActorAimFacts{origin,g.action_target(a,active,origin)};
+        [](const void* u,const ActorRuntime& a,ActorId id){return static_cast<const CombatExecutor*>(u)->motion_target(a,id);},
+        [](const void* u,Vec3 up,double range){
+            const auto& g=*static_cast<const CombatExecutor*>(u);std::vector<ActorId> out;
+            for(auto i:g.spatial_system_.actors_near(up,range,g.actors_.size()))out.push_back(g.actors_[i].id);
+            return out;
         },
-        [](void* u,ActorRuntime& actor,const AbilityTick& tick){static_cast<CombatExecutor*>(u)->execute_active(actor,tick);},
+        [](const void* u,size_t i)->std::optional<MotionResource>{
+            const auto& g=*static_cast<const CombatExecutor*>(u);
+            if(i>=g.resources_.size())return {};
+            const auto& n=g.resources_[i];
+            return MotionResource{n.p,g.config_.radius+g.planet_.height(n.p),g.spatial_system_.resource_radius(n.kind),n.kind,n.ready==0};
+        },
+        [](const void* u,Vec3 up,double range){
+            const auto& g=*static_cast<const CombatExecutor*>(u);
+            return g.spatial_system_.resources_near(up,range,g.resources_.size());
+        },
+        [](const void* u,const ActorRuntime& a,Vec3 origin,Vec3 direction,double length){
+            return static_cast<const CombatExecutor*>(u)->trace_arrow(a.id,origin,direction,length,false).distance;
+        },
         false
     };
+}
+ActorEffectPort CombatExecutor::effect_port() noexcept {
+    return {this,[](void* u,ActorRuntime& a,const AbilityTick& tick){static_cast<CombatExecutor*>(u)->execute_active(a,tick);}};
 }
 bool CombatExecutor::advance_innate(ActorRuntime& a,double dt){
     // 动作域统一推进冲撞的准备、有效和恢复；这里只处理实际接触与移动结果。

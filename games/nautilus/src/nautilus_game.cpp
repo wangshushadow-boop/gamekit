@@ -103,7 +103,7 @@ void Game::step(){
     online_slots_.clear();
     for(const auto& member:members_)if(actors_[member.index].session)online_slots_.push_back(member.index);
     {Profiler::Scope timer(profiler_,Profiler::npc);auto step=npc_step();npc_system_.collect_weapon_intents(step);}
-    const ActorSimulationPorts ports{movement_system_.simulation_port(),combat_executor_.simulation_port(),this,
+    const ActorSimulationPorts ports{movement_system_.simulation_port(),combat_executor_.world_query(),combat_executor_.effect_port(),this,
         [](void* u,size_t slot){
             const auto& g=*static_cast<Game*>(u);
             const size_t count=g.online_slots_.size();

@@ -9,6 +9,7 @@ set(NAUTILUS_SOURCES
     src/actor/state_controller.cpp
     src/actor/actor_simulation.cpp
     src/actor/motion_controller.cpp
+    src/actor/world_query.cpp
     src/systems/action_system.cpp
     src/actor/actor_registry.cpp
     src/controllers/player_controller.cpp
@@ -27,7 +28,6 @@ set(NAUTILUS_SOURCES
     src/systems/significance_system.cpp
     src/systems/lod_system.cpp
     src/systems/snapshot.cpp
-    src/systems/action/action_direction.cpp
     src/systems/action/action_context.cpp
     src/systems/action/action_queries.cpp
     src/systems/action/ability_actions.cpp

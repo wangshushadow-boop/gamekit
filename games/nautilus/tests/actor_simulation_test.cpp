@@ -75,8 +75,8 @@ int main(int argc,char** argv){
                 static_cast<Probe*>(u)->record("motion",a.id);return true;
             }
         },
-        {&probe,nullptr,nullptr,nullptr,
-            [](void* u,ActorRuntime& a,const AbilityTick& tick){
+        {},
+        {&probe,[](void* u,ActorRuntime& a,const AbilityTick& tick){
                 CHECK(tick.execution.is_weapon());
                 CHECK(a.state.body().timeline.active()&&a.state.body().timeline.complete());
                 CHECK(tick.serial==a.state.body().timeline.serial());
@@ -113,7 +113,7 @@ int main(int argc,char** argv){
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,UINT64_MAX,{},actor.id}));
     auto& timeline=actor.state.body().timeline;
     timeline.advance(timeline.duration()-motion_step_s);
-    const ActorSimulationPorts one{ports.motion,ports.ability};
+    const ActorSimulationPorts one{ports.motion,ports.world,ports.effects};
     simulation.step(std::span<ActorRuntime>(&actor,1),actions,one);
     const std::vector<std::string> expected_one{"facts1","motion1","commit1"};
     CHECK(probe.events==expected_one&&!timeline.active());
@@ -129,8 +129,6 @@ int main(int argc,char** argv){
         bool blocked=false,known=true;
         unsigned calls=0;
     } motion{config.radius,{2,destination.p,config.radius,true,true}};
-    select_motion_target(actor,2,config,actions,weapons,config.radius,std::span<const MotionTarget>(&motion.target,1));
-    CHECK(actor.combat->melee_target_==2&&actor.combat->melee_step_m_>.5);
     const ActorSimulationPorts walking{
         {&motion,[](void*,const ActorRuntime&){return ActorMotionFacts{6.,0};},
             [](void*,Pose,double speed){return speed;},
@@ -144,13 +142,16 @@ int main(int argc,char** argv){
                 Pose next{before.p,toward(before.p,delta)};advance(next,length/p.radius);
                 a.pose={next.p,transport_tangent(before.p,next.p,before.f)};return true;
             }},
-        {&motion,[](void* u,const ActorRuntime&){return static_cast<MotionProbe*>(u)->radius;},
-            [](void* u,const ActorRuntime&,ActorId id)->std::optional<MotionTarget>{
-                const auto& p=*static_cast<MotionProbe*>(u);
+        {&motion,nullptr,[](const void* u,const ActorRuntime&){return static_cast<const MotionProbe*>(u)->radius;},
+            [](const void* u,const ActorRuntime&,ActorId id)->std::optional<MotionTarget>{
+                const auto& p=*static_cast<const MotionProbe*>(u);
                 if(p.known&&id==p.target.id)return p.target;
                 return {};
-            },nullptr,nullptr,true}
+            },nullptr,nullptr,nullptr,nullptr,true},
+        {}
     };
+    MotionController::select_target(actor,2,actions,walking.world);
+    CHECK(actor.combat->melee_target_==2&&actor.combat->melee_step_m_>.5);
     const auto initial=actor.pose.p;
     const double budget=actor.combat->melee_step_m_,elapsed=timeline.elapsed();
     simulation.step(std::span<ActorRuntime>(&actor,1),actions,walking);

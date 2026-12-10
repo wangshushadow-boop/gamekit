@@ -1,5 +1,6 @@
 #include "nautilus/systems/combat_executor.hpp"
 #include "nautilus/planet_geometry.hpp"
+#include "nautilus/actor/world_query.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -11,64 +12,36 @@ Vec3 difference(Vec3 a,Vec3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 Vec3 normalized(Vec3 v){const double n=std::hypot(v.x,v.y,v.z);return n>1e-9?scale(v,1/n):Vec3{};}
 }
 
-CombatExecutor::ArrowContact CombatExecutor::trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length) const{
+CombatExecutor::ArrowContact CombatExecutor::trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length,bool include_shields) const{
     ArrowContact nearest{length,0,false};
-    // 使用当地地面为底的有限圆柱。射线沿整段求首次相交，高速箭也不会穿过薄目标。
-    const auto cylinder=[&](Vec3 up,double radius,double height,size_t actor,double elevation=0.){
-        const Vec3 base=scale(up,config_.radius+planet_.height(up)+elevation);
-        const auto delta=difference(origin,base);
-        const double y=dot(delta,up),dy=dot(direction,up);
-        const auto side=along(delta,up,-y),velocity=along(direction,up,-dy);
-        const double a=dot(velocity,velocity),b=dot(side,velocity),c=dot(side,side)-radius*radius;
-        double enter=0,leave=nearest.distance;
-        if(a>1e-12){
-            const double disc=b*b-a*c;
-            if(disc<0)return;
-            const double root=std::sqrt(disc);
-            enter=std::max(enter,(-b-root)/a);
-            leave=std::min(leave,(-b+root)/a);
-        }else if(c>0)return;
-        if(std::abs(dy)>1e-9){
-            const double lo=-y/dy,hi=(height-y)/dy;
-            enter=std::max(enter,std::min(lo,hi));leave=std::min(leave,std::max(lo,hi));
-        }else if(y<0||y>height)return;
-        if(enter<=leave)nearest={enter,actor,true};
+    // 公共射线求交只消费几何，盾牌的实际命中留给权威飞行结算。
+    const auto cylinder=[&](Vec3 up,double radius,double height){
+        if(const auto hit=ray_cylinder_distance(origin,direction,nearest.distance,
+            scale(up,config_.radius+planet_.height(up)),up,radius,height))nearest={*hit,0,true};
     };
     for(size_t i=0;i<actors_.size();++i){
         const auto& actor=actors_[i];
         if(actor.mode==NAUTILUS_REST||!action_system_.can_attack(source,actor.id))continue;
         const Segment path{origin,along(origin,direction,nearest.distance)};
         const auto body=ray_capsule(path,hurt_body(actor));
-        const auto shape=guard_shape(actor,scale(direction,-1));
+        const auto shape=include_shields?guard_shape(actor,scale(direction,-1)):std::nullopt;
         const auto shield=shape?segment_box(path,shape->first,shape->second):std::nullopt;
         if(shield&&(!body||*shield<=*body+1e-8))nearest={nearest.distance*(*shield),i+1,true,true};
         else if(body)nearest={nearest.distance*(*body),i+1,true,false};
     }
     for(const auto& s:scenery_){
-        cylinder(s.p,s.radius_m,scenery_height(s),0);
+        cylinder(s.p,s.radius_m,scenery_height(s));
     }
     for(const auto& r:resources_){
         const double radius=spatial_system_.resource_radius(r.kind);
-        cylinder(r.p,radius,r.kind==NAUTILUS_WOOD?3.:2*radius,0);
+        cylinder(r.p,radius,resource_height(r.kind,radius));
     }
     for(const auto& b:buildings_){
         const double radius=spatial_system_.building_radius(b.kind);
-        cylinder(b.p,radius,2*radius,0);
+        cylinder(b.p,radius,building_height(radius));
     }
-    const auto below_ground=[&](double t){
-        const auto p=along(origin,direction,t);
-        return std::sqrt(dot(p,p))<=config_.radius+planet_.height(normalized(p));
-    };
-    // 只采样射线向星球靠近、或可能仍处于地表附近的区间。
-    const double end=std::min(nearest.distance,std::max(0.,-dot(origin,direction))+2*config_.radius);
-    for(double t=0;;t=std::min(t+.25,end)){
-        if(below_ground(t)){
-            double lo=std::max(0.,t-.25),hi=t;
-            for(int i=0;i<8;++i){const double mid=(lo+hi)*.5;if(below_ground(mid))hi=mid;else lo=mid;}
-            nearest={hi,0,true};break;
-        }
-        if(t>=end)break;
-    }
+    if(const auto ground_hit=ray_terrain_distance(origin,direction,nearest.distance,config_.radius,
+        [this](Vec3 up){return planet_.height(up);}))nearest={*ground_hit,0,true};
     return nearest;
 }
 
@@ -81,9 +54,10 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
     if(!attack||!attack->projectile)return;
     const auto& projectile=*attack->projectile;
     const auto action=action_system_.execution(player);
-    Vec3 origin=action_origin(player,action);
-    const auto target=action_target(player,action,origin);
-    combat.action_direction_=action_direction(origin,target);
+    const auto aim=claim_projectile(player,action,weapon_system_,world_query());
+    if(!aim)return;
+    Vec3 origin=aim->origin;
+    const auto& target=aim->point;
     if(pose_sampler_){
         const auto* launch=geometry_.projectile_origin(projectile.geometry);
         if(!launch)throw std::runtime_error("missing projectile origin");
@@ -96,11 +70,9 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
         const auto offset=difference(*target,origin);
         if(dot(offset,direction)>0)direction=normalized(offset);
     }
-    combat.aim_ray_.reset();
     const auto source=characters_.get_snapshot(player.id).value.effective_attributes;
     arrows_.push_back({{next_arrow_id_++,origin,direction},source_id,projectile.speed_mps*std::lerp(projectile.min_speed_factor,1.,charge),
         action_system_.attack_range(player),combat.attack_damage_scale_*std::lerp(projectile.min_damage_factor,projectile.max_damage_factor,charge),combat.attack_impact_scale_,source.attack,combat.attack_debug_.serial,combat.attack_gear_,0.,projectile.embedded_s});
-    combat.attack_resolved_=true;
 }
 
 void CombatExecutor::advance_arrows(double dt){

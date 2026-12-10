@@ -1,6 +1,7 @@
 #pragma once
 #include "nautilus/systems/action_system.hpp"
 #include "nautilus/systems/combat_geometry.hpp"
+#include "nautilus/actor/world_query.hpp"
 #include <string_view>
 #include <span>
 #include <vector>
@@ -45,25 +46,10 @@ struct ActorMotionPort {
     double (*ground_speed)(void*,Pose,double)=nullptr;
     bool (*submit)(void*,ActorRuntime&,const MotionStep&,double)=nullptr;
 };
-struct ActorAimFacts {
-    Vec3 origin{};
-    std::optional<Vec3> point;
-};
-// 共享运动规则所需的世界只读查询。partial_world 表示缺失的目标事实必须等待权威，不能伪造许可。
-struct ActorAbilityPort {
-    void* user=nullptr;
-    double (*foot_radius)(void*,const ActorRuntime&)=nullptr;
-    std::optional<MotionTarget> (*target)(void*,const ActorRuntime&,ActorId)=nullptr;
-    std::optional<ActorAimFacts> (*aim)(void*,const ActorRuntime&,const AbilityExecution&)=nullptr;
-    void (*commit)(void*,ActorRuntime&,const AbilityTick&)=nullptr;
-    bool partial_world=false;
-};
-// 起手选敌与接敌预算的唯一实现；调用方只枚举本端可知目标。
-void select_motion_target(ActorRuntime&,ActorId,const Config&,const ActionSystem&,const WeaponSystem&,
-                          double foot_radius,std::span<const MotionTarget>);
 struct ActorSimulationPorts {
     ActorMotionPort motion;
-    ActorAbilityPort ability;
+    ActorWorldQuery world;
+    ActorEffectPort effects;
     void* user=nullptr;
     // 同一排列用于动作请求及战斗结算；运动和收招按自然槽位顺序。
     size_t (*ordered_slot)(void*,size_t)=nullptr;
@@ -78,7 +64,7 @@ struct ActorSimulationPorts {
 class ActorSimulation {
 public:
     void step(std::span<ActorRuntime> actors,ActionSystem& actions,const ActorSimulationPorts& ports,Profiler* profiler=nullptr);
-    static void advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorAbilityPort& port,bool approaching);
+    static void advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorWorldQuery& world,const ActorEffectPort& effects,bool approaching);
 private:
     std::vector<uint8_t> approaching_; // 实际移动反馈，供同 tick 能力阶段消费。
 };

@@ -14,19 +14,27 @@ MotionContribution MotionController::consume_force(StatusState& st,Pose pose,dou
     st.push_direction=toward(pose.p,st.push_direction);
     return {MotionSource::forced,st.push_direction,distance,slice,std::numeric_limits<double>::infinity(),false};
 }
-void select_motion_target(ActorRuntime& owner,ActorId locked_id,const Config& config,const ActionSystem& actions,
-    const WeaponSystem& weapons,double foot_radius,std::span<const MotionTarget> candidates){
-    if(!owner.combat)return;
+void MotionController::select_target(ActorRuntime& owner,uint64_t locked_id,const ActionSystem& actions,const ActorWorldQuery& world){
+    if(!owner.combat||locked_id==UINT64_MAX||!world.target||!world.foot_radius)return;
+    const auto& config=actions.ctx_.config_;
+    const auto& weapons=actions.ctx_.weapon_system_;
+    const double foot_radius=world.foot_radius(world.user,owner);
     auto& combat=*owner.combat;
     const auto& pose=owner.pose;
     const double range=actions.attack_range(owner);
     const auto& attack=weapons.profile(combat.attack_gear_).attack;
     if(!attack)return;
     const double stop=attack->approach_distance_m;
+    if(owner.session&&!locked_id&&weapons.gathers(combat.attack_gear_,actions.ctx_.ability_system_))
+        combat.gather_target_=nearest_gather_resource(owner,config,world,std::nullopt,true);
+    const auto ids=locked_id?std::vector<ActorId>{locked_id}:world.nearby?world.nearby(world.user,owner.pose.p,std::max(range,config.melee_assist_range_m)):std::vector<ActorId>{};
     bool rear=false;
     double best_distance=std::numeric_limits<double>::infinity(),best_angle=best_distance;
-    for(const auto& target:candidates){
-        if(target.id==owner.id||(locked_id&&target.id!=locked_id)||!target.attackable)continue;
+    for(const auto id:ids){
+        if(id==owner.id)continue;
+        const auto fact=world.target(world.user,owner,id);
+        if(!fact||!fact->attackable)continue;
+        const auto& target=*fact;
         const double d=angular(pose.p,target.up)*config.radius,elevation=target.foot_radius-foot_radius;
         const double separation=std::hypot(d,elevation);
         if(separation>std::max(range,config.melee_assist_range_m))continue;
@@ -51,7 +59,7 @@ void select_motion_target(ActorRuntime& owner,ActorId locked_id,const Config& co
     if(rear){combat.gather_target_.reset();owner.pose.f=combat.swing_from_=combat.swing_toward_;}
 }
 namespace {
-std::optional<MotionTarget> target_for(const ActorAbilityPort& world,const ActorRuntime& actor,ActorId id){
+std::optional<MotionTarget> target_for(const ActorWorldQuery& world,const ActorRuntime& actor,ActorId id){
     return world.target&&id?world.target(world.user,actor,id):std::nullopt;
 }
 void end_approach(ActorRuntime& actor,const std::optional<MotionTarget>& target,double radius){
@@ -109,7 +117,7 @@ Vec3 displacement(const MotionContribution& c,Pose pose,const ActorMotionPort& p
     return scale(c.direction,std::clamp(speed*c.seconds,-c.limit_m,c.limit_m));
 }
 }
-bool MotionController::step(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port,const ActorAbilityPort& world){
+bool MotionController::step(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port,const ActorWorldQuery& world){
     if(!eligible(actor))return false;
     constexpr double dt=motion_step_s;
     const auto& cfg=actions.ctx_.config_;
@@ -164,12 +172,12 @@ bool MotionController::step(ActorRuntime& actor,ActionSystem& actions,const Acto
     }
     return plan.waiting;
 }
-bool MotionController::prepare_attack(ActorRuntime& actor,ActionSystem& actions,const ActorAbilityPort& world,bool approaching){
+bool MotionController::prepare_attack(ActorRuntime& actor,ActionSystem& actions,const ActorWorldQuery& world,bool approaching){
     const auto& cfg=actions.ctx_.config_;
     const auto active=actions.execution(actor);auto& c=*actor.combat;
     if(active.kind==AbilityKind::none||active.phase==AbilityPhase::approach||approaching)c.action_direction_={};
-    else if(active.tracks_direction()&&active.gear&&(!c.attack_resolved_||active.kind==AbilityKind::aim)&&world.aim){
-        if(const auto aim=world.aim(world.user,actor,active))c.action_direction_=action_direction(aim->origin,aim->point);
+    else if(active.tracks_direction()&&active.gear&&(!c.attack_resolved_||active.kind==AbilityKind::aim)&&world.geometry){
+        if(const auto aim=resolve_actor_aim(actor,active,actions.ctx_.weapon_system_,world))c.action_direction_=action_direction(aim->origin,aim->point);
     }
     if(!active.is_weapon()||actor.status.staggered())return approaching;
     const auto target=target_for(world,actor,c.melee_target_.value_or(0));
@@ -184,7 +192,7 @@ bool MotionController::prepare_attack(ActorRuntime& actor,ActionSystem& actions,
     }
     return approaching;
 }
-void MotionController::finish_attack(ActorRuntime& actor,ActionSystem&,const ActorAbilityPort& world,const AbilityTick& tick,bool approaching){
+void MotionController::finish_attack(ActorRuntime& actor,ActionSystem&,const ActorWorldQuery& world,const AbilityTick& tick,bool approaching){
     auto& c=*actor.combat;
     if(approaching||tick.serial!=actor.state.body().timeline.serial()||tick.elapsed<=tick.previous||
         tick.previous>=c.attack_windup_||c.attack_windup_<=0)return;

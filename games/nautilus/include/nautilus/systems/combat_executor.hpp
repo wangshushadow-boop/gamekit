@@ -4,7 +4,8 @@
 #include "nautilus/systems/movement_system.hpp"
 #include "nautilus/systems/combat_geometry.hpp"
 namespace nautilus {
-struct ActorAbilityPort;
+struct ActorWorldQuery;
+struct ActorEffectPort;
 // 跨系统命中副作用由组合根接线；战斗执行只依赖角色、武器及空间等显式接口。
 struct CombatEffects {
     void* user;
@@ -37,7 +38,8 @@ public:
     Capsule body_shape(const ActorRuntime& a)const noexcept{return hurt_body(a);}
     void set_pose_sampler(nautilus_pose_sampler provider,void* user)noexcept{pose_sampler_=provider;pose_user_=user;}
     // 人形角色通过共享阶段端口消费权威世界查询及效果；轻量动物保留自身能力入口。
-    ActorAbilityPort simulation_port() noexcept;
+    ActorWorldQuery world_query() const noexcept;
+    ActorEffectPort effect_port() noexcept;
     bool advance_innate(ActorRuntime& actor,double dt);
     void execute_effect(const AbilityEffect& effect);
     void advance_arrows(double dt);
@@ -56,7 +58,7 @@ private:
         double embedded_s=0,embedded_duration_s=0; // 发射时捕获，避免调参改变在途投射物
     };
     struct ArrowContact {double distance;size_t actor;bool hit;bool shield=false;};
-    ArrowContact trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length) const;
+    ArrowContact trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length,bool include_shields=true) const;
     bool hit_actor(ActorId source,ActorId target);
     bool resolve_hit(size_t from,size_t to,const Vec3* contact=nullptr,const Arrow* arrow=nullptr,const Vec3* shield_contact=nullptr,bool shield_tested=false);
     Vec3 ground(const ActorRuntime& actor)const noexcept;
@@ -68,8 +70,6 @@ private:
     std::optional<size_t> find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const;
     void select_melee_target(ActorId source,ActorId locked_id);
     std::optional<MotionTarget> motion_target(const ActorRuntime& source,ActorId target)const;
-    std::optional<Vec3> action_target(const ActorRuntime& actor,const AbilityExecution& action,Vec3 origin)const;
-    Vec3 action_origin(const ActorRuntime& actor,const AbilityExecution& action)const;
     void loose_arrow(ActorId source,double charge);
     void execute_active(ActorRuntime& actor,const AbilityTick& tick);
     double distance(Vec3 a,Vec3 b)const noexcept{return spatial_system_.distance(a,b);}
