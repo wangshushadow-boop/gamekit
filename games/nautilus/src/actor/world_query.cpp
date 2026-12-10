@@ -79,12 +79,12 @@ bool set_actor_aim(ActorRuntime& actor,Vec3 camera,Vec3 direction,double foot_ra
 }
 std::optional<ActorAimFacts> claim_projectile(ActorRuntime& actor,const AbilityExecution& action,
     const WeaponSystem& weapons,const ActorWorldQuery& world){
-    if(!actor.combat||actor.combat->attack_resolved_||actor.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION||
+    if(!actor.combat||actor.combat->effect_started_||actor.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION||
         action.kind!=AbilityKind::projectile)return {};
     const auto aim=resolve_actor_aim(actor,action,weapons,world);
     if(!aim)return {};
     actor.combat->action_direction_=action_direction(aim->origin,aim->point);
-    actor.combat->attack_resolved_=true;actor.combat->aim_ray_.reset();
+    actor.combat->effect_started_=true;actor.combat->aim_ray_.reset();
     return aim;
 }
 std::optional<double> ray_cylinder_distance(Vec3 origin,Vec3 direction,double length,Vec3 base,Vec3 up,double radius,double height)noexcept{

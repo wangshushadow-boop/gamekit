@@ -46,7 +46,7 @@ std::string encode_actor_simulation(const ActorRuntime& actor,const ActionActorF
     if(!actor.control||!actor.combat)return {};
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
     const auto& i=*actor.control;const auto& c=*actor.combat;const auto& st=actor.status;
-    o<<3<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
+    o<<4<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
     write_vec(o,actor.pose.p);write_vec(o,actor.pose.f);
     o<<actor.height_<<' '<<actor.vertical_speed_<<' '<<actor.support_offset_m<<' ';
     o<<i.flags_<<' '<<i.walk_<<' '<<i.steer_<<' '<<i.jump_charge_s_<<' '<<i.air_jump_ready_<<' '<<i.air_jump_press_<<' ';
@@ -68,11 +68,11 @@ std::string encode_actor_simulation(const ActorRuntime& actor,const ActionActorF
      <<c.attack_gear_<<' '<<c.switch_gear_<<' '<<unsigned(c.attack_channel_)<<' '<<unsigned(c.attack_input_channel_)<<' '
      <<c.attack_item_<<' '<<c.attack_input_item_<<' '<<c.attack_heavy_<<' '<<c.attack_counter_<<' '
      <<c.combo_step_<<' '<<c.stamina_regen_delay_<<' '<<c.counter_left_<<' '
-     <<c.attack_damage_scale_<<' '<<c.attack_impact_scale_<<' '<<c.attack_landed_<<' '
+     <<c.attack_damage_scale_<<' '<<c.attack_impact_scale_<<' '<<c.projectile_charge_<<' '
      <<std::quoted(c.attack_definition_?c.attack_definition_->id:std::string{})<<' ';
     o<<unsigned(c.sustained.kind)<<' '<<c.sustained.gear<<' '<<c.sustained.item<<' '<<c.sustained.age_s<<' '<<c.sustained.perfect_used<<' ';
     write_vec(o,c.action_direction_);
-    o<<c.melee_target_.value_or(0)<<' '<<c.projectile_target_<<' '<<actor.target_id<<' '<<c.attack_resolved_<<' ';
+    o<<c.melee_target_.value_or(0)<<' '<<c.projectile_target_<<' '<<actor.target_id<<' '<<c.effect_started_<<' ';
     write_vec(o,c.swing_from_);write_vec(o,c.swing_toward_);
     o<<bool(c.gather_target_)<<' ';if(c.gather_target_)o<<*c.gather_target_<<' ';
     o<<bool(c.aim_ray_)<<' ';if(c.aim_ray_){write_vec(o,c.aim_ray_->camera);write_vec(o,c.aim_ray_->direction);}
@@ -90,7 +90,7 @@ std::optional<ActorSimulationState> decode_actor_simulation(std::string_view tex
     ActorSimulationState out;auto& a=out.actor;a.enable_weapon_control();a.player_id=a.session=1;
     auto& i=*a.control;auto& c=*a.combat;auto& st=a.status;
     uint32_t version=0;
-    if(!(in>>version>>a.id>>a.kind>>a.mode>>a.stance_>>a.pending_item)||version!=3||!a.id||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
+    if(!(in>>version>>a.id>>a.kind>>a.mode>>a.stance_>>a.pending_item)||version!=4||!a.id||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
     if(!read_vec(in,a.pose.p)||!read_vec(in,a.pose.f)||!valid_pose(a.pose)||
        !(in>>a.height_>>a.vertical_speed_>>a.support_offset_m)||!nonnegative(a.height_)||
        !std::isfinite(a.vertical_speed_)||!std::isfinite(a.support_offset_m))return {};
@@ -124,8 +124,8 @@ std::optional<ActorSimulationState> decode_actor_simulation(std::string_view tex
          c.attack_released_hold_s_>>c.attack_press_target_>>c.attack_windup_>>c.attack_active_>>c.attack_recovery_>>
          c.attack_gear_>>c.switch_gear_>>channel>>input_channel>>c.attack_item_>>c.attack_input_item_>>
          c.attack_heavy_>>c.attack_counter_>>c.combo_step_>>c.stamina_regen_delay_>>c.counter_left_>>
-         c.attack_damage_scale_>>c.attack_impact_scale_>>c.attack_landed_>>std::quoted(action))||
-       channel>1||input_channel>1)return {};
+         c.attack_damage_scale_>>c.attack_impact_scale_>>c.projectile_charge_>>std::quoted(action))||
+       channel>1||input_channel>1||!nonnegative(c.projectile_charge_)||c.projectile_charge_>1.)return {};
     c.attack_channel_=static_cast<InputChannel>(channel);c.attack_input_channel_=static_cast<InputChannel>(input_channel);
     if(!action.empty()){
         const auto& definitions=rules.abilities.definitions();
@@ -140,7 +140,7 @@ std::optional<ActorSimulationState> decode_actor_simulation(std::string_view tex
        sustained>unsigned(AbilityKind::aim)||!nonnegative(c.sustained.age_s)||!read_vec(in,c.action_direction_))return {};
     c.sustained.kind=static_cast<AbilityKind>(sustained);
     ActorId melee=0;bool gathering=false,aiming=false;
-    if(!(in>>melee>>c.projectile_target_>>a.target_id>>c.attack_resolved_)||
+    if(!(in>>melee>>c.projectile_target_>>a.target_id>>c.effect_started_)||
         !read_vec(in,c.swing_from_)||!read_vec(in,c.swing_toward_)||!(in>>gathering))return {};
     if(melee)c.melee_target_=melee;
     if(gathering){size_t resource=0;if(!(in>>resource)||resource>=100000)return {};c.gather_target_=resource;}
@@ -212,12 +212,28 @@ void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,c
     if(!MotionController::eligible(actor))return;
     approaching=MotionController::prepare_attack(actor,actions,world,approaching);
     if(!actions.execution(actor).is_weapon()||actor.status.staggered())return;
-    const auto tick=actions.advance_weapon(actor,motion_step_s,approaching);
+    auto tick=actions.advance_weapon(actor,motion_step_s,approaching);
     MotionController::finish_attack(actor,actions,world,tick,approaching);
+    // 有效段和一次性效果消费由共享核心推进；效果端口只执行已生成的请求。
+    if(tick.active_window&&actor.state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION&&
+        tick.serial==actor.state.body().timeline.serial()){
+        auto& c=*actor.combat;
+        if(!c.effect_started_){
+            if(tick.execution.kind==AbilityKind::projectile){
+                if(const auto aim=claim_projectile(actor,tick.execution,actions.ctx_.weapon_system_,world)){
+                    tick.projectile=AbilityTick::Projectile{aim->origin,aim->point,c.projectile_charge_};
+                    tick.first_active=true;
+                }
+            }else{
+                c.effect_started_=true;tick.first_active=true;
+            }
+        }
+    }
     if(effects.commit)effects.commit(effects.user,actor,tick);
 }
 void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,const ActorSimulationPorts& ports,Profiler* profiler){
     constexpr double dt=motion_step_s;
+    actions.set_world_query(ports.world);
     approaching_.resize(actors.size());
     std::fill(approaching_.begin(),approaching_.end(),0);
     const auto measure=[&](Profiler::Phase phase,auto&& run){

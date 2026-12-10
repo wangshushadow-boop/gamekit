@@ -175,6 +175,9 @@ int main(int argc,char** argv){
     actor.control->actions_.push_back({NAUTILUS_INTERACT,0,{},actor.id});
     actor.combat->attack_damage_scale_=1.25;
     actor.combat->attack_impact_scale_=1.5;
+    actor.combat->projectile_charge_=.6;
+    actor.authority_hits=std::make_unique<AuthorityHitLedger>();
+    actor.authority_hits->landed=true;
     actor.combat->aim_ray_=AimRay{scale(actor.pose.p,config.radius+2.),actor.pose.f};
     const auto geometry=CombatGeometry::load(root);
     const ActorSimulationRules rules{config,weapons,abilities,geometry,
@@ -190,6 +193,7 @@ int main(int argc,char** argv){
     CHECK(restored->actor.control->actions_.size()==1);
     CHECK(restored->actor.combat->attack_damage_scale_==1.25);
     CHECK(restored->actor.combat->attack_impact_scale_==1.5);
+    CHECK(restored->actor.combat->projectile_charge_==.6&&!restored->actor.authority_hits);
     CHECK(restored->actor.combat->aim_ray_&&valid_unit(restored->actor.combat->aim_ray_->direction));
     actor.control->actions_.clear();
     // 实际碰撞阻挡后立即结束接敌，开始推进攻击时钟，不补做第二次物理。

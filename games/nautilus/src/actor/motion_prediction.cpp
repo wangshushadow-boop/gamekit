@@ -142,13 +142,6 @@ public:
             true
         };
     }
-    ActorEffectPort effect_port()noexcept{
-        return {this,[](void* u,ActorRuntime& a,const AbilityTick& tick){
-            auto& p=*static_cast<NativeActorPrediction*>(u);
-            if(tick.active_window&&tick.serial==a.state.body().timeline.serial()&&tick.execution.kind==AbilityKind::projectile)
-                claim_projectile(a,tick.execution,p.rules.weapons,p.world_query());
-        }};
-    }
     ActorRuntime& actor()noexcept{return actors.player();}
     const ActorRuntime& actor()const noexcept{return actors.player();}
     ActionAccess access(){
@@ -325,7 +318,7 @@ nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,
                     return true;
                 }
             },
-            p.world_query(),p.effect_port()
+            p.world_query(),{}
         };
         if(p.facts.alive)scene->simulation.step(std::span<ActorRuntime>(&a,1),p.actions,ports);
         return nautilus_motion_scene_actor_frame(scene,motion,frame);

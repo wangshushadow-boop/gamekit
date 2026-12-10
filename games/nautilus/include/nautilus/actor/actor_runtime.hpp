@@ -42,18 +42,24 @@ struct AbilityRuntime {
     uint32_t attack_gear_=0,switch_gear_=0; // 换装目标定义保留到动作结束
     InputChannel attack_channel_=InputChannel::primary,attack_input_channel_=InputChannel::primary;
     uint64_t attack_item_=0,attack_input_item_=0; // 正式动作及按住意图分别绑定装备实例
-    bool attack_resolved_=false,attack_heavy_=false,attack_counter_=false;
+    // 有效段是否已发出一次性效果请求，由共享模拟核心维护，不表示实际命中。
+    bool effect_started_=false,attack_heavy_=false,attack_counter_=false;
+    double projectile_charge_=1.;
     const AttackDefinition* attack_definition_=nullptr;
     uint32_t combo_step_=0;
     double stamina_regen_delay_=0;
     SustainedAbility sustained; // 格挡、瞄准共享持续能力生命周期
     double attack_damage_scale_=1,attack_impact_scale_=1,counter_left_=0;
-    bool attack_landed_=false;
     nautilus_combat_debug attack_debug_{},last_attack_debug_{}; // 固定大小诊断计数，不做额外空间查询
-    std::array<Vec3,2> last_blade_{}; // 同一动作连续固定步末端的世界刃线
-    ActorId blade_actor_=0;uint64_t blade_serial_=0;double blade_elapsed_=-1;
-    std::vector<uint64_t> attack_hits_; // 同一次挥击按实例 ID 去重，重生实例也不会继承旧命中记录
     std::optional<AimRay> aim_ray_;
+};
+// 权威命中去重与采样缓存：仅实际战斗结算创建，不参与客户端快照或动作准入。
+struct AuthorityHitLedger {
+    ActorId actor=0;uint64_t serial=0;
+    double blade_elapsed=-1;
+    std::array<Vec3,2> last_blade{};
+    std::vector<ActorId> hits;
+    bool landed=false;
 };
 // 所有角色共享实例标识、球面位姿、受击状态及动作时钟；属性仍归 CharacterManager。
 struct PursuitMemory {
@@ -104,6 +110,7 @@ struct ActorRuntime : MotionBodyState {
     StatusState status;
     StateController state;
     std::unique_ptr<ActorInputState> control; // 通用意图组件，玩家和武装 NPC 均使用
+    std::unique_ptr<AuthorityHitLedger> authority_hits;
     std::unique_ptr<AbilityRuntime> combat; // 持武器角色按需分配；野兽冲撞使用轻量时间线
 
     void enable_weapon_control(){if(!control)control=std::make_unique<ActorInputState>();if(!combat)combat=std::make_unique<AbilityRuntime>();}

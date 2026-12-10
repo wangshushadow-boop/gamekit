@@ -174,10 +174,12 @@ bool MotionController::prepare_attack(ActorRuntime& actor,ActionSystem& actions,
     const auto& cfg=actions.ctx_.config_;
     const auto active=actions.execution(actor);auto& c=*actor.combat;
     if(active.kind==AbilityKind::none||active.phase==AbilityPhase::approach||approaching)c.action_direction_={};
-    else if(active.tracks_direction()&&active.gear&&(!c.attack_resolved_||active.kind==AbilityKind::aim)&&world.geometry){
+    else if(active.tracks_direction()&&active.gear&&(!c.effect_started_||active.kind==AbilityKind::aim)&&world.geometry){
         if(const auto aim=resolve_actor_aim(actor,active,actions.ctx_.weapon_system_,world))c.action_direction_=action_direction(aim->origin,aim->point);
     }
     if(!active.is_weapon()||actor.status.staggered())return approaching;
+    if(world.partial_world&&active.kind==AbilityKind::projectile&&!c.effect_started_&&active.target&&active.target!=UINT64_MAX&&
+        !target_for(world,actor,active.target))approaching=true;
     const auto target=target_for(world,actor,c.melee_target_.value_or(0));
     if(world.partial_world&&actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&
         c.attack_press_target_&&c.attack_press_target_!=UINT64_MAX&&!target_for(world,actor,c.attack_press_target_))approaching=true;

@@ -67,7 +67,7 @@ private:
     std::optional<std::pair<SocketFrame,ShieldProfile>> guard_shape(const ActorRuntime& actor,Vec3 incoming)const;
     void sampled_sweep(ActorRuntime& actor,double previous_s,double elapsed_s);
     std::optional<MotionTarget> motion_target(const ActorRuntime& source,ActorId target)const;
-    void loose_arrow(ActorId source,double charge);
+    void loose_arrow(const ActorRuntime& source,const AbilityTick::Projectile& launch);
     void execute_active(ActorRuntime& actor,const AbilityTick& tick);
     double distance(Vec3 a,Vec3 b)const noexcept{return spatial_system_.distance(a,b);}
     bool visible(Vec3 a,Vec3 b)const noexcept{return spatial_system_.visible(a,b);}

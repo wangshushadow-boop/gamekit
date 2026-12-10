@@ -114,6 +114,11 @@ void CombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double 
     const auto* definition=combat.attack_definition_;if(!definition)return;
     const auto source=actors_.index_of(owner.id);if(!source)return;
     const auto source_id=owner.id,serial=owner.state.body().timeline.serial();
+    if(!owner.authority_hits||owner.authority_hits->actor!=source_id||owner.authority_hits->serial!=serial){
+        owner.authority_hits=std::make_unique<AuthorityHitLedger>();
+        owner.authority_hits->actor=source_id;owner.authority_hits->serial=serial;
+    }
+    auto& ledger=*owner.authority_hits;
     const auto* blade=geometry_.blade(combat.attack_gear_==unarmed_gear?"fist":inventory_system_.catalog().at(combat.attack_gear_-1).blade);
     if(!blade)throw std::runtime_error("missing blade geometry");
     struct Target{size_t index;ActorId id;Capsule body;std::optional<std::pair<SocketFrame,ShieldProfile>> shield;};
@@ -122,14 +127,14 @@ void CombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double 
         const auto& a=actors_[i];
         if(i==*source||a.mode==NAUTILUS_REST||!action_system_.can_attack(owner.id,a.id)||
             distance(owner.pose.p,a.pose.p)>action_system_.attack_range(owner)||
-            std::find(combat.attack_hits_.begin(),combat.attack_hits_.end(),a.id)!=combat.attack_hits_.end())continue;
+            std::find(ledger.hits.begin(),ledger.hits.end(),a.id)!=ledger.hits.end())continue;
         targets.push_back({i,a.id,hurt_body(a),guard_shape(a,sub(owner.pose.p,a.pose.p))});
     }
     ++combat.attack_debug_.sweep_calls;combat.attack_debug_.candidate_samples+=static_cast<uint32_t>(targets.size());
-    if(targets.empty()){combat.blade_elapsed_=-1;return;}
+    if(targets.empty()){ledger.blade_elapsed=-1;return;}
     std::optional<Segment> prior;
-    if(combat.blade_actor_==source_id&&combat.blade_serial_==serial&&std::abs(combat.blade_elapsed_-previous_s)<1e-8)
-        prior=Segment{combat.last_blade_[0],combat.last_blade_[1]};
+    if(std::abs(ledger.blade_elapsed-previous_s)<1e-8)
+        prior=Segment{ledger.last_blade[0],ledger.last_blade[1]};
     std::array<Segment,9> samples{};
     for(unsigned i=0;i<=geometry_.substeps;++i){
         const auto elapsed=std::lerp(previous_s,elapsed_s,double(i)/geometry_.substeps);
@@ -141,7 +146,7 @@ void CombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double 
     for(unsigned i=0;i<=geometry_.substeps;++i){
         const auto& current=samples[i];
         for(const auto& target:targets){
-            if(actors_[target.index].id!=target.id||std::find(combat.attack_hits_.begin(),combat.attack_hits_.end(),target.id)!=combat.attack_hits_.end())continue;
+            if(actors_[target.index].id!=target.id||std::find(ledger.hits.begin(),ledger.hits.end(),target.id)!=ledger.hits.end())continue;
             std::optional<Vec3> hit,shield;
             const auto check=[&](Segment path){
                 auto body=segment_capsule(path,target.body,blade->radius);
@@ -161,14 +166,15 @@ void CombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double 
             if(!hit&&!shield)check(current);
             if(!hit&&!shield)continue;
             const Vec3 point=shield?*shield:*hit;
-            ++combat.attack_debug_.geometry_contacts;combat.attack_hits_.push_back(target.id);
-            if(resolve_hit(*source,target.index,&point,nullptr,shield?&*shield:nullptr,true))combat.attack_landed_=true;
+            ++combat.attack_debug_.geometry_contacts;ledger.hits.push_back(target.id);
+            const bool landed=resolve_hit(*source,target.index,&point,nullptr,shield?&*shield:nullptr,true);
             // 完美格挡、死亡等可同步取消挥击，不能继续用旧动作造成后续命中。
-            if(owner.id!=source_id||owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION||owner.state.body().timeline.serial()!=serial)return;
+            if(owner.id!=source_id||owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION||owner.state.body().timeline.serial()!=serial||!owner.authority_hits)return;
+            if(landed)ledger.landed=true;
         }
         prior=current;
     }
-    combat.blade_actor_=source_id;combat.blade_serial_=serial;combat.blade_elapsed_=elapsed_s;
-    combat.last_blade_={samples[geometry_.substeps].a,samples[geometry_.substeps].b};
+    ledger.blade_elapsed=elapsed_s;
+    ledger.last_blade={samples[geometry_.substeps].a,samples[geometry_.substeps].b};
 }
 }

@@ -203,17 +203,15 @@ std::optional<MotionTarget> CombatExecutor::motion_target(const ActorRuntime& so
 }
 void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick){
     if(!tick.active_window||!owner.combat||owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION||
-       owner.state.body().timeline.serial()!=tick.serial)return; // 中断或连段后旧区间失效
-    auto& combat=*owner.combat;
+       owner.state.body().timeline.serial()!=tick.serial)return;
     const auto source=actors_.index_of(owner.id);if(!source)return;
+    const auto& combat=*owner.combat;
     switch(tick.execution.kind){
         case AbilityKind::projectile:
-            loose_arrow(owner.id,1.); // 发射入口自身保证同一动作只提交一次
+            if(tick.projectile)loose_arrow(owner,*tick.projectile);
             break;
         case AbilityKind::gather:
-            // 采集目标一旦选定，本次能力只能采集；失效时不转为攻击或重复发放资源。
-            if(!combat.attack_resolved_){
-                combat.attack_resolved_=true;
+            if(tick.first_active){
                 if(combat.gather_target_&&*combat.gather_target_<resources_.size()&&effects_.can_gather(effects_.user,owner,resources_[*combat.gather_target_]))
                     effects_.collect(effects_.user,owner,*combat.gather_target_);
                 else if(owner.id==actors_.player().id)effects_.say(effects_.user,NAUTILUS_RESOURCE_MISSING);
@@ -221,13 +219,13 @@ void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick)
             break;
         case AbilityKind::melee:
             if(pose_sampler_){
+                const auto id=owner.id;
                 const double end=combat.attack_windup_+combat.attack_active_;
                 sampled_sweep(owner,std::clamp(tick.previous,combat.attack_windup_,end),std::clamp(tick.elapsed,combat.attack_windup_,end));
-                if(owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION)return;
-                if(tick.elapsed>=end-1e-9&&!combat.attack_landed_&&!combat.attack_resolved_)effects_.say(effects_.user,NAUTILUS_MISS);
-                if(tick.elapsed>=end-1e-9)combat.attack_resolved_=true;
-            }else if(!combat.attack_resolved_){
-                combat.attack_resolved_=true;
+                if(owner.id!=id||owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION||
+                   owner.state.body().timeline.serial()!=tick.serial)return;
+                if(tick.last_active&&(!owner.authority_hits||!owner.authority_hits->landed))effects_.say(effects_.user,NAUTILUS_MISS);
+            }else if(tick.first_active){
                 const auto target=action_system_.melee_target_index(owner);
                 if(target&&actors_[*target].mode!=NAUTILUS_REST&&resolve_hit(*source,*target))return;
                 if(owner.id==actors_.player().id)effects_.say(effects_.user,NAUTILUS_MISS);

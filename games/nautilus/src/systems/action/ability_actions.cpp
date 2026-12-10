@@ -125,9 +125,9 @@ void AbilityActions::cancel_attack(ActorRuntime& actor) noexcept {
     }
     if(actor.state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION||queries_.preparing_attack(actor))actor.state.body().timeline.cancel();
     clear_attack_input(actor);
-    (*actor.combat).action_direction_={};(*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();(*actor.combat).attack_hits_.clear();
+    (*actor.combat).action_direction_={};(*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();actor.authority_hits.reset();
     (*actor.combat).attack_definition_=nullptr;(*actor.combat).attack_gear_=0;(*actor.combat).attack_item_=0;(*actor.combat).projectile_target_=0;clear_attack_buffer(actor);(*actor.combat).combo_step_=0;
-    (*actor.combat).attack_resolved_=(*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).attack_landed_=false;
+    (*actor.combat).effect_started_=(*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=false;
 }
 
 CommandGate AbilityActions::weapon_gate(const ActorRuntime& actor,const AttackDefinition& definition,InputChannel channel,bool prepared,const StateController& state) const {
@@ -152,7 +152,7 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
     combat.attack_definition_=&definition;combat.combo_step_=combo_step;
     combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.projectile_target_=queries_.has_projectile(combat.attack_gear_)?locked_id:0;
     combat.projectile_charge_=1.;
-    combat.attack_resolved_=false;combat.attack_heavy_=definition.heavy;combat.attack_landed_=false;combat.attack_hits_.clear();
+    combat.effect_started_=false;combat.attack_heavy_=definition.heavy;actor.authority_hits.reset();
     combat.attack_windup_=definition.windup_s;combat.attack_active_=definition.active_s;combat.attack_recovery_=definition.active_s+definition.recovery_s;
     combat.attack_damage_scale_=definition.damage_scale;combat.attack_impact_scale_=definition.impact_scale;
     combat.attack_counter_=combat.counter_left_>0&&!queries_.has_projectile(combat.attack_gear_);
@@ -215,10 +215,10 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
     }
     if(!definition||!can_begin_prepare(actor,*definition))return false;
     if(!actor.start_action({NAUTILUS_ATTACK_PRESS,locked_id,{},actor.id},ctx_.config_.attack_charge_max_s,queries_.attack_rule(*definition,true),queries_.actor_tags(actor)))return false;
-    (*actor.combat).action_direction_={};(*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();(*actor.combat).attack_hits_.clear();
+    (*actor.combat).action_direction_={};(*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();actor.authority_hits.reset();
     (*actor.combat).attack_definition_=definition;combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.combo_step_=combo;
     combat.projectile_target_=queries_.has_projectile(gear)?locked_id:0;
-    (*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).attack_resolved_=(*actor.combat).attack_landed_=false;
+    (*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).effect_started_=false;
     begin_combat_debug(actor);
     if(!queries_.has_projectile((*actor.combat).attack_gear_))
         MotionController::select_target(actor,locked_id,ctx_.config_,ctx_.weapon_system_,ctx_.ability_system_,queries_.attack_range(actor),ctx_.world_);
@@ -328,6 +328,7 @@ AbilityTick AbilityActions::advance_weapon(ActorRuntime& actor,double dt,bool ap
     timeline.advance(dt,approaching);result.elapsed=timeline.elapsed();
     const auto& c=*actor.combat;
     result.active_window=!approaching&&result.previous<c.attack_windup_+c.attack_active_-1e-9&&result.elapsed>=c.attack_windup_-1e-9;
+    result.last_active=result.active_window&&result.elapsed>=c.attack_windup_+c.attack_active_-1e-9;
     return result;
 }
 
@@ -348,7 +349,7 @@ void AbilityActions::finish_ability(ActorRuntime& owner) {
     if(!timeline.active()){
         combat.action_direction_={};
         combat.attack_definition_=nullptr;combat.attack_item_=0;combat.attack_gear_=0;
-        combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();combat.attack_hits_.clear();
+        combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();owner.authority_hits.reset();
     }
 }
 

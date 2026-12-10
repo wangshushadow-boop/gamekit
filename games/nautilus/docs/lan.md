@@ -85,7 +85,7 @@ python3 games/nautilus/tests/lan_test.py "$S" "$P/data" "$B/poses.txt" "$GODOT" 
 
 ### 原生动作预测（共享架构 P2）
 
-Godot 本机角色与权威角色直接运行同一个 `ActionSystem`、`StateController`、`ActorInputController`、`AbilityActions` 和 `EquipmentActions`。客户端从 `actor_simulation` 恢复实际动作组、实例序号、未执行命令、缓冲、装备事实、状态效果、体力预算、接敌目标与剩余距离、攻击朝向和瞄准射线（当前格式 v3）；`rules_revision` 绑定对应服务端 YAML 版本。原生预测使用同一配置加载器和独立规则包。客户端无真实资产或伤害写入端口；预测体力仅为本地估计。装备到提交边界等待权威结果；已知显式敌对目标使用相同的近战准入、接敌与攻击转向规则，未知事实不伪造权限。已知资源、目标和遮挡使用共享 WorldQuery 与几何规则；未知事实等待权威确认，真正盾牌/伤害/采集结果只由服务器提交。
+Godot 本机角色与权威角色直接运行同一个 `ActionSystem`、`StateController`、`ActorInputController`、`AbilityActions` 和 `EquipmentActions`。客户端从 `actor_simulation` 恢复实际动作组、实例序号、未执行命令、缓冲、装备事实、状态效果、体力预算、接敌目标与剩余距离、攻击朝向和瞄准射线（当前格式 v4）；`rules_revision` 绑定对应服务端 YAML 版本。原生预测使用同一配置加载器和独立规则包。客户端无真实资产或伤害写入端口；预测体力仅为本地估计。装备到提交边界等待权威结果；已知显式敌对目标使用相同的近战准入、接敌与攻击转向规则，未知事实不伪造权限。已知资源、目标和遮挡使用共享 WorldQuery 与几何规则；未知事实等待权威确认，真正盾牌/伤害/采集结果只由服务器提交。
 
 脚本只保存带 tick 的原始输入、可见世界历史与 ACK，固定步调用 C ABI，再将 C++ 输出帧转换为动画。已移除候选准入网络表、独立客户端攻击采样、旧动作预播分支和旧 Godot 运动 Provider。远端只插值服务端采样，不运行第二套动作状态机。
 
@@ -120,9 +120,9 @@ echo "98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5  /tmp/nau
 
 桌面客户端与权威角色通过 `ActorSimulation::step` 共用完整 50Hz 固定步。`MotionController` 生成并仲裁统一运动贡献，负责速度、坡度、姿态、接敌、闪避、外力、攻击朝向和反馈预算。人形角色每步只提交一次 `MotionStep`，不允许战斗执行器或轻量动物移动入口额外推进位置。服务端保留全体角色阶段屏障和权威效果；预测只提交本机角色。
 
-`ActorWorldQuery` 提供目标和资源事实、遮挡和射线查询。两端使用同一选敌、采集范围、瞄准点、几何求交和单次发射消费规则；实际盾牌命中、伤害与库存事务仍由服务器负责。两端使用同一 `PlanetCollisionScene` 构建独立 Jolt 世界，预测身体尺寸由共享配置和几何定义读取，脚本不再传入尺寸或运动倍率。C ABI `nautilus_motion_scene_world` 一次提交建筑、可见角色和资源冷却标志；旧分散场景接口退出。
+`ActorWorldQuery` 提供目标和资源事实、遮挡和射线查询。两端使用同一选敌、采集范围、瞄准点、几何求交和单次发射消费规则；实际盾牌命中、伤害与库存事务仍由服务器负责。共享固定步产生有效段、首次效果、末次效果和投射物发射请求；权威执行器不再修改预测动作的消费标记。命中去重、刃线缓存和实际命中结果不进入预测快照。显式目标事实未知返回 NOT_READY，已知拒绝返回 DENIED，输入历史保留原始命令直至权威确认。两端使用同一 `PlanetCollisionScene` 构建独立 Jolt 世界，预测身体尺寸由共享配置和几何定义读取，脚本不再传入尺寸或运动倍率。C ABI `nautilus_motion_scene_world` 一次提交建筑、可见角色和资源冷却标志；旧分散场景接口退出。
 
-完整可靠快照携带 `actor_simulation`（v3）、`rules_revision`、`ack`、`reliable_ack`、`aim_ack` 和同 tick 表现帧。三种确认分别消费持续运动、可靠动作及瞄准。快速位置包为 `{"tick":T,"motion":[id,p,f,foot,height,ack,reliable_ack]}`，不再传输运动控制字段。服务端按实际收到的序号顺序和固定步执行输入，不信任客户端 tick 或位置。
+完整可靠快照携带 `actor_simulation`（v4）、`rules_revision`、`ack`、`reliable_ack`、`aim_ack` 和同 tick 表现帧。三种确认分别消费持续运动、可靠动作及瞄准。快速位置包为 `{"tick":T,"motion":[id,p,f,foot,height,ack,reliable_ack]}`，不再传输运动控制字段。服务端按实际收到的序号顺序和固定步执行输入，不信任客户端 tick 或位置。
 
 `motion_timeline.gd` 将未确认的移动、动作、换装、瞄准输入绑定整数预测 tick；`world_history.gd` 保存有界可靠世界样本与远端位置样本。每步按前一权威 tick 可知事实恢复场景，禁止未来 UDP 数据覆盖较旧的可靠快照。接收新基线时删除已确认输入，将仍未确认且已落后基线的输入移到基线下一步，恢复并重放至本地预测进度。最多预测 12 步；规则版本、地图或角色实例变化按新基线重置。已知历史不是完整服务端历史，无法预测未知敌对、隐藏碰撞或尚未发生的权威效果。远端播放由独立 `remote_track.gd` 负责。
 

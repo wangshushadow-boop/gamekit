@@ -99,6 +99,4 @@ struct SustainedAbility {
     bool perfect_used=false;
     void clear()noexcept{*this={};}
 };
-
-};
 }

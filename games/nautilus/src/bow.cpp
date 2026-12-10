@@ -33,19 +33,16 @@ CombatExecutor::ArrowContact CombatExecutor::trace_arrow(ActorId source,Vec3 ori
     return {contact.distance,index?*index+1:0,contact.hit,contact.shield};
 }
 
-void CombatExecutor::loose_arrow(ActorId source_id,double charge){
-    const auto index=actors_.index_of(source_id);if(!index)return;
-    auto& player=actors_[*index];if(!player.combat)return;
-    auto& combat=*player.combat;
-    if(combat.attack_resolved_||player.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION)return; // 同一能力实例最多发射一次
+void CombatExecutor::loose_arrow(const ActorRuntime& player,const AbilityTick::Projectile& request){
+    if(!player.combat)return;
+    const auto source_id=player.id;
+    const auto& combat=*player.combat;
     const auto& attack=weapon_system_.profile(combat.attack_gear_).attack;
     if(!attack||!attack->projectile)return;
     const auto& projectile=*attack->projectile;
-    const auto action=action_system_.execution(player);
-    const auto aim=claim_projectile(player,action,weapon_system_,world_query());
-    if(!aim)return;
-    Vec3 origin=aim->origin;
-    const auto& target=aim->point;
+    const double charge=request.charge;
+    Vec3 origin=request.origin;
+    const auto& target=request.point;
     if(pose_sampler_){
         const auto* launch=geometry_.projectile_origin(projectile.geometry);
         if(!launch)throw std::runtime_error("missing projectile origin");
