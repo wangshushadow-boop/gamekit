@@ -71,7 +71,7 @@ jobs:
           mkdir -p "$project/bin" "$project/lan" "$project/ui" "$project/.godot"
           printf '%s\n' 'config_version=5' '[rendering]' 'renderer/rendering_method="gl_compatibility"' > "$project/project.godot"
           cp adapters/godot/nautilus/project/nautilus.gdextension "$project/"
-          cp adapters/godot/nautilus/project/lan/{motion_timeline,frame,action_playback,motion_channel,weak_link_test}.gd "$project/lan/"
+          cp adapters/godot/nautilus/project/lan/{motion_timeline,frame,action_playback,motion_channel,weak_link_test,world_history,remote_track}.gd "$project/lan/"
           cp adapters/godot/nautilus/project/data_paths.gd "$project/"
           cp adapters/godot/nautilus/project/ui/tuning_data.gd "$project/ui/"
           cp -R build/godot/games/nautilus/data "$project/data"
@@ -79,7 +79,7 @@ jobs:
           set -o pipefail
           # 纯原生回归无需编辑器或美术导入，使用实际运行时扩展清单加载 GDExtension。
           printf '%s\n' 'res://nautilus.gdextension' > "$project/.godot/extension_list.cfg"
-          for script in motion_timeline action_playback frame motion_channel weak_link_test; do
+          for script in world_history remote_track motion_timeline action_playback frame motion_channel weak_link_test; do
             "$godot" --headless --path "$project" --check-only --script "res://lan/$script.gd"
           done
           "$godot" --headless --path "$project" --script res://lan/weak_link_test.gd -- --motion-only 2>&1 | tee "$RUNNER_TEMP/nautilus-motion.log"

@@ -1,4 +1,5 @@
 #pragma once
+#include "nautilus/nautilus_config.hpp"
 #include "nautilus/systems/action/action_context.hpp"
 
 namespace nautilus {

@@ -1,4 +1,5 @@
 #pragma once
+#include "nautilus/nautilus_config.hpp"
 #include "nautilus/systems/action/locomotion_actions.hpp"
 #include "nautilus/systems/action/equipment_actions.hpp"
 
