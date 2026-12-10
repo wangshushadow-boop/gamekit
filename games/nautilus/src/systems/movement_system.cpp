@@ -97,21 +97,7 @@ bool MovementSystem::water_at(Vec3 p)const{
     const auto surface=planet_.surface(p);return surface==NAUTILUS_WATER||surface==NAUTILUS_RIVER;
 }
 double MovementSystem::ground_speed(Pose direction,double speed_mps)const noexcept{
-    if(speed_mps==0)return 0;
-    // 沿行进方向取半步前后的高差，避免台阶边缘的瞬时坡度随帧长变化。
-    constexpr double stride_m=.4;
-    const double half_arc=std::copysign(.5*stride_m/config_.radius,speed_mps);
-    Pose behind=direction;
-    advance(behind,-half_arc);
-    advance(direction,half_arc);
-    const double rise=planet_.height(direction.p)-planet_.height(behind.p);
-    const double path=std::hypot(stride_m,rise);
-    // 坡面重力分量为 -g sin(坡角)。按 0.3 秒的步态响应修正速度，
-    // 再乘 cos(坡角) 投影回球面。限幅模拟主动控速，避免陡坡倒滑。
-    constexpr double response_s=.3;
-    const double speed=std::abs(speed_mps);
-    const double along=std::clamp(speed-config_.gravity*rise/path*response_s,.5*speed,1.3*speed);
-    return std::copysign(along*(stride_m/path),speed_mps);
+    return motion_ground_speed(direction,speed_mps,config_.radius,config_.gravity,[this](Vec3 p){return planet_.height(p);});
 }
 double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem& actions,bool projectile){
     const auto& c=config_;

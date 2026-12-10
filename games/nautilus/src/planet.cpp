@@ -25,15 +25,9 @@ PlanetProfile load_profile(const YAML::Node& n){
         p.river_width<.025||p.river_width>.15||wood<4||wood>12||std::floor(wood)!=wood)throw std::runtime_error("星球配置范围");
     p.wood_nodes=static_cast<uint32_t>(wood);return p;
 }
-struct GridPoint{uint32_t x,y;double u,v;};
-GridPoint grid(Vec3 p) noexcept{
-    double longitude=std::atan2(p.z,p.x);if(longitude<0)longitude+=2*pi;
-    const double x=longitude/(2*pi)*(W-1),y=std::acos(std::clamp(p.y,-1.,1.))/pi*(H-1);
-    const auto ix=std::min(static_cast<uint32_t>(x),W-2),iy=std::min(static_cast<uint32_t>(y),H-2);
-    return {ix,iy,x-ix,y-iy};
+
 }
-}
-Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,double radius,const std::string& terrain_yaml):style_(style),seed_(seed),radius_(radius),home_cos_(std::cos(home_distance_m/radius)),home_sin_(std::sin(home_distance_m/radius)){
+Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,double radius,const std::string& terrain_yaml):style_(style),seed_(seed),radius_(radius){
     if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("planet style");
     samples_.resize(W*H);
     const char* names[]={"forest","ocean","desert","snow"};
@@ -70,21 +64,6 @@ Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,do
         }
     }
 }
-double Planet::height(Vec3 p)const noexcept{
-    // 与两端住宅模型一致：切平面地板高 0.5 米，门前五级台阶。
-    const double up=p.y*home_cos_-p.z*home_sin_;
-    if(up>0){
-        const double x=std::abs(p.x*radius_/up),z=(p.z*home_cos_+p.y*home_sin_)*radius_/up;
-        for(const auto& b:home_floor)
-            if(x<=b.size.x*.5&&std::abs(z-b.center.z)<=b.size.z*.5)
-                return (radius_+b.center.y+b.size.y*.5)/up-radius_;
-    }
-    const auto g=grid(p);const auto k=g.y*W+g.x;
-    const auto a=std::lerp(double(samples_[k].height_m),double(samples_[k+1].height_m),g.u);
-    const auto b=std::lerp(double(samples_[k+W].height_m),double(samples_[k+W+1].height_m),g.u);
-    return std::lerp(a,b,g.v);
-}
-uint32_t Planet::surface(Vec3 p)const noexcept{
-    const auto g=grid(p);return samples_[(g.y+(g.v>=.5))*W+g.x+(g.u>=.5)].surface;
-}
+double Planet::height(Vec3 p)const noexcept{return terrain_height(samples_,radius_,p);}
+uint32_t Planet::surface(Vec3 p)const noexcept{return terrain_surface(samples_,p);}
 }

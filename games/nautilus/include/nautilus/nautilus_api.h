@@ -104,6 +104,31 @@ enum { NAUTILUS_FOUND_BERRY=1,NAUTILUS_FOUND_WOOD=2,NAUTILUS_FOUND_STONE=4,NAUTI
        NAUTILUS_FOUND_BEAST=16,NAUTILUS_FOUND_WATER=32,NAUTILUS_FOUND_MOUNTAIN=64 };
 enum { NAUTILUS_TERRAIN_WIDTH=129,NAUTILUS_TERRAIN_HEIGHT=65,NAUTILUS_GENERATED_RESOURCES=16 };
 typedef struct nautilus_terrain_sample { float height_m; uint32_t surface; } nautilus_terrain_sample;
+/* 原生 Jolt 预测场景：与权威 Game 独立，不具备任何世界或战斗写入能力。 */
+typedef struct nautilus_motion_scene nautilus_motion_scene;
+typedef struct nautilus_motion_obstacle { nautilus_vec3 p; double radius; uint32_t kind; } nautilus_motion_obstacle;
+typedef struct nautilus_motion_collider { nautilus_vec3 base,up; double radius,height; } nautilus_motion_collider;
+typedef struct nautilus_motion_state {
+    nautilus_vec3 p,f;
+    double height_m,vertical_speed_mps,support_offset_m;
+    uint32_t air_jump_ready;
+} nautilus_motion_state;
+typedef struct nautilus_motion_input {
+    nautilus_vec3 velocity,facing,dodge_direction;
+    double dodge_elapsed_s,dodge_duration_s,dodge_distance_m,jump_speed_mps;
+    uint32_t dodge_command,launch_jump,air_jump;
+} nautilus_motion_input;
+/* 地形按固定经纬网格传入；形状单位为米。场景和所有输入数据由调用者独立维护。 */
+NAUTILUS_API nautilus_error nautilus_motion_scene_create(double radius,double gravity,
+    const nautilus_terrain_sample* terrain,uint32_t terrain_count,
+    const nautilus_motion_obstacle* scenery,uint32_t scenery_count,
+    const nautilus_motion_obstacle* resources,uint32_t resource_count,nautilus_motion_scene** out);
+NAUTILUS_API void nautilus_motion_scene_destroy(nautilus_motion_scene*);
+NAUTILUS_API nautilus_error nautilus_motion_scene_buildings(nautilus_motion_scene*,const nautilus_motion_obstacle*,uint32_t);
+NAUTILUS_API nautilus_error nautilus_motion_scene_actors(nautilus_motion_scene*,const nautilus_motion_collider*,uint32_t);
+NAUTILUS_API nautilus_error nautilus_motion_scene_step(nautilus_motion_scene*,nautilus_motion_state*,double body_radius,double body_height,
+    const nautilus_motion_input*,const double* dodge_curve,uint32_t curve_count,nautilus_vec3* foot);
+
 typedef struct nautilus_planet_state {
     uint32_t style,seed,generator_version,resource_count,weather,collection_mask,width,height;
 } nautilus_planet_state;

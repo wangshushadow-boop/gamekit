@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/nautilus_api.h"
+#include "nautilus/sphere.hpp"
 #include <algorithm>
 #include <cmath>
 #include <span>
@@ -27,4 +27,19 @@ inline double dodge_progress(uint32_t command,double elapsed,double duration,std
     const auto i=static_cast<std::size_t>(x);
     return i+1==curve.size()?curve.back():std::lerp(curve[i],curve[i+1],x-i);
 }
+
+// 沿同一地表采样计算坡面步速。服务端与预测均先计算米制位移再进入 Jolt。
+template<class TerrainHeight>
+double motion_ground_speed(Pose direction,double speed_mps,double radius,double gravity,TerrainHeight&& height) noexcept {
+    if(speed_mps==0)return 0;
+    constexpr double stride_m=.4,response_s=.3;
+    const double half_arc=std::copysign(.5*stride_m/radius,speed_mps);
+    Pose behind=direction;
+    advance(behind,-half_arc);advance(direction,half_arc);
+    const double rise=height(direction.p)-height(behind.p),path=std::hypot(stride_m,rise);
+    const double speed=std::abs(speed_mps);
+    const double along=std::clamp(speed-gravity*rise/path*response_s,.5*speed,1.3*speed);
+    return std::copysign(along*(stride_m/path),speed_mps);
+}
+inline constexpr double motion_step_s=.02;
 }

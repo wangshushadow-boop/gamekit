@@ -17,7 +17,10 @@ public:
         bool avoid,bool slide=false,double limit_m=std::numeric_limits<double>::infinity());
     double update_player(double dt,ActionSystem& actions,bool projectile){return update_actor(actors_.player(),dt,actions,projectile);}
     double update_actor(ActorRuntime& player,double dt,ActionSystem& actions,bool projectile);
-    struct Collider {Vec3 base,up;double radius,height;};
+    using Collider=nautilus_motion_collider;
+    BodyProfile body_profile(unsigned kind) const noexcept {
+        return {body_radius(kind),bodies_[kind].height};
+    }
     using PlayerMotion=std::function<void(ActorRuntime&,BodyProfile,Vec3,double,bool,std::span<const Collider>)>;
     void set_player_motion(PlayerMotion motion){player_motion_=std::move(motion);}
     std::optional<Pose> guest_spawn()const;

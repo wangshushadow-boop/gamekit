@@ -19,7 +19,7 @@ public:
     uint32_t surface(Vec3 p)const noexcept;
 private:
     uint32_t style_,seed_;
-    double radius_,home_cos_,home_sin_;
+    double radius_;
     PlanetProfile profile_{0,0,0,2};
     std::vector<nautilus_terrain_sample> samples_;
 };
