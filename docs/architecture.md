@@ -85,9 +85,9 @@ common/include/gamekit/spatial 定义通用几何查询与局部导航契约，�
 
 ## Nautilus 共享角色动作与运动模拟（P1/P2）
 
-服务器和 Godot 桌面客户端使用独立 `ActorRuntime`，直接运行同一 C++ `ActorInputController`、`ActionSystem`、`StateController`、`AbilityActions`、`EquipmentActions` 以及 `step_actor_physical`。模块 `modules/action` 保持通用时钟与缓冲，`modules/physics` 封装 Jolt；游戏特有规则保留在 `games/nautilus`。通过 `ActionAccess` 提供角色属性、装备事实和效果端口：权威端连接实际属性、装备、世界及战斗机制；预测端使用独立可见状态和影子体力，不能提交资产、伤害或世界变化。
+服务器和 Godot 桌面客户端使用独立 `ActorRuntime`，统一调用 `ActorSimulation::step`（50Hz），内部直接运行同一 C++ `ActionSystem`、`StateController`、`AbilityActions`、`EquipmentActions` 和物理运动阶段；输入由同一 `ActorInputController` 接收。模块 `modules/action` 保持通用时钟与缓冲，`modules/physics` 封装 Jolt；游戏特有规则保留在 `games/nautilus`。通过 `ActionAccess` 提供角色属性、装备事实和效果端口：权威端连接实际属性、装备、世界及战斗机制；预测端使用独立可见状态和影子体力，不能提交资产、伤害或世界变化。
 
-`ActorSimulationState` 从同 tick 权威快照恢复动作组、serial、缓冲及运动状态，预测规则与服务端 YAML 版本绑定。两端 Jolt 世界独立，通过相同 `PlanetCollisionScene` 构建和推进。Godot 适配器仅负责输入、快照重放、类型转换和表现，旧动作预测 C ABI 与旧 Godot 运动执行器退出。依赖隐藏世界的接敌、真实装备和命中提交仍由权威决定；网页保持轻客户端，轻量动物和非 Jolt 原生构建保留参考物理。具体接口与验收见 [联机文档](../games/nautilus/docs/lan.md)。
+`ActorSimulationState` 从同 tick 权威快照恢复动作组、serial、缓冲及运动状态，预测规则与服务端 YAML 版本绑定。两端 Jolt 世界独立，通过相同 `PlanetCollisionScene` 构建和推进。`ActorSimulation` 负责全体角色动作请求、碰撞刷新、移动、能力推进、权威效果屏障和收招的唯一阶段顺序；服务端注入角色轮换顺序、世界冷却和 NPC 阶段，客户端用单角色范围并省略权威世界效果。`MovementSystem`/`CombatExecutor` 仅提供物理、目标查询及权威效果端口，不再维护人形固定步入口。Godot 适配器仅负责输入、快照重放、类型转换和表现，旧动作预测 C ABI 与旧 Godot 运动执行器退出。依赖隐藏世界的接敌、真实装备和命中提交仍由权威决定；网页保持轻客户端，轻量动物和非 Jolt 原生构建保留参考物理。具体接口与验收见 [联机文档](../games/nautilus/docs/lan.md)。
 
 ## 战斗反馈边界（Nautilus P1）
 

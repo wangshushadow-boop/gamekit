@@ -58,8 +58,8 @@ jobs:
           nm -D --defined-only "$bridge" | awk '$NF != "nautilus_library_init" {print; bad=1} END {exit bad}'
       - name: Verify Jolt movement before scene assets
         run: |
-          cmake --build build/godot --target nautilus_planet_motion_test nautilus_motion_prediction_test nautilus_planet_physics_test nautilus_server -j2
-          ctest --test-dir build/godot -R 'nautilus\.(planet_motion|motion_prediction|planet_physics|jolt_platform)$' -V
+          cmake --build build/godot --target nautilus_actor_simulation_test nautilus_planet_motion_test nautilus_motion_prediction_test nautilus_planet_physics_test nautilus_server -j2
+          ctest --test-dir build/godot -R 'nautilus\.(actor_simulation|planet_motion|motion_prediction|planet_physics|jolt_platform)$' -V
       - name: CI provision Godot runtime
         run: |
           curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
