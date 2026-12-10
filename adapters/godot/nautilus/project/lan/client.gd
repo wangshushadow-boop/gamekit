@@ -204,6 +204,7 @@ func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
 func flush_controls()->void:
 	if view.distance<60 and (primary_binding.get("info",{}).get("projectile",false) or secondary_binding.get("info",{}).get("projectile",false)):
 		var ray:=aim_ray()
+		frame.timeline.aim(ray[0],ray[1],Time.get_ticks_usec()*.000001)
 		send("A","%.7f %.7f %.7f %.7f %.7f %.7f"%[ray[0].x,ray[0].y,ray[0].z,ray[1].x,ray[1].y,ray[1].z],pending.is_empty())
 	var movement:=movement_direction()
 	var flags:=motion_flags(movement)

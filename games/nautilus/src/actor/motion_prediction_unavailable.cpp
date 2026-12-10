@@ -15,6 +15,7 @@ nautilus_error nautilus_motion_scene_load_rules(nautilus_motion_scene*,const cha
 nautilus_error nautilus_motion_scene_restore_actor(nautilus_motion_scene*,uint64_t,const char*){return NAUTILUS_DENIED;}
 void nautilus_motion_scene_clear_actor(nautilus_motion_scene*){}
 nautilus_error nautilus_motion_scene_actor_input(nautilus_motion_scene*,nautilus_vec3,nautilus_vec3,uint32_t,uint32_t,uint64_t,uint64_t,uint32_t){return NAUTILUS_DENIED;}
+nautilus_error nautilus_motion_scene_actor_aim(nautilus_motion_scene*,nautilus_vec3,nautilus_vec3){return NAUTILUS_DENIED;}
 nautilus_error nautilus_motion_scene_actor_frame(nautilus_motion_scene*,nautilus_motion_state*,nautilus_actor_combat_frame*){return NAUTILUS_DENIED;}
 nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene*,double,double,nautilus_motion_state*,nautilus_actor_combat_frame*){return NAUTILUS_DENIED;}
 }

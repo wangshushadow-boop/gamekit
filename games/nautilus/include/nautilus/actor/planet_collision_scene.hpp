@@ -60,6 +60,7 @@ public:
         // 两端在同一窄相邻域筛选并排序，服务端空间哈希只负责宽相候选。
         nearby_.clear();
         for(const auto& a:actors){
+            if(a.mode==NAUTILUS_REST)continue;
             const Vec3 offset{a.up.x-state.pose.p.x,a.up.y-state.pose.p.y,a.up.z-state.pose.p.z};
             const double reach=std::sqrt(dot(delta,delta))+body_radius+a.radius+.5;
             if(dot(offset,offset)*radius_*radius_<=reach*reach)nearby_.push_back(a);

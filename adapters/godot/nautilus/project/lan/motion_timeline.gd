@@ -8,6 +8,7 @@ var foot:=Vector3.ZERO
 var facing:=Vector3.FORWARD
 var movement:=Vector3.ZERO
 var held_flags:=0
+var aim_input:Array=[]
 var correction:=Vector3.ZERO
 var actor_id:=-1
 var body_radius:=.32
@@ -87,6 +88,12 @@ func advance_to(now:float)->void:
 	integrate_to(minf(now,last_confirmed+.25))
 	correction*=exp(-22.0*maxf(0.,predicted_time-old_time))
 
+func aim(camera:Vector3,direction:Vector3,now:float)->void:
+	advance_to(now)
+	aim_input=[camera,direction]
+	if predictor!=null and not prediction_state.is_empty():
+		predictor.motion_scene_actor_aim(camera,direction)
+
 func apply_event(event:Dictionary,continuous:bool,discrete:bool)->void:
 	if failed or predictor==null or prediction_state.is_empty():return
 	var command:int=int(event.command) if discrete else 0
@@ -119,6 +126,7 @@ func confirm(id:int,origin:Vector3,ack:int,action_ack:int,tick:int,now:float,sna
 	var phase:=0. if changed_actor or predicted_time<0. else fposmod(now-predicted_time,step_s)
 	if changed_actor:
 		pending.clear()
+		aim_input.clear()
 		movement_ack=-1
 		reliable_ack=-1
 	movement_ack=maxi(movement_ack,ack)
@@ -132,6 +140,7 @@ func confirm(id:int,origin:Vector3,ack:int,action_ack:int,tick:int,now:float,sna
 	if predictor.motion_scene_restore_actor(revision,snapshot)!=0:return false
 	failed=false
 	if not read_state(predictor.motion_scene_actor_frame()):return false
+	if aim_input.size()==2:predictor.motion_scene_actor_aim(aim_input[0],aim_input[1])
 	if int(prediction_state.combat.id)!=id:return false
 	actor_id=id
 	confirmed_tick=tick

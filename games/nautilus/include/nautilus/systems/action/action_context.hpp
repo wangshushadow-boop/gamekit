@@ -29,6 +29,8 @@ struct ActionAccess {
     std::function<gamekit::equipment::Slot(uint32_t)> gear_slot;
     std::function<nautilus_error(ActorId,uint64_t,int32_t)> equip;
     std::function<bool(Vec3,Vec3)> visible;
+    // 预测只持有相对本人的可攻击事实，不伪造其他角色阵营、生命或体力。
+    std::function<bool(ActorId,ActorId)> known_attackable{};
     static ActionAccess authority(gamekit::character::CharacterManager&,InventorySystem&,const SpatialSystem&);
 };
 // 共享依赖与配置，不拥有角色状态、不保存第二份动作时间线。
