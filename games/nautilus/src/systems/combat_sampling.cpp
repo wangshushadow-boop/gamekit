@@ -18,7 +18,8 @@ void CombatExecutor::replace_geometry(CombatGeometry candidate,bool validate_onl
     if(!validate_only){
         geometry_=std::move(candidate);
         movement_system_.set_bodies(geometry_);
-        for(auto& actor:actors_)if(actor.combat)actor.combat->blade_elapsed_=-1;
+        // 几何热更新只使刃线缓存失效，保留本次攻击已命中的实例，避免重复伤害。
+        for(auto& actor:actors_)if(actor.authority_hits)actor.authority_hits->blade_elapsed=-1;
     }
 }
 void CombatExecutor::validate_pose_sampler(const AbilitySystem& abilities)const{
