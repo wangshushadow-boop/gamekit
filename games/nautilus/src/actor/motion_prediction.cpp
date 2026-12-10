@@ -104,12 +104,12 @@ public:
     std::optional<MotionTarget> target(const ActorRuntime& a,ActorId id)const{
         const auto* t=row(id);if(!t)return {};
         return MotionTarget{id,t->up,std::sqrt(dot(t->base,t->base)),
-            t->attackable!=0&&t->mode!=NAUTILUS_REST,collision.visible(a.pose.p,t->up),t->kind};
+            actions.can_attack(a.id,id),collision.visible(a.pose.p,t->up),t->kind};
     }
     double ray_distance(const ActorRuntime& a,Vec3 origin,Vec3 direction,double length)const{
         WorldRayTrace ray(origin,direction,length);
         for(const auto& row:rows){
-            if(row.id==a.id||!row.attackable||row.mode==NAUTILUS_REST)continue;
+            if(!actions.can_attack(a.id,row.id))continue;
             ray.actor(row.id,actor_hit_capsule(row.up,std::sqrt(dot(row.base,row.base)),rules.geometry.body(row.kind)));
         }
         collision.trace_static(ray,origin,direction);

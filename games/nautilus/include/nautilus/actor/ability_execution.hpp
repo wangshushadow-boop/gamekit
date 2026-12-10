@@ -88,7 +88,7 @@ struct AbilityTick {
     double previous=0,elapsed=0; // 正式动作的只读时间区间，不是第二份时钟
     bool active_window=false;
     bool first_active=false,last_active=false;
-    struct Projectile {Vec3 origin{};std::optional<Vec3> point;double charge=1.;};
+    struct Projectile {Vec3 origin{},direction{};std::optional<Vec3> point;double charge=1.;};
     std::optional<Projectile> projectile;
 };
 // 持续能力不占用全身时间线，记录实际装备实例和已持续时间。

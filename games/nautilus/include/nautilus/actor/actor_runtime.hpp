@@ -60,7 +60,7 @@ struct AuthorityHitLedger {
     double blade_elapsed=-1;
     std::array<Vec3,2> last_blade{};
     std::vector<ActorId> hits;
-    bool landed=false;
+    bool landed=false,once_committed=false,finish_notified=false;
 };
 // 所有角色共享实例标识、球面位姿、受击状态及动作时钟；属性仍归 CharacterManager。
 struct PursuitMemory {

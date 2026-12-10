@@ -201,17 +201,27 @@ std::optional<MotionTarget> CombatExecutor::motion_target(const ActorRuntime& so
     return MotionTarget{a.id,a.pose.p,actor_foot_radius(a,config_.radius,planet_.height(a.pose.p)),
         a.mode!=NAUTILUS_REST&&action_system_.can_attack(source.id,id),visible(source.pose.p,a.pose.p),a.kind};
 }
+AuthorityHitLedger& CombatExecutor::hit_ledger(ActorRuntime& actor){
+    const auto serial=actor.state.body().timeline.serial();
+    if(!actor.authority_hits||actor.authority_hits->actor!=actor.id||actor.authority_hits->serial!=serial){
+        actor.authority_hits=std::make_unique<AuthorityHitLedger>();
+        actor.authority_hits->actor=actor.id;actor.authority_hits->serial=serial;
+    }
+    return *actor.authority_hits;
+}
 void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick){
     if(!tick.active_window||!owner.combat||owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION||
        owner.state.body().timeline.serial()!=tick.serial)return;
     const auto source=actors_.index_of(owner.id);if(!source)return;
     const auto& combat=*owner.combat;
+    auto& ledger=hit_ledger(owner);
     switch(tick.execution.kind){
         case AbilityKind::projectile:
-            if(tick.projectile)loose_arrow(owner,*tick.projectile);
+            if(tick.projectile&&!ledger.once_committed){ledger.once_committed=true;loose_arrow(owner,*tick.projectile);}
             break;
         case AbilityKind::gather:
-            if(tick.first_active){
+            if(tick.first_active&&!ledger.once_committed){
+                ledger.once_committed=true;
                 if(combat.gather_target_&&*combat.gather_target_<resources_.size()&&effects_.can_gather(effects_.user,owner,resources_[*combat.gather_target_]))
                     effects_.collect(effects_.user,owner,*combat.gather_target_);
                 else if(owner.id==actors_.player().id)effects_.say(effects_.user,NAUTILUS_RESOURCE_MISSING);
@@ -224,8 +234,10 @@ void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick)
                 sampled_sweep(owner,std::clamp(tick.previous,combat.attack_windup_,end),std::clamp(tick.elapsed,combat.attack_windup_,end));
                 if(owner.id!=id||owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION||
                    owner.state.body().timeline.serial()!=tick.serial)return;
-                if(tick.last_active&&(!owner.authority_hits||!owner.authority_hits->landed))effects_.say(effects_.user,NAUTILUS_MISS);
-            }else if(tick.first_active){
+                auto& hit=hit_ledger(owner);
+                if(tick.last_active&&!hit.finish_notified){hit.finish_notified=true;if(!hit.landed)effects_.say(effects_.user,NAUTILUS_MISS);}
+            }else if(tick.first_active&&!ledger.once_committed){
+                ledger.once_committed=true;
                 const auto target=action_system_.melee_target_index(owner);
                 if(target&&actors_[*target].mode!=NAUTILUS_REST&&resolve_hit(*source,*target))return;
                 if(owner.id==actors_.player().id)effects_.say(effects_.user,NAUTILUS_MISS);

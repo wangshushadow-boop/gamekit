@@ -212,23 +212,8 @@ void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,c
     if(!MotionController::eligible(actor))return;
     approaching=MotionController::prepare_attack(actor,actions,world,approaching);
     if(!actions.execution(actor).is_weapon()||actor.status.staggered())return;
-    auto tick=actions.advance_weapon(actor,motion_step_s,approaching);
+    const auto tick=actions.advance_weapon(actor,motion_step_s,approaching);
     MotionController::finish_attack(actor,actions,world,tick,approaching);
-    // 有效段和一次性效果消费由共享核心推进；效果端口只执行已生成的请求。
-    if(tick.active_window&&actor.state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION&&
-        tick.serial==actor.state.body().timeline.serial()){
-        auto& c=*actor.combat;
-        if(!c.effect_started_){
-            if(tick.execution.kind==AbilityKind::projectile){
-                if(const auto aim=claim_projectile(actor,tick.execution,actions.ctx_.weapon_system_,world)){
-                    tick.projectile=AbilityTick::Projectile{aim->origin,aim->point,c.projectile_charge_};
-                    tick.first_active=true;
-                }
-            }else{
-                c.effect_started_=true;tick.first_active=true;
-            }
-        }
-    }
     if(effects.commit)effects.commit(effects.user,actor,tick);
 }
 void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,const ActorSimulationPorts& ports,Profiler* profiler){

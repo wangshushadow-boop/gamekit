@@ -115,11 +115,7 @@ void CombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double 
     const auto* definition=combat.attack_definition_;if(!definition)return;
     const auto source=actors_.index_of(owner.id);if(!source)return;
     const auto source_id=owner.id,serial=owner.state.body().timeline.serial();
-    if(!owner.authority_hits||owner.authority_hits->actor!=source_id||owner.authority_hits->serial!=serial){
-        owner.authority_hits=std::make_unique<AuthorityHitLedger>();
-        owner.authority_hits->actor=source_id;owner.authority_hits->serial=serial;
-    }
-    auto& ledger=*owner.authority_hits;
+    auto& ledger=hit_ledger(owner);
     const auto* blade=geometry_.blade(combat.attack_gear_==unarmed_gear?"fist":inventory_system_.catalog().at(combat.attack_gear_-1).blade);
     if(!blade)throw std::runtime_error("missing blade geometry");
     struct Target{size_t index;ActorId id;Capsule body;std::optional<std::pair<SocketFrame,ShieldProfile>> shield;};

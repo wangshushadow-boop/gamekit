@@ -49,9 +49,8 @@ void CombatExecutor::loose_arrow(const ActorRuntime& player,const AbilityTick::P
         const auto frame=sample_socket(player,combat.attack_gear_,static_cast<uint32_t>(attack->socket),projectile.prepare_animation,charge,player.state.body().timeline.serial());
         origin=socket_point(frame,*launch);
     }
-    auto direction=player.pose.f;
-    if(target&&valid_unit(combat.action_direction_)){
-        direction=combat.action_direction_;
+    auto direction=request.direction;
+    if(target&&valid_unit(direction)){
         const auto offset=difference(*target,origin);
         if(dot(offset,direction)>0)direction=normalized(offset);
     }

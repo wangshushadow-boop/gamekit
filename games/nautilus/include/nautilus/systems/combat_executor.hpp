@@ -65,6 +65,7 @@ private:
     SocketFrame sample_socket(const ActorRuntime& actor,uint32_t gear,uint32_t socket,std::string_view clip,double phase,uint64_t serial)const;
     bool guard_available(const ActorRuntime& actor,Vec3 incoming)const;
     std::optional<std::pair<SocketFrame,ShieldProfile>> guard_shape(const ActorRuntime& actor,Vec3 incoming)const;
+    static AuthorityHitLedger& hit_ledger(ActorRuntime& actor);
     void sampled_sweep(ActorRuntime& actor,double previous_s,double elapsed_s);
     std::optional<MotionTarget> motion_target(const ActorRuntime& source,ActorId target)const;
     void loose_arrow(const ActorRuntime& source,const AbilityTick::Projectile& launch);

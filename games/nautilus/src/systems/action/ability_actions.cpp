@@ -125,7 +125,7 @@ void AbilityActions::cancel_attack(ActorRuntime& actor) noexcept {
     }
     if(actor.state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION||queries_.preparing_attack(actor))actor.state.body().timeline.cancel();
     clear_attack_input(actor);
-    (*actor.combat).action_direction_={};(*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();actor.authority_hits.reset();
+    (*actor.combat).action_direction_={};(*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();
     (*actor.combat).attack_definition_=nullptr;(*actor.combat).attack_gear_=0;(*actor.combat).attack_item_=0;(*actor.combat).projectile_target_=0;clear_attack_buffer(actor);(*actor.combat).combo_step_=0;
     (*actor.combat).effect_started_=(*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=false;
     actor.combat->projectile_charge_=1.;
@@ -153,7 +153,7 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
     combat.attack_definition_=&definition;combat.combo_step_=combo_step;
     combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.projectile_target_=queries_.has_projectile(combat.attack_gear_)?locked_id:0;
     combat.projectile_charge_=1.;
-    combat.effect_started_=false;combat.attack_heavy_=definition.heavy;actor.authority_hits.reset();
+    combat.effect_started_=false;combat.attack_heavy_=definition.heavy;
     combat.attack_windup_=definition.windup_s;combat.attack_active_=definition.active_s;combat.attack_recovery_=definition.active_s+definition.recovery_s;
     combat.attack_damage_scale_=definition.damage_scale;combat.attack_impact_scale_=definition.impact_scale;
     combat.attack_counter_=combat.counter_left_>0&&!queries_.has_projectile(combat.attack_gear_);
@@ -224,7 +224,7 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
     }
     if(!definition||!can_begin_prepare(actor,*definition))return false;
     if(!actor.start_action({NAUTILUS_ATTACK_PRESS,locked_id,{},actor.id},ctx_.config_.attack_charge_max_s,queries_.attack_rule(*definition,true),queries_.actor_tags(actor)))return false;
-    (*actor.combat).action_direction_={};(*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();actor.authority_hits.reset();
+    (*actor.combat).action_direction_={};(*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();
     (*actor.combat).attack_definition_=definition;combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.combo_step_=combo;
     combat.projectile_target_=queries_.has_projectile(gear)?locked_id:0;
     (*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).effect_started_=false;
@@ -323,24 +323,47 @@ ActionRequestResult AbilityActions::primary_action(ActorRuntime& actor, uint64_t
 AbilityTick AbilityActions::advance_weapon(ActorRuntime& actor,double dt,bool approaching) {
     AbilityTick result{};result.execution=queries_.execution(actor);
     if(!actor.combat||actor.status.staggered())return result;
+    auto& timeline=actor.state.body().timeline;
+    bool released_projectile=false;
     if(queries_.preparing_attack(actor)){
         update_attack_prepare(actor,dt,approaching);
-        // 弓箭松键在同一固定步进入正式有效段，不从权威回调提前发射。
-        const auto& timeline=actor.state.body().timeline;
         result.execution=queries_.execution(actor);
-        if(timeline.id()==NAUTILUS_PRIMARY_ACTION&&result.execution.kind==AbilityKind::projectile){
-            result.serial=timeline.serial();result.previous=result.elapsed=timeline.elapsed();
-            result.active_window=true;
-        }
-        return result;
+        released_projectile=timeline.id()==NAUTILUS_PRIMARY_ACTION&&result.execution.kind==AbilityKind::projectile;
+        if(!released_projectile)return result;
+        // 弓箭松键进入有效段的同一固定步发出请求，不额外积分第二次动作时钟。
     }
-    auto& timeline=actor.state.body().timeline;
     if(timeline.id()!=NAUTILUS_PRIMARY_ACTION||timeline.complete())return result;
-    result.serial=timeline.serial();result.previous=timeline.elapsed();
-    timeline.advance(dt,approaching);result.elapsed=timeline.elapsed();
-    const auto& c=*actor.combat;
-    result.active_window=!approaching&&result.previous<c.attack_windup_+c.attack_active_-1e-9&&result.elapsed>=c.attack_windup_-1e-9;
-    result.last_active=result.active_window&&result.elapsed>=c.attack_windup_+c.attack_active_-1e-9;
+    auto& c=*actor.combat;
+    result.serial=timeline.serial();result.previous=result.elapsed=timeline.elapsed();
+    const double end=c.attack_windup_+c.attack_active_;
+    const double next=std::min(timeline.duration(),result.previous+(released_projectile?0.:dt));
+    const bool will_be_active=!approaching&&result.previous<end-1e-9&&next>=c.attack_windup_-1e-9;
+    std::optional<ActorAimFacts> aim;
+    if(will_be_active&&!c.effect_started_&&result.execution.kind==AbilityKind::projectile){
+        aim=resolve_actor_aim(actor,result.execution,ctx_.weapon_system_,ctx_.world_);
+        if(!aim){
+            // 信息不足必须停在发射边界之前；不消费蓄力、不猜测方向、不进入恢复段。
+            if(!ctx_.world_.partial_world)throw std::logic_error("missing projectile world facts");
+            report_action(actor,{attack_command(c.attack_channel_,c.attack_heavy_),c.projectile_target_,{},actor.id},
+                ActionRequestStatus::awaiting_authority,NAUTILUS_ACTION_COMMIT);
+            return result;
+        }
+    }
+    if(!released_projectile)timeline.advance(dt,approaching);
+    result.elapsed=timeline.elapsed();
+    result.active_window=will_be_active&&result.elapsed>=c.attack_windup_-1e-9;
+    result.last_active=result.active_window&&result.elapsed>=end-1e-9;
+    if(result.active_window&&!c.effect_started_){
+        // 一次性效果消费由 AbilityActions 独占，WorldQuery 与权威执行器均不得改写该状态。
+        c.effect_started_=true;
+        result.first_active=true;
+        if(aim){
+            c.action_direction_=action_direction(aim->origin,aim->point);
+            const auto direction=valid_unit(c.action_direction_)?c.action_direction_:actor.pose.f;
+            result.projectile=AbilityTick::Projectile{aim->origin,direction,aim->point,c.projectile_charge_};
+            c.aim_ray_.reset();
+        }
+    }
     return result;
 }
 
@@ -357,12 +380,14 @@ void AbilityActions::finish_ability(ActorRuntime& owner) {
     else consume_buffered_attack(owner);
     if(!timeline.active()&&queries_.buffered_attack(owner))return; // 未知目标的已缓存命令保留原动作定义
     if(!owner.pending_item&&!timeline.active()&&combat.attack_input_held_&&!queries_.buffered_dodge(owner)&&!queries_.buffered_attack(owner)){
-        if(!begin_attack_prepare(owner,combat.attack_press_target_,true))clear_attack_input(owner);
+        const auto target=combat.attack_press_target_;
+        const auto known=target&&target!=UINT64_MAX?queries_.attack_permission(owner.id,target):std::optional<bool>{true};
+        if(known&&(!*known||!begin_attack_prepare(owner,target,true)))clear_attack_input(owner);
     }
     if(!timeline.active()&&!queries_.buffered_attack(owner)){
         combat.action_direction_={};
         combat.attack_definition_=nullptr;combat.attack_item_=0;combat.attack_gear_=0;
-        combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();owner.authority_hits.reset();
+        combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();
     }
 }
 

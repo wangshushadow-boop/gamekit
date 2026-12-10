@@ -55,8 +55,6 @@ std::optional<size_t> nearest_gather_resource(const ActorRuntime&,const Config&,
     std::optional<uint32_t> kind,bool directional);
 std::optional<ActorAimFacts> resolve_actor_aim(const ActorRuntime&,const AbilityExecution&,const WeaponSystem&,const ActorWorldQuery&);
 bool set_actor_aim(ActorRuntime&,Vec3 camera,Vec3 direction,double foot_radius)noexcept;
-// 提取且消费一次发射状态；两端共用，不生成任何实际投射物。
-std::optional<ActorAimFacts> claim_projectile(ActorRuntime&,const AbilityExecution&,const WeaponSystem&,const ActorWorldQuery&);
 std::optional<double> ray_cylinder_distance(Vec3 origin,Vec3 direction,double length,Vec3 base,Vec3 up,double radius,double height)noexcept;
 template<class TerrainHeight>
 std::optional<double> ray_terrain_distance(Vec3 origin,Vec3 direction,double length,double radius,TerrainHeight&& height){
