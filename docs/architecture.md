@@ -83,11 +83,19 @@ common/input 定义跨引擎物理键协议；games/<game>/config/input.yaml 定
 
 common/include/gamekit/spatial 定义通用几何查询与局部导航契约，不实现物理或寻路；adapters/<engine>/common/spatial 提供引擎几何查询。Nautilus 保留球面业务坐标及局部方向意图，使用注入的同步 C ABI 提供者。无窗口验证使用游戏参考几何，不依赖引擎。首版不是全局路径规划系统，避免为球形世界提前引入平面 NavMesh。
 
-## Nautilus 共享角色动作与运动模拟（P1/P2）
+## Nautilus 共享角色动作与运动模拟
 
-服务器和 Godot 桌面客户端使用独立 `ActorRuntime`，统一调用 `ActorSimulation::step`（50Hz），内部直接运行同一 C++ `ActionSystem`、`StateController`、`AbilityActions`、`EquipmentActions` 和物理运动阶段；输入由同一 `ActorInputController` 接收。模块 `modules/action` 保持通用时钟与缓冲，`modules/physics` 封装 Jolt；游戏特有规则保留在 `games/nautilus`。通过 `ActionAccess` 提供角色属性、装备事实和效果端口：权威端连接实际属性、装备、世界及战斗机制；预测端使用独立可见状态和影子体力，不能提交资产、伤害或世界变化。
+服务器和 Godot 桌面客户端各自持有 `ActorRuntime`，使用同一 C++ `ActorSimulation::step`（50Hz）推进状态效果、动作准入、换装、运动、能力、权威效果屏障和收招。通用模块 `modules/action` 提供时钟与缓冲，`modules/physics` 封装 Jolt；游戏特有规则位于 `games/nautilus`。
 
-`ActorSimulationState` 从同 tick 权威快照恢复动作组、serial、缓冲及运动状态，预测规则与服务端 YAML 版本绑定。两端 Jolt 世界独立，通过相同 `PlanetCollisionScene` 构建和推进。`ActorSimulation` 负责全体角色动作请求、碰撞刷新、移动、能力推进、权威效果屏障和收招的唯一阶段顺序；服务端注入角色轮换顺序、世界冷却和 NPC 阶段，客户端用单角色范围并省略权威世界效果。`MovementSystem`/`CombatExecutor` 仅提供物理、目标查询及权威效果端口，不再维护人形固定步入口。Godot 适配器仅负责输入、快照重放、类型转换和表现，旧动作预测 C ABI 与旧 Godot 运动执行器退出。近战选敌、接敌预算、运动优先级、攻击转向及实际位移反馈由共享运动规则执行；双方只提供可见目标事实、遮挡和物理端口。人形接敌合并入普通 Jolt 步，不再由战斗执行器额外移动。未知目标等待权威快照；真实装备和命中提交仍由权威决定；网页保持轻客户端，轻量动物和非 Jolt 原生构建保留参考物理。具体接口与验收见 [联机文档](../games/nautilus/docs/lan.md)。
+- `ActorInputController`：原始输入校验与命令入队；移动、动作及换装请求都进入同一固定步。
+- `ActionSystem`：动作准入、标签、时间线、体力、状态与取消规则；不直接执行物理移动。
+- `MotionController`：统一将普通移动、接敌、动作位移与外力转换为 `MotionContribution`。硬直禁止主动位移，闪避优先于接敌，手动移动取消或抢占接敌；外力可与已准入的普通/动作位移合成，接敌在受力期间暂停。统一坡度修正、预算限制、攻击转向及实际位移反馈；每角色每 tick 仅提交一次 `MotionStep`。
+- `ActorWorldQuery`：只读查询目标、敌对关系、位置、遮挡、资源状态和射线距离。选敌、采集准入、瞄准原点与求交规则、发射状态的单次消费由共享核心计算；局部未知事实不得伪造。真实装备、箭矢、伤害与资产提交走权威效果端口。盾牌实际命中仍由权威飞行结算。
+- `MovementSystem` 与 `PlanetCollisionScene`：只执行实际位移、重力和碰撞。人形角色禁止使用动物参考移动入口；轻量动物保留明确用途的参考移动器，但击退预算同样复用 `MotionController`。
+- `ActorSimulationState`：恢复完整本机预测所需的动作与运动状态、装备事实、待处理命令与实例 serial。版本 v3 不兼容旧快照；`rules_revision` 绑定相同 YAML 规则。伤害命中账本、真实库存和服务器私有 AI 不进入客户端模拟。
+- Godot `motion_timeline.gd`：以整数模拟 tick 排队移动、动作、换装及瞄准，分别消费 `ack`、`reliable_ack`、`aim_ack`。历史世界缓存按权威 tick 保留建筑、资源可用性、可见角色及快速位置样本；重放只读取不晚于该步基线的样本。迟到未确认输入移到最新权威基线之后；规则/星球变化清理旧历史。预测只处理已知局部世界，不执行服务器回滚或猜测隐藏实体。远端播放仅由 `remote_track.gd` 负责，快速位置包不携带完整动作状态。
+
+具体接口、边界及验收方法见 [联机文档](../games/nautilus/docs/lan.md)。
 
 ## 战斗反馈边界（Nautilus P1）
 

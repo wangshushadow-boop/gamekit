@@ -14,7 +14,6 @@
 #include <godot_cpp/variant/vector3.hpp>
 #include "nautilus/planet_geometry.hpp"
 #include "nautilus/actor/action_motion.hpp"
-#include "spatial/segment_query.hpp"
 #include <vector>
 #include <algorithm>
 #include <cstring>
@@ -119,7 +118,6 @@ protected:
         ClassDB::bind_method(D_METHOD("set_focus_actor","id"), &NautilusBridge::set_focus_actor);
         ClassDB::bind_method(D_METHOD("lod"), &NautilusBridge::lod);
         ClassDB::bind_method(D_METHOD("pause_input"), &NautilusBridge::pause_input);
-        ClassDB::bind_method(D_METHOD("spatial_smoke"), &NautilusBridge::spatial_smoke);
         ClassDB::bind_method(D_METHOD("snapshot"), &NautilusBridge::snapshot);
         ClassDB::bind_method(D_METHOD("frame_snapshot"), &NautilusBridge::frame_snapshot);
         ClassDB::bind_method(D_METHOD("construction_tool_equipped"), &NautilusBridge::construction_tool_equipped);
@@ -254,10 +252,7 @@ public:
         gear_loaded=false;
         if(ctx || seed<0 || seed>UINT32_MAX || planet_id<1) return NAUTILUS_INVALID_ARGUMENT;
         const auto result=nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,planet_id,style,starter_kit?1u:0u,&ctx);
-        if(result!=NAUTILUS_OK)return result;
-        const auto query_result=nautilus_set_spatial_query(ctx,gamekit::godot_adapter::segment_query,nullptr);
-        if(query_result!=NAUTILUS_OK)return query_result;
-        return NAUTILUS_OK;
+        return result;
     }
     int bind_quickslot(int slot,int64_t item){return item<0?NAUTILUS_INVALID_ARGUMENT:nautilus_bind_quickslot_item(ctx,slot,uint64_t(item));}
     int swap_quickslots(int first,int second){return nautilus_swap_quickslots(ctx,first,second);}
@@ -304,13 +299,6 @@ public:
     int set_pose_sampler(const Callable& callback){
         load_gears();pose_callback=callback;
         return nautilus_set_pose_sampler(ctx,callback.is_valid()?sample_pose:nullptr,this);
-    }
-    // 验证实际引擎几何提供者，不修改游戏状态。
-    bool spatial_smoke() const {
-        const double shape[]={0,0,0,1};
-        const double through[]={-2,0,0,2,0,0},clear[]={-2,2,0,2,2,0},exit[]={0,0,0,2,0,0};
-        const auto q=gamekit::godot_adapter::segment_query;
-        return q(nullptr,through,shape,1,0,0,0)==1&&q(nullptr,clear,shape,1,0,0,0)==0&&q(nullptr,exit,shape,1,0,0,1)==0;
     }
     // 结构化事件按固定容量批量读出；与快照分离，UI 重绘不会再次触发命中。
     Array read_impacts() {

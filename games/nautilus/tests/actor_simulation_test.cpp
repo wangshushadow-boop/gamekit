@@ -164,6 +164,9 @@ int main(int argc,char** argv){
     CHECK(motion.calls==2&&actor.combat->melee_step_m_==remaining&&timeline.elapsed()==elapsed);
     // 同 tick 中断并恢复：接敌目标、预算、攻击朝向、缓冲输入都必须原样恢复。
     actor.control->actions_.push_back({NAUTILUS_INTERACT,0,{},actor.id});
+    actor.combat->attack_damage_scale_=1.25;
+    actor.combat->attack_impact_scale_=1.5;
+    actor.combat->aim_ray_=AimRay{scale(actor.pose.p,config.radius+2.),actor.pose.f};
     const auto geometry=CombatGeometry::load(root);
     const ActorSimulationRules rules{config,weapons,abilities,geometry,
         load_action_policies(root/"templates/action/policies.yaml"),
@@ -176,6 +179,9 @@ int main(int argc,char** argv){
     CHECK(restored->actor.combat->melee_step_m_==remaining);
     CHECK(restored->actor.combat->swing_toward_.x==actor.combat->swing_toward_.x);
     CHECK(restored->actor.control->actions_.size()==1);
+    CHECK(restored->actor.combat->attack_damage_scale_==1.25);
+    CHECK(restored->actor.combat->attack_impact_scale_==1.5);
+    CHECK(restored->actor.combat->aim_ray_&&valid_unit(restored->actor.combat->aim_ray_->direction));
     actor.control->actions_.clear();
     // 实际碰撞阻挡后立即结束接敌，开始推进攻击时钟，不补做第二次物理。
     motion.known=true;motion.blocked=true;
