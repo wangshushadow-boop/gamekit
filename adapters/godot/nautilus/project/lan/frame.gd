@@ -159,8 +159,8 @@ func apply(packet:Dictionary)->bool:
 	timeline.body_radius=float(self_row[8])
 	timeline.body_height=float(self_row[9])
 	var local_motion:Array=packet.local_motion
-	var fighter:Dictionary=state.combat_actors[local.id]
-	timeline.confirm(local.id,fighter.world_origin,local.f,int(packet.ack),int(packet.get("local_motion_tick",packet.tick)),clock(),
+	var local_fighter:Dictionary=state.combat_actors[local.id]
+	timeline.confirm(local.id,local_fighter.world_origin,local.f,int(packet.ack),int(packet.get("local_motion_tick",packet.tick)),clock(),
 		float(local_motion[0]),float(local_motion[1]),float(local_motion[2]),bool(local_motion[3]))
 	# 各实体按实际收到的采样推进插值时钟，低频角色不会被重复的旧位置打断。
 	for x in packet.actors:

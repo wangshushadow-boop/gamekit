@@ -66,6 +66,9 @@ jobs:
           cp adapters/godot/nautilus/project/data_paths.gd "$project/"
           cp build/godot/adapters/godot/nautilus/libnautilus_godot.so build/godot/games/nautilus/libnautilus_api.so "$project/bin/"
           set -o pipefail
+          for script in motion_timeline action_playback frame motion_channel weak_link_test; do
+            "$godot" --headless --path "$project" --check-only --script "res://lan/$script.gd"
+          done
           "$godot" --headless --path "$project" --script res://lan/weak_link_test.gd -- --motion-only 2>&1 | tee "$RUNNER_TEMP/nautilus-motion.log"
           grep -F 'Nautilus native motion timeline smoke OK' "$RUNNER_TEMP/nautilus-motion.log"
           if grep -E 'SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/nautilus-motion.log"; then exit 1; fi
