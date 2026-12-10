@@ -11,7 +11,7 @@ void Game::enable_planet_physics(){
     for(const auto& r:resources())scene->add_resource({r.p,spatial_system_.resource_radius(r.kind),r.kind});
     scene->optimize();
     movement_system_.set_player_motion([this,scene,revision=UINT64_MAX](ActorRuntime& actor,BodyProfile body,Vec3 delta,
-            double dt,bool integrate_gravity,std::span<const MovementSystem::Collider> nearby) mutable {
+            double dt,std::span<const MovementSystem::Collider> nearby) mutable {
         if(revision!=spatial_system_.obstacle_revision()){
             std::vector<nautilus_motion_obstacle> rows;
             for(const auto& b:buildings())rows.push_back({b.p,spatial_system_.building_radius(b.kind),b.kind});
@@ -19,7 +19,7 @@ void Game::enable_planet_physics(){
             revision=spatial_system_.obstacle_revision();
         }
         scene->step(actor,actor.control->air_jump_ready_,body.radius,body.height,delta,dt,
-                    integrate_gravity,config_.gravity,nearby);
+                    true,config_.gravity,nearby);
     });
     physics_actor_capacity_=capacity;
     if(!physics_scene_revision_)++physics_scene_revision_;

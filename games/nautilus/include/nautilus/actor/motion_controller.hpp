@@ -59,11 +59,22 @@ struct MotionTarget {
     double foot_radius=0;
     bool attackable=false,visible=false;
 };
-struct MotionApproach {
+// 运动来源的优先级由唯一仲裁器定义；强制位移独立合成，禁止隐式覆盖普通输入。
+enum class MotionSource : uint8_t { none, locomotion, approach, action, forced };
+struct MotionContribution {
+    MotionSource source=MotionSource::none;
     Vec3 direction{};
-    double speed=0,limit=0; // 米/秒、实际地表米数
+    double distance_m=0,seconds=0,limit_m=0;
+    bool slide=false;
+    bool active()const noexcept{return source!=MotionSource::none&&std::abs(distance_m)>1e-12&&seconds>0;}
+};
+// 所有可控角色的物理输入都是同一米制切向位移，跳跃初速度已写入 MotionBodyState。
+struct MotionStep {Vec3 delta{};bool slide=false;};
+struct MotionPlan {
+    MotionContribution forced,primary;
+    Pose facing;
+    std::optional<Vec3> walk_forward;
     bool waiting=false;
-    bool moving()const noexcept{return speed>0&&limit>0;}
 };
 inline double approach_gap(double surface_distance,double elevation,double range)noexcept{
     return surface_distance-std::sqrt(std::max(0.,range*range-elevation*elevation));
@@ -106,52 +117,19 @@ struct MotionIntent {
     double speed=0,scale=1,turn_speed=0,water=1;
     bool blocked=false;
 };
-// move 统一接收未修正坡度的米制位移。物理后端或参考后端负责实际碰撞。
-// 相同分支顺序用于在线角色、武装 NPC 及客户端；闪避方向与身体朝向分离。
-template<class Move>
-void drive_motion(Pose& pose,std::optional<Vec3>& walk_forward,const MotionIntent& in,DodgeMotion& dodge,double dt,Move&& move){
-    if(in.blocked){walk_forward.reset();return;}
-    if(dodge.active()){
-        walk_forward.reset();
-        const auto before=pose;
-        const auto direction=toward(before.p,dodge.direction);
-        move(direction,dodge.advance(dt)*in.water,false);
-        dodge.direction=transport_tangent(before.p,pose.p,direction);
-        pose.f=transport_tangent(before.p,pose.p,before.f);
-    }else if(in.scale<=0){
-        walk_forward.reset();
-    }else if(in.movement){
-        if(in.walk)move(toward(pose.p,*in.movement),in.speed*in.water*in.scale*dt,true);
-        if(dot(in.facing,in.facing)>0)pose.f=toward(pose.p,in.facing);
-    }else if(in.walk){
-        Pose movement{pose.p,walk_forward.value_or(pose.f)};
-        const double offset=in.walk*in.steer*std::numbers::pi/4;
-        if(in.steer)turn(movement,offset);
-        const auto facing=movement.f;
-        move(facing,in.walk*in.speed*in.water*in.scale*dt,true);
-        pose.f=toward(pose.p,facing);
-        movement=pose;
-        if(in.steer)turn(movement,-offset);
-        walk_forward=movement.f;
-    }else{
-        walk_forward.reset();
-        if(in.steer)turn(pose,in.steer*in.turn_speed*dt);
-    }
-}
-
-// Jolt 固定步编排：先将动作意图转换成切向位移，再只提交一次物理步。
-// 已知强制位移和接敌预算来自共享状态；回调只查询地形或执行本端独立物理场景。
-template<class GroundSpeed,class Step>
-void step_physical_motion(MotionBodyState& body,std::optional<Vec3>& walk_forward,
-                          const MotionIntent& intent,DodgeMotion& dodge,double dt,Vec3 delta,
-                          GroundSpeed&& ground_speed,Step&& step){
-    const auto before=body.pose.p;
-    drive_motion(body.pose,walk_forward,intent,dodge,dt,[&](Vec3 direction,double distance,bool){
-        body.pose.f=direction;
-        const auto displacement=scale(direction,ground_speed({body.pose.p,direction},distance/dt)*dt);
-        delta={delta.x+displacement.x,delta.y+displacement.y,delta.z+displacement.z};
-    });
-    step(delta,dt);
-    if(dodge.command)dodge.direction=transport_tangent(before,body.pose.p,dodge.direction);
-}
+struct ActorRuntime;
+struct StatusState;
+struct ActorMotionPort;
+struct ActorAbilityPort;
+struct AbilityTick;
+class ActionSystem;
+// 不持有引擎、世界或角色容器。统一意图仲裁、坡度修正、物理反馈和攻击转向。
+class MotionController {
+public:
+    static bool eligible(const ActorRuntime&) noexcept;
+    static MotionContribution consume_force(StatusState&,Pose,double dt) noexcept;
+    static bool step(ActorRuntime&,ActionSystem&,const ActorMotionPort&,const ActorAbilityPort&);
+    static bool prepare_attack(ActorRuntime&,ActionSystem&,const ActorAbilityPort&,bool approaching);
+    static void finish_attack(ActorRuntime&,ActionSystem&,const ActorAbilityPort&,const AbilityTick&,bool approaching);
+};
 }

@@ -37,19 +37,13 @@ nautilus_motion_state capture_motion_state(const ActorRuntime&) noexcept;
 nautilus_actor_combat_frame sample_actor_combat(const ActorRuntime&,const ActionSystem&,
     const WeaponSystem&,const CombatGeometry&,Vec3 foot) noexcept;
 
-// 运动事实与实际物理端口；角色意图、速度规则、击退预算及闪避时钟由共享模拟器推进。
-struct ActorMotionFacts {
-    double walk_speed=0;
-    uint32_t surface=0;
-    bool physical=false;
-};
+// 事实读取无副作用；唯一的可控角色物理提交端口兼容 Jolt 与参考后端。
+struct ActorMotionFacts {double walk_speed=0;uint32_t surface=0;};
 struct ActorMotionPort {
     void* user=nullptr;
-    ActorMotionFacts (*facts)(void*,ActorRuntime&,double)=nullptr;
+    ActorMotionFacts (*facts)(void*,const ActorRuntime&)=nullptr;
     double (*ground_speed)(void*,Pose,double)=nullptr;
-    void (*physical_step)(void*,ActorRuntime&,Vec3,double)=nullptr;
-    // 非 Jolt 原生后端只执行实际位移，不推进动作时钟。
-    void (*reference_move)(void*,ActorRuntime&,Vec3,double,double,bool,double)=nullptr;
+    bool (*submit)(void*,ActorRuntime&,const MotionStep&,double)=nullptr;
 };
 struct ActorAimFacts {
     Vec3 origin{};
@@ -84,8 +78,6 @@ struct ActorSimulationPorts {
 class ActorSimulation {
 public:
     void step(std::span<ActorRuntime> actors,ActionSystem& actions,const ActorSimulationPorts& ports,Profiler* profiler=nullptr);
-    static bool eligible(const ActorRuntime& actor) noexcept;
-    static bool advance_motion(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port,const ActorAbilityPort& world={});
     static void advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorAbilityPort& port,bool approaching);
 private:
     std::vector<uint8_t> approaching_; // 实际移动反馈，供同 tick 能力阶段消费。

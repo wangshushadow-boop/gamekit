@@ -218,7 +218,7 @@ int main(int argc,char** argv){
     CHECK(actions.guard_gear(player)==NAUTILUS_GEAR_SWORD+1&&actions.guard_gear(raider)==NAUTILUS_GEAR_SWORD+1);
     for(auto* actor:{&player,&raider}){
         CHECK(ActorInputController::submit(*actor,0,0,NAUTILUS_INPUT_SECONDARY,0,0)==NAUTILUS_OK);
-        actions.process_action_requests(*actor,.02);ActorSimulation::advance_motion(*actor,actions,simulation_ports.motion,simulation_ports.ability);
+        actions.process_action_requests(*actor,.02);MotionController::step(*actor,actions,simulation_ports.motion,simulation_ports.ability);
         CHECK(actor->stance_==NAUTILUS_GUARD&&actions.guard_active(*actor));
     }
     CHECK(player.combat->sustained.age_s==raider.combat->sustained.age_s);
@@ -228,12 +228,12 @@ int main(int argc,char** argv){
         CHECK(actions.execution(*actor).kind==AbilityKind::guard&&actions.execution(*actor).phase==AbilityPhase::sustained);
         CHECK(actions.perfect_guard(*actor));actions.consume_guard(*actor,true,1.);
         CHECK(!actions.perfect_guard(*actor));
-        ActorSimulation::advance_motion(*actor,actions,simulation_ports.motion,simulation_ports.ability);CHECK(!actions.perfect_guard(*actor));
+        MotionController::step(*actor,actions,simulation_ports.motion,simulation_ports.ability);CHECK(!actions.perfect_guard(*actor));
     }
     for(auto* actor:{&player,&raider}){
         CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_STEP_EVADE,0)==NAUTILUS_OK);
         ActorInputController::set_motion(*actor,{},actor->pose.f,NAUTILUS_STEP_EVADE);
-        actions.process_action_requests(*actor,.02);ActorSimulation::advance_motion(*actor,actions,simulation_ports.motion,simulation_ports.ability);
+        actions.process_action_requests(*actor,.02);MotionController::step(*actor,actions,simulation_ports.motion,simulation_ports.ability);
         CHECK(actor->stance_==NAUTILUS_STEP_DODGE);
         CHECK(actions.actor_tags(*actor)&action_tags::invulnerable);
     }
@@ -242,7 +242,7 @@ int main(int argc,char** argv){
     for(auto* actor:{&player,&raider}){
         actions.clear_actor_actions(*actor);*actor->control={};actor->stance_=NAUTILUS_WALK;
         CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_JUMP,0)==NAUTILUS_OK);
-        actions.process_action_requests(*actor,.02);ActorSimulation::advance_motion(*actor,actions,simulation_ports.motion,simulation_ports.ability);
+        actions.process_action_requests(*actor,.02);MotionController::step(*actor,actions,simulation_ports.motion,simulation_ports.ability);
         CHECK(actor->height_>0);
     }
     CHECK(player.height_==raider.height_&&player.vertical_speed_==raider.vertical_speed_);
@@ -269,9 +269,9 @@ int main(int argc,char** argv){
     CHECK(inventory.worn_item_for(player.id,0)==p_bow&&inventory.worn_item_for(raider.id,0)==n_bow);
     for(auto* actor:{&player,&raider}){
         CHECK(ActorInputController::submit(*actor,0,0,NAUTILUS_INPUT_SECONDARY,0,0)==NAUTILUS_OK);
-        ActorSimulation::advance_motion(*actor,actions,simulation_ports.motion,simulation_ports.ability);CHECK(actions.execution(*actor).kind==AbilityKind::aim);
+        MotionController::step(*actor,actions,simulation_ports.motion,simulation_ports.ability);CHECK(actions.execution(*actor).kind==AbilityKind::aim);
         CHECK(ActorInputController::submit(*actor,0,0,0,0,0)==NAUTILUS_OK);
-        ActorSimulation::advance_motion(*actor,actions,simulation_ports.motion,simulation_ports.ability);CHECK(actions.execution(*actor).kind==AbilityKind::none);
+        MotionController::step(*actor,actions,simulation_ports.motion,simulation_ports.ability);CHECK(actions.execution(*actor).kind==AbilityKind::none);
     }
     CHECK(actions.request_switch(player,p_sword)&&actions.request_switch(raider,n_sword));
     for(int i=0;i<50;++i){actions.update_switch(player,.02);actions.update_switch(raider,.02);}
@@ -329,7 +329,7 @@ int main(int argc,char** argv){
         CHECK(characters.apply_stamina_delta(defender.id,defense.effective_attributes.max_stamina-defense.stamina));
         CHECK(ActorInputController::submit(defender,0,0,NAUTILUS_INPUT_SECONDARY,0,0)==NAUTILUS_OK);
         actions.stop_sustained(defender);
-        ActorSimulation::advance_motion(defender,actions,simulation_ports.motion,simulation_ports.ability);
+        MotionController::step(defender,actions,simulation_ports.motion,simulation_ports.ability);
         CHECK(defender.stance_==NAUTILUS_GUARD);
         const auto hp=characters.get_snapshot(defender.id).value.health;
         const auto stats=characters.get_snapshot(source->id).value;

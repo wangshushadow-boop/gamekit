@@ -315,19 +315,19 @@ nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,dou
         StepWorld world{*scene,radius,height};
         const ActorSimulationPorts ports{
             {&world,
-                [](void* u,ActorRuntime& actor,double){
+                [](void* u,const ActorRuntime& actor){
                     const auto& w=*static_cast<StepWorld*>(u);
-                    return ActorMotionFacts{w.scene.prediction->facts.movement_speed_mps,w.scene.collision.surface(actor.pose.p),true};
+                    return ActorMotionFacts{w.scene.prediction->facts.movement_speed_mps,w.scene.collision.surface(actor.pose.p)};
                 },
                 [](void* u,Pose direction,double speed){
                     const auto& s=static_cast<StepWorld*>(u)->scene;
                     return motion_ground_speed(direction,speed,s.radius,s.gravity,[&](Vec3 up){return s.collision.height(up);});
                 },
-                [](void* u,ActorRuntime& actor,Vec3 delta,double dt){
+                [](void* u,ActorRuntime& actor,const MotionStep& motion,double dt){
                     auto& w=*static_cast<StepWorld*>(u);
-                    w.scene.collision.step(actor,actor.control->air_jump_ready_,w.radius,w.height,delta,dt,true,w.scene.gravity,w.scene.actors);
-                },
-                nullptr
+                    w.scene.collision.step(actor,actor.control->air_jump_ready_,w.radius,w.height,motion.delta,dt,true,w.scene.gravity,w.scene.actors);
+                    return true;
+                }
             },
             p.world_port()
         };

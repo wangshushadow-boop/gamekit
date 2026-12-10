@@ -301,7 +301,7 @@ bool CombatExecutor::advance_innate(ActorRuntime& a,double dt){
     if(distance(a.pose.p,actors_[*target].pose.p)<ability->contact_range_m&&hit_actor(a.id,a.target_id)){
         action_system_.finish_contact(a);return true;
     }
-    if(!movement_system_.execute(a,ActorCommand::move(a.id),dt*config_.charge_speed,dt,false)){
+    if(!movement_system_.move_animal(a,ActorCommand::move(a.id),dt*config_.charge_speed,dt,false)){
         action_system_.finish_contact(a,true);return true;
     }
     if(!a.mode_remaining())action_system_.finish_contact(a);

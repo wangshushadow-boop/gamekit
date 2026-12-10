@@ -1,4 +1,5 @@
 // 不包含 nautilus_game.hpp：独立空间与运动系统可直接构造和测试。
+#include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/systems/spatial_system.hpp"
 #include "nautilus/systems/movement_system.hpp"
 #include "nautilus/systems/action_system.hpp"
@@ -56,24 +57,28 @@ int main(int argc,char** argv){
     const auto saved_pose=jumper.pose;
     const double saved_height=jumper.height_,saved_speed=jumper.vertical_speed_;
     jumper.pose=stairs;jumper.height_=1.;jumper.vertical_speed_=-1.;
+    // 测试参考轻量位移；受控角色必须走唯一物理提交端口。
+    CHECK(!movement.move_animal(jumper,ActorCommand::move(jumper.id),.1,.02,false));
+    auto control=std::move(jumper.control);auto combat_state=std::move(jumper.combat);
     const auto move=ActorCommand::move(jumper.id);
-    CHECK(movement.execute(jumper,move,.1,.02,false));
+    CHECK(movement.move_animal(jumper,move,.1,.02,false));
     CHECK(std::abs(spatial.distance(stairs.p,jumper.pose.p)-uphill*.02)<1e-6);
     CHECK(jumper.height_<1.&&jumper.vertical_speed_==-1.);
     CHECK(std::abs(jumper.height_+planet.height(jumper.pose.p)-1.-planet.height(stairs.p))<1e-6);
-    CHECK(movement.execute(jumper,move,-.1,.02,false));
+    CHECK(movement.move_animal(jumper,move,-.1,.02,false));
     CHECK(jumper.height_>.99);
     jumper.pose=stairs;jumper.height_=.05;
-    CHECK(movement.execute(jumper,move,.1,.02,false));
+    CHECK(movement.move_animal(jumper,move,.1,.02,false));
     CHECK(jumper.height_==0&&jumper.vertical_speed_==0);
+    jumper.control=std::move(control);jumper.combat=std::move(combat_state);
     jumper.pose=saved_pose;jumper.height_=saved_height;jumper.vertical_speed_=saved_speed;
     spatial.update_actor(actors,jumper);
     turn(stairs,std::numbers::pi/2);
     CHECK(std::abs(movement.ground_speed(stairs,5.)-5.)<1e-6);
     const auto p=actors[1].pose.p;
-    CHECK(!movement.execute(actors[1],ActorCommand::move(1),.1,.02,false));
+    CHECK(!movement.move_animal(actors[1],ActorCommand::move(1),.1,.02,false));
     CHECK(dot(p,actors[1].pose.p)>.999999);
-    CHECK(movement.execute(actors[1],ActorCommand::move(2),.1,.02,false));
+    CHECK(movement.move_animal(actors[1],ActorCommand::move(2),.1,.02,false));
     CHECK(spatial.distance(p,actors[1].pose.p)>.09);
     // 独立动作系统：实际模板、库存、角色属性与动作规则均通过公开接口装配。
     for(const auto name:{"player","beast"}){
@@ -110,18 +115,24 @@ int main(int argc,char** argv){
     const uint64_t tick=1;
     MovementSystem combat_motion(config,combat_spatial,combat_actors,characters,planet);
     // 双向大步移动不能穿过对方，贴身后仍能退开。
+    const auto physical=combat_motion.simulation_port();
+    const auto move_test=[&](ActorRuntime& a,double meters,bool slide){
+        if(!a.control)return combat_motion.move_animal(a,ActorCommand::move(a.id),meters,.02,false,slide);
+        const auto delta=scale(a.pose.f,combat_motion.ground_speed(a.pose,meters/.02)*.02);
+        return physical.submit(physical.user,a,{delta,slide},.02);
+    };
     for(size_t i:{0u,1u}){
         auto& mover=combat_actors[i];
         const auto saved=mover.pose;
         mover.pose.f=toward(saved.p,combat_actors[1-i].pose.p);
-        CHECK(!combat_motion.execute(mover,ActorCommand::move(mover.id),3,.02,false));
+        CHECK(!move_test(mover,3,false));
         CHECK(combat_spatial.distance(saved.p,mover.pose.p)<.25);
         const auto contact=mover.pose;
         turn(mover.pose,1.57);
-        CHECK(combat_motion.execute(mover,ActorCommand::move(mover.id),.5,.02,false,true));
+        CHECK(move_test(mover,.5,true));
         CHECK(combat_spatial.distance(contact.p,mover.pose.p)>.45);
         mover.pose=contact;
-        CHECK(combat_motion.execute(mover,ActorCommand::move(mover.id),-.5,.02,false));
+        CHECK(move_test(mover,-.5,false));
         mover.pose=saved;
         combat_spatial.update_actor(combat_actors,mover);
     }

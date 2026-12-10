@@ -8,20 +8,22 @@
 namespace nautilus {
 struct ActorMotionFacts;
 struct ActorMotionPort;
+struct MotionStep;
 // 权威世界的空间与物理端口；角色姿态、动作时钟和意图推进由 ActorSimulation 管理。
 class MovementSystem {
 public:
     MovementSystem(const Config& config,SpatialSystem& spatial,ActorRegistry& actors,
         gamekit::character::CharacterManager& characters,const Planet& planet)
         :config_(config),spatial_(spatial),actors_(actors),characters_(characters),planet_(planet){set_bodies(CombatGeometry{});}
-    bool execute(ActorRuntime& actor,const ActorCommand& command,double distance_m,double dt,
+    // 轻量动物专用，拒绝所有带控制组件的角色，防止绕过固定步。
+    bool move_animal(ActorRuntime& actor,const ActorCommand& command,double distance_m,double dt,
         bool avoid,bool slide=false,double limit_m=std::numeric_limits<double>::infinity());
     ActorMotionPort simulation_port() noexcept;
     using Collider=nautilus_motion_collider;
     BodyProfile body_profile(unsigned kind) const noexcept {
         return {body_radius(kind),bodies_[kind].height};
     }
-    using PlayerMotion=std::function<void(ActorRuntime&,BodyProfile,Vec3,double,bool,std::span<const Collider>)>;
+    using PlayerMotion=std::function<void(ActorRuntime&,BodyProfile,Vec3,double,std::span<const Collider>)>;
     void set_player_motion(PlayerMotion motion){player_motion_=std::move(motion);}
     std::optional<Pose> guest_spawn()const;
     bool water_at(Vec3 p)const;
@@ -31,7 +33,10 @@ public:
         for(unsigned i=0;i<bodies_.size();++i)bodies_[i]=geometry.body(i);
     }
 private:
-    ActorMotionFacts motion_facts(ActorRuntime& actor,double dt);
+    ActorMotionFacts motion_facts(const ActorRuntime& actor)const;
+    bool move_reference(ActorRuntime& actor,double distance_m,bool avoid,bool slide);
+    bool submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt);
+    void reference_vertical(ActorRuntime& actor,double dt);
     double body_radius(unsigned kind) const noexcept {
         return kind==NAUTILUS_PLAYER?config_.player_radius_m:bodies_[kind].radius;
     }
@@ -39,7 +44,7 @@ private:
     bool uses_jolt(const ActorRuntime& actor)const noexcept{
         return bool(player_motion_)&&actor.present()&&actor.control&&actor.kind==NAUTILUS_PLAYER;
     }
-    bool move_player(ActorRuntime& actor,Vec3 delta,double dt,bool integrate_gravity);
+    bool move_player(ActorRuntime& actor,Vec3 delta,double dt);
     PlayerMotion player_motion_;
     double max_body_radius() const noexcept;
     std::array<BodyProfile,3> bodies_;

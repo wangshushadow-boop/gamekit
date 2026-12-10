@@ -65,17 +65,15 @@ int main(int argc,char** argv){
     ActorSimulation simulation;
     const ActorSimulationPorts ports{
         {&probe,
-            [](void* u,ActorRuntime& a,double dt){
-                CHECK(dt==motion_step_s);
+            [](void* u,const ActorRuntime& a){
                 static_cast<Probe*>(u)->record("facts",a.id);
-                return ActorMotionFacts{6.,0,true};
+                return ActorMotionFacts{6.,0};
             },
             [](void*,Pose,double speed){return speed;},
-            [](void* u,ActorRuntime& a,Vec3,double dt){
+            [](void* u,ActorRuntime& a,const MotionStep&,double dt){
                 CHECK(dt==motion_step_s);
-                static_cast<Probe*>(u)->record("motion",a.id);
-            },
-            nullptr
+                static_cast<Probe*>(u)->record("motion",a.id);return true;
+            }
         },
         {&probe,nullptr,nullptr,nullptr,
             [](void* u,ActorRuntime& a,const AbilityTick& tick){
@@ -134,17 +132,18 @@ int main(int argc,char** argv){
     select_motion_target(actor,2,config,actions,weapons,config.radius,std::span<const MotionTarget>(&motion.target,1));
     CHECK(actor.combat->melee_target_==2&&actor.combat->melee_step_m_>.5);
     const ActorSimulationPorts walking{
-        {&motion,[](void*,ActorRuntime&,double){return ActorMotionFacts{6.,0,true};},
+        {&motion,[](void*,const ActorRuntime&){return ActorMotionFacts{6.,0};},
             [](void*,Pose,double speed){return speed;},
-            [](void* u,ActorRuntime& a,Vec3 delta,double dt){
+            [](void* u,ActorRuntime& a,const MotionStep& step,double dt){
+                const auto delta=step.delta;
                 CHECK(dt==motion_step_s);
                 auto& p=*static_cast<MotionProbe*>(u);++p.calls;
                 const auto length=std::sqrt(dot(delta,delta));
-                if(p.blocked||length<1e-9)return;
+                if(p.blocked||length<1e-9)return !p.blocked;
                 const auto before=a.pose;
                 Pose next{before.p,toward(before.p,delta)};advance(next,length/p.radius);
-                a.pose={next.p,transport_tangent(before.p,next.p,before.f)};
-            },nullptr},
+                a.pose={next.p,transport_tangent(before.p,next.p,before.f)};return true;
+            }},
         {&motion,[](void* u,const ActorRuntime&){return static_cast<MotionProbe*>(u)->radius;},
             [](void* u,const ActorRuntime&,ActorId id)->std::optional<MotionTarget>{
                 const auto& p=*static_cast<MotionProbe*>(u);

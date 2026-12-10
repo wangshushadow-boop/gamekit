@@ -83,6 +83,7 @@ public:
     void clear_actor_actions(ActorRuntime& actor);
 private:
     friend class ActorSimulation;
+    friend class MotionController;
     // 仅共享角色阶段调用，机制层及适配器不能另行推进动作时钟。
     MotionIntent prepare_motion(ActorRuntime& actor,double dt,double walk_speed,uint32_t surface,bool projectile);
     DodgeMotion begin_dodge_step(ActorRuntime& actor,double dt);

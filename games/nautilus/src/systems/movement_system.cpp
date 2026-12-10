@@ -37,7 +37,7 @@ std::optional<Pose> MovementSystem::guest_spawn()const{
     }
     return std::nullopt;
 }
-bool MovementSystem::move_player(ActorRuntime& actor,Vec3 delta,double dt,bool integrate_gravity){
+bool MovementSystem::move_player(ActorRuntime& actor,Vec3 delta,double dt){
     std::vector<Collider> colliders;
     const double radius=body_radius(actor.kind);
     for(auto i:spatial_.actors_near(actor.pose.p,std::sqrt(dot(delta,delta))+radius+max_body_radius()+.5,actors_.size())){
@@ -49,16 +49,18 @@ bool MovementSystem::move_player(ActorRuntime& actor,Vec3 delta,double dt,bool i
         colliders.push_back({scale(other.pose.p,base),other.pose.p,body_radius(other.kind),bodies_[other.kind].height,other.id,other.kind,other.mode,0});
     }
     const auto from=actor.pose.p;
-    player_motion_(actor,{radius,bodies_[actor.kind].height},delta,dt,integrate_gravity,colliders);
+    player_motion_(actor,{radius,bodies_[actor.kind].height},delta,dt,colliders);
     spatial_.update_actor(actors_,actor);
     return dot(delta,delta)<1e-12||dot(sub(actor.pose.p,from),delta)*config_.radius>dot(delta,delta)*.01;
 }
-bool MovementSystem::execute(ActorRuntime& actor,const ActorCommand& command,double distance_m,double dt,bool avoid,bool slide,double limit_m){
-    if(command.actor_id!=actor.id||!actor.id||command.kind!=actor_move_command||dt<=0)return false;
+bool MovementSystem::move_animal(ActorRuntime& actor,const ActorCommand& command,double distance_m,double dt,bool avoid,bool slide,double limit_m){
+    if(actor.control||command.actor_id!=actor.id||!actor.id||command.kind!=actor_move_command||dt<=0)return false;
     if(command.dodge_direction)actor.pose.f=*command.dodge_direction;
     // 动作曲线给出本步平地位移；统一修正后再限制接敌距离、查询碰撞。
     distance_m=std::clamp(ground_speed(actor.pose,distance_m/dt)*dt,-limit_m,limit_m);
-    if(uses_jolt(actor))return move_player(actor,scale(actor.pose.f,distance_m),dt,false);
+    return move_reference(actor,distance_m,avoid,slide);
+}
+bool MovementSystem::move_reference(ActorRuntime& actor,double distance_m,bool avoid,bool slide){
     const auto from=actor.pose.p;
     std::vector<double> bodies;
     const double radius=body_radius(actor.kind);
@@ -93,11 +95,9 @@ bool MovementSystem::water_at(Vec3 p)const{
 double MovementSystem::ground_speed(Pose direction,double speed_mps)const noexcept{
     return motion_ground_speed(direction,speed_mps,config_.radius,config_.gravity,[this](Vec3 p){return planet_.height(p);});
 }
-ActorMotionFacts MovementSystem::motion_facts(ActorRuntime& player,double dt){
+void MovementSystem::reference_vertical(ActorRuntime& player,double dt){
     auto& input=*player.control;
-
-    const bool physical=uses_jolt(player);
-    if(!physical&&(player.vertical_speed_||player.height_)){
+    if(player.vertical_speed_||player.height_){
         const double previous=player.height_;
         spatial_.move_vertical(player,dt);
         // 越过低矮生物后若仍在其上方，下落时先落在身体顶部。
@@ -115,19 +115,30 @@ ActorMotionFacts MovementSystem::motion_facts(ActorRuntime& player,double dt){
         }
         if(player.height_==0)input.air_jump_ready_=false;
     }
+}
+ActorMotionFacts MovementSystem::motion_facts(const ActorRuntime& player)const{
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
     // 无目标巡逻采用慢走，接敌恢复角色原有移速。
     if(player.ai_roam_tick&&!player.target_id)speed=std::min(speed,1.8);
-    return {speed,planet_.surface(player.pose.p),physical};
+    return {speed,planet_.surface(player.pose.p)};
+}
+bool MovementSystem::submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt){
+    if(!actor.control||!actor.present()||actor.mode==NAUTILUS_REST||dt<=0)return false;
+    if(uses_jolt(actor))return move_player(actor,motion.delta,dt);
+    reference_vertical(actor,dt);
+    const double length=std::sqrt(dot(motion.delta,motion.delta));
+    if(length<1e-12)return true;
+    const auto before=actor.pose;
+    actor.pose.f=toward(before.p,motion.delta);
+    const bool moved=move_reference(actor,length,false,motion.slide);
+    actor.pose.f=transport_tangent(before.p,actor.pose.p,before.f);
+    return moved;
 }
 ActorMotionPort MovementSystem::simulation_port() noexcept {
     return {this,
-        [](void* u,ActorRuntime& actor,double dt){return static_cast<MovementSystem*>(u)->motion_facts(actor,dt);},
+        [](void* u,const ActorRuntime& actor){return static_cast<MovementSystem*>(u)->motion_facts(actor);},
         [](void* u,Pose direction,double speed){return static_cast<MovementSystem*>(u)->ground_speed(direction,speed);},
-        [](void* u,ActorRuntime& actor,Vec3 delta,double dt){static_cast<MovementSystem*>(u)->move_player(actor,delta,dt,true);},
-        [](void* u,ActorRuntime& actor,Vec3 direction,double distance,double dt,bool slide,double limit){
-            static_cast<MovementSystem*>(u)->execute(actor,ActorCommand::move(actor.id,direction),distance,dt,false,slide,limit);
-        }
+        [](void* u,ActorRuntime& actor,const MotionStep& motion,double dt){return static_cast<MovementSystem*>(u)->submit_motion(actor,motion,dt);}
     };
 }
 }
