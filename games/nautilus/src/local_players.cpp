@@ -134,9 +134,9 @@ nautilus_error Game::submit_player(uint64_t session,uint64_t sequence,Vec3 movem
     return ActorInputController::submit_motion(*actor,movement,facing,flags,action,target,update_continuous);
 }
 
-nautilus_error Game::cancel_player_input(uint64_t session,uint64_t sequence){
+nautilus_error Game::cancel_player_input(uint64_t session,uint64_t sequence,bool update_continuous){
     auto* actor=accept(session,sequence);
-    return actor?ActorInputController::submit(*actor,0,0,0,actor_cancel_ability_command,0):NAUTILUS_DENIED;
+    return actor?ActorInputController::submit_motion(*actor,{}, {},0,actor_cancel_ability_command,0,update_continuous):NAUTILUS_DENIED;
 }
 
 nautilus_error Game::player_aim(uint64_t session,uint64_t seq,Vec3 camera,Vec3 direction){
@@ -159,7 +159,7 @@ nautilus_error Game::player_swap_slots(uint64_t session,uint64_t seq,uint32_t fi
 
 nautilus_error Game::switch_player_item(uint64_t session,uint64_t sequence,uint64_t item){
     auto* actor=accept(session,sequence);
-    return actor && action_system_.request_switch(*actor,item)?NAUTILUS_OK:NAUTILUS_DENIED;
+    return actor?action_system_.queue_switch(*actor,item):NAUTILUS_DENIED;
 }
 
 nautilus_error Game::equip_player_item(uint64_t session,uint64_t sequence,uint64_t item,int32_t slot){
@@ -208,12 +208,7 @@ std::optional<Game::LocalMotion> Game::player_motion(uint64_t session)const{
     out.id=actor.id;out.pose=actor.pose;
     out.foot=add(combat_executor_.ground_position(actor),scale(actor.pose.p,actor.height_));
     out.state=capture_motion_state(actor);
-    if(out.state.dodge_command==NAUTILUS_DODGE_FORWARD)out.dodge_curve=input.dodge_curve_;
-    out.movement=input.movement_.value_or(Vec3{});out.facing=input.facing_;
-    out.stance=actor.stance_;out.aiming=action_system_.aim_active(actor);
-    out.movement_scale=action_system_.movement_scale(actor,out.aiming);
-    out.blocked=actor.status.staggered()||actor.mode==NAUTILUS_REST;
-    out.charge_allowed=action_system_.jump_charge_allowed(actor);
+    out.movement=input.movement_.value_or(Vec3{});
     return out;
 }
 
@@ -251,7 +246,6 @@ std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_a
     for(size_t i=0;i<view.slots.size();++i)if(view.slots[i])view.slot_gears[i]=inventory_system_.item_gear_for(actor.id,view.slots[i]);
     view.movement_scale=actor.status.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));
     view.surface_scale=motion_surface_scale(planet_.surface(actor.pose.p));
-    view.motion=*player_motion(session);
     std::array<uint64_t,NAUTILUS_SLOT_COUNT> worn_items{};
     std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn_gears{};
     for(uint32_t k=0;k<NAUTILUS_SLOT_COUNT;++k){

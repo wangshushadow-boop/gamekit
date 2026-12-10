@@ -153,7 +153,7 @@ public:
     bool leave_player(uint64_t session);
     uint64_t primary_session()const noexcept{return player_actor().session;}
     bool multiplayer()const noexcept{return members_.size()>1;}
-    nautilus_error cancel_player_input(uint64_t session,uint64_t sequence);
+    nautilus_error cancel_player_input(uint64_t session,uint64_t sequence,bool update_continuous=true);
     nautilus_error submit_player(uint64_t session,uint64_t sequence,Vec3 movement,Vec3 facing,
         uint32_t flags,uint32_t action,uint64_t target=0,bool update_continuous=true);
     nautilus_error switch_player_item(uint64_t session,uint64_t sequence,uint64_t item);
@@ -167,11 +167,7 @@ public:
     struct LocalMotion {
         ActorId id=0;Pose pose;Vec3 foot{};
         nautilus_motion_state state{};
-        std::vector<double> dodge_curve;
-        Vec3 movement{},facing{};
-        double movement_scale=1.;
-        uint32_t stance=NAUTILUS_WALK;
-        bool aiming=false,charge_allowed=false,blocked=false;
+        Vec3 movement{};
     };
     struct LocalView{
         ActorId self;
@@ -185,7 +181,6 @@ public:
         uint64_t pending;
         std::vector<nautilus_actor> visible;
         double movement_scale=1,surface_scale=1;
-        LocalMotion motion{};
         std::string actor_simulation;
     };
     bool can_attack_actor(ActorId source,ActorId target)const{return action_system_.can_attack(source,target);}

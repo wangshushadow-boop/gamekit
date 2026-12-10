@@ -38,6 +38,7 @@ public:
     }
     nautilus_attack_state attack_state(const ActorRuntime& actor)const noexcept{return queries_.attack_state(actor);}
     void tick_actor_status(ActorRuntime& actor,double dt) noexcept;
+    nautilus_error queue_switch(ActorRuntime& actor,uint64_t item);
     bool request_switch(ActorRuntime& actor,uint64_t item){return equipment_.request_switch(actor,item);}
     void select_quickslot(ActorRuntime& actor,uint32_t index){
         if(index>=actor.quickslots.size())return;

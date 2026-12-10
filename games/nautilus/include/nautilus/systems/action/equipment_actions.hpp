@@ -6,6 +6,7 @@ namespace nautilus {
 class EquipmentActions {
 public:
     EquipmentActions(ActionContext& ctx,const ActionQueries& queries,AbilityActions& abilities):ctx_(ctx),queries_(queries),abilities_(abilities){}
+    std::optional<uint32_t> switch_slot(const ActorRuntime& actor,uint64_t item)const;
     bool request_switch(ActorRuntime& actor,uint64_t item);
     void update_switch(ActorRuntime& actor,double dt);
     CommandGate switch_gate(const ActorRuntime& actor) const;

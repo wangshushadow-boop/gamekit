@@ -1,4 +1,5 @@
 #include "nautilus/systems/action_system.hpp"
+#include "nautilus/controllers/player_controller.hpp"
 #include "nautilus/systems/combat_relations.hpp"
 #include <algorithm>
 #include <cmath>
@@ -9,6 +10,10 @@
 namespace nautilus {
 namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
+}
+nautilus_error ActionSystem::queue_switch(ActorRuntime& actor,uint64_t item){
+    if(!equipment_.switch_slot(actor,item))return NAUTILUS_DENIED;
+    return ActorInputController::submit_motion(actor,{}, {},0,actor_switch_command,item,false);
 }
 void ActionSystem::clear_actor_actions(ActorRuntime& actor) {
     const bool innate=queries_.execution(actor).kind==AbilityKind::contact_charge;

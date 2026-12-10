@@ -25,6 +25,20 @@ var rollback:=0.0
 var wall_frames:=0
 var confirmed_seq:=0
 
+func check_world_history()->bool:
+	var history=preload("world_history.gd").new()
+	var row:Array=[9,[0.,1.,0.],[0.,0.,-1.],0,0,100.,100.,[0.,10.,0.],.32,1.8,1]
+	history.record(10,[],[row],[0],{9:10})
+	row[1]=[1.,0.,0.]
+	history.record_remote([9,[0.,0.,1.],[1.,0.,0.],[0.,0.,10.],0.,0,0],12)
+	if history.sample(11).actors[0][1]!=[0.,1.,0.]:return false
+	if history.sample(12).actors[0][1]!=[0.,0.,1.]:return false
+	history.record(13,[],[],[1],{})
+	if not history.sample(13).actors.is_empty():return false
+	if history.sample(12).resources!=[0]:return false
+	history.prune(13)
+	return history.sample(12).is_empty() and history.remote.is_empty()
+
 func check_native_prediction()->bool:
 	var game:=NautilusBridge.new()
 	var root_path:String=preload("res://data_paths.gd").data_root()
@@ -44,7 +58,8 @@ func check_native_prediction()->bool:
 	var track=preload("motion_timeline.gd").new()
 	if not track.configure({"radius":authority_state.radius,"player_radius":.32,"gravity":10.,"terrain":terrain,"scenery":[],"resources":[]}):return false
 	if not track.load_rules(root_path,1):return false
-	if not track.confirm(id,origin,0,0,1,0.,snapshot,1):return false
+	track.record_world(1,[],[],[],{})
+	if not track.confirm(id,origin,0,0,0,1,0.,snapshot,1):return false
 	# 真实动作状态机收到连续移动，20ms 固定步之前不提前积分。
 	var first:Vector3=track.display(0.)
 	track.input(1,Vector3.RIGHT,Vector3.RIGHT,0,0.)
@@ -52,20 +67,20 @@ func check_native_prediction()->bool:
 	if track.display(.04).distance_to(first)<.03:return false
 	# 重新初始化权威时钟，验证移动 ACK 不会提前删除未确认可靠闪避。
 	track.pending.clear()
-	if not track.confirm(id,origin,1,1,2,.05,snapshot,1):return false
+	if not track.confirm(id,origin,1,1,0,3,.05,snapshot,1):return false
 	track.input(2,Vector3.RIGHT,Vector3.FORWARD,0,.05,21)
 	track.input(3,Vector3.ZERO,Vector3.ZERO,0,.08)
 	track.display(.15)
 	if int(track.prediction_state.dodge_command)!=21:return false
-	if not track.confirm(id,origin,3,1,3,.15,snapshot,1):return false
+	if not track.confirm(id,origin,3,1,0,5,.15,snapshot,1):return false
 	if track.pending.size()!=1 or not track.pending[0].discrete:return false
 	if int(track.prediction_state.dodge_command)!=21:return false
 	# 同一 actor snapshot 恢复真实动作组，非 GDScript 伪造候选表。
-	if not track.confirm(id,origin,3,3,4,.16,snapshot,1):return false
+	if not track.confirm(id,origin,3,3,0,8,.16,snapshot,1):return false
 	track.input(4,Vector3.ZERO,Vector3.ZERO,0,.16,22,-1)
-	track.display(.20)
+	track.display(.22)
 	if int(track.prediction_state.combat.stage)==0:return false
-	track.input(5,Vector3.ZERO,Vector3.ZERO,0,.20,23)
+	track.input(5,Vector3.ZERO,Vector3.ZERO,0,.22,23)
 	track.display(.34)
 	if int(track.prediction_state.combat.stage)==0:return false
 	# 恢复的体力和动作绝不写回 catalog/权威 Game。
@@ -73,7 +88,7 @@ func check_native_prediction()->bool:
 	return not track.failed
 
 func _initialize()->void:
-	if not check_native_prediction():
+	if not check_world_history() or not check_native_prediction():
 		push_error("共享 C++ 角色预测回归失败")
 		quit(1)
 		return

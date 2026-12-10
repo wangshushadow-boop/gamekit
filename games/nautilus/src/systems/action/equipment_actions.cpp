@@ -7,14 +7,19 @@
 #include <utility>
 
 namespace nautilus {
-bool EquipmentActions::request_switch(ActorRuntime& actor,uint64_t item) {
-    if(!item||actor.mode==NAUTILUS_REST)return false;
+std::optional<uint32_t> EquipmentActions::switch_slot(const ActorRuntime& actor,uint64_t item)const {
+    if(!item||actor.mode==NAUTILUS_REST)return {};
     const auto gear=ctx_.access_.item_gear(actor.id,item);
-    if(!gear)return false;
+    if(!gear)return {};
     const auto slot=static_cast<uint32_t>(ctx_.access_.gear_slot(gear-1));
-    if(slot!=NAUTILUS_SLOT_MAIN_HAND&&slot!=NAUTILUS_SLOT_OFF_HAND)return false;
+    if(slot!=NAUTILUS_SLOT_MAIN_HAND&&slot!=NAUTILUS_SLOT_OFF_HAND)return {};
+    return slot;
+}
+bool EquipmentActions::request_switch(ActorRuntime& actor,uint64_t item) {
+    const auto slot=switch_slot(actor,item);
+    if(!slot)return false;
     actor.enable_weapon_control();
-    actor.pending_item=item==ctx_.access_.worn_item(actor.id,slot)?0:item;
+    actor.pending_item=item==ctx_.access_.worn_item(actor.id,*slot)?0:item;
     if(actor.pending_item)abilities_.clear_attack_buffer(actor);
     start_switch(actor);return true;
 }

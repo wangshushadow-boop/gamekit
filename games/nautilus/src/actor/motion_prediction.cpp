@@ -271,7 +271,7 @@ nautilus_error nautilus_motion_scene_actor_input(nautilus_motion_scene* scene,Ve
     if(!scene||!scene->prediction||flags>63||!valid_input_direction(movement)||!valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
     try{
         auto& p=*scene->prediction;auto& actor=p.actor();
-        if(item)return ActorInputController::submit_motion(actor,{}, {},flags,actor_switch_command,item,false);
+        if(item)return p.actions.queue_switch(actor,item);
         if(command==actor_cancel_ability_command)
             return ActorInputController::submit_motion(actor,{}, {},0,actor_cancel_ability_command,0,bool(update_continuous));
         if(command>=actor_move_command)return NAUTILUS_INVALID_ARGUMENT;
