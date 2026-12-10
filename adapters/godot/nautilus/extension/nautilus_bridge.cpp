@@ -30,6 +30,7 @@ bool same(nautilus_vec3 a,nautilus_vec3 b){return a.x==b.x&&a.y==b.y&&a.z==b.z;}
 class NautilusBridge : public RefCounted {
     GDCLASS(NautilusBridge, RefCounted)
     nautilus_context* ctx = nullptr;
+    nautilus_motion_scene* prediction_scene = nullptr;
     std::vector<nautilus_command_gate> action_gates,pose_gates;
     // 复用 C ABI 读取缓冲；返回给脚本的 PackedArray 按值持有，不借用这些指针。
     mutable std::vector<nautilus_actor> actor_rows;
@@ -88,6 +89,10 @@ protected:
     Dictionary inspect_yaml(const String& source) const{return tuning_yaml::inspect(source);}
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("set_prediction_gates","actions","poses"),&NautilusBridge::set_prediction_gates);
+        ClassDB::bind_method(D_METHOD("motion_scene_start","radius","gravity","terrain","scenery","resources"),&NautilusBridge::motion_scene_start);
+        ClassDB::bind_method(D_METHOD("motion_scene_gravity","gravity"),&NautilusBridge::motion_scene_gravity);
+        ClassDB::bind_method(D_METHOD("motion_scene_update","buildings","actors"),&NautilusBridge::motion_scene_update);
+        ClassDB::bind_method(D_METHOD("motion_scene_step","state","velocity","facing","profile","elapsed","launch","radius","height"),&NautilusBridge::motion_scene_step);
         ClassDB::bind_method(D_METHOD("sample_attack","row","age","elapsed","prepare_s","heavy_s"),&NautilusBridge::sample_attack);
         ClassDB::bind_method(D_METHOD("predict_action","pending","command","flags","moving","airborne","now","prepare_s","heavy_s","charge_s"),&NautilusBridge::predict_action);
         ClassDB::bind_static_method("NautilusBridge",D_METHOD("stance_speed","stance","aiming","walk","sprint","crouch"),&nautilus::stance_speed);
@@ -188,7 +193,75 @@ public:
         out["row"]=sample.row;out["stage"]=sample.stage;out["pose"]=sample.pose;out["charge"]=sample.charge;
         return out;
     }
-    ~NautilusBridge() override { nautilus_destroy(ctx); }
+    // 这里只做网络数组与 C ABI 类型转换；预测器不持有 Game 上下文。
+    static nautilus_vec3 motion_vector(Vector3 v){return {v.x,v.y,v.z};}
+    static nautilus_vec3 motion_array(const Array& a){return {double(a[0]),double(a[1]),double(a[2])};}
+    static bool read_obstacles(const Array& rows,std::vector<nautilus_motion_obstacle>& out,bool building){
+        out.reserve(rows.size());
+        for(int i=0;i<rows.size();++i){
+            const Array row=rows[i];
+            if(row.size()!=(building?5:3))return false;
+            const Array p=row[building?2:0];
+            if(p.size()!=3)return false;
+            out.push_back({motion_array(p),double(row[building?4:2]),uint32_t(int64_t(row[1]))});
+        }
+        return true;
+    }
+    int motion_scene_start(double radius,double gravity,const Array& terrain,const Array& scenery,const Array& resources){
+        std::vector<nautilus_terrain_sample> samples;
+        samples.reserve(terrain.size());
+        for(int i=0;i<terrain.size();++i){
+            const Array row=terrain[i];if(row.size()!=2)return NAUTILUS_INVALID_ARGUMENT;
+            samples.push_back({float(double(row[0])),uint32_t(int64_t(row[1]))});
+        }
+        std::vector<nautilus_motion_obstacle> statics,nodes;
+        if(!read_obstacles(scenery,statics,false)||!read_obstacles(resources,nodes,false))return NAUTILUS_INVALID_ARGUMENT;
+        nautilus_motion_scene* next=nullptr;
+        const auto result=nautilus_motion_scene_create(radius,gravity,samples.data(),uint32_t(samples.size()),
+            statics.data(),uint32_t(statics.size()),nodes.data(),uint32_t(nodes.size()),&next);
+        if(result==NAUTILUS_OK){nautilus_motion_scene_destroy(prediction_scene);prediction_scene=next;}
+        return result;
+    }
+    int motion_scene_gravity(double gravity){return nautilus_motion_scene_gravity(prediction_scene,gravity);}
+    int motion_scene_update(const Array& buildings,const Array& actors){
+        std::vector<nautilus_motion_obstacle> blocks;
+        if(!read_obstacles(buildings,blocks,true))return NAUTILUS_INVALID_ARGUMENT;
+        std::vector<nautilus_motion_collider> nearby;
+        nearby.reserve(actors.size());
+        for(int i=0;i<actors.size();++i){
+            const Array row=actors[i];if(row.size()!=10)return NAUTILUS_INVALID_ARGUMENT;
+            const Array base=row[7],up=row[1];
+            if(base.size()!=3||up.size()!=3)return NAUTILUS_INVALID_ARGUMENT;
+            nearby.push_back({motion_array(base),motion_array(up),double(row[8]),double(row[9])});
+        }
+        const auto result=nautilus_motion_scene_buildings(prediction_scene,blocks.data(),uint32_t(blocks.size()));
+        return result==NAUTILUS_OK?nautilus_motion_scene_actors(prediction_scene,nearby.data(),uint32_t(nearby.size())):result;
+    }
+    Dictionary motion_scene_step(const Dictionary& state,Vector3 velocity,Vector3 facing,const Dictionary& profile,
+                                 double elapsed,bool launch,double radius,double height){
+        nautilus_motion_state motion{motion_vector(state["p"]),motion_vector(state["f"]),double(state["height"]),
+            double(state["vertical_speed"]),double(state["support_offset"]),uint32_t(bool(state["air_jump_ready"]))};
+        nautilus_motion_input input{};
+        input.velocity=motion_vector(velocity);input.facing=motion_vector(facing);
+        if(profile.has("distance")){
+            input.dodge_direction=motion_vector(profile["direction"]);
+            input.dodge_command=uint32_t(int64_t(profile["action"]));
+            input.dodge_elapsed_s=elapsed;input.dodge_duration_s=double(profile["duration"]);
+            input.dodge_distance_m=double(profile["distance"]);
+        }else if(launch&&profile.has("speed")){
+            input.launch_jump=1;input.air_jump=bool(profile.get("air",false));input.jump_speed_mps=double(profile["speed"]);
+        }
+        const PackedFloat64Array curve=profile.get("curve",PackedFloat64Array());
+        nautilus_vec3 foot{};
+        if(nautilus_motion_scene_step(prediction_scene,&motion,radius,height,&input,curve.ptr(),
+                                      uint32_t(curve.size()),&foot)!=NAUTILUS_OK)return {};
+        Dictionary result;
+        result["p"]=vec(motion.p);result["f"]=vec(motion.f);result["height"]=motion.height_m;
+        result["vertical_speed"]=motion.vertical_speed_mps;result["support_offset"]=motion.support_offset_m;
+        result["air_jump_ready"]=bool(motion.air_jump_ready);result["foot"]=vec(foot);
+        return result;
+    }
+    ~NautilusBridge() override { nautilus_motion_scene_destroy(prediction_scene);nautilus_destroy(ctx); }
     String tuning_error()const{return String::utf8(nautilus_tuning_error(ctx));}
     int apply_rules(const String& root,const String& path,bool validate_only){auto result=nautilus_apply_rules(ctx,root.utf8().get_data(),path.utf8().get_data(),validate_only);
         if(!validate_only&&result==NAUTILUS_OK&&(path.begins_with("templates/inventory/")||path.begins_with("templates/equipment/")||path.begins_with("templates/combat/"))){gear_loaded=false;load_gears();}

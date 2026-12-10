@@ -39,6 +39,10 @@ nautilus_error nautilus_motion_scene_create(double radius,double gravity,
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }
 void nautilus_motion_scene_destroy(nautilus_motion_scene* s){delete s;}
+nautilus_error nautilus_motion_scene_gravity(nautilus_motion_scene* s,double gravity){
+    if(!s||!positive(gravity))return NAUTILUS_INVALID_ARGUMENT;
+    s->gravity=gravity;return NAUTILUS_OK;
+}
 nautilus_error nautilus_motion_scene_buildings(nautilus_motion_scene* s,const nautilus_motion_obstacle* rows,uint32_t count){
     if(!s||count>128||!valid_rows(rows,count,obstacle))return NAUTILUS_INVALID_ARGUMENT;
     try{s->collision.buildings({rows,count});return NAUTILUS_OK;}catch(...){return NAUTILUS_INTERNAL_ERROR;}

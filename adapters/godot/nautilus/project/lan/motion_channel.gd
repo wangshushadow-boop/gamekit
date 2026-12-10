@@ -33,6 +33,7 @@ func poll(frame,latest:Dictionary)->void:
 		last_reply=now
 		if not msg.has("motion") or latest.is_empty():continue
 		var row:Array=msg.motion
+		if row.size()!=9:continue
 		var id:=int(row[0])
 		var tick:=int(msg.tick)
 		if id not in PackedInt64Array(latest.players) or tick<=int(reliable_ticks.get(id,-1)):continue
@@ -76,6 +77,7 @@ func merge(packet:Dictionary)->void:
 		var row:Array=seen[id].motion
 		actor[1]=row[1]
 		actor[2]=row[2]
+		actor[7]=row[3]
 		for fighter in packet.combat:
 			if int(fighter.id)==id:
 				fighter.world_origin=row[3]
@@ -83,6 +85,7 @@ func merge(packet:Dictionary)->void:
 				break
 		if id==int(packet.self):
 			packet.ack=row[5]
+			packet.local_motion=[row[4],row[6],row[7],row[8]]
 			packet.local_motion_tick=int(seen[id].tick)
 
 func interpolate(frame,dt:float)->void:

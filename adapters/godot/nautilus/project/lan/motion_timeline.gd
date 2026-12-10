@@ -1,5 +1,5 @@
 extends RefCounted
-# 走路和动作位移共享球面投影、障碍约束、输入重放与服务端位置校正。
+# GDScript 仅管理网络时间、输入历史和表现纠偏；实际推进由独立 C++ Jolt 预测器完成。
 var foot:=Vector3.ZERO
 var facing:=Vector3.FORWARD
 var correction:=Vector3.ZERO
@@ -8,7 +8,14 @@ var pending:Array=[]
 var movement:=Vector3.ZERO
 var look:=Vector3.ZERO
 var radius:=256.0
-var obstacles:Array=[]
+var predictor:NautilusBridge
+var prediction_state:Dictionary={}
+var body_radius:=.32
+var body_height:=1.8
+var accumulator:=0.
+var launch_seq:=-1
+var reliable_ack:=-1
+var failed:=false
 var samples:Array=[]
 var playback:=-1.0
 var last_arrival:=-1.0
@@ -18,6 +25,18 @@ var last_confirmed:=-1.0
 var predicted_time:=-1.0
 var confirmed_tick:=-1
 var profile:Dictionary={}
+
+func configure(map:Dictionary)->bool:
+	predictor=NautilusBridge.new()
+	radius=float(map.radius)
+	body_radius=float(map.player_radius)
+	return predictor.motion_scene_start(radius,float(map.gravity),map.terrain,map.scenery,map.resources)==0
+
+func update_scene(buildings:Array,actors:Array)->bool:
+	return predictor!=null and predictor.motion_scene_update(buildings,actors)==0
+
+func predicted_height()->float:
+	return float(prediction_state.get("height",0.))
 
 func input(seq:int,velocity:Vector3,direction:Vector3,now:float)->void:
 	# 按键之前的时间仍属于旧速度，尤其是左右冲刺换向时。
@@ -37,50 +56,30 @@ func end_profile()->void:
 	for cmd in pending:cmd[4]={}
 
 func confirm_action(ack:int,stance:int,height:float)->void:
+	reliable_ack=maxi(reliable_ack,ack)
 	if profile.is_empty() or ack<int(profile.seq):return
 	if profile.has("distance"):
 		if stance!=int(5 if profile.action==21 else 4):end_profile()
-	elif height<=.001:end_profile()
-
-func travel(t:float)->float:
-	if not profile.has("distance"):
-		return maxf(0.,profile.speed*t-.5*profile.gravity*t*t)
-	return profile.distance*NautilusBridge.dodge_progress(profile.action,t,profile.duration,profile.curve)
+	else:
+		# 起跳一经权威确认，竖直速度直接来自快照，不能重复施加初速度。
+		end_profile()
 
 func integrate(start:float,end:float)->void:
-	if foot.is_zero_approx():return
-	if movement.is_zero_approx() and profile.is_empty():
-		var direction:=look.slide(foot.normalized())
-		if not direction.is_zero_approx():facing=direction.normalized()
-		return
-	while end>start:
-		var finish:=minf(start+.02,end)
-		var up:=foot.normalized()
-		var delta:=movement.slide(up)*(finish-start)
-		var height:=foot.length()
-		var dodging:=false
-		if not profile.is_empty():
-			var since:=maxf(0.,start-float(profile.time))
-			var until:=maxf(0.,finish-float(profile.time))
-			var distance:=travel(until)-travel(since)
-			if profile.has("distance"):
-				dodging=since<float(profile.duration)
-				if dodging:delta=Vector3(profile.direction).slide(up).normalized()*distance
-			else:height+=distance
-		if not dodging and not look.slide(up).is_zero_approx():facing=look.slide(up).normalized()
-		var next:Vector3=(foot+delta).normalized()
-		for circle in obstacles:
-			# 检查整段位移，快速翻滚也不能在两帧之间越过一个小障碍。
-			var segment:=next-up
-			var length_sq:=segment.length_squared()
-			if length_sq==0.:break
-			var center:Vector3=circle[0]
-			var near:=up+segment*clampf((center-up).dot(segment)/length_sq,0.,1.)
-			if near.distance_squared_to(center)<minf(circle[1],up.distance_squared_to(center)):
-				next=up
-				break
-		foot=next*height
-		start=finish
+	if predictor==null or prediction_state.is_empty() or failed:return
+	accumulator+=maxf(0.,end-start)
+	while accumulator+0.00000001>=.02:
+		var age:=maxf(0.,end-accumulator-float(profile.get("time",end)))
+		var launch:=profile.has("speed") and int(profile.seq)>reliable_ack and int(profile.seq)!=launch_seq
+		var result:Dictionary=predictor.motion_scene_step(prediction_state,movement,look,profile,age,launch,body_radius,body_height)
+		if result.is_empty():
+			failed=true
+			push_error("Nautilus native motion prediction failed")
+			return
+		if launch:launch_seq=int(profile.seq)
+		prediction_state=result
+		foot=result.foot
+		facing=result.f
+		accumulator=maxf(0.,accumulator-.02)
 
 func advance_to(now:float)->void:
 	if last_confirmed<0:return
@@ -92,7 +91,7 @@ func advance_to(now:float)->void:
 	predicted_time=target
 	correction*=exp(-22.0*elapsed)
 
-func confirm(id:int,origin:Vector3,forward:Vector3,ack:int,tick:int,now:float)->void:
+func confirm(id:int,origin:Vector3,forward:Vector3,ack:int,tick:int,now:float,height:float=0.,vertical_speed:float=0.,support_offset:float=0.,air_ready:bool=false)->void:
 	if id==actor_id and tick<=confirmed_tick:return
 	advance_to(now)
 	var old:=foot+correction
@@ -107,6 +106,11 @@ func confirm(id:int,origin:Vector3,forward:Vector3,ack:int,tick:int,now:float)->
 	confirmed_tick=tick
 	foot=origin
 	facing=forward
+	prediction_state={"p":origin.normalized(),"f":forward,"height":height,"vertical_speed":vertical_speed,
+		"support_offset":support_offset,"air_jump_ready":air_ready}
+	accumulator=0.
+	launch_seq=-1
+	failed=false
 	last_confirmed=now
 	predicted_time=now
 	for i in pending.size():

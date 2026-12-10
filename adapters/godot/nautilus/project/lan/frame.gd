@@ -8,8 +8,6 @@ var combat_cache:Dictionary={}
 var remote_tracks:Dictionary={}
 var timeline=preload("motion_timeline.gd").new()
 var actions:=preload("action_playback.gd").new()
-var static_obstacles:Array=[]
-var map_obstacles:Array=[]
 var sprint_speed:float
 var crouch_speed:float
 var player_radius:float
@@ -66,7 +64,8 @@ func apply_motion(row:Array,tick:int)->void:
 	var actor:Dictionary=state.actors[0]
 	var fighter:Dictionary=state.combat_actors[actor.id]
 	var before:Vector3=actor.p
-	timeline.confirm(actor.id,vec(row[3]),vec(row[2]),int(row[5]),tick,clock())
+	if row.size()!=9:return
+	timeline.confirm(actor.id,vec(row[3]),vec(row[2]),int(row[5]),tick,clock(),float(row[4]),float(row[6]),float(row[7]),bool(row[8]))
 	actor.p=vec(row[1])
 	actor.f=vec(row[2])
 	fighter.walk_direction=local_walk_direction(before,actor.p,actor.f)
@@ -76,7 +75,8 @@ func apply_motion(row:Array,tick:int)->void:
 	state.height=fighter.height
 
 func apply(packet:Dictionary)->bool:
-	if not packet.has_all(["action_gates","pose_gates","preview_airborne"]):return false
+	if not packet.has_all(["action_gates","pose_gates","preview_airborne","local_motion"]):return false
+	if not packet.local_motion is Array or packet.local_motion.size()!=4:return false
 	for rows in [packet.action_gates,packet.pose_gates]:
 		if not rows is Array:return false
 		for row in rows:
@@ -88,12 +88,10 @@ func apply(packet:Dictionary)->bool:
 		var map:Dictionary=packet.map
 		timeline=preload("motion_timeline.gd").new()
 		actions=preload("action_playback.gd").new()
-		timeline.radius=map.radius
+		if not map.has("gravity") or not timeline.configure(map):return false
 		player_radius=map.player_radius
 		sprint_speed=map.sprint_speed
 		crouch_speed=map.crouch_speed
-		map_obstacles=map.scenery+map.resources
-		update_prediction_config([sprint_speed,crouch_speed,player_radius],true)
 		terrain=catalog.terrain()
 		if map.terrain.size()!=terrain.heights.size():return false
 		var heights:=PackedFloat32Array()
@@ -120,8 +118,12 @@ func apply(packet:Dictionary)->bool:
 		actor_cache.erase(int(id))
 		combat_cache.erase(int(id))
 		remote_tracks.erase(int(id))
-	for x in packet.actors:actor_cache[int(x[0])]=x
-	if packet.has("action_config"):actions.config=packet.action_config
+	for x in packet.actors:
+		if not x is Array or x.size()!=10:return false
+		actor_cache[int(x[0])]=x
+	if packet.has("action_config"):
+		actions.config=packet.action_config
+		if timeline.predictor==null or timeline.predictor.motion_scene_gravity(float(actions.config.gravity))!=0:return false
 	for x in packet.combat:
 		var id:=int(x.id)
 		combat_cache[id]=combat(x)
@@ -148,19 +150,18 @@ func apply(packet:Dictionary)->bool:
 	var local:Dictionary=actors[0]
 	var before:Dictionary=previous.get(local.id,local)
 	state.combat_actors[local.id].walk_direction=local_walk_direction(before.p,local.p,local.f)
-	# 预测最多前推 250 ms，仅检查足够覆盖这段路程的障碍。
-	var range_m:=maxf(float(packet.attributes.speed),sprint_speed)*.4+2.
-	timeline.obstacles.clear()
-	for obstacle in static_obstacles:
-		if local.p.distance_to(obstacle[0])<sqrt(obstacle[1])+range_m/timeline.radius:
-			timeline.obstacles.append(obstacle)
-	for x in packet.buildings:timeline.obstacles.append(circle(vec(x[2]),x[4]))
-	for row in actors:
-		var fighter:Dictionary=state.combat_actors.get(row.id,{})
-		if row.id==local.id:
-			timeline.confirm(row.id,fighter.world_origin,row.f,int(packet.ack),int(packet.get("local_motion_tick",packet.tick)),clock())
-		else:
-			if row.kind==0 and row.mode!=6:timeline.obstacles.append(circle(row.p,player_radius))
+	# 建筑及角色碰撞形状使用服务端的米制数据。死亡/离线/本机角色不作为自身障碍。
+	var nearby:Array=[]
+	for row in actor_cache.values():
+		if int(row[0])!=local.id and float(row[5])>0:nearby.append(row)
+	if not timeline.update_scene(packet.buildings,nearby):return false
+	var self_row:Array=actor_cache[local.id]
+	timeline.body_radius=float(self_row[8])
+	timeline.body_height=float(self_row[9])
+	var local_motion:Array=packet.local_motion
+	var fighter:Dictionary=state.combat_actors[local.id]
+	timeline.confirm(local.id,fighter.world_origin,local.f,int(packet.ack),int(packet.get("local_motion_tick",packet.tick)),clock(),
+		float(local_motion[0]),float(local_motion[1]),float(local_motion[2]),bool(local_motion[3]))
 	# 各实体按实际收到的采样推进插值时钟，低频角色不会被重复的旧位置打断。
 	for x in packet.actors:
 		var id:=int(x[0])
@@ -211,24 +212,18 @@ func apply(packet:Dictionary)->bool:
 static func clock()->float:
 	return Time.get_ticks_usec()*.000001
 
-func update_prediction_config(values:Array,rebuild:bool=false)->void:
+func update_prediction_config(values:Array)->void:
 	sprint_speed=float(values[0])
 	crouch_speed=float(values[1])
-	if rebuild or player_radius!=float(values[2]):
-		player_radius=float(values[2])
-		static_obstacles.clear()
-		for x in map_obstacles:static_obstacles.append(circle(vec(x[0]),x[2]))
-
-func circle(p:Vector3,r:float)->Array:
-	return [p,pow((r+player_radius)/timeline.radius,2)]
+	player_radius=float(values[2])
+	timeline.body_radius=player_radius
 
 func predict(seq:int,move:Vector3,face:Vector3,flags:int,action:int=0,packet:Dictionary={},item:int=0)->void:
 	var now:=clock()
 	actions.input(seq,action,flags,move,packet,state,now,timeline,item)
 	if action!=0:return
 	var speed:=NautilusBridge.stance_speed(actions.preview_stance,actions.preview_aim,state.attributes.speed,sprint_speed,crouch_speed)
-	speed*=state.movement_scale*state.surface_scale
-	if state.dodge_phase>=0:speed=0
+	speed*=state.movement_scale
 	timeline.input(seq,move*speed,face,now)
 
 func interpolate(dt:float,now:float)->void:
@@ -238,6 +233,8 @@ func interpolate(dt:float,now:float)->void:
 	local.p=fighter.world_origin.normalized()
 	local.f=timeline.facing
 	state.world_origin=fighter.world_origin
+	fighter.height=timeline.predicted_height()
+	state.height=fighter.height
 	if not timeline.movement.is_zero_approx():
 		# 横移方向接近垂直时，球面投影的微小波动不应反转步行动画。
 		fighter.walk_direction=-1 if timeline.movement.normalized().dot(local.f) < -0.1 else 1

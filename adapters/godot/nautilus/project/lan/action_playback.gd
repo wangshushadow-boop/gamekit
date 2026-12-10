@@ -95,7 +95,7 @@ func input(seq:int,action:int,flags:int,direction:Vector3,packet:Dictionary,stat
 	command.key=key if action!=0 else 0
 	if action in [18,21]:
 		command.duration=config.step_s if action==21 else config.roll_s
-		command.distance=float(config.step_m if action==21 else config.roll_m)*state.surface_scale
+		command.distance=float(config.step_m if action==21 else config.roll_m)
 		command.curve=PackedFloat64Array(config.curve)
 	elif action in [22,23,30,31,3,20,29,32]:
 		command.preview=rules[row]
@@ -161,9 +161,7 @@ func preview(f:Dictionary,cmd:Dictionary,now:float)->void:
 	elif action==28 and not cmd.air:
 		f.attack.jump_charge_phase=minf(1.,age/float(config.jump_s))
 	elif (action==4 and not cmd.air) or (action==28 and cmd.air):
-		var rise:=maxf(0.,cmd.speed*age-.5*cmd.gravity*age*age)
 		if action==4:f.attack.stage=0
-		f.height+=rise
 		f.attack.jump_charge_phase=0.
 
 
@@ -190,8 +188,12 @@ func draw(frame,dt:float,now:float,motion_tracks:Dictionary={})->Dictionary:
 		if id==local.id:
 			for cmd in pending:
 				if now-float(cmd.time)<=.4:preview(f,cmd,now)
+			if frame.timeline.predictor!=null and not frame.timeline.prediction_state.is_empty():
+				frame.timeline.advance_to(now)
+				f.height=frame.timeline.predicted_height()
 			rendered.attack=f.attack
 			rendered.stance=f.stance
+			rendered.height=f.height
 		# 同一动作的确认帧从当前姿势接续，新的实例、受击或取消立即采用权威状态。
 		var old:Dictionary=last_pose.get(id,{})
 		if not old.is_empty() and old.stance==f.stance and f.dodge_phase>=0 and old.dodge>=0 and old.dodge-f.dodge_phase<.45:

@@ -18,6 +18,7 @@ struct InterestWorld {
     double radius,near2,mid2,enter2,leave2;
     SpatialHash grid;
     std::vector<nautilus_actor> actors;
+    std::vector<nautilus_motion_collider> colliders;
     std::unordered_map<uint64_t,size_t> indices,combat_indices;
     std::unordered_map<uint64_t,std::vector<uint64_t>> enemies;
     std::vector<nautilus_actor_combat_frame> combat;
@@ -40,7 +41,7 @@ struct InterestWorld {
     }
     InterestWorld(Game& game,const InterestRules& config):InterestWorld(config,game.snapshot_header().radius){
         std::vector<std::pair<ActorId,ActorId>> targets;
-        game.network_actors(actors,targets);
+        game.network_actors(actors,targets,&colliders);
         index_actors();
         for(auto [a,b]:targets){
             enemies[a].push_back(b);

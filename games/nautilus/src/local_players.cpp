@@ -206,10 +206,13 @@ std::optional<Game::LocalMotion> Game::player_motion(uint64_t session)const{
     const auto it=session_members_.find(session);
     if(it==session_members_.end())return std::nullopt;
     const auto& actor=actors_[members_[it->second].index];
-    return LocalMotion{actor.id,actor.pose,add(combat_executor_.ground_position(actor),scale(actor.pose.p,actor.height_)),actor.height_};
+    return LocalMotion{actor.id,actor.pose,add(combat_executor_.ground_position(actor),scale(actor.pose.p,actor.height_)),
+                       actor.height_,actor.vertical_speed_,actor.support_offset_m,actor.control->air_jump_ready_};
 }
 
-void Game::network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pair<ActorId,ActorId>>& targets)const{
+void Game::network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pair<ActorId,ActorId>>& targets,
+                          std::vector<nautilus_motion_collider>* colliders)const{
+    if(colliders){colliders->clear();colliders->reserve(actors_.size());}
     rows.resize(actors_.size());
     read_actors(rows);
     size_t count=0;
@@ -220,6 +223,11 @@ void Game::network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pai
         if(actor.target_id)targets.emplace_back(actor.id,actor.target_id);
         const auto execution=action_system_.execution(actor);
         if(execution.target&&execution.target!=actor.target_id)targets.emplace_back(actor.id,execution.target);
+        if(colliders){
+            const auto body=movement_system_.body_profile(actor.kind);
+            const auto base=scale(actor.pose.p,config_.radius+planet_.height(actor.pose.p)+actor.height_+actor.support_offset_m);
+            colliders->push_back({base,actor.pose.p,body.radius,body.height});
+        }
         rows[count++]=rows[i];
     }
     rows.resize(count);
@@ -236,6 +244,8 @@ std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_a
     for(size_t i=0;i<view.slots.size();++i)if(view.slots[i])view.slot_gears[i]=inventory_system_.item_gear_for(actor.id,view.slots[i]);
     view.movement_scale=actor.status.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));
     view.surface_scale=movement_system_.water_at(actor.pose.p)?.5:1.;
+    view.motion={actor.pose.p,actor.pose.f,actor.height_,actor.vertical_speed_,actor.support_offset_m,
+                 uint32_t(actor.control->air_jump_ready_)};
     view.action_preview=action_system_.player_preview(actor);
     for(auto& entry:view.action_preview.commands)if(!entry.clip.empty())entry.contact=combat_executor_.geometry().contact_phase(entry.clip);
     for(const auto& item:view.inventory.items){

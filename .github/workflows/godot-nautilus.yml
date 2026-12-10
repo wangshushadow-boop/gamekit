@@ -49,12 +49,26 @@ jobs:
           cmake --build build/godot --target nautilus_godot -j2
       - name: Verify Jolt movement before scene assets
         run: |
-          cmake --build build/godot --target nautilus_planet_motion_test nautilus_planet_physics_test nautilus_server -j2
-          ctest --test-dir build/godot -R 'nautilus\.(planet_motion|planet_physics|jolt_platform)$' -V
+          cmake --build build/godot --target nautilus_planet_motion_test nautilus_motion_prediction_test nautilus_planet_physics_test nautilus_server -j2
+          ctest --test-dir build/godot -R 'nautilus\.(planet_motion|motion_prediction|planet_physics|jolt_platform)$' -V
       - name: CI provision Godot runtime
         run: |
           curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+      - name: Godot motion prediction without scene assets
+        run: |
+          project="$RUNNER_TEMP/nautilus-motion"
+          godot="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
+          mkdir -p "$project/bin" "$project/lan"
+          printf '%s\n' 'config_version=5' '[rendering]' 'renderer/rendering_method="gl_compatibility"' > "$project/project.godot"
+          cp adapters/godot/nautilus/project/nautilus.gdextension "$project/"
+          cp adapters/godot/nautilus/project/lan/{motion_timeline,frame,action_playback,motion_channel,weak_link_test}.gd "$project/lan/"
+          cp adapters/godot/nautilus/project/data_paths.gd "$project/"
+          cp build/godot/adapters/godot/nautilus/libnautilus_godot.so build/godot/games/nautilus/libnautilus_api.so "$project/bin/"
+          set -o pipefail
+          "$godot" --headless --path "$project" --script res://lan/weak_link_test.gd -- --motion-only 2>&1 | tee "$RUNNER_TEMP/nautilus-motion.log"
+          grep -F 'Nautilus native motion timeline smoke OK' "$RUNNER_TEMP/nautilus-motion.log"
+          if grep -E 'SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/nautilus-motion.log"; then exit 1; fi
       - name: Godot homestead integration without scene assets
         run: |
           project="$RUNNER_TEMP/nautilus-homestead"

@@ -25,8 +25,15 @@ var rollback:=0.0
 var wall_frames:=0
 var confirmed_seq:=0
 
+func configure_test_track(track)->bool:
+	var terrain:Array=[]
+	terrain.resize(129*65)
+	terrain.fill([0.,0])
+	return track.configure({"radius":256.,"player_radius":.32,"gravity":10.,"terrain":terrain,"scenery":[],"resources":[]})
+
 func check_lateral_prediction()->bool:
 	var track:=preload("motion_timeline.gd").new()
+	if not configure_test_track(track):return false
 	var origin:=Vector3.UP*256.0
 	track.confirm(1,origin,Vector3.RIGHT,0,1,0.)
 	track.input(1,Vector3.RIGHT*6.,Vector3.RIGHT,0.)
@@ -34,7 +41,8 @@ func check_lateral_prediction()->bool:
 	# 在两帧之间从右冲刺切到左。没有新回包时，两段位移应按各自持续时间积分。
 	track.input(2,Vector3.LEFT*6.,Vector3.LEFT,.025)
 	var turn:Vector3=track.display(.033)
-	if absf(first.x-.096)>.001 or absf(turn.x-.102)>.001:return false
+	# 未满 20ms 不推进；跨过第一步后旧输入产生 0.12m 位移。
+	if absf(first.x)>.001 or absf(turn.x-.12)>.005:return false
 	# 同时刻连续收发快照和绘制不应改变显示位置，也不能接受迟到的旧 tick。
 	track.confirm(1,origin,Vector3.LEFT,2,3,.033)
 	track.confirm(1,origin+Vector3.RIGHT,Vector3.RIGHT,1,2,.033)
@@ -46,6 +54,10 @@ func _initialize()->void:
 	if not check_lateral_prediction() or not check_action_motion() or not check_action_preview():
 		push_error("移动和动作预测的时间、位移或确认不一致")
 		quit(1)
+		return
+	if "--motion-only" in OS.get_cmdline_user_args():
+		print("Nautilus native motion timeline smoke OK")
+		quit(0)
 		return
 	Engine.max_fps=60
 	codes=[OS.get_environment("LAN_GUEST"),OS.get_environment("LAN_OWNER")]
@@ -62,6 +74,7 @@ func _initialize()->void:
 
 func check_action_motion()->bool:
 	var motion:=preload("motion_timeline.gd").new()
+	if not configure_test_track(motion):return false
 	var origin:=Vector3.UP*256.
 	motion.confirm(1,origin,Vector3.RIGHT,0,1,0.)
 	var cmd:={"seq":1,"time":0.,"action":21,"duration":.32,"distance":5.,"direction":Vector3.RIGHT,"curve":PackedFloat64Array()}
@@ -69,7 +82,7 @@ func check_action_motion()->bool:
 	# 行走输入继续到达，也不能重复叠加闪身位移。
 	motion.input(2,Vector3.RIGHT*3.,Vector3.RIGHT,.08)
 	var half:=motion.display(.16)
-	if absf(half.x-2.5)>.002:return false
+	if absf(half.x-2.5)>.03:return false
 	motion.confirm_action(2,0,0.)
 	motion.confirm(1,origin,Vector3.RIGHT,2,2,.16)
 	if not motion.profile.is_empty():return false
@@ -77,13 +90,16 @@ func check_action_motion()->bool:
 	motion.input(3,Vector3.ZERO,Vector3.RIGHT,.16)
 	motion.start_profile(jump,.16)
 	motion.display(.26)
-	return absf(motion.foot.length()-origin.length()-.45)<.001
+	# 半隐式 Euler 固定步：5 次步进后的理论离地约 0.44m，允许网格接触误差。
+	return absf(motion.predicted_height()-.44)<.03 and not motion.failed
 
 static func gate(command:int,clip:String="",duration:float=0.,required:int=3)->Array:
 	return [command,clip,duration,3,required,0,1,0,0,0,0,0,[],command,0.,0.,0,0.,0.,.1,.48]
 
 func check_action_preview()->bool:
 	var frame:=preload("frame.gd").new()
+	if not configure_test_track(frame.timeline):return false
+	frame.timeline.confirm(1,Vector3.UP*256.,Vector3.RIGHT,0,1,0.)
 	var playback=frame.actions
 	playback.config={"charge_s":1.,"jump_s":.4,"switch_s":.3,"jump_min":4.,"jump_max":6.,"gravity":10.,"prepare_s":.1,"heavy_s":.4}
 	var attack:={"stage":0,"serial":0,"animation":"","pose_phase":-1.,"jump_charge_phase":0.,"attack_charge_phase":0.}
@@ -152,6 +168,7 @@ func check_action_preview()->bool:
 	# 即使没有本机预测轨迹，服务端给出的离地高度也应阻止预播。
 	fighter.height=.3
 	frame.state.height=.3
+	frame.timeline.confirm(1,Vector3.UP*256.3,Vector3.RIGHT,10,15,.28,.3,0.,0.,true)
 	packet.action_gates=[gate(22,"slash_a",.5)]
 	packet.preview_airborne=true
 	playback.update_permissions(packet,.3)
@@ -161,6 +178,7 @@ func check_action_preview()->bool:
 	playback.input(12,23,0,Vector3.ZERO,packet,frame.state,.31,frame.timeline)
 	fighter.height=0.
 	frame.state.height=0.
+	frame.timeline.confirm(1,Vector3.UP*256.,Vector3.RIGHT,12,17,.32)
 	packet.action_gates=[gate(22,"slash_a",.5)]
 	packet.preview_airborne=false
 	playback.update_permissions(packet,0.)

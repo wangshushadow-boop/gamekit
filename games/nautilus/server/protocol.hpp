@@ -109,7 +109,7 @@ inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int res
         const auto& cfg=g.movement_config();
         o<<",\"sprint_speed\":"<<cfg.sprint_speed<<",\"crouch_speed\":"<<cfg.crouch_speed
          <<",\"width\":"<<planet.width<<",\"height\":"<<planet.height
-         <<",\"player_radius\":"<<cfg.player_radius_m;
+         <<",\"player_radius\":"<<cfg.player_radius_m<<",\"gravity\":"<<cfg.gravity;
         o<<",\"visuals\":[[\"\",false]";
         for(uint32_t id=1;id<=g.gear_count();++id){
             nautilus_gear_info info{};
@@ -136,6 +136,8 @@ inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int res
     rows("slot_gears",view.slot_gears,[&](auto gear){o<<gear;});
     o<<",\"movement_scale\":"<<view.movement_scale<<",\"surface_scale\":"<<view.surface_scale;
     o<<",\"preview_airborne\":"<<(view.action_preview.airborne?"true":"false");
+    o<<",\"local_motion\":["<<view.motion.height_m<<','<<view.motion.vertical_speed_mps<<','
+     <<view.motion.support_offset_m<<','<<view.motion.air_jump_ready<<']';
     const auto write_gate=[&](const auto& entry){
         const auto& gate=entry.gate;
         o<<'['<<entry.command<<','<<std::quoted(entry.clip)<<','<<entry.duration<<','<<entry.tags
@@ -160,7 +162,9 @@ inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int res
     rows("switch_clips",view.switch_clips,[&](const auto& item){o<<'['<<item.first<<','<<std::quoted(item.second)<<']';});
     rows("actors",interest.updates,[&](auto id){
         const auto& x=world.actors[world.indices.at(id)];
-        o<<'['<<x.id<<','<<x.p<<','<<x.f<<','<<x.kind<<','<<x.mode<<','<<x.hp<<','<<x.max_health<<']';
+        const auto& collider=world.colliders[world.indices.at(id)];
+        o<<'['<<x.id<<','<<x.p<<','<<x.f<<','<<x.kind<<','<<x.mode<<','<<x.hp<<','<<x.max_health
+         <<','<<collider.base<<','<<collider.radius<<','<<collider.height<<']';
     });
     std::vector<size_t> combat;
     for(auto id:interest.updates)if(auto it=world.combat_indices.find(id);it!=world.combat_indices.end())combat.push_back(it->second);

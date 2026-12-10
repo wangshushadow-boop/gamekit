@@ -201,7 +201,7 @@ void send_motion(Game& g,std::vector<Peer>& peers,Clock::time_point now){
         if(!motion)continue;
         std::ostringstream o;
         o<<std::setprecision(11)<<"{\"tick\":"<<g.snapshot_header().tick<<",\"motion\":["<<motion->id<<','<<motion->pose.p<<','<<motion->pose.f
-         <<','<<motion->foot<<','<<motion->height<<','<<p.movement_ack<<"]}\n";
+         <<','<<motion->foot<<','<<motion->height<<','<<p.movement_ack<<','<<motion->vertical_speed<<','<<motion->support_offset<<','<<motion->air_jump_ready<<"]}\n";
         p.output=o.str();p.sent=now;
     }
 }
@@ -247,7 +247,7 @@ void write_datagrams(int fd,Game& g,std::vector<Peer>& peers,const InterestRules
         if(!motion)continue;
         std::ostringstream out;
         out<<std::setprecision(11)<<"{\"tick\":"<<tick<<",\"motion\":["<<motion->id<<','<<motion->pose.p
-           <<','<<motion->pose.f<<','<<motion->foot<<','<<motion->height<<','<<source.movement_ack<<"]}";
+           <<','<<motion->pose.f<<','<<motion->foot<<','<<motion->height<<','<<source.movement_ack<<','<<motion->vertical_speed<<','<<motion->support_offset<<','<<motion->air_jump_ready<<"]}";
         packets.emplace(motion->id,out.str());
     }
     for(auto& dest:peers){

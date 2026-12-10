@@ -38,15 +38,17 @@ build/jolt-server/games/nautilus/nautilus_server --jolt-platform build/jolt-serv
 
 每个席位发送 `MOVE 序号 前进 跳跃`。序号从 1 递增，前进取 -1、0 或 1，跳跃取 0 或 1。例如 `MOVE 1 1 0` 持续前进，`MOVE 2 0 1` 停步并请求一次跳跃。JSON 快照包含步号、平台位置和切向、箱子位置、双方位置和速度、平台支撑状态、箱子接触标志和已接收序号。该隔离场景通过协议客户端验收，正常星球玩法仍从原 LAN 入口启动。
 
-## P1 共享球面运动推进（第一步）
+## P1 共享球面运动推进与客户端局部预测
 
-`nautilus/actor/planet_motion.hpp` 提供无引擎类型的值状态及 `step_planet_motion`，使用独立的 Jolt World 和调用方传入的地表高度。服务端 Motion Provider 已复用该入口；Godot 预测场景、动作时钟和几何同步仍待接入，不应将此阶段视为完整双端统一。现有 GDScript 预测暂未删除，正式替换须以客户端完整集成测试为前提。
+`nautilus/actor/planet_motion.hpp` 提供引擎无关的值状态与步进；`planet_collision_scene.hpp` 统一地形网格、住宅、资源、建筑和角色圆柱碰撞场景。服务端 Motion Provider 使用权威场景，桌面 Godot 通过 `nautilus_motion_scene_*` C ABI 和 GDExtension 使用独立 Jolt World。预测器不创建 Game，不执行伤害、体力扣除、物品、资源、生产或世界模拟。地表高度和坡面速度公式也由两端共用。
 
-使用上文的 Jolt 构建目录运行：
+预测输入为动作准入后的速度、朝向、起跳和闪避描述，固定步长 20ms；TCP/UDP 位置校正携带竖直速度、支撑偏移与剩余二段跳状态。建筑和可见角色碰撞体来自权威快照，本机、死亡和离线角色不作为自身障碍。现有网络历史、快照确认和渲染插值仍留在适配器，P4 再统一。预测场景不足、网络延迟、服务器独占的体力/动作裁决均可能造成纠偏，不保证所有跨平台浮点结果逐位相同。
+
+桌面依赖与既有 Jolt 5.3 一致，无新增下载脚本。浏览器轻客户端不链接 Jolt；原生 Jolt 预测接口仅在本地 SDK 可用的构建中提供。
 
 ```bash
-cmake --build build/jolt-server --target nautilus_planet_motion_test nautilus_planet_physics_test nautilus_server -j8
-ctest --test-dir build/jolt-server -R 'nautilus\.(planet_motion|planet_physics|jolt_platform)$' -V
+cmake --build build/jolt-server --target nautilus_planet_motion_test nautilus_motion_prediction_test nautilus_planet_physics_test nautilus_server -j8
+ctest --test-dir build/jolt-server -R 'nautilus\.(planet_motion|motion_prediction|planet_physics|jolt_platform)$' -V
 ```
 
-新增测试对两个独立物理场景施加相同已准入的行走与起跳输入，检查脚底位置、朝向、竖直速度、支撑面、落地状态和场景独立性。测试不代表真实 Godot 网络预测或弱网回归。
+原生测试与 Godot 无美术预测测试安排在 CI 的资源准备前；真实联机与弱网仍使用 lan.md 中的实际导出轨迹和测试命令。新增测试结果以 CI 日志为准。

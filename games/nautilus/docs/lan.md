@@ -115,3 +115,9 @@ TCP 登录成功后的首份地图包含本次连接的随机移动通道凭证�
 curl -fL https://github.com/godotengine/webrtc-native/releases/download/1.2.2-stable/godot-extension-webrtc_native.zip -o /tmp/nautilus-webrtc.zip
 echo "98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5  /tmp/nautilus-webrtc.zip" | sha256sum -c - && unzip -oq /tmp/nautilus-webrtc.zip -d build/deps/webrtc
 ```
+
+### 原生预测场景（P1）
+
+桌面客户端不再用 GDScript 公式积分跳跃、球面位移或扫描圆形障碍。收到 map 时建立独立 Jolt 场景，可靠快照更新建筑与在线角色碰撞体。位置包 motion 在既有六个字段之后追加 vertical_speed_mps、support_offset_m、air_jump_ready；可靠快照 local_motion 传递同一状态，actor 行追加碰撞体脚底坐标、半径和高度。开发版本要求客户端与服务端同版，无旧协议兼容分支。世界状态仍以服务器为准，预测窗口维持 250ms，网络输入历史及插值统一属于 P4。
+
+不需要美术的预测冒烟：在含 GDExtension 的 Godot 工程执行 `"$GODOT" --headless --path "$P" --script res://lan/weak_link_test.gd -- --motion-only`。
