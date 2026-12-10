@@ -7,6 +7,7 @@ set(NAUTILUS_SOURCES
     src/spatial/spatial_system.cpp
     src/actor/actor_runtime.cpp
     src/actor/state_controller.cpp
+    src/actor/actor_simulation.cpp
     src/systems/action_system.cpp
     src/actor/actor_registry.cpp
     src/controllers/player_controller.cpp

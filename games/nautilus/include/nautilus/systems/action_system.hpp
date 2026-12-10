@@ -63,6 +63,11 @@ public:
     nautilus_attack_state attack_state(const ActorRuntime& actor)const noexcept{return queries_.attack_state(actor);}
     void tick_actor_status(ActorRuntime& actor,double dt) noexcept;
     bool request_switch(ActorRuntime& actor,uint64_t item){return equipment_.request_switch(actor,item);}
+    void select_quickslot(ActorRuntime& actor,uint32_t index){
+        if(index>=actor.quickslots.size())return;
+        const auto item=actor.quickslots[index];if(!item)return;
+        if(!request_switch(actor,item)&&!ctx_.access_.item_gear(actor.id,item))actor.quickslots[index]=0;
+    }
     void update_switch(ActorRuntime& actor,double dt){return equipment_.update_switch(actor,dt);}
     double switch_phase(const ActorRuntime& actor)const noexcept{return queries_.switch_phase(actor);}
     const ActionPolicies& policies()const noexcept{return queries_.policies();}

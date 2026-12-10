@@ -36,14 +36,17 @@ void EquipmentActions::update_switch(ActorRuntime& actor,double dt) {
     start_switch(actor);
     if(!queries_.switching(actor))return;
     auto& timeline=actor.state.equipment().timeline;
-    const double previous=timeline.progress();timeline.advance(dt);
+    const auto before=timeline.snapshot();const double previous=timeline.progress();timeline.advance(dt);
     if(previous<.5&&timeline.progress()>=.5&&actor.pending_item){
-        const auto item=actor.pending_item;actor.pending_item=0;
+        const auto item=actor.pending_item;
         const auto gear=ctx_.access_.item_gear(actor.id,item);
         const auto slot=gear?static_cast<int32_t>(ctx_.access_.gear_slot(gear-1)):-1;
-        const bool ok=slot>=0&&(item==ctx_.access_.worn_item(actor.id,static_cast<uint32_t>(slot))||
-            ctx_.access_.equip(actor.id,item,slot)==NAUTILUS_OK);
-        if(actor.id==ctx_.actors_.player().id)ctx_.effects_.say(ctx_.effects_.user,ok?NAUTILUS_TOOL_EQUIPPED:NAUTILUS_TRADE_REJECTED);
+        const auto result=slot<0?NAUTILUS_DENIED:item==ctx_.access_.worn_item(actor.id,static_cast<uint32_t>(slot))?
+            NAUTILUS_OK:ctx_.access_.equip(actor.id,item,slot);
+        // 预测没有资产提交权。未知结果在提交边界等待权威快照，不自行改变装备。
+        if(result==NAUTILUS_NOT_READY){timeline.restore(before);return;}
+        actor.pending_item=0;
+        if(actor.id==ctx_.actors_.player().id)ctx_.effects_.say(ctx_.effects_.user,result==NAUTILUS_OK?NAUTILUS_TOOL_EQUIPPED:NAUTILUS_TRADE_REJECTED);
     }
     if(timeline.complete()){timeline.finish();actor.combat->switch_gear_=0;}
 }

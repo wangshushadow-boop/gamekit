@@ -95,37 +95,8 @@ uint32_t Game::combat_actor_count()const noexcept{
 void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const noexcept{
     size_t n=0;
     for(const auto& a:actors_)if(a.control&&a.combat){
-        auto& row=out[n++];row={};const auto state=action_system_.attack_state(a);
-        row.id=a.id;row.height_m=a.height_;row.stance=a.stance_;row.stage=state.stage;row.flags=(a.control->flags_&~uint32_t(NAUTILUS_INPUT_BOW_AIM))|(action_system_.aim_active(a)?uint32_t(NAUTILUS_INPUT_BOW_AIM):0u);
-        row.dodge_phase=action_system_.dodge_elapsed(a)<0?-1.:std::clamp(action_system_.dodge_elapsed(a)/action_system_.dodge_duration(a),0.,1.);
-        row.switch_phase=action_system_.switch_phase(a);
-        row.elapsed_s=state.elapsed_s;row.duration_s=state.duration_s;row.windup_s=state.windup_s;row.active_s=state.active_s;
-        row.charge=state.attack_charge_phase;row.prepare=state.attack_prepare_fraction;row.jump=state.jump_charge_phase;
-        row.evade_direction=state.evade_direction;row.gear=state.gear;row.moving=a.control->walk_!=0||state.stage==NAUTILUS_ATTACK_APPROACH;
-        for(uint32_t i=0;i<NAUTILUS_SLOT_COUNT;++i)row.gears[i]=action_system_.worn(a,i);
-        std::copy(std::begin(state.animation),std::end(state.animation),row.animation);
-        if(state.stage||action_system_.aim_active(a))row.action_direction=a.combat->action_direction_;
-        row.serial=state.serial;row.world_origin=add(combat_executor_.ground_position(a),scale(a.pose.p,a.height_));
-        const auto& geometry=combat_executor_.geometry();
-        const bool projectile=action_system_.has_projectile(state.gear);
-        row.pose_phase=attack_pose_phase(state,projectile,geometry.contact_phase(state.animation));row.guard_phase=0;
-        const auto primary=action_system_.binding(a,InputChannel::primary),secondary=action_system_.binding(a,InputChannel::secondary);
-        row.primary_gear=primary.gear;row.primary_binding=static_cast<uint32_t>(primary.kind);
-        row.secondary_gear=secondary.gear;row.secondary_binding=static_cast<uint32_t>(secondary.kind);
-        row.guard_gear=action_system_.guard_gear(a);
-        if(const auto gear=row.guard_gear){
-            const auto& capability=*weapon_system_.profile(gear).guard;
-            if(const auto* profile=geometry.shield(capability.geometry))row.guard_phase=profile->phase;
-            std::copy(capability.animation.begin(),capability.animation.end(),row.guard_animation);
-        }
-        for(const auto b:{primary,secondary})if(b.kind==BindingKind::aim){
-            const auto& p=*weapon_system_.profile(b.gear).attack->projectile;
-            std::copy(p.aim_animation.begin(),p.aim_animation.end(),row.aim_animation);break;
-        }
-        if(row.switch_phase>=0){
-            const auto& animation=weapon_system_.profile(a.combat->switch_gear_).switch_animation;
-            std::copy(animation.begin(),animation.end(),row.switch_animation);
-        }
+        out[n++]=sample_actor_combat(a,action_system_,weapon_system_,combat_executor_.geometry(),
+            add(combat_executor_.ground_position(a),scale(a.pose.p,a.height_)));
     }
 }
 nautilus_snapshot Game::snapshot_header() const {

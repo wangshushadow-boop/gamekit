@@ -273,6 +273,23 @@ std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_a
     view.movement_scale=actor.status.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));
     view.surface_scale=motion_surface_scale(planet_.surface(actor.pose.p));
     view.motion=*player_motion(session);
+    std::array<uint64_t,NAUTILUS_SLOT_COUNT> worn_items{};
+    std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn_gears{};
+    for(uint32_t k=0;k<NAUTILUS_SLOT_COUNT;++k){
+        worn_items[k]=inventory_system_.worn_item_for(actor.id,k);
+        worn_gears[k]=inventory_system_.worn_for(actor.id,k);
+    }
+    std::vector<ActorItemFact> items;
+    for(const auto& item:view.inventory.items){
+        const auto gear=inventory_system_.item_gear_for(actor.id,item.id);
+        if(gear)items.push_back({item.id,gear,static_cast<uint32_t>(inventory_system_.gear_slot(gear-1))});
+    }
+    const auto facts=characters_.get_snapshot(actor.id);
+    if(facts){
+        const auto& v=facts.value;
+        view.actor_simulation=encode_actor_simulation(actor,{v.alive,v.stamina,v.effective_attributes.max_stamina,
+            v.effective_attributes.movement_speed_mps,v.faction},worn_items,worn_gears,items);
+    }
     view.action_preview=action_system_.player_preview(actor);
     for(auto& entry:view.action_preview.commands)if(!entry.clip.empty())entry.contact=combat_executor_.geometry().contact_phase(entry.clip);
     for(const auto& item:view.inventory.items){

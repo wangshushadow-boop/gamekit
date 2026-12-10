@@ -1,5 +1,5 @@
 #include "nautilus/systems/movement_system.hpp"
-#include "nautilus/actor/action_motion.hpp"
+#include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/systems/action_system.hpp"
 #include <algorithm>
 #include <cmath>
@@ -120,40 +120,24 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     // 无目标巡逻采用慢走，接敌恢复角色原有移速。
     if(player.ai_roam_tick&&!player.target_id)speed=std::min(speed,1.8);
     const auto intent=actions.prepare_motion(player,dt,speed,planet_.surface(player.pose.p),projectile);
-    Vec3 forced_delta{};
-    if(player.status.push_remaining_s>1e-9&&player.status.push_remaining_m>1e-9){
-        const auto before=player.pose;
-        const double slice=std::min(dt,player.status.push_remaining_s);
-        const double displacement=player.status.push_remaining_m*slice/player.status.push_remaining_s;
-        const auto direction=toward(player.pose.p,player.status.push_direction);
-        if(physical){
-            // 击退由权威提供，和主动意图合并后交给共享固定步，不能额外推进重力。
-            forced_delta=scale(direction,ground_speed({player.pose.p,direction},displacement/slice)*slice);
-            player.status.push_direction=direction;
-        }else{
-            execute(player,ActorCommand::move(player.id,direction),displacement,slice,false);
-            player.status.push_direction=player.pose.f;
-            player.pose.f=transport_tangent(before.p,player.pose.p,before.f);
-        }
-        player.status.push_remaining_m=std::max(0.,player.status.push_remaining_m-displacement);
-        player.status.push_remaining_s=std::max(0.,player.status.push_remaining_s-slice);
-    }
-    auto dodge=actions.begin_dodge_step(player,dt);
     if(physical){
-        const auto before=player.pose.p;
-        step_physical_motion(player,input.walk_forward_,intent,dodge,dt,forced_delta,
-            [this](Pose direction,double v){return ground_speed(direction,v);},
+        step_actor_physical(player,actions,intent,dt,
+            [this](Pose direction,double speed){return ground_speed(direction,speed);},
             [&](Vec3 delta,double seconds){move_player(player,delta,seconds,true);});
-        if(dot(forced_delta,forced_delta)>0)
-            player.status.push_direction=transport_tangent(before,player.pose.p,player.status.push_direction);
     }else{
-        // 轻量动物及不启用 Jolt 的原生构建保留实际需要的参考移动器。
-        drive_motion(player.pose,input.walk_forward_,intent,dodge,dt,
-            [&](Vec3 direction,double distance,bool slide){
-                execute(player,ActorCommand::move(player.id,direction),distance,dt,false,slide);
-            });
+        // 参考物理只用于无 Jolt 的原生构建或轻量角色，不再复制 Jolt 步进。
+        const auto push=consume_forced_motion(player.status,dt);
+        if(push.seconds>0){
+            const auto before=player.pose;
+            execute(player,ActorCommand::move(player.id,toward(player.pose.p,player.status.push_direction)),push.distance,push.seconds,false);
+            player.status.push_direction=player.pose.f;player.pose.f=transport_tangent(before.p,player.pose.p,before.f);
+        }
+        auto dodge=actions.begin_dodge_step(player,dt);
+        drive_motion(player.pose,input.walk_forward_,intent,dodge,dt,[&](Vec3 direction,double distance,bool slide){
+            execute(player,ActorCommand::move(player.id,direction),distance,dt,false,slide);
+        });
+        if(dodge.command)input.dodge_direction_=dodge.direction;
     }
-    if(dodge.command)input.dodge_direction_=dodge.direction;
     return intent.speed*intent.water;
 }
 }

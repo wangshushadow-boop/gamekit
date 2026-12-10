@@ -59,8 +59,6 @@ nautilus_error PlayerAssetsSystem::swap_quickslots(uint32_t first,uint32_t secon
 }
 
 void PlayerAssetsSystem::select_quickslot(ActorRuntime& actor,uint32_t index){
-    if(index>=actor.quickslots.size())return;
-    const auto item=actor.quickslots[index];if(!item)return;
-    if(!action_system_.request_switch(actor,item)&&!inventory_system_.item_gear_for(actor.id,item))actor.quickslots[index]=0;
+    action_system_.select_quickslot(actor,index);
 }
 }

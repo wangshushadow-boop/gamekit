@@ -221,6 +221,8 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
             case NAUTILUS_JUMP:locomotion_.jump(actor);break;
             case NAUTILUS_JUMP_PRESS:locomotion_.press_jump(actor);break;
             case actor_switch_command:equipment_.request_switch(actor,action.locked_id);break;
+            case NAUTILUS_QUICKSLOT_1:case NAUTILUS_QUICKSLOT_2:case NAUTILUS_QUICKSLOT_3:case NAUTILUS_QUICKSLOT_4:
+                select_quickslot(actor,action.kind-NAUTILUS_QUICKSLOT_1);break;
             default:if(actor.session)ctx_.effects_.world_command(ctx_.effects_.user,action);break;
         }
     }

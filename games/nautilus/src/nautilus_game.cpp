@@ -47,7 +47,6 @@ void Game::dispatch_world_command(const ActorCommand& action){
     const auto index=actors_.index_of(action.actor_id);
     if(!index||!actors_[*index].session)return;
     auto& player=actors_[*index];
-    if(action.kind>=NAUTILUS_QUICKSLOT_1&&action.kind<=NAUTILUS_QUICKSLOT_4){player_assets_.select_quickslot(player,action.kind-NAUTILUS_QUICKSLOT_1);return;}
     switch(action.kind){
         case NAUTILUS_INTERACT:world_system_.interact(player);break;case NAUTILUS_PLANT:world_system_.plant(player);break;
         case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:
