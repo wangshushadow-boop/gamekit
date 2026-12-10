@@ -24,6 +24,12 @@ else()
     target_link_libraries(nautilus_godot PRIVATE yaml-cpp)
 endif()
 target_link_libraries(nautilus_godot PRIVATE godot::cpp nautilus_api)
+# 扩展只向宿主公开初始化入口；godot-cpp 与业务实现符号不得污染宿主进程。
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(bridge_exports "${CMAKE_CURRENT_SOURCE_DIR}/nautilus_godot.exports")
+    target_link_options(nautilus_godot PRIVATE "LINKER:--version-script=${bridge_exports}")
+    set_property(TARGET nautilus_godot APPEND PROPERTY LINK_DEPENDS "${bridge_exports}")
+endif()
 target_include_directories(nautilus_godot PRIVATE "${GAMEKIT_ROOT}/adapters/godot/common")
 set_target_properties(nautilus_godot PROPERTIES
     BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")

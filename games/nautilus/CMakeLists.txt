@@ -22,6 +22,12 @@ endif()
 add_library(nautilus_api SHARED src/nautilus_api.cpp)
 target_link_libraries(nautilus_api PRIVATE nautilus_core PUBLIC gamekit::common)
 target_include_directories(nautilus_api PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+# Godot 自身也可能链接 Jolt。ELF 动态库只导出公开 C ABI，避免两套 Jolt/模板实例发生符号抢占。
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(api_exports "${CMAKE_CURRENT_SOURCE_DIR}/nautilus_api.exports")
+    target_link_options(nautilus_api PRIVATE "LINKER:--version-script=${api_exports}")
+    set_property(TARGET nautilus_api APPEND PROPERTY LINK_DEPENDS "${api_exports}")
+endif()
 # 原生与 WASM 使用同一组 YAML；combat.yaml 复用模块的规则文件。
 set(DATA_DIR "${CMAKE_CURRENT_BINARY_DIR}/data")
 configure_file(world.yaml "${DATA_DIR}/world.yaml" COPYONLY)

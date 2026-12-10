@@ -1,0 +1,4 @@
+{
+    global: nautilus_library_init;
+    local: *;
+};

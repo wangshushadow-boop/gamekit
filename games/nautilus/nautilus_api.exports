@@ -1,0 +1,4 @@
+{
+    global: nautilus_*;
+    local: *;
+};

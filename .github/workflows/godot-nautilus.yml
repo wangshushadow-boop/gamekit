@@ -41,12 +41,21 @@ jobs:
       - name: CI provision Godot and native dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libyaml-cpp-dev libgl1 libx11-6 libxcursor1 libxinerama1 libxi6 libxrandr2 libasound2t64
+          sudo apt-get install -y libyaml-cpp-dev libgl1 libx11-6 libxcursor1 libxinerama1 libxi6 libxrandr2 libasound2t64 gdb
           git clone --depth 1 --branch 10.0.0-stable https://github.com/godotengine/godot-cpp.git "$RUNNER_TEMP/godot-cpp"
       - name: Compile native Godot bridge independently
         run: |
           cmake -S . -B build/godot -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GODOT=ON -DGAMEKIT_GODOT_CPP_DIR="$RUNNER_TEMP/godot-cpp"
           cmake --build build/godot --target nautilus_godot -j2
+      - name: Verify native extension symbol isolation
+        run: |
+          api=build/godot/games/nautilus/libnautilus_api.so
+          bridge=build/godot/adapters/godot/nautilus/libnautilus_godot.so
+          nm -D --defined-only "$api" | grep -E ' T nautilus_motion_scene_create$'
+          nm -D --defined-only "$bridge" | grep -E ' T nautilus_library_init$'
+          # 动态符号表只能公开 C ABI；JPH、godot-cpp 等内部符号一律不可导出。
+          nm -D --defined-only "$api" | awk '$NF !~ /^nautilus_/ {print; bad=1} END {exit bad}'
+          nm -D --defined-only "$bridge" | awk '$NF != "nautilus_library_init" {print; bad=1} END {exit bad}'
       - name: Verify Jolt movement before scene assets
         run: |
           cmake --build build/godot --target nautilus_planet_motion_test nautilus_motion_prediction_test nautilus_planet_physics_test nautilus_server -j2
@@ -66,7 +75,14 @@ jobs:
           cp adapters/godot/nautilus/project/data_paths.gd "$project/"
           cp build/godot/adapters/godot/nautilus/libnautilus_godot.so build/godot/games/nautilus/libnautilus_api.so "$project/bin/"
           set -o pipefail
-          "$godot" --headless --path "$project" --editor --import
+          # 保留真实导入步骤；失败时采集原生调用栈，不跳过或掩盖崩溃。
+          if "$godot" --headless --path "$project" --editor --import; then
+            :
+          else
+            status=$?
+            gdb --batch -ex 'set debuginfod enabled off' -ex run -ex 'thread apply all bt' --args "$godot" --headless --path "$project" --editor --import || true
+            exit "$status"
+          fi
           for script in motion_timeline action_playback frame motion_channel weak_link_test; do
             "$godot" --headless --path "$project" --check-only --script "res://lan/$script.gd"
           done
