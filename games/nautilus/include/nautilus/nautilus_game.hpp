@@ -188,6 +188,7 @@ public:
         LocalMotion motion{};
         std::string actor_simulation;
     };
+    bool can_attack_actor(ActorId source,ActorId target)const{return action_system_.can_attack(source,target);}
     std::optional<LocalMotion> player_motion(uint64_t session) const;
     std::optional<LocalView> player_view(uint64_t session,bool include_actors=true)const;
     // 一个权威世界只采样一次，再按接收方裁剪。离线角色不进入网络空间索引。

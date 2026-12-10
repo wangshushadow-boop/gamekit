@@ -29,10 +29,15 @@ public:
     }
     double height(Vec3 p)const noexcept{return terrain_height(terrain_,radius_,p);}
     uint32_t surface(Vec3 p)const noexcept{return terrain_surface(terrain_,p);}
+    bool visible(Vec3 from,Vec3 to)const noexcept{
+        return !surface_segment_blocked(scale(from,radius_),scale(to,radius_),static_obstacles_,radius_,0,false)&&
+               !surface_segment_blocked(scale(from,radius_),scale(to,radius_),building_obstacles_,radius_,0,false);
+    }
     void add_scenery(const nautilus_motion_obstacle& row){
+        append_obstacle(static_obstacles_,row);
         add(row.p,row.radius,scenery_height({row.p,row.radius,row.kind,0}));
     }
-    void add_resource(const nautilus_motion_obstacle& row){add(row.p,row.radius,resource_height(row.kind,row.radius));}
+    void add_resource(const nautilus_motion_obstacle& row){append_obstacle(static_obstacles_,row);add(row.p,row.radius,resource_height(row.kind,row.radius));}
     void buildings(std::span<const nautilus_motion_obstacle> rows){
         // 相同建筑快照不重复创建物理体。
         const auto equal=[](const auto& a,const auto& b){
@@ -40,8 +45,8 @@ public:
         };
         if(rows.size()==building_rows_.size()&&std::equal(rows.begin(),rows.end(),building_rows_.begin(),equal))return;
         for(auto id:building_ids_)world.remove(id);
-        building_ids_.clear();building_rows_.clear();
-        for(const auto& row:rows)building_ids_.push_back(add(row.p,row.radius,building_height(row.radius)));
+        building_ids_.clear();building_rows_.clear();building_obstacles_.clear();
+        for(const auto& row:rows){append_obstacle(building_obstacles_,row);building_ids_.push_back(add(row.p,row.radius,building_height(row.radius)));}
         building_rows_.assign(rows.begin(),rows.end());
     }
     void step(MotionBodyState& state,bool& air_jump_ready,double body_radius,double body_height,Vec3 delta,double dt,
@@ -68,6 +73,10 @@ public:
     }
     void optimize(){world.optimize();}
 private:
+    void append_obstacle(std::vector<double>& out,const nautilus_motion_obstacle& row){
+        const auto p=scale(row.p,radius_);out.insert(out.end(),{p.x,p.y,p.z,row.radius});
+    }
+    std::vector<double> static_obstacles_,building_obstacles_;
     static gamekit::physics::Vector vector(Vec3 p){return {p.x,p.y,p.z};}
     uint32_t add(Vec3 p,double r,double h){return world.add_cylinder(vector(scale(p,radius_+height(p))),vector(p),r,h);}
     double radius_;

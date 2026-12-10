@@ -24,22 +24,8 @@ Vec3 vector(Point p){return {p[0],p[1],p[2]};}
 // 无引擎测试的球面参考提供者；框架没有几何算法实现。
 int32_t reference_query(void*,const double* line,const double* spheres,uint32_t count,
     double radius,double margin,int32_t escape){
-    const Vec3 a{line[0],line[1],line[2]}, b{line[3],line[4],line[5]};
-    const Vec3 d{b.x-a.x,b.y-a.y,b.z-a.z};
-    const auto len2=dot(d,d);
-    constexpr double epsilon=1e-10;
-    for(uint32_t n=0;n<count;++n){
-        const auto* s=spheres+4*n;
-        const Vec3 v{a.x-s[0],a.y-s[1],a.z-s[2]}, end{b.x-s[0],b.y-s[1],b.z-s[2]};
-        const double r=radius>0?2*radius*std::sin((s[3]+margin)/(2*radius)):s[3]+margin;
-        const auto start2=dot(v,v),end2=dot(end,end);
-        const auto t=len2>0?std::clamp(-dot(v,d)/len2,0.,1.):0.;
-        const Vec3 closest{v.x+d.x*t,v.y+d.y*t,v.z+d.z*t};
-        const auto near2=dot(closest,closest);
-        if(escape&&start2<r*r&&end2>start2+epsilon&&near2>=start2-epsilon)continue;
-        if(near2<r*r-epsilon)return 1;
-    }
-    return 0;
+    return surface_segment_blocked({line[0],line[1],line[2]},{line[3],line[4],line[5]},
+        {spheres,size_t(count)*4},radius,margin,escape)?1:0;
 }
 bool blocked(SpatialQuery query,std::span<const double> obstacles,double radius,
     Vec3 from,Vec3 to,double clearance,bool escape){

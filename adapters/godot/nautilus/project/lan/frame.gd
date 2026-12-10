@@ -119,7 +119,7 @@ func apply(packet:Dictionary)->bool:
 		combat_cache.erase(int(id))
 		remote_tracks.erase(int(id))
 	for x in packet.actors:
-		if not x is Array or x.size()!=10:return false
+		if not x is Array or x.size()!=11:return false
 		var id:=int(x[0])
 		if actor_cache.has(id) and int(collider_ticks.get(id,-1))>int(packet.tick):
 			var old_row:Array=actor_cache[id]

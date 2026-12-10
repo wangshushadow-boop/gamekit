@@ -93,6 +93,7 @@ protected:
         ClassDB::bind_method(D_METHOD("motion_scene_restore_actor","revision","snapshot"),&NautilusBridge::motion_scene_restore_actor);
         ClassDB::bind_method(D_METHOD("motion_scene_clear_actor"),&NautilusBridge::motion_scene_clear_actor);
         ClassDB::bind_method(D_METHOD("motion_scene_actor_input","move","face","flags","command","target","item","continuous"),&NautilusBridge::motion_scene_actor_input);
+        ClassDB::bind_method(D_METHOD("motion_scene_actor_aim","camera","direction"),&NautilusBridge::motion_scene_actor_aim);
         ClassDB::bind_method(D_METHOD("motion_scene_actor_frame"),&NautilusBridge::motion_scene_actor_frame);
         ClassDB::bind_method(D_METHOD("motion_scene_actor_step","radius","height"),&NautilusBridge::motion_scene_actor_step);
         ClassDB::bind_method(D_METHOD("capture_actor_simulation"),&NautilusBridge::capture_actor_simulation);
@@ -178,10 +179,10 @@ public:
         std::vector<nautilus_motion_collider> nearby;
         nearby.reserve(actors.size());
         for(int i=0;i<actors.size();++i){
-            const Array row=actors[i];if(row.size()!=10)return NAUTILUS_INVALID_ARGUMENT;
+            const Array row=actors[i];if(row.size()!=11)return NAUTILUS_INVALID_ARGUMENT;
             const Array base=row[7],up=row[1];
             if(base.size()!=3||up.size()!=3)return NAUTILUS_INVALID_ARGUMENT;
-            nearby.push_back({motion_array(base),motion_array(up),double(row[8]),double(row[9])});
+            nearby.push_back({motion_array(base),motion_array(up),double(row[8]),double(row[9]),uint64_t(int64_t(row[0])),uint32_t(int(row[3])),uint32_t(int(row[4])),uint32_t(int(row[10]))});
         }
         const auto result=nautilus_motion_scene_buildings(prediction_scene,blocks.data(),uint32_t(blocks.size()));
         return result==NAUTILUS_OK?nautilus_motion_scene_actors(prediction_scene,nearby.data(),uint32_t(nearby.size())):result;
@@ -198,6 +199,7 @@ public:
         return nautilus_motion_scene_actor_input(prediction_scene,motion_vector(move),motion_vector(face),
             uint32_t(flags),uint32_t(command),uint64_t(target),uint64_t(item),uint32_t(continuous));
     }
+    int motion_scene_actor_aim(Vector3 camera,Vector3 direction){return nautilus_motion_scene_actor_aim(prediction_scene,motion_vector(camera),motion_vector(direction));}
     String capture_actor_simulation(){
         const char* bytes=nullptr;uint32_t size=0;
         if(nautilus_capture_actor_simulation(ctx,&bytes,&size)!=NAUTILUS_OK)return {};

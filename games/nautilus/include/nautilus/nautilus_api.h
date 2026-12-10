@@ -87,7 +87,11 @@ typedef struct nautilus_terrain_sample { float height_m; uint32_t surface; } nau
 /* 原生 Jolt 预测场景：与权威 Game 独立，不具备任何世界或战斗写入能力。 */
 typedef struct nautilus_motion_scene nautilus_motion_scene;
 typedef struct nautilus_motion_obstacle { nautilus_vec3 p; double radius; uint32_t kind; } nautilus_motion_obstacle;
-typedef struct nautilus_motion_collider { nautilus_vec3 base,up; double radius,height; } nautilus_motion_collider;
+/* 局部碰撞代理兼作可见角色事实；attackable 是相对接收者的敌对准入事实，不传其他玩家私有属性。 */
+typedef struct nautilus_motion_collider {
+    nautilus_vec3 base,up; double radius,height;
+    uint64_t id; uint32_t kind,mode,attackable;
+} nautilus_motion_collider;
 enum { NAUTILUS_MOTION_CURVE_MAX=64, NAUTILUS_MOTION_CANCEL=1002 };
 typedef struct nautilus_motion_state {
     nautilus_vec3 p,f;
@@ -111,6 +115,7 @@ NAUTILUS_API void nautilus_motion_scene_destroy(nautilus_motion_scene*);
 NAUTILUS_API nautilus_error nautilus_motion_scene_buildings(nautilus_motion_scene*,const nautilus_motion_obstacle*,uint32_t);
 NAUTILUS_API nautilus_error nautilus_motion_scene_actors(nautilus_motion_scene*,const nautilus_motion_collider*,uint32_t);
 /* 恢复本角色动作/运动同 tick 快照，借用已同步的只读规则。 */
+NAUTILUS_API nautilus_error nautilus_motion_scene_actor_aim(nautilus_motion_scene*,nautilus_vec3 camera,nautilus_vec3 direction);
 NAUTILUS_API nautilus_error nautilus_motion_scene_load_rules(nautilus_motion_scene*,const char* root,uint64_t revision);
 NAUTILUS_API nautilus_error nautilus_motion_scene_restore_actor(nautilus_motion_scene*,uint64_t revision,const char* snapshot);
 NAUTILUS_API void nautilus_motion_scene_clear_actor(nautilus_motion_scene*);

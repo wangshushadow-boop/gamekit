@@ -235,7 +235,7 @@ void Game::network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pai
         if(colliders){
             const auto body=movement_system_.body_profile(actor.kind);
             const auto base=scale(actor.pose.p,config_.radius+planet_.height(actor.pose.p)+actor.height_+actor.support_offset_m);
-            colliders->push_back({base,actor.pose.p,body.radius,body.height});
+            colliders->push_back({base,actor.pose.p,body.radius,body.height,actor.id,actor.kind,actor.mode,0});
         }
         rows[count++]=rows[i];
     }

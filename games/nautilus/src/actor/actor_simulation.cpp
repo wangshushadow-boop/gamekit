@@ -4,6 +4,7 @@
 #include <sstream>
 #include <unordered_set>
 #include <stdexcept>
+#include <limits>
 
 namespace nautilus {
 namespace {
@@ -45,7 +46,7 @@ std::string encode_actor_simulation(const ActorRuntime& actor,const ActionActorF
     if(!actor.control||!actor.combat)return {};
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
     const auto& i=*actor.control;const auto& c=*actor.combat;const auto& st=actor.status;
-    o<<1<<' '<<actor.id<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
+    o<<2<<' '<<actor.id<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
     write_vec(o,actor.pose.p);write_vec(o,actor.pose.f);
     o<<actor.height_<<' '<<actor.vertical_speed_<<' '<<actor.support_offset_m<<' ';
     o<<i.flags_<<' '<<i.walk_<<' '<<i.steer_<<' '<<i.jump_charge_s_<<' '<<i.air_jump_ready_<<' '<<i.air_jump_press_<<' ';
@@ -65,6 +66,10 @@ std::string encode_actor_simulation(const ActorRuntime& actor,const ActionActorF
      <<std::quoted(c.attack_definition_?c.attack_definition_->id:std::string{})<<' ';
     o<<unsigned(c.sustained.kind)<<' '<<c.sustained.gear<<' '<<c.sustained.item<<' '<<c.sustained.age_s<<' '<<c.sustained.perfect_used<<' ';
     write_vec(o,c.action_direction_);
+    o<<c.melee_target_.value_or(0)<<' '<<c.projectile_target_<<' '<<actor.target_id<<' '<<c.attack_resolved_<<' ';
+    write_vec(o,c.swing_from_);write_vec(o,c.swing_toward_);
+    o<<bool(c.gather_target_)<<' ';if(c.gather_target_)o<<*c.gather_target_<<' ';
+    o<<bool(c.aim_ray_)<<' ';if(c.aim_ray_){write_vec(o,c.aim_ray_->camera);write_vec(o,c.aim_ray_->direction);}
     // 当前阶段使用的实例序号、装备、资源预算来自同一权威 tick。
     o<<facts.alive<<' '<<facts.stamina<<' '<<facts.max_stamina<<' '<<facts.movement_speed_mps<<' '<<std::quoted(facts.faction)<<' ';
     for(auto id:actor.quickslots)o<<id<<' ';
@@ -79,7 +84,7 @@ std::optional<ActorSimulationState> decode_actor_simulation(std::string_view tex
     ActorSimulationState out;auto& a=out.actor;a.enable_weapon_control();a.player_id=a.session=1;
     auto& i=*a.control;auto& c=*a.combat;auto& st=a.status;
     uint32_t version=0;
-    if(!(in>>version>>a.id>>a.mode>>a.stance_>>a.pending_item)||version!=1||!a.id||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
+    if(!(in>>version>>a.id>>a.mode>>a.stance_>>a.pending_item)||version!=2||!a.id||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
     if(!read_vec(in,a.pose.p)||!read_vec(in,a.pose.f)||!valid_pose(a.pose)||
        !(in>>a.height_>>a.vertical_speed_>>a.support_offset_m)||!nonnegative(a.height_)||
        !std::isfinite(a.vertical_speed_)||!std::isfinite(a.support_offset_m))return {};
@@ -118,6 +123,13 @@ std::optional<ActorSimulationState> decode_actor_simulation(std::string_view tex
     if(!(in>>sustained>>c.sustained.gear>>c.sustained.item>>c.sustained.age_s>>c.sustained.perfect_used)||
        sustained>unsigned(AbilityKind::aim)||!nonnegative(c.sustained.age_s)||!read_vec(in,c.action_direction_))return {};
     c.sustained.kind=static_cast<AbilityKind>(sustained);
+    ActorId melee=0;bool gathering=false,aiming=false;
+    if(!(in>>melee>>c.projectile_target_>>a.target_id>>c.attack_resolved_)||
+        !read_vec(in,c.swing_from_)||!read_vec(in,c.swing_toward_)||!(in>>gathering))return {};
+    if(melee)c.melee_target_=melee;
+    if(gathering){size_t resource=0;if(!(in>>resource)||resource>=100000)return {};c.gather_target_=resource;}
+    if(!(in>>aiming))return {};
+    if(aiming){AimRay ray{};if(!read_vec(in,ray.camera)||!read_vec(in,ray.direction)||!valid_unit(ray.direction))return {};c.aim_ray_=ray;}
     auto& f=out.facts;
     if(!(in>>f.alive>>f.stamina>>f.max_stamina>>f.movement_speed_mps>>std::quoted(f.faction))||
        !nonnegative(f.stamina)||!nonnegative(f.max_stamina)||f.stamina>f.max_stamina+.001||!nonnegative(f.movement_speed_mps))return {};

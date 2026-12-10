@@ -161,7 +161,7 @@ inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int res
         const auto& x=world.actors[world.indices.at(id)];
         const auto& collider=world.colliders[world.indices.at(id)];
         o<<'['<<x.id<<','<<x.p<<','<<x.f<<','<<x.kind<<','<<x.mode<<','<<x.hp<<','<<x.max_health
-         <<','<<collider.base<<','<<collider.radius<<','<<collider.height<<']';
+         <<','<<collider.base<<','<<collider.radius<<','<<collider.height<<','<<g.can_attack_actor(view.self,x.id)<<']';
     });
     std::vector<size_t> combat;
     for(auto id:interest.updates)if(auto it=world.combat_indices.find(id);it!=world.combat_indices.end())combat.push_back(it->second);
