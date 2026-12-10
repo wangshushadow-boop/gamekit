@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "combat_fixture.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -43,7 +43,7 @@ int main(int argc,char** argv){
     candidates.stamina=100;candidates.attacks[2].admissible=false;
     CHECK(npc.choose_attack(candidates,15,false)->option.gear==1);
     // 真实 Game 调度：两通道同时为攻击，距离使副手得分更高。
-    // 放在玩家左侧，避开默认位于 (1,-3) 的兔子，保证最近敌人的距离不落入主手射程。
+    // 通过真实视野在观察者前方放置目标，距离超出主手射程但处于副手射程。
     {
         std::ifstream source(root/"templates/combat/weapons.yaml");
         std::string yaml{std::istreambuf_iterator<char>(source),{}};
@@ -58,6 +58,8 @@ int main(int argc,char** argv){
         const auto unobstructed=[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;};
         dual.set_spatial_query({unobstructed,nullptr});
         std::vector<nautilus_actor_combat_frame> frames(dual.combat_actor_count());
+        CHECK(frames.size()==2);dual.read_combat_actors(frames);
+        CHECK(test::place_player_in_view(dual,frames[1].id,3.4));
         bool attacked=false;
         for(int i=0;i<150&&!attacked;++i){
             dual.update(20);dual.read_combat_actors(frames);

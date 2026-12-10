@@ -14,3 +14,15 @@ endforeach()
 file(READ "${DATA_DIR}/templates/equipment/catalog.yaml" gear)
 string(REGEX REPLACE "(definition_id: nautilus_(sword|shield|helmet|chest|leggings|boots|ring),[^\n]*starter_equip: )false" "\\1true" gear "${gear}")
 file(WRITE "${SCENARIO}/templates/equipment/catalog.yaml" "${gear}")
+
+# 战斗反馈用例需要确定的三个初始动物，避免产品配置中的随机敌人干扰指定猎手。
+set(FEEDBACK_SCENARIO "${CMAKE_CURRENT_BINARY_DIR}/feedback_scenario")
+file(COPY "${SCENARIO}/templates" "${SCENARIO}/combat.yaml" DESTINATION "${FEEDBACK_SCENARIO}")
+string(REGEX REPLACE "\nwild_rabbits: [0-9]+" "\nwild_rabbits: 0" feedback_world "${world}")
+string(REGEX REPLACE "\nwild_beasts: [0-9]+" "\nwild_beasts: 0" feedback_world "${feedback_world}")
+file(WRITE "${FEEDBACK_SCENARIO}/world.yaml" "${feedback_world}")
+
+# 和平回归使用实际中立动物阵营和完整野生种群，不复用人为敌对的战斗配置。
+set(NEUTRAL_SCENARIO "${CMAKE_CURRENT_BINARY_DIR}/neutral_scenario")
+file(COPY "${DATA_DIR}/templates" "${DATA_DIR}/combat.yaml" "${DATA_DIR}/world.yaml" DESTINATION "${NEUTRAL_SCENARIO}")
+file(WRITE "${NEUTRAL_SCENARIO}/templates/combat/actors.yaml" "schema_version: 1\nactors: []\n")

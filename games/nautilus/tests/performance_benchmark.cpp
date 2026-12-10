@@ -40,9 +40,11 @@ static void benchmark_combatants(const fs::path& root){
     for(int count:{10,50,100}){
         std::string scenario="schema_version: 1\nactors:\n";
         // 两阵营交错出生；混合近战、防御、投射与备用装备，不用测试专属战斗逻辑。
+        const int side=static_cast<int>(std::ceil(std::sqrt(count)));
         for(int i=0;i<count;++i){
-            const double x=-9.+(i%10)*1.8,z=8.+(i/10)*1.8;
-            const std::string faction=i%2?"raiders":"settlers";
+            // 定点密集场景位于 12m 出生区内，避免外围安全出生的 3m 间距规则重排或跳过角色。
+            const double x=(i%side-(side-1)*.5)*1.8,z=(i/side-(side-1)*.5)*1.8;
+            const std::string faction=(i%side+i/side)%2?"raiders":"settlers";
             const std::string gear=i%3==0?"nautilus_axe":i%3==1?"nautilus_sword, nautilus_shield":"nautilus_bow";
             scenario+="  - {x_m: "+std::to_string(x)+", z_m: "+std::to_string(z)+", faction: "+faction+
                 ", gear: ["+gear+"], spares: ["+(i%3==2?"nautilus_sword":"nautilus_bow")+"]}\n";
@@ -91,6 +93,8 @@ int main(int argc,char** argv){
     fs::remove_all(fixture);fs::create_directories(fixture);
     fs::copy(root/"templates",fixture/"templates",fs::copy_options::recursive);
     fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
+    // 动物压力测试与武装角色压力测试分离，不能继承产品的随机人形敌人。
+    write(fixture/"templates/combat/actors.yaml","schema_version: 1\nactors: []\n");
     std::cout<<"npc,mode,mean_ms,p95_ms,p99_ms,queries,candidates,full_candidates,decisions,perceptions,rebuilds,action_ms,movement_ms,combat_ms,npc_ms,world_ms,spatial_ms,lod0,lod1,lod2,far_updates,far_deferred\n";
     const std::vector<int> counts=stress?std::vector<int>{100,500,1000,2000}:std::vector<int>{10,50,100,500};
     for(int count:counts){
@@ -111,7 +115,8 @@ int main(int argc,char** argv){
             if(budget!=std::string::npos)lod.replace(budget,16,"  budget_ms: 0");
             write(fixture/"templates/lod.yaml",lod);
             Game game(fixture,42);
-            if(game.actor_count()!=size_t(count+1))throw std::runtime_error("actor count");
+            if(game.actor_count()!=size_t(count+1))
+                throw std::runtime_error("actor count: expected "+std::to_string(count+1)+", actual "+std::to_string(game.actor_count()));
             for(uint64_t tick=0;tick<180*50;tick+=50){game.set_time(tick);if(game.home_state().day_fraction>.3&&game.home_state().day_fraction<.7)break;}
             // 记录一段有玩家移动的固定步；不把稀疏星球 NPC 称作密集战斗。
             if(stress)game.submit_input(1,0,0,0);

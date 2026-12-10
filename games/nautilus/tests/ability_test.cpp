@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "combat_fixture.hpp"
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -181,8 +181,13 @@ int main(int argc,char** argv){
     // 仅配置交换输入，NPC 的意图也必须自动改用次通道，不走玩家专用路径。
     {std::ofstream out(routed_root/"templates/combat/actors.yaml");out<<"schema_version: 1\nactors:\n  - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: []}\n";}
     {
-        Game routed(routed_root,42);routed.grant_starter_items();
-        std::vector<nautilus_actor_combat_frame> frames(routed.combat_actor_count());bool attacked=false;
+        Game routed(routed_root,42);
+        std::vector<nautilus_actor_combat_frame> frames(routed.combat_actor_count());
+        CHECK(frames.size()==2);routed.read_combat_actors(frames);
+        CHECK(test::place_player_in_view(routed,frames[1].id,1.5));
+        routed.grant_starter_items();
+        routed.set_spatial_query({[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;},nullptr});
+        bool attacked=false;
         for(int i=0;i<160&&!attacked;++i){
             routed.update(20);routed.read_combat_actors(frames);
             if(frames[1].stage>0){CHECK(frames[1].gear==shield);attacked=true;}

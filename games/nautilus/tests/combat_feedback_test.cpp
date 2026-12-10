@@ -87,7 +87,7 @@ static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_h
     CHECK((after.hp<rabbit.hp)==(lead&&!behind_house));
 }
 int main(int argc,char** argv){
-    CHECK(argc==2);
+    CHECK(argc==3);
     const std::filesystem::path root(argv[1]);
     const auto config=load_config(root/"world.yaml");
     bow_flight(root,false,false);
@@ -95,7 +95,7 @@ int main(int argc,char** argv){
     bow_flight(root,true,true);
     // 白昼且无障碍遮挡时，旧版野怪会相互选敌。玩家不输入，连续模拟 30 秒，
     // 验证所有动物的 ID、生命值、战斗模式与命中事件均无互斗副作用。
-    Game peaceful(root,42);
+    Game peaceful(std::filesystem::path(argv[2]),42);
     peaceful.set_spatial_query({clear_query,nullptr});
     bool daylight=false;
     for(uint64_t tick=0;tick<180*50;tick+=50){
