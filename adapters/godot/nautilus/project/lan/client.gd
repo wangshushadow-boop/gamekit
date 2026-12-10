@@ -204,8 +204,8 @@ func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
 func flush_controls()->void:
 	if view.distance<60 and (primary_binding.get("info",{}).get("projectile",false) or secondary_binding.get("info",{}).get("projectile",false)):
 		var ray:=aim_ray()
-		frame.timeline.aim(ray[0],ray[1],Time.get_ticks_usec()*.000001)
 		send("A","%.7f %.7f %.7f %.7f %.7f %.7f"%[ray[0].x,ray[0].y,ray[0].z,ray[1].x,ray[1].y,ray[1].z],pending.is_empty())
+		if not latest.is_empty():frame.timeline.aim(sequence,ray[0],ray[1],frame.clock())
 	var movement:=movement_direction()
 	var flags:=motion_flags(movement)
 	var facing:=facing_direction(movement,flags)
@@ -360,7 +360,6 @@ func receive(packet:Dictionary)->void:
 	update_hand_bindings(state,true)
 	latest=packet
 	if packet.has("live_rules"):
-		frame.update_prediction_config(packet.movement_config)
 		if not tuning.sync_rules(packet.live_rules,int(packet.seat)==1,int(packet.tuning_ack),str(packet.tuning_error).hex_decode().get_string_from_utf8()):
 			stop("本机无法加载服务端配置："+tuning.status.text)
 			return

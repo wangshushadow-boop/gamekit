@@ -5,14 +5,10 @@ var state:Dictionary
 var impacts:Array=[]
 var actor_cache:Dictionary={}
 var collider_ticks:Dictionary={}
-var collision_buildings:Array=[]
 var combat_cache:Dictionary={}
 var remote_tracks:Dictionary={}
 var timeline=preload("motion_timeline.gd").new()
 var actions:=preload("action_playback.gd").new()
-var sprint_speed:float
-var crouch_speed:float
-var player_radius:float
 var terrain:Dictionary
 var scenery:Array
 
@@ -60,23 +56,11 @@ func local_walk_direction(before:Vector3,after:Vector3,facing:Vector3)->int:
 	if delta.length_squared()<0.000001:return 0
 	return -1 if delta.dot(facing) < -0.001 else 1
 
-func update_colliders()->bool:
-	var nearby:Array=[]
-	for row in actor_cache.values():
-		if int(row[0])!=timeline.actor_id and float(row[5])>0:nearby.append(row)
-	return timeline.update_scene(collision_buildings,nearby)
-
-func apply_remote_motion(row:Array,tick:int)->void:
-	var id:=int(row[0])
-	if not actor_cache.has(id) or tick<=int(collider_ticks.get(id,-1)):return
-	var actor:Array=actor_cache[id]
-	actor[1]=row[1]
-	actor[2]=row[2]
-	actor[7]=row[3]
-	collider_ticks[id]=tick
+func record_remote_motion(row:Array,tick:int)->void:
+	if actor_cache.has(int(row[0])):timeline.record_remote_motion(row,tick)
 
 func apply(packet:Dictionary)->bool:
-	if not packet.has_all(["actor_simulation","rules_revision","reliable_ack"]):return false
+	if not packet.has_all(["actor_simulation","rules_revision","reliable_ack","aim_ack"]):return false
 	if not packet.actor_simulation is String or packet.actor_simulation.is_empty():return false
 	if packet.has("map"):
 		var map:Dictionary=packet.map
@@ -89,9 +73,6 @@ func apply(packet:Dictionary)->bool:
 			timeline=preload("motion_timeline.gd").new()
 			actions=preload("action_playback.gd").new()
 		if not map.has("gravity") or not timeline.configure(map):return false
-		player_radius=map.player_radius
-		sprint_speed=map.sprint_speed
-		crouch_speed=map.crouch_speed
 		terrain=catalog.terrain()
 		if map.terrain.size()!=terrain.heights.size():return false
 		var heights:=PackedFloat32Array()
@@ -121,13 +102,9 @@ func apply(packet:Dictionary)->bool:
 	for x in packet.actors:
 		if not x is Array or x.size()!=11:return false
 		var id:=int(x[0])
-		if actor_cache.has(id) and int(collider_ticks.get(id,-1))>int(packet.tick):
-			var old_row:Array=actor_cache[id]
-			x[1]=old_row[1]
-			x[2]=old_row[2]
-			x[7]=old_row[7]
-		else:collider_ticks[id]=int(packet.tick)
-		actor_cache[id]=x
+		collider_ticks[id]=int(packet.tick)
+		actor_cache[id]=x.duplicate(true)
+	timeline.advance_to(clock())
 	if not timeline.sync_rules(packet):return false
 	for x in packet.combat:
 		var id:=int(x.id)
@@ -150,24 +127,19 @@ func apply(packet:Dictionary)->bool:
 	var local:Dictionary=actors[0]
 	var before:Dictionary=previous.get(local.id,local)
 	state.combat_actors[local.id].walk_direction=local_walk_direction(before.p,local.p,local.f)
-	# 先推进旧场景，再更新碰撞形状；自身不加入局部障碍。
-	timeline.advance_to(clock())
-	collision_buildings=packet.buildings
-	var self_row:Array=actor_cache[local.id]
-	timeline.body_radius=float(self_row[8])
-	timeline.body_height=float(self_row[9])
+	# 权威世界样本只记录同 tick 已知事实；快速位置包另行按 tick 叠加。
 	var nearby:Array=[]
 	for row in actor_cache.values():
-		if int(row[0])!=local.id and float(row[5])>0:nearby.append(row)
-	if not timeline.update_scene(collision_buildings,nearby):return false
+		if int(row[0])!=local.id:nearby.append(row)
+	timeline.record_world(int(packet.tick),packet.buildings,nearby,packet.resources,collider_ticks)
 	var local_fighter:Dictionary=state.combat_actors[local.id]
-	if not timeline.confirm(local.id,local_fighter.world_origin,int(packet.ack),int(packet.reliable_ack),
+	if not timeline.confirm(local.id,local_fighter.world_origin,int(packet.ack),int(packet.reliable_ack),int(packet.aim_ack),
 		int(packet.tick),clock(),packet.actor_simulation,int(packet.rules_revision)):return false
 	# 各实体按实际收到的采样推进插值时钟，低频角色不会被重复的旧位置打断。
 	for x in packet.actors:
 		var id:=int(x[0])
 		if id==local.id:continue
-		if not remote_tracks.has(id):remote_tracks[id]=preload("motion_timeline.gd").new()
+		if not remote_tracks.has(id):remote_tracks[id]=preload("remote_track.gd").new()
 		var fighter:Dictionary=state.combat_actors.get(id,{})
 		remote_tracks[id].push(int(packet.tick),{id:[vec(x[1]),vec(x[2]),fighter.get("world_origin",Vector3.ZERO)]},clock())
 	state.merge(state.combat_actors[actors[0].id],true)
@@ -212,12 +184,6 @@ func apply(packet:Dictionary)->bool:
 
 static func clock()->float:
 	return Time.get_ticks_usec()*.000001
-
-func update_prediction_config(values:Array)->void:
-	sprint_speed=float(values[0])
-	crouch_speed=float(values[1])
-	player_radius=float(values[2])
-	timeline.body_radius=player_radius
 
 func predict(seq:int,move:Vector3,face:Vector3,flags:int,action:int=0,target:int=0,item:int=0)->void:
 	timeline.input(seq,move,face,flags,clock(),action,target,item)

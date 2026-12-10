@@ -27,30 +27,27 @@ func poll(frame,latest:Dictionary)->void:
 	if now>=next_probe and now-last_reply>500:
 		peer.put_packet((cookie+" ?").to_ascii_buffer())
 		next_probe=now+250
-	var changed_colliders:=false
 	while peer.get_available_packet_count():
 		var msg=JSON.parse_string(peer.get_packet().get_string_from_utf8())
 		if not msg is Dictionary:continue
 		last_reply=now
 		if not msg.has("motion") or latest.is_empty():continue
 		var row:Array=msg.motion
-		if row.size()!=8 or not row[7] is Array or row[7].size()!=20:continue
+		if row.size()!=7:continue
 		var id:=int(row[0])
 		var tick:=int(msg.tick)
 		if id not in PackedInt64Array(latest.players) or tick<=int(reliable_ticks.get(id,-1)):continue
 		if tick<=int(seen.get(id,{}).get("tick",-1)):continue
 		seen[id]=msg
 		if id!=int(latest.self):
-			frame.apply_remote_motion(row,tick)
-			changed_colliders=true
+			frame.record_remote_motion(row,tick)
 			record_pose(id,tick,row[1],row[2],row[3])
-	if changed_colliders and not frame.update_colliders():push_error("Nautilus collision update failed")
 
 func send_move(line:String)->bool:
 	return not cookie.is_empty() and Time.get_ticks_msec()-last_reply<500 and peer.put_packet((cookie+" "+line).to_ascii_buffer())==OK
 
 func record_pose(id:int,tick:int,p:Array,f:Array,foot:Array)->void:
-	if not tracks.has(id):tracks[id]=preload("motion_timeline.gd").new()
+	if not tracks.has(id):tracks[id]=preload("remote_track.gd").new()
 	var track=tracks[id]
 	var pose:=[Vector3(p[0],p[1],p[2]),Vector3(f[0],f[1],f[2]),Vector3(foot[0],foot[1],foot[2])]
 	track.push(tick,{id:pose},Time.get_ticks_usec()*.000001)
@@ -69,23 +66,9 @@ func merge(packet:Dictionary)->void:
 			record_pose(id,int(packet.tick),actor[1],actor[2],feet[id])
 	for id in tracks.keys():
 		if id not in players:tracks.erase(id)
-	# TCP 世界快照可能晚于同一角色的 UDP 位置，保留较新的空间采样。
+	# 只清理离场轨迹；不把未来的 UDP 坐标写回可靠世界快照。
 	for id in seen.keys():
-		if id not in players:
-			seen.erase(id)
-			tracks.erase(id)
-	for actor in packet.actors:
-		var id:=int(actor[0])
-		if id==int(packet.self) or not seen.has(id) or int(seen[id].tick)<=int(packet.tick):continue
-		var row:Array=seen[id].motion
-		actor[1]=row[1]
-		actor[2]=row[2]
-		actor[7]=row[3]
-		for fighter in packet.combat:
-			if int(fighter.id)==id:
-				fighter.world_origin=row[3]
-				fighter.height_m=row[4]
-				break
+		if id not in players:seen.erase(id)
 
 func interpolate(frame,dt:float)->void:
 	for actor in frame.state.actors:
@@ -98,4 +81,4 @@ func interpolate(frame,dt:float)->void:
 		var b:Array=track.samples[1][1][id]
 		actor.p=a[0].lerp(b[0],alpha).normalized()
 		actor.f=a[1].slerp(b[1],alpha).normalized()
-		frame.state.combat_actors[id].world_origin=a[2].lerp(b[2],alpha)
+		if frame.state.combat_actors.has(id):frame.state.combat_actors[id].world_origin=a[2].lerp(b[2],alpha)
