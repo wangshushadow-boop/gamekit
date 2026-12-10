@@ -13,7 +13,7 @@ func run() -> void:
 	var game = NautilusBridge.new()
 	if not check(game.start(preload("res://data_paths.gd").data_root(),42,1)==0,"初始化失败"): return
 	if not check(game.spatial_smoke(),"Godot 原生空间查询"):return
-	if not check(game.motion_smoke(),"Godot 运动执行器：通行、阻挡、跳跃"):return
+	if not check(game.enable_planet_physics()==0,"启用与服务端相同的 Jolt 物理"):return
 	var lod:Dictionary=game.lod()
 	if not check(lod.has("animation") and lod.counts.size()==3,"LOD 配置桥接"):return
 	var budget=preload("res://animation_budget.gd").new()
