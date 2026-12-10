@@ -95,7 +95,6 @@ double MovementSystem::ground_speed(Pose direction,double speed_mps)const noexce
     return motion_ground_speed(direction,speed_mps,config_.radius,config_.gravity,[this](Vec3 p){return planet_.height(p);});
 }
 double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem& actions,bool projectile){
-    const auto& c=config_;
     auto& input=*player.control;
 
     const bool physical=uses_jolt(player);
@@ -120,18 +119,7 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
     // 无目标巡逻采用慢走，接敌恢复角色原有移速。
     if(player.ai_roam_tick&&!player.target_id)speed=std::min(speed,1.8);
-    player.stance_=NAUTILUS_WALK;
-    const auto sustained=actions.update_sustained(player,dt);
-    const auto tags=actions.actor_tags(player);
-    uint32_t allowed=sustained==AbilityKind::guard?uint32_t(NAUTILUS_INPUT_PRIMARY):0u;
-    if((input.flags_&NAUTILUS_INPUT_CROUCH)&&actions.crouch_gate().decide(tags)==Admission::start)allowed|=NAUTILUS_INPUT_CROUCH;
-    if((input.flags_&NAUTILUS_INPUT_SPRINT)&&actions.sprint_gate(player,dt).decide(tags)==Admission::start)allowed|=NAUTILUS_INPUT_SPRINT;
-    player.stance_=movement_stance(allowed,input.walk_>0);
-    if(player.stance_==NAUTILUS_SPRINT&&!actions.spend_stamina(player,c.sprint_stamina_per_s*dt))player.stance_=NAUTILUS_WALK;
-    const bool bow_aim=projectile&&sustained==AbilityKind::aim;
-    const auto pace=motion_pace(player.stance_,bow_aim,speed,c.sprint_speed,c.crouch_speed,planet_.surface(player.pose.p));
-    // 主动移动倍率由动作定义提供，自动接敌仍使用未缩放的移动速度。
-    const double movement_scale=actions.movement_scale(player,bow_aim);
+    const auto intent=actions.prepare_motion(player,dt,speed,planet_.surface(player.pose.p),projectile);
     Vec3 forced_delta{};
     if(player.status.push_remaining_s>1e-9&&player.status.push_remaining_m>1e-9){
         const auto before=player.pose;
@@ -150,18 +138,7 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
         player.status.push_remaining_m=std::max(0.,player.status.push_remaining_m-displacement);
         player.status.push_remaining_s=std::max(0.,player.status.push_remaining_s-slice);
     }
-    DodgeMotion dodge;
-    const bool staggered=player.status.staggered();
-    if(!staggered&&actions.dodge_elapsed(player)>=0){
-        auto& timeline=player.state.body().timeline;
-        dodge={timeline.id(),timeline.elapsed(),actions.dodge_duration(player),input.dodge_distance_m_,
-               input.dodge_direction_,input.dodge_curve_};
-        player.stance_=dodge.command==NAUTILUS_STEP_EVADE?NAUTILUS_STEP_DODGE:NAUTILUS_DODGE;
-        // 权威动作时钟仍由 ActionSystem 管理；共享控制器仅消费本步区间。
-        timeline.advance(dt);
-    }
-    const MotionIntent intent{input.movement_,input.facing_,input.walk_,input.steer_,
-        pace.speed,movement_scale,c.turn_speed,pace.surface_scale,staggered};
+    auto dodge=actions.begin_dodge_step(player,dt);
     if(physical){
         const auto before=player.pose.p;
         step_physical_motion(player,input.walk_forward_,intent,dodge,dt,forced_delta,
@@ -177,6 +154,6 @@ double MovementSystem::update_actor(ActorRuntime& player,double dt,ActionSystem&
             });
     }
     if(dodge.command)input.dodge_direction_=dodge.direction;
-    return pace.speed*pace.surface_scale;
+    return intent.speed*intent.water;
 }
 }

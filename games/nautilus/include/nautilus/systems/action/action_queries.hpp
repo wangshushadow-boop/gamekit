@@ -39,7 +39,7 @@ public:
     double attack_range(const ActorRuntime& actor)const noexcept;
     std::optional<size_t> melee_target_index(const ActorRuntime& actor)const noexcept;
     bool any_attack_active()const noexcept;
-    uint32_t worn(const ActorRuntime& actor,uint32_t slot)const noexcept{return ctx_.inventory_system_.worn_for(actor.id,slot);}
+    uint32_t worn(const ActorRuntime& actor,uint32_t slot)const noexcept{return ctx_.access_.worn_gear(actor.id,slot);}
     const AttackDefinition* entry_attack(const ActorRuntime& actor,bool heavy,InputChannel channel=InputChannel::primary)const noexcept;
     const AttackDefinition* entry_attack(const ActorRuntime& actor,uint32_t gear,bool heavy) const noexcept;
     ResolvedBinding binding(const ActorRuntime& actor,InputChannel channel)const noexcept{if(actor.kind!=NAUTILUS_PLAYER)return {};return ctx_.weapon_system_.binding(worn(actor,0),worn(actor,1),channel);}
@@ -49,12 +49,12 @@ public:
     InputChannel preferred_attack_channel(const ActorRuntime& actor)const noexcept{return attack_gear(actor)?InputChannel::primary:InputChannel::secondary;}
     uint32_t preferred_attack_gear(const ActorRuntime& actor)const noexcept{return attack_gear(actor,preferred_attack_channel(actor));}
     uint64_t attack_item(const ActorRuntime& actor,InputChannel channel)const noexcept{
-        const auto b=binding(actor,channel);return b.kind==BindingKind::attack?ctx_.inventory_system_.worn_item_for(actor.id,b.slot):0;
+        const auto b=binding(actor,channel);return b.kind==BindingKind::attack?ctx_.access_.worn_item(actor.id,b.slot):0;
     }
     ResolvedBinding guard_binding(const ActorRuntime& actor,bool requested_only=false)const noexcept;
     uint32_t guard_gear(const ActorRuntime& actor)const noexcept{return guard_binding(actor).gear;}
     uint64_t guard_item(const ActorRuntime& actor)const noexcept{
-        const auto b=guard_binding(actor,true);return b.gear?ctx_.inventory_system_.worn_item_for(actor.id,b.slot):0;
+        const auto b=guard_binding(actor,true);return b.gear?ctx_.access_.worn_item(actor.id,b.slot):0;
     }
     bool guard_requested(const ActorRuntime& actor)const noexcept{return guard_binding(actor,true).gear!=0;}
     uint32_t guard_flag(const ActorRuntime& actor)const noexcept{
@@ -69,8 +69,8 @@ public:
     double projectile_draw(uint32_t gear) const noexcept{return ctx_.weapon_system_.draw_time(gear);}
     gamekit::action::Tags actor_tags(const ActorRuntime& actor,const StateController& state) const noexcept;
     gamekit::action::Tags actor_tags(const ActorRuntime& actor) const noexcept{return actor_tags(actor,actor.state);}
-    double distance(Vec3 a,Vec3 b)const noexcept{return ctx_.spatial_.distance(a,b);}
-    bool visible(Vec3 a,Vec3 b)const noexcept{return ctx_.spatial_.visible(a,b);}
+    double distance(Vec3 a,Vec3 b)const noexcept{return angular(a,b)*ctx_.config_.radius;}
+    bool visible(Vec3 a,Vec3 b)const noexcept{return ctx_.access_.visible(a,b);}
     bool switching(const ActorRuntime& actor)const noexcept{return actor.state.equipment().timeline.id()==NAUTILUS_QUICKSLOT_1;}
     double preparation_hold(const ActorRuntime& actor)const noexcept{
         const auto& c=*actor.combat;return c.attack_release_pending_?c.attack_released_hold_s_:c.attack_hold_s_;

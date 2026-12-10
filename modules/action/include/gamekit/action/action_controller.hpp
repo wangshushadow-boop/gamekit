@@ -37,6 +37,14 @@ struct CancelWindow {
 // 完成后保留终点，直至 finish()；这样最后一个固定步仍能提交完整位移和命中。
 class Timeline {
 public:
+    struct Snapshot {ActionId id=0;uint64_t serial=0;double duration=0,elapsed=0;};
+    Snapshot snapshot()const noexcept{return {id_,serial_,duration_,elapsed_};}
+    // 恢复同一动作实例的权威时钟，不通过 start() 重新生成序号。
+    bool restore(Snapshot s)noexcept{
+        if(!std::isfinite(s.duration)||!std::isfinite(s.elapsed)||s.elapsed<0||
+           (s.id?(s.serial==0||s.duration<=epsilon||s.elapsed>s.duration):(s.duration!=0||s.elapsed!=0)))return false;
+        id_=s.id;serial_=s.serial;duration_=s.duration;elapsed_=s.elapsed;return true;
+    }
     [[nodiscard]] bool active() const noexcept{return id_!=0;}
     [[nodiscard]] ActionId id() const noexcept{return id_;}
     [[nodiscard]] uint64_t serial() const noexcept{return serial_;}

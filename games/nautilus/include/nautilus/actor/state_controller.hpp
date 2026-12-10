@@ -57,6 +57,14 @@ struct ActorRuntime;
 class StateController {
 public:
     using Controller=gamekit::action::Controller<ActorCommand>;
+    struct SlotSnapshot {
+        gamekit::action::Timeline::Snapshot timeline;
+        gamekit::action::Tags grants=0;
+        std::optional<gamekit::action::PriorityBuffer<ActorCommand>::Entry> buffered;
+    };
+    struct Snapshot {SlotSnapshot body,equipment;};
+    Snapshot snapshot()const;
+    bool restore(const Snapshot& snapshot);
     Controller& body() noexcept{return body_.controller;}
     const Controller& body() const noexcept{return body_.controller;}
     Controller& equipment() noexcept{return equipment_.controller;}

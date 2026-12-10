@@ -157,6 +157,33 @@ void ActionSystem::pause(ActorRuntime& actor) {
     if(actor.stance_==NAUTILUS_DODGE||actor.stance_==NAUTILUS_STEP_DODGE||actor.stance_==NAUTILUS_GUARD)actor.stance_=NAUTILUS_WALK;
 }
 
+MotionIntent ActionSystem::prepare_motion(ActorRuntime& actor,double dt,double walk_speed,uint32_t surface,bool projectile){
+    const auto& c=ctx_.config_;auto& input=*actor.control;
+    actor.stance_=NAUTILUS_WALK;
+    const auto sustained=update_sustained(actor,dt);
+    const auto tags=actor_tags(actor);
+    uint32_t allowed=sustained==AbilityKind::guard?uint32_t(NAUTILUS_INPUT_PRIMARY):0u;
+    if((input.flags_&NAUTILUS_INPUT_CROUCH)&&crouch_gate().decide(tags)==Admission::start)allowed|=NAUTILUS_INPUT_CROUCH;
+    if((input.flags_&NAUTILUS_INPUT_SPRINT)&&sprint_gate(actor,dt).decide(tags)==Admission::start)allowed|=NAUTILUS_INPUT_SPRINT;
+    actor.stance_=movement_stance(allowed,input.walk_>0);
+    if(actor.stance_==NAUTILUS_SPRINT&&!spend_stamina(actor,c.sprint_stamina_per_s*dt))actor.stance_=NAUTILUS_WALK;
+    const bool aiming=projectile&&sustained==AbilityKind::aim;
+    const auto pace=motion_pace(actor.stance_,aiming,walk_speed,c.sprint_speed,c.crouch_speed,surface);
+    return {input.movement_,input.facing_,input.walk_,input.steer_,pace.speed,movement_scale(actor,aiming),
+        c.turn_speed,pace.surface_scale,actor.status.staggered()};
+}
+
+DodgeMotion ActionSystem::begin_dodge_step(ActorRuntime& actor,double dt){
+    if(actor.status.staggered()||dodge_elapsed(actor)<0)return {};
+    auto& timeline=actor.state.body().timeline;
+    auto& input=*actor.control;
+    DodgeMotion dodge{timeline.id(),timeline.elapsed(),dodge_duration(actor),input.dodge_distance_m_,
+        input.dodge_direction_,input.dodge_curve_};
+    actor.stance_=dodge.command==NAUTILUS_STEP_EVADE?NAUTILUS_STEP_DODGE:NAUTILUS_DODGE;
+    timeline.advance(dt);
+    return dodge;
+}
+
 void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
     if(!actor.control||!actor.combat||actor.mode==NAUTILUS_REST)return;
     if(queries_.dodge_elapsed(actor)>=0&&actor.state.body().timeline.complete())actor.state.body().timeline.finish();
@@ -183,9 +210,9 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
     // 本固定步有待处理动作时先不恢复体力，避免攻击开始帧既恢复又扣除。
     if((*actor.control).actions_.empty()&&queries_.attack_remaining(actor)<=0&&!queries_.buffered_attack(actor)&&!guarding&&queries_.dodge_elapsed(actor)<0&&
         !((*actor.control).walk_&&((*actor.control).flags_&NAUTILUS_INPUT_SPRINT))&&(*actor.combat).stamina_regen_delay_<=0){
-        const auto player=value(ctx_.characters_.get_snapshot(actor.id));
-        if(player.stamina<player.effective_attributes.max_stamina)
-            value(ctx_.characters_.apply_stamina_delta(player.id,static_cast<float>(ctx_.config_.stamina_regen_mps*dt)));
+        const auto player=ctx_.access_.facts(actor.id);
+        if(player&&player->stamina<player->max_stamina)
+            require(ctx_.access_.change_stamina(actor.id,static_cast<float>(ctx_.config_.stamina_regen_mps*dt)),"restore stamina");
     }
     while(!(*actor.control).actions_.empty()){
         const auto action=(*actor.control).actions_.front();(*actor.control).actions_.pop_front();

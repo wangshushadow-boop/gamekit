@@ -117,9 +117,7 @@ void Game::step(double dt){
         for(size_t slot=0;slot<actors_.size();++slot){
             auto& actor=actors_[ordered(slot)];
             if(!controlled(actor))continue;
-            action_system_.tick_actor_status(actor,dt);
-            action_system_.process_action_requests(actor,dt);
-            action_system_.update_switch(actor,dt);
+            action_system_.begin_actor_step(actor,dt);
         }
     }
     {Profiler::Scope timer(profiler_,Profiler::spatial);world_system_.refresh_obstacles();}

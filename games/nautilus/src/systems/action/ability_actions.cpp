@@ -93,7 +93,7 @@ AbilityKind AbilityActions::update_sustained(ActorRuntime& a,double dt) {
             }
         }
     }
-    const auto item=selected.gear?ctx_.inventory_system_.worn_item_for(a.id,selected.slot):0;
+    const auto item=selected.gear?ctx_.access_.worn_item(a.id,selected.slot):0;
     auto& held=a.combat->sustained;
     if(!item&&selected.gear!=unarmed_gear){stop_sustained(a);return AbilityKind::none;}
     if(held.kind!=kind||held.item!=item)held={kind,selected.gear,item,0.,false};

@@ -1,6 +1,27 @@
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/actor/actor_runtime.hpp"
 namespace nautilus {
+StateController::Snapshot StateController::snapshot()const{
+    auto capture=[](const Slot& slot){
+        SlotSnapshot result{slot.controller.timeline.snapshot(),
+            slot.serial==slot.controller.timeline.serial()?slot.grants:gamekit::action::Tags{0},{}};
+        if(const auto* entry=slot.controller.buffer.peek())result.buffered=*entry;
+        return result;
+    };
+    return {capture(body_),capture(equipment_)};
+}
+bool StateController::restore(const Snapshot& snapshot){
+    auto load=[](Slot& slot,const SlotSnapshot& data){
+        if(!slot.controller.timeline.restore(data.timeline))return false;
+        slot.grants=data.grants;slot.serial=data.timeline.serial;
+        if(data.buffered)slot.controller.buffer.offer(data.buffered->payload,data.buffered->priority);
+        return true;
+    };
+    Slot body,equipment;
+    if(!load(body,snapshot.body)||!load(equipment,snapshot.equipment)||
+       (rules_.body_equipment_exclusive&&body.controller.timeline.active()&&equipment.controller.timeline.active()))return false;
+    body_=std::move(body);equipment_=std::move(equipment);return true;
+}
 bool StateController::other_conflicts(ActionGroup group) const noexcept{
     return rules_.body_equipment_exclusive&&
         ((group==ActionGroup::body&&equipment().timeline.active())||

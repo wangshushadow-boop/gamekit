@@ -7,22 +7,38 @@
 #include <utility>
 
 namespace nautilus {
-namespace {
-void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
-template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
+ActionAccess ActionAccess::authority(gamekit::character::CharacterManager& characters,InventorySystem& inventory,const SpatialSystem& spatial){
+    return {
+        [&characters](ActorId id)->std::optional<ActionActorFacts>{
+            const auto snapshot=characters.get_snapshot(id);
+            if(!snapshot)return std::nullopt;
+            const auto& v=snapshot.value;
+            return ActionActorFacts{v.alive,v.stamina,v.effective_attributes.max_stamina,
+                                    v.effective_attributes.movement_speed_mps,v.faction};
+        },
+        [&characters](ActorId id,float delta){return bool(characters.apply_stamina_delta(id,delta));},
+        [&inventory](ActorId id,uint32_t slot){return inventory.worn_for(id,slot);},
+        [&inventory](ActorId id,uint32_t slot){return inventory.worn_item_for(id,slot);},
+        [&inventory](ActorId id,uint64_t item){return inventory.item_gear_for(id,item);},
+        [&inventory](uint32_t gear){return inventory.gear_slot(gear);},
+        [&inventory](ActorId id,uint64_t item,int32_t slot){return inventory.equip_bag_item(id,item,slot);},
+        [&spatial](Vec3 a,Vec3 b){return spatial.visible(a,b);}
+    };
 }
 CommandGate ActionContext::stamina_gate(CommandGate gate,const ActorRuntime& actor,double amount) const {
-    gate.stamina=value(characters_.get_snapshot(actor.id)).stamina;
+    const auto facts=access_.facts(actor.id);
+    gate.stamina=facts?facts->stamina:0.;
     gate.cost=amount;
     return gate;
 }
 bool ActionContext::has_stamina(const ActorRuntime& actor,double amount) const {
-    return CommandGate::enough_stamina(value(characters_.get_snapshot(actor.id)).stamina,amount);
+    const auto facts=access_.facts(actor.id);
+    return facts&&facts->alive&&CommandGate::enough_stamina(facts->stamina,amount);
 }
 bool ActionContext::spend_stamina(ActorRuntime& actor,double amount) {
     if(!has_stamina(actor,amount))return false;
     if(amount>0){
-        value(characters_.apply_stamina_delta(actor.id,-static_cast<float>(amount)));
+        if(!access_.change_stamina(actor.id,-static_cast<float>(amount)))return false;
         if(actor.combat)actor.combat->stamina_regen_delay_=config_.stamina_regen_delay_s;
     }
     return true;

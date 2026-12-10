@@ -25,7 +25,10 @@ public:
     ActionSystem(const Config& config,ActorRegistry& actors,gamekit::character::CharacterManager& characters,
         InventorySystem& inventory,const WeaponSystem& weapons,const AbilitySystem& abilities,
         const SpatialSystem& spatial,ActionPolicies policies,StatusRules status,ActionEffects effects)
-        :ctx_{config,actors,characters,inventory,weapons,abilities,spatial,policies,status,effects}{}
+        :ActionSystem(config,actors,ActionAccess::authority(characters,inventory,spatial),weapons,abilities,policies,status,effects){}
+    ActionSystem(const Config& config,ActorRegistry& actors,ActionAccess access,
+        const WeaponSystem& weapons,const AbilitySystem& abilities,ActionPolicies policies,StatusRules status,ActionEffects effects)
+        :ctx_{config,actors,std::move(access),weapons,abilities,policies,status,effects}{}
     ActionSystem(const ActionSystem&)=delete;
     ActionSystem& operator=(const ActionSystem&)=delete;
     void set_policies(ActionPolicies policies){ctx_.action_policies_=policies;}
@@ -40,6 +43,13 @@ public:
                locomotion_.jump_charge_gate(actor).decide(queries_.actor_tags(actor))==Admission::start;
     }
     void process_action_requests(ActorRuntime& actor, double dt);
+    // 固定步动作前置阶段，预测与权威使用同一顺序和同一状态机。
+    void begin_actor_step(ActorRuntime& actor,double dt){
+        tick_actor_status(actor,dt);process_action_requests(actor,dt);update_switch(actor,dt);
+    }
+    // 姿态、体力预算、持续能力和闪避时钟均由动作域决定，物理后端只消费运动意图。
+    MotionIntent prepare_motion(ActorRuntime& actor,double dt,double walk_speed,uint32_t surface,bool projectile);
+    DodgeMotion begin_dodge_step(ActorRuntime& actor,double dt);
     PlayerActionPreview player_preview(const ActorRuntime& actor) const;
     CommandGate sprint_gate(const ActorRuntime& actor,double dt) const {
         return ctx_.stamina_gate({policies().sprint,Admission::start},actor,ctx_.config_.sprint_stamina_per_s*dt);

@@ -80,8 +80,8 @@ const AttackDefinition* ActionQueries::entry_attack(const ActorRuntime& actor,bo
 bool ActionQueries::can_attack(ActorId source,ActorId target)const {
     const auto from=ctx_.actors_.index_of(source),to=ctx_.actors_.index_of(target);
     if(source==target||!from||!to||!ctx_.actors_[*from].present()||!ctx_.actors_[*to].present())return false;
-    const auto a=ctx_.characters_.get_snapshot(source),b=ctx_.characters_.get_snapshot(target);
-    return a&&b&&a.value.alive&&b.value.alive&&hostile(a.value.faction,b.value.faction);
+    const auto a=ctx_.access_.facts(source),b=ctx_.access_.facts(target);
+    return a&&b&&a->alive&&b->alive&&hostile(a->faction,b->faction);
 }
 
 AbilityExecution ActionQueries::execution(const ActorRuntime& actor)const noexcept {
@@ -122,9 +122,9 @@ double ActionQueries::threat_range(const ActorRuntime& actor)const noexcept {
 
 AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t preview_item)const {
     AbilityOptions result;
-    const auto stats=ctx_.characters_.get_snapshot(actor.id);
-    if(!stats||!stats.value.alive||actor.mode==NAUTILUS_REST)return result;
-    result.stamina=stats.value.stamina;result.execution=execution(actor);result.threat_range_m=threat_range(actor);
+    const auto stats=ctx_.access_.facts(actor.id);
+    if(!stats||!stats->alive||actor.mode==NAUTILUS_REST)return result;
+    result.stamina=stats->stamina;result.execution=execution(actor);result.threat_range_m=threat_range(actor);
     result.busy=actor.state.body().timeline.active()||actor.state.equipment().timeline.active()||actor.pending_item;
     if(actor.combat){
         const auto& c=*actor.combat;
@@ -142,11 +142,11 @@ AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t
     result.can_cancel_guard=can_cancel_attack(actor,NAUTILUS_CANCEL_GUARD)&&!buffered_dodge(actor);
     result.can_cancel_evade=can_cancel_attack(actor,NAUTILUS_CANCEL_DODGE)&&!buffered_dodge(actor);
     std::array<uint32_t,2> gear{worn(actor,0),worn(actor,1)};
-    std::array<uint64_t,2> items{ctx_.inventory_system_.worn_item_for(actor.id,0),ctx_.inventory_system_.worn_item_for(actor.id,1)};
+    std::array<uint64_t,2> items{ctx_.access_.worn_item(actor.id,0),ctx_.access_.worn_item(actor.id,1)};
     if(preview_item){
-        const auto next=ctx_.inventory_system_.item_gear_for(actor.id,preview_item);
+        const auto next=ctx_.access_.item_gear(actor.id,preview_item);
         if(!next)return {};
-        const auto slot=static_cast<size_t>(ctx_.inventory_system_.gear_slot(next-1));
+        const auto slot=static_cast<size_t>(ctx_.access_.gear_slot(next-1));
         if(slot>=gear.size()||items[slot]==preview_item)return {};
         gear[slot]=next;items[slot]=preview_item;
     }
