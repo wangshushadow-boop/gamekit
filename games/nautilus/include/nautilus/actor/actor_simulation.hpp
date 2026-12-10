@@ -49,15 +49,24 @@ struct ActorMotionPort {
     double (*ground_speed)(void*,Pose,double)=nullptr;
     void (*physical_step)(void*,ActorRuntime&,Vec3,double)=nullptr;
     // 非 Jolt 原生后端只执行实际位移，不推进动作时钟。
-    void (*reference_move)(void*,ActorRuntime&,Vec3,double,double,bool)=nullptr;
+    void (*reference_move)(void*,ActorRuntime&,Vec3,double,double,bool,double)=nullptr;
 };
+struct ActorAimFacts {
+    Vec3 origin{};
+    std::optional<Vec3> point;
+};
+// 共享运动规则所需的世界只读查询。partial_world 表示缺失的目标事实必须等待权威，不能伪造许可。
 struct ActorAbilityPort {
     void* user=nullptr;
-    // 提供本端世界的目标、接敌及朝向结果；返回是否仍在接敌，不推进动作时钟。
-    bool (*prepare)(void*,ActorRuntime&,const AbilityExecution&,double,double)=nullptr;
-    // 权威提交真实命中、投射物等效果；预测不注册。
-    void (*commit)(void*,ActorRuntime&,const AbilityTick&,bool)=nullptr;
+    double (*foot_radius)(void*,const ActorRuntime&)=nullptr;
+    std::optional<MotionTarget> (*target)(void*,const ActorRuntime&,ActorId)=nullptr;
+    std::optional<ActorAimFacts> (*aim)(void*,const ActorRuntime&,const AbilityExecution&)=nullptr;
+    void (*commit)(void*,ActorRuntime&,const AbilityTick&)=nullptr;
+    bool partial_world=false;
 };
+// 起手选敌与接敌预算的唯一实现；调用方只枚举本端可知目标。
+void select_motion_target(ActorRuntime&,ActorId,const Config&,const ActionSystem&,const WeaponSystem&,
+                          double foot_radius,std::span<const MotionTarget>);
 struct ActorSimulationPorts {
     ActorMotionPort motion;
     ActorAbilityPort ability;
@@ -76,9 +85,9 @@ class ActorSimulation {
 public:
     void step(std::span<ActorRuntime> actors,ActionSystem& actions,const ActorSimulationPorts& ports,Profiler* profiler=nullptr);
     static bool eligible(const ActorRuntime& actor) noexcept;
-    static double advance_motion(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port);
-    static void advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorAbilityPort& port,double speed);
+    static bool advance_motion(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port,const ActorAbilityPort& world={});
+    static void advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorAbilityPort& port,bool approaching);
 private:
-    std::vector<double> speeds_; // 复用的阶段中间量，不再由 Game/预测器维护。
+    std::vector<uint8_t> approaching_; // 实际移动反馈，供同 tick 能力阶段消费。
 };
 }

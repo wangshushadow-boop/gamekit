@@ -195,61 +195,176 @@ bool ActorSimulation::eligible(const ActorRuntime& actor) noexcept {
     return actor.id&&actor.present()&&actor.control&&actor.combat&&actor.mode!=NAUTILUS_REST;
 }
 
-double ActorSimulation::advance_motion(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port){
-    if(!eligible(actor))return 0.;
+void select_motion_target(ActorRuntime& owner,ActorId locked_id,const Config& config,const ActionSystem& actions,
+    const WeaponSystem& weapons,double foot_radius,std::span<const MotionTarget> candidates){
+    if(!owner.combat)return;
+    auto& combat=*owner.combat;
+    const auto& pose=owner.pose;
+    const double range=actions.attack_range(owner);
+    const auto& attack=weapons.profile(combat.attack_gear_).attack;
+    if(!attack)return;
+    const double stop=attack->approach_distance_m;
+    bool rear=false;
+    double best_distance=std::numeric_limits<double>::infinity(),best_angle=best_distance;
+    for(const auto& target:candidates){
+        if(target.id==owner.id||(locked_id&&target.id!=locked_id)||!target.attackable)continue;
+        const double d=angular(pose.p,target.up)*config.radius,elevation=target.foot_radius-foot_radius;
+        const double separation=std::hypot(d,elevation);
+        if(separation>std::max(range,config.melee_assist_range_m))continue;
+        ++combat.attack_debug_.near_targets;
+        if(!target.visible){++combat.attack_debug_.selection_occluded;continue;}
+        const auto direction=d<.001?pose.f:toward(pose.p,target.up);
+        const double angle=angular(pose.f,direction)*180/std::numbers::pi;
+        const bool behind=owner.session&&!locked_id&&separation<=range&&angle>90.;
+        if(!behind&&(rear||combat.gather_target_))continue;
+        if(!behind&&owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&!locked_id&&angle>config.attack_assist_angle_deg){
+            ++combat.attack_debug_.selection_angle;continue;
+        }
+        if(behind==rear&&(separation>best_distance||(separation==best_distance&&
+            (angle>best_angle||(angle==best_angle&&target.id>=combat.melee_target_.value_or(UINT64_MAX))))))continue;
+        rear=behind;best_distance=separation;best_angle=angle;
+        combat.melee_target_=target.id;
+        combat.attack_debug_.target_id=target.id;combat.attack_debug_.target_distance_m=d;
+        combat.swing_from_=pose.f;combat.swing_toward_=direction;
+        combat.melee_step_m_=!owner.airborne()&&(!owner.control||!owner.control->walk_)&&separation>stop?
+            std::max(0.,approach_gap(d,elevation,stop)+.01):0.;
+    }
+    if(rear){combat.gather_target_.reset();owner.pose.f=combat.swing_from_=combat.swing_toward_;}
+}
+namespace {
+std::optional<MotionTarget> target_for(const ActorAbilityPort& world,const ActorRuntime& actor,ActorId id){
+    return world.target&&id?world.target(world.user,actor,id):std::nullopt;
+}
+void end_approach(ActorRuntime& actor,const std::optional<MotionTarget>& target,double radius){
+    auto& c=*actor.combat;
+    c.melee_step_m_=0;c.swing_from_=actor.pose.f;
+    if(target&&target->attackable&&angular(actor.pose.p,target->up)*radius>.001)
+        c.swing_toward_=toward(actor.pose.p,target->up);
+    else c.swing_toward_=actor.pose.f;
+}
+}
+bool ActorSimulation::advance_motion(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port,const ActorAbilityPort& world){
+    if(!eligible(actor))return false;
     constexpr double dt=motion_step_s;
+    const auto& cfg=actions.ctx_.config_;
     if(!port.facts)throw std::logic_error("missing actor motion facts");
     const auto facts=port.facts(port.user,actor,dt);
-    const auto intent=actions.prepare_motion(actor,dt,facts.walk_speed,facts.surface,
+    auto intent=actions.prepare_motion(actor,dt,facts.walk_speed,facts.surface,
         actions.has_projectile(actions.movement_attack_gear(actor)));
-    auto& input=*actor.control;
+    auto& input=*actor.control;auto& c=*actor.combat;
     const auto push=consume_forced_motion(actor.status,dt);
     const auto before=actor.pose;
+    auto dodge=actions.begin_dodge_step(actor,dt);
+    MotionApproach approach;
+    std::optional<MotionTarget> target;
+    // 硬直/强制位移、闪避、主动移动优先。接敌只产生普通物理步的切向意图，不额外积分重力。
+    if(c.melee_step_m_>0&&actions.attack_remaining(actor)>0&&!actor.status.staggered()&&!dodge.active()){
+        target=target_for(world,actor,c.melee_target_.value_or(0));
+        if(input.walk_||actor.airborne())end_approach(actor,target,cfg.radius);
+        else if(push.seconds>0)approach.waiting=true;
+        else if(!target){
+            if(world.partial_world&&c.melee_target_)approach.waiting=true;
+            else end_approach(actor,target,cfg.radius);
+        }else{
+            const auto& profile=actions.ctx_.weapon_system_.profile(c.attack_gear_).attack;
+            const double d=angular(actor.pose.p,target->up)*cfg.radius;
+            const double gap=profile&&world.foot_radius?approach_gap(d,target->foot_radius-world.foot_radius(world.user,actor),profile->approach_distance_m):0.;
+            if(target->attackable&&target->visible&&gap>0&&d<=std::max(cfg.melee_assist_range_m,actions.attack_range(actor))){
+                const double speed=intent.speed*intent.water;
+                approach={toward(actor.pose.p,target->up),
+                    actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS?speed*std::clamp(gap/.6,.35,1.):speed,
+                    std::min(gap+.01,c.melee_step_m_),false};
+            }
+            if(!approach.moving())end_approach(actor,target,cfg.radius);
+        }
+    }
+    if(approach.moving()){
+        input.walk_forward_.reset();
+        actor.pose.f=approach.direction;
+        intent.movement=approach.direction;intent.facing=approach.direction;
+        intent.walk=1;intent.steer=0;intent.speed=approach.speed;intent.scale=intent.water=1.;
+    }
     if(facts.physical){
         if(!port.ground_speed||!port.physical_step)throw std::logic_error("missing actor physics port");
-        const auto ground_speed=[&](Pose direction,double speed){return port.ground_speed(port.user,direction,speed);};
+        const auto ground_speed=[&](Pose direction,double speed){
+            const double corrected=port.ground_speed(port.user,direction,speed);
+            return approach.moving()?std::clamp(corrected,-approach.limit/dt,approach.limit/dt):corrected;
+        };
         Vec3 delta{};
         if(push.seconds>0){
             const auto dir=toward(actor.pose.p,actor.status.push_direction);
             delta=scale(dir,ground_speed({actor.pose.p,dir},push.distance/push.seconds)*push.seconds);
             actor.status.push_direction=dir;
         }
-        auto dodge=actions.begin_dodge_step(actor,dt);
         step_physical_motion(actor,input.walk_forward_,intent,dodge,dt,delta,ground_speed,
             [&](Vec3 movement,double seconds){port.physical_step(port.user,actor,movement,seconds);});
         if(push.seconds>0)actor.status.push_direction=transport_tangent(before.p,actor.pose.p,actor.status.push_direction);
-        if(dodge.command)input.dodge_direction_=dodge.direction;
     }else{
         if(!port.reference_move)throw std::logic_error("missing reference motion port");
-        const auto move=[&](Vec3 dir,double distance,double seconds,bool slide){
-            port.reference_move(port.user,actor,dir,distance,seconds,slide);
+        const auto move=[&](Vec3 direction,double distance,double seconds,bool slide){
+            port.reference_move(port.user,actor,direction,distance,seconds,
+                slide&&!approach.moving(),approach.moving()?approach.limit:std::numeric_limits<double>::infinity());
         };
         if(push.seconds>0){
             move(toward(actor.pose.p,actor.status.push_direction),push.distance,push.seconds,false);
             actor.status.push_direction=actor.pose.f;actor.pose.f=transport_tangent(before.p,actor.pose.p,before.f);
         }
-        auto dodge=actions.begin_dodge_step(actor,dt);
-        drive_motion(actor.pose,input.walk_forward_,intent,dodge,dt,
-            [&](Vec3 direction,double distance,bool slide){move(direction,distance,dt,slide);});
-        if(dodge.command)input.dodge_direction_=dodge.direction;
+        drive_motion(actor.pose,input.walk_forward_,intent,dodge,dt,[&](Vec3 direction,double distance,bool slide){move(direction,distance,dt,slide);});
     }
-    return intent.speed*intent.water;
+    if(dodge.command)input.dodge_direction_=dodge.direction;
+    if(approach.moving()){
+        // 只消费物理实际前进的米数。被挡住立即进入前摇；不把击退或侧向推挤算作接敌进度。
+        const double progress=dot(sub(actor.pose.p,before.p),approach.direction)*cfg.radius;
+        const double wanted=std::min(approach.limit,approach.speed*dt);
+        if(progress>std::max(1e-6,wanted*.01)){
+            c.melee_step_m_=std::max(0.,c.melee_step_m_-progress);
+            c.swing_from_=c.swing_toward_=actor.pose.f;
+            return true;
+        }
+        end_approach(actor,target,cfg.radius);
+    }
+    return approach.waiting;
 }
-void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorAbilityPort& port,double speed){
+
+void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorAbilityPort& world,bool approaching){
     if(!eligible(actor))return;
     constexpr double dt=motion_step_s;
+    const auto& cfg=actions.ctx_.config_;
     const auto active=actions.execution(actor);
-    if(active.kind==AbilityKind::none||active.phase==AbilityPhase::approach)actor.combat->action_direction_={};
-    const bool approaching=port.prepare&&port.prepare(port.user,actor,active,dt,speed);
+    auto& c=*actor.combat;
+    if(active.kind==AbilityKind::none||active.phase==AbilityPhase::approach||approaching)c.action_direction_={};
+    else if(active.tracks_direction()&&active.gear&&(!c.attack_resolved_||active.kind==AbilityKind::aim)&&world.aim){
+        if(const auto aim=world.aim(world.user,actor,active))c.action_direction_=action_direction(aim->origin,aim->point);
+    }
     if(!active.is_weapon()||actor.status.staggered())return;
-    // 动作时钟只在共享阶段推进；机制层只消费只读时间区间。
+    const auto target=target_for(world,actor,c.melee_target_.value_or(0));
+    // 已确认的目标暂时不在客户端视野时，不取消权威已经开始的蓄力/松键。
+    if(world.partial_world&&actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&
+        c.attack_press_target_&&c.attack_press_target_!=UINT64_MAX&&!target_for(world,actor,c.attack_press_target_))
+        approaching=true;
+    if(!approaching&&c.melee_step_m_>0)end_approach(actor,target,cfg.radius);
+    if(!approaching&&actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&target){
+        const double d=angular(actor.pose.p,target->up)*cfg.radius;
+        if(target->attackable&&target->visible&&d>.001&&d<=cfg.melee_assist_range_m)
+            turn_toward(actor.pose,target->up,cfg.turn_speed*dt*3.);
+        c.swing_from_=c.swing_toward_=actor.pose.f;
+    }
+    // 动作时钟只在共享阶段推进，前摇转向同样不再由权威效果模块写位姿。
     const auto tick=actions.advance_weapon(actor,dt,approaching);
-    if(port.commit)port.commit(port.user,actor,tick,approaching);
+    if(!approaching&&target&&tick.elapsed>tick.previous&&tick.previous<c.attack_windup_&&c.attack_windup_>0){
+        const double t=std::clamp(1-(actions.attack_remaining(actor)-c.attack_recovery_)/c.attack_windup_,0.,1.);
+        Pose aim{actor.pose.p,toward(actor.pose.p,c.swing_from_)};
+        const auto dest=toward(aim.p,c.swing_toward_);
+        Pose right=aim;turn(right,std::numbers::pi/2);
+        turn(aim,t*std::atan2(dot(right.f,dest),dot(aim.f,dest)));
+        actor.pose.f=aim.f;
+    }
+    if(world.commit)world.commit(world.user,actor,tick);
 }
 void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,const ActorSimulationPorts& ports,Profiler* profiler){
     constexpr double dt=motion_step_s;
-    speeds_.resize(actors.size());
-    std::fill(speeds_.begin(),speeds_.end(),0.);
+    approaching_.resize(actors.size());
+    std::fill(approaching_.begin(),approaching_.end(),0);
     const auto measure=[&](Profiler::Phase phase,auto&& run){
         if(profiler){Profiler::Scope timer(*profiler,phase);run();}
         else run();
@@ -271,10 +386,10 @@ void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,
     });
     if(ports.refresh_collision)measure(Profiler::spatial,[&]{ports.refresh_collision(ports.user);});
     measure(Profiler::movement,[&]{
-        visit(false,[&](ActorRuntime& actor,size_t index){speeds_[index]=advance_motion(actor,actions,ports.motion);});
+        visit(false,[&](ActorRuntime& actor,size_t index){approaching_[index]=advance_motion(actor,actions,ports.motion,ports.ability);});
     });
     measure(Profiler::combat,[&]{
-        visit(true,[&](ActorRuntime& actor,size_t index){advance_weapon(actor,actions,ports.ability,speeds_[index]);});
+        visit(true,[&](ActorRuntime& actor,size_t index){advance_weapon(actor,actions,ports.ability,approaching_[index]!=0);});
         if(ports.after_abilities)ports.after_abilities(ports.user,dt);
     });
     if(ports.before_finish)ports.before_finish(ports.user,dt);

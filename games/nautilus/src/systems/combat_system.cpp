@@ -194,63 +194,30 @@ bool CombatExecutor::hit_actor(ActorId source,ActorId target){
     const auto a=actors_.index_of(source),b=actors_.index_of(target);
     return a&&b&&resolve_hit(*a,*b);
 }
-double CombatExecutor::elevation_delta(const ActorRuntime& source,const ActorRuntime& target)const noexcept{
-    return planet_.height(target.pose.p)+target.height_+target.support_offset_m
-          -planet_.height(source.pose.p)-source.height_-source.support_offset_m;
+std::optional<MotionTarget> CombatExecutor::motion_target(const ActorRuntime& source,ActorId id)const{
+    const auto index=actors_.index_of(id);
+    if(!index||!actors_[*index].present())return {};
+    const auto& a=actors_[*index];
+    return MotionTarget{a.id,a.pose.p,config_.radius+planet_.height(a.pose.p)+a.height_+a.support_offset_m,
+        a.mode!=NAUTILUS_REST&&action_system_.can_attack(source.id,id),visible(source.pose.p,a.pose.p)};
 }
-// 按当前高差换算可用的水平射程。踏步预算仍以地表米数计算。
-static double approach_gap(double surface_distance,double elevation,double range)noexcept{
-    return surface_distance-std::sqrt(std::max(0.,range*range-elevation*elevation));
-}
-// 玩家可采集；所有持武器角色共用选敌、接敌与命中执行。
+// 权威仅枚举候选及选择可采集资源，角色目标排序与接敌预算属于共享运动规则。
 void CombatExecutor::select_melee_target(ActorId source,ActorId locked_id){
     const auto source_index=actors_.index_of(source);if(!source_index)return;
     auto& owner=actors_[*source_index];if(!owner.combat)return;
     auto& combat=*owner.combat;
-    const auto& pose=owner.pose;
     const double range=action_system_.attack_range(owner);
-    const auto main=combat.attack_gear_;
-    const double stop_distance=weapon_system_.profile(main).attack->approach_distance_m;
-    const bool tool=owner.session&&weapon_system_.gathers(main,ability_system_);
-    if(tool&&!locked_id){
+    if(owner.session&&weapon_system_.gathers(combat.attack_gear_,ability_system_)&&!locked_id)
         combat.gather_target_=find_gather_target(owner,std::nullopt,true);
+    if(locked_id==UINT64_MAX)return;
+    std::vector<MotionTarget> candidates;
+    for(auto i:spatial_system_.actors_near(owner.pose.p,std::max(range,config_.melee_assist_range_m),actors_.size())){
+        const auto id=actors_[i].id;
+        if(id==source||(locked_id&&id!=locked_id))continue;
+        if(const auto target=motion_target(owner,id))candidates.push_back(*target);
     }
-    bool rear_target=false;
-    double best_distance=std::numeric_limits<double>::infinity();
-    double best_angle=std::numeric_limits<double>::infinity();
-    for(auto i:spatial_system_.actors_near(pose.p,std::max(range,config_.melee_assist_range_m),actors_.size())){
-        if(i==*source_index)continue;
-        const auto& actor=actors_[i];
-        if(actor.mode==NAUTILUS_REST||(locked_id&&actor.id!=locked_id)||!action_system_.can_attack(owner.id,actor.id))continue;
-        const auto d=distance(pose.p,actor.pose.p);
-        const double elevation=elevation_delta(owner,actor);
-        const double separation=std::hypot(d,elevation);
-        // 辅助范围内可以踏步出手，伤害仍由落刀判定。
-        if(separation>std::max(range,config_.melee_assist_range_m))continue;
-        ++combat.attack_debug_.near_targets;
-        if(!visible(pose.p,actor.pose.p)){++combat.attack_debug_.selection_occluded;continue;}
-        const auto direction=d<.001?pose.f:toward(pose.p,actor.pose.p);
-        const auto angle=angular(pose.f,direction)*180/std::numbers::pi;
-        const bool close_behind=owner.session&&!locked_id&&separation<=range&&angle>90.;
-        if(!close_behind&&(rear_target||combat.gather_target_))continue;
-        if(!close_behind&&owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&!locked_id&&angle>config_.attack_assist_angle_deg){++combat.attack_debug_.selection_angle;continue;}
-        // 搜索角度筛选候选，按包含高差的实际间距排序。
-        if(close_behind==rear_target&&(separation>best_distance||(separation==best_distance&&angle>=best_angle)))continue;
-        rear_target=close_behind;
-        best_distance=separation;
-        best_angle=angle;
-        combat.melee_target_=actor.id;
-        combat.attack_debug_.target_id=actor.id;combat.attack_debug_.target_distance_m=d;
-        combat.swing_from_=pose.f;
-        combat.swing_toward_=direction;
-        // 留少量落刀余量，避免球面距离的舍入误差造成边界挥空。
-        combat.melee_step_m_=!owner.height_&&(!owner.control||!owner.control->walk_)&&separation>stop_distance?approach_gap(d,elevation,stop_distance)+0.01:0.;
-    }
-    // 候选比较完成后再回身，保证所有方向都相对起手时的朝向。
-    if(rear_target){
-        combat.gather_target_.reset();
-        owner.pose.f=combat.swing_from_=combat.swing_toward_;
-    }
+    select_motion_target(owner,locked_id,config_,action_system_,weapon_system_,
+        config_.radius+planet_.height(owner.pose.p)+owner.height_+owner.support_offset_m,candidates);
 }
 std::optional<size_t> CombatExecutor::find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const{
     double nearest=config_.reach;std::optional<size_t> best;
@@ -311,64 +278,19 @@ void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick)
 }
 ActorAbilityPort CombatExecutor::simulation_port() noexcept {
     return {this,
-        [](void* u,ActorRuntime& actor,const AbilityExecution& active,double dt,double speed){
-            return static_cast<CombatExecutor*>(u)->prepare_weapon_step(actor,active,dt,speed);
+        [](void* u,const ActorRuntime& a){
+            const auto& g=*static_cast<CombatExecutor*>(u);
+            return g.config_.radius+g.planet_.height(a.pose.p)+a.height_+a.support_offset_m;
         },
-        [](void* u,ActorRuntime& actor,const AbilityTick& tick,bool approaching){
-            static_cast<CombatExecutor*>(u)->commit_weapon_step(actor,tick,approaching);
-        }
+        [](void* u,const ActorRuntime& a,ActorId target){return static_cast<CombatExecutor*>(u)->motion_target(a,target);},
+        [](void* u,const ActorRuntime& a,const AbilityExecution& active)->std::optional<ActorAimFacts>{
+            const auto& g=*static_cast<CombatExecutor*>(u);
+            const auto origin=g.action_origin(a,active);
+            return ActorAimFacts{origin,g.action_target(a,active,origin)};
+        },
+        [](void* u,ActorRuntime& actor,const AbilityTick& tick){static_cast<CombatExecutor*>(u)->execute_active(actor,tick);},
+        false
     };
-}
-bool CombatExecutor::prepare_weapon_step(ActorRuntime& owner,const AbilityExecution& active,double dt,double speed){
-    if(!owner.combat)return false;
-    if(active.tracks_direction()&&active.gear&&(!owner.combat->attack_resolved_||active.kind==AbilityKind::aim))
-        update_action_direction(owner,active,action_origin(owner,active));
-    if(!active.is_weapon()||owner.status.staggered())return false;
-    // 自动接敌暂保留原权威查询和实际移动顺序；不在此推进动作时间线。
-    auto& player=owner;auto& combat=*owner.combat;
-    bool approaching=false;
-    if(combat.melee_step_m_>0&&action_system_.melee_target_index(owner)&&action_system_.attack_remaining(owner)>0){
-        const auto& target=actors_[*action_system_.melee_target_index(owner)];
-        const double stop_distance=weapon_system_.profile(combat.attack_gear_).attack->approach_distance_m;
-        const double gap=approach_gap(distance(player.pose.p,target.pose.p),elevation_delta(owner,target),stop_distance);
-        if((!owner.control||!owner.control->walk_)&&!owner.height_&&gap>0&&target.mode!=NAUTILUS_REST&&distance(player.pose.p,target.pose.p)<=std::max(config_.melee_assist_range_m,action_system_.attack_range(owner))&&visible(player.pose.p,target.pose.p)){
-            // 接敌使用行走速度与行走动画；受阻或走完本次步长后开始挥击。
-            const double approach_speed=(owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS)?speed*std::clamp(gap/.6,.35,1.):speed;
-            player.pose.f=toward(player.pose.p,target.pose.p);
-            const auto from=player.pose.p;
-            const double limit=std::min(gap+0.01,combat.melee_step_m_);
-            if(approach_speed>0&&movement_system_.execute(player,ActorCommand::move(player.id),approach_speed*dt,dt,false,false,limit)){
-                const double remaining=combat.melee_step_m_-distance(from,player.pose.p);
-                combat.melee_step_m_=remaining>1e-6?remaining:0.;
-                combat.swing_from_=player.pose.f;
-                combat.swing_toward_=player.pose.f;
-                approaching=true;
-            }
-        }
-        if(!approaching){
-            combat.melee_step_m_=0;
-            combat.swing_from_=player.pose.f;
-            if(distance(player.pose.p,target.pose.p)>.001)
-                combat.swing_toward_=toward(player.pose.p,target.pose.p);
-        }
-    }
-    return approaching;
-}
-void CombatExecutor::commit_weapon_step(ActorRuntime& owner,const AbilityTick& tick,bool approaching){
-    auto& player=owner;auto& combat=*owner.combat;
-    // 共享模拟器已推进动作；这里仅消费时间区间和权威效果。
-    const auto before=tick.elapsed>tick.previous?combat.attack_windup_+combat.attack_recovery_-tick.previous:0.;
-    if(!approaching&&before>combat.attack_recovery_&&action_system_.melee_target_index(owner)){
-        // 按前摇进度转向出手时的方向，目标仍能在落刀前闪开。
-        const double t=std::clamp(1-(action_system_.attack_remaining(owner)-combat.attack_recovery_)/combat.attack_windup_,0.,1.);
-        Pose aim{player.pose.p,toward(player.pose.p,combat.swing_from_)};
-        const auto dest=toward(aim.p,combat.swing_toward_);
-        Pose right=aim;
-        turn(right,std::numbers::pi/2);
-        turn(aim,t*std::atan2(dot(right.f,dest),dot(aim.f,dest)));
-        player.pose.f=aim.f;
-    }
-    execute_active(owner,tick);
 }
 bool CombatExecutor::advance_innate(ActorRuntime& a,double dt){
     // 动作域统一推进冲撞的准备、有效和恢复；这里只处理实际接触与移动结果。

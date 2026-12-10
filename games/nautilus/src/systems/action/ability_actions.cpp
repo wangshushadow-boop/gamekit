@@ -268,17 +268,6 @@ void AbilityActions::update_attack_prepare(ActorRuntime& actor, double dt,bool a
     if(!queries_.preparing_attack(actor))return;
     if(approaching)return; // 走到目标前才开始准备姿态
     actor.state.body().timeline.advance(dt);
-    if(queries_.melee_target_index(actor)){
-        auto& player=actor;const auto& target=ctx_.actors_[*queries_.melee_target_index(actor)];
-        if(target.mode!=NAUTILUS_REST&&queries_.distance(player.pose.p,target.pose.p)>.001&&
-           queries_.distance(player.pose.p,target.pose.p)<=ctx_.config_.melee_assist_range_m&&queries_.visible(player.pose.p,target.pose.p)){
-            const auto desired=toward(player.pose.p,target.pose.p);
-            Pose right=player.pose;turn(right,std::numbers::pi/2);
-            const auto angle=std::atan2(dot(right.f,desired),dot(player.pose.f,desired));
-            turn(player.pose,std::clamp(angle,-ctx_.config_.turn_speed*dt*3.,ctx_.config_.turn_speed*dt*3.));
-        }
-        (*actor.combat).swing_from_=(*actor.combat).swing_toward_=player.pose.f;
-    }
     if(!actor.combat->attack_release_pending_||!release_ready(actor))return;
     const auto [definition,combo]=queries_.release_attack(actor,queries_.preparation_hold(actor));
     const double prefix=queries_.preparation_fraction(actor);

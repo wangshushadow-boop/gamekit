@@ -8,8 +8,8 @@ Vec3 CombatExecutor::action_origin(const ActorRuntime& actor,const AbilityExecut
     return add(ground(actor),scale(actor.pose.p,actor.height_+h));
 }
 // 玩家和 NPC 使用同一个世界目标；镜头射线只是一种目标来源。
-std::optional<Vec3> CombatExecutor::update_action_direction(ActorRuntime& actor,const AbilityExecution& action,Vec3 origin)const{
-    auto& combat=*actor.combat;
+std::optional<Vec3> CombatExecutor::action_target(const ActorRuntime& actor,const AbilityExecution& action,Vec3 origin)const{
+    const auto& combat=*actor.combat;
     std::optional<Vec3> target;
     if(action.kind==AbilityKind::gather&&combat.gather_target_&&*combat.gather_target_<resources_.size()){
         const auto& node=resources_[*combat.gather_target_];
@@ -28,9 +28,6 @@ std::optional<Vec3> CombatExecutor::update_action_direction(ActorRuntime& actor,
         target=add(ray.camera,scale(ray.direction,contact.distance));
         if(dot(sub(*target,origin),ray.direction)<=0)target=add(origin,scale(ray.direction,range));
     }
-    const auto delta=target?sub(*target,origin):Vec3{};
-    const double length=std::sqrt(dot(delta,delta));
-    combat.action_direction_=length>1e-8?scale(delta,1/length):Vec3{};
     return target;
 }
 }

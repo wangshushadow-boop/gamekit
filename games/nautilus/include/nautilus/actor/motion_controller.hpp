@@ -52,6 +52,53 @@ struct DodgeMotion {
 inline Vec3 dodge_direction(Pose pose,std::optional<Vec3> direction) noexcept {
     return toward(pose.p,direction?(dot(*direction,*direction)>0?*direction:scale(pose.f,-1)):pose.f);
 }
+// 只读目标运动事实。世界查询不持有或推进动作时钟；未知目标与已失效目标分开处理。
+struct MotionTarget {
+    uint64_t id=0;
+    Vec3 up{};
+    double foot_radius=0;
+    bool attackable=false,visible=false;
+};
+struct MotionApproach {
+    Vec3 direction{};
+    double speed=0,limit=0; // 米/秒、实际地表米数
+    bool waiting=false;
+    bool moving()const noexcept{return speed>0&&limit>0;}
+};
+inline double approach_gap(double surface_distance,double elevation,double range)noexcept{
+    return surface_distance-std::sqrt(std::max(0.,range*range-elevation*elevation));
+}
+inline void turn_toward(Pose& pose,Vec3 target,double max_radians)noexcept{
+    const auto desired=toward(pose.p,target);
+    Pose right=pose;turn(right,std::numbers::pi/2);
+    const auto angle=std::atan2(dot(right.f,desired),dot(pose.f,desired));
+    turn(pose,std::clamp(angle,-max_radians,max_radians));
+}
+inline Vec3 action_direction(Vec3 origin,std::optional<Vec3> target)noexcept{
+    if(!target)return {};
+    const Vec3 d{target->x-origin.x,target->y-origin.y,target->z-origin.z};
+    const double length=std::sqrt(dot(d,d));
+    return length>1e-8?scale(d,1/length):Vec3{};
+}
+// 同一球面遮挡计算供权威参考查询与客户端已知场景复用。
+inline bool surface_segment_blocked(Vec3 a,Vec3 b,std::span<const double> spheres,
+    double radius,double margin,bool escape)noexcept{
+    const Vec3 d{b.x-a.x,b.y-a.y,b.z-a.z};
+    const double len2=dot(d,d);
+    constexpr double epsilon=1e-10;
+    for(size_t n=0;n+3<spheres.size();n+=4){
+        const auto* s=spheres.data()+n;
+        const Vec3 v{a.x-s[0],a.y-s[1],a.z-s[2]},end{b.x-s[0],b.y-s[1],b.z-s[2]};
+        const double r=radius>0?2*radius*std::sin((s[3]+margin)/(2*radius)):s[3]+margin;
+        const auto start2=dot(v,v),end2=dot(end,end);
+        const auto t=len2>0?std::clamp(-dot(v,d)/len2,0.,1.):0.;
+        const Vec3 closest{v.x+d.x*t,v.y+d.y*t,v.z+d.z*t};
+        const auto near2=dot(closest,closest);
+        if(escape&&start2<r*r&&end2>start2+epsilon&&near2>=start2-epsilon)continue;
+        if(near2<r*r-epsilon)return true;
+    }
+    return false;
+}
 struct MotionIntent {
     std::optional<Vec3> movement;
     Vec3 facing{};
@@ -93,7 +140,7 @@ void drive_motion(Pose& pose,std::optional<Vec3>& walk_forward,const MotionInten
 }
 
 // Jolt 固定步编排：先将动作意图转换成切向位移，再只提交一次物理步。
-// 外部强制位移由权威提供；预测传零。回调只读取地形或执行本端独立物理场景。
+// 已知强制位移和接敌预算来自共享状态；回调只查询地形或执行本端独立物理场景。
 template<class GroundSpeed,class Step>
 void step_physical_motion(MotionBodyState& body,std::optional<Vec3>& walk_forward,
                           const MotionIntent& intent,DodgeMotion& dodge,double dt,Vec3 delta,

@@ -67,13 +67,11 @@ private:
     void sampled_sweep(ActorRuntime& actor,double previous_s,double elapsed_s);
     std::optional<size_t> find_gather_target(const ActorRuntime& actor,std::optional<uint32_t> kind,bool directional)const;
     void select_melee_target(ActorId source,ActorId locked_id);
-    double elevation_delta(const ActorRuntime& source,const ActorRuntime& target)const noexcept;
-    std::optional<Vec3> update_action_direction(ActorRuntime& actor,const AbilityExecution& action,Vec3 origin)const;
+    std::optional<MotionTarget> motion_target(const ActorRuntime& source,ActorId target)const;
+    std::optional<Vec3> action_target(const ActorRuntime& actor,const AbilityExecution& action,Vec3 origin)const;
     Vec3 action_origin(const ActorRuntime& actor,const AbilityExecution& action)const;
     void loose_arrow(ActorId source,double charge);
     void execute_active(ActorRuntime& actor,const AbilityTick& tick);
-    bool prepare_weapon_step(ActorRuntime& actor,const AbilityExecution& active,double dt,double speed);
-    void commit_weapon_step(ActorRuntime& actor,const AbilityTick& tick,bool approaching);
     double distance(Vec3 a,Vec3 b)const noexcept{return spatial_system_.distance(a,b);}
     bool visible(Vec3 a,Vec3 b)const noexcept{return spatial_system_.visible(a,b);}
     const InnateAbility* innate_ability(uint32_t kind)const noexcept{return ability_system_.resolve(kind,0,false).innate;}

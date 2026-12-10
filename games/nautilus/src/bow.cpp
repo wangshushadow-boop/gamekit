@@ -82,7 +82,8 @@ void CombatExecutor::loose_arrow(ActorId source_id,double charge){
     const auto& projectile=*attack->projectile;
     const auto action=action_system_.execution(player);
     Vec3 origin=action_origin(player,action);
-    const auto target=update_action_direction(player,action,origin);
+    const auto target=action_target(player,action,origin);
+    combat.action_direction_=action_direction(origin,target);
     if(pose_sampler_){
         const auto* launch=geometry_.projectile_origin(projectile.geometry);
         if(!launch)throw std::runtime_error("missing projectile origin");

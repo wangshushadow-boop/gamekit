@@ -125,8 +125,8 @@ ActorMotionPort MovementSystem::simulation_port() noexcept {
         [](void* u,ActorRuntime& actor,double dt){return static_cast<MovementSystem*>(u)->motion_facts(actor,dt);},
         [](void* u,Pose direction,double speed){return static_cast<MovementSystem*>(u)->ground_speed(direction,speed);},
         [](void* u,ActorRuntime& actor,Vec3 delta,double dt){static_cast<MovementSystem*>(u)->move_player(actor,delta,dt,true);},
-        [](void* u,ActorRuntime& actor,Vec3 direction,double distance,double dt,bool slide){
-            static_cast<MovementSystem*>(u)->execute(actor,ActorCommand::move(actor.id,direction),distance,dt,false,slide);
+        [](void* u,ActorRuntime& actor,Vec3 direction,double distance,double dt,bool slide,double limit){
+            static_cast<MovementSystem*>(u)->execute(actor,ActorCommand::move(actor.id,direction),distance,dt,false,slide,limit);
         }
     };
 }
