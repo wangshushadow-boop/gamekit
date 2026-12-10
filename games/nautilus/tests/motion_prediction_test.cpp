@@ -49,7 +49,10 @@ struct Comparison {
         const auto self=game.player_motion(session)->id;
         for(size_t i=0;i<actors.size();++i){
             if(actors[i].id==self){radius=all[i].radius;height=all[i].height;}
-            else if(actors[i].hp>0)others.push_back(all[i]);
+            else if(actors[i].hp>0){
+                all[i].attackable=uint32_t(game.can_attack_actor(self,actors[i].id));
+                others.push_back(all[i]);
+            }
         }
         check(radius>0&&height>0,"player collider");
         check(nautilus_motion_scene_actors(scene.get(),others.data(),uint32_t(others.size()))==NAUTILUS_OK,"actors");
@@ -92,6 +95,10 @@ struct Comparison {
             std::abs(a.state.dodge_elapsed_s-predicted.dodge_elapsed_s)<.00001&&
             dist(a.state.dodge_direction,predicted.dodge_direction)<.004,"dodge state mismatch");
     }
+    void restore(){
+        const auto snapshot=game.player_view(session,false)->actor_simulation;
+        check(nautilus_motion_scene_restore_actor(scene.get(),1,snapshot.c_str())==NAUTILUS_OK,"restore during approach");
+    }
     void walk(Vec3 direction,int n){while(n--)step(direction,direction);}
     void idle(int n){while(n--)step();}
     void report(const char* name)const{
@@ -101,7 +108,7 @@ struct Comparison {
 };
 }
 int main(int argc,char** argv){
-    if(argc!=2)return 1;
+    if(argc!=3)return 1;
     Game g(argv[1],42);
     g.grant_starter_items();
     Comparison c(g,argv[1]);
@@ -145,6 +152,22 @@ int main(int argc,char** argv){
     attack.idle(70);
     check(attack.predicted_combat.stage==NAUTILUS_ATTACK_IDLE,"attack finished");
     attack.report("shared action lifecycle");
+    // 确定性敌对场景：锁定真实敌人，使用正式服务器与 C ABI 预测各自的 Jolt 世界。
+    Game duel(argv[2],42);duel.grant_starter_items();
+    for(const auto& item:duel.player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_sword"){
+        check(item.slot==NAUTILUS_SLOT_MAIN_HAND||duel.equip_item(item.id)==NAUTILUS_OK,"duel sword");break;
+    }
+    Comparison approach(duel,argv[2]);
+    const auto initial_duel=duel.snapshot();
+    const auto enemy=initial_duel.actors[1]; // 独立夹具中第一个敌对动物
+    check(duel.can_attack_actor(duel.player_motion(approach.session)->id,enemy.id),"hostile fixture");
+    const auto start=approach.foot;
+    approach.step({}, {},0,NAUTILUS_ATTACK_PRESS,enemy.id);
+    check(approach.predicted_combat.stage==NAUTILUS_ATTACK_APPROACH,"locked target enters approach");
+    check(dist(start,approach.foot)>.001,"approach actually moves");
+    approach.restore();
+    approach.idle(3);
+    approach.report("locked target approach and restore");
     // 延迟可靠动作不得把已提交的连续运动覆盖。
     check(g.submit_player(c.session,++c.sequence,{0,0,-1},{0,0,-1},0,0)==NAUTILUS_OK,"new movement");
     check(g.submit_player(c.session,++c.sequence,{1,0,0},{1,0,0},0,NAUTILUS_JUMP_PRESS,0,false)==NAUTILUS_OK,"late reliable action");

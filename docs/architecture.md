@@ -87,7 +87,7 @@ common/include/gamekit/spatial 定义通用几何查询与局部导航契约，�
 
 服务器和 Godot 桌面客户端使用独立 `ActorRuntime`，统一调用 `ActorSimulation::step`（50Hz），内部直接运行同一 C++ `ActionSystem`、`StateController`、`AbilityActions`、`EquipmentActions` 和物理运动阶段；输入由同一 `ActorInputController` 接收。模块 `modules/action` 保持通用时钟与缓冲，`modules/physics` 封装 Jolt；游戏特有规则保留在 `games/nautilus`。通过 `ActionAccess` 提供角色属性、装备事实和效果端口：权威端连接实际属性、装备、世界及战斗机制；预测端使用独立可见状态和影子体力，不能提交资产、伤害或世界变化。
 
-`ActorSimulationState` 从同 tick 权威快照恢复动作组、serial、缓冲及运动状态，预测规则与服务端 YAML 版本绑定。两端 Jolt 世界独立，通过相同 `PlanetCollisionScene` 构建和推进。`ActorSimulation` 负责全体角色动作请求、碰撞刷新、移动、能力推进、权威效果屏障和收招的唯一阶段顺序；服务端注入角色轮换顺序、世界冷却和 NPC 阶段，客户端用单角色范围并省略权威世界效果。`MovementSystem`/`CombatExecutor` 仅提供物理、目标查询及权威效果端口，不再维护人形固定步入口。Godot 适配器仅负责输入、快照重放、类型转换和表现，旧动作预测 C ABI 与旧 Godot 运动执行器退出。依赖隐藏世界的接敌、真实装备和命中提交仍由权威决定；网页保持轻客户端，轻量动物和非 Jolt 原生构建保留参考物理。具体接口与验收见 [联机文档](../games/nautilus/docs/lan.md)。
+`ActorSimulationState` 从同 tick 权威快照恢复动作组、serial、缓冲及运动状态，预测规则与服务端 YAML 版本绑定。两端 Jolt 世界独立，通过相同 `PlanetCollisionScene` 构建和推进。`ActorSimulation` 负责全体角色动作请求、碰撞刷新、移动、能力推进、权威效果屏障和收招的唯一阶段顺序；服务端注入角色轮换顺序、世界冷却和 NPC 阶段，客户端用单角色范围并省略权威世界效果。`MovementSystem`/`CombatExecutor` 仅提供物理、目标查询及权威效果端口，不再维护人形固定步入口。Godot 适配器仅负责输入、快照重放、类型转换和表现，旧动作预测 C ABI 与旧 Godot 运动执行器退出。近战选敌、接敌预算、运动优先级、攻击转向及实际位移反馈由共享运动规则执行；双方只提供可见目标事实、遮挡和物理端口。人形接敌合并入普通 Jolt 步，不再由战斗执行器额外移动。未知目标等待权威快照；真实装备和命中提交仍由权威决定；网页保持轻客户端，轻量动物和非 Jolt 原生构建保留参考物理。具体接口与验收见 [联机文档](../games/nautilus/docs/lan.md)。
 
 ## 战斗反馈边界（Nautilus P1）
 
@@ -197,7 +197,7 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 ## R1 Nautilus 业务执行边界
 
 - SpatialSystem 管理派生索引、障碍缓存、水平/垂直 Motion Provider；只接收明确的角色/资源/建筑数据，不拥有第二份权威位置。MovementSystem 接收角色命令，通过 SpatialSystem 更新位姿及索引，向 ActionSystem 查询状态和消耗体力，不复制动作时间计算。
-- ActionSystem 独立持有动作策略、状态效果规则，管理玩家动作的准入、时序、缓存、蓄力、闪避和取消，输出只读动作快照。CombatExecutor 持有投射物、几何回调和扫掠暂存，执行选敌、接敌、命中和收尾，复用原 CombatSystem 规则、随机流和事件。
+- ActionSystem 独立持有动作策略、状态效果规则，管理玩家动作的准入、时序、缓存、蓄力、闪避和取消，输出只读动作快照。CombatExecutor 持有投射物、几何回调和扫掠暂存，提供目标和射线查询、提交命中与投射物效果，复用原 CombatSystem 规则、随机流和事件。
 - NpcSystem 持有 LOD 计数、软预算、AI 规则，执行感知和决策、NPC 行为推进。NpcStep 仅包含该步必要引用及只读世界信息，命中、消息与重生通过显式端口提交。Game 负责组装 ActionEffects/CombatEffects/NpcEffects，路由世界交互命令，维持原有同步执行顺序。端口不暴露 Game 类型和任意内部字段。
 - 状态仍按 ActorRuntime/Character/Inventory 的原所有权存放，动作和战斗执行之间保留明确的同步协作，不改变存档、C ABI、YAML、玩法或固定步配置。Home/生态/存档的世界数据仍由 Game 维护；后续仅在确有需要时独立抽取。新增无 Game 头的 nautilus.system_boundaries 测试，其他回归测试继续检查完整会话行为。
 

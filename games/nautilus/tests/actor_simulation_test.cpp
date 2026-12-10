@@ -77,15 +77,9 @@ int main(int argc,char** argv){
             },
             nullptr
         },
-        {&probe,
-            [](void* u,ActorRuntime& a,const AbilityExecution& active,double dt,double speed){
-                CHECK(dt==motion_step_s&&speed>0);
-                CHECK(active.is_weapon());
-                static_cast<Probe*>(u)->record("prepare",a.id);
-                return false;
-            },
-            [](void* u,ActorRuntime& a,const AbilityTick& tick,bool approaching){
-                CHECK(!approaching);
+        {&probe,nullptr,nullptr,nullptr,
+            [](void* u,ActorRuntime& a,const AbilityTick& tick){
+                CHECK(tick.execution.is_weapon());
                 CHECK(a.state.body().timeline.active()&&a.state.body().timeline.complete());
                 CHECK(tick.serial==a.state.body().timeline.serial());
                 CHECK(std::abs(tick.elapsed-tick.previous-motion_step_s)<1e-9);
@@ -105,7 +99,7 @@ int main(int argc,char** argv){
     };
     simulation.step(std::span<ActorRuntime>(actors.begin(),actors.end()),actions,ports);
     const std::vector<std::string> expected{"input2","input1","refresh","facts1","motion1","facts2","motion2",
-        "prepare2","commit2","prepare1","commit1","after","world"};
+        "commit2","commit1","after","world"};
     CHECK(probe.events==expected);
     for(size_t i=0;i<2;++i){
         CHECK(!actors[i].state.body().timeline.active());
@@ -123,7 +117,69 @@ int main(int argc,char** argv){
     timeline.advance(timeline.duration()-motion_step_s);
     const ActorSimulationPorts one{ports.motion,ports.ability};
     simulation.step(std::span<ActorRuntime>(&actor,1),actions,one);
-    const std::vector<std::string> expected_one{"facts1","motion1","prepare1","commit1"};
+    const std::vector<std::string> expected_one{"facts1","motion1","commit1"};
     CHECK(probe.events==expected_one&&!timeline.active());
-    std::cout<<"shared actor simulation barriers and single actor step OK\n";
+
+    // 真实攻击规则建立接敌预算：物理端口只返回实际位移，每个 tick 恰好提交一次。
+    actor.pose=Pose{};
+    CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,UINT64_MAX,{},actor.id}));
+    const auto stop=weapons.profile(actor.combat->attack_gear_).attack->approach_distance_m;
+    Pose destination=actor.pose;advance(destination,(stop+1.)/config.radius);
+    struct MotionProbe {
+        double radius;
+        MotionTarget target;
+        bool blocked=false,known=true;
+        unsigned calls=0;
+    } motion{config.radius,{2,destination.p,config.radius,true,true}};
+    select_motion_target(actor,2,config,actions,weapons,config.radius,std::span<const MotionTarget>(&motion.target,1));
+    CHECK(actor.combat->melee_target_==2&&actor.combat->melee_step_m_>.5);
+    const ActorSimulationPorts walking{
+        {&motion,[](void*,ActorRuntime&,double){return ActorMotionFacts{6.,0,true};},
+            [](void*,Pose,double speed){return speed;},
+            [](void* u,ActorRuntime& a,Vec3 delta,double dt){
+                CHECK(dt==motion_step_s);
+                auto& p=*static_cast<MotionProbe*>(u);++p.calls;
+                const auto length=std::sqrt(dot(delta,delta));
+                if(p.blocked||length<1e-9)return;
+                const auto before=a.pose;
+                Pose next{before.p,toward(before.p,delta)};advance(next,length/p.radius);
+                a.pose={next.p,transport_tangent(before.p,next.p,before.f)};
+            },nullptr},
+        {&motion,[](void* u,const ActorRuntime&){return static_cast<MotionProbe*>(u)->radius;},
+            [](void* u,const ActorRuntime&,ActorId id)->std::optional<MotionTarget>{
+                const auto& p=*static_cast<MotionProbe*>(u);
+                if(p.known&&id==p.target.id)return p.target;
+                return {};
+            },nullptr,nullptr,true}
+    };
+    const auto initial=actor.pose.p;
+    const double budget=actor.combat->melee_step_m_,elapsed=timeline.elapsed();
+    simulation.step(std::span<ActorRuntime>(&actor,1),actions,walking);
+    CHECK(motion.calls==1&&actor.combat->melee_step_m_<budget&&angular(actor.pose.p,initial)>0);
+    CHECK(timeline.elapsed()==elapsed);
+    // AOI 尚未提供目标时，保留接敌状态，不凭空补充敌人位置。
+    motion.known=false;
+    const double remaining=actor.combat->melee_step_m_;
+    simulation.step(std::span<ActorRuntime>(&actor,1),actions,walking);
+    CHECK(motion.calls==2&&actor.combat->melee_step_m_==remaining&&timeline.elapsed()==elapsed);
+    // 同 tick 中断并恢复：接敌目标、预算、攻击朝向、缓冲输入都必须原样恢复。
+    actor.control->actions_.push_back({NAUTILUS_INTERACT,0,{},actor.id});
+    const auto geometry=CombatGeometry::load(root);
+    const ActorSimulationRules rules{config,weapons,abilities,geometry,
+        load_action_policies(root/"templates/action/policies.yaml"),
+        load_status_rules(root/"templates/status/effects.yaml"),{}};
+    const std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};
+    const std::array<uint32_t,NAUTILUS_SLOT_COUNT> gears{};
+    const auto snapshot=encode_actor_simulation(actor,{true,100.f,100.f,6.f,"settlers"},items,gears,{});
+    auto restored=decode_actor_simulation(snapshot,rules);
+    CHECK(restored&&restored->actor.combat->melee_target_==actor.combat->melee_target_);
+    CHECK(restored->actor.combat->melee_step_m_==remaining);
+    CHECK(restored->actor.combat->swing_toward_.x==actor.combat->swing_toward_.x);
+    CHECK(restored->actor.control->actions_.size()==1);
+    actor.control->actions_.clear();
+    // 实际碰撞阻挡后立即结束接敌，开始推进攻击时钟，不补做第二次物理。
+    motion.known=true;motion.blocked=true;
+    simulation.step(std::span<ActorRuntime>(&actor,1),actions,walking);
+    CHECK(motion.calls==3&&actor.combat->melee_step_m_==0&&timeline.elapsed()>elapsed);
+    std::cout<<"shared actor simulation barriers, approach, recovery and single physics step OK\n";
 }

@@ -51,6 +51,11 @@ std::string encode_actor_simulation(const ActorRuntime& actor,const ActionActorF
     o<<actor.height_<<' '<<actor.vertical_speed_<<' '<<actor.support_offset_m<<' ';
     o<<i.flags_<<' '<<i.walk_<<' '<<i.steer_<<' '<<i.jump_charge_s_<<' '<<i.air_jump_ready_<<' '<<i.air_jump_press_<<' ';
     write_optional(o,i.movement_);write_optional(o,i.walk_forward_);write_vec(o,i.facing_);write_vec(o,i.dodge_direction_);
+    o<<i.actions_.size()<<' ';
+    for(const auto& cmd:i.actions_){
+        o<<cmd.kind<<' '<<cmd.locked_id<<' '<<cmd.actor_id<<' '<<cmd.source_item<<' ';
+        write_optional(o,cmd.dodge_direction);
+    }
     o<<i.dodge_distance_m_<<' '<<i.dodge_invulnerable_s_<<' '<<i.dodge_curve_.size()<<' ';
     for(auto v:i.dodge_curve_)o<<v<<' ';
     o<<st.hit_stun<<' '<<st.guard_stun<<' '<<st.hit_stun_cooldown<<' '<<st.push_remaining_m<<' '<<st.push_remaining_s<<' '
@@ -91,7 +96,14 @@ std::optional<ActorSimulationState> decode_actor_simulation(std::string_view tex
     if(!(in>>i.flags_>>i.walk_>>i.steer_>>i.jump_charge_s_>>i.air_jump_ready_>>i.air_jump_press_)||
        i.flags_>63||i.walk_<-1||i.walk_>1||i.steer_<-1||i.steer_>1||!nonnegative(i.jump_charge_s_)||
        !read_optional(in,i.movement_)||!read_optional(in,i.walk_forward_)||!read_vec(in,i.facing_)||!read_vec(in,i.dodge_direction_))return {};
-    size_t count=0;if(!(in>>i.dodge_distance_m_>>i.dodge_invulnerable_s_>>count)||count>NAUTILUS_MOTION_CURVE_MAX||
+    size_t count=0;if(!(in>>count)||count>64)return {};
+    for(size_t n=0;n<count;++n){
+        ActorCommand cmd;
+        if(!(in>>cmd.kind>>cmd.locked_id>>cmd.actor_id>>cmd.source_item)||cmd.actor_id!=a.id||
+           !read_optional(in,cmd.dodge_direction))return {};
+        i.actions_.push_back(cmd);
+    }
+    if(!(in>>i.dodge_distance_m_>>i.dodge_invulnerable_s_>>count)||count>NAUTILUS_MOTION_CURVE_MAX||
        !nonnegative(i.dodge_distance_m_)||!nonnegative(i.dodge_invulnerable_s_))return {};
     i.dodge_curve_.resize(count);for(auto& v:i.dodge_curve_)if(!(in>>v)||!nonnegative(v)||v>1)return {};
     if(!(in>>st.hit_stun>>st.guard_stun>>st.hit_stun_cooldown>>st.push_remaining_m>>st.push_remaining_s>>

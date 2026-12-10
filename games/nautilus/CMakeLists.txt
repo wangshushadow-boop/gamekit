@@ -134,7 +134,7 @@ if(TARGET gamekit_physics)
         # 直接编译正式 C ABI 实现，避免同一测试进程链接两份 Jolt Runtime。
         add_executable(nautilus_motion_prediction_test tests/motion_prediction_test.cpp src/actor/motion_prediction.cpp)
         target_link_libraries(nautilus_motion_prediction_test PRIVATE nautilus_core gamekit_physics)
-        add_test(NAME nautilus.motion_prediction COMMAND nautilus_motion_prediction_test "${DATA_DIR}")
+        add_test(NAME nautilus.motion_prediction COMMAND nautilus_motion_prediction_test "${DATA_DIR}" "${FEEDBACK_SCENARIO}")
     endif()
 else()
     target_sources(nautilus_api PRIVATE src/actor/motion_prediction_unavailable.cpp)
