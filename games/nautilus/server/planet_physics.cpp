@@ -1,5 +1,6 @@
 #include "gamekit/physics/world.hpp"
 #include "nautilus/nautilus_game.hpp"
+#include "nautilus/actor/planet_motion.hpp"
 #include "nautilus/planet_geometry.hpp"
 
 namespace nautilus {
@@ -57,29 +58,17 @@ void Game::enable_planet_physics(){
         // 其他角色仍由各自的移动器驱动，本次扫掠采用其最新位置。
         std::vector<uint32_t> bodies;
         for(auto other:nearby)bodies.push_back(scene->world.add_cylinder(vector(other.base),vector(other.up),other.radius,other.height));
-        const auto up=actor.pose.p;
-        const double ground=config_.radius+planet_.height(up)+actor.support_offset_m;
-        // 支撑面承担静止角色的重力，防止在可行走斜坡上每步被推向坡底。
-        const bool on_ground=actor.height_==0&&actor.vertical_speed_==0;
-        const double speed=integrate_gravity&&!on_ground?actor.vertical_speed_-config_.gravity*dt:0.;
-        const auto velocity=add(scale(delta,1./dt),scale(up,speed));
-        auto result=scene->world.move(vector(scale(up,ground+actor.height_)),vector(up),body.radius,body.height,
-                                      vector(velocity),dt,actor.height_==0&&actor.vertical_speed_<=0);
+        // 状态仍归 ActorRuntime；共享推进函数不访问 Game 或权威业务能力。
+        PlanetMotionState state{actor.pose,actor.height_,actor.vertical_speed_,actor.support_offset_m,
+                                actor.control->air_jump_ready_};
+        step_planet_motion(scene->world,state,body.radius,body.height,delta,dt,integrate_gravity,
+                           config_.radius,config_.gravity,[this](Vec3 up){return planet_.height(up);});
         for(auto id:bodies)scene->world.remove(id);
-        Vec3 foot{result.foot.x,result.foot.y,result.foot.z};
-        const double radial=std::sqrt(dot(foot,foot));
-        actor.pose.p=scale(foot,1./radial);
-        actor.pose.f=transport_tangent(up,actor.pose.p,actor.pose.f);
-        const double elevation=radial-config_.radius-planet_.height(actor.pose.p);
-        if(result.grounded&&speed<=0&&actor.vertical_speed_<=0){
-            actor.height_=actor.vertical_speed_=0;
-            actor.support_offset_m=elevation;
-            actor.control->air_jump_ready_=false;
-        }else{
-            if(integrate_gravity)actor.vertical_speed_=result.hit_ceiling&&speed>0?0.:speed;
-            actor.height_=std::max(1e-5,elevation-actor.support_offset_m);
-            actor.support_offset_m=elevation-actor.height_;
-        }
+        actor.pose=state.pose;
+        actor.height_=state.height_m;
+        actor.vertical_speed_=state.vertical_speed_mps;
+        actor.support_offset_m=state.support_offset_m;
+        actor.control->air_jump_ready_=state.air_jump_ready;
     });
     physics_actor_capacity_=capacity;
 }

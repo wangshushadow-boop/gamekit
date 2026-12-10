@@ -37,3 +37,16 @@ build/jolt-server/games/nautilus/nautilus_server --jolt-platform build/jolt-serv
 ```
 
 每个席位发送 `MOVE 序号 前进 跳跃`。序号从 1 递增，前进取 -1、0 或 1，跳跃取 0 或 1。例如 `MOVE 1 1 0` 持续前进，`MOVE 2 0 1` 停步并请求一次跳跃。JSON 快照包含步号、平台位置和切向、箱子位置、双方位置和速度、平台支撑状态、箱子接触标志和已接收序号。该隔离场景通过协议客户端验收，正常星球玩法仍从原 LAN 入口启动。
+
+## P1 共享球面运动推进（第一步）
+
+`nautilus/actor/planet_motion.hpp` 提供无引擎类型的值状态及 `step_planet_motion`，使用独立的 Jolt World 和调用方传入的地表高度。服务端 Motion Provider 已复用该入口；Godot 预测场景、动作时钟和几何同步仍待接入，不应将此阶段视为完整双端统一。现有 GDScript 预测暂未删除，正式替换须以客户端完整集成测试为前提。
+
+使用上文的 Jolt 构建目录运行：
+
+```bash
+cmake --build build/jolt-server --target nautilus_planet_motion_test nautilus_planet_physics_test nautilus_server -j8
+ctest --test-dir build/jolt-server -R 'nautilus\.(planet_motion|planet_physics|jolt_platform)$' -V
+```
+
+新增测试对两个独立物理场景施加相同已准入的行走与起跳输入，检查脚底位置、朝向、竖直速度、支撑面、落地状态和场景独立性。测试不代表真实 Godot 网络预测或弱网回归。
