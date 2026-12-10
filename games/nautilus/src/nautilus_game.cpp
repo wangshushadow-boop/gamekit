@@ -72,7 +72,7 @@ NpcEffects Game::npc_effects() noexcept{
             const auto& c=g.combat_state();
             return id==g.focus_actor_||id==c.melee_target_.value_or(0)||id==c.attack_press_target_||g.combat_executor_.arrow_count()!=0;
         },
-        [](void* u,const AbilityRequest& request){return static_cast<Game*>(u)->action_system_.request_ability(request);},
+        [](void* u,const AbilityRequest& request){return bool(static_cast<Game*>(u)->action_system_.request_ability(request));},
         [](void* u,ActorId source,ActorId target){return static_cast<Game*>(u)->action_system_.can_attack(source,target);},
         [](void* u,const ActorRuntime& a,uint64_t item){return static_cast<Game*>(u)->action_system_.ability_options(a,item);},
         [](void* u,const ActorRuntime& a)noexcept{return static_cast<Game*>(u)->action_system_.execution(a);},

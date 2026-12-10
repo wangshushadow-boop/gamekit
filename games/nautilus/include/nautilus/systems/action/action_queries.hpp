@@ -29,7 +29,8 @@ public:
     const ActionPolicies& policies()const noexcept{return ctx_.action_policies_;}
     const StatusRules& status_rules()const noexcept{return ctx_.status_rules_;}
     bool buffered_attack(const ActorRuntime& actor)const noexcept;
-    bool can_attack(ActorId source,ActorId target)const;
+    std::optional<bool> attack_permission(ActorId source,ActorId target)const;
+    bool can_attack(ActorId source,ActorId target)const{return attack_permission(source,target).value_or(false);}
     AbilityExecution execution(const ActorRuntime& actor)const noexcept;
     AbilityOptions ability_options(const ActorRuntime& actor,uint64_t preview_item=0)const;
     double threat_range(const ActorRuntime& actor)const noexcept;

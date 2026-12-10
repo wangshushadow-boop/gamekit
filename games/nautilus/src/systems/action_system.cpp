@@ -35,7 +35,13 @@ void ActionSystem::apply_guard_stun(ActorRuntime& actor,double duration) {
     }
 }
 
-bool ActionSystem::request_ability(const AbilityRequest& request) {
+ActionRequestResult ActionSystem::target_admission(const AbilityRequest& request)const{
+    if(request.intent!=AbilityIntent::activate&&request.intent!=AbilityIntent::press)return true;
+    if(!request.target||request.target==UINT64_MAX)return true;
+    const auto known=queries_.attack_permission(request.actor,request.target);
+    return known?ActionRequestResult(*known):ActionRequestStatus::awaiting_authority;
+}
+ActionRequestResult ActionSystem::request_ability(const AbilityRequest& request) {
     const auto source=ctx_.actors_.index_of(request.actor);
     if(!source)return false;
     auto& actor=ctx_.actors_[*source];
@@ -56,7 +62,8 @@ bool ActionSystem::request_ability(const AbilityRequest& request) {
         ctx_.effects_.execute(ctx_.effects_.user,{AbilityEffectKind::gather_resource,actor.id,0,0.,request.resource_kind});
         return true;
     }
-    if(request.target&&request.target!=UINT64_MAX&&!queries_.can_attack(actor.id,request.target))return false;
+    const auto target=target_admission(request);
+    if(!target)return target;
     if(queries_.entry_attack(actor,request.intent==AbilityIntent::activate&&request.heavy,request.channel)){
         actor.enable_weapon_control();
         if(request.intent==AbilityIntent::press)return abilities_.attack_press(actor,request.target,request.channel);

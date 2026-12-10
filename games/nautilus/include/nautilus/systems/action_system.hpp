@@ -53,8 +53,12 @@ public:
     void pause(ActorRuntime& actor);
     bool spend_stamina(ActorRuntime& actor,double amount){return ctx_.spend_stamina(actor,amount);}
     bool can_attack(ActorId source,ActorId target)const{return queries_.can_attack(source,target);}
-    bool request_ability(const AbilityRequest& request);
-    bool submit_ability(const ActorCommand& command){const auto request=decode_ability_request(command);return request&&request_ability(*request);}
+    ActionRequestResult target_admission(const AbilityRequest& request)const;
+    ActionRequestResult request_ability(const AbilityRequest& request);
+    ActionRequestResult submit_ability(const ActorCommand& command){
+        const auto request=decode_ability_request(command);
+        return request?request_ability(*request):ActionRequestResult(false);
+    }
     AbilityExecution execution(const ActorRuntime& actor)const noexcept{return queries_.execution(actor);}
     AbilityOptions ability_options(const ActorRuntime& actor,uint64_t preview_item=0)const{return queries_.ability_options(actor,preview_item);}
     double threat_range(const ActorRuntime& actor)const noexcept{return queries_.threat_range(actor);}

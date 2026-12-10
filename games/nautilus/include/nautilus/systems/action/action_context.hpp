@@ -29,7 +29,8 @@ struct ActionAccess {
     std::function<gamekit::equipment::Slot(uint32_t)> gear_slot;
     std::function<nautilus_error(ActorId,uint64_t,int32_t)> equip;
     // 两端均从明确的角色事实端口取得可攻击关系，不伪造其他角色阵营或属性。
-    std::function<bool(ActorId,ActorId)> attackable;
+    // nullopt 表示局部预测尚未获得事实；权威查询始终返回明确的真假。
+    std::function<std::optional<bool>(ActorId,ActorId)> attackable;
     static ActionAccess authority(gamekit::character::CharacterManager&,InventorySystem&);
 };
 // 共享依赖与配置，不拥有角色状态、不保存第二份动作时间线。

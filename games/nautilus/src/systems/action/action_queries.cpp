@@ -77,10 +77,14 @@ const AttackDefinition* ActionQueries::entry_attack(const ActorRuntime& actor,bo
     return ctx_.ability_system_.resolve(actor.kind,ctx_.weapon_system_.moveset_index(attack_gear(actor,channel)),heavy).attack;
 }
 
-bool ActionQueries::can_attack(ActorId source,ActorId target)const {
+std::optional<bool> ActionQueries::attack_permission(ActorId source,ActorId target)const {
     const auto from=ctx_.actors_.index_of(source),to=ctx_.actors_.index_of(target);
-    if(source==target||!from||!to||!ctx_.actors_[*from].present()||!ctx_.actors_[*to].present())return false;
-    return ctx_.access_.attackable(source,target);
+    if(!source||!target||source==target||!from||!ctx_.actors_[*from].present()||
+        ctx_.actors_[*from].mode==NAUTILUS_REST)return false;
+    if(to&&(!ctx_.actors_[*to].present()||ctx_.actors_[*to].mode==NAUTILUS_REST))return false;
+    const auto known=ctx_.access_.attackable(source,target);
+    if(!known)return std::nullopt;
+    return *known&&to.has_value();
 }
 
 AbilityExecution ActionQueries::execution(const ActorRuntime& actor)const noexcept {

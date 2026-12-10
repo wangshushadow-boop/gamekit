@@ -178,8 +178,11 @@ public:
             },
             // 换装真正提交及世界效果仍只由权威执行。
             [](ActorId,uint64_t,int32_t)->nautilus_error{return NAUTILUS_NOT_READY;},
-            [this](ActorId source,ActorId target){
-                const auto* t=row(target);return source==actor().id&&facts.alive&&t&&t->attackable&&t->mode!=NAUTILUS_REST;
+            [this](ActorId source,ActorId target)->std::optional<bool>{
+                if(source!=actor().id||!facts.alive)return false;
+                const auto* t=row(target);
+                if(!t)return std::nullopt;
+                return t->attackable!=0&&t->mode!=NAUTILUS_REST;
             }
         };
     }
@@ -276,11 +279,16 @@ nautilus_error nautilus_motion_scene_actor_input(nautilus_motion_scene* scene,Ve
         if(command==actor_cancel_ability_command)
             return ActorInputController::submit_motion(actor,{}, {},0,actor_cancel_ability_command,0,bool(update_continuous));
         if(command>=actor_move_command)return NAUTILUS_INVALID_ARGUMENT;
-        // 显式目标缺少完整可见事实时不假定准入成功；权威快照到达后恢复该动作。
-        // 仍提交持续运动和姿态输入，避免预测动作拒绝污染后续按键。
-        if(target&&target!=UINT64_MAX&&target!=actor.id&&!p.row(target)&&decode_ability_request({command,target,{},actor.id})){
-            if(!update_continuous)return NAUTILUS_OK;
-            command=0;target=0;
+        // 目标准入由共享动作系统判定。待确认命令仍保存在网络输入历史，不能伪造本地动作。
+        if(const auto request=decode_ability_request({command,target,{},actor.id})){
+            const auto admission=p.actions.target_admission(*request);
+            if(!admission){
+                if(update_continuous){
+                    const auto rc=ActorInputController::submit_motion(actor,movement,facing,flags,0,0,true);
+                    if(rc!=NAUTILUS_OK)return rc;
+                }
+                return admission.code();
+            }
         }
         return ActorInputController::submit_motion(actor,movement,facing,flags,command,target,bool(update_continuous));
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}

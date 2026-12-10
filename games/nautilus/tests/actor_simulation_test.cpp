@@ -41,13 +41,22 @@ int main(int argc,char** argv){
         [gear](ActorId id,uint64_t item){return item==id+100?gear:0u;},
         [](uint32_t){return gamekit::equipment::Slot::main_hand;},
         [](ActorId,uint64_t,int32_t)->nautilus_error{return NAUTILUS_DENIED;},
-        [](ActorId,ActorId){return true;}
+        [](ActorId,ActorId target)->std::optional<bool>{
+            if(target==90001)return std::nullopt;
+            if(target==90002)return false;
+            return true;
+        }
     };
     ActionEffects effects{&probe,[](void*,const AbilityEffect&){},
         [](void* u,const ActorCommand& c){static_cast<Probe*>(u)->record("input",c.actor_id);},
         [](void*,uint32_t){}};
     ActionSystem actions(config,actors,std::move(access),weapons,abilities,
         load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects);
+    const auto pending=actions.request_ability({actors[0].id,90001,InputChannel::primary,AbilityIntent::press,false});
+    const auto denied=actions.request_ability({actors[0].id,90002,InputChannel::primary,AbilityIntent::press,false});
+    CHECK(pending.status==ActionRequestStatus::awaiting_authority&&pending.code()==NAUTILUS_NOT_READY);
+    CHECK(denied.status==ActionRequestStatus::rejected&&denied.code()==NAUTILUS_DENIED);
+    CHECK(!actors[0].state.body().timeline.active());
     for(size_t i=0;i<2;++i){
         auto& actor=actors[i];
         CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,UINT64_MAX,{},actor.id}));

@@ -107,7 +107,9 @@ func apply_event(event:Dictionary)->bool:
 		var item:int=int(event.item) if event.discrete else 0
 		if not event.continuous and command==0 and item==0:return true
 		result=predictor.motion_scene_actor_input(event.move,event.face,int(event.flags),command,int(event.target),item,bool(event.continuous))
-	if result in [0,5,7,13]:return true
+	if result in [0,5,7,13]:
+		# 13 为待权威确认，7 为已知拒绝；原始事件保留到相应 ACK，不伪造动作。
+		return true
 	failed=true
 	push_error("Nautilus 共享角色输入失败: %d"%result)
 	return false
