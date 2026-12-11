@@ -34,10 +34,11 @@ struct PlanetGeneration {
     std::string world,terrain,actors;
     bool operator==(const PlanetGeneration&)const=default;
 };
-// 仓库槽位在星球内持久化，容器和物品的运行时句柄由活动会话分配。
+// 仓库容器句柄可重建，物品实例编号和槽位永久持久化。
 struct StoredItem {
     std::string definition_id;
     uint32_t quantity=0,slot_index=0;
+    uint64_t item_id=0;
 };
 // 建筑的归属不随星球转让。公共资产默认开放；私有/共享资产按实例授权。
 // 私人资产按实例授权；组织资产通过独立组织成员关系授权。

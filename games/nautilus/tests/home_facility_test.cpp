@@ -183,7 +183,7 @@ void check_full_bag_claim(nautilus_context* ctx, uint64_t furnace) {
         occupied.emplace(row["bag_index"].as<uint32_t>(), row["slot_index"].as<uint32_t>());
     nautilus_player_inventory_state inventory{};
     CHECK(nautilus_get_player_inventory(ctx, &inventory, nullptr, 0) == NAUTILUS_OK);
-    uint64_t fixture_id = 1000000;
+    uint64_t fixture_id = full["next_item_id"].as<uint64_t>();
     for (uint32_t bag_index = 0; bag_index < inventory.bag_count; ++bag_index) {
         for (uint32_t cell = 0; cell < inventory.bag_slots; ++cell) {
             if (occupied.contains({bag_index,cell})) continue;
@@ -196,6 +196,7 @@ void check_full_bag_claim(nautilus_context* ctx, uint64_t furnace) {
             stacks.push_back(row);
         }
     }
+    full["next_item_id"]=fixture_id+1;
     CHECK(restore(ctx, full) == NAUTILUS_OK);
     CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, state(ctx, furnace).job_id, 0) == NAUTILUS_NO_SPACE);
     CHECK(state(ctx, furnace).phase == 2 && !stack(ctx, "nautilus_healing_pill").id);

@@ -47,6 +47,8 @@ public:
          revision_(storage_->revision),catalog_(storage_->catalog),gear_slots_(storage_->gear_slots){}
     ~InventorySystem();
     std::shared_ptr<Storage> storage()const noexcept{return storage_;}
+    uint64_t next_item_id()const noexcept{return inventory_.next_item_id();}
+    bool initialize_item_ids(uint64_t next)noexcept{return inventory_.initialize_item_ids(next);}
     bool grant_starter_items(ActorId actor);
     bool equip_starter_main_hand(ActorId actor);
     bool restore_loadout(ActorId actor,const CharacterData& saved,std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT>& slots);
@@ -111,7 +113,7 @@ public:
         uint64_t player_wallet,uint64_t merchant_wallet,uint32_t action,ActorId actor);
 private:
     std::optional<std::vector<gamekit::inventory::InventoryManager::Debit>> plan_debits(ActorId actor,std::span<const Material>)const;
-    bool restore_bags(ActorId actor,const CharacterData& saved,std::unordered_map<uint64_t,uint64_t>& restored_ids);
+    bool restore_bags(ActorId actor,const CharacterData& saved);
     std::span<const uint64_t> bags_for(ActorId actor) const noexcept;
     gamekit::inventory::InventorySnapshot warehouse_snapshot(uint64_t building_id) const;
     uint64_t ensure_warehouse(uint64_t building_id,uint32_t level);

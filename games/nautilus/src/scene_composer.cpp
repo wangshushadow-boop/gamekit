@@ -19,8 +19,10 @@ std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path
             if(!planet||planet->style<NAUTILUS_FOREST||planet->style>NAUTILUS_SNOW)return {};
             const auto& data=std::get<SurfaceSceneData>(record.data);
             const auto generation=data.progress||data.generation!=PlanetGeneration{}?data.generation:generation_defaults_[planet->style-NAUTILUS_FOREST];
-            auto scene=make_surface(root,planet->seed,planet->id,planet->style,generation,
-                validate_only?std::make_shared<CharacterDomain>(root,generation.world):domain);
+            auto candidate_domain=validate_only?std::make_shared<CharacterDomain>(root,generation.world):domain;
+            // 校验场景也使用权威水位，临时商人或 NPC 不占用存档实例编号。
+            if(validate_only&&!candidate_domain->initialize_item_ids(domain->next_item_id()))throw std::runtime_error("实例编号水位无效");
+            auto scene=make_surface(root,planet->seed,planet->id,planet->style,generation,std::move(candidate_domain));
             if(data.progress){
                 auto progress=*data.progress;
                 if(progress.saved_tick>tick)throw std::runtime_error("场景时间超前");

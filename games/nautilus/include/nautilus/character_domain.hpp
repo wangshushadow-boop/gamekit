@@ -28,6 +28,8 @@ public:
     gamekit::character::CharacterManager& characters()noexcept{return characters_;}
     const OrganizationDirectory& organizations()const noexcept{return organizations_;}
     uint64_t asset_revision()const noexcept{return inventory_.revision();}
+    uint64_t next_item_id()const noexcept{return inventory_.next_item_id();}
+    bool initialize_item_ids(uint64_t next)noexcept{return inventory_.initialize_item_ids(next);}
     auto inventory_storage()const noexcept{return inventory_.storage();}
     auto economy_storage()const noexcept{return economy_.storage();}
 private:

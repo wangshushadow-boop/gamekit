@@ -17,8 +17,14 @@ public:
     InventoryError destroy(InventoryId inventory_id); // 仅允许空背包
     Result<InventorySnapshot> get_snapshot(InventoryId inventory_id) const;
     InventoryError add(InventoryId inventory_id, std::string_view definition_id, std::uint32_t quantity);
-    // 指定空格创建一堆；用于严格的持久化恢复，不自动合并。
+    // 指定空格创建新实例，不自动合并。
     InventoryError add_at(InventoryId id,std::string_view definition_id,std::uint32_t quantity,std::uint32_t slot);
+    // 全局单调分配；实例编号必须可被网络 JSON 精确表示。
+    static constexpr ItemId max_item_id=9007199254740991ULL;
+    ItemId next_item_id() const noexcept{return next_item_id_;}
+    bool initialize_item_ids(ItemId next) noexcept;
+    // 候选恢复原始实例，不分配新 ID。
+    InventoryError restore_at(InventoryId id,ItemId item,std::string_view definition_id,std::uint32_t quantity,std::uint32_t slot);
     // 移动完整堆；空格移动、异种交换、同种尽量合并。失败无副作用。
     InventoryError move_item(InventoryId source,ItemId item,InventoryId target,std::uint32_t slot);
     // 准备精确扣减与新增的完整候选容器，成功后一次提交；外部回调必须是原子且不可重入。
@@ -48,6 +54,7 @@ public:
                                   const std::function<bool()>& commit_other,
                                   std::uint32_t target_a=UINT32_MAX,std::uint32_t target_b=UINT32_MAX);
 private:
+    InventoryError insert_at(InventoryId,ItemId,std::string_view,std::uint32_t,std::uint32_t);
     std::unordered_set<InventoryId> reserved_, claimed_;
     std::unordered_map<std::string, ItemDefinition> definitions_;
     std::unordered_map<InventoryId, InventorySnapshot> inventories_;

@@ -49,7 +49,7 @@ std::vector<StoredItem> InventorySystem::capture_warehouse(uint64_t building_id)
     auto snap=warehouse_snapshot(building_id);
     saved.reserve(snap.items.size());
     for(auto& row:snap.items)
-        saved.push_back({std::move(row.definition_id),row.quantity,row.slot_index});
+        saved.push_back({std::move(row.definition_id),row.quantity,row.slot_index,row.id});
     return saved;
 }
 
@@ -58,7 +58,7 @@ bool InventorySystem::restore_warehouse(const SavedFacility& facility,uint32_t l
     const auto bag=ensure_warehouse(facility.building_id,level);
     // 恢复目标是尚未发布的候选星球；严格校验物品定义、格号、堆叠和重量。
     for(const auto& row:facility.items)
-        if(inventory_.add_at(bag,row.definition_id,row.quantity,row.slot_index)!=E::none)return false;
+        if(inventory_.restore_at(bag,row.item_id,row.definition_id,row.quantity,row.slot_index)!=E::none)return false;
     return true;
 }
 

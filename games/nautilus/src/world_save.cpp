@@ -131,7 +131,7 @@ Node encode_facility(const SavedFacility& facility){
     Node row;row["building_id"]=facility.building_id;
     if(facility.jobs.empty()){
         auto items=sequence();
-        for(const auto& stack:facility.items){Node item;item["definition_id"]=stack.definition_id;item["quantity"]=stack.quantity;item["slot_index"]=stack.slot_index;items.push_back(item);}
+        for(const auto& stack:facility.items){Node item;item["definition_id"]=stack.definition_id;item["quantity"]=stack.quantity;item["slot_index"]=stack.slot_index;item["item_id"]=stack.item_id;items.push_back(item);}
         row["items"]=items;
     }else{
         auto jobs=sequence();for(const auto& job:facility.jobs)jobs.push_back(encode_job(job));row["jobs"]=jobs;
@@ -146,10 +146,10 @@ SavedFacility decode_facility(const Node& row,const std::vector<nautilus_buildin
         keys(row,{"building_id","items"});const auto items=row["items"];require(items.IsSequence()&&items.size()>0);
         std::unordered_set<uint32_t> slots;
         for(const auto& item:items){
-            keys(item,{"definition_id","quantity","slot_index"});require(item["definition_id"].IsScalar());
+            keys(item,{"definition_id","quantity","slot_index","item_id"});require(item["definition_id"].IsScalar());
             StoredItem stack{item["definition_id"].Scalar(),static_cast<uint32_t>(integer(item["quantity"],UINT32_MAX)),
-                static_cast<uint32_t>(integer(item["slot_index"],UINT32_MAX))};
-            require(!stack.definition_id.empty()&&stack.quantity&&slots.insert(stack.slot_index).second);facility.items.push_back(std::move(stack));
+                static_cast<uint32_t>(integer(item["slot_index"],UINT32_MAX)),integer(item["item_id"],9007199254740991ULL)};
+            require(stack.item_id&&!stack.definition_id.empty()&&stack.quantity&&slots.insert(stack.slot_index).second);facility.items.push_back(std::move(stack));
         }
     }else{
         require(found->kind==NAUTILUS_FARMLAND||found->kind==NAUTILUS_FURNACE);
@@ -247,7 +247,7 @@ std::string emit(const Node& n){
 }
 }
 std::string GameHost::save_delta(uint64_t player)const{
-    Node n;n["tick"]=tick_;n["world_id"]=world_identity_;
+    Node n;n["tick"]=tick_;n["world_id"]=world_identity_;n["next_item_id"]=domain_->next_item_id();
     auto scenes=sequence(),characters=sequence(),locations=sequence(),receipts=sequence();
     auto capture_scene=[&](uint64_t id){
         const auto& record=directory_.scenes().at(id);const auto live=scenes_.find(id);
@@ -271,7 +271,7 @@ std::string GameHost::save_delta(uint64_t player)const{
 }
 std::string GameHost::save()const{
     // 记录独立实体与显式关系，不需要任何初始玩家、星球或活动场景。
-    Node n;n["schema_version"]=15;n["tick"]=tick_;n["world_id"]=world_identity_;
+    Node n;n["schema_version"]=16;n["tick"]=tick_;n["world_id"]=world_identity_;n["next_item_id"]=domain_->next_item_id();
     auto universes=sequence();
     for(const auto& [id,v]:directory_.universes()){
         Node row;row["universe_id"]=id;row["seed"]=v.seed;universes.push_back(row);
@@ -333,9 +333,14 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     // 候选宿主完成全部记录、资产与关系校验后才由调用方发布。
     require(!text.empty());
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
-    keys(n,{"schema_version","tick","world_id","universes","planets","scenes","generation","players","characters","relationships","asset_receipts","organizations","organization_members","organization_invites"},{"local_selection"});
-    require(integer(n["schema_version"])==15);
+    keys(n,{"schema_version","tick","world_id","next_item_id","universes","planets","scenes","generation","players","characters","relationships","asset_receipts","organizations","organization_members","organization_invites"},{"local_selection"});
+    require(integer(n["schema_version"])==16);
     auto next=std::make_unique<GameHost>(root);
+    const auto next_item=integer(n["next_item_id"],gamekit::inventory::InventoryManager::max_item_id+1);
+    require(next->domain_->initialize_item_ids(next_item));
+    // 校验全世界持久实例唯一性及分配器水位，包括休眠场景。
+    std::unordered_set<uint64_t> persisted_items;
+    const auto register_item=[&](uint64_t item){require(item&&item<next_item&&persisted_items.insert(item).second);};
     next->tick_=integer(n["tick"],9007199254740991ULL);
     next->world_identity_=n["world_id"].as<std::string>();require(next->world_identity_.size()==32&&next->world_identity_.find_first_not_of("0123456789abcdef")==std::string::npos);
     auto rows=[&](const Node& parent,const char* name){const auto list=parent[name];require(list.IsSequence());return list;};
@@ -364,7 +369,10 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
         if(record.kind==SceneKind::surface){
             keys(payload,{"generation","progress"});
             SurfaceSceneData data;data.generation=decode_generation(payload["generation"]);
-            if(!payload["progress"].IsNull())data.progress=decode_progress(payload["progress"],next->tick_);
+            if(!payload["progress"].IsNull()){
+                data.progress=decode_progress(payload["progress"],next->tick_);
+                for(const auto& facility:data.progress->facilities)for(const auto& item:facility.items)register_item(item.item_id);
+            }
             record.data=std::move(data);
         }else require(payload.IsNull());
         require(next->create_scene(std::move(record)));
@@ -416,6 +424,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     }
     for(const auto& row:rows(n,"characters")){
         const auto data=decode_character(row);
+        for(const auto& item:data.equipped)register_item(item.item_id);
+        for(const auto& item:data.stacks)register_item(item.item_id);
         require(next->create_character(integer(row["character_id"]),&data));
     }
     const auto relationships=n["relationships"];

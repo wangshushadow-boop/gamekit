@@ -107,7 +107,7 @@ InventoryError InventoryManager::add(InventoryId id, std::string_view definition
     }
     const auto slots = (remaining + d.max_stack - 1) / d.max_stack;
     if (slots > bag.max_slots - bag.items.size()) return E::slots_full;
-    if (slots && (!next_item_id_ || slots-1 > std::numeric_limits<ItemId>::max()-next_item_id_))
+    if (slots && (next_item_id_>max_item_id || slots-1 > max_item_id-next_item_id_))
         return E::id_exhausted;
     auto next = bag;
     next.items.reserve(next.items.size()+static_cast<std::size_t>(slots));
@@ -127,7 +127,23 @@ InventoryError InventoryManager::add(InventoryId id, std::string_view definition
     next_item_id_ = next_id;
     return E::none;
 }
+bool InventoryManager::initialize_item_ids(ItemId next) noexcept{
+    if(!inventories_.empty()||next_item_id_!=1||!next||next>max_item_id+1)return false;
+    next_item_id_=next;return true;
+}
 InventoryError InventoryManager::add_at(InventoryId id,std::string_view definition_id,std::uint32_t quantity,std::uint32_t slot){
+    if(next_item_id_>max_item_id)return E::id_exhausted;
+    const auto result=insert_at(id,next_item_id_,definition_id,quantity,slot);
+    if(result==E::none)++next_item_id_;
+    return result;
+}
+InventoryError InventoryManager::restore_at(InventoryId id,ItemId item,std::string_view definition_id,std::uint32_t quantity,std::uint32_t slot){
+    if(!item||item>=next_item_id_||item>max_item_id)return E::invalid_item;
+    for(const auto& [container,bag]:inventories_)
+        if(std::any_of(bag.items.begin(),bag.items.end(),[item](const auto& row){return row.id==item;}))return E::invalid_item;
+    return insert_at(id,item,definition_id,quantity,slot);
+}
+InventoryError InventoryManager::insert_at(InventoryId id,ItemId item,std::string_view definition_id,std::uint32_t quantity,std::uint32_t slot){
     if(is_reserved(id)||!quantity)return E::invalid_argument;
     auto it=inventories_.find(id);if(it==inventories_.end())return E::invalid_inventory;
     auto d=definitions_.find(std::string(definition_id));if(d==definitions_.end())return E::unknown_definition;
@@ -136,9 +152,8 @@ InventoryError InventoryManager::add_at(InventoryId id,std::string_view definiti
     if(find_slot(bag,slot)!=bag.items.end())return E::slots_full;
     const auto w=weight(quantity,d->second.unit_weight_g);
     if(w>bag.max_weight_g-bag.weight_g)return E::weight_limit;
-    if(!next_item_id_)return E::id_exhausted;
-    bag.items.push_back({next_item_id_,d->second.id,quantity,slot});
-    bag.weight_g+=w;++next_item_id_;return E::none;
+    bag.items.push_back({item,d->second.id,quantity,slot});
+    bag.weight_g+=w;return E::none;
 }
 InventoryError InventoryManager::move_item(InventoryId source,ItemId id,InventoryId target,std::uint32_t slot){
     if(is_reserved(source)||is_reserved(target))return E::invalid_argument;
@@ -196,7 +211,7 @@ Result<ItemId> InventoryManager::split(InventoryId id, ItemId item_id, std::uint
     if (item == bag.items.end()) return {E::invalid_item};
     if (quantity >= item->quantity) return {E::insufficient_quantity};
     if (bag.items.size() >= bag.max_slots) return {E::slots_full};
-    if (!next_item_id_) return {E::id_exhausted};
+    if (next_item_id_>max_item_id) return {E::id_exhausted};
     const auto index = static_cast<std::size_t>(item-bag.items.begin());
     const auto new_id = next_item_id_;
     // push_back 可能重新分配，因此只保存索引。
@@ -235,7 +250,7 @@ Result<ItemId> InventoryManager::transfer(InventoryId source_id, InventoryId tar
     const auto moved_weight = weight(quantity,definitions_.at(item->definition_id).unit_weight_g);
     if (moved_weight > target.max_weight_g-target.weight_g) return {E::weight_limit};
     const bool whole = quantity == item->quantity;
-    if (!whole && !next_item_id_) return {E::id_exhausted};
+    if (!whole && next_item_id_>max_item_id) return {E::id_exhausted};
     const auto moved_id = whole ? item->id : next_item_id_;
     // 完整转移保持实例 ID；部分转移创建新 ID。不自动合并，调用者可显式 merge。
     target.items.push_back({moved_id,item->definition_id,quantity,free_slot(target)});
