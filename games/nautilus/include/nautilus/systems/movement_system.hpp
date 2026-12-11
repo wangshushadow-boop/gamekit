@@ -20,7 +20,7 @@ public:
     BodyProfile body_profile(unsigned kind) const noexcept {
         return {body_radius(kind),bodies_[kind].height};
     }
-    using PlayerMotion=std::function<void(ActorRuntime&,BodyProfile,Vec3,double,std::span<const Collider>)>;
+    using PlayerMotion=std::function<bool(ActorRuntime&,BodyProfile,Vec3,double,std::span<const Collider>)>;
     void set_player_motion(PlayerMotion motion){player_motion_=std::move(motion);}
     std::optional<Pose> player_spawn()const;
     bool water_at(Vec3 p)const;

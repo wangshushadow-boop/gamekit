@@ -259,9 +259,8 @@ nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,
                     const auto& rules=s.prediction->rules;
                     const auto body=rules.geometry.body(actor.kind);
                     apply_surface_launch(actor,motion.launch_velocity);
-                    s.collision.step(actor,actor.jump_motion.air_jump_ready_,rules.config.player_radius_m,body.height,
+                    return s.collision.step(actor,actor.jump_motion.air_jump_ready_,rules.config.player_radius_m,body.height,
                         motion.delta,dt,true,s.gravity,s.actors);
-                    return true;
                 }
         };
         p.core.step(motion_port,p.world_query());

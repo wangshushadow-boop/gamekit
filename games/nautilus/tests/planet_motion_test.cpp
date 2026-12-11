@@ -14,8 +14,8 @@ void scene(gamekit::physics::World& world){
     world.add_box({0,radius-.5,0},{0,1,0},{8,.5,8});
     world.optimize();
 }
-void step(gamekit::physics::World& world,PlanetMotionState& state,Vec3 delta){
-    step_planet_motion(world,state,state.air_jump_ready_,.32,1.8,delta,dt,true,radius,10.,[](Vec3){return 0.;});
+bool step(gamekit::physics::World& world,PlanetMotionState& state,Vec3 delta){
+    return step_planet_motion(world,state,state.air_jump_ready_,.32,1.8,delta,dt,true,radius,10.,[](Vec3){return 0.;});
 }
 Vec3 foot(const PlanetMotionState& s){return scale(s.pose.p,radius+surface_height(s)+surface_support_offset(s));}
 double error(const PlanetMotionState& a,const PlanetMotionState& b){
@@ -54,8 +54,13 @@ int main(){
     check(peak>.15,"character did not rise");
     check(surface_height(a)==0.&&!a.air_jump_ready_,"landing did not reset jump state");
     const auto saved=a;
-    step(prediction,b,scale(b.pose.f,.03));
+    check(step(prediction,b,scale(b.pose.f,.03)),"free step must report progress");
     same(a,saved);
     check(b.pose.p.x>a.pose.p.x,"prediction did not move independently");
+    // 撞上实心墙后，横向输入返回受阻，原地垂直步进仍成功。
+    prediction.add_box({2,radius+1,0},{0,1,0},{.2,2,2});
+    for(int i=0;i<80;++i)step(prediction,b,{.03,0,0});
+    check(!step(prediction,b,{.03,0,0}),"blocked step reported progress");
+    check(step(prediction,b,{}),"stationary step must succeed");
     std::cout<<"independent scene max position error "<<max_error<<" m; jump peak "<<peak<<" m\n";
 }

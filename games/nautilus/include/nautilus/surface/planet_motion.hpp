@@ -11,7 +11,7 @@ namespace nautilus {
 // 前置条件：dt>0、半径及角色尺寸有效、pose.p 为单位向量。
 // 保持原服务端重力、台阶贴地和支撑面规则；不推进世界、动作或伤害。
 template<class TerrainHeight>
-void step_planet_motion(gamekit::physics::World& world,MotionBodyState& state,bool& air_jump_ready,
+bool step_planet_motion(gamekit::physics::World& world,MotionBodyState& state,bool& air_jump_ready,
                         double body_radius,double body_height,Vec3 delta,double dt,
                         bool integrate_gravity,double planet_radius,double gravity,
                         TerrainHeight&& terrain_height){
@@ -43,5 +43,8 @@ void step_planet_motion(gamekit::physics::World& world,MotionBodyState& state,bo
         surface_support_offset(state)=elevation-surface_height(state);
     }
     sync_surface_motion(state);
+    // 无水平输入时垂直步进仍算成功；有输入时只计入沿意图方向的实际进度。
+    const double requested=dot(delta,delta);
+    return requested<1e-12 || dot(sub(state.pose.p,up),delta)*planet_radius>requested*.01;
 }
 }

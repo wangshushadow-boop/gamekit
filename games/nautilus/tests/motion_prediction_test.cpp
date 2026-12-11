@@ -95,6 +95,7 @@ struct Comparison {
         check(bool(a.state.dodge_command)==active,"dodge activity mismatch");
         if(active)check(a.state.dodge_command==predicted.dodge_command&&
             std::abs(a.state.dodge_elapsed_s-predicted.dodge_elapsed_s)<.00001&&
+            std::abs(a.state.dodge_distance_m-predicted.dodge_distance_m)<.00001&&
             dist(a.state.dodge_direction,predicted.dodge_direction)<.004,"dodge state mismatch");
     }
     void restore(){
@@ -108,9 +109,27 @@ struct Comparison {
                  <<total_us/steps<<" us, "<<steps<<" samples\n";
     }
 };
+void check_building_collision(LocalGame& home,const char* root){
+    // 建筑变化和台阶使用正式场景，不再构造另一份假的权威世界。
+    home.grant_starter_items();
+    Comparison h(home,root);
+    check(home->place_building(NAUTILUS_BENCH,0)==NAUTILUS_PLACED,"place bench");
+    h.walk({0,0,-1},60);
+    check(h.foot.z>-2.2,"bench must block");
+    const auto blocked=h.predicted.p;
+    h.walk({0,0,-1},1);
+    check(std::abs(blocked.z-h.predicted.p.z)*h.cfg.radius<.0005,"wall must report blocked motion");
+    check(home->remove_building(home->buildings().front().id)==NAUTILUS_REMOVED,"remove bench");
+    h.walk({0,0,-1},130);
+    check(h.foot.z<-4&&h.foot.z>-8.4&&h.foot.y>h.cfg.radius+.3,"home stairs");
+    h.report("buildings and stairs");
+}
 }
 int main(int argc,char** argv){
     if(argc!=3)return 1;
+    if(std::string_view(argv[2])=="collision"){
+        LocalGame home(argv[1],42);check_building_collision(home,argv[1]);return 0;
+    }
     LocalGame g(argv[1],42);
     g.grant_starter_items();
     Comparison c(g,argv[1]);
@@ -214,17 +233,8 @@ int main(int argc,char** argv){
     check(g->submit_player(c.session,++c.sequence,{0,0,-1},{0,0,-1},0,0)==NAUTILUS_OK,"new movement");
     check(g->submit_player(c.session,++c.sequence,{1,0,0},{1,0,0},0,NAUTILUS_JUMP_PRESS,0,false)==NAUTILUS_OK,"late reliable action");
     check(dist(g->player_motion(c.session)->movement,{0,0,-1})<1e-8,"late action overwrote movement");
-    // 建筑变化和台阶使用正式场景，不再构造另一份假的权威世界。
     LocalGame home(argv[1],42);
-    home.grant_starter_items();
-    Comparison h(home,argv[1]);
-    check(home->place_building(NAUTILUS_BENCH,0)==NAUTILUS_PLACED,"place bench");
-    h.walk({0,0,-1},60);
-    check(h.foot.z>-2.2,"bench must block");
-    check(home->remove_building(home->buildings().front().id)==NAUTILUS_REMOVED,"remove bench");
-    h.walk({0,0,-1},130);
-    check(h.foot.z<-4&&h.foot.z>-8.4&&h.foot.y>h.cfg.radius+.3,"home stairs");
-    h.report("buildings and stairs");
+    check_building_collision(home,argv[1]);
     LocalGame multi(argv[1],42);
     Comparison m(multi,argv[1]);
     const auto guest=multi.create_test_player(2);

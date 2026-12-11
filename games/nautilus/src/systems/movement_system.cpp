@@ -53,10 +53,9 @@ bool MovementSystem::move_player(ActorRuntime& actor,Vec3 delta,double dt){
         const auto frame=surface_actor_frame(other,config_.radius,planet_.height(other.pose.p));
         colliders.push_back({frame.origin,frame.up,body_radius(other.kind),bodies_[other.kind].height,other.id,other.kind,other.mode,0});
     }
-    const auto from=actor.pose.p;
-    player_motion_(actor,{radius,bodies_[actor.kind].height},delta,dt,colliders);
+    const bool moved=player_motion_(actor,{radius,bodies_[actor.kind].height},delta,dt,colliders);
     spatial_.update_actor(actors_,actor);
-    return dot(delta,delta)<1e-12||dot(sub(actor.pose.p,from),delta)*config_.radius>dot(delta,delta)*.01;
+    return moved;
 }
 bool MovementSystem::move_reference(ActorRuntime& actor,double distance_m,bool avoid,bool slide){
     const auto from=actor.pose.p;

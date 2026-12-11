@@ -68,7 +68,7 @@ public:
         for(const auto& row:rows){const auto h=building_height(row.radius);building_shapes_.push_back({row.p,row.radius,h});building_ids_.push_back(add(row.p,row.radius,h));}
         building_rows_.assign(rows.begin(),rows.end());
     }
-    void step(MotionBodyState& state,bool& air_jump_ready,double body_radius,double body_height,Vec3 delta,double dt,
+    bool step(MotionBodyState& state,bool& air_jump_ready,double body_radius,double body_height,Vec3 delta,double dt,
               bool integrate_gravity,double gravity,std::span<const nautilus_motion_collider> actors){
         // 临时角色碰撞体的生命周期仅限本次扫掠，绝不加入权威角色状态。
         struct TemporaryBodies {
@@ -88,7 +88,7 @@ public:
         std::sort(nearby_.begin(),nearby_.end(),[&](const auto& a,const auto& b){return key(a)<key(b);});
         bodies.ids.reserve(nearby_.size());
         for(const auto& a:nearby_)bodies.ids.push_back(world.add_cylinder(vector(a.base),vector(a.up),a.radius,a.height));
-        step_planet_motion(world,state,air_jump_ready,body_radius,body_height,delta,dt,integrate_gravity,radius_,gravity,
+        return step_planet_motion(world,state,air_jump_ready,body_radius,body_height,delta,dt,integrate_gravity,radius_,gravity,
                           [this](Vec3 up){return height(up);});
     }
     void optimize(){world.optimize();}
