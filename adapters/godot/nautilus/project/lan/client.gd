@@ -13,7 +13,7 @@ var buffer:=PackedByteArray()
 var latest:Dictionary={}
 var sequence:=0
 var asset_pending:=0
-var asset_pending_network:=0
+var asset_notice:=""
 var next_input:=0
 var deadline:=0
 var joined:=false
@@ -226,7 +226,7 @@ func stop(reason:String)->void:
 	joined=false
 	sequence=0
 	asset_pending=0
-	asset_pending_network=0
+	asset_notice=""
 	buffer.clear()
 	frame.impacts.clear()
 	view.hide()
@@ -239,19 +239,59 @@ func stop(reason:String)->void:
 	login.show()
 	status.text=reason
 
+# 以本地身份档案和持久世界 UUID 隔离待确认操作；先落盘，再发送。
+func pending_path()->String:
+	return profile_path+"."+str(latest.world_id)+".pending.json"
+
+func persist_pending(record:Dictionary)->bool:
+	var path:=pending_path()
+	var tmp:=path+".tmp"
+	var file:=FileAccess.open(tmp,FileAccess.WRITE)
+	if file==null:return false
+	file.store_string(JSON.stringify(record))
+	file.flush()
+	if file.get_error()!=OK:
+		file.close()
+		return false
+	file.close()
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
+
+func send_pending(record:Dictionary)->void:
+	asset_pending=int(record.serial)
+	sequence+=1
+	var line:="%d %d %d Q %d %d %s %s"%[latest.universe_id,latest.scene_id,latest.epoch,sequence,asset_pending,str(record.kind),str(record.args)]
+	if peer.put_data((line.strip_edges()+"\n").to_utf8_buffer())!=OK:
+		stop("发送资产事务失败；待确认请求已保存")
+
+func restore_pending()->void:
+	if not FileAccess.file_exists(pending_path()):return
+	var record:Variant=JSON.parse_string(FileAccess.get_file_as_string(pending_path()))
+	if not record is Dictionary or not record.has_all(["world_id","universe_id","scene_id","serial","kind","args"]):
+		asset_pending=-1
+		asset_notice="待确认档案损坏，禁止提交新事务"
+		return
+	var serial:=int(record.serial)
+	if str(record.world_id)!=str(latest.world_id) or int(record.universe_id)!=int(latest.universe_id) or int(record.scene_id)!=int(latest.scene_id) or serial<1 or serial>int(latest.asset_seq)+1 or not str(record.kind) in ["K","W","E","U","M","P","G","F","C","B","R","J","O","L"] or not record.args is String:
+		asset_pending=-1
+		asset_notice="待确认请求与当前场景不匹配，请核对原世界档案"
+		return
+	send_pending(record)
+
 func send(kind:String,args:String,continuous:bool=false)->void:
 	if latest.is_empty():return
 	var asset:bool=kind in ["K","W","E","U","M","P","G","F","C","B","R","J","O","L"]
-	if asset and asset_pending:
+	if (asset or kind=="V") and asset_pending:
 		status.text="等待上次资产事务确认"
+		return
+	if asset:
+		var record:Dictionary={"world_id":str(latest.world_id),"universe_id":int(latest.universe_id),"scene_id":int(latest.scene_id),"serial":int(latest.get("asset_seq",0))+1,"kind":kind,"args":args}
+		if not persist_pending(record):
+			status.text="无法持久化待确认事务，未发送"
+			return
+		send_pending(record)
 		return
 	sequence+=1
 	var line:="%d %d %d %s %d %s"%[latest.universe_id,latest.scene_id,latest.epoch,kind,sequence,args]
-	if asset:
-		asset_pending=int(latest.get("asset_seq",0))+1
-		asset_pending_network=sequence
-		line="%d %d %d Q %d %d %s %s"%[latest.universe_id,latest.scene_id,latest.epoch,sequence,asset_pending,kind,args]
-		continuous=false
 	if continuous and motion_channel.send_move(line):return
 	if kind=="X":
 		frame.cancel_prediction(sequence)
@@ -536,7 +576,8 @@ func refresh_view()->void:
 
 func receive(packet:Dictionary)->void:
 	if packet.has("realtime"):motion_channel.start(peer.get_connected_host(),peer.get_connected_port(),packet.realtime)
-	var baseline:bool=latest.is_empty() or packet.epoch!=latest.epoch
+	var first:bool=latest.is_empty()
+	var baseline:bool=first or packet.epoch!=latest.epoch
 	if baseline:
 		if not packet.has_all(["map","destinations"]):
 			stop("缺少星图或场景基线")
@@ -602,9 +643,16 @@ func receive(packet:Dictionary)->void:
 		markers[id]=marker
 	update_hand_bindings(state,true)
 	latest=packet
-	if asset_pending and (int(packet.get("asset_seq",0))>=asset_pending or int(packet.get("reliable_ack",0))>=asset_pending_network):
-		asset_pending=0
-		asset_pending_network=0
+	if first:restore_pending()
+	if latest.is_empty():return
+	if asset_pending>0 and int(packet.get("asset_reply_seq",0))==asset_pending:
+		var result:=int(packet.get("asset_reply_result",-1))
+		if DirAccess.remove_absolute(ProjectSettings.globalize_path(pending_path()))!=OK:
+			asset_notice="事务已确认，但待确认档案清理失败"
+			asset_pending=-1
+		else:
+			asset_pending=0
+			asset_notice="资产事务结果 %d"%result
 	refresh_facilities()
 	var org:Dictionary=packet.get("organization",{})
 	organization_label.text="组织 %d · 权限 %d · 邀请 %d"%[int(org.get("id",0)),int(org.get("rights",0)),int(org.get("invite",0))]
@@ -617,6 +665,7 @@ func receive(packet:Dictionary)->void:
 	status.text="星球 %d · 玩家 %d · 金币 %d · 本星球 %d 人"%[int(packet.planet_id),int(packet.get("player_id",0)),int(packet.gold),int(packet.online_count)]
 	if not markers.is_empty():status.text+=" · %d 位队友在附近"%markers.size()
 	if not result.is_empty():status.text+="\n"+result
+	if not asset_notice.is_empty():status.text+="\n"+asset_notice
 	deadline=Time.get_ticks_msec()+10000
 
 func _process(dt:float)->void:

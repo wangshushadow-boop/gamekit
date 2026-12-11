@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
         }
         if (argc < 3 || argc > 6) throw std::runtime_error("nautilus_server DATA POSES [IPv4 [PORT [SAVE]]]");
         lan::Poses poses(argv[2]);
-        lan::WorldStore store(argc == 6 ? argv[5] : "nautilus-online.yaml");
+        lan::WorldStore store(argc == 6 ? argv[5] : "nautilus-online.sqlite3");
         auto world = store.load(argv[1]);
         const bool fresh = !world;
         if(fresh){
@@ -35,6 +35,7 @@ int main(int argc, char** argv) {
         lan::LiveRules live(*world, argv[1], active_rules);
         if (override_path && *override_path) world->apply_rules(live.data_root(),"world.yaml",false);
         world->start_host(live.data_root(),lan::Poses::sample,&poses);
+        store.checkpoint(*world);
         lan::serve_universe(*world, live, store, argc >= 4 ? argv[3] : "127.0.0.1",
                           argc >= 5 ? std::stoi(argv[4]) : 28777);
     } catch (const std::exception& e) {

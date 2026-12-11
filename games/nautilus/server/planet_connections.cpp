@@ -79,7 +79,9 @@ void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,Cloc
         p.wire.output.insert(1,"\"organization\":{\"id\":"+std::to_string(org)+
             ",\"rights\":"+std::to_string(organizations.permissions(org,player))+
             ",\"invite\":"+std::to_string(organizations.invitation(player))+"},"+
-            "\"player_id\":"+std::to_string(player)+
+            "\"world_id\":\""+universe.world_identity()+"\",\"player_id\":"+std::to_string(player)+
+            ",\"asset_reply_seq\":"+std::to_string(p.player.asset_reply_seq)+
+            ",\"asset_reply_result\":"+std::to_string(p.player.asset_reply_result)+
             ",\"asset_seq\":"+std::to_string(receipt?receipt->serial:0)+
             ",\"asset_result\":"+std::to_string(receipt?receipt->result:0)+
             ",\"asset_tick\":"+std::to_string(receipt?receipt->tick:0)+

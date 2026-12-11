@@ -11,23 +11,41 @@ $('address').value=secure?'wss://'+location.host+'/nautilus-ws':'ws://'+location
 const visualAssets=Promise.all([loadCameraConfig(),loadArt().catch(()=>null)]);
 const keys=new Set();
 let socket=null,state=null,draw=null,map=null,sequence=0,timer=0,lastFrame=0,raf=0;
-let heading=null,items=[],facilities=[],assetPending=0,assetPendingNetwork=0;
+let heading=null,items=[],facilities=[],assetPending=0,profileKey='',assetNotice='';
 const assetCommands=new Set(['K','W','E','U','M','P','G','F','C','B','R','J','O','L']);
 
 let realtime=null;
 const poses=new Map(),remoteBuffers=new Map();
 const actorCache=new Map(),combatCache=new Map(),reliableTicks=new Map();
+// 世界 UUID 与本地身份隔离待确认请求；只有明确回执才清除。
+function pendingKey(){return profileKey+'.'+state.worldId+'.pending';}
+function sendPending(record){
+    assetPending=record.serial;
+    socket.send([state.scope,'Q',++sequence,record.serial,record.kind,record.args].join(' ').trim());
+}
+function restorePending(){
+    try{
+        const raw=localStorage.getItem(pendingKey());if(!raw)return;
+        const record=JSON.parse(raw);
+        if(record.worldId!==state.worldId||record.universeId!==state.universe_id||record.sceneId!==state.sceneId||
+           !Number.isSafeInteger(record.serial)||record.serial<1||record.serial>state.assetSeq+1||
+           !assetCommands.has(record.kind)||typeof record.args!=='string'){
+            assetPending=-1;assetNotice='待确认档案与当前场景不匹配，请核对原世界';return;
+        }
+        sendPending(record);
+    }catch(error){assetPending=-1;assetNotice='无法读取待确认档案：'+error.message;}
+}
 function send(kind,args='',continuous=false){
     if(!state||socket?.readyState!==WebSocket.OPEN)return;
     const asset=assetCommands.has(kind);
-    if(asset&&assetPending){status.textContent='等待上次资产事务确认';return;}
-    ++sequence;
-    let line=(state.scope+' '+kind+' '+sequence+' '+args).trim();
+    if((asset||kind==='V')&&assetPending){status.textContent='等待上次资产事务确认';return;}
     if(asset){
-        assetPending=state.assetSeq+1;assetPendingNetwork=sequence;
-        line=[state.scope,'Q',sequence,assetPending,kind,args].join(' ').trim();
-        continuous=false;
+        const record={worldId:state.worldId,universeId:state.universe_id,sceneId:state.sceneId,serial:state.assetSeq+1,kind,args:String(args)};
+        try{localStorage.setItem(pendingKey(),JSON.stringify(record));}
+        catch(error){status.textContent='无法持久化待确认事务，未发送';return;}
+        sendPending(record);return;
     }
+    const line=(state.scope+' '+kind+' '+(++sequence)+' '+args).trim();
     if(!continuous||!realtime?.send(line))socket.send(line);
 }
 function held(...codes){return Number(codes.some(code=>keys.has(code)));}
@@ -47,7 +65,7 @@ function stop(reason){
     const old=socket;socket=null;
     if(old)old.close();
     clearInterval(timer);clearTimeout(joinTimeout);cancelAnimationFrame(raf);
-    draw?.dispose();draw=null;state=null;map=null;keys.clear();sequence=0;assetPending=0;assetPendingNetwork=0;heading=null;items=[];facilities=[];
+    draw?.dispose();draw=null;state=null;map=null;keys.clear();sequence=0;assetPending=0;assetNotice='';heading=null;items=[];facilities=[];
     controls.hidden=true;login.hidden=false;login.querySelector('button').disabled=false;
     status.textContent=reason;
 }
@@ -140,7 +158,8 @@ function receive(packet,config,art){
         duration:row.duration_s,elapsed:row.elapsed_s,
         equipment_visuals:row.gears.filter((id,i)=>id&&(i!==1||!map.visuals[row.gears[0]][1])).map(id=>map.visuals[id][0])}]));
     const own=combat.get(player.id);
-    state={scope:scope(packet),assetSeq:Number(packet.asset_seq??0),organization:packet.organization??{},universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
+    const first=!state;
+    state={scope:scope(packet),worldId:String(packet.world_id),sceneId:packet.scene_id,assetSeq:Number(packet.asset_seq??0),organization:packet.organization??{},universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
         universe:{current_planet_id:map.planet_id},planet:{style:map.style,weather:packet.weather},height:own.height,stance:own.stance,
         estate:{day_fraction:packet.day,resources:map.resources.map(([p,kind],i)=>({p,kind,ready:packet.resources[i]})),
             buildings:packet.buildings.map(([id,kind,p,f])=>({id,kind,p,f}))},
@@ -157,10 +176,15 @@ function receive(packet,config,art){
         $('items').replaceChildren(...items.map(([id,,name,count])=>new Option(name+' ×'+count,id)));
         if(items.some(x=>String(x[0])===selected))$('items').value=selected;
     }
-    if(assetPending&&(state.assetSeq>=assetPending||Number(packet.reliable_ack??0)>=assetPendingNetwork)){assetPending=0;assetPendingNetwork=0;}
+    if(first)restorePending();
+    if(assetPending>0&&Number(packet.asset_reply_seq??0)===assetPending){
+        try{localStorage.removeItem(pendingKey());assetPending=0;assetNotice='资产事务结果 '+packet.asset_reply_result;}
+        catch(error){assetPending=-1;assetNotice='事务已确认，但待确认档案清理失败';}
+    }
     facilities=packet.facilities??[];refreshFacilities();
     $('org-state').textContent='组织 '+(state.organization.id??0)+' · 权限 '+(state.organization.rights??0)+' · 邀请 '+(state.organization.invite??0);
     status.textContent='星球 '+packet.planet_id+' · 玩家 '+packet.player_id+' · 本星球 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
+    if(assetNotice)status.textContent+=' · '+assetNotice;
     if(packet.result===8)status.textContent+=' · 无法前往所选星球';
 }
 let joinTimeout=0;
@@ -172,6 +196,7 @@ login.onsubmit=async event=>{
         const nameBytes=new TextEncoder().encode($('character-name').value.trim());
         if(!nameBytes.length||nameBytes.length>64)throw Error('请输入角色名，最多 64 个 UTF-8 字节');
         const profile='nautilus.identity.'+Array.from(nameBytes,byte=>byte.toString(16).padStart(2,'0')).join('');
+        profileKey=profile;
         let loginKey=localStorage.getItem(profile);
         if(!loginKey){loginKey=Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,'0')).join('');localStorage.setItem(profile,loginKey);}
         if(!/^[0-9a-f]{64}$/.test(loginKey))throw Error('角色登录凭证损坏，请恢复本地档案');

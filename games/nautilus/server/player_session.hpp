@@ -14,6 +14,8 @@ struct PlayerSession {
     uint64_t movement_ack = 0, reliable_seq = 0, motion_seq = 0, aim_seq = 0, tuning_ack = 0;
     bool tuning_reply = false;
     bool asset_committed = false;
+    uint64_t asset_reply_seq=0;
+    int32_t asset_reply_result=0;
     std::string tuning_error;
 
     bool receive(GameHost& world, const std::array<std::string, 2>& codes,

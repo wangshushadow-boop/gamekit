@@ -10,7 +10,6 @@ const PREFIX:="NAUTILUS1"
 const GAME_PORT:=28777
 const SaveData=preload("res://ui/tuning_data.gd")
 var save_lock:=TCPServer.new()
-var staged_data:DirAccess
 var state:=IDLE
 var probe:=PacketPeerUDP.new()
 var responder:=PacketPeerUDP.new()
@@ -82,7 +81,6 @@ func close()->void:
 		process["stderr"].close()
 		process.clear()
 	save_lock.stop()
-	staged_data=null
 	output=""
 	guest_ticket=""
 
@@ -174,29 +172,10 @@ func start_host()->void:
 		return
 	var save:=ProjectSettings.globalize_path(SaveData.SAVE_PATH)
 	var data_root:String=load("res://data_paths.gd").data_root()
-	var rules:=""
-	if FileAccess.file_exists(save):
-		var config:Variant=SaveData.decode(FileAccess.get_file_as_bytes(save))
-		if not config is Dictionary:
-			failed.emit("无法读取世界的配置存档")
-			return
-		if not config.is_empty():
-			staged_data=SaveData.stage(data_root,config.base)
-			if not staged_data:
-				failed.emit("无法准备存档的游戏配置")
-				return
-			data_root=staged_data.get_current_dir()
-			if config.creation.has("world.yaml"):
-				rules=data_root.path_join("active-world.yaml")
-				var file:=FileAccess.open(rules,FileAccess.WRITE)
-				if not file or not file.store_string(config.creation["world.yaml"]):
-					failed.emit("无法准备当前星球的运行参数")
-					return
-				file.close()
 	if OS.get_name()=="Windows":
-		process=OS.execute_with_pipe("wsl.exe",["--cd",root,"--exec","bash","scripts/run_nautilus_local.sh","windows",save,data_root,rules],false)
+		process=OS.execute_with_pipe("wsl.exe",["--cd",root,"--exec","bash","scripts/run_nautilus_local.sh","windows",save,data_root],false)
 	else:
-		process=OS.execute_with_pipe("bash",[root.path_join("scripts/run_nautilus_local.sh"),"linux",save,data_root,rules],false)
+		process=OS.execute_with_pipe("bash",[root.path_join("scripts/run_nautilus_local.sh"),"linux",save,data_root],false)
 	if process.is_empty():
 		failed.emit("无法启动本机 Jolt 服务端")
 		return

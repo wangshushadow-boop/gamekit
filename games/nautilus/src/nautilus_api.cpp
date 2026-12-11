@@ -400,7 +400,7 @@ nautilus_error nautilus_capture_save(nautilus_context* c,const char** data,uint3
     if(!c||!data||!size)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{
         auto bytes=c->host->save();
-        if(bytes.size()>8*1024*1024)return NAUTILUS_BUFFER_TOO_SMALL;
+        if(bytes.size()>UINT32_MAX)return NAUTILUS_BUFFER_TOO_SMALL;
         c->save_bytes.swap(bytes);
         *data=c->save_bytes.data();
         *size=static_cast<uint32_t>(c->save_bytes.size());

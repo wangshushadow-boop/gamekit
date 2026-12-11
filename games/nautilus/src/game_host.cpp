@@ -9,7 +9,11 @@
 
 namespace nautilus {
 GameHost::GameHost(const std::filesystem::path& root)
-    :root_(root),rules_(load_universe_config(root/"templates/universe.yaml")),domain_(std::make_shared<CharacterDomain>(root)),composer_(root){}
+    :root_(root),rules_(load_universe_config(root/"templates/universe.yaml")),domain_(std::make_shared<CharacterDomain>(root)),composer_(root){
+    // 世界身份用于重连和待提交操作隔离，不承担登录认证。
+    std::random_device random;constexpr char hex[]="0123456789abcdef";world_identity_.reserve(32);
+    for(int i=0;i<16;++i){const auto byte=random()&255;world_identity_.push_back(hex[byte>>4]);world_identity_.push_back(hex[byte&15]);}
+}
 namespace {
 template<class Map> uint64_t next_id(const Map& values,uint64_t first=1){
     while(values.contains(first)&&first<9007199254740991ULL)++first;
@@ -103,8 +107,11 @@ nautilus_error GameHost::organization_action(uint64_t player,uint32_t op,uint64_
     }
     return ok?NAUTILUS_OK:NAUTILUS_DENIED;
 }
-const GameHost::AssetReceipt* GameHost::asset_receipt(uint64_t player)const noexcept{
-    const auto it=asset_receipts_.find(player);return it==asset_receipts_.end()?nullptr:&it->second;
+const GameHost::AssetReceipt* GameHost::asset_receipt(uint64_t player,uint64_t serial)const noexcept{
+    const auto it=asset_receipts_.find(player);
+    if(it==asset_receipts_.end()||it->second.empty())return nullptr;
+    if(!serial)return &it->second.rbegin()->second;
+    const auto row=it->second.find(serial);return row==it->second.end()?nullptr:&row->second;
 }
 std::optional<int32_t> GameHost::transact_asset(uint64_t player,SceneAddress address,uint64_t serial,std::string request,
     const std::function<std::optional<int32_t>()>& execute,bool& committed){
@@ -114,20 +121,23 @@ std::optional<int32_t> GameHost::transact_asset(uint64_t player,SceneAddress add
     if(!serial||serial>9007199254740991ULL||request.empty()||request.size()>200)return NAUTILUS_INVALID_ARGUMENT;
     const auto* previous=asset_receipt(player);
     const auto high=previous?previous->serial:0;
-    if(serial==high&&previous&&previous->address==address&&previous->request==request)return previous->result;
+    if(serial<=high){
+        const auto* receipt=asset_receipt(player,serial);
+        return receipt&&receipt->address==address&&receipt->request==request?receipt->result:NAUTILUS_STALE_REVISION;
+    }
     if(serial!=high+1)return NAUTILUS_STALE_REVISION;
-    // 先分配账本与请求内容；领域操作完成后只提交无分配的移动赋值。
-    auto [it,inserted]=asset_receipts_.try_emplace(player);
-    AssetReceipt candidate{serial,tick_,address,std::move(request),0};
+    // 提前创建唯一回执节点，操作成功后仅填充结果；异常由宿主停止而不发布半提交状态。
+    auto& ledger=asset_receipts_[player];
+    auto [it,inserted]=ledger.emplace(serial,AssetReceipt{serial,tick_,address,std::move(request),0});
+    if(!inserted)return NAUTILUS_STALE_REVISION;
     std::optional<int32_t> result;
     try{result=execute();}
-    catch(...){if(inserted)asset_receipts_.erase(it);throw;}
-    if(!result){if(inserted)asset_receipts_.erase(it);return std::nullopt;}
-    candidate.result=*result;it->second=std::move(candidate);committed=true;
-    return result;
+    catch(...){ledger.erase(it);throw;}
+    if(!result){ledger.erase(it);return std::nullopt;}
+    it->second.result=*result;committed=true;return result;
 }
 bool GameHost::destroy_player(uint64_t id){
-    if(online_.contains(id)||organizations().references(id))return false;
+    if(online_.contains(id)||organizations().references(id)||asset_receipt(id))return false;
     // 持久资产关系仍引用该玩家时禁止删除身份。
     for(const auto& [scene_id,scene]:directory_.scenes()){
         const auto live=scenes_.find(scene_id);

@@ -79,8 +79,8 @@ bool PlayerSession::receive(GameHost& world, const std::array<std::string, 2>& c
         std::getline(fields>>std::ws,args);
         // 持久序号负责重复执行判定，连接序号只用于确认本次网络消息。
         if(seq<=reliable_seq){
-            const auto* receipt=world.asset_receipt(binding.player_id);
-            if(!receipt||receipt->serial!=asset_serial){result=NAUTILUS_STALE_REVISION;return true;}
+            const auto* receipt=world.asset_receipt(binding.player_id,asset_serial);
+            if(!receipt){result=NAUTILUS_STALE_REVISION;asset_reply_seq=asset_serial;asset_reply_result=result;return true;}
         }
         reliable_seq=std::max(reliable_seq,seq);
         const auto request=op+" "+args;
@@ -101,7 +101,7 @@ bool PlayerSession::receive(GameHost& world, const std::array<std::string, 2>& c
             return value;
         },asset_committed);
         if(!outcome)return false;
-        result=*outcome;return true;
+        result=*outcome;asset_reply_seq=asset_serial;asset_reply_result=result;return true;
     }
     if(payload.starts_with("V ")){
         std::istringstream request(payload.substr(2));

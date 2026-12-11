@@ -16,13 +16,10 @@ if [[ ! -f "$build/CMakeCache.txt" || ! -f "$poses" ]]; then
 fi
 save=${2:?缺少世界存档路径}
 data=${3:-$data}
-rules=${4:-}
 if [[ ${1:-} == windows ]]; then
     save=$(wslpath -u "$save")
     data=$(wslpath -u "$data")
-    if [[ -n "$rules" ]]; then rules=$(wslpath -u "$rules"); fi
 fi
-export NAUTILUS_ACTIVE_RULES="$rules"
 cmake --build "$build" --target nautilus_server --parallel 8 >&2
 "$build/games/nautilus/nautilus_server" "$data" "$poses" 127.0.0.1 28777 "$save" &
 host_pid=$!
