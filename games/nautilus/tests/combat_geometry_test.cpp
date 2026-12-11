@@ -38,11 +38,11 @@ int main(int argc,char** argv){
     WorldRayTrace guarded(hit.a,{1,0,0},4.);
     guarded.actor(3,human,std::pair{f,shield});
     CHECK(guarded.contact().shield&&guarded.contact().distance<first.contact().distance);
-    guarded.obstacle({0,1,0},0.,.1,1.8);
+    guarded.obstacle({0,0,0},{0,1,0},.1,1.8);
     CHECK(guarded.contact().shield); // 更远的障碍不能覆盖最近盾面
     WorldRayTrace obstacle({-2,.8,0},{1,0,0},4.);
     obstacle.actor(3,human);
-    obstacle.obstacle({0,1,0},0.,1.,1.8);
+    obstacle.obstacle({0,0,0},{0,1,0},1.,1.8);
     CHECK(obstacle.contact().hit&&!obstacle.contact().actor&&std::abs(obstacle.contact().distance-1.)<1e-9);
     CHECK(geometry.phase("sword_regular_a",0,.2,.6)==0);
     CHECK(geometry.phase("sword_regular_a",.2,.2,.6)==.48);

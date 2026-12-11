@@ -1,4 +1,5 @@
 #include "jolt_platform.hpp"
+#include "nautilus/sphere.hpp"
 #include "gamekit/physics/world.hpp"
 #include "nautilus/systems/combat_geometry.hpp"
 #include <chrono>

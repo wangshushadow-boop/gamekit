@@ -183,7 +183,7 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
             if(!children.IsSequence())throw std::runtime_error("实体子记录不是序列");
             parent[field]=Node(YAML::NodeType::Sequence);
             uint64_t order=0;
-            for(const auto& child:children){
+            for(const Node& child:children){
                 Node body;body["order"]=order++;body["entity"]=child;
                 put_row(kind,id,child[child_id].as<uint64_t>(),body);
             }

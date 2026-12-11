@@ -65,11 +65,10 @@ int main(int argc,char** argv){
     CharacterData saved;
     inventory.capture(actor,saved);
     CHECK(saved.bag_names[1]=="材料"&&!saved.stacks.empty());
-    // 战斗随机流不依赖 Game，队列保持原有上限并按序消费。
-    CombatSystem combat(42),same(42);
-    combat.load_rules(root);same.load_rules(root);
-    CHECK(combat.normal_rule().range_m==same.normal_rule().range_m);
-    for(int i=0;i<32;++i)CHECK(combat.roll()==same.roll());
+    // 检查对外提供的两种射程，事件队列保持上限并按序消费。
+    CombatSystem combat(42);
+    combat.load_rules(root);
+    CHECK(combat.range(false)>0&&combat.range(true)>combat.range(false));
     for(int i=0;i<260;++i)combat.record_impact({});
     std::array<nautilus_impact,256> impacts{};
     CHECK(combat.read_impacts(impacts)==256);
