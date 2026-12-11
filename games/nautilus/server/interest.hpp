@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/surface_scene.hpp"
 #include "nautilus/spatial/spatial_hash.hpp"
 #include <numbers>
 #include <tuple>
@@ -39,7 +39,7 @@ struct InterestWorld {
             grid.update(i,scale(actors[i].p,radius));
         }
     }
-    InterestWorld(Game& game,const InterestRules& config):InterestWorld(config,game.radius()){
+    InterestWorld(SurfaceScene& game,const InterestRules& config):InterestWorld(config,game.radius()){
         std::vector<std::pair<ActorId,ActorId>> targets;
         game.network_actors(actors,targets,&colliders);
         index_actors();

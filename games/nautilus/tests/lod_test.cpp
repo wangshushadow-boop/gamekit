@@ -27,12 +27,12 @@ int main(int argc,char** argv){
     BudgetManager budget;budget.begin(1,0);
     CHECK(budget.admit(false));CHECK(!budget.admit(false));CHECK(budget.admit(true));
     LocalGame game(root,42);
-    game.set_profiling(true);
+    game->set_profiling(true);
     game.update(20);
-    auto lod=game.lod_state();
-    CHECK(std::accumulate(std::begin(lod.counts),std::end(lod.counts),0u)==game.actor_count()-1);
+    auto lod=game->lod_state();
+    CHECK(std::accumulate(std::begin(lod.counts),std::end(lod.counts),0u)==game->actor_count()-1);
     CHECK(lod.counts[2]>0);
-    const auto actors=game.snapshot().actors;
+    const auto actors=game->snapshot().actors;
     size_t far=1;double far_distance=0;
     for(size_t i=1;i<actors.size();++i){
         const auto d=angular(actors[0].p,actors[i].p)*radius;
@@ -40,11 +40,11 @@ int main(int argc,char** argv){
     }
     CHECK(far_distance>cfg.far_m+cfg.hysteresis_m);
     const auto previous=lod.counts[0];
-    game.set_focus_actor(actors[far].id);game.update(20);
-    CHECK(game.lod_state().counts[0]>previous);
-    game.set_focus_actor(0);
+    game->set_focus_actor(actors[far].id);game.update(20);
+    CHECK(game->lod_state().counts[0]>previous);
+    game->set_focus_actor(0);
     uint64_t updates=0;
-    for(int i=0;i<25;++i){game.update(20);updates+=game.lod_state().far_updates;}
+    for(int i=0;i<25;++i){game.update(20);updates+=game->lod_state().far_updates;}
     CHECK(updates>0);
     return 0;
 }

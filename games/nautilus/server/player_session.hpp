@@ -17,7 +17,7 @@ struct PlayerSession {
 
     bool receive(GameHost& world, const std::array<std::string, 2>& codes,
                  LiveRules& rules, const std::string& line);
-    bool dispatch(Game& game, const std::string& line, bool datagram);
+    bool dispatch(SurfaceScene& game, const std::string& line, bool datagram);
 private:
     uint64_t applied = 0;
 };

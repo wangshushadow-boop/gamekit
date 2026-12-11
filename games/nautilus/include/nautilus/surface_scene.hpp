@@ -6,6 +6,7 @@
 #include "universe_types.hpp"
 #include "nautilus_config.hpp"
 #include "character_domain.hpp"
+#include "scene_runtime.hpp"
 #include "nautilus/systems/ability_system.hpp"
 #include "nautilus/systems/weapon_system.hpp"
 #include "nautilus/actor/actor_registry.hpp"
@@ -45,27 +46,18 @@
 #include <vector>
 
 namespace nautilus {
-class SimulationClock {
-public:
-    uint32_t accumulate(double elapsed_ms) noexcept;
-    void reset() noexcept {accumulator_=0;dropped_=0;}
-    double backlog()const noexcept{return accumulator_;}
-    double dropped()const noexcept{return dropped_;}
+struct SurfaceSnapshot : nautilus_snapshot { std::vector<nautilus_actor> actors; };
+// 地表玩法的具体运行时，不作为通用场景接口。
+class SurfaceScene final : public SceneRuntime {
 private:
-    double accumulator_=0,dropped_=0;
-};
-struct GameSnapshot : nautilus_snapshot { std::vector<nautilus_actor> actors; };
-class Game {
+    friend class SceneComposer;
+    SurfaceScene(const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation,std::shared_ptr<CharacterDomain> domain);
 public:
-    // 仅装配地表模拟；玩家身份与资产创建由宿主/角色域负责。
-    Game(const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation,std::shared_ptr<CharacterDomain> domain);
-    ~Game();
+    ~SurfaceScene() override;
     void set_aim_ray(Vec3 camera,Vec3 direction){combat_state().aim_ray_=AimRay{camera,direction};}
     size_t arrow_count() const noexcept{return combat_executor_.arrow_count();}
     void read_arrows(std::span<nautilus_arrow> out) const{combat_executor_.read_arrows(out);}
     void apply_tuning(uint32_t domain,const char* yaml,bool validate_only);
-    void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
-    void set_climate(ClimateTemplate climate){environment_system_.set_climate(std::move(climate));}
     nautilus_quickbar quickbar()const{return player_assets_.quickbar(player_actor());}
     nautilus_instance_quickbar instance_quickbar()const{return player_assets_.instance_quickbar(player_actor());}
     nautilus_error bind_quickslot_item(uint32_t slot,uint64_t item){return player_assets_.bind_quickslot_item(player_actor(),slot,item);}
@@ -79,13 +71,10 @@ public:
     nautilus_error unequip_slot(uint32_t slot,int32_t bag=-1,uint32_t cell=UINT32_MAX){return player_assets_.unequip_slot(player_actor(),slot,bag,cell);}
     nautilus_error move_item(uint64_t id,uint32_t bag,uint32_t cell){return inventory_system_.move_item(player_actor().id,id,bag,cell);}
     nautilus_error rename_bag(uint32_t bag,std::string_view name){return inventory_system_.rename_bag(player_actor().id,bag,name);}
-    Game(const Game&)=delete;
-    Game& operator=(const Game&)=delete;
+    SurfaceScene(const SurfaceScene&)=delete;
+    SurfaceScene& operator=(const SurfaceScene&)=delete;
     nautilus_error submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id=0);
     void set_motion(Vec3 movement,Vec3 facing,uint32_t action);
-    uint32_t update(double elapsed_ms);
-    void pause();
-    void enable_planet_physics(); // 原生单机和服务端共用星球碰撞。
     void set_focus_actor(uint64_t id) noexcept{focus_actor_=id;}
     nautilus_lod_state lod_state() const noexcept{return npc_system_.lod_state(significance_);}
     void set_profiling(bool enabled) noexcept{profiler_.enabled(enabled);}
@@ -94,7 +83,7 @@ public:
     void set_motion_provider(gamekit_surface_motion surface,gamekit_vertical_motion vertical,void* user) noexcept {
         spatial_system_.set_motion(surface,vertical,user);
     }
-    GameSnapshot snapshot() const;
+    SurfaceSnapshot snapshot() const;
     const Config& movement_config() const noexcept{return config_;}
     uint64_t physics_scene_revision()const noexcept{return physics_scene_revision_;}
     double resource_radius(uint32_t kind)const{return spatial_system_.resource_radius(kind);}
@@ -143,21 +132,9 @@ public:
     std::span<const nautilus_scenery> scenery() const noexcept{return world_system_.scenery();}
     std::span<const nautilus_resource> resources() const{return world_system_.resources();}
     PlanetProgress capture_planet(uint64_t tick)const{return persistence_.capture_planet(tick);}
-    bool restore_planet(const PlanetProgress& world){return !has_residents()&&persistence_.restore_planet(world);}
-    void bind_local(uint64_t session);
     void set_time(uint64_t tick)noexcept{environment_system_.set_time(tick);}
-    // 驻留、控制、创建/销毁是不同操作；场景不拥有持久角色资产。
-    bool mount_character(uint64_t character,const std::optional<ScenePose>& placement={},ControllerKind kind=ControllerKind::none);
-    bool unmount_character(uint64_t character);
-    uint64_t take_control(uint64_t character,uint64_t player);
-    bool release_control(uint64_t session,ControllerKind next=ControllerKind::none);
-    bool set_controller(uint64_t character,ControllerKind kind);
-    std::optional<uint64_t> transfer_character(Game& target,uint64_t character,const std::optional<ScenePose>& placement={});
     uint64_t controlled_character(uint64_t session)const;
     uint64_t controlling_player(uint64_t session)const;
-    ScenePose character_pose(uint64_t character)const;
-    ControllerKind character_controller(uint64_t character)const;
-    bool has_residents()const noexcept;
     bool has_players()const noexcept{return !controllers_.empty();}
     nautilus_error player_aim(uint64_t session,uint64_t seq,Vec3 camera,Vec3 direction);
     nautilus_error player_bind_slot(uint64_t session,uint64_t seq,uint32_t slot,uint64_t item);
@@ -201,15 +178,33 @@ public:
     // 一个权威世界只采样一次，再按接收方裁剪。离线角色不进入网络空间索引。
     void network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pair<ActorId,ActorId>>& targets,
                         std::vector<nautilus_motion_collider>* colliders=nullptr)const;
+private:
+    friend class GameHost; // 仅本地输入暂停，关系操作统一通过 SceneRuntime 的私有协议。
+    void advance(const SceneFrame& frame)override;
+    void pause();
+    void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
+    void enable_planet_physics(); // 地表装配器选择本机 Jolt；容量扩张仍由地表实现维护。
     void set_planet_owner(uint64_t owner) noexcept {world_system_.set_owner(owner);}
     void set_facility_access(FacilityAccess access)noexcept{world_system_.set_facility_access(access);}
-private:
+    void set_climate(ClimateTemplate climate){environment_system_.set_climate(std::move(climate));}
+    bool restore_planet(const PlanetProgress& world){return !has_residents()&&persistence_.restore_planet(world);}
+    SceneData definition()const override{return SurfaceSceneData{generation_,{}};}
+    SceneData capture_data(uint64_t tick)const override{return SurfaceSceneData{generation_,capture_planet(tick)};}
+    bool mount_character(uint64_t character,const std::optional<ScenePlacement>& placement,ControllerKind kind)override;
+    bool unmount_character(uint64_t character)noexcept override;
+    uint64_t take_control(uint64_t character,uint64_t player)override;
+    bool release_control(uint64_t session,ControllerKind next)override;
+    bool set_controller(uint64_t character,ControllerKind kind)override;
+    void bind_local(uint64_t session)override;
+    ScenePlacement character_placement(uint64_t character)const override;
+    ControllerKind character_controller(uint64_t character)const override;
+    bool has_residents()const noexcept override;
     struct ControlSession {uint64_t character=0,sequence=0;};
     std::map<uint64_t,ControlSession> controllers_;
     // 绑定使用持久角色 ID；不依赖角色数组位置。
     ActorRuntime* resident_actor(uint64_t id)noexcept;
     const ActorRuntime* resident_actor(uint64_t id)const noexcept;
-    bool insert_resident(CharacterState& state,const std::optional<ScenePose>& placement,ControllerKind kind);
+    bool insert_resident(CharacterState& state,const std::optional<SurfacePose>& placement,ControllerKind kind);
     void erase_resident(ActorRuntime& actor)noexcept;
     std::vector<size_t> online_slots_;
     size_t physics_actor_capacity_=0;
@@ -231,6 +226,7 @@ private:
     // 固定步顺序不变；移动、攻击与收尾独立组织。
     NpcStep npc_step();
     void update_npcs(double dt);
+    PlanetGeneration generation_;
     Config config_;
     SystemScheduler scheduler_;
     SignificanceSystem significance_;
@@ -255,7 +251,7 @@ private:
     uint64_t tick_=0;
     uint64_t planet_id_;
     SessionEvents events_;
-    MessageSink messages_{this,[](void* u,uint32_t message){static_cast<Game*>(u)->say(message);}};
+    MessageSink messages_{this,[](void* u,uint32_t message){static_cast<SurfaceScene*>(u)->say(message);}};
     PlayerAssetsSystem player_assets_{config_,actors_,characters_,inventory_system_,economy_system_,action_system_,weapon_system_,ability_system_,messages_};
     WorldSystem world_system_{config_,scheduler_,spatial_system_,planet_,actors_,player_assets_,messages_};
     EnvironmentSystem environment_system_;
@@ -263,6 +259,5 @@ private:
         spatial_system_,movement_system_,action_system_,combat_system_,planet_,world_system_.resources(),world_system_.scenery(),world_system_.buildings(),environment_system_.tick(),combat_effects()};
     ActorLifecycleSystem actor_lifecycle_{config_,planet_,actors_,characters_,inventory_system_,action_system_,combat_executor_,spatial_system_,world_system_,domain_.get()};
     SessionPersistence persistence_{inventory_system_,economy_system_,world_system_,tick_};
-    SimulationClock clock_;
 };
 }

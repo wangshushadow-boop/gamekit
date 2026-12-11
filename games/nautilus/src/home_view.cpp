@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/surface_scene.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -13,12 +13,12 @@ void copy_label(char (&out)[N],std::string_view value){
 }
 }
 
-bool Game::construction_tool_equipped()const{
+bool SurfaceScene::construction_tool_equipped()const{
     const auto gear = inventory_system_.worn_for(player_actor().id,NAUTILUS_SLOT_MAIN_HAND);
     return gear && inventory_system_.gear_name(gear-1) == config_.home.construction_tool;
 }
 
-bool Game::build_option(uint32_t kind,nautilus_build_option& out)const{
+bool SurfaceScene::build_option(uint32_t kind,nautilus_build_option& out)const{
     const auto* def=config_.home.building(kind);
     if(!def)return false;
     out={kind,def->wood,def->stone,inventory_system_.owned_count(player_actor().id,def->kit_item),{}};
@@ -26,7 +26,7 @@ bool Game::build_option(uint32_t kind,nautilus_build_option& out)const{
     return true;
 }
 
-bool Game::home_process(uint32_t kind,nautilus_home_process& out)const{
+bool SurfaceScene::home_process(uint32_t kind,nautilus_home_process& out)const{
     const auto& home=config_.home;
     out={};
     if(kind==NAUTILUS_FARMLAND){

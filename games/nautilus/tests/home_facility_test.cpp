@@ -32,7 +32,7 @@ YAML::Node home_progress(const YAML::Node& data) {
     for(const auto& mount:data["relationships"]["scene_mounts"])
         if(mount["planet_id"].as<uint64_t>()==home_planet)
             for(const auto& row:data["scenes"])
-                if(row["scene_id"].as<uint64_t>()==mount["scene_id"].as<uint64_t>())return row["progress"];
+                if(row["scene_id"].as<uint64_t>()==mount["scene_id"].as<uint64_t>())return row["data"]["progress"];
     std::abort();
 }
 

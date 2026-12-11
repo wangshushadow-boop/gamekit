@@ -6,14 +6,14 @@
 #include <string>
 #include <vector>
 namespace nautilus {
-// 玩家与星球的持久状态分别所有；活动星球的 Game 仍以六模块为运行时权威。
+// 私人角色资产与地表专用进度分别保存。
 struct SavedStack {std::string definition_id;uint32_t quantity,bag_index,slot_index;uint64_t item_id=0;};
 struct SavedEquipment {std::string definition_id;uint32_t slot;uint64_t item_id=0;};
 struct SavedPlayerMotion {
     double height_m=0,vertical_speed_mps=0,support_offset_m=0;
     bool air_jump_ready=false;
 };
-struct ScenePose {Pose pose;SavedPlayerMotion motion;};
+struct SurfacePose {Pose pose;SavedPlayerMotion motion;};
 // 角色私人数据不含宇宙、场景、控制者或所有权。
 struct CharacterData {
     uint64_t gold=0;

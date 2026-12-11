@@ -8,7 +8,7 @@ static std::string scene_fields(const PlanetConnection& p){
         ",\"epoch\":"+std::to_string(p.player.epoch)+",";
 }
 
-void send_frame(Game& g,const std::vector<PlanetConnection*>& peers,Clock::time_point now,const LiveRules& live,const GameHost& universe){
+void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,Clock::time_point now,const LiveRules& live,const GameHost& universe){
     const auto& rules=live.interest;
     std::array<nautilus_impact,256> events;
     auto count=g.read_impacts(events);
@@ -72,7 +72,7 @@ void send_frame(Game& g,const std::vector<PlanetConnection*>& peers,Clock::time_
     }
 }
 // 两次世界快照之间只回传本人的脚底与朝向，避免重复编码整个星球。
-void send_motion(Game& g,const std::vector<PlanetConnection*>& peers,Clock::time_point now){
+void send_motion(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,Clock::time_point now){
     for(auto* peer:peers){
         auto& p=*peer;
         if(p.needs_map||p.realtime(now)||!p.wire.output.empty())continue;
@@ -105,14 +105,14 @@ void read_datagrams(int fd,GameHost& world,std::vector<PlanetConnection>& peers)
         uint64_t uni,id,epoch;
         if(!(envelope>>uni>>id>>epoch)||uni!=peer->player.binding.address.universe_id||id!=peer->player.binding.address.scene_id||epoch!=peer->player.epoch)continue;
         std::getline(envelope>>std::ws,cmd);
-        if(peer->datagrams++<8&&peer->player.dispatch(world.scene(id),cmd,true)){
+        if(peer->datagrams++<8&&peer->player.dispatch(world.surface_scene(id),cmd,true)){
             peer->datagram_address=from;
             peer->datagram_time=peer->wire.last=Clock::now();
         }
     }
 }
 
-void write_datagrams(int fd,Game& g,const std::vector<PlanetConnection*>& peers,const InterestRules& rules){
+void write_datagrams(int fd,SurfaceScene& g,const std::vector<PlanetConnection*>& peers,const InterestRules& rules){
     const auto now=Clock::now();
     if(std::none_of(peers.begin(),peers.end(),[&](auto* p){return p->player.binding.session&&p->realtime(now);}))return;
     const auto tick=g.tick();

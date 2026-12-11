@@ -1,36 +1,32 @@
 #pragma once
-#include "nautilus/universe_types.hpp"
+#include "nautilus/scene_types.hpp"
 #include <map>
 #include <optional>
 #include <stdexcept>
 namespace nautilus {
-struct SceneAddress {
-    uint64_t universe_id=0,scene_id=0;
-    bool operator==(const SceneAddress&)const=default;
-};
 // 独立领域记录：对象身份及内在数据不保存所属对象的地址或指针。
 struct UniverseRecord {uint64_t id=0,seed=0;};
 struct PlanetRecord {uint64_t id=0;uint32_t seed=0,style=NAUTILUS_FOREST;bool public_access=false,abandoned=false;};
-enum class SceneKind:uint32_t {surface=0,space=1,interior=2};
-enum class SceneActivity:uint32_t {on_demand=0,always=1};
 struct SceneRecord {
     uint64_t id=0;
     SceneKind kind=SceneKind::surface;
     SceneActivity activity=SceneActivity::on_demand;
-    PlanetGeneration generation;
-    std::optional<PlanetProgress> progress;
+    SceneData data=SurfaceSceneData{};
+    SceneRecord()=default;
+    SceneRecord(uint64_t scene,SceneKind type=SceneKind::surface,SceneActivity mode=SceneActivity::on_demand)
+        :id(scene),kind(type),activity(mode),data(type==SceneKind::surface?SceneData{SurfaceSceneData{}}:SceneData{std::monostate{}}){}
 };
 struct PlayerRecord {uint64_t id=0;std::string login_key;};
 struct CharacterRecord {uint64_t id=0;};
 // 归属、位置、挂载及角色拥有权都是可缺省关系，不决定实体是否存在。
 struct PlanetPlacement {uint64_t universe_id=0;int64_t x=0,y=0,z=0;};
 struct SceneMount {uint64_t universe_id=0,planet_id=0;};
-struct CharacterLocation {SceneAddress address;ScenePose placement;};
+struct CharacterLocation {SceneAddress address;ScenePlacement placement;};
 class WorldDirectory {
 public:
     bool add(UniverseRecord v){return valid(v.id)&&universes_.emplace(v.id,v).second;}
     bool add(PlanetRecord v){return valid(v.id)&&v.style>=NAUTILUS_FOREST&&v.style<=NAUTILUS_SNOW&&planets_.emplace(v.id,v).second;}
-    bool add(SceneRecord v){return valid(v.id)&&v.kind<=SceneKind::interior&&v.activity<=SceneActivity::always&&scenes_.emplace(v.id,std::move(v)).second;}
+    bool add(SceneRecord v){return valid(v.id)&&valid_scene_data(v.kind,v.data)&&v.activity<=SceneActivity::always&&scenes_.emplace(v.id,std::move(v)).second;}
     bool add(PlayerRecord v){
         if(!valid(v.id))return false;
         if(!v.login_key.empty())for(const auto& [id,p]:players_)if(p.login_key==v.login_key)return false;
@@ -132,8 +128,11 @@ public:
     const auto& character_owners()const noexcept{return character_owners_;}
     const auto& spawns()const noexcept{return spawns_;}
     void set_activity(uint64_t id,SceneActivity activity){scenes_.at(id).activity=activity;}
-    void save_scene(uint64_t id,PlanetProgress progress){scenes_.at(id).progress=std::move(progress);}
-    void activate_scene(uint64_t id,PlanetGeneration generation){auto& s=scenes_.at(id);s.generation=std::move(generation);s.progress.reset();}
+    void set_scene_data(uint64_t id,SceneData data){
+        auto& record=scenes_.at(id);
+        if(!valid_scene_data(record.kind,data))throw std::logic_error("场景数据与类型不一致");
+        record.data=std::move(data);
+    }
 private:
     static bool valid(uint64_t id)noexcept{return id&&id<=9007199254740991ULL;}
     std::map<uint64_t,UniverseRecord> universes_;

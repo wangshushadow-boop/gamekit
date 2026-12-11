@@ -85,26 +85,26 @@ int main(int argc,char** argv){
     CHECK(rejected&&abilities.resolve(NAUTILUS_PLAYER,sword_set,false).attack==light);
     // 实际装备事务决定下一次攻击动作，而不是直接改写状态机。
     LocalGame game(root,42);game.grant_starter_items();
-    CHECK(game.unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
-    CHECK(game.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==NAUTILUS_OK);game.update(20);
-    CHECK(game.snapshot().stance==NAUTILUS_GUARD);
-    CHECK(game.submit_input(0,0,0,0)==NAUTILUS_OK);game.update(20);
-    CHECK(game.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);
+    CHECK(game->unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
+    CHECK(game->submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==NAUTILUS_OK);game.update(20);
+    CHECK(game->snapshot().stance==NAUTILUS_GUARD);
+    CHECK(game->submit_input(0,0,0,0)==NAUTILUS_OK);game.update(20);
+    CHECK(game->submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);
     game.update(20);
-    CHECK(std::string_view(game.attack_state().action_id)=="sword_attack_01");
+    CHECK(std::string_view(game->attack_state().action_id)=="sword_attack_01");
     uint64_t bow_item=0;
-    for(const auto& item:game.player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_bow")bow_item=item.id;
-    CHECK(bow_item&&game.equip_item(bow_item)==NAUTILUS_DENIED);
-    for(int i=0;i<100&&game.attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)game.update(20);
-    CHECK(game.attack_state().stage==NAUTILUS_ATTACK_IDLE);
-    CHECK(game.equip_item(bow_item)==NAUTILUS_OK);
-    CHECK(game.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);
+    for(const auto& item:game->player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_bow")bow_item=item.id;
+    CHECK(bow_item&&game->equip_item(bow_item)==NAUTILUS_DENIED);
+    for(int i=0;i<100&&game->attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)game.update(20);
+    CHECK(game->attack_state().stage==NAUTILUS_ATTACK_IDLE);
+    CHECK(game->equip_item(bow_item)==NAUTILUS_OK);
+    CHECK(game->submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);
     game.update(20);
-    CHECK(game.attack_state().gear==bow&&std::string_view(game.attack_state().action_id)=="bow_light");
+    CHECK(game->attack_state().gear==bow&&std::string_view(game->attack_state().action_id)=="bow_light");
     // 调参只替换能力数值及动画，原始配置失败时不改变权威定义。
     {
         LocalGame tuned(root,42);tuned.grant_starter_items();
-        CHECK(tuned.unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
+        CHECK(tuned->unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
         std::ifstream source(root/"templates/combat/weapons.yaml");
         std::string changed{std::istreambuf_iterator<char>(source),{}};
         const auto change=[&](std::string_view from,std::string_view to){
@@ -115,18 +115,18 @@ int main(int argc,char** argv){
         change("stamina: 12","stamina: 7");
         tuned.apply_tuning(NAUTILUS_TUNING_WEAPONS,changed.c_str(),true);
         tuned.apply_tuning(NAUTILUS_TUNING_WEAPONS,changed.c_str(),false);
-        std::vector<nautilus_actor_combat_frame> frames(tuned.combat_actor_count());tuned.read_combat_actors(frames);
+        std::vector<nautilus_actor_combat_frame> frames(tuned->combat_actor_count());tuned->read_combat_actors(frames);
         CHECK(std::string_view(frames[0].guard_animation)=="sword_regular_a");
-        CHECK(tuned.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);tuned.update(20);
-        CHECK(std::abs(tuned.attack_state().debug.attack_range_m-4.2)<1e-9);
+        CHECK(tuned->submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);tuned.update(20);
+        CHECK(std::abs(tuned->attack_state().debug.attack_range_m-4.2)<1e-9);
         bool blocked=false;try{tuned.apply_tuning(NAUTILUS_TUNING_WEAPONS,changed.c_str(),false);}catch(const std::exception&){blocked=true;}
         CHECK(blocked);
-        for(int i=0;i<100&&tuned.attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)tuned.update(20);
+        for(int i=0;i<100&&tuned->attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)tuned.update(20);
         change("range_m: 4.2","range_m: 0");
         blocked=false;try{tuned.apply_tuning(NAUTILUS_TUNING_WEAPONS,changed.c_str(),false);}catch(const std::exception&){blocked=true;}
         CHECK(blocked);
-        CHECK(tuned.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);tuned.update(20);
-        CHECK(std::abs(tuned.attack_state().debug.attack_range_m-4.2)<1e-9);
+        CHECK(tuned->submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);tuned.update(20);
+        CHECK(std::abs(tuned->attack_state().debug.attack_range_m-4.2)<1e-9);
     }
     // 完整会话使用同一配置交换输入语义；副手可通过右键攻击，主手可通过左键格挡。
     namespace fs=std::filesystem;
@@ -144,30 +144,30 @@ int main(int argc,char** argv){
     {std::ofstream out(routed_root/"templates/combat/weapons.yaml");out<<yaml;}
     {
         LocalGame routed(routed_root,42);routed.grant_starter_items();
-        std::vector<nautilus_actor_combat_frame> frames(routed.combat_actor_count());routed.read_combat_actors(frames);
+        std::vector<nautilus_actor_combat_frame> frames(routed->combat_actor_count());routed->read_combat_actors(frames);
         CHECK(frames[0].primary_binding==NAUTILUS_BIND_GUARD&&frames[0].primary_gear==sword);
         CHECK(frames[0].secondary_binding==NAUTILUS_BIND_ATTACK&&frames[0].secondary_gear==shield);
-        CHECK(routed.submit_input(0,0,NAUTILUS_INPUT_PRIMARY,0)==NAUTILUS_OK);routed.update(20);
-        CHECK(routed.snapshot().stance==NAUTILUS_GUARD);
-        CHECK(routed.submit_input(0,0,0,NAUTILUS_SECONDARY_ATTACK_PRESS,UINT64_MAX)==NAUTILUS_OK);routed.update(20);
-        CHECK(routed.attack_state().gear==shield&&routed.attack_state().stage==NAUTILUS_ATTACK_PREPARE);
-        CHECK(routed.submit_input(0,0,0,NAUTILUS_ATTACK_RELEASE)==NAUTILUS_OK);routed.update(20);
-        CHECK(routed.attack_state().stage==NAUTILUS_ATTACK_PREPARE); // 错误通道释放不得结束蓄力
+        CHECK(routed->submit_input(0,0,NAUTILUS_INPUT_PRIMARY,0)==NAUTILUS_OK);routed.update(20);
+        CHECK(routed->snapshot().stance==NAUTILUS_GUARD);
+        CHECK(routed->submit_input(0,0,0,NAUTILUS_SECONDARY_ATTACK_PRESS,UINT64_MAX)==NAUTILUS_OK);routed.update(20);
+        CHECK(routed->attack_state().gear==shield&&routed->attack_state().stage==NAUTILUS_ATTACK_PREPARE);
+        CHECK(routed->submit_input(0,0,0,NAUTILUS_ATTACK_RELEASE)==NAUTILUS_OK);routed.update(20);
+        CHECK(routed->attack_state().stage==NAUTILUS_ATTACK_PREPARE); // 错误通道释放不得结束蓄力
         for(int i=0;i<60;++i)routed.update(20);
-        CHECK(routed.attack_state().gear==shield&&routed.attack_state().heavy);
-        CHECK(routed.submit_input(0,0,0,NAUTILUS_SECONDARY_ATTACK_RELEASE)==NAUTILUS_OK);routed.update(20);
-        CHECK(routed.attack_state().gear==shield&&routed.attack_state().stage==NAUTILUS_ATTACK_WINDUP);
-        CHECK(routed.unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_DENIED);
-        for(int i=0;i<100&&routed.attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)routed.update(20);
-        CHECK(routed.unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
-        CHECK(routed.submit_input(0,0,0,NAUTILUS_SECONDARY_ACTION,UINT64_MAX)==NAUTILUS_OK);routed.update(20);
-        CHECK(routed.attack_state().gear==sword); // 副手移除后，同一输入自动解析到主手
-        for(int i=0;i<100&&routed.attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)routed.update(20);
-        CHECK(routed.bind_quickslot(0,shield)==NAUTILUS_OK);
-        CHECK(routed.submit_input(0,0,0,NAUTILUS_QUICKSLOT_1)==NAUTILUS_OK);
+        CHECK(routed->attack_state().gear==shield&&routed->attack_state().heavy);
+        CHECK(routed->submit_input(0,0,0,NAUTILUS_SECONDARY_ATTACK_RELEASE)==NAUTILUS_OK);routed.update(20);
+        CHECK(routed->attack_state().gear==shield&&routed->attack_state().stage==NAUTILUS_ATTACK_WINDUP);
+        CHECK(routed->unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_DENIED);
+        for(int i=0;i<100&&routed->attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)routed.update(20);
+        CHECK(routed->unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
+        CHECK(routed->submit_input(0,0,0,NAUTILUS_SECONDARY_ACTION,UINT64_MAX)==NAUTILUS_OK);routed.update(20);
+        CHECK(routed->attack_state().gear==sword); // 副手移除后，同一输入自动解析到主手
+        for(int i=0;i<100&&routed->attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)routed.update(20);
+        CHECK(routed->bind_quickslot(0,shield)==NAUTILUS_OK);
+        CHECK(routed->submit_input(0,0,0,NAUTILUS_QUICKSLOT_1)==NAUTILUS_OK);
         for(int i=0;i<40;++i)routed.update(20);
-        CHECK(routed.instance_quickbar().off_hand!=0&&routed.instance_quickbar().held!=0);
-        routed.read_combat_actors(frames);CHECK(frames[0].secondary_gear==shield);
+        CHECK(routed->instance_quickbar().off_hand!=0&&routed->instance_quickbar().held!=0);
+        routed->read_combat_actors(frames);CHECK(frames[0].secondary_gear==shield);
         // 启动采样检查必须包含副手攻击真实挂点，不只验证主手剑。
         struct Probe{unsigned offhand_attack=0;};Probe probe;
         routed.set_pose_sampler([](void* u,const nautilus_pose_sample_request* q,nautilus_socket_frame* result)->int32_t{
@@ -176,20 +176,20 @@ int main(int argc,char** argv){
             }
             *result={q->origin,{1,0,0},{0,1,0},{0,0,1}};return 0;
         },&probe);
-        routed.validate_pose_sampler();CHECK(probe.offhand_attack>0);
+        routed->validate_pose_sampler();CHECK(probe.offhand_attack>0);
     }
     // 仅配置交换输入，NPC 的意图也必须自动改用次通道，不走玩家专用路径。
     {std::ofstream out(routed_root/"templates/combat/actors.yaml");out<<"schema_version: 1\nactors:\n  - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: []}\n";}
     {
         LocalGame routed(routed_root,42);
-        std::vector<nautilus_actor_combat_frame> frames(routed.combat_actor_count());
-        CHECK(frames.size()==2);routed.read_combat_actors(frames);
+        std::vector<nautilus_actor_combat_frame> frames(routed->combat_actor_count());
+        CHECK(frames.size()==2);routed->read_combat_actors(frames);
         CHECK(test::place_player_in_view(routed,frames[1].id,1.5));
         routed.grant_starter_items();
         routed.set_spatial_query({[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;},nullptr});
         bool attacked=false;
         for(int i=0;i<160&&!attacked;++i){
-            routed.update(20);routed.read_combat_actors(frames);
+            routed.update(20);routed->read_combat_actors(frames);
             if(frames[1].stage>0){CHECK(frames[1].gear==shield);attacked=true;}
         }
         CHECK(attacked);

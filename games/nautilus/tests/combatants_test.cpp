@@ -17,15 +17,15 @@ int main(int argc,char** argv){
            "  - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: [nautilus_bow]}\n"
            "  - {x_m: 1, z_m: -1, faction: settlers, gear: [nautilus_sword], spares: []}\n";}
     LocalGame game(fixture,42);
-    CHECK(game.combat_actor_count()==3);
-    std::vector<nautilus_actor_combat_frame> rows(game.combat_actor_count());
-    game.read_combat_actors(rows);
-    CHECK(rows[0].id==game.snapshot().actors[0].id);
+    CHECK(game->combat_actor_count()==3);
+    std::vector<nautilus_actor_combat_frame> rows(game->combat_actor_count());
+    game->read_combat_actors(rows);
+    CHECK(rows[0].id==game->snapshot().actors[0].id);
     CHECK(rows[1].id!=rows[2].id&&rows[1].gears[0]==NAUTILUS_GEAR_SWORD+1&&rows[1].gears[1]==NAUTILUS_GEAR_SHIELD+1);
     CHECK(rows[2].gears[0]==NAUTILUS_GEAR_SWORD+1);
     bool action=false;
     for(int i=0;i<200&&!action;++i){
-        game.update(20);game.read_combat_actors(rows);
+        game.update(20);game->read_combat_actors(rows);
         action=rows[1].stage>0||rows[2].stage>0||rows[1].switch_phase>=0||rows[2].switch_phase>=0;
     }
     CHECK(action); // 真实 LocalGame 调度，而不是只调用独立执行器
@@ -57,12 +57,12 @@ int main(int argc,char** argv){
         LocalGame dual(fixture,42);
         const auto unobstructed=[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;};
         dual.set_spatial_query({unobstructed,nullptr});
-        std::vector<nautilus_actor_combat_frame> frames(dual.combat_actor_count());
-        CHECK(frames.size()==2);dual.read_combat_actors(frames);
+        std::vector<nautilus_actor_combat_frame> frames(dual->combat_actor_count());
+        CHECK(frames.size()==2);dual->read_combat_actors(frames);
         CHECK(test::place_player_in_view(dual,frames[1].id,3.4));
         bool attacked=false;
         for(int i=0;i<150&&!attacked;++i){
-            dual.update(20);dual.read_combat_actors(frames);
+            dual.update(20);dual->read_combat_actors(frames);
             if(frames[1].stage>0){CHECK(frames[1].gear==NAUTILUS_GEAR_SHIELD+1);attacked=true;}
         }
         CHECK(attacked);

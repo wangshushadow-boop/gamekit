@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
             world=std::make_unique<GameHost>(argv[1]);
             world->bootstrap_world(42,22,NAUTILUS_FOREST);
         }
-        if (world->enable_planet_physics() != NAUTILUS_OK) throw std::runtime_error("星球碰撞初始化失败");
+        if (world->enable_native_physics() != NAUTILUS_OK) throw std::runtime_error("星球碰撞初始化失败");
         auto active_rules = std::filesystem::path(argv[1]) / "world.yaml";
         const char* override_path = std::getenv("NAUTILUS_ACTIVE_RULES");
         if (override_path && *override_path) active_rules = override_path;

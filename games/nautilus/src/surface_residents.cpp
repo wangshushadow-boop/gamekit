@@ -1,24 +1,24 @@
 #include "nautilus/actor/actor_simulation.hpp"
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/surface_scene.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include <algorithm>
 #include <stdexcept>
 
 namespace nautilus {
-ActorRuntime* Game::resident_actor(uint64_t id)noexcept{
+ActorRuntime* SurfaceScene::resident_actor(uint64_t id)noexcept{
     const auto* character=domain_->find(id);if(!character)return nullptr;
     const auto i=actors_.index_of(character->actor);
     return i&&actors_[*i].character==character?&actors_[*i]:nullptr;
 }
-const ActorRuntime* Game::resident_actor(uint64_t id)const noexcept{
+const ActorRuntime* SurfaceScene::resident_actor(uint64_t id)const noexcept{
     const auto* character=domain_->find(id);if(!character)return nullptr;
     const auto i=actors_.index_of(character->actor);
     return i&&actors_[*i].character==character?&actors_[*i]:nullptr;
 }
-bool Game::has_residents()const noexcept{
+bool SurfaceScene::has_residents()const noexcept{
     return std::any_of(actors_.begin(),actors_.end(),[](const auto& actor){return actor.character!=nullptr;});
 }
-bool Game::insert_resident(CharacterState& character,const std::optional<ScenePose>& placement,ControllerKind kind){
+bool SurfaceScene::insert_resident(CharacterState& character,const std::optional<SurfacePose>& placement,ControllerKind kind){
     if(kind>ControllerKind::ai||actors_.index_of(character.actor))return false;
     if(!characters_.get_snapshot(character.actor))return false;
     world_system_.refresh_obstacles();
@@ -40,14 +40,18 @@ bool Game::insert_resident(CharacterState& character,const std::optional<ScenePo
     spatial_system_.rebuild_actors(actors_);
     return true;
 }
-bool Game::mount_character(uint64_t id,const std::optional<ScenePose>& placement,ControllerKind kind){
+bool SurfaceScene::mount_character(uint64_t id,const std::optional<ScenePlacement>& placement,ControllerKind kind){
     auto* character=domain_->find(id);
-    if(!character||!domain_->claim_residence(id,this))return false;
-    try{if(insert_resident(*character,placement,kind))return true;}
-    catch(...){domain_->release_residence(id,this);throw;}
-    domain_->release_residence(id,this);return false;
+    if(!character)return false;
+    std::optional<SurfacePose> surface;
+    if(placement){
+        const auto* pose=std::get_if<SurfacePose>(&*placement);
+        if(!pose||!valid_surface_placement(*pose))return false;
+        surface=*pose;
+    }
+    return insert_resident(*character,surface,kind);
 }
-uint64_t Game::take_control(uint64_t id,uint64_t player){
+uint64_t SurfaceScene::take_control(uint64_t id,uint64_t player){
     auto* actor=resident_actor(id);
     if(!actor||!player||actor->player_controlled()||last_session_==UINT64_MAX)return 0;
     for(const auto& row:actors_)if(row.player_controlled()&&row.controller.player_id==player)return 0;
@@ -57,7 +61,7 @@ uint64_t Game::take_control(uint64_t id,uint64_t player){
     actor->controller={ControllerKind::player,player,session};
     last_session_=session;return session;
 }
-bool Game::release_control(uint64_t session,ControllerKind next){
+bool SurfaceScene::release_control(uint64_t session,ControllerKind next){
     const auto it=controllers_.find(session);
     if(it==controllers_.end()||next>ControllerKind::ai)return false;
     auto* actor=resident_actor(it->second.character);if(!actor)return false;
@@ -66,13 +70,13 @@ bool Game::release_control(uint64_t session,ControllerKind next){
     controllers_.erase(it);if(local_session_==session)local_session_=0;
     return true;
 }
-bool Game::set_controller(uint64_t id,ControllerKind kind){
+bool SurfaceScene::set_controller(uint64_t id,ControllerKind kind){
     auto* actor=resident_actor(id);
     if(!actor||actor->player_controlled()||kind>ControllerKind::ai)return false;
     action_system_.pause(*actor);action_system_.clear_actor_actions(*actor);
     actor->controller={kind,0,0};return true;
 }
-void Game::erase_resident(ActorRuntime& actor)noexcept{
+void SurfaceScene::erase_resident(ActorRuntime& actor)noexcept{
     const auto actor_id=actor.id;
     if(actor.player_controlled()){
         controllers_.erase(actor.controller.session);
@@ -101,48 +105,29 @@ void Game::erase_resident(ActorRuntime& actor)noexcept{
     online_slots_.clear();
     spatial_system_.rebuild_actors(actors_);
 }
-bool Game::unmount_character(uint64_t id){
+bool SurfaceScene::unmount_character(uint64_t id)noexcept{
     auto* actor=resident_actor(id);
-    if(!actor||actor->player_controlled()||!domain_->release_residence(id,this))return false;
+    if(!actor)return false;
     erase_resident(*actor);return true;
 }
-std::optional<uint64_t> Game::transfer_character(Game& target,uint64_t id,const std::optional<ScenePose>& placement){
-    auto* actor=resident_actor(id);
-    if(!actor||&target==this||domain_!=target.domain_)return {};
-    const auto control=actor->controller;
-    // 串行提交：先在目的地准备运行壳与控制会话，未完成前不触碰来源或发布绑定。
-    if(!target.insert_resident(*actor->character,placement,control.kind==ControllerKind::player?ControllerKind::none:control.kind))return {};
-    uint64_t session=0;
-    try{
-        if(control.kind==ControllerKind::player){
-            session=target.take_control(id,control.player_id);
-            if(!session){target.erase_resident(*target.resident_actor(id));return {};}
-        }
-    }catch(...){target.erase_resident(*target.resident_actor(id));throw;}
-    if(!domain_->transfer_residence(id,this,&target)){
-        target.erase_resident(*target.resident_actor(id));return {};
-    }
-    erase_resident(*actor);
-    return session;
-}
-uint64_t Game::controlled_character(uint64_t session)const{return controllers_.at(session).character;}
-uint64_t Game::controlling_player(uint64_t session)const{
+uint64_t SurfaceScene::controlled_character(uint64_t session)const{return controllers_.at(session).character;}
+uint64_t SurfaceScene::controlling_player(uint64_t session)const{
     const auto* actor=resident_actor(controlled_character(session));return actor?actor->controller.player_id:0;
 }
-ScenePose Game::character_pose(uint64_t id)const{
+ScenePlacement SurfaceScene::character_placement(uint64_t id)const{
     const auto* actor=resident_actor(id);if(!actor)throw std::invalid_argument("角色未驻留");
-    return {actor->pose,{actor->height_,actor->vertical_speed_,actor->support_offset_m,actor->control->air_jump_ready_}};
+    return SurfacePose{actor->pose,{actor->height_,actor->vertical_speed_,actor->support_offset_m,actor->control->air_jump_ready_}};
 }
-ControllerKind Game::character_controller(uint64_t id)const{
+ControllerKind SurfaceScene::character_controller(uint64_t id)const{
     const auto* actor=resident_actor(id);
     if(!actor)throw std::invalid_argument("角色未驻留");
     return actor->controller.kind;
 }
-void Game::bind_local(uint64_t session){
-    if(!controllers_.contains(session))throw std::invalid_argument("unknown local session");
+void SurfaceScene::bind_local(uint64_t session){
+    if(session&&!controllers_.contains(session))throw std::invalid_argument("unknown local session");
     local_session_=session;
 }
-ActorRuntime* Game::accept(uint64_t session,uint64_t sequence){
+ActorRuntime* SurfaceScene::accept(uint64_t session,uint64_t sequence){
     const auto it=controllers_.find(session);
     if(it==controllers_.end()||sequence<=it->second.sequence)return nullptr;
     it->second.sequence=sequence;
@@ -150,7 +135,7 @@ ActorRuntime* Game::accept(uint64_t session,uint64_t sequence){
     return actor&&actor->controller.session==session?actor:nullptr;
 }
 
-nautilus_error Game::submit_player(uint64_t session,uint64_t sequence,Vec3 movement,Vec3 facing,
+nautilus_error SurfaceScene::submit_player(uint64_t session,uint64_t sequence,Vec3 movement,Vec3 facing,
                                    uint32_t flags,uint32_t action,uint64_t target,bool update_continuous){
     auto* actor=accept(session,sequence);
     if(!actor)return NAUTILUS_DENIED;
@@ -159,70 +144,70 @@ nautilus_error Game::submit_player(uint64_t session,uint64_t sequence,Vec3 movem
     return ActorInputController::submit_motion(*actor,movement,facing,flags,action,target,update_continuous);
 }
 
-nautilus_error Game::cancel_player_input(uint64_t session,uint64_t sequence,bool update_continuous){
+nautilus_error SurfaceScene::cancel_player_input(uint64_t session,uint64_t sequence,bool update_continuous){
     auto* actor=accept(session,sequence);
     return actor?ActorInputController::submit_motion(*actor,{}, {},0,actor_cancel_ability_command,0,update_continuous):NAUTILUS_DENIED;
 }
 
-nautilus_error Game::player_aim(uint64_t session,uint64_t seq,Vec3 camera,Vec3 direction){
+nautilus_error SurfaceScene::player_aim(uint64_t session,uint64_t seq,Vec3 camera,Vec3 direction){
     auto* actor=accept(session,seq);
     if(!actor||!actor->combat)return NAUTILUS_DENIED;
     const double foot_radius=config_.radius+planet_.height(actor->pose.p)+actor->support_offset_m+actor->height_;
     return set_actor_aim(*actor,camera,direction,foot_radius)?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;
 }
-nautilus_error Game::player_bind_slot(uint64_t session,uint64_t seq,uint32_t slot,uint64_t item){
+nautilus_error SurfaceScene::player_bind_slot(uint64_t session,uint64_t seq,uint32_t slot,uint64_t item){
     auto* actor=accept(session,seq);
     return actor?player_assets_.bind_quickslot_item(*actor,slot,item):NAUTILUS_DENIED;
 }
-nautilus_error Game::player_swap_slots(uint64_t session,uint64_t seq,uint32_t first,uint32_t second){
+nautilus_error SurfaceScene::player_swap_slots(uint64_t session,uint64_t seq,uint32_t first,uint32_t second){
     auto* actor=accept(session,seq);
     if(!actor)return NAUTILUS_DENIED;
     return player_assets_.swap_quickslots(*actor,first,second);
 }
 
-nautilus_error Game::switch_player_item(uint64_t session,uint64_t sequence,uint64_t item){
+nautilus_error SurfaceScene::switch_player_item(uint64_t session,uint64_t sequence,uint64_t item){
     auto* actor=accept(session,sequence);
     return actor?action_system_.queue_switch(*actor,item):NAUTILUS_DENIED;
 }
 
-nautilus_error Game::equip_player_item(uint64_t session,uint64_t sequence,uint64_t item,int32_t slot){
+nautilus_error SurfaceScene::equip_player_item(uint64_t session,uint64_t sequence,uint64_t item,int32_t slot){
     auto* actor=accept(session,sequence);
     return actor?player_assets_.equip_item(*actor,item,slot):NAUTILUS_DENIED;
 }
-nautilus_error Game::unequip_player_slot(uint64_t session,uint64_t sequence,uint32_t slot,int32_t bag,uint32_t cell){
+nautilus_error SurfaceScene::unequip_player_slot(uint64_t session,uint64_t sequence,uint32_t slot,int32_t bag,uint32_t cell){
     auto* actor=accept(session,sequence);
     return actor?player_assets_.unequip_slot(*actor,slot,bag,cell):NAUTILUS_DENIED;
 }
-nautilus_error Game::move_player_item(uint64_t session,uint64_t sequence,uint64_t item,uint32_t bag,uint32_t cell){
+nautilus_error SurfaceScene::move_player_item(uint64_t session,uint64_t sequence,uint64_t item,uint32_t bag,uint32_t cell){
     auto* actor=accept(session,sequence);
     return actor?inventory_system_.move_item(actor->id,item,bag,cell):NAUTILUS_DENIED;
 }
 
-nautilus_error Game::player_facility(uint64_t session,uint64_t sequence,uint64_t building,
+nautilus_error SurfaceScene::player_facility(uint64_t session,uint64_t sequence,uint64_t building,
                                     uint32_t op,uint64_t item,uint32_t count){
     auto* actor=accept(session,sequence);
     if(!actor)return NAUTILUS_DENIED;
     return world_system_.facility_action(*actor,building,op,item,count);
 }
 
-uint32_t Game::player_build(uint64_t session,uint64_t sequence,uint32_t kind,double angle){
+uint32_t SurfaceScene::player_build(uint64_t session,uint64_t sequence,uint32_t kind,double angle){
     auto* actor=accept(session,sequence);
     if(!actor)return NAUTILUS_OWNERSHIP_REQUIRED;
     return world_system_.place_building(*actor,kind,angle);
 }
-uint32_t Game::player_craft(uint64_t session,uint64_t sequence,uint32_t kind){
+uint32_t SurfaceScene::player_craft(uint64_t session,uint64_t sequence,uint32_t kind){
     auto* actor=accept(session,sequence);
     if(!actor)return NAUTILUS_OWNERSHIP_REQUIRED;
     return world_system_.craft(*actor,kind);
 }
-uint32_t Game::player_remove(uint64_t session,uint64_t sequence,uint64_t building){
+uint32_t SurfaceScene::player_remove(uint64_t session,uint64_t sequence,uint64_t building){
     auto* actor=accept(session,sequence);
     if(!actor)return NAUTILUS_OWNERSHIP_REQUIRED;
     if(!building)return NAUTILUS_NO_BUILDING;
     return world_system_.remove_building(*actor,building);
 }
 
-std::optional<Game::LocalMotion> Game::player_motion(uint64_t session)const{
+std::optional<SurfaceScene::LocalMotion> SurfaceScene::player_motion(uint64_t session)const{
     const auto it=controllers_.find(session);
     if(it==controllers_.end())return std::nullopt;
     const auto* found=resident_actor(it->second.character);if(!found)return std::nullopt;
@@ -236,7 +221,7 @@ std::optional<Game::LocalMotion> Game::player_motion(uint64_t session)const{
     return out;
 }
 
-void Game::network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pair<ActorId,ActorId>>& targets,
+void SurfaceScene::network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pair<ActorId,ActorId>>& targets,
                           std::vector<nautilus_motion_collider>* colliders)const{
     if(colliders){colliders->clear();colliders->reserve(actors_.size());}
     rows.resize(actors_.size());
@@ -259,7 +244,7 @@ void Game::network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pai
     rows.resize(count);
 }
 
-std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_actors)const{
+std::optional<SurfaceScene::LocalView> SurfaceScene::player_view(uint64_t session,bool include_actors)const{
     const auto it=controllers_.find(session);
     if(it==controllers_.end())return std::nullopt;
     const auto* found=resident_actor(it->second.character);if(!found)return std::nullopt;

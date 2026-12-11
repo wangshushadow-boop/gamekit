@@ -21,57 +21,57 @@ struct Comparison {
     Vec3 foot{};
     double max_error=0,total_us=0;
     unsigned steps=0;
-    explicit Comparison(LocalGame& g,const std::filesystem::path& root,int warmup=15):game(g),cfg(g.movement_config()),session(g.primary_session()){
+    explicit Comparison(LocalGame& g,const std::filesystem::path& root,int warmup=15):game(g),cfg(g->movement_config()),session(g->primary_session()){
         game.enable_planet_physics();
         for(int i=0;i<warmup;++i)game.update(20);
-        auto initial=game.player_motion(session).value();
+        auto initial=game->player_motion(session).value();
         predicted=initial.state;foot=initial.foot;
         std::vector<nautilus_motion_obstacle> scenery,resources;
-        for(auto& s:game.scenery())scenery.push_back({s.p,s.radius_m,s.kind});
-        for(auto& r:game.resources())resources.push_back({r.p,game.resource_radius(r.kind),r.kind});
+        for(auto& s:game->scenery())scenery.push_back({s.p,s.radius_m,s.kind});
+        for(auto& r:game->resources())resources.push_back({r.p,game->resource_radius(r.kind),r.kind});
         nautilus_motion_scene* raw=nullptr;
         check(nautilus_motion_available()==1,"physics capability");
-        check(nautilus_motion_scene_create(cfg.radius,cfg.gravity,game.terrain().data(),uint32_t(game.terrain().size()),
+        check(nautilus_motion_scene_create(cfg.radius,cfg.gravity,game->terrain().data(),uint32_t(game->terrain().size()),
               scenery.data(),uint32_t(scenery.size()),resources.data(),uint32_t(resources.size()),&raw)==NAUTILUS_OK,"create scene");
         scene.reset(raw);
-        const auto snapshot=game.player_view(session,false)->actor_simulation;
+        const auto snapshot=game->player_view(session,false)->actor_simulation;
         check(nautilus_motion_scene_load_rules(scene.get(),root.string().c_str(),1)==NAUTILUS_OK,"load production prediction rules");
         check(nautilus_motion_scene_restore_actor(scene.get(),2,snapshot.c_str())==NAUTILUS_CONFIG_ERROR,"reject wrong rules revision");
         check(nautilus_motion_scene_restore_actor(scene.get(),1,snapshot.c_str())==NAUTILUS_OK,"restore complete actor state");
     }
     void sync_colliders(){
         std::vector<nautilus_motion_obstacle> buildings;
-        for(auto& b:game.buildings())buildings.push_back({b.p,game.building_radius(b.kind),b.kind});
+        for(auto& b:game->buildings())buildings.push_back({b.p,game->building_radius(b.kind),b.kind});
         std::vector<nautilus_actor> actors;
         std::vector<std::pair<ActorId,ActorId>> targets;
         std::vector<nautilus_motion_collider> all,others;
-        game.network_actors(actors,targets,&all);
-        const auto self=game.player_motion(session)->id;
+        game->network_actors(actors,targets,&all);
+        const auto self=game->player_motion(session)->id;
         for(size_t i=0;i<actors.size();++i){
             if(actors[i].id!=self&&actors[i].hp>0){
-                all[i].attackable=uint32_t(game.can_attack_actor(self,actors[i].id));
+                all[i].attackable=uint32_t(game->can_attack_actor(self,actors[i].id));
                 others.push_back(all[i]);
             }
         }
         std::vector<uint8_t> cooldowns;
-        for(const auto& row:game.resources())cooldowns.push_back(uint8_t(row.ready>0));
+        for(const auto& row:game->resources())cooldowns.push_back(uint8_t(row.ready>0));
         check(nautilus_motion_scene_world(scene.get(),buildings.data(),uint32_t(buildings.size()),others.data(),uint32_t(others.size()),
             cooldowns.data(),uint32_t(cooldowns.size()))==NAUTILUS_OK,"world sample");
     }
     void step(Vec3 move={},Vec3 facing={},uint32_t flags=0,uint32_t action=0,uint64_t target=0){
         sync_colliders();
-        check(game.submit_player(session,++sequence,move,facing,flags,action,target)==NAUTILUS_OK,"submit actual LocalGame input");
+        check(game->submit_player(session,++sequence,move,facing,flags,action,target)==NAUTILUS_OK,"submit actual LocalGame input");
         check(nautilus_motion_scene_actor_input(scene.get(),move,facing,flags,action,target,0,1)==NAUTILUS_OK,"submit same prediction input");
-        const auto revision=game.inventory_revision();
-        const auto before=game.player_motion(session)->state;
+        const auto revision=game->inventory_revision();
+        const auto before=game->player_motion(session)->state;
         const auto begin=std::chrono::steady_clock::now();
         check(nautilus_motion_scene_actor_step(scene.get(),&predicted,&predicted_combat)==NAUTILUS_OK,"shared actor prediction step");
         foot=predicted_combat.world_origin;
         total_us+=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-begin).count();
-        check(game.inventory_revision()==revision&&dist(game.player_motion(session)->state.p,before.p)<1e-12,
+        check(game->inventory_revision()==revision&&dist(game->player_motion(session)->state.p,before.p)<1e-12,
               "prediction mutated authority");
         game.update(20);
-        const auto a=game.player_motion(session).value();
+        const auto a=game->player_motion(session).value();
         ++steps;
         const double error=dist(foot,a.foot);
         max_error=std::max(max_error,error);
@@ -86,7 +86,7 @@ struct Comparison {
                      <<" charge "<<a.state.jump_charge_s<<"/"<<predicted.jump_charge_s<<"\n";
             throw std::runtime_error("authoritative LocalGame/prediction mismatch");
         }
-        const auto combat=game.attack_state();
+        const auto combat=game->attack_state();
         check(combat.stage==predicted_combat.stage&&combat.serial==predicted_combat.serial&&
               std::abs(combat.elapsed_s-predicted_combat.elapsed_s)<.00001&&
               std::abs(combat.attack_charge_phase-predicted_combat.charge)<.00001,"shared attack state mismatch");
@@ -97,7 +97,7 @@ struct Comparison {
             dist(a.state.dodge_direction,predicted.dodge_direction)<.004,"dodge state mismatch");
     }
     void restore(){
-        const auto snapshot=game.player_view(session,false)->actor_simulation;
+        const auto snapshot=game->player_view(session,false)->actor_simulation;
         check(nautilus_motion_scene_restore_actor(scene.get(),1,snapshot.c_str())==NAUTILUS_OK,"restore during approach");
     }
     void walk(Vec3 direction,int n){while(n--)step(direction,direction);}
@@ -141,8 +141,8 @@ int main(int argc,char** argv){
     // 完整 LocalGame 与预测端使用同一 ActionSystem，不再由测试人工指定 stance/admitted。
     LocalGame combat(argv[1],42);combat.grant_starter_items();
     bool equipped=false;
-    for(const auto& item:combat.player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_sword"){
-        equipped=item.slot==NAUTILUS_SLOT_MAIN_HAND||combat.equip_item(item.id)==NAUTILUS_OK;break;
+    for(const auto& item:combat->player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_sword"){
+        equipped=item.slot==NAUTILUS_SLOT_MAIN_HAND||combat->equip_item(item.id)==NAUTILUS_OK;break;
     }
     check(equipped,"equip sword");
     Comparison attack(combat,argv[1]);
@@ -160,37 +160,37 @@ int main(int argc,char** argv){
     nautilus_action_result outcome{};
     check(nautilus_motion_scene_actor_results(attack.scene.get(),&outcome,1,&count)==NAUTILUS_OK&&
         outcome.target==unknown&&outcome.decision==NAUTILUS_ACTION_PENDING,"prediction pending result");
-    const auto confirmed=combat.player_view(attack.session,false)->action_results;
+    const auto confirmed=combat->player_view(attack.session,false)->action_results;
     check(confirmed.size()==1&&confirmed[0].target==unknown&&confirmed[0].decision==NAUTILUS_ACTION_REJECTED,"authority rejects unknown instance");
     check(attack.predicted_combat.stage==NAUTILUS_ATTACK_IDLE,"unknown command polluted action");
     attack.report("shared action lifecycle");
     // 确定性敌对场景：锁定真实敌人，使用正式服务器与 C ABI 预测各自的 Jolt 世界。
     LocalGame duel(argv[2],42);duel.grant_starter_items();
-    for(const auto& item:duel.player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_sword"){
-        check(item.slot==NAUTILUS_SLOT_MAIN_HAND||duel.equip_item(item.id)==NAUTILUS_OK,"duel sword");break;
+    for(const auto& item:duel->player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_sword"){
+        check(item.slot==NAUTILUS_SLOT_MAIN_HAND||duel->equip_item(item.id)==NAUTILUS_OK,"duel sword");break;
     }
-    const auto initial_duel=duel.snapshot();
-    const auto& cfg=duel.movement_config();
+    const auto initial_duel=duel->snapshot();
+    const auto& cfg=duel->movement_config();
     std::vector<double> obstacles;
     const auto add_obstacle=[&](Vec3 up,double radius){
         const auto center=scale(up,cfg.radius);
         obstacles.insert(obstacles.end(),{center.x,center.y,center.z,radius});
     };
-    for(const auto& s:duel.scenery())add_obstacle(s.p,s.radius_m);
-    for(const auto& s:duel.resources())add_obstacle(s.p,duel.resource_radius(s.kind));
-    for(const auto& b:duel.buildings())add_obstacle(b.p,duel.building_radius(b.kind));
+    for(const auto& s:duel->scenery())add_obstacle(s.p,s.radius_m);
+    for(const auto& s:duel->resources())add_obstacle(s.p,duel->resource_radius(s.kind));
+    for(const auto& b:duel->buildings())add_obstacle(b.p,duel->building_radius(b.kind));
     // 选择确定性无遮挡的真实地形站位，不覆盖生产空间查询或碰撞端口。
     size_t enemy_index=0;
     auto start_player=duel.capture_player();
     for(size_t k=1;k<initial_duel.actors.size()&&!enemy_index;++k){
         const auto& enemy=initial_duel.actors[k];
-        if(!duel.can_attack_actor(initial_duel.actors[0].id,enemy.id))continue;
+        if(!duel->can_attack_actor(initial_duel.actors[0].id,enemy.id))continue;
         for(int angle=0;angle<32;++angle){
             Pose source{enemy.p,toward(enemy.p,Pose{}.p)};
             turn(source,angle*2.*std::numbers::pi/32.);
             advance(source,4./cfg.radius);
-            if(std::abs(terrain_height(duel.terrain(),cfg.radius,source.p)-
-                        terrain_height(duel.terrain(),cfg.radius,enemy.p))>.5)continue;
+            if(std::abs(terrain_height(duel->terrain(),cfg.radius,source.p)-
+                        terrain_height(duel->terrain(),cfg.radius,enemy.p))>.5)continue;
             if(surface_segment_blocked(scale(source.p,cfg.radius),scale(enemy.p,cfg.radius),obstacles,cfg.radius,.5,false))continue;
             start_player.p=source.p;start_player.f=toward(source.p,enemy.p);start_player.motion={};
             enemy_index=k;break;
@@ -198,10 +198,10 @@ int main(int argc,char** argv){
     }
     check(enemy_index!=0,"unobstructed hostile approach fixture");
     LocalGame relocated(argv[2],42); // 恢复只接受未推进且未发放初始物资的候选会话
-    check(relocated.restore_player_and_planet(start_player,duel.capture_planet(0)),"restore approach position");
+    check(relocated.restore_player_and_planet(start_player,duel->capture_planet(0)),"restore approach position");
     Comparison approach(relocated,argv[2],1);
-    const auto enemy=relocated.snapshot().actors[enemy_index];
-    check(relocated.can_attack_actor(relocated.player_motion(approach.session)->id,enemy.id),"hostile fixture");
+    const auto enemy=relocated->snapshot().actors[enemy_index];
+    check(relocated->can_attack_actor(relocated->player_motion(approach.session)->id,enemy.id),"hostile fixture");
     const auto start=approach.foot;
     approach.step({}, {},0,NAUTILUS_ATTACK_PRESS,enemy.id);
     check(approach.predicted_combat.stage==NAUTILUS_ATTACK_APPROACH,"locked target enters approach");
@@ -210,17 +210,17 @@ int main(int argc,char** argv){
     approach.idle(3);
     approach.report("locked target approach and restore");
     // 延迟可靠动作不得把已提交的连续运动覆盖。
-    check(g.submit_player(c.session,++c.sequence,{0,0,-1},{0,0,-1},0,0)==NAUTILUS_OK,"new movement");
-    check(g.submit_player(c.session,++c.sequence,{1,0,0},{1,0,0},0,NAUTILUS_JUMP_PRESS,0,false)==NAUTILUS_OK,"late reliable action");
-    check(dist(g.player_motion(c.session)->movement,{0,0,-1})<1e-8,"late action overwrote movement");
+    check(g->submit_player(c.session,++c.sequence,{0,0,-1},{0,0,-1},0,0)==NAUTILUS_OK,"new movement");
+    check(g->submit_player(c.session,++c.sequence,{1,0,0},{1,0,0},0,NAUTILUS_JUMP_PRESS,0,false)==NAUTILUS_OK,"late reliable action");
+    check(dist(g->player_motion(c.session)->movement,{0,0,-1})<1e-8,"late action overwrote movement");
     // 建筑变化和台阶使用正式场景，不再构造另一份假的权威世界。
     LocalGame home(argv[1],42);
     home.grant_starter_items();
     Comparison h(home,argv[1]);
-    check(home.place_building(NAUTILUS_BENCH,0)==NAUTILUS_PLACED,"place bench");
+    check(home->place_building(NAUTILUS_BENCH,0)==NAUTILUS_PLACED,"place bench");
     h.walk({0,0,-1},60);
     check(h.foot.z>-2.2,"bench must block");
-    check(home.remove_building(home.buildings().front().id)==NAUTILUS_REMOVED,"remove bench");
+    check(home->remove_building(home->buildings().front().id)==NAUTILUS_REMOVED,"remove bench");
     h.walk({0,0,-1},130);
     check(h.foot.z<-4&&h.foot.z>-8.4&&h.foot.y>h.cfg.radius+.3,"home stairs");
     h.report("buildings and stairs");
@@ -229,15 +229,15 @@ int main(int argc,char** argv){
     const auto guest=multi.create_test_player(2);
     check(guest!=0,"join");
     m.idle(2);
-    const auto guest_pose=multi.player_motion(guest)->pose.p;
-    const auto direction=toward(multi.player_motion(m.session)->pose.p,guest_pose);
+    const auto guest_pose=multi->player_motion(guest)->pose.p;
+    const auto direction=toward(multi->player_motion(m.session)->pose.p,guest_pose);
     m.walk(direction,25);
     const auto stopped=m.foot;
     check(multi.remove_test_player(guest),"leave");
     m.walk(direction,25);
     check(dist(stopped,m.foot)>.1,"offline collider not removed");
     m.report("online/offline");
-    auto saved=home.capture_planet(1);auto player=home.capture_player();
+    auto saved=home->capture_planet(1);auto player=home.capture_player();
     player.p={.6,-.8,0};player.f={0,0,1};player.motion={};
     LocalGame south(argv[1],42);
     check(south.restore_player_and_planet(player,saved),"south restore");

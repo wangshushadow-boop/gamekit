@@ -1,7 +1,8 @@
 # 原生、Godot 与 WASM 统一使用此业务源文件清单，避免漏编或重复维护。
 set(NAUTILUS_SOURCES
-    src/nautilus_game.cpp
-    src/character_domain.cpp src/local_players.cpp
+    src/surface_scene.cpp
+    src/scene_composer.cpp
+    src/character_domain.cpp src/surface_residents.cpp
     src/core/system_scheduler.cpp
     src/spatial/spatial_index.cpp
     src/spatial/spatial_system.cpp

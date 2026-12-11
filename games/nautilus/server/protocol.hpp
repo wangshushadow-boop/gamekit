@@ -1,12 +1,12 @@
 #pragma once
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/surface_scene.hpp"
 #include <iomanip>
 #include "interest.hpp"
 #include <sstream>
 
 namespace nautilus::lan {
 // 一条连接只能操作绑定的会话。只允许名单中的动作，不传位置、伤害或资产余额。
-inline bool command(Game& game,uint64_t session,const std::string& line,int& result,uint64_t* movement_ack=nullptr,bool update_continuous=true){
+inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,int& result,uint64_t* movement_ack=nullptr,bool update_continuous=true){
     std::istringstream in(line);
     std::string op;
     int64_t seq,id;
@@ -83,13 +83,13 @@ inline std::ostream& operator<<(std::ostream& o,Vec3 p){
     return o<<'['<<p.x<<','<<p.y<<','<<p.z<<']';
 }
 // 快速位置包只传显示位置和链路确认；完整角色状态仅通过可靠权威基线发送。
-inline void write_motion_packet(std::ostream& o,uint64_t tick,const Game::LocalMotion& motion,
+inline void write_motion_packet(std::ostream& o,uint64_t tick,const SurfaceScene::LocalMotion& motion,
                                 uint64_t movement_ack,uint64_t reliable_ack){
     o<<std::setprecision(11)<<"{\"tick\":"<<tick<<",\"motion\":["<<motion.id<<','<<motion.pose.p<<','<<motion.pose.f
      <<','<<motion.foot<<','<<motion.state.height_m<<','<<movement_ack<<','<<reliable_ack<<"]}";
 }
 // 公共角色只发可见状态和装备模板。物品实例与钱包只从当前会话读取。
-inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int result,const InterestWorld& world,
+inline std::string snapshot(SurfaceScene& g,const SurfaceScene::LocalView& view,int seat,int result,const InterestWorld& world,
                             const Interest& interest,size_t online,std::span<const nautilus_impact> impacts,bool include_map,uint64_t movement_ack){
     std::ostringstream o;
     o<<std::setprecision(11)<<"{\"self\":"<<view.self<<",\"seat\":"<<seat

@@ -17,10 +17,8 @@ public:
     const CharacterState* find(uint64_t id)const noexcept;
     CharacterData capture(uint64_t id)const;
     ActorId renew_body(uint64_t id);
-    bool claim_residence(uint64_t id,const void* scene);
-    bool release_residence(uint64_t id,const void* scene)noexcept;
-    bool transfer_residence(uint64_t id,const void* from,const void* to)noexcept;
-    bool resident(uint64_t id)const noexcept{return residents_.contains(id);}
+    std::optional<SceneAddress> residence(uint64_t id)const noexcept;
+    bool resident(uint64_t id)const noexcept{return residences_.contains(id);}
     bool grant_starter_items(ActorId actor){return inventory_.grant_starter_items(actor);}
     bool equip_starter_main_hand(ActorId actor){return inventory_.equip_starter_main_hand(actor);}
     void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
@@ -29,12 +27,17 @@ public:
     auto inventory_storage()const noexcept{return inventory_.storage();}
     auto economy_storage()const noexcept{return economy_.storage();}
 private:
+    friend class GameHost;
+    // 唯一驻留关系表，只允许宿主提交；场景只持有运行壳。
+    bool claim_residence(uint64_t id,SceneAddress address);
+    bool release_residence(uint64_t id,SceneAddress address)noexcept;
+    bool transfer_residence(uint64_t id,SceneAddress from,SceneAddress to)noexcept;
     void release_assets(CharacterState& state);
     Config profile_;
     gamekit::character::CharacterManager characters_;
     InventorySystem inventory_{characters_,profile_};
     EconomySystem economy_;
     std::map<uint64_t,CharacterState> records_;
-    std::map<uint64_t,const void*> residents_; // 独占运行实例租约，避免重复挂载
+    std::map<uint64_t,SceneAddress> residences_;
 };
 }

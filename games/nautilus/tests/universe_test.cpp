@@ -27,10 +27,10 @@ int main(int argc,char** argv){
         }
     }
     CHECK(target&&public_id);
-    CHECK(u.game().bind_quickslot(3,NAUTILUS_GEAR_TOOL+1)==0);
+    CHECK(u.local_surface().bind_quickslot(3,NAUTILUS_GEAR_TOOL+1)==0);
     auto bound=GameHost::restore(root,u.save());
-    CHECK(bound->game().quickbar().slots[3]==NAUTILUS_GEAR_TOOL+1);
-    CHECK(bound->travel(target,NAUTILUS_VISIT)==0&&bound->game().quickbar().slots[3]==NAUTILUS_GEAR_TOOL+1);
+    CHECK(bound->local_surface().quickbar().slots[3]==NAUTILUS_GEAR_TOOL+1);
+    CHECK(bound->travel(target,NAUTILUS_VISIT)==0&&bound->local_surface().quickbar().slots[3]==NAUTILUS_GEAR_TOOL+1);
     nautilus_weather_state home{},again{},other{},later{};
     CHECK(u.get_weather(22,home)&&same.get_weather(22,again)&&u.get_weather(target,other));
     CHECK(home.type==again.type&&home.remaining_s==again.remaining_s&&home.temperature_c==again.temperature_c);
@@ -54,37 +54,37 @@ int main(int argc,char** argv){
     // 在一个刚创建的家园用原生业务操作放置建筑。
     auto local=GameHost::create_local(root,42,11,22,NAUTILUS_FOREST);auto& game=*local;
     CHECK(game.submit_input(0,1,0,0)==0);
-    for(int i=0;i<300&&game.game().snapshot().actors[0].f.z<.995;++i)game.update(20);
-    game.game().pause();CHECK(game.game().snapshot().actors[0].f.z>.99);
+    for(int i=0;i<300&&game.local_surface().snapshot().actors[0].f.z<.995;++i)game.update(20);
+    game.pause_local();CHECK(game.local_surface().snapshot().actors[0].f.z>.99);
     auto act=[&](uint32_t action){CHECK(game.submit_input(0,0,0,action)==0);game.update(20);};
     act(NAUTILUS_GATHER_WOOD);act(NAUTILUS_CRAFT_BENCH);act(NAUTILUS_PLACE_BENCH);
-    CHECK(game.game().home_state().building_count==1);
+    CHECK(game.local_surface().home_state().building_count==1);
     act(NAUTILUS_INTERACT);act(NAUTILUS_SELL_BERRY);act(NAUTILUS_BUY_SEED);act(NAUTILUS_BUY_TOOL);act(NAUTILUS_EQUIP_TOOL);
-    CHECK(game.game().shop().gold==6&&game.game().shop().seeds==1&&game.game().snapshot().actors[0].attack==9);
-    const auto before=game.game().shop();const auto source=game.game().capture_planet(game.state().tick);
+    CHECK(game.local_surface().shop().gold==6&&game.local_surface().shop().seeds==1&&game.local_surface().snapshot().actors[0].attack==9);
+    const auto before=game.local_surface().shop();const auto source=game.local_surface().capture_planet(game.state().tick);
     CHECK(game.travel(public_id,NAUTILUS_RELOCATE)==NAUTILUS_DENIED&&game.state().home_planet_id==22);
     CHECK(game.travel(UINT64_MAX,NAUTILUS_VISIT)==NAUTILUS_UNKNOWN_PLANET);
     CHECK(game.travel(target,NAUTILUS_VISIT)==0&&game.state().current_planet_id==target&&game.state().home_planet_id==22);
-    CHECK(game.game().shop().gold==before.gold&&game.game().shop().seeds==before.seeds&&game.game().shop().tool_equipped==1);
-    CHECK(game.game().shop().merchant_tool_stock==1&&game.game().home_state().building_count==0);
-    act(NAUTILUS_PLANT);CHECK(game.game().snapshot().message==NAUTILUS_OWNERSHIP_REQUIRED&&game.game().shop().seeds==1);
+    CHECK(game.local_surface().shop().gold==before.gold&&game.local_surface().shop().seeds==before.seeds&&game.local_surface().shop().tool_equipped==1);
+    CHECK(game.local_surface().shop().merchant_tool_stock==1&&game.local_surface().home_state().building_count==0);
+    act(NAUTILUS_PLANT);CHECK(game.local_surface().snapshot().message==NAUTILUS_OWNERSHIP_REQUIRED&&game.local_surface().shop().seeds==1);
     CHECK(game.travel(target,NAUTILUS_RELOCATE)==0&&game.state().home_planet_id==target);
     CHECK(game.planets()[0].data.status==NAUTILUS_ABANDONED&&game.planets()[0].data.owner_id==0);
-    act(NAUTILUS_PLANT);CHECK(game.game().bushes().size()==2&&game.game().shop().seeds==0);
-    CHECK(game.travel(22,NAUTILUS_VISIT)==0&&game.game().home_state().building_count==1);
-    CHECK(game.game().shop().merchant_gold==source.merchant_gold&&game.game().shop().merchant_tool_stock==0&&game.game().shop().gold==before.gold);
+    act(NAUTILUS_PLANT);CHECK(game.local_surface().bushes().size()==2&&game.local_surface().shop().seeds==0);
+    CHECK(game.travel(22,NAUTILUS_VISIT)==0&&game.local_surface().home_state().building_count==1);
+    CHECK(game.local_surface().shop().merchant_gold==source.merchant_gold&&game.local_surface().shop().merchant_tool_stock==0&&game.local_surface().shop().gold==before.gold);
     CHECK(game.travel(22,NAUTILUS_RELOCATE)==0&&game.state().home_planet_id==22);
-    CHECK(game.travel(22,NAUTILUS_ABANDON)==0&&game.state().home_planet_id==0&&game.game().home_state().building_count==1);
+    CHECK(game.travel(22,NAUTILUS_ABANDON)==0&&game.state().home_planet_id==0&&game.local_surface().home_state().building_count==1);
     const auto saved=game.save();auto restored=GameHost::restore(root,saved);
     CHECK(restored->state().home_planet_id==0&&restored->state().current_planet_id==22&&restored->state().tick==game.state().tick);
-    CHECK(restored->game().shop().gold==before.gold&&restored->game().home_state().building_count==1);
-    CHECK(restored->travel(target,NAUTILUS_RELOCATE)==0&&restored->game().bushes().size()==2&&restored->state().home_planet_id==target);
-    CHECK(restored->game().shop().gold==before.gold);
+    CHECK(restored->local_surface().shop().gold==before.gold&&restored->local_surface().home_state().building_count==1);
+    CHECK(restored->travel(target,NAUTILUS_RELOCATE)==0&&restored->local_surface().bushes().size()==2&&restored->state().home_planet_id==target);
+    CHECK(restored->local_surface().shop().gold==before.gold);
     // 原家园处于休眠状态，损坏的设施仍必须在加载时被拒绝，不能延迟到访问时发现。
     const auto valid=restored->save();
     auto rejects_facility=[&](uint32_t kind,const char* records){
         auto data=YAML::Load(valid);
-        auto progress=data["scenes"][0]["progress"];
+        auto progress=data["scenes"][0]["data"]["progress"];
         CHECK(progress["buildings"][0]["id"].as<uint64_t>()==1);
         progress["buildings"][0]["kind"]=kind;
         progress["facilities"]=YAML::Load(records);

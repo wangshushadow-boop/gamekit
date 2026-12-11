@@ -1,5 +1,6 @@
 #pragma once
 #include "nautilus/actor/actor_command.hpp"
+#include "nautilus/scene_types.hpp"
 #include "nautilus/actor/motion_controller.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/actor/status_effect.hpp"
@@ -84,7 +85,6 @@ struct CharacterState {
     uint32_t collection_mask=0;
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
 };
-enum class ControllerKind:uint8_t {none,ai,player};
 struct ControllerBinding {
     ControllerKind kind=ControllerKind::ai;
     uint64_t player_id=0,session=0;

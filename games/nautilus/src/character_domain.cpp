@@ -51,17 +51,20 @@ CharacterState* CharacterDomain::find(uint64_t id)noexcept{
 const CharacterState* CharacterDomain::find(uint64_t id)const noexcept{
     auto it=records_.find(id);return it==records_.end()?nullptr:&it->second;
 }
-bool CharacterDomain::claim_residence(uint64_t id,const void* scene){
-    return scene&&records_.contains(id)&&residents_.emplace(id,scene).second;
+std::optional<SceneAddress> CharacterDomain::residence(uint64_t id)const noexcept{
+    const auto it=residences_.find(id);return it==residences_.end()?std::nullopt:std::optional<SceneAddress>{it->second};
 }
-bool CharacterDomain::release_residence(uint64_t id,const void* scene)noexcept{
-    auto it=residents_.find(id);
-    if(it==residents_.end()||it->second!=scene)return false;
-    residents_.erase(it);return true;
+bool CharacterDomain::claim_residence(uint64_t id,SceneAddress address){
+    return address.universe_id&&address.scene_id&&records_.contains(id)&&residences_.emplace(id,address).second;
 }
-bool CharacterDomain::transfer_residence(uint64_t id,const void* from,const void* to)noexcept{
-    const auto it=residents_.find(id);
-    if(it==residents_.end()||it->second!=from||!to)return false;
+bool CharacterDomain::release_residence(uint64_t id,SceneAddress address)noexcept{
+    const auto it=residences_.find(id);
+    if(it==residences_.end()||it->second!=address)return false;
+    residences_.erase(it);return true;
+}
+bool CharacterDomain::transfer_residence(uint64_t id,SceneAddress from,SceneAddress to)noexcept{
+    const auto it=residences_.find(id);
+    if(it==residences_.end()||it->second!=from||!to.universe_id||!to.scene_id)return false;
     it->second=to;return true;
 }
 void CharacterDomain::release_assets(CharacterState& handle){

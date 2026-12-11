@@ -51,10 +51,10 @@ static void benchmark_combatants(const fs::path& root){
         }
         write(fixture/"templates/combat/actors.yaml",scenario);
         LocalGame game(fixture,42);
-        if(game.combat_actor_count()!=uint32_t(count+1))throw std::runtime_error("armed actor count");
+        if(game->combat_actor_count()!=uint32_t(count+1))throw std::runtime_error("armed actor count");
         // 隔离地图遮挡的差异，仅用于可重复压力场景；仍使用实际位移和角色能力/伤害执行。
         game.set_spatial_query({[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;},nullptr});
-        game.set_profiling(true);
+        game->set_profiling(true);
         std::vector<double> samples;std::vector<nautilus_actor_combat_frame> rows(count+1);
         std::array<nautilus_impact,256> impacts{};uint64_t hits=0,blocks=0,peak=0;
         double phase[6]{};
@@ -62,19 +62,19 @@ static void benchmark_combatants(const fs::path& root){
             const auto begin=std::chrono::steady_clock::now();
             if(game.update(20)!=1)throw std::runtime_error("combat fixed step");
             const auto ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count();
-            game.read_combat_actors(rows);
+            game->read_combat_actors(rows);
             std::unordered_set<uint64_t> npc_ids;uint64_t active=0;
             for(size_t k=1;k<rows.size();++k){
                 npc_ids.insert(rows[k].id);if(rows[k].stage>0||rows[k].stance==NAUTILUS_GUARD)++active;
             }
-            const auto n=game.read_impacts(impacts);
+            const auto n=game->read_impacts(impacts);
             // 首 50 步预热；只在后 200 步统计性能和事件。
             if(i<50)continue;
             samples.push_back(ms);peak=std::max(peak,active);
             for(uint32_t k=0;k<n;++k)if(npc_ids.contains(impacts[k].attacker_id)&&npc_ids.contains(impacts[k].target_id)){
                 ++hits;if(impacts[k].flags&NAUTILUS_IMPACT_BLOCKED)++blocks;
             }
-            const auto profile=game.performance();for(int k=0;k<6;++k)phase[k]+=profile.phase_ms[k];
+            const auto profile=game->performance();for(int k=0;k<6;++k)phase[k]+=profile.phase_ms[k];
         }
         std::sort(samples.begin(),samples.end());
         std::cout<<count<<','<<std::accumulate(samples.begin(),samples.end(),0.)/samples.size()<<','<<percentile(samples,.95)<<','<<percentile(samples,.99)<<','<<peak<<','<<hits<<','<<blocks;
@@ -115,21 +115,21 @@ int main(int argc,char** argv){
             if(budget!=std::string::npos)lod.replace(budget,16,"  budget_ms: 0");
             write(fixture/"templates/lod.yaml",lod);
             LocalGame game(fixture,42);
-            if(game.actor_count()!=size_t(count+1))
-                throw std::runtime_error("actor count: expected "+std::to_string(count+1)+", actual "+std::to_string(game.actor_count()));
-            for(uint64_t tick=0;tick<180*50;tick+=50){game.set_time(tick);if(game.home_state().day_fraction>.3&&game.home_state().day_fraction<.7)break;}
+            if(game->actor_count()!=size_t(count+1))
+                throw std::runtime_error("actor count: expected "+std::to_string(count+1)+", actual "+std::to_string(game->actor_count()));
+            for(uint64_t tick=0;tick<180*50;tick+=50){game.set_time(tick);if(game->home_state().day_fraction>.3&&game->home_state().day_fraction<.7)break;}
             // 记录一段有玩家移动的固定步；不把稀疏星球 NPC 称作密集战斗。
-            if(stress)game.submit_input(1,0,0,0);
+            if(stress)game->submit_input(1,0,0,0);
             for(int i=0;i<50;++i)game.update(20);
-            game.set_profiling(true);
+            game->set_profiling(true);
             std::vector<double> samples;
             uint64_t queries=0,candidates=0,full=0,decisions=0,perceptions=0,rebuilds=0,far_updates=0,far_deferred=0;
             double phase[6]{};
             for(int i=0;i<150;++i){
                 const auto start=std::chrono::steady_clock::now();game.update(20);
                 samples.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count());
-                const auto p=game.performance();
-                const auto lod_state=game.lod_state();far_updates+=lod_state.far_updates;far_deferred+=lod_state.far_deferred;
+                const auto p=game->performance();
+                const auto lod_state=game->lod_state();far_updates+=lod_state.far_updates;far_deferred+=lod_state.far_deferred;
                 queries+=p.spatial_queries;candidates+=p.spatial_candidates;full+=p.spatial_full_candidates;
                 decisions+=p.ai_decisions;perceptions+=p.ai_perceptions;rebuilds+=p.obstacle_rebuilds;
                 for(int j=0;j<6;++j)phase[j]+=p.phase_ms[j];
@@ -138,7 +138,7 @@ int main(int argc,char** argv){
             std::cout<<count<<','<<(mode==0?"reference":mode==1?"p5":"p6")<<','<<std::accumulate(samples.begin(),samples.end(),0.)/samples.size()<<','
                 <<percentile(samples,.95)<<','<<percentile(samples,.99)<<','<<queries<<','<<candidates<<','<<full<<','<<decisions<<','<<perceptions<<','<<rebuilds;
             for(double ms:phase)std::cout<<','<<ms/samples.size();
-            const auto last=game.lod_state();for(auto n:last.counts)std::cout<<','<<n;
+            const auto last=game->lod_state();for(auto n:last.counts)std::cout<<','<<n;
             std::cout<<','<<far_updates<<','<<far_deferred<<std::endl;
         }
     }

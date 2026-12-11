@@ -38,7 +38,7 @@ int main(int argc,char** argv){
     write(fixture/"templates/equipment/catalog.yaml",catalog);
     write(fixture/"templates/combat/weapons.yaml",weapons);
     auto local=GameHost::create_local(fixture,42,1,1,NAUTILUS_FOREST,true);auto& universe=*local;
-    auto& game=universe.game();
+    auto& game=universe.local_surface();
     CHECK(game.gear_count()>32);
     for(const auto& row:game.player_inventory().items)if(std::string_view(row.definition_id)=="nautilus_variant_24"){CHECK(game.equip_item(row.id)==0);break;}
     uint32_t gears[NAUTILUS_SLOT_COUNT]{};game.read_equipped_gears(gears);
@@ -84,7 +84,7 @@ int main(int argc,char** argv){
     catalog.insert(catalog.find("gear:\n")+6,line);
     write(fixture/"templates/equipment/catalog.yaml",catalog);
     auto restored=GameHost::restore(fixture,saved);
-    auto& restored_game=restored->game();
+    auto& restored_game=restored->local_surface();
     restored_game.read_equipped_gears(gears);
     CHECK(gears[0]==1&&restored_game.gear_info(gears[0],info)&&std::string_view(info.definition_id)=="nautilus_variant_24");
     auto bar=restored_game.instance_quickbar();
@@ -92,6 +92,6 @@ int main(int argc,char** argv){
     CHECK(restored_game.player_attributes().attack==13);
     uint64_t destination=0;for(const auto& p:restored->planets())if(p.data.status==NAUTILUS_UNCLAIMED){destination=p.data.planet_id;break;}
     CHECK(destination&&restored->travel(destination,NAUTILUS_VISIT)==NAUTILUS_OK);
-    bar=restored->game().instance_quickbar();CHECK(bar.slots[0]&&bar.slots[1]&&bar.slots[0]!=bar.slots[1]&&bar.held==bar.slots[1]);
+    bar=restored->local_surface().instance_quickbar();CHECK(bar.slots[0]&&bar.slots[1]&&bar.slots[0]!=bar.slots[1]&&bar.held==bar.slots[1]);
     fs::remove_all(fixture);return 0;
 }

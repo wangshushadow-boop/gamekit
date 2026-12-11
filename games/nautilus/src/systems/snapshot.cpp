@@ -1,5 +1,5 @@
 #include "nautilus/actor/actor_simulation.hpp"
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/surface_scene.hpp"
 #include "nautilus/systems/combat_relations.hpp"
 #include <algorithm>
 #include <cmath>
@@ -14,7 +14,7 @@ namespace {
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 // 游戏 C ABI 的只读快照和有界事件消费，不参与玩法决策。
-bool Game::weapon_geometry(uint32_t gear,nautilus_weapon_geometry& out)const{
+bool SurfaceScene::weapon_geometry(uint32_t gear,nautilus_weapon_geometry& out)const{
     if(!gear||gear>inventory_system_.gear_count())return false;
     out={};
     const auto& profile=weapon_system_.profile(gear);
@@ -38,14 +38,14 @@ bool Game::weapon_geometry(uint32_t gear,nautilus_weapon_geometry& out)const{
     }
     return true;
 }
-GameSnapshot Game::snapshot() const {
-    GameSnapshot result{};
+SurfaceSnapshot SurfaceScene::snapshot() const {
+    SurfaceSnapshot result{};
     static_cast<nautilus_snapshot&>(result)=snapshot_header();
     result.actors.resize(result.actor_count);
     read_actors(result.actors);
     return result;
 }
-void Game::read_actors(std::span<nautilus_actor> out) const {
+void SurfaceScene::read_actors(std::span<nautilus_actor> out) const {
     for(size_t i=0;i<actors_.size();++i){
         const auto& a=actors_[i];const auto s=value(characters_.get_snapshot(a.id));
         out[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack+weapon_system_.base_attack(action_system_.preferred_attack_gear(a)),a.kind,a.mode,0};
@@ -75,7 +75,7 @@ static const char* enemy_state(const ActorRuntime& a,const ActionSystem& actions
     if(!a.target_id)return "巡逻 / 待机";
     return a.pursuit.retaliating?"反击 / 支援":"主动追击";
 }
-void Game::read_hurt_bodies(std::span<nautilus_hurt_body> out)const noexcept{
+void SurfaceScene::read_hurt_bodies(std::span<nautilus_hurt_body> out)const noexcept{
     const auto player=characters_.get_snapshot(local_session_?player_actor().id:0);
     for(size_t i=0;i<actors_.size();++i){
         const auto& actor=actors_[i];
@@ -90,17 +90,17 @@ void Game::read_hurt_bodies(std::span<nautilus_hurt_body> out)const noexcept{
             actor.target_id,actor.last_enemy,enemy?enemy_state(actor,action_system_):"",actor.disengage_reason};
     }
 }
-uint32_t Game::combat_actor_count()const noexcept{
+uint32_t SurfaceScene::combat_actor_count()const noexcept{
     return static_cast<uint32_t>(std::count_if(actors_.begin(),actors_.end(),[](const auto& a){return a.control&&a.combat;}));
 }
-void Game::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const noexcept{
+void SurfaceScene::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const noexcept{
     size_t n=0;
     for(const auto& a:actors_)if(a.control&&a.combat){
         out[n++]=sample_actor_combat(a,action_system_,weapon_system_,combat_executor_.geometry(),
             add(combat_executor_.ground_position(a),scale(a.pose.p,a.height_)));
     }
 }
-nautilus_snapshot Game::snapshot_header() const {
+nautilus_snapshot SurfaceScene::snapshot_header() const {
     nautilus_snapshot out{};
     out.actor_count=static_cast<uint32_t>(actors_.size());
     out.rock=world_system_.rock();out.home=world_system_.home();out.radius=config_.radius;
@@ -114,8 +114,8 @@ nautilus_snapshot Game::snapshot_header() const {
     out.berries=inventory_system_.owned_count(player_actor().id,"nautilus_berry");out.stance=player_actor().stance_;
     return out;
 }
-uint32_t Game::read_impacts(std::span<nautilus_impact> out){return combat_system_.read_impacts(out);}
-uint32_t Game::read_events(std::span<nautilus_event> out){
+uint32_t SurfaceScene::read_impacts(std::span<nautilus_impact> out){return combat_system_.read_impacts(out);}
+uint32_t SurfaceScene::read_events(std::span<nautilus_event> out){
     return events_.read(out);
 }
 }

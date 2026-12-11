@@ -4,7 +4,7 @@
 
 namespace nautilus::lan {
 // 两条链路独立到达；业务序号按执行顺序生成，客户端移动确认仍使用输入序号。
-bool PlayerSession::dispatch(Game& g,const std::string& line,bool datagram){
+bool PlayerSession::dispatch(SurfaceScene& g,const std::string& line,bool datagram){
     std::istringstream in(line);
     std::string op,rest;
     int64_t seq;
@@ -85,7 +85,7 @@ bool PlayerSession::receive(GameHost& world, const std::array<std::string, 2>& c
             try{rules.apply(fields);}
             catch(const std::exception& e){tuning_error=e.what();}
         }
-    }else if(!dispatch(world.scene(binding.address.scene_id),payload,false))return false;
+    }else if(!dispatch(world.surface_scene(binding.address.scene_id),payload,false))return false;
     return true;
 }
 }

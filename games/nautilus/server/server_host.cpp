@@ -62,7 +62,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             if(c.player.binding.session)groups[c.player.binding.address.scene_id].push_back(&c);
         }
         for(auto& [id,players]:groups){
-            auto& game=world.scene(id);
+            auto& game=world.surface_scene(id);
             write_datagrams(listener.udp(),game,players,rules.interest);
             if(motion_only)send_motion(game,players,now);
             else send_frame(game,players,now,rules,world);

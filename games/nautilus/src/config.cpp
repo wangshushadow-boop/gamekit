@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/surface_scene.hpp"
 #include <yaml-cpp/yaml.h>
 #include <cmath>
 #include <algorithm>
@@ -209,7 +209,7 @@ std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::pat
     return parse_attacks(YAML::LoadAllFromFile(path.string()));
 }
 
-void Game::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
+void SurfaceScene::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
     if(path=="templates/performance.yaml"){
         SystemScheduler next(load_performance_config(root/path));
         if(!validate_only){scheduler_=next;world_system_.rebuild_spatial();world_system_.refresh_obstacles();}
@@ -240,13 +240,9 @@ void Game::apply_rules(const std::filesystem::path& root,const std::string& path
             action_system_.clear_definition_references();
             ability_system_=std::move(abilities);weapon_system_=std::move(weapons);
         }
-    }else if(std::filesystem::path(path).parent_path()=="templates/character"||
-             std::filesystem::path(path).parent_path()=="templates/equipment"||
-             std::filesystem::path(path).parent_path()=="templates/inventory"||path=="templates/economy/shop.yaml"){
-        domain_->apply_rules(root,path,validate_only);
     }else throw std::runtime_error("未知规则配置");
 }
-void Game::apply_tuning(uint32_t domain,const char* yaml,bool validate_only){
+void SurfaceScene::apply_tuning(uint32_t domain,const char* yaml,bool validate_only){
     if(domain==NAUTILUS_TUNING_NPC_COMBAT){
         const auto docs=YAML::LoadAll(yaml);
         if(docs.size()!=1)throw std::runtime_error("需要一个人形敌人战术配置文档");

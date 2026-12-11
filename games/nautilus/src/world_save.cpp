@@ -34,6 +34,25 @@ nautilus_vec3 vector(const Node& n){
     nautilus_vec3 p{number(n[0],-1.001,1.001),number(n[1],-1.001,1.001),number(n[2],-1.001,1.001)};
     require(valid_unit(p));return p;
 }
+Node encode_placement(const ScenePlacement& placement){
+    Node n;
+    const auto& p=std::get<SurfacePose>(placement);
+    n["kind"]=static_cast<uint32_t>(SceneKind::surface);
+    n["p"]=vec(p.pose.p);n["f"]=vec(p.pose.f);
+    auto motion=n["motion"];const auto& m=p.motion;
+    motion["height_m"]=m.height_m;motion["vertical_speed_mps"]=m.vertical_speed_mps;
+    motion["support_offset_m"]=m.support_offset_m;motion["air_jump_ready"]=m.air_jump_ready;
+    return n;
+}
+ScenePlacement decode_placement(const Node& n,SceneKind kind){
+    keys(n,{"kind","p","f","motion"});
+    require(kind==SceneKind::surface&&integer(n["kind"])==static_cast<uint32_t>(kind));
+    SurfacePose p{{vector(n["p"]),vector(n["f"])},{}};
+    const auto m=n["motion"];keys(m,{"height_m","vertical_speed_mps","support_offset_m","air_jump_ready"});
+    p.motion={number(m["height_m"],0,1e6),number(m["vertical_speed_mps"],-1e6,1e6),
+        number(m["support_offset_m"],-1e6,1e6),m["air_jump_ready"].as<bool>()};
+    require(valid_pose(p.pose));return p;
+}
 Node encode_character(const CharacterData& p,uint64_t id){
     Node n;n["character_id"]=id;n["gold"]=p.gold;n["hp"]=p.hp;
     n["bag_slots"]=p.bag_slots;n["bag_weight_g"]=p.bag_weight_g;
@@ -186,7 +205,7 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
 }
 std::string GameHost::save()const{
     // 记录独立实体与显式关系，不需要任何初始玩家、星球或活动场景。
-    Node n;n["schema_version"]=9;n["tick"]=tick_;
+    Node n;n["schema_version"]=10;n["tick"]=tick_;
     auto universes=sequence();
     for(const auto& [id,v]:directory_.universes()){
         Node row;row["universe_id"]=id;row["seed"]=v.seed;universes.push_back(row);
@@ -206,13 +225,19 @@ std::string GameHost::save()const{
         if(it!=profiles.end())return size_t(it-profiles.begin());
         profiles.push_back(g);return profiles.size()-1;
     };
-    auto defaults=sequence();for(const auto& g:generation_defaults_)defaults.push_back(index(g));
+    auto defaults=sequence();for(const auto& g:composer_.generation_defaults())defaults.push_back(index(g));
     for(const auto& [id,s]:directory_.scenes()){
         Node row;row["scene_id"]=id;row["kind"]=static_cast<uint32_t>(s.kind);
-        row["activity"]=static_cast<uint32_t>(s.activity);row["generation"]=index(s.generation);
-        if(const auto live=scenes_.find(id);live!=scenes_.end())row["progress"]=encode_progress(live->second->capture_planet(tick_));
-        else if(s.progress)row["progress"]=encode_progress(*s.progress);
-        else row["progress"]=Node(YAML::NodeType::Null);
+        row["activity"]=static_cast<uint32_t>(s.activity);
+        const auto live=scenes_.find(id);
+        const auto data=live==scenes_.end()?s.data:live->second->capture_data(tick_);
+        require(valid_scene_data(s.kind,data));
+        // 按类型保存场景专用状态，不要求其他场景具备地表进度。
+        if(const auto* surface=std::get_if<SurfaceSceneData>(&data)){
+            Node payload;payload["generation"]=index(surface->generation);
+            payload["progress"]=surface->progress?encode_progress(*surface->progress):Node(YAML::NodeType::Null);
+            row["data"]=payload;
+        }else row["data"]=Node(YAML::NodeType::Null);
         scenes.push_back(row);
     }
     n["scenes"]=scenes;
@@ -224,7 +249,7 @@ std::string GameHost::save()const{
     }
     n["players"]=players;
     auto characters=sequence();
-    for(const auto& [id,c]:directory_.characters())characters.push_back(encode_character(domain_->capture(id),id));
+    for(const auto& [id,c]:directory_.characters())characters.push_back(encode_character(capture_character(id),id));
     n["characters"]=characters;
     Node relationships;
     auto placements=sequence();
@@ -247,12 +272,16 @@ std::string GameHost::save()const{
     auto locations=sequence();
     for(const auto& [id,c]:directory_.characters())if(const auto l=character_location(id)){
         Node row;row["character_id"]=id;row["universe_id"]=l->address.universe_id;row["scene_id"]=l->address.scene_id;
-        row["p"]=vec(l->placement.pose.p);row["f"]=vec(l->placement.pose.f);
-        const bool resident=residences_.contains(id);row["resident"]=resident;
-        row["controller"]=static_cast<uint32_t>(resident&&scenes_.at(l->address.scene_id)->character_controller(id)==ControllerKind::ai?ControllerKind::ai:ControllerKind::none);
-        auto motion=row["motion"];const auto& m=l->placement.motion;
-        motion["height_m"]=m.height_m;motion["vertical_speed_mps"]=m.vertical_speed_mps;
-        motion["support_offset_m"]=m.support_offset_m;motion["air_jump_ready"]=m.air_jump_ready;
+        row["placement"]=encode_placement(l->placement);
+        bool resident=domain_->resident(id);
+        auto controller=resident?runtime(l->address.scene_id).character_controller(id):ControllerKind::none;
+        // 玩家会话不持久化；进程重启后的驻留状态按同一离线规则决定。
+        if(controller==ControllerKind::player){
+            const auto policy=rules_.config().on_disconnect;
+            resident=policy!=DisconnectPolicy::despawn;
+            controller=policy==DisconnectPolicy::ai?ControllerKind::ai:ControllerKind::none;
+        }
+        row["resident"]=resident;row["controller"]=static_cast<uint32_t>(controller);
         locations.push_back(row);
     }
     relationships["character_locations"]=locations;n["relationships"]=relationships;
@@ -265,7 +294,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     require(!text.empty()&&text.size()<=8*1024*1024);
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
     keys(n,{"schema_version","tick","universes","planets","scenes","generation","players","characters","relationships"},{"local_selection"});
-    require(integer(n["schema_version"])==9);
+    require(integer(n["schema_version"])==10);
     auto next=std::make_unique<GameHost>(root);
     next->tick_=integer(n["tick"],9007199254740991ULL);
     auto rows=[&](const Node& parent,const char* name){const auto list=parent[name];require(list.IsSequence());return list;};
@@ -284,18 +313,22 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     std::vector<PlanetGeneration> profiles;
     for(const auto& row:rows(generation,"profiles"))profiles.push_back(decode_generation(row));
     require(!profiles.empty());const auto defaults=rows(generation,"defaults");require(defaults.size()==4);
-    for(size_t i=0;i<4;++i)next->generation_defaults_[i]=profiles.at(integer(defaults[i],profiles.size()-1));
+    std::array<PlanetGeneration,4> surface_defaults;
+    for(size_t i=0;i<surface_defaults.size();++i)surface_defaults[i]=profiles.at(integer(defaults[i],profiles.size()-1));
+    next->composer_.set_generation_defaults(std::move(surface_defaults));
     std::vector<uint64_t> always;
     for(const auto& row:rows(n,"scenes")){
-        keys(row,{"scene_id","kind","activity","generation","progress"});
-        SceneRecord record;record.id=integer(row["scene_id"]);record.kind=static_cast<SceneKind>(integer(row["kind"],2));
+        keys(row,{"scene_id","kind","activity","data"});
+        SceneRecord record(integer(row["scene_id"]),static_cast<SceneKind>(integer(row["kind"],2)));
         const auto activity=static_cast<SceneActivity>(integer(row["activity"],1));
         if(activity==SceneActivity::always)always.push_back(record.id);
-        record.generation=profiles.at(integer(row["generation"],profiles.size()-1));
-        if(!row["progress"].IsNull()){
-            require(record.kind==SceneKind::surface);
-            record.progress=decode_progress(row["progress"],next->tick_);
-        }
+        const auto payload=row["data"];
+        if(record.kind==SceneKind::surface){
+            keys(payload,{"generation","progress"});
+            SurfaceSceneData data;data.generation=profiles.at(integer(payload["generation"],profiles.size()-1));
+            if(!payload["progress"].IsNull())data.progress=decode_progress(payload["progress"],next->tick_);
+            record.data=std::move(data);
+        }else require(payload.IsNull());
         require(next->create_scene(std::move(record)));
     }
     for(const auto& row:rows(n,"players")){
@@ -335,26 +368,19 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     }
     std::vector<std::pair<uint64_t,ControllerKind>> residents;
     for(const auto& row:rows(relationships,"character_locations")){
-        keys(row,{"character_id","universe_id","scene_id","p","f","motion","resident","controller"});
+        keys(row,{"character_id","universe_id","scene_id","placement","resident","controller"});
         const auto id=integer(row["character_id"]);
-        CharacterLocation l{{integer(row["universe_id"]),integer(row["scene_id"])},{{vector(row["p"]),vector(row["f"])},{}}};
-        const auto m=row["motion"];keys(m,{"height_m","vertical_speed_mps","support_offset_m","air_jump_ready"});
-        l.placement.motion={number(m["height_m"],0,1e6),number(m["vertical_speed_mps"],-1e6,1e6),
-            number(m["support_offset_m"],-1e6,1e6),m["air_jump_ready"].as<bool>()};
-        require(next->directory_.characters().contains(id)&&next->directory_.valid_address(l.address)&&valid_pose(l.placement.pose)&&
-            next->locations_.emplace(id,l).second);
+        const SceneAddress address{integer(row["universe_id"]),integer(row["scene_id"])};
+        require(next->directory_.characters().contains(id)&&next->directory_.valid_address(address));
+        CharacterLocation l{address,decode_placement(row["placement"],next->directory_.scenes().at(address.scene_id).kind)};
+        require(next->locations_.emplace(id,std::move(l)).second);
         const auto kind=static_cast<ControllerKind>(integer(row["controller"],1));
         if(row["resident"].as<bool>())residents.emplace_back(id,kind);
         else require(kind==ControllerKind::none);
     }
-    // 独立的未挂载场景可以保存；已挂载地表的进度按其实际规则校验。
-    for(const auto& [id,mount]:next->directory_.mounts()){
-        const auto& scene=next->directory_.scenes().at(id);
-        if(scene.kind==SceneKind::surface&&scene.progress)require(bool(next->build_scene({mount.universe_id,id},true)));
-    }
     for(auto id:always){
         // 恢复时不运行模拟，宿主装配采样器后激活常驻场景。
-        require(!next->directory_.mounts().contains(id)||next->directory_.scenes().at(id).kind==SceneKind::surface);
+        require(!next->directory_.mounts().contains(id)||SceneComposer::supports(next->directory_.scenes().at(id).kind));
         next->directory_.set_activity(id,SceneActivity::always);
     }
     for(const auto& [id,kind]:residents){
@@ -366,8 +392,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
         const auto player=integer(local["player_id"]),character=integer(local["character_id"]);
         const auto location=next->character_location(character);
         require(location.has_value());
-        next->local_=next->attach_player(player,character,location->address);
-        require(next->local_.has_value());next->game().bind_local(next->local_->session);
+        require(next->attach_player(player,character,location->address).has_value());
+        require(next->select_local_view(player));
     }
     return next;
 }

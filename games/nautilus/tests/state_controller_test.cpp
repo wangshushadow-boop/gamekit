@@ -70,12 +70,12 @@ int main(int argc,char** argv){
     CHECK(!actor.state.granted_tags()&&!actor.status.tags());
     // 使用实际 LocalGame 的装备组，验证暂停清理待切换命令且不错误地执行交易。
     LocalGame game(root,42);game.grant_starter_items();
-    CHECK(game.bind_quickslot(0,NAUTILUS_GEAR_BOW+1)==NAUTILUS_OK);
-    CHECK(game.submit_input(1,0,0,NAUTILUS_QUICKSLOT_1)==NAUTILUS_OK);
+    CHECK(game->bind_quickslot(0,NAUTILUS_GEAR_BOW+1)==NAUTILUS_OK);
+    CHECK(game->submit_input(1,0,0,NAUTILUS_QUICKSLOT_1)==NAUTILUS_OK);
     game.update(20);
-    CHECK(game.quickbar().phase>=0&&game.quickbar().pending==NAUTILUS_GEAR_BOW+1);
+    CHECK(game->quickbar().phase>=0&&game->quickbar().pending==NAUTILUS_GEAR_BOW+1);
     game.pause();
-    CHECK(game.quickbar().phase<0&&game.quickbar().pending==0&&game.quickbar().held==NAUTILUS_GEAR_SWORD+1);
+    CHECK(game->quickbar().phase<0&&game->quickbar().pending==0&&game->quickbar().held==NAUTILUS_GEAR_SWORD+1);
     // 调参时拒绝伪造生命周期标签，避免动作永久变为存活/死亡状态。
     std::ifstream in(root/"templates/combat/actions.yaml");
     std::string yaml((std::istreambuf_iterator<char>(in)),{});

@@ -1,4 +1,5 @@
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/core/simulation_clock.hpp"
+#include "nautilus/actor/motion_controller.hpp"
 #include <algorithm>
 #include <cmath>
 namespace nautilus {

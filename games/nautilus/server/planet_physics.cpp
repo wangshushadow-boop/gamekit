@@ -1,8 +1,8 @@
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/surface_scene.hpp"
 #include "nautilus/actor/planet_collision_scene.hpp"
 
 namespace nautilus {
-void Game::enable_planet_physics(){
+void SurfaceScene::enable_planet_physics(){
     const auto capacity=std::max(actors_.size()+1,physics_actor_capacity_*2);
     auto scene=std::make_shared<PlanetCollisionScene>(config_.radius,terrain(),
         static_cast<uint32_t>(scenery().size()+resources().size()+ConstructionSystem::max_buildings+

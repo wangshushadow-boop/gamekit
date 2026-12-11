@@ -17,8 +17,8 @@ struct nautilus_context {
     void* motion_user=nullptr;
     nautilus_pose_sampler pose_sampler=nullptr;
     void* pose_user=nullptr;
-    nautilus::Game* active() noexcept{return &host->game();}
-    const nautilus::Game* active()const noexcept{return &host->game();}
+    nautilus::SurfaceScene* active() noexcept{return &host->local_surface();}
+    const nautilus::SurfaceScene* active()const noexcept{return &host->local_surface();}
 };
 static_assert(sizeof(gamekit_surface_motion_request)==80 && offsetof(gamekit_surface_motion_request,distance_m)==48 &&
     offsetof(gamekit_surface_motion_request,avoid)==72 && offsetof(gamekit_surface_motion_request,slide)==76);
@@ -124,7 +124,7 @@ nautilus_error nautilus_capture_actor_simulation(nautilus_context* c,const char*
 }
 nautilus_error nautilus_enable_planet_physics(nautilus_context* c){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{return c->host->enable_planet_physics();});
+    return guard([&]{return c->host->enable_native_physics();});
 }
 nautilus_error nautilus_set_motion_provider(nautilus_context* c,gamekit_surface_motion surface,gamekit_vertical_motion vertical,void* user){
     if(!c||(bool(surface)!=bool(vertical)))return NAUTILUS_INVALID_ARGUMENT;
@@ -225,7 +225,7 @@ nautilus_error nautilus_apply_tuning(nautilus_context* c,uint32_t domain,const c
 }
 nautilus_error nautilus_pause(nautilus_context* c){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{c->active()->pause();return NAUTILUS_OK;});
+    return guard([&]{c->host->pause_local();return NAUTILUS_OK;});
 }
 nautilus_error nautilus_get_snapshot(const nautilus_context* c,nautilus_snapshot* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
@@ -384,7 +384,7 @@ nautilus_error nautilus_restore_universe(nautilus_context* c,const char* data,ui
     try{
         auto next=nautilus::GameHost::restore(c->host->data_root(),{data,size});
         if(!next->has_local_view())return NAUTILUS_INVALID_SAVE;
-        if(c->host->uses_planet_physics()&&next->enable_planet_physics()!=NAUTILUS_OK)return NAUTILUS_INTERNAL_ERROR;
+        if(c->host->uses_native_physics()&&next->enable_native_physics()!=NAUTILUS_OK)return NAUTILUS_INTERNAL_ERROR;
         c->host=std::move(next);return NAUTILUS_OK;
     }
     catch(const std::bad_alloc&){return NAUTILUS_INTERNAL_ERROR;}catch(...){return NAUTILUS_INVALID_SAVE;}

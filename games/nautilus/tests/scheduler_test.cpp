@@ -29,12 +29,12 @@ int main(int argc,char** argv){
         CHECK(a.state.type==b.state.type&&a.state.day_fraction==b.state.day_fraction&&a.plant_growth_multiplier==b.plant_growth_multiplier);
     }
     LocalGame game(root,42);
-    game.set_profiling(true);
+    game->set_profiling(true);
     game.update(20);
-    const auto p=game.performance();
+    const auto p=game->performance();
     CHECK(p.steps==1&&p.spatial_queries>0&&p.spatial_candidates<=p.spatial_full_candidates);
     CHECK(p.obstacle_rebuilds==0);
     game.update(1000);
-    CHECK(game.performance().steps==10&&game.performance().dropped_ms==800);
+    CHECK(game->performance().steps==10&&game->performance().dropped_ms==800);
     return 0;
 }
