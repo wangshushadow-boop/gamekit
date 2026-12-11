@@ -88,14 +88,18 @@ inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,
     if(op=="F"){
         int action,count;
         int64_t item;
-        if(!(in>>action>>item>>count)||!end()||item<0||action<NAUTILUS_DEPOSIT||action>NAUTILUS_USE_PILL||count<0||count>999||(!id&&action!=NAUTILUS_USE_PILL))return false;
+        if(!(in>>action>>item>>count)||!end()||item<0||action<NAUTILUS_DEPOSIT||action>NAUTILUS_CANCEL_JOB||count<0||count>999||(!id&&action!=NAUTILUS_USE_PILL))return false;
         result=game.player_facility(session,seq,id,action,item,count);
         return true;
+    }
+    if(op=="B"){
+        uint32_t scope;
+        if(id<1||id>5||!(in>>scope)||scope>NAUTILUS_ASSET_SHARED||!end())return false;
+        result=game.player_build(session,seq,id,0,scope);return true;
     }
     if(!id||!end())return false;
     if(op=="S")result=game.switch_player_item(session,seq,id);
     else if(op=="C"&&id<=5)result=game.player_craft(session,seq,id);
-    else if(op=="B"&&id<=5)result=game.player_build(session,seq,id,0);
     else if(op=="R")result=game.player_remove(session,seq,id);
     else return false;
     return true;
@@ -206,7 +210,7 @@ inline std::string snapshot(SurfaceScene& g,const SurfaceScene::LocalView& view,
         nautilus_facility_state state{};
         if(g.player_facility_state(session,building.id,state)==NAUTILUS_OK){
             o<<",\"phase\":"<<state.phase<<",\"capacity\":"<<state.capacity<<",\"remaining_ms\":"<<state.remaining_ms
-             <<",\"job_id\":"<<state.job_id<<",\"initiator\":"<<state.initiator<<",\"claimable\":"<<state.claimable
+             <<",\"job_id\":"<<state.job_id<<",\"initiator\":"<<state.initiator<<",\"claimable\":"<<state.claimable<<",\"cancellable\":"<<state.cancellable
              <<",\"output_count\":"<<state.output_count;
             std::vector<nautilus_player_item> stored;
             if(building.kind==NAUTILUS_WAREHOUSE&&g.player_warehouse_items(session,building.id,stored)==NAUTILUS_OK)

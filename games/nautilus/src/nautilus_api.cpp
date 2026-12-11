@@ -27,7 +27,7 @@ static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && o
 static_assert(sizeof(nautilus_snapshot)==128 && offsetof(nautilus_snapshot,dodge_phase)==120);
 static_assert(sizeof(nautilus_shop_state)==80);
 static_assert(sizeof(nautilus_resource)==40 && sizeof(nautilus_building)==64 && sizeof(nautilus_home_state)==56);
-static_assert(sizeof(nautilus_build_option)==80 && sizeof(nautilus_facility_state)==64);
+static_assert(sizeof(nautilus_build_option)==80 && sizeof(nautilus_facility_state)==72);
 static_assert(sizeof(nautilus_home_process)==152 && offsetof(nautilus_home_process,input_name)==24);
 static_assert(sizeof(nautilus_planet_state)==32 && sizeof(nautilus_terrain_sample)==8);
 static_assert(sizeof(nautilus_planet_record)==56 && sizeof(nautilus_universe_state)==40 && sizeof(nautilus_weather_state)==48);
@@ -298,9 +298,9 @@ nautilus_error nautilus_craft_building(nautilus_context* c,uint32_t kind){
     if(!c||!valid_building_kind(kind))return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{return construction_result(c->active()->craft_building(kind));});
 }
-nautilus_error nautilus_place_building(nautilus_context* c,uint32_t kind,double angle){
-    if(!c||!valid_building_kind(kind)||!std::isfinite(angle))return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{return construction_result(c->active()->place_building(kind,angle));});
+nautilus_error nautilus_place_building(nautilus_context* c,uint32_t kind,double angle,uint32_t scope){
+    if(!c||!valid_building_kind(kind)||!std::isfinite(angle)||scope>NAUTILUS_ASSET_SHARED)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return construction_result(c->active()->place_building(kind,angle,scope));});
 }
 nautilus_error nautilus_remove_building(nautilus_context* c,uint64_t id){
     if(!c||!id)return NAUTILUS_INVALID_ARGUMENT;
@@ -337,7 +337,7 @@ nautilus_error nautilus_get_warehouse_items(const nautilus_context* c,uint64_t i
     });
 }
 nautilus_error nautilus_facility_action(nautilus_context* c,uint64_t id,uint32_t op,uint64_t item,uint32_t count){
-    if(!c||op<NAUTILUS_DEPOSIT||op>NAUTILUS_USE_PILL)return NAUTILUS_INVALID_ARGUMENT;
+    if(!c||op<NAUTILUS_DEPOSIT||op>NAUTILUS_CANCEL_JOB)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{return c->active()->facility_action(id,op,item,count);});
 }
 nautilus_error nautilus_get_planet(const nautilus_context* c,nautilus_planet_state* out){

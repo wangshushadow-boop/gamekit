@@ -57,6 +57,7 @@ nautilus_error WorldSystem::facility_state(const ActorRuntime& player,uint64_t i
         out.phase=out.remaining_ms?NAUTILUS_FACILITY_RUNNING:NAUTILUS_FACILITY_READY;
         out.job_id=job.job_id;out.initiator=job.initiator;out.ready_at_ms=job.ready_at_ms;out.output_count=job.output_count;
         out.claimable=job.ready(now)&&(rights&NAUTILUS_ASSET_CLAIM)&&(job.public_output||job.initiator==principal(player));
+        out.cancellable=!job.ready(now)&&job.initiator==principal(player);
     }
     return NAUTILUS_OK;
 }
@@ -82,7 +83,7 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
     if(!farm&&building->kind!=NAUTILUS_FURNACE)return NAUTILUS_DENIED;
     const auto& crop=config_.home.crop;const auto& recipe=config_.home.recipe;
     if(operation==(farm?NAUTILUS_SOW:NAUTILUS_BREW)){
-        if(!(rights&NAUTILUS_ASSET_USE)||!(rights&NAUTILUS_ASSET_CLAIM))return NAUTILUS_DENIED;
+        if((rights&(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_USE|NAUTILUS_ASSET_CLAIM))!=(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_USE|NAUTILUS_ASSET_CLAIM))return NAUTILUS_DENIED;
         if(!next_job_id_||next_job_id_>=9007199254740991ULL)return NAUTILUS_NO_SPACE;
         const auto duration=static_cast<uint64_t>(std::ceil((farm?crop.growth_s:recipe.duration_s)*1000.));
         const auto now=unix_ms();
@@ -97,6 +98,17 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
             if(assets_.take_item(player.id,task->second.input_item,task->second.input_count)){++next_job_id_;return NAUTILUS_OK;}
         }catch(...){production_jobs_.erase(task);throw;}
         production_jobs_.erase(task);return NAUTILUS_NO_MATERIALS;
+    }
+    if(operation==NAUTILUS_CANCEL_JOB){
+        const auto task=production_jobs_.find(id);
+        if(task==production_jobs_.end())return NAUTILUS_NOT_READY;
+        const auto& job=task->second;
+        if(job.job_id!=item_id)return NAUTILUS_STALE_REVISION;
+        if(job.initiator!=principal(player))return NAUTILUS_DENIED;
+        if(job.ready(unix_ms()))return NAUTILUS_NOT_READY;
+        // 仅发起人可取消运行中任务，原材料完整归还；背包满时保留原任务。
+        if(assets_.give(player.id,job.input_item,job.input_count)!=gamekit::inventory::InventoryError::none)return NAUTILUS_NO_SPACE;
+        production_jobs_.erase(task);return NAUTILUS_OK;
     }
     if(operation!=(farm?NAUTILUS_HARVEST:NAUTILUS_CLAIM)||!(rights&NAUTILUS_ASSET_CLAIM))return NAUTILUS_DENIED;
     const auto task=production_jobs_.find(id);

@@ -130,7 +130,10 @@ func _ready()->void:
 	building.focus_mode=Control.FOCUS_NONE
 	for title in ["长椅","小屋","仓库","灵田","丹炉"]:building.add_item(title)
 	button(row,"制作",func():send("C",str(building.selected+1)))
-	button(row,"放置",func():send("B",str(building.selected+1)))
+	var placement_scope:=OptionButton.new()
+	for title in ["公共","私人","共享"]:placement_scope.add_item(title)
+	row.add_child(placement_scope)
+	button(row,"放置",func():send("B","%d %d"%[building.selected+1,placement_scope.selected]))
 	setup_facilities(hud)
 	var invite:=Button.new()
 	invite.text="复制网页加入码"
@@ -273,7 +276,7 @@ func setup_facilities(parent:Control)->void:
 	facility_panel.add_child(transfer_amount)
 	var operations:=HBoxContainer.new()
 	facility_panel.add_child(operations)
-	for entry in [[1,"存入"],[2,"取出"],[3,"播种"],[4,"收获"],[5,"炼制"],[6,"领取"],[8,"拆除"]]:
+	for entry in [[1,"存入"],[2,"取出"],[3,"播种"],[4,"收获"],[5,"炼制"],[6,"领取"],[8,"拆除"],[11,"取消生产"]]:
 		var action:int=entry[0]
 		var b:=Button.new()
 		b.text=entry[1]
@@ -349,13 +352,14 @@ func refresh_facility_controls()->void:
 		match action:
 			1:allowed=kind==3 and (rights&2)!=0
 			2:allowed=kind==3 and (rights&4)!=0 and stored_choice.item_count>0
-			3:allowed=kind==4 and phase==0 and (rights&24)==24
+			3:allowed=kind==4 and phase==0 and (rights&25)==25
 			4:allowed=kind==4 and bool(row.get("claimable",false))
-			5:allowed=kind==5 and phase==0 and (rights&24)==24
+			5:allowed=kind==5 and phase==0 and (rights&25)==25
 			6:allowed=kind==5 and bool(row.get("claimable",false))
 			8:allowed=(rights&32)!=0
 			9:allowed=(rights&64)!=0
 			10:allowed=(rights&64)!=0 and scope!=0
+			11:allowed=bool(row.get("cancellable",false))
 		facility_buttons[action].disabled=not allowed
 
 func facility_command(action:int)->void:
@@ -375,8 +379,8 @@ func facility_command(action:int)->void:
 		if stored_choice.selected<0:return
 		item=int(stored_choice.get_item_metadata(stored_choice.selected))
 		quantity=int(transfer_amount.value)
-	elif action in [4,6]:item=int(row.get("job_id",0))
-	send("F","%d %d %d %d"%[id,action,item,quantity])
+	elif action in [4,6,11]:item=int(row.get("job_id",0))
+	send("F","%d %d %d %d"%[id,8 if action==11 else action,item,quantity])
 
 func release_mouse()->void:
 	if capture:

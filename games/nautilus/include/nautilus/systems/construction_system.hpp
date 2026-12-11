@@ -14,7 +14,7 @@ public:
     static constexpr size_t max_buildings = 128;
     uint32_t craft(WorldSystem& world, const ActorRuntime& actor, uint32_t kind);
     bool preview(const WorldSystem& world, const ActorRuntime& actor, uint32_t kind, double rotation_rad, nautilus_building& out) const;
-    uint32_t place(WorldSystem& world, const ActorRuntime& actor, uint32_t kind, double rotation_rad);
+    uint32_t place(WorldSystem& world, const ActorRuntime& actor, uint32_t kind, double rotation_rad,uint32_t scope);
     uint32_t remove(WorldSystem& world, const ActorRuntime& actor, uint64_t id);
     bool restore(const WorldSystem& world, const PlanetProgress& state);
     void capture(PlanetProgress& state) const;

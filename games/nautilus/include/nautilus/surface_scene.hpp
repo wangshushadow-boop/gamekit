@@ -120,7 +120,7 @@ public:
         return world_system_.preview_building(player_actor(),kind,rotation,out);
     }
     uint32_t craft_building(uint32_t kind){return world_system_.craft(player_actor(),kind);}
-    uint32_t place_building(uint32_t kind,double rotation){return world_system_.place_building(player_actor(),kind,rotation);}
+    uint32_t place_building(uint32_t kind,double rotation,uint32_t scope=NAUTILUS_ASSET_PUBLIC){return world_system_.place_building(player_actor(),kind,rotation,scope);}
     uint32_t remove_building(uint64_t id){return world_system_.remove_building(player_actor(),id);}
     nautilus_error facility_action(uint64_t id,uint32_t op,uint64_t item,uint32_t count){
         return world_system_.facility_action(player_actor(),id,op,item,count);
@@ -158,7 +158,7 @@ public:
     nautilus_error move_player_item(uint64_t session,uint64_t sequence,uint64_t item,uint32_t bag,uint32_t cell);
     nautilus_error player_facility(uint64_t session,uint64_t sequence,uint64_t building,uint32_t op,uint64_t item=0,uint32_t count=0);
     nautilus_error player_world_action(uint64_t session,uint64_t sequence,uint32_t action);
-    uint32_t player_build(uint64_t session,uint64_t sequence,uint32_t kind,double angle);
+    uint32_t player_build(uint64_t session,uint64_t sequence,uint32_t kind,double angle,uint32_t scope=NAUTILUS_ASSET_PUBLIC);
     uint32_t player_craft(uint64_t session,uint64_t sequence,uint32_t kind);
     uint32_t player_remove(uint64_t session,uint64_t sequence,uint64_t building);
     struct LocalMotion {

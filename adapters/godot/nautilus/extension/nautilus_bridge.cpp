@@ -124,7 +124,7 @@ protected:
         ClassDB::bind_method(D_METHOD("build_option","kind"), &NautilusBridge::build_option);
         ClassDB::bind_method(D_METHOD("building_preview","kind","rotation"), &NautilusBridge::building_preview);
         ClassDB::bind_method(D_METHOD("craft_building","kind"), &NautilusBridge::craft_building);
-        ClassDB::bind_method(D_METHOD("place_building","kind","rotation"), &NautilusBridge::place_building);
+        ClassDB::bind_method(D_METHOD("place_building","kind","rotation","scope"), &NautilusBridge::place_building);
         ClassDB::bind_method(D_METHOD("remove_building","id"), &NautilusBridge::remove_building);
         ClassDB::bind_method(D_METHOD("home_process","kind"), &NautilusBridge::home_process);
         ClassDB::bind_method(D_METHOD("building_access","id"), &NautilusBridge::building_access);
@@ -565,7 +565,7 @@ public:
         return row;
     }
     int craft_building(uint32_t kind){return nautilus_craft_building(ctx,kind);}
-    int place_building(uint32_t kind,double rotation){return nautilus_place_building(ctx,kind,rotation);}
+    int place_building(uint32_t kind,double rotation,uint32_t scope){return nautilus_place_building(ctx,kind,rotation,scope);}
     int remove_building(int64_t id){return nautilus_remove_building(ctx,id);}
     int facility_action(int64_t id,uint32_t operation,int64_t item,uint32_t quantity){
         return nautilus_facility_action(ctx,id,operation,item,quantity);
@@ -598,7 +598,7 @@ public:
         row["phase"]=state.phase;
         row["remaining_ms"]=int64_t(state.remaining_ms);
         row["capacity"]=state.capacity;row["job_id"]=int64_t(state.job_id);row["initiator"]=int64_t(state.initiator);
-        row["claimable"]=state.claimable!=0;row["output_count"]=state.output_count;
+        row["claimable"]=state.claimable!=0;row["cancellable"]=state.cancellable!=0;row["output_count"]=state.output_count;
         if(state.kind==NAUTILUS_WAREHOUSE){
             std::vector<nautilus_player_item> stored(state.item_count);
             uint32_t count=0;

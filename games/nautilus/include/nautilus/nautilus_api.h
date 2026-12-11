@@ -66,7 +66,7 @@ typedef struct nautilus_home_process {
     char input_name[64],output_name[64];
 } nautilus_home_process;
 enum { NAUTILUS_DEPOSIT=1, NAUTILUS_WITHDRAW=2, NAUTILUS_SOW=3, NAUTILUS_HARVEST=4,
-       NAUTILUS_BREW=5, NAUTILUS_CLAIM=6, NAUTILUS_USE_PILL=7 };
+       NAUTILUS_BREW=5, NAUTILUS_CLAIM=6, NAUTILUS_USE_PILL=7, NAUTILUS_CANCEL_JOB=8 };
 enum { NAUTILUS_FACILITY_IDLE=0, NAUTILUS_FACILITY_RUNNING=1, NAUTILUS_FACILITY_READY=2 };
 enum { NAUTILUS_ASSET_PUBLIC=0, NAUTILUS_ASSET_PRIVATE=1, NAUTILUS_ASSET_SHARED=2 };
 enum { NAUTILUS_ASSET_VIEW=1, NAUTILUS_ASSET_DEPOSIT=2, NAUTILUS_ASSET_WITHDRAW=4,
@@ -80,7 +80,7 @@ typedef struct nautilus_facility_state {
     uint64_t building_id,remaining_ms;
     uint32_t kind,phase,item_count,capacity;
     uint64_t job_id,initiator,ready_at_ms;
-    uint32_t output_count,claimable;
+    uint32_t output_count,claimable,cancellable,reserved;
 } nautilus_facility_state;
 typedef struct nautilus_home_state {
     uint64_t player_id,planet_id;
@@ -367,7 +367,7 @@ NAUTILUS_API nautilus_error nautilus_get_home_process(const nautilus_context*,ui
 NAUTILUS_API nautilus_error nautilus_preview_building(const nautilus_context*,uint32_t kind,double rotation_rad,
     nautilus_building* out,uint32_t* allowed);
 NAUTILUS_API nautilus_error nautilus_craft_building(nautilus_context*,uint32_t kind);
-NAUTILUS_API nautilus_error nautilus_place_building(nautilus_context*,uint32_t kind,double rotation_rad);
+NAUTILUS_API nautilus_error nautilus_place_building(nautilus_context*,uint32_t kind,double rotation_rad,uint32_t scope);
 NAUTILUS_API nautilus_error nautilus_remove_building(nautilus_context*,uint64_t building_id);
 /* 读取 id=0 时查询最近设施；修改必须指定当前星球上可交互的设施实例。 */
 NAUTILUS_API nautilus_error nautilus_get_building_access(const nautilus_context*,uint64_t building_id,nautilus_asset_access*);

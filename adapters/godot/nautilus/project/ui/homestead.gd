@@ -9,6 +9,7 @@ const HARVEST=4
 const BREW=5
 const CLAIM=6
 const USE_PILL=7
+const CANCEL_JOB=8
 var build_kind:=OptionButton.new()
 var build_cost:=Label.new()
 var start_preview:=Button.new()
@@ -20,6 +21,8 @@ var remove:=Button.new()
 var facility_status:=Label.new()
 var access_row:=HBoxContainer.new()
 var scope_choice:=OptionButton.new()
+var placement_scope:=OptionButton.new()
+var cancel_job:=Button.new()
 var member_id:=LineEdit.new()
 var rights:=SpinBox.new()
 var access_revision:=0
@@ -70,7 +73,9 @@ func _ready()->void:
 	box.add_child(build_cost)
 	box.add_child(placing)
 	add_button(placing,Button.new(),"转向 45°",func():rotation_rad=fposmod(rotation_rad+PI/4,TAU))
-	add_button(placing,confirm,"确认放置",func():command.emit("place_building",[selected(build_kind),rotation_rad]))
+	for title in ["公共","私人","共享"]:placement_scope.add_item(title)
+	placing.add_child(placement_scope)
+	add_button(placing,confirm,"确认放置",func():command.emit("place_building",[selected(build_kind),rotation_rad,placement_scope.selected]))
 	add_button(placing,Button.new(),"取消",stop_preview)
 	box.add_child(preview_caption)
 	stop_preview()
@@ -100,6 +105,8 @@ func _ready()->void:
 	box.add_child(furnace)
 	add_button(furnace,brew,"炼制回血丹",func():operate(BREW))
 	add_button(furnace,claim,"领取丹药",func():operate(CLAIM))
+	add_button(box,cancel_job,"取消生产并退还材料",func():operate(CANCEL_JOB))
+	cancel_job.hide()
 	build_kind.item_selected.connect(func(_i):stop_preview();next_update=0)
 	buildings.item_selected.connect(func(_i):next_update=0)
 	visibility_changed.connect(func():
@@ -123,7 +130,7 @@ func add_transfer_row(choice:OptionButton,amount:SpinBox,button:Button,title:Str
 	choice.item_selected.connect(func(index):amount.max_value=int(choice.get_item_metadata(index).quantity);amount.value=1)
 
 func operate(operation:int)->void:
-	command.emit("facility_action",[selected(buildings),operation,selected_job if operation in [HARVEST,CLAIM] else 0,0])
+	command.emit("facility_action",[selected(buildings),operation,selected_job if operation in [HARVEST,CLAIM,CANCEL_JOB] else 0,0])
 
 func stop_preview()->void:
 	previewing=false
@@ -212,6 +219,7 @@ func draw_home(game,state:Dictionary)->void:
 	selected_job=int(detail.get("job_id",0))
 	var kind:int=detail.get("kind",0)
 	var phase:int=detail.get("phase",0)
+	cancel_job.visible=bool(detail.get("cancellable",false))
 	warehouse.visible=kind==3
 	farm.visible=kind==4
 	furnace.visible=kind==5
@@ -232,8 +240,8 @@ func draw_home(game,state:Dictionary)->void:
 		if not recipe.is_empty():
 			facility_status.text+="\n%s ×%d → %s ×%d · %s 秒"%[recipe.input_name,recipe.input_count,recipe.output_name,recipe.output_count,recipe.duration_s]
 			if kind==5:pill.tooltip_text="回复 %s 点生命"%recipe.heal_hp
-		sow.disabled=phase!=0 or (permission&24)!=24
-		brew.disabled=phase!=0 or (permission&24)!=24
+		sow.disabled=phase!=0 or (permission&25)!=25
+		brew.disabled=phase!=0 or (permission&25)!=25
 		harvest.disabled=not detail.get("claimable",false)
 		claim.disabled=not detail.get("claimable",false)
 	else:

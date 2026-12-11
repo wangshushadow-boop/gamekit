@@ -223,13 +223,13 @@ nautilus_error SurfaceScene::player_world_action(uint64_t session,uint64_t seque
     auto* actor=accept(session,sequence);
     if(!actor||actor->mode==NAUTILUS_REST)return NAUTILUS_DENIED;
     // 直接采集仍经过共享能力准入，其余资产操作使用原有世界权威入口。
+    say(NAUTILUS_WELCOME);
     if(action==NAUTILUS_GATHER_WOOD||action==NAUTILUS_GATHER_STONE){
         const auto result=action_system_.submit_ability({action,0,{},actor->id});
         if(!result)return result.code();
     }else{
         if(action!=NAUTILUS_INTERACT&&action!=NAUTILUS_PLANT&&
            !(action>=NAUTILUS_BUY_BERRY&&action<=NAUTILUS_EQUIP_BASIC_TOOL))return NAUTILUS_INVALID_ARGUMENT;
-        say(NAUTILUS_WELCOME);
         dispatch_world_command({action,0,{},actor->id});
     }
     switch(events_.message()){
@@ -245,10 +245,10 @@ nautilus_error SurfaceScene::player_world_action(uint64_t session,uint64_t seque
     }
 }
 
-uint32_t SurfaceScene::player_build(uint64_t session,uint64_t sequence,uint32_t kind,double angle){
+uint32_t SurfaceScene::player_build(uint64_t session,uint64_t sequence,uint32_t kind,double angle,uint32_t scope){
     auto* actor=accept(session,sequence);
     if(!actor)return NAUTILUS_OWNERSHIP_REQUIRED;
-    return world_system_.place_building(*actor,kind,angle);
+    return world_system_.place_building(*actor,kind,angle,scope);
 }
 uint32_t SurfaceScene::player_craft(uint64_t session,uint64_t sequence,uint32_t kind){
     auto* actor=accept(session,sequence);

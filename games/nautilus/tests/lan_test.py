@@ -49,6 +49,8 @@ class Client:
                 action = int(fields[-2])
                 if action in (1, 2) or 5 <= action <= 17:
                     fields = ["J", fields[1], str(action)]
+            if fields[0] == "B":
+                fields.append("0")
             if fields[0] in {"K","W","E","U","M","P","G","F","C","B","R","J"}:
                 network = int(fields[1])
                 if network not in self.asset_requests:

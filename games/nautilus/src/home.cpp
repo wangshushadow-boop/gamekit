@@ -95,8 +95,8 @@ uint32_t WorldSystem::craft(const ActorRuntime& player,uint32_t kind){
 bool WorldSystem::preview_building(const ActorRuntime& player,uint32_t kind,double rotation_rad,nautilus_building& out) const{
     return construction_.preview(*this, player, kind, rotation_rad, out);
 }
-uint32_t WorldSystem::place_building(const ActorRuntime& player,uint32_t kind,double rotation_rad){
-    const uint32_t result = construction_.place(*this, player, kind, rotation_rad);
+uint32_t WorldSystem::place_building(const ActorRuntime& player,uint32_t kind,double rotation_rad,uint32_t scope){
+    const uint32_t result = construction_.place(*this, player, kind, rotation_rad,scope);
     say(result);
     return result;
 }

@@ -87,7 +87,7 @@ uint64_t build(nautilus_context* ctx, uint32_t kind) {
         nautilus_building preview{};
         CHECK(nautilus_preview_building(ctx, kind, rotation, &preview, &allowed) == NAUTILUS_OK);
         if (!allowed) continue;
-        CHECK(nautilus_place_building(ctx, kind, rotation) == NAUTILUS_OK);
+        CHECK(nautilus_place_building(ctx, kind, rotation, NAUTILUS_ASSET_PUBLIC) == NAUTILUS_OK);
         nautilus_home_state home{};
         CHECK(nautilus_get_home(ctx, &home) == NAUTILUS_OK && home.building_count == 1);
         nautilus_building building{};

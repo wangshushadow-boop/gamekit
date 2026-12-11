@@ -214,23 +214,23 @@ function refreshFacilities(){
     for(const button of controls.querySelectorAll('[data-facility]')){
         const op=Number(button.dataset.facility);
         button.disabled=!({1:kind===3&&(rights&2),2:kind===3&&(rights&4)&&$('stored').options.length,
-            3:kind===4&&phase===0&&(rights&24)===24,4:kind===4&&f?.claimable,5:kind===5&&phase===0&&(rights&24)===24,
-            6:kind===5&&f?.claimable,8:rights&32,9:rights&64,10:(rights&64)&&f?.scope!==0}[op]);
+            3:kind===4&&phase===0&&(rights&25)===25,4:kind===4&&f?.claimable,5:kind===5&&phase===0&&(rights&25)===25,
+            6:kind===5&&f?.claimable,8:rights&32,9:rights&64,10:(rights&64)&&f?.scope!==0,11:f?.cancellable}[op]);
     }
 }
 $('facility').onchange=refreshFacilities;
 $('craft').onclick=()=>send('C',$('build-kind').value);
-$('build').onclick=()=>send('B',$('build-kind').value);
+$('build').onclick=()=>send('B',[$('build-kind').value,$('placement-scope').value].join(' '));
 for(const button of controls.querySelectorAll('[data-facility]'))button.onclick=()=>{
     const f=chosenFacility();if(!f)return;
     const op=Number(button.dataset.facility),id=f.id;
     if(op===8)return send('R',String(id));
     if(op===9)return send('P',[id,$('asset-scope').value,f.revision].join(' '));
     if(op===10)return send('G',[id,$('asset-member').value,$('asset-rights').value,f.revision].join(' '));
-    const item=op===1?$('items').value:op===2?$('stored').value:[4,6].includes(op)?f.job_id:0;
+    const item=op===1?$('items').value:op===2?$('stored').value:[4,6,11].includes(op)?f.job_id:0;
     const count=op<=2?Number($('transfer-amount').value):0;
     if(op<=2&&(!item||!Number.isInteger(count)||count<1||count>999))return;
-    send('F',[id,op,item,count].join(' '));
+    send('F',[id,op===11?8:op,item,count].join(' '));
 };
 for(const b of controls.querySelectorAll('[data-act]'))b.onclick=()=>move(Number(b.dataset.act));
 const actions={KeyG:30,KeyE:1,KeyR:2,KeyQ:18,Digit1:24,Digit2:25,Digit3:26,Digit4:27,Space:28};

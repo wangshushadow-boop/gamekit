@@ -46,7 +46,8 @@ bool ConstructionSystem::preview(const WorldSystem& world, const ActorRuntime& a
            can_place(world, pose.p, kind);
 }
 
-uint32_t ConstructionSystem::place(WorldSystem& world, const ActorRuntime& actor, uint32_t kind, double rotation_rad) {
+uint32_t ConstructionSystem::place(WorldSystem& world, const ActorRuntime& actor, uint32_t kind, double rotation_rad,uint32_t scope) {
+    if(scope>NAUTILUS_ASSET_SHARED)return NAUTILUS_PLACE_BLOCKED;
     const auto* def = world.config_.home.building(kind);
     if (!def) return NAUTILUS_NO_BUILDING;
     if (!world.assets_.owned_count(actor.id,def->kit_item)) return NAUTILUS_NEED_MATERIALS;
@@ -56,7 +57,7 @@ uint32_t ConstructionSystem::place(WorldSystem& world, const ActorRuntime& actor
     // 提前预留内存。扣除套件后只执行不会分配内存的状态提交。
     buildings_.reserve(buildings_.size() + 1);
     building.id=next_id_;
-    auto [entry,inserted]=access_.emplace(building.id,BuildingAccess{WorldSystem::principal(actor)});
+    auto [entry,inserted]=access_.emplace(building.id,BuildingAccess{WorldSystem::principal(actor),1,scope,{}});
     if(!inserted)throw std::logic_error("duplicate building access");
     try{
         if(!world.assets_.consume_one(actor.id,def->kit_item)){access_.erase(entry);return NAUTILUS_NEED_MATERIALS;}
