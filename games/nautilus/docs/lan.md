@@ -94,6 +94,11 @@ Godot 在构建后按装备、挂点与动画导出 65 个局部姿态。服务�
 ## 验收
 
 ```bash
+# 针对 Godot 和服务端的数据一致性回归
+python3 games/nautilus/tests/lan_test.py "$S" "$P/data" "$B/poses.txt" --projection
+"$GODOT" --headless --path "$P" --script res://lan/client_projection_test.gd
+ctest --test-dir "$B" -R 'nautilus\.(warehouse_actions|motion_collision|planet_motion)$' --output-on-failure
+
 python3 games/nautilus/tests/lan_test.py "$S" "$P/data" "$B/poses.txt" "$GODOT" "$P"
 ```
 

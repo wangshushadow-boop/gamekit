@@ -24,6 +24,8 @@ var player_hud:=preload("res://hud.gd").new()
 var status:=Label.new()
 var bag:=OptionButton.new()
 var building:=OptionButton.new()
+var craft_button:Button
+var place_button:Button
 var facility_choice:=OptionButton.new()
 var production_choice:=OptionButton.new()
 var stored_choice:=OptionButton.new()
@@ -44,12 +46,13 @@ var character_name:=LineEdit.new()
 var login_key:=""
 var profile_path:=""
 
-func button(parent:Control,title:String,callback:Callable)->void:
+func button(parent:Control,title:String,callback:Callable)->Button:
 	var b:=Button.new()
 	b.text=title
 	b.focus_mode=Control.FOCUS_NONE
 	b.pressed.connect(callback)
 	parent.add_child(b)
+	return b
 
 var window_layout=preload("res://ui/window_layout.gd").new()
 var tuning:=preload("res://ui/tuning.gd").new()
@@ -133,12 +136,12 @@ func _ready()->void:
 	hud.add_child(row)
 	row.add_child(building)
 	building.focus_mode=Control.FOCUS_NONE
-	for title in ["长椅","小屋","仓库","灵田","丹炉"]:building.add_item(title)
-	button(row,"制作",func():send("C",str(building.selected+1)))
+	craft_button=button(row,"制作",func():send("C",str(building.get_selected_id())))
 	var placement_scope:=OptionButton.new()
 	for title in ["公共","私人","共享"]:placement_scope.add_item(title)
 	row.add_child(placement_scope)
-	button(row,"放置",func():send("B","%d %d"%[building.selected+1,placement_scope.selected]))
+	place_button=button(row,"放置",func():send("B","%d %d"%[building.get_selected_id(),placement_scope.selected]))
+	refresh_build_catalog([])
 	setup_facilities(hud)
 	setup_organization(hud)
 	var invite:=Button.new()
@@ -345,6 +348,15 @@ func setup_organization(parent:Control)->void:
 			if action==3:target=int(latest.get("organization",{}).get("invite",target))
 			send("O","%d %d %d"%[action,target,int(organization_rights.value)]))
 
+func refresh_build_catalog(catalog:Array)->void:
+	var selected:=building.get_selected_id()
+	building.clear()
+	for entry in catalog:
+		building.add_item(str(entry.name),int(entry.kind))
+		if int(entry.kind)==selected:building.select(building.item_count-1)
+	craft_button.disabled=building.selected<0
+	place_button.disabled=building.selected<0
+
 func setup_facilities(parent:Control)->void:
 	parent.add_child(facility_panel)
 	facility_panel.add_child(facility_choice)
@@ -370,6 +382,7 @@ func setup_facilities(parent:Control)->void:
 	facility_panel.add_child(access)
 	for title in ["公共","私人","共享"]:access_scope.add_item(title)
 	access.add_child(access_scope)
+	access_scope.item_selected.connect(func(_i):refresh_facility_controls())
 	var set_scope:=Button.new()
 	set_scope.text="设置权限"
 	set_scope.pressed.connect(func():facility_command(9))
@@ -413,7 +426,7 @@ func refresh_facilities()->void:
 
 func refresh_facility_controls()->void:
 	var row:=chosen_facility()
-	var rights:int=row.get("permissions",0)
+	var actions:Dictionary=row.get("actions",{})
 	var capability:int=row.get("capability",0)
 	var phase:int=row.get("phase",-1)
 	var jobs:Array=row.get("jobs",[])
@@ -432,28 +445,30 @@ func refresh_facility_controls()->void:
 	var scope:int=row.get("scope",0)
 	facility_label.text="靠近建筑后可操作" if row.is_empty() else "归属 %d · %s · %s"%[int(row.get("organization",0)) if int(row.scope)==2 else int(row.owner),["公共","私人","组织"][scope],["待生产","生产中","可领取","排队"][phase] if phase>=0 and capability==2 else "设施"]
 	var item_id:int=stored_choice.get_item_metadata(stored_choice.selected) if stored_choice.selected>=0 else 0
-	var prior:Array=[]
-	for i in stored_choice.item_count:prior.append(stored_choice.get_item_metadata(i))
-	var ids:Array=[]
-	for item in row.get("items",[]):ids.append(int(item[0]))
-	if prior!=ids:
-		stored_choice.clear()
-		for item in row.get("items",[]):
-			stored_choice.add_item("%s ×%d"%[item[2],int(item[3])])
-			stored_choice.set_item_metadata(stored_choice.item_count-1,int(item[0]))
-			if int(item[0])==item_id:stored_choice.select(stored_choice.item_count-1)
+	var items:Array=row.get("items",[])
+	while stored_choice.item_count>items.size():stored_choice.remove_item(stored_choice.item_count-1)
+	for i in items.size():
+		var item:Array=items[i]
+		var label:="%s ×%d"%[item[2],int(item[3])]
+		if i>=stored_choice.item_count:stored_choice.add_item(label)
+		elif stored_choice.get_item_text(i)!=label:stored_choice.set_item_text(i,label)
+		stored_choice.set_item_metadata(i,int(item[0]))
+		if int(item[0])==item_id:stored_choice.select(i)
+	var scopes:=PackedInt32Array(actions.get("scopes",[]))
+	for i in access_scope.item_count:access_scope.set_item_disabled(i,i not in scopes)
+	if access_scope.selected not in scopes:access_scope.select(-1 if scopes.is_empty() else int(scopes[0]))
 	for action in facility_buttons:
 		var allowed:=false
 		match action:
-			1:allowed=capability==1 and (rights&2)!=0
-			2:allowed=capability==1 and (rights&4)!=0 and stored_choice.item_count>0
-			3:allowed=capability==2 and int(row.get("job_count",0))<int(row.get("job_capacity",0)) and (rights&25)==25
-			4:allowed=capability==2 and bool(job.get("claimable",false))
-			8:allowed=(rights&32)!=0
-			9:allowed=(rights&64)!=0
-			10:allowed=(rights&64)!=0 and scope==1
+			1:allowed=bool(actions.get("deposit",false)) and bag.selected>=0
+			2:allowed=bool(actions.get("withdraw",false)) and stored_choice.selected>=0
+			3:allowed=bool(actions.get("start_job",false))
+			4:allowed=bool(job.get("claimable",false))
+			8:allowed=bool(actions.get("remove",false))
+			9:allowed=access_scope.selected in scopes
+			10:allowed=bool(actions.get("grant",false))
 			11:allowed=bool(job.get("cancellable",false))
-			12:allowed=(rights&64)!=0 and int(row.get("level",1))<int(row.get("max_level",1))
+			12:allowed=bool(actions.get("upgrade",false))
 		facility_buttons[action].disabled=not allowed
 
 func chosen_production(row:Dictionary)->Dictionary:
@@ -594,6 +609,7 @@ func receive(packet:Dictionary)->void:
 			destinations.add_item("星球 %d"%int(row.id))
 			destinations.set_item_metadata(destinations.item_count-1,int(row.id))
 			if int(row.id)==int(packet.planet_id):destinations.select(destinations.item_count-1)
+	if packet.has("map"):refresh_build_catalog(packet.map.build_catalog)
 	motion_channel.merge(packet)
 	var previous:Array=frame.state.actors
 	if not frame.apply(packet):

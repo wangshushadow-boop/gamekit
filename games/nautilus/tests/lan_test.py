@@ -170,6 +170,44 @@ def live_tuning(port, codes):
         owner.close()
 
 
+def projection(data):
+    with tempfile.TemporaryDirectory() as tmp:
+        fixture = Path(tmp) / "data"
+        shutil.copytree(Path(data) / "templates", fixture / "templates")
+        for name in ("world.yaml", "combat.yaml"):
+            shutil.copyfile(Path(data) / name, fixture / name)
+        catalog = fixture / "templates/home/catalog.yaml"
+        catalog.write_text(catalog.read_text().replace("kind: 3 #", "kind: 42 #"))
+        universe = fixture / "templates/universe.yaml"
+        universe.write_text(universe.read_text().replace("on_disconnect: despawn", "on_disconnect: keep"))
+        with server(fixture) as (port, codes):
+            owner = Client(port, codes[0], 1)
+            first = owner.read()
+            assert any(row["kind"] == 42 for row in first["map"]["build_catalog"])
+            guest = Client(port, codes[1], 2)
+            ally = guest.read()["self"]
+            owner.read(lambda d: ally in d["players"])
+            guest.close()
+            offline = owner.read(lambda d: ally not in d["players"] and any(x[0] == ally for x in d["actors"]))
+            assert not next(x[10] for x in offline["actors"] if x[0] == ally)
+            owner.send("C 1 42")
+            owner.read(lambda d: count(d, "warehouse") > count(first, "warehouse"))
+            owner.send("B 2 42")
+            built = owner.read(lambda d: d["facilities"])["facilities"][0]
+            assert built["kind"] == 42 and built["actions"]["scopes"] == [1]
+            assert built["actions"]["remove"] and built["actions"]["upgrade"]
+            building = built["id"]
+            berry = next(x[0] for x in first["items"] if x[1] == "nautilus_berry")
+            owner.send(f"F 3 {building} 1 {berry} 3")
+            full = owner.read(lambda d: d["asset_reply_seq"] == 3)["facilities"][0]
+            assert not full["actions"]["remove"] and not full["actions"]["upgrade"] and not full["actions"]["scopes"]
+            item = full["items"][0][0]
+            owner.send(f"F 4 {building} 2 {item} 1")
+            partial = owner.read(lambda d: d["asset_reply_seq"] == 4)["facilities"][0]
+            assert partial["items"][0][0] == item and partial["items"][0][3] == 2
+            owner.close()
+
+
 def shared(port, codes):
     owner, guest = [Client(port, code) for code in codes]
     a, b = [p.read(lambda d: len(d["players"]) == 2) for p in (owner, guest)]
@@ -372,6 +410,10 @@ def clients(port, codes, godot, project):
 
 if __name__ == "__main__":
     exe, data, poses = sys.argv[1:4]
+    projection(data)
+    if sys.argv[4:] == ["--projection"]:
+        print("LAN projection OK")
+        sys.exit(0)
     with server(data) as args:
         mixed_transport(*args)
     with server(data) as args:

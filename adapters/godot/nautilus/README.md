@@ -1,5 +1,7 @@
 # Nautilus Godot 桌面版
 
+局域网模式下，Godot 用角色快照的 `attackable` 决定锁定资格，用 `map.build_catalog` 中的名称和 `kind` 展示并发送制作、放置命令。设施面板读取当前会话的 `facilities[].actions`、每个任务的领取和取消标志，以及物品实例的实际数量。服务端在收到命令时按当时的状态复核。角色预测和权威移动共用地表碰撞后的位移进度判定。
+
 启动后自动发现世界，无现有房主时在本机启动权威服务端。启动与操作见[局域网合作](../../../games/nautilus/docs/lan.md)。
 
 先在主机运行 `scripts/run_nautilus_server.cmd`，再在每台电脑运行 `scripts/run_nautilus_client.cmd`。关闭客户端后，主机继续托管世界。

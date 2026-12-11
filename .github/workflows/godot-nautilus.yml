@@ -131,6 +131,7 @@ jobs:
         run: |
           GODOT="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
           "$GODOT" --headless --path build/godot/godot/nautilus --editor --import
+          "$GODOT" --headless --path build/godot/godot/nautilus --script res://lan/client_projection_test.gd
           "$GODOT" --headless --path build/godot/godot/nautilus --script res://smoke.gd
       - name: Godot incremental icon startup without import metadata
         run: |
