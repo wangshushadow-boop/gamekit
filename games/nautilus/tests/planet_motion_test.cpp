@@ -1,4 +1,4 @@
-#include "nautilus/actor/planet_motion.hpp"
+#include "nautilus/surface/planet_motion.hpp"
 #include <cmath>
 #include <iostream>
 #include <stdexcept>

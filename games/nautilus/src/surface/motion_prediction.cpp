@@ -1,6 +1,6 @@
 #include "nautilus/surface/actor_snapshot.hpp"
 #include "nautilus/surface/spatial_rules.hpp"
-#include "nautilus/actor/planet_collision_scene.hpp"
+#include "nautilus/surface/planet_collision_scene.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include <memory>
@@ -11,7 +11,7 @@
 using namespace nautilus;
 namespace {
 // 使用现有 YAML 加载器构造独立不可变规则包；不会运行本地 Game 或复制玩法规则。
-struct PredictionRules {
+struct SurfaceRuleBundle {
     Config config;
     AbilitySystem abilities;
     WeaponSystem weapons;
@@ -20,7 +20,7 @@ struct PredictionRules {
     StatusRules status;
     GroupRules groups;
     uint64_t revision=0;
-    PredictionRules(const std::filesystem::path& root,double radius,uint64_t version)
+    SurfaceRuleBundle(const std::filesystem::path& root,double radius,uint64_t version)
         :config(load_config(root/"world.yaml")),geometry(CombatGeometry::load(root)),
          policies(load_action_policies(root/"templates/action/policies.yaml")),
          status(load_status_rules(root/"templates/status/effects.yaml")),
@@ -31,71 +31,41 @@ struct PredictionRules {
     SurfacePredictionRules view()const noexcept{return {config,weapons,abilities,geometry,policies,status,groups};}
 };
 // 局部角色只持有自身已知事实。无真实 CharacterManager、InventorySystem 或世界效果对象。
-class NativeActorPrediction {
+class SurfaceActorPrediction {
 public:
     SurfacePredictionRules rules;
-    ActorRegistry actors{1};
-    ActionActorFacts facts;
-    std::array<uint64_t,NAUTILUS_SLOT_COUNT> worn_items;
-    std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn_gears;
-    std::vector<SurfaceItemFact> items;
+    ActorPrediction core;
     PlanetCollisionScene& collision;
     const std::vector<nautilus_motion_collider>& rows;
     const std::vector<nautilus_motion_obstacle>& resources;
     const std::vector<uint8_t>& cooldowns;
     std::unordered_map<ActorId,size_t> targets;
-    ActionSystem actions;
 
-    NativeActorPrediction(SurfacePredictionRules r,SurfaceActorSnapshot snapshot,PlanetCollisionScene& world,
+    SurfaceActorPrediction(SurfacePredictionRules r,ActorPredictionState snapshot,PlanetCollisionScene& world,
         const std::vector<nautilus_motion_collider>& visible_rows,const std::vector<nautilus_motion_obstacle>& resource_rows,
         const std::vector<uint8_t>& ready)
-        :rules(r),collision(world),rows(visible_rows),resources(resource_rows),cooldowns(ready),
-         actions(rules.config,actors,access(),rules.weapons,rules.abilities,rules.policies,rules.status,
-            {this,nullptr,
-             nullptr,[](void*,uint32_t){}},surface_spatial_rules(rules.config.radius)){
+        :rules(r),core(r.config,r.weapons,r.abilities,r.policies,r.status,surface_spatial_rules(r.config.radius)),
+         collision(world),rows(visible_rows),resources(resource_rows),cooldowns(ready){
         restore(std::move(snapshot));
-        actions.set_world_query(world_query());
+        core.set_world_query(world_query());
     }
-    void restore(SurfaceActorSnapshot snapshot){
-        facts=std::move(snapshot.facts);worn_items=snapshot.worn_items;worn_gears=snapshot.worn_gears;items=std::move(snapshot.items);
-        if(actor().id==snapshot.actor.id)actor()=std::move(snapshot.actor);
-        else{
-            ActorRegistry next(1);next.assign_id(0,snapshot.actor.id);next[0]=std::move(snapshot.actor);
-            actors=std::move(next);
-        }
-        sync_targets();
+    void restore(ActorPredictionState snapshot){
+        core.restore(std::move(snapshot));sync_targets();
     }
-    // 远端代理只含公开几何/敌对事实，无控制和战斗组件，不参加本机模拟。
+    // 将球面公开碰撞事实转换为共享预测内核的目标值状态。
     void sync_targets(){
         const auto self=actor().id;
-        size_t count=1;
-        bool same=true;
-        for(const auto& row:rows)if(row.id&&row.id!=self){
-            ++count;if(!actors.index_of(row.id))same=false;
-        }
-        const auto update=[&](ActorRuntime& remote,const nautilus_motion_collider& row){
-            remote.id=row.id;remote.kind=row.kind;remote.mode=row.mode;
-            remote.pose={row.up,toward(row.up,{0,0,-1})};
-            remote.height_=std::max(0.,std::sqrt(dot(row.base,row.base))-rules.config.radius-collision.height(row.up));
-        };
-        if(same&&actors.size()==count){
-            // UDP 位置更新通常不改变订阅成员；复用现有代理，只更新事实。
-            targets.clear();
-            for(size_t i=0;i<rows.size();++i){
-                const auto& row=rows[i];if(!row.id||row.id==self)continue;
-                update(actors[*actors.index_of(row.id)],row);targets.emplace(row.id,i);
-            }
-            return;
-        }
-        ActorRegistry next(1);next.assign_id(0,self);
-        std::unordered_map<ActorId,size_t> indices;
-        indices.reserve(count-1);
+        std::vector<PredictedTargetFact> visible;visible.reserve(rows.size());
+        targets.clear();
         for(size_t i=0;i<rows.size();++i){
             const auto& row=rows[i];if(!row.id||row.id==self)continue;
-            ActorRuntime remote;update(remote,row);
-            next.append(std::move(remote));indices.emplace(row.id,i);
+            MotionBodyState body;
+            body.pose={row.up,toward(row.up,{0,0,-1})};
+            body.height_=std::max(0.,std::sqrt(dot(row.base,row.base))-rules.config.radius-collision.height(row.up));
+            visible.push_back({row.id,row.kind,row.mode,body,row.attackable!=0});
+            targets.emplace(row.id,i);
         }
-        next[0]=std::move(actor());actors=std::move(next);targets=std::move(indices);
+        core.sync_targets(visible);
     }
     const nautilus_motion_collider* row(ActorId id)const noexcept{
         const auto i=targets.find(id);return i==targets.end()?nullptr:&rows[i->second];
@@ -106,12 +76,12 @@ public:
     std::optional<MotionTarget> target(const ActorRuntime& a,ActorId id)const{
         const auto* t=row(id);if(!t)return {};
         return MotionTarget{id,t->up,{t->base,t->up},
-            actions.can_attack(a.id,id),collision.visible(a.pose.p,t->up),t->kind};
+            core.actions().can_attack(a.id,id),collision.visible(a.pose.p,t->up),t->kind};
     }
     double ray_distance(const ActorRuntime& a,Vec3 origin,Vec3 direction,double length)const{
         WorldRayTrace ray(origin,direction,length);
         for(const auto& row:rows){
-            if(!actions.can_attack(a.id,row.id))continue;
+            if(!core.actions().can_attack(a.id,row.id))continue;
             ray.actor(row.id,body_capsule(row.base,row.up,0.,rules.geometry.body(row.kind)));
         }
         collision.trace_static(ray,origin,direction);
@@ -119,61 +89,33 @@ public:
     }
     ActorWorldQuery world_query()const noexcept{
         return {this,&rules.geometry,
-            [](const void* u,const ActorRuntime& a){return static_cast<const NativeActorPrediction*>(u)->frame(a);},
-            [](const void* u,const ActorRuntime& a,ActorId id){return static_cast<const NativeActorPrediction*>(u)->target(a,id);},
+            [](const void* u,const ActorRuntime& a){return static_cast<const SurfaceActorPrediction*>(u)->frame(a);},
+            [](const void* u,const ActorRuntime& a,ActorId id){return static_cast<const SurfaceActorPrediction*>(u)->target(a,id);},
             [](const void* u,Vec3 up,double range){
-                const auto& p=*static_cast<const NativeActorPrediction*>(u);std::vector<ActorId> ids;
+                const auto& p=*static_cast<const SurfaceActorPrediction*>(u);std::vector<ActorId> ids;
                 for(const auto& row:p.rows)if(row.id&&angular(up,row.up)*p.rules.config.radius<=range)ids.push_back(row.id);
                 return ids;
             },
             [](const void* u,size_t i)->std::optional<MotionResource>{
-                const auto& p=*static_cast<const NativeActorPrediction*>(u);
+                const auto& p=*static_cast<const SurfaceActorPrediction*>(u);
                 if(i>=p.resources.size()||i>=p.cooldowns.size())return {};
                 const auto& row=p.resources[i];
                 return MotionResource{row.p,surface_frame(row.p,p.rules.config.radius+p.collision.height(row.p)),row.radius,row.kind,p.cooldowns[i]==0};
             },
             [](const void* u,Vec3 up,double range){
-                const auto& p=*static_cast<const NativeActorPrediction*>(u);std::vector<size_t> out;
+                const auto& p=*static_cast<const SurfaceActorPrediction*>(u);std::vector<size_t> out;
                 for(size_t i=0;i<p.resources.size();++i)
                     if(angular(up,p.resources[i].p)*p.rules.config.radius<=range)out.push_back(i);
                 return out;
             },
             [](const void* u,const ActorRuntime& a,Vec3 origin,Vec3 direction,double length){
-                return static_cast<const NativeActorPrediction*>(u)->ray_distance(a,origin,direction,length);
+                return static_cast<const SurfaceActorPrediction*>(u)->ray_distance(a,origin,direction,length);
             },
             true
         };
     }
-    ActorRuntime& actor()noexcept{return actors[0];}
-    const ActorRuntime& actor()const noexcept{return actors[0];}
-    ActionAccess access(){
-        return {
-            [this](ActorId id)->std::optional<ActionActorFacts>{if(id==actor().id)return facts;return {};},
-            [this](ActorId id,float delta){
-                if(id!=actor().id||!facts.alive)return false;
-                facts.stamina=std::clamp(facts.stamina+delta,0.f,facts.max_stamina);return true;
-            },
-            [this](ActorId id,uint32_t slot){return id==actor().id&&slot<worn_gears.size()?worn_gears[slot]:0u;},
-            [this](ActorId id,uint32_t slot){return id==actor().id&&slot<worn_items.size()?worn_items[slot]:uint64_t{0};},
-            [this](ActorId id,uint64_t item){
-                if(id!=actor().id||!item)return 0u;
-                const auto row=std::find_if(items.begin(),items.end(),[&](const auto& x){return x.id==item;});
-                return row==items.end()?0u:row->gear;
-            },
-            [this](uint32_t gear){
-                const auto row=std::find_if(items.begin(),items.end(),[&](const auto& x){return x.gear==gear+1;});
-                return static_cast<gamekit::equipment::Slot>(row==items.end()?uint32_t(NAUTILUS_SLOT_COUNT):row->slot);
-            },
-            // 换装真正提交及世界效果仍只由权威执行。
-            [](ActorId,uint64_t,int32_t)->nautilus_error{return NAUTILUS_NOT_READY;},
-            [this](ActorId source,ActorId target)->std::optional<bool>{
-                if(source!=actor().id||!facts.alive)return false;
-                const auto* t=row(target);
-                if(!t)return std::nullopt;
-                return t->attackable!=0&&t->mode!=NAUTILUS_REST;
-            }
-        };
-    }
+    ActorRuntime& actor()noexcept{return core.actor();}
+    const ActorRuntime& actor()const noexcept{return core.actor();}
 };
 }
 struct nautilus_motion_scene {
@@ -182,9 +124,8 @@ struct nautilus_motion_scene {
     std::vector<nautilus_motion_collider> actors;
     std::vector<nautilus_motion_obstacle> resources;
     std::vector<uint8_t> cooldowns;
-    std::unique_ptr<PredictionRules> rules;
-    std::unique_ptr<NativeActorPrediction> prediction;
-    ActorSimulation simulation;
+    std::unique_ptr<SurfaceRuleBundle> rules;
+    std::unique_ptr<SurfaceActorPrediction> prediction;
     nautilus_motion_scene(double r,double g,std::span<const nautilus_terrain_sample> samples,uint32_t capacity)
         :radius(r),gravity(g),collision(r,samples,capacity){}
 };
@@ -240,7 +181,7 @@ nautilus_error nautilus_motion_scene_world(nautilus_motion_scene* s,const nautil
 nautilus_error nautilus_motion_scene_load_rules(nautilus_motion_scene* scene,const char* root,uint64_t revision){
     if(!scene||!root||!revision)return NAUTILUS_INVALID_ARGUMENT;
     try{
-        auto next=std::make_unique<PredictionRules>(std::filesystem::u8path(root),scene->radius,revision);
+        auto next=std::make_unique<SurfaceRuleBundle>(std::filesystem::u8path(root),scene->radius,revision);
         scene->prediction.reset();
         scene->gravity=next->config.gravity;
         scene->rules=std::move(next);
@@ -254,7 +195,7 @@ nautilus_error nautilus_motion_scene_restore_actor(nautilus_motion_scene* scene,
         auto state=decode_surface_actor_snapshot(snapshot,rules);
         if(!state)return NAUTILUS_CONFIG_ERROR;
         if(scene->prediction)scene->prediction->restore(std::move(*state));
-        else scene->prediction=std::make_unique<NativeActorPrediction>(rules,std::move(*state),scene->collision,scene->actors,scene->resources,scene->cooldowns);
+        else scene->prediction=std::make_unique<SurfaceActorPrediction>(rules,std::move(*state),scene->collision,scene->actors,scene->resources,scene->cooldowns);
         return NAUTILUS_OK;
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }
@@ -263,11 +204,11 @@ nautilus_error nautilus_motion_scene_actor_input(nautilus_motion_scene* scene,Ve
     if(!scene||!scene->prediction||flags>63||!valid_input_direction(movement)||!valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
     try{
         auto& p=*scene->prediction;auto& actor=p.actor();
-        if(!p.facts.alive||actor.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
-        if(item)return p.actions.queue_switch(actor,item);
+        if(!p.core.facts().alive||actor.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
+        if(item)return p.core.actions().queue_switch(actor,item);
         if(command==actor_cancel_ability_command)
             return ActorInputController::submit_motion(actor,{}, {},0,actor_cancel_ability_command,0,bool(update_continuous));
-        if(command>=actor_move_command)return NAUTILUS_INVALID_ARGUMENT;
+        if(command>=actor_internal_command_base)return NAUTILUS_INVALID_ARGUMENT;
         // 完整请求进入共同固定步；目标未知、动作拒绝和缓存由同一准入规则反馈。
         return ActorInputController::submit_motion(actor,movement,facing,flags,command,target,bool(update_continuous));
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}
@@ -291,7 +232,7 @@ nautilus_error nautilus_motion_scene_actor_frame(nautilus_motion_scene* scene,na
         auto& p=*scene->prediction;const auto& actor=p.actor();
         *motion=capture_surface_motion(actor);
         const auto foot=p.frame(actor).origin;
-        *frame=sample_surface_actor_combat(actor,p.actions,p.rules.weapons,p.rules.geometry,foot);
+        *frame=sample_surface_actor_combat(actor,p.core.actions(),p.rules.weapons,p.rules.geometry,foot);
         return NAUTILUS_OK;
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }
@@ -299,12 +240,11 @@ nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,
     nautilus_motion_state* motion,nautilus_actor_combat_frame* frame){
     if(!scene||!scene->prediction||!motion||!frame)return NAUTILUS_INVALID_ARGUMENT;
     try{
-        auto& p=*scene->prediction;auto& a=p.actor();
-        const ActorSimulationPorts ports{
-            {scene,
+        auto& p=*scene->prediction;
+        const ActorMotionPort motion_port{scene,
                 [](void* u,const ActorRuntime& actor){
                     const auto& s=*static_cast<nautilus_motion_scene*>(u);
-                    return ActorMotionFacts{s.prediction->facts.movement_speed_mps,motion_surface_scale(s.collision.surface(actor.pose.p))};
+                    return ActorMotionFacts{s.prediction->core.facts().movement_speed_mps,motion_surface_scale(s.collision.surface(actor.pose.p))};
                 },
                 [](void* u,Pose direction,double speed){
                     const auto& s=*static_cast<nautilus_motion_scene*>(u);
@@ -318,11 +258,8 @@ nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,
                         motion.delta,dt,true,s.gravity,s.actors);
                     return true;
                 }
-            },
-            p.world_query(),{}
         };
-        a.control->results_.clear();
-        if(p.facts.alive)scene->simulation.step(std::span<ActorRuntime>(&a,1),p.actions,ports);
+        p.core.step(motion_port,p.world_query());
         return nautilus_motion_scene_actor_frame(scene,motion,frame);
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }

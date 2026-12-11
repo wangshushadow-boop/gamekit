@@ -43,7 +43,7 @@ bool nonnegative(double x){return std::isfinite(x)&&x>=0.;}
 
 std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const ActionActorFacts& facts,
     const std::array<uint64_t,NAUTILUS_SLOT_COUNT>& worn_items,const std::array<uint32_t,NAUTILUS_SLOT_COUNT>& worn_gears,
-    std::span<const SurfaceItemFact> items){
+    std::span<const ActorItemFact> items){
     if(!actor.control||!actor.combat)return {};
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
     const auto& i=*actor.control;const auto& c=*actor.combat;const auto& st=actor.status;
@@ -85,10 +85,10 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
     return o.str();
 }
 
-std::optional<SurfaceActorSnapshot> decode_surface_actor_snapshot(std::string_view text,const SurfacePredictionRules& rules){
+std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_view text,const SurfacePredictionRules& rules){
     if(text.empty()||text.size()>128*1024)return {};
     std::istringstream in{std::string(text)};in.imbue(std::locale::classic());
-    SurfaceActorSnapshot out;auto& a=out.actor;a.enable_weapon_control();a.controller={ControllerKind::player,1,1};
+    ActorPredictionState out;auto& a=out.actor;a.enable_weapon_control();a.controller={ControllerKind::player,1,1};
     auto& i=*a.control;auto& c=*a.combat;auto& st=a.status;
     uint32_t version=0;
     if(!(in>>version>>a.id>>a.kind>>a.mode>>a.stance_>>a.pending_item)||version!=4||!a.id||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
@@ -155,11 +155,11 @@ std::optional<SurfaceActorSnapshot> decode_surface_actor_snapshot(std::string_vi
     if(!(in>>count)||count>4096)return {};
     std::unordered_set<uint64_t> ids;
     for(size_t k=0;k<count;++k){
-        SurfaceItemFact item;if(!(in>>item.id>>item.gear>>item.slot)||!item.id||!item.gear||item.slot>=NAUTILUS_SLOT_COUNT||!ids.insert(item.id).second)return {};
+        ActorItemFact item;if(!(in>>item.id>>item.gear>>item.slot)||!item.id||!item.gear||item.slot>=NAUTILUS_SLOT_COUNT||!ids.insert(item.id).second)return {};
         out.items.push_back(item);
     }
     if(!(in>>std::ws).eof())return {};
-    return std::optional<SurfaceActorSnapshot>{std::move(out)};
+    return std::optional<ActorPredictionState>{std::move(out)};
 }
 
 nautilus_motion_state capture_surface_motion(const ActorRuntime& actor)noexcept{

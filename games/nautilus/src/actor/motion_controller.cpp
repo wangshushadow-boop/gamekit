@@ -7,6 +7,9 @@ bool MotionController::eligible(const ActorRuntime& a) noexcept {
     return a.present()&&a.mode!=NAUTILUS_REST;
 }
 void MotionController::cancel_attack_motion(ActorRuntime& actor) noexcept {actor.attack_motion={};}
+void MotionController::face_target(ActorRuntime& actor,Vec3 position,const ActorSpatialRules& space) noexcept{
+    if(space.distance(actor.pose.p,position)>.001)actor.pose.f=space.direction(actor.pose.p,position);
+}
 MotionContribution MotionController::consume_force(StatusState& st,Pose pose,double dt,const ActorSpatialRules& space) noexcept{
     if(st.push_remaining_s<=1e-9||st.push_remaining_m<=1e-9)return {};
     const double slice=std::min(dt,st.push_remaining_s);

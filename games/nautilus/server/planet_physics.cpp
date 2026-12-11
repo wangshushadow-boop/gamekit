@@ -1,5 +1,5 @@
 #include "nautilus/surface_scene.hpp"
-#include "nautilus/actor/planet_collision_scene.hpp"
+#include "nautilus/surface/planet_collision_scene.hpp"
 
 namespace nautilus {
 void SurfaceScene::enable_planet_physics(){

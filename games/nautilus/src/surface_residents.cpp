@@ -141,7 +141,7 @@ nautilus_error SurfaceScene::submit_player(uint64_t session,uint64_t sequence,Ve
                                    uint32_t flags,uint32_t action,uint64_t target,bool update_continuous){
     auto* actor=accept(session,sequence);
     if(!actor)return NAUTILUS_DENIED;
-    if(action>=actor_move_command||!valid_input_direction(movement)||!valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
+    if(action>=actor_internal_command_base||!valid_input_direction(movement)||!valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
     // 迟到的可靠动作不能覆盖已经到达的连续输入；两端使用同一入口。
     return ActorInputController::submit_motion(*actor,movement,facing,flags,action,target,update_continuous);
 }
@@ -276,7 +276,7 @@ std::optional<SurfaceScene::LocalView> SurfaceScene::player_view(uint64_t sessio
         worn_items[k]=inventory_system_.worn_item_for(actor.id,k);
         worn_gears[k]=inventory_system_.worn_for(actor.id,k);
     }
-    std::vector<SurfaceItemFact> items;
+    std::vector<ActorItemFact> items;
     for(const auto& item:view.inventory.items){
         const auto index=inventory_system_.gear_index(item.definition_id);
         if(index>=0)items.push_back({item.id,static_cast<uint32_t>(index+1),

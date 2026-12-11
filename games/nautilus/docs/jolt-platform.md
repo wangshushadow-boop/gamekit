@@ -40,7 +40,7 @@ build/jolt-server/games/nautilus/nautilus_server --jolt-platform build/jolt-serv
 
 ## P1 共享球面运动推进与客户端局部预测
 
-`nautilus/actor/planet_motion.hpp` 提供引擎无关的值状态与步进；`planet_collision_scene.hpp` 统一地形网格、住宅、资源、建筑和角色圆柱碰撞场景。服务端 Motion Provider 使用权威场景，桌面 Godot 通过 `nautilus_motion_scene_*` C ABI 和 GDExtension 使用独立 Jolt World。预测器不创建 Game，不执行伤害、体力扣除、物品、资源、生产或世界模拟。地表高度和坡面速度公式也由两端共用。
+`nautilus/surface/planet_motion.hpp` 提供引擎无关的值状态与步进；`nautilus/surface/planet_collision_scene.hpp` 统一地形网格、住宅、资源、建筑和角色圆柱碰撞场景。服务端 Motion Provider 使用权威场景，桌面 Godot 通过 `nautilus_motion_scene_*` C ABI 和 GDExtension 使用独立 Jolt World。预测内核不创建 Game，不提交权威伤害、体力、物品、资源、生产或世界效果；仅更新本机估计状态。地表高度和坡面速度公式也由两端共用。
 
 预测输入为动作准入后的速度、朝向、起跳和闪避描述，固定步长 20ms；TCP/UDP 位置校正携带竖直速度、支撑偏移与剩余二段跳状态。建筑和可见角色碰撞体来自权威快照，本机、死亡和离线角色不作为自身障碍。现有网络历史、快照确认和渲染插值仍留在适配器，P4 再统一。预测场景不足、网络延迟、服务器独占的体力/动作裁决均可能造成纠偏，不保证所有跨平台浮点结果逐位相同。
 

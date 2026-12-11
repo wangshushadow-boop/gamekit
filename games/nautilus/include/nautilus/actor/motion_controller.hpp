@@ -110,6 +110,7 @@ class MotionController {
 public:
     static bool eligible(const ActorRuntime&) noexcept;
     static void cancel_attack_motion(ActorRuntime&) noexcept;
+    static void face_target(ActorRuntime&,Vec3,const ActorSpatialRules&) noexcept;
     static void select_target(ActorRuntime&,uint64_t,const Config&,const WeaponSystem&,const AbilitySystem&,double range,const ActorWorldQuery&,const ActorSpatialRules&);
     static MotionContribution consume_force(StatusState&,Pose,double dt,const ActorSpatialRules&) noexcept;
     static bool step(ActorRuntime&,ActionSystem&,const ActorMotionPort&,const ActorWorldQuery&);

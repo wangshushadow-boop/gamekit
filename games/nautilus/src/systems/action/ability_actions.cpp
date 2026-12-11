@@ -19,7 +19,7 @@ bool AbilityActions::start_innate(const AbilityRequest& request) {
     if(a.control||queries_.preferred_attack_gear(a)||!ability||ability->hit_type!=HitType::contact_charge||
        !(queries_.actor_tags(a)&action_tags::alive)||a.mode==NAUTILUS_REST)return false;
     // 保留受击反击：可以建立准备状态，硬直期间由能力推进门禁暂停。
-    if(queries_.distance(a.pose.p,b.pose.p)>.001)a.pose.f=ctx_.spatial_.direction(a.pose.p,b.pose.p);
+    MotionController::face_target(a,b.pose.p,ctx_.spatial_);
     a.target_id=b.id;a.set_mode(NAUTILUS_WINDUP,ctx_.config_.windup);
     ctx_.effects_.say(ctx_.effects_.user,NAUTILUS_BEAST_WINDUP);return true;
 }

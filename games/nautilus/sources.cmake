@@ -9,6 +9,7 @@ set(NAUTILUS_SOURCES
     src/actor/actor_runtime.cpp
     src/actor/state_controller.cpp
     src/actor/actor_simulation.cpp
+    src/actor/actor_prediction.cpp
     src/surface/actor_snapshot.cpp
     src/actor/motion_controller.cpp
     src/actor/world_query.cpp
