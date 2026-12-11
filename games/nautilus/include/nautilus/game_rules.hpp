@@ -3,7 +3,6 @@
 #include <filesystem>
 namespace nautilus {
 enum class DisconnectPolicy:uint8_t {despawn,keep,ai};
-enum class FacilityAccess:uint8_t {owner,all};
 enum class ControlAccess:uint8_t {owned,any};
 struct UniverseConfig {
     uint64_t universe_id=0,seed=0;
@@ -14,7 +13,6 @@ struct UniverseConfig {
     bool allow_claim=true,allow_relocation=true,allow_abandon=true,allow_transfer=false;
     bool create_character_on_login=true,auto_claim_spawn=true,allow_cross_universe=false;
     DisconnectPolicy on_disconnect=DisconnectPolicy::despawn;
-    FacilityAccess facility_access=FacilityAccess::owner;
     ControlAccess control_access=ControlAccess::owned;
 };
 UniverseConfig load_universe_config(const std::filesystem::path& path);
@@ -35,9 +33,6 @@ public:
     bool can_transfer(const WorldDirectory&,uint64_t planet,uint64_t from,uint64_t to)const noexcept;
     bool can_travel(const WorldDirectory&,SceneAddress from,SceneAddress to)const noexcept;
     bool should_sleep(SceneActivity activity,bool occupied)const noexcept{return activity==SceneActivity::on_demand&&!occupied;}
-    static bool may_use_facility(FacilityAccess access,uint64_t owner,uint64_t player)noexcept{
-        return player&&(access==FacilityAccess::all||player==owner);
-    }
     void populate(WorldDirectory&,uint64_t universe)const;
 private:
     UniverseConfig config_;

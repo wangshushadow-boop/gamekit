@@ -55,7 +55,7 @@ void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,Cloc
         p.interest.select(world,self,view.tick,online);
         p.wire.sent=now;
         const bool include_map=p.needs_map||p.collision_revision!=g.physics_scene_revision();
-        p.wire.output=snapshot(g,view,(p.player.owner ? 1 : 2),p.player.result,world,p.interest,online.size(),p.pending_hits,include_map,p.player.movement_ack);
+        p.wire.output=snapshot(g,view,(p.player.owner ? 1 : 2),p.player.result,world,p.interest,online.size(),p.pending_hits,include_map,p.player.movement_ack,p.player.binding.session);
         p.wire.output.insert(1,"\"planet_id\":"+std::to_string(g.planet_id())+","+scene_fields(p));
         if(p.needs_map){
             std::ostringstream directory;

@@ -125,6 +125,14 @@ public:
     nautilus_error facility_action(uint64_t id,uint32_t op,uint64_t item,uint32_t count){
         return world_system_.facility_action(player_actor(),id,op,item,count);
     }
+    nautilus_error building_access(uint64_t id,nautilus_asset_access& out)const{return world_system_.building_access(player_actor(),id,out);}
+    nautilus_error set_building_access(uint64_t id,uint32_t scope,uint64_t revision){return world_system_.set_building_access(player_actor(),id,scope,revision);}
+    nautilus_error grant_building_access(uint64_t id,uint64_t member,uint32_t rights,uint64_t revision){return world_system_.grant_building_access(player_actor(),id,member,rights,revision);}
+    nautilus_error player_set_access(uint64_t session,uint64_t seq,uint64_t id,uint32_t scope,uint64_t revision);
+    nautilus_error player_grant_access(uint64_t session,uint64_t seq,uint64_t id,uint64_t member,uint32_t rights,uint64_t revision);
+    nautilus_error player_building_access(uint64_t session,uint64_t id,nautilus_asset_access& out)const;
+    nautilus_error player_facility_state(uint64_t session,uint64_t id,nautilus_facility_state& out)const;
+    nautilus_error player_warehouse_items(uint64_t session,uint64_t id,std::vector<nautilus_player_item>& out)const;
     nautilus_error facility_state(uint64_t id,nautilus_facility_state& out)const{return world_system_.facility_state(player_actor(),id,out);}
     nautilus_error warehouse_items(uint64_t id,std::vector<nautilus_player_item>& out)const{return world_system_.warehouse_items(player_actor(),id,out);}
     nautilus_planet_state planet_state()const{return world_system_.planet_state(environment_system_.frame().state.type,local_session_?player_actor().collection_mask():0);}
@@ -185,8 +193,6 @@ private:
     void pause();
     void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
     void enable_planet_physics(); // 地表装配器选择本机 Jolt；容量扩张仍由地表实现维护。
-    void set_planet_owner(uint64_t owner) noexcept {world_system_.set_owner(owner);}
-    void set_facility_access(FacilityAccess access)noexcept{world_system_.set_facility_access(access);}
     void set_climate(ClimateTemplate climate){environment_system_.set_climate(std::move(climate));}
     bool restore_planet(const PlanetProgress& world){return !has_residents()&&persistence_.restore_planet(world);}
     SceneData definition()const override{return SurfaceSceneData{generation_,{}};}

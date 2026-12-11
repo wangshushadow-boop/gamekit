@@ -15,7 +15,7 @@ typedef int32_t nautilus_error;
 enum { NAUTILUS_OK=0, NAUTILUS_INVALID_ARGUMENT=1, NAUTILUS_BUFFER_TOO_SMALL=2,
        NAUTILUS_CONFIG_ERROR=3, NAUTILUS_INVALID_SAVE=4, NAUTILUS_QUEUE_FULL=5, NAUTILUS_INTERNAL_ERROR=6, NAUTILUS_DENIED=7, NAUTILUS_UNKNOWN_PLANET=8,
        NAUTILUS_OUT_OF_REACH=9, NAUTILUS_NO_MATERIALS=10, NAUTILUS_NO_SPACE=11, NAUTILUS_FACILITY_BUSY=12,
-       NAUTILUS_NOT_READY=13, NAUTILUS_FULL_HEALTH=14, NAUTILUS_INVALID_PLACEMENT=15 };
+       NAUTILUS_NOT_READY=13, NAUTILUS_FULL_HEALTH=14, NAUTILUS_INVALID_PLACEMENT=15, NAUTILUS_STALE_REVISION=16 };
 enum { NAUTILUS_PLAYER=0, NAUTILUS_RABBIT=1, NAUTILUS_BEAST=2 };
 enum { NAUTILUS_IDLE=0, NAUTILUS_WINDUP=1, NAUTILUS_CHARGE=2, NAUTILUS_RECOVER=3, NAUTILUS_STUNNED=4, NAUTILUS_FLEE=5, NAUTILUS_REST=6, NAUTILUS_CHASE=7, NAUTILUS_RETURN=8 };
 enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3, NAUTILUS_DODGE=4, NAUTILUS_STEP_DODGE=5 };
@@ -68,9 +68,19 @@ typedef struct nautilus_home_process {
 enum { NAUTILUS_DEPOSIT=1, NAUTILUS_WITHDRAW=2, NAUTILUS_SOW=3, NAUTILUS_HARVEST=4,
        NAUTILUS_BREW=5, NAUTILUS_CLAIM=6, NAUTILUS_USE_PILL=7 };
 enum { NAUTILUS_FACILITY_IDLE=0, NAUTILUS_FACILITY_RUNNING=1, NAUTILUS_FACILITY_READY=2 };
+enum { NAUTILUS_ASSET_PUBLIC=0, NAUTILUS_ASSET_PRIVATE=1, NAUTILUS_ASSET_SHARED=2 };
+enum { NAUTILUS_ASSET_VIEW=1, NAUTILUS_ASSET_DEPOSIT=2, NAUTILUS_ASSET_WITHDRAW=4,
+       NAUTILUS_ASSET_USE=8, NAUTILUS_ASSET_CLAIM=16, NAUTILUS_ASSET_REMOVE=32,
+       NAUTILUS_ASSET_MANAGE=64, NAUTILUS_ASSET_PUBLIC_RIGHTS=63, NAUTILUS_ASSET_ALL=127 };
+typedef struct nautilus_asset_access {
+    uint64_t owner,revision;
+    uint32_t scope,permissions;
+} nautilus_asset_access;
 typedef struct nautilus_facility_state {
     uint64_t building_id,remaining_ms;
     uint32_t kind,phase,item_count,capacity;
+    uint64_t job_id,initiator,ready_at_ms;
+    uint32_t output_count,claimable;
 } nautilus_facility_state;
 typedef struct nautilus_home_state {
     uint64_t player_id,planet_id;
@@ -360,6 +370,9 @@ NAUTILUS_API nautilus_error nautilus_craft_building(nautilus_context*,uint32_t k
 NAUTILUS_API nautilus_error nautilus_place_building(nautilus_context*,uint32_t kind,double rotation_rad);
 NAUTILUS_API nautilus_error nautilus_remove_building(nautilus_context*,uint64_t building_id);
 /* 读取 id=0 时查询最近设施；修改必须指定当前星球上可交互的设施实例。 */
+NAUTILUS_API nautilus_error nautilus_get_building_access(const nautilus_context*,uint64_t building_id,nautilus_asset_access*);
+NAUTILUS_API nautilus_error nautilus_set_building_access(nautilus_context*,uint64_t building_id,uint32_t scope,uint64_t expected_revision);
+NAUTILUS_API nautilus_error nautilus_grant_building_access(nautilus_context*,uint64_t building_id,uint64_t member,uint32_t rights,uint64_t expected_revision);
 NAUTILUS_API nautilus_error nautilus_get_facility(const nautilus_context*,uint64_t building_id,nautilus_facility_state*);
 NAUTILUS_API nautilus_error nautilus_get_warehouse_items(const nautilus_context*,uint64_t building_id,
     nautilus_player_item* out,uint32_t capacity,uint32_t* written);

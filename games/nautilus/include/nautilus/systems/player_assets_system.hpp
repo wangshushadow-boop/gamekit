@@ -13,6 +13,7 @@ public:
         :config_(config),actors_(actors),characters_(characters),inventory_system_(inventory),economy_system_(economy),
          action_system_(actions),weapon_system_(weapons),ability_system_(abilities),messages_(messages){}
     void validate_catalog()const;
+    bool valid_item(std::string_view id)const{return inventory_system_.valid_item(id);}
     auto owned_count(ActorId actor,std::string_view item)const{return inventory_system_.owned_count(actor,item);}
     bool consume_one(ActorId actor,std::string_view item){return inventory_system_.consume_one(actor,item);}
     auto give(ActorId actor,std::string_view item,uint32_t quantity=1){return inventory_system_.give(actor,item,quantity);}

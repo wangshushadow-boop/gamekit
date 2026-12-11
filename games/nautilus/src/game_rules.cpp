@@ -26,7 +26,7 @@ uint64_t mix(uint64_t x) noexcept{
 UniverseConfig load_universe_config(const std::filesystem::path& path){
     const auto n=YAML::LoadFile(path.string());
     keys(n,{"schema_version","generator_version","universe_id","seed","sector_size","min_planet_distance","sector_radius","min_planets_per_sector","max_planets_per_sector","planet_weights","ownership","lifecycle"});
-    bounded(n["schema_version"],3,3);bounded(n["generator_version"],1,1);
+    bounded(n["schema_version"],4,4);bounded(n["generator_version"],1,1);
     UniverseConfig c{};
     c.universe_id=bounded(n["universe_id"],1,9007199254740991ULL);
     c.seed=bounded(n["seed"],0,UINT64_MAX);c.sector_size=static_cast<int64_t>(bounded(n["sector_size"],400,1000000));
@@ -42,7 +42,7 @@ UniverseConfig load_universe_config(const std::filesystem::path& path){
     c.allow_claim=o["allow_claim"].as<bool>();c.allow_relocation=o["allow_relocation"].as<bool>();
     c.allow_abandon=o["allow_abandon"].as<bool>();c.allow_transfer=o["allow_transfer"].as<bool>();
     const auto life=n["lifecycle"];
-    keys(life,{"create_character_on_login","auto_claim_spawn","on_disconnect","allow_cross_universe","facility_access","control_access"});
+    keys(life,{"create_character_on_login","auto_claim_spawn","on_disconnect","allow_cross_universe","control_access"});
     c.create_character_on_login=life["create_character_on_login"].as<bool>();
     c.auto_claim_spawn=life["auto_claim_spawn"].as<bool>();
     c.allow_cross_universe=life["allow_cross_universe"].as<bool>();
@@ -51,10 +51,6 @@ UniverseConfig load_universe_config(const std::filesystem::path& path){
     else if(disconnect=="keep")c.on_disconnect=DisconnectPolicy::keep;
     else if(disconnect=="ai")c.on_disconnect=DisconnectPolicy::ai;
     else throw std::runtime_error("离线规则无效");
-    const auto access=life["facility_access"].as<std::string>();
-    if(access=="owner")c.facility_access=FacilityAccess::owner;
-    else if(access=="all")c.facility_access=FacilityAccess::all;
-    else throw std::runtime_error("设施权限规则无效");
     const auto control=life["control_access"].as<std::string>();
     if(control=="owned")c.control_access=ControlAccess::owned;
     else if(control=="any")c.control_access=ControlAccess::any;

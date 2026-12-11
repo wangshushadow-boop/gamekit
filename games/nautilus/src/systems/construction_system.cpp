@@ -2,6 +2,7 @@
 #include "nautilus/systems/world_system.hpp"
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 namespace nautilus {
 namespace {
@@ -9,6 +10,7 @@ constexpr uint64_t max_building_id = 9007199254740991ULL; // Web 客户端也能
 }
 
 uint32_t ConstructionSystem::craft(WorldSystem& world, const ActorRuntime& actor, uint32_t kind) {
+    if(!WorldSystem::principal(actor))return NAUTILUS_OWNERSHIP_REQUIRED;
     const auto* def = world.config_.home.building(kind);
     if (!def) return NAUTILUS_NO_BUILDING;
     if (!world.near_shop(actor)) return NAUTILUS_SHOP_FAR;
@@ -33,7 +35,7 @@ bool ConstructionSystem::preview(const WorldSystem& world, const ActorRuntime& a
                                  nautilus_building& out) const {
     out = {};
     const auto* def = world.config_.home.building(kind);
-    if (!def || !std::isfinite(rotation_rad)) return false;
+    if (!WorldSystem::principal(actor)||!def || !std::isfinite(rotation_rad)) return false;
     const Pose& player = actor.pose;
     auto pose = player;
     // 朝向决定选址；旋转只修改目标点切平面上的建筑朝向。
@@ -53,8 +55,13 @@ uint32_t ConstructionSystem::place(WorldSystem& world, const ActorRuntime& actor
     if (!preview(world, actor, kind, rotation_rad, building)) return NAUTILUS_PLACE_BLOCKED;
     // 提前预留内存。扣除套件后只执行不会分配内存的状态提交。
     buildings_.reserve(buildings_.size() + 1);
-    if (!world.assets_.consume_one(actor.id,def->kit_item)) return NAUTILUS_NEED_MATERIALS;
-    building.id = next_id_++;
+    building.id=next_id_;
+    auto [entry,inserted]=access_.emplace(building.id,BuildingAccess{WorldSystem::principal(actor)});
+    if(!inserted)throw std::logic_error("duplicate building access");
+    try{
+        if(!world.assets_.consume_one(actor.id,def->kit_item)){access_.erase(entry);return NAUTILUS_NEED_MATERIALS;}
+    }catch(...){access_.erase(entry);throw;}
+    ++next_id_;
     buildings_.push_back(building);
     world.invalidate_obstacles();
     return NAUTILUS_PLACED;
@@ -72,11 +79,12 @@ uint32_t ConstructionSystem::remove(WorldSystem& world, const ActorRuntime& acto
         }
     }
     if (best == buildings_.end()) return NAUTILUS_NO_BUILDING;
+    if(!(world.permissions(actor,best->id)&NAUTILUS_ASSET_REMOVE))return NAUTILUS_OWNERSHIP_REQUIRED;
     if (world.facility_occupied(best->id)) return NAUTILUS_FACILITY_OCCUPIED;
     const auto& def = *world.config_.home.building(best->kind);
     if (world.assets_.give(actor.id,def.kit_item) != gamekit::inventory::InventoryError::none) return NAUTILUS_BAG_FULL;
     world.erase_facility(best->id);
-    buildings_.erase(best);
+    access_.erase(best->id);buildings_.erase(best);
     world.invalidate_obstacles();
     return NAUTILUS_REMOVED;
 }
@@ -91,6 +99,15 @@ bool ConstructionSystem::restore(const WorldSystem& world, const PlanetProgress&
             return false;
         buildings_.push_back(b);
     }
+    if(state.building_access.size()!=buildings_.size())return false;
+    for(const auto& row:state.building_access){
+        const auto& a=row.access;
+        if(!a.owner||!a.revision||a.scope>NAUTILUS_ASSET_SHARED||a.grants.size()>128||
+           (a.scope==NAUTILUS_ASSET_PUBLIC&&!a.grants.empty())||
+           std::none_of(buildings_.begin(),buildings_.end(),[&](const auto& b){return b.id==row.building_id;}))return false;
+        for(const auto& [member,rights]:a.grants)if(!member||member==a.owner||!rights||(rights&~NAUTILUS_ASSET_PUBLIC_RIGHTS))return false;
+        if(!access_.emplace(row.building_id,a).second)return false;
+    }
     next_id_ = state.next_building_id;
     return true;
 }
@@ -98,5 +115,36 @@ bool ConstructionSystem::restore(const WorldSystem& world, const PlanetProgress&
 void ConstructionSystem::capture(PlanetProgress& state) const {
     state.next_building_id = next_id_;
     state.buildings = buildings_;
+    state.building_access.clear();
+    for(const auto& [id,access]:access_)state.building_access.push_back({id,access});
 }
+nautilus_error ConstructionSystem::set_access(WorldSystem& world,const ActorRuntime& actor,uint64_t id,uint32_t scope,uint64_t revision){
+    if(scope>NAUTILUS_ASSET_SHARED||!id||!revision)return NAUTILUS_INVALID_ARGUMENT;
+    const auto* building=world.reachable_building(actor,id);
+    if(!building)return NAUTILUS_OUT_OF_REACH;
+    auto& a=access_.at(id);
+    if(!(a.permissions(WorldSystem::principal(actor))&NAUTILUS_ASSET_MANAGE))return NAUTILUS_DENIED;
+    if(a.revision!=revision||a.revision==UINT64_MAX)return NAUTILUS_STALE_REVISION;
+    if(a.scope==scope)return NAUTILUS_OK;
+    // 禁止通过权限切换私有化已有公共物资或正在执行的任务。
+    if(world.facility_occupied(id))return NAUTILUS_FACILITY_BUSY;
+    a.scope=scope;a.grants.clear();++a.revision;return NAUTILUS_OK;
+}
+nautilus_error ConstructionSystem::grant(WorldSystem& world,const ActorRuntime& actor,uint64_t id,uint64_t member,uint32_t rights,uint64_t revision){
+    if(!id||!member||!revision||(rights&~NAUTILUS_ASSET_PUBLIC_RIGHTS))return NAUTILUS_INVALID_ARGUMENT;
+    if(!world.reachable_building(actor,id))return NAUTILUS_OUT_OF_REACH;
+    auto& a=access_.at(id);
+    if(!(a.permissions(WorldSystem::principal(actor))&NAUTILUS_ASSET_MANAGE)||member==a.owner||a.scope==NAUTILUS_ASSET_PUBLIC)return NAUTILUS_DENIED;
+    if(a.revision!=revision||a.revision==UINT64_MAX)return NAUTILUS_STALE_REVISION;
+    if(const auto task=world.production_jobs_.find(id);task!=world.production_jobs_.end()&&
+       !task->second.public_output&&task->second.initiator==member&&
+       (rights&(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_CLAIM))!=(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_CLAIM))return NAUTILUS_FACILITY_BUSY;
+    if(!rights)a.grants.erase(member);
+    else{
+        if(a.grants.size()>=128&&!a.grants.contains(member))return NAUTILUS_NO_SPACE;
+        a.grants[member]=rights;
+    }
+    ++a.revision;return NAUTILUS_OK;
+}
+
 }

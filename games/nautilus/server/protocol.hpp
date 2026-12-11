@@ -63,15 +63,24 @@ inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,
         }
         return true;
     }
-    if(!(in>>id)||id<=0)return false;
+    if(op=="P"||op=="G"){
+        uint64_t building,revision,member=0;uint32_t value;
+        if(!(in>>building)||!building)return false;
+        if(op=="G"&&(!(in>>member)||!member))return false;
+        if(!(in>>value>>revision)||!revision||!end())return false;
+        result=op=="P"?game.player_set_access(session,seq,building,value,revision):
+            game.player_grant_access(session,seq,building,member,value,revision);
+        return true;
+    }
+    if(!(in>>id)||id<0)return false;
     if(op=="F"){
         int action,count;
         int64_t item;
-        if(!(in>>action>>item>>count)||!end()||item<0||action<1||action>6||count<1||count>999)return false;
+        if(!(in>>action>>item>>count)||!end()||item<0||action<NAUTILUS_DEPOSIT||action>NAUTILUS_USE_PILL||count<0||count>999||(!id&&action!=NAUTILUS_USE_PILL))return false;
         result=game.player_facility(session,seq,id,action,item,count);
         return true;
     }
-    if(!end())return false;
+    if(!id||!end())return false;
     if(op=="S")result=game.switch_player_item(session,seq,id);
     else if(op=="C"&&id<=5)result=game.player_craft(session,seq,id);
     else if(op=="B"&&id<=5)result=game.player_build(session,seq,id,0);
@@ -90,7 +99,7 @@ inline void write_motion_packet(std::ostream& o,uint64_t tick,const SurfaceScene
 }
 // 公共角色只发可见状态和装备模板。物品实例与钱包只从当前会话读取。
 inline std::string snapshot(SurfaceScene& g,const SurfaceScene::LocalView& view,int seat,int result,const InterestWorld& world,
-                            const Interest& interest,size_t online,std::span<const nautilus_impact> impacts,bool include_map,uint64_t movement_ack){
+                            const Interest& interest,size_t online,std::span<const nautilus_impact> impacts,bool include_map,uint64_t movement_ack,uint64_t session){
     std::ostringstream o;
     o<<std::setprecision(11)<<"{\"self\":"<<view.self<<",\"seat\":"<<seat
      <<",\"ack\":"<<movement_ack<<",\"tick\":"<<view.tick<<",\"result\":"<<result<<",\"gold\":"<<view.inventory.state.gold
@@ -173,6 +182,27 @@ inline std::string snapshot(SurfaceScene& g,const SurfaceScene::LocalView& view,
     rows("resources",g.resources(),[&](auto& x){o<<int(x.ready>0);});
     rows("bushes",g.bush_view(),[&](auto& x){o<<'['<<x.p<<','<<int(x.ready>0)<<']';});
     rows("buildings",g.buildings(),[&](auto& x){o<<'['<<x.id<<','<<x.kind<<','<<x.p<<','<<x.f<<','<<g.building_radius(x.kind)<<']';});
+    // 设施内容仅按本会话的实际距离和 VIEW 权限投影，不进入公开地图。
+    o<<",\"facilities\":[";
+    bool first_facility=true;
+    for(const auto& building:g.buildings()){
+        nautilus_asset_access access{};
+        if(g.player_building_access(session,building.id,access)!=NAUTILUS_OK)continue;
+        if(!first_facility)o<<',';first_facility=false;
+        o<<"{\"id\":"<<building.id<<",\"kind\":"<<building.kind<<",\"owner\":"<<access.owner
+         <<",\"scope\":"<<access.scope<<",\"revision\":"<<access.revision<<",\"permissions\":"<<access.permissions;
+        nautilus_facility_state state{};
+        if(g.player_facility_state(session,building.id,state)==NAUTILUS_OK){
+            o<<",\"phase\":"<<state.phase<<",\"capacity\":"<<state.capacity<<",\"remaining_ms\":"<<state.remaining_ms
+             <<",\"job_id\":"<<state.job_id<<",\"initiator\":"<<state.initiator<<",\"claimable\":"<<state.claimable
+             <<",\"output_count\":"<<state.output_count;
+            std::vector<nautilus_player_item> stored;
+            if(building.kind==NAUTILUS_WAREHOUSE&&g.player_warehouse_items(session,building.id,stored)==NAUTILUS_OK)
+                rows("items",stored,[&](const auto& x){o<<'['<<x.id<<','<<std::quoted(x.definition_id)<<','<<std::quoted(x.name)<<','<<x.quantity<<']';});
+        }
+        o<<'}';
+    }
+    o<<']';
     std::vector<nautilus_arrow> arrows(g.arrow_count());
     g.read_arrows(arrows);
     rows("arrows",arrows,[&](auto& x){o<<'['<<x.id<<','<<x.p<<','<<x.direction<<']';});

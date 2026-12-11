@@ -27,7 +27,7 @@ static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && o
 static_assert(sizeof(nautilus_snapshot)==128 && offsetof(nautilus_snapshot,dodge_phase)==120);
 static_assert(sizeof(nautilus_shop_state)==80);
 static_assert(sizeof(nautilus_resource)==40 && sizeof(nautilus_building)==64 && sizeof(nautilus_home_state)==56);
-static_assert(sizeof(nautilus_build_option)==80 && sizeof(nautilus_facility_state)==32);
+static_assert(sizeof(nautilus_build_option)==80 && sizeof(nautilus_facility_state)==64);
 static_assert(sizeof(nautilus_home_process)==152 && offsetof(nautilus_home_process,input_name)==24);
 static_assert(sizeof(nautilus_planet_state)==32 && sizeof(nautilus_terrain_sample)==8);
 static_assert(sizeof(nautilus_planet_record)==56 && sizeof(nautilus_universe_state)==40 && sizeof(nautilus_weather_state)==48);
@@ -305,6 +305,18 @@ nautilus_error nautilus_place_building(nautilus_context* c,uint32_t kind,double 
 nautilus_error nautilus_remove_building(nautilus_context* c,uint64_t id){
     if(!c||!id)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{return construction_result(c->active()->remove_building(id));});
+}
+nautilus_error nautilus_get_building_access(const nautilus_context* c,uint64_t id,nautilus_asset_access* out){
+    if(!c||!out||!id)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->active()->building_access(id,*out);});
+}
+nautilus_error nautilus_set_building_access(nautilus_context* c,uint64_t id,uint32_t scope,uint64_t revision){
+    if(!c)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->active()->set_building_access(id,scope,revision);});
+}
+nautilus_error nautilus_grant_building_access(nautilus_context* c,uint64_t id,uint64_t member,uint32_t rights,uint64_t revision){
+    if(!c||!c->host->directory().players().contains(member))return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->active()->grant_building_access(id,member,rights,revision);});
 }
 nautilus_error nautilus_get_facility(const nautilus_context* c,uint64_t id,nautilus_facility_state* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;

@@ -28,7 +28,7 @@ void WorldSystem::interact(const ActorRuntime& player){
     it->ready=config_.regrow;active_bushes_.push_back(size_t(it-bushes_.begin()));if(const auto index=actors_.index_of(player.id))actors_[*index].collection_mask()|=NAUTILUS_FOUND_BERRY;say(NAUTILUS_COLLECTED);
 }
 void WorldSystem::plant(const ActorRuntime& player){
-    if(!may_manage(player)){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
+    if(!principal(player)){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
     if(!assets_.owned_count(player.id,"nautilus_berry")&&!assets_.owned_count(player.id,"nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
     const auto p=player.pose.p;
     const bool near_building=std::any_of(buildings().begin(),buildings().end(),[&](const auto& b){return distance(p,b.p)<building_radius(b.kind)+.55;});

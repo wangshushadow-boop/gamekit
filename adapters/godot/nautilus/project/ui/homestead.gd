@@ -18,6 +18,12 @@ var preview_caption:=Label.new()
 var buildings:=OptionButton.new()
 var remove:=Button.new()
 var facility_status:=Label.new()
+var access_row:=HBoxContainer.new()
+var scope_choice:=OptionButton.new()
+var member_id:=LineEdit.new()
+var rights:=SpinBox.new()
+var access_revision:=0
+var selected_job:=0
 var warehouse:=VBoxContainer.new()
 var farm:=HBoxContainer.new()
 var furnace:=HBoxContainer.new()
@@ -75,6 +81,16 @@ func _ready()->void:
 	built.add_child(buildings)
 	add_button(built,remove,"收回设施",func():command.emit("remove_building",[selected(buildings)]))
 	box.add_child(facility_status)
+	box.add_child(access_row)
+	for title in ["公共","私人","共享"]:scope_choice.add_item(title)
+	access_row.add_child(scope_choice)
+	add_button(access_row,Button.new(),"设置权限",func():command.emit("set_building_access",[selected(buildings),scope_choice.selected,access_revision]))
+	member_id.placeholder_text="玩家ID"
+	access_row.add_child(member_id)
+	rights.min_value=0;rights.max_value=63;rights.value=31
+	rights.tooltip_text="权限位：查看1 存入2 取出4 使用8 领取16 拆除32；0撤销"
+	access_row.add_child(rights)
+	add_button(access_row,Button.new(),"授权",func():command.emit("grant_building_access",[selected(buildings),member_id.text.to_int(),int(rights.value),access_revision]))
 	box.add_child(warehouse)
 	add_transfer_row(deposit,deposit_amount,deposit_button,"存入",DEPOSIT)
 	add_transfer_row(withdraw,withdraw_amount,withdraw_button,"取出",WITHDRAW)
@@ -107,7 +123,7 @@ func add_transfer_row(choice:OptionButton,amount:SpinBox,button:Button,title:Str
 	choice.item_selected.connect(func(index):amount.max_value=int(choice.get_item_metadata(index).quantity);amount.value=1)
 
 func operate(operation:int)->void:
-	command.emit("facility_action",[selected(buildings),operation,0,0])
+	command.emit("facility_action",[selected(buildings),operation,selected_job if operation in [HARVEST,CLAIM] else 0,0])
 
 func stop_preview()->void:
 	previewing=false
@@ -187,8 +203,13 @@ func draw_home(game,state:Dictionary)->void:
 			nearest_id=building.id
 	set_options(buildings,instances,nearest_id)
 	var id:=selected(buildings)
-	remove.disabled=id==0
+	var access:Dictionary=game.building_access(id) if id!=0 else {}
+	var permission:int=access.get("permissions",0)
+	remove.disabled=(permission&32)==0
+	access_row.visible=(permission&64)!=0
+	access_revision=int(access.get("revision",0))
 	var detail:Dictionary=game.facility(id) if id!=0 else {}
+	selected_job=int(detail.get("job_id",0))
 	var kind:int=detail.get("kind",0)
 	var phase:int=detail.get("phase",0)
 	warehouse.visible=kind==3
@@ -201,6 +222,8 @@ func draw_home(game,state:Dictionary)->void:
 		facility_status.text="仓库　%d / %d 格"%[contents.size(),detail.capacity]
 		update_items(deposit,deposit_amount,deposit_button,game.inventory().get("items",[]))
 		update_items(withdraw,withdraw_amount,withdraw_button,contents)
+		deposit_button.disabled=deposit_button.disabled or (permission&2)==0
+		withdraw_button.disabled=withdraw_button.disabled or (permission&4)==0
 	elif kind==4 or kind==5:
 		var recipe:Dictionary=game.home_process(kind)
 		var status:Array=["待播种","生长中","可收获"] if kind==4 else ["待投料","炼制中","可领取"]
@@ -209,10 +232,10 @@ func draw_home(game,state:Dictionary)->void:
 		if not recipe.is_empty():
 			facility_status.text+="\n%s ×%d → %s ×%d · %s 秒"%[recipe.input_name,recipe.input_count,recipe.output_name,recipe.output_count,recipe.duration_s]
 			if kind==5:pill.tooltip_text="回复 %s 点生命"%recipe.heal_hp
-		sow.disabled=phase!=0
-		brew.disabled=phase!=0
-		harvest.disabled=phase!=2
-		claim.disabled=phase!=2
+		sow.disabled=phase!=0 or (permission&24)!=24
+		brew.disabled=phase!=0 or (permission&24)!=24
+		harvest.disabled=not detail.get("claimable",false)
+		claim.disabled=not detail.get("claimable",false)
 	else:
 		facility_status.text="靠近设施后可操作" if id!=0 else ""
 

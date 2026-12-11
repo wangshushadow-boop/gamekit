@@ -14,10 +14,18 @@ public:
         const Planet& planet,ActorRegistry& actors,PlayerAssetsSystem& assets,MessageSink messages={})
         :config_(config),scheduler_(scheduler),spatial_system_(spatial),planet_(planet),actors_(actors),assets_(assets),messages_(messages){}
     void initialize();
-    void set_owner(uint64_t owner) noexcept { owner_id_=owner; }
-    void set_facility_access(FacilityAccess access)noexcept{facility_access_=access;}
-    bool may_manage(const ActorRuntime& actor)const noexcept{
-        return GameRules::may_use_facility(facility_access_,owner_id_,actor.controller.player_id);
+    static uint64_t principal(const ActorRuntime& actor)noexcept{
+        return actor.present()&&actor.mode!=NAUTILUS_REST?actor.controller.player_id:0;
+    }
+    uint32_t permissions(const ActorRuntime& actor,uint64_t id)const noexcept{
+        const auto* access=construction_.access(id);return access?access->permissions(principal(actor)):0;
+    }
+    nautilus_error building_access(const ActorRuntime&,uint64_t,nautilus_asset_access&)const;
+    nautilus_error set_building_access(const ActorRuntime& actor,uint64_t id,uint32_t scope,uint64_t revision){
+        return construction_.set_access(*this,actor,id,scope,revision);
+    }
+    nautilus_error grant_building_access(const ActorRuntime& actor,uint64_t id,uint64_t member,uint32_t rights,uint64_t revision){
+        return construction_.grant(*this,actor,id,member,rights,revision);
     }
     bool near_shop(const ActorRuntime& actor)const{return distance(actor.pose.p,home_)<=config_.shop_reach;}
     nautilus_error facility_action(const ActorRuntime& player,uint64_t building_id,uint32_t operation,uint64_t item_id,uint32_t quantity);
@@ -49,16 +57,15 @@ public:
     bool validate_progress(const PlanetProgress& world)const;
     bool restore_progress(const PlanetProgress& world);
 private:
-    // 暂留 C 阶段的设施权限策略；所有权由目录提供，而非首位进入者。
-    uint64_t owner_id_=0;
-    FacilityAccess facility_access_=FacilityAccess::owner;
+    const nautilus_building* reachable_building(const ActorRuntime&,uint64_t id)const;
     const nautilus_building* reachable_facility(const ActorRuntime& player,uint64_t building_id) const;
     bool facility_occupied(uint64_t building_id) const;
     void erase_facility(uint64_t building_id);
     void capture_facilities(PlanetProgress& out) const;
     bool restore_facilities(const PlanetProgress& world);
-    // 农田和丹炉独立计时；完成后保留截止时间，直到成功收取产物。
-    std::map<uint64_t,uint64_t> facility_deadlines_;
+    // 任务持久实例与设施一一关联；产物领取时原子消费任务。
+    std::map<uint64_t,ProductionJob> production_jobs_;
+    uint64_t next_job_id_=1;
     void init_resources();
     void init_scenery();
     void update_home(double dt);

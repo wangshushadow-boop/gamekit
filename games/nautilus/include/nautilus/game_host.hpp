@@ -86,7 +86,6 @@ private:
     SceneRuntime& runtime(uint64_t id){return *scenes_.at(id);}
     const SceneRuntime& runtime(uint64_t id)const{return *scenes_.at(id);}
     void sleep_if_idle(uint64_t scene);
-    void refresh_owner(uint64_t planet);
     std::filesystem::path root_;
     GameRules rules_;
     std::shared_ptr<CharacterDomain> domain_;

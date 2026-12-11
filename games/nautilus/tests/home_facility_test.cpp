@@ -144,11 +144,11 @@ void warehouse(nautilus_context* ctx) {
     nautilus_snapshot snapshot{};
     CHECK(nautilus_submit_input(ctx, 0, 0, 0, NAUTILUS_PLANT) == NAUTILUS_OK);
     CHECK(nautilus_update(ctx, 20, &steps) == NAUTILUS_OK && steps == 1);
-    CHECK(nautilus_get_snapshot(ctx, &snapshot) == NAUTILUS_OK && snapshot.message == NAUTILUS_OWNERSHIP_REQUIRED);
+    CHECK(nautilus_get_snapshot(ctx, &snapshot) == NAUTILUS_OK && snapshot.message != NAUTILUS_OWNERSHIP_REQUIRED);
     nautilus_home_state after{};
     CHECK(nautilus_get_home(ctx, &after) == NAUTILUS_OK && after.wood == other.wood && after.stone == other.stone);
     CHECK(nautilus_facility_action(ctx, 0, NAUTILUS_USE_PILL, 0, 0) != NAUTILUS_DENIED);
-    CHECK(nautilus_facility_action(ctx, id, NAUTILUS_WITHDRAW, 1, 1) == NAUTILUS_DENIED);
+    CHECK(nautilus_facility_action(ctx, id, NAUTILUS_WITHDRAW, 1, 1) == NAUTILUS_OUT_OF_REACH);
     // 即使坏记录属于休眠星球，整份读档也必须失败且保留当前会话。
     auto broken = saved(ctx);
     facility_record(broken, id)["items"][0]["definition_id"] = "unknown_item";
@@ -166,9 +166,9 @@ void warehouse(nautilus_context* ctx) {
 // 模拟关掉客户端后经过足够长时间，避免真实等待作物或丹炉计时。
 void finish_offline(nautilus_context* ctx, uint64_t id) {
     auto data = saved(ctx);
-    auto task = facility_record(data, id);
+    auto task = facility_record(data, id)["job"];
     CHECK(task["ready_at_ms"].as<uint64_t>() > 1);
-    task["ready_at_ms"] = 1;
+    task["started_at_ms"] = 1;task["ready_at_ms"] = 2;
     CHECK(restore(ctx, data) == NAUTILUS_OK);
     CHECK(state(ctx, id).phase == 2 && state(ctx, id).remaining_ms == 0);
 }
@@ -197,7 +197,7 @@ void check_full_bag_claim(nautilus_context* ctx, uint64_t furnace) {
         }
     }
     CHECK(restore(ctx, full) == NAUTILUS_OK);
-    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, 0, 0) == NAUTILUS_NO_SPACE);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, state(ctx, furnace).job_id, 0) == NAUTILUS_NO_SPACE);
     CHECK(state(ctx, furnace).phase == 2 && !stack(ctx, "nautilus_healing_pill").id);
     CHECK(restore(ctx, ready) == NAUTILUS_OK);
 }
@@ -207,22 +207,22 @@ void production(nautilus_context* ctx) {
     CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_SOW, 0, 0) == NAUTILUS_OK);
     CHECK(state(ctx, plot).phase == 1 && state(ctx, plot).remaining_ms > 0);
     CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_SOW, 0, 0) != NAUTILUS_OK);
-    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, 0, 0) == NAUTILUS_NOT_READY);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, state(ctx, plot).job_id, 0) == NAUTILUS_NOT_READY);
     CHECK(nautilus_remove_building(ctx, plot) != NAUTILUS_OK);
     finish_offline(ctx, plot);
-    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, 0, 0) == NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, state(ctx, plot).job_id, 0) == NAUTILUS_OK);
     CHECK(state(ctx, plot).phase == 0);
-    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, 0, 0) != NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, state(ctx, plot).job_id, 0) != NAUTILUS_OK);
     CHECK(nautilus_remove_building(ctx, plot) == NAUTILUS_OK);
 
     const auto furnace = build(ctx, NAUTILUS_FURNACE);
     CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_BREW, 0, 0) == NAUTILUS_OK);
     CHECK(state(ctx, furnace).phase == 1);
-    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, 0, 0) == NAUTILUS_NOT_READY);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, state(ctx, furnace).job_id, 0) == NAUTILUS_NOT_READY);
     finish_offline(ctx, furnace);
     check_full_bag_claim(ctx, furnace);
-    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, 0, 0) == NAUTILUS_OK);
-    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, 0, 0) != NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, state(ctx, furnace).job_id, 0) == NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, state(ctx, furnace).job_id, 0) != NAUTILUS_OK);
     nautilus_player_attributes a{};
     CHECK(nautilus_get_player_attributes(ctx, &a) == NAUTILUS_OK);
     auto player_state = saved(ctx);

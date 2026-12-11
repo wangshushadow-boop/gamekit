@@ -127,6 +127,9 @@ protected:
         ClassDB::bind_method(D_METHOD("place_building","kind","rotation"), &NautilusBridge::place_building);
         ClassDB::bind_method(D_METHOD("remove_building","id"), &NautilusBridge::remove_building);
         ClassDB::bind_method(D_METHOD("home_process","kind"), &NautilusBridge::home_process);
+        ClassDB::bind_method(D_METHOD("building_access","id"), &NautilusBridge::building_access);
+        ClassDB::bind_method(D_METHOD("set_building_access","id","scope","revision"), &NautilusBridge::set_building_access);
+        ClassDB::bind_method(D_METHOD("grant_building_access","id","member","rights","revision"), &NautilusBridge::grant_building_access);
         ClassDB::bind_method(D_METHOD("facility","id"), &NautilusBridge::facility);
         ClassDB::bind_method(D_METHOD("facility_action","id","operation","item","quantity"), &NautilusBridge::facility_action);
         ClassDB::bind_method(D_METHOD("inventory_revision"), &NautilusBridge::inventory_revision);
@@ -579,6 +582,14 @@ public:
         row["output_count"]=value.output_count;
         return row;
     }
+    Dictionary building_access(int64_t id)const{
+        nautilus_asset_access a{};Dictionary row;
+        if(nautilus_get_building_access(ctx,id,&a)!=NAUTILUS_OK)return row;
+        row["owner"]=int64_t(a.owner);row["revision"]=int64_t(a.revision);row["scope"]=a.scope;row["permissions"]=a.permissions;
+        return row;
+    }
+    int set_building_access(int64_t id,uint32_t scope,int64_t revision){return nautilus_set_building_access(ctx,id,scope,revision);}
+    int grant_building_access(int64_t id,int64_t member,uint32_t rights,int64_t revision){return nautilus_grant_building_access(ctx,id,member,rights,revision);}
     Dictionary facility(int64_t id) const {
         nautilus_facility_state state{};
         Dictionary row;
@@ -586,7 +597,8 @@ public:
         row["kind"]=state.kind;
         row["phase"]=state.phase;
         row["remaining_ms"]=int64_t(state.remaining_ms);
-        row["capacity"]=state.capacity;
+        row["capacity"]=state.capacity;row["job_id"]=int64_t(state.job_id);row["initiator"]=int64_t(state.initiator);
+        row["claimable"]=state.claimable!=0;row["output_count"]=state.output_count;
         if(state.kind==NAUTILUS_WAREHOUSE){
             std::vector<nautilus_player_item> stored(state.item_count);
             uint32_t count=0;

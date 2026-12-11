@@ -94,10 +94,6 @@ bool GameHost::destroy_character(uint64_t id){
     if(!domain_->destroy(id))return false;
     locations_.erase(id);return directory_.remove_character(id);
 }
-void GameHost::refresh_owner(uint64_t planet){
-    for(const auto& [id,m]:directory_.mounts())if(m.planet_id==planet)
-        if(const auto it=scenes_.find(id);it!=scenes_.end())composer_.apply_access(*it->second,directory_.owner(planet),rules_.config().facility_access);
-}
 bool GameHost::claim_planet(uint64_t player,uint64_t planet){
     const auto old=rules_.plan_claim(directory_,player,planet);
     if(!old)return false;
@@ -105,16 +101,16 @@ bool GameHost::claim_planet(uint64_t player,uint64_t planet){
     if(!directory_.own_planet(planet,player))return false;
     try{if(!directory_.set_home(player,planet)){directory_.release_planet(planet);return false;}}
     catch(...){directory_.release_planet(planet);throw;}
-    if(*old){directory_.release_planet(*old);refresh_owner(*old);}
-    refresh_owner(planet);return true;
+    if(*old)directory_.release_planet(*old);
+    return true;
 }
 bool GameHost::abandon_planet(uint64_t player,uint64_t planet){
     if(!rules_.can_abandon(directory_,player,planet)||!directory_.release_planet(planet))return false;
-    refresh_owner(planet);return true;
+    return true;
 }
 bool GameHost::transfer_planet(uint64_t planet,uint64_t from,uint64_t to){
     if(!rules_.can_transfer(directory_,planet,from,to)||!directory_.transfer_planet(planet,from,to))return false;
-    refresh_owner(planet);return true;
+    return true;
 }
 void GameHost::bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t style){
     const auto universe=rules_.config().universe_id;
@@ -134,7 +130,6 @@ void GameHost::apply_rules(const std::filesystem::path& root,const std::string& 
             throw std::runtime_error("已有角色控制关系与新规则不相容");
         if(!validate_only){
             rules_.replace(next);
-            for(auto& [id,scene]:scenes_)composer_.apply_access(*scene,directory_.owner(directory_.mounts().at(id).planet_id),next.facility_access);
         }
         return;
     }
@@ -196,7 +191,7 @@ std::unique_ptr<SceneRuntime> GameHost::build_scene(SceneAddress address,bool va
     const auto& mount=directory_.mounts().at(address.scene_id);
     const auto planet=directory_.planets().find(mount.planet_id);
     return composer_.compose(root_,record,planet==directory_.planets().end()?nullptr:&planet->second,
-        directory_.owner(mount.planet_id),rules_.config().facility_access,domain_,tick_,validate_only);
+        domain_,tick_,validate_only);
 }
 bool GameHost::activate_scene(SceneAddress address){
     if(!directory_.valid_address(address))return false;

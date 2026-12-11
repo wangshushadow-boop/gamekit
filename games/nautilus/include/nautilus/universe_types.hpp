@@ -2,6 +2,7 @@
 #include "nautilus_api.h"
 #include "nautilus/actor/spatial_math.hpp"
 #include <array>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -38,19 +39,41 @@ struct StoredItem {
     std::string definition_id;
     uint32_t quantity=0,slot_index=0;
 };
-// 空设施仅有建筑实例。种植与生产任务使用绝对完成时间，离开星球也能继续。
+// 建筑的归属不随星球转让。公共资产默认开放；私有/共享资产按实例授权。
+// 成员授权仅用于当前建筑，未来组织域可提供稳定的组织成员关系。
+struct BuildingAccess {
+    uint64_t owner=0,revision=1;
+    uint32_t scope=NAUTILUS_ASSET_PUBLIC;
+    std::map<uint64_t,uint32_t> grants;
+    uint32_t permissions(uint64_t player)const noexcept{
+        if(!player)return 0;
+        if(player==owner)return NAUTILUS_ASSET_ALL;
+        if(scope==NAUTILUS_ASSET_PUBLIC)return NAUTILUS_ASSET_PUBLIC_RIGHTS;
+        const auto i=grants.find(player);
+        return i==grants.end()?0:i->second;
+    }
+};
+struct SavedBuildingAccess {uint64_t building_id=0;BuildingAccess access;};
+// 每个设施最多有一个执行中/待领取的任务。材料在启动时消费，产物冻结为启动时定义。
+struct ProductionJob {
+    uint64_t job_id=0,initiator=0,started_at_ms=0,ready_at_ms=0,revision=1;
+    std::string recipe_id,input_item,output_item;
+    uint32_t input_count=0,output_count=0;
+    bool public_output=false;
+    bool ready(uint64_t now)const noexcept{return now>=ready_at_ms;}
+};
 struct SavedFacility {
     uint64_t building_id=0;
-    std::string task_id;
-    uint64_t ready_at_ms=0;
+    std::optional<ProductionJob> job;
     std::vector<StoredItem> items;
 };
 struct PlanetProgress {
-    uint64_t saved_tick=0,friendship=0,merchant_gold=0,next_building_id=1;
+    uint64_t saved_tick=0,friendship=0,merchant_gold=0,next_building_id=1,next_job_id=1;
     uint32_t merchant_berries=0,merchant_seeds=0,merchant_tool_stock=1;
     std::array<double,NAUTILUS_GENERATED_RESOURCES> resource_ready{};
     std::vector<nautilus_bush> bushes;
     std::vector<nautilus_building> buildings;
+    std::vector<SavedBuildingAccess> building_access;
     std::vector<SavedFacility> facilities;
 };
 }

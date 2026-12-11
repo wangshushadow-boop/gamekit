@@ -9,9 +9,8 @@ public:
     explicit SceneComposer(const std::filesystem::path& root);
     static bool supports(SceneKind kind)noexcept{return kind==SceneKind::surface;}
     std::unique_ptr<SceneRuntime> compose(const std::filesystem::path& root,const SceneRecord& record,
-        const PlanetRecord* planet,uint64_t owner,FacilityAccess access,
+        const PlanetRecord* planet,
         const std::shared_ptr<CharacterDomain>& domain,uint64_t tick,bool validate_only)const;
-    void apply_access(SceneRuntime& scene,uint64_t owner,FacilityAccess access)const noexcept;
     void set_sampler(nautilus_pose_sampler sampler,void* user)noexcept{sampler_=sampler;sampler_user_=user;}
     void bind_sampler(SceneRuntime& scene)const;
     nautilus_error enable_native_physics(ActiveScenes& scenes);

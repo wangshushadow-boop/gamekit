@@ -1,5 +1,5 @@
 # 宇宙生成器 v1：三维有限区块，星球坐标单位独立于地表米制坐标。
-schema_version: 3 # 配置版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
+schema_version: 4 # 配置版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
 generator_version: 1 # 目录生成算法版本，改变算法时必须迁移｜指定宇宙目录使用的生成算法版本。同一版本和种子用于重复生成目录。
 universe_id: 1 # 宇宙持久编号，范围 1 至 2^53−1；场景地址和存档使用此值。
 seed: 20261201 # 全宇宙随机种子｜决定宇宙目录随机布局的整数种子。其他参数相同时同一个种子能重现相同布局。
@@ -20,5 +20,4 @@ lifecycle:
   auto_claim_spawn: true # 首次进入无主出生星球时按所有权规则尝试认领。
   on_disconnect: despawn # despawn 卸载角色运行壳；keep 保留无控制角色；ai 交由 AI 控制。
   allow_cross_universe: false # 是否允许旅行跨越宇宙关系；当前网络星图仍只展示所在宇宙。
-  facility_access: owner # owner 仅星球所有者；all 所有受玩家控制的驻留角色。
   control_access: owned # owned 仅控制名下角色；any 允许玩家取得任意尚未被玩家控制的驻留角色。

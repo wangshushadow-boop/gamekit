@@ -189,6 +189,29 @@ nautilus_error SurfaceScene::move_player_item(uint64_t session,uint64_t sequence
     return actor?inventory_system_.move_item(actor->id,item,bag,cell):NAUTILUS_DENIED;
 }
 
+nautilus_error SurfaceScene::player_set_access(uint64_t session,uint64_t seq,uint64_t id,uint32_t scope,uint64_t revision){
+    auto* actor=accept(session,seq);
+    return actor?world_system_.set_building_access(*actor,id,scope,revision):NAUTILUS_DENIED;
+}
+nautilus_error SurfaceScene::player_grant_access(uint64_t session,uint64_t seq,uint64_t id,uint64_t member,uint32_t rights,uint64_t revision){
+    auto* actor=accept(session,seq);
+    return actor?world_system_.grant_building_access(*actor,id,member,rights,revision):NAUTILUS_DENIED;
+}
+nautilus_error SurfaceScene::player_building_access(uint64_t session,uint64_t id,nautilus_asset_access& out)const{
+    const auto it=controllers_.find(session);
+    const auto* a=it==controllers_.end()?nullptr:resident_actor(it->second.character);
+    return a?world_system_.building_access(*a,id,out):NAUTILUS_DENIED;
+}
+nautilus_error SurfaceScene::player_facility_state(uint64_t session,uint64_t id,nautilus_facility_state& out)const{
+    const auto it=controllers_.find(session);
+    const auto* a=it==controllers_.end()?nullptr:resident_actor(it->second.character);
+    return a?world_system_.facility_state(*a,id,out):NAUTILUS_DENIED;
+}
+nautilus_error SurfaceScene::player_warehouse_items(uint64_t session,uint64_t id,std::vector<nautilus_player_item>& out)const{
+    const auto it=controllers_.find(session);
+    const auto* a=it==controllers_.end()?nullptr:resident_actor(it->second.character);
+    return a?world_system_.warehouse_items(*a,id,out):NAUTILUS_DENIED;
+}
 nautilus_error SurfaceScene::player_facility(uint64_t session,uint64_t sequence,uint64_t building,
                                     uint32_t op,uint64_t item,uint32_t count){
     auto* actor=accept(session,sequence);

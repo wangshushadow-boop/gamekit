@@ -11,7 +11,7 @@ $('address').value=secure?'wss://'+location.host+'/nautilus-ws':'ws://'+location
 const visualAssets=Promise.all([loadCameraConfig(),loadArt().catch(()=>null)]);
 const keys=new Set();
 let socket=null,state=null,draw=null,map=null,sequence=0,timer=0,lastFrame=0,raf=0;
-let heading=null,items=[];
+let heading=null,items=[],facilities=[];
 
 let realtime=null;
 const poses=new Map(),remoteBuffers=new Map();
@@ -37,7 +37,7 @@ function stop(reason){
     const old=socket;socket=null;
     if(old)old.close();
     clearInterval(timer);clearTimeout(joinTimeout);cancelAnimationFrame(raf);
-    draw?.dispose();draw=null;state=null;map=null;keys.clear();sequence=0;heading=null;items=[];
+    draw?.dispose();draw=null;state=null;map=null;keys.clear();sequence=0;heading=null;items=[];facilities=[];
     controls.hidden=true;login.hidden=false;login.querySelector('button').disabled=false;
     status.textContent=reason;
 }
@@ -147,6 +147,7 @@ function receive(packet,config,art){
         $('items').replaceChildren(...items.map(([id,,name,count])=>new Option(name+' ×'+count,id)));
         if(items.some(x=>String(x[0])===selected))$('items').value=selected;
     }
+    facilities=packet.facilities??[];refreshFacilities();
     status.textContent='星球 '+packet.planet_id+' · 本星球 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
     if(packet.result===8)status.textContent+=' · 无法前往所选星球';
 }
@@ -186,10 +187,44 @@ $('equip').onclick=()=>{
     const row=items.find(x=>String(x[0])===$('items').value);
     if(row&&row[5]>=0)send('E',row[0]+' '+row[5]);
 };
+const chosenFacility=()=>facilities.find(row=>String(row.id)===$('facility').value);
+function replaceOptions(select,rows){
+    const value=select.value;
+    if([...select.options].map(o=>o.value+' '+o.text).join('\n')===rows.map(r=>r[0]+' '+r[1]).join('\n'))return;
+    select.replaceChildren(...rows.map(([id,name])=>new Option(name,id)));
+    if(rows.some(r=>String(r[0])===value))select.value=value;
+}
+function refreshFacilities(){
+    const names=['','长椅','小屋','仓库','灵田','丹炉'];
+    replaceOptions($('facility'),facilities.map(row=>[row.id,names[row.kind]+' #'+row.id]));
+    const f=chosenFacility(),rights=f?.permissions??0,kind=f?.kind??0,phase=f?.phase??-1;
+    $('facility-state').textContent=f?'归属 '+f.owner+' · '+['公共','私人','共享'][f.scope]+(kind===4||kind===5?' · '+(['待生产','生产中','可领取'][phase]??''): ''):'靠近建筑后可操作';
+    replaceOptions($('stored'),(f?.items??[]).map(x=>[x[0],x[2]+' ×'+x[3]]));
+    for(const button of controls.querySelectorAll('[data-facility]')){
+        const op=Number(button.dataset.facility);
+        button.disabled=!({1:kind===3&&(rights&2),2:kind===3&&(rights&4)&&$('stored').options.length,
+            3:kind===4&&phase===0&&(rights&24)===24,4:kind===4&&f?.claimable,5:kind===5&&phase===0&&(rights&24)===24,
+            6:kind===5&&f?.claimable,8:rights&32,9:rights&64,10:(rights&64)&&f?.scope!==0}[op]);
+    }
+}
+$('facility').onchange=refreshFacilities;
+$('craft').onclick=()=>send('C',$('build-kind').value);
+$('build').onclick=()=>send('B',$('build-kind').value);
+for(const button of controls.querySelectorAll('[data-facility]'))button.onclick=()=>{
+    const f=chosenFacility();if(!f)return;
+    const op=Number(button.dataset.facility),id=f.id;
+    if(op===8)return send('R',String(id));
+    if(op===9)return send('P',[id,$('asset-scope').value,f.revision].join(' '));
+    if(op===10)return send('G',[id,$('asset-member').value,$('asset-rights').value,f.revision].join(' '));
+    const item=op===1?$('items').value:op===2?$('stored').value:[4,6].includes(op)?f.job_id:0;
+    const count=op<=2?Number($('transfer-amount').value):0;
+    if(op<=2&&(!item||!Number.isInteger(count)||count<1||count>999))return;
+    send('F',[id,op,item,count].join(' '));
+};
 for(const b of controls.querySelectorAll('[data-act]'))b.onclick=()=>move(Number(b.dataset.act));
 const actions={KeyG:30,KeyE:1,KeyR:2,KeyQ:18,Digit1:24,Digit2:25,Digit3:26,Digit4:27,Space:28};
 window.addEventListener('keydown',e=>{
-    if(!state||e.target.tagName==='SELECT'||e.metaKey)return;
+    if(!state||['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)||e.metaKey)return;
     keys.add(e.code);
     if(e.code in actions&&!e.repeat){e.preventDefault();move(actions[e.code]);}
 });

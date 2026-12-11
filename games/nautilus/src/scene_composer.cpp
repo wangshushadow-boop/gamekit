@@ -11,7 +11,7 @@ std::unique_ptr<SurfaceScene> SceneComposer::make_surface(const std::filesystem:
     return std::unique_ptr<SurfaceScene>(new SurfaceScene(root,seed,planet,style,generation,std::move(domain)));
 }
 std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path& root,const SceneRecord& record,
-    const PlanetRecord* planet,uint64_t owner,FacilityAccess access,const std::shared_ptr<CharacterDomain>& domain,
+    const PlanetRecord* planet,const std::shared_ptr<CharacterDomain>& domain,
     uint64_t tick,bool validate_only)const{
     if(!valid_scene_data(record.kind,record.data))throw std::invalid_argument("场景类型与数据不一致");
     switch(record.kind){
@@ -34,7 +34,6 @@ std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path
 #ifdef NAUTILUS_PLANET_PHYSICS
             if(native_physics_&&!validate_only)scene->enable_planet_physics();
 #endif
-            apply_access(*scene,owner,access);
             scene->set_climate(climates_.at(planet->style-NAUTILUS_FOREST));scene->set_time(tick);
             bind_sampler(*scene);
             return scene;
@@ -43,12 +42,6 @@ std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path
         case SceneKind::space:case SceneKind::interior:return {};
     }
     return {};
-}
-void SceneComposer::apply_access(SceneRuntime& runtime,uint64_t owner,FacilityAccess access)const noexcept{
-    if(runtime.kind()==SceneKind::surface){
-        auto& scene=static_cast<SurfaceScene&>(runtime);
-        scene.set_planet_owner(owner);scene.set_facility_access(access);
-    }
 }
 void SceneComposer::bind_sampler(SceneRuntime& runtime)const{
     if(runtime.kind()==SceneKind::surface){

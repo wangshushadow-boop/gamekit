@@ -65,6 +65,7 @@ public:
 
     const GearCatalog& catalog()const noexcept{return catalog_;}
     size_t gear_count()const noexcept{return catalog_.size();}
+    bool valid_item(std::string_view id)const{return bool(inventory_.get_definition(id));}
     std::string item_display_name(std::string_view id)const{return inventory_.get_definition(id).value.name;}
     int gear_index(std::string_view definition)const noexcept{return catalog_.index(definition);}
     std::string_view gear_name(uint32_t index)const{return catalog_.at(index).definition_id;}

@@ -22,6 +22,15 @@ var player_hud:=preload("res://hud.gd").new()
 var status:=Label.new()
 var bag:=OptionButton.new()
 var building:=OptionButton.new()
+var facility_choice:=OptionButton.new()
+var stored_choice:=OptionButton.new()
+var transfer_amount:=SpinBox.new()
+var access_scope:=OptionButton.new()
+var access_member:=LineEdit.new()
+var access_rights:=SpinBox.new()
+var facility_buttons:Dictionary={}
+var facility_label:=Label.new()
+var facility_panel:=VBoxContainer.new()
 var destinations:=OptionButton.new()
 var planets:Array=[]
 var markers:Dictionary={}
@@ -120,7 +129,7 @@ func _ready()->void:
 	for title in ["长椅","小屋","仓库","灵田","丹炉"]:building.add_item(title)
 	button(row,"制作",func():send("C",str(building.selected+1)))
 	button(row,"放置",func():send("B",str(building.selected+1)))
-	button(row,"拆最近",remove_nearest)
+	setup_facilities(hud)
 	var invite:=Button.new()
 	invite.text="复制网页加入码"
 	invite.pressed.connect(func():DisplayServer.clipboard_set(discovery.public_ticket))
@@ -237,15 +246,121 @@ func switch_item()->void:
 	if bag.selected>=0 and int(latest.items[bag.selected][5])==0:
 		send("S",str(int(latest.items[bag.selected][0])))
 
-func remove_nearest()->void:
-	var best:=INF
-	var id:=0
-	for row in frame.state.buildings:
-		var distance:float=frame.state.actors[0].p.distance_to(row.p)
-		if distance<best:
-			best=distance
-			id=row.id
-	if id:send("R",str(id))
+func setup_facilities(parent:Control)->void:
+	parent.add_child(facility_panel)
+	facility_panel.add_child(facility_choice)
+	facility_panel.add_child(facility_label)
+	facility_panel.add_child(stored_choice)
+	transfer_amount.min_value=1
+	transfer_amount.max_value=999
+	transfer_amount.value=1
+	facility_panel.add_child(transfer_amount)
+	var operations:=HBoxContainer.new()
+	facility_panel.add_child(operations)
+	for entry in [[1,"存入"],[2,"取出"],[3,"播种"],[4,"收获"],[5,"炼制"],[6,"领取"],[8,"拆除"]]:
+		var action:int=entry[0]
+		var b:=Button.new()
+		b.text=entry[1]
+		b.focus_mode=Control.FOCUS_NONE
+		b.pressed.connect(func():facility_command(action))
+		operations.add_child(b)
+		facility_buttons[action]=b
+	var access:=HBoxContainer.new()
+	facility_panel.add_child(access)
+	for title in ["公共","私人","共享"]:access_scope.add_item(title)
+	access.add_child(access_scope)
+	var set_scope:=Button.new()
+	set_scope.text="设置权限"
+	set_scope.pressed.connect(func():facility_command(9))
+	access.add_child(set_scope)
+	facility_buttons[9]=set_scope
+	access_member.placeholder_text="玩家ID"
+	access.add_child(access_member)
+	access_rights.min_value=0
+	access_rights.max_value=63
+	access_rights.value=31
+	access_rights.tooltip_text="查看1 存入2 取出4 使用8 领取16 拆除32；0撤销"
+	access.add_child(access_rights)
+	var grant:=Button.new()
+	grant.text="授权"
+	grant.pressed.connect(func():facility_command(10))
+	access.add_child(grant)
+	facility_buttons[10]=grant
+	facility_choice.item_selected.connect(func(_i):refresh_facility_controls())
+	refresh_facility_controls()
+
+func chosen_facility()->Dictionary:
+	if facility_choice.selected<0:return {}
+	var id:int=facility_choice.get_item_metadata(facility_choice.selected)
+	for row in latest.get("facilities",[]):
+		if int(row.id)==id:return row
+	return {}
+
+func refresh_facilities()->void:
+	var selected:int=facility_choice.get_item_metadata(facility_choice.selected) if facility_choice.selected>=0 else 0
+	var previous:Array=[]
+	for i in facility_choice.item_count:previous.append(facility_choice.get_item_metadata(i))
+	var ids:Array=[]
+	for row in latest.get("facilities",[]):ids.append(int(row.id))
+	if previous!=ids:
+		facility_choice.clear()
+		for row in latest.get("facilities",[]):
+			facility_choice.add_item("%s #%d"%[["","长椅","小屋","仓库","灵田","丹炉"][int(row.kind)],int(row.id)])
+			facility_choice.set_item_metadata(facility_choice.item_count-1,int(row.id))
+			if int(row.id)==selected:facility_choice.select(facility_choice.item_count-1)
+	refresh_facility_controls()
+
+func refresh_facility_controls()->void:
+	var row:=chosen_facility()
+	var rights:int=row.get("permissions",0)
+	var kind:int=row.get("kind",0)
+	var phase:int=row.get("phase",-1)
+	var scope:int=row.get("scope",0)
+	facility_label.text="靠近建筑后可操作" if row.is_empty() else "归属 %d · %s · %s"%[int(row.owner),["公共","私人","共享"][scope],["待生产","生产中","可领取"][phase] if phase>=0 and kind in [4,5] else "设施"]
+	var item_id:int=stored_choice.get_item_metadata(stored_choice.selected) if stored_choice.selected>=0 else 0
+	var prior:Array=[]
+	for i in stored_choice.item_count:prior.append(stored_choice.get_item_metadata(i))
+	var ids:Array=[]
+	for item in row.get("items",[]):ids.append(int(item[0]))
+	if prior!=ids:
+		stored_choice.clear()
+		for item in row.get("items",[]):
+			stored_choice.add_item("%s ×%d"%[item[2],int(item[3])])
+			stored_choice.set_item_metadata(stored_choice.item_count-1,int(item[0]))
+			if int(item[0])==item_id:stored_choice.select(stored_choice.item_count-1)
+	for action in facility_buttons:
+		var allowed:=false
+		match action:
+			1:allowed=kind==3 and (rights&2)!=0
+			2:allowed=kind==3 and (rights&4)!=0 and stored_choice.item_count>0
+			3:allowed=kind==4 and phase==0 and (rights&24)==24
+			4:allowed=kind==4 and bool(row.get("claimable",false))
+			5:allowed=kind==5 and phase==0 and (rights&24)==24
+			6:allowed=kind==5 and bool(row.get("claimable",false))
+			8:allowed=(rights&32)!=0
+			9:allowed=(rights&64)!=0
+			10:allowed=(rights&64)!=0 and scope!=0
+		facility_buttons[action].disabled=not allowed
+
+func facility_command(action:int)->void:
+	var row:=chosen_facility()
+	if row.is_empty():return
+	var id:int=row.id
+	if action==8:send("R",str(id));return
+	if action==9:send("P","%d %d %d"%[id,access_scope.selected,int(row.revision)]);return
+	if action==10:send("G","%d %d %d %d"%[id,access_member.text.to_int(),int(access_rights.value),int(row.revision)]);return
+	var item:=0
+	var quantity:=0
+	if action==1:
+		if bag.selected<0:return
+		item=int(bag.get_item_metadata(bag.selected))
+		quantity=int(transfer_amount.value)
+	elif action==2:
+		if stored_choice.selected<0:return
+		item=int(stored_choice.get_item_metadata(stored_choice.selected))
+		quantity=int(transfer_amount.value)
+	elif action in [4,6]:item=int(row.get("job_id",0))
+	send("F","%d %d %d %d"%[id,action,item,quantity])
 
 func release_mouse()->void:
 	if capture:
@@ -403,12 +518,13 @@ func receive(packet:Dictionary)->void:
 		markers[id]=marker
 	update_hand_bindings(state,true)
 	latest=packet
+	refresh_facilities()
 	if packet.has("live_rules"):
 		if not tuning.sync_rules(packet.live_rules,int(packet.seat)==1,int(packet.tuning_ack),str(packet.tuning_error).hex_decode().get_string_from_utf8()):
 			stop("本机无法加载服务端配置："+tuning.status.text)
 			return
 	tools_menu.show()
-	var result:String={0:"",8:"无法前往所选星球",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"需要主人权限"}.get(int(packet.result),"操作未完成")
+	var result:String={0:"",8:"无法前往所选星球",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"无建筑操作权限",16:"状态已变化，请刷新"}.get(int(packet.result),"操作未完成")
 	status.text="星球 %d · 金币 %d · 本星球 %d 人"%[int(packet.planet_id),int(packet.gold),int(packet.online_count)]
 	if not markers.is_empty():status.text+=" · %d 位队友在附近"%markers.size()
 	if not result.is_empty():status.text+="\n"+result
