@@ -98,12 +98,12 @@ inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,
     }
     if(op=="B"){
         uint32_t scope;
-        if(id<1||id>UINT32_MAX||!g.building_definition(static_cast<uint32_t>(id))||!(in>>scope)||scope>NAUTILUS_ASSET_SHARED||!end())return false;
+        if(id<1||id>UINT32_MAX||!game.building_definition(static_cast<uint32_t>(id))||!(in>>scope)||scope>NAUTILUS_ASSET_SHARED||!end())return false;
         result=game.player_build(session,seq,id,0,scope);return true;
     }
     if(!id||!end())return false;
     if(op=="S")result=game.switch_player_item(session,seq,id);
-    else if(op=="C"&&id<=UINT32_MAX&&g.building_definition(static_cast<uint32_t>(id)))result=game.player_craft(session,seq,id);
+    else if(op=="C"&&id<=UINT32_MAX&&game.building_definition(static_cast<uint32_t>(id)))result=game.player_craft(session,seq,id);
     else if(op=="R")result=game.player_remove(session,seq,id);
     else return false;
     return true;

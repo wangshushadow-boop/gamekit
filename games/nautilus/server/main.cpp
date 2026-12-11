@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
         lan::LiveRules live(*world, argv[1], active_rules);
         if (override_path && *override_path) world->apply_rules(live.data_root(),"world.yaml",false);
         world->start_host(live.data_root(),lan::Poses::sample,&poses);
-        store.checkpoint(*world);
+        store.checkpoint(*world);store.wait();
         lan::serve_universe(*world, live, store, argc >= 4 ? argv[3] : "127.0.0.1",
                           argc >= 5 ? std::stoi(argv[4]) : 28777);
     } catch (const std::exception& e) {

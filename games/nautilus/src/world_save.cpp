@@ -261,11 +261,21 @@ std::string GameHost::save_delta(uint64_t player,bool simulation_assets)const{
         }
     };
     if(player){
-        const auto& binding=online_.at(player);capture_scene(binding.address.scene_id);capture_player(binding.character_id);
-        const auto* r=asset_receipt(player);if(r){receipts.push_back(encode_transaction(*r));if(r->request.starts_with("O "))encode_organizations(n,organizations());}
+        const auto& binding=online_.at(player);const auto* r=asset_receipt(player);
+        if(!r)throw std::logic_error("缺少待提交资产事务");
+        receipts.push_back(encode_transaction(*r));
+        // 组织命令只更新组织关系；背包、快捷栏和装备不捕获任何场景。
+        const auto op=r->request.front();
+        if(op=='O')encode_organizations(n,organizations());
+        else{
+            capture_player(binding.character_id);
+            if(op=='P'||op=='G'||op=='F'||op=='B'||op=='R'||op=='J'||op=='L')capture_scene(binding.address.scene_id);
+        }
     }else if(simulation_assets){
         std::set<uint64_t> scene_ids,character_ids;
-        for(auto id:simulation_transactions_){const auto& r=asset_transactions_.at(id);receipts.push_back(encode_transaction(r));scene_ids.insert(r.address.scene_id);character_ids.insert(r.character);}
+        for(auto id:simulation_transactions_){const auto& r=asset_transactions_.at(id);receipts.push_back(encode_transaction(r));
+            if(!r.request.starts_with("equip ")&&!r.request.starts_with("unequip ")&&!r.request.starts_with("move ")&&!r.request.starts_with("rename_bag "))scene_ids.insert(r.address.scene_id);
+            character_ids.insert(r.character);}
         for(auto id:scene_ids)capture_scene(id);
         for(auto id:character_ids)capture_player(id);
     }else{

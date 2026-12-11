@@ -18,6 +18,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
     bool dirty = false, motion_only = false;
 
     auto poll = [&] {
+        store.ready(); // 传播写入失败，即使当前没有客户端。
         auto fd = listener.accept_client();
         if (fd.get() >= 0) clients.emplace_back(std::move(fd));
         std::erase_if(clients, [&](auto& c) {
@@ -67,7 +68,8 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         dirty=world.step_host()||dirty;
         // 只捕获本次资产日志涉及的角色、场景和事务。
         if(world.has_simulation_assets())store.commit_simulation_assets(world);
-        motion_only=!motion_only;
+        const bool publish=store.ready();
+        if(publish)motion_only=!motion_only;
         // 场景绑定与角色实例标识独立；AOI 仍按场景隔离。
         std::map<uint64_t,std::vector<PlanetConnection*>> groups;
         for(auto& c:clients){
@@ -77,6 +79,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         for(auto& [id,players]:groups){
             auto& game=world.surface_scene(id);
             collect_action_feedback(game,players);
+            if(!publish)continue;
             write_datagrams(listener.udp(),game,players,rules.interest);
             if(motion_only)send_motion(game,players,now);
             else send_frame(game,players,now,rules,world);
@@ -84,10 +87,11 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
     };
     run_loop(poll, step, [&](Clock::time_point now) {
         if (!dirty || now < checkpoint) return;
-        try { store.checkpoint_active(world); dirty = false; }
-        catch (const std::exception& e) { std::cerr << e.what() << '\n'; }
+        // 周期快照不与前一批写入堆叠；必要资产事务仍逐批排队。
+        if(!store.ready())return;
+        store.checkpoint_active(world);dirty=false;
         checkpoint = now + 3s;
     });
-    store.checkpoint_active(world);
+    store.checkpoint_active(world);store.wait();
 }
 }

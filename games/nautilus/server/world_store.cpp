@@ -4,6 +4,10 @@
 #include <yaml-cpp/yaml.h>
 #include <stdexcept>
 #include <string>
+#include <algorithm>
+#include <map>
+#include <tuple>
+#include <vector>
 
 namespace nautilus::lan {
 namespace {
@@ -55,18 +59,58 @@ WorldStore::WorldStore(const std::filesystem::path& path)
     auto version=statement(db,"PRAGMA user_version");
     if(sqlite3_step(version.get())!=SQLITE_ROW)throw std::runtime_error("无法读取数据库版本");
     const auto current=sqlite3_column_int(version.get(),0);version.reset();
-    if(current!=0&&current!=1)throw std::runtime_error("不兼容的世界数据库版本");
+    if(current!=0&&current!=2)throw std::runtime_error("不兼容的世界数据库版本");
     if(current==0){
         Transaction tx(db);
         exec(db,"CREATE TABLE metadata(key TEXT PRIMARY KEY,body TEXT NOT NULL) WITHOUT ROWID;"
                 "CREATE TABLE records(kind TEXT NOT NULL,id INTEGER NOT NULL,serial INTEGER NOT NULL,body TEXT NOT NULL,"
-                "PRIMARY KEY(kind,id,serial)) WITHOUT ROWID; PRAGMA user_version=1;");
+                "PRIMARY KEY(kind,id,serial)) WITHOUT ROWID; PRAGMA user_version=2;");
         tx.commit();
     }
     exec(db,"CREATE TEMP TABLE checkpoint_seen(kind TEXT,id INTEGER,serial INTEGER,PRIMARY KEY(kind,id,serial)) WITHOUT ROWID;");
+    writer_=std::thread([this]{write_loop();});
+}
+WorldStore::~WorldStore(){
+    {std::lock_guard lock(mutex_);stopping_=true;}
+    condition_.notify_all();
+    if(writer_.joinable())writer_.join();
+}
+void WorldStore::enqueue(std::string encoded,bool full)const{
+    std::unique_lock lock(mutex_);
+    // 有界队列；磁盘持续落后时才反压，正常情况下模拟不等待磁盘。
+    condition_.wait(lock,[&]{return failure_||pending_.size()<32;});
+    if(failure_)std::rethrow_exception(failure_);
+    pending_.push_back({std::move(encoded),full});condition_.notify_all();
+}
+void WorldStore::write_loop(){
+    for(;;){
+        WriteBatch batch;
+        {
+            std::unique_lock lock(mutex_);
+            condition_.wait(lock,[&]{return stopping_||!pending_.empty();});
+            if(pending_.empty())return;
+            batch=std::move(pending_.front());pending_.pop_front();writing_=true;condition_.notify_all();
+        }
+        try{persist(batch.encoded,batch.full);}
+        catch(...){
+            std::lock_guard lock(mutex_);failure_=std::current_exception();pending_.clear();writing_=false;condition_.notify_all();return;
+        }
+        {std::lock_guard lock(mutex_);writing_=false;condition_.notify_all();}
+    }
+}
+bool WorldStore::ready()const{
+    std::lock_guard lock(mutex_);
+    if(failure_)std::rethrow_exception(failure_);
+    return pending_.empty()&&!writing_;
+}
+void WorldStore::wait()const{
+    std::unique_lock lock(mutex_);
+    condition_.wait(lock,[&]{return failure_||(pending_.empty()&&!writing_);});
+    if(failure_)std::rethrow_exception(failure_);
 }
 
 std::unique_ptr<GameHost> WorldStore::load(const std::filesystem::path& root){
+    wait(); // 加载仅发生于启动阶段，先确保没有尚未完成的写入。
     auto* db=database_.get();Node document(YAML::NodeType::Map);
     auto meta=statement(db,"SELECT key,body FROM metadata ORDER BY key");
     int rc;bool found=false;
@@ -75,14 +119,36 @@ std::unique_ptr<GameHost> WorldStore::load(const std::filesystem::path& root){
     if(!found)return {};
     for(const char* kind:{"scenes","characters","asset_transactions"})document[kind]=Node(YAML::NodeType::Sequence);
     document["relationships"]["character_locations"]=Node(YAML::NodeType::Sequence);
-    auto records=statement(db,"SELECT kind,body FROM records ORDER BY kind,id,serial");
+    std::map<uint64_t,Node> scenes,characters;
+    using OrderedRows=std::vector<std::pair<uint64_t,Node>>;
+    std::map<std::pair<std::string,uint64_t>,OrderedRows> children;
+    auto records=statement(db,"SELECT kind,id,serial,body FROM records ORDER BY kind,id,serial");
     while((rc=sqlite3_step(records.get()))==SQLITE_ROW){
-        const auto kind=read_text(records.get(),0);auto row=YAML::Load(read_text(records.get(),1));
-        if(kind=="character_locations")document["relationships"][kind].push_back(row);
-        else if(kind=="scenes"||kind=="characters"||kind=="asset_transactions")document[kind].push_back(row);
-        else throw std::runtime_error("未知世界数据库记录类型");
+        const auto kind=read_text(records.get(),0);const auto id=static_cast<uint64_t>(sqlite3_column_int64(records.get(),1));
+        auto row=YAML::Load(read_text(records.get(),3));
+        if(kind=="scenes")scenes.emplace(id,row);
+        else if(kind=="characters")characters.emplace(id,row);
+        else if(kind=="character_locations")document["relationships"][kind].push_back(row);
+        else if(kind=="asset_transactions")document[kind].push_back(row);
+        else if(kind=="scene_buildings"||kind=="scene_building_access"||kind=="scene_facilities"||kind=="scene_production_history"||
+                kind=="character_equipped"||kind=="character_stacks"){
+            children[{kind,id}].emplace_back(row["order"].as<uint64_t>(),row["entity"]);
+        }else throw std::runtime_error("未知世界数据库记录类型");
     }
     if(rc!=SQLITE_DONE)require_sql(db,rc);
+    for(auto& [key,rows]:children){
+        const auto& [kind,id]=key;
+        std::sort(rows.begin(),rows.end(),[](const auto& a,const auto& b){return a.first<b.first;});
+        Node target=kind.starts_with("scene_")?scenes.at(id)["data"]["progress"][kind.substr(6)]:characters.at(id)[kind.substr(10)];
+        if(!target.IsSequence()||target.size())throw std::runtime_error("数据库子记录缺少父实体");
+        uint64_t order=0;
+        for(const auto& [position,entity]:rows){
+            if(position!=order++)throw std::runtime_error("数据库子记录顺序异常");
+            target.push_back(entity);
+        }
+    }
+    for(const auto& [id,row]:scenes)document["scenes"].push_back(row);
+    for(const auto& [id,row]:characters)document["characters"].push_back(row);
     return GameHost::restore(root,YAML::Dump(document),false);
 }
 
@@ -94,21 +160,52 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
         const auto value=YAML::Dump(body);bind_text(db,metadata.get(),1,key);bind_text(db,metadata.get(),2,value);done(db,metadata.get());
     };
     // 全量结构同步也只更新发生变化的记录；活跃区增量不扫描休眠场景。
-    if(full)exec(db,"DELETE FROM checkpoint_seen; DELETE FROM metadata WHERE key='local_selection';");
+    exec(db,"DELETE FROM checkpoint_seen;");
+    if(full)exec(db,"DELETE FROM metadata WHERE key='local_selection';");
     auto records=statement(db,"INSERT INTO records(kind,id,serial,body) VALUES(?1,?2,?3,?4) "
         "ON CONFLICT(kind,id,serial) DO UPDATE SET body=excluded.body WHERE body<>excluded.body");
     auto seen=statement(db,"INSERT INTO checkpoint_seen(kind,id,serial) VALUES(?1,?2,?3)");
-    auto put_rows=[&](std::string_view kind,const Node& rows,const char* id_key,bool history=false){
-        if(!rows.IsSequence())throw std::runtime_error("增量记录不是序列");
-        for(const auto& row:rows){
-            const auto id=row[id_key].as<uint64_t>(),serial=history?row["serial"].as<uint64_t>():0;
-            const auto body=YAML::Dump(row);
-            bind_text(db,records.get(),1,kind);bind_id(db,records.get(),2,id);bind_id(db,records.get(),3,serial);bind_text(db,records.get(),4,body);done(db,records.get());
-            if(full){bind_text(db,seen.get(),1,kind);bind_id(db,seen.get(),2,id);bind_id(db,seen.get(),3,serial);done(db,seen.get());}
-        }
+    auto put_row=[&](std::string_view kind,uint64_t id,uint64_t serial,const Node& row){
+        const auto body=YAML::Dump(row);
+        bind_text(db,records.get(),1,kind);bind_id(db,records.get(),2,id);bind_id(db,records.get(),3,serial);bind_text(db,records.get(),4,body);done(db,records.get());
+        bind_text(db,seen.get(),1,kind);bind_id(db,seen.get(),2,id);bind_id(db,seen.get(),3,serial);done(db,seen.get());
     };
-    put_rows("scenes",n["scenes"],"scene_id");
-    put_rows("characters",n["characters"],"character_id");
+    auto put_rows=[&](std::string_view kind,const Node& rows,const char* id_key){
+        if(!rows.IsSequence())throw std::runtime_error("增量记录不是序列");
+        for(const auto& row:rows)put_row(kind,row[id_key].as<uint64_t>(),0,row);
+    };
+    auto remove_children=statement(db,"DELETE FROM records WHERE kind=?1 AND id=?2 AND NOT EXISTS("
+        "SELECT 1 FROM checkpoint_seen s WHERE s.kind=records.kind AND s.id=records.id AND s.serial=records.serial)");
+    // 父记录仅保留自身字段；物品、建筑、权限、设施、生产历史使用独立主键。
+    auto split=[&](Node parent,uint64_t id,const char* field,const char* kind,const char* child_id){
+        if(parent&&!parent.IsNull()){
+            const auto children=YAML::Clone(parent[field]);
+            if(!children.IsSequence())throw std::runtime_error("实体子记录不是序列");
+            parent[field]=Node(YAML::NodeType::Sequence);
+            uint64_t order=0;
+            for(const auto& child:children){
+                Node body;body["order"]=order++;body["entity"]=child;
+                put_row(kind,id,child[child_id].as<uint64_t>(),body);
+            }
+        }
+        if(!full){bind_text(db,remove_children.get(),1,kind);bind_id(db,remove_children.get(),2,id);done(db,remove_children.get());}
+    };
+    for(const auto& source:n["scenes"]){
+        auto row=YAML::Clone(source);const auto id=row["scene_id"].as<uint64_t>();
+        Node progress=Node(YAML::NodeType::Null);
+        if(!row["data"].IsNull())progress=row["data"]["progress"];
+        split(progress,id,"buildings","scene_buildings","id");
+        split(progress,id,"building_access","scene_building_access","building_id");
+        split(progress,id,"facilities","scene_facilities","building_id");
+        split(progress,id,"production_history","scene_production_history","job_id");
+        put_row("scenes",id,0,row);
+    }
+    for(const auto& source:n["characters"]){
+        auto row=YAML::Clone(source);const auto id=row["character_id"].as<uint64_t>();
+        split(row,id,"equipped","character_equipped","item_id");
+        split(row,id,"stacks","character_stacks","item_id");
+        put_row("characters",id,0,row);
+    }
     put_rows("asset_transactions",n["asset_transactions"],"transaction_id");
     put_rows("character_locations",full?n["relationships"]["character_locations"]:n["character_locations"],"character_id");
     for(const auto& row:n){
@@ -118,11 +215,12 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
             auto relations=YAML::Clone(row.second);relations.remove("character_locations");put_meta(key,relations);
         }else put_meta(key,row.second);
     }
-    if(full)exec(db,"DELETE FROM records WHERE NOT EXISTS(SELECT 1 FROM checkpoint_seen s WHERE s.kind=records.kind AND s.id=records.id AND s.serial=records.serial); DELETE FROM checkpoint_seen;");
+    if(full)exec(db,"DELETE FROM records WHERE NOT EXISTS(SELECT 1 FROM checkpoint_seen s WHERE s.kind=records.kind AND s.id=records.id AND s.serial=records.serial);");
+    exec(db,"DELETE FROM checkpoint_seen;");
     tx.commit();
 }
-void WorldStore::checkpoint(const GameHost& world)const{persist(world.save(),true);}
-void WorldStore::checkpoint_active(const GameHost& world)const{persist(world.save_delta(),false);}
-void WorldStore::commit_asset(const GameHost& world,uint64_t player)const{persist(world.save_delta(player),false);}
-void WorldStore::commit_simulation_assets(const GameHost& world)const{persist(world.save_delta(0,true),false);}
+void WorldStore::checkpoint(const GameHost& world)const{enqueue(world.save(),true);}
+void WorldStore::checkpoint_active(const GameHost& world)const{enqueue(world.save_delta(),false);}
+void WorldStore::commit_asset(const GameHost& world,uint64_t player)const{enqueue(world.save_delta(player),false);}
+void WorldStore::commit_simulation_assets(const GameHost& world)const{enqueue(world.save_delta(0,true),false);}
 }
