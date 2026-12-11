@@ -62,18 +62,20 @@ bool InventorySystem::restore_warehouse(const SavedFacility& facility){
     return true;
 }
 
-nautilus_error InventorySystem::transfer_warehouse(uint64_t building_id,bool deposit,uint64_t id,uint32_t quantity){
+nautilus_error InventorySystem::transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t id,uint32_t quantity){
     if(!id||!quantity)return NAUTILUS_INVALID_ARGUMENT;
     const auto warehouse=warehouse_bags_.find(building_id);
     if(!deposit&&warehouse==warehouse_bags_.end())return NAUTILUS_INVALID_ARGUMENT;
-    const auto sources=deposit?bags_:std::vector<uint64_t>{warehouse->second};
+    const auto bags=bags_for(actor);
+    if(bags.empty())return NAUTILUS_DENIED;
+    const auto sources=deposit?std::vector<uint64_t>(bags.begin(),bags.end()):std::vector<uint64_t>{warehouse->second};
     for(const auto source:sources){
         const auto snap=inventory_.get_snapshot(source);
         if(!snap)throw std::logic_error("读取物品来源失败");
         const auto item=std::find_if(snap.value.items.begin(),snap.value.items.end(),[id](const auto& row){return row.id==id;});
         if(item==snap.value.items.end())continue;
         if(quantity>item->quantity)return NAUTILUS_NO_MATERIALS;
-        const auto targets=deposit?std::vector<uint64_t>{ensure_warehouse(building_id)}:preferred_bags(player_actor_id_,item->definition_id);
+        const auto targets=deposit?std::vector<uint64_t>{ensure_warehouse(building_id)}:preferred_bags(actor,item->definition_id);
         for(const auto target:targets){
             E error;
             if(gear_index(item->definition_id)>=0){
@@ -93,12 +95,15 @@ nautilus_error InventorySystem::transfer_warehouse(uint64_t building_id,bool dep
     return NAUTILUS_INVALID_ARGUMENT;
 }
 
-nautilus_error PlayerAssetsSystem::transfer_warehouse(uint64_t building_id,bool deposit,uint64_t id,uint32_t quantity){
-    const auto result=inventory_system_.transfer_warehouse(building_id,deposit,id,quantity);
+nautilus_error PlayerAssetsSystem::transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t id,uint32_t quantity){
+    const auto index=actors_.index_of(actor);
+    if(!index)return NAUTILUS_DENIED;
+    auto& player=actors_[*index];
+    const auto result=inventory_system_.transfer_warehouse(actor,building_id,deposit,id,quantity);
     if(result==NAUTILUS_OK&&deposit){
         // 已穿戴装备不在玩家背包中；存走的候选装备不应继续被快捷键或换装请求引用。
-        std::replace(player_actor().quickslots.begin(),player_actor().quickslots.end(),id,uint64_t{0});
-        if(player_actor().pending_item==id)player_actor().pending_item=0;
+        std::replace(player.quickslots.begin(),player.quickslots.end(),id,uint64_t{0});
+        if(player.pending_item==id)player.pending_item=0;
     }
     return result;
 }

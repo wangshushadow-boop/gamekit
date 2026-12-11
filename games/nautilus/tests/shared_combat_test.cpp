@@ -37,7 +37,7 @@ int main(int argc,char** argv){
     auto& player=actors[0];auto& raider=actors[1];auto& target=actors[2];auto& archer=actors[3];auto& beast=actors[4];
     raider.pose.f=toward(raider.pose.p,target.pose.p);
     InventorySystem inventory(characters,config);inventory.load_templates(root);
-    inventory.create_player_bags();inventory.attach(player.id);
+    inventory.create_player_bags(player.id);
     CHECK(inventory.add_player("nautilus_sword",1)==gamekit::inventory::InventoryError::none);
     bool changed=false;CHECK(inventory.equip_definition(player.id,NAUTILUS_GEAR_SWORD,changed)&&changed);
     CHECK(inventory.equip_npc(raider.id,NAUTILUS_GEAR_SWORD+1));

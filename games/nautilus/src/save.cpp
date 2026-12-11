@@ -16,7 +16,7 @@ PlayerData SessionPersistence::capture_player()const{
     out.motion={actor.height_,actor.vertical_speed_,actor.support_offset_m,actor.control->air_jump_ready_};
     out.stamina=a.stamina;
     out.quickslots=player_assets_.quickslots();
-    inventory_system_.capture(out);
+    inventory_system_.capture(actor.id,out);
     return out;
 }
 PlanetProgress SessionPersistence::capture_planet(uint64_t tick)const{

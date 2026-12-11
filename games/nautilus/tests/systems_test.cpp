@@ -25,11 +25,10 @@ int main(int argc,char** argv){
     inventory.load_templates(root);
     economy.initialize(root,config);
     inventory.create_merchant();
-    inventory.create_player_bags();
     auto created=characters.create("nautilus_player");
     CHECK(created);
     auto actor=created.value;
-    inventory.attach(actor);
+    inventory.create_player_bags(actor);
     CHECK(inventory.add_player("nautilus_sword",1)==inv::InventoryError::none);
     const auto original=inventory.view(actor,economy.player_gold());
     CHECK(original.items.size()==1);
@@ -47,7 +46,6 @@ int main(int argc,char** argv){
     created=characters.create("nautilus_player");
     CHECK(created);
     actor=created.value;
-    inventory.attach(actor);
     inventory.restore_after_respawn(actor,recovery);
     const auto restored=inventory.view(actor,economy.player_gold());
     CHECK(restored.items.size()==1&&restored.items.front().id==sword);
@@ -64,7 +62,7 @@ int main(int argc,char** argv){
     CHECK(economy.player_gold()==after.gold);
     CHECK(inventory.rename_bag(1,"材料")==NAUTILUS_OK);
     PlayerData saved;
-    inventory.capture(saved);
+    inventory.capture(actor,saved);
     CHECK(saved.bag_names[1]=="材料"&&!saved.stacks.empty());
     // 战斗随机流不依赖 Game，队列保持原有上限并按序消费。
     CombatSystem combat(42),same(42);

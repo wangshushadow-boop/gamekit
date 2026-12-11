@@ -37,7 +37,7 @@ uint64_t Game::join_member(uint64_t id,const PlayerData* saved){
     actor.id=created.value;
     // 首次加入发放基础物资。重连不重复发放。
     const auto bag_count=saved?saved->bag_names.size():config_.bag_count;
-    if(!inventory_system_.create_guest_bags(actor.id,bag_count) ||
+    if(!inventory_system_.create_actor_bags(actor.id,bag_count) ||
        (!saved && (inventory_system_.give(actor.id,"nautilus_tool")!=gamekit::inventory::InventoryError::none ||
                    !player_assets_.grant_starter_items(actor.id) ||
                    !player_assets_.equip_starter_main_hand(actor.id)))){
@@ -53,8 +53,7 @@ uint64_t Game::join_member(uint64_t id,const PlayerData* saved){
     const auto wallet=economy_system_.create_guest_wallet(saved?saved->gold:config_.player_gold);
     actor.session=++last_session_;
     actors_.append(std::move(actor));
-    members_.push_back({actors_.size()-1,wallet,0,saved?saved->collection_mask:0,
-                        saved?saved->bag_names:inventory_system_.bag_names_for(actors_[actors_.size()-1].id)});
+    members_.push_back({actors_.size()-1,wallet,0,saved?saved->collection_mask:0});
     session_members_.emplace(last_session_,members_.size()-1);
     world_system_.rebuild_spatial();
     return last_session_;
@@ -67,14 +66,10 @@ PlayerData Game::capture_member(uint64_t session) const {
     const auto stats=player_assets_.attributes_for(actor);
     const auto gold=economy_system_.balance(member.wallet);
     PlayerData data{actor.player_id,0,planet_id_,gold,actor.pose.p,actor.pose.f,stats.health,member.collection_mask};
-    data.bag_names=member.bag_names;
     data.motion={actor.height_,actor.vertical_speed_,actor.support_offset_m,actor.control->air_jump_ready_};
     data.stamina=stats.stamina;
     data.quickslots=actor.quickslots;
-    for(const auto& item:inventory_system_.view(actor.id,gold).items){
-        if(item.slot<0)data.stacks.push_back({item.definition_id,item.quantity,static_cast<uint32_t>(item.bag_index),item.slot_index,item.id});
-        else data.equipped.push_back({item.definition_id,static_cast<uint32_t>(item.slot),item.id});
-    }
+    inventory_system_.capture(actor.id,data);
     return data;
 }
 
@@ -112,7 +107,6 @@ uint64_t Game::arrive_player(const PlayerData& saved){
         if(!restore_member(actor,saved))return 0;
         economy_system_.restore_member_gold(member.wallet,saved.gold);
         actor.pose=actor.nest=*spawn;
-        member.bag_names=saved.bag_names;
         member.collection_mask=saved.collection_mask;
         if(!member.index)world_system_.set_collection_mask(saved.collection_mask);
         return join_player(saved.player_id);
@@ -151,7 +145,6 @@ nautilus_error Game::submit_player(uint64_t session,uint64_t sequence,Vec3 movem
     auto* actor=accept(session,sequence);
     if(!actor)return NAUTILUS_DENIED;
     if(action>=actor_move_command||!valid_input_direction(movement)||!valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
-    if(actor->player_id!=player_id_ && (action==NAUTILUS_EQUIP_TOOL || action==NAUTILUS_EQUIP_BASIC_TOOL))return NAUTILUS_DENIED;
     // 迟到的可靠动作不能覆盖已经到达的连续输入；两端使用同一入口。
     return ActorInputController::submit_motion(*actor,movement,facing,flags,action,target,update_continuous);
 }
@@ -263,7 +256,7 @@ std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_a
     const auto& member=members_[it->second];
     const auto& actor=actors_[member.index];
     const auto gold=member.wallet?economy_system_.balance(member.wallet):economy_system_.player_gold();
-    LocalView view{actor.id,tick_,inventory_system_.view(actor.id,gold),member.index?member.bag_names:inventory_system_.bag_names(),
+    LocalView view{actor.id,tick_,inventory_system_.view(actor.id,gold),inventory_system_.bag_names_for(actor.id),
         player_assets_.attributes_for(actor),world_system_.friendship(),actor.quickslots,{},actor.pending_item,{}};
     for(size_t i=0;i<view.slots.size();++i)if(view.slots[i])view.slot_gears[i]=inventory_system_.item_gear_for(actor.id,view.slots[i]);
     view.movement_scale=actor.status.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));

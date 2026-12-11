@@ -23,9 +23,9 @@ void ActorLifecycleSystem::register_templates(const std::filesystem::path& root)
 }
 void ActorLifecycleSystem::initialize_actors(){
     require(actors_.size()==4,"initial actor layout");
-    inventory_system_.create_player_bags();
+    actors_.assign_id(0,create_actor(NAUTILUS_PLAYER));
+    inventory_system_.create_player_bags(actors_.player().id);
     require(assets_.add_player("nautilus_tool",1)==inv::InventoryError::none,"create tool");
-    actors_.assign_id(0,create_actor(NAUTILUS_PLAYER));inventory_system_.attach(actors_.player().id);
     const double x[]={-6,5,7},z[]={-3,-6,-8};
     for(size_t i=1;i<actors_.size();++i){
         auto& a=actors_[i];a.kind=i==1?NAUTILUS_RABBIT:NAUTILUS_BEAST;
@@ -96,8 +96,7 @@ void ActorLifecycleSystem::respawn(size_t index){
     // 重生刷新落点，极端拥挤时保留原巢穴。
     if(a.random_spawn)random_combatant_pose(a.nest,static_cast<uint32_t>(a.id),false);
     a.pose=a.nest;a.target_id=0;a.support_offset_m=0;
-    if(index==0)inventory_system_.attach(a.id);
-    if(index!=0){a.set_mode(NAUTILUS_IDLE);if(a.control)*a.control={};a.height_=a.vertical_speed_=0;a.stance_=NAUTILUS_WALK;if(a.combat)*a.combat={};inventory_system_.restore_after_respawn(a.id,recovery);}
+    if(index!=0){a.set_mode(NAUTILUS_IDLE);if(a.control)*a.control={};a.height_=a.vertical_speed_=0;a.stance_=NAUTILUS_WALK;if(a.combat)*a.combat={};}
     else a.mode=NAUTILUS_IDLE;
     a.status.clear();a.ai_perceived=a.ai_goal_valid=false;a.ai_food.reset();a.ai_follow=a.ai_observed_player=0;
     a.simulation_lod=0;a.idle_steps=0;a.last_decision_tick=a.last_perception_tick=0;
@@ -109,8 +108,8 @@ void ActorLifecycleSystem::respawn(size_t index){
         action_system_.clear_actor_actions(a);player_state().actions_.clear();player_actor().height_=player_actor().vertical_speed_=0;player_actor().status.guard_stun=combat_state().counter_left_=0;player_actor().stance_=NAUTILUS_WALK;
         action_system_.stop_sustained(a);combat_state().stamina_regen_delay_=0;player_state().jump_charge_s_=0;
         player_state().air_jump_ready_=player_state().air_jump_press_=false;
-        inventory_system_.restore_after_respawn(a.id,recovery);
     }
+    inventory_system_.restore_after_respawn(a.id,recovery);
 }
 bool ActorLifecycleSystem::random_combatant_pose(Pose& pose,uint32_t salt,bool nearby) const{
     std::mt19937 rng(planet_.seed()^0x831af3u^(salt*0x9e3779b9u));

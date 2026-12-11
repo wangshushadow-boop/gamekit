@@ -23,9 +23,10 @@ public:
     uint32_t berries()const;
     bool add_berry(uint32_t quantity=1);
     bool take_berry();
-    bool take_item(std::string_view definition,uint32_t quantity=1);
+    bool take_item(ActorId actor,std::string_view definition,uint32_t quantity=1);
+    bool take_item(std::string_view definition,uint32_t quantity=1){return take_item(player_actor().id,definition,quantity);}
     nautilus_error use_healing_pill(const ActorRuntime& player);
-    nautilus_error transfer_warehouse(uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity);
+    nautilus_error transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity);
     auto warehouse_items(uint64_t id)const{return inventory_system_.warehouse_items(id);}
     auto capture_warehouse(uint64_t id) const{return inventory_system_.capture_warehouse(id);}
     auto warehouse_used_slots(uint64_t id) const{return inventory_system_.warehouse_used_slots(id);}
@@ -40,7 +41,7 @@ public:
     nautilus_error unequip_slot(ActorRuntime& actor,uint32_t slot,int32_t bag,uint32_t cell);
     nautilus_error rename_bag(uint32_t bag,std::string_view name);
     bool equip_definition(uint32_t gear);
-    void equip_tool(bool steel=true);
+    void equip_tool(ActorRuntime& actor,bool steel=true);
     bool restore_bags(const PlayerData& player);
     nautilus_instance_quickbar instance_quickbar()const;
     nautilus_quickbar quickbar()const;

@@ -16,13 +16,13 @@ bool is_facility(uint32_t kind){
 }
 }
 
-const nautilus_building* WorldSystem::reachable_facility(uint64_t id) const{
+const nautilus_building* WorldSystem::reachable_facility(const ActorRuntime& player,uint64_t id) const{
     const nautilus_building* nearest=nullptr;
     double nearest_gap=config_.reach;
     // 交互距离从设施边缘计算，避免大体积设施因角色碰撞半径而无法交互。
     for(const auto& building:buildings()){
         if(!is_facility(building.kind)||(id&&id!=building.id))continue;
-        const double gap=distance(actors_.player().pose.p,building.p)-building_radius(building.kind);
+        const double gap=distance(player.pose.p,building.p)-building_radius(building.kind);
         if(gap<=nearest_gap){nearest=&building;nearest_gap=gap;}
     }
     return nearest;
@@ -31,7 +31,7 @@ const nautilus_building* WorldSystem::reachable_facility(uint64_t id) const{
 nautilus_error WorldSystem::facility_state(uint64_t id,nautilus_facility_state& out) const{
     out={};
     if(!may_manage(actors_.player()))return NAUTILUS_DENIED;
-    const auto* building=reachable_facility(id);
+    const auto* building=reachable_facility(actors_.player(),id);
     if(!building)return NAUTILUS_OUT_OF_REACH;
     out.building_id=building->id;
     out.kind=building->kind;
@@ -48,7 +48,7 @@ nautilus_error WorldSystem::facility_state(uint64_t id,nautilus_facility_state& 
 
 nautilus_error WorldSystem::warehouse_items(uint64_t id,std::vector<nautilus_player_item>& out) const{
     if(!may_manage(actors_.player()))return NAUTILUS_DENIED;
-    const auto* building=reachable_facility(id);
+    const auto* building=reachable_facility(actors_.player(),id);
     if(!building)return NAUTILUS_OUT_OF_REACH;
     if(building->kind!=NAUTILUS_WAREHOUSE)return NAUTILUS_DENIED;
     out=assets_.warehouse_items(building->id);
@@ -60,11 +60,11 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
     if(!id)return NAUTILUS_INVALID_ARGUMENT;
     if(player.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
     if(!may_manage(player))return NAUTILUS_DENIED;
-    const auto* building=reachable_facility(id);
+    const auto* building=reachable_facility(player,id);
     if(!building)return NAUTILUS_OUT_OF_REACH;
     if(operation==NAUTILUS_DEPOSIT||operation==NAUTILUS_WITHDRAW){
         if(building->kind!=NAUTILUS_WAREHOUSE)return NAUTILUS_DENIED;
-        return assets_.transfer_warehouse(id,operation==NAUTILUS_DEPOSIT,item_id,quantity);
+        return assets_.transfer_warehouse(player.id,id,operation==NAUTILUS_DEPOSIT,item_id,quantity);
     }
 
     const bool farm=building->kind==NAUTILUS_FARMLAND;
@@ -77,7 +77,7 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
         auto [task,inserted]=facility_deadlines_.emplace(id,unix_ms()+duration);
         if(!inserted)return NAUTILUS_FACILITY_BUSY;
         try{
-            if(assets_.take_item(farm?crop.seed_item:recipe.input_item,farm?1:recipe.input_count))return NAUTILUS_OK;
+            if(assets_.take_item(player.id,farm?crop.seed_item:recipe.input_item,farm?1:recipe.input_count))return NAUTILUS_OK;
         }catch(...){
             facility_deadlines_.erase(task);
             throw;
@@ -89,7 +89,7 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
     const auto task=facility_deadlines_.find(id);
     if(task==facility_deadlines_.end()||task->second>unix_ms())return NAUTILUS_NOT_READY;
     // 满包时保留已完成的任务。成功交付后删除，重复操作不能多领。
-    if(assets_.add_player(farm?crop.output_item:recipe.output_item,farm?crop.output_count:recipe.output_count)
+    if(assets_.give(player.id,farm?crop.output_item:recipe.output_item,farm?crop.output_count:recipe.output_count)
         !=gamekit::inventory::InventoryError::none)return NAUTILUS_NO_SPACE;
     facility_deadlines_.erase(task);
     return NAUTILUS_OK;

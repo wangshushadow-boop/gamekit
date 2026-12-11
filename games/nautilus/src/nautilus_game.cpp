@@ -59,7 +59,7 @@ void Game::dispatch_world_command(const ActorCommand& action){
                     economy_system_.trade_guest(inventory_system_,player.id,member.wallet,action.kind);
             }
             break;
-        case NAUTILUS_EQUIP_TOOL:if(*index==0)player_assets_.equip_tool();break;case NAUTILUS_EQUIP_BASIC_TOOL:if(*index==0)player_assets_.equip_tool(false);break;
+        case NAUTILUS_EQUIP_TOOL:player_assets_.equip_tool(player);break;case NAUTILUS_EQUIP_BASIC_TOOL:player_assets_.equip_tool(player,false);break;
         case NAUTILUS_CRAFT_BENCH:world_system_.craft(player,NAUTILUS_BENCH);break;case NAUTILUS_CRAFT_CABIN:world_system_.craft(player,NAUTILUS_CABIN);break;
         case NAUTILUS_PLACE_BENCH:world_system_.place_building(player,NAUTILUS_BENCH);break;case NAUTILUS_PLACE_CABIN:world_system_.place_building(player,NAUTILUS_CABIN);break;
         case NAUTILUS_REMOVE_BUILDING:world_system_.remove_building(player);break;default:break;

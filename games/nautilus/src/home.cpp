@@ -25,14 +25,14 @@ void WorldSystem::interact(const ActorRuntime& player){
 }
 void WorldSystem::plant(const ActorRuntime& player){
     if(!may_manage(player)){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
-    if(!assets_.berries()&&!assets_.player_item_count("nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
+    if(!assets_.owned_count(player.id,"nautilus_berry")&&!assets_.owned_count(player.id,"nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
     const auto p=player.pose.p;
     const bool near_building=std::any_of(buildings().begin(),buildings().end(),[&](const auto& b){return distance(p,b.p)<building_radius(b.kind)+.55;});
     if(water_at(p)||near_building||std::any_of(bushes_.begin(),bushes_.end(),[&](const auto& b){return distance(p,b.p)<1.3;})){say(NAUTILUS_TOO_CLOSE);return;}
     if(bushes_.size()>=max_bushes){say(NAUTILUS_GARDEN_FULL);return;}
     // 先预留内存再消耗物品，失败不会丢失浆果。
     bushes_.reserve(bushes_.size()+1);active_bushes_.reserve(active_bushes_.size()+1);
-    if(assets_.take_item("nautilus_seed")||assets_.take_berry()){
+    if(assets_.take_item(player.id,"nautilus_seed")||assets_.take_item(player.id,"nautilus_berry")){
         bushes_.push_back({p,config_.regrow});active_bushes_.push_back(bushes_.size()-1);
         spatial_system_.append_bush(bushes_.size()-1,p);
         say(NAUTILUS_PLANTED);

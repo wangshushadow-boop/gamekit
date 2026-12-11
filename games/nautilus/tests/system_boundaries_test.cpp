@@ -93,7 +93,7 @@ int main(int argc,char** argv){
     combat_actors[1].kind=NAUTILUS_BEAST;combat_actors[1].pose=place(0,-1,config.radius);
     combat_actors[0].pose.f=toward(combat_actors[0].pose.p,combat_actors[1].pose.p);
     InventorySystem inventory(characters,config);
-    inventory.load_templates(root);inventory.create_player_bags();inventory.attach(player.value);
+    inventory.load_templates(root);inventory.create_player_bags(player.value);
     CHECK(inventory.add_player("nautilus_sword",1)==gamekit::inventory::InventoryError::none);
     bool changed=false;CHECK(inventory.equip_definition(player.value,NAUTILUS_GEAR_SWORD,changed)&&changed);
     AbilitySystem abilities;abilities.load(root);

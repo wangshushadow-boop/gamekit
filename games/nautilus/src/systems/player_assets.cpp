@@ -71,12 +71,14 @@ uint32_t PlayerAssetsSystem::player_item_count(std::string_view definition) cons
 inv::InventoryError PlayerAssetsSystem::add_player(std::string_view item,uint32_t quantity){return inventory_system_.add_player(item,quantity);}
 uint32_t PlayerAssetsSystem::berries() const{return player_item_count("nautilus_berry");}
 bool PlayerAssetsSystem::add_berry(uint32_t quantity){return add_player("nautilus_berry",quantity)==inv::InventoryError::none;}
-bool PlayerAssetsSystem::take_item(std::string_view definition,uint32_t quantity){
-    if(!inventory_system_.take_item(definition,quantity))return false;
-    if(inventory_system_.gear_index(definition)<0)return true; // 原料和消耗品不会被绑定到武器格
-    // 消费可能删除一个具体实例；只清理不再拥有的实例，不影响同定义其他武器。
-    for(auto& item:player_actor().quickslots)if(item&&!inventory_system_.player_item_gear(item))item=0;
-    if(player_actor().pending_item&&!inventory_system_.player_item_gear(player_actor().pending_item))player_actor().pending_item=0;
+bool PlayerAssetsSystem::take_item(ActorId actor,std::string_view definition,uint32_t quantity){
+    if(!inventory_system_.take_item(actor,definition,quantity))return false;
+    if(inventory_system_.gear_index(definition)<0)return true;
+    if(const auto index=actors_.index_of(actor)){
+        auto& player=actors_[*index];
+        for(auto& item:player.quickslots)if(item&&!inventory_system_.item_gear_for(actor,item))item=0;
+        if(player.pending_item&&!inventory_system_.item_gear_for(actor,player.pending_item))player.pending_item=0;
+    }
     return true;
 }
 bool PlayerAssetsSystem::take_berry(){return take_item("nautilus_berry");}
@@ -133,11 +135,11 @@ bool PlayerAssetsSystem::equip_definition(uint32_t gear){
     if(changed)say(NAUTILUS_TOOL_EQUIPPED);
     return result;
 }
-void PlayerAssetsSystem::equip_tool(bool steel){
-    // 快捷装备命令与背包装备接口一致：攻击中禁止换武器，避免动画与伤害不匹配。
-    if(action_system_.attack_remaining(player_actor())>0||switching()||action_system_.dodge_elapsed(player_actor())>=0){say(NAUTILUS_TRADE_REJECTED);return;}
-    player_actor().pending_item=0;
-    if(!equip_definition(static_cast<uint32_t>(inventory_system_.gear_index(steel?"nautilus_steel_tool":"nautilus_tool"))))say(NAUTILUS_TRADE_REJECTED);
+void PlayerAssetsSystem::equip_tool(ActorRuntime& actor,bool steel){
+    if(action_system_.attack_remaining(actor)>0||action_system_.switch_phase(actor)>=0||action_system_.dodge_elapsed(actor)>=0){say(NAUTILUS_TRADE_REJECTED);return;}
+    actor.pending_item=0;
+    bool changed=false;
+    if(!inventory_system_.equip_definition(actor.id,static_cast<uint32_t>(inventory_system_.gear_index(steel?"nautilus_steel_tool":"nautilus_tool")),changed))say(NAUTILUS_TRADE_REJECTED);
     else say(NAUTILUS_TOOL_EQUIPPED);
 }
 

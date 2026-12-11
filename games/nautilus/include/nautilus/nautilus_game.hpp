@@ -196,7 +196,6 @@ private:
         size_t index;
         uint64_t wallet=0,sequence=0;
         uint32_t collection_mask=0;
-        std::vector<std::string> bag_names;
     };
     std::vector<Member> members_{{0}};
     // 会话只索引成员下标；角色重生换 ID 或数组扩容不影响查找。

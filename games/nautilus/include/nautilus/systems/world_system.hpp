@@ -52,7 +52,7 @@ public:
 private:
     // 单星球默认自有。Universe 在切换、放弃和恢复时同步权限，命令执行时再判定。
     uint64_t owner_id_=1;
-    const nautilus_building* reachable_facility(uint64_t building_id) const;
+    const nautilus_building* reachable_facility(const ActorRuntime& player,uint64_t building_id) const;
     bool facility_occupied(uint64_t building_id) const;
     void erase_facility(uint64_t building_id);
     void capture_facilities(PlanetProgress& out) const;
