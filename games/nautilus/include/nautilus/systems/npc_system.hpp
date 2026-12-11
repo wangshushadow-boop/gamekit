@@ -11,12 +11,9 @@
 #include <vector>
 namespace YAML {class Node;}
 namespace nautilus {
-// NPC 执行只能提交命中、重生和消息；不会访问 Game 或库存、玩家输入。
+// AI 只查询事实并提交角色意图；动作、物理和重生均由共享角色模拟负责。
 struct NpcEffects {
     void* user=nullptr;
-    bool (*advance_innate)(void*,ActorRuntime&,double)=nullptr;
-    void (*respawn)(void*,size_t)=nullptr;
-    void (*say)(void*,uint32_t)=nullptr;
     bool (*is_combat_focus)(void*,ActorId) noexcept=nullptr;
     bool (*request_ability)(void*,const AbilityRequest&)=nullptr;
     bool (*can_attack)(void*,ActorId,ActorId)=nullptr;
@@ -34,7 +31,7 @@ struct NpcStep {
     const AbilitySystem& abilities;
     const StatusRules& status_rules;
     SpatialSystem& spatial;
-    MovementSystem& movement;
+    const MovementSystem& movement;
     Profiler& profiler;
     std::span<const nautilus_bush> bushes;
     const WeatherFrame& environment;
@@ -55,7 +52,7 @@ public:
     void load_combat_tactics(const YAML::Node& document,bool validate_only=false);
     std::optional<AttackChoice> choose_attack(const AbilityOptions& options,double gap,bool exposed)const noexcept;
     const NpcCombatTactics& combat_tactics()const noexcept{return combat_tactics_;}
-    void update(NpcStep& step,double dt);
+    void collect_lightweight_intents(NpcStep& step,double dt);
     void collect_weapon_intents(NpcStep& step);
     void prepare(const ActorCommand& command,const NpcEffects& effects);
     void begin_frame() noexcept{far_updates_=far_deferred_=0;}
@@ -68,7 +65,7 @@ public:
 private:
     bool due(const NpcStep& step,const ActorRuntime& actor,bool perception)const noexcept;
     bool update_beast_pursuit(NpcStep& step,size_t index,double dt);
-    void update_animal(NpcStep& step,size_t index,double dt);
+    void collect_animal_intent(NpcStep& step,size_t index,double dt);
     BudgetManager budget_;
     uint64_t far_updates_=0,far_deferred_=0;
     std::array<uint32_t,3> lod_counts_{};

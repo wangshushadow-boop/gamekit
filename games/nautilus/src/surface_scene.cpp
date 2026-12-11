@@ -72,9 +72,6 @@ void SurfaceScene::dispatch_world_command(const ActorCommand& action){
 // 组合根只接线跨系统效果，不在 NPC 中暴露 SurfaceScene 的私有状态。
 NpcEffects SurfaceScene::npc_effects() noexcept{
     return {this,
-        [](void* u,ActorRuntime& actor,double dt){return static_cast<SurfaceScene*>(u)->combat_executor_.advance_innate(actor,dt);},
-        [](void* user,size_t index){static_cast<SurfaceScene*>(user)->actor_lifecycle_.respawn(index);},
-        [](void* user,uint32_t message){static_cast<SurfaceScene*>(user)->say(message);},
         [](void* user,ActorId id)noexcept{
             const auto& g=*static_cast<SurfaceScene*>(user);
             if(id==g.focus_actor_||g.combat_executor_.arrow_count()!=0)return true;
@@ -97,7 +94,7 @@ NpcStep SurfaceScene::npc_step(){
     return {actors_,characters_,config_,scheduler_,significance_,ability_system_,action_system_.status_rules(),
         spatial_system_,movement_system_,profiler_,world_system_.bushes(),environment_system_.frame(),tick_,world_system_.friendship(),critical+2,npc_effects()};
 }
-void SurfaceScene::update_npcs(double dt){auto step=npc_step();npc_system_.update(step,dt);}
+void SurfaceScene::collect_lightweight_intents(double dt){auto step=npc_step();npc_system_.collect_lightweight_intents(step,dt);}
 CombatEffects SurfaceScene::combat_effects() noexcept{
     return {this,
         [](void* u,size_t index){static_cast<SurfaceScene*>(u)->actor_lifecycle_.respawn(index);},
@@ -128,7 +125,11 @@ void SurfaceScene::step(){
             {Profiler::Scope timer(g.profiler_,Profiler::world);
                 g.world_system_.advance_cooldowns(dt,g.environment_system_.frame().plant_growth_multiplier);
                 g.world_system_.update_ecology();}
-            {Profiler::Scope timer(g.profiler_,Profiler::npc);g.update_npcs(dt);}
+        },
+        [](void* u,double dt){static_cast<SurfaceScene*>(u)->collect_lightweight_intents(dt);},
+        [](void* u,ActorRuntime& actor){
+            auto& g=*static_cast<SurfaceScene*>(u);
+            if(const auto slot=g.actors_.index_of(actor.id))g.actor_lifecycle_.respawn(*slot);
         }
     };
     actor_simulation_.step(std::span<ActorRuntime>(actors_.begin(),actors_.end()),action_system_,ports,&profiler_);

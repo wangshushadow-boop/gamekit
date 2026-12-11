@@ -38,7 +38,6 @@ inline constexpr bool is_attack_command(uint32_t command)noexcept{return command
 inline constexpr bool is_heavy_command(uint32_t command)noexcept{return command==NAUTILUS_HEAVY_ATTACK||command==NAUTILUS_SECONDARY_HEAVY_ATTACK;}
 
 // 内部命令不占用公开 C ABI 编号；控制器只提交意图，不写实际位置。
-inline constexpr uint32_t actor_move_command=1000;
 inline constexpr uint32_t actor_switch_command=1001; // locked_id 字段用于具体物品实例
 inline constexpr uint32_t actor_cancel_ability_command=1002; // 内部取消尚未提交的蓄力
 inline constexpr uint32_t npc_phase_base=1100;
@@ -48,8 +47,5 @@ struct ActorCommand {
     std::optional<Vec3> dodge_direction{};
     ActorId actor_id=0;
     uint64_t source_item=0; // 缓存攻击绑定具体装备实例，避免换装后执行旧输入
-    static ActorCommand move(ActorId actor,std::optional<Vec3> direction={}){
-        return {actor_move_command,0,direction,actor};
-    }
 };
 }

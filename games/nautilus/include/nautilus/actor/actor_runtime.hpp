@@ -121,6 +121,8 @@ struct ActorRuntime : MotionBodyState {
     uint32_t stance_=NAUTILUS_WALK;
     StatusState status;
     AttackMotionState attack_motion; // 接敌预算和出手转向由运动域持有
+    MotionContribution autonomous_motion; // 控制器的单步意图，消费后清空；不进入预测快照
+    MotionFeedback motion_feedback; // 仅记录实际移动结果，供下一步 AI 决策
     StateController state;
     std::unique_ptr<ActorInputState> control; // 通用意图组件，玩家和武装 NPC 均使用
     std::unique_ptr<AbilityRuntime> combat; // 持武器角色按需分配；野兽冲撞使用轻量时间线

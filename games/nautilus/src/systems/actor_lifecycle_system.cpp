@@ -104,6 +104,7 @@ void ActorLifecycleSystem::respawn(size_t index){
     a.set_mode(NAUTILUS_IDLE);
     if(a.control)*a.control={};
     if(a.combat)*a.combat={};
+    a.attack_motion={};a.autonomous_motion={};a.motion_feedback={};
     a.height_=a.vertical_speed_=0;a.stance_=NAUTILUS_WALK;a.pending_item=0;
     a.status.clear();a.ai_perceived=a.ai_goal_valid=false;a.ai_food.reset();a.ai_follow=a.ai_observed_player=0;
     a.simulation_lod=0;a.idle_steps=0;a.last_decision_tick=a.last_perception_tick=0;

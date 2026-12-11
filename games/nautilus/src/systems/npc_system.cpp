@@ -1,5 +1,6 @@
 #include "nautilus/systems/npc_system.hpp"
-#include "nautilus/surface/spatial_rules.hpp"
+#include "nautilus/sphere.hpp"
+#include <limits>
 #include "nautilus/systems/action_system.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include "nautilus/controllers/ai_controller.hpp"
@@ -154,6 +155,11 @@ static bool search(NpcStep& step,ActorRuntime& a,double limit,bool may_disengage
     move=toward(a.pose.p,m.goal);return true;
 }
 
+// 控制器只提交方向、米制步长和限距；不访问实际运动提交端口。
+static void plan_move(ActorRuntime& actor,Vec3 direction,double speed,double dt,bool avoid,
+    double limit=std::numeric_limits<double>::infinity(),MotionSource source=MotionSource::locomotion){
+    actor.autonomous_motion={source,direction,speed*dt,dt,limit,false,avoid};
+}
 bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
     auto& beast=step.actors[index];
     const auto& c=step.config;
@@ -163,8 +169,7 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
         if(home_distance<=.3){
             beast.set_mode(NAUTILUS_IDLE);
         }else{
-            beast.pose.f=toward(beast.pose.p,beast.nest.p);
-            step.movement.move_animal(beast,AIController::move(beast.id),dt*c.beast_chase_speed_mps,dt,true,false,home_distance);
+            plan_move(beast,toward(beast.pose.p,beast.nest.p),c.beast_chase_speed_mps,dt,true,home_distance);
         }
         return true;
     }
@@ -208,8 +213,7 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
         if(!search(step,beast,c.beast_leash_m,may_disengage,move))
             beast.set_mode(NAUTILUS_RETURN);
         else if(dot(move,move)>.1){
-            beast.pose.f=move;
-            step.movement.move_animal(beast,AIController::move(beast.id),dt*c.beast_chase_speed_mps,dt,true);
+            plan_move(beast,move,c.beast_chase_speed_mps,dt,true);
         }
         return true;
     }
@@ -224,18 +228,16 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
         step.profiler.decision();prepare(AIController::attack(beast.id,enemy.id),step.effects);
     }else{
         if(beast.mode!=NAUTILUS_CHASE){step.profiler.decision();beast.set_mode(NAUTILUS_CHASE);beast.target_id=enemy.id;}
-        beast.pose.f=toward(beast.pose.p,player);
         auto& blocked=beast.pursuit.blocked_since;
-        if(step.movement.move_animal(beast,AIController::move(beast.id),dt*c.beast_chase_speed_mps,dt,true,false,gap))
-            blocked.reset();
-        else{
-            // 短暂碰撞不清空仇恨，持续受阻超过搜索时间才归巢。
-            if(!blocked)blocked=step.tick;
-            if(may_disengage&&double(step.tick-*blocked)*.02>=c.enemy_search_duration_s){
-                beast.record_disengage("追击持续受阻");
-                beast.set_mode(NAUTILUS_RETURN);
-            }
+        // 只读上一步实际接敌反馈，避免 AI 为探测碰撞而执行第二次物理。
+        if(beast.motion_feedback.source==MotionSource::approach){
+            if(beast.motion_feedback.moved)blocked.reset();
+            else if(!blocked)blocked=step.tick?step.tick-1:0;
         }
+        if(blocked&&may_disengage&&double(step.tick-*blocked)*.02>=c.enemy_search_duration_s){
+            beast.record_disengage("追击持续受阻");beast.set_mode(NAUTILUS_RETURN);return true;
+        }
+        plan_move(beast,toward(beast.pose.p,player),c.beast_chase_speed_mps,dt,true,gap,MotionSource::approach);
     }
     return true;
 }
@@ -389,26 +391,14 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         ActorInputController::set_motion(a,move,face,action);
     }
 }
-void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
-    auto& a=step.actors[index];const auto& c=step.config;
-    if(a.control&&a.mode!=NAUTILUS_REST)return; // 统一武器角色固定步已处理
+void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt){
+    auto& a=step.actors[index];
+    if(!a.present()||a.control||a.mode==NAUTILUS_REST)return;
+    a.autonomous_motion={};
     if(a.target_id&&!a.pursuit.started)a.pursuit.started=step.tick;
-    a.status.tick_common(dt);
-    a.status.poise_damage=std::max(0.,a.status.poise_damage-c.poise_recovery_per_s*dt);
-    if(a.status.hit_stun>1e-9&&a.mode!=NAUTILUS_REST){
-        // 受力方向保持在球面切平面；每步由已注册的 Motion Provider 执行碰撞。
-        if(const auto force=MotionController::consume_force(a.status,a.pose,dt,surface_spatial_rules(c.radius));force.active()){
-            const auto before=a.pose;
-            step.movement.move_animal(a,AIController::move(a.id,force.direction),force.distance_m,force.seconds,false);
-            a.status.push_direction=transport_tangent(before.p,a.pose.p,force.direction);
-            a.pose.f=transport_tangent(before.p,a.pose.p,before.f);
-        }
-        a.status.tick_hit_stun(dt);
-        if(step.status_rules.hit_stun_pauses)return; // 默认不推进原 AI 前摇、冲撞或逃跑计时
-    }
-    // 自身战斗能力由统一执行入口推进，NPC 仅推进非战斗行为时钟。
-    if(step.effects.advance_innate&&step.effects.advance_innate(step.effects.user,a,dt))return;
-    a.advance_mode(dt);
+    if(step.status_rules.hit_stun_pauses&&a.status.staggered())return;
+    // 自身能力由共享动作与运动阶段推进；AI 不重复推进其时钟或位移。
+    if(a.mode==NAUTILUS_WINDUP||a.mode==NAUTILUS_CHARGE||a.mode==NAUTILUS_RECOVER||a.mode==NAUTILUS_STUNNED)return;
     double idle_dt=dt;
     if(a.simulation_lod==2&&a.mode==NAUTILUS_IDLE){
         const auto& lod=step.significance.config();
@@ -473,15 +463,12 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
         if(step.spatial.distance(a.pose.p,goal)>1){
             // 生态目标隔墙或贴墙不可达时放弃本次移动，避免左右绕障反复翻转朝向。
             if(!step.spatial.visible(a.pose.p,goal))return;
-            const auto previous=a.pose;
-            a.pose.f=toward(a.pose.p,goal);
             const double speed=value(step.characters.get_snapshot(a.id)).effective_attributes.movement_speed_mps;
-            step.movement.move_animal(a,AIController::move(a.id),idle_dt*speed,idle_dt,false,false,step.spatial.distance(a.pose.p,goal));
-            if(step.spatial.distance(previous.p,a.pose.p)<1e-5)a.pose.f=previous.f;
+            plan_move(a,toward(a.pose.p,goal),speed,idle_dt,false,step.spatial.distance(a.pose.p,goal));
         }
         return;
     }
-    if(a.mode==NAUTILUS_FLEE)step.movement.move_animal(a,AIController::move(a.id),dt*3,dt,true);
-    if(!a.mode_remaining()){if(a.mode==NAUTILUS_REST)step.effects.respawn(step.effects.user,index);else a.set_mode(NAUTILUS_IDLE);}
+    if(a.mode==NAUTILUS_FLEE)plan_move(a,a.pose.f,3.,dt,true);
+    if(!a.mode_remaining())a.set_mode(NAUTILUS_IDLE);
 }
 }

@@ -8,7 +8,7 @@
 #include "nautilus/core/profiler.hpp"
 
 namespace nautilus {
-// 事实读取无副作用；唯一的可控角色物理提交端口兼容 Jolt 与参考后端。
+// 事实读取无副作用；场景只按需提供物理能力。无 submit 时不推进物理。
 struct ActorMotionFacts {double walk_speed=0,environment_scale=1;};
 struct ActorMotionPort {
     void* user=nullptr;
@@ -27,8 +27,10 @@ struct ActorSimulationPorts {
     void (*refresh_collision)(void*)=nullptr;
     void (*after_abilities)(void*,double)=nullptr;
     void (*before_finish)(void*,double)=nullptr;
+    void (*collect_lightweight_intents)(void*,double)=nullptr;
+    void (*respawn)(void*,ActorRuntime&)=nullptr;
 };
-// 两端唯一的受控角色固定步入口。预测用一个元素的 span，权威用完整连续数组。
+// 两端唯一的角色固定步入口。预测用一个元素的 span，权威用完整连续数组。
 // step 期间数组不能扩容或删除元素，实例重生可原位更新；每阶段重新检查资格。
 // 阶段级函数仅用于独立组件回归，运行端不得自行拼接完整固定步。
 class ActorSimulation {

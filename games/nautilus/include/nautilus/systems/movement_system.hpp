@@ -15,9 +15,6 @@ public:
     MovementSystem(const Config& config,SpatialSystem& spatial,ActorRegistry& actors,
         gamekit::character::CharacterManager& characters,const Planet& planet)
         :config_(config),spatial_(spatial),actors_(actors),characters_(characters),planet_(planet){set_bodies(CombatGeometry{});}
-    // 轻量动物专用，拒绝所有带控制组件的角色，防止绕过固定步。
-    bool move_animal(ActorRuntime& actor,const ActorCommand& command,double distance_m,double dt,
-        bool avoid,bool slide=false,double limit_m=std::numeric_limits<double>::infinity());
     ActorMotionPort simulation_port() noexcept;
     using Collider=nautilus_motion_collider;
     BodyProfile body_profile(unsigned kind) const noexcept {

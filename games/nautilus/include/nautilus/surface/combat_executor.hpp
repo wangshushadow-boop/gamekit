@@ -37,10 +37,9 @@ public:
     Vec3 ground_position(const ActorRuntime& a)const noexcept{return ground(a);}
     Capsule body_shape(const ActorRuntime& a)const noexcept{return hurt_body(a);}
     void set_pose_sampler(nautilus_pose_sampler provider,void* user)noexcept{pose_sampler_=provider;pose_user_=user;}
-    // 人形角色通过共享阶段端口消费权威世界查询及效果；轻量动物保留自身能力入口。
+    // 所有角色通过共享模拟消费世界查询和效果端口；地表层不推进动作或运动。
     ActorWorldQuery world_query() const noexcept;
     ActorEffectPort effect_port() noexcept;
-    bool advance_innate(ActorRuntime& actor,double dt);
     void advance_arrows(double dt);
     size_t arrow_count()const noexcept{return arrows_.size();}
     void retire_actor(ActorId source)noexcept;
@@ -57,7 +56,7 @@ private:
     };
     struct ArrowContact {double distance;size_t actor;bool hit;bool shield=false;};
     ArrowContact trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length,bool include_shields=true) const;
-    bool hit_actor(ActorId source,ActorId target);
+    bool commit_contact(ActorRuntime& source,ActorId target);
     bool resolve_hit(size_t from,size_t to,const Vec3* contact=nullptr,const Arrow* arrow=nullptr,const Vec3* shield_contact=nullptr,bool shield_tested=false);
     Vec3 ground(const ActorRuntime& actor)const noexcept;
     Capsule hurt_body(const ActorRuntime& actor)const noexcept;

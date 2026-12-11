@@ -58,18 +58,21 @@ int main(int argc,char** argv){
     const auto saved_pose=jumper.pose;
     const double saved_height=jumper.height_,saved_speed=jumper.vertical_speed_;
     jumper.pose=stairs;jumper.height_=1.;jumper.vertical_speed_=-1.;
-    // 测试参考轻量位移；受控角色必须走唯一物理提交端口。
-    CHECK(!movement.move_animal(jumper,ActorCommand::move(jumper.id),.1,.02,false));
+    // 轻量与受控角色均通过同一物理提交端口；轻量后端不积分跳跃。
     auto control=std::move(jumper.control);auto combat_state=std::move(jumper.combat);
-    const auto move=ActorCommand::move(jumper.id);
-    CHECK(movement.move_animal(jumper,move,.1,.02,false));
+    const auto reference=movement.simulation_port();
+    const auto move=[&](ActorRuntime& a,double meters){
+        const auto delta=scale(a.pose.f,movement.ground_speed(a.pose,meters/.02)*.02);
+        return reference.submit(reference.user,a,{delta,false},.02);
+    };
+    CHECK(move(jumper,.1));
     CHECK(std::abs(spatial.distance(stairs.p,jumper.pose.p)-uphill*.02)<1e-6);
     CHECK(jumper.height_<1.&&jumper.vertical_speed_==-1.);
     CHECK(std::abs(jumper.height_+planet.height(jumper.pose.p)-1.-planet.height(stairs.p))<1e-6);
-    CHECK(movement.move_animal(jumper,move,-.1,.02,false));
+    CHECK(move(jumper,-.1));
     CHECK(jumper.height_>.99);
     jumper.pose=stairs;jumper.height_=.05;
-    CHECK(movement.move_animal(jumper,move,.1,.02,false));
+    CHECK(move(jumper,.1));
     CHECK(jumper.height_==0&&jumper.vertical_speed_==0);
     jumper.control=std::move(control);jumper.combat=std::move(combat_state);
     jumper.pose=saved_pose;jumper.height_=saved_height;jumper.vertical_speed_=saved_speed;
@@ -77,9 +80,10 @@ int main(int argc,char** argv){
     turn(stairs,std::numbers::pi/2);
     CHECK(std::abs(movement.ground_speed(stairs,5.)-5.)<1e-6);
     const auto p=actors[1].pose.p;
-    CHECK(!movement.move_animal(actors[1],ActorCommand::move(1),.1,.02,false));
+    ActorRuntime absent;
+    CHECK(!reference.submit(reference.user,absent,{{.1,0,0},false},.02));
     CHECK(dot(p,actors[1].pose.p)>.999999);
-    CHECK(movement.move_animal(actors[1],ActorCommand::move(2),.1,.02,false));
+    CHECK(move(actors[1],.1));
     CHECK(spatial.distance(p,actors[1].pose.p)>.09);
     // 独立动作系统：实际模板、库存、角色属性与动作规则均通过公开接口装配。
     for(const auto name:{"player","beast"}){
@@ -113,7 +117,6 @@ int main(int argc,char** argv){
     // 双向大步移动不能穿过对方，贴身后仍能退开。
     const auto physical=combat_motion.simulation_port();
     const auto move_test=[&](ActorRuntime& a,double meters,bool slide){
-        if(!a.control)return combat_motion.move_animal(a,ActorCommand::move(a.id),meters,.02,false,slide);
         const auto delta=scale(a.pose.f,combat_motion.ground_speed(a.pose,meters/.02)*.02);
         return physical.submit(physical.user,a,{delta,slide},.02);
     };
@@ -163,7 +166,7 @@ int main(int argc,char** argv){
     CHECK(std::abs(world.resources()[0].ready-std::max(0.,config.resource_regrow_s-.02))<1e-9);
     progress.bushes.clear();CHECK(!world.validate_progress(progress));
     NpcSystem npc;npc.load_rules(root);
-    NpcEffects npc_effects{&actions,[](void*,ActorRuntime&,double){return false;},[](void*,size_t){},[](void*,uint32_t){},nullptr,
+    NpcEffects npc_effects{&actions,nullptr,
         [](void* u,const AbilityRequest& request){return bool(static_cast<ActionSystem*>(u)->request_ability(request));}};
     npc.prepare({NAUTILUS_PRIMARY_ACTION,player.value,{},beast.value},npc_effects);
     CHECK(combat_actors[1].mode==NAUTILUS_WINDUP&&combat_actors[1].target_id==player.value);

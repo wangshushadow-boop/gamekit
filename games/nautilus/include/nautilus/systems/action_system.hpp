@@ -67,8 +67,6 @@ public:
     AbilityOptions ability_options(const ActorRuntime& actor,uint64_t preview_item=0)const{return queries_.ability_options(actor,preview_item);}
     double threat_range(const ActorRuntime& actor)const noexcept{return queries_.threat_range(actor);}
     void finish_ability(ActorRuntime& actor){return abilities_.finish_ability(actor);}
-    bool advance_innate(ActorRuntime& actor,double dt){return abilities_.advance_innate(actor,dt);}
-    void finish_contact(ActorRuntime& actor,bool obstructed=false){return abilities_.finish_contact(actor,obstructed);}
     void interrupt_innate(ActorRuntime& actor,double duration){return abilities_.interrupt_innate(actor,duration);}
     AbilityKind update_sustained(ActorRuntime& actor,double dt){return abilities_.update_sustained(actor,dt);}
     void stop_sustained(ActorRuntime& actor)noexcept{return abilities_.stop_sustained(actor);}
@@ -94,6 +92,8 @@ public:
 private:
     friend class ActorSimulation;
     friend class MotionController;
+    bool advance_innate(ActorRuntime& actor,double dt){return abilities_.advance_innate(actor,dt);}
+    void finish_contact(ActorRuntime& actor,bool obstructed=false){return abilities_.finish_contact(actor,obstructed);}
     // 仅共享角色阶段调用，机制层及适配器不能另行推进动作时钟。
     MotionIntent prepare_motion(ActorRuntime& actor,double dt,double walk_speed,double environment_scale,bool projectile);
     DodgeMotion begin_dodge_step(ActorRuntime& actor,double dt);

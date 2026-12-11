@@ -20,7 +20,7 @@ bool NpcSystem::due(const NpcStep& step,const ActorRuntime& actor,bool perceptio
     // 若预算导致错过错峰时隙，下次执行必须补上，不能永久饥饿。
     return step.scheduler.due(step.tick,actor.id,hz)|| (last&&step.tick-last>=50/hz);
 }
-void NpcSystem::update(NpcStep& step,double dt){
+void NpcSystem::collect_lightweight_intents(NpcStep& step,double dt){
     const auto& c=step.significance.config();
     lod_counts_.fill(0);
     budget_.begin(c.max_far_updates,c.enabled?c.ai_budget_ms:0);
@@ -43,7 +43,7 @@ void NpcSystem::update(NpcStep& step,double dt){
             a.last_decision_tick=a.last_perception_tick=0;
         }
         ++lod_counts_[a.simulation_lod];
-        update_animal(step,i,dt);
+        collect_animal_intent(step,i,dt);
     }
 }
 }

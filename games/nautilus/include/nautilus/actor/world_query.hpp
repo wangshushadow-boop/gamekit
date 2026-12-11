@@ -28,6 +28,7 @@ struct ActorWorldQuery {
 struct ActorEffectPort {
     void* user=nullptr;
     void (*commit)(void*,ActorRuntime&,const AbilityTick&)=nullptr;
+    bool (*contact)(void*,ActorRuntime&,ActorId)=nullptr; // 自身能力的接触提交，仅权威场景实现
 };
 struct ActorAimFacts {Vec3 origin{};std::optional<Vec3> point;};
 struct WorldRayContact {double distance=0;ActorId actor=0;bool hit=false,shield=false;};

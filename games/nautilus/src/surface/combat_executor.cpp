@@ -72,7 +72,6 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     if(!settled){if(attack)++attack->attack_debug_.other_rejected;return false;}
     const auto& result=settled->attack;const auto& change=settled->health;
     const float damage=settled->damage;
-    if(attack&&!arrow)++attack->attack_debug_.applied_hits;
     const Vec3* impact_point=result.blocked&&guard_geometry?&guard_contact:contact;
     const uint32_t impact_flags=settled->impact_flags|(impact_point?NAUTILUS_IMPACT_CONTACT:0u);
     // 在死亡重生或位移之前捕获命中地点和实例 ID；表现端只消费一次，不参与伤害计算。
@@ -143,9 +142,11 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     }
     return true;
 }
-bool SurfaceCombatExecutor::hit_actor(ActorId source,ActorId target){
-    const auto a=actors_.index_of(source),b=actors_.index_of(target);
-    return a&&b&&resolve_hit(*a,*b);
+bool SurfaceCombatExecutor::commit_contact(ActorRuntime& source,ActorId target){
+    const auto a=actors_.index_of(source.id),b=actors_.index_of(target);
+    const auto* ability=innate_ability(source.kind);
+    return a&&b&&ability&&source.mode==NAUTILUS_CHARGE&&
+        distance(source.pose.p,actors_[*b].pose.p)<ability->contact_range_m&&resolve_hit(*a,*b);
 }
 std::optional<MotionTarget> SurfaceCombatExecutor::motion_target(const ActorRuntime& source,ActorId id)const{
     const auto index=actors_.index_of(id);
@@ -220,21 +221,8 @@ ActorWorldQuery SurfaceCombatExecutor::world_query() const noexcept {
     };
 }
 ActorEffectPort SurfaceCombatExecutor::effect_port() noexcept {
-    return {this,[](void* u,ActorRuntime& a,const AbilityTick& tick){static_cast<SurfaceCombatExecutor*>(u)->execute_active(a,tick);}};
-}
-bool SurfaceCombatExecutor::advance_innate(ActorRuntime& a,double dt){
-    // 动作域统一推进冲撞的准备、有效和恢复；这里只处理实际接触与移动结果。
-    if(!action_system_.advance_innate(a,dt))return false;
-    if(a.mode!=NAUTILUS_CHARGE||(action_system_.status_rules().hit_stun_pauses&&a.status.hit_stun>1e-9))return true;
-    const auto target=actors_.index_of(a.target_id);const auto* ability=innate_ability(a.kind);
-    if(!target||!ability)return true;
-    if(distance(a.pose.p,actors_[*target].pose.p)<ability->contact_range_m&&hit_actor(a.id,a.target_id)){
-        action_system_.finish_contact(a);return true;
-    }
-    if(!movement_system_.move_animal(a,ActorCommand::move(a.id),dt*config_.charge_speed,dt,false)){
-        action_system_.finish_contact(a,true);return true;
-    }
-    if(!a.mode_remaining())action_system_.finish_contact(a);
-    return true;
+    return {this,
+        [](void* u,ActorRuntime& a,const AbilityTick& tick){static_cast<SurfaceCombatExecutor*>(u)->execute_active(a,tick);},
+        [](void* u,ActorRuntime& a,ActorId target){return static_cast<SurfaceCombatExecutor*>(u)->commit_contact(a,target);}};
 }
 }

@@ -5,6 +5,5 @@ namespace nautilus {
 class AIController {
 public:
     static ActorCommand attack(ActorId actor,ActorId target) noexcept{return {NAUTILUS_PRIMARY_ACTION,target,{},actor};}
-    static ActorCommand move(ActorId actor,std::optional<Vec3> direction={}){return ActorCommand::move(actor,direction);}
 };
 }

@@ -1,9 +1,10 @@
 #include "nautilus/actor/actor_simulation.hpp"
 #include <limits>
 #include <stdexcept>
+#include <utility>
 namespace nautilus {
 bool MotionController::eligible(const ActorRuntime& a) noexcept {
-    return a.id&&a.present()&&a.control&&a.combat&&a.mode!=NAUTILUS_REST;
+    return a.present()&&a.mode!=NAUTILUS_REST;
 }
 void MotionController::cancel_attack_motion(ActorRuntime& actor) noexcept {actor.attack_motion={};}
 MotionContribution MotionController::consume_force(StatusState& st,Pose pose,double dt,const ActorSpatialRules& space) noexcept{
@@ -95,7 +96,8 @@ MotionContribution locomotion(MotionPlan& plan,const MotionIntent& in,double dt,
 // 同一来源选择规则：硬直禁止自主运动；闪避优先；主动输入优先于自动接敌；
 // 强制位移可与已准入的自主/动作位移叠加，但接敌在受力期间暂停。
 MotionPlan arbitrate(Pose pose,std::optional<Vec3> walk,const MotionIntent& in,DodgeMotion& dodge,
-    MotionContribution force,MotionContribution approach,bool waiting,double dt,const ActorSpatialRules& space){
+    MotionContribution force,MotionContribution approach,bool waiting,double dt,const ActorSpatialRules& space,
+    MotionContribution autonomous={}){
     MotionPlan plan{force,{},pose,walk,waiting};
     if(in.blocked){plan.walk_forward.reset();return plan;}
     if(dodge.active()){
@@ -104,6 +106,9 @@ MotionPlan arbitrate(Pose pose,std::optional<Vec3> walk,const MotionIntent& in,D
             std::numeric_limits<double>::infinity(),false};
     }else if(approach.active()&&!force.active()&&!in.walk){
         plan.walk_forward.reset();plan.primary=approach;plan.facing.f=approach.direction;
+    }else if(autonomous.active()){
+        plan.walk_forward.reset();plan.primary=autonomous;
+        plan.primary.direction=space.project(pose,autonomous.direction);plan.facing.f=plan.primary.direction;
     }else if(!waiting||in.walk){
         plan.primary=locomotion(plan,in,dt,space);
     }else plan.walk_forward.reset();
@@ -111,21 +116,54 @@ MotionPlan arbitrate(Pose pose,std::optional<Vec3> walk,const MotionIntent& in,D
 }
 Vec3 displacement(const MotionContribution& c,Pose pose,const ActorMotionPort& port){
     if(!c.active())return {};
-    const auto speed=port.adjust_speed(port.user,{pose.p,c.direction},c.distance_m/c.seconds);
+    const auto speed=port.adjust_speed?port.adjust_speed(port.user,{pose.p,c.direction},c.distance_m/c.seconds):c.distance_m/c.seconds;
     return scale(c.direction,std::clamp(speed*c.seconds,-c.limit_m,c.limit_m));
+}
+// 武装、轻量角色与自身冲撞共用唯一一次米制位移提交。物理可按场景及身体选择实现。
+Vec3 submit_plan(ActorRuntime& actor,const MotionPlan& plan,const ActorMotionPort& port,
+    const ActorSpatialRules& space,double dt,bool controlled){
+    const auto before=actor.pose;
+    const auto forced_delta=displacement(plan.forced,before,port);
+    const auto primary_delta=displacement(plan.primary,before,port);
+    actor.pose.f=plan.facing.f;
+    if(controlled||plan.primary.active()||plan.forced.active()){
+        const bool keep_facing=controlled||plan.forced.active()||plan.primary.source==MotionSource::action;
+        const bool moved=port.submit(port.user,actor,{add(forced_delta,primary_delta),
+            plan.primary.slide&&!plan.forced.active(),plan.primary.avoid&&!plan.forced.active(),keep_facing},dt);
+        actor.motion_feedback={plan.primary.active()?plan.primary.source:plan.forced.source,moved};
+        if(!controlled&&actor.mode==NAUTILUS_IDLE&&space.distance(before.p,actor.pose.p)<1e-5)
+            actor.pose.f=space.transport(before.p,actor.pose.p,before.f);
+    }
+    if(plan.forced.active())actor.status.push_direction=space.transport(before.p,actor.pose.p,plan.forced.direction);
+    return primary_delta;
 }
 }
 bool MotionController::step(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port,const ActorWorldQuery& world){
     if(!eligible(actor))return false;
     constexpr double dt=motion_step_s;
     const auto& cfg=actions.ctx_.config_;const auto& space=actions.spatial_rules();
-    if(!port.facts||!port.adjust_speed||!port.submit)throw std::logic_error("incomplete actor motion port");
-    const auto facts=port.facts(port.user,actor);
+    actor.motion_feedback={};
+    auto autonomous=std::exchange(actor.autonomous_motion,{});
+    // 不提供运动能力的场景仍可推进动作和非空间能力；不伪造物理反馈。
+    if(!port.submit){cancel_attack_motion(actor);return false;}
+    const auto before=actor.pose;
+    auto force=consume_force(actor.status,before,dt,space);
+    if(!actor.control||!actor.combat){
+        MotionIntent intent;
+        intent.blocked=actor.status.staggered()&&actions.status_rules().hit_stun_pauses;
+        const auto execution=actions.execution(actor);
+        if(execution.kind==AbilityKind::contact_charge&&execution.phase==AbilityPhase::active){
+            autonomous={MotionSource::action,before.f,cfg.charge_speed*dt,dt,std::numeric_limits<double>::infinity(),false,false};
+        }
+        DodgeMotion dodge;
+        const auto plan=arbitrate(before,{},intent,dodge,force,{},false,dt,space,autonomous);
+        submit_plan(actor,plan,port,space,dt,false);
+        return false;
+    }
+    const auto facts=port.facts?port.facts(port.user,actor):ActorMotionFacts{};
     const auto intent=actions.prepare_motion(actor,dt,facts.walk_speed,facts.environment_scale,
         actions.has_projectile(actions.movement_attack_gear(actor)));
     auto& input=*actor.control;auto& c=*actor.combat;
-    const auto before=actor.pose;
-    auto force=consume_force(actor.status,before,dt,space);
     auto dodge=actions.begin_dodge_step(actor,dt);
     MotionContribution approach;
     bool waiting=false;
@@ -151,13 +189,8 @@ bool MotionController::step(ActorRuntime& actor,ActionSystem& actions,const Acto
         }
     }
     auto plan=arbitrate(actor.pose,input.walk_forward_,intent,dodge,force,approach,waiting,dt,space);
-    const auto forced_delta=displacement(plan.forced,before,port);
-    const auto primary_delta=displacement(plan.primary,before,port);
-    actor.pose.f=plan.facing.f;
-    // 一次提交：不允许接敌、攻击或击退从战斗阶段再次调用物理。
-    port.submit(port.user,actor,{add(forced_delta,primary_delta),plan.primary.slide&&!force.active()},dt);
+    const auto primary_delta=submit_plan(actor,plan,port,space,dt,true);
     input.walk_forward_=plan.walk_forward?std::optional<Vec3>(space.transport(before.p,actor.pose.p,*plan.walk_forward)):std::nullopt;
-    if(force.active())actor.status.push_direction=space.transport(before.p,actor.pose.p,force.direction);
     if(dodge.command)input.dodge_direction_=space.transport(before.p,actor.pose.p,dodge.direction);
     if(plan.primary.source==MotionSource::approach&&plan.primary.active()){
         const double progress=space.progress(before.p,actor.pose.p,plan.primary.direction);

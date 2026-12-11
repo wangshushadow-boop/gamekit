@@ -226,7 +226,7 @@ private:
     void step();
     // 固定步顺序不变；移动、攻击与收尾独立组织。
     NpcStep npc_step();
-    void update_npcs(double dt);
+    void collect_lightweight_intents(double dt);
     PlanetGeneration generation_;
     Config config_;
     SystemScheduler scheduler_;

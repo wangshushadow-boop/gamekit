@@ -70,11 +70,12 @@ struct MotionContribution {
     MotionSource source=MotionSource::none;
     Vec3 direction{};
     double distance_m=0,seconds=0,limit_m=0;
-    bool slide=false;
+    bool slide=false,avoid=false;
     bool active()const noexcept{return source!=MotionSource::none&&std::abs(distance_m)>1e-12&&seconds>0;}
 };
 // 物理输入为米制位移；场景后端负责实际运动与碰撞。
-struct MotionStep {Vec3 delta{};bool slide=false;};
+struct MotionStep {Vec3 delta{};bool slide=false,avoid=false,keep_facing=true;};
+struct MotionFeedback {MotionSource source=MotionSource::none;bool moved=false;};
 struct MotionPlan {
     MotionContribution forced,primary;
     Pose facing;

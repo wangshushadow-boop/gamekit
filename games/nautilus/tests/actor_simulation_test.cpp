@@ -33,7 +33,7 @@ int main(int argc,char** argv){
     actors[2].controller={ControllerKind::none,0,0}; // 无控制的驻留角色仍参与固定步
     actors[2].id=0; // 此用例的未发布角色槽不参与模拟
     actors[3].mode=NAUTILUS_REST; // 死亡角色
-    // 第五个角色没有输入/武器控制组件，留给生态系统。
+    // 第五个角色没有输入/武器组件；没有移动意图也不提交物理。
     Probe probe{actors,{}};
     const auto gear=uint32_t(NAUTILUS_GEAR_SWORD+1);
     ActionAccess access{
@@ -117,7 +117,7 @@ int main(int argc,char** argv){
     }
     for(size_t i=2;i<4;++i){
         CHECK(actors[i].control->actions_.size()==1);
-        CHECK(actors[i].status.hit_stun_cooldown==.1);
+        CHECK(std::abs(actors[i].status.hit_stun_cooldown-(i==2?.1:.08))<1e-9);
     }
     // 单角色使用同一入口，不依赖多角色排序或服务端屏障。
     probe.events.clear();

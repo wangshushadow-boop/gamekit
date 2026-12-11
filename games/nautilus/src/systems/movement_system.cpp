@@ -58,13 +58,6 @@ bool MovementSystem::move_player(ActorRuntime& actor,Vec3 delta,double dt){
     spatial_.update_actor(actors_,actor);
     return dot(delta,delta)<1e-12||dot(sub(actor.pose.p,from),delta)*config_.radius>dot(delta,delta)*.01;
 }
-bool MovementSystem::move_animal(ActorRuntime& actor,const ActorCommand& command,double distance_m,double dt,bool avoid,bool slide,double limit_m){
-    if(actor.control||command.actor_id!=actor.id||!actor.id||command.kind!=actor_move_command||dt<=0)return false;
-    if(command.dodge_direction)actor.pose.f=*command.dodge_direction;
-    // 动作曲线给出本步平地位移；统一修正后再限制接敌距离、查询碰撞。
-    distance_m=std::clamp(ground_speed(actor.pose,distance_m/dt)*dt,-limit_m,limit_m);
-    return move_reference(actor,distance_m,avoid,slide);
-}
 bool MovementSystem::move_reference(ActorRuntime& actor,double distance_m,bool avoid,bool slide){
     const auto from=actor.pose.p;
     std::vector<double> bodies;
@@ -128,15 +121,15 @@ ActorMotionFacts MovementSystem::motion_facts(const ActorRuntime& player)const{
     return {speed,motion_surface_scale(planet_.surface(player.pose.p))};
 }
 bool MovementSystem::submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt){
-    if(!actor.control||!actor.present()||actor.mode==NAUTILUS_REST||dt<=0)return false;
+    if(!actor.present()||actor.mode==NAUTILUS_REST||dt<=0)return false;
     if(uses_jolt(actor))return move_player(actor,motion.delta,dt);
-    reference_vertical(actor,dt);
+    if(actor.control)reference_vertical(actor,dt);
     const double length=std::sqrt(dot(motion.delta,motion.delta));
     if(length<1e-12)return true;
     const auto before=actor.pose;
     actor.pose.f=toward(before.p,motion.delta);
-    const bool moved=move_reference(actor,length,false,motion.slide);
-    actor.pose.f=transport_tangent(before.p,actor.pose.p,before.f);
+    const bool moved=move_reference(actor,length,motion.avoid,motion.slide);
+    if(motion.keep_facing)actor.pose.f=transport_tangent(before.p,actor.pose.p,before.f);
     return moved;
 }
 ActorMotionPort MovementSystem::simulation_port() noexcept {

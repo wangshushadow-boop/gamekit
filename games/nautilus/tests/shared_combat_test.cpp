@@ -150,7 +150,11 @@ int main(int argc,char** argv){
     pursuit.effects.can_attack=[](void* user,ActorId a,ActorId b){return static_cast<ActionSystem*>(user)->can_attack(a,b);};
     const auto initial_gap=spatial.distance(beast.pose.p,archer.pose.p);
     NpcSystem pursuers;
-    for(int i=0;i<5;++i)pursuers.update(pursuit,.02);
+    struct PursuitDriver {NpcSystem& npc;NpcStep& context;} driver{pursuers,pursuit};
+    auto pursuit_ports=simulation_ports;pursuit_ports.user=&driver;
+    pursuit_ports.collect_lightweight_intents=[](void* u,double dt){auto& d=*static_cast<PursuitDriver*>(u);d.npc.collect_lightweight_intents(d.context,dt);};
+    const auto step_pursuit=[&]{simulation.step(std::span<ActorRuntime>(&beast,1),actions,pursuit_ports);};
+    for(int i=0;i<5;++i)step_pursuit();
     CHECK(spatial.distance(beast.pose.p,archer.pose.p)<initial_gap-.1);
     CHECK(beast.pursuit.retaliating&&spatial.distance(beast.pursuit.clue.p,archer.pose.p)<.001);
     // 遮挡后移动射手，追击记忆不能跟着墙后的真实位置移动。
@@ -158,18 +162,18 @@ int main(int argc,char** argv){
     const std::array<nautilus_scenery,1> rock{{{place(0,-1,config.radius).p,1.,NAUTILUS_SCENERY_ROCK,0}}};
     spatial.invalidate_obstacles();spatial.refresh_obstacles(rock,{},{});
     archer.pose=place(2,-1.5,config.radius);spatial.update_actor(actors,archer);
-    ++pursuit.tick;pursuers.update(pursuit,.02);
+    ++pursuit.tick;step_pursuit();
     CHECK(beast.pursuit.lost&&spatial.distance(beast.pursuit.clue.p,seen.p)<.001);
     spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
-    ++pursuit.tick;pursuers.update(pursuit,.02);
+    ++pursuit.tick;step_pursuit();
     CHECK(!beast.pursuit.lost&&spatial.distance(beast.pursuit.clue.p,archer.pose.p)<.001);
     spatial.invalidate_obstacles();spatial.refresh_obstacles(rock,{},{});
-    ++pursuit.tick;pursuers.update(pursuit,.02);
+    ++pursuit.tick;step_pursuit();
     pursuit.tick+=uint64_t(config.enemy_search_duration_s/.02)+1;
-    pursuers.update(pursuit,.02);
+    step_pursuit();
     CHECK(beast.target_id==archer.id&&beast.pursuit.lost);
     pursuit.tick=*beast.pursuit.started+uint64_t(config.beast_min_chase_duration_s/.02);
-    pursuers.update(pursuit,.02);
+    step_pursuit();
     CHECK(beast.mode==NAUTILUS_RETURN&&!beast.target_id&&!beast.pursuit.target);
     CHECK(beast.last_enemy==archer.id&&std::string_view(beast.disengage_reason)=="失去视线，搜索超时");
     spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
@@ -187,10 +191,10 @@ int main(int argc,char** argv){
     CHECK(beast.mode==NAUTILUS_WINDUP&&beast.target_id==raider.id);
     CHECK(actions.execution(beast).kind==AbilityKind::contact_charge&&actions.execution(beast).phase==AbilityPhase::windup);
     const auto before_clock=beast.mode_remaining();beast.status.hit_stun=.2;
-    battle.advance_innate(beast,.02);CHECK(beast.mode_remaining()==before_clock);
-    beast.status.clear();battle.advance_innate(beast,.02);
+    step_actor(beast,.02);CHECK(beast.mode_remaining()==before_clock);
+    beast.status.clear();step_actor(beast,.02);
     CHECK(std::abs(beast.mode_remaining()-(before_clock-.02))<1e-9); // 一步只能推进一次时钟
-    for(int i=0;i<100&&beast.mode!=NAUTILUS_RECOVER;++i){battle.advance_innate(beast,.02);}
+    for(int i=0;i<100&&beast.mode!=NAUTILUS_RECOVER;++i){step_actor(beast,.02);}
     CHECK(characters.get_snapshot(raider.id).value.health<raider_hp);
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==beast.id&&impacts[0].target_id==raider.id);
     // 完整动作一致性：同一个输入控制器、时间线、蓄力、格挡、闪避和换装。
@@ -403,7 +407,7 @@ int main(int argc,char** argv){
     CHECK(target.pursuit.target==raider.id);
     spatial.invalidate_obstacles();spatial.refresh_obstacles(rock,{},{});
     raider.pose=place(2,-2,config.radius);spatial.update_actor(actors,raider);
-    ++pursuit.tick;pursuers.update(pursuit,.02);pursuers.collect_weapon_intents(pursuit);
+    ++pursuit.tick;step_pursuit();pursuers.collect_weapon_intents(pursuit);
     CHECK(target.pursuit.lost&&spatial.distance(target.pursuit.clue.p,raider.pose.p)<.001);
     raider.controller={ControllerKind::none,0,0};
     ++pursuit.tick;pursuers.collect_weapon_intents(pursuit);

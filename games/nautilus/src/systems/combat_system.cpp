@@ -65,6 +65,7 @@ std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterM
     require(co::calculate_effect({to.value.health,to.value.effective_attributes.max_health,-out.attack.final_damage},effect)==COMBAT_OK,"combat effect");
     out.health=value(characters.apply_health_delta(target,effect.applied_delta));
     out.damage=std::max(0.f,to.value.health-out.health.health);
+    if(a.combat&&!reaction.launched)++a.combat->attack_debug_.applied_hits;
     const auto& result=out.attack;const auto& change=out.health;
     const auto target_tags=actions.actor_tags(b);
     out.impact_flags=(result.blocked?NAUTILUS_IMPACT_BLOCKED:0u)|
