@@ -1,4 +1,4 @@
-#include "nautilus/universe.hpp"
+#include "nautilus/game_host.hpp"
 #include <algorithm>
 #include <fstream>
 #include <iostream>
@@ -37,7 +37,7 @@ int main(int argc,char** argv){
     }
     write(fixture/"templates/equipment/catalog.yaml",catalog);
     write(fixture/"templates/combat/weapons.yaml",weapons);
-    Universe universe(fixture,42,1,1,NAUTILUS_FOREST,true);
+    auto local=GameHost::create_local(fixture,42,1,1,NAUTILUS_FOREST,true);auto& universe=*local;
     auto& game=universe.game();
     CHECK(game.gear_count()>32);
     for(const auto& row:game.player_inventory().items)if(std::string_view(row.definition_id)=="nautilus_variant_24"){CHECK(game.equip_item(row.id)==0);break;}
@@ -83,7 +83,7 @@ int main(int argc,char** argv){
     const auto line=catalog.substr(start,end-start+1);catalog.erase(start,end-start+1);
     catalog.insert(catalog.find("gear:\n")+6,line);
     write(fixture/"templates/equipment/catalog.yaml",catalog);
-    auto restored=Universe::restore(fixture,saved);
+    auto restored=GameHost::restore(fixture,saved);
     auto& restored_game=restored->game();
     restored_game.read_equipped_gears(gears);
     CHECK(gears[0]==1&&restored_game.gear_info(gears[0],info)&&std::string_view(info.definition_id)=="nautilus_variant_24");

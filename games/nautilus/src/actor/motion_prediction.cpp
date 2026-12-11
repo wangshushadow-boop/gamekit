@@ -58,7 +58,7 @@ public:
         facts=std::move(snapshot.facts);worn_items=snapshot.worn_items;worn_gears=snapshot.worn_gears;items=std::move(snapshot.items);
         if(actor().id==snapshot.actor.id)actor()=std::move(snapshot.actor);
         else{
-            ActorRegistry next(1);next.assign_id(0,snapshot.actor.id);next.player()=std::move(snapshot.actor);
+            ActorRegistry next(1);next.assign_id(0,snapshot.actor.id);next[0]=std::move(snapshot.actor);
             actors=std::move(next);
         }
         sync_targets();
@@ -93,7 +93,7 @@ public:
             ActorRuntime remote;update(remote,row);
             next.append(std::move(remote));indices.emplace(row.id,i);
         }
-        next.player()=std::move(actor());actors=std::move(next);targets=std::move(indices);
+        next[0]=std::move(actor());actors=std::move(next);targets=std::move(indices);
     }
     const nautilus_motion_collider* row(ActorId id)const noexcept{
         const auto i=targets.find(id);return i==targets.end()?nullptr:&rows[i->second];
@@ -142,8 +142,8 @@ public:
             true
         };
     }
-    ActorRuntime& actor()noexcept{return actors.player();}
-    const ActorRuntime& actor()const noexcept{return actors.player();}
+    ActorRuntime& actor()noexcept{return actors[0];}
+    const ActorRuntime& actor()const noexcept{return actors[0];}
     ActionAccess access(){
         return {
             [this](ActorId id)->std::optional<ActionActorFacts>{if(id==actor().id)return facts;return {};},

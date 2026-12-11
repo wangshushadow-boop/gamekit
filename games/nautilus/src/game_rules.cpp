@@ -1,0 +1,138 @@
+#include "nautilus/game_rules.hpp"
+#include <yaml-cpp/yaml.h>
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <random>
+#include <stdexcept>
+#include <unordered_set>
+
+namespace nautilus {
+namespace {
+void keys(const YAML::Node& n,std::initializer_list<const char*> expected){
+    if(!n.IsMap()||n.size()!=expected.size())throw std::runtime_error("宇宙配置字段");
+    std::unordered_set<std::string> seen(expected.begin(),expected.end());
+    for(const auto& row:n)if(!seen.erase(row.first.as<std::string>()))throw std::runtime_error("宇宙配置未知或重复字段");
+}
+uint64_t bounded(const YAML::Node& n,uint64_t low,uint64_t high){
+    if(!n.IsScalar()||n.Tag()!="?")throw std::runtime_error("宇宙配置数值");
+    const auto v=n.as<uint64_t>();if(v<low||v>high)throw std::runtime_error("宇宙配置范围");return v;
+}
+uint64_t mix(uint64_t x) noexcept{
+    x+=0x9e3779b97f4a7c15ULL;x=(x^(x>>30))*0xbf58476d1ce4e5b9ULL;
+    x=(x^(x>>27))*0x94d049bb133111ebULL;return x^(x>>31);
+}
+}
+UniverseConfig load_universe_config(const std::filesystem::path& path){
+    const auto n=YAML::LoadFile(path.string());
+    keys(n,{"schema_version","generator_version","universe_id","seed","sector_size","min_planet_distance","sector_radius","min_planets_per_sector","max_planets_per_sector","planet_weights","ownership","lifecycle"});
+    bounded(n["schema_version"],3,3);bounded(n["generator_version"],1,1);
+    UniverseConfig c{};
+    c.universe_id=bounded(n["universe_id"],1,9007199254740991ULL);
+    c.seed=bounded(n["seed"],0,UINT64_MAX);c.sector_size=static_cast<int64_t>(bounded(n["sector_size"],400,1000000));
+    c.min_planet_distance=static_cast<int64_t>(bounded(n["min_planet_distance"],1,c.sector_size/4));
+    if(c.sector_size%4)throw std::runtime_error("区块边长必须为四的倍数");
+    c.sector_radius=static_cast<uint32_t>(bounded(n["sector_radius"],1,2));
+    c.min_planets_per_sector=static_cast<uint32_t>(bounded(n["min_planets_per_sector"],1,8));
+    c.max_planets_per_sector=static_cast<uint32_t>(bounded(n["max_planets_per_sector"],c.min_planets_per_sector,8));
+    const auto weights=n["planet_weights"];if(!weights.IsSequence()||weights.size()!=4)throw std::runtime_error("星球权重");
+    for(size_t i=0;i<4;++i)c.planet_weights[i]=static_cast<uint32_t>(bounded(weights[i],1,10000));
+    const auto o=n["ownership"];keys(o,{"max_owned_planets","allow_claim","allow_relocation","allow_abandon","allow_transfer"});
+    c.max_owned_planets=static_cast<uint32_t>(bounded(o["max_owned_planets"],1,1024));
+    c.allow_claim=o["allow_claim"].as<bool>();c.allow_relocation=o["allow_relocation"].as<bool>();
+    c.allow_abandon=o["allow_abandon"].as<bool>();c.allow_transfer=o["allow_transfer"].as<bool>();
+    const auto life=n["lifecycle"];
+    keys(life,{"create_character_on_login","auto_claim_spawn","on_disconnect","allow_cross_universe","facility_access","control_access"});
+    c.create_character_on_login=life["create_character_on_login"].as<bool>();
+    c.auto_claim_spawn=life["auto_claim_spawn"].as<bool>();
+    c.allow_cross_universe=life["allow_cross_universe"].as<bool>();
+    const auto disconnect=life["on_disconnect"].as<std::string>();
+    if(disconnect=="despawn")c.on_disconnect=DisconnectPolicy::despawn;
+    else if(disconnect=="keep")c.on_disconnect=DisconnectPolicy::keep;
+    else if(disconnect=="ai")c.on_disconnect=DisconnectPolicy::ai;
+    else throw std::runtime_error("离线规则无效");
+    const auto access=life["facility_access"].as<std::string>();
+    if(access=="owner")c.facility_access=FacilityAccess::owner;
+    else if(access=="all")c.facility_access=FacilityAccess::all;
+    else throw std::runtime_error("设施权限规则无效");
+    const auto control=life["control_access"].as<std::string>();
+    if(control=="owned")c.control_access=ControlAccess::owned;
+    else if(control=="any")c.control_access=ControlAccess::any;
+    else throw std::runtime_error("角色控制权限规则无效");
+    return c;
+}
+namespace {
+template<class Map> uint64_t next_id(const Map& values,uint64_t first=1){
+    while(values.contains(first)&&first<9007199254740991ULL)++first;
+    if(values.contains(first)||!first||first>9007199254740991ULL)throw std::overflow_error("实体编号耗尽");
+    return first;
+}
+void ensure(bool ok){if(!ok)throw std::runtime_error("世界生成关系失败");}
+}
+bool valid_character_key(std::string_view key)noexcept{
+    return !key.empty()&&key.size()<=128&&key.size()%2==0&&key.find_first_not_of("0123456789abcdef")==std::string_view::npos;
+}
+bool GameRules::can_place_planet(const WorldDirectory& directory,uint64_t planet,PlanetPlacement at)const{
+    for(const auto& [id,p]:directory.placements())if(id!=planet&&p.universe_id==at.universe_id&&
+        std::hypot(double(p.x)-double(at.x),double(p.y)-double(at.y),double(p.z)-double(at.z))<config_.min_planet_distance)return false;
+    return true;
+}
+bool GameRules::can_control(const WorldDirectory& directory,uint64_t player,uint64_t character)const noexcept{
+    return player&&directory.players().contains(player)&&directory.characters().contains(character)&&
+        (config_.control_access==ControlAccess::any||directory.character_owner(character)==player);
+}
+uint64_t GameRules::choose_character(const WorldDirectory& directory,uint64_t player)const noexcept{
+    for(const auto& [id,owner]:directory.character_owners())if(owner==player)return id;
+    return 0;
+}
+std::optional<SceneAddress> GameRules::choose_spawn(const WorldDirectory& directory,const std::optional<CharacterLocation>& last)const{
+    if(last&&directory.valid_address(last->address))return last->address;
+    if(const auto scene=directory.spawn(config_.universe_id))return SceneAddress{config_.universe_id,scene};
+    for(const auto& [universe,scene]:directory.spawns())return SceneAddress{universe,scene};
+    return {};
+}
+std::optional<uint64_t> GameRules::plan_claim(const WorldDirectory& directory,uint64_t player,uint64_t planet)const{
+    const auto it=directory.planets().find(planet);
+    if(!config_.allow_claim||!player||!directory.players().contains(player)||it==directory.planets().end()||it->second.public_access)return {};
+    const auto owner=directory.owner(planet);
+    if(owner==player)return uint64_t{0};
+    if(owner)return {};
+    if(directory.owned_count(player)<config_.max_owned_planets)return uint64_t{0};
+    const auto home=directory.home(player);
+    return config_.allow_relocation&&home?std::optional<uint64_t>{home}:std::nullopt;
+}
+bool GameRules::can_abandon(const WorldDirectory& directory,uint64_t player,uint64_t planet)const noexcept{
+    return config_.allow_abandon&&player&&directory.owner(planet)==player;
+}
+bool GameRules::can_transfer(const WorldDirectory& directory,uint64_t planet,uint64_t from,uint64_t to)const noexcept{
+    return config_.allow_transfer&&from&&to&&from!=to&&directory.owner(planet)==from&&directory.players().contains(to)&&
+        directory.owned_count(to)<config_.max_owned_planets;
+}
+bool GameRules::can_travel(const WorldDirectory& directory,SceneAddress from,SceneAddress to)const noexcept{
+    return directory.valid_address(to)&&(from.universe_id==to.universe_id||config_.allow_cross_universe);
+}
+void GameRules::populate(WorldDirectory& directory,uint64_t universe)const{
+    const auto radius=static_cast<int64_t>(config_.sector_radius),side=config_.sector_size,half=side/2;
+    const auto jitter=std::min((half-config_.min_planet_distance)/2,side/4-config_.min_planet_distance);
+    uint64_t candidate=1ULL<<40;
+    uint32_t weight=0;for(auto w:config_.planet_weights)weight+=w;
+    const auto seed=directory.universes().at(universe).seed;
+    for(int64_t z=-radius;z<=radius;++z)for(int64_t y=-radius;y<=radius;++y)for(int64_t x=-radius;x<=radius;++x){
+        std::mt19937_64 rng(mix(seed^mix(static_cast<uint64_t>(x))^mix(static_cast<uint64_t>(y)+0x2311)^mix(static_cast<uint64_t>(z)+0x9812)));
+        const uint32_t count=config_.min_planets_per_sector+static_cast<uint32_t>(rng()%(config_.max_planets_per_sector-config_.min_planets_per_sector+1));
+        std::array<uint32_t,8> cells{0,1,2,3,4,5,6,7};
+        for(size_t i=cells.size()-1;i>0;--i)std::swap(cells[i],cells[rng()%(i+1)]);
+        auto offset=[&](uint32_t bit){return side/4+int64_t(bit)*half+static_cast<int64_t>(rng()%(2*jitter+1))-jitter;};
+        for(uint32_t i=0;i<count;++i){
+            const auto id=next_id(directory.planets(),candidate);candidate=id+1;
+            const auto cell=cells[i];auto pick=rng()%weight;uint32_t style=1;
+            while(pick>=config_.planet_weights[style-1]){pick-=config_.planet_weights[style-1];++style;}
+            const auto px=x*side+offset(cell&1),py=y*side+offset((cell>>1)&1),pz=z*side+offset((cell>>2)&1);
+            ensure(directory.add(PlanetRecord{id,static_cast<uint32_t>(rng()),style,x==0&&y==0&&z==0&&i==0}));
+            ensure(directory.place_planet(id,{universe,px,py,pz}));
+            const auto scene=next_id(directory.scenes());
+            ensure(directory.add(SceneRecord{scene}));ensure(directory.mount(scene,{universe,id}));
+        }
+    }
+}
+}

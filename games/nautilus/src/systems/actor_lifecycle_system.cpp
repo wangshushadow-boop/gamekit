@@ -1,4 +1,5 @@
 #include "nautilus/systems/actor_lifecycle_system.hpp"
+#include "nautilus/character_domain.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -82,15 +83,21 @@ uint64_t ActorLifecycleSystem::create_actor(uint32_t kind,std::string_view facti
 }
 void ActorLifecycleSystem::respawn(size_t index){
     auto& a=actors_[index];
-    // 完整会话拥有各模块；死亡实例不复活，工具仍保留原物品 ID。
-    InventorySystem::Recovery recovery{};
     const auto old_id=a.id;
-    const auto faction=value(characters_.get_snapshot(old_id)).faction;
-    recovery=inventory_system_.release_for_respawn(a.id);
     action_system_.clear_actor_actions(a);
     combat_executor_.remove_arrows(old_id);
-    require(characters_.destroy(a.id)==ch::CharacterError::none,"destroy actor");
-    actors_.assign_id(index,create_actor(a.kind,faction));
+    if(a.character){
+        require(domain_!=nullptr,"persistent actor without domain");
+        actors_.assign_id(index,domain_->renew_body(a.character->id));
+    }else{
+        // 场景生成的 NPC 由场景管理；持久角色的资产生命周期只由角色域推进。
+        const auto faction=value(characters_.get_snapshot(old_id)).faction;
+        const auto replacement=create_actor(a.kind,faction);
+        const auto recovery=inventory_system_.release_for_respawn(old_id);
+        inventory_system_.restore_after_respawn(replacement,recovery);
+        require(characters_.destroy(old_id)==ch::CharacterError::none,"destroy actor");
+        actors_.assign_id(index,replacement);
+    }
     // 重生刷新落点，极端拥挤时保留原巢穴。
     if(a.random_spawn)random_combatant_pose(a.nest,static_cast<uint32_t>(a.id),false);
     a.pose=a.nest;a.target_id=0;a.support_offset_m=0;
@@ -103,7 +110,6 @@ void ActorLifecycleSystem::respawn(size_t index){
     a.ai_threat_tick=a.ai_notice_tick=a.ai_roam_tick=0;
     a.ai_hold_goal_s=0;a.ai_last_switch_tick=a.ai_last_defense_tick=a.ai_retreat_since_tick=0;
     spatial_system_.update_actor(actors_,a);
-    inventory_system_.restore_after_respawn(a.id,recovery);
 }
 bool ActorLifecycleSystem::random_combatant_pose(Pose& pose,uint32_t salt,bool nearby) const{
     std::mt19937 rng(planet_.seed()^0x831af3u^(salt*0x9e3779b9u));

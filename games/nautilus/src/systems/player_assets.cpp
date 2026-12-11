@@ -44,7 +44,7 @@ bool PlayerAssetsSystem::take_item(ActorId actor,std::string_view definition,uin
     if(inventory_system_.gear_index(definition)<0)return true;
     if(const auto index=actors_.index_of(actor)){
         auto& player=actors_[*index];
-        for(auto& item:player.quickslots)if(item&&!inventory_system_.item_gear_for(actor,item))item=0;
+        for(auto& item:player.quickslots())if(item&&!inventory_system_.item_gear_for(actor,item))item=0;
         if(player.pending_item&&!inventory_system_.item_gear_for(actor,player.pending_item))player.pending_item=0;
     }
     return true;
@@ -72,7 +72,7 @@ nautilus_error PlayerAssetsSystem::equip_item(ActorRuntime& actor,uint64_t item_
     const auto result=inventory_system_.equip_bag_item(actor.id,item_id,target_slot);
     if(result==NAUTILUS_OK){
         actor.pending_item=0;
-        if(actor.session!=0)say(NAUTILUS_TOOL_EQUIPPED);
+        if(actor.controller.session!=0)say(NAUTILUS_TOOL_EQUIPPED);
     }
     return result;
 }
@@ -82,7 +82,7 @@ nautilus_error PlayerAssetsSystem::unequip_slot(ActorRuntime& actor,uint32_t slo
     bool swapped=false;
     const auto result=inventory_system_.unequip_slot(actor.id,slot,bag,cell,swapped);
     if(result==NAUTILUS_OK){
-        if(swapped&&actor.session!=0)say(NAUTILUS_TOOL_EQUIPPED);
+        if(swapped&&actor.controller.session!=0)say(NAUTILUS_TOOL_EQUIPPED);
         actor.pending_item=0;
     }
     return result;

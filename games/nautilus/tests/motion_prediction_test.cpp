@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "local_game.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/planet_geometry.hpp"
 #include <chrono>
@@ -12,7 +12,7 @@ void check(bool ok,const char* msg){if(!ok)throw std::runtime_error(msg);}
 double dist(Vec3 a,Vec3 b){return std::hypot(a.x-b.x,a.y-b.y,a.z-b.z);}
 using Scene=std::unique_ptr<nautilus_motion_scene,decltype(&nautilus_motion_scene_destroy)>;
 struct Comparison {
-    Game& game;
+    LocalGame& game;
     const Config& cfg;
     uint64_t session,sequence=0;
     Scene scene{nullptr,nautilus_motion_scene_destroy};
@@ -21,7 +21,7 @@ struct Comparison {
     Vec3 foot{};
     double max_error=0,total_us=0;
     unsigned steps=0;
-    explicit Comparison(Game& g,const std::filesystem::path& root,int warmup=15):game(g),cfg(g.movement_config()),session(g.primary_session()){
+    explicit Comparison(LocalGame& g,const std::filesystem::path& root,int warmup=15):game(g),cfg(g.movement_config()),session(g.primary_session()){
         game.enable_planet_physics();
         for(int i=0;i<warmup;++i)game.update(20);
         auto initial=game.player_motion(session).value();
@@ -60,7 +60,7 @@ struct Comparison {
     }
     void step(Vec3 move={},Vec3 facing={},uint32_t flags=0,uint32_t action=0,uint64_t target=0){
         sync_colliders();
-        check(game.submit_player(session,++sequence,move,facing,flags,action,target)==NAUTILUS_OK,"submit actual Game input");
+        check(game.submit_player(session,++sequence,move,facing,flags,action,target)==NAUTILUS_OK,"submit actual LocalGame input");
         check(nautilus_motion_scene_actor_input(scene.get(),move,facing,flags,action,target,0,1)==NAUTILUS_OK,"submit same prediction input");
         const auto revision=game.inventory_revision();
         const auto before=game.player_motion(session)->state;
@@ -80,11 +80,11 @@ struct Comparison {
            std::abs(a.state.vertical_speed_mps-predicted.vertical_speed_mps)>.001||
            std::abs(a.state.jump_charge_s-predicted.jump_charge_s)>.00001||
            a.state.air_jump_ready!=predicted.air_jump_ready||a.state.air_jump_press!=predicted.air_jump_press){
-            std::cerr<<"Game vs C ABI step "<<steps<<" command "<<action<<" position error "<<error
+            std::cerr<<"LocalGame vs C ABI step "<<steps<<" command "<<action<<" position error "<<error
                      <<" height "<<a.state.height_m<<"/"<<predicted.height_m
                      <<" velocity "<<a.state.vertical_speed_mps<<"/"<<predicted.vertical_speed_mps
                      <<" charge "<<a.state.jump_charge_s<<"/"<<predicted.jump_charge_s<<"\n";
-            throw std::runtime_error("authoritative Game/prediction mismatch");
+            throw std::runtime_error("authoritative LocalGame/prediction mismatch");
         }
         const auto combat=game.attack_state();
         check(combat.stage==predicted_combat.stage&&combat.serial==predicted_combat.serial&&
@@ -103,17 +103,17 @@ struct Comparison {
     void walk(Vec3 direction,int n){while(n--)step(direction,direction);}
     void idle(int n){while(n--)step();}
     void report(const char* name)const{
-        std::cout<<name<<": Game vs C ABI motion max error "<<max_error<<" m, mean prediction step "
+        std::cout<<name<<": LocalGame vs C ABI motion max error "<<max_error<<" m, mean prediction step "
                  <<total_us/steps<<" us, "<<steps<<" samples\n";
     }
 };
 }
 int main(int argc,char** argv){
     if(argc!=3)return 1;
-    Game g(argv[1],42);
+    LocalGame g(argv[1],42);
     g.grant_starter_items();
     Comparison c(g,argv[1]);
-    // 真实 Game 接收按键并推进完整动作系统；预测从初始权威状态起独立累计，不逐步校正。
+    // 真实 LocalGame 接收按键并推进完整动作系统；预测从初始权威状态起独立累计，不逐步校正。
     c.walk({1,0,0},15);
     for(int i=0;i<5;++i)c.step({0,0,-1},{0,0,-1},NAUTILUS_INPUT_SPRINT,0);
     for(int i=0;i<5;++i)c.step({-1,0,0},{-1,0,0},NAUTILUS_INPUT_CROUCH,0);
@@ -138,8 +138,8 @@ int main(int argc,char** argv){
     c.step({}, {0,0,-1});
     for(int i=0;i<5;++i)c.step({1,0,0},{0,0,-1});
     c.report("locomotion");
-    // 完整 Game 与预测端使用同一 ActionSystem，不再由测试人工指定 stance/admitted。
-    Game combat(argv[1],42);combat.grant_starter_items();
+    // 完整 LocalGame 与预测端使用同一 ActionSystem，不再由测试人工指定 stance/admitted。
+    LocalGame combat(argv[1],42);combat.grant_starter_items();
     bool equipped=false;
     for(const auto& item:combat.player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_sword"){
         equipped=item.slot==NAUTILUS_SLOT_MAIN_HAND||combat.equip_item(item.id)==NAUTILUS_OK;break;
@@ -165,7 +165,7 @@ int main(int argc,char** argv){
     check(attack.predicted_combat.stage==NAUTILUS_ATTACK_IDLE,"unknown command polluted action");
     attack.report("shared action lifecycle");
     // 确定性敌对场景：锁定真实敌人，使用正式服务器与 C ABI 预测各自的 Jolt 世界。
-    Game duel(argv[2],42);duel.grant_starter_items();
+    LocalGame duel(argv[2],42);duel.grant_starter_items();
     for(const auto& item:duel.player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_sword"){
         check(item.slot==NAUTILUS_SLOT_MAIN_HAND||duel.equip_item(item.id)==NAUTILUS_OK,"duel sword");break;
     }
@@ -197,8 +197,8 @@ int main(int argc,char** argv){
         }
     }
     check(enemy_index!=0,"unobstructed hostile approach fixture");
-    Game relocated(argv[2],42); // 恢复只接受未推进且未发放初始物资的候选会话
-    check(relocated.restore_split(start_player,duel.capture_planet(0)),"restore approach position");
+    LocalGame relocated(argv[2],42); // 恢复只接受未推进且未发放初始物资的候选会话
+    check(relocated.restore_player_and_planet(start_player,duel.capture_planet(0)),"restore approach position");
     Comparison approach(relocated,argv[2],1);
     const auto enemy=relocated.snapshot().actors[enemy_index];
     check(relocated.can_attack_actor(relocated.player_motion(approach.session)->id,enemy.id),"hostile fixture");
@@ -214,7 +214,7 @@ int main(int argc,char** argv){
     check(g.submit_player(c.session,++c.sequence,{1,0,0},{1,0,0},0,NAUTILUS_JUMP_PRESS,0,false)==NAUTILUS_OK,"late reliable action");
     check(dist(g.player_motion(c.session)->movement,{0,0,-1})<1e-8,"late action overwrote movement");
     // 建筑变化和台阶使用正式场景，不再构造另一份假的权威世界。
-    Game home(argv[1],42);
+    LocalGame home(argv[1],42);
     home.grant_starter_items();
     Comparison h(home,argv[1]);
     check(home.place_building(NAUTILUS_BENCH,0)==NAUTILUS_PLACED,"place bench");
@@ -224,23 +224,23 @@ int main(int argc,char** argv){
     h.walk({0,0,-1},130);
     check(h.foot.z<-4&&h.foot.z>-8.4&&h.foot.y>h.cfg.radius+.3,"home stairs");
     h.report("buildings and stairs");
-    Game multi(argv[1],42);
+    LocalGame multi(argv[1],42);
     Comparison m(multi,argv[1]);
-    const auto guest=multi.join_player(2);
+    const auto guest=multi.create_test_player(2);
     check(guest!=0,"join");
     m.idle(2);
     const auto guest_pose=multi.player_motion(guest)->pose.p;
     const auto direction=toward(multi.player_motion(m.session)->pose.p,guest_pose);
     m.walk(direction,25);
     const auto stopped=m.foot;
-    check(multi.leave_player(guest),"leave");
+    check(multi.remove_test_player(guest),"leave");
     m.walk(direction,25);
     check(dist(stopped,m.foot)>.1,"offline collider not removed");
     m.report("online/offline");
     auto saved=home.capture_planet(1);auto player=home.capture_player();
     player.p={.6,-.8,0};player.f={0,0,1};player.motion={};
-    Game south(argv[1],42);
-    check(south.restore_split(player,saved),"south restore");
+    LocalGame south(argv[1],42);
+    check(south.restore_player_and_planet(player,saved),"south restore");
     Comparison s(south,argv[1]);
     s.walk({0,0,1},30);
     s.step({},{},0,NAUTILUS_JUMP);

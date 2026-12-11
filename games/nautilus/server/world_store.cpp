@@ -10,7 +10,7 @@ WorldStore::WorldStore(const std::filesystem::path& path)
         throw std::runtime_error("不能独占世界存档");
 }
 
-std::unique_ptr<Universe> WorldStore::load(const std::filesystem::path& root) {
+std::unique_ptr<GameHost> WorldStore::load(const std::filesystem::path& root) {
     if (!std::filesystem::exists(path_)) return {};
     std::ifstream in(path_, std::ios::binary);
     if (!in) throw std::runtime_error("无法读取世界存档");
@@ -20,10 +20,10 @@ std::unique_ptr<Universe> WorldStore::load(const std::filesystem::path& root) {
         if (newline == std::string::npos) throw std::runtime_error("存档配置头不完整");
         config_header_ = data.substr(0, newline + 1);
     }
-    return Universe::restore(root, std::string_view(data).substr(config_header_.size()),true);
+    return GameHost::restore(root, std::string_view(data).substr(config_header_.size()),false);
 }
 
-void WorldStore::checkpoint(const Universe& world) const {
+void WorldStore::checkpoint(const GameHost& world) const {
     const auto data = world.save();
     if (data.size() > 8 * 1024 * 1024) throw std::runtime_error("世界进度超出可读取的存档大小");
     const auto tmp = path_.string() + ".server.tmp";

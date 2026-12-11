@@ -43,10 +43,10 @@ public:
     nautilus_error queue_switch(ActorRuntime& actor,uint64_t item);
     bool request_switch(ActorRuntime& actor,uint64_t item){return equipment_.request_switch(actor,item);}
     bool select_quickslot(ActorRuntime& actor,uint32_t index){
-        if(index>=actor.quickslots.size())return false;
-        const auto item=actor.quickslots[index];if(!item)return false;
+        if(index>=actor.quickslots().size())return false;
+        const auto item=actor.quickslots()[index];if(!item)return false;
         const bool accepted=request_switch(actor,item);
-        if(!accepted&&!ctx_.access_.item_gear(actor.id,item))actor.quickslots[index]=0;
+        if(!accepted&&!ctx_.access_.item_gear(actor.id,item))actor.quickslots()[index]=0;
         return accepted;
     }
     void update_switch(ActorRuntime& actor,double dt){return equipment_.update_switch(actor,dt);}

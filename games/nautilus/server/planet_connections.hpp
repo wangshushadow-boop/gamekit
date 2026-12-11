@@ -20,8 +20,8 @@ struct PlanetConnection {
         return datagram_time != Clock::time_point{} && now - datagram_time < std::chrono::milliseconds(500);
     }
 };
-void send_frame(Game&, const std::vector<PlanetConnection*>&, Clock::time_point, const LiveRules&, const Universe&);
+void send_frame(Game&, const std::vector<PlanetConnection*>&, Clock::time_point, const LiveRules&, const GameHost&);
 void send_motion(Game&, const std::vector<PlanetConnection*>&, Clock::time_point);
-void read_datagrams(int, Universe&, std::vector<PlanetConnection>&);
+void read_datagrams(int, GameHost&, std::vector<PlanetConnection>&);
 void write_datagrams(int, Game&, const std::vector<PlanetConnection*>&, const InterestRules&);
 }

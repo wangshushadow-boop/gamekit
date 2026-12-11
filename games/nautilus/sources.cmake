@@ -50,6 +50,7 @@ set(NAUTILUS_SOURCES
     src/planet.cpp
     src/ecology.cpp
     src/weather.cpp
-    src/universe.cpp
-    src/universe_save.cpp
+    src/game_rules.cpp
+    src/game_host.cpp
+    src/world_save.cpp
 )

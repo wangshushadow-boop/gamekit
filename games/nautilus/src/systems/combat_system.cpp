@@ -39,7 +39,7 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     const auto source=value(characters_.get_snapshot(a.id)),target=value(characters_.get_snapshot(b.id));
     auto* attack=a.combat.get();auto* defense=b.combat.get();
     if(!a.present()||!b.present())return false;
-    const bool player_target=b.player_id!=0;
+    const bool player_target=b.character||b.player_controlled();
     if(!source.alive||!target.alive||!hostile(source.faction,target.faction)){if(attack)++attack->attack_debug_.other_rejected;return false;}
     const auto dist=distance(a.pose.p,b.pose.p);
     // 闪避无敌仅在配置的起始窗口内生效，AI 仍继续冲撞。
@@ -147,12 +147,12 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
     else if(b.kind==NAUTILUS_RABBIT){
         b.pose.f=scale(toward(b.pose.p,a.pose.p),-1);b.set_mode(NAUTILUS_FLEE,1.2);effects_.say(effects_.user,NAUTILUS_RABBIT_FLEE);
     }else if(innate_ability(b.kind)&&!action_system_.preferred_attack_gear(b)&&
-             (!a.player_id||dist<=config_.beast_charge_start_m)&&(!arrow||(in_enemy_view(b.pose,a.pose.p)&&visible(b.pose.p,a.pose.p)))&&
+             (!a.player_controlled()||dist<=config_.beast_charge_start_m)&&(!arrow||(in_enemy_view(b.pose,a.pose.p)&&visible(b.pose.p,a.pose.p)))&&
              ((impact_flags&NAUTILUS_IMPACT_STAGGER)||b.mode==NAUTILUS_IDLE)){
         // 硬直冷却内的轻击不会重新开始已在执行的反击前摇或冲撞。
         effects_.prepare_npc(effects_.user,b.id,a.id);
     }
-    if(a.player_id&&!player_target&&b.kind!=NAUTILUS_RABBIT){
+    if(a.player_controlled()&&!player_target&&b.kind!=NAUTILUS_RABBIT){
         // 只从实际命中点通知一次。即使一击致死，附近同伴仍会追击。
         Pose clue=a.pose;
         const bool estimated=arrow&&(!in_enemy_view(b.pose,a.pose.p)||!visible(b.pose.p,a.pose.p));
@@ -182,7 +182,7 @@ bool CombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contact,const
         const double range=config_.enemy_assist_range_m;
         if(range>0)for(auto i:spatial_system_.actors_near(b.pose.p,range,actors_.size())){
             auto& npc=actors_[i];
-            if(npc.id==b.id||npc.player_id||npc.kind==NAUTILUS_RABBIT||npc.mode==NAUTILUS_REST||
+            if(npc.id==b.id||!npc.ai_controlled()||npc.kind==NAUTILUS_RABBIT||npc.mode==NAUTILUS_REST||
                distance(b.pose.p,npc.pose.p)>range)continue;
             const auto ally=characters_.get_snapshot(npc.id);
             if(ally&&ally.value.alive&&ally.value.faction==target.faction)alert(npc);
@@ -224,7 +224,7 @@ void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick)
                 ledger.once_committed=true;
                 if(combat.gather_target_&&*combat.gather_target_<resources_.size()&&effects_.can_gather(effects_.user,owner,resources_[*combat.gather_target_]))
                     effects_.collect(effects_.user,owner,*combat.gather_target_);
-                else if(owner.session!=0)effects_.say(effects_.user,NAUTILUS_RESOURCE_MISSING);
+                else if(owner.player_controlled())effects_.say(effects_.user,NAUTILUS_RESOURCE_MISSING);
             }
             break;
         case AbilityKind::melee:
@@ -240,7 +240,7 @@ void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick)
                 ledger.once_committed=true;
                 const auto target=action_system_.melee_target_index(owner);
                 if(target&&actors_[*target].mode!=NAUTILUS_REST&&resolve_hit(*source,*target))return;
-                if(owner.session!=0)effects_.say(effects_.user,NAUTILUS_MISS);
+                if(owner.player_controlled())effects_.say(effects_.user,NAUTILUS_MISS);
             }
             break;
         default:break;

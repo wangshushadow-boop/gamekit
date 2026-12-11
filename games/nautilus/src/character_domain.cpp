@@ -16,12 +16,13 @@ CharacterDomain::CharacterDomain(const std::filesystem::path& root,const std::st
     inventory_.load_templates(root);
     economy_.load_catalog(root);
 }
-std::optional<CharacterHandle> CharacterDomain::create(const CharacterData* saved,bool starter){
+bool CharacterDomain::create(uint64_t id,const CharacterData* saved,bool starter){
+    if(!id||records_.contains(id))return false;
     if(saved&&(!std::isfinite(saved->hp)||saved->hp<=0||saved->collection_mask>127||
-               (saved->stamina&&(!std::isfinite(*saved->stamina)||*saved->stamina<0))))return {};
+               (saved->stamina&&(!std::isfinite(*saved->stamina)||*saved->stamina<0))))return false;
     const auto created=characters_.create("nautilus_player");
-    if(!created)return {};
-    CharacterHandle handle;handle.actor=created.value;
+    if(!created)return false;
+    CharacterState handle;handle.id=id;handle.actor=created.value;
     auto initialize=[&](){
         const auto count=saved&&!saved->bag_names.empty()?saved->bag_names.size():profile_.bag_count;
         if(!inventory_.create_actor_bags(handle.actor,count,saved?saved->bag_slots:0,saved?saved->bag_weight_g:0))return false;
@@ -39,17 +40,57 @@ std::optional<CharacterHandle> CharacterDomain::create(const CharacterData* save
         return true;
     };
     bool ready=false;
-    try{ready=initialize();}catch(...){destroy(handle);throw;}
-    if(!ready){destroy(handle);return {};}
-    return handle;
+    try{ready=initialize();if(ready)records_.emplace(id,handle);}
+    catch(...){release_assets(handle);throw;}
+    if(!ready){release_assets(handle);return false;}
+    return true;
 }
-void CharacterDomain::destroy(CharacterHandle handle){
-    if(!handle.actor)return;
+CharacterState* CharacterDomain::find(uint64_t id)noexcept{
+    auto it=records_.find(id);return it==records_.end()?nullptr:&it->second;
+}
+const CharacterState* CharacterDomain::find(uint64_t id)const noexcept{
+    auto it=records_.find(id);return it==records_.end()?nullptr:&it->second;
+}
+bool CharacterDomain::claim_residence(uint64_t id,const void* scene){
+    return scene&&records_.contains(id)&&residents_.emplace(id,scene).second;
+}
+bool CharacterDomain::release_residence(uint64_t id,const void* scene)noexcept{
+    auto it=residents_.find(id);
+    if(it==residents_.end()||it->second!=scene)return false;
+    residents_.erase(it);return true;
+}
+bool CharacterDomain::transfer_residence(uint64_t id,const void* from,const void* to)noexcept{
+    const auto it=residents_.find(id);
+    if(it==residents_.end()||it->second!=from||!to)return false;
+    it->second=to;return true;
+}
+void CharacterDomain::release_assets(CharacterState& handle){
     inventory_.release_actor(handle.actor);
     if(handle.wallet)economy_.release_wallet(handle.wallet);
     if(characters_.destroy(handle.actor)!=ch::CharacterError::none)throw std::logic_error("释放角色失败");
 }
-CharacterData CharacterDomain::capture(const CharacterHandle& handle)const{
+bool CharacterDomain::destroy(uint64_t id){
+    const auto it=records_.find(id);
+    if(it==records_.end()||resident(id))return false;
+    release_assets(it->second);records_.erase(it);return true;
+}
+ActorId CharacterDomain::renew_body(uint64_t id){
+    // 重生仅更换可被战斗引用的肉身实例；逻辑身份、钱包、容器、快捷栏保持。
+    auto& character=records_.at(id);
+    const auto old=characters_.get_snapshot(character.actor);
+    if(!old)throw std::logic_error("重生角色不存在");
+    const auto fresh=characters_.create("nautilus_player",old.value.faction);
+    if(!fresh)throw std::runtime_error("创建重生角色失败");
+    const auto old_actor=character.actor;
+    InventorySystem::Recovery recovery;
+    try{recovery=inventory_.release_for_respawn(old_actor);}
+    catch(...){characters_.destroy(fresh.value);throw;}
+    inventory_.restore_after_respawn(fresh.value,recovery);
+    if(characters_.destroy(old_actor)!=ch::CharacterError::none)throw std::logic_error("销毁旧肉身失败");
+    character.actor=fresh.value;return fresh.value;
+}
+CharacterData CharacterDomain::capture(uint64_t id)const{
+    const auto& handle=records_.at(id);
     const auto stats=characters_.get_snapshot(handle.actor);
     if(!stats)throw std::logic_error("角色不存在");
     CharacterData data;

@@ -62,14 +62,15 @@ public:
         owners_.emplace(planet,player);it->second.abandoned=false;return true;
     }
     bool release_planet(uint64_t planet){
-        if(!owners_.erase(planet))return false;
-        planets_.at(planet).abandoned=true;return true;
+        const auto it=owners_.find(planet);if(it==owners_.end())return false;
+        if(home(it->second)==planet)homes_.erase(it->second);
+        owners_.erase(it);planets_.at(planet).abandoned=true;return true;
     }
-    bool assign_character(uint64_t character,uint64_t player){
+    bool assign_character_owner(uint64_t character,uint64_t player){
         if(!characters_.contains(character)||!players_.contains(player))return false;
-        return controllers_.emplace(character,player).second;
+        return character_owners_.emplace(character,player).second;
     }
-    bool unassign_character(uint64_t character){return controllers_.erase(character)!=0;}
+    bool unassign_character_owner(uint64_t character){return character_owners_.erase(character)!=0;}
     bool set_spawn(uint64_t universe,uint64_t scene){
         const auto m=mounts_.find(scene);
         if(m==mounts_.end()||m->second.universe_id!=universe||scenes_.at(scene).kind!=SceneKind::surface)return false;
@@ -89,14 +90,29 @@ public:
     }
     bool remove_player(uint64_t id){
         for(const auto& [p,v]:owners_)if(v==id)return false;
-        for(const auto& [c,v]:controllers_)if(v==id)return false;
+        for(const auto& [c,v]:character_owners_)if(v==id)return false;
         return players_.erase(id)!=0;
     }
-    bool remove_character(uint64_t id){return !controllers_.contains(id)&&characters_.erase(id)!=0;}
+    bool remove_character(uint64_t id){return !character_owners_.contains(id)&&characters_.erase(id)!=0;}
     uint64_t owner(uint64_t planet)const noexcept{const auto it=owners_.find(planet);return it==owners_.end()?0:it->second;}
-    uint64_t home(uint64_t player)const noexcept{for(const auto& [id,owner]:owners_)if(owner==player)return id;return 0;}
-    uint64_t controller(uint64_t character)const noexcept{const auto it=controllers_.find(character);return it==controllers_.end()?0:it->second;}
-    uint64_t first_character(uint64_t player)const noexcept{for(const auto& [id,p]:controllers_)if(p==player)return id;return 0;}
+    uint64_t home(uint64_t player)const noexcept{
+        const auto it=homes_.find(player);return it==homes_.end()?0:it->second;
+    }
+    size_t owned_count(uint64_t player)const noexcept{
+        size_t count=0;for(const auto& [id,owner]:owners_)if(owner==player)++count;return count;
+    }
+    bool set_home(uint64_t player,uint64_t planet){
+        if(!player||owner(planet)!=player)return false;
+        homes_.insert_or_assign(player,planet);return true;
+    }
+    void clear_home(uint64_t player){homes_.erase(player);}
+    bool transfer_planet(uint64_t planet,uint64_t from,uint64_t to){
+        const auto it=owners_.find(planet);
+        if(it==owners_.end()||it->second!=from||!players_.contains(to)||from==to)return false;
+        if(home(from)==planet)homes_.erase(from);
+        it->second=to;return true;
+    }
+    uint64_t character_owner(uint64_t character)const noexcept{const auto it=character_owners_.find(character);return it==character_owners_.end()?0:it->second;}
     uint64_t player_for(std::string_view login)const noexcept{for(const auto& [id,p]:players_)if(p.login_key==login)return id;return 0;}
     uint64_t landing_scene(uint64_t universe,uint64_t planet)const noexcept{
         for(const auto& [id,m]:mounts_)if(m.universe_id==universe&&m.planet_id==planet&&scenes_.at(id).kind==SceneKind::surface)return id;
@@ -112,7 +128,8 @@ public:
     const auto& placements()const noexcept{return placements_;}
     const auto& mounts()const noexcept{return mounts_;}
     const auto& owners()const noexcept{return owners_;}
-    const auto& controllers()const noexcept{return controllers_;}
+    const auto& homes()const noexcept{return homes_;}
+    const auto& character_owners()const noexcept{return character_owners_;}
     const auto& spawns()const noexcept{return spawns_;}
     void set_activity(uint64_t id,SceneActivity activity){scenes_.at(id).activity=activity;}
     void save_scene(uint64_t id,PlanetProgress progress){scenes_.at(id).progress=std::move(progress);}
@@ -126,6 +143,6 @@ private:
     std::map<uint64_t,CharacterRecord> characters_;
     std::map<uint64_t,PlanetPlacement> placements_;
     std::map<uint64_t,SceneMount> mounts_;
-    std::map<uint64_t,uint64_t> owners_,controllers_,spawns_;
+    std::map<uint64_t,uint64_t> owners_,homes_,character_owners_,spawns_;
 };
 }

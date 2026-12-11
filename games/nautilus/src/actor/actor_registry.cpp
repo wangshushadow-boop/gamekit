@@ -2,12 +2,7 @@
 #include <stdexcept>
 #include <utility>
 namespace nautilus {
-ActorRegistry::ActorRegistry(size_t count):rows_(count){
-    if(count==0)return; // 权威场景允许空角色目录
-    rows_.front().player_id=rows_.front().session=1;
-    rows_.front().control=std::make_unique<PlayerState>();
-    rows_.front().combat=std::make_unique<AbilityRuntime>();
-}
+ActorRegistry::ActorRegistry(size_t count):rows_(count){}
 void ActorRegistry::assign_id(size_t index,ActorId id){
     auto& actor=rows_.at(index);
     if(!id)throw std::invalid_argument("zero actor id");

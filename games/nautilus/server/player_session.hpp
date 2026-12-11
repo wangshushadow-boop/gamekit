@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/universe.hpp"
+#include "nautilus/game_host.hpp"
 #include <array>
 
 namespace nautilus::lan {
@@ -7,7 +7,7 @@ class LiveRules;
 
 // 玩家身份跨连接恢复，session 只在本次加入的活动星球中有效。
 struct PlayerSession {
-    Universe::Binding binding{};
+    GameHost::Binding binding{};
     uint64_t epoch = 1;
     bool owner = false;
     int result = 0;
@@ -15,7 +15,7 @@ struct PlayerSession {
     bool tuning_reply = false;
     std::string tuning_error;
 
-    bool receive(Universe& world, const std::array<std::string, 2>& codes,
+    bool receive(GameHost& world, const std::array<std::string, 2>& codes,
                  LiveRules& rules, const std::string& line);
     bool dispatch(Game& game, const std::string& line, bool datagram);
 private:

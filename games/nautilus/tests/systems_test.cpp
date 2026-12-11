@@ -62,7 +62,7 @@ int main(int argc,char** argv){
     CHECK(economy.trade_actor(inventory,actor,wallet,NAUTILUS_BUY_TOOL)==NAUTILUS_TOOL_OWNED);
     CHECK(economy.balance(wallet)==after.gold);
     CHECK(inventory.rename_bag(actor,1,"材料")==NAUTILUS_OK);
-    PlayerData saved;
+    CharacterData saved;
     inventory.capture(actor,saved);
     CHECK(saved.bag_names[1]=="材料"&&!saved.stacks.empty());
     // 战斗随机流不依赖 Game，队列保持原有上限并按序消费。

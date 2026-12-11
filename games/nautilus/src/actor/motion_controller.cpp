@@ -23,7 +23,7 @@ void MotionController::select_target(ActorRuntime& owner,uint64_t locked_id,cons
     const auto& attack=weapons.profile(combat.attack_gear_).attack;
     if(!attack)return;
     const double stop=attack->approach_distance_m;
-    if(owner.session&&!locked_id&&weapons.gathers(combat.attack_gear_,abilities))
+    if(owner.player_controlled()&&!locked_id&&weapons.gathers(combat.attack_gear_,abilities))
         combat.gather_target_=nearest_gather_resource(owner,config,world,std::nullopt,true);
     const auto ids=locked_id?std::vector<ActorId>{locked_id}:world.nearby?world.nearby(world.user,owner.pose.p,std::max(range,config.melee_assist_range_m)):std::vector<ActorId>{};
     bool rear=false;
@@ -40,7 +40,7 @@ void MotionController::select_target(ActorRuntime& owner,uint64_t locked_id,cons
         if(!target.visible){++combat.attack_debug_.selection_occluded;continue;}
         const auto direction=d<.001?pose.f:toward(pose.p,target.up);
         const double angle=angular(pose.f,direction)*180/std::numbers::pi;
-        const bool behind=owner.session&&!locked_id&&separation<=range&&angle>90.;
+        const bool behind=owner.player_controlled()&&!locked_id&&separation<=range&&angle>90.;
         if(!behind&&(rear||combat.gather_target_))continue;
         if(!behind&&owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&!locked_id&&angle>config.attack_assist_angle_deg){
             ++combat.attack_debug_.selection_angle;continue;

@@ -82,7 +82,7 @@ void Game::read_hurt_bodies(std::span<nautilus_hurt_body> out)const noexcept{
         const auto cap=combat_executor_.body_shape(actor);
         double alert=0;
         const auto stats=characters_.get_snapshot(actor.id);
-        const bool enemy=!actor.player_id&&actor.kind!=NAUTILUS_RABBIT&&player&&stats&&
+        const bool enemy=actor.ai_controlled()&&actor.kind!=NAUTILUS_RABBIT&&player&&stats&&
             hostile(stats.value.faction,player.value.faction);
         if(enemy&&stats.value.alive)
             alert=actor.control?npc_system_.combat_tactics().alert_range_m:config_.beast_alert_range_m;

@@ -3,6 +3,7 @@
 #include "nautilus/systems/construction_system.hpp"
 #include "nautilus/systems/player_assets_system.hpp"
 #include "nautilus/planet.hpp"
+#include "nautilus/game_rules.hpp"
 #include <map>
 #include "nautilus/universe_types.hpp"
 namespace nautilus {
@@ -14,8 +15,9 @@ public:
         :config_(config),scheduler_(scheduler),spatial_system_(spatial),planet_(planet),actors_(actors),assets_(assets),messages_(messages){}
     void initialize();
     void set_owner(uint64_t owner) noexcept { owner_id_=owner; }
+    void set_facility_access(FacilityAccess access)noexcept{facility_access_=access;}
     bool may_manage(const ActorRuntime& actor)const noexcept{
-        return actor.session && actor.player_id && actor.player_id==owner_id_;
+        return GameRules::may_use_facility(facility_access_,owner_id_,actor.controller.player_id);
     }
     bool near_shop(const ActorRuntime& actor)const{return distance(actor.pose.p,home_)<=config_.shop_reach;}
     nautilus_error facility_action(const ActorRuntime& player,uint64_t building_id,uint32_t operation,uint64_t item_id,uint32_t quantity);
@@ -49,6 +51,7 @@ public:
 private:
     // 暂留 C 阶段的设施权限策略；所有权由目录提供，而非首位进入者。
     uint64_t owner_id_=0;
+    FacilityAccess facility_access_=FacilityAccess::owner;
     const nautilus_building* reachable_facility(const ActorRuntime& player,uint64_t building_id) const;
     bool facility_occupied(uint64_t building_id) const;
     void erase_facility(uint64_t building_id);

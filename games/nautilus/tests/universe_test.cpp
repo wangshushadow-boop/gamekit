@@ -1,4 +1,4 @@
-#include "nautilus/universe.hpp"
+#include "nautilus/game_host.hpp"
 #include <cmath>
 #include <yaml-cpp/yaml.h>
 #include <cstdlib>
@@ -9,7 +9,8 @@ using namespace nautilus;
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root=argv[1];
-    Universe u(root,42,11,22,NAUTILUS_FOREST),same(root,42,11,22,NAUTILUS_FOREST);
+    auto first=GameHost::create_local(root,42,11,22,NAUTILUS_FOREST),second=GameHost::create_local(root,42,11,22,NAUTILUS_FOREST);
+    auto& u=*first;auto& same=*second;
     const auto cfg=load_universe_config(root/"templates/universe.yaml");
     CHECK(u.state().home_planet_id==22&&u.state().current_planet_id==22);
     CHECK(u.planets().size()==same.planets().size()&&u.planets().size()>100);
@@ -27,7 +28,7 @@ int main(int argc,char** argv){
     }
     CHECK(target&&public_id);
     CHECK(u.game().bind_quickslot(3,NAUTILUS_GEAR_TOOL+1)==0);
-    auto bound=Universe::restore(root,u.save());
+    auto bound=GameHost::restore(root,u.save());
     CHECK(bound->game().quickbar().slots[3]==NAUTILUS_GEAR_TOOL+1);
     CHECK(bound->travel(target,NAUTILUS_VISIT)==0&&bound->game().quickbar().slots[3]==NAUTILUS_GEAR_TOOL+1);
     nautilus_weather_state home{},again{},other{},later{};
@@ -51,7 +52,7 @@ int main(int argc,char** argv){
     for(int i=0;i<50;++i)u.update(200);
     CHECK(u.get_weather(target,later)&&later.day_fraction!=other.day_fraction);
     // 在一个刚创建的家园用原生业务操作放置建筑。
-    Universe game(root,42,11,22,NAUTILUS_FOREST);
+    auto local=GameHost::create_local(root,42,11,22,NAUTILUS_FOREST);auto& game=*local;
     CHECK(game.submit_input(0,1,0,0)==0);
     for(int i=0;i<300&&game.game().snapshot().actors[0].f.z<.995;++i)game.update(20);
     game.game().pause();CHECK(game.game().snapshot().actors[0].f.z>.99);
@@ -74,7 +75,7 @@ int main(int argc,char** argv){
     CHECK(game.game().shop().merchant_gold==source.merchant_gold&&game.game().shop().merchant_tool_stock==0&&game.game().shop().gold==before.gold);
     CHECK(game.travel(22,NAUTILUS_RELOCATE)==0&&game.state().home_planet_id==22);
     CHECK(game.travel(22,NAUTILUS_ABANDON)==0&&game.state().home_planet_id==0&&game.game().home_state().building_count==1);
-    const auto saved=game.save();auto restored=Universe::restore(root,saved);
+    const auto saved=game.save();auto restored=GameHost::restore(root,saved);
     CHECK(restored->state().home_planet_id==0&&restored->state().current_planet_id==22&&restored->state().tick==game.state().tick);
     CHECK(restored->game().shop().gold==before.gold&&restored->game().home_state().building_count==1);
     CHECK(restored->travel(target,NAUTILUS_RELOCATE)==0&&restored->game().bushes().size()==2&&restored->state().home_planet_id==target);
@@ -87,7 +88,7 @@ int main(int argc,char** argv){
         CHECK(progress["buildings"][0]["id"].as<uint64_t>()==1);
         progress["buildings"][0]["kind"]=kind;
         progress["facilities"]=YAML::Load(records);
-        try{Universe::restore(root,YAML::Dump(data));}
+        try{GameHost::restore(root,YAML::Dump(data));}
         catch(const std::exception&){return true;}
         return false;
     };
@@ -101,6 +102,6 @@ int main(int argc,char** argv){
         {building_id: 1, task_id: nautilus_healing_pill, ready_at_ms: 1}])"));
     CHECK(rejects_facility(NAUTILUS_FURNACE,"[{building_id: 1, task_id: pill, ready_at_ms: -1}]"));
     CHECK(rejects_facility(NAUTILUS_BENCH,"[{building_id: 1, task_id: herb, ready_at_ms: 1}]"));
-    bool rejected=false;try{Universe::restore(root,"schema_version: 999");}catch(const std::exception&){rejected=true;}CHECK(rejected);
-    std::cout<<"Universe: deterministic sectors, independent weather, ownership, travel, split persistence passed\n";
+    bool rejected=false;try{GameHost::restore(root,"schema_version: 999");}catch(const std::exception&){rejected=true;}CHECK(rejected);
+    std::cout<<"GameHost: deterministic sectors, independent weather, ownership, travel, split persistence passed\n";
 }

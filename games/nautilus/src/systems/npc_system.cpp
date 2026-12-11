@@ -122,7 +122,7 @@ static bool search(NpcStep& step,ActorRuntime& a,double limit,bool may_disengage
         for(auto i:spatial.actors_near(a.pose.p,c.enemy_assist_range_m,step.actors.size())){
             const auto& ally=step.actors[i];
             const auto& sight=ally.pursuit;
-            if(ally.player_id||sight.lost||sight.target!=m.target||sight.observed<=m.observed||
+            if(!ally.ai_controlled()||sight.lost||sight.target!=m.target||sight.observed<=m.observed||
                spatial.distance(a.pose.p,ally.pose.p)>c.enemy_assist_range_m||
                spatial.distance(center,sight.clue.p)>limit)continue;
             const auto stats=step.characters.get_snapshot(ally.id);
@@ -264,7 +264,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
     for(size_t index=0;index<step.actors.size();++index){
         auto& a=step.actors[index];
         // 普通动物仍使用原轻量自身能力，不为其分配人形能力查询及库存状态。
-        if(a.player_id||!a.control||!a.combat||a.mode==NAUTILUS_REST)continue;
+        if(!a.ai_controlled()||!a.control||!a.combat||a.mode==NAUTILUS_REST)continue;
         const auto options=step.effects.ability_options(step.effects.user,a,0);
         const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
         const double sense=tactics.alert_range_m;
@@ -433,7 +433,7 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
             // 感知与决策分别错峰；缓存仅引用稳定果丛下标及角色实例 ID。
             const bool invalid_food=a.ai_food&&(*a.ai_food>=step.bushes.size()||step.bushes[*a.ai_food].ready>0);
             const auto follow_index=step.actors.index_of(a.ai_follow);
-            const bool invalid_follow=a.ai_follow&&(!follow_index||!step.actors[*follow_index].session);
+            const bool invalid_follow=a.ai_follow&&(!follow_index||!step.actors[*follow_index].player_controlled());
             const bool fresh=!a.ai_goal_valid||invalid_food||invalid_follow;
             if(fresh||due(step,a,true)){
                 step.profiler.perception();a.last_perception_tick=step.tick;
@@ -449,7 +449,7 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
                 a.ai_food=food.id?std::optional<size_t>(size_t(food.id-1)):std::nullopt;
                 a.ai_follow=0;
                 double nearest=follow_radius();
-                if(a.home_rabbit&&step.friendship)for(const auto& player:step.actors)if(player.session){
+                if(a.home_rabbit&&step.friendship)for(const auto& player:step.actors)if(player.player_controlled()){
                     const auto gap=step.spatial.distance(a.pose.p,player.pose.p);
                     if(gap>nearest)continue;
                     const ai::Candidate candidate{player.id,static_cast<float>(gap),angle_to(player.pose.p),0,0,

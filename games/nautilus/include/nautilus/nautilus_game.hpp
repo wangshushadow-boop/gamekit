@@ -57,14 +57,9 @@ private:
 struct GameSnapshot : nautilus_snapshot { std::vector<nautilus_actor> actors; };
 class Game {
 public:
-    struct SceneInit {};
-    // 权威场景先存在，玩家通过统一加入接口进入。另一个构造仅服务本地 C ABI / 诊断。
-    Game(SceneInit,const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation={},std::shared_ptr<CharacterDomain> domain={});
+    // 仅装配地表模拟；玩家身份与资产创建由宿主/角色域负责。
+    Game(const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation,std::shared_ptr<CharacterDomain> domain);
     ~Game();
-    Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST,const PlanetGeneration& generation={});
-    // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
-    void grant_starter_items();
-    bool equip_starter_main_hand(){return domain_->equip_starter_main_hand(player_actor().id);}
     void set_aim_ray(Vec3 camera,Vec3 direction){combat_state().aim_ray_=AimRay{camera,direction};}
     size_t arrow_count() const noexcept{return combat_executor_.arrow_count();}
     void read_arrows(std::span<nautilus_arrow> out) const{combat_executor_.read_arrows(out);}
@@ -122,7 +117,7 @@ public:
     nautilus_attack_state attack_state() const noexcept{return action_system_.attack_state(player_actor());}
     void set_pose_sampler(nautilus_pose_sampler provider,void* user)noexcept{combat_executor_.set_pose_sampler(provider,user);}
     void validate_pose_sampler()const{combat_executor_.validate_pose_sampler();}
-    nautilus_shop_state shop()const{return economy_system_.shop(inventory_system_,player_actor().id,player_actor().wallet_id,world_system_.near_shop(player_actor()));}
+    nautilus_shop_state shop()const{return economy_system_.shop(inventory_system_,player_actor().id,player_actor().wallet_id(),world_system_.near_shop(player_actor()));}
     uint64_t planet_id()const noexcept{return planet_id_;}
     uint64_t tick()const noexcept{return tick_;}
     double radius()const noexcept{return config_.radius;}
@@ -143,31 +138,32 @@ public:
     }
     nautilus_error facility_state(uint64_t id,nautilus_facility_state& out)const{return world_system_.facility_state(player_actor(),id,out);}
     nautilus_error warehouse_items(uint64_t id,std::vector<nautilus_player_item>& out)const{return world_system_.warehouse_items(player_actor(),id,out);}
-    nautilus_planet_state planet_state()const{return world_system_.planet_state(environment_system_.frame().state.type,local_session_?player_actor().collection_mask:0);}
+    nautilus_planet_state planet_state()const{return world_system_.planet_state(environment_system_.frame().state.type,local_session_?player_actor().collection_mask():0);}
     std::span<const nautilus_terrain_sample> terrain() const{return planet_.samples();}
     std::span<const nautilus_scenery> scenery() const noexcept{return world_system_.scenery();}
     std::span<const nautilus_resource> resources() const{return world_system_.resources();}
-    PlayerData capture_player()const{return capture_member(local_session_);}
     PlanetProgress capture_planet(uint64_t tick)const{return persistence_.capture_planet(tick);}
-    bool restore_planet(const PlanetProgress& world){return members_.empty()&&persistence_.restore_planet(world);}
-    bool restore_split(const PlayerData& player,const PlanetProgress& world);
+    bool restore_planet(const PlanetProgress& world){return !has_residents()&&persistence_.restore_planet(world);}
     void bind_local(uint64_t session);
     void set_time(uint64_t tick)noexcept{environment_system_.set_time(tick);}
-    // 本地可信入口。加入返回本 Game 内的会话句柄，0 表示拒绝。
-    uint64_t join_player(uint64_t player_id);
-    uint64_t attach_character(uint64_t player_id,const CharacterHandle& handle,const std::optional<ScenePose>& placement={});
-    CharacterHandle character_handle(uint64_t session)const;
-    ScenePose character_pose(uint64_t session)const;
-    bool detach_character(uint64_t session);
-    bool has_players()const noexcept{return !members_.empty();}
-    uint64_t arrive_player(const PlayerData& data);
-    PlayerData capture_member(uint64_t session) const;
+    // 驻留、控制、创建/销毁是不同操作；场景不拥有持久角色资产。
+    bool mount_character(uint64_t character,const std::optional<ScenePose>& placement={},ControllerKind kind=ControllerKind::none);
+    bool unmount_character(uint64_t character);
+    uint64_t take_control(uint64_t character,uint64_t player);
+    bool release_control(uint64_t session,ControllerKind next=ControllerKind::none);
+    bool set_controller(uint64_t character,ControllerKind kind);
+    std::optional<uint64_t> transfer_character(Game& target,uint64_t character,const std::optional<ScenePose>& placement={});
+    uint64_t controlled_character(uint64_t session)const;
+    uint64_t controlling_player(uint64_t session)const;
+    ScenePose character_pose(uint64_t character)const;
+    ControllerKind character_controller(uint64_t character)const;
+    bool has_residents()const noexcept;
+    bool has_players()const noexcept{return !controllers_.empty();}
     nautilus_error player_aim(uint64_t session,uint64_t seq,Vec3 camera,Vec3 direction);
     nautilus_error player_bind_slot(uint64_t session,uint64_t seq,uint32_t slot,uint64_t item);
     nautilus_error player_swap_slots(uint64_t session,uint64_t seq,uint32_t first,uint32_t second);
-    bool leave_player(uint64_t session);
     uint64_t primary_session()const noexcept{return local_session_;}
-    bool multiplayer()const noexcept{return members_.size()>1;}
+    bool multiplayer()const noexcept{return controllers_.size()>1;}
     nautilus_error cancel_player_input(uint64_t session,uint64_t sequence,bool update_continuous=true);
     nautilus_error submit_player(uint64_t session,uint64_t sequence,Vec3 movement,Vec3 facing,
         uint32_t flags,uint32_t action,uint64_t target=0,bool update_continuous=true);
@@ -206,22 +202,22 @@ public:
     void network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pair<ActorId,ActorId>>& targets,
                         std::vector<nautilus_motion_collider>* colliders=nullptr)const;
     void set_planet_owner(uint64_t owner) noexcept {world_system_.set_owner(owner);}
+    void set_facility_access(FacilityAccess access)noexcept{world_system_.set_facility_access(access);}
 private:
-    struct Member {
-        size_t index;
-        uint64_t sequence=0;
-    };
-    std::vector<Member> members_;
-    // 会话只索引成员下标；角色重生换 ID 或数组扩容不影响查找。
-    std::unordered_map<uint64_t,size_t> session_members_;
+    struct ControlSession {uint64_t character=0,sequence=0;};
+    std::map<uint64_t,ControlSession> controllers_;
+    // 绑定使用持久角色 ID；不依赖角色数组位置。
+    ActorRuntime* resident_actor(uint64_t id)noexcept;
+    const ActorRuntime* resident_actor(uint64_t id)const noexcept;
+    bool insert_resident(CharacterState& state,const std::optional<ScenePose>& placement,ControllerKind kind);
+    void erase_resident(ActorRuntime& actor)noexcept;
     std::vector<size_t> online_slots_;
     size_t physics_actor_capacity_=0;
     uint64_t physics_scene_revision_=0;
     uint64_t last_session_=0,local_session_=0; // 本地表现选择，不参与权威身份与玩法判定
-    uint64_t join_member(uint64_t id,const PlayerData* saved,bool starter_kit=true);
     ActorRuntime* accept(uint64_t session,uint64_t sequence);
-    ActorRuntime& player_actor() noexcept{return actors_[members_[session_members_.at(local_session_)].index];}
-    const ActorRuntime& player_actor() const noexcept{return actors_[members_[session_members_.at(local_session_)].index];}
+    ActorRuntime& player_actor() noexcept{return *resident_actor(controllers_.at(local_session_).character);}
+    const ActorRuntime& player_actor() const noexcept{return *resident_actor(controllers_.at(local_session_).character);}
     AbilityRuntime& combat_state() noexcept{return *player_actor().combat;}
     const AbilityRuntime& combat_state() const noexcept{return *player_actor().combat;}
     void say(uint32_t message){events_.publish(tick_,message);}
@@ -265,7 +261,7 @@ private:
     EnvironmentSystem environment_system_;
     CombatExecutor combat_executor_{config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,
         spatial_system_,movement_system_,action_system_,combat_system_,planet_,world_system_.resources(),world_system_.scenery(),world_system_.buildings(),environment_system_.tick(),combat_effects()};
-    ActorLifecycleSystem actor_lifecycle_{config_,planet_,actors_,characters_,inventory_system_,action_system_,combat_executor_,spatial_system_,world_system_};
+    ActorLifecycleSystem actor_lifecycle_{config_,planet_,actors_,characters_,inventory_system_,action_system_,combat_executor_,spatial_system_,world_system_,domain_.get()};
     SessionPersistence persistence_{inventory_system_,economy_system_,world_system_,tick_};
     SimulationClock clock_;
 };

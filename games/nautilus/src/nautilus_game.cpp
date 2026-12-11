@@ -11,9 +11,13 @@
 namespace nautilus {
 namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
+std::shared_ptr<CharacterDomain> require_domain(std::shared_ptr<CharacterDomain> domain){
+    if(!domain)throw std::invalid_argument("场景必须使用已装配的角色域");
+    return domain;
 }
-Game::Game(SceneInit,const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation,std::shared_ptr<CharacterDomain> domain)
-    :config_(load_config(root/"world.yaml",generation.world)),scheduler_(load_performance_config(root/"templates/performance.yaml")),significance_(load_lod_config(root/"templates/lod.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),planet_(root,style,seed,config_.radius,generation.terrain),domain_(domain?std::move(domain):std::make_shared<CharacterDomain>(root,generation.world)),characters_(domain_->characters()),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),action_effects()),planet_id_(planet_id),environment_system_(root,style,planet_.seed(),planet_id_,scheduler_){
+}
+Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation,std::shared_ptr<CharacterDomain> domain)
+    :config_(load_config(root/"world.yaml",generation.world)),scheduler_(load_performance_config(root/"templates/performance.yaml")),significance_(load_lod_config(root/"templates/lod.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),planet_(root,style,seed,config_.radius,generation.terrain),domain_(require_domain(std::move(domain))),characters_(domain_->characters()),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),action_effects()),planet_id_(planet_id),environment_system_(root,style,planet_.seed(),planet_id_,scheduler_){
     set_time(0);
     require(planet_id_,"scene identity");
     ability_system_.load(root);
@@ -32,22 +36,11 @@ Game::Game(SceneInit,const std::filesystem::path& root,uint32_t seed,uint64_t pl
         for(auto& actor:actors_)actor.state.configure(group_rules_);
     }catch(...){release_scene_actors();throw;}
 }
-Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation)
-    :Game(SceneInit{},root,seed,planet_id,style,generation){
-    const auto session=join_member(player_id,nullptr,false);
-    require(session!=0,"initialize local player");
-    bind_local(session);
-    set_planet_owner(player_id);
-}
 Game::~Game(){release_scene_actors();}
 void Game::release_scene_actors() noexcept{
-    // 玩家资产由角色域管理。场景回收只负责自己生成的 NPC，不能级联销毁玩家。
-    for(const auto& actor:actors_)if(!actor.player_id)try{
-        inventory_system_.release_actor(actor.id);characters_.destroy(actor.id);
-    }catch(...){}
-}
-void Game::grant_starter_items(){
-    require(domain_->grant_starter_items(player_actor().id),"初始物资发放失败");
+    // 场景回收撤销驻留租约；只有场景生成的临时 NPC 随实例清理。
+    for(const auto& actor:actors_)if(actor.character)domain_->release_residence(actor.character->id,this);
+    else try{inventory_system_.release_actor(actor.id);characters_.destroy(actor.id);}catch(...){}
 }
 ActionEffects Game::action_effects() noexcept{
     return {this,
@@ -60,14 +53,13 @@ ActionEffects Game::action_effects() noexcept{
 }
 void Game::dispatch_world_command(const ActorCommand& action){
     const auto index=actors_.index_of(action.actor_id);
-    if(!index||!actors_[*index].session)return;
+    if(!index)return;
     auto& player=actors_[*index];
     switch(action.kind){
         case NAUTILUS_INTERACT:world_system_.interact(player);break;case NAUTILUS_PLANT:world_system_.plant(player);break;
         case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:
             if(!world_system_.near_shop(player)){say(NAUTILUS_SHOP_FAR);break;}
-            if(const auto member=session_members_.find(player.session);member!=session_members_.end())
-                say(economy_system_.trade_actor(inventory_system_,player.id,player.wallet_id,action.kind));
+            if(player.wallet_id())say(economy_system_.trade_actor(inventory_system_,player.id,player.wallet_id(),action.kind));
             break;
         case NAUTILUS_EQUIP_TOOL:player_assets_.equip_tool(player);break;case NAUTILUS_EQUIP_BASIC_TOOL:player_assets_.equip_tool(player,false);break;
         case NAUTILUS_CRAFT_BENCH:world_system_.craft(player,NAUTILUS_BENCH);break;case NAUTILUS_CRAFT_CABIN:world_system_.craft(player,NAUTILUS_CABIN);break;
@@ -84,7 +76,7 @@ NpcEffects Game::npc_effects() noexcept{
         [](void* user,ActorId id)noexcept{
             const auto& g=*static_cast<Game*>(user);
             if(id==g.focus_actor_||g.combat_executor_.arrow_count()!=0)return true;
-            for(const auto& actor:g.actors_)if(actor.session&&actor.combat&&
+            for(const auto& actor:g.actors_)if(actor.player_controlled()&&actor.combat&&
                 (id==actor.combat->melee_target_.value_or(0)||id==actor.combat->attack_press_target_))return true;
             return false;
         },
@@ -117,13 +109,13 @@ void Game::step(){
     {Profiler::Scope timer(profiler_,Profiler::world);set_time(environment_system_.tick()+1);}
     // 组合根只提供全局时钟、输入来源、角色顺序和世界屏障。
     online_slots_.clear();
-    for(const auto& member:members_)if(actors_[member.index].session)online_slots_.push_back(member.index);
+    for(size_t i=0;i<actors_.size();++i)if(actors_[i].player_controlled())online_slots_.push_back(i);
     {Profiler::Scope timer(profiler_,Profiler::npc);auto step=npc_step();npc_system_.collect_weapon_intents(step);}
     const ActorSimulationPorts ports{movement_system_.simulation_port(),combat_executor_.world_query(),combat_executor_.effect_port(),this,
         [](void* u,size_t slot){
             const auto& g=*static_cast<Game*>(u);
             const size_t count=g.online_slots_.size();
-            if(count<2||!g.actors_[slot].session)return slot;
+            if(count<2||!g.actors_[slot].player_controlled())return slot;
             const auto pos=std::lower_bound(g.online_slots_.begin(),g.online_slots_.end(),slot)-g.online_slots_.begin();
             return g.online_slots_[(pos+(g.tick_-1)%count)%count];
         },

@@ -20,7 +20,7 @@ int main(int argc,char** argv){
     const auto config=load_config(root/"world.yaml");
     SystemScheduler scheduler;Profiler profiler;
     SpatialSystem spatial(config,scheduler,profiler);
-    ActorRegistry actors(2);actors.assign_id(0,1);actors.assign_id(1,2);
+    ActorRegistry actors(2);actors[0].enable_weapon_control();actors[0].controller={ControllerKind::player,1,1};actors.assign_id(0,1);actors.assign_id(1,2);
     actors[1].pose=place(20,0,config.radius);
     const std::vector<nautilus_bush> bushes{{actors[1].pose.p,0}};
     spatial.rebuild(actors,bushes,{});
@@ -88,7 +88,7 @@ int main(int argc,char** argv){
     }
     const auto player=characters.create("nautilus_player"),beast=characters.create("nautilus_beast","raiders");
     CHECK(player&&beast);
-    ActorRegistry combat_actors(2);
+    ActorRegistry combat_actors(2);combat_actors[0].enable_weapon_control();combat_actors[0].controller={ControllerKind::player,1,1};
     combat_actors.assign_id(0,player.value);combat_actors.assign_id(1,beast.value);
     combat_actors[1].kind=NAUTILUS_BEAST;combat_actors[1].pose=place(0,-1,config.radius);
     combat_actors[0].pose.f=toward(combat_actors[0].pose.p,combat_actors[1].pose.p);
@@ -136,20 +136,20 @@ int main(int argc,char** argv){
     CombatExecutor battle(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,combat_motion,actions,rules,
         planet,resources,scenery,buildings,tick,battle_effects);
     actions.set_world_query(battle.world_query());
-    combat_actors.player().control->actions_.push_back({NAUTILUS_PRIMARY_ACTION,beast.value,{},player.value});
-    actions.process_action_requests(combat_actors.player(),.02);
-    CHECK(actions.attack_remaining(combat_actors.player())>0);
-    CHECK(actions.attack_state(combat_actors.player()).gear==NAUTILUS_GEAR_SWORD+1);
-    CHECK(actions.melee_target_index(combat_actors.player())==1);
-    actions.cancel_attack(combat_actors.player());
-    CHECK(actions.attack_remaining(combat_actors.player())==0);
+    combat_actors[0].control->actions_.push_back({NAUTILUS_PRIMARY_ACTION,beast.value,{},player.value});
+    actions.process_action_requests(combat_actors[0],.02);
+    CHECK(actions.attack_remaining(combat_actors[0])>0);
+    CHECK(actions.attack_state(combat_actors[0]).gear==NAUTILUS_GEAR_SWORD+1);
+    CHECK(actions.melee_target_index(combat_actors[0])==1);
+    actions.cancel_attack(combat_actors[0]);
+    CHECK(actions.attack_remaining(combat_actors[0])==0);
     // 新领域系统同样不依赖 Game；快捷栏绑定的是现有装备实例。
     EconomySystem economy;
     PlayerAssetsSystem assets(config,combat_actors,characters,inventory,economy,actions,weapons,abilities);
     const auto held=inventory.worn_item_for(player.value,0);
-    CHECK(held&&assets.bind_quickslot_item(combat_actors.player(),0,held)==NAUTILUS_OK);
-    CHECK(assets.swap_quickslots(combat_actors.player(),0,1)==NAUTILUS_OK);
-    CHECK(assets.instance_quickbar(combat_actors.player()).slots[1]==held&&assets.instance_quickbar(combat_actors.player()).slots[0]==0);
+    CHECK(held&&assets.bind_quickslot_item(combat_actors[0],0,held)==NAUTILUS_OK);
+    CHECK(assets.swap_quickslots(combat_actors[0],0,1)==NAUTILUS_OK);
+    CHECK(assets.instance_quickbar(combat_actors[0]).slots[1]==held&&assets.instance_quickbar(combat_actors[0]).slots[0]==0);
     WorldSystem world(config,scheduler,combat_spatial,planet,combat_actors,assets);
     world.initialize();world.rebuild_spatial();world.refresh_obstacles();
     CHECK(world.resources().size()==NAUTILUS_GENERATED_RESOURCES&&!world.bushes().empty());
@@ -171,7 +171,7 @@ int main(int argc,char** argv){
     lifecycle.respawn(1);
     CHECK(combat_actors[1].id!=old_id&&!combat_actors.index_of(old_id));
     CHECK(combat_actors[1].mode==NAUTILUS_IDLE&&combat_actors.index_of(combat_actors[1].id)==1);
-    CHECK(inventory.worn_item_for(player.value,0)==held&&assets.instance_quickbar(combat_actors.player()).slots[1]==held);
+    CHECK(inventory.worn_item_for(player.value,0)==held&&assets.instance_quickbar(combat_actors[0]).slots[1]==held);
     EnvironmentSystem environment(root,NAUTILUS_FOREST,42,1,scheduler);
     environment.set_time(123);
     const auto expected=weather_at(load_planet_climate(root,NAUTILUS_FOREST),42,1,123);

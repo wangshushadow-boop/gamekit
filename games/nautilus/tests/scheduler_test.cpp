@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "local_game.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <cmath>
@@ -28,7 +28,7 @@ int main(int argc,char** argv){
         const auto a=schedule.at(t),b=weather_at(climate,42,1,t);
         CHECK(a.state.type==b.state.type&&a.state.day_fraction==b.state.day_fraction&&a.plant_growth_multiplier==b.plant_growth_multiplier);
     }
-    Game game(root,42);
+    LocalGame game(root,42);
     game.set_profiling(true);
     game.update(20);
     const auto p=game.performance();

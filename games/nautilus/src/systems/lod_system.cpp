@@ -27,10 +27,10 @@ void NpcSystem::update(NpcStep& step,double dt){
     const auto thresholds=step.significance.thresholds(step.config.radius,step.critical_m);
     // 在线玩家中选最近的观察点，避免访客附近的 NPC 被远景预算降级。
     observers_.clear();
-    for(const auto& actor:step.actors)if(actor.session)observers_.push_back(actor.pose.p);
+    for(const auto& actor:step.actors)if(actor.player_controlled()||actor.character)observers_.push_back(actor.pose.p);
     for(size_t i=0;i<step.actors.size();++i){
         auto& a=step.actors[i];
-        if(a.player_id)continue;
+        if(!a.ai_controlled())continue;
         const bool forced=a.mode!=NAUTILUS_IDLE||a.state.body().timeline.active()||a.state.equipment().timeline.active()||a.pending_item||a.status.staggered()||a.status.push_remaining_s>0||
             (step.effects.is_combat_focus&&step.effects.is_combat_focus(step.effects.user,a.id));
         const auto previous=a.simulation_lod;

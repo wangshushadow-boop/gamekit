@@ -4,7 +4,7 @@
 namespace nautilus {
 nautilus_instance_quickbar PlayerAssetsSystem::instance_quickbar(const ActorRuntime& actor) const{
     nautilus_instance_quickbar state{};
-    std::copy(actor.quickslots.begin(),actor.quickslots.end(),state.slots);
+    std::copy(actor.quickslots().begin(),actor.quickslots().end(),state.slots);
     state.held=inventory_system_.worn_item_for(actor.id,NAUTILUS_SLOT_MAIN_HAND);
     state.off_hand=inventory_system_.worn_item_for(actor.id,NAUTILUS_SLOT_OFF_HAND);
     state.pending=actor.pending_item;
@@ -22,19 +22,19 @@ nautilus_quickbar PlayerAssetsSystem::quickbar(const ActorRuntime& actor) const{
         const auto found=std::find_if(rows.begin(),rows.end(),[&](const auto& row){return row.id==id;});
         return found==rows.end()?0:static_cast<uint32_t>(inventory_system_.gear_index(found->definition_id)+1);
     };
-    for(size_t i=0;i<actor.quickslots.size();++i)state.slots[i]=gear_of(instances.slots[i]);
+    for(size_t i=0;i<actor.quickslots().size();++i)state.slots[i]=gear_of(instances.slots[i]);
     state.held=inventory_system_.worn_for(actor.id,0);
     state.pending=gear_of(instances.pending);
     state.phase=instances.phase;return state;
 }
 nautilus_error PlayerAssetsSystem::bind_quickslot(ActorRuntime& actor,uint32_t slot,uint32_t gear){
-    if(slot>=actor.quickslots.size()||gear>inventory_system_.gear_count())return NAUTILUS_INVALID_ARGUMENT;
+    if(slot>=actor.quickslots().size()||gear>inventory_system_.gear_count())return NAUTILUS_INVALID_ARGUMENT;
     const auto item=inventory_system_.first_owned_gear_for(actor.id,gear);
     if(gear&&!item)return NAUTILUS_DENIED;
     return bind_quickslot_item(actor,slot,item);
 }
 nautilus_error PlayerAssetsSystem::bind_quickslot_item(ActorRuntime& actor,uint32_t slot,uint64_t item){
-    auto& slots=actor.quickslots;
+    auto& slots=actor.quickslots();
     if(slot>=slots.size())return NAUTILUS_INVALID_ARGUMENT;
     const auto old=slots[slot];
     if(!inventory_system_.bind_quickslot(actor.id,slots,slot,item))return NAUTILUS_DENIED;
@@ -43,8 +43,8 @@ nautilus_error PlayerAssetsSystem::bind_quickslot_item(ActorRuntime& actor,uint3
 }
 
 nautilus_error PlayerAssetsSystem::swap_quickslots(ActorRuntime& actor,uint32_t first,uint32_t second){
-    if(first>=actor.quickslots.size()||second>=actor.quickslots.size())return NAUTILUS_INVALID_ARGUMENT;
-    std::swap(actor.quickslots[first],actor.quickslots[second]);
+    if(first>=actor.quickslots().size()||second>=actor.quickslots().size())return NAUTILUS_INVALID_ARGUMENT;
+    std::swap(actor.quickslots()[first],actor.quickslots()[second]);
     return NAUTILUS_OK;
 }
 

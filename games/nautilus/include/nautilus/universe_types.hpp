@@ -28,15 +28,6 @@ struct CharacterData {
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
     std::optional<double> stamina;
 };
-// 本地 C ABI 与场景诊断的组合快照，不作为角色目录或资产权威。
-struct PlayerData : CharacterData {
-    uint64_t player_id=0,home_planet_id=0,current_planet_id=0;
-    nautilus_vec3 p{0,1,0},f{0,0,-1};
-    SavedPlayerMotion motion;
-    PlayerData(uint64_t player=0,uint64_t home=0,uint64_t current=0,uint64_t balance=0,
-               nautilus_vec3 position={0,1,0},nautilus_vec3 facing={0,0,-1},double health=30,uint32_t collected=0)
-        :player_id(player),home_planet_id(home),current_planet_id(current),p(position),f(facing){gold=balance;hp=health;collection_mask=collected;}
-};
 // 已访问星球固定其首次生成时选用的参数，运行规则另外覆盖。
 struct PlanetGeneration {
     std::string world,terrain,actors;

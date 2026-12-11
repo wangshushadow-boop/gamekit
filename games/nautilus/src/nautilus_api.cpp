@@ -1,4 +1,4 @@
-#include "nautilus/universe.hpp"
+#include "nautilus/game_host.hpp"
 #include "nautilus/actor/action_motion.hpp"
 #include <algorithm>
 #include <cmath>
@@ -10,15 +10,15 @@ struct nautilus_context {
     std::string tuning_error;
     std::string save_bytes;
     std::string actor_simulation_bytes;
-    std::unique_ptr<nautilus::Universe> universe;
+    std::unique_ptr<nautilus::GameHost> host;
     gamekit::spatial::SpatialQuery spatial{};
     gamekit_surface_motion surface_motion=nullptr;
     gamekit_vertical_motion vertical_motion=nullptr;
     void* motion_user=nullptr;
     nautilus_pose_sampler pose_sampler=nullptr;
     void* pose_user=nullptr;
-    nautilus::Game* active() noexcept{return &universe->game();}
-    const nautilus::Game* active()const noexcept{return &universe->game();}
+    nautilus::Game* active() noexcept{return &host->game();}
+    const nautilus::Game* active()const noexcept{return &host->game();}
 };
 static_assert(sizeof(gamekit_surface_motion_request)==80 && offsetof(gamekit_surface_motion_request,distance_m)==48 &&
     offsetof(gamekit_surface_motion_request,avoid)==72 && offsetof(gamekit_surface_motion_request,slide)==76);
@@ -124,7 +124,7 @@ nautilus_error nautilus_capture_actor_simulation(nautilus_context* c,const char*
 }
 nautilus_error nautilus_enable_planet_physics(nautilus_context* c){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{return c->universe->enable_planet_physics();});
+    return guard([&]{return c->host->enable_planet_physics();});
 }
 nautilus_error nautilus_set_motion_provider(nautilus_context* c,gamekit_surface_motion surface,gamekit_vertical_motion vertical,void* user){
     if(!c||(bool(surface)!=bool(vertical)))return NAUTILUS_INVALID_ARGUMENT;
@@ -179,12 +179,12 @@ nautilus_error nautilus_rename_bag(nautilus_context* c,uint32_t bag,const char* 
 void nautilus_destroy(nautilus_context* c){delete c;}
 nautilus_error nautilus_submit_input(nautilus_context* c,int32_t walk,int32_t steer,uint32_t flags,uint32_t action){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{return c->universe->submit_input(walk,steer,flags,action);});
+    return guard([&]{return c->host->submit_input(walk,steer,flags,action);});
 }
 nautilus_error nautilus_submit_motion(nautilus_context* c,nautilus_vec3 movement,nautilus_vec3 facing,uint32_t flags,uint32_t action,uint64_t locked_id){
     if(!c||!nautilus::valid_input_direction(movement)||!nautilus::valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{
-        const auto result=c->universe->submit_input(nautilus::dot(movement,movement)>0,0,flags,action,locked_id);
+        const auto result=c->host->submit_input(nautilus::dot(movement,movement)>0,0,flags,action,locked_id);
         if(result==NAUTILUS_OK)c->active()->set_motion(movement,facing,action);
         return result;
     });
@@ -207,14 +207,14 @@ nautilus_error nautilus_get_performance(const nautilus_context* c,nautilus_perfo
 }
 nautilus_error nautilus_update(nautilus_context* c,double elapsed_ms,uint32_t* steps){
     if(!c||!steps||!std::isfinite(elapsed_ms)||elapsed_ms<0)return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{c->active()->set_spatial_query(c->spatial);c->active()->set_motion_provider(c->surface_motion,c->vertical_motion,c->motion_user);c->active()->set_pose_sampler(c->pose_sampler,c->pose_user);*steps=c->universe->update(elapsed_ms);return NAUTILUS_OK;});
+    return guard([&]{c->active()->set_spatial_query(c->spatial);c->active()->set_motion_provider(c->surface_motion,c->vertical_motion,c->motion_user);c->active()->set_pose_sampler(c->pose_sampler,c->pose_user);*steps=c->host->update(elapsed_ms);return NAUTILUS_OK;});
 }
 const char* nautilus_tuning_error(const nautilus_context* c){return c?c->tuning_error.c_str():"游戏尚未启动";}
 nautilus_error nautilus_apply_rules(nautilus_context* c,const char* root,const char* path,uint32_t validate_only){
     if(!c||!root||!path)return NAUTILUS_INVALID_ARGUMENT;
     try{
         c->tuning_error.clear();
-        c->universe->apply_rules(std::filesystem::u8path(root),path,validate_only!=0);
+        c->host->apply_rules(std::filesystem::u8path(root),path,validate_only!=0);
         return NAUTILUS_OK;
     }catch(const std::exception& e){c->tuning_error=e.what();return NAUTILUS_CONFIG_ERROR;}
 }
@@ -346,32 +346,32 @@ nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t 
     if(!root||!*root||!out||!player_id||!planet_id||starter_kit>1||style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)return NAUTILUS_INVALID_ARGUMENT;
     try{
         auto c=std::make_unique<nautilus_context>();c->root=std::filesystem::u8path(root);
-        c->universe=std::make_unique<nautilus::Universe>(c->root,seed,player_id,planet_id,style,starter_kit!=0);
+        c->host=nautilus::GameHost::create_local(c->root,seed,player_id,planet_id,style,starter_kit!=0);
         *out=c.release();return NAUTILUS_OK;
     }catch(const std::bad_alloc&){return NAUTILUS_INTERNAL_ERROR;}catch(...){return NAUTILUS_CONFIG_ERROR;}
 }
 nautilus_error nautilus_get_universe(const nautilus_context* c,nautilus_universe_state* out){
-    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{*out=c->universe->state();return NAUTILUS_OK;});
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{*out=c->host->state();return NAUTILUS_OK;});
 }
 nautilus_error nautilus_get_planets(const nautilus_context* c,nautilus_planet_record* out,uint32_t capacity){
     if(!c||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{const auto rows=c->universe->planets();if(rows.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
+    return guard([&]{const auto rows=c->host->planets();if(rows.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
         for(size_t i=0;i<rows.size();++i)out[i]=rows[i].data;return NAUTILUS_OK;});
 }
 nautilus_error nautilus_get_weather(const nautilus_context* c,uint64_t id,nautilus_weather_state* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
-    return c->universe->get_weather(id,*out)?NAUTILUS_OK:NAUTILUS_UNKNOWN_PLANET;
+    return c->host->get_weather(id,*out)?NAUTILUS_OK:NAUTILUS_UNKNOWN_PLANET;
 }
 nautilus_error nautilus_travel(nautilus_context* c,uint64_t id,uint32_t action){
     if(!c)return NAUTILUS_INVALID_ARGUMENT;
-    return guard([&]{return c->universe->travel(id,action);});
+    return guard([&]{return c->host->travel(id,action);});
 }
 nautilus_error nautilus_capture_save(nautilus_context* c,const char** data,uint32_t* size){
     if(data)*data=nullptr;
     if(size)*size=0;
     if(!c||!data||!size)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{
-        auto bytes=c->universe->save();
+        auto bytes=c->host->save();
         if(bytes.size()>8*1024*1024)return NAUTILUS_BUFFER_TOO_SMALL;
         c->save_bytes.swap(bytes);
         *data=c->save_bytes.data();
@@ -382,9 +382,10 @@ nautilus_error nautilus_capture_save(nautilus_context* c,const char** data,uint3
 nautilus_error nautilus_restore_universe(nautilus_context* c,const char* data,uint32_t size){
     if(!c||!data||!size)return NAUTILUS_INVALID_ARGUMENT;
     try{
-        auto next=nautilus::Universe::restore(c->universe->data_root(),{data,size});
-        if(c->universe->uses_planet_physics()&&next->enable_planet_physics()!=NAUTILUS_OK)return NAUTILUS_INTERNAL_ERROR;
-        c->universe=std::move(next);return NAUTILUS_OK;
+        auto next=nautilus::GameHost::restore(c->host->data_root(),{data,size});
+        if(!next->has_local_view())return NAUTILUS_INVALID_SAVE;
+        if(c->host->uses_planet_physics()&&next->enable_planet_physics()!=NAUTILUS_OK)return NAUTILUS_INTERNAL_ERROR;
+        c->host=std::move(next);return NAUTILUS_OK;
     }
     catch(const std::bad_alloc&){return NAUTILUS_INTERNAL_ERROR;}catch(...){return NAUTILUS_INVALID_SAVE;}
 }

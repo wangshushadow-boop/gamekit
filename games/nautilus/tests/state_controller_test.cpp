@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "local_game.hpp"
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -15,9 +15,9 @@ int main(int argc,char** argv){
     const auto groups=load_group_rules(root/"templates/action/groups.yaml");
     const auto effects=load_status_rules(root/"templates/status/effects.yaml");
     CHECK(effects.guard_stun_interrupts&&effects.hit_stun_pauses);
-    ActorRegistry actors(2);
+    ActorRegistry actors(2);actors[0].enable_weapon_control();actors[0].controller={ControllerKind::player,1,1};
     actors.assign_id(0,11);actors.assign_id(1,22);
-    auto& actor=actors.player();
+    auto& actor=actors[0];
     actor.state.configure(groups);
     actor.control->walk_=1;
     auto context=StateContext{true,true,true};
@@ -68,8 +68,8 @@ int main(int argc,char** argv){
     CHECK(beast.state.arbitrate(rules.evade,beast.state.view(beast).tags(),false,true,true)==Admission::reject);
     actor.state.reset();actor.status.clear();
     CHECK(!actor.state.granted_tags()&&!actor.status.tags());
-    // 使用实际 Game 的装备组，验证暂停清理待切换命令且不错误地执行交易。
-    Game game(root,42);game.grant_starter_items();
+    // 使用实际 LocalGame 的装备组，验证暂停清理待切换命令且不错误地执行交易。
+    LocalGame game(root,42);game.grant_starter_items();
     CHECK(game.bind_quickslot(0,NAUTILUS_GEAR_BOW+1)==NAUTILUS_OK);
     CHECK(game.submit_input(1,0,0,NAUTILUS_QUICKSLOT_1)==NAUTILUS_OK);
     game.update(20);

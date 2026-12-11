@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "local_game.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <string_view>
@@ -6,7 +6,7 @@
 using namespace nautilus;
 int main(int argc,char** argv){
     CHECK(argc==2);
-    Game game(std::filesystem::path(argv[1]),42);game.grant_starter_items();
+    LocalGame game(std::filesystem::path(argv[1]),42);game.grant_starter_items();
     auto revision=game.inventory_revision();
     const auto inventory=game.player_inventory();
     CHECK(game.inventory_revision()==revision);

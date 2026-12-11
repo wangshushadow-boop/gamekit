@@ -84,7 +84,7 @@ int main(int argc,char** argv){
     try{abilities.replace_actions(std::move(invalid));}catch(const std::runtime_error&){rejected=true;}
     CHECK(rejected&&abilities.resolve(NAUTILUS_PLAYER,sword_set,false).attack==light);
     // 实际装备事务决定下一次攻击动作，而不是直接改写状态机。
-    Game game(root,42);game.grant_starter_items();
+    LocalGame game(root,42);game.grant_starter_items();
     CHECK(game.unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
     CHECK(game.submit_input(0,0,NAUTILUS_INPUT_SECONDARY,0)==NAUTILUS_OK);game.update(20);
     CHECK(game.snapshot().stance==NAUTILUS_GUARD);
@@ -103,7 +103,7 @@ int main(int argc,char** argv){
     CHECK(game.attack_state().gear==bow&&std::string_view(game.attack_state().action_id)=="bow_light");
     // 调参只替换能力数值及动画，原始配置失败时不改变权威定义。
     {
-        Game tuned(root,42);tuned.grant_starter_items();
+        LocalGame tuned(root,42);tuned.grant_starter_items();
         CHECK(tuned.unequip_slot(NAUTILUS_SLOT_OFF_HAND)==NAUTILUS_OK);
         std::ifstream source(root/"templates/combat/weapons.yaml");
         std::string changed{std::istreambuf_iterator<char>(source),{}};
@@ -143,7 +143,7 @@ int main(int argc,char** argv){
     replace_row("nautilus_shield","  - {item_id: nautilus_shield, occupies_off_hand: false, switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: shield, range_m: 1.8, projectile: null}, guard: {geometry: shield, socket: shield, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: guard, priority: 10}, secondary: {ability: attack, priority: 30}}}\n");
     {std::ofstream out(routed_root/"templates/combat/weapons.yaml");out<<yaml;}
     {
-        Game routed(routed_root,42);routed.grant_starter_items();
+        LocalGame routed(routed_root,42);routed.grant_starter_items();
         std::vector<nautilus_actor_combat_frame> frames(routed.combat_actor_count());routed.read_combat_actors(frames);
         CHECK(frames[0].primary_binding==NAUTILUS_BIND_GUARD&&frames[0].primary_gear==sword);
         CHECK(frames[0].secondary_binding==NAUTILUS_BIND_ATTACK&&frames[0].secondary_gear==shield);
@@ -181,7 +181,7 @@ int main(int argc,char** argv){
     // 仅配置交换输入，NPC 的意图也必须自动改用次通道，不走玩家专用路径。
     {std::ofstream out(routed_root/"templates/combat/actors.yaml");out<<"schema_version: 1\nactors:\n  - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: []}\n";}
     {
-        Game routed(routed_root,42);
+        LocalGame routed(routed_root,42);
         std::vector<nautilus_actor_combat_frame> frames(routed.combat_actor_count());
         CHECK(frames.size()==2);routed.read_combat_actors(frames);
         CHECK(test::place_player_in_view(routed,frames[1].id,1.5));

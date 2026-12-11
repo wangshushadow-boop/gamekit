@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "local_game.hpp"
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -23,7 +23,7 @@ static int32_t pose_probe(void* user,const nautilus_pose_sample_request* q,nauti
     *out={origin,right,up,f};
     return 0;
 }
-static void step_sampled_attack(Game& game,PoseProbe& probe){
+static void step_sampled_attack(LocalGame& game,PoseProbe& probe){
     std::vector<nautilus_hurt_body> bodies(game.actor_count());
     for(int i=0;i<50&&(!i||game.attack_state().stage!=NAUTILUS_ATTACK_IDLE);++i){
         // 固定步外获取权威胶囊；采样回调内不反向调用游戏接口。
@@ -39,7 +39,7 @@ static void step_sampled_attack(Game& game,PoseProbe& probe){
 
 // 同一只向浆果丛横移的兔子：放慢箭速以区分瞄准旧位置和瞄准预计到达点。
 static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_house){
-    Game stock(root,42);stock.grant_starter_items();
+    LocalGame stock(root,42);stock.grant_starter_items();
     std::vector<nautilus_hurt_body> debug(stock.actor_count());
     stock.read_hurt_bodies(debug);
     CHECK(debug[0].alert_range_m==0&&debug[1].alert_range_m==0);
@@ -56,7 +56,7 @@ static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_h
     Pose predicted{rabbit.p,toward(rabbit.p,berry)};
     if(lead)advance(predicted,(angular(rabbit.p,berry)*config.radius-1.55)/config.radius);
     player.f=toward(player.p,predicted.p);
-    Game game(root,42);CHECK(game.restore_split(player,progress));
+    LocalGame game(root,42);CHECK(game.restore_player_and_planet(player,progress));
     game.set_spatial_query({clear_query,nullptr});
     std::ifstream input(root/"templates/combat/weapons.yaml");std::string yaml,line;
     while(std::getline(input,line))yaml+=(line.starts_with("          speed_mps:")?"          speed_mps: 3":line)+"\n";
@@ -95,7 +95,7 @@ int main(int argc,char** argv){
     bow_flight(root,true,true);
     // 白昼且无障碍遮挡时，旧版野怪会相互选敌。玩家不输入，连续模拟 30 秒，
     // 验证所有动物的 ID、生命值、战斗模式与命中事件均无互斗副作用。
-    Game peaceful(std::filesystem::path(argv[2]),42);
+    LocalGame peaceful(std::filesystem::path(argv[2]),42);
     peaceful.set_spatial_query({clear_query,nullptr});
     bool daylight=false;
     for(uint64_t tick=0;tick<180*50;tick+=50){
@@ -116,7 +116,7 @@ int main(int argc,char** argv){
         }
     }
     // 玩家停在警戒圈内且全程不输入。验证同一只壳角兽追近、预警、两次命中。
-    Game hostile(root,42);
+    LocalGame hostile(root,42);
     auto visitor=hostile.capture_player();
     const auto hunter=hostile.snapshot().actors[2];
     Pose approach{hunter.p,hunter.f};
@@ -128,7 +128,7 @@ int main(int argc,char** argv){
     }
     advance(approach,(config.beast_charge_start_m+1.3)/config.radius);
     visitor.p=approach.p;visitor.f=approach.f;
-    CHECK(hostile.restore_split(visitor,hostile.capture_planet(0)));
+    CHECK(hostile.restore_player_and_planet(visitor,hostile.capture_planet(0)));
     // 使用实际场景的参考碰撞与视线查询。
     hostile.update(20);
     CHECK(hostile.snapshot().actors[2].mode==NAUTILUS_CHASE);
@@ -151,8 +151,8 @@ int main(int argc,char** argv){
 
     // 只遮挡视线，允许角色正常移动。遮挡时不索敌，追击途中失去视线后走回巢穴。
     bool occluded=true;
-    Game retreat(root,42);
-    CHECK(retreat.restore_split(visitor,retreat.capture_planet(0)));
+    LocalGame retreat(root,42);
+    CHECK(retreat.restore_player_and_planet(visitor,retreat.capture_planet(0)));
     retreat.set_spatial_query({[](void* user,const double*,const double*,uint32_t,double,double margin,int32_t)->int32_t{
         return *static_cast<bool*>(user)&&margin==0;
     },&occluded});
@@ -173,8 +173,8 @@ int main(int argc,char** argv){
     CHECK(retreat.read_impacts(peaceful_events)==0);
 
     // 玩家冲刺拉开间距，最短时间内不因超距脱战。
-    Game leash(root,42);
-    CHECK(leash.restore_split(visitor,leash.capture_planet(0)));
+    LocalGame leash(root,42);
+    CHECK(leash.restore_player_and_planet(visitor,leash.capture_planet(0)));
     leash.set_spatial_query({clear_query,nullptr});
     leash.update(200);
     CHECK(leash.snapshot().actors[2].mode==NAUTILUS_CHASE);
@@ -186,7 +186,7 @@ int main(int argc,char** argv){
         if(.2+(i+1)*.02<config.beast_min_chase_duration_s)CHECK(!disengaged);
     }
     CHECK(disengaged&&angular(leash.snapshot().actors[0].p,leash.snapshot().actors[2].p)*config.radius>config.beast_leash_m);
-    Game game(root,42);
+    LocalGame game(root,42);
     CHECK(game.equip_item(game.player_inventory().items.front().id)==0);
     const auto target=game.snapshot().actors[2];
     const auto spawn=game.capture_player();
@@ -194,7 +194,7 @@ int main(int argc,char** argv){
     Pose start{target.p,toward(target.p,spawn.p)};
     advance(start,1./config.radius);
     player.p=start.p;player.f=toward(start.p,target.p);
-    CHECK(game.restore_split(player,game.capture_planet(0)));
+    CHECK(game.restore_player_and_planet(player,game.capture_planet(0)));
     game.set_spatial_query({clear_query,nullptr});
     const auto source=game.snapshot().actors[0].id;
     CHECK(game.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,target.id)==NAUTILUS_OK);
@@ -242,7 +242,7 @@ int main(int argc,char** argv){
     }
     CHECK(killed);
     // 注册挂点采样器后，即使目标在数值范围内也不得隔空扣血。
-    Game swept(root,42);CHECK(swept.restore_split(player,swept.capture_planet(0)));
+    LocalGame swept(root,42);CHECK(swept.restore_player_and_planet(player,swept.capture_planet(0)));
     swept.set_spatial_query({clear_query,nullptr});PoseProbe probe{swept.snapshot().actors[2].id};
     swept.set_pose_sampler(pose_probe,&probe);
     CHECK(swept.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,probe.id)==0);
@@ -259,7 +259,7 @@ int main(int argc,char** argv){
         if(events[i].attacker_id==swept.snapshot().actors[0].id){++contacts;CHECK(events[i].target_id==probe.id&&(events[i].flags&NAUTILUS_IMPACT_CONTACT));}
     CHECK(contacts==1);
     // 重击需要剑/斧；使用真实装备接口确认体力、时序及重击标志。
-    Game heavy(root,42);heavy.grant_starter_items();
+    LocalGame heavy(root,42);heavy.grant_starter_items();
     const auto pack=heavy.player_inventory();
     for(const auto& item:pack.items)if(std::string_view(item.definition_id)=="nautilus_sword"&&item.slot!=NAUTILUS_SLOT_MAIN_HAND)CHECK(heavy.equip_item(item.id)==0);
     const auto stamina=heavy.player_attributes().stamina;

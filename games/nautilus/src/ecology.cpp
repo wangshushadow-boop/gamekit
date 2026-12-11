@@ -31,15 +31,15 @@ void WorldSystem::init_resources(){
     if(resources_.size()!=NAUTILUS_GENERATED_RESOURCES)throw std::runtime_error("无法生成足够的陆地资源点");
 }
 void WorldSystem::update_ecology(){
-    for(auto& player:actors_)if(player.session&&player.player_id){
+    for(auto& player:actors_)if(player.character){
         const auto p=player.pose.p;
         for(auto i:spatial_system_.actors_near(p,config_.reach,actors_.size())){
             const auto& other=actors_[i];
             if(other.kind!=NAUTILUS_PLAYER&&other.present()&&distance(p,other.pose.p)<=config_.reach)
-                player.collection_mask|=other.kind==NAUTILUS_RABBIT?NAUTILUS_FOUND_RABBIT:NAUTILUS_FOUND_BEAST;
+                player.collection_mask()|=other.kind==NAUTILUS_RABBIT?NAUTILUS_FOUND_RABBIT:NAUTILUS_FOUND_BEAST;
         }
-        if(water_at(p))player.collection_mask|=NAUTILUS_FOUND_WATER;
-        if(planet_.surface(p)==NAUTILUS_MOUNTAIN)player.collection_mask|=NAUTILUS_FOUND_MOUNTAIN;
+        if(water_at(p))player.collection_mask()|=NAUTILUS_FOUND_WATER;
+        if(planet_.surface(p)==NAUTILUS_MOUNTAIN)player.collection_mask()|=NAUTILUS_FOUND_MOUNTAIN;
     }
 }
 nautilus_planet_state WorldSystem::planet_state(uint32_t weather,uint32_t collection_mask)const{

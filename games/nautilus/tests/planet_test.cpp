@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "local_game.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -9,7 +9,7 @@ int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root=argv[1];
     for(uint32_t style=NAUTILUS_FOREST;style<=NAUTILUS_SNOW;++style){
-        Game a(root,42,11,22,style),b(root,42,11,22,style),different(root,43,11,22,style);
+        LocalGame a(root,42,11,22,style),b(root,42,11,22,style),different(root,43,11,22,style);
         const auto terrain=a.terrain(),same=b.terrain(),other=different.terrain();
         CHECK(terrain.size()==NAUTILUS_TERRAIN_WIDTH*NAUTILUS_TERRAIN_HEIGHT);
         bool changed=false,river=false,water=false,mountain=false;
@@ -32,11 +32,11 @@ int main(int argc,char** argv){
         CHECK(a.submit_input(0,0,0,NAUTILUS_GATHER_WOOD)==0);a.update(20);
         CHECK(a.home_state().wood==1&&(a.planet_state().collection_mask&NAUTILUS_FOUND_WOOD));
         const auto player=a.capture_player();const auto world=a.capture_planet(1);
-        CHECK(b.restore_split(player,world));
+        CHECK(b.restore_player_and_planet(player,world));
         CHECK(b.resources()[0].ready==a.resources()[0].ready&&b.planet_state().collection_mask==a.planet_state().collection_mask);
-        auto bad=world;bad.resource_ready[0]=-1;Game rejected(root,42,11,22,style);
-        CHECK(!rejected.restore_split(player,bad));
+        auto bad=world;bad.resource_ready[0]=-1;LocalGame rejected(root,42,11,22,style);
+        CHECK(!rejected.restore_player_and_planet(player,bad));
     }
-    bool rejected=false;try{Game invalid(root,42,11,22,0);}catch(const std::exception&){rejected=true;}CHECK(rejected);
+    bool rejected=false;try{LocalGame invalid(root,42,11,22,0);}catch(const std::exception&){rejected=true;}CHECK(rejected);
     std::cout<<"Planet generation: four styles, repeatability, resources and persistence passed\n";
 }

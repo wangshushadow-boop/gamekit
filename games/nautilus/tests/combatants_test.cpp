@@ -16,7 +16,7 @@ int main(int argc,char** argv){
      file<<"schema_version: 1\nactors:\n"
            "  - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: [nautilus_bow]}\n"
            "  - {x_m: 1, z_m: -1, faction: settlers, gear: [nautilus_sword], spares: []}\n";}
-    Game game(fixture,42);
+    LocalGame game(fixture,42);
     CHECK(game.combat_actor_count()==3);
     std::vector<nautilus_actor_combat_frame> rows(game.combat_actor_count());
     game.read_combat_actors(rows);
@@ -28,7 +28,7 @@ int main(int argc,char** argv){
         game.update(20);game.read_combat_actors(rows);
         action=rows[1].stage>0||rows[2].stage>0||rows[1].switch_phase>=0||rows[2].switch_phase>=0;
     }
-    CHECK(action); // 真实 Game 调度，而不是只调用独立执行器
+    CHECK(action); // 真实 LocalGame 调度，而不是只调用独立执行器
     // 策略独立验证：两手候选同时存在时，依据射程、消耗、机会窗口选择，不按通道固定优先。
     NpcSystem npc;npc.load_rules(root);
     AbilityOptions candidates;candidates.stamina=100;
@@ -42,7 +42,7 @@ int main(int argc,char** argv){
     candidates.stamina=0;CHECK(!npc.choose_attack(candidates,1,true));
     candidates.stamina=100;candidates.attacks[2].admissible=false;
     CHECK(npc.choose_attack(candidates,15,false)->option.gear==1);
-    // 真实 Game 调度：两通道同时为攻击，距离使副手得分更高。
+    // 真实 LocalGame 调度：两通道同时为攻击，距离使副手得分更高。
     // 通过真实视野在观察者前方放置目标，距离超出主手射程但处于副手射程。
     {
         std::ifstream source(root/"templates/combat/weapons.yaml");
@@ -54,7 +54,7 @@ int main(int argc,char** argv){
             "  - {item_id: nautilus_shield, occupies_off_hand: false, switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: shield, range_m: 5, projectile: null}}, bindings: {primary: {ability: none, priority: 0}, secondary: {ability: attack, priority: 30}}}\n");
         {std::ofstream file(fixture/"templates/combat/weapons.yaml");file<<yaml;}
         {std::ofstream file(fixture/"templates/combat/actors.yaml");file<<"schema_version: 1\nactors:\n  - {x_m: -3.4, z_m: 0, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: []}\n";}
-        Game dual(fixture,42);
+        LocalGame dual(fixture,42);
         const auto unobstructed=[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;};
         dual.set_spatial_query({unobstructed,nullptr});
         std::vector<nautilus_actor_combat_frame> frames(dual.combat_actor_count());

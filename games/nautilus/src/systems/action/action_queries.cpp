@@ -201,7 +201,7 @@ bool ActionQueries::guard_active(const ActorRuntime& a)const noexcept {
 }
 
 bool ActionQueries::perfect_guard(const ActorRuntime& a)const noexcept {
-    return a.session&&guard_active(a)&&guard_gear(a)!=unarmed_gear&&!a.combat->sustained.perfect_used&&a.combat->sustained.age_s<=ctx_.config_.perfect_guard_s+1e-9;
+    return guard_active(a)&&guard_gear(a)!=unarmed_gear&&!a.combat->sustained.perfect_used&&a.combat->sustained.age_s<=ctx_.config_.perfect_guard_s+1e-9;
 }
 
 bool ActionQueries::any_attack_active()const noexcept {

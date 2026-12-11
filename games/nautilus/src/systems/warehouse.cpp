@@ -102,7 +102,7 @@ nautilus_error PlayerAssetsSystem::transfer_warehouse(ActorId actor,uint64_t bui
     const auto result=inventory_system_.transfer_warehouse(actor,building_id,deposit,id,quantity);
     if(result==NAUTILUS_OK&&deposit){
         // 已穿戴装备不在玩家背包中；存走的候选装备不应继续被快捷键或换装请求引用。
-        std::replace(player.quickslots.begin(),player.quickslots.end(),id,uint64_t{0});
+        std::replace(player.quickslots().begin(),player.quickslots().end(),id,uint64_t{0});
         if(player.pending_item==id)player.pending_item=0;
     }
     return result;
@@ -110,7 +110,7 @@ nautilus_error PlayerAssetsSystem::transfer_warehouse(ActorId actor,uint64_t bui
 
 nautilus_error PlayerAssetsSystem::use_healing_pill(const ActorRuntime& player){
     const auto snapshot=characters_.get_snapshot(player.id);
-    if(!player.session||!snapshot)return NAUTILUS_DENIED;
+    if(!player.character||!snapshot)return NAUTILUS_DENIED;
     const auto& state=snapshot.value;
     if(state.health<=0||player.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
     if(state.health>=state.effective_attributes.max_health)return NAUTILUS_FULL_HEALTH;

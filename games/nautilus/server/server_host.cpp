@@ -9,7 +9,7 @@ using namespace std::chrono_literals;
 volatile std::sig_atomic_t stopping = 0;
 void request_stop(int) { stopping = 1; }
 
-void serve_universe(Universe& world, LiveRules& rules, const WorldStore& store,
+void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                   const char* ip, int port) {
     NativeListener listener(ip, port, true);
     const auto codes = issue_tickets();

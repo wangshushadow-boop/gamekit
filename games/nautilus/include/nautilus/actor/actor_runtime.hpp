@@ -76,11 +76,29 @@ struct PursuitMemory {
     unsigned probe=0;
 };
 
+// 持久角色资产元数据归角色域唯一所有，场景只引用其稳定地址。
+struct CharacterState {
+    uint64_t id=0;
+    ActorId actor=0;
+    uint64_t wallet=0;
+    uint32_t collection_mask=0;
+    std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
+};
+enum class ControllerKind:uint8_t {none,ai,player};
+struct ControllerBinding {
+    ControllerKind kind=ControllerKind::ai;
+    uint64_t player_id=0,session=0;
+};
 struct ActorRuntime : MotionBodyState {
-    // 玩家身份跨重生保留。NPC 的 player_id 为零，离线玩家的 session 为零。
-    uint64_t player_id=0,session=0,wallet_id=0; // 钱包句柄，余额由 Economy 独占
-    uint32_t collection_mask=0; // 玩家独立的探索进度，随角色移交及存档
-    bool present()const noexcept{return !player_id||session!=0;}
+    // 驻留与控制是两种关系；无控制器的角色仍能参与物理、受击和场景快照。
+    CharacterState* character=nullptr;
+    ControllerBinding controller;
+    bool player_controlled()const noexcept{return controller.kind==ControllerKind::player;}
+    bool ai_controlled()const noexcept{return controller.kind==ControllerKind::ai;}
+    bool present()const noexcept{return id!=0;}
+    uint64_t wallet_id()const noexcept{return character?character->wallet:0;}
+    uint32_t& collection_mask()noexcept{return character?character->collection_mask:transient_collection_mask_;}
+    uint32_t collection_mask()const noexcept{return character?character->collection_mask:transient_collection_mask_;}
     Pose nest;
     ActorId id=0;
     uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
@@ -107,7 +125,8 @@ struct ActorRuntime : MotionBodyState {
     // AI 计划仅记录意图和冷却，不是能力时钟；重生后清空。
     double ai_hold_goal_s=0;
     uint64_t ai_last_switch_tick=0,ai_last_defense_tick=0,ai_retreat_since_tick=0;
-    std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
+    auto& quickslots()noexcept{return character?character->quickslots:transient_quickslots_;}
+    const auto& quickslots()const noexcept{return character?character->quickslots:transient_quickslots_;}
     uint64_t pending_item=0; // 待换装实例；同一动作组中点提交
     uint32_t stance_=NAUTILUS_WALK;
     StatusState status;
@@ -122,6 +141,10 @@ struct ActorRuntime : MotionBodyState {
     void set_mode(uint32_t next,double duration=0);
     void advance_mode(double dt) noexcept {state.body().timeline.advance(dt);}
     double mode_remaining() const noexcept {return state.body().timeline.remaining();}
+private:
+    // NPC 和客户端预测无需持久角色域，使用同一访问接口的本地状态。
+    std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> transient_quickslots_{};
+    uint32_t transient_collection_mask_=0;
 };
 inline void report_action(ActorRuntime& actor,const ActorCommand& command,ActionRequestResult result,uint32_t phase=NAUTILUS_ACTION_REQUEST){
     if(!actor.control)return;

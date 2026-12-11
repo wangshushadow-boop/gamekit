@@ -7,11 +7,9 @@ namespace nautilus {
 // 外部不保留数组下标作为身份，重生时旧实例 ID 被撤销。
 class ActorRegistry {
 public:
-    explicit ActorRegistry(size_t count=4);
+    explicit ActorRegistry(size_t count=0);
     ActorRuntime& operator[](size_t i) noexcept{return rows_[i];}
     const ActorRuntime& operator[](size_t i) const noexcept{return rows_[i];}
-    ActorRuntime& player() noexcept{return rows_.front();}
-    const ActorRuntime& player() const noexcept{return rows_.front();}
     size_t size() const noexcept{return rows_.size();}
     auto begin() noexcept{return rows_.begin();}
     auto end() noexcept{return rows_.end();}

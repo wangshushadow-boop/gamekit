@@ -5,92 +5,79 @@
 #include <stdexcept>
 
 namespace nautilus {
-uint64_t Game::join_player(uint64_t id){
-    return join_member(id,nullptr);
+ActorRuntime* Game::resident_actor(uint64_t id)noexcept{
+    const auto* character=domain_->find(id);if(!character)return nullptr;
+    const auto i=actors_.index_of(character->actor);
+    return i&&actors_[*i].character==character?&actors_[*i]:nullptr;
 }
-
-uint64_t Game::join_member(uint64_t id,const PlayerData* saved,bool starter_kit){
-    if(!id||(saved&&saved->player_id!=id))return 0;
-    auto handle=domain_->create(saved,starter_kit);
-    if(!handle)return 0;
-    const auto placement=saved&&saved->current_planet_id==planet_id_?std::optional<ScenePose>{ScenePose{{saved->p,saved->f},saved->motion}}:std::nullopt;
-    uint64_t session=0;
-    try{session=attach_character(id,*handle,placement);}catch(...){domain_->destroy(*handle);throw;}
-    if(!session)domain_->destroy(*handle);
-    return session;
+const ActorRuntime* Game::resident_actor(uint64_t id)const noexcept{
+    const auto* character=domain_->find(id);if(!character)return nullptr;
+    const auto i=actors_.index_of(character->actor);
+    return i&&actors_[*i].character==character?&actors_[*i]:nullptr;
 }
-uint64_t Game::attach_character(uint64_t player,const CharacterHandle& handle,const std::optional<ScenePose>& placement){
-    if(!player||!handle.actor||!handle.wallet||last_session_==UINT64_MAX||actors_.index_of(handle.actor))return 0;
-    if(!characters_.get_snapshot(handle.actor))return 0;
-    for(const auto& member:members_)if(actors_[member.index].player_id==player)return 0;
+bool Game::has_residents()const noexcept{
+    return std::any_of(actors_.begin(),actors_.end(),[](const auto& actor){return actor.character!=nullptr;});
+}
+bool Game::insert_resident(CharacterState& character,const std::optional<ScenePose>& placement,ControllerKind kind){
+    if(kind>ControllerKind::ai||actors_.index_of(character.actor))return false;
+    if(!characters_.get_snapshot(character.actor))return false;
     world_system_.refresh_obstacles();
     const auto spawn=placement?std::optional<Pose>{placement->pose}:movement_system_.player_spawn();
-    if(!spawn||!valid_pose(*spawn))return 0;
+    if(!spawn||!valid_pose(*spawn))return false;
 #ifdef NAUTILUS_PLANET_PHYSICS
     if(physics_actor_capacity_&&actors_.size()+1>physics_actor_capacity_)enable_planet_physics();
 #endif
-    ActorRuntime actor;
-    actor.id=handle.actor;actor.wallet_id=handle.wallet;actor.player_id=player;
-    actor.collection_mask=handle.collection_mask;actor.quickslots=handle.quickslots;
-    actor.pose=actor.nest=*spawn;
+    ActorRuntime actor;actor.id=character.actor;actor.character=&character;
+    actor.controller={kind,0,0};actor.pose=actor.nest=*spawn;
     actor.enable_weapon_control();actor.state.configure(group_rules_);
     if(placement){
         actor.height_=placement->motion.height_m;actor.vertical_speed_=placement->motion.vertical_speed_mps;
         actor.support_offset_m=placement->motion.support_offset_m;actor.control->air_jump_ready_=placement->motion.air_jump_ready;
     }
-    const auto session=last_session_+1;
-    const auto index=members_.size();
-    members_.reserve(index+1);
-    actor.session=session;
-    session_members_.emplace(session,index);
-    try{actors_.insert(std::move(actor),index);}
-    catch(...){session_members_.erase(session);throw;}
-    members_.push_back({index,0});
-    last_session_=session;
+    // 已驻留角色按创建顺序排列，临时 NPC 不参与持久身份索引。
+    const auto boundary=std::find_if(actors_.begin(),actors_.end(),[](const auto& row){return !row.character;});
+    actors_.insert(std::move(actor),static_cast<size_t>(boundary-actors_.begin()));
     spatial_system_.rebuild_actors(actors_);
-    return session;
-}
-CharacterHandle Game::character_handle(uint64_t session)const{
-    const auto& actor=actors_[members_.at(session_members_.at(session)).index];
-    return {actor.id,actor.wallet_id,actor.collection_mask,actor.quickslots};
-}
-ScenePose Game::character_pose(uint64_t session)const{
-    const auto& actor=actors_[members_.at(session_members_.at(session)).index];
-    return {actor.pose,{actor.height_,actor.vertical_speed_,actor.support_offset_m,actor.control->air_jump_ready_}};
-}
-PlayerData Game::capture_member(uint64_t session) const {
-    const auto& actor=actors_[members_.at(session_members_.at(session)).index];
-    PlayerData data;static_cast<CharacterData&>(data)=domain_->capture(character_handle(session));
-    data.player_id=actor.player_id;data.current_planet_id=planet_id_;
-    const auto placement=character_pose(session);
-    data.p=placement.pose.p;data.f=placement.pose.f;data.motion=placement.motion;
-    return data;
-}
-uint64_t Game::arrive_player(const PlayerData& saved){return join_member(saved.player_id,&saved);}
-void Game::bind_local(uint64_t session){
-    if(!session_members_.contains(session))throw std::invalid_argument("unknown local session");
-    local_session_=session;
-}
-bool Game::restore_split(const PlayerData& player,const PlanetProgress& world){
-    // 诊断候选实例：角色资产先独立校验，正式读档由宿主整体替换候选。
-    if(tick_||player.current_planet_id!=planet_id_||!valid_pose({player.p,player.f})||
-       !world_system_.validate_progress(world)||world.merchant_tool_stock>1)return false;
-    auto candidate=domain_->create(&player);
-    if(!candidate)return false;
-    if(local_session_)leave_player(local_session_);
-    if(!restore_planet(world)){domain_->destroy(*candidate);return false;}
-    const auto session=attach_character(player.player_id,*candidate,ScenePose{{player.p,player.f},player.motion});
-    if(!session){domain_->destroy(*candidate);return false;}
-    bind_local(session);
     return true;
 }
-bool Game::detach_character(uint64_t session){
-    const auto it=session_members_.find(session);
-    if(it==session_members_.end())return false;
-    const auto member_index=it->second;
-    const auto member=members_[member_index];
-    auto& actor=actors_[member.index];
+bool Game::mount_character(uint64_t id,const std::optional<ScenePose>& placement,ControllerKind kind){
+    auto* character=domain_->find(id);
+    if(!character||!domain_->claim_residence(id,this))return false;
+    try{if(insert_resident(*character,placement,kind))return true;}
+    catch(...){domain_->release_residence(id,this);throw;}
+    domain_->release_residence(id,this);return false;
+}
+uint64_t Game::take_control(uint64_t id,uint64_t player){
+    auto* actor=resident_actor(id);
+    if(!actor||!player||actor->player_controlled()||last_session_==UINT64_MAX)return 0;
+    for(const auto& row:actors_)if(row.player_controlled()&&row.controller.player_id==player)return 0;
+    const auto session=last_session_+1;
+    if(!controllers_.emplace(session,ControlSession{id,0}).second)return 0;
+    action_system_.pause(*actor);action_system_.clear_actor_actions(*actor);
+    actor->controller={ControllerKind::player,player,session};
+    last_session_=session;return session;
+}
+bool Game::release_control(uint64_t session,ControllerKind next){
+    const auto it=controllers_.find(session);
+    if(it==controllers_.end()||next>ControllerKind::ai)return false;
+    auto* actor=resident_actor(it->second.character);if(!actor)return false;
+    action_system_.pause(*actor);action_system_.clear_actor_actions(*actor);
+    actor->controller={next,0,0};
+    controllers_.erase(it);if(local_session_==session)local_session_=0;
+    return true;
+}
+bool Game::set_controller(uint64_t id,ControllerKind kind){
+    auto* actor=resident_actor(id);
+    if(!actor||actor->player_controlled()||kind>ControllerKind::ai)return false;
+    action_system_.pause(*actor);action_system_.clear_actor_actions(*actor);
+    actor->controller={kind,0,0};return true;
+}
+void Game::erase_resident(ActorRuntime& actor)noexcept{
     const auto actor_id=actor.id;
+    if(actor.player_controlled()){
+        controllers_.erase(actor.controller.session);
+        if(local_session_==actor.controller.session)local_session_=0;
+    }
     action_system_.pause(actor);
     action_system_.clear_actor_actions(actor);
     combat_executor_.remove_arrows(actor.id);
@@ -109,35 +96,58 @@ bool Game::detach_character(uint64_t session){
         if(buffered&&buffered->payload.locked_id==actor_id&&buffered->payload.kind!=actor_switch_command)
             other.state.body().buffer.clear();
     }
-    session_members_.erase(it);
-    // 解绑只移除场景运行壳，不改变角色域中的资产归属。
-    if(local_session_==session)local_session_=0;
+
     actors_.erase(actor_id);
-    members_.erase(members_.begin()+static_cast<std::ptrdiff_t>(member_index));
-    for(auto& remaining:members_)if(remaining.index>member.index)--remaining.index;
-    for(auto& [id,index]:session_members_)if(index>member_index)--index;
     online_slots_.clear();
     spatial_system_.rebuild_actors(actors_);
-    return true;
 }
-
-bool Game::leave_player(uint64_t session){
-    if(!session_members_.contains(session))return false;
-    const auto handle=character_handle(session);
-    if(!detach_character(session))return false;
-    domain_->destroy(handle);
-    return true;
+bool Game::unmount_character(uint64_t id){
+    auto* actor=resident_actor(id);
+    if(!actor||actor->player_controlled()||!domain_->release_residence(id,this))return false;
+    erase_resident(*actor);return true;
 }
-
-// 同一会话共用递增序号。失败也消耗序号，重试需发新请求。
-// 调用方只指定会话，不能指定执行者的角色 ID。
+std::optional<uint64_t> Game::transfer_character(Game& target,uint64_t id,const std::optional<ScenePose>& placement){
+    auto* actor=resident_actor(id);
+    if(!actor||&target==this||domain_!=target.domain_)return {};
+    const auto control=actor->controller;
+    // 串行提交：先在目的地准备运行壳与控制会话，未完成前不触碰来源或发布绑定。
+    if(!target.insert_resident(*actor->character,placement,control.kind==ControllerKind::player?ControllerKind::none:control.kind))return {};
+    uint64_t session=0;
+    try{
+        if(control.kind==ControllerKind::player){
+            session=target.take_control(id,control.player_id);
+            if(!session){target.erase_resident(*target.resident_actor(id));return {};}
+        }
+    }catch(...){target.erase_resident(*target.resident_actor(id));throw;}
+    if(!domain_->transfer_residence(id,this,&target)){
+        target.erase_resident(*target.resident_actor(id));return {};
+    }
+    erase_resident(*actor);
+    return session;
+}
+uint64_t Game::controlled_character(uint64_t session)const{return controllers_.at(session).character;}
+uint64_t Game::controlling_player(uint64_t session)const{
+    const auto* actor=resident_actor(controlled_character(session));return actor?actor->controller.player_id:0;
+}
+ScenePose Game::character_pose(uint64_t id)const{
+    const auto* actor=resident_actor(id);if(!actor)throw std::invalid_argument("角色未驻留");
+    return {actor->pose,{actor->height_,actor->vertical_speed_,actor->support_offset_m,actor->control->air_jump_ready_}};
+}
+ControllerKind Game::character_controller(uint64_t id)const{
+    const auto* actor=resident_actor(id);
+    if(!actor)throw std::invalid_argument("角色未驻留");
+    return actor->controller.kind;
+}
+void Game::bind_local(uint64_t session){
+    if(!controllers_.contains(session))throw std::invalid_argument("unknown local session");
+    local_session_=session;
+}
 ActorRuntime* Game::accept(uint64_t session,uint64_t sequence){
-    const auto it=session_members_.find(session);
-    if(it==session_members_.end())return nullptr;
-    auto& member=members_[it->second];
-    if(sequence<=member.sequence)return nullptr;
-    member.sequence=sequence;
-    return &actors_[member.index];
+    const auto it=controllers_.find(session);
+    if(it==controllers_.end()||sequence<=it->second.sequence)return nullptr;
+    it->second.sequence=sequence;
+    auto* actor=resident_actor(it->second.character);
+    return actor&&actor->controller.session==session?actor:nullptr;
 }
 
 nautilus_error Game::submit_player(uint64_t session,uint64_t sequence,Vec3 movement,Vec3 facing,
@@ -167,9 +177,7 @@ nautilus_error Game::player_bind_slot(uint64_t session,uint64_t seq,uint32_t slo
 nautilus_error Game::player_swap_slots(uint64_t session,uint64_t seq,uint32_t first,uint32_t second){
     auto* actor=accept(session,seq);
     if(!actor)return NAUTILUS_DENIED;
-    if(first>=actor->quickslots.size()||second>=actor->quickslots.size())return NAUTILUS_INVALID_ARGUMENT;
-    std::swap(actor->quickslots[first],actor->quickslots[second]);
-    return NAUTILUS_OK;
+    return player_assets_.swap_quickslots(*actor,first,second);
 }
 
 nautilus_error Game::switch_player_item(uint64_t session,uint64_t sequence,uint64_t item){
@@ -215,9 +223,10 @@ uint32_t Game::player_remove(uint64_t session,uint64_t sequence,uint64_t buildin
 }
 
 std::optional<Game::LocalMotion> Game::player_motion(uint64_t session)const{
-    const auto it=session_members_.find(session);
-    if(it==session_members_.end())return std::nullopt;
-    const auto& actor=actors_[members_[it->second].index];
+    const auto it=controllers_.find(session);
+    if(it==controllers_.end())return std::nullopt;
+    const auto* found=resident_actor(it->second.character);if(!found)return std::nullopt;
+    const auto& actor=*found;
     const auto& input=*actor.control;
     LocalMotion out;
     out.id=actor.id;out.pose=actor.pose;
@@ -251,13 +260,13 @@ void Game::network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pai
 }
 
 std::optional<Game::LocalView> Game::player_view(uint64_t session,bool include_actors)const{
-    const auto it=session_members_.find(session);
-    if(it==session_members_.end())return std::nullopt;
-    const auto& member=members_[it->second];
-    const auto& actor=actors_[member.index];
-    const auto gold=economy_system_.balance(actor.wallet_id);
+    const auto it=controllers_.find(session);
+    if(it==controllers_.end())return std::nullopt;
+    const auto* found=resident_actor(it->second.character);if(!found)return std::nullopt;
+    const auto& actor=*found;
+    const auto gold=economy_system_.balance(actor.wallet_id());
     LocalView view{actor.id,tick_,inventory_system_.view(actor.id,gold),inventory_system_.bag_names_for(actor.id),
-        player_assets_.attributes_for(actor),world_system_.friendship(),actor.quickslots,{},actor.pending_item,{}};
+        player_assets_.attributes_for(actor),world_system_.friendship(),actor.quickslots(),{},actor.pending_item,{}};
     for(size_t i=0;i<view.slots.size();++i)if(view.slots[i])view.slot_gears[i]=inventory_system_.item_gear_for(actor.id,view.slots[i]);
     view.movement_scale=actor.status.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));
     view.surface_scale=motion_surface_scale(planet_.surface(actor.pose.p));

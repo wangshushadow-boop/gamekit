@@ -24,7 +24,7 @@ void WorldSystem::interact(const ActorRuntime& player){
     if(it==bushes_.end()){say(NAUTILUS_NO_FRUIT);return;}
     active_bushes_.reserve(active_bushes_.size()+1);
     if(assets_.give(player.id,"nautilus_berry")!=E::none){say(NAUTILUS_BAG_FULL);return;}
-    it->ready=config_.regrow;active_bushes_.push_back(size_t(it-bushes_.begin()));if(const auto index=actors_.index_of(player.id))actors_[*index].collection_mask|=NAUTILUS_FOUND_BERRY;say(NAUTILUS_COLLECTED);
+    it->ready=config_.regrow;active_bushes_.push_back(size_t(it-bushes_.begin()));if(const auto index=actors_.index_of(player.id))actors_[*index].collection_mask()|=NAUTILUS_FOUND_BERRY;say(NAUTILUS_COLLECTED);
 }
 void WorldSystem::plant(const ActorRuntime& player){
     if(!may_manage(player)){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
@@ -76,14 +76,14 @@ bool WorldSystem::can_gather_resource(const ActorRuntime& player,const nautilus_
     return gatherable(player,resource.p,resource.ready==0,config_,true);
 }
 void WorldSystem::collect_resource(const ActorRuntime& player,size_t index){
-    if(!player.session||index>=resources_.size()||resources_[index].ready!=0||
+    if(index>=resources_.size()||resources_[index].ready!=0||
        distance(player.pose.p,resources_[index].p)>config_.reach)return;
     auto& resource=resources_[index];
     active_resources_.reserve(active_resources_.size()+1);
     if(assets_.give(player.id,resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone")!=E::none){say(NAUTILUS_BAG_FULL);return;}
     resource.ready=config_.resource_regrow_s;
     active_resources_.push_back(index);
-    if(const auto actor=actors_.index_of(player.id))actors_[*actor].collection_mask|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
+    if(const auto actor=actors_.index_of(player.id))actors_[*actor].collection_mask()|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
     say(NAUTILUS_GATHERED);
 }
 uint32_t WorldSystem::craft(const ActorRuntime& player,uint32_t kind){
@@ -107,7 +107,7 @@ uint32_t WorldSystem::remove_building(const ActorRuntime& player,uint64_t id){
 nautilus_home_state WorldSystem::home_state(const ActorRuntime& player,uint64_t planet_id,double day_fraction) const{
     const auto& bench=*config_.home.building(NAUTILUS_BENCH);
     const auto& cabin=*config_.home.building(NAUTILUS_CABIN);
-    nautilus_home_state out{player.player_id,planet_id,day_fraction,assets_.owned_count(player.id,"nautilus_wood"),assets_.owned_count(player.id,"nautilus_stone"),
+    nautilus_home_state out{player.controller.player_id,planet_id,day_fraction,assets_.owned_count(player.id,"nautilus_wood"),assets_.owned_count(player.id,"nautilus_stone"),
         assets_.owned_count(player.id,bench.kit_item),assets_.owned_count(player.id,cabin.kit_item),static_cast<uint32_t>(buildings().size()),
         bench.wood,cabin.wood,cabin.stone};
     return out;

@@ -60,7 +60,7 @@ ActionRequestResult ActionSystem::request_ability(const AbilityRequest& request)
     if(request.intent==AbilityIntent::gather){
         // 直接采集是原有世界交互能力，无武器要求；同样经过存活、落地、动作互斥门禁。
         if((request.resource_kind!=NAUTILUS_WOOD&&request.resource_kind!=NAUTILUS_STONE)||
-            !actor.session||!actor.combat||queries_.attack_remaining(actor)>0||queries_.dodge_elapsed(actor)>=0||
+            !actor.combat||queries_.attack_remaining(actor)>0||queries_.dodge_elapsed(actor)>=0||
             queries_.switching(actor)||!ctx_.action_policies_.attack.permits(queries_.actor_tags(actor)))return false;
         const auto resource=nearest_gather_resource(actor,ctx_.config_,ctx_.world_,request.resource_kind,false);
         if(!resource){
@@ -189,7 +189,7 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
             case NAUTILUS_QUICKSLOT_1:case NAUTILUS_QUICKSLOT_2:case NAUTILUS_QUICKSLOT_3:case NAUTILUS_QUICKSLOT_4:
                 result=select_quickslot(actor,action.kind-NAUTILUS_QUICKSLOT_1);break;
             default:
-                if(actor.session){
+                if(actor.character||actor.player_controlled()||actor.ai_controlled()){
                     if(ctx_.effects_.world_command){ctx_.effects_.world_command(ctx_.effects_.user,action);result=true;}
                     else result=ActionRequestStatus::awaiting_authority;
                 }

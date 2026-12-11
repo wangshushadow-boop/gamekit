@@ -26,9 +26,10 @@ int main(int argc,char** argv){
     for(size_t i=0;i<actors.size();++i)actors.assign_id(i,i+1);
     for(size_t i=0;i<4;++i){
         auto& actor=actors[i];actor.enable_weapon_control();
-        actor.player_id=i+1;actor.session=i+1;
+        actor.controller={ControllerKind::player,i+1,i+1};
     }
-    actors[2].session=0; // 离线角色
+    actors[2].controller={ControllerKind::none,0,0}; // 无控制的驻留角色仍参与固定步
+    actors[2].id=0; // 此用例的未发布角色槽不参与模拟
     actors[3].mode=NAUTILUS_REST; // 死亡角色
     // 第五个角色没有输入/武器控制组件，留给生态系统。
     Probe probe{actors,{}};

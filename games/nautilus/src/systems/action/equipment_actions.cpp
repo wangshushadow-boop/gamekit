@@ -56,7 +56,7 @@ void EquipmentActions::update_switch(ActorRuntime& actor,double dt) {
         }
         report_action(actor,{actor_switch_command,item,{},actor.id},result==NAUTILUS_OK,NAUTILUS_ACTION_COMMIT);
         actor.pending_item=0;
-        if(actor.session!=0)ctx_.effects_.say(ctx_.effects_.user,result==NAUTILUS_OK?NAUTILUS_TOOL_EQUIPPED:NAUTILUS_TRADE_REJECTED);
+        if(actor.player_controlled())ctx_.effects_.say(ctx_.effects_.user,result==NAUTILUS_OK?NAUTILUS_TOOL_EQUIPPED:NAUTILUS_TRADE_REJECTED);
     }
     if(timeline.complete()){timeline.finish();actor.combat->switch_gear_=0;}
 }

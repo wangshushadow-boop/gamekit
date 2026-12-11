@@ -78,7 +78,7 @@ std::string encode_actor_simulation(const ActorRuntime& actor,const ActionActorF
     o<<bool(c.aim_ray_)<<' ';if(c.aim_ray_){write_vec(o,c.aim_ray_->camera);write_vec(o,c.aim_ray_->direction);}
     // 当前阶段使用的实例序号、装备、资源预算来自同一权威 tick。
     o<<facts.alive<<' '<<facts.stamina<<' '<<facts.max_stamina<<' '<<facts.movement_speed_mps<<' '<<std::quoted(facts.faction)<<' ';
-    for(auto id:actor.quickslots)o<<id<<' ';
+    for(auto id:actor.quickslots())o<<id<<' ';
     for(size_t k=0;k<worn_items.size();++k)o<<worn_items[k]<<' '<<worn_gears[k]<<' ';
     o<<items.size()<<' ';for(const auto& item:items)o<<item.id<<' '<<item.gear<<' '<<item.slot<<' ';
     return o.str();
@@ -87,7 +87,7 @@ std::string encode_actor_simulation(const ActorRuntime& actor,const ActionActorF
 std::optional<ActorSimulationState> decode_actor_simulation(std::string_view text,const ActorSimulationRules& rules){
     if(text.empty()||text.size()>128*1024)return {};
     std::istringstream in{std::string(text)};in.imbue(std::locale::classic());
-    ActorSimulationState out;auto& a=out.actor;a.enable_weapon_control();a.player_id=a.session=1;
+    ActorSimulationState out;auto& a=out.actor;a.enable_weapon_control();a.controller={ControllerKind::player,1,1};
     auto& i=*a.control;auto& c=*a.combat;auto& st=a.status;
     uint32_t version=0;
     if(!(in>>version>>a.id>>a.kind>>a.mode>>a.stance_>>a.pending_item)||version!=4||!a.id||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
@@ -149,7 +149,7 @@ std::optional<ActorSimulationState> decode_actor_simulation(std::string_view tex
     auto& f=out.facts;
     if(!(in>>f.alive>>f.stamina>>f.max_stamina>>f.movement_speed_mps>>std::quoted(f.faction))||
        !nonnegative(f.stamina)||!nonnegative(f.max_stamina)||f.stamina>f.max_stamina+.001||!nonnegative(f.movement_speed_mps))return {};
-    for(auto& id:a.quickslots)if(!(in>>id))return {};
+    for(auto& id:a.quickslots())if(!(in>>id))return {};
     for(size_t k=0;k<out.worn_items.size();++k)if(!(in>>out.worn_items[k]>>out.worn_gears[k]))return {};
     if(!(in>>count)||count>4096)return {};
     std::unordered_set<uint64_t> ids;

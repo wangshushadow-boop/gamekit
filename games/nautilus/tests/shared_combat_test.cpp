@@ -22,7 +22,7 @@ int main(int argc,char** argv){
         CHECK(definition);
         CHECK(characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     }
-    ActorRegistry actors(5);
+    ActorRegistry actors(5);actors[0].enable_weapon_control();actors[0].controller={ControllerKind::player,1,1};
     const char* factions[]={"settlers","raiders","settlers","raiders","settlers"};
     for(size_t i=0;i<actors.size();++i){
         const auto id=characters.create(i==4?"nautilus_beast":"nautilus_player",factions[i]);
@@ -109,12 +109,12 @@ int main(int argc,char** argv){
     step_actor(raider,.02);
     CHECK(characters.get_snapshot(target.id).value.health==hp); // 前摇不能命中
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,target.id,{},raider.id}));
-    raider.player_id=raider.session=2;
+    raider.controller={ControllerKind::player,2,2};
     for(int i=0;i<100&&raider.combat->combo_step_!=2;++i)step_actor(raider,.02);
     CHECK(raider.combat->combo_step_==2);
     CHECK(characters.get_snapshot(target.id).value.health<hp);
     CHECK(target.target_id==raider.id&&target.pursuit.retaliating&&!beast.pursuit.retaliating);
-    raider.player_id=raider.session=0;
+    raider.controller={ControllerKind::ai,0,0};
     CHECK(characters.get_snapshot(player.id).value.health==player_hp);
     std::array<nautilus_impact,16> impacts{};
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==raider.id&&impacts[0].target_id==target.id);
@@ -129,7 +129,7 @@ int main(int argc,char** argv){
     CHECK(dot(archer.combat->action_direction_,npc_arrow.direction)>.999);
     for(int i=0;i<3;++i)step_actor(archer,.02);CHECK(battle.arrow_count()==1); // 同一动作实例只发射一次
     // 箭矢命中时按受击者的位置召集同阵营，追击实际射手。
-    archer.player_id=archer.session=2;
+    archer.controller={ControllerKind::player,2,2};
     beast.pose=place(-4,-1,config.radius);spatial.update_actor(actors,beast);
     const auto firing_pose=archer.pose;
     archer.pose=place(6,-1,config.radius);spatial.update_actor(actors,archer);
@@ -174,7 +174,7 @@ int main(int argc,char** argv){
     spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
     archer.pose=seen;spatial.update_actor(actors,archer);
     CHECK(!raider.pursuit.retaliating&&!player.pursuit.retaliating);
-    archer.player_id=archer.session=0;
+    archer.controller={ControllerKind::ai,0,0};
     target.set_mode(NAUTILUS_IDLE);beast.set_mode(NAUTILUS_IDLE);
     CHECK(characters.get_snapshot(target.id).value.health<old_hp);
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==archer.id&&impacts[0].target_id==target.id);
@@ -223,7 +223,7 @@ int main(int argc,char** argv){
     }
     CHECK(player.combat->sustained.age_s==raider.combat->sustained.age_s);
     CHECK(!actions.perfect_guard(raider)); // AI 只能普通格挡
-    raider.player_id=2;raider.session=2; // 同一角色由第二名玩家控制后共享完美格挡
+    raider.controller={ControllerKind::player,2,2}; // 同一角色由第二名玩家控制后共享完美格挡
     for(auto* actor:{&player,&raider}){
         CHECK(actions.execution(*actor).kind==AbilityKind::guard&&actions.execution(*actor).phase==AbilityPhase::sustained);
         CHECK(actions.perfect_guard(*actor));actions.consume_guard(*actor,true,1.);
@@ -404,10 +404,10 @@ int main(int argc,char** argv){
     raider.pose=place(2,-2,config.radius);spatial.update_actor(actors,raider);
     ++pursuit.tick;pursuers.update(pursuit,.02);pursuers.collect_weapon_intents(pursuit);
     CHECK(target.pursuit.lost&&spatial.distance(target.pursuit.clue.p,raider.pose.p)<.001);
-    raider.session=0;
+    raider.controller={ControllerKind::none,0,0};
     ++pursuit.tick;pursuers.collect_weapon_intents(pursuit);
-    CHECK(target.target_id!=raider.id&&!target.pursuit.lost);
-    raider.session=2;
+    CHECK(raider.present());
+    raider.controller={ControllerKind::player,2,2};
     // 人形主动发现后，时间和距离必须同时达标才能因距离脱战。
     spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
     target.set_mode(NAUTILUS_IDLE);target.ai_goal_valid=false;

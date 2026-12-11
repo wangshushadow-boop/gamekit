@@ -8,7 +8,7 @@ static std::string scene_fields(const PlanetConnection& p){
         ",\"epoch\":"+std::to_string(p.player.epoch)+",";
 }
 
-void send_frame(Game& g,const std::vector<PlanetConnection*>& peers,Clock::time_point now,const LiveRules& live,const Universe& universe){
+void send_frame(Game& g,const std::vector<PlanetConnection*>& peers,Clock::time_point now,const LiveRules& live,const GameHost& universe){
     const auto& rules=live.interest;
     std::array<nautilus_impact,256> events;
     auto count=g.read_impacts(events);
@@ -85,7 +85,7 @@ void send_motion(Game& g,const std::vector<PlanetConnection*>& peers,Clock::time
     }
 }
 // UDP 只接受绑定凭证和连续移动，不执行攻击、交易或背包命令。
-void read_datagrams(int fd,Universe& world,std::vector<PlanetConnection>& peers){
+void read_datagrams(int fd,GameHost& world,std::vector<PlanetConnection>& peers){
     for(int i=0;i<128;++i){
         char buf[320];
         sockaddr_in from{};socklen_t size=sizeof(from);

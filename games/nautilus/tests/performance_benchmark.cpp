@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "local_game.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -50,7 +50,7 @@ static void benchmark_combatants(const fs::path& root){
                 ", gear: ["+gear+"], spares: ["+(i%3==2?"nautilus_sword":"nautilus_bow")+"]}\n";
         }
         write(fixture/"templates/combat/actors.yaml",scenario);
-        Game game(fixture,42);
+        LocalGame game(fixture,42);
         if(game.combat_actor_count()!=uint32_t(count+1))throw std::runtime_error("armed actor count");
         // 隔离地图遮挡的差异，仅用于可重复压力场景；仍使用实际位移和角色能力/伤害执行。
         game.set_spatial_query({[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;},nullptr});
@@ -114,7 +114,7 @@ int main(int argc,char** argv){
             const auto budget=lod.find("  budget_ms: 0.5");
             if(budget!=std::string::npos)lod.replace(budget,16,"  budget_ms: 0");
             write(fixture/"templates/lod.yaml",lod);
-            Game game(fixture,42);
+            LocalGame game(fixture,42);
             if(game.actor_count()!=size_t(count+1))
                 throw std::runtime_error("actor count: expected "+std::to_string(count+1)+", actual "+std::to_string(game.actor_count()));
             for(uint64_t tick=0;tick<180*50;tick+=50){game.set_time(tick);if(game.home_state().day_fraction>.3&&game.home_state().day_fraction<.7)break;}

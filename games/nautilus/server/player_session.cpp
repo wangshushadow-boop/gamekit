@@ -34,7 +34,7 @@ bool PlayerSession::dispatch(Game& g,const std::string& line,bool datagram){
 }
 
 
-bool PlayerSession::receive(Universe& world, const std::array<std::string, 2>& codes,
+bool PlayerSession::receive(GameHost& world, const std::array<std::string, 2>& codes,
                             LiveRules& rules, const std::string& line) {
 
     if (!binding.session) {

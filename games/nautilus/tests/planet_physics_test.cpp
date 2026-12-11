@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "local_game.hpp"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -7,19 +7,19 @@
 using namespace nautilus;
 namespace {
 void check(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
-void step(Game& g,int n){while(n--)g.update(20);}
-auto player(Game& g){
+void step(LocalGame& g,int n){while(n--)g.update(20);}
+auto player(LocalGame& g){
     std::vector<nautilus_actor_combat_frame> rows(g.combat_actor_count());
     g.read_combat_actors(rows);
     return rows.front();
 }
-void walk(Game& g,Vec3 direction,int ticks){
+void walk(LocalGame& g,Vec3 direction,int ticks){
     check(g.submit_input(1,0,0,0)==0,"walk input");
     g.set_motion(direction,direction,0);
     step(g,ticks);
     check(g.submit_input(0,0,0,0)==0,"stop input");
 }
-void jump(Game& g){
+void jump(LocalGame& g){
     step(g,30);
     const auto start=player(g);
     check(start.height_m==0,"feet must be supported before jumping");
@@ -38,10 +38,10 @@ void jump(Game& g){
 }
 int main(int argc,char** argv){
     if(argc!=2)return 1;
-    Game g(argv[1],42);
+    LocalGame g(argv[1],42);
     g.enable_planet_physics();
     step(g,15);
-    auto guest=g.join_player(2);
+    auto guest=g.create_test_player(2);
     check(guest!=0,"guest join");
     step(g,2);
     std::vector<nautilus_actor_combat_frame> actors(g.combat_actor_count());
@@ -51,14 +51,14 @@ int main(int argc,char** argv){
     check(other!=actors.end()&&other->height_m==0&&actors.front().height_m==0,"both players spawn grounded");
     auto separation=sub(other->world_origin,actors.front().world_origin);
     check(dot(separation,separation)>.64*.64,"player spawn capsules overlap");
-    check(g.leave_player(guest),"guest leave");
+    check(g.remove_test_player(guest),"guest leave");
     walk(g,{1,0,0},50);
     double x=player(g).world_origin.x;
     std::cout<<"fence contact x "<<x<<" m\n";
     check(x>.25&&x<.65,"yard fence should block walking");
     const auto saved=g.capture_planet(1);
     auto state=g.capture_player();
-    Game home(argv[1],42);
+    LocalGame home(argv[1],42);
     home.enable_planet_physics();
     home.grant_starter_items();
     check(home.place_building(NAUTILUS_BENCH,0)==NAUTILUS_PLACED,"place bench");
@@ -73,8 +73,8 @@ int main(int argc,char** argv){
     jump(home);
     // 南半球非极点、非格点的位置，重力、离地和落地均沿当地径向。
     state.p={.6,-.8,0};state.f={0,0,1};
-    Game south(argv[1],42);
-    check(south.restore_split(state,saved),"move to southern hemisphere");
+    LocalGame south(argv[1],42);
+    check(south.restore_player_and_planet(state,saved),"move to southern hemisphere");
     south.enable_planet_physics();
     jump(south);
 }

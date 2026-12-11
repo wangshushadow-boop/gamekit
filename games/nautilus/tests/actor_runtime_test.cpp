@@ -7,7 +7,7 @@
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 using namespace nautilus;
 int main(){
-    ActorRegistry actors(2);
+    ActorRegistry actors(2);actors[0].enable_weapon_control();actors[0].controller={ControllerKind::player,1,1};
     actors.assign_id(0,11);actors.assign_id(1,22);
     auto& player=actors[0];auto& beast=actors[1];beast.kind=NAUTILUS_BEAST;
     CHECK(player.control&&player.combat&&!beast.control&&!beast.combat);

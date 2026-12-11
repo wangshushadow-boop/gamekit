@@ -1,4 +1,4 @@
-#include "nautilus/nautilus_game.hpp"
+#include "local_game.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <numeric>
@@ -26,7 +26,7 @@ int main(int argc,char** argv){
     // 数量预算不足时允许最长延迟强制执行；关键更新不经过该预算。
     BudgetManager budget;budget.begin(1,0);
     CHECK(budget.admit(false));CHECK(!budget.admit(false));CHECK(budget.admit(true));
-    Game game(root,42);
+    LocalGame game(root,42);
     game.set_profiling(true);
     game.update(20);
     auto lod=game.lod_state();

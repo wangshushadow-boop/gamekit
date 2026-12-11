@@ -1,6 +1,6 @@
 #pragma once
 #include "interest.hpp"
-#include "nautilus/universe.hpp"
+#include "nautilus/game_host.hpp"
 #include <yaml-cpp/yaml.h>
 #include <cstdlib>
 #include <fstream>
@@ -29,7 +29,7 @@ class LiveRules {
         }
         ~Directory(){std::error_code ec;std::filesystem::remove_all(path,ec);}
     } staging_;
-    Universe& world_;
+    GameHost& world_;
     std::set<std::string> native_;
     const std::set<std::string> presentation_{"input_behavior.yaml","input_defaults.yaml","movement_visual.yaml",
         "combat_feedback.yaml","render_performance.yaml","gear_visual.yaml","templates/presentation.yaml"};
@@ -37,7 +37,7 @@ class LiveRules {
 public:
     uint64_t revision=1;
     InterestRules interest;
-    LiveRules(Universe& world,const std::filesystem::path& data,const std::filesystem::path& active)
+    LiveRules(GameHost& world,const std::filesystem::path& data,const std::filesystem::path& active)
         :world_(world),interest(load_interest_rules(data/"templates/network_interest.yaml")){
         for(const auto& entry:std::filesystem::recursive_directory_iterator(data)){
             if(!entry.is_regular_file()||entry.path().extension()!=".yaml")continue;
