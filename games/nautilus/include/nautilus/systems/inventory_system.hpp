@@ -6,6 +6,7 @@
 #include "gamekit/equipment/equipment_manager.hpp"
 #include "gamekit/economy/economy_manager.hpp"
 #include <array>
+#include <optional>
 #include <memory>
 #include <filesystem>
 #include <string_view>
@@ -86,7 +87,9 @@ public:
     const std::vector<std::string>& bag_names_for(ActorId actor)const;
     uint32_t owned_count(ActorId actor,std::string_view definition) const;
     uint32_t merchant_item_count(std::string_view definition) const{return item_count(merchant_bag_,definition);}
+    struct Material {std::string_view definition;uint32_t quantity;};
     bool take_item(ActorId actor,std::string_view definition,uint32_t quantity=1);
+    bool consume_materials(ActorId actor,std::span<const Material> materials);
     nautilus_error transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity);
     std::vector<nautilus_player_item> warehouse_items(uint64_t building_id) const;
     std::vector<StoredItem> capture_warehouse(uint64_t building_id) const;
@@ -107,6 +110,7 @@ public:
     uint32_t trade(gamekit::economy::EconomyManager& economy,uint64_t& request,
         uint64_t player_wallet,uint64_t merchant_wallet,uint32_t action,ActorId actor);
 private:
+    std::optional<std::vector<gamekit::inventory::InventoryManager::Debit>> plan_debits(ActorId actor,std::span<const Material>)const;
     bool restore_bags(ActorId actor,const CharacterData& saved,std::unordered_map<uint64_t,uint64_t>& restored_ids);
     std::span<const uint64_t> bags_for(ActorId actor) const noexcept;
     gamekit::inventory::InventorySnapshot warehouse_snapshot(uint64_t building_id) const;

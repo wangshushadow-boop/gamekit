@@ -247,38 +247,44 @@ Result<ItemId> InventoryManager::transfer(InventoryId source_id, InventoryId tar
     return {E::none,moved_id};
 }
 
-InventoryError InventoryManager::transfer_stack(InventoryId source_id,InventoryId target_id,ItemId id,std::uint32_t quantity){
-    if(!quantity||source_id==target_id||is_reserved(source_id)||is_reserved(target_id))return E::invalid_argument;
-    auto a=inventories_.find(source_id),b=inventories_.find(target_id);
-    if(a==inventories_.end()||b==inventories_.end())return E::invalid_inventory;
-    const auto item=find_item(a->second,id);
-    if(item==a->second.items.end())return E::invalid_item;
-    if(quantity>item->quantity)return E::insufficient_quantity;
-    const auto& d=definitions_.at(item->definition_id);
-    const auto w=weight(quantity,d.unit_weight_g);
-    if(w>b->second.max_weight_g-b->second.weight_g)return E::weight_limit;
-    std::uint64_t remaining=quantity;
-    for(const auto& row:b->second.items)if(row.definition_id==d.id)
-        remaining-=std::min<std::uint64_t>(remaining,d.max_stack-row.quantity);
-    const auto slots=(remaining+d.max_stack-1)/d.max_stack;
-    if(slots>b->second.max_slots-b->second.items.size())return E::slots_full;
-    if(slots&&(!next_item_id_||slots-1>std::numeric_limits<ItemId>::max()-next_item_id_))return E::id_exhausted;
-    auto next_a=a->second,next_b=b->second;
-    auto source=find_item(next_a,id);
-    source->quantity-=quantity;
-    if(!source->quantity)next_a.items.erase(source);
-    auto left=quantity;
-    next_b.items.reserve(next_b.items.size()+static_cast<size_t>(slots));
-    for(auto& row:next_b.items)if(row.definition_id==d.id){
-        const auto n=std::min(left,d.max_stack-row.quantity);row.quantity+=n;left-=n;
+InventoryError InventoryManager::apply_batch(std::span<const Debit> debits,std::span<const Credit> credits,
+    const std::function<bool()>& commit_other){
+    if((debits.empty()&&credits.empty())||!commit_other)return E::invalid_argument;
+    // 只复制本次事务涉及的容器及其模板，不能复制整个在线世界的库存。
+    InventoryManager candidate;
+    candidate.next_item_id_=next_item_id_;
+    auto prepare=[&](InventoryId id){
+        if(is_reserved(id))return E::invalid_argument;
+        const auto it=inventories_.find(id);
+        if(it==inventories_.end())return E::invalid_inventory;
+        if(candidate.inventories_.contains(id))return E::none;
+        candidate.inventories_.emplace(id,it->second);
+        for(const auto& row:it->second.items)
+            candidate.definitions_.try_emplace(row.definition_id,definitions_.at(row.definition_id));
+        return E::none;
+    };
+    for(const auto& d:debits){
+        const auto rc=prepare(d.bag);if(rc!=E::none)return rc;
+        const auto error=candidate.remove(d.bag,d.item,d.quantity);if(error!=E::none)return error;
     }
-    auto next_id=next_item_id_;
-    while(left){const auto n=std::min(left,d.max_stack);next_b.items.push_back({next_id++,d.id,n,free_slot(next_b)});left-=n;}
-    next_a.weight_g-=w;next_b.weight_g+=w;
-    // 仅在两份候选容器全部准备完成后提交。
+    for(const auto& c:credits){
+        const auto rc=prepare(c.bag);if(rc!=E::none)return rc;
+        const auto definition=definitions_.find(std::string(c.definition));
+        if(definition==definitions_.end())return E::unknown_definition;
+        candidate.definitions_.try_emplace(definition->first,definition->second);
+        const auto error=candidate.add(c.bag,c.definition,c.quantity);if(error!=E::none)return error;
+    }
     static_assert(std::is_nothrow_move_assignable_v<InventorySnapshot>);
-    a->second=std::move(next_a);b->second=std::move(next_b);next_item_id_=next_id;
-    return E::none;
+    if(!commit_other())return E::invalid_argument;
+    for(auto& [id,bag]:candidate.inventories_)inventories_.at(id)=std::move(bag);
+    next_item_id_=candidate.next_item_id_;return E::none;
+}
+InventoryError InventoryManager::transfer_stack(InventoryId source,InventoryId target,ItemId id,std::uint32_t quantity){
+    if(source==target||!quantity)return E::invalid_argument;
+    const auto it=inventories_.find(source);if(it==inventories_.end())return E::invalid_inventory;
+    const auto item=find_item(it->second,id);if(item==it->second.items.end())return E::invalid_item;
+    const Debit debit{source,id,quantity};const Credit credit{target,item->definition_id,quantity};
+    return apply_batch(std::span(&debit,1),std::span(&credit,1));
 }
 
 InventoryError InventoryManager::claim(InventoryId id) {
@@ -346,39 +352,17 @@ InventoryError InventoryManager::exchange_items(InventoryId a, InventoryId b, It
     ib->second = std::move(next_b);
     return E::none;
 }
-InventoryError InventoryManager::transfer_quantity(InventoryId source_id,InventoryId target_id,std::string_view definition_id,
-                                                    std::uint32_t quantity,const std::function<bool()>& commit_other) {
-    if(!quantity||source_id==target_id||!commit_other||is_reserved(source_id)||is_reserved(target_id))return E::invalid_argument;
-    auto a=inventories_.find(source_id),b=inventories_.find(target_id);
-    if(a==inventories_.end()||b==inventories_.end())return E::invalid_inventory;
-    auto def=definitions_.find(std::string(definition_id));
-    if(def==definitions_.end())return E::unknown_definition;
-    const auto& d=def->second;
-    std::uint64_t available=0;
-    for(const auto& item:a->second.items)if(item.definition_id==d.id)available+=item.quantity;
-    if(available<quantity)return E::insufficient_quantity;
-    const auto w=weight(quantity,d.unit_weight_g);
-    if(w>b->second.max_weight_g-b->second.weight_g)return E::weight_limit;
-    std::uint64_t remaining=quantity;
-    for(const auto& item:b->second.items)if(item.definition_id==d.id)
-        remaining-=std::min<std::uint64_t>(remaining,d.max_stack-item.quantity);
-    const auto slots=(remaining+d.max_stack-1)/d.max_stack;
-    if(slots>b->second.max_slots-b->second.items.size())return E::slots_full;
-    if(slots&&(!next_item_id_||slots-1>std::numeric_limits<ItemId>::max()-next_item_id_))return E::id_exhausted;
-    auto next_a=a->second,next_b=b->second;
-    // 按源堆顺序扣减、合并到目标已有堆；交易商品按数量而非实例身份结算。
-    auto left=quantity;
-    for(auto& item:next_a.items)if(item.definition_id==d.id){auto n=std::min(left,item.quantity);item.quantity-=n;left-=n;}
-    std::erase_if(next_a.items,[](const auto& i){return !i.quantity;});
-    next_b.items.reserve(next_b.items.size()+static_cast<std::size_t>(slots));
-    left=quantity;
-    for(auto& item:next_b.items)if(item.definition_id==d.id){auto n=std::min(left,d.max_stack-item.quantity);item.quantity+=n;left-=n;}
-    auto next_id=next_item_id_;
-    while(left){auto n=std::min(left,d.max_stack);next_b.items.push_back({next_id++,d.id,n,free_slot(next_b)});left-=n;}
-    next_a.weight_g-=w;next_b.weight_g+=w;
-    static_assert(std::is_nothrow_move_assignable_v<InventorySnapshot>);
-    if(!commit_other())return E::invalid_argument;
-    a->second=std::move(next_a);b->second=std::move(next_b);next_item_id_=next_id;
-    return E::none;
+InventoryError InventoryManager::transfer_quantity(InventoryId source,InventoryId target,std::string_view definition,
+    std::uint32_t quantity,const std::function<bool()>& commit_other){
+    if(source==target||!quantity)return E::invalid_argument;
+    const auto it=inventories_.find(source);if(it==inventories_.end())return E::invalid_inventory;
+    std::vector<Debit> debits;auto left=quantity;
+    for(const auto& row:it->second.items)if(row.definition_id==definition&&left){
+        const auto n=std::min(left,row.quantity);debits.push_back({source,row.id,n});left-=n;
+    }
+    if(left)return E::insufficient_quantity;
+    const Credit credit{target,definition,quantity};
+    return apply_batch(debits,std::span(&credit,1),commit_other);
 }
+
 }

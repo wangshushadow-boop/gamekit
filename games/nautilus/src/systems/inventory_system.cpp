@@ -1,3 +1,4 @@
+#include <map>
 #include "nautilus/systems/inventory_system.hpp"
 #include "nautilus/nautilus_config.hpp"
 #include "nautilus/systems/combat_geometry.hpp"
@@ -289,27 +290,30 @@ inv::InventoryError InventorySystem::give(ActorId actor,std::string_view item,ui
     }
     return error;
 }
-bool InventorySystem::take_item(ActorId actor,std::string_view definition,uint32_t quantity){
-    if(!quantity)return false;
-    struct Debit {uint64_t bag,item; uint32_t amount;};
-    std::vector<Debit> debits;
-    uint32_t remaining=quantity;
-    // 先准备完整扣料清单；跨背包材料不足时所有实例保持原样。
+std::optional<std::vector<inv::InventoryManager::Debit>> InventorySystem::plan_debits(ActorId actor,std::span<const Material> materials)const{
+    std::map<std::string_view,uint64_t> remaining;
+    for(const auto& row:materials)remaining[row.definition]+=row.quantity;
+    std::vector<inv::InventoryManager::Debit> debits;
     for(auto bag:bags_for(actor)){
         const auto snapshot=value(inventory_.get_snapshot(bag));
-        for(const auto& row:snapshot.items)if(row.definition_id==definition){
-            const auto amount=std::min(remaining,row.quantity);
-            debits.push_back({bag,row.id,amount});
-            remaining-=amount;
-            if(!remaining)break;
+        for(const auto& row:snapshot.items){
+            const auto it=remaining.find(row.definition_id);
+            if(it==remaining.end()||!it->second)continue;
+            const auto count=static_cast<uint32_t>(std::min<uint64_t>(it->second,row.quantity));
+            debits.push_back({bag,row.id,count});it->second-=count;
         }
-        if(!remaining)break;
     }
-    if(remaining)return false;
-    for(const auto& debit:debits)
-        require(inventory_.remove(debit.bag,debit.item,debit.amount)==E::none,"consume inventory invariant");
-    ++revision_;
-    return true;
+    for(const auto& [definition,n]:remaining)if(n)return std::nullopt;
+    return debits;
+}
+bool InventorySystem::consume_materials(ActorId actor,std::span<const Material> materials){
+    auto debits=plan_debits(actor,materials);
+    if(!debits||debits->empty())return false;
+    if(inventory_.apply_batch(*debits,{})!=E::none)return false;
+    ++revision_;return true;
+}
+bool InventorySystem::take_item(ActorId actor,std::string_view definition,uint32_t quantity){
+    const Material material{definition,quantity};return consume_materials(actor,std::span(&material,1));
 }
 uint64_t InventorySystem::worn_item_for(ActorId actor,uint32_t slot)const noexcept{
     if(slot>=NAUTILUS_SLOT_COUNT)return 0;
@@ -466,24 +470,16 @@ bool InventorySystem::restore_bags(ActorId actor,const CharacterData& player,std
 }
 
 uint32_t InventorySystem::craft(ActorId actor,uint32_t wood,uint32_t stone,std::string_view product){
-    if(owned_count(actor,"nautilus_wood")<wood||owned_count(actor,"nautilus_stone")<stone)return NAUTILUS_NEED_MATERIALS;
-    std::vector<gamekit::inventory::InventorySnapshot> old;
-    for(auto bag:bags_for(actor)){
-        auto snapshot=inventory_.get_snapshot(bag);
-        if(!snapshot)throw std::runtime_error("craft inventory");
-        old.push_back(std::move(snapshot.value));
+    const Material materials[]={{"nautilus_wood",wood},{"nautilus_stone",stone}};
+    const auto debits=plan_debits(actor,materials);if(!debits)return NAUTILUS_NEED_MATERIALS;
+    // 先扣减候选库存，再评估成品容量；失败无需补偿，也不会消耗物品实例编号。
+    for(const auto bag:preferred_bags(actor,product)){
+        const inv::InventoryManager::Credit credit{bag,product,1};
+        const auto error=inventory_.apply_batch(*debits,std::span(&credit,1));
+        if(error==E::none){++revision_;return NAUTILUS_CRAFTED;}
+        if(error!=E::slots_full&&error!=E::weight_limit)return NAUTILUS_TRADE_REJECTED;
     }
-    // 保守容量规则：必须先能放入成品。预检原料后，添加成品与扣减原料之间不分配内存。
-    // Inventory add 失败不改变背包；下列 remove 只操作已验证的不同定义和原有 ID。
-    if(give(actor,product,1)!=E::none)return NAUTILUS_BAG_FULL;
-    for(const auto& bag:old)for(const auto& i:bag.items){
-        auto* remaining=i.definition_id=="nautilus_wood"?&wood:i.definition_id=="nautilus_stone"?&stone:nullptr;
-        if(!remaining||!*remaining)continue;
-        const auto n=std::min(*remaining,i.quantity);
-        if(inventory_.remove(bag.id,i.id,n)!=E::none)throw std::runtime_error("craft invariant");
-        *remaining-=n;
-    }
-    return NAUTILUS_CRAFTED;
+    return NAUTILUS_BAG_FULL;
 }
 nautilus_player_item InventorySystem::item_view(uint64_t id,std::string_view definition,uint32_t quantity,
     int32_t slot,int32_t bag_index,uint32_t cell) const{

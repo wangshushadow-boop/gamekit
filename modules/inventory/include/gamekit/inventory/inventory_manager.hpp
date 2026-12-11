@@ -1,6 +1,7 @@
 #pragma once
 #include "inventory_types.hpp"
 #include <string_view>
+#include <span>
 #include <functional>
 #include <unordered_set>
 #include <unordered_map>
@@ -20,6 +21,11 @@ public:
     InventoryError add_at(InventoryId id,std::string_view definition_id,std::uint32_t quantity,std::uint32_t slot);
     // 移动完整堆；空格移动、异种交换、同种尽量合并。失败无副作用。
     InventoryError move_item(InventoryId source,ItemId item,InventoryId target,std::uint32_t slot);
+    // 准备精确扣减与新增的完整候选容器，成功后一次提交；外部回调必须是原子且不可重入。
+    struct Debit {InventoryId bag;ItemId item;std::uint32_t quantity;};
+    struct Credit {InventoryId bag;std::string_view definition;std::uint32_t quantity;};
+    InventoryError apply_batch(std::span<const Debit>,std::span<const Credit>,
+                               const std::function<bool()>& commit_other=[] {return true;});
     InventoryError remove(InventoryId inventory_id, ItemId item_id, std::uint32_t quantity);
     Result<ItemId> split(InventoryId inventory_id, ItemId item_id, std::uint32_t quantity);
     InventoryError merge(InventoryId inventory_id, ItemId source_id, ItemId target_id);
