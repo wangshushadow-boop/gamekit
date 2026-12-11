@@ -207,14 +207,22 @@ inline std::string snapshot(SurfaceScene& g,const SurfaceScene::LocalView& view,
     o<<",\"facilities\":[";
     bool first_facility=true;
     for(const auto& building:g.buildings()){
-        nautilus_asset_access access{};
-        if(g.player_building_access(session,building.id,access)!=NAUTILUS_OK)continue;
+        nautilus_asset_access access{};BuildingActions actions{};
+        if(g.player_building_access(session,building.id,access,actions)!=NAUTILUS_OK)continue;
         if(!first_facility)o<<',';first_facility=false;
         const auto& definition=*g.building_definition(building.kind);
         o<<"{\"id\":"<<building.id<<",\"kind\":"<<building.kind<<",\"name\":"<<std::quoted(definition.name)
          <<",\"capability\":"<<static_cast<uint32_t>(definition.capability())<<",\"owner\":"<<access.owner
          <<",\"organization\":"<<access.organization<<",\"scope\":"<<access.scope<<",\"revision\":"<<access.revision<<",\"permissions\":"<<access.permissions
          <<",\"level\":"<<access.level<<",\"max_level\":"<<access.max_level;
+        o<<",\"actions\":{\"remove\":"<<actions.remove<<",\"upgrade\":"<<actions.upgrade<<",\"grant\":"<<actions.grant
+         <<",\"deposit\":"<<actions.deposit<<",\"withdraw\":"<<actions.withdraw<<",\"start_job\":"<<actions.start_job<<",\"scopes\":[";
+        bool first_scope=true;
+        for(size_t scope=0;scope<actions.change_scope.size();++scope)if(actions.change_scope[scope]){
+            if(!first_scope)o<<',';
+            o<<scope;first_scope=false;
+        }
+        o<<"]}";
         nautilus_facility_state state{};
         if(g.player_facility_state(session,building.id,state)==NAUTILUS_OK){
             o<<",\"phase\":"<<state.phase<<",\"capacity\":"<<state.capacity<<",\"remaining_ms\":"<<state.remaining_ms

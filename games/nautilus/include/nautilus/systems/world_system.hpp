@@ -4,9 +4,15 @@
 #include "nautilus/systems/player_assets_system.hpp"
 #include "nautilus/planet.hpp"
 #include "nautilus/organizations.hpp"
+#include <array>
 #include <map>
 #include "nautilus/universe_types.hpp"
 namespace nautilus {
+// 针对当前会话投影建筑操作，物品、数量和目标成员在命令执行时校验。
+struct BuildingActions {
+    bool deposit{},withdraw{},start_job{},remove{},upgrade{},grant{};
+    std::array<bool,NAUTILUS_ASSET_SHARED+1> change_scope{};
+};
 // 星球内资源、植物、家园与探索状态的唯一权威；空间索引由 SpatialSystem 维护。
 class WorldSystem {
 public:
@@ -27,7 +33,7 @@ public:
     nautilus_error upgrade_building(const ActorRuntime& actor,uint64_t id,uint64_t revision){return construction_.upgrade(*this,actor,id,revision);}
     nautilus_error production_jobs(const ActorRuntime&,uint64_t,std::vector<nautilus_production_job>&)const;
     uint32_t building_level(uint64_t id)const noexcept{const auto* a=construction_.access(id);return a?a->level:1;}
-    nautilus_error building_access(const ActorRuntime&,uint64_t,nautilus_asset_access&)const;
+    nautilus_error building_access(const ActorRuntime&,uint64_t,nautilus_asset_access&,BuildingActions* actions=nullptr)const;
     nautilus_error set_building_access(const ActorRuntime& actor,uint64_t id,uint32_t scope,uint64_t revision){
         return construction_.set_access(*this,actor,id,scope,revision);
     }
@@ -66,6 +72,11 @@ public:
 private:
     const nautilus_building* reachable_building(const ActorRuntime&,uint64_t id)const;
     const nautilus_building* reachable_facility(const ActorRuntime& player,uint64_t building_id) const;
+    void construction_actions(const ActorRuntime&,const nautilus_building&,const BuildingAccess&,uint32_t rights,BuildingActions&)const;
+    uint32_t removal_status(uint64_t id,uint32_t rights)const;
+    nautilus_error upgrade_status(const BuildingAccess&,const nautilus_building&,uint32_t rights,uint64_t revision)const;
+    nautilus_error scope_status(const ActorRuntime&,uint64_t id,const BuildingAccess&,uint32_t rights,uint32_t scope,uint64_t revision)const;
+    nautilus_error start_job_status(const ActorRuntime&,uint64_t id,const BuildingDefinition&,uint32_t rights)const;
     bool facility_occupied(uint64_t building_id) const;
     void erase_facility(uint64_t building_id);
     void capture_facilities(PlanetProgress& out) const;

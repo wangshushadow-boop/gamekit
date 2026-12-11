@@ -136,7 +136,7 @@ public:
     nautilus_error grant_building_access(uint64_t id,uint64_t member,uint32_t rights,uint64_t revision){return world_system_.grant_building_access(player_actor(),id,member,rights,revision);}
     nautilus_error player_set_access(uint64_t session,uint64_t seq,uint64_t id,uint32_t scope,uint64_t revision);
     nautilus_error player_grant_access(uint64_t session,uint64_t seq,uint64_t id,uint64_t member,uint32_t rights,uint64_t revision);
-    nautilus_error player_building_access(uint64_t session,uint64_t id,nautilus_asset_access& out)const;
+    nautilus_error player_building_access(uint64_t session,uint64_t id,nautilus_asset_access& out,BuildingActions& actions)const;
     nautilus_error player_facility_state(uint64_t session,uint64_t id,nautilus_facility_state& out)const;
     nautilus_error player_warehouse_items(uint64_t session,uint64_t id,std::vector<nautilus_player_item>& out)const;
     nautilus_error facility_state(uint64_t id,nautilus_facility_state& out)const{return world_system_.facility_state(player_actor(),id,out);}

@@ -11,7 +11,42 @@ static uint32_t count(const SurfaceScene::LocalView& view,std::string_view key){
     return total;
 }
 
+static void warehouse_actions(const char* root){
+    LocalGame g(root,42,101,22,NAUTILUS_FOREST);
+    g.grant_starter_items();
+    const auto owner=g->primary_session();
+    const auto initial=*g->player_view(owner);
+    // 从查询与命令两个入口验证仓库状态，部分取出仍属于占用。
+    CHECK(g->player_craft(owner,5,NAUTILUS_WAREHOUSE)==NAUTILUS_CRAFTED);
+    CHECK(g->player_build(owner,6,NAUTILUS_WAREHOUSE,0)==NAUTILUS_PLACED);
+    const auto warehouse=g->buildings()[0].id;
+    nautilus_asset_access access{};BuildingActions actions{};
+    auto refresh=[&]{CHECK(g->player_building_access(owner,warehouse,access,actions)==NAUTILUS_OK);};
+    refresh();
+    CHECK(actions.deposit&&!actions.withdraw&&actions.remove&&actions.upgrade&&!actions.start_job);
+    CHECK(actions.change_scope[NAUTILUS_ASSET_PRIVATE]&&!actions.change_scope[NAUTILUS_ASSET_SHARED]);
+    const auto berry=std::find_if(initial.inventory.items.begin(),initial.inventory.items.end(),[](const auto& item){
+        return std::string_view(item.definition_id)=="nautilus_berry";
+    });
+    CHECK(berry!=initial.inventory.items.end());
+    CHECK(g->player_facility(owner,7,warehouse,NAUTILUS_DEPOSIT,berry->id,3)==NAUTILUS_OK);
+    refresh();
+    CHECK(actions.withdraw&&!actions.remove&&!actions.upgrade&&!actions.change_scope[NAUTILUS_ASSET_PRIVATE]);
+    CHECK(g->player_remove(owner,8,warehouse)==NAUTILUS_FACILITY_OCCUPIED);
+    CHECK(g->player_upgrade(owner,9,warehouse,access.revision)==NAUTILUS_FACILITY_BUSY);
+    CHECK(g->player_set_access(owner,10,warehouse,NAUTILUS_ASSET_PRIVATE,access.revision)==NAUTILUS_FACILITY_BUSY);
+    std::vector<nautilus_player_item> stored;
+    CHECK(g->player_warehouse_items(owner,warehouse,stored)==NAUTILUS_OK&&stored.size()==1);
+    CHECK(g->player_facility(owner,11,warehouse,NAUTILUS_WITHDRAW,stored[0].id,1)==NAUTILUS_OK);
+    refresh();CHECK(!actions.remove);
+    CHECK(g->player_facility(owner,12,warehouse,NAUTILUS_WITHDRAW,stored[0].id,2)==NAUTILUS_OK);
+    refresh();CHECK(actions.remove&&actions.upgrade);
+}
+
 int main(int argc,char** argv){
+    if(argc==3&&std::string_view(argv[2])=="warehouse"){
+        warehouse_actions(argv[1]);return 0;
+    }
     CHECK(argc==2);
     LocalGame g(argv[1],42,101,22,NAUTILUS_FOREST);
     g.grant_starter_items();

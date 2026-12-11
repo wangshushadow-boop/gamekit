@@ -6,6 +6,12 @@
 
 namespace nautilus {
 namespace {
+std::array<InventorySystem::Material,2> upgrade_materials(const BuildingDefinition& def,uint32_t level){
+    return {{{"nautilus_wood",def.upgrade_wood*level},{"nautilus_stone",def.upgrade_stone*level}}};
+}
+bool can_grant(const BuildingAccess& access,uint32_t rights){
+    return (rights&NAUTILUS_ASSET_MANAGE)&&access.scope==NAUTILUS_ASSET_PRIVATE;
+}
 constexpr uint64_t max_building_id = 9007199254740991ULL; // Web 客户端也能精确表示
 }
 
@@ -82,8 +88,8 @@ uint32_t ConstructionSystem::remove(WorldSystem& world, const ActorRuntime& acto
         }
     }
     if (best == buildings_.end()) return NAUTILUS_NO_BUILDING;
-    if(!(world.permissions(actor,best->id)&NAUTILUS_ASSET_REMOVE))return NAUTILUS_OWNERSHIP_REQUIRED;
-    if (world.facility_occupied(best->id)) return NAUTILUS_FACILITY_OCCUPIED;
+    const auto status=world.removal_status(best->id,world.permissions(actor,best->id));
+    if(status!=NAUTILUS_REMOVED)return status;
     const auto& def = *world.config_.home.building(best->kind);
     if (world.assets_.give(actor.id,def.kit_item) != gamekit::inventory::InventoryError::none) return NAUTILUS_BAG_FULL;
     world.erase_facility(best->id);
@@ -124,16 +130,49 @@ void ConstructionSystem::capture(PlanetProgress& state) const {
     state.building_access.clear();
     for(const auto& [id,access]:access_)state.building_access.push_back({id,access});
 }
+uint32_t WorldSystem::removal_status(uint64_t id,uint32_t rights)const{
+    if(!(rights&NAUTILUS_ASSET_REMOVE))return NAUTILUS_OWNERSHIP_REQUIRED;
+    return facility_occupied(id)?NAUTILUS_FACILITY_OCCUPIED:NAUTILUS_REMOVED;
+}
+nautilus_error WorldSystem::upgrade_status(const BuildingAccess& state,const nautilus_building& b,uint32_t rights,uint64_t revision)const{
+    if(!(rights&NAUTILUS_ASSET_MANAGE))return NAUTILUS_DENIED;
+    if(!revision||state.revision!=revision||state.revision==UINT64_MAX)return NAUTILUS_STALE_REVISION;
+    const auto& def=*config_.home.building(b.kind);
+    if(state.level>=def.max_level)return NAUTILUS_DENIED;
+    // 升级不改变占地，空设施才可变更容量和配方速度；避免改动已投入的生产。
+    if(facility_occupied(b.id))return NAUTILUS_FACILITY_BUSY;
+    return NAUTILUS_OK;
+}
+nautilus_error WorldSystem::scope_status(const ActorRuntime& actor,uint64_t id,const BuildingAccess& a,uint32_t rights,uint32_t scope,uint64_t revision)const{
+    if(!(rights&NAUTILUS_ASSET_MANAGE))return NAUTILUS_DENIED;
+    if(a.revision!=revision||a.revision==UINT64_MAX)return NAUTILUS_STALE_REVISION;
+    if(a.scope==scope)return NAUTILUS_OK;
+    // 组织资产不允许成员私有化；须按组织规则拆除、回收或重建。
+    if(a.scope==NAUTILUS_ASSET_SHARED)return NAUTILUS_DENIED;
+    const auto org=scope==NAUTILUS_ASSET_SHARED?organization(actor):0;
+    if(scope==NAUTILUS_ASSET_SHARED&&(!org||!(organizations_->permissions(org,WorldSystem::principal(actor))&NAUTILUS_ASSET_MANAGE)))return NAUTILUS_DENIED;
+    // 禁止通过权限切换私有化已有公共物资或正在执行的任务。
+    if(facility_occupied(id))return NAUTILUS_FACILITY_BUSY;
+    return NAUTILUS_OK;
+}
+void WorldSystem::construction_actions(const ActorRuntime& actor,const nautilus_building& b,const BuildingAccess& a,uint32_t rights,BuildingActions& out)const{
+    out.remove=removal_status(b.id,rights)==NAUTILUS_REMOVED;
+    out.grant=can_grant(a,rights)&&a.revision!=UINT64_MAX;
+    out.upgrade=false;
+    if(upgrade_status(a,b,rights,a.revision)==NAUTILUS_OK){
+        const auto materials=upgrade_materials(*config_.home.building(b.kind),a.level);
+        out.upgrade=assets_.has_materials(actor.id,materials);
+    }
+    for(uint32_t scope=0;scope<out.change_scope.size();++scope)
+        out.change_scope[scope]=scope!=a.scope&&scope_status(actor,b.id,a,rights,scope,a.revision)==NAUTILUS_OK;
+}
 nautilus_error ConstructionSystem::upgrade(WorldSystem& world,const ActorRuntime& actor,uint64_t id,uint64_t revision){
     const auto* b=world.reachable_building(actor,id);if(!b||!id)return NAUTILUS_OUT_OF_REACH;
     auto& state=access_.at(id);
-    if(!(world.permissions(actor,state)&NAUTILUS_ASSET_MANAGE))return NAUTILUS_DENIED;
-    if(!revision||state.revision!=revision||state.revision==UINT64_MAX)return NAUTILUS_STALE_REVISION;
+    const auto status=world.upgrade_status(state,*b,world.permissions(actor,state),revision);
+    if(status!=NAUTILUS_OK)return status;
     const auto& def=*world.config_.home.building(b->kind);
-    if(state.level>=def.max_level)return NAUTILUS_DENIED;
-    // 升级不改变占地，空设施才可变更容量和配方速度；避免改动已投入的生产。
-    if(world.facility_occupied(id))return NAUTILUS_FACILITY_BUSY;
-    const InventorySystem::Material materials[]={{"nautilus_wood",def.upgrade_wood*state.level},{"nautilus_stone",def.upgrade_stone*state.level}};
+    const auto materials=upgrade_materials(def,state.level);
     if(!world.assets_.consume_materials(actor.id,materials))return NAUTILUS_NO_MATERIALS;
     if(def.warehouse)world.assets_.erase_warehouse(id);
     ++state.level;++state.revision;world.invalidate_obstacles();return NAUTILUS_OK;
@@ -143,22 +182,16 @@ nautilus_error ConstructionSystem::set_access(WorldSystem& world,const ActorRunt
     const auto* building=world.reachable_building(actor,id);
     if(!building)return NAUTILUS_OUT_OF_REACH;
     auto& a=access_.at(id);
-    if(!(world.permissions(actor,a)&NAUTILUS_ASSET_MANAGE))return NAUTILUS_DENIED;
-    if(a.revision!=revision||a.revision==UINT64_MAX)return NAUTILUS_STALE_REVISION;
-    if(a.scope==scope)return NAUTILUS_OK;
-    // 组织资产不允许成员私有化；须按组织规则拆除、回收或重建。
-    if(a.scope==NAUTILUS_ASSET_SHARED)return NAUTILUS_DENIED;
+    const auto status=world.scope_status(actor,id,a,world.permissions(actor,a),scope,revision);
+    if(status!=NAUTILUS_OK||a.scope==scope)return status;
     const auto org=scope==NAUTILUS_ASSET_SHARED?world.organization(actor):0;
-    if(scope==NAUTILUS_ASSET_SHARED&&(!org||!(world.organizations_->permissions(org,WorldSystem::principal(actor))&NAUTILUS_ASSET_MANAGE)))return NAUTILUS_DENIED;
-    // 禁止通过权限切换私有化已有公共物资或正在执行的任务。
-    if(world.facility_occupied(id))return NAUTILUS_FACILITY_BUSY;
     a.scope=scope;a.organization=org;if(org)a.owner=0;a.grants.clear();++a.revision;return NAUTILUS_OK;
 }
 nautilus_error ConstructionSystem::grant(WorldSystem& world,const ActorRuntime& actor,uint64_t id,uint64_t member,uint32_t rights,uint64_t revision){
     if(!id||!member||!revision||(rights&~NAUTILUS_ASSET_PUBLIC_RIGHTS))return NAUTILUS_INVALID_ARGUMENT;
     if(!world.reachable_building(actor,id))return NAUTILUS_OUT_OF_REACH;
     auto& a=access_.at(id);
-    if(!(world.permissions(actor,a)&NAUTILUS_ASSET_MANAGE)||member==a.owner||a.scope!=NAUTILUS_ASSET_PRIVATE)return NAUTILUS_DENIED;
+    if(!can_grant(a,world.permissions(actor,a))||member==a.owner)return NAUTILUS_DENIED;
     if(a.revision!=revision||a.revision==UINT64_MAX)return NAUTILUS_STALE_REVISION;
     if(const auto task=world.production_jobs_.find(id);task!=world.production_jobs_.end()&&
        (rights&(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_CLAIM))!=(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_CLAIM))

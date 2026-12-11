@@ -204,10 +204,10 @@ nautilus_error SurfaceScene::player_grant_access(uint64_t session,uint64_t seq,u
     auto* actor=accept(session,seq);
     return actor?world_system_.grant_building_access(*actor,id,member,rights,revision):NAUTILUS_DENIED;
 }
-nautilus_error SurfaceScene::player_building_access(uint64_t session,uint64_t id,nautilus_asset_access& out)const{
+nautilus_error SurfaceScene::player_building_access(uint64_t session,uint64_t id,nautilus_asset_access& out,BuildingActions& actions)const{
     const auto it=controllers_.find(session);
     const auto* a=it==controllers_.end()?nullptr:resident_actor(it->second.character);
-    return a?world_system_.building_access(*a,id,out):NAUTILUS_DENIED;
+    return a?world_system_.building_access(*a,id,out,&actions):NAUTILUS_DENIED;
 }
 nautilus_error SurfaceScene::player_facility_state(uint64_t session,uint64_t id,nautilus_facility_state& out)const{
     const auto it=controllers_.find(session);

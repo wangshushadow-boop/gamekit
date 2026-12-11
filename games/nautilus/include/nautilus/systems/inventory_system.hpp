@@ -97,6 +97,9 @@ public:
     uint32_t merchant_item_count(std::string_view definition) const{return item_count(merchant_bag_,definition);}
     struct Material {std::string_view definition;uint32_t quantity;};
     bool take_item(ActorId actor,std::string_view definition,uint32_t quantity=1);
+    bool has_materials(ActorId actor,std::span<const Material> materials)const{
+        const auto debits=plan_debits(actor,materials);return debits&&!debits->empty();
+    }
     bool consume_materials(ActorId actor,std::span<const Material> materials);
     nautilus_error transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity,const WarehouseDefinition&,uint32_t level);
     std::vector<nautilus_player_item> warehouse_items(uint64_t building_id) const;

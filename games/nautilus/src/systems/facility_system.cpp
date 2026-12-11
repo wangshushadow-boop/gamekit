@@ -12,6 +12,9 @@ uint64_t unix_ms(){
     const auto ms=duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
     return static_cast<uint64_t>(std::max<int64_t>(ms,0));
 }
+bool can_transfer(const BuildingDefinition& def,uint32_t rights,bool deposit){
+    return def.warehouse&&(rights&(deposit?NAUTILUS_ASSET_DEPOSIT:NAUTILUS_ASSET_WITHDRAW));
+}
 bool is_facility(const HomeCatalog& catalog,uint32_t kind){
     const auto* def=catalog.building(kind);
     return def&&def->capability()!=FacilityCapability::none;
@@ -55,11 +58,19 @@ void reschedule(std::vector<ProductionJob>& queue,uint64_t now)noexcept{
     }
 }
 }
-nautilus_error WorldSystem::building_access(const ActorRuntime& player,uint64_t id,nautilus_asset_access& out)const{
+nautilus_error WorldSystem::building_access(const ActorRuntime& player,uint64_t id,nautilus_asset_access& out,BuildingActions* actions)const{
     out={};if(!principal(player))return NAUTILUS_DENIED;
     const auto* b=reachable_building(player,id);if(!id||!b)return NAUTILUS_OUT_OF_REACH;
     const auto* a=construction_.access(id);if(!a)return NAUTILUS_INVALID_ARGUMENT;
-    out={a->owner,a->revision,a->organization,a->scope,permissions(player,*a),a->level,config_.home.building(b->kind)->max_level};
+    const auto& def=*config_.home.building(b->kind);
+    const auto rights=permissions(player,*a);
+    out={a->owner,a->revision,a->organization,a->scope,rights,a->level,def.max_level};
+    if(actions){
+        construction_actions(player,*b,*a,rights,*actions);
+        actions->deposit=can_transfer(def,rights,true);
+        actions->withdraw=can_transfer(def,rights,false)&&assets_.warehouse_used_slots(id)>0;
+        actions->start_job=start_job_status(player,id,def,rights)==NAUTILUS_OK;
+    }
     return NAUTILUS_OK;
 }
 nautilus_error WorldSystem::production_jobs(const ActorRuntime& player,uint64_t id,std::vector<nautilus_production_job>& out)const{
@@ -103,6 +114,15 @@ nautilus_error WorldSystem::warehouse_items(const ActorRuntime& player,uint64_t 
     if(!config_.home.building(building->kind)->warehouse||!(permissions(player,building->id)&NAUTILUS_ASSET_VIEW))return NAUTILUS_DENIED;
     out=assets_.warehouse_items(building->id);return NAUTILUS_OK;
 }
+nautilus_error WorldSystem::start_job_status(const ActorRuntime& player,uint64_t id,const BuildingDefinition& def,uint32_t rights)const{
+    constexpr auto required=NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_USE|NAUTILUS_ASSET_CLAIM;
+    if(!def.production||(rights&required)!=required)return NAUTILUS_DENIED;
+    if(!next_job_id_||next_job_id_>=9007199254740991ULL)return NAUTILUS_NO_SPACE;
+    const auto existing=production_jobs_.find(id);
+    if(existing!=production_jobs_.end()&&existing->second.size()>=def.production->capacity(building_level(id)))return NAUTILUS_FACILITY_BUSY;
+    const auto& recipe=def.production->recipe;
+    return assets_.owned_count(player.id,recipe.input_item)>=recipe.input_count?NAUTILUS_OK:NAUTILUS_NO_MATERIALS;
+}
 nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t id,uint32_t operation,uint64_t item_id,uint32_t quantity){
     if(!principal(player))return NAUTILUS_DENIED;
     if(operation==NAUTILUS_USE_PILL)return id||item_id||quantity?NAUTILUS_INVALID_ARGUMENT:assets_.use_healing_pill(player);
@@ -111,8 +131,7 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
     const auto rights=permissions(player,id);
     const auto& def=*config_.home.building(building->kind);
     if(operation==NAUTILUS_DEPOSIT||operation==NAUTILUS_WITHDRAW){
-        const auto required=operation==NAUTILUS_DEPOSIT?NAUTILUS_ASSET_DEPOSIT:NAUTILUS_ASSET_WITHDRAW;
-        if(!def.warehouse||!(rights&required))return NAUTILUS_DENIED;
+        if(!can_transfer(def,rights,operation==NAUTILUS_DEPOSIT))return NAUTILUS_DENIED;
         return assets_.transfer_warehouse(player.id,id,operation==NAUTILUS_DEPOSIT,item_id,quantity,*def.warehouse,building_level(id));
     }
     if(!def.production)return NAUTILUS_DENIED;
@@ -120,12 +139,11 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
     const auto now=unix_ms();
     if(operation==NAUTILUS_START_JOB){
         if(item_id||quantity)return NAUTILUS_INVALID_ARGUMENT;
-        if((rights&(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_USE|NAUTILUS_ASSET_CLAIM))!=(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_USE|NAUTILUS_ASSET_CLAIM))return NAUTILUS_DENIED;
-        if(!next_job_id_||next_job_id_>=9007199254740991ULL)return NAUTILUS_NO_SPACE;
+        const auto status=start_job_status(player,id,def,rights);
+        if(status!=NAUTILUS_OK)return status;
         const auto level=building_level(id);
         const auto duration=std::max<uint64_t>(1,static_cast<uint64_t>(std::ceil(recipe.duration_s*1000./production.speed(level))));
         const auto existing=production_jobs_.find(id);
-        if(existing!=production_jobs_.end()&&existing->second.size()>=production.capacity(level))return NAUTILUS_FACILITY_BUSY;
         const auto start=existing==production_jobs_.end()||existing->second.empty()?now:std::max(now,existing->second.back().ready_at_ms);
         ProductionJob job;
         job.job_id=next_job_id_;job.building_id=id;job.initiator=principal(player);job.started_at_ms=start;job.ready_at_ms=start+duration;

@@ -18,6 +18,7 @@ public:
     bool consume_one(ActorId actor,std::string_view item){return inventory_system_.consume_one(actor,item);}
     auto give(ActorId actor,std::string_view item,uint32_t quantity=1){return inventory_system_.give(actor,item,quantity);}
     bool take_item(ActorId actor,std::string_view definition,uint32_t quantity=1);
+    bool has_materials(ActorId actor,std::span<const InventorySystem::Material> materials)const{return inventory_system_.has_materials(actor,materials);}
     bool consume_materials(ActorId actor,std::span<const InventorySystem::Material> materials){return inventory_system_.consume_materials(actor,materials);}
     nautilus_error use_healing_pill(const ActorRuntime& player);
     nautilus_error transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity,const WarehouseDefinition&,uint32_t level);
