@@ -92,7 +92,8 @@ struct ActorRuntime : MotionBodyState {
     Pose nest;
     ActorId id=0;
     uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
-    ActorId target_id=0;
+    ActorId target_id=0; // AI 目标，不是能力实例的锁定目标
+    ActorId innate_target=0; // 自身能力独立锁定目标，由动作域维护
     PursuitMemory pursuit;
     ActorId last_enemy=0;
     const char* disengage_reason=""; // 静态调试文本，归巢后仍可查看
@@ -127,13 +128,25 @@ struct ActorRuntime : MotionBodyState {
     std::unique_ptr<ActorInputState> control; // 通用意图组件，玩家和武装 NPC 均使用
     std::unique_ptr<AbilityRuntime> combat; // 持武器角色按需分配；野兽冲撞使用轻量时间线
 
-    void enable_weapon_control(){if(!control)control=std::make_unique<ActorInputState>();if(!combat)combat=std::make_unique<AbilityRuntime>();}
+    void ensure_input(){if(!control)control=std::make_unique<ActorInputState>();}
+    void ensure_ability(){if(!combat)combat=std::make_unique<AbilityRuntime>();}
     bool start_action(const ActorCommand& command,double duration,const ActionRule& policy,gamekit::action::Tags tags) noexcept;
-    // NPC 行为阶段沿用同一 Action Timeline，受击时不推进；不再维护重复 timer。
+    // AI 行为/休眠期限不是动作时钟，不能重置正在执行的能力。
     void set_mode(uint32_t next,double duration=0);
-    void advance_mode(double dt) noexcept {state.body().timeline.advance(dt);}
-    double mode_remaining() const noexcept {return state.body().timeline.remaining();}
+    void advance_behavior(double dt) noexcept {behavior_remaining_s_=std::max(0.,behavior_remaining_s_-dt);}
+    double behavior_remaining() const noexcept {return behavior_remaining_s_;}
+    uint32_t presentation_mode()const noexcept{
+        if(mode==NAUTILUS_REST)return mode;
+        switch(state.body().timeline.id()){
+            case innate_windup_action:return NAUTILUS_WINDUP;
+            case innate_contact_action:return NAUTILUS_CHARGE;
+            case innate_recovery_action:return NAUTILUS_RECOVER;
+            case innate_interrupted_action:return NAUTILUS_STUNNED;
+            default:return mode;
+        }
+    }
 private:
+    double behavior_remaining_s_=0;
     // NPC 和客户端预测无需持久角色域，使用同一访问接口的本地状态。
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> transient_quickslots_{};
     uint32_t transient_collection_mask_=0;

@@ -3,7 +3,7 @@
 #include <stdexcept>
 namespace nautilus {
 void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorWorldQuery& world,const ActorEffectPort& effects,bool approaching){
-    if(!MotionController::eligible(actor)||!actor.control||!actor.combat)return;
+    if(!MotionController::eligible(actor)||!actor.combat)return;
     approaching=MotionController::prepare_attack(actor,actions,world,approaching);
     if(!actions.execution(actor).is_weapon()||actor.status.staggered())return;
     const auto tick=actions.advance_weapon(actor,motion_step_s,approaching);
@@ -30,17 +30,15 @@ void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,
     measure(Profiler::action,[&]{
         visit(true,[&](ActorRuntime& actor,size_t){
             actions.tick_actor_status(actor,dt);
-            if(actor.control&&actor.combat){
-                actions.process_action_requests(actor,dt);
-                actions.update_switch(actor,dt);
-            }else if(!actions.advance_innate(actor,dt)&&!(actions.status_rules().hit_stun_pauses&&actor.status.staggered())){
-                actor.advance_mode(dt);
-            }
+            if(actor.control)actions.process_action_requests(actor,dt);
+            if(actor.combat)actions.update_switch(actor,dt);
+            actions.advance_innate(actor,dt);
+            if(!(actions.status_rules().hit_stun_pauses&&actor.status.staggered()))actor.advance_behavior(dt);
         });
         // 死亡休眠与重生时钟属于角色模拟，不再由 AI 控制器独立推进。
         for(auto& actor:actors)if(actor.present()&&actor.mode==NAUTILUS_REST){
-            actor.status.tick_common(dt);actor.advance_mode(dt);
-            if(!actor.mode_remaining()&&ports.respawn)ports.respawn(ports.user,actor);
+            actor.status.tick_common(dt);actor.advance_behavior(dt);
+            if(!actor.behavior_remaining()&&ports.respawn)ports.respawn(ports.user,actor);
         }
     });
     if(ports.collect_lightweight_intents)measure(Profiler::npc,[&]{ports.collect_lightweight_intents(ports.user,dt);});
@@ -50,18 +48,18 @@ void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,
     });
     measure(Profiler::combat,[&]{
         visit(true,[&](ActorRuntime& actor,size_t index){
-            if(actor.control&&actor.combat){advance_weapon(actor,actions,ports.world,ports.effects,approaching_[index]!=0);return;}
             const auto execution=actions.execution(actor);
+            if(execution.kind!=AbilityKind::contact_charge){if(actor.combat)advance_weapon(actor,actions,ports.world,ports.effects,approaching_[index]!=0);return;}
             if(execution.kind!=AbilityKind::contact_charge||execution.phase!=AbilityPhase::active||
                 (actions.status_rules().hit_stun_pauses&&actor.status.staggered()))return;
             // 接触仅由权威场景端口确认；共享动作域消费实际运动/接触反馈。
             if(ports.effects.contact&&ports.effects.contact(ports.effects.user,actor,execution.target))actions.finish_contact(actor);
             else if(actor.motion_feedback.source==MotionSource::action&&!actor.motion_feedback.moved)actions.finish_contact(actor,true);
-            else if(!actor.mode_remaining())actions.finish_contact(actor);
+            else if(actor.state.body().timeline.complete())actions.finish_contact(actor);
         });
         if(ports.after_abilities)ports.after_abilities(ports.user,dt);
     });
     if(ports.before_finish)ports.before_finish(ports.user,dt);
-    measure(Profiler::action,[&]{visit(false,[&](ActorRuntime& actor,size_t){if(actor.control&&actor.combat)actions.finish_ability(actor);});});
+    measure(Profiler::action,[&]{visit(false,[&](ActorRuntime& actor,size_t){if(actor.combat)actions.finish_ability(actor);});});
 }
 }

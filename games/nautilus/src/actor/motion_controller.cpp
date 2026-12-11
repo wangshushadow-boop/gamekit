@@ -151,10 +151,10 @@ bool MotionController::step(ActorRuntime& actor,ActionSystem& actions,const Acto
     if(!port.submit){cancel_attack_motion(actor);return false;}
     const auto before=actor.pose;
     auto force=consume_force(actor.status,before,dt,space);
-    if(!actor.control||!actor.combat){
+    const auto execution=actions.execution(actor);
+    if(!actor.control||execution.kind==AbilityKind::contact_charge){
         MotionIntent intent;
         intent.blocked=actor.status.staggered()&&actions.status_rules().hit_stun_pauses;
-        const auto execution=actions.execution(actor);
         if(execution.kind==AbilityKind::contact_charge&&execution.phase==AbilityPhase::active){
             autonomous={MotionSource::action,before.f,cfg.charge_speed*dt,dt,std::numeric_limits<double>::infinity(),false,false};
         }

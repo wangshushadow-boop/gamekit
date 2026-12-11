@@ -6,13 +6,10 @@ bool ActorRuntime::start_action(const ActorCommand& command,double duration,cons
     return id!=0&&command.actor_id==id&&state.start(command,duration,policy,tags);
 }
 void ActorRuntime::set_mode(uint32_t next,double duration){
-    // 行为切换由执行层调用；攻击、逃跑、死亡休眠均使用独立实例的动作时钟。
-    state.reset();
-    mode=next;
-    if(next==NAUTILUS_IDLE||next==NAUTILUS_RETURN||next==NAUTILUS_REST){
-        target_id=0;pursuit={};
-    }
-    if(duration>0&&!start_action({npc_phase_base+next,target_id,{},id},duration,{},0))
-        throw std::logic_error("NPC action timeline");
+    if(next!=NAUTILUS_IDLE&&next!=NAUTILUS_CHASE&&next!=NAUTILUS_RETURN&&next!=NAUTILUS_FLEE&&next!=NAUTILUS_REST)
+        throw std::invalid_argument("behavior mode cannot be an ability phase");
+    mode=next;behavior_remaining_s_=std::max(0.,duration);
+    if(next==NAUTILUS_IDLE||next==NAUTILUS_RETURN||next==NAUTILUS_REST){target_id=0;pursuit={};}
+    if(next==NAUTILUS_REST){state.reset();innate_target=0;attack_motion={};autonomous_motion={};}
 }
 }

@@ -31,7 +31,7 @@ bool SurfaceScene::insert_resident(CharacterState& character,const std::optional
 #endif
     ActorRuntime actor;actor.id=character.actor;actor.character=&character;
     actor.controller={kind,0,0};actor.pose=actor.nest=*spawn;
-    actor.enable_weapon_control();actor.state.configure(group_rules_);
+    actor.ensure_input();actor.ensure_ability();actor.state.configure(group_rules_);
     if(placement){
         actor.height_=placement->motion.height_m;actor.vertical_speed_=placement->motion.vertical_speed_mps;
         actor.support_offset_m=placement->motion.support_offset_m;actor.control->air_jump_ready_=placement->motion.air_jump_ready;
@@ -89,7 +89,7 @@ void SurfaceScene::erase_resident(ActorRuntime& actor)noexcept{
     combat_executor_.retire_actor(actor.id);
     for(auto& other:actors_){
         if(other.id==actor_id)continue;
-        const bool targeted=other.target_id==actor_id||
+        const bool targeted=other.target_id==actor_id||other.innate_target==actor_id||
             (other.combat&&(other.combat->melee_target_.value_or(0)==actor_id||
              other.combat->attack_press_target_==actor_id||other.combat->projectile_target_==actor_id));
         if(targeted){action_system_.clear_actor_actions(other);other.target_id=0;other.ai_goal_valid=false;}
@@ -251,7 +251,7 @@ void SurfaceScene::network_actors(std::vector<nautilus_actor>& rows,std::vector<
         if(colliders){
             const auto body=movement_system_.body_profile(actor.kind);
             const auto base=surface_actor_frame(actor,config_.radius,planet_.height(actor.pose.p)).origin;
-            colliders->push_back({base,actor.pose.p,body.radius,body.height,actor.id,actor.kind,actor.mode,0});
+            colliders->push_back({base,actor.pose.p,body.radius,body.height,actor.id,actor.kind,actor.presentation_mode(),0});
         }
         rows[count++]=rows[i];
     }

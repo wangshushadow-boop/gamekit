@@ -23,12 +23,13 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     if(!source.alive||!target.alive||!hostile(source.faction,target.faction)){if(attack)++attack->attack_debug_.other_rejected;return false;}
     const auto dist=distance(a.pose.p,b.pose.p);
     // 闪避无敌仅在配置的起始窗口内生效，AI 仍继续冲撞。
-    if(!combat_system_.permits_contact(b,action_system_)||(!attack&&b.height_>config_.charge_height))return false;
-    const auto gear=arrow?arrow->gear:attack?attack->attack_gear_:0u;
-    const auto* innate=!gear?innate_ability(a.kind):nullptr;
+    const bool innate_active=!arrow&&action_system_.execution(a).kind==AbilityKind::contact_charge;
+    if(!combat_system_.permits_contact(b,action_system_)||(innate_active&&b.height_>config_.charge_height))return false;
+    const auto gear=arrow?arrow->gear:innate_active?0u:attack?attack->attack_gear_:0u;
+    const auto* innate=innate_active?innate_ability(a.kind):nullptr;
     if(!gear&&!innate)return false;
     if(shield_tested&&shield_contact&&!guard_available(b,arrow?scale(arrow->flight.direction,-1):sub(a.pose.p,b.pose.p)))return false;
-    if(!arrow&&((gear&&a.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION)||(!gear&&a.mode!=NAUTILUS_CHARGE)))return false;
+    if(!arrow&&((gear&&a.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION)||(!gear&&a.state.body().timeline.id()!=innate_contact_action)))return false;
     const auto impact_scale=innate?innate->impact_scale:(arrow?arrow->impact_scale:attack->attack_impact_scale_);
     HitFacts hit;
     hit.projectile=action_system_.has_projectile(gear);
@@ -83,7 +84,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
             const auto dead_id=b.id;
             effects_.respawn(effects_.user,to);
             for(auto& animal:actors_){
-                if(animal.target_id==dead_id&&innate_ability(animal.kind)&&animal.mode!=NAUTILUS_REST&&animal.mode!=NAUTILUS_IDLE){
+                if((animal.target_id==dead_id||animal.innate_target==dead_id)&&innate_ability(animal.kind)&&animal.mode!=NAUTILUS_REST&&animal.mode!=NAUTILUS_IDLE){
                     animal.record_disengage("目标死亡");
                     animal.set_mode(NAUTILUS_RETURN,0);
                 }
@@ -115,7 +116,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
         }
         const auto alert=[&](ActorRuntime& npc){
             if(npc.target_id!=a.id)npc.record_disengage("转向新的攻击者");
-            if(!npc.control&&(npc.target_id!=a.id||npc.mode==NAUTILUS_IDLE||npc.mode==NAUTILUS_RETURN))
+            if(innate_ability(npc.kind)&&(npc.target_id!=a.id||npc.mode==NAUTILUS_IDLE||npc.mode==NAUTILUS_RETURN))
                 npc.set_mode(NAUTILUS_CHASE);
             npc.target_id=a.id;
             const auto started=npc.pursuit.target==a.id?npc.pursuit.started:std::nullopt;
@@ -125,7 +126,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
             npc.pursuit.retaliating=true;
             // 受击和同伴警报可以来自背后。先转向线索，再按视野确认目标。
             // 已开始的冲撞保持原方向。
-            if(npc.mode!=NAUTILUS_CHARGE&&npc.mode!=NAUTILUS_WINDUP){
+            if(npc.state.body().timeline.id()!=innate_contact_action&&npc.state.body().timeline.id()!=innate_windup_action){
                 if(distance(npc.pose.p,clue.p)>.001)npc.pose.f=toward(npc.pose.p,clue.p);
                 else if(estimated)npc.pose.f=clue.f;
             }
@@ -145,7 +146,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
 bool SurfaceCombatExecutor::commit_contact(ActorRuntime& source,ActorId target){
     const auto a=actors_.index_of(source.id),b=actors_.index_of(target);
     const auto* ability=innate_ability(source.kind);
-    return a&&b&&ability&&source.mode==NAUTILUS_CHARGE&&
+    return a&&b&&ability&&source.state.body().timeline.id()==innate_contact_action&&
         distance(source.pose.p,actors_[*b].pose.p)<ability->contact_range_m&&resolve_hit(*a,*b);
 }
 std::optional<MotionTarget> SurfaceCombatExecutor::motion_target(const ActorRuntime& source,ActorId id)const{

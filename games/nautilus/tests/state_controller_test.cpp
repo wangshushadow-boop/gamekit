@@ -15,7 +15,7 @@ int main(int argc,char** argv){
     const auto groups=load_group_rules(root/"templates/action/groups.yaml");
     const auto effects=load_status_rules(root/"templates/status/effects.yaml");
     CHECK(effects.guard_stun_interrupts&&effects.hit_stun_pauses);
-    ActorRegistry actors(2);actors[0].enable_weapon_control();actors[0].controller={ControllerKind::player,1,1};
+    ActorRegistry actors(2);actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};
     actors.assign_id(0,11);actors.assign_id(1,22);
     auto& actor=actors[0];
     actor.state.configure(groups);
@@ -61,7 +61,7 @@ int main(int argc,char** argv){
     CHECK(actor.state.arbitrate(rules.evade,tags,false,true,true)==Admission::buffer);
     CHECK(rules.air_jump.permits(tags));
     auto& beast=actors[1];beast.kind=NAUTILUS_BEAST;beast.target_id=11;
-    beast.set_mode(NAUTILUS_CHARGE,.8);
+    CHECK(beast.start_action({innate_contact_action,11,{},22},.8,{},0));
     CHECK(beast.state.view(beast).tags()&tag::poise_boosted);
     beast.set_mode(NAUTILUS_REST,1);
     CHECK((beast.state.view(beast).tags()&tag::dead)&&!(beast.state.view(beast).tags()&tag::poise_boosted));

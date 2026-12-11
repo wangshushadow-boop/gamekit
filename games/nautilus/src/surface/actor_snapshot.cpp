@@ -88,7 +88,7 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
 std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_view text,const SurfacePredictionRules& rules){
     if(text.empty()||text.size()>128*1024)return {};
     std::istringstream in{std::string(text)};in.imbue(std::locale::classic());
-    ActorPredictionState out;auto& a=out.actor;a.enable_weapon_control();a.controller={ControllerKind::player,1,1};
+    ActorPredictionState out;auto& a=out.actor;a.ensure_input();a.ensure_ability();a.controller={ControllerKind::player,1,1};
     auto& i=*a.control;auto& c=*a.combat;auto& st=a.status;
     uint32_t version=0;
     if(!(in>>version>>a.id>>a.kind>>a.mode>>a.stance_>>a.pending_item)||version!=4||!a.id||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};

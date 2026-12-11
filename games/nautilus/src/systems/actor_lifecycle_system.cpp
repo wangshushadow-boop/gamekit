@@ -58,7 +58,7 @@ void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,co
             actor.id=create_actor(actor.kind,faction);
             const auto id=actor.id;
             try{
-            actor.enable_weapon_control();
+            actor.ensure_input();actor.ensure_ability();
             for(const auto& item:row["gear"]){
                 const auto gear=inventory_system_.gear_index(item.as<std::string>());
                 require(gear>=0&&inventory_system_.equip_npc(actor.id,static_cast<uint32_t>(gear+1)),"combatant gear");

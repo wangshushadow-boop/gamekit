@@ -68,7 +68,7 @@ StateView StateController::view(const ActorRuntime& actor,const StateContext& co
         const auto& input=*actor.control;
         out.locomotion=tag::locomotion(air,input.walk_||input.steer_);
         out.input=tag::input(input.flags_,context.guard_input)|tag::jump_input(input.air_jump_ready_,input.air_jump_press_);
-    }else if(actor.mode==NAUTILUS_CHASE||actor.mode==NAUTILUS_RETURN||actor.mode==NAUTILUS_FLEE||actor.mode==NAUTILUS_CHARGE)
+    }else if(actor.mode==NAUTILUS_CHASE||actor.mode==NAUTILUS_RETURN||actor.mode==NAUTILUS_FLEE||body().timeline.id()==innate_contact_action)
         out.locomotion|=tag::moving;
     const auto stance=tag::stance(actor.stance_);
     out.locomotion|=stance&(tag::sprinting|tag::crouch_pose);
@@ -76,16 +76,16 @@ StateView StateController::view(const ActorRuntime& actor,const StateContext& co
     const auto& t=body().timeline;
     // 兼容既有攻击结束帧：已完成的攻击不再阻塞移动；满蓄力仍占用动作组。
     out.action|=tag::body(t.id(),t.complete());
-    if(actor.mode==NAUTILUS_WINDUP||actor.mode==NAUTILUS_CHARGE)out.action|=tag::attacking;
-    if(actor.mode==NAUTILUS_WINDUP)out.action|=tag::charging;
+    if(t.id()==innate_windup_action||t.id()==innate_contact_action)out.action|=tag::attacking;
+    if(t.id()==innate_windup_action)out.action|=tag::charging;
     if(context.armed)out.equipment|=tag::armed;
     if(context.guard_capable)out.equipment|=tag::guard_capable;
     if(context.projectile_capable)out.equipment|=tag::projectile_capable;
     if(equipment().timeline.active())out.equipment|=tag::switching;
     out.effect=actor.status.tags();
     if(context.dodge_invulnerable)out.effect|=tag::invulnerable;
-    if(actor.mode==NAUTILUS_STUNNED)out.effect|=tag::staggered;
-    if(actor.mode==NAUTILUS_CHARGE)out.effect|=tag::poise_boosted;
+    if(t.id()==innate_interrupted_action)out.effect|=tag::staggered;
+    if(t.id()==innate_contact_action)out.effect|=tag::poise_boosted;
     if(context.movement_restricted)out.locomotion|=tag::movement_restricted;
     out.action|=granted_tags();
     if(out.lifecycle==tag::dead){out.action=out.input=out.equipment=out.effect=0;}

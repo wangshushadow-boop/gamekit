@@ -13,12 +13,12 @@ void require(bool ok,const char* message){if(!ok)throw std::runtime_error(messag
 }
 nautilus_error ActionSystem::queue_switch(ActorRuntime& actor,uint64_t item){
     if(!equipment_.switch_slot(actor,item))return NAUTILUS_DENIED;
+    actor.ensure_input();
     return ActorInputController::submit_motion(actor,{}, {},0,actor_switch_command,item,false);
 }
 void ActionSystem::clear_actor_actions(ActorRuntime& actor) {
-    const bool innate=queries_.execution(actor).kind==AbilityKind::contact_charge;
     abilities_.cancel_attack(actor);abilities_.stop_sustained(actor);
-    if(innate)actor.set_mode(NAUTILUS_IDLE);
+    actor.innate_target=0;
     if(actor.control){actor.control->actions_.clear();actor.control->jump_charge_s_=0;actor.control->walk_forward_.reset();}
     actor.pending_item=0;
     actor.state.reset();
@@ -58,7 +58,7 @@ ActionRequestResult ActionSystem::request_ability(const AbilityRequest& request)
     if(request.intent==AbilityIntent::gather){
         // 直接采集是原有世界交互能力，无武器要求；同样经过存活、落地、动作互斥门禁。
         if((request.resource_kind!=NAUTILUS_WOOD&&request.resource_kind!=NAUTILUS_STONE)||
-            !actor.combat||queries_.attack_remaining(actor)>0||queries_.dodge_elapsed(actor)>=0||
+            actor.state.body().timeline.active()||queries_.dodge_elapsed(actor)>=0||
             queries_.switching(actor)||!ctx_.action_policies_.attack.permits(queries_.actor_tags(actor)))return false;
         const auto resource=nearest_gather_resource(actor,ctx_.config_,ctx_.world_,request.resource_kind,false,ctx_.spatial_);
         if(!resource){
@@ -73,7 +73,7 @@ ActionRequestResult ActionSystem::request_ability(const AbilityRequest& request)
     const auto target=target_admission(request);
     if(!target)return target;
     if(queries_.entry_attack(actor,request.intent==AbilityIntent::activate&&request.heavy,request.channel)){
-        actor.enable_weapon_control();
+        actor.ensure_ability();
         if(request.intent==AbilityIntent::press)return abilities_.attack_press(actor,request.target,request.channel);
         return abilities_.primary_action(actor,request.target,request.heavy,request.channel);
     }
@@ -142,7 +142,8 @@ DodgeMotion ActionSystem::begin_dodge_step(ActorRuntime& actor,double dt){
 void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
     if(!actor.control)return;
     actor.control->results_.clear();
-    if(!actor.combat||actor.mode==NAUTILUS_REST)return;
+    if(actor.mode==NAUTILUS_REST)return;
+    actor.ensure_ability();
     if(queries_.dodge_elapsed(actor)>=0&&actor.state.body().timeline.complete())actor.state.body().timeline.finish();
     // 同一固定步真实处理每条请求；拒绝、缓存、待确认不能在入队时伪装为成功。
     const auto report=[&](const ActorCommand& command,ActionRequestResult result){report_action(actor,command,result);};

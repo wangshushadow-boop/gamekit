@@ -224,6 +224,7 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
     }
     observe(step,beast,enemy);
     if(gap<=c.beast_charge_start_m){
+        beast.set_mode(NAUTILUS_CHASE);beast.target_id=enemy.id;
         beast.pursuit.blocked_since.reset();
         step.profiler.decision();prepare(AIController::attack(beast.id,enemy.id),step.effects);
     }else{
@@ -267,7 +268,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
     for(size_t index=0;index<step.actors.size();++index){
         auto& a=step.actors[index];
         // 普通动物仍使用原轻量自身能力，不为其分配人形能力查询及库存状态。
-        if(!a.ai_controlled()||!a.control||!a.combat||a.mode==NAUTILUS_REST)continue;
+        if(!a.ai_controlled()||a.kind!=NAUTILUS_PLAYER||a.mode==NAUTILUS_REST)continue;
         const auto options=step.effects.ability_options(step.effects.user,a,0);
         const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
         const double sense=tactics.alert_range_m;
@@ -393,12 +394,12 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
 }
 void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt){
     auto& a=step.actors[index];
-    if(!a.present()||a.control||a.mode==NAUTILUS_REST)return;
+    if(!a.present()||a.kind==NAUTILUS_PLAYER||a.mode==NAUTILUS_REST)return;
     a.autonomous_motion={};
     if(a.target_id&&!a.pursuit.started)a.pursuit.started=step.tick;
     if(step.status_rules.hit_stun_pauses&&a.status.staggered())return;
     // 自身能力由共享动作与运动阶段推进；AI 不重复推进其时钟或位移。
-    if(a.mode==NAUTILUS_WINDUP||a.mode==NAUTILUS_CHARGE||a.mode==NAUTILUS_RECOVER||a.mode==NAUTILUS_STUNNED)return;
+    if(is_innate_action(a.state.body().timeline.id()))return;
     double idle_dt=dt;
     if(a.simulation_lod==2&&a.mode==NAUTILUS_IDLE){
         const auto& lod=step.significance.config();
@@ -469,6 +470,6 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt){
         return;
     }
     if(a.mode==NAUTILUS_FLEE)plan_move(a,a.pose.f,3.,dt,true);
-    if(!a.mode_remaining())a.set_mode(NAUTILUS_IDLE);
+    if(!a.behavior_remaining())a.set_mode(NAUTILUS_IDLE);
 }
 }

@@ -18,7 +18,7 @@ std::optional<uint32_t> EquipmentActions::switch_slot(const ActorRuntime& actor,
 bool EquipmentActions::request_switch(ActorRuntime& actor,uint64_t item) {
     const auto slot=switch_slot(actor,item);
     if(!slot)return false;
-    actor.enable_weapon_control();
+    actor.ensure_ability();
     actor.pending_item=item==ctx_.access_.worn_item(actor.id,*slot)?0:item;
     if(actor.pending_item)abilities_.clear_attack_buffer(actor);
     start_switch(actor);return true;

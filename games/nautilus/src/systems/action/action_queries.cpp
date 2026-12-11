@@ -95,12 +95,13 @@ ActionRequestResult ActionQueries::target_admission(ActorId source,ActorId targe
 
 AbilityExecution ActionQueries::execution(const ActorRuntime& actor)const noexcept {
     if(!actor.id||actor.mode==NAUTILUS_REST)return {};
-    if(!actor.control&&actor.state.body().timeline.id()==npc_phase_base+actor.mode&&ctx_.ability_system_.resolve(actor.kind,0,false).innate){
-        switch(actor.mode){
-            case NAUTILUS_WINDUP:return {AbilityKind::contact_charge,AbilityPhase::windup,0,0,actor.target_id};
-            case NAUTILUS_CHARGE:return {AbilityKind::contact_charge,AbilityPhase::active,0,0,actor.target_id};
-            case NAUTILUS_RECOVER:return {AbilityKind::contact_charge,AbilityPhase::recovery,0,0,actor.target_id};
-            case NAUTILUS_STUNNED:return {AbilityKind::contact_charge,AbilityPhase::interrupted,0,0,actor.target_id};
+    if(ctx_.ability_system_.resolve(actor.kind,0,false).innate){
+        const auto target=actor.innate_target;
+        switch(actor.state.body().timeline.id()){
+            case innate_windup_action:return {AbilityKind::contact_charge,AbilityPhase::windup,0,0,target};
+            case innate_contact_action:return {AbilityKind::contact_charge,AbilityPhase::active,0,0,target};
+            case innate_recovery_action:return {AbilityKind::contact_charge,AbilityPhase::recovery,0,0,target};
+            case innate_interrupted_action:return {AbilityKind::contact_charge,AbilityPhase::interrupted,0,0,target};
             default:break;
         }
     }

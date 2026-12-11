@@ -11,44 +11,62 @@ namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
+namespace {
+// 每个阶段复用角色的全身时间线；阶段编号仅由能力域解释。
+bool start_innate_phase(ActorRuntime& a,uint32_t phase,double seconds,ActorId target){
+    return a.start_action({phase,target,{},a.id},seconds,{},0);
+}
+void transition_innate(ActorRuntime& a,uint32_t phase,double seconds){
+    a.state.body().timeline.cancel();
+    require(start_innate_phase(a,phase,seconds,a.innate_target),"innate action transition");
+}
+void finish_innate(ActorRuntime& a){
+    a.state.body().timeline.cancel();a.innate_target=0;
+}
+}
 bool AbilityActions::start_innate(const AbilityRequest& request) {
     const auto source=ctx_.actors_.index_of(request.actor),target=ctx_.actors_.index_of(request.target);
     if(!source||!target||!queries_.can_attack(request.actor,request.target))return false;
     auto& a=ctx_.actors_[*source];const auto& b=ctx_.actors_[*target];
     const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate;
-    if(a.control||queries_.preferred_attack_gear(a)||!ability||ability->hit_type!=HitType::contact_charge||
-       !(queries_.actor_tags(a)&action_tags::alive)||a.mode==NAUTILUS_REST)return false;
-    // 保留受击反击：可以建立准备状态，硬直期间由能力推进门禁暂停。
+    if(!ability||ability->hit_type!=HitType::contact_charge||!(queries_.actor_tags(a)&action_tags::alive)||
+       a.mode==NAUTILUS_REST)return false;
+    // 能力由定义和动作组决定，输入组件和 AI 行为均不参与准入。
+    auto& t=a.state.body().timeline;
+    if(t.active()){
+        if(!is_innate_action(t.id())||!a.status.staggered())return false;
+        finish_innate(a);
+    }
+    if(!start_innate_phase(a,innate_windup_action,ctx_.config_.windup,b.id))return false;
+    a.innate_target=b.id;
     MotionController::face_target(a,b.pose.p,ctx_.spatial_);
-    a.target_id=b.id;a.set_mode(NAUTILUS_WINDUP,ctx_.config_.windup);
     ctx_.effects_.say(ctx_.effects_.user,NAUTILUS_BEAST_WINDUP);return true;
 }
-
 bool AbilityActions::advance_innate(ActorRuntime& a,double dt) {
-    if(queries_.execution(a).kind!=AbilityKind::contact_charge)return false;
+    auto& t=a.state.body().timeline;
+    if(!is_innate_action(t.id()))return false;
     if(ctx_.status_rules_.hit_stun_pauses&&a.status.hit_stun>1e-9)return true;
-    a.advance_mode(dt); // 自身能力也只由动作域推进时钟
-    if(a.mode==NAUTILUS_RECOVER||a.mode==NAUTILUS_STUNNED){
-        if(!a.mode_remaining())a.set_mode(NAUTILUS_CHASE);
-        return true;
-    }
     const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate;
-    if(!ability||!queries_.can_attack(a.id,a.target_id)){
-        a.record_disengage(ability?"目标失效或不可攻击":"冲撞能力不可用");
-        a.set_mode(NAUTILUS_IDLE);return true;
+    if(!ability){finish_innate(a);return true;}
+    const auto phase=t.id();
+    if(phase!=innate_recovery_action&&phase!=innate_interrupted_action&&!queries_.can_attack(a.id,a.innate_target)){
+        finish_innate(a);return true;
     }
-    if(a.mode==NAUTILUS_WINDUP&&!a.mode_remaining())a.set_mode(NAUTILUS_CHARGE,ability->active_s);
+    t.advance(dt);
+    if(!t.complete())return true;
+    if(phase==innate_windup_action)transition_innate(a,innate_contact_action,ability->active_s);
+    else if(phase!=innate_contact_action)finish_innate(a);
+    // 有效段末步的碰撞与提交先完成，随后才收招。
     return true;
 }
-
 void AbilityActions::finish_contact(ActorRuntime& a,bool obstructed) {
-    if(a.mode!=NAUTILUS_CHARGE)return;
+    if(a.state.body().timeline.id()!=innate_contact_action)return;
     if(obstructed){interrupt_innate(a,2.);return;}
-    if(const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate)a.set_mode(NAUTILUS_RECOVER,ability->recovery_s);
+    if(const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate)
+        transition_innate(a,innate_recovery_action,ability->recovery_s);
 }
-
 void AbilityActions::interrupt_innate(ActorRuntime& a,double duration) {
-    if(queries_.execution(a).kind==AbilityKind::contact_charge)a.set_mode(NAUTILUS_STUNNED,duration);
+    if(is_innate_action(a.state.body().timeline.id()))transition_innate(a,innate_interrupted_action,duration);
 }
 
 void AbilityActions::stop_sustained(ActorRuntime& a)noexcept {

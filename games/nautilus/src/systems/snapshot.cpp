@@ -49,13 +49,13 @@ SurfaceSnapshot SurfaceScene::snapshot() const {
 void SurfaceScene::read_actors(std::span<nautilus_actor> out) const {
     for(size_t i=0;i<actors_.size();++i){
         const auto& a=actors_[i];const auto s=value(characters_.get_snapshot(a.id));
-        out[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack+weapon_system_.base_attack(action_system_.preferred_attack_gear(a)),a.kind,a.mode,0};
+        out[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack+weapon_system_.base_attack(action_system_.preferred_attack_gear(a)),a.kind,a.presentation_mode(),0};
     }
 }
 static const char* enemy_state(const ActorRuntime& a,const ActionSystem& actions) noexcept{
     if(a.mode==NAUTILUS_REST)return "死亡";
     if(a.status.hit_stun>0)return "受击硬直";
-    switch(a.mode){
+    switch(a.presentation_mode()){
         case NAUTILUS_RETURN:return "归巢";
         case NAUTILUS_WINDUP:return "冲撞前摇";
         case NAUTILUS_CHARGE:return "冲撞";
@@ -64,7 +64,7 @@ static const char* enemy_state(const ActorRuntime& a,const ActionSystem& actions
     }
     if(a.pursuit.lost)return "搜索";
     if(a.pursuit.blocked_since)return "追击受阻";
-    if(a.control)switch(actions.execution(a).phase){
+    switch(actions.execution(a).phase){
         case AbilityPhase::prepare:return "准备";
         case AbilityPhase::windup:return "前摇";
         case AbilityPhase::active:return "攻击";
@@ -86,7 +86,7 @@ void SurfaceScene::read_hurt_bodies(std::span<nautilus_hurt_body> out)const noex
         const bool enemy=actor.ai_controlled()&&actor.kind!=NAUTILUS_RABBIT&&player&&stats&&
             hostile(stats.value.faction,player.value.faction);
         if(enemy&&stats.value.alive)
-            alert=actor.control?npc_system_.combat_tactics().alert_range_m:config_.beast_alert_range_m;
+            alert=actor.kind==NAUTILUS_PLAYER?npc_system_.combat_tactics().alert_range_m:config_.beast_alert_range_m;
         out[i]={actor.id,cap.axis.a,cap.axis.b,cap.radius,alert,enemy_view_angle_deg,
             actor.target_id,actor.last_enemy,enemy?enemy_state(actor,action_system_):"",actor.disengage_reason};
     }

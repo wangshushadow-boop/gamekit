@@ -27,7 +27,7 @@ int main(int argc,char** argv){
     ActorRegistry actors(5);
     for(size_t i=0;i<actors.size();++i)actors.assign_id(i,i+1);
     for(size_t i=0;i<4;++i){
-        auto& actor=actors[i];actor.enable_weapon_control();
+        auto& actor=actors[i];actor.ensure_input();actor.ensure_ability();
         actor.controller={ControllerKind::player,i+1,i+1};
     }
     actors[2].controller={ControllerKind::none,0,0}; // 无控制的驻留角色仍参与固定步

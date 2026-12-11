@@ -23,7 +23,7 @@ int main(int argc,char** argv){
         CHECK(definition);
         CHECK(characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     }
-    ActorRegistry actors(5);actors[0].enable_weapon_control();actors[0].controller={ControllerKind::player,1,1};
+    ActorRegistry actors(5);actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};
     const char* factions[]={"settlers","raiders","settlers","raiders","settlers"};
     for(size_t i=0;i<actors.size();++i){
         const auto id=characters.create(i==4?"nautilus_beast":"nautilus_player",factions[i]);
@@ -188,18 +188,18 @@ int main(int argc,char** argv){
     beast.pose=place(0,1,config.radius);spatial.update_actor(actors,beast);
     const auto raider_hp=characters.get_snapshot(raider.id).value.health;
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,raider.id,{},beast.id}));
-    CHECK(beast.mode==NAUTILUS_WINDUP&&beast.target_id==raider.id);
+    CHECK(beast.presentation_mode()==NAUTILUS_WINDUP&&beast.innate_target==raider.id);
     CHECK(actions.execution(beast).kind==AbilityKind::contact_charge&&actions.execution(beast).phase==AbilityPhase::windup);
-    const auto before_clock=beast.mode_remaining();beast.status.hit_stun=.2;
-    step_actor(beast,.02);CHECK(beast.mode_remaining()==before_clock);
+    const auto before_clock=beast.state.body().timeline.remaining();beast.status.hit_stun=.2;
+    step_actor(beast,.02);CHECK(beast.state.body().timeline.remaining()==before_clock);
     beast.status.clear();step_actor(beast,.02);
-    CHECK(std::abs(beast.mode_remaining()-(before_clock-.02))<1e-9); // 一步只能推进一次时钟
-    for(int i=0;i<100&&beast.mode!=NAUTILUS_RECOVER;++i){step_actor(beast,.02);}
+    CHECK(std::abs(beast.state.body().timeline.remaining()-(before_clock-.02))<1e-9); // 一步只能推进一次时钟
+    for(int i=0;i<100&&beast.presentation_mode()!=NAUTILUS_RECOVER;++i){step_actor(beast,.02);}
     CHECK(characters.get_snapshot(raider.id).value.health<raider_hp);
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==beast.id&&impacts[0].target_id==raider.id);
     // 完整动作一致性：同一个输入控制器、时间线、蓄力、格挡、闪避和换装。
     for(auto* actor:{&player,&raider}){
-        actor->enable_weapon_control();actions.clear_actor_actions(*actor);actor->status.clear();
+        actor->ensure_input();actor->ensure_ability();actions.clear_actor_actions(*actor);actor->status.clear();
         *actor->control={};*actor->combat={};actor->height_=actor->vertical_speed_=0;actor->stance_=NAUTILUS_WALK;
         const auto stats=characters.get_snapshot(actor->id).value;
         CHECK(characters.apply_stamina_delta(actor->id,stats.effective_attributes.max_stamina-stats.stamina));
@@ -392,7 +392,7 @@ int main(int argc,char** argv){
     actions.pause(player);
     CHECK(player.pending_item==0&&player.control->walk_==0);
     // 人形追击者只能通过同伴目击更新被遮挡目标的线索，离线立即丢弃。
-    target.enable_weapon_control();target.set_mode(NAUTILUS_IDLE);
+    target.ensure_input();target.ensure_ability();target.set_mode(NAUTILUS_IDLE);
     target.pose=place(-2,-1,config.radius);
     raider.pose=place(2,-1,config.radius);
     target.pose.f=toward(target.pose.p,raider.pose.p);
