@@ -1,5 +1,6 @@
 #include "nautilus/systems/combat_system.hpp"
 #include "nautilus/systems/combat_relations.hpp"
+#include "nautilus/systems/action_system.hpp"
 #include "gamekit/combat/template_loader.hpp"
 #include <algorithm>
 #include <cmath>
@@ -42,8 +43,13 @@ AuthorityActionCommit& CombatSystem::action_commit(uint64_t actor,uint64_t seria
     if(entry.serial!=serial){entry={};entry.serial=serial;}
     return entry;
 }
-std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterManager& characters,uint64_t source,uint64_t target,const HitFacts& facts){
-    if(!source||!target||source==target)return {};
+bool CombatSystem::permits_contact(const ActorRuntime& target,const ActionSystem& actions)const noexcept{
+    return !(actions.actor_tags(target)&action_tags::invulnerable);
+}
+std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterManager& characters,ActionSystem& actions,
+    const Config& config,ActorRuntime& a,ActorRuntime& b,const HitFacts& facts,const HitReactionFacts& reaction){
+    const auto source=a.id,target=b.id;
+    if(!source||!target||source==target||!a.present()||!b.present()||!permits_contact(b,actions))return {};
     const auto from=characters.get_snapshot(source),to=characters.get_snapshot(target);
     if(!from||!to||!from.value.alive||!to.value.alive||!hostile(from.value.faction,to.value.faction))return {};
     auto rule=facts.projectile?projectile_rule_:rule_;
@@ -59,6 +65,36 @@ std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterM
     require(co::calculate_effect({to.value.health,to.value.effective_attributes.max_health,-out.attack.final_damage},effect)==COMBAT_OK,"combat effect");
     out.health=value(characters.apply_health_delta(target,effect.applied_delta));
     out.damage=std::max(0.f,to.value.health-out.health.health);
+    const auto& result=out.attack;const auto& change=out.health;
+    const auto target_tags=actions.actor_tags(b);
+    out.impact_flags=(result.blocked?NAUTILUS_IMPACT_BLOCKED:0u)|
+        (result.critical?NAUTILUS_IMPACT_CRITICAL:0u)|(change.died?NAUTILUS_IMPACT_KILLED:0u)|
+        (reaction.heavy?NAUTILUS_IMPACT_HEAVY:0u)|(reaction.counter?NAUTILUS_IMPACT_COUNTER:0u)|
+        (result.blocked&&facts.perfect?NAUTILUS_IMPACT_PERFECT_GUARD:0u);
+    // 防御、韧性、硬直和强制位移都是权威规则，而非地表接触检测的职责。
+    if(b.combat&&result.blocked&&!change.died){
+        actions.consume_guard(b,facts.perfect,reaction.impact_scale);
+        if(facts.perfect){
+            if(reaction.innate)actions.interrupt_innate(a,config.perfect_guard_stun_s);
+            else if(!reaction.launched){actions.cancel_attack(a);a.status.hit_stun=config.perfect_guard_stun_s;}
+        }
+    }
+    if(out.damage>0&&!result.blocked&&!change.died){
+        const auto impact=reaction.impact_scale;
+        b.status.poise_damage+=impact;
+        const double poise=(b.kind==NAUTILUS_PLAYER?config.human_poise:b.kind==NAUTILUS_RABBIT?config.rabbit_poise:config.beast_poise)*
+            ((target_tags&action_tags::poise_boosted)?config.charge_poise_scale:1.);
+        if(!(target_tags&action_tags::super_armor)&&b.status.hit_stun_cooldown<=0&&b.status.poise_damage+1e-9>=poise){
+            b.status.poise_damage=0;
+            b.status.hit_stun=config.hit_stun_s*impact;
+            b.status.hit_stun_cooldown=std::max(config.hit_stun_cooldown_s,b.status.hit_stun);
+            b.status.push_remaining_m=config.knockback_m*impact;
+            b.status.push_remaining_s=config.knockback_s*impact;b.status.push_direction=reaction.push_direction;
+            out.impact_flags|=NAUTILUS_IMPACT_STAGGER;
+            if(b.control)actions.clear_actor_actions(b);
+        }
+    }
+    if(change.died){actions.clear_actor_actions(b);b.status.clear();}
     return out;
 }
 }

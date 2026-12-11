@@ -10,6 +10,9 @@
 #include <random>
 #include <span>
 namespace nautilus {
+struct ActorRuntime;
+struct Config;
+class ActionSystem;
 // 独立的权威结算输入：空间适配器确认可见性、接触、格挡几何和量纲。
 // 原始体力、生命与属性由角色模块持有，不由碰撞检测器修改。
 struct HitFacts {
@@ -21,6 +24,13 @@ struct HitSettlement {
     gamekit::combat::AttackResult attack{};
     gamekit::character::HealthChange health{};
     float damage=0;
+    uint32_t impact_flags=0;
+};
+// 空间适配器仅提供冲量方向、接触与攻击语义；受击规则不读取场景坐标。
+struct HitReactionFacts {
+    nautilus_vec3 push_direction{};
+    double impact_scale=1.;
+    bool innate=false,launched=false,heavy=false,counter=false;
 };
 // 每个角色实例的当前动作序号只有一个账本。它只存在于权威结算域，
 // 不进入共享模拟或预测快照，也不存放任何地表扫掠几何。
@@ -37,7 +47,9 @@ public:
     explicit CombatSystem(uint32_t seed):rng_(seed){}
     void load_rules(const std::filesystem::path& root);
     float range(bool projectile)const noexcept{return (projectile?projectile_rule_:rule_).range_m;}
-    std::optional<HitSettlement> settle(gamekit::character::CharacterManager&,uint64_t source,uint64_t target,const HitFacts&);
+    bool permits_contact(const ActorRuntime&,const ActionSystem&)const noexcept;
+    std::optional<HitSettlement> settle(gamekit::character::CharacterManager&,ActionSystem&,const Config&,
+        ActorRuntime& source,ActorRuntime& target,const HitFacts&,const HitReactionFacts&);
     AuthorityActionCommit& action_commit(uint64_t actor,uint64_t serial);
     void retire_actor(uint64_t actor)noexcept{commits_.erase(actor);}
     void record_impact(nautilus_impact impact);

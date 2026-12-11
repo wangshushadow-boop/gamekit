@@ -17,14 +17,13 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     if(from==to||from>=actors_.size()||to>=actors_.size())return false;
     auto& a=actors_[from];auto& b=actors_[to];
     const auto source=value(characters_.get_snapshot(a.id)),target=value(characters_.get_snapshot(b.id));
-    auto* attack=a.combat.get();auto* defense=b.combat.get();
+    auto* attack=a.combat.get();
     if(!a.present()||!b.present())return false;
     const bool player_target=b.character||b.player_controlled();
     if(!source.alive||!target.alive||!hostile(source.faction,target.faction)){if(attack)++attack->attack_debug_.other_rejected;return false;}
     const auto dist=distance(a.pose.p,b.pose.p);
     // 闪避无敌仅在配置的起始窗口内生效，AI 仍继续冲撞。
-    const auto target_tags=action_system_.actor_tags(b);
-    if((target_tags&nautilus::action_tags::invulnerable)||(!attack&&b.height_>config_.charge_height))return false;
+    if(!combat_system_.permits_contact(b,action_system_)||(!attack&&b.height_>config_.charge_height))return false;
     const auto gear=arrow?arrow->gear:attack?attack->attack_gear_:0u;
     const auto* innate=!gear?innate_ability(a.kind):nullptr;
     if(!gear&&!innate)return false;
@@ -66,46 +65,21 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     hit.attack=arrow?arrow->attack:source.effective_attributes.attack+weapon_system_.base_attack(gear);
     hit.blocked=blocking;hit.perfect=perfect;
     hit.guard_factor=static_cast<float>(guard_profile?guard_profile->damage_factor:1.);
-    const auto settled=combat_system_.settle(characters_,a.id,b.id,hit);
+    const auto direction=arrow?toward(b.pose.p,arrow->flight.direction):dist>.001?scale(toward(b.pose.p,a.pose.p),-1):toward(b.pose.p,a.pose.f);
+    const HitReactionFacts reaction{direction,impact_scale,innate!=nullptr,arrow!=nullptr,
+        attack&&!arrow&&attack->attack_heavy_,attack&&!arrow&&attack->attack_counter_};
+    const auto settled=combat_system_.settle(characters_,action_system_,config_,a,b,hit,reaction);
     if(!settled){if(attack)++attack->attack_debug_.other_rejected;return false;}
     const auto& result=settled->attack;const auto& change=settled->health;
     const float damage=settled->damage;
     if(attack&&!arrow)++attack->attack_debug_.applied_hits;
-    const auto direction=arrow?toward(b.pose.p,arrow->flight.direction):dist>.001?scale(toward(b.pose.p,a.pose.p),-1):toward(b.pose.p,a.pose.f);
     const Vec3* impact_point=result.blocked&&guard_geometry?&guard_contact:contact;
-    uint32_t impact_flags=(result.blocked?NAUTILUS_IMPACT_BLOCKED:0u)|
-        (result.critical?NAUTILUS_IMPACT_CRITICAL:0u)|(change.died?NAUTILUS_IMPACT_KILLED:0u)|
-        (attack&&!arrow&&attack->attack_heavy_?NAUTILUS_IMPACT_HEAVY:0u)|(attack&&!arrow&&attack->attack_counter_?NAUTILUS_IMPACT_COUNTER:0u)|
-        (impact_point?NAUTILUS_IMPACT_CONTACT:0u)|(result.blocked&&perfect?NAUTILUS_IMPACT_PERFECT_GUARD:0u);
-    if(defense&&result.blocked&&!change.died){
-        action_system_.consume_guard(b,perfect,impact_scale);
-        if(perfect){
-            // 能力中断由动作域负责；已提交的命中不可回滚。
-            if(innate)action_system_.interrupt_innate(a,config_.perfect_guard_stun_s);
-            else if(!arrow){action_system_.cancel_attack(a);a.status.hit_stun=config_.perfect_guard_stun_s;}
-        }
-    }
-    // 所有角色依据身体类型的韧性及动作标签承受硬直/击退；控制者不参与计算。
-    if(damage>0&&!result.blocked&&!change.died)
-        b.status.poise_damage+=impact_scale;
-    const double poise=(b.kind==NAUTILUS_PLAYER?config_.human_poise:b.kind==NAUTILUS_RABBIT?config_.rabbit_poise:config_.beast_poise)*
-        ((target_tags&nautilus::action_tags::poise_boosted)?config_.charge_poise_scale:1.);
-    if(damage>0&&!result.blocked&&!change.died&&!(target_tags&nautilus::action_tags::super_armor)&&b.status.hit_stun_cooldown<=0&&b.status.poise_damage+1e-9>=poise){
-        b.status.poise_damage=0;
-        b.status.hit_stun=config_.hit_stun_s*impact_scale;
-        b.status.hit_stun_cooldown=std::max(config_.hit_stun_cooldown_s,b.status.hit_stun);
-        b.status.push_remaining_m=config_.knockback_m*impact_scale;
-        b.status.push_remaining_s=config_.knockback_s*impact_scale;b.status.push_direction=direction;
-        impact_flags|=NAUTILUS_IMPACT_STAGGER;
-        // 同种武器角色同样中断；野兽等自身能力保留原受击暂停策略。
-        if(b.control)action_system_.clear_actor_actions(b);
-    }
+    const uint32_t impact_flags=settled->impact_flags|(impact_point?NAUTILUS_IMPACT_CONTACT:0u);
     // 在死亡重生或位移之前捕获命中地点和实例 ID；表现端只消费一次，不参与伤害计算。
     combat_system_.record_impact({0,universe_tick_,a.id,b.id,b.pose.p,direction,impact_point?*impact_point:Vec3{},damage,
         impact_flags,a.kind,b.kind,gear});
     if(change.died){
         // 死亡事件优先于所有动作组；已提交的命中事件仍保留。
-        action_system_.clear_actor_actions(b);b.status.clear();
         if(player_target){
             const auto dead_id=b.id;
             effects_.respawn(effects_.user,to);
@@ -119,7 +93,6 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
         }
         else{
             // 死亡位置保留到重生，不再瞬移回巢；死亡不继续执行硬直位移。
-            b.status.hit_stun=b.status.push_remaining_m=b.status.push_remaining_s=0;
             b.record_disengage("自身死亡");
             b.set_mode(NAUTILUS_REST,config_.rest);effects_.say(effects_.user,NAUTILUS_ANIMAL_REST);
         }
