@@ -4,41 +4,31 @@
 #include "nautilus/systems/player_assets_system.hpp"
 #include "nautilus/planet.hpp"
 #include "nautilus/organizations.hpp"
-#include <array>
 #include <map>
 #include "nautilus/universe_types.hpp"
 namespace nautilus {
-// 针对当前会话投影建筑操作，物品、数量和目标成员在命令执行时校验。
-struct BuildingActions {
-    bool deposit{},withdraw{},start_job{},remove{},upgrade{},grant{};
-    std::array<bool,NAUTILUS_ASSET_SHARED+1> change_scope{};
-};
 // 星球内资源、植物、家园与探索状态的唯一权威；空间索引由 SpatialSystem 维护。
-class WorldSystem {
+class WorldSystem : private ConstructionEnvironment {
 public:
     WorldSystem(const Config& config,const SystemScheduler& scheduler,SpatialSystem& spatial,
         const Planet& planet,ActorRegistry& actors,PlayerAssetsSystem& assets,MessageSink messages={},const OrganizationDirectory* organizations=nullptr)
-        :config_(config),scheduler_(scheduler),spatial_system_(spatial),planet_(planet),actors_(actors),assets_(assets),messages_(messages),organizations_(organizations){}
+        :config_(config),scheduler_(scheduler),spatial_system_(spatial),planet_(planet),actors_(actors),assets_(assets),messages_(messages),
+         construction_(config,spatial,assets,organizations,*this){}
+    WorldSystem(const WorldSystem&)=delete;
+    WorldSystem& operator=(const WorldSystem&)=delete;
     void initialize();
-    static uint64_t principal(const ActorRuntime& actor)noexcept{
-        return actor.present()&&actor.mode!=NAUTILUS_REST?actor.controller.player_id:0;
-    }
     uint32_t permissions(const ActorRuntime& actor,uint64_t id)const noexcept{
-        const auto* access=construction_.access(id);return access?permissions(actor,*access):0;
+        const auto* access=construction_.access(id);return access?construction_.permissions(actor,*access):0;
     }
-    uint32_t permissions(const ActorRuntime& actor,const BuildingAccess& access)const noexcept{
-        return access.scope==NAUTILUS_ASSET_SHARED?(organizations_?organizations_->permissions(access.organization,principal(actor)):0):access.permissions(principal(actor));
-    }
-    uint64_t organization(const ActorRuntime& actor)const noexcept{return organizations_?organizations_->membership(principal(actor)):0;}
-    nautilus_error upgrade_building(const ActorRuntime& actor,uint64_t id,uint64_t revision){return construction_.upgrade(*this,actor,id,revision);}
+    nautilus_error upgrade_building(const ActorRuntime& actor,uint64_t id,uint64_t revision){return construction_.upgrade(actor,id,revision);}
     nautilus_error production_jobs(const ActorRuntime&,uint64_t,std::vector<nautilus_production_job>&)const;
     uint32_t building_level(uint64_t id)const noexcept{const auto* a=construction_.access(id);return a?a->level:1;}
     nautilus_error building_access(const ActorRuntime&,uint64_t,nautilus_asset_access&,BuildingActions* actions=nullptr)const;
     nautilus_error set_building_access(const ActorRuntime& actor,uint64_t id,uint32_t scope,uint64_t revision){
-        return construction_.set_access(*this,actor,id,scope,revision);
+        return construction_.set_access(actor,id,scope,revision);
     }
     nautilus_error grant_building_access(const ActorRuntime& actor,uint64_t id,uint64_t member,uint32_t rights,uint64_t revision){
-        return construction_.grant(*this,actor,id,member,rights,revision);
+        return construction_.grant(actor,id,member,rights,revision);
     }
     bool near_shop(const ActorRuntime& actor)const{return distance(actor.pose.p,home_)<=config_.shop_reach;}
     nautilus_error facility_action(const ActorRuntime& player,uint64_t building_id,uint32_t operation,uint64_t item_id,uint32_t quantity);
@@ -70,15 +60,11 @@ public:
     bool validate_progress(const PlanetProgress& world)const;
     bool restore_progress(const PlanetProgress& world);
 private:
-    const nautilus_building* reachable_building(const ActorRuntime&,uint64_t id)const;
     const nautilus_building* reachable_facility(const ActorRuntime& player,uint64_t building_id) const;
-    void construction_actions(const ActorRuntime&,const nautilus_building&,const BuildingAccess&,uint32_t rights,BuildingActions&)const;
-    uint32_t removal_status(uint64_t id,uint32_t rights)const;
-    nautilus_error upgrade_status(const BuildingAccess&,const nautilus_building&,uint32_t rights,uint64_t revision)const;
-    nautilus_error scope_status(const ActorRuntime&,uint64_t id,const BuildingAccess&,uint32_t rights,uint32_t scope,uint64_t revision)const;
     nautilus_error start_job_status(const ActorRuntime&,uint64_t id,const BuildingDefinition&,uint32_t rights)const;
-    bool facility_occupied(uint64_t building_id) const;
-    void erase_facility(uint64_t building_id);
+    bool clear_building_site(Vec3 position,double radius)const override;
+    bool facility_occupied(uint64_t building_id)const override;
+    bool has_private_job(uint64_t building_id,uint64_t member)const override;
     void capture_facilities(PlanetProgress& out) const;
     bool restore_facilities(const PlanetProgress& world);
     // 每个设施单工位排队，已完成但未领取任务仍占队列容量；终态保留历史。
@@ -88,11 +74,9 @@ private:
     void init_resources();
     void init_scenery();
     void update_home(double dt);
-    friend class ConstructionSystem;
     double distance(Vec3 a,Vec3 b)const{return spatial_system_.distance(a,b);}
     double building_radius(uint32_t kind)const noexcept{return spatial_system_.building_radius(kind);}
     double resource_radius(uint32_t kind)const noexcept{return spatial_system_.resource_radius(kind);}
-    void invalidate_obstacles()noexcept{spatial_system_.invalidate_obstacles();}
     void say(uint32_t message){messages_.say(message);}
     const Config& config_;
     const SystemScheduler& scheduler_;
@@ -101,7 +85,6 @@ private:
     ActorRegistry& actors_;
     PlayerAssetsSystem& assets_;
     MessageSink messages_;
-    const OrganizationDirectory* organizations_=nullptr;
     uint64_t friendship_=0;
     std::vector<nautilus_bush> bushes_;
     std::vector<nautilus_resource> resources_;

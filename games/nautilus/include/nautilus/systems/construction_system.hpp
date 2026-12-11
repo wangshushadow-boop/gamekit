@@ -1,32 +1,67 @@
 #pragma once
 #include "nautilus/universe_types.hpp"
+#include <array>
 #include <cstddef>
+#include <map>
 #include <vector>
 
 namespace nautilus {
-class WorldSystem;
-struct PlanetProgress;
+class SpatialSystem;
+class PlayerAssetsSystem;
+class OrganizationDirectory;
+struct Config;
 struct ActorRuntime;
 
-// 每颗星球单独拥有建筑列表及递增实例 ID，世界系统提供地形、背包和设施服务。
+// 针对当前会话投影建筑操作，物品、数量和目标成员在命令执行时校验。
+struct BuildingActions {
+    bool deposit{},withdraw{},start_job{},remove{},upgrade{},grant{};
+    std::array<bool,NAUTILUS_ASSET_SHARED+1> change_scope{};
+};
+// 星球提供只读选址与设施查询，建筑系统不持有地表或生产队列。
+class ConstructionEnvironment {
+public:
+    virtual bool clear_building_site(Vec3 position,double radius)const=0;
+    virtual bool facility_occupied(uint64_t building_id)const=0;
+    virtual bool has_private_job(uint64_t building_id,uint64_t member)const=0;
+protected:
+    ~ConstructionEnvironment()=default;
+};
+
+// 每颗星球单独拥有建筑实例、权限和递增 ID。
 class ConstructionSystem {
 public:
+    ConstructionSystem(const Config& config,SpatialSystem& spatial,PlayerAssetsSystem& assets,
+        const OrganizationDirectory* organizations,const ConstructionEnvironment& environment)
+        :config_(config),spatial_(spatial),assets_(assets),organizations_(organizations),environment_(environment){}
     static constexpr size_t max_buildings = 128;
-    uint32_t craft(WorldSystem& world, const ActorRuntime& actor, uint32_t kind);
-    bool preview(const WorldSystem& world, const ActorRuntime& actor, uint32_t kind, double rotation_rad, nautilus_building& out) const;
-    uint32_t place(WorldSystem& world, const ActorRuntime& actor, uint32_t kind, double rotation_rad,uint32_t scope);
-    uint32_t remove(WorldSystem& world, const ActorRuntime& actor, uint64_t id);
-    bool restore(const WorldSystem& world, const PlanetProgress& state);
+    uint32_t craft(const ActorRuntime& actor, uint32_t kind,bool near_shop);
+    bool preview(const ActorRuntime& actor, uint32_t kind, double rotation_rad, nautilus_building& out) const;
+    uint32_t place(const ActorRuntime& actor, uint32_t kind, double rotation_rad,uint32_t scope);
+    uint32_t remove(const ActorRuntime& actor, uint64_t id);
+    bool restore(const PlanetProgress& state);
     void capture(PlanetProgress& state) const;
     const auto& buildings() const noexcept { return buildings_; }
     const BuildingAccess* access(uint64_t id)const noexcept{
         const auto it=access_.find(id);return it==access_.end()?nullptr:&it->second;
     }
-    nautilus_error upgrade(WorldSystem&,const ActorRuntime&,uint64_t id,uint64_t expected_revision);
-    nautilus_error set_access(WorldSystem&,const ActorRuntime&,uint64_t id,uint32_t scope,uint64_t expected_revision);
-    nautilus_error grant(WorldSystem&,const ActorRuntime&,uint64_t id,uint64_t member,uint32_t rights,uint64_t expected_revision);
+    nautilus_error upgrade(const ActorRuntime&,uint64_t id,uint64_t expected_revision);
+    nautilus_error set_access(const ActorRuntime&,uint64_t id,uint32_t scope,uint64_t expected_revision);
+    nautilus_error grant(const ActorRuntime&,uint64_t id,uint64_t member,uint32_t rights,uint64_t expected_revision);
+    uint32_t permissions(const ActorRuntime&,const BuildingAccess&)const noexcept;
+    const nautilus_building* reachable_building(const ActorRuntime&,uint64_t id)const;
+    void describe_actions(const ActorRuntime&,const nautilus_building&,const BuildingAccess&,uint32_t rights,BuildingActions&)const;
 private:
-    bool can_place(const WorldSystem& world, nautilus_vec3 position, uint32_t kind) const;
+    uint64_t managed_organization(const ActorRuntime&)const noexcept;
+    std::vector<nautilus_building>::const_iterator nearest_building(Vec3 position,uint64_t id)const;
+    uint32_t removal_status(uint64_t id,uint32_t rights)const;
+    nautilus_error upgrade_status(const BuildingAccess&,const nautilus_building&,uint32_t rights,uint64_t revision)const;
+    nautilus_error scope_status(const ActorRuntime&,uint64_t id,const BuildingAccess&,uint32_t rights,uint32_t scope,uint64_t revision)const;
+    bool can_place(Vec3 position, uint32_t kind) const;
+    const Config& config_;
+    SpatialSystem& spatial_;
+    PlayerAssetsSystem& assets_;
+    const OrganizationDirectory* organizations_;
+    const ConstructionEnvironment& environment_;
     std::vector<nautilus_building> buildings_;
     std::map<uint64_t,BuildingAccess> access_;
     uint64_t next_id_ = 1;

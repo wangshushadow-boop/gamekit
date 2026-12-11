@@ -28,7 +28,7 @@ void WorldSystem::interact(const ActorRuntime& player){
     it->ready=config_.regrow;active_bushes_.push_back(size_t(it-bushes_.begin()));if(const auto index=actors_.index_of(player.id))actors_[*index].collection_mask()|=NAUTILUS_FOUND_BERRY;say(NAUTILUS_COLLECTED);
 }
 void WorldSystem::plant(const ActorRuntime& player){
-    if(!principal(player)){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
+    if(!player.acting_player_id()){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
     if(!assets_.owned_count(player.id,"nautilus_berry")&&!assets_.owned_count(player.id,"nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
     const auto p=player.pose.p;
     const bool near_building=std::any_of(buildings().begin(),buildings().end(),[&](const auto& b){return distance(p,b.p)<building_radius(b.kind)+.55;});
@@ -87,21 +87,31 @@ void WorldSystem::collect_resource(const ActorRuntime& player,size_t index){
     if(const auto actor=actors_.index_of(player.id))actors_[*actor].collection_mask()|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
     say(NAUTILUS_GATHERED);
 }
+bool WorldSystem::clear_building_site(Vec3 p,double radius)const{
+    if (water_at(p) || distance(p, Pose{}.p) < radius + .5) return false;
+    for (const auto& s : scenery())
+        if (distance(p, s.p) < s.radius_m + radius + .1) return false;
+    for (const auto& node : resources())
+        if (distance(p, node.p) < resource_radius(node.kind) + radius + .1) return false;
+    for (const auto& bush : bushes())
+        if (distance(p, bush.p) < .55 + radius) return false;
+    return true;
+}
 uint32_t WorldSystem::craft(const ActorRuntime& player,uint32_t kind){
-    const uint32_t result = construction_.craft(*this, player, kind);
+    const uint32_t result = construction_.craft(player, kind,near_shop(player));
     say(result);
     return result;
 }
 bool WorldSystem::preview_building(const ActorRuntime& player,uint32_t kind,double rotation_rad,nautilus_building& out) const{
-    return construction_.preview(*this, player, kind, rotation_rad, out);
+    return construction_.preview(player, kind, rotation_rad, out);
 }
 uint32_t WorldSystem::place_building(const ActorRuntime& player,uint32_t kind,double rotation_rad,uint32_t scope){
-    const uint32_t result = construction_.place(*this, player, kind, rotation_rad,scope);
+    const uint32_t result = construction_.place(player, kind, rotation_rad,scope);
     say(result);
     return result;
 }
 uint32_t WorldSystem::remove_building(const ActorRuntime& player,uint64_t id){
-    const uint32_t result = construction_.remove(*this, player, id);
+    const uint32_t result = construction_.remove(player, id);
     say(result);
     return result;
 }
@@ -132,7 +142,7 @@ bool WorldSystem::restore_progress(const PlanetProgress& world){
     if(!validate_progress(world))return false;
     // 仅在新建候选会话上恢复；失败时上层丢弃候选，不污染活动星球。
     friendship_=world.friendship;bushes_=world.bushes;
-    if(!construction_.restore(*this,world)||!restore_facilities(world))return false;
+    if(!construction_.restore(world)||!restore_facilities(world))return false;
     for(size_t i=0;i<resources_.size();++i)resources_[i].ready=world.resource_ready[i];
     rebuild_spatial();refresh_obstacles();return true;
 }

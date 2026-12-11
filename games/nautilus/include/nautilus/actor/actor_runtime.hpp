@@ -86,6 +86,7 @@ struct ActorRuntime : MotionBodyState {
     bool player_controlled()const noexcept{return controller.kind==ControllerKind::player;}
     bool ai_controlled()const noexcept{return controller.kind==ControllerKind::ai;}
     bool present()const noexcept{return id!=0;}
+    uint64_t acting_player_id()const noexcept{return present()&&mode!=NAUTILUS_REST?controller.player_id:0;}
     uint64_t wallet_id()const noexcept{return character?character->wallet:0;}
     uint32_t& collection_mask()noexcept{return character?character->collection_mask:transient_collection_mask_;}
     uint32_t collection_mask()const noexcept{return character?character->collection_mask:transient_collection_mask_;}
