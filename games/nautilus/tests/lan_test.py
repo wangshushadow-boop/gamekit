@@ -51,8 +51,6 @@ class Client:
                 action = int(fields[-2])
                 if action in self.world_asset_actions:
                     fields = ["J", fields[1], str(action)]
-            if fields[0] == "B":
-                fields.append("0")
             if fields[0] in self.asset_commands:
                 network = int(fields[1])
                 if network not in self.asset_requests:
@@ -197,7 +195,7 @@ def projection(data):
             assert not next(x[10] for x in offline["actors"] if x[0] == ally)
             owner.send("C 1 42")
             owner.read(lambda d: count(d, "warehouse") > count(first, "warehouse"))
-            owner.send("B 2 42")
+            owner.send("B 2 42 0")
             built = owner.read(lambda d: d["facilities"])["facilities"][0]
             assert built["kind"] == 42 and built["actions"]["scopes"] == [1]
             assert built["actions"]["remove"] and built["actions"]["upgrade"]
@@ -228,7 +226,7 @@ def shared(port, codes):
         p.send("I 1 0 0 0 0 0 0 0 10 0")
     harvested = [p.read(lambda d: d["resources"][0]) for p in (owner, guest)]
     assert sum(count(d, "wood") for d in harvested) == count(a, "wood") + count(b, "wood") + 1
-    owner.send("B 2 1")
+    owner.send("B 2 1 0")
     building = owner.read(lambda d: d["buildings"])["buildings"][0][0]
     guest.send(f"S 3 {a['items'][0][0]}")
     guest.read(lambda d: d["result"] == 7)
@@ -339,7 +337,7 @@ def restart(data, save):
     with server(data, save) as (port, codes):
         owner, guest = [Client(port, code) for code in codes]
         before, visitor = [p.read(lambda d: len(d["players"]) == 2) for p in (owner, guest)]
-        owner.send("B 1 1")
+        owner.send("B 1 1 0")
         built = owner.read(lambda d: d["buildings"])
         held = next(x for x in visitor["items"] if x[4] == 0)
         guest.send(f"K 1 0 {held[0]}")
