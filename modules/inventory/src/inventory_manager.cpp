@@ -247,6 +247,40 @@ Result<ItemId> InventoryManager::transfer(InventoryId source_id, InventoryId tar
     return {E::none,moved_id};
 }
 
+InventoryError InventoryManager::transfer_stack(InventoryId source_id,InventoryId target_id,ItemId id,std::uint32_t quantity){
+    if(!quantity||source_id==target_id||is_reserved(source_id)||is_reserved(target_id))return E::invalid_argument;
+    auto a=inventories_.find(source_id),b=inventories_.find(target_id);
+    if(a==inventories_.end()||b==inventories_.end())return E::invalid_inventory;
+    const auto item=find_item(a->second,id);
+    if(item==a->second.items.end())return E::invalid_item;
+    if(quantity>item->quantity)return E::insufficient_quantity;
+    const auto& d=definitions_.at(item->definition_id);
+    const auto w=weight(quantity,d.unit_weight_g);
+    if(w>b->second.max_weight_g-b->second.weight_g)return E::weight_limit;
+    std::uint64_t remaining=quantity;
+    for(const auto& row:b->second.items)if(row.definition_id==d.id)
+        remaining-=std::min<std::uint64_t>(remaining,d.max_stack-row.quantity);
+    const auto slots=(remaining+d.max_stack-1)/d.max_stack;
+    if(slots>b->second.max_slots-b->second.items.size())return E::slots_full;
+    if(slots&&(!next_item_id_||slots-1>std::numeric_limits<ItemId>::max()-next_item_id_))return E::id_exhausted;
+    auto next_a=a->second,next_b=b->second;
+    auto source=find_item(next_a,id);
+    source->quantity-=quantity;
+    if(!source->quantity)next_a.items.erase(source);
+    auto left=quantity;
+    next_b.items.reserve(next_b.items.size()+static_cast<size_t>(slots));
+    for(auto& row:next_b.items)if(row.definition_id==d.id){
+        const auto n=std::min(left,d.max_stack-row.quantity);row.quantity+=n;left-=n;
+    }
+    auto next_id=next_item_id_;
+    while(left){const auto n=std::min(left,d.max_stack);next_b.items.push_back({next_id++,d.id,n,free_slot(next_b)});left-=n;}
+    next_a.weight_g-=w;next_b.weight_g+=w;
+    // 仅在两份候选容器全部准备完成后提交。
+    static_assert(std::is_nothrow_move_assignable_v<InventorySnapshot>);
+    a->second=std::move(next_a);b->second=std::move(next_b);next_item_id_=next_id;
+    return E::none;
+}
+
 InventoryError InventoryManager::claim(InventoryId id) {
     if (!inventories_.contains(id)) return E::invalid_inventory;
     if (is_reserved(id) || !claimed_.insert(id).second) return E::invalid_argument;

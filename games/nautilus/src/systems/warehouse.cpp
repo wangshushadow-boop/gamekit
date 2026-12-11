@@ -82,10 +82,8 @@ nautilus_error InventorySystem::transfer_warehouse(ActorId actor,uint64_t buildi
                 // 装备必须转移完整的原实例，以便取回后仍可绑定快捷栏。
                 error=inventory_.transfer(source,target,item->id,quantity).error;
             }else{
-                // 普通物资先原子合并到目标堆，再从已校验的确切源堆扣除；remove 不分配内存。
-                error=inventory_.add(target,item->definition_id,quantity);
-                if(error==E::none&&inventory_.remove(source,id,quantity)!=E::none)
-                    throw std::logic_error("仓库转移来源在串行提交期间发生变化");
+                // 同一确切源实例与目标合并在底层事务中一次提交。
+                error=inventory_.transfer_stack(source,target,id,quantity);
             }
             if(error==E::none){++revision_;return NAUTILUS_OK;}
             if(error!=E::slots_full&&error!=E::weight_limit)return NAUTILUS_DENIED;
