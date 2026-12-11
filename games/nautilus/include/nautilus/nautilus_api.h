@@ -38,7 +38,7 @@ typedef struct nautilus_actor {
     nautilus_vec3 p,f; /* 单位法向、切向朝向 */
     uint64_t id;
     float hp,max_health,attack;
-    uint32_t kind,mode,reserved;
+    uint32_t kind,mode,attackable; /* 相对本地玩家的锁定资格 */
 } nautilus_actor;
 typedef struct nautilus_bush { nautilus_vec3 p; double ready; } nautilus_bush;
 typedef struct nautilus_snapshot {

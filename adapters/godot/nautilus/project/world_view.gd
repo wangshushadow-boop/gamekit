@@ -516,7 +516,7 @@ func lock_facing() -> Vector3:
 	return p.slide(up_before).normalized()
 
 func can_lock(i:int) -> bool:
-	return i>0 and target_rows.id_at(i) not in friendly_players and target_rows.kind_at(i)==0 and target_rows.hp_at(i)>0 and target_rows.mode_at(i)!=6 and actors[0].position.distance_to(actors[i].position)<=lock_range_m
+	return i>0 and target_rows.attackable_at(i) and actors[0].position.distance_to(actors[i].position)<=lock_range_m
 
 func toggle_lock() -> void:
 	if lock_target>=0:

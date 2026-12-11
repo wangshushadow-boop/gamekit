@@ -119,7 +119,7 @@ func apply(packet:Dictionary)->bool:
 	var partners:Array=[]
 	var players:=PackedInt64Array(packet.players)
 	for x in actor_cache.values():
-		var row:Dictionary={"id":int(x[0]),"p":vec(x[1]),"f":vec(x[2]),"kind":int(x[3]),"mode":int(x[4]),"hp":x[5],"max_hp":x[6]}
+		var row:Dictionary={"id":int(x[0]),"p":vec(x[1]),"f":vec(x[2]),"kind":int(x[3]),"mode":int(x[4]),"hp":x[5],"max_hp":x[6],"attackable":bool(x[10])}
 		if row.id==int(packet["self"]):actors.push_front(row)
 		elif row.id in players:partners.append(row)
 		else:actors.append(row)

@@ -50,7 +50,7 @@ SurfaceSnapshot SurfaceScene::snapshot() const {
 void SurfaceScene::read_actors(std::span<nautilus_actor> out) const {
     for(size_t i=0;i<actors_.size();++i){
         const auto& a=actors_[i];const auto s=value(characters_.get_snapshot(a.id));
-        out[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack+weapon_system_.base_attack(action_system_.preferred_attack_gear(a)),a.kind,a.presentation_mode(),0};
+        out[i]={a.pose.p,a.pose.f,a.id,s.health,s.effective_attributes.max_health,s.effective_attributes.attack+weapon_system_.base_attack(action_system_.preferred_attack_gear(a)),a.kind,a.presentation_mode(),local_session_ && can_attack_actor(player_actor().id,a.id)};
     }
 }
 static const char* enemy_state(const ActorRuntime& a,const ActionSystem& actions) noexcept{

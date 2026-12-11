@@ -452,22 +452,22 @@ public:
         // 正常刷新使用 SoA 传输，玩家保留字典；调试/重建继续使用完整旧快照。
         if(compact){
             PackedInt64Array ids;PackedVector3Array positions,forwards;
-            PackedInt32Array kinds,modes;PackedFloat32Array hp,max_hp;
+            PackedInt32Array kinds,modes;PackedByteArray attackable;PackedFloat32Array hp,max_hp;
             ids.resize(s.actor_count);positions.resize(s.actor_count);forwards.resize(s.actor_count);
-            kinds.resize(s.actor_count);modes.resize(s.actor_count);hp.resize(s.actor_count);max_hp.resize(s.actor_count);
+            attackable.resize(s.actor_count);kinds.resize(s.actor_count);modes.resize(s.actor_count);hp.resize(s.actor_count);max_hp.resize(s.actor_count);
             auto* id=ids.ptrw();auto* pos=positions.ptrw();auto* f=forwards.ptrw();
-            auto* kind=kinds.ptrw();auto* mode=modes.ptrw();auto* health=hp.ptrw();auto* maximum=max_hp.ptrw();
+            auto* targets=attackable.ptrw();auto* kind=kinds.ptrw();auto* mode=modes.ptrw();auto* health=hp.ptrw();auto* maximum=max_hp.ptrw();
             for(uint32_t i=0;i<s.actor_count;++i){
                 const auto& x=actor_rows[i];id[i]=int64_t(x.id);pos[i]=vec(x.p);f[i]=vec(x.f);
-                kind[i]=x.kind;mode[i]=x.mode;health[i]=x.hp;maximum[i]=x.max_health;
+                targets[i]=x.attackable;kind[i]=x.kind;mode[i]=x.mode;health[i]=x.hp;maximum[i]=x.max_health;
             }
             d["actor_ids"]=ids;d["actor_positions"]=positions;d["actor_forwards"]=forwards;
-            d["actor_kinds"]=kinds;d["actor_modes"]=modes;d["actor_hp"]=hp;d["actor_max_hp"]=max_hp;
+            d["actor_attackable"]=attackable;d["actor_kinds"]=kinds;d["actor_modes"]=modes;d["actor_hp"]=hp;d["actor_max_hp"]=max_hp;
         }
         for(size_t i=0;i<(compact?std::min<size_t>(1,actor_rows.size()):actor_rows.size());++i){
             const auto& x=actor_rows[i];Dictionary row;
             row["id"]=int64_t(x.id);row["p"]=vec(x.p);row["f"]=vec(x.f);
-            row["kind"]=x.kind;row["mode"]=x.mode;row["hp"]=x.hp;row["max_hp"]=x.max_health;actors.append(row);
+            row["attackable"]=bool(x.attackable);row["kind"]=x.kind;row["mode"]=x.mode;row["hp"]=x.hp;row["max_hp"]=x.max_health;actors.append(row);
         }
         bush_rows.resize(s.bush_count);resource_rows.resize(p.resource_count);building_rows.resize(h.building_count);
         if(nautilus_get_bushes(ctx,bush_rows.data(),s.bush_count)||
