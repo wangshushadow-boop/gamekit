@@ -26,7 +26,8 @@ void CombatExecutor::validate_pose_sampler(const AbilitySystem& abilities)const{
     validate_weapon_profiles(weapon_system_,abilities);
 }
 void CombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const AbilitySystem& abilities,const CombatGeometry& geometry)const{
-    const auto& actor=actors_.player();
+    // 姿态资源校验不依赖在线角色或实际场景实例身份。
+    ActorRuntime actor;actor.id=1;actor.kind=NAUTILUS_PLAYER;
     const auto& fists=weapons.profile(unarmed_gear);
     if(!geometry.blade("fist")||!fists.guard||!geometry.shield(fists.guard->geometry))throw std::runtime_error("缺少徒手攻防几何");
     if(pose_sampler_){

@@ -31,12 +31,11 @@ public:
     void apply_template(const std::filesystem::path& root,const std::filesystem::path& path,const CombatGeometry& geometry,bool validate_only);
     void load_templates(const std::filesystem::path& root);
     void create_merchant();
-    void create_player_bags(ActorId actor);
     bool create_actor_bags(ActorId actor,size_t count);
     gamekit::inventory::InventoryError give(ActorId actor,std::string_view item,uint32_t quantity=1);
     bool consume_one(ActorId actor,std::string_view item);
     // 重生时使用内部临时容器，保留原始装备实例。
-    struct Recovery {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};std::vector<uint64_t> actor_bags;std::vector<std::string> bag_names;bool primary=false;};
+    struct Recovery {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};std::vector<uint64_t> actor_bags;std::vector<std::string> bag_names;};
     Recovery release_for_respawn(uint64_t actor);
     void restore_after_respawn(uint64_t actor,const Recovery& recovery);
 
@@ -47,28 +46,21 @@ public:
     std::string_view gear_name(uint32_t index)const{return catalog_.at(index).definition_id;}
     std::string gear_display_name(uint32_t index)const{return inventory_.get_definition(gear_name(index)).value.name;}
     gamekit::equipment::Slot gear_slot(uint32_t gear) const noexcept{return gear_slots_[gear];}
-    uint64_t worn_item(uint32_t slot) const noexcept{return worn_item_for(player_actor_id_,slot);}
     uint64_t worn_item_for(ActorId actor,uint32_t slot)const noexcept;
     uint32_t item_gear_for(ActorId actor,uint64_t item)const;
     uint64_t grant_npc_item(ActorId actor,uint32_t gear);
     uint64_t first_owned_gear_for(ActorId actor,uint32_t gear)const;
-    uint32_t player_item_gear(uint64_t item)const;
-    uint64_t first_owned_gear(uint32_t gear)const;
-    bool owns_definition(std::string_view definition)const;
+    bool owns_definition(ActorId actor,std::string_view definition)const;
     // 仅成功的物品事务（或恢复候选）使表现缓存失效；不参与存档。
     uint64_t revision() const noexcept{return revision_;}
-    uint32_t worn(uint32_t slot) const noexcept{return worn_for(player_actor_id_,slot);}
     // NPC 使用真实 Equipment/Inventory 事务，不借用玩家背包或攻击属性。
     uint32_t worn_for(uint64_t actor,uint32_t slot)const noexcept;
     bool equip_npc(uint64_t actor,uint32_t gear); // 初始发放；运行时换装使用同一 equip_bag_item
-    void release_npc(uint64_t actor);
-    uint32_t equipment_mask() const noexcept;
-    const std::vector<std::string>& bag_names() const{return actor_loadouts_.at(player_actor_id_).names;}
-    std::vector<std::string> bag_names_for(ActorId actor)const;
+    void release_actor(uint64_t actor);
+    uint32_t equipment_mask(ActorId actor) const noexcept;
+    const std::vector<std::string>& bag_names_for(ActorId actor)const;
     uint32_t owned_count(ActorId actor,std::string_view definition) const;
-    uint32_t player_item_count(std::string_view definition) const;
     uint32_t merchant_item_count(std::string_view definition) const{return item_count(merchant_bag_,definition);}
-    gamekit::inventory::InventoryError add_player(std::string_view item,uint32_t quantity);
     bool take_item(ActorId actor,std::string_view definition,uint32_t quantity=1);
     nautilus_error transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity);
     std::vector<nautilus_player_item> warehouse_items(uint64_t building_id) const;
@@ -82,7 +74,6 @@ public:
     nautilus_error unequip_slot(uint64_t actor,uint32_t slot,int32_t bag,uint32_t cell,bool& swapped);
     nautilus_error move_item(ActorId actor,uint64_t id,uint32_t bag,uint32_t cell);
     nautilus_error rename_bag(ActorId actor,uint32_t bag,std::string_view name);
-    nautilus_error rename_bag(uint32_t bag,std::string_view name){return rename_bag(player_actor_id_,bag,name);}
     uint32_t craft(ActorId actor,uint32_t wood,uint32_t stone,std::string_view product);
     PlayerInventoryView view(uint64_t actor,uint64_t gold) const;
     void capture(ActorId actor,PlayerData& player) const;
@@ -91,7 +82,7 @@ public:
     bool restore_merchant_stock(const PlanetProgress& world);
     // 对外只开放原子交易操作，不暴露 InventoryManager 或容器 ID。
     uint32_t trade(gamekit::economy::EconomyManager& economy,uint64_t& request,
-        uint64_t player_wallet,uint64_t merchant_wallet,uint32_t action,ActorId guest=0);
+        uint64_t player_wallet,uint64_t merchant_wallet,uint32_t action,ActorId actor);
 private:
     std::span<const uint64_t> bags_for(ActorId actor) const noexcept;
     gamekit::inventory::InventorySnapshot warehouse_snapshot(uint64_t building_id) const;
@@ -104,10 +95,10 @@ private:
     const Config& config_;
     gamekit::inventory::InventoryManager inventory_;
     gamekit::equipment::EquipmentManager equipment_;
-    // 所有角色共用容器及穿戴记录；本地主角编号仅用于现有本地接口。
+    // 所有角色共用同一套容器与穿戴记录，不存在主角色资产。
     struct ActorLoadout {std::vector<uint64_t> bags;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::vector<std::string> names;};
     std::unordered_map<uint64_t,ActorLoadout> actor_loadouts_;
-    uint64_t player_actor_id_=0,merchant_bag_=0;
+    uint64_t merchant_bag_=0;
     uint64_t revision_=1;
     GearCatalog catalog_;
     std::vector<gamekit::equipment::Slot> gear_slots_;

@@ -8,20 +8,17 @@ public:
     void apply_prices(const std::filesystem::path& root,bool validate_only);
     uint64_t create_wallet(uint64_t gold);
     void release_wallet(uint64_t wallet);
-    uint64_t player_wallet()const noexcept{return player_wallet_;}
     uint64_t merchant_gold()const{return balance(merchant_wallet_);}
     uint64_t balance(uint64_t wallet)const;
     void restore_member_gold(uint64_t wallet,uint64_t gold);
     uint32_t trade_actor(InventorySystem& inventory,ActorId actor,uint64_t wallet,uint32_t action){
         return inventory.trade(economy_,next_request_,wallet,merchant_wallet_,action,actor);
     }
-    uint64_t player_gold() const;
-    nautilus_shop_state shop(const InventorySystem& inventory,bool near_shop) const;
-    uint32_t trade(InventorySystem& inventory,uint32_t action);
-    bool restore_balances(const Config& config,const PlayerData& player,const PlanetProgress& world);
+    nautilus_shop_state shop(const InventorySystem& inventory,ActorId actor,uint64_t wallet,bool near_shop) const;
+    void restore_merchant_gold(uint64_t gold){restore_member_gold(merchant_wallet_,gold);}
 private:
     std::string currency_;
     gamekit::economy::EconomyManager economy_;
-    uint64_t player_wallet_=0,merchant_wallet_=0,next_request_=1;
+    uint64_t merchant_wallet_=0,next_request_=1;
 };
 }

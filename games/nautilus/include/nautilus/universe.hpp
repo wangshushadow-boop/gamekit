@@ -26,6 +26,8 @@ struct PlanetEntry {
 };
 class Universe {
 public:
+    struct HostInit {};
+    Universe(HostInit,const std::filesystem::path& root,uint32_t seed,uint64_t founder_id,uint64_t planet_id,uint32_t style);
     Universe(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit=false);
     void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
     bool at_home()const noexcept{return current_id_==home_id_;}
@@ -49,13 +51,13 @@ public:
     void step_host();
     nautilus_error enable_planet_physics();
     bool uses_planet_physics()const noexcept{return physical_;}
-    static std::unique_ptr<Universe> restore(const std::filesystem::path& root,std::string_view text);
+    static std::unique_ptr<Universe> restore(const std::filesystem::path& root,std::string_view text,bool host=false);
 private:
     PlanetEntry* find(uint64_t id) noexcept;
     const PlanetEntry* find(uint64_t id) const noexcept;
     void generate();
     void refresh_weather() noexcept;
-    std::unique_ptr<Game> activate(const PlanetEntry&,const PlayerData&,const PlanetProgress*)const;
+    std::unique_ptr<Game> activate(const PlanetEntry&,const PlanetProgress*)const;
     bool physical_=false;
     std::filesystem::path root_;
     UniverseConfig config_;

@@ -19,12 +19,12 @@ public:
     }
     bool near_shop(const ActorRuntime& actor)const{return distance(actor.pose.p,home_)<=config_.shop_reach;}
     nautilus_error facility_action(const ActorRuntime& player,uint64_t building_id,uint32_t operation,uint64_t item_id,uint32_t quantity);
-    nautilus_error facility_state(uint64_t building_id,nautilus_facility_state& out) const;
-    nautilus_error warehouse_items(uint64_t building_id,std::vector<nautilus_player_item>& out) const;
+    nautilus_error facility_state(const ActorRuntime& player,uint64_t building_id,nautilus_facility_state& out) const;
+    nautilus_error warehouse_items(const ActorRuntime& player,uint64_t building_id,std::vector<nautilus_player_item>& out) const;
     void interact(const ActorRuntime& player);
     void plant(const ActorRuntime& player);
     uint32_t craft(const ActorRuntime& player,uint32_t kind);
-    bool preview_building(uint32_t kind,double rotation_rad,nautilus_building& out) const;
+    bool preview_building(const ActorRuntime& player,uint32_t kind,double rotation_rad,nautilus_building& out) const;
     uint32_t place_building(const ActorRuntime& player,uint32_t kind,double rotation_rad=0.);
     uint32_t remove_building(const ActorRuntime& player,uint64_t id=0);
     bool can_gather_resource(const ActorRuntime& player,const nautilus_resource& resource)const;
@@ -34,24 +34,21 @@ public:
     void advance_cooldowns(double dt,double growth);
     void update_ecology();
     bool water_at(Vec3 p)const;
-    bool near_shop()const{return distance(actors_[0].pose.p,home_)<=config_.shop_reach;}
     Vec3 rock()const noexcept{return rock_;}
     Vec3 home()const noexcept{return home_;}
     uint64_t friendship()const noexcept{return friendship_;}
-    void set_collection_mask(uint32_t mask)noexcept{actors_.player().collection_mask=mask;}
-    uint32_t collection_mask()const noexcept{return actors_.player().collection_mask;}
     const auto& bushes()const noexcept{return bushes_;}
     const auto& resources()const noexcept{return resources_;}
     const auto& scenery()const noexcept{return scenery_;}
     const auto& buildings()const noexcept{return construction_.buildings();}
-    nautilus_home_state home_state(uint64_t player_id,uint64_t planet_id,double day_fraction)const;
-    nautilus_planet_state planet_state(uint32_t weather)const;
+    nautilus_home_state home_state(const ActorRuntime& player,uint64_t planet_id,double day_fraction)const;
+    nautilus_planet_state planet_state(uint32_t weather,uint32_t collection_mask=0)const;
     void capture(PlanetProgress& out)const;
     bool validate_progress(const PlanetProgress& world)const;
-    bool restore_progress(const PlanetProgress& world,uint32_t collection_mask);
+    bool restore_progress(const PlanetProgress& world);
 private:
-    // 单星球默认自有。Universe 在切换、放弃和恢复时同步权限，命令执行时再判定。
-    uint64_t owner_id_=1;
+    // 暂留 C 阶段的设施权限策略；所有权由目录提供，而非首位进入者。
+    uint64_t owner_id_=0;
     const nautilus_building* reachable_facility(const ActorRuntime& player,uint64_t building_id) const;
     bool facility_occupied(uint64_t building_id) const;
     void erase_facility(uint64_t building_id);

@@ -78,7 +78,7 @@ struct PursuitMemory {
 
 struct ActorRuntime : MotionBodyState {
     // 玩家身份跨重生保留。NPC 的 player_id 为零，离线玩家的 session 为零。
-    uint64_t player_id=0,session=0;
+    uint64_t player_id=0,session=0,wallet_id=0; // 钱包句柄，余额由 Economy 独占
     uint32_t collection_mask=0; // 玩家独立的探索进度，随角色移交及存档
     bool present()const noexcept{return !player_id||session!=0;}
     Pose nest;
@@ -101,6 +101,7 @@ struct ActorRuntime : MotionBodyState {
     ActorId ai_follow=0,ai_observed_player=0;
     uint64_t ai_threat_tick=0,ai_notice_tick=0,ai_roam_tick=0;
     Vec3 ai_roam_goal{};
+    bool home_rabbit=false; // 初始家园兔，和角色数组位置无关
     bool random_spawn=false; // 随机分布的战斗角色重生时重新选点
     std::vector<uint64_t> ai_weapon_items; // AI 可选装备实例，仅引用库存权威
     // AI 计划仅记录意图和冷却，不是能力时钟；重生后清空。

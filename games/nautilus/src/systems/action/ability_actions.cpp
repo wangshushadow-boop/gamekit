@@ -175,7 +175,7 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
         combat.projectile_charge_=std::clamp((combat.attack_release_pending_?combat.attack_released_hold_s_:combat.attack_hold_s_)/queries_.projectile_draw(combat.attack_gear_),0.,1.);
         actor.state.body().timeline.advance(std::max(0.,release_elapsed(true,definition.windup_s,prefix)-actor.state.body().timeline.elapsed()));
     }
-    if(actor.id==ctx_.actors_.player().id)ctx_.effects_.say(ctx_.effects_.user,NAUTILUS_SWING);
+    if(actor.session!=0)ctx_.effects_.say(ctx_.effects_.user,NAUTILUS_SWING);
     return true;
 }
 

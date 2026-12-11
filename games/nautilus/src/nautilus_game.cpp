@@ -12,10 +12,10 @@ namespace nautilus {
 namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 }
-Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation)
-    :config_(load_config(root/"world.yaml",generation.world)),scheduler_(load_performance_config(root/"templates/performance.yaml")),significance_(load_lod_config(root/"templates/lod.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),planet_(root,style,seed,config_.radius,generation.terrain),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),action_effects()),player_id_(player_id),planet_id_(planet_id),environment_system_(root,style,planet_.seed(),planet_id_,scheduler_){
+Game::Game(SceneInit,const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation)
+    :config_(load_config(root/"world.yaml",generation.world)),scheduler_(load_performance_config(root/"templates/performance.yaml")),significance_(load_lod_config(root/"templates/lod.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),planet_(root,style,seed,config_.radius,generation.terrain),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),action_effects()),planet_id_(planet_id),environment_system_(root,style,planet_.seed(),planet_id_,scheduler_){
     set_time(0);
-    require(player_id_&&planet_id_,"world identity");
+    require(planet_id_,"scene identity");
     actor_lifecycle_.register_templates(root);
     inventory_system_.load_templates(root);
     ability_system_.load(root);
@@ -24,19 +24,23 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     action_system_.set_world_query(combat_executor_.world_query());
     player_assets_.validate_catalog();
     economy_system_.initialize(root,config_);
-    members_.front().wallet=economy_system_.player_wallet();
     inventory_system_.create_merchant();
     combat_system_.load_rules(root);
     npc_system_.load_rules(root);
-    actor_lifecycle_.initialize_actors();
-    actors_.player().player_id=player_id_;
-    world_system_.set_owner(player_id_);
-    world_system_.initialize();actor_lifecycle_.spawn_wildlife();actor_lifecycle_.spawn_combatants(root,generation.actors);
+    world_system_.initialize();
+    actor_lifecycle_.initialize_actors();actor_lifecycle_.spawn_wildlife();actor_lifecycle_.spawn_combatants(root,generation.actors);
     world_system_.rebuild_spatial();world_system_.refresh_obstacles();
     for(auto& actor:actors_)actor.state.configure(group_rules_);
 }
+Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation)
+    :Game(SceneInit{},root,seed,planet_id,style,generation){
+    const auto session=join_member(player_id,nullptr,false);
+    require(session!=0,"initialize local player");
+    bind_local(session);
+    set_planet_owner(player_id);
+}
 void Game::grant_starter_items(){
-    require(player_assets_.grant_starter_items(actors_.player().id),"初始物资发放失败");
+    require(player_assets_.grant_starter_items(player_actor().id),"初始物资发放失败");
 }
 ActionEffects Game::action_effects() noexcept{
     return {this,
@@ -56,7 +60,7 @@ void Game::dispatch_world_command(const ActorCommand& action){
         case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:
             if(!world_system_.near_shop(player)){say(NAUTILUS_SHOP_FAR);break;}
             if(const auto member=session_members_.find(player.session);member!=session_members_.end())
-                say(economy_system_.trade_actor(inventory_system_,player.id,members_[member->second].wallet,action.kind));
+                say(economy_system_.trade_actor(inventory_system_,player.id,player.wallet_id,action.kind));
             break;
         case NAUTILUS_EQUIP_TOOL:player_assets_.equip_tool(player);break;case NAUTILUS_EQUIP_BASIC_TOOL:player_assets_.equip_tool(player,false);break;
         case NAUTILUS_CRAFT_BENCH:world_system_.craft(player,NAUTILUS_BENCH);break;case NAUTILUS_CRAFT_CABIN:world_system_.craft(player,NAUTILUS_CABIN);break;
@@ -72,8 +76,10 @@ NpcEffects Game::npc_effects() noexcept{
         [](void* user,uint32_t message){static_cast<Game*>(user)->say(message);},
         [](void* user,ActorId id)noexcept{
             const auto& g=*static_cast<Game*>(user);
-            const auto& c=g.combat_state();
-            return id==g.focus_actor_||id==c.melee_target_.value_or(0)||id==c.attack_press_target_||g.combat_executor_.arrow_count()!=0;
+            if(id==g.focus_actor_||g.combat_executor_.arrow_count()!=0)return true;
+            for(const auto& actor:g.actors_)if(actor.session&&actor.combat&&
+                (id==actor.combat->melee_target_.value_or(0)||id==actor.combat->attack_press_target_))return true;
+            return false;
         },
         [](void* u,const AbilityRequest& request){return bool(static_cast<Game*>(u)->action_system_.request_ability(request));},
         [](void* u,ActorId source,ActorId target){return static_cast<Game*>(u)->action_system_.can_attack(source,target);},
@@ -129,10 +135,10 @@ void Game::step(){
 nautilus_error Game::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
     if(!primary_session())return NAUTILUS_DENIED;
     if(action==actor_switch_command||action==actor_cancel_ability_command)return NAUTILUS_INVALID_ARGUMENT;
-    return ActorInputController::submit(actors_.player(),walk,steer,flags,action,locked_id);
+    return ActorInputController::submit(player_actor(),walk,steer,flags,action,locked_id);
 }
 void Game::set_motion(Vec3 movement,Vec3 facing,uint32_t action){
-    PlayerController::set_motion(actors_.player(),movement,facing,action);
+    PlayerController::set_motion(player_actor(),movement,facing,action);
 }
 uint32_t Game::update(double elapsed_ms){
     if(std::none_of(members_.begin(),members_.end(),[&](const Member& m){return actors_[m.index].session!=0;}))return 0;
@@ -144,6 +150,6 @@ uint32_t Game::update(double elapsed_ms){
 }
 void Game::pause(){
     if(!multiplayer())clock_.reset();
-    action_system_.pause(player_actor());
+    if(local_session_)action_system_.pause(player_actor());
 }
 }

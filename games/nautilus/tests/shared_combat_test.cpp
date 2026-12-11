@@ -37,8 +37,8 @@ int main(int argc,char** argv){
     auto& player=actors[0];auto& raider=actors[1];auto& target=actors[2];auto& archer=actors[3];auto& beast=actors[4];
     raider.pose.f=toward(raider.pose.p,target.pose.p);
     InventorySystem inventory(characters,config);inventory.load_templates(root);
-    inventory.create_player_bags(player.id);
-    CHECK(inventory.add_player("nautilus_sword",1)==gamekit::inventory::InventoryError::none);
+    CHECK(inventory.create_actor_bags(player.id,config.bag_count));
+    CHECK(inventory.give(player.id,"nautilus_sword",1)==gamekit::inventory::InventoryError::none);
     bool changed=false;CHECK(inventory.equip_definition(player.id,NAUTILUS_GEAR_SWORD,changed)&&changed);
     CHECK(inventory.equip_npc(raider.id,NAUTILUS_GEAR_SWORD+1));
     CHECK(inventory.equip_npc(archer.id,NAUTILUS_GEAR_BOW+1));
@@ -247,7 +247,7 @@ int main(int argc,char** argv){
     }
     CHECK(player.height_==raider.height_&&player.vertical_speed_==raider.vertical_speed_);
     for(auto* actor:{&player,&raider}){actor->height_=actor->vertical_speed_=0;actions.clear_actor_actions(*actor);*actor->control={};}
-    CHECK(inventory.add_player("nautilus_bow",1)==gamekit::inventory::InventoryError::none);
+    CHECK(inventory.give(player.id,"nautilus_bow",1)==gamekit::inventory::InventoryError::none);
     const auto p_bow=inventory.first_owned_gear_for(player.id,NAUTILUS_GEAR_BOW+1);
     const auto n_bow=inventory.grant_npc_item(raider.id,NAUTILUS_GEAR_BOW+1);
     const auto p_sword=inventory.worn_item_for(player.id,0),n_sword=inventory.worn_item_for(raider.id,0);
@@ -315,7 +315,7 @@ int main(int argc,char** argv){
     pose_probe.miss=false;
     for(bool with_shield:{false,true}){
         if(with_shield){
-            CHECK(inventory.add_player("nautilus_shield",1)==gamekit::inventory::InventoryError::none);
+            CHECK(inventory.give(player.id,"nautilus_shield",1)==gamekit::inventory::InventoryError::none);
             CHECK(inventory.equip_definition(player.id,NAUTILUS_GEAR_SHIELD,changed)&&changed);
             CHECK(inventory.equip_npc(raider.id,NAUTILUS_GEAR_SHIELD+1));
             CHECK(actions.guard_gear(player)==NAUTILUS_GEAR_SHIELD+1&&actions.guard_gear(raider)==NAUTILUS_GEAR_SHIELD+1);
@@ -428,7 +428,7 @@ int main(int argc,char** argv){
     move_raider(21);CHECK(target.target_id!=raider.id&&target.last_enemy==raider.id);
     // 销毁装备绑定前必须卸下；释放后玩家库存与属性不受影响。
     const auto old_id=archer.id;
-    inventory.release_npc(old_id);CHECK(inventory.worn_for(old_id,0)==0);
+    inventory.release_actor(old_id);CHECK(inventory.worn_for(old_id,0)==0);
     CHECK(characters.destroy(old_id)==ch::CharacterError::none);
     const auto replacement=characters.create("nautilus_player","raiders");CHECK(replacement);
     actors.assign_id(3,replacement.value);

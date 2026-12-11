@@ -20,7 +20,7 @@ std::unique_ptr<Universe> WorldStore::load(const std::filesystem::path& root) {
         if (newline == std::string::npos) throw std::runtime_error("存档配置头不完整");
         config_header_ = data.substr(0, newline + 1);
     }
-    return Universe::restore(root, std::string_view(data).substr(config_header_.size()));
+    return Universe::restore(root, std::string_view(data).substr(config_header_.size()),true);
 }
 
 void WorldStore::checkpoint(const Universe& world) const {

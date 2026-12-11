@@ -67,10 +67,6 @@ bool PlayerAssetsSystem::equip_starter_main_hand(ActorId actor){
 }
 
 // 仅负责动作门禁、跨系统通知与快捷栏失效，不直接访问物品容器。
-uint32_t PlayerAssetsSystem::player_item_count(std::string_view definition) const{return inventory_system_.player_item_count(definition);}
-inv::InventoryError PlayerAssetsSystem::add_player(std::string_view item,uint32_t quantity){return inventory_system_.add_player(item,quantity);}
-uint32_t PlayerAssetsSystem::berries() const{return player_item_count("nautilus_berry");}
-bool PlayerAssetsSystem::add_berry(uint32_t quantity){return add_player("nautilus_berry",quantity)==inv::InventoryError::none;}
 bool PlayerAssetsSystem::take_item(ActorId actor,std::string_view definition,uint32_t quantity){
     if(!inventory_system_.take_item(actor,definition,quantity))return false;
     if(inventory_system_.gear_index(definition)<0)return true;
@@ -81,7 +77,6 @@ bool PlayerAssetsSystem::take_item(ActorId actor,std::string_view definition,uin
     }
     return true;
 }
-bool PlayerAssetsSystem::take_berry(){return take_item("nautilus_berry");}
 bool PlayerAssetsSystem::gear_info(uint32_t gear,nautilus_gear_info& out) const{
     if(!gear||gear>inventory_system_.gear_count())return false;
     const auto& row=inventory_system_.catalog().at(gear-1);
@@ -100,20 +95,12 @@ bool PlayerAssetsSystem::gear_info(uint32_t gear,nautilus_gear_info& out) const{
     copy(out.visual,row.visual);copy(out.icon,row.icon);copy(out.blade,row.blade);
     return true;
 }
-uint32_t PlayerAssetsSystem::equipment_mask() const noexcept{return inventory_system_.equipment_mask();}
-nautilus_shop_state PlayerAssetsSystem::shop(bool near_shop) const{
-    return economy_system_.shop(inventory_system_,near_shop);
-}
-void PlayerAssetsSystem::trade(uint32_t action,bool near_shop){
-    if(!near_shop){say(NAUTILUS_SHOP_FAR);return;}
-    say(economy_system_.trade(inventory_system_,action));
-}
 nautilus_error PlayerAssetsSystem::equip_item(ActorRuntime& actor,uint64_t item_id,int32_t target_slot){
     if(action_system_.attack_remaining(actor)>0||action_system_.dodge_elapsed(actor)>=0||action_system_.switch_phase(actor)>=0)return NAUTILUS_DENIED;
     const auto result=inventory_system_.equip_bag_item(actor.id,item_id,target_slot);
     if(result==NAUTILUS_OK){
         actor.pending_item=0;
-        if(actor.id==player_actor().id)say(NAUTILUS_TOOL_EQUIPPED);
+        if(actor.session!=0)say(NAUTILUS_TOOL_EQUIPPED);
     }
     return result;
 }
@@ -123,16 +110,9 @@ nautilus_error PlayerAssetsSystem::unequip_slot(ActorRuntime& actor,uint32_t slo
     bool swapped=false;
     const auto result=inventory_system_.unequip_slot(actor.id,slot,bag,cell,swapped);
     if(result==NAUTILUS_OK){
-        if(swapped&&actor.id==player_actor().id)say(NAUTILUS_TOOL_EQUIPPED);
+        if(swapped&&actor.session!=0)say(NAUTILUS_TOOL_EQUIPPED);
         actor.pending_item=0;
     }
-    return result;
-}
-nautilus_error PlayerAssetsSystem::rename_bag(uint32_t bag,std::string_view name){return inventory_system_.rename_bag(bag,name);}
-bool PlayerAssetsSystem::equip_definition(uint32_t gear){
-    bool changed=false;
-    const bool result=inventory_system_.equip_definition(actors_[0].id,gear,changed);
-    if(changed)say(NAUTILUS_TOOL_EQUIPPED);
     return result;
 }
 void PlayerAssetsSystem::equip_tool(ActorRuntime& actor,bool steel){
@@ -143,19 +123,18 @@ void PlayerAssetsSystem::equip_tool(ActorRuntime& actor,bool steel){
     else say(NAUTILUS_TOOL_EQUIPPED);
 }
 
-bool PlayerAssetsSystem::restore_bags(const PlayerData& player){
+bool PlayerAssetsSystem::restore_bags(ActorRuntime& actor,const PlayerData& player){
     uint32_t equipped_count=0;
     std::unordered_map<uint64_t,uint64_t> ids;
-    if(!inventory_system_.restore_bags(actors_[0].id,player,equipped_count,&ids))return false;
-    player_actor().quickslots.fill(0);player_actor().pending_item=0;
+    if(!inventory_system_.restore_bags(actor.id,player,equipped_count,&ids))return false;
+    actor.quickslots.fill(0);actor.pending_item=0;
     for(size_t i=0;i<player.quickslots.size();++i){
         const auto saved=player.quickslots[i];
         if(!saved)continue;
         const auto found=ids.find(saved);
-        if(found==ids.end()||std::find(player_actor().quickslots.begin(),player_actor().quickslots.end(),found->second)!=player_actor().quickslots.end()||
-           bind_quickslot_item(static_cast<uint32_t>(i),found->second)!=NAUTILUS_OK)return false;
+        if(found==ids.end()||std::find(actor.quickslots.begin(),actor.quickslots.end(),found->second)!=actor.quickslots.end()||
+           bind_quickslot_item(actor,static_cast<uint32_t>(i),found->second)!=NAUTILUS_OK)return false;
     }
-    for(uint32_t i=0;i<equipped_count;++i)say(NAUTILUS_TOOL_EQUIPPED);
     return true;
 }
 }

@@ -71,8 +71,9 @@ int main(int argc,char** argv){
     CHECK(count(*battle.player_view(guest),"nautilus_wood")==initial_wood+1&&battle.home_state().wood==0);
     CHECK(battle.submit_player(guest,2,{},{},0,NAUTILUS_PRIMARY_ACTION,enemy.id)==NAUTILUS_OK);
     battle.update(20);
+    const auto saved_first=battle.capture_member(battle.primary_session());
     CHECK(battle.leave_player(battle.primary_session()));
-    CHECK(battle.player_view(guest)->visible.size()+1==battle.snapshot().actors.size());
+    CHECK(battle.player_view(guest)->visible.size()==battle.snapshot().actors.size());
     bool hit=false;
     for(int i=0;i<100&&!hit;++i){
         CHECK(battle.update(20)==1);
@@ -87,6 +88,6 @@ int main(int argc,char** argv){
     CHECK(revived->inventory.state.gold==first->inventory.state.gold);
     CHECK(count(*revived,"nautilus_wood")==count(*first,"nautilus_wood") && count(*revived,"nautilus_sword")==count(*first,"nautilus_sword"));
     CHECK(battle.leave_player(guest)&&battle.update(20)==0);
-    CHECK(battle.join_player(101)&&battle.update(20)==1);
+    CHECK(battle.arrive_player(saved_first)&&battle.update(20)==1);
     std::cout<<"共享采集、家园权限、独立钱包、会话重连及离线战斗通过\n";
 }

@@ -16,10 +16,14 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 double MovementSystem::max_body_radius() const noexcept {
     return std::max({config_.player_radius_m,bodies_[NAUTILUS_BEAST].radius,bodies_[NAUTILUS_RABBIT].radius});
 }
-std::optional<Pose> MovementSystem::guest_spawn()const{
-    // 预留主人的出生点。访客沿院门向外取最近的空位，避免胶囊重叠后被推出去。
+std::optional<Pose> MovementSystem::player_spawn()const{
+    // 所有玩家使用同一出生点搜索；中心可用则直接使用，否则向外搜索。
     const double radius=config_.player_radius_m;
     const double spacing=2*radius+.08;
+    const auto center=Pose{};
+    if(spatial_.clear_footprint(center.p,radius)&&std::none_of(actors_.begin(),actors_.end(),[&](const auto& other){
+        return other.present()&&spatial_.distance(center.p,other.pose.p)<radius+body_radius(other.kind)+.04;
+    }))return center;
     for(double offset=spacing;offset<std::numbers::pi*config_.radius;offset+=spacing){
         const double circumference=2*std::numbers::pi*config_.radius*std::sin(offset/config_.radius);
         const int samples=std::max(8,static_cast<int>(circumference/spacing));

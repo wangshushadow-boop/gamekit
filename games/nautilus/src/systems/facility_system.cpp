@@ -28,10 +28,10 @@ const nautilus_building* WorldSystem::reachable_facility(const ActorRuntime& pla
     return nearest;
 }
 
-nautilus_error WorldSystem::facility_state(uint64_t id,nautilus_facility_state& out) const{
+nautilus_error WorldSystem::facility_state(const ActorRuntime& player,uint64_t id,nautilus_facility_state& out) const{
     out={};
-    if(!may_manage(actors_.player()))return NAUTILUS_DENIED;
-    const auto* building=reachable_facility(actors_.player(),id);
+    if(!may_manage(player))return NAUTILUS_DENIED;
+    const auto* building=reachable_facility(player,id);
     if(!building)return NAUTILUS_OUT_OF_REACH;
     out.building_id=building->id;
     out.kind=building->kind;
@@ -46,9 +46,9 @@ nautilus_error WorldSystem::facility_state(uint64_t id,nautilus_facility_state& 
     return NAUTILUS_OK;
 }
 
-nautilus_error WorldSystem::warehouse_items(uint64_t id,std::vector<nautilus_player_item>& out) const{
-    if(!may_manage(actors_.player()))return NAUTILUS_DENIED;
-    const auto* building=reachable_facility(actors_.player(),id);
+nautilus_error WorldSystem::warehouse_items(const ActorRuntime& player,uint64_t id,std::vector<nautilus_player_item>& out) const{
+    if(!may_manage(player))return NAUTILUS_DENIED;
+    const auto* building=reachable_facility(player,id);
     if(!building)return NAUTILUS_OUT_OF_REACH;
     if(building->kind!=NAUTILUS_WAREHOUSE)return NAUTILUS_DENIED;
     out=assets_.warehouse_items(building->id);

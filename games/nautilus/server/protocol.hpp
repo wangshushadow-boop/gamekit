@@ -94,7 +94,7 @@ inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int res
     std::ostringstream o;
     o<<std::setprecision(11)<<"{\"self\":"<<view.self<<",\"seat\":"<<seat
      <<",\"ack\":"<<movement_ack<<",\"tick\":"<<view.tick<<",\"result\":"<<result<<",\"gold\":"<<view.inventory.state.gold
-     <<",\"day\":"<<g.home_state().day_fraction<<",\"weather\":"<<g.planet_state().weather;
+     <<",\"day\":"<<g.day_fraction()<<",\"weather\":"<<g.planet_state().weather;
     auto rows=[&](const char* name,const auto& data,auto write){
         o<<','<<std::quoted(name)<<":[";
         bool first=true;
@@ -111,7 +111,7 @@ inline std::string snapshot(Game& g,const Game::LocalView& view,int seat,int res
     rows("players",interest.players,[&](auto id){o<<id;});
     if(include_map){
         const auto planet=g.planet_state();
-        o<<",\"map\":{\"seed\":"<<planet.seed<<",\"planet_id\":"<<g.home_state().planet_id<<",\"style\":"<<planet.style<<",\"radius\":"<<g.snapshot_header().radius;
+        o<<",\"map\":{\"seed\":"<<planet.seed<<",\"planet_id\":"<<g.planet_id()<<",\"style\":"<<planet.style<<",\"radius\":"<<g.radius();
         const auto& cfg=g.movement_config();
         o<<",\"sprint_speed\":"<<cfg.sprint_speed<<",\"crouch_speed\":"<<cfg.crouch_speed
          <<",\"width\":"<<planet.width<<",\"height\":"<<planet.height

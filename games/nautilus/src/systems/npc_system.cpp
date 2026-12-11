@@ -261,7 +261,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
     if(!step.effects.ability_options)return;
     const auto& c=step.config;const auto& tactics=combat_tactics_;
     const auto elapsed=[&](uint64_t last,double seconds){return !last||double(step.tick-last)*.02+1e-9>=seconds;};
-    for(size_t index=1;index<step.actors.size();++index){
+    for(size_t index=0;index<step.actors.size();++index){
         auto& a=step.actors[index];
         // 普通动物仍使用原轻量自身能力，不为其分配人形能力查询及库存状态。
         if(a.player_id||!a.control||!a.combat||a.mode==NAUTILUS_REST)continue;
@@ -432,7 +432,8 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
         if(a.kind==NAUTILUS_RABBIT){
             // 感知与决策分别错峰；缓存仅引用稳定果丛下标及角色实例 ID。
             const bool invalid_food=a.ai_food&&(*a.ai_food>=step.bushes.size()||step.bushes[*a.ai_food].ready>0);
-            const bool invalid_follow=a.ai_follow&&a.ai_follow!=step.actors[0].id;
+            const auto follow_index=step.actors.index_of(a.ai_follow);
+            const bool invalid_follow=a.ai_follow&&(!follow_index||!step.actors[*follow_index].session);
             const bool fresh=!a.ai_goal_valid||invalid_food||invalid_follow;
             if(fresh||due(step,a,true)){
                 step.profiler.perception();a.last_perception_tick=step.tick;
@@ -441,15 +442,21 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
                 candidates.reserve(ids.size());
                 for(auto k:ids){
                     const auto& bush=step.bushes[k];
-                    if(bush.ready>0||(index!=1&&step.spatial.distance(a.nest.p,bush.p)>=12))continue;
+                    if(bush.ready>0||(!a.home_rabbit&&step.spatial.distance(a.nest.p,bush.p)>=12))continue;
                     candidates.push_back({uint64_t(k+1),static_cast<float>(step.spatial.distance(a.pose.p,bush.p)),angle_to(bush.p),0,0,perceive(bush.p,forage_radius()),0});
                 }
                 const auto food=select_food(candidates);
                 a.ai_food=food.id?std::optional<size_t>(size_t(food.id-1)):std::nullopt;
-                const ai::Candidate friend_candidate{step.actors[0].id,static_cast<float>(step.spatial.distance(a.pose.p,step.actors[0].pose.p)),angle_to(step.actors[0].pose.p),0,0,
-                    index==1&&step.actors[0].session&&step.friendship?(perceive(step.actors[0].pose.p,follow_radius())|AI_ALIVE):0u,0};
-                const auto follow=select_friend(friend_candidate);
-                a.ai_follow=follow.id;
+                a.ai_follow=0;
+                double nearest=follow_radius();
+                if(a.home_rabbit&&step.friendship)for(const auto& player:step.actors)if(player.session){
+                    const auto gap=step.spatial.distance(a.pose.p,player.pose.p);
+                    if(gap>nearest)continue;
+                    const ai::Candidate candidate{player.id,static_cast<float>(gap),angle_to(player.pose.p),0,0,
+                        perceive(player.pose.p,follow_radius())|AI_ALIVE,0};
+                    const auto follow=select_friend(candidate);
+                    if(follow.id){a.ai_follow=follow.id;nearest=gap;}
+                }
             }
             if(fresh||due(step,a,false)){
                 step.profiler.decision();a.last_decision_tick=step.tick;
@@ -457,7 +464,7 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
                 a.ai_goal_valid=true;
             }
             if(a.ai_action==1&&a.ai_food)goal=step.bushes[*a.ai_food].p;
-            else if(a.ai_action==2&&a.ai_follow==step.actors[0].id)goal=step.actors[0].pose.p;
+            else if(a.ai_action==2&&a.ai_follow){if(const auto i=step.actors.index_of(a.ai_follow))goal=step.actors[*i].pose.p;}
         }
         // 夜晚或恶劣天气回巢休息，战斗中的动物不强制打断。
         const bool night=step.environment.state.day_fraction<.22||step.environment.state.day_fraction>.78||step.environment.animals_hide;

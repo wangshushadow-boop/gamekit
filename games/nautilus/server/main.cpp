@@ -23,13 +23,11 @@ int main(int argc, char** argv) {
         lan::WorldStore store(argc == 6 ? argv[5] : "nautilus-online.yaml");
         auto world = store.load(argv[1]);
         const bool fresh = !world;
-        if (fresh) world = std::make_unique<Universe>(argv[1], 42, 1, 22, NAUTILUS_FOREST, true);
+        if (fresh) world = std::make_unique<Universe>(Universe::HostInit{},argv[1],42,1,22,NAUTILUS_FOREST);
         if (world->enable_planet_physics() != NAUTILUS_OK) throw std::runtime_error("星球碰撞初始化失败");
         auto active_rules = std::filesystem::path(argv[1]) / "world.yaml";
         const char* override_path = std::getenv("NAUTILUS_ACTIVE_RULES");
         if (override_path && *override_path) active_rules = override_path;
-        if (fresh && !world->game().equip_starter_main_hand())
-            throw std::runtime_error("无法装备初始主手物品");
 
         lan::LiveRules live(*world, argv[1], active_rules);
         if (override_path && *override_path) world->apply_rules(live.data_root(),"world.yaml",false);

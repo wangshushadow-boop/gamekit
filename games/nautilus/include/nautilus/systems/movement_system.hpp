@@ -25,7 +25,7 @@ public:
     }
     using PlayerMotion=std::function<void(ActorRuntime&,BodyProfile,Vec3,double,std::span<const Collider>)>;
     void set_player_motion(PlayerMotion motion){player_motion_=std::move(motion);}
-    std::optional<Pose> guest_spawn()const;
+    std::optional<Pose> player_spawn()const;
     bool water_at(Vec3 p)const;
     // 地面步速换算为球面移动速度，负值表示倒退。
     double ground_speed(Pose direction,double speed_mps)const noexcept;

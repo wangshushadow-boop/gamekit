@@ -78,7 +78,7 @@ void send_motion(Game& g,const std::vector<PlanetConnection*>& peers,Clock::time
         const auto motion=g.player_motion(p.player.binding.session);
         if(!motion)continue;
         std::ostringstream o;
-        write_motion_packet(o,g.snapshot_header().tick,*motion,p.player.movement_ack,p.player.reliable_seq);
+        write_motion_packet(o,g.tick(),*motion,p.player.movement_ack,p.player.reliable_seq);
         o<<'\n';
         p.wire.output=o.str();p.wire.output.insert(1,scene_fields(p));p.wire.sent=now;
     }
@@ -114,7 +114,7 @@ void read_datagrams(int fd,Universe& world,std::vector<PlanetConnection>& peers)
 void write_datagrams(int fd,Game& g,const std::vector<PlanetConnection*>& peers,const InterestRules& rules){
     const auto now=Clock::now();
     if(std::none_of(peers.begin(),peers.end(),[&](auto* p){return p->player.binding.session&&p->realtime(now);}))return;
-    const auto tick=g.snapshot_header().tick;
+    const auto tick=g.tick();
     std::unordered_map<uint64_t,std::string> packets;
     for(auto* src:peers){
         auto& source=*src;

@@ -39,7 +39,7 @@ struct InterestWorld {
             grid.update(i,scale(actors[i].p,radius));
         }
     }
-    InterestWorld(Game& game,const InterestRules& config):InterestWorld(config,game.snapshot_header().radius){
+    InterestWorld(Game& game,const InterestRules& config):InterestWorld(config,game.radius()){
         std::vector<std::pair<ActorId,ActorId>> targets;
         game.network_actors(actors,targets,&colliders);
         index_actors();

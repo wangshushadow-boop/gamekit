@@ -224,7 +224,7 @@ void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick)
                 ledger.once_committed=true;
                 if(combat.gather_target_&&*combat.gather_target_<resources_.size()&&effects_.can_gather(effects_.user,owner,resources_[*combat.gather_target_]))
                     effects_.collect(effects_.user,owner,*combat.gather_target_);
-                else if(owner.id==actors_.player().id)effects_.say(effects_.user,NAUTILUS_RESOURCE_MISSING);
+                else if(owner.session!=0)effects_.say(effects_.user,NAUTILUS_RESOURCE_MISSING);
             }
             break;
         case AbilityKind::melee:
@@ -240,7 +240,7 @@ void CombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick)
                 ledger.once_committed=true;
                 const auto target=action_system_.melee_target_index(owner);
                 if(target&&actors_[*target].mode!=NAUTILUS_REST&&resolve_hit(*source,*target))return;
-                if(owner.id==actors_.player().id)effects_.say(effects_.user,NAUTILUS_MISS);
+                if(owner.session!=0)effects_.say(effects_.user,NAUTILUS_MISS);
             }
             break;
         default:break;

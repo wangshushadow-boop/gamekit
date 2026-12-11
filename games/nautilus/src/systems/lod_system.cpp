@@ -29,7 +29,7 @@ void NpcSystem::update(NpcStep& step,double dt){
     observers_.clear();
     for(const auto& actor:step.actors)if(actor.session)observers_.push_back(actor.pose.p);
     if(observers_.empty())return;
-    for(size_t i=1;i<step.actors.size();++i){
+    for(size_t i=0;i<step.actors.size();++i){
         auto& a=step.actors[i];
         if(a.player_id)continue;
         const bool forced=a.mode!=NAUTILUS_IDLE||a.state.body().timeline.active()||a.state.equipment().timeline.active()||a.pending_item||a.status.staggered()||a.status.push_remaining_s>0||

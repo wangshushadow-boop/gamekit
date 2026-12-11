@@ -43,19 +43,23 @@ UniverseConfig load_universe_config(const std::filesystem::path& path){
     c.allow_claim=o["allow_claim"].as<bool>();c.allow_relocation=o["allow_relocation"].as<bool>();c.allow_abandon=o["allow_abandon"].as<bool>();
     return c;
 }
-Universe::Universe(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit)
+Universe::Universe(HostInit,const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style)
     :root_(root),config_(load_universe_config(root/"templates/universe.yaml")),player_id_(player_id),initial_id_(planet_id),
-     home_id_(planet_id),current_id_(planet_id),initial_seed_(seed),initial_style_(style){
+     home_id_(planet_id),current_id_(planet_id),initial_seed_(seed),initial_style_(style),hosting_(true){
     if(!player_id||!planet_id||style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("宇宙身份");
     for(size_t i=0;i<climates_.size();++i)climates_[i]=load_planet_climate(root,static_cast<uint32_t>(i)+NAUTILUS_FOREST);
     generate();
+}
+Universe::Universe(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit)
+    :Universe(HostInit{},root,seed,player_id,planet_id,style){
+    hosting_=false;
     scenes_[planet_id]=std::make_unique<Game>(root_,seed,player_id_,planet_id,style);
     if(starter_kit)game().grant_starter_items();
     refresh_weather();
 }
 nautilus_error Universe::enable_planet_physics(){
 #ifdef NAUTILUS_PLANET_PHYSICS
-    if(!physical_)game().enable_planet_physics();
+    if(!physical_)for(auto& [id,scene]:scenes_)scene->enable_planet_physics();
     physical_=true;
     return NAUTILUS_OK;
 #else
@@ -80,13 +84,13 @@ void Universe::apply_rules(const std::filesystem::path& root,const std::string& 
             const auto yaml=YAML::Dump(docs[0]);
             const auto selected=planet_world_settings(root/path);
             for(auto& defaults:next)defaults.world=selected;
-            Game candidate(root_,initial_seed_,player_id_,initial_id_,initial_style_,next[initial_style_-NAUTILUS_FOREST]);
+            Game candidate(Game::SceneInit{},root_,initial_seed_,initial_id_,initial_style_,next[initial_style_-NAUTILUS_FOREST]);
             for(auto& [id,live]:scenes_)live->apply_tuning(NAUTILUS_TUNING_WORLD,yaml.c_str(),true);
             if(!validate_only)for(auto& [id,live]:scenes_)live->apply_tuning(NAUTILUS_TUNING_WORLD,yaml.c_str(),false);
         }else{
             const auto yaml=YAML::Dump(YAML::LoadFile((root/path).string()));
             for(auto& defaults:next)defaults.actors=yaml;
-            Game candidate(root_,initial_seed_,player_id_,initial_id_,initial_style_,next[initial_style_-NAUTILUS_FOREST]);
+            Game candidate(Game::SceneInit{},root_,initial_seed_,initial_id_,initial_style_,next[initial_style_-NAUTILUS_FOREST]);
         }
         if(!validate_only){generation_defaults_=std::move(next);root_=root;}
         return;
@@ -96,7 +100,7 @@ void Universe::apply_rules(const std::filesystem::path& root,const std::string& 
         if(path=="templates/planet/"+std::string(styles[i])+".yaml"){
             auto yaml=YAML::Dump(YAML::LoadFile((root/path).string()));
             auto next=generation_defaults_[i];next.terrain=yaml;
-            Game candidate(root_,initial_seed_,player_id_,initial_id_,i+NAUTILUS_FOREST,next);
+            Game candidate(Game::SceneInit{},root_,initial_seed_,initial_id_,i+NAUTILUS_FOREST,next);
             if(!validate_only)generation_defaults_[i]=std::move(next);
             return;
         }
@@ -112,7 +116,7 @@ void Universe::apply_rules(const std::filesystem::path& root,const std::string& 
     if(parent=="templates/character"||parent=="templates/inventory"||parent=="templates/equipment"){
         // 检查已访问星球的库存/角色约束。现有 Game 的瞬时战斗状态继续由原实例持有。
         auto persisted=save();
-        try{Universe::restore(root,persisted);}
+        try{Universe::restore(root,persisted,hosting_);}
         catch(const std::runtime_error&){throw std::runtime_error("此修改与现有存档中的物品、属性或容量不相容");}
     }
     auto next_root=root;
@@ -174,35 +178,39 @@ nautilus_error Universe::submit_input(int32_t walk,int32_t steer,uint32_t flags,
 uint32_t Universe::update(double elapsed_ms){
     const auto steps=game().update(elapsed_ms);tick_+=steps;return steps;
 }
-std::unique_ptr<Game> Universe::activate(const PlanetEntry& e,const PlayerData& player,const PlanetProgress* saved)const{
-    auto next=std::make_unique<Game>(root_,e.data.seed,player.player_id,e.data.planet_id,e.data.style,saved?e.generation:generation_defaults_[e.data.style-NAUTILUS_FOREST]);
+std::unique_ptr<Game> Universe::activate(const PlanetEntry& e,const PlanetProgress* saved)const{
+    auto next=std::make_unique<Game>(Game::SceneInit{},root_,e.data.seed,e.data.planet_id,e.data.style,saved?e.generation:generation_defaults_[e.data.style-NAUTILUS_FOREST]);
     auto progress=saved?*saved:next->capture_planet(tick_);
     if(progress.saved_tick>tick_)throw std::runtime_error("星球时间超前");
     // 休眠生态使用基础速度恢复，气候/昼夜按全局时间计算；不补算动物/战斗。
     const double elapsed=double(tick_-progress.saved_tick)*.02;
     for(auto& b:progress.bushes)b.ready=std::max(0.,b.ready-elapsed);
     for(auto& ready:progress.resource_ready)ready=std::max(0.,ready-elapsed);
-    if(!next->restore_split(player,progress))throw std::runtime_error("星球状态恢复失败");
+    if(saved&&!next->restore_planet(progress))throw std::runtime_error("星球状态恢复失败");
 #ifdef NAUTILUS_PLANET_PHYSICS
     if(physical_)next->enable_planet_physics();
 #endif
+    next->set_planet_owner(e.data.owner_id);
     next->set_climate(climates_.at(e.data.style-NAUTILUS_FOREST));
     next->set_time(tick_);
     return next;
 }
 void Universe::start_host(const std::filesystem::path& root,nautilus_pose_sampler sampler,void* user){
+    if(!hosting_)throw std::logic_error("本地视图不能作为权威宿主");
     root_=root;
-    game().set_pose_sampler(sampler,user);
-    game().validate_pose_sampler();
     host_sampler_=sampler;
     host_sampler_user_=user;
-    offline_.emplace(player_id_,game().capture_player());
-    sleep_if_empty(current_id_);
-    hosting_=true;
+    // 资源验证使用不带玩家的场景；无人在线时不创建玩家角色。
+    const auto* entry=find(initial_id_);
+    auto candidate=activate(*entry,entry->progress?&*entry->progress:nullptr);
+    candidate->set_pose_sampler(sampler,user);
+    candidate->validate_pose_sampler();
 }
 
 PlayerData Universe::player_data(Binding binding)const{
-    return scenes_.at(binding.address.scene_id)->capture_member(binding.session);
+    auto data=scenes_.at(binding.address.scene_id)->capture_member(binding.session);
+    for(const auto& entry:planets_)if(entry.data.owner_id==binding.player_id){data.home_planet_id=entry.data.planet_id;break;}
+    return data;
 }
 
 void Universe::sleep_if_empty(uint64_t id){
@@ -221,23 +229,11 @@ std::optional<Universe::Binding> Universe::enter(uint64_t player,uint64_t id,con
         return Binding{{universe_id(),id},session,player};
     }
     const auto& generation=entry->progress?entry->generation:generation_defaults_[entry->data.style-NAUTILUS_FOREST];
-    PlayerData arriving;
-    if(saved)arriving=*saved;
-    else{
-        Game starter(root_,entry->data.seed,player,id,entry->data.style,generation);
-        starter.grant_starter_items();
-        if(!starter.equip_starter_main_hand())return {};
-        arriving=starter.capture_player();
-    }
-    if(arriving.current_planet_id!=id){
-        arriving.current_planet_id=id;
-        arriving.p={0,1,0};arriving.f={0,0,-1};arriving.motion={};
-    }
-    auto next=activate(*entry,arriving,entry->progress?&*entry->progress:nullptr);
+    auto next=activate(*entry,entry->progress?&*entry->progress:nullptr);
     next->set_pose_sampler(host_sampler_,host_sampler_user_);
     if(host_sampler_)next->validate_pose_sampler();
-    next->set_home_access(entry->data.owner_id==player);
-    const auto session=next->primary_session();
+    const auto session=saved?next->arrive_player(*saved):next->join_player(player);
+    if(!session)return {};
     if(!entry->progress)entry->generation=generation;
     scenes_.emplace(id,std::move(next));
     entry->progress.reset();
@@ -295,7 +291,6 @@ std::optional<Universe::Binding> Universe::move_player(uint64_t player,SceneAddr
     const auto previous=binding;
     binding=*next;
     scene(previous.address.scene_id).leave_player(previous.session);
-    if(player==player_id_)current_id_=destination.scene_id;
     sleep_if_empty(previous.address.scene_id);
     return binding;
 }
@@ -306,6 +301,7 @@ void Universe::step_host(){
 }
 
 nautilus_error Universe::travel(uint64_t id,uint32_t action){
+    if(hosting_)return NAUTILUS_DENIED; // 联机旅行只接受绑定会话的 move_player
     auto* target=find(id);if(!target)return NAUTILUS_UNKNOWN_PLANET;
     if(action>NAUTILUS_ABANDON)return NAUTILUS_INVALID_ARGUMENT;
     if(action==NAUTILUS_ABANDON){
@@ -318,9 +314,13 @@ nautilus_error Universe::travel(uint64_t id,uint32_t action){
     // 先完整准备候选会话与离开星球的数据。失败前不修改所有权或玩家。
     if(id!=current_id_){
         const auto player=game().capture_player();
-        if(!enter(player_id_,id,&player))return NAUTILUS_DENIED;
-        sleep_if_empty(current_id_);
+        const auto binding=enter(player_id_,id,&player);
+        if(!binding)return NAUTILUS_DENIED;
+        const auto source=current_id_;
+        game().leave_player(game().primary_session());
+        sleep_if_empty(source);
         current_id_=id;
+        game().bind_local(binding->session);
     }else game().pause();
     if(claim){
         if(auto* old=find(home_id_)){old->data.owner_id=0;old->data.status=NAUTILUS_ABANDONED;}

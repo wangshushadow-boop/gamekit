@@ -12,9 +12,12 @@ constexpr size_t max_bushes=4096;
 constexpr uint64_t max_friendship=9007199254740991ULL; // 客户端可精确表示的整数上限
 }
 void WorldSystem::interact(const ActorRuntime& player){
-    const auto& rabbit=actors_[1];
-    if(player.id==actors_.player().id&&rabbit.mode!=NAUTILUS_REST&&distance(player.pose.p,rabbit.pose.p)<config_.reach&&assets_.berries()){
-        if(assets_.take_berry()){friendship_=std::min(friendship_+1,max_friendship);say(NAUTILUS_FED);}return;
+    for(const auto& rabbit:actors_)if(rabbit.home_rabbit&&rabbit.mode!=NAUTILUS_REST&&
+        distance(player.pose.p,rabbit.pose.p)<config_.reach&&assets_.owned_count(player.id,"nautilus_berry")){
+        if(assets_.take_item(player.id,"nautilus_berry")){
+            friendship_=std::min(friendship_+1,max_friendship);say(NAUTILUS_FED);
+        }
+        return;
     }
     auto it=bushes_.end();
     for(auto i:spatial_system_.bushes_near(player.pose.p,config_.reach,bushes_.size()))if(bushes_[i].ready==0&&distance(player.pose.p,bushes_[i].p)<config_.reach){it=bushes_.begin()+i;break;}
@@ -88,8 +91,8 @@ uint32_t WorldSystem::craft(const ActorRuntime& player,uint32_t kind){
     say(result);
     return result;
 }
-bool WorldSystem::preview_building(uint32_t kind,double rotation_rad,nautilus_building& out) const{
-    return construction_.preview(*this, actors_.player(), kind, rotation_rad, out);
+bool WorldSystem::preview_building(const ActorRuntime& player,uint32_t kind,double rotation_rad,nautilus_building& out) const{
+    return construction_.preview(*this, player, kind, rotation_rad, out);
 }
 uint32_t WorldSystem::place_building(const ActorRuntime& player,uint32_t kind,double rotation_rad){
     const uint32_t result = construction_.place(*this, player, kind, rotation_rad);
@@ -101,11 +104,11 @@ uint32_t WorldSystem::remove_building(const ActorRuntime& player,uint64_t id){
     say(result);
     return result;
 }
-nautilus_home_state WorldSystem::home_state(uint64_t player_id,uint64_t planet_id,double day_fraction) const{
+nautilus_home_state WorldSystem::home_state(const ActorRuntime& player,uint64_t planet_id,double day_fraction) const{
     const auto& bench=*config_.home.building(NAUTILUS_BENCH);
     const auto& cabin=*config_.home.building(NAUTILUS_CABIN);
-    nautilus_home_state out{player_id,planet_id,day_fraction,assets_.player_item_count("nautilus_wood"),assets_.player_item_count("nautilus_stone"),
-        assets_.player_item_count(bench.kit_item),assets_.player_item_count(cabin.kit_item),static_cast<uint32_t>(buildings().size()),
+    nautilus_home_state out{player.player_id,planet_id,day_fraction,assets_.owned_count(player.id,"nautilus_wood"),assets_.owned_count(player.id,"nautilus_stone"),
+        assets_.owned_count(player.id,bench.kit_item),assets_.owned_count(player.id,cabin.kit_item),static_cast<uint32_t>(buildings().size()),
         bench.wood,cabin.wood,cabin.stone};
     return out;
 }
@@ -124,12 +127,12 @@ bool WorldSystem::validate_progress(const PlanetProgress& world)const{
     for(auto ready:world.resource_ready)if(!std::isfinite(ready)||ready<0||ready>config_.resource_regrow_s)return false;
     return true;
 }
-bool WorldSystem::restore_progress(const PlanetProgress& world,uint32_t collection_mask){
-    if(!validate_progress(world)||collection_mask>127)return false;
+bool WorldSystem::restore_progress(const PlanetProgress& world){
+    if(!validate_progress(world))return false;
     // 仅在新建候选会话上恢复；失败时上层丢弃候选，不污染活动星球。
     friendship_=world.friendship;bushes_=world.bushes;
     if(!construction_.restore(*this,world)||!restore_facilities(world))return false;
     for(size_t i=0;i<resources_.size();++i)resources_[i].ready=world.resource_ready[i];
-    set_collection_mask(collection_mask);rebuild_spatial();refresh_obstacles();return true;
+    rebuild_spatial();refresh_obstacles();return true;
 }
 }

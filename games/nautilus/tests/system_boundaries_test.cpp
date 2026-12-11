@@ -93,8 +93,8 @@ int main(int argc,char** argv){
     combat_actors[1].kind=NAUTILUS_BEAST;combat_actors[1].pose=place(0,-1,config.radius);
     combat_actors[0].pose.f=toward(combat_actors[0].pose.p,combat_actors[1].pose.p);
     InventorySystem inventory(characters,config);
-    inventory.load_templates(root);inventory.create_player_bags(player.value);
-    CHECK(inventory.add_player("nautilus_sword",1)==gamekit::inventory::InventoryError::none);
+    inventory.load_templates(root);CHECK(inventory.create_actor_bags(player.value,config.bag_count));
+    CHECK(inventory.give(player.value,"nautilus_sword",1)==gamekit::inventory::InventoryError::none);
     bool changed=false;CHECK(inventory.equip_definition(player.value,NAUTILUS_GEAR_SWORD,changed)&&changed);
     AbilitySystem abilities;abilities.load(root);
     WeaponSystem weapons;weapons.load(root,abilities);
@@ -146,17 +146,17 @@ int main(int argc,char** argv){
     // 新领域系统同样不依赖 Game；快捷栏绑定的是现有装备实例。
     EconomySystem economy;
     PlayerAssetsSystem assets(config,combat_actors,characters,inventory,economy,actions,weapons,abilities);
-    const auto held=inventory.worn_item(0);
-    CHECK(held&&assets.bind_quickslot_item(0,held)==NAUTILUS_OK);
-    CHECK(assets.swap_quickslots(0,1)==NAUTILUS_OK);
-    CHECK(assets.instance_quickbar().slots[1]==held&&assets.instance_quickbar().slots[0]==0);
+    const auto held=inventory.worn_item_for(player.value,0);
+    CHECK(held&&assets.bind_quickslot_item(combat_actors.player(),0,held)==NAUTILUS_OK);
+    CHECK(assets.swap_quickslots(combat_actors.player(),0,1)==NAUTILUS_OK);
+    CHECK(assets.instance_quickbar(combat_actors.player()).slots[1]==held&&assets.instance_quickbar(combat_actors.player()).slots[0]==0);
     WorldSystem world(config,scheduler,combat_spatial,planet,combat_actors,assets);
     world.initialize();world.rebuild_spatial();world.refresh_obstacles();
     CHECK(world.resources().size()==NAUTILUS_GENERATED_RESOURCES&&!world.bushes().empty());
     PlanetProgress progress;world.capture(progress);
     CHECK(world.validate_progress(progress));
     progress.resource_ready[0]=config.resource_regrow_s;
-    CHECK(world.restore_progress(progress,0));
+    CHECK(world.restore_progress(progress));
     CHECK(world.resources()[0].ready==config.resource_regrow_s);
     world.advance_cooldowns(.02,1);
     CHECK(std::abs(world.resources()[0].ready-std::max(0.,config.resource_regrow_s-.02))<1e-9);
@@ -166,12 +166,12 @@ int main(int argc,char** argv){
         [](void* u,const AbilityRequest& request){return bool(static_cast<ActionSystem*>(u)->request_ability(request));}};
     npc.prepare({NAUTILUS_PRIMARY_ACTION,player.value,{},beast.value},npc_effects);
     CHECK(combat_actors[1].mode==NAUTILUS_WINDUP&&combat_actors[1].target_id==player.value);
-    ActorLifecycleSystem lifecycle(config,planet,combat_actors,characters,inventory,assets,actions,battle,combat_spatial,world);
+    ActorLifecycleSystem lifecycle(config,planet,combat_actors,characters,inventory,actions,battle,combat_spatial,world);
     const auto old_id=combat_actors[1].id;
     lifecycle.respawn(1);
     CHECK(combat_actors[1].id!=old_id&&!combat_actors.index_of(old_id));
     CHECK(combat_actors[1].mode==NAUTILUS_IDLE&&combat_actors.index_of(combat_actors[1].id)==1);
-    CHECK(inventory.worn_item(0)==held&&assets.instance_quickbar().slots[1]==held);
+    CHECK(inventory.worn_item_for(player.value,0)==held&&assets.instance_quickbar(combat_actors.player()).slots[1]==held);
     EnvironmentSystem environment(root,NAUTILUS_FOREST,42,1,scheduler);
     environment.set_time(123);
     const auto expected=weather_at(load_planet_climate(root,NAUTILUS_FOREST),42,1,123);
