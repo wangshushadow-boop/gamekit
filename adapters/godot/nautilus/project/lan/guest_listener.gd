@@ -10,8 +10,8 @@ var local_port:=0
 var deadline:=0
 
 func _init(public_code:String,seat_code:String,server_port:int)->void:
-	ticket=("JOIN1 "+public_code+" ").to_utf8_buffer()
-	upstream_ticket=("JOIN1 "+seat_code+" ").to_utf8_buffer()
+	ticket=("JOIN2 "+public_code+" ").to_utf8_buffer()
+	upstream_ticket=("JOIN2 "+seat_code+" ").to_utf8_buffer()
 	local_port=server_port
 
 func accept(incoming:StreamPeerTCP)->void:

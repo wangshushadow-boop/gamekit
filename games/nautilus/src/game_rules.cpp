@@ -66,7 +66,7 @@ template<class Map> uint64_t next_id(const Map& values,uint64_t first=1){
 void ensure(bool ok){if(!ok)throw std::runtime_error("世界生成关系失败");}
 }
 bool valid_character_key(std::string_view key)noexcept{
-    return !key.empty()&&key.size()<=128&&key.size()%2==0&&key.find_first_not_of("0123456789abcdef")==std::string_view::npos;
+    return key.size()==64&&key.find_first_not_of("0123456789abcdef")==std::string_view::npos;
 }
 bool GameRules::can_place_planet(const WorldDirectory& directory,uint64_t planet,PlanetPlacement at)const{
     for(const auto& [id,p]:directory.placements())if(id!=planet&&p.universe_id==at.universe_id&&

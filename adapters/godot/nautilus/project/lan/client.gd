@@ -38,6 +38,7 @@ var planets:Array=[]
 var markers:Dictionary={}
 var character_name:=LineEdit.new()
 var login_key:=""
+var profile_path:=""
 
 func button(parent:Control,title:String,callback:Callable)->void:
 	var b:=Button.new()
@@ -168,7 +169,21 @@ func find_world()->void:
 	if name_bytes.is_empty() or name_bytes.size()>64:
 		status.text="请输入角色名，最多 64 个 UTF-8 字节"
 		return
-	login_key=name_bytes.hex_encode()
+	# 每个本地角色档案拥有独立随机凭证，不能由角色名推导。
+	profile_path="user://identity_"+name_bytes.hex_encode()+".key"
+	if FileAccess.file_exists(profile_path):
+		login_key=FileAccess.get_file_as_string(profile_path).strip_edges()
+	else:
+		login_key=Crypto.new().generate_random_bytes(32).hex_encode()
+		var file:=FileAccess.open(profile_path,FileAccess.WRITE)
+		if file==null:
+			status.text="无法保存登录凭证"
+			return
+		file.store_string(login_key)
+		file.close()
+	if login_key.length()!=64 or not login_key.is_valid_hex_number():
+		status.text="角色登录凭证无效，请恢复本地身份文件"
+		return
 	if tuning.has_meta("previous_world"):
 		get_tree().set_meta("nautilus_join_name",character_name.text)
 		get_tree().reload_current_scene()
@@ -565,7 +580,7 @@ func _process(dt:float)->void:
 	if not joined:
 		joined=true
 		peer.set_no_delay(true)
-		peer.put_data(("JOIN1 "+join_ticket+" "+login_key+"\n").to_utf8_buffer())
+		peer.put_data(("JOIN2 "+join_ticket+" "+login_key+"\n").to_utf8_buffer())
 	# 先按字节拆行，避免分包截断 UTF-8 物品名。
 	var size:=peer.get_available_bytes()
 	if size:

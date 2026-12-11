@@ -6,7 +6,7 @@ mode="${1:---native}"
 case "$mode" in --native|--web|--all) ;; *) echo "用法: $0 [--native|--web|--all]"; exit 2;; esac
 missing=0
 need(){ if ! command -v "$1" >/dev/null 2>&1; then printf '缺少 %s，请手动执行：\n  %s\n' "$1" "$2" >&2; missing=1; fi; }
-apt_cmd='sudo apt install -y git build-essential cmake libyaml-cpp-dev python3 curl ca-certificates'
+apt_cmd='sudo apt install -y git build-essential cmake libyaml-cpp-dev libssl-dev libsqlite3-dev python3 curl ca-certificates'
 need cmake "$apt_cmd"
 need make "$apt_cmd"
 need python3 "$apt_cmd"

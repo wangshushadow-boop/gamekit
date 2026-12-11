@@ -41,7 +41,7 @@ jobs:
       - name: CI provision Godot and native dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libyaml-cpp-dev libgl1 libx11-6 libxcursor1 libxinerama1 libxi6 libxrandr2 libasound2t64 gdb
+          sudo apt-get install -y libyaml-cpp-dev libssl-dev libsqlite3-dev libgl1 libx11-6 libxcursor1 libxinerama1 libxi6 libxrandr2 libasound2t64 gdb
           git clone --depth 1 --branch 10.0.0-stable https://github.com/godotengine/godot-cpp.git "$RUNNER_TEMP/godot-cpp"
       - name: Compile native Godot bridge independently
         run: |

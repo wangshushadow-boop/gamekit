@@ -36,7 +36,7 @@ class Client:
     def __init__(self, port, code, profile=2):
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=4)
         self.stream = self.sock.makefile("rb")
-        self.sock.sendall(f"JOIN1 {code} {profile:013x}\n".encode())
+        self.sock.sendall(f"JOIN2 {code} {profile:064x}\n".encode())
         self.scope = ""
         self.asset_seq = 0
         self.asset_requests = {}

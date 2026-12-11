@@ -170,7 +170,10 @@ login.onsubmit=async event=>{
     try{
         const nameBytes=new TextEncoder().encode($('character-name').value.trim());
         if(!nameBytes.length||nameBytes.length>64)throw Error('请输入角色名，最多 64 个 UTF-8 字节');
-        const loginKey=Array.from(nameBytes,byte=>byte.toString(16).padStart(2,'0')).join('');
+        const profile='nautilus.identity.'+Array.from(nameBytes,byte=>byte.toString(16).padStart(2,'0')).join('');
+        let loginKey=localStorage.getItem(profile);
+        if(!loginKey){loginKey=Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,'0')).join('');localStorage.setItem(profile,loginKey);}
+        if(!/^[0-9a-f]{64}$/.test(loginKey))throw Error('角色登录凭证损坏，请恢复本地档案');
         const url=new URL($('address').value);
         if(!['ws:','wss:'].includes(url.protocol)||(secure&&url.protocol!=='wss:'))throw Error('请填写可用的 WebSocket 地址');
         const [config,art]=await visualAssets;
@@ -178,7 +181,7 @@ login.onsubmit=async event=>{
         status.textContent='正在加入世界…';
         joinTimeout=setTimeout(()=>stop('连接超时，请检查地址和加入码'),10000);
         const decoder=new TextDecoder();let buffer='';
-        ws.onopen=()=>ws.send('JOIN1 '+$('ticket').value.toLowerCase()+' '+loginKey);
+        ws.onopen=()=>ws.send('JOIN2 '+$('ticket').value.toLowerCase()+' '+loginKey);
         ws.onmessage=({data})=>{
             if(socket!==ws)return;
             try{

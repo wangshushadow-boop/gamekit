@@ -1,8 +1,20 @@
 #include "player_session.hpp"
 #include "live_rules.hpp"
 #include "protocol.hpp"
+#include <openssl/sha.h>
+#include <array>
 
 namespace nautilus::lan {
+namespace {
+// 角色名只用于本地档案选择；网络身份使用独立 256 位随机凭证，存档只保存摘要。
+std::string credential_digest(std::string_view token){
+    if(token.size()!=64||token.find_first_not_of("0123456789abcdef")!=std::string_view::npos)return {};
+    std::array<unsigned char,SHA256_DIGEST_LENGTH> hash{};
+    if(!SHA256(reinterpret_cast<const unsigned char*>(token.data()),token.size(),hash.data()))return {};
+    constexpr char hex[]="0123456789abcdef";std::string result;result.reserve(64);
+    for(auto b:hash){result.push_back(hex[b>>4]);result.push_back(hex[b&15]);}return result;
+}
+}
 // 两条链路独立到达；业务序号按执行顺序生成，客户端移动确认仍使用输入序号。
 bool PlayerSession::dispatch(SurfaceScene& g,const std::string& line,bool datagram){
     std::istringstream in(line);
@@ -42,11 +54,12 @@ bool PlayerSession::receive(GameHost& world, const std::array<std::string, 2>& c
     asset_committed=false;
     if (!binding.session) {
         std::istringstream join(line);
-        std::string op,code,login_key;
-        if(!(join>>op>>code>>login_key)||op!="JOIN1"||!(join>>std::ws).eof())return false;
+        std::string op,code,credential;
+        if(!(join>>op>>code>>credential)||op!="JOIN2"||!(join>>std::ws).eof())return false;
         const bool host_ticket=code==codes[0];
         if(!host_ticket&&code!=codes[1])return false;
-        auto joined=world.connect_player(login_key);
+        const auto digest=credential_digest(credential);if(digest.empty())return false;
+        auto joined=world.connect_player(digest);
         if(!joined)return false;
         owner=host_ticket;
         binding=*joined;

@@ -158,3 +158,7 @@ ctest --test-dir "$B" -R 'nautilus\.(planet_motion|motion_prediction|planet_phys
 角色输入组件、武器能力状态和先天能力实例独立，控制者只提交意图。AI 行为时钟不参与技能推进；冲撞阶段由先天能力的独立动作标识和目标管理。`ActorSimulation` 通过 `ActorMotionInput`、`AttackMotionFacts` 和 `MotionStep` 装配动作与运动，运动域不读取 ActionSystem 私有成员。共享运动状态仅保存场景局部位移、速度和可选支撑参考系，地表高度与径向速度由 surface 适配层解释。自由空间可提供无支撑参考系；地表起跳要求场景提供发射轴。实际地表物理与网络格式由 surface 负责，目前不包含自由空间物理实现。
 
 资产命令统一为 `universe_id scene_id epoch Q network_seq asset_seq op args`，`asset_seq` 是持久玩家的连续序号，不随重连重置；客户端每次只保留一个待确认资产操作，收到 `asset_seq`、`asset_result` 后刷新。最近相同请求返回持久结果，过旧或冲突序号拒绝。普通输入和动画驱动的换装保持动作通道；实际库存修订改变后先落盘再发布。建造参数包含初始访问范围，生产取消与领取都必须携带任务实例编号。服务端采用单进程串行领域操作、单文件同步提交，非跨进程数据库事务。
+
+### 独立登录凭证
+
+联机 JOIN2 使用 256 位随机凭证，不再用角色名作为登录密钥。桌面端在本地角色档案保存凭证，网页在浏览器本地存储保存；服务端仅保存 SHA-256 摘要。角色名只是本地选择档案的标签，同名不会取得他人身份。请备份身份档案；丢失凭证不能凭名称找回资产。Linux 服务端需要 OpenSSL 开发库（`sudo apt install libssl-dev`）。当前仍是可信局域网传输，原生链路未加密，不适合直接公网开放。

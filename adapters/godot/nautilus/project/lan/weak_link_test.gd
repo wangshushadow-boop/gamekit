@@ -118,7 +118,7 @@ func _process(dt:float)->bool:
 		if peer.get_status()!=StreamPeerTCP.STATUS_CONNECTED:continue
 		if not joined[i]:
 			peer.set_no_delay(true)
-			peer.put_data(("JOIN1 %s %013x\n"%[codes[i],i+10]).to_utf8_buffer())
+			peer.put_data(("JOIN2 %s %064x\n"%[codes[i],i+10]).to_utf8_buffer())
 			joined[i]=true
 		var count:=peer.get_available_bytes()
 		if count:
