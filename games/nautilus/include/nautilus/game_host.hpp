@@ -21,6 +21,8 @@ public:
     const AssetReceipt* asset_receipt(uint64_t player)const noexcept;
     std::optional<int32_t> transact_asset(uint64_t player,SceneAddress address,uint64_t serial,std::string request,
         const std::function<std::optional<int32_t>()>& execute,bool& committed);
+    const OrganizationDirectory& organizations()const noexcept{return domain_->organizations();}
+    nautilus_error organization_action(uint64_t player,uint32_t op,uint64_t target,uint32_t rights);
     uint64_t asset_revision()const noexcept{return domain_->asset_revision();}
     const WorldDirectory& directory()const noexcept{return directory_;}
     bool create_universe(uint64_t id,uint64_t seed);

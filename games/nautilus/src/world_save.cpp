@@ -150,12 +150,12 @@ SavedFacility decode_facility(const Node& row,const std::vector<nautilus_buildin
     return facility;
 }
 Node encode_access(const BuildingAccess& access){
-    Node n;n["owner"]=access.owner;n["revision"]=access.revision;n["scope"]=access.scope;auto grants=sequence();
+    Node n;n["owner"]=access.owner;n["revision"]=access.revision;n["organization"]=access.organization;n["scope"]=access.scope;auto grants=sequence();
     for(const auto& [id,rights]:access.grants){Node row;row["player_id"]=id;row["rights"]=rights;grants.push_back(row);}n["grants"]=grants;return n;
 }
 BuildingAccess decode_access(const Node& n){
-    keys(n,{"owner","revision","scope","grants"});BuildingAccess a;
-    a.owner=integer(n["owner"]);a.revision=integer(n["revision"]);a.scope=static_cast<uint32_t>(integer(n["scope"],NAUTILUS_ASSET_SHARED));
+    keys(n,{"owner","revision","organization","scope","grants"});BuildingAccess a;
+    a.owner=integer(n["owner"]);a.organization=integer(n["organization"]);a.revision=integer(n["revision"]);a.scope=static_cast<uint32_t>(integer(n["scope"],NAUTILUS_ASSET_SHARED));
     const auto grants=n["grants"];require(grants.IsSequence()&&grants.size()<=128);
     for(const auto& row:grants){keys(row,{"player_id","rights"});require(a.grants.emplace(integer(row["player_id"]),static_cast<uint32_t>(integer(row["rights"],NAUTILUS_ASSET_PUBLIC_RIGHTS))).second);}
     return a;
@@ -208,7 +208,7 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
 }
 std::string GameHost::save()const{
     // 记录独立实体与显式关系，不需要任何初始玩家、星球或活动场景。
-    Node n;n["schema_version"]=12;n["tick"]=tick_;
+    Node n;n["schema_version"]=13;n["tick"]=tick_;
     auto universes=sequence();
     for(const auto& [id,v]:directory_.universes()){
         Node row;row["universe_id"]=id;row["seed"]=v.seed;universes.push_back(row);
@@ -251,6 +251,10 @@ std::string GameHost::save()const{
         Node row;row["player_id"]=id;row["login_key"]=p.login_key;players.push_back(row);
     }
     n["players"]=players;
+    auto organizations=sequence();
+    for(const auto& [org,leader]:this->organizations().leaders()){Node row;row["id"]=org;organizations.push_back(row);}n["organizations"]=organizations;
+    auto members=sequence();for(const auto& [player,m]:this->organizations().members()){Node row;row["player_id"]=player;row["organization"]=m.organization;row["rights"]=m.rights;members.push_back(row);}n["organization_members"]=members;
+    auto invites=sequence();for(const auto& [player,org]:this->organizations().invites()){Node row;row["player_id"]=player;row["organization"]=org;invites.push_back(row);}n["organization_invites"]=invites;
     auto receipts=sequence();
     for(const auto& [player,r]:asset_receipts_){
         Node row;row["player_id"]=player;row["serial"]=r.serial;row["tick"]=r.tick;
@@ -303,8 +307,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     // 候选宿主完成全部记录、资产与关系校验后才由调用方发布。
     require(!text.empty()&&text.size()<=8*1024*1024);
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
-    keys(n,{"schema_version","tick","universes","planets","scenes","generation","players","characters","relationships","asset_receipts"},{"local_selection"});
-    require(integer(n["schema_version"])==12);
+    keys(n,{"schema_version","tick","universes","planets","scenes","generation","players","characters","relationships","asset_receipts","organizations","organization_members","organization_invites"},{"local_selection"});
+    require(integer(n["schema_version"])==13);
     auto next=std::make_unique<GameHost>(root);
     next->tick_=integer(n["tick"],9007199254740991ULL);
     auto rows=[&](const Node& parent,const char* name){const auto list=parent[name];require(list.IsSequence());return list;};
@@ -345,6 +349,22 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
         keys(row,{"player_id","login_key"});require(row["login_key"].IsScalar());
         require(next->create_player(integer(row["player_id"]),row["login_key"].Scalar()));
     }
+    auto& organizations=next->domain_->organizations_;
+    for(const auto& row:rows(n,"organizations")){
+        keys(row,{"id"});const auto id=integer(row["id"]);
+        require(next->directory_.players().contains(id)&&organizations.create(id));
+    }
+    std::unordered_set<uint64_t> seen_members;
+    for(const auto& row:rows(n,"organization_members")){
+        keys(row,{"player_id","organization","rights"});const auto player=integer(row["player_id"]),org=integer(row["organization"]);
+        require(next->directory_.players().contains(player)&&seen_members.insert(player).second&&
+            organizations.restore_member(player,org,static_cast<uint32_t>(integer(row["rights"],NAUTILUS_ASSET_ALL))));
+    }
+    require(seen_members.size()==organizations.members().size());
+    for(const auto& row:rows(n,"organization_invites")){
+        keys(row,{"player_id","organization"});const auto player=integer(row["player_id"]),org=integer(row["organization"]);
+        require(next->directory_.players().contains(player)&&organizations.invite(org,player));
+    }
     for(const auto& row:rows(n,"asset_receipts")){
         keys(row,{"player_id","serial","tick","universe_id","scene_id","request","result"});
         const auto player=integer(row["player_id"]);
@@ -360,7 +380,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     // 持久 ACL 和生产任务必须指向有效的玩家身份；星球归属不影响资产。
     for(const auto& [id,scene]:next->directory_.scenes())if(const auto* surface=std::get_if<SurfaceSceneData>(&scene.data);surface&&surface->progress){
         for(const auto& row:surface->progress->building_access){
-            require(next->directory_.players().contains(row.access.owner));
+            require(row.access.scope==NAUTILUS_ASSET_SHARED?(!row.access.owner&&organizations.contains(row.access.organization)):
+                (!row.access.organization&&next->directory_.players().contains(row.access.owner)));
             for(const auto& [member,rights]:row.access.grants)require(next->directory_.players().contains(member));
         }
         for(const auto& row:surface->progress->facilities)if(row.job)require(next->directory_.players().contains(row.job->initiator));

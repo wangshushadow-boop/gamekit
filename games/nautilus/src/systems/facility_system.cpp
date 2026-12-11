@@ -41,7 +41,7 @@ nautilus_error WorldSystem::building_access(const ActorRuntime& player,uint64_t 
     if(!id||!reachable_building(player,id))return NAUTILUS_OUT_OF_REACH;
     const auto* a=construction_.access(id);if(!a)return NAUTILUS_INVALID_ARGUMENT;
     // 所有访问者可以读取权限投影，但仓库内容/任务数据需要 VIEW。
-    out={a->owner,a->revision,a->scope,a->permissions(principal(player))};return NAUTILUS_OK;
+    out={a->owner,a->revision,a->organization,a->scope,permissions(player,*a)};return NAUTILUS_OK;
 }
 nautilus_error WorldSystem::facility_state(const ActorRuntime& player,uint64_t id,nautilus_facility_state& out)const{
     out={};if(!principal(player))return NAUTILUS_DENIED;
@@ -90,7 +90,7 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
         ProductionJob job{next_job_id_,principal(player),now,now+duration,1,
             farm?"farm_crop":"furnace_recipe",farm?crop.seed_item:recipe.input_item,
             farm?crop.output_item:recipe.output_item,farm?1u:recipe.input_count,farm?crop.output_count:recipe.output_count,
-            construction_.access(id)->scope==NAUTILUS_ASSET_PUBLIC};
+            construction_.access(id)->scope!=NAUTILUS_ASSET_PRIVATE};
         auto [task,inserted]=production_jobs_.emplace(id,std::move(job));
         if(!inserted)return NAUTILUS_FACILITY_BUSY;
         // 扣料清单在 InventorySystem 内预先校验；失败删除候选任务。
@@ -152,7 +152,7 @@ bool WorldSystem::restore_facilities(const PlanetProgress& world){
                !job.started_at_ms||job.ready_at_ms<job.started_at_ms||job.ready_at_ms>253402300799999ULL||
                job.recipe_id!=(b->kind==NAUTILUS_FARMLAND?"farm_crop":"furnace_recipe")||!job.input_count||!job.output_count||
                !assets_.valid_item(job.input_item)||!assets_.valid_item(job.output_item))return false;
-            if(job.public_output!=(construction_.access(b->id)->scope==NAUTILUS_ASSET_PUBLIC))return false;
+            if(job.public_output!=(construction_.access(b->id)->scope!=NAUTILUS_ASSET_PRIVATE))return false;
             production_jobs_.emplace(row.building_id,job);
         }
     }

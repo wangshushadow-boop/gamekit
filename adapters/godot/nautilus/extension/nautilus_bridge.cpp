@@ -585,7 +585,7 @@ public:
     Dictionary building_access(int64_t id)const{
         nautilus_asset_access a{};Dictionary row;
         if(nautilus_get_building_access(ctx,id,&a)!=NAUTILUS_OK)return row;
-        row["owner"]=int64_t(a.owner);row["revision"]=int64_t(a.revision);row["scope"]=a.scope;row["permissions"]=a.permissions;
+        row["owner"]=int64_t(a.owner);row["organization"]=int64_t(a.organization);row["revision"]=int64_t(a.revision);row["scope"]=a.scope;row["permissions"]=a.permissions;
         return row;
     }
     int set_building_access(int64_t id,uint32_t scope,int64_t revision){return nautilus_set_building_access(ctx,id,scope,revision);}

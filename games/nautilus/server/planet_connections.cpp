@@ -74,7 +74,12 @@ void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,Cloc
         }
         p.collision_revision=g.physics_scene_revision();
         const auto* receipt=universe.asset_receipt(p.player.binding.player_id);
-        p.wire.output.insert(1,"\"player_id\":"+std::to_string(p.player.binding.player_id)+
+        const auto player=p.player.binding.player_id;
+        const auto& organizations=universe.organizations();const auto org=organizations.membership(player);
+        p.wire.output.insert(1,"\"organization\":{\"id\":"+std::to_string(org)+
+            ",\"rights\":"+std::to_string(organizations.permissions(org,player))+
+            ",\"invite\":"+std::to_string(organizations.invitation(player))+"},"+
+            "\"player_id\":"+std::to_string(player)+
             ",\"asset_seq\":"+std::to_string(receipt?receipt->serial:0)+
             ",\"asset_result\":"+std::to_string(receipt?receipt->result:0)+
             ",\"asset_tick\":"+std::to_string(receipt?receipt->tick:0)+

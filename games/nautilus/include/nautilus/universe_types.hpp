@@ -40,13 +40,13 @@ struct StoredItem {
     uint32_t quantity=0,slot_index=0;
 };
 // 建筑的归属不随星球转让。公共资产默认开放；私有/共享资产按实例授权。
-// 成员授权仅用于当前建筑，未来组织域可提供稳定的组织成员关系。
+// 私人资产按实例授权；组织资产通过独立组织成员关系授权。
 struct BuildingAccess {
-    uint64_t owner=0,revision=1;
+    uint64_t owner=0,revision=1,organization=0;
     uint32_t scope=NAUTILUS_ASSET_PUBLIC;
     std::map<uint64_t,uint32_t> grants;
     uint32_t permissions(uint64_t player)const noexcept{
-        if(!player)return 0;
+        if(!player||scope==NAUTILUS_ASSET_SHARED)return 0;
         if(player==owner)return NAUTILUS_ASSET_ALL;
         if(scope==NAUTILUS_ASSET_PUBLIC)return NAUTILUS_ASSET_PUBLIC_RIGHTS;
         const auto i=grants.find(player);

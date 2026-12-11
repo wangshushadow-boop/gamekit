@@ -3,7 +3,7 @@
 #include "nautilus/systems/construction_system.hpp"
 #include "nautilus/systems/player_assets_system.hpp"
 #include "nautilus/planet.hpp"
-#include "nautilus/game_rules.hpp"
+#include "nautilus/organizations.hpp"
 #include <map>
 #include "nautilus/universe_types.hpp"
 namespace nautilus {
@@ -11,15 +11,19 @@ namespace nautilus {
 class WorldSystem {
 public:
     WorldSystem(const Config& config,const SystemScheduler& scheduler,SpatialSystem& spatial,
-        const Planet& planet,ActorRegistry& actors,PlayerAssetsSystem& assets,MessageSink messages={})
-        :config_(config),scheduler_(scheduler),spatial_system_(spatial),planet_(planet),actors_(actors),assets_(assets),messages_(messages){}
+        const Planet& planet,ActorRegistry& actors,PlayerAssetsSystem& assets,MessageSink messages={},const OrganizationDirectory* organizations=nullptr)
+        :config_(config),scheduler_(scheduler),spatial_system_(spatial),planet_(planet),actors_(actors),assets_(assets),messages_(messages),organizations_(organizations){}
     void initialize();
     static uint64_t principal(const ActorRuntime& actor)noexcept{
         return actor.present()&&actor.mode!=NAUTILUS_REST?actor.controller.player_id:0;
     }
     uint32_t permissions(const ActorRuntime& actor,uint64_t id)const noexcept{
-        const auto* access=construction_.access(id);return access?access->permissions(principal(actor)):0;
+        const auto* access=construction_.access(id);return access?permissions(actor,*access):0;
     }
+    uint32_t permissions(const ActorRuntime& actor,const BuildingAccess& access)const noexcept{
+        return access.scope==NAUTILUS_ASSET_SHARED?(organizations_?organizations_->permissions(access.organization,principal(actor)):0):access.permissions(principal(actor));
+    }
+    uint64_t organization(const ActorRuntime& actor)const noexcept{return organizations_?organizations_->membership(principal(actor)):0;}
     nautilus_error building_access(const ActorRuntime&,uint64_t,nautilus_asset_access&)const;
     nautilus_error set_building_access(const ActorRuntime& actor,uint64_t id,uint32_t scope,uint64_t revision){
         return construction_.set_access(*this,actor,id,scope,revision);
@@ -82,6 +86,7 @@ private:
     ActorRegistry& actors_;
     PlayerAssetsSystem& assets_;
     MessageSink messages_;
+    const OrganizationDirectory* organizations_=nullptr;
     uint64_t friendship_=0;
     std::vector<nautilus_bush> bushes_;
     std::vector<nautilus_resource> resources_;

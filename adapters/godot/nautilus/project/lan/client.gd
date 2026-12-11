@@ -32,6 +32,9 @@ var access_member:=LineEdit.new()
 var access_rights:=SpinBox.new()
 var facility_buttons:Dictionary={}
 var facility_label:=Label.new()
+var organization_label:=Label.new()
+var organization_target:=LineEdit.new()
+var organization_rights:=SpinBox.new()
 var facility_panel:=VBoxContainer.new()
 var destinations:=OptionButton.new()
 var planets:Array=[]
@@ -136,6 +139,7 @@ func _ready()->void:
 	row.add_child(placement_scope)
 	button(row,"放置",func():send("B","%d %d"%[building.selected+1,placement_scope.selected]))
 	setup_facilities(hud)
+	setup_organization(hud)
 	var invite:=Button.new()
 	invite.text="复制网页加入码"
 	invite.pressed.connect(func():DisplayServer.clipboard_set(discovery.public_ticket))
@@ -236,7 +240,7 @@ func stop(reason:String)->void:
 
 func send(kind:String,args:String,continuous:bool=false)->void:
 	if latest.is_empty():return
-	var asset:bool=kind in ["K","W","E","U","M","P","G","F","C","B","R","J"]
+	var asset:bool=kind in ["K","W","E","U","M","P","G","F","C","B","R","J","O"]
 	if asset and asset_pending:
 		status.text="等待上次资产事务确认"
 		return
@@ -279,6 +283,26 @@ func flush_controls()->void:
 func switch_item()->void:
 	if bag.selected>=0 and int(latest.items[bag.selected][5])==0:
 		send("S",str(int(latest.items[bag.selected][0])))
+
+func setup_organization(parent:Control)->void:
+	var panel:=VBoxContainer.new()
+	parent.add_child(panel)
+	panel.add_child(organization_label)
+	var row:=HBoxContainer.new()
+	panel.add_child(row)
+	organization_target.placeholder_text="玩家ID/组织ID"
+	row.add_child(organization_target)
+	organization_rights.min_value=0
+	organization_rights.max_value=127
+	organization_rights.value=27
+	organization_rights.tooltip_text="查看1 存入2 取出4 使用8 领取16 拆除32 管理64"
+	row.add_child(organization_rights)
+	for entry in [[1,"创建组织"],[2,"邀请"],[3,"接受"],[4,"离开"],[5,"成员权限"]]:
+		var action:int=entry[0]
+		button(row,entry[1],func():
+			var target:int=organization_target.text.to_int()
+			if action==3:target=int(latest.get("organization",{}).get("invite",target))
+			send("O","%d %d %d"%[action,target,int(organization_rights.value)]))
 
 func setup_facilities(parent:Control)->void:
 	parent.add_child(facility_panel)
@@ -350,7 +374,7 @@ func refresh_facility_controls()->void:
 	var kind:int=row.get("kind",0)
 	var phase:int=row.get("phase",-1)
 	var scope:int=row.get("scope",0)
-	facility_label.text="靠近建筑后可操作" if row.is_empty() else "归属 %d · %s · %s"%[int(row.owner),["公共","私人","共享"][scope],["待生产","生产中","可领取"][phase] if phase>=0 and kind in [4,5] else "设施"]
+	facility_label.text="靠近建筑后可操作" if row.is_empty() else "归属 %d · %s · %s"%[int(row.get("organization",0)) if int(row.scope)==2 else int(row.owner),["公共","私人","组织"][scope],["待生产","生产中","可领取"][phase] if phase>=0 and kind in [4,5] else "设施"]
 	var item_id:int=stored_choice.get_item_metadata(stored_choice.selected) if stored_choice.selected>=0 else 0
 	var prior:Array=[]
 	for i in stored_choice.item_count:prior.append(stored_choice.get_item_metadata(i))
@@ -373,7 +397,7 @@ func refresh_facility_controls()->void:
 			6:allowed=kind==5 and bool(row.get("claimable",false))
 			8:allowed=(rights&32)!=0
 			9:allowed=(rights&64)!=0
-			10:allowed=(rights&64)!=0 and scope!=0
+			10:allowed=(rights&64)!=0 and scope==1
 			11:allowed=bool(row.get("cancellable",false))
 		facility_buttons[action].disabled=not allowed
 
@@ -557,6 +581,8 @@ func receive(packet:Dictionary)->void:
 		asset_pending=0
 		asset_pending_network=0
 	refresh_facilities()
+	var org:Dictionary=packet.get("organization",{})
+	organization_label.text="组织 %d · 权限 %d · 邀请 %d"%[int(org.get("id",0)),int(org.get("rights",0)),int(org.get("invite",0))]
 	if packet.has("live_rules"):
 		if not tuning.sync_rules(packet.live_rules,int(packet.seat)==1,int(packet.tuning_ack),str(packet.tuning_error).hex_decode().get_string_from_utf8()):
 			stop("本机无法加载服务端配置："+tuning.status.text)

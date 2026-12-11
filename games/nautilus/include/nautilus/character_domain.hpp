@@ -3,6 +3,7 @@
 #include "nautilus/systems/economy_system.hpp"
 #include "nautilus/actor/actor_runtime.hpp"
 #include "nautilus/scene_types.hpp"
+#include "nautilus/organizations.hpp"
 #include <optional>
 #include <map>
 namespace nautilus {
@@ -25,6 +26,7 @@ public:
     void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
     void set_creation_profile(Config profile){profile_=std::move(profile);}
     gamekit::character::CharacterManager& characters()noexcept{return characters_;}
+    const OrganizationDirectory& organizations()const noexcept{return organizations_;}
     uint64_t asset_revision()const noexcept{return inventory_.revision();}
     auto inventory_storage()const noexcept{return inventory_.storage();}
     auto economy_storage()const noexcept{return economy_.storage();}
@@ -35,6 +37,7 @@ private:
     bool release_residence(uint64_t id,SceneAddress address)noexcept;
     bool transfer_residence(uint64_t id,SceneAddress from,SceneAddress to)noexcept;
     void release_assets(CharacterState& state);
+    OrganizationDirectory organizations_;
     Config profile_;
     gamekit::character::CharacterManager characters_;
     InventorySystem inventory_{characters_,profile_};

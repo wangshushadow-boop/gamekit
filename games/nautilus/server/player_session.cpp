@@ -85,6 +85,11 @@ bool PlayerSession::receive(GameHost& world, const std::array<std::string, 2>& c
         reliable_seq=std::max(reliable_seq,seq);
         const auto request=op+" "+args;
         auto outcome=world.transact_asset(binding.player_id,source,asset_serial,request,[&]()->std::optional<int32_t>{
+            if(op=="O"){
+                std::istringstream org(args);uint32_t action,rights;uint64_t target;
+                if(!(org>>action>>target>>rights)||!(org>>std::ws).eof())return std::nullopt;
+                return world.organization_action(binding.player_id,action,target,rights);
+            }
             if(op=="G"){
                 std::istringstream grant(args);uint64_t id,member;
                 if(!(grant>>id>>member))return std::nullopt;

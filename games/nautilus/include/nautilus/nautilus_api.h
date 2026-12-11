@@ -73,7 +73,7 @@ enum { NAUTILUS_ASSET_VIEW=1, NAUTILUS_ASSET_DEPOSIT=2, NAUTILUS_ASSET_WITHDRAW=
        NAUTILUS_ASSET_USE=8, NAUTILUS_ASSET_CLAIM=16, NAUTILUS_ASSET_REMOVE=32,
        NAUTILUS_ASSET_MANAGE=64, NAUTILUS_ASSET_PUBLIC_RIGHTS=63, NAUTILUS_ASSET_ALL=127 };
 typedef struct nautilus_asset_access {
-    uint64_t owner,revision;
+    uint64_t owner,revision,organization;
     uint32_t scope,permissions;
 } nautilus_asset_access;
 typedef struct nautilus_facility_state {

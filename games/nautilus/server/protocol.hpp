@@ -6,7 +6,7 @@
 
 namespace nautilus::lan {
 inline bool asset_command(std::string_view op){
-    return op=="K"||op=="W"||op=="E"||op=="U"||op=="M"||op=="P"||op=="G"||op=="F"||op=="C"||op=="B"||op=="R"||op=="J";
+    return op=="K"||op=="W"||op=="E"||op=="U"||op=="M"||op=="P"||op=="G"||op=="F"||op=="C"||op=="B"||op=="R"||op=="J"||op=="O";
 }
 inline bool world_asset_action(uint32_t action){
     return action==NAUTILUS_INTERACT||action==NAUTILUS_PLANT||(action>=NAUTILUS_BUY_BERRY&&action<=NAUTILUS_EQUIP_BASIC_TOOL);
@@ -206,7 +206,7 @@ inline std::string snapshot(SurfaceScene& g,const SurfaceScene::LocalView& view,
         if(g.player_building_access(session,building.id,access)!=NAUTILUS_OK)continue;
         if(!first_facility)o<<',';first_facility=false;
         o<<"{\"id\":"<<building.id<<",\"kind\":"<<building.kind<<",\"owner\":"<<access.owner
-         <<",\"scope\":"<<access.scope<<",\"revision\":"<<access.revision<<",\"permissions\":"<<access.permissions;
+         <<",\"organization\":"<<access.organization<<",\"scope\":"<<access.scope<<",\"revision\":"<<access.revision<<",\"permissions\":"<<access.permissions;
         nautilus_facility_state state{};
         if(g.player_facility_state(session,building.id,state)==NAUTILUS_OK){
             o<<",\"phase\":"<<state.phase<<",\"capacity\":"<<state.capacity<<",\"remaining_ms\":"<<state.remaining_ms

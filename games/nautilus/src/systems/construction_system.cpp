@@ -48,6 +48,8 @@ bool ConstructionSystem::preview(const WorldSystem& world, const ActorRuntime& a
 
 uint32_t ConstructionSystem::place(WorldSystem& world, const ActorRuntime& actor, uint32_t kind, double rotation_rad,uint32_t scope) {
     if(scope>NAUTILUS_ASSET_SHARED)return NAUTILUS_PLACE_BLOCKED;
+    const auto org=scope==NAUTILUS_ASSET_SHARED?world.organization(actor):0;
+    if(scope==NAUTILUS_ASSET_SHARED&&(!org||!(world.organizations_->permissions(org,WorldSystem::principal(actor))&NAUTILUS_ASSET_MANAGE)))return NAUTILUS_OWNERSHIP_REQUIRED;
     const auto* def = world.config_.home.building(kind);
     if (!def) return NAUTILUS_NO_BUILDING;
     if (!world.assets_.owned_count(actor.id,def->kit_item)) return NAUTILUS_NEED_MATERIALS;
@@ -57,7 +59,7 @@ uint32_t ConstructionSystem::place(WorldSystem& world, const ActorRuntime& actor
     // 提前预留内存。扣除套件后只执行不会分配内存的状态提交。
     buildings_.reserve(buildings_.size() + 1);
     building.id=next_id_;
-    auto [entry,inserted]=access_.emplace(building.id,BuildingAccess{WorldSystem::principal(actor),1,scope,{}});
+    auto [entry,inserted]=access_.emplace(building.id,BuildingAccess{org?0:WorldSystem::principal(actor),1,org,scope,{}});
     if(!inserted)throw std::logic_error("duplicate building access");
     try{
         if(!world.assets_.consume_one(actor.id,def->kit_item)){access_.erase(entry);return NAUTILUS_NEED_MATERIALS;}
@@ -103,8 +105,9 @@ bool ConstructionSystem::restore(const WorldSystem& world, const PlanetProgress&
     if(state.building_access.size()!=buildings_.size())return false;
     for(const auto& row:state.building_access){
         const auto& a=row.access;
-        if(!a.owner||!a.revision||a.scope>NAUTILUS_ASSET_SHARED||a.grants.size()>128||
-           (a.scope==NAUTILUS_ASSET_PUBLIC&&!a.grants.empty())||
+        if(!a.revision||a.scope>NAUTILUS_ASSET_SHARED||a.grants.size()>128||
+           (a.scope==NAUTILUS_ASSET_SHARED?(!a.organization||a.owner):(a.organization||!a.owner))||
+           (a.scope!=NAUTILUS_ASSET_PRIVATE&&!a.grants.empty())||
            std::none_of(buildings_.begin(),buildings_.end(),[&](const auto& b){return b.id==row.building_id;}))return false;
         for(const auto& [member,rights]:a.grants)if(!member||member==a.owner||!rights||(rights&~NAUTILUS_ASSET_PUBLIC_RIGHTS))return false;
         if(!access_.emplace(row.building_id,a).second)return false;
@@ -124,18 +127,22 @@ nautilus_error ConstructionSystem::set_access(WorldSystem& world,const ActorRunt
     const auto* building=world.reachable_building(actor,id);
     if(!building)return NAUTILUS_OUT_OF_REACH;
     auto& a=access_.at(id);
-    if(!(a.permissions(WorldSystem::principal(actor))&NAUTILUS_ASSET_MANAGE))return NAUTILUS_DENIED;
+    if(!(world.permissions(actor,a)&NAUTILUS_ASSET_MANAGE))return NAUTILUS_DENIED;
     if(a.revision!=revision||a.revision==UINT64_MAX)return NAUTILUS_STALE_REVISION;
     if(a.scope==scope)return NAUTILUS_OK;
+    // 组织资产不允许成员私有化；须按组织规则拆除、回收或重建。
+    if(a.scope==NAUTILUS_ASSET_SHARED)return NAUTILUS_DENIED;
+    const auto org=scope==NAUTILUS_ASSET_SHARED?world.organization(actor):0;
+    if(scope==NAUTILUS_ASSET_SHARED&&(!org||!(world.organizations_->permissions(org,WorldSystem::principal(actor))&NAUTILUS_ASSET_MANAGE)))return NAUTILUS_DENIED;
     // 禁止通过权限切换私有化已有公共物资或正在执行的任务。
     if(world.facility_occupied(id))return NAUTILUS_FACILITY_BUSY;
-    a.scope=scope;a.grants.clear();++a.revision;return NAUTILUS_OK;
+    a.scope=scope;a.organization=org;if(org)a.owner=0;a.grants.clear();++a.revision;return NAUTILUS_OK;
 }
 nautilus_error ConstructionSystem::grant(WorldSystem& world,const ActorRuntime& actor,uint64_t id,uint64_t member,uint32_t rights,uint64_t revision){
     if(!id||!member||!revision||(rights&~NAUTILUS_ASSET_PUBLIC_RIGHTS))return NAUTILUS_INVALID_ARGUMENT;
     if(!world.reachable_building(actor,id))return NAUTILUS_OUT_OF_REACH;
     auto& a=access_.at(id);
-    if(!(a.permissions(WorldSystem::principal(actor))&NAUTILUS_ASSET_MANAGE)||member==a.owner||a.scope==NAUTILUS_ASSET_PUBLIC)return NAUTILUS_DENIED;
+    if(!(world.permissions(actor,a)&NAUTILUS_ASSET_MANAGE)||member==a.owner||a.scope!=NAUTILUS_ASSET_PRIVATE)return NAUTILUS_DENIED;
     if(a.revision!=revision||a.revision==UINT64_MAX)return NAUTILUS_STALE_REVISION;
     if(const auto task=world.production_jobs_.find(id);task!=world.production_jobs_.end()&&
        !task->second.public_output&&task->second.initiator==member&&

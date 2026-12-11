@@ -12,7 +12,7 @@ const visualAssets=Promise.all([loadCameraConfig(),loadArt().catch(()=>null)]);
 const keys=new Set();
 let socket=null,state=null,draw=null,map=null,sequence=0,timer=0,lastFrame=0,raf=0;
 let heading=null,items=[],facilities=[],assetPending=0,assetPendingNetwork=0;
-const assetCommands=new Set(['K','W','E','U','M','P','G','F','C','B','R','J']);
+const assetCommands=new Set(['K','W','E','U','M','P','G','F','C','B','R','J','O']);
 
 let realtime=null;
 const poses=new Map(),remoteBuffers=new Map();
@@ -140,7 +140,7 @@ function receive(packet,config,art){
         duration:row.duration_s,elapsed:row.elapsed_s,
         equipment_visuals:row.gears.filter((id,i)=>id&&(i!==1||!map.visuals[row.gears[0]][1])).map(id=>map.visuals[id][0])}]));
     const own=combat.get(player.id);
-    state={scope:scope(packet),assetSeq:Number(packet.asset_seq??0),universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
+    state={scope:scope(packet),assetSeq:Number(packet.asset_seq??0),organization:packet.organization??{},universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
         universe:{current_planet_id:map.planet_id},planet:{style:map.style,weather:packet.weather},height:own.height,stance:own.stance,
         estate:{day_fraction:packet.day,resources:map.resources.map(([p,kind],i)=>({p,kind,ready:packet.resources[i]})),
             buildings:packet.buildings.map(([id,kind,p,f])=>({id,kind,p,f}))},
@@ -159,6 +159,7 @@ function receive(packet,config,art){
     }
     if(assetPending&&(state.assetSeq>=assetPending||Number(packet.reliable_ack??0)>=assetPendingNetwork)){assetPending=0;assetPendingNetwork=0;}
     facilities=packet.facilities??[];refreshFacilities();
+    $('org-state').textContent='组织 '+(state.organization.id??0)+' · 权限 '+(state.organization.rights??0)+' · 邀请 '+(state.organization.invite??0);
     status.textContent='星球 '+packet.planet_id+' · 玩家 '+packet.player_id+' · 本星球 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
     if(packet.result===8)status.textContent+=' · 无法前往所选星球';
 }
@@ -212,15 +213,20 @@ function refreshFacilities(){
     const names=['','长椅','小屋','仓库','灵田','丹炉'];
     replaceOptions($('facility'),facilities.map(row=>[row.id,names[row.kind]+' #'+row.id]));
     const f=chosenFacility(),rights=f?.permissions??0,kind=f?.kind??0,phase=f?.phase??-1;
-    $('facility-state').textContent=f?'归属 '+f.owner+' · '+['公共','私人','共享'][f.scope]+(kind===4||kind===5?' · '+(['待生产','生产中','可领取'][phase]??''): ''):'靠近建筑后可操作';
+    $('facility-state').textContent=f?'归属 '+(f.scope===2?f.organization:f.owner)+' · '+['公共','私人','组织'][f.scope]+(kind===4||kind===5?' · '+(['待生产','生产中','可领取'][phase]??''): ''):'靠近建筑后可操作';
     replaceOptions($('stored'),(f?.items??[]).map(x=>[x[0],x[2]+' ×'+x[3]]));
     for(const button of controls.querySelectorAll('[data-facility]')){
         const op=Number(button.dataset.facility);
         button.disabled=!({1:kind===3&&(rights&2),2:kind===3&&(rights&4)&&$('stored').options.length,
             3:kind===4&&phase===0&&(rights&25)===25,4:kind===4&&f?.claimable,5:kind===5&&phase===0&&(rights&25)===25,
-            6:kind===5&&f?.claimable,8:rights&32,9:rights&64,10:(rights&64)&&f?.scope!==0,11:f?.cancellable}[op]);
+            6:kind===5&&f?.claimable,8:rights&32,9:rights&64,10:(rights&64)&&f?.scope===1,11:f?.cancellable}[op]);
     }
 }
+for(const button of controls.querySelectorAll('[data-org]'))button.onclick=()=>{
+    if(!state)return;
+    const op=Number(button.dataset.org),target=op===3?state.organization.invite:Number($('org-target').value)||0;
+    send('O',[op,target,Number($('org-rights').value)||0].join(' '));
+};
 $('facility').onchange=refreshFacilities;
 $('craft').onclick=()=>send('C',$('build-kind').value);
 $('build').onclick=()=>send('B',[$('build-kind').value,$('placement-scope').value].join(' '));

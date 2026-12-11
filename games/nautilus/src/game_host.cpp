@@ -89,6 +89,20 @@ bool GameHost::destroy_scene(uint64_t id){
     if(directory_.mounts().contains(id)||scenes_.contains(id))return false;
     return directory_.remove_scene(id);
 }
+nautilus_error GameHost::organization_action(uint64_t player,uint32_t op,uint64_t target,uint32_t rights){
+    if(!online_.contains(player))return NAUTILUS_DENIED;
+    auto& organizations=domain_->organizations_;
+    bool ok=false;
+    switch(op){
+        case 1:ok=organizations.create(player);break;
+        case 2:if(!directory_.players().contains(target))return NAUTILUS_INVALID_ARGUMENT;ok=organizations.invite(player,target);break;
+        case 3:ok=organizations.accept(player,target);break;
+        case 4:ok=organizations.leave(player);break;
+        case 5:ok=organizations.role(player,target,rights);break;
+        default:return NAUTILUS_INVALID_ARGUMENT;
+    }
+    return ok?NAUTILUS_OK:NAUTILUS_DENIED;
+}
 const GameHost::AssetReceipt* GameHost::asset_receipt(uint64_t player)const noexcept{
     const auto it=asset_receipts_.find(player);return it==asset_receipts_.end()?nullptr:&it->second;
 }
@@ -113,7 +127,7 @@ std::optional<int32_t> GameHost::transact_asset(uint64_t player,SceneAddress add
     return result;
 }
 bool GameHost::destroy_player(uint64_t id){
-    if(online_.contains(id))return false;
+    if(online_.contains(id)||organizations().references(id))return false;
     // 持久资产关系仍引用该玩家时禁止删除身份。
     for(const auto& [scene_id,scene]:directory_.scenes()){
         const auto live=scenes_.find(scene_id);

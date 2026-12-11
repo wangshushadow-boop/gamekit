@@ -16,13 +16,18 @@
 <label>背包 <select id="items"></select></label><button id="equip">装备</button>
 <details><summary>建造与设施</summary>
 <label>建筑 <select id="build-kind"><option value="1">长椅</option><option value="2">小屋</option><option value="3">仓库</option><option value="4">灵田</option><option value="5">丹炉</option></select></label>
-<button id="craft">制作</button><label>初始权限 <select id="placement-scope"><option value="0">公共</option><option value="1">私人</option><option value="2">共享</option></select></label><button id="build">建造</button>
+<button id="craft">制作</button><label>初始权限 <select id="placement-scope"><option value="0">公共</option><option value="1">私人</option><option value="2">组织</option></select></label><button id="build">建造</button>
 <label>附近建筑 <select id="facility"></select></label><p id="facility-state"></p>
 <label>仓库 <select id="stored"></select></label><input id="transfer-amount" type="number" min="1" max="999" value="1" aria-label="转移数量">
 <button data-facility="1">存入</button><button data-facility="2">取出</button>
 <button data-facility="3">播种</button><button data-facility="4">收获</button><button data-facility="5">炼制</button><button data-facility="6">领取</button><button data-facility="8">拆除</button><button data-facility="11">取消生产</button>
-<label>访问范围 <select id="asset-scope"><option value="0">公共</option><option value="1">私人</option><option value="2">共享</option></select></label><button data-facility="9">设置权限</button>
+<label>访问范围 <select id="asset-scope"><option value="0">公共</option><option value="1">私人</option><option value="2">组织</option></select></label><button data-facility="9">设置权限</button>
 <label>授权玩家ID <input id="asset-member" inputmode="numeric"></label><label>权限位 <input id="asset-rights" type="number" min="0" max="63" value="31" title="查看1 存入2 取出4 使用8 领取16 拆除32；0撤销"></label><button data-facility="10">授权</button>
+</details>
+<details><summary>组织</summary><p id="org-state"></p>
+<label>玩家 ID <input id="org-target" inputmode="numeric"></label>
+<label>角色权限 <input id="org-rights" type="number" min="0" max="127" value="27"></label>
+<button data-org="1">创建组织</button><button data-org="2">邀请</button><button data-org="3">接受邀请</button><button data-org="4">离开</button><button data-org="5">成员权限</button>
 </details><button id="leave">离开世界</button></section>
 </main>
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>

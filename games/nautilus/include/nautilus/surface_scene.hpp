@@ -261,7 +261,7 @@ private:
     SessionEvents events_;
     MessageSink messages_{this,[](void* u,uint32_t message){static_cast<SurfaceScene*>(u)->say(message);}};
     PlayerAssetsSystem player_assets_{config_,actors_,characters_,inventory_system_,economy_system_,action_system_,weapon_system_,ability_system_,messages_};
-    WorldSystem world_system_{config_,scheduler_,spatial_system_,planet_,actors_,player_assets_,messages_};
+    WorldSystem world_system_{config_,scheduler_,spatial_system_,planet_,actors_,player_assets_,messages_,&domain_->organizations()};
     EnvironmentSystem environment_system_;
     SurfaceCombatExecutor combat_executor_{config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,
         spatial_system_,movement_system_,action_system_,combat_system_,planet_,world_system_.resources(),world_system_.scenery(),world_system_.buildings(),environment_system_.tick(),combat_effects()};
