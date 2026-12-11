@@ -162,7 +162,8 @@ int main(int argc,char** argv){
             },nullptr,nullptr,nullptr,nullptr,true},
         {}
     };
-    MotionController::select_target(actor,2,config,weapons,abilities,actions.attack_range(actor),walking.world,actions.spatial_rules());
+    actions.cancel_attack(actor);actions.set_world_query(walking.world);
+    CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,2,{},actor.id}));
     CHECK(actor.combat->melee_target_==2&&actor.attack_motion.remaining_m>.5);
     const auto initial=actor.pose.p;
     const double budget=actor.attack_motion.remaining_m,elapsed=timeline.elapsed();

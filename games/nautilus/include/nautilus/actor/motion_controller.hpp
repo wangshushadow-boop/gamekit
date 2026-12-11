@@ -15,7 +15,14 @@ struct MotionBodyState {
 struct AttackMotionState {
     double remaining_m=0;
     Vec3 facing_from{},facing_to{};
+    std::optional<Vec3> requested_facing;
     bool approaching()const noexcept{return remaining_m>0;}
+    // 能力域提交接敌/转向请求；运动域独占预算的消费与实际朝向更新。
+    void request(Vec3 from,Vec3 to,double distance,bool immediate=false) noexcept{
+        facing_from=from;facing_to=to;remaining_m=distance;
+        requested_facing=immediate?std::optional<Vec3>{to}:std::nullopt;
+    }
+    void cancel() noexcept{*this={};}
 };
 struct JumpMotionState {
     double jump_charge_s_=0;
@@ -97,24 +104,35 @@ struct MotionIntent {
 };
 struct ActorRuntime;
 struct StatusState;
-struct ActorMotionPort;
 struct ActorWorldQuery;
 struct AbilityTick;
-struct Config;
-class AbilitySystem;
-class WeaponSystem;
-class CombatGeometry;
-class ActionSystem;
+struct ActorMotionFacts {double walk_speed=0,environment_scale=1;};
+struct ActorMotionPort {
+    void* user=nullptr;
+    ActorMotionFacts (*facts)(void*,const ActorRuntime&)=nullptr;
+    double (*adjust_speed)(void*,Pose,double)=nullptr;
+    bool (*submit)(void*,ActorRuntime&,const MotionStep&,double)=nullptr;
+};
+// 能力到运动的只读值接口：无动作系统指针、装备定义或时间线写权限。
+struct AttackMotionFacts {
+    uint64_t target=0;
+    double stop_m=0,max_approach_m=0,turn_speed=0,windup_s=0;
+    bool active=false,preparing=false;
+};
+struct ActorMotionInput {
+    MotionIntent intent;
+    DodgeMotion dodge;
+    AttackMotionFacts attack;
+    MotionContribution action_motion;
+    bool continuous=false,exclusive_action=false;
+};
 // 共享意图仲裁；空间投影、距离、朝向与物理反馈由场景策略提供。
 class MotionController {
 public:
     static bool eligible(const ActorRuntime&) noexcept;
-    static void cancel_attack_motion(ActorRuntime&) noexcept;
-    static void face_target(ActorRuntime&,Vec3,const ActorSpatialRules&) noexcept;
-    static void select_target(ActorRuntime&,uint64_t,const Config&,const WeaponSystem&,const AbilitySystem&,double range,const ActorWorldQuery&,const ActorSpatialRules&);
     static MotionContribution consume_force(StatusState&,Pose,double dt,const ActorSpatialRules&) noexcept;
-    static bool step(ActorRuntime&,ActionSystem&,const ActorMotionPort&,const ActorWorldQuery&);
-    static bool prepare_attack(ActorRuntime&,ActionSystem&,const ActorWorldQuery&,bool approaching);
-    static void finish_attack(ActorRuntime&,ActionSystem&,const ActorWorldQuery&,const AbilityTick&,bool approaching);
+    static bool step(ActorRuntime&,ActorMotionInput,const ActorMotionPort&,const ActorWorldQuery&,const ActorSpatialRules&);
+    static void prepare_facing(ActorRuntime&,const AttackMotionFacts&,const ActorWorldQuery&,const ActorSpatialRules&,bool approaching);
+    static void finish_facing(ActorRuntime&,const AttackMotionFacts&,const ActorWorldQuery&,const ActorSpatialRules&,const AbilityTick&,bool approaching);
 };
 }

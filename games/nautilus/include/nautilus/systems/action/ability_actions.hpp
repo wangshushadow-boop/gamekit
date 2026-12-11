@@ -35,6 +35,7 @@ public:
     bool start_innate(const AbilityRequest& request);
     void tick_attack_hold(ActorRuntime& actor,double dt);
 private:
+    void select_target(ActorRuntime&,ActorId);
     bool can_begin_prepare(const ActorRuntime& actor,const AttackDefinition& definition) const;
     ActionContext& ctx_;
     const ActionQueries& queries_;

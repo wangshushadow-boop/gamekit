@@ -269,6 +269,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         auto& a=step.actors[index];
         // 普通动物仍使用原轻量自身能力，不为其分配人形能力查询及库存状态。
         if(!a.ai_controlled()||a.kind!=NAUTILUS_PLAYER||a.mode==NAUTILUS_REST)continue;
+        if(is_innate_action(a.state.body().timeline.id()))continue;
         const auto options=step.effects.ability_options(step.effects.user,a,0);
         const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
         const double sense=tactics.alert_range_m;

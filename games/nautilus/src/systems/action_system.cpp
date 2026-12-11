@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -112,6 +113,47 @@ void ActionSystem::pause(ActorRuntime& actor) {
     if(actor.stance_==NAUTILUS_DODGE||actor.stance_==NAUTILUS_STEP_DODGE||actor.stance_==NAUTILUS_GUARD)actor.stance_=NAUTILUS_WALK;
 }
 
+AttackMotionFacts ActionSystem::attack_motion_facts(const ActorRuntime& actor)const noexcept{
+    if(!actor.combat)return {};
+    const auto& c=*actor.combat;
+    const auto& profile=ctx_.weapon_system_.profile(c.attack_gear_).attack;
+    return {c.melee_target_.value_or(0),profile?profile->approach_distance_m:0.,
+        std::max(ctx_.config_.melee_assist_range_m,attack_range(actor)),ctx_.config_.turn_speed,c.attack_windup_,
+        attack_remaining(actor)>0,preparing_attack(actor)};
+}
+ActorMotionInput ActionSystem::motion_input(ActorRuntime& actor,ActorMotionFacts facts){
+    ActorMotionInput result;
+    result.attack=attack_motion_facts(actor);
+    const auto active=execution(actor);
+    if(active.kind==AbilityKind::contact_charge){
+        result.exclusive_action=true;
+        result.intent.blocked=status_rules().hit_stun_pauses&&actor.status.staggered();
+        if(active.phase==AbilityPhase::active)
+            result.action_motion={MotionSource::action,{},ctx_.config_.charge_speed*motion_step_s,motion_step_s,
+                std::numeric_limits<double>::infinity(),false,false};
+    }else if(actor.control&&actor.combat){
+        result.continuous=true;
+        result.intent=prepare_motion(actor,motion_step_s,facts.walk_speed,facts.environment_scale,has_projectile(movement_attack_gear(actor)));
+        result.dodge=begin_dodge_step(actor,motion_step_s);
+    }else{
+        result.intent.speed=facts.walk_speed;result.intent.environment_scale=facts.environment_scale;
+        result.intent.blocked=status_rules().hit_stun_pauses&&actor.status.staggered();
+    }
+    return result;
+}
+bool ActionSystem::prepare_weapon(ActorRuntime& actor,bool approaching){
+    const auto active=execution(actor);auto& c=*actor.combat;
+    if(active.kind==AbilityKind::none||active.phase==AbilityPhase::approach||approaching)c.action_direction_={};
+    else if(active.tracks_direction()&&active.gear&&(!c.effect_started_||active.kind==AbilityKind::aim)&&ctx_.world_.geometry){
+        if(const auto aim=resolve_actor_aim(actor,active,ctx_.weapon_system_,ctx_.world_))c.action_direction_=action_direction(aim->origin,aim->point);
+    }
+    if(!active.is_weapon()||actor.status.staggered())return approaching;
+    const auto missing=[&](ActorId target){return target&&target!=UINT64_MAX&&
+        (!ctx_.world_.target||!ctx_.world_.target(ctx_.world_.user,actor,target));};
+    if(ctx_.world_.partial_world&&((active.kind==AbilityKind::projectile&&!c.effect_started_&&missing(active.target))||
+       (preparing_attack(actor)&&missing(c.attack_press_target_))))return true;
+    return approaching;
+}
 MotionIntent ActionSystem::prepare_motion(ActorRuntime& actor,double dt,double walk_speed,double environment_scale,bool projectile){
     const auto& c=ctx_.config_;auto& input=*actor.control;
     actor.stance_=NAUTILUS_WALK;

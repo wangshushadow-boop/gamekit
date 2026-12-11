@@ -65,7 +65,7 @@ std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterM
     require(co::calculate_effect({to.value.health,to.value.effective_attributes.max_health,-out.attack.final_damage},effect)==COMBAT_OK,"combat effect");
     out.health=value(characters.apply_health_delta(target,effect.applied_delta));
     out.damage=std::max(0.f,to.value.health-out.health.health);
-    if(a.combat&&!reaction.launched)++a.combat->attack_debug_.applied_hits;
+    if(a.combat&&!reaction.launched&&!reaction.innate)++a.combat->attack_debug_.applied_hits;
     const auto& result=out.attack;const auto& change=out.health;
     const auto target_tags=actions.actor_tags(b);
     out.impact_flags=(result.blocked?NAUTILUS_IMPACT_BLOCKED:0u)|
@@ -92,7 +92,7 @@ std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterM
             b.status.push_remaining_m=config.knockback_m*impact;
             b.status.push_remaining_s=config.knockback_s*impact;b.status.push_direction=reaction.push_direction;
             out.impact_flags|=NAUTILUS_IMPACT_STAGGER;
-            if(b.control)actions.clear_actor_actions(b);
+            if(actions.execution(b).kind!=AbilityKind::contact_charge)actions.clear_actor_actions(b);
         }
     }
     if(change.died){actions.clear_actor_actions(b);b.status.clear();}

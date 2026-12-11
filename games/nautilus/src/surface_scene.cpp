@@ -86,7 +86,11 @@ NpcEffects SurfaceScene::npc_effects() noexcept{
         [](void* u,const ActorRuntime& a)noexcept{return static_cast<SurfaceScene*>(u)->action_system_.threat_range(a);}};
 }
 void SurfaceScene::prepare(ActorId source,ActorId target){
-    npc_system_.prepare(AIController::attack(source,target),npc_effects());
+    if(action_system_.submit_ability(AIController::attack(source,target))){
+        if(const auto i=actors_.index_of(source);i&&actors_[*i].ai_controlled()){
+            auto& actor=actors_[*i];actor.set_mode(NAUTILUS_CHASE);actor.target_id=target;
+        }
+    }
 }
 NpcStep SurfaceScene::npc_step(){
     double critical=std::max({config_.reach,config_.melee_assist_range_m,config_.beast_alert_range_m});

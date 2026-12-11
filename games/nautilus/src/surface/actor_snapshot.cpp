@@ -47,7 +47,7 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
     if(!actor.control||!actor.combat)return {};
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
     const auto& i=*actor.control;const auto& c=*actor.combat;const auto& st=actor.status;
-    o<<4<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
+    o<<5<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
     write_vec(o,actor.pose.p);write_vec(o,actor.pose.f);
     o<<actor.height_<<' '<<actor.vertical_speed_<<' '<<actor.support_offset_m<<' ';
     o<<i.flags_<<' '<<i.walk_<<' '<<i.steer_<<' '<<i.jump_charge_s_<<' '<<i.air_jump_ready_<<' '<<i.air_jump_press_<<' ';
@@ -74,7 +74,7 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
     o<<unsigned(c.sustained.kind)<<' '<<c.sustained.gear<<' '<<c.sustained.item<<' '<<c.sustained.age_s<<' '<<c.sustained.perfect_used<<' ';
     write_vec(o,c.action_direction_);
     o<<c.melee_target_.value_or(0)<<' '<<c.projectile_target_<<' '<<actor.target_id<<' '<<c.effect_started_<<' ';
-    write_vec(o,actor.attack_motion.facing_from);write_vec(o,actor.attack_motion.facing_to);
+    write_vec(o,actor.attack_motion.facing_from);write_vec(o,actor.attack_motion.facing_to);write_optional(o,actor.attack_motion.requested_facing);
     o<<bool(c.gather_target_)<<' ';if(c.gather_target_)o<<*c.gather_target_<<' ';
     o<<bool(c.aim_ray_)<<' ';if(c.aim_ray_){write_vec(o,c.aim_ray_->camera);write_vec(o,c.aim_ray_->direction);}
     // 当前阶段使用的实例序号、装备、资源预算来自同一权威 tick。
@@ -91,7 +91,7 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     ActorPredictionState out;auto& a=out.actor;a.ensure_input();a.ensure_ability();a.controller={ControllerKind::player,1,1};
     auto& i=*a.control;auto& c=*a.combat;auto& st=a.status;
     uint32_t version=0;
-    if(!(in>>version>>a.id>>a.kind>>a.mode>>a.stance_>>a.pending_item)||version!=4||!a.id||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
+    if(!(in>>version>>a.id>>a.kind>>a.mode>>a.stance_>>a.pending_item)||version!=5||!a.id||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
     if(!read_vec(in,a.pose.p)||!read_vec(in,a.pose.f)||!valid_pose(a.pose)||
        !(in>>a.height_>>a.vertical_speed_>>a.support_offset_m)||!nonnegative(a.height_)||
        !std::isfinite(a.vertical_speed_)||!std::isfinite(a.support_offset_m))return {};
@@ -142,7 +142,7 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     c.sustained.kind=static_cast<AbilityKind>(sustained);
     ActorId melee=0;bool gathering=false,aiming=false;
     if(!(in>>melee>>c.projectile_target_>>a.target_id>>c.effect_started_)||
-        !read_vec(in,a.attack_motion.facing_from)||!read_vec(in,a.attack_motion.facing_to)||!(in>>gathering))return {};
+        !read_vec(in,a.attack_motion.facing_from)||!read_vec(in,a.attack_motion.facing_to)||!read_optional(in,a.attack_motion.requested_facing)||!(in>>gathering))return {};
     if(melee)c.melee_target_=melee;
     if(gathering){size_t resource=0;if(!(in>>resource)||resource>=100000)return {};c.gather_target_=resource;}
     if(!(in>>aiming))return {};

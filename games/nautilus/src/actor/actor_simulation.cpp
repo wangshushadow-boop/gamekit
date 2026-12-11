@@ -2,12 +2,17 @@
 #include <algorithm>
 #include <stdexcept>
 namespace nautilus {
+bool ActorSimulation::advance_motion(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port,const ActorWorldQuery& world){
+    const auto facts=port.facts&&(actor.control||actor.combat)?port.facts(port.user,actor):ActorMotionFacts{};
+    return MotionController::step(actor,actions.motion_input(actor,facts),port,world,actions.spatial_rules());
+}
 void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorWorldQuery& world,const ActorEffectPort& effects,bool approaching){
     if(!MotionController::eligible(actor)||!actor.combat)return;
-    approaching=MotionController::prepare_attack(actor,actions,world,approaching);
+    approaching=actions.prepare_weapon(actor,approaching);
+    MotionController::prepare_facing(actor,actions.attack_motion_facts(actor),world,actions.spatial_rules(),approaching);
     if(!actions.execution(actor).is_weapon()||actor.status.staggered())return;
     const auto tick=actions.advance_weapon(actor,motion_step_s,approaching);
-    MotionController::finish_attack(actor,actions,world,tick,approaching);
+    MotionController::finish_facing(actor,actions.attack_motion_facts(actor),world,actions.spatial_rules(),tick,approaching);
     if(effects.commit)effects.commit(effects.user,actor,tick);
 }
 void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,const ActorSimulationPorts& ports,Profiler* profiler){
@@ -44,7 +49,7 @@ void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,
     if(ports.collect_lightweight_intents)measure(Profiler::npc,[&]{ports.collect_lightweight_intents(ports.user,dt);});
     if(ports.refresh_collision)measure(Profiler::spatial,[&]{ports.refresh_collision(ports.user);});
     measure(Profiler::movement,[&]{
-        visit(false,[&](ActorRuntime& actor,size_t index){approaching_[index]=MotionController::step(actor,actions,ports.motion,ports.world);});
+        visit(false,[&](ActorRuntime& actor,size_t index){approaching_[index]=advance_motion(actor,actions,ports.motion,ports.world);});
     });
     measure(Profiler::combat,[&]{
         visit(true,[&](ActorRuntime& actor,size_t index){

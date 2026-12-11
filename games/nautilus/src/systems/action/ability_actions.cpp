@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -39,7 +40,8 @@ bool AbilityActions::start_innate(const AbilityRequest& request) {
     }
     if(!start_innate_phase(a,innate_windup_action,ctx_.config_.windup,b.id))return false;
     a.innate_target=b.id;
-    MotionController::face_target(a,b.pose.p,ctx_.spatial_);
+    if(ctx_.spatial_.distance(a.pose.p,b.pose.p)>.001)
+        a.attack_motion.request(a.pose.f,ctx_.spatial_.direction(a.pose.p,b.pose.p),0.,true);
     ctx_.effects_.say(ctx_.effects_.user,NAUTILUS_BEAST_WINDUP);return true;
 }
 bool AbilityActions::advance_innate(ActorRuntime& a,double dt) {
@@ -67,6 +69,49 @@ void AbilityActions::finish_contact(ActorRuntime& a,bool obstructed) {
 }
 void AbilityActions::interrupt_innate(ActorRuntime& a,double duration) {
     if(is_innate_action(a.state.body().timeline.id()))transition_innate(a,innate_interrupted_action,duration);
+}
+
+void AbilityActions::select_target(ActorRuntime& owner,ActorId locked_id){
+    const auto& config=ctx_.config_;const auto& weapons=ctx_.weapon_system_;const auto& abilities=ctx_.ability_system_;
+    const auto& world=ctx_.world_;const auto& space=ctx_.spatial_;const auto range=queries_.attack_range(owner);
+    if(!owner.combat||locked_id==UINT64_MAX||!world.target||!world.frame)return;
+    const auto frame=world.frame(world.user,owner);
+    auto& combat=*owner.combat;
+    const auto& pose=owner.pose;
+    const auto& attack=weapons.profile(combat.attack_gear_).attack;
+    if(!attack)return;
+    const double stop=attack->approach_distance_m;
+    if(owner.player_controlled()&&!locked_id&&weapons.gathers(combat.attack_gear_,abilities))
+        combat.gather_target_=nearest_gather_resource(owner,config,world,std::nullopt,true,space);
+    const auto ids=locked_id?std::vector<ActorId>{locked_id}:world.nearby?world.nearby(world.user,owner.pose.p,std::max(range,config.melee_assist_range_m)):std::vector<ActorId>{};
+    bool rear=false;
+    double best_distance=std::numeric_limits<double>::infinity(),best_angle=best_distance;
+    for(const auto id:ids){
+        if(id==owner.id)continue;
+        const auto fact=world.target(world.user,owner,id);
+        if(!fact||!fact->attackable)continue;
+        const auto& target=*fact;
+        const auto relation=space.relative(pose,frame,target.position,target.frame);
+        const double d=relation.path_m,separation=relation.range_m;
+        if(separation>std::max(range,config.melee_assist_range_m))continue;
+        ++combat.attack_debug_.near_targets;
+        if(!target.visible){++combat.attack_debug_.selection_occluded;continue;}
+        const auto direction=relation.direction;
+        const double angle=angular(pose.f,direction)*180/std::numbers::pi;
+        const bool behind=owner.player_controlled()&&!locked_id&&separation<=range&&angle>90.;
+        if(!behind&&(rear||combat.gather_target_))continue;
+        if(!behind&&owner.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&!locked_id&&angle>config.attack_assist_angle_deg){
+            ++combat.attack_debug_.selection_angle;continue;
+        }
+        if(behind==rear&&(separation>best_distance||(separation==best_distance&&
+            (angle>best_angle||(angle==best_angle&&target.id>=combat.melee_target_.value_or(UINT64_MAX))))))continue;
+        rear=behind;best_distance=separation;best_angle=angle;
+        combat.melee_target_=target.id;
+        combat.attack_debug_.target_id=target.id;combat.attack_debug_.target_distance_m=d;
+        owner.attack_motion.request(pose.f,direction,!owner.airborne()&&(!owner.control||!owner.control->walk_)&&separation>stop?
+            std::max(0.,space.approach_gap(relation,stop)+.01):0.,behind);
+    }
+    if(rear)combat.gather_target_.reset();
 }
 
 void AbilityActions::stop_sustained(ActorRuntime& a)noexcept {
@@ -143,7 +188,7 @@ void AbilityActions::cancel_attack(ActorRuntime& actor) noexcept {
     }
     if(actor.state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION||queries_.preparing_attack(actor))actor.state.body().timeline.cancel();
     clear_attack_input(actor);
-    (*actor.combat).action_direction_={};MotionController::cancel_attack_motion(actor);(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();
+    (*actor.combat).action_direction_={};actor.attack_motion.cancel();(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();
     (*actor.combat).attack_definition_=nullptr;(*actor.combat).attack_gear_=0;(*actor.combat).attack_item_=0;(*actor.combat).projectile_target_=0;clear_attack_buffer(actor);(*actor.combat).combo_step_=0;
     (*actor.combat).effect_started_=(*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=false;
     actor.combat->projectile_charge_=1.;
@@ -167,7 +212,7 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
     if(weapon_gate(actor,definition,channel,prepared,actor.state).decide(tags)!=Admission::start)return false;
     if(!ctx_.spend_stamina(actor,definition.stamina_cost))return false;
     require(actor.start_action({NAUTILUS_PRIMARY_ACTION,locked_id,{},actor.id},duration,queries_.attack_rule(definition),tags),"start attack timeline");
-    if(!prepared){combat.action_direction_={};MotionController::cancel_attack_motion(actor);combat.melee_target_.reset();combat.gather_target_.reset();}
+    if(!prepared){combat.action_direction_={};actor.attack_motion.cancel();combat.melee_target_.reset();combat.gather_target_.reset();}
     combat.attack_definition_=&definition;combat.combo_step_=combo_step;
     combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.projectile_target_=queries_.has_projectile(combat.attack_gear_)?locked_id:0;
     combat.projectile_charge_=1.;
@@ -182,7 +227,7 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
         combat.attack_debug_.attack_range_m=queries_.attack_range(actor);
     }
     if(!prepared&&!queries_.has_projectile(combat.attack_gear_))
-        MotionController::select_target(actor,locked_id,ctx_.config_,ctx_.weapon_system_,ctx_.ability_system_,queries_.attack_range(actor),ctx_.world_,ctx_.spatial_);
+        select_target(actor,locked_id);
     if(prepared){
         // 从已展示的准备进度继续，绝不从动画起点重新播放前摇。
         actor.state.body().timeline.advance(release_elapsed(false,definition.windup_s,prefix));
@@ -241,14 +286,14 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
     }
     if(!definition||!can_begin_prepare(actor,*definition))return false;
     if(!actor.start_action({NAUTILUS_ATTACK_PRESS,locked_id,{},actor.id},ctx_.config_.attack_charge_max_s,queries_.attack_rule(*definition,true),queries_.actor_tags(actor)))return false;
-    (*actor.combat).action_direction_={};MotionController::cancel_attack_motion(actor);(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();
+    (*actor.combat).action_direction_={};actor.attack_motion.cancel();(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();
     (*actor.combat).attack_definition_=definition;combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.combo_step_=combo;
     combat.projectile_target_=queries_.has_projectile(gear)?locked_id:0;
     (*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).effect_started_=false;
     combat.projectile_charge_=1.;
     begin_combat_debug(actor);
     if(!queries_.has_projectile((*actor.combat).attack_gear_))
-        MotionController::select_target(actor,locked_id,ctx_.config_,ctx_.weapon_system_,ctx_.ability_system_,queries_.attack_range(actor),ctx_.world_,ctx_.spatial_);
+        select_target(actor,locked_id);
     return true;
 }
 
@@ -410,7 +455,7 @@ void AbilityActions::finish_ability(ActorRuntime& owner) {
     if(!timeline.active()&&!queries_.buffered_attack(owner)){
         combat.action_direction_={};
         combat.attack_definition_=nullptr;combat.attack_item_=0;combat.attack_gear_=0;
-        MotionController::cancel_attack_motion(owner);combat.melee_target_.reset();combat.gather_target_.reset();
+        owner.attack_motion.cancel();combat.melee_target_.reset();combat.gather_target_.reset();
     }
 }
 

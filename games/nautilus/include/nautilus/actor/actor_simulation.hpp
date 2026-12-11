@@ -8,14 +8,6 @@
 #include "nautilus/core/profiler.hpp"
 
 namespace nautilus {
-// 事实读取无副作用；场景只按需提供物理能力。无 submit 时不推进物理。
-struct ActorMotionFacts {double walk_speed=0,environment_scale=1;};
-struct ActorMotionPort {
-    void* user=nullptr;
-    ActorMotionFacts (*facts)(void*,const ActorRuntime&)=nullptr;
-    double (*adjust_speed)(void*,Pose,double)=nullptr;
-    bool (*submit)(void*,ActorRuntime&,const MotionStep&,double)=nullptr;
-};
 struct ActorSimulationPorts {
     ActorMotionPort motion;
     ActorWorldQuery world;
@@ -36,6 +28,7 @@ struct ActorSimulationPorts {
 class ActorSimulation {
 public:
     void step(std::span<ActorRuntime> actors,ActionSystem& actions,const ActorSimulationPorts& ports,Profiler* profiler=nullptr);
+    static bool advance_motion(ActorRuntime&,ActionSystem&,const ActorMotionPort&,const ActorWorldQuery&);
     static void advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorWorldQuery& world,const ActorEffectPort& effects,bool approaching);
 private:
     std::vector<uint8_t> approaching_; // 实际移动反馈，供同 tick 能力阶段消费。

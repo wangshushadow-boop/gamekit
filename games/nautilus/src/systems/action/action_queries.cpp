@@ -15,7 +15,7 @@ gamekit::action::Tags ActionQueries::actor_tags(const ActorRuntime& actor,const 
     // 标签表达当前全部可用能力，而不是偏好的主攻通道，保持 AI 预览与执行准入一致。
     context.projectile_capable=has_projectile(attack_gear(actor,InputChannel::primary))||has_projectile(attack_gear(actor,InputChannel::secondary));
     context.guard_input=guard_requested(actor);
-    context.movement_restricted=actor.combat&&actor.status.staggered();
+    context.movement_restricted=actor.status.staggered();
     if(actor.combat&&state.body().timeline.active()){
         const auto& combat=*actor.combat;
         const auto& timeline=state.body().timeline;
@@ -162,8 +162,8 @@ AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t
     }
     // 能力标签按预览穿戴重新推导，其他准入标签保持真实。
     tags&=~(action_tags::armed|action_tags::guard_capable|action_tags::projectile_capable);
-    std::array<ResolvedBinding,2> bindings{ctx_.weapon_system_.binding(gear[0],gear[1],InputChannel::primary),
-        ctx_.weapon_system_.binding(gear[0],gear[1],InputChannel::secondary)};
+    std::array<ResolvedBinding,2> bindings{binding_for(actor,gear[0],gear[1],InputChannel::primary),
+        binding_for(actor,gear[0],gear[1],InputChannel::secondary)};
     for(const auto& b:bindings){
         if(b.kind==BindingKind::attack){tags|=action_tags::armed;if(has_projectile(b.gear))tags|=action_tags::projectile_capable;}
         if(b.kind==BindingKind::guard)tags|=action_tags::guard_capable;

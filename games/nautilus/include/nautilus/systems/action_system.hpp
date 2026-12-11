@@ -91,10 +91,12 @@ public:
     void clear_actor_actions(ActorRuntime& actor);
 private:
     friend class ActorSimulation;
-    friend class MotionController;
     bool advance_innate(ActorRuntime& actor,double dt){return abilities_.advance_innate(actor,dt);}
     void finish_contact(ActorRuntime& actor,bool obstructed=false){return abilities_.finish_contact(actor,obstructed);}
     // 仅共享角色阶段调用，机制层及适配器不能另行推进动作时钟。
+    ActorMotionInput motion_input(ActorRuntime&,ActorMotionFacts);
+    AttackMotionFacts attack_motion_facts(const ActorRuntime&) const noexcept;
+    bool prepare_weapon(ActorRuntime&,bool approaching);
     MotionIntent prepare_motion(ActorRuntime& actor,double dt,double walk_speed,double environment_scale,bool projectile);
     DodgeMotion begin_dodge_step(ActorRuntime& actor,double dt);
     AbilityTick advance_weapon(ActorRuntime& actor,double dt,bool approaching){return abilities_.advance_weapon(actor,dt,approaching);}
