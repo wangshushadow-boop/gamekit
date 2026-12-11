@@ -1,5 +1,6 @@
 #include "nautilus/surface/actor_snapshot.hpp"
 #include "nautilus/sphere.hpp"
+#include "nautilus/surface/motion_state.hpp"
 #include <iomanip>
 #include <locale>
 #include <sstream>
@@ -47,10 +48,12 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
     if(!actor.control||!actor.combat)return {};
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
     const auto& i=*actor.control;const auto& c=*actor.combat;const auto& st=actor.status;
-    o<<5<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
+    o<<6<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
     write_vec(o,actor.pose.p);write_vec(o,actor.pose.f);
-    o<<actor.height_<<' '<<actor.vertical_speed_<<' '<<actor.support_offset_m<<' ';
-    o<<i.flags_<<' '<<i.walk_<<' '<<i.steer_<<' '<<i.jump_charge_s_<<' '<<i.air_jump_ready_<<' '<<i.air_jump_press_<<' ';
+    o<<surface_height(actor)<<' '<<surface_vertical_speed(actor)<<' '<<surface_support_offset(actor)<<' ';
+    write_optional(o,actor.requested_launch_velocity);
+    const auto& jump=actor.jump_motion;
+    o<<i.flags_<<' '<<i.walk_<<' '<<i.steer_<<' '<<jump.jump_charge_s_<<' '<<jump.air_jump_ready_<<' '<<jump.air_jump_press_<<' ';
     write_optional(o,i.movement_);write_optional(o,i.walk_forward_);write_vec(o,i.facing_);write_vec(o,i.dodge_direction_);
     o<<i.actions_.size()<<' ';
     for(const auto& cmd:i.actions_){
@@ -73,7 +76,7 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
      <<std::quoted(c.attack_definition_?c.attack_definition_->id:std::string{})<<' ';
     o<<unsigned(c.sustained.kind)<<' '<<c.sustained.gear<<' '<<c.sustained.item<<' '<<c.sustained.age_s<<' '<<c.sustained.perfect_used<<' ';
     write_vec(o,c.action_direction_);
-    o<<c.melee_target_.value_or(0)<<' '<<c.projectile_target_<<' '<<actor.target_id<<' '<<c.effect_started_<<' ';
+    o<<c.melee_target_.value_or(0)<<' '<<c.projectile_target_<<' '<<actor.target_id<<' '<<actor.innate_target<<' '<<c.effect_started_<<' ';
     write_vec(o,actor.attack_motion.facing_from);write_vec(o,actor.attack_motion.facing_to);write_optional(o,actor.attack_motion.requested_facing);
     o<<bool(c.gather_target_)<<' ';if(c.gather_target_)o<<*c.gather_target_<<' ';
     o<<bool(c.aim_ray_)<<' ';if(c.aim_ray_){write_vec(o,c.aim_ray_->camera);write_vec(o,c.aim_ray_->direction);}
@@ -91,12 +94,15 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     ActorPredictionState out;auto& a=out.actor;a.ensure_input();a.ensure_ability();a.controller={ControllerKind::player,1,1};
     auto& i=*a.control;auto& c=*a.combat;auto& st=a.status;
     uint32_t version=0;
-    if(!(in>>version>>a.id>>a.kind>>a.mode>>a.stance_>>a.pending_item)||version!=5||!a.id||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
+    if(!(in>>version>>a.id>>a.kind>>a.mode>>a.stance_>>a.pending_item)||version!=6||!a.id||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
     if(!read_vec(in,a.pose.p)||!read_vec(in,a.pose.f)||!valid_pose(a.pose)||
-       !(in>>a.height_>>a.vertical_speed_>>a.support_offset_m)||!nonnegative(a.height_)||
-       !std::isfinite(a.vertical_speed_)||!std::isfinite(a.support_offset_m))return {};
-    if(!(in>>i.flags_>>i.walk_>>i.steer_>>i.jump_charge_s_>>i.air_jump_ready_>>i.air_jump_press_)||
-       i.flags_>63||i.walk_<-1||i.walk_>1||i.steer_<-1||i.steer_>1||!nonnegative(i.jump_charge_s_)||
+       !(in>>surface_height(a)>>surface_vertical_speed(a)>>surface_support_offset(a))||!nonnegative(surface_height(a))||
+       !std::isfinite(surface_vertical_speed(a))||!std::isfinite(surface_support_offset(a)))return {};
+    sync_surface_motion(a);
+    if(!read_optional(in,a.requested_launch_velocity))return {};
+    auto& jump=a.jump_motion;
+    if(!(in>>i.flags_>>i.walk_>>i.steer_>>jump.jump_charge_s_>>jump.air_jump_ready_>>jump.air_jump_press_)||
+       i.flags_>63||i.walk_<-1||i.walk_>1||i.steer_<-1||i.steer_>1||!nonnegative(jump.jump_charge_s_)||
        !read_optional(in,i.movement_)||!read_optional(in,i.walk_forward_)||!read_vec(in,i.facing_)||!read_vec(in,i.dodge_direction_))return {};
     size_t count=0;if(!(in>>count)||count>64)return {};
     for(size_t n=0;n<count;++n){
@@ -117,7 +123,7 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     StateController::Snapshot state;
     if(!read_slot(in,state.body,a.id)||!read_slot(in,state.equipment,a.id))return {};
     if(state.body.timeline.id!=0&&state.body.timeline.id!=NAUTILUS_PRIMARY_ACTION&&state.body.timeline.id!=NAUTILUS_ATTACK_PRESS&&
-       state.body.timeline.id!=NAUTILUS_DODGE_FORWARD&&state.body.timeline.id!=NAUTILUS_STEP_EVADE)return {};
+       state.body.timeline.id!=NAUTILUS_DODGE_FORWARD&&state.body.timeline.id!=NAUTILUS_STEP_EVADE&&!is_innate_action(state.body.timeline.id))return {};
     if(state.equipment.timeline.id&&state.equipment.timeline.id!=NAUTILUS_QUICKSLOT_1)return {};
     a.state.configure(rules.groups);if(!a.state.restore(state))return {};
     unsigned channel=0,input_channel=0,sustained=0;std::string action;
@@ -141,7 +147,7 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
        sustained>unsigned(AbilityKind::aim)||!nonnegative(c.sustained.age_s)||!read_vec(in,c.action_direction_))return {};
     c.sustained.kind=static_cast<AbilityKind>(sustained);
     ActorId melee=0;bool gathering=false,aiming=false;
-    if(!(in>>melee>>c.projectile_target_>>a.target_id>>c.effect_started_)||
+    if(!(in>>melee>>c.projectile_target_>>a.target_id>>a.innate_target>>c.effect_started_)||
         !read_vec(in,a.attack_motion.facing_from)||!read_vec(in,a.attack_motion.facing_to)||!read_optional(in,a.attack_motion.requested_facing)||!(in>>gathering))return {};
     if(melee)c.melee_target_=melee;
     if(gathering){size_t resource=0;if(!(in>>resource)||resource>=100000)return {};c.gather_target_=resource;}
@@ -163,8 +169,8 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
 }
 
 nautilus_motion_state capture_surface_motion(const ActorRuntime& actor)noexcept{
-    const auto& input=*actor.control;
-    nautilus_motion_state out{actor.pose.p,actor.pose.f,actor.height_,actor.vertical_speed_,actor.support_offset_m,
+    const auto& input=actor.jump_motion;
+    nautilus_motion_state out{actor.pose.p,actor.pose.f,surface_height(actor),surface_vertical_speed(actor),surface_support_offset(actor),
         uint32_t(input.air_jump_ready_),uint32_t(input.air_jump_press_),input.jump_charge_s_};
     const auto& t=actor.state.body().timeline;
     if((t.id()==NAUTILUS_DODGE_FORWARD||t.id()==NAUTILUS_STEP_EVADE)&&!t.complete()){
@@ -177,7 +183,7 @@ nautilus_motion_state capture_surface_motion(const ActorRuntime& actor)noexcept{
 nautilus_actor_combat_frame sample_surface_actor_combat(const ActorRuntime& a,const ActionSystem& actions,
     const WeaponSystem& weapons,const CombatGeometry& geometry,Vec3 foot) noexcept {
     nautilus_actor_combat_frame row{};const auto state=actions.attack_state(a);
-    row.id=a.id;row.height_m=a.height_;row.stance=a.stance_;row.stage=state.stage;row.flags=(a.control->flags_&~uint32_t(NAUTILUS_INPUT_BOW_AIM))|(actions.aim_active(a)?uint32_t(NAUTILUS_INPUT_BOW_AIM):0u);
+    row.id=a.id;row.height_m=surface_height(a);row.stance=a.stance_;row.stage=state.stage;row.flags=(a.control->flags_&~uint32_t(NAUTILUS_INPUT_BOW_AIM))|(actions.aim_active(a)?uint32_t(NAUTILUS_INPUT_BOW_AIM):0u);
     row.dodge_phase=actions.dodge_elapsed(a)<0?-1.:std::clamp(actions.dodge_elapsed(a)/actions.dodge_duration(a),0.,1.);
     row.switch_phase=actions.switch_phase(a);
     row.elapsed_s=state.elapsed_s;row.duration_s=state.duration_s;row.windup_s=state.windup_s;row.active_s=state.active_s;

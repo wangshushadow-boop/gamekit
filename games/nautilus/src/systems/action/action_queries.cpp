@@ -221,7 +221,7 @@ nautilus_attack_state ActionQueries::attack_state(const ActorRuntime& actor) con
     if(!actor.control||!actor.combat)return state;
     state.player_action=actor_action_mode(actor);state.counter_left_s=actor.combat->counter_left_;
     state.guard_age_s=actor.combat->sustained.kind==AbilityKind::guard?actor.combat->sustained.age_s:0.;
-    state.jump_charge_phase=std::clamp((*actor.control).jump_charge_s_/ctx_.config_.jump_hold_max_s,0.,1.);
+    state.jump_charge_phase=std::clamp(actor.jump_motion.jump_charge_s_/ctx_.config_.jump_hold_max_s,0.,1.);
     if(dodge_elapsed(actor)>=0)state.evade_direction=(*actor.control).dodge_direction_;
     state.buffered=buffered_attack(actor);state.dodge_buffered=buffered_dodge(actor);
     state.debug=(*actor.combat).attack_debug_;state.last_debug=(*actor.combat).last_attack_debug_;
@@ -317,7 +317,7 @@ uint32_t ActionQueries::actor_action_mode(const ActorRuntime& actor) const noexc
     if(actor.status.staggered())return NAUTILUS_PLAYER_STAGGER;
     if(dodge_elapsed(actor)>=0)return NAUTILUS_PLAYER_DODGE;
     if(attack_remaining(actor)>0)return NAUTILUS_PLAYER_ATTACK;
-    if(actor.height_>0||actor.vertical_speed_>0)return NAUTILUS_PLAYER_AIRBORNE;
+    if(actor.detached())return NAUTILUS_PLAYER_AIRBORNE;
     if(actor.stance_==NAUTILUS_GUARD)return NAUTILUS_PLAYER_GUARD;
     return (*actor.control).walk_||(*actor.control).steer_?NAUTILUS_PLAYER_MOVE:NAUTILUS_PLAYER_IDLE;
 }

@@ -52,3 +52,5 @@ ctest --test-dir build/jolt-server -R 'nautilus\.(planet_motion|motion_predictio
 ```
 
 原生测试与 Godot 无美术预测测试安排在 CI 的资源准备前；真实联机与弱网仍使用 lan.md 中的实际导出轨迹和测试命令。新增测试结果以 CI 日志为准。
+
+当前地表实现通过 `nautilus/surface/motion_state.hpp` 解释共享 `MotionBodyState` 的局部参考系，起跳速度由 `MotionStep` 的可选请求提交。物理积分和支撑状态由地表适配器更新；没有输入组件的角色同样参与需要的物理推进。共享动作规则不持有 Jolt 或径向高度字段。

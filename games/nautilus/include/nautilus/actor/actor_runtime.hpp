@@ -13,7 +13,7 @@ namespace nautilus {
 struct AttackDefinition;
 struct AimRay { Vec3 camera,direction; };
 // 仅保存输入和移动手势；战斗运行数据属于独立的可选组件。
-struct ActorInputState : JumpMotionState {
+struct ActorInputState {
     uint32_t flags_=0;
     int32_t walk_=0,steer_=0;
     std::optional<Vec3> walk_forward_;
@@ -121,6 +121,7 @@ struct ActorRuntime : MotionBodyState {
     uint64_t pending_item=0; // 待换装实例；同一动作组中点提交
     uint32_t stance_=NAUTILUS_WALK;
     StatusState status;
+    JumpMotionState jump_motion; // 可选起跳机制的状态，与控制器输入和物理参考系无关
     AttackMotionState attack_motion; // 接敌预算和出手转向由运动域持有
     MotionContribution autonomous_motion; // 控制器的单步意图，消费后清空；不进入预测快照
     MotionFeedback motion_feedback; // 仅记录实际移动结果，供下一步 AI 决策

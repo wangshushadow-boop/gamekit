@@ -18,7 +18,7 @@ void SurfaceScene::enable_planet_physics(){
             scene->buildings(rows);
             revision=spatial_system_.obstacle_revision();
         }
-        scene->step(actor,actor.control->air_jump_ready_,body.radius,body.height,delta,dt,
+        scene->step(actor,actor.jump_motion.air_jump_ready_,body.radius,body.height,delta,dt,
                     true,config_.gravity,nearby);
     });
     physics_actor_capacity_=capacity;

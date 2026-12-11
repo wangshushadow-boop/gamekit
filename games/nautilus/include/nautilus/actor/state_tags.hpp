@@ -8,7 +8,7 @@ inline constexpr gamekit::action::Tags alive=1ull<<0,grounded=1ull<<1,airborne=1
     moving=1ull<<8,sprinting=1ull<<9,guard_pose=1ull<<10,crouch_pose=1ull<<11,jump_held=1ull<<12,
     dead=1ull<<13,charging=1ull<<14,switching=1ull<<15,armed=1ull<<16,guard_capable=1ull<<17,
     projectile_capable=1ull<<18,invulnerable=1ull<<19,super_armor=1ull<<20,poise_boosted=1ull<<21,
-    movement_restricted=1ull<<22,air_jump_ready=1ull<<23,air_jump_press=1ull<<24;
+    movement_restricted=1ull<<22,air_jump_ready=1ull<<23,air_jump_press=1ull<<24,stable=1ull<<25;
 inline constexpr gamekit::action::Tags jump_input(bool ready,bool air_press) noexcept {
     return (ready?air_jump_ready:0)|(air_press?air_jump_press:0);
 }
@@ -35,8 +35,8 @@ inline constexpr gamekit::action::Tags stance(uint32_t value) noexcept {
     if(value==NAUTILUS_GUARD)return guard_pose;
     return 0;
 }
-inline constexpr auto locomotion(bool air,bool walking) noexcept {
-    return (air?airborne:grounded)|(walking?moving:0);
+inline constexpr auto locomotion(bool supported,bool detached,bool walking) noexcept {
+    return (supported?grounded:0)|(detached?airborne:stable)|(walking?moving:0);
 }
 inline constexpr gamekit::action::Tags input(uint32_t flags,bool guarding) noexcept {
     return (guarding?guard_input:0)|(flags&NAUTILUS_INPUT_CROUCH?crouch_input:0)|(flags&NAUTILUS_INPUT_JUMP_HELD?jump_held:0);

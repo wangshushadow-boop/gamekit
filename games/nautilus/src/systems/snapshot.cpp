@@ -1,3 +1,4 @@
+#include "nautilus/surface/motion_state.hpp"
 #include "nautilus/surface/actor_snapshot.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/surface_scene.hpp"
@@ -98,7 +99,7 @@ void SurfaceScene::read_combat_actors(std::span<nautilus_actor_combat_frame> out
     size_t n=0;
     for(const auto& a:actors_)if(a.control&&a.combat){
         out[n++]=sample_surface_actor_combat(a,action_system_,weapon_system_,combat_executor_.geometry(),
-            add(combat_executor_.ground_position(a),scale(a.pose.p,a.height_)));
+            add(combat_executor_.ground_position(a),scale(a.pose.p,surface_height(a))));
     }
 }
 nautilus_snapshot SurfaceScene::snapshot_header() const {
@@ -107,7 +108,7 @@ nautilus_snapshot SurfaceScene::snapshot_header() const {
     out.rock=world_system_.rock();out.home=world_system_.home();out.radius=config_.radius;
     out.tick=tick_;out.friendship=world_system_.friendship();out.message=events_.message();out.bush_count=static_cast<uint32_t>(world_system_.bushes().size());
     if(!local_session_)return out;
-    out.equipment_mask=inventory_system_.equipment_mask(player_actor().id);out.height=player_actor().height_;out.swing=player_actor().attack_motion.approaching()||action_system_.preparing_attack(player_actor())?0.:action_system_.attack_remaining(player_actor());
+    out.equipment_mask=inventory_system_.equipment_mask(player_actor().id);out.height=surface_height(player_actor());out.swing=player_actor().attack_motion.approaching()||action_system_.preparing_attack(player_actor())?0.:action_system_.attack_remaining(player_actor());
     const auto* idle=action_system_.entry_attack(player_actor(),false,action_system_.preferred_attack_channel(player_actor()));
     out.swing_duration=action_system_.attack_remaining(player_actor())>0&&!action_system_.preparing_attack(player_actor())?combat_state().attack_windup_+combat_state().attack_recovery_:
         (idle?idle->windup_s+idle->active_s+idle->recovery_s:1.);

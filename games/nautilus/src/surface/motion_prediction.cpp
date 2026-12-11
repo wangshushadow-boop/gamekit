@@ -61,7 +61,7 @@ public:
             const auto& row=rows[i];if(!row.id||row.id==self)continue;
             MotionBodyState body;
             body.pose={row.up,toward(row.up,{0,0,-1})};
-            body.height_=std::max(0.,std::sqrt(dot(row.base,row.base))-rules.config.radius-collision.height(row.up));
+            surface_height(body)=std::max(0.,std::sqrt(dot(row.base,row.base))-rules.config.radius-collision.height(row.up));sync_surface_motion(body);
             visible.push_back({row.id,row.kind,row.mode,body,row.attackable!=0});
             targets.emplace(row.id,i);
         }
@@ -111,7 +111,11 @@ public:
             [](const void* u,const ActorRuntime& a,Vec3 origin,Vec3 direction,double length){
                 return static_cast<const SurfaceActorPrediction*>(u)->ray_distance(a,origin,direction,length);
             },
-            true
+            true,
+            [](const void* u,const ActorRuntime& a,bool directional){
+                const auto& p=*static_cast<const SurfaceActorPrediction*>(u);
+                return !directional||surface_height(a)<=p.rules.config.charge_height;
+            }
         };
     }
     ActorRuntime& actor()noexcept{return core.actor();}
@@ -254,7 +258,8 @@ nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,
                     auto& s=*static_cast<nautilus_motion_scene*>(u);
                     const auto& rules=s.prediction->rules;
                     const auto body=rules.geometry.body(actor.kind);
-                    s.collision.step(actor,actor.control->air_jump_ready_,rules.config.player_radius_m,body.height,
+                    apply_surface_launch(actor,motion.launch_velocity);
+                    s.collision.step(actor,actor.jump_motion.air_jump_ready_,rules.config.player_radius_m,body.height,
                         motion.delta,dt,true,s.gravity,s.actors);
                     return true;
                 }

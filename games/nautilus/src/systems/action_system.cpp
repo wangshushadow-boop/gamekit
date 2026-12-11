@@ -20,7 +20,8 @@ nautilus_error ActionSystem::queue_switch(ActorRuntime& actor,uint64_t item){
 void ActionSystem::clear_actor_actions(ActorRuntime& actor) {
     abilities_.cancel_attack(actor);abilities_.stop_sustained(actor);
     actor.innate_target=0;
-    if(actor.control){actor.control->actions_.clear();actor.control->jump_charge_s_=0;actor.control->walk_forward_.reset();}
+    if(actor.control){actor.control->actions_.clear();actor.control->walk_forward_.reset();}
+    actor.jump_motion.jump_charge_s_=0;actor.requested_launch_velocity.reset();
     actor.pending_item=0;
     actor.state.reset();
 }
@@ -108,8 +109,8 @@ void ActionSystem::pause(ActorRuntime& actor) {
     combat.aim_ray_.reset();input.actions_.clear();actor.state.body().buffer.clear();input.walk_=input.steer_=0;input.walk_forward_.reset();input.movement_.reset();
     if(queries_.dodge_elapsed(actor)>=0)actor.state.body().timeline.cancel();
     if(queries_.preparing_attack(actor)||actor.attack_motion.approaching())abilities_.cancel_attack(actor);else abilities_.clear_attack_input(actor);
-    input.flags_=0;abilities_.stop_sustained(actor);input.jump_charge_s_=0;
-    input.air_jump_press_=false;
+    input.flags_=0;abilities_.stop_sustained(actor);actor.jump_motion.jump_charge_s_=0;
+    actor.jump_motion.air_jump_press_=false;
     if(actor.stance_==NAUTILUS_DODGE||actor.stance_==NAUTILUS_STEP_DODGE||actor.stance_==NAUTILUS_GUARD)actor.stance_=NAUTILUS_WALK;
 }
 

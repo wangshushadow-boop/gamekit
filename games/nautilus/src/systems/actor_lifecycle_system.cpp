@@ -1,3 +1,4 @@
+#include "nautilus/surface/motion_state.hpp"
 #include "nautilus/systems/actor_lifecycle_system.hpp"
 #include "nautilus/character_domain.hpp"
 #include <algorithm>
@@ -18,7 +19,7 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 void ActorLifecycleSystem::initialize_actors(){
     const double x[]={-6,5,7},z[]={-3,-6,-8};
     for(size_t i=0;i<3;++i){
-        ActorRuntime actor;
+        ActorRuntime actor;sync_surface_motion(actor);
         actor.kind=i==0?NAUTILUS_RABBIT:NAUTILUS_BEAST;
         actor.home_rabbit=i==0;
         actor.pose=actor.nest=place(x[i],z[i],config_.radius);
@@ -41,7 +42,7 @@ void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,co
         require(std::isfinite(x)&&std::isfinite(z)&&std::hypot(x,z)<config_.radius*2&&
             (faction=="settlers"||faction=="raiders"||faction=="wildlife"),"combatant placement or faction");
         for(uint32_t instance=0;instance<count;++instance){
-            ActorRuntime actor;actor.kind=NAUTILUS_PLAYER;actor.pose=place(x,z,config_.radius);
+            ActorRuntime actor;sync_surface_motion(actor);actor.kind=NAUTILUS_PLAYER;actor.pose=place(x,z,config_.radius);
             // 出生区外围遇水或障碍时沿等距圆向两侧寻找空地。
             const double range=std::hypot(x,z);
             if(range>12&&!safe_spawn(actor.pose.p)){
@@ -100,12 +101,12 @@ void ActorLifecycleSystem::respawn(size_t index){
     }
     // 重生刷新落点，极端拥挤时保留原巢穴。
     if(a.random_spawn)random_combatant_pose(a.nest,static_cast<uint32_t>(a.id),false);
-    a.pose=a.nest;a.target_id=0;a.support_offset_m=0;
+    a.pose=a.nest;a.target_id=0;reset_surface_motion(a);
     a.set_mode(NAUTILUS_IDLE);
     if(a.control)*a.control={};
     if(a.combat)*a.combat={};
     a.attack_motion={};a.autonomous_motion={};a.motion_feedback={};
-    a.height_=a.vertical_speed_=0;a.stance_=NAUTILUS_WALK;a.pending_item=0;
+    a.jump_motion={};a.stance_=NAUTILUS_WALK;a.pending_item=0;
     a.status.clear();a.ai_perceived=a.ai_goal_valid=false;a.ai_food.reset();a.ai_follow=a.ai_observed_player=0;
     a.simulation_lod=0;a.idle_steps=0;a.last_decision_tick=a.last_perception_tick=0;
     a.ai_threat_tick=a.ai_notice_tick=a.ai_roam_tick=0;
@@ -156,7 +157,7 @@ void ActorLifecycleSystem::spawn_wildlife(){
                 else theta=std::acos(2*random()-1);
                 const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
                 if(!safe_spawn(p))continue;
-                ActorRuntime a;a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};a.id=create_actor(kind);
+                ActorRuntime a;sync_surface_motion(a);a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};a.id=create_actor(kind);
                 const auto id=a.id;
                 try{actors_.append(std::move(a));}catch(...){characters_.destroy(id);throw;}break;
             }

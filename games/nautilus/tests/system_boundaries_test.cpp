@@ -1,3 +1,4 @@
+#include "nautilus/surface/motion_state.hpp"
 // 不包含 nautilus_game.hpp：独立空间与运动系统可直接构造和测试。
 #include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
@@ -32,9 +33,9 @@ int main(int argc,char** argv){
     CHECK(spatial.move_pose(actors[0].pose,1,config.player_radius_m,false));
     spatial.update_actor(actors,actors[0]);
     CHECK(std::abs(spatial.distance(previous,actors[0].pose.p)-1)<1e-6);
-    actors[0].vertical_speed_=config.jump_speed;
+    surface_vertical_speed(actors[0])=config.jump_speed;
     spatial.move_vertical(actors[0],.02);
-    CHECK(actors[0].height_>0);
+    CHECK(surface_height(actors[0])>0);
     // 错误的命令不得驱动其他实例；实际角色移动后索引必须同步。
     Planet planet(root,NAUTILUS_FOREST,42,config.radius);
     gamekit::character::CharacterManager characters;
@@ -56,9 +57,9 @@ int main(int argc,char** argv){
     // 动作位移走同一个入口：上台阶缩短距离，空中保持绝对高度。
     auto& jumper=actors[0];
     const auto saved_pose=jumper.pose;
-    const double saved_height=jumper.height_,saved_speed=jumper.vertical_speed_;
-    jumper.pose=stairs;jumper.height_=1.;jumper.vertical_speed_=-1.;
-    // 轻量与受控角色均通过同一物理提交端口；轻量后端不积分跳跃。
+    const double saved_height=surface_height(jumper),saved_speed=surface_vertical_speed(jumper);
+    jumper.pose=stairs;surface_height(jumper)=1.;surface_vertical_speed(jumper)=-1.;sync_surface_motion(jumper);
+    // 轻量与受控角色均通过同一物理提交端口；控制组件的存在不影响垂直运动积分。
     auto control=std::move(jumper.control);auto combat_state=std::move(jumper.combat);
     const auto reference=movement.simulation_port();
     const auto move=[&](ActorRuntime& a,double meters){
@@ -67,15 +68,15 @@ int main(int argc,char** argv){
     };
     CHECK(move(jumper,.1));
     CHECK(std::abs(spatial.distance(stairs.p,jumper.pose.p)-uphill*.02)<1e-6);
-    CHECK(jumper.height_<1.&&jumper.vertical_speed_==-1.);
-    CHECK(std::abs(jumper.height_+planet.height(jumper.pose.p)-1.-planet.height(stairs.p))<1e-6);
+    CHECK(surface_height(jumper)<1.&&std::abs(surface_vertical_speed(jumper)+1.+config.gravity*.02)<1e-6);
+    CHECK(std::abs(surface_height(jumper)+planet.height(jumper.pose.p)-1.-planet.height(stairs.p)+.02+.5*config.gravity*.02*.02)<1e-6);
     CHECK(move(jumper,-.1));
-    CHECK(jumper.height_>.99);
-    jumper.pose=stairs;jumper.height_=.05;
+    CHECK(surface_height(jumper)<1.);
+    jumper.pose=stairs;surface_height(jumper)=.001;sync_surface_motion(jumper);
     CHECK(move(jumper,.1));
-    CHECK(jumper.height_==0&&jumper.vertical_speed_==0);
+    CHECK(surface_height(jumper)==0&&surface_vertical_speed(jumper)==0);
     jumper.control=std::move(control);jumper.combat=std::move(combat_state);
-    jumper.pose=saved_pose;jumper.height_=saved_height;jumper.vertical_speed_=saved_speed;
+    jumper.pose=saved_pose;surface_height(jumper)=saved_height;surface_vertical_speed(jumper)=saved_speed;sync_surface_motion(jumper);
     spatial.update_actor(actors,jumper);
     turn(stairs,std::numbers::pi/2);
     CHECK(std::abs(movement.ground_speed(stairs,5.)-5.)<1e-6);
@@ -95,6 +96,7 @@ int main(int argc,char** argv){
     CHECK(player&&beast);
     ActorRegistry combat_actors(2);combat_actors[0].ensure_input();combat_actors[0].ensure_ability();combat_actors[0].controller={ControllerKind::player,1,1};
     combat_actors.assign_id(0,player.value);combat_actors.assign_id(1,beast.value);
+    for(auto& actor:combat_actors)sync_surface_motion(actor);
     combat_actors[1].kind=NAUTILUS_BEAST;combat_actors[1].pose=place(0,-1,config.radius);
     combat_actors[0].pose.f=toward(combat_actors[0].pose.p,combat_actors[1].pose.p);
     InventorySystem inventory(characters,config);

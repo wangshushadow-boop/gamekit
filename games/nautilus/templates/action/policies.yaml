@@ -9,19 +9,19 @@ schema_version: 2 # 版本 2：增加动作组和授予标签
 attack:
   priority: 60 # 单槽缓存优先级，保留原手感
   group: body # 全身动作组
-  required_tags: [alive, grounded] # 存活且在地面
+  required_tags: [alive, stable] # 稳定运动状态；自由空间不要求地面支撑
   blocked_tags: [staggered, guard_input, evading, switching] # 硬直、举盾输入、闪避和换装阻止出招
   granted_tags: [] # 攻击事实由时间线派生；可额外授予效果标签
 charge:
   priority: 60 # 与攻击相同优先级
   group: body # 蓄力占用同一组
-  required_tags: [alive, grounded] # 地面准备
+  required_tags: [alive, stable] # 稳定状态准备
   blocked_tags: [staggered, guard_input, evading, switching] # 保持原准入
   granted_tags: [] # 满蓄力仍占组，但不授予正式攻击效果
 evade:
   priority: 80 # 高于攻击缓存
   group: body # 闪身与翻滚互斥
-  required_tags: [alive, grounded] # 空中请求可缓冲
+  required_tags: [alive, stable] # 失去支撑时可缓冲
   blocked_tags: [staggered, guard_input, crouch_input, evading, switching] # 换装与格挡期间拒绝或等待
   granted_tags: [] # 无敌由具体动作窗口派生，不覆盖整个闪避
 weapon_switch:
@@ -45,7 +45,7 @@ air_jump:
 guard:
   priority: 50 # 格挡取消仍须满足逐招取消窗口
   group: none # 持续姿态，可与移动并行
-  required_tags: [alive, grounded, guard_capable] # 必须实际拥有可用防御能力
+  required_tags: [alive, stable, guard_capable] # 必须实际拥有可用防御能力
   blocked_tags: [evading, switching] # 不抢占翻滚或换装
   granted_tags: [] # 格挡由实际姿态派生
 sprint:

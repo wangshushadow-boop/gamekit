@@ -108,7 +108,7 @@ void AbilityActions::select_target(ActorRuntime& owner,ActorId locked_id){
         rear=behind;best_distance=separation;best_angle=angle;
         combat.melee_target_=target.id;
         combat.attack_debug_.target_id=target.id;combat.attack_debug_.target_distance_m=d;
-        owner.attack_motion.request(pose.f,direction,!owner.airborne()&&(!owner.control||!owner.control->walk_)&&separation>stop?
+        owner.attack_motion.request(pose.f,direction,!owner.detached()&&(!owner.control||!owner.control->walk_)&&separation>stop?
             std::max(0.,space.approach_gap(relation,stop)+.01):0.,behind);
     }
     if(rear)combat.gather_target_.reset();
@@ -135,7 +135,7 @@ CommandGate AbilityActions::sustained_gate(const ActorRuntime& actor,const Resol
     }else if(binding.kind==BindingKind::aim&&binding.gear==queries_.movement_attack_gear(actor)){
         gate.policy.blocked_tags=action_tags::staggered|action_tags::guard_input;
     }else return {};
-    gate.policy.required_tags|=action_tags::grounded;
+    gate.policy.required_tags|=action_tags::stable;
     gate.policy.blocked_tags|=action_tags::evading|action_tags::switching;
     return gate;
 }

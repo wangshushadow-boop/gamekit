@@ -31,10 +31,10 @@ bool SurfaceScene::insert_resident(CharacterState& character,const std::optional
 #endif
     ActorRuntime actor;actor.id=character.actor;actor.character=&character;
     actor.controller={kind,0,0};actor.pose=actor.nest=*spawn;
-    actor.ensure_input();actor.ensure_ability();actor.state.configure(group_rules_);
+    actor.ensure_input();actor.ensure_ability();actor.state.configure(group_rules_);sync_surface_motion(actor);
     if(placement){
-        actor.height_=placement->motion.height_m;actor.vertical_speed_=placement->motion.vertical_speed_mps;
-        actor.support_offset_m=placement->motion.support_offset_m;actor.control->air_jump_ready_=placement->motion.air_jump_ready;
+        surface_height(actor)=placement->motion.height_m;surface_vertical_speed(actor)=placement->motion.vertical_speed_mps;
+        surface_support_offset(actor)=placement->motion.support_offset_m;actor.jump_motion.air_jump_ready_=placement->motion.air_jump_ready;sync_surface_motion(actor);
     }
     // 已驻留角色按创建顺序排列，临时 NPC 不参与持久身份索引。
     const auto boundary=std::find_if(actors_.begin(),actors_.end(),[](const auto& row){return !row.character;});
@@ -118,7 +118,7 @@ uint64_t SurfaceScene::controlling_player(uint64_t session)const{
 }
 ScenePlacement SurfaceScene::character_placement(uint64_t id)const{
     const auto* actor=resident_actor(id);if(!actor)throw std::invalid_argument("角色未驻留");
-    return SurfacePose{actor->pose,{actor->height_,actor->vertical_speed_,actor->support_offset_m,actor->control->air_jump_ready_}};
+    return SurfacePose{actor->pose,{surface_height(*actor),surface_vertical_speed(*actor),surface_support_offset(*actor),actor->jump_motion.air_jump_ready_}};
 }
 ControllerKind SurfaceScene::character_controller(uint64_t id)const{
     const auto* actor=resident_actor(id);
@@ -229,7 +229,7 @@ std::optional<SurfaceScene::LocalMotion> SurfaceScene::player_motion(uint64_t se
     const auto& input=*actor.control;
     LocalMotion out;
     out.id=actor.id;out.pose=actor.pose;
-    out.foot=add(combat_executor_.ground_position(actor),scale(actor.pose.p,actor.height_));
+    out.foot=add(combat_executor_.ground_position(actor),scale(actor.pose.p,surface_height(actor)));
     out.state=capture_surface_motion(actor);
     out.movement=input.movement_.value_or(Vec3{});
     return out;

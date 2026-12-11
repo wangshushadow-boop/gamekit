@@ -6,10 +6,24 @@
 
 namespace nautilus {
 // 权威 ActorRuntime 和预测器直接持有同一类型的运动状态；无引擎、无世界写入能力。
+enum class MotionContact : uint8_t { unconstrained, supported, detached };
+// 场景决定局部物理参考系。无接触场景不提供支撑或起跳轴。
+struct MotionSupport {
+    MotionContact contact=MotionContact::unconstrained;
+    Vec3 anchor_m{},launch_axis{};
+};
 struct MotionBodyState {
     Pose pose;
-    double height_=0,vertical_speed_=0,support_offset_m=0;
-    bool airborne()const noexcept{return height_>0||vertical_speed_!=0;}
+    // 位移、速度均为场景局部物理参考系中的三维量，不解释为地表高度。
+    Vec3 frame_offset_m{},frame_velocity_mps{};
+    MotionSupport support;
+    std::optional<Vec3> requested_launch_velocity;
+    bool detached()const noexcept{return support.contact==MotionContact::detached||requested_launch_velocity.has_value();}
+    bool supported()const noexcept{return support.contact==MotionContact::supported&&!requested_launch_velocity;}
+    bool can_launch()const noexcept{return dot(support.launch_axis,support.launch_axis)>1e-12;}
+    void request_launch(double speed)noexcept{
+        if(can_launch())requested_launch_velocity=scale(support.launch_axis,speed);
+    }
 };
 // 接敌及攻击转向的运动状态。动作域仅发出取消请求、读取进度。
 struct AttackMotionState {
@@ -34,17 +48,18 @@ struct JumpMotionState {
     }
     // 准入由动作域给出；即便拒绝松键也必须清空蓄力，空中按键消费随后的松键。
     void command(MotionBodyState& body,uint32_t key,bool admitted,double hold_max,double minimum,double maximum) noexcept {
-        const bool air=body.airborne();
+        const bool air=body.detached();
+        admitted=admitted&&body.can_launch();
         if(key==NAUTILUS_JUMP_PRESS){
             const bool start=air&&air_jump_ready_&&admitted;
             apply_jump_input(key,air,start);
-            if(start)body.vertical_speed_=jump_launch_speed(true,0.,minimum,maximum);
+            if(start)body.request_launch(jump_launch_speed(true,0.,minimum,maximum));
         }else if(key==NAUTILUS_JUMP){
             const double charge=jump_charge_s_/hold_max;
             jump_charge_s_=0;
             const bool start=admitted&&!air&&!air_jump_press_;
             apply_jump_input(key,false,start);
-            if(start)body.vertical_speed_=jump_launch_speed(false,charge,minimum,maximum);
+            if(start)body.request_launch(jump_launch_speed(false,charge,minimum,maximum));
         }
     }
     void tick(bool allowed,double dt,double maximum) noexcept {
@@ -81,7 +96,7 @@ struct MotionContribution {
     bool active()const noexcept{return source!=MotionSource::none&&std::abs(distance_m)>1e-12&&seconds>0;}
 };
 // 物理输入为米制位移；场景后端负责实际运动与碰撞。
-struct MotionStep {Vec3 delta{};bool slide=false,avoid=false,keep_facing=true;};
+struct MotionStep {Vec3 delta{};bool slide=false,avoid=false,keep_facing=true;std::optional<Vec3> launch_velocity;};
 struct MotionFeedback {MotionSource source=MotionSource::none;bool moved=false;};
 struct MotionPlan {
     MotionContribution forced,primary;

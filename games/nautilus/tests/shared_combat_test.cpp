@@ -1,3 +1,4 @@
+#include "nautilus/surface/motion_state.hpp"
 // 玩家与 NPC 共享武器动作的独立集成场景，不依赖 Game、Godot 或玩家专属控制器。
 #include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
@@ -28,7 +29,7 @@ int main(int argc,char** argv){
     for(size_t i=0;i<actors.size();++i){
         const auto id=characters.create(i==4?"nautilus_beast":"nautilus_player",factions[i]);
         CHECK(id);actors.assign_id(i,id.value);
-        actors[i].kind=i==4?NAUTILUS_BEAST:NAUTILUS_PLAYER; // 人形测试复用现有模板，不生成新游戏内容
+        sync_surface_motion(actors[i]);actors[i].kind=i==4?NAUTILUS_BEAST:NAUTILUS_PLAYER; // 人形测试复用现有模板，不生成新游戏内容
     }
     actors[0].pose=actors[0].nest=place(20,0,config.radius);
     actors[1].pose=actors[1].nest=place(0,0,config.radius);
@@ -200,7 +201,7 @@ int main(int argc,char** argv){
     // 完整动作一致性：同一个输入控制器、时间线、蓄力、格挡、闪避和换装。
     for(auto* actor:{&player,&raider}){
         actor->ensure_input();actor->ensure_ability();actions.clear_actor_actions(*actor);actor->status.clear();
-        *actor->control={};*actor->combat={};actor->height_=actor->vertical_speed_=0;actor->stance_=NAUTILUS_WALK;
+        *actor->control={};*actor->combat={};reset_surface_motion(*actor);actor->jump_motion={};actor->stance_=NAUTILUS_WALK;
         const auto stats=characters.get_snapshot(actor->id).value;
         CHECK(characters.apply_stamina_delta(actor->id,stats.effective_attributes.max_stamina-stats.stamina));
         CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_ATTACK_PRESS,UINT64_MAX)==NAUTILUS_OK);
@@ -248,10 +249,10 @@ int main(int argc,char** argv){
         actions.clear_actor_actions(*actor);*actor->control={};actor->stance_=NAUTILUS_WALK;
         CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_JUMP,0)==NAUTILUS_OK);
         actions.process_action_requests(*actor,.02);ActorSimulation::advance_motion(*actor,actions,simulation_ports.motion,simulation_ports.world);
-        CHECK(actor->height_>0);
+        CHECK(surface_height(*actor)>0);
     }
-    CHECK(player.height_==raider.height_&&player.vertical_speed_==raider.vertical_speed_);
-    for(auto* actor:{&player,&raider}){actor->height_=actor->vertical_speed_=0;actions.clear_actor_actions(*actor);*actor->control={};}
+    CHECK(surface_height(player)==surface_height(raider)&&surface_vertical_speed(player)==surface_vertical_speed(raider));
+    for(auto* actor:{&player,&raider}){reset_surface_motion(*actor);actor->jump_motion={};actions.clear_actor_actions(*actor);*actor->control={};}
     CHECK(inventory.give(player.id,"nautilus_bow",1)==gamekit::inventory::InventoryError::none);
     const auto p_bow=inventory.first_owned_gear_for(player.id,NAUTILUS_GEAR_BOW+1);
     const auto n_bow=inventory.grant_npc_item(raider.id,NAUTILUS_GEAR_BOW+1);

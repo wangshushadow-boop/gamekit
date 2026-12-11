@@ -1,6 +1,6 @@
 #pragma once
 #include "gamekit/physics/world.hpp"
-#include "nautilus/actor/motion_controller.hpp"
+#include "nautilus/surface/motion_state.hpp"
 #include "nautilus/sphere.hpp"
 #include <algorithm>
 #include <cmath>
@@ -17,30 +17,31 @@ void step_planet_motion(gamekit::physics::World& world,MotionBodyState& state,bo
                         TerrainHeight&& terrain_height){
     auto vector=[](Vec3 v)->gamekit::physics::Vector{return {v.x,v.y,v.z};};
     const auto up=state.pose.p;
-    const double ground=planet_radius+terrain_height(up)+state.support_offset_m;
+    const double ground=planet_radius+terrain_height(up)+surface_support_offset(state);
     // 支撑面承担静止角色的重力，防止在可行走斜坡上每步被推向坡底。
-    const bool on_ground=state.height_==0&&state.vertical_speed_==0;
-    const double speed=integrate_gravity&&!on_ground?state.vertical_speed_-gravity*dt:0.;
+    const bool on_ground=surface_height(state)==0&&surface_vertical_speed(state)==0;
+    const double speed=integrate_gravity&&!on_ground?surface_vertical_speed(state)-gravity*dt:0.;
     const auto tangent_velocity=scale(delta,1./dt);
     const auto radial_velocity=scale(up,speed);
     const Vec3 velocity{tangent_velocity.x+radial_velocity.x,
                         tangent_velocity.y+radial_velocity.y,
                         tangent_velocity.z+radial_velocity.z};
-    const auto result=world.move(vector(scale(up,ground+state.height_)),vector(up),body_radius,body_height,
-                                 vector(velocity),dt,state.height_==0&&state.vertical_speed_<=0);
+    const auto result=world.move(vector(scale(up,ground+surface_height(state))),vector(up),body_radius,body_height,
+                                 vector(velocity),dt,surface_height(state)==0&&surface_vertical_speed(state)<=0);
     const Vec3 foot{result.foot.x,result.foot.y,result.foot.z};
     const double radial=std::sqrt(dot(foot,foot));
     state.pose.p=scale(foot,1./radial);
     state.pose.f=transport_tangent(up,state.pose.p,state.pose.f);
     const double elevation=radial-planet_radius-terrain_height(state.pose.p);
-    if(result.grounded&&speed<=0&&state.vertical_speed_<=0){
-        state.height_=state.vertical_speed_=0;
-        state.support_offset_m=elevation;
+    if(result.grounded&&speed<=0&&surface_vertical_speed(state)<=0){
+        surface_height(state)=surface_vertical_speed(state)=0;
+        surface_support_offset(state)=elevation;
         air_jump_ready=false;
     }else{
-        if(integrate_gravity)state.vertical_speed_=result.hit_ceiling&&speed>0?0.:speed;
-        state.height_=std::max(1e-5,elevation-state.support_offset_m);
-        state.support_offset_m=elevation-state.height_;
+        if(integrate_gravity)surface_vertical_speed(state)=result.hit_ceiling&&speed>0?0.:speed;
+        surface_height(state)=std::max(1e-5,elevation-surface_support_offset(state));
+        surface_support_offset(state)=elevation-surface_height(state);
     }
+    sync_surface_motion(state);
 }
 }

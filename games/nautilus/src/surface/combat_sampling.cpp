@@ -65,7 +65,7 @@ void SurfaceCombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons
         }
     }
 }
-Vec3 SurfaceCombatExecutor::ground(const ActorRuntime& a)const noexcept{return scale(a.pose.p,config_.radius+planet_.height(a.pose.p)+a.support_offset_m);}
+Vec3 SurfaceCombatExecutor::ground(const ActorRuntime& a)const noexcept{return scale(a.pose.p,config_.radius+planet_.height(a.pose.p)+surface_support_offset(a));}
 Capsule SurfaceCombatExecutor::hurt_body(const ActorRuntime& a)const noexcept{const auto frame=surface_actor_frame(a,config_.radius,planet_.height(a.pose.p));return body_capsule(frame.origin,frame.up,0.,geometry_.body(a.kind));}
 SocketFrame SurfaceCombatExecutor::sample_socket(const ActorRuntime& a,uint32_t gear,uint32_t socket,std::string_view clip,double phase,uint64_t serial)const{
     nautilus_pose_sample_request q{};
@@ -100,13 +100,13 @@ std::optional<std::pair<SocketFrame,ShieldProfile>> SurfaceCombatExecutor::guard
     if(ability.socket==CombatSocket::body){
         // 横架武器的防区固定在胸前，握点调整不会把防区旋到背后。
         Pose right=a.pose;turn(right,std::numbers::pi/2);
-        return std::pair{SocketFrame{add(ground(a),scale(a.pose.p,a.height_)),right.f,a.pose.p,scale(a.pose.f,-1)},*profile};
+        return std::pair{SocketFrame{add(ground(a),scale(a.pose.p,surface_height(a))),right.f,a.pose.p,scale(a.pose.f,-1)},*profile};
     }
     if(!pose_sampler_){
         if(gear!=unarmed_gear)return {};
         // 无骨架运行端使用双腕中点的参考位置，仍按局部盒判定。
         Pose right=a.pose;turn(right,std::numbers::pi/2);
-        const auto wrist=add(add(ground(a),scale(a.pose.p,a.height_+1.23)),scale(a.pose.f,.28));
+        const auto wrist=add(add(ground(a),scale(a.pose.p,surface_height(a)+1.23)),scale(a.pose.f,.28));
         return std::pair{SocketFrame{wrist,right.f,a.pose.p,scale(a.pose.f,-1)},*profile};
     }
     // 使用真正提供格挡能力的装备及挂点；防御不写入攻击拖尾序号。

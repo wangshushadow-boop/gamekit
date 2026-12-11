@@ -3,11 +3,13 @@
 #include <stdexcept>
 namespace nautilus {
 bool ActorSimulation::advance_motion(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port,const ActorWorldQuery& world){
+    actions.set_world_query(world);
     const auto facts=port.facts&&(actor.control||actor.combat)?port.facts(port.user,actor):ActorMotionFacts{};
     return MotionController::step(actor,actions.motion_input(actor,facts),port,world,actions.spatial_rules());
 }
 void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorWorldQuery& world,const ActorEffectPort& effects,bool approaching){
     if(!MotionController::eligible(actor)||!actor.combat)return;
+    actions.set_world_query(world);
     approaching=actions.prepare_weapon(actor,approaching);
     MotionController::prepare_facing(actor,actions.attack_motion_facts(actor),world,actions.spatial_rules(),approaching);
     if(!actions.execution(actor).is_weapon()||actor.status.staggered())return;

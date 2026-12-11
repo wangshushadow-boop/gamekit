@@ -24,7 +24,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     const auto dist=distance(a.pose.p,b.pose.p);
     // 闪避无敌仅在配置的起始窗口内生效，AI 仍继续冲撞。
     const bool innate_active=!arrow&&action_system_.execution(a).kind==AbilityKind::contact_charge;
-    if(!combat_system_.permits_contact(b,action_system_)||(innate_active&&b.height_>config_.charge_height))return false;
+    if(!combat_system_.permits_contact(b,action_system_)||(innate_active&&surface_height(b)>config_.charge_height))return false;
     const auto gear=arrow?arrow->gear:innate_active?0u:attack?attack->attack_gear_:0u;
     const auto* innate=innate_active?innate_ability(a.kind):nullptr;
     if(!gear&&!innate)return false;
@@ -53,8 +53,8 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     }else if(blocking&&(pose_sampler_||guard_profile->socket==CombatSocket::body||action_system_.guard_gear(b)==unarmed_gear)){
         // 自身冲撞使用实际运动路径代理；武器/箭矢已经在各自扫掠中检测盾面。
         const auto shape=guard_shape(b,incoming);
-        const Segment path{add(ground(a),scale(a.pose.p,a.height_+geometry_.charge_height)),
-            add(ground(b),scale(b.pose.p,b.height_+geometry_.guard_height))};
+        const Segment path{add(ground(a),scale(a.pose.p,surface_height(a)+geometry_.charge_height)),
+            add(ground(b),scale(b.pose.p,surface_height(b)+geometry_.guard_height))};
         const auto t=shape?segment_box(path,shape->first,shape->second,geometry_.charge_radius):std::nullopt;
         guard_geometry=t.has_value();blocking=guard_geometry;
         if(t)guard_contact=add(path.a,scale(sub(path.b,path.a),*t));
@@ -62,7 +62,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     const bool perfect=blocking&&perfect_timing;
     // 地表适配器计算接触事实；通用结算负责命中、数值、生命提交。
     hit.angle_deg=static_cast<float>(dist<.001?0.:angular(a.pose.f,toward(a.pose.p,b.pose.p))*180/std::numbers::pi);
-    hit.distance_m=static_cast<float>(std::hypot(dist,std::abs(a.height_-b.height_)));
+    hit.distance_m=static_cast<float>(std::hypot(dist,std::abs(surface_height(a)-surface_height(b))));
     hit.attack=arrow?arrow->attack:source.effective_attributes.attack+weapon_system_.base_attack(gear);
     hit.blocked=blocking;hit.perfect=perfect;
     hit.guard_factor=static_cast<float>(guard_profile?guard_profile->damage_factor:1.);
@@ -218,7 +218,11 @@ ActorWorldQuery SurfaceCombatExecutor::world_query() const noexcept {
         [](const void* u,const ActorRuntime& a,Vec3 origin,Vec3 direction,double length){
             return static_cast<const SurfaceCombatExecutor*>(u)->trace_arrow(a.id,origin,direction,length,false).distance;
         },
-        false
+        false,
+        [](const void* u,const ActorRuntime& a,bool directional){
+            const auto& g=*static_cast<const SurfaceCombatExecutor*>(u);
+            return !directional||surface_height(a)<=g.config_.charge_height;
+        }
     };
 }
 ActorEffectPort SurfaceCombatExecutor::effect_port() noexcept {

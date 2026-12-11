@@ -175,20 +175,20 @@ bool SpatialSystem::move_pose(Pose& pose,double distance_m,double clearance,bool
     return !result.blocked;
 }
 void SpatialSystem::move_vertical(ActorRuntime& actor,double dt)const{
-    const double previous_height=actor.height_;
+    const double previous_height=surface_height(actor);
     const double gravity=config_.gravity;
     if(vertical_motion_){
         double actual[2]{};
-        if(vertical_motion_(motion_user_,actor.height_,actor.vertical_speed_,gravity,dt,actual)!=0||
+        if(vertical_motion_(motion_user_,surface_height(actor),surface_vertical_speed(actor),gravity,dt,actual)!=0||
            !std::isfinite(actual[0])||!std::isfinite(actual[1])||actual[0]<0||
            (actual[0]==0&&actual[1]!=0))throw std::runtime_error("invalid motion feedback");
-        actor.height_=actual[0];actor.vertical_speed_=actual[1];
+        surface_height(actor)=actual[0];surface_vertical_speed(actor)=actual[1];
     }else{
-        actor.height_=std::max(0.,actor.height_+actor.vertical_speed_*dt-.5*gravity*dt*dt);
-        actor.vertical_speed_=actor.height_>0?actor.vertical_speed_-gravity*dt:0;
+        surface_height(actor)=std::max(0.,surface_height(actor)+surface_vertical_speed(actor)*dt-.5*gravity*dt*dt);
+        surface_vertical_speed(actor)=surface_height(actor)>0?surface_vertical_speed(actor)-gravity*dt:0;
     }
     // 跳到一半停在栏杆上时托住角色，走离栏杆后再自然落地。
-    if(previous_height>=1.&&actor.height_<1.){
+    if(previous_height>=1.&&surface_height(actor)<1.){
         const auto foot=scale(actor.pose.p,config_.radius);
         for(size_t i=0;i<yard_fences_.size();++i){
             if(!yard_fences_[i])continue;
@@ -196,9 +196,10 @@ void SpatialSystem::move_vertical(ActorRuntime& actor,double dt)const{
             const Vec3 delta{foot.x-o[0],foot.y-o[1],foot.z-o[2]};
             const double clearance=o[3]+config_.player_radius_m;
             if(dot(delta,delta)<clearance*clearance){
-                actor.height_=1.;actor.vertical_speed_=0;break;
+                surface_height(actor)=1.;surface_vertical_speed(actor)=0;break;
             }
         }
     }
+    sync_surface_motion(actor);
 }
 }

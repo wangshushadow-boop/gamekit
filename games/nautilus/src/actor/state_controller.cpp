@@ -62,12 +62,12 @@ StateView StateController::view(const ActorRuntime& actor,const StateContext& co
     namespace tag=action_tags;
     StateView out;
     out.lifecycle=actor.id&&actor.mode!=NAUTILUS_REST?tag::alive:tag::dead;
-    const bool air=actor.height_>0||actor.vertical_speed_!=0;
-    out.locomotion=tag::locomotion(air,false);
+    const bool detached=actor.detached(),supported=actor.supported();
+    out.locomotion=tag::locomotion(supported,detached,false);
     if(actor.control){
         const auto& input=*actor.control;
-        out.locomotion=tag::locomotion(air,input.walk_||input.steer_);
-        out.input=tag::input(input.flags_,context.guard_input)|tag::jump_input(input.air_jump_ready_,input.air_jump_press_);
+        out.locomotion=tag::locomotion(supported,detached,input.walk_||input.steer_);
+        out.input=tag::input(input.flags_,context.guard_input)|tag::jump_input(actor.jump_motion.air_jump_ready_,actor.jump_motion.air_jump_press_);
     }else if(actor.mode==NAUTILUS_CHASE||actor.mode==NAUTILUS_RETURN||actor.mode==NAUTILUS_FLEE||body().timeline.id()==innate_contact_action)
         out.locomotion|=tag::moving;
     const auto stance=tag::stance(actor.stance_);

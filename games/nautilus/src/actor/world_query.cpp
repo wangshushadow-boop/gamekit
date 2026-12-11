@@ -29,12 +29,11 @@ bool gatherable(const ActorRuntime& actor,Vec3 position,bool ready,const Config&
     if(!ready)return false;
     const double d=space.distance(actor.pose.p,position);
     if(d>config.reach)return false;
-    return !directional||(actor.height_<=config.charge_height&&
-        (d<.001||dot(actor.pose.f,space.direction(actor.pose.p,position))>=0.7071067811865476));
+    return !directional||d<.001||dot(actor.pose.f,space.direction(actor.pose.p,position))>=0.7071067811865476;
 }
 std::optional<size_t> nearest_gather_resource(const ActorRuntime& actor,const Config& cfg,const ActorWorldQuery& world,
     std::optional<uint32_t> kind,bool directional,const ActorSpatialRules& space){
-    if(!world.resources_near||!world.resource)return {};
+    if(!world.resources_near||!world.resource||(world.gather_reachable&&!world.gather_reachable(world.user,actor,directional)))return {};
     double nearest=cfg.reach;std::optional<size_t> best;
     for(const auto i:world.resources_near(world.user,actor.pose.p,cfg.reach)){
         const auto row=world.resource(world.user,i);

@@ -24,6 +24,8 @@ struct ActorWorldQuery {
     std::vector<size_t> (*resources_near)(const void*,Vec3,double)=nullptr;
     double (*ray_distance)(const void*,const ActorRuntime&,Vec3,Vec3,double)=nullptr;
     bool partial_world=false;
+    // 只有提供资源交互能力的场景才附加自身可达性约束。
+    bool (*gather_reachable)(const void*,const ActorRuntime&,bool directional)=nullptr;
 };
 struct ActorEffectPort {
     void* user=nullptr;

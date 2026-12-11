@@ -28,18 +28,20 @@ CommandGate LocomotionActions::jump_gate(const ActorRuntime& actor) const {
 
 bool LocomotionActions::press_jump(ActorRuntime& actor) {
     const auto tags=queries_.actor_tags(actor);
-    const bool airborne=actor.airborne();
+    if(!actor.can_launch())return false;
+    const bool airborne=actor.detached();
     const bool started=air_jump_gate().decide(tags)==Admission::start;
     const bool admitted=airborne?started:jump_charge_gate(actor).decide(tags)==Admission::start;
-    actor.control->command(actor,NAUTILUS_JUMP_PRESS,started,ctx_.config_.jump_hold_max_s,
+    actor.jump_motion.command(actor,NAUTILUS_JUMP_PRESS,started,ctx_.config_.jump_hold_max_s,
                            ctx_.config_.jump_min_speed,ctx_.config_.jump_speed);
     return admitted;
 }
 
 bool LocomotionActions::jump(ActorRuntime& actor) {
+    if(!actor.can_launch())return false;
     const auto admission=jump_gate(actor).decide(queries_.actor_tags(actor));
-    const bool started=admission!=Admission::reject&&!actor.airborne()&&!actor.control->air_jump_press_;
-    actor.control->command(actor,NAUTILUS_JUMP,admission!=Admission::reject,ctx_.config_.jump_hold_max_s,
+    const bool started=admission!=Admission::reject&&!actor.detached()&&!actor.jump_motion.air_jump_press_;
+    actor.jump_motion.command(actor,NAUTILUS_JUMP,admission!=Admission::reject,ctx_.config_.jump_hold_max_s,
                            ctx_.config_.jump_min_speed,ctx_.config_.jump_speed);
     if(admission==Admission::interrupt)abilities_.cancel_attack(actor);
     return started;
@@ -79,14 +81,14 @@ bool LocomotionActions::dodge(ActorRuntime& actor, uint32_t kind,std::optional<V
 }
 
 CommandGate LocomotionActions::jump_charge_gate(const ActorRuntime& actor) const {
-    if(actor.status.guard_stun>0||queries_.buffered_dodge(actor)||!queries_.can_cancel_attack(actor,NAUTILUS_CANCEL_JUMP))return {};
+    if(!actor.can_launch()||actor.status.guard_stun>0||queries_.buffered_dodge(actor)||!queries_.can_cancel_attack(actor,NAUTILUS_CANCEL_JUMP))return {};
     return {{0,action_tags::grounded,action_tags::evading|action_tags::guard_input|action_tags::crouch_input},Admission::start,
         Admission::reject,action_tags::air_jump_press,action_tags::attacking,NAUTILUS_CANCEL_JUMP};
 }
 
 void LocomotionActions::tick_jump_charge(ActorRuntime& actor,double dt) {
     // 地面按住只累计蓄力，松开命令在上面的动作处理阶段消费此前的时间。
-    actor.control->tick((actor.control->flags_&NAUTILUS_INPUT_JUMP_HELD)&&
+    actor.jump_motion.tick(actor.can_launch()&&(actor.control->flags_&NAUTILUS_INPUT_JUMP_HELD)&&
         jump_charge_gate(actor).decide(queries_.actor_tags(actor))==Admission::start,dt,ctx_.config_.jump_hold_max_s);
 }
 }

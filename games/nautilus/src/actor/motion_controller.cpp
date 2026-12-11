@@ -85,10 +85,11 @@ Vec3 submit_plan(ActorRuntime& actor,const MotionPlan& plan,const ActorMotionPor
     const auto forced_delta=displacement(plan.forced,before,port);
     const auto primary_delta=displacement(plan.primary,before,port);
     actor.pose.f=plan.facing.f;
-    if(controlled||plan.primary.active()||plan.forced.active()){
+    const auto launch=std::exchange(actor.requested_launch_velocity,{});
+    if(controlled||actor.detached()||launch||plan.primary.active()||plan.forced.active()){
         const bool keep_facing=controlled||plan.forced.active()||plan.primary.source==MotionSource::action;
         const bool moved=port.submit(port.user,actor,{add(forced_delta,primary_delta),
-            plan.primary.slide&&!plan.forced.active(),plan.primary.avoid&&!plan.forced.active(),keep_facing},dt);
+            plan.primary.slide&&!plan.forced.active(),plan.primary.avoid&&!plan.forced.active(),keep_facing,launch},dt);
         actor.motion_feedback={plan.primary.active()?plan.primary.source:plan.forced.source,moved};
         if(!controlled&&actor.mode==NAUTILUS_IDLE&&space.distance(before.p,actor.pose.p)<1e-5)
             actor.pose.f=space.transport(before.p,actor.pose.p,before.f);
@@ -106,7 +107,7 @@ bool MotionController::step(ActorRuntime& actor,ActorMotionInput input,const Act
         actor.pose.f=space.project(actor.pose,*actor.attack_motion.requested_facing);
         actor.attack_motion.requested_facing.reset();
     }
-    if(!port.submit){actor.attack_motion.cancel();return false;}
+    if(!port.submit){actor.attack_motion.cancel();actor.requested_launch_velocity.reset();return false;}
     const auto before=actor.pose;
     auto force=consume_force(actor.status,before,dt,space);
     const auto& intent=input.intent;
@@ -121,7 +122,7 @@ bool MotionController::step(ActorRuntime& actor,ActorMotionInput input,const Act
     std::optional<MotionTarget> target;
     if(actor.attack_motion.approaching()&&attack.active&&!intent.blocked&&!dodge.active()){
         target=target_for(world,actor,attack.target);
-        if(intent.walk||actor.airborne())end_approach(actor,target,space);
+        if(intent.walk||actor.detached())end_approach(actor,target,space);
         else if(force.active())waiting=true;
         else if(!target){
             if(world.partial_world&&attack.target)waiting=true;

@@ -1,3 +1,4 @@
+#include "nautilus/surface/motion_state.hpp"
 #include "local_game.hpp"
 #include <cstdlib>
 #include <fstream>
@@ -18,7 +19,7 @@ int main(int argc,char** argv){
     ActorRegistry actors(2);actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};
     actors.assign_id(0,11);actors.assign_id(1,22);
     auto& actor=actors[0];
-    actor.state.configure(groups);
+    actor.state.configure(groups);sync_surface_motion(actor);
     actor.control->walk_=1;
     auto context=StateContext{true,true,true};
     auto tags=actor.state.view(actor,context).tags();
@@ -56,7 +57,7 @@ int main(int argc,char** argv){
     CHECK(!actor.start_action({NAUTILUS_PRIMARY_ACTION,22,{},11},.5,attack,actor.state.view(actor,context).tags()));
     actor.status.tick_common(.2);
     CHECK(!(actor.state.view(actor,context).tags()&tag::staggered));
-    actor.height_=1;tags=actor.state.view(actor,context).tags();
+    surface_height(actor)=1;sync_surface_motion(actor);tags=actor.state.view(actor,context).tags();
     CHECK((tags&tag::airborne)&&!(tags&tag::grounded));
     CHECK(actor.state.arbitrate(rules.evade,tags,false,true,true)==Admission::buffer);
     CHECK(rules.air_jump.permits(tags));

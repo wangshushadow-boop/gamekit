@@ -1,7 +1,7 @@
 #pragma once
 #include "nautilus/actor/spatial_rules.hpp"
 #include "nautilus/sphere.hpp"
-#include "nautilus/actor/motion_controller.hpp"
+#include "nautilus/surface/motion_state.hpp"
 #include "nautilus/systems/combat_geometry.hpp"
 #include <algorithm>
 #include <cmath>
@@ -9,7 +9,7 @@
 namespace nautilus {
 // 地表位置为单位球面法线，物理点以米为单位。共享模拟不读取此约定。
 inline double surface_foot_radius(const MotionBodyState& a,double radius,double terrain_height)noexcept{
-    return radius+terrain_height+a.height_+a.support_offset_m;
+    return radius+terrain_height+surface_height(a)+surface_support_offset(a);
 }
 inline SpatialFrame surface_frame(Vec3 up,double radius)noexcept{return {scale(up,radius),up};}
 inline SpatialFrame surface_actor_frame(const MotionBodyState& a,double radius,double height)noexcept{

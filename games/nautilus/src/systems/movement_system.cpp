@@ -66,25 +66,25 @@ bool MovementSystem::move_reference(ActorRuntime& actor,double distance_m,bool a
     for(auto i:spatial_.actors_near(actor.pose.p,reach,actors_.size())){
         const auto& other=actors_[i];
         if(other.id==actor.id||!other.id||!other.present())continue;
-        if(actor.height_>=other.height_+bodies_[other.kind].height||
-           other.height_>=actor.height_+bodies_[actor.kind].height)continue;
+        if(surface_height(actor)>=surface_height(other)+bodies_[other.kind].height||
+           surface_height(other)>=surface_height(actor)+bodies_[actor.kind].height)continue;
         const auto stats=characters_.get_snapshot(other.id);
         if(!stats||!stats.value.alive)continue;
         // 移动器加上移动方自身半径，同类和异类都按双方半径之和阻挡。
         const auto p=scale(other.pose.p,config_.radius);
         bodies.insert(bodies.end(),{p.x,p.y,p.z,body_radius(other.kind)});
     }
-    const bool moved=spatial_.move_pose(actor.pose,distance_m,radius,avoid,slide,actor.height_,bodies);
-    if(actor.height_>0){
+    const bool moved=spatial_.move_pose(actor.pose,distance_m,radius,avoid,slide,surface_height(actor),bodies);
+    if(surface_height(actor)>0){
         // 垂直重力由 move_vertical 积分一次。按碰撞后的实际落点换算离地高度，
         // 避免腾空时随坡面抬升或下沉，受阻和侧滑也使用真实高差。
-        actor.height_+=planet_.height(from)-planet_.height(actor.pose.p);
-        if(actor.height_<=0){
-            actor.height_=actor.vertical_speed_=0;
-            if(actor.control)actor.control->air_jump_ready_=false;
+        surface_height(actor)+=planet_.height(from)-planet_.height(actor.pose.p);
+        if(surface_height(actor)<=0){
+            surface_height(actor)=surface_vertical_speed(actor)=0;
+            actor.jump_motion.air_jump_ready_=false;
         }
     }
-    spatial_.update_actor(actors_,actor);return moved;
+    sync_surface_motion(actor);spatial_.update_actor(actors_,actor);return moved;
 }
 // 地形与坡度查询供共享角色模拟及轻量动物使用。
 bool MovementSystem::water_at(Vec3 p)const{
@@ -94,24 +94,23 @@ double MovementSystem::ground_speed(Pose direction,double speed_mps)const noexce
     return motion_ground_speed(direction,speed_mps,config_.radius,config_.gravity,[this](Vec3 p){return planet_.height(p);});
 }
 void MovementSystem::reference_vertical(ActorRuntime& player,double dt){
-    auto& input=*player.control;
-    if(player.vertical_speed_||player.height_){
-        const double previous=player.height_;
+    if(surface_vertical_speed(player)||surface_height(player)){
+        const double previous=surface_height(player);
         spatial_.move_vertical(player,dt);
         // 越过低矮生物后若仍在其上方，下落时先落在身体顶部。
-        if(player.height_<previous){
+        if(surface_height(player)<previous){
             const double radius=body_radius(player.kind);
             for(auto i:spatial_.actors_near(player.pose.p,radius+max_body_radius(),actors_.size())){
                 const auto& other=actors_[i];
                 if(!other.id||other.id==player.id||!other.present())continue;
-                const double top=other.height_+bodies_[other.kind].height;
-                if(top>previous||top<=player.height_||
+                const double top=surface_height(other)+bodies_[other.kind].height;
+                if(top>previous||top<=surface_height(player)||
                    spatial_.distance(player.pose.p,other.pose.p)>=radius+body_radius(other.kind))continue;
                 const auto stats=characters_.get_snapshot(other.id);
-                if(stats&&stats.value.alive){player.height_=top;player.vertical_speed_=0;}
+                if(stats&&stats.value.alive){surface_height(player)=top;surface_vertical_speed(player)=0;}
             }
         }
-        if(player.height_==0)input.air_jump_ready_=false;
+        if(surface_height(player)==0)player.jump_motion.air_jump_ready_=false;
     }
 }
 ActorMotionFacts MovementSystem::motion_facts(const ActorRuntime& player)const{
@@ -122,8 +121,10 @@ ActorMotionFacts MovementSystem::motion_facts(const ActorRuntime& player)const{
 }
 bool MovementSystem::submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt){
     if(!actor.present()||actor.mode==NAUTILUS_REST||dt<=0)return false;
+    apply_surface_launch(actor,motion.launch_velocity);
     if(uses_jolt(actor))return move_player(actor,motion.delta,dt);
-    if(actor.control)reference_vertical(actor,dt);
+    if(actor.detached())reference_vertical(actor,dt);
+    sync_surface_motion(actor);
     const double length=std::sqrt(dot(motion.delta,motion.delta));
     if(length<1e-12)return true;
     const auto before=actor.pose;

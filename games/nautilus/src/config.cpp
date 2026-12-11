@@ -132,7 +132,7 @@ static gamekit::action::Tags parse_state_tags(const YAML::Node& list){
         for(const auto& row:list){
             const auto name=row.as<std::string>();
             const gamekit::action::Tags bit=name=="alive"?tag::alive:name=="grounded"?tag::grounded:
-                name=="airborne"?tag::airborne:name=="staggered"?tag::staggered:name=="guard_input"?tag::guard_input:
+                name=="airborne"?tag::airborne:name=="stable"?tag::stable:name=="staggered"?tag::staggered:name=="guard_input"?tag::guard_input:
                 name=="crouch_input"?tag::crouch_input:name=="attacking"?tag::attacking:name=="evading"?tag::evading:
                 name=="moving"?tag::moving:name=="sprinting"?tag::sprinting:name=="guard_pose"?tag::guard_pose:
                 name=="crouch_pose"?tag::crouch_pose:name=="jump_held"?tag::jump_held:
