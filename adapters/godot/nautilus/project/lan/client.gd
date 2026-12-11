@@ -12,10 +12,8 @@ var peer:=StreamPeerTCP.new()
 var buffer:=PackedByteArray()
 var latest:Dictionary={}
 var sequence:=0
-var asset_commands:=PackedStringArray()
+var assets:=preload("asset_requests.gd").new()
 var world_asset_actions:=PackedInt32Array()
-var asset_pending:=0
-var asset_notice:=""
 var next_input:=0
 var deadline:=0
 var joined:=false
@@ -25,22 +23,10 @@ var hud:=VBoxContainer.new()
 var player_hud:=preload("res://hud.gd").new()
 var status:=Label.new()
 var bag:=OptionButton.new()
-var building:=OptionButton.new()
-var craft_button:Button
-var place_button:Button
-var facility_choice:=OptionButton.new()
-var production_choice:=OptionButton.new()
-var stored_choice:=OptionButton.new()
-var transfer_amount:=SpinBox.new()
-var access_scope:=OptionButton.new()
-var access_member:=LineEdit.new()
-var access_rights:=SpinBox.new()
-var facility_buttons:Dictionary={}
-var facility_label:=Label.new()
+var facilities:=preload("facility_panel.gd").new()
 var organization_label:=Label.new()
 var organization_target:=LineEdit.new()
 var organization_rights:=SpinBox.new()
-var facility_panel:=VBoxContainer.new()
 var destinations:=OptionButton.new()
 var planets:Array=[]
 var markers:Dictionary={}
@@ -77,6 +63,7 @@ func _ready()->void:
 				window.size=restored
 				window.move_to_center()
 		window_layout.track(window,"game")
+	assets.request_ready.connect(send_asset_envelope)
 	add_child(view)
 	tuning.game_scene=self
 	tuning.network_client=true
@@ -84,13 +71,13 @@ func _ready()->void:
 	add_child(player_hud)
 	player_hud.add_child(reticle)
 	player_hud.quickbar.inventory=player_hud.bag
-	player_hud.quickbar.bind_requested.connect(func(slot,item):send("K","%d %d"%[slot,item]))
-	player_hud.quickbar.swap_requested.connect(func(first,second):send("W","%d %d"%[first,second]))
+	player_hud.quickbar.bind_requested.connect(func(slot,item):send_asset("K","%d %d"%[slot,item]))
+	player_hud.quickbar.swap_requested.connect(func(first,second):send_asset("W","%d %d"%[first,second]))
 	player_hud.settings_button.hide()
 	player_hud.hide()
-	player_hud.bag.equip_requested.connect(func(id,slot):send("E","%d %d"%[id,slot]))
-	player_hud.bag.unequip_requested.connect(func(slot,index,cell):send("U","%d %d %d"%[slot,index,cell]))
-	player_hud.bag.move_requested.connect(func(id,index,cell):send("M","%d %d %d"%[id,index,cell]))
+	player_hud.bag.equip_requested.connect(func(id,slot):send_asset("E","%d %d"%[id,slot]))
+	player_hud.bag.unequip_requested.connect(func(slot,index,cell):send_asset("U","%d %d %d"%[slot,index,cell]))
+	player_hud.bag.move_requested.connect(func(id,index,cell):send_asset("M","%d %d %d"%[id,index,cell]))
 	var layer:=CanvasLayer.new()
 	add_child(layer)
 	var panel:=PanelContainer.new()
@@ -134,17 +121,15 @@ func _ready()->void:
 	button(trade,"采石",func():pending.append(11))
 	button(trade,"买种子",func():pending.append(7))
 	button(trade,"卖浆果",func():pending.append(6))
-	var row:=HBoxContainer.new()
-	hud.add_child(row)
-	row.add_child(building)
-	building.focus_mode=Control.FOCUS_NONE
-	craft_button=button(row,"制作",func():send("C",str(building.get_selected_id())))
-	var placement_scope:=OptionButton.new()
-	for title in ["公共","私人","共享"]:placement_scope.add_item(title)
-	row.add_child(placement_scope)
-	place_button=button(row,"放置",func():send("B","%d %d"%[building.get_selected_id(),placement_scope.selected]))
-	refresh_build_catalog([])
-	setup_facilities(hud)
+	hud.add_child(facilities)
+	facilities.craft_requested.connect(func(kind):send_asset("C",str(kind)))
+	facilities.place_requested.connect(func(kind,scope):send_asset("B","%d %d"%[kind,scope]))
+	facilities.remove_requested.connect(func(id):send_asset("R",str(id)))
+	facilities.upgrade_requested.connect(func(id,revision):send_asset("L","%d %d"%[id,revision]))
+	facilities.scope_requested.connect(func(id,scope,revision):send_asset("P","%d %d %d"%[id,scope,revision]))
+	facilities.grant_requested.connect(func(id,member,rights,revision):send_asset("G","%d %d %d %d"%[id,member,rights,revision]))
+	facilities.operation_requested.connect(func(id,op,item,quantity):send_asset("F","%d %d %d %d"%[id,op,item,quantity]))
+	bag.item_selected.connect(func(i):facilities.select_bag_item(int(bag.get_item_metadata(i))))
 	setup_organization(hud)
 	var invite:=Button.new()
 	invite.text="复制网页加入码"
@@ -230,8 +215,8 @@ func stop(reason:String)->void:
 	deadline=0
 	joined=false
 	sequence=0
-	asset_pending=0
-	asset_notice=""
+	assets.reset()
+	world_asset_actions.clear()
 	buffer.clear()
 	frame.impacts.clear()
 	view.hide()
@@ -244,56 +229,21 @@ func stop(reason:String)->void:
 	login.show()
 	status.text=reason
 
-# 以本地身份档案和持久世界 UUID 隔离待确认操作；先落盘，再发送。
-func pending_path()->String:
-	return profile_path+"."+str(latest.world_id)+".pending.json"
+func send_asset(kind:String,args:String)->void:
+	if latest.is_empty():return
+	var error:String=assets.submit(kind,args,latest)
+	if not error.is_empty():status.text=error
 
-func persist_pending(record:Dictionary)->bool:
-	var path:=pending_path()
-	var tmp:=path+".tmp"
-	var file:=FileAccess.open(tmp,FileAccess.WRITE)
-	if file==null:return false
-	file.store_string(JSON.stringify(record))
-	file.flush()
-	if file.get_error()!=OK:
-		file.close()
-		return false
-	file.close()
-	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
-
-func send_pending(record:Dictionary)->void:
-	asset_pending=int(record.serial)
+func send_asset_envelope(serial:int,kind:String,args:String)->void:
 	sequence+=1
-	var line:="%d %d %d Q %d %d %s %s"%[latest.universe_id,latest.scene_id,latest.epoch,sequence,asset_pending,str(record.kind),str(record.args)]
+	var line:="%d %d %d Q %d %d %s %s"%[latest.universe_id,latest.scene_id,latest.epoch,sequence,serial,kind,args]
 	if peer.put_data((line.strip_edges()+"\n").to_utf8_buffer())!=OK:
 		stop("发送资产事务失败；待确认请求已保存")
 
-func restore_pending()->void:
-	if not FileAccess.file_exists(pending_path()):return
-	var record:Variant=JSON.parse_string(FileAccess.get_file_as_string(pending_path()))
-	if not record is Dictionary or not record.has_all(["world_id","universe_id","scene_id","serial","kind","args"]):
-		asset_pending=-1
-		asset_notice="待确认档案损坏，禁止提交新事务"
-		return
-	var serial:=int(record.serial)
-	if str(record.world_id)!=str(latest.world_id) or int(record.universe_id)!=int(latest.universe_id) or int(record.scene_id)!=int(latest.scene_id) or serial<1 or serial>int(latest.asset_seq)+1 or not str(record.kind) in asset_commands or not record.args is String:
-		asset_pending=-1
-		asset_notice="待确认请求与当前场景不匹配，请核对原世界档案"
-		return
-	send_pending(record)
-
 func send(kind:String,args:String,continuous:bool=false)->void:
 	if latest.is_empty():return
-	var asset:bool=kind in asset_commands
-	if (asset or kind=="V") and asset_pending:
+	if kind=="V" and assets.pending:
 		status.text="等待上次资产事务确认"
-		return
-	if asset:
-		var record:Dictionary={"world_id":str(latest.world_id),"universe_id":int(latest.universe_id),"scene_id":int(latest.scene_id),"serial":int(latest.get("asset_seq",0))+1,"kind":kind,"args":args}
-		if not persist_pending(record):
-			status.text="无法持久化待确认事务，未发送"
-			return
-		send_pending(record)
 		return
 	sequence+=1
 	var line:="%d %d %d %s %d %s"%[latest.universe_id,latest.scene_id,latest.epoch,kind,sequence,args]
@@ -305,7 +255,7 @@ func send(kind:String,args:String,continuous:bool=false)->void:
 
 func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
 	if action in world_asset_actions:
-		send("J",str(action))
+		send_asset("J",str(action))
 		return
 	var target:int=view.lock_id if action in [3,20,22,29,30,32] and view.lock_target>=0 else 0
 	# 举盾、瞄准等持续动作的边沿也走可靠通道，普通移动仍走 UDP。
@@ -348,158 +298,7 @@ func setup_organization(parent:Control)->void:
 		button(row,entry[1],func():
 			var target:int=organization_target.text.to_int()
 			if action==3:target=int(latest.get("organization",{}).get("invite",target))
-			send("O","%d %d %d"%[action,target,int(organization_rights.value)]))
-
-func refresh_build_catalog(catalog:Array)->void:
-	var selected:=building.get_selected_id()
-	building.clear()
-	for entry in catalog:
-		building.add_item(str(entry.name),int(entry.kind))
-		if int(entry.kind)==selected:building.select(building.item_count-1)
-	craft_button.disabled=building.selected<0
-	place_button.disabled=building.selected<0
-
-func setup_facilities(parent:Control)->void:
-	parent.add_child(facility_panel)
-	facility_panel.add_child(facility_choice)
-	facility_panel.add_child(facility_label)
-	facility_panel.add_child(production_choice)
-	production_choice.item_selected.connect(func(_i):refresh_facility_controls())
-	facility_panel.add_child(stored_choice)
-	transfer_amount.min_value=1
-	transfer_amount.max_value=999
-	transfer_amount.value=1
-	facility_panel.add_child(transfer_amount)
-	var operations:=HBoxContainer.new()
-	facility_panel.add_child(operations)
-	for entry in [[1,"存入"],[2,"取出"],[3,"开始生产"],[4,"领取产物"],[8,"拆除"],[11,"取消生产"],[12,"升级"]]:
-		var action:int=entry[0]
-		var b:=Button.new()
-		b.text=entry[1]
-		b.focus_mode=Control.FOCUS_NONE
-		b.pressed.connect(func():facility_command(action))
-		operations.add_child(b)
-		facility_buttons[action]=b
-	var access:=HBoxContainer.new()
-	facility_panel.add_child(access)
-	for title in ["公共","私人","共享"]:access_scope.add_item(title)
-	access.add_child(access_scope)
-	access_scope.item_selected.connect(func(_i):refresh_facility_controls())
-	var set_scope:=Button.new()
-	set_scope.text="设置权限"
-	set_scope.pressed.connect(func():facility_command(9))
-	access.add_child(set_scope)
-	facility_buttons[9]=set_scope
-	access_member.placeholder_text="玩家ID"
-	access.add_child(access_member)
-	access_rights.min_value=0
-	access_rights.max_value=63
-	access_rights.value=31
-	access_rights.tooltip_text="查看1 存入2 取出4 使用8 领取16 拆除32；0撤销"
-	access.add_child(access_rights)
-	var grant:=Button.new()
-	grant.text="授权"
-	grant.pressed.connect(func():facility_command(10))
-	access.add_child(grant)
-	facility_buttons[10]=grant
-	facility_choice.item_selected.connect(func(_i):refresh_facility_controls())
-	refresh_facility_controls()
-
-func chosen_facility()->Dictionary:
-	if facility_choice.selected<0:return {}
-	var id:int=facility_choice.get_item_metadata(facility_choice.selected)
-	for row in latest.get("facilities",[]):
-		if int(row.id)==id:return row
-	return {}
-
-func refresh_facilities()->void:
-	var selected:int=facility_choice.get_item_metadata(facility_choice.selected) if facility_choice.selected>=0 else 0
-	var previous:Array=[]
-	for i in facility_choice.item_count:previous.append(facility_choice.get_item_metadata(i))
-	var ids:Array=[]
-	for row in latest.get("facilities",[]):ids.append(int(row.id))
-	if previous!=ids:
-		facility_choice.clear()
-		for row in latest.get("facilities",[]):
-			facility_choice.add_item("%s #%d"%[str(row.name),int(row.id)])
-			facility_choice.set_item_metadata(facility_choice.item_count-1,int(row.id))
-			if int(row.id)==selected:facility_choice.select(facility_choice.item_count-1)
-	refresh_facility_controls()
-
-func refresh_facility_controls()->void:
-	var row:=chosen_facility()
-	var actions:Dictionary=row.get("actions",{})
-	var capability:int=row.get("capability",0)
-	var phase:int=row.get("phase",-1)
-	var jobs:Array=row.get("jobs",[])
-	var selected_id:int=production_choice.get_item_metadata(production_choice.selected) if production_choice.selected>=0 else 0
-	var labels:Array=[]
-	for entry in jobs:labels.append("#%d · %s ×%d"%[int(entry.id),["","生产中","可领取","排队"][int(entry.phase)],int(entry.output_count)])
-	var previous:Array=[]
-	for i in production_choice.item_count:previous.append(production_choice.get_item_text(i))
-	if labels!=previous:
-		production_choice.clear()
-		for i in jobs.size():
-			production_choice.add_item(labels[i]);production_choice.set_item_metadata(i,int(jobs[i].id))
-			if int(jobs[i].id)==selected_id:production_choice.select(i)
-	var job:Dictionary=chosen_production(row)
-	production_choice.visible=not jobs.is_empty()
-	var scope:int=row.get("scope",0)
-	facility_label.text="靠近建筑后可操作" if row.is_empty() else "归属 %d · %s · %s"%[int(row.get("organization",0)) if int(row.scope)==2 else int(row.owner),["公共","私人","组织"][scope],["待生产","生产中","可领取","排队"][phase] if phase>=0 and capability==2 else "设施"]
-	var item_id:int=stored_choice.get_item_metadata(stored_choice.selected) if stored_choice.selected>=0 else 0
-	var items:Array=row.get("items",[])
-	while stored_choice.item_count>items.size():stored_choice.remove_item(stored_choice.item_count-1)
-	for i in items.size():
-		var item:Array=items[i]
-		var label:="%s ×%d"%[item[2],int(item[3])]
-		if i>=stored_choice.item_count:stored_choice.add_item(label)
-		elif stored_choice.get_item_text(i)!=label:stored_choice.set_item_text(i,label)
-		stored_choice.set_item_metadata(i,int(item[0]))
-		if int(item[0])==item_id:stored_choice.select(i)
-	var scopes:=PackedInt32Array(actions.get("scopes",[]))
-	for i in access_scope.item_count:access_scope.set_item_disabled(i,i not in scopes)
-	if access_scope.selected not in scopes:access_scope.select(-1 if scopes.is_empty() else int(scopes[0]))
-	for action in facility_buttons:
-		var allowed:=false
-		match action:
-			1:allowed=bool(actions.get("deposit",false)) and bag.selected>=0
-			2:allowed=bool(actions.get("withdraw",false)) and stored_choice.selected>=0
-			3:allowed=bool(actions.get("start_job",false))
-			4:allowed=bool(job.get("claimable",false))
-			8:allowed=bool(actions.get("remove",false))
-			9:allowed=access_scope.selected in scopes
-			10:allowed=bool(actions.get("grant",false))
-			11:allowed=bool(job.get("cancellable",false))
-			12:allowed=bool(actions.get("upgrade",false))
-		facility_buttons[action].disabled=not allowed
-
-func chosen_production(row:Dictionary)->Dictionary:
-	if production_choice.selected<0:return {}
-	var id:int=production_choice.get_item_metadata(production_choice.selected)
-	for job in row.get("jobs",[]):
-		if int(job.id)==id:return job
-	return {}
-
-func facility_command(action:int)->void:
-	var row:=chosen_facility()
-	if row.is_empty():return
-	var id:int=row.id
-	if action==12:send("L","%d %d"%[id,int(row.revision)]);return
-	if action==8:send("R",str(id));return
-	if action==9:send("P","%d %d %d"%[id,access_scope.selected,int(row.revision)]);return
-	if action==10:send("G","%d %d %d %d"%[id,access_member.text.to_int(),int(access_rights.value),int(row.revision)]);return
-	var item:=0
-	var quantity:=0
-	if action==1:
-		if bag.selected<0:return
-		item=int(bag.get_item_metadata(bag.selected))
-		quantity=int(transfer_amount.value)
-	elif action==2:
-		if stored_choice.selected<0:return
-		item=int(stored_choice.get_item_metadata(stored_choice.selected))
-		quantity=int(transfer_amount.value)
-	elif action in [4,11]:item=int(chosen_production(row).get("id",0))
-	send("F","%d %d %d %d"%[id,8 if action==11 else action,item,quantity])
+			send_asset("O","%d %d %d"%[action,target,int(organization_rights.value)]))
 
 func release_mouse()->void:
 	if capture:
@@ -615,9 +414,9 @@ func receive(packet:Dictionary)->void:
 		if not packet.get("asset_commands") is Array or not packet.get("world_asset_actions") is Array:
 			stop("缺少服务端资产命令目录")
 			return
-		asset_commands=PackedStringArray(packet.asset_commands)
+		assets.commands=PackedStringArray(packet.asset_commands)
 		world_asset_actions=PackedInt32Array(packet.world_asset_actions)
-		refresh_build_catalog(packet.map.build_catalog)
+		facilities.refresh_build_catalog(packet.map.build_catalog)
 	motion_channel.merge(packet)
 	var previous:Array=frame.state.actors
 	if not frame.apply(packet):
@@ -665,17 +464,11 @@ func receive(packet:Dictionary)->void:
 		markers[id]=marker
 	update_hand_bindings(state,true)
 	latest=packet
-	if first:restore_pending()
+	if first:assets.restore(profile_path,latest)
 	if latest.is_empty():return
-	if asset_pending>0 and int(packet.get("asset_reply_seq",0))==asset_pending:
-		var result:=int(packet.get("asset_reply_result",-1))
-		if DirAccess.remove_absolute(ProjectSettings.globalize_path(pending_path()))!=OK:
-			asset_notice="事务已确认，但待确认档案清理失败"
-			asset_pending=-1
-		else:
-			asset_pending=0
-			asset_notice="资产事务结果 %d"%result
-	refresh_facilities()
+	assets.acknowledge(packet)
+	var selected_item:=int(bag.get_item_metadata(bag.selected)) if bag.selected>=0 else 0
+	facilities.show_facilities(packet.get("facilities",[]),selected_item)
 	var org:Dictionary=packet.get("organization",{})
 	organization_label.text="组织 %d · 权限 %d · 邀请 %d"%[int(org.get("id",0)),int(org.get("rights",0)),int(org.get("invite",0))]
 	if packet.has("live_rules"):
@@ -687,7 +480,7 @@ func receive(packet:Dictionary)->void:
 	status.text="星球 %d · 玩家 %d · 金币 %d · 本星球 %d 人"%[int(packet.planet_id),int(packet.get("player_id",0)),int(packet.gold),int(packet.online_count)]
 	if not markers.is_empty():status.text+=" · %d 位队友在附近"%markers.size()
 	if not result.is_empty():status.text+="\n"+result
-	if not asset_notice.is_empty():status.text+="\n"+asset_notice
+	if not assets.notice.is_empty():status.text+="\n"+assets.notice
 	deadline=Time.get_ticks_msec()+10000
 
 func _process(dt:float)->void:
