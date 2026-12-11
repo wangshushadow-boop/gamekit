@@ -1,6 +1,6 @@
 #pragma once
 #include "nautilus_api.h"
-#include "sphere.hpp"
+#include "nautilus/actor/spatial_math.hpp"
 #include <array>
 #include <optional>
 #include <string>

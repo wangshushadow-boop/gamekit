@@ -1,3 +1,4 @@
+#include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/systems/spatial_system.hpp"
 #include "gamekit/spatial/navigation.hpp"
 #include <algorithm>

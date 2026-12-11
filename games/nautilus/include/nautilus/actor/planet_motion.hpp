@@ -1,6 +1,7 @@
 #pragma once
 #include "gamekit/physics/world.hpp"
 #include "nautilus/actor/motion_controller.hpp"
+#include "nautilus/sphere.hpp"
 #include <algorithm>
 #include <cmath>
 

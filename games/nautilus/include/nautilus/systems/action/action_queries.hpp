@@ -30,6 +30,7 @@ public:
     const StatusRules& status_rules()const noexcept{return ctx_.status_rules_;}
     bool buffered_attack(const ActorRuntime& actor)const noexcept;
     std::optional<bool> attack_permission(ActorId source,ActorId target)const;
+    ActionRequestResult target_admission(ActorId source,ActorId target)const;
     bool can_attack(ActorId source,ActorId target)const{return attack_permission(source,target).value_or(false);}
     AbilityExecution execution(const ActorRuntime& actor)const noexcept;
     AbilityOptions ability_options(const ActorRuntime& actor,uint64_t preview_item=0)const;
@@ -71,7 +72,7 @@ public:
     double projectile_draw(uint32_t gear) const noexcept{return ctx_.weapon_system_.draw_time(gear);}
     gamekit::action::Tags actor_tags(const ActorRuntime& actor,const StateController& state) const noexcept;
     gamekit::action::Tags actor_tags(const ActorRuntime& actor) const noexcept{return actor_tags(actor,actor.state);}
-    double distance(Vec3 a,Vec3 b)const noexcept{return angular(a,b)*ctx_.config_.radius;}
+    double distance(Vec3 a,Vec3 b)const noexcept{return ctx_.spatial_.distance(a,b);}
     bool switching(const ActorRuntime& actor)const noexcept{return actor.state.equipment().timeline.id()==NAUTILUS_QUICKSLOT_1;}
     double preparation_hold(const ActorRuntime& actor)const noexcept{
         const auto& c=*actor.combat;return c.attack_release_pending_?c.attack_released_hold_s_:c.attack_hold_s_;

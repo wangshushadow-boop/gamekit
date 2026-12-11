@@ -1,4 +1,5 @@
-#include "nautilus/systems/combat_executor.hpp"
+#include "nautilus/surface/spatial_rules.hpp"
+#include "nautilus/surface/combat_executor.hpp"
 #include "nautilus/planet_geometry.hpp"
 #include "nautilus/actor/world_query.hpp"
 #include <algorithm>
@@ -12,20 +13,20 @@ Vec3 difference(Vec3 a,Vec3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 Vec3 normalized(Vec3 v){const double n=std::hypot(v.x,v.y,v.z);return n>1e-9?scale(v,1/n):Vec3{};}
 }
 
-CombatExecutor::ArrowContact CombatExecutor::trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length,bool include_shields) const{
+SurfaceCombatExecutor::ArrowContact SurfaceCombatExecutor::trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length,bool include_shields) const{
     WorldRayTrace ray(origin,direction,length);
     for(const auto& actor:actors_){
         if(actor.mode==NAUTILUS_REST||!action_system_.can_attack(source,actor.id))continue;
         ray.actor(actor.id,hurt_body(actor),include_shields?guard_shape(actor,scale(direction,-1)):std::nullopt);
     }
-    for(const auto& s:scenery_)ray.obstacle(s.p,config_.radius+planet_.height(s.p),s.radius_m,scenery_height(s));
+    for(const auto& s:scenery_)ray.obstacle(scale(s.p,config_.radius+planet_.height(s.p)),s.p,s.radius_m,scenery_height(s));
     for(const auto& r:resources_){
         const double radius=spatial_system_.resource_radius(r.kind);
-        ray.obstacle(r.p,config_.radius+planet_.height(r.p),radius,resource_height(r.kind,radius));
+        ray.obstacle(scale(r.p,config_.radius+planet_.height(r.p)),r.p,radius,resource_height(r.kind,radius));
     }
     for(const auto& b:buildings_){
         const double radius=spatial_system_.building_radius(b.kind);
-        ray.obstacle(b.p,config_.radius+planet_.height(b.p),radius,building_height(radius));
+        ray.obstacle(scale(b.p,config_.radius+planet_.height(b.p)),b.p,radius,building_height(radius));
     }
     ray.terrain(ray_terrain_distance(origin,direction,ray.contact().distance,config_.radius,[this](Vec3 up){return planet_.height(up);}));
     const auto& contact=ray.contact();
@@ -33,7 +34,7 @@ CombatExecutor::ArrowContact CombatExecutor::trace_arrow(ActorId source,Vec3 ori
     return {contact.distance,index?*index+1:0,contact.hit,contact.shield};
 }
 
-void CombatExecutor::loose_arrow(const ActorRuntime& player,const AbilityTick::Projectile& request){
+void SurfaceCombatExecutor::loose_arrow(const ActorRuntime& player,const AbilityTick::Projectile& request){
     if(!player.combat)return;
     const auto source_id=player.id;
     const auto& combat=*player.combat;
@@ -59,7 +60,7 @@ void CombatExecutor::loose_arrow(const ActorRuntime& player,const AbilityTick::P
         action_system_.attack_range(player),combat.attack_damage_scale_*std::lerp(projectile.min_damage_factor,projectile.max_damage_factor,charge),combat.attack_impact_scale_,source.attack,combat.attack_debug_.serial,combat.attack_gear_,0.,projectile.embedded_s});
 }
 
-void CombatExecutor::advance_arrows(double dt){
+void SurfaceCombatExecutor::advance_arrows(double dt){
     // 命中可能同步触发重生；迭代期间回收仅标记，结束再删除。
     struct Guard {bool& flag;~Guard(){flag=false;}} guard{advancing_arrows_};
     advancing_arrows_=true;
@@ -93,11 +94,12 @@ void CombatExecutor::advance_arrows(double dt){
     std::erase_if(arrows_,[](const Arrow& arrow){return arrow.remaining<=0&&arrow.embedded_s<=0;});
 }
 
-void CombatExecutor::remove_arrows(ActorId source)noexcept{
+void SurfaceCombatExecutor::retire_actor(ActorId source)noexcept{
+    combat_system_.retire_actor(source);blade_history_.erase(source);
     if(!advancing_arrows_){std::erase_if(arrows_,[&](const Arrow& a){return a.source==source;});return;}
     for(auto& arrow:arrows_)if(arrow.source==source){arrow.source=0;arrow.remaining=0;arrow.embedded_s=0;}
 }
-void CombatExecutor::read_arrows(std::span<nautilus_arrow> out) const{
+void SurfaceCombatExecutor::read_arrows(std::span<nautilus_arrow> out) const{
     for(size_t i=0;i<arrows_.size();++i)out[i]=arrows_[i].flight;
 }
 }

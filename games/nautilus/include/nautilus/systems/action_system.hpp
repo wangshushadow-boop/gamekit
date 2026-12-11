@@ -9,11 +9,12 @@ class ActionSystem {
 public:
     ActionSystem(const Config& config,ActorRegistry& actors,gamekit::character::CharacterManager& characters,
         InventorySystem& inventory,const WeaponSystem& weapons,const AbilitySystem& abilities,
-        ActionPolicies policies,StatusRules status,ActionEffects effects)
-        :ActionSystem(config,actors,ActionAccess::authority(characters,inventory),weapons,abilities,policies,status,effects){}
+        ActionPolicies policies,StatusRules status,ActionEffects effects,ActorSpatialRules spatial)
+        :ActionSystem(config,actors,ActionAccess::authority(characters,inventory),weapons,abilities,policies,status,effects,spatial){}
     ActionSystem(const Config& config,ActorRegistry& actors,ActionAccess access,
-        const WeaponSystem& weapons,const AbilitySystem& abilities,ActionPolicies policies,StatusRules status,ActionEffects effects)
-        :ctx_{config,actors,std::move(access),weapons,abilities,policies,status,effects}{}
+        const WeaponSystem& weapons,const AbilitySystem& abilities,ActionPolicies policies,StatusRules status,ActionEffects effects,ActorSpatialRules spatial)
+        :ctx_{config,actors,std::move(access),weapons,abilities,policies,status,effects,spatial}{}
+    const ActorSpatialRules& spatial_rules()const noexcept{return ctx_.spatial_;}
     ActionSystem(const ActionSystem&)=delete;
     ActionSystem& operator=(const ActionSystem&)=delete;
     void set_world_query(ActorWorldQuery world)noexcept{ctx_.world_=world;}
@@ -94,7 +95,7 @@ private:
     friend class ActorSimulation;
     friend class MotionController;
     // 仅共享角色阶段调用，机制层及适配器不能另行推进动作时钟。
-    MotionIntent prepare_motion(ActorRuntime& actor,double dt,double walk_speed,uint32_t surface,bool projectile);
+    MotionIntent prepare_motion(ActorRuntime& actor,double dt,double walk_speed,double environment_scale,bool projectile);
     DodgeMotion begin_dodge_step(ActorRuntime& actor,double dt);
     AbilityTick advance_weapon(ActorRuntime& actor,double dt,bool approaching){return abilities_.advance_weapon(actor,dt,approaching);}
     void apply_guard_stun(ActorRuntime& actor,double duration);

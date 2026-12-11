@@ -1,3 +1,4 @@
+#include "nautilus/surface/actor_snapshot.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/surface_scene.hpp"
 #include "nautilus/systems/combat_relations.hpp"
@@ -96,7 +97,7 @@ uint32_t SurfaceScene::combat_actor_count()const noexcept{
 void SurfaceScene::read_combat_actors(std::span<nautilus_actor_combat_frame> out)const noexcept{
     size_t n=0;
     for(const auto& a:actors_)if(a.control&&a.combat){
-        out[n++]=sample_actor_combat(a,action_system_,weapon_system_,combat_executor_.geometry(),
+        out[n++]=sample_surface_actor_combat(a,action_system_,weapon_system_,combat_executor_.geometry(),
             add(combat_executor_.ground_position(a),scale(a.pose.p,a.height_)));
     }
 }

@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/sphere.hpp"
+#include "nautilus/actor/spatial_math.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <optional>

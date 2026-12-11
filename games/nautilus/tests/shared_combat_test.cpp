@@ -1,6 +1,7 @@
 // 玩家与 NPC 共享武器动作的独立集成场景，不依赖 Game、Godot 或玩家专属控制器。
+#include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
-#include "nautilus/systems/combat_executor.hpp"
+#include "nautilus/surface/combat_executor.hpp"
 #include "nautilus/systems/npc_system.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include <cmath>
@@ -52,19 +53,19 @@ int main(int argc,char** argv){
     MovementSystem movement(config,spatial,actors,characters,planet);
     AbilitySystem abilities;abilities.load(root);WeaponSystem weapons;weapons.load(root,abilities);
     CombatSystem rules(42);rules.load_rules(root);
-    struct Ports {ActionSystem* actions=nullptr;CombatExecutor* battle=nullptr;} ports;
+    struct Ports {ActionSystem* actions=nullptr;SurfaceCombatExecutor* battle=nullptr;} ports;
     ActionEffects effects{&ports,
         nullptr,
         [](void*,const ActorCommand&){},[](void*,uint32_t){}};
     ActionSystem actions(config,actors,characters,inventory,weapons,abilities,
-        load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects);
+        load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects,surface_spatial_rules(config.radius));
     ports.actions=&actions;
     std::vector<nautilus_resource> resources;const std::vector<nautilus_scenery> scenery;const std::vector<nautilus_building> buildings;
     uint64_t tick=1;
     CombatEffects combat_effects{&ports,[](void*,size_t){},
         [](void* u,ActorId source,ActorId target){static_cast<Ports*>(u)->actions->submit_ability({NAUTILUS_PRIMARY_ACTION,target,{},source});},
         [](void*,uint32_t){},[](void*,const nautilus::ActorRuntime&,const nautilus_resource&){return false;},[](void*,const nautilus::ActorRuntime&,size_t){}};
-    CombatExecutor battle(config,actors,characters,inventory,weapons,abilities,spatial,movement,actions,rules,planet,resources,scenery,buildings,tick,combat_effects);
+    SurfaceCombatExecutor battle(config,actors,characters,inventory,weapons,abilities,spatial,movement,actions,rules,planet,resources,scenery,buildings,tick,combat_effects);
     ports.battle=&battle;
     battle.load_geometry(root);
     actions.set_world_query(battle.world_query());

@@ -1,6 +1,7 @@
 #pragma once
 #include "nautilus/nautilus_config.hpp"
 #include "nautilus/actor/actor_registry.hpp"
+#include "nautilus/sphere.hpp"
 #include "nautilus/core/system_scheduler.hpp"
 #include "nautilus/core/profiler.hpp"
 #include "nautilus/spatial/spatial_hash.hpp"

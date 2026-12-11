@@ -66,8 +66,8 @@ bool LocomotionActions::dodge(ActorRuntime& actor, uint32_t kind,std::optional<V
     if(!ctx_.spend_stamina(actor,gate.cost))return false;
     // 成功开始才扣体力；已提交伤害保留，剩余命中与连击全部取消。
     abilities_.cancel_attack(actor);actor.state.body().buffer.clear();
-    auto& player=actor;
-    actor.control->dodge_direction_=dodge_direction(player.pose,direction);
+    const auto intended=direction?(dot(*direction,*direction)>0?*direction:scale(actor.pose.f,-1)):actor.pose.f;
+    actor.control->dodge_direction_=ctx_.spatial_.project(actor.pose,intended);
     // 位移方向与业务朝向完全分离；翻滚的临时转身仅由表现层处理。
     const double duration=kind==NAUTILUS_STEP_EVADE?ctx_.config_.step_dodge_duration_s:ctx_.config_.dodge_duration_s;
     // 本次动作固定使用起手时的参数，热调从下一次起手生效。

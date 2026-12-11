@@ -18,7 +18,8 @@ bool PlayerSession::dispatch(SurfaceScene& g,const std::string& line,bool datagr
     if(op=="I"){
         std::istringstream fields(rest);
         Vec3 move,face;
-        int flags,action,target;
+        int flags,action;
+        uint64_t target;
         if(!(fields>>move.x>>move.y>>move.z>>face.x>>face.y>>face.z>>flags>>action>>target)
            ||!(fields>>std::ws).eof())return false;
         if(datagram&&(action!=0||target!=0))return false;

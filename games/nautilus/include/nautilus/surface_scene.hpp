@@ -19,7 +19,7 @@
 #include "nautilus/systems/spatial_system.hpp"
 #include "nautilus/systems/movement_system.hpp"
 #include "nautilus/systems/action_system.hpp"
-#include "nautilus/systems/combat_executor.hpp"
+#include "nautilus/surface/combat_executor.hpp"
 #include "nautilus/systems/npc_system.hpp"
 #include "nautilus/systems/inventory_system.hpp"
 #include "nautilus/systems/economy_system.hpp"
@@ -54,7 +54,7 @@ private:
     SurfaceScene(const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation,std::shared_ptr<CharacterDomain> domain);
 public:
     ~SurfaceScene() override;
-    void set_aim_ray(Vec3 camera,Vec3 direction){combat_state().aim_ray_=AimRay{camera,direction};}
+    bool set_aim_ray(Vec3 camera,Vec3 direction);
     size_t arrow_count() const noexcept{return combat_executor_.arrow_count();}
     void read_arrows(std::span<nautilus_arrow> out) const{combat_executor_.read_arrows(out);}
     void apply_tuning(uint32_t domain,const char* yaml,bool validate_only);
@@ -174,6 +174,7 @@ public:
     };
     bool can_attack_actor(ActorId source,ActorId target)const{return action_system_.can_attack(source,target);}
     std::optional<LocalMotion> player_motion(uint64_t session) const;
+    std::span<const nautilus_action_result> action_results(uint64_t session) const;
     std::optional<LocalView> player_view(uint64_t session,bool include_actors=true)const;
     // 一个权威世界只采样一次，再按接收方裁剪。离线角色不进入网络空间索引。
     void network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pair<ActorId,ActorId>>& targets,
@@ -255,7 +256,7 @@ private:
     PlayerAssetsSystem player_assets_{config_,actors_,characters_,inventory_system_,economy_system_,action_system_,weapon_system_,ability_system_,messages_};
     WorldSystem world_system_{config_,scheduler_,spatial_system_,planet_,actors_,player_assets_,messages_};
     EnvironmentSystem environment_system_;
-    CombatExecutor combat_executor_{config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,
+    SurfaceCombatExecutor combat_executor_{config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,
         spatial_system_,movement_system_,action_system_,combat_system_,planet_,world_system_.resources(),world_system_.scenery(),world_system_.buildings(),environment_system_.tick(),combat_effects()};
     ActorLifecycleSystem actor_lifecycle_{config_,planet_,actors_,characters_,inventory_system_,action_system_,combat_executor_,spatial_system_,world_system_,domain_.get()};
     SessionPersistence persistence_{inventory_system_,economy_system_,world_system_,tick_};

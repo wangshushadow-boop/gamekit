@@ -18,49 +18,50 @@ void WorldRayTrace::actor(ActorId id,Capsule body,const std::optional<std::pair<
     if(nearest_.hit&&std::abs(distance-nearest_.distance)<=1e-9&&(!nearest_.actor||id>=nearest_.actor))return;
     nearest_={distance,id,true,guarded};
 }
-void WorldRayTrace::obstacle(Vec3 up,double ground_radius,double radius,double height)noexcept{
-    if(const auto hit=ray_cylinder_distance(origin_,direction_,length_,scale(up,ground_radius),up,radius,height);
+void WorldRayTrace::obstacle(Vec3 base,Vec3 up,double radius,double height)noexcept{
+    if(const auto hit=ray_cylinder_distance(origin_,direction_,length_,base,up,radius,height);
         hit&&*hit<=nearest_.distance+1e-9)nearest_={*hit,0,true,false};
 }
 void WorldRayTrace::terrain(std::optional<double> hit)noexcept{
     if(hit&&*hit<=nearest_.distance)nearest_={*hit,0,true,false};
 }
-bool gatherable(const ActorRuntime& actor,Vec3 up,bool ready,const Config& config,bool directional)noexcept{
+bool gatherable(const ActorRuntime& actor,Vec3 position,bool ready,const Config& config,bool directional,const ActorSpatialRules& space)noexcept{
     if(!ready)return false;
-    const double d=angular(actor.pose.p,up)*config.radius;
+    const double d=space.distance(actor.pose.p,position);
     if(d>config.reach)return false;
     return !directional||(actor.height_<=config.charge_height&&
-        (d<.001||dot(actor.pose.f,toward(actor.pose.p,up))>=0.7071067811865476));
+        (d<.001||dot(actor.pose.f,space.direction(actor.pose.p,position))>=0.7071067811865476));
 }
 std::optional<size_t> nearest_gather_resource(const ActorRuntime& actor,const Config& cfg,const ActorWorldQuery& world,
-    std::optional<uint32_t> kind,bool directional){
+    std::optional<uint32_t> kind,bool directional,const ActorSpatialRules& space){
     if(!world.resources_near||!world.resource)return {};
     double nearest=cfg.reach;std::optional<size_t> best;
     for(const auto i:world.resources_near(world.user,actor.pose.p,cfg.reach)){
         const auto row=world.resource(world.user,i);
-        if(!row||(kind&&row->kind!=*kind)||!gatherable(actor,row->up,row->ready,cfg,directional))continue;
-        const double d=angular(actor.pose.p,row->up)*cfg.radius;
+        if(!row||(kind&&row->kind!=*kind)||!gatherable(actor,row->position,row->ready,cfg,directional,space))continue;
+        const double d=space.distance(actor.pose.p,row->position);
         if(d<nearest||(d==nearest&&(!best||i>*best))){nearest=d;best=i;}
     }
     return best;
 }
 std::optional<ActorAimFacts> resolve_actor_aim(const ActorRuntime& actor,const AbilityExecution& action,
     const WeaponSystem& weapons,const ActorWorldQuery& world){
-    if(!actor.combat||!world.geometry||!world.foot_radius)return {};
+    if(!actor.combat||!world.geometry||!world.frame)return {};
     const auto& geometry=*world.geometry;const auto& profile=weapons.profile(action.gear);
     const auto& c=*actor.combat;
     const double h=profile.attack&&profile.attack->projectile?profile.attack->projectile->launch_height_m:geometry.body(actor.kind).height*.5;
-    const auto origin=scale(actor.pose.p,world.foot_radius(world.user,actor)+h);
+    const auto frame=world.frame(world.user,actor);
+    const auto origin=add(frame.origin,scale(frame.up,h));
     std::optional<Vec3> point;
     if(action.kind==AbilityKind::gather&&c.gather_target_){
         const auto node=world.resource?world.resource(world.user,*c.gather_target_):std::nullopt;
         if(!node)return {};
         const double height=node->kind==NAUTILUS_WOOD?geometry.body(actor.kind).height*.5:node->radius;
-        point=scale(node->up,node->ground_radius+height);
+        point=add(node->frame.origin,scale(node->frame.up,height));
     }else if(action.target&&action.target!=UINT64_MAX){
         const auto target=world.target?world.target(world.user,actor,action.target):std::nullopt;
         if(!target&&world.partial_world)return {};
-        if(target&&target->attackable)point=scale(target->up,target->foot_radius+geometry.body(target->kind).height*.5);
+        if(target&&target->attackable)point=add(target->frame.origin,scale(target->frame.up,geometry.body(target->kind).height*.5));
     }
     if(!point&&(action.kind==AbilityKind::aim||action.kind==AbilityKind::projectile)&&c.aim_ray_){
         if(!world.ray_distance)return {};
@@ -73,9 +74,9 @@ std::optional<ActorAimFacts> resolve_actor_aim(const ActorRuntime& actor,const A
     }
     return ActorAimFacts{origin,point};
 }
-bool set_actor_aim(ActorRuntime& actor,Vec3 camera,Vec3 direction,double foot_radius)noexcept{
+bool set_actor_aim(ActorRuntime& actor,Vec3 camera,Vec3 direction,SpatialFrame frame)noexcept{
     if(!actor.combat||!valid_unit(direction))return false;
-    const auto offset=sub(camera,scale(actor.pose.p,foot_radius));
+    const auto offset=sub(camera,frame.origin);
     if(!std::isfinite(dot(offset,offset))||dot(offset,offset)>70.*70.)return false;
     actor.combat->aim_ray_=AimRay{camera,direction};return true;
 }

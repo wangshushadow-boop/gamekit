@@ -1,11 +1,13 @@
 #pragma once
-#include "nautilus/nautilus_game.hpp"
+#include "nautilus/nautilus_api.h"
+#include "nautilus/systems/combat_geometry.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <fstream>
 #include <map>
 #include <tuple>
+#include <stdexcept>
 
 namespace nautilus::lan {
 // 启动时读取 Godot 导出的局部挂点，运行时不加载引擎，也不接受客户端姿态。

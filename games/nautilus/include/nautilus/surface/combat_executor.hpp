@@ -6,7 +6,7 @@
 namespace nautilus {
 struct ActorWorldQuery;
 struct ActorEffectPort;
-// 跨系统命中副作用由组合根接线；战斗执行只依赖角色、武器及空间等显式接口。
+// 星球地表专用的接触检测、投射物与动作采样。结算和去重由 CombatSystem 持有。
 struct CombatEffects {
     void* user;
     void (*respawn)(void*,size_t);
@@ -15,9 +15,9 @@ struct CombatEffects {
     bool (*can_gather)(void*,const ActorRuntime&,const nautilus_resource&);
     void (*collect)(void*,const ActorRuntime&,size_t);
 };
-class CombatExecutor {
+class SurfaceCombatExecutor {
 public:
-    CombatExecutor(const Config& config,ActorRegistry& actors,gamekit::character::CharacterManager& characters,
+    SurfaceCombatExecutor(const Config& config,ActorRegistry& actors,gamekit::character::CharacterManager& characters,
         const InventorySystem& inventory,const WeaponSystem& weapons,const AbilitySystem& abilities,
         const SpatialSystem& spatial,MovementSystem& movement,ActionSystem& actions,CombatSystem& rules,
         const Planet& planet,const std::vector<nautilus_resource>& resources,
@@ -43,8 +43,7 @@ public:
     bool advance_innate(ActorRuntime& actor,double dt);
     void advance_arrows(double dt);
     size_t arrow_count()const noexcept{return arrows_.size();}
-    void clear_arrows()noexcept{arrows_.clear();}
-    void remove_arrows(ActorId source)noexcept;
+    void retire_actor(ActorId source)noexcept;
     void read_arrows(std::span<nautilus_arrow> out)const;
 private:
     struct Arrow {
@@ -65,7 +64,6 @@ private:
     SocketFrame sample_socket(const ActorRuntime& actor,uint32_t gear,uint32_t socket,std::string_view clip,double phase,uint64_t serial)const;
     bool guard_available(const ActorRuntime& actor,Vec3 incoming)const;
     std::optional<std::pair<SocketFrame,ShieldProfile>> guard_shape(const ActorRuntime& actor,Vec3 incoming)const;
-    static AuthorityHitLedger& hit_ledger(ActorRuntime& actor);
     void sampled_sweep(ActorRuntime& actor,double previous_s,double elapsed_s);
     std::optional<MotionTarget> motion_target(const ActorRuntime& source,ActorId target)const;
     void loose_arrow(const ActorRuntime& source,const AbilityTick::Projectile& launch);
@@ -89,6 +87,8 @@ private:
     const std::vector<nautilus_building>& buildings_;
     const uint64_t& universe_tick_;
     CombatEffects effects_;
+    struct BladeHistory {uint64_t serial=0;double elapsed=-1;std::array<Vec3,2> blade{};};
+    std::map<ActorId,BladeHistory> blade_history_;
     std::vector<Arrow> arrows_;
     bool advancing_arrows_=false;
     uint64_t next_arrow_id_=1;

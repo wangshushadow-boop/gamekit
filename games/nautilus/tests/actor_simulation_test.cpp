@@ -1,4 +1,6 @@
 // 共享固定步的全局屏障、角色顺序、实例时钟与单角色模式，不依赖 Game 或引擎。
+#include "nautilus/surface/actor_snapshot.hpp"
+#include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
 #include <cstdlib>
 #include <iostream>
@@ -52,7 +54,7 @@ int main(int argc,char** argv){
         [](void* u,const ActorCommand& c){static_cast<Probe*>(u)->record("input",c.actor_id);},
         [](void*,uint32_t){}};
     ActionSystem actions(config,actors,std::move(access),weapons,abilities,
-        load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects);
+        load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects,surface_spatial_rules(config.radius));
     const auto pending=actions.request_ability({actors[0].id,90001,InputChannel::primary,AbilityIntent::press,false});
     const auto denied=actions.request_ability({actors[0].id,90002,InputChannel::primary,AbilityIntent::press,false});
     CHECK(pending.status==ActionRequestStatus::awaiting_authority&&pending.code()==NAUTILUS_NOT_READY);
@@ -77,7 +79,7 @@ int main(int argc,char** argv){
         {&probe,
             [](void* u,const ActorRuntime& a){
                 static_cast<Probe*>(u)->record("facts",a.id);
-                return ActorMotionFacts{6.,0};
+                return ActorMotionFacts{6.,1.};
             },
             [](void*,Pose,double speed){return speed;},
             [](void* u,ActorRuntime& a,const MotionStep&,double dt){
@@ -138,9 +140,9 @@ int main(int argc,char** argv){
         MotionTarget target;
         bool blocked=false,known=true;
         unsigned calls=0;
-    } motion{config.radius,{2,destination.p,config.radius,true,true}};
+    } motion{config.radius,{2,destination.p,surface_frame(destination.p,config.radius),true,true}};
     const ActorSimulationPorts walking{
-        {&motion,[](void*,const ActorRuntime&){return ActorMotionFacts{6.,0};},
+        {&motion,[](void*,const ActorRuntime&){return ActorMotionFacts{6.,1.};},
             [](void*,Pose,double speed){return speed;},
             [](void* u,ActorRuntime& a,const MotionStep& step,double dt){
                 const auto delta=step.delta;
@@ -152,7 +154,7 @@ int main(int argc,char** argv){
                 Pose next{before.p,toward(before.p,delta)};advance(next,length/p.radius);
                 a.pose={next.p,transport_tangent(before.p,next.p,before.f)};return true;
             }},
-        {&motion,nullptr,[](const void* u,const ActorRuntime&){return static_cast<const MotionProbe*>(u)->radius;},
+        {&motion,nullptr,[](const void* u,const ActorRuntime& a){return surface_frame(a.pose.p,static_cast<const MotionProbe*>(u)->radius);},
             [](const void* u,const ActorRuntime&,ActorId id)->std::optional<MotionTarget>{
                 const auto& p=*static_cast<const MotionProbe*>(u);
                 if(p.known&&id==p.target.id)return p.target;
@@ -160,7 +162,7 @@ int main(int argc,char** argv){
             },nullptr,nullptr,nullptr,nullptr,true},
         {}
     };
-    MotionController::select_target(actor,2,config,weapons,abilities,actions.attack_range(actor),walking.world);
+    MotionController::select_target(actor,2,config,weapons,abilities,actions.attack_range(actor),walking.world,actions.spatial_rules());
     CHECK(actor.combat->melee_target_==2&&actor.combat->melee_step_m_>.5);
     const auto initial=actor.pose.p;
     const double budget=actor.combat->melee_step_m_,elapsed=timeline.elapsed();
@@ -177,24 +179,22 @@ int main(int argc,char** argv){
     actor.combat->attack_damage_scale_=1.25;
     actor.combat->attack_impact_scale_=1.5;
     actor.combat->projectile_charge_=.6;
-    actor.authority_hits=std::make_unique<AuthorityHitLedger>();
-    actor.authority_hits->landed=true;
     actor.combat->aim_ray_=AimRay{scale(actor.pose.p,config.radius+2.),actor.pose.f};
     const auto geometry=CombatGeometry::load(root);
-    const ActorSimulationRules rules{config,weapons,abilities,geometry,
+    const SurfacePredictionRules rules{config,weapons,abilities,geometry,
         load_action_policies(root/"templates/action/policies.yaml"),
         load_status_rules(root/"templates/status/effects.yaml"),{}};
     const std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};
     const std::array<uint32_t,NAUTILUS_SLOT_COUNT> gears{};
-    const auto snapshot=encode_actor_simulation(actor,{true,100.f,100.f,6.f,"settlers"},items,gears,{});
-    auto restored=decode_actor_simulation(snapshot,rules);
+    const auto snapshot=encode_surface_actor_snapshot(actor,{true,100.f,100.f,6.f,"settlers"},items,gears,{});
+    auto restored=decode_surface_actor_snapshot(snapshot,rules);
     CHECK(restored&&restored->actor.combat->melee_target_==actor.combat->melee_target_);
     CHECK(restored->actor.combat->melee_step_m_==remaining);
     CHECK(restored->actor.combat->swing_toward_.x==actor.combat->swing_toward_.x);
     CHECK(restored->actor.control->actions_.size()==1);
     CHECK(restored->actor.combat->attack_damage_scale_==1.25);
     CHECK(restored->actor.combat->attack_impact_scale_==1.5);
-    CHECK(restored->actor.combat->projectile_charge_==.6&&!restored->actor.authority_hits);
+    CHECK(restored->actor.combat->projectile_charge_==.6);
     CHECK(restored->actor.combat->aim_ray_&&valid_unit(restored->actor.combat->aim_ray_->direction));
     actor.control->actions_.clear();
     // 实际碰撞阻挡后立即结束接敌，开始推进攻击时钟，不补做第二次物理。
@@ -213,11 +213,11 @@ int main(int argc,char** argv){
     }};
     for(int i=0;i<100&&timeline.active()&&!timeline.complete();++i)
         ActorSimulation::advance_weapon(actor,actions,walking.world,observed,false);
-    CHECK(first==1&&last==1&&actor.combat->effect_started_&&!actor.authority_hits);
+    CHECK(first==1&&last==1&&actor.combat->effect_started_);
     actions.cancel_attack(actor);
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,UINT64_MAX,{},actor.id}));
     for(int i=0;i<100&&timeline.active()&&!timeline.complete();++i)
         ActorSimulation::advance_weapon(actor,actions,walking.world,{},false);
-    CHECK(actor.combat->effect_started_&&!actor.authority_hits);
+    CHECK(actor.combat->effect_started_);
     std::cout<<"shared actor simulation barriers, approach, recovery, effect consumption and single physics step OK\n";
 }

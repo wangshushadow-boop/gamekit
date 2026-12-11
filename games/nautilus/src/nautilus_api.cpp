@@ -73,7 +73,7 @@ nautilus_error nautilus_get_combat_actors(const nautilus_context* c,nautilus_act
 nautilus_error nautilus_set_aim_ray(nautilus_context* c,nautilus_vec3 origin,nautilus_vec3 direction){
     const auto finite=[](nautilus_vec3 v){return std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z);};
     if(!c||!finite(origin)||!nautilus::valid_unit(direction))return NAUTILUS_INVALID_ARGUMENT;
-    c->active()->set_aim_ray(origin,direction);return NAUTILUS_OK;
+    return c->active()->set_aim_ray(origin,direction)?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;
 }
 nautilus_error nautilus_get_arrows(const nautilus_context* c,nautilus_arrow* out,uint32_t capacity,uint32_t* written){
     if(!c||!written||(!out&&capacity))return NAUTILUS_INVALID_ARGUMENT;

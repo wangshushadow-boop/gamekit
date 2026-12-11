@@ -1,4 +1,5 @@
 #include "nautilus/systems/npc_system.hpp"
+#include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/systems/action_system.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include "nautilus/controllers/ai_controller.hpp"
@@ -396,7 +397,7 @@ void NpcSystem::update_animal(NpcStep& step,size_t index,double dt){
     a.status.poise_damage=std::max(0.,a.status.poise_damage-c.poise_recovery_per_s*dt);
     if(a.status.hit_stun>1e-9&&a.mode!=NAUTILUS_REST){
         // 受力方向保持在球面切平面；每步由已注册的 Motion Provider 执行碰撞。
-        if(const auto force=MotionController::consume_force(a.status,a.pose,dt);force.active()){
+        if(const auto force=MotionController::consume_force(a.status,a.pose,dt,surface_spatial_rules(c.radius));force.active()){
             const auto before=a.pose;
             step.movement.move_animal(a,AIController::move(a.id,force.direction),force.distance_m,force.seconds,false);
             a.status.push_direction=transport_tangent(before.p,a.pose.p,force.direction);

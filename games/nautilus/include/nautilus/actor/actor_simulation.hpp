@@ -8,42 +8,12 @@
 #include "nautilus/core/profiler.hpp"
 
 namespace nautilus {
-// 会话快照仅包含本角色可见的运动/动作状态与装备事实，不携带库存写权限或完整 Game。
-struct ActorItemFact {
-    uint64_t id=0;
-    uint32_t gear=0,slot=0;
-};
-struct ActorSimulationRules {
-    const Config& config;
-    const WeaponSystem& weapons;
-    const AbilitySystem& abilities;
-    const CombatGeometry& geometry;
-    ActionPolicies policies;
-    StatusRules status;
-    GroupRules groups;
-};
-struct ActorSimulationState {
-    ActorRuntime actor;
-    ActionActorFacts facts;
-    std::array<uint64_t,NAUTILUS_SLOT_COUNT> worn_items{};
-    std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn_gears{};
-    std::vector<ActorItemFact> items;
-};
-// 开发阶段仅支持当前快照布局。逐字段编解码，不传输 C++ 内存布局、指针或私有世界状态。
-std::string encode_actor_simulation(const ActorRuntime&,const ActionActorFacts&,
-    const std::array<uint64_t,NAUTILUS_SLOT_COUNT>&,const std::array<uint32_t,NAUTILUS_SLOT_COUNT>&,
-    std::span<const ActorItemFact>);
-std::optional<ActorSimulationState> decode_actor_simulation(std::string_view,const ActorSimulationRules&);
-nautilus_motion_state capture_motion_state(const ActorRuntime&) noexcept;
-nautilus_actor_combat_frame sample_actor_combat(const ActorRuntime&,const ActionSystem&,
-    const WeaponSystem&,const CombatGeometry&,Vec3 foot) noexcept;
-
 // 事实读取无副作用；唯一的可控角色物理提交端口兼容 Jolt 与参考后端。
-struct ActorMotionFacts {double walk_speed=0;uint32_t surface=0;};
+struct ActorMotionFacts {double walk_speed=0,environment_scale=1;};
 struct ActorMotionPort {
     void* user=nullptr;
     ActorMotionFacts (*facts)(void*,const ActorRuntime&)=nullptr;
-    double (*ground_speed)(void*,Pose,double)=nullptr;
+    double (*adjust_speed)(void*,Pose,double)=nullptr;
     bool (*submit)(void*,ActorRuntime&,const MotionStep&,double)=nullptr;
 };
 struct ActorSimulationPorts {

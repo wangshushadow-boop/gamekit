@@ -2,6 +2,7 @@
 #include "nautilus/nautilus_config.hpp"
 #include "nautilus/systems/economy_system.hpp"
 #include "nautilus/actor/actor_runtime.hpp"
+#include "nautilus/scene_types.hpp"
 #include <optional>
 #include <map>
 namespace nautilus {

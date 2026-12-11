@@ -1,4 +1,5 @@
 #pragma once
+#include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/actor/planet_motion.hpp"
 #include "nautilus/actor/world_query.hpp"
 #include "nautilus/planet_geometry.hpp"
@@ -43,7 +44,7 @@ public:
     }
     void trace_static(WorldRayTrace& ray,Vec3 origin,Vec3 direction)const{
         const auto trace=[&](const auto& shapes){
-            for(const auto& row:shapes)ray.obstacle(row.up,radius_+height(row.up),row.radius,row.height);
+            for(const auto& row:shapes)ray.obstacle(scale(row.up,radius_+height(row.up)),row.up,row.radius,row.height);
         };
         trace(static_shapes_);trace(building_shapes_);
         ray.terrain(ray_terrain_distance(origin,direction,ray.contact().distance,radius_,[this](Vec3 up){return height(up);}));

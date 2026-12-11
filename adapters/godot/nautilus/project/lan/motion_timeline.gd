@@ -24,6 +24,8 @@ var aim_ack:=-1
 var rules_revision:=0
 var rules_root:DirAccess
 var rule_files:Dictionary={}
+var confirmed_actions:Array=[]
+var action_feedback_dropped:=0
 
 func reset_prediction()->void:
 	prediction_state.clear()
@@ -40,12 +42,31 @@ func reset_prediction()->void:
 	movement=Vector3.ZERO
 	held_flags=0
 	failed=false
+	confirmed_actions.clear()
+	action_feedback_dropped=0
 
-func configure(map:Dictionary)->bool:
-	predictor=NautilusBridge.new()
-	if predictor.motion_scene_start(float(map.radius),float(map.gravity),map.terrain,map.scenery,map.resources)!=0:return false
+func configure(map:Dictionary,preserve_inputs:bool=false)->bool:
+	var next_predictor:=NautilusBridge.new()
+	if next_predictor.motion_scene_start(float(map.radius),float(map.gravity),map.terrain,map.scenery,map.resources)!=0:return false
+	if rules_root and next_predictor.motion_scene_load_rules(rules_root.get_current_dir(),rules_revision)!=0:return false
+	var old_pending:=pending.duplicate(true)
+	var old_actor:=actor_id
+	var old_move_ack:=movement_ack
+	var old_action_ack:=reliable_ack
+	var old_aim_ack:=aim_ack
+	var old_movement:=movement
+	var old_flags:=held_flags
+	predictor=next_predictor
 	reset_prediction()
-	if rules_root and predictor.motion_scene_load_rules(rules_root.get_current_dir(),rules_revision)!=0:return false
+	# 同一场景的几何刷新不丢弃未确认输入；真正切换场景则使用全新基线。
+	if preserve_inputs:
+		pending.assign(old_pending)
+		actor_id=old_actor
+		movement_ack=old_move_ack
+		reliable_ack=old_action_ack
+		aim_ack=old_aim_ack
+		movement=old_movement
+		held_flags=old_flags
 	return true
 
 func load_rules(root:String,revision:int)->bool:
@@ -199,6 +220,18 @@ func confirm(id:int,origin:Vector3,ack:int,action_ack:int,aim_sequence:int,tick:
 	history.prune(tick)
 	correction=Vector3.ZERO if hard_reset else (old-foot).limit_length(.45)
 	return not failed
+
+# 只记录权威反馈供表现和诊断使用；状态纠偏仍以权威快照和未确认输入重放为准。
+func record_confirmed_actions(rows:Array,dropped:int,tick:int)->bool:
+	if dropped<0 or rows.size()>256:return false
+	var next:Array=[]
+	for row in rows:
+		if not row is Array or row.size()!=7:return false
+		if int(row[0])>tick or int(row[1])!=actor_id:return false
+		next.append({"tick":int(row[0]),"actor":int(row[1]),"command":int(row[2]),"decision":int(row[3]),"phase":int(row[4]),"target":int(row[5]),"serial":int(row[6])})
+	confirmed_actions=next
+	action_feedback_dropped=dropped
+	return true
 
 func display(now:float)->Vector3:
 	advance_to(now)

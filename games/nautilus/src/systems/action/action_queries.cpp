@@ -87,6 +87,12 @@ std::optional<bool> ActionQueries::attack_permission(ActorId source,ActorId targ
     return *known&&to.has_value();
 }
 
+ActionRequestResult ActionQueries::target_admission(ActorId source,ActorId target)const{
+    if(!target||target==UINT64_MAX)return true;
+    const auto allowed=attack_permission(source,target);
+    return allowed?ActionRequestResult(*allowed):ActionRequestResult(ActionRequestStatus::awaiting_authority);
+}
+
 AbilityExecution ActionQueries::execution(const ActorRuntime& actor)const noexcept {
     if(!actor.id||actor.mode==NAUTILUS_REST)return {};
     if(!actor.control&&actor.state.body().timeline.id()==npc_phase_base+actor.mode&&ctx_.ability_system_.resolve(actor.kind,0,false).innate){

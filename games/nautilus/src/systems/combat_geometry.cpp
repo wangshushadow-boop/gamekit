@@ -14,8 +14,6 @@ void check(bool ok){if(!ok)throw std::runtime_error("战斗几何字段、尺寸
 double number(const YAML::Node& v,double lo,double hi){const auto n=v.as<double>();check(std::isfinite(n)&&n>=lo&&n<=hi);return n;}
 Vec3 vector(const YAML::Node& n,double lo,double hi){check(n.IsSequence()&&n.size()==3);return {number(n[0],lo,hi),number(n[1],lo,hi),number(n[2],lo,hi)};}
 }
-Vec3 add(Vec3 a,Vec3 b)noexcept{return {a.x+b.x,a.y+b.y,a.z+b.z};}
-Vec3 sub(Vec3 a,Vec3 b)noexcept{return {a.x-b.x,a.y-b.y,a.z-b.z};}
 Vec3 socket_point(const SocketFrame& f,Vec3 p)noexcept{return add(f.origin,add(scale(f.x,p.x),add(scale(f.y,p.y),scale(f.z,p.z))));}
 bool valid_socket(const SocketFrame& f)noexcept{
     if(!finite(f.origin)||!finite(f.x)||!finite(f.y)||!finite(f.z))return false;

@@ -26,7 +26,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                 if(!c.player.binding.session&&line.starts_with("JOIN1 "))dirty=true;
                 const auto ok=c.player.receive(world,codes,rules,line);
                 if(c.player.epoch!=before){
-                    c.needs_map=true;c.interest={};c.pending_hits.clear();c.rules_sent=0;
+                    c.needs_map=true;c.interest={};c.pending_hits.clear();c.reset_action_feedback();c.rules_sent=0;
                     c.datagram_time={};
                 }
                 return ok;
@@ -63,6 +63,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         }
         for(auto& [id,players]:groups){
             auto& game=world.surface_scene(id);
+            collect_action_feedback(game,players);
             write_datagrams(listener.udp(),game,players,rules.interest);
             if(motion_only)send_motion(game,players,now);
             else send_frame(game,players,now,rules,world);

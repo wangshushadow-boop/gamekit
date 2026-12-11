@@ -85,7 +85,7 @@ void ActorLifecycleSystem::respawn(size_t index){
     auto& a=actors_[index];
     const auto old_id=a.id;
     action_system_.clear_actor_actions(a);
-    combat_executor_.remove_arrows(old_id);
+    combat_executor_.retire_actor(old_id);
     if(a.character){
         require(domain_!=nullptr,"persistent actor without domain");
         actors_.assign_id(index,domain_->renew_body(a.character->id));

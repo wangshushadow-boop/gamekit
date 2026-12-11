@@ -1,9 +1,10 @@
 // 不包含 nautilus_game.hpp：独立空间与运动系统可直接构造和测试。
+#include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/systems/spatial_system.hpp"
 #include "nautilus/systems/movement_system.hpp"
 #include "nautilus/systems/action_system.hpp"
-#include "nautilus/systems/combat_executor.hpp"
+#include "nautilus/surface/combat_executor.hpp"
 #include "nautilus/systems/npc_system.hpp"
 #include "nautilus/systems/actor_lifecycle_system.hpp"
 #include "nautilus/systems/environment_system.hpp"
@@ -103,7 +104,7 @@ int main(int argc,char** argv){
     ActionEffects effects{nullptr,nullptr,
         [](void*,const ActorCommand&){},[](void*,uint32_t){}};
     ActionSystem actions(config,combat_actors,characters,inventory,weapons,abilities,
-        load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects);
+        load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects,surface_spatial_rules(config.radius));
     std::vector<nautilus_resource> resources;
     const std::vector<nautilus_scenery> scenery;
     const std::vector<nautilus_building> buildings;
@@ -133,7 +134,7 @@ int main(int argc,char** argv){
     }
     CombatEffects battle_effects{nullptr,[](void*,size_t){},[](void*,size_t,size_t){},[](void*,uint32_t){},
         [](void*,const nautilus::ActorRuntime&,const nautilus_resource&){return false;},[](void*,const nautilus::ActorRuntime&,size_t){}};
-    CombatExecutor battle(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,combat_motion,actions,rules,
+    SurfaceCombatExecutor battle(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,combat_motion,actions,rules,
         planet,resources,scenery,buildings,tick,battle_effects);
     actions.set_world_query(battle.world_query());
     combat_actors[0].control->actions_.push_back({NAUTILUS_PRIMARY_ACTION,beast.value,{},player.value});

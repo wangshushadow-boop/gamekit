@@ -60,11 +60,11 @@ func record_remote_motion(row:Array,tick:int)->void:
 	if actor_cache.has(int(row[0])):timeline.record_remote_motion(row,tick)
 
 func apply(packet:Dictionary)->bool:
-	if not packet.has_all(["actor_simulation","rules_revision","reliable_ack","aim_ack"]):return false
+	if not packet.has_all(["actor_simulation","rules_revision","reliable_ack","aim_ack","scene_id","epoch","action_results","action_results_dropped"]):return false
 	if not packet.actor_simulation is String or packet.actor_simulation.is_empty():return false
 	if packet.has("map"):
 		var map:Dictionary=packet.map
-		var same_world:bool=not terrain.is_empty() and int(state.planet_id)==int(map.planet_id) and int(state.seed)==int(map.seed)
+		var same_world:bool=not terrain.is_empty() and int(state.get("scene_id",-1))==int(packet.scene_id) and int(state.get("scene_epoch",-1))==int(packet.epoch)
 		if not same_world:
 			actor_cache.clear()
 			collider_ticks.clear()
@@ -72,7 +72,7 @@ func apply(packet:Dictionary)->bool:
 			remote_tracks.clear()
 			timeline=preload("motion_timeline.gd").new()
 			actions=preload("action_playback.gd").new()
-		if not map.has("gravity") or not timeline.configure(map):return false
+		if not map.has("gravity") or not timeline.configure(map,same_world):return false
 		terrain=catalog.terrain()
 		terrain.width=int(map.width)
 		terrain.height=int(map.height)
@@ -90,6 +90,8 @@ func apply(packet:Dictionary)->bool:
 		for row in map.resources:state.resources.append({"p":vec(row[0]),"kind":int(row[1]),"ready":0})
 		state.seed=int(map.seed)
 		state.planet_id=int(map.planet_id)
+		state.scene_id=int(packet.scene_id)
+		state.scene_epoch=int(packet.epoch)
 		state.style=int(map.style)
 		state.radius=map.radius
 		if not same_world:state.actors=[]
@@ -137,6 +139,9 @@ func apply(packet:Dictionary)->bool:
 	var local_fighter:Dictionary=state.combat_actors[local.id]
 	if not timeline.confirm(local.id,local_fighter.world_origin,int(packet.ack),int(packet.reliable_ack),int(packet.aim_ack),
 		int(packet.tick),clock(),packet.actor_simulation,int(packet.rules_revision)):return false
+	if not packet.action_results is Array or not timeline.record_confirmed_actions(packet.action_results,int(packet.action_results_dropped),int(packet.tick)):return false
+	state.action_results=timeline.confirmed_actions
+	state.action_feedback_dropped=timeline.action_feedback_dropped
 	# 各实体按实际收到的采样推进插值时钟，低频角色不会被重复的旧位置打断。
 	for x in packet.actors:
 		var id:=int(x[0])

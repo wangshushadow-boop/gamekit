@@ -1,6 +1,6 @@
 #pragma once
 #include "nautilus/actor/state_tags.hpp"
-#include "nautilus/sphere.hpp"
+#include "nautilus/actor/spatial_math.hpp"
 #include <algorithm>
 #include <cmath>
 namespace nautilus {

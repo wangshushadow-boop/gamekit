@@ -1,3 +1,4 @@
+#include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/systems/movement_system.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
 #include <algorithm>
@@ -49,8 +50,8 @@ bool MovementSystem::move_player(ActorRuntime& actor,Vec3 delta,double dt){
         if(!other.id||other.id==actor.id||!other.present())continue;
         auto stats=characters_.get_snapshot(other.id);
         if(!stats||!stats.value.alive)continue;
-        const double base=actor_foot_radius(other,config_.radius,planet_.height(other.pose.p));
-        colliders.push_back({scale(other.pose.p,base),other.pose.p,body_radius(other.kind),bodies_[other.kind].height,other.id,other.kind,other.mode,0});
+        const auto frame=surface_actor_frame(other,config_.radius,planet_.height(other.pose.p));
+        colliders.push_back({frame.origin,frame.up,body_radius(other.kind),bodies_[other.kind].height,other.id,other.kind,other.mode,0});
     }
     const auto from=actor.pose.p;
     player_motion_(actor,{radius,bodies_[actor.kind].height},delta,dt,colliders);
@@ -124,7 +125,7 @@ ActorMotionFacts MovementSystem::motion_facts(const ActorRuntime& player)const{
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
     // 无目标巡逻采用慢走，接敌恢复角色原有移速。
     if(player.ai_roam_tick&&!player.target_id)speed=std::min(speed,1.8);
-    return {speed,planet_.surface(player.pose.p)};
+    return {speed,motion_surface_scale(planet_.surface(player.pose.p))};
 }
 bool MovementSystem::submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt){
     if(!actor.control||!actor.present()||actor.mode==NAUTILUS_REST||dt<=0)return false;

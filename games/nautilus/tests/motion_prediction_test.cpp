@@ -1,3 +1,4 @@
+#include "nautilus/surface/spatial_rules.hpp"
 #include "local_game.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/planet_geometry.hpp"

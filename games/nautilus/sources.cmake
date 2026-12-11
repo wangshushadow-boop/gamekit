@@ -9,6 +9,7 @@ set(NAUTILUS_SOURCES
     src/actor/actor_runtime.cpp
     src/actor/state_controller.cpp
     src/actor/actor_simulation.cpp
+    src/surface/actor_snapshot.cpp
     src/actor/motion_controller.cpp
     src/actor/world_query.cpp
     src/systems/action_system.cpp
@@ -23,8 +24,9 @@ set(NAUTILUS_SOURCES
     src/systems/ability_system.cpp
     src/systems/weapon_system.cpp
     src/systems/combat_system.cpp
+    src/surface/combat_executor.cpp
     src/systems/combat_geometry.cpp
-    src/systems/combat_sampling.cpp
+    src/surface/combat_sampling.cpp
     src/systems/npc_system.cpp
     src/systems/significance_system.cpp
     src/systems/lod_system.cpp
@@ -34,7 +36,7 @@ set(NAUTILUS_SOURCES
     src/systems/action/ability_actions.cpp
     src/systems/action/locomotion_actions.cpp
     src/systems/action/equipment_actions.cpp
-    src/bow.cpp
+    src/surface/projectiles.cpp
     src/quickslots.cpp
     src/player_view.cpp
     src/collision.cpp

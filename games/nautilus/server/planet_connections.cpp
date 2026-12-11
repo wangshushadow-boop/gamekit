@@ -8,6 +8,24 @@ static std::string scene_fields(const PlanetConnection& p){
         ",\"epoch\":"+std::to_string(p.player.epoch)+",";
 }
 
+// 每个固定步采集一次，可靠帧降频或暂时阻塞不会直接吞掉中间步骤的反馈。
+void collect_action_feedback(SurfaceScene& g,const std::vector<PlanetConnection*>& peers){
+    for(auto* peer:peers){
+        auto& p=*peer;
+        const auto actor=g.player_motion(p.player.binding.session);
+        if(!actor){p.reset_action_feedback();continue;}
+        if(p.feedback_actor!=actor->id)p.reset_action_feedback();
+        if(p.feedback_actor==actor->id&&p.feedback_tick==g.tick())continue;
+        p.feedback_actor=actor->id;p.feedback_tick=g.tick();
+        for(const auto& row:g.action_results(p.player.binding.session)){
+            if(p.pending_actions.size()>=256){
+                p.pending_actions.erase(p.pending_actions.begin());
+                if(p.feedback_dropped<UINT32_MAX)++p.feedback_dropped;
+            }
+            p.pending_actions.push_back({g.tick(),actor->id,row});
+        }
+    }
+}
 void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,Clock::time_point now,const LiveRules& live,const GameHost& universe){
     const auto& rules=live.interest;
     std::array<nautilus_impact,256> events;
@@ -66,6 +84,19 @@ void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,Cloc
             p.rules_sent=live.revision;
             p.player.tuning_reply=false;
         }
+        // 输入 ACK 表示接收，权威动作结果是独立的准入/提交反馈。
+        std::ostringstream feedback;
+        feedback<<"\"action_results_dropped\":"<<p.feedback_dropped<<",\"action_results\":[";
+        bool first_feedback=true;
+        for(const auto& entry:p.pending_actions){
+            const auto& a=entry.result;
+            if(!first_feedback)feedback<<',';
+            first_feedback=false;
+            feedback<<'['<<entry.tick<<','<<entry.actor<<','<<a.command<<','<<a.decision<<','<<a.phase<<','<<a.target<<','<<a.serial<<']';
+        }
+        feedback<<"],";
+        p.wire.output.insert(1,feedback.str());
+        p.pending_actions.clear();p.feedback_dropped=0;
         p.pending_hits.clear();
         if(p.needs_map && p.player.epoch==1)p.wire.output.insert(1,"\"realtime\":\""+p.cookie+"\",");
         p.needs_map=false;

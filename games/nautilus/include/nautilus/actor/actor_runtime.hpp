@@ -1,6 +1,6 @@
 #pragma once
 #include "nautilus/actor/actor_command.hpp"
-#include "nautilus/scene_types.hpp"
+#include "nautilus/actor/controller_kind.hpp"
 #include "nautilus/actor/motion_controller.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/actor/status_effect.hpp"
@@ -54,14 +54,6 @@ struct AbilityRuntime {
     double attack_damage_scale_=1,attack_impact_scale_=1,counter_left_=0;
     nautilus_combat_debug attack_debug_{},last_attack_debug_{}; // 固定大小诊断计数，不做额外空间查询
     std::optional<AimRay> aim_ray_;
-};
-// 权威命中去重与采样缓存：仅实际战斗结算创建，不参与客户端快照或动作准入。
-struct AuthorityHitLedger {
-    ActorId actor=0;uint64_t serial=0;
-    double blade_elapsed=-1;
-    std::array<Vec3,2> last_blade{};
-    std::vector<ActorId> hits;
-    bool landed=false,once_committed=false,finish_notified=false;
 };
 // 所有角色共享实例标识、球面位姿、受击状态及动作时钟；属性仍归 CharacterManager。
 struct PursuitMemory {
@@ -132,7 +124,6 @@ struct ActorRuntime : MotionBodyState {
     StatusState status;
     StateController state;
     std::unique_ptr<ActorInputState> control; // 通用意图组件，玩家和武装 NPC 均使用
-    std::unique_ptr<AuthorityHitLedger> authority_hits;
     std::unique_ptr<AbilityRuntime> combat; // 持武器角色按需分配；野兽冲撞使用轻量时间线
 
     void enable_weapon_control(){if(!control)control=std::make_unique<ActorInputState>();if(!combat)combat=std::make_unique<AbilityRuntime>();}

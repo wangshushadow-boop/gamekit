@@ -45,6 +45,7 @@ struct ActionContext {
     ActionPolicies action_policies_;
     StatusRules status_rules_;
     const ActionEffects effects_;
+    const ActorSpatialRules spatial_;
     ActorWorldQuery world_{};
     // 权威端的唯一真实体力来源仍是 CharacterManager；预测仅操作自身估计值。
     CommandGate stamina_gate(CommandGate gate,const ActorRuntime& actor,double amount) const;

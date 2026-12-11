@@ -5,26 +5,26 @@ namespace nautilus {
 bool MotionController::eligible(const ActorRuntime& a) noexcept {
     return a.id&&a.present()&&a.control&&a.combat&&a.mode!=NAUTILUS_REST;
 }
-MotionContribution MotionController::consume_force(StatusState& st,Pose pose,double dt) noexcept{
+MotionContribution MotionController::consume_force(StatusState& st,Pose pose,double dt,const ActorSpatialRules& space) noexcept{
     if(st.push_remaining_s<=1e-9||st.push_remaining_m<=1e-9)return {};
     const double slice=std::min(dt,st.push_remaining_s);
     const double distance=st.push_remaining_m*slice/st.push_remaining_s;
     st.push_remaining_m=std::max(0.,st.push_remaining_m-distance);
     st.push_remaining_s=std::max(0.,st.push_remaining_s-slice);
-    st.push_direction=toward(pose.p,st.push_direction);
+    st.push_direction=space.project(pose,st.push_direction);
     return {MotionSource::forced,st.push_direction,distance,slice,std::numeric_limits<double>::infinity(),false};
 }
 void MotionController::select_target(ActorRuntime& owner,uint64_t locked_id,const Config& config,const WeaponSystem& weapons,
-    const AbilitySystem& abilities,double range,const ActorWorldQuery& world){
-    if(!owner.combat||locked_id==UINT64_MAX||!world.target||!world.foot_radius)return;
-    const double foot_radius=world.foot_radius(world.user,owner);
+    const AbilitySystem& abilities,double range,const ActorWorldQuery& world,const ActorSpatialRules& space){
+    if(!owner.combat||locked_id==UINT64_MAX||!world.target||!world.frame)return;
+    const auto frame=world.frame(world.user,owner);
     auto& combat=*owner.combat;
     const auto& pose=owner.pose;
     const auto& attack=weapons.profile(combat.attack_gear_).attack;
     if(!attack)return;
     const double stop=attack->approach_distance_m;
     if(owner.player_controlled()&&!locked_id&&weapons.gathers(combat.attack_gear_,abilities))
-        combat.gather_target_=nearest_gather_resource(owner,config,world,std::nullopt,true);
+        combat.gather_target_=nearest_gather_resource(owner,config,world,std::nullopt,true,space);
     const auto ids=locked_id?std::vector<ActorId>{locked_id}:world.nearby?world.nearby(world.user,owner.pose.p,std::max(range,config.melee_assist_range_m)):std::vector<ActorId>{};
     bool rear=false;
     double best_distance=std::numeric_limits<double>::infinity(),best_angle=best_distance;
@@ -33,12 +33,12 @@ void MotionController::select_target(ActorRuntime& owner,uint64_t locked_id,cons
         const auto fact=world.target(world.user,owner,id);
         if(!fact||!fact->attackable)continue;
         const auto& target=*fact;
-        const double d=angular(pose.p,target.up)*config.radius,elevation=target.foot_radius-foot_radius;
-        const double separation=std::hypot(d,elevation);
+        const auto relation=space.relative(pose,frame,target.position,target.frame);
+        const double d=relation.path_m,separation=relation.range_m;
         if(separation>std::max(range,config.melee_assist_range_m))continue;
         ++combat.attack_debug_.near_targets;
         if(!target.visible){++combat.attack_debug_.selection_occluded;continue;}
-        const auto direction=d<.001?pose.f:toward(pose.p,target.up);
+        const auto direction=relation.direction;
         const double angle=angular(pose.f,direction)*180/std::numbers::pi;
         const bool behind=owner.player_controlled()&&!locked_id&&separation<=range&&angle>90.;
         if(!behind&&(rear||combat.gather_target_))continue;
@@ -52,7 +52,7 @@ void MotionController::select_target(ActorRuntime& owner,uint64_t locked_id,cons
         combat.attack_debug_.target_id=target.id;combat.attack_debug_.target_distance_m=d;
         combat.swing_from_=pose.f;combat.swing_toward_=direction;
         combat.melee_step_m_=!owner.airborne()&&(!owner.control||!owner.control->walk_)&&separation>stop?
-            std::max(0.,approach_gap(d,elevation,stop)+.01):0.;
+            std::max(0.,space.approach_gap(relation,stop)+.01):0.;
     }
     if(rear){combat.gather_target_.reset();owner.pose.f=combat.swing_from_=combat.swing_toward_;}
 }
@@ -60,118 +60,119 @@ namespace {
 std::optional<MotionTarget> target_for(const ActorWorldQuery& world,const ActorRuntime& actor,ActorId id){
     return world.target&&id?world.target(world.user,actor,id):std::nullopt;
 }
-void end_approach(ActorRuntime& actor,const std::optional<MotionTarget>& target,double radius){
+void end_approach(ActorRuntime& actor,const std::optional<MotionTarget>& target,const ActorSpatialRules& space){
     auto& c=*actor.combat;
     c.melee_step_m_=0;c.swing_from_=actor.pose.f;
-    if(target&&target->attackable&&angular(actor.pose.p,target->up)*radius>.001)
-        c.swing_toward_=toward(actor.pose.p,target->up);
+    if(target&&target->attackable&&space.distance(actor.pose.p,target->position)>.001)
+        c.swing_toward_=space.direction(actor.pose.p,target->position);
     else c.swing_toward_=actor.pose.f;
 }
 }
 
 namespace {
 // 生成主动移动贡献及目标朝向；不执行碰撞，也不修改真实位姿。
-MotionContribution locomotion(MotionPlan& plan,const MotionIntent& in,double dt){
+MotionContribution locomotion(MotionPlan& plan,const MotionIntent& in,double dt,const ActorSpatialRules& space){
     auto& pose=plan.facing;
     MotionContribution result{MotionSource::locomotion,{},0.,dt,std::numeric_limits<double>::infinity(),true};
     if(in.scale<=0){plan.walk_forward.reset();return {};}
     if(in.movement){
-        if(in.walk){result.direction=toward(pose.p,*in.movement);result.distance_m=in.speed*in.water*in.scale*dt;pose.f=result.direction;}
-        if(dot(in.facing,in.facing)>0)pose.f=toward(pose.p,in.facing);
+        if(in.walk){result.direction=space.project(pose,*in.movement);result.distance_m=in.speed*in.environment_scale*in.scale*dt;pose.f=result.direction;}
+        if(dot(in.facing,in.facing)>0)pose.f=space.project(pose,in.facing);
     }else if(in.walk){
         Pose movement{pose.p,plan.walk_forward.value_or(pose.f)};
         const double offset=in.walk*in.steer*std::numbers::pi/4;
-        if(in.steer)turn(movement,offset);
-        result.direction=movement.f;result.distance_m=in.walk*in.speed*in.water*in.scale*dt;
+        if(in.steer)space.rotate(movement,offset);
+        result.direction=movement.f;result.distance_m=in.walk*in.speed*in.environment_scale*in.scale*dt;
         pose.f=movement.f;
-        if(in.steer)turn(movement,-offset);
+        if(in.steer)space.rotate(movement,-offset);
         plan.walk_forward=movement.f;
     }else{
         plan.walk_forward.reset();
-        if(in.steer)turn(pose,in.steer*in.turn_speed*dt);
+        if(in.steer)space.rotate(pose,in.steer*in.turn_speed*dt);
     }
     return result;
 }
 // 同一来源选择规则：硬直禁止自主运动；闪避优先；主动输入优先于自动接敌；
 // 强制位移可与已准入的自主/动作位移叠加，但接敌在受力期间暂停。
 MotionPlan arbitrate(Pose pose,std::optional<Vec3> walk,const MotionIntent& in,DodgeMotion& dodge,
-    MotionContribution force,MotionContribution approach,bool waiting,double dt){
+    MotionContribution force,MotionContribution approach,bool waiting,double dt,const ActorSpatialRules& space){
     MotionPlan plan{force,{},pose,walk,waiting};
     if(in.blocked){plan.walk_forward.reset();return plan;}
     if(dodge.active()){
         plan.walk_forward.reset();
-        plan.primary={MotionSource::action,toward(pose.p,dodge.direction),dodge.advance(dt)*in.water,dt,
+        plan.primary={MotionSource::action,space.project(pose,dodge.direction),dodge.advance(dt)*in.environment_scale,dt,
             std::numeric_limits<double>::infinity(),false};
     }else if(approach.active()&&!force.active()&&!in.walk){
         plan.walk_forward.reset();plan.primary=approach;plan.facing.f=approach.direction;
     }else if(!waiting||in.walk){
-        plan.primary=locomotion(plan,in,dt);
+        plan.primary=locomotion(plan,in,dt,space);
     }else plan.walk_forward.reset();
     return plan;
 }
 Vec3 displacement(const MotionContribution& c,Pose pose,const ActorMotionPort& port){
     if(!c.active())return {};
-    const auto speed=port.ground_speed(port.user,{pose.p,c.direction},c.distance_m/c.seconds);
+    const auto speed=port.adjust_speed(port.user,{pose.p,c.direction},c.distance_m/c.seconds);
     return scale(c.direction,std::clamp(speed*c.seconds,-c.limit_m,c.limit_m));
 }
 }
 bool MotionController::step(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port,const ActorWorldQuery& world){
     if(!eligible(actor))return false;
     constexpr double dt=motion_step_s;
-    const auto& cfg=actions.ctx_.config_;
-    if(!port.facts||!port.ground_speed||!port.submit)throw std::logic_error("incomplete actor motion port");
+    const auto& cfg=actions.ctx_.config_;const auto& space=actions.spatial_rules();
+    if(!port.facts||!port.adjust_speed||!port.submit)throw std::logic_error("incomplete actor motion port");
     const auto facts=port.facts(port.user,actor);
-    const auto intent=actions.prepare_motion(actor,dt,facts.walk_speed,facts.surface,
+    const auto intent=actions.prepare_motion(actor,dt,facts.walk_speed,facts.environment_scale,
         actions.has_projectile(actions.movement_attack_gear(actor)));
     auto& input=*actor.control;auto& c=*actor.combat;
     const auto before=actor.pose;
-    auto force=consume_force(actor.status,before,dt);
+    auto force=consume_force(actor.status,before,dt,space);
     auto dodge=actions.begin_dodge_step(actor,dt);
     MotionContribution approach;
     bool waiting=false;
     std::optional<MotionTarget> target;
     if(c.melee_step_m_>0&&actions.attack_remaining(actor)>0&&!actor.status.staggered()&&!dodge.active()){
         target=target_for(world,actor,c.melee_target_.value_or(0));
-        if(input.walk_||actor.airborne())end_approach(actor,target,cfg.radius);
+        if(input.walk_||actor.airborne())end_approach(actor,target,space);
         else if(force.active())waiting=true;
         else if(!target){
             if(world.partial_world&&c.melee_target_)waiting=true;
-            else end_approach(actor,target,cfg.radius);
+            else end_approach(actor,target,space);
         }else{
             const auto& profile=actions.ctx_.weapon_system_.profile(c.attack_gear_).attack;
-            const double d=angular(before.p,target->up)*cfg.radius;
-            const double gap=profile&&world.foot_radius?approach_gap(d,target->foot_radius-world.foot_radius(world.user,actor),profile->approach_distance_m):0.;
+            const auto relation=world.frame?space.relative(before,world.frame(world.user,actor),target->position,target->frame):SpatialRelation{};
+            const double d=relation.path_m;
+            const double gap=profile&&world.frame?space.approach_gap(relation,profile->approach_distance_m):0.;
             if(target->attackable&&target->visible&&gap>0&&d<=std::max(cfg.melee_assist_range_m,actions.attack_range(actor))){
-                const double speed=intent.speed*intent.water;
+                const double speed=intent.speed*intent.environment_scale;
                 const double pace=actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS?speed*std::clamp(gap/.6,.35,1.):speed;
-                approach={MotionSource::approach,toward(before.p,target->up),pace*dt,dt,std::min(gap+.01,c.melee_step_m_),false};
+                approach={MotionSource::approach,relation.direction,pace*dt,dt,std::min(gap+.01,c.melee_step_m_),false};
             }
-            if(!approach.active())end_approach(actor,target,cfg.radius);
+            if(!approach.active())end_approach(actor,target,space);
         }
     }
-    auto plan=arbitrate(actor.pose,input.walk_forward_,intent,dodge,force,approach,waiting,dt);
+    auto plan=arbitrate(actor.pose,input.walk_forward_,intent,dodge,force,approach,waiting,dt,space);
     const auto forced_delta=displacement(plan.forced,before,port);
     const auto primary_delta=displacement(plan.primary,before,port);
     actor.pose.f=plan.facing.f;
     // 一次提交：不允许接敌、攻击或击退从战斗阶段再次调用物理。
     port.submit(port.user,actor,{add(forced_delta,primary_delta),plan.primary.slide&&!force.active()},dt);
-    input.walk_forward_=plan.walk_forward?std::optional<Vec3>(transport_tangent(before.p,actor.pose.p,*plan.walk_forward)):std::nullopt;
-    if(force.active())actor.status.push_direction=transport_tangent(before.p,actor.pose.p,force.direction);
-    if(dodge.command)input.dodge_direction_=transport_tangent(before.p,actor.pose.p,dodge.direction);
+    input.walk_forward_=plan.walk_forward?std::optional<Vec3>(space.transport(before.p,actor.pose.p,*plan.walk_forward)):std::nullopt;
+    if(force.active())actor.status.push_direction=space.transport(before.p,actor.pose.p,force.direction);
+    if(dodge.command)input.dodge_direction_=space.transport(before.p,actor.pose.p,dodge.direction);
     if(plan.primary.source==MotionSource::approach&&plan.primary.active()){
-        const double progress=dot(sub(actor.pose.p,before.p),plan.primary.direction)*cfg.radius;
+        const double progress=space.progress(before.p,actor.pose.p,plan.primary.direction);
         const double wanted=std::sqrt(dot(primary_delta,primary_delta));
         if(progress>std::max(1e-6,wanted*.01)){
             c.melee_step_m_=std::max(0.,c.melee_step_m_-progress);
             c.swing_from_=c.swing_toward_=actor.pose.f;
             if(c.melee_step_m_>1e-6)return true;
         }
-        end_approach(actor,target,cfg.radius);
+        end_approach(actor,target,space);
     }
     return plan.waiting;
 }
 bool MotionController::prepare_attack(ActorRuntime& actor,ActionSystem& actions,const ActorWorldQuery& world,bool approaching){
-    const auto& cfg=actions.ctx_.config_;
+    const auto& cfg=actions.ctx_.config_;const auto& space=actions.spatial_rules();
     const auto active=actions.execution(actor);auto& c=*actor.combat;
     if(active.kind==AbilityKind::none||active.phase==AbilityPhase::approach||approaching)c.action_direction_={};
     else if(active.tracks_direction()&&active.gear&&(!c.effect_started_||active.kind==AbilityKind::aim)&&world.geometry){
@@ -183,26 +184,22 @@ bool MotionController::prepare_attack(ActorRuntime& actor,ActionSystem& actions,
     const auto target=target_for(world,actor,c.melee_target_.value_or(0));
     if(world.partial_world&&actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&
         c.attack_press_target_&&c.attack_press_target_!=UINT64_MAX&&!target_for(world,actor,c.attack_press_target_))approaching=true;
-    if(!approaching&&c.melee_step_m_>0)end_approach(actor,target,cfg.radius);
+    if(!approaching&&c.melee_step_m_>0)end_approach(actor,target,space);
     if(!approaching&&actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&target){
-        const double d=angular(actor.pose.p,target->up)*cfg.radius;
+        const double d=space.distance(actor.pose.p,target->position);
         if(target->attackable&&target->visible&&d>.001&&d<=cfg.melee_assist_range_m)
-            turn_toward(actor.pose,target->up,cfg.turn_speed*motion_step_s*3.);
+            space.face(actor.pose,space.direction(actor.pose.p,target->position),cfg.turn_speed*motion_step_s*3.);
         c.swing_from_=c.swing_toward_=actor.pose.f;
     }
     return approaching;
 }
-void MotionController::finish_attack(ActorRuntime& actor,ActionSystem&,const ActorWorldQuery& world,const AbilityTick& tick,bool approaching){
+void MotionController::finish_attack(ActorRuntime& actor,ActionSystem& actions,const ActorWorldQuery& world,const AbilityTick& tick,bool approaching){
     auto& c=*actor.combat;
     if(approaching||tick.serial!=actor.state.body().timeline.serial()||tick.elapsed<=tick.previous||
         tick.previous>=c.attack_windup_||c.attack_windup_<=0)return;
     const auto target=target_for(world,actor,c.melee_target_.value_or(0));
     if(!target||!target->attackable)return;
     const double t=std::clamp(tick.elapsed/c.attack_windup_,0.,1.);
-    Pose aim{actor.pose.p,toward(actor.pose.p,c.swing_from_)};
-    const auto dest=toward(aim.p,c.swing_toward_);
-    Pose right=aim;turn(right,std::numbers::pi/2);
-    turn(aim,t*std::atan2(dot(right.f,dest),dot(aim.f,dest)));
-    actor.pose.f=aim.f;
+    actor.pose.f=actions.spatial_rules().blend(actor.pose,c.swing_from_,c.swing_toward_,t);
 }
 }

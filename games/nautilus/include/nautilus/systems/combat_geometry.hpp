@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/sphere.hpp"
+#include "nautilus/actor/spatial_math.hpp"
 #include <array>
 #include <filesystem>
 #include <string>
@@ -15,8 +15,6 @@ struct BladeProfile {Segment local;double radius;};
 struct BodyProfile {double radius,height;};
 struct ShieldProfile {Vec3 center,half;double phase;};
 struct SocketFrame {Vec3 origin,x,y,z;};
-Vec3 add(Vec3 a,Vec3 b)noexcept;
-Vec3 sub(Vec3 a,Vec3 b)noexcept;
 Vec3 socket_point(const SocketFrame& frame,Vec3 p)noexcept;
 bool valid_socket(const SocketFrame& frame)noexcept;
 Capsule body_capsule(Vec3 ground,Vec3 up,double elevation,BodyProfile profile)noexcept;

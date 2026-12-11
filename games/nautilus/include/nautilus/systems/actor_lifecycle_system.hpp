@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/systems/combat_executor.hpp"
+#include "nautilus/surface/combat_executor.hpp"
 #include "nautilus/systems/world_system.hpp"
 namespace nautilus {
 class CharacterDomain;
@@ -8,7 +8,7 @@ class ActorLifecycleSystem {
 public:
     ActorLifecycleSystem(const Config& config,const Planet& planet,ActorRegistry& actors,
         gamekit::character::CharacterManager& characters,InventorySystem& inventory,
-        ActionSystem& actions,CombatExecutor& combat,SpatialSystem& spatial,const WorldSystem& world,CharacterDomain* domain=nullptr)
+        ActionSystem& actions,SurfaceCombatExecutor& combat,SpatialSystem& spatial,const WorldSystem& world,CharacterDomain* domain=nullptr)
         :config_(config),planet_(planet),actors_(actors),characters_(characters),inventory_system_(inventory),
          action_system_(actions),combat_executor_(combat),spatial_system_(spatial),world_(world),domain_(domain){}
     void initialize_actors();
@@ -27,7 +27,7 @@ private:
     gamekit::character::CharacterManager& characters_;
     InventorySystem& inventory_system_;
     ActionSystem& action_system_;
-    CombatExecutor& combat_executor_;
+    SurfaceCombatExecutor& combat_executor_;
     SpatialSystem& spatial_system_;
     const WorldSystem& world_;
     CharacterDomain* domain_;

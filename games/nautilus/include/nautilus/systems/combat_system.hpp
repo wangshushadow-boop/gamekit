@@ -1,22 +1,50 @@
 #pragma once
 #include "nautilus/nautilus_api.h"
 #include "gamekit/combat/combat_calculator.hpp"
+#include "gamekit/character/character_manager.hpp"
+#include <map>
+#include <optional>
+#include <vector>
 #include <deque>
 #include <filesystem>
 #include <random>
 #include <span>
 namespace nautilus {
-// 权威战斗规则、随机数与命中事件独立所有；角色状态由业务协调者提交。
+// 独立的权威结算输入：空间适配器确认可见性、接触、格挡几何和量纲。
+// 原始体力、生命与属性由角色模块持有，不由碰撞检测器修改。
+struct HitFacts {
+    bool projectile=false,external_contact=false,blocked=false,perfect=false;
+    float distance_m=0,angle_deg=0,attack=0,damage_scale=1,guard_factor=1;
+    std::optional<float> range_override;
+};
+struct HitSettlement {
+    gamekit::combat::AttackResult attack{};
+    gamekit::character::HealthChange health{};
+    float damage=0;
+};
+// 每个角色实例的当前动作序号只有一个账本。它只存在于权威结算域，
+// 不进入共享模拟或预测快照，也不存放任何地表扫掠几何。
+struct AuthorityActionCommit {
+    uint64_t serial=0;
+    std::vector<uint64_t> targets;
+    bool landed=false,once_committed=false,finish_notified=false;
+    bool contains(uint64_t id)const noexcept;
+    bool claim_target(uint64_t id);
+};
+// 权威战斗规则、随机数、提交账本与命中事件独立所有。
 class CombatSystem {
 public:
     explicit CombatSystem(uint32_t seed):rng_(seed){}
     void load_rules(const std::filesystem::path& root);
-    const gamekit::combat::Rule& normal_rule() const noexcept{return rule_;}
-    const gamekit::combat::Rule& projectile_rule() const noexcept{return projectile_rule_;}
-    float roll();
+    float range(bool projectile)const noexcept{return (projectile?projectile_rule_:rule_).range_m;}
+    std::optional<HitSettlement> settle(gamekit::character::CharacterManager&,uint64_t source,uint64_t target,const HitFacts&);
+    AuthorityActionCommit& action_commit(uint64_t actor,uint64_t serial);
+    void retire_actor(uint64_t actor)noexcept{commits_.erase(actor);}
     void record_impact(nautilus_impact impact);
     uint32_t read_impacts(std::span<nautilus_impact> out);
 private:
+    float roll();
+    std::map<uint64_t,AuthorityActionCommit> commits_;
     gamekit::combat::Rule rule_{},projectile_rule_{};
     std::mt19937 rng_;
     uint64_t next_impact_id_=1;

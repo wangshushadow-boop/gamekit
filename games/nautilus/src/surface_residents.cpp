@@ -1,3 +1,5 @@
+#include "nautilus/surface/actor_snapshot.hpp"
+#include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/surface_scene.hpp"
 #include "nautilus/controllers/player_controller.hpp"
@@ -84,7 +86,7 @@ void SurfaceScene::erase_resident(ActorRuntime& actor)noexcept{
     }
     action_system_.pause(actor);
     action_system_.clear_actor_actions(actor);
-    combat_executor_.remove_arrows(actor.id);
+    combat_executor_.retire_actor(actor.id);
     for(auto& other:actors_){
         if(other.id==actor_id)continue;
         const bool targeted=other.target_id==actor_id||
@@ -149,11 +151,15 @@ nautilus_error SurfaceScene::cancel_player_input(uint64_t session,uint64_t seque
     return actor?ActorInputController::submit_motion(*actor,{}, {},0,actor_cancel_ability_command,0,update_continuous):NAUTILUS_DENIED;
 }
 
+bool SurfaceScene::set_aim_ray(Vec3 camera,Vec3 direction){
+    if(!local_session_)return false;
+    auto& actor=player_actor();
+    return set_actor_aim(actor,camera,direction,surface_actor_frame(actor,config_.radius,planet_.height(actor.pose.p)));
+}
 nautilus_error SurfaceScene::player_aim(uint64_t session,uint64_t seq,Vec3 camera,Vec3 direction){
     auto* actor=accept(session,seq);
     if(!actor||!actor->combat)return NAUTILUS_DENIED;
-    const double foot_radius=config_.radius+planet_.height(actor->pose.p)+actor->support_offset_m+actor->height_;
-    return set_actor_aim(*actor,camera,direction,foot_radius)?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;
+    return set_actor_aim(*actor,camera,direction,surface_actor_frame(*actor,config_.radius,planet_.height(actor->pose.p)))?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;
 }
 nautilus_error SurfaceScene::player_bind_slot(uint64_t session,uint64_t seq,uint32_t slot,uint64_t item){
     auto* actor=accept(session,seq);
@@ -207,6 +213,14 @@ uint32_t SurfaceScene::player_remove(uint64_t session,uint64_t sequence,uint64_t
     return world_system_.remove_building(*actor,building);
 }
 
+std::span<const nautilus_action_result> SurfaceScene::action_results(uint64_t session) const{
+    const auto it=controllers_.find(session);
+    if(it==controllers_.end())return {};
+    const auto* actor=resident_actor(it->second.character);
+    if(!actor||!actor->control)return {};
+    return actor->control->results_;
+}
+
 std::optional<SurfaceScene::LocalMotion> SurfaceScene::player_motion(uint64_t session)const{
     const auto it=controllers_.find(session);
     if(it==controllers_.end())return std::nullopt;
@@ -216,7 +230,7 @@ std::optional<SurfaceScene::LocalMotion> SurfaceScene::player_motion(uint64_t se
     LocalMotion out;
     out.id=actor.id;out.pose=actor.pose;
     out.foot=add(combat_executor_.ground_position(actor),scale(actor.pose.p,actor.height_));
-    out.state=capture_motion_state(actor);
+    out.state=capture_surface_motion(actor);
     out.movement=input.movement_.value_or(Vec3{});
     return out;
 }
@@ -236,7 +250,7 @@ void SurfaceScene::network_actors(std::vector<nautilus_actor>& rows,std::vector<
         if(execution.target&&execution.target!=actor.target_id)targets.emplace_back(actor.id,execution.target);
         if(colliders){
             const auto body=movement_system_.body_profile(actor.kind);
-            const auto base=scale(actor.pose.p,actor_foot_radius(actor,config_.radius,planet_.height(actor.pose.p)));
+            const auto base=surface_actor_frame(actor,config_.radius,planet_.height(actor.pose.p)).origin;
             colliders->push_back({base,actor.pose.p,body.radius,body.height,actor.id,actor.kind,actor.mode,0});
         }
         rows[count++]=rows[i];
@@ -262,7 +276,7 @@ std::optional<SurfaceScene::LocalView> SurfaceScene::player_view(uint64_t sessio
         worn_items[k]=inventory_system_.worn_item_for(actor.id,k);
         worn_gears[k]=inventory_system_.worn_for(actor.id,k);
     }
-    std::vector<ActorItemFact> items;
+    std::vector<SurfaceItemFact> items;
     for(const auto& item:view.inventory.items){
         const auto index=inventory_system_.gear_index(item.definition_id);
         if(index>=0)items.push_back({item.id,static_cast<uint32_t>(index+1),
@@ -271,7 +285,7 @@ std::optional<SurfaceScene::LocalView> SurfaceScene::player_view(uint64_t sessio
     const auto facts=characters_.get_snapshot(actor.id);
     if(facts){
         const auto& v=facts.value;
-        view.actor_simulation=encode_actor_simulation(actor,{v.alive,v.stamina,v.effective_attributes.max_stamina,
+        view.actor_simulation=encode_surface_actor_snapshot(actor,{v.alive,v.stamina,v.effective_attributes.max_stamina,
             v.effective_attributes.movement_speed_mps,v.faction},worn_items,worn_gears,items);
     }
     if(include_actors){

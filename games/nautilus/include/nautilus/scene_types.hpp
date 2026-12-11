@@ -1,5 +1,7 @@
 #pragma once
 #include "nautilus/universe_types.hpp"
+#include "nautilus/actor/controller_kind.hpp"
+#include "nautilus/sphere.hpp"
 #include <variant>
 namespace nautilus {
 struct SceneAddress {
@@ -8,7 +10,6 @@ struct SceneAddress {
 };
 enum class SceneKind:uint32_t {surface=0,space=1,interior=2};
 enum class SceneActivity:uint32_t {on_demand=0,always=1};
-enum class ControllerKind:uint8_t {none,ai,player};
 // 类型化的场景位置与持久数据。只定义真正实现的地表模拟数据，
 // 后续三维场景新增自己的坐标/进度类型，不把球面约束传播给宿主。
 using ScenePlacement=std::variant<SurfacePose>;

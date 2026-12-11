@@ -37,9 +37,7 @@ void ActionSystem::apply_guard_stun(ActorRuntime& actor,double duration) {
 
 ActionRequestResult ActionSystem::target_admission(const AbilityRequest& request)const{
     if(request.intent!=AbilityIntent::activate&&request.intent!=AbilityIntent::press)return true;
-    if(!request.target||request.target==UINT64_MAX)return true;
-    const auto known=queries_.attack_permission(request.actor,request.target);
-    return known?ActionRequestResult(*known):ActionRequestStatus::awaiting_authority;
+    return queries_.target_admission(request.actor,request.target);
 }
 ActionRequestResult ActionSystem::request_ability(const AbilityRequest& request) {
     const auto source=ctx_.actors_.index_of(request.actor);
@@ -62,7 +60,7 @@ ActionRequestResult ActionSystem::request_ability(const AbilityRequest& request)
         if((request.resource_kind!=NAUTILUS_WOOD&&request.resource_kind!=NAUTILUS_STONE)||
             !actor.combat||queries_.attack_remaining(actor)>0||queries_.dodge_elapsed(actor)>=0||
             queries_.switching(actor)||!ctx_.action_policies_.attack.permits(queries_.actor_tags(actor)))return false;
-        const auto resource=nearest_gather_resource(actor,ctx_.config_,ctx_.world_,request.resource_kind,false);
+        const auto resource=nearest_gather_resource(actor,ctx_.config_,ctx_.world_,request.resource_kind,false,ctx_.spatial_);
         if(!resource){
             if(ctx_.world_.partial_world)return ActionRequestStatus::awaiting_authority;
             ctx_.effects_.say(ctx_.effects_.user,NAUTILUS_RESOURCE_MISSING);
@@ -114,7 +112,7 @@ void ActionSystem::pause(ActorRuntime& actor) {
     if(actor.stance_==NAUTILUS_DODGE||actor.stance_==NAUTILUS_STEP_DODGE||actor.stance_==NAUTILUS_GUARD)actor.stance_=NAUTILUS_WALK;
 }
 
-MotionIntent ActionSystem::prepare_motion(ActorRuntime& actor,double dt,double walk_speed,uint32_t surface,bool projectile){
+MotionIntent ActionSystem::prepare_motion(ActorRuntime& actor,double dt,double walk_speed,double environment_scale,bool projectile){
     const auto& c=ctx_.config_;auto& input=*actor.control;
     actor.stance_=NAUTILUS_WALK;
     const auto sustained=update_sustained(actor,dt);
@@ -125,9 +123,9 @@ MotionIntent ActionSystem::prepare_motion(ActorRuntime& actor,double dt,double w
     actor.stance_=movement_stance(allowed,input.walk_>0);
     if(actor.stance_==NAUTILUS_SPRINT&&!spend_stamina(actor,c.sprint_stamina_per_s*dt))actor.stance_=NAUTILUS_WALK;
     const bool aiming=projectile&&sustained==AbilityKind::aim;
-    const auto pace=motion_pace(actor.stance_,aiming,walk_speed,c.sprint_speed,c.crouch_speed,surface);
-    return {input.movement_,input.facing_,input.walk_,input.steer_,pace.speed,movement_scale(actor,aiming),
-        c.turn_speed,pace.surface_scale,actor.status.staggered()};
+    const auto speed=stance_speed(actor.stance_,aiming,walk_speed,c.sprint_speed,c.crouch_speed);
+    return {input.movement_,input.facing_,input.walk_,input.steer_,speed,movement_scale(actor,aiming),
+        c.turn_speed,environment_scale,actor.status.staggered()};
 }
 
 DodgeMotion ActionSystem::begin_dodge_step(ActorRuntime& actor,double dt){

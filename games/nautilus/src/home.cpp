@@ -1,3 +1,4 @@
+#include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/actor/world_query.hpp"
 #include "nautilus/systems/world_system.hpp"
 #include <algorithm>
@@ -73,7 +74,7 @@ void WorldSystem::advance_cooldowns(double dt,double growth){
 }
 // 出手和落刀共用前方 90° 的采集范围。
 bool WorldSystem::can_gather_resource(const ActorRuntime& player,const nautilus_resource& resource) const{
-    return gatherable(player,resource.p,resource.ready==0,config_,true);
+    return gatherable(player,resource.p,resource.ready==0,config_,true,surface_spatial_rules(config_.radius));
 }
 void WorldSystem::collect_resource(const ActorRuntime& player,size_t index){
     if(index>=resources_.size()||resources_[index].ready!=0||

@@ -1,4 +1,5 @@
-#include "nautilus/systems/combat_executor.hpp"
+#include "nautilus/surface/spatial_rules.hpp"
+#include "nautilus/surface/combat_executor.hpp"
 #include "nautilus/actor/world_query.hpp"
 #include <algorithm>
 #include <cmath>
@@ -9,23 +10,23 @@ namespace {
 Vec3 lerp(Vec3 a,Vec3 b,double t)noexcept{return add(a,scale(sub(b,a),t));}
 Vec3 unit(Vec3 p)noexcept{const double n=std::sqrt(dot(p,p));return n>1e-9?scale(p,1/n):Vec3{};}
 }
-void CombatExecutor::load_geometry(const std::filesystem::path& root){
+void SurfaceCombatExecutor::load_geometry(const std::filesystem::path& root){
     replace_geometry(CombatGeometry::load(root),false);
 }
-void CombatExecutor::replace_geometry(CombatGeometry candidate,bool validate_only){
+void SurfaceCombatExecutor::replace_geometry(CombatGeometry candidate,bool validate_only){
     // 候选执行器复用当前装备、动作与骨架校验，失败时保留原有几何与飞行箭。
     validate_weapon_profiles(weapon_system_,ability_system_,candidate);
     if(!validate_only){
         geometry_=std::move(candidate);
         movement_system_.set_bodies(geometry_);
         // 几何热更新只使刃线缓存失效，保留本次攻击已命中的实例，避免重复伤害。
-        for(auto& actor:actors_)if(actor.authority_hits)actor.authority_hits->blade_elapsed=-1;
+        blade_history_.clear();
     }
 }
-void CombatExecutor::validate_pose_sampler(const AbilitySystem& abilities)const{
+void SurfaceCombatExecutor::validate_pose_sampler(const AbilitySystem& abilities)const{
     validate_weapon_profiles(weapon_system_,abilities);
 }
-void CombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const AbilitySystem& abilities,const CombatGeometry& geometry)const{
+void SurfaceCombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const AbilitySystem& abilities,const CombatGeometry& geometry)const{
     // 姿态资源校验不依赖在线角色或实际场景实例身份。
     ActorRuntime actor;actor.id=1;actor.kind=NAUTILUS_PLAYER;
     const auto& fists=weapons.profile(unarmed_gear);
@@ -64,11 +65,11 @@ void CombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const 
         }
     }
 }
-Vec3 CombatExecutor::ground(const ActorRuntime& a)const noexcept{return scale(a.pose.p,config_.radius+planet_.height(a.pose.p)+a.support_offset_m);}
-Capsule CombatExecutor::hurt_body(const ActorRuntime& a)const noexcept{return actor_hit_capsule(a.pose.p,actor_foot_radius(a,config_.radius,planet_.height(a.pose.p)),geometry_.body(a.kind));}
-SocketFrame CombatExecutor::sample_socket(const ActorRuntime& a,uint32_t gear,uint32_t socket,std::string_view clip,double phase,uint64_t serial)const{
+Vec3 SurfaceCombatExecutor::ground(const ActorRuntime& a)const noexcept{return scale(a.pose.p,config_.radius+planet_.height(a.pose.p)+a.support_offset_m);}
+Capsule SurfaceCombatExecutor::hurt_body(const ActorRuntime& a)const noexcept{const auto frame=surface_actor_frame(a,config_.radius,planet_.height(a.pose.p));return body_capsule(frame.origin,frame.up,0.,geometry_.body(a.kind));}
+SocketFrame SurfaceCombatExecutor::sample_socket(const ActorRuntime& a,uint32_t gear,uint32_t socket,std::string_view clip,double phase,uint64_t serial)const{
     nautilus_pose_sample_request q{};
-    q.actor_id=a.id;q.serial=serial;q.origin=add(ground(a),scale(a.pose.p,a.height_));q.forward=a.pose.f;q.phase=phase;
+    q.actor_id=a.id;q.serial=serial;q.origin=surface_actor_frame(a,config_.radius,planet_.height(a.pose.p)).origin;q.forward=a.pose.f;q.phase=phase;
     if(serial&&a.combat)q.action_direction=a.combat->action_direction_;
     q.kind=a.kind;q.gear=gear;q.socket=socket;
     if(clip.empty()||clip.size()>=sizeof(q.animation)||!pose_sampler_)throw std::runtime_error("invalid pose sample");
@@ -81,7 +82,7 @@ SocketFrame CombatExecutor::sample_socket(const ActorRuntime& a,uint32_t gear,ui
     if(!valid_socket(f)||dot(offset,offset)>100)throw std::runtime_error("invalid combat socket transform");
     return f;
 }
-bool CombatExecutor::guard_available(const ActorRuntime& a,Vec3 incoming)const{
+bool SurfaceCombatExecutor::guard_available(const ActorRuntime& a,Vec3 incoming)const{
     if(!action_system_.guard_active(a))return false;
     const auto& ability=*weapon_system_.profile(action_system_.guard_gear(a)).guard;
     const bool perfect=action_system_.perfect_guard(a);
@@ -90,7 +91,7 @@ bool CombatExecutor::guard_available(const ActorRuntime& a,Vec3 incoming)const{
     const auto tangent=sub(incoming,scale(a.pose.p,dot(incoming,a.pose.p)));
     return dot(tangent,tangent)<1e-12||angular(a.pose.f,unit(tangent))*180/std::numbers::pi<=ability.half_angle_deg;
 }
-std::optional<std::pair<SocketFrame,ShieldProfile>> CombatExecutor::guard_shape(const ActorRuntime& a,Vec3 incoming)const{
+std::optional<std::pair<SocketFrame,ShieldProfile>> SurfaceCombatExecutor::guard_shape(const ActorRuntime& a,Vec3 incoming)const{
     if(!guard_available(a,incoming))return {};
     const auto gear=action_system_.guard_gear(a);
     const auto& ability=*weapon_system_.profile(gear).guard;
@@ -111,12 +112,14 @@ std::optional<std::pair<SocketFrame,ShieldProfile>> CombatExecutor::guard_shape(
     // 使用真正提供格挡能力的装备及挂点；防御不写入攻击拖尾序号。
     return std::pair{sample_socket(a,gear,static_cast<uint32_t>(ability.socket),ability.animation,profile->phase,0),*profile};
 }
-void CombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double elapsed_s){
+void SurfaceCombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double elapsed_s){
     auto& combat=*owner.combat;
     const auto* definition=combat.attack_definition_;if(!definition)return;
     const auto source=actors_.index_of(owner.id);if(!source)return;
     const auto source_id=owner.id,serial=owner.state.body().timeline.serial();
-    auto& ledger=hit_ledger(owner);
+    auto& ledger=combat_system_.action_commit(source_id,serial);
+    auto& history=blade_history_[source_id];
+    if(history.serial!=serial){history={};history.serial=serial;}
     const auto* blade=geometry_.blade(combat.attack_gear_==unarmed_gear?"fist":inventory_system_.catalog().at(combat.attack_gear_-1).blade);
     if(!blade)throw std::runtime_error("missing blade geometry");
     struct Target{size_t index;ActorId id;Capsule body;std::optional<std::pair<SocketFrame,ShieldProfile>> shield;};
@@ -125,14 +128,14 @@ void CombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double 
         const auto& a=actors_[i];
         if(i==*source||a.mode==NAUTILUS_REST||!action_system_.can_attack(owner.id,a.id)||
             distance(owner.pose.p,a.pose.p)>action_system_.attack_range(owner)||
-            std::find(ledger.hits.begin(),ledger.hits.end(),a.id)!=ledger.hits.end())continue;
+            ledger.contains(a.id))continue;
         targets.push_back({i,a.id,hurt_body(a),guard_shape(a,sub(owner.pose.p,a.pose.p))});
     }
     ++combat.attack_debug_.sweep_calls;combat.attack_debug_.candidate_samples+=static_cast<uint32_t>(targets.size());
-    if(targets.empty()){ledger.blade_elapsed=-1;return;}
+    if(targets.empty()){history.elapsed=-1;return;}
     std::optional<Segment> prior;
-    if(std::abs(ledger.blade_elapsed-previous_s)<1e-8)
-        prior=Segment{ledger.last_blade[0],ledger.last_blade[1]};
+    if(std::abs(history.elapsed-previous_s)<1e-8)
+        prior=Segment{history.blade[0],history.blade[1]};
     std::array<Segment,9> samples{};
     for(unsigned i=0;i<=geometry_.substeps;++i){
         const auto elapsed=std::lerp(previous_s,elapsed_s,double(i)/geometry_.substeps);
@@ -144,7 +147,7 @@ void CombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double 
     for(unsigned i=0;i<=geometry_.substeps;++i){
         const auto& current=samples[i];
         for(const auto& target:targets){
-            if(actors_[target.index].id!=target.id||std::find(ledger.hits.begin(),ledger.hits.end(),target.id)!=ledger.hits.end())continue;
+            if(actors_[target.index].id!=target.id||ledger.contains(target.id))continue;
             std::optional<Vec3> hit,shield;
             const auto check=[&](Segment path){
                 auto body=segment_capsule(path,target.body,blade->radius);
@@ -164,15 +167,16 @@ void CombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,double 
             if(!hit&&!shield)check(current);
             if(!hit&&!shield)continue;
             const Vec3 point=shield?*shield:*hit;
-            ++combat.attack_debug_.geometry_contacts;ledger.hits.push_back(target.id);
+            if(!ledger.claim_target(target.id))continue;
+            ++combat.attack_debug_.geometry_contacts;
             const bool landed=resolve_hit(*source,target.index,&point,nullptr,shield?&*shield:nullptr,true);
             // 完美格挡、死亡等可同步取消挥击，不能继续用旧动作造成后续命中。
-            if(owner.id!=source_id||owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION||owner.state.body().timeline.serial()!=serial||!owner.authority_hits)return;
+            if(owner.id!=source_id||owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION||owner.state.body().timeline.serial()!=serial)return;
             if(landed)ledger.landed=true;
         }
         prior=current;
     }
-    ledger.blade_elapsed=elapsed_s;
-    ledger.last_blade={samples[geometry_.substeps].a,samples[geometry_.substeps].b};
+    history.elapsed=elapsed_s;
+    history.blade={samples[geometry_.substeps].a,samples[geometry_.substeps].b};
 }
 }

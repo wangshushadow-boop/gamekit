@@ -9,7 +9,6 @@ void ActorRegistry::assign_id(size_t index,ActorId id){
     if(actor.id==id)return;
     if(!indices_.emplace(id,index).second)throw std::logic_error("duplicate actor id");
     if(actor.id)indices_.erase(actor.id);
-    actor.authority_hits.reset(); // 新实例不继承旧权威命中与采样账本
     if(actor.control)actor.control->results_.clear();
     actor.id=id;
 }

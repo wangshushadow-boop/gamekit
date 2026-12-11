@@ -19,7 +19,7 @@ bool AbilityActions::start_innate(const AbilityRequest& request) {
     if(a.control||queries_.preferred_attack_gear(a)||!ability||ability->hit_type!=HitType::contact_charge||
        !(queries_.actor_tags(a)&action_tags::alive)||a.mode==NAUTILUS_REST)return false;
     // 保留受击反击：可以建立准备状态，硬直期间由能力推进门禁暂停。
-    if(queries_.distance(a.pose.p,b.pose.p)>.001)a.pose.f=toward(a.pose.p,b.pose.p);
+    if(queries_.distance(a.pose.p,b.pose.p)>.001)a.pose.f=ctx_.spatial_.direction(a.pose.p,b.pose.p);
     a.target_id=b.id;a.set_mode(NAUTILUS_WINDUP,ctx_.config_.windup);
     ctx_.effects_.say(ctx_.effects_.user,NAUTILUS_BEAST_WINDUP);return true;
 }
@@ -164,7 +164,7 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
         combat.attack_debug_.attack_range_m=queries_.attack_range(actor);
     }
     if(!prepared&&!queries_.has_projectile(combat.attack_gear_))
-        MotionController::select_target(actor,locked_id,ctx_.config_,ctx_.weapon_system_,ctx_.ability_system_,queries_.attack_range(actor),ctx_.world_);
+        MotionController::select_target(actor,locked_id,ctx_.config_,ctx_.weapon_system_,ctx_.ability_system_,queries_.attack_range(actor),ctx_.world_,ctx_.spatial_);
     if(prepared){
         // 从已展示的准备进度继续，绝不从动画起点重新播放前摇。
         actor.state.body().timeline.advance(release_elapsed(false,definition.windup_s,prefix));
@@ -183,13 +183,12 @@ void AbilityActions::consume_buffered_attack(ActorRuntime& actor) {
     if(!actor.combat)return;
     auto& combat=*actor.combat;
     if(!queries_.buffered_attack(actor)||actor.state.body().timeline.active())return;
-    const auto& buffered=actor.state.body().buffer.peek()->payload;
-    // 目标暂未进入局部世界时保留已准入的连击缓冲；已知失效仍按正常规则拒绝。
-    if(buffered.locked_id&&buffered.locked_id!=UINT64_MAX&&
-        !queries_.attack_permission(actor.id,buffered.locked_id).has_value())return;
-    const auto& queued=actor.state.body().buffer.peek()->payload;
-    if(queued.locked_id&&queued.locked_id!=UINT64_MAX&&!queries_.attack_permission(actor.id,queued.locked_id).has_value()){
-        report_action(actor,queued,ActionRequestStatus::awaiting_authority,NAUTILUS_ACTION_COMMIT);return;
+    const auto queued=actor.state.body().buffer.peek()->payload;
+    // 未知目标保留完整请求并明确反馈等待；已知失效消费缓存并拒绝，不能退化为无目标挥击。
+    const auto allowed=queries_.target_admission(actor.id,queued.locked_id);
+    if(!allowed){
+        if(allowed.status!=ActionRequestStatus::awaiting_authority)actor.state.body().buffer.take();
+        report_action(actor,queued,allowed,NAUTILUS_ACTION_COMMIT);return;
     }
     const auto next=*actor.state.body().buffer.take();
     if(next.actor_id!=actor.id)return;
@@ -231,7 +230,7 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
     combat.projectile_charge_=1.;
     begin_combat_debug(actor);
     if(!queries_.has_projectile((*actor.combat).attack_gear_))
-        MotionController::select_target(actor,locked_id,ctx_.config_,ctx_.weapon_system_,ctx_.ability_system_,queries_.attack_range(actor),ctx_.world_);
+        MotionController::select_target(actor,locked_id,ctx_.config_,ctx_.weapon_system_,ctx_.ability_system_,queries_.attack_range(actor),ctx_.world_,ctx_.spatial_);
     return true;
 }
 
@@ -247,7 +246,7 @@ CommandGate AbilityActions::press_gate(const ActorRuntime& actor,InputChannel ch
 }
 
 ActionRequestResult AbilityActions::attack_press(ActorRuntime& actor, uint64_t locked_id,InputChannel channel) {
-    if(locked_id&&locked_id!=UINT64_MAX){const auto known=queries_.attack_permission(actor.id,locked_id);if(!known)return ActionRequestStatus::awaiting_authority;if(!*known)return false;}
+    if(const auto admission=queries_.target_admission(actor.id,locked_id);!admission)return admission;
     const auto admission=press_gate(actor,channel).decide(queries_.actor_tags(actor));
     if(admission==Admission::reject)return false;
     (*actor.combat).attack_input_held_=true;(*actor.combat).attack_input_channel_=channel;(*actor.combat).attack_input_item_=queries_.attack_item(actor,channel);(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=locked_id;
@@ -283,7 +282,13 @@ void AbilityActions::update_attack_prepare(ActorRuntime& actor, double dt,bool a
     actor.state.body().timeline.advance(dt);
     if(!actor.combat->attack_release_pending_||!release_ready(actor))return;
     const auto target=actor.combat->attack_press_target_;
-    if(target&&target!=UINT64_MAX&&!queries_.attack_permission(actor.id,target).has_value())return;
+    const auto allowed=queries_.target_admission(actor.id,target);
+    if(!allowed){
+        const ActorCommand release{attack_release_command(actor.combat->attack_channel_),target,{},actor.id};
+        report_action(actor,release,allowed,NAUTILUS_ACTION_COMMIT);
+        if(allowed.status==ActionRequestStatus::rejected)cancel_attack(actor);
+        return;
+    }
     const auto [definition,combo]=queries_.release_attack(actor,queries_.preparation_hold(actor));
     const double prefix=queries_.preparation_fraction(actor);
     actor.state.body().timeline.cancel();
@@ -311,7 +316,7 @@ CommandGate AbilityActions::attack_gate(const ActorRuntime& actor,const AttackDe
 ActionRequestResult AbilityActions::primary_action(ActorRuntime& actor, uint64_t locked_id,bool heavy,InputChannel channel) {
     const auto* definition=queries_.entry_attack(actor,heavy,channel);
     if(!definition)return false;
-    if(locked_id&&locked_id!=UINT64_MAX){const auto known=queries_.attack_permission(actor.id,locked_id);if(!known)return ActionRequestStatus::awaiting_authority;if(!*known)return false;}
+    if(const auto admission=queries_.target_admission(actor.id,locked_id);!admission)return admission;
     const auto admission=attack_gate(actor,*definition,channel).decide(queries_.actor_tags(actor));
     if(admission==Admission::buffer){
         const auto item=queries_.attack_item(actor,channel);

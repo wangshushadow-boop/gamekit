@@ -1,3 +1,5 @@
+#include "nautilus/surface/actor_snapshot.hpp"
+#include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/actor/planet_collision_scene.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/controllers/player_controller.hpp"
@@ -26,17 +28,17 @@ struct PredictionRules {
         config.radius=radius; // 星球创建期半径来自权威地图，不取客户端默认星球。
         abilities.load(root);weapons.load(root,abilities,GearCatalog::load(root));
     }
-    ActorSimulationRules view()const noexcept{return {config,weapons,abilities,geometry,policies,status,groups};}
+    SurfacePredictionRules view()const noexcept{return {config,weapons,abilities,geometry,policies,status,groups};}
 };
 // 局部角色只持有自身已知事实。无真实 CharacterManager、InventorySystem 或世界效果对象。
 class NativeActorPrediction {
 public:
-    ActorSimulationRules rules;
+    SurfacePredictionRules rules;
     ActorRegistry actors{1};
     ActionActorFacts facts;
     std::array<uint64_t,NAUTILUS_SLOT_COUNT> worn_items;
     std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn_gears;
-    std::vector<ActorItemFact> items;
+    std::vector<SurfaceItemFact> items;
     PlanetCollisionScene& collision;
     const std::vector<nautilus_motion_collider>& rows;
     const std::vector<nautilus_motion_obstacle>& resources;
@@ -44,17 +46,17 @@ public:
     std::unordered_map<ActorId,size_t> targets;
     ActionSystem actions;
 
-    NativeActorPrediction(ActorSimulationRules r,ActorSimulationState snapshot,PlanetCollisionScene& world,
+    NativeActorPrediction(SurfacePredictionRules r,SurfaceActorSnapshot snapshot,PlanetCollisionScene& world,
         const std::vector<nautilus_motion_collider>& visible_rows,const std::vector<nautilus_motion_obstacle>& resource_rows,
         const std::vector<uint8_t>& ready)
         :rules(r),collision(world),rows(visible_rows),resources(resource_rows),cooldowns(ready),
          actions(rules.config,actors,access(),rules.weapons,rules.abilities,rules.policies,rules.status,
             {this,nullptr,
-             nullptr,[](void*,uint32_t){}}){
+             nullptr,[](void*,uint32_t){}},surface_spatial_rules(rules.config.radius)){
         restore(std::move(snapshot));
         actions.set_world_query(world_query());
     }
-    void restore(ActorSimulationState snapshot){
+    void restore(SurfaceActorSnapshot snapshot){
         facts=std::move(snapshot.facts);worn_items=snapshot.worn_items;worn_gears=snapshot.worn_gears;items=std::move(snapshot.items);
         if(actor().id==snapshot.actor.id)actor()=std::move(snapshot.actor);
         else{
@@ -98,26 +100,26 @@ public:
     const nautilus_motion_collider* row(ActorId id)const noexcept{
         const auto i=targets.find(id);return i==targets.end()?nullptr:&rows[i->second];
     }
-    double foot_radius(const ActorRuntime& a)const noexcept{
-        return actor_foot_radius(a,rules.config.radius,collision.height(a.pose.p));
+    SpatialFrame frame(const ActorRuntime& a)const noexcept{
+        return surface_actor_frame(a,rules.config.radius,collision.height(a.pose.p));
     }
     std::optional<MotionTarget> target(const ActorRuntime& a,ActorId id)const{
         const auto* t=row(id);if(!t)return {};
-        return MotionTarget{id,t->up,std::sqrt(dot(t->base,t->base)),
+        return MotionTarget{id,t->up,{t->base,t->up},
             actions.can_attack(a.id,id),collision.visible(a.pose.p,t->up),t->kind};
     }
     double ray_distance(const ActorRuntime& a,Vec3 origin,Vec3 direction,double length)const{
         WorldRayTrace ray(origin,direction,length);
         for(const auto& row:rows){
             if(!actions.can_attack(a.id,row.id))continue;
-            ray.actor(row.id,actor_hit_capsule(row.up,std::sqrt(dot(row.base,row.base)),rules.geometry.body(row.kind)));
+            ray.actor(row.id,body_capsule(row.base,row.up,0.,rules.geometry.body(row.kind)));
         }
         collision.trace_static(ray,origin,direction);
         return ray.contact().distance;
     }
     ActorWorldQuery world_query()const noexcept{
         return {this,&rules.geometry,
-            [](const void* u,const ActorRuntime& a){return static_cast<const NativeActorPrediction*>(u)->foot_radius(a);},
+            [](const void* u,const ActorRuntime& a){return static_cast<const NativeActorPrediction*>(u)->frame(a);},
             [](const void* u,const ActorRuntime& a,ActorId id){return static_cast<const NativeActorPrediction*>(u)->target(a,id);},
             [](const void* u,Vec3 up,double range){
                 const auto& p=*static_cast<const NativeActorPrediction*>(u);std::vector<ActorId> ids;
@@ -128,7 +130,7 @@ public:
                 const auto& p=*static_cast<const NativeActorPrediction*>(u);
                 if(i>=p.resources.size()||i>=p.cooldowns.size())return {};
                 const auto& row=p.resources[i];
-                return MotionResource{row.p,p.rules.config.radius+p.collision.height(row.p),row.radius,row.kind,p.cooldowns[i]==0};
+                return MotionResource{row.p,surface_frame(row.p,p.rules.config.radius+p.collision.height(row.p)),row.radius,row.kind,p.cooldowns[i]==0};
             },
             [](const void* u,Vec3 up,double range){
                 const auto& p=*static_cast<const NativeActorPrediction*>(u);std::vector<size_t> out;
@@ -249,7 +251,7 @@ nautilus_error nautilus_motion_scene_restore_actor(nautilus_motion_scene* scene,
     if(!scene||!scene->rules||scene->rules->revision!=revision||!snapshot)return NAUTILUS_CONFIG_ERROR;
     try{
         const auto rules=scene->rules->view();
-        auto state=decode_actor_simulation(snapshot,rules);
+        auto state=decode_surface_actor_snapshot(snapshot,rules);
         if(!state)return NAUTILUS_CONFIG_ERROR;
         if(scene->prediction)scene->prediction->restore(std::move(*state));
         else scene->prediction=std::make_unique<NativeActorPrediction>(rules,std::move(*state),scene->collision,scene->actors,scene->resources,scene->cooldowns);
@@ -273,7 +275,7 @@ nautilus_error nautilus_motion_scene_actor_input(nautilus_motion_scene* scene,Ve
 nautilus_error nautilus_motion_scene_actor_aim(nautilus_motion_scene* scene,Vec3 camera,Vec3 direction){
     if(!scene||!scene->prediction||!finite(camera)||!valid_unit(direction))return NAUTILUS_INVALID_ARGUMENT;
     auto& p=*scene->prediction;
-    return set_actor_aim(p.actor(),camera,direction,p.foot_radius(p.actor()))?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;
+    return set_actor_aim(p.actor(),camera,direction,p.frame(p.actor()))?NAUTILUS_OK:NAUTILUS_INVALID_ARGUMENT;
 }
 nautilus_error nautilus_motion_scene_actor_results(nautilus_motion_scene* scene,nautilus_action_result* out,uint32_t capacity,uint32_t* written){
     if(!scene||!scene->prediction||!written||(!out&&capacity))return NAUTILUS_INVALID_ARGUMENT;
@@ -287,9 +289,9 @@ nautilus_error nautilus_motion_scene_actor_frame(nautilus_motion_scene* scene,na
     if(!scene||!scene->prediction||!motion||!frame)return NAUTILUS_INVALID_ARGUMENT;
     try{
         auto& p=*scene->prediction;const auto& actor=p.actor();
-        *motion=capture_motion_state(actor);
-        const auto foot=scale(actor.pose.p,scene->radius+scene->collision.height(actor.pose.p)+actor.height_+actor.support_offset_m);
-        *frame=sample_actor_combat(actor,p.actions,p.rules.weapons,p.rules.geometry,foot);
+        *motion=capture_surface_motion(actor);
+        const auto foot=p.frame(actor).origin;
+        *frame=sample_surface_actor_combat(actor,p.actions,p.rules.weapons,p.rules.geometry,foot);
         return NAUTILUS_OK;
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }
@@ -302,7 +304,7 @@ nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,
             {scene,
                 [](void* u,const ActorRuntime& actor){
                     const auto& s=*static_cast<nautilus_motion_scene*>(u);
-                    return ActorMotionFacts{s.prediction->facts.movement_speed_mps,s.collision.surface(actor.pose.p)};
+                    return ActorMotionFacts{s.prediction->facts.movement_speed_mps,motion_surface_scale(s.collision.surface(actor.pose.p))};
                 },
                 [](void* u,Pose direction,double speed){
                     const auto& s=*static_cast<nautilus_motion_scene*>(u);
