@@ -169,11 +169,12 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
 }
 
 nautilus_motion_state capture_surface_motion(const ActorRuntime& actor)noexcept{
-    const auto& input=actor.jump_motion;
+    const auto& jump=actor.jump_motion;
     nautilus_motion_state out{actor.pose.p,actor.pose.f,surface_height(actor),surface_vertical_speed(actor),surface_support_offset(actor),
-        uint32_t(input.air_jump_ready_),uint32_t(input.air_jump_press_),input.jump_charge_s_};
+        uint32_t(jump.air_jump_ready_),uint32_t(jump.air_jump_press_),jump.jump_charge_s_};
     const auto& t=actor.state.body().timeline;
-    if((t.id()==NAUTILUS_DODGE_FORWARD||t.id()==NAUTILUS_STEP_EVADE)&&!t.complete()){
+    if(actor.control&&(t.id()==NAUTILUS_DODGE_FORWARD||t.id()==NAUTILUS_STEP_EVADE)&&!t.complete()){
+        const auto& input=*actor.control;
         out.dodge_command=t.id();out.dodge_elapsed_s=t.elapsed();out.dodge_duration_s=t.duration();
         out.dodge_distance_m=input.dodge_distance_m_;out.dodge_direction=input.dodge_direction_;out.dodge_serial=t.serial();
     }
