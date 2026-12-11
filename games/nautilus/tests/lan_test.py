@@ -40,6 +40,8 @@ class Client:
         self.scope = ""
         self.asset_seq = 0
         self.asset_requests = {}
+        self.asset_commands = set()
+        self.world_asset_actions = set()
 
     def send(self, command):
         lines = []
@@ -47,11 +49,11 @@ class Client:
             fields = line.split()
             if fields[0] == "I" and len(fields) == 11:
                 action = int(fields[-2])
-                if action in (1, 2) or 5 <= action <= 17:
+                if action in self.world_asset_actions:
                     fields = ["J", fields[1], str(action)]
             if fields[0] == "B":
                 fields.append("0")
-            if fields[0] in {"K","W","E","U","M","P","G","F","C","B","R","J"}:
+            if fields[0] in self.asset_commands:
                 network = int(fields[1])
                 if network not in self.asset_requests:
                     self.asset_seq += 1
@@ -65,6 +67,9 @@ class Client:
         while time.monotonic() < end:
             row = json.loads(self.stream.readline())
             if "motion" not in row:
+                if "map" in row:
+                    self.asset_commands = set(row["asset_commands"])
+                    self.world_asset_actions = set(row["world_asset_actions"])
                 self.scope = "{universe_id} {scene_id} {epoch}".format(**row)
                 self.asset_seq = max(self.asset_seq, row.get("asset_seq", 0))
                 if predicate(row):

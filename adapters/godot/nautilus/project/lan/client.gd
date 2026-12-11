@@ -12,6 +12,8 @@ var peer:=StreamPeerTCP.new()
 var buffer:=PackedByteArray()
 var latest:Dictionary={}
 var sequence:=0
+var asset_commands:=PackedStringArray()
+var world_asset_actions:=PackedInt32Array()
 var asset_pending:=0
 var asset_notice:=""
 var next_input:=0
@@ -274,7 +276,7 @@ func restore_pending()->void:
 		asset_notice="待确认档案损坏，禁止提交新事务"
 		return
 	var serial:=int(record.serial)
-	if str(record.world_id)!=str(latest.world_id) or int(record.universe_id)!=int(latest.universe_id) or int(record.scene_id)!=int(latest.scene_id) or serial<1 or serial>int(latest.asset_seq)+1 or not str(record.kind) in ["K","W","E","U","M","P","G","F","C","B","R","J","O","L"] or not record.args is String:
+	if str(record.world_id)!=str(latest.world_id) or int(record.universe_id)!=int(latest.universe_id) or int(record.scene_id)!=int(latest.scene_id) or serial<1 or serial>int(latest.asset_seq)+1 or not str(record.kind) in asset_commands or not record.args is String:
 		asset_pending=-1
 		asset_notice="待确认请求与当前场景不匹配，请核对原世界档案"
 		return
@@ -282,7 +284,7 @@ func restore_pending()->void:
 
 func send(kind:String,args:String,continuous:bool=false)->void:
 	if latest.is_empty():return
-	var asset:bool=kind in ["K","W","E","U","M","P","G","F","C","B","R","J","O","L"]
+	var asset:bool=kind in asset_commands
 	if (asset or kind=="V") and asset_pending:
 		status.text="等待上次资产事务确认"
 		return
@@ -302,7 +304,7 @@ func send(kind:String,args:String,continuous:bool=false)->void:
 	if peer.put_data((line+"\n").to_utf8_buffer())!=OK:stop("发送失败，请重连")
 
 func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
-	if action in [1,2] or (action>=5 and action<=17):
+	if action in world_asset_actions:
 		send("J",str(action))
 		return
 	var target:int=view.lock_id if action in [3,20,22,29,30,32] and view.lock_target>=0 else 0
@@ -609,7 +611,13 @@ func receive(packet:Dictionary)->void:
 			destinations.add_item("星球 %d"%int(row.id))
 			destinations.set_item_metadata(destinations.item_count-1,int(row.id))
 			if int(row.id)==int(packet.planet_id):destinations.select(destinations.item_count-1)
-	if packet.has("map"):refresh_build_catalog(packet.map.build_catalog)
+	if packet.has("map"):
+		if not packet.get("asset_commands") is Array or not packet.get("world_asset_actions") is Array:
+			stop("缺少服务端资产命令目录")
+			return
+		asset_commands=PackedStringArray(packet.asset_commands)
+		world_asset_actions=PackedInt32Array(packet.world_asset_actions)
+		refresh_build_catalog(packet.map.build_catalog)
 	motion_channel.merge(packet)
 	var previous:Array=frame.state.actors
 	if not frame.apply(packet):

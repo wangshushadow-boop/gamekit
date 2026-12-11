@@ -1,15 +1,28 @@
 #pragma once
 #include "nautilus/surface_scene.hpp"
+#include <algorithm>
+#include <array>
 #include <iomanip>
+#include <string_view>
 #include "interest.hpp"
 #include <sstream>
 
 namespace nautilus::lan {
+// 资产请求信封和首次快照使用同一份协议目录。
+inline constexpr auto asset_commands=std::to_array<std::string_view>({
+    "K","W","E","U","M","P","G","F","C","B","R","J","O","L"
+});
+inline constexpr auto world_asset_actions=std::to_array<uint32_t>({
+    NAUTILUS_INTERACT,NAUTILUS_PLANT,NAUTILUS_BUY_BERRY,NAUTILUS_SELL_BERRY,NAUTILUS_BUY_SEED,
+    NAUTILUS_BUY_TOOL,NAUTILUS_EQUIP_TOOL,NAUTILUS_GATHER_WOOD,NAUTILUS_GATHER_STONE,
+    NAUTILUS_CRAFT_BENCH,NAUTILUS_CRAFT_CABIN,NAUTILUS_PLACE_BENCH,NAUTILUS_PLACE_CABIN,
+    NAUTILUS_REMOVE_BUILDING,NAUTILUS_EQUIP_BASIC_TOOL
+});
 inline bool asset_command(std::string_view op){
-    return op=="K"||op=="W"||op=="E"||op=="U"||op=="M"||op=="P"||op=="G"||op=="F"||op=="C"||op=="B"||op=="R"||op=="J"||op=="O"||op=="L";
+    return std::ranges::find(asset_commands,op)!=asset_commands.end();
 }
 inline bool world_asset_action(uint32_t action){
-    return action==NAUTILUS_INTERACT||action==NAUTILUS_PLANT||(action>=NAUTILUS_BUY_BERRY&&action<=NAUTILUS_EQUIP_BASIC_TOOL);
+    return std::ranges::find(world_asset_actions,action)!=world_asset_actions.end();
 }
 // 一条连接只能操作绑定的会话。只允许名单中的动作，不传位置、伤害或资产余额。
 inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,int& result,uint64_t* movement_ack=nullptr,bool update_continuous=true){
@@ -139,6 +152,8 @@ inline std::string snapshot(SurfaceScene& g,const SurfaceScene::LocalView& view,
     rows("left",interest.left,[&](auto id){o<<id;});
     rows("players",interest.players,[&](auto id){o<<id;});
     if(include_map){
+        rows("asset_commands",asset_commands,[&](auto op){o<<std::quoted(op);});
+        rows("world_asset_actions",world_asset_actions,[&](auto action){o<<action;});
         const auto planet=g.planet_state();
         o<<",\"map\":{\"seed\":"<<planet.seed<<",\"planet_id\":"<<g.planet_id()<<",\"style\":"<<planet.style<<",\"radius\":"<<g.radius();
         const auto& cfg=g.movement_config();
