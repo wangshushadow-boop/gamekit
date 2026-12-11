@@ -4,10 +4,8 @@ signal command(method:String,arguments:Array)
 signal gather(action:int)
 const DEPOSIT=1
 const WITHDRAW=2
-const SOW=3
-const HARVEST=4
-const BREW=5
-const CLAIM=6
+const START_JOB=3
+const CLAIM_JOB=4
 const USE_PILL=7
 const CANCEL_JOB=8
 var build_kind:=OptionButton.new()
@@ -29,18 +27,15 @@ var access_revision:=0
 var job_choice:=OptionButton.new()
 var upgrade:=Button.new()
 var warehouse:=VBoxContainer.new()
-var farm:=HBoxContainer.new()
-var furnace:=HBoxContainer.new()
+var production:=HBoxContainer.new()
 var deposit:=OptionButton.new()
 var withdraw:=OptionButton.new()
 var deposit_amount:=SpinBox.new()
 var withdraw_amount:=SpinBox.new()
 var deposit_button:=Button.new()
 var withdraw_button:=Button.new()
-var sow:=Button.new()
-var harvest:=Button.new()
-var brew:=Button.new()
-var claim:=Button.new()
+var start_job:=Button.new()
+var claim_job:=Button.new()
 var pill:=Button.new()
 var previewing:=false
 var rotation_rad:=0.0
@@ -103,12 +98,9 @@ func _ready()->void:
 	box.add_child(warehouse)
 	add_transfer_row(deposit,deposit_amount,deposit_button,"存入",DEPOSIT)
 	add_transfer_row(withdraw,withdraw_amount,withdraw_button,"取出",WITHDRAW)
-	box.add_child(farm)
-	add_button(farm,sow,"播种灵草",func():operate(SOW))
-	add_button(farm,harvest,"收获灵草",func():operate(HARVEST))
-	box.add_child(furnace)
-	add_button(furnace,brew,"炼制回血丹",func():operate(BREW))
-	add_button(furnace,claim,"领取丹药",func():operate(CLAIM))
+	box.add_child(production)
+	add_button(production,start_job,"开始生产",func():operate(START_JOB))
+	add_button(production,claim_job,"领取产物",func():operate(CLAIM_JOB))
 	add_button(box,cancel_job,"取消生产并退还材料",func():operate(CANCEL_JOB))
 	cancel_job.hide()
 	build_kind.item_selected.connect(func(_i):stop_preview();next_update=0)
@@ -134,7 +126,7 @@ func add_transfer_row(choice:OptionButton,amount:SpinBox,button:Button,title:Str
 	choice.item_selected.connect(func(index):amount.max_value=int(choice.get_item_metadata(index).quantity);amount.value=1)
 
 func operate(operation:int)->void:
-	command.emit("facility_action",[selected(buildings),operation,selected(job_choice) if operation in [HARVEST,CLAIM,CANCEL_JOB] else 0,0])
+	command.emit("facility_action",[selected(buildings),operation,selected(job_choice) if operation in [CLAIM_JOB,CANCEL_JOB] else 0,0])
 
 func stop_preview()->void:
 	previewing=false
@@ -189,9 +181,9 @@ func draw_home(game,state:Dictionary)->void:
 		planet_id=int(state.planet_id)
 	var options:Array=[]
 	var kits:={}
-	for kind in range(1,6):
-		var kit:Dictionary=game.build_option(kind)
+	for kit:Dictionary in game.build_options():
 		if kit.is_empty():continue
+		var kind:int=kit.kind
 		options.append({"id":kind,"label":kit.name})
 		kits[kind]=kit
 		names[kind]=kit.name
@@ -230,32 +222,30 @@ func draw_home(game,state:Dictionary)->void:
 		if int(row.id)==selected(job_choice):job=row;break
 	upgrade.disabled=(permission&64)==0 or int(access.get("level",1))>=int(access.get("max_level",1))
 	var kind:int=detail.get("kind",0)
+	var capability:int=detail.get("capability",0)
 	var phase:int=detail.get("phase",0)
 	cancel_job.visible=bool(job.get("cancellable",false))
-	warehouse.visible=kind==3
-	farm.visible=kind==4
-	furnace.visible=kind==5
+	warehouse.visible=capability==1
+	production.visible=capability==2
 	if id==0:
 		facility_status.text="尚未放置设施"
-	elif kind==3:
+	elif capability==1:
 		var contents:Array=detail.items
 		facility_status.text="仓库　%d / %d 格"%[contents.size(),detail.capacity]
 		update_items(deposit,deposit_amount,deposit_button,game.inventory().get("items",[]))
 		update_items(withdraw,withdraw_amount,withdraw_button,contents)
 		deposit_button.disabled=deposit_button.disabled or (permission&2)==0
 		withdraw_button.disabled=withdraw_button.disabled or (permission&4)==0
-	elif kind==4 or kind==5:
+	elif capability==2:
 		var recipe:Dictionary=game.home_process(kind)
 		var status:Array=["待生产","生产中","可领取","排队"]
 		facility_status.text="%s · 队列 %d/%d"%[status[phase],detail.job_count,detail.job_capacity]
 		if phase==1:facility_status.text+="　剩余 %d 秒"%ceili(float(detail.remaining_ms)/1000.0)
 		if not recipe.is_empty():
 			facility_status.text+="\n%s ×%d → %s ×%d · %s 秒"%[recipe.input_name,recipe.input_count,recipe.output_name,recipe.output_count,recipe.duration_s]
-			if kind==5:pill.tooltip_text="回复 %s 点生命"%recipe.heal_hp
-		sow.disabled=int(detail.job_count)>=int(detail.job_capacity) or (permission&25)!=25
-		brew.disabled=int(detail.job_count)>=int(detail.job_capacity) or (permission&25)!=25
-		harvest.disabled=not job.get("claimable",false)
-		claim.disabled=not job.get("claimable",false)
+			if float(recipe.heal_hp)>0:pill.tooltip_text="回复 %s 点生命"%recipe.heal_hp
+		start_job.disabled=int(detail.job_count)>=int(detail.job_capacity) or (permission&25)!=25
+		claim_job.disabled=not job.get("claimable",false)
 	else:
 		facility_status.text="靠近设施后可操作" if id!=0 else ""
 

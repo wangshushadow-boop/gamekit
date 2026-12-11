@@ -16,6 +16,7 @@
 
 namespace nautilus {
 struct Config;
+struct WarehouseDefinition;
 struct PlayerInventoryView {
     nautilus_player_inventory_state state{};
     std::vector<nautilus_player_item> items;
@@ -92,11 +93,11 @@ public:
     struct Material {std::string_view definition;uint32_t quantity;};
     bool take_item(ActorId actor,std::string_view definition,uint32_t quantity=1);
     bool consume_materials(ActorId actor,std::span<const Material> materials);
-    nautilus_error transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity,uint32_t level=1);
+    nautilus_error transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity,const WarehouseDefinition&,uint32_t level);
     std::vector<nautilus_player_item> warehouse_items(uint64_t building_id) const;
     std::vector<StoredItem> capture_warehouse(uint64_t building_id) const;
     uint32_t warehouse_used_slots(uint64_t building_id) const;
-    bool restore_warehouse(const SavedFacility& facility,uint32_t level=1);
+    bool restore_warehouse(const SavedFacility& facility,const WarehouseDefinition&,uint32_t level);
     void erase_warehouse(uint64_t building_id);
     nautilus_error equip_bag_item(uint64_t actor,uint64_t item_id,int32_t target_slot);
     bool equip_definition(uint64_t actor,uint32_t gear,bool& changed);
@@ -116,7 +117,7 @@ private:
     bool restore_bags(ActorId actor,const CharacterData& saved);
     std::span<const uint64_t> bags_for(ActorId actor) const noexcept;
     gamekit::inventory::InventorySnapshot warehouse_snapshot(uint64_t building_id) const;
-    uint64_t ensure_warehouse(uint64_t building_id,uint32_t level);
+    uint64_t ensure_warehouse(uint64_t building_id,const WarehouseDefinition&,uint32_t level);
     nautilus_player_item item_view(uint64_t id,std::string_view definition,uint32_t quantity,
         int32_t slot,int32_t bag_index,uint32_t cell) const;
     std::unordered_map<uint64_t,uint64_t> warehouse_bags_;

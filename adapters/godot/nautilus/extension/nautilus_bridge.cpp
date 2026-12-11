@@ -121,7 +121,7 @@ protected:
         ClassDB::bind_method(D_METHOD("snapshot"), &NautilusBridge::snapshot);
         ClassDB::bind_method(D_METHOD("frame_snapshot"), &NautilusBridge::frame_snapshot);
         ClassDB::bind_method(D_METHOD("construction_tool_equipped"), &NautilusBridge::construction_tool_equipped);
-        ClassDB::bind_method(D_METHOD("build_option","kind"), &NautilusBridge::build_option);
+        ClassDB::bind_method(D_METHOD("build_options"), &NautilusBridge::build_options);
         ClassDB::bind_method(D_METHOD("building_preview","kind","rotation"), &NautilusBridge::building_preview);
         ClassDB::bind_method(D_METHOD("craft_building","kind"), &NautilusBridge::craft_building);
         ClassDB::bind_method(D_METHOD("place_building","kind","rotation","scope"), &NautilusBridge::place_building);
@@ -545,6 +545,11 @@ public:
         return out;
     }
     bool construction_tool_equipped() const {return nautilus_is_construction_tool_equipped(ctx)!=0;}
+    Array build_options()const{
+        Array out;uint32_t count=0;if(nautilus_get_build_kinds(ctx,nullptr,0,&count)!=NAUTILUS_OK)return out;
+        std::vector<uint32_t> kinds(count);if(nautilus_get_build_kinds(ctx,kinds.data(),count,&count)!=NAUTILUS_OK)return out;
+        for(auto kind:kinds)out.append(build_option(kind));return out;
+    }
     Dictionary build_option(uint32_t kind) const {
         nautilus_build_option value{};
         Dictionary row;
@@ -596,19 +601,19 @@ public:
         nautilus_facility_state state{};
         Dictionary row;
         if(nautilus_get_facility(ctx,id,&state)!=NAUTILUS_OK)return row;
-        row["kind"]=state.kind;
+        row["kind"]=state.kind;row["capability"]=state.capability;
         row["phase"]=state.phase;
         row["remaining_ms"]=int64_t(state.remaining_ms);
         row["capacity"]=state.capacity;row["job_id"]=int64_t(state.job_id);row["initiator"]=int64_t(state.initiator);
         row["claimable"]=state.claimable!=0;row["cancellable"]=state.cancellable!=0;row["output_count"]=state.output_count;row["job_count"]=state.job_count;row["job_capacity"]=state.job_capacity;
-        if(state.kind!=NAUTILUS_WAREHOUSE){
+        if(state.capability==NAUTILUS_FACILITY_PRODUCTION){
             std::vector<nautilus_production_job> jobs(state.job_count);uint32_t count=0;Array rows;
             if(nautilus_get_production_jobs(ctx,id,jobs.data(),state.job_count,&count)==NAUTILUS_OK)for(uint32_t i=0;i<count;++i){
                 const auto& job=jobs[i];Dictionary entry;entry["id"]=int64_t(job.job_id);entry["phase"]=job.phase;entry["claimable"]=bool(job.claimable);entry["cancellable"]=bool(job.cancellable);entry["output_count"]=job.output_count;rows.append(entry);
             }
             row["jobs"]=rows;
         }
-        if(state.kind==NAUTILUS_WAREHOUSE){
+        if(state.capability==NAUTILUS_FACILITY_STORAGE){
             std::vector<nautilus_player_item> stored(state.item_count);
             uint32_t count=0;
             if(nautilus_get_warehouse_items(ctx,id,stored.data(),state.item_count,&count)!=NAUTILUS_OK)return {};

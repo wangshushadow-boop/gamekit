@@ -142,7 +142,7 @@ SavedFacility decode_facility(const Node& row,const std::vector<nautilus_buildin
     SavedFacility facility;facility.building_id=integer(row["building_id"]);
     const auto found=std::find_if(buildings.begin(),buildings.end(),[&](const auto& b){return b.id==facility.building_id;});
     require(found!=buildings.end());
-    if(found->kind==NAUTILUS_WAREHOUSE){
+    if(row["items"]){
         keys(row,{"building_id","items"});const auto items=row["items"];require(items.IsSequence()&&items.size()>0);
         std::unordered_set<uint32_t> slots;
         for(const auto& item:items){
@@ -152,7 +152,6 @@ SavedFacility decode_facility(const Node& row,const std::vector<nautilus_buildin
             require(stack.item_id&&!stack.definition_id.empty()&&stack.quantity&&slots.insert(stack.slot_index).second);facility.items.push_back(std::move(stack));
         }
     }else{
-        require(found->kind==NAUTILUS_FARMLAND||found->kind==NAUTILUS_FURNACE);
         keys(row,{"building_id","jobs"});const auto jobs=row["jobs"];require(jobs.IsSequence()&&jobs.size()>0&&jobs.size()<=128);
         for(const auto& job:jobs)facility.jobs.push_back(decode_job(job));
     }
@@ -198,7 +197,7 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
     const auto buildings=n["buildings"];require(buildings.IsSequence()&&buildings.size()<=128);std::unordered_set<uint64_t> ids;
     for(const auto& row:buildings){
         keys(row,{"id","kind","p","f"});
-        const auto id=integer(row["id"],p.next_building_id-1);const auto kind=static_cast<uint32_t>(integer(row["kind"],NAUTILUS_FURNACE));
+        const auto id=integer(row["id"],p.next_building_id-1);const auto kind=static_cast<uint32_t>(integer(row["kind"],INT32_MAX));
         const auto pos=vector(row["p"]),forward=vector(row["f"]);
         require(id&&kind&&ids.insert(id).second&&valid_pose({pos,forward}));p.buildings.push_back({pos,forward,id,kind,0});
     }

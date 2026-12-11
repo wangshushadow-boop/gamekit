@@ -81,9 +81,13 @@ void InventorySystem::load_templates(const std::filesystem::path& root){
         const auto item = value(inventory_.get_definition(building.kit_item));
         require(item.category == "building" || item.category == "furniture", "套件物品必须属于建筑或家具类别");
     }
-    for (const auto* id : {&config_.home.crop.seed_item, &config_.home.crop.output_item,
-                           &config_.home.recipe.input_item, &config_.home.recipe.output_item}) load_item(*id);
     catalog_=GearCatalog::load(root);
+    const auto load_material=[&](const std::string& id){if(catalog_.index(id)<0)load_item(id);};
+    load_material(config_.home.healing_item);
+    for(const auto& building:config_.home.buildings)if(building.production){
+        load_material(building.production->recipe.input_item);
+        load_material(building.production->recipe.output_item);
+    }
     gear_slots_.clear();gear_slots_.reserve(catalog_.size());
     for(size_t i=0;i<catalog_.size();++i){
         const auto& row=catalog_.at(i);

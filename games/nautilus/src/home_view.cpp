@@ -28,23 +28,13 @@ bool SurfaceScene::build_option(uint32_t kind,nautilus_build_option& out)const{
 
 bool SurfaceScene::home_process(uint32_t kind,nautilus_home_process& out)const{
     const auto& home=config_.home;
-    out={};
-    if(kind==NAUTILUS_FARMLAND){
-        const auto& crop=home.crop;
-        out.duration_s=crop.growth_s;
-        out.input_count=1;
-        out.output_count=crop.output_count;
-        copy_label(out.input_name,inventory_system_.item_display_name(crop.seed_item));
-        copy_label(out.output_name,inventory_system_.item_display_name(crop.output_item));
-    }else if(kind==NAUTILUS_FURNACE){
-        const auto& recipe=home.recipe;
-        out.duration_s=recipe.duration_s;
-        out.heal_hp=recipe.heal_hp;
-        out.input_count=recipe.input_count;
-        out.output_count=recipe.output_count;
-        copy_label(out.input_name,inventory_system_.item_display_name(recipe.input_item));
-        copy_label(out.output_name,inventory_system_.item_display_name(recipe.output_item));
-    }else return false;
+    out={};const auto* def=home.building(kind);
+    if(!def||!def->production)return false;
+    const auto& recipe=def->production->recipe;
+    out.duration_s=recipe.duration_s;out.input_count=recipe.input_count;out.output_count=recipe.output_count;
+    if(recipe.output_item==home.healing_item)out.heal_hp=home.healing_hp;
+    copy_label(out.input_name,inventory_system_.item_display_name(recipe.input_item));
+    copy_label(out.output_name,inventory_system_.item_display_name(recipe.output_item));
     return true;
 }
 }

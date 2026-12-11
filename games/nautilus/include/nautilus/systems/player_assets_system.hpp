@@ -20,11 +20,11 @@ public:
     bool take_item(ActorId actor,std::string_view definition,uint32_t quantity=1);
     bool consume_materials(ActorId actor,std::span<const InventorySystem::Material> materials){return inventory_system_.consume_materials(actor,materials);}
     nautilus_error use_healing_pill(const ActorRuntime& player);
-    nautilus_error transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity,uint32_t level=1);
+    nautilus_error transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity,const WarehouseDefinition&,uint32_t level);
     auto warehouse_items(uint64_t id)const{return inventory_system_.warehouse_items(id);}
     auto capture_warehouse(uint64_t id) const{return inventory_system_.capture_warehouse(id);}
     auto warehouse_used_slots(uint64_t id) const{return inventory_system_.warehouse_used_slots(id);}
-    bool restore_warehouse(const SavedFacility& facility,uint32_t level=1){return inventory_system_.restore_warehouse(facility,level);}
+    bool restore_warehouse(const SavedFacility& facility,const WarehouseDefinition& storage,uint32_t level){return inventory_system_.restore_warehouse(facility,storage,level);}
     void erase_warehouse(uint64_t id){inventory_system_.erase_warehouse(id);}
     bool gear_info(uint32_t gear,nautilus_gear_info& out)const;
     uint32_t craft(ActorId actor,uint32_t wood,uint32_t stone,std::string_view product){return inventory_system_.craft(actor,wood,stone,product);}

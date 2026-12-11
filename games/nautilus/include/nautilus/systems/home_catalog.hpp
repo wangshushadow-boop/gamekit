@@ -1,49 +1,51 @@
 #pragma once
-#include <array>
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace nautilus {
+// 功能与建筑类型编号、名称及表现独立。
+enum class FacilityCapability:uint32_t { none=0,storage=1,production=2 };
+struct WarehouseDefinition {
+    uint32_t slots{};
+    uint64_t weight_g{};
+    uint32_t capacity(uint32_t level)const noexcept{return slots*level;}
+    uint64_t weight(uint32_t level)const noexcept{return weight_g*level;}
+};
+struct RecipeDefinition {
+    std::string id,input_item,output_item;
+    uint32_t input_count{},output_count{};
+    double duration_s{};
+};
+struct ProductionDefinition {
+    uint32_t queue_capacity{},queue_slots_per_level{};
+    double speed_per_level{};
+    RecipeDefinition recipe;
+    uint32_t capacity(uint32_t level)const noexcept{return queue_capacity+(level-1)*queue_slots_per_level;}
+    double speed(uint32_t level)const noexcept{return 1.+(level-1)*speed_per_level;}
+};
 struct BuildingDefinition {
     uint32_t kind{};
-    std::string name, kit_item;
-    uint32_t wood{}, stone{};
-    uint32_t max_level=1,upgrade_wood=0,upgrade_stone=0;
+    std::string name,kit_item;
+    uint32_t wood{},stone{},max_level=1,upgrade_wood=0,upgrade_stone=0;
     double radius_m{};
-};
-
-struct CropDefinition {
-    std::string seed_item, output_item;
-    uint32_t output_count{};
-    double growth_s{};
-};
-
-struct RecipeDefinition {
-    std::string input_item, output_item;
-    uint32_t input_count{}, output_count{};
-    double duration_s{}, heal_hp{};
-};
-
-struct HomeCatalog {
-    std::string construction_tool;
-    std::array<BuildingDefinition, 5> buildings{};
-    uint32_t warehouse_slots{};
-    uint64_t warehouse_weight_g{};
-    uint32_t production_queue_capacity=1,queue_slots_per_level=0;
-    double production_speed_per_level=0;
-    uint32_t queue_capacity(uint32_t level)const noexcept{return production_queue_capacity+(level-1)*queue_slots_per_level;}
-    uint32_t warehouse_capacity(uint32_t level)const noexcept{return warehouse_slots*level;}
-    uint64_t warehouse_weight(uint32_t level)const noexcept{return warehouse_weight_g*level;}
-    CropDefinition crop;
-    RecipeDefinition recipe;
-
-    const BuildingDefinition* building(uint32_t kind) const noexcept {
-        if (!kind || kind > buildings.size()) return nullptr;
-        const auto& def = buildings[kind - 1];
-        return def.kind == kind ? &def : nullptr;
+    std::optional<WarehouseDefinition> warehouse;
+    std::optional<ProductionDefinition> production;
+    FacilityCapability capability()const noexcept{
+        return warehouse?FacilityCapability::storage:production?FacilityCapability::production:FacilityCapability::none;
     }
 };
-
+struct HomeCatalog {
+    std::string construction_tool,healing_item;
+    double healing_hp{};
+    std::vector<BuildingDefinition> buildings;
+    const BuildingDefinition* building(uint32_t kind)const noexcept{
+        const auto it=std::lower_bound(buildings.begin(),buildings.end(),kind,[](const auto& b,uint32_t key){return b.kind<key;});
+        return it!=buildings.end()&&it->kind==kind?&*it:nullptr;
+    }
+};
 HomeCatalog load_home_catalog(const std::filesystem::path& path);
 }

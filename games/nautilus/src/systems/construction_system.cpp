@@ -133,9 +133,9 @@ nautilus_error ConstructionSystem::upgrade(WorldSystem& world,const ActorRuntime
     if(state.level>=def.max_level)return NAUTILUS_DENIED;
     // 升级不改变占地，空设施才可变更容量和配方速度；避免改动已投入的生产。
     if(world.facility_occupied(id))return NAUTILUS_FACILITY_BUSY;
-    if(b->kind==NAUTILUS_WAREHOUSE)world.assets_.erase_warehouse(id);
     const InventorySystem::Material materials[]={{"nautilus_wood",def.upgrade_wood*state.level},{"nautilus_stone",def.upgrade_stone*state.level}};
     if(!world.assets_.consume_materials(actor.id,materials))return NAUTILUS_NO_MATERIALS;
+    if(def.warehouse)world.assets_.erase_warehouse(id);
     ++state.level;++state.revision;world.invalidate_obstacles();return NAUTILUS_OK;
 }
 nautilus_error ConstructionSystem::set_access(WorldSystem& world,const ActorRuntime& actor,uint64_t id,uint32_t scope,uint64_t revision){

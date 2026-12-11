@@ -114,6 +114,8 @@ public:
     nautilus_home_state home_state()const{return world_system_.home_state(player_actor(),planet_id_,day_fraction());}
     std::span<const nautilus_building> buildings() const noexcept{return world_system_.buildings();}
     bool construction_tool_equipped()const;
+    const auto& building_definitions()const noexcept{return config_.home.buildings;}
+    const BuildingDefinition* building_definition(uint32_t kind)const noexcept{return config_.home.building(kind);}
     bool build_option(uint32_t kind,nautilus_build_option& out) const;
     bool home_process(uint32_t kind,nautilus_home_process& out) const;
     bool preview_building(uint32_t kind,double rotation,nautilus_building& out) const {

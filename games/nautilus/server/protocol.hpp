@@ -92,18 +92,18 @@ inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,
     if(op=="F"){
         int action,count;
         int64_t item;
-        if(!(in>>action>>item>>count)||!end()||item<0||action<NAUTILUS_DEPOSIT||action>NAUTILUS_CANCEL_JOB||count<0||count>999||(!id&&action!=NAUTILUS_USE_PILL))return false;
+        if(!(in>>action>>item>>count)||!end()||item<0||!((action>=NAUTILUS_DEPOSIT&&action<=NAUTILUS_CLAIM_JOB)||action==NAUTILUS_USE_PILL||action==NAUTILUS_CANCEL_JOB)||count<0||count>999||(!id&&action!=NAUTILUS_USE_PILL))return false;
         result=game.player_facility(session,seq,id,action,item,count);
         return true;
     }
     if(op=="B"){
         uint32_t scope;
-        if(id<1||id>5||!(in>>scope)||scope>NAUTILUS_ASSET_SHARED||!end())return false;
+        if(id<1||id>UINT32_MAX||!g.building_definition(static_cast<uint32_t>(id))||!(in>>scope)||scope>NAUTILUS_ASSET_SHARED||!end())return false;
         result=game.player_build(session,seq,id,0,scope);return true;
     }
     if(!id||!end())return false;
     if(op=="S")result=game.switch_player_item(session,seq,id);
-    else if(op=="C"&&id<=5)result=game.player_craft(session,seq,id);
+    else if(op=="C"&&id<=UINT32_MAX&&g.building_definition(static_cast<uint32_t>(id)))result=game.player_craft(session,seq,id);
     else if(op=="R")result=game.player_remove(session,seq,id);
     else return false;
     return true;
@@ -153,6 +153,7 @@ inline std::string snapshot(SurfaceScene& g,const SurfaceScene::LocalView& view,
             o<<",["<<std::quoted(info.visual)<<','<<(info.occupies_off_hand?"true":"false")<<']';
         }
         o<<']';
+        rows("build_catalog",g.building_definitions(),[&](const auto& b){o<<"{\"kind\":"<<b.kind<<",\"name\":"<<std::quoted(b.name)<<'}';});
         rows("terrain",g.terrain(),[&](auto& x){o<<'['<<x.height_m<<','<<x.surface<<']';});
         rows("scenery",g.scenery(),[&](auto& x){o<<'['<<x.p<<','<<x.kind<<','<<x.radius_m<<']';});
         rows("resources",g.resources(),[&](auto& x){o<<'['<<x.p<<','<<x.kind<<','<<g.resource_radius(x.kind)<<']';});
@@ -209,7 +210,9 @@ inline std::string snapshot(SurfaceScene& g,const SurfaceScene::LocalView& view,
         nautilus_asset_access access{};
         if(g.player_building_access(session,building.id,access)!=NAUTILUS_OK)continue;
         if(!first_facility)o<<',';first_facility=false;
-        o<<"{\"id\":"<<building.id<<",\"kind\":"<<building.kind<<",\"owner\":"<<access.owner
+        const auto& definition=*g.building_definition(building.kind);
+        o<<"{\"id\":"<<building.id<<",\"kind\":"<<building.kind<<",\"name\":"<<std::quoted(definition.name)
+         <<",\"capability\":"<<static_cast<uint32_t>(definition.capability())<<",\"owner\":"<<access.owner
          <<",\"organization\":"<<access.organization<<",\"scope\":"<<access.scope<<",\"revision\":"<<access.revision<<",\"permissions\":"<<access.permissions
          <<",\"level\":"<<access.level<<",\"max_level\":"<<access.max_level;
         nautilus_facility_state state{};
@@ -222,7 +225,7 @@ inline std::string snapshot(SurfaceScene& g,const SurfaceScene::LocalView& view,
                 rows("jobs",jobs,[&](const auto& j){o<<"{\"id\":"<<j.job_id<<",\"phase\":"<<j.phase<<",\"initiator\":"<<j.initiator
                     <<",\"ready_at_ms\":"<<j.ready_at_ms<<",\"claimable\":"<<j.claimable<<",\"cancellable\":"<<j.cancellable<<",\"output_count\":"<<j.output_count<<'}';});
             std::vector<nautilus_player_item> stored;
-            if(building.kind==NAUTILUS_WAREHOUSE&&g.player_warehouse_items(session,building.id,stored)==NAUTILUS_OK)
+            if(definition.warehouse&&g.player_warehouse_items(session,building.id,stored)==NAUTILUS_OK)
                 rows("items",stored,[&](const auto& x){o<<'['<<x.id<<','<<std::quoted(x.definition_id)<<','<<std::quoted(x.name)<<','<<x.quantity<<']';});
         }
         o<<'}';

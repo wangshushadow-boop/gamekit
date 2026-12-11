@@ -1,66 +1,83 @@
-# 家园建筑套件成本、占地范围及生产配方
-schema_version: 2 # 家园目录格式版本
-construction_tool: nautilus_construction_hammer # 装备到主手后可直接打开建造菜单的物品
-buildings: # 建筑类型、套件成本和球面占地半径
-  - kind: 1 # 长椅的稳定类型编号
-    name: 长椅 # 建造菜单名称
-    kit_item: nautilus_bench # 套件物品定义
-    wood: 1 # 制作一份套件所需木材数
-    stone: 0 # 制作一份套件所需石料数
-    radius_m: 0.65 # 占地与阻挡半径，米
-    max_level: 1 # 设施等级上限，非功能建筑不可升级
-    upgrade_wood: 0 # 升级木材基数，乘以当前等级
-    upgrade_stone: 0 # 升级石料基数，乘以当前等级
-  - kind: 2 # 小屋的稳定类型编号
-    name: 小屋 # 建造菜单名称
-    kit_item: nautilus_cabin # 套件物品定义
-    wood: 2 # 所需木材数
-    stone: 1 # 所需石料数
-    radius_m: 1.25 # 占地与阻挡半径，米
-    max_level: 1 # 设施等级上限，非功能建筑不可升级
-    upgrade_wood: 0 # 升级木材基数，乘以当前等级
-    upgrade_stone: 0 # 升级石料基数，乘以当前等级
-  - kind: 3 # 仓库的稳定类型编号
-    name: 仓库 # 建造菜单名称
-    kit_item: nautilus_warehouse # 套件物品定义
-    wood: 3 # 所需木材数
-    stone: 1 # 所需石料数
-    radius_m: 0.9 # 占地与阻挡半径，米
-    max_level: 3 # 设施等级上限，非功能建筑不可升级
-    upgrade_wood: 3 # 升级木材基数，乘以当前等级
-    upgrade_stone: 2 # 升级石料基数，乘以当前等级
-  - kind: 4 # 灵田的稳定类型编号
-    name: 灵田 # 建造菜单名称
-    kit_item: nautilus_farmland # 套件物品定义
-    wood: 2 # 所需木材数
-    stone: 1 # 所需石料数
-    radius_m: 0.85 # 占地与阻挡半径，米
-    max_level: 3 # 设施等级上限，非功能建筑不可升级
-    upgrade_wood: 3 # 升级木材基数，乘以当前等级
-    upgrade_stone: 2 # 升级石料基数，乘以当前等级
-  - kind: 5 # 丹炉的稳定类型编号
-    name: 丹炉 # 建造菜单名称
-    kit_item: nautilus_furnace # 套件物品定义
-    wood: 1 # 所需木材数
-    stone: 3 # 所需石料数
-    radius_m: 0.75 # 占地与阻挡半径，米
-    max_level: 3 # 设施等级上限，非功能建筑不可升级
-    upgrade_wood: 3 # 升级木材基数，乘以当前等级
-    upgrade_stone: 2 # 升级石料基数，乘以当前等级
-warehouse_slots: 24 # 单个仓库独立拥有的储物格数量
-warehouse_weight_g: 100000 # 单个仓库的总负重上限，克
-production_queue_capacity: 4 # 一级设施允许的未结算生产任务总数
-queue_slots_per_level: 2 # 每级新增队列容量
-production_speed_per_level: 0.25 # 每级增加的生产速度倍率，已排队任务不追溯修改
-crop: # 首版灵田作物
-  seed_item: nautilus_seed # 每次播种消耗一颗种子，可从家园商店购买
-  output_item: nautilus_spirit_herb # 收获时获得的物品定义
-  output_count: 2 # 每块成熟灵田每次收获的数量
-  growth_s: 30 # 从播种到成熟的实际秒数
-recipe: # 首版丹炉配方
-  input_item: nautilus_spirit_herb # 开炉时消耗的原料
-  input_count: 2 # 一炉需要的原料数量
-  output_item: nautilus_healing_pill # 一炉产出的丹药物品定义
-  output_count: 1 # 一炉的成品数量
-  duration_s: 20 # 一炉完成的实际秒数
-  heal_hp: 20 # 使用一颗成品回复的生命值
+# 家园目录：编号只标识建筑，功能和配方由每条定义声明
+schema_version: 3 # 家园目录格式版本
+construction_tool: nautilus_construction_hammer # 主手建造工具定义
+healing_item: nautilus_healing_pill # 生命恢复道具定义，与生产设施无关
+healing_hp: 20 # 每次使用恢复生命值
+buildings: # 正整数类型编号，不超过 2147483647
+  - kind: 1 # 长椅类型编号
+    name: 长椅 # 显示名称
+    kit_item: nautilus_bench # 建筑套件
+    wood: 1 # 制作所需木材数量
+    stone: 0 # 制作所需石料数量
+    radius_m: 0.65 # 占地半径，米
+    max_level: 1 # 等级上限
+    upgrade_wood: 0 # 升级木材基数，乘当前等级
+    upgrade_stone: 0 # 升级石料基数，乘当前等级
+    warehouse: null # 无仓储能力
+    production: null # 无生产能力
+  - kind: 2 # 小屋类型编号
+    name: 小屋 # 显示名称
+    kit_item: nautilus_cabin # 建筑套件
+    wood: 2 # 制作所需木材数量
+    stone: 1 # 制作所需石料数量
+    radius_m: 1.25 # 占地半径，米
+    max_level: 1 # 等级上限
+    upgrade_wood: 0 # 升级木材基数
+    upgrade_stone: 0 # 升级石料基数
+    warehouse: null # 无仓储能力
+    production: null # 无生产能力
+  - kind: 3 # 仓库类型编号
+    name: 仓库 # 显示名称
+    kit_item: nautilus_warehouse # 建筑套件
+    wood: 3 # 制作所需木材数量
+    stone: 1 # 制作所需石料数量
+    radius_m: 0.9 # 占地半径，米
+    max_level: 3 # 等级上限
+    upgrade_wood: 3 # 升级木材基数
+    upgrade_stone: 2 # 升级石料基数
+    warehouse: # 仓储能力
+      slots: 24 # 一级储物格数，随等级线性增长
+      weight_g: 100000 # 一级重量上限，克，随等级线性增长
+    production: null # 无生产能力
+  - kind: 4 # 灵田类型编号
+    name: 灵田 # 显示名称
+    kit_item: nautilus_farmland # 建筑套件
+    wood: 2 # 制作所需木材数量
+    stone: 1 # 制作所需石料数量
+    radius_m: 0.85 # 占地半径，米
+    max_level: 3 # 等级上限
+    upgrade_wood: 3 # 升级木材基数
+    upgrade_stone: 2 # 升级石料基数
+    warehouse: null # 无仓储能力
+    production: # 通用生产能力
+      queue_capacity: 4 # 一级未结算任务容量
+      queue_slots_per_level: 2 # 每提升一级增加的任务数
+      speed_per_level: 0.25 # 每提升一级增加的速度倍率
+      recipe: # 本设施配置的配方
+        id: farm_crop # 稳定配方标识
+        input_item: nautilus_seed # 投入物品定义
+        input_count: 1 # 投入数量
+        output_item: nautilus_spirit_herb # 产出物品定义
+        output_count: 2 # 产出数量
+        duration_s: 30 # 一级生产时间，秒
+  - kind: 5 # 丹炉类型编号
+    name: 丹炉 # 显示名称
+    kit_item: nautilus_furnace # 建筑套件
+    wood: 1 # 制作所需木材数量
+    stone: 3 # 制作所需石料数量
+    radius_m: 0.75 # 占地半径，米
+    max_level: 3 # 等级上限
+    upgrade_wood: 3 # 升级木材基数
+    upgrade_stone: 2 # 升级石料基数
+    warehouse: null # 无仓储能力
+    production: # 通用生产能力
+      queue_capacity: 4 # 一级未结算任务容量
+      queue_slots_per_level: 2 # 每提升一级增加的任务数
+      speed_per_level: 0.25 # 每提升一级增加的速度倍率
+      recipe: # 本设施配置的配方
+        id: furnace_recipe # 稳定配方标识
+        input_item: nautilus_spirit_herb # 投入物品定义
+        input_count: 2 # 投入数量
+        output_item: nautilus_healing_pill # 产出物品定义
+        output_count: 1 # 产出数量
+        duration_s: 20 # 一级生产时间，秒

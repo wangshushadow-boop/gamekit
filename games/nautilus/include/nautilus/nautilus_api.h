@@ -65,8 +65,9 @@ typedef struct nautilus_home_process {
     uint32_t input_count,output_count;
     char input_name[64],output_name[64];
 } nautilus_home_process;
-enum { NAUTILUS_DEPOSIT=1, NAUTILUS_WITHDRAW=2, NAUTILUS_SOW=3, NAUTILUS_HARVEST=4,
-       NAUTILUS_BREW=5, NAUTILUS_CLAIM=6, NAUTILUS_USE_PILL=7, NAUTILUS_CANCEL_JOB=8 };
+enum { NAUTILUS_DEPOSIT=1, NAUTILUS_WITHDRAW=2, NAUTILUS_START_JOB=3, NAUTILUS_CLAIM_JOB=4,
+       NAUTILUS_USE_PILL=7, NAUTILUS_CANCEL_JOB=8 };
+enum { NAUTILUS_FACILITY_NONE=0,NAUTILUS_FACILITY_STORAGE=1,NAUTILUS_FACILITY_PRODUCTION=2 };
 enum { NAUTILUS_FACILITY_IDLE=0, NAUTILUS_FACILITY_RUNNING=1, NAUTILUS_FACILITY_READY=2, NAUTILUS_FACILITY_QUEUED=3,
        NAUTILUS_FACILITY_CLAIMED=4, NAUTILUS_FACILITY_CANCELLED=5 };
 enum { NAUTILUS_ASSET_PUBLIC=0, NAUTILUS_ASSET_PRIVATE=1, NAUTILUS_ASSET_SHARED=2 };
@@ -82,7 +83,7 @@ typedef struct nautilus_facility_state {
     uint32_t kind,phase,item_count,capacity;
     uint64_t job_id,initiator,ready_at_ms;
     uint32_t output_count,claimable,cancellable,job_count;
-    uint32_t job_capacity,reserved;
+    uint32_t job_capacity,capability;
 } nautilus_facility_state;
 typedef struct nautilus_production_job {
     uint64_t job_id,initiator,started_at_ms,ready_at_ms,revision;
@@ -368,6 +369,7 @@ NAUTILUS_API nautilus_error nautilus_get_home(const nautilus_context*,nautilus_h
 NAUTILUS_API nautilus_error nautilus_get_buildings(const nautilus_context*,nautilus_building* out,uint32_t capacity);
 /* 当前主手为目录指定的建造工具时，主操作可打开建造菜单。 */
 NAUTILUS_API uint32_t nautilus_is_construction_tool_equipped(const nautilus_context*);
+NAUTILUS_API nautilus_error nautilus_get_build_kinds(const nautilus_context*,uint32_t* out,uint32_t capacity,uint32_t* written);
 NAUTILUS_API nautilus_error nautilus_get_build_option(const nautilus_context*,uint32_t kind,nautilus_build_option*);
 NAUTILUS_API nautilus_error nautilus_get_home_process(const nautilus_context*,uint32_t kind,nautilus_home_process*);
 NAUTILUS_API nautilus_error nautilus_preview_building(const nautilus_context*,uint32_t kind,double rotation_rad,

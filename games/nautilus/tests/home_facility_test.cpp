@@ -198,32 +198,32 @@ void check_full_bag_claim(nautilus_context* ctx, uint64_t furnace) {
     }
     full["next_item_id"]=fixture_id+1;
     CHECK(restore(ctx, full) == NAUTILUS_OK);
-    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, state(ctx, furnace).job_id, 0) == NAUTILUS_NO_SPACE);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM_JOB, state(ctx, furnace).job_id, 0) == NAUTILUS_NO_SPACE);
     CHECK(state(ctx, furnace).phase == 2 && !stack(ctx, "nautilus_healing_pill").id);
     CHECK(restore(ctx, ready) == NAUTILUS_OK);
 }
 
 void production(nautilus_context* ctx) {
     const auto plot = build(ctx, NAUTILUS_FARMLAND);
-    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_SOW, 0, 0) == NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_START_JOB, 0, 0) == NAUTILUS_OK);
     CHECK(state(ctx, plot).phase == 1 && state(ctx, plot).remaining_ms > 0);
     // 多任务允许排队，原测试继续针对单个任务的离线完成与唯一领取。
-    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, state(ctx, plot).job_id, 0) == NAUTILUS_NOT_READY);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_CLAIM_JOB, state(ctx, plot).job_id, 0) == NAUTILUS_NOT_READY);
     CHECK(nautilus_remove_building(ctx, plot) != NAUTILUS_OK);
     finish_offline(ctx, plot);
-    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, state(ctx, plot).job_id, 0) == NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_CLAIM_JOB, state(ctx, plot).job_id, 0) == NAUTILUS_OK);
     CHECK(state(ctx, plot).phase == 0);
-    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, state(ctx, plot).job_id, 0) != NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_CLAIM_JOB, state(ctx, plot).job_id, 0) != NAUTILUS_OK);
     CHECK(nautilus_remove_building(ctx, plot) == NAUTILUS_OK);
 
     const auto furnace = build(ctx, NAUTILUS_FURNACE);
-    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_BREW, 0, 0) == NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_START_JOB, 0, 0) == NAUTILUS_OK);
     CHECK(state(ctx, furnace).phase == 1);
-    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, state(ctx, furnace).job_id, 0) == NAUTILUS_NOT_READY);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM_JOB, state(ctx, furnace).job_id, 0) == NAUTILUS_NOT_READY);
     finish_offline(ctx, furnace);
     check_full_bag_claim(ctx, furnace);
-    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, state(ctx, furnace).job_id, 0) == NAUTILUS_OK);
-    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM, state(ctx, furnace).job_id, 0) != NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM_JOB, state(ctx, furnace).job_id, 0) == NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM_JOB, state(ctx, furnace).job_id, 0) != NAUTILUS_OK);
     nautilus_player_attributes a{};
     CHECK(nautilus_get_player_attributes(ctx, &a) == NAUTILUS_OK);
     auto player_state = saved(ctx);
