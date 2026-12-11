@@ -166,7 +166,7 @@ void warehouse(nautilus_context* ctx) {
 // 模拟关掉客户端后经过足够长时间，避免真实等待作物或丹炉计时。
 void finish_offline(nautilus_context* ctx, uint64_t id) {
     auto data = saved(ctx);
-    auto task = facility_record(data, id)["job"];
+    auto task = facility_record(data, id)["jobs"][0];
     CHECK(task["ready_at_ms"].as<uint64_t>() > 1);
     task["started_at_ms"] = 1;task["ready_at_ms"] = 2;
     CHECK(restore(ctx, data) == NAUTILUS_OK);
@@ -206,7 +206,7 @@ void production(nautilus_context* ctx) {
     const auto plot = build(ctx, NAUTILUS_FARMLAND);
     CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_SOW, 0, 0) == NAUTILUS_OK);
     CHECK(state(ctx, plot).phase == 1 && state(ctx, plot).remaining_ms > 0);
-    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_SOW, 0, 0) != NAUTILUS_OK);
+    // 多任务允许排队，原测试继续针对单个任务的离线完成与唯一领取。
     CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_HARVEST, state(ctx, plot).job_id, 0) == NAUTILUS_NOT_READY);
     CHECK(nautilus_remove_building(ctx, plot) != NAUTILUS_OK);
     finish_offline(ctx, plot);

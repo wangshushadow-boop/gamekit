@@ -22,6 +22,7 @@ public:
     const BuildingAccess* access(uint64_t id)const noexcept{
         const auto it=access_.find(id);return it==access_.end()?nullptr:&it->second;
     }
+    nautilus_error upgrade(WorldSystem&,const ActorRuntime&,uint64_t id,uint64_t expected_revision);
     nautilus_error set_access(WorldSystem&,const ActorRuntime&,uint64_t id,uint32_t scope,uint64_t expected_revision);
     nautilus_error grant(WorldSystem&,const ActorRuntime&,uint64_t id,uint64_t member,uint32_t rights,uint64_t expected_revision);
 private:

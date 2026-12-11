@@ -111,17 +111,30 @@ PlanetGeneration decode_generation(const Node& n){
     keys(n,{"world","terrain","actors"});
     return {n["world"].as<std::string>(),n["terrain"].as<std::string>(),n["actors"].as<std::string>()};
 }
+Node encode_job(const ProductionJob& job){
+    Node j;j["job_id"]=job.job_id;j["building_id"]=job.building_id;j["initiator"]=job.initiator;
+    j["started_at_ms"]=job.started_at_ms;j["ready_at_ms"]=job.ready_at_ms;j["revision"]=job.revision;
+    j["recipe_id"]=job.recipe_id;j["input_item"]=job.input_item;j["output_item"]=job.output_item;
+    j["input_count"]=job.input_count;j["output_count"]=job.output_count;j["collective_output"]=job.collective_output;
+    j["closed_at_ms"]=job.closed_at_ms;j["recipient"]=job.recipient;j["terminal"]=job.terminal;return j;
+}
+ProductionJob decode_job(const Node& j){
+    keys(j,{"job_id","building_id","initiator","started_at_ms","ready_at_ms","revision","recipe_id","input_item","output_item","input_count","output_count","collective_output","closed_at_ms","recipient","terminal"});
+    ProductionJob job;job.job_id=integer(j["job_id"]);job.building_id=integer(j["building_id"]);job.initiator=integer(j["initiator"]);
+    job.started_at_ms=integer(j["started_at_ms"],253402300799999ULL);job.ready_at_ms=integer(j["ready_at_ms"],253402300799999ULL);job.revision=integer(j["revision"]);
+    job.recipe_id=j["recipe_id"].as<std::string>();job.input_item=j["input_item"].as<std::string>();job.output_item=j["output_item"].as<std::string>();
+    job.input_count=static_cast<uint32_t>(integer(j["input_count"],UINT32_MAX));job.output_count=static_cast<uint32_t>(integer(j["output_count"],UINT32_MAX));
+    job.collective_output=j["collective_output"].as<bool>();job.closed_at_ms=integer(j["closed_at_ms"],253402300799999ULL);
+    job.recipient=integer(j["recipient"]);job.terminal=static_cast<uint32_t>(integer(j["terminal"],NAUTILUS_FACILITY_CANCELLED));return job;
+}
 Node encode_facility(const SavedFacility& facility){
     Node row;row["building_id"]=facility.building_id;
-    if(!facility.job){
+    if(facility.jobs.empty()){
         auto items=sequence();
         for(const auto& stack:facility.items){Node item;item["definition_id"]=stack.definition_id;item["quantity"]=stack.quantity;item["slot_index"]=stack.slot_index;items.push_back(item);}
         row["items"]=items;
     }else{
-        const auto& job=*facility.job;Node j;
-        j["job_id"]=job.job_id;j["initiator"]=job.initiator;j["started_at_ms"]=job.started_at_ms;j["ready_at_ms"]=job.ready_at_ms;
-        j["revision"]=job.revision;j["recipe_id"]=job.recipe_id;j["input_item"]=job.input_item;j["output_item"]=job.output_item;
-        j["input_count"]=job.input_count;j["output_count"]=job.output_count;j["public_output"]=job.public_output;row["job"]=j;
+        auto jobs=sequence();for(const auto& job:facility.jobs)jobs.push_back(encode_job(job));row["jobs"]=jobs;
     }
     return row;
 }
@@ -139,23 +152,19 @@ SavedFacility decode_facility(const Node& row,const std::vector<nautilus_buildin
             require(!stack.definition_id.empty()&&stack.quantity&&slots.insert(stack.slot_index).second);facility.items.push_back(std::move(stack));
         }
     }else{
-        require(found->kind==NAUTILUS_FARMLAND||found->kind==NAUTILUS_FURNACE);keys(row,{"building_id","job"});const auto j=row["job"];
-        keys(j,{"job_id","initiator","started_at_ms","ready_at_ms","revision","recipe_id","input_item","output_item","input_count","output_count","public_output"});
-        ProductionJob job;job.job_id=integer(j["job_id"]);job.initiator=integer(j["initiator"]);job.started_at_ms=integer(j["started_at_ms"],253402300799999ULL);
-        job.ready_at_ms=integer(j["ready_at_ms"],253402300799999ULL);job.revision=integer(j["revision"]);
-        job.recipe_id=j["recipe_id"].as<std::string>();job.input_item=j["input_item"].as<std::string>();job.output_item=j["output_item"].as<std::string>();
-        job.input_count=static_cast<uint32_t>(integer(j["input_count"],UINT32_MAX));job.output_count=static_cast<uint32_t>(integer(j["output_count"],UINT32_MAX));
-        job.public_output=j["public_output"].as<bool>();facility.job=std::move(job);
+        require(found->kind==NAUTILUS_FARMLAND||found->kind==NAUTILUS_FURNACE);
+        keys(row,{"building_id","jobs"});const auto jobs=row["jobs"];require(jobs.IsSequence()&&jobs.size()>0&&jobs.size()<=128);
+        for(const auto& job:jobs)facility.jobs.push_back(decode_job(job));
     }
     return facility;
 }
 Node encode_access(const BuildingAccess& access){
-    Node n;n["owner"]=access.owner;n["revision"]=access.revision;n["organization"]=access.organization;n["scope"]=access.scope;auto grants=sequence();
+    Node n;n["owner"]=access.owner;n["revision"]=access.revision;n["organization"]=access.organization;n["scope"]=access.scope;n["level"]=access.level;auto grants=sequence();
     for(const auto& [id,rights]:access.grants){Node row;row["player_id"]=id;row["rights"]=rights;grants.push_back(row);}n["grants"]=grants;return n;
 }
 BuildingAccess decode_access(const Node& n){
-    keys(n,{"owner","revision","organization","scope","grants"});BuildingAccess a;
-    a.owner=integer(n["owner"]);a.organization=integer(n["organization"]);a.revision=integer(n["revision"]);a.scope=static_cast<uint32_t>(integer(n["scope"],NAUTILUS_ASSET_SHARED));
+    keys(n,{"owner","revision","organization","scope","level","grants"});BuildingAccess a;
+    a.owner=integer(n["owner"]);a.organization=integer(n["organization"]);a.revision=integer(n["revision"]);a.scope=static_cast<uint32_t>(integer(n["scope"],NAUTILUS_ASSET_SHARED));a.level=static_cast<uint32_t>(integer(n["level"],10));
     const auto grants=n["grants"];require(grants.IsSequence()&&grants.size()<=128);
     for(const auto& row:grants){keys(row,{"player_id","rights"});require(a.grants.emplace(integer(row["player_id"]),static_cast<uint32_t>(integer(row["rights"],NAUTILUS_ASSET_PUBLIC_RIGHTS))).second);}
     return a;
@@ -171,10 +180,11 @@ Node encode_progress(const PlanetProgress& p){
     auto facilities=sequence();
     for(const auto& facility:p.facilities)facilities.push_back(encode_facility(facility));
     n["facilities"]=facilities;
+    auto history=sequence();for(const auto& job:p.production_history)history.push_back(encode_job(job));n["production_history"]=history;
     return n;
 }
 PlanetProgress decode_progress(const Node& n,uint64_t tick){
-    keys(n,{"saved_tick","friendship","merchant_gold","merchant_berries","merchant_seeds","merchant_tool_stock","next_building_id","next_job_id","resource_ready","bushes","buildings","building_access","facilities"});
+    keys(n,{"saved_tick","friendship","merchant_gold","merchant_berries","merchant_seeds","merchant_tool_stock","next_building_id","next_job_id","resource_ready","bushes","buildings","building_access","facilities","production_history"});
     PlanetProgress p;
     p.saved_tick=integer(n["saved_tick"],tick);p.friendship=integer(n["friendship"],9007199254740991ULL);
     p.merchant_gold=integer(n["merchant_gold"],9007199254740991ULL);p.merchant_berries=static_cast<uint32_t>(integer(n["merchant_berries"],UINT32_MAX));
@@ -203,12 +213,14 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
         require(occupied.insert(facility.building_id).second);
         p.facilities.push_back(std::move(facility));
     }
+    const auto history=n["production_history"];require(history.IsSequence());
+    for(const auto& row:history)p.production_history.push_back(decode_job(row));
     return p;
 }
 }
 std::string GameHost::save()const{
     // 记录独立实体与显式关系，不需要任何初始玩家、星球或活动场景。
-    Node n;n["schema_version"]=13;n["tick"]=tick_;
+    Node n;n["schema_version"]=14;n["tick"]=tick_;
     auto universes=sequence();
     for(const auto& [id,v]:directory_.universes()){
         Node row;row["universe_id"]=id;row["seed"]=v.seed;universes.push_back(row);
@@ -308,7 +320,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     require(!text.empty()&&text.size()<=8*1024*1024);
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
     keys(n,{"schema_version","tick","universes","planets","scenes","generation","players","characters","relationships","asset_receipts","organizations","organization_members","organization_invites"},{"local_selection"});
-    require(integer(n["schema_version"])==13);
+    require(integer(n["schema_version"])==14);
     auto next=std::make_unique<GameHost>(root);
     next->tick_=integer(n["tick"],9007199254740991ULL);
     auto rows=[&](const Node& parent,const char* name){const auto list=parent[name];require(list.IsSequence());return list;};
@@ -384,7 +396,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
                 (!row.access.organization&&next->directory_.players().contains(row.access.owner)));
             for(const auto& [member,rights]:row.access.grants)require(next->directory_.players().contains(member));
         }
-        for(const auto& row:surface->progress->facilities)if(row.job)require(next->directory_.players().contains(row.job->initiator));
+        for(const auto& row:surface->progress->facilities)for(const auto& job:row.jobs)require(next->directory_.players().contains(job.initiator));
+        for(const auto& job:surface->progress->production_history)require(next->directory_.players().contains(job.initiator)&&next->directory_.players().contains(job.recipient));
     }
     for(const auto& row:rows(n,"characters")){
         const auto data=decode_character(row);

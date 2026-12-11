@@ -1,5 +1,5 @@
 # 家园建筑套件成本、占地范围及生产配方
-schema_version: 1 # 家园目录格式版本
+schema_version: 2 # 家园目录格式版本
 construction_tool: nautilus_construction_hammer # 装备到主手后可直接打开建造菜单的物品
 buildings: # 建筑类型、套件成本和球面占地半径
   - kind: 1 # 长椅的稳定类型编号
@@ -8,32 +8,50 @@ buildings: # 建筑类型、套件成本和球面占地半径
     wood: 1 # 制作一份套件所需木材数
     stone: 0 # 制作一份套件所需石料数
     radius_m: 0.65 # 占地与阻挡半径，米
+    max_level: 1 # 设施等级上限，非功能建筑不可升级
+    upgrade_wood: 0 # 升级木材基数，乘以当前等级
+    upgrade_stone: 0 # 升级石料基数，乘以当前等级
   - kind: 2 # 小屋的稳定类型编号
     name: 小屋 # 建造菜单名称
     kit_item: nautilus_cabin # 套件物品定义
     wood: 2 # 所需木材数
     stone: 1 # 所需石料数
     radius_m: 1.25 # 占地与阻挡半径，米
+    max_level: 1 # 设施等级上限，非功能建筑不可升级
+    upgrade_wood: 0 # 升级木材基数，乘以当前等级
+    upgrade_stone: 0 # 升级石料基数，乘以当前等级
   - kind: 3 # 仓库的稳定类型编号
     name: 仓库 # 建造菜单名称
     kit_item: nautilus_warehouse # 套件物品定义
     wood: 3 # 所需木材数
     stone: 1 # 所需石料数
     radius_m: 0.9 # 占地与阻挡半径，米
+    max_level: 3 # 设施等级上限，非功能建筑不可升级
+    upgrade_wood: 3 # 升级木材基数，乘以当前等级
+    upgrade_stone: 2 # 升级石料基数，乘以当前等级
   - kind: 4 # 灵田的稳定类型编号
     name: 灵田 # 建造菜单名称
     kit_item: nautilus_farmland # 套件物品定义
     wood: 2 # 所需木材数
     stone: 1 # 所需石料数
     radius_m: 0.85 # 占地与阻挡半径，米
+    max_level: 3 # 设施等级上限，非功能建筑不可升级
+    upgrade_wood: 3 # 升级木材基数，乘以当前等级
+    upgrade_stone: 2 # 升级石料基数，乘以当前等级
   - kind: 5 # 丹炉的稳定类型编号
     name: 丹炉 # 建造菜单名称
     kit_item: nautilus_furnace # 套件物品定义
     wood: 1 # 所需木材数
     stone: 3 # 所需石料数
     radius_m: 0.75 # 占地与阻挡半径，米
+    max_level: 3 # 设施等级上限，非功能建筑不可升级
+    upgrade_wood: 3 # 升级木材基数，乘以当前等级
+    upgrade_stone: 2 # 升级石料基数，乘以当前等级
 warehouse_slots: 24 # 单个仓库独立拥有的储物格数量
 warehouse_weight_g: 100000 # 单个仓库的总负重上限，克
+production_queue_capacity: 4 # 一级设施允许的未结算生产任务总数
+queue_slots_per_level: 2 # 每级新增队列容量
+production_speed_per_level: 0.25 # 每级增加的生产速度倍率，已排队任务不追溯修改
 crop: # 首版灵田作物
   seed_item: nautilus_seed # 每次播种消耗一颗种子，可从家园商店购买
   output_item: nautilus_spirit_herb # 收获时获得的物品定义

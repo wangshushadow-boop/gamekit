@@ -59,7 +59,7 @@ uint32_t ConstructionSystem::place(WorldSystem& world, const ActorRuntime& actor
     // 提前预留内存。扣除套件后只执行不会分配内存的状态提交。
     buildings_.reserve(buildings_.size() + 1);
     building.id=next_id_;
-    auto [entry,inserted]=access_.emplace(building.id,BuildingAccess{org?0:WorldSystem::principal(actor),1,org,scope,{}});
+    auto [entry,inserted]=access_.emplace(building.id,BuildingAccess{org?0:WorldSystem::principal(actor),1,org,scope,1,{}});
     if(!inserted)throw std::logic_error("duplicate building access");
     try{
         if(!world.assets_.consume_one(actor.id,def->kit_item)){access_.erase(entry);return NAUTILUS_NEED_MATERIALS;}
@@ -105,6 +105,8 @@ bool ConstructionSystem::restore(const WorldSystem& world, const PlanetProgress&
     if(state.building_access.size()!=buildings_.size())return false;
     for(const auto& row:state.building_access){
         const auto& a=row.access;
+        const auto b=std::find_if(buildings_.begin(),buildings_.end(),[&](const auto& v){return v.id==row.building_id;});
+        if(b==buildings_.end()||!a.level||a.level>world.config_.home.building(b->kind)->max_level)return false;
         if(!a.revision||a.scope>NAUTILUS_ASSET_SHARED||a.grants.size()>128||
            (a.scope==NAUTILUS_ASSET_SHARED?(!a.organization||a.owner):(a.organization||!a.owner))||
            (a.scope!=NAUTILUS_ASSET_PRIVATE&&!a.grants.empty())||
@@ -121,6 +123,20 @@ void ConstructionSystem::capture(PlanetProgress& state) const {
     state.buildings = buildings_;
     state.building_access.clear();
     for(const auto& [id,access]:access_)state.building_access.push_back({id,access});
+}
+nautilus_error ConstructionSystem::upgrade(WorldSystem& world,const ActorRuntime& actor,uint64_t id,uint64_t revision){
+    const auto* b=world.reachable_building(actor,id);if(!b||!id)return NAUTILUS_OUT_OF_REACH;
+    auto& state=access_.at(id);
+    if(!(world.permissions(actor,state)&NAUTILUS_ASSET_MANAGE))return NAUTILUS_DENIED;
+    if(!revision||state.revision!=revision||state.revision==UINT64_MAX)return NAUTILUS_STALE_REVISION;
+    const auto& def=*world.config_.home.building(b->kind);
+    if(state.level>=def.max_level)return NAUTILUS_DENIED;
+    // 升级不改变占地，空设施才可变更容量和配方速度；避免改动已投入的生产。
+    if(world.facility_occupied(id))return NAUTILUS_FACILITY_BUSY;
+    if(b->kind==NAUTILUS_WAREHOUSE)world.assets_.erase_warehouse(id);
+    const InventorySystem::Material materials[]={{"nautilus_wood",def.upgrade_wood*state.level},{"nautilus_stone",def.upgrade_stone*state.level}};
+    if(!world.assets_.consume_materials(actor.id,materials))return NAUTILUS_NO_MATERIALS;
+    ++state.level;++state.revision;world.invalidate_obstacles();return NAUTILUS_OK;
 }
 nautilus_error ConstructionSystem::set_access(WorldSystem& world,const ActorRuntime& actor,uint64_t id,uint32_t scope,uint64_t revision){
     if(scope>NAUTILUS_ASSET_SHARED||!id||!revision)return NAUTILUS_INVALID_ARGUMENT;
@@ -145,8 +161,8 @@ nautilus_error ConstructionSystem::grant(WorldSystem& world,const ActorRuntime& 
     if(!(world.permissions(actor,a)&NAUTILUS_ASSET_MANAGE)||member==a.owner||a.scope!=NAUTILUS_ASSET_PRIVATE)return NAUTILUS_DENIED;
     if(a.revision!=revision||a.revision==UINT64_MAX)return NAUTILUS_STALE_REVISION;
     if(const auto task=world.production_jobs_.find(id);task!=world.production_jobs_.end()&&
-       !task->second.public_output&&task->second.initiator==member&&
-       (rights&(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_CLAIM))!=(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_CLAIM))return NAUTILUS_FACILITY_BUSY;
+       (rights&(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_CLAIM))!=(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_CLAIM))
+        for(const auto& job:task->second)if(!job.collective_output&&job.initiator==member)return NAUTILUS_FACILITY_BUSY;
     if(!rights)a.grants.erase(member);
     else{
         if(a.grants.size()>=128&&!a.grants.contains(member))return NAUTILUS_NO_SPACE;

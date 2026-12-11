@@ -189,6 +189,13 @@ nautilus_error SurfaceScene::move_player_item(uint64_t session,uint64_t sequence
     return actor?inventory_system_.move_item(actor->id,item,bag,cell):NAUTILUS_DENIED;
 }
 
+nautilus_error SurfaceScene::player_upgrade(uint64_t session,uint64_t seq,uint64_t id,uint64_t revision){
+    auto* actor=accept(session,seq);return actor?world_system_.upgrade_building(*actor,id,revision):NAUTILUS_DENIED;
+}
+nautilus_error SurfaceScene::player_production_jobs(uint64_t session,uint64_t id,std::vector<nautilus_production_job>& out)const{
+    const auto it=controllers_.find(session);const auto* actor=it==controllers_.end()?nullptr:resident_actor(it->second.character);
+    return actor?world_system_.production_jobs(*actor,id,out):NAUTILUS_DENIED;
+}
 nautilus_error SurfaceScene::player_set_access(uint64_t session,uint64_t seq,uint64_t id,uint32_t scope,uint64_t revision){
     auto* actor=accept(session,seq);
     return actor?world_system_.set_building_access(*actor,id,scope,revision):NAUTILUS_DENIED;

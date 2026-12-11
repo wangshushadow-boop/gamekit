@@ -27,7 +27,7 @@ static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && o
 static_assert(sizeof(nautilus_snapshot)==128 && offsetof(nautilus_snapshot,dodge_phase)==120);
 static_assert(sizeof(nautilus_shop_state)==80);
 static_assert(sizeof(nautilus_resource)==40 && sizeof(nautilus_building)==64 && sizeof(nautilus_home_state)==56);
-static_assert(sizeof(nautilus_build_option)==80 && sizeof(nautilus_facility_state)==72);
+static_assert(sizeof(nautilus_build_option)==80 && sizeof(nautilus_facility_state)==80);
 static_assert(sizeof(nautilus_home_process)==152 && offsetof(nautilus_home_process,input_name)==24);
 static_assert(sizeof(nautilus_planet_state)==32 && sizeof(nautilus_terrain_sample)==8);
 static_assert(sizeof(nautilus_planet_record)==56 && sizeof(nautilus_universe_state)==40 && sizeof(nautilus_weather_state)==48);
@@ -305,6 +305,22 @@ nautilus_error nautilus_place_building(nautilus_context* c,uint32_t kind,double 
 nautilus_error nautilus_remove_building(nautilus_context* c,uint64_t id){
     if(!c||!id)return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]{return construction_result(c->active()->remove_building(id));});
+}
+nautilus_error nautilus_upgrade_building(nautilus_context* c,uint64_t id,uint64_t revision){
+    if(!c||!id||!revision)return NAUTILUS_INVALID_ARGUMENT;
+    return guard([&]{return c->active()->upgrade_building(id,revision);});
+}
+nautilus_error nautilus_get_production_jobs(const nautilus_context* c,uint64_t id,nautilus_production_job* out,uint32_t capacity,uint32_t* written){
+    if(!c||!id||!written||(!out&&capacity))return NAUTILUS_INVALID_ARGUMENT;
+    *written=0;
+    return guard([&]() -> nautilus_error{
+        std::vector<nautilus_production_job> rows;
+        const auto error=c->active()->production_jobs(id,rows);if(error!=NAUTILUS_OK)return error;
+        *written=static_cast<uint32_t>(rows.size());
+        if(!out)return NAUTILUS_OK;
+        if(capacity<rows.size())return NAUTILUS_BUFFER_TOO_SMALL;
+        std::copy(rows.begin(),rows.end(),out);return NAUTILUS_OK;
+    });
 }
 nautilus_error nautilus_get_building_access(const nautilus_context* c,uint64_t id,nautilus_asset_access* out){
     if(!c||!out||!id)return NAUTILUS_INVALID_ARGUMENT;

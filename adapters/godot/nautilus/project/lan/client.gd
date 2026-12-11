@@ -25,6 +25,7 @@ var status:=Label.new()
 var bag:=OptionButton.new()
 var building:=OptionButton.new()
 var facility_choice:=OptionButton.new()
+var production_choice:=OptionButton.new()
 var stored_choice:=OptionButton.new()
 var transfer_amount:=SpinBox.new()
 var access_scope:=OptionButton.new()
@@ -240,7 +241,7 @@ func stop(reason:String)->void:
 
 func send(kind:String,args:String,continuous:bool=false)->void:
 	if latest.is_empty():return
-	var asset:bool=kind in ["K","W","E","U","M","P","G","F","C","B","R","J","O"]
+	var asset:bool=kind in ["K","W","E","U","M","P","G","F","C","B","R","J","O","L"]
 	if asset and asset_pending:
 		status.text="等待上次资产事务确认"
 		return
@@ -308,6 +309,8 @@ func setup_facilities(parent:Control)->void:
 	parent.add_child(facility_panel)
 	facility_panel.add_child(facility_choice)
 	facility_panel.add_child(facility_label)
+	facility_panel.add_child(production_choice)
+	production_choice.item_selected.connect(func(_i):refresh_facility_controls())
 	facility_panel.add_child(stored_choice)
 	transfer_amount.min_value=1
 	transfer_amount.max_value=999
@@ -315,7 +318,7 @@ func setup_facilities(parent:Control)->void:
 	facility_panel.add_child(transfer_amount)
 	var operations:=HBoxContainer.new()
 	facility_panel.add_child(operations)
-	for entry in [[1,"存入"],[2,"取出"],[3,"播种"],[4,"收获"],[5,"炼制"],[6,"领取"],[8,"拆除"],[11,"取消生产"]]:
+	for entry in [[1,"存入"],[2,"取出"],[3,"播种"],[4,"收获"],[5,"炼制"],[6,"领取"],[8,"拆除"],[11,"取消生产"],[12,"升级"]]:
 		var action:int=entry[0]
 		var b:=Button.new()
 		b.text=entry[1]
@@ -373,8 +376,21 @@ func refresh_facility_controls()->void:
 	var rights:int=row.get("permissions",0)
 	var kind:int=row.get("kind",0)
 	var phase:int=row.get("phase",-1)
+	var jobs:Array=row.get("jobs",[])
+	var selected_id:int=production_choice.get_item_metadata(production_choice.selected) if production_choice.selected>=0 else 0
+	var labels:Array=[]
+	for entry in jobs:labels.append("#%d · %s ×%d"%[int(entry.id),["","生产中","可领取","排队"][int(entry.phase)],int(entry.output_count)])
+	var previous:Array=[]
+	for i in production_choice.item_count:previous.append(production_choice.get_item_text(i))
+	if labels!=previous:
+		production_choice.clear()
+		for i in jobs.size():
+			production_choice.add_item(labels[i]);production_choice.set_item_metadata(i,int(jobs[i].id))
+			if int(jobs[i].id)==selected_id:production_choice.select(i)
+	var job:Dictionary=chosen_production(row)
+	production_choice.visible=not jobs.is_empty()
 	var scope:int=row.get("scope",0)
-	facility_label.text="靠近建筑后可操作" if row.is_empty() else "归属 %d · %s · %s"%[int(row.get("organization",0)) if int(row.scope)==2 else int(row.owner),["公共","私人","组织"][scope],["待生产","生产中","可领取"][phase] if phase>=0 and kind in [4,5] else "设施"]
+	facility_label.text="靠近建筑后可操作" if row.is_empty() else "归属 %d · %s · %s"%[int(row.get("organization",0)) if int(row.scope)==2 else int(row.owner),["公共","私人","组织"][scope],["待生产","生产中","可领取","排队"][phase] if phase>=0 and kind in [4,5] else "设施"]
 	var item_id:int=stored_choice.get_item_metadata(stored_choice.selected) if stored_choice.selected>=0 else 0
 	var prior:Array=[]
 	for i in stored_choice.item_count:prior.append(stored_choice.get_item_metadata(i))
@@ -391,20 +407,29 @@ func refresh_facility_controls()->void:
 		match action:
 			1:allowed=kind==3 and (rights&2)!=0
 			2:allowed=kind==3 and (rights&4)!=0 and stored_choice.item_count>0
-			3:allowed=kind==4 and phase==0 and (rights&25)==25
-			4:allowed=kind==4 and bool(row.get("claimable",false))
-			5:allowed=kind==5 and phase==0 and (rights&25)==25
-			6:allowed=kind==5 and bool(row.get("claimable",false))
+			3:allowed=kind==4 and int(row.get("job_count",0))<int(row.get("job_capacity",0)) and (rights&25)==25
+			4:allowed=kind==4 and bool(job.get("claimable",false))
+			5:allowed=kind==5 and int(row.get("job_count",0))<int(row.get("job_capacity",0)) and (rights&25)==25
+			6:allowed=kind==5 and bool(job.get("claimable",false))
 			8:allowed=(rights&32)!=0
 			9:allowed=(rights&64)!=0
 			10:allowed=(rights&64)!=0 and scope==1
-			11:allowed=bool(row.get("cancellable",false))
+			11:allowed=bool(job.get("cancellable",false))
+			12:allowed=(rights&64)!=0 and int(row.get("level",1))<int(row.get("max_level",1))
 		facility_buttons[action].disabled=not allowed
+
+func chosen_production(row:Dictionary)->Dictionary:
+	if production_choice.selected<0:return {}
+	var id:int=production_choice.get_item_metadata(production_choice.selected)
+	for job in row.get("jobs",[]):
+		if int(job.id)==id:return job
+	return {}
 
 func facility_command(action:int)->void:
 	var row:=chosen_facility()
 	if row.is_empty():return
 	var id:int=row.id
+	if action==12:send("L","%d %d"%[id,int(row.revision)]);return
 	if action==8:send("R",str(id));return
 	if action==9:send("P","%d %d %d"%[id,access_scope.selected,int(row.revision)]);return
 	if action==10:send("G","%d %d %d %d"%[id,access_member.text.to_int(),int(access_rights.value),int(row.revision)]);return
@@ -418,7 +443,7 @@ func facility_command(action:int)->void:
 		if stored_choice.selected<0:return
 		item=int(stored_choice.get_item_metadata(stored_choice.selected))
 		quantity=int(transfer_amount.value)
-	elif action in [4,6,11]:item=int(row.get("job_id",0))
+	elif action in [4,6,11]:item=int(chosen_production(row).get("id",0))
 	send("F","%d %d %d %d"%[id,8 if action==11 else action,item,quantity])
 
 func release_mouse()->void:

@@ -6,10 +6,10 @@ namespace nautilus {
 namespace inv=gamekit::inventory;
 using E=inv::InventoryError;
 
-uint64_t InventorySystem::ensure_warehouse(uint64_t building_id){
+uint64_t InventorySystem::ensure_warehouse(uint64_t building_id,uint32_t level){
     auto entry=warehouse_bags_.try_emplace(building_id).first;
     if(!entry->second){
-        const auto created=inventory_.create(config_.home.warehouse_slots,config_.home.warehouse_weight_g);
+        const auto created=inventory_.create(config_.home.warehouse_capacity(level),config_.home.warehouse_weight(level));
         if(!created){warehouse_bags_.erase(entry);throw std::logic_error("创建仓库容器失败");}
         entry->second=created.value;
     }
@@ -53,16 +53,16 @@ std::vector<StoredItem> InventorySystem::capture_warehouse(uint64_t building_id)
     return saved;
 }
 
-bool InventorySystem::restore_warehouse(const SavedFacility& facility){
-    if(facility.items.empty()||facility.items.size()>config_.home.warehouse_slots||warehouse_bags_.contains(facility.building_id))return false;
-    const auto bag=ensure_warehouse(facility.building_id);
+bool InventorySystem::restore_warehouse(const SavedFacility& facility,uint32_t level){
+    if(facility.items.empty()||facility.items.size()>config_.home.warehouse_capacity(level)||warehouse_bags_.contains(facility.building_id))return false;
+    const auto bag=ensure_warehouse(facility.building_id,level);
     // 恢复目标是尚未发布的候选星球；严格校验物品定义、格号、堆叠和重量。
     for(const auto& row:facility.items)
         if(inventory_.add_at(bag,row.definition_id,row.quantity,row.slot_index)!=E::none)return false;
     return true;
 }
 
-nautilus_error InventorySystem::transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t id,uint32_t quantity){
+nautilus_error InventorySystem::transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t id,uint32_t quantity,uint32_t level){
     if(!id||!quantity)return NAUTILUS_INVALID_ARGUMENT;
     const auto warehouse=warehouse_bags_.find(building_id);
     if(!deposit&&warehouse==warehouse_bags_.end())return NAUTILUS_INVALID_ARGUMENT;
@@ -75,7 +75,7 @@ nautilus_error InventorySystem::transfer_warehouse(ActorId actor,uint64_t buildi
         const auto item=std::find_if(snap.value.items.begin(),snap.value.items.end(),[id](const auto& row){return row.id==id;});
         if(item==snap.value.items.end())continue;
         if(quantity>item->quantity)return NAUTILUS_NO_MATERIALS;
-        const auto targets=deposit?std::vector<uint64_t>{ensure_warehouse(building_id)}:preferred_bags(actor,item->definition_id);
+        const auto targets=deposit?std::vector<uint64_t>{ensure_warehouse(building_id,level)}:preferred_bags(actor,item->definition_id);
         for(const auto target:targets){
             E error;
             if(gear_index(item->definition_id)>=0){
@@ -93,11 +93,11 @@ nautilus_error InventorySystem::transfer_warehouse(ActorId actor,uint64_t buildi
     return NAUTILUS_INVALID_ARGUMENT;
 }
 
-nautilus_error PlayerAssetsSystem::transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t id,uint32_t quantity){
+nautilus_error PlayerAssetsSystem::transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t id,uint32_t quantity,uint32_t level){
     const auto index=actors_.index_of(actor);
     if(!index)return NAUTILUS_DENIED;
     auto& player=actors_[*index];
-    const auto result=inventory_system_.transfer_warehouse(actor,building_id,deposit,id,quantity);
+    const auto result=inventory_system_.transfer_warehouse(actor,building_id,deposit,id,quantity,level);
     if(result==NAUTILUS_OK&&deposit){
         // 已穿戴装备不在玩家背包中；存走的候选装备不应继续被快捷键或换装请求引用。
         std::replace(player.quickslots().begin(),player.quickslots().end(),id,uint64_t{0});

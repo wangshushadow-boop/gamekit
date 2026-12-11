@@ -137,7 +137,8 @@ bool GameHost::destroy_player(uint64_t id){
         for(const auto& row:surface->progress->building_access)
             if(row.access.owner==id||row.access.grants.contains(id))return false;
         for(const auto& row:surface->progress->facilities)
-            if(row.job&&row.job->initiator==id)return false;
+            for(const auto& job:row.jobs)if(job.initiator==id)return false;
+        for(const auto& job:surface->progress->production_history)if(job.initiator==id||job.recipient==id)return false;
     }
     if(!directory_.remove_player(id))return false;
     asset_receipts_.erase(id);return true;

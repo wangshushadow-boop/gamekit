@@ -12,7 +12,7 @@ const visualAssets=Promise.all([loadCameraConfig(),loadArt().catch(()=>null)]);
 const keys=new Set();
 let socket=null,state=null,draw=null,map=null,sequence=0,timer=0,lastFrame=0,raf=0;
 let heading=null,items=[],facilities=[],assetPending=0,assetPendingNetwork=0;
-const assetCommands=new Set(['K','W','E','U','M','P','G','F','C','B','R','J','O']);
+const assetCommands=new Set(['K','W','E','U','M','P','G','F','C','B','R','J','O','L']);
 
 let realtime=null;
 const poses=new Map(),remoteBuffers=new Map();
@@ -203,6 +203,7 @@ $('equip').onclick=()=>{
     if(row&&row[5]>=0)send('E',row[0]+' '+row[5]);
 };
 const chosenFacility=()=>facilities.find(row=>String(row.id)===$('facility').value);
+const chosenJob=f=>(f?.jobs??[]).find(j=>String(j.id)===$('production-job').value);
 function replaceOptions(select,rows){
     const value=select.value;
     if([...select.options].map(o=>o.value+' '+o.text).join('\n')===rows.map(r=>r[0]+' '+r[1]).join('\n'))return;
@@ -213,13 +214,15 @@ function refreshFacilities(){
     const names=['','长椅','小屋','仓库','灵田','丹炉'];
     replaceOptions($('facility'),facilities.map(row=>[row.id,names[row.kind]+' #'+row.id]));
     const f=chosenFacility(),rights=f?.permissions??0,kind=f?.kind??0,phase=f?.phase??-1;
-    $('facility-state').textContent=f?'归属 '+(f.scope===2?f.organization:f.owner)+' · '+['公共','私人','组织'][f.scope]+(kind===4||kind===5?' · '+(['待生产','生产中','可领取'][phase]??''): ''):'靠近建筑后可操作';
+    $('facility-state').textContent=f?'归属 '+(f.scope===2?f.organization:f.owner)+' · '+['公共','私人','组织'][f.scope]+(kind===4||kind===5?' · '+(['待生产','生产中','可领取','排队'][phase]??''): ''):'靠近建筑后可操作';
+    replaceOptions($('production-job'),(f?.jobs??[]).map(j=>[j.id,'#'+j.id+' · '+['','生产中','可领取','排队'][j.phase]+' ×'+j.output_count]));
+    const job=chosenJob(f);
     replaceOptions($('stored'),(f?.items??[]).map(x=>[x[0],x[2]+' ×'+x[3]]));
     for(const button of controls.querySelectorAll('[data-facility]')){
         const op=Number(button.dataset.facility);
         button.disabled=!({1:kind===3&&(rights&2),2:kind===3&&(rights&4)&&$('stored').options.length,
-            3:kind===4&&phase===0&&(rights&25)===25,4:kind===4&&f?.claimable,5:kind===5&&phase===0&&(rights&25)===25,
-            6:kind===5&&f?.claimable,8:rights&32,9:rights&64,10:(rights&64)&&f?.scope===1,11:f?.cancellable}[op]);
+            3:kind===4&&f?.job_count<f?.job_capacity&&(rights&25)===25,4:kind===4&&job?.claimable,5:kind===5&&f?.job_count<f?.job_capacity&&(rights&25)===25,
+            6:kind===5&&job?.claimable,8:rights&32,9:rights&64,10:(rights&64)&&f?.scope===1,11:job?.cancellable,12:(rights&64)&&f?.level<f?.max_level}[op]);
     }
 }
 for(const button of controls.querySelectorAll('[data-org]'))button.onclick=()=>{
@@ -228,15 +231,17 @@ for(const button of controls.querySelectorAll('[data-org]'))button.onclick=()=>{
     send('O',[op,target,Number($('org-rights').value)||0].join(' '));
 };
 $('facility').onchange=refreshFacilities;
+$('production-job').onchange=refreshFacilities;
 $('craft').onclick=()=>send('C',$('build-kind').value);
 $('build').onclick=()=>send('B',[$('build-kind').value,$('placement-scope').value].join(' '));
 for(const button of controls.querySelectorAll('[data-facility]'))button.onclick=()=>{
     const f=chosenFacility();if(!f)return;
     const op=Number(button.dataset.facility),id=f.id;
+    if(op===12)return send('L',[id,f.revision].join(' '));
     if(op===8)return send('R',String(id));
     if(op===9)return send('P',[id,$('asset-scope').value,f.revision].join(' '));
     if(op===10)return send('G',[id,$('asset-member').value,$('asset-rights').value,f.revision].join(' '));
-    const item=op===1?$('items').value:op===2?$('stored').value:[4,6,11].includes(op)?f.job_id:0;
+    const item=op===1?$('items').value:op===2?$('stored').value:[4,6,11].includes(op)?chosenJob(f)?.id??0:0;
     const count=op<=2?Number($('transfer-amount').value):0;
     if(op<=2&&(!item||!Number.isInteger(count)||count<1||count>999))return;
     send('F',[id,op===11?8:op,item,count].join(' '));

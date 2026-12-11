@@ -125,6 +125,10 @@ public:
     nautilus_error facility_action(uint64_t id,uint32_t op,uint64_t item,uint32_t count){
         return world_system_.facility_action(player_actor(),id,op,item,count);
     }
+    nautilus_error upgrade_building(uint64_t id,uint64_t revision){return world_system_.upgrade_building(player_actor(),id,revision);}
+    nautilus_error production_jobs(uint64_t id,std::vector<nautilus_production_job>& out)const{return world_system_.production_jobs(player_actor(),id,out);}
+    nautilus_error player_upgrade(uint64_t session,uint64_t seq,uint64_t id,uint64_t revision);
+    nautilus_error player_production_jobs(uint64_t session,uint64_t id,std::vector<nautilus_production_job>& out)const;
     nautilus_error building_access(uint64_t id,nautilus_asset_access& out)const{return world_system_.building_access(player_actor(),id,out);}
     nautilus_error set_building_access(uint64_t id,uint32_t scope,uint64_t revision){return world_system_.set_building_access(player_actor(),id,scope,revision);}
     nautilus_error grant_building_access(uint64_t id,uint64_t member,uint32_t rights,uint64_t revision){return world_system_.grant_building_access(player_actor(),id,member,rights,revision);}

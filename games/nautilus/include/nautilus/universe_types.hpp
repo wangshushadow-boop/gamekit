@@ -43,7 +43,7 @@ struct StoredItem {
 // 私人资产按实例授权；组织资产通过独立组织成员关系授权。
 struct BuildingAccess {
     uint64_t owner=0,revision=1,organization=0;
-    uint32_t scope=NAUTILUS_ASSET_PUBLIC;
+    uint32_t scope=NAUTILUS_ASSET_PUBLIC,level=1;
     std::map<uint64_t,uint32_t> grants;
     uint32_t permissions(uint64_t player)const noexcept{
         if(!player||scope==NAUTILUS_ASSET_SHARED)return 0;
@@ -54,17 +54,23 @@ struct BuildingAccess {
     }
 };
 struct SavedBuildingAccess {uint64_t building_id=0;BuildingAccess access;};
-// 每个设施最多有一个执行中/待领取的任务。材料在启动时消费，产物冻结为启动时定义。
+// 生产任务从排队到领取/取消始终使用同一个 ID；绝对时间冻结配方与产出。
 struct ProductionJob {
-    uint64_t job_id=0,initiator=0,started_at_ms=0,ready_at_ms=0,revision=1;
+    uint64_t job_id=0,building_id=0,initiator=0,started_at_ms=0,ready_at_ms=0,revision=1;
+    uint64_t closed_at_ms=0,recipient=0;
     std::string recipe_id,input_item,output_item;
     uint32_t input_count=0,output_count=0;
-    bool public_output=false;
-    bool ready(uint64_t now)const noexcept{return now>=ready_at_ms;}
+    bool collective_output=false;
+    uint32_t terminal=0; // 0: 未结算，CLAIMED/CANCELLED: 已结算
+    uint32_t phase(uint64_t now)const noexcept{
+        if(terminal)return terminal;
+        return now>=ready_at_ms?NAUTILUS_FACILITY_READY:now<started_at_ms?NAUTILUS_FACILITY_QUEUED:NAUTILUS_FACILITY_RUNNING;
+    }
+    bool ready(uint64_t now)const noexcept{return phase(now)==NAUTILUS_FACILITY_READY;}
 };
 struct SavedFacility {
     uint64_t building_id=0;
-    std::optional<ProductionJob> job;
+    std::vector<ProductionJob> jobs;
     std::vector<StoredItem> items;
 };
 struct PlanetProgress {
@@ -75,5 +81,6 @@ struct PlanetProgress {
     std::vector<nautilus_building> buildings;
     std::vector<SavedBuildingAccess> building_access;
     std::vector<SavedFacility> facilities;
+    std::vector<ProductionJob> production_history;
 };
 }

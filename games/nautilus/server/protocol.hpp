@@ -6,7 +6,7 @@
 
 namespace nautilus::lan {
 inline bool asset_command(std::string_view op){
-    return op=="K"||op=="W"||op=="E"||op=="U"||op=="M"||op=="P"||op=="G"||op=="F"||op=="C"||op=="B"||op=="R"||op=="J"||op=="O";
+    return op=="K"||op=="W"||op=="E"||op=="U"||op=="M"||op=="P"||op=="G"||op=="F"||op=="C"||op=="B"||op=="R"||op=="J"||op=="O"||op=="L";
 }
 inline bool world_asset_action(uint32_t action){
     return action==NAUTILUS_INTERACT||action==NAUTILUS_PLANT||(action>=NAUTILUS_BUY_BERRY&&action<=NAUTILUS_EQUIP_BASIC_TOOL);
@@ -74,6 +74,10 @@ inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,
             result=game.move_player_item(session,seq,id,bag,static_cast<uint32_t>(cell));
         }
         return true;
+    }
+    if(op=="L"){
+        uint64_t building,revision;if(!(in>>building>>revision)||!building||!revision||!end())return false;
+        result=game.player_upgrade(session,seq,building,revision);return true;
     }
     if(op=="P"||op=="G"){
         uint64_t building,revision,member=0;uint32_t value;
@@ -206,12 +210,17 @@ inline std::string snapshot(SurfaceScene& g,const SurfaceScene::LocalView& view,
         if(g.player_building_access(session,building.id,access)!=NAUTILUS_OK)continue;
         if(!first_facility)o<<',';first_facility=false;
         o<<"{\"id\":"<<building.id<<",\"kind\":"<<building.kind<<",\"owner\":"<<access.owner
-         <<",\"organization\":"<<access.organization<<",\"scope\":"<<access.scope<<",\"revision\":"<<access.revision<<",\"permissions\":"<<access.permissions;
+         <<",\"organization\":"<<access.organization<<",\"scope\":"<<access.scope<<",\"revision\":"<<access.revision<<",\"permissions\":"<<access.permissions
+         <<",\"level\":"<<access.level<<",\"max_level\":"<<access.max_level;
         nautilus_facility_state state{};
         if(g.player_facility_state(session,building.id,state)==NAUTILUS_OK){
             o<<",\"phase\":"<<state.phase<<",\"capacity\":"<<state.capacity<<",\"remaining_ms\":"<<state.remaining_ms
              <<",\"job_id\":"<<state.job_id<<",\"initiator\":"<<state.initiator<<",\"claimable\":"<<state.claimable<<",\"cancellable\":"<<state.cancellable
-             <<",\"output_count\":"<<state.output_count;
+             <<",\"output_count\":"<<state.output_count<<",\"job_count\":"<<state.job_count<<",\"job_capacity\":"<<state.job_capacity;
+            std::vector<nautilus_production_job> jobs;
+            if(g.player_production_jobs(session,building.id,jobs)==NAUTILUS_OK)
+                rows("jobs",jobs,[&](const auto& j){o<<"{\"id\":"<<j.job_id<<",\"phase\":"<<j.phase<<",\"initiator\":"<<j.initiator
+                    <<",\"ready_at_ms\":"<<j.ready_at_ms<<",\"claimable\":"<<j.claimable<<",\"cancellable\":"<<j.cancellable<<",\"output_count\":"<<j.output_count<<'}';});
             std::vector<nautilus_player_item> stored;
             if(building.kind==NAUTILUS_WAREHOUSE&&g.player_warehouse_items(session,building.id,stored)==NAUTILUS_OK)
                 rows("items",stored,[&](const auto& x){o<<'['<<x.id<<','<<std::quoted(x.definition_id)<<','<<std::quoted(x.name)<<','<<x.quantity<<']';});

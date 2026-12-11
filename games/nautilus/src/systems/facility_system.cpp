@@ -36,12 +36,41 @@ const nautilus_building* WorldSystem::reachable_facility(const ActorRuntime& pla
     }
     return nearest;
 }
+namespace {
+nautilus_production_job job_view(const ProductionJob& job,uint64_t now,uint64_t player,uint32_t rights){
+    const auto phase=job.phase(now);
+    return {job.job_id,job.initiator,job.started_at_ms,job.ready_at_ms,job.revision,phase,job.output_count,
+        uint32_t(phase==NAUTILUS_FACILITY_READY&&(rights&NAUTILUS_ASSET_CLAIM)&&(job.collective_output||job.initiator==player)),
+        uint32_t((phase==NAUTILUS_FACILITY_QUEUED||phase==NAUTILUS_FACILITY_RUNNING)&&job.initiator==player)};
+}
+void reschedule(std::vector<ProductionJob>& queue,uint64_t now)noexcept{
+    auto next=now;
+    for(auto& job:queue){
+        if(job.started_at_ms>now){
+            const auto duration=job.ready_at_ms-job.started_at_ms;
+            if(job.started_at_ms!=next){job.started_at_ms=next;job.ready_at_ms=next+duration;++job.revision;}
+        }
+        next=std::max(next,job.ready_at_ms);
+    }
+}
+}
 nautilus_error WorldSystem::building_access(const ActorRuntime& player,uint64_t id,nautilus_asset_access& out)const{
     out={};if(!principal(player))return NAUTILUS_DENIED;
-    if(!id||!reachable_building(player,id))return NAUTILUS_OUT_OF_REACH;
+    const auto* b=reachable_building(player,id);if(!id||!b)return NAUTILUS_OUT_OF_REACH;
     const auto* a=construction_.access(id);if(!a)return NAUTILUS_INVALID_ARGUMENT;
-    // 所有访问者可以读取权限投影，但仓库内容/任务数据需要 VIEW。
-    out={a->owner,a->revision,a->organization,a->scope,permissions(player,*a)};return NAUTILUS_OK;
+    out={a->owner,a->revision,a->organization,a->scope,permissions(player,*a),a->level,config_.home.building(b->kind)->max_level};
+    return NAUTILUS_OK;
+}
+nautilus_error WorldSystem::production_jobs(const ActorRuntime& player,uint64_t id,std::vector<nautilus_production_job>& out)const{
+    out.clear();if(!principal(player))return NAUTILUS_DENIED;
+    const auto* building=reachable_facility(player,id);if(!building)return NAUTILUS_OUT_OF_REACH;
+    const auto rights=permissions(player,building->id);
+    if(!(rights&NAUTILUS_ASSET_VIEW)||building->kind==NAUTILUS_WAREHOUSE)return NAUTILUS_DENIED;
+    if(const auto it=production_jobs_.find(building->id);it!=production_jobs_.end()){
+        const auto now=unix_ms();out.reserve(it->second.size());
+        for(const auto& job:it->second)out.push_back(job_view(job,now,principal(player),rights));
+    }
+    return NAUTILUS_OK;
 }
 nautilus_error WorldSystem::facility_state(const ActorRuntime& player,uint64_t id,nautilus_facility_state& out)const{
     out={};if(!principal(player))return NAUTILUS_DENIED;
@@ -50,14 +79,18 @@ nautilus_error WorldSystem::facility_state(const ActorRuntime& player,uint64_t i
     if(!(rights&NAUTILUS_ASSET_VIEW))return NAUTILUS_DENIED;
     out.building_id=building->id;out.kind=building->kind;
     if(building->kind==NAUTILUS_WAREHOUSE){
-        out.capacity=config_.home.warehouse_slots;out.item_count=assets_.warehouse_used_slots(building->id);
-    }else if(const auto it=production_jobs_.find(building->id);it!=production_jobs_.end()){
-        const auto& job=it->second;const auto now=unix_ms();
-        out.remaining_ms=job.ready(now)?0:job.ready_at_ms-now;
-        out.phase=out.remaining_ms?NAUTILUS_FACILITY_RUNNING:NAUTILUS_FACILITY_READY;
-        out.job_id=job.job_id;out.initiator=job.initiator;out.ready_at_ms=job.ready_at_ms;out.output_count=job.output_count;
-        out.claimable=job.ready(now)&&(rights&NAUTILUS_ASSET_CLAIM)&&(job.public_output||job.initiator==principal(player));
-        out.cancellable=!job.ready(now)&&job.initiator==principal(player);
+        out.capacity=config_.home.warehouse_capacity(building_level(building->id));out.item_count=assets_.warehouse_used_slots(building->id);
+    }else{
+        out.job_capacity=config_.home.queue_capacity(building_level(building->id));
+        const auto it=production_jobs_.find(building->id);
+        if(it!=production_jobs_.end()&&!it->second.empty()){
+            out.job_count=static_cast<uint32_t>(it->second.size());
+            const auto now=unix_ms();
+            const auto& job=it->second.front();const auto view=job_view(job,now,principal(player),rights);
+            out.remaining_ms=job.ready(now)?0:job.ready_at_ms-now;out.phase=view.phase;
+            out.job_id=view.job_id;out.initiator=view.initiator;out.ready_at_ms=view.ready_at_ms;
+            out.output_count=view.output_count;out.claimable=view.claimable;out.cancellable=view.cancellable;
+        }
     }
     return NAUTILUS_OK;
 }
@@ -77,48 +110,54 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
     if(operation==NAUTILUS_DEPOSIT||operation==NAUTILUS_WITHDRAW){
         const auto required=operation==NAUTILUS_DEPOSIT?NAUTILUS_ASSET_DEPOSIT:NAUTILUS_ASSET_WITHDRAW;
         if(building->kind!=NAUTILUS_WAREHOUSE||!(rights&required))return NAUTILUS_DENIED;
-        return assets_.transfer_warehouse(player.id,id,operation==NAUTILUS_DEPOSIT,item_id,quantity);
+        return assets_.transfer_warehouse(player.id,id,operation==NAUTILUS_DEPOSIT,item_id,quantity,building_level(id));
     }
     const bool farm=building->kind==NAUTILUS_FARMLAND;
     if(!farm&&building->kind!=NAUTILUS_FURNACE)return NAUTILUS_DENIED;
     const auto& crop=config_.home.crop;const auto& recipe=config_.home.recipe;
+    const auto now=unix_ms();
     if(operation==(farm?NAUTILUS_SOW:NAUTILUS_BREW)){
         if((rights&(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_USE|NAUTILUS_ASSET_CLAIM))!=(NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_USE|NAUTILUS_ASSET_CLAIM))return NAUTILUS_DENIED;
         if(!next_job_id_||next_job_id_>=9007199254740991ULL)return NAUTILUS_NO_SPACE;
-        const auto duration=static_cast<uint64_t>(std::ceil((farm?crop.growth_s:recipe.duration_s)*1000.));
-        const auto now=unix_ms();
-        ProductionJob job{next_job_id_,principal(player),now,now+duration,1,
-            farm?"farm_crop":"furnace_recipe",farm?crop.seed_item:recipe.input_item,
-            farm?crop.output_item:recipe.output_item,farm?1u:recipe.input_count,farm?crop.output_count:recipe.output_count,
-            construction_.access(id)->scope!=NAUTILUS_ASSET_PRIVATE};
-        auto [task,inserted]=production_jobs_.emplace(id,std::move(job));
-        if(!inserted)return NAUTILUS_FACILITY_BUSY;
-        // 扣料清单在 InventorySystem 内预先校验；失败删除候选任务。
-        try{
-            if(assets_.take_item(player.id,task->second.input_item,task->second.input_count)){++next_job_id_;return NAUTILUS_OK;}
-        }catch(...){production_jobs_.erase(task);throw;}
-        production_jobs_.erase(task);return NAUTILUS_NO_MATERIALS;
+        const auto level=building_level(id);
+        const auto duration=std::max<uint64_t>(1,static_cast<uint64_t>(std::ceil((farm?crop.growth_s:recipe.duration_s)*1000./(1.+(level-1)*config_.home.production_speed_per_level))));
+        auto [entry,inserted]=production_jobs_.try_emplace(id);
+        auto& queue=entry->second;
+        if(queue.size()>=config_.home.queue_capacity(level))return NAUTILUS_FACILITY_BUSY;
+        const auto start=queue.empty()?now:std::max(now,queue.back().ready_at_ms);
+        ProductionJob job;
+        job.job_id=next_job_id_;job.building_id=id;job.initiator=principal(player);job.started_at_ms=start;job.ready_at_ms=start+duration;
+        job.recipe_id=farm?"farm_crop":"furnace_recipe";job.input_item=farm?crop.seed_item:recipe.input_item;
+        job.output_item=farm?crop.output_item:recipe.output_item;job.input_count=farm?1u:recipe.input_count;job.output_count=farm?crop.output_count:recipe.output_count;
+        job.collective_output=construction_.access(id)->scope!=NAUTILUS_ASSET_PRIVATE;
+        // 所有分配先完成，再原子扣料并提交队列；没有失败补偿路径。
+        try{queue.reserve(queue.size()+1);
+            if(!assets_.take_item(player.id,job.input_item,job.input_count)){
+                if(inserted)production_jobs_.erase(entry);return NAUTILUS_NO_MATERIALS;
+            }
+        }catch(...){if(inserted)production_jobs_.erase(entry);throw;}
+        queue.push_back(std::move(job));++next_job_id_;return NAUTILUS_OK;
     }
-    if(operation==NAUTILUS_CANCEL_JOB){
-        const auto task=production_jobs_.find(id);
-        if(task==production_jobs_.end())return NAUTILUS_NOT_READY;
-        const auto& job=task->second;
-        if(job.job_id!=item_id)return NAUTILUS_STALE_REVISION;
-        if(job.initiator!=principal(player))return NAUTILUS_DENIED;
-        if(job.ready(unix_ms()))return NAUTILUS_NOT_READY;
-        // 仅发起人可取消运行中任务，原材料完整归还；背包满时保留原任务。
-        if(assets_.give(player.id,job.input_item,job.input_count)!=gamekit::inventory::InventoryError::none)return NAUTILUS_NO_SPACE;
-        production_jobs_.erase(task);return NAUTILUS_OK;
+    if(operation!=NAUTILUS_CANCEL_JOB&&operation!=(farm?NAUTILUS_HARVEST:NAUTILUS_CLAIM))return NAUTILUS_DENIED;
+    const auto entry=production_jobs_.find(id);if(entry==production_jobs_.end())return NAUTILUS_NOT_READY;
+    auto& queue=entry->second;const auto task=std::find_if(queue.begin(),queue.end(),[&](const auto& job){return job.job_id==item_id;});
+    if(task==queue.end())return NAUTILUS_STALE_REVISION;
+    const bool cancel=operation==NAUTILUS_CANCEL_JOB;
+    if(cancel){
+        if(task->initiator!=principal(player))return NAUTILUS_DENIED;
+        if(task->ready(now))return NAUTILUS_NOT_READY;
+    }else{
+        if(!(rights&NAUTILUS_ASSET_CLAIM)||(!task->collective_output&&task->initiator!=principal(player)))return NAUTILUS_DENIED;
+        if(!task->ready(now))return NAUTILUS_NOT_READY;
     }
-    if(operation!=(farm?NAUTILUS_HARVEST:NAUTILUS_CLAIM)||!(rights&NAUTILUS_ASSET_CLAIM))return NAUTILUS_DENIED;
-    const auto task=production_jobs_.find(id);
-    if(task==production_jobs_.end()||!task->second.ready(unix_ms()))return NAUTILUS_NOT_READY;
-    const auto& job=task->second;
-    if(!job.public_output&&job.initiator!=principal(player))return NAUTILUS_DENIED;
-    // 客户端必须提交已观察到的任务实例；拒绝过期领取，不能消费后续任务。
-    if(item_id!=job.job_id)return NAUTILUS_STALE_REVISION;
-    if(assets_.give(player.id,job.output_item,job.output_count)!=gamekit::inventory::InventoryError::none)return NAUTILUS_NO_SPACE;
-    production_jobs_.erase(task);return NAUTILUS_OK;
+    // 终态审计记录在发放前预分配；失败时原任务和材料完全不变。
+    production_history_.reserve(production_history_.size()+1);
+    if(assets_.give(player.id,cancel?task->input_item:task->output_item,cancel?task->input_count:task->output_count)!=gamekit::inventory::InventoryError::none)return NAUTILUS_NO_SPACE;
+    task->terminal=cancel?NAUTILUS_FACILITY_CANCELLED:NAUTILUS_FACILITY_CLAIMED;
+    task->recipient=principal(player);task->closed_at_ms=now;++task->revision;
+    production_history_.push_back(std::move(*task));queue.erase(task);
+    if(queue.empty())production_jobs_.erase(entry);else if(cancel)reschedule(queue,now);
+    return NAUTILUS_OK;
 }
 bool WorldSystem::facility_occupied(uint64_t id)const{
     return production_jobs_.contains(id)||assets_.warehouse_used_slots(id)!=0;
@@ -128,34 +167,46 @@ void WorldSystem::erase_facility(uint64_t id){
     assets_.erase_warehouse(id);
 }
 void WorldSystem::capture_facilities(PlanetProgress& out)const{
-    out.facilities.clear();out.next_job_id=next_job_id_;
+    out.facilities.clear();out.next_job_id=next_job_id_;out.production_history=production_history_;
     for(const auto& building:buildings()){
         SavedFacility row;row.building_id=building.id;
         if(building.kind==NAUTILUS_WAREHOUSE){row.items=assets_.capture_warehouse(building.id);if(row.items.empty())continue;}
-        else{const auto it=production_jobs_.find(building.id);if(it==production_jobs_.end())continue;row.job=it->second;}
+        else{const auto it=production_jobs_.find(building.id);if(it==production_jobs_.end())continue;row.jobs=it->second;}
         out.facilities.push_back(std::move(row));
     }
 }
 bool WorldSystem::restore_facilities(const PlanetProgress& world){
     if(!world.next_job_id||world.next_job_id>9007199254740991ULL||world.facilities.size()>buildings().size())return false;
     std::unordered_set<uint64_t> seen,jobs;
+    auto valid_job=[&](const ProductionJob& job){
+        return job.job_id&&job.job_id<world.next_job_id&&jobs.insert(job.job_id).second&&job.building_id&&job.initiator&&job.revision&&
+            job.started_at_ms&&job.ready_at_ms>job.started_at_ms&&job.ready_at_ms<=253402300799999ULL&&
+            (job.recipe_id=="farm_crop"||job.recipe_id=="furnace_recipe")&&job.input_count&&job.output_count&&
+            assets_.valid_item(job.input_item)&&assets_.valid_item(job.output_item);
+    };
     for(const auto& row:world.facilities){
         const auto& list=buildings();
         const auto b=std::find_if(list.begin(),list.end(),[&](const auto& x){return x.id==row.building_id;});
         if(b==list.end()||!is_facility(b->kind)||!seen.insert(row.building_id).second)return false;
         if(b->kind==NAUTILUS_WAREHOUSE){
-            if(row.job||!assets_.restore_warehouse(row))return false;
+            if(!row.jobs.empty()||!assets_.restore_warehouse(row,building_level(b->id)))return false;
         }else{
-            if(!row.job||!row.items.empty())return false;
-            const auto& job=*row.job;
-            if(!job.job_id||job.job_id>=world.next_job_id||!jobs.insert(job.job_id).second||!job.initiator||!job.revision||
-               !job.started_at_ms||job.ready_at_ms<job.started_at_ms||job.ready_at_ms>253402300799999ULL||
-               job.recipe_id!=(b->kind==NAUTILUS_FARMLAND?"farm_crop":"furnace_recipe")||!job.input_count||!job.output_count||
-               !assets_.valid_item(job.input_item)||!assets_.valid_item(job.output_item))return false;
-            if(job.public_output!=(construction_.access(b->id)->scope!=NAUTILUS_ASSET_PRIVATE))return false;
-            production_jobs_.emplace(row.building_id,job);
+            if(row.jobs.empty()||row.jobs.size()>config_.home.queue_capacity(building_level(b->id))||!row.items.empty())return false;
+            uint64_t previous=0;
+            for(const auto& job:row.jobs){
+                if(!valid_job(job)||job.terminal||job.closed_at_ms||job.recipient||job.building_id!=b->id||job.started_at_ms<previous||
+                    job.recipe_id!=(b->kind==NAUTILUS_FARMLAND?"farm_crop":"furnace_recipe")||
+                    job.collective_output!=(construction_.access(b->id)->scope!=NAUTILUS_ASSET_PRIVATE))return false;
+                previous=job.ready_at_ms;
+            }
+            production_jobs_.emplace(row.building_id,row.jobs);
         }
     }
-    next_job_id_=world.next_job_id;return true;
+    for(const auto& job:world.production_history){
+        if(!valid_job(job)||job.building_id>=world.next_building_id||!job.recipient||!job.closed_at_ms||
+            (job.terminal==NAUTILUS_FACILITY_CLAIMED?job.closed_at_ms<job.ready_at_ms:
+             job.terminal!=NAUTILUS_FACILITY_CANCELLED||job.closed_at_ms>=job.ready_at_ms||job.recipient!=job.initiator))return false;
+    }
+    production_history_=world.production_history;next_job_id_=world.next_job_id;return true;
 }
 }

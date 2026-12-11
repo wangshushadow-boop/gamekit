@@ -36,15 +36,15 @@ HomeCatalog load_home_catalog(const std::filesystem::path& path) {
     const auto docs = YAML::LoadAllFromFile(path.string());
     if (docs.size() != 1) throw std::runtime_error("家园目录必须为一个文档");
     const auto& root = docs.front();
-    check_fields(root, {"schema_version", "construction_tool", "buildings", "warehouse_slots", "warehouse_weight_g", "crop", "recipe"});
+    check_fields(root, {"schema_version", "construction_tool", "buildings", "warehouse_slots", "warehouse_weight_g", "production_queue_capacity", "queue_slots_per_level", "production_speed_per_level", "crop", "recipe"});
     HomeCatalog catalog;
     catalog.construction_tool = item_id(root, "construction_tool");
     const auto buildings = root["buildings"];
-    if (root["schema_version"].as<int>() != 1 || !buildings.IsSequence() || buildings.size() != catalog.buildings.size())
+    if (root["schema_version"].as<int>() != 2 || !buildings.IsSequence() || buildings.size() != catalog.buildings.size())
         throw std::runtime_error("家园目录版本或建筑数量非法");
     std::unordered_set<std::string> kits;
     for (const auto& row : buildings) {
-        check_fields(row, {"kind", "name", "kit_item", "wood", "stone", "radius_m"});
+        check_fields(row, {"kind", "name", "kit_item", "wood", "stone", "radius_m", "max_level", "upgrade_wood", "upgrade_stone"});
         BuildingDefinition def;
         def.kind = count(row, "kind");
         def.name = row["name"].as<std::string>();
@@ -52,6 +52,8 @@ HomeCatalog load_home_catalog(const std::filesystem::path& path) {
         def.wood = count(row, "wood", true);
         def.stone = count(row, "stone", true);
         def.radius_m = positive(row, "radius_m", 32);
+        def.max_level=count(row,"max_level");def.upgrade_wood=count(row,"upgrade_wood",true);def.upgrade_stone=count(row,"upgrade_stone",true);
+        if(def.max_level>10||(def.max_level>1&&!def.upgrade_wood&&!def.upgrade_stone)||def.upgrade_wood>100000||def.upgrade_stone>100000)throw std::runtime_error("建筑升级配置非法");
         if (def.name.empty() || def.name.size() >= 64 || (!def.wood && !def.stone) ||
             def.kind > catalog.buildings.size() || catalog.building(def.kind) || !kits.insert(def.kit_item).second)
             throw std::runtime_error("无效或重复的建筑定义");
@@ -60,6 +62,11 @@ HomeCatalog load_home_catalog(const std::filesystem::path& path) {
     catalog.warehouse_slots = count(root, "warehouse_slots");
     catalog.warehouse_weight_g = root["warehouse_weight_g"].as<uint64_t>();
     if (!catalog.warehouse_weight_g || catalog.warehouse_slots > 4096) throw std::runtime_error("仓库容量非法");
+    catalog.production_queue_capacity=count(root,"production_queue_capacity");
+    catalog.queue_slots_per_level=count(root,"queue_slots_per_level",true);
+    catalog.production_speed_per_level=positive(root,"production_speed_per_level",10.);
+    if(catalog.queue_capacity(10)>128||catalog.warehouse_slots>4096/catalog.buildings[2].max_level||catalog.warehouse_weight_g>UINT64_MAX/catalog.buildings[2].max_level)
+        throw std::runtime_error("设施升级容量超限");
     const auto crop = root["crop"];
     check_fields(crop, {"seed_item", "output_item", "output_count", "growth_s"});
     catalog.crop = {item_id(crop, "seed_item"), item_id(crop, "output_item"), count(crop, "output_count"),

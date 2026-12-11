@@ -26,7 +26,8 @@ var cancel_job:=Button.new()
 var member_id:=LineEdit.new()
 var rights:=SpinBox.new()
 var access_revision:=0
-var selected_job:=0
+var job_choice:=OptionButton.new()
+var upgrade:=Button.new()
 var warehouse:=VBoxContainer.new()
 var farm:=HBoxContainer.new()
 var furnace:=HBoxContainer.new()
@@ -73,7 +74,7 @@ func _ready()->void:
 	box.add_child(build_cost)
 	box.add_child(placing)
 	add_button(placing,Button.new(),"转向 45°",func():rotation_rad=fposmod(rotation_rad+PI/4,TAU))
-	for title in ["公共","私人","共享"]:placement_scope.add_item(title)
+	for title in ["公共","私人","组织"]:placement_scope.add_item(title)
 	placing.add_child(placement_scope)
 	add_button(placing,confirm,"确认放置",func():command.emit("place_building",[selected(build_kind),rotation_rad,placement_scope.selected]))
 	add_button(placing,Button.new(),"取消",stop_preview)
@@ -86,8 +87,11 @@ func _ready()->void:
 	built.add_child(buildings)
 	add_button(built,remove,"收回设施",func():command.emit("remove_building",[selected(buildings)]))
 	box.add_child(facility_status)
+	box.add_child(job_choice)
+	job_choice.item_selected.connect(func(_i):next_update=0)
+	add_button(box,upgrade,"升级建筑",func():command.emit("upgrade_building",[selected(buildings),access_revision]))
 	box.add_child(access_row)
-	for title in ["公共","私人","共享"]:scope_choice.add_item(title)
+	for title in ["公共","私人","组织"]:scope_choice.add_item(title)
 	access_row.add_child(scope_choice)
 	add_button(access_row,Button.new(),"设置权限",func():command.emit("set_building_access",[selected(buildings),scope_choice.selected,access_revision]))
 	member_id.placeholder_text="玩家ID"
@@ -130,7 +134,7 @@ func add_transfer_row(choice:OptionButton,amount:SpinBox,button:Button,title:Str
 	choice.item_selected.connect(func(index):amount.max_value=int(choice.get_item_metadata(index).quantity);amount.value=1)
 
 func operate(operation:int)->void:
-	command.emit("facility_action",[selected(buildings),operation,selected_job if operation in [HARVEST,CLAIM,CANCEL_JOB] else 0,0])
+	command.emit("facility_action",[selected(buildings),operation,selected(job_choice) if operation in [HARVEST,CLAIM,CANCEL_JOB] else 0,0])
 
 func stop_preview()->void:
 	previewing=false
@@ -216,10 +220,18 @@ func draw_home(game,state:Dictionary)->void:
 	access_row.visible=(permission&64)!=0
 	access_revision=int(access.get("revision",0))
 	var detail:Dictionary=game.facility(id) if id!=0 else {}
-	selected_job=int(detail.get("job_id",0))
+	var jobs:Array=detail.get("jobs",[])
+	var job_rows:Array=[]
+	for job in jobs:job_rows.append({"id":job.id,"label":"#%d · %s ×%d"%[job.id,["","生产中","可领取","排队"][int(job.phase)],job.output_count]})
+	set_options(job_choice,job_rows)
+	job_choice.visible=not jobs.is_empty()
+	var job:Dictionary={}
+	for row in jobs:
+		if int(row.id)==selected(job_choice):job=row;break
+	upgrade.disabled=(permission&64)==0 or int(access.get("level",1))>=int(access.get("max_level",1))
 	var kind:int=detail.get("kind",0)
 	var phase:int=detail.get("phase",0)
-	cancel_job.visible=bool(detail.get("cancellable",false))
+	cancel_job.visible=bool(job.get("cancellable",false))
 	warehouse.visible=kind==3
 	farm.visible=kind==4
 	furnace.visible=kind==5
@@ -234,16 +246,16 @@ func draw_home(game,state:Dictionary)->void:
 		withdraw_button.disabled=withdraw_button.disabled or (permission&4)==0
 	elif kind==4 or kind==5:
 		var recipe:Dictionary=game.home_process(kind)
-		var status:Array=["待播种","生长中","可收获"] if kind==4 else ["待投料","炼制中","可领取"]
-		facility_status.text=str(status[phase])
+		var status:Array=["待生产","生产中","可领取","排队"]
+		facility_status.text="%s · 队列 %d/%d"%[status[phase],detail.job_count,detail.job_capacity]
 		if phase==1:facility_status.text+="　剩余 %d 秒"%ceili(float(detail.remaining_ms)/1000.0)
 		if not recipe.is_empty():
 			facility_status.text+="\n%s ×%d → %s ×%d · %s 秒"%[recipe.input_name,recipe.input_count,recipe.output_name,recipe.output_count,recipe.duration_s]
 			if kind==5:pill.tooltip_text="回复 %s 点生命"%recipe.heal_hp
-		sow.disabled=phase!=0 or (permission&25)!=25
-		brew.disabled=phase!=0 or (permission&25)!=25
-		harvest.disabled=not detail.get("claimable",false)
-		claim.disabled=not detail.get("claimable",false)
+		sow.disabled=int(detail.job_count)>=int(detail.job_capacity) or (permission&25)!=25
+		brew.disabled=int(detail.job_count)>=int(detail.job_capacity) or (permission&25)!=25
+		harvest.disabled=not job.get("claimable",false)
+		claim.disabled=not job.get("claimable",false)
 	else:
 		facility_status.text="靠近设施后可操作" if id!=0 else ""
 
