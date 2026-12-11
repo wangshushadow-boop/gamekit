@@ -32,7 +32,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                 if((ok&&joining&&c.player.binding.session)||c.player.epoch!=before||(c.player.tuning_ack!=tuning_before&&c.player.tuning_reply&&c.player.tuning_error.empty())){
                     store.checkpoint(world);dirty=false;checkpoint=Clock::now()+3s;
                 }else if(c.player.asset_committed){
-                    store.commit_asset(world,c.player.binding.player_id);dirty=false;checkpoint=Clock::now()+3s;
+                    store.commit_asset(world,c.player.binding.player_id);
                 }else if(world.asset_revision()!=revision){
                     store.checkpoint_active(world);dirty=false;checkpoint=Clock::now()+3s;
                 }

@@ -121,16 +121,17 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
         if(!next_job_id_||next_job_id_>=9007199254740991ULL)return NAUTILUS_NO_SPACE;
         const auto level=building_level(id);
         const auto duration=std::max<uint64_t>(1,static_cast<uint64_t>(std::ceil((farm?crop.growth_s:recipe.duration_s)*1000./(1.+(level-1)*config_.home.production_speed_per_level))));
-        auto [entry,inserted]=production_jobs_.try_emplace(id);
-        auto& queue=entry->second;
-        if(queue.size()>=config_.home.queue_capacity(level))return NAUTILUS_FACILITY_BUSY;
-        const auto start=queue.empty()?now:std::max(now,queue.back().ready_at_ms);
+        const auto existing=production_jobs_.find(id);
+        if(existing!=production_jobs_.end()&&existing->second.size()>=config_.home.queue_capacity(level))return NAUTILUS_FACILITY_BUSY;
+        const auto start=existing==production_jobs_.end()||existing->second.empty()?now:std::max(now,existing->second.back().ready_at_ms);
         ProductionJob job;
         job.job_id=next_job_id_;job.building_id=id;job.initiator=principal(player);job.started_at_ms=start;job.ready_at_ms=start+duration;
         job.recipe_id=farm?"farm_crop":"furnace_recipe";job.input_item=farm?crop.seed_item:recipe.input_item;
         job.output_item=farm?crop.output_item:recipe.output_item;job.input_count=farm?1u:recipe.input_count;job.output_count=farm?crop.output_count:recipe.output_count;
         job.collective_output=construction_.access(id)->scope!=NAUTILUS_ASSET_PRIVATE;
         // 所有分配先完成，再原子扣料并提交队列；没有失败补偿路径。
+        auto [entry,inserted]=production_jobs_.try_emplace(id);
+        auto& queue=entry->second;
         try{queue.reserve(queue.size()+1);
             if(!assets_.take_item(player.id,job.input_item,job.input_count)){
                 if(inserted)production_jobs_.erase(entry);return NAUTILUS_NO_MATERIALS;
@@ -151,7 +152,8 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
         if(!task->ready(now))return NAUTILUS_NOT_READY;
     }
     // 终态审计记录在发放前预分配；失败时原任务和材料完全不变。
-    production_history_.reserve(production_history_.size()+1);
+    if(production_history_.size()==production_history_.capacity())
+        production_history_.reserve(production_history_.size()+std::max<size_t>(1,production_history_.size()));
     if(assets_.give(player.id,cancel?task->input_item:task->output_item,cancel?task->input_count:task->output_count)!=gamekit::inventory::InventoryError::none)return NAUTILUS_NO_SPACE;
     task->terminal=cancel?NAUTILUS_FACILITY_CANCELLED:NAUTILUS_FACILITY_CLAIMED;
     task->recipient=principal(player);task->closed_at_ms=now;++task->revision;

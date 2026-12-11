@@ -16,7 +16,7 @@ import time
 def server(data, save=None):
     scratch = tempfile.TemporaryDirectory() if save is None else None
     if scratch:
-        save = Path(scratch.name) / "world.yaml"
+        save = Path(scratch.name) / "world.sqlite3"
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -379,14 +379,14 @@ if __name__ == "__main__":
     with server(data) as args:
         shared(*args)
     with tempfile.TemporaryDirectory() as tmp:
-        crowded = Path(tmp) / "crowded.yaml"
+        crowded = Path(tmp) / "crowded.sqlite3"
         with server(data, crowded) as args:
             many_players(*args)
         with server(data, crowded) as (port, codes):
             returning = Client(port, codes[1], 11)
             assert returning.read()["seat"] == 2
             returning.close()
-        restart(data, Path(tmp) / "shared.yaml")
+        restart(data, Path(tmp) / "shared.sqlite3")
         broken = Path(tmp) / "broken"
         broken.write_text("POSE1 1\n1 0 missing\n")
         assert subprocess.run([exe, data, broken], capture_output=True, timeout=5).returncode == 1

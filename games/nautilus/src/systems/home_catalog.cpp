@@ -65,7 +65,7 @@ HomeCatalog load_home_catalog(const std::filesystem::path& path) {
     catalog.production_queue_capacity=count(root,"production_queue_capacity");
     catalog.queue_slots_per_level=count(root,"queue_slots_per_level",true);
     catalog.production_speed_per_level=positive(root,"production_speed_per_level",10.);
-    if(catalog.queue_capacity(10)>128||catalog.warehouse_slots>4096/catalog.buildings[2].max_level||catalog.warehouse_weight_g>UINT64_MAX/catalog.buildings[2].max_level)
+    if(catalog.production_queue_capacity>128||catalog.queue_slots_per_level>128||catalog.queue_capacity(10)>128||catalog.warehouse_slots>4096/catalog.buildings[2].max_level||catalog.warehouse_weight_g>UINT64_MAX/catalog.buildings[2].max_level)
         throw std::runtime_error("设施升级容量超限");
     const auto crop = root["crop"];
     check_fields(crop, {"seed_item", "output_item", "output_count", "growth_s"});
