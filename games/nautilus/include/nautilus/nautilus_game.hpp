@@ -5,6 +5,7 @@
 #include "weather.hpp"
 #include "universe_types.hpp"
 #include "nautilus_config.hpp"
+#include "character_domain.hpp"
 #include "nautilus/systems/ability_system.hpp"
 #include "nautilus/systems/weapon_system.hpp"
 #include "nautilus/actor/actor_registry.hpp"
@@ -58,11 +59,12 @@ class Game {
 public:
     struct SceneInit {};
     // 权威场景先存在，玩家通过统一加入接口进入。另一个构造仅服务本地 C ABI / 诊断。
-    Game(SceneInit,const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation={});
+    Game(SceneInit,const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation={},std::shared_ptr<CharacterDomain> domain={});
+    ~Game();
     Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id=1,uint64_t planet_id=1,uint32_t style=NAUTILUS_FOREST,const PlanetGeneration& generation={});
     // 只由新宇宙初始化调用；旅行和读档使用已有玩家状态。
     void grant_starter_items();
-    bool equip_starter_main_hand(){return player_assets_.equip_starter_main_hand(player_actor().id);}
+    bool equip_starter_main_hand(){return domain_->equip_starter_main_hand(player_actor().id);}
     void set_aim_ray(Vec3 camera,Vec3 direction){combat_state().aim_ray_=AimRay{camera,direction};}
     size_t arrow_count() const noexcept{return combat_executor_.arrow_count();}
     void read_arrows(std::span<nautilus_arrow> out) const{combat_executor_.read_arrows(out);}
@@ -153,6 +155,11 @@ public:
     void set_time(uint64_t tick)noexcept{environment_system_.set_time(tick);}
     // 本地可信入口。加入返回本 Game 内的会话句柄，0 表示拒绝。
     uint64_t join_player(uint64_t player_id);
+    uint64_t attach_character(uint64_t player_id,const CharacterHandle& handle,const std::optional<ScenePose>& placement={});
+    CharacterHandle character_handle(uint64_t session)const;
+    ScenePose character_pose(uint64_t session)const;
+    bool detach_character(uint64_t session);
+    bool has_players()const noexcept{return !members_.empty();}
     uint64_t arrive_player(const PlayerData& data);
     PlayerData capture_member(uint64_t session) const;
     nautilus_error player_aim(uint64_t session,uint64_t seq,Vec3 camera,Vec3 direction);
@@ -199,7 +206,6 @@ public:
     void network_actors(std::vector<nautilus_actor>& rows,std::vector<std::pair<ActorId,ActorId>>& targets,
                         std::vector<nautilus_motion_collider>* colliders=nullptr)const;
     void set_planet_owner(uint64_t owner) noexcept {world_system_.set_owner(owner);}
-    void set_home_access(bool allowed) noexcept {set_planet_owner(allowed&&local_session_?player_actor().player_id:0);}
 private:
     struct Member {
         size_t index;
@@ -212,8 +218,6 @@ private:
     size_t physics_actor_capacity_=0;
     uint64_t physics_scene_revision_=0;
     uint64_t last_session_=0,local_session_=0; // 本地表现选择，不参与权威身份与玩法判定
-    PlayerData capture_member_data(const Member& member) const;
-    bool restore_member(ActorRuntime& actor,const PlayerData& saved);
     uint64_t join_member(uint64_t id,const PlayerData* saved,bool starter_kit=true);
     ActorRuntime* accept(uint64_t session,uint64_t sequence);
     ActorRuntime& player_actor() noexcept{return actors_[members_[session_members_.at(local_session_)].index];}
@@ -226,6 +230,7 @@ private:
     CombatEffects combat_effects() noexcept;
     void prepare(ActorId source,ActorId target);
     NpcEffects npc_effects() noexcept;
+    void release_scene_actors() noexcept;
     void step();
     // 固定步顺序不变；移动、攻击与收尾独立组织。
     NpcStep npc_step();
@@ -240,10 +245,11 @@ private:
     AbilitySystem ability_system_;
     WeaponSystem weapon_system_;
     Planet planet_;
-    gamekit::character::CharacterManager characters_;
-    // 独立子系统拥有容器、装备与经济状态；Game 仅协调跨系统操作。
-    InventorySystem inventory_system_{characters_,config_};
-    EconomySystem economy_system_;
+    // 角色、装备、背包、钱包由宿主角色域拥有；场景只组合玩法与公共容器。
+    std::shared_ptr<CharacterDomain> domain_;
+    gamekit::character::CharacterManager& characters_;
+    InventorySystem inventory_system_{characters_,config_,domain_->inventory_storage()};
+    EconomySystem economy_system_{domain_->economy_storage()};
     CombatSystem combat_system_;
     NpcSystem npc_system_;
     ActorRegistry actors_{0};

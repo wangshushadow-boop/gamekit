@@ -15,12 +15,12 @@ int main(int argc,char** argv){
     CHECK(u.planets().size()==same.planets().size()&&u.planets().size()>100);
     uint64_t target=0,public_id=0;
     for(size_t i=0;i<u.planets().size();++i){
-        const auto& a=u.planets()[i].data;const auto& b=same.planets()[i].data;
+        const auto a=u.planets()[i].data;const auto b=same.planets()[i].data;
         CHECK(a.planet_id==b.planet_id&&a.x==b.x&&a.y==b.y&&a.z==b.z&&a.seed==b.seed&&a.style==b.style);
         if(a.status==NAUTILUS_UNCLAIMED&&!target&&a.style!=NAUTILUS_FOREST)target=a.planet_id;
         if(a.status==NAUTILUS_PUBLIC)public_id=a.planet_id;
         for(size_t j=0;j<i;++j){
-            const auto& b=u.planets()[j].data;
+            const auto b=u.planets()[j].data;
             CHECK(a.planet_id!=b.planet_id);
             CHECK(std::hypot(double(a.x-b.x),double(a.y-b.y),double(a.z-b.z))>=cfg.min_planet_distance);
         }
@@ -83,7 +83,7 @@ int main(int argc,char** argv){
     const auto valid=restored->save();
     auto rejects_facility=[&](uint32_t kind,const char* records){
         auto data=YAML::Load(valid);
-        auto progress=data["planets"][0]["progress"];
+        auto progress=data["scenes"][0]["progress"];
         CHECK(progress["buildings"][0]["id"].as<uint64_t>()==1);
         progress["buildings"][0]["kind"]=kind;
         progress["facilities"]=YAML::Load(records);

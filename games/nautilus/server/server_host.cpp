@@ -23,6 +23,7 @@ void serve_universe(Universe& world, LiveRules& rules, const WorldStore& store,
         std::erase_if(clients, [&](auto& c) {
             auto handle = [&](const std::string& line) {
                 const auto before=c.player.epoch;
+                if(!c.player.binding.session&&line.starts_with("JOIN1 "))dirty=true;
                 const auto ok=c.player.receive(world,codes,rules,line);
                 if(c.player.epoch!=before){
                     c.needs_map=true;c.interest={};c.pending_hits.clear();c.rules_sent=0;
@@ -52,9 +53,9 @@ void serve_universe(Universe& world, LiveRules& rules, const WorldStore& store,
         read_datagrams(listener.udp(), world, clients);
     };
     auto step = [&](Clock::time_point now) {
-        world.step_host();
+        dirty=world.step_host()||dirty;
         motion_only=!motion_only;
-        // 角色 ID 属于场景；不同星球的 AOI 和实时数据绝不能混合。
+        // 场景绑定与角色实例标识独立；AOI 仍按场景隔离。
         std::map<uint64_t,std::vector<PlanetConnection*>> groups;
         for(auto& c:clients){
             c.wire.requests=0;c.datagrams=0;

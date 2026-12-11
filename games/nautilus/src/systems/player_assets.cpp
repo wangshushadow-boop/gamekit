@@ -38,34 +38,6 @@ void PlayerAssetsSystem::validate_catalog()const{
         require(!moveset||moveset->hit_type!=HitType::sweep||!row.blade.empty(),"sweep blade profile");
     }
 }
-bool PlayerAssetsSystem::grant_starter_items(ActorId actor){
-    // 物资走现有背包接口，容量和重量约束仍然生效；失败时新宇宙构造失败。
-    for(const auto& [name,count]:{std::pair{"nautilus_berry",config_.starter_berries},
-        std::pair{"nautilus_seed",config_.starter_seeds},std::pair{"nautilus_wood",config_.starter_wood},
-        std::pair{"nautilus_stone",config_.starter_stone},std::pair{config_.home.building(NAUTILUS_BENCH)->kit_item.c_str(),config_.starter_benches},
-        std::pair{config_.home.building(NAUTILUS_CABIN)->kit_item.c_str(),config_.starter_cabins}})
-        if(count&&inventory_system_.give(actor,name,count)!=inv::InventoryError::none)return false;
-    if(config_.starter_steel_tool&&inventory_system_.give(actor,"nautilus_steel_tool",config_.starter_steel_tool)!=inv::InventoryError::none)return false;
-    if(config_.starter_gear){
-        // 初始物资与穿戴由目录声明，不依赖固定装备区间。
-        for(uint32_t i=0;i<inventory_system_.gear_count();++i){
-            const auto& row=inventory_system_.catalog().at(i);
-            if(row.starter&&inventory_system_.give(actor,row.definition_id,config_.starter_gear)!=inv::InventoryError::none)return false;
-        }
-        bool changed=false;
-        for(uint32_t i=0;i<inventory_system_.gear_count();++i)
-            if(inventory_system_.catalog().at(i).starter_equip&&!inventory_system_.equip_definition(actor,i,changed))return false;
-    }
-    // 保证初始主手物品在包内，交由玩家自行穿戴。
-    const auto gear=inventory_system_.gear_index(config_.starter_main_hand)+1;
-    return inventory_system_.first_owned_gear_for(actor,gear)||inventory_system_.give(actor,config_.starter_main_hand)==inv::InventoryError::none;
-}
-
-bool PlayerAssetsSystem::equip_starter_main_hand(ActorId actor){
-    bool changed=false;
-    return inventory_system_.equip_definition(actor,inventory_system_.gear_index(config_.starter_main_hand),changed);
-}
-
 // 仅负责动作门禁、跨系统通知与快捷栏失效，不直接访问物品容器。
 bool PlayerAssetsSystem::take_item(ActorId actor,std::string_view definition,uint32_t quantity){
     if(!inventory_system_.take_item(actor,definition,quantity))return false;
@@ -123,18 +95,5 @@ void PlayerAssetsSystem::equip_tool(ActorRuntime& actor,bool steel){
     else say(NAUTILUS_TOOL_EQUIPPED);
 }
 
-bool PlayerAssetsSystem::restore_bags(ActorRuntime& actor,const PlayerData& player){
-    uint32_t equipped_count=0;
-    std::unordered_map<uint64_t,uint64_t> ids;
-    if(!inventory_system_.restore_bags(actor.id,player,equipped_count,&ids))return false;
-    actor.quickslots.fill(0);actor.pending_item=0;
-    for(size_t i=0;i<player.quickslots.size();++i){
-        const auto saved=player.quickslots[i];
-        if(!saved)continue;
-        const auto found=ids.find(saved);
-        if(found==ids.end()||std::find(actor.quickslots.begin(),actor.quickslots.end(),found->second)!=actor.quickslots.end()||
-           bind_quickslot_item(actor,static_cast<uint32_t>(i),found->second)!=NAUTILUS_OK)return false;
-    }
-    return true;
-}
+
 }

@@ -355,7 +355,7 @@ func receive(packet:Dictionary)->void:
 			planets.append({"id":int(row.id),"style":int(row.style),"position":Vector3(row.x,row.y,row.z)})
 			destinations.add_item("星球 %d"%int(row.id))
 			destinations.set_item_metadata(destinations.item_count-1,int(row.id))
-			if int(row.id)==int(packet.scene_id):destinations.select(destinations.item_count-1)
+			if int(row.id)==int(packet.planet_id):destinations.select(destinations.item_count-1)
 	motion_channel.merge(packet)
 	var previous:Array=frame.state.actors
 	if not frame.apply(packet):
@@ -409,7 +409,7 @@ func receive(packet:Dictionary)->void:
 			return
 	tools_menu.show()
 	var result:String={0:"",8:"无法前往所选星球",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"需要主人权限"}.get(int(packet.result),"操作未完成")
-	status.text="星球 %d · 金币 %d · 本星球 %d 人"%[int(packet.scene_id),int(packet.gold),int(packet.online_count)]
+	status.text="星球 %d · 金币 %d · 本星球 %d 人"%[int(packet.planet_id),int(packet.gold),int(packet.online_count)]
 	if not markers.is_empty():status.text+=" · %d 位队友在附近"%markers.size()
 	if not result.is_empty():status.text+="\n"+result
 	deadline=Time.get_ticks_msec()+10000

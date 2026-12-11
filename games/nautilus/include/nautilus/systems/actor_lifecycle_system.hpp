@@ -10,7 +10,6 @@ public:
         ActionSystem& actions,CombatExecutor& combat,SpatialSystem& spatial,const WorldSystem& world)
         :config_(config),planet_(planet),actors_(actors),characters_(characters),inventory_system_(inventory),
          action_system_(actions),combat_executor_(combat),spatial_system_(spatial),world_(world){}
-    void register_templates(const std::filesystem::path& root);
     void initialize_actors();
     void spawn_wildlife();
     void spawn_combatants(const std::filesystem::path& root,const std::string& yaml={});

@@ -28,14 +28,13 @@ void NpcSystem::update(NpcStep& step,double dt){
     // 在线玩家中选最近的观察点，避免访客附近的 NPC 被远景预算降级。
     observers_.clear();
     for(const auto& actor:step.actors)if(actor.session)observers_.push_back(actor.pose.p);
-    if(observers_.empty())return;
     for(size_t i=0;i<step.actors.size();++i){
         auto& a=step.actors[i];
         if(a.player_id)continue;
         const bool forced=a.mode!=NAUTILUS_IDLE||a.state.body().timeline.active()||a.state.equipment().timeline.active()||a.pending_item||a.status.staggered()||a.status.push_remaining_s>0||
             (step.effects.is_combat_focus&&step.effects.is_combat_focus(step.effects.user,a.id));
         const auto previous=a.simulation_lod;
-        Vec3 nearest=observers_.front();
+        Vec3 nearest=observers_.empty()?a.pose.p:observers_.front();
         for(auto p:observers_)if(dot(p,a.pose.p)>dot(nearest,a.pose.p))nearest=p;
         a.simulation_lod=step.significance.classify(nearest,a.pose.p,thresholds,previous,forced);
         if(a.simulation_lod<previous){

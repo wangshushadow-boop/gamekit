@@ -240,15 +240,10 @@ void Game::apply_rules(const std::filesystem::path& root,const std::string& path
             action_system_.clear_definition_references();
             ability_system_=std::move(abilities);weapon_system_=std::move(weapons);
         }
-    }else if(std::filesystem::path(path).parent_path()=="templates/character"){
-        auto candidate=gamekit::character::load_template(root/path);
-        if(!candidate||candidate.value.id!="nautilus_"+std::filesystem::path(path).stem().string()||
-           characters_.replace_template(std::move(candidate.value),validate_only)!=gamekit::character::CharacterError::none)
-            throw std::runtime_error("角色模板无效");
-    }else if(std::filesystem::path(path).parent_path()=="templates/equipment"||std::filesystem::path(path).parent_path()=="templates/inventory"){
-        inventory_system_.apply_template(root,path,combat_executor_.geometry(),validate_only);
-    }else if(path=="templates/economy/shop.yaml"){
-        economy_system_.apply_prices(root,validate_only);
+    }else if(std::filesystem::path(path).parent_path()=="templates/character"||
+             std::filesystem::path(path).parent_path()=="templates/equipment"||
+             std::filesystem::path(path).parent_path()=="templates/inventory"||path=="templates/economy/shop.yaml"){
+        domain_->apply_rules(root,path,validate_only);
     }else throw std::runtime_error("未知规则配置");
 }
 void Game::apply_tuning(uint32_t domain,const char* yaml,bool validate_only){

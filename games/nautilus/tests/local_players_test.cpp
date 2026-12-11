@@ -87,7 +87,7 @@ int main(int argc,char** argv){
     CHECK(revived->self!=first->self);
     CHECK(revived->inventory.state.gold==first->inventory.state.gold);
     CHECK(count(*revived,"nautilus_wood")==count(*first,"nautilus_wood") && count(*revived,"nautilus_sword")==count(*first,"nautilus_sword"));
-    CHECK(battle.leave_player(guest)&&battle.update(20)==0);
+    CHECK(battle.leave_player(guest)&&!battle.has_players());
     CHECK(battle.arrive_player(saved_first)&&battle.update(20)==1);
     std::cout<<"共享采集、家园权限、独立钱包、会话重连及离线战斗通过\n";
 }

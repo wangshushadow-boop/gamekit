@@ -9,16 +9,24 @@ namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
-void EconomySystem::initialize(const std::filesystem::path& root,const Config& config){
+void EconomySystem::load_catalog(const std::filesystem::path& root){
+    if(storage_->loaded)return;
     auto market=value(ec::load_template(root/"templates/economy/shop.yaml"));
     require(economy_.register_currency(market.currency_id)==ECONOMY_OK,"currency");
     currency_=market.currency_id;
     require(economy_.register_market(std::move(market))==ECONOMY_OK,"market");
+    storage_->loaded=true;
+}
+void EconomySystem::initialize(const std::filesystem::path& root,const Config& config){
+    load_catalog(root);
     merchant_wallet_=create_wallet(config.merchant_gold);
+}
+EconomySystem::~EconomySystem(){
+    if(merchant_wallet_)try{restore_member_gold(merchant_wallet_,0);economy_.destroy_wallet(merchant_wallet_);}catch(...){}
 }
 uint64_t EconomySystem::create_wallet(uint64_t gold){
     auto wallet=value(economy_.create_wallet(currency_));
-    if(gold)require(economy_.deposit(next_request_++,wallet,gold)==ECONOMY_OK,"initialize wallet balance");
+    if(gold&&economy_.deposit(next_request_++,wallet,gold)!=ECONOMY_OK){economy_.destroy_wallet(wallet);throw std::runtime_error("initialize wallet balance");}
     return wallet;
 }
 uint64_t EconomySystem::balance(uint64_t wallet)const{return value(economy_.balance(wallet));}

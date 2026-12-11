@@ -38,12 +38,13 @@ void send_frame(Game& g,const std::vector<PlanetConnection*>& peers,Clock::time_
         p.wire.sent=now;
         const bool include_map=p.needs_map||p.collision_revision!=g.physics_scene_revision();
         p.wire.output=snapshot(g,view,(p.player.owner ? 1 : 2),p.player.result,world,p.interest,online.size(),p.pending_hits,include_map,p.player.movement_ack);
-        p.wire.output.insert(1,scene_fields(p));
+        p.wire.output.insert(1,"\"planet_id\":"+std::to_string(g.planet_id())+","+scene_fields(p));
         if(p.needs_map){
             std::ostringstream directory;
             directory<<"\"destinations\":[";
             bool first=true;
-            for(const auto& entry:universe.planets()){
+            for(const auto& entry:universe.planets(p.player.binding.address.universe_id)){
+                if(!entry.scene_id)continue;
                 if(!first)directory<<',';
                 first=false;
                 const auto& planet=entry.data;

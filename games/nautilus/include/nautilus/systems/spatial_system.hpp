@@ -17,6 +17,7 @@ public:
         surface_motion_=surface;vertical_motion_=vertical;motion_user_=user;
     }
     void rebuild(const ActorRegistry& actors,std::span<const nautilus_bush> bushes,std::span<const nautilus_resource> resources);
+    void rebuild_actors(const ActorRegistry& actors) noexcept;
     void update_actor(const ActorRegistry& actors,const ActorRuntime& actor) noexcept;
     void append_bush(size_t index,Vec3 p) noexcept;
     std::vector<size_t> actors_near(Vec3 p,double range,size_t count) const{return nearby(actor_index_,p,range,count);}

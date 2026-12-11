@@ -36,16 +36,9 @@ nautilus_error PlayerAssetsSystem::bind_quickslot(ActorRuntime& actor,uint32_t s
 nautilus_error PlayerAssetsSystem::bind_quickslot_item(ActorRuntime& actor,uint32_t slot,uint64_t item){
     auto& slots=actor.quickslots;
     if(slot>=slots.size())return NAUTILUS_INVALID_ARGUMENT;
-    if(item){
-        const auto gear=inventory_system_.item_gear_for(actor.id,item);
-        if(!gear)return NAUTILUS_DENIED;
-        const auto target=inventory_system_.gear_slot(gear-1);
-        if(target!=gamekit::equipment::Slot::main_hand&&target!=gamekit::equipment::Slot::off_hand)return NAUTILUS_DENIED;
-    }
-    if(slots[slot]==item)return NAUTILUS_OK;
-    if(actor.pending_item==slots[slot])actor.pending_item=0;
-    if(item)std::replace(slots.begin(),slots.end(),item,uint64_t{0});
-    slots[slot]=item;
+    const auto old=slots[slot];
+    if(!inventory_system_.bind_quickslot(actor.id,slots,slot,item))return NAUTILUS_DENIED;
+    if(old!=item&&actor.pending_item==old)actor.pending_item=0;
     return NAUTILUS_OK;
 }
 

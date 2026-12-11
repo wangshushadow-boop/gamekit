@@ -3,13 +3,22 @@
 namespace nautilus {
 void SpatialSystem::rebuild(const ActorRegistry& actors,std::span<const nautilus_bush> bushes,std::span<const nautilus_resource> resources){
     const double cell=scheduler_.config().cell_m;
-    actor_index_.clear(cell);bush_index_.clear(cell);resource_index_.clear(cell);
+    rebuild_actors(actors);bush_index_.clear(cell);resource_index_.clear(cell);
     if(scheduler_.config().spatial_index){
-        for(size_t i=0;i<actors.size();++i)actor_index_.update(i,scale(actors[i].pose.p,config_.radius));
         for(size_t i=0;i<bushes.size();++i)bush_index_.update(i,scale(bushes[i].p,config_.radius));
         for(size_t i=0;i<resources.size();++i)resource_index_.update(i,scale(resources[i].p,config_.radius));
     }
-    actor_index_valid_=true;invalidate_obstacles();
+    invalidate_obstacles();
+}
+void SpatialSystem::rebuild_actors(const ActorRegistry& actors) noexcept{
+    // 角色挂载变化不使静态地形和建筑碰撞失效。分配失败退回全量查询。
+    actor_index_valid_=false;
+    try{
+        actor_index_.clear(scheduler_.config().cell_m);
+        if(scheduler_.config().spatial_index)for(size_t i=0;i<actors.size();++i)
+            actor_index_.update(i,scale(actors[i].pose.p,config_.radius));
+        actor_index_valid_=true;
+    }catch(...){}
 }
 void SpatialSystem::update_actor(const ActorRegistry& actors,const ActorRuntime& actor) noexcept{
     if(!scheduler_.config().spatial_index||!actor_index_valid_)return;

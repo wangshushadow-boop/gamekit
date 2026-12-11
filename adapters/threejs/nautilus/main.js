@@ -104,7 +104,7 @@ function receive(packet,config,art){
     }
     if(packet.destinations){
         $('destinations').replaceChildren(...packet.destinations.map(p=>new Option('星球 '+p.id,p.id)));
-        $('destinations').value=String(packet.scene_id);
+        $('destinations').value=String(packet.planet_id);
     }
     if(packet.map){actorCache.clear();combatCache.clear();reliableTicks.clear();poses.clear();remoteBuffers.clear();}
     for(const id of packet.left){
@@ -147,7 +147,7 @@ function receive(packet,config,art){
         $('items').replaceChildren(...items.map(([id,,name,count])=>new Option(name+' ×'+count,id)));
         if(items.some(x=>String(x[0])===selected))$('items').value=selected;
     }
-    status.textContent='星球 '+packet.scene_id+' · 本星球 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
+    status.textContent='星球 '+packet.planet_id+' · 本星球 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
     if(packet.result===8)status.textContent+=' · 无法前往所选星球';
 }
 let joinTimeout=0;

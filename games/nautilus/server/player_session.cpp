@@ -43,7 +43,7 @@ bool PlayerSession::receive(Universe& world, const std::array<std::string, 2>& c
         if(!(join>>op>>code>>login_key)||op!="JOIN1"||!(join>>std::ws).eof())return false;
         const bool host_ticket=code==codes[0];
         if(!host_ticket&&code!=codes[1])return false;
-        auto joined=world.connect_player(login_key,host_ticket);
+        auto joined=world.connect_player(login_key);
         if(!joined)return false;
         owner=host_ticket;
         binding=*joined;
@@ -59,12 +59,12 @@ bool PlayerSession::receive(Universe& world, const std::array<std::string, 2>& c
     if(payload.starts_with("V ")){
         std::istringstream request(payload.substr(2));
         int64_t seq;
-        SceneAddress target;
-        if(!(request>>seq>>target.universe_id>>target.scene_id)||seq<=0||!(request>>std::ws).eof())return false;
+        uint64_t universe,planet;
+        if(!(request>>seq>>universe>>planet)||seq<=0||!(request>>std::ws).eof())return false;
         if(static_cast<uint64_t>(seq)<=reliable_seq)return true;
         reliable_seq=static_cast<uint64_t>(seq);
         result=NAUTILUS_UNKNOWN_PLANET;
-        if(auto next=world.move_player(binding.player_id,target)){
+        if(auto next=world.visit_planet(binding.player_id,universe,planet)){
             if(binding.address!=next->address){++epoch;applied=0;}
             binding=*next;
             result=NAUTILUS_OK;
@@ -78,7 +78,7 @@ bool PlayerSession::receive(Universe& world, const std::array<std::string, 2>& c
         tuning_ack=static_cast<uint64_t>(seq);
         tuning_reply=true;
         tuning_error.clear();
-        if(!owner)tuning_error="只有世界主人可以修改联机规则";
+        if(!owner)tuning_error="只有宿主管理员可以修改联机规则";
         else if(tuning_ack<=reliable_seq)tuning_error="调参请求已过期";
         else{
             reliable_seq=tuning_ack;

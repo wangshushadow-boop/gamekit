@@ -351,12 +351,12 @@ nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t 
     }catch(const std::bad_alloc&){return NAUTILUS_INTERNAL_ERROR;}catch(...){return NAUTILUS_CONFIG_ERROR;}
 }
 nautilus_error nautilus_get_universe(const nautilus_context* c,nautilus_universe_state* out){
-    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;*out=c->universe->state();return NAUTILUS_OK;
+    if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;return guard([&]{*out=c->universe->state();return NAUTILUS_OK;});
 }
 nautilus_error nautilus_get_planets(const nautilus_context* c,nautilus_planet_record* out,uint32_t capacity){
     if(!c||(capacity&&!out))return NAUTILUS_INVALID_ARGUMENT;
-    const auto rows=c->universe->planets();if(rows.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
-    for(size_t i=0;i<rows.size();++i)out[i]=rows[i].data;return NAUTILUS_OK;
+    return guard([&]{const auto rows=c->universe->planets();if(rows.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
+        for(size_t i=0;i<rows.size();++i)out[i]=rows[i].data;return NAUTILUS_OK;});
 }
 nautilus_error nautilus_get_weather(const nautilus_context* c,uint64_t id,nautilus_weather_state* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;

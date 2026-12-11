@@ -12,12 +12,10 @@ namespace nautilus {
 namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 }
-Game::Game(SceneInit,const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation)
-    :config_(load_config(root/"world.yaml",generation.world)),scheduler_(load_performance_config(root/"templates/performance.yaml")),significance_(load_lod_config(root/"templates/lod.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),planet_(root,style,seed,config_.radius,generation.terrain),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),action_effects()),planet_id_(planet_id),environment_system_(root,style,planet_.seed(),planet_id_,scheduler_){
+Game::Game(SceneInit,const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation,std::shared_ptr<CharacterDomain> domain)
+    :config_(load_config(root/"world.yaml",generation.world)),scheduler_(load_performance_config(root/"templates/performance.yaml")),significance_(load_lod_config(root/"templates/lod.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),planet_(root,style,seed,config_.radius,generation.terrain),domain_(domain?std::move(domain):std::make_shared<CharacterDomain>(root,generation.world)),characters_(domain_->characters()),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),action_effects()),planet_id_(planet_id),environment_system_(root,style,planet_.seed(),planet_id_,scheduler_){
     set_time(0);
     require(planet_id_,"scene identity");
-    actor_lifecycle_.register_templates(root);
-    inventory_system_.load_templates(root);
     ability_system_.load(root);
     weapon_system_.load(root,ability_system_,inventory_system_.catalog());
     combat_executor_.load_geometry(root);
@@ -28,9 +26,11 @@ Game::Game(SceneInit,const std::filesystem::path& root,uint32_t seed,uint64_t pl
     combat_system_.load_rules(root);
     npc_system_.load_rules(root);
     world_system_.initialize();
-    actor_lifecycle_.initialize_actors();actor_lifecycle_.spawn_wildlife();actor_lifecycle_.spawn_combatants(root,generation.actors);
-    world_system_.rebuild_spatial();world_system_.refresh_obstacles();
-    for(auto& actor:actors_)actor.state.configure(group_rules_);
+    try{
+        actor_lifecycle_.initialize_actors();actor_lifecycle_.spawn_wildlife();actor_lifecycle_.spawn_combatants(root,generation.actors);
+        world_system_.rebuild_spatial();world_system_.refresh_obstacles();
+        for(auto& actor:actors_)actor.state.configure(group_rules_);
+    }catch(...){release_scene_actors();throw;}
 }
 Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation)
     :Game(SceneInit{},root,seed,planet_id,style,generation){
@@ -39,8 +39,15 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     bind_local(session);
     set_planet_owner(player_id);
 }
+Game::~Game(){release_scene_actors();}
+void Game::release_scene_actors() noexcept{
+    // 玩家资产由角色域管理。场景回收只负责自己生成的 NPC，不能级联销毁玩家。
+    for(const auto& actor:actors_)if(!actor.player_id)try{
+        inventory_system_.release_actor(actor.id);characters_.destroy(actor.id);
+    }catch(...){}
+}
 void Game::grant_starter_items(){
-    require(player_assets_.grant_starter_items(player_actor().id),"初始物资发放失败");
+    require(domain_->grant_starter_items(player_actor().id),"初始物资发放失败");
 }
 ActionEffects Game::action_effects() noexcept{
     return {this,
@@ -141,7 +148,6 @@ void Game::set_motion(Vec3 movement,Vec3 facing,uint32_t action){
     PlayerController::set_motion(player_actor(),movement,facing,action);
 }
 uint32_t Game::update(double elapsed_ms){
-    if(std::none_of(members_.begin(),members_.end(),[&](const Member& m){return actors_[m.index].session!=0;}))return 0;
     profiler_.begin(elapsed_ms);npc_system_.begin_frame();
     const auto steps=clock_.accumulate(elapsed_ms);
     for(uint32_t i=0;i<steps;++i)step();

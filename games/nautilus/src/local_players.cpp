@@ -10,99 +10,81 @@ uint64_t Game::join_player(uint64_t id){
 }
 
 uint64_t Game::join_member(uint64_t id,const PlayerData* saved,bool starter_kit){
-    if(!id||last_session_==UINT64_MAX||(saved&&saved->player_id!=id))return 0;
-    for(const auto& member:members_)if(actors_[member.index].player_id==id)return 0;
+    if(!id||(saved&&saved->player_id!=id))return 0;
+    auto handle=domain_->create(saved,starter_kit);
+    if(!handle)return 0;
+    const auto placement=saved&&saved->current_planet_id==planet_id_?std::optional<ScenePose>{ScenePose{{saved->p,saved->f},saved->motion}}:std::nullopt;
+    uint64_t session=0;
+    try{session=attach_character(id,*handle,placement);}catch(...){domain_->destroy(*handle);throw;}
+    if(!session)domain_->destroy(*handle);
+    return session;
+}
+uint64_t Game::attach_character(uint64_t player,const CharacterHandle& handle,const std::optional<ScenePose>& placement){
+    if(!player||!handle.actor||!handle.wallet||last_session_==UINT64_MAX||actors_.index_of(handle.actor))return 0;
+    if(!characters_.get_snapshot(handle.actor))return 0;
+    for(const auto& member:members_)if(actors_[member.index].player_id==player)return 0;
     world_system_.refresh_obstacles();
-    auto spawn=saved&&saved->current_planet_id==planet_id_?std::optional<Pose>{{saved->p,saved->f}}:movement_system_.player_spawn();
+    const auto spawn=placement?std::optional<Pose>{placement->pose}:movement_system_.player_spawn();
     if(!spawn||!valid_pose(*spawn))return 0;
 #ifdef NAUTILUS_PLANET_PHYSICS
-    // Jolt 的刚体池创建后大小固定，角色增长时按倍数重建静态碰撞场景。
-    if(physics_actor_capacity_ && actors_.size()+1>physics_actor_capacity_)enable_planet_physics();
+    if(physics_actor_capacity_&&actors_.size()+1>physics_actor_capacity_)enable_planet_physics();
 #endif
     ActorRuntime actor;
+    actor.id=handle.actor;actor.wallet_id=handle.wallet;actor.player_id=player;
+    actor.collection_mask=handle.collection_mask;actor.quickslots=handle.quickslots;
     actor.pose=actor.nest=*spawn;
-    actor.player_id=id;
-    actor.enable_weapon_control();
-    actor.state.configure(group_rules_);
-    const auto created=characters_.create("nautilus_player");
-    if(!created)return 0;
-    actor.id=created.value;
-    // 首次加入发放基础物资。重连不重复发放。
-    const auto bag_count=saved?saved->bag_names.size():config_.bag_count;
-    if(!inventory_system_.create_actor_bags(actor.id,bag_count) ||
-       (!saved && (inventory_system_.give(actor.id,"nautilus_tool")!=gamekit::inventory::InventoryError::none ||
-                   (starter_kit&&(!player_assets_.grant_starter_items(actor.id) ||
-                   !player_assets_.equip_starter_main_hand(actor.id)))))){
-        inventory_system_.release_actor(actor.id);
-        characters_.destroy(actor.id);
-        return 0;
+    actor.enable_weapon_control();actor.state.configure(group_rules_);
+    if(placement){
+        actor.height_=placement->motion.height_m;actor.vertical_speed_=placement->motion.vertical_speed_mps;
+        actor.support_offset_m=placement->motion.support_offset_m;actor.control->air_jump_ready_=placement->motion.air_jump_ready;
     }
-    if(saved&&!restore_member(actor,*saved)){
-        inventory_system_.release_actor(actor.id);
-        characters_.destroy(actor.id);
-        return 0;
-    }
-    actor.wallet_id=economy_system_.create_wallet(saved?saved->gold:config_.player_gold);
-    actor.session=++last_session_;
-    // 玩家区紧凑存放；没有固定主角色下标，NPC 索引在结构变动后重建。
+    const auto session=last_session_+1;
     const auto index=members_.size();
-    actors_.insert(std::move(actor),index);
+    members_.reserve(index+1);
+    actor.session=session;
+    session_members_.emplace(session,index);
+    try{actors_.insert(std::move(actor),index);}
+    catch(...){session_members_.erase(session);throw;}
     members_.push_back({index,0});
-    session_members_.emplace(last_session_,members_.size()-1);
-    world_system_.rebuild_spatial();
-    return last_session_;
+    last_session_=session;
+    spatial_system_.rebuild_actors(actors_);
+    return session;
 }
-
+CharacterHandle Game::character_handle(uint64_t session)const{
+    const auto& actor=actors_[members_.at(session_members_.at(session)).index];
+    return {actor.id,actor.wallet_id,actor.collection_mask,actor.quickslots};
+}
+ScenePose Game::character_pose(uint64_t session)const{
+    const auto& actor=actors_[members_.at(session_members_.at(session)).index];
+    return {actor.pose,{actor.height_,actor.vertical_speed_,actor.support_offset_m,actor.control->air_jump_ready_}};
+}
 PlayerData Game::capture_member(uint64_t session) const {
-    return capture_member_data(members_.at(session_members_.at(session)));
-}
-
-PlayerData Game::capture_member_data(const Member& member) const {
-    const auto& actor=actors_[member.index];
-    const auto stats=player_assets_.attributes_for(actor);
-    const auto gold=economy_system_.balance(actor.wallet_id);
-    PlayerData data{actor.player_id,0,planet_id_,gold,actor.pose.p,actor.pose.f,stats.health,actor.collection_mask};
-    data.motion={actor.height_,actor.vertical_speed_,actor.support_offset_m,actor.control->air_jump_ready_};
-    data.stamina=stats.stamina;
-    data.quickslots=actor.quickslots;
-    inventory_system_.capture(actor.id,data);
+    const auto& actor=actors_[members_.at(session_members_.at(session)).index];
+    PlayerData data;static_cast<CharacterData&>(data)=domain_->capture(character_handle(session));
+    data.player_id=actor.player_id;data.current_planet_id=planet_id_;
+    const auto placement=character_pose(session);
+    data.p=placement.pose.p;data.f=placement.pose.f;data.motion=placement.motion;
     return data;
 }
-
-bool Game::restore_member(ActorRuntime& actor,const PlayerData& saved){
-    if(saved.collection_mask>127)return false;
-    if(!player_assets_.restore_bags(actor,saved))return false;
-    const auto stats=player_assets_.attributes_for(actor);
-    if(saved.hp<=0||saved.hp>stats.max_health||!characters_.apply_health_delta(actor.id,float(saved.hp-stats.health)))return false;
-    if(saved.stamina&&(*saved.stamina>stats.max_stamina||
-       !characters_.apply_stamina_delta(actor.id,float(*saved.stamina-stats.stamina))))return false;
-    const auto motion=saved.current_planet_id==planet_id_?saved.motion:SavedPlayerMotion{};
-    actor.height_=motion.height_m;
-    actor.vertical_speed_=motion.vertical_speed_mps;
-    actor.support_offset_m=motion.support_offset_m;
-    actor.control->air_jump_ready_=motion.air_jump_ready;
-    actor.collection_mask=saved.collection_mask;
-    return true;
-}
-
-uint64_t Game::arrive_player(const PlayerData& saved){
-    return join_member(saved.player_id,&saved);
-}
+uint64_t Game::arrive_player(const PlayerData& saved){return join_member(saved.player_id,&saved);}
 void Game::bind_local(uint64_t session){
     if(!session_members_.contains(session))throw std::invalid_argument("unknown local session");
-    // 本地 C ABI 只绑定自己的角色；服务端不绑定任何本地角色。
     local_session_=session;
 }
 bool Game::restore_split(const PlayerData& player,const PlanetProgress& world){
-    if(tick_||player.current_planet_id!=planet_id_)return false;
+    // 诊断候选实例：角色资产先独立校验，正式读档由宿主整体替换候选。
+    if(tick_||player.current_planet_id!=planet_id_||!valid_pose({player.p,player.f})||
+       !world_system_.validate_progress(world)||world.merchant_tool_stock>1)return false;
+    auto candidate=domain_->create(&player);
+    if(!candidate)return false;
     if(local_session_)leave_player(local_session_);
-    if(!restore_planet(world))return false;
-    const auto session=arrive_player(player);
-    if(!session)return false;
+    if(!restore_planet(world)){domain_->destroy(*candidate);return false;}
+    const auto session=attach_character(player.player_id,*candidate,ScenePose{{player.p,player.f},player.motion});
+    if(!session){domain_->destroy(*candidate);return false;}
     bind_local(session);
     return true;
 }
-bool Game::leave_player(uint64_t session){
+bool Game::detach_character(uint64_t session){
     const auto it=session_members_.find(session);
     if(it==session_members_.end())return false;
     const auto member_index=it->second;
@@ -113,22 +95,37 @@ bool Game::leave_player(uint64_t session){
     action_system_.clear_actor_actions(actor);
     combat_executor_.remove_arrows(actor.id);
     for(auto& other:actors_){
-        if(other.target_id==actor.id){other.target_id=0;other.ai_goal_valid=false;}
-        if(other.ai_follow==actor.id){other.ai_follow=0;other.ai_goal_valid=false;}
+        if(other.id==actor_id)continue;
+        const bool targeted=other.target_id==actor_id||
+            (other.combat&&(other.combat->melee_target_.value_or(0)==actor_id||
+             other.combat->attack_press_target_==actor_id||other.combat->projectile_target_==actor_id));
+        if(targeted){action_system_.clear_actor_actions(other);other.target_id=0;other.ai_goal_valid=false;}
+        if(other.pursuit.target==actor_id)other.pursuit={};
+        if(other.ai_follow==actor_id||other.ai_observed_player==actor_id){other.ai_follow=other.ai_observed_player=0;other.ai_goal_valid=false;}
+        if(other.control)std::erase_if(other.control->actions_,[&](const auto& command){
+            return command.kind!=actor_switch_command&&command.locked_id==actor_id;
+        });
+        const auto* buffered=other.state.body().buffer.peek();
+        if(buffered&&buffered->payload.locked_id==actor_id&&buffered->payload.kind!=actor_switch_command)
+            other.state.body().buffer.clear();
     }
     session_members_.erase(it);
-    // 所有玩家经过完全相同的释放路径，宇宙层在调用前已捕获持久数据。
+    // 解绑只移除场景运行壳，不改变角色域中的资产归属。
     if(local_session_==session)local_session_=0;
-    inventory_system_.release_actor(actor_id);
-    economy_system_.release_wallet(actor.wallet_id);
-    if(characters_.destroy(actor_id)!=gamekit::character::CharacterError::none)
-        throw std::logic_error("release actor failed");
     actors_.erase(actor_id);
     members_.erase(members_.begin()+static_cast<std::ptrdiff_t>(member_index));
     for(auto& remaining:members_)if(remaining.index>member.index)--remaining.index;
     for(auto& [id,index]:session_members_)if(index>member_index)--index;
     online_slots_.clear();
-    world_system_.rebuild_spatial();
+    spatial_system_.rebuild_actors(actors_);
+    return true;
+}
+
+bool Game::leave_player(uint64_t session){
+    if(!session_members_.contains(session))return false;
+    const auto handle=character_handle(session);
+    if(!detach_character(session))return false;
+    domain_->destroy(handle);
     return true;
 }
 

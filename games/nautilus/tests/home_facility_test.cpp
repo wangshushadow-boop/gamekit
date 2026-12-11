@@ -29,8 +29,10 @@ nautilus_error restore(nautilus_context* ctx, const YAML::Node& data) {
 }
 
 YAML::Node home_progress(const YAML::Node& data) {
-    for (const auto& row : data["planets"])
-        if (row["planet_id"].as<uint64_t>() == home_planet) return row["progress"];
+    for(const auto& mount:data["relationships"]["scene_mounts"])
+        if(mount["planet_id"].as<uint64_t>()==home_planet)
+            for(const auto& row:data["scenes"])
+                if(row["scene_id"].as<uint64_t>()==mount["scene_id"].as<uint64_t>())return row["progress"];
     std::abort();
 }
 
@@ -175,7 +177,7 @@ void finish_offline(nautilus_context* ctx, uint64_t id) {
 void check_full_bag_claim(nautilus_context* ctx, uint64_t furnace) {
     const auto ready = saved(ctx);
     auto full = YAML::Clone(ready);
-    auto stacks = full["players"][0]["stacks"];
+    auto stacks = full["characters"][0]["stacks"];
     std::set<std::pair<uint32_t,uint32_t>> occupied;
     for (const auto& row : stacks)
         occupied.emplace(row["bag_index"].as<uint32_t>(), row["slot_index"].as<uint32_t>());
@@ -224,11 +226,11 @@ void production(nautilus_context* ctx) {
     nautilus_player_attributes a{};
     CHECK(nautilus_get_player_attributes(ctx, &a) == NAUTILUS_OK);
     auto player_state = saved(ctx);
-    player_state["players"][0]["hp"] = a.max_health;
+    player_state["characters"][0]["hp"] = a.max_health;
     CHECK(restore(ctx, player_state) == NAUTILUS_OK);
     CHECK(nautilus_facility_action(ctx, 0, NAUTILUS_USE_PILL, 0, 0) == NAUTILUS_FULL_HEALTH);
     CHECK(stack(ctx, "nautilus_healing_pill").quantity == 1);
-    player_state["players"][0]["hp"] = 1;
+    player_state["characters"][0]["hp"] = 1;
     CHECK(restore(ctx, player_state) == NAUTILUS_OK);
     CHECK(nautilus_facility_action(ctx, 0, NAUTILUS_USE_PILL, 0, 0) == NAUTILUS_OK);
     CHECK(nautilus_get_player_attributes(ctx, &a) == NAUTILUS_OK && a.health > 1 && a.health <= a.max_health);

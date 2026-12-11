@@ -1,5 +1,4 @@
 #include "nautilus/systems/actor_lifecycle_system.hpp"
-#include "gamekit/character/template_loader.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -15,12 +14,6 @@ constexpr const char* kinds[]={"player","rabbit","beast"};
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
-void ActorLifecycleSystem::register_templates(const std::filesystem::path& root){
-    for(auto kind:kinds) {
-        auto d=value(ch::load_template(root/"templates/character"/(std::string(kind)+".yaml")));
-        require(characters_.register_template(std::move(d))==ch::CharacterError::none,"character template");
-    }
-}
 void ActorLifecycleSystem::initialize_actors(){
     const double x[]={-6,5,7},z[]={-3,-6,-8};
     for(size_t i=0;i<3;++i){
@@ -29,7 +22,8 @@ void ActorLifecycleSystem::initialize_actors(){
         actor.home_rabbit=i==0;
         actor.pose=actor.nest=place(x[i],z[i],config_.radius);
         actor.id=create_actor(actor.kind);
-        actors_.append(std::move(actor));
+        const auto id=actor.id;
+        try{actors_.append(std::move(actor));}catch(...){characters_.destroy(id);throw;}
     }
 }
 void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,const std::string& yaml){
@@ -60,7 +54,10 @@ void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,co
             actor.random_spawn=scattered;
             if(scattered)require(random_combatant_pose(actor.pose,total-count+instance,instance<2),"星球可用敌人出生空间不足");
             actor.nest=actor.pose;
-            actor.id=create_actor(actor.kind,faction);actor.enable_weapon_control();
+            actor.id=create_actor(actor.kind,faction);
+            const auto id=actor.id;
+            try{
+            actor.enable_weapon_control();
             for(const auto& item:row["gear"]){
                 const auto gear=inventory_system_.gear_index(item.as<std::string>());
                 require(gear>=0&&inventory_system_.equip_npc(actor.id,static_cast<uint32_t>(gear+1)),"combatant gear");
@@ -76,6 +73,7 @@ void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,co
                 if(held)actor.ai_weapon_items.push_back(held);
             }
             actors_.append(std::move(actor));
+            }catch(...){inventory_system_.release_actor(id);characters_.destroy(id);throw;}
         }
     }
 }
@@ -152,7 +150,8 @@ void ActorLifecycleSystem::spawn_wildlife(){
                 const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
                 if(!safe_spawn(p))continue;
                 ActorRuntime a;a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};a.id=create_actor(kind);
-                actors_.append(std::move(a));break;
+                const auto id=a.id;
+                try{actors_.append(std::move(a));}catch(...){characters_.destroy(id);throw;}break;
             }
             if(actors_.size()==before)throw std::runtime_error("星球可用出生空间不足");
         }

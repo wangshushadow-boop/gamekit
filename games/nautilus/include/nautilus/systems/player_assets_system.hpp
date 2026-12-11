@@ -13,8 +13,6 @@ public:
         :config_(config),actors_(actors),characters_(characters),inventory_system_(inventory),economy_system_(economy),
          action_system_(actions),weapon_system_(weapons),ability_system_(abilities),messages_(messages){}
     void validate_catalog()const;
-    bool grant_starter_items(ActorId actor);
-    bool equip_starter_main_hand(ActorId actor);
     auto owned_count(ActorId actor,std::string_view item)const{return inventory_system_.owned_count(actor,item);}
     bool consume_one(ActorId actor,std::string_view item){return inventory_system_.consume_one(actor,item);}
     auto give(ActorId actor,std::string_view item,uint32_t quantity=1){return inventory_system_.give(actor,item,quantity);}
@@ -31,7 +29,6 @@ public:
     nautilus_error equip_item(ActorRuntime& actor,uint64_t item_id,int32_t target_slot);
     nautilus_error unequip_slot(ActorRuntime& actor,uint32_t slot,int32_t bag,uint32_t cell);
     void equip_tool(ActorRuntime& actor,bool steel=true);
-    bool restore_bags(ActorRuntime& actor,const PlayerData& player);
     nautilus_instance_quickbar instance_quickbar(const ActorRuntime& actor)const;
     nautilus_quickbar quickbar(const ActorRuntime& actor)const;
     nautilus_error bind_quickslot(ActorRuntime& actor,uint32_t slot,uint32_t gear);
