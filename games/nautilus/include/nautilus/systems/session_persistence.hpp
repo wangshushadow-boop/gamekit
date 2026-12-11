@@ -10,7 +10,6 @@ public:
         uint64_t player_id,uint64_t planet_id,const uint64_t& tick)
         :config_(config),actors_(actors),characters_(characters),inventory_system_(inventory),economy_system_(economy),
          player_assets_(assets),world_system_(world),player_id_(player_id),planet_id_(planet_id),tick_(tick){}
-    PlayerData capture_player()const;
     PlanetProgress capture_planet(uint64_t tick)const;
     bool restore_split(const PlayerData&,const PlanetProgress&);
 private:

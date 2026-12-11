@@ -38,8 +38,8 @@ public:
     Vec3 rock()const noexcept{return rock_;}
     Vec3 home()const noexcept{return home_;}
     uint64_t friendship()const noexcept{return friendship_;}
-    void set_collection_mask(uint32_t mask)noexcept{collection_mask_=mask;}
-    uint32_t collection_mask()const noexcept{return collection_mask_;}
+    void set_collection_mask(uint32_t mask)noexcept{actors_.player().collection_mask=mask;}
+    uint32_t collection_mask()const noexcept{return actors_.player().collection_mask;}
     const auto& bushes()const noexcept{return bushes_;}
     const auto& resources()const noexcept{return resources_;}
     const auto& scenery()const noexcept{return scenery_;}
@@ -76,7 +76,6 @@ private:
     PlayerAssetsSystem& assets_;
     MessageSink messages_;
     uint64_t friendship_=0;
-    uint32_t collection_mask_=0;
     std::vector<nautilus_bush> bushes_;
     std::vector<nautilus_resource> resources_;
     std::vector<nautilus_scenery> scenery_;

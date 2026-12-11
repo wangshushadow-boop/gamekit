@@ -24,6 +24,14 @@ void ActorRegistry::append(ActorRuntime actor){
     rows_.push_back(std::move(actor));
     try{indices_.emplace(id,rows_.size()-1);}catch(...){rows_.pop_back();throw;}
 }
+void ActorRegistry::erase(ActorId id){
+    const auto it=indices_.find(id);
+    if(it==indices_.end())throw std::logic_error("unknown actor");
+    const auto index=it->second;
+    indices_.erase(it);
+    rows_.erase(rows_.begin()+static_cast<std::ptrdiff_t>(index));
+    for(size_t i=index;i<rows_.size();++i)indices_.at(rows_[i].id)=i;
+}
 std::optional<size_t> ActorRegistry::index_of(ActorId id) const noexcept{
     const auto it=indices_.find(id);
     return it==indices_.end()?std::nullopt:std::optional<size_t>(it->second);

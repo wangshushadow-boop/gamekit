@@ -8,21 +8,12 @@ bool SessionPersistence::restore_inventory_and_wallets(const PlayerData& player,
     if(!inventory_system_.restore_merchant_stock(world)||!player_assets_.restore_bags(player))return false;
     return economy_system_.restore_balances(config_,player,world);
 }
-PlayerData SessionPersistence::capture_player()const{
-    // 保存玩家无需构造整场 NPC 快照。
-    const auto& p=actors_.player().pose;const auto a=player_assets_.player_attributes();const auto e=player_assets_.shop(world_system_.near_shop());
-    PlayerData out{player_id_,0,planet_id_,e.gold,p.p,p.f,a.health,world_system_.collection_mask()};
-    const auto& actor=actors_.player();
-    out.motion={actor.height_,actor.vertical_speed_,actor.support_offset_m,actor.control->air_jump_ready_};
-    out.stamina=a.stamina;
-    out.quickslots=player_assets_.quickslots();
-    inventory_system_.capture(actor.id,out);
-    return out;
-}
 PlanetProgress SessionPersistence::capture_planet(uint64_t tick)const{
     PlanetProgress out;
-    const auto s=player_assets_.shop(world_system_.near_shop());out.saved_tick=tick;out.merchant_gold=s.merchant_gold;
-    out.merchant_berries=s.merchant_berries;out.merchant_seeds=s.merchant_seeds;out.merchant_tool_stock=s.merchant_tool_stock;
+    out.saved_tick=tick;out.merchant_gold=economy_system_.merchant_gold();
+    out.merchant_berries=inventory_system_.merchant_item_count("nautilus_berry");
+    out.merchant_seeds=inventory_system_.merchant_item_count("nautilus_seed");
+    out.merchant_tool_stock=inventory_system_.merchant_item_count("nautilus_steel_tool");
     world_system_.capture(out);return out;
 }
 bool SessionPersistence::restore_split(const PlayerData& player,const PlanetProgress& world){

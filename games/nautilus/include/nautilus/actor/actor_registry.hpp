@@ -19,6 +19,7 @@ public:
     auto end() const noexcept{return rows_.end();}
     void assign_id(size_t index,ActorId id);
     void append(ActorRuntime actor);
+    void erase(ActorId actor);
     std::optional<size_t> index_of(ActorId id) const noexcept;
 private:
     std::vector<ActorRuntime> rows_;

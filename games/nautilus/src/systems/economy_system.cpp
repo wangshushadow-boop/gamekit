@@ -13,23 +13,26 @@ void EconomySystem::initialize(const std::filesystem::path& root,const Config& c
     auto market=value(ec::load_template(root/"templates/economy/shop.yaml"));
     require(economy_.register_currency(market.currency_id)==ECONOMY_OK,"currency");
     currency_=market.currency_id;
-    player_wallet_=value(economy_.create_wallet(market.currency_id));
-    merchant_wallet_=value(economy_.create_wallet(market.currency_id));
     require(economy_.register_market(std::move(market))==ECONOMY_OK,"market");
-    if(config.player_gold)require(economy_.deposit(next_request_++,player_wallet_,config.player_gold)==ECONOMY_OK,"player gold");
-    if(config.merchant_gold)require(economy_.deposit(next_request_++,merchant_wallet_,config.merchant_gold)==ECONOMY_OK,"merchant gold");
+    player_wallet_=create_wallet(config.player_gold);
+    merchant_wallet_=create_wallet(config.merchant_gold);
 }
-uint64_t EconomySystem::create_guest_wallet(uint64_t gold){
+uint64_t EconomySystem::create_wallet(uint64_t gold){
     auto wallet=value(economy_.create_wallet(currency_));
-    if(gold)require(economy_.deposit(next_request_++,wallet,gold)==ECONOMY_OK,"guest gold");
+    if(gold)require(economy_.deposit(next_request_++,wallet,gold)==ECONOMY_OK,"initialize wallet balance");
     return wallet;
 }
 uint64_t EconomySystem::balance(uint64_t wallet)const{return value(economy_.balance(wallet));}
 void EconomySystem::restore_member_gold(uint64_t wallet,uint64_t gold){
-    if(!wallet)wallet=player_wallet_;
     const auto old=balance(wallet);
     if(old<gold)require(economy_.deposit(next_request_++,wallet,gold-old)==ECONOMY_OK,"restore gold");
     if(old>gold)require(economy_.withdraw(next_request_++,wallet,old-gold)==ECONOMY_OK,"restore gold");
+}
+void EconomySystem::release_wallet(uint64_t wallet){
+    // 已提交的离线数据接管资产；场景释放运行时钱包，不执行跨玩家转账。
+    require(wallet&&wallet!=player_wallet_&&wallet!=merchant_wallet_,"release actor wallet");
+    restore_member_gold(wallet,0);
+    require(economy_.destroy_wallet(wallet)==ECONOMY_OK,"destroy actor wallet");
 }
 void EconomySystem::apply_prices(const std::filesystem::path& root,bool validate_only){
     auto market=value(ec::load_template(root/"templates/economy/shop.yaml"));

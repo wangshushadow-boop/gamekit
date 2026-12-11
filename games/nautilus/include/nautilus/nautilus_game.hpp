@@ -138,7 +138,7 @@ public:
     std::span<const nautilus_terrain_sample> terrain() const{return planet_.samples();}
     std::span<const nautilus_scenery> scenery() const noexcept{return world_system_.scenery();}
     std::span<const nautilus_resource> resources() const{return world_system_.resources();}
-    PlayerData capture_player()const{return persistence_.capture_player();}
+    PlayerData capture_player()const{return capture_member_data(members_.front());}
     PlanetProgress capture_planet(uint64_t tick)const{return persistence_.capture_planet(tick);}
     bool restore_split(const PlayerData& player,const PlanetProgress& world){return persistence_.restore_split(player,world);}
     void set_time(uint64_t tick)noexcept{environment_system_.set_time(tick);}
@@ -195,7 +195,6 @@ private:
     struct Member {
         size_t index;
         uint64_t wallet=0,sequence=0;
-        uint32_t collection_mask=0;
     };
     std::vector<Member> members_{{0}};
     // 会话只索引成员下标；角色重生换 ID 或数组扩容不影响查找。
@@ -204,6 +203,7 @@ private:
     size_t physics_actor_capacity_=0;
     uint64_t physics_scene_revision_=0;
     uint64_t last_session_=1;
+    PlayerData capture_member_data(const Member& member) const;
     bool restore_member(ActorRuntime& actor,const PlayerData& saved);
     uint64_t join_member(uint64_t id,const PlayerData* saved);
     ActorRuntime* accept(uint64_t session,uint64_t sequence);

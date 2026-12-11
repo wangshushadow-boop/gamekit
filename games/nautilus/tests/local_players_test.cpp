@@ -40,8 +40,9 @@ int main(int argc,char** argv){
     CHECK(g.player_view(owner)->inventory.state.gold==before->inventory.state.gold);
     // 离开时撤销尚未执行的请求，旧会话不能操作新角色。
     CHECK(g.submit_player(guest,7,{},{},0,NAUTILUS_BUY_SEED)==NAUTILUS_OK);
+    const auto saved_guest=g.capture_member(guest);
     CHECK(g.leave_player(guest)&&!g.player_view(guest));
-    const auto fresh=g.join_player(202);
+    const auto fresh=g.arrive_player(saved_guest);
     g.update(20);
     CHECK(fresh&&fresh!=guest&&count(*g.player_view(fresh),"nautilus_seed")==initial_seeds+1);
     CHECK(g.submit_player(guest,7,{},{},0,NAUTILUS_GATHER_WOOD)==NAUTILUS_DENIED);

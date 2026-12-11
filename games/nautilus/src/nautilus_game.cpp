@@ -24,6 +24,7 @@ Game::Game(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,ui
     action_system_.set_world_query(combat_executor_.world_query());
     player_assets_.validate_catalog();
     economy_system_.initialize(root,config_);
+    members_.front().wallet=economy_system_.player_wallet();
     inventory_system_.create_merchant();
     combat_system_.load_rules(root);
     npc_system_.load_rules(root);
@@ -53,11 +54,9 @@ void Game::dispatch_world_command(const ActorCommand& action){
     switch(action.kind){
         case NAUTILUS_INTERACT:world_system_.interact(player);break;case NAUTILUS_PLANT:world_system_.plant(player);break;
         case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:
-            if(*index==0)player_assets_.trade(action.kind,world_system_.near_shop(player));
-            else if(world_system_.near_shop(player)){
-                for(const auto& member:members_)if(member.index==*index)
-                    economy_system_.trade_guest(inventory_system_,player.id,member.wallet,action.kind);
-            }
+            if(!world_system_.near_shop(player)){say(NAUTILUS_SHOP_FAR);break;}
+            if(const auto member=session_members_.find(player.session);member!=session_members_.end())
+                say(economy_system_.trade_actor(inventory_system_,player.id,members_[member->second].wallet,action.kind));
             break;
         case NAUTILUS_EQUIP_TOOL:player_assets_.equip_tool(player);break;case NAUTILUS_EQUIP_BASIC_TOOL:player_assets_.equip_tool(player,false);break;
         case NAUTILUS_CRAFT_BENCH:world_system_.craft(player,NAUTILUS_BENCH);break;case NAUTILUS_CRAFT_CABIN:world_system_.craft(player,NAUTILUS_CABIN);break;

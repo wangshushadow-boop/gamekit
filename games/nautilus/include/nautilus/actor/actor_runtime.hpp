@@ -79,6 +79,7 @@ struct PursuitMemory {
 struct ActorRuntime : MotionBodyState {
     // 玩家身份跨重生保留。NPC 的 player_id 为零，离线玩家的 session 为零。
     uint64_t player_id=0,session=0;
+    uint32_t collection_mask=0; // 玩家独立的探索进度，随角色移交及存档
     bool present()const noexcept{return !player_id||session!=0;}
     Pose nest;
     ActorId id=0;

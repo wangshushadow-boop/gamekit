@@ -6,10 +6,13 @@ class EconomySystem {
 public:
     void initialize(const std::filesystem::path& root,const Config& config);
     void apply_prices(const std::filesystem::path& root,bool validate_only);
-    uint64_t create_guest_wallet(uint64_t gold);
+    uint64_t create_wallet(uint64_t gold);
+    void release_wallet(uint64_t wallet);
+    uint64_t player_wallet()const noexcept{return player_wallet_;}
+    uint64_t merchant_gold()const{return balance(merchant_wallet_);}
     uint64_t balance(uint64_t wallet)const;
     void restore_member_gold(uint64_t wallet,uint64_t gold);
-    uint32_t trade_guest(InventorySystem& inventory,ActorId actor,uint64_t wallet,uint32_t action){
+    uint32_t trade_actor(InventorySystem& inventory,ActorId actor,uint64_t wallet,uint32_t action){
         return inventory.trade(economy_,next_request_,wallet,merchant_wallet_,action,actor);
     }
     uint64_t player_gold() const;
