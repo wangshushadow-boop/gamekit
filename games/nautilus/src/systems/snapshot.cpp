@@ -107,7 +107,7 @@ nautilus_snapshot SurfaceScene::snapshot_header() const {
     out.rock=world_system_.rock();out.home=world_system_.home();out.radius=config_.radius;
     out.tick=tick_;out.friendship=world_system_.friendship();out.message=events_.message();out.bush_count=static_cast<uint32_t>(world_system_.bushes().size());
     if(!local_session_)return out;
-    out.equipment_mask=inventory_system_.equipment_mask(player_actor().id);out.height=player_actor().height_;out.swing=combat_state().melee_step_m_>0||action_system_.preparing_attack(player_actor())?0.:action_system_.attack_remaining(player_actor());
+    out.equipment_mask=inventory_system_.equipment_mask(player_actor().id);out.height=player_actor().height_;out.swing=player_actor().attack_motion.approaching()||action_system_.preparing_attack(player_actor())?0.:action_system_.attack_remaining(player_actor());
     const auto* idle=action_system_.entry_attack(player_actor(),false,action_system_.preferred_attack_channel(player_actor()));
     out.swing_duration=action_system_.attack_remaining(player_actor())>0&&!action_system_.preparing_attack(player_actor())?combat_state().attack_windup_+combat_state().attack_recovery_:
         (idle?idle->windup_s+idle->active_s+idle->recovery_s:1.);

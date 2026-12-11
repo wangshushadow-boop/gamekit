@@ -33,8 +33,6 @@ struct AbilityRuntime {
     std::optional<uint64_t> melee_target_; // 只保存实例 ID，死亡重生后旧目标自动失效
     std::optional<size_t> gather_target_;
     Vec3 action_direction_{}; // 当前动作的世界指向，零向量使用原动画
-    Vec3 swing_from_{}, swing_toward_{};
-    double melee_step_m_=0;
     // 按键意图和准备阶段不结算伤害、不提前扣体力；同一全身动作组拥有阶段时钟。
     bool attack_input_held_=false,attack_release_pending_=false;
     double attack_hold_s_=0,attack_released_hold_s_=0;
@@ -122,6 +120,7 @@ struct ActorRuntime : MotionBodyState {
     uint64_t pending_item=0; // 待换装实例；同一动作组中点提交
     uint32_t stance_=NAUTILUS_WALK;
     StatusState status;
+    AttackMotionState attack_motion; // 接敌预算和出手转向由运动域持有
     StateController state;
     std::unique_ptr<ActorInputState> control; // 通用意图组件，玩家和武装 NPC 均使用
     std::unique_ptr<AbilityRuntime> combat; // 持武器角色按需分配；野兽冲撞使用轻量时间线

@@ -125,7 +125,7 @@ void AbilityActions::cancel_attack(ActorRuntime& actor) noexcept {
     }
     if(actor.state.body().timeline.id()==NAUTILUS_PRIMARY_ACTION||queries_.preparing_attack(actor))actor.state.body().timeline.cancel();
     clear_attack_input(actor);
-    (*actor.combat).action_direction_={};(*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();
+    (*actor.combat).action_direction_={};MotionController::cancel_attack_motion(actor);(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();
     (*actor.combat).attack_definition_=nullptr;(*actor.combat).attack_gear_=0;(*actor.combat).attack_item_=0;(*actor.combat).projectile_target_=0;clear_attack_buffer(actor);(*actor.combat).combo_step_=0;
     (*actor.combat).effect_started_=(*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=false;
     actor.combat->projectile_charge_=1.;
@@ -149,7 +149,7 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
     if(weapon_gate(actor,definition,channel,prepared,actor.state).decide(tags)!=Admission::start)return false;
     if(!ctx_.spend_stamina(actor,definition.stamina_cost))return false;
     require(actor.start_action({NAUTILUS_PRIMARY_ACTION,locked_id,{},actor.id},duration,queries_.attack_rule(definition),tags),"start attack timeline");
-    if(!prepared){combat.action_direction_={};combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();}
+    if(!prepared){combat.action_direction_={};MotionController::cancel_attack_motion(actor);combat.melee_target_.reset();combat.gather_target_.reset();}
     combat.attack_definition_=&definition;combat.combo_step_=combo_step;
     combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.projectile_target_=queries_.has_projectile(combat.attack_gear_)?locked_id:0;
     combat.projectile_charge_=1.;
@@ -223,7 +223,7 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
     }
     if(!definition||!can_begin_prepare(actor,*definition))return false;
     if(!actor.start_action({NAUTILUS_ATTACK_PRESS,locked_id,{},actor.id},ctx_.config_.attack_charge_max_s,queries_.attack_rule(*definition,true),queries_.actor_tags(actor)))return false;
-    (*actor.combat).action_direction_={};(*actor.combat).melee_step_m_=0;(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();
+    (*actor.combat).action_direction_={};MotionController::cancel_attack_motion(actor);(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();
     (*actor.combat).attack_definition_=definition;combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.combo_step_=combo;
     combat.projectile_target_=queries_.has_projectile(gear)?locked_id:0;
     (*actor.combat).attack_heavy_=(*actor.combat).attack_counter_=(*actor.combat).effect_started_=false;
@@ -392,7 +392,7 @@ void AbilityActions::finish_ability(ActorRuntime& owner) {
     if(!timeline.active()&&!queries_.buffered_attack(owner)){
         combat.action_direction_={};
         combat.attack_definition_=nullptr;combat.attack_item_=0;combat.attack_gear_=0;
-        combat.melee_step_m_=0;combat.melee_target_.reset();combat.gather_target_.reset();
+        MotionController::cancel_attack_motion(owner);combat.melee_target_.reset();combat.gather_target_.reset();
     }
 }
 

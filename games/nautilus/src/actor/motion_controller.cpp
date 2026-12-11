@@ -5,6 +5,7 @@ namespace nautilus {
 bool MotionController::eligible(const ActorRuntime& a) noexcept {
     return a.id&&a.present()&&a.control&&a.combat&&a.mode!=NAUTILUS_REST;
 }
+void MotionController::cancel_attack_motion(ActorRuntime& actor) noexcept {actor.attack_motion={};}
 MotionContribution MotionController::consume_force(StatusState& st,Pose pose,double dt,const ActorSpatialRules& space) noexcept{
     if(st.push_remaining_s<=1e-9||st.push_remaining_m<=1e-9)return {};
     const double slice=std::min(dt,st.push_remaining_s);
@@ -50,22 +51,21 @@ void MotionController::select_target(ActorRuntime& owner,uint64_t locked_id,cons
         rear=behind;best_distance=separation;best_angle=angle;
         combat.melee_target_=target.id;
         combat.attack_debug_.target_id=target.id;combat.attack_debug_.target_distance_m=d;
-        combat.swing_from_=pose.f;combat.swing_toward_=direction;
-        combat.melee_step_m_=!owner.airborne()&&(!owner.control||!owner.control->walk_)&&separation>stop?
+        owner.attack_motion.facing_from=pose.f;owner.attack_motion.facing_to=direction;
+        owner.attack_motion.remaining_m=!owner.airborne()&&(!owner.control||!owner.control->walk_)&&separation>stop?
             std::max(0.,space.approach_gap(relation,stop)+.01):0.;
     }
-    if(rear){combat.gather_target_.reset();owner.pose.f=combat.swing_from_=combat.swing_toward_;}
+    if(rear){combat.gather_target_.reset();owner.pose.f=owner.attack_motion.facing_from=owner.attack_motion.facing_to;}
 }
 namespace {
 std::optional<MotionTarget> target_for(const ActorWorldQuery& world,const ActorRuntime& actor,ActorId id){
     return world.target&&id?world.target(world.user,actor,id):std::nullopt;
 }
 void end_approach(ActorRuntime& actor,const std::optional<MotionTarget>& target,const ActorSpatialRules& space){
-    auto& c=*actor.combat;
-    c.melee_step_m_=0;c.swing_from_=actor.pose.f;
+    actor.attack_motion.remaining_m=0;actor.attack_motion.facing_from=actor.pose.f;
     if(target&&target->attackable&&space.distance(actor.pose.p,target->position)>.001)
-        c.swing_toward_=space.direction(actor.pose.p,target->position);
-    else c.swing_toward_=actor.pose.f;
+        actor.attack_motion.facing_to=space.direction(actor.pose.p,target->position);
+    else actor.attack_motion.facing_to=actor.pose.f;
 }
 }
 
@@ -130,7 +130,7 @@ bool MotionController::step(ActorRuntime& actor,ActionSystem& actions,const Acto
     MotionContribution approach;
     bool waiting=false;
     std::optional<MotionTarget> target;
-    if(c.melee_step_m_>0&&actions.attack_remaining(actor)>0&&!actor.status.staggered()&&!dodge.active()){
+    if(actor.attack_motion.remaining_m>0&&actions.attack_remaining(actor)>0&&!actor.status.staggered()&&!dodge.active()){
         target=target_for(world,actor,c.melee_target_.value_or(0));
         if(input.walk_||actor.airborne())end_approach(actor,target,space);
         else if(force.active())waiting=true;
@@ -145,7 +145,7 @@ bool MotionController::step(ActorRuntime& actor,ActionSystem& actions,const Acto
             if(target->attackable&&target->visible&&gap>0&&d<=std::max(cfg.melee_assist_range_m,actions.attack_range(actor))){
                 const double speed=intent.speed*intent.environment_scale;
                 const double pace=actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS?speed*std::clamp(gap/.6,.35,1.):speed;
-                approach={MotionSource::approach,relation.direction,pace*dt,dt,std::min(gap+.01,c.melee_step_m_),false};
+                approach={MotionSource::approach,relation.direction,pace*dt,dt,std::min(gap+.01,actor.attack_motion.remaining_m),false};
             }
             if(!approach.active())end_approach(actor,target,space);
         }
@@ -163,9 +163,9 @@ bool MotionController::step(ActorRuntime& actor,ActionSystem& actions,const Acto
         const double progress=space.progress(before.p,actor.pose.p,plan.primary.direction);
         const double wanted=std::sqrt(dot(primary_delta,primary_delta));
         if(progress>std::max(1e-6,wanted*.01)){
-            c.melee_step_m_=std::max(0.,c.melee_step_m_-progress);
-            c.swing_from_=c.swing_toward_=actor.pose.f;
-            if(c.melee_step_m_>1e-6)return true;
+            actor.attack_motion.remaining_m=std::max(0.,actor.attack_motion.remaining_m-progress);
+            actor.attack_motion.facing_from=actor.attack_motion.facing_to=actor.pose.f;
+            if(actor.attack_motion.remaining_m>1e-6)return true;
         }
         end_approach(actor,target,space);
     }
@@ -184,12 +184,12 @@ bool MotionController::prepare_attack(ActorRuntime& actor,ActionSystem& actions,
     const auto target=target_for(world,actor,c.melee_target_.value_or(0));
     if(world.partial_world&&actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&
         c.attack_press_target_&&c.attack_press_target_!=UINT64_MAX&&!target_for(world,actor,c.attack_press_target_))approaching=true;
-    if(!approaching&&c.melee_step_m_>0)end_approach(actor,target,space);
+    if(!approaching&&actor.attack_motion.remaining_m>0)end_approach(actor,target,space);
     if(!approaching&&actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS&&target){
         const double d=space.distance(actor.pose.p,target->position);
         if(target->attackable&&target->visible&&d>.001&&d<=cfg.melee_assist_range_m)
             space.face(actor.pose,space.direction(actor.pose.p,target->position),cfg.turn_speed*motion_step_s*3.);
-        c.swing_from_=c.swing_toward_=actor.pose.f;
+        actor.attack_motion.facing_from=actor.attack_motion.facing_to=actor.pose.f;
     }
     return approaching;
 }
@@ -200,6 +200,6 @@ void MotionController::finish_attack(ActorRuntime& actor,ActionSystem& actions,c
     const auto target=target_for(world,actor,c.melee_target_.value_or(0));
     if(!target||!target->attackable)return;
     const double t=std::clamp(tick.elapsed/c.attack_windup_,0.,1.);
-    actor.pose.f=actions.spatial_rules().blend(actor.pose,c.swing_from_,c.swing_toward_,t);
+    actor.pose.f=actions.spatial_rules().blend(actor.pose,actor.attack_motion.facing_from,actor.attack_motion.facing_to,t);
 }
 }

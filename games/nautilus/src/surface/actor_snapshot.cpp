@@ -63,7 +63,7 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
      <<st.poise_damage<<' '<<st.invulnerable_s<<' '<<st.super_armor_s<<' ';
     write_vec(o,st.push_direction);
     const auto state=actor.state.snapshot();write_slot(o,state.body);write_slot(o,state.equipment);
-    o<<c.melee_step_m_<<' '<<c.attack_input_held_<<' '<<c.attack_release_pending_<<' '
+    o<<actor.attack_motion.remaining_m<<' '<<c.attack_input_held_<<' '<<c.attack_release_pending_<<' '
      <<c.attack_hold_s_<<' '<<c.attack_released_hold_s_<<' '<<c.attack_press_target_<<' '
      <<c.attack_windup_<<' '<<c.attack_active_<<' '<<c.attack_recovery_<<' '
      <<c.attack_gear_<<' '<<c.switch_gear_<<' '<<unsigned(c.attack_channel_)<<' '<<unsigned(c.attack_input_channel_)<<' '
@@ -74,7 +74,7 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
     o<<unsigned(c.sustained.kind)<<' '<<c.sustained.gear<<' '<<c.sustained.item<<' '<<c.sustained.age_s<<' '<<c.sustained.perfect_used<<' ';
     write_vec(o,c.action_direction_);
     o<<c.melee_target_.value_or(0)<<' '<<c.projectile_target_<<' '<<actor.target_id<<' '<<c.effect_started_<<' ';
-    write_vec(o,c.swing_from_);write_vec(o,c.swing_toward_);
+    write_vec(o,actor.attack_motion.facing_from);write_vec(o,actor.attack_motion.facing_to);
     o<<bool(c.gather_target_)<<' ';if(c.gather_target_)o<<*c.gather_target_<<' ';
     o<<bool(c.aim_ray_)<<' ';if(c.aim_ray_){write_vec(o,c.aim_ray_->camera);write_vec(o,c.aim_ray_->direction);}
     // 当前阶段使用的实例序号、装备、资源预算来自同一权威 tick。
@@ -121,7 +121,7 @@ std::optional<SurfaceActorSnapshot> decode_surface_actor_snapshot(std::string_vi
     if(state.equipment.timeline.id&&state.equipment.timeline.id!=NAUTILUS_QUICKSLOT_1)return {};
     a.state.configure(rules.groups);if(!a.state.restore(state))return {};
     unsigned channel=0,input_channel=0,sustained=0;std::string action;
-    if(!(in>>c.melee_step_m_>>c.attack_input_held_>>c.attack_release_pending_>>c.attack_hold_s_>>
+    if(!(in>>a.attack_motion.remaining_m>>c.attack_input_held_>>c.attack_release_pending_>>c.attack_hold_s_>>
          c.attack_released_hold_s_>>c.attack_press_target_>>c.attack_windup_>>c.attack_active_>>c.attack_recovery_>>
          c.attack_gear_>>c.switch_gear_>>channel>>input_channel>>c.attack_item_>>c.attack_input_item_>>
          c.attack_heavy_>>c.attack_counter_>>c.combo_step_>>c.stamina_regen_delay_>>c.counter_left_>>
@@ -135,14 +135,14 @@ std::optional<SurfaceActorSnapshot> decode_surface_actor_snapshot(std::string_vi
         c.attack_definition_=&*it;
     }
     if((state.body.timeline.id==NAUTILUS_PRIMARY_ACTION||state.body.timeline.id==NAUTILUS_ATTACK_PRESS)&&!c.attack_definition_)return {};
-    for(double v:{c.melee_step_m_,c.attack_hold_s_,c.attack_released_hold_s_,c.attack_windup_,c.attack_active_,c.attack_recovery_,c.stamina_regen_delay_,c.counter_left_,c.attack_damage_scale_,c.attack_impact_scale_})
+    for(double v:{a.attack_motion.remaining_m,c.attack_hold_s_,c.attack_released_hold_s_,c.attack_windup_,c.attack_active_,c.attack_recovery_,c.stamina_regen_delay_,c.counter_left_,c.attack_damage_scale_,c.attack_impact_scale_})
         if(!nonnegative(v))return {};
     if(!(in>>sustained>>c.sustained.gear>>c.sustained.item>>c.sustained.age_s>>c.sustained.perfect_used)||
        sustained>unsigned(AbilityKind::aim)||!nonnegative(c.sustained.age_s)||!read_vec(in,c.action_direction_))return {};
     c.sustained.kind=static_cast<AbilityKind>(sustained);
     ActorId melee=0;bool gathering=false,aiming=false;
     if(!(in>>melee>>c.projectile_target_>>a.target_id>>c.effect_started_)||
-        !read_vec(in,c.swing_from_)||!read_vec(in,c.swing_toward_)||!(in>>gathering))return {};
+        !read_vec(in,a.attack_motion.facing_from)||!read_vec(in,a.attack_motion.facing_to)||!(in>>gathering))return {};
     if(melee)c.melee_target_=melee;
     if(gathering){size_t resource=0;if(!(in>>resource)||resource>=100000)return {};c.gather_target_=resource;}
     if(!(in>>aiming))return {};

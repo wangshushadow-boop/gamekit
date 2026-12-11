@@ -11,6 +11,12 @@ struct MotionBodyState {
     double height_=0,vertical_speed_=0,support_offset_m=0;
     bool airborne()const noexcept{return height_>0||vertical_speed_!=0;}
 };
+// 接敌及攻击转向的运动状态。动作域仅发出取消请求、读取进度。
+struct AttackMotionState {
+    double remaining_m=0;
+    Vec3 facing_from{},facing_to{};
+    bool approaching()const noexcept{return remaining_m>0;}
+};
 struct JumpMotionState {
     double jump_charge_s_=0;
     bool air_jump_ready_=false,air_jump_press_=false;
@@ -102,6 +108,7 @@ class ActionSystem;
 class MotionController {
 public:
     static bool eligible(const ActorRuntime&) noexcept;
+    static void cancel_attack_motion(ActorRuntime&) noexcept;
     static void select_target(ActorRuntime&,uint64_t,const Config&,const WeaponSystem&,const AbilitySystem&,double range,const ActorWorldQuery&,const ActorSpatialRules&);
     static MotionContribution consume_force(StatusState&,Pose,double dt,const ActorSpatialRules&) noexcept;
     static bool step(ActorRuntime&,ActionSystem&,const ActorMotionPort&,const ActorWorldQuery&);

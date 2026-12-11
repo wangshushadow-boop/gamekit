@@ -36,7 +36,7 @@ public:
     static CommandGate crouch_gate() noexcept{return {{0,action_tags::grounded,0},Admission::start};}
     double movement_scale(const ActorRuntime& actor,bool bow_aim)const noexcept{
         const auto& combat=*actor.combat;
-        if(queries_.attack_remaining(actor)<=0||combat.melee_step_m_>0||bow_aim)return 1.;
+        if(queries_.attack_remaining(actor)<=0||actor.attack_motion.approaching()||bow_aim)return 1.;
         return combat.attack_definition_?combat.attack_definition_->movement_scale:0.;
     }
     nautilus_attack_state attack_state(const ActorRuntime& actor)const noexcept{return queries_.attack_state(actor);}

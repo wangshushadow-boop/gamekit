@@ -163,17 +163,17 @@ int main(int argc,char** argv){
         {}
     };
     MotionController::select_target(actor,2,config,weapons,abilities,actions.attack_range(actor),walking.world,actions.spatial_rules());
-    CHECK(actor.combat->melee_target_==2&&actor.combat->melee_step_m_>.5);
+    CHECK(actor.combat->melee_target_==2&&actor.attack_motion.remaining_m>.5);
     const auto initial=actor.pose.p;
-    const double budget=actor.combat->melee_step_m_,elapsed=timeline.elapsed();
+    const double budget=actor.attack_motion.remaining_m,elapsed=timeline.elapsed();
     simulation.step(std::span<ActorRuntime>(&actor,1),actions,walking);
-    CHECK(motion.calls==1&&actor.combat->melee_step_m_<budget&&angular(actor.pose.p,initial)>0);
+    CHECK(motion.calls==1&&actor.attack_motion.remaining_m<budget&&angular(actor.pose.p,initial)>0);
     CHECK(timeline.elapsed()==elapsed);
     // AOI 尚未提供目标时，保留接敌状态，不凭空补充敌人位置。
     motion.known=false;
-    const double remaining=actor.combat->melee_step_m_;
+    const double remaining=actor.attack_motion.remaining_m;
     simulation.step(std::span<ActorRuntime>(&actor,1),actions,walking);
-    CHECK(motion.calls==2&&actor.combat->melee_step_m_==remaining&&timeline.elapsed()==elapsed);
+    CHECK(motion.calls==2&&actor.attack_motion.remaining_m==remaining&&timeline.elapsed()==elapsed);
     // 同 tick 中断并恢复：接敌目标、预算、攻击朝向、缓冲输入都必须原样恢复。
     actor.control->actions_.push_back({NAUTILUS_INTERACT,0,{},actor.id});
     actor.combat->attack_damage_scale_=1.25;
@@ -189,8 +189,8 @@ int main(int argc,char** argv){
     const auto snapshot=encode_surface_actor_snapshot(actor,{true,100.f,100.f,6.f,"settlers"},items,gears,{});
     auto restored=decode_surface_actor_snapshot(snapshot,rules);
     CHECK(restored&&restored->actor.combat->melee_target_==actor.combat->melee_target_);
-    CHECK(restored->actor.combat->melee_step_m_==remaining);
-    CHECK(restored->actor.combat->swing_toward_.x==actor.combat->swing_toward_.x);
+    CHECK(restored->actor.attack_motion.remaining_m==remaining);
+    CHECK(restored->actor.attack_motion.facing_to.x==actor.attack_motion.facing_to.x);
     CHECK(restored->actor.control->actions_.size()==1);
     CHECK(restored->actor.combat->attack_damage_scale_==1.25);
     CHECK(restored->actor.combat->attack_impact_scale_==1.5);
@@ -200,7 +200,7 @@ int main(int argc,char** argv){
     // 实际碰撞阻挡后立即结束接敌，开始推进攻击时钟，不补做第二次物理。
     motion.known=true;motion.blocked=true;
     simulation.step(std::span<ActorRuntime>(&actor,1),actions,walking);
-    CHECK(motion.calls==3&&actor.combat->melee_step_m_==0&&timeline.elapsed()>elapsed);
+    CHECK(motion.calls==3&&actor.attack_motion.remaining_m==0&&timeline.elapsed()>elapsed);
     // 预测没有效果回调也必须消费同一个有效段，不能由权威命中改变动作生命周期。
     actions.cancel_attack(actor);
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,UINT64_MAX,{},actor.id}));

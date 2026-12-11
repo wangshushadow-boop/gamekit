@@ -23,7 +23,7 @@ gamekit::action::Tags ActionQueries::actor_tags(const ActorRuntime& actor,const 
         const auto* action=combat.attack_definition_;
         const bool aiming=aim_requested(actor);
         context.movement_restricted=actor.status.staggered()||
-            (attack_remaining(actor)>0&&combat.melee_step_m_<=0&&!aiming&&(!action||action->movement_scale<=0));
+            (attack_remaining(actor)>0&&!actor.attack_motion.approaching()&&!aiming&&(!action||action->movement_scale<=0));
     }
     return state.view(actor,context).tags();
 }
@@ -108,7 +108,7 @@ AbilityExecution ActionQueries::execution(const ActorRuntime& actor)const noexce
     const auto& c=*actor.combat;const auto& timeline=actor.state.body().timeline;
     if(timeline.id()==NAUTILUS_ATTACK_PRESS||timeline.id()==NAUTILUS_PRIMARY_ACTION){
         const auto kind=has_projectile(c.attack_gear_)?AbilityKind::projectile:c.gather_target_?AbilityKind::gather:AbilityKind::melee;
-        const auto phase=c.melee_step_m_>0?AbilityPhase::approach:timeline.id()==NAUTILUS_ATTACK_PRESS?AbilityPhase::prepare:
+        const auto phase=actor.attack_motion.approaching()?AbilityPhase::approach:timeline.id()==NAUTILUS_ATTACK_PRESS?AbilityPhase::prepare:
             timeline.elapsed()<c.attack_windup_-1e-9?AbilityPhase::windup:
             timeline.elapsed()<c.attack_windup_+c.attack_active_-1e-9?AbilityPhase::active:AbilityPhase::recovery;
         const ActorId target=kind==AbilityKind::projectile?c.projectile_target_:c.melee_target_.value_or(0);
@@ -230,7 +230,7 @@ nautilus_attack_state ActionQueries::attack_state(const ActorRuntime& actor) con
     state.serial=actor.state.body().timeline.serial();state.combo_step=(*actor.combat).combo_step_;
     if(preparing_attack(actor)){
         const auto* preview=release_attack(actor,preparation_hold(actor)).definition;
-        state.stage=(*actor.combat).melee_step_m_>0?NAUTILUS_ATTACK_APPROACH:preparation_stage(preparation_hold(actor),ctx_.config_.attack_hold_threshold_s);
+        state.stage=actor.attack_motion.approaching()?NAUTILUS_ATTACK_APPROACH:preparation_stage(preparation_hold(actor),ctx_.config_.attack_hold_threshold_s);
         state.gear=(*actor.combat).attack_gear_;state.heavy=preview->heavy;state.cancel_actions=attack_cancel_mask(actor);
         state.attack_charge_phase=std::clamp(preparation_hold(actor)/(has_projectile((*actor.combat).attack_gear_)?projectile_draw((*actor.combat).attack_gear_):ctx_.config_.attack_charge_max_s),0.,1.);
         state.attack_prepare_fraction=preparation_fraction(actor);
@@ -245,7 +245,7 @@ nautilus_attack_state ActionQueries::attack_state(const ActorRuntime& actor) con
     state.duration_s=actor.state.body().timeline.duration();state.windup_s=(*actor.combat).attack_windup_;
     state.active_s=(*actor.combat).attack_active_;state.gear=(*actor.combat).attack_gear_;state.heavy=(*actor.combat).attack_heavy_;state.counter=(*actor.combat).attack_counter_;
     state.elapsed_s=actor.state.body().timeline.elapsed();
-    if((*actor.combat).melee_step_m_>0)state.stage=NAUTILUS_ATTACK_APPROACH;
+    if(actor.attack_motion.approaching())state.stage=NAUTILUS_ATTACK_APPROACH;
     else state.stage=swing_stage(state.elapsed_s,state.windup_s,state.active_s);
     state.cancel_actions=attack_cancel_mask(actor);
     return state;
@@ -287,14 +287,14 @@ ActionQueries::CancelWindows ActionQueries::cancel_windows(const AttackDefinitio
 }
 
 uint32_t ActionQueries::attack_cancel_mask(const ActorRuntime& actor) const noexcept {
-    if(preparing_attack(actor))return prepare_cancellations(actor.combat->melee_step_m_>0);
+    if(preparing_attack(actor))return prepare_cancellations(actor.attack_motion.approaching());
     if(!actor.combat||!actor.combat->attack_definition_||attack_remaining(actor)<=0)return 0;
     const auto& t=actor.state.body().timeline;
     const auto& definition=*actor.combat->attack_definition_;
     const auto mask=definition.cancel_actions;
     const auto windows=cancel_windows(definition,t.duration(),actor.combat->attack_windup_);
     auto allowed=gamekit::action::cancel_mask(t.elapsed(),windows);
-    if((*actor.combat).melee_step_m_>0)allowed|=NAUTILUS_CANCEL_MOVE|(mask&NAUTILUS_CANCEL_DODGE);
+    if(actor.attack_motion.approaching())allowed|=NAUTILUS_CANCEL_MOVE|(mask&NAUTILUS_CANCEL_DODGE);
     return allowed;
 }
 
