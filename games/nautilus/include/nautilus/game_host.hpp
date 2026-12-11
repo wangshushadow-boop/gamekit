@@ -81,6 +81,8 @@ public:
     // 服务器增量捕获：指定玩家时只读取相关角色、场景与本次回执；0 捕获全部驻留实例。
     std::string save_delta(uint64_t player=0,bool simulation_assets=false)const;
     bool has_simulation_assets()const noexcept{return !simulation_transactions_.empty();}
+    // 观察非显式资产请求触发的权威实际变更，动作与输入入口共用。
+    void observe_asset_changes(const std::function<void()>& execute);
     const std::string& world_identity()const noexcept{return world_identity_;}
     uint64_t universe_id()const noexcept{return local_?local_->address.universe_id:rules_.config().universe_id;}
     void start_host(const std::filesystem::path& root,nautilus_pose_sampler sampler,void* user);

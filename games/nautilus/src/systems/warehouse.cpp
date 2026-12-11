@@ -85,7 +85,7 @@ nautilus_error InventorySystem::transfer_warehouse(ActorId actor,uint64_t buildi
                 // 同一确切源实例与目标合并在底层事务中一次提交。
                 error=inventory_.transfer_stack(source,target,id,quantity);
             }
-            if(error==E::none){++revision_;return NAUTILUS_OK;}
+            if(error==E::none){changed(actor,deposit?"deposit":"withdraw",item->definition_id,id,quantity);return NAUTILUS_OK;}
             if(error!=E::slots_full&&error!=E::weight_limit)return NAUTILUS_DENIED;
         }
         return NAUTILUS_NO_SPACE;

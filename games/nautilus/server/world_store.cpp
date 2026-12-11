@@ -120,7 +120,7 @@ std::unique_ptr<GameHost> WorldStore::load(const std::filesystem::path& root){
     for(const char* kind:{"scenes","characters","asset_transactions"})document[kind]=Node(YAML::NodeType::Sequence);
     document["relationships"]["character_locations"]=Node(YAML::NodeType::Sequence);
     std::map<uint64_t,Node> scenes,characters;
-    using OrderedRows=std::vector<std::pair<uint64_t,Node>>;
+    using OrderedRows=std::map<uint64_t,Node>;
     std::map<std::pair<std::string,uint64_t>,OrderedRows> children;
     auto records=statement(db,"SELECT kind,id,serial,body FROM records ORDER BY kind,id,serial");
     while((rc=sqlite3_step(records.get()))==SQLITE_ROW){
@@ -132,13 +132,13 @@ std::unique_ptr<GameHost> WorldStore::load(const std::filesystem::path& root){
         else if(kind=="asset_transactions")document[kind].push_back(row);
         else if(kind=="scene_buildings"||kind=="scene_building_access"||kind=="scene_facilities"||kind=="scene_production_history"||
                 kind=="character_equipped"||kind=="character_stacks"){
-            children[{kind,id}].emplace_back(row["order"].as<uint64_t>(),row["entity"]);
+            if(!children[{kind,id}].emplace(row["order"].as<uint64_t>(),row["entity"]).second)
+                throw std::runtime_error("数据库子记录顺序重复");
         }else throw std::runtime_error("未知世界数据库记录类型");
     }
     if(rc!=SQLITE_DONE)require_sql(db,rc);
     for(auto& [key,rows]:children){
         const auto& [kind,id]=key;
-        std::sort(rows.begin(),rows.end(),[](const auto& a,const auto& b){return a.first<b.first;});
         Node target=kind.starts_with("scene_")?scenes.at(id)["data"]["progress"][kind.substr(6)]:characters.at(id)[kind.substr(10)];
         if(!target.IsSequence()||target.size())throw std::runtime_error("数据库子记录缺少父实体");
         uint64_t order=0;

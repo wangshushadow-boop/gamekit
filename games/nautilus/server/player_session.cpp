@@ -51,7 +51,7 @@ bool PlayerSession::dispatch(SurfaceScene& g,const std::string& line,bool datagr
 
 bool PlayerSession::receive(GameHost& world, const std::array<std::string, 2>& codes,
                             LiveRules& rules, const std::string& line) {
-    asset_committed=false;
+    asset_committed=false;simulation_assets_committed=false;
     if (!binding.session) {
         std::istringstream join(line);
         std::string op,code,credential;
@@ -132,7 +132,12 @@ bool PlayerSession::receive(GameHost& world, const std::array<std::string, 2>& c
             try{rules.apply(fields);}
             catch(const std::exception& e){tuning_error=e.what();}
         }
-    }else if(!dispatch(world.surface_scene(binding.address.scene_id),payload,false))return false;
+    }else{
+        bool accepted=false;
+        world.observe_asset_changes([&]{accepted=dispatch(world.surface_scene(binding.address.scene_id),payload,false);});
+        simulation_assets_committed=world.has_simulation_assets();
+        if(!accepted)return false;
+    }
     return true;
 }
 }

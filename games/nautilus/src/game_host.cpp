@@ -244,6 +244,10 @@ uint32_t GameHost::update(double elapsed_ms){
         activate_scene({mount.universe_id,id});
     const auto steps=clock_.accumulate(elapsed_ms);
     const SceneFrame frame{elapsed_ms,steps,clock_.backlog(),clock_.dropped()};
+    observe_asset_changes([&]{for(auto& [id,instance]:scenes_)instance->advance(frame);});
+    tick_+=steps;return steps;
+}
+void GameHost::observe_asset_changes(const std::function<void()>& execute){
     simulation_transactions_.clear();
     // 与显式命令共用持久日志；回调在变更时解析逻辑角色，避免重生后的运行 ID 失效。
     domain_->inventory_.set_mutation_sink([this](ActorId actor,std::string_view operation,std::string_view definition,uint64_t item,uint32_t quantity){
@@ -256,10 +260,9 @@ uint32_t GameHost::update(double elapsed_ms){
             simulation_transactions_.push_back(id);return;
         }
     });
-    try{for(auto& [id,instance]:scenes_)instance->advance(frame);}
+    try{execute();}
     catch(...){domain_->inventory_.set_mutation_sink({});throw;}
     domain_->inventory_.set_mutation_sink({});
-    tick_+=steps;return steps;
 }
 void GameHost::pause_local(){
     if(!local_)return;

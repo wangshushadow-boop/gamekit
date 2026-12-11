@@ -26,7 +26,6 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                 const auto before=c.player.epoch;
                 const auto tuning_before=c.player.tuning_ack;
                 const bool joining=!c.player.binding.session;
-                const auto revision=world.asset_revision();
                 const auto ok=c.player.receive(world,codes,rules,line);
                 // 权威资产结果或新身份发布之前必须完成持久化；失败直接停止宿主，
                 // 避免向客户端确认内存中已经变化、磁盘却没有提交的状态。
@@ -34,8 +33,8 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                     store.checkpoint(world);dirty=false;checkpoint=Clock::now()+3s;
                 }else if(c.player.asset_committed){
                     store.commit_asset(world,c.player.binding.player_id);
-                }else if(world.asset_revision()!=revision){
-                    store.checkpoint_active(world);dirty=false;checkpoint=Clock::now()+3s;
+                }else if(c.player.simulation_assets_committed){
+                    store.commit_simulation_assets(world);
                 }
                 if(c.player.epoch!=before){
                     c.needs_map=true;c.interest={};c.pending_hits.clear();c.reset_action_feedback();c.rules_sent=0;
