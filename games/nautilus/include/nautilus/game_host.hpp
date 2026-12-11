@@ -16,9 +16,9 @@ public:
     explicit GameHost(const std::filesystem::path& root);
     static std::unique_ptr<GameHost> create_local(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit=false);
     struct Binding {SceneAddress address;uint64_t session=0,player_id=0,character_id=0;};
-    // 资产请求序号独立于连接；历史请求按玩家、序号持久化，不复用。
-    struct AssetReceipt {uint64_t serial=0,tick=0;SceneAddress address;std::string request;int32_t result=0;};
-    const AssetReceipt* asset_receipt(uint64_t player,uint64_t serial=0)const noexcept;
+    // 单一资产日志：客户端请求 serial>0，模拟产生的事务 serial=0；事务 ID 全局单调。
+    struct AssetTransaction {uint64_t id=0,player=0,character=0,serial=0,tick=0;SceneAddress address;std::string request;int32_t result=0;};
+    const AssetTransaction* asset_receipt(uint64_t player,uint64_t serial=0)const noexcept;
     std::optional<int32_t> transact_asset(uint64_t player,SceneAddress address,uint64_t serial,std::string request,
         const std::function<std::optional<int32_t>()>& execute,bool& committed);
     const OrganizationDirectory& organizations()const noexcept{return domain_->organizations();}
@@ -79,7 +79,8 @@ public:
     nautilus_error travel(uint64_t id,uint32_t action);
     std::string save()const;
     // 服务器增量捕获：指定玩家时只读取相关角色、场景与本次回执；0 捕获全部驻留实例。
-    std::string save_delta(uint64_t player=0)const;
+    std::string save_delta(uint64_t player=0,bool simulation_assets=false)const;
+    bool has_simulation_assets()const noexcept{return !simulation_transactions_.empty();}
     const std::string& world_identity()const noexcept{return world_identity_;}
     uint64_t universe_id()const noexcept{return local_?local_->address.universe_id:rules_.config().universe_id;}
     void start_host(const std::filesystem::path& root,nautilus_pose_sampler sampler,void* user);
@@ -109,7 +110,9 @@ private:
     // 驻留关系唯一存储于 CharacterDomain；宿主拥有最后位置和玩家控制绑定。
     std::map<uint64_t,CharacterLocation> locations_;
     std::map<uint64_t,Binding> online_;
-    std::map<uint64_t,std::map<uint64_t,AssetReceipt>> asset_receipts_;
+    std::map<uint64_t,AssetTransaction> asset_transactions_;
+    std::map<uint64_t,std::map<uint64_t,uint64_t>> asset_receipt_index_; // 从唯一日志重建，不单独存档
+    std::vector<uint64_t> simulation_transactions_;
     ActiveScenes scenes_;
     std::optional<Binding> local_; // 仅本地表现选择
 };

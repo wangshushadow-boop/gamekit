@@ -287,7 +287,7 @@ inv::InventoryError InventorySystem::give(ActorId actor,std::string_view item,ui
     auto error=inv::InventoryError::slots_full;
     for(auto bag:preferred_bags(actor,item)){
         error=inventory_.add(bag,item,quantity);
-        if(error==inv::InventoryError::none){++revision_;return error;}
+        if(error==inv::InventoryError::none){changed(actor,"grant",item,0,quantity);return error;}
         if(error!=inv::InventoryError::slots_full&&error!=inv::InventoryError::weight_limit)return error;
     }
     return error;
@@ -312,7 +312,10 @@ bool InventorySystem::consume_materials(ActorId actor,std::span<const Material> 
     auto debits=plan_debits(actor,materials);
     if(!debits||debits->empty())return false;
     if(inventory_.apply_batch(*debits,{})!=E::none)return false;
-    ++revision_;return true;
+    ++revision_;
+    if(storage_->mutation_sink)for(const auto& material:materials)
+        if(material.quantity)storage_->mutation_sink(actor,"consume",material.definition,0,material.quantity);
+    return true;
 }
 bool InventorySystem::take_item(ActorId actor,std::string_view definition,uint32_t quantity){
     const Material material{definition,quantity};return consume_materials(actor,std::span(&material,1));
@@ -366,7 +369,7 @@ nautilus_error InventorySystem::equip_bag_item(uint64_t actor,uint64_t item_id,i
         const auto result=equipment_.equip_from(actor,slot,bag,item_id);
         if(result!=eq::EquipmentError::none)return NAUTILUS_DENIED;
         loadout->second.worn[index]=static_cast<uint32_t>(gear)+1;
-        ++revision_;
+        changed(actor,"equip",gear_name(static_cast<uint32_t>(gear)),item_id,1);
         return NAUTILUS_OK;
     }
     return NAUTILUS_INVALID_ARGUMENT;
@@ -400,7 +403,7 @@ nautilus_error InventorySystem::unequip_slot(uint64_t actor,uint32_t slot,int32_
         if(bag>=0&&i!=static_cast<size_t>(bag))continue;
         if(equipment_.unequip_to(actor,static_cast<eq::Slot>(slot),bags[i],cell)==eq::EquipmentError::none){
             actor_loadouts_.at(actor).worn[slot]=0;
-            ++revision_;
+            changed(actor,"unequip",{},slot,1);
             return NAUTILUS_OK;
         }
     }
@@ -411,7 +414,7 @@ nautilus_error InventorySystem::move_item(ActorId actor,uint64_t id,uint32_t bag
     if(!id||bag>=bags.size()||(cell!=UINT32_MAX&&cell>=value(inventory_.get_snapshot(bags[bag])).max_slots))return NAUTILUS_INVALID_ARGUMENT;
     for(auto from:bags)for(const auto& row:value(inventory_.get_snapshot(from)).items)if(row.id==id){
         if(inventory_.move_item(from,id,bags[bag],cell)!=inv::InventoryError::none)return NAUTILUS_DENIED;
-        ++revision_;
+        changed(actor,"move",{},id,1);
         return NAUTILUS_OK;
     }
     return NAUTILUS_INVALID_ARGUMENT;
@@ -422,7 +425,7 @@ nautilus_error InventorySystem::rename_bag(ActorId actor,uint32_t bag,std::strin
         std::all_of(name.begin(),name.end(),[](unsigned char c){return c==' ';})||
         std::any_of(name.begin(),name.end(),[](unsigned char c){return c<32||c==127;}))return NAUTILUS_INVALID_ARGUMENT;
     auto& old=it->second.names[bag];
-    if(old!=name){old=name;++revision_;}return NAUTILUS_OK;
+    if(old!=name){old=name;changed(actor,"rename_bag",{},bag,0);}return NAUTILUS_OK;
 }
 bool InventorySystem::equip_definition(uint64_t actor,uint32_t gear,bool& changed){
     changed=false;
@@ -477,7 +480,7 @@ uint32_t InventorySystem::craft(ActorId actor,uint32_t wood,uint32_t stone,std::
     for(const auto bag:preferred_bags(actor,product)){
         const inv::InventoryManager::Credit credit{bag,product,1};
         const auto error=inventory_.apply_batch(*debits,std::span(&credit,1));
-        if(error==E::none){++revision_;return NAUTILUS_CRAFTED;}
+        if(error==E::none){changed(actor,"craft",product,0,1);return NAUTILUS_CRAFTED;}
         if(error!=E::slots_full&&error!=E::weight_limit)return NAUTILUS_TRADE_REJECTED;
     }
     return NAUTILUS_BAG_FULL;
@@ -552,7 +555,7 @@ uint32_t InventorySystem::trade(ec::EconomyManager& economy,uint64_t& request,ui
     for(auto bag:order){
         const auto e=economy.trade(inventory_,request++,"nautilus_shop",item,
             action==NAUTILUS_SELL_BERRY?ECONOMY_SELL:ECONOMY_BUY,1,player_wallet,merchant_wallet,bag,merchant_bag_);
-        if(e==ECONOMY_OK){++revision_;return NAUTILUS_TRADE_DONE;}
+        if(e==ECONOMY_OK){changed(buyer,action==NAUTILUS_SELL_BERRY?"sell":"buy",item,0,1);return NAUTILUS_TRADE_DONE;}
         if(e!=ECONOMY_INVENTORY_REJECTED)break;
     }
     return NAUTILUS_TRADE_REJECTED;

@@ -13,6 +13,7 @@ public:
     void checkpoint(const GameHost& world)const; // 目录/身份/旅行等结构变更
     void checkpoint_active(const GameHost& world)const;
     void commit_asset(const GameHost& world,uint64_t player)const;
+    void commit_simulation_assets(const GameHost& world)const;
 private:
     void persist(std::string_view encoded,bool full)const;
     FileDescriptor lock_;

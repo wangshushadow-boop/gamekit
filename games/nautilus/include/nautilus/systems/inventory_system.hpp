@@ -13,6 +13,7 @@
 #include <span>
 #include <vector>
 #include <unordered_map>
+#include <functional>
 
 namespace nautilus {
 struct Config;
@@ -29,6 +30,8 @@ class InventorySystem {
 public:
     // 角色与世界容器共享同一实例空间，场景只持有自己的商人/仓库句柄。
     struct ActorLoadout {std::vector<uint64_t> bags;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::vector<std::string> names;};
+    // 仅在宿主推进权威模拟期间观察已提交的资产变更；不参与预测或候选恢复。
+    using MutationSink=std::function<void(ActorId,std::string_view,std::string_view,uint64_t,uint32_t)>;
     class Storage {
         friend class InventorySystem;
     public:
@@ -40,6 +43,7 @@ public:
         GearCatalog catalog;
         std::vector<gamekit::equipment::Slot> gear_slots;
         uint64_t revision=1;
+        MutationSink mutation_sink;
         bool loaded=false;
     };
     InventorySystem(gamekit::character::CharacterManager& characters,const Config& config,std::shared_ptr<Storage> storage={})
@@ -48,6 +52,7 @@ public:
          revision_(storage_->revision),catalog_(storage_->catalog),gear_slots_(storage_->gear_slots){}
     ~InventorySystem();
     std::shared_ptr<Storage> storage()const noexcept{return storage_;}
+    void set_mutation_sink(MutationSink sink){storage_->mutation_sink=std::move(sink);}
     uint64_t next_item_id()const noexcept{return inventory_.next_item_id();}
     bool initialize_item_ids(uint64_t next)noexcept{return inventory_.initialize_item_ids(next);}
     bool grant_starter_items(ActorId actor);
@@ -113,6 +118,10 @@ public:
     uint32_t trade(gamekit::economy::EconomyManager& economy,uint64_t& request,
         uint64_t player_wallet,uint64_t merchant_wallet,uint32_t action,ActorId actor);
 private:
+    void changed(ActorId actor,std::string_view operation,std::string_view definition={},uint64_t item=0,uint32_t quantity=0){
+        ++revision_;
+        if(storage_->mutation_sink)storage_->mutation_sink(actor,operation,definition,item,quantity);
+    }
     std::optional<std::vector<gamekit::inventory::InventoryManager::Debit>> plan_debits(ActorId actor,std::span<const Material>)const;
     bool restore_bags(ActorId actor,const CharacterData& saved);
     std::span<const uint64_t> bags_for(ActorId actor) const noexcept;

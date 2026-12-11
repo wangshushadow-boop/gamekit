@@ -107,11 +107,11 @@ nautilus_error GameHost::organization_action(uint64_t player,uint32_t op,uint64_
     }
     return ok?NAUTILUS_OK:NAUTILUS_DENIED;
 }
-const GameHost::AssetReceipt* GameHost::asset_receipt(uint64_t player,uint64_t serial)const noexcept{
-    const auto it=asset_receipts_.find(player);
-    if(it==asset_receipts_.end()||it->second.empty())return nullptr;
-    if(!serial)return &it->second.rbegin()->second;
-    const auto row=it->second.find(serial);return row==it->second.end()?nullptr:&row->second;
+const GameHost::AssetTransaction* GameHost::asset_receipt(uint64_t player,uint64_t serial)const noexcept{
+    const auto it=asset_receipt_index_.find(player);
+    if(it==asset_receipt_index_.end()||it->second.empty())return nullptr;
+    if(!serial)return &asset_transactions_.at(it->second.rbegin()->second);
+    const auto row=it->second.find(serial);return row==it->second.end()?nullptr:&asset_transactions_.at(row->second);
 }
 std::optional<int32_t> GameHost::transact_asset(uint64_t player,SceneAddress address,uint64_t serial,std::string request,
     const std::function<std::optional<int32_t>()>& execute,bool& committed){
@@ -126,18 +126,21 @@ std::optional<int32_t> GameHost::transact_asset(uint64_t player,SceneAddress add
         return receipt&&receipt->address==address&&receipt->request==request?receipt->result:NAUTILUS_STALE_REVISION;
     }
     if(serial!=high+1)return NAUTILUS_STALE_REVISION;
-    // 提前创建唯一回执节点，操作成功后仅填充结果；异常由宿主停止而不发布半提交状态。
-    auto& ledger=asset_receipts_[player];
-    auto [it,inserted]=ledger.emplace(serial,AssetReceipt{serial,tick_,address,std::move(request),0});
-    if(!inserted)return NAUTILUS_STALE_REVISION;
+    // 提前分配日志与索引节点；异常终止宿主，不发布半提交状态。
+    const auto id=asset_transactions_.empty()?1:asset_transactions_.rbegin()->first+1;
+    if(id>9007199254740991ULL)throw std::overflow_error("资产事务编号耗尽");
+    auto& index=asset_receipt_index_[player];
+    auto [it,inserted]=asset_transactions_.emplace(id,AssetTransaction{id,player,binding->second.character_id,serial,tick_,address,std::move(request),0});
+    if(!inserted)throw std::logic_error("资产事务编号冲突");
     std::optional<int32_t> result;
-    try{result=execute();}
-    catch(...){ledger.erase(it);throw;}
-    if(!result){ledger.erase(it);return std::nullopt;}
+    try{if(!index.emplace(serial,id).second)throw std::logic_error("资产序号冲突");result=execute();}
+    catch(...){index.erase(serial);asset_transactions_.erase(it);throw;}
+    if(!result){index.erase(serial);asset_transactions_.erase(it);return std::nullopt;}
     it->second.result=*result;committed=true;return result;
 }
 bool GameHost::destroy_player(uint64_t id){
-    if(online_.contains(id)||organizations().references(id)||asset_receipt(id))return false;
+    if(online_.contains(id)||organizations().references(id))return false;
+    for(const auto& [tx,row]:asset_transactions_)if(row.player==id)return false;
     // 持久资产关系仍引用该玩家时禁止删除身份。
     for(const auto& [scene_id,scene]:directory_.scenes()){
         const auto live=scenes_.find(scene_id);
@@ -151,10 +154,11 @@ bool GameHost::destroy_player(uint64_t id){
         for(const auto& job:surface->progress->production_history)if(job.initiator==id||job.recipient==id)return false;
     }
     if(!directory_.remove_player(id))return false;
-    asset_receipts_.erase(id);return true;
+    asset_receipt_index_.erase(id);return true;
 }
 bool GameHost::destroy_character(uint64_t id){
     if(!directory_.characters().contains(id)||domain_->resident(id)||directory_.character_owner(id))return false;
+    for(const auto& [tx,row]:asset_transactions_)if(row.character==id)return false;
     if(!domain_->destroy(id))return false;
     locations_.erase(id);return directory_.remove_character(id);
 }
@@ -240,7 +244,21 @@ uint32_t GameHost::update(double elapsed_ms){
         activate_scene({mount.universe_id,id});
     const auto steps=clock_.accumulate(elapsed_ms);
     const SceneFrame frame{elapsed_ms,steps,clock_.backlog(),clock_.dropped()};
-    for(auto& [id,instance]:scenes_)instance->advance(frame);
+    simulation_transactions_.clear();
+    // 与显式命令共用持久日志；回调在变更时解析逻辑角色，避免重生后的运行 ID 失效。
+    domain_->inventory_.set_mutation_sink([this](ActorId actor,std::string_view operation,std::string_view definition,uint64_t item,uint32_t quantity){
+        for(const auto& [character,state]:domain_->records_)if(state.actor==actor){
+            const auto address=domain_->residence(character);if(!address)return;
+            const auto id=asset_transactions_.empty()?1:asset_transactions_.rbegin()->first+1;
+            if(id>9007199254740991ULL)throw std::overflow_error("资产事务编号耗尽");
+            auto request=std::string(operation)+" "+std::string(definition)+" "+std::to_string(item)+" "+std::to_string(quantity);
+            asset_transactions_.emplace(id,AssetTransaction{id,directory_.character_owner(character),character,0,tick_,*address,std::move(request),NAUTILUS_OK});
+            simulation_transactions_.push_back(id);return;
+        }
+    });
+    try{for(auto& [id,instance]:scenes_)instance->advance(frame);}
+    catch(...){domain_->inventory_.set_mutation_sink({});throw;}
+    domain_->inventory_.set_mutation_sink({});
     tick_+=steps;return steps;
 }
 void GameHost::pause_local(){

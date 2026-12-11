@@ -64,10 +64,9 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         read_datagrams(listener.udp(), world, clients);
     };
     auto step = [&](Clock::time_point now) {
-        const auto revision=world.asset_revision();
         dirty=world.step_host()||dirty;
-        // 动作时间线完成的换装等资产操作也在发布快照前落盘。
-        if(world.asset_revision()!=revision){store.checkpoint_active(world);dirty=false;checkpoint=now+3s;}
+        // 只捕获本次资产日志涉及的角色、场景和事务。
+        if(world.has_simulation_assets())store.commit_simulation_assets(world);
         motion_only=!motion_only;
         // 场景绑定与角色实例标识独立；AOI 仍按场景隔离。
         std::map<uint64_t,std::vector<PlanetConnection*>> groups;

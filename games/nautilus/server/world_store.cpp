@@ -73,13 +73,13 @@ std::unique_ptr<GameHost> WorldStore::load(const std::filesystem::path& root){
     while((rc=sqlite3_step(meta.get()))==SQLITE_ROW){found=true;document[read_text(meta.get(),0)]=YAML::Load(read_text(meta.get(),1));}
     if(rc!=SQLITE_DONE)require_sql(db,rc);
     if(!found)return {};
-    for(const char* kind:{"scenes","characters","asset_receipts"})document[kind]=Node(YAML::NodeType::Sequence);
+    for(const char* kind:{"scenes","characters","asset_transactions"})document[kind]=Node(YAML::NodeType::Sequence);
     document["relationships"]["character_locations"]=Node(YAML::NodeType::Sequence);
     auto records=statement(db,"SELECT kind,body FROM records ORDER BY kind,id,serial");
     while((rc=sqlite3_step(records.get()))==SQLITE_ROW){
         const auto kind=read_text(records.get(),0);auto row=YAML::Load(read_text(records.get(),1));
         if(kind=="character_locations")document["relationships"][kind].push_back(row);
-        else if(kind=="scenes"||kind=="characters"||kind=="asset_receipts")document[kind].push_back(row);
+        else if(kind=="scenes"||kind=="characters"||kind=="asset_transactions")document[kind].push_back(row);
         else throw std::runtime_error("未知世界数据库记录类型");
     }
     if(rc!=SQLITE_DONE)require_sql(db,rc);
@@ -109,11 +109,11 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
     };
     put_rows("scenes",n["scenes"],"scene_id");
     put_rows("characters",n["characters"],"character_id");
-    put_rows("asset_receipts",n["asset_receipts"],"player_id",true);
+    put_rows("asset_transactions",n["asset_transactions"],"transaction_id");
     put_rows("character_locations",full?n["relationships"]["character_locations"]:n["character_locations"],"character_id");
     for(const auto& row:n){
         const auto key=row.first.as<std::string>();
-        if(key=="scenes"||key=="characters"||key=="asset_receipts"||key=="character_locations")continue;
+        if(key=="scenes"||key=="characters"||key=="asset_transactions"||key=="character_locations")continue;
         if(key=="relationships"){
             auto relations=YAML::Clone(row.second);relations.remove("character_locations");put_meta(key,relations);
         }else put_meta(key,row.second);
@@ -124,4 +124,5 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
 void WorldStore::checkpoint(const GameHost& world)const{persist(world.save(),true);}
 void WorldStore::checkpoint_active(const GameHost& world)const{persist(world.save_delta(),false);}
 void WorldStore::commit_asset(const GameHost& world,uint64_t player)const{persist(world.save_delta(player),false);}
+void WorldStore::commit_simulation_assets(const GameHost& world)const{persist(world.save_delta(0,true),false);}
 }
