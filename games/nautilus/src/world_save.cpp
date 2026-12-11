@@ -208,7 +208,7 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
 }
 std::string GameHost::save()const{
     // 记录独立实体与显式关系，不需要任何初始玩家、星球或活动场景。
-    Node n;n["schema_version"]=11;n["tick"]=tick_;
+    Node n;n["schema_version"]=12;n["tick"]=tick_;
     auto universes=sequence();
     for(const auto& [id,v]:directory_.universes()){
         Node row;row["universe_id"]=id;row["seed"]=v.seed;universes.push_back(row);
@@ -251,6 +251,13 @@ std::string GameHost::save()const{
         Node row;row["player_id"]=id;row["login_key"]=p.login_key;players.push_back(row);
     }
     n["players"]=players;
+    auto receipts=sequence();
+    for(const auto& [player,r]:asset_receipts_){
+        Node row;row["player_id"]=player;row["serial"]=r.serial;row["tick"]=r.tick;
+        row["universe_id"]=r.address.universe_id;row["scene_id"]=r.address.scene_id;
+        row["request"]=r.request;row["result"]=r.result;receipts.push_back(row);
+    }
+    n["asset_receipts"]=receipts;
     auto characters=sequence();
     for(const auto& [id,c]:directory_.characters())characters.push_back(encode_character(capture_character(id),id));
     n["characters"]=characters;
@@ -296,8 +303,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     // 候选宿主完成全部记录、资产与关系校验后才由调用方发布。
     require(!text.empty()&&text.size()<=8*1024*1024);
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
-    keys(n,{"schema_version","tick","universes","planets","scenes","generation","players","characters","relationships"},{"local_selection"});
-    require(integer(n["schema_version"])==11);
+    keys(n,{"schema_version","tick","universes","planets","scenes","generation","players","characters","relationships","asset_receipts"},{"local_selection"});
+    require(integer(n["schema_version"])==12);
     auto next=std::make_unique<GameHost>(root);
     next->tick_=integer(n["tick"],9007199254740991ULL);
     auto rows=[&](const Node& parent,const char* name){const auto list=parent[name];require(list.IsSequence());return list;};
@@ -337,6 +344,18 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     for(const auto& row:rows(n,"players")){
         keys(row,{"player_id","login_key"});require(row["login_key"].IsScalar());
         require(next->create_player(integer(row["player_id"]),row["login_key"].Scalar()));
+    }
+    for(const auto& row:rows(n,"asset_receipts")){
+        keys(row,{"player_id","serial","tick","universe_id","scene_id","request","result"});
+        const auto player=integer(row["player_id"]);
+        require(next->directory_.players().contains(player));
+        AssetReceipt receipt;receipt.serial=integer(row["serial"],9007199254740991ULL);
+        receipt.tick=integer(row["tick"],next->tick_);
+        receipt.address={integer(row["universe_id"]),integer(row["scene_id"])};
+        receipt.request=row["request"].as<std::string>();
+        receipt.result=static_cast<int32_t>(integer(row["result"],INT32_MAX));
+        require(receipt.serial&&receipt.address.universe_id&&receipt.address.scene_id&&!receipt.request.empty()&&receipt.request.size()<=200);
+        require(next->asset_receipts_.emplace(player,std::move(receipt)).second);
     }
     // 持久 ACL 和生产任务必须指向有效的玩家身份；星球归属不影响资产。
     for(const auto& [id,scene]:next->directory_.scenes())if(const auto* surface=std::get_if<SurfaceSceneData>(&scene.data);surface&&surface->progress){

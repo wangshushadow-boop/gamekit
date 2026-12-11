@@ -23,8 +23,15 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         std::erase_if(clients, [&](auto& c) {
             auto handle = [&](const std::string& line) {
                 const auto before=c.player.epoch;
-                if(!c.player.binding.session&&line.starts_with("JOIN1 "))dirty=true;
+                const bool joining=!c.player.binding.session;
+                const auto revision=world.asset_revision();
                 const auto ok=c.player.receive(world,codes,rules,line);
+                // 权威资产结果或新身份发布之前必须完成持久化；失败直接停止宿主，
+                // 避免向客户端确认内存中已经变化、磁盘却没有提交的状态。
+                if(c.player.asset_committed||world.asset_revision()!=revision||
+                   (ok&&joining&&c.player.binding.session)||c.player.epoch!=before){
+                    store.checkpoint(world);dirty=false;checkpoint=Clock::now()+3s;
+                }
                 if(c.player.epoch!=before){
                     c.needs_map=true;c.interest={};c.pending_hits.clear();c.reset_action_feedback();c.rules_sent=0;
                     c.datagram_time={};
@@ -53,7 +60,10 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         read_datagrams(listener.udp(), world, clients);
     };
     auto step = [&](Clock::time_point now) {
+        const auto revision=world.asset_revision();
         dirty=world.step_host()||dirty;
+        // 动作时间线完成的换装等资产操作也在发布快照前落盘。
+        if(world.asset_revision()!=revision){store.checkpoint(world);dirty=false;checkpoint=now+3s;}
         motion_only=!motion_only;
         // 场景绑定与角色实例标识独立；AOI 仍按场景隔离。
         std::map<uint64_t,std::vector<PlanetConnection*>> groups;

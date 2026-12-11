@@ -157,6 +157,7 @@ public:
     nautilus_error unequip_player_slot(uint64_t session,uint64_t sequence,uint32_t slot,int32_t bag,uint32_t cell);
     nautilus_error move_player_item(uint64_t session,uint64_t sequence,uint64_t item,uint32_t bag,uint32_t cell);
     nautilus_error player_facility(uint64_t session,uint64_t sequence,uint64_t building,uint32_t op,uint64_t item=0,uint32_t count=0);
+    nautilus_error player_world_action(uint64_t session,uint64_t sequence,uint32_t action);
     uint32_t player_build(uint64_t session,uint64_t sequence,uint32_t kind,double angle);
     uint32_t player_craft(uint64_t session,uint64_t sequence,uint32_t kind);
     uint32_t player_remove(uint64_t session,uint64_t sequence,uint64_t building);

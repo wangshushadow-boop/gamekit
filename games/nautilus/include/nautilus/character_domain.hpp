@@ -25,6 +25,7 @@ public:
     void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
     void set_creation_profile(Config profile){profile_=std::move(profile);}
     gamekit::character::CharacterManager& characters()noexcept{return characters_;}
+    uint64_t asset_revision()const noexcept{return inventory_.revision();}
     auto inventory_storage()const noexcept{return inventory_.storage();}
     auto economy_storage()const noexcept{return economy_.storage();}
 private:

@@ -5,6 +5,12 @@
 #include <sstream>
 
 namespace nautilus::lan {
+inline bool asset_command(std::string_view op){
+    return op=="K"||op=="W"||op=="E"||op=="U"||op=="M"||op=="P"||op=="G"||op=="F"||op=="C"||op=="B"||op=="R"||op=="J";
+}
+inline bool world_asset_action(uint32_t action){
+    return action==NAUTILUS_INTERACT||action==NAUTILUS_PLANT||(action>=NAUTILUS_BUY_BERRY&&action<=NAUTILUS_EQUIP_BASIC_TOOL);
+}
 // 一条连接只能操作绑定的会话。只允许名单中的动作，不传位置、伤害或资产余额。
 inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,int& result,uint64_t* movement_ack=nullptr,bool update_continuous=true){
     std::istringstream in(line);
@@ -22,7 +28,7 @@ inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,
         int flags,action;
         if(!(in>>move.x>>move.y>>move.z>>face.x>>face.y>>face.z>>flags>>action>>id)||!end()||
            flags<0||flags>63||id<0||action<0)return false;
-        if(!(action<=NAUTILUS_BUY_TOOL||action==NAUTILUS_GATHER_WOOD||action==NAUTILUS_GATHER_STONE||
+        if(!(action==NAUTILUS_ACTION_NONE||action==NAUTILUS_PRIMARY_ACTION||action==NAUTILUS_JUMP||
              action==NAUTILUS_DODGE_FORWARD||(action>=NAUTILUS_HEAVY_ATTACK&&action<=NAUTILUS_QUICKSLOT_4)||
              (action>=NAUTILUS_JUMP_PRESS&&action<=NAUTILUS_SECONDARY_HEAVY_ATTACK)))return false;
         auto rc=game.submit_player(session,seq,move,face,flags,action,id,update_continuous);
@@ -35,6 +41,12 @@ inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,
         if(!(in>>camera.x>>camera.y>>camera.z>>direction.x>>direction.y>>direction.z)||!end())return false;
         const auto rc=game.player_aim(session,seq,camera,direction);
         if(rc)result=rc;
+        return true;
+    }
+    if(op=="J"){
+        uint32_t action;
+        if(!(in>>action)||!end()||!world_asset_action(action))return false;
+        result=game.player_world_action(session,seq,action);
         return true;
     }
     if(op=="K"||op=="W"){

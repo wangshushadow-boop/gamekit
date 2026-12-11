@@ -11,19 +11,29 @@ $('address').value=secure?'wss://'+location.host+'/nautilus-ws':'ws://'+location
 const visualAssets=Promise.all([loadCameraConfig(),loadArt().catch(()=>null)]);
 const keys=new Set();
 let socket=null,state=null,draw=null,map=null,sequence=0,timer=0,lastFrame=0,raf=0;
-let heading=null,items=[],facilities=[];
+let heading=null,items=[],facilities=[],assetPending=0,assetPendingNetwork=0;
+const assetCommands=new Set(['K','W','E','U','M','P','G','F','C','B','R','J']);
 
 let realtime=null;
 const poses=new Map(),remoteBuffers=new Map();
 const actorCache=new Map(),combatCache=new Map(),reliableTicks=new Map();
 function send(kind,args='',continuous=false){
     if(!state||socket?.readyState!==WebSocket.OPEN)return;
-    const line=(state.scope+' '+kind+' '+(++sequence)+' '+args).trim();
+    const asset=assetCommands.has(kind);
+    if(asset&&assetPending){status.textContent='等待上次资产事务确认';return;}
+    ++sequence;
+    let line=(state.scope+' '+kind+' '+sequence+' '+args).trim();
+    if(asset){
+        assetPending=state.assetSeq+1;assetPendingNetwork=sequence;
+        line=[state.scope,'Q',sequence,assetPending,kind,args].join(' ').trim();
+        continuous=false;
+    }
     if(!continuous||!realtime?.send(line))socket.send(line);
 }
 function held(...codes){return Number(codes.some(code=>keys.has(code)));}
 function move(action=0){
     if(!state)return;
+    if(action===1||action===2||(action>=5&&action<=17)){send('J',String(action));return;}
     const up=new Vector3(...state.player.p).normalize();
     const forward=(heading?.clone()??new Vector3(...state.player.f)).projectOnPlane(up).normalize();
     const side=forward.clone().cross(up);
@@ -37,7 +47,7 @@ function stop(reason){
     const old=socket;socket=null;
     if(old)old.close();
     clearInterval(timer);clearTimeout(joinTimeout);cancelAnimationFrame(raf);
-    draw?.dispose();draw=null;state=null;map=null;keys.clear();sequence=0;heading=null;items=[];facilities=[];
+    draw?.dispose();draw=null;state=null;map=null;keys.clear();sequence=0;assetPending=0;assetPendingNetwork=0;heading=null;items=[];facilities=[];
     controls.hidden=true;login.hidden=false;login.querySelector('button').disabled=false;
     status.textContent=reason;
 }
@@ -130,7 +140,7 @@ function receive(packet,config,art){
         duration:row.duration_s,elapsed:row.elapsed_s,
         equipment_visuals:row.gears.filter((id,i)=>id&&(i!==1||!map.visuals[row.gears[0]][1])).map(id=>map.visuals[id][0])}]));
     const own=combat.get(player.id);
-    state={scope:scope(packet),universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
+    state={scope:scope(packet),assetSeq:Number(packet.asset_seq??0),universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
         universe:{current_planet_id:map.planet_id},planet:{style:map.style,weather:packet.weather},height:own.height,stance:own.stance,
         estate:{day_fraction:packet.day,resources:map.resources.map(([p,kind],i)=>({p,kind,ready:packet.resources[i]})),
             buildings:packet.buildings.map(([id,kind,p,f])=>({id,kind,p,f}))},
@@ -147,8 +157,9 @@ function receive(packet,config,art){
         $('items').replaceChildren(...items.map(([id,,name,count])=>new Option(name+' ×'+count,id)));
         if(items.some(x=>String(x[0])===selected))$('items').value=selected;
     }
+    if(assetPending&&(state.assetSeq>=assetPending||Number(packet.reliable_ack??0)>=assetPendingNetwork)){assetPending=0;assetPendingNetwork=0;}
     facilities=packet.facilities??[];refreshFacilities();
-    status.textContent='星球 '+packet.planet_id+' · 本星球 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
+    status.textContent='星球 '+packet.planet_id+' · 玩家 '+packet.player_id+' · 本星球 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
     if(packet.result===8)status.textContent+=' · 无法前往所选星球';
 }
 let joinTimeout=0;

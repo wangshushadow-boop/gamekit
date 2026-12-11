@@ -73,7 +73,12 @@ void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,Cloc
             p.wire.output.insert(1,directory.str());
         }
         p.collision_revision=g.physics_scene_revision();
-        p.wire.output.insert(1,"\"reliable_ack\":"+std::to_string(p.player.reliable_seq)+",\"aim_ack\":"+std::to_string(p.player.aim_seq)+",\"rules_revision\":"+std::to_string(live.revision)+",");
+        const auto* receipt=universe.asset_receipt(p.player.binding.player_id);
+        p.wire.output.insert(1,"\"player_id\":"+std::to_string(p.player.binding.player_id)+
+            ",\"asset_seq\":"+std::to_string(receipt?receipt->serial:0)+
+            ",\"asset_result\":"+std::to_string(receipt?receipt->result:0)+
+            ",\"asset_tick\":"+std::to_string(receipt?receipt->tick:0)+
+            ",\"reliable_ack\":"+std::to_string(p.player.reliable_seq)+",\"aim_ack\":"+std::to_string(p.player.aim_seq)+",\"rules_revision\":"+std::to_string(live.revision)+",");
         if(p.rules_sent!=live.revision||p.player.tuning_reply){
             std::ostringstream fields;
             const auto& cfg=g.movement_config();

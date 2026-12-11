@@ -38,9 +38,25 @@ class Client:
         self.stream = self.sock.makefile("rb")
         self.sock.sendall(f"JOIN1 {code} {profile:013x}\n".encode())
         self.scope = ""
+        self.asset_seq = 0
+        self.asset_requests = {}
 
     def send(self, command):
-        self.sock.sendall("".join(f"{self.scope} {line}\n" for line in command.splitlines()).encode())
+        lines = []
+        for line in command.splitlines():
+            fields = line.split()
+            if fields[0] == "I" and len(fields) == 11:
+                action = int(fields[-2])
+                if action in (1, 2) or 5 <= action <= 17:
+                    fields = ["J", fields[1], str(action)]
+            if fields[0] in {"K","W","E","U","M","P","G","F","C","B","R","J"}:
+                network = int(fields[1])
+                if network not in self.asset_requests:
+                    self.asset_seq += 1
+                    self.asset_requests[network] = self.asset_seq
+                fields = ["Q", fields[1], str(self.asset_requests[network]), fields[0], *fields[2:]]
+            lines.append(f"{self.scope} {' '.join(fields)}\n")
+        self.sock.sendall("".join(lines).encode())
 
     def read(self, predicate=lambda x: True):
         end = time.monotonic() + 4
@@ -48,6 +64,7 @@ class Client:
             row = json.loads(self.stream.readline())
             if "motion" not in row:
                 self.scope = "{universe_id} {scene_id} {epoch}".format(**row)
+                self.asset_seq = max(self.asset_seq, row.get("asset_seq", 0))
                 if predicate(row):
                     return row
         raise AssertionError((row.get("seat"), row.get("tick"), row.get("result")))
@@ -172,7 +189,7 @@ def shared(port, codes):
     guest.read(lambda d: d["result"] == 7)
     owner.send("I 3 0 0 0 0 0 0 0 7 0\nI 3 0 0 0 0 0 0 0 7 0")
     bought = owner.read(lambda d: d["gold"] < a["gold"])
-    assert count(bought, "seed") == count(a, "seed") + 1 and bought["result"] == 7
+    assert count(bought, "seed") == count(a, "seed") + 1 and bought["asset_result"] == 0
     owner.close()
     solo = guest.read(lambda d: len(d["players"]) == 1)
     assert solo["gold"] == b["gold"] and a["self"] not in [x[0] for x in solo["actors"]]

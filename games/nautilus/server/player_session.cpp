@@ -11,6 +11,8 @@ bool PlayerSession::dispatch(SurfaceScene& g,const std::string& line,bool datagr
     if(!(in>>op>>seq)||seq<=0)return false;
     std::getline(in,rest);
     const auto serial=static_cast<uint64_t>(seq);
+    // 资产变更只允许通过持久请求信封执行；移动、瞄准及动作输入保留原链路。
+    if(asset_command(op))return false;
     if(!datagram){
         if(serial<=reliable_seq){result=NAUTILUS_DENIED;return true;}
         reliable_seq=serial;
@@ -37,7 +39,7 @@ bool PlayerSession::dispatch(SurfaceScene& g,const std::string& line,bool datagr
 
 bool PlayerSession::receive(GameHost& world, const std::array<std::string, 2>& codes,
                             LiveRules& rules, const std::string& line) {
-
+    asset_committed=false;
     if (!binding.session) {
         std::istringstream join(line);
         std::string op,code,login_key;
@@ -57,6 +59,32 @@ bool PlayerSession::receive(GameHost& world, const std::array<std::string, 2>& c
     if(source!=binding.address||revision!=epoch)return true;
     std::string payload;
     std::getline(envelope>>std::ws,payload);
+    if(payload.starts_with("Q ")){
+        std::istringstream fields(payload.substr(2));
+        uint64_t seq,asset_serial;std::string op,args;
+        if(!(fields>>seq>>asset_serial>>op)||!seq||!asset_serial||!asset_command(op))return false;
+        std::getline(fields>>std::ws,args);
+        // 持久序号负责重复执行判定，连接序号只用于确认本次网络消息。
+        if(seq<=reliable_seq){
+            const auto* receipt=world.asset_receipt(binding.player_id);
+            if(!receipt||receipt->serial!=asset_serial){result=NAUTILUS_STALE_REVISION;return true;}
+        }
+        reliable_seq=std::max(reliable_seq,seq);
+        const auto request=op+" "+args;
+        auto outcome=world.transact_asset(binding.player_id,source,asset_serial,request,[&]()->std::optional<int32_t>{
+            if(op=="G"){
+                std::istringstream grant(args);uint64_t id,member;
+                if(!(grant>>id>>member))return std::nullopt;
+                if(!world.directory().players().contains(member))return NAUTILUS_INVALID_ARGUMENT;
+            }
+            int value=0;
+            if(!command(world.surface_scene(source.scene_id),binding.session,
+                op+" "+std::to_string(++applied)+" "+args,value))return std::nullopt;
+            return value;
+        },asset_committed);
+        if(!outcome)return false;
+        result=*outcome;return true;
+    }
     if(payload.starts_with("V ")){
         std::istringstream request(payload.substr(2));
         int64_t seq;

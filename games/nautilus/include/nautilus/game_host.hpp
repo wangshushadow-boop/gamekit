@@ -5,6 +5,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <functional>
 namespace nautilus {
 // 客户端星图投影，坐标和所有权由独立关系生成。
 struct PlanetEntry {nautilus_planet_record data{};uint64_t scene_id=0;};
@@ -15,6 +16,12 @@ public:
     explicit GameHost(const std::filesystem::path& root);
     static std::unique_ptr<GameHost> create_local(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit=false);
     struct Binding {SceneAddress address;uint64_t session=0,player_id=0,character_id=0;};
+    // 资产请求序号独立于连接序号；最近一次结果随世界一起持久化。
+    struct AssetReceipt {uint64_t serial=0,tick=0;SceneAddress address;std::string request;int32_t result=0;};
+    const AssetReceipt* asset_receipt(uint64_t player)const noexcept;
+    std::optional<int32_t> transact_asset(uint64_t player,SceneAddress address,uint64_t serial,std::string request,
+        const std::function<std::optional<int32_t>()>& execute,bool& committed);
+    uint64_t asset_revision()const noexcept{return domain_->asset_revision();}
     const WorldDirectory& directory()const noexcept{return directory_;}
     bool create_universe(uint64_t id,uint64_t seed);
     bool create_planet(PlanetRecord record);
@@ -42,7 +49,7 @@ public:
     bool destroy_universe(uint64_t id){return directory_.remove_universe(id);}
     bool destroy_planet(uint64_t id){return directory_.remove_planet(id);}
     bool destroy_scene(uint64_t id);
-    bool destroy_player(uint64_t id){return !online_.contains(id)&&directory_.remove_player(id);}
+    bool destroy_player(uint64_t id);
     bool destroy_character(uint64_t id);
     void bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t style);
     bool set_scene_activity(uint64_t id,SceneActivity activity);
@@ -96,6 +103,7 @@ private:
     // 驻留关系唯一存储于 CharacterDomain；宿主拥有最后位置和玩家控制绑定。
     std::map<uint64_t,CharacterLocation> locations_;
     std::map<uint64_t,Binding> online_;
+    std::map<uint64_t,AssetReceipt> asset_receipts_;
     ActiveScenes scenes_;
     std::optional<Binding> local_; // 仅本地表现选择
 };

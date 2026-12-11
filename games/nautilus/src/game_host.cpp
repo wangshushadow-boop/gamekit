@@ -89,6 +89,45 @@ bool GameHost::destroy_scene(uint64_t id){
     if(directory_.mounts().contains(id)||scenes_.contains(id))return false;
     return directory_.remove_scene(id);
 }
+const GameHost::AssetReceipt* GameHost::asset_receipt(uint64_t player)const noexcept{
+    const auto it=asset_receipts_.find(player);return it==asset_receipts_.end()?nullptr:&it->second;
+}
+std::optional<int32_t> GameHost::transact_asset(uint64_t player,SceneAddress address,uint64_t serial,std::string request,
+    const std::function<std::optional<int32_t>()>& execute,bool& committed){
+    committed=false;
+    const auto binding=online_.find(player);
+    if(binding==online_.end()||binding->second.address!=address)return NAUTILUS_DENIED;
+    if(!serial||serial>9007199254740991ULL||request.empty()||request.size()>200)return NAUTILUS_INVALID_ARGUMENT;
+    const auto* previous=asset_receipt(player);
+    const auto high=previous?previous->serial:0;
+    if(serial==high&&previous&&previous->address==address&&previous->request==request)return previous->result;
+    if(serial!=high+1)return NAUTILUS_STALE_REVISION;
+    // 先分配账本与请求内容；领域操作完成后只提交无分配的移动赋值。
+    auto [it,inserted]=asset_receipts_.try_emplace(player);
+    AssetReceipt candidate{serial,tick_,address,std::move(request),0};
+    std::optional<int32_t> result;
+    try{result=execute();}
+    catch(...){if(inserted)asset_receipts_.erase(it);throw;}
+    if(!result){if(inserted)asset_receipts_.erase(it);return std::nullopt;}
+    candidate.result=*result;it->second=std::move(candidate);committed=true;
+    return result;
+}
+bool GameHost::destroy_player(uint64_t id){
+    if(online_.contains(id))return false;
+    // 持久资产关系仍引用该玩家时禁止删除身份。
+    for(const auto& [scene_id,scene]:directory_.scenes()){
+        const auto live=scenes_.find(scene_id);
+        const auto data=live==scenes_.end()?scene.data:live->second->capture_data(tick_);
+        const auto* surface=std::get_if<SurfaceSceneData>(&data);
+        if(!surface||!surface->progress)continue;
+        for(const auto& row:surface->progress->building_access)
+            if(row.access.owner==id||row.access.grants.contains(id))return false;
+        for(const auto& row:surface->progress->facilities)
+            if(row.job&&row.job->initiator==id)return false;
+    }
+    if(!directory_.remove_player(id))return false;
+    asset_receipts_.erase(id);return true;
+}
 bool GameHost::destroy_character(uint64_t id){
     if(!directory_.characters().contains(id)||domain_->resident(id)||directory_.character_owner(id))return false;
     if(!domain_->destroy(id))return false;

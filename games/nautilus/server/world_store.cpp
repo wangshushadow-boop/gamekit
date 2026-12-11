@@ -2,6 +2,8 @@
 #include <fcntl.h>
 #include <sys/file.h>
 #include <fstream>
+#include <cerrno>
+#include <unistd.h>
 
 namespace nautilus::lan {
 WorldStore::WorldStore(const std::filesystem::path& path)
@@ -27,10 +29,23 @@ void WorldStore::checkpoint(const GameHost& world) const {
     const auto data = world.save();
     if (data.size() > 8 * 1024 * 1024) throw std::runtime_error("世界进度超出可读取的存档大小");
     const auto tmp = path_.string() + ".server.tmp";
-    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-    out << config_header_ << data;
-    out.close();
-    if (!out) throw std::runtime_error("无法写入世界存档");
-    std::filesystem::rename(tmp, path_);
+    // 世界、背包、设施及请求回执作为同一文件提交。先同步文件，再原子替换并同步目录。
+    const auto bytes=config_header_+data;
+    {
+        FileDescriptor fd(open(tmp.c_str(),O_CREAT|O_WRONLY|O_TRUNC|O_CLOEXEC,0600));
+        if(fd.get()<0)throw std::runtime_error("无法打开世界存档临时文件");
+        size_t offset=0;
+        while(offset<bytes.size()){
+            const auto n=write(fd.get(),bytes.data()+offset,bytes.size()-offset);
+            if(n<0&&errno==EINTR)continue;
+            if(n<=0)throw std::runtime_error("无法写入世界存档");
+            offset+=static_cast<size_t>(n);
+        }
+        if(fsync(fd.get())!=0)throw std::runtime_error("无法同步世界存档");
+    }
+    std::filesystem::rename(tmp,path_);
+    const auto parent=path_.parent_path().empty()?std::filesystem::path("."):path_.parent_path();
+    FileDescriptor dir(open(parent.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC));
+    if(dir.get()<0||fsync(dir.get())!=0)throw std::runtime_error("无法同步世界存档目录");
 }
 }

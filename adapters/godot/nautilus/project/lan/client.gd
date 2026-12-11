@@ -12,6 +12,8 @@ var peer:=StreamPeerTCP.new()
 var buffer:=PackedByteArray()
 var latest:Dictionary={}
 var sequence:=0
+var asset_pending:=0
+var asset_pending_network:=0
 var next_input:=0
 var deadline:=0
 var joined:=false
@@ -200,6 +202,8 @@ func stop(reason:String)->void:
 	deadline=0
 	joined=false
 	sequence=0
+	asset_pending=0
+	asset_pending_network=0
 	buffer.clear()
 	frame.impacts.clear()
 	view.hide()
@@ -214,8 +218,17 @@ func stop(reason:String)->void:
 
 func send(kind:String,args:String,continuous:bool=false)->void:
 	if latest.is_empty():return
+	var asset:bool=kind in ["K","W","E","U","M","P","G","F","C","B","R","J"]
+	if asset and asset_pending:
+		status.text="等待上次资产事务确认"
+		return
 	sequence+=1
 	var line:="%d %d %d %s %d %s"%[latest.universe_id,latest.scene_id,latest.epoch,kind,sequence,args]
+	if asset:
+		asset_pending=int(latest.get("asset_seq",0))+1
+		asset_pending_network=sequence
+		line="%d %d %d Q %d %d %s %s"%[latest.universe_id,latest.scene_id,latest.epoch,sequence,asset_pending,kind,args]
+		continuous=false
 	if continuous and motion_channel.send_move(line):return
 	if kind=="X":
 		frame.cancel_prediction(sequence)
@@ -223,6 +236,9 @@ func send(kind:String,args:String,continuous:bool=false)->void:
 	if peer.put_data((line+"\n").to_utf8_buffer())!=OK:stop("发送失败，请重连")
 
 func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
+	if action in [1,2] or (action>=5 and action<=17):
+		send("J",str(action))
+		return
 	var target:int=view.lock_id if action in [3,20,22,29,30,32] and view.lock_target>=0 else 0
 	# 举盾、瞄准等持续动作的边沿也走可靠通道，普通移动仍走 UDP。
 	var edge:bool=((flags^frame.timeline.held_flags)&(1|2|4|8|16|32))!=0
@@ -518,6 +534,9 @@ func receive(packet:Dictionary)->void:
 		markers[id]=marker
 	update_hand_bindings(state,true)
 	latest=packet
+	if asset_pending and (int(packet.get("asset_seq",0))>=asset_pending or int(packet.get("reliable_ack",0))>=asset_pending_network):
+		asset_pending=0
+		asset_pending_network=0
 	refresh_facilities()
 	if packet.has("live_rules"):
 		if not tuning.sync_rules(packet.live_rules,int(packet.seat)==1,int(packet.tuning_ack),str(packet.tuning_error).hex_decode().get_string_from_utf8()):
@@ -525,7 +544,7 @@ func receive(packet:Dictionary)->void:
 			return
 	tools_menu.show()
 	var result:String={0:"",8:"无法前往所选星球",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"无建筑操作权限",16:"状态已变化，请刷新"}.get(int(packet.result),"操作未完成")
-	status.text="星球 %d · 金币 %d · 本星球 %d 人"%[int(packet.planet_id),int(packet.gold),int(packet.online_count)]
+	status.text="星球 %d · 玩家 %d · 金币 %d · 本星球 %d 人"%[int(packet.planet_id),int(packet.get("player_id",0)),int(packet.gold),int(packet.online_count)]
 	if not markers.is_empty():status.text+=" · %d 位队友在附近"%markers.size()
 	if not result.is_empty():status.text+="\n"+result
 	deadline=Time.get_ticks_msec()+10000
