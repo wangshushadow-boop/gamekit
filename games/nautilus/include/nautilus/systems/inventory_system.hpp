@@ -4,6 +4,7 @@
 #include "nautilus/systems/gear_catalog.hpp"
 #include "nautilus/actor/actor_command.hpp"
 #include "gamekit/composition/loadouts.hpp"
+#include "gamekit/production/plan.hpp"
 #include "gamekit/inventory/inventory_manager.hpp"
 #include "gamekit/economy/transaction.hpp"
 #include <array>
@@ -47,7 +48,7 @@ public:
     void load_templates(const std::filesystem::path& root);
     void create_merchant();
     bool create_actor_bags(ActorId actor,size_t count,uint32_t slots=0,uint64_t max_weight=0);
-    gamekit::inventory::InventoryError give(ActorId actor,std::string_view item,uint32_t quantity=1);
+    gamekit::inventory::InventoryError give(ActorId actor,std::string_view item,uint32_t quantity=1,const gamekit::inventory::Commit& commit=[] {return true;});
     bool consume_one(ActorId actor,std::string_view item);
     // 重生时使用内部临时容器，保留原始装备实例。
     struct Recovery {
@@ -82,11 +83,11 @@ public:
     uint32_t owned_count(ActorId actor,std::string_view definition) const;
     uint32_t merchant_item_count(std::string_view definition) const{return item_count(merchant_bag_,definition);}
     struct Material {std::string_view definition;uint32_t quantity;};
-    bool take_item(ActorId actor,std::string_view definition,uint32_t quantity=1);
+    bool take_item(ActorId actor,std::string_view definition,uint32_t quantity=1,const gamekit::inventory::Commit& commit=[] {return true;});
     bool has_materials(ActorId actor,std::span<const Material> materials)const{
         const auto debits=plan_debits(actor,materials);return debits&&!debits->empty();
     }
-    bool consume_materials(ActorId actor,std::span<const Material> materials);
+    bool consume_materials(ActorId actor,std::span<const Material> materials,const gamekit::inventory::Commit& commit=[] {return true;});
     nautilus_error transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity,const WarehouseDefinition&,uint32_t level);
     std::vector<nautilus_player_item> warehouse_items(uint64_t building_id) const;
     std::vector<StoredItem> capture_warehouse(uint64_t building_id) const;
@@ -99,7 +100,7 @@ public:
     nautilus_error unequip_slot(uint64_t actor,uint32_t slot,int32_t bag,uint32_t cell,bool& swapped);
     nautilus_error move_item(ActorId actor,uint64_t id,uint32_t bag,uint32_t cell);
     nautilus_error rename_bag(ActorId actor,uint32_t bag,std::string_view name);
-    uint32_t craft(ActorId actor,uint32_t wood,uint32_t stone,std::string_view product);
+    uint32_t craft(ActorId actor,const gamekit::production::ProductionPlan& plan);
     PlayerInventoryView view(uint64_t actor,uint64_t gold) const;
     void capture(ActorId actor,CharacterData& player) const;
     bool restore_merchant_stock(const PlanetProgress& world);

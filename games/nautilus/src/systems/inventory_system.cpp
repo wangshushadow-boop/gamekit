@@ -83,16 +83,16 @@ void InventorySystem::load_templates(const std::filesystem::path& root){
     };
     for (const auto* id : {"nautilus_berry", "nautilus_seed", "nautilus_wood", "nautilus_stone"}) load_item(id);
     for (const auto& building : config_.home.buildings) {
-        load_item(building.kit_item);
-        const auto item = value(inventory_.get_definition(building.kit_item));
+        load_item(building.kit_item());
+        const auto item = value(inventory_.get_definition(building.kit_item()));
         require(item.category == "building" || item.category == "furniture", "套件物品必须属于建筑或家具类别");
     }
     catalog_=GearCatalog::load(root);
     const auto load_material=[&](const std::string& id){if(catalog_.index(id)<0)load_item(id);};
     load_material(config_.home.healing_item);
     for(const auto& building:config_.home.buildings)if(building.production){
-        load_material(building.production->recipe.input_item);
-        load_material(building.production->recipe.output_item);
+        load_material(building.production->recipe.inputs.front().item);
+        load_material(building.production->recipe.outputs.front().item);
     }
     gear_slots_.clear();gear_slots_.reserve(catalog_.size());
     for(size_t i=0;i<catalog_.size();++i){
@@ -111,8 +111,8 @@ bool InventorySystem::grant_starter_items(ActorId actor){
     // 物资走现有背包接口，容量和重量约束仍然生效；失败时新宇宙构造失败。
     for(const auto& [name,count]:{std::pair{"nautilus_berry",config_.starter_berries},
         std::pair{"nautilus_seed",config_.starter_seeds},std::pair{"nautilus_wood",config_.starter_wood},
-        std::pair{"nautilus_stone",config_.starter_stone},std::pair{config_.home.building(NAUTILUS_BENCH)->kit_item.c_str(),config_.starter_benches},
-        std::pair{config_.home.building(NAUTILUS_CABIN)->kit_item.c_str(),config_.starter_cabins}})
+        std::pair{"nautilus_stone",config_.starter_stone},std::pair{config_.home.building(NAUTILUS_BENCH)->kit_item().c_str(),config_.starter_benches},
+        std::pair{config_.home.building(NAUTILUS_CABIN)->kit_item().c_str(),config_.starter_cabins}})
         if(count&&give(actor,name,count)!=inv::InventoryError::none)return false;
     if(config_.starter_steel_tool&&give(actor,"nautilus_steel_tool",config_.starter_steel_tool)!=inv::InventoryError::none)return false;
     if(config_.starter_gear){
@@ -274,10 +274,11 @@ std::vector<uint64_t> InventorySystem::preferred_bags(ActorId actor,std::string_
     });
     return order;
 }
-inv::InventoryError InventorySystem::give(ActorId actor,std::string_view item,uint32_t quantity){
+inv::InventoryError InventorySystem::give(ActorId actor,std::string_view item,uint32_t quantity,const inv::Commit& commit){
     auto error=inv::InventoryError::slots_full;
     for(auto bag:preferred_bags(actor,item)){
-        error=inventory_.add(bag,item,quantity);
+        const inv::Credit credit{bag,item,quantity};
+        error=inventory_.apply_batch({},std::span(&credit,1),commit);
         if(error==inv::InventoryError::none){changed(actor,"grant",item,0,quantity);return error;}
         if(error!=inv::InventoryError::slots_full&&error!=inv::InventoryError::weight_limit)return error;
     }
@@ -299,17 +300,17 @@ std::optional<std::vector<inv::Debit>> InventorySystem::plan_debits(ActorId acto
     for(const auto& [definition,n]:remaining)if(n)return std::nullopt;
     return debits;
 }
-bool InventorySystem::consume_materials(ActorId actor,std::span<const Material> materials){
+bool InventorySystem::consume_materials(ActorId actor,std::span<const Material> materials,const inv::Commit& commit){
     auto debits=plan_debits(actor,materials);
     if(!debits||debits->empty())return false;
-    if(inventory_.apply_batch(*debits,{})!=E::none)return false;
+    if(inventory_.apply_batch(*debits,{},commit)!=E::none)return false;
     ++revision_;
     if(mutation_sink_)for(const auto& material:materials)
         if(material.quantity)mutation_sink_(actor,"consume",material.definition,0,material.quantity);
     return true;
 }
-bool InventorySystem::take_item(ActorId actor,std::string_view definition,uint32_t quantity){
-    const Material material{definition,quantity};return consume_materials(actor,std::span(&material,1));
+bool InventorySystem::take_item(ActorId actor,std::string_view definition,uint32_t quantity,const inv::Commit& commit){
+    const Material material{definition,quantity};return consume_materials(actor,std::span(&material,1),commit);
 }
 uint64_t InventorySystem::worn_item_for(ActorId actor,uint32_t slot)const noexcept{
     if(slot>=NAUTILUS_SLOT_COUNT)return 0;
@@ -475,14 +476,18 @@ bool InventorySystem::restore_bags(ActorId actor,const CharacterData& player){
     return true;
 }
 
-uint32_t InventorySystem::craft(ActorId actor,uint32_t wood,uint32_t stone,std::string_view product){
-    const Material materials[]={{"nautilus_wood",wood},{"nautilus_stone",stone}};
+uint32_t InventorySystem::craft(ActorId actor,const gamekit::production::ProductionPlan& plan){
+    if(!plan.valid()||plan.duration_ms||plan.outputs.size()!=1)return NAUTILUS_INVALID_ARGUMENT;
+    const auto& product=plan.outputs.front();
+    std::vector<Material> materials;
+    materials.reserve(plan.inputs.size());
+    for(const auto& input:plan.inputs)materials.push_back({input.item,input.quantity});
     const auto debits=plan_debits(actor,materials);if(!debits)return NAUTILUS_NEED_MATERIALS;
     // 先扣减候选库存，再评估成品容量；失败无需补偿，也不会消耗物品实例编号。
-    for(const auto bag:preferred_bags(actor,product)){
-        const inv::Credit credit{bag,product,1};
+    for(const auto bag:preferred_bags(actor,product.item)){
+        const inv::Credit credit{bag,product.item,product.quantity};
         const auto error=inventory_.apply_batch(*debits,std::span(&credit,1));
-        if(error==E::none){changed(actor,"craft",product,0,1);return NAUTILUS_CRAFTED;}
+        if(error==E::none){changed(actor,"craft",product.item,0,product.quantity);return NAUTILUS_CRAFTED;}
         if(error!=E::slots_full&&error!=E::weight_limit)return NAUTILUS_TRADE_REJECTED;
     }
     return NAUTILUS_BAG_FULL;

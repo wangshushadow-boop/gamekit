@@ -21,7 +21,7 @@ bool SurfaceScene::construction_tool_equipped()const{
 bool SurfaceScene::build_option(uint32_t kind,nautilus_build_option& out)const{
     const auto* def=config_.home.building(kind);
     if(!def)return false;
-    out={kind,def->wood,def->stone,inventory_system_.owned_count(player_actor().id,def->kit_item),{}};
+    out={kind,def->material_cost("nautilus_wood"),def->material_cost("nautilus_stone"),inventory_system_.owned_count(player_actor().id,def->kit_item()),{}};
     copy_label(out.name,def->name);
     return true;
 }
@@ -31,10 +31,11 @@ bool SurfaceScene::home_process(uint32_t kind,nautilus_home_process& out)const{
     out={};const auto* def=home.building(kind);
     if(!def||!def->production)return false;
     const auto& recipe=def->production->recipe;
-    out.duration_s=recipe.duration_s;out.input_count=recipe.input_count;out.output_count=recipe.output_count;
-    if(recipe.output_item==home.healing_item)out.heal_hp=home.healing_hp;
-    copy_label(out.input_name,inventory_system_.item_display_name(recipe.input_item));
-    copy_label(out.output_name,inventory_system_.item_display_name(recipe.output_item));
+    const auto& input=recipe.inputs.front();const auto& output=recipe.outputs.front();
+    out.duration_s=recipe.duration_ms/1000.;out.input_count=input.quantity;out.output_count=output.quantity;
+    if(output.item==home.healing_item)out.heal_hp=home.healing_hp;
+    copy_label(out.input_name,inventory_system_.item_display_name(input.item));
+    copy_label(out.output_name,inventory_system_.item_display_name(output.item));
     return true;
 }
 }

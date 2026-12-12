@@ -21,7 +21,9 @@ uint32_t ConstructionSystem::craft(const ActorRuntime& actor, uint32_t kind,bool
     const auto* def = config_.home.building(kind);
     if (!def) return NAUTILUS_NO_BUILDING;
     if (!near_shop) return NAUTILUS_SHOP_FAR;
-    return assets_.craft(actor.id,def->wood, def->stone, def->kit_item);
+    const auto plan=gamekit::production::make_plan(def->kit_recipe);
+    if(!plan)return NAUTILUS_INVALID_ARGUMENT;
+    return assets_.craft(actor.id,plan.value);
 }
 
 bool ConstructionSystem::can_place(Vec3 p, uint32_t kind) const {
@@ -55,7 +57,7 @@ uint32_t ConstructionSystem::place(const ActorRuntime& actor, uint32_t kind, dou
     if(scope==NAUTILUS_ASSET_SHARED&&!org)return NAUTILUS_OWNERSHIP_REQUIRED;
     const auto* def = config_.home.building(kind);
     if (!def) return NAUTILUS_NO_BUILDING;
-    if (!assets_.owned_count(actor.id,def->kit_item)) return NAUTILUS_NEED_MATERIALS;
+    if (!assets_.owned_count(actor.id,def->kit_item())) return NAUTILUS_NEED_MATERIALS;
     if (buildings_.size() >= max_buildings) return NAUTILUS_BUILDING_LIMIT;
     nautilus_building building{};
     if (!preview(actor, kind, rotation_rad, building)) return NAUTILUS_PLACE_BLOCKED;
@@ -67,7 +69,7 @@ uint32_t ConstructionSystem::place(const ActorRuntime& actor, uint32_t kind, dou
     if(!inserted)throw std::logic_error("duplicate building access");
     try{
         spatial_.cells().put(building.id,building.p,Layer::building,buildings_.size());
-        if(!assets_.consume_one(actor.id,def->kit_item)){
+        if(!assets_.consume_one(actor.id,def->kit_item())){
             spatial_.cells().erase(building.id);access_.erase(entry);return NAUTILUS_NEED_MATERIALS;
         }
     }catch(...){spatial_.cells().erase(building.id);access_.erase(entry);throw;}
@@ -117,7 +119,7 @@ uint32_t ConstructionSystem::remove(const ActorRuntime& actor, uint64_t id) {
     const auto status=removal_status(best->id,permissions(actor,access_.at(best->id)));
     if(status!=NAUTILUS_REMOVED)return status;
     const auto& def = *config_.home.building(best->kind);
-    if (assets_.give(actor.id,def.kit_item) != gamekit::inventory::InventoryError::none) return NAUTILUS_BAG_FULL;
+    if (assets_.give(actor.id,def.kit_item()) != gamekit::inventory::InventoryError::none) return NAUTILUS_BAG_FULL;
     assets_.erase_warehouse(best->id);
     entities_.retire(best->id,EntityKind::building);
     spatial_.cells().erase(best->id);

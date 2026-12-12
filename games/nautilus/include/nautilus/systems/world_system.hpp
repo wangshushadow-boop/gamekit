@@ -1,4 +1,5 @@
 #pragma once
+#include "gamekit/production/queue.hpp"
 #include "nautilus/systems/spatial_system.hpp"
 #include "nautilus/systems/construction_system.hpp"
 #include "nautilus/systems/player_assets_system.hpp"
@@ -69,8 +70,9 @@ private:
     void capture_facilities(PlanetProgress& out) const;
     bool restore_facilities(const PlanetProgress& world);
     // 每个设施单工位排队，已完成但未领取任务仍占队列容量；终态保留历史。
-    std::map<uint64_t,std::vector<ProductionJob>> production_jobs_;
-    std::vector<ProductionJob> production_history_;
+    std::map<uint64_t,gamekit::production::ProductionQueue> production_queues_;
+    std::vector<FacilityJobRecord> production_history_;
+    bool collective_output(uint64_t id)const;
     uint64_t next_job_id_=1;
     void init_resources();
     void init_scenery();

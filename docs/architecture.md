@@ -10,7 +10,7 @@ flowchart TD
     A --> I[C ABI / WASM 接口：按需实现]
     G --> M[原生 C++ 模块接口]
     I --> M
-    M --> C[Character / Inventory / Equipment / Combat / AI / Economy]
+    M --> C[Character / Inventory / Equipment / Combat / AI / Economy / Production]
     T[YAML 配置] --> C
     C --> S[状态快照 / 事件]
     S --> A
@@ -32,6 +32,7 @@ flowchart LR
     L --> I[Inventory]
     T --> I
     T --> EC[Economy]
+    G --> PR[Production]
     G --> B[Combat]
     G --> AI[AI]
     P[Presentation] -. 读取状态 .-> C
@@ -47,9 +48,10 @@ flowchart LR
 | Combat | 只读规则与无状态攻防计算，可选 YAML 加载 | 候选筛选由 Spatial 提供，宿主通过 Character 提交资源变化 |
 | AI | 无状态感知、选敌、评分和决策，可选 YAML 加载 | 宿主提供观测，保存行为记忆并执行意图 |
 | Economy | 货币、钱包、整数定价、市场报价、幂等结算与流水，YAML 加载器可选 | 游戏交易权限、生产调度、直接访问其他模块私有存储 |
+| [Production](../modules/production/docs/design.md) | 配方计算、每个生产单元的活动任务和排期 | 读系统时钟、库存扣料与发放、设施权限及历史审计 |
 | Assets | 资源 ID、源文件、授权与导出元数据 | 游戏逻辑状态 |
 
-四个通用模块分别拥有自己的实例状态，无全局单例。它们之间没有头文件或链接依赖。每个模块可独立加载 YAML、创建多个管理器、验证与恢复快照。宿主负责序列化、存档版本和跨域一致性。
+通用模块彼此无头文件或链接依赖。宿主负责序列化、存档版本和跨域一致性。Nautilus 将生产任务提交放在 Inventory 的 `apply_batch` 提交回调中，材料不足或背包已满时不提交任务。
 
 [组合层](../composition/README.md) 使用公共接口协调换装、交易和回滚。Combat 接收数值输入，返回命中与伤害计算结果。游戏层提交伤害、调度 AI 和运动。UI、资源引用、七槽网络投影和当前游戏需要的属性键均留在通用模块之外。
 

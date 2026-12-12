@@ -131,21 +131,32 @@ PlanetGeneration decode_generation(const Node& n){
     keys(n,{"world","terrain","actors"});
     return {n["world"].as<std::string>(),n["terrain"].as<std::string>(),n["actors"].as<std::string>()};
 }
-Node encode_job(const ProductionJob& job){
-    Node j;j["job_id"]=job.job_id;j["building_id"]=job.building_id;j["initiator"]=job.initiator;
-    j["started_at_ms"]=job.started_at_ms;j["ready_at_ms"]=job.ready_at_ms;j["revision"]=job.revision;
-    j["recipe_id"]=job.recipe_id;j["input_item"]=job.input_item;j["output_item"]=job.output_item;
-    j["input_count"]=job.input_count;j["output_count"]=job.output_count;j["collective_output"]=job.collective_output;
-    j["closed_at_ms"]=job.closed_at_ms;j["recipient"]=job.recipient;j["terminal"]=job.terminal;return j;
+Node encode_job(const FacilityJobRecord& record){
+    const auto& job=record.task;
+    const auto& input=job.plan.inputs.at(0);
+    const auto& output=job.plan.outputs.at(0);
+    Node j;j["job_id"]=job.job_id;j["building_id"]=record.building_id;j["initiator"]=job.initiator;
+    j["started_at_ms"]=job.started_at_ms;j["ready_at_ms"]=job.ready_at_ms();j["revision"]=job.revision;
+    j["recipe_id"]=job.plan.recipe_id;j["input_item"]=input.item;j["output_item"]=output.item;
+    j["input_count"]=input.quantity;j["output_count"]=output.quantity;j["collective_output"]=record.collective_output;
+    j["closed_at_ms"]=record.closed_at_ms;j["recipient"]=record.recipient;j["terminal"]=record.terminal;return j;
 }
-ProductionJob decode_job(const Node& j){
+FacilityJobRecord decode_job(const Node& j){
     keys(j,{"job_id","building_id","initiator","started_at_ms","ready_at_ms","revision","recipe_id","input_item","output_item","input_count","output_count","collective_output","closed_at_ms","recipient","terminal"});
-    ProductionJob job;job.job_id=integer(j["job_id"]);job.building_id=integer(j["building_id"]);job.initiator=integer(j["initiator"]);
-    job.started_at_ms=integer(j["started_at_ms"],253402300799999ULL);job.ready_at_ms=integer(j["ready_at_ms"],253402300799999ULL);job.revision=integer(j["revision"]);
-    job.recipe_id=j["recipe_id"].as<std::string>();job.input_item=j["input_item"].as<std::string>();job.output_item=j["output_item"].as<std::string>();
-    job.input_count=static_cast<uint32_t>(integer(j["input_count"],UINT32_MAX));job.output_count=static_cast<uint32_t>(integer(j["output_count"],UINT32_MAX));
-    job.collective_output=j["collective_output"].as<bool>();job.closed_at_ms=integer(j["closed_at_ms"],253402300799999ULL);
-    job.recipient=integer(j["recipient"]);job.terminal=static_cast<uint32_t>(integer(j["terminal"],NAUTILUS_FACILITY_CANCELLED));return job;
+    FacilityJobRecord record;
+    auto& job=record.task;
+    job.job_id=integer(j["job_id"]);record.building_id=integer(j["building_id"]);job.initiator=integer(j["initiator"]);
+    job.started_at_ms=integer(j["started_at_ms"],253402300799999ULL);
+    const auto ready=integer(j["ready_at_ms"],253402300799999ULL);
+    require(ready>job.started_at_ms);
+    job.revision=integer(j["revision"]);
+    job.plan={j["recipe_id"].as<std::string>(),
+        {{j["input_item"].as<std::string>(),static_cast<uint32_t>(integer(j["input_count"],UINT32_MAX))}},
+        {{j["output_item"].as<std::string>(),static_cast<uint32_t>(integer(j["output_count"],UINT32_MAX))}},
+        ready-job.started_at_ms};
+    require(job.valid());
+    record.collective_output=j["collective_output"].as<bool>();record.closed_at_ms=integer(j["closed_at_ms"],253402300799999ULL);
+    record.recipient=integer(j["recipient"]);record.terminal=static_cast<uint32_t>(integer(j["terminal"],NAUTILUS_FACILITY_CANCELLED));return record;
 }
 Node encode_facility(const SavedFacility& facility){
     Node row;row["building_id"]=facility.building_id;
@@ -510,8 +521,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
                 (!row.access.organization&&next->directory_.players().contains(row.access.owner)));
             for(const auto& [member,rights]:row.access.grants)require(next->directory_.players().contains(member));
         }
-        for(const auto& row:surface->progress->facilities)for(const auto& job:row.jobs)require(next->directory_.players().contains(job.initiator));
-        for(const auto& job:surface->progress->production_history)require(next->directory_.players().contains(job.initiator)&&next->directory_.players().contains(job.recipient));
+        for(const auto& row:surface->progress->facilities)for(const auto& job:row.jobs)require(next->directory_.players().contains(job.task.initiator));
+        for(const auto& job:surface->progress->production_history)require(next->directory_.players().contains(job.task.initiator)&&next->directory_.players().contains(job.recipient));
     }
     for(const auto& row:rows(n,"characters")){
         const auto data=decode_character(row);

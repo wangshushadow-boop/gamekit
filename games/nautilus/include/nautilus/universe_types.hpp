@@ -1,4 +1,5 @@
 #pragma once
+#include "gamekit/production/job.hpp"
 #include "entity_types.hpp"
 #include "nautilus_api.h"
 #include "nautilus/geometry.hpp"
@@ -57,23 +58,17 @@ struct BuildingAccess {
     }
 };
 struct SavedBuildingAccess {uint64_t building_id=0;BuildingAccess access;};
-// 生产任务从排队到领取/取消始终使用同一个 ID；绝对时间冻结配方与产出。
-struct ProductionJob {
-    uint64_t job_id=0,building_id=0,initiator=0,started_at_ms=0,ready_at_ms=0,revision=1;
-    uint64_t closed_at_ms=0,recipient=0;
-    std::string recipe_id,input_item,output_item;
-    uint32_t input_count=0,output_count=0;
+// 排期与配方归 Production 管理，建筑归属和终态审计由场景保存。
+struct FacilityJobRecord {
+    gamekit::production::ProductionJob task;
+    uint64_t building_id=0;
     bool collective_output=false;
-    uint32_t terminal=0; // 0: 未结算，CLAIMED/CANCELLED: 已结算
-    uint32_t phase(uint64_t now)const noexcept{
-        if(terminal)return terminal;
-        return now>=ready_at_ms?NAUTILUS_FACILITY_READY:now<started_at_ms?NAUTILUS_FACILITY_QUEUED:NAUTILUS_FACILITY_RUNNING;
-    }
-    bool ready(uint64_t now)const noexcept{return phase(now)==NAUTILUS_FACILITY_READY;}
+    uint64_t closed_at_ms=0,recipient=0;
+    uint32_t terminal=0;
 };
 struct SavedFacility {
     uint64_t building_id=0;
-    std::vector<ProductionJob> jobs;
+    std::vector<FacilityJobRecord> jobs;
     std::vector<StoredItem> items;
 };
 struct PlanetProgress {
@@ -86,6 +81,6 @@ struct PlanetProgress {
     std::vector<nautilus_building> buildings;
     std::vector<SavedBuildingAccess> building_access;
     std::vector<SavedFacility> facilities;
-    std::vector<ProductionJob> production_history;
+    std::vector<FacilityJobRecord> production_history;
 };
 }

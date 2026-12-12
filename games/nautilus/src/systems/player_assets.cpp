@@ -38,8 +38,8 @@ void PlayerAssetsSystem::validate_catalog()const{
     }
 }
 // 仅负责动作门禁、跨系统通知与快捷栏失效，不直接访问物品容器。
-bool PlayerAssetsSystem::take_item(ActorId actor,std::string_view definition,uint32_t quantity){
-    if(!inventory_system_.take_item(actor,definition,quantity))return false;
+bool PlayerAssetsSystem::take_item(ActorId actor,std::string_view definition,uint32_t quantity,const inv::Commit& commit){
+    if(!inventory_system_.take_item(actor,definition,quantity,commit))return false;
     if(inventory_system_.gear_index(definition)<0)return true;
     if(auto* player=actors_.find(actor)){
         for(auto& item:player->quickslots())if(item&&!inventory_system_.item_gear_for(actor,item))item=0;

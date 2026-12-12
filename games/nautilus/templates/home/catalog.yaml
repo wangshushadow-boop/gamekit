@@ -1,14 +1,20 @@
 # 家园目录：编号只标识建筑，功能和配方由每条定义声明
-schema_version: 3 # 家园目录格式版本
+schema_version: 4 # 家园目录格式版本
 construction_tool: nautilus_construction_hammer # 主手建造工具定义
 healing_item: nautilus_healing_pill # 生命恢复道具定义，与生产设施无关
 healing_hp: 20 # 每次使用恢复生命值
 buildings: # 正整数类型编号，不超过 2147483647
   - kind: 1 # 长椅类型编号
     name: 长椅 # 显示名称
-    kit_item: nautilus_bench # 建筑套件
-    wood: 1 # 制作所需木材数量
-    stone: 0 # 制作所需石料数量
+    kit_recipe: # 建筑套件即时制作配方
+      id: nautilus_bench_kit # 稳定配方标识
+      inputs: # 每次制作所需材料
+        - item: nautilus_wood # 投入物品定义
+          quantity: 1 # 投入数量，件，正整数
+      outputs: # 每次制作的产物
+        - item: nautilus_bench # 产出物品定义
+          quantity: 1 # 产出数量，件，正整数
+      duration_ms: 0 # 基础耗时，毫秒，0 表示即时制作
     radius_m: 0.65 # 占地半径，米
     max_level: 1 # 等级上限
     upgrade_wood: 0 # 升级木材基数，乘当前等级
@@ -17,9 +23,17 @@ buildings: # 正整数类型编号，不超过 2147483647
     production: null # 无生产能力
   - kind: 2 # 小屋类型编号
     name: 小屋 # 显示名称
-    kit_item: nautilus_cabin # 建筑套件
-    wood: 2 # 制作所需木材数量
-    stone: 1 # 制作所需石料数量
+    kit_recipe: # 建筑套件即时制作配方
+      id: nautilus_cabin_kit # 稳定配方标识
+      inputs: # 每次制作所需材料
+        - item: nautilus_wood # 投入物品定义
+          quantity: 2 # 投入数量，件，正整数
+        - item: nautilus_stone # 投入物品定义
+          quantity: 1 # 投入数量，件，正整数
+      outputs: # 每次制作的产物
+        - item: nautilus_cabin # 产出物品定义
+          quantity: 1 # 产出数量，件，正整数
+      duration_ms: 0 # 基础耗时，毫秒，0 表示即时制作
     radius_m: 1.25 # 占地半径，米
     max_level: 1 # 等级上限
     upgrade_wood: 0 # 升级木材基数
@@ -28,9 +42,17 @@ buildings: # 正整数类型编号，不超过 2147483647
     production: null # 无生产能力
   - kind: 3 # 仓库类型编号
     name: 仓库 # 显示名称
-    kit_item: nautilus_warehouse # 建筑套件
-    wood: 3 # 制作所需木材数量
-    stone: 1 # 制作所需石料数量
+    kit_recipe: # 建筑套件即时制作配方
+      id: nautilus_warehouse_kit # 稳定配方标识
+      inputs: # 每次制作所需材料
+        - item: nautilus_wood # 投入物品定义
+          quantity: 3 # 投入数量，件，正整数
+        - item: nautilus_stone # 投入物品定义
+          quantity: 1 # 投入数量，件，正整数
+      outputs: # 每次制作的产物
+        - item: nautilus_warehouse # 产出物品定义
+          quantity: 1 # 产出数量，件，正整数
+      duration_ms: 0 # 基础耗时，毫秒，0 表示即时制作
     radius_m: 0.9 # 占地半径，米
     max_level: 3 # 等级上限
     upgrade_wood: 3 # 升级木材基数
@@ -41,9 +63,17 @@ buildings: # 正整数类型编号，不超过 2147483647
     production: null # 无生产能力
   - kind: 4 # 灵田类型编号
     name: 灵田 # 显示名称
-    kit_item: nautilus_farmland # 建筑套件
-    wood: 2 # 制作所需木材数量
-    stone: 1 # 制作所需石料数量
+    kit_recipe: # 建筑套件即时制作配方
+      id: nautilus_farmland_kit # 稳定配方标识
+      inputs: # 每次制作所需材料
+        - item: nautilus_wood # 投入物品定义
+          quantity: 2 # 投入数量，件，正整数
+        - item: nautilus_stone # 投入物品定义
+          quantity: 1 # 投入数量，件，正整数
+      outputs: # 每次制作的产物
+        - item: nautilus_farmland # 产出物品定义
+          quantity: 1 # 产出数量，件，正整数
+      duration_ms: 0 # 基础耗时，毫秒，0 表示即时制作
     radius_m: 0.85 # 占地半径，米
     max_level: 3 # 等级上限
     upgrade_wood: 3 # 升级木材基数
@@ -55,16 +85,26 @@ buildings: # 正整数类型编号，不超过 2147483647
       speed_per_level: 0.25 # 每提升一级增加的速度倍率
       recipe: # 本设施配置的配方
         id: farm_crop # 稳定配方标识
-        input_item: nautilus_seed # 投入物品定义
-        input_count: 1 # 投入数量
-        output_item: nautilus_spirit_herb # 产出物品定义
-        output_count: 2 # 产出数量
-        duration_s: 30 # 一级生产时间，秒
+        inputs: # 每次制作所需材料
+          - item: nautilus_seed # 投入物品定义
+            quantity: 1 # 投入数量，件，正整数
+        outputs: # 每次制作的产物
+          - item: nautilus_spirit_herb # 产出物品定义
+            quantity: 2 # 产出数量，件，正整数
+        duration_ms: 30000 # 基础耗时，毫秒，0 表示即时制作
   - kind: 5 # 丹炉类型编号
     name: 丹炉 # 显示名称
-    kit_item: nautilus_furnace # 建筑套件
-    wood: 1 # 制作所需木材数量
-    stone: 3 # 制作所需石料数量
+    kit_recipe: # 建筑套件即时制作配方
+      id: nautilus_furnace_kit # 稳定配方标识
+      inputs: # 每次制作所需材料
+        - item: nautilus_wood # 投入物品定义
+          quantity: 1 # 投入数量，件，正整数
+        - item: nautilus_stone # 投入物品定义
+          quantity: 3 # 投入数量，件，正整数
+      outputs: # 每次制作的产物
+        - item: nautilus_furnace # 产出物品定义
+          quantity: 1 # 产出数量，件，正整数
+      duration_ms: 0 # 基础耗时，毫秒，0 表示即时制作
     radius_m: 0.75 # 占地半径，米
     max_level: 3 # 等级上限
     upgrade_wood: 3 # 升级木材基数
@@ -76,8 +116,10 @@ buildings: # 正整数类型编号，不超过 2147483647
       speed_per_level: 0.25 # 每提升一级增加的速度倍率
       recipe: # 本设施配置的配方
         id: furnace_recipe # 稳定配方标识
-        input_item: nautilus_spirit_herb # 投入物品定义
-        input_count: 2 # 投入数量
-        output_item: nautilus_healing_pill # 产出物品定义
-        output_count: 1 # 产出数量
-        duration_s: 20 # 一级生产时间，秒
+        inputs: # 每次制作所需材料
+          - item: nautilus_spirit_herb # 投入物品定义
+            quantity: 2 # 投入数量，件，正整数
+        outputs: # 每次制作的产物
+          - item: nautilus_healing_pill # 产出物品定义
+            quantity: 1 # 产出数量，件，正整数
+        duration_ms: 20000 # 基础耗时，毫秒，0 表示即时制作

@@ -210,13 +210,21 @@ void production(nautilus_context* ctx) {
     const auto plot = build(ctx, NAUTILUS_FARMLAND);
     CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_START_JOB, 0, 0) == NAUTILUS_OK);
     CHECK(state(ctx, plot).phase == 1 && state(ctx, plot).remaining_ms > 0);
-    // 多任务允许排队，原测试继续针对单个任务的离线完成与唯一领取。
+    const auto cancelled = state(ctx, plot).job_id;
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_CANCEL_JOB, cancelled, 0) == NAUTILUS_OK);
+    CHECK(!state(ctx, plot).job_count);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_CANCEL_JOB, cancelled, 0) != NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_START_JOB, 0, 0) == NAUTILUS_OK);
+    const auto crop = state(ctx, plot).job_id;
+    CHECK(crop > cancelled);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_CANCEL_JOB, cancelled, 0) == NAUTILUS_STALE_REVISION);
+    CHECK(state(ctx, plot).job_id == crop);
     CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_CLAIM_JOB, state(ctx, plot).job_id, 0) == NAUTILUS_NOT_READY);
     CHECK(nautilus_remove_building(ctx, plot) != NAUTILUS_OK);
     finish_offline(ctx, plot);
     CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_CLAIM_JOB, state(ctx, plot).job_id, 0) == NAUTILUS_OK);
     CHECK(state(ctx, plot).phase == 0);
-    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_CLAIM_JOB, state(ctx, plot).job_id, 0) != NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_CLAIM_JOB, crop, 0) != NAUTILUS_OK);
     CHECK(nautilus_remove_building(ctx, plot) == NAUTILUS_OK);
 
     const auto furnace = build(ctx, NAUTILUS_FURNACE);
@@ -225,8 +233,9 @@ void production(nautilus_context* ctx) {
     CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM_JOB, state(ctx, furnace).job_id, 0) == NAUTILUS_NOT_READY);
     finish_offline(ctx, furnace);
     check_full_bag_claim(ctx, furnace);
-    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM_JOB, state(ctx, furnace).job_id, 0) == NAUTILUS_OK);
-    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM_JOB, state(ctx, furnace).job_id, 0) != NAUTILUS_OK);
+    const auto pill = state(ctx, furnace).job_id;
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM_JOB, pill, 0) == NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM_JOB, pill, 0) != NAUTILUS_OK);
     nautilus_player_attributes a{};
     CHECK(nautilus_get_player_attributes(ctx, &a) == NAUTILUS_OK);
     auto player_state = saved(ctx);

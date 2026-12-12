@@ -16,8 +16,8 @@ public:
     bool valid_item(std::string_view id)const{return inventory_system_.valid_item(id);}
     auto owned_count(ActorId actor,std::string_view item)const{return inventory_system_.owned_count(actor,item);}
     bool consume_one(ActorId actor,std::string_view item){return inventory_system_.consume_one(actor,item);}
-    auto give(ActorId actor,std::string_view item,uint32_t quantity=1){return inventory_system_.give(actor,item,quantity);}
-    bool take_item(ActorId actor,std::string_view definition,uint32_t quantity=1);
+    auto give(ActorId actor,std::string_view item,uint32_t quantity=1,const gamekit::inventory::Commit& commit=[] {return true;}){return inventory_system_.give(actor,item,quantity,commit);}
+    bool take_item(ActorId actor,std::string_view definition,uint32_t quantity=1,const gamekit::inventory::Commit& commit=[] {return true;});
     bool has_materials(ActorId actor,std::span<const InventorySystem::Material> materials)const{return inventory_system_.has_materials(actor,materials);}
     bool consume_materials(ActorId actor,std::span<const InventorySystem::Material> materials){return inventory_system_.consume_materials(actor,materials);}
     nautilus_error use_healing_pill(const ActorRuntime& player);
@@ -28,7 +28,7 @@ public:
     bool restore_warehouse(const SavedFacility& facility,const WarehouseDefinition& storage,uint32_t level){return inventory_system_.restore_warehouse(facility,storage,level);}
     void erase_warehouse(uint64_t id){inventory_system_.erase_warehouse(id);}
     bool gear_info(uint32_t gear,nautilus_gear_info& out)const;
-    uint32_t craft(ActorId actor,uint32_t wood,uint32_t stone,std::string_view product){return inventory_system_.craft(actor,wood,stone,product);}
+    uint32_t craft(ActorId actor,const gamekit::production::ProductionPlan& plan){return inventory_system_.craft(actor,plan);}
     nautilus_error equip_item(ActorRuntime& actor,uint64_t item_id,int32_t target_slot);
     nautilus_error unequip_slot(ActorRuntime& actor,uint32_t slot,int32_t bag,uint32_t cell);
     void equip_tool(ActorRuntime& actor,bool steel=true);

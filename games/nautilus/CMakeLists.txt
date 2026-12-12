@@ -6,6 +6,7 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     file(GLOB module_headers CONFIGURE_DEPENDS
         "${GAMEKIT_ROOT}/modules/action/include/gamekit/action/*.hpp"
         "${GAMEKIT_ROOT}/modules/status_effect/include/gamekit/status_effect/*.hpp"
+        "${GAMEKIT_ROOT}/modules/production/include/gamekit/production/*.hpp"
         "${GAMEKIT_ROOT}/modules/ai/include/gamekit/ai/*.h"
         "${GAMEKIT_ROOT}/modules/ai/include/gamekit/ai/*.hpp"
         "${GAMEKIT_ROOT}/modules/combat/include/gamekit/combat/*.h"
@@ -21,6 +22,9 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
         APPEND PROPERTY OBJECT_DEPENDS "${nautilus_headers}")
 endif()
 find_package(yaml-cpp 0.7 CONFIG REQUIRED)
+if(NOT TARGET gamekit::production_yaml)
+    message(FATAL_ERROR "Nautilus 需要 GAMEKIT_PRODUCTION_YAML=ON")
+endif()
 if(NOT TARGET gamekit::character_yaml)
     message(FATAL_ERROR "Nautilus 需要 GAMEKIT_CHARACTER_YAML=ON")
 endif()
@@ -43,8 +47,8 @@ add_library(nautilus_core STATIC ${NAUTILUS_SOURCES})
 target_include_directories(nautilus_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_features(nautilus_core PUBLIC cxx_std_20)
 set_target_properties(nautilus_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(nautilus_core PUBLIC gamekit::loadouts gamekit::trade gamekit::movement gamekit::actor gamekit::simulation gamekit::simulation_executor gamekit::spatial gamekit::common gamekit::equipment gamekit::character_yaml gamekit::inventory gamekit::combat gamekit::ai gamekit::economy gamekit::action gamekit::status_effect)
-target_link_libraries(nautilus_core PRIVATE gamekit::combat_yaml gamekit::ai_yaml gamekit::inventory_yaml gamekit::equipment_yaml gamekit::economy_yaml)
+target_link_libraries(nautilus_core PUBLIC gamekit::loadouts gamekit::trade gamekit::movement gamekit::actor gamekit::simulation gamekit::simulation_executor gamekit::spatial gamekit::common gamekit::equipment gamekit::character_yaml gamekit::inventory gamekit::combat gamekit::ai gamekit::economy gamekit::action gamekit::status_effect gamekit::production)
+target_link_libraries(nautilus_core PRIVATE gamekit::production_yaml gamekit::combat_yaml gamekit::ai_yaml gamekit::inventory_yaml gamekit::equipment_yaml gamekit::economy_yaml)
 if(TARGET yaml-cpp::yaml-cpp)
     target_link_libraries(nautilus_core PRIVATE yaml-cpp::yaml-cpp)
 else()
