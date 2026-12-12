@@ -1,24 +1,15 @@
 # 装备模块 / Equipment
 
-v0.1：槽位、穿戴、卸下、换装和角色属性修正。依赖已有 Character 与 Inventory 的公开接口。
+按[槽位配置](templates/slots.yaml)管理占用、类别限制与修正描述。独立核心不引用其他玩法模块。
 
 - [设计](docs/design.md)
 - [C API](include/gamekit/equipment/equipment_api.h)
 - [铁剑](templates/example.yaml) / [钢剑](templates/steel_sword.yaml) / [铁盔](templates/iron_helmet.yaml)
 
-仓库根目录执行：
+按[独立工程](../../examples/standalone/README.md)构建。使用根工程时运行以下示例。
 
-```bash
-./scripts/build.sh all
-./scripts/run_web.sh
+```sh
+./build/dev/modules/equipment/equipment_demo modules/equipment/templates/slots.yaml modules/equipment/templates/example.yaml
 ```
 
-浏览器打开 http://localhost:8080/equipment.html 。
-
-控制台演示：
-
-```bash
-./build/dev/modules/equipment/equipment_demo modules/character/templates/example.yaml modules/inventory/templates/example.yaml modules/equipment/templates/example.yaml
-```
-
-预期攻击 12 → 20 → 12，背包物品数量 1 → 0 → 1。实际验收以 CI 与本地测试为准。
+角色与背包联动见[换装事务](../../composition/README.md)。

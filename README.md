@@ -12,13 +12,13 @@
 | [Simulation](modules/simulation/README.md) | 固定步长、错峰调度、执行预算与任务队列 | 已接入 Nautilus |
 | [Actor](modules/actor/README.md) | 运行实体注册、身份查找与控制权切换 | 已接入 Nautilus |
 | [Movement](modules/movement/README.md) | 移动、起跳、重力、位移仲裁与朝向计算 | 已接入 Nautilus |
-| [角色](modules/character/README.md) | 属性、状态和生命周期 | CI 与本地测试通过 |
-| [背包](modules/inventory/README.md) | 物品及容器 | CI 通过，待本地验收 |
-| [装备](modules/equipment/README.md) | 装备槽与属性修正 | CI 通过，待本地验收 |
+| [角色](modules/character/README.md) | 命名属性、成长与资源 | 可独立构建与恢复 |
+| [背包](modules/inventory/README.md) | 多容器、堆叠与批量事务 | 可独立构建与恢复 |
+| [装备](modules/equipment/README.md) | 可配置槽位与属性修正描述 | 可独立构建与恢复 |
 | [动作](modules/action/README.md) | 生命周期、标签、取消窗口、优先级缓存 | v0.1，待验收 |
 | [战斗](modules/combat/README.md) | 独立命中、伤害、效果、批量计算 | v0.1 实现，待验收 |
 | [AI](modules/ai/README.md) | 感知、评分、方向、阵型、批量决策 | v0.1 实现，待验收 |
-| [经济](modules/economy/README.md) | 货币、报价、交易流水 | v0.1 实现，待本地验收 |
+| [经济](modules/economy/README.md) | 货币、报价、结算与流水 | 可独立构建与恢复 |
 | [物理](modules/physics/README.md) | Jolt 碰撞世界、角色移动与刚体模拟 | 已接入 Nautilus 星球联机服务端 |
 | [美术资源](assets/README.md) | 统一资源库与全局 ID | 19 个 CC0 模型已登记 |
 
@@ -72,7 +72,7 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
-角色模块已通过 C API、核心、YAML 与 Demo 四项 CTest；见 [测试记录](modules/character/docs/verification.md)。其他平台可用 `cmake -S . -B build/dev`、`cmake --build build/dev --config Debug`、`ctest --test-dir build/dev -C Debug`。
+四个玩法模块支持[独立构建](examples/standalone/README.md)。换装和交易由[组合层](composition/README.md)协调。其他平台可用 `cmake -S . -B build/dev`、`cmake --build build/dev --config Debug`、`ctest --test-dir build/dev -C Debug`。
 
 ## 网页角色测试
 

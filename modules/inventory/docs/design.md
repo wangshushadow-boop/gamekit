@@ -2,7 +2,7 @@
 
 独立管理物品定义、实例及容器归属，不依赖角色或装备。配置字段与 C++ 同名，YAML UTF-8 中文注释。
 
-- ItemDefinition：schema_version、id、name、category、max_stack、unit_weight_g、presentation.asset_id。ID 等标识最多 63 个 ASCII 字符；整数重量以克计，max_stack > 0。
+- ItemDefinition：schema_version、id、name、category、max_stack、unit_weight_g。ID 等标识最多 63 个 ASCII 字符；整数重量以克计，max_stack > 0。
 - ItemInstance：uint64_t id、definition_id、quantity；一个实例只属于一个容器；同一 Context 内 ID 不复用。
 - InventorySnapshot：id、max_slots、max_weight_g、weight_g、items。每个堆占一个槽；重量上限允许为 0（只能装零重量物品）。初期 vector 存物品，unordered_map 管容器和定义，不引入 ECS。
 
@@ -20,9 +20,9 @@
 
 明确创建与消耗物品由调用者授权，转移、拆分、合并不得增发。业务失败无副作用，C++ 分配异常由 C API 捕获。重量以 uint64_t 校验上限，数量使用 uint32_t。初期串行调用。
 
-统一 C API 使用 opaque context、64 位 ID、显式错误码及调用者分配的缓冲区。inventory_info 为 32 字节；inventory_item_snapshot 为 88 字节（id 0、quantity 8、max_stack 12、unit_weight_g 16、reserved 20、definition_id 24）。调用者先 get_info 再 get_items，缓冲区不足不写入。文本 UTF-8，definition_id 固定 64 字节含 NUL。WebAssembly 使用 BigInt、DataView；原生 C API 与 WASM 共用实现。
+统一 C API 使用 opaque context、64 位 ID、显式错误码及调用者分配的缓冲区。inventory_info 为 32 字节；inventory_item_snapshot 为 88 字节（id 0、quantity 8、max_stack 12、unit_weight_g 16、slot_index 20、definition_id 24）。调用者先 get_info 再 get_items，缓冲区不足不写入。文本 UTF-8，definition_id 固定 64 字节含 NUL。WebAssembly 使用 BigInt、DataView；原生 C API 与 WASM 共用实现。
 
-持久化、装备槽、复杂网格、物品随机属性、联机交易不在本版；原设计中的保存恢复推迟到背包规则稳定后。控制台及网页分别验证两容器操作；随机固定种子测试总量守恒，基准测量 100 / 1000 / 10000 对容器的组合操作。
+控制台及网页分别验证两容器操作；随机固定种子测试总量守恒，基准测量 100 / 1000 / 10000 对容器的组合操作。
 
 ## P3 组合扩展
 
@@ -31,3 +31,9 @@ claim/release_claim 管理独占绑定；create_reserved/destroy_reserved 管理
 ## 固定格子与多容器
 
 ItemInstance.slot_index 为固定位置，不随删除压缩。新堆分配首个空格。add_at 严格恢复指定格，move_item 支持空格移动、不同物品交换及同定义部分合并；跨容器重量、容量和实例归属原子校验。exchange_items 支持指定目标格，默认优先复用被交换出的格子。
+
+## 批量提交与恢复
+
+`apply_batch` 只为涉及的容器准备副本，校验完全部扣减和新增后才执行外部提交。回调须原子且不可重入。失败不会发布候选物品。C 接口可调用 `inventory_move_item` 指定目标格。
+
+`capture` 返回容器、保留和绑定集合及编号水位。`restore` 在已注册模板的空管理器中校验实例唯一性、格位、堆叠、总重和引用。共享序列需宿主预先初始化，恢复不会回退它。宿主负责一起恢复关联的绑定关系。物品图标由展示层按定义 ID 查找。
