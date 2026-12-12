@@ -1,4 +1,5 @@
 #pragma once
+#include "gamekit/access_control/access_control.hpp"
 #include "nautilus/entities.hpp"
 #include <memory>
 #include "nautilus/universe_types.hpp"
@@ -44,21 +45,22 @@ public:
     bool restore(const PlanetProgress& state);
     void capture(PlanetProgress& state) const;
     const auto& buildings() const noexcept { return buildings_; }
-    const BuildingAccess* access(uint64_t id)const noexcept{
-        const auto it=access_.find(id);return it==access_.end()?nullptr:&it->second;
+    const acl::AccessPolicy* access(uint64_t id)const noexcept{return access_.policy(id);}
+    uint32_t level(uint64_t id)const noexcept{
+        const auto it=levels_.find(id);return it==levels_.end()?1:it->second;
     }
     nautilus_error upgrade(const ActorRuntime&,uint64_t id,uint64_t expected_revision);
     nautilus_error set_access(const ActorRuntime&,uint64_t id,uint32_t scope,uint64_t expected_revision);
     nautilus_error grant(const ActorRuntime&,uint64_t id,uint64_t member,uint32_t rights,uint64_t expected_revision);
-    uint32_t permissions(const ActorRuntime&,const BuildingAccess&)const noexcept;
+    uint32_t permissions(const ActorRuntime&,uint64_t id)const noexcept;
     const nautilus_building* reachable_building(const ActorRuntime&,uint64_t id)const;
-    void describe_actions(const ActorRuntime&,const nautilus_building&,const BuildingAccess&,uint32_t rights,BuildingActions&)const;
+    void describe_actions(const ActorRuntime&,const nautilus_building&,uint32_t rights,BuildingActions&)const;
 private:
-    uint64_t managed_organization(const ActorRuntime&)const noexcept;
+    acl::AccessContext context(const ActorRuntime&)const noexcept;
     std::vector<nautilus_building>::const_iterator nearest_building(Vec3 position,uint64_t id)const;
     uint32_t removal_status(uint64_t id,uint32_t rights)const;
-    nautilus_error upgrade_status(const BuildingAccess&,const nautilus_building&,uint32_t rights,uint64_t revision)const;
-    nautilus_error scope_status(const ActorRuntime&,uint64_t id,const BuildingAccess&,uint32_t rights,uint32_t scope,uint64_t revision)const;
+    nautilus_error upgrade_status(const nautilus_building&,uint32_t rights,uint64_t revision)const;
+    nautilus_error scope_status(acl::AccessContext,uint64_t id,acl::AccessScope scope,uint64_t revision)const;
     bool can_place(Vec3 position, uint32_t kind) const;
     const Config& config_;
     SpatialSystem& spatial_;
@@ -66,7 +68,8 @@ private:
     std::shared_ptr<const OrganizationDirectory> organizations_;
     const ConstructionEnvironment& environment_;
     std::vector<nautilus_building> buildings_;
-    std::map<uint64_t,BuildingAccess> access_;
+    acl::AccessControl access_{building_rules};
+    std::map<uint64_t,uint32_t> levels_;
     SceneEntities entities_;
 };
 }

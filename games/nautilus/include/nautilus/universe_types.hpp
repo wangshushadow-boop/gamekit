@@ -1,10 +1,10 @@
 #pragma once
+#include "gamekit/access_control/policy.hpp"
 #include "gamekit/production/job.hpp"
 #include "entity_types.hpp"
 #include "nautilus_api.h"
 #include "nautilus/geometry.hpp"
 #include <array>
-#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -43,21 +43,19 @@ struct StoredItem {
     uint32_t quantity=0,slot_index=0;
     uint64_t item_id=0;
 };
-// 建筑的归属不随星球转让。公共资产默认开放；私有/共享资产按实例授权。
-// 私人资产按实例授权；组织资产通过独立组织成员关系授权。
-struct BuildingAccess {
-    uint64_t owner=0,revision=1,organization=0;
-    uint32_t scope=NAUTILUS_ASSET_PUBLIC,level=1;
-    std::map<uint64_t,uint32_t> grants;
-    uint32_t permissions(uint64_t player)const noexcept{
-        if(!player||scope==NAUTILUS_ASSET_SHARED)return 0;
-        if(player==owner)return NAUTILUS_ASSET_ALL;
-        if(scope==NAUTILUS_ASSET_PUBLIC)return NAUTILUS_ASSET_PUBLIC_RIGHTS;
-        const auto i=grants.find(player);
-        return i==grants.end()?0:i->second;
-    }
+// 权限位与数量上限由游戏定义。等级和权限变更共享同一个建筑修订号。
+namespace acl = gamekit::access_control;
+inline constexpr acl::AccessRules building_rules{
+    NAUTILUS_ASSET_ALL, NAUTILUS_ASSET_PUBLIC_RIGHTS, NAUTILUS_ASSET_PUBLIC_RIGHTS, NAUTILUS_ASSET_MANAGE, 128
 };
-struct SavedBuildingAccess {uint64_t building_id=0;BuildingAccess access;};
+static_assert(static_cast<uint32_t>(acl::AccessScope::public_access)==NAUTILUS_ASSET_PUBLIC &&
+              static_cast<uint32_t>(acl::AccessScope::private_access)==NAUTILUS_ASSET_PRIVATE &&
+              static_cast<uint32_t>(acl::AccessScope::shared)==NAUTILUS_ASSET_SHARED);
+struct SavedBuildingAccess {
+    uint64_t building_id=0;
+    acl::AccessPolicy access;
+    uint32_t level=1;
+};
 // 排期与配方归 Production 管理，建筑归属和终态审计由场景保存。
 struct FacilityJobRecord {
     gamekit::production::ProductionJob task;

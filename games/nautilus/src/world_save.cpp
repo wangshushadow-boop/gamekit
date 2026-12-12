@@ -1,3 +1,4 @@
+#include "gamekit/access_control/access_control.hpp"
 #include <limits>
 #include <algorithm>
 #include "nautilus/game_host.hpp"
@@ -188,16 +189,29 @@ SavedFacility decode_facility(const Node& row,const std::vector<nautilus_buildin
     }
     return facility;
 }
-Node encode_access(const BuildingAccess& access){
-    Node n;n["owner"]=access.owner;n["revision"]=access.revision;n["organization"]=access.organization;n["scope"]=access.scope;n["level"]=access.level;auto grants=sequence();
-    for(const auto& [id,rights]:access.grants){Node row;row["player_id"]=id;row["rights"]=rights;grants.push_back(row);}n["grants"]=grants;return n;
+Node encode_access(const SavedBuildingAccess& saved){
+    const auto& access=saved.access;
+    Node n;n["owner"]=access.owner;n["revision"]=access.revision;n["organization"]=access.organization;
+    n["scope"]=static_cast<uint32_t>(access.scope);n["level"]=saved.level;
+    auto grants=sequence();
+    for(const auto& [id,rights]:access.grants){Node row;row["player_id"]=id;row["rights"]=rights;grants.push_back(row);}
+    n["grants"]=grants;return n;
 }
-BuildingAccess decode_access(const Node& n){
-    keys(n,{"owner","revision","organization","scope","level","grants"});BuildingAccess a;
-    a.owner=integer(n["owner"]);a.organization=integer(n["organization"]);a.revision=integer(n["revision"]);a.scope=static_cast<uint32_t>(integer(n["scope"],NAUTILUS_ASSET_SHARED));a.level=static_cast<uint32_t>(integer(n["level"],10));
-    const auto grants=n["grants"];require(grants.IsSequence()&&grants.size()<=128);
-    for(const auto& row:grants){keys(row,{"player_id","rights"});require(a.grants.emplace(integer(row["player_id"]),static_cast<uint32_t>(integer(row["rights"],NAUTILUS_ASSET_PUBLIC_RIGHTS))).second);}
-    return a;
+SavedBuildingAccess decode_access(uint64_t id,const Node& n){
+    keys(n,{"owner","revision","organization","scope","level","grants"});
+    SavedBuildingAccess saved;
+    saved.building_id=id;saved.level=static_cast<uint32_t>(integer(n["level"],10));
+    auto& a=saved.access;
+    a.owner=integer(n["owner"]);a.organization=integer(n["organization"]);a.revision=integer(n["revision"]);
+    a.scope=static_cast<acl::AccessScope>(integer(n["scope"],NAUTILUS_ASSET_SHARED));
+    const auto grants=n["grants"];require(grants.IsSequence()&&grants.size()<=building_rules.max_grants);
+    for(const auto& row:grants){
+        keys(row,{"player_id","rights"});
+        const auto rights=static_cast<uint32_t>(integer(row["rights"],UINT32_MAX));
+        require(a.grants.emplace(integer(row["player_id"]),rights).second);
+    }
+    require(acl::AccessControl::valid(a,building_rules));
+    return saved;
 }
 Node encode_progress(const PlanetProgress& p){
     Node n;n["saved_tick"]=p.saved_tick;n["friendship"]=p.friendship;n["merchant_gold"]=p.merchant_gold;
@@ -213,7 +227,7 @@ Node encode_progress(const PlanetProgress& p){
     auto resources=sequence();for(auto ready:p.resource_ready)resources.push_back(ready);n["resource_ready"]=resources;
     auto bushes=sequence();for(const auto& b:p.bushes){Node row;row["id"]=b.id;row["p"]=vec(b.p);row["ready"]=b.ready;bushes.push_back(row);}n["bushes"]=bushes;
     auto buildings=sequence();for(const auto& b:p.buildings){Node row;row["id"]=b.id;row["kind"]=b.kind;row["p"]=vec(b.p);row["f"]=vec(b.f);buildings.push_back(row);}n["buildings"]=buildings;
-    auto access=sequence();for(const auto& a:p.building_access){Node row;row["building_id"]=a.building_id;row["access"]=encode_access(a.access);access.push_back(row);}n["building_access"]=access;
+    auto access=sequence();for(const auto& a:p.building_access){Node row;row["building_id"]=a.building_id;row["access"]=encode_access(a);access.push_back(row);}n["building_access"]=access;
     auto facilities=sequence();
     for(const auto& facility:p.facilities)facilities.push_back(encode_facility(facility));
     n["facilities"]=facilities;
@@ -247,7 +261,7 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
     }
     const auto access=n["building_access"];require(access.IsSequence()&&access.size()==buildings.size());
     std::unordered_set<uint64_t> access_ids;
-    for(const auto& row:access){keys(row,{"building_id","access"});const auto id=integer(row["building_id"]);require(ids.contains(id)&&access_ids.insert(id).second);p.building_access.push_back({id,decode_access(row["access"])});}
+    for(const auto& row:access){keys(row,{"building_id","access"});const auto id=integer(row["building_id"]);require(ids.contains(id)&&access_ids.insert(id).second);p.building_access.push_back(decode_access(id,row["access"]));}
     const auto facilities=n["facilities"];
     require(facilities.IsSequence()&&facilities.size()<=buildings.size());
     std::unordered_set<uint64_t> occupied;
@@ -517,8 +531,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     // 持久 ACL 和生产任务必须指向有效的玩家身份；星球归属不影响资产。
     for(const auto& [id,scene]:next->directory_.instances())if(const auto* surface=std::get_if<SurfaceInstanceData>(&scene.data);surface&&surface->progress){
         for(const auto& row:surface->progress->building_access){
-            require(row.access.scope==NAUTILUS_ASSET_SHARED?(!row.access.owner&&organizations.contains(row.access.organization)):
-                (!row.access.organization&&next->directory_.players().contains(row.access.owner)));
+            require(row.access.scope==acl::AccessScope::shared?organizations.contains(row.access.organization):
+                next->directory_.players().contains(row.access.owner));
             for(const auto& [member,rights]:row.access.grants)require(next->directory_.players().contains(member));
         }
         for(const auto& row:surface->progress->facilities)for(const auto& job:row.jobs)require(next->directory_.players().contains(job.task.initiator));

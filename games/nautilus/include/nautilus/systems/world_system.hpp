@@ -21,11 +21,11 @@ public:
     void initialize();
     void set_organizations(std::shared_ptr<const OrganizationDirectory> snapshot){construction_.set_organizations(std::move(snapshot));}
     uint32_t permissions(const ActorRuntime& actor,uint64_t id)const noexcept{
-        const auto* access=construction_.access(id);return access?construction_.permissions(actor,*access):0;
+        return construction_.permissions(actor,id);
     }
     nautilus_error upgrade_building(const ActorRuntime& actor,uint64_t id,uint64_t revision){return construction_.upgrade(actor,id,revision);}
     nautilus_error production_jobs(const ActorRuntime&,uint64_t,std::vector<nautilus_production_job>&)const;
-    uint32_t building_level(uint64_t id)const noexcept{const auto* a=construction_.access(id);return a?a->level:1;}
+    uint32_t building_level(uint64_t id)const noexcept{return construction_.level(id);}
     nautilus_error building_access(const ActorRuntime&,uint64_t,nautilus_asset_access&,BuildingActions* actions=nullptr)const;
     nautilus_error set_building_access(const ActorRuntime& actor,uint64_t id,uint32_t scope,uint64_t revision){
         return construction_.set_access(actor,id,scope,revision);

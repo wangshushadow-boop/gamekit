@@ -10,7 +10,7 @@ flowchart TD
     A --> I[C ABI / WASM 接口：按需实现]
     G --> M[原生 C++ 模块接口]
     I --> M
-    M --> C[Character / Inventory / Equipment / Combat / AI / Economy / Production]
+    M --> C[Character / Inventory / Equipment / Combat / AI / Economy / Production / AccessControl]
     T[YAML 配置] --> C
     C --> S[状态快照 / 事件]
     S --> A
@@ -32,6 +32,7 @@ flowchart LR
     L --> I[Inventory]
     T --> I
     T --> EC[Economy]
+    G --> AC[AccessControl]
     G --> PR[Production]
     G --> B[Combat]
     G --> AI[AI]
@@ -48,6 +49,7 @@ flowchart LR
 | Combat | 只读规则与无状态攻防计算，可选 YAML 加载 | 候选筛选由 Spatial 提供，宿主通过 Character 提交资源变化 |
 | AI | 无状态感知、选敌、评分和决策，可选 YAML 加载 | 宿主提供观测，保存行为记忆并执行意图 |
 | Economy | 货币、钱包、整数定价、市场报价、幂等结算与流水，YAML 加载器可选 | 游戏交易权限、生产调度、直接访问其他模块私有存储 |
+| [AccessControl](../modules/access_control/docs/design.md) | 资源归属、访问范围、个人授权和修订号 | 身份认证、组织成员关系、设施占用、任务归属和具体资产操作 |
 | [Production](../modules/production/docs/design.md) | 配方计算、每个生产单元的活动任务和排期 | 读系统时钟、库存扣料与发放、设施权限及历史审计 |
 | Assets | 资源 ID、源文件、授权与导出元数据 | 游戏逻辑状态 |
 

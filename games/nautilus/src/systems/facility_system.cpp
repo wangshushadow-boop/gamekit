@@ -13,7 +13,7 @@ uint64_t unix_ms(){
     return static_cast<uint64_t>(std::max<int64_t>(ms,0));
 }
 bool can_transfer(const BuildingDefinition& def,uint32_t rights,bool deposit){
-    return def.warehouse&&(rights&(deposit?NAUTILUS_ASSET_DEPOSIT:NAUTILUS_ASSET_WITHDRAW));
+    return def.warehouse&&acl::allows(rights,deposit?NAUTILUS_ASSET_DEPOSIT:NAUTILUS_ASSET_WITHDRAW);
 }
 bool is_facility(const HomeCatalog& catalog,uint32_t kind){
     const auto* def=catalog.building(kind);
@@ -42,26 +42,29 @@ uint32_t phase_code(production::JobState state){
     }
     return NAUTILUS_FACILITY_IDLE;
 }
+bool can_claim(const production::ProductionJob& job,uint64_t player,uint32_t rights,bool collective){
+    return acl::allows(rights,NAUTILUS_ASSET_CLAIM)&&(collective||job.initiator==player);
+}
 nautilus_production_job job_view(const production::ProductionJob& job,uint64_t now,uint64_t player,uint32_t rights,bool collective){
     const auto phase=phase_code(job.state(now));
     return {job.job_id,job.initiator,job.started_at_ms,job.ready_at_ms(),job.revision,phase,job.plan.outputs.front().quantity,
-        uint32_t(phase==NAUTILUS_FACILITY_READY&&(rights&NAUTILUS_ASSET_CLAIM)&&(collective||job.initiator==player)),
+        uint32_t(phase==NAUTILUS_FACILITY_READY&&can_claim(job,player,rights,collective)),
         uint32_t(phase!=NAUTILUS_FACILITY_READY&&job.initiator==player)};
 }
 }
 bool WorldSystem::collective_output(uint64_t id)const{
     // 有任务时禁止更改设施归属，队列中的所有成品共用同一领取规则。
-    return construction_.access(id)->scope!=NAUTILUS_ASSET_PRIVATE;
+    return construction_.access(id)->scope!=acl::AccessScope::private_access;
 }
 nautilus_error WorldSystem::building_access(const ActorRuntime& player,uint64_t id,nautilus_asset_access& out,BuildingActions* actions)const{
     out={};if(!player.acting_player_id())return NAUTILUS_DENIED;
     const auto* b=construction_.reachable_building(player,id);if(!id||!b)return NAUTILUS_OUT_OF_REACH;
     const auto* a=construction_.access(id);if(!a)return NAUTILUS_INVALID_ARGUMENT;
     const auto& def=*config_.home.building(b->kind);
-    const auto rights=construction_.permissions(player,*a);
-    out={a->owner,a->revision,a->organization,a->scope,rights,a->level,def.max_level};
+    const auto rights=permissions(player,id);
+    out={a->owner,a->revision,a->organization,static_cast<uint32_t>(a->scope),rights,building_level(id),def.max_level};
     if(actions){
-        construction_.describe_actions(player,*b,*a,rights,*actions);
+        construction_.describe_actions(player,*b,rights,*actions);
         actions->deposit=can_transfer(def,rights,true);
         actions->withdraw=can_transfer(def,rights,false)&&assets_.warehouse_used_slots(id)>0;
         actions->start_job=start_job_status(player,id,def,rights)==NAUTILUS_OK;
@@ -72,7 +75,7 @@ nautilus_error WorldSystem::production_jobs(const ActorRuntime& player,uint64_t 
     out.clear();if(!player.acting_player_id())return NAUTILUS_DENIED;
     const auto* building=reachable_facility(player,id);if(!building)return NAUTILUS_OUT_OF_REACH;
     const auto rights=permissions(player,building->id);
-    if(!(rights&NAUTILUS_ASSET_VIEW)||!config_.home.building(building->kind)->production)return NAUTILUS_DENIED;
+    if(!acl::allows(rights,NAUTILUS_ASSET_VIEW)||!config_.home.building(building->kind)->production)return NAUTILUS_DENIED;
     if(const auto it=production_queues_.find(building->id);it!=production_queues_.end()){
         const auto now=unix_ms();out.reserve(it->second.size());
         const bool collective=collective_output(building->id);
@@ -84,7 +87,7 @@ nautilus_error WorldSystem::facility_state(const ActorRuntime& player,uint64_t i
     out={};if(!player.acting_player_id())return NAUTILUS_DENIED;
     const auto* building=reachable_facility(player,id);if(!building)return NAUTILUS_OUT_OF_REACH;
     const auto rights=permissions(player,building->id);
-    if(!(rights&NAUTILUS_ASSET_VIEW))return NAUTILUS_DENIED;
+    if(!acl::allows(rights,NAUTILUS_ASSET_VIEW))return NAUTILUS_DENIED;
     const auto& def=*config_.home.building(building->kind);
     out.building_id=building->id;out.kind=building->kind;out.capability=static_cast<uint32_t>(def.capability());
     if(def.warehouse){
@@ -107,12 +110,12 @@ nautilus_error WorldSystem::warehouse_items(const ActorRuntime& player,uint64_t 
     out.clear();if(!player.acting_player_id())return NAUTILUS_DENIED;
     const auto* building=reachable_facility(player,id);
     if(!building)return NAUTILUS_OUT_OF_REACH;
-    if(!config_.home.building(building->kind)->warehouse||!(permissions(player,building->id)&NAUTILUS_ASSET_VIEW))return NAUTILUS_DENIED;
+    if(!config_.home.building(building->kind)->warehouse||!acl::allows(permissions(player,building->id),NAUTILUS_ASSET_VIEW))return NAUTILUS_DENIED;
     out=assets_.warehouse_items(building->id);return NAUTILUS_OK;
 }
 nautilus_error WorldSystem::start_job_status(const ActorRuntime& player,uint64_t id,const BuildingDefinition& def,uint32_t rights)const{
     constexpr auto required=NAUTILUS_ASSET_VIEW|NAUTILUS_ASSET_USE|NAUTILUS_ASSET_CLAIM;
-    if(!def.production||(rights&required)!=required)return NAUTILUS_DENIED;
+    if(!def.production||!acl::allows(rights,required))return NAUTILUS_DENIED;
     if(!next_job_id_||next_job_id_>=9007199254740991ULL)return NAUTILUS_NO_SPACE;
     const auto existing=production_queues_.find(id);
     if(existing!=production_queues_.end()&&existing->second.full(def.production->capacity(building_level(id))))return NAUTILUS_FACILITY_BUSY;
@@ -174,7 +177,7 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
     const bool collective=collective_output(id);
     if(cancel){
         if(job->initiator!=initiator)return NAUTILUS_DENIED;
-    }else if(!(rights&NAUTILUS_ASSET_CLAIM)||(!collective&&job->initiator!=initiator))return NAUTILUS_DENIED;
+    }else if(!can_claim(*job,initiator,rights,collective))return NAUTILUS_DENIED;
 
     const auto pending=cancel?queue.prepare_cancel(item_id,job->revision,now):queue.prepare_claim(item_id,job->revision,now);
     if(!pending)return pending.error==production::Error::overflow?NAUTILUS_STALE_REVISION:NAUTILUS_NOT_READY;
