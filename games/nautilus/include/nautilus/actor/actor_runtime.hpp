@@ -75,7 +75,8 @@ struct CharacterState {
 };
 struct ActorRuntime : gamekit::actor::Runtime, gamekit::movement::MotionState {
     CharacterState* character=nullptr;
-    void on_reassign() noexcept {if(control)control->results_.clear();}
+    ActorRuntime()=default;
+    explicit ActorRuntime(ActorId identity):Runtime{identity,{}}{}
     uint64_t acting_player_id()const noexcept{return present()&&mode!=NAUTILUS_REST?controller.player_id:0;}
     uint64_t wallet_id()const noexcept{return character?character->wallet:0;}
     uint32_t& collection_mask()noexcept{return character?character->collection_mask:transient_collection_mask_;}

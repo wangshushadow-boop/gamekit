@@ -5,22 +5,23 @@
 
 namespace nautilus {
 ActorPrediction::ActorPrediction(const Config& config,const WeaponSystem& weapons,const AbilitySystem& abilities,
-    ActionPolicies policies,StatusRules status,ActorSpatialRules spatial)
+    ActionPolicies policies,StatusRules status,ActorSpatialRules spatial,ActorPredictionState initial)
     :actions_(config,actors_,access(),weapons,abilities,policies,status,
-        {nullptr,nullptr,nullptr,[](void*,uint32_t){}},spatial){}
+        {nullptr,nullptr,nullptr,[](void*,uint32_t){}},spatial){restore(std::move(initial));}
 void ActorPrediction::restore(ActorPredictionState state){
     if(!state.actor.id||!state.actor.control||state.actor.character)
         throw std::invalid_argument("invalid local prediction state");
-    facts_=std::move(state.facts);worn_items_=state.worn_items;worn_gears_=state.worn_gears;items_=std::move(state.items);
-    if(actor().id==state.actor.id)actor()=std::move(state.actor);
+    if(actors_.size()&&actor().id==state.actor.id)actors_.replace(0,std::move(state.actor));
     else{
-        ActorRegistry next(1);next.assign_id(0,state.actor.id);next[0]=std::move(state.actor);
-        actors_=std::move(next);targets_.clear();
+        ActorRegistry::Snapshot next;
+        next.push_back(std::move(state.actor));
+        if(!actors_.restore(std::move(next)))throw std::invalid_argument("invalid prediction identity");
+        targets_.clear();
     }
+    facts_=std::move(state.facts);worn_items_=state.worn_items;worn_gears_=state.worn_gears;items_=std::move(state.items);
 }
 void ActorPrediction::sync_targets(std::span<const PredictedTargetFact> visible){
     const auto self=actor().id;
-    if(!self)throw std::logic_error("prediction state not restored");
     std::unordered_map<ActorId,bool> known;
     known.reserve(visible.size());
     bool same=true;
@@ -31,7 +32,7 @@ void ActorPrediction::sync_targets(std::span<const PredictedTargetFact> visible)
         if(!actors_.index_of(row.id))same=false;
     }
     const auto update=[](ActorRuntime& remote,const PredictedTargetFact& row){
-        remote.id=row.id;remote.kind=row.kind;remote.mode=row.mode;
+        remote.kind=row.kind;remote.mode=row.mode;
         remote.controller={ControllerKind::none,0,0};
         static_cast<MotionBodyState&>(remote)=row.body;
     };
@@ -39,11 +40,15 @@ void ActorPrediction::sync_targets(std::span<const PredictedTargetFact> visible)
         for(const auto& row:visible)if(row.id&&row.id!=self)
             update(actors_[*actors_.index_of(row.id)],row);
     }else{
-        ActorRegistry next(1);next.assign_id(0,self);
-        for(const auto& row:visible)if(row.id&&row.id!=self){
-            ActorRuntime remote;update(remote,row);next.append(std::move(remote));
-        }
-        next[0]=std::move(actor());actors_=std::move(next);
+        ActorRegistry next;
+        ActorRegistry::Snapshot rows;
+        rows.reserve(known.size()+1);
+        rows.emplace_back(self);
+        for(const auto& row:visible)if(row.id&&row.id!=self)update(rows.emplace_back(row.id),row);
+        if(!next.restore(std::move(rows)))throw std::invalid_argument("invalid prediction targets");
+        // 全部目标验证完毕后才转移不可复制的本机组件。
+        next.replace(0,std::move(actor()));
+        actors_=std::move(next);
     }
     targets_=std::move(known);
 }
@@ -51,9 +56,9 @@ void ActorPrediction::set_world_query(ActorWorldQuery world) noexcept{
     world.partial_world=true;actions_.set_world_query(world);
 }
 void ActorPrediction::step(const ActorMotionPort& motion,ActorWorldQuery world){
+    if(!motion.submit)throw std::invalid_argument("预测缺少运动提交端口");
     world.partial_world=true;
     auto& a=actor();
-    if(!a.control)return;
     a.control->results_.clear();
     if(facts_.alive)simulation_.step(std::span<ActorRuntime>(&a,1),actions_,{motion,world,{}});
 }

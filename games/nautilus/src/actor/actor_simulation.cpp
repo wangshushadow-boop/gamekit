@@ -37,6 +37,7 @@ struct MotionAdapter {
 }
 bool ActorSimulation::advance_motion(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port,const ActorWorldQuery& world){
     if(!eligible(actor))return false;
+    if(!port.submit)throw std::invalid_argument("运动阶段缺少提交端口");
     actions.set_world_query(world);
     const auto facts=port.facts&&(actor.control||actor.combat)?port.facts(port.user,actor):ActorMotionFacts{};
     MotionAdapter adapter{actor,world,&port};
@@ -58,6 +59,8 @@ void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,c
     if(effects.commit)effects.commit(effects.user,actor,tick);
 }
 void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,const ActorSimulationPorts& ports,Profiler* profiler){
+    // 在处理输入、消耗动作和推进世界之前拒绝不完整的固定步。
+    if(!ports.motion.submit)throw std::invalid_argument("角色固定步缺少运动提交端口");
     constexpr double dt=motion_step_s;
     actions.set_world_query(ports.world);
     approaching_.resize(actors.size());

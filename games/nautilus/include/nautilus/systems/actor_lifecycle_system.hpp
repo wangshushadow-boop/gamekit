@@ -8,9 +8,9 @@ class ActorLifecycleSystem {
 public:
     ActorLifecycleSystem(const Config& config,const Planet& planet,ActorRegistry& actors,
         gamekit::character::CharacterManager& characters,InventorySystem& inventory,
-        ActionSystem& actions,SurfaceCombatExecutor& combat,SpatialSystem& spatial,const WorldSystem& world,CharacterDomain* domain=nullptr)
+        SurfaceCombatExecutor& combat,SpatialSystem& spatial,const WorldSystem& world,CharacterDomain* domain=nullptr)
         :config_(config),planet_(planet),actors_(actors),characters_(characters),inventory_system_(inventory),
-         action_system_(actions),combat_executor_(combat),spatial_system_(spatial),world_(world),domain_(domain){}
+         combat_executor_(combat),spatial_system_(spatial),world_(world),domain_(domain){}
     void initialize_actors();
     void spawn_wildlife();
     void spawn_combatants(const std::filesystem::path& root,const std::string& yaml={});
@@ -27,7 +27,6 @@ private:
     ActorRegistry& actors_;
     gamekit::character::CharacterManager& characters_;
     InventorySystem& inventory_system_;
-    ActionSystem& action_system_;
     SurfaceCombatExecutor& combat_executor_;
     SpatialSystem& spatial_system_;
     const WorldSystem& world_;

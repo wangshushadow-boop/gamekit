@@ -26,11 +26,11 @@ void ActorLifecycleSystem::append_actor(ActorRuntime actor){
 void ActorLifecycleSystem::initialize_actors(){
     const double x[]={-6,5,7},z[]={-3,-6,-8};
     for(size_t i=0;i<3;++i){
-        ActorRuntime actor;sync_surface_motion(actor);
-        actor.kind=i==0?NAUTILUS_RABBIT:NAUTILUS_BEAST;
+        const auto kind=i==0?NAUTILUS_RABBIT:NAUTILUS_BEAST;
+        ActorRuntime actor(create_actor(kind));sync_surface_motion(actor);
+        actor.kind=kind;
         actor.home_rabbit=i==0;
         actor.pose=actor.nest=place(x[i],z[i],config_.radius);
-        actor.id=create_actor(actor.kind);
         const auto id=actor.id;
         try{append_actor(std::move(actor));}catch(...){characters_.destroy(id);throw;}
     }
@@ -49,21 +49,20 @@ void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,co
         require(std::isfinite(x)&&std::isfinite(z)&&std::hypot(x,z)<config_.radius*2&&
             (faction=="settlers"||faction=="raiders"||faction=="wildlife"),"combatant placement or faction");
         for(uint32_t instance=0;instance<count;++instance){
-            ActorRuntime actor;sync_surface_motion(actor);actor.kind=NAUTILUS_PLAYER;actor.pose=place(x,z,config_.radius);
+            auto pose=place(x,z,config_.radius);
             // 出生区外围遇水或障碍时沿等距圆向两侧寻找空地。
             const double range=std::hypot(x,z);
-            if(range>12&&!safe_spawn(actor.pose.p)){
+            if(range>12&&!safe_spawn(pose.p)){
                 for(int i=1;i<=360;++i){
                     const double angle=std::atan2(z,x)+(i%2?1:-1)*((i+1)/2)*std::numbers::pi/180;
-                    actor.pose=place(range*std::cos(angle),range*std::sin(angle),config_.radius);
-                    if(safe_spawn(actor.pose.p))break;
+                    pose=place(range*std::cos(angle),range*std::sin(angle),config_.radius);
+                    if(safe_spawn(pose.p))break;
                 }
-                if(!safe_spawn(actor.pose.p))continue;
+                if(!safe_spawn(pose.p))continue;
             }
-            actor.random_spawn=scattered;
-            if(scattered)require(random_combatant_pose(actor.pose,total-count+instance,instance<2),"星球可用敌人出生空间不足");
-            actor.nest=actor.pose;
-            actor.id=create_actor(actor.kind,faction);
+            if(scattered)require(random_combatant_pose(pose,total-count+instance,instance<2),"星球可用敌人出生空间不足");
+            ActorRuntime actor(create_actor(NAUTILUS_PLAYER,faction));
+            actor.random_spawn=scattered;actor.pose=actor.nest=pose;sync_surface_motion(actor);
             const auto id=actor.id;
             try{
             actor.ensure_input();actor.ensure_ability();
@@ -91,42 +90,51 @@ uint64_t ActorLifecycleSystem::create_actor(uint32_t kind,std::string_view facti
     return value(characters_.create_with_id(id,std::string("nautilus_")+kinds[kind],faction));
 }
 void ActorLifecycleSystem::respawn(size_t index){
-    auto& a=actors_[index];
-    const auto old_id=a.id;
-    action_system_.clear_actor_actions(a);
+    auto& current=actors_[index];
+    const auto old_id=current.id;
+    // 先构造完整新行，避免遗漏旧实例的命令、碰撞反馈、状态效果或 AI 记忆。
+    const auto prepare=[&](ActorId id){
+        ActorRuntime next(id);
+        next.character=current.character;
+        next.kind=current.kind;
+        next.nest=current.nest;
+        next.home_rabbit=current.home_rabbit;
+        next.random_spawn=current.random_spawn;
+        next.controller=current.controller;
+        next.ai_weapon_items=current.ai_weapon_items;
+        next.state=current.state;
+        next.state.reset();
+        if(current.control)next.ensure_input();
+        if(current.combat)next.ensure_ability();
+        if(next.random_spawn)random_combatant_pose(next.nest,static_cast<uint32_t>(id),false);
+        next.pose=next.nest;
+        sync_surface_motion(next);
+        return next;
+    };
     combat_executor_.retire_actor(old_id);
-    if(a.character){
+    if(current.character){
         require(domain_!=nullptr,"persistent actor without domain");
-        domain_->renew_body(a.character->id);
-    }else{
-        // 场景生成的 NPC 由场景管理；持久角色的资产生命周期只由角色域推进。
-        const auto faction=value(characters_.get_snapshot(old_id)).faction;
-        SceneEntities::Reservation next(world_.entities(),generated_kind(a.kind));
-        const auto replacement=value(characters_.create_with_id(next.id(),std::string("nautilus_")+kinds[a.kind],faction));
-        InventorySystem::Recovery recovery;
-        try{recovery=inventory_system_.release_for_respawn(old_id);}
-        catch(...){characters_.destroy(replacement);throw;}
-        inventory_system_.restore_after_respawn(replacement,recovery);
-        require(characters_.destroy(old_id)==ch::CharacterError::none,"destroy actor");
-        actors_.assign_id(index,replacement);
-        next.commit();
-        spatial_system_.remove_actor(old_id);
-        world_.entities().retire(old_id,generated_kind(a.kind));
+        auto next=prepare(old_id);
+        domain_->renew_body(current.character->id);
+        actors_.replace(index,std::move(next));
+        spatial_system_.update_actor(actors_,actors_[index]);
+        return;
     }
-    // 重生刷新落点，极端拥挤时保留原巢穴。
-    if(a.random_spawn)random_combatant_pose(a.nest,static_cast<uint32_t>(a.id),false);
-    a.pose=a.nest;a.target_id=0;reset_surface_motion(a);
-    a.set_mode(NAUTILUS_IDLE);
-    if(a.control)*a.control={};
-    if(a.combat)*a.combat={};
-    a.attack_motion={};a.autonomous_motion={};a.motion_feedback={};
-    a.jump_motion={};a.stance_=NAUTILUS_WALK;a.pending_item=0;
-    a.status.clear();a.ai_perceived=a.ai_goal_valid=false;a.ai_food.reset();a.ai_follow=a.ai_observed_player=0;
-    a.simulation_lod=0;a.idle_steps=0;a.last_decision_tick=a.last_perception_tick=0;
-    a.ai_threat_tick=a.ai_notice_tick=a.ai_roam_tick=0;
-    a.ai_hold_goal_s=0;a.ai_last_switch_tick=a.ai_last_defense_tick=a.ai_retreat_since_tick=0;
-    if(a.character)spatial_system_.update_actor(actors_,a);
-    else spatial_system_.register_actor(a,index);
+    const auto kind=current.kind;
+    const auto faction=value(characters_.get_snapshot(old_id)).faction;
+    SceneEntities::Reservation reservation(world_.entities(),generated_kind(kind));
+    auto next=prepare(reservation.id());
+    const auto replacement=value(characters_.create_with_id(next.id,std::string("nautilus_")+kinds[kind],faction));
+    InventorySystem::Recovery recovery;
+    try{recovery=inventory_system_.release_for_respawn(old_id);}
+    catch(...){characters_.destroy(replacement);throw;}
+    inventory_system_.restore_after_respawn(replacement,recovery);
+    require(characters_.destroy(old_id)==ch::CharacterError::none,"destroy actor");
+    actors_.replace(index,std::move(next));
+    reservation.commit();
+    spatial_system_.remove_actor(old_id);
+    world_.entities().retire(old_id,generated_kind(kind));
+    spatial_system_.register_actor(actors_[index],index);
 }
 bool ActorLifecycleSystem::random_combatant_pose(Pose& pose,uint32_t salt,bool nearby) const{
     std::mt19937 rng(planet_.seed()^0x831af3u^(salt*0x9e3779b9u));
@@ -177,7 +185,7 @@ void ActorLifecycleSystem::spawn_wildlife(){
                 else theta=std::acos(2*random()-1);
                 const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
                 if(!safe_spawn(p))continue;
-                ActorRuntime a;sync_surface_motion(a);a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};a.id=create_actor(kind);
+                ActorRuntime a(create_actor(kind));a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};sync_surface_motion(a);
                 const auto id=a.id;
                 try{append_actor(std::move(a));}catch(...){characters_.destroy(id);throw;}
                 break;

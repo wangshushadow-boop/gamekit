@@ -8,6 +8,10 @@ enum class ControllerKind:uint8_t {none,ai,player};
 struct ControllerBinding {
     ControllerKind kind=ControllerKind::ai;
     uint64_t player_id=0,session=0;
+    bool valid()const noexcept{
+        if(kind==ControllerKind::player)return player_id&&session;
+        return (kind==ControllerKind::none||kind==ControllerKind::ai)&&!player_id&&!session;
+    }
     bool acquire(uint64_t player,uint64_t token) noexcept {
         if(!player||!token||kind==ControllerKind::player||session)return false;
         *this={ControllerKind::player,player,token};
@@ -26,7 +30,8 @@ struct ControllerBinding {
 };
 
 struct Runtime {
-    ActorId id=0;
+    // 已发布行只能通过注册表更换身份，整行赋值也不能绕开索引。
+    const ActorId id=0;
     ControllerBinding controller;
     bool player_controlled()const noexcept{return controller.kind==ControllerKind::player;}
     bool ai_controlled()const noexcept{return controller.kind==ControllerKind::ai;}

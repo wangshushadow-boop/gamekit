@@ -23,7 +23,9 @@ int main(int argc,char** argv){
     SystemScheduler scheduler;Profiler profiler;
     CellGrid cells(scheduler.config().cell_m,config.radius);
     SpatialSystem spatial(config,scheduler,profiler,cells);
-    ActorRegistry actors(2);actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};actors.assign_id(0,1);actors.assign_id(1,2);
+    ActorRegistry actors;
+    actors.append(ActorRuntime(1));actors.append(ActorRuntime(2));
+    actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};
     actors[1].pose=place(20,0,config.radius);
     const std::vector<nautilus_bush> bushes{{actors[1].pose.p,0,3}};
     spatial.rebuild(actors,bushes,{});
@@ -97,8 +99,10 @@ int main(int argc,char** argv){
     const auto player=characters.create_with_id(entities.spawn(EntityKind::npc),"nautilus_player"),
         beast=characters.create_with_id(entities.spawn(EntityKind::monster),"nautilus_beast","raiders");
     CHECK(player&&beast);
-    ActorRegistry combat_actors(2);combat_actors[0].ensure_input();combat_actors[0].ensure_ability();combat_actors[0].controller={ControllerKind::player,1,1};
-    combat_actors.assign_id(0,player.value);combat_actors.assign_id(1,beast.value);
+    ActorRegistry combat_actors;
+    combat_actors.append(ActorRuntime(player.value));combat_actors.append(ActorRuntime(beast.value));
+    combat_actors[0].ensure_input();combat_actors[0].ensure_ability();combat_actors[0].controller={ControllerKind::player,1,1};
+
     for(auto& actor:combat_actors)sync_surface_motion(actor);
     combat_actors[1].kind=NAUTILUS_BEAST;combat_actors[1].pose=place(0,-1,config.radius);
     combat_actors[0].pose.f=toward(combat_actors[0].pose.p,combat_actors[1].pose.p);
@@ -190,9 +194,15 @@ int main(int argc,char** argv){
         [](void* u,const AbilityRequest& request){return bool(static_cast<ActionSystem*>(u)->request_ability(request));}};
     npc.prepare({NAUTILUS_PRIMARY_ACTION,player.value,{},beast.value},npc_effects);
     CHECK(combat_actors[1].presentation_mode()==NAUTILUS_WINDUP&&combat_actors[1].innate_target==player.value);
-    ActorLifecycleSystem lifecycle(config,planet,combat_actors,characters,inventory,actions,battle,combat_spatial,world);
+    ActorLifecycleSystem lifecycle(config,planet,combat_actors,characters,inventory,battle,combat_spatial,world);
     const auto old_id=combat_actors[1].id;
+    combat_actors[1].pursuit.target=player.value;
+    combat_actors[1].ai_player_visible=true;
+    combat_actors[1].attack_motion.remaining_m=3;
     lifecycle.respawn(1);
+    CHECK(!combat_actors[1].state.body().timeline.active()&&!combat_actors[1].innate_target);
+    CHECK(!combat_actors[1].pursuit.target&&!combat_actors[1].ai_player_visible);
+    CHECK(!combat_actors[1].attack_motion.approaching());
     CHECK(!combat_cells.find(old_id)&&combat_cells.find(combat_actors[1].id));
     CHECK(!combat_cells.find(SceneLayers::anchor|old_id));
     CHECK(combat_cells.slot(SceneLayers::anchor|combat_actors[1].id,Layer::nest)==1);

@@ -25,13 +25,14 @@ int main(int argc,char** argv){
         CHECK(characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     }
     SceneEntities entities;
-    ActorRegistry actors(5);actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};
+    ActorRegistry actors;
     const char* factions[]={"settlers","raiders","settlers","raiders","settlers"};
-    for(size_t i=0;i<actors.size();++i){
+    for(size_t i=0;i<std::size(factions);++i){
         const auto id=characters.create_with_id(entities.spawn(i==4?EntityKind::monster:EntityKind::npc),i==4?"nautilus_beast":"nautilus_player",factions[i]);
-        CHECK(id);actors.assign_id(i,id.value);
+        CHECK(id);actors.append(ActorRuntime(id.value));
         sync_surface_motion(actors[i]);actors[i].kind=i==4?NAUTILUS_BEAST:NAUTILUS_PLAYER; // 人形测试复用现有模板，不生成新游戏内容
     }
+    actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};
     actors[0].pose=actors[0].nest=place(20,0,config.radius);
     actors[1].pose=actors[1].nest=place(0,0,config.radius);
     actors[2].pose=actors[2].nest=place(0,-1,config.radius);
@@ -443,7 +444,7 @@ int main(int argc,char** argv){
     entities.retire(old_id,EntityKind::npc);
     spatial.remove_actor(old_id);
     const auto replacement=characters.create_with_id(entities.spawn(EntityKind::npc),"nautilus_player","raiders");CHECK(replacement);
-    actors.assign_id(3,replacement.value);
+    actors.replace(3,ActorRuntime(replacement.value));
     spatial.register_actor(actors[3],3);
     CHECK(!actions.submit_ability({NAUTILUS_PRIMARY_ACTION,target.id,{},old_id}));
     CHECK(inventory.worn_for(player.id,0)==NAUTILUS_GEAR_SWORD+1);

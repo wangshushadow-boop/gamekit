@@ -29,7 +29,7 @@ bool SurfaceScene::insert_resident(CharacterState& character,const std::optional
 #ifdef NAUTILUS_PLANET_PHYSICS
     if(physics_actor_capacity_&&actors_.size()+1>physics_actor_capacity_)enable_planet_physics();
 #endif
-    ActorRuntime actor;actor.id=character.actor;actor.character=&character;
+    ActorRuntime actor(character.actor);actor.character=&character;
     actor.controller={kind,0,0};actor.pose=actor.nest=*spawn;
     actor.ensure_input();actor.ensure_ability();actor.state.configure(group_rules_);sync_surface_motion(actor);
     if(placement){

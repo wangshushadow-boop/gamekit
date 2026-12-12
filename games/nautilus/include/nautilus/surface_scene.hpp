@@ -263,7 +263,7 @@ private:
     EconomySystem& economy_system_=domain_.economy_;
     CombatSystem combat_system_;
     NpcSystem npc_system_;
-    ActorRegistry actors_{0};
+    ActorRegistry actors_;
     ActorSimulation actor_simulation_;
     ActionSystem action_system_;
     MovementSystem movement_system_{config_,spatial_system_,actors_,characters_,planet_};
@@ -276,7 +276,7 @@ private:
     EnvironmentSystem environment_system_;
     SurfaceCombatExecutor combat_executor_{config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,
         spatial_system_,movement_system_,action_system_,combat_system_,planet_,world_system_.resources(),world_system_.scenery(),world_system_.buildings(),environment_system_.tick(),combat_effects(),world_system_.entities()};
-    ActorLifecycleSystem actor_lifecycle_{config_,planet_,actors_,characters_,inventory_system_,action_system_,combat_executor_,spatial_system_,world_system_,&domain_};
+    ActorLifecycleSystem actor_lifecycle_{config_,planet_,actors_,characters_,inventory_system_,combat_executor_,spatial_system_,world_system_,&domain_};
     SessionPersistence persistence_{inventory_system_,economy_system_,world_system_,tick_};
 };
 }

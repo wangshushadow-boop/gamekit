@@ -47,11 +47,11 @@ public:
     SurfaceActorPrediction(SurfacePredictionRules r,ActorPredictionState snapshot,PlanetCollisionScene& world,
         const std::vector<nautilus_motion_collider>& visible_rows,const std::vector<nautilus_motion_obstacle>& resource_rows,
         const std::vector<uint8_t>& ready,const PerformanceConfig& performance)
-        :rules(r),core(r.config,r.weapons,r.abilities,r.policies,r.status,surface_spatial_rules(r.config.radius)),
+        :rules(r),core(r.config,r.weapons,r.abilities,r.policies,r.status,surface_spatial_rules(r.config.radius),std::move(snapshot)),
          collision(world),rows(visible_rows),resources(resource_rows),cooldowns(ready),
          cells(performance.cell_m,r.config.radius,performance.spatial_index){
         for(size_t i=0;i<resources.size();++i)cells.put(resources[i].id,Layer::resource,resources[i].p,i);
-        restore(std::move(snapshot));
+        sync_targets();
         core.set_world_query(world_query());
     }
     void restore(ActorPredictionState snapshot){

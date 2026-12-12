@@ -10,6 +10,7 @@ struct ActorItemFact {
     uint32_t gear=0,slot=0;
 };
 struct ActorPredictionState {
+    explicit ActorPredictionState(ActorId id):actor(id){}
     ActorRuntime actor;
     ActionActorFacts facts;
     std::array<uint64_t,NAUTILUS_SLOT_COUNT> worn_items{};
@@ -25,7 +26,7 @@ struct PredictedTargetFact {
 // 独立预测内核：场景提供只读查询与本机物理端口，不提供权威效果端口。
 class ActorPrediction {
 public:
-    ActorPrediction(const Config&,const WeaponSystem&,const AbilitySystem&,ActionPolicies,StatusRules,ActorSpatialRules);
+    ActorPrediction(const Config&,const WeaponSystem&,const AbilitySystem&,ActionPolicies,StatusRules,ActorSpatialRules,ActorPredictionState);
     ActorPrediction(const ActorPrediction&)=delete;
     ActorPrediction& operator=(const ActorPrediction&)=delete;
     void restore(ActorPredictionState);
@@ -39,7 +40,7 @@ public:
     void step(const ActorMotionPort&,ActorWorldQuery);
 private:
     ActionAccess access();
-    ActorRegistry actors_{1};
+    ActorRegistry actors_;
     ActionActorFacts facts_;
     std::array<uint64_t,NAUTILUS_SLOT_COUNT> worn_items_{};
     std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn_gears_{};

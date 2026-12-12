@@ -91,10 +91,11 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
 std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_view text,const SurfacePredictionRules& rules){
     if(text.empty()||text.size()>128*1024)return {};
     std::istringstream in{std::string(text)};in.imbue(std::locale::classic());
-    ActorPredictionState out;auto& a=out.actor;a.ensure_input();a.ensure_ability();a.controller={ControllerKind::player,1,1};
+    uint32_t version=0;ActorId id=0;
+    if(!(in>>version>>id)||version!=7||!id)return {};
+    ActorPredictionState out(id);auto& a=out.actor;a.ensure_input();a.ensure_ability();a.controller={ControllerKind::player,1,1};
     auto& i=*a.control;auto& c=*a.combat;auto& st=a.status;
-    uint32_t version=0;
-    if(!(in>>version>>a.id>>a.kind>>a.mode>>a.stance_>>a.pending_item)||version!=7||!a.id||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
+    if(!(in>>a.kind>>a.mode>>a.stance_>>a.pending_item)||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
     if(!read_vec(in,a.pose.p)||!read_vec(in,a.pose.f)||!valid_pose(a.pose)||
        !(in>>surface_height(a)>>surface_vertical_speed(a)>>surface_support_offset(a))||!nonnegative(surface_height(a))||
        !std::isfinite(surface_vertical_speed(a))||!std::isfinite(surface_support_offset(a)))return {};

@@ -1,6 +1,6 @@
 # Actor
 
-运行实体注册、身份查找与控制权切换。只使用 C++20 标准库。
+运行实体注册、只读编号、控制权切换与整表快照恢复。只使用 C++20 标准库。
 
 - 目标 `gamekit::actor`
 - [公开接口](include/gamekit/actor/registry.hpp)

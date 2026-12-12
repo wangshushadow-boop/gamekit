@@ -16,8 +16,10 @@ int main(int argc,char** argv){
     const auto groups=load_group_rules(root/"templates/action/groups.yaml");
     const auto effects=load_status_rules(root/"templates/status/effects.yaml");
     CHECK(effects.guard_stun_interrupts&&effects.hit_stun_pauses);
-    ActorRegistry actors(2);actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};
-    actors.assign_id(0,11);actors.assign_id(1,22);
+    ActorRegistry actors;
+    actors.append(ActorRuntime(11));actors.append(ActorRuntime(22));
+    actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};
+
     auto& actor=actors[0];
     actor.state.configure(groups);sync_surface_motion(actor);
     actor.control->walk_=1;

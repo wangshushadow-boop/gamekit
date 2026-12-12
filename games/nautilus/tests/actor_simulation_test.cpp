@@ -24,16 +24,17 @@ int main(int argc,char** argv){
     const auto config=load_config(root/"world.yaml");
     AbilitySystem abilities;abilities.load(root);
     WeaponSystem weapons;weapons.load(root,abilities);
-    ActorRegistry actors(5);
-    for(size_t i=0;i<actors.size();++i)actors.assign_id(i,i+1);
-    for(size_t i=0;i<4;++i){
+    ActorRegistry actors;
+    for(ActorId id:{1,2,4,5})actors.append(ActorRuntime(id));
+    for(size_t i=0;i<3;++i){
         auto& actor=actors[i];actor.ensure_input();actor.ensure_ability();
         actor.controller={ControllerKind::player,i+1,i+1};
     }
-    actors[2].controller={ControllerKind::none,0,0}; // 无控制的驻留角色仍参与固定步
-    actors[2].id=0; // 此用例的未发布角色槽不参与模拟
-    actors[3].mode=NAUTILUS_REST; // 死亡角色
-    // 第五个角色没有输入/武器组件；没有移动意图也不提交物理。
+    actors[2].mode=NAUTILUS_REST;
+    // 未注册行只用于独立模拟，不允许混入已发布的编号索引。
+    ActorRuntime absent;absent.ensure_input();
+    absent.control->actions_.push_back({NAUTILUS_INTERACT});
+    absent.status.hit_stun_cooldown=.1;
     Probe probe{actors,{}};
     const auto gear=uint32_t(NAUTILUS_GEAR_SWORD+1);
     ActionAccess access{
@@ -70,10 +71,8 @@ int main(int argc,char** argv){
         actor.control->actions_.push_back({NAUTILUS_INTERACT,0,{},actor.id});
         actor.status.hit_stun_cooldown=.1;
     }
-    for(size_t i=2;i<4;++i){
-        actors[i].control->actions_.push_back({NAUTILUS_INTERACT,0,{},actors[i].id});
-        actors[i].status.hit_stun_cooldown=.1;
-    }
+    actors[2].control->actions_.push_back({NAUTILUS_INTERACT,0,{},actors[2].id});
+    actors[2].status.hit_stun_cooldown=.1;
     ActorSimulation simulation;
     const ActorSimulationPorts ports{
         {&probe,
@@ -107,7 +106,16 @@ int main(int argc,char** argv){
             p.record("world");
         }
     };
-    simulation.step(std::span<ActorRuntime>(actors.begin(),actors.end()),actions,ports);
+    auto missing=ports;missing.motion.submit=nullptr;
+    const auto progress=actors[0].state.body().timeline.elapsed();
+    try{ActorSimulation::advance_motion(actors[0],actions,missing.motion,missing.world);CHECK(false);}
+    catch(const std::invalid_argument&){}
+    try{simulation.step(actors,actions,missing);CHECK(false);}catch(const std::invalid_argument&){}
+    CHECK(actors[0].state.body().timeline.elapsed()==progress);
+    CHECK(probe.events.empty()&&actors[0].control->actions_.size()==1&&actors[0].status.hit_stun_cooldown==.1);
+    simulation.step(std::span<ActorRuntime>(&absent,1),actions,{ports.motion,ports.world,ports.effects});
+    CHECK(absent.control->actions_.size()==1&&absent.status.hit_stun_cooldown==.1);
+    simulation.step(actors,actions,ports);
     const std::vector<std::string> expected{"input2","input1","refresh","facts1","motion1","facts2","motion2",
         "commit2","commit1","after","world"};
     CHECK(probe.events==expected);
@@ -115,10 +123,8 @@ int main(int argc,char** argv){
         CHECK(!actors[i].state.body().timeline.active());
         CHECK(std::abs(actors[i].status.hit_stun_cooldown-.08)<1e-9);
     }
-    for(size_t i=2;i<4;++i){
-        CHECK(actors[i].control->actions_.size()==1);
-        CHECK(std::abs(actors[i].status.hit_stun_cooldown-(i==2?.1:.08))<1e-9);
-    }
+    CHECK(actors[2].control->actions_.size()==1);
+    CHECK(std::abs(actors[2].status.hit_stun_cooldown-.08)<1e-9);
     // 单角色使用同一入口，不依赖多角色排序或服务端屏障。
     probe.events.clear();
     auto& actor=actors[0];
