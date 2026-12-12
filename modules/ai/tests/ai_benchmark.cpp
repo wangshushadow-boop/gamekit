@@ -1,4 +1,4 @@
-#include "gamekit/ai/ai_calculator.hpp"
+#include "gamekit/ai/decision.hpp"
 #include <algorithm>
 #include <chrono>
 #include <iostream>

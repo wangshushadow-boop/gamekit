@@ -4,7 +4,9 @@
 #include "nautilus/systems/action_system.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include "nautilus/controllers/ai_controller.hpp"
+#include "gamekit/ai/targeting.hpp"
 #include "gamekit/ai/template_loader.hpp"
+#include "gamekit/ai/utility.hpp"
 #include <yaml-cpp/yaml.h>
 #include <algorithm>
 #include <cmath>
@@ -16,7 +18,7 @@
 
 namespace nautilus {
 namespace {
-[[maybe_unused]] void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
+void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 namespace ai=gamekit::ai;
@@ -62,19 +64,17 @@ std::optional<AttackChoice> NpcSystem::choose_attack(const AbilityOptions& optio
     }
     return best;
 }
-ai::TargetResult NpcSystem::select_food(std::span<const ai::Candidate> candidates) const{
+static EntityId select_target_id(const ai::Rule& rule,std::span<const ai::Candidate> candidates){
     ai::TargetResult result{};
-    require(ai::select_target(forage_rule_,candidates,result)==AI_OK,"AI forage");
-    return result;
-}
-ai::TargetResult NpcSystem::select_friend(const ai::Candidate& candidate) const{
-    ai::TargetResult result{};
-    require(ai::select_target(follow_rule_,std::span<const ai::Candidate>(&candidate,1),result)==AI_OK,"AI follow");
-    return result;
+    require(ai::select_target(rule,candidates,result)==AI_OK,"AI target selection");
+    return result.id;
 }
 uint32_t NpcSystem::choose_rabbit_action(bool food_available,bool follow_available) const{
-    // 保持现有行为优先级：跟随 > 觅食 > 待机。
-    const std::array<ai::ActionOption,3> options{{{0,1,0,0},{1,food_available?1u:0u,1,0},{2,follow_available?1u:0u,2,0}}};
+    // 跟随优先于觅食，没有可选行为时返回 0，表示待机。
+    const std::array<ai::ActionOption,2> options{{
+        {1, food_available ? 1u : 0u, 1, 0},
+        {2, follow_available ? 1u : 0u, 2, 0}
+    }};
     uint32_t action=0;
     require(ai::choose_action(options,action)==AI_OK,"AI choose rabbit action");
     return action;
@@ -102,9 +102,7 @@ static ActorId acquire_enemy(NpcStep& step,const ActorRuntime& actor,double radi
         const float threat=other.target_id==actor.id?1.f:0.f;
         candidates.push_back({other.id,float(gap),float(angle),threat,0,AI_VISIBLE|AI_ALIVE|AI_HOSTILE,0});
     }
-    ai::TargetResult result{};
-    require(ai::select_target(rule,candidates,result)==AI_OK,"AI enemy selection");
-    return result.id;
+    return select_target_id(rule,candidates);
 }
 
 // 同一目标持续计时，重获视线和重复受击不刷新最短追击时间。
@@ -426,15 +424,6 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt,FarUp
     }else a.idle_steps=0;
     if(step.abilities.resolve(a.kind,0,false).innate&&update_beast_pursuit(step,index,dt))return;
     if(a.mode==NAUTILUS_IDLE){
-        const auto angle_to=[&](Vec3 p){
-            return static_cast<float>(step.spatial.distance(a.pose.p,p)<.001?0:angular(a.pose.f,toward(a.pose.p,p))*180/std::numbers::pi);
-        };
-        const auto perceive=[&](Vec3 p,double range){
-            if(step.spatial.distance(a.pose.p,p)>range)return 0u;
-            uint32_t flags=step.spatial.visible(a.pose.p,p)?AI_VISIBLE:0u;
-            if((flags&AI_VISIBLE)&&step.spatial.can_approach(a.pose.p,p))flags|=AI_REACHABLE;
-            return flags;
-        };
         auto goal=roam_goal(step,a);
         if(a.kind==NAUTILUS_RABBIT){
             // 感知与决策可能跨步，缓存只保存实体编号，每次使用前在所属实例重新定位。
@@ -447,26 +436,33 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt,FarUp
             if(fresh||due(step,a,true)){
                 step.profiler.perception();a.last_perception_tick=step.tick;
                 std::vector<ai::Candidate> candidates;
-                const auto ids=step.spatial.bushes_near(a.pose.p,forage_radius(),step.bushes.size());
+                const auto observe=[&](EntityId id,Vec3 point,const ai::Rule& rule,uint32_t flags){
+                    const auto gap=step.spatial.distance(a.pose.p,point);
+                    if(gap>rule.radius_m)return;
+                    if(step.spatial.visible(a.pose.p,point)){
+                        flags|=AI_VISIBLE;
+                        if(step.spatial.can_approach(a.pose.p,point))flags|=AI_REACHABLE;
+                    }
+                    const auto angle=gap<.001?0.:angular(a.pose.f,toward(a.pose.p,point))*180/std::numbers::pi;
+                    candidates.push_back({id,static_cast<float>(gap),static_cast<float>(angle),0,0,flags,0});
+                };
+                const auto ids=step.spatial.bushes_near(a.pose.p,forage_rule_.radius_m,step.bushes.size());
                 candidates.reserve(ids.size());
                 for(auto k:ids){
                     const auto& bush=step.bushes[k];
                     if(bush.ready>0||(!a.home_rabbit&&step.spatial.distance(a.nest.p,bush.p)>=12))continue;
-                    candidates.push_back({bush.id,static_cast<float>(step.spatial.distance(a.pose.p,bush.p)),angle_to(bush.p),0,0,perceive(bush.p,forage_radius()),0});
+                    observe(bush.id,bush.p,forage_rule_,0);
                 }
-                const auto food=select_food(candidates);
-                a.ai_food=food.id?std::optional<EntityId>(food.id):std::nullopt;
+                const auto food=select_target_id(forage_rule_,candidates);
+                a.ai_food=food?std::optional<EntityId>(food):std::nullopt;
                 a.ai_follow=0;
-                double nearest=follow_radius();
-                if(a.home_rabbit&&step.friendship)for(auto i:step.spatial.actors_near(a.pose.p,nearest,step.actors.size())){
-                    const auto& player=step.actors[i];
-                    if(!player.player_controlled())continue;
-                    const auto gap=step.spatial.distance(a.pose.p,player.pose.p);
-                    if(gap>nearest)continue;
-                    const ai::Candidate candidate{player.id,static_cast<float>(gap),angle_to(player.pose.p),0,0,
-                        perceive(player.pose.p,follow_radius())|AI_ALIVE,0};
-                    const auto follow=select_friend(candidate);
-                    if(follow.id){a.ai_follow=follow.id;nearest=gap;}
+                if(a.home_rabbit&&step.friendship){
+                    candidates.clear();
+                    for(auto i:step.spatial.actors_near(a.pose.p,follow_rule_.radius_m,step.actors.size())){
+                        const auto& player=step.actors[i];
+                        if(player.player_controlled())observe(player.id,player.pose.p,follow_rule_,AI_ALIVE);
+                    }
+                    a.ai_follow=select_target_id(follow_rule_,candidates);
                 }
             }
             if(fresh||due(step,a,false)){

@@ -1,5 +1,5 @@
 #pragma once
-#include "gamekit/ai/ai_calculator.hpp"
+#include "gamekit/ai/types.hpp"
 #include "nautilus/systems/movement_system.hpp"
 #include "nautilus/systems/ability_system.hpp"
 #include "nautilus/systems/significance_system.hpp"
@@ -59,10 +59,6 @@ public:
     void prepare(const ActorCommand& command,const NpcEffects& effects);
     void begin_frame() noexcept{far_updates_=far_deferred_=0;}
     nautilus_lod_state lod_state(const SignificanceSystem& significance)const noexcept;
-    double forage_radius() const noexcept{return forage_rule_.radius_m;}
-    double follow_radius() const noexcept{return follow_rule_.radius_m;}
-    gamekit::ai::TargetResult select_food(std::span<const gamekit::ai::Candidate> candidates) const;
-    gamekit::ai::TargetResult select_friend(const gamekit::ai::Candidate& candidate) const;
     uint32_t choose_rabbit_action(bool food_available,bool follow_available) const;
 private:
     bool due(const NpcStep& step,const ActorRuntime& actor,bool perception)const noexcept;

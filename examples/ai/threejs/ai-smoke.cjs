@@ -13,6 +13,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
         assert.equal(w._ai_get_behaviors(ctx,text('infantry_target'),ptr,count),0);
         const behaviors=view(ptr,4).getUint32(0,true),size=view(count,4).getUint32(0,true);
         assert.equal(size,3);
+        const terms=alloc(32),score=alloc(8);
+        [3,2,4,-.5].forEach((value,index)=>view(terms,32).setFloat64(8*index,value,true));
+        assert.equal(w._ai_score_behavior(terms,2,score),0);
+        assert.equal(view(score,8).getFloat64(0,true),4);
         const candidate=alloc(64),result=alloc(16);
         function row(p,id,d,flags=15){
             const v=view(p,32);v.setBigUint64(0,id,true);[d,0,0,0].forEach((n,i)=>v.setFloat32(8+i*4,n,true));v.setUint32(24,flags,true);v.setUint32(28,0,true);

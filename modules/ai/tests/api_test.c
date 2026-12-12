@@ -1,8 +1,12 @@
 #include "gamekit/ai/ai_api.h"
+#ifdef GAMEKIT_AI_YAML
+#include "gamekit/ai/ai_yaml_api.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"%d: %s\n",__LINE__,#x);exit(1);}}while(0)
 int main(int argc,char** argv){
+#ifdef GAMEKIT_AI_YAML
     CHECK(argc==2);
     ai_context* c=ai_create_context();CHECK(c);
     CHECK(ai_load_template(c,argv[1])==0);
@@ -12,6 +16,13 @@ int main(int argc,char** argv){
     const ai_behavior* rules=NULL;uint32_t count=0;
     CHECK(!ai_get_behaviors(c,"infantry_target",&rules,&count)&&count==3&&rules);
     CHECK(ai_get_behaviors(c,"missing",&rules,&count)==AI_UNKNOWN_TEMPLATE);
+#else
+    (void)argc;
+    (void)argv;
+    const ai_rule r = {15,90,1,.5f,1,15,0,AI_WEIGHTED};
+    const ai_behavior rules[] = {{101,1,0,AI_TARGET_NEAR,5}};
+    const uint32_t count = 1;
+#endif
     ai_candidate candidates[2]={{1,2,0,0,0,15,0},{2,20,0,0,0,15,0}};
     uint32_t mask[2];CHECK(ai_calculate_perception(&r,candidates,2,mask)==0&&mask[0]==1&&mask[1]==0);
     ai_target_result target;CHECK(ai_select_target(&r,candidates,2,&target)==0&&target.id==1);
@@ -20,7 +31,13 @@ int main(int argc,char** argv){
     CHECK(ai_decide_batch(&r,&i,1,candidates,2,rules,count,&out)==0&&out.target_id==1);
     CHECK(ai_decide_batch(&r,NULL,0,NULL,0,NULL,0,NULL)==0);
     CHECK(ai_decide(&r,&i,candidates,2,NULL,1,&out)==AI_INVALID_ARGUMENT);
+#ifdef GAMEKIT_AI_YAML
     ai_destroy_context(c);
+#endif
+    const ai_utility_term terms[] = {{3, 2}, {4, -.5}};
+    double score = 0;
+    CHECK(ai_score_behavior(terms, 2, &score) == AI_OK && score == 4);
+    CHECK(ai_score_behavior(NULL, 1, &score) == AI_INVALID_ARGUMENT && score == 4);
     ai_action_option options[2]={{1,1,2,0},{2,1,3,0}};uint32_t action;
     CHECK(ai_choose_action(options,2,&action)==0&&action==2);
     ai_steering_input steer={{3,0,4},5,0};ai_vec3 v;

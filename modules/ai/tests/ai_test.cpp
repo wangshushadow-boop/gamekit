@@ -1,4 +1,4 @@
-#include "gamekit/ai/ai_calculator.hpp"
+#include "gamekit/ai/ai.hpp"
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -26,6 +26,11 @@ int main(){
     CHECK(choose_action({},action)==0&&action==0);
     options[0].score=std::numeric_limits<float>::quiet_NaN();
     CHECK(choose_action(options,action)==AI_INVALID_ARGUMENT&&action==0);
+    const UtilityTerm terms[] = {{3, 2}, {4, -.5}};
+    double score = 0;
+    CHECK(score_behavior(terms, score) == AI_OK && score == 4);
+    const UtilityTerm overflow[] = {{std::numeric_limits<double>::max(), 2}};
+    CHECK(score_behavior(overflow, score) == AI_INVALID_ARGUMENT && score == 4);
     Vec3 v{};CHECK(calculate_steering({{3,0,4},10,1},v)==0&&v.x==-6&&v.z==-8);
     CHECK(calculate_steering({{0,0,0},2,0},v)==0&&v.x==0&&v.z==0);
     std::array<Vec3,5> formation{};
@@ -53,6 +58,12 @@ int main(){
     std::array<Intent,3> results{};
     CHECK(!decide_batch(r,inputs,c,rules,results)&&results[0].action==42&&
           results[1].error==AI_INVALID_ARGUMENT&&results[2].action==76);
+    for (std::size_t row = 0; row < inputs.size(); ++row) {
+        Intent single{};
+        CHECK(decide(r, inputs[row], c, rules, single) == results[row].error);
+        CHECK(single.action == results[row].action && single.target_id == results[row].target_id &&
+              single.score == results[row].score);
+    }
     CHECK(!decide_batch(r,{},{},{},{}));
     rules[1].score=std::numeric_limits<float>::infinity();
     CHECK(decide_batch(r,inputs,c,rules,results)==AI_INVALID_ARGUMENT&&results[0].action==42);

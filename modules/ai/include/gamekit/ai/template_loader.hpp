@@ -1,4 +1,24 @@
 #pragma once
-#include "ai_types.hpp"
+
+#include "ai_yaml_api.h"
+#include "types.hpp"
 #include <filesystem>
-namespace gamekit::ai {Result<Definition> load_template(const std::filesystem::path&,std::string* diagnostic=nullptr);}
+#include <string>
+#include <vector>
+
+namespace gamekit::ai {
+struct Definition {
+    std::uint32_t schema_version = 2;
+    std::string id;
+    Rule rule{};
+    std::vector<Behavior> behaviors;
+};
+
+struct TemplateResult {
+    Error error = AI_OK;
+    Definition value{};
+    explicit operator bool() const noexcept { return error == AI_OK; }
+};
+
+[[nodiscard]] TemplateResult load_template(const std::filesystem::path& path, std::string* diagnostic = nullptr);
+}

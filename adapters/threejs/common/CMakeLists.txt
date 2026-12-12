@@ -104,14 +104,16 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/bindings/combat-client.js" "${GAMEKI
 
 # AI 为独立算法 WASM。
 set(AI_DIR "${GAMEKIT_ROOT}/modules/ai")
-add_executable(ai "${AI_DIR}/src/ai_calculator.cpp" "${AI_DIR}/src/template_loader.cpp" "${AI_DIR}/src/ai_api.cpp")
-target_include_directories(ai PRIVATE "${AI_DIR}/include")
-target_link_libraries(ai PRIVATE yaml-cpp::yaml-cpp)
+set(GAMEKIT_AI_YAML ON)
+set(GAMEKIT_AI_API OFF)
+add_subdirectory("${AI_DIR}" ai_core EXCLUDE_FROM_ALL)
+add_executable(ai "${AI_DIR}/src/ai_api.cpp" "${AI_DIR}/src/ai_yaml_api.cpp")
+target_link_libraries(ai PRIVATE gamekit::ai_yaml)
 set_target_properties(ai PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
 target_link_options(ai PRIVATE --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createAiModule"
     "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
     "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
-    "-sEXPORTED_FUNCTIONS=['_ai_create_context','_ai_destroy_context','_ai_load_template','_ai_get_rule','_ai_get_behaviors','_ai_calculate_perception','_ai_select_target','_ai_choose_action','_ai_calculate_steering','_ai_calculate_formation','_ai_decide','_ai_decide_batch','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_ai_create_context','_ai_destroy_context','_ai_load_template','_ai_get_rule','_ai_get_behaviors','_ai_calculate_perception','_ai_select_target','_ai_score_behavior','_ai_choose_action','_ai_calculate_steering','_ai_calculate_formation','_ai_decide','_ai_decide_batch','_malloc','_free']"
     "SHELL:--embed-file \"${AI_DIR}/templates/example.yaml@/ai/example.yaml\"")
 set_property(TARGET ai APPEND PROPERTY LINK_DEPENDS "${AI_DIR}/templates/example.yaml")
 
