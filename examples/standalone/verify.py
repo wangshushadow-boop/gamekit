@@ -49,6 +49,12 @@ def main():
     modules = sorted(path for path in (ROOT / "modules").iterdir() if path.is_dir())
     if not modules:
         sys.exit("未发现模块")
+    if sys.argv[1:]:
+        requested = set(sys.argv[1:])
+        unknown = requested - {module.name for module in modules}
+        if unknown:
+            sys.exit("未知模块 " + ", ".join(sorted(unknown)))
+        modules = [module for module in modules if module.name in requested]
     failures = []
     for module in modules:
         print(f"=== {module.name} ===", flush=True)
