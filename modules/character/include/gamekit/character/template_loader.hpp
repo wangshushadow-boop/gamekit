@@ -1,5 +1,5 @@
 #pragma once
-#include "character_types.hpp"
+#include "definition.hpp"
 #include <filesystem>
 
 namespace gamekit::character {

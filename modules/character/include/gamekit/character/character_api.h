@@ -13,20 +13,15 @@ typedef int32_t character_error;
 enum {
     CHARACTER_OK = 0, CHARACTER_INVALID_ID = 1, CHARACTER_UNKNOWN_TEMPLATE = 2,
     CHARACTER_INVALID_ARGUMENT = 3, CHARACTER_DUPLICATE_TEMPLATE = 4,
-    CHARACTER_ID_EXHAUSTED = 5, CHARACTER_INVALID_STATE = 6,
+    CHARACTER_DUPLICATE_ID = 5, CHARACTER_INVALID_STATE = 6,
     CHARACTER_PARSE_ERROR = 7, CHARACTER_IO_ERROR = 8, CHARACTER_INTERNAL_ERROR = 9
 };
 enum { CHARACTER_BASE=0, CHARACTER_EFFECTIVE=1, CHARACTER_RESOURCE=2 };
 enum { CHARACTER_ADD = 0, CHARACTER_MULTIPLY = 1 };
 
-typedef struct character_transform {
-    float x, y, z, yaw_rad; /* 米、弧度；右手系 Y 向上 */
-} character_transform;
-
 /* 基础快照，数值按名称读取；不含指针、STL 或字符串。 */
 typedef struct character_snapshot {
     character_id id;
-    character_transform transform;
     uint32_t level;
     uint32_t alive;
     character_error error; /* 无效 ID 时仅 id 和 error 有意义 */
@@ -37,10 +32,11 @@ void character_destroy_context(character_context* context);
 
 /* UTF-8 文件路径、模板 ID、阵营及来源 ID；字符串仅在调用期间使用。 */
 character_error character_load_template(character_context* context, const char* path);
-character_error character_create(character_context* context, const char* definition_id,
-    const char* faction, float x, float y, float z, float yaw_rad, character_id* out_id);
-character_error character_create_batch(character_context* context, const char* definition_id,
-    uint32_t count, character_id* out_ids);
+/* 编号由宿主提供且须非零。批量创建借用输入数组，失败时整批回滚。 */
+character_error character_create(character_context* context, character_id id,
+    const char* definition_id, const char* faction);
+character_error character_create_batch(character_context* context, const character_id* ids,
+    uint32_t count, const char* definition_id, const char* faction);
 character_error character_destroy(character_context* context, character_id id);
 uint64_t character_get_count(const character_context* context);
 uint32_t character_get_snapshot_stride(void);
@@ -54,8 +50,6 @@ character_error character_apply_resource_delta(character_context*,character_id,c
 character_error character_set_modifier(character_context* context, character_id id,
     const char* source_id, const char* attribute, uint32_t operation, float value);
 character_error character_remove_modifiers(character_context* context, character_id id, const char* source_id);
-character_error character_set_transform(character_context* context, character_id id,
-    float x, float y, float z, float yaw_rad);
 
 #ifdef __cplusplus
 }

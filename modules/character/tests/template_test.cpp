@@ -24,7 +24,7 @@ int main(int argc, char** argv) {
     CharacterManager manager;
     CHECK(manager.register_template(infantry.value) == CharacterError::none);
     CHECK(manager.register_template(archer.value) == CharacterError::none);
-    CHECK(manager.create("archer_basic"));
+    CHECK(manager.create(1,"archer_basic")==CharacterError::none);
 
     const std::string valid = "schema_version: 1\nid: test\nname: Test\nattributes:\n"
         "  max_health: 100\n  max_stamina: 100\n  attack: 12\n  defense: 5\n  movement_speed_mps: 3.5\n";

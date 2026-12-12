@@ -9,7 +9,6 @@ typedef struct character_attributes {
 
 typedef struct demo_snapshot {
     character_id id;
-    character_transform transform;
     character_attributes base_attributes;
     character_attributes effective_attributes;
     float health, stamina;
@@ -17,15 +16,14 @@ typedef struct demo_snapshot {
     character_error error; /* 无效 ID 时仅 id 和 error 有意义 */
 } demo_snapshot;
 
-static_assert(sizeof(demo_snapshot) == 80);
+static_assert(sizeof(demo_snapshot) == 64);
 static_assert(offsetof(demo_snapshot, id) == 0);
-static_assert(offsetof(demo_snapshot, transform) == 8);
-static_assert(offsetof(demo_snapshot, base_attributes) == 24);
-static_assert(offsetof(demo_snapshot, effective_attributes) == 44);
-static_assert(offsetof(demo_snapshot, health) == 64);
-static_assert(offsetof(demo_snapshot, stamina) == 68);
-static_assert(offsetof(demo_snapshot, alive) == 72);
-static_assert(offsetof(demo_snapshot, error) == 76);
+static_assert(offsetof(demo_snapshot, base_attributes) == 8);
+static_assert(offsetof(demo_snapshot, effective_attributes) == 28);
+static_assert(offsetof(demo_snapshot, health) == 48);
+static_assert(offsetof(demo_snapshot, stamina) == 52);
+static_assert(offsetof(demo_snapshot, alive) == 56);
+static_assert(offsetof(demo_snapshot, error) == 60);
 
 static character_attributes attributes(const Attributes& a){
     return {a.at("max_health"),a.at("max_stamina"),a.at("attack"),a.at("defense"),a.at("movement_speed_mps")};
@@ -43,7 +41,6 @@ character_error demo_character_get_snapshots(character_context* c,const characte
             row.error = result?CHARACTER_OK:CHARACTER_INVALID_ID;
             if (result) {
                 const auto& s = result.value;
-                row.transform = {s.transform.x,s.transform.y,s.transform.z,s.transform.yaw_rad};
                 row.base_attributes = attributes(s.base_attributes);
                 row.effective_attributes = attributes(s.effective_attributes);
                 row.health = s.resources.at("health");

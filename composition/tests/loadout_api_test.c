@@ -8,8 +8,8 @@ int main(int argc,char** argv){
     CHECK(character_load_template(c,argv[1])==0);
     CHECK(inventory_load_template(i,argv[2])==0);
     CHECK(equipment_load_template(e,argv[3])==0);
-    character_id id=0;inventory_id bag=0;
-    CHECK(character_create(c,"infantry_basic",NULL,0,0,0,0,&id)==0);
+    const character_id id=1;inventory_id bag=0;
+    CHECK(character_create(c,id,"infantry_basic",NULL)==0);
     CHECK(inventory_create(i,1,5000,&bag)==0);
     CHECK(inventory_add(i,bag,"iron_sword",1)==0);
     inventory_item_snapshot item;CHECK(inventory_get_items(i,bag,1,&item)==0);

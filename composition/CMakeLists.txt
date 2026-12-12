@@ -3,22 +3,26 @@ add_library(gamekit::loadouts ALIAS gamekit_loadouts)
 target_include_directories(gamekit_loadouts PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(gamekit_loadouts PUBLIC gamekit::character gamekit::inventory gamekit::equipment)
 set_target_properties(gamekit_loadouts PROPERTIES POSITION_INDEPENDENT_CODE ON)
-add_library(gamekit_loadout_api SHARED src/loadout_api.cpp)
-target_link_libraries(gamekit_loadout_api PRIVATE gamekit::loadouts PUBLIC gamekit::character_api gamekit::inventory_api)
-target_include_directories(gamekit_loadout_api PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-set_target_properties(gamekit_loadout_api PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+if(TARGET gamekit::character_api)
+    add_library(gamekit_loadout_api SHARED src/loadout_api.cpp)
+    target_link_libraries(gamekit_loadout_api PRIVATE gamekit::loadouts PUBLIC gamekit::character_api gamekit::inventory_api)
+    target_include_directories(gamekit_loadout_api PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    set_target_properties(gamekit_loadout_api PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
 add_executable(loadout_benchmark benchmarks/loadout_benchmark.cpp)
 target_link_libraries(loadout_benchmark PRIVATE gamekit::loadouts)
 if(BUILD_TESTING)
     add_executable(loadout_test tests/loadout_test.cpp)
     target_link_libraries(loadout_test PRIVATE gamekit::loadouts)
     add_test(NAME composition.loadouts COMMAND loadout_test)
-    add_executable(loadout_api_test tests/loadout_api_test.c)
-    target_link_libraries(loadout_api_test PRIVATE gamekit_loadout_api)
-    add_test(NAME composition.loadout_api COMMAND loadout_api_test
-        "${GAMEKIT_ROOT}/modules/character/templates/example.yaml"
-        "${GAMEKIT_ROOT}/modules/inventory/templates/example.yaml"
-        "${GAMEKIT_ROOT}/modules/equipment/templates/example.yaml")
+    if(TARGET gamekit_loadout_api)
+        add_executable(loadout_api_test tests/loadout_api_test.c)
+        target_link_libraries(loadout_api_test PRIVATE gamekit_loadout_api)
+        add_test(NAME composition.loadout_api COMMAND loadout_api_test
+            "${GAMEKIT_ROOT}/modules/character/templates/example.yaml"
+            "${GAMEKIT_ROOT}/modules/inventory/templates/example.yaml"
+            "${GAMEKIT_ROOT}/modules/equipment/templates/example.yaml")
+    endif()
 endif()
 
 add_library(gamekit_trade INTERFACE)

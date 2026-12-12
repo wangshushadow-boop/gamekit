@@ -49,12 +49,12 @@ EquipmentError Loadouts::register_template(EquipmentDefinition d){
 EquipmentError Loadouts::replace_template(EquipmentDefinition d,bool validate_only){
     const auto index=static_cast<size_t>(slot(d.slot));
     return translate(gear_.replace_template(d,validate_only,[&]{
-        std::vector<character::CharacterManager::ModifierUpdate> updates;
+        std::vector<character::ModifierUpdate> updates;
         for(const auto& [id,loadout]:loadouts_){
             if(gear_.get_loadout(id)->at(index).definition!=d.item_definition_id)continue;
             auto& update=updates.emplace_back();
-            update.id=id;update.source="equipment."+std::to_string(loadout.storage_id)+"."+std::to_string(index);
-            for(const auto& m:d.modifiers)update.modifiers.push_back({update.source,m.attribute,convert(m.operation),m.value});
+            update.id=id;update.source_id="equipment."+std::to_string(loadout.storage_id)+"."+std::to_string(index);
+            for(const auto& m:d.modifiers)update.modifiers.push_back({update.source_id,m.attribute,convert(m.operation),m.value});
         }
         return characters_.replace_modifiers_batch(updates,validate_only)==CE::none;
     }));

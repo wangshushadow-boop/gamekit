@@ -26,7 +26,7 @@
 | [Simulation](../modules/simulation/docs/design.md) | 每个时间域独立维护时钟，按轮分配预算，按需启用执行器 | 宿主提供耗时，时钟只接受相同配置的快照 |
 | [Movement](../modules/movement/docs/design.md) | 运动积分、曲线与位移计算 | 游戏层负责目标查询、动作优先级与提交 |
 | [Spatial](../modules/spatial/docs/design.md) | 宿主提供实体和位置，网格按场景重建 | 索引可重建，无需重复保存实体状态 |
-| [Character](../modules/character/docs/design.md) | 角色实例、属性、成长、资源与修正 | 按角色捕获和恢复，快照通过写时复制隔离 |
+| [Character](../modules/character/docs/design.md) | 宿主提供编号，角色管理器维护属性、成长、资源与修正 | 批量创建和修正整体提交，恢复时重算派生值，查询快照写时复制 |
 | [Inventory](../modules/inventory/docs/design.md) | 容器、物品实例、数量、位置和归属 | 恢复时校验编号、格位、容量和重量，跨库存编号由宿主协调 |
 | [Equipment](../modules/equipment/docs/design.md) | 槽位布局、实例占用及属性修正描述 | 只引用物品编号，按已注册的布局和模板恢复 |
 | [Economy](../modules/economy/docs/design.md) | 钱包、报价、结算、流水及幂等记录 | 交付由外部回调执行，恢复账务时不重复交付 |

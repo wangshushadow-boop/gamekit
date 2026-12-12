@@ -97,21 +97,21 @@ int main(int argc,char** argv){
         CHECK(characters.register_template(std::move(definition.value))==gamekit::character::CharacterError::none);
     }
     SceneEntities entities;
-    const auto player=characters.create_with_id(entities.spawn(EntityKind::npc),"nautilus_player"),
-        beast=characters.create_with_id(entities.spawn(EntityKind::monster),"nautilus_beast","raiders");
-    CHECK(player&&beast);
+    const auto player=entities.spawn(EntityKind::npc),beast=entities.spawn(EntityKind::monster);
+    CHECK(characters.create(player,"nautilus_player")==gamekit::character::CharacterError::none);
+    CHECK(characters.create(beast,"nautilus_beast","raiders")==gamekit::character::CharacterError::none);
     ActorRegistry combat_actors;
-    CHECK(combat_actors.append(ActorRuntime(player.value)));
-    CHECK(combat_actors.append(ActorRuntime(beast.value,{ControllerKind::ai})));
+    CHECK(combat_actors.append(ActorRuntime(player)));
+    CHECK(combat_actors.append(ActorRuntime(beast,{ControllerKind::ai})));
     combat_actors[0].ensure_input();combat_actors[0].ensure_ability();CHECK(combat_actors.acquire(combat_actors[0].id,1,1));
 
     for(auto& actor:combat_actors)sync_surface_motion(actor);
     combat_actors[1].kind=NAUTILUS_BEAST;combat_actors[1].pose=place(0,-1,config.radius);
     combat_actors[0].pose.f=toward(combat_actors[0].pose.p,combat_actors[1].pose.p);
     InventorySystem inventory(characters,config);
-    inventory.load_templates(root);CHECK(inventory.create_actor_bags(player.value,config.bag_count));
-    CHECK(inventory.give(player.value,"nautilus_sword",1)==gamekit::inventory::InventoryError::none);
-    bool changed=false;CHECK(inventory.equip_definition(player.value,NAUTILUS_GEAR_SWORD,changed)&&changed);
+    inventory.load_templates(root);CHECK(inventory.create_actor_bags(player,config.bag_count));
+    CHECK(inventory.give(player,"nautilus_sword",1)==gamekit::inventory::InventoryError::none);
+    bool changed=false;CHECK(inventory.equip_definition(player,NAUTILUS_GEAR_SWORD,changed)&&changed);
     AbilitySystem abilities;abilities.load(root);
     WeaponSystem weapons;weapons.load(root,abilities);
     CombatSystem rules(42);rules.load_rules(root);
@@ -166,7 +166,7 @@ int main(int argc,char** argv){
     resources.clear();
     combat_spatial.rebuild(combat_actors,{},{});
     CHECK(!query.resource(query.user,max_entity_id));
-    combat_actors[0].control->actions_.push_back({NAUTILUS_PRIMARY_ACTION,beast.value,{},player.value});
+    combat_actors[0].control->actions_.push_back({NAUTILUS_PRIMARY_ACTION,beast,{},player});
     actions.process_action_requests(combat_actors[0],.02);
     CHECK(actions.attack_remaining(combat_actors[0])>0);
     CHECK(actions.attack_state(combat_actors[0]).gear==NAUTILUS_GEAR_SWORD+1);
@@ -176,7 +176,7 @@ int main(int argc,char** argv){
     // 新领域系统同样不依赖 Game；快捷栏绑定的是现有装备实例。
     EconomySystem economy;
     PlayerAssetsSystem assets(config,combat_actors,characters,inventory,economy,actions,weapons,abilities);
-    const auto held=inventory.worn_item_for(player.value,0);
+    const auto held=inventory.worn_item_for(player,0);
     CHECK(held&&assets.bind_quickslot_item(combat_actors[0],0,held)==NAUTILUS_OK);
     CHECK(assets.swap_quickslots(combat_actors[0],0,1)==NAUTILUS_OK);
     CHECK(assets.instance_quickbar(combat_actors[0]).slots[1]==held&&assets.instance_quickbar(combat_actors[0]).slots[0]==0);
@@ -194,11 +194,11 @@ int main(int argc,char** argv){
     NpcSystem npc;npc.load_rules(root);
     NpcEffects npc_effects{&actions,nullptr,
         [](void* u,const AbilityRequest& request){return bool(static_cast<ActionSystem*>(u)->request_ability(request));}};
-    npc.prepare({NAUTILUS_PRIMARY_ACTION,player.value,{},beast.value},npc_effects);
-    CHECK(combat_actors[1].presentation_mode()==NAUTILUS_WINDUP&&combat_actors[1].innate_target==player.value);
+    npc.prepare({NAUTILUS_PRIMARY_ACTION,player,{},beast},npc_effects);
+    CHECK(combat_actors[1].presentation_mode()==NAUTILUS_WINDUP&&combat_actors[1].innate_target==player);
     ActorLifecycleSystem lifecycle(config,planet,combat_actors,characters,inventory,battle,combat_spatial,world);
     const auto old_id=combat_actors[1].id;
-    combat_actors[1].pursuit.target=player.value;
+    combat_actors[1].pursuit.target=player;
     combat_actors[1].ai_player_visible=true;
     combat_actors[1].attack_motion.remaining_m=3;
     lifecycle.respawn(1);
@@ -210,7 +210,7 @@ int main(int argc,char** argv){
     CHECK(combat_cells.payload(SceneLayers::anchor|combat_actors[1].id,Layer::nest)==1);
     CHECK(combat_actors[1].id!=old_id&&!combat_actors.index_of(old_id));
     CHECK(combat_actors[1].mode==NAUTILUS_IDLE&&combat_actors.index_of(combat_actors[1].id)==1);
-    CHECK(inventory.worn_item_for(player.value,0)==held&&assets.instance_quickbar(combat_actors[0]).slots[1]==held);
+    CHECK(inventory.worn_item_for(player,0)==held&&assets.instance_quickbar(combat_actors[0]).slots[1]==held);
     EnvironmentSystem environment(root,NAUTILUS_FOREST,42,1,scheduler);
     environment.set_time(123);
     const auto expected=weather_at(load_planet_climate(root,NAUTILUS_FOREST),42,1,123);

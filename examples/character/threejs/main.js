@@ -5,7 +5,8 @@ import './character-client.js';
 const $ = id => document.getElementById(id);
 const set = (id, value) => { $(id).textContent = value; };
 const ms = n => n.toFixed(3) + ' ms';
-const rowSize = 80;
+const rowSize = globalThis.CharacterClient.rowSize;
+let positions = [];
 let wasm, client, mesh, data = new DataView(new ArrayBuffer(0)), selected = 0, count = 0;
 const f = (row, offset) => data.getFloat32(row * rowSize + offset, true);
 const u = (row, offset) => data.getUint32(row * rowSize + offset, true);
@@ -27,9 +28,9 @@ function details() {
     const values = [
         ['角色 ID', data.getBigUint64(i*rowSize,true).toString()],
         ['类型', isArcher(i) ? '弓兵' : '步兵'],
-        ['生命值', f(i,64) + ' / ' + f(i,44)], ['体力', f(i,68)],
-        ['攻击', f(i,52)], ['状态', u(i,72) ? '存活' : '死亡'],
-        ['位置 X / Z', f(i,8).toFixed(1) + ' / ' + f(i,16).toFixed(1)]
+        ['生命值', f(i,48) + ' / ' + f(i,28)], ['体力', f(i,52)],
+        ['攻击', f(i,36)], ['状态', u(i,56) ? '存活' : '死亡'],
+        ['位置 X / Z', positions[i].x.toFixed(1) + ' / ' + positions[i].z.toFixed(1)]
     ];
     $('details').replaceChildren(...values.flatMap(([key,value]) => {
         const dt = document.createElement('dt'), dd = document.createElement('dd');
@@ -45,11 +46,11 @@ function refresh() {
     const start = performance.now();
     let alive = 0;
     for (let i = 0; i < count; i++) {
-        if (u(i,76) !== 0) throw new Error('角色快照错误码 ' + u(i,76));
-        const living = u(i,72) !== 0;
+        if (u(i,60) !== 0) throw new Error('角色快照错误码 ' + u(i,60));
+        const living = u(i,56) !== 0;
         alive += Number(living);
-        dummy.position.set(f(i,8), f(i,12) + (living ? 0.7 : 0.15), f(i,16));
-        dummy.rotation.set(0, f(i,20), living ? 0 : Math.PI / 2);
+        dummy.position.set(positions[i].x, living ? 0.7 : 0.15, positions[i].z);
+        dummy.rotation.set(0, 0, living ? 0 : Math.PI / 2);
         dummy.scale.set(1, living ? 1 : 0.4, 1);
         dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
         color.setHex(!living ? 0x718096 : i === selected ? 0x9be8a5 : isArcher(i) ? 0xed9a59 : 0x5b9be5);
@@ -71,6 +72,10 @@ function reset() {
     client = next;
     set('create_ms', ms(performance.now() - start));
     count = client.count;
+    const columns = Math.ceil(Math.sqrt(count)), offset = (columns-1)*0.75;
+    positions = Array.from({length:count},(_,i)=>({
+        x:(i%columns)*1.5-offset, z:Math.floor(i/columns)*1.5-offset
+    }));
     selected = 0; $('selected').value = 1; $('selected').max = count;
     set('bench_ms', '—');
     if (mesh) { scene.remove(mesh); mesh.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); }
@@ -91,7 +96,6 @@ function operation(fn) {
 function safe(fn) { return () => { try { fn(); } catch(e) { status(String(e), true); } }; }
 async function init() {
     wasm = await window.createCharacterModule();
-    if (wasm._demo_character_get_snapshot_stride() !== rowSize) throw new Error('WASM 快照格式不匹配');
     scene = new THREE.Scene(); scene.background = new THREE.Color(0x111922);
     renderer = new THREE.WebGLRenderer({antialias:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -116,7 +120,11 @@ async function init() {
     $('heal').onclick = safe(() => operation(() => client.health(selected,25)));
     $('buff').onclick = safe(() => operation(() => client.modifier(selected,true)));
     $('unbuff').onclick = safe(() => operation(() => client.modifier(selected,false)));
-    $('move').onclick = safe(() => operation(() => client.move(selected,f(selected,8)+1,f(selected,12),f(selected,16),f(selected,20))));
+    $('move').onclick = safe(() => {
+        if (!u(selected,56)) return status('已死亡的角色不能移动',true);
+        positions[selected].x += 1;
+        refresh(); status('已更新场景位置。');
+    });
     $('bench').onclick = safe(() => {
         const times = Array.from({length:30}, () => readBatch().elapsed).sort((a,b)=>a-b);
         set('bench_ms', ms(times[14]) + ' / ' + ms(times[28]));

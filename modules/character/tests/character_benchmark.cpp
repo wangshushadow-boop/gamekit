@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
+#include <numeric>
 #include <vector>
 
 using namespace gamekit::character;
@@ -25,6 +26,8 @@ void report(const char* label, Samples samples) {
 int main() {
     // 不含 YAML 解析、渲染、战斗或 AI；每次采样新建管理器。
     for (std::size_t count : {100, 1000, 10000}) {
+        std::vector<CharacterId> ids(count);
+        std::iota(ids.begin(),ids.end(),CharacterId{1});
         std::array<Samples, 4> samples;
         double checksum = 0;
         for (int repeat = 0; repeat < 30; ++repeat) {
@@ -35,24 +38,22 @@ int main() {
             definition.attributes={{"capacity",100}};
             definition.resources={{"health",{"capacity",true}}};
             if (manager.register_template(definition) != CharacterError::none) return 1;
-            Result<std::vector<CharacterId>> batch;
             samples[0].push_back(measure([&] {
-                batch = manager.create_batch("bench", count);
-                if (!batch) std::exit(1);
+                if(manager.create_batch(ids,"bench")!=CharacterError::none)std::exit(1);
             }));
             samples[1].push_back(measure([&] {
-                auto snapshots = manager.get_snapshots(batch.value);
+                auto snapshots = manager.get_snapshots(ids);
                 for (const auto& s : snapshots) {
                     if (!s) std::exit(1);
                     checksum += s.value.resources.at("health");
                 }
             }));
             samples[2].push_back(measure([&] {
-                for (auto id : batch.value)
+                for (auto id : ids)
                     if (!manager.apply_resource_delta(id,"health", -1)) std::exit(1);
             }));
             samples[3].push_back(measure([&] {
-                for (auto id : batch.value)
+                for (auto id : ids)
                     if (manager.destroy(id) != CharacterError::none) std::exit(1);
             }));
         }

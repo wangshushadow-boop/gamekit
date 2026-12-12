@@ -21,7 +21,8 @@ int main() {
     robot.growth={{"power",2}};
     CharacterManager custom;
     CHECK(custom.register_template(robot)==CharacterError::none);
-    auto unit=custom.create(robot.id).value;
+    constexpr CharacterId unit=42;
+    CHECK(custom.create(unit,robot.id)==CharacterError::none);
     CHECK(custom.set_level(unit,4)==CharacterError::none);
     CHECK(custom.set_level(unit,0)==CharacterError::invalid_argument);
     CHECK(custom.get_snapshot(unit).value.effective_attributes.at("power")==9);
@@ -35,31 +36,39 @@ int main() {
     CHECK(!custom.restore(invalid,&restore_error)&&restore_error==CharacterError::invalid_argument);
     CHECK(custom.restore(save,&restore_error)&&restore_error==CharacterError::none);
     CHECK(custom.get_snapshot(unit).value.resources.at("battery")==5);
-    CharacterManager external;
-    CHECK(external.register_template(definition) == CharacterError::none);
-    CHECK(!external.create_with_id(0,definition.id));
-    CHECK(external.create_with_id(42,definition.id).value == 42);
-    CHECK(!external.create_with_id(42,definition.id));
-    CHECK(external.create_with_id(7,definition.id));
-    CHECK(external.create(definition.id).value == 43);
-    CHECK(external.create_with_id(std::numeric_limits<CharacterId>::max(),definition.id));
-    CHECK(external.create(definition.id).error == CharacterError::id_exhausted);
-    CHECK(manager.register_template(definition) == CharacterError::none);
-    CHECK(manager.register_template(definition) == CharacterError::duplicate_template);
-    CHECK(!manager.create("missing"));
-    CHECK(!manager.create_batch("missing", 5));
-    CHECK(manager.size() == 0);
-    auto first = manager.create(definition.id, "blue", {1, 0, 2, 0});
-    CHECK(first);
-    const auto id = first.value;
-    auto batch = manager.create_batch(definition.id, 3);
-    CHECK(batch && batch.value.size() == 3 && manager.size() == 4);
-    CHECK(manager.destroy(batch.value[1]) == CharacterError::none);
-    CHECK(!manager.get_snapshot(batch.value[1]));
-    CHECK(manager.get_snapshot(batch.value[2]));
-    const auto snapshots = manager.get_snapshots(std::array{id, batch.value[1], batch.value[2]});
-    CHECK(snapshots.size() == 3 && snapshots[0] && !snapshots[1] && snapshots[2]);
-    CHECK(snapshots[0].value.faction == "blue" && snapshots[0].value.transform.x == 1);
+    CHECK(!custom.restore(save,&restore_error)&&restore_error==CharacterError::duplicate_id);
+    CHECK(manager.register_template(definition)==CharacterError::none);
+    CHECK(manager.register_template(definition)==CharacterError::duplicate_template);
+    constexpr CharacterId id=42;
+    constexpr std::array<CharacterId,3> batch{7,99,std::numeric_limits<CharacterId>::max()};
+    CHECK(manager.create(0,definition.id)==CharacterError::invalid_id);
+    CHECK(manager.create(id,"missing")==CharacterError::unknown_template);
+    CHECK(manager.create_batch(batch,"missing")==CharacterError::unknown_template);
+    CHECK(manager.create(id,definition.id,"blue")==CharacterError::none);
+    CHECK(manager.create(id,definition.id)==CharacterError::duplicate_id);
+    CHECK(manager.create_batch(std::array<CharacterId,2>{7,7},definition.id)==CharacterError::duplicate_id);
+    CHECK(manager.create_batch(std::array<CharacterId,2>{7,id},definition.id)==CharacterError::duplicate_id);
+    CHECK(manager.size()==1&&!manager.get_snapshot(7));
+    CHECK(manager.create_batch(batch,definition.id)==CharacterError::none&&manager.size()==4);
+    CHECK(manager.destroy(batch[1])==CharacterError::none);
+    const auto snapshots=manager.get_snapshots(std::array{id,batch[1],batch[2]});
+    CHECK(snapshots.size()==3&&snapshots[0]&&!snapshots[1]&&snapshots[2]);
+    CHECK(snapshots[0].value.faction=="blue"&&snapshots[2].value.id==batch[2]);
+
+    // 同一批次只按最终容量夹紧。校验和失败分支均不发布候选值。
+    const auto other=batch[0];
+    std::array changes{
+        ModifierUpdate{other,"a",{{"a","max_health",ModifierOperation::add,-50}}},
+        ModifierUpdate{other,"b",{{"b","max_health",ModifierOperation::add,60}}}
+    };
+    CHECK(manager.replace_modifiers_batch(changes,true)==CharacterError::none);
+    CHECK(manager.get_snapshot(other).value.effective_attributes.at("max_health")==100);
+    CHECK(manager.replace_modifiers_batch(changes,false)==CharacterError::none);
+    CHECK(manager.get_snapshot(other).value.resources.at("health")==100);
+    changes[0].modifiers.clear();
+    changes[1].id=0;
+    CHECK(manager.replace_modifiers_batch(changes,false)==CharacterError::invalid_id);
+    CHECK(manager.get_snapshot(other).value.effective_attributes.at("max_health")==110);
 
     // 同来源替换、不同来源叠加、先加后乘。
     CHECK(manager.set_modifier(id, {"sword", "attack", ModifierOperation::add, 8}) == CharacterError::none);
@@ -77,9 +86,6 @@ int main() {
     CHECK(manager.set_modifier(id, {"bad", "attack", ModifierOperation::add, inf}) == CharacterError::invalid_argument);
     CHECK(manager.get_snapshot(id).value.effective_attributes.at("attack") == 12);
     CHECK(!manager.apply_resource_delta(id,"health", inf));
-    CHECK(manager.set_transform(id, {inf, 0, 0, 0}) == CharacterError::invalid_argument);
-    CHECK(manager.set_transform(id, {3, 0, 0, 1}) == CharacterError::none);
-    CHECK(manager.get_snapshot(id).value.transform.x == 3);
 
     // 最大值下降只夹紧，不自动补满。
     CHECK(manager.set_modifier(id, {"weak", "max_health", ModifierOperation::add, -50}) == CharacterError::none);
@@ -93,10 +99,10 @@ int main() {
     CHECK(death && death.value.died && death.value.current == 0);
     CHECK(!manager.apply_resource_delta(id,"health", 1));
     CHECK(!manager.apply_resource_delta(id,"stamina", 1));
-    CHECK(manager.set_transform(id, {}) == CharacterError::invalid_state);
     CHECK(!manager.get_snapshot(id).value.alive);
     CHECK(manager.destroy(id) == CharacterError::none);
-    auto replacement = manager.create(definition.id);
-    CHECK(replacement && replacement.value > id && !manager.get_snapshot(id));
+    CHECK(!manager.get_snapshot(id));
+    CHECK(manager.create(id,definition.id)==CharacterError::none);
+    CHECK(manager.get_snapshot(id).value.alive);
     std::cout << "角色核心测试通过\n";
 }

@@ -3,7 +3,6 @@
 #include <cmath>
 #include <algorithm>
 #include <fstream>
-#include "gamekit/character/template_loader.hpp"
 #include <stdexcept>
 #include <unordered_set>
 #include <string>

@@ -1,12 +1,10 @@
 # 通用 Game Kit WASM 模块与 JS Client，不依赖具体游戏。
 set(CHARACTER_DIR "${GAMEKIT_ROOT}/modules/character")
-add_executable(character
-    "${CHARACTER_DIR}/src/character_api.cpp" bindings/character_projection.cpp
-    "${CHARACTER_DIR}/src/character_manager.cpp"
-    "${CHARACTER_DIR}/src/template_loader.cpp"
-)
-target_include_directories(character PRIVATE "${CHARACTER_DIR}/include")
-target_link_libraries(character PRIVATE yaml-cpp::yaml-cpp)
+set(GAMEKIT_CHARACTER_YAML ON)
+set(GAMEKIT_CHARACTER_API OFF)
+add_subdirectory("${CHARACTER_DIR}" character_core EXCLUDE_FROM_ALL)
+add_executable(character "${CHARACTER_DIR}/src/character_api.cpp" bindings/character_projection.cpp)
+target_link_libraries(character PRIVATE gamekit::character_yaml)
 set_target_properties(character PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
 target_link_options(character PRIVATE
     --no-entry
@@ -17,7 +15,7 @@ target_link_options(character PRIVATE
     "-sALLOW_MEMORY_GROWTH=1"
     "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
     "-sWASM_BIGINT=1"
-    "-sEXPORTED_FUNCTIONS=['_character_create_context','_character_destroy_context','_character_load_template','_character_create','_character_create_batch','_character_destroy','_character_get_count','_demo_character_get_snapshot_stride','_demo_character_get_snapshots','_demo_character_apply_health_delta','_demo_character_apply_stamina_delta','_demo_character_boost','_character_remove_modifiers','_character_set_transform','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_character_create_context','_character_destroy_context','_character_load_template','_character_create_batch','_character_destroy','_character_get_count','_demo_character_get_snapshot_stride','_demo_character_get_snapshots','_demo_character_apply_health_delta','_demo_character_boost','_character_remove_modifiers','_malloc','_free']"
     "SHELL:--embed-file \"${CHARACTER_DIR}/templates/example.yaml@/templates/example.yaml\""
     "SHELL:--embed-file \"${CHARACTER_DIR}/templates/archer.yaml@/templates/archer.yaml\""
 )
@@ -48,18 +46,18 @@ endforeach()
 # 装备集成场景：三模块在同一 WASM 内共享 Context，不复制游戏状态。
 set(EQUIPMENT_DIR "${GAMEKIT_ROOT}/modules/equipment")
 add_executable(equipment
-    "${CHARACTER_DIR}/src/character_manager.cpp" "${CHARACTER_DIR}/src/template_loader.cpp" "${CHARACTER_DIR}/src/character_api.cpp" bindings/character_projection.cpp
+    "${CHARACTER_DIR}/src/character_api.cpp" bindings/character_projection.cpp
     "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp" "${INVENTORY_DIR}/src/inventory_api.cpp"
     "${EQUIPMENT_DIR}/src/equipment_manager.cpp" "${EQUIPMENT_DIR}/src/template_loader.cpp" "${GAMEKIT_ROOT}/composition/src/loadouts.cpp" "${GAMEKIT_ROOT}/composition/src/loadout_api.cpp"
 )
-target_include_directories(equipment PRIVATE "${GAMEKIT_ROOT}/composition/include" "${CHARACTER_DIR}/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include")
-target_link_libraries(equipment PRIVATE yaml-cpp::yaml-cpp)
+target_include_directories(equipment PRIVATE "${GAMEKIT_ROOT}/composition/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include")
+target_link_libraries(equipment PRIVATE gamekit::character_yaml yaml-cpp::yaml-cpp)
 set_target_properties(equipment PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
 target_link_options(equipment PRIVATE
     --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createEquipmentModule"
     "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
     "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
-    "-sEXPORTED_FUNCTIONS=['_character_create_context','_character_destroy_context','_character_load_template','_character_create','_character_create_batch','_character_destroy','_character_get_count','_demo_character_get_snapshot_stride','_demo_character_get_snapshots','_demo_character_apply_health_delta','_demo_character_apply_stamina_delta','_demo_character_boost','_character_remove_modifiers','_character_set_transform','_inventory_create_context','_inventory_destroy_context','_inventory_load_template','_inventory_create','_inventory_destroy','_inventory_get_info','_inventory_get_item_stride','_inventory_get_items','_inventory_add','_inventory_move_item','_inventory_remove','_inventory_split','_inventory_merge','_inventory_transfer','_equipment_create_context','_equipment_destroy_context','_equipment_load_template','_equipment_attach','_equipment_detach','_equipment_equip','_equipment_unequip','_equipment_swap','_equipment_get_loadout_stride','_equipment_get_loadout','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_character_create_context','_character_destroy_context','_character_load_template','_character_create','_demo_character_get_snapshot_stride','_demo_character_get_snapshots','_demo_character_apply_health_delta','_demo_character_apply_stamina_delta','_inventory_create_context','_inventory_destroy_context','_inventory_load_template','_inventory_create','_inventory_destroy','_inventory_get_info','_inventory_get_item_stride','_inventory_get_items','_inventory_add','_inventory_move_item','_inventory_remove','_inventory_split','_inventory_merge','_inventory_transfer','_equipment_create_context','_equipment_destroy_context','_equipment_load_template','_equipment_attach','_equipment_detach','_equipment_equip','_equipment_unequip','_equipment_swap','_equipment_get_loadout_stride','_equipment_get_loadout','_malloc','_free']"
     "SHELL:--embed-file \"${CHARACTER_DIR}/templates/example.yaml@/character/example.yaml\""
     "SHELL:--embed-file \"${INVENTORY_DIR}/templates/example.yaml@/inventory/example.yaml\""
     "SHELL:--embed-file \"${INVENTORY_DIR}/templates/bread.yaml@/inventory/bread.yaml\""

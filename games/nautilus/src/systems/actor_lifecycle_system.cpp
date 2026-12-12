@@ -91,7 +91,8 @@ void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,co
 }
 uint64_t ActorLifecycleSystem::create_actor(uint32_t kind,std::string_view faction){
     const auto id=world_.entities().actor(generated_kind(kind));
-    return value(characters_.create_with_id(id,std::string("nautilus_")+kinds[kind],faction));
+    require(characters_.create(id,std::string("nautilus_")+kinds[kind],faction)==ch::CharacterError::none,"角色数值初始化失败");
+    return id;
 }
 void ActorLifecycleSystem::respawn(size_t index){
     auto& current=actors_[index];
@@ -127,7 +128,8 @@ void ActorLifecycleSystem::respawn(size_t index){
     const auto faction=value(characters_.get_snapshot(old_id)).faction;
     SceneEntities::Reservation reservation(world_.entities(),generated_kind(kind));
     auto next=prepare(reservation.id());
-    const auto replacement=value(characters_.create_with_id(next.id,std::string("nautilus_")+kinds[kind],faction));
+    const auto replacement=next.id;
+    require(characters_.create(replacement,std::string("nautilus_")+kinds[kind],faction)==ch::CharacterError::none,"角色数值重建失败");
     InventorySystem::Recovery recovery;
     try{recovery=inventory_system_.release_for_respawn(old_id);}
     catch(...){characters_.destroy(replacement);throw;}

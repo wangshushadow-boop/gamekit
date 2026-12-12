@@ -25,9 +25,8 @@ int main(int argc,char** argv){
     inventory.load_templates(root);
     economy.load_catalog(root);economy.create_merchant(config);
     inventory.create_merchant();
-    auto created=characters.create("nautilus_player");
-    CHECK(created);
-    auto actor=created.value;
+    ch::CharacterId actor=1;
+    CHECK(characters.create(actor,"nautilus_player")==ch::CharacterError::none);
     CHECK(inventory.create_actor_bags(actor,config.bag_count));
     const auto wallet=economy.create_wallet(config.player_gold);
     CHECK(inventory.give(actor,"nautilus_sword",1)==inv::InventoryError::none);
@@ -44,9 +43,8 @@ int main(int argc,char** argv){
     // 临时回收容器跨角色实例重生仍保持原始装备实例 ID 和修正。
     const auto recovery=inventory.release_for_respawn(actor);
     CHECK(characters.destroy(actor)==ch::CharacterError::none);
-    created=characters.create("nautilus_player");
-    CHECK(created);
-    actor=created.value;
+    actor=2;
+    CHECK(characters.create(actor,"nautilus_player")==ch::CharacterError::none);
     inventory.restore_after_respawn(actor,recovery);
     const auto restored=inventory.view(actor,economy.balance(wallet));
     CHECK(restored.items.size()==1&&restored.items.front().id==sword);

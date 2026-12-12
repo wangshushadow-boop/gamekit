@@ -33,7 +33,8 @@ int main(int argc,char** argv){
     struct Row{uint64_t actor,bag,item,wallet;};
     std::vector<Row> players;
     for(unsigned i=0;i<count;++i){
-        auto actor=actors.create("worker").value;
+        const character::CharacterId actor=i+1;
+        CHECK(actors.create(actor,"worker")==CE::none);
         auto bag=bags.create(1,50).value;
         auto wallet=market.create_wallet("token").value;
         CHECK(!market.deposit(request++,wallet,2));

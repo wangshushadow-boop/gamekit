@@ -1,12 +1,15 @@
 import * as THREE from './vendor/three.module.js';
 
-// 展示层仅保存选中项、外观映射和渲染对象。全部业务状态从 C API 快照读取。
+// 示例场景持有位姿，角色数值和装备状态从 C API 快照读取。
 const $=id=>document.getElementById(id);
 const labels={iron_sword:'铁剑',steel_sword:'钢剑',iron_helmet:'铁盔',bread:'面包'};
 const slotNames=['主手','副手','头部','胸部','腿部','脚部','戒指'];
 const equipmentErrors={2:'角色无效或已死亡',6:'没有对应装备规则',8:'物品不在背包中',9:'装备槽不兼容',10:'槽位已占用，请使用换装',11:'槽位为空',12:'背包槽位不足',13:'超过重量上限',14:'属性修正失败'};
 const inventoryErrors={1:'参数无效',2:'未知物品',5:'物品不存在',6:'数量不足',7:'槽位不足',8:'超过重量上限',9:'物品类型不同'};
-let client,state,combat,rule,enemyId=0n,enemy,selected=0n;
+let client,state,combat,rule,enemy,selected=0n;
+const enemyId=2n;
+const playerPose={x:0,y:0,z:0,yaw_rad:0};
+const enemyPose={x:0,y:0,z:3,yaw_rad:Math.PI};
 const definitions=new Map();
 function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);}
 function quantity(){const n=Number($('quantity').value);if(!Number.isInteger(n)||n<1||n>1000)throw new Error('请输入 1–1000 的整数');return n;}
@@ -74,7 +77,9 @@ function render3d(){
 }
 function meter(id,value,max){$(id).textContent=value+' / '+max;$(id+'-bar').style.width=(max?Math.max(0,Math.min(100,value/max*100)):0)+'%';}
 function refresh(){
-    state=client.snapshot();enemy=client.characterSnapshot(enemyId);const c=state.character;
+    state=client.snapshot();
+    const c=Object.assign(state.character,playerPose);
+    enemy={...client.characterSnapshot(enemyId),...enemyPose};
     $('enemy-health').textContent=enemy.health+' / '+enemy.max_health;
     $('enemy-status').textContent=enemy.alive?'存活':'死亡';
     $('enemy-distance').textContent=Math.hypot(c.x-enemy.x,c.z-enemy.z).toFixed(2)+' m';
@@ -115,7 +120,11 @@ function refresh(){
 }
 function move(dx,dz){
     const c=state.character,step=c.movement_speed_mps*.2;
-    execute(()=>client.move(Math.max(-10,Math.min(10,c.x+dx*step)),c.y,Math.max(-10,Math.min(10,c.z+dz*step)),Math.atan2(dx,dz)),'character');
+    if(!c.alive)return status('角色已经死亡，操作被拒绝',true);
+    playerPose.x=Math.max(-10,Math.min(10,c.x+dx*step));
+    playerPose.z=Math.max(-10,Math.min(10,c.z+dz*step));
+    playerPose.yaw_rad=Math.atan2(dx,dz);
+    refresh();status('操作成功');
 }
 // 业务层决定攻击者、目标、时机和生命值写入；Combat 仅返回数值结果。
 function attackTarget(source,target){
@@ -139,7 +148,7 @@ function attackTarget(source,target){
     client=new globalThis.EquipmentClient(await globalThis.createEquipmentModule());client.init();
     combat=new globalThis.CombatClient(await globalThis.createCombatModule());
     rule=combat.load('/combat/example.yaml','melee_basic');
-    enemyId=client.createCharacter('infantry_basic',0,0,3,Math.PI);
+    client.createCharacter(enemyId,'infantry_basic');
     $('attack-range').textContent=rule.range_m.toFixed(1)+' m / ±'+rule.half_angle_deg+'°';
     for(const id of ['iron_sword','steel_sword','iron_helmet'])if(client.add(id)!==0)throw new Error('初始物品创建失败');
     refresh();

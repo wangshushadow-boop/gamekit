@@ -15,6 +15,8 @@ const {chromium} = require(path.resolve(process.argv[2], 'node_modules/playwrigh
         }
         await page.locator('#controls:not([disabled])').waitFor({timeout:30000});
         assert.equal(await page.locator('#total').textContent(),'100');
+        await page.locator('#move').click();
+        assert.match(await page.locator('#details').textContent(), /-5\.8 \/ -6\.8/);
         await page.locator('#damage').click();
         assert.match(await page.locator('#details').textContent(), /75 \/ 100/);
         await page.locator('#buff').click();

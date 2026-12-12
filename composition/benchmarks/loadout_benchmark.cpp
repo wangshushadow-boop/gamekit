@@ -19,9 +19,11 @@ int main(){
            e.register_template({1,"eq.steel","steel","main_hand",{{"attack",O::add,15}}})!=E::none)return 1;
         struct Row{character::CharacterId id;inventory::ItemId iron,steel;};std::vector<Row> rows;
         for(int k=0;k<n;++k){
-            auto id=c.create("soldier");auto bag=i.create(2,10000);
-            if(!id||!bag||i.add(bag.value,"iron",1)!=IE::none||i.add(bag.value,"steel",1)!=IE::none||e.attach(id.value,bag.value)!=E::none)return 1;
-            auto s=i.get_snapshot(bag.value).value;rows.push_back({id.value,s.items[0].id,s.items[1].id});
+            const character::CharacterId id=k+1;
+            if(c.create(id,"soldier")!=character::CharacterError::none)return 1;
+            auto bag=i.create(2,10000);
+            if(!bag||i.add(bag.value,"iron",1)!=IE::none||i.add(bag.value,"steel",1)!=IE::none||e.attach(id,bag.value)!=E::none)return 1;
+            auto s=i.get_snapshot(bag.value).value;rows.push_back({id,s.items[0].id,s.items[1].id});
         }
         for(int sample=0;sample<30;++sample){
             auto start=Clock::now();

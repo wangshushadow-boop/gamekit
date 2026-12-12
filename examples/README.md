@@ -28,7 +28,7 @@ python3 -m http.server 8080
 
 ## 批量接口
 
-页面直接调用统一 character_* C API（见 [接口规范](../modules/character/docs/c-api.md)）。JS 持有 ID 与 80 字节快照缓冲区，每次一次 character_get_snapshots 批量调用，使用 BigInt 表示真实 uint64_t ID。Demo 的重置、布局、选中和颜色属于前端，不进入公共接口。
+JS 分配 BigInt 角色编号，使用 `demo_character_get_snapshots` 一次读取每行 64 字节的数值面板。布局、移动、选中和颜色由示例场景管理。详见[角色接口](../modules/character/docs/c-api.md)。
 
 页面显示创建、读取及复制、实例数据更新耗时和 FPS。实例数据更新时间不是 GPU 渲染耗时。30 次基准只测读取及复制。Node smoke 检查三个规模的字段、属性修正、死亡与位姿，不代替浏览器 WebGL 测试。
 
@@ -48,7 +48,7 @@ python3 -m http.server 8080
 
 运行 `./scripts/build.sh web` 和 `./scripts/run_web.sh` 后访问 http://localhost:8080/demo.html 。同一页面显示 Three.js 几何体步兵、生命/体力/攻击/防御、7 个装备槽及 3 槽背包；初始物品铁剑、钢剑、铁盔各一件。WASD/方向键或按钮分步移动，穿戴/换装/卸下会同步外观与属性。背包可增删、堆叠、拆分、合并；其他容器转移仍在独立背包测试页验证。
 
-复用 equipment.wasm、InventoryClient 和 EquipmentClient；没有额外 WASM 实例或新增核心接口。坐标、生命、装备、物品状态来自已有 C API；前端负责输入、几何占位模型、标签和排版。移动只提交位姿，不包含碰撞、寻路或战斗。重置会重新加载本地测试会话，不做持久化。综合浏览器测试：`node examples/integrated/threejs/demo-browser-smoke.cjs build/web/deps`（已安装 Playwright/Chromium 且服务器在 8080 运行）。
+复用 equipment.wasm、InventoryClient 和 EquipmentClient；没有额外 WASM 实例或新增核心接口。生命、装备和物品状态来自 C API。场景管理坐标、朝向、输入与显示，移动不包含碰撞或寻路。重置会重新加载本地测试会话，不做持久化。综合浏览器测试：`node examples/integrated/threejs/demo-browser-smoke.cjs build/web/deps`（已安装 Playwright/Chromium 且服务器在 8080 运行）。
 
 ## 四模块战斗集成
 

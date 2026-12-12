@@ -26,9 +26,8 @@ bool CharacterDomain::create(uint64_t id,EntityId entity,const CharacterData* sa
     if(!id||records_.contains(id))return false;
     if(saved&&(!std::isfinite(saved->hp)||saved->hp<=0||saved->collection_mask>127||
                (saved->stamina&&(!std::isfinite(*saved->stamina)||*saved->stamina<0))))return false;
-    const auto created=characters_.create_with_id(entity,"nautilus_player");
-    if(!created)return false;
-    CharacterState handle;handle.id=id;handle.actor=created.value;
+    if(characters_.create(entity,"nautilus_player")!=ch::CharacterError::none)return false;
+    CharacterState handle;handle.id=id;handle.actor=entity;
     auto initialize=[&](){
         const auto count=saved&&!saved->bag_names.empty()?saved->bag_names.size():profile_.bag_count;
         if(!inventory_.create_actor_bags(handle.actor,count,saved?saved->bag_slots:0,saved?saved->bag_weight_g:0))return false;
@@ -92,7 +91,7 @@ void CharacterDomain::renew_body(uint64_t id){
     if(!old)throw std::logic_error("重生角色不存在");
     auto recovery=inventory_.release_for_respawn(actor);
     if(characters_.destroy(actor)!=ch::CharacterError::none||
-       !characters_.create_with_id(actor,"nautilus_player",old.value.faction))throw std::logic_error("重建角色失败");
+       characters_.create(actor,"nautilus_player",old.value.faction)!=ch::CharacterError::none)throw std::logic_error("重建角色失败");
     inventory_.restore_after_respawn(actor,recovery);
 }
 CharacterData CharacterDomain::capture(uint64_t id)const{

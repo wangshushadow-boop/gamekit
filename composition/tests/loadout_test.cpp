@@ -30,7 +30,8 @@ int main(){
     CHECK(bags.register_template({1,"hammer","建造锤","tool",1,650})==IE::none);
     CHECK(eq.register_template({1,"eq.hammer_head","hammer","head",{}})==E::incompatible_slot);
     CHECK(eq.register_template({1,"eq.hammer","hammer","main_hand",{}})==E::none);
-    auto id=characters.create("soldier").value;
+    constexpr character::CharacterId id=1,other_character=2,id2=3;
+    CHECK(characters.create(id,"soldier")==character::CharacterError::none);
     auto bag=bags.create(2,5000).value;
     CHECK(eq.attach(id,bag)==E::none);
     CHECK(eq.attach(id,bag)==E::already_attached);
@@ -38,7 +39,7 @@ int main(){
     CHECK(bags.destroy(bag)==IE::invalid_argument);
     composition::Loadouts other_manager(characters,bags);
     CHECK(other_manager.attach(id,bag)==E::already_attached);
-    auto other_character=characters.create("soldier").value;
+    CHECK(characters.create(other_character,"soldier")==character::CharacterError::none);
     CHECK(other_manager.attach(other_character,bag)==E::already_attached);
     auto item_id=[&](std::string_view definition){
         auto s=bags.get_snapshot(bag).value;
@@ -100,7 +101,8 @@ int main(){
     CHECK(bags.get_snapshot(alt).value.items.back().id==new_steel&&bags.get_snapshot(alt).value.items.back().slot_index==29);
     CHECK(eq.detach(id)==E::none);
     // 重量不足的卸下必须保留属性、物品归属。
-    auto id2=characters.create("soldier").value, bag2=bags.create(3,2000).value;
+    CHECK(characters.create(id2,"soldier")==character::CharacterError::none);
+    auto bag2=bags.create(3,2000).value;
     CHECK(eq.attach(id2,bag2)==E::none);
     CHECK(bags.add(bag2,"iron_sword",1)==IE::none);
     auto second=bags.get_snapshot(bag2).value.items[0].id;

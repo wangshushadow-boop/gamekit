@@ -18,10 +18,9 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
-    auto infantry = manager.create("infantry_basic", "blue");
-    auto archer = manager.create("archer_basic", "red");
-    if (!infantry || !archer) return 1;
-    const auto id = infantry.value;
+    constexpr CharacterId id=1,archer=2;
+    if(manager.create(id,"infantry_basic","blue")!=CharacterError::none||
+       manager.create(archer,"archer_basic","red")!=CharacterError::none)return 1;
     if (manager.set_modifier(id, {"iron_sword", "attack", ModifierOperation::add, 8}) != CharacterError::none) return 1;
     auto show = [&](CharacterId character) {
         auto result = manager.get_snapshot(character);
@@ -32,7 +31,7 @@ int main(int argc, char** argv) {
                   << " 存活=" << s.alive << '\n';
     };
     show(id);
-    show(archer.value);
+    show(archer);
     if (!manager.apply_resource_delta(id,"health", -30)) return 1;
     show(id);
     auto death = manager.apply_resource_delta(id,"health", -1000);
