@@ -4,7 +4,7 @@
 #include <utility>
 using namespace gamekit::ai;
 struct ai_context{std::unordered_map<std::string,Rule> rules;};
-static_assert(sizeof(ai_rule)==28&&sizeof(ai_candidate)==32&&sizeof(ai_target_result)==16);
+static_assert(sizeof(ai_rule)==48&&sizeof(ai_candidate)==32&&sizeof(ai_target_result)==16);
 static_assert(sizeof(ai_decision_input)==24&&sizeof(ai_intent)==24&&sizeof(ai_action_option)==16&&sizeof(ai_vec3)==12&&sizeof(ai_steering_input)==20&&sizeof(ai_formation_input)==12);
 namespace {template<class T> std::span<T> rows(T* p,uint32_t n){return n?std::span<T>(p,n):std::span<T>{};}}
 extern "C" {

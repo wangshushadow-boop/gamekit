@@ -7,7 +7,7 @@
 using namespace gamekit::ai;
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 int main(){
-    Rule r{10,90,1,0,0,AI_VISIBLE|AI_ALIVE|AI_HOSTILE,0};
+    Rule r{10,90,1,0,0,AI_VISIBLE|AI_ALIVE|AI_HOSTILE,0,AI_WEIGHTED,0,1,2,3};
     std::array<Candidate,5> c{{{9,2,0,0,0,15,0},{2,2,0,0,0,15,0},{3,1,100,0,0,15,0},{4,11,0,0,0,15,0},{5,1,0,0,0,7,0}}};
     std::array<uint32_t,5> mask{};
     CHECK(calculate_perception(r,c,mask)==0);
@@ -36,6 +36,19 @@ int main(){
     i.can_attack=0;CHECK(decide(r,i,c,out)==0&&out.action==AI_IDLE&&out.target_id==2);
     i.attack_range_m=1;CHECK(decide(r,i,c,out)==0&&out.action==AI_MOVE);
     i.health_ratio=.1f;CHECK(decide(r,i,c,out)==0&&out.action==AI_RETREAT);
+    auto policy=r;policy.targeting=AI_HIGHEST_THREAT;
+    policy.retreat_score=-1;
+    CHECK(!decide(policy,i,c,out)&&out.target_id==9&&out.action==AI_MOVE);
+    policy.targeting=AI_NEAREST;
+    CHECK(!decide(policy,i,c,out)&&out.target_id==2);
+    policy.idle_score=5;
+    CHECK(!decide(policy,i,c,out)&&out.action==AI_IDLE);
+    policy.targeting=99;
+    CHECK(!valid_rule(policy));
+    std::array<UtilityTerm,2> terms{{{4,2},{3,-1}}};double utility=0.;
+    CHECK(!score_behavior(terms,utility)&&utility==5.);
+    terms[0].weight=std::numeric_limits<double>::infinity();
+    CHECK(score_behavior(terms,utility)==AI_INVALID_ARGUMENT&&utility==5.);
     i.health_ratio=0;CHECK(decide(r,i,c,out)==0&&out.target_id==0&&out.action==AI_IDLE);
     std::array<DecisionInput,3> inputs{{{0,5,1,.2f,3,1},{5,1,1,.2f,3,1},{2,3,1,.2f,3,1}}};
     std::array<Intent,3> results{};

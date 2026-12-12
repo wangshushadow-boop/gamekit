@@ -56,9 +56,14 @@ Result<Definition> load_template(const std::filesystem::path& path,std::string* 
         const auto root=docs.front();check_keys(root,{"schema_version","id","rule"});
         Definition d;d.schema_version=read_number<uint32_t>(root["schema_version"]);d.id=read_text(root["id"]);
         if(d.schema_version!=1||d.id.empty()||d.id.size()>63||!std::all_of(d.id.begin(),d.id.end(),[](char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c=='.';}))throw std::runtime_error("无效版本或 ID");
-        const auto r=root["rule"];check_keys(r,{"radius_m","half_angle_deg","distance_weight","threat_weight","priority_weight","required_flags","excluded_flags"});
+        const auto r=root["rule"];check_keys(r,{"radius_m","half_angle_deg","distance_weight","threat_weight","priority_weight","required_flags","excluded_flags","targeting","idle_score","move_score","attack_score","retreat_score"});
         auto flags=[&](const char* k){const auto v=read_number<double>(r[k]);if(!std::isfinite(v)||v<0||v>15||std::floor(v)!=v)throw std::runtime_error("无效标记");return static_cast<uint32_t>(v);};
-        d.rule={read_number<float>(r["radius_m"]),read_number<float>(r["half_angle_deg"]),read_number<float>(r["distance_weight"]),read_number<float>(r["threat_weight"]),read_number<float>(r["priority_weight"]),flags("required_flags"),flags("excluded_flags")};
+        const auto strategy=read_text(r["targeting"]);
+        const uint32_t targeting=strategy=="weighted"?AI_WEIGHTED:strategy=="nearest"?AI_NEAREST:
+            strategy=="highest_threat"?AI_HIGHEST_THREAT:UINT32_MAX;
+        d.rule={read_number<float>(r["radius_m"]),read_number<float>(r["half_angle_deg"]),read_number<float>(r["distance_weight"]),read_number<float>(r["threat_weight"]),read_number<float>(r["priority_weight"]),flags("required_flags"),flags("excluded_flags"),
+            targeting,read_number<float>(r["idle_score"]),read_number<float>(r["move_score"]),
+            read_number<float>(r["attack_score"]),read_number<float>(r["retreat_score"])};
         if(!valid_rule(d.rule))throw std::runtime_error("无效 AI 规则");
         return {AI_OK,std::move(d)};
     }catch(const YAML::Exception& e){if(diagnostic)*diagnostic=e.what();return {AI_PARSE_ERROR};}

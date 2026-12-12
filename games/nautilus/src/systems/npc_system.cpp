@@ -1,7 +1,6 @@
 #include "nautilus/core/timing.hpp"
 #include "nautilus/systems/npc_system.hpp"
 #include "nautilus/sphere.hpp"
-#include <limits>
 #include "nautilus/systems/action_system.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include "nautilus/controllers/ai_controller.hpp"
@@ -22,6 +21,7 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 }
 namespace ai=gamekit::ai;
 void NpcSystem::load_rules(const std::filesystem::path& root){
+    enemy_rule_=value(ai::load_template(root/"templates/ai/enemy.yaml")).rule;
     forage_rule_=value(ai::load_template(root/"templates/ai/forage.yaml")).rule;
     follow_rule_=value(ai::load_template(root/"templates/ai/follow.yaml")).rule;
     load_combat_tactics(YAML::LoadFile((root/"templates/ai/combat.yaml").string()));
@@ -47,12 +47,16 @@ std::optional<AttackChoice> NpcSystem::choose_attack(const AbilityOptions& optio
         if(!candidate.gear||!candidate.admissible||candidate.range_m<=0||candidate.duration_s<=0||
            candidate.stamina_cost>options.stamina+1e-6)continue;
         // 比较伤害效率、接敌代价、体力和机会窗口；不使用武器名称、类别或固定主通道。
-        double score=candidate.damage_scale/std::max(.02,candidate.duration_s+candidate.hold_s)
-            -c.stamina_weight*candidate.stamina_cost/std::max(1.,options.stamina)
-            -c.approach_penalty_per_m*std::max(0.,gap-candidate.range_m*c.engage_fraction);
-        if(candidate.kind==AbilityKind::melee&&gap<=candidate.range_m*c.engage_fraction)score+=c.melee_reach_bonus;
-        if(candidate.kind==AbilityKind::projectile)score-=c.projectile_close_penalty*std::clamp(1-gap/c.projectile_min_range_m,0.,1.);
-        if(candidate.heavy&&exposed)score+=c.heavy_exposed_bonus;
+        const std::array<ai::UtilityTerm,6> terms{{
+            {candidate.damage_scale/std::max(.02,candidate.duration_s+candidate.hold_s),1},
+            {candidate.stamina_cost/std::max(1.,options.stamina),-c.stamina_weight},
+            {std::max(0.,gap-candidate.range_m*c.engage_fraction),-c.approach_penalty_per_m},
+            {candidate.kind==AbilityKind::melee&&gap<=candidate.range_m*c.engage_fraction?1.:0.,c.melee_reach_bonus},
+            {candidate.kind==AbilityKind::projectile?std::clamp(1-gap/c.projectile_min_range_m,0.,1.):0.,-c.projectile_close_penalty},
+            {candidate.heavy&&exposed?1.:0.,c.heavy_exposed_bonus}
+        }};
+        double score=0;
+        if(ai::score_behavior(terms,score)!=AI_OK)continue;
         // 严格大于：相同分数稳定选择先枚举项，避免每步抖动。
         if(!best||score>best->score+1e-9)best=AttackChoice{candidate,score};
     }
@@ -82,6 +86,25 @@ void NpcSystem::prepare(const ActorCommand& command,const NpcEffects& effects){
 }
 static bool sees(const NpcStep& step,const ActorRuntime& observer,Vec3 point){
     return in_enemy_view(observer.pose,point)&&step.spatial.perception_visible(observer.pose.p,point);
+}
+
+// 空间、视线和敌对关系来自宿主，目标选择与同分处理统一使用 AI 规则。
+static ActorId acquire_enemy(NpcStep& step,const ActorRuntime& actor,double radius,const ai::Rule& rule){
+    if(!step.effects.can_attack||radius<=0)return 0;
+    radius=std::min(radius,double(rule.radius_m));
+    std::vector<ai::Candidate> candidates;
+    for(auto index:step.spatial.actors_near(actor.pose.p,radius,step.actors.size())){
+        const auto& other=step.actors[index];
+        const auto gap=step.spatial.distance(actor.pose.p,other.pose.p);
+        if(gap>radius||!step.effects.can_attack(step.effects.user,actor.id,other.id)||!sees(step,actor,other.pose.p))continue;
+        const auto forward=toward(actor.pose.p,other.pose.p);
+        const auto angle=gap<1e-8?0.:std::acos(std::clamp(dot(actor.pose.f,forward),-1.,1.))*180/std::numbers::pi;
+        const float threat=other.target_id==actor.id?1.f:0.f;
+        candidates.push_back({other.id,float(gap),float(angle),threat,0,AI_VISIBLE|AI_ALIVE|AI_HOSTILE,0});
+    }
+    ai::TargetResult result{};
+    require(ai::select_target(rule,candidates,result)==AI_OK,"AI enemy selection");
+    return result.id;
 }
 
 // 同一目标持续计时，重获视线和重复受击不刷新最短追击时间。
@@ -185,13 +208,7 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
         beast.set_mode(NAUTILUS_RETURN);return true;
     }
     if(!target||beast.mode==NAUTILUS_IDLE){
-        double nearest=c.beast_alert_range_m;
-        target.reset();
-        for(auto i:step.spatial.actors_near(beast.pose.p,nearest,step.actors.size())){
-            const auto& candidate=step.actors[i];
-            const double gap=step.spatial.distance(beast.pose.p,candidate.pose.p);
-            if(gap<=nearest&&valid(candidate.id)&&sees(step,beast,candidate.pose.p)){nearest=gap;target=i;}
-        }
+        target=step.actors.index_of(acquire_enemy(step,beast,c.beast_alert_range_m,enemy_rule_));
     }
     if(!target){beast.ai_perceived=false;return false;}
     const auto& enemy=step.actors[*target];
@@ -296,11 +313,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         // 发现距离只用于获取新目标，不能在周期性选敌时清掉已锁定的目标。
         if(!a.target_id&&!options.holding&&!options.awaiting_commit&&(!a.ai_goal_valid||due(step,a,false))){
             step.profiler.decision();a.last_decision_tick=step.tick;a.ai_goal_valid=true;
-            double nearest=sense;ActorId selected=0;
-            for(auto i:step.spatial.actors_near(a.pose.p,sense,step.actors.size())){
-                const auto& b=step.actors[i];const double gap=step.spatial.distance(a.pose.p,b.pose.p);
-                if(gap<=nearest&&valid(b.id)&&sees(step,a,b.pose.p)){nearest=gap;selected=b.id;}
-            }
+            const auto selected=acquire_enemy(step,a,sense,enemy_rule_);
             if(a.target_id!=selected){
                 a.pursuit={};
                 a.ai_notice_tick=step.tick;a.ai_threat_tick=0;a.ai_roam_tick=0;

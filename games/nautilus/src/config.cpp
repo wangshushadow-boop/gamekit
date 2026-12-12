@@ -226,7 +226,7 @@ void SurfaceScene::apply_rules(const std::filesystem::path& root,const std::stri
             if(!candidate.configure(next))throw std::runtime_error("新动作组规则与运行中的动作冲突");
         }
         if(!validate_only){group_rules_=next;for(auto& actor:actors_)actor.state.configure(next);}
-    }else if(path=="templates/ai/combat.yaml"||path=="templates/ai/forage.yaml"||path=="templates/ai/follow.yaml"){
+    }else if(path=="templates/ai/enemy.yaml"||path=="templates/ai/combat.yaml"||path=="templates/ai/forage.yaml"||path=="templates/ai/follow.yaml"){
         auto next=npc_system_;next.load_rules(root);
         if(!validate_only)npc_system_=std::move(next);
     }else if(path=="combat.yaml"||path=="templates/combat/projectile.yaml"){

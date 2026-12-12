@@ -1,5 +1,6 @@
 #include "gamekit/ai/ai_calculator.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 namespace gamekit::ai {
@@ -12,6 +13,8 @@ bool perceived(const Rule& r,const Candidate& c) noexcept{
     return c.distance_m<=r.radius_m&&c.angle_deg<=r.half_angle_deg&&(c.flags&r.required_flags)==r.required_flags&&!(c.flags&r.excluded_flags);
 }
 float score(const Rule& r,const Candidate& c) noexcept{
+    if(r.targeting==AI_NEAREST)return 1.f-c.distance_m/r.radius_m;
+    if(r.targeting==AI_HIGHEST_THREAT)return c.threat;
     // 归一化距离、威胁、优先级的加权平均。零权重合法且分数为零。
     const double total=double(r.distance_weight)+r.threat_weight+r.priority_weight;
     return total?static_cast<float>((r.distance_weight*(1.-double(c.distance_m)/r.radius_m)+double(r.threat_weight)*c.threat+double(r.priority_weight)*c.priority)/total):0.f;
@@ -23,7 +26,10 @@ Error select_valid(const Rule& r,std::span<const Candidate> candidates,TargetRes
         const auto& c=candidates[i];if(!valid(c))return AI_INVALID_ARGUMENT;
         if(!perceived(r,c))continue;
         const float s=score(r,c);
-        if(!best.id||s>best.score||(s==best.score&&c.id<best.id))
+        // 最近优先直接比较距离，防止归一化后两个相邻浮点数变成同分。
+        const auto rank=r.targeting==AI_NEAREST?-c.distance_m:s;
+        const auto previous=best.id&&r.targeting==AI_NEAREST?-candidates[best.index].distance_m:best.score;
+        if(!best.id||rank>previous||(rank==previous&&c.id<best.id))
             best={c.id,s,static_cast<uint32_t>(i)};
     }
     out=best;return AI_OK;
@@ -38,14 +44,21 @@ Error decide_valid(const Rule& r,const DecisionInput& i,std::span<const Candidat
     const auto e=select_valid(r,range,target);if(e){result.error=e;out=result;return e;}
     if(target.id&&i.health_ratio>0){
         result.target_id=target.id;result.score=target.score;
-        result.action=i.health_ratio<=i.retreat_health_ratio?AI_RETREAT:
-            range[target.index].distance_m<=i.attack_range_m?(i.can_attack?AI_ATTACK:AI_IDLE):AI_MOVE;
+        const bool near=range[target.index].distance_m<=i.attack_range_m;
+        const std::array<ActionOption,4> options{{
+            {AI_IDLE,1,r.idle_score,0},
+            {AI_MOVE,!near,r.move_score,0},
+            {AI_ATTACK,near&&i.can_attack,r.attack_score,0},
+            {AI_RETREAT,i.health_ratio<=i.retreat_health_ratio,r.retreat_score,0}
+        }};
+        choose_action(options,result.action);
     }
     out=result;return AI_OK;
 }
 }
 bool valid_rule(const Rule& r) noexcept{
-    return nn(r.radius_m)&&r.radius_m>0&&nn(r.half_angle_deg)&&r.half_angle_deg<=180&&
+    return r.targeting<=AI_HIGHEST_THREAT&&std::isfinite(r.idle_score)&&std::isfinite(r.move_score)&&
+        std::isfinite(r.attack_score)&&std::isfinite(r.retreat_score)&&nn(r.radius_m)&&r.radius_m>0&&nn(r.half_angle_deg)&&r.half_angle_deg<=180&&
         nn(r.distance_weight)&&nn(r.threat_weight)&&nn(r.priority_weight)&&
         !((r.required_flags|r.excluded_flags)&~all_flags)&&!(r.required_flags&r.excluded_flags);
 }
@@ -57,6 +70,14 @@ Error calculate_perception(const Rule& r,std::span<const Candidate> candidates,s
 }
 Error select_target(const Rule& r,std::span<const Candidate> c,TargetResult& out) noexcept{
     return valid_rule(r)?select_valid(r,c,out):AI_INVALID_ARGUMENT;
+}
+Error score_behavior(std::span<const UtilityTerm> terms,double& out) noexcept{
+    double value=0;
+    for(const auto& term:terms){
+        value+=term.value*term.weight;
+        if(!std::isfinite(value))return AI_INVALID_ARGUMENT;
+    }
+    out=value;return AI_OK;
 }
 Error choose_action(std::span<const ActionOption> options,uint32_t& out) noexcept{
     uint32_t action=AI_IDLE;float best=0;bool found=false;

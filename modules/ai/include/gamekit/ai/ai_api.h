@@ -10,9 +10,12 @@ enum { AI_OK=0, AI_INVALID_ARGUMENT=1, AI_UNKNOWN_TEMPLATE=2, AI_DUPLICATE_TEMPL
        AI_PARSE_ERROR=4, AI_IO_ERROR=5, AI_INTERNAL_ERROR=6 };
 enum { AI_VISIBLE=1, AI_REACHABLE=2, AI_ALIVE=4, AI_HOSTILE=8 };
 enum { AI_IDLE=0, AI_MOVE=1, AI_ATTACK=2, AI_RETREAT=3, AI_INTERACT=4 };
+enum { AI_WEIGHTED=0, AI_NEAREST=1, AI_HIGHEST_THREAT=2 };
 typedef struct ai_rule {
     float radius_m,half_angle_deg,distance_weight,threat_weight,priority_weight;
     uint32_t required_flags,excluded_flags;
+    uint32_t targeting;
+    float idle_score,move_score,attack_score,retreat_score;
 } ai_rule;
 /* 距离、夹角、方向由业务提供，支持平面、三维与球面。威胁、优先级为 0..1。 */
 typedef struct ai_candidate {

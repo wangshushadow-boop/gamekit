@@ -6,7 +6,7 @@
 using namespace gamekit::ai;
 using Clock=std::chrono::steady_clock;
 int main(){
-    Rule rule{15,90,1,.5f,1,15,0};
+    Rule rule{15,90,1,.5f,1,15,0,AI_WEIGHTED,0,1,2,3};
     for(uint32_t n:{100,1000,2000,10000}){
         constexpr uint32_t k=16;
         std::vector<Candidate> c(n*k);

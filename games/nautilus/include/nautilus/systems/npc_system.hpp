@@ -70,7 +70,7 @@ private:
     uint64_t far_updates_=0,far_deferred_=0;
     std::array<uint32_t,3> lod_counts_{};
     std::vector<double> observer_distances_;
-    gamekit::ai::Rule forage_rule_{},follow_rule_{};
+    gamekit::ai::Rule forage_rule_{},follow_rule_{},enemy_rule_{};
     NpcCombatTactics combat_tactics_;
 };
 }

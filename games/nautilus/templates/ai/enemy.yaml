@@ -1,0 +1,15 @@
+schema_version: 1 # 通用感知和选敌规则版本
+id: nautilus_enemy # 人形和野兽共用的选敌规则
+rule: # 查询半径由天气、警戒距离和本表上限共同限制
+  targeting: nearest # 最近优先，同距按较小的实体编号
+  radius_m: 1000 # 最大感知距离，米
+  half_angle_deg: 180 # 半视角，度，宿主额外检查遮挡和可见性
+  distance_weight: 1 # 使用加权策略时的距离权重
+  threat_weight: 0 # 使用加权策略时的威胁权重
+  priority_weight: 0 # 使用加权策略时的业务优先级权重
+  required_flags: 13 # 可见、存活、敌对
+  excluded_flags: 0 # 不额外排除候选
+  idle_score: 0 # 待机评分
+  move_score: 1 # 移动评分
+  attack_score: 2 # 攻击评分
+  retreat_score: 3 # 撤退评分
