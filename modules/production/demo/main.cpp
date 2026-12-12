@@ -20,7 +20,6 @@ int main() {
     const auto claim = restored.prepare_claim(1, 1, 9000);
     if (!claim || restored.commit(claim.value) != Error::none) return 1;
     baskets += claim.value.items().front().quantity;
-    std::cout << "reeds=" << reeds << " baskets=" << baskets << '
-';
+    std::cout << "reeds=" << reeds << " baskets=" << baskets << '\n';
     return reeds == 2 && baskets == 2 && !restored.size() ? 0 : 1;
 }

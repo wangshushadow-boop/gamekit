@@ -20,7 +20,6 @@ int main() {
     }
     const auto elapsed = std::chrono::steady_clock::now() - start;
     std::cout << "actors=" << actors.size() << " steps=500 events=" << total
-              << " ms=" << std::chrono::duration<double, std::milli>(elapsed).count() << '
-';
+              << " ms=" << std::chrono::duration<double, std::milli>(elapsed).count() << '\n';
     return total == 11 * actors.size() ? 0 : 1;
 }

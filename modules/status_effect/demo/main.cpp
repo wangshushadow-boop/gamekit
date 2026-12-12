@@ -14,7 +14,6 @@ int main() {
     int damage = 0;
     for (const auto& event : events)
         if (event.kind == EventKind::tick) damage += 2 * event.stacks;
-    std::cout << "damage=" << damage << '
-';
+    std::cout << "damage=" << damage << '\n';
     return damage == 12 && effects.instances().empty() ? 0 : 1;
 }

@@ -25,6 +25,5 @@ int main() {
     }
     const auto elapsed = std::chrono::steady_clock::now() - start;
     std::cout << "jobs=" << id << " capacity=" << capacity
-              << " elapsed_ms=" << std::chrono::duration<double, std::milli>(elapsed).count() << '
-';
+              << " elapsed_ms=" << std::chrono::duration<double, std::milli>(elapsed).count() << '\n';
 }

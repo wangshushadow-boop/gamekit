@@ -11,10 +11,8 @@ int main(int argc, char** argv) {
     for (const char* fields : {"id: 2", "max_stacks: 0", "other: 1, max_stacks: 1",
                               "max_stacks: 1, max_stacks: 1", "max_stacks: 1, tags: 2"}) {
         std::ofstream out(argv[2]);
-        out << "schema_version: 1
-effect: {id: 1, duration_s: 1, period_s: 0, tags: 0, policy: refresh, "
-            << fields << "}
-";
+        out << "schema_version: 1\neffect: {id: 1, duration_s: 1, period_s: 0, tags: 0, policy: refresh, "
+            << fields << "}\n";
         out.close();
         if (!out) return 3;
         try { load_template(argv[2]); return 4; }

@@ -5,8 +5,7 @@
 
 using namespace gamekit::status_effect;
 
-#define CHECK(expr) do { if (!(expr)) { std::cerr << __LINE__ << " " << #expr << '
-'; return 1; } } while (false)
+#define CHECK(expr) do { if (!(expr)) { std::cerr << __LINE__ << " " << #expr << '\n'; return 1; } } while (false)
 
 int main() {
     EffectSet a, b;

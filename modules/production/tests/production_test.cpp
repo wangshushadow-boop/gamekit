@@ -3,8 +3,7 @@
 #include <limits>
 
 using namespace gamekit::production;
-#define CHECK(expr) do { if (!(expr)) { std::cerr << __LINE__ << " " << #expr << '
-'; return 1; } } while (false)
+#define CHECK(expr) do { if (!(expr)) { std::cerr << __LINE__ << " " << #expr << '\n'; return 1; } } while (false)
 
 int main() {
     Recipe recipe{"mill", {{"grain", 3}, {"water", 1}}, {{"flour", 2}, {"bran", 1}}, 0};
