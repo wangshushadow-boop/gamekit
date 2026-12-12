@@ -31,7 +31,8 @@ void same(const PlanetMotionState& a,const PlanetMotionState& b){
 }
 }
 int main(){
-    gamekit::physics::World authority(16),prediction(16);
+    auto server=gamekit::physics::make_world({16}),client=gamekit::physics::make_world({16});
+    auto& authority=*server;auto& prediction=*client;
     scene(authority);scene(prediction);
     PlanetMotionState a,b;sync_surface_motion(a);sync_surface_motion(b);
     a.pose.f=b.pose.f={1,0,0};

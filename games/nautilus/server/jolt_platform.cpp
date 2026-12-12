@@ -19,7 +19,7 @@ void vector_json(std::ostream& out,physics::Vector v){out<<'['<<v.x<<','<<v.y<<'
 }
 
 struct JoltPlatform::Scene {
-    physics::World world{16};
+    std::unique_ptr<physics::World> world=physics::make_world({16});
     uint32_t deck,box;
     struct Seat {
         uint32_t actor;
@@ -35,36 +35,36 @@ struct JoltPlatform::Scene {
     static Vec3 forward(double a){return {-std::sin(a),0,std::cos(a)};}
     Scene(double r,double g,double jump):radius(r),gravity(g),jump_speed(jump){
         auto normal=vector(up(0)),front=vector(forward(0));
-        deck=world.add_rigid_box({r,0,0},normal,front,{4,half_deck_height,8},physics::Motion::kinematic,0,.9);
-        box=world.add_rigid_box({r+.66,1,0},normal,front,{.4,.4,.4},physics::Motion::dynamic,12,.7);
+        deck=world->add_rigid_box({r,0,0},normal,front,{4,half_deck_height,8},physics::Motion::kinematic,0,.9);
+        box=world->add_rigid_box({r+.66,1,0},normal,front,{.4,.4,.4},physics::Motion::dynamic,12,.7);
         for(size_t i=0;i<seats.size();++i)
-            seats[i].actor=world.add_rigid_character({r+half_deck_height+player_half_height+.025,i==0?1.:-1.,i==0?-1.6:0.},
+            seats[i].actor=world->add_rigid_character({r+half_deck_height+player_half_height+.025,i==0?1.:-1.,i==0?-1.6:0.},
                                                      normal,.35,2*player_half_height,.45);
     }
-    bool on_deck(uint32_t id,physics::Support& contact)const{return world.support(id,contact)&&contact.body==deck;}
+    bool on_deck(uint32_t id,physics::Support& contact)const{return world->support(id,contact)&&contact.body==deck;}
     void step(){
         const auto start=std::chrono::steady_clock::now();
         constexpr double dt=motion_step_s;
         const double a=angle();
         ++tick;
-        world.move_kinematic(deck,vector(scale(up(angle()),radius)),vector(up(angle())),vector(forward(angle())),dt);
+        world->move_kinematic(deck,vector(scale(up(angle()),radius)),vector(up(angle())),vector(forward(angle())),dt);
         // 重力沿各自位置指向星心；站立时继承平台接触点的平移和旋转速度。
-        const auto cargo=world.body_state(box);
-        world.set_velocity(box,vector(sub(local(cargo.velocity),scale(normalized(local(cargo.position)),gravity*dt))));
+        const auto cargo=world->body_state(box);
+        world->set_velocity(box,vector(sub(local(cargo.velocity),scale(normalized(local(cargo.position)),gravity*dt))));
         for(auto& s:seats){
-            const auto body=world.body_state(s.actor);
+            const auto body=world->body_state(s.actor);
             const auto radial=normalized(local(body.position));
-            world.set_character_up(s.actor,vector(radial));
+            world->set_character_up(s.actor,vector(radial));
             Vec3 velocity=local(body.velocity);
             physics::Support contact;
             if(on_deck(s.actor,contact)){
                 velocity=add(local(contact.velocity),scale(toward(radial,forward(a)),s.walk*2.5));
                 if(s.jump)velocity=add(velocity,scale(radial,jump_speed));
             }
-            world.set_velocity(s.actor,vector(sub(velocity,scale(radial,gravity*dt))));
+            world->set_velocity(s.actor,vector(sub(velocity,scale(radial,gravity*dt))));
             s.jump=false;
         }
-        world.simulate(dt,2);
+        world->simulate(dt,2);
         last_step_us=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count();
     }
 };
@@ -103,18 +103,18 @@ std::string JoltPlatform::snapshot(int seat)const{
     std::ostringstream out;
     out<<std::setprecision(9)<<"{\"seat\":"<<seat<<",\"tick\":"<<s.tick
        <<",\"gravity_mps2\":"<<s.gravity<<",\"step_us\":"<<s.last_step_us<<",\"deck\":";
-    vector_json(out,s.world.body_state(s.deck).position);
+    vector_json(out,s.world->body_state(s.deck).position);
     out<<",\"forward\":";vector_json(out,vector(Scene::forward(s.angle())));
-    out<<",\"box\":";vector_json(out,s.world.body_state(s.box).position);
+    out<<",\"box\":";vector_json(out,s.world->body_state(s.box).position);
     out<<",\"players\":[";
     for(size_t i=0;i<2;++i){
         if(i)out<<',';
         const auto id=s.seats[i].actor;
-        const auto body=s.world.body_state(id);
+        const auto body=s.world->body_state(id);
         out<<"{\"p\":";vector_json(out,body.position);
         out<<",\"v\":";vector_json(out,body.velocity);
         out<<",\"on_deck\":"<<(s.on_deck(id,support)?"true":"false")
-           <<",\"touching_box\":"<<(s.world.touching(id,s.box)?"true":"false")
+           <<",\"touching_box\":"<<(s.world->touching(id,s.box)?"true":"false")
            <<",\"ack\":"<<s.seats[i].sequence<<'}';
     }
     return out.str()+"]}\n";
