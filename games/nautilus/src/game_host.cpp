@@ -374,7 +374,7 @@ nautilus_error GameHost::submit_input(int32_t walk,int32_t steer,uint32_t flags,
 }
 uint32_t GameHost::update(double elapsed_ms){
     if(!std::isfinite(elapsed_ms)||elapsed_ms<0)return 0;
-    const auto steps=clock_.accumulate(elapsed_ms);
+    const auto steps=clock_.advance(elapsed_ms).steps;
     simulation_transactions_.clear();
     for(auto& batch:scenes_.advance_local(elapsed_ms))record_changes(batch.address,std::move(batch.entries));
     tick_+=steps;return steps;

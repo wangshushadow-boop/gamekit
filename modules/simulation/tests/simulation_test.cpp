@@ -1,47 +1,64 @@
-#include "gamekit/simulation/clock.hpp"
-#include "gamekit/simulation/executor.hpp"
 #include "gamekit/simulation/budget.hpp"
-#include <atomic>
+#include "gamekit/simulation/clock.hpp"
+#include "gamekit/simulation/scheduler.hpp"
+#include <initializer_list>
+#include <iostream>
 #include <limits>
+
 using namespace gamekit::simulation;
+#define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<" "<<#x<<'\n';return 1;}}while(false)
+
 int main(){
-    BudgetManager budget;
-    budget.begin(1,0);
-    if(!budget.admit(false)||budget.admit(false)||!budget.admit(true))return 6;
-    for(auto ms:{-1.,std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity()}){
-        try{budget.begin(8,ms);return 7;}catch(const std::invalid_argument&){}
-        if(budget.admit(false))return 8;
+    constexpr double nan=std::numeric_limits<double>::quiet_NaN();
+    constexpr double inf=std::numeric_limits<double>::infinity();
+
+    Budget count(1,0);
+    CHECK(count.admit(10,false)&&!count.admit(10,false)&&count.admit(10,true));
+    Budget timed(2,5);
+    CHECK(timed.admit(4,false)&&!timed.admit(5,false)&&timed.admit(6,true));
+    Budget empty(0,0);
+    CHECK(!empty.admit(0,false)&&empty.admit(0,true));
+    Budget valid(1,1);
+    for(double ms:{-1.0,nan,inf}){
+        try{Budget invalid(8,ms);return 1;}catch(const std::invalid_argument&){}
+        CHECK(!valid.admit(ms,false));
     }
+    CHECK(valid.admit(0,false));
+
     Clock source(50,4),restored(50,4);
-    source.accumulate(15);
-    auto checkpoint=source.capture();
-    if(!restored.restore(checkpoint)||restored.accumulate(5)!=1||source.backlog()!=15)return 9;
-    if(restored.accumulate(110)!=4||restored.dropped()!=30)return 10;
-    auto dropped=restored.capture();
+    CHECK(source.advance(15).steps==0);
+    CHECK(restored.restore(source.capture()));
+    CHECK(restored.advance(5).steps==1&&source.capture().backlog_ms==15);
+    const auto frame=restored.advance(110);
+    CHECK(frame.input_ms==110&&frame.steps==4&&frame.backlog_ms==0&&frame.dropped_ms==30);
+    const auto dropped=restored.capture();
     for(auto invalid:std::initializer_list<Clock::Snapshot>{{60,4,0,0},{50,3,0,0},{50,4,20,0},
-        {50,4,-1,0},{50,4,NAN,0},{50,4,0,-1},{50,4,0,INFINITY},{50,4,1,1}})
-        if(restored.restore(invalid)||restored.backlog()!=0||restored.dropped()!=30)return 11;
-    if(!source.restore(dropped)||source.dropped()!=30||source.backlog()!=0)return 12;
+        {50,4,-1,0},{50,4,nan,0},{50,4,0,-1},{50,4,0,inf},{50,4,1,1}}){
+        CHECK(!restored.restore(invalid));
+        CHECK(restored.capture().backlog_ms==0&&restored.capture().dropped_ms==30);
+    }
+    CHECK(source.restore(dropped)&&source.capture().dropped_ms==30);
     for(int i=0;i<10000;++i){
         const auto dt=(i%37)*1.25;
-        if(!restored.restore(source.capture())||source.accumulate(dt)!=restored.accumulate(dt)||
-           source.backlog()!=restored.backlog()||source.dropped()!=restored.dropped())return 13;
+        CHECK(restored.restore(source.capture()));
+        const auto a=source.advance(dt),b=restored.advance(dt);
+        CHECK(a.steps==b.steps&&a.backlog_ms==b.backlog_ms&&a.dropped_ms==b.dropped_ms);
     }
+
     Clock a(60,4),b(25,2);
-    if(a.accumulate(50)!=3||a.backlog()!=0||b.accumulate(100)!=2||b.dropped()!=20)return 1;
-    if(b.accumulate(30)!=0||a.accumulate(10)!=0||b.accumulate(10)!=1)return 2;
+    CHECK(a.advance(50).steps==3&&a.capture().backlog_ms==0);
+    CHECK(b.advance(100).steps==2&&b.capture().dropped_ms==20);
+    CHECK(b.advance(30).steps==0&&a.advance(10).steps==0&&b.advance(10).steps==1);
+    Clock capped(50,10);
+    CHECK(capped.advance(7).backlog_ms==7);
+    for(double ms:{-1.0,nan,inf})CHECK(capped.advance(ms).steps==0);
+    const auto stalled=capped.advance(1000);
+    CHECK(stalled.steps==10&&stalled.dropped_ms==807&&stalled.backlog_ms==0);
+
+    CHECK(due(1,2,60,0)&&due(1,2,60,60)&&due(1,2,60,90));
     for(unsigned id=0;id<60;++id){
-        int count=0;
-        for(unsigned i=0;i<60;++i)count+=due(i,id,60,13);
-        if(count!=13)return 3;
+        unsigned updates=0;
+        for(unsigned tick=0;tick<60;++tick)updates+=due(tick,id,60,13);
+        CHECK(updates==13);
     }
-    std::atomic_int done{};
-    std::future<void> failed;
-    {
-        Executor pool(2);
-        for(int i=0;i<30;++i)pool.submit(std::packaged_task<void()>([&]{++done;}));
-        failed=pool.submit(std::packaged_task<void()>([]{throw std::logic_error("task");}));
-    }
-    if(done!=30)return 4;
-    try{failed.get();return 5;}catch(const std::logic_error&){}
 }

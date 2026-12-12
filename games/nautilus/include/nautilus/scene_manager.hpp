@@ -2,6 +2,7 @@
 #include "nautilus/scene_composer.hpp"
 #include "nautilus/game_rules.hpp"
 #include "gamekit/simulation/executor.hpp"
+#include <future>
 
 namespace nautilus {
 // 世界目录保留定义和休眠快照，管理器独占活动实例和固定步调度。

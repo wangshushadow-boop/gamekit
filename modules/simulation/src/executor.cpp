@@ -3,14 +3,21 @@
 
 namespace gamekit::simulation {
 Executor::Executor(unsigned workers){
-    if(!workers)throw std::invalid_argument("场景线程数不能为零");
+    if(!workers)throw std::invalid_argument("工作线程数必须为正");
     threads_.reserve(workers);
     try{
         for(unsigned i=0;i<workers;++i)threads_.emplace_back([this]{worker();});
-    }catch(...){shutdown();throw;}
+    }catch(...){
+        shutdown();
+        throw;
+    }
 }
-Executor::~Executor(){shutdown();}
-void Executor::shutdown()noexcept{
+
+Executor::~Executor(){
+    shutdown();
+}
+
+void Executor::shutdown() noexcept {
     {
         std::lock_guard lock(mutex_);
         stopping_=true;
@@ -18,28 +25,28 @@ void Executor::shutdown()noexcept{
     ready_.notify_all();
     for(auto& thread:threads_)thread.join();
 }
-std::future<void> Executor::submit(std::packaged_task<void()> task){
-    auto done=task.get_future();
+
+void Executor::enqueue(std::packaged_task<void()> job){
     {
         std::lock_guard lock(mutex_);
-        if(stopping_)throw std::logic_error("场景线程池已关闭");
-        queue_.push_back(std::move(task));
+        if(stopping_)throw std::logic_error("执行器已关闭");
+        queue_.push_back(std::move(job));
     }
     ready_.notify_one();
-    return done;
 }
+
 void Executor::worker(){
     for(;;){
-        std::packaged_task<void()> task;
+        std::packaged_task<void()> job;
         {
             std::unique_lock lock(mutex_);
             ready_.wait(lock,[this]{return stopping_||!queue_.empty();});
+            // 关闭时继续排空队列，已提交任务的结果由各自的 future 交给宿主。
             if(queue_.empty())return;
-            task=std::move(queue_.front());
+            job=std::move(queue_.front());
             queue_.pop_front();
         }
-        // 异常由对应 future 转交宿主。关闭时继续排空已接受的任务。
-        task();
+        job();
     }
 }
 }

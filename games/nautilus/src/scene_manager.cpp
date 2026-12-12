@@ -1,6 +1,8 @@
 #include "nautilus/core/timing.hpp"
 #include "nautilus/scene_manager.hpp"
 #include <algorithm>
+#include <chrono>
+#include <thread>
 
 namespace nautilus {
 std::unique_ptr<SceneRuntime> SceneManager::build_scene(InstanceAddress address,bool validate_only)const{
@@ -160,9 +162,9 @@ size_t SceneManager::schedule(){
         auto& job=it->second;
         job.output.address={directory_.mounts().at(id).universe_id,id};
         try{
-            job.done=executor_->submit(std::packaged_task<void()>([scene=instance.get(),out=&job.output]{
+            job.done=executor_->submit([scene=instance.get(),out=&job.output]{
                 out->entries=scene->run_frame(simulation_step_ms);
-            }));
+            });
         }catch(...){pending_.erase(it);throw;}
         ++scheduled;
     }

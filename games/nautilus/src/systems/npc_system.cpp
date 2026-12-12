@@ -407,7 +407,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         ActorInputController::set_motion(a,move,face,action);
     }
 }
-void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt){
+void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt,FarUpdateBudget& updates){
     auto& a=step.actors[index];
     if(!a.present()||a.kind==NAUTILUS_PLAYER||a.mode==NAUTILUS_REST)return;
     a.autonomous_motion={};
@@ -421,7 +421,7 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt){
         ++a.idle_steps;
         const bool overdue=a.idle_steps>=lod.max_defer_steps;
         if(!overdue&&!step.scheduler.due(step.tick,a.id,lod.far_motion_hz))return;
-        if(!budget_.admit(overdue)){++far_deferred_;return;}
+        if(!updates.admit(overdue)){++far_deferred_;return;}
         ++far_updates_;idle_dt=dt*a.idle_steps;a.idle_steps=0;
     }else a.idle_steps=0;
     if(step.abilities.resolve(a.kind,0,false).innate&&update_beast_pursuit(step,index,dt))return;

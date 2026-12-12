@@ -1,25 +1,27 @@
 #pragma once
-#include <chrono>
 #include <cmath>
-#include <stdexcept>
 #include <cstdint>
+#include <stdexcept>
+
 namespace gamekit::simulation {
-// 数量和时间为软预算，宿主可让逾期任务越过限额。
-class BudgetManager {
+// 每轮创建一份预算。宿主传入从本轮开始到当前的累计耗时。
+class Budget {
 public:
-    void begin(uint32_t count,double ms){
-        if(!std::isfinite(ms)||ms<0)throw std::invalid_argument("时间预算必须为有限非负毫秒数");
-        limit_=count;ms_=ms;used_=0;start_=ms>0?Clock::now():Clock::time_point{};
+    Budget(uint32_t count,double limit_ms):remaining_(count),limit_ms_(limit_ms){
+        if(!std::isfinite(limit_ms)||limit_ms<0)
+            throw std::invalid_argument("时间预算必须为有限非负毫秒数");
     }
-    bool admit(bool overdue) noexcept{
-        if(!overdue&&(used_>=limit_||(ms_>0&&std::chrono::duration<double,std::milli>(Clock::now()-start_).count()>=ms_)))return false;
-        if(used_<limit_)++used_;
+
+    bool admit(double elapsed_ms,bool overdue) noexcept {
+        if(!std::isfinite(elapsed_ms)||elapsed_ms<0)return false;
+        if(!overdue&&(!remaining_||(limit_ms_>0&&elapsed_ms>=limit_ms_)))return false;
+        // 逾期任务可突破软限制，有剩余额度时仍占用一次。
+        if(remaining_)--remaining_;
         return true;
     }
+
 private:
-    using Clock=std::chrono::steady_clock;
-    Clock::time_point start_{};
-    uint32_t limit_=0,used_=0;
-    double ms_=0;
+    uint32_t remaining_;
+    double limit_ms_;
 };
 }

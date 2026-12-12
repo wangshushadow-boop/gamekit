@@ -58,7 +58,7 @@ flowchart LR
 | 模块 | 通用状态和算法 | Nautilus 保留的业务 |
 | --- | --- | --- |
 | [Spatial](../modules/spatial/docs/design.md) | 分格、更新、粗筛和精确范围查询 | SceneLayers 图层与编号、障碍物缓存、观察者和场景实体归属 |
-| [Simulation](../modules/simulation/docs/design.md) | Clock、due、BudgetManager 和 Executor | 50 Hz、最多追 10 步、场景排他调度、各系统频率配置 |
+| [Simulation](../modules/simulation/docs/design.md) | Clock、due、Budget 和可选的 Executor | 50 Hz、最多追 10 步、场景排他调度、各系统频率和预算计时 |
 | [Actor](../modules/actor/docs/design.md) | Runtime、Registry 和 ControllerBinding | 角色资产、动作、重生、AI 记忆和会话分配 |
 | [Movement](../modules/movement/docs/design.md) | 空间运算、重力积分、冲量分步与位移限幅 | 跳跃规则、接敌、闪避、位移仲裁与物理回写 |
 

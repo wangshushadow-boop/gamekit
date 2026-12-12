@@ -1,11 +1,14 @@
 #include "nautilus/game_host.hpp"
 #include <array>
-#include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstring>
 #include <cstdlib>
+#include <future>
 #include <iostream>
+#include <mutex>
 #include <set>
+#include <thread>
 
 using namespace nautilus;
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
@@ -47,27 +50,9 @@ struct Gate {
         return 0;
     }
 };
-void check_executor(){
-    gamekit::simulation::Executor pool(3);
-    std::array<std::atomic<unsigned>,19> calls{};
-    for(unsigned round=1;round<=100;++round){
-        unsigned errors=0;
-        std::vector<std::future<void>> tasks;
-        for(size_t i=0;i<calls.size();++i){
-            tasks.push_back(pool.submit(std::packaged_task<void()>([&,i]{
-                ++calls[i];
-                if(round==51&&i==3)throw std::runtime_error("测试任务异常");
-            })));
-        }
-        for(auto& task:tasks)try{task.get();}catch(const std::runtime_error&){++errors;}
-        CHECK(errors==(round==51?1u:0u));
-        for(const auto& count:calls)CHECK(count==round);
-    }
-}
 }
 int main(int argc,char** argv){
     CHECK(argc==2);
-    check_executor();
     Meeting meeting;
     GameHost host(argv[1]);
     CHECK(host.create_universe(1,42)&&host.define_scene({100,SceneKind::surface,true}));

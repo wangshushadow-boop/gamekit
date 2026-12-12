@@ -2,6 +2,16 @@
 #include <algorithm>
 #include <limits>
 namespace nautilus {
+NpcSystem::FarUpdateBudget::FarUpdateBudget(const LodConfig& config)
+    :budget_(config.max_far_updates,config.enabled?config.ai_budget_ms:0){
+    if(config.enabled&&config.ai_budget_ms>0)start_=std::chrono::steady_clock::now();
+}
+bool NpcSystem::FarUpdateBudget::admit(bool overdue) noexcept {
+    double elapsed_ms=0;
+    if(!overdue&&start_)
+        elapsed_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-*start_).count();
+    return budget_.admit(elapsed_ms,overdue);
+}
 nautilus_lod_state NpcSystem::lod_state(const SignificanceSystem& significance)const noexcept{
     const auto& c=significance.config();
     nautilus_lod_state out{};
@@ -24,7 +34,7 @@ bool NpcSystem::due(const NpcStep& step,const ActorRuntime& actor,bool perceptio
 void NpcSystem::collect_lightweight_intents(NpcStep& step,double dt){
     const auto& c=step.significance.config();
     lod_counts_.fill(0);
-    budget_.begin(c.max_far_updates,c.enabled?c.ai_budget_ms:0);
+    FarUpdateBudget updates(c);
     const auto thresholds=step.significance.thresholds(step.critical_m);
     // 每位观察者只影响最远退出距离内的角色。无观察者的独立实例保留全速模拟。
     const auto observers=step.spatial.observers();
@@ -49,7 +59,7 @@ void NpcSystem::collect_lightweight_intents(NpcStep& step,double dt){
             a.last_decision_tick=a.last_perception_tick=0;
         }
         ++lod_counts_[a.simulation_lod];
-        collect_animal_intent(step,i,dt);
+        collect_animal_intent(step,i,dt,updates);
     }
 }
 }

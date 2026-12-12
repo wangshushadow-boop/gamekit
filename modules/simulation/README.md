@@ -1,15 +1,15 @@
 # Simulation
 
-固定步长、时钟快照恢复、错峰调度、执行预算与任务队列。使用 C++20 标准线程和 Threads::Threads。
+固定步时钟、错峰调度和每轮执行预算。宿主提供时间和任务，决定调用顺序。
 
-时钟使用 `capture()` 与 `restore(snapshot)`。快照只适用于相同频率与步数上限。线程和待执行任务由宿主重建。
+| 构建目标 | 接口 | 依赖 |
+| --- | --- | --- |
+| `gamekit::simulation` | [Clock](include/gamekit/simulation/clock.hpp)、[due](include/gamekit/simulation/scheduler.hpp)、[Budget](include/gamekit/simulation/budget.hpp) | C++20 头文件库 |
+| `gamekit::simulation_executor` | [Executor](include/gamekit/simulation/executor.hpp) | 可选，使用系统线程库 |
 
-- 目标 `gamekit::simulation`
-- [公开接口](include/gamekit/simulation/clock.hpp)
-- [设计与状态所有权](docs/design.md)
-- [独立用例](tests/simulation_test.cpp)
+[设计与状态归属](docs/design.md) · [示例](demo/main.cpp) · [核心用例](tests/simulation_test.cpp) · [执行器用例](tests/executor_test.cpp) · [基准](tests/simulation_benchmark.cpp)
 
-在仓库根目录仅构建该模块并验证。
+在仓库根目录独立构建核心。需要执行器时，在配置命令中加上 `-DGAMEKIT_SIMULATION_EXECUTOR=ON`。根工程构建 Nautilus 时自动启用执行器。
 
 ```sh
 cmake -S examples/standalone -B build/isolated/simulation -DMODULE=simulation

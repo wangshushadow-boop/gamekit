@@ -23,7 +23,7 @@
 | 模块 | 状态与职责 | 关键约束 |
 | --- | --- | --- |
 | [Actor](../modules/actor/docs/design.md) | 实体注册表、编号索引和控制权绑定 | 身份和控制权只读，注册表在绑定、插入、替换和恢复时保证玩家与会话唯一 |
-| [Simulation](../modules/simulation/docs/design.md) | 每个时间域独立维护时钟、预算及任务队列 | 拒绝非法预算，按相同调度参数恢复时钟 |
+| [Simulation](../modules/simulation/docs/design.md) | 每个时间域独立维护时钟，按轮分配预算，按需启用执行器 | 宿主提供耗时，时钟只接受相同配置的快照 |
 | [Movement](../modules/movement/docs/design.md) | 运动积分、曲线与位移计算 | 游戏层负责目标查询、动作优先级与提交 |
 | [Spatial](../modules/spatial/docs/design.md) | 宿主提供实体和位置，网格按场景重建 | 索引可重建，无需重复保存实体状态 |
 | [Character](../modules/character/docs/design.md) | 角色实例、属性、成长、资源与修正 | 按角色捕获和恢复，快照通过写时复制隔离 |

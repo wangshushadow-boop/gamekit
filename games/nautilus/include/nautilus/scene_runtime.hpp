@@ -47,8 +47,8 @@ private:
     }
     virtual void set_organizations(std::shared_ptr<const OrganizationDirectory> snapshot)=0;
     std::vector<AssetChange> run_frame(double elapsed_ms){
-        const auto steps=clock_.accumulate(elapsed_ms);
-        return observe([&]{drain();advance({elapsed_ms,steps,clock_.backlog(),clock_.dropped()});});
+        const auto frame=clock_.advance(elapsed_ms);
+        return observe([&]{drain();advance(frame);});
     }
     const SceneKind kind_;
     virtual void advance(const SceneFrame& frame)=0;

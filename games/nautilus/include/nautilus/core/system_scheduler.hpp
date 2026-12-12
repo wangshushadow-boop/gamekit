@@ -1,9 +1,10 @@
 #pragma once
-#include "gamekit/simulation/clock.hpp"
+#include "gamekit/simulation/scheduler.hpp"
 #include "nautilus/core/timing.hpp"
+#include <cstdint>
 #include <filesystem>
 namespace nautilus {
-// 50Hz 固定步不变；频率转换为整数步，按实例 ID 错峰。
+// 基础频率由游戏指定，按实例 ID 错峰。
 struct PerformanceConfig {
     bool spatial_index=true,staggered_ai=true,dirty_obstacles=true;
     uint32_t decision_hz=10,perception_hz=5;

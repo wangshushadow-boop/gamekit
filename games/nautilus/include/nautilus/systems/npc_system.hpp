@@ -6,7 +6,9 @@
 #include "gamekit/simulation/budget.hpp"
 #include "nautilus/weather.hpp"
 #include <array>
+#include <chrono>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <vector>
 namespace YAML {class Node;}
@@ -65,8 +67,15 @@ public:
 private:
     bool due(const NpcStep& step,const ActorRuntime& actor,bool perception)const noexcept;
     bool update_beast_pursuit(NpcStep& step,size_t index,double dt);
-    void collect_animal_intent(NpcStep& step,size_t index,double dt);
-    gamekit::simulation::BudgetManager budget_;
+    class FarUpdateBudget {
+    public:
+        explicit FarUpdateBudget(const LodConfig& config);
+        bool admit(bool overdue) noexcept;
+    private:
+        gamekit::simulation::Budget budget_;
+        std::optional<std::chrono::steady_clock::time_point> start_;
+    };
+    void collect_animal_intent(NpcStep& step,size_t index,double dt,FarUpdateBudget& updates);
     uint64_t far_updates_=0,far_deferred_=0;
     std::array<uint32_t,3> lod_counts_{};
     std::vector<double> observer_distances_;

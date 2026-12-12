@@ -1,5 +1,6 @@
 #pragma once
 #include "scene_manager.hpp"
+#include "gamekit/simulation/clock.hpp"
 #include <memory>
 #include <map>
 #include <optional>
