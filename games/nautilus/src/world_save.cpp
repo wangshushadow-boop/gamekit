@@ -98,7 +98,7 @@ CharacterData decode_character(const Node& n){
     p.bag_slots=static_cast<uint32_t>(integer(n["bag_slots"],UINT32_MAX));p.bag_weight_g=integer(n["bag_weight_g"]);
     require(p.bag_slots&&p.bag_weight_g);
     p.hp=number(n["hp"],0,std::numeric_limits<double>::max());
-    p.collection_mask=static_cast<uint32_t>(integer(n["collection_mask"],127));
+    p.collection_mask=static_cast<uint32_t>(integer(n["collection_mask"],collection_entries));
     if(n["stamina"])p.stamina=number(n["stamina"],0,std::numeric_limits<float>::max());
     require(p.hp>0);
     const auto names=n["bag_names"];require(names.IsSequence()&&names.size()>0&&names.size()<=INT32_MAX);

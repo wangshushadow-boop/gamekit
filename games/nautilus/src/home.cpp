@@ -3,6 +3,7 @@
 #include "nautilus/actor/world_query.hpp"
 #include "nautilus/systems/world_system.hpp"
 #include "gamekit/growth/growth.hpp"
+#include "gamekit/interaction/interaction.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -12,15 +13,18 @@ namespace nautilus {
 namespace {
 using E=gamekit::inventory::InventoryError;
 constexpr size_t max_bushes=4096;
-constexpr uint64_t max_friendship=9007199254740991ULL; // 客户端可精确表示的整数上限
 }
 void WorldSystem::interact(const ActorRuntime& player){
+    namespace interaction = gamekit::interaction;
+    // 沿用空间顺序，先喂家兔，再摘首个成熟果丛。
+    const interaction::Query query{.reach=config_.reach,.include_boundary=false};
     for(auto i:spatial_system_.actors_near(player.pose.p,config_.reach,actors_.size())){
         const auto& rabbit=actors_[i];
         if(rabbit.home_rabbit&&rabbit.mode!=NAUTILUS_REST&&
-           distance(player.pose.p,rabbit.pose.p)<config_.reach&&assets_.owned_count(player.id,"nautilus_berry")){
+           query.check({rabbit.id,distance(player.pose.p,rabbit.pose.p)})==interaction::Error::none&&
+           assets_.owned_count(player.id,"nautilus_berry")){
             if(assets_.take_item(player.id,"nautilus_berry")){
-                friendship_=std::min(friendship_+1,max_friendship);say(NAUTILUS_FED);
+                friendship_.adjust(1);say(NAUTILUS_FED);
             }
             return;
         }
@@ -29,11 +33,11 @@ void WorldSystem::interact(const ActorRuntime& player){
     for(auto i:spatial_system_.bushes_near(player.pose.p,config_.reach,bushes_.size())){
         auto& bush=bushes_[i];
         const auto regrowth=cycle.after_harvest(bush.ready);
-        if(!regrowth||distance(player.pose.p,bush.p)>=config_.reach)continue;
+        if(!regrowth||query.check({bush.id,distance(player.pose.p,bush.p)})!=interaction::Error::none)continue;
         active_bushes_.reserve(active_bushes_.size()+1);
         if(assets_.give(player.id,"nautilus_berry")!=E::none){say(NAUTILUS_BAG_FULL);return;}
         bush.ready=*regrowth;active_bushes_.push_back(i);
-        if(auto* actor=actors_.find(player.id))actor->collection_mask()|=NAUTILUS_FOUND_BERRY;
+        if(auto* actor=actors_.find(player.id))actor->collection().discover(NAUTILUS_FOUND_BERRY);
         say(NAUTILUS_COLLECTED);return;
     }
     say(NAUTILUS_NO_FRUIT);
@@ -104,7 +108,8 @@ void WorldSystem::collect_resource(const ActorRuntime& player,EntityId id,bool d
     if(assets_.give(player.id,resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone")!=E::none){say(NAUTILUS_BAG_FULL);return;}
     resource.ready=*regrowth;
     active_resources_.push_back(index);
-    if(auto* actor=actors_.find(player.id))actor->collection_mask()|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
+    if(auto* actor=actors_.find(player.id))
+        actor->collection().discover(resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE);
     say(NAUTILUS_GATHERED);
 }
 bool WorldSystem::clear_building_site(Vec3 p,double radius)const{
@@ -149,7 +154,7 @@ nautilus_home_state WorldSystem::home_state(const ActorRuntime& player,uint64_t 
     return out;
 }
 void WorldSystem::capture(PlanetProgress& out)const{
-    out.friendship=friendship_;
+    out.friendship=friendship();
     construction_.capture(out);
     capture_facilities(out);
     out.spawns.clear();
@@ -161,7 +166,8 @@ void WorldSystem::capture(PlanetProgress& out)const{
     out.bushes=bushes_;
 }
 bool WorldSystem::validate_progress(const PlanetProgress& world)const{
-    if(resources_.size()!=NAUTILUS_GENERATED_RESOURCES||world.friendship>max_friendship||world.bushes.empty()||world.bushes.size()>max_bushes||
+    if(resources_.size()!=NAUTILUS_GENERATED_RESOURCES||world.friendship>static_cast<uint64_t>(friendship_rules.maximum)||
+       world.bushes.empty()||world.bushes.size()>max_bushes||
        world.buildings.size()>ConstructionSystem::max_buildings)return false;
     const gamekit::growth::Cycle bush_cycle(config_.regrow),resource_cycle(config_.resource_regrow_s);
     for(const auto& b:world.bushes)
@@ -172,7 +178,8 @@ bool WorldSystem::validate_progress(const PlanetProgress& world)const{
 bool WorldSystem::restore_progress(const PlanetProgress& world){
     if(!validate_progress(world))return false;
     // 仅在新建候选会话上恢复；失败时上层丢弃候选，不污染活动星球。
-    friendship_=world.friendship;bushes_=world.bushes;
+    if(!friendship_.restore({friendship_rules,static_cast<int64_t>(world.friendship)}))return false;
+    bushes_=world.bushes;
     for(size_t i=0;i<resources_.size();++i){
         resources_[i].id=world.resource_ids[i];
         resources_[i].ready=world.resource_ready[i];

@@ -115,46 +115,49 @@ static bool minimum_chase_elapsed(const NpcStep& step,ActorRuntime& a,double sec
 static void observe(NpcStep& step,ActorRuntime& a,const ActorRuntime& enemy){
     auto& m=a.pursuit;
     Pose clue=enemy.pose;
-    if(m.target!=enemy.id)m={};
+    if(m.sight.target()!=enemy.id)m={};
     if(!m.started)m.started=step.tick;
-    if(m.target==enemy.id&&!m.lost){
-        clue.f=step.spatial.distance(clue.p,m.clue.p)>.001?
-            scale(toward(clue.p,m.clue.p),-1):m.clue.f;
+    if(m.sight.target()==enemy.id&&!m.sight.lost_since()){
+        const auto& previous=m.sight.clue();
+        clue.f=step.spatial.distance(clue.p,previous.p)>.001?
+            scale(toward(clue.p,previous.p),-1):previous.f;
     }
-    m.target=enemy.id;m.clue=clue;m.observed=step.tick;m.lost.reset();
+    m.sight.observe(enemy.id,clue,step.tick);
 }
 
 // 搜索只接收记忆和追击边界，不读取被遮挡目标的位置。
 static bool search(NpcStep& step,ActorRuntime& a,double limit,bool may_disengage,Vec3& move){
     auto& m=a.pursuit;
-    if(!m.target||m.target!=a.target_id){a.record_disengage("失去视线，无有效线索");return false;}
+    auto& memory=m.sight;
+    if(!memory.target()||memory.target()!=a.target_id){a.record_disengage("失去视线，无有效线索");return false;}
     const auto& spatial=step.spatial;
-    const auto center=m.clue.p;
+    const auto center=memory.clue().p;
     const auto& c=step.config;
     const auto start_goal=[&](Vec3 goal){
         m.goal=goal;m.progress=a.pose.p;m.progress_tick=step.tick;
     };
-    if(!m.lost){
-        m.lost=step.tick;m.probe=0;start_goal(m.clue.p);
+    if(memory.lose(step.tick)){
+        m.probe=0;start_goal(center);
     }
-    if(may_disengage&&double(step.tick-*m.lost)*motion_step_s>=c.enemy_search_duration_s){
+    if(may_disengage&&memory.forget_if_expired(step.tick,c.enemy_search_duration_s,motion_step_s)){
         a.record_disengage(c.enemy_search_duration_s==0?"失去视线，搜索已关闭":"失去视线，搜索超时");
         return false;
     }
     // 每 0.2 秒接收附近同伴的新目击，不转发搜索者的推测，也不延长搜索时间。
-    if(c.enemy_assist_range_m>0&&(step.tick-*m.lost)%10==0){
+    const auto lost=memory.lost_since();
+    if(c.enemy_assist_range_m>0&&lost&&(step.tick-*lost)%10==0){
         const auto self=step.characters.get_snapshot(a.id);
         for(auto i:spatial.actors_near(a.pose.p,c.enemy_assist_range_m,step.actors.size())){
             const auto& ally=step.actors[i];
-            const auto& sight=ally.pursuit;
-            if(!ally.ai_controlled()||sight.lost||sight.target!=m.target||sight.observed<=m.observed||
+            const auto& sight=ally.pursuit.sight;
+            if(!ally.ai_controlled()||!memory.can_receive(sight,step.tick)||
                spatial.distance(a.pose.p,ally.pose.p)>c.enemy_assist_range_m||
-               spatial.distance(center,sight.clue.p)>limit)continue;
+               spatial.distance(center,sight.clue().p)>limit)continue;
             const auto stats=step.characters.get_snapshot(ally.id);
             if(!self||!stats||!stats.value.alive||!friendly(self.value.faction,stats.value.faction))continue;
-            m.observed=sight.observed;
-            if(spatial.distance(m.clue.p,sight.clue.p)>.3){
-                m.clue=sight.clue;m.probe=0;start_goal(m.clue.p);
+            const bool moved=spatial.distance(memory.clue().p,sight.clue().p)>.3;
+            if(memory.receive(sight,step.tick,moved)&&moved){
+                m.probe=0;start_goal(memory.clue().p);
             }
         }
     }
@@ -164,7 +167,7 @@ static bool search(NpcStep& step,ActorRuntime& a,double limit,bool may_disengage
         // 前方与左右两侧按实例错开顺序。无路可走则原地观察到超时。
         constexpr double angles[]={0.,1.57,-1.57};
         while(m.probe<3){
-            Pose next=m.clue;
+            Pose next=memory.clue();
             turn(next,angles[(a.id%3+m.probe++)%3]);
             advance(next,std::min(c.enemy_search_radius_m,limit)/c.radius);
             if(spatial.distance(center,next.p)>limit||spatial.distance(a.pose.p,next.p)<.35||
@@ -211,16 +214,13 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
     }
     if(!target){beast.ai_perceived=false;return false;}
     const auto& enemy=*target;
-    const auto player=enemy.pose.p;
-    const double gap=step.spatial.distance(beast.pose.p,player);
-    if(beast.mode==NAUTILUS_IDLE&&gap>c.beast_alert_range_m){beast.ai_perceived=false;return false;}
     if(step.effects.can_attack&&!step.effects.can_attack(step.effects.user,beast.id,enemy.id)){
         if(beast.mode==NAUTILUS_CHASE){beast.record_disengage("目标不可攻击");beast.set_mode(NAUTILUS_RETURN);return true;}
         return false;
     }
     // 空闲选敌已验证视野；追击中每步重新检查朝向和遮挡。
     step.profiler.perception();beast.last_perception_tick=step.tick;
-    beast.ai_player_visible=beast.mode==NAUTILUS_IDLE||sees(step,beast,player);
+    beast.ai_player_visible=beast.mode==NAUTILUS_IDLE||sees(step,beast,enemy.pose.p);
     beast.ai_perceived=true;beast.ai_observed_player=enemy.id;
     const bool may_disengage=minimum_chase_elapsed(step,beast,c.beast_min_chase_duration_s);
     if(!beast.ai_player_visible){
@@ -234,6 +234,8 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
         }
         return true;
     }
+    const auto player=enemy.pose.p;
+    const double gap=step.spatial.distance(beast.pose.p,player);
     if(may_disengage&&gap>c.beast_leash_m+1e-9){
         beast.record_disengage("与目标间距超过脱战距离");
         beast.set_mode(NAUTILUS_RETURN);

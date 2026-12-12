@@ -14,6 +14,7 @@ class SpatialSystem;
 class PlayerAssetsSystem;
 struct Config;
 struct ActorRuntime;
+struct HomeCatalog;
 
 // 针对当前会话投影建筑操作，物品、数量和目标成员在命令执行时校验。
 struct BuildingActions {
@@ -53,11 +54,12 @@ public:
     nautilus_error set_access(const ActorRuntime&,uint64_t id,uint32_t scope,uint64_t expected_revision);
     nautilus_error grant(const ActorRuntime&,uint64_t id,uint64_t member,uint32_t rights,uint64_t expected_revision);
     uint32_t permissions(const ActorRuntime&,uint64_t id)const noexcept;
-    const nautilus_building* reachable_building(const ActorRuntime&,uint64_t id)const;
+    using BuildingFilter = bool (*)(const HomeCatalog&,uint32_t kind);
+    const nautilus_building* reachable_building(const ActorRuntime&,uint64_t id,BuildingFilter filter=nullptr)const;
     void describe_actions(const ActorRuntime&,const nautilus_building&,uint32_t rights,BuildingActions&)const;
 private:
     acl::AccessContext context(const ActorRuntime&)const noexcept;
-    std::vector<nautilus_building>::const_iterator nearest_building(Vec3 position,uint64_t id)const;
+    std::vector<nautilus_building>::const_iterator nearest_building(Vec3 position,uint64_t id,BuildingFilter filter=nullptr)const;
     uint32_t removal_status(uint64_t id,uint32_t rights)const;
     nautilus_error upgrade_status(const nautilus_building&,uint32_t rights,uint64_t revision)const;
     nautilus_error scope_status(acl::AccessContext,uint64_t id,acl::AccessScope scope,uint64_t revision)const;

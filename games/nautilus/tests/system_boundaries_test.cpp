@@ -202,12 +202,12 @@ int main(int argc,char** argv){
     CHECK(combat_actors[1].presentation_mode()==NAUTILUS_WINDUP&&combat_actors[1].innate_target==player);
     ActorLifecycleSystem lifecycle(config,planet,combat_actors,characters,inventory,battle,combat_spatial,world);
     const auto old_id=combat_actors[1].id;
-    combat_actors[1].pursuit.target=player;
+    CHECK(combat_actors[1].pursuit.sight.observe(player,{},0));
     combat_actors[1].ai_player_visible=true;
     combat_actors[1].attack_motion.remaining_m=3;
     lifecycle.respawn(1);
     CHECK(!combat_actors[1].state.body().active()&&!combat_actors[1].innate_target);
-    CHECK(!combat_actors[1].pursuit.target&&!combat_actors[1].ai_player_visible);
+    CHECK(!combat_actors[1].pursuit.sight.target()&&!combat_actors[1].ai_player_visible);
     CHECK(!combat_actors[1].attack_motion.approaching());
     CHECK(!combat_cells.find(old_id)&&combat_cells.find(combat_actors[1].id));
     CHECK(!combat_cells.find(SceneLayers::anchor|old_id));

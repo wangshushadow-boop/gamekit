@@ -1,7 +1,9 @@
 #pragma once
 #include "nautilus/surface_scene.hpp"
 #include "nautilus/spatial/scene_grid.hpp"
-#include <tuple>
+#include "gamekit/interest/interest.hpp"
+#include <algorithm>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace nautilus::lan {
@@ -41,73 +43,49 @@ struct InterestWorld {
     }
 };
 
-struct Subscription {
-    unsigned period=0;
-    uint64_t sent=0,motion_sent=0;
-    bool fighting=false;
-};
-
 struct Interest {
-    std::unordered_map<uint64_t,Subscription> members;
-    std::unordered_map<uint64_t,uint64_t> fighting_until,waiting_since;
-    std::vector<uint64_t> entered,left,updates,players;
+    gamekit::interest::SubscriptionSet subscriptions;
+    gamekit::interest::Delta delta;
+    std::unordered_set<uint64_t> cartesian_members;
+    std::unordered_map<uint64_t,uint64_t> fighting_until,motion_sent;
+    std::vector<uint64_t> players;
 
     void select(const InterestWorld& world,uint64_t self,uint64_t tick,const std::unordered_set<uint64_t>& online){
-        entered.clear();left.clear();updates.clear();players.clear();
         const auto& rules=world.rules;
         const auto p=world.actors.at(world.indices.at(self)).p;
-        std::vector<size_t> nearby;
-        for(const auto& hit:world.grid.range_candidates(p,rules.leave_m,layer(Layer::actor))){
-            if(auto it=world.indices.find(hit.id);it!=world.indices.end())nearby.push_back(it->second);
-        }
-        std::unordered_set<uint64_t> fighting;
-        if(auto it=world.enemies.find(self);it!=world.enemies.end())fighting.insert(it->second.begin(),it->second.end());
-        std::erase_if(fighting_until,[&](const auto& entry){return entry.second<tick;});
-        for(auto [id,until]:fighting_until)fighting.insert(id);
-        for(auto id:fighting)if(auto it=world.indices.find(id);it!=world.indices.end())nearby.push_back(it->second);
-        struct Due{uint64_t id;unsigned period;uint64_t deadline;bool enemy;};
-        std::vector<Due> due;
-        std::unordered_set<uint64_t> retained;
-        for(auto i:nearby){
-            const auto& row=world.actors[i];
-            const double distance=world.grid.distance(p,row.p);
-            auto it=members.find(row.id);
-            const bool fresh=it==members.end(),enemy=fighting.contains(row.id);
-            if(!enemy&&distance>(fresh?rules.enter_m:rules.leave_m))continue;
-            if(!retained.insert(row.id).second)continue;
-            const unsigned period=enemy||distance<=rules.near_m?rules.near_ticks:
-                                  distance<=rules.mid_m?rules.mid_ticks:rules.far_ticks;
-            const auto deadline=fresh?waiting_since.try_emplace(row.id,tick).first->second:it->second.sent+period;
-            if(!fresh){
-                it->second.period=period;
-                it->second.fighting=enemy;
+        std::vector<gamekit::interest::Candidate> candidates;
+        const auto add=[&](uint64_t id,bool priority){
+            if(auto it=world.indices.find(id);it!=world.indices.end()){
+                candidates.push_back({id,world.grid.distance(p,world.actors[it->second].p),priority});
             }
-            if(fresh||deadline<=tick||row.id==self)due.push_back({row.id,period,deadline,enemy});
-        }
-        for(const auto& [id,sub]:members)if(!retained.contains(id))left.push_back(id);
-        for(auto id:left)members.erase(id);
-        std::erase_if(waiting_since,[&](const auto& entry){return !retained.contains(entry.first);});
-        // 交战目标优先一档时间，等待过久的更新仍能得到服务。
-        const auto order=[&](const Due& row){
-            const uint64_t bonus=row.enemy?rules.far_ticks:0;
-            return std::tuple{row.id!=self,row.deadline-std::min(row.deadline,bonus),!row.enemy,row.period,row.id};
         };
-        std::sort(due.begin(),due.end(),[&](const Due& a,const Due& b){return order(a)<order(b);});
-        for(const auto& row:due){
-            if(updates.size()>=rules.snapshot_rows)break;
-            auto [it,fresh]=members.try_emplace(row.id);
-            if(fresh){
-                entered.push_back(row.id);
-                waiting_since.erase(row.id);
-            }
-            it->second.period=row.period;
-            it->second.fighting=row.enemy;
-            // 对齐周期边界，五步档在偶数可靠帧中交替间隔四、六步。
-            it->second.sent=tick-tick%row.period;
-            updates.push_back(row.id);
-        }
-        for(const auto& [id,sub]:members)if(online.contains(id))players.push_back(id);
+        for(const auto& hit:world.grid.range_candidates(p,rules.leave_m,layer(Layer::actor)))add(hit.id,false);
+        // 距离外的交战与近期命中对象也要提交，模块按编号合并重叠候选。
+        if(auto it=world.enemies.find(self);it!=world.enemies.end())
+            for(auto id:it->second)add(id,true);
+        std::erase_if(fighting_until,[&](const auto& entry){return entry.second<tick;});
+        for(const auto& [id,until]:fighting_until)add(id,true);
+
+        delta=subscriptions.select({rules.near_m,rules.mid_m,rules.enter_m,rules.leave_m,
+            rules.near_ticks,rules.mid_ticks,rules.far_ticks,rules.snapshot_rows},self,tick,candidates);
+        for(auto id:delta.left)motion_sent.erase(id);
+        players.clear();
+        for(auto id:online)if(subscriptions.members().contains(id))players.push_back(id);
         std::sort(players.begin(),players.end());
+    }
+
+    // 位置通道只选择在线远端玩家，实际发送刻度独立于可靠帧的周期起点。
+    std::vector<gamekit::interest::DueUpdate> motion_updates(uint64_t self,uint64_t tick,const InterestRules& rules) const{
+        std::vector<gamekit::interest::DueUpdate> due;
+        for(auto id:players){
+            if(id==self)continue;
+            const auto& sub=subscriptions.members().at(id);
+            const auto it=motion_sent.find(id);
+            const uint64_t sent=it==motion_sent.end()?0:it->second;
+            if(tick>=sent&&tick-sent>=sub.period)due.push_back({id,sent+sub.period,sub.period,sub.priority});
+        }
+        gamekit::interest::select_updates(due,rules.motion_rows,rules.far_ticks);
+        return due;
     }
 };
 }

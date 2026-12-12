@@ -107,22 +107,23 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     }
     if(a.player_controlled()&&!player_target&&b.kind!=NAUTILUS_RABBIT){
         // 只从实际命中点通知一次。即使一击致死，附近同伴仍会追击。
-        Pose clue=a.pose;
+        Pose clue;
         const bool estimated=arrow&&(!in_enemy_view(b.pose,a.pose.p)||!visible(b.pose.p,a.pose.p));
         if(estimated){
             // 射手已经隐蔽，只能沿来箭方向估计线索点。
             clue={b.pose.p,scale(direction,-1)};
             advance(clue,config_.enemy_search_radius_m/config_.radius);
-        }
+        }else clue=a.pose;
         const auto alert=[&](ActorRuntime& npc){
             if(npc.target_id!=a.id)npc.record_disengage("转向新的攻击者");
             if(innate_ability(npc.kind)&&(npc.target_id!=a.id||npc.mode==NAUTILUS_IDLE||npc.mode==NAUTILUS_RETURN))
                 npc.set_mode(NAUTILUS_CHASE);
             npc.target_id=a.id;
-            const auto started=npc.pursuit.target==a.id?npc.pursuit.started:std::nullopt;
+            const auto started=npc.pursuit.sight.target()==a.id?npc.pursuit.started:std::nullopt;
             npc.pursuit={};
             npc.pursuit.started=started;
-            npc.pursuit.target=a.id;npc.pursuit.clue=clue;
+            // 初始警报使用刻度 0，后续真实目击才允许向同伴更新线索。
+            npc.pursuit.sight.observe(a.id,clue,0);
             npc.pursuit.retaliating=true;
             // 受击和同伴警报可以来自背后。先转向线索，再按视野确认目标。
             // 已开始的冲撞保持原方向。

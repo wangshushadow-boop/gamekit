@@ -16,6 +16,12 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
         "${GAMEKIT_ROOT}/modules/organization/include/gamekit/organization/*.hpp"
         "${GAMEKIT_ROOT}/modules/spawn/include/gamekit/spawn/*.hpp"
         "${GAMEKIT_ROOT}/modules/weather/include/gamekit/weather/*.hpp"
+        "${GAMEKIT_ROOT}/modules/reputation/include/gamekit/reputation/*.hpp"
+        "${GAMEKIT_ROOT}/modules/territory/include/gamekit/territory/*.hpp"
+        "${GAMEKIT_ROOT}/modules/objective/include/gamekit/objective/*.hpp"
+        "${GAMEKIT_ROOT}/modules/interaction/include/gamekit/interaction/*.hpp"
+        "${GAMEKIT_ROOT}/modules/interest/include/gamekit/interest/*.hpp"
+        "${GAMEKIT_ROOT}/modules/perception_memory/include/gamekit/perception_memory/*.hpp"
         "${GAMEKIT_ROOT}/modules/ai/include/gamekit/ai/*.h"
         "${GAMEKIT_ROOT}/modules/ai/include/gamekit/ai/*.hpp"
         "${GAMEKIT_ROOT}/modules/combat/include/gamekit/combat/*.h"
@@ -29,6 +35,8 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
         tests/local_players_test.cpp tests/combat_geometry_test.cpp tests/combatants_test.cpp tests/dynamic_gear_test.cpp tests/shared_combat_test.cpp tests/system_boundaries_test.cpp tests/inventory_revision_test.cpp tests/lod_test.cpp tests/scheduler_test.cpp tests/spatial_index_test.cpp tests/performance_benchmark.cpp tests/state_controller_test.cpp tests/ability_test.cpp tests/actor_runtime_test.cpp tests/actor_simulation_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/instance_test.cpp tests/scene_ownership_test.cpp tests/scene_parallel_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${nautilus_headers}")
+    set_property(SOURCE tests/interest_test.cpp APPEND PROPERTY OBJECT_DEPENDS
+        "${nautilus_headers};${CMAKE_CURRENT_SOURCE_DIR}/server/interest.hpp")
 endif()
 find_package(yaml-cpp 0.7 CONFIG REQUIRED)
 if(NOT TARGET gamekit::production_yaml)
@@ -83,6 +91,12 @@ target_link_libraries(nautilus_core PUBLIC
     gamekit::organization
     gamekit::spawn
     gamekit::weather
+    gamekit::reputation
+    gamekit::territory
+    gamekit::objective
+    gamekit::interaction
+    gamekit::interest
+    gamekit::perception_memory
 )
 target_link_libraries(nautilus_core PRIVATE gamekit::production_yaml gamekit::combat_yaml gamekit::ai_yaml gamekit::inventory_yaml gamekit::equipment_yaml gamekit::economy_yaml)
 if(TARGET yaml-cpp::yaml-cpp)

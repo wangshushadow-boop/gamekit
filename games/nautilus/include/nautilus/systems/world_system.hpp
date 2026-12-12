@@ -1,5 +1,6 @@
 #pragma once
 #include "gamekit/production/queue.hpp"
+#include "gamekit/reputation/reputation.hpp"
 #include "nautilus/systems/spatial_system.hpp"
 #include "nautilus/systems/construction_system.hpp"
 #include "nautilus/systems/player_assets_system.hpp"
@@ -51,7 +52,7 @@ public:
     bool water_at(Vec3 p)const;
     Vec3 rock()const noexcept{return rock_;}
     Vec3 home()const noexcept{return home_;}
-    uint64_t friendship()const noexcept{return friendship_;}
+    uint64_t friendship()const noexcept{return static_cast<uint64_t>(friendship_.score());}
     const auto& bushes()const noexcept{return bushes_;}
     const auto& resources()const noexcept{return resources_;}
     const auto& scenery()const noexcept{return scenery_;}
@@ -87,7 +88,9 @@ private:
     ActorRegistry& actors_;
     PlayerAssetsSystem& assets_;
     MessageSink messages_;
-    uint64_t friendship_=0;
+    // 星球共享家兔好感度，上限为客户端可精确表示的安全整数。
+    inline static const gamekit::reputation::Rules friendship_rules{0,9007199254740991LL};
+    gamekit::reputation::Reputation friendship_{friendship_rules};
     std::vector<nautilus_bush> bushes_;
     std::vector<nautilus_resource> resources_;
     std::vector<nautilus_scenery> scenery_;

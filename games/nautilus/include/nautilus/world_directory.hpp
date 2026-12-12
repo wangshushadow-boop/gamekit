@@ -1,4 +1,5 @@
 #pragma once
+#include "gamekit/territory/territory.hpp"
 #include "nautilus/scene_types.hpp"
 #include <map>
 #include <optional>
@@ -74,13 +75,15 @@ public:
     bool unmount(uint64_t id){return mounts_.erase(id)!=0;}
     bool own_planet(uint64_t planet,uint64_t player){
         const auto it=planets_.find(planet);
-        if(it==planets_.end()||it->second.public_access||!players_.contains(player)||owners_.contains(planet))return false;
-        owners_.emplace(planet,player);it->second.abandoned=false;return true;
+        if(it==planets_.end()||it->second.public_access||!players_.contains(player))return false;
+        if(!territories_.claim(planet,player))return false;
+        it->second.abandoned=false;return true;
     }
     bool release_planet(uint64_t planet){
-        const auto it=owners_.find(planet);if(it==owners_.end())return false;
-        if(home(it->second)==planet)homes_.erase(it->second);
-        owners_.erase(it);planets_.at(planet).abandoned=true;return true;
+        const auto player=owner(planet);
+        if(!territories_.release(planet,player))return false;
+        if(home(player)==planet)homes_.erase(player);
+        planets_.at(planet).abandoned=true;return true;
     }
     bool assign_character_owner(uint64_t character,uint64_t player){
         if(!characters_.contains(character)||!players_.contains(player))return false;
@@ -99,34 +102,31 @@ public:
         if(spawns_.contains(id))return false;
         return universes_.erase(id)!=0;
     }
-    bool remove_planet(uint64_t id){return !placements_.contains(id)&&!owners_.contains(id)&&planets_.erase(id)!=0;}
+    bool remove_planet(uint64_t id){return !placements_.contains(id)&&!owner(id)&&planets_.erase(id)!=0;}
     bool remove_instance(uint64_t id){
         for(const auto& [u,s]:spawns_)if(s==id)return false;
         return !mounts_.contains(id)&&instances_.erase(id)!=0;
     }
     bool remove_player(uint64_t id){
-        for(const auto& [p,v]:owners_)if(v==id)return false;
+        if(owned_count(id))return false;
         for(const auto& [c,v]:character_owners_)if(v==id)return false;
         return players_.erase(id)!=0;
     }
     bool remove_character(uint64_t id){return !character_owners_.contains(id)&&characters_.erase(id)!=0;}
-    uint64_t owner(uint64_t planet)const noexcept{const auto it=owners_.find(planet);return it==owners_.end()?0:it->second;}
+    uint64_t owner(uint64_t planet)const noexcept{return territories_.owner(planet);}
     uint64_t home(uint64_t player)const noexcept{
         const auto it=homes_.find(player);return it==homes_.end()?0:it->second;
     }
-    size_t owned_count(uint64_t player)const noexcept{
-        size_t count=0;for(const auto& [id,owner]:owners_)if(owner==player)++count;return count;
-    }
+    size_t owned_count(uint64_t player)const noexcept{return territories_.owned_count(player);}
     bool set_home(uint64_t player,uint64_t planet){
         if(!player||owner(planet)!=player)return false;
         homes_.insert_or_assign(player,planet);return true;
     }
     void clear_home(uint64_t player){homes_.erase(player);}
     bool transfer_planet(uint64_t planet,uint64_t from,uint64_t to){
-        const auto it=owners_.find(planet);
-        if(it==owners_.end()||it->second!=from||!players_.contains(to)||from==to)return false;
+        if(!players_.contains(to)||!territories_.transfer(planet,from,to))return false;
         if(home(from)==planet)homes_.erase(from);
-        it->second=to;return true;
+        return true;
     }
     uint64_t character_owner(uint64_t character)const noexcept{const auto it=character_owners_.find(character);return it==character_owners_.end()?0:it->second;}
     uint64_t player_for(std::string_view login)const noexcept{for(const auto& [id,p]:players_)if(p.login_key==login)return id;return 0;}
@@ -149,7 +149,7 @@ public:
     const auto& characters()const noexcept{return characters_;}
     const auto& placements()const noexcept{return placements_;}
     const auto& mounts()const noexcept{return mounts_;}
-    const auto& owners()const noexcept{return owners_;}
+    auto owners()const{return territories_.capture().owners;}
     const auto& homes()const noexcept{return homes_;}
     const auto& character_owners()const noexcept{return character_owners_;}
     const auto& spawns()const noexcept{return spawns_;}
@@ -169,6 +169,7 @@ private:
     std::map<uint64_t,CharacterRecord> characters_;
     std::map<uint64_t,PlanetPlacement> placements_;
     std::map<uint64_t,InstanceMount> mounts_;
-    std::map<uint64_t,uint64_t> owners_,homes_,character_owners_,spawns_;
+    gamekit::territory::TerritoryManager territories_;
+    std::map<uint64_t,uint64_t> homes_,character_owners_,spawns_;
 };
 }

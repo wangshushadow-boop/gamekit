@@ -22,13 +22,7 @@ bool is_facility(const HomeCatalog& catalog,uint32_t kind){
 }
 
 const nautilus_building* WorldSystem::reachable_facility(const ActorRuntime& player,uint64_t id)const{
-    if(id){const auto* b=construction_.reachable_building(player,id);return b&&is_facility(config_.home,b->kind)?b:nullptr;}
-    const nautilus_building* nearest=nullptr;double gap=config_.reach;
-    for(const auto& b:buildings())if(is_facility(config_.home,b.kind)&&construction_.reachable_building(player,b.id)){
-        const auto d=distance(player.pose.p,b.p)-building_radius(b.kind);
-        if(d<=gap){nearest=&b;gap=d;}
-    }
-    return nearest;
+    return construction_.reachable_building(player,id,is_facility);
 }
 namespace {
 uint32_t phase_code(production::JobState state){

@@ -335,9 +335,24 @@ int main(int argc,char** argv){
     // 从真实存档恢复到兔子旁，检查喂食使用 Inventory。
     LocalGame feeding(root,42);auto food=feeding.capture_player();food.stacks.push_back({"nautilus_berry",1,0,1,food.stacks.front().item_id+1});
     auto rabbit=feeding->snapshot().actors[1];food.p=rabbit.p;food.f=rabbit.f;
-    CHECK(feeding.restore_player_and_planet(food,feeding->capture_planet(0)));
+    // 同时可喂食和采摘时，先消耗已有的果实，再允许空手采摘。
+    auto garden=feeding->capture_planet(0);
+    garden.bushes.front().p=rabbit.p;
+    CHECK(feeding.restore_player_and_planet(food,garden));
     CHECK(feeding->submit_input(0,0,0,NAUTILUS_INTERACT)==0);feeding.update(20);
     CHECK(feeding->snapshot().berries==0&&feeding->snapshot().friendship==1);
+    CHECK(feeding->bushes().front().ready==0);
+    CHECK(feeding->submit_input(0,0,0,NAUTILUS_INTERACT)==0);feeding.update(20);
+    CHECK(feeding->snapshot().berries==1&&feeding->snapshot().friendship==1);
+    CHECK(feeding->bushes().front().ready>0&&(feeding->planet_state().collection_mask&NAUTILUS_FOUND_BERRY));
+    LocalGame reloaded_garden(root,42);
+    auto unknown_discovery=feeding.capture_player();
+    unknown_discovery.collection_mask=128;
+    CHECK(!reloaded_garden.restore_player_and_planet(unknown_discovery,garden));
+    garden.friendship=9007199254740992ULL;
+    CHECK(!reloaded_garden.restore_player_and_planet(food,garden));
+    CHECK(reloaded_garden.restore_player_and_planet(feeding.capture_player(),feeding->capture_planet(feeding->snapshot().tick)));
+    CHECK(reloaded_garden->snapshot().friendship==1&&reloaded_garden->planet_state().collection_mask==feeding->planet_state().collection_mask);
     // 固定站位触发真实 Combat、Character 与 Equipment 联动。
     LocalGame fighting(root,42);CHECK(fighting->equip_item(fighting->player_inventory().items.front().id)==0);daytime(fighting);auto combat_save=fighting.capture_player();
     const auto pose=place(4,-5,collision_config.radius);

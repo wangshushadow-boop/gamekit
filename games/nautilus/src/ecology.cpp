@@ -32,14 +32,18 @@ void WorldSystem::init_resources(){
 }
 void WorldSystem::update_ecology(){
     for(auto& player:actors_)if(player.character){
+        auto& collection=player.collection();
+        if(collection.complete())continue;
         const auto p=player.pose.p;
-        for(auto i:spatial_system_.actors_near(p,config_.reach,actors_.size())){
-            const auto& other=actors_[i];
-            if(other.kind!=NAUTILUS_PLAYER&&other.present()&&distance(p,other.pose.p)<=config_.reach)
-                player.collection_mask()|=other.kind==NAUTILUS_RABBIT?NAUTILUS_FOUND_RABBIT:NAUTILUS_FOUND_BEAST;
+        if(!collection.contains(NAUTILUS_FOUND_RABBIT|NAUTILUS_FOUND_BEAST)){
+            for(auto i:spatial_system_.actors_near(p,config_.reach,actors_.size())){
+                const auto& other=actors_[i];
+                if(other.kind!=NAUTILUS_PLAYER&&other.present()&&distance(p,other.pose.p)<=config_.reach)
+                    collection.discover(other.kind==NAUTILUS_RABBIT?NAUTILUS_FOUND_RABBIT:NAUTILUS_FOUND_BEAST);
+            }
         }
-        if(water_at(p))player.collection_mask()|=NAUTILUS_FOUND_WATER;
-        if(planet_.surface(p)==NAUTILUS_MOUNTAIN)player.collection_mask()|=NAUTILUS_FOUND_MOUNTAIN;
+        if(water_at(p))collection.discover(NAUTILUS_FOUND_WATER);
+        if(planet_.surface(p)==NAUTILUS_MOUNTAIN)collection.discover(NAUTILUS_FOUND_MOUNTAIN);
     }
 }
 nautilus_planet_state WorldSystem::planet_state(uint32_t weather,uint32_t collection_mask)const{

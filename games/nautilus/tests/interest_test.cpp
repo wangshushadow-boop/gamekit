@@ -20,16 +20,17 @@ void boundary(){
     for(auto& a:world.actors)cells.put(a.id,a.p,nautilus::Layer::actor);
     world.index_actors();
     Interest set;
+    const auto& members=set.subscriptions.members();
     const std::unordered_set<uint64_t> online{1,2,4,5};
     set.select(world,1,2,online);
-    check(set.entered.size()==4&&set.members.at(2).period==2&&set.members.at(3).period==5&&
-          set.members.at(4).period==10,"distance tiers");
+    check(set.delta.entered.size()==4&&members.at(2).period==2&&members.at(3).period==5&&
+          members.at(4).period==10,"distance tiers");
     check(set.players==std::vector<uint64_t>({1,2,4}),"player and NPC roster");
     std::unordered_map<uint64_t,int> counts;
     for(unsigned t=4;t<=102;t+=2){
         set.select(world,1,t,online);
-        for(auto id:set.updates)++counts[id];
-        check(set.entered.empty()&&set.left.empty(),"stable membership");
+        for(auto id:set.delta.updates)++counts[id];
+        check(set.delta.entered.empty()&&set.delta.left.empty(),"stable membership");
     }
     check(counts[2]==50&&counts[3]==20&&counts[4]==10,"delivery cadence");
     auto move=[&](double meters,unsigned tick){
@@ -41,24 +42,34 @@ void boundary(){
     world.actors[1].p=nautilus::scale(actor(2,30.01,radius_m).p,.9991);
     cells.put(2,world.actors[1].p,nautilus::Layer::actor);
     set.select(world,1,103,online);
-    check(set.members.at(2).period==rules.mid_ticks,"normalised AOI boundary");
+    check(members.at(2).period==rules.mid_ticks,"normalised AOI boundary");
     move(165,104);
-    check(set.members.contains(4),"inclusive retention radius");
+    check(members.contains(4),"inclusive retention radius");
     move(166,106);
-    check(set.left==std::vector<uint64_t>{4},"explicit removal");
+    check(set.delta.left==std::vector<uint64_t>{4},"explicit removal");
     move(158,108);
-    check(!set.members.contains(4),"hysteresis");
+    check(!members.contains(4),"hysteresis");
     move(149,110);
-    check(set.entered==std::vector<uint64_t>{4}&&std::count(set.updates.begin(),set.updates.end(),4),"reenter with baseline");
+    check(set.delta.entered==std::vector<uint64_t>{4}&&std::count(set.delta.updates.begin(),set.delta.updates.end(),4),"reenter with baseline");
     world.enemies[1]={5};
     set.select(world,1,112,online);
-    check(set.members.at(5).fighting&&set.members.at(5).period==2,"distant combat priority");
+    check(members.at(5).priority&&members.at(5).period==2,"distant combat priority");
+    auto limited=rules;
+    limited.motion_rows=1;
+    auto due=set.motion_updates(1,112,limited);
+    check(due.size()==1&&due.front().id==5,"remote motion priority and budget");
+    set.motion_sent[5]=112;
+    due=set.motion_updates(1,113,limited);
+    check(due.size()==1&&due.front().id==2,"independent motion clock");
     world.enemies.clear();
     set.fighting_until[5]=116;
     set.select(world,1,116,online);
-    check(set.members.contains(5),"hit retention");
+    check(members.contains(5),"hit retention");
     set.select(world,1,118,online);
-    check(!set.members.contains(5),"combat expiry");
+    check(!members.contains(5)&&!set.motion_sent.contains(5),"combat expiry");
+    world.enemies[1]={5};
+    set.select(world,1,120,online);
+    check(set.delta.entered==std::vector<uint64_t>{5},"priority reentry baseline");
 }
 void load(size_t count,bool dense){
     nautilus::SceneIndex cells(nautilus::SphericalSpace{radius_m},4);
@@ -79,12 +90,12 @@ void load(size_t count,bool dense){
         for(size_t i=0;i<count;++i){
             auto& view=views[i];
             view.select(world,i+1,tick,online);
-            check(view.updates.front()==i+1&&view.updates.size()<=rules.snapshot_rows,"per-peer budget");
-            rows+=view.updates.size();
+            check(view.delta.updates.front()==i+1&&view.delta.updates.size()<=rules.snapshot_rows,"per-peer budget");
+            rows+=view.delta.updates.size();
         }
     }
     const size_t expected=dense?count:1+2*size_t(150*count/(2*std::numbers::pi*radius_m));
-    for(const auto& view:views)check(view.members.size()==expected,"complete membership under budget");
+    for(const auto& view:views)check(view.subscriptions.members().size()==expected,"complete membership under budget");
     std::cout<<count<<(dense?" clustered":" spread")<<": members/peer="<<expected<<", rows at step 30="<<rows<<'\n';
 }
 }

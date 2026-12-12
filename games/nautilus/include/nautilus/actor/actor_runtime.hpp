@@ -1,6 +1,8 @@
 #pragma once
 #include "nautilus/actor/actor_command.hpp"
 #include "gamekit/actor/runtime.hpp"
+#include "gamekit/objective/objective.hpp"
+#include "gamekit/perception_memory/perception_memory.hpp"
 #include "nautilus/actor/motion_ports.hpp"
 #include "nautilus/actor/motion_types.hpp"
 #include "nautilus/actor/state_controller.hpp"
@@ -53,26 +55,27 @@ struct AbilityRuntime {
     nautilus_combat_debug attack_debug_{},last_attack_debug_{}; // 固定大小诊断计数，不做额外空间查询
     std::optional<AimRay> aim_ray_;
 };
-// 所有角色共享实例标识、球面位姿、受击状态及动作时钟；属性仍归 CharacterManager。
+// 目击信息由感知记忆维护，追击和局部搜索策略属于游戏。
 struct PursuitMemory {
-    ActorId target=0;
-    Pose clue; // 最后已知位置和移动方向
+    gamekit::perception_memory::Memory<Pose> sight;
     bool retaliating=false;
     std::optional<uint64_t> started;
     std::optional<uint64_t> blocked_since;
-    uint64_t observed=0;
-    std::optional<uint64_t> lost;
     Vec3 goal{},progress{};
     uint64_t progress_tick=0;
     unsigned probe=0;
 };
+
+// 图鉴条目和位号由游戏定义，存档和客户端共用这一映射。
+inline constexpr uint32_t collection_entries=NAUTILUS_FOUND_BERRY|NAUTILUS_FOUND_WOOD|NAUTILUS_FOUND_STONE|
+    NAUTILUS_FOUND_RABBIT|NAUTILUS_FOUND_BEAST|NAUTILUS_FOUND_WATER|NAUTILUS_FOUND_MOUNTAIN;
 
 // 运行壳引用本场景角色域的稳定节点，离场时先撤销运行壳。
 struct CharacterState {
     uint64_t id=0;
     ActorId actor=0;
     uint64_t wallet=0;
-    uint32_t collection_mask=0;
+    gamekit::objective::Discovery collection{collection_entries};
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
 };
 struct ActorRuntime : gamekit::actor::Runtime, MotionState {
@@ -81,8 +84,11 @@ struct ActorRuntime : gamekit::actor::Runtime, MotionState {
     explicit ActorRuntime(ActorId identity,gamekit::actor::ControllerBinding binding={}):Runtime{identity,binding}{}
     uint64_t acting_player_id()const noexcept{return present()&&mode!=NAUTILUS_REST?controller().player_id:0;}
     uint64_t wallet_id()const noexcept{return character?character->wallet:0;}
-    uint32_t& collection_mask()noexcept{return character?character->collection_mask:transient_collection_mask_;}
-    uint32_t collection_mask()const noexcept{return character?character->collection_mask:transient_collection_mask_;}
+    auto& collection()noexcept{return character?character->collection:transient_collection_;}
+    uint32_t collection_mask()const noexcept{
+        const auto& progress=character?character->collection:transient_collection_;
+        return static_cast<uint32_t>(progress.capture().found);
+    }
     Pose nest;
     uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
     ActorId target_id=0; // AI 目标，不是能力实例的锁定目标
@@ -147,7 +153,7 @@ private:
     double behavior_remaining_s_=0;
     // NPC 和客户端预测无需持久角色域，使用同一访问接口的本地状态。
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> transient_quickslots_{};
-    uint32_t transient_collection_mask_=0;
+    gamekit::objective::Discovery transient_collection_{collection_entries};
 };
 inline void report_action(ActorRuntime& actor,const ActorCommand& command,ActionRequestResult result,uint32_t phase=NAUTILUS_ACTION_REQUEST){
     if(!actor.control)return;

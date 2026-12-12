@@ -63,7 +63,7 @@ static const char* enemy_state(const ActorRuntime& a,const ActionSystem& actions
         case NAUTILUS_RECOVER:return "恢复";
         case NAUTILUS_STUNNED:return "眩晕";
     }
-    if(a.pursuit.lost)return "搜索";
+    if(a.pursuit.sight.lost_since())return "搜索";
     if(a.pursuit.blocked_since)return "追击受阻";
     switch(actions.execution(a).phase){
         case AbilityPhase::prepare:return "准备";

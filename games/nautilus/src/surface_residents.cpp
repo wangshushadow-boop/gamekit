@@ -105,7 +105,7 @@ bool SurfaceScene::unmount_character(uint64_t id)noexcept{
             (other.combat&&(other.combat->melee_target_.value_or(0)==actor_id||
              other.combat->attack_press_target_==actor_id||other.combat->projectile_target_==actor_id));
         if(targeted){action_system_.clear_actor_actions(other);other.target_id=0;other.ai_goal_valid=false;}
-        if(other.pursuit.target==actor_id)other.pursuit={};
+        if(other.pursuit.sight.target()==actor_id)other.pursuit={};
         if(other.ai_follow==actor_id||other.ai_observed_player==actor_id){other.ai_follow=other.ai_observed_player=0;other.ai_goal_valid=false;}
         if(other.control)std::erase_if(other.control->actions_,[&](const auto& command){
             return command.kind!=actor_switch_command&&command.locked_id==actor_id;

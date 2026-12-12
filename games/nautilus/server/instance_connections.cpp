@@ -65,16 +65,16 @@ void send_cartesian(const GameHost& world,const SceneRuntime& scene,const std::v
         const auto self=world.character_entity(p.player.binding.character_id);
         const auto center=online.at(self).position;
         std::vector<Row> rows;
-        std::unordered_map<EntityId,Subscription> members;
+        std::unordered_set<EntityId> members;
         for(const auto& hit:scene.cells().within(center,rules.leave_m,layer(Layer::actor))){
             const auto it=online.find(hit.id);
             if(it==online.end())continue;
             const auto delta=sub(center,hit.position);
-            if(!p.interest.members.contains(hit.id)&&dot(delta,delta)>rules.enter_m*rules.enter_m)continue;
+            if(!p.interest.cartesian_members.contains(hit.id)&&dot(delta,delta)>rules.enter_m*rules.enter_m)continue;
             rows.push_back({hit.id,it->second});
-            members.try_emplace(hit.id);
+            members.insert(hit.id);
         }
-        p.interest.members.swap(members);
+        p.interest.cartesian_members.swap(members);
         Projection out;
         out.map([&]{
             write_session(out,p,world);
@@ -122,11 +122,12 @@ void send_frame(SurfaceScene& g,const std::vector<InstanceConnection*>& peers,co
         auto& p=*peer;
         if(!p.player.binding.session)continue;
         const auto self=g.player_motion(p.player.binding.session)->id;
+        const auto& members=p.interest.subscriptions.members();
         for(size_t i=0;i<count;++i){
             const auto& hit=events[i];
             const bool personal=hit.attacker_id==self||hit.target_id==self;
             if(personal)p.interest.fighting_until[hit.attacker_id==self?hit.target_id:hit.attacker_id]=hit.tick+rules.combat_hold_ticks;
-            if(personal||p.interest.members.contains(hit.attacker_id)||p.interest.members.contains(hit.target_id)){
+            if(personal||members.contains(hit.attacker_id)||members.contains(hit.target_id)){
                 if(p.pending_hits.size()<256)p.pending_hits.push_back(hit);
                 else if(personal){
                     auto other=std::find_if(p.pending_hits.begin(),p.pending_hits.end(),[&](auto& h){return h.attacker_id!=self&&h.target_id!=self;});
@@ -195,21 +196,9 @@ void send_positions(SurfaceScene& g,const std::vector<InstanceConnection*>& peer
             }
         };
         send(self);
-        std::vector<uint64_t> due;
-        for(auto id:dest.interest.players){
-            const auto& sub=dest.interest.members.at(id);
-            if(id!=self&&tick>=sub.motion_sent+sub.period)due.push_back(id);
-        }
-        auto deadline=[&](uint64_t id){
-            const auto& sub=dest.interest.members.at(id);
-            const auto due_tick=sub.motion_sent+sub.period;
-            const uint64_t bonus=sub.fighting?rules.far_ticks:0;
-            return std::tuple{due_tick-std::min(due_tick,bonus),!sub.fighting,sub.period,id};
-        };
-        std::sort(due.begin(),due.end(),[&](auto a,auto b){return deadline(a)<deadline(b);});
-        for(size_t i=0;i<std::min<size_t>(rules.motion_rows,due.size());++i){
-            send(due[i]);
-            dest.interest.members.at(due[i]).motion_sent=tick;
+        for(const auto& row:dest.interest.motion_updates(self,tick,rules)){
+            send(row.id);
+            dest.interest.motion_sent[row.id]=tick;
         }
     }
 }

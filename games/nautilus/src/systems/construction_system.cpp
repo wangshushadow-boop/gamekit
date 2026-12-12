@@ -1,9 +1,11 @@
 #include "nautilus/systems/construction_system.hpp"
+#include "gamekit/interaction/interaction.hpp"
 #include "gamekit/placement/placement.hpp"
 #include "nautilus/systems/spatial_system.hpp"
 #include "nautilus/systems/player_assets_system.hpp"
 #include <algorithm>
 #include <cmath>
+#include <ranges>
 #include <stdexcept>
 #include <utility>
 
@@ -110,24 +112,31 @@ uint32_t ConstructionSystem::permissions(const ActorRuntime& actor,uint64_t id)c
     return access_.permissions(id,context(actor));
 }
 
-std::vector<nautilus_building>::const_iterator ConstructionSystem::nearest_building(Vec3 position,uint64_t id)const{
-    auto best = buildings_.end();
-    double nearest = config_.reach;
-    for(const auto& hit:spatial_.cells().range_candidates(position,nearest+spatial_.obstacle_extent(),layer(Layer::building))){
-        auto it=buildings_.begin()+hit.payload;
-        if (id && id != it->id) continue;
-        const double d = spatial_.distance(position, it->p) - spatial_.building_radius(it->kind);
-        if (d <= nearest) {
-            nearest = d;
-            best = it;
-        }
+std::vector<nautilus_building>::const_iterator ConstructionSystem::nearest_building(
+    Vec3 position,uint64_t id,BuildingFilter filter)const{
+    namespace interaction = gamekit::interaction;
+    const interaction::Query query{config_.reach,id};
+    const auto candidate = [&](size_t index){
+        const auto& b=buildings_.at(index);
+        return interaction::Candidate{.id=b.id,.distance=spatial_.distance(position,b.p),
+            .radius=spatial_.building_radius(b.kind),.available=!filter||filter(config_.home,b.kind)};
+    };
+    const auto& cells=spatial_.cells();
+    if(id){
+        const auto slot=cells.payload(id,Layer::building);
+        if(!slot||query.check(candidate(*slot))!=interaction::Error::none)return buildings_.end();
+        return buildings_.begin()+*slot;
     }
-    return best;
+    const auto hits=cells.range_candidates(position,config_.reach+spatial_.obstacle_extent(),layer(Layer::building));
+    // 空间结果按建筑槽位升序，逆序选择保留同距时取后者的规则。
+    const auto best=query.select(std::views::reverse(hits),[&](const auto& hit){return candidate(hit.payload);});
+    if(!best)return buildings_.end();
+    return buildings_.begin()+cells.payload(best.id,Layer::building).value();
 }
 
-const nautilus_building* ConstructionSystem::reachable_building(const ActorRuntime& actor,uint64_t id)const{
+const nautilus_building* ConstructionSystem::reachable_building(const ActorRuntime& actor,uint64_t id,BuildingFilter filter)const{
     if(!actor.acting_player_id())return nullptr;
-    const auto it=nearest_building(actor.pose.p,id);
+    const auto it=nearest_building(actor.pose.p,id,filter);
     return it==buildings_.end()?nullptr:&*it;
 }
 

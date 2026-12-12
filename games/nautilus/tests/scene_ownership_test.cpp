@@ -28,7 +28,22 @@ static void same_assets(const CharacterData& a,const CharacterData& b){
         CHECK(x.item_id==y.item_id&&x.definition_id==y.definition_id);
     }
 }
+static void check_planet_control(){
+    WorldDirectory world;
+    CHECK(world.add(PlayerRecord{101,{}})&&world.add(PlayerRecord{202,{}}));
+    CHECK(world.add(PlanetRecord{1})&&world.add(PlanetRecord{2,42,NAUTILUS_FOREST,true}));
+    CHECK(!world.own_planet(2,101)&&!world.own_planet(1,303));
+    CHECK(world.own_planet(1,101)&&world.set_home(101,1));
+    CHECK(!world.own_planet(1,202)&&!world.transfer_planet(1,202,101));
+    CHECK(world.home(101)==1&&world.owned_count(101)==1);
+    CHECK(world.transfer_planet(1,101,202));
+    CHECK(!world.home(101)&&!world.home(202)&&world.owner(1)==202);
+    CHECK(world.set_home(202,1)&&world.release_planet(1));
+    CHECK(!world.owner(1)&&!world.home(202)&&world.planets().at(1).abandoned);
+    CHECK(world.own_planet(1,101)&&!world.planets().at(1).abandoned);
+}
 int main(int argc,char** argv){
+    check_planet_control();
     CHECK(argc==2);
     const std::filesystem::path root=argv[1];
     GameHost world(root);
@@ -156,7 +171,14 @@ int main(int argc,char** argv){
     world.disconnect_player(202);
     same_assets(peer,world.capture_character(203));
     CHECK(world.attach_player(202,203,b));
+    // 领地归属与公共场景无关，读档重建后仍由原拥有者决定是否放弃。
+    CHECK(!world.claim_planet(101,77));
+    CHECK(world.create_planet({88,24,NAUTILUS_FOREST})&&world.place_planet(88,{universe,2000,0,0}));
+    CHECK(world.claim_planet(101,88)&&!world.claim_planet(202,88));
     auto restored=GameHost::restore(root,world.save());
+    CHECK(restored->directory().owner(88)==101&&restored->directory().home(101)==88);
+    CHECK(!restored->abandon_planet(202,88)&&restored->abandon_planet(101,88));
+    CHECK(!restored->directory().home(101)&&world.directory().owner(88)==101);
     const auto* pending=restored->organizations().invitation(202);
     CHECK(pending&&pending->organization==101&&!restored->organizations().membership(202));
     same_assets(before,restored->capture_character(102));

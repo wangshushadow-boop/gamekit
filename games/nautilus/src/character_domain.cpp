@@ -24,10 +24,11 @@ CharacterDomain::CharacterDomain(const std::filesystem::path& root,Config profil
 }
 bool CharacterDomain::create(uint64_t id,EntityId entity,const CharacterData* saved,bool starter){
     if(!id||records_.contains(id))return false;
-    if(saved&&(!std::isfinite(saved->hp)||saved->hp<=0||saved->collection_mask>127||
+    CharacterState handle;handle.id=id;handle.actor=entity;
+    if(saved&&(!std::isfinite(saved->hp)||saved->hp<=0||
+               !handle.collection.restore({saved->collection_mask,collection_entries})||
                (saved->stamina&&(!std::isfinite(*saved->stamina)||*saved->stamina<0))))return false;
     if(characters_.create(entity,"nautilus_player")!=ch::CharacterError::none)return false;
-    CharacterState handle;handle.id=id;handle.actor=entity;
     auto initialize=[&](){
         const auto count=saved&&!saved->bag_names.empty()?saved->bag_names.size():profile_.bag_count;
         if(!inventory_.create_actor_bags(handle.actor,count,saved?saved->bag_slots:0,saved?saved->bag_weight_g:0))return false;
@@ -38,7 +39,6 @@ bool CharacterDomain::create(uint64_t id,EntityId entity,const CharacterData* sa
                 !characters_.apply_resource_delta(handle.actor,"health",float(saved->hp-stats.value.resources.at("health"))))return false;
             if(saved->stamina&&(*saved->stamina>stats.value.effective_attributes.at("max_stamina")||
                 !characters_.apply_resource_delta(handle.actor,"stamina",float(*saved->stamina-stats.value.resources.at("stamina")))))return false;
-            handle.collection_mask=saved->collection_mask;
         }else if(inventory_.give(handle.actor,"nautilus_tool")!=inv::InventoryError::none||
                  (starter&&(!inventory_.grant_starter_items(handle.actor)||!inventory_.equip_starter_main_hand(handle.actor))))return false;
         handle.wallet=economy_.create_wallet(saved?saved->gold:profile_.player_gold);
@@ -101,7 +101,7 @@ CharacterData CharacterDomain::capture(uint64_t id)const{
     CharacterData data;data.entity_id=handle.actor;
     data.gold=economy_.balance(handle.wallet);
     data.hp=stats.value.resources.at("health");data.stamina=stats.value.resources.at("stamina");
-    data.collection_mask=handle.collection_mask;data.quickslots=handle.quickslots;
+    data.collection_mask=static_cast<uint32_t>(handle.collection.capture().found);data.quickslots=handle.quickslots;
     inventory_.capture(handle.actor,data);
     return data;
 }

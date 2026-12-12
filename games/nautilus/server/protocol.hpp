@@ -117,7 +117,7 @@ inline void snapshot(Projection& out,SurfaceScene& g,const SurfaceScene::LocalVi
     out.field("tick",view.tick);out.field("result",result);out.field("gold",view.inventory.state.gold);
     out.field("day",g.day_fraction());out.field("weather",g.planet_state().weather);
     out.field("online_count",online);
-    out.list("entered",interest.entered);out.list("left",interest.left);out.list("players",interest.players);
+    out.list("entered",interest.delta.entered);out.list("left",interest.delta.left);out.list("players",interest.players);
     if(include_map){
         out.map("map",[&]{
             const auto planet=g.planet_state();const auto& cfg=g.movement_config();
@@ -150,13 +150,13 @@ inline void snapshot(Projection& out,SurfaceScene& g,const SurfaceScene::LocalVi
     out.field("movement_scale",view.movement_scale);out.field("surface_scale",view.surface_scale);
     out.field("actor_simulation",view.actor_simulation);out.field("pending_item",view.pending);
     out.rows("items",view.inventory.items,[&](auto& x){out.row(x.id,x.definition_id,x.name,x.quantity,x.slot,x.target_slot,x.bag_index,x.slot_index);});
-    out.rows("actors",interest.updates,[&](auto id){
+    out.rows("actors",interest.delta.updates,[&](auto id){
         const auto index=world.indices.at(id);
         const auto& x=world.actors[index];const auto& col=world.colliders[index];
         out.row(x.id,x.p,x.f,x.kind,x.mode,x.hp,x.max_health,col.base,col.radius,col.height,g.can_attack_actor(view.self,x.id));
     });
     out.array("combat",[&]{
-        for(auto id:interest.updates){
+        for(auto id:interest.delta.updates){
             const auto it=world.combat_indices.find(id);
             if(it==world.combat_indices.end())continue;
             const auto& x=world.combat[it->second];
