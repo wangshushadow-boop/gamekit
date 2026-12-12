@@ -2,7 +2,13 @@ cmake_minimum_required(VERSION 3.20)
 project(GameKitConsumer LANGUAGES C CXX)
 include(CTest)
 set(MODULE "" CACHE STRING "单独接入的模块名")
-set(available actor movement simulation spatial character inventory equipment economy access_control organization faction spawn significance weather growth placement production action ability status_effect combat ai physics navigation)
+set(available
+    ability access_control action actor ai character combat
+    economy equipment faction growth interaction interest inventory
+    loot movement navigation objective organization perception_memory physics
+    placement production quest reputation reservation significance simulation
+    spatial spawn status_effect territory weather
+)
 if(NOT MODULE IN_LIST available)
     message(FATAL_ERROR "请选择 -DMODULE，支持 ${available}")
 endif()

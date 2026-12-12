@@ -6,10 +6,11 @@
 
 脚本检查 `<模块>.core` 和 `<模块>.demo` 已启用，运行该工程的全部 CTest 用例，再单独运行 Release 基准。某个模块失败时继续检查其他模块，最终返回非零退出码。临时目录自动清理，保留测量结果时请重定向标准输出和错误输出。独立构建采用各模块默认选项，根工程另行验证可选加载器、执行器和组合层。
 
-也可指定一组模块，只需准备所选模块的依赖。例如以下命令分别在七个空白工程中构建并验证。
+也可指定一组模块，只需准备所选模块的依赖。脚本为每个模块单独创建空白工程。
 
 ```sh
 python3 examples/standalone/verify.py organization faction spawn significance weather growth placement
+python3 examples/standalone/verify.py interaction interest perception_memory objective loot territory quest reservation reputation
 ```
 
 ## 单个模块
@@ -31,6 +32,8 @@ ctest --test-dir "$b" --output-on-failure --no-tests=error
 | ability | 核心仅依赖标准库，使用 `-DGAMEKIT_ABILITY_YAML=OFF` 可关闭 yaml-cpp 模板加载器 |
 | status_effect | 核心仅依赖标准库，使用 `-DGAMEKIT_STATUS_EFFECT_YAML=OFF` 可关闭 yaml-cpp 模板加载器 |
 | organization、faction、spawn、significance、weather、growth、placement | 仅依赖 C++20 标准库 |
+| interaction、interest、perception_memory、objective | 仅依赖 C++20 标准库 |
+| loot、territory、quest、reservation、reputation | 仅依赖 C++20 标准库 |
 | access_control | 仅依赖 C++20 标准库，权限位和组织成员信息由宿主提供 |
 | production | 核心仅依赖标准库，使用 `-DGAMEKIT_PRODUCTION_YAML=OFF` 可关闭 yaml-cpp 配方加载器 |
 | movement、spatial | 仓库的 `common/` 值类型和数学函数 |
