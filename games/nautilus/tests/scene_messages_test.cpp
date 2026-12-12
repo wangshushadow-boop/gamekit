@@ -1,5 +1,6 @@
 #include "../server/player_session.hpp"
 #include "../server/live_rules.hpp"
+#include "../server/scene_frames.hpp"
 #include <iostream>
 #include <cstdlib>
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
@@ -8,6 +9,18 @@ using Op=net::Operation;
 
 int main(int argc,char** argv){
     CHECK(argc==2);
+    lan::SceneFrames frames;
+    frames.prepare(42,1,{1});
+    CHECK(!frames.acknowledge(42,1));
+    frames.travel();
+    CHECK(!frames.busy()&&frames.pending().empty());
+    frames.prepare(42,2,{2});frames.sent();
+    frames.travel();
+    CHECK(frames.busy()&&!frames.acknowledge(41,3));
+    CHECK(frames.acknowledge(42,3)&&!frames.baseline_received());
+    frames.prepare(42,3,{3});frames.sent();
+    CHECK(frames.acknowledge(42,3)&&frames.baseline_received());
+    CHECK(!frames.acknowledge(42,3));
     const std::filesystem::path root=argv[1];
     GameHost world(root);
     world.bootstrap_world(42,22,NAUTILUS_FOREST);
@@ -62,6 +75,10 @@ int main(int argc,char** argv){
     CHECK(world.step_host()&&ack()==17);
     CHECK(world.set_scene_activity(origin.scene_id,SceneActivity::always));
     CHECK(send(Op::I,18,{0,0,0},0,true));
+    // 队列溢出时可靠操作仍能排空已有输入，不得丢失最后一次成功确认。
+    for(uint64_t serial=19;serial<=4114;++serial)CHECK(send(Op::I,serial,{0,0,0},0,true));
+    CHECK(send(Op::K,4115,{1,0},3)&&peer.asset_committed&&ack()==4113);
+    CHECK(send(Op::I,4116,{0,0,0},0,true));
     world.disconnect_player(original.player_id);
     lan::PlayerSession next;
     CHECK(next.join(world,true,std::string(64,'d')));

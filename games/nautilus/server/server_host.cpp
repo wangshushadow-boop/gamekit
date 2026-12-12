@@ -41,7 +41,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                 }
                 if(c.player.epoch!=before){
                     c.needs_map=true;c.interest={};c.pending_hits.clear();c.reset_action_feedback();c.rules_sent=0;
-                    c.rtc.baseline_received=false;
+                    c.frames.travel();
                 }
                 return ok;
             };
@@ -79,9 +79,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                             if(!packet || !packet->body_as_Command())return false;
                         }
                         if(const auto* ack=packet?packet->body_as_FrameAck():nullptr){
-                            if(fast || c.rtc.awaiting_frame!=ack->tick())return false;
-                            c.rtc.awaiting_frame.reset();
-                            c.rtc.baseline_received=true;
+                            if(fast || !c.frames.acknowledge(ack->tick(),c.player.epoch))return false;
                             c.last=Clock::now();
                             continue;
                         }
@@ -90,10 +88,10 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                         c.last=Clock::now();
                     }
                 }
-                if(!c.projection.empty()){
-                    try{c.rtc.frame(c.projection);}
+                if(!c.frames.pending().empty()){
+                    try{c.rtc.frame(c.frames.pending());}
                     catch(const std::exception& error){std::cerr<<"WebRTC 快照发送失败 "<<error.what()<<'\n';return false;}
-                    c.projection.clear();
+                    c.frames.sent();
                 }
                 return true;
             };

@@ -7,7 +7,7 @@
 #include <mutex>
 
 namespace nautilus::lan {
-// WebRTC 回调只移交连接。认证、读包和所有世界写入均在模拟线程完成。
+// WebRTC 回调只移交连接。认证、读包和场景消息投递均在宿主线程完成。
 class RtcListener {
 public:
     RtcListener(const char* address, int port);
@@ -29,8 +29,6 @@ struct RtcWire {
     std::shared_ptr<rtc::DataChannel> control,motion;
     std::string ticket,credential;
     bool answered=false;
-    std::optional<uint64_t> awaiting_frame;
-    bool baseline_received=false;
     std::vector<uint8_t> fragments;
     uint32_t fragment_total=0;
 };

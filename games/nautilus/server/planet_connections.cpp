@@ -45,10 +45,9 @@ void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,cons
                 }
             }
         }
-        if(!p.projection.empty() || p.rtc.awaiting_frame)continue;
+        if(p.frames.busy())continue;
         const auto view=g.player_view(p.player.binding.session,false).value();
         p.interest.select(world,self,view.tick,online);
-        p.rtc.awaiting_frame=view.tick;
         const bool include_map=p.needs_map||p.collision_revision!=g.physics_scene_revision();
         Projection out;
         out.map([&]{
@@ -88,7 +87,7 @@ void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,cons
                 const auto& a=entry.result;out.row(entry.tick,entry.actor,a.command,a.decision,a.phase,a.target,a.serial);
             });
         });
-        p.projection=out.finish();
+        p.frames.prepare(view.tick,p.player.epoch,out.finish());
         p.collision_revision=g.physics_scene_revision();
         p.pending_actions.clear();p.feedback_dropped=0;
         p.pending_hits.clear();
@@ -112,7 +111,7 @@ void send_positions(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,
             const auto it=packets.find(id);
             if(it==packets.end())return;
             const auto& sample=it->second;
-            if(!dest.rtc.baseline_received || dest.rtc.motion->bufferedAmount()>2048)return;
+            if(!dest.frames.baseline_received() || dest.rtc.motion->bufferedAmount()>2048)return;
             const auto& m=sample.motion;
             const auto vec=[](auto v){return net::Vector3d(v.x,v.y,v.z);};
             const auto pos=vec(m.pose.p),face=vec(m.pose.f),foot=vec(m.foot);

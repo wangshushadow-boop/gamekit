@@ -3,6 +3,7 @@
 #include "rtc_transport.hpp"
 #include "native_connection.hpp"
 #include "player_session.hpp"
+#include "scene_frames.hpp"
 
 namespace nautilus::lan {
 struct StampedActionResult {
@@ -13,7 +14,7 @@ struct PlanetConnection {
     explicit PlanetConnection(std::shared_ptr<rtc::WebSocket> socket):rtc(std::move(socket)){}
     RtcWire rtc;
     Clock::time_point last=Clock::now();
-    std::vector<uint8_t> projection;
+    SceneFrames frames;
     PlayerSession player;
     bool needs_map = true;
     uint64_t collision_revision = 0, rules_sent = 0;
