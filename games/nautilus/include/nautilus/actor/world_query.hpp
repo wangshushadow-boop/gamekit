@@ -1,6 +1,8 @@
 #pragma once
 #include "nautilus/actor/actor_runtime.hpp"
 #include "nautilus/systems/combat_geometry.hpp"
+#include <cmath>
+#include <optional>
 #include <vector>
 #include <utility>
 namespace nautilus {
@@ -33,6 +35,12 @@ struct ActorEffectPort {
     bool (*contact)(void*,ActorRuntime&,ActorId)=nullptr; // 自身能力的接触提交，仅权威场景实现
 };
 struct ActorAimFacts {Vec3 origin{};std::optional<Vec3> point;};
+inline Vec3 action_direction(Vec3 origin,std::optional<Vec3> target)noexcept{
+    if(!target)return {};
+    const auto d=sub(*target,origin);
+    const double length=std::sqrt(dot(d,d));
+    return length>1e-8?scale(d,1/length):Vec3{};
+}
 struct WorldRayContact {double distance=0;ActorId actor=0;bool hit=false,shield=false;};
 // 数据源仅枚举已知形状；最近接触、胶囊/盾面/障碍求交和同距仲裁只有这一份规则。
 class WorldRayTrace {

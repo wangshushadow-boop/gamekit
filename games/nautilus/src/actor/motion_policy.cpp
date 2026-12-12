@@ -1,5 +1,7 @@
 #include "nautilus/actor/motion_policy.hpp"
+#include "gamekit/movement/motion.hpp"
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 #include <utility>
 
@@ -64,12 +66,31 @@ MotionPlan arbitrate(Pose pose,std::optional<Vec3> walk,const MotionIntent& in,D
     }else plan.walk_forward.reset();
     return plan;
 }
+// 只在游戏层解释击退方向和持续时间，换参考系后再沿实际路径传输方向。
+MotionContribution advance_push(PushMotion& push,Pose pose,double dt,const ActorSpatialRules& space){
+    if(push.push_remaining_s<=1e-9||push.push_remaining_m<=1e-9)return {};
+    const auto step=gamekit::movement::step_distance(push.push_remaining_m,push.push_remaining_s,dt);
+    if(step.seconds==0)return {};
+    push.push_remaining_s-=step.seconds;
+    push.push_remaining_m-=step.distance_m;
+    push.push_direction=space.project(pose,push.push_direction);
+    return {MotionSource::forced,push.push_direction,step.distance_m,step.seconds,
+            std::numeric_limits<double>::infinity()};
+}
+
+Vec3 planned_delta(const MotionContribution& motion,Pose pose,const MotionPort& port){
+    if(!motion.active()||!(motion.limit_m>=0))return {};
+    double speed=motion.distance_m/motion.seconds;
+    if(port.adjust_speed)speed=port.adjust_speed(port.user,{pose.p,motion.direction},speed);
+    return gamekit::movement::displacement(motion.direction,speed,motion.seconds,motion.limit_m);
+}
+
 // 武装、轻量角色与自身冲撞共用唯一一次米制位移提交。物理可按场景及身体选择实现。
 Vec3 submit_plan(MotionState& actor,const MotionPlan& plan,const MotionPort& port,
-    const ActorSpatialRules& space,double dt,bool controlled,Impulse& force){
+    const ActorSpatialRules& space,double dt,bool controlled,PushMotion& force){
     const auto before=actor.pose;
-    const auto forced_delta=displacement(plan.forced,before,port.adjust_speed,port.user);
-    const auto primary_delta=displacement(plan.primary,before,port.adjust_speed,port.user);
+    const auto forced_delta=planned_delta(plan.forced,before,port);
+    const auto primary_delta=planned_delta(plan.primary,before,port);
     actor.pose.f=plan.facing.f;
     const auto launch=std::exchange(actor.requested_launch_velocity,{});
     if(controlled||actor.detached()||launch||plan.primary.active()||plan.forced.active()){
@@ -84,7 +105,7 @@ Vec3 submit_plan(MotionState& actor,const MotionPlan& plan,const MotionPort& por
     return primary_delta;
 }
 }
-bool step_motion(MotionState& actor,ActorMotionInput input,Impulse& impulse,Steering* control,
+bool step_motion(MotionState& actor,ActorMotionInput input,PushMotion& push,Steering* control,
           const MotionPort& port,const ActorSpatialRules& space,double dt){
     if(!std::isfinite(dt)||dt<=0)throw std::invalid_argument("运动步长必须为正");
     if(!port.submit)throw std::invalid_argument("运动步缺少提交回调");
@@ -95,7 +116,7 @@ bool step_motion(MotionState& actor,ActorMotionInput input,Impulse& impulse,Stee
         actor.attack_motion.requested_facing.reset();
     }
     const auto before=actor.pose;
-    auto force=consume_impulse(impulse,before,dt,space);
+    auto force=advance_push(push,before,dt,space);
     const auto& intent=input.intent;
     auto& dodge=input.dodge;
     const auto& attack=input.attack;
@@ -126,7 +147,7 @@ bool step_motion(MotionState& actor,ActorMotionInput input,Impulse& impulse,Stee
     }
     const auto walk=control&&input.continuous?control->walk_forward_:std::optional<Vec3>{};
     auto plan=arbitrate(actor.pose,walk,intent,dodge,force,approach,waiting,dt,space,autonomous);
-    const auto primary_delta=submit_plan(actor,plan,port,space,dt,input.continuous,impulse);
+    const auto primary_delta=submit_plan(actor,plan,port,space,dt,input.continuous,push);
     if(control&&input.continuous){
         control->walk_forward_=plan.walk_forward?std::optional<Vec3>(space.transport(before.p,actor.pose.p,*plan.walk_forward)):std::nullopt;
         if(dodge.command!=Curve::none)control->dodge_direction_=space.transport(before.p,actor.pose.p,dodge.direction);

@@ -1,25 +1,25 @@
-#include "gamekit/movement/controller.hpp"
-#include <iostream>
+#include "gamekit/movement/curve.hpp"
+#include "gamekit/movement/motion.hpp"
+#include <algorithm>
 #include <chrono>
+#include <cstdint>
+#include <iostream>
 using namespace gamekit::movement;
+
 uint64_t run(uint32_t count){
-    MotionBodyState body;
-    body.support.launch_axis={0,1,0};
-    double speed=0;
-    uint64_t landings=0;
+    Vec3 position{0,1,0},velocity{1,0,0};
+    uint64_t launches=0;
     for(uint32_t i=0;i<count;++i){
-        if(body.pose.p.y<=0){
-            body.request_launch(2.+6.*curve_progress(Curve::smooth,.01*(1+i%50),.5,{}));
-            speed=body.requested_launch_velocity.value().y;
-            body.requested_launch_velocity.reset();
-            ++landings;
+        if(position.y<=0){
+            velocity.y=2.+6.*curve_progress(Curve::smooth,.01*(1+i%50),.5);
+            ++launches;
         }
-        const auto next=vertical_step(body.pose.p.y,speed,9.81,.02);
-        body.pose.p=translate(body.pose.p,{1,0,0},.02);
-        body.pose.p.y=std::max(0.,next.height);
-        speed=next.speed;
+        const auto step=integrate(velocity,{0,-9.81,0},.02);
+        position=gamekit::math::add(position,step.delta);
+        position.y=std::max(0.,position.y);
+        velocity=step.velocity;
     }
-    return landings+static_cast<uint64_t>(body.pose.p.x);
+    return launches+static_cast<uint64_t>(position.x);
 }
 int main(){
     constexpr uint32_t count=100000;

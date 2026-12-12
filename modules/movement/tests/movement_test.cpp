@@ -1,35 +1,35 @@
-#include "gamekit/movement/controller.hpp"
-#include <stdexcept>
+#include "gamekit/movement/curve.hpp"
+#include "gamekit/movement/motion.hpp"
+#include <cmath>
+#include <limits>
+#include <numbers>
+
 using namespace gamekit::movement;
+bool close_to(double a,double b){return std::abs(a-b)<1e-9;}
+
 int main(){
-    static constexpr ActorSpatialRules::Operations ops{
-        [](const void*,Vec3 a,Vec3 b)noexcept{return std::abs(a.x-b.x);},
-        [](const void*,Vec3,Vec3)noexcept{return Vec3{1,0,0};},
-        [](const void*,Pose,Vec3 d)noexcept{return d;},
-        [](const void*,Pose&,double)noexcept{},
-        [](const void*,Vec3,Vec3,Vec3 d)noexcept{return d;},
-        [](const void*,Vec3 a,Vec3 b,Vec3)noexcept{return b.x-a.x;},
-        [](const void*,Pose,SpatialFrame,Vec3,SpatialFrame)noexcept{return SpatialRelation{3,3,0,{1,0,0}};},
-        [](const void*,const SpatialRelation& r,double stop)noexcept{return r.path_m-stop;},
-        [](const void*,Pose&,Vec3,double)noexcept{},
-        [](const void*,Pose,Vec3,Vec3 d,double)noexcept{return d;}
-    };
-    auto missing=ops;
-    missing.project=nullptr;
-    try{ActorSpatialRules invalid(nullptr,missing);return 10;}catch(const std::invalid_argument&){}
-    ActorSpatialRules space(nullptr,ops);
-    Impulse impulse{3,.3,{1,0,0}};
-    if(consume_impulse(impulse,{},-1,space).active()||impulse.push_remaining_m!=3)return 1;
-    const auto first=consume_impulse(impulse,{},.1,space);
-    if(std::abs(displacement(first,{}).x-1)>1e-9)return 2;
-    auto last=consume_impulse(impulse,{},.4,space);
-    if(std::abs(last.distance_m-2)>1e-9||impulse.push_remaining_m>1e-9)return 3;
-    last.limit_m=.75;
-    if(displacement(last,{},[](void*,Pose,double v){return v*2;}).x!=.75)return 4;
+    const auto first=step_distance(3,.3,.1);
+    const auto last=step_distance(3-first.distance_m,.3-first.seconds,.4);
+    if(!close_to(first.distance_m,1)||!close_to(last.distance_m,2)||!close_to(last.seconds,.2))return 1;
+    if(step_distance(3,.3,-1).seconds!=0||step_distance(3,0,.1).distance_m!=0)return 2;
+    if(displacement({1,0,0},10,.2,.75).x!=.75||displacement({0,0,1},-2,.5).z!=-1)return 3;
+
     const double samples[]={0,.25,1};
     if(curve_progress(Curve::sampled,.75,1,samples)!=.625||
-       curve_progress(Curve::smooth,.5,1,{})!=.5)return 5;
-    const auto v=vertical_step(0,4,10,.2);
-    if(std::abs(v.height-.6)>1e-9||v.speed!=2)return 6;
-    if(translate({1,2,3},{2,0,0},.5).x!=2)return 7;
+       curve_progress(Curve::smooth,.5,1)!=.5||curve_progress(Curve::linear,2,1)!=1)return 4;
+
+    const auto axis=integrate(4,-10,.2);
+    if(!close_to(axis.delta,.6)||axis.velocity!=2)return 5;
+    const auto free=integrate(Vec3{2,-1,3},{},.5);
+    if(free.delta.x!=1||free.delta.y!=-.5||free.delta.z!=1.5)return 6;
+    const auto accelerated=integrate(Vec3{1,0,4},{0,2,-10},.2);
+    if(!close_to(accelerated.delta.y,.04)||!close_to(accelerated.delta.z,axis.delta)||
+       accelerated.velocity.z!=axis.velocity)return 7;
+    const auto idle=integrate(2,3,std::numeric_limits<double>::quiet_NaN());
+    if(idle.delta!=0||idle.velocity!=2)return 8;
+
+    const auto tangent=project_on_plane({3,4,5},{1,0,0});
+    if(tangent.x!=0||tangent.y!=4||tangent.z!=5)return 9;
+    const auto turned=rotate_about_axis({1,0,2},{0,0,1},std::numbers::pi/2);
+    if(!close_to(turned.x,0)||!close_to(turned.y,1)||!close_to(turned.z,2))return 10;
 }

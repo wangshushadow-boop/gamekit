@@ -20,7 +20,7 @@ int main(){
     ActorSpatialRules space(nullptr,ops);
     MotionState body;
     Steering steering;
-    Impulse force{1,.1,{0,0,1}};
+    PushMotion force{1,.1,{0,0,1}};
     ActorMotionInput input;
     input.continuous=true;
     input.intent.walk=1;
@@ -47,7 +47,7 @@ int main(){
         b.pose.p=add(b.pose.p,s.delta);
         return true;
     };
-    Impulse none{};
+    PushMotion none{};
     step_motion(pending,{},none,nullptr,port,space,.1);
     if(calls!=1||pending.pose.p.x!=1||pending.requested_launch_velocity||pending.autonomous_motion.active())return 9;
     calls=0;
@@ -60,8 +60,6 @@ int main(){
     body.jump_motion.tick(true,.5,1);
     body.jump_motion.command(body,JumpInput::release,true,1,2,6);
     if(!body.requested_launch_velocity||body.requested_launch_velocity->y!=4)return 3;
-    const auto v=gamekit::movement::vertical_step(0,4,10,.2);
-    if(std::abs(v.height-.6)>1e-9||v.speed!=2)return 4;
     body.requested_launch_velocity.reset();
     body.attack_motion.request(body.pose.f,{1,0,0},2);
     input={};input.attack={42,1,5,0,0,true,false};input.intent.speed=5;

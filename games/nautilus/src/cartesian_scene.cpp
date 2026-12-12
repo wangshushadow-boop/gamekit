@@ -1,6 +1,6 @@
 #include "nautilus/cartesian_scene.hpp"
 #include "gamekit/actor/registry.hpp"
-#include "gamekit/movement/controller.hpp"
+#include "gamekit/movement/motion.hpp"
 
 namespace nautilus {
 namespace {
@@ -104,7 +104,8 @@ private:
         tick_+=frame.steps;
         for(auto& r:residents_){
             auto next=r.pose;
-            next.position=gamekit::movement::translate(next.position,r.velocity,motion_step_s*frame.steps);
+            const auto step=gamekit::movement::integrate(r.velocity,{},motion_step_s*frame.steps);
+            next.position=gamekit::math::add(next.position,step.delta);
             if(next.valid()){
                 cells_.put(r.id,Layer::actor,next.position);
                 r.pose=next;

@@ -1,11 +1,11 @@
 #pragma once
 #include "nautilus/actor/state_tags.hpp"
-#include "gamekit/movement/controller.hpp"
+#include "nautilus/actor/motion_types.hpp"
 #include <algorithm>
 #include <cmath>
 namespace nautilus {
 // 状态效果独立于动作时间线；NPC 硬直暂停原动作，玩家格挡硬直按规则中断动作。
-struct StatusState : gamekit::movement::Impulse {
+struct StatusState : PushMotion {
     double hit_stun=0,guard_stun=0,hit_stun_cooldown=0;
     double poise_damage=0;
     double invulnerable_s=0,super_armor_s=0;

@@ -1,3 +1,4 @@
+#include "gamekit/movement/motion.hpp"
 #include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/systems/spatial_system.hpp"
 #include "gamekit/spatial/navigation.hpp"
@@ -195,9 +196,9 @@ void SpatialSystem::move_vertical(ActorRuntime& actor,double dt)const{
            (actual[0]==0&&actual[1]!=0))throw std::runtime_error("invalid motion feedback");
         surface_height(actor)=actual[0];surface_vertical_speed(actor)=actual[1];
     }else{
-        const auto next=gamekit::movement::vertical_step(surface_height(actor),surface_vertical_speed(actor),gravity,dt);
-        surface_height(actor)=std::max(0.,next.height);
-        surface_vertical_speed(actor)=surface_height(actor)>0?next.speed:0;
+        const auto next=gamekit::movement::integrate(surface_vertical_speed(actor),-gravity,dt);
+        surface_height(actor)=std::max(0.,previous_height+next.delta);
+        surface_vertical_speed(actor)=surface_height(actor)>0?next.velocity:0;
     }
     // 跳到一半停在栏杆上时托住角色，走离栏杆后再自然落地。
     if(previous_height>=1.&&surface_height(actor)<1.){

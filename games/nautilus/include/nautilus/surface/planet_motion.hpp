@@ -1,4 +1,5 @@
 #pragma once
+#include "gamekit/movement/motion.hpp"
 #include "gamekit/physics/world.hpp"
 #include "nautilus/surface/motion_state.hpp"
 #include "nautilus/sphere.hpp"
@@ -20,12 +21,12 @@ bool step_planet_motion(gamekit::physics::World& world,MotionBodyState& state,bo
     const double ground=planet_radius+terrain_height(up)+surface_support_offset(state);
     // 支撑面承担静止角色的重力，防止在可行走斜坡上每步被推向坡底。
     const bool on_ground=surface_height(state)==0&&surface_vertical_speed(state)==0;
-    const double speed=integrate_gravity&&!on_ground?gamekit::movement::vertical_step(surface_height(state),surface_vertical_speed(state),gravity,dt).speed:0.;
+    // 仅提交末速度，位置由物理世界扫掠一次。
+    const double speed=integrate_gravity&&!on_ground
+        ?gamekit::movement::integrate(surface_vertical_speed(state),-gravity,dt).velocity:0.;
     const auto tangent_velocity=scale(delta,1./dt);
     const auto radial_velocity=scale(up,speed);
-    const Vec3 velocity{tangent_velocity.x+radial_velocity.x,
-                        tangent_velocity.y+radial_velocity.y,
-                        tangent_velocity.z+radial_velocity.z};
+    const auto velocity=add(tangent_velocity,radial_velocity);
     const auto result=world.move(vector(scale(up,ground+surface_height(state))),vector(up),body_radius,body_height,
                                  vector(velocity),dt,surface_height(state)==0&&surface_vertical_speed(state)<=0);
     const Vec3 foot{result.foot.x,result.foot.y,result.foot.z};

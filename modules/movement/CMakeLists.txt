@@ -1,4 +1,4 @@
-add_library(gamekit_movement STATIC src/controller.cpp)
+add_library(gamekit_movement STATIC src/motion.cpp)
 add_library(gamekit::movement ALIAS gamekit_movement)
 target_compile_features(gamekit_movement PUBLIC cxx_std_20)
 target_include_directories(gamekit_movement PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

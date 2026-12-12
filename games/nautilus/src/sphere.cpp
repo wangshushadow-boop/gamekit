@@ -1,5 +1,5 @@
 #include "nautilus/sphere.hpp"
-#include <algorithm>
+#include "gamekit/movement/motion.hpp"
 #include <cmath>
 namespace nautilus {
 namespace {
@@ -8,7 +8,7 @@ Vec3 cross(Vec3 a,Vec3 b) noexcept {return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*
 Vec3 unit(Vec3 a) noexcept {const auto n=std::hypot(a.x,a.y,a.z);return n>1e-15?scale(a,1/n):Vec3{};}
 }
 Vec3 toward(Vec3 a,Vec3 b) noexcept {
-    auto tangent=unit(mix(b,1,a,-dot(a,b)));
+    auto tangent=unit(gamekit::movement::project_on_plane(b,a));
     if(dot(tangent,tangent)<.5) tangent=unit(cross(a,std::abs(a.y)>.9?Vec3{1,0,0}:Vec3{0,1,0}));
     return tangent;
 }
@@ -20,7 +20,10 @@ Vec3 transport_tangent(Vec3 from,Vec3 to,Vec3 tangent) noexcept {
     return toward(to,mix(tangent,1,sum,-dot(tangent,to)/denominator));
 }
 bool valid_pose(Pose p) noexcept {return valid_unit(p.p)&&valid_unit(p.f)&&std::abs(dot(p.p,p.f))<.001;}
-void turn(Pose& p,double a) noexcept {p.f=unit(mix(p.f,std::cos(a),cross(p.f,p.p),std::sin(a)));}
+void turn(Pose& p,double a) noexcept {
+    // 地表转向约定为绕外法线顺时针转动。
+    p.f=unit(gamekit::movement::rotate_about_axis(p.f,p.p,-a));
+}
 void advance(Pose& p,double arc) noexcept {
     const auto old=p;
     p.p=unit(mix(old.p,std::cos(arc),old.f,std::sin(arc)));

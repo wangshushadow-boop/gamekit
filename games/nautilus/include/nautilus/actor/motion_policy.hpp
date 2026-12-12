@@ -1,24 +1,13 @@
 #pragma once
-#include "gamekit/movement/controller.hpp"
+#include "gamekit/movement/curve.hpp"
+#include "nautilus/actor/motion_types.hpp"
+#include "nautilus/actor/spatial_rules.hpp"
+#include <algorithm>
+#include <cmath>
+#include <span>
 
 namespace nautilus {
-using gamekit::movement::Vec3;
-using gamekit::movement::Pose;
-using gamekit::movement::add;
-using gamekit::movement::scale;
-using gamekit::movement::dot;
-using gamekit::movement::ActorSpatialRules;
-using gamekit::movement::SpatialRelation;
-using gamekit::movement::SpatialFrame;
-using gamekit::movement::MotionContact;
-using gamekit::movement::MotionBodyState;
-using gamekit::movement::MotionStep;
-using gamekit::movement::MotionSource;
-using gamekit::movement::MotionContribution;
-using gamekit::movement::MotionFeedback;
-using gamekit::movement::Impulse;
 using gamekit::movement::Curve;
-using gamekit::movement::action_direction;
 
 // 接敌及攻击转向的运动状态。动作域仅发出取消请求、读取进度。
 struct AttackMotionState {
@@ -121,13 +110,13 @@ struct MotionState : MotionBodyState {
 // 回调只在当前步内同步使用。提交者把碰撞后的真实位姿写回同一份状态。
 struct MotionPort {
     void* user=nullptr;
-    gamekit::movement::SpeedAdjustment adjust_speed=nullptr;
+    double (*adjust_speed)(void*,Pose,double)=nullptr;
     bool (*submit)(void*,MotionBodyState&,const MotionStep&,double)=nullptr;
     SpatialFrame (*frame)(void*)=nullptr;
     std::optional<MotionTarget> (*target)(void*,uint64_t)=nullptr;
     bool partial_world=false,restore_idle_facing=false;
 };
-bool step_motion(MotionState&,ActorMotionInput,Impulse&,Steering*,const MotionPort&,const ActorSpatialRules&,double dt);
+bool step_motion(MotionState&,ActorMotionInput,PushMotion&,Steering*,const MotionPort&,const ActorSpatialRules&,double dt);
 void prepare_facing(MotionState&,const AttackMotionFacts&,const MotionPort&,const ActorSpatialRules&,double dt);
 void finish_facing(MotionState&,const AttackMotionFacts&,const MotionPort&,const ActorSpatialRules&,double previous,double elapsed);
 }
