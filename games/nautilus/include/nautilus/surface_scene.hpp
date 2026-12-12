@@ -29,7 +29,6 @@
 #include "gamekit/character/character_manager.hpp"
 #include "gamekit/inventory/inventory_manager.hpp"
 #include "gamekit/composition/loadouts.hpp"
-#include "gamekit/combat/combat_calculator.hpp"
 #include "gamekit/ai/ai_calculator.hpp"
 #include "gamekit/spatial/spatial_query.hpp"
 #include "gamekit/economy/economy_manager.hpp"

@@ -71,17 +71,32 @@ foreach(file equipment-client.js)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/bindings/${file}" "${GAMEKIT_WEB_SITE_DIR}/${file}" COPYONLY)
 endforeach()
 
+# XZ 平面筛选可独立使用，不需要构建网格或加载战斗规则。
+set(SPATIAL_DIR "${GAMEKIT_ROOT}/modules/spatial")
+add_executable(spatial "${SPATIAL_DIR}/src/spatial_api.cpp")
+target_include_directories(spatial PRIVATE "${SPATIAL_DIR}/include")
+set_target_properties(spatial PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
+target_link_options(spatial PRIVATE
+    --no-entry "-sMODULARIZE=1" "-sEXPORT_NAME=createSpatialModule"
+    "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1"
+    "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
+    "-sEXPORTED_FUNCTIONS=['_spatial_query_targets','_malloc','_free']"
+)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/bindings/spatial-client.js" "${GAMEKIT_WEB_SITE_DIR}/spatial-client.js" COPYONLY)
+
 # Combat 是独立计算库，组合层只传数值，不跨 WASM 实例传指针。
 set(COMBAT_DIR "${GAMEKIT_ROOT}/modules/combat")
-add_executable(combat "${COMBAT_DIR}/src/combat_calculator.cpp" "${COMBAT_DIR}/src/template_loader.cpp" "${COMBAT_DIR}/src/combat_api.cpp")
-target_include_directories(combat PRIVATE "${COMBAT_DIR}/include")
-target_link_libraries(combat PRIVATE yaml-cpp::yaml-cpp)
+set(GAMEKIT_COMBAT_YAML ON)
+set(GAMEKIT_COMBAT_API OFF)
+add_subdirectory("${COMBAT_DIR}" combat_core EXCLUDE_FROM_ALL)
+add_executable(combat "${COMBAT_DIR}/src/combat_api.cpp" "${COMBAT_DIR}/src/combat_yaml_api.cpp")
+target_link_libraries(combat PRIVATE gamekit::combat_yaml)
 set_target_properties(combat PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
 target_link_options(combat PRIVATE
     --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createCombatModule"
     "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
     "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
-    "-sEXPORTED_FUNCTIONS=['_combat_create_context','_combat_destroy_context','_combat_load_template','_combat_get_rule','_combat_calculate_hit','_combat_calculate_damage','_combat_calculate_defense','_combat_calculate_effect','_combat_query_targets','_combat_resolve_attack','_combat_resolve_attacks','_combat_get_attack_input_stride','_combat_get_attack_result_stride','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_combat_create_context','_combat_destroy_context','_combat_load_template','_combat_get_rule','_combat_calculate_hit','_combat_calculate_damage','_combat_calculate_defense','_combat_resolve_attack','_combat_resolve_attacks','_combat_get_attack_input_stride','_combat_get_attack_result_stride','_malloc','_free']"
     "SHELL:--embed-file \"${COMBAT_DIR}/templates/example.yaml@/combat/example.yaml\""
     "SHELL:--embed-file \"${COMBAT_DIR}/templates/armor_ratio.yaml@/combat/armor_ratio.yaml\""
 )

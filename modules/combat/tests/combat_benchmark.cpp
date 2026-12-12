@@ -1,4 +1,4 @@
-#include "gamekit/combat/combat_calculator.hpp"
+#include "gamekit/combat/resolver.hpp"
 #include <algorithm>
 #include <chrono>
 #include <iostream>

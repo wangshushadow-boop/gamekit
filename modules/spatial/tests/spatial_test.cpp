@@ -1,4 +1,6 @@
 #include "gamekit/spatial/spatial_index.hpp"
+#include "gamekit/spatial/target_query.hpp"
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -16,6 +18,23 @@ struct Layers {
 }
 
 int main(){
+    const std::array<TargetCandidate, 5> candidates{{{1,0,0}, {2,0,2}, {3,2,0}, {4,0,-2}, {5,0,3}}};
+    TargetQuery query{SPATIAL_TARGET_CIRCLE, 0, 0, 0, 0, 2, 0};
+    std::array<std::uint32_t, 5> mask{};
+    if (query_targets(query, candidates, mask) != SPATIAL_OK ||
+        mask != std::array<std::uint32_t, 5>{1,1,1,1,0}) return 1;
+    query.shape = SPATIAL_TARGET_SECTOR;
+    query.forward_z = 5;
+    query.half_angle_deg = 90;
+    if (query_targets(query, candidates, mask) != SPATIAL_OK ||
+        mask != std::array<std::uint32_t, 5>{1,1,1,0,0}) return 1;
+    query.half_angle_deg = 0;
+    if (query_targets(query, candidates, mask) != SPATIAL_OK ||
+        mask != std::array<std::uint32_t, 5>{1,1,0,0,0}) return 1;
+    query.forward_z = 0;
+    if (query_targets(query, candidates, mask) != SPATIAL_INVALID_ARGUMENT ||
+        mask != std::array<std::uint32_t, 5>{1,1,0,0,0}) return 1;
+
     SpatialIndex grid{CartesianSpace{},4.};
     grid.put(9,{1,0,0});
     grid.put(3,{-1,0,0});

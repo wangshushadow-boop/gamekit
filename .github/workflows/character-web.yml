@@ -7,6 +7,7 @@ on:
       - 'modules/inventory/**'
       - 'modules/equipment/**'
       - 'modules/combat/**'
+      - 'modules/spatial/**'
       - 'modules/ai/**'
       - 'modules/economy/**'
       - 'examples/**'

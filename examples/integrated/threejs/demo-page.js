@@ -137,11 +137,13 @@ function attackTarget(source,target){
             damage:{attack:source.attack,critical_roll:.5},
             defense:{defense:target.defense,resistance:0,block_rate:0,block_damage_multiplier:.5,block_roll:.5}});
         if(!result.hit){$('last-damage').textContent='0';status('未命中：距离或朝向不符合规则');return;}
-        const effect=combat.effect(target.health,target.max_health,-result.final_damage);
-        const code=client.applyHealth(target.id,effect.applied_delta);
+        const code=client.applyHealth(target.id,-result.final_damage);
         if(code)throw new Error('Character 结算失败 '+code);
-        refresh();$('last-damage').textContent=String(-effect.applied_delta);
-        status('命中 · 实际伤害 '+(-effect.applied_delta)+(effect.depleted?' · 目标死亡':''));
+        refresh();
+        const updated=target.id===enemyId?enemy:state.character;
+        const damage=target.health-updated.health;
+        $('last-damage').textContent=String(damage);
+        status('命中 · 实际伤害 '+damage+(!updated.alive?' · 目标死亡':''));
     }catch(e){status(e.message,true);}
 }
 (async()=>{

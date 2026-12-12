@@ -34,6 +34,7 @@ if [[ "$mode" != native ]]; then
     node examples/character/threejs/smoke.cjs build/web/site
     node examples/inventory/threejs/inventory-smoke.cjs build/web/site
     node examples/equipment/threejs/equipment-smoke.cjs build/web/site
+    node examples/spatial/threejs/spatial-smoke.cjs build/web/site
     node examples/combat/threejs/combat-smoke.cjs build/web/site
     node examples/ai/threejs/ai-smoke.cjs build/web/site
     node examples/economy/threejs/economy-smoke.cjs build/web/site

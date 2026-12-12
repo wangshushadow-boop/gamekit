@@ -1,6 +1,22 @@
 #pragma once
-#include "combat_types.hpp"
+
+#include "combat_yaml_api.h"
+#include "types.hpp"
 #include <filesystem>
+#include <string>
+
 namespace gamekit::combat {
-Result<CombatDefinition> load_template(const std::filesystem::path& path,std::string* diagnostic=nullptr);
+struct CombatDefinition {
+    std::uint32_t schema_version = 1;
+    std::string id;
+    Rule rule{};
+};
+
+struct TemplateResult {
+    Error error = COMBAT_OK;
+    CombatDefinition value{};
+    explicit operator bool() const noexcept { return error == COMBAT_OK; }
+};
+
+[[nodiscard]] TemplateResult load_template(const std::filesystem::path& path, std::string* diagnostic = nullptr);
 }

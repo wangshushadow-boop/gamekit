@@ -1,6 +1,6 @@
 #pragma once
 #include "nautilus/nautilus_api.h"
-#include "gamekit/combat/combat_calculator.hpp"
+#include "gamekit/combat/types.hpp"
 #include "gamekit/character/character_manager.hpp"
 #include <map>
 #include <optional>

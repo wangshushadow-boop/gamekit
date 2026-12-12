@@ -56,31 +56,16 @@
             })));
         }
         resolveBatch(r,inputs){
-            if(!inputs.length)return [];
-            return this.withBuffer(48,rule=>this.withBuffer(inputs.length*48,input=>this.withBuffer(inputs.length*28,out=>{
-                this.writeRule(rule,r);inputs.forEach((i,k)=>this.writeInput(input+k*48,i));
-                check(this.wasm._combat_resolve_attacks(rule,input,inputs.length,out));
-                return inputs.map((_,k)=>this.readResult(out+k*28));
-            })));
-        }
-        effect(current_value,max_value,delta){
-            return this.withBuffer(12,input=>this.withBuffer(12,out=>{
-                const v=this.view(input,12);[current_value,max_value,delta].forEach((n,k)=>v.setFloat32(k*4,n,true));
-                check(this.wasm._combat_calculate_effect(input,out));const o=this.view(out,12);
-                return {new_value:o.getFloat32(0,true),applied_delta:o.getFloat32(4,true),depleted:o.getUint32(8,true)!==0};
-            }));
-        }
-        query(q,candidates){
-            return this.withBuffer(28,query=>{
-                const v=this.view(query,28);v.setUint32(0,q.shape,true);
-                [q.origin_x,q.origin_z,q.forward_x??0,q.forward_z??0,q.radius_m,q.half_angle_deg??0].forEach((n,k)=>v.setFloat32(4+k*4,n,true));
-                if(!candidates.length){check(this.wasm._combat_query_targets(query,0,0,0));return [];}
-                return this.withBuffer(candidates.length*16,input=>this.withBuffer(candidates.length*4,out=>{
-                    const data=this.view(input,candidates.length*16);
-                    candidates.forEach((c,k)=>{data.setBigUint64(k*16,BigInt(c.id),true);data.setFloat32(k*16+8,c.x,true);data.setFloat32(k*16+12,c.z,true);});
-                    check(this.wasm._combat_query_targets(query,input,candidates.length,out));
-                    const result=this.view(out,candidates.length*4);
-                    return candidates.map((_,k)=>result.getUint32(k*4,true)!==0);
+            return this.withBuffer(48,rule=>{
+                this.writeRule(rule,r);
+                if(!inputs.length){
+                    check(this.wasm._combat_resolve_attacks(rule,0,0,0));
+                    return [];
+                }
+                return this.withBuffer(inputs.length*48,input=>this.withBuffer(inputs.length*28,out=>{
+                    inputs.forEach((i,k)=>this.writeInput(input+k*48,i));
+                    check(this.wasm._combat_resolve_attacks(rule,input,inputs.length,out));
+                    return inputs.map((_,k)=>this.readResult(out+k*28));
                 }));
             });
         }

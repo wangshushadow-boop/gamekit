@@ -1,4 +1,4 @@
-#include "gamekit/combat/combat_calculator.hpp"
+#include "gamekit/combat/combat.hpp"
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -46,10 +46,6 @@ int main(){
     CHECK(calculate_hit(r,i.hit,hit)==0&&hit==1);
     DamageResult damage{};CHECK(calculate_damage(r,i.damage,damage)==0&&damage.raw_damage==20);
     DefenseResult defense{};CHECK(calculate_defense(r,20,{5,0,0,.5f,.5f},defense)==0&&defense.final_damage==15);
-    EffectResult effect{};CHECK(calculate_effect({15,100,-20},effect)==0&&effect.new_value==0&&effect.applied_delta==-15&&effect.depleted);
-    CHECK(calculate_effect({0,100,-10},effect)==0&&!effect.depleted);
-    CHECK(calculate_effect({90,100,20},effect)==0&&effect.new_value==100&&effect.applied_delta==10);
-    CHECK(calculate_effect({101,100,0},effect)==COMBAT_INVALID_ARGUMENT);
     i.damage.attack=-1;CHECK(resolve_attack(r,i,out)==COMBAT_INVALID_ARGUMENT&&out.error==COMBAT_INVALID_ARGUMENT);
     i.damage.attack=std::numeric_limits<float>::max();r.damage_multiplier=2;
     CHECK(resolve_attack(r,i,out)==COMBAT_OVERFLOW&&out.error==COMBAT_OVERFLOW);
@@ -60,17 +56,13 @@ int main(){
     CHECK(resolve_attacks(r,inputs,std::span<AttackResult>{rows}.first(2))==COMBAT_INVALID_ARGUMENT);
     CHECK(resolve_attacks(r,{},{})==0);
     auto invalid=r;invalid.armor_scale=0;CHECK(resolve_attacks(invalid,inputs,rows)==COMBAT_INVALID_ARGUMENT&&rows[0].final_damage==15);
-    const std::array<TargetCandidate,5> candidates{{{1,0,0},{2,0,2},{3,2,0},{4,0,-2},{5,0,3}}};
-    TargetQuery q{COMBAT_TARGET_CIRCLE,0,0,0,0,2,0};
-    std::array<uint32_t,5> mask{};
-    CHECK(query_targets(q,candidates,mask)==0);
-    CHECK((mask==std::array<uint32_t,5>{1,1,1,1,0}));
-    q.shape=COMBAT_TARGET_SECTOR;q.forward_z=5;q.half_angle_deg=90;
-    CHECK(query_targets(q,candidates,mask)==0);
-    CHECK((mask==std::array<uint32_t,5>{1,1,1,0,0}));
-    q.half_angle_deg=0;CHECK(query_targets(q,candidates,mask)==0);
-    CHECK((mask==std::array<uint32_t,5>{1,1,0,0,0}));
-    q.forward_z=0;CHECK(query_targets(q,candidates,mask)==COMBAT_INVALID_ARGUMENT);
-    CHECK((mask==std::array<uint32_t,5>{1,1,0,0,0}));
+    // 批量中每一行都必须与同一输入单独结算的结果一致，包括错误行。
+    for (std::size_t n = 0; n < inputs.size(); ++n) {
+        AttackResult single{};
+        CHECK(resolve_attack(r, inputs[n], single) == rows[n].error);
+        CHECK(single.hit == rows[n].hit && single.critical == rows[n].critical && single.blocked == rows[n].blocked);
+        CHECK(single.raw_damage == rows[n].raw_damage && single.damage_reduction == rows[n].damage_reduction &&
+              single.final_damage == rows[n].final_damage);
+    }
     std::cout<<"combat pure calculation tests passed\n";
 }

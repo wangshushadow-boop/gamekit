@@ -9,6 +9,7 @@ SITE = Path(__file__).resolve().parents[1] / "build/web/site"
 
 def check_site():
     required = ["index.html", "character.wasm", "inventory.wasm", "equipment.wasm", "combat.wasm",
+                "spatial.wasm", "spatial.js", "spatial-client.js",
                 "ai.wasm", "economy.wasm", "demo.html", "nautilus/index.html", "nautilus/main.js",
                 "vendor/three.module.js", "vendor/addons/loaders/GLTFLoader.js", "vendor/addons/loaders/DRACOLoader.js",
                 "vendor/addons/libs/draco/draco_decoder.js", "vendor/addons/libs/draco/draco_decoder.wasm", "vendor/addons/libs/draco/draco_wasm_wrapper.js",

@@ -1,5 +1,5 @@
 #include "gamekit/combat/template_loader.hpp"
-#include "gamekit/combat/combat_calculator.hpp"
+#include "gamekit/combat/rule.hpp"
 #include <yaml-cpp/yaml.h>
 #include <algorithm>
 #include <cstdint>
@@ -47,7 +47,7 @@ template<class T> T read_number(const YAML::Node& node) {
 }
 }
 
-Result<CombatDefinition> load_template(const std::filesystem::path& path,std::string* diagnostic){
+TemplateResult load_template(const std::filesystem::path& path,std::string* diagnostic){
     if(diagnostic)diagnostic->clear();
     std::ifstream stream(path);
     if(!stream){if(diagnostic)*diagnostic="无法打开配置文件";return {COMBAT_IO_ERROR};}

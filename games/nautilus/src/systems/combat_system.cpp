@@ -1,17 +1,16 @@
 #include "nautilus/systems/combat_system.hpp"
 #include "nautilus/systems/combat_relations.hpp"
 #include "nautilus/systems/action_system.hpp"
+#include "gamekit/combat/resolver.hpp"
 #include "gamekit/combat/template_loader.hpp"
 #include <algorithm>
 #include <cmath>
-#include <limits>
-#include <numbers>
 #include <stdexcept>
 #include <utility>
 
 namespace nautilus {
 namespace {
-[[maybe_unused]] void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
+void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 namespace co=gamekit::combat;
@@ -64,9 +63,8 @@ std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterM
     HitSettlement out;
     require(co::resolve_attack(rule,input,out.attack)==COMBAT_OK,"combat resolve");
     if(!out.attack.hit)return {};
-    co::EffectResult effect{};
-    require(co::calculate_effect({to.value.resources.at("health"),to.value.effective_attributes.at("max_health"),-out.attack.final_damage},effect)==COMBAT_OK,"combat effect");
-    out.health=value(characters.apply_resource_delta(target,"health",effect.applied_delta));
+    // Character 统一处理资源上下限和死亡，实际伤害取提交前后的生命差。
+    out.health = value(characters.apply_resource_delta(target, "health", -out.attack.final_damage));
     out.damage=std::max(0.f,to.value.resources.at("health")-out.health.current);
     if(a.combat&&!reaction.launched&&!reaction.innate)++a.combat->attack_debug_.applied_hits;
     const auto& result=out.attack;const auto& change=out.health;

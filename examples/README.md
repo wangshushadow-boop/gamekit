@@ -61,6 +61,7 @@ JS 分配 BigInt 角色编号，使用 `demo_character_get_snapshots` 一次读�
 | character/threejs | / | smoke.cjs、browser-smoke.cjs |
 | inventory/threejs | /inventory.html | inventory-smoke.cjs、inventory-browser-smoke.cjs |
 | equipment/threejs | /equipment.html | equipment-smoke.cjs、equipment-browser-smoke.cjs |
+| spatial/threejs | 独立 XZ 圆形与扇形筛选 | spatial-smoke.cjs |
 | combat/threejs | /demo.html 的战斗功能 | combat-smoke.cjs、combat-browser-smoke.cjs |
 | ai/threejs | 无独立页面 | ai-smoke.cjs |
 | economy/threejs | 无独立页面 | economy-smoke.cjs |

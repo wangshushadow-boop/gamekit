@@ -3,8 +3,11 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     # 部分中文 MSVC 环境中 Ninja 读不到 /showIncludes。显式跟踪布局头，
     # 避免同一个 DLL 中的目标文件按不同偏移读取 Game 或 Config。
     file(GLOB_RECURSE nautilus_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.hpp")
-    file(GLOB action_headers CONFIGURE_DEPENDS "${GAMEKIT_ROOT}/modules/action/include/gamekit/action/*.hpp")
-    list(APPEND nautilus_headers ${action_headers})
+    file(GLOB module_headers CONFIGURE_DEPENDS
+        "${GAMEKIT_ROOT}/modules/action/include/gamekit/action/*.hpp"
+        "${GAMEKIT_ROOT}/modules/combat/include/gamekit/combat/*.h"
+        "${GAMEKIT_ROOT}/modules/combat/include/gamekit/combat/*.hpp")
+    list(APPEND nautilus_headers ${module_headers})
     set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
         tests/local_players_test.cpp tests/combat_geometry_test.cpp tests/combatants_test.cpp tests/dynamic_gear_test.cpp tests/shared_combat_test.cpp tests/system_boundaries_test.cpp tests/inventory_revision_test.cpp tests/lod_test.cpp tests/scheduler_test.cpp tests/spatial_index_test.cpp tests/performance_benchmark.cpp tests/state_controller_test.cpp tests/ability_test.cpp tests/actor_runtime_test.cpp tests/actor_simulation_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/instance_test.cpp tests/scene_ownership_test.cpp tests/scene_parallel_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${nautilus_headers}")
@@ -13,11 +16,15 @@ find_package(yaml-cpp 0.7 CONFIG REQUIRED)
 if(NOT TARGET gamekit::character_yaml)
     message(FATAL_ERROR "Nautilus 需要 GAMEKIT_CHARACTER_YAML=ON")
 endif()
+if(NOT TARGET gamekit::combat_yaml)
+    message(FATAL_ERROR "Nautilus 需要 GAMEKIT_COMBAT_YAML=ON")
+endif()
 add_library(nautilus_core STATIC ${NAUTILUS_SOURCES})
 target_include_directories(nautilus_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_features(nautilus_core PUBLIC cxx_std_20)
 set_target_properties(nautilus_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(nautilus_core PUBLIC gamekit::loadouts gamekit::trade gamekit::movement gamekit::actor gamekit::simulation gamekit::simulation_executor gamekit::spatial gamekit::common gamekit::equipment gamekit::character_yaml gamekit::inventory gamekit::combat gamekit::ai gamekit::economy gamekit::action)
+target_link_libraries(nautilus_core PRIVATE gamekit::combat_yaml)
 if(TARGET yaml-cpp::yaml-cpp)
     target_link_libraries(nautilus_core PRIVATE yaml-cpp::yaml-cpp)
 else()
