@@ -146,6 +146,9 @@ public:
     std::span<const nautilus_resource> resources() const{return world_system_.resources();}
     PlanetProgress capture_planet(uint64_t tick)const{return persistence_.capture_planet(tick);}
     void set_time(uint64_t tick)noexcept{environment_system_.set_time(tick);}
+    // 成功与拒绝分别保留，短时间内交错到达也不会把拒绝误报为成功。
+    struct AimReceipt {uint64_t accepted=0,rejected=0;int32_t error=NAUTILUS_OK;};
+    AimReceipt aim_receipt(uint64_t session)const{return controllers_.at(session).aim;}
     uint64_t movement_ack(uint64_t session)const{return controllers_.at(session).motion_ack;}
     uint64_t controlled_character(uint64_t session)const;
     uint64_t controlling_player(uint64_t session)const;
@@ -217,7 +220,7 @@ private:
     ControllerKind character_controller(uint64_t character)const override;
     bool has_residents()const noexcept override;
     int32_t execute(const SceneMessage& message)override;
-    struct ControlSession {uint64_t character=0,sequence=0,motion_ack=0;};
+    struct ControlSession {uint64_t character=0,sequence=0,motion_ack=0;AimReceipt aim{};};
     std::map<uint64_t,ControlSession> controllers_;
     // 绑定使用持久角色 ID；不依赖角色数组位置。
     ActorRuntime* resident_actor(uint64_t id)noexcept;

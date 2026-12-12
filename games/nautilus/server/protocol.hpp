@@ -36,7 +36,7 @@ inline std::optional<input::Command> decode_input(const net::Command& cmd,bool c
     if(op==net::Operation::X&&!n)return input::Cancel{cmd.sequence(),continuous};
     if(op==net::Operation::S&&n==1&&args->Get(0)>0)return input::Switch{uint64_t(args->Get(0))};
     if(!cmd.axes()||cmd.axes()->size()!=6)return {};
-    if(op==net::Operation::A&&!n)return input::Aim{vec(0),vec(3)};
+    if(op==net::Operation::A&&!n)return input::Aim{vec(0),vec(3),cmd.sequence()};
     if(op!=net::Operation::I||n!=3)return {};
     const auto flags=args->Get(0),action=args->Get(1),id=args->Get(2);
     if(flags<0||flags>63||id<0||action<0)return {};

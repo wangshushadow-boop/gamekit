@@ -12,7 +12,7 @@ struct SceneBinding {
 
 namespace input {
 struct Move {Vec3 movement,facing;uint32_t flags,action;uint64_t target,serial;bool continuous;};
-struct Aim {Vec3 camera,direction;};
+struct Aim {Vec3 camera,direction;uint64_t serial;};
 struct Cancel {uint64_t serial;bool continuous;};
 struct Switch {uint64_t item;};
 struct RenameBag {uint32_t bag;std::string name;};

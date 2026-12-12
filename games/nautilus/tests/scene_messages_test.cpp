@@ -31,18 +31,35 @@ int main(int argc,char** argv){
     const auto origin=original.address;
     auto surface=[&]() -> SurfaceScene& {return world.surface_scene(peer.binding.address.scene_id);};
     auto ack=[&]{return surface().movement_ack(peer.binding.session);};
+    auto aim=[&]{return surface().aim_receipt(peer.binding.session);};
+    bool valid_aim=false;
     auto send=[&](Op op,uint64_t seq,std::vector<int64_t> args,uint64_t serial=0,bool fast=false,uint64_t epoch=0){
         const auto a=peer.binding.address;
         net::Scope scope{a.universe_id,a.scene_id,epoch?epoch:peer.epoch};
         flatbuffers::FlatBufferBuilder buf;
         std::vector<double> axes;
         if(op==Op::I)axes={1,0,0,0,0,-1};
+        if(op==Op::A){
+            auto origin=surface().player_motion(peer.binding.session)->foot;
+            axes={origin.x,origin.y,origin.z,0,0,valid_aim?-1.:0.};
+        }
         net::finish(buf,net::Payload::Command,net::CreateCommand(buf,&scope,seq,op,serial,
             buf.CreateVector(axes),buf.CreateVector(args)).Union());
         auto* packet=net::read({buf.GetBufferPointer(),buf.GetSize()});
         CHECK(packet);
         return peer.receive(world,rules,*packet->body_as_Command(),fast);
     };
+    CHECK(send(Op::A,1,{},0,true));
+    CHECK(!aim().accepted&&!aim().rejected);
+    CHECK(world.step_host()&&!aim().accepted&&aim().rejected==1&&aim().error==NAUTILUS_INVALID_ARGUMENT);
+    valid_aim=true;
+    CHECK(send(Op::A,2,{},0,true)&&!aim().accepted);
+    CHECK(world.step_host()&&aim().accepted==2&&aim().rejected==1);
+    valid_aim=false;
+    CHECK(send(Op::A,3,{},0,true));
+    CHECK(send(Op::A,2,{},0,true));
+    CHECK(world.step_host()&&aim().accepted==2&&aim().rejected==3);
+    CHECK(send(Op::A,4,{})&&peer.result==NAUTILUS_INVALID_ARGUMENT&&aim().rejected==4&&aim().accepted==2);
     // 解包后立刻销毁原包。连续输入在消费前不能得到确认。
     CHECK(send(Op::I,2,{0,0,0},0,true)&&ack()==0);
     CHECK(send(Op::I,1,{0,0,0},0,true));
@@ -66,7 +83,7 @@ int main(int argc,char** argv){
     CHECK(send(Op::I,13,{0,0,0},0,true));
     CHECK(send(Op::V,14,{1,int64_t(dest)})&&peer.epoch==2);
     CHECK(send(Op::V,15,{1,22})&&peer.epoch==3&&peer.binding.address==origin);
-    CHECK(peer.binding.generation!=original.generation);
+    CHECK(peer.binding.generation!=original.generation&&!aim().accepted&&!aim().rejected);
     CHECK(send(Op::I,16,{0,0,0},0,true,1));
     CHECK(!world.post_motion(original,99,input::Move{}));
     CHECK(world.dispatch_input(original,100,input::RenameBag{0,"过期"})==NAUTILUS_DENIED);

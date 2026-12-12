@@ -41,7 +41,14 @@ int32_t SurfaceScene::execute(const SceneMessage& message){
             else result=cancel_player_input(session,seq,cmd.continuous);
             if(result==NAUTILUS_OK&&cmd.continuous)it->second.motion_ack=std::max(it->second.motion_ack,cmd.serial);
             return result;
-        }else if constexpr(std::is_same_v<T,input::Aim>)return player_aim(session,seq,cmd.camera,cmd.direction);
+        }else if constexpr(std::is_same_v<T,input::Aim>){
+            auto& reply=it->second.aim;
+            if(cmd.serial<=std::max(reply.accepted,reply.rejected))return NAUTILUS_STALE_REVISION;
+            const auto code=player_aim(session,seq,cmd.camera,cmd.direction);
+            if(code==NAUTILUS_OK)reply.accepted=cmd.serial;
+            else{reply.rejected=cmd.serial;reply.error=code;}
+            return code;
+        }
         else if constexpr(std::is_same_v<T,input::Switch>)return switch_player_item(session,seq,cmd.item);
         else if constexpr(std::is_same_v<T,input::RenameBag>){
             auto* actor=accept(session,seq);

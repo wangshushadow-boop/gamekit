@@ -60,7 +60,7 @@ func record_remote_motion(row:Array,tick:int)->void:
 	if actor_cache.has(int(row[0])):timeline.record_remote_motion(row,tick)
 
 func apply(packet:Dictionary)->bool:
-	if not packet.has_all(["actor_simulation","rules_revision","reliable_ack","aim_ack","scene_id","epoch","action_results","action_results_dropped"]):return false
+	if not packet.has_all(["actor_simulation","rules_revision","reliable_ack","aim_ack","aim_rejected","aim_error","scene_id","epoch","action_results","action_results_dropped"]):return false
 	if not packet.actor_simulation is String or packet.actor_simulation.is_empty():return false
 	if packet.has("map"):
 		var map:Dictionary=packet.map
@@ -137,7 +137,12 @@ func apply(packet:Dictionary)->bool:
 		if int(row[0])!=local.id:nearby.append(row)
 	timeline.record_world(int(packet.tick),packet.buildings,nearby,packet.resources,collider_ticks)
 	var local_fighter:Dictionary=state.combat_actors[local.id]
-	if not timeline.confirm(local.id,local_fighter.world_origin,int(packet.ack),int(packet.reliable_ack),int(packet.aim_ack),
+	# 被拒绝的瞄准不参与预测重放，成功与失败序号对表现层分别可见。
+	state.aim_ack=int(packet.aim_ack)
+	state.aim_rejected=int(packet.aim_rejected)
+	state.aim_error=int(packet.aim_error)
+	var aim_resolved:=maxi(state.aim_ack,state.aim_rejected)
+	if not timeline.confirm(local.id,local_fighter.world_origin,int(packet.ack),int(packet.reliable_ack),aim_resolved,
 		int(packet.tick),clock(),packet.actor_simulation,int(packet.rules_revision)):return false
 	if not packet.action_results is Array or not timeline.record_confirmed_actions(packet.action_results,int(packet.action_results_dropped),int(packet.tick)):return false
 	state.action_results=timeline.confirmed_actions

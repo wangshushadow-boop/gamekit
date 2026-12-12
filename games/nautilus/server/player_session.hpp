@@ -11,7 +11,7 @@ struct PlayerSession {
     uint64_t epoch = 1;
     bool owner = false;
     int result = 0;
-    uint64_t reliable_seq = 0, motion_seq = 0, aim_seq = 0, tuning_ack = 0;
+    uint64_t reliable_seq = 0, tuning_ack = 0;
     bool tuning_reply = false;
     bool asset_committed = false, simulation_assets_committed = false;
     uint64_t asset_reply_seq=0;
@@ -21,6 +21,7 @@ struct PlayerSession {
     bool join(GameHost& world,bool host,const std::string& credential);
     bool receive(GameHost& world,LiveRules& rules,const net::Command& cmd,bool fast);
 private:
-    uint64_t applied = 0;
+    // 接收水位仅用于去重，不能用作执行回执。
+    uint64_t applied=0,motion_seq=0,aim_received=0;
 };
 }

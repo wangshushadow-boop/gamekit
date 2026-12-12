@@ -74,7 +74,9 @@ void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,cons
             out.field("world_id",universe.world_identity());out.field("player_id",player);
             out.field("asset_reply_seq",p.player.asset_reply_seq);out.field("asset_reply_result",p.player.asset_reply_result);
             out.field("asset_seq",receipt?receipt->serial:0);out.field("asset_result",receipt?receipt->result:0);out.field("asset_tick",receipt?receipt->tick:0);
-            out.field("reliable_ack",p.player.reliable_seq);out.field("aim_ack",p.player.aim_seq);out.field("rules_revision",live.revision);
+            const auto aim=g.aim_receipt(p.player.binding.session);
+            out.field("aim_ack",aim.accepted);out.field("aim_rejected",aim.rejected);out.field("aim_error",aim.error);
+            out.field("reliable_ack",p.player.reliable_seq);out.field("rules_revision",live.revision);
             if(p.rules_sent!=live.revision||p.player.tuning_reply){
                 const auto& cfg=g.movement_config();
                 out.array("movement_config",[&]{out.value(cfg.sprint_speed);out.value(cfg.crouch_speed);out.value(cfg.player_radius_m);});

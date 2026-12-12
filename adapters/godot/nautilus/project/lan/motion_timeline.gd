@@ -20,7 +20,7 @@ var predicted_tick:=-1
 var confirmed_tick:=-1
 var movement_ack:=-1
 var reliable_ack:=-1
-var aim_ack:=-1
+var aim_resolved:=-1
 var rules_revision:=0
 var rules_root:DirAccess
 var rule_files:Dictionary={}
@@ -38,7 +38,7 @@ func reset_prediction()->void:
 	next_step_time=-1.
 	movement_ack=-1
 	reliable_ack=-1
-	aim_ack=-1
+	aim_resolved=-1
 	movement=Vector3.ZERO
 	held_flags=0
 	failed=false
@@ -53,7 +53,7 @@ func configure(map:Dictionary,preserve_inputs:bool=false)->bool:
 	var old_actor:=actor_id
 	var old_move_ack:=movement_ack
 	var old_action_ack:=reliable_ack
-	var old_aim_ack:=aim_ack
+	var old_aim_resolved:=aim_resolved
 	var old_movement:=movement
 	var old_flags:=held_flags
 	predictor=next_predictor
@@ -64,7 +64,7 @@ func configure(map:Dictionary,preserve_inputs:bool=false)->bool:
 		actor_id=old_actor
 		movement_ack=old_move_ack
 		reliable_ack=old_action_ack
-		aim_ack=old_aim_ack
+		aim_resolved=old_aim_resolved
 		movement=old_movement
 		held_flags=old_flags
 	return true
@@ -189,15 +189,15 @@ func confirm(id:int,origin:Vector3,ack:int,action_ack:int,aim_sequence:int,tick:
 		pending.clear()
 		movement_ack=-1
 		reliable_ack=-1
-		aim_ack=-1
+		aim_resolved=-1
 	movement_ack=maxi(movement_ack,ack)
 	reliable_ack=maxi(reliable_ack,action_ack)
-	aim_ack=maxi(aim_ack,aim_sequence)
+	aim_resolved=maxi(aim_resolved,aim_sequence)
 	# 权威基线已包含确认的输入；迟到的未确认输入最早在下一 tick 执行。
 	for i in range(pending.size()-1,-1,-1):
 		var event:Dictionary=pending[i]
 		if event.kind=="aim":
-			if int(event.seq)<=aim_ack:
+			if int(event.seq)<=aim_resolved:
 				pending.remove_at(i)
 				continue
 		else:

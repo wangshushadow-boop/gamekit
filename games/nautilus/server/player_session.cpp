@@ -67,7 +67,7 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
         reliable_seq=seq;
         result=NAUTILUS_UNKNOWN_PLANET;
         if(auto next=world.visit_planet(binding.player_id,universe,planet)){
-            if(binding.address!=next->address){++epoch;applied=motion_seq=aim_seq=0;}
+            if(binding.address!=next->address){++epoch;applied=motion_seq=aim_received=0;}
             binding=*next;
             result=NAUTILUS_OK;
         }
@@ -95,7 +95,7 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
         if(n!=3 || (fast && (arg(1)!=0 || arg(2)!=0)))return false;
         if(arg(1)==0 && seq<=motion_seq)return true;
     }
-    if(kind==net::Operation::A && seq<=aim_seq)return true;
+    if(kind==net::Operation::A && seq<=aim_received)return true;
     const bool continuous=seq>motion_seq;
     auto message=decode_input(cmd,continuous);
     if(!message)return false;
@@ -106,9 +106,9 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
         const auto code=world.dispatch_input(binding,++applied,std::move(*message));
         if(code||(kind!=net::Operation::A&&(kind!=net::Operation::I||arg(1))))result=code;
         simulation_assets_committed=world.has_simulation_assets();
-        if(code)return true;
+        if(code&&kind!=net::Operation::A)return true;
     }
-    if(kind==net::Operation::A)aim_seq=seq;
+    if(kind==net::Operation::A)aim_received=seq;
     if((kind==net::Operation::I||kind==net::Operation::X)&&continuous)motion_seq=seq;
     return true;
 }
