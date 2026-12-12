@@ -1,9 +1,15 @@
-#include "gamekit/physics/world.hpp"
+#include "gamekit/physics/physics.hpp"
 #include <iostream>
 int main(){
     using namespace gamekit::physics;
     auto world=make_world({16});
-    const auto body=world->add_rigid_box({},{0,1,0},{0,0,1},{.25,.25,.25},Motion::dynamic,1,.3);
+    const auto body=world->add_rigid_box({
+        .pose={{},{0,1,0},{0,0,1}},
+        .half_extent={.25,.25,.25},
+        .motion=Motion::dynamic,
+        .mass_kg=1,
+        .friction=.3
+    });
     world->set_velocity(body,{1,0,0});
     auto initial=world->capture();
     world->simulate(.02,2);

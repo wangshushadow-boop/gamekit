@@ -1,11 +1,11 @@
 #include "nautilus/core/timing.hpp"
-#include "jolt_platform.hpp"
+#include "moving_platform.hpp"
 #include "server_host.hpp"
 #include "server_loop.hpp"
 #include <vector>
 
 namespace nautilus::lan {
-void serve_platform(JoltPlatform& scene, int port) {
+void serve_platform(MovingPlatform& scene, int port) {
     NativeListener listener("127.0.0.1", port);
     const auto codes = issue_tickets();
     struct Client {

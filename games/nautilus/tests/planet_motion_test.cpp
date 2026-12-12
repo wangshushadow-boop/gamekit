@@ -11,7 +11,7 @@ constexpr double radius=256.,dt=motion_step_s;
 struct PlanetMotionState : MotionBodyState, JumpMotionState {};
 void scene(gamekit::physics::World& world){
     // 只验证相同局部场景下的共享步进；正式星球几何和弱网另行验收。
-    world.add_box({0,radius-.5,0},{0,1,0},{8,.5,8});
+    world.add_box({{0,radius-.5,0},{0,1,0},{8,.5,8}});
     world.optimize();
 }
 bool step(gamekit::physics::World& world,PlanetMotionState& state,Vec3 delta){
@@ -59,7 +59,7 @@ int main(){
     same(a,saved);
     check(b.pose.p.x>a.pose.p.x,"prediction did not move independently");
     // 撞上实心墙后，横向输入返回受阻，原地垂直步进仍成功。
-    prediction.add_box({2,radius+1,0},{0,1,0},{.2,2,2});
+    prediction.add_box({{2,radius+1,0},{0,1,0},{.2,2,2}});
     for(int i=0;i<80;++i)step(prediction,b,{.03,0,0});
     check(!step(prediction,b,{.03,0,0}),"blocked step reported progress");
     check(step(prediction,b,{}),"stationary step must succeed");

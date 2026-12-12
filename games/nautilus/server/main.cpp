@@ -1,6 +1,6 @@
 #include "poses.hpp"
 #include "live_rules.hpp"
-#include "jolt_platform.hpp"
+#include "moving_platform.hpp"
 #include "server_host.hpp"
 #include "world_store.hpp"
 #include <csignal>
@@ -15,7 +15,7 @@ int main(int argc, char** argv) {
         if (argc >= 2 && std::string_view(argv[1]) == "--jolt-platform") {
             if (argc != 4) throw std::runtime_error("nautilus_server --jolt-platform DATA PORT");
             auto cfg = load_config(std::filesystem::path(argv[2]) / "world.yaml");
-            lan::JoltPlatform scene(cfg.radius, cfg.gravity, cfg.jump_speed);
+            lan::MovingPlatform scene(cfg.radius, cfg.gravity, cfg.jump_speed);
             lan::serve_platform(scene, std::stoi(argv[3]));
             return 0;
         }

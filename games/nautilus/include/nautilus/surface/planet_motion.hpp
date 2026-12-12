@@ -1,6 +1,6 @@
 #pragma once
 #include "gamekit/movement/motion.hpp"
-#include "gamekit/physics/world.hpp"
+#include "gamekit/physics/physics.hpp"
 #include "nautilus/surface/motion_state.hpp"
 #include "nautilus/sphere.hpp"
 #include <algorithm>
@@ -27,8 +27,14 @@ bool step_planet_motion(gamekit::physics::World& world,MotionBodyState& state,bo
     const auto tangent_velocity=scale(delta,1./dt);
     const auto radial_velocity=scale(up,speed);
     const auto velocity=add(tangent_velocity,radial_velocity);
-    const auto result=world.move(vector(scale(up,ground+surface_height(state))),vector(up),body_radius,body_height,
-                                 vector(velocity),dt,surface_height(state)==0&&surface_vertical_speed(state)<=0);
+    const auto result=world.move_character({
+        .foot=vector(scale(up,ground+surface_height(state))),
+        .up=vector(up),
+        .shape={body_radius,body_height},
+        .velocity=vector(velocity),
+        .dt=dt,
+        .walk_on_ground=surface_height(state)==0&&surface_vertical_speed(state)<=0
+    });
     const Vec3 foot{result.foot.x,result.foot.y,result.foot.z};
     const double radial=std::sqrt(dot(foot,foot));
     state.pose.p=scale(foot,1./radial);

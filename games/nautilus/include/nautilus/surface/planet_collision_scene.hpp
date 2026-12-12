@@ -11,6 +11,7 @@
 namespace nautilus {
 // 场景只持有几何和独立物理世界；两端使用相同的地表、住宅、障碍形状构建。
 class PlanetCollisionScene {
+    using BodyHandle=gamekit::physics::BodyHandle;
 public:
     PlanetCollisionScene(double radius,std::span<const nautilus_terrain_sample> terrain,uint32_t capacity)
         :radius_(radius),terrain_(terrain.begin(),terrain.end()),world(gamekit::physics::make_world({capacity})){
@@ -20,13 +21,13 @@ public:
         for(unsigned y=0;y<NAUTILUS_TERRAIN_HEIGHT;++y)for(unsigned x=0;x<NAUTILUS_TERRAIN_WIDTH;++x)
             vertices.push_back(vector(scale(terrain_direction(x,y),radius_+terrain_[y*NAUTILUS_TERRAIN_WIDTH+x].height_m)));
         terrain_triangles([&](unsigned a,unsigned b,unsigned c){faces.push_back({a,b,c});});
-        world->add_mesh(vertices,faces);
+        world->add_mesh({vertices,faces});
         const double angle=home_distance_m/radius_;
         const Vec3 up{0,std::cos(angle),-std::sin(angle)},z{0,std::sin(angle),std::cos(angle)};
         for(auto block:home_floor){
             const auto h=scale(up,radius_+block.center.y),d=scale(z,block.center.z);
             const Vec3 center{h.x+d.x+block.center.x,h.y+d.y,h.z+d.z};
-            world->add_box(vector(center),vector(up),vector(scale(block.size,.5)));
+            world->add_box({vector(center),vector(up),vector(scale(block.size,.5))});
         }
     }
     double height(Vec3 p)const noexcept{return terrain_height(terrain_,radius_,p);}
@@ -73,7 +74,7 @@ public:
         // 临时角色碰撞体的生命周期仅限本次扫掠，绝不加入权威角色状态。
         struct TemporaryBodies {
             gamekit::physics::World& world;
-            std::vector<uint32_t> ids;
+            std::vector<BodyHandle> ids;
             ~TemporaryBodies(){for(auto id:ids)world.remove(id);}
         } bodies{*world,{}};
         // 两端在同一窄相邻域筛选并排序，服务端空间哈希只负责宽相候选。
@@ -91,26 +92,20 @@ public:
         return step_planet_motion(*world,state,air_jump_ready,body_radius,body_height,delta,dt,integrate_gravity,radius_,gravity,
                           [this](Vec3 up){return height(up);});
     }
-    void optimize(){world->optimize();insertions_=0;}
+    void optimize(){world->optimize();}
 private:
     struct Shape {Vec3 up;double radius,height;};
     std::vector<Shape> static_shapes_,building_shapes_;
     static gamekit::physics::Vector vector(Vec3 p){return {p.x,p.y,p.z};}
-    // 地表只调用 CharacterVirtual 扫掠，没有 PhysicsSystem::Update 自动维护宽相树。
-    // 单独插入的临时体被移除后仍可能留下内部节点，定期重建并回收旧树。
-    // 同一预算覆盖场景初始化、建筑刷新和密集角色扫掠，避免单次大批量也撑满树。
-    unsigned insertions_=0;
-    uint32_t add_cylinder(Vec3 base,Vec3 up,double r,double h){
-        if(insertions_>=64)optimize();
-        ++insertions_;
-        return world->add_cylinder(vector(base),vector(up),r,h);
+    BodyHandle add_cylinder(Vec3 base,Vec3 up,double r,double h){
+        return world->add_cylinder({vector(base),vector(up),r,h});
     }
-    uint32_t add(Vec3 p,double r,double h){return add_cylinder(scale(p,radius_+height(p)),p,r,h);}
+    BodyHandle add(Vec3 p,double r,double h){return add_cylinder(scale(p,radius_+height(p)),p,r,h);}
     double radius_;
     std::vector<nautilus_terrain_sample> terrain_;
     std::unique_ptr<gamekit::physics::World> world;
     std::vector<nautilus_motion_collider> nearby_;
-    std::vector<uint32_t> building_ids_;
+    std::vector<BodyHandle> building_ids_;
     std::vector<nautilus_motion_obstacle> building_rows_;
 };
 }

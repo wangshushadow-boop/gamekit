@@ -1,48 +1,67 @@
 #pragma once
-#include <array>
-#include <cstdint>
+
+#include "body.hpp"
+#include "character.hpp"
+#include "snapshot.hpp"
+#include <atomic>
 #include <memory>
-#include <span>
+#include <optional>
+#include <stdexcept>
 
 namespace gamekit::physics {
-struct Vector { double x,y,z; };
-using Triangle=std::array<uint32_t,3>;
-struct CharacterStep { Vector foot; bool grounded,hit_ceiling; };
-enum class Motion { kinematic,dynamic };
-struct BodyState {Vector position,velocity;};
-struct Support {uint32_t body; Vector velocity;};
-
 struct WorldConfig {
-    uint32_t body_capacity;
-    double step_height_m=.22,ground_snap_m=.25,support_tolerance_m=.025;
+    std::uint32_t body_capacity;
+    double step_height_m = .22;
+    double ground_snap_m = .25;
+    double support_tolerance_m = .025;
 };
-// 快照由对应后端生成，只能用于同一场景且碰撞体集合不变的回滚。
-struct Snapshot {
-    virtual ~Snapshot()=default;
-};
-// 世界由宿主独占，位置和尺寸用米，速度用米/秒，上方向为单位向量。
+
+// 宿主独占世界并串行调用。长度用米，时间用秒，方向为单位向量。
 class World {
 public:
-    virtual ~World()=default;
-    virtual std::unique_ptr<const Snapshot> capture()const=0;
-    virtual bool restore(const Snapshot& snapshot)=0;
-    virtual void add_mesh(std::span<const Vector> vertices,std::span<const Triangle> triangles)=0;
-    virtual uint32_t add_cylinder(Vector base,Vector up,double radius,double height)=0;
-    virtual void add_box(Vector center,Vector up,Vector half_extent)=0;
-    virtual uint32_t add_rigid_box(Vector center,Vector up,Vector forward,Vector half_extent,Motion motion,double mass,double friction)=0;
-    virtual uint32_t add_rigid_character(Vector center,Vector up,double radius,double height,double support_depth)=0;
-    virtual void move_kinematic(uint32_t body,Vector center,Vector up,Vector forward,double dt)=0;
-    virtual BodyState body_state(uint32_t body)const=0;
-    virtual bool support(uint32_t character,Support& out)const=0;
-    virtual void set_character_up(uint32_t character,Vector up)=0;
-    virtual void set_velocity(uint32_t body,Vector velocity)=0;
-    virtual bool touching(uint32_t a,uint32_t b)const=0;
-    virtual void simulate(double dt,int substeps)=0;
-    virtual void remove(uint32_t body)=0;
-    virtual void optimize()=0;
-    virtual CharacterStep move(Vector foot,Vector up,double radius,double height,Vector velocity,
-                       double dt,bool walk_on_ground)=0;
+    virtual ~World() = default;
+    World(const World&) = delete;
+    World& operator=(const World&) = delete;
+
+    virtual BodyHandle add_mesh(const Mesh&) = 0;
+    virtual BodyHandle add_box(const Box&) = 0;
+    virtual BodyHandle add_cylinder(const Cylinder&) = 0;
+    virtual BodyHandle add_rigid_box(const RigidBox&) = 0;
+    virtual BodyHandle add_character(const CharacterConfig&) = 0;
+    virtual void remove(BodyHandle body) = 0;
+
+    virtual BodyState body_state(BodyHandle body) const = 0;
+    virtual void set_velocity(BodyHandle body, Vector velocity) = 0;
+    virtual void move_kinematic(BodyHandle body, const Pose& target, double dt) = 0;
+    virtual bool touching(BodyHandle a, BodyHandle b) const = 0;
+
+    virtual void set_character_up(BodyHandle character, Vector up) = 0;
+    virtual std::optional<Support> support(BodyHandle character) const = 0;
+    virtual CharacterStep move_character(const CharacterMove&) = 0;
+
+    virtual void simulate(double dt, int substeps) = 0;
+    virtual void optimize() = 0;
+    virtual std::unique_ptr<const Snapshot> capture() const = 0;
+    virtual bool restore(const Snapshot& snapshot) = 0;
+
+protected:
+    World() = default;
+
+    // 后端持有槽位和代次，世界身份独立于内存地址和后端对象编号。
+    BodyHandle handle(std::uint32_t slot, std::uint64_t generation) const noexcept {
+        return {identity_, slot, generation};
+    }
+    std::uint32_t slot_of(BodyHandle body) const {
+        if (body.owner_ != identity_) throw std::invalid_argument("foreign physics body");
+        return body.slot_;
+    }
+    std::uint64_t identity() const noexcept { return identity_; }
+
+private:
+    inline static std::atomic<std::uint64_t> next_identity_{1};
+    const std::uint64_t identity_ = next_identity_.fetch_add(1, std::memory_order_relaxed);
 };
-// 由根工程选择一个实现。调用方也可以直接注入自定义 World。
+
+// 每个程序只链接一个后端工厂，也可直接注入 World 实例。
 std::unique_ptr<World> make_world(const WorldConfig& config);
 }

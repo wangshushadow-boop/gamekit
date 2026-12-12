@@ -1,4 +1,4 @@
-#include "gamekit/physics/world.hpp"
+#include "gamekit/physics/physics.hpp"
 #include <chrono>
 #include <cmath>
 #include <iostream>
@@ -7,10 +7,13 @@ using namespace gamekit::physics;
 int main(){
     constexpr unsigned count=1024,steps=500;
     auto world=make_world({count+16});
-    std::vector<uint32_t> ids;
+    std::vector<BodyHandle> ids;
+    ids.reserve(count);
     for(unsigned i=0;i<count;++i){
-        const auto id=world->add_rigid_box({0.,double(i%32),double(i/32)},{0,1,0},{0,0,1},
-            {.2,.2,.2},Motion::dynamic,1,.4);
+        const auto id=world->add_rigid_box({
+            .pose={{0.,double(i%32),double(i/32)},{0,1,0},{0,0,1}},
+            .half_extent={.2,.2,.2},.motion=Motion::dynamic,.mass_kg=1,.friction=.4
+        });
         ids.push_back(id);
         world->set_velocity(id,{1,0,0});
     }

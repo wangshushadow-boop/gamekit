@@ -12,7 +12,8 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
         "${GAMEKIT_ROOT}/modules/inventory/include/gamekit/inventory/*.hpp"
         "${GAMEKIT_ROOT}/modules/equipment/include/gamekit/equipment/*.hpp"
         "${GAMEKIT_ROOT}/modules/economy/include/gamekit/economy/*.hpp"
-        "${GAMEKIT_ROOT}/modules/economy/include/gamekit/economy/*.h")
+        "${GAMEKIT_ROOT}/modules/economy/include/gamekit/economy/*.h"
+        "${GAMEKIT_ROOT}/modules/physics/include/gamekit/physics/*.hpp")
     list(APPEND nautilus_headers ${module_headers})
     set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
         tests/local_players_test.cpp tests/combat_geometry_test.cpp tests/combatants_test.cpp tests/dynamic_gear_test.cpp tests/shared_combat_test.cpp tests/system_boundaries_test.cpp tests/inventory_revision_test.cpp tests/lod_test.cpp tests/scheduler_test.cpp tests/spatial_index_test.cpp tests/performance_benchmark.cpp tests/state_controller_test.cpp tests/ability_test.cpp tests/actor_runtime_test.cpp tests/actor_simulation_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/instance_test.cpp tests/scene_ownership_test.cpp tests/scene_parallel_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
@@ -200,13 +201,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET gamekit::physics_backend)
     find_package(Threads REQUIRED)
     find_package(OpenSSL REQUIRED COMPONENTS Crypto)
     find_package(SQLite3 REQUIRED)
-    add_library(nautilus_jolt_platform OBJECT server/platform_host.cpp server/jolt_platform.cpp)
-    target_link_libraries(nautilus_jolt_platform PRIVATE nautilus_core gamekit::physics_backend)
+    add_library(nautilus_moving_platform OBJECT server/platform_host.cpp server/moving_platform.cpp)
+    target_link_libraries(nautilus_moving_platform PRIVATE nautilus_core gamekit::physics_backend)
     find_package(LibDataChannel CONFIG REQUIRED)
     add_executable(nautilus_server
         server/rtc_transport.cpp server/main.cpp server/server_host.cpp server/native_connection.cpp
         server/player_session.cpp server/instance_connections.cpp server/interest_rules.cpp
-        server/world_store.cpp $<TARGET_OBJECTS:nautilus_jolt_platform>)
+        server/world_store.cpp $<TARGET_OBJECTS:nautilus_moving_platform>)
     if(TARGET yaml-cpp::yaml-cpp)
         target_link_libraries(nautilus_server PRIVATE yaml-cpp::yaml-cpp)
     else()
@@ -244,5 +245,5 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET gamekit::physics_backend)
         set_tests_properties(nautilus.jolt_platform PROPERTIES TIMEOUT 30)
     endif()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    message(STATUS "构建 nautilus_server 需要 GAMEKIT_BUILD_PHYSICS=ON 和本地 Jolt SDK，详见 games/nautilus/docs/jolt-platform.md")
+    message(STATUS "构建 nautilus_server 需要 GAMEKIT_BUILD_PHYSICS=ON 和物理后端，详见 games/nautilus/docs/jolt-platform.md")
 endif()

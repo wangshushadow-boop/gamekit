@@ -71,7 +71,7 @@ flowchart LR
 | [Action](../modules/action/docs/design.md) | 每个角色的动作组持有时钟、授权标签与缓存 | 提供动作定义和实时标签，校验并扣除资源，提交业务结果 |
 | [Combat](../modules/combat/docs/design.md) | 纯计算，规则只读 | 采样接触，提供随机数，处理实际生命变化 |
 | [AI](../modules/ai/docs/design.md) | 纯计算，规则只读 | 收集候选、视线和阵营，保存追击记忆并提交命令 |
-| [Physics](../modules/physics/docs/design.md) | 每个场景独占一个 World | 提供地形、重力、运动请求和固定步长 |
+| [Physics](../modules/physics/docs/design.md) | 每个场景独占一个 `World`，管理碰撞体、刚体角色、接触与回滚 | 选择后端，提供地形、重力策略、运动请求和固定步长 |
 
 四个模块不互相链接。角色决策、资源扣除、伤害提交和碰撞回写的顺序由游戏编排。单模块快照只恢复该模块负责的状态。构建选项和测量方法见[独立接入](../examples/standalone/README.md)。
 
@@ -112,7 +112,7 @@ common/include/gamekit/spatial 定义通用几何查询与局部导航契约，�
 
 ## Nautilus 共享角色动作与运动模拟
 
-服务器和 Godot 桌面客户端各自持有 `ActorRuntime`，使用同一 C++ `ActorSimulation::step`（50Hz）推进状态效果、动作准入、换装、运动、能力、权威效果屏障和收招。通用模块 `modules/action` 提供时钟与缓冲，`modules/physics` 封装 Jolt；游戏特有规则位于 `games/nautilus`。
+服务器和 Godot 桌面客户端各自持有 `ActorRuntime`，使用同一 C++ `ActorSimulation::step`（50Hz）推进状态效果、动作准入、换装、运动、能力、权威效果屏障和收招。通用模块 `modules/action` 提供时钟与缓冲，`modules/physics` 提供统一物理接口，默认后端为 Jolt；游戏特有规则位于 `games/nautilus`。
 
 - `ActorInputController`：原始输入校验与命令入队；移动、动作及换装请求都进入同一固定步。
 - `ActionSystem`：动作准入、标签、时间线、体力、状态与取消规则；不直接执行物理移动。
