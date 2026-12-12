@@ -1,6 +1,6 @@
 # Simulation
 
-固定步长、错峰调度、执行预算与任务队列。使用 C++20 标准线程和 Threads::Threads。
+固定步长、时钟快照恢复、错峰调度、执行预算与任务队列。使用 C++20 标准线程和 Threads::Threads。
 
 - 目标 `gamekit::simulation`
 - [公开接口](include/gamekit/simulation/clock.hpp)
