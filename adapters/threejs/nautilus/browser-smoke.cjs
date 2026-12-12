@@ -3,7 +3,7 @@ const path=require('node:path');
 const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright'));
 
 (async()=>{
-    const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+    const browser=await chromium.launch({executablePath:process.env.BROWSER_EXE,args:['--allow-loopback-in-peer-connection','--force-webrtc-ip-handling-policy=default_public_interface_only','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
     try{
         const page=await browser.newPage();
         const errors=[];
@@ -13,15 +13,51 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         if(process.env.NAUTILUS_WEB_TICKET){
             await page.locator('#address').fill(process.env.NAUTILUS_WEB_ADDRESS||'ws://127.0.0.1:28777');
             await page.locator('#ticket').fill(process.env.NAUTILUS_WEB_TICKET);
-            for(let i=0;i<2;i++){
+            const join=async()=>{
                 await page.locator('#login button').click();
                 await page.waitForSelector('#controls:visible');
-                assert.match(await page.locator('#status').textContent(),/本实例 [1-9]/);
-                await page.keyboard.down('KeyD');
-                await page.waitForTimeout(300);
-                await page.keyboard.up('KeyD');
-                await page.locator('#leave').click();
-            }
+            };
+            const purchase=async()=>{
+                const entry=await page.evaluate(()=>{
+                    document.querySelector('[data-act="7"]').click();
+                    return Object.entries(localStorage).find(([k])=>k.endsWith('.pending'));
+                });
+                assert(entry);
+                await page.waitForFunction(key=>!localStorage.getItem(key),entry[0]);
+                assert.match(await page.locator('#status').textContent(),/资产事务结果 0/);
+                return entry;
+            };
+            await join();
+            assert.match(await page.locator('#status').textContent(),/本实例 [1-9]/);
+            const home=await page.locator('#destinations').inputValue();
+            const record=await purchase();
+            const gold=async()=>Number((await page.locator('#status').textContent()).match(/金币 (\d+)/)[1]);
+            const balance=await gold();
+            const dungeon=await page.locator('#destinations option').evaluateAll(opts=>opts.find(o=>o.text.startsWith('副本')).value);
+            await page.selectOption('#destinations',dungeon);
+            // 同一帧先旅行再制作，后一条不得持久化。
+            await page.evaluate(()=>{
+                document.querySelector('#travel').click();
+                document.querySelector('#craft').click();
+            });
+            await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('副本'));
+            assert.equal(await page.evaluate(key=>localStorage.getItem(key),record[0]),null);
+            await page.locator('#leave').click();
+            // 模拟原地表已经扣款、客户端未清理回执就退出的档案。
+            await page.evaluate(([key,value])=>localStorage.setItem(key,value),record);
+            await join();
+            await page.waitForFunction(key=>!localStorage.getItem(key),record[0]);
+            assert.match(await page.locator('#status').textContent(),/^副本.*资产事务结果 0/);
+            await page.selectOption('#destinations',home);
+            await page.locator('#travel').click();
+            await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('星球'));
+            assert.equal(await gold(),balance);
+            await purchase();
+            assert(await gold()<balance);
+            await page.keyboard.down('KeyD');
+            await page.waitForTimeout(300);
+            await page.keyboard.up('KeyD');
+            await page.locator('#leave').click();
         }
         await page.locator('#ticket').fill('0'.repeat(32));
         await page.locator('#address').fill('ws://127.0.0.1:28699');

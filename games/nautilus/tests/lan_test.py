@@ -74,7 +74,7 @@ class Client:
             row = self.peer.frames.get(timeout=5)
             if row is None:raise ConnectionError("WebRTC session closed")
             if "motion" not in row:
-                if "map" in row:
+                if "destinations" in row:
                     self.asset_commands = set(row["asset_commands"])
                     self.world_asset_actions = set(row["world_asset_actions"])
                 self.scope = (row["universe_id"],row["instance_id"],row["epoch"])
@@ -208,11 +208,11 @@ def projection(data):
             building = built["id"]
             berry = next(x[0] for x in first["items"] if x[1] == "nautilus_berry")
             owner.send(f"F 3 {building} 1 {berry} 3")
-            full = owner.read(lambda d: d["asset_reply_seq"] == 3)["facilities"][0]
+            full = owner.read(lambda d: d["asset_reply_serial"] == 3)["facilities"][0]
             assert not full["actions"]["remove"] and not full["actions"]["upgrade"] and not full["actions"]["scopes"]
             item = full["items"][0][0]
             owner.send(f"F 4 {building} 2 {item} 1")
-            partial = owner.read(lambda d: d["asset_reply_seq"] == 4)["facilities"][0]
+            partial = owner.read(lambda d: d["asset_reply_serial"] == 4)["facilities"][0]
             assert partial["items"][0][0] == item and partial["items"][0][3] == 2
             owner.close()
 
@@ -385,6 +385,45 @@ def instance_travel(data, save):
         returning.close()
 
 
+def asset_travel(data, save):
+    # 可靠通道上旅行先到，资产请求仍使用旧地址。过期拒绝不能消耗流水或修改新实例。
+    with server(data, save) as (port, codes):
+        c = Client(port, codes[0])
+        home = c.read()
+        old = c.scope
+        dungeon = next(r["instance_id"] for r in home["routes"] if r["scene_kind"] == 3)
+        c.send(f"V 1 {old[0]} 0 {dungeon}")
+        c.peer.run(c.peer.submit(old, "J", 2, [7], 1, False))
+        stale = c.read(lambda d: d["asset_reply_command"] == 2)
+        assert stale["instance_id"] == dungeon and stale["asset_reply_serial"] == 1
+        assert stale["asset_reply_result"] == 16 and stale["asset_seq"] == 0 and stale["reliable_ack"] == 1
+        c.send(f"V 3 {old[0]} {home['planet_id']} 0")
+        back = c.read(lambda d: d["epoch"] == 3)
+        assert back["gold"] == home["gold"]
+        c.peer.run(c.peer.submit(old, "J", 4, [7], 1, False))
+        assert c.read(lambda d: d["asset_reply_command"] == 4)["asset_reply_result"] == 16
+        c.send("J 5 7")
+        bought = c.read(lambda d: d["asset_reply_command"] == 5)
+        assert bought["asset_reply_serial"] == bought["asset_seq"] == 1 and bought["asset_reply_result"] == 0
+        assert count(bought, "seed") == count(home, "seed") + 1
+        c.send(f"V 6 {old[0]} 0 {dungeon}")
+        c.read(lambda d: d["epoch"] == 4)
+        c.close()
+    with server(data, save) as (port, codes):
+        c = Client(port, codes[0])
+        first = c.read()
+        assert first["instance_id"] == dungeon and "J" in first["asset_commands"]
+        # 异地重放必须核对身份、原地址、参数和流水，匹配时仅返回持久化结果。
+        for seq, action, expected in [(1, 7, 0), (2, 6, 16)]:
+            c.peer.run(c.peer.submit(old, "J", seq, [action], 1, False))
+            receipt = c.read(lambda d: d["asset_reply_command"] == seq)
+            assert receipt["asset_reply_result"] == expected and receipt["asset_seq"] == 1
+        c.send(f"V 3 {old[0]} {home['planet_id']} 0")
+        again = c.read(lambda d: d["epoch"] == 2)
+        assert again["gold"] == bought["gold"] and again["items"] == bought["items"]
+        c.close()
+
+
 def restart(data, save):
     with server(data, save) as (port, codes):
         owner, guest = [Client(port, code) for code in codes]
@@ -445,6 +484,30 @@ def guest_bow(port, codes):
     guest.close()
 
 
+def check_client(proc, marker):
+    try:
+        log = proc.communicate(timeout=60)[0]
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        raise AssertionError(proc.communicate()[0][-2000:])
+    # 与弱网测试相同，受限 Linux 上仍可通过服务端候选完成环回通信。
+    errors = [line for line in log.splitlines() if "ERROR" in line and not (
+        line.startswith("ERROR: rtc::impl::IceTransport::") and line.endswith((
+            "juice: getifaddrs failed, errno=1", "juice: Failed to gather local host candidates")))]
+    assert proc.returncode == 0 and marker in log and not errors, (errors, log[-2000:])
+
+
+def asset_travel_clients(data, godot, project):
+    with tempfile.TemporaryDirectory() as tmp:
+        for phase in ("0", "1"):
+            with server(data, Path(tmp) / "travel.sqlite3") as (port, codes):
+                with subprocess.Popen(
+                    [godot, "--headless", "--path", project, "--script", "res://lan/asset_travel_test.gd"],
+                    env=dict(os.environ, XDG_DATA_HOME=tmp, LAN_PORT=str(port), LAN_CODE=codes[0], LAN_RETURN=phase),
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc:
+                    check_client(proc, "ASSET_TRAVEL_OK")
+
+
 def clients(port, codes, godot, project):
     processes = []
     try:
@@ -454,8 +517,7 @@ def clients(port, codes, godot, project):
                 env=dict(os.environ, LAN_PORT=str(port), LAN_CODE=code,LAN_CHARACTER=f"smoke-{index}"),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
         for proc in processes:
-            log = proc.communicate(timeout=60)[0]
-            assert proc.returncode == 0 and "LAN_OK" in log and "ERROR" not in log, log[:2000]
+            check_client(proc, "LAN_OK")
     finally:
         for proc in processes:
             if proc.poll() is None:
@@ -483,6 +545,7 @@ if __name__ == "__main__":
             returning = Client(port, codes[1], 11)
             assert returning.read()["seat"] == 2
             returning.close()
+        asset_travel(data, Path(tmp) / "transactions.sqlite3")
         instance_travel(data, Path(tmp) / "instances.sqlite3")
         restart(data, Path(tmp) / "shared.sqlite3")
         broken = Path(tmp) / "broken"
@@ -507,6 +570,7 @@ if __name__ == "__main__":
         with server(fixture) as args:
             distance_streams(*args)
     if len(sys.argv) > 4:
+        asset_travel_clients(data, *sys.argv[4:])
         with server(data) as args:
             clients(*args, *sys.argv[4:])
     print("LAN tests passed")

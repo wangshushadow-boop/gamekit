@@ -18,6 +18,7 @@ public:
     // 单一资产日志：客户端请求 serial>0，模拟产生的事务 serial=0；事务 ID 全局单调。
     struct AssetTransaction {uint64_t id=0,player=0,character=0,serial=0,tick=0;InstanceAddress address;std::string request;int32_t result=0;};
     const AssetTransaction* asset_receipt(uint64_t player,uint64_t serial=0)const noexcept;
+    int32_t replay_asset(uint64_t player,uint64_t serial,InstanceAddress address,std::string_view request)const;
     int32_t transact_asset(const Binding& binding,uint64_t sequence,uint64_t serial,std::string request,
         const asset::Request& command,bool& committed);
     bool post_motion(const Binding& binding,uint64_t sequence,input::Command command);

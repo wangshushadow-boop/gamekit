@@ -5,7 +5,7 @@
 #include <string_view>
 
 namespace nautilus::net {
-constexpr uint16_t version = 3;
+constexpr uint16_t version = 4;
 constexpr size_t max_packet = 1024 * 1024;
 inline void finish(flatbuffers::FlatBufferBuilder& b, Payload kind, flatbuffers::Offset<void> body) {
     FinishPacketBuffer(b, CreatePacket(b, version, kind, body));

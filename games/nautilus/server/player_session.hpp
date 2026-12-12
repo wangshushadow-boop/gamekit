@@ -14,8 +14,8 @@ struct PlayerSession {
     uint64_t reliable_seq = 0, tuning_ack = 0;
     bool tuning_reply = false;
     bool asset_committed = false, simulation_assets_committed = false;
-    uint64_t asset_reply_seq=0;
-    int32_t asset_reply_result=0;
+    // 拒绝过期请求时不消耗持久序号。连接内还需按命令号区分下一次尝试。
+    struct AssetReply {uint64_t serial=0,command=0;int32_t result=0;} asset_reply;
     std::string tuning_error;
 
     static bool waiting_for_spawn(const GameHost& world,const std::string& credential);

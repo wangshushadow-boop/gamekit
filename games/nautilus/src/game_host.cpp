@@ -156,6 +156,10 @@ int32_t GameHost::dispatch_input(const Binding& binding,uint64_t sequence,input:
     record_changes(binding.address,std::move(changes));
     return result;
 }
+int32_t GameHost::replay_asset(uint64_t player,uint64_t serial,InstanceAddress address,std::string_view request)const{
+    const auto* receipt=serial?asset_receipt(player,serial):nullptr;
+    return receipt&&receipt->address==address&&receipt->request==request?receipt->result:NAUTILUS_STALE_REVISION;
+}
 int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64_t serial,std::string request,
     const asset::Request& command,bool& committed){
     committed=false;
@@ -165,10 +169,7 @@ int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64
     if(!serial||serial>9007199254740991ULL||request.empty()||request.size()>200)return NAUTILUS_INVALID_ARGUMENT;
     const auto* previous=asset_receipt(player);
     const auto high=previous?previous->serial:0;
-    if(serial<=high){
-        const auto* receipt=asset_receipt(player,serial);
-        return receipt&&receipt->address==address&&receipt->request==request?receipt->result:NAUTILUS_STALE_REVISION;
-    }
+    if(serial<=high)return replay_asset(player,serial,address,request);
     if(serial!=high+1)return NAUTILUS_STALE_REVISION;
     // 提前分配日志与索引节点；异常终止宿主，不发布半提交状态。
     const auto id=asset_transactions_.empty()?1:asset_transactions_.rbegin()->first+1;

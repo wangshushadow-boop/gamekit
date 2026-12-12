@@ -1,0 +1,68 @@
+extends SceneTree
+
+# 两次独立启动共用临时角色档案和服务端存档，覆盖在副本直接登录的首帧。
+func _initialize()->void:
+	create_timer(45.0).timeout.connect(func():quit(1))
+	call_deferred("run")
+
+func run()->void:
+	var client=load("res://lan/client.tscn").instantiate()
+	root.add_child(client)
+	client.character_name.text="asset-travel"
+	if not client.load_identity():
+		quit(1)
+		return
+	client.join_server("127.0.0.1",int(OS.get_environment("LAN_PORT")),OS.get_environment("LAN_CODE"))
+	var returning:=OS.get_environment("LAN_RETURN")=="1"
+	var deadline:=Time.get_ticks_msec()+35000
+	var stage:=0
+	var gold:=0
+	var source:Dictionary={}
+	while Time.get_ticks_msec()<deadline:
+		await process_frame
+		if not client.deadline:break
+		var frame:Dictionary=client.latest
+		if frame.is_empty():continue
+		if client.assets.path.is_empty():break
+		if stage==0:
+			if returning:
+				if int(frame.scene_kind)!=3:break
+				if client.assets.pending:continue
+				if int(frame.asset_reply_result)!=16 or int(frame.asset_seq)!=0:break
+				client.send("V","%d 22 0"%frame.universe_id)
+			else:
+				if int(frame.scene_kind)!=0:break
+				source={"world_id":str(frame.world_id),"universe_id":int(frame.universe_id),"instance_id":int(frame.instance_id),"serial":1,"kind":"J","args":"7"}
+				for i in range(client.destinations.item_count):
+					if client.destinations.get_item_text(i).begins_with("副本"):
+						client.send("V","%d %s"%[frame.universe_id,client.destinations.get_item_metadata(i)])
+						break
+				client.send_asset("C","3")
+				if not client.assets.travel_command or client.assets.pending or FileAccess.file_exists(client.assets.path):break
+			stage=1
+		elif stage==1:
+			if client.assets.travel_command:continue
+			if not returning:
+				if int(frame.scene_kind)!=3:break
+				# 模拟断线前未获确认的旧地表请求，恢复后不得在副本执行。
+				if not client.assets.persist_pending(source):break
+				stage=3
+			else:
+				if int(frame.scene_kind)!=0 or FileAccess.file_exists(client.assets.path):break
+				gold=int(frame.gold)
+				client.send_asset("J","7")
+				client.send("V","%d 22 0"%frame.universe_id)
+				if not client.assets.pending or client.assets.travel_command:break
+				stage=2
+		elif stage==2:
+			if client.assets.pending:continue
+			if int(frame.asset_seq)!=1 or int(frame.asset_reply_result)!=0 or int(frame.gold)>=gold:break
+			if FileAccess.file_exists(client.assets.path):break
+			stage=3
+		if stage==3:
+			print("ASSET_TRAVEL_OK returning=",returning)
+			client.stop("完成")
+			quit(0)
+			return
+	print("资产旅行失败 ",stage," ",client.status.text)
+	quit(1)

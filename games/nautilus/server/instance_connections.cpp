@@ -10,6 +10,10 @@ void write_session(Projection& out,const InstanceConnection& p,const GameHost& u
     out.field("scene_id",universe.directory().instances().at(address.instance_id).scene_id);out.field("epoch",p.player.epoch);
     out.field("scene_kind",universe.directory().kind(address.instance_id));
     out.field("reliable_ack",p.player.reliable_seq);
+    if(p.needs_map){
+        out.list("asset_commands",asset_commands);
+        out.list("world_asset_actions",world_asset_actions);
+    }
     if(p.needs_map)out.array("routes",[&]{
         for(const auto& [id,m]:universe.directory().mounts()){
             if(m.universe_id!=address.universe_id||!universe.directory().selectable({m.universe_id,id}))continue;
@@ -39,7 +43,8 @@ void write_session(Projection& out,const InstanceConnection& p,const GameHost& u
     });
     const auto* receipt=universe.asset_receipt(player);
     out.field("world_id",universe.world_identity());out.field("player_id",player);
-    out.field("asset_reply_seq",p.player.asset_reply_seq);out.field("asset_reply_result",p.player.asset_reply_result);
+    const auto& reply=p.player.asset_reply;
+    out.field("asset_reply_serial",reply.serial);out.field("asset_reply_command",reply.command);out.field("asset_reply_result",reply.result);
     out.field("asset_seq",receipt?receipt->serial:0);out.field("asset_result",receipt?receipt->result:0);out.field("asset_tick",receipt?receipt->tick:0);
 }
 

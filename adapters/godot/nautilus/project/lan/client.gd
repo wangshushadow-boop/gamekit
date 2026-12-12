@@ -245,16 +245,20 @@ func send_asset(kind:String,args:String)->void:
 	var error:String=assets.submit(kind,args,latest)
 	if not error.is_empty():status.text=error
 
-func send_asset_envelope(serial:int,kind:String,args:String)->void:
+func send_asset_envelope(scope:Dictionary,serial:int,kind:String,args:String)->void:
 	sequence+=1
-	if not peer.send(latest,sequence,kind,args,serial,false):
+	assets.pending_command=sequence
+	if not peer.send(scope,sequence,kind,args,serial,false):
 		stop("发送资产事务失败；待确认请求已保存")
 
 func send(kind:String,args:String,continuous:bool=false)->void:
 	if latest.is_empty() or (local_space and kind not in ["V","I","X"]):return
-	if kind=="V" and assets.pending:
-		status.text="等待上次资产事务确认"
-		return
+	if kind=="V":
+		var error:String=assets.begin_travel(sequence+1)
+		if not error.is_empty():
+			status.text=error
+			return
+		pending.clear()
 	sequence+=1
 	if kind=="X":
 		frame.cancel_prediction(sequence)
@@ -439,20 +443,26 @@ func receive(packet:Dictionary)->void:
 			local_space=CartesianView.new()
 			add_child(local_space)
 			local_space.build(int(packet.scene_kind))
+		if not packet.get("asset_commands") is Array or not packet.get("world_asset_actions") is Array:
+			stop("缺少服务端资产命令目录")
+			return
+		assets.commands=PackedStringArray(packet.asset_commands)
+		world_asset_actions=PackedInt32Array(packet.world_asset_actions)
+	# 账本属于整个会话。所有空间先恢复和消费回执，再进入各自的画面更新。
+	if first:
+		assets.restore(profile_path,packet)
+		if not deadline:return
+	assets.acknowledge(packet)
 	if local_space:
 		latest=packet
 		local_space.sync(packet)
 		status.text="%s %d · %d 人 · WASD 移动"%[SPACE_NAMES[int(packet.scene_kind)],int(packet.instance_id),int(packet.online_count)]
 		if int(packet.scene_kind)==1:status.text+=" · 空格上升 Ctrl 下降"
 		if int(packet.result)!=0:status.text+=" · 操作未完成"
+		if not assets.notice.is_empty():status.text+="\n"+assets.notice
 		deadline=Time.get_ticks_msec()+10000
 		return
 	if packet.has("map"):
-		if not packet.get("asset_commands") is Array or not packet.get("world_asset_actions") is Array:
-			stop("缺少服务端资产命令目录")
-			return
-		assets.commands=PackedStringArray(packet.asset_commands)
-		world_asset_actions=PackedInt32Array(packet.world_asset_actions)
 		facilities.refresh_build_catalog(packet.map.build_catalog)
 	motion_channel.merge(packet)
 	var previous:Array=frame.state.actors
@@ -501,9 +511,6 @@ func receive(packet:Dictionary)->void:
 		markers[id]=marker
 	update_hand_bindings(state,true)
 	latest=packet
-	if first:assets.restore(profile_path,latest)
-	if latest.is_empty():return
-	assets.acknowledge(packet)
 	var selected_item:=int(bag.get_item_metadata(bag.selected)) if bag.selected>=0 else 0
 	facilities.show_facilities(packet.get("facilities",[]),selected_item)
 	var org:Dictionary=packet.get("organization",{})

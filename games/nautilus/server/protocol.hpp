@@ -119,7 +119,6 @@ inline void snapshot(Projection& out,SurfaceScene& g,const SurfaceScene::LocalVi
     out.field("online_count",online);
     out.list("entered",interest.entered);out.list("left",interest.left);out.list("players",interest.players);
     if(include_map){
-        out.list("asset_commands",asset_commands);out.list("world_asset_actions",world_asset_actions);
         out.map("map",[&]{
             const auto planet=g.planet_state();const auto& cfg=g.movement_config();
             out.field("seed",planet.seed);out.field("planet_id",g.planet_id());out.field("style",planet.style);out.field("radius",g.radius());

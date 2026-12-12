@@ -47,7 +47,9 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
     simulation_assets_committed=false;
     const auto seq=cmd.sequence();
     const auto source=binding.address;
-    if(cmd.scope()->universe()!=source.universe_id || cmd.scope()->instance()!=source.instance_id || cmd.scope()->epoch()!=epoch)return true;
+    const InstanceAddress origin{cmd.scope()->universe(),cmd.scope()->instance()};
+    const bool current=origin==source&&cmd.scope()->epoch()==epoch;
+    if(!current&&!cmd.asset_serial())return true;
     const auto kind=cmd.operation();
     const std::string op=net::EnumNameOperation(kind);
     if(kind==net::Operation::Invalid || kind>net::Operation::MAX || seq==0 || seq>INT64_MAX)return false;
@@ -61,20 +63,20 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
     if(axes)for(double v:*axes)if(!std::isfinite(v))return false;
     if(kind!=net::Operation::T && (cmd.rule_path()||cmd.rule_data()))return false;
     auto arg=[&](unsigned i){return args->Get(i);};
-    if(cmd.asset_serial()){
-        const auto asset_serial=cmd.asset_serial();
-        // 持久序号负责重复执行判定，连接序号只用于确认本次网络消息。
-        if(seq<=reliable_seq){
-            const auto* receipt=world.asset_receipt(binding.player_id,asset_serial);
-            if(!receipt){result=NAUTILUS_STALE_REVISION;asset_reply_seq=asset_serial;asset_reply_result=result;return true;}
-        }
-        reliable_seq=std::max(reliable_seq,seq);
+    if(const auto serial=cmd.asset_serial()){
+        const auto decoded=decode_asset(cmd);
+        if(!decoded)return false;
         std::string request=op;
         if(args)for(auto v:*args)request+=" "+std::to_string(v);
-        auto decoded=decode_asset(cmd);
-        if(!decoded)return false;
-        result=world.transact_asset(binding,++applied,asset_serial,std::move(request),*decoded,asset_committed);
-        asset_reply_seq=asset_serial;asset_reply_result=result;return true;
+        if(!current||seq<=reliable_seq){
+            // 旅行前的迟到请求、异地重连和重发只查原实例日志。不能在新实例执行或推进输入水位。
+            asset_reply={serial,seq,world.replay_asset(binding.player_id,serial,origin,request)};
+            return true;
+        }
+        reliable_seq=seq;
+        result=world.transact_asset(binding,++applied,serial,std::move(request),*decoded,asset_committed);
+        asset_reply={serial,seq,result};
+        return true;
     }
     if(kind==net::Operation::V){
         if(n!=3||arg(0)<=0||arg(1)<0||arg(2)<0||bool(arg(1))==bool(arg(2)))return false;

@@ -26,7 +26,7 @@ function normalizeIntegers(value:any):any{
 }
 
 function finish(b:Builder,type:Payload,body:number){
-    Packet.finishPacketBuffer(b,Packet.createPacket(b,3,type,body));
+    Packet.finishPacketBuffer(b,Packet.createPacket(b,4,type,body));
     return b.asUint8Array();
 }
 export function connectWorld(url:URL,ticket:string,key:string,onFrame,onMotion,onFailure,ice:RTCConfiguration={}){
@@ -40,7 +40,7 @@ export function connectWorld(url:URL,ticket:string,key:string,onFrame,onMotion,o
         const bb=new ByteBuffer(bytes);
         if(!Packet.bufferHasIdentifier(bb))throw Error('协议标识不匹配');
         const p=Packet.getRootAsPacket(bb);
-        if(p.version()!==3)throw Error('协议版本不匹配');
+        if(p.version()!==4)throw Error('协议版本不匹配');
         if(p.bodyType()===Payload.Fragment && chunkAllowed && !isMotion){
             const part=p.body(new Fragment()),data=part.bytesArray(),total=part.total();
             if(total>1048576||!data?.length||part.offset()!==offset||offset+data.length>total)throw Error('快照分片无效');
@@ -86,7 +86,7 @@ export function connectWorld(url:URL,ticket:string,key:string,onFrame,onMotion,o
     return {
         send(state,seq:number,kind:string,args:string,serial:number,continuous:boolean){
             const channel=continuous?fast:reliable;
-            if(channel.readyState!=='open')return;
+            if(channel.readyState!=='open'){fail('发送通道已关闭');return;}
             const b=new Builder(256),values=args.trim()?args.trim().split(/\s+/):[];
             const axes=(kind==='I'||kind==='A')?values.splice(0,6).map(Number):[];
             const floats=Command.createAxesVector(b,axes),ints=Command.createArgumentsVector(b,values.map(BigInt));
