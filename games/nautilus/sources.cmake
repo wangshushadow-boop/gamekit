@@ -7,8 +7,6 @@ set(NAUTILUS_SOURCES
     src/cartesian_scene.cpp
     src/character_domain.cpp src/surface_residents.cpp
     src/core/system_scheduler.cpp
-    src/core/scene_executor.cpp
-    src/spatial/cell_grid.cpp
     src/spatial/spatial_index.cpp
     src/spatial/spatial_system.cpp
     src/actor/actor_runtime.cpp
@@ -48,7 +46,6 @@ set(NAUTILUS_SOURCES
     src/collision.cpp
     src/sphere.cpp
     src/config.cpp
-    src/simulation_clock.cpp
     src/save.cpp
     src/systems/construction_system.cpp
     src/systems/facility_system.cpp

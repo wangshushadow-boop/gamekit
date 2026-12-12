@@ -1,7 +1,7 @@
 #pragma once
 #include "nautilus/scene_composer.hpp"
 #include "nautilus/game_rules.hpp"
-#include "nautilus/core/scene_executor.hpp"
+#include "gamekit/simulation/executor.hpp"
 
 namespace nautilus {
 // 世界目录保留定义和休眠快照，管理器独占活动实例和固定步调度。
@@ -81,6 +81,6 @@ private:
     std::map<uint64_t,Job> pending_;
     uint64_t first_scene_=0;
     unsigned workers_=0;
-    std::unique_ptr<SceneExecutor> executor_;
+    std::unique_ptr<gamekit::simulation::Executor> executor_;
 };
 }

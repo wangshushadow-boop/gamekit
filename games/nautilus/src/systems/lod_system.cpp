@@ -19,7 +19,7 @@ bool NpcSystem::due(const NpcStep& step,const ActorRuntime& actor,bool perceptio
         actor.simulation_lod==1?(perception?c.near_perception_hz:c.near_decision_hz):(perception?c.far_perception_hz:c.far_decision_hz);
     const auto last=perception?actor.last_perception_tick:actor.last_decision_tick;
     // 若预算导致错过错峰时隙，下次执行必须补上，不能永久饥饿。
-    return step.scheduler.due(step.tick,actor.id,hz)|| (last&&step.tick-last>=50/hz);
+    return step.scheduler.due(step.tick,actor.id,hz)|| (last&&step.tick-last>=simulation_hz/hz);
 }
 void NpcSystem::collect_lightweight_intents(NpcStep& step,double dt){
     const auto& c=step.significance.config();

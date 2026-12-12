@@ -1,10 +1,10 @@
 #pragma once
-#include "nautilus/nautilus_api.h"
+#include "gamekit/common/vector.h"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
-namespace nautilus {
-using Vec3=nautilus_vec3;
+namespace gamekit::math {
+using Vec3=gamekit_vec3;
 // p 为当前场景的局部位置，f 为方向。是否为单位球面点由具体场景验证。
 struct Pose {Vec3 p{0,1,0},f{0,0,-1};};
 inline Vec3 scale(Vec3 a,double k)noexcept{return {a.x*k,a.y*k,a.z*k};}

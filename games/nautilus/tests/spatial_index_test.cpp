@@ -1,4 +1,4 @@
-#include "nautilus/spatial/spatial_hash.hpp"
+#include "nautilus/spatial/scene_grid.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <random>
@@ -79,7 +79,7 @@ int main(){
     grid.put(id,Layer::actor,{2,2,3});
     CHECK(grid.occupied_cells()==1&&grid.within(start,1).empty()&&grid.within({1,2,3},.1).empty());
     grid.put(42,Layer::drop,{2,2,3});
-    grid.put(CellGrid::geometry,Layer::scenery,{2,2,3});
+    grid.put(SceneLayers::geometry,Layer::scenery,{2,2,3});
     CHECK(grid.within({2,2,3},0).size()==2);
     CHECK(ids(grid.within({2,2,3},0,layer(Layer::drop)))==std::set<EntityId>{42});
     CHECK(other.within({2,2,3},1).empty());

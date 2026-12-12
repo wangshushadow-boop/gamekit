@@ -136,7 +136,7 @@ private:
     std::optional<InstanceAddress> residence(uint64_t character)const noexcept;
     WorldDirectory directory_;
     uint64_t tick_=0;
-    SimulationClock clock_;
+    gamekit::simulation::Clock clock_{simulation_hz,catch_up_steps};
     std::map<uint64_t,CharacterLocation> locations_;
     bool current(const Binding& binding)const noexcept;
     uint64_t generation_=0;

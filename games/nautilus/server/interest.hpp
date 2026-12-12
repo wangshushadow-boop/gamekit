@@ -1,6 +1,6 @@
 #pragma once
 #include "nautilus/surface_scene.hpp"
-#include "nautilus/spatial/spatial_hash.hpp"
+#include "nautilus/spatial/scene_grid.hpp"
 #include <tuple>
 #include <unordered_set>
 

@@ -6,14 +6,14 @@
 #include <thread>
 #include <vector>
 
-namespace nautilus {
-// 每个任务拥有独立完成通知。SceneManager 保证同一场景最多有一个排队或运行中的任务。
-class SceneExecutor {
+namespace gamekit::simulation {
+// 每个任务拥有独立完成通知。宿主负责防止同一份可变数据被重复调度。
+class Executor {
 public:
-    explicit SceneExecutor(unsigned workers);
-    ~SceneExecutor();
-    SceneExecutor(const SceneExecutor&)=delete;
-    SceneExecutor& operator=(const SceneExecutor&)=delete;
+    explicit Executor(unsigned workers);
+    ~Executor();
+    Executor(const Executor&)=delete;
+    Executor& operator=(const Executor&)=delete;
     std::future<void> submit(std::packaged_task<void()> task);
 private:
     void shutdown()noexcept;

@@ -4,7 +4,7 @@
 #include "nautilus/sphere.hpp"
 #include "nautilus/core/system_scheduler.hpp"
 #include "nautilus/core/profiler.hpp"
-#include "nautilus/spatial/spatial_hash.hpp"
+#include "nautilus/spatial/scene_grid.hpp"
 #include "gamekit/spatial/spatial_query.hpp"
 #include <span>
 namespace nautilus {

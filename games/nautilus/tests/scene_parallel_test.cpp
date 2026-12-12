@@ -48,7 +48,7 @@ struct Gate {
     }
 };
 void check_executor(){
-    SceneExecutor pool(3);
+    gamekit::simulation::Executor pool(3);
     std::array<std::atomic<unsigned>,19> calls{};
     for(unsigned round=1;round<=100;++round){
         unsigned errors=0;

@@ -15,12 +15,12 @@ void SpatialSystem::sync_actors(const ActorRegistry& actors){
 }
 void SpatialSystem::register_actor(const ActorRuntime& actor,size_t slot){
     cells_.put(actor.id,Layer::actor,actor.pose.p,slot);
-    cells_.put(CellGrid::anchor|actor.id,Layer::nest,actor.nest.p,slot);
+    cells_.put(SceneLayers::anchor|actor.id,Layer::nest,actor.nest.p,slot);
     if(actor.character||actor.player_controlled())observers_.push_back(slot);
 }
 void SpatialSystem::remove_actor(ActorId id){
     cells_.erase(id);
-    cells_.erase(CellGrid::anchor|id);
+    cells_.erase(SceneLayers::anchor|id);
 }
 void SpatialSystem::update_actor(const ActorRegistry& actors,const ActorRuntime& actor){
     cells_.put(actor.id,Layer::actor,actor.pose.p,actors.index_of(actor.id).value());

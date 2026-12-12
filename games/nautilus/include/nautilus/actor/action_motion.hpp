@@ -1,5 +1,6 @@
 #pragma once
-#include "nautilus/actor/spatial_math.hpp"
+#include "nautilus/geometry.hpp"
+#include "nautilus/core/timing.hpp"
 #include <algorithm>
 #include <cmath>
 #include <span>
@@ -28,5 +29,5 @@ inline double dodge_progress(uint32_t command,double elapsed,double duration,std
     return i+1==curve.size()?curve.back():std::lerp(curve[i],curve[i+1],x-i);
 }
 
-inline constexpr double motion_step_s=.02;
+
 }

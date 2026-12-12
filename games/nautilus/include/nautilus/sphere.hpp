@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/actor/spatial_math.hpp"
+#include "nautilus/geometry.hpp"
 namespace nautilus {
 Vec3 toward(Vec3 a,Vec3 b) noexcept;
 // 水平总视角；在观察者脚下的球面切平面上比较朝向。

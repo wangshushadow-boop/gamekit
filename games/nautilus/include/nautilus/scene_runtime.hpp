@@ -1,11 +1,13 @@
 #pragma once
-#include "nautilus/spatial/spatial_hash.hpp"
+#include "nautilus/spatial/scene_grid.hpp"
 #include "nautilus/core/system_scheduler.hpp"
 #include "nautilus/scene_message.hpp"
 #include "nautilus/character_domain.hpp"
 #include "nautilus/organizations.hpp"
-#include "nautilus/core/simulation_clock.hpp"
+#include "nautilus/core/timing.hpp"
+#include "gamekit/simulation/clock.hpp"
 namespace nautilus {
+using SceneFrame=gamekit::simulation::Frame;
 class GameHost;
 // 场景宿主只处理运行生命周期和关系提交。物理、坐标、战斗、生态等
 // 由具体场景装配，通用接口不要求存在星球、地表或 Jolt。
@@ -33,7 +35,7 @@ private:
     void drain();
     int32_t dispatch(const SceneMessage& message);
     virtual int32_t execute(const SceneMessage& message)=0;
-    SimulationClock clock_;
+    gamekit::simulation::Clock clock_{simulation_hz,catch_up_steps};
     void reset_clock()noexcept{clock_.reset();}
     CharacterData capture_character(uint64_t id)const{return domain_.capture(id);}
     bool grant_starter_items(uint64_t id){return domain_.grant_starter_items(id);}

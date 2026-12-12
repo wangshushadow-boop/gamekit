@@ -119,7 +119,7 @@ void SpatialSystem::refresh_obstacles(std::span<const nautilus_scenery> scenery,
     yard_fences_.clear();
     for(const auto& s:scenery){
         const auto slot=yard_fences_.size();
-        cells_.put(CellGrid::geometry|slot,Layer::scenery,s.p,slot);
+        cells_.put(SceneLayers::geometry|slot,Layer::scenery,s.p,slot);
         yard_fences_.push_back(s.kind==NAUTILUS_SCENERY_YARD_FENCE);
         add(s.p,s.radius_m);
     }

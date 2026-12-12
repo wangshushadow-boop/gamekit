@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/actor/spatial_math.hpp"
+#include "nautilus/geometry.hpp"
 #include "nautilus/entity_types.hpp"
 #include <algorithm>
 #include <cstdint>

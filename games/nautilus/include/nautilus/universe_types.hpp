@@ -1,7 +1,7 @@
 #pragma once
 #include "entity_types.hpp"
 #include "nautilus_api.h"
-#include "nautilus/actor/spatial_math.hpp"
+#include "nautilus/geometry.hpp"
 #include <array>
 #include <map>
 #include <optional>

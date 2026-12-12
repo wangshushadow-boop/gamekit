@@ -92,7 +92,7 @@ private:
         tick_+=frame.steps;
         for(auto& [id,r]:residents_){
             auto next=r.pose;
-            next.position=add(next.position,scale(r.velocity,.02*frame.steps));
+            next.position=add(next.position,scale(r.velocity,motion_step_s*frame.steps));
             if(next.valid()){
                 cells_.put(domain_.find(id)->actor,Layer::actor,next.position);
                 r.pose=next;

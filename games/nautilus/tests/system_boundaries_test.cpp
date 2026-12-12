@@ -194,8 +194,8 @@ int main(int argc,char** argv){
     const auto old_id=combat_actors[1].id;
     lifecycle.respawn(1);
     CHECK(!combat_cells.find(old_id)&&combat_cells.find(combat_actors[1].id));
-    CHECK(!combat_cells.find(CellGrid::anchor|old_id));
-    CHECK(combat_cells.slot(CellGrid::anchor|combat_actors[1].id,Layer::nest)==1);
+    CHECK(!combat_cells.find(SceneLayers::anchor|old_id));
+    CHECK(combat_cells.slot(SceneLayers::anchor|combat_actors[1].id,Layer::nest)==1);
     CHECK(combat_actors[1].id!=old_id&&!combat_actors.index_of(old_id));
     CHECK(combat_actors[1].mode==NAUTILUS_IDLE&&combat_actors.index_of(combat_actors[1].id)==1);
     CHECK(inventory.worn_item_for(player.value,0)==held&&assets.instance_quickbar(combat_actors[0]).slots[1]==held);

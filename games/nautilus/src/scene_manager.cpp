@@ -144,7 +144,7 @@ size_t SceneManager::schedule(){
     if(!workers_)throw std::logic_error("请先启动联机宿主");
     if(check_permanent_)activate_permanent();
     if(scenes_.empty())return 0;
-    if(!executor_)executor_=std::make_unique<SceneExecutor>(workers_);
+    if(!executor_)executor_=std::make_unique<gamekit::simulation::Executor>(workers_);
     // 轮换每轮的起点，避免持续过载时编号靠后的场景总在队尾。
     auto current=scenes_.upper_bound(first_scene_);
     if(current==scenes_.end())current=scenes_.begin();

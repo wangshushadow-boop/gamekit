@@ -1,6 +1,7 @@
 #ifndef NAUTILUS_API_H
 #define NAUTILUS_API_H
 #include <stdint.h>
+#include "gamekit/common/vector.h"
 #include "gamekit/spatial/types.h"
 #if defined(_WIN32) && defined(nautilus_api_EXPORTS)
 #define NAUTILUS_API __declspec(dllexport)
@@ -33,7 +34,7 @@ enum { NAUTILUS_WELCOME=0, NAUTILUS_FED=1, NAUTILUS_NO_FRUIT=2, NAUTILUS_BAG_FUL
        NAUTILUS_GARDEN_FULL=16, NAUTILUS_SHOP_FAR=17, NAUTILUS_TRADE_DONE=18, NAUTILUS_TRADE_REJECTED=19, NAUTILUS_TOOL_OWNED=20, NAUTILUS_TOOL_EQUIPPED=21,
        NAUTILUS_RESOURCE_MISSING=22, NAUTILUS_GATHERED=23, NAUTILUS_CRAFTED=24, NAUTILUS_NEED_MATERIALS=25,
        NAUTILUS_PLACE_BLOCKED=26, NAUTILUS_PLACED=27, NAUTILUS_REMOVED=28, NAUTILUS_NO_BUILDING=29, NAUTILUS_BUILDING_LIMIT=30, NAUTILUS_OWNERSHIP_REQUIRED=31, NAUTILUS_FACILITY_OCCUPIED=32 };
-typedef struct nautilus_vec3 { double x,y,z; } nautilus_vec3;
+typedef gamekit_vec3 nautilus_vec3;
 typedef struct nautilus_actor {
     nautilus_vec3 p,f; /* 单位法向、切向朝向 */
     uint64_t id;

@@ -19,7 +19,7 @@ int main(int argc,char** argv){
         for(uint64_t id=1;id<=50;++id)decisions+=scheduler.decision(tick,id);
         CHECK(decisions==int(config.decision_hz));
     }
-    SimulationClock clock;
+    gamekit::simulation::Clock clock(simulation_hz,catch_up_steps);
     CHECK(clock.accumulate(7)==0&&clock.backlog()==7);
     CHECK(clock.accumulate(1000)==10&&clock.dropped()==807&&clock.backlog()==0);
     const auto climate=load_planet_climate(root,NAUTILUS_FOREST);

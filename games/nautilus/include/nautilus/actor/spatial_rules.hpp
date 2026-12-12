@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/actor/spatial_math.hpp"
+#include "nautilus/geometry.hpp"
 namespace nautilus {
 // position 是场景局部坐标；frame.origin 是同一场景中米制的物理点。
 // up 是物体/身体局部参考轴，不要求指向星球中心。

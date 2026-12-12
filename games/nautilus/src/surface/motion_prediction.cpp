@@ -5,7 +5,7 @@
 #include "nautilus/controllers/player_controller.hpp"
 #include <memory>
 #include <limits>
-#include "nautilus/spatial/spatial_hash.hpp"
+#include "nautilus/spatial/scene_grid.hpp"
 #include "nautilus/core/system_scheduler.hpp"
 #include <unordered_set>
 

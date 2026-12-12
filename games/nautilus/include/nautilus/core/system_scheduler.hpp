@@ -1,5 +1,6 @@
 #pragma once
-#include <cstdint>
+#include "gamekit/simulation/clock.hpp"
+#include "nautilus/core/timing.hpp"
 #include <filesystem>
 namespace nautilus {
 // 50Hz 固定步不变；频率转换为整数步，按实例 ID 错峰。
@@ -14,9 +15,7 @@ class SystemScheduler {
 public:
     explicit SystemScheduler(PerformanceConfig c={}):config_(c){}
     bool due(uint64_t tick,uint64_t id,uint32_t hz) const noexcept{
-        if(!config_.staggered_ai||hz>=50||!hz)return true;
-        const uint64_t period=50/hz;
-        return (tick%period+id%period)%period==0;
+        return !config_.staggered_ai||gamekit::simulation::due(tick,id,simulation_hz,hz);
     }
     bool decision(uint64_t tick,uint64_t id)const noexcept{return due(tick,id,config_.decision_hz);}
     bool perception(uint64_t tick,uint64_t id)const noexcept{return due(tick,id,config_.perception_hz);}
