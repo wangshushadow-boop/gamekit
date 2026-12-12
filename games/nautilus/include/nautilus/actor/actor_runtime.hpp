@@ -2,6 +2,7 @@
 #include "nautilus/actor/actor_command.hpp"
 #include "gamekit/actor/runtime.hpp"
 #include "nautilus/actor/motion_ports.hpp"
+#include "nautilus/actor/motion_types.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/actor/status_effect.hpp"
 #include "nautilus/actor/ability_execution.hpp"
@@ -111,7 +112,11 @@ struct ActorRuntime : gamekit::actor::Runtime, MotionState {
     const auto& quickslots()const noexcept{return character?character->quickslots:transient_quickslots_;}
     uint64_t pending_item=0; // 待换装实例；同一动作组中点提交
     uint32_t stance_=NAUTILUS_WALK;
-    StatusState status;
+    gamekit::status_effect::EffectSet effects;
+    PushMotion push;
+    double poise_damage=0;
+    bool staggered()const noexcept{return (effects.tags()&action_tags::staggered)!=0;}
+    void clear_reactions()noexcept{effects.clear();push={};poise_damage=0;}
     StateController state;
     std::unique_ptr<ActorInputState> control; // 通用意图组件，玩家和武装 NPC 均使用
     std::unique_ptr<AbilityRuntime> combat; // 持武器角色按需分配；野兽冲撞使用轻量时间线

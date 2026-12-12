@@ -47,18 +47,18 @@ int main(int argc,char** argv){
     actor.state.cancel(ActionGroup::body);
     CHECK(!(actor.state.view(actor,context).tags()&(tag::super_armor|tag::invulnerable|tag::attacking)));
     // 动作授予与定时效果可以叠加；结束其中一个来源不撤销另一个。
-    actor.status.grant_invulnerability(.4);
+    timed::apply(actor.effects,timed::invulnerable,.4);
     CHECK(actor.start_action({NAUTILUS_PRIMARY_ACTION,22,{},11},.2,attack,actor.state.view(actor,context).tags()));
     actor.state.advance(ActionGroup::body, .2);
     CHECK(actor.state.finish(ActionGroup::body));
     tags=actor.state.view(actor,context).tags();
     CHECK((tags&tag::invulnerable)&&!(tags&tag::super_armor));
-    actor.status.tick_common(.4);
+    actor.effects.advance(.4);
     CHECK(!(actor.state.view(actor,context).tags()&tag::invulnerable));
-    actor.status.guard_stun=.2;
+    timed::apply(actor.effects,timed::guard_stun,.2);
     CHECK(actor.state.view(actor,context).tags()&tag::staggered);
     CHECK(!actor.start_action({NAUTILUS_PRIMARY_ACTION,22,{},11},.5,attack,actor.state.view(actor,context).tags()));
-    actor.status.tick_common(.2);
+    actor.effects.advance(.2);
     CHECK(!(actor.state.view(actor,context).tags()&tag::staggered));
     surface_height(actor)=1;sync_surface_motion(actor);tags=actor.state.view(actor,context).tags();
     CHECK((tags&tag::airborne)&&!(tags&tag::grounded));
@@ -70,8 +70,8 @@ int main(int argc,char** argv){
     beast.set_mode(NAUTILUS_REST,1);
     CHECK((beast.state.view(beast).tags()&tag::dead)&&!(beast.state.view(beast).tags()&tag::poise_boosted));
     CHECK(beast.state.decide(rules.evade,beast.state.view(beast).tags(),true,BufferMode::when_blocked)==Admission::reject);
-    actor.state.reset();actor.status.clear();
-    CHECK(!actor.state.granted_tags()&&!actor.status.tags());
+    actor.state.reset();actor.clear_reactions();
+    CHECK(!actor.state.granted_tags()&&!actor.effects.tags());
     // 使用实际 LocalGame 的装备组，验证暂停清理待切换命令且不错误地执行交易。
     LocalGame game(root,42);game.grant_starter_items();
     CHECK(game->bind_quickslot(0,NAUTILUS_GEAR_BOW+1)==NAUTILUS_OK);

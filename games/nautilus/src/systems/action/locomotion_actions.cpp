@@ -75,7 +75,7 @@ bool LocomotionActions::dodge(ActorRuntime& actor, uint32_t kind,std::optional<V
 bool LocomotionActions::can_charge_jump(const ActorRuntime& actor, gamekit::action::Tags tags) const {
     constexpr gamekit::action::Policy charge{0, action_tags::grounded,
         action_tags::evading | action_tags::guard_input | action_tags::crouch_input | action_tags::air_jump_press};
-    return actor.can_launch() && actor.status.guard_stun <= 0 && !queries_.buffered_dodge(actor) &&
+    return actor.can_launch() && !actor.effects.contains(timed::guard_stun) && !queries_.buffered_dodge(actor) &&
            queries_.can_cancel_attack(actor, NAUTILUS_CANCEL_JUMP) && charge.permits(tags);
 }
 

@@ -55,7 +55,7 @@ void SurfaceScene::read_actors(std::span<nautilus_actor> out) const {
 }
 static const char* enemy_state(const ActorRuntime& a,const ActionSystem& actions) noexcept{
     if(a.mode==NAUTILUS_REST)return "死亡";
-    if(a.status.hit_stun>0)return "受击硬直";
+    if(a.effects.contains(timed::hit_stun))return "受击硬直";
     switch(a.presentation_mode()){
         case NAUTILUS_RETURN:return "归巢";
         case NAUTILUS_WINDUP:return "冲撞前摇";

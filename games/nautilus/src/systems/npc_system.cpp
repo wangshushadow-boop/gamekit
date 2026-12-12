@@ -336,7 +336,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
             const bool ready=elapsed(a.ai_notice_tick,tactics.reaction_s);
             const bool defending=a.ai_threat_tick&&a.ai_last_defense_tick>=a.ai_threat_tick&&
                 options.execution.kind==AbilityKind::guard;
-            const bool exposed=threat.kind==AbilityKind::guard||threat.phase==AbilityPhase::recovery||threat.phase==AbilityPhase::interrupted||enemy.status.staggered();
+            const bool exposed=threat.kind==AbilityKind::guard||threat.phase==AbilityPhase::recovery||threat.phase==AbilityPhase::interrupted||enemy.staggered();
             if((options.holding||options.awaiting_commit)&&(!visible||gap>options.held_range_m+tactics.threat_margin_m)){
                 action=actor_cancel_ability_command;a.ai_hold_goal_s=0;
             }else if(ready&&danger&&elapsed(a.ai_threat_tick,tactics.reaction_s)&&
@@ -410,7 +410,7 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt,FarUp
     if(!a.present()||a.kind==NAUTILUS_PLAYER||a.mode==NAUTILUS_REST)return;
     a.autonomous_motion={};
     if(a.target_id&&!a.pursuit.started)a.pursuit.started=step.tick;
-    if(step.status_rules.hit_stun_pauses&&a.status.staggered())return;
+    if(step.status_rules.hit_stun_pauses&&a.staggered())return;
     // 自身能力由共享动作与运动阶段推进；AI 不重复推进其时钟或位移。
     if(is_innate_action(a.state.body().id()))return;
     double idle_dt=dt;

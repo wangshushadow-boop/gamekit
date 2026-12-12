@@ -78,25 +78,26 @@ std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterM
         actions.consume_guard(b,facts.perfect,reaction.impact_scale);
         if(facts.perfect){
             if(reaction.innate)actions.interrupt_innate(a,config.perfect_guard_stun_s);
-            else if(!reaction.launched){actions.cancel_attack(a);a.status.hit_stun=config.perfect_guard_stun_s;}
+            else if(!reaction.launched){actions.cancel_attack(a);timed::apply(a.effects,timed::hit_stun,config.perfect_guard_stun_s);}
         }
     }
     if(out.damage>0&&!result.blocked&&!change.died){
         const auto impact=reaction.impact_scale;
-        b.status.poise_damage+=impact;
+        b.poise_damage+=impact;
         const double poise=(b.kind==NAUTILUS_PLAYER?config.human_poise:b.kind==NAUTILUS_RABBIT?config.rabbit_poise:config.beast_poise)*
             ((target_tags&action_tags::poise_boosted)?config.charge_poise_scale:1.);
-        if(!(target_tags&action_tags::super_armor)&&b.status.hit_stun_cooldown<=0&&b.status.poise_damage+1e-9>=poise){
-            b.status.poise_damage=0;
-            b.status.hit_stun=config.hit_stun_s*impact;
-            b.status.hit_stun_cooldown=std::max(config.hit_stun_cooldown_s,b.status.hit_stun);
-            b.status.push_remaining_m=config.knockback_m*impact;
-            b.status.push_remaining_s=config.knockback_s*impact;b.status.push_direction=reaction.push_direction;
+        if(!(target_tags&action_tags::super_armor)&&!b.effects.contains(timed::hit_stun_cooldown)&&b.poise_damage+1e-9>=poise){
+            b.poise_damage=0;
+            const double duration=config.hit_stun_s*impact;
+            timed::apply(b.effects,timed::hit_stun,duration);
+            timed::apply(b.effects,timed::hit_stun_cooldown,std::max(config.hit_stun_cooldown_s,duration));
+            b.push.push_remaining_m=config.knockback_m*impact;
+            b.push.push_remaining_s=config.knockback_s*impact;b.push.push_direction=reaction.push_direction;
             out.impact_flags|=NAUTILUS_IMPACT_STAGGER;
             if(actions.execution(b).kind!=AbilityKind::contact_charge)actions.clear_actor_actions(b);
         }
     }
-    if(change.died){actions.clear_actor_actions(b);b.status.clear();}
+    if(change.died){actions.clear_actor_actions(b);b.clear_reactions();}
     return out;
 }
 }

@@ -75,7 +75,7 @@ P2：角色运行时见 `include/nautilus/actor/` 与 `src/actor/`；输入控�
 
 ## P4 状态域与动作仲裁
 
-`actor/state_controller.hpp` 聚合生命周期、移动、动作、装备、效果和输入标签；`status_effect.hpp` 统一硬直、击退、韧性及定时效果。全身动作与装备切换使用独立时间线，默认互斥；移动保持独立，不需要复制角色状态。逐招取消窗口优先于动作优先级，标签授予与动作实例绑定，结束、取消及死亡时撤销。普通格挡硬直默认中断当前动作及待换装；动物受击硬直默认暂停原动作。
+`actor/state_controller.hpp` 聚合生命周期、移动、动作、装备、效果和输入标签；`actor/status_effect.hpp` 定义游戏效果和叠加策略。[StatusEffect](../../modules/status_effect/README.md) 管理硬直、硬直冷却、定时无敌和霸体，击退与韧性由角色运行时持有。全身动作与装备切换使用独立时间线，默认互斥；移动保持独立，不需要复制角色状态。逐招取消窗口优先于动作优先级，标签授予与动作实例绑定，结束、取消及死亡时撤销。普通格挡硬直默认中断当前动作及待换装；动物受击硬直默认暂停原动作。
 
 配置：`templates/action/policies.yaml` v2 增加各动作族组别和标签，`groups.yaml` 声明当前互斥拓扑，`templates/status/effects.yaml` 定义硬直反应；`templates/combat/actions.yaml` v3 增加逐招 required_tags、blocked_tags、granted_tags。旧配置不兼容；F8 可应用逐招动作、准入策略和状态规则。新增 `nautilus.state_controller` 测试。当前仅实现必要的两组时间线，不引入上半身独立动画执行或完整 GAS。
 

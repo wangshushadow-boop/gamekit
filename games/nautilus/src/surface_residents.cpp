@@ -319,7 +319,7 @@ std::optional<SurfaceScene::LocalView> SurfaceScene::player_view(uint64_t sessio
     LocalView view{actor.id,tick_,inventory_system_.view(actor.id,gold),inventory_system_.bag_names_for(actor.id),
         player_assets_.attributes_for(actor),world_system_.friendship(),actor.quickslots(),{},actor.pending_item,{}};
     for(size_t i=0;i<view.slots.size();++i)if(view.slots[i])view.slot_gears[i]=inventory_system_.item_gear_for(actor.id,view.slots[i]);
-    view.movement_scale=actor.status.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));
+    view.movement_scale=actor.staggered()?0.:action_system_.movement_scale(actor,action_system_.aim_active(actor));
     view.surface_scale=motion_surface_scale(planet_.surface(actor.pose.p));
     if(actor.control)view.action_results=actor.control->results_;
     std::array<uint64_t,NAUTILUS_SLOT_COUNT> worn_items{};

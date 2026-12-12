@@ -25,7 +25,7 @@ StateView StateController::view(const ActorRuntime& actor,const StateContext& co
     if(context.guard_capable)out.equipment|=tag::guard_capable;
     if(context.projectile_capable)out.equipment|=tag::projectile_capable;
     if(equipment().active())out.equipment|=tag::switching;
-    out.effect=actor.status.tags();
+    out.effect=actor.effects.tags();
     if(context.dodge_invulnerable)out.effect|=tag::invulnerable;
     if(t.id()==innate_interrupted_action)out.effect|=tag::staggered;
     if(t.id()==innate_contact_action)out.effect|=tag::poise_boosted;

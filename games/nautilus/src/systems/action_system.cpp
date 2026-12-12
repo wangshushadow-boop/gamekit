@@ -28,8 +28,8 @@ void ActionSystem::clear_actor_actions(ActorRuntime& actor) {
 
 void ActionSystem::apply_guard_stun(ActorRuntime& actor,double duration) {
     if(queries_.actor_tags(actor)&nautilus::action_tags::super_armor)return;
-    actor.status.guard_stun=std::max(0.,duration);
-    if(actor.status.guard_stun>0&&ctx_.status_rules_.guard_stun_interrupts){
+    timed::apply(actor.effects,timed::guard_stun,duration);
+    if(actor.effects.contains(timed::guard_stun)&&ctx_.status_rules_.guard_stun_interrupts){
         // 普通格挡硬直取消攻击/换装，但不重新开启已消耗的完美格挡窗口。
         const auto guard=actor.combat?actor.combat->sustained:SustainedAbility{};
         clear_actor_actions(actor);
@@ -87,7 +87,7 @@ void ActionSystem::consume_guard(ActorRuntime& a,bool perfect,double impact_scal
     const auto& profile=*ctx_.weapon_system_.profile(a.combat->sustained.gear).guard;
     if(!ctx_.spend_stamina(a,perfect?profile.perfect_stamina:profile.stamina))return;
     if(perfect){
-        a.combat->sustained.perfect_used=true;a.status.guard_stun=0;
+        a.combat->sustained.perfect_used=true;a.effects.remove_by_effect(timed::guard_stun);
         a.combat->counter_left_=ctx_.config_.perfect_counter_window_s;
     }else{
         apply_guard_stun(a,ctx_.config_.guard_stun_s*impact_scale);
@@ -96,8 +96,8 @@ void ActionSystem::consume_guard(ActorRuntime& a,bool perfect,double impact_scal
 }
 
 void ActionSystem::tick_actor_status(ActorRuntime& actor,double dt) noexcept {
-    actor.status.tick_common(dt);actor.status.tick_hit_stun(dt);
-    actor.status.poise_damage=std::max(0.,actor.status.poise_damage-ctx_.config_.poise_recovery_per_s*dt);
+    actor.effects.advance(dt);
+    actor.poise_damage=std::max(0.,actor.poise_damage-ctx_.config_.poise_recovery_per_s*dt);
     if(actor.combat){auto& c=*actor.combat;c.counter_left_=std::max(0.,c.counter_left_-dt);c.stamina_regen_delay_=std::max(0.,c.stamina_regen_delay_-dt);}
 }
 
@@ -127,7 +127,7 @@ ActorMotionInput ActionSystem::motion_input(ActorRuntime& actor,ActorMotionFacts
     const auto active=execution(actor);
     if(active.kind==AbilityKind::contact_charge){
         result.exclusive_action=true;
-        result.intent.blocked=status_rules().hit_stun_pauses&&actor.status.staggered();
+        result.intent.blocked=status_rules().hit_stun_pauses&&actor.staggered();
         if(active.phase==AbilityPhase::active)
             result.action_motion={MotionSource::action,{},ctx_.config_.charge_speed*motion_step_s,motion_step_s,
                 std::numeric_limits<double>::infinity(),false,false};
@@ -137,7 +137,7 @@ ActorMotionInput ActionSystem::motion_input(ActorRuntime& actor,ActorMotionFacts
         result.dodge=begin_dodge_step(actor,motion_step_s);
     }else{
         result.intent.speed=facts.walk_speed;result.intent.environment_scale=facts.environment_scale;
-        result.intent.blocked=status_rules().hit_stun_pauses&&actor.status.staggered();
+        result.intent.blocked=status_rules().hit_stun_pauses&&actor.staggered();
     }
     return result;
 }
@@ -147,7 +147,7 @@ bool ActionSystem::prepare_weapon(ActorRuntime& actor,bool approaching){
     else if(active.tracks_direction()&&active.gear&&(!c.effect_started_||active.kind==AbilityKind::aim)&&ctx_.world_.geometry){
         if(const auto aim=resolve_actor_aim(actor,active,ctx_.weapon_system_,ctx_.world_))c.action_direction_=action_direction(aim->origin,aim->point);
     }
-    if(!active.is_weapon()||actor.status.staggered())return approaching;
+    if(!active.is_weapon()||actor.staggered())return approaching;
     const auto missing=[&](ActorId target){return target&&target!=UINT64_MAX&&
         (!ctx_.world_.target||!ctx_.world_.target(ctx_.world_.user,actor,target));};
     if(ctx_.world_.partial_world&&((active.kind==AbilityKind::projectile&&!c.effect_started_&&missing(active.target))||
@@ -167,11 +167,11 @@ MotionIntent ActionSystem::prepare_motion(ActorRuntime& actor,double dt,double w
     const bool aiming=projectile&&sustained==AbilityKind::aim;
     const auto speed=stance_speed(actor.stance_,aiming,walk_speed,c.sprint_speed,c.crouch_speed);
     return {input.movement_,input.facing_,input.walk_,input.steer_,speed,movement_scale(actor,aiming),
-        c.turn_speed,environment_scale,actor.status.staggered()};
+        c.turn_speed,environment_scale,actor.staggered()};
 }
 
 DodgeMotion ActionSystem::begin_dodge_step(ActorRuntime& actor,double dt){
-    if(actor.status.staggered()||dodge_elapsed(actor)<0)return {};
+    if(actor.staggered()||dodge_elapsed(actor)<0)return {};
     const auto& timeline=actor.state.body();
     auto& input=*actor.control;
     const bool step=timeline.id()==NAUTILUS_STEP_EVADE;

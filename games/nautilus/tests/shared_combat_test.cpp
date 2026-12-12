@@ -197,16 +197,16 @@ int main(int argc,char** argv){
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,raider.id,{},beast.id}));
     CHECK(beast.presentation_mode()==NAUTILUS_WINDUP&&beast.innate_target==raider.id);
     CHECK(actions.execution(beast).kind==AbilityKind::contact_charge&&actions.execution(beast).phase==AbilityPhase::windup);
-    const auto before_clock=beast.state.body().remaining();beast.status.hit_stun=.2;
+    const auto before_clock=beast.state.body().remaining();timed::apply(beast.effects,timed::hit_stun,.2);
     step_actor(beast,.02);CHECK(beast.state.body().remaining()==before_clock);
-    beast.status.clear();step_actor(beast,.02);
+    beast.clear_reactions();step_actor(beast,.02);
     CHECK(std::abs(beast.state.body().remaining()-(before_clock-.02))<1e-9); // 一步只能推进一次时钟
     for(int i=0;i<100&&beast.presentation_mode()!=NAUTILUS_RECOVER;++i){step_actor(beast,.02);}
     CHECK(characters.get_snapshot(raider.id).value.resources.at("health")<raider_hp);
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==beast.id&&impacts[0].target_id==raider.id);
     // 完整动作一致性：同一个输入控制器、时间线、蓄力、格挡、闪避和换装。
     for(auto* actor:{&player,&raider}){
-        actor->ensure_input();actor->ensure_ability();actions.clear_actor_actions(*actor);actor->status.clear();
+        actor->ensure_input();actor->ensure_ability();actions.clear_actor_actions(*actor);actor->clear_reactions();
         *actor->control={};*actor->combat={};reset_surface_motion(*actor);actor->jump_motion={};actor->stance_=NAUTILUS_WALK;
         const auto stats=characters.get_snapshot(actor->id).value;
         CHECK(characters.apply_resource_delta(actor->id,"stamina",stats.effective_attributes.at("max_stamina")-stats.resources.at("stamina")));
@@ -311,7 +311,7 @@ int main(int argc,char** argv){
         return q->kind==NAUTILUS_PLAYER&&q->phase>=0&&q->phase<=1?0:-1;
     },&pose_probe);
     for(auto* actor:{&player,&raider}){
-        actions.clear_actor_actions(*actor);actor->status.clear();*actor->control={};
+        actions.clear_actor_actions(*actor);actor->clear_reactions();*actor->control={};
         actor->stance_=NAUTILUS_WALK;
         const auto stats=characters.get_snapshot(actor->id).value;
         CHECK(characters.apply_resource_delta(actor->id,"stamina",stats.effective_attributes.at("max_stamina")-stats.resources.at("stamina")));
@@ -335,7 +335,7 @@ int main(int argc,char** argv){
     for(auto* source:{&player,&raider}){
         auto& defender=source==&player?raider:player;
         actions.clear_actor_actions(*source);actions.clear_actor_actions(defender);
-        source->status.clear();defender.status.clear();*source->control={};*defender.control={};
+        source->clear_reactions();defender.clear_reactions();*source->control={};*defender.control={};
         source->stance_=NAUTILUS_WALK;defender.stance_=NAUTILUS_WALK;
         const auto defense=characters.get_snapshot(defender.id).value;
         CHECK(characters.apply_resource_delta(defender.id,"stamina",defense.effective_attributes.at("max_stamina")-defense.resources.at("stamina")));
@@ -366,7 +366,7 @@ int main(int argc,char** argv){
     for(auto* source:{&player,&raider}){
         auto& defender=source==&player?raider:player;
         actions.clear_actor_actions(*source);actions.clear_actor_actions(defender);
-        source->status.clear();defender.status.clear();*source->control={};*defender.control={};
+        source->clear_reactions();defender.clear_reactions();*source->control={};*defender.control={};
         source->stance_=defender.stance_=NAUTILUS_WALK;
         source->pose.f=toward(source->pose.p,defender.pose.p);
         const auto stats=characters.get_snapshot(source->id).value;
@@ -405,7 +405,7 @@ int main(int argc,char** argv){
     target.pose.f=toward(target.pose.p,raider.pose.p);
     beast.pose=beast.nest=place(2,1,config.radius);
     beast.pose.f=toward(beast.pose.p,raider.pose.p);
-    actions.clear_actor_actions(beast);beast.status.clear();beast.set_mode(NAUTILUS_CHASE);beast.target_id=raider.id;
+    actions.clear_actor_actions(beast);beast.clear_reactions();beast.set_mode(NAUTILUS_CHASE);beast.target_id=raider.id;
     target.target_id=raider.id;
     spatial.rebuild(actors,{},{});
     pursuit.effects.ability_options=[](void*,const ActorRuntime&,uint64_t){return AbilityOptions{};};

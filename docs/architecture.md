@@ -64,17 +64,18 @@ flowchart LR
 
 这四个模块彼此无构建或源码依赖。Spatial 和 Movement 只共用 common 的值类型和数学函数。Actor 和 Simulation 不需要 common。各模块独立测试工程不加载根 CMake、其他玩法模块、yaml-cpp、Jolt 或游戏资源。
 
-## 动作、战斗、AI 和物理的组合
+## 动作、状态效果、战斗、AI、物理和寻路的组合
 
 | 通用模块 | 状态所有者 | Nautilus 的职责 |
 | --- | --- | --- |
 | [Action](../modules/action/docs/design.md) | 每个角色的动作组持有时钟、授权标签与缓存 | 提供动作定义和实时标签，校验并扣除资源，提交业务结果 |
+| [StatusEffect](../modules/status_effect/docs/design.md) | 每个角色独占 `EffectSet`，管理持续效果、周期和标签 | 定义效果规则，提供时间，解释硬直、无敌和霸体 |
 | [Combat](../modules/combat/docs/design.md) | 纯计算，规则只读 | 采样接触，提供随机数，处理实际生命变化 |
 | [AI](../modules/ai/docs/design.md) | 纯计算，规则只读 | 收集候选、视线和阵营，保存追击记忆并提交命令 |
 | [Physics](../modules/physics/docs/design.md) | 每个场景独占一个 `World`，管理碰撞体、刚体角色、接触与回滚 | 选择后端，提供地形、重力策略、运动请求和固定步长 |
 | [Navigation](../modules/navigation/docs/design.md) | 每个 `World` 独占寻路工作区，可共享只读导航网格 | 提供地表、角色尺寸与区域规则，决定何时寻路和移动 |
 
-四个模块不互相链接。角色决策、资源扣除、伤害提交和碰撞回写的顺序由游戏编排。单模块快照只恢复该模块负责的状态。构建选项和测量方法见[独立接入](../examples/standalone/README.md)。
+这些模块不互相链接。角色决策、资源扣除、伤害提交和碰撞回写的顺序由游戏编排。单模块快照只恢复该模块负责的状态。构建选项和测量方法见[独立接入](../examples/standalone/README.md)。
 
 ## 运行模式
 
@@ -200,10 +201,10 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 
 ## Nautilus P4 分层状态与动作仲裁（首版）
 
-- `StateController` 维护全身动作组和装备组两个独立时钟，并从 ActorRuntime、输入、实际装备和 StatusState 派生六个标签域。移动不占用动作时钟；生命周期仍按 CharacterManager 的死亡/重生事件及当前休眠态投影，不重复保存 HP。
+- `StateController` 维护全身动作组和装备组两个独立时钟，并从 ActorRuntime、输入、实际装备和 EffectSet 派生六个标签域。移动不占用动作时钟；生命周期仍按 CharacterManager 的死亡/重生事件及当前休眠态投影，不重复保存 HP。
 - ActionRule 在配置加载时将标签编译为位掩码；族规则与逐招约束取并集，按需计算准入。取消窗口仍由既有 Action 模块判定，优先级只用于缓冲竞争。闪避、格挡和跳跃的冲突仲裁统一返回开始、打断、缓存或拒绝。
 - 动作授予的效果标签绑定时间线实例序号，结束、取消、复用及死亡时自动失效。状态效果自身计时与动作来源独立，重叠效果取标签并集；无敌阻止伤害，霸体阻止硬直，野兽冲撞韧性提升仍是独立标签，不等同完全霸体。
-- `StatusState` 统一硬直、击退、韧性、冷却和定时效果。默认普通格挡硬直清理动作与待换装，动物受击暂停原动作时间线；死亡清理所有组及效果后才重生。已完成的装备交易和命中事件不回滚。
+- `EffectSet` 管理受击硬直、格挡硬直、硬直冷却、定时无敌和霸体。击退与韧性由 `ActorRuntime` 单独保存，动作授予的标签跟随动作时间线。默认普通格挡硬直清理动作与待换装，动物受击暂停原动作时间线；死亡清理所有组及效果后才重生。已完成的装备交易和命中事件不回滚。
 - 配置 `action/policies.yaml` v2、`action/groups.yaml`、`status/effects.yaml`、`combat/actions.yaml` v3。新配置保留原默认时序和优先级；本次明确增加普通格挡硬直中断的规则。公开 C ABI、存档结构及底层模块不变。当前不开放攻击与换装同时执行，也不引入上半身动画混合或玩家之外的完整武器能力。
 - 新增 `nautilus.state_controller` 测试，覆盖域标签、组互斥、取消/缓存、重叠效果、死亡清理、暂停换装及无效标签。
 

@@ -11,14 +11,14 @@ gamekit::action::Tags ActionQueries::actor_tags(const ActorRuntime& actor) const
     // 标签表达当前全部可用能力，而不是偏好的主攻通道，保持 AI 预览与执行准入一致。
     context.projectile_capable=has_projectile(attack_gear(actor,InputChannel::primary))||has_projectile(attack_gear(actor,InputChannel::secondary));
     context.guard_input=guard_requested(actor);
-    context.movement_restricted=actor.status.staggered();
+    context.movement_restricted=actor.staggered();
     if(actor.combat&&state.body().active()){
         const auto& combat=*actor.combat;
         const auto& timeline=state.body();
         context.dodge_invulnerable=dodge_elapsed(actor)>=0&&timeline.elapsed()<dodge_invulnerability(actor);
         const auto* action=combat.attack_definition_;
         const bool aiming=aim_requested(actor);
-        context.movement_restricted=actor.status.staggered()||
+        context.movement_restricted=actor.staggered()||
             (attack_remaining(actor)>0&&!actor.attack_motion.approaching()&&!aiming&&(!action||action->movement_scale<=0));
     }
     return state.view(actor,context).tags();
@@ -310,7 +310,7 @@ double ActionQueries::preparation_fraction(const ActorRuntime& actor) const noex
 }
 
 uint32_t ActionQueries::actor_action_mode(const ActorRuntime& actor) const noexcept {
-    if(actor.status.staggered())return NAUTILUS_PLAYER_STAGGER;
+    if(actor.staggered())return NAUTILUS_PLAYER_STAGGER;
     if(dodge_elapsed(actor)>=0)return NAUTILUS_PLAYER_DODGE;
     if(attack_remaining(actor)>0)return NAUTILUS_PLAYER_ATTACK;
     if(actor.detached())return NAUTILUS_PLAYER_AIRBORNE;

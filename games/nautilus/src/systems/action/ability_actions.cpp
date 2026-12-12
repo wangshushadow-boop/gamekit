@@ -33,7 +33,7 @@ bool AbilityActions::start_innate(const AbilityRequest& request) {
     // 能力由定义和动作组决定，输入组件和 AI 行为均不参与准入。
     const auto& t=a.state.body();
     if(t.active()){
-        if(!is_innate_action(t.id())||!a.status.staggered())return false;
+        if(!is_innate_action(t.id())||!a.staggered())return false;
         finish_innate(a);
     }
     if(!start_innate_phase(a,innate_windup_action,ctx_.config_.windup,b.id))return false;
@@ -45,7 +45,7 @@ bool AbilityActions::start_innate(const AbilityRequest& request) {
 bool AbilityActions::advance_innate(ActorRuntime& a,double dt) {
     const auto& t=a.state.body();
     if(!is_innate_action(t.id()))return false;
-    if(ctx_.status_rules_.hit_stun_pauses&&a.status.hit_stun>1e-9)return true;
+    if(ctx_.status_rules_.hit_stun_pauses&&a.effects.contains(timed::hit_stun))return true;
     const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate;
     if(!ability){finish_innate(a);return true;}
     const auto phase=t.id();
@@ -374,7 +374,7 @@ ActionRequestResult AbilityActions::primary_action(ActorRuntime& actor, uint64_t
 
 AbilityTick AbilityActions::advance_weapon(ActorRuntime& actor,double dt,bool approaching) {
     AbilityTick result{};result.execution=queries_.execution(actor);
-    if(!actor.combat||actor.status.staggered())return result;
+    if(!actor.combat||actor.staggered())return result;
     const auto& timeline=actor.state.body();
     bool released_projectile=false;
     if(queries_.preparing_attack(actor)){

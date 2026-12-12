@@ -39,6 +39,35 @@ bool read_slot(std::istream& in,StateController::SlotSnapshot& slot,ActorId id){
        !read_optional(in,c.dodge_direction))return false;
     return true;
 }
+constexpr uint32_t actor_snapshot_version=8;
+
+// 快照传计时和实例标识。策略与标签由本机同版规则还原，不能由对端指定。
+bool write_effects(std::ostream& out,const gamekit::status_effect::EffectSet& effects){
+    const auto state=effects.capture();
+    out<<state.next_id<<' '<<state.instances.size()<<' ';
+    for(const auto& item:state.instances){
+        const auto& d=item.definition;
+        // 当前游戏按目标合并同类效果，不允许把未登记的来源或规则静默丢弃。
+        if(item.source||d!=timed::definition(d.id,d.duration_s))return false;
+        out<<item.instance_id<<' '<<d.id<<' '<<d.duration_s<<' '<<item.remaining_s<<' ';
+    }
+    return true;
+}
+
+bool read_effects(std::istream& in,gamekit::status_effect::EffectSet& effects){
+    gamekit::status_effect::EffectSnapshot state;
+    size_t count=0;
+    if(!(in>>state.next_id>>count)||count>timed::rules.size())return false;
+    state.instances.resize(count);
+    for(auto& item:state.instances){
+        timed::EffectId id=0;
+        double duration=0;
+        if(!(in>>item.instance_id>>id>>duration>>item.remaining_s))return false;
+        item.definition=timed::definition(id,duration);
+    }
+    return effects.restore(state);
+}
+
 bool nonnegative(double x){return std::isfinite(x)&&x>=0.;}
 }
 
@@ -47,8 +76,8 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
     std::span<const ActorItemFact> items){
     if(!actor.control||!actor.combat)return {};
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
-    const auto& i=*actor.control;const auto& c=*actor.combat;const auto& st=actor.status;
-    o<<7<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
+    const auto& i=*actor.control;const auto& c=*actor.combat;const auto& push=actor.push;
+    o<<actor_snapshot_version<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
     write_vec(o,actor.pose.p);write_vec(o,actor.pose.f);
     o<<surface_height(actor)<<' '<<surface_vertical_speed(actor)<<' '<<surface_support_offset(actor)<<' ';
     write_optional(o,actor.requested_launch_velocity);
@@ -62,9 +91,9 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
     }
     o<<i.dodge_distance_m_<<' '<<i.dodge_invulnerable_s_<<' '<<i.dodge_curve_.size()<<' ';
     for(auto v:i.dodge_curve_)o<<v<<' ';
-    o<<st.hit_stun<<' '<<st.guard_stun<<' '<<st.hit_stun_cooldown<<' '<<st.push_remaining_m<<' '<<st.push_remaining_s<<' '
-     <<st.poise_damage<<' '<<st.invulnerable_s<<' '<<st.super_armor_s<<' ';
-    write_vec(o,st.push_direction);
+    if(!write_effects(o,actor.effects))return {};
+    o<<push.push_remaining_m<<' '<<push.push_remaining_s<<' '<<actor.poise_damage<<' ';
+    write_vec(o,push.push_direction);
     const auto state=actor.state.snapshot();write_slot(o,state.body);write_slot(o,state.equipment);
     o<<actor.attack_motion.remaining_m<<' '<<c.attack_input_held_<<' '<<c.attack_release_pending_<<' '
      <<c.attack_hold_s_<<' '<<c.attack_released_hold_s_<<' '<<c.attack_press_target_<<' '
@@ -92,9 +121,9 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     if(text.empty()||text.size()>128*1024)return {};
     std::istringstream in{std::string(text)};in.imbue(std::locale::classic());
     uint32_t version=0;ActorId id=0;
-    if(!(in>>version>>id)||version!=7||!id)return {};
+    if(!(in>>version>>id)||version!=actor_snapshot_version||!id)return {};
     ActorPredictionState out(id);auto& a=out.actor;a.ensure_input();a.ensure_ability();
-    auto& i=*a.control;auto& c=*a.combat;auto& st=a.status;
+    auto& i=*a.control;auto& c=*a.combat;auto& push=a.push;
     if(!(in>>a.kind>>a.mode>>a.stance_>>a.pending_item)||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
     if(!read_vec(in,a.pose.p)||!read_vec(in,a.pose.f)||!valid_pose(a.pose)||
        !(in>>surface_height(a)>>surface_vertical_speed(a)>>surface_support_offset(a))||!nonnegative(surface_height(a))||
@@ -117,10 +146,9 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     if(!(in>>i.dodge_distance_m_>>i.dodge_invulnerable_s_>>count)||count>NAUTILUS_MOTION_CURVE_MAX||
        !nonnegative(i.dodge_distance_m_)||!nonnegative(i.dodge_invulnerable_s_))return {};
     i.dodge_curve_.resize(count);for(auto& v:i.dodge_curve_)if(!(in>>v)||!nonnegative(v)||v>1)return {};
-    if(!(in>>st.hit_stun>>st.guard_stun>>st.hit_stun_cooldown>>st.push_remaining_m>>st.push_remaining_s>>
-       st.poise_damage>>st.invulnerable_s>>st.super_armor_s)||!read_vec(in,st.push_direction))return {};
-    for(double v:{st.hit_stun,st.guard_stun,st.hit_stun_cooldown,st.push_remaining_m,st.push_remaining_s,st.poise_damage,st.invulnerable_s,st.super_armor_s})
-        if(!nonnegative(v))return {};
+    if(!read_effects(in,a.effects)||!(in>>push.push_remaining_m>>push.push_remaining_s>>a.poise_damage)||
+       !nonnegative(push.push_remaining_m)||!nonnegative(push.push_remaining_s)||!nonnegative(a.poise_damage)||
+       !read_vec(in,push.push_direction))return {};
     StateController::Snapshot state;
     if(!read_slot(in,state.body,a.id)||!read_slot(in,state.equipment,a.id))return {};
     if(state.body.timeline.id!=0&&state.body.timeline.id!=NAUTILUS_PRIMARY_ACTION&&state.body.timeline.id!=NAUTILUS_ATTACK_PRESS&&

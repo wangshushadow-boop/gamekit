@@ -9,6 +9,11 @@
 using namespace nautilus;
 
 namespace {
+double cooldown(const ActorRuntime& actor){
+    for(const auto& effect:actor.effects.instances())
+        if(effect.definition.id==timed::hit_stun_cooldown)return effect.remaining_s;
+    return 0;
+}
 struct Probe {
     ActorRegistry& actors;
     std::vector<std::string> events;
@@ -35,7 +40,7 @@ int main(int argc,char** argv){
     // 未注册行只用于独立模拟，不允许混入已发布的编号索引。
     ActorRuntime absent;absent.ensure_input();
     absent.control->actions_.push_back({NAUTILUS_INTERACT});
-    absent.status.hit_stun_cooldown=.1;
+    timed::apply(absent.effects,timed::hit_stun_cooldown,.1);
     Probe probe{actors,{}};
     const auto gear=uint32_t(NAUTILUS_GEAR_SWORD+1);
     ActionAccess access{
@@ -70,10 +75,10 @@ int main(int argc,char** argv){
         // 最后一个固定步必须先完成碰撞和效果提交，再收招。
         actor.state.advance(ActionGroup::body, t.duration()-motion_step_s);
         actor.control->actions_.push_back({NAUTILUS_INTERACT,0,{},actor.id});
-        actor.status.hit_stun_cooldown=.1;
+        timed::apply(actor.effects,timed::hit_stun_cooldown,.1);
     }
     actors[2].control->actions_.push_back({NAUTILUS_INTERACT,0,{},actors[2].id});
-    actors[2].status.hit_stun_cooldown=.1;
+    timed::apply(actors[2].effects,timed::hit_stun_cooldown,.1);
     ActorSimulation simulation;
     const ActorSimulationPorts ports{
         {&probe,
@@ -113,19 +118,19 @@ int main(int argc,char** argv){
     catch(const std::invalid_argument&){}
     try{simulation.step(actors,actions,missing);CHECK(false);}catch(const std::invalid_argument&){}
     CHECK(actors[0].state.body().elapsed()==progress);
-    CHECK(probe.events.empty()&&actors[0].control->actions_.size()==1&&actors[0].status.hit_stun_cooldown==.1);
+    CHECK(probe.events.empty()&&actors[0].control->actions_.size()==1&&cooldown(actors[0])==.1);
     simulation.step(std::span<ActorRuntime>(&absent,1),actions,{ports.motion,ports.world,ports.effects});
-    CHECK(absent.control->actions_.size()==1&&absent.status.hit_stun_cooldown==.1);
+    CHECK(absent.control->actions_.size()==1&&cooldown(absent)==.1);
     simulation.step(actors,actions,ports);
     const std::vector<std::string> expected{"input2","input1","refresh","facts1","motion1","facts2","motion2",
         "commit2","commit1","after","world"};
     CHECK(probe.events==expected);
     for(size_t i=0;i<2;++i){
         CHECK(!actors[i].state.body().active());
-        CHECK(std::abs(actors[i].status.hit_stun_cooldown-.08)<1e-9);
+        CHECK(std::abs(cooldown(actors[i])-.08)<1e-9);
     }
     CHECK(actors[2].control->actions_.size()==1);
-    CHECK(std::abs(actors[2].status.hit_stun_cooldown-.08)<1e-9);
+    CHECK(std::abs(cooldown(actors[2])-.08)<1e-9);
     // 单角色使用同一入口，不依赖多角色排序或服务端屏障。
     probe.events.clear();
     auto& actor=actors[0];
@@ -202,13 +207,19 @@ int main(int argc,char** argv){
     const auto with_target=resource_snapshot(max_entity_id);
     auto gathering=decode_surface_actor_snapshot(with_target,rules);
     CHECK(gathering&&gathering->actor.combat->gather_target_==max_entity_id);
-    CHECK(!decode_surface_actor_snapshot("6"+with_target.substr(1),rules));
+    CHECK(!decode_surface_actor_snapshot("7"+with_target.substr(1),rules));
     CHECK(!decode_surface_actor_snapshot(resource_snapshot(0),rules));
     CHECK(!decode_surface_actor_snapshot(resource_snapshot(max_entity_id+1),rules));
     actor.combat->gather_target_.reset();
+    timed::apply(actor.effects,timed::super_armor,.5);
+    actor.effects.advance(.1);
     const auto snapshot=encode_surface_actor_snapshot(actor,{true,100.f,100.f,6.f,"settlers"},items,gears,{});
     auto restored=decode_surface_actor_snapshot(snapshot,rules);
     CHECK(restored&&restored->actor.combat->melee_target_==actor.combat->melee_target_);
+    CHECK(restored->actor.effects.capture()==actor.effects.capture());
+    CHECK(restored->actor.effects.tags()&action_tags::super_armor);
+    CHECK(restored->actor.effects.advance(.4)&&!restored->actor.effects.contains(timed::super_armor));
+    CHECK(actor.effects.remove_by_effect(timed::super_armor)==1);
     CHECK(restored->actor.attack_motion.remaining_m==remaining);
     CHECK(restored->actor.attack_motion.facing_to.x==actor.attack_motion.facing_to.x);
     CHECK(restored->actor.control->actions_.size()==1);
