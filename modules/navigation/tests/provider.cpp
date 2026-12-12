@@ -32,9 +32,17 @@ std::unique_ptr<World> make_world(const WorldConfig&) { return std::make_unique<
 int main() {
     using namespace gamekit::navigation;
     auto a = make_world(), b = make_world();
+    if (a->revision() || a->is_current({}) || a->find_path({}, {}).error != Error::no_mesh) return 5;
     if (a->rebuild({}) != Error::none || b->load(a->mesh()) != Error::none) return 1;
     const auto path = a->find_path({0,1,0}, {1,1,2});
     if (!path || !a->is_current(path.value) || b->is_current(path.value)) return 2;
     if (a->load({}) != Error::invalid_argument || !a->is_current(path.value)) return 3;
+    // 后端拒绝新网格后，原网格、路径和另一个世界都必须保持有效。
+    struct ForeignMesh final : Mesh {};
+    const auto shared = a->mesh();
+    const auto other = b->find_path({0,1,0}, {1,1,2});
+    if (!other || a->load(std::make_shared<ForeignMesh>()) != Error::incompatible_mesh) return 6;
+    if (a->mesh() != shared || !a->is_current(path.value) || !a->reachable({}, {}).value) return 7;
     if (a->load(b->mesh()) != Error::none || a->is_current(path.value)) return 4;
+    if (b->mesh() != shared || !b->is_current(other.value)) return 8;
 }

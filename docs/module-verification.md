@@ -30,20 +30,49 @@
 | [Inventory](../modules/inventory/docs/design.md) | 容器、物品实例、数量、位置和归属 | 恢复时校验编号、格位、容量和重量，跨库存编号由宿主协调 |
 | [Equipment](../modules/equipment/docs/design.md) | 槽位布局、实例占用及属性修正描述 | 只引用物品编号，按已注册的布局和模板恢复 |
 | [Economy](../modules/economy/docs/design.md) | 钱包、报价、结算、流水及幂等记录 | 交付由外部回调执行，恢复账务时不重复交付 |
-| [Production](../modules/production/docs/design.md) | 冻结材料、产物与耗时，单工位队列管理任务排期 | 过期操作拒绝提交，宿主协调库存和领取权限。待统一验证 |
+| [Production](../modules/production/docs/design.md) | 冻结材料、产物与耗时，单工位队列管理任务排期 | 过期操作拒绝提交，宿主协调库存和领取权限 |
 | [Action](../modules/action/docs/design.md) | 每组独立时钟、授权标签和输入缓存 | 组间互斥在启动和整组恢复时统一检查 |
-| [Ability](../modules/ability/docs/design.md) | 每个持有者独占能力来源、冷却和充能 | 预览不扣费，重复提交和过期计划被拒绝，恢复失败保留原集合。待统一验证 |
-| [StatusEffect](../modules/status_effect/docs/design.md) | 每个目标独占效果实例、层数和周期时钟 | 同刻先触发后过期，恢复失败保留原集合。待统一验证 |
+| [Ability](../modules/ability/docs/design.md) | 每个持有者独占能力来源、冷却和充能 | 预览不扣费，重复提交和过期计划被拒绝，恢复失败保留原集合 |
+| [StatusEffect](../modules/status_effect/docs/design.md) | 每个目标独占效果实例、层数和周期时钟 | 同刻先触发后过期，恢复失败保留原集合 |
 | [Combat](../modules/combat/docs/design.md) | 无状态命中、伤害、暴击与有序减伤 | 宿主提供采样并提交实际资源变化 |
 | [AI](../modules/ai/docs/design.md) | 无状态感知、选敌、行为评分和批量决策 | 行为表外置，宿主提供事实、标记和行为编号并执行结果 |
 | [Physics](../modules/physics/docs/design.md) | 每个场景独占物理世界，后端可替换 | 符合场景内回滚要求。Jolt 快照仅适用于同一世界且碰撞体结构未变的期间 |
-| [Navigation](../modules/navigation/docs/design.md) | 共享只读网格，每个世界独占查询工作区 | 重建失败保留原网格，区分部分路径和预算耗尽。待统一验证，不计入下方历史结果 |
+| [Navigation](../modules/navigation/docs/design.md) | 共享只读网格，每个世界独占查询工作区 | 重建失败保留原网格，区分部分路径和预算耗尽。已验证接口，Recast 后端待验证 |
 
 ### 关键回归用例
 
 - [Actor](../modules/actor/tests/actor_test.cpp) 在编译期禁止直接改号、修改已发布的控制权和整行赋值。运行时验证替换、重复编号、重复玩家和会话、非法控制权、恢复失败原表不变，以及独占组件的插入和移除。
 - [Movement](../modules/movement/tests/movement_test.cpp) 验证冲量、距离限幅和曲线插值。[游戏运动策略](../games/nautilus/tests/motion_policy_test.cpp)在缺少提交回调时保留位姿、起跳请求、接近预算、外力和自主位移。补齐提交端口后只推进一次。[游戏固定步测试](../games/nautilus/tests/actor_simulation_test.cpp) 同时检查输入队列和动作状态未被提前消费。
 - [Simulation](../modules/simulation/tests/simulation_test.cpp) 验证非法预算被拒绝、无效快照不污染现有时钟，以及 50 Hz 时钟恢复 15 ms 余量后再输入 5 ms 恰好推进一步。另用一万次变长输入对照连续推进与恢复后的结果。
+
+## 2026-12-12 新增四个模块的本地验证
+
+StatusEffect、Production 和 Ability 均通过核心用例、示例、YAML 配置测试和独立基准。Navigation 使用 `interface` 配置，通过 `navigation.provider`，覆盖空世界、共享网格、切换失败保留旧网格及路径版本隔离。本机缺少 RecastNavigation 1.6 SDK，尚未运行 `navigation.core`、`navigation.demo` 和 `navigation_benchmark`。后端复核命令见 [Navigation 接入说明](../modules/navigation/README.md)。
+
+| 环境 | 根工程 CTest，含 Nautilus | 独立 Release 工程 |
+| --- | --- | --- |
+| Windows x64，MSVC 19.38，Ninja | Release，启用 Jolt，85/85 通过 | 关闭三个模块的 YAML，含导航接口，7/7 通过 |
+| WSL，GCC 13.3 | Debug，关闭物理后端，79/79 通过 | 使用系统 yaml-cpp，含导航接口，10/10 通过 |
+
+修复了 StatusEffect 和 Production 的示例、基准与测试源码中的换行符。新增回归覆盖多来源撤销后保留冷却和充能、时间推进后旧激活计划失效，以及 Nautilus 中装备实例和角色固有能力的授予范围。
+
+| 独立基准 | 工作量与结果 | Windows 单次耗时 | WSL 单次耗时 |
+| --- | --- | --- | --- |
+| `status_effect_benchmark` | 1 万个集合推进 500 步，产生 11 万个事件 | 54.7933 ms | 35.1617 ms |
+| `production_benchmark` | 队列容量 8，处理 8 万个任务 | 67.6734 ms | 28.3906 ms |
+| `ability_benchmark` | 1 万个集合推进 100 步，提交 14 万次 | 27.7821 ms | 15.7896 ms |
+
+基准只记录单次运行结果。两套根工程沿用下节的本地依赖配置，配置时均追加 `-DGAMEKIT_BUILD_NAVIGATION=ON -DGAMEKIT_NAVIGATION_BACKEND=interface`。独立构建按[独立工程说明](../examples/standalone/README.md)选取四个模块，Windows 配置时另加 `-DCMAKE_TRY_COMPILE_CONFIGURATION=Release`。在各自独立构建目录执行 `<模块名>/<模块名>_benchmark`。
+
+```sh
+# Windows 开发者终端
+cmake --build build/modules-verify -j 10
+ctest --test-dir build/modules-verify -j 5 --output-on-failure --no-tests=error
+
+# WSL
+cmake --build --preset dev -j 8
+ctest --preset dev -j 5 --no-tests=error
+```
 
 ## 12 个模块重构后的本地验证
 

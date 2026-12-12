@@ -16,14 +16,14 @@
 | [背包](modules/inventory/README.md) | 多容器、堆叠与批量事务 | 可独立构建与恢复 |
 | [装备](modules/equipment/README.md) | 可配置槽位与属性修正描述 | 可独立构建与恢复 |
 | [动作](modules/action/README.md) | 多组互斥、标签、取消窗口、优先级缓存 | 可独立构建与恢复 |
-| [能力](modules/ability/README.md) | 多来源授予、激活条件、消耗计划、冷却与充能 | 已接入 Nautilus，待统一验证 |
-| [状态效果](modules/status_effect/README.md) | 持续时间、来源、叠加、周期事件与标签 | 已接入 Nautilus，待统一验证 |
+| [能力](modules/ability/README.md) | 多来源授予、激活条件、消耗计划、冷却与充能 | 已接入 Nautilus |
+| [状态效果](modules/status_effect/README.md) | 持续时间、来源、叠加、周期事件与标签 | 已接入 Nautilus |
 | [战斗](modules/combat/README.md) | 命中、倍率、暴击与有序减伤 | 无状态，可独立构建 |
 | [AI](modules/ai/README.md) | 感知、选敌、评分、方向、阵型、批量决策 | 无状态，可独立构建 |
 | [经济](modules/economy/README.md) | 货币、报价、结算与流水 | 可独立构建与恢复 |
-| [生产制作](modules/production/README.md) | 批量配方计算、生产队列、取消与领取 | 已接入 Nautilus，待统一验证 |
+| [生产制作](modules/production/README.md) | 批量配方计算、生产队列、取消与领取 | 已接入 Nautilus |
 | [物理](modules/physics/README.md) | 可替换碰撞世界、角色移动与刚体模拟 | 支持同一世界回滚，默认 Jolt |
-| [寻路](modules/navigation/README.md) | 地面网格烘焙、可达性查询与路径拐点 | 可选 RecastNavigation 后端，待统一验证 |
+| [寻路](modules/navigation/README.md) | 地面网格烘焙、可达性查询与路径拐点 | 接口已验证，RecastNavigation 后端待验证 |
 | [美术资源](assets/README.md) | 统一资源库与全局 ID | 19 个 CC0 模型已登记 |
 
 ## 工程目录

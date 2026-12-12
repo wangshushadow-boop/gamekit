@@ -38,6 +38,19 @@ void grants_and_activation() {
     check(a.revoke_by_source(2) == 1 && !a.contains("blink"));
 }
 
+void shared_sources() {
+    AbilitySet abilities;
+    const AbilityDefinition dash{"dash", {}, 0, 0, 1, 0, 0, 2, 3};
+    check(abilities.grant({dash, 1}));
+    check(abilities.commit(abilities.prepare_activate("dash", {})) == Error::none);
+    check(abilities.grant({dash, 2}) && abilities.revoke("dash", 1));
+    check(abilities.charges("dash") == 1 && abilities.can_activate("dash", {}) == Error::cooldown);
+    check(abilities.advance(1));
+    const auto pending = abilities.prepare_activate("dash", {0, {}, 2});
+    check(pending && abilities.advance(0.5) && abilities.commit(pending) == Error::stale);
+    check(abilities.advance(1.5) && abilities.charges("dash") == 2);
+}
+
 void clocks_and_restore() {
     AbilitySet a;
     const AbilityDefinition dash{"dash", {}, 0, 0, 0.5, 7, 1, 3, 3};
@@ -70,5 +83,6 @@ void clocks_and_restore() {
 
 int main() {
     grants_and_activation();
+    shared_sources();
     clocks_and_restore();
 }

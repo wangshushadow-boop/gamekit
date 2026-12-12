@@ -42,6 +42,16 @@ int main(int argc,char** argv){
     CHECK(!abilities.resolve(NAUTILUS_RABBIT,0,false).innate);
     const auto* beast=abilities.resolve(NAUTILUS_BEAST,0,false).innate;
     CHECK(beast&&beast->id=="beast_charge"&&beast->active_s==.8);
+    // 两个装备实例可授予同一套连击，撤销一件不会影响另一个来源。
+    auto granted=abilities.bind(NAUTILUS_PLAYER,{AttackSource{sword_set,101},AttackSource{sword_set,102}});
+    CHECK(granted.set.contains(light->id,101)&&granted.set.contains(second->id,102));
+    CHECK(granted.set.contains("sword_heavy",101)&&!granted.set.contains(beast->id));
+    CHECK(granted.set.revoke_by_source(101)>0);
+    CHECK(!granted.set.contains(light->id,101)&&granted.set.contains(light->id,102));
+    const auto innate=abilities.bind(NAUTILUS_BEAST,{});
+    CHECK(innate.set.contains(beast->id,body_source)&&!innate.set.contains(light->id));
+    CHECK(innate.set.can_activate(beast->id,{})==gamekit::ability::Error::missing_tags);
+    CHECK(innate.set.can_activate(beast->id,{action_tags::alive,{},body_source})==gamekit::ability::Error::none);
     // 动作集索引与角色类别无关；同一套定义可被多种角色能力引用。
     CHECK(abilities.resolve(NAUTILUS_BEAST,sword_set,false).attack==light);
     // 不同装备通过配置引用同一动作集；不复制动作时序，射程仍可独立设置。
