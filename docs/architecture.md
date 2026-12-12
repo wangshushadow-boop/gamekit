@@ -72,6 +72,7 @@ flowchart LR
 | [Combat](../modules/combat/docs/design.md) | 纯计算，规则只读 | 采样接触，提供随机数，处理实际生命变化 |
 | [AI](../modules/ai/docs/design.md) | 纯计算，规则只读 | 收集候选、视线和阵营，保存追击记忆并提交命令 |
 | [Physics](../modules/physics/docs/design.md) | 每个场景独占一个 `World`，管理碰撞体、刚体角色、接触与回滚 | 选择后端，提供地形、重力策略、运动请求和固定步长 |
+| [Navigation](../modules/navigation/docs/design.md) | 每个 `World` 独占寻路工作区，可共享只读导航网格 | 提供地表、角色尺寸与区域规则，决定何时寻路和移动 |
 
 四个模块不互相链接。角色决策、资源扣除、伤害提交和碰撞回写的顺序由游戏编排。单模块快照只恢复该模块负责的状态。构建选项和测量方法见[独立接入](../examples/standalone/README.md)。
 
@@ -108,7 +109,9 @@ common/input 定义跨引擎物理键协议；games/<game>/config/input.yaml 定
 
 ## 空间查询与导航能力边界
 
-common/include/gamekit/spatial 定义通用几何查询与局部导航契约，不实现物理或寻路；adapters/<engine>/common/spatial 提供引擎几何查询。Nautilus 保留球面业务坐标及局部方向意图，使用注入的同步 C ABI 提供者。无窗口验证使用游戏参考几何，不依赖引擎。首版不是全局路径规划系统，避免为球形世界提前引入平面 NavMesh。
+`common/include/gamekit/spatial` 定义通用几何查询与局部导航契约，`adapters/<engine>/common/spatial` 提供引擎几何查询。Nautilus 保留球面业务坐标及局部方向意图，使用注入的同步 C ABI 提供者。无窗口验证使用游戏参考几何，不依赖引擎。
+
+独立的 `modules/navigation` 使用局部地面网格规划路径。只有 Recast 后端依赖 RecastNavigation，公开接口和其他模块无需该 SDK。宿主负责把路径拐点转换为移动意图。Nautilus 的球面导航仍使用现有局部方向查询。
 
 ## Nautilus 共享角色动作与运动模拟
 

@@ -2,7 +2,7 @@
 
 ## 全部模块
 
-在仓库根目录运行 `python3 examples/standalone/verify.py`。脚本为每个模块建立独立临时工程，只复制该模块、消费端 CMake 文件及其声明的仓库内依赖。默认配置需要可用的 C/C++20 工具链、CMake 3.20+、CTest、yaml-cpp 0.7+ 和 Jolt 5.3。通过 `CMAKE_PREFIX_PATH` 指定本地 SDK，`CMAKE_BUILD_PARALLEL_LEVEL` 控制构建并行度。
+在仓库根目录运行 `python3 examples/standalone/verify.py`。脚本为每个模块建立独立临时工程，只复制该模块、消费端 CMake 文件及其声明的仓库内依赖。默认配置需要可用的 C/C++20 工具链、CMake 3.20+、CTest、yaml-cpp 0.7+、Jolt 5.3 和 RecastNavigation 1.6。通过 `CMAKE_PREFIX_PATH` 指定本地 SDK，`CMAKE_BUILD_PARALLEL_LEVEL` 控制构建并行度。
 
 脚本检查 `<模块>.core` 和 `<模块>.demo` 已启用，运行该工程的全部 CTest 用例，再单独运行 Release 基准。某个模块失败时继续检查其他模块，最终返回非零退出码。临时目录自动清理，保留测量结果时请重定向标准输出和错误输出。独立构建采用各模块默认选项，根工程另行验证可选加载器、执行器和组合层。
 
@@ -27,8 +27,9 @@ ctest --test-dir "$b" --output-on-failure --no-tests=error
 | character | 纯数值核心用 `-DGAMEKIT_CHARACTER_YAML=OFF`，默认加载器和 C API 需要 yaml-cpp 0.7+ |
 | combat、ai、inventory、equipment、economy | 核心仅依赖标准库，默认启用原生 C API。按需开启 `GAMEKIT_<大写模块名>_YAML`，加载器需要 yaml-cpp 0.7+ |
 | physics | 默认使用 Jolt 5.3，通过 `CMAKE_PREFIX_PATH` 指定本地 SDK |
+| navigation | 默认使用 [RecastNavigation 1.6](../../modules/navigation/README.md)，仅链接 Recast 和 Detour |
 
-仅验证物理接口替换时，可配置 `-DMODULE=physics -DGAMEKIT_PHYSICS_BACKEND=interface`，该模式不构建默认后端的示例和基准。[跨模块压测](../../composition/README.md)使用根工程。
+仅验证后端替换接口时，使用 `-DMODULE=physics -DGAMEKIT_PHYSICS_BACKEND=interface` 或 `-DMODULE=navigation -DGAMEKIT_NAVIGATION_BACKEND=interface`。这两种配置均跳过默认后端的示例和基准。[跨模块压测](../../composition/README.md)使用根工程。
 
 ## M5 至 M8 历史基准记录
 

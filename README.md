@@ -4,7 +4,7 @@
 
 ## 范围与当前状态
 
-当前有 12 个 C++ 模块。Nautilus 负责组合通用能力，并保留具体玩法。[设计原则](modules/README.md)适用于所有模块。各模块的职责、状态归属和历史审查结果见[实现与验收](docs/module-verification.md)。12 个模块均可通过[独立工程](examples/standalone/README.md)逐一验证。
+当前有 13 个 C++ 模块。Nautilus 负责组合通用能力，并保留具体玩法。[设计原则](modules/README.md)适用于所有模块。各模块的职责、状态归属和历史审查结果见[实现与验收](docs/module-verification.md)。各模块的独立接入与验证步骤见[独立工程](examples/standalone/README.md)。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
@@ -20,6 +20,7 @@
 | [AI](modules/ai/README.md) | 感知、选敌、评分、方向、阵型、批量决策 | 无状态，可独立构建 |
 | [经济](modules/economy/README.md) | 货币、报价、结算与流水 | 可独立构建与恢复 |
 | [物理](modules/physics/README.md) | 可替换碰撞世界、角色移动与刚体模拟 | 支持同一世界回滚，默认 Jolt |
+| [寻路](modules/navigation/README.md) | 地面网格烘焙、可达性查询与路径拐点 | 可选 RecastNavigation 后端，待统一验证 |
 | [美术资源](assets/README.md) | 统一资源库与全局 ID | 19 个 CC0 模型已登记 |
 
 ## 工程目录

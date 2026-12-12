@@ -1,5 +1,4 @@
 #include "nautilus/systems/world_system.hpp"
-#include "gamekit/spatial/navigation.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
