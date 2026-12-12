@@ -31,9 +31,17 @@ def server(data, save=None):
         yield port, codes
     finally:
         proc.terminate()
-        proc.wait(timeout=5)
-        if scratch:
-            scratch.cleanup()
+        try:
+            status = proc.wait(timeout=5)
+            if status:
+                raise subprocess.CalledProcessError(status, proc.args)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise
+        finally:
+            if scratch:
+                scratch.cleanup()
 
 
 class Client:

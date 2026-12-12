@@ -57,6 +57,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             if(clients.size()<64)clients.emplace_back(std::move(socket));
             else socket->close();
         }
+        bool disconnected=false;
         std::erase_if(clients, [&](auto& c) {
             if(c.player.binding.session&&world.scene_busy(c.player.binding.address.scene_id))return false;
             auto waiting_for_target=[&](const net::Command& cmd){
@@ -163,12 +164,13 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             const bool keep=poll_peer();
             if(!keep&&c.player.binding.session){
                 world.disconnect_player(c.player.binding.player_id);
-                store.checkpoint(world);
+                disconnected=true;
             }
             if(!keep)c.rtc.signal->close();
             return !keep;
         });
-
+        // 同一轮断线只生成一个结构检查点，下一轮发布前仍由写队列统一确认。
+        if(disconnected)store.checkpoint(world);
     };
     run_loop(poll,[&](Clock::time_point){world.schedule_host();});
     world.collect_host(true);
