@@ -9,7 +9,7 @@ struct StatusState : PushMotion {
     double hit_stun=0,guard_stun=0,hit_stun_cooldown=0;
     double poise_damage=0;
     double invulnerable_s=0,super_armor_s=0;
-    bool staggered() const noexcept{return hit_stun>gamekit::action::epsilon||guard_stun>0;}
+    bool staggered() const noexcept{return hit_stun>gamekit::action::time_epsilon||guard_stun>0;}
     gamekit::action::Tags tags() const noexcept{
         namespace tag=action_tags;
         return (staggered()?tag::staggered:0)|(invulnerable_s>0?tag::invulnerable:0)|(super_armor_s>0?tag::super_armor:0);

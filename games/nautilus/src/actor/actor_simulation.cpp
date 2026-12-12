@@ -54,7 +54,7 @@ void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,c
         prepare_facing(actor,actions.attack_motion_facts(actor),port,actions.spatial_rules(),motion_step_s);
     if(!actions.execution(actor).is_weapon()||actor.status.staggered())return;
     const auto tick=actions.advance_weapon(actor,motion_step_s,approaching);
-    if(!approaching&&tick.serial==actor.state.body().timeline.serial())
+    if(!approaching&&tick.serial==actor.state.body().serial())
         finish_facing(actor,actions.attack_motion_facts(actor),port,actions.spatial_rules(),tick.previous,tick.elapsed);
     if(effects.commit)effects.commit(effects.user,actor,tick);
 }
@@ -105,7 +105,7 @@ void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,
             // 接触仅由权威场景端口确认；共享动作域消费实际运动/接触反馈。
             if(ports.effects.contact&&ports.effects.contact(ports.effects.user,actor,execution.target))actions.finish_contact(actor);
             else if(actor.motion_feedback.source==MotionSource::action&&!actor.motion_feedback.moved)actions.finish_contact(actor,true);
-            else if(actor.state.body().timeline.complete())actions.finish_contact(actor);
+            else if(actor.state.body().complete())actions.finish_contact(actor);
         });
         if(ports.after_abilities)ports.after_abilities(ports.user,dt);
     });

@@ -197,10 +197,10 @@ int main(int argc,char** argv){
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,raider.id,{},beast.id}));
     CHECK(beast.presentation_mode()==NAUTILUS_WINDUP&&beast.innate_target==raider.id);
     CHECK(actions.execution(beast).kind==AbilityKind::contact_charge&&actions.execution(beast).phase==AbilityPhase::windup);
-    const auto before_clock=beast.state.body().timeline.remaining();beast.status.hit_stun=.2;
-    step_actor(beast,.02);CHECK(beast.state.body().timeline.remaining()==before_clock);
+    const auto before_clock=beast.state.body().remaining();beast.status.hit_stun=.2;
+    step_actor(beast,.02);CHECK(beast.state.body().remaining()==before_clock);
     beast.status.clear();step_actor(beast,.02);
-    CHECK(std::abs(beast.state.body().timeline.remaining()-(before_clock-.02))<1e-9); // 一步只能推进一次时钟
+    CHECK(std::abs(beast.state.body().remaining()-(before_clock-.02))<1e-9); // 一步只能推进一次时钟
     for(int i=0;i<100&&beast.presentation_mode()!=NAUTILUS_RECOVER;++i){step_actor(beast,.02);}
     CHECK(characters.get_snapshot(raider.id).value.resources.at("health")<raider_hp);
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==beast.id&&impacts[0].target_id==raider.id);

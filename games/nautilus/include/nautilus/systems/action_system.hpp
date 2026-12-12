@@ -24,15 +24,7 @@ public:
     void cancel_attack(ActorRuntime& actor) noexcept{return abilities_.cancel_attack(actor);}
     bool preparing_attack(const ActorRuntime& actor) const noexcept{return queries_.preparing_attack(actor);}
     double dodge_duration(const ActorRuntime& actor) const noexcept{return queries_.dodge_duration(actor);}
-    bool jump_charge_allowed(const ActorRuntime& actor)const {
-        return actor.control&&(actor.control->flags_&NAUTILUS_INPUT_JUMP_HELD)&&
-               locomotion_.jump_charge_gate(actor).decide(queries_.actor_tags(actor))==Admission::start;
-    }
     void process_action_requests(ActorRuntime& actor, double dt);
-    CommandGate sprint_gate(const ActorRuntime& actor,double dt) const {
-        return ctx_.stamina_gate({policies().sprint,Admission::start},actor,ctx_.config_.sprint_stamina_per_s*dt);
-    }
-    static CommandGate crouch_gate() noexcept{return {{0,action_tags::grounded,0},Admission::start};}
     double movement_scale(const ActorRuntime& actor,bool bow_aim)const noexcept{
         const auto& combat=*actor.combat;
         if(queries_.attack_remaining(actor)<=0||actor.attack_motion.approaching()||bow_aim)return 1.;

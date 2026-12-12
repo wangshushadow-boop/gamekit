@@ -68,7 +68,7 @@ flowchart LR
 
 | 通用模块 | 状态所有者 | Nautilus 的职责 |
 | --- | --- | --- |
-| [Action](../modules/action/docs/design.md) | 每个角色的动作组持有时钟、授权标签与缓存 | 提供动作定义、实时标签和资源，提交业务结果 |
+| [Action](../modules/action/docs/design.md) | 每个角色的动作组持有时钟、授权标签与缓存 | 提供动作定义和实时标签，校验并扣除资源，提交业务结果 |
 | [Combat](../modules/combat/docs/design.md) | 纯计算，规则只读 | 采样接触，提供随机数，处理实际生命变化 |
 | [AI](../modules/ai/docs/design.md) | 纯计算，规则只读 | 收集候选、视线和阵营，保存追击记忆并提交命令 |
 | [Physics](../modules/physics/docs/design.md) | 每个场景独占一个 World | 提供地形、重力、运动请求和固定步长 |
@@ -150,7 +150,7 @@ Godot 输入层通过可注入时间的识别器把双击、长短按和持续�
 
 ## Action v0.1
 
-Nautilus 通过 `Groups<ActorCommand,2>` 管理全身与换装时钟。攻击、闪身和翻滚共享全身组，换装使用独立组，两个组默认互斥。跳跃使用同一准入策略，落地由运动系统决定。游戏配置提供标签、优先级和动作时序。
+Nautilus 通过 `ActionGroups<ActorCommand, 2>` 管理全身与换装时钟。攻击、闪身和翻滚共享全身组，换装使用独立组，两个组默认互斥。跳跃使用同一准入策略，落地由运动系统决定。游戏配置提供标签、优先级和动作时序。
 
 ### 移动表现叠加
 
@@ -182,7 +182,7 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 ## Nautilus P2 角色运行时
 
 - `ActorRegistry` 以连续数组持有角色实例，用 ID 到索引的映射解析跨帧目标；重生更换 ID，旧目标和旧命令不再有效。
-- `ActorRuntime` 独立拥有球面位姿、运动高度、受击状态和 Action Controller。CharacterManager 继续拥有属性及生命，InventorySystem 继续拥有装备。玩家专属输入、蓄力和武器上下文暂放可选 PlayerState，动物不分配这些容器。
+- `ActorRuntime` 独立拥有球面位姿、运动高度、受击状态和 `ActionGroups`。CharacterManager 继续拥有属性及生命，InventorySystem 继续拥有装备。玩家专属输入、蓄力和武器上下文暂放可选 PlayerState，动物不分配这些容器。
 - PlayerController 将 C ABI 输入翻译成 ActorCommand；AIController 生成同结构的攻击和移动意图。执行层使用实例 ID 验证命令，统一运动入口及现有命中结算；野兽前摇、冲撞、收招、眩晕和休眠使用每个角色的 Action Timeline，不再另存 timer。
 - 原固定步顺序、公开 ABI、配置与存档格式不变。P2 不引入 ECS，不改变玩家武器动作定义；P3 才将玩家武器能力扩展为其他角色可选能力。角色控制器目前只负责命令转换，AI 目标策略仍由 Game 与 NpcSystem 组合。
 - 新增 `nautilus.actor_runtime` 独立测试，覆盖实例隔离、命令身份、动作时钟及重生 ID 失效。
@@ -192,7 +192,7 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 - `WeaponSystem` 只读武器能力配置，关联实际装备物品、动作集、射程和投射物参数；伤害属性继续归 Equipment/Character，避免重复数值权威。装备变更由原有原子事务完成，成功后从新穿戴解析能力，不额外保存易失步的注册表。
 - `AbilitySystem` 加载动作集、逐招定义与角色自身攻击能力；在加载阶段将入口和连击引用编译为索引，拒绝跨动作集、缺失、重复和循环引用。F8 动作热调参验证成功且玩家动作结束后才整体替换定义；武器、动作集、内生能力在重启时加载。
 - `AbilityRuntime` 是 ActorRuntime 的可选组件；玩家拥有完整武器执行上下文，野兽使用同一能力解析器、Action Timeline 和命中结算入口，但保留现有冲撞执行策略。普通动物不分配武器上下文。投射物记录发射时装备编号与数值，换装不改变在途箭矢。
-- 攻击准入、优先级、取消窗口仍由 Action Controller 和游戏规则协调；移动倍率由动作定义提供。现有轻重击、连击、采集、拉弓与换装默认参数保持不变。
+- 攻击准入、优先级、取消窗口仍由 `ActionGroups` 和游戏规则协调；移动倍率由动作定义提供。现有轻重击、连击、采集、拉弓与换装默认参数保持不变。
 - 公开 C ABI、装备实例和存档结构不变。动作配置升级 v2；不保留旧字段。现阶段装备目录仍为固定编号，Godot/Three.js 表现仍依赖既有映射；配置可重组已有装备能力、共享动作集，但任意新增装备及人形 NPC 全套武器执行未完成。P4 继续处理跨状态层仲裁，不在本阶段引入 GAS/ECS。
 
 ## Nautilus P4 分层状态与动作仲裁（首版）

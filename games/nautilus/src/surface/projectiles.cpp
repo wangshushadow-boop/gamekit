@@ -62,7 +62,7 @@ void SurfaceCombatExecutor::loose_arrow(const ActorRuntime& player,const Ability
     if(pose_sampler_){
         const auto* launch=geometry_.projectile_origin(projectile.geometry);
         if(!launch)throw std::runtime_error("missing projectile origin");
-        const auto frame=sample_socket(player,combat.attack_gear_,static_cast<uint32_t>(attack->socket),projectile.prepare_animation,charge,player.state.body().timeline.serial());
+        const auto frame=sample_socket(player,combat.attack_gear_,static_cast<uint32_t>(attack->socket),projectile.prepare_animation,charge,player.state.body().serial());
         origin=socket_point(frame,*launch);
     }
     auto direction=request.direction;

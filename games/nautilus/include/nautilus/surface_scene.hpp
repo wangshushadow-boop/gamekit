@@ -27,7 +27,6 @@
 #include "nautilus/systems/environment_system.hpp"
 #include "nautilus/core/session_events.hpp"
 #include "gamekit/character/character_manager.hpp"
-#include "gamekit/action/action_controller.hpp"
 #include "gamekit/inventory/inventory_manager.hpp"
 #include "gamekit/composition/loadouts.hpp"
 #include "gamekit/combat/combat_calculator.hpp"

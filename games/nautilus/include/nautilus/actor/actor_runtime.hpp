@@ -125,7 +125,7 @@ struct ActorRuntime : gamekit::actor::Runtime, MotionState {
     double behavior_remaining() const noexcept {return behavior_remaining_s_;}
     uint32_t presentation_mode()const noexcept{
         if(mode==NAUTILUS_REST)return mode;
-        switch(state.body().timeline.id()){
+        switch(state.body().id()){
             case innate_windup_action:return NAUTILUS_WINDUP;
             case innate_contact_action:return NAUTILUS_CHARGE;
             case innate_recovery_action:return NAUTILUS_RECOVER;
@@ -142,7 +142,7 @@ private:
 inline void report_action(ActorRuntime& actor,const ActorCommand& command,ActionRequestResult result,uint32_t phase=NAUTILUS_ACTION_REQUEST){
     if(!actor.control)return;
     const bool equipment=command.kind==actor_switch_command||(command.kind>=NAUTILUS_QUICKSLOT_1&&command.kind<=NAUTILUS_QUICKSLOT_4);
-    const auto serial=equipment?actor.state.equipment().timeline.serial():actor.state.body().timeline.serial();
+    const auto serial=equipment?actor.state.equipment().serial():actor.state.body().serial();
     actor.control->results_.push_back({command.kind,static_cast<uint32_t>(result.status),phase,command.locked_id,serial});
 }
 }

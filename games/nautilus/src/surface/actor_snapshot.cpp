@@ -32,12 +32,12 @@ bool read_slot(std::istream& in,StateController::SlotSnapshot& slot,ActorId id){
     auto& t=slot.timeline;bool buffered=false;
     if(!(in>>t.id>>t.serial>>t.duration>>t.elapsed>>slot.grants>>buffered))return false;
     if(!buffered)return true;
-    gamekit::action::PriorityBuffer<ActorCommand>::Entry entry{};
+    auto& entry = slot.buffered.emplace();
     auto& c=entry.payload;
     if(!(in>>entry.priority>>c.kind>>c.locked_id>>c.actor_id>>c.source_item)||c.actor_id!=id||
        (!is_attack_command(c.kind)&&c.kind!=NAUTILUS_DODGE_FORWARD&&c.kind!=NAUTILUS_STEP_EVADE)||
        !read_optional(in,c.dodge_direction))return false;
-    slot.buffered=entry;return true;
+    return true;
 }
 bool nonnegative(double x){return std::isfinite(x)&&x>=0.;}
 }
@@ -173,7 +173,7 @@ nautilus_motion_state capture_surface_motion(const ActorRuntime& actor)noexcept{
     const auto& jump=actor.jump_motion;
     nautilus_motion_state out{actor.pose.p,actor.pose.f,surface_height(actor),surface_vertical_speed(actor),surface_support_offset(actor),
         uint32_t(jump.air_jump_ready_),uint32_t(jump.air_jump_press_),jump.jump_charge_s_};
-    const auto& t=actor.state.body().timeline;
+    const auto& t=actor.state.body();
     if(actor.control&&(t.id()==NAUTILUS_DODGE_FORWARD||t.id()==NAUTILUS_STEP_EVADE)&&!t.complete()){
         const auto& input=*actor.control;
         out.dodge_command=t.id();out.dodge_elapsed_s=t.elapsed();out.dodge_duration_s=t.duration();

@@ -110,9 +110,9 @@ bool SurfaceScene::unmount_character(uint64_t id)noexcept{
         if(other.control)std::erase_if(other.control->actions_,[&](const auto& command){
             return command.kind!=actor_switch_command&&command.locked_id==actor_id;
         });
-        const auto* buffered=other.state.body().buffer.peek();
+        const auto* buffered=other.state.buffered_command();
         if(buffered&&buffered->payload.locked_id==actor_id&&buffered->payload.kind!=actor_switch_command)
-            other.state.body().buffer.clear();
+            other.state.clear_buffer();
     }
 
     spatial_system_.remove_actor(actor_id);

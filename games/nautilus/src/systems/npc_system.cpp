@@ -287,7 +287,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         auto& a=step.actors[index];
         // 普通动物仍使用原轻量自身能力，不为其分配人形能力查询及库存状态。
         if(!a.ai_controlled()||a.kind!=NAUTILUS_PLAYER||a.mode==NAUTILUS_REST)continue;
-        if(is_innate_action(a.state.body().timeline.id()))continue;
+        if(is_innate_action(a.state.body().id()))continue;
         const auto options=step.effects.ability_options(step.effects.user,a,0);
         const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
         const double sense=tactics.alert_range_m;
@@ -414,7 +414,7 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt,FarUp
     if(a.target_id&&!a.pursuit.started)a.pursuit.started=step.tick;
     if(step.status_rules.hit_stun_pauses&&a.status.staggered())return;
     // 自身能力由共享动作与运动阶段推进；AI 不重复推进其时钟或位移。
-    if(is_innate_action(a.state.body().timeline.id()))return;
+    if(is_innate_action(a.state.body().id()))return;
     double idle_dt=dt;
     if(a.simulation_lod==2&&a.mode==NAUTILUS_IDLE){
         const auto& lod=step.significance.config();

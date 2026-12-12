@@ -3,7 +3,8 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     # 部分中文 MSVC 环境中 Ninja 读不到 /showIncludes。显式跟踪布局头，
     # 避免同一个 DLL 中的目标文件按不同偏移读取 Game 或 Config。
     file(GLOB_RECURSE nautilus_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.hpp")
-    list(APPEND nautilus_headers "${GAMEKIT_ROOT}/modules/action/include/gamekit/action/action_controller.hpp")
+    file(GLOB action_headers CONFIGURE_DEPENDS "${GAMEKIT_ROOT}/modules/action/include/gamekit/action/*.hpp")
+    list(APPEND nautilus_headers ${action_headers})
     set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
         tests/local_players_test.cpp tests/combat_geometry_test.cpp tests/combatants_test.cpp tests/dynamic_gear_test.cpp tests/shared_combat_test.cpp tests/system_boundaries_test.cpp tests/inventory_revision_test.cpp tests/lod_test.cpp tests/scheduler_test.cpp tests/spatial_index_test.cpp tests/performance_benchmark.cpp tests/state_controller_test.cpp tests/ability_test.cpp tests/actor_runtime_test.cpp tests/actor_simulation_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/instance_test.cpp tests/scene_ownership_test.cpp tests/scene_parallel_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${nautilus_headers}")

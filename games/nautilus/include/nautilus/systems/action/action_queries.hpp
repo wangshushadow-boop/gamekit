@@ -1,4 +1,5 @@
 #pragma once
+#include "gamekit/action/cancel_window.hpp"
 #include "nautilus/nautilus_config.hpp"
 #include "nautilus/systems/action/action_context.hpp"
 
@@ -24,7 +25,7 @@ public:
     double dodge_duration(const ActorRuntime& actor) const noexcept;
     double dodge_invulnerability(const ActorRuntime& actor) const noexcept;
     nautilus_attack_state attack_state(const ActorRuntime& actor)const noexcept;
-    double switch_phase(const ActorRuntime& actor)const noexcept{return switching(actor)?actor.state.equipment().timeline.progress():-1.;}
+    double switch_phase(const ActorRuntime& actor)const noexcept{return switching(actor)?actor.state.equipment().progress():-1.;}
     const ActionPolicies& policies()const noexcept{return ctx_.action_policies_;}
     const StatusRules& status_rules()const noexcept{return ctx_.status_rules_;}
     bool buffered_attack(const ActorRuntime& actor)const noexcept;
@@ -74,10 +75,9 @@ public:
     }
     bool has_projectile(uint32_t gear) const noexcept{return ctx_.weapon_system_.projectile(gear);}
     double projectile_draw(uint32_t gear) const noexcept{return ctx_.weapon_system_.draw_time(gear);}
-    gamekit::action::Tags actor_tags(const ActorRuntime& actor,const StateController& state) const noexcept;
-    gamekit::action::Tags actor_tags(const ActorRuntime& actor) const noexcept{return actor_tags(actor,actor.state);}
+    gamekit::action::Tags actor_tags(const ActorRuntime& actor) const noexcept;
     double distance(Vec3 a,Vec3 b)const noexcept{return ctx_.spatial_.distance(a,b);}
-    bool switching(const ActorRuntime& actor)const noexcept{return actor.state.equipment().timeline.id()==NAUTILUS_QUICKSLOT_1;}
+    bool switching(const ActorRuntime& actor)const noexcept{return actor.state.equipment().id()==NAUTILUS_QUICKSLOT_1;}
     double preparation_hold(const ActorRuntime& actor)const noexcept{
         const auto& c=*actor.combat;return c.attack_release_pending_?c.attack_released_hold_s_:c.attack_hold_s_;
     }

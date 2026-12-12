@@ -21,6 +21,7 @@ struct ActionActorFacts {
     bool alive=false;
     float stamina=0,max_stamina=0,movement_speed_mps=0;
     std::string faction;
+    bool can_spend_stamina(double amount) const noexcept;
 };
 struct ActionAccess {
     std::function<std::optional<ActionActorFacts>(ActorId)> facts;
@@ -48,8 +49,6 @@ struct ActionContext {
     const ActorSpatialRules spatial_;
     ActorWorldQuery world_{};
     // 权威端的唯一真实体力来源仍是 CharacterManager；预测仅操作自身估计值。
-    CommandGate stamina_gate(CommandGate gate,const ActorRuntime& actor,double amount) const;
-    bool has_stamina(const ActorRuntime& actor,double amount) const;
     bool spend_stamina(ActorRuntime& actor,double amount);
 };
 }

@@ -33,24 +33,24 @@ int main(int argc,char** argv){
     tags=actor.state.view(actor,context).tags();
     CHECK((tags&tag::switching)&&(tags&tag::moving));
     CHECK(!actor.start_action({NAUTILUS_PRIMARY_ACTION,22,{},11},.5,rules.attack,tags));
-    actor.state.equipment().timeline.advance(.3);
-    CHECK(actor.state.equipment().timeline.finish());
+    actor.state.advance(ActionGroup::equipment, .3);
+    CHECK(actor.state.finish(ActionGroup::equipment));
     CHECK(!(actor.state.view(actor,context).tags()&tag::switching));
     // 取消窗口优先于优先级；不允许取消则只缓存。
     auto attack=rules.attack;attack.granted_tags=tag::super_armor|tag::invulnerable;
     CHECK(actor.start_action({NAUTILUS_PRIMARY_ACTION,22,{},11},.5,attack,actor.state.view(actor,context).tags()));
     tags=actor.state.view(actor,context).tags();
     CHECK((tags&tag::attacking)&&(tags&tag::super_armor)&&(tags&tag::invulnerable));
-    CHECK(actor.state.arbitrate(rules.evade,tags,true,false,true)==Admission::buffer);
-    CHECK(actor.state.arbitrate(rules.evade,tags,true,true,true)==Admission::interrupt);
-    CHECK(actor.state.arbitrate(rules.jump,tags,true,false,false)==Admission::reject);
-    actor.state.body().timeline.cancel();
+    CHECK(actor.state.decide(rules.evade,tags,false,BufferMode::when_blocked)==Admission::buffer);
+    CHECK(actor.state.decide(rules.evade,tags,true,BufferMode::when_blocked)==Admission::interrupt);
+    CHECK(rules.jump.decide(tags,Conflict::occupied)==Admission::reject);
+    actor.state.cancel(ActionGroup::body);
     CHECK(!(actor.state.view(actor,context).tags()&(tag::super_armor|tag::invulnerable|tag::attacking)));
     // 动作授予与定时效果可以叠加；结束其中一个来源不撤销另一个。
     actor.status.grant_invulnerability(.4);
     CHECK(actor.start_action({NAUTILUS_PRIMARY_ACTION,22,{},11},.2,attack,actor.state.view(actor,context).tags()));
-    actor.state.body().timeline.advance(.2);
-    CHECK(actor.state.body().timeline.finish());
+    actor.state.advance(ActionGroup::body, .2);
+    CHECK(actor.state.finish(ActionGroup::body));
     tags=actor.state.view(actor,context).tags();
     CHECK((tags&tag::invulnerable)&&!(tags&tag::super_armor));
     actor.status.tick_common(.4);
@@ -62,14 +62,14 @@ int main(int argc,char** argv){
     CHECK(!(actor.state.view(actor,context).tags()&tag::staggered));
     surface_height(actor)=1;sync_surface_motion(actor);tags=actor.state.view(actor,context).tags();
     CHECK((tags&tag::airborne)&&!(tags&tag::grounded));
-    CHECK(actor.state.arbitrate(rules.evade,tags,false,true,true)==Admission::buffer);
+    CHECK(actor.state.decide(rules.evade,tags,true,BufferMode::when_blocked)==Admission::buffer);
     CHECK(rules.air_jump.permits(tags));
     auto& beast=actors[1];beast.kind=NAUTILUS_BEAST;beast.target_id=11;
     CHECK(beast.start_action({innate_contact_action,11,{},22},.8,{},0));
     CHECK(beast.state.view(beast).tags()&tag::poise_boosted);
     beast.set_mode(NAUTILUS_REST,1);
     CHECK((beast.state.view(beast).tags()&tag::dead)&&!(beast.state.view(beast).tags()&tag::poise_boosted));
-    CHECK(beast.state.arbitrate(rules.evade,beast.state.view(beast).tags(),false,true,true)==Admission::reject);
+    CHECK(beast.state.decide(rules.evade,beast.state.view(beast).tags(),true,BufferMode::when_blocked)==Admission::reject);
     actor.state.reset();actor.status.clear();
     CHECK(!actor.state.granted_tags()&&!actor.status.tags());
     // 使用实际 LocalGame 的装备组，验证暂停清理待切换命令且不错误地执行交易。

@@ -59,7 +59,7 @@ ActionRequestResult ActionSystem::request_ability(const AbilityRequest& request)
     if(request.intent==AbilityIntent::gather){
         // 直接采集是原有世界交互能力，无武器要求；同样经过存活、落地、动作互斥门禁。
         if((request.resource_kind!=NAUTILUS_WOOD&&request.resource_kind!=NAUTILUS_STONE)||
-            actor.state.body().timeline.active()||queries_.dodge_elapsed(actor)>=0||
+            actor.state.body().active()||
             queries_.switching(actor)||!ctx_.action_policies_.attack.permits(queries_.actor_tags(actor)))return false;
         const auto resource=nearest_gather_resource(actor,ctx_.config_,ctx_.world_,request.resource_kind,false,ctx_.spatial_);
         if(!resource){
@@ -104,9 +104,9 @@ void ActionSystem::tick_actor_status(ActorRuntime& actor,double dt) noexcept {
 void ActionSystem::pause(ActorRuntime& actor) {
     if(!actor.control||!actor.combat)return;
     auto& input=*actor.control;auto& combat=*actor.combat;
-    actor.pending_item=0;if(queries_.switching(actor))actor.state.equipment().timeline.cancel();
-    combat.aim_ray_.reset();input.actions_.clear();actor.state.body().buffer.clear();input.walk_=input.steer_=0;input.walk_forward_.reset();input.movement_.reset();
-    if(queries_.dodge_elapsed(actor)>=0)actor.state.body().timeline.cancel();
+    actor.pending_item=0;if(queries_.switching(actor))actor.state.cancel(ActionGroup::equipment);
+    combat.aim_ray_.reset();input.actions_.clear();actor.state.clear_buffer();input.walk_=input.steer_=0;input.walk_forward_.reset();input.movement_.reset();
+    if(queries_.dodge_elapsed(actor)>=0)actor.state.cancel(ActionGroup::body);
     if(queries_.preparing_attack(actor)||actor.attack_motion.approaching())abilities_.cancel_attack(actor);else abilities_.clear_attack_input(actor);
     input.flags_=0;abilities_.stop_sustained(actor);actor.jump_motion.jump_charge_s_=0;
     actor.jump_motion.air_jump_press_=false;
@@ -160,8 +160,8 @@ MotionIntent ActionSystem::prepare_motion(ActorRuntime& actor,double dt,double w
     const auto sustained=update_sustained(actor,dt);
     const auto tags=actor_tags(actor);
     uint32_t allowed=sustained==AbilityKind::guard?uint32_t(NAUTILUS_INPUT_PRIMARY):0u;
-    if((input.flags_&NAUTILUS_INPUT_CROUCH)&&crouch_gate().decide(tags)==Admission::start)allowed|=NAUTILUS_INPUT_CROUCH;
-    if((input.flags_&NAUTILUS_INPUT_SPRINT)&&sprint_gate(actor,dt).decide(tags)==Admission::start)allowed|=NAUTILUS_INPUT_SPRINT;
+    if ((input.flags_ & NAUTILUS_INPUT_CROUCH) && (tags & action_tags::grounded)) allowed |= NAUTILUS_INPUT_CROUCH;
+    if ((input.flags_ & NAUTILUS_INPUT_SPRINT) && policies().sprint.permits(tags)) allowed |= NAUTILUS_INPUT_SPRINT;
     actor.stance_=movement_stance(allowed,input.walk_>0);
     if(actor.stance_==NAUTILUS_SPRINT&&!spend_stamina(actor,c.sprint_stamina_per_s*dt))actor.stance_=NAUTILUS_WALK;
     const bool aiming=projectile&&sustained==AbilityKind::aim;
@@ -172,13 +172,13 @@ MotionIntent ActionSystem::prepare_motion(ActorRuntime& actor,double dt,double w
 
 DodgeMotion ActionSystem::begin_dodge_step(ActorRuntime& actor,double dt){
     if(actor.status.staggered()||dodge_elapsed(actor)<0)return {};
-    auto& timeline=actor.state.body().timeline;
+    const auto& timeline=actor.state.body();
     auto& input=*actor.control;
     const bool step=timeline.id()==NAUTILUS_STEP_EVADE;
     DodgeMotion dodge{step?gamekit::movement::Curve::smooth:gamekit::movement::Curve::sampled,timeline.elapsed(),dodge_duration(actor),input.dodge_distance_m_,
         input.dodge_direction_,input.dodge_curve_};
     actor.stance_=step?NAUTILUS_STEP_DODGE:NAUTILUS_DODGE;
-    timeline.advance(dt);
+    actor.state.advance(ActionGroup::body, dt);
     return dodge;
 }
 
@@ -187,7 +187,7 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
     actor.control->results_.clear();
     if(actor.mode==NAUTILUS_REST)return;
     actor.ensure_ability();
-    if(queries_.dodge_elapsed(actor)>=0&&actor.state.body().timeline.complete())actor.state.body().timeline.finish();
+    if(queries_.dodge_elapsed(actor)>=0&&actor.state.body().complete())actor.state.finish(ActionGroup::body);
     // 同一固定步真实处理每条请求；拒绝、缓存、待确认不能在入队时伪装为成功。
     const auto report=[&](const ActorCommand& command,ActionRequestResult result){report_action(actor,command,result);};
     auto& queue=actor.control->actions_;
@@ -199,16 +199,16 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
         return true;
     });
     const bool guarding=queries_.guard_requested(actor);
-    if((guarding||(actor.control->flags_&NAUTILUS_INPUT_CROUCH))&&queries_.buffered_dodge(actor))actor.state.body().buffer.clear();
+    if((guarding||(actor.control->flags_&NAUTILUS_INPUT_CROUCH))&&queries_.buffered_dodge(actor))actor.state.clear_buffer();
     if(queries_.buffered_dodge(actor)){
         if(incoming)report(*incoming,false);
-        if(!actor.state.body().timeline.active()&&ctx_.action_policies_.evade.permits(queries_.actor_tags(actor))){
-            const auto next=*actor.state.body().buffer.take();
+        if(!actor.state.body().active()&&ctx_.action_policies_.evade.permits(queries_.actor_tags(actor))){
+            const auto next=*actor.state.take_command();
             if(next.actor_id==actor.id)report_action(actor,next,locomotion_.dodge(actor,next.kind,next.dodge_direction),NAUTILUS_ACTION_COMMIT);
         }
     }else if(incoming)report(*incoming,locomotion_.dodge(actor,incoming->kind,incoming->dodge_direction));
     // 缓存闪避优先于攻击缓冲，且在后半段等待自然完成，不被普通移动/格挡抢占。
-    if(guarding&&abilities_.guard_interrupt_gate(actor).decide(queries_.actor_tags(actor))==Admission::interrupt)abilities_.cancel_attack(actor);
+    if(guarding&&abilities_.can_interrupt_for_guard(actor))abilities_.cancel_attack(actor);
     if(queries_.buffered_attack(actor)){
         if(guarding)abilities_.clear_attack_buffer(actor);
         else if(queries_.attack_remaining(actor)<=0)abilities_.consume_buffered_attack(actor);

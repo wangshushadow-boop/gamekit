@@ -1,71 +1,113 @@
-#include "gamekit/action/action_controller.hpp"
+#include "gamekit/action/action.hpp"
 #include <array>
 #include <cstdlib>
 #include <iostream>
-#define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
+#include <limits>
+#include <type_traits>
+
+#define CHECK(x) do { if (!(x)) { std::cerr << __LINE__ << ": " << #x << '
+'; std::exit(1); } } while (false)
 using namespace gamekit::action;
-struct Intent{unsigned id;unsigned target;};
-int main(){
-    constexpr Tags alive=1,grounded=2,stunned=4,poisoned=8;
-    constexpr Policy attack{60,alive|grounded,stunned},evade{80,alive|grounded,stunned};
-    Controller<Intent> body,overlay;
-    CHECK(!body.timeline.start(1,.56,attack,alive));
-    CHECK(!body.timeline.start(1,.56,attack,alive|grounded|stunned));
-    CHECK(body.timeline.start(1,.56,attack,alive|grounded|poisoned));
-    CHECK(!body.timeline.start(2,.4,evade,alive|grounded));
-    CHECK(overlay.timeline.start(3,1,attack,alive|grounded)); // 独立组可并行
-    CHECK(body.timeline.serial()==1);
-    body.timeline.advance(.2,true);CHECK(body.timeline.elapsed()==0);
-    body.timeline.advance(.26);
-    const std::array<CancelWindow,2> windows{{{1,0,.28},{2,.4,.56}}};
-    CHECK(cancel_mask(body.timeline.elapsed(),windows)==1);
-    body.timeline.advance(.02);CHECK(cancel_mask(body.timeline.elapsed(),windows)==0);
-    CHECK(!body.timeline.finish());
-    CHECK(body.buffer.offer({1,42},attack.priority));
-    CHECK(!body.buffer.offer({1,43},attack.priority));
-    CHECK(body.buffer.offer({2,7},evade.priority));
-    CHECK(!body.buffer.offer({1,44},attack.priority));
-    CHECK(!body.buffer.offer({2,8},evade.priority));
-    body.timeline.advance(1);
-    CHECK(body.timeline.complete()&&body.timeline.progress()==1);
-    CHECK(body.timeline.finish());
-    const auto next=body.buffer.take();CHECK(next&&next->id==2&&next->target==7&&body.buffer.empty());
-    CHECK(body.timeline.start(next->id,.4,evade,alive|grounded));
-    CHECK(body.timeline.serial()==2);
-    body.timeline.advance(.1);body.timeline.cancel();
-    CHECK(!body.timeline.active()&&body.timeline.remaining()==0&&overlay.timeline.active());
-    body.buffer.offer({1,2},60);body.reset();
-    CHECK(body.buffer.empty()&&!body.timeline.active());
-    Groups<Intent,3> groups,restored;
-    CHECK(!groups.exclude(1,1)&&!groups.exclude(1,3));
-    CHECK(groups.exclude(0,1)&&restored.exclude(0,1));
-    CHECK(groups.start(0,1,1,attack,alive|grounded,8));
-    CHECK(!groups.start(1,2,1,evade,alive|grounded));
-    CHECK(groups.start(2,3,2,{},0,16)&&groups.granted_tags()==24);
-    CHECK(!groups.exclude(2,0));
-    static_assert(!std::is_copy_assignable_v<decltype(groups)::Channel>);
-    static_assert(!std::is_move_assignable_v<decltype(groups)::Clock>);
-    auto& clock=groups.channel(0).timeline;
-    auto point=clock.capture();
-    clock.advance(.25);
-    CHECK(clock.rewind(point)&&clock.elapsed()==0);
+
+namespace {
+struct Intent { unsigned id, target; };
+constexpr Tags alive = 1, grounded = 2, stunned = 4, poisoned = 8;
+constexpr Tags ready = alive | grounded;
+constexpr Policy attack{60, ready, stunned}, evade{80, ready, stunned};
+
+void lifecycle() {
+    ActionGroups<Intent> actions;
+    const auto& clock = actions.timeline(0);
+    static_assert(std::is_same_v<decltype(actions.timeline(0)), const Timeline&>);
+    CHECK(!actions.start(0, 1, .56, attack, alive));
+    CHECK(!actions.start(0, 1, .56, attack, ready | stunned));
+    CHECK(actions.start(0, 1, .56, attack, ready | poisoned, 8));
+    CHECK(!actions.start(0, 2, .4, evade, ready));
+    CHECK(clock.serial() == 1);
+    actions.advance(0, .2, true);
+    CHECK(clock.elapsed() == 0);
+    actions.advance(0, .26);
+    constexpr std::array<CancelWindow, 2> windows{{{1, 0, .28}, {2, .26, .56}}};
+    CHECK(cancel_mask(clock.elapsed(), windows) == 3);
+    actions.advance(0, .02);
+    CHECK(cancel_mask(clock.elapsed(), windows) == 2);
+    CHECK(!actions.finish(0));
+    CHECK(actions.offer(0, {1, 42}, attack.priority));
+    CHECK(!actions.offer(0, {1, 43}, attack.priority));
+    CHECK(actions.peek(0)->payload.target == 42);
+    CHECK(actions.offer(0, {2, 7}, evade.priority));
+    CHECK(!actions.offer(0, {1, 44}, attack.priority));
+    CHECK(!actions.offer(0, {2, 8}, evade.priority));
+    actions.advance(0, 1);
+    CHECK(clock.complete() && clock.progress() == 1 && actions.granted_tags() == 0);
+    CHECK(!actions.can_start(0, 2, .4, evade, ready));
+    CHECK(actions.finish(0));
+    const auto next = actions.take(0);
+    CHECK(next && next->id == 2 && next->target == 7 && !actions.peek(0));
+    CHECK(actions.start(0, next->id, .4, evade, ready));
+    CHECK(clock.serial() == 2);
+    actions.advance(0, .1);
+    actions.cancel(0);
+    CHECK(!clock.active() && clock.remaining() == 0);
+    CHECK(actions.offer(0, {1, 2}, attack.priority));
+    actions.reset();
+    CHECK(!actions.peek(0) && !clock.active() && clock.serial() == 2);
+}
+
+void admission() {
+    ActionGroups<Intent, 2> actions;
+    CHECK(actions.exclude(0, 1));
+    CHECK(actions.decide(0, attack, ready) == Admission::start);
+    CHECK(actions.start(0, 1, 1, attack, ready));
+    CHECK(actions.decide(0, evade, ready) == Admission::reject);
+    CHECK(actions.decide(0, evade, ready, false, BufferMode::on_conflict) == Admission::buffer);
+    CHECK(actions.decide(0, evade, ready, true) == Admission::interrupt);
+    CHECK(actions.decide(0, evade, alive, true, BufferMode::on_conflict) == Admission::reject);
+    CHECK(actions.decide(0, evade, alive, true, BufferMode::when_blocked) == Admission::buffer);
+    CHECK(actions.decide(1, evade, ready, true) == Admission::reject);
+    CHECK(actions.decide(2, evade, ready, true, BufferMode::when_blocked) == Admission::reject);
+    CHECK(actions.timeline(0).id() == 1);
+}
+
+void snapshots() {
+    ActionGroups<Intent, 3> actions, restored;
+    CHECK(!actions.exclude(1, 1) && !actions.exclude(1, 3));
+    CHECK(actions.exclude(0, 1) && restored.exclude(0, 1));
+    CHECK(actions.start(0, 1, 1, attack, ready, 8));
+    CHECK(!actions.start(1, 2, 1, evade, ready));
+    CHECK(actions.start(2, 3, 2, {}, 0, 16) && actions.granted_tags() == 24);
+    CHECK(!actions.exclude(2, 0));
+    auto point = actions.timeline(0).capture();
+    actions.advance(0, .25);
+    CHECK(actions.rewind(0, point) && actions.timeline(0).elapsed() == 0);
     ++point.serial;
-    CHECK(!clock.rewind(point));
-    clock.advance(.25);
-    CHECK(groups.channel(0).buffer.offer({2,7},80));
-    auto saved=groups.capture();
-    CHECK(restored.restore(saved)&&restored.granted_tags()==24);
-    auto invalid=saved;invalid[1]=saved[0];
+    CHECK(!actions.rewind(0, point));
+    actions.advance(0, .25);
+    CHECK(actions.offer(0, {2, 7}, 80));
+    const auto saved = actions.capture();
+    CHECK(restored.restore(saved) && restored.granted_tags() == 24);
+    auto invalid = saved;
+    invalid[1] = saved[0];
     CHECK(!restored.restore(invalid));
-    invalid=saved;invalid[2].timeline.elapsed=-.01;
-    CHECK(!restored.restore(invalid)&&restored.channel(0).timeline.elapsed()==.25);
-    CHECK(restored.channel(0).buffer.take()->target==7);
-    restored.channel(0).timeline.cancel();
-    CHECK(restored.granted_tags()==16&&restored.start(1,2,1,evade,alive|grounded));
-    CommandGate gate{attack,Admission::start,Admission::buffer,0,8,1,10,6};
-    CHECK(gate.decide(3,8,0)==Admission::buffer);
-    CHECK(gate.decide(3,8,1)==Admission::interrupt);
-    CHECK(gate.decide(3,8,1,5)==Admission::reject);
-    CHECK(!restored.start(3,2,1,{},0));
-    return 0;
+    invalid = saved;
+    invalid[0].timeline.elapsed = .5;
+    invalid[2].timeline.elapsed = -.01;
+    CHECK(!restored.restore(invalid) && restored.timeline(0).elapsed() == .25);
+    invalid = saved;
+    invalid[1].grants = 4;
+    CHECK(!restored.restore(invalid));
+    CHECK(restored.take(0)->target == 7);
+    restored.cancel(0);
+    CHECK(restored.granted_tags() == 16 && restored.start(1, 2, 1, evade, ready));
+    CHECK(!restored.start(3, 2, 1, {}, 0));
+    restored.cancel(1);
+    CHECK(!restored.start(0, 1, std::numeric_limits<double>::infinity(), {}, 0));
+    CHECK(actions.peek(0) && actions.timeline(0).active());
+}
+}
+
+int main() {
+    lifecycle();
+    admission();
+    snapshots();
 }

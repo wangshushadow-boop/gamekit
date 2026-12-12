@@ -1,10 +1,5 @@
 #include "nautilus/systems/action/equipment_actions.hpp"
-#include "nautilus/systems/combat_relations.hpp"
-#include <algorithm>
-#include <cmath>
-#include <numbers>
 #include <stdexcept>
-#include <utility>
 
 namespace nautilus {
 std::optional<uint32_t> EquipmentActions::switch_slot(const ActorRuntime& actor,uint64_t item)const {
@@ -24,13 +19,8 @@ bool EquipmentActions::request_switch(ActorRuntime& actor,uint64_t item) {
     start_switch(actor);return true;
 }
 
-CommandGate EquipmentActions::switch_gate(const ActorRuntime& actor) const {
-    if(queries_.buffered_dodge(actor))return {};
-    return actor.state.start_gate(NAUTILUS_QUICKSLOT_1,ctx_.config_.weapon_switch_s,ctx_.action_policies_.weapon_switch);
-}
-
 void EquipmentActions::start_switch(ActorRuntime& actor) {
-    if(!actor.pending_item||switch_gate(actor).decide(queries_.actor_tags(actor))!=Admission::start)return;
+    if(!actor.pending_item||queries_.buffered_dodge(actor))return;
     if(actor.start_action({NAUTILUS_QUICKSLOT_1,0,{},actor.id},ctx_.config_.weapon_switch_s,ctx_.action_policies_.weapon_switch,queries_.actor_tags(actor))){
         actor.combat->switch_gear_=ctx_.access_.item_gear(actor.id,actor.pending_item);
         abilities_.clear_attack_input(actor);abilities_.stop_sustained(actor);
@@ -40,8 +30,8 @@ void EquipmentActions::start_switch(ActorRuntime& actor) {
 void EquipmentActions::update_switch(ActorRuntime& actor,double dt) {
     start_switch(actor);
     if(!queries_.switching(actor))return;
-    auto& timeline=actor.state.equipment().timeline;
-    const auto before=timeline.capture();const double previous=timeline.progress();timeline.advance(dt);
+    const auto& timeline=actor.state.equipment();
+    const auto before=timeline.capture();const double previous=timeline.progress();actor.state.advance(ActionGroup::equipment, dt);
     if(previous<.5&&timeline.progress()>=.5&&actor.pending_item){
         const auto item=actor.pending_item;
         const auto gear=ctx_.access_.item_gear(actor.id,item);
@@ -50,7 +40,7 @@ void EquipmentActions::update_switch(ActorRuntime& actor,double dt) {
             NAUTILUS_OK:ctx_.access_.equip(actor.id,item,slot);
         // 预测没有资产提交权。未知结果在提交边界等待权威快照，不自行改变装备。
         if(result==NAUTILUS_NOT_READY){
-            if(!timeline.rewind(before))throw std::logic_error("换装动作实例已改变");
+            if(!actor.state.rewind(ActionGroup::equipment, before))throw std::logic_error("换装动作实例已改变");
             report_action(actor,{actor_switch_command,item,{},actor.id},ActionRequestStatus::awaiting_authority,NAUTILUS_ACTION_COMMIT);
             return;
         }
@@ -58,6 +48,6 @@ void EquipmentActions::update_switch(ActorRuntime& actor,double dt) {
         actor.pending_item=0;
         if(actor.player_controlled())ctx_.effects_.say(ctx_.effects_.user,result==NAUTILUS_OK?NAUTILUS_TOOL_EQUIPPED:NAUTILUS_TRADE_REJECTED);
     }
-    if(timeline.complete()){timeline.finish();actor.combat->switch_gear_=0;}
+    if(timeline.complete()){actor.state.finish(ActionGroup::equipment);actor.combat->switch_gear_=0;}
 }
 }

@@ -1,11 +1,7 @@
 #include "nautilus/systems/action/action_context.hpp"
 #include "nautilus/nautilus_config.hpp"
 #include "nautilus/systems/combat_relations.hpp"
-#include <algorithm>
 #include <cmath>
-#include <numbers>
-#include <stdexcept>
-#include <utility>
 
 namespace nautilus {
 ActionAccess ActionAccess::authority(gamekit::character::CharacterManager& characters,InventorySystem& inventory){
@@ -29,18 +25,13 @@ ActionAccess ActionAccess::authority(gamekit::character::CharacterManager& chara
         }
     };
 }
-CommandGate ActionContext::stamina_gate(CommandGate gate,const ActorRuntime& actor,double amount) const {
-    const auto facts=access_.facts(actor.id);
-    gate.available=facts?facts->stamina:0.;
-    gate.cost=amount;
-    return gate;
+bool ActionActorFacts::can_spend_stamina(double amount) const noexcept {
+    return alive && std::isfinite(stamina) && std::isfinite(amount) && amount >= 0 && stamina + 1e-6 >= amount;
 }
-bool ActionContext::has_stamina(const ActorRuntime& actor,double amount) const {
-    const auto facts=access_.facts(actor.id);
-    return facts&&facts->alive&&CommandGate::affordable(facts->stamina,amount);
-}
+
 bool ActionContext::spend_stamina(ActorRuntime& actor,double amount) {
-    if(!has_stamina(actor,amount))return false;
+    const auto facts = access_.facts(actor.id);
+    if (!facts || !facts->can_spend_stamina(amount)) return false;
     if(amount>0){
         if(!access_.change_stamina(actor.id,-static_cast<float>(amount)))return false;
         if(actor.combat)actor.combat->stamina_regen_delay_=config_.stamina_regen_delay_s;

@@ -49,7 +49,7 @@ void NpcSystem::collect_lightweight_intents(NpcStep& step,double dt){
     for(size_t i=0;i<step.actors.size();++i){
         auto& a=step.actors[i];
         if(!a.ai_controlled())continue;
-        const bool forced=a.mode!=NAUTILUS_IDLE||a.state.body().timeline.active()||a.state.equipment().timeline.active()||a.pending_item||a.status.staggered()||a.status.push_remaining_s>0||
+        const bool forced=a.mode!=NAUTILUS_IDLE||a.state.body().active()||a.state.equipment().active()||a.pending_item||a.status.staggered()||a.status.push_remaining_s>0||
             (step.effects.is_combat_focus&&step.effects.is_combat_focus(step.effects.user,a.id));
         const auto previous=a.simulation_lod;
         a.simulation_lod=step.significance.classify(observer_distances_[i],thresholds,previous,forced);

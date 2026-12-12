@@ -1,5 +1,5 @@
 #pragma once
-#include "gamekit/action/action_controller.hpp"
+#include "gamekit/action/types.hpp"
 #include "nautilus/nautilus_api.h"
 namespace nautilus::action_tags {
 // 游戏级标签固定分配位；字符串只在配置加载时使用。

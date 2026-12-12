@@ -1,14 +1,10 @@
 #include "nautilus/systems/action/action_queries.hpp"
 #include "nautilus/actor/action_motion.hpp"
-#include "nautilus/systems/combat_relations.hpp"
 #include <algorithm>
-#include <cmath>
-#include <numbers>
-#include <stdexcept>
-#include <utility>
 
 namespace nautilus {
-gamekit::action::Tags ActionQueries::actor_tags(const ActorRuntime& actor,const StateController& state) const noexcept {
+gamekit::action::Tags ActionQueries::actor_tags(const ActorRuntime& actor) const noexcept {
+    const auto& state=actor.state;
     StateContext context;
     context.armed=preferred_attack_gear(actor)!=0;
     context.guard_capable=guard_gear(actor)!=0;
@@ -16,9 +12,9 @@ gamekit::action::Tags ActionQueries::actor_tags(const ActorRuntime& actor,const 
     context.projectile_capable=has_projectile(attack_gear(actor,InputChannel::primary))||has_projectile(attack_gear(actor,InputChannel::secondary));
     context.guard_input=guard_requested(actor);
     context.movement_restricted=actor.status.staggered();
-    if(actor.combat&&state.body().timeline.active()){
+    if(actor.combat&&state.body().active()){
         const auto& combat=*actor.combat;
-        const auto& timeline=state.body().timeline;
+        const auto& timeline=state.body();
         context.dodge_invulnerable=dodge_elapsed(actor)>=0&&timeline.elapsed()<dodge_invulnerability(actor);
         const auto* action=combat.attack_definition_;
         const bool aiming=aim_requested(actor);
@@ -97,7 +93,7 @@ AbilityExecution ActionQueries::execution(const ActorRuntime& actor)const noexce
     if(!actor.id||actor.mode==NAUTILUS_REST)return {};
     if(ctx_.ability_system_.resolve(actor.kind,0,false).innate){
         const auto target=actor.innate_target;
-        switch(actor.state.body().timeline.id()){
+        switch(actor.state.body().id()){
             case innate_windup_action:return {AbilityKind::contact_charge,AbilityPhase::windup,0,0,target};
             case innate_contact_action:return {AbilityKind::contact_charge,AbilityPhase::active,0,0,target};
             case innate_recovery_action:return {AbilityKind::contact_charge,AbilityPhase::recovery,0,0,target};
@@ -106,7 +102,7 @@ AbilityExecution ActionQueries::execution(const ActorRuntime& actor)const noexce
         }
     }
     if(!actor.combat)return {};
-    const auto& c=*actor.combat;const auto& timeline=actor.state.body().timeline;
+    const auto& c=*actor.combat;const auto& timeline=actor.state.body();
     if(timeline.id()==NAUTILUS_ATTACK_PRESS||timeline.id()==NAUTILUS_PRIMARY_ACTION){
         const auto kind=has_projectile(c.attack_gear_)?AbilityKind::projectile:c.gather_target_?AbilityKind::gather:AbilityKind::melee;
         const auto phase=actor.attack_motion.approaching()?AbilityPhase::approach:timeline.id()==NAUTILUS_ATTACK_PRESS?AbilityPhase::prepare:
@@ -135,7 +131,7 @@ AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t
     const auto stats=ctx_.access_.facts(actor.id);
     if(!stats||!stats->alive||actor.mode==NAUTILUS_REST)return result;
     result.stamina=stats->stamina;result.execution=execution(actor);result.threat_range_m=threat_range(actor);
-    result.busy=actor.state.body().timeline.active()||actor.state.equipment().timeline.active()||actor.pending_item;
+    result.busy=actor.state.body().active()||actor.state.equipment().active()||actor.pending_item;
     if(actor.combat){
         const auto& c=*actor.combat;
         result.holding=c.attack_input_held_;result.awaiting_commit=c.attack_release_pending_;
@@ -148,7 +144,7 @@ AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t
     tags&=~action_tags::guard_input;
     result.can_switch=!result.busy&&!result.holding&&!buffered_dodge(actor)&&ctx_.action_policies_.weapon_switch.permits(tags);
     result.evade_cost=ctx_.config_.step_dodge_stamina;
-    result.can_evade=ctx_.action_policies_.evade.permits(tags)&&result.stamina+1e-6>=result.evade_cost;
+    result.can_evade=ctx_.action_policies_.evade.permits(tags)&&stats->can_spend_stamina(result.evade_cost);
     result.can_cancel_guard=can_cancel_attack(actor,NAUTILUS_CANCEL_GUARD)&&!buffered_dodge(actor);
     result.can_cancel_evade=can_cancel_attack(actor,NAUTILUS_CANCEL_DODGE)&&!buffered_dodge(actor);
     std::array<uint32_t,2> gear{worn(actor,0),worn(actor,1)};
@@ -188,14 +184,14 @@ AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t
                 if(projectile&&has_heavy&&!h)option.hold_s=std::min(option.hold_s,std::max(0.,ctx_.config_.attack_hold_threshold_s-.04));
                 const bool hold_reachable=!projectile||!h||option.hold_s+1e-9>=ctx_.config_.attack_hold_threshold_s;
                 option.damage_scale=d->damage_scale;
-                option.admissible=hold_reachable&&attack_rule(*d).permits(tags)&&attack_rule(*light,true).permits(tags)&&result.stamina+1e-6>=option.stamina_cost;
+                option.admissible=hold_reachable&&attack_rule(*d).permits(tags)&&attack_rule(*light,true).permits(tags)&&stats->can_spend_stamina(option.stamina_cost);
                 result.max_range_m=std::max(result.max_range_m,option.range_m);
             }
         }else if(b.kind==BindingKind::guard){
             const auto& g=*ctx_.weapon_system_.profile(b.gear).guard;
             auto& option=result.guards[i];option.gear=b.gear;option.flag=input_flag(channel);
             option.stamina_cost=g.stamina;option.half_angle_deg=g.half_angle_deg;
-            option.admissible=ctx_.action_policies_.guard.permits(tags)&&result.stamina+1e-6>=g.stamina;
+            option.admissible=ctx_.action_policies_.guard.permits(tags)&&stats->can_spend_stamina(g.stamina);
         }
     }
     return result;
@@ -228,7 +224,7 @@ nautilus_attack_state ActionQueries::attack_state(const ActorRuntime& actor) con
     if(attack_remaining(actor)>0&&melee_target_index(actor))state.debug.target_distance_m=distance(actor.pose.p,ctx_.actors_[*melee_target_index(actor)].pose.p);
     if(attack_remaining(actor)>0)state.debug.attack_range_m=attack_range(actor);
     if(attack_remaining(actor)<=0||!(*actor.combat).attack_definition_)return state;
-    state.serial=actor.state.body().timeline.serial();state.combo_step=(*actor.combat).combo_step_;
+    state.serial=actor.state.body().serial();state.combo_step=(*actor.combat).combo_step_;
     if(preparing_attack(actor)){
         const auto* preview=release_attack(actor,preparation_hold(actor)).definition;
         state.stage=actor.attack_motion.approaching()?NAUTILUS_ATTACK_APPROACH:preparation_stage(preparation_hold(actor),ctx_.config_.attack_hold_threshold_s);
@@ -243,9 +239,9 @@ nautilus_attack_state ActionQueries::attack_state(const ActorRuntime& actor) con
     }
     std::copy((*actor.combat).attack_definition_->id.begin(),(*actor.combat).attack_definition_->id.end(),state.action_id);
     std::copy((*actor.combat).attack_definition_->animation.begin(),(*actor.combat).attack_definition_->animation.end(),state.animation);
-    state.duration_s=actor.state.body().timeline.duration();state.windup_s=(*actor.combat).attack_windup_;
+    state.duration_s=actor.state.body().duration();state.windup_s=(*actor.combat).attack_windup_;
     state.active_s=(*actor.combat).attack_active_;state.gear=(*actor.combat).attack_gear_;state.heavy=(*actor.combat).attack_heavy_;state.counter=(*actor.combat).attack_counter_;
-    state.elapsed_s=actor.state.body().timeline.elapsed();
+    state.elapsed_s=actor.state.body().elapsed();
     if(actor.attack_motion.approaching())state.stage=NAUTILUS_ATTACK_APPROACH;
     else state.stage=swing_stage(state.elapsed_s,state.windup_s,state.active_s);
     state.cancel_actions=attack_cancel_mask(actor);
@@ -258,23 +254,23 @@ const AttackDefinition* ActionQueries::entry_attack(const ActorRuntime& actor,ui
 }
 
 double ActionQueries::attack_remaining(const ActorRuntime& actor)const noexcept {
-    const auto& t=actor.state.body().timeline;
+    const auto& t=actor.state.body();
     if(t.id()==NAUTILUS_ATTACK_PRESS)return std::max(.02,t.remaining());
     return t.id()==NAUTILUS_PRIMARY_ACTION?t.remaining():0.;
 }
 
 double ActionQueries::dodge_elapsed(const ActorRuntime& actor) const noexcept {
-    const auto& t=actor.state.body().timeline;
+    const auto& t=actor.state.body();
     return t.id()==NAUTILUS_DODGE_FORWARD||t.id()==NAUTILUS_STEP_EVADE?t.elapsed():-1.;
 }
 
 bool ActionQueries::buffered_attack(const ActorRuntime& actor) const noexcept {
-    const auto* entry=actor.state.body().buffer.peek();
+    const auto* entry=actor.state.buffered_command();
     return entry&&is_attack_command(entry->payload.kind);
 }
 
 bool ActionQueries::buffered_dodge(const ActorRuntime& actor) const noexcept {
-    const auto* entry=actor.state.body().buffer.peek();
+    const auto* entry=actor.state.buffered_command();
     return entry&&(entry->payload.kind==NAUTILUS_DODGE_FORWARD||entry->payload.kind==NAUTILUS_STEP_EVADE);
 }
 
@@ -290,7 +286,7 @@ ActionQueries::CancelWindows ActionQueries::cancel_windows(const AttackDefinitio
 uint32_t ActionQueries::attack_cancel_mask(const ActorRuntime& actor) const noexcept {
     if(preparing_attack(actor))return prepare_cancellations(actor.attack_motion.approaching());
     if(!actor.combat||!actor.combat->attack_definition_||attack_remaining(actor)<=0)return 0;
-    const auto& t=actor.state.body().timeline;
+    const auto& t=actor.state.body();
     const auto& definition=*actor.combat->attack_definition_;
     const auto mask=definition.cancel_actions;
     const auto windows=cancel_windows(definition,t.duration(),actor.combat->attack_windup_);
@@ -305,12 +301,12 @@ bool ActionQueries::can_cancel_attack(const ActorRuntime& actor, uint32_t action
     return (attack_cancel_mask(actor)&action)!=0;
 }
 
-bool ActionQueries::preparing_attack(const ActorRuntime& actor) const noexcept {return actor.state.body().timeline.id()==NAUTILUS_ATTACK_PRESS;}
+bool ActionQueries::preparing_attack(const ActorRuntime& actor) const noexcept {return actor.state.body().id()==NAUTILUS_ATTACK_PRESS;}
 
 double ActionQueries::preparation_fraction(const ActorRuntime& actor) const noexcept {
     if(!preparing_attack(actor))return 0;
     if(has_projectile((*actor.combat).attack_gear_))return std::clamp(preparation_hold(actor)/projectile_draw((*actor.combat).attack_gear_),0.,1.);
-    return preparation_pose(actor.state.body().timeline.elapsed(),preparation_hold(actor),ctx_.config_.attack_prepare_min_s,ctx_.config_.attack_charge_max_s);
+    return preparation_pose(actor.state.body().elapsed(),preparation_hold(actor),ctx_.config_.attack_prepare_min_s,ctx_.config_.attack_charge_max_s);
 }
 
 uint32_t ActionQueries::actor_action_mode(const ActorRuntime& actor) const noexcept {
@@ -323,7 +319,7 @@ uint32_t ActionQueries::actor_action_mode(const ActorRuntime& actor) const noexc
 }
 
 double ActionQueries::dodge_duration(const ActorRuntime& actor) const noexcept {
-    return actor.state.body().timeline.duration();
+    return actor.state.body().duration();
 }
 
 double ActionQueries::dodge_invulnerability(const ActorRuntime& actor) const noexcept {

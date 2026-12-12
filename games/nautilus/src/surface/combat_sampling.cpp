@@ -116,7 +116,7 @@ void SurfaceCombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,
     auto& combat=*owner.combat;
     const auto* definition=combat.attack_definition_;if(!definition)return;
     const auto source=actors_.index_of(owner.id);if(!source)return;
-    const auto source_id=owner.id,serial=owner.state.body().timeline.serial();
+    const auto source_id=owner.id,serial=owner.state.body().serial();
     auto& ledger=combat_system_.action_commit(source_id,serial);
     auto& history=blade_history_[source_id];
     if(history.serial!=serial){history={};history.serial=serial;}
@@ -171,7 +171,7 @@ void SurfaceCombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,
             ++combat.attack_debug_.geometry_contacts;
             const bool landed=resolve_hit(*source,target.index,&point,nullptr,shield?&*shield:nullptr,true);
             // 完美格挡、死亡等可同步取消挥击，不能继续用旧动作造成后续命中。
-            if(owner.id!=source_id||owner.state.body().timeline.id()!=NAUTILUS_PRIMARY_ACTION||owner.state.body().timeline.serial()!=serial)return;
+            if(owner.id!=source_id||owner.state.body().id()!=NAUTILUS_PRIMARY_ACTION||owner.state.body().serial()!=serial)return;
             if(landed)ledger.landed=true;
         }
         prior=current;

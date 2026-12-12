@@ -8,7 +8,7 @@ nautilus_instance_quickbar PlayerAssetsSystem::instance_quickbar(const ActorRunt
     state.held=inventory_system_.worn_item_for(actor.id,NAUTILUS_SLOT_MAIN_HAND);
     state.off_hand=inventory_system_.worn_item_for(actor.id,NAUTILUS_SLOT_OFF_HAND);
     state.pending=actor.pending_item;
-    state.phase=action_system_.switch_phase(actor)>=0?actor.state.equipment().timeline.progress():-1.;
+    state.phase=action_system_.switch_phase(actor);
     return state;
 }
 nautilus_quickbar PlayerAssetsSystem::quickbar(const ActorRuntime& actor) const{

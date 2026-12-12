@@ -61,14 +61,14 @@ int main(int argc,char** argv){
     const auto denied=actions.request_ability({actors[0].id,90002,InputChannel::primary,AbilityIntent::press,false});
     CHECK(pending.status==ActionRequestStatus::awaiting_authority&&pending.code()==NAUTILUS_NOT_READY);
     CHECK(denied.status==ActionRequestStatus::rejected&&denied.code()==NAUTILUS_DENIED);
-    CHECK(!actors[0].state.body().timeline.active());
+    CHECK(!actors[0].state.body().active());
     for(size_t i=0;i<2;++i){
         auto& actor=actors[i];
         CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,UINT64_MAX,{},actor.id}));
-        auto& t=actor.state.body().timeline;
+        const auto& t=actor.state.body();
         CHECK(t.active()&&t.duration()>motion_step_s);
         // 最后一个固定步必须先完成碰撞和效果提交，再收招。
-        t.advance(t.duration()-motion_step_s);
+        actor.state.advance(ActionGroup::body, t.duration()-motion_step_s);
         actor.control->actions_.push_back({NAUTILUS_INTERACT,0,{},actor.id});
         actor.status.hit_stun_cooldown=.1;
     }
@@ -90,8 +90,8 @@ int main(int argc,char** argv){
         {},
         {&probe,[](void* u,ActorRuntime& a,const AbilityTick& tick){
                 CHECK(tick.execution.is_weapon());
-                CHECK(a.state.body().timeline.active()&&a.state.body().timeline.complete());
-                CHECK(tick.serial==a.state.body().timeline.serial());
+                CHECK(a.state.body().active()&&a.state.body().complete());
+                CHECK(tick.serial==a.state.body().serial());
                 CHECK(std::abs(tick.elapsed-tick.previous-motion_step_s)<1e-9);
                 static_cast<Probe*>(u)->record("commit",a.id);
             }
@@ -103,16 +103,16 @@ int main(int argc,char** argv){
         [](void* u,double dt){
             CHECK(dt==motion_step_s);
             auto& p=*static_cast<Probe*>(u);
-            CHECK(p.actors[0].state.body().timeline.complete()&&p.actors[1].state.body().timeline.complete());
+            CHECK(p.actors[0].state.body().complete()&&p.actors[1].state.body().complete());
             p.record("world");
         }
     };
     auto missing=ports;missing.motion.submit=nullptr;
-    const auto progress=actors[0].state.body().timeline.elapsed();
+    const auto progress=actors[0].state.body().elapsed();
     try{ActorSimulation::advance_motion(actors[0],actions,missing.motion,missing.world);CHECK(false);}
     catch(const std::invalid_argument&){}
     try{simulation.step(actors,actions,missing);CHECK(false);}catch(const std::invalid_argument&){}
-    CHECK(actors[0].state.body().timeline.elapsed()==progress);
+    CHECK(actors[0].state.body().elapsed()==progress);
     CHECK(probe.events.empty()&&actors[0].control->actions_.size()==1&&actors[0].status.hit_stun_cooldown==.1);
     simulation.step(std::span<ActorRuntime>(&absent,1),actions,{ports.motion,ports.world,ports.effects});
     CHECK(absent.control->actions_.size()==1&&absent.status.hit_stun_cooldown==.1);
@@ -121,7 +121,7 @@ int main(int argc,char** argv){
         "commit2","commit1","after","world"};
     CHECK(probe.events==expected);
     for(size_t i=0;i<2;++i){
-        CHECK(!actors[i].state.body().timeline.active());
+        CHECK(!actors[i].state.body().active());
         CHECK(std::abs(actors[i].status.hit_stun_cooldown-.08)<1e-9);
     }
     CHECK(actors[2].control->actions_.size()==1);
@@ -130,8 +130,8 @@ int main(int argc,char** argv){
     probe.events.clear();
     auto& actor=actors[0];
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,UINT64_MAX,{},actor.id}));
-    auto& timeline=actor.state.body().timeline;
-    timeline.advance(timeline.duration()-motion_step_s);
+    const auto& timeline=actor.state.body();
+    actor.state.advance(ActionGroup::body, timeline.duration()-motion_step_s);
     const ActorSimulationPorts one{ports.motion,ports.world,ports.effects};
     simulation.step(std::span<ActorRuntime>(&actor,1),actions,one);
     const std::vector<std::string> expected_one{"facts1","motion1","commit1"};
