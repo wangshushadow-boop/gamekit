@@ -94,14 +94,13 @@ nautilus_error InventorySystem::transfer_warehouse(ActorId actor,uint64_t buildi
 }
 
 nautilus_error PlayerAssetsSystem::transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t id,uint32_t quantity,const WarehouseDefinition& storage,uint32_t level){
-    const auto index=actors_.index_of(actor);
-    if(!index)return NAUTILUS_DENIED;
-    auto& player=actors_[*index];
+    auto* player=actors_.find(actor);
+    if(!player)return NAUTILUS_DENIED;
     const auto result=inventory_system_.transfer_warehouse(actor,building_id,deposit,id,quantity,storage,level);
     if(result==NAUTILUS_OK&&deposit){
         // 已穿戴装备不在玩家背包中；存走的候选装备不应继续被快捷键或换装请求引用。
-        std::replace(player.quickslots().begin(),player.quickslots().end(),id,uint64_t{0});
-        if(player.pending_item==id)player.pending_item=0;
+        std::replace(player->quickslots().begin(),player->quickslots().end(),id,uint64_t{0});
+        if(player->pending_item==id)player->pending_item=0;
     }
     return result;
 }

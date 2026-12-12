@@ -42,10 +42,9 @@ ActionRequestResult ActionSystem::target_admission(const AbilityRequest& request
     return queries_.target_admission(request.actor,request.target);
 }
 ActionRequestResult ActionSystem::request_ability(const AbilityRequest& request) {
-    const auto source=ctx_.actors_.index_of(request.actor);
-    if(!source)return false;
-    auto& actor=ctx_.actors_[*source];
-    if(!actor.present()||actor.mode==NAUTILUS_REST)return false;
+    auto* source=ctx_.actors_.find(request.actor);
+    if(!source||source->mode==NAUTILUS_REST)return false;
+    auto& actor=*source;
     const auto facts=ctx_.access_.facts(actor.id);
     if(!facts)return ctx_.world_.partial_world?ActionRequestStatus::awaiting_authority:ActionRequestStatus::rejected;
     if(!facts->alive)return false;

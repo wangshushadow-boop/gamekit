@@ -11,8 +11,9 @@ ActorPrediction::ActorPrediction(const Config& config,const WeaponSystem& weapon
 void ActorPrediction::restore(ActorPredictionState state){
     if(!state.actor.id||!state.actor.control||state.actor.character)
         throw std::invalid_argument("invalid local prediction state");
-    if(actors_.size()&&actor().id==state.actor.id)actors_.replace(0,std::move(state.actor));
-    else{
+    if(actors_.size()&&actor().id==state.actor.id){
+        if(!actors_.replace(0,std::move(state.actor)))throw std::invalid_argument("invalid prediction identity");
+    }else{
         ActorRegistry::Snapshot next;
         next.push_back(std::move(state.actor));
         if(!actors_.restore(std::move(next)))throw std::invalid_argument("invalid prediction identity");
@@ -29,7 +30,7 @@ void ActorPrediction::sync_targets(std::span<const PredictedTargetFact> visible)
         if(!row.id||row.id==self)continue;
         if(!known.emplace(row.id,row.attackable&&row.mode!=NAUTILUS_REST).second)
             throw std::invalid_argument("duplicate predicted target");
-        if(!actors_.index_of(row.id))same=false;
+        if(!actors_.find(row.id))same=false;
     }
     const auto update=[](ActorRuntime& remote,const PredictedTargetFact& row){
         remote.kind=row.kind;remote.mode=row.mode;
@@ -37,16 +38,16 @@ void ActorPrediction::sync_targets(std::span<const PredictedTargetFact> visible)
     };
     if(same&&actors_.size()==known.size()+1){
         for(const auto& row:visible)if(row.id&&row.id!=self)
-            update(actors_[*actors_.index_of(row.id)],row);
+            update(*actors_.find(row.id),row);
     }else{
         ActorRegistry next;
         ActorRegistry::Snapshot rows;
         rows.reserve(known.size()+1);
         rows.emplace_back(self);
-        for(const auto& row:visible)if(row.id&&row.id!=self)update(rows.emplace_back(row.id,gamekit::actor::ControllerBinding{ControllerKind::none}),row);
+        for(const auto& row:visible)if(row.id&&row.id!=self)update(rows.emplace_back(row.id),row);
         if(!next.restore(std::move(rows)))throw std::invalid_argument("invalid prediction targets");
         // 全部目标验证完毕后才转移不可复制的本机组件。
-        next.replace(0,std::move(actor()));
+        if(!next.replace(0,std::move(actor())))throw std::logic_error("invalid prediction controller");
         actors_=std::move(next);
     }
     targets_=std::move(known);

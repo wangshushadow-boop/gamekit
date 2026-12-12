@@ -41,15 +41,15 @@ ActionEffects SurfaceScene::action_effects() noexcept{
     return {this,
         [](void* u,ActorId source,EntityId resource){
             auto& g=*static_cast<SurfaceScene*>(u);
-            if(const auto i=g.actors_.index_of(source))g.world_system_.collect_resource(g.actors_[*i],resource,false);
+            if(const auto* actor=g.actors_.find(source))g.world_system_.collect_resource(*actor,resource,false);
         },
         [](void* u,const ActorCommand& command){static_cast<SurfaceScene*>(u)->dispatch_world_command(command);},
         [](void* u,uint32_t message){static_cast<SurfaceScene*>(u)->say(message);}};
 }
 void SurfaceScene::dispatch_world_command(const ActorCommand& action){
-    const auto index=actors_.index_of(action.actor_id);
-    if(!index)return;
-    auto& player=actors_[*index];
+    auto* actor=actors_.find(action.actor_id);
+    if(!actor)return;
+    auto& player=*actor;
     switch(action.kind){
         case NAUTILUS_INTERACT:world_system_.interact(player);break;case NAUTILUS_PLANT:world_system_.plant(player);break;
         case NAUTILUS_BUY_BERRY:case NAUTILUS_SELL_BERRY:case NAUTILUS_BUY_SEED:case NAUTILUS_BUY_TOOL:
@@ -80,8 +80,8 @@ NpcEffects SurfaceScene::npc_effects() noexcept{
 }
 void SurfaceScene::prepare(ActorId source,ActorId target){
     if(action_system_.submit_ability(AIController::attack(source,target))){
-        if(const auto i=actors_.index_of(source);i&&actors_[*i].ai_controlled()){
-            auto& actor=actors_[*i];actor.set_mode(NAUTILUS_CHASE);actor.target_id=target;
+        if(auto* actor=actors_.find(source);actor&&actor->ai_controlled()){
+            actor->set_mode(NAUTILUS_CHASE);actor->target_id=target;
         }
     }
 }

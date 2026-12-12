@@ -227,7 +227,7 @@ private:
     ActorRuntime* resident_actor(uint64_t id)noexcept;
     const ActorRuntime* resident_actor(uint64_t id)const noexcept;
     bool insert_resident(CharacterState& state,const std::optional<SurfacePose>& placement,ControllerKind kind);
-    void erase_resident(ActorRuntime& actor)noexcept;
+    const ActorRuntime* controlled_actor(uint64_t session)const noexcept;
     std::vector<size_t> online_slots_;
     size_t physics_actor_capacity_=0;
     uint64_t physics_scene_revision_=0;

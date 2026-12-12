@@ -28,7 +28,9 @@ void WorldSystem::interact(const ActorRuntime& player){
     if(it==bushes_.end()){say(NAUTILUS_NO_FRUIT);return;}
     active_bushes_.reserve(active_bushes_.size()+1);
     if(assets_.give(player.id,"nautilus_berry")!=E::none){say(NAUTILUS_BAG_FULL);return;}
-    it->ready=config_.regrow;active_bushes_.push_back(size_t(it-bushes_.begin()));if(const auto index=actors_.index_of(player.id))actors_[*index].collection_mask()|=NAUTILUS_FOUND_BERRY;say(NAUTILUS_COLLECTED);
+    it->ready=config_.regrow;active_bushes_.push_back(size_t(it-bushes_.begin()));
+    if(auto* actor=actors_.find(player.id))actor->collection_mask()|=NAUTILUS_FOUND_BERRY;
+    say(NAUTILUS_COLLECTED);
 }
 void WorldSystem::plant(const ActorRuntime& player){
     if(!player.acting_player_id()){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
@@ -99,7 +101,7 @@ void WorldSystem::collect_resource(const ActorRuntime& player,EntityId id,bool d
     if(assets_.give(player.id,resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone")!=E::none){say(NAUTILUS_BAG_FULL);return;}
     resource.ready=config_.resource_regrow_s;
     active_resources_.push_back(index);
-    if(const auto actor=actors_.index_of(player.id))actors_[*actor].collection_mask()|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
+    if(auto* actor=actors_.find(player.id))actor->collection_mask()|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
     say(NAUTILUS_GATHERED);
 }
 bool WorldSystem::clear_building_site(Vec3 p,double radius)const{

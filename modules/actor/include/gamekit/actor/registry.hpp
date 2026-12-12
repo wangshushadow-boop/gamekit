@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
@@ -12,57 +11,119 @@
 #include <vector>
 
 namespace gamekit::actor {
-// 行连续存放。业务可修改组件，身份只在更换整行时改变。
+// 连续存储保持宿主指定的顺序。结构变化后按 ID 重新取得引用和槽位。
 template<class Row=Runtime>
 class Registry {
     static_assert(std::derived_from<Row,Runtime>);
-    static_assert(std::is_const_v<decltype(Row::id)> && !std::is_move_assignable_v<Row>);
+    static_assert(std::is_const_v<decltype(Row::id)>);
+    static_assert(!std::is_move_assignable_v<Row>&&!std::is_copy_assignable_v<Row>);
     static_assert(std::is_nothrow_move_constructible_v<Row>);
-    using Index=std::unordered_map<ActorId,size_t>;
+    using Index=std::unordered_map<ActorId,std::size_t>;
+
 public:
     using Snapshot=std::vector<Row>;
-    Row& operator[](size_t i) noexcept{return rows_[i];}
-    const Row& operator[](size_t i) const noexcept{return rows_[i];}
-    size_t size() const noexcept{return rows_.size();}
-    auto begin() noexcept{return rows_.begin();}
-    auto end() noexcept{return rows_.end();}
-    auto begin() const noexcept{return rows_.begin();}
-    auto end() const noexcept{return rows_.end();}
-    std::optional<size_t> index_of(ActorId id) const noexcept{
+
+    std::size_t size() const noexcept {return rows_.size();}
+    Row& operator[](std::size_t i) noexcept {return rows_[i];}
+    const Row& operator[](std::size_t i) const noexcept {return rows_[i];}
+    auto begin() noexcept {return rows_.begin();}
+    auto end() noexcept {return rows_.end();}
+    auto begin() const noexcept {return rows_.begin();}
+    auto end() const noexcept {return rows_.end();}
+
+    std::optional<std::size_t> index_of(ActorId id) const noexcept {
         const auto it=indices_.find(id);
         if(it==indices_.end())return {};
         return it->second;
     }
+    Row* find(ActorId id) noexcept {
+        const auto i=index_of(id);
+        return i?&rows_[*i]:nullptr;
+    }
+    const Row* find(ActorId id) const noexcept {
+        const auto i=index_of(id);
+        return i?&rows_[*i]:nullptr;
+    }
+    Row* find_by_session(uint64_t session) noexcept {
+        const auto i=session_index(session);
+        return i?&rows_[*i]:nullptr;
+    }
+    const Row* find_by_session(uint64_t session) const noexcept {
+        const auto i=session_index(session);
+        return i?&rows_[*i]:nullptr;
+    }
 
-    // 绑定变化仅在校验会话和玩家的全表唯一性后提交。
-    bool acquire(ActorId id,uint64_t player,uint64_t session) noexcept {
-        const auto index=index_of(id);
-        if(!index)return false;
-        auto& binding=rows_[*index].binding_;
-        ControllerBinding next=binding;
-        if(!next.acquire(player,session)||!available(next,*index))return false;
-        binding=next;
+    [[nodiscard]] bool acquire(ActorId id,uint64_t player,uint64_t session) noexcept {
+        auto* row=find(id);
+        const ControllerBinding next{ControllerKind::player,player,session};
+        if(!row||row->player_controlled()||!can_bind(next))return false;
+        row->binding_=next;
         return true;
     }
-    bool release(ActorId id,uint64_t session,ControllerKind next) noexcept {
-        const auto index=index_of(id);
-        return index&&rows_[*index].binding_.release(session,next);
+    [[nodiscard]] bool release(ActorId id,uint64_t session,ControllerKind next) noexcept {
+        auto* row=find(id);
+        if(!row||!session||row->controller().session!=session)return false;
+        return set_unowned(*row,next);
     }
-    bool assign(ActorId id,ControllerKind kind) noexcept {
-        const auto index=index_of(id);
-        return index&&rows_[*index].binding_.assign(kind);
+    [[nodiscard]] bool assign(ActorId id,ControllerKind kind) noexcept {
+        auto* row=find(id);
+        return row&&!row->player_controlled()&&set_unowned(*row,kind);
     }
 
-    Snapshot capture()const requires std::copy_constructible<Row>{return rows_;}
-    // 非可复制组件由宿主解码为候选行。索引只从候选重建，绝不接受外部槽位表。
-    bool restore(Snapshot next){
+    [[nodiscard]] bool append(Row&& actor){
+        return insert(size(),std::move(actor));
+    }
+    [[nodiscard]] bool insert(std::size_t index,Row&& actor){
+        if(index>size()||!actor.id||!can_bind(actor.controller()))return false;
+        const auto [entry,inserted]=indices_.emplace(actor.id,index);
+        if(!inserted)return false;
+        try{rows_.push_back(std::move(actor));}
+        catch(...){indices_.erase(entry);throw;}
+        if(index==size()-1)return true;
+
+        // 扩容成功后仅执行无异常移动，受影响的槽位随行一起更新。
+        Row incoming(std::move(rows_.back()));
+        for(std::size_t i=size()-1;i>index;--i)move_row(i-1,i);
+        publish(index,std::move(incoming));
+        return true;
+    }
+    [[nodiscard]] bool replace(std::size_t index,Row&& actor){
+        if(index>=size()||!actor.id)return false;
+        auto* current=std::addressof(rows_[index]);
+        if(current==std::addressof(actor))return true;
+        if(!can_bind(actor.controller(),current))return false;
+        const auto old=rows_[index].id;
+        if(old!=actor.id){
+            if(indices_.contains(actor.id))return false;
+            // 复用原索引节点，换号时不改变其他行的槽位。
+            auto node=indices_.extract(old);
+            node.key()=actor.id;
+            indices_.insert(std::move(node));
+        }
+        publish(index,std::move(actor));
+        return true;
+    }
+    [[nodiscard]] bool erase(ActorId id) noexcept {
+        const auto it=indices_.find(id);
+        if(it==indices_.end())return false;
+        const auto index=it->second;
+        indices_.erase(it);
+        for(std::size_t i=index;i+1<size();++i)move_row(i+1,i);
+        rows_.pop_back();
+        return true;
+    }
+
+    Snapshot capture() const requires std::copy_constructible<Row> {return rows_;}
+
+    // 宿主可直接解码独占组件。候选行全部通过校验后才同时发布数据和索引。
+    [[nodiscard]] bool restore(Snapshot next){
         Index index;
         index.reserve(next.size());
         std::unordered_set<uint64_t> players,sessions;
-        for(size_t i=0;i<next.size();++i){
+        for(std::size_t i=0;i<next.size();++i){
             const auto& row=next[i];
-            if(!valid(row)||!index.emplace(row.id,i).second)return false;
             const auto& c=row.controller();
+            if(!row.id||!c.valid()||!index.emplace(row.id,i).second)return false;
             if(row.player_controlled()&&(!players.insert(c.player_id).second||!sessions.insert(c.session).second))
                 return false;
         }
@@ -70,63 +131,42 @@ public:
         indices_.swap(index);
         return true;
     }
-    void append(Row actor){insert(std::move(actor),size());}
-    void insert(Row actor,size_t index){
-        if(index>size()||!admissible(actor,size())||!indices_.emplace(actor.id,index).second)
-            throw std::invalid_argument("invalid actor insertion");
-        const auto id=actor.id;
-        try{rows_.push_back(std::move(actor));}
-        catch(...){indices_.erase(id);throw;}
-        if(index==size()-1)return;
-        // 扩容成功后只做无异常移动。同步更新受影响的槽位。
-        Row incoming(std::move(rows_.back()));
-        for(size_t i=size()-1;i>index;--i){
-            publish(i,std::move(rows_[i-1]));
-            indices_.at(rows_[i].id)=i;
-        }
-        publish(index,std::move(incoming));
-    }
-    void replace(size_t index,Row actor){
-        const auto old=rows_.at(index).id;
-        if(!admissible(actor,index))throw std::invalid_argument("invalid actor replacement");
-        if(old!=actor.id){
-            if(indices_.contains(actor.id))throw std::invalid_argument("duplicate actor id");
-            // 重用旧索引节点，换号不增加表大小，不分配新节点。
-            auto node=indices_.extract(old);
-            node.key()=actor.id;
-            indices_.insert(std::move(node));
-        }
-        publish(index,std::move(actor));
-    }
-    void erase(ActorId id){
-        const auto index=index_of(id);
-        if(!index)throw std::logic_error("unknown actor");
-        indices_.erase(id);
-        for(size_t i=*index;i+1<size();++i){
-            publish(i,std::move(rows_[i+1]));
-            indices_.at(rows_[i].id)=i;
-        }
-        rows_.pop_back();
-    }
+
 private:
-    static bool valid(const Row& row)noexcept{return row.id&&row.controller().valid();}
-    bool admissible(const Row& row,size_t ignore)const noexcept{
-        return valid(row)&&(!row.player_controlled()||available(row.controller(),ignore));
+    std::optional<std::size_t> session_index(uint64_t session) const noexcept {
+        if(!session)return {};
+        for(std::size_t i=0;i<size();++i)
+            if(rows_[i].controller().session==session)return i;
+        return {};
     }
-    bool available(const ControllerBinding& c,size_t ignore)const noexcept{
-        for(size_t i=0;i<size();++i){
-            if(i==ignore||!rows_[i].player_controlled())continue;
-            const auto& other=rows_[i].controller();
-            if(c.player_id==other.player_id||c.session==other.session)return false;
+    bool can_bind(const ControllerBinding& next,const Row* replaced=nullptr) const noexcept {
+        if(!next.valid())return false;
+        if(next.kind!=ControllerKind::player)return true;
+        for(const auto& row:rows_){
+            if(std::addressof(row)==replaced)continue;
+            const auto& other=row.controller();
+            if(next.player_id==other.player_id||next.session==other.session)return false;
         }
         return true;
     }
-    // const 编号使行不可赋值。原位重建保持固定步所用的连续存储及其他槽位的地址。
-    void publish(size_t index,Row&& next)noexcept{
+    static bool set_unowned(Runtime& row,ControllerKind kind) noexcept {
+        const ControllerBinding next{kind};
+        if(!next.valid())return false;
+        row.binding_=next;
+        return true;
+    }
+
+    // 只读编号禁止整行赋值，原位重建不移动其他槽位。
+    void publish(std::size_t index,Row&& next) noexcept {
         auto* slot=std::addressof(rows_[index]);
         std::destroy_at(slot);
         std::construct_at(slot,std::move(next));
     }
+    void move_row(std::size_t from,std::size_t to) noexcept {
+        publish(to,std::move(rows_[from]));
+        indices_.at(rows_[to].id)=to;
+    }
+
     Snapshot rows_;
     Index indices_;
 };

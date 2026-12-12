@@ -4,7 +4,7 @@
 using namespace gamekit::actor;
 uint64_t run(uint32_t count){
     Registry<> units;
-    for(uint32_t i=1;i<=count;++i)units.append(Runtime{i});
+    for(uint32_t i=1;i<=count;++i)if(!units.append(Runtime{i}))return 0;
     uint64_t sum=0;
     for(uint32_t i=count;i>0;--i)sum+=units.index_of(i).value();
     return sum;

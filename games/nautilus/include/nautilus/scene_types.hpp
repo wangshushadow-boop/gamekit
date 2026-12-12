@@ -1,6 +1,6 @@
 #pragma once
 #include "nautilus/universe_types.hpp"
-#include "gamekit/actor/runtime.hpp"
+#include "gamekit/actor/types.hpp"
 #include "nautilus/sphere.hpp"
 #include <variant>
 namespace nautilus {

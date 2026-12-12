@@ -17,7 +17,8 @@ int main(int argc,char** argv){
     const auto effects=load_status_rules(root/"templates/status/effects.yaml");
     CHECK(effects.guard_stun_interrupts&&effects.hit_stun_pauses);
     ActorRegistry actors;
-    actors.append(ActorRuntime(11));actors.append(ActorRuntime(22));
+    CHECK(actors.append(ActorRuntime(11)));
+    CHECK(actors.append(ActorRuntime(22,{ControllerKind::ai})));
     actors[0].ensure_input();actors[0].ensure_ability();CHECK(actors.acquire(actors[0].id,1,1));
 
     auto& actor=actors[0];

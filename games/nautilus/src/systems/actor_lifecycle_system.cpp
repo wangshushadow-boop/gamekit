@@ -19,15 +19,19 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 void ActorLifecycleSystem::append_actor(ActorRuntime actor){
     const auto slot=actors_.size();
     const auto id=actor.id;
-    actors_.append(std::move(actor));
+    require(actors_.append(std::move(actor)),"实体注册失败");
     try{spatial_system_.register_actor(actors_[slot],slot);}
-    catch(...){spatial_system_.remove_actor(id);actors_.erase(id);throw;}
+    catch(...){
+        spatial_system_.remove_actor(id);
+        require(actors_.erase(id),"实体注册回滚失败");
+        throw;
+    }
 }
 void ActorLifecycleSystem::initialize_actors(){
     const double x[]={-6,5,7},z[]={-3,-6,-8};
     for(size_t i=0;i<3;++i){
         const auto kind=i==0?NAUTILUS_RABBIT:NAUTILUS_BEAST;
-        ActorRuntime actor(create_actor(kind));sync_surface_motion(actor);
+        ActorRuntime actor(create_actor(kind),{ControllerKind::ai});sync_surface_motion(actor);
         actor.kind=kind;
         actor.home_rabbit=i==0;
         actor.pose=actor.nest=place(x[i],z[i],config_.radius);
@@ -61,7 +65,7 @@ void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,co
                 if(!safe_spawn(pose.p))continue;
             }
             if(scattered)require(random_combatant_pose(pose,total-count+instance,instance<2),"星球可用敌人出生空间不足");
-            ActorRuntime actor(create_actor(NAUTILUS_PLAYER,faction));
+            ActorRuntime actor(create_actor(NAUTILUS_PLAYER,faction),{ControllerKind::ai});
             actor.random_spawn=scattered;actor.pose=actor.nest=pose;sync_surface_motion(actor);
             const auto id=actor.id;
             try{
@@ -115,7 +119,7 @@ void ActorLifecycleSystem::respawn(size_t index){
         require(domain_!=nullptr,"persistent actor without domain");
         auto next=prepare(old_id);
         domain_->renew_body(current.character->id);
-        actors_.replace(index,std::move(next));
+        require(actors_.replace(index,std::move(next)),"驻留角色重生失败");
         spatial_system_.update_actor(actors_,actors_[index]);
         return;
     }
@@ -129,7 +133,7 @@ void ActorLifecycleSystem::respawn(size_t index){
     catch(...){characters_.destroy(replacement);throw;}
     inventory_system_.restore_after_respawn(replacement,recovery);
     require(characters_.destroy(old_id)==ch::CharacterError::none,"destroy actor");
-    actors_.replace(index,std::move(next));
+    require(actors_.replace(index,std::move(next)),"临时实体重生失败");
     reservation.commit();
     spatial_system_.remove_actor(old_id);
     world_.entities().retire(old_id,generated_kind(kind));
@@ -184,7 +188,8 @@ void ActorLifecycleSystem::spawn_wildlife(){
                 else theta=std::acos(2*random()-1);
                 const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
                 if(!safe_spawn(p))continue;
-                ActorRuntime a(create_actor(kind));a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};sync_surface_motion(a);
+                ActorRuntime a(create_actor(kind),{ControllerKind::ai});
+                a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};sync_surface_motion(a);
                 const auto id=a.id;
                 try{append_actor(std::move(a));}catch(...){characters_.destroy(id);throw;}
                 break;

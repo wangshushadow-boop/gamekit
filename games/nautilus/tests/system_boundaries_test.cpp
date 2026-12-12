@@ -24,7 +24,8 @@ int main(int argc,char** argv){
     SceneIndex cells(SphericalSpace{config.radius},scheduler.config().cell_m);
     SpatialSystem spatial(config,scheduler,profiler,cells);
     ActorRegistry actors;
-    actors.append(ActorRuntime(1));actors.append(ActorRuntime(2));
+    CHECK(actors.append(ActorRuntime(1)));
+    CHECK(actors.append(ActorRuntime(2,{ControllerKind::ai})));
     actors[0].ensure_input();actors[0].ensure_ability();CHECK(actors.acquire(actors[0].id,1,1));
     actors[1].pose=place(20,0,config.radius);
     const std::vector<nautilus_bush> bushes{{actors[1].pose.p,0,3}};
@@ -100,7 +101,8 @@ int main(int argc,char** argv){
         beast=characters.create_with_id(entities.spawn(EntityKind::monster),"nautilus_beast","raiders");
     CHECK(player&&beast);
     ActorRegistry combat_actors;
-    combat_actors.append(ActorRuntime(player.value));combat_actors.append(ActorRuntime(beast.value));
+    CHECK(combat_actors.append(ActorRuntime(player.value)));
+    CHECK(combat_actors.append(ActorRuntime(beast.value,{ControllerKind::ai})));
     combat_actors[0].ensure_input();combat_actors[0].ensure_ability();CHECK(combat_actors.acquire(combat_actors[0].id,1,1));
 
     for(auto& actor:combat_actors)sync_surface_motion(actor);

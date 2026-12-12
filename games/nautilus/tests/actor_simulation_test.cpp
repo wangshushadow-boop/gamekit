@@ -25,7 +25,8 @@ int main(int argc,char** argv){
     AbilitySystem abilities;abilities.load(root);
     WeaponSystem weapons;weapons.load(root,abilities);
     ActorRegistry actors;
-    for(ActorId id:{1,2,4,5})actors.append(ActorRuntime(id));
+    for(ActorId id:{1,2,4})CHECK(actors.append(ActorRuntime(id)));
+    CHECK(actors.append(ActorRuntime(5,{ControllerKind::ai})));
     for(size_t i=0;i<3;++i){
         auto& actor=actors[i];actor.ensure_input();actor.ensure_ability();
         CHECK(actors.acquire(actor.id,i+1,i+1));

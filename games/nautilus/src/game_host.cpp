@@ -1,4 +1,5 @@
 #include "nautilus/game_host.hpp"
+#include "gamekit/actor/controller.hpp"
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -418,7 +419,8 @@ std::optional<CharacterLocation> GameHost::character_location(uint64_t id)const{
     const auto it=locations_.find(id);return it==locations_.end()?std::nullopt:std::optional<CharacterLocation>{it->second};
 }
 bool GameHost::place_character(uint64_t character,InstanceAddress address,const std::optional<ScenePlacement>& pose,ControllerKind kind){
-    if(!directory_.characters().contains(character)||residence(character)||kind>ControllerKind::ai||!directory_.valid_address(address))return false;
+    if(!directory_.characters().contains(character)||residence(character)||
+       !gamekit::actor::ControllerBinding{kind}.valid()||!directory_.valid_address(address))return false;
     if(instance_busy(address.instance_id)||!activate_instance(address))return false;
     auto& target=runtime(address.instance_id);
     bool staged=false;

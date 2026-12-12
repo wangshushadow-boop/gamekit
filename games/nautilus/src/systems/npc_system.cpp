@@ -200,18 +200,18 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
     if(beast.mode!=NAUTILUS_IDLE&&beast.mode!=NAUTILUS_CHASE){beast.ai_perceived=false;return false;}
 
     // 自身能力同样根据阵营关系选目标，不假定对手是本地玩家。
-    auto target=step.actors.index_of(beast.target_id);
+    const auto* target=step.actors.find(beast.target_id);
     const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,beast.id,id);};
-    if(target&&!valid(step.actors[*target].id))target.reset();
+    if(target&&!valid(target->id))target=nullptr;
     if(!target&&beast.mode==NAUTILUS_CHASE){
         beast.record_disengage("目标失效或不可攻击");
         beast.set_mode(NAUTILUS_RETURN);return true;
     }
     if(!target||beast.mode==NAUTILUS_IDLE){
-        target=step.actors.index_of(acquire_enemy(step,beast,c.beast_alert_range_m,enemy_rule_));
+        target=step.actors.find(acquire_enemy(step,beast,c.beast_alert_range_m,enemy_rule_));
     }
     if(!target){beast.ai_perceived=false;return false;}
-    const auto& enemy=step.actors[*target];
+    const auto& enemy=*target;
     const auto player=enemy.pose.p;
     const double gap=step.spatial.distance(beast.pose.p,player);
     if(beast.mode==NAUTILUS_IDLE&&gap>c.beast_alert_range_m){beast.ai_perceived=false;return false;}
@@ -291,10 +291,10 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         const auto options=step.effects.ability_options(step.effects.user,a,0);
         const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
         const double sense=tactics.alert_range_m;
-        const auto tracked=step.actors.index_of(a.target_id);
+        const auto* tracked=step.actors.find(a.target_id);
         const bool has_target=tracked&&valid(a.target_id);
         const bool may_disengage=has_target&&minimum_chase_elapsed(step,a,tactics.min_chase_duration_s);
-        if(has_target&&!sees(step,a,step.actors[*tracked].pose.p)){
+        if(has_target&&!sees(step,a,tracked->pose.p)){
             Vec3 move{};
             if(!search(step,a,tactics.disengage_range_m,may_disengage,move)){
                 a.target_id=0;a.pursuit={};a.ai_goal_valid=false;
@@ -306,7 +306,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
             ActorInputController::set_motion(a,move,walking?move:a.pose.f,cancel);
             continue;
         }
-        if(a.target_id&&(!has_target||(may_disengage&&step.spatial.distance(a.pose.p,step.actors[*tracked].pose.p)>tactics.disengage_range_m+1e-9))){
+        if(a.target_id&&(!has_target||(may_disengage&&step.spatial.distance(a.pose.p,tracked->pose.p)>tactics.disengage_range_m+1e-9))){
             a.record_disengage(has_target?"与目标间距超过脱战距离":"目标失效或不可攻击");
             a.target_id=0;a.pursuit={};a.ai_goal_valid=false;
         }
@@ -322,9 +322,9 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         }
         uint32_t flags=0,action=0;uint64_t command_target=a.target_id;Vec3 move{},face=a.pose.f;
         const auto target_id=(options.holding||options.awaiting_commit)?options.held_target:a.target_id;
-        const auto current=step.actors.index_of(target_id);
+        const auto* current=step.actors.find(target_id);
         if(current&&target_id==a.target_id&&valid(target_id)){
-            const auto& enemy=step.actors[*current];const double gap=step.spatial.distance(a.pose.p,enemy.pose.p);
+            const auto& enemy=*current;const double gap=step.spatial.distance(a.pose.p,enemy.pose.p);
             const bool visible=sees(step,a,enemy.pose.p);
             if(visible&&enemy.id==a.target_id)observe(step,a,enemy);
             if(visible&&gap>.001)face=toward(a.pose.p,enemy.pose.p);
@@ -441,8 +441,8 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt,FarUp
             const auto& grid=step.spatial.cells();
             const auto food_slot=a.ai_food?grid.payload(*a.ai_food,Layer::bush):std::nullopt;
             const bool invalid_food=a.ai_food&&(!food_slot||step.bushes[*food_slot].ready>0);
-            const auto follow_index=step.actors.index_of(a.ai_follow);
-            const bool invalid_follow=a.ai_follow&&(!follow_index||!step.actors[*follow_index].player_controlled());
+            const auto* followed=step.actors.find(a.ai_follow);
+            const bool invalid_follow=a.ai_follow&&(!followed||!followed->player_controlled());
             const bool fresh=!a.ai_goal_valid||invalid_food||invalid_follow;
             if(fresh||due(step,a,true)){
                 step.profiler.perception();a.last_perception_tick=step.tick;
@@ -477,7 +477,7 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt,FarUp
             if(a.ai_action==1&&a.ai_food){
                 if(auto hit=grid.find(*a.ai_food);hit&&hit->layer==Layer::bush)goal=hit->position;
             }
-            else if(a.ai_action==2&&a.ai_follow){if(const auto i=step.actors.index_of(a.ai_follow))goal=step.actors[*i].pose.p;}
+            else if(a.ai_action==2&&a.ai_follow){if(const auto* actor=step.actors.find(a.ai_follow))goal=actor->pose.p;}
         }
         // 夜晚或恶劣天气回巢休息，战斗中的动物不强制打断。
         const bool night=step.environment.state.day_fraction<.22||step.environment.state.day_fraction>.78||step.environment.animals_hide;

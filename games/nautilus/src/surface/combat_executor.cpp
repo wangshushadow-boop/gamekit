@@ -150,9 +150,9 @@ bool SurfaceCombatExecutor::commit_contact(ActorRuntime& source,ActorId target){
         distance(source.pose.p,actors_[*b].pose.p)<ability->contact_range_m&&resolve_hit(*a,*b);
 }
 std::optional<MotionTarget> SurfaceCombatExecutor::motion_target(const ActorRuntime& source,ActorId id)const{
-    const auto index=actors_.index_of(id);
-    if(!index||!actors_[*index].present())return {};
-    const auto& a=actors_[*index];
+    const auto* target=actors_.find(id);
+    if(!target)return {};
+    const auto& a=*target;
     return MotionTarget{a.id,a.pose.p,surface_actor_frame(a,config_.radius,planet_.height(a.pose.p)),
         a.mode!=NAUTILUS_REST&&action_system_.can_attack(source.id,id),visible(source.pose.p,a.pose.p),a.kind};
 }

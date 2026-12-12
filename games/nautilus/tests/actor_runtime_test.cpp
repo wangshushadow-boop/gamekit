@@ -8,7 +8,8 @@
 using namespace nautilus;
 int main(){
     ActorRegistry actors;
-    actors.append(ActorRuntime(11));actors.append(ActorRuntime(22));
+    CHECK(actors.append(ActorRuntime(11)));
+    CHECK(actors.append(ActorRuntime(22,{ControllerKind::ai})));
     actors[0].ensure_input();actors[0].ensure_ability();CHECK(actors.acquire(actors[0].id,1,1));
 
     auto& player=actors[0];auto& beast=actors[1];beast.kind=NAUTILUS_BEAST;
@@ -30,10 +31,12 @@ int main(){
     CHECK(beast.state.body().timeline.remaining()==.25&&beast.presentation_mode()==NAUTILUS_WINDUP);
     beast.set_mode(NAUTILUS_REST);CHECK(!beast.state.body().timeline.active());
     const auto stale=player.control->actions_.front();
-    actors.replace(0,ActorRuntime(33));
+    CHECK(actors.replace(0,ActorRuntime(33)));
     CHECK(!actors.index_of(11)&&actors.index_of(33)==0&&actors.index_of(22)==1);
-    CHECK(!player.control&&!player.start_action(stale,1.,{},0));
-    ActorRuntime rabbit(44);rabbit.kind=NAUTILUS_RABBIT;
-    actors.append(std::move(rabbit));CHECK(actors.index_of(44)==2&&!actors[2].control&&!actors[2].combat);
+    auto* replacement=actors.find(33);
+    CHECK(replacement&&!replacement->control&&!replacement->start_action(stale,1.,{},0));
+    ActorRuntime rabbit(44,{ControllerKind::ai});rabbit.kind=NAUTILUS_RABBIT;
+    CHECK(actors.append(std::move(rabbit)));
+    CHECK(actors.index_of(44)==2&&actors[2].ai_controlled()&&!actors[2].control&&!actors[2].combat);
     return 0;
 }

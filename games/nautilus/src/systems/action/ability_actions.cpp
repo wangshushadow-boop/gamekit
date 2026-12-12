@@ -26,9 +26,10 @@ void finish_innate(ActorRuntime& a){
 }
 }
 bool AbilityActions::start_innate(const AbilityRequest& request) {
-    const auto source=ctx_.actors_.index_of(request.actor),target=ctx_.actors_.index_of(request.target);
+    auto* source=ctx_.actors_.find(request.actor);
+    const auto* target=ctx_.actors_.find(request.target);
     if(!source||!target||!queries_.can_attack(request.actor,request.target))return false;
-    auto& a=ctx_.actors_[*source];const auto& b=ctx_.actors_[*target];
+    auto& a=*source;const auto& b=*target;
     const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate;
     if(!ability||ability->hit_type!=HitType::contact_charge||!(queries_.actor_tags(a)&action_tags::alive)||
        a.mode==NAUTILUS_REST)return false;

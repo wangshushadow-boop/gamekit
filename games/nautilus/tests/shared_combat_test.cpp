@@ -29,7 +29,8 @@ int main(int argc,char** argv){
     const char* factions[]={"settlers","raiders","settlers","raiders","settlers"};
     for(size_t i=0;i<std::size(factions);++i){
         const auto id=characters.create_with_id(entities.spawn(i==4?EntityKind::monster:EntityKind::npc),i==4?"nautilus_beast":"nautilus_player",factions[i]);
-        CHECK(id);actors.append(ActorRuntime(id.value));
+        CHECK(id);
+        CHECK(actors.append(ActorRuntime(id.value,{i==0?ControllerKind::none:ControllerKind::ai})));
         sync_surface_motion(actors[i]);actors[i].kind=i==4?NAUTILUS_BEAST:NAUTILUS_PLAYER; // 人形测试复用现有模板，不生成新游戏内容
     }
     actors[0].ensure_input();actors[0].ensure_ability();CHECK(actors.acquire(actors[0].id,1,1));
@@ -444,7 +445,7 @@ int main(int argc,char** argv){
     entities.retire(old_id,EntityKind::npc);
     spatial.remove_actor(old_id);
     const auto replacement=characters.create_with_id(entities.spawn(EntityKind::npc),"nautilus_player","raiders");CHECK(replacement);
-    actors.replace(3,ActorRuntime(replacement.value));
+    CHECK(actors.replace(3,ActorRuntime(replacement.value,{ControllerKind::ai})));
     spatial.register_actor(actors[3],3);
     CHECK(!actions.submit_ability({NAUTILUS_PRIMARY_ACTION,target.id,{},old_id}));
     CHECK(inventory.worn_for(player.id,0)==NAUTILUS_GEAR_SWORD+1);

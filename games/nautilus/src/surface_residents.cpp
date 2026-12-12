@@ -9,19 +9,25 @@
 namespace nautilus {
 ActorRuntime* SurfaceScene::resident_actor(uint64_t id)noexcept{
     const auto* character=domain_.find(id);if(!character)return nullptr;
-    const auto i=actors_.index_of(character->actor);
-    return i&&actors_[*i].character==character?&actors_[*i]:nullptr;
+    auto* actor=actors_.find(character->actor);
+    return actor&&actor->character==character?actor:nullptr;
 }
 const ActorRuntime* SurfaceScene::resident_actor(uint64_t id)const noexcept{
     const auto* character=domain_.find(id);if(!character)return nullptr;
-    const auto i=actors_.index_of(character->actor);
-    return i&&actors_[*i].character==character?&actors_[*i]:nullptr;
+    const auto* actor=actors_.find(character->actor);
+    return actor&&actor->character==character?actor:nullptr;
+}
+const ActorRuntime* SurfaceScene::controlled_actor(uint64_t session)const noexcept{
+    const auto it=controllers_.find(session);
+    if(it==controllers_.end())return nullptr;
+    const auto* actor=resident_actor(it->second.character);
+    return actor&&actor->controller().session==session?actor:nullptr;
 }
 bool SurfaceScene::has_residents()const noexcept{
     return std::any_of(actors_.begin(),actors_.end(),[](const auto& actor){return actor.character!=nullptr;});
 }
 bool SurfaceScene::insert_resident(CharacterState& character,const std::optional<SurfacePose>& placement,ControllerKind kind){
-    if(kind>ControllerKind::ai||actors_.index_of(character.actor))return false;
+    if(!gamekit::actor::ControllerBinding{kind}.valid()||actors_.find(character.actor))return false;
     if(!characters_.get_snapshot(character.actor))return false;
     world_system_.refresh_obstacles();
     const auto spawn=placement?std::optional<Pose>{placement->pose}:movement_system_.player_spawn();
@@ -38,7 +44,7 @@ bool SurfaceScene::insert_resident(CharacterState& character,const std::optional
     }
     // 已驻留角色按创建顺序排列，临时 NPC 不参与持久身份索引。
     const auto boundary=std::find_if(actors_.begin(),actors_.end(),[](const auto& row){return !row.character;});
-    actors_.insert(std::move(actor),static_cast<size_t>(boundary-actors_.begin()));
+    if(!actors_.insert(static_cast<size_t>(boundary-actors_.begin()),std::move(actor)))return false;
     spatial_system_.sync_actors(actors_);
     return true;
 }
@@ -81,7 +87,10 @@ bool SurfaceScene::set_controller(uint64_t id,ControllerKind kind){
     action_system_.pause(*actor);action_system_.clear_actor_actions(*actor);
     return true;
 }
-void SurfaceScene::erase_resident(ActorRuntime& actor)noexcept{
+bool SurfaceScene::unmount_character(uint64_t id)noexcept{
+    auto* found=resident_actor(id);
+    if(!found)return false;
+    auto& actor=*found;
     const auto actor_id=actor.id;
     if(actor.player_controlled()){
         controllers_.erase(actor.controller().session);
@@ -107,18 +116,14 @@ void SurfaceScene::erase_resident(ActorRuntime& actor)noexcept{
     }
 
     spatial_system_.remove_actor(actor_id);
-    actors_.erase(actor_id);
+    if(!actors_.erase(actor_id))return false;
     online_slots_.clear();
     spatial_system_.sync_actors(actors_);
-}
-bool SurfaceScene::unmount_character(uint64_t id)noexcept{
-    auto* actor=resident_actor(id);
-    if(!actor)return false;
-    erase_resident(*actor);return true;
+    return true;
 }
 uint64_t SurfaceScene::controlled_character(uint64_t session)const{return controllers_.at(session).character;}
 uint64_t SurfaceScene::controlling_player(uint64_t session)const{
-    const auto* actor=resident_actor(controlled_character(session));return actor?actor->controller().player_id:0;
+    const auto* actor=controlled_actor(session);return actor?actor->controller().player_id:0;
 }
 ScenePlacement SurfaceScene::character_placement(uint64_t id)const{
     const auto* actor=resident_actor(id);if(!actor)throw std::invalid_argument("角色未驻留");
@@ -136,9 +141,10 @@ void SurfaceScene::bind_local(uint64_t session){
 ActorRuntime* SurfaceScene::accept(uint64_t session,uint64_t sequence){
     const auto it=controllers_.find(session);
     if(it==controllers_.end()||sequence<=it->second.sequence)return nullptr;
-    it->second.sequence=sequence;
     auto* actor=resident_actor(it->second.character);
-    return actor&&actor->controller().session==session?actor:nullptr;
+    if(!actor||actor->controller().session!=session)return nullptr;
+    it->second.sequence=sequence;
+    return actor;
 }
 
 nautilus_error SurfaceScene::submit_player(uint64_t session,uint64_t sequence,Vec3 movement,Vec3 facing,
@@ -197,7 +203,7 @@ nautilus_error SurfaceScene::player_upgrade(uint64_t session,uint64_t seq,uint64
     auto* actor=accept(session,seq);return actor?world_system_.upgrade_building(*actor,id,revision):NAUTILUS_DENIED;
 }
 nautilus_error SurfaceScene::player_production_jobs(uint64_t session,uint64_t id,std::vector<nautilus_production_job>& out)const{
-    const auto it=controllers_.find(session);const auto* actor=it==controllers_.end()?nullptr:resident_actor(it->second.character);
+    const auto* actor=controlled_actor(session);
     return actor?world_system_.production_jobs(*actor,id,out):NAUTILUS_DENIED;
 }
 nautilus_error SurfaceScene::player_set_access(uint64_t session,uint64_t seq,uint64_t id,uint32_t scope,uint64_t revision){
@@ -209,18 +215,15 @@ nautilus_error SurfaceScene::player_grant_access(uint64_t session,uint64_t seq,u
     return actor?world_system_.grant_building_access(*actor,id,member,rights,revision):NAUTILUS_DENIED;
 }
 nautilus_error SurfaceScene::player_building_access(uint64_t session,uint64_t id,nautilus_asset_access& out,BuildingActions& actions)const{
-    const auto it=controllers_.find(session);
-    const auto* a=it==controllers_.end()?nullptr:resident_actor(it->second.character);
+    const auto* a=controlled_actor(session);
     return a?world_system_.building_access(*a,id,out,&actions):NAUTILUS_DENIED;
 }
 nautilus_error SurfaceScene::player_facility_state(uint64_t session,uint64_t id,nautilus_facility_state& out)const{
-    const auto it=controllers_.find(session);
-    const auto* a=it==controllers_.end()?nullptr:resident_actor(it->second.character);
+    const auto* a=controlled_actor(session);
     return a?world_system_.facility_state(*a,id,out):NAUTILUS_DENIED;
 }
 nautilus_error SurfaceScene::player_warehouse_items(uint64_t session,uint64_t id,std::vector<nautilus_player_item>& out)const{
-    const auto it=controllers_.find(session);
-    const auto* a=it==controllers_.end()?nullptr:resident_actor(it->second.character);
+    const auto* a=controlled_actor(session);
     return a?world_system_.warehouse_items(*a,id,out):NAUTILUS_DENIED;
 }
 nautilus_error SurfaceScene::player_facility(uint64_t session,uint64_t sequence,uint64_t building,
@@ -274,17 +277,13 @@ uint32_t SurfaceScene::player_remove(uint64_t session,uint64_t sequence,uint64_t
 }
 
 std::span<const nautilus_action_result> SurfaceScene::action_results(uint64_t session) const{
-    const auto it=controllers_.find(session);
-    if(it==controllers_.end())return {};
-    const auto* actor=resident_actor(it->second.character);
+    const auto* actor=controlled_actor(session);
     if(!actor||!actor->control)return {};
     return actor->control->results_;
 }
 
 std::optional<SurfaceScene::LocalMotion> SurfaceScene::player_motion(uint64_t session)const{
-    const auto it=controllers_.find(session);
-    if(it==controllers_.end())return std::nullopt;
-    const auto* found=resident_actor(it->second.character);if(!found)return std::nullopt;
+    const auto* found=controlled_actor(session);if(!found)return std::nullopt;
     const auto& actor=*found;
     const auto& input=*actor.control;
     LocalMotion out;
@@ -300,11 +299,8 @@ void SurfaceScene::network_actors(std::vector<nautilus_actor>& rows,std::vector<
     if(colliders){colliders->clear();colliders->reserve(actors_.size());}
     rows.resize(actors_.size());
     read_actors(rows);
-    size_t count=0;
     targets.clear();
-    for(size_t i=0;i<actors_.size();++i){
-        const auto& actor=actors_[i];
-        if(!actor.present())continue;
+    for(const auto& actor:actors_){
         if(actor.target_id)targets.emplace_back(actor.id,actor.target_id);
         const auto execution=action_system_.execution(actor);
         if(execution.target&&execution.target!=actor.target_id)targets.emplace_back(actor.id,execution.target);
@@ -313,15 +309,11 @@ void SurfaceScene::network_actors(std::vector<nautilus_actor>& rows,std::vector<
             const auto base=surface_actor_frame(actor,config_.radius,planet_.height(actor.pose.p)).origin;
             colliders->push_back({base,actor.pose.p,body.radius,body.height,actor.id,actor.kind,actor.presentation_mode(),0});
         }
-        rows[count++]=rows[i];
     }
-    rows.resize(count);
 }
 
 std::optional<SurfaceScene::LocalView> SurfaceScene::player_view(uint64_t session,bool include_actors)const{
-    const auto it=controllers_.find(session);
-    if(it==controllers_.end())return std::nullopt;
-    const auto* found=resident_actor(it->second.character);if(!found)return std::nullopt;
+    const auto* found=controlled_actor(session);if(!found)return std::nullopt;
     const auto& actor=*found;
     const auto gold=economy_system_.balance(actor.wallet_id());
     LocalView view{actor.id,tick_,inventory_system_.view(actor.id,gold),inventory_system_.bag_names_for(actor.id),
