@@ -36,6 +36,11 @@ void boundary(){
         cells.put(4,nautilus::Layer::actor,world.actors[3].p);
         set.select(world,1,tick,online);
     };
+    // 同一球面方向的轻微长度误差不改变订阅等级。
+    world.actors[1].p=nautilus::scale(actor(2,30.01,256).p,.9991);
+    cells.put(2,nautilus::Layer::actor,world.actors[1].p);
+    set.select(world,1,103,online);
+    check(set.members.at(2).period==rules.mid_ticks,"normalised AOI boundary");
     move(165,104);
     check(set.members.contains(4),"inclusive retention radius");
     move(166,106);
@@ -59,8 +64,8 @@ void load(size_t count,bool dense){
     InterestWorld world(rules,cells);
     std::unordered_set<uint64_t> online;
     for(size_t i=0;i<count;++i){
-        const double arc=dense?double(i%20):2*std::numbers::pi*world.radius*i/count;
-        world.actors.push_back(actor(i+1,arc,world.radius));
+        const double arc=dense?double(i%20):2*std::numbers::pi*world.grid.radius()*i/count;
+        world.actors.push_back(actor(i+1,arc,world.grid.radius()));
         online.insert(i+1);
     }
     for(auto& a:world.actors)cells.put(a.id,nautilus::Layer::actor,a.p);
@@ -77,7 +82,7 @@ void load(size_t count,bool dense){
             rows+=view.updates.size();
         }
     }
-    const size_t expected=dense?count:1+2*size_t(150*count/(2*std::numbers::pi*world.radius));
+    const size_t expected=dense?count:1+2*size_t(150*count/(2*std::numbers::pi*world.grid.radius()));
     for(const auto& view:views)check(view.members.size()==expected,"complete membership under budget");
     std::cout<<count<<(dense?" clustered":" spread")<<": members/peer="<<expected<<", rows at step 30="<<rows<<'\n';
 }

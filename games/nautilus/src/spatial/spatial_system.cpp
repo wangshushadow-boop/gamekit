@@ -112,7 +112,7 @@ void SpatialSystem::refresh_obstacles(std::span<const nautilus_scenery> scenery,
     scenery_count_=scenery.size();resource_count_=resources.size();
     obstacles_.reserve(4*(scenery.size()+resources.size()+buildings.size()));
     const auto add=[&](Vec3 p,double r){
-        p=scale(p,config_.radius);
+        p=surface_meters(p,config_.radius);
         max_obstacle_radius_=std::max(max_obstacle_radius_,r);
         obstacles_.insert(obstacles_.end(),{p.x,p.y,p.z,r});
     };
@@ -200,7 +200,7 @@ void SpatialSystem::move_vertical(ActorRuntime& actor,double dt)const{
     }
     // 跳到一半停在栏杆上时托住角色，走离栏杆后再自然落地。
     if(previous_height>=1.&&surface_height(actor)<1.){
-        const auto foot=scale(actor.pose.p,config_.radius);
+        const auto foot=surface_meters(actor.pose.p,config_.radius);
         for(const auto& hit:cells_.nearby(actor.pose.p,max_obstacle_radius_+config_.player_radius_m,layer(Layer::scenery))){
             const auto i=hit.slot;
             if(!yard_fences_[i])continue;

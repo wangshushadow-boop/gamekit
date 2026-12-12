@@ -11,7 +11,7 @@ namespace nautilus {
 inline double surface_foot_radius(const MotionBodyState& a,double radius,double terrain_height)noexcept{
     return radius+terrain_height+surface_height(a)+surface_support_offset(a);
 }
-inline SpatialFrame surface_frame(Vec3 up,double radius)noexcept{return {scale(up,radius),up};}
+inline SpatialFrame surface_frame(Vec3 up,double radius)noexcept{return {surface_meters(up,radius),up};}
 inline SpatialFrame surface_actor_frame(const MotionBodyState& a,double radius,double height)noexcept{
     return surface_frame(a.pose.p,surface_foot_radius(a,radius,height));
 }

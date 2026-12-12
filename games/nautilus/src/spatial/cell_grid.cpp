@@ -22,6 +22,16 @@ std::optional<CellEntry> CellGrid::find(EntityId id)const{
     if(it==entries_.end())return {};
     return it->second;
 }
+std::optional<size_t> CellGrid::slot(EntityId id,Layer type)const{
+    const auto it=entries_.find(id);
+    if(it==entries_.end()||it->second.layer!=type)return {};
+    return it->second.slot;
+}
+std::vector<EntityId> CellGrid::ids_within(Vec3 center,double range,Layer type)const{
+    std::vector<EntityId> out;
+    for(const auto& hit:within(center,range,layer(type)))out.push_back(hit.id);
+    return out;
+}
 void CellGrid::configure(double width,bool indexed){
     if(width!=width_){
         CellGrid next(width,radius_,indexed);
@@ -43,7 +53,8 @@ void CellGrid::unlink(Cell cell,EntityId id)noexcept{
     if(bucket.empty())buckets_.erase(it);
 }
 void CellGrid::put(EntityId id,Layer type,Vec3 position,size_t slot){
-    if(!id||type>=Layer::count||bool(id&geometry)!=(type==Layer::scenery))
+    const auto prefix=type==Layer::scenery?geometry:type==Layer::nest?anchor:0;
+    if(!id||type>=Layer::count||(id&~max_entity_id)!=prefix)
         throw std::invalid_argument("空间对象标识非法");
     const auto cell=locate(position);
     CellEntry next{id,type,position,slot,cell};
@@ -107,10 +118,10 @@ std::vector<CellEntry> CellGrid::nearby(Vec3 center,double range,LayerMask layer
 }
 std::vector<CellEntry> CellGrid::within(Vec3 center,double range,LayerMask layers)const{
     auto out=nearby(center,range,layers);
-    const double d=radius_?2*std::sin(.5*std::min(std::numbers::pi,range/radius_)):range;
     std::erase_if(out,[&](const CellEntry& e){
+        if(radius_)return angular(center,e.position)*radius_>range;
         const auto offset=sub(e.position,center);
-        return dot(offset,offset)>d*d+(radius_?1e-12:0.);
+        return dot(offset,offset)>range*range;
     });
     return out;
 }

@@ -50,6 +50,25 @@ void compare(double radius){
 }
 int main(){
     compare(0);compare(64);
+    // 合法的非精确单位向量必须按方向入格。极近点、同向点及远距离边界共用业务弧长。
+    for(bool indexed:{false,true}){
+        CellGrid surface(.25,256,indexed);
+        const Vec3 up{0,1,0},scaled{0,1.0009,0};
+        const auto edge=150.03/256;
+        const auto outside=scale({std::sin(edge),std::cos(edge),0},.9991);
+        const Vec3 close{9e-7,1,0};
+        surface.put(1,Layer::actor,scaled);
+        surface.put(2,Layer::actor,close);
+        surface.put(3,Layer::actor,outside);
+        CHECK(surface.locate(up)==surface.locate(scaled));
+        CHECK(surface.ids_within(up,0,Layer::actor)==std::vector<EntityId>{1});
+        for(double limit:{.0001,.1,150.,150.04}){
+            const auto actual=ids(surface.within(up,limit));
+            for(auto id:{1,2,3})CHECK(actual.contains(id)==(angular(up,surface.find(id)->position)*256<=limit));
+        }
+        CHECK(!ids(surface.within(up,150)).contains(3));
+        CHECK(surface.slot(1,Layer::actor)==0&&!surface.slot(1,Layer::resource));
+    }
     CellGrid grid(4),other(4);
     const EntityId id=(1ULL<<53)-1;
     const Vec3 start{-4.01,-4,0};

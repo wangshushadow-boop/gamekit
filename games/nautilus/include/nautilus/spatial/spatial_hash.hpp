@@ -12,7 +12,7 @@ struct Cell {
     int64_t x,y,z;
     bool operator==(const Cell&)const noexcept=default;
 };
-enum class Layer:uint8_t {actor,resource,bush,building,projectile,drop,scenery,count};
+enum class Layer:uint8_t {actor,resource,bush,building,projectile,drop,scenery,nest,count};
 using LayerMask=uint32_t;
 constexpr LayerMask layer(Layer value){return 1u<<static_cast<unsigned>(value);}
 constexpr auto entity_layers=layer(Layer::scenery)-1;
@@ -43,15 +43,17 @@ class CellGrid {
     Cell key(Vec3 meters)const;
     void unlink(Cell cell,EntityId id)noexcept;
     void link(Cell cell,EntityId id);
-    Vec3 meters(Vec3 p)const{return radius_?scale(p,radius_):p;}
+    Vec3 meters(Vec3 p)const{return radius_?surface_meters(p,radius_):p;}
 public:
-    // 静态场景几何没有运行实体，使用保留高位的内部键，只参与碰撞查询。
-    static constexpr EntityId geometry=1ULL<<63;
+    // 地物与出生锚点使用互斥的内部键，不参与实体查询。
+    static constexpr EntityId geometry=1ULL<<63,anchor=1ULL<<62;
     explicit CellGrid(double width,double radius=0,bool indexed=true);
     double radius()const{return radius_;}
     size_t size(Layer l)const{return counts_.at(static_cast<size_t>(l));}
     size_t occupied_cells()const{return buckets_.size();}
     std::optional<CellEntry> find(EntityId id)const;
+    std::optional<size_t> slot(EntityId id,Layer type)const;
+    std::vector<EntityId> ids_within(Vec3 center,double range_m,Layer type)const;
     Cell locate(Vec3 position)const;
     void configure(double width,bool indexed);
     void put(EntityId id,Layer type,Vec3 position,size_t slot=0);

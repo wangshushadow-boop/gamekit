@@ -2,6 +2,7 @@
 #include <cstdint>
 namespace nautilus {
 using EntityId=uint64_t;
+inline constexpr EntityId max_entity_id=(1ULL<<53)-1;
 enum class EntityKind:uint8_t {character,npc,monster,animal,resource,bush,building,projectile,drop};
 struct SpawnIdentity {
     EntityId id;

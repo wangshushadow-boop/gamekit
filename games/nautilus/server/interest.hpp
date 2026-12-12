@@ -1,7 +1,6 @@
 #pragma once
 #include "nautilus/surface_scene.hpp"
 #include "nautilus/spatial/spatial_hash.hpp"
-#include <numbers>
 #include <tuple>
 #include <unordered_set>
 
@@ -12,10 +11,9 @@ struct InterestRules {
 };
 InterestRules load_interest_rules(const std::filesystem::path& file);
 
-// 一颗活动星球共用一份空间索引与公共状态。用弦长平方比较等价的地表弧长。
+// 一颗活动星球共用一份空间索引与公共状态。分层和进出边界共用球面弧长。
 struct InterestWorld {
     const InterestRules& rules;
-    double radius,near2,mid2,enter2,leave2;
     const CellGrid& grid;
     std::vector<nautilus_actor> actors;
     std::vector<nautilus_motion_collider> colliders;
@@ -23,16 +21,7 @@ struct InterestWorld {
     std::unordered_map<uint64_t,std::vector<uint64_t>> enemies;
     std::vector<nautilus_actor_combat_frame> combat;
 
-    InterestWorld(const InterestRules& config,const CellGrid& cells):rules(config),radius(cells.radius()),grid(cells){
-        auto chord2=[&](double meters){
-            const double chord=2*std::sin(std::min(std::numbers::pi,meters/radius)*.5);
-            return chord*chord+1e-12;
-        };
-        near2=chord2(rules.near_m);
-        mid2=chord2(rules.mid_m);
-        enter2=chord2(rules.enter_m);
-        leave2=chord2(rules.leave_m);
-    }
+    InterestWorld(const InterestRules& config,const CellGrid& cells):rules(config),grid(cells){}
     void index_actors(){
         for(size_t i=0;i<actors.size();++i){
             indices.emplace(actors[i].id,i);
@@ -68,7 +57,7 @@ struct Interest {
         const auto& rules=world.rules;
         const auto p=world.actors.at(world.indices.at(self)).p;
         std::vector<size_t> nearby;
-        for(const auto& hit:world.grid.within(p,rules.leave_m,layer(Layer::actor))){
+        for(const auto& hit:world.grid.nearby(p,rules.leave_m,layer(Layer::actor))){
             if(auto it=world.indices.find(hit.id);it!=world.indices.end())nearby.push_back(it->second);
         }
         std::unordered_set<uint64_t> fighting;
@@ -81,14 +70,13 @@ struct Interest {
         std::unordered_set<uint64_t> retained;
         for(auto i:nearby){
             const auto& row=world.actors[i];
-            const Vec3 offset=sub(p,row.p);
-            const double distance2=dot(offset,offset);
+            const double distance=angular(p,row.p)*world.grid.radius();
             auto it=members.find(row.id);
             const bool fresh=it==members.end(),enemy=fighting.contains(row.id);
-            if(!enemy&&distance2>(fresh?world.enter2:world.leave2))continue;
+            if(!enemy&&distance>(fresh?rules.enter_m:rules.leave_m))continue;
             if(!retained.insert(row.id).second)continue;
-            const unsigned period=enemy||distance2<=world.near2?rules.near_ticks:
-                                  distance2<=world.mid2?rules.mid_ticks:rules.far_ticks;
+            const unsigned period=enemy||distance<=rules.near_m?rules.near_ticks:
+                                  distance<=rules.mid_m?rules.mid_ticks:rules.far_ticks;
             const auto deadline=fresh?waiting_since.try_emplace(row.id,tick).first->second:it->second.sent+period;
             if(!fresh){
                 it->second.period=period;
