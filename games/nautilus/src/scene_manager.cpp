@@ -22,6 +22,29 @@ bool SceneManager::activate(SceneAddress address){
     catch(...){scenes_.erase(it);throw;}
     return true;
 }
+std::optional<uint64_t> SceneManager::transfer(const Transfer& request){
+    const auto [from,to,id,player,old_session,local]=request;
+    if(from==to||!directory_.valid_address(from)||!active(from.scene_id))return {};
+    auto& source=at(from.scene_id);
+    const auto kind=source.character_controller(id);
+    if(bool(player)!=(kind==ControllerKind::player))throw std::logic_error("场景控制关系不一致");
+    try{if(!activate(to))return {};}catch(const std::runtime_error&){return {};}
+    auto& target=at(to.scene_id);
+    bool prepared=false;
+    uint64_t session=0;
+    auto rollback=[&]{if(prepared)target.retire(id);sleep_if_idle(to.scene_id);};
+    // 帧间交接只传递值快照。目标就绪前保留源会话及收件箱，失败可继续运行。
+    try{
+        const auto data=source.capture_character(id);
+        prepared=target.stage(id,data,{},player?ControllerKind::none:kind);
+        if(!prepared){rollback();return {};}
+        if(player&&!(session=target.take_control(id,player))){rollback();return {};}
+        if(local)target.bind_local(session);
+    }catch(const std::exception&){rollback();return {};}
+    source.retire(id);
+    if(old_session)source.discard(old_session);
+    return session;
+}
 bool SceneManager::deactivate(uint64_t id){
     const auto it=scenes_.find(id);if(it==scenes_.end()||it->second->has_residents())return false;
     directory_.set_scene_data(id,it->second->capture_data(tick_));

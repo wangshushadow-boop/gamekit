@@ -58,7 +58,7 @@ int main(int argc,char** argv){
     const auto other=world.capture_character(203);
     CHECK(!world.create_character(900,&other)&&!world.directory().characters().contains(900));
     CHECK(world.grant_starter_items(102));
-    world.observe_asset_changes(a,[&]{CHECK(first.rename_bag(0,"远行")==NAUTILUS_OK);});
+    CHECK(world.dispatch_input(*one,1,input::RenameBag{0,"远行"})==NAUTILUS_OK);
     const auto delta=YAML::Load(world.save_delta(0,true));
     CHECK(delta["characters"].size()==1&&delta["characters"][0]["character_id"].as<uint64_t>()==102);
     CHECK(delta["asset_transactions"].size()==1&&delta["scenes"].size()==0);
@@ -73,7 +73,7 @@ int main(int argc,char** argv){
     CHECK(!world.place_character(304,b,invalid)&&!world.character_location(304));
     CHECK(world.place_character(304,b,{},ControllerKind::ai));
     CHECK(world.remove_character_from_scene(304));
-    CHECK(first.submit_player(one->session,1,{},{},0,NAUTILUS_GATHER_WOOD)==NAUTILUS_OK);
+    CHECK(first.submit_player(one->session,2,{},{},0,NAUTILUS_GATHER_WOOD)==NAUTILUS_OK);
     CHECK(second.submit_player(two->session,1,{},{},0,NAUTILUS_GATHER_WOOD)==NAUTILUS_OK);
     world.update(20);
     auto changes=YAML::Load(world.save_delta(0,true));
@@ -87,8 +87,8 @@ int main(int argc,char** argv){
     CHECK(world.organization_action(101,1,0,0)==NAUTILUS_OK);
     CHECK(world.organization_action(101,2,202,0)==NAUTILUS_OK);
     CHECK(world.organization_action(202,3,101,0)==NAUTILUS_OK);
-    CHECK(first.player_craft(one->session,2,NAUTILUS_WAREHOUSE)==NAUTILUS_CRAFTED);
-    CHECK(first.player_build(one->session,3,NAUTILUS_WAREHOUSE,0,NAUTILUS_ASSET_SHARED)==NAUTILUS_PLACED);
+    CHECK(first.player_craft(one->session,3,NAUTILUS_WAREHOUSE)==NAUTILUS_CRAFTED);
+    CHECK(first.player_build(one->session,4,NAUTILUS_WAREHOUSE,0,NAUTILUS_ASSET_SHARED)==NAUTILUS_PLACED);
     CHECK(second.buildings().empty());
     const auto building=first.buildings().front().id;
     const auto before=world.capture_character(102),peer=world.capture_character(203);

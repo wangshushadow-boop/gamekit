@@ -2,6 +2,7 @@
 set(NAUTILUS_SOURCES
     src/surface_scene.cpp
     src/scene_manager.cpp
+    src/scene_message.cpp
     src/scene_composer.cpp
     src/character_domain.cpp src/surface_residents.cpp
     src/core/system_scheduler.cpp

@@ -134,11 +134,28 @@ const GameHost::AssetTransaction* GameHost::asset_receipt(uint64_t player,uint64
     if(!serial)return &asset_transactions_.at(it->second.rbegin()->second);
     const auto row=it->second.find(serial);return row==it->second.end()?nullptr:&asset_transactions_.at(row->second);
 }
-std::optional<int32_t> GameHost::transact_asset(uint64_t player,SceneAddress address,uint64_t serial,std::string request,
-    const std::function<std::optional<int32_t>()>& execute,bool& committed){
+bool GameHost::current(const Binding& binding)const noexcept{
+    const auto it=online_.find(binding.player_id);
+    return it!=online_.end()&&it->second==binding;
+}
+bool GameHost::post_motion(const Binding& binding,uint64_t sequence,input::Command command){
+    return current(binding)&&runtime(binding.address.scene_id).post({binding,sequence,std::move(command)});
+}
+int32_t GameHost::dispatch_input(const Binding& binding,uint64_t sequence,input::Command command){
+    simulation_transactions_.clear();
+    if(!current(binding))return NAUTILUS_DENIED;
+    auto& scene=runtime(binding.address.scene_id);
+    int32_t result=NAUTILUS_DENIED;
+    auto changes=scene.observe([&]{result=scene.dispatch({binding,sequence,std::move(command)});});
+    record_changes(binding.address,std::move(changes));
+    return result;
+}
+int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64_t serial,std::string request,
+    const asset::Request& command,bool& committed){
     committed=false;
-    const auto binding=online_.find(player);
-    if(binding==online_.end()||binding->second.address!=address)return NAUTILUS_DENIED;
+    if(!current(binding))return NAUTILUS_DENIED;
+    const auto player=binding.player_id;
+    const auto address=binding.address;
     if(!serial||serial>9007199254740991ULL||request.empty()||request.size()>200)return NAUTILUS_INVALID_ARGUMENT;
     const auto* previous=asset_receipt(player);
     const auto high=previous?previous->serial:0;
@@ -151,13 +168,21 @@ std::optional<int32_t> GameHost::transact_asset(uint64_t player,SceneAddress add
     const auto id=asset_transactions_.empty()?1:asset_transactions_.rbegin()->first+1;
     if(id>9007199254740991ULL)throw std::overflow_error("资产事务编号耗尽");
     auto& index=asset_receipt_index_[player];
-    auto [it,inserted]=asset_transactions_.emplace(id,AssetTransaction{id,player,binding->second.character_id,serial,tick_,address,std::move(request),0});
+    auto [it,inserted]=asset_transactions_.emplace(id,AssetTransaction{id,player,binding.character_id,serial,tick_,address,std::move(request),0});
     if(!inserted)throw std::logic_error("资产事务编号冲突");
-    std::optional<int32_t> result;
-    try{if(!index.emplace(serial,id).second)throw std::logic_error("资产序号冲突");result=execute();}
+    try{
+        if(!index.emplace(serial,id).second)throw std::logic_error("资产序号冲突");
+        if(const auto* org=std::get_if<asset::Organization>(&command))
+            it->second.result=organization_action(player,org->operation,org->target,org->rights);
+        else{
+            const auto& scene_command=std::get<asset::Command>(command);
+            const auto* grant=std::get_if<asset::Grant>(&scene_command);
+            if(grant&&!directory_.players().contains(grant->member))it->second.result=NAUTILUS_INVALID_ARGUMENT;
+            else it->second.result=runtime(address.scene_id).dispatch({binding,sequence,scene_command});
+        }
+    }
     catch(...){index.erase(serial);asset_transactions_.erase(it);throw;}
-    if(!result){index.erase(serial);asset_transactions_.erase(it);return std::nullopt;}
-    it->second.result=*result;committed=true;return result;
+    committed=true;return it->second.result;
 }
 bool GameHost::destroy_player(uint64_t id){
     if(online_.contains(id)||organizations().references(id))return false;
@@ -270,11 +295,6 @@ uint32_t GameHost::update(double elapsed_ms){
     for(auto& batch:scenes_.advance(elapsed_ms))record_changes(batch.address,std::move(batch.entries));
     tick_+=steps;return steps;
 }
-void GameHost::observe_asset_changes(SceneAddress source,const std::function<void()>& execute){
-    if(!directory_.valid_address(source))throw std::invalid_argument("无效的资产命令来源");
-    simulation_transactions_.clear();
-    record_changes(source,runtime(source.scene_id).observe(execute));
-}
 void GameHost::record_changes(SceneAddress address,std::vector<AssetChange> entries){
     for(auto& [character,request]:entries){
         if(residence(character)!=address)throw std::logic_error("非驻留场景提交角色资产");
@@ -348,19 +368,20 @@ bool GameHost::set_character_controller(uint64_t character,ControllerKind kind){
 }
 std::optional<GameHost::Binding> GameHost::control_character(uint64_t player,uint64_t character){
     const auto at=residence(character);
-    if(!rules_.can_control(directory_,player,character)||!at||online_.contains(player))return {};
+    if(!rules_.can_control(directory_,player,character)||!at||online_.contains(player)||generation_==UINT64_MAX)return {};
     auto [entry,inserted]=online_.emplace(player,Binding{*at,0,player,character});
     if(!inserted)return {};
     uint64_t session=0;
     try{session=runtime(at->scene_id).take_control(character,player);}
     catch(...){online_.erase(entry);throw;}
     if(!session){online_.erase(entry);return {};}
-    entry->second.session=session;return entry->second;
+    entry->second.session=session;entry->second.generation=++generation_;return entry->second;
 }
 bool GameHost::release_player_control(uint64_t player,ControllerKind next){
     const auto it=online_.find(player);if(it==online_.end())return false;
     const auto binding=it->second;
     if(!runtime(binding.address.scene_id).release_control(binding.session,next))return false;
+    runtime(binding.address.scene_id).discard(binding.session);
     online_.erase(it);
     if(local_&&local_->player_id==player)local_.reset();
     return true;
@@ -415,31 +436,17 @@ bool GameHost::move_character(uint64_t character,SceneAddress destination){
     const auto previous=residence(character);
     if(!previous||!rules_.can_travel(directory_,*previous,destination))return false;
     if(*previous==destination)return true;
-    auto& source=runtime(previous->scene_id);
-    const auto kind=source.character_controller(character);
     const auto controlled=std::find_if(online_.begin(),online_.end(),[&](const auto& row){return row.second.character_id==character;});
-    const bool player_control=controlled!=online_.end();
-    if(player_control!=(kind==ControllerKind::player)||(player_control&&controlled->second.address!=*previous))
-        throw std::logic_error("控制关系不一致");
-    try{if(!activate_scene(destination))return false;}catch(const std::runtime_error&){return false;}
-    auto& target=runtime(destination.scene_id);
-    uint64_t session=0;
-    bool prepared=false;
-    // 目标只接收值快照。准备期间不推进模拟，不修改源角色、控制权或路由。
-    auto rollback=[&]{if(prepared)target.retire(character);scenes_.sleep_if_idle(destination.scene_id);};
-    try{
-        prepared=target.stage(character,source.capture_character(character),{},player_control?ControllerKind::none:kind);
-        if(!prepared){rollback();return false;}
-        if(player_control&&!(session=target.take_control(character,controlled->first))){rollback();return false;}
-    }catch(const std::exception&){rollback();return false;}
-    // 目标校验成功后撤销来源并切换路由，持久 ID 不变，运行时句柄仅在本场景有效。
-    source.retire(character);
+    auto* binding=controlled==online_.end()?nullptr:&controlled->second;
+    if(binding&&generation_==UINT64_MAX)return false;
+    if(binding&&binding->address!=*previous)throw std::logic_error("控制关系不一致");
+    const bool local=binding&&local_&&local_->player_id==binding->player_id;
+    auto session=scenes_.transfer({*previous,destination,character,binding?binding->player_id:0,binding?binding->session:0,local});
+    if(!session)return false;
     residences_.at(character)=destination;
-    if(player_control){
-        auto& binding=controlled->second;binding.address=destination;binding.session=session;
-        if(local_&&local_->player_id==binding.player_id){
-            local_=binding;target.bind_local(session);
-        }
+    if(binding){
+        binding->address=destination;binding->session=*session;binding->generation=++generation_;
+        if(local)local_=*binding;
     }
     scenes_.sleep_if_idle(previous->scene_id);return true;
 }

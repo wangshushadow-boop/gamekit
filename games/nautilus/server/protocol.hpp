@@ -27,109 +27,88 @@ inline bool asset_command(std::string_view op){
 inline bool world_asset_action(uint32_t action){
     return std::ranges::find(world_asset_actions,action)!=world_asset_actions.end();
 }
-// 一条连接只能操作绑定的会话。只允许名单中的动作，不传位置、伤害或资产余额。
-inline bool command(SurfaceScene& game,uint64_t session,const net::Command& cmd,uint64_t seq,int& result,uint64_t* movement_ack=nullptr,bool update_continuous=true){
+// 在网络边界校验并复制参数。消息在网络包释放后仍可独立执行。
+inline std::optional<input::Command> decode_input(const net::Command& cmd,bool continuous){
+    const auto op=cmd.operation();
+    const auto* args=cmd.arguments();
+    const auto n=args?args->size():0;
+    auto vec=[&](unsigned i){return Vec3{cmd.axes()->Get(i),cmd.axes()->Get(i+1),cmd.axes()->Get(i+2)};};
+    if(op==net::Operation::X&&!n)return input::Cancel{cmd.sequence(),continuous};
+    if(op==net::Operation::S&&n==1&&args->Get(0)>0)return input::Switch{uint64_t(args->Get(0))};
+    if(!cmd.axes()||cmd.axes()->size()!=6)return {};
+    if(op==net::Operation::A&&!n)return input::Aim{vec(0),vec(3)};
+    if(op!=net::Operation::I||n!=3)return {};
+    const auto flags=args->Get(0),action=args->Get(1),id=args->Get(2);
+    if(flags<0||flags>63||id<0||action<0)return {};
+    if(!(action==NAUTILUS_ACTION_NONE||action==NAUTILUS_PRIMARY_ACTION||action==NAUTILUS_JUMP||
+         action==NAUTILUS_DODGE_FORWARD||(action>=NAUTILUS_HEAVY_ATTACK&&action<=NAUTILUS_QUICKSLOT_4)||
+         (action>=NAUTILUS_JUMP_PRESS&&action<=NAUTILUS_SECONDARY_HEAVY_ATTACK)))return {};
+    return input::Move{vec(0),vec(3),uint32_t(flags),uint32_t(action),uint64_t(id),cmd.sequence(),continuous};
+}
+
+inline std::optional<asset::Request> decode_asset(const net::Command& cmd){
+    using Op=net::Operation;
     const auto op=cmd.operation();
     const auto* args=cmd.arguments();
     const size_t count=args?args->size():0;
     size_t index=0;
     auto take=[&]<class T>(T& value){
-        if(index>=count || !std::in_range<T>(args->Get(index)))return false;
+        if(index>=count||!std::in_range<T>(args->Get(index)))return false;
         value=static_cast<T>(args->Get(index++));
         return true;
     };
     auto end=[&]{return index==count;};
-    auto vec=[&](unsigned at){return Vec3{cmd.axes()->Get(at),cmd.axes()->Get(at+1),cmd.axes()->Get(at+2)};};
-    int64_t id;
-    if(op==net::Operation::X && end()){
-        result=game.cancel_player_input(session,seq,update_continuous);
-        if(!result&&movement_ack&&update_continuous)*movement_ack=seq;
-        return true;
+    uint64_t id,revision,other;
+    uint32_t value,slot;
+    if(op==Op::O){
+        if(!take(value)||!take(id)||!take(slot)||!end())return {};
+        return asset::Organization{value,id,slot};
     }
-    if(op==net::Operation::I){
-        const auto move=vec(0),face=vec(3);
-        int flags,action;
-        if(!(take(flags) && take(action) && take(id))||!end()||
-           flags<0||flags>63||id<0||action<0)return false;
-        if(!(action==NAUTILUS_ACTION_NONE||action==NAUTILUS_PRIMARY_ACTION||action==NAUTILUS_JUMP||
-             action==NAUTILUS_DODGE_FORWARD||(action>=NAUTILUS_HEAVY_ATTACK&&action<=NAUTILUS_QUICKSLOT_4)||
-             (action>=NAUTILUS_JUMP_PRESS&&action<=NAUTILUS_SECONDARY_HEAVY_ATTACK)))return false;
-        auto rc=game.submit_player(session,seq,move,face,flags,action,id,update_continuous);
-        if(!rc&&movement_ack&&update_continuous)*movement_ack=seq;
-        if(action||rc)result=rc;
-        return true;
+    if(op==Op::J){
+        if(!take(value)||!end()||!world_asset_action(value))return {};
+        return asset::Command{asset::Action{value}};
     }
-    if(op==net::Operation::A){
-        const auto camera=vec(0),direction=vec(3);
-        if(!end())return false;
-        const auto rc=game.player_aim(session,seq,camera,direction);
-        if(rc)result=rc;
-        return true;
+    if(op==Op::K||op==Op::W){
+        if(!take(slot)||slot>=NAUTILUS_QUICKSLOT_COUNT||!take(id)||!end())return {};
+        if(op==Op::K)return asset::Command{asset::Bind{slot,id}};
+        if(id>=NAUTILUS_QUICKSLOT_COUNT)return {};
+        return asset::Command{asset::Swap{slot,uint32_t(id)}};
     }
-    if(op==net::Operation::J){
-        uint32_t action;
-        if(!(take(action))||!end()||!world_asset_action(action))return false;
-        result=game.player_world_action(session,seq,action);
-        return true;
+    if(!take(id))return {};
+    if(op==Op::E){
+        if(!id||!take(slot)||slot>=NAUTILUS_SLOT_COUNT||!end())return {};
+        return asset::Command{asset::Equip{id,slot}};
     }
-    if(op==net::Operation::K||op==net::Operation::W){
-        int slot;
-        if(!(take(slot) && take(id))||slot<0||slot>=NAUTILUS_QUICKSLOT_COUNT||id<0||!end())return false;
-        if(op==net::Operation::W&&id>=NAUTILUS_QUICKSLOT_COUNT)return false;
-        result=op==net::Operation::K?game.player_bind_slot(session,seq,slot,id):game.player_swap_slots(session,seq,slot,static_cast<uint32_t>(id));
-        return true;
-    }
-    if(op==net::Operation::E){
-        int slot;
-        if(!(take(id) && take(slot))||id<=0||slot<0||slot>=NAUTILUS_SLOT_COUNT||!end())return false;
-        result=game.equip_player_item(session,seq,id,slot);
-        return true;
-    }
-    if(op==net::Operation::U||op==net::Operation::M){
-        int bag;
-        int64_t cell;
-        if(!(take(id) && take(bag) && take(cell))||cell< -1||cell>=UINT32_MAX||!end())return false;
-        if(op==net::Operation::U){
-            if(id<0||id>=NAUTILUS_SLOT_COUNT||bag< -1)return false;
-            result=game.unequip_player_slot(session,seq,static_cast<uint32_t>(id),bag,static_cast<uint32_t>(cell));
-        }else{
-            if(id<=0||bag<0)return false;
-            result=game.move_player_item(session,seq,id,bag,static_cast<uint32_t>(cell));
+    if(op==Op::U||op==Op::M){
+        int32_t bag;int64_t cell;
+        if(!take(bag)||!take(cell)||!end()||cell< -1||cell>=UINT32_MAX)return {};
+        if(op==Op::U){
+            if(id>=NAUTILUS_SLOT_COUNT||bag< -1)return {};
+            return asset::Command{asset::Unequip{uint32_t(id),bag,uint32_t(cell)}};
         }
-        return true;
+        if(!id||bag<0)return {};
+        return asset::Command{asset::Move{id,uint32_t(bag),uint32_t(cell)}};
     }
-    if(op==net::Operation::L){
-        uint64_t building,revision;if(!(take(building) && take(revision))||!building||!revision||!end())return false;
-        result=game.player_upgrade(session,seq,building,revision);return true;
+    if(op==Op::F){
+        uint32_t amount;
+        if(!take(value)||!take(other)||!take(amount)||!end()||amount>999||
+           !((value>=NAUTILUS_DEPOSIT&&value<=NAUTILUS_CLAIM_JOB)||value==NAUTILUS_USE_PILL||
+             value==NAUTILUS_CANCEL_JOB)||(!id&&value!=NAUTILUS_USE_PILL))return {};
+        return asset::Command{asset::Facility{id,value,other,amount}};
     }
-    if(op==net::Operation::P||op==net::Operation::G){
-        uint64_t building,revision,member=0;uint32_t value;
-        if(!(take(building))||!building)return false;
-        if(op==net::Operation::G&&(!(take(member))||!member))return false;
-        if(!(take(value) && take(revision))||!revision||!end())return false;
-        result=op==net::Operation::P?game.player_set_access(session,seq,building,value,revision):
-            game.player_grant_access(session,seq,building,member,value,revision);
-        return true;
+    if(!id)return {};
+    if(op==Op::L&&take(revision)&&revision&&end())return asset::Command{asset::Upgrade{id,revision}};
+    if(op==Op::P||op==Op::G){
+        if(op==Op::G&&(!take(other)||!other))return {};
+        if(!take(value)||!take(revision)||!revision||!end())return {};
+        if(op==Op::P)return asset::Command{asset::Access{id,value,revision}};
+        return asset::Command{asset::Grant{id,other,value,revision}};
     }
-    if(!(take(id))||id<0)return false;
-    if(op==net::Operation::F){
-        int action,count;
-        int64_t item;
-        if(!(take(action) && take(item) && take(count))||!end()||item<0||!((action>=NAUTILUS_DEPOSIT&&action<=NAUTILUS_CLAIM_JOB)||action==NAUTILUS_USE_PILL||action==NAUTILUS_CANCEL_JOB)||count<0||count>999||(!id&&action!=NAUTILUS_USE_PILL))return false;
-        result=game.player_facility(session,seq,id,action,item,count);
-        return true;
-    }
-    if(op==net::Operation::B){
-        uint32_t scope;
-        if(id<1||id>UINT32_MAX||!game.building_definition(static_cast<uint32_t>(id))||!(take(scope))||scope>NAUTILUS_ASSET_SHARED||!end())return false;
-        result=game.player_build(session,seq,id,0,scope);return true;
-    }
-    if(!id||!end())return false;
-    if(op==net::Operation::S)result=game.switch_player_item(session,seq,id);
-    else if(op==net::Operation::C&&id<=UINT32_MAX&&game.building_definition(static_cast<uint32_t>(id)))result=game.player_craft(session,seq,id);
-    else if(op==net::Operation::R)result=game.player_remove(session,seq,id);
-    else return false;
-    return true;
+    if(op==Op::B&&id<=UINT32_MAX&&take(value)&&value<=NAUTILUS_ASSET_SHARED&&end())
+        return asset::Command{asset::Build{uint32_t(id),value}};
+    if(op==Op::C&&id<=UINT32_MAX&&end())return asset::Command{asset::Craft{uint32_t(id)}};
+    if(op==Op::R&&end())return asset::Command{asset::Remove{id}};
+    return {};
 }
 // 仅投影当前会话可见的实体、设施和资产。
 inline void snapshot(Projection& out,SurfaceScene& g,const SurfaceScene::LocalView& view,int seat,int result,const InterestWorld& world,

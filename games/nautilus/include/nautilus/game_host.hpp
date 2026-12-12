@@ -4,7 +4,6 @@
 #include <map>
 #include <optional>
 #include <string>
-#include <functional>
 namespace nautilus {
 // 客户端星图投影，坐标和所有权由独立关系生成。
 struct PlanetEntry {nautilus_planet_record data{};uint64_t scene_id=0;};
@@ -14,12 +13,14 @@ class GameHost {
 public:
     explicit GameHost(const std::filesystem::path& root,uint64_t next_item_id=1);
     static std::unique_ptr<GameHost> create_local(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit=false);
-    struct Binding {SceneAddress address;uint64_t session=0,player_id=0,character_id=0;};
+    using Binding=SceneBinding;
     // 单一资产日志：客户端请求 serial>0，模拟产生的事务 serial=0；事务 ID 全局单调。
     struct AssetTransaction {uint64_t id=0,player=0,character=0,serial=0,tick=0;SceneAddress address;std::string request;int32_t result=0;};
     const AssetTransaction* asset_receipt(uint64_t player,uint64_t serial=0)const noexcept;
-    std::optional<int32_t> transact_asset(uint64_t player,SceneAddress address,uint64_t serial,std::string request,
-        const std::function<std::optional<int32_t>()>& execute,bool& committed);
+    int32_t transact_asset(const Binding& binding,uint64_t sequence,uint64_t serial,std::string request,
+        const asset::Request& command,bool& committed);
+    bool post_motion(const Binding& binding,uint64_t sequence,input::Command command);
+    int32_t dispatch_input(const Binding& binding,uint64_t sequence,input::Command command);
     const OrganizationDirectory& organizations()const noexcept{return organizations_;}
     nautilus_error organization_action(uint64_t player,uint32_t op,uint64_t target,uint32_t rights);
     const WorldDirectory& directory()const noexcept{return directory_;}
@@ -79,8 +80,6 @@ public:
     // 服务器增量捕获：指定玩家时只读取相关角色、场景与本次回执；0 捕获全部驻留实例。
     std::string save_delta(uint64_t player=0,bool simulation_assets=false)const;
     bool has_simulation_assets()const noexcept{return !simulation_transactions_.empty();}
-    // 观察非显式资产请求触发的权威实际变更，动作与输入入口共用。
-    void observe_asset_changes(SceneAddress source,const std::function<void()>& execute);
     const std::string& world_identity()const noexcept{return world_identity_;}
     uint64_t universe_id()const noexcept{return local_?local_->address.universe_id:rules_.config().universe_id;}
     void start_host(const std::filesystem::path& root,nautilus_pose_sampler sampler,void* user);
@@ -112,6 +111,8 @@ private:
     // 驻留表只负责路由。已驻留角色的数据仅由目标场景拥有，离场后交回 detached_。
     std::map<uint64_t,SceneAddress> residences_;
     std::map<uint64_t,CharacterLocation> locations_;
+    bool current(const Binding& binding)const noexcept;
+    uint64_t generation_=0;
     std::map<uint64_t,Binding> online_;
     std::map<uint64_t,AssetTransaction> asset_transactions_;
     std::map<uint64_t,std::map<uint64_t,uint64_t>> asset_receipt_index_; // 从唯一日志重建，不单独存档

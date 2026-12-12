@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/scene_types.hpp"
+#include "nautilus/scene_message.hpp"
 #include "nautilus/character_domain.hpp"
 #include "nautilus/organizations.hpp"
 #include "nautilus/core/simulation_clock.hpp"
@@ -18,6 +18,12 @@ protected:
 private:
     friend class GameHost;
     friend class SceneManager;
+    std::vector<SceneMessage> inbox_;
+    bool post(SceneMessage message);
+    void discard(uint64_t session);
+    void drain();
+    int32_t dispatch(const SceneMessage& message);
+    virtual int32_t execute(const SceneMessage& message)=0;
     SimulationClock clock_;
     void reset_clock()noexcept{clock_.reset();}
     CharacterData capture_character(uint64_t id)const{return domain_.capture(id);}
@@ -29,7 +35,7 @@ private:
     virtual void set_organizations(std::shared_ptr<const OrganizationDirectory> snapshot)=0;
     std::vector<AssetChange> run_frame(double elapsed_ms){
         const auto steps=clock_.accumulate(elapsed_ms);
-        return observe([&]{advance({elapsed_ms,steps,clock_.backlog(),clock_.dropped()});});
+        return observe([&]{drain();advance({elapsed_ms,steps,clock_.backlog(),clock_.dropped()});});
     }
     const SceneKind kind_;
     virtual void advance(const SceneFrame& frame)=0;

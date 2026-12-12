@@ -1,0 +1,69 @@
+#include "../server/player_session.hpp"
+#include "../server/live_rules.hpp"
+#include <iostream>
+#include <cstdlib>
+#define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
+using namespace nautilus;
+using Op=net::Operation;
+
+int main(int argc,char** argv){
+    CHECK(argc==2);
+    const std::filesystem::path root=argv[1];
+    GameHost world(root);
+    world.bootstrap_world(42,22,NAUTILUS_FOREST);
+    lan::LiveRules rules(world,root,root/"world.yaml");
+    lan::PlayerSession peer;
+    CHECK(peer.join(world,true,std::string(64,'d')));
+    auto original=peer.binding;
+    const auto origin=original.address;
+    auto surface=[&]() -> SurfaceScene& {return world.surface_scene(peer.binding.address.scene_id);};
+    auto ack=[&]{return surface().movement_ack(peer.binding.session);};
+    auto send=[&](Op op,uint64_t seq,std::vector<int64_t> args,uint64_t serial=0,bool fast=false,uint64_t epoch=0){
+        const auto a=peer.binding.address;
+        net::Scope scope{a.universe_id,a.scene_id,epoch?epoch:peer.epoch};
+        flatbuffers::FlatBufferBuilder buf;
+        std::vector<double> axes;
+        if(op==Op::I)axes={1,0,0,0,0,-1};
+        net::finish(buf,net::Payload::Command,net::CreateCommand(buf,&scope,seq,op,serial,
+            buf.CreateVector(axes),buf.CreateVector(args)).Union());
+        auto* packet=net::read({buf.GetBufferPointer(),buf.GetSize()});
+        CHECK(packet);
+        return peer.receive(world,rules,*packet->body_as_Command(),fast);
+    };
+    // 解包后立刻销毁原包。连续输入在消费前不能得到确认。
+    CHECK(send(Op::I,2,{0,0,0},0,true)&&ack()==0);
+    CHECK(send(Op::I,1,{0,0,0},0,true));
+    CHECK(world.step_host()&&ack()==2);
+    CHECK(!send(Op::I,3,{0,NAUTILUS_JUMP,0},0,true));
+    CHECK(send(Op::I,4,{0,0,0},0,true));
+    CHECK(send(Op::X,5,{})&&ack()==5);
+    CHECK(world.step_host()&&ack()==5);
+    CHECK(send(Op::K,6,{1,0},1)&&peer.asset_committed&&peer.result==NAUTILUS_OK);
+    const auto receipt=world.asset_receipt(original.player_id)->id;
+    CHECK(send(Op::K,7,{1,0},1)&&!peer.asset_committed&&peer.result==NAUTILUS_OK);
+    CHECK(world.asset_receipt(original.player_id)->id==receipt);
+    CHECK(send(Op::K,8,{2,0},1)&&!peer.asset_committed&&peer.result==NAUTILUS_STALE_REVISION);
+    CHECK(!send(Op::M,9,{1,-1,0},2));
+    CHECK(send(Op::O,10,{1,0,0},2)&&peer.asset_committed&&peer.result==NAUTILUS_OK);
+    CHECK(send(Op::I,11,{0,0,0},0,true));
+    CHECK(send(Op::V,12,{1,9999999})&&peer.binding==original);
+    CHECK(world.step_host()&&ack()==11);
+    const auto dest=world.planets().back().data.planet_id;
+    CHECK(dest!=22);
+    CHECK(send(Op::I,13,{0,0,0},0,true));
+    CHECK(send(Op::V,14,{1,int64_t(dest)})&&peer.epoch==2);
+    CHECK(send(Op::V,15,{1,22})&&peer.epoch==3&&peer.binding.address==origin);
+    CHECK(peer.binding.generation!=original.generation);
+    CHECK(send(Op::I,16,{0,0,0},0,true,1));
+    CHECK(!world.post_motion(original,99,input::Move{}));
+    CHECK(world.dispatch_input(original,100,input::RenameBag{0,"过期"})==NAUTILUS_DENIED);
+    CHECK(world.step_host()&&ack()==0);
+    CHECK(send(Op::I,17,{0,0,0},0,true));
+    CHECK(world.step_host()&&ack()==17);
+    CHECK(world.set_scene_activity(origin.scene_id,SceneActivity::always));
+    CHECK(send(Op::I,18,{0,0,0},0,true));
+    world.disconnect_player(original.player_id);
+    lan::PlayerSession next;
+    CHECK(next.join(world,true,std::string(64,'d')));
+    CHECK(world.step_host()&&world.surface_scene(origin.scene_id).movement_ack(next.binding.session)==0);
+}

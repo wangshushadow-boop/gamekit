@@ -13,6 +13,13 @@ public:
     SceneManager& operator=(const SceneManager&)=delete;
     bool activate(SceneAddress address);
     bool deactivate(uint64_t id);
+    struct Transfer {
+        SceneAddress source,destination;
+        uint64_t character,player,session;
+        bool local;
+    };
+    // 失败不切换路由。成功返回新会话号（无人控制时为 0）。
+    std::optional<uint64_t> transfer(const Transfer& request);
     void sleep_if_idle(uint64_t id);
     bool set_activity(uint64_t id,SceneActivity activity);
     bool contains_item(uint64_t item)const noexcept;

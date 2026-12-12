@@ -49,10 +49,10 @@ int main(int argc,char** argv){
         store.commit_simulation_assets(host);
         auto loaded=store.load(root);
         for(auto id:{11u,12u})check(loaded->capture_character(id).collection_mask&NAUTILUS_FOUND_WOOD);
-        check(host.move_player(11,b).has_value());
+        const auto joined=host.move_player(11,b);check(joined.has_value());
         store.checkpoint(host);
         check(host.select_local_view(11));
-        host.observe_asset_changes(b,[&]{check(host.local_surface().rename_bag(0,"迁移后")==NAUTILUS_OK);});
+        check(host.dispatch_input(*joined,1,input::RenameBag{0,"迁移后"})==NAUTILUS_OK);
         store.commit_simulation_assets(host);
         store.wait();
     }

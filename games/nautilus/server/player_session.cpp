@@ -55,22 +55,10 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
         reliable_seq=std::max(reliable_seq,seq);
         std::string request=op;
         if(args)for(auto v:*args)request+=" "+std::to_string(v);
-        auto outcome=world.transact_asset(binding.player_id,source,asset_serial,request,[&]()->std::optional<int32_t>{
-            if(op=="O"){
-                if(n!=3 || !std::in_range<uint32_t>(arg(0)) || arg(1)<0 || !std::in_range<uint32_t>(arg(2)))return std::nullopt;
-                return world.organization_action(binding.player_id,arg(0),arg(1),arg(2));
-            }
-            if(op=="G"){
-                if(n!=4 || arg(1)<=0)return std::nullopt;
-                if(!world.directory().players().contains(arg(1)))return NAUTILUS_INVALID_ARGUMENT;
-            }
-            int value=0;
-            if(!command(world.surface_scene(source.scene_id),binding.session,
-                cmd,++applied,value))return std::nullopt;
-            return value;
-        },asset_committed);
-        if(!outcome)return false;
-        result=*outcome;asset_reply_seq=asset_serial;asset_reply_result=result;return true;
+        auto decoded=decode_asset(cmd);
+        if(!decoded)return false;
+        result=world.transact_asset(binding,++applied,asset_serial,std::move(request),*decoded,asset_committed);
+        asset_reply_seq=asset_serial;asset_reply_result=result;return true;
     }
     if(kind==net::Operation::V){
         if(n!=2 || arg(0)<=0 || arg(1)<=0)return false;
@@ -79,7 +67,7 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
         reliable_seq=seq;
         result=NAUTILUS_UNKNOWN_PLANET;
         if(auto next=world.visit_planet(binding.player_id,universe,planet)){
-            if(binding.address!=next->address){++epoch;applied=0;}
+            if(binding.address!=next->address){++epoch;applied=motion_seq=aim_seq=0;}
             binding=*next;
             result=NAUTILUS_OK;
         }
@@ -108,20 +96,20 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
         if(arg(1)==0 && seq<=motion_seq)return true;
     }
     if(kind==net::Operation::A && seq<=aim_seq)return true;
-    uint64_t ack=0;
-    bool accepted=false;
-    auto execute=[&]{
-        accepted=command(world.surface_scene(source.scene_id),binding.session,cmd,++applied,result,&ack,
-                         (kind!=net::Operation::I && kind!=net::Operation::X)||seq>motion_seq);
-    };
-    if(fast)execute();
-    else{
-        world.observe_asset_changes(source,execute);
+    const bool continuous=seq>motion_seq;
+    auto message=decode_input(cmd,continuous);
+    if(!message)return false;
+    if(fast){
+        // 队列满时舍弃不可靠包，不确认，下一次连续输入仍可覆盖。
+        if(!world.post_motion(binding,++applied,std::move(*message)))return true;
+    }else{
+        const auto code=world.dispatch_input(binding,++applied,std::move(*message));
+        if(code||(kind!=net::Operation::A&&(kind!=net::Operation::I||arg(1))))result=code;
         simulation_assets_committed=world.has_simulation_assets();
+        if(code)return true;
     }
-    if(!accepted)return false;
     if(kind==net::Operation::A)aim_seq=seq;
-    if(ack){movement_ack=std::max(movement_ack,seq);motion_seq=std::max(motion_seq,seq);}
+    if((kind==net::Operation::I||kind==net::Operation::X)&&continuous)motion_seq=seq;
     return true;
 }
 }

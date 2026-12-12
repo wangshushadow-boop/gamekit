@@ -52,7 +52,7 @@ void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,cons
         const bool include_map=p.needs_map||p.collision_revision!=g.physics_scene_revision();
         Projection out;
         out.map([&]{
-            snapshot(out,g,view,p.player.owner?1:2,p.player.result,world,p.interest,online.size(),p.pending_hits,include_map,p.player.movement_ack,p.player.binding.session);
+            snapshot(out,g,view,p.player.owner?1:2,p.player.result,world,p.interest,online.size(),p.pending_hits,include_map,g.movement_ack(p.player.binding.session),p.player.binding.session);
             const auto address=p.player.binding.address;
             out.field("planet_id",g.planet_id());out.field("universe_id",address.universe_id);out.field("scene_id",address.scene_id);out.field("epoch",p.player.epoch);
             if(p.needs_map)out.array("destinations",[&]{
@@ -102,7 +102,7 @@ void send_positions(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,
     std::unordered_map<uint64_t,Sample> packets;
     for(auto* source:peers){
         if(auto motion=g.player_motion(source->player.binding.session))
-            packets.emplace(motion->id,Sample{*motion,source->player.movement_ack,source->player.reliable_seq});
+            packets.emplace(motion->id,Sample{*motion,g.movement_ack(source->player.binding.session),source->player.reliable_seq});
     }
     for(auto* client:peers){
         auto& dest=*client;
