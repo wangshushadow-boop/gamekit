@@ -82,6 +82,11 @@ public:
     std::string checkpoint()const;
     // 服务器增量捕获：指定玩家时只读取相关角色、场景与本次回执；0 捕获全部驻留实例。
     std::string save_delta(uint64_t player=0,bool simulation_assets=false,std::span<const uint64_t> selected={})const;
+    std::vector<uint64_t> simulation_asset_scenes()const{
+        std::vector<uint64_t> ids;
+        for(auto tx:simulation_transactions_)ids.push_back(asset_transactions_.at(tx).address.scene_id);
+        return ids;
+    }
     bool has_simulation_assets()const noexcept{return !simulation_transactions_.empty();}
     const std::string& world_identity()const noexcept{return world_identity_;}
     uint64_t universe_id()const noexcept{return local_?local_->address.universe_id:rules_.config().universe_id;}

@@ -18,6 +18,7 @@ struct PlanetConnection {
     PlayerSession player;
     // 最多暂存一条等待目标场景或全局调参的命令，可靠通道后续包留在传输层。
     std::vector<uint8_t> deferred_command;
+    Clock::time_point travel_deadline{};
     bool needs_map = true;
     uint64_t collision_revision = 0, rules_sent = 0;
     Interest interest;

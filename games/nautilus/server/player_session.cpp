@@ -70,6 +70,10 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
         if(seq<=reliable_seq)return true;
         reliable_seq=seq;
         result=NAUTILUS_UNKNOWN_PLANET;
+        if(world.scene_busy(world.directory().landing_scene(universe,planet))){
+            result=NAUTILUS_QUEUE_FULL;
+            return true;
+        }
         if(auto next=world.visit_planet(binding.player_id,universe,planet)){
             if(binding.address!=next->address){++epoch;applied=motion_seq=aim_received=0;}
             binding=*next;

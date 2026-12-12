@@ -39,6 +39,17 @@ int main(int argc,char** argv){
         }
         lan::WorldStore store(file);
         store.checkpoint(host);
+        store.wait();
+        // 用第二个 SQLite 连接短暂挡住写入，验证无关实例仍可发布。
+        sqlite3* blocker=nullptr;
+        check(sqlite3_open(file.c_str(),&blocker)==SQLITE_OK);
+        check(sqlite3_exec(blocker,"BEGIN IMMEDIATE",nullptr,nullptr,nullptr)==SQLITE_OK);
+        store.checkpoint(host,{11});
+        check(!store.ready(11)&&store.ready(12));
+        check(sqlite3_exec(blocker,"ROLLBACK",nullptr,nullptr,nullptr)==SQLITE_OK);
+        check(sqlite3_close(blocker)==SQLITE_OK);
+        store.wait();
+        check(store.ready(11)&&store.ready(12));
         tool=host.capture_character(11).stacks.front().item_id;
         // 两个独立物理世界同一步采集，增量提交必须保留两份角色与场景进度。
         for(auto id:{11u,12u}){

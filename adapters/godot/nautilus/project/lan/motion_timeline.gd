@@ -166,7 +166,7 @@ func enqueue(event:Dictionary)->void:
 func aim(seq:int,camera:Vector3,direction:Vector3,now:float)->void:
 	advance_to(now)
 	if confirmed_tick<0 or failed:return
-	enqueue({"kind":"aim","seq":seq,"tick":predicted_tick+1,"camera":camera,"direction":direction})
+	enqueue({"kind":"aim","expires":now+MAX_AHEAD_TICKS*step_s,"seq":seq,"tick":predicted_tick+1,"camera":camera,"direction":direction})
 
 func input(seq:int,move:Vector3,face:Vector3,flags:int,now:float,command:int=0,target:int=0,item:int=0)->void:
 	advance_to(now)
@@ -197,7 +197,8 @@ func confirm(id:int,origin:Vector3,ack:int,action_ack:int,aim_sequence:int,tick:
 	for i in range(pending.size()-1,-1,-1):
 		var event:Dictionary=pending[i]
 		if event.kind=="aim":
-			if int(event.seq)<=aim_resolved:
+			# 最后一条无序瞄准包也可能丢失，超出预测窗口后以权威快照为准。
+			if int(event.seq)<=aim_resolved or now>=float(event.expires):
 				pending.remove_at(i)
 				continue
 		else:

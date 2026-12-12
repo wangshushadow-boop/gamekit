@@ -85,6 +85,10 @@ func check_native_prediction()->bool:
 	track.input(5,Vector3.ZERO,Vector3.ZERO,0,.22,23)
 	track.display(.34)
 	if int(track.prediction_state.combat.stage)==0:return false
+	# 模拟最后一个瞄准包丢失。过期只终止预测，不提高确认序号。
+	track.aim(6,origin,Vector3.FORWARD,.34)
+	if not track.confirm(id,origin,5,5,0,18,.68,snapshot,1):return false
+	if not track.pending.is_empty() or track.aim_resolved!=0:return false
 	# 恢复的体力和动作绝不写回 catalog/权威 Game。
 	if game.capture_actor_simulation()!=snapshot or not game.read_impacts().is_empty():return false
 	return not track.failed

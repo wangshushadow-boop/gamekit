@@ -22,7 +22,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
     auto harvest=[&](bool wait){
         const auto completed=world.collect_host(wait);
         if(world.has_simulation_assets())store.commit_simulation_assets(world);
-        const bool publish=store.ready();
+        store.ready(0); // 即使没有在线玩家也要传播写入异常。
         unpublished.insert(completed.begin(),completed.end());
         if(unpublished.empty())return;
         std::map<uint64_t,std::vector<PlanetConnection*>> groups;
@@ -31,21 +31,24 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             if(c.player.binding.session&&unpublished.contains(id)&&!world.scene_busy(id))
                 groups[id].push_back(&c);
         }
+        // 同轮只判断一次提交状态，防止写线程恰在发布与清理之间完成，漏发快照。
+        std::set<uint64_t> published;
+        for(auto id:unpublished)if(!world.scene_busy(id)&&store.ready(id))published.insert(id);
         for(auto& [id,players]:groups){
             auto& game=world.surface_scene(id);
             collect_action_feedback(game,players);
-            if(!publish)continue;
+            if(!published.contains(id))continue;
             send_positions(game,players,rules.interest);
             if(game.tick()%2==0||std::any_of(players.begin(),players.end(),[](auto* p){return p->needs_map;}))
                 send_frame(game,players,rules,world);
         }
-        if(publish)std::erase_if(unpublished,[&](uint64_t id){return !world.scene_busy(id);});
+        for(auto id:published)unpublished.erase(id);
         // 逐场景轮转周期检查点，不能总在慢场景未完成时把它跳过。
         const auto now=Clock::now();
         std::vector<uint64_t> due;
         for(auto id:completed){
             auto [it,inserted]=checkpoints.try_emplace(id,now+3s);
-            if(publish&&now>=it->second){due.push_back(id);it->second=now+3s;}
+            if(now>=it->second&&store.ready(id)){due.push_back(id);it->second=now+3s;}
         }
         if(!due.empty())store.checkpoint_active(world,due);
     };
@@ -57,7 +60,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             if(clients.size()<64)clients.emplace_back(std::move(socket));
             else socket->close();
         }
-        bool disconnected=false;
+        std::vector<uint64_t> disconnected;
         std::erase_if(clients, [&](auto& c) {
             if(c.player.binding.session&&world.scene_busy(c.player.binding.address.scene_id))return false;
             auto waiting_for_target=[&](const net::Command& cmd){
@@ -70,13 +73,18 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                 return world.scene_busy(world.directory().landing_scene(args->Get(0),args->Get(1)));
             };
             auto handle = [&](const net::Command* cmd,bool fast) {
+                const auto source=c.player.binding.address.scene_id;
                 const auto before=c.player.epoch;
                 const auto tuning_before=c.player.tuning_ack;
                 const bool joining=!c.player.binding.session;
                 const auto ok=joining?c.player.join(world,c.rtc.ticket==codes[0],c.rtc.credential):c.player.receive(world,rules,*cmd,fast);
                 // 权威资产结果或新身份发布之前必须完成持久化；失败直接停止宿主，
                 // 避免向客户端确认内存中已经变化、磁盘却没有提交的状态。
-                if((ok&&joining&&c.player.binding.session)||c.player.epoch!=before||(c.player.tuning_ack!=tuning_before&&c.player.tuning_reply&&c.player.tuning_error.empty())){
+                if(ok&&joining&&c.player.binding.session){
+                    store.checkpoint(world,{c.player.binding.address.scene_id});
+                }else if(c.player.epoch!=before){
+                    store.checkpoint(world,{source,c.player.binding.address.scene_id});
+                }else if(c.player.tuning_ack!=tuning_before&&c.player.tuning_reply&&c.player.tuning_error.empty()){
                     store.checkpoint(world);
                 }else if(c.player.asset_committed){
                     store.commit_asset(world,c.player.binding.player_id);
@@ -106,7 +114,10 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                     const auto* packet=net::read(c.deferred_command);
                     const auto* cmd=packet?packet->body_as_Command():nullptr;
                     if(!cmd)return false;
-                    if(waiting_for_target(*cmd))return true;
+                    if(waiting_for_target(*cmd)){
+                        if(Clock::now()<c.travel_deadline)return true;
+                        // 仍按正常协议验证请求，繁忙的目标返回拒绝，源绑定保持有效。
+                    }
                     if(!handle(cmd,false))return false;
                     c.deferred_command.clear();
                 }
@@ -144,6 +155,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                         const bool tune=!fast&&cmd->operation()==net::Operation::T&&c.player.owner&&!world.idle();
                         if(tune||(!fast&&waiting_for_target(*cmd))){
                             tuning_pending|=tune;
+                            if(!tune)c.travel_deadline=Clock::now()+2s;
                             if(assembled.empty())c.deferred_command.assign(reinterpret_cast<const uint8_t*>(bytes->data()),
                                 reinterpret_cast<const uint8_t*>(bytes->data())+bytes->size());
                             else c.deferred_command=std::move(assembled);
@@ -164,13 +176,13 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             const bool keep=poll_peer();
             if(!keep&&c.player.binding.session){
                 world.disconnect_player(c.player.binding.player_id);
-                disconnected=true;
+                disconnected.push_back(c.player.binding.address.scene_id);
             }
             if(!keep)c.rtc.signal->close();
             return !keep;
         });
         // 同一轮断线只生成一个结构检查点，下一轮发布前仍由写队列统一确认。
-        if(disconnected)store.checkpoint(world);
+        if(!disconnected.empty())store.checkpoint(world,std::move(disconnected));
     };
     run_loop(poll,[&](Clock::time_point){world.schedule_host();});
     world.collect_host(true);

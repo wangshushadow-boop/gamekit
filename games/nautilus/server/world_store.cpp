@@ -75,12 +75,14 @@ WorldStore::~WorldStore(){
     condition_.notify_all();
     if(writer_.joinable())writer_.join();
 }
-void WorldStore::enqueue(std::string encoded,bool full)const{
+void WorldStore::enqueue(std::string encoded,bool full,std::vector<uint64_t> scopes)const{
     std::unique_lock lock(mutex_);
     // 有界队列；磁盘持续落后时才反压，正常情况下模拟不等待磁盘。
     condition_.wait(lock,[&]{return failure_||pending_.size()<32;});
     if(failure_)std::rethrow_exception(failure_);
-    pending_.push_back({std::move(encoded),full});condition_.notify_all();
+    pending_.push_back({std::move(encoded),full,std::move(scopes)});
+    for(auto id:pending_.back().scopes)++outstanding_[id];
+    condition_.notify_all();
 }
 void WorldStore::write_loop(){
     for(;;){
@@ -95,13 +97,18 @@ void WorldStore::write_loop(){
         catch(...){
             std::lock_guard lock(mutex_);failure_=std::current_exception();pending_.clear();writing_=false;condition_.notify_all();return;
         }
-        {std::lock_guard lock(mutex_);writing_=false;condition_.notify_all();}
+        {
+            std::lock_guard lock(mutex_);
+            for(auto id:batch.scopes)if(--outstanding_.at(id)==0)outstanding_.erase(id);
+            writing_=false;condition_.notify_all();
+        }
     }
 }
-bool WorldStore::ready()const{
+bool WorldStore::ready(uint64_t scene)const{
     std::lock_guard lock(mutex_);
     if(failure_)std::rethrow_exception(failure_);
-    return pending_.empty()&&!writing_;
+    // 0 表示组织权限和全局规则，普通写入只拦截受影响的实例。
+    return !outstanding_.contains(0)&&!outstanding_.contains(scene);
 }
 void WorldStore::wait()const{
     std::unique_lock lock(mutex_);
@@ -232,8 +239,15 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
     exec(db,"DELETE FROM checkpoint_seen;");
     tx.commit();
 }
-void WorldStore::checkpoint(const GameHost& world)const{enqueue(world.checkpoint(),true);}
-void WorldStore::checkpoint_active(const GameHost& world,std::span<const uint64_t> selected)const{enqueue(world.save_delta(0,false,selected),false);}
-void WorldStore::commit_asset(const GameHost& world,uint64_t player)const{enqueue(world.save_delta(player),false);}
-void WorldStore::commit_simulation_assets(const GameHost& world)const{enqueue(world.save_delta(0,true),false);}
+void WorldStore::checkpoint(const GameHost& world,std::vector<uint64_t> affected)const{
+    if(affected.empty())affected.push_back(0);
+    enqueue(world.checkpoint(),true,std::move(affected));
+}
+void WorldStore::checkpoint_active(const GameHost& world,std::span<const uint64_t> selected)const{enqueue(world.save_delta(0,false,selected),false,{});}
+void WorldStore::commit_asset(const GameHost& world,uint64_t player)const{
+    const auto* receipt=world.asset_receipt(player);
+    if(!receipt)throw std::logic_error("资产事务缺少回执");
+    enqueue(world.save_delta(player),false,{receipt->request.front()=='O'?0:receipt->address.scene_id});
+}
+void WorldStore::commit_simulation_assets(const GameHost& world)const{enqueue(world.save_delta(0,true),false,world.simulation_asset_scenes());}
 }
