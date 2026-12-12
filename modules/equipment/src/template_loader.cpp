@@ -44,6 +44,29 @@ template<class T> T read_number(const YAML::Node& node) {
 }
 }
 
+Result<Layout> load_layout(const std::filesystem::path& path){
+    std::ifstream stream(path);
+    if(!stream)return {EquipmentError::io_error};
+    try{
+        auto docs=YAML::LoadAll(stream);
+        if(docs.size()!=1)return {EquipmentError::parse_error};
+        const auto& root=docs.front();
+        check_keys(root,{"schema_version","slots"});
+        if(read_number<uint32_t>(root["schema_version"])!=1||!root["slots"].IsSequence())
+            return {EquipmentError::parse_error};
+        Layout rules;
+        for(const auto& node:root["slots"]){
+            check_keys(node,{"name","categories"});
+            if(!node["categories"].IsSequence())return {EquipmentError::parse_error};
+            auto& slot=rules.emplace_back();
+            slot.name=read_text(node["name"]);
+            for(const auto& category:node["categories"])slot.categories.push_back(read_text(category));
+        }
+        if(valid_layout(rules))return {EquipmentError::none,std::move(rules)};
+    }catch(const YAML::Exception&){return {EquipmentError::parse_error};}
+    catch(const std::runtime_error&){return {EquipmentError::parse_error};}
+    return {EquipmentError::parse_error};
+}
 Result<EquipmentDefinition> load_template(const std::filesystem::path& path, std::string* diagnostic) {
     if (diagnostic) diagnostic->clear();
     std::ifstream stream(path);
@@ -60,22 +83,15 @@ Result<EquipmentDefinition> load_template(const std::filesystem::path& path, std
         d.schema_version = read_number<std::uint32_t>(root["schema_version"]);
         d.id = read_text(root["id"]);
         d.item_definition_id = read_text(root["item_definition_id"]);
-        const auto slot = read_text(root["slot"]);
-        constexpr std::string_view slots[] = {"main_hand","off_hand","head","chest","legs","feet","ring"};
-        bool found = false;
-        for(std::size_t i=0;i<slot_count;++i) if(slot==slots[i]) {d.slot=static_cast<Slot>(i);found=true;break;}
-        if(!found)throw std::runtime_error("无效装备槽");
+        d.slot=read_text(root["slot"]);
         const auto modifiers=root["modifiers"];
         if(!modifiers.IsSequence())throw std::runtime_error("modifiers 必须是序列");
-        constexpr std::string_view attributes[]={"max_health","max_stamina","attack","defense","movement_speed_mps"};
         for(const auto& node:modifiers){
             check_keys(node,{"attribute","operation","value"});
             const auto attribute=read_text(node["attribute"]),operation=read_text(node["operation"]);
-            std::size_t i=0;
-            while(i<5 && attribute!=attributes[i])++i;
-            if(i==5 || (operation!="add" && operation!="multiply"))throw std::runtime_error("无效属性修正");
-            d.modifiers.push_back({static_cast<character::Attribute>(i),
-                operation=="add"?character::ModifierOperation::add:character::ModifierOperation::multiply,
+            if((operation!="add" && operation!="multiply"))throw std::runtime_error("无效属性修正");
+            d.modifiers.push_back({attribute,
+                operation=="add"?ModifierOperation::add:ModifierOperation::multiply,
                 read_number<float>(node["value"])});
         }
         if (!valid_definition(d)) throw std::runtime_error("装备字段值或配置版本无效");

@@ -1,0 +1,16 @@
+schema_version: 1 # 槽位规则格式版本
+slots: # 按索引排列的槽位列表
+  - name: main_hand # 唯一槽位名称，供装备定义引用
+    categories: [weapon, tool] # 允许穿戴的物品类别
+  - name: off_hand # 唯一槽位名称，供装备定义引用
+    categories: [weapon, armor] # 允许穿戴的物品类别
+  - name: head # 唯一槽位名称，供装备定义引用
+    categories: [armor] # 允许穿戴的物品类别
+  - name: chest # 唯一槽位名称，供装备定义引用
+    categories: [armor] # 允许穿戴的物品类别
+  - name: legs # 唯一槽位名称，供装备定义引用
+    categories: [armor] # 允许穿戴的物品类别
+  - name: feet # 唯一槽位名称，供装备定义引用
+    categories: [armor] # 允许穿戴的物品类别
+  - name: ring # 唯一槽位名称，供装备定义引用
+    categories: [accessory] # 允许穿戴的物品类别

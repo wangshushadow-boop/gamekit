@@ -281,7 +281,7 @@ void SurfaceScene::apply_tuning(uint32_t domain,const char* yaml,bool validate_o
     }
     auto next=parse_world(docs);
     const auto starter=inventory_system_.gear_index(next.starter_main_hand);
-    if(starter<0||inventory_system_.gear_slot(starter)!=gamekit::equipment::Slot::main_hand)throw std::runtime_error("初始主手物品非法");
+    if(starter<0||inventory_system_.gear_slot(starter)!=gamekit::composition::Slot::main_hand)throw std::runtime_error("初始主手物品非法");
     if(validate_only)return;
     // 创建期字段对应现有实例或已生成的地形，调参时保留其权威值。
     next.schema_version=config_.schema_version;

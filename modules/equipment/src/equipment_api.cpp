@@ -1,65 +1,43 @@
 #include "gamekit/equipment/equipment_api.h"
 #include "gamekit/equipment/equipment_manager.hpp"
 #include "gamekit/equipment/template_loader.hpp"
-#include <algorithm>
-#include <cstddef>
-#include <filesystem>
-#include <utility>
+#include <memory>
 using namespace gamekit::equipment;
-struct equipment_context {
-    EquipmentManager manager;
-    equipment_context(gamekit::character::CharacterManager& c,gamekit::inventory::InventoryManager& i):manager(c,i){}
-};
-static_assert(sizeof(equipment_loadout)==72);
-static_assert(offsetof(equipment_loadout,items)==16);
-static_assert(static_cast<int>(EquipmentError::internal_error)==EQUIPMENT_INTERNAL_ERROR);
-namespace {
-equipment_error code(EquipmentError e){return static_cast<equipment_error>(e);}
-template<class F> equipment_error guard(F&& f){try{return f();}catch(...){return EQUIPMENT_INTERNAL_ERROR;}}
+struct gear_context{EquipmentManager gear;};
+template<class F> static int32_t guard(gear_context* c,F fn){
+    if(!c)return GEAR_INVALID_ARGUMENT;
+    try{return static_cast<int32_t>(fn(c->gear));}catch(...){return GEAR_INTERNAL_ERROR;}
 }
 extern "C" {
-equipment_context* equipment_create_context(character_context* c,inventory_context* i){
-    auto* characters=gamekit::character::context_manager(c);
-    auto* inventories=gamekit::inventory::context_manager(i);
-    if(!characters||!inventories)return nullptr;
-    try{return new equipment_context(*characters,*inventories);}catch(...){return nullptr;}
+gear_context* gear_create(const char* path){
+    if(!path)return nullptr;
+    try{
+        auto layout=load_layout(std::filesystem::u8path(path));
+        auto c=std::make_unique<gear_context>();
+        if(!layout||c->gear.configure(std::move(layout.value))!=EquipmentError::none)return nullptr;
+        return c.release();
+    }catch(...){return nullptr;}
 }
-equipment_error equipment_destroy_context(equipment_context* c){
-    if(!c)return EQUIPMENT_OK;
-    if(!c->manager.empty())return EQUIPMENT_NOT_EMPTY;
-    delete c;return EQUIPMENT_OK;
-}
-equipment_error equipment_load_template(equipment_context* c,const char* path){
-    if(!c||!path||!*path)return EQUIPMENT_INVALID_ARGUMENT;
-    return guard([&]{auto r=load_template(std::filesystem::u8path(path));return r?code(c->manager.register_template(std::move(r.value))):code(r.error);});
-}
-equipment_error equipment_attach(equipment_context* c,character_id id,inventory_id bag){
-    if(!c)return EQUIPMENT_INVALID_ARGUMENT;
-    return guard([&]{return code(c->manager.attach(id,bag));});
-}
-equipment_error equipment_detach(equipment_context* c,character_id id){
-    if(!c)return EQUIPMENT_INVALID_ARGUMENT;
-    return guard([&]{return code(c->manager.detach(id));});
-}
-equipment_error equipment_equip(equipment_context* c,character_id id,uint32_t slot,inventory_item_id item){
-    if(!c||slot>=EQUIPMENT_SLOT_COUNT)return EQUIPMENT_INVALID_ARGUMENT;
-    return guard([&]{return code(c->manager.equip(id,static_cast<Slot>(slot),item));});
-}
-equipment_error equipment_unequip(equipment_context* c,character_id id,uint32_t slot){
-    if(!c||slot>=EQUIPMENT_SLOT_COUNT)return EQUIPMENT_INVALID_ARGUMENT;
-    return guard([&]{return code(c->manager.unequip(id,static_cast<Slot>(slot)));});
-}
-equipment_error equipment_swap(equipment_context* c,character_id id,uint32_t slot,inventory_item_id item){
-    if(!c||slot>=EQUIPMENT_SLOT_COUNT)return EQUIPMENT_INVALID_ARGUMENT;
-    return guard([&]{return code(c->manager.swap(id,static_cast<Slot>(slot),item));});
-}
-uint32_t equipment_get_loadout_stride(void){return sizeof(equipment_loadout);}
-equipment_error equipment_get_loadout(const equipment_context* c,character_id id,equipment_loadout* out){
-    if(!c||!out)return EQUIPMENT_INVALID_ARGUMENT;
-    return guard([&]()->equipment_error{
-        auto r=c->manager.get_loadout(id);if(!r)return code(r.error);
-        equipment_loadout row{};row.character_id=r.value.character_id;row.inventory_id=r.value.inventory_id;
-        std::copy(r.value.items.begin(),r.value.items.end(),row.items);*out=row;return EQUIPMENT_OK;
+void gear_destroy(gear_context* c){delete c;}
+int32_t gear_load(gear_context* c,const char* path,const char* category){
+    if(!path||!category)return GEAR_INVALID_ARGUMENT;
+    return guard(c,[&](auto& g){
+        auto d=load_template(std::filesystem::u8path(path));
+        return d?g.register_template(std::move(d.value),category):d.error;
     });
+}
+int32_t gear_attach(gear_context* c,uint64_t owner){return guard(c,[&](auto& g){return g.attach(owner);});}
+int32_t gear_detach(gear_context* c,uint64_t owner){return guard(c,[&](auto& g){return g.detach(owner);});}
+int32_t gear_change(gear_context* c,uint64_t owner,uint32_t slot,uint64_t item,const char* key,uint32_t occupied){
+    if(occupied>1||(!key&&item))return GEAR_INVALID_ARGUMENT;
+    return guard(c,[&](auto& g){return g.change(owner,slot,{item,key?key:""},occupied!=0);});
+}
+int32_t gear_get(const gear_context* c,uint64_t owner,uint32_t slot,uint64_t* item){
+    if(!c||!item)return GEAR_INVALID_ARGUMENT;
+    auto row=c->gear.get_loadout(owner);
+    if(!row)return GEAR_NOT_ATTACHED;
+    if(slot>=row->size())return GEAR_INVALID_ARGUMENT;
+    *item=(*row)[slot].item;
+    return GEAR_OK;
 }
 }

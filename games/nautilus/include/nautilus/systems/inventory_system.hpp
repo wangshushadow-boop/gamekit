@@ -3,7 +3,7 @@
 #include "nautilus/universe_types.hpp"
 #include "nautilus/systems/gear_catalog.hpp"
 #include "nautilus/actor/actor_command.hpp"
-#include "gamekit/equipment/equipment_manager.hpp"
+#include "gamekit/composition/loadouts.hpp"
 #include "gamekit/economy/economy_manager.hpp"
 #include <array>
 #include <optional>
@@ -61,7 +61,7 @@ public:
     int gear_index(std::string_view definition)const noexcept{return catalog_.index(definition);}
     std::string_view gear_name(uint32_t index)const{return catalog_.at(index).definition_id;}
     std::string gear_display_name(uint32_t index)const{return inventory_.get_definition(gear_name(index)).value.name;}
-    gamekit::equipment::Slot gear_slot(uint32_t gear) const noexcept{return gear_slots_[gear];}
+    gamekit::composition::Slot gear_slot(uint32_t gear) const noexcept{return gear_slots_[gear];}
     uint64_t worn_item_for(ActorId actor,uint32_t slot)const noexcept;
     uint32_t item_gear_for(ActorId actor,uint64_t item)const;
     uint64_t grant_npc_item(ActorId actor,uint32_t gear);
@@ -119,12 +119,12 @@ private:
     std::vector<uint64_t> preferred_bags(ActorId actor,std::string_view item) const;
     const Config& config_;
     gamekit::inventory::InventoryManager inventory_;
-    gamekit::equipment::EquipmentManager equipment_;
+    gamekit::composition::Loadouts equipment_;
     std::unordered_map<uint64_t,ActorLoadout> actor_loadouts_;
     uint64_t merchant_bag_=0;
     uint64_t revision_=1;
     GearCatalog catalog_;
-    std::vector<gamekit::equipment::Slot> gear_slots_;
+    std::vector<gamekit::composition::Slot> gear_slots_;
     MutationSink mutation_sink_;
 };
 }

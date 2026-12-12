@@ -50,9 +50,9 @@ set(EQUIPMENT_DIR "${GAMEKIT_ROOT}/modules/equipment")
 add_executable(equipment
     "${CHARACTER_DIR}/src/character_manager.cpp" "${CHARACTER_DIR}/src/template_loader.cpp" "${CHARACTER_DIR}/src/character_api.cpp" bindings/character_projection.cpp
     "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp" "${INVENTORY_DIR}/src/inventory_api.cpp"
-    "${EQUIPMENT_DIR}/src/equipment_manager.cpp" "${EQUIPMENT_DIR}/src/template_loader.cpp" "${EQUIPMENT_DIR}/src/equipment_api.cpp"
+    "${EQUIPMENT_DIR}/src/equipment_manager.cpp" "${EQUIPMENT_DIR}/src/template_loader.cpp" "${GAMEKIT_ROOT}/composition/src/loadouts.cpp" "${GAMEKIT_ROOT}/composition/src/loadout_api.cpp"
 )
-target_include_directories(equipment PRIVATE "${CHARACTER_DIR}/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include")
+target_include_directories(equipment PRIVATE "${GAMEKIT_ROOT}/composition/include" "${CHARACTER_DIR}/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include")
 target_link_libraries(equipment PRIVATE yaml-cpp::yaml-cpp)
 set_target_properties(equipment PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
 target_link_options(equipment PRIVATE

@@ -13,13 +13,12 @@ namespace {
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 namespace inv=gamekit::inventory;
-namespace eq=gamekit::equipment;
 // 玩家资产规则：初始发放、动作门禁、快捷栏与事件协调。
 void PlayerAssetsSystem::validate_catalog()const{
     const auto starter=inventory_system_.gear_index(config_.starter_main_hand);
-    require(starter>=0&&inventory_system_.gear_slot(starter)==gamekit::equipment::Slot::main_hand,"starter main hand catalog");
+    require(starter>=0&&inventory_system_.gear_slot(starter)==gamekit::composition::Slot::main_hand,"starter main hand catalog");
     const auto construction_tool=inventory_system_.gear_index(config_.home.construction_tool);
-    require(construction_tool>=0 && inventory_system_.gear_slot(construction_tool)==eq::Slot::main_hand,
+    require(construction_tool>=0 && inventory_system_.gear_slot(construction_tool)==gamekit::composition::Slot::main_hand,
         "建造工具必须引用主手装备");
     const auto& tool_profile=weapon_system_.profile(construction_tool+1);
     require(!tool_profile.attack && !tool_profile.guard && !tool_profile.switch_animation.empty(), "建造工具需要换装动作并独占主手使用");
@@ -28,10 +27,10 @@ void PlayerAssetsSystem::validate_catalog()const{
     for(uint32_t i=0;i<inventory_system_.gear_count();++i){
         const auto& p=weapon_system_.profile(i+1);
         const auto slot=inventory_system_.gear_slot(i);
-        require(!p.attack||slot==eq::Slot::main_hand||slot==eq::Slot::off_hand,"attack requires held equipment");
-        require(slot!=eq::Slot::main_hand||p.attack||p.guard||i==static_cast<uint32_t>(construction_tool),"main hand missing capability");
-        require(!p.guard||slot==eq::Slot::main_hand||slot==eq::Slot::off_hand,"guard requires held equipment");
-        require(!p.occupies_off_hand||slot==eq::Slot::main_hand,"off hand occupancy requires main hand");
+        require(!p.attack||slot==gamekit::composition::Slot::main_hand||slot==gamekit::composition::Slot::off_hand,"attack requires held equipment");
+        require(slot!=gamekit::composition::Slot::main_hand||p.attack||p.guard||i==static_cast<uint32_t>(construction_tool),"main hand missing capability");
+        require(!p.guard||slot==gamekit::composition::Slot::main_hand||slot==gamekit::composition::Slot::off_hand,"guard requires held equipment");
+        require(!p.occupies_off_hand||slot==gamekit::composition::Slot::main_hand,"off hand occupancy requires main hand");
         const auto& row=inventory_system_.catalog().at(i);
         if(row.starter_equip){const auto j=static_cast<size_t>(slot);require(!starter_slots[j],"starter slot conflict");starter_slots[j]=true;}
         const auto* moveset=ability_system_.moveset(weapon_system_.moveset_index(i+1));

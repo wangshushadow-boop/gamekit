@@ -28,7 +28,7 @@ struct ActionAccess {
     std::function<uint32_t(ActorId,uint32_t)> worn_gear;
     std::function<uint64_t(ActorId,uint32_t)> worn_item;
     std::function<uint32_t(ActorId,uint64_t)> item_gear;
-    std::function<gamekit::equipment::Slot(uint32_t)> gear_slot;
+    std::function<gamekit::composition::Slot(uint32_t)> gear_slot;
     std::function<nautilus_error(ActorId,uint64_t,int32_t)> equip;
     // 两端均从明确的角色事实端口取得可攻击关系，不伪造其他角色阵营或属性。
     // nullopt 表示局部预测尚未获得事实；权威查询始终返回明确的真假。

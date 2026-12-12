@@ -1,36 +1,32 @@
 #pragma once
 #include "equipment_types.hpp"
-#include "gamekit/character/character_manager.hpp"
-#include "gamekit/inventory/inventory_manager.hpp"
+#include <functional>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace gamekit::equipment {
-// 组合现有管理器，不复制角色或物品权威数据。调用方保证依赖存活、串行调用。
+// 槽位及实例占用由本对象独占。回调只提交外部状态，不得重入或在失败时产生副作用。
 class EquipmentManager {
 public:
-    EquipmentManager(character::CharacterManager& characters, inventory::InventoryManager& inventories)
-        : characters_(characters), inventories_(inventories) {}
-    EquipmentManager(const EquipmentManager&) = delete;
-    EquipmentManager& operator=(const EquipmentManager&) = delete;
-    EquipmentError replace_template(EquipmentDefinition definition,bool validate_only);
-    EquipmentError register_template(EquipmentDefinition definition);
-    EquipmentError attach(character::CharacterId character_id, inventory::InventoryId inventory_id);
-    EquipmentError detach(character::CharacterId character_id); // 必须先卸下全部装备
-    Result<EquipmentLoadout> get_loadout(character::CharacterId character_id) const;
-    EquipmentError equip(character::CharacterId character_id, Slot slot, inventory::ItemId item_id);
-    EquipmentError unequip(character::CharacterId character_id, Slot slot);
-    EquipmentError swap(character::CharacterId character_id, Slot slot, inventory::ItemId item_id);
-    // 调用方校验容器属于角色；装备模块仍原子提交属性和实例归属。
-    EquipmentError equip_from(character::CharacterId id,Slot slot,inventory::InventoryId bag,inventory::ItemId item);
-    EquipmentError unequip_to(character::CharacterId id,Slot slot,inventory::InventoryId bag,std::uint32_t target=UINT32_MAX);
-    bool empty() const noexcept { return loadouts_.empty(); }
+    using Row=std::vector<Equipped>;
+    using Snapshot=std::unordered_map<uint64_t,Row>;
+    using Commit=std::function<bool(const EquipmentDefinition*)>;
+    EquipmentError configure(Layout layout);
+    EquipmentError register_template(EquipmentDefinition definition,std::string category);
+    EquipmentError replace_template(EquipmentDefinition definition,bool validate_only,
+                                     const std::function<bool()>& commit={});
+    EquipmentError attach(uint64_t owner);
+    EquipmentError detach(uint64_t owner);
+    const Row* get_loadout(uint64_t owner)const noexcept;
+    EquipmentError change(uint64_t owner,size_t index,Equipped incoming,bool require_occupied,
+                          const Commit& commit={});
+    Snapshot capture()const{return rows_;}
+    EquipmentError restore(Snapshot snapshot);
 private:
-    struct Loadout { EquipmentLoadout state; inventory::InventoryId storage_id = 0; };
-    EquipmentError change(character::CharacterId id, Slot slot, inventory::ItemId incoming,
-                          bool require_occupied,inventory::InventoryId bag=0,std::uint32_t target=UINT32_MAX);
-    character::CharacterManager& characters_;
-    inventory::InventoryManager& inventories_;
-    std::unordered_map<std::string,EquipmentDefinition> definitions_; // 按 item_definition_id 索引
-    std::unordered_map<character::CharacterId,Loadout> loadouts_;
+    Layout layout_;
+    std::unordered_map<std::string,EquipmentDefinition> definitions_;
+    std::unordered_map<std::string,std::string> categories_;
+    Snapshot rows_;
+    std::unordered_set<uint64_t> used_;
 };
 }
