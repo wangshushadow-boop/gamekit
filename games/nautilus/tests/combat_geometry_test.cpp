@@ -1,5 +1,5 @@
-#include "nautilus/systems/combat_geometry.hpp"
-#include "nautilus/actor/world_query.hpp"
+#include "nautilus/ecs/systems/combat_geometry.hpp"
+#include "nautilus/ecs/world/world_query.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <iostream>

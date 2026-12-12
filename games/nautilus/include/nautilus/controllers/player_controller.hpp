@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/actor/actor_runtime.hpp"
+#include "nautilus/ecs/components/actor_runtime.hpp"
 namespace nautilus {
 // 输入翻译与队列容量约束，不执行伤害、移动或装备事务。
 class ActorInputController {

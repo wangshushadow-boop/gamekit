@@ -1,7 +1,7 @@
 #include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/surface/combat_executor.hpp"
 #include "nautilus/planet_geometry.hpp"
-#include "nautilus/actor/world_query.hpp"
+#include "nautilus/ecs/world/world_query.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -24,7 +24,7 @@ SurfaceCombatExecutor::ArrowContact SurfaceCombatExecutor::trace_arrow(ActorId s
     };
     for(auto i:spatial_system_.actors_near(center,reach(geometry_.lateral_extent(include_shields)),actors_.size())){
         const auto& actor=actors_[i];
-        if(actor.mode==NAUTILUS_REST||!action_system_.can_attack(source,actor.id))continue;
+        if(actor.behavior.mode==NAUTILUS_REST||!action_system_.can_attack(source,actor.id))continue;
         ray.actor(actor.id,hurt_body(actor),include_shields?guard_shape(actor,scale(direction,-1)):std::nullopt);
     }
     const auto mask=layer(Layer::scenery)|layer(Layer::resource)|layer(Layer::building);
@@ -62,7 +62,7 @@ void SurfaceCombatExecutor::loose_arrow(const ActorRuntime& player,const Ability
     if(pose_sampler_){
         const auto* launch=geometry_.projectile_origin(projectile.geometry);
         if(!launch)throw std::runtime_error("missing projectile origin");
-        const auto frame=sample_socket(player,combat.attack_gear_,static_cast<uint32_t>(attack->socket),projectile.prepare_animation,charge,player.state.body().serial());
+        const auto frame=sample_socket(player,combat.attack_gear_,static_cast<uint32_t>(attack->socket),projectile.prepare_animation,charge,player.action.state.body().serial());
         origin=socket_point(frame,*launch);
     }
     auto direction=request.direction;

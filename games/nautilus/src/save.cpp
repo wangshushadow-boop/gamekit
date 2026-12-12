@@ -1,4 +1,4 @@
-#include "nautilus/systems/session_persistence.hpp"
+#include "nautilus/ecs/systems/session_persistence.hpp"
 #include <cmath>
 #include <algorithm>
 #include <stdexcept>

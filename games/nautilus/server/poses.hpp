@@ -1,6 +1,6 @@
 #pragma once
 #include "nautilus/nautilus_api.h"
-#include "nautilus/systems/combat_geometry.hpp"
+#include "nautilus/ecs/systems/combat_geometry.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>

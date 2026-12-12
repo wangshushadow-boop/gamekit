@@ -1,0 +1,37 @@
+#pragma once
+#include "nautilus/rules/nautilus_config.hpp"
+#include "nautilus/ecs/systems/economy_system.hpp"
+#include "nautilus/ecs/components/character.hpp"
+#include <optional>
+#include <map>
+namespace nautilus {
+using ItemIds=std::shared_ptr<gamekit::inventory::ItemIdSequence>;
+struct AssetChange {uint64_t character;std::string request;};
+// 一个独立的角色域只服务于一个场景或未驻留角色，绝不外借可写存储。
+class CharacterDomain {
+public:
+    explicit CharacterDomain(const std::filesystem::path& root,Config profile,ItemIds ids);
+    CharacterDomain(const CharacterDomain&)=delete;
+    CharacterDomain& operator=(const CharacterDomain&)=delete;
+    bool create(uint64_t id,EntityId entity,const CharacterData* saved=nullptr,bool starter=true);
+    bool destroy(uint64_t id);
+    CharacterState* find(uint64_t id)noexcept;
+    const CharacterState* find(uint64_t id)const noexcept;
+    CharacterData capture(uint64_t id)const;
+    void renew_body(uint64_t id);
+    bool valid_item(std::string_view id)const{return inventory_.valid_item(id);}
+    bool contains_item(uint64_t id)const noexcept{return inventory_.contains_item(id);}
+    bool grant_starter_items(uint64_t id);
+    std::vector<AssetChange> observe(const std::function<void()>& execute);
+    void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
+    void set_creation_profile(Config profile){profile_=std::move(profile);}
+private:
+    friend class SurfaceScene;
+    void release_assets(CharacterState& state);
+    Config profile_;
+    gamekit::character::CharacterManager characters_;
+    InventorySystem inventory_;
+    EconomySystem economy_;
+    std::map<uint64_t,CharacterState> records_;
+};
+}

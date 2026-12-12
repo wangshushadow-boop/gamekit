@@ -1,7 +1,7 @@
 #pragma once
 #include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/surface/planet_motion.hpp"
-#include "nautilus/actor/world_query.hpp"
+#include "nautilus/ecs/world/world_query.hpp"
 #include "nautilus/planet_geometry.hpp"
 #include <span>
 #include <stdexcept>

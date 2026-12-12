@@ -1,5 +1,5 @@
 #include "nautilus/nautilus_api.h"
-#include "nautilus/actor/action_motion.hpp"
+#include "nautilus/rules/action_motion.hpp"
 // 非物理原生构建只报告能力不可用；没有模拟降级实现。
 extern "C" {
 uint32_t nautilus_motion_available(void){return 0;}

@@ -1,7 +1,7 @@
 #pragma once
 #include "nautilus/sphere.hpp"
 #include "nautilus/surface/motion_state.hpp"
-#include "nautilus/systems/combat_geometry.hpp"
+#include "nautilus/ecs/systems/combat_geometry.hpp"
 #include <algorithm>
 #include <cmath>
 #include <span>

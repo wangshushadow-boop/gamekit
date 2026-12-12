@@ -1,4 +1,4 @@
-#include "nautilus/actor/motion_policy.hpp"
+#include "nautilus/ecs/systems/motion_policy.hpp"
 #include <stdexcept>
 using namespace nautilus;
 int main(){

@@ -1,9 +1,9 @@
 #pragma once
-#include "nautilus/entities.hpp"
-#include "nautilus/systems/action_system.hpp"
-#include "nautilus/systems/combat_system.hpp"
-#include "nautilus/systems/movement_system.hpp"
-#include "nautilus/systems/combat_geometry.hpp"
+#include "nautilus/ecs/world/entities.hpp"
+#include "nautilus/ecs/systems/action_system.hpp"
+#include "nautilus/ecs/systems/combat_system.hpp"
+#include "nautilus/ecs/systems/movement_system.hpp"
+#include "nautilus/ecs/systems/combat_geometry.hpp"
 namespace nautilus {
 struct ActorWorldQuery;
 struct ActorEffectPort;
@@ -17,7 +17,7 @@ struct CombatEffects {
 };
 class SurfaceCombatExecutor {
 public:
-    SurfaceCombatExecutor(const Config& config,ActorRegistry& actors,gamekit::character::CharacterManager& characters,
+    SurfaceCombatExecutor(const Config& config,ActorWorld& actors,gamekit::character::CharacterManager& characters,
         const InventorySystem& inventory,const WeaponSystem& weapons,const AbilitySystem& abilities,
         SpatialSystem& spatial,MovementSystem& movement,ActionSystem& actions,CombatSystem& rules,
         const Planet& planet,const std::vector<nautilus_resource>& resources,
@@ -74,7 +74,7 @@ private:
     bool visible(Vec3 a,Vec3 b)const noexcept{return spatial_system_.visible(a,b);}
     const InnateAbility* innate_ability(uint32_t kind)const noexcept{return ability_system_.resolve(kind,0,false).innate;}
     const Config& config_;
-    ActorRegistry& actors_;
+    ActorWorld& actors_;
     gamekit::character::CharacterManager& characters_;
     const InventorySystem& inventory_system_;
     const WeaponSystem& weapon_system_;

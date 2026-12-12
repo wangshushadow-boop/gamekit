@@ -1,8 +1,8 @@
-#include "nautilus/nautilus_config.hpp"
-#include "nautilus/systems/inventory_system.hpp"
-#include "nautilus/systems/economy_system.hpp"
-#include "nautilus/systems/combat_system.hpp"
-#include "nautilus/systems/npc_system.hpp"
+#include "nautilus/rules/nautilus_config.hpp"
+#include "nautilus/ecs/systems/inventory_system.hpp"
+#include "nautilus/ecs/systems/economy_system.hpp"
+#include "nautilus/ecs/systems/combat_system.hpp"
+#include "nautilus/ecs/systems/npc_system.hpp"
 #include "gamekit/character/template_loader.hpp"
 #include <array>
 #include <cstdlib>

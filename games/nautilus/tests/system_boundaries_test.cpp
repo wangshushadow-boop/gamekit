@@ -1,14 +1,14 @@
 #include "nautilus/surface/motion_state.hpp"
 // 不包含 nautilus_game.hpp：独立空间与运动系统可直接构造和测试。
 #include "nautilus/surface/spatial_rules.hpp"
-#include "nautilus/actor/actor_simulation.hpp"
-#include "nautilus/systems/spatial_system.hpp"
-#include "nautilus/systems/movement_system.hpp"
-#include "nautilus/systems/action_system.hpp"
+#include "nautilus/ecs/systems/actor_simulation.hpp"
+#include "nautilus/ecs/systems/spatial_system.hpp"
+#include "nautilus/ecs/systems/movement_system.hpp"
+#include "nautilus/ecs/systems/action_system.hpp"
 #include "nautilus/surface/combat_executor.hpp"
-#include "nautilus/systems/npc_system.hpp"
-#include "nautilus/systems/actor_lifecycle_system.hpp"
-#include "nautilus/systems/environment_system.hpp"
+#include "nautilus/ecs/systems/npc_system.hpp"
+#include "nautilus/ecs/systems/actor_lifecycle_system.hpp"
+#include "nautilus/ecs/systems/environment_system.hpp"
 #include "nautilus/core/session_events.hpp"
 #include <cstdlib>
 #include <iostream>
@@ -23,7 +23,7 @@ int main(int argc,char** argv){
     SystemScheduler scheduler;Profiler profiler;
     SceneIndex cells(SphericalSpace{config.radius},scheduler.config().cell_m);
     SpatialSystem spatial(config,scheduler,profiler,cells);
-    ActorRegistry actors;
+    ActorWorld actors;
     CHECK(actors.append(ActorRuntime(1)));
     CHECK(actors.append(ActorRuntime(2,{ControllerKind::ai})));
     actors[0].ensure_input();actors[0].ensure_ability();CHECK(actors.acquire(actors[0].id,1,1));
@@ -100,7 +100,7 @@ int main(int argc,char** argv){
     const auto player=entities.spawn(EntityKind::npc),beast=entities.spawn(EntityKind::monster);
     CHECK(characters.create(player,"nautilus_player")==gamekit::character::CharacterError::none);
     CHECK(characters.create(beast,"nautilus_beast","raiders")==gamekit::character::CharacterError::none);
-    ActorRegistry combat_actors;
+    ActorWorld combat_actors;
     CHECK(combat_actors.append(ActorRuntime(player)));
     CHECK(combat_actors.append(ActorRuntime(beast,{ControllerKind::ai})));
     combat_actors[0].ensure_input();combat_actors[0].ensure_ability();CHECK(combat_actors.acquire(combat_actors[0].id,1,1));
@@ -199,21 +199,21 @@ int main(int argc,char** argv){
     NpcEffects npc_effects{&actions,nullptr,
         [](void* u,const AbilityRequest& request){return bool(static_cast<ActionSystem*>(u)->request_ability(request));}};
     npc.prepare({NAUTILUS_PRIMARY_ACTION,player,{},beast},npc_effects);
-    CHECK(combat_actors[1].presentation_mode()==NAUTILUS_WINDUP&&combat_actors[1].innate_target==player);
+    CHECK(combat_actors[1].presentation_mode()==NAUTILUS_WINDUP&&combat_actors[1].action.innate_target==player);
     ActorLifecycleSystem lifecycle(config,planet,combat_actors,characters,inventory,battle,combat_spatial,world);
     const auto old_id=combat_actors[1].id;
-    CHECK(combat_actors[1].pursuit.sight.observe(player,{},0));
-    combat_actors[1].ai_player_visible=true;
+    CHECK(combat_actors[1].ai.pursuit.sight.observe(player,{},0));
+    combat_actors[1].ai.player_visible=true;
     combat_actors[1].attack_motion.remaining_m=3;
     lifecycle.respawn(1);
-    CHECK(!combat_actors[1].state.body().active()&&!combat_actors[1].innate_target);
-    CHECK(!combat_actors[1].pursuit.sight.target()&&!combat_actors[1].ai_player_visible);
+    CHECK(!combat_actors[1].action.state.body().active()&&!combat_actors[1].action.innate_target);
+    CHECK(!combat_actors[1].ai.pursuit.sight.target()&&!combat_actors[1].ai.player_visible);
     CHECK(!combat_actors[1].attack_motion.approaching());
     CHECK(!combat_cells.find(old_id)&&combat_cells.find(combat_actors[1].id));
     CHECK(!combat_cells.find(SceneLayers::anchor|old_id));
     CHECK(combat_cells.payload(SceneLayers::anchor|combat_actors[1].id,Layer::nest)==1);
     CHECK(combat_actors[1].id!=old_id&&!combat_actors.index_of(old_id));
-    CHECK(combat_actors[1].mode==NAUTILUS_IDLE&&combat_actors.index_of(combat_actors[1].id)==1);
+    CHECK(combat_actors[1].behavior.mode==NAUTILUS_IDLE&&combat_actors.index_of(combat_actors[1].id)==1);
     CHECK(inventory.worn_item_for(player,0)==held&&assets.instance_quickbar(combat_actors[0]).slots[1]==held);
     EnvironmentSystem environment(root,NAUTILUS_FOREST,42,1,scheduler);
     environment.set_time(123);
@@ -222,8 +222,8 @@ int main(int argc,char** argv){
     CHECK(std::abs(environment.frame().plant_growth_multiplier-expected.plant_growth_multiplier)<1e-9);
     // 连续两次感知之间调整果丛数组，移除旧目标，并让玩家跨出跟随与远景范围。
     auto& rabbit=combat_actors[1];
-    rabbit.kind=NAUTILUS_RABBIT;rabbit.home_rabbit=true;CHECK(combat_actors.assign(rabbit.id,ControllerKind::ai));
-    rabbit.pose=rabbit.nest=Pose{};
+    rabbit.kind=NAUTILUS_RABBIT;rabbit.spawn.home_rabbit=true;CHECK(combat_actors.assign(rabbit.id,ControllerKind::ai));
+    rabbit.pose=rabbit.spawn.nest=Pose{};
     auto& observer=combat_actors[0];
     observer.pose=place(0,-1,config.radius);
     std::vector<nautilus_bush> food{{pos,0,max_entity_id},{place(0,-2,config.radius).p,1,max_entity_id-1}};
@@ -237,16 +237,16 @@ int main(int argc,char** argv){
         npc.collect_lightweight_intents(context,.02);
     };
     perceive();
-    CHECK(rabbit.ai_food==max_entity_id&&rabbit.ai_follow==observer.id);
+    CHECK(rabbit.ai.food==max_entity_id&&rabbit.ai.follow==observer.id);
     std::swap(food[0],food[1]);perceive();
-    CHECK(rabbit.ai_food==max_entity_id);
+    CHECK(rabbit.ai.food==max_entity_id);
     food[1].id=max_entity_id-2;
     observer.pose=place(0,-100,config.radius);
-    rabbit.last_perception_tick=1;context.tick=2;
+    rabbit.schedule.last_perception_tick=1;context.tick=2;
     perceive();
-    CHECK(rabbit.simulation_lod==2);
+    CHECK(rabbit.schedule.simulation_lod==2);
     observer.pose=place(0,-1,config.radius);perceive();
-    CHECK(rabbit.simulation_lod==0&&rabbit.ai_food==max_entity_id-2);
+    CHECK(rabbit.schedule.simulation_lod==0&&rabbit.ai.food==max_entity_id-2);
     SessionEvents messages;
     for(uint64_t i=0;i<130;++i)messages.publish(i,NAUTILUS_COLLECTED);
     std::array<nautilus_event,128> events{};

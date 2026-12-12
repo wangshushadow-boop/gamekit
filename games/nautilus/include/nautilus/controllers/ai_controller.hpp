@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/actor/actor_command.hpp"
+#include "nautilus/ecs/components/actor_command.hpp"
 namespace nautilus {
 // AI 将决策转换为与玩家相同的命令值；目标以实例 ID 表示。
 class AIController {

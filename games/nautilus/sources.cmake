@@ -1,61 +1,67 @@
 # 原生、Godot 与 WASM 统一使用此业务源文件清单，避免漏编或重复维护。
 set(NAUTILUS_SOURCES
-    src/surface_scene.cpp
+    ecs/components/actor_runtime.cpp
+    ecs/components/state_controller.cpp
+
+    ecs/systems/ability_system.cpp
+    ecs/systems/action/ability_actions.cpp
+    ecs/systems/action/action_context.cpp
+    ecs/systems/action/action_queries.cpp
+    ecs/systems/action/equipment_actions.cpp
+    ecs/systems/action/locomotion_actions.cpp
+    ecs/systems/action_system.cpp
+    ecs/systems/actor_lifecycle_system.cpp
+    ecs/systems/actor_simulation.cpp
+    ecs/systems/combat_geometry.cpp
+    ecs/systems/combat_system.cpp
+    ecs/systems/construction_system.cpp
+    ecs/systems/ecology.cpp
+    ecs/systems/economy_system.cpp
+    ecs/systems/facility_system.cpp
+    ecs/systems/home.cpp
+    ecs/systems/home_view.cpp
+    ecs/systems/inventory_system.cpp
+    ecs/systems/lod_system.cpp
+    ecs/systems/motion_policy.cpp
+    ecs/systems/movement_system.cpp
+    ecs/systems/npc_system.cpp
+    ecs/systems/player_assets.cpp
+    ecs/systems/player_view.cpp
+    ecs/systems/quickslots.cpp
+    ecs/systems/significance_system.cpp
+    ecs/systems/snapshot.cpp
+    ecs/systems/warehouse.cpp
+    ecs/systems/weapon_system.cpp
+
+    ecs/world/actor_prediction.cpp
+    ecs/world/apply_rules.cpp
+    ecs/world/cartesian_scene.cpp
+    ecs/world/character_domain.cpp
+    ecs/world/surface_residents.cpp
+    ecs/world/surface_scene.cpp
+    ecs/world/world_query.cpp
+
+    rules/config.cpp
+    rules/game_rules.cpp
+    rules/gear_catalog.cpp
+    rules/home_catalog.cpp
+
+    src/collision.cpp
+    src/controllers/player_controller.cpp
+    src/core/system_scheduler.cpp
+    src/game_host.cpp
+    src/planet.cpp
+    src/save.cpp
+    src/scene_composer.cpp
     src/scene_manager.cpp
     src/scene_message.cpp
-    src/scene_composer.cpp
-    src/cartesian_scene.cpp
-    src/character_domain.cpp src/surface_residents.cpp
-    src/core/system_scheduler.cpp
     src/spatial/spatial_index.cpp
     src/spatial/spatial_system.cpp
-    src/actor/actor_runtime.cpp
-    src/actor/state_controller.cpp
-    src/actor/actor_simulation.cpp
-    src/actor/motion_policy.cpp
-    src/actor/actor_prediction.cpp
-    src/surface/actor_snapshot.cpp
-    src/actor/world_query.cpp
-    src/systems/action_system.cpp
-    src/controllers/player_controller.cpp
-    src/systems/inventory_system.cpp
-    src/systems/gear_catalog.cpp
-    src/systems/economy_system.cpp
-    src/systems/player_assets.cpp
-    src/systems/actor_lifecycle_system.cpp
-    src/systems/movement_system.cpp
-    src/systems/ability_system.cpp
-    src/systems/weapon_system.cpp
-    src/systems/combat_system.cpp
-    src/surface/combat_executor.cpp
-    src/systems/combat_geometry.cpp
-    src/surface/combat_sampling.cpp
-    src/systems/npc_system.cpp
-    src/systems/significance_system.cpp
-    src/systems/lod_system.cpp
-    src/systems/snapshot.cpp
-    src/systems/action/action_context.cpp
-    src/systems/action/action_queries.cpp
-    src/systems/action/ability_actions.cpp
-    src/systems/action/locomotion_actions.cpp
-    src/systems/action/equipment_actions.cpp
-    src/surface/projectiles.cpp
-    src/quickslots.cpp
-    src/player_view.cpp
-    src/collision.cpp
     src/sphere.cpp
-    src/config.cpp
-    src/save.cpp
-    src/systems/construction_system.cpp
-    src/systems/facility_system.cpp
-    src/systems/warehouse.cpp
-    src/systems/home_catalog.cpp
-    src/home_view.cpp
-    src/home.cpp
-    src/planet.cpp
-    src/ecology.cpp
+    src/surface/actor_snapshot.cpp
+    src/surface/combat_executor.cpp
+    src/surface/combat_sampling.cpp
+    src/surface/projectiles.cpp
     src/weather.cpp
-    src/game_rules.cpp
-    src/game_host.cpp
     src/world_save.cpp
 )

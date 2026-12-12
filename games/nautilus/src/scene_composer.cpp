@@ -1,7 +1,7 @@
 #include "gamekit/growth/growth.hpp"
 #include "nautilus/core/timing.hpp"
 #include "nautilus/scene_composer.hpp"
-#include "nautilus/cartesian_scene.hpp"
+#include "nautilus/ecs/world/cartesian_scene.hpp"
 #include <yaml-cpp/yaml.h>
 #include <stdexcept>
 namespace nautilus {

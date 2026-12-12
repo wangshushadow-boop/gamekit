@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/actor/actor_prediction.hpp"
+#include "nautilus/ecs/world/actor_prediction.hpp"
 namespace nautilus {
 // 地表本机预测/网络投影。当前文本编码仅属于地表协议，不是共享固定步的依赖。
 // 会话快照仅包含本角色可见的运动/动作状态与装备事实，不携带库存写权限或完整 Game。

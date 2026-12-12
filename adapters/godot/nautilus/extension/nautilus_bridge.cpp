@@ -13,7 +13,7 @@
 #include <chrono>
 #include <godot_cpp/variant/vector3.hpp>
 #include "nautilus/planet_geometry.hpp"
-#include "nautilus/actor/action_motion.hpp"
+#include "nautilus/rules/action_motion.hpp"
 #include <vector>
 #include <algorithm>
 #include <cstring>

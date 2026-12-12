@@ -76,8 +76,8 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
     std::span<const ActorItemFact> items){
     if(!actor.control||!actor.combat)return {};
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
-    const auto& i=*actor.control;const auto& c=*actor.combat;const auto& push=actor.push;
-    o<<actor_snapshot_version<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
+    const auto& i=*actor.control;const auto& c=*actor.combat;const auto& push=actor.reaction.push;
+    o<<actor_snapshot_version<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.behavior.mode<<' '<<actor.action.stance_<<' '<<actor.action.pending_item<<' ';
     write_vec(o,actor.pose.p);write_vec(o,actor.pose.f);
     o<<surface_height(actor)<<' '<<surface_vertical_speed(actor)<<' '<<surface_support_offset(actor)<<' ';
     write_optional(o,actor.requested_launch_velocity);
@@ -91,10 +91,10 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
     }
     o<<i.dodge_distance_m_<<' '<<i.dodge_invulnerable_s_<<' '<<i.dodge_curve_.size()<<' ';
     for(auto v:i.dodge_curve_)o<<v<<' ';
-    if(!write_effects(o,actor.effects))return {};
-    o<<push.push_remaining_m<<' '<<push.push_remaining_s<<' '<<actor.poise_damage<<' ';
+    if(!write_effects(o,actor.reaction.effects))return {};
+    o<<push.push_remaining_m<<' '<<push.push_remaining_s<<' '<<actor.reaction.poise_damage<<' ';
     write_vec(o,push.push_direction);
-    const auto state=actor.state.snapshot();write_slot(o,state.body);write_slot(o,state.equipment);
+    const auto state=actor.action.state.snapshot();write_slot(o,state.body);write_slot(o,state.equipment);
     o<<actor.attack_motion.remaining_m<<' '<<c.attack_input_held_<<' '<<c.attack_release_pending_<<' '
      <<c.attack_hold_s_<<' '<<c.attack_released_hold_s_<<' '<<c.attack_press_target_<<' '
      <<c.attack_windup_<<' '<<c.attack_active_<<' '<<c.attack_recovery_<<' '
@@ -105,7 +105,7 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
      <<std::quoted(c.attack_definition_?c.attack_definition_->id:std::string{})<<' ';
     o<<unsigned(c.sustained.kind)<<' '<<c.sustained.gear<<' '<<c.sustained.item<<' '<<c.sustained.age_s<<' '<<c.sustained.perfect_used<<' ';
     write_vec(o,c.action_direction_);
-    o<<c.melee_target_.value_or(0)<<' '<<c.projectile_target_<<' '<<actor.target_id<<' '<<actor.innate_target<<' '<<c.effect_started_<<' ';
+    o<<c.melee_target_.value_or(0)<<' '<<c.projectile_target_<<' '<<actor.ai.target_id<<' '<<actor.action.innate_target<<' '<<c.effect_started_<<' ';
     write_vec(o,actor.attack_motion.facing_from);write_vec(o,actor.attack_motion.facing_to);write_optional(o,actor.attack_motion.requested_facing);
     o<<bool(c.gather_target_)<<' ';if(c.gather_target_)o<<*c.gather_target_<<' ';
     o<<bool(c.aim_ray_)<<' ';if(c.aim_ray_){write_vec(o,c.aim_ray_->camera);write_vec(o,c.aim_ray_->direction);}
@@ -123,8 +123,8 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     uint32_t version=0;ActorId id=0;
     if(!(in>>version>>id)||version!=actor_snapshot_version||!id)return {};
     ActorPredictionState out(id);auto& a=out.actor;a.ensure_input();a.ensure_ability();
-    auto& i=*a.control;auto& c=*a.combat;auto& push=a.push;
-    if(!(in>>a.kind>>a.mode>>a.stance_>>a.pending_item)||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
+    auto& i=*a.control;auto& c=*a.combat;auto& push=a.reaction.push;
+    if(!(in>>a.kind>>a.behavior.mode>>a.action.stance_>>a.action.pending_item)||a.kind!=NAUTILUS_PLAYER||a.behavior.mode>NAUTILUS_RETURN||a.action.stance_>NAUTILUS_STEP_DODGE)return {};
     if(!read_vec(in,a.pose.p)||!read_vec(in,a.pose.f)||!valid_pose(a.pose)||
        !(in>>surface_height(a)>>surface_vertical_speed(a)>>surface_support_offset(a))||!nonnegative(surface_height(a))||
        !std::isfinite(surface_vertical_speed(a))||!std::isfinite(surface_support_offset(a)))return {};
@@ -146,15 +146,15 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     if(!(in>>i.dodge_distance_m_>>i.dodge_invulnerable_s_>>count)||count>NAUTILUS_MOTION_CURVE_MAX||
        !nonnegative(i.dodge_distance_m_)||!nonnegative(i.dodge_invulnerable_s_))return {};
     i.dodge_curve_.resize(count);for(auto& v:i.dodge_curve_)if(!(in>>v)||!nonnegative(v)||v>1)return {};
-    if(!read_effects(in,a.effects)||!(in>>push.push_remaining_m>>push.push_remaining_s>>a.poise_damage)||
-       !nonnegative(push.push_remaining_m)||!nonnegative(push.push_remaining_s)||!nonnegative(a.poise_damage)||
+    if(!read_effects(in,a.reaction.effects)||!(in>>push.push_remaining_m>>push.push_remaining_s>>a.reaction.poise_damage)||
+       !nonnegative(push.push_remaining_m)||!nonnegative(push.push_remaining_s)||!nonnegative(a.reaction.poise_damage)||
        !read_vec(in,push.push_direction))return {};
     StateController::Snapshot state;
     if(!read_slot(in,state.body,a.id)||!read_slot(in,state.equipment,a.id))return {};
     if(state.body.timeline.id!=0&&state.body.timeline.id!=NAUTILUS_PRIMARY_ACTION&&state.body.timeline.id!=NAUTILUS_ATTACK_PRESS&&
        state.body.timeline.id!=NAUTILUS_DODGE_FORWARD&&state.body.timeline.id!=NAUTILUS_STEP_EVADE&&!is_innate_action(state.body.timeline.id))return {};
     if(state.equipment.timeline.id&&state.equipment.timeline.id!=NAUTILUS_QUICKSLOT_1)return {};
-    a.state.configure(rules.groups);if(!a.state.restore(state))return {};
+    a.action.state.configure(rules.groups);if(!a.action.state.restore(state))return {};
     unsigned channel=0,input_channel=0,sustained=0;std::string action;
     if(!(in>>a.attack_motion.remaining_m>>c.attack_input_held_>>c.attack_release_pending_>>c.attack_hold_s_>>
          c.attack_released_hold_s_>>c.attack_press_target_>>c.attack_windup_>>c.attack_active_>>c.attack_recovery_>>
@@ -176,7 +176,7 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
        sustained>unsigned(AbilityKind::aim)||!nonnegative(c.sustained.age_s)||!read_vec(in,c.action_direction_))return {};
     c.sustained.kind=static_cast<AbilityKind>(sustained);
     ActorId melee=0;bool gathering=false,aiming=false;
-    if(!(in>>melee>>c.projectile_target_>>a.target_id>>a.innate_target>>c.effect_started_)||
+    if(!(in>>melee>>c.projectile_target_>>a.ai.target_id>>a.action.innate_target>>c.effect_started_)||
         !read_vec(in,a.attack_motion.facing_from)||!read_vec(in,a.attack_motion.facing_to)||!read_optional(in,a.attack_motion.requested_facing)||!(in>>gathering))return {};
     if(melee)c.melee_target_=melee;
     if(gathering){EntityId resource=0;if(!(in>>resource)||!resource||resource>max_entity_id)return {};c.gather_target_=resource;}
@@ -201,7 +201,7 @@ nautilus_motion_state capture_surface_motion(const ActorRuntime& actor)noexcept{
     const auto& jump=actor.jump_motion;
     nautilus_motion_state out{actor.pose.p,actor.pose.f,surface_height(actor),surface_vertical_speed(actor),surface_support_offset(actor),
         uint32_t(jump.air_jump_ready_),uint32_t(jump.air_jump_press_),jump.jump_charge_s_};
-    const auto& t=actor.state.body();
+    const auto& t=actor.action.state.body();
     if(actor.control&&(t.id()==NAUTILUS_DODGE_FORWARD||t.id()==NAUTILUS_STEP_EVADE)&&!t.complete()){
         const auto& input=*actor.control;
         out.dodge_command=t.id();out.dodge_elapsed_s=t.elapsed();out.dodge_duration_s=t.duration();
@@ -213,7 +213,7 @@ nautilus_motion_state capture_surface_motion(const ActorRuntime& actor)noexcept{
 nautilus_actor_combat_frame sample_surface_actor_combat(const ActorRuntime& a,const ActionSystem& actions,
     const WeaponSystem& weapons,const CombatGeometry& geometry,Vec3 foot) noexcept {
     nautilus_actor_combat_frame row{};const auto state=actions.attack_state(a);
-    row.id=a.id;row.height_m=surface_height(a);row.stance=a.stance_;row.stage=state.stage;row.flags=(a.control->flags_&~uint32_t(NAUTILUS_INPUT_BOW_AIM))|(actions.aim_active(a)?uint32_t(NAUTILUS_INPUT_BOW_AIM):0u);
+    row.id=a.id;row.height_m=surface_height(a);row.stance=a.action.stance_;row.stage=state.stage;row.flags=(a.control->flags_&~uint32_t(NAUTILUS_INPUT_BOW_AIM))|(actions.aim_active(a)?uint32_t(NAUTILUS_INPUT_BOW_AIM):0u);
     row.dodge_phase=actions.dodge_elapsed(a)<0?-1.:std::clamp(actions.dodge_elapsed(a)/actions.dodge_duration(a),0.,1.);
     row.switch_phase=actions.switch_phase(a);
     row.elapsed_s=state.elapsed_s;row.duration_s=state.duration_s;row.windup_s=state.windup_s;row.active_s=state.active_s;

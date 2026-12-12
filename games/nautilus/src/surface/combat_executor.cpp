@@ -1,7 +1,7 @@
 #include "nautilus/surface/spatial_rules.hpp"
-#include "nautilus/actor/actor_simulation.hpp"
+#include "nautilus/ecs/systems/actor_simulation.hpp"
 #include "nautilus/surface/combat_executor.hpp"
-#include "nautilus/systems/combat_relations.hpp"
+#include "nautilus/rules/combat_relations.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -29,7 +29,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     const auto* innate=innate_active?innate_ability(a.kind):nullptr;
     if(!gear&&!innate)return false;
     if(shield_tested&&shield_contact&&!guard_available(b,arrow?scale(arrow->flight.direction,-1):sub(a.pose.p,b.pose.p)))return false;
-    if(!arrow&&((gear&&a.state.body().id()!=NAUTILUS_PRIMARY_ACTION)||(!gear&&a.state.body().id()!=innate_contact_action)))return false;
+    if(!arrow&&((gear&&a.action.state.body().id()!=NAUTILUS_PRIMARY_ACTION)||(!gear&&a.action.state.body().id()!=innate_contact_action)))return false;
     const auto impact_scale=innate?innate->impact_scale:(arrow?arrow->impact_scale:attack->attack_impact_scale_);
     HitFacts hit;
     hit.projectile=action_system_.has_projectile(gear);
@@ -84,8 +84,8 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
             const auto dead_id=b.id;
             effects_.respawn(effects_.user,to);
             for(auto& animal:actors_){
-                if((animal.target_id==dead_id||animal.innate_target==dead_id)&&innate_ability(animal.kind)&&animal.mode!=NAUTILUS_REST&&animal.mode!=NAUTILUS_IDLE){
-                    animal.record_disengage("目标死亡");
+                if((animal.ai.target_id==dead_id||animal.action.innate_target==dead_id)&&innate_ability(animal.kind)&&animal.behavior.mode!=NAUTILUS_REST&&animal.behavior.mode!=NAUTILUS_IDLE){
+                    animal.ai.record_disengage("目标死亡");
                     animal.set_mode(NAUTILUS_RETURN,0);
                 }
             }
@@ -93,7 +93,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
         }
         else{
             // 死亡位置保留到重生，不再瞬移回巢；死亡不继续执行硬直位移。
-            b.record_disengage("自身死亡");
+            b.ai.record_disengage("自身死亡");
             b.set_mode(NAUTILUS_REST,config_.rest);effects_.say(effects_.user,NAUTILUS_ANIMAL_REST);
         }
     }else if(player_target)effects_.say(effects_.user,result.blocked?NAUTILUS_BLOCKED:NAUTILUS_HURT);
@@ -101,7 +101,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
         b.pose.f=scale(toward(b.pose.p,a.pose.p),-1);b.set_mode(NAUTILUS_FLEE,1.2);effects_.say(effects_.user,NAUTILUS_RABBIT_FLEE);
     }else if(innate_ability(b.kind)&&!action_system_.preferred_attack_gear(b)&&
              (!a.player_controlled()||dist<=config_.beast_charge_start_m)&&(!arrow||(in_enemy_view(b.pose,a.pose.p)&&visible(b.pose.p,a.pose.p)))&&
-             ((impact_flags&NAUTILUS_IMPACT_STAGGER)||b.mode==NAUTILUS_IDLE)){
+             ((impact_flags&NAUTILUS_IMPACT_STAGGER)||b.behavior.mode==NAUTILUS_IDLE)){
         // 硬直冷却内的轻击不会重新开始已在执行的反击前摇或冲撞。
         effects_.prepare_npc(effects_.user,b.id,a.id);
     }
@@ -115,19 +115,19 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
             advance(clue,config_.enemy_search_radius_m/config_.radius);
         }else clue=a.pose;
         const auto alert=[&](ActorRuntime& npc){
-            if(npc.target_id!=a.id)npc.record_disengage("转向新的攻击者");
-            if(innate_ability(npc.kind)&&(npc.target_id!=a.id||npc.mode==NAUTILUS_IDLE||npc.mode==NAUTILUS_RETURN))
+            if(npc.ai.target_id!=a.id)npc.ai.record_disengage("转向新的攻击者");
+            if(innate_ability(npc.kind)&&(npc.ai.target_id!=a.id||npc.behavior.mode==NAUTILUS_IDLE||npc.behavior.mode==NAUTILUS_RETURN))
                 npc.set_mode(NAUTILUS_CHASE);
-            npc.target_id=a.id;
-            const auto started=npc.pursuit.sight.target()==a.id?npc.pursuit.started:std::nullopt;
-            npc.pursuit={};
-            npc.pursuit.started=started;
+            npc.ai.target_id=a.id;
+            const auto started=npc.ai.pursuit.sight.target()==a.id?npc.ai.pursuit.started:std::nullopt;
+            npc.ai.pursuit={};
+            npc.ai.pursuit.started=started;
             // 初始警报使用刻度 0，后续真实目击才允许向同伴更新线索。
-            npc.pursuit.sight.observe(a.id,clue,0);
-            npc.pursuit.retaliating=true;
+            npc.ai.pursuit.sight.observe(a.id,clue,0);
+            npc.ai.pursuit.retaliating=true;
             // 受击和同伴警报可以来自背后。先转向线索，再按视野确认目标。
             // 已开始的冲撞保持原方向。
-            if(npc.state.body().id()!=innate_contact_action&&npc.state.body().id()!=innate_windup_action){
+            if(npc.action.state.body().id()!=innate_contact_action&&npc.action.state.body().id()!=innate_windup_action){
                 if(distance(npc.pose.p,clue.p)>.001)npc.pose.f=toward(npc.pose.p,clue.p);
                 else if(estimated)npc.pose.f=clue.f;
             }
@@ -136,7 +136,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
         const double range=config_.enemy_assist_range_m;
         if(range>0)for(auto i:spatial_system_.actors_near(b.pose.p,range,actors_.size())){
             auto& npc=actors_[i];
-            if(npc.id==b.id||!npc.ai_controlled()||npc.kind==NAUTILUS_RABBIT||npc.mode==NAUTILUS_REST||
+            if(npc.id==b.id||!npc.ai_controlled()||npc.kind==NAUTILUS_RABBIT||npc.behavior.mode==NAUTILUS_REST||
                distance(b.pose.p,npc.pose.p)>range)continue;
             const auto ally=characters_.get_snapshot(npc.id);
             if(ally&&ally.value.alive&&friendly(ally.value.faction,target.faction))alert(npc);
@@ -147,7 +147,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
 bool SurfaceCombatExecutor::commit_contact(ActorRuntime& source,ActorId target){
     const auto a=actors_.index_of(source.id),b=actors_.index_of(target);
     const auto* ability=innate_ability(source.kind);
-    return a&&b&&ability&&source.state.body().id()==innate_contact_action&&
+    return a&&b&&ability&&source.action.state.body().id()==innate_contact_action&&
         distance(source.pose.p,actors_[*b].pose.p)<ability->contact_range_m&&resolve_hit(*a,*b);
 }
 std::optional<MotionTarget> SurfaceCombatExecutor::motion_target(const ActorRuntime& source,ActorId id)const{
@@ -155,11 +155,11 @@ std::optional<MotionTarget> SurfaceCombatExecutor::motion_target(const ActorRunt
     if(!target)return {};
     const auto& a=*target;
     return MotionTarget{a.id,a.pose.p,surface_actor_frame(a,config_.radius,planet_.height(a.pose.p)),
-        a.mode!=NAUTILUS_REST&&action_system_.can_attack(source.id,id),visible(source.pose.p,a.pose.p),a.kind};
+        a.behavior.mode!=NAUTILUS_REST&&action_system_.can_attack(source.id,id),visible(source.pose.p,a.pose.p),a.kind};
 }
 void SurfaceCombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick){
-    if(!tick.active_window||!owner.combat||owner.state.body().id()!=NAUTILUS_PRIMARY_ACTION||
-       owner.state.body().serial()!=tick.serial)return;
+    if(!tick.active_window||!owner.combat||owner.action.state.body().id()!=NAUTILUS_PRIMARY_ACTION||
+       owner.action.state.body().serial()!=tick.serial)return;
     const auto source=actors_.index_of(owner.id);if(!source)return;
     const auto& combat=*owner.combat;
     auto& ledger=combat_system_.action_commit(owner.id,tick.serial);
@@ -179,14 +179,14 @@ void SurfaceCombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick
                 const auto id=owner.id;
                 const double end=combat.attack_windup_+combat.attack_active_;
                 sampled_sweep(owner,std::clamp(tick.previous,combat.attack_windup_,end),std::clamp(tick.elapsed,combat.attack_windup_,end));
-                if(owner.id!=id||owner.state.body().id()!=NAUTILUS_PRIMARY_ACTION||
-                   owner.state.body().serial()!=tick.serial)return;
+                if(owner.id!=id||owner.action.state.body().id()!=NAUTILUS_PRIMARY_ACTION||
+                   owner.action.state.body().serial()!=tick.serial)return;
                 auto& hit=combat_system_.action_commit(owner.id,tick.serial);
                 if(tick.last_active&&!hit.finish_notified){hit.finish_notified=true;if(!hit.landed)effects_.say(effects_.user,NAUTILUS_MISS);}
             }else if(tick.first_active&&!ledger.once_committed){
                 ledger.once_committed=true;
                 const auto target=action_system_.melee_target_index(owner);
-                if(target&&actors_[*target].mode!=NAUTILUS_REST&&resolve_hit(*source,*target))return;
+                if(target&&actors_[*target].behavior.mode!=NAUTILUS_REST&&resolve_hit(*source,*target))return;
                 if(owner.player_controlled())effects_.say(effects_.user,NAUTILUS_MISS);
             }
             break;

@@ -1,6 +1,6 @@
 #pragma once
 #include "nautilus/scene_composer.hpp"
-#include "nautilus/game_rules.hpp"
+#include "nautilus/rules/game_rules.hpp"
 #include "gamekit/simulation/executor.hpp"
 #include <future>
 

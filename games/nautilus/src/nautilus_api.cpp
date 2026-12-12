@@ -1,5 +1,5 @@
 #include "nautilus/game_host.hpp"
-#include "nautilus/actor/action_motion.hpp"
+#include "nautilus/rules/action_motion.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>

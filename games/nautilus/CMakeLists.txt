@@ -33,7 +33,7 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
         "${GAMEKIT_ROOT}/modules/physics/include/gamekit/physics/*.hpp")
     list(APPEND nautilus_headers ${module_headers})
     set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
-        tests/local_players_test.cpp tests/combat_geometry_test.cpp tests/combatants_test.cpp tests/dynamic_gear_test.cpp tests/shared_combat_test.cpp tests/system_boundaries_test.cpp tests/inventory_revision_test.cpp tests/lod_test.cpp tests/scheduler_test.cpp tests/spatial_index_test.cpp tests/performance_benchmark.cpp tests/state_controller_test.cpp tests/ability_test.cpp tests/actor_runtime_test.cpp tests/actor_simulation_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/instance_test.cpp tests/scene_ownership_test.cpp tests/scene_parallel_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
+        tests/local_players_test.cpp tests/combat_geometry_test.cpp tests/combatants_test.cpp tests/dynamic_gear_test.cpp tests/shared_combat_test.cpp tests/system_boundaries_test.cpp tests/inventory_revision_test.cpp tests/lod_test.cpp tests/scheduler_test.cpp tests/spatial_index_test.cpp tests/performance_benchmark.cpp tests/state_controller_test.cpp tests/ability_test.cpp tests/actor_runtime_test.cpp tests/actor_world_test.cpp tests/actor_simulation_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/instance_test.cpp tests/scene_ownership_test.cpp tests/scene_parallel_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
         APPEND PROPERTY OBJECT_DEPENDS "${nautilus_headers}")
     set_property(SOURCE tests/interest_test.cpp APPEND PROPERTY OBJECT_DEPENDS
         "${nautilus_headers};${CMAKE_CURRENT_SOURCE_DIR}/server/interest.hpp")
@@ -165,6 +165,9 @@ if(BUILD_TESTING)
     add_executable(nautilus_ability_test tests/ability_test.cpp)
     target_link_libraries(nautilus_ability_test PRIVATE nautilus_core)
     add_test(NAME nautilus.abilities COMMAND nautilus_ability_test "${SCENARIO}")
+    add_executable(nautilus_actor_world_test tests/actor_world_test.cpp)
+    target_link_libraries(nautilus_actor_world_test PRIVATE nautilus_core)
+    add_test(NAME nautilus.actor_world COMMAND nautilus_actor_world_test)
     add_executable(nautilus_actor_runtime_test tests/actor_runtime_test.cpp)
     target_link_libraries(nautilus_actor_runtime_test PRIVATE nautilus_core)
     add_test(NAME nautilus.actor_runtime COMMAND nautilus_actor_runtime_test)

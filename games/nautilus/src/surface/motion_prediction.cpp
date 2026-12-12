@@ -1,7 +1,7 @@
 #include "nautilus/surface/actor_snapshot.hpp"
 #include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/surface/planet_collision_scene.hpp"
-#include "nautilus/actor/actor_simulation.hpp"
+#include "nautilus/ecs/systems/actor_simulation.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include <memory>
 #include <limits>
@@ -216,7 +216,7 @@ nautilus_error nautilus_motion_scene_actor_input(nautilus_motion_scene* scene,Ve
     if(!scene||!scene->prediction||flags>63||!valid_input_direction(movement)||!valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
     try{
         auto& p=*scene->prediction;auto& actor=p.actor();
-        if(!p.core.facts().alive||actor.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
+        if(!p.core.facts().alive||actor.behavior.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
         if(item)return p.core.actions().queue_switch(actor,item);
         if(command==actor_cancel_ability_command)
             return ActorInputController::submit_motion(actor,{}, {},0,actor_cancel_ability_command,0,bool(update_continuous));

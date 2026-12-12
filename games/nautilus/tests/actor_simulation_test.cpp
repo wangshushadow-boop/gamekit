@@ -1,7 +1,7 @@
 // 共享固定步的全局屏障、角色顺序、实例时钟与单角色模式，不依赖 Game 或引擎。
 #include "nautilus/surface/actor_snapshot.hpp"
 #include "nautilus/surface/spatial_rules.hpp"
-#include "nautilus/actor/actor_simulation.hpp"
+#include "nautilus/ecs/systems/actor_simulation.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -10,12 +10,12 @@ using namespace nautilus;
 
 namespace {
 double cooldown(const ActorRuntime& actor){
-    for(const auto& effect:actor.effects.instances())
+    for(const auto& effect:actor.reaction.effects.instances())
         if(effect.definition.id==timed::hit_stun_cooldown)return effect.remaining_s;
     return 0;
 }
 struct Probe {
-    ActorRegistry& actors;
+    ActorWorld& actors;
     std::vector<std::string> events;
     void record(const char* phase,ActorId id=0){
         events.push_back(id?std::string(phase)+std::to_string(id):std::string(phase));
@@ -29,18 +29,14 @@ int main(int argc,char** argv){
     const auto config=load_config(root/"world.yaml");
     AbilitySystem abilities;abilities.load(root);
     WeaponSystem weapons;weapons.load(root,abilities);
-    ActorRegistry actors;
+    ActorWorld actors;
     for(ActorId id:{1,2,4})CHECK(actors.append(ActorRuntime(id)));
     CHECK(actors.append(ActorRuntime(5,{ControllerKind::ai})));
     for(size_t i=0;i<3;++i){
         auto& actor=actors[i];actor.ensure_input();actor.ensure_ability();
         CHECK(actors.acquire(actor.id,i+1,i+1));
     }
-    actors[2].mode=NAUTILUS_REST;
-    // 未注册行只用于独立模拟，不允许混入已发布的编号索引。
-    ActorRuntime absent;absent.ensure_input();
-    absent.control->actions_.push_back({NAUTILUS_INTERACT});
-    timed::apply(absent.effects,timed::hit_stun_cooldown,.1);
+    actors[2].behavior.mode=NAUTILUS_REST;
     Probe probe{actors,{}};
     const auto gear=uint32_t(NAUTILUS_GEAR_SWORD+1);
     ActionAccess access{
@@ -66,19 +62,19 @@ int main(int argc,char** argv){
     const auto denied=actions.request_ability({actors[0].id,90002,InputChannel::primary,AbilityIntent::press,false});
     CHECK(pending.status==ActionRequestStatus::awaiting_authority&&pending.code()==NAUTILUS_NOT_READY);
     CHECK(denied.status==ActionRequestStatus::rejected&&denied.code()==NAUTILUS_DENIED);
-    CHECK(!actors[0].state.body().active());
+    CHECK(!actors[0].action.state.body().active());
     for(size_t i=0;i<2;++i){
         auto& actor=actors[i];
         CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,UINT64_MAX,{},actor.id}));
-        const auto& t=actor.state.body();
+        const auto& t=actor.action.state.body();
         CHECK(t.active()&&t.duration()>motion_step_s);
         // 最后一个固定步必须先完成碰撞和效果提交，再收招。
-        actor.state.advance(ActionGroup::body, t.duration()-motion_step_s);
+        actor.action.state.advance(ActionGroup::body, t.duration()-motion_step_s);
         actor.control->actions_.push_back({NAUTILUS_INTERACT,0,{},actor.id});
-        timed::apply(actor.effects,timed::hit_stun_cooldown,.1);
+        timed::apply(actor.reaction.effects,timed::hit_stun_cooldown,.1);
     }
     actors[2].control->actions_.push_back({NAUTILUS_INTERACT,0,{},actors[2].id});
-    timed::apply(actors[2].effects,timed::hit_stun_cooldown,.1);
+    timed::apply(actors[2].reaction.effects,timed::hit_stun_cooldown,.1);
     ActorSimulation simulation;
     const ActorSimulationPorts ports{
         {&probe,
@@ -95,8 +91,8 @@ int main(int argc,char** argv){
         {},
         {&probe,[](void* u,ActorRuntime& a,const AbilityTick& tick){
                 CHECK(tick.execution.is_weapon());
-                CHECK(a.state.body().active()&&a.state.body().complete());
-                CHECK(tick.serial==a.state.body().serial());
+                CHECK(a.action.state.body().active()&&a.action.state.body().complete());
+                CHECK(tick.serial==a.action.state.body().serial());
                 CHECK(std::abs(tick.elapsed-tick.previous-motion_step_s)<1e-9);
                 static_cast<Probe*>(u)->record("commit",a.id);
             }
@@ -108,25 +104,26 @@ int main(int argc,char** argv){
         [](void* u,double dt){
             CHECK(dt==motion_step_s);
             auto& p=*static_cast<Probe*>(u);
-            CHECK(p.actors[0].state.body().complete()&&p.actors[1].state.body().complete());
+            CHECK(p.actors[0].action.state.body().complete()&&p.actors[1].action.state.body().complete());
             p.record("world");
         }
     };
     auto missing=ports;missing.motion.submit=nullptr;
-    const auto progress=actors[0].state.body().elapsed();
+    const auto progress=actors[0].action.state.body().elapsed();
     try{ActorSimulation::advance_motion(actors[0],actions,missing.motion,missing.world);CHECK(false);}
     catch(const std::invalid_argument&){}
     try{simulation.step(actors,actions,missing);CHECK(false);}catch(const std::invalid_argument&){}
-    CHECK(actors[0].state.body().elapsed()==progress);
+    CHECK(actors[0].action.state.body().elapsed()==progress);
     CHECK(probe.events.empty()&&actors[0].control->actions_.size()==1&&cooldown(actors[0])==.1);
-    simulation.step(std::span<ActorRuntime>(&absent,1),actions,{ports.motion,ports.world,ports.effects});
-    CHECK(absent.control->actions_.size()==1&&cooldown(absent)==.1);
+    // 已离场或无效的编号不能回退成全场推进。
+    for(ActorId absent:{0,3})simulation.step(actors,actions,ports,nullptr,absent);
+    CHECK(probe.events.empty()&&actors[0].control->actions_.size()==1&&cooldown(actors[0])==.1);
     simulation.step(actors,actions,ports);
     const std::vector<std::string> expected{"input2","input1","refresh","facts1","motion1","facts2","motion2",
         "commit2","commit1","after","world"};
     CHECK(probe.events==expected);
     for(size_t i=0;i<2;++i){
-        CHECK(!actors[i].state.body().active());
+        CHECK(!actors[i].action.state.body().active());
         CHECK(std::abs(cooldown(actors[i])-.08)<1e-9);
     }
     CHECK(actors[2].control->actions_.size()==1);
@@ -135,12 +132,17 @@ int main(int argc,char** argv){
     probe.events.clear();
     auto& actor=actors[0];
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,UINT64_MAX,{},actor.id}));
-    const auto& timeline=actor.state.body();
-    actor.state.advance(ActionGroup::body, timeline.duration()-motion_step_s);
+    const auto& timeline=actor.action.state.body();
+    actor.action.state.advance(ActionGroup::body, timeline.duration()-motion_step_s);
     const ActorSimulationPorts one{ports.motion,ports.world,ports.effects};
-    simulation.step(std::span<ActorRuntime>(&actor,1),actions,one);
+    actors[1].control->actions_.push_back({NAUTILUS_INTERACT,0,{},actors[1].id});
+    const auto other_cooldown=cooldown(actors[1]),rest_cooldown=cooldown(actors[2]);
+    simulation.step(actors,actions,one,nullptr,actor.id);
     const std::vector<std::string> expected_one{"facts1","motion1","commit1"};
     CHECK(probe.events==expected_one&&!timeline.active());
+    CHECK(actors[1].control->actions_.size()==1&&cooldown(actors[1])==other_cooldown);
+    CHECK(cooldown(actors[2])==rest_cooldown);
+    actors[1].control->actions_.clear();
 
     // 真实攻击规则建立接敌预算：物理端口只返回实际位移，每个 tick 恰好提交一次。
     actor.pose=Pose{};
@@ -179,13 +181,13 @@ int main(int argc,char** argv){
     CHECK(actor.combat->melee_target_==2&&actor.attack_motion.remaining_m>.5);
     const auto initial=actor.pose.p;
     const double budget=actor.attack_motion.remaining_m,elapsed=timeline.elapsed();
-    simulation.step(std::span<ActorRuntime>(&actor,1),actions,walking);
+    simulation.step(actors,actions,walking,nullptr,actor.id);
     CHECK(motion.calls==1&&actor.attack_motion.remaining_m<budget&&angular(actor.pose.p,initial)>0);
     CHECK(timeline.elapsed()==elapsed);
     // AOI 尚未提供目标时，保留接敌状态，不凭空补充敌人位置。
     motion.known=false;
     const double remaining=actor.attack_motion.remaining_m;
-    simulation.step(std::span<ActorRuntime>(&actor,1),actions,walking);
+    simulation.step(actors,actions,walking,nullptr,actor.id);
     CHECK(motion.calls==2&&actor.attack_motion.remaining_m==remaining&&timeline.elapsed()==elapsed);
     // 同 tick 中断并恢复：接敌目标、预算、攻击朝向、缓冲输入都必须原样恢复。
     actor.control->actions_.push_back({NAUTILUS_INTERACT,0,{},actor.id});
@@ -211,15 +213,15 @@ int main(int argc,char** argv){
     CHECK(!decode_surface_actor_snapshot(resource_snapshot(0),rules));
     CHECK(!decode_surface_actor_snapshot(resource_snapshot(max_entity_id+1),rules));
     actor.combat->gather_target_.reset();
-    timed::apply(actor.effects,timed::super_armor,.5);
-    actor.effects.advance(.1);
+    timed::apply(actor.reaction.effects,timed::super_armor,.5);
+    actor.reaction.effects.advance(.1);
     const auto snapshot=encode_surface_actor_snapshot(actor,{true,100.f,100.f,6.f,"settlers"},items,gears,{});
     auto restored=decode_surface_actor_snapshot(snapshot,rules);
     CHECK(restored&&restored->actor.combat->melee_target_==actor.combat->melee_target_);
-    CHECK(restored->actor.effects.capture()==actor.effects.capture());
-    CHECK(restored->actor.effects.tags()&action_tags::super_armor);
-    CHECK(restored->actor.effects.advance(.4)&&!restored->actor.effects.contains(timed::super_armor));
-    CHECK(actor.effects.remove_by_effect(timed::super_armor)==1);
+    CHECK(restored->actor.reaction.effects.capture()==actor.reaction.effects.capture());
+    CHECK(restored->actor.reaction.effects.tags()&action_tags::super_armor);
+    CHECK(restored->actor.reaction.effects.advance(.4)&&!restored->actor.reaction.effects.contains(timed::super_armor));
+    CHECK(actor.reaction.effects.remove_by_effect(timed::super_armor)==1);
     CHECK(restored->actor.attack_motion.remaining_m==remaining);
     CHECK(restored->actor.attack_motion.facing_to.x==actor.attack_motion.facing_to.x);
     CHECK(restored->actor.control->actions_.size()==1);
@@ -230,7 +232,7 @@ int main(int argc,char** argv){
     actor.control->actions_.clear();
     // 实际碰撞阻挡后立即结束接敌，开始推进攻击时钟，不补做第二次物理。
     motion.known=true;motion.blocked=true;
-    simulation.step(std::span<ActorRuntime>(&actor,1),actions,walking);
+    simulation.step(actors,actions,walking,nullptr,actor.id);
     CHECK(motion.calls==3&&actor.attack_motion.remaining_m==0&&timeline.elapsed()>elapsed);
     // 预测没有效果回调也必须消费同一个有效段，不能由权威命中改变动作生命周期。
     actions.cancel_attack(actor);

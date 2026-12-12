@@ -1,6 +1,6 @@
-#include "nautilus/systems/spatial_system.hpp"
+#include "nautilus/ecs/systems/spatial_system.hpp"
 namespace nautilus {
-void SpatialSystem::rebuild(const ActorRegistry& actors,std::span<const nautilus_bush> bushes,std::span<const nautilus_resource> resources){
+void SpatialSystem::rebuild(const ActorWorld& actors,std::span<const nautilus_bush> bushes,std::span<const nautilus_resource> resources){
     cells_.configure(scheduler_.config().cell_m,scheduler_.config().spatial_index);
     cells_.clear(Layer::actor);cells_.clear(Layer::nest);cells_.clear(Layer::bush);cells_.clear(Layer::resource);
     sync_actors(actors);
@@ -8,21 +8,21 @@ void SpatialSystem::rebuild(const ActorRegistry& actors,std::span<const nautilus
     for(size_t i=0;i<resources.size();++i)cells_.put(resources[i].id,resources[i].p,Layer::resource,i);
     invalidate_obstacles();
 }
-void SpatialSystem::sync_actors(const ActorRegistry& actors){
+void SpatialSystem::sync_actors(const ActorWorld& actors){
     // 角色插入或离场可能使数组位置变化，按实体编号更新映射，保留未移动的格。
     observers_.clear();
     for(size_t i=0;i<actors.size();++i)register_actor(actors[i],i);
 }
 void SpatialSystem::register_actor(const ActorRuntime& actor,size_t slot){
     cells_.put(actor.id,actor.pose.p,Layer::actor,slot);
-    cells_.put(SceneLayers::anchor|actor.id,actor.nest.p,Layer::nest,slot);
+    cells_.put(SceneLayers::anchor|actor.id,actor.spawn.nest.p,Layer::nest,slot);
     if(actor.character||actor.player_controlled())observers_.push_back(slot);
 }
 void SpatialSystem::remove_actor(ActorId id){
     cells_.erase(id);
     cells_.erase(SceneLayers::anchor|id);
 }
-void SpatialSystem::update_actor(const ActorRegistry& actors,const ActorRuntime& actor){
+void SpatialSystem::update_actor(const ActorWorld& actors,const ActorRuntime& actor){
     cells_.put(actor.id,actor.pose.p,Layer::actor,actors.index_of(actor.id).value());
 }
 std::vector<size_t> SpatialSystem::nearby(Layer type,Vec3 p,double range,size_t count)const{

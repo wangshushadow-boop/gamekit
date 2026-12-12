@@ -2,7 +2,7 @@
 namespace nautilus {
 nautilus_error ActorInputController::submit(ActorRuntime& actor,int32_t walk,int32_t steer,uint32_t flags,uint32_t action,ActorId locked_id){
     if(!actor.id)return NAUTILUS_INVALID_ARGUMENT;
-    if(!actor.present()||actor.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
+    if(!actor.present()||actor.behavior.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
     if(walk<-1||walk>1||steer<-1||steer>1||flags>63||(action!=actor_switch_command&&action!=actor_cancel_ability_command&&action>NAUTILUS_DODGE_FORWARD&&(action<NAUTILUS_HEAVY_ATTACK||action>NAUTILUS_SECONDARY_HEAVY_ATTACK)))return NAUTILUS_INVALID_ARGUMENT;
     actor.ensure_input();auto& state=*actor.control;
     if(action&&state.actions_.size()>=64)return NAUTILUS_QUEUE_FULL;
@@ -13,7 +13,7 @@ nautilus_error ActorInputController::submit(ActorRuntime& actor,int32_t walk,int
 nautilus_error ActorInputController::submit_motion(ActorRuntime& actor,Vec3 movement,Vec3 facing,uint32_t flags,uint32_t action,
                                                    ActorId target,bool update_continuous){
     if(!actor.present()||!valid_input_direction(movement)||!valid_input_direction(facing))return NAUTILUS_INVALID_ARGUMENT;
-    if(actor.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
+    if(actor.behavior.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
     actor.ensure_input();
     if(!update_continuous){
         if(!action)return NAUTILUS_DENIED;

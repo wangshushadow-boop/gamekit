@@ -1,9 +1,9 @@
 #include "nautilus/surface/motion_state.hpp"
 // 玩家与 NPC 共享武器动作的独立集成场景，不依赖 Game、Godot 或玩家专属控制器。
 #include "nautilus/surface/spatial_rules.hpp"
-#include "nautilus/actor/actor_simulation.hpp"
+#include "nautilus/ecs/systems/actor_simulation.hpp"
 #include "nautilus/surface/combat_executor.hpp"
-#include "nautilus/systems/npc_system.hpp"
+#include "nautilus/ecs/systems/npc_system.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include <cmath>
 #include "gamekit/character/template_loader.hpp"
@@ -25,7 +25,7 @@ int main(int argc,char** argv){
         CHECK(characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     }
     SceneEntities entities;
-    ActorRegistry actors;
+    ActorWorld actors;
     const char* factions[]={"settlers","raiders","settlers","raiders","settlers"};
     for(size_t i=0;i<std::size(factions);++i){
         const auto id=entities.spawn(i==4?EntityKind::monster:EntityKind::npc);
@@ -34,11 +34,11 @@ int main(int argc,char** argv){
         sync_surface_motion(actors[i]);actors[i].kind=i==4?NAUTILUS_BEAST:NAUTILUS_PLAYER; // 人形测试复用现有模板，不生成新游戏内容
     }
     actors[0].ensure_input();actors[0].ensure_ability();CHECK(actors.acquire(actors[0].id,1,1));
-    actors[0].pose=actors[0].nest=place(20,0,config.radius);
-    actors[1].pose=actors[1].nest=place(0,0,config.radius);
-    actors[2].pose=actors[2].nest=place(0,-1,config.radius);
-    actors[3].pose=actors[3].nest=place(1.8,-1,config.radius);
-    actors[4].pose=actors[4].nest=place(0,-10,config.radius);
+    actors[0].pose=actors[0].spawn.nest=place(20,0,config.radius);
+    actors[1].pose=actors[1].spawn.nest=place(0,0,config.radius);
+    actors[2].pose=actors[2].spawn.nest=place(0,-1,config.radius);
+    actors[3].pose=actors[3].spawn.nest=place(1.8,-1,config.radius);
+    actors[4].pose=actors[4].spawn.nest=place(0,-10,config.radius);
     auto& player=actors[0];auto& raider=actors[1];auto& target=actors[2];auto& archer=actors[3];auto& beast=actors[4];
     raider.pose.f=toward(raider.pose.p,target.pose.p);
     InventorySystem inventory(characters,config);inventory.load_templates(root);
@@ -79,7 +79,7 @@ int main(int argc,char** argv){
     const ActorSimulationPorts simulation_ports{movement.simulation_port(),battle.world_query(),battle.effect_port()};
     const auto step_actor=[&](ActorRuntime& actor,double dt){
         CHECK(std::abs(dt-motion_step_s)<1e-9);
-        simulation.step(std::span<ActorRuntime>(&actor,1),actions,simulation_ports);
+        simulation.step(actors,actions,simulation_ports,nullptr,actor.id);
     };
     CHECK(actions.can_attack(raider.id,target.id));
     CHECK(!actions.can_attack(raider.id,archer.id)&&!actions.can_attack(player.id,target.id));
@@ -119,7 +119,7 @@ int main(int argc,char** argv){
     for(int i=0;i<100&&raider.combat->combo_step_!=2;++i)step_actor(raider,.02);
     CHECK(raider.combat->combo_step_==2);
     CHECK(characters.get_snapshot(target.id).value.resources.at("health")<hp);
-    CHECK(target.target_id==raider.id&&target.pursuit.retaliating&&!beast.pursuit.retaliating);
+    CHECK(target.ai.target_id==raider.id&&target.ai.pursuit.retaliating&&!beast.ai.pursuit.retaliating);
     CHECK(actors.release(raider.id,2,ControllerKind::ai));
     CHECK(characters.get_snapshot(player.id).value.resources.at("health")==player_hp);
     std::array<nautilus_impact,16> impacts{};
@@ -144,11 +144,11 @@ int main(int argc,char** argv){
     spatial.invalidate_obstacles();scenery.assign(cover.begin(),cover.end());spatial.refresh_obstacles(scenery,{},{});
     for(int i=0;i<100&&battle.arrow_count();++i)battle.advance_arrows(.02);
     CHECK(!cells.find(npc_arrow.id));
-    CHECK(target.target_id==archer.id&&beast.target_id==archer.id&&beast.mode==NAUTILUS_CHASE);
-    CHECK(target.pursuit.sight.observed_at()==0&&beast.pursuit.sight.observed_at()==0);
-    CHECK(spatial.distance(target.pursuit.sight.clue().p,archer.pose.p)>2);
-    CHECK(spatial.distance(target.pursuit.sight.clue().p,firing_pose.p)<2);
-    CHECK(beast.pursuit.retaliating&&in_enemy_view(beast.pose,beast.pursuit.sight.clue().p));
+    CHECK(target.ai.target_id==archer.id&&beast.ai.target_id==archer.id&&beast.behavior.mode==NAUTILUS_CHASE);
+    CHECK(target.ai.pursuit.sight.observed_at()==0&&beast.ai.pursuit.sight.observed_at()==0);
+    CHECK(spatial.distance(target.ai.pursuit.sight.clue().p,archer.pose.p)>2);
+    CHECK(spatial.distance(target.ai.pursuit.sight.clue().p,firing_pose.p)<2);
+    CHECK(beast.ai.pursuit.retaliating&&in_enemy_view(beast.pose,beast.ai.pursuit.sight.clue().p));
     spatial.invalidate_obstacles();scenery.clear();spatial.refresh_obstacles(scenery,{},{});
     archer.pose=firing_pose;spatial.update_actor(actors,archer);
     SignificanceSystem significance;
@@ -161,32 +161,32 @@ int main(int argc,char** argv){
     struct PursuitDriver {NpcSystem& npc;NpcStep& context;} driver{pursuers,pursuit};
     auto pursuit_ports=simulation_ports;pursuit_ports.user=&driver;
     pursuit_ports.collect_lightweight_intents=[](void* u,double dt){auto& d=*static_cast<PursuitDriver*>(u);d.npc.collect_lightweight_intents(d.context,dt);};
-    const auto step_pursuit=[&]{simulation.step(std::span<ActorRuntime>(&beast,1),actions,pursuit_ports);};
+    const auto step_pursuit=[&]{simulation.step(actors,actions,pursuit_ports,nullptr,beast.id);};
     for(int i=0;i<5;++i)step_pursuit();
     CHECK(spatial.distance(beast.pose.p,archer.pose.p)<initial_gap-.1);
-    CHECK(beast.pursuit.retaliating&&spatial.distance(beast.pursuit.sight.clue().p,archer.pose.p)<.001);
+    CHECK(beast.ai.pursuit.retaliating&&spatial.distance(beast.ai.pursuit.sight.clue().p,archer.pose.p)<.001);
     // 遮挡后移动射手，追击记忆不能跟着墙后的真实位置移动。
     const auto seen=archer.pose;
     const std::array<nautilus_scenery,1> rock{{{place(0,-1,config.radius).p,1.,NAUTILUS_SCENERY_ROCK,0}}};
     spatial.invalidate_obstacles();scenery.assign(rock.begin(),rock.end());spatial.refresh_obstacles(scenery,{},{});
     archer.pose=place(2,-1.5,config.radius);spatial.update_actor(actors,archer);
     ++pursuit.tick;step_pursuit();
-    CHECK(beast.pursuit.sight.lost_since()==pursuit.tick&&spatial.distance(beast.pursuit.sight.clue().p,seen.p)<.001);
+    CHECK(beast.ai.pursuit.sight.lost_since()==pursuit.tick&&spatial.distance(beast.ai.pursuit.sight.clue().p,seen.p)<.001);
     spatial.invalidate_obstacles();scenery.clear();spatial.refresh_obstacles(scenery,{},{});
     ++pursuit.tick;step_pursuit();
-    CHECK(!beast.pursuit.sight.lost_since()&&spatial.distance(beast.pursuit.sight.clue().p,archer.pose.p)<.001);
+    CHECK(!beast.ai.pursuit.sight.lost_since()&&spatial.distance(beast.ai.pursuit.sight.clue().p,archer.pose.p)<.001);
     spatial.invalidate_obstacles();scenery.assign(rock.begin(),rock.end());spatial.refresh_obstacles(scenery,{},{});
     ++pursuit.tick;step_pursuit();
     pursuit.tick+=uint64_t(config.enemy_search_duration_s/.02)+1;
     step_pursuit();
-    CHECK(beast.target_id==archer.id&&beast.pursuit.sight.lost_since());
-    pursuit.tick=*beast.pursuit.started+uint64_t(config.beast_min_chase_duration_s/.02);
+    CHECK(beast.ai.target_id==archer.id&&beast.ai.pursuit.sight.lost_since());
+    pursuit.tick=*beast.ai.pursuit.started+uint64_t(config.beast_min_chase_duration_s/.02);
     step_pursuit();
-    CHECK(beast.mode==NAUTILUS_RETURN&&!beast.target_id&&!beast.pursuit.sight.target());
-    CHECK(beast.last_enemy==archer.id&&std::string_view(beast.disengage_reason)=="失去视线，搜索超时");
+    CHECK(beast.behavior.mode==NAUTILUS_RETURN&&!beast.ai.target_id&&!beast.ai.pursuit.sight.target());
+    CHECK(beast.ai.last_enemy==archer.id&&std::string_view(beast.ai.disengage_reason)=="失去视线，搜索超时");
     spatial.invalidate_obstacles();scenery.clear();spatial.refresh_obstacles(scenery,{},{});
     archer.pose=seen;spatial.update_actor(actors,archer);
-    CHECK(!raider.pursuit.retaliating&&!player.pursuit.retaliating);
+    CHECK(!raider.ai.pursuit.retaliating&&!player.ai.pursuit.retaliating);
     CHECK(actors.release(archer.id,2,ControllerKind::ai));
     actions.clear_actor_actions(target);actions.clear_actor_actions(beast);target.set_mode(NAUTILUS_IDLE);beast.set_mode(NAUTILUS_IDLE);
     CHECK(characters.get_snapshot(target.id).value.resources.at("health")<old_hp);
@@ -196,19 +196,19 @@ int main(int argc,char** argv){
     beast.pose=place(0,1,config.radius);spatial.update_actor(actors,beast);
     const auto raider_hp=characters.get_snapshot(raider.id).value.resources.at("health");
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,raider.id,{},beast.id}));
-    CHECK(beast.presentation_mode()==NAUTILUS_WINDUP&&beast.innate_target==raider.id);
+    CHECK(beast.presentation_mode()==NAUTILUS_WINDUP&&beast.action.innate_target==raider.id);
     CHECK(actions.execution(beast).kind==AbilityKind::contact_charge&&actions.execution(beast).phase==AbilityPhase::windup);
-    const auto before_clock=beast.state.body().remaining();timed::apply(beast.effects,timed::hit_stun,.2);
-    step_actor(beast,.02);CHECK(beast.state.body().remaining()==before_clock);
-    beast.clear_reactions();step_actor(beast,.02);
-    CHECK(std::abs(beast.state.body().remaining()-(before_clock-.02))<1e-9); // 一步只能推进一次时钟
+    const auto before_clock=beast.action.state.body().remaining();timed::apply(beast.reaction.effects,timed::hit_stun,.2);
+    step_actor(beast,.02);CHECK(beast.action.state.body().remaining()==before_clock);
+    beast.reaction.clear_reactions();step_actor(beast,.02);
+    CHECK(std::abs(beast.action.state.body().remaining()-(before_clock-.02))<1e-9); // 一步只能推进一次时钟
     for(int i=0;i<100&&beast.presentation_mode()!=NAUTILUS_RECOVER;++i){step_actor(beast,.02);}
     CHECK(characters.get_snapshot(raider.id).value.resources.at("health")<raider_hp);
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==beast.id&&impacts[0].target_id==raider.id);
     // 完整动作一致性：同一个输入控制器、时间线、蓄力、格挡、闪避和换装。
     for(auto* actor:{&player,&raider}){
-        actor->ensure_input();actor->ensure_ability();actions.clear_actor_actions(*actor);actor->clear_reactions();
-        *actor->control={};*actor->combat={};reset_surface_motion(*actor);actor->jump_motion={};actor->stance_=NAUTILUS_WALK;
+        actor->ensure_input();actor->ensure_ability();actions.clear_actor_actions(*actor);actor->reaction.clear_reactions();
+        *actor->control={};*actor->combat={};reset_surface_motion(*actor);actor->jump_motion={};actor->action.stance_=NAUTILUS_WALK;
         const auto stats=characters.get_snapshot(actor->id).value;
         CHECK(characters.apply_resource_delta(actor->id,"stamina",stats.effective_attributes.at("max_stamina")-stats.resources.at("stamina")));
         CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_ATTACK_PRESS,UINT64_MAX)==NAUTILUS_OK);
@@ -232,7 +232,7 @@ int main(int argc,char** argv){
     for(auto* actor:{&player,&raider}){
         CHECK(ActorInputController::submit(*actor,0,0,NAUTILUS_INPUT_SECONDARY,0,0)==NAUTILUS_OK);
         actions.process_action_requests(*actor,.02);ActorSimulation::advance_motion(*actor,actions,simulation_ports.motion,simulation_ports.world);
-        CHECK(actor->stance_==NAUTILUS_GUARD&&actions.guard_active(*actor));
+        CHECK(actor->action.stance_==NAUTILUS_GUARD&&actions.guard_active(*actor));
     }
     CHECK(player.combat->sustained.age_s==raider.combat->sustained.age_s);
     CHECK(!actions.perfect_guard(raider)); // AI 只能普通格挡
@@ -247,13 +247,13 @@ int main(int argc,char** argv){
         CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_STEP_EVADE,0)==NAUTILUS_OK);
         ActorInputController::set_motion(*actor,{},actor->pose.f,NAUTILUS_STEP_EVADE);
         actions.process_action_requests(*actor,.02);ActorSimulation::advance_motion(*actor,actions,simulation_ports.motion,simulation_ports.world);
-        CHECK(actor->stance_==NAUTILUS_STEP_DODGE);
+        CHECK(actor->action.stance_==NAUTILUS_STEP_DODGE);
         CHECK(actions.actor_tags(*actor)&action_tags::invulnerable);
     }
     CHECK(actions.dodge_elapsed(player)==actions.dodge_elapsed(raider));
     CHECK(characters.get_snapshot(player.id).value.resources.at("stamina")==characters.get_snapshot(raider.id).value.resources.at("stamina"));
     for(auto* actor:{&player,&raider}){
-        actions.clear_actor_actions(*actor);*actor->control={};actor->stance_=NAUTILUS_WALK;
+        actions.clear_actor_actions(*actor);*actor->control={};actor->action.stance_=NAUTILUS_WALK;
         CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_JUMP,0)==NAUTILUS_OK);
         actions.process_action_requests(*actor,.02);ActorSimulation::advance_motion(*actor,actions,simulation_ports.motion,simulation_ports.world);
         CHECK(surface_height(*actor)>0);
@@ -312,8 +312,8 @@ int main(int argc,char** argv){
         return q->kind==NAUTILUS_PLAYER&&q->phase>=0&&q->phase<=1?0:-1;
     },&pose_probe);
     for(auto* actor:{&player,&raider}){
-        actions.clear_actor_actions(*actor);actor->clear_reactions();*actor->control={};
-        actor->stance_=NAUTILUS_WALK;
+        actions.clear_actor_actions(*actor);actor->reaction.clear_reactions();*actor->control={};
+        actor->action.stance_=NAUTILUS_WALK;
         const auto stats=characters.get_snapshot(actor->id).value;
         CHECK(characters.apply_resource_delta(actor->id,"stamina",stats.effective_attributes.at("max_stamina")-stats.resources.at("stamina")));
     }
@@ -336,14 +336,14 @@ int main(int argc,char** argv){
     for(auto* source:{&player,&raider}){
         auto& defender=source==&player?raider:player;
         actions.clear_actor_actions(*source);actions.clear_actor_actions(defender);
-        source->clear_reactions();defender.clear_reactions();*source->control={};*defender.control={};
-        source->stance_=NAUTILUS_WALK;defender.stance_=NAUTILUS_WALK;
+        source->reaction.clear_reactions();defender.reaction.clear_reactions();*source->control={};*defender.control={};
+        source->action.stance_=NAUTILUS_WALK;defender.action.stance_=NAUTILUS_WALK;
         const auto defense=characters.get_snapshot(defender.id).value;
         CHECK(characters.apply_resource_delta(defender.id,"stamina",defense.effective_attributes.at("max_stamina")-defense.resources.at("stamina")));
         CHECK(ActorInputController::submit(defender,0,0,NAUTILUS_INPUT_SECONDARY,0,0)==NAUTILUS_OK);
         actions.stop_sustained(defender);
         ActorSimulation::advance_motion(defender,actions,simulation_ports.motion,simulation_ports.world);
-        CHECK(defender.stance_==NAUTILUS_GUARD);
+        CHECK(defender.action.stance_==NAUTILUS_GUARD);
         const auto hp=characters.get_snapshot(defender.id).value.resources.at("health");
         const auto stats=characters.get_snapshot(source->id).value;
         CHECK(characters.apply_resource_delta(source->id,"stamina",stats.effective_attributes.at("max_stamina")-stats.resources.at("stamina")));
@@ -367,8 +367,8 @@ int main(int argc,char** argv){
     for(auto* source:{&player,&raider}){
         auto& defender=source==&player?raider:player;
         actions.clear_actor_actions(*source);actions.clear_actor_actions(defender);
-        source->clear_reactions();defender.clear_reactions();*source->control={};*defender.control={};
-        source->stance_=defender.stance_=NAUTILUS_WALK;
+        source->reaction.clear_reactions();defender.reaction.clear_reactions();*source->control={};*defender.control={};
+        source->action.stance_=defender.action.stance_=NAUTILUS_WALK;
         source->pose.f=toward(source->pose.p,defender.pose.p);
         const auto stats=characters.get_snapshot(source->id).value;
         CHECK(characters.apply_resource_delta(source->id,"stamina",stats.effective_attributes.at("max_stamina")-stats.resources.at("stamina")));
@@ -392,54 +392,54 @@ int main(int argc,char** argv){
         CHECK(characters.get_snapshot(defender.id).value.resources.at("health")<hp);
     }
     // 暂停与换装取消必须按角色实例作用，不得隐式清空玩家的请求。
-    player.pending_item=123;raider.pending_item=456;
+    player.action.pending_item=123;raider.action.pending_item=456;
     player.control->walk_=1;raider.control->walk_=-1;
     actions.pause(raider);
-    CHECK(raider.pending_item==0&&raider.control->walk_==0);
-    CHECK(player.pending_item==123&&player.control->walk_==1);
+    CHECK(raider.action.pending_item==0&&raider.control->walk_==0);
+    CHECK(player.action.pending_item==123&&player.control->walk_==1);
     actions.pause(player);
-    CHECK(player.pending_item==0&&player.control->walk_==0);
+    CHECK(player.action.pending_item==0&&player.control->walk_==0);
     // 人形追击者只能通过同伴目击更新被遮挡目标的线索，离线立即丢弃。
     target.ensure_input();target.ensure_ability();target.set_mode(NAUTILUS_IDLE);
     target.pose=place(-2,-1,config.radius);
     raider.pose=place(2,-1,config.radius);
     target.pose.f=toward(target.pose.p,raider.pose.p);
-    beast.pose=beast.nest=place(2,1,config.radius);
+    beast.pose=beast.spawn.nest=place(2,1,config.radius);
     beast.pose.f=toward(beast.pose.p,raider.pose.p);
-    actions.clear_actor_actions(beast);beast.clear_reactions();beast.set_mode(NAUTILUS_CHASE);beast.target_id=raider.id;
-    target.target_id=raider.id;
+    actions.clear_actor_actions(beast);beast.reaction.clear_reactions();beast.set_mode(NAUTILUS_CHASE);beast.ai.target_id=raider.id;
+    target.ai.target_id=raider.id;
     spatial.rebuild(actors,{},{});
     pursuit.effects.ability_options=[](void*,const ActorRuntime&,uint64_t){return AbilityOptions{};};
     pursuers.load_rules(root);
     pursuers.collect_weapon_intents(pursuit);
-    CHECK(target.pursuit.sight.target()==raider.id);
+    CHECK(target.ai.pursuit.sight.target()==raider.id);
     spatial.invalidate_obstacles();scenery.assign(rock.begin(),rock.end());spatial.refresh_obstacles(scenery,{},{});
     raider.pose=place(2,-2,config.radius);spatial.update_actor(actors,raider);
     ++pursuit.tick;step_pursuit();pursuers.collect_weapon_intents(pursuit);
-    CHECK(target.pursuit.sight.lost_since()==pursuit.tick&&target.pursuit.sight.observed_at()==pursuit.tick);
-    CHECK(spatial.distance(target.pursuit.sight.clue().p,raider.pose.p)<.001);
+    CHECK(target.ai.pursuit.sight.lost_since()==pursuit.tick&&target.ai.pursuit.sight.observed_at()==pursuit.tick);
+    CHECK(spatial.distance(target.ai.pursuit.sight.clue().p,raider.pose.p)<.001);
     CHECK(actors.release(raider.id,2,ControllerKind::none));
     ++pursuit.tick;pursuers.collect_weapon_intents(pursuit);
     CHECK(raider.present());
     CHECK(actors.acquire(raider.id,2,2));
     // 人形主动发现后，时间和距离必须同时达标才能因距离脱战。
     spatial.invalidate_obstacles();scenery.clear();spatial.refresh_obstacles(scenery,{},{});
-    target.set_mode(NAUTILUS_IDLE);target.ai_goal_valid=false;
+    target.set_mode(NAUTILUS_IDLE);target.ai.goal_valid=false;
     raider.pose=place(-1,-1,config.radius);spatial.update_actor(actors,raider);
     target.pose.f=toward(target.pose.p,raider.pose.p);
     pursuers.collect_weapon_intents(pursuit);
-    CHECK(target.target_id==raider.id&&target.pursuit.started);
+    CHECK(target.ai.target_id==raider.id&&target.ai.pursuit.started);
     const auto move_raider=[&](double gap){
         raider.pose=target.pose;advance(raider.pose,gap/config.radius);
         spatial.update_actor(actors,raider);
         pursuers.collect_weapon_intents(pursuit);
     };
-    pursuit.tick=*target.pursuit.started+uint64_t(pursuers.combat_tactics().min_chase_duration_s/.02)-1;
-    move_raider(21);CHECK(target.target_id==raider.id);
+    pursuit.tick=*target.ai.pursuit.started+uint64_t(pursuers.combat_tactics().min_chase_duration_s/.02)-1;
+    move_raider(21);CHECK(target.ai.target_id==raider.id);
     ++pursuit.tick;
-    move_raider(19);CHECK(target.target_id==raider.id);
-    move_raider(20);CHECK(target.target_id==raider.id);
-    move_raider(21);CHECK(target.target_id!=raider.id&&target.last_enemy==raider.id);
+    move_raider(19);CHECK(target.ai.target_id==raider.id);
+    move_raider(20);CHECK(target.ai.target_id==raider.id);
+    move_raider(21);CHECK(target.ai.target_id!=raider.id&&target.ai.last_enemy==raider.id);
     // 销毁装备绑定前必须卸下；释放后玩家库存与属性不受影响。
     const auto old_id=archer.id;
     inventory.release_actor(old_id);CHECK(inventory.worn_for(old_id,0)==0);

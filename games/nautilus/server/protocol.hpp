@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/surface_scene.hpp"
+#include "nautilus/ecs/world/surface_scene.hpp"
 #include <algorithm>
 #include <array>
 #include <iomanip>

@@ -1,6 +1,6 @@
 #include "gamekit/movement/motion.hpp"
 #include "nautilus/surface/spatial_rules.hpp"
-#include "nautilus/systems/spatial_system.hpp"
+#include "nautilus/ecs/systems/spatial_system.hpp"
 #include "gamekit/spatial/navigation.hpp"
 #include <algorithm>
 #include <cmath>

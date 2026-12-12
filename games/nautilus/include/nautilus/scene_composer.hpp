@@ -1,6 +1,6 @@
 #pragma once
-#include "nautilus/surface_scene.hpp"
-#include "nautilus/world_directory.hpp"
+#include "nautilus/ecs/world/surface_scene.hpp"
+#include "nautilus/ecs/world/world_directory.hpp"
 namespace nautilus {
 using ActiveScenes=std::map<uint64_t,std::unique_ptr<SceneRuntime>>;
 // 场景类型选择实际组合实现。宿主不拼装地形、运动、Jolt、战斗或生态系统。
