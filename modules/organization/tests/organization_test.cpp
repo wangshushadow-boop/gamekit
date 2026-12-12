@@ -1,0 +1,84 @@
+#include "gamekit/organization/organization.hpp"
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+
+using namespace gamekit::organization;
+#define CHECK(expr) do { if (!(expr)) { std::cerr << __LINE__ << " " << #expr << '\n'; return 1; } } while (false)
+
+int main() {
+    const OrganizationRules rules{9, 2, {2, 5, 9}};
+    for (const auto& bad : {OrganizationRules{2, 2, {2}}, OrganizationRules{9, 2, {0, 2, 9}},
+                            OrganizationRules{9, 2, {2}}, OrganizationRules{9, 2, {9}}}) {
+        try {
+            OrganizationManager invalid(bad);
+            return 1;
+        } catch (const std::invalid_argument&) {}
+    }
+
+    OrganizationManager a(rules);
+    constexpr auto other = std::numeric_limits<OrganizationId>::max();
+    CHECK(a.create(0, 1) == Error::invalid_argument);
+    CHECK(a.create(10, 0) == Error::invalid_argument);
+    CHECK(a.create(10, 1) == Error::none);
+    CHECK(a.create(10, 2) == Error::duplicate && a.create(20, 1) == Error::duplicate);
+    CHECK(a.invite(1, 10) == Error::none && a.references(10));
+    // 组织编号与成员编号同值时，创建新组织仅清除创建者自己的邀请。
+    CHECK(a.create(other, 10) == Error::none && !a.invitation(10));
+    CHECK(a.leader(10) && a.membership(10)->organization == other && !a.leader(other));
+    CHECK(a.invite(1, 0) == Error::invalid_argument && a.invite(1, 10) == Error::duplicate);
+    CHECK(a.invite(1, 2) == Error::none && a.invitation(2)->organization == 10);
+    const auto pending = a.capture();
+    CHECK(a.invite(10, 2) == Error::duplicate && a.invite(1, 2) == Error::duplicate);
+    CHECK(a.accept(2, other) == Error::denied && a.decline(2, other) == Error::denied);
+    CHECK(a.cancel_invitation(10, 2) == Error::denied && a.capture() == pending);
+    CHECK(a.decline(2, 10) == Error::none && !a.references(2));
+    CHECK(a.decline(2, 10) == Error::not_found);
+    CHECK(a.invite(1, 2) == Error::none && a.cancel_invitation(1, 2) == Error::none);
+    CHECK(a.cancel_invitation(1, 2) == Error::not_found);
+    CHECK(a.invite(1, 2) == Error::none && a.accept(2, 10) == Error::none);
+    CHECK(a.accept(2, 10) == Error::not_found && !a.invitation(2));
+    CHECK(a.membership(2)->role == 2 && a.set_role(1, 2, 5) == Error::none);
+    CHECK(a.membership(2)->role == 5 && a.invite(1, 3) == Error::none);
+    const auto saved = a.capture();
+    CHECK(a.leave(1) == Error::denied && a.disband(2) == Error::denied);
+    CHECK(a.set_role(1, 2, 9) == Error::denied && a.set_role(1, 2, 3) == Error::invalid_argument);
+    CHECK(a.set_role(1, 1, 5) == Error::denied && a.set_role(10, 2, 5) == Error::denied);
+    CHECK(a.invite(2, 4) == Error::denied && a.cancel_invitation(2, 3) == Error::denied);
+    CHECK(a.remove_member(1, 1) == Error::denied && a.remove_member(10, 2) == Error::denied);
+    CHECK(a.transfer_leadership(2, 1) == Error::denied && a.transfer_leadership(1, 1) == Error::denied);
+    CHECK(a.transfer_leadership(1, 10) == Error::denied && a.transfer_leadership(1, 3) == Error::not_found);
+    CHECK(a.capture() == saved);
+
+    auto b = a;
+    CHECK(b.transfer_leadership(1, 2) == Error::none && b.leader(2) && !b.leader(1));
+    CHECK(b.membership(1)->role == 2 && b.capture().leaders.at(10) == 2);
+    CHECK(b.accept(3, 10) == Error::none && b.leave(1) == Error::none);
+    CHECK(b.leave(1) == Error::not_found && b.remove_member(2, 3) == Error::none);
+    CHECK(b.remove_member(2, 3) == Error::not_found && !b.references(3));
+    CHECK(b.invite(10, other) == Error::none && b.invite(2, 4) == Error::none);
+    CHECK(b.disband(2) == Error::none && !b.contains(10) && !b.references(2) && !b.references(4));
+    CHECK(b.contains(other) && b.leader(10) && b.invitation(other)->organization == other);
+    CHECK(a.capture() == saved && b.restore(saved) && b.capture() == saved);
+
+    // 每次只破坏一条约束，失败后原管理器必须仍可使用。
+    const auto rejected = [&](auto corrupt) {
+        auto bad = saved;
+        corrupt(bad);
+        return !b.restore(bad) && b.capture() == saved;
+    };
+    CHECK(rejected([](auto& s) { s.leaders.clear(); }));
+    CHECK(rejected([](auto& s) { s.members.erase(1); }));
+    CHECK(rejected([](auto& s) { s.leaders.at(10) = 10; }));
+    CHECK(rejected([](auto& s) { s.members.at(1).role = 5; }));
+    CHECK(rejected([](auto& s) { s.members.at(2).role = 9; }));
+    CHECK(rejected([](auto& s) { s.members.at(2).role = 7; }));
+    CHECK(rejected([](auto& s) { s.members.at(2).organization = 20; }));
+    CHECK(rejected([](auto& s) { s.members[0] = {10, 2}; }));
+    CHECK(rejected([](auto& s) { s.leaders[0] = 7; s.members[7] = {0, 9}; }));
+    CHECK(rejected([](auto& s) { s.invitations[0] = {10}; }));
+    CHECK(rejected([](auto& s) { s.invitations[2] = {10}; }));
+    CHECK(rejected([](auto& s) { s.invitations[3] = {20}; }));
+    CHECK(b.disband(1) == Error::none && !b.references(2) && !b.references(3));
+    CHECK(b.restore({}) && b.capture() == OrganizationSnapshot{});
+}
