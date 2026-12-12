@@ -91,7 +91,7 @@ function operation(fn) {
 function safe(fn) { return () => { try { fn(); } catch(e) { status(String(e), true); } }; }
 async function init() {
     wasm = await window.createCharacterModule();
-    if (wasm._character_get_snapshot_stride() !== rowSize) throw new Error('WASM 快照格式不匹配');
+    if (wasm._demo_character_get_snapshot_stride() !== rowSize) throw new Error('WASM 快照格式不匹配');
     scene = new THREE.Scene(); scene.background = new THREE.Color(0x111922);
     renderer = new THREE.WebGLRenderer({antialias:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));

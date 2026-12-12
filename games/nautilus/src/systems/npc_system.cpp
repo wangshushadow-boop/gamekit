@@ -472,7 +472,7 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt){
         if(step.spatial.distance(a.pose.p,goal)>1){
             // 生态目标隔墙或贴墙不可达时放弃本次移动，避免左右绕障反复翻转朝向。
             if(!step.spatial.visible(a.pose.p,goal))return;
-            const double speed=value(step.characters.get_snapshot(a.id)).effective_attributes.movement_speed_mps;
+            const double speed=value(step.characters.get_snapshot(a.id)).effective_attributes.at("movement_speed_mps");
             plan_move(a,toward(a.pose.p,goal),speed,idle_dt,false,step.spatial.distance(a.pose.p,goal));
         }
         return;

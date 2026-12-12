@@ -114,7 +114,7 @@ void MovementSystem::reference_vertical(ActorRuntime& player,double dt){
     }
 }
 ActorMotionFacts MovementSystem::motion_facts(const ActorRuntime& player)const{
-    double speed=value(characters_.get_snapshot(player.id)).effective_attributes.movement_speed_mps;
+    double speed=value(characters_.get_snapshot(player.id)).effective_attributes.at("movement_speed_mps");
     // 无目标巡逻采用慢走，接敌恢复角色原有移速。
     if(player.ai_roam_tick&&!player.target_id)speed=std::min(speed,1.8);
     return {speed,motion_surface_scale(planet_.surface(player.pose.p))};

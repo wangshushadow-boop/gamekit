@@ -26,7 +26,7 @@
         createScene(count) {
             // 数量限制只属于网页 Demo，不是 C API 的限制。
             if (![100,1000,10000].includes(count) || this.count !== 0) throw new Error('无效场景数量');
-            if (this.wasm._character_get_snapshot_stride() !== STRIDE) throw new Error('快照 ABI 不匹配');
+            if (this.wasm._demo_character_get_snapshot_stride() !== STRIDE) throw new Error('快照 ABI 不匹配');
             this.loadTemplate('/templates/example.yaml');
             this.loadTemplate('/templates/archer.yaml');
             this.idsPtr = this.wasm._malloc(count * 8);
@@ -48,14 +48,14 @@
             return new DataView(this.wasm.HEAPU8.buffer).getBigUint64(this.idsPtr+row*8,true);
         }
         read() {
-            check(this.wasm._character_get_snapshots(this.context,this.idsPtr,this.count,this.rowsPtr));
+            check(this.wasm._demo_character_get_snapshots(this.context,this.idsPtr,this.count,this.rowsPtr));
             // 每次重新获取堆视图并复制，WASM 内存增长不会使快照失效。
             return new DataView(this.wasm.HEAPU8.slice(this.rowsPtr,this.rowsPtr+this.count*STRIDE).buffer);
         }
-        health(row,delta) { return this.wasm._character_apply_health_delta(this.context,this.id(row),delta,0); }
+        health(row,delta) { return this.wasm._demo_character_apply_health_delta(this.context,this.id(row),delta,0); }
         modifier(row,enabled) {
             return this.text('demo_sword',p => enabled
-                ? this.wasm._character_set_modifier(this.context,this.id(row),p,2,0,8)
+                ? this.wasm._demo_character_boost(this.context,this.id(row),p,8)
                 : this.wasm._character_remove_modifiers(this.context,this.id(row),p));
         }
         move(row,x,y,z,yaw_rad) { return this.wasm._character_set_transform(this.context,this.id(row),x,y,z,yaw_rad); }

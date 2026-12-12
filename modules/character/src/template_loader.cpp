@@ -55,22 +55,31 @@ Result<CharacterDefinition> load_template(const std::filesystem::path& path, std
         const auto documents = YAML::LoadAll(stream);
         if (documents.size() != 1) throw std::runtime_error("每个文件必须恰好包含一个角色模板");
         const auto& root = documents.front();
-        check_keys(root, {"schema_version", "id", "name", "faction", "attributes", "presentation"});
+        check_keys(root, {"schema_version", "id", "name", "faction", "attributes", "resources", "growth"});
         CharacterDefinition d;
         d.schema_version = read_number<std::uint32_t>(root["schema_version"]);
         d.id = read_text(root["id"]);
         d.name = read_text(root["name"]);
         if (root["faction"]) d.faction = read_text(root["faction"]);
-        const auto a = root["attributes"];
-        check_keys(a, {"max_health", "max_stamina", "attack", "defense", "movement_speed_mps"});
-        d.attributes.max_health = read_number<float>(a["max_health"]);
-        d.attributes.max_stamina = read_number<float>(a["max_stamina"]);
-        d.attributes.attack = read_number<float>(a["attack"]);
-        d.attributes.defense = read_number<float>(a["defense"]);
-        d.attributes.movement_speed_mps = read_number<float>(a["movement_speed_mps"]);
-        if (const auto p = root["presentation"]) {
-            check_keys(p, {"asset_id"});
-            if (p["asset_id"]) d.presentation.asset_id = read_text(p["asset_id"]);
+        const auto read_table=[](const YAML::Node& node,Attributes& table){
+            if(!node.IsMap())throw std::runtime_error("属性必须是映射");
+            for(const auto& entry:node){
+                auto key=read_text(entry.first);
+                if(table.contains(key))throw std::runtime_error("重复属性");
+                table.set(key,read_number<float>(entry.second));
+            }
+        };
+        read_table(root["attributes"],d.attributes);
+        if(root["growth"])read_table(root["growth"],d.growth);
+        if(const auto resources=root["resources"]){
+            if(!resources.IsMap())throw std::runtime_error("资源必须是映射");
+            for(const auto& entry:resources){
+                const auto row=entry.second;
+                check_keys(row,{"capacity","vital"});
+                ResourceRule rule{read_text(row["capacity"]),read_number<bool>(row["vital"])};
+                if(!d.resources.emplace(read_text(entry.first),std::move(rule)).second)
+                    throw std::runtime_error("重复资源");
+            }
         }
         if (!valid_definition(d)) throw std::runtime_error("角色字段值或配置版本无效");
         return {CharacterError::none, std::move(d)};

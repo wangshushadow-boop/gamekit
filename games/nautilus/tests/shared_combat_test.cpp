@@ -46,8 +46,8 @@ int main(int argc,char** argv){
     CHECK(inventory.equip_npc(raider.id,NAUTILUS_GEAR_SWORD+1));
     CHECK(inventory.equip_npc(archer.id,NAUTILUS_GEAR_BOW+1));
     CHECK(inventory.worn_for(raider.id,0)==NAUTILUS_GEAR_SWORD+1);
-    CHECK(characters.get_snapshot(raider.id).value.effective_attributes.attack==
-          characters.get_snapshot(player.id).value.effective_attributes.attack);
+    CHECK(characters.get_snapshot(raider.id).value.effective_attributes.at("attack")==
+          characters.get_snapshot(player.id).value.effective_attributes.at("attack"));
     CHECK(inventory.worn_for(target.id,0)==0);
     SystemScheduler scheduler;Profiler profiler;CellGrid cells(scheduler.config().cell_m,config.radius);
     SpatialSystem spatial(config,scheduler,profiler,cells);
@@ -84,7 +84,7 @@ int main(int argc,char** argv){
     CHECK(!actions.can_attack(raider.id,raider.id)&&!actions.can_attack(raider.id,UINT64_MAX));
     const auto before=characters.get_snapshot(raider.id).value;
     CHECK(!actions.submit_ability({NAUTILUS_PRIMARY_ACTION,archer.id,{},raider.id}));
-    CHECK(characters.get_snapshot(raider.id).value.stamina==before.stamina);
+    CHECK(characters.get_snapshot(raider.id).value.resources.at("stamina")==before.resources.at("stamina"));
     // 同一个武器模板提供同一个动作定义；没有复制 NPC 动作时序。
     CHECK(actions.entry_attack(raider,false)==actions.entry_attack(player,false));
     // AI 候选由同一动作域生成；查询不扣体力、不修改装备或动作。
@@ -92,41 +92,41 @@ int main(int argc,char** argv){
     CHECK(options.attacks[0].gear==NAUTILUS_GEAR_SWORD+1&&options.attacks[0].admissible&&options.attacks[1].heavy);
     CHECK(options.guards[1].gear==NAUTILUS_GEAR_SWORD+1&&options.guards[1].admissible);
     CHECK(options.max_range_m==weapons.range(NAUTILUS_GEAR_SWORD+1)&&options.can_evade);
-    CHECK(characters.get_snapshot(raider.id).value.stamina==before.stamina);
+    CHECK(characters.get_snapshot(raider.id).value.resources.at("stamina")==before.resources.at("stamina"));
     CHECK(!actions.ability_options(raider,UINT64_MAX).attacks[0].gear); // 不存在的实例不得成为换装候选
     CHECK(actions.request_ability({raider.id,target.id,InputChannel::primary,AbilityIntent::press,false}));
     CHECK(actions.ability_options(raider).holding);
     CHECK(actions.submit_ability({actor_cancel_ability_command,0,{},raider.id}));
     CHECK(!actions.ability_options(raider).holding&&actions.execution(raider).kind==AbilityKind::none);
-    CHECK(characters.get_snapshot(raider.id).value.stamina==before.stamina);
+    CHECK(characters.get_snapshot(raider.id).value.resources.at("stamina")==before.resources.at("stamina"));
     const auto* definition=actions.entry_attack(raider,false);CHECK(definition);
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,raider.id,{},player.id}));
     CHECK(player.combat->attack_definition_==definition);
     actions.cancel_attack(player);
-    const auto hp=characters.get_snapshot(target.id).value.health;
-    const auto player_hp=characters.get_snapshot(player.id).value.health;
+    const auto hp=characters.get_snapshot(target.id).value.resources.at("health");
+    const auto player_hp=characters.get_snapshot(player.id).value.resources.at("health");
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,target.id,{},raider.id}));
     CHECK(raider.combat&&raider.combat->attack_definition_==definition&&actions.melee_target_index(raider)==2);
-    CHECK(characters.get_snapshot(raider.id).value.stamina==before.stamina-definition->stamina_cost);
+    CHECK(characters.get_snapshot(raider.id).value.resources.at("stamina")==before.resources.at("stamina")-definition->stamina_cost);
     CHECK(actions.any_attack_active());
     CHECK(actions.execution(raider).kind==AbilityKind::melee&&actions.execution(raider).phase==AbilityPhase::windup);
     step_actor(raider,.02);
-    CHECK(characters.get_snapshot(target.id).value.health==hp); // 前摇不能命中
+    CHECK(characters.get_snapshot(target.id).value.resources.at("health")==hp); // 前摇不能命中
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,target.id,{},raider.id}));
     raider.controller={ControllerKind::player,2,2};
     for(int i=0;i<100&&raider.combat->combo_step_!=2;++i)step_actor(raider,.02);
     CHECK(raider.combat->combo_step_==2);
-    CHECK(characters.get_snapshot(target.id).value.health<hp);
+    CHECK(characters.get_snapshot(target.id).value.resources.at("health")<hp);
     CHECK(target.target_id==raider.id&&target.pursuit.retaliating&&!beast.pursuit.retaliating);
     raider.controller={ControllerKind::ai,0,0};
-    CHECK(characters.get_snapshot(player.id).value.health==player_hp);
+    CHECK(characters.get_snapshot(player.id).value.resources.at("health")==player_hp);
     std::array<nautilus_impact,16> impacts{};
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==raider.id&&impacts[0].target_id==target.id);
     actions.cancel_attack(raider);
     // NPC 弓箭从自己所在位置发射，使用自己的装备与体力；箭矢命中允许下标 0 以外的目标。
     archer.pose.f=toward(archer.pose.p,target.pose.p);
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,target.id,{},archer.id}));
-    const auto old_hp=characters.get_snapshot(target.id).value.health;
+    const auto old_hp=characters.get_snapshot(target.id).value.resources.at("health");
     for(int i=0;i<100&&!battle.arrow_count();++i)step_actor(archer,.02);
     CHECK(battle.arrow_count()==1&&actions.execution(archer).kind==AbilityKind::projectile);
     nautilus_arrow npc_arrow{};battle.read_arrows({&npc_arrow,1});
@@ -186,12 +186,12 @@ int main(int argc,char** argv){
     CHECK(!raider.pursuit.retaliating&&!player.pursuit.retaliating);
     archer.controller={ControllerKind::ai,0,0};
     actions.clear_actor_actions(target);actions.clear_actor_actions(beast);target.set_mode(NAUTILUS_IDLE);beast.set_mode(NAUTILUS_IDLE);
-    CHECK(characters.get_snapshot(target.id).value.health<old_hp);
+    CHECK(characters.get_snapshot(target.id).value.resources.at("health")<old_hp);
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==archer.id&&impacts[0].target_id==target.id);
     actions.cancel_attack(archer);
     // 自身能力不依赖玩家下标；野兽可以反击敌对 NPC，仍禁止同阵营动物互伤。
     beast.pose=place(0,1,config.radius);spatial.update_actor(actors,beast);
-    const auto raider_hp=characters.get_snapshot(raider.id).value.health;
+    const auto raider_hp=characters.get_snapshot(raider.id).value.resources.at("health");
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,raider.id,{},beast.id}));
     CHECK(beast.presentation_mode()==NAUTILUS_WINDUP&&beast.innate_target==raider.id);
     CHECK(actions.execution(beast).kind==AbilityKind::contact_charge&&actions.execution(beast).phase==AbilityPhase::windup);
@@ -200,14 +200,14 @@ int main(int argc,char** argv){
     beast.status.clear();step_actor(beast,.02);
     CHECK(std::abs(beast.state.body().timeline.remaining()-(before_clock-.02))<1e-9); // 一步只能推进一次时钟
     for(int i=0;i<100&&beast.presentation_mode()!=NAUTILUS_RECOVER;++i){step_actor(beast,.02);}
-    CHECK(characters.get_snapshot(raider.id).value.health<raider_hp);
+    CHECK(characters.get_snapshot(raider.id).value.resources.at("health")<raider_hp);
     CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==beast.id&&impacts[0].target_id==raider.id);
     // 完整动作一致性：同一个输入控制器、时间线、蓄力、格挡、闪避和换装。
     for(auto* actor:{&player,&raider}){
         actor->ensure_input();actor->ensure_ability();actions.clear_actor_actions(*actor);actor->status.clear();
         *actor->control={};*actor->combat={};reset_surface_motion(*actor);actor->jump_motion={};actor->stance_=NAUTILUS_WALK;
         const auto stats=characters.get_snapshot(actor->id).value;
-        CHECK(characters.apply_stamina_delta(actor->id,stats.effective_attributes.max_stamina-stats.stamina));
+        CHECK(characters.apply_resource_delta(actor->id,"stamina",stats.effective_attributes.at("max_stamina")-stats.resources.at("stamina")));
         CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_ATTACK_PRESS,UINT64_MAX)==NAUTILUS_OK);
     }
     for(int i=0;i<60;++i)for(auto* actor:{&player,&raider}){
@@ -222,7 +222,7 @@ int main(int argc,char** argv){
         actions.process_action_requests(*actor,.02);ActorSimulation::advance_weapon(*actor,actions,simulation_ports.world,simulation_ports.effects,false);
     }
     CHECK(player.combat->attack_definition_==raider.combat->attack_definition_&&raider.combat->attack_heavy_);
-    CHECK(characters.get_snapshot(player.id).value.stamina==characters.get_snapshot(raider.id).value.stamina);
+    CHECK(characters.get_snapshot(player.id).value.resources.at("stamina")==characters.get_snapshot(raider.id).value.resources.at("stamina"));
     actions.cancel_attack(player);actions.cancel_attack(raider);
     // 同一件剑同时提供攻击和防御，不依赖另一只手的盾牌。
     CHECK(actions.guard_gear(player)==NAUTILUS_GEAR_SWORD+1&&actions.guard_gear(raider)==NAUTILUS_GEAR_SWORD+1);
@@ -248,7 +248,7 @@ int main(int argc,char** argv){
         CHECK(actions.actor_tags(*actor)&action_tags::invulnerable);
     }
     CHECK(actions.dodge_elapsed(player)==actions.dodge_elapsed(raider));
-    CHECK(characters.get_snapshot(player.id).value.stamina==characters.get_snapshot(raider.id).value.stamina);
+    CHECK(characters.get_snapshot(player.id).value.resources.at("stamina")==characters.get_snapshot(raider.id).value.resources.at("stamina"));
     for(auto* actor:{&player,&raider}){
         actions.clear_actor_actions(*actor);*actor->control={};actor->stance_=NAUTILUS_WALK;
         CHECK(ActorInputController::submit(*actor,0,0,0,NAUTILUS_JUMP,0)==NAUTILUS_OK);
@@ -289,7 +289,7 @@ int main(int argc,char** argv){
     player.pose=place(0,0,config.radius);raider.pose=place(0,-1,config.radius);
     player.pose.f=toward(player.pose.p,raider.pose.p);raider.pose.f=toward(raider.pose.p,player.pose.p);
     spatial.update_actor(actors,player);spatial.update_actor(actors,raider);
-    const auto before_player=characters.get_snapshot(player.id).value.health,before_npc=characters.get_snapshot(raider.id).value.health;
+    const auto before_player=characters.get_snapshot(player.id).value.resources.at("health"),before_npc=characters.get_snapshot(raider.id).value.resources.at("health");
     // 统一生产协议：仅提供骨骼挂点，玩家与 NPC 的空挥与防御都由 C++ 公共几何计算。
     struct PoseProbe{ActorId player,npc;unsigned player_calls=0,npc_calls=0,shield_calls=0,sword_guard_calls=0;bool miss=true;} pose_probe{player.id,raider.id};
     battle.set_pose_sampler([](void* u,const nautilus_pose_sample_request* q,nautilus_socket_frame* out)->int32_t{
@@ -312,7 +312,7 @@ int main(int argc,char** argv){
         actions.clear_actor_actions(*actor);actor->status.clear();*actor->control={};
         actor->stance_=NAUTILUS_WALK;
         const auto stats=characters.get_snapshot(actor->id).value;
-        CHECK(characters.apply_stamina_delta(actor->id,stats.effective_attributes.max_stamina-stats.stamina));
+        CHECK(characters.apply_resource_delta(actor->id,"stamina",stats.effective_attributes.at("max_stamina")-stats.resources.at("stamina")));
     }
     // 其他角色移出测试区域，固定相同输入和站位只改变控制者身份。
     for(auto* actor:{&target,&archer,&beast}){actor->pose=place(30,30,config.radius);spatial.update_actor(actors,*actor);}
@@ -320,7 +320,7 @@ int main(int argc,char** argv){
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,player.id,{},raider.id}));
     for(int i=0;i<60;++i)for(auto* actor:{&player,&raider}){ActorSimulation::advance_weapon(*actor,actions,simulation_ports.world,simulation_ports.effects,false);actions.finish_ability(*actor);}
     CHECK(pose_probe.player_calls>0&&pose_probe.player_calls==pose_probe.npc_calls);
-    CHECK(characters.get_snapshot(player.id).value.health==before_player&&characters.get_snapshot(raider.id).value.health==before_npc);
+    CHECK(characters.get_snapshot(player.id).value.resources.at("health")==before_player&&characters.get_snapshot(raider.id).value.resources.at("health")==before_npc);
     // 剑与盾牌均通过同一碰撞执行器；分别验证玩家/NPC 使用主手与副手格挡。
     pose_probe.miss=false;
     for(bool with_shield:{false,true}){
@@ -336,17 +336,17 @@ int main(int argc,char** argv){
         source->status.clear();defender.status.clear();*source->control={};*defender.control={};
         source->stance_=NAUTILUS_WALK;defender.stance_=NAUTILUS_WALK;
         const auto defense=characters.get_snapshot(defender.id).value;
-        CHECK(characters.apply_stamina_delta(defender.id,defense.effective_attributes.max_stamina-defense.stamina));
+        CHECK(characters.apply_resource_delta(defender.id,"stamina",defense.effective_attributes.at("max_stamina")-defense.resources.at("stamina")));
         CHECK(ActorInputController::submit(defender,0,0,NAUTILUS_INPUT_SECONDARY,0,0)==NAUTILUS_OK);
         actions.stop_sustained(defender);
         ActorSimulation::advance_motion(defender,actions,simulation_ports.motion,simulation_ports.world);
         CHECK(defender.stance_==NAUTILUS_GUARD);
-        const auto hp=characters.get_snapshot(defender.id).value.health;
+        const auto hp=characters.get_snapshot(defender.id).value.resources.at("health");
         const auto stats=characters.get_snapshot(source->id).value;
-        CHECK(characters.apply_stamina_delta(source->id,stats.effective_attributes.max_stamina-stats.stamina));
+        CHECK(characters.apply_resource_delta(source->id,"stamina",stats.effective_attributes.at("max_stamina")-stats.resources.at("stamina")));
         CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,defender.id,{},source->id}));
         for(int i=0;i<60&&actions.attack_remaining(*source)>0;++i){ActorSimulation::advance_weapon(*source,actions,simulation_ports.world,simulation_ports.effects,false);actions.finish_ability(*source);}
-        CHECK(characters.get_snapshot(defender.id).value.health==hp);
+        CHECK(characters.get_snapshot(defender.id).value.resources.at("health")==hp);
         CHECK(rules.read_impacts(impacts)==1&&impacts[0].attacker_id==source->id&&impacts[0].target_id==defender.id);
         CHECK((impacts[0].flags&NAUTILUS_IMPACT_PERFECT_GUARD)!=0);
     }
@@ -368,7 +368,7 @@ int main(int argc,char** argv){
         source->stance_=defender.stance_=NAUTILUS_WALK;
         source->pose.f=toward(source->pose.p,defender.pose.p);
         const auto stats=characters.get_snapshot(source->id).value;
-        CHECK(characters.apply_stamina_delta(source->id,stats.effective_attributes.max_stamina-stats.stamina));
+        CHECK(characters.apply_resource_delta(source->id,"stamina",stats.effective_attributes.at("max_stamina")-stats.resources.at("stamina")));
         const double sign=source==&player?1.:-1.;
         // 合成剑刃沿动作方向出手，接触仍由实际扫掠算法求交。
         battle.set_pose_sampler([](void*,const nautilus_pose_sample_request* q,nautilus_socket_frame* out)->int32_t{
@@ -381,12 +381,12 @@ int main(int argc,char** argv){
             *out={add(add(q->origin,scale(up,.825)),scale(dir,.35)),right,dir,cross(right,dir)};
             return 0;
         },nullptr);
-        const auto hp=characters.get_snapshot(defender.id).value.health;
+        const auto hp=characters.get_snapshot(defender.id).value.resources.at("health");
         CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,defender.id,{},source->id}));
         ActorSimulation::advance_weapon(*source,actions,simulation_ports.world,simulation_ports.effects,false);
         CHECK(sign*dot(source->combat->action_direction_,source->pose.p)>.15);
         for(int n=0;n<60&&actions.attack_remaining(*source)>0;++n){ActorSimulation::advance_weapon(*source,actions,simulation_ports.world,simulation_ports.effects,false);actions.finish_ability(*source);}
-        CHECK(characters.get_snapshot(defender.id).value.health<hp);
+        CHECK(characters.get_snapshot(defender.id).value.resources.at("health")<hp);
     }
     // 暂停与换装取消必须按角色实例作用，不得隐式清空玩家的请求。
     player.pending_item=123;raider.pending_item=456;

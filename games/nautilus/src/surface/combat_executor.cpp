@@ -63,7 +63,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     // 地表适配器计算接触事实；通用结算负责命中、数值、生命提交。
     hit.angle_deg=static_cast<float>(dist<.001?0.:angular(a.pose.f,toward(a.pose.p,b.pose.p))*180/std::numbers::pi);
     hit.distance_m=static_cast<float>(std::hypot(dist,std::abs(surface_height(a)-surface_height(b))));
-    hit.attack=arrow?arrow->attack:source.effective_attributes.attack+weapon_system_.base_attack(gear);
+    hit.attack=arrow?arrow->attack:source.effective_attributes.at("attack")+weapon_system_.base_attack(gear);
     hit.blocked=blocking;hit.perfect=perfect;
     hit.guard_factor=static_cast<float>(guard_profile?guard_profile->damage_factor:1.);
     const auto direction=arrow?toward(b.pose.p,arrow->flight.direction):dist>.001?scale(toward(b.pose.p,a.pose.p),-1):toward(b.pose.p,a.pose.f);

@@ -14,10 +14,10 @@ ActionAccess ActionAccess::authority(gamekit::character::CharacterManager& chara
             const auto snapshot=characters.get_snapshot(id);
             if(!snapshot)return std::nullopt;
             const auto& v=snapshot.value;
-            return ActionActorFacts{v.alive,v.stamina,v.effective_attributes.max_stamina,
-                                    v.effective_attributes.movement_speed_mps,v.faction};
+            return ActionActorFacts{v.alive,v.resources.at("stamina"),v.effective_attributes.at("max_stamina"),
+                                    v.effective_attributes.at("movement_speed_mps"),v.faction};
         },
-        [&characters](ActorId id,float delta){return bool(characters.apply_stamina_delta(id,delta));},
+        [&characters](ActorId id,float delta){return bool(characters.apply_resource_delta(id,"stamina",delta));},
         [&inventory](ActorId id,uint32_t slot){return inventory.worn_for(id,slot);},
         [&inventory](ActorId id,uint32_t slot){return inventory.worn_item_for(id,slot);},
         [&inventory](ActorId id,uint64_t item){return inventory.item_gear_for(id,item);},

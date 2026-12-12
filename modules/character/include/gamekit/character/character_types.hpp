@@ -1,23 +1,43 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <map>
+#include <stdexcept>
+#include <memory>
+#include <vector>
+#include <string_view>
 
 namespace gamekit::character {
 
 using CharacterId = std::uint64_t;
 
-// 字段与 YAML 中的 attributes 完全对应。
-struct Attributes {
-    float max_health = 100;
-    float max_stamina = 100;
-    float attack = 0;
-    float defense = 0;
-    float movement_speed_mps = 0;
+// 数值表按名称查找，快照共享只读版本。写入时只复制仍被快照引用的表。
+class Attributes {
+public:
+    using Table=std::map<std::string,float,std::less<>>;
+    Attributes()=default;
+    Attributes(std::initializer_list<Table::value_type> init):data_(std::make_shared<Table>(init)){}
+    const Table& entries()const noexcept{return *data_;}
+    bool contains(std::string_view key)const{return entries().contains(key);}
+    float at(std::string_view key)const{
+        const auto it=entries().find(key);
+        if(it==entries().end())throw std::out_of_range("未知数值键");
+        return it->second;
+    }
+    void set(const std::string& key,float value){
+        if(!data_.unique())data_=std::make_shared<Table>(*data_);
+        data_->insert_or_assign(key,value);
+    }
+private:
+    std::shared_ptr<Table> data_=std::make_shared<Table>();
 };
 
-struct Presentation {
-    std::string asset_id; // 美术资源 ID
+struct ResourceRule {
+    std::string capacity;
+    bool vital=false;
+    bool operator==(const ResourceRule&)const=default;
 };
+using ResourceRules=std::map<std::string,ResourceRule,std::less<>>;
 
 // 字段与 YAML 一一对应；定义注册后不可修改。
 struct CharacterDefinition {
@@ -25,8 +45,8 @@ struct CharacterDefinition {
     std::string id;
     std::string name;
     std::string faction = "neutral";
-    Attributes attributes;
-    Presentation presentation;
+    Attributes attributes,growth;
+    ResourceRules resources;
 };
 
 struct Transform {
@@ -34,12 +54,11 @@ struct Transform {
     float yaw_rad = 0;          // 弧度，零朝向 +Z
 };
 
-enum class Attribute { max_health, max_stamina, attack, defense, movement_speed_mps };
 enum class ModifierOperation { add, multiply };
 
 struct Modifier {
     std::string source_id; // 来源，例如装备实例 ID
-    Attribute attribute = Attribute::attack;
+    std::string attribute;
     ModifierOperation operation = ModifierOperation::add;
     float value = 0;
 };
@@ -59,15 +78,15 @@ template<class T> struct Result {
 struct CharacterSnapshot {
     CharacterId id = 0;
     std::string definition_id, name, faction;
-    Presentation presentation;
     Transform transform;
     Attributes base_attributes, effective_attributes;
-    float health = 0, stamina = 0;
+    Attributes resources;
+    uint32_t level=1;
     bool alive = false;
 };
 
-struct HealthChange {
-    float health = 0;
+struct ResourceChange {
+    float current = 0;
     bool died = false; // 本次操作是否首次触发死亡
 };
 

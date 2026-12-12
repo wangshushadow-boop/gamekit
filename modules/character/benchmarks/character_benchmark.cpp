@@ -32,6 +32,8 @@ int main() {
             CharacterDefinition definition;
             definition.id = "bench";
             definition.name = "测试角色";
+            definition.attributes={{"capacity",100}};
+            definition.resources={{"health",{"capacity",true}}};
             if (manager.register_template(definition) != CharacterError::none) return 1;
             Result<std::vector<CharacterId>> batch;
             samples[0].push_back(measure([&] {
@@ -42,12 +44,12 @@ int main() {
                 auto snapshots = manager.get_snapshots(batch.value);
                 for (const auto& s : snapshots) {
                     if (!s) std::exit(1);
-                    checksum += s.value.health;
+                    checksum += s.value.resources.at("health");
                 }
             }));
             samples[2].push_back(measure([&] {
                 for (auto id : batch.value)
-                    if (!manager.apply_health_delta(id, -1)) std::exit(1);
+                    if (!manager.apply_resource_delta(id,"health", -1)) std::exit(1);
             }));
             samples[3].push_back(measure([&] {
                 for (auto id : batch.value)

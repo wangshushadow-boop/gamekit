@@ -87,7 +87,7 @@ bool SurfaceCombatExecutor::guard_available(const ActorRuntime& a,Vec3 incoming)
     const auto& ability=*weapon_system_.profile(action_system_.guard_gear(a)).guard;
     const bool perfect=action_system_.perfect_guard(a);
     const auto stats=characters_.get_snapshot(a.id);
-    if(!stats||!stats.value.alive||stats.value.stamina<(perfect?ability.perfect_stamina:ability.stamina))return false;
+    if(!stats||!stats.value.alive||stats.value.resources.at("stamina")<(perfect?ability.perfect_stamina:ability.stamina))return false;
     const auto tangent=sub(incoming,scale(a.pose.p,dot(incoming,a.pose.p)));
     return dot(tangent,tangent)<1e-12||angular(a.pose.f,unit(tangent))*180/std::numbers::pi<=ability.half_angle_deg;
 }

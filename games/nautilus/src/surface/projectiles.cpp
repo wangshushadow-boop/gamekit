@@ -73,7 +73,7 @@ void SurfaceCombatExecutor::loose_arrow(const ActorRuntime& player,const Ability
     const auto source=characters_.get_snapshot(player.id).value.effective_attributes;
     SceneEntities::Reservation arrow(entities_,EntityKind::projectile);
     arrows_.push_back({{arrow.id(),origin,direction},source_id,projectile.speed_mps*std::lerp(projectile.min_speed_factor,1.,charge),
-        action_system_.attack_range(player),combat.attack_damage_scale_*std::lerp(projectile.min_damage_factor,projectile.max_damage_factor,charge),combat.attack_impact_scale_,source.attack,combat.attack_debug_.serial,combat.attack_gear_,0.,projectile.embedded_s});
+        action_system_.attack_range(player),combat.attack_damage_scale_*std::lerp(projectile.min_damage_factor,projectile.max_damage_factor,charge),combat.attack_impact_scale_,source.at("attack"),combat.attack_debug_.serial,combat.attack_gear_,0.,projectile.embedded_s});
     try{spatial_system_.cells().put(arrow.id(),Layer::projectile,normalized(origin));}
     catch(...){arrows_.pop_back();throw;}
     arrow.commit();

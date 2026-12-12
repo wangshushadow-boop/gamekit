@@ -31,23 +31,23 @@
                 return i.view(out,8).getBigUint64(0,true);
             }));
         }
-        applyHealth(id,delta){return this.wasm._character_apply_health_delta(this.characters,id,delta,0);}
+        applyHealth(id,delta){return this.wasm._demo_character_apply_health_delta(this.characters,id,delta,0);}
         add(definition,quantity=1){return this.inventory.add(this.bag,definition,quantity);}
         remove(id,quantity=1){return this.inventory.remove(this.bag,id,quantity);}
         split(id,quantity){return this.inventory.split(this.bag,id,quantity);}
         merge(source,target){return this.inventory.merge(this.bag,source,target);}
         health(delta){return this.applyHealth(this.character,delta);}
-        stamina(delta){return this.wasm._character_apply_stamina_delta(this.characters,this.character,delta);}
+        stamina(delta){return this.wasm._demo_character_apply_stamina_delta(this.characters,this.character,delta);}
         move(x,y,z,yaw_rad){return this.wasm._character_set_transform(this.characters,this.character,x,y,z,yaw_rad);}
         equip(slot,id){return this.wasm._equipment_equip(this.context,this.character,slot,id);}
         swap(slot,id){return this.wasm._equipment_swap(this.context,this.character,slot,id);}
         unequip(slot){return this.wasm._equipment_unequip(this.context,this.character,slot);}
         characterSnapshot(id){
             const w=this.wasm,i=this.inventory;
-            if(w._character_get_snapshot_stride()!==80)throw new Error('角色快照 ABI 不匹配');
+            if(w._demo_character_get_snapshot_stride()!==80)throw new Error('角色快照 ABI 不匹配');
             return i.withBuffer(8,ids=>i.withBuffer(80,out=>{
                 i.view(ids,8).setBigUint64(0,id,true);
-                check(w._character_get_snapshots(this.characters,ids,1,out));
+                check(w._demo_character_get_snapshots(this.characters,ids,1,out));
                 const v=i.view(out,80);check(v.getInt32(76,true));
                 return {id:v.getBigUint64(0,true),x:v.getFloat32(8,true),y:v.getFloat32(12,true),z:v.getFloat32(16,true),yaw_rad:v.getFloat32(20,true),
                     base_attack:v.getFloat32(32,true),attack:v.getFloat32(52,true),base_defense:v.getFloat32(36,true),defense:v.getFloat32(56,true),

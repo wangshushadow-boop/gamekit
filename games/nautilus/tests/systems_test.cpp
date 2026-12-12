@@ -51,7 +51,7 @@ int main(int argc,char** argv){
     const auto restored=inventory.view(actor,economy.balance(wallet));
     CHECK(restored.items.size()==1&&restored.items.front().id==sword);
     CHECK(restored.items.front().slot==NAUTILUS_SLOT_MAIN_HAND);
-    CHECK(characters.get_snapshot(actor).value.effective_attributes.attack==8);
+    CHECK(characters.get_snapshot(actor).value.effective_attributes.at("attack")==8);
     // 交易前后金币与库存同时提交，重复购买钢制工具不应再次扣款。
     const auto before=economy.shop(inventory,actor,wallet,true);
     CHECK(economy.trade_actor(inventory,actor,wallet,NAUTILUS_BUY_TOOL)==NAUTILUS_TRADE_DONE);

@@ -22,7 +22,7 @@ struct HitFacts {
 };
 struct HitSettlement {
     gamekit::combat::AttackResult attack{};
-    gamekit::character::HealthChange health{};
+    gamekit::character::ResourceChange health{};
     float damage=0;
     uint32_t impact_flags=0;
 };

@@ -348,8 +348,8 @@ std::optional<SurfaceScene::LocalView> SurfaceScene::player_view(uint64_t sessio
     const auto facts=characters_.get_snapshot(actor.id);
     if(facts){
         const auto& v=facts.value;
-        view.actor_simulation=encode_surface_actor_snapshot(actor,{v.alive,v.stamina,v.effective_attributes.max_stamina,
-            v.effective_attributes.movement_speed_mps,v.faction},worn_items,worn_gears,items);
+        view.actor_simulation=encode_surface_actor_snapshot(actor,{v.alive,v.resources.at("stamina"),v.effective_attributes.at("max_stamina"),
+            v.effective_attributes.at("movement_speed_mps"),v.faction},worn_items,worn_gears,items);
     }
     if(include_actors){
         std::vector<std::pair<ActorId,ActorId>> targets;

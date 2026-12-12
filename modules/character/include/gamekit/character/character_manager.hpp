@@ -31,8 +31,18 @@ public:
     struct ModifierUpdate {CharacterId id;std::string source;std::vector<Modifier> modifiers;};
     CharacterError replace_modifiers_batch(std::span<const ModifierUpdate> updates,bool validate_only);
     CharacterError remove_modifiers(CharacterId id, std::string_view source_id);
-    Result<HealthChange> apply_health_delta(CharacterId id, float delta);
-    Result<float> apply_stamina_delta(CharacterId id, float delta);
+    Result<ResourceChange> apply_resource_delta(CharacterId id,std::string_view key,float delta);
+    CharacterError set_level(CharacterId id,uint32_t level);
+    struct SavedActor {
+        CharacterId id;
+        std::string definition_id,faction;
+        Transform transform;
+        uint32_t level;
+        Attributes resources;
+        std::vector<Modifier> modifiers;
+    };
+    Result<SavedActor> capture(CharacterId id) const;
+    CharacterError restore(const SavedActor& saved);
     CharacterError set_transform(CharacterId id, Transform transform);
     std::size_t size() const noexcept { return states_.size(); }
 
@@ -46,13 +56,15 @@ private:
         const CharacterDefinition* definition; // unordered_map 元素地址在 rehash 后仍有效
         std::string faction;
         Transform transform;
-        Attributes effective_attributes;
-        float health, stamina;
+        Attributes base_attributes,effective_attributes,resources;
+        uint32_t level=1;
+        bool alive()const;
         std::vector<Modifier> modifiers;
         bool claimed = false;
     };
     CharacterState* find(CharacterId id);
     const CharacterState* find(CharacterId id) const;
+    static CharacterError recalculate(CharacterState&,const CharacterDefinition&);
     CharacterError update_modifiers(CharacterState& state, std::vector<Modifier> modifiers);
     std::unordered_map<std::string, CharacterDefinition> definitions_;
     std::vector<CharacterState> states_; // 连续实例存储，删除采用 swap-remove

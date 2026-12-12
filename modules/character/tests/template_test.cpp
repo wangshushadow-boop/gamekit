@@ -18,10 +18,9 @@ int main(int argc, char** argv) {
     CHECK(infantry && archer);
     CHECK(infantry.value.schema_version == 1 && infantry.value.id == "infantry_basic");
     CHECK(infantry.value.name == "基础步兵" && infantry.value.faction == "neutral");
-    CHECK(infantry.value.attributes.max_health == 100 && infantry.value.attributes.max_stamina == 100);
-    CHECK(infantry.value.attributes.attack == 12 && infantry.value.attributes.defense == 5);
-    CHECK(infantry.value.attributes.movement_speed_mps == 3.5f);
-    CHECK(infantry.value.presentation.asset_id == "character.infantry_basic");
+    CHECK(infantry.value.attributes.at("max_health") == 100 && infantry.value.attributes.at("max_stamina") == 100);
+    CHECK(infantry.value.attributes.at("attack") == 12 && infantry.value.attributes.at("defense") == 5);
+    CHECK(infantry.value.attributes.at("movement_speed_mps") == 3.5f);
     CharacterManager manager;
     CHECK(manager.register_template(infantry.value) == CharacterError::none);
     CHECK(manager.register_template(archer.value) == CharacterError::none);
@@ -36,6 +35,9 @@ int main(int argc, char** argv) {
         if (!expected) CHECK(!diagnostic.empty());
     };
     check_yaml(valid, true);
+    check_yaml(valid + "resources: {shield: {capacity: missing, vital: false}}\n",false);
+    check_yaml(valid + "growth: {missing: 2}\n",false);
+    check_yaml(valid + "growth: {attack: 2, attack: 3}\n",false);
     check_yaml(valid + "unknown: 1\n", false);
     check_yaml(valid + "faction: null\n", false);
     check_yaml(valid + "faction: true\n", false);

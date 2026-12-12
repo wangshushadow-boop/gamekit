@@ -11,5 +11,10 @@ attributes:
   defense: 2                   # 基础防御属性，非负｜用于战斗公式的基础防御点数。调高后通常会减少所受伤害，具体减伤量取决于防御公式。
   movement_speed_mps: 4.0      # 基础移动速度，单位米/秒，非负｜普通移动一秒能走多少米。装备可继续修正有效速度，快跑和举盾另有速度设置。
 
-presentation:
-  asset_id: character.archer_basic # 规划中的美术资源 ID，可省略｜填写资源标识字符串。换模型或图标时应填写对应的已登记条目；修改显示名称不会替换资源。
+resources: # 资源键对应当前值，初始值为容量上限
+  health: # 生命，单位点
+    capacity: max_health # 引用生命上限属性
+    vital: true # 耗尽后角色死亡
+  stamina: # 体力，单位点
+    capacity: max_stamina # 引用体力上限属性
+    vital: false # 耗尽不触发死亡

@@ -6,11 +6,17 @@
 namespace nautilus {
 namespace ch=gamekit::character;
 namespace inv=gamekit::inventory;
+static bool valid_role(const ch::CharacterDefinition& d){
+    for(const auto key:{"attack","defense","movement_speed_mps","max_health","max_stamina"})
+        if(!d.attributes.contains(key))return false;
+    return d.resources.contains("health")&&d.resources.at("health")==ch::ResourceRule{"max_health",true}&&
+           d.resources.contains("stamina")&&d.resources.at("stamina")==ch::ResourceRule{"max_stamina",false};
+}
 CharacterDomain::CharacterDomain(const std::filesystem::path& root,Config profile,ItemIds ids)
     :profile_(std::move(profile)),inventory_(characters_,profile_,std::move(ids)){
     for(const auto* kind:{"player","rabbit","beast"}){
         auto definition=ch::load_template(root/"templates/character"/(std::string(kind)+".yaml"));
-        if(!definition||characters_.register_template(std::move(definition.value))!=ch::CharacterError::none)
+        if(!definition||!valid_role(definition.value)||characters_.register_template(std::move(definition.value))!=ch::CharacterError::none)
             throw std::runtime_error("角色模板无效");
     }
     inventory_.load_templates(root);
@@ -29,10 +35,10 @@ bool CharacterDomain::create(uint64_t id,EntityId entity,const CharacterData* sa
         if(saved){
             if(!inventory_.restore_loadout(handle.actor,*saved,handle.quickslots))return false;
             const auto stats=characters_.get_snapshot(handle.actor);
-            if(!stats||saved->hp>stats.value.effective_attributes.max_health||
-                !characters_.apply_health_delta(handle.actor,float(saved->hp-stats.value.health)))return false;
-            if(saved->stamina&&(*saved->stamina>stats.value.effective_attributes.max_stamina||
-                !characters_.apply_stamina_delta(handle.actor,float(*saved->stamina-stats.value.stamina))))return false;
+            if(!stats||saved->hp>stats.value.effective_attributes.at("max_health")||
+                !characters_.apply_resource_delta(handle.actor,"health",float(saved->hp-stats.value.resources.at("health"))))return false;
+            if(saved->stamina&&(*saved->stamina>stats.value.effective_attributes.at("max_stamina")||
+                !characters_.apply_resource_delta(handle.actor,"stamina",float(*saved->stamina-stats.value.resources.at("stamina")))))return false;
             handle.collection_mask=saved->collection_mask;
         }else if(inventory_.give(handle.actor,"nautilus_tool")!=inv::InventoryError::none||
                  (starter&&(!inventory_.grant_starter_items(handle.actor)||!inventory_.equip_starter_main_hand(handle.actor))))return false;
@@ -95,7 +101,7 @@ CharacterData CharacterDomain::capture(uint64_t id)const{
     if(!stats)throw std::logic_error("角色不存在");
     CharacterData data;data.entity_id=handle.actor;
     data.gold=economy_.balance(handle.wallet);
-    data.hp=stats.value.health;data.stamina=stats.value.stamina;
+    data.hp=stats.value.resources.at("health");data.stamina=stats.value.resources.at("stamina");
     data.collection_mask=handle.collection_mask;data.quickslots=handle.quickslots;
     inventory_.capture(handle.actor,data);
     return data;
@@ -104,7 +110,7 @@ void CharacterDomain::apply_rules(const std::filesystem::path& root,const std::s
     const auto parent=std::filesystem::path(path).parent_path();
     if(parent=="templates/character"){
         auto candidate=ch::load_template(root/path);
-        if(!candidate||candidate.value.id!="nautilus_"+std::filesystem::path(path).stem().string()||
+        if(!candidate||!valid_role(candidate.value)||candidate.value.id!="nautilus_"+std::filesystem::path(path).stem().string()||
            characters_.replace_template(std::move(candidate.value),validate_only)!=ch::CharacterError::none)
             throw std::runtime_error("角色模板无效");
     }else if(parent=="templates/inventory"||parent=="templates/equipment"){

@@ -9,16 +9,6 @@
 using namespace gamekit::character;
 struct character_context { CharacterManager manager; };
 
-static_assert(sizeof(character_snapshot) == 80);
-static_assert(offsetof(character_snapshot, id) == 0);
-static_assert(offsetof(character_snapshot, transform) == 8);
-static_assert(offsetof(character_snapshot, base_attributes) == 24);
-static_assert(offsetof(character_snapshot, effective_attributes) == 44);
-static_assert(offsetof(character_snapshot, health) == 64);
-static_assert(offsetof(character_snapshot, stamina) == 68);
-static_assert(offsetof(character_snapshot, alive) == 72);
-static_assert(offsetof(character_snapshot, error) == 76);
-
 namespace {
 character_error code(CharacterError e) {
     switch (e) {
@@ -38,9 +28,6 @@ character_error code(CharacterError e) {
 template<class F> character_error guard(F&& fn) {
     try { return fn(); }
     catch (...) { return CHARACTER_INTERNAL_ERROR; }
-}
-character_attributes attributes(const Attributes& a) {
-    return {a.max_health, a.max_stamina, a.attack, a.defense, a.movement_speed_mps};
 }
 }
 
@@ -99,10 +86,7 @@ character_error character_get_snapshots(const character_context* c, const charac
             if (result) {
                 const auto& s = result.value;
                 row.transform = {s.transform.x,s.transform.y,s.transform.z,s.transform.yaw_rad};
-                row.base_attributes = attributes(s.base_attributes);
-                row.effective_attributes = attributes(s.effective_attributes);
-                row.health = s.health;
-                row.stamina = s.stamina;
+                row.level=s.level;
                 row.alive = s.alive ? 1u : 0u;
             }
             out[i] = row;
@@ -110,28 +94,35 @@ character_error character_get_snapshots(const character_context* c, const charac
         return static_cast<character_error>(CHARACTER_OK);
     });
 }
-character_error character_apply_health_delta(character_context* c, character_id id,
-    float delta, uint32_t* out_died) {
-    if (!c) return CHARACTER_INVALID_ARGUMENT;
-    return guard([&] {
-        auto result = c->manager.apply_health_delta(id, delta);
-        if (result && out_died) *out_died = result.value.died ? 1u : 0u;
-        return code(result.error);
+character_error character_get_value(const character_context* c,character_id id,uint32_t table,const char* key,float* out){
+    if(!c||!key||!out||table>CHARACTER_RESOURCE)return CHARACTER_INVALID_ARGUMENT;
+    return guard([&]() -> character_error {
+        auto r=c->manager.get_snapshot(id);
+        if(!r)return code(r.error);
+        const auto& a=table==CHARACTER_BASE?r.value.base_attributes:
+            table==CHARACTER_EFFECTIVE?r.value.effective_attributes:r.value.resources;
+        if(!a.contains(key))return CHARACTER_INVALID_ARGUMENT;
+        *out=a.at(key);
+        return CHARACTER_OK;
     });
 }
-character_error character_apply_stamina_delta(character_context* c, character_id id, float delta) {
-    if (!c) return CHARACTER_INVALID_ARGUMENT;
-    return guard([&] { return code(c->manager.apply_stamina_delta(id, delta).error); });
+character_error character_set_level(character_context* c,character_id id,uint32_t level){
+    if(!c)return CHARACTER_INVALID_ARGUMENT;
+    return guard([&]{return code(c->manager.set_level(id,level));});
 }
-character_error character_set_modifier(character_context* c, character_id id, const char* source_id,
-    uint32_t attribute, uint32_t operation, float value) {
-    if (!c || !source_id || attribute > CHARACTER_MOVEMENT_SPEED_MPS || operation > CHARACTER_MULTIPLY)
-        return CHARACTER_INVALID_ARGUMENT;
-    // 显式映射，公共枚举不依赖 C++ 内部枚举顺序。
-    constexpr Attribute attrs[] = {Attribute::max_health, Attribute::max_stamina,
-        Attribute::attack, Attribute::defense, Attribute::movement_speed_mps};
+character_error character_apply_resource_delta(character_context* c,character_id id,const char* key,float delta,uint32_t* died){
+    if(!c||!key)return CHARACTER_INVALID_ARGUMENT;
+    return guard([&]{
+        auto r=c->manager.apply_resource_delta(id,key,delta);
+        if(r&&died)*died=r.value.died;
+        return code(r.error);
+    });
+}
+character_error character_set_modifier(character_context* c,character_id id,const char* source_id,
+    const char* attribute,uint32_t operation,float value){
+    if(!c||!source_id||!attribute||operation>CHARACTER_MULTIPLY)return CHARACTER_INVALID_ARGUMENT;
     const auto op = operation == CHARACTER_ADD ? ModifierOperation::add : ModifierOperation::multiply;
-    return guard([&] { return code(c->manager.set_modifier(id, {source_id, attrs[attribute], op, value})); });
+    return guard([&] { return code(c->manager.set_modifier(id, {source_id, attribute, op, value})); });
 }
 character_error character_remove_modifiers(character_context* c, character_id id, const char* source_id) {
     if (!c || !source_id) return CHARACTER_INVALID_ARGUMENT;

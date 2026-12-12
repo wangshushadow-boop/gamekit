@@ -14,7 +14,7 @@ template<class T> auto checked(T result){
 nautilus_player_attributes PlayerAssetsSystem::attributes_for(const ActorRuntime& actor) const{
     const auto s=checked(characters_.get_snapshot(actor.id));
     const auto& a=s.effective_attributes;
-    return {s.health,a.max_health,s.stamina,a.max_stamina,a.attack+weapon_system_.base_attack(action_system_.preferred_attack_gear(actor)),a.defense,a.movement_speed_mps,0};
+    return {s.resources.at("health"),a.at("max_health"),s.resources.at("stamina"),a.at("max_stamina"),a.at("attack")+weapon_system_.base_attack(action_system_.preferred_attack_gear(actor)),a.at("defense"),a.at("movement_speed_mps"),0};
 }
 const PlayerInventoryView& PlayerAssetsSystem::inventory_view_for(const ActorRuntime& actor) const{
     const auto revision=inventory_revision(),gold=economy_system_.balance(actor.wallet_id()),id=actor.id;

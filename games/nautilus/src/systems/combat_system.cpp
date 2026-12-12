@@ -57,14 +57,14 @@ std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterM
     rule.damage_multiplier*=facts.damage_scale;
     co::AttackInput input{{facts.external_contact?COMBAT_HIT_EXTERNAL:COMBAT_HIT_GEOMETRY,facts.external_contact?1u:0u,
         facts.distance_m,facts.angle_deg,roll()},
-        {facts.attack,roll()},{to.value.effective_attributes.defense,0,facts.blocked?1.f:0.f,facts.perfect?0.f:facts.guard_factor,0}};
+        {facts.attack,roll()},{to.value.effective_attributes.at("defense"),0,facts.blocked?1.f:0.f,facts.perfect?0.f:facts.guard_factor,0}};
     HitSettlement out;
     require(co::resolve_attack(rule,input,out.attack)==COMBAT_OK,"combat resolve");
     if(!out.attack.hit)return {};
     co::EffectResult effect{};
-    require(co::calculate_effect({to.value.health,to.value.effective_attributes.max_health,-out.attack.final_damage},effect)==COMBAT_OK,"combat effect");
-    out.health=value(characters.apply_health_delta(target,effect.applied_delta));
-    out.damage=std::max(0.f,to.value.health-out.health.health);
+    require(co::calculate_effect({to.value.resources.at("health"),to.value.effective_attributes.at("max_health"),-out.attack.final_damage},effect)==COMBAT_OK,"combat effect");
+    out.health=value(characters.apply_resource_delta(target,"health",effect.applied_delta));
+    out.damage=std::max(0.f,to.value.resources.at("health")-out.health.current);
     if(a.combat&&!reaction.launched&&!reaction.innate)++a.combat->attack_debug_.applied_hits;
     const auto& result=out.attack;const auto& change=out.health;
     const auto target_tags=actions.actor_tags(b);
