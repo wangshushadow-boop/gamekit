@@ -25,7 +25,7 @@ public:
         return it->second;
     }
     void set(const std::string& key,float value){
-        if(!data_.unique())data_=std::make_shared<Table>(*data_);
+        if(data_.use_count()!=1)data_=std::make_shared<Table>(*data_);
         data_->insert_or_assign(key,value);
     }
 private:

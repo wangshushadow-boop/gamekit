@@ -30,6 +30,7 @@ int main() {
     CHECK(custom.apply_resource_delta(unit,"battery",-8).value.died);
     CHECK(custom.destroy(unit)==CharacterError::none);
     auto invalid=save;invalid.resources.set("battery",10);
+    CHECK(save.resources.at("battery")==5&&invalid.resources.at("battery")==10);
     CHECK(custom.restore(invalid)==CharacterError::invalid_argument);
     CHECK(custom.restore(save)==CharacterError::none);
     CHECK(custom.get_snapshot(unit).value.resources.at("battery")==5);
