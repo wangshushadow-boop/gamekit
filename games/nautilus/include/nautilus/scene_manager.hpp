@@ -1,6 +1,7 @@
 #pragma once
 #include "nautilus/scene_composer.hpp"
 #include "nautilus/game_rules.hpp"
+#include "nautilus/core/scene_executor.hpp"
 
 namespace nautilus {
 // 世界目录保留定义和休眠快照，管理器独占活动实例和固定步调度。
@@ -24,7 +25,7 @@ public:
     bool set_activity(uint64_t id,SceneActivity activity);
     bool contains_item(uint64_t item)const noexcept;
     bool valid_mount(SceneAddress address)const;
-    void start(nautilus_pose_sampler sampler,void* user);
+    void start(nautilus_pose_sampler sampler,void* user,unsigned workers);
     struct Changes {SceneAddress address;std::vector<AssetChange> entries;};
     std::vector<Changes> advance(double elapsed_ms);
     void publish_organizations(const OrganizationDirectory& organizations);
@@ -58,5 +59,7 @@ private:
     std::shared_ptr<const OrganizationDirectory> organizations_;
     SceneComposer composer_;
     ActiveScenes scenes_;
+    unsigned workers_=1;
+    std::unique_ptr<SceneExecutor> executor_;
 };
 }

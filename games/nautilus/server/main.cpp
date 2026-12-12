@@ -4,6 +4,7 @@
 #include "server_host.hpp"
 #include "world_store.hpp"
 #include <csignal>
+#include <charconv>
 #include <iostream>
 
 int main(int argc, char** argv) {
@@ -34,7 +35,14 @@ int main(int argc, char** argv) {
 
         lan::LiveRules live(*world, argv[1], active_rules);
         if (override_path && *override_path) world->apply_rules(live.data_root(),"world.yaml",false);
-        world->start_host(live.data_root(),lan::Poses::sample,&poses);
+        unsigned workers=0;
+        if(const char* setting=std::getenv("NAUTILUS_SCENE_WORKERS")){
+            const auto end=setting+std::char_traits<char>::length(setting);
+            const auto [pos,error]=std::from_chars(setting,end,workers);
+            if(error!=std::errc{}||pos!=end||workers>64)
+                throw std::runtime_error("NAUTILUS_SCENE_WORKERS 应为 0 到 64 的整数");
+        }
+        world->start_host(live.data_root(),lan::Poses::sample,&poses,workers);
         store.checkpoint(*world);store.wait();
         lan::serve_universe(*world, live, store, argc >= 4 ? argv[3] : "127.0.0.1",
                           argc >= 5 ? std::stoi(argv[4]) : 28777);

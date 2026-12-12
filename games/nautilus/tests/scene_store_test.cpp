@@ -28,6 +28,7 @@ int main(int argc,char** argv){
     {
         GameHost host(root);
         check(host.enable_native_physics()==NAUTILUS_OK);
+        host.start_host(root,nullptr,nullptr,2);
         check(host.create_universe(1,42));
         for(auto id:{11u,12u}){
             check(host.create_planet({id,42,NAUTILUS_FOREST}));

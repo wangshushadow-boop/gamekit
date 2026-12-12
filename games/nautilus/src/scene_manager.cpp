@@ -1,4 +1,5 @@
 #include "nautilus/scene_manager.hpp"
+#include <algorithm>
 
 namespace nautilus {
 std::unique_ptr<SceneRuntime> SceneManager::build_scene(SceneAddress address,bool validate_only)const{
@@ -86,13 +87,17 @@ SceneData SceneManager::capture(uint64_t id)const{
     const auto it=scenes_.find(id);
     return it==scenes_.end()?directory_.scenes().at(id).data:it->second->capture_data(tick_);
 }
-void SceneManager::start(nautilus_pose_sampler sampler,void* user){
+void SceneManager::start(nautilus_pose_sampler sampler,void* user,unsigned workers){
+    if(workers>64)throw std::invalid_argument("场景线程数超过上限");
     composer_.set_sampler(sampler,user);
     if(sampler)if(const auto address=rules_.choose_spawn(directory_)){
         if(!build_scene(*address,true))throw std::runtime_error("出生场景无法装配");
     }
     for(auto& [id,live]:scenes_)composer_.bind_sampler(*live);
     activate_permanent();
+    executor_.reset();
+    const auto cores=std::thread::hardware_concurrency();
+    workers_=workers?workers:std::min(8u,cores>2?cores-1:std::max(1u,cores));
 }
 void SceneManager::activate_permanent(){
     for(const auto& [id,mount]:directory_.mounts()){
@@ -111,11 +116,21 @@ void SceneManager::apply_asset_rules(const std::filesystem::path& root,const std
 }
 std::vector<SceneManager::Changes> SceneManager::advance(double elapsed_ms){
     if(check_permanent_)activate_permanent();
+    // 先冻结场景地址和任务顺序。并行阶段不访问世界目录、在线路由或网络连接。
+    std::vector<SceneRuntime*> jobs;
     std::vector<Changes> batches;
+    jobs.reserve(scenes_.size());batches.reserve(scenes_.size());
     for(auto& [id,instance]:scenes_){
-        auto entries=instance->run_frame(elapsed_ms);
-        if(!entries.empty())batches.push_back({{directory_.mounts().at(id).universe_id,id},std::move(entries)});
+        jobs.push_back(instance.get());
+        batches.push_back({{directory_.mounts().at(id).universe_id,id},{}});
     }
+    auto step=[&](size_t i){batches[i].entries=jobs[i]->run_frame(elapsed_ms);};
+    if(workers_>1&&jobs.size()>1){
+        if(!executor_)executor_=std::make_unique<SceneExecutor>(workers_);
+        executor_->run(jobs.size(),step);
+    }else for(size_t i=0;i<jobs.size();++i)step(i);
+    // 汇合后按场景编号提交日志，工作线程完成顺序不会改变世界事务顺序。
+    std::erase_if(batches,[](const auto& batch){return batch.entries.empty();});
     return batches;
 }
 }

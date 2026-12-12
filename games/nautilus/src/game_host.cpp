@@ -313,10 +313,10 @@ void GameHost::pause_local(){
         if(scenes_.size()==1)clock_.reset();
     }
 }
-void GameHost::start_host(const std::filesystem::path& root,nautilus_pose_sampler sampler,void* user){
+void GameHost::start_host(const std::filesystem::path& root,nautilus_pose_sampler sampler,void* user,unsigned workers){
     if(local_)throw std::logic_error("本地视图不能作为权威宿主");
     root_=root;
-    scenes_.start(sampler,user);
+    scenes_.start(sampler,user,workers);
 }
 std::optional<SceneAddress> GameHost::residence(uint64_t id)const noexcept{
     const auto it=residences_.find(id);

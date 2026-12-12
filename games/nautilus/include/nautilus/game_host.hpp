@@ -82,7 +82,8 @@ public:
     bool has_simulation_assets()const noexcept{return !simulation_transactions_.empty();}
     const std::string& world_identity()const noexcept{return world_identity_;}
     uint64_t universe_id()const noexcept{return local_?local_->address.universe_id:rules_.config().universe_id;}
-    void start_host(const std::filesystem::path& root,nautilus_pose_sampler sampler,void* user);
+    // 联机宿主的采样回调必须支持并发只读访问。0 自动选取线程数，1 保持串行。
+    void start_host(const std::filesystem::path& root,nautilus_pose_sampler sampler,void* user,unsigned workers=0);
     uint64_t identify_player(const std::string& login_key);
     std::optional<Binding> connect_player(const std::string& login_key);
     void disconnect_player(uint64_t player);
