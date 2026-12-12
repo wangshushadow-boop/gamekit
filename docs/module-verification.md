@@ -30,6 +30,7 @@
 | [Inventory](../modules/inventory/docs/design.md) | 容器、物品实例、数量、位置和归属 | 恢复时校验编号、格位、容量和重量，跨库存编号由宿主协调 |
 | [Equipment](../modules/equipment/docs/design.md) | 槽位布局、实例占用及属性修正描述 | 只引用物品编号，按已注册的布局和模板恢复 |
 | [Economy](../modules/economy/docs/design.md) | 钱包、报价、结算、流水及幂等记录 | 交付由外部回调执行，恢复账务时不重复交付 |
+| [Production](../modules/production/docs/design.md) | 冻结材料、产物与耗时，单工位队列管理任务排期 | 过期操作拒绝提交，宿主协调库存和领取权限。待统一验证 |
 | [Action](../modules/action/docs/design.md) | 每组独立时钟、授权标签和输入缓存 | 组间互斥在启动和整组恢复时统一检查 |
 | [StatusEffect](../modules/status_effect/docs/design.md) | 每个目标独占效果实例、层数和周期时钟 | 同刻先触发后过期，恢复失败保留原集合。待统一验证 |
 | [Combat](../modules/combat/docs/design.md) | 无状态命中、伤害、暴击与有序减伤 | 宿主提供采样并提交实际资源变化 |

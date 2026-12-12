@@ -1,0 +1,12 @@
+schema_version: 1 # 模板版本，固定为 1
+recipe: # 单份配方
+  id: woven_basket # 非空稳定标识
+  inputs: # 每批材料，同一物品只能出现一次
+    - item: reed # 芦苇物品编号
+      quantity: 3 # 每批消耗数量，件，正整数
+    - item: rope # 绳索物品编号
+      quantity: 1 # 每批消耗数量，件，正整数
+  outputs: # 每批产物，同一物品只能出现一次
+    - item: basket # 藤篮物品编号
+      quantity: 1 # 每批产出数量，件，正整数
+  duration_ms: 3000 # 基础耗时，毫秒，0 表示即时制作
