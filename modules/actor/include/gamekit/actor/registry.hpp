@@ -28,6 +28,11 @@ public:
     void erase(ActorId actor);
     std::optional<size_t> index_of(ActorId id) const noexcept;
 private:
+    void reindex(size_t first){
+        for(size_t i=first;i<rows_.size();++i){
+            if(rows_[i].id)indices_.at(rows_[i].id)=i;
+        }
+    }
     std::vector<Row> rows_;
     std::unordered_map<ActorId,size_t> indices_;
 };
@@ -57,7 +62,7 @@ void Registry<Row>::insert(Row actor,size_t index){
     indices_.emplace(id,index);
     try{rows_.insert(rows_.begin()+static_cast<std::ptrdiff_t>(index),std::move(actor));}
     catch(...){indices_.erase(id);throw;}
-    for(size_t i=index;i<rows_.size();++i)if(rows_[i].id)indices_.at(rows_[i].id)=i;
+    reindex(index);
 }
 template<class Row>
 void Registry<Row>::erase(ActorId id){
@@ -66,7 +71,7 @@ void Registry<Row>::erase(ActorId id){
     const auto index=it->second;
     indices_.erase(it);
     rows_.erase(rows_.begin()+static_cast<std::ptrdiff_t>(index));
-    for(size_t i=index;i<rows_.size();++i)if(rows_[i].id)indices_.at(rows_[i].id)=i;
+    reindex(index);
 }
 template<class Row>
 std::optional<size_t> Registry<Row>::index_of(ActorId id) const noexcept{

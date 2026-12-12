@@ -29,9 +29,7 @@ void end_approach(MotionState& actor,const std::optional<MotionTarget>& target,c
         actor.attack_motion.facing_to=space.direction(actor.pose.p,target->position);
     else actor.attack_motion.facing_to=actor.pose.f;
 }
-}
 
-namespace {
 // 生成主动移动贡献及目标朝向；不执行碰撞，也不修改真实位姿。
 MotionContribution locomotion(MotionPlan& plan,const MotionIntent& in,double dt,const ActorSpatialRules& space){
     auto& pose=plan.facing;
@@ -135,7 +133,7 @@ bool step(MotionState& actor,ActorMotionInput input,Impulse& impulse,Steering* c
             if(target->attackable&&target->visible&&gap>0&&relation.path_m<=attack.max_approach_m){
                 const double speed=intent.speed*intent.environment_scale;
                 const double pace=attack.preparing?speed*std::clamp(gap/std::max(1e-9,attack.slow_range_m),std::clamp(attack.min_speed_scale,0.,1.),1.):speed;
-                approach={MotionSource::approach,relation.direction,pace*dt,dt,std::min(gap+attack.arrival_margin_m,actor.attack_motion.remaining_m),false};
+                approach={MotionSource::approach,relation.direction,pace*dt,dt,std::min(gap+std::max(0.,attack.arrival_margin_m),actor.attack_motion.remaining_m),false};
             }
             if(!approach.active())end_approach(actor,target,space);
         }

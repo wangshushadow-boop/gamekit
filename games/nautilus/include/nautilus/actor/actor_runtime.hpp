@@ -1,7 +1,6 @@
 #pragma once
 #include "nautilus/actor/actor_command.hpp"
 #include "gamekit/actor/runtime.hpp"
-namespace nautilus {using gamekit::actor::ControllerKind;}
 #include "nautilus/actor/motion_ports.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/actor/status_effect.hpp"
@@ -11,6 +10,7 @@ namespace nautilus {using gamekit::actor::ControllerKind;}
 #include <memory>
 #include <vector>
 namespace nautilus {
+using gamekit::actor::ControllerKind;
 struct AttackDefinition;
 struct AimRay { Vec3 camera,direction; };
 // 仅保存输入和移动手势；战斗运行数据属于独立的可选组件。

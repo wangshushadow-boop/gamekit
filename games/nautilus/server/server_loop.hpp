@@ -1,4 +1,5 @@
 #pragma once
+#include "nautilus/core/timing.hpp"
 #include "native_connection.hpp"
 #include <algorithm>
 #include <array>
@@ -18,12 +19,13 @@ inline std::array<std::string, 2> issue_tickets() {
 template<class Poll, class Step>
 void run_loop(Poll poll, Step step) {
     using namespace std::chrono_literals;
+    constexpr auto interval=std::chrono::milliseconds(simulation_step_ms);
     auto next = Clock::now();
     while (!stopping) {
         poll();
         const auto now = Clock::now();
         if (now >= next) {
-            next = std::max(next, now - 80ms) + 20ms;
+            next = std::max(next, now - 4*interval) + interval;
             step(now);
         }
         std::this_thread::sleep_until(std::min(next, Clock::now() + 3ms));

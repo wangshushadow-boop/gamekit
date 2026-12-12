@@ -1,3 +1,4 @@
+#include "nautilus/core/timing.hpp"
 #include "jolt_platform.hpp"
 #include "server_host.hpp"
 #include "server_loop.hpp"
@@ -35,7 +36,7 @@ void serve_platform(JoltPlatform& scene, int port) {
         });
     };
     run_loop(poll, [&](Clock::time_point now) {
-        scene.update(20);
+        scene.update(simulation_step_ms);
         frame = (frame + 1) % 3;
         for (auto& c : clients) {
             c.wire.requests = 0;

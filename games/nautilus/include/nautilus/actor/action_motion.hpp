@@ -1,9 +1,6 @@
 #pragma once
 #include "nautilus/geometry.hpp"
 #include "nautilus/core/timing.hpp"
-#include <algorithm>
-#include <cmath>
-#include <span>
 
 namespace nautilus {
 // flags 仅含已通过动作准入的输入。移动域和预测表现使用相同的姿态优先级。

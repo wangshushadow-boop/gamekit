@@ -24,7 +24,7 @@ int main(int argc,char** argv){
     cfg.enabled=false;
     CHECK(SignificanceSystem(cfg).classify(150,system.thresholds(0),2,false)==0);
     // 数量预算不足时允许最长延迟强制执行；关键更新不经过该预算。
-    BudgetManager budget;budget.begin(1,0);
+    gamekit::simulation::BudgetManager budget;budget.begin(1,0);
     CHECK(budget.admit(false));CHECK(!budget.admit(false));CHECK(budget.admit(true));
     LocalGame game(root,42);
     game->set_profiling(true);

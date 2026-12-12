@@ -3,7 +3,7 @@
 #include "nautilus/systems/movement_system.hpp"
 #include "nautilus/systems/ability_system.hpp"
 #include "nautilus/systems/significance_system.hpp"
-#include "nautilus/core/budget_manager.hpp"
+#include "gamekit/simulation/budget.hpp"
 #include "nautilus/weather.hpp"
 #include <array>
 #include <filesystem>
@@ -66,7 +66,7 @@ private:
     bool due(const NpcStep& step,const ActorRuntime& actor,bool perception)const noexcept;
     bool update_beast_pursuit(NpcStep& step,size_t index,double dt);
     void collect_animal_intent(NpcStep& step,size_t index,double dt);
-    BudgetManager budget_;
+    gamekit::simulation::BudgetManager budget_;
     uint64_t far_updates_=0,far_deferred_=0;
     std::array<uint32_t,3> lod_counts_{};
     std::vector<double> observer_distances_;

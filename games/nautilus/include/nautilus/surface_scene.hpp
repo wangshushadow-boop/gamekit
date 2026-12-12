@@ -13,7 +13,6 @@
 #include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/core/system_scheduler.hpp"
-#include "nautilus/core/budget_manager.hpp"
 #include "nautilus/systems/significance_system.hpp"
 #include "nautilus/core/profiler.hpp"
 #include "nautilus/systems/spatial_system.hpp"

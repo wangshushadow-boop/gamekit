@@ -1,3 +1,4 @@
+#include "nautilus/core/timing.hpp"
 #include "nautilus/systems/npc_system.hpp"
 #include "nautilus/sphere.hpp"
 #include <limits>
@@ -86,7 +87,7 @@ static bool sees(const NpcStep& step,const ActorRuntime& observer,Vec3 point){
 // 同一目标持续计时，重获视线和重复受击不刷新最短追击时间。
 static bool minimum_chase_elapsed(const NpcStep& step,ActorRuntime& a,double seconds){
     if(!a.pursuit.started)a.pursuit.started=step.tick;
-    return double(step.tick-*a.pursuit.started)*.02>=seconds;
+    return double(step.tick-*a.pursuit.started)*motion_step_s>=seconds;
 }
 
 static void observe(NpcStep& step,ActorRuntime& a,const ActorRuntime& enemy){
@@ -114,7 +115,7 @@ static bool search(NpcStep& step,ActorRuntime& a,double limit,bool may_disengage
     if(!m.lost){
         m.lost=step.tick;m.probe=0;start_goal(m.clue.p);
     }
-    if(may_disengage&&double(step.tick-*m.lost)*.02>=c.enemy_search_duration_s){
+    if(may_disengage&&double(step.tick-*m.lost)*motion_step_s>=c.enemy_search_duration_s){
         a.record_disengage(c.enemy_search_duration_s==0?"失去视线，搜索已关闭":"失去视线，搜索超时");
         return false;
     }
@@ -235,7 +236,7 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
             if(beast.motion_feedback.moved)blocked.reset();
             else if(!blocked)blocked=step.tick?step.tick-1:0;
         }
-        if(blocked&&may_disengage&&double(step.tick-*blocked)*.02>=c.enemy_search_duration_s){
+        if(blocked&&may_disengage&&double(step.tick-*blocked)*motion_step_s>=c.enemy_search_duration_s){
             beast.record_disengage("追击持续受阻");beast.set_mode(NAUTILUS_RETURN);return true;
         }
         plan_move(beast,toward(beast.pose.p,player),c.beast_chase_speed_mps,dt,true,gap,MotionSource::approach);
@@ -264,7 +265,7 @@ static Vec3 roam_goal(NpcStep& step,ActorRuntime& a){
 void NpcSystem::collect_weapon_intents(NpcStep& step){
     if(!step.effects.ability_options)return;
     const auto& c=step.config;const auto& tactics=combat_tactics_;
-    const auto elapsed=[&](uint64_t last,double seconds){return !last||double(step.tick-last)*.02+1e-9>=seconds;};
+    const auto elapsed=[&](uint64_t last,double seconds){return !last||double(step.tick-last)*motion_step_s+1e-9>=seconds;};
     for(size_t index=0;index<step.actors.size();++index){
         auto& a=step.actors[index];
         // 普通动物仍使用原轻量自身能力，不为其分配人形能力查询及库存状态。

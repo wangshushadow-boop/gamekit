@@ -1,3 +1,4 @@
+#include "nautilus/core/timing.hpp"
 #include "nautilus/systems/significance_system.hpp"
 #include <yaml-cpp/yaml.h>
 #include <cmath>
@@ -16,7 +17,7 @@ LodConfig load_lod_config(const std::filesystem::path& path){
     };
     const auto hz=[](const YAML::Node& row,const char* key){
         const auto x=row[key].as<uint32_t>();
-        if(!x||50%x)throw std::runtime_error("模拟 LOD 频率须整除 50");return x;
+        if(!x||simulation_hz%x)throw std::runtime_error("模拟 LOD 频率须整除固定步频率");return x;
     };
     LodConfig c;
     c.enabled=ai["enabled"].as<bool>();c.near_m=number(ai,"near_m");c.far_m=number(ai,"far_m");c.hysteresis_m=number(ai,"hysteresis_m");
@@ -28,7 +29,7 @@ LodConfig load_lod_config(const std::filesystem::path& path){
     c.animation_near_hz=anim["near_hz"].as<uint32_t>();c.animation_far_hz=anim["far_hz"].as<uint32_t>();
     if(c.near_m<=0||c.far_m<=c.near_m+c.hysteresis_m||c.near_perception_hz>c.near_decision_hz||
        c.far_perception_hz>c.far_decision_hz||c.far_decision_hz>c.far_motion_hz||!c.max_far_updates||
-       c.max_defer_steps<50/c.far_motion_hz||c.max_defer_steps>50||
+       c.max_defer_steps<simulation_hz/c.far_motion_hz||c.max_defer_steps>simulation_hz||
        c.animation_near_m<=0||c.animation_far_m<=c.animation_near_m+c.animation_hysteresis_m||
        !c.animation_far_hz||c.animation_near_hz<c.animation_far_hz||c.animation_near_hz>60)
         throw std::runtime_error("LOD 频率、距离或预算非法");

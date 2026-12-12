@@ -10,8 +10,7 @@
 
 namespace nautilus {
 namespace {
-[[maybe_unused]] void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
-template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
+template<class T> auto value(T result){if(!result)throw std::runtime_error("Game Kit operation failed");return std::move(result.value);}
 }
 // 权威空间索引与实际碰撞适配；角色固定步规则位于 ActorSimulation。
 double MovementSystem::max_body_radius() const noexcept {

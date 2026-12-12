@@ -1,3 +1,4 @@
+#include "nautilus/core/timing.hpp"
 #include "nautilus/scene_manager.hpp"
 #include <algorithm>
 
@@ -160,7 +161,7 @@ size_t SceneManager::schedule(){
         job.output.address={directory_.mounts().at(id).universe_id,id};
         try{
             job.done=executor_->submit(std::packaged_task<void()>([scene=instance.get(),out=&job.output]{
-                out->entries=scene->run_frame(20.);
+                out->entries=scene->run_frame(simulation_step_ms);
             }));
         }catch(...){pending_.erase(it);throw;}
         ++scheduled;

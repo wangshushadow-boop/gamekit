@@ -1,3 +1,4 @@
+#include "nautilus/core/timing.hpp"
 #include "jolt_platform.hpp"
 #include "nautilus/sphere.hpp"
 #include "gamekit/physics/world.hpp"
@@ -29,7 +30,7 @@ struct JoltPlatform::Scene {
     std::array<Seat,2> seats;
     uint64_t tick=0,next_session=1;
     double last_step_us=0,radius,gravity,jump_speed;
-    double angle()const{return tick*.02*deck_speed/radius;}
+    double angle()const{return tick*motion_step_s*deck_speed/radius;}
     static Vec3 up(double a){return {std::cos(a),0,std::sin(a)};}
     static Vec3 forward(double a){return {-std::sin(a),0,std::cos(a)};}
     Scene(double r,double g,double jump):radius(r),gravity(g),jump_speed(jump){
@@ -43,7 +44,7 @@ struct JoltPlatform::Scene {
     bool on_deck(uint32_t id,physics::Support& contact)const{return world.support(id,contact)&&contact.body==deck;}
     void step(){
         const auto start=std::chrono::steady_clock::now();
-        constexpr double dt=.02;
+        constexpr double dt=motion_step_s;
         const double a=angle();
         ++tick;
         world.move_kinematic(deck,vector(scale(up(angle()),radius)),vector(up(angle())),vector(forward(angle())),dt);
@@ -93,7 +94,7 @@ bool command(JoltPlatform& world,uint64_t session,const std::string& line,int& r
     return false;
 }
 void JoltPlatform::update(unsigned ms){
-    if(ms!=20)throw std::invalid_argument("Jolt platform requires 20 ms ticks");
+    if(ms!=simulation_step_ms)throw std::invalid_argument("Jolt platform requires one simulation step");
     if(scene_->seats[0].session&&scene_->seats[1].session)scene_->step();
 }
 std::string JoltPlatform::snapshot(int seat)const{

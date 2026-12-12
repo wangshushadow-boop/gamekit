@@ -63,15 +63,19 @@ struct JumpMotionState {
         if(key==JumpInput::press){
             const bool start=air&&air_jump_ready_&&admitted;
             air_jump_press_=air;
-            if(start)air_jump_ready_=false;
-            if(start)body.request_launch(jump_launch_speed(true,0.,minimum,maximum));
+            if(start){
+                air_jump_ready_=false;
+                body.request_launch(jump_launch_speed(true,0.,minimum,maximum));
+            }
         }else if(key==JumpInput::release){
             const double charge=hold_max>0?jump_charge_s_/hold_max:1.;
             jump_charge_s_=0;
             const bool start=admitted&&!air&&!air_jump_press_;
             air_jump_press_=false;
-            if(start)air_jump_ready_=true;
-            if(start)body.request_launch(jump_launch_speed(false,charge,minimum,maximum));
+            if(start){
+                air_jump_ready_=true;
+                body.request_launch(jump_launch_speed(false,charge,minimum,maximum));
+            }
         }
     }
     void tick(bool allowed,double dt,double maximum) noexcept {
@@ -88,7 +92,6 @@ inline double dodge_progress(Curve command,double elapsed,double duration,std::s
     const auto i=static_cast<std::size_t>(x);
     return i+1==curve.size()?curve.back():std::lerp(curve[i],curve[i+1],x-i);
 }
-
 
 struct DodgeMotion {
     Curve command=Curve::none;

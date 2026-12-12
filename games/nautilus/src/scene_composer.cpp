@@ -1,3 +1,4 @@
+#include "nautilus/core/timing.hpp"
 #include "nautilus/scene_composer.hpp"
 #include "nautilus/cartesian_scene.hpp"
 #include <yaml-cpp/yaml.h>
@@ -34,7 +35,7 @@ std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path
                 auto progress=*data.progress;
                 if(progress.saved_tick>tick)throw std::runtime_error("场景时间超前");
                 if(!validate_only){
-                    const auto elapsed=double(tick-progress.saved_tick)*.02;
+                    const auto elapsed=double(tick-progress.saved_tick)*motion_step_s;
                     for(auto& bush:progress.bushes)bush.ready=std::max(0.,bush.ready-elapsed);
                     for(auto& ready:progress.resource_ready)ready=std::max(0.,ready-elapsed);
                 }

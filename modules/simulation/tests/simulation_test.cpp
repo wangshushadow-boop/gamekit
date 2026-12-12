@@ -1,8 +1,12 @@
 #include "gamekit/simulation/clock.hpp"
 #include "gamekit/simulation/executor.hpp"
+#include "gamekit/simulation/budget.hpp"
 #include <atomic>
 using namespace gamekit::simulation;
 int main(){
+    BudgetManager budget;
+    budget.begin(1,0);
+    if(!budget.admit(false)||budget.admit(false)||!budget.admit(true))return 6;
     Clock a(60,4),b(25,2);
     if(a.accumulate(50)!=3||a.backlog()!=0||b.accumulate(100)!=2||b.dropped()!=20)return 1;
     if(b.accumulate(30)!=0||a.accumulate(10)!=0||b.accumulate(10)!=1)return 2;

@@ -1,8 +1,8 @@
 #pragma once
 #include <chrono>
 #include <cstdint>
-namespace nautilus {
-// 软预算仅限制远端闲置更新；到达最长延迟时强制执行，绝不丢弃必要事件。
+namespace gamekit::simulation {
+// 数量和时间为软预算，宿主可让逾期任务越过限额。
 class BudgetManager {
 public:
     void begin(uint32_t count,double ms) noexcept{

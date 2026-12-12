@@ -1,3 +1,4 @@
+#include "nautilus/core/timing.hpp"
 #include "nautilus/weather.hpp"
 #include <yaml-cpp/yaml.h>
 #include <array>
@@ -72,11 +73,11 @@ WeatherSchedule::WeatherSchedule(const ClimateTemplate& c,uint32_t seed,uint64_t
     }
 }
 WeatherFrame WeatherSchedule::at(uint64_t tick)const noexcept{
-    const double seconds=double(tick%(uint64_t(total_)*50))*.02;
+    const double seconds=double(tick%(uint64_t(total_)*simulation_hz))*motion_step_s;
     auto remaining=seconds;uint32_t slot=0;
     while(slot+1<rules_.size()&&remaining>=durations_[slot]){remaining-=durations_[slot];++slot;}
     const auto& r=rules_[slot];
-    const double day=std::fmod(double(tick)*.02/day_length_s_+offset_,1.);
+    const double day=std::fmod(double(tick)*motion_step_s/day_length_s_+offset_,1.);
     const double warm=.5+.5*std::sin((day-.25)*2*std::numbers::pi);
     const double temperature=temperature_min_c_+(temperature_max_c_-temperature_min_c_)*warm;
     const double moisture=.5-.5*std::cos((slot+remaining/durations_[slot]+phase_)*2*std::numbers::pi/8.);

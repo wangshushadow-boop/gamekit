@@ -36,9 +36,9 @@ struct MotionAdapter {
 };
 }
 bool ActorSimulation::advance_motion(ActorRuntime& actor,ActionSystem& actions,const ActorMotionPort& port,const ActorWorldQuery& world){
+    if(!eligible(actor))return false;
     actions.set_world_query(world);
     const auto facts=port.facts&&(actor.control||actor.combat)?port.facts(port.user,actor):ActorMotionFacts{};
-    if(!eligible(actor))return false;
     MotionAdapter adapter{actor,world,&port};
     auto input=actions.motion_input(actor,facts);
     return gamekit::movement::step(actor,input,actor.status,actor.control.get(),adapter.bind(),actions.spatial_rules(),motion_step_s);

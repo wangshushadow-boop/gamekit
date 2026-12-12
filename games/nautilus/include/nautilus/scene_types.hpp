@@ -1,10 +1,10 @@
 #pragma once
 #include "nautilus/universe_types.hpp"
 #include "gamekit/actor/runtime.hpp"
-namespace nautilus {using gamekit::actor::ControllerKind;}
 #include "nautilus/sphere.hpp"
 #include <variant>
 namespace nautilus {
+using gamekit::actor::ControllerKind;
 struct InstanceAddress {
     uint64_t universe_id=0,instance_id=0;
     bool operator==(const InstanceAddress&)const=default;

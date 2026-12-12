@@ -8,7 +8,7 @@ using namespace nautilus;
 namespace {
 void check(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 constexpr double radius=256.,dt=motion_step_s;
-struct PlanetMotionState : MotionBodyState, JumpMotionState {};
+struct PlanetMotionState : MotionBodyState, gamekit::movement::JumpMotionState {};
 void scene(gamekit::physics::World& world){
     // 只验证相同局部场景下的共享步进；正式星球几何和弱网另行验收。
     world.add_box({0,radius-.5,0},{0,1,0},{8,.5,8});
