@@ -31,6 +31,7 @@
 | [Equipment](../modules/equipment/docs/design.md) | 槽位布局、实例占用及属性修正描述 | 只引用物品编号，按已注册的布局和模板恢复 |
 | [Economy](../modules/economy/docs/design.md) | 钱包、报价、结算、流水及幂等记录 | 交付由外部回调执行，恢复账务时不重复交付 |
 | [Action](../modules/action/docs/design.md) | 每组独立时钟、授权标签和输入缓存 | 组间互斥在启动和整组恢复时统一检查 |
+| [StatusEffect](../modules/status_effect/docs/design.md) | 每个目标独占效果实例、层数和周期时钟 | 同刻先触发后过期，恢复失败保留原集合。待统一验证 |
 | [Combat](../modules/combat/docs/design.md) | 无状态命中、伤害、暴击与有序减伤 | 宿主提供采样并提交实际资源变化 |
 | [AI](../modules/ai/docs/design.md) | 无状态感知、选敌、行为评分和批量决策 | 行为表外置，宿主提供事实、标记和行为编号并执行结果 |
 | [Physics](../modules/physics/docs/design.md) | 每个场景独占物理世界，后端可替换 | 符合场景内回滚要求。Jolt 快照仅适用于同一世界且碰撞体结构未变的期间 |

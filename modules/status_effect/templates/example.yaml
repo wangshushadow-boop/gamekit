@@ -1,0 +1,8 @@
+schema_version: 1  # 模板版本，固定为 1
+effect:            # 单个状态效果定义
+  id: 1            # 非零效果编号，由宿主分配
+  duration_s: 3    # 持续秒数，非负，0 表示永久
+  period_s: 1      # 触发间隔秒数，非负，0 表示不周期触发
+  tags: 4          # 宿主定义的 64 位无符号标签掩码
+  policy: stack    # 策略，可选 independent、refresh、replace、stack
+  max_stacks: 3    # 最大层数，stack 至少为 2，其他策略固定为 1
