@@ -7,17 +7,21 @@ namespace nautilus {
 class SceneManager {
 public:
     SceneManager(const std::filesystem::path& root,WorldDirectory& directory,const GameRules& rules,
-                 const uint64_t& tick,const std::shared_ptr<CharacterDomain>& domain)
-        :root_(root),directory_(directory),rules_(rules),tick_(tick),domain_(domain),composer_(root){}
+                 const uint64_t& tick,ItemIds ids)
+        :root_(root),directory_(directory),rules_(rules),tick_(tick),ids_(std::move(ids)),composer_(root){}
     SceneManager(const SceneManager&)=delete;
     SceneManager& operator=(const SceneManager&)=delete;
     bool activate(SceneAddress address);
     bool deactivate(uint64_t id);
     void sleep_if_idle(uint64_t id);
     bool set_activity(uint64_t id,SceneActivity activity);
+    bool contains_item(uint64_t item)const noexcept;
     bool valid_mount(SceneAddress address)const;
     void start(nautilus_pose_sampler sampler,void* user);
-    void advance(double elapsed_ms);
+    struct Changes {SceneAddress address;std::vector<AssetChange> entries;};
+    std::vector<Changes> advance(double elapsed_ms);
+    void publish_organizations(const OrganizationDirectory& organizations);
+    void apply_asset_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
     bool active(uint64_t id)const{return scenes_.contains(id);}
     size_t size()const noexcept{return scenes_.size();}
     SceneRuntime& at(uint64_t id){return *scenes_.at(id);}
@@ -43,7 +47,8 @@ private:
     WorldDirectory& directory_;
     const GameRules& rules_;
     const uint64_t& tick_;
-    const std::shared_ptr<CharacterDomain>& domain_;
+    ItemIds ids_;
+    std::shared_ptr<const OrganizationDirectory> organizations_;
     SceneComposer composer_;
     ActiveScenes scenes_;
 };

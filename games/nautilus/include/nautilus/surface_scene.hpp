@@ -51,9 +51,8 @@ struct SurfaceSnapshot : nautilus_snapshot { std::vector<nautilus_actor> actors;
 class SurfaceScene final : public SceneRuntime {
 private:
     friend class SceneComposer;
-    SurfaceScene(const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation,std::shared_ptr<CharacterDomain> domain);
+    SurfaceScene(const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation,ItemIds ids);
 public:
-    ~SurfaceScene() override;
     bool set_aim_ray(Vec3 camera,Vec3 direction);
     size_t arrow_count() const noexcept{return combat_executor_.arrow_count();}
     void read_arrows(std::span<nautilus_arrow> out) const{combat_executor_.read_arrows(out);}
@@ -210,6 +209,9 @@ private:
     bool release_control(uint64_t session,ControllerKind next)override;
     bool set_controller(uint64_t character,ControllerKind kind)override;
     void bind_local(uint64_t session)override;
+    void set_organizations(std::shared_ptr<const OrganizationDirectory> snapshot)override{
+        world_system_.set_organizations(std::move(snapshot));
+    }
     ScenePlacement character_placement(uint64_t character)const override;
     ControllerKind character_controller(uint64_t character)const override;
     bool has_residents()const noexcept override;
@@ -235,13 +237,12 @@ private:
     CombatEffects combat_effects() noexcept;
     void prepare(ActorId source,ActorId target);
     NpcEffects npc_effects() noexcept;
-    void release_scene_actors() noexcept;
     void step();
     // 固定步顺序不变；移动、攻击与收尾独立组织。
     NpcStep npc_step();
     void collect_lightweight_intents(double dt);
     PlanetGeneration generation_;
-    Config config_;
+    Config& config_=domain_.profile_;
     SystemScheduler scheduler_;
     SignificanceSystem significance_;
     uint64_t focus_actor_=0;
@@ -251,11 +252,10 @@ private:
     AbilitySystem ability_system_;
     WeaponSystem weapon_system_;
     Planet planet_;
-    // 角色、装备、背包、钱包由宿主角色域拥有；场景只组合玩法与公共容器。
-    std::shared_ptr<CharacterDomain> domain_;
-    gamekit::character::CharacterManager& characters_;
-    InventorySystem inventory_system_{characters_,config_,domain_->inventory_storage()};
-    EconomySystem economy_system_{domain_->economy_storage()};
+    // 引用仅指向本场景生命周期内的独占角色域。
+    gamekit::character::CharacterManager& characters_=domain_.characters_;
+    InventorySystem& inventory_system_=domain_.inventory_;
+    EconomySystem& economy_system_=domain_.economy_;
     CombatSystem combat_system_;
     NpcSystem npc_system_;
     ActorRegistry actors_{0};
@@ -267,11 +267,11 @@ private:
     SessionEvents events_;
     MessageSink messages_{this,[](void* u,uint32_t message){static_cast<SurfaceScene*>(u)->say(message);}};
     PlayerAssetsSystem player_assets_{config_,actors_,characters_,inventory_system_,economy_system_,action_system_,weapon_system_,ability_system_,messages_};
-    WorldSystem world_system_{config_,scheduler_,spatial_system_,planet_,actors_,player_assets_,messages_,&domain_->organizations()};
+    WorldSystem world_system_{config_,scheduler_,spatial_system_,planet_,actors_,player_assets_,messages_};
     EnvironmentSystem environment_system_;
     SurfaceCombatExecutor combat_executor_{config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,
         spatial_system_,movement_system_,action_system_,combat_system_,planet_,world_system_.resources(),world_system_.scenery(),world_system_.buildings(),environment_system_.tick(),combat_effects()};
-    ActorLifecycleSystem actor_lifecycle_{config_,planet_,actors_,characters_,inventory_system_,action_system_,combat_executor_,spatial_system_,world_system_,domain_.get()};
+    ActorLifecycleSystem actor_lifecycle_{config_,planet_,actors_,characters_,inventory_system_,action_system_,combat_executor_,spatial_system_,world_system_,&domain_};
     SessionPersistence persistence_{inventory_system_,economy_system_,world_system_,tick_};
 };
 }

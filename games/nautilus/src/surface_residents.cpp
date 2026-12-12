@@ -8,12 +8,12 @@
 
 namespace nautilus {
 ActorRuntime* SurfaceScene::resident_actor(uint64_t id)noexcept{
-    const auto* character=domain_->find(id);if(!character)return nullptr;
+    const auto* character=domain_.find(id);if(!character)return nullptr;
     const auto i=actors_.index_of(character->actor);
     return i&&actors_[*i].character==character?&actors_[*i]:nullptr;
 }
 const ActorRuntime* SurfaceScene::resident_actor(uint64_t id)const noexcept{
-    const auto* character=domain_->find(id);if(!character)return nullptr;
+    const auto* character=domain_.find(id);if(!character)return nullptr;
     const auto i=actors_.index_of(character->actor);
     return i&&actors_[*i].character==character?&actors_[*i]:nullptr;
 }
@@ -43,7 +43,7 @@ bool SurfaceScene::insert_resident(CharacterState& character,const std::optional
     return true;
 }
 bool SurfaceScene::mount_character(uint64_t id,const std::optional<ScenePlacement>& placement,ControllerKind kind){
-    auto* character=domain_->find(id);
+    auto* character=domain_.find(id);
     if(!character)return false;
     std::optional<SurfacePose> surface;
     if(placement){

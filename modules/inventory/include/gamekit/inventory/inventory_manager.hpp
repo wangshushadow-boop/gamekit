@@ -1,15 +1,34 @@
 #pragma once
 #include "inventory_types.hpp"
 #include <string_view>
+#include <atomic>
+#include <utility>
+#include <memory>
 #include <span>
 #include <functional>
 #include <unordered_set>
 #include <unordered_map>
 
 namespace gamekit::inventory {
+// 独立库存可共用同一编号序列。仅发号是并发操作，不共享容器或物品记录。
+class ItemIdSequence {
+public:
+    static constexpr ItemId limit=9007199254740991ULL;
+    ItemId next()const noexcept{return next_.load(std::memory_order_relaxed);}
+    // 仅用于尚未发号的恢复候选，不允许回退。
+    bool initialize(ItemId first)noexcept;
+private:
+    friend class InventoryManager;
+    ItemId reserve(ItemId count)noexcept;
+    std::atomic<ItemId> next_{1};
+};
+
 // 拥有物品实例与唯一归属；不依赖角色或装备。调用者串行调用。
 class InventoryManager {
 public:
+    InventoryManager():ids_(std::make_shared<ItemIdSequence>()){}
+    explicit InventoryManager(std::shared_ptr<ItemIdSequence> ids)
+        :ids_(ids?std::move(ids):std::make_shared<ItemIdSequence>()){}
     InventoryError replace_template(ItemDefinition definition,bool validate_only);
     InventoryError register_template(ItemDefinition definition);
     Result<ItemDefinition> get_definition(std::string_view definition_id) const;
@@ -20,9 +39,9 @@ public:
     // 指定空格创建新实例，不自动合并。
     InventoryError add_at(InventoryId id,std::string_view definition_id,std::uint32_t quantity,std::uint32_t slot);
     // 全局单调分配；实例编号必须可被网络 JSON 精确表示。
-    static constexpr ItemId max_item_id=9007199254740991ULL;
-    ItemId next_item_id() const noexcept{return next_item_id_;}
-    bool initialize_item_ids(ItemId next) noexcept;
+    static constexpr ItemId max_item_id=ItemIdSequence::limit;
+    ItemId next_item_id() const noexcept{return ids_->next();}
+    bool contains_item(ItemId item)const noexcept;
     // 候选恢复原始实例，不分配新 ID。
     InventoryError restore_at(InventoryId id,ItemId item,std::string_view definition_id,std::uint32_t quantity,std::uint32_t slot);
     // 移动完整堆；空格移动、异种交换、同种尽量合并。失败无副作用。
@@ -59,6 +78,6 @@ private:
     std::unordered_map<std::string, ItemDefinition> definitions_;
     std::unordered_map<InventoryId, InventorySnapshot> inventories_;
     InventoryId next_inventory_id_ = 1;
-    ItemId next_item_id_ = 1;
+    std::shared_ptr<ItemIdSequence> ids_;
 };
 }

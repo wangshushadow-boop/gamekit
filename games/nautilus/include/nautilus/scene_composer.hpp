@@ -10,7 +10,7 @@ public:
     static bool supports(SceneKind kind)noexcept{return kind==SceneKind::surface;}
     std::unique_ptr<SceneRuntime> compose(const std::filesystem::path& root,const SceneRecord& record,
         const PlanetRecord* planet,
-        const std::shared_ptr<CharacterDomain>& domain,uint64_t tick,bool validate_only)const;
+        const ItemIds& ids,uint64_t tick,bool validate_only)const;
     void set_sampler(nautilus_pose_sampler sampler,void* user)noexcept{sampler_=sampler;sampler_user_=user;}
     void bind_sampler(SceneRuntime& scene)const;
     nautilus_error enable_native_physics(ActiveScenes& scenes);
@@ -21,7 +21,7 @@ public:
     void set_generation_defaults(std::array<PlanetGeneration,4> defaults){generation_defaults_=std::move(defaults);}
 private:
     static std::unique_ptr<SurfaceScene> make_surface(const std::filesystem::path&,uint32_t seed,uint64_t planet,uint32_t style,
-        const PlanetGeneration&,std::shared_ptr<CharacterDomain>);
+        const PlanetGeneration&,ItemIds ids={});
     std::array<ClimateTemplate,4> climates_;
     std::array<PlanetGeneration,4> generation_defaults_;
     bool native_physics_=false;

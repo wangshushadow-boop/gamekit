@@ -16,6 +16,8 @@
 | transfer | 目标须有空槽，完整转移保持原 ID，部分转移生成新 ID；不自动合并 |
 | get_snapshot | 值拷贝，不暴露内部存储 |
 
+独立 InventoryManager 可以使用同一个 ItemIdSequence 分配不重复的物品编号。默认每个管理器拥有自己的序列。共享序列只保证并发发号安全，每份库存仍由单个写入方操作。批量事务在候选校验后预留编号，外部提交拒绝时不发布物品，预留编号允许留空。恢复时须先设置下一可用编号，跨库存重复检查由组合层负责。
+
 明确创建与消耗物品由调用者授权，转移、拆分、合并不得增发。业务失败无副作用，C++ 分配异常由 C API 捕获。重量以 uint64_t 校验上限，数量使用 uint32_t。初期串行调用。
 
 统一 C API 使用 opaque context、64 位 ID、显式错误码及调用者分配的缓冲区。inventory_info 为 32 字节；inventory_item_snapshot 为 88 字节（id 0、quantity 8、max_stack 12、unit_weight_g 16、reserved 20、definition_id 24）。调用者先 get_info 再 get_items，缓冲区不足不写入。文本 UTF-8，definition_id 固定 64 字节含 NUL。WebAssembly 使用 BigInt、DataView；原生 C API 与 WASM 共用实现。

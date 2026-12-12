@@ -28,33 +28,15 @@ struct PlayerInventoryView {
 class CombatGeometry;
 class InventorySystem {
 public:
-    // 角色与世界容器共享同一实例空间，场景只持有自己的商人/仓库句柄。
+    // 本域独占背包、穿戴映射和公共容器，跨域只传递持久实例编号。
     struct ActorLoadout {std::vector<uint64_t> bags;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::vector<std::string> names;};
     // 仅在宿主推进权威模拟期间观察已提交的资产变更；不参与预测或候选恢复。
     using MutationSink=std::function<void(ActorId,std::string_view,std::string_view,uint64_t,uint32_t)>;
-    class Storage {
-        friend class InventorySystem;
-    public:
-        explicit Storage(gamekit::character::CharacterManager& characters):equipment(characters,inventory){}
-    private:
-        gamekit::inventory::InventoryManager inventory;
-        gamekit::equipment::EquipmentManager equipment;
-        std::unordered_map<uint64_t,ActorLoadout> actor_loadouts;
-        GearCatalog catalog;
-        std::vector<gamekit::equipment::Slot> gear_slots;
-        uint64_t revision=1;
-        MutationSink mutation_sink;
-        bool loaded=false;
-    };
-    InventorySystem(gamekit::character::CharacterManager& characters,const Config& config,std::shared_ptr<Storage> storage={})
-        :config_(config),storage_(storage?std::move(storage):std::make_shared<Storage>(characters)),
-         inventory_(storage_->inventory),equipment_(storage_->equipment),actor_loadouts_(storage_->actor_loadouts),
-         revision_(storage_->revision),catalog_(storage_->catalog),gear_slots_(storage_->gear_slots){}
-    ~InventorySystem();
-    std::shared_ptr<Storage> storage()const noexcept{return storage_;}
-    void set_mutation_sink(MutationSink sink){storage_->mutation_sink=std::move(sink);}
-    uint64_t next_item_id()const noexcept{return inventory_.next_item_id();}
-    bool initialize_item_ids(uint64_t next)noexcept{return inventory_.initialize_item_ids(next);}
+    InventorySystem(gamekit::character::CharacterManager& characters,const Config& config,
+                    std::shared_ptr<gamekit::inventory::ItemIdSequence> ids={})
+        :config_(config),inventory_(std::move(ids)),equipment_(characters,inventory_){}
+    bool contains_item(uint64_t id)const noexcept{return inventory_.contains_item(id);}
+    void set_mutation_sink(MutationSink sink){mutation_sink_=std::move(sink);}
     bool grant_starter_items(ActorId actor);
     bool equip_starter_main_hand(ActorId actor);
     bool restore_loadout(ActorId actor,const CharacterData& saved,std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT>& slots);
@@ -123,7 +105,7 @@ public:
 private:
     void changed(ActorId actor,std::string_view operation,std::string_view definition={},uint64_t item=0,uint32_t quantity=0){
         ++revision_;
-        if(storage_->mutation_sink)storage_->mutation_sink(actor,operation,definition,item,quantity);
+        if(mutation_sink_)mutation_sink_(actor,operation,definition,item,quantity);
     }
     std::optional<std::vector<gamekit::inventory::InventoryManager::Debit>> plan_debits(ActorId actor,std::span<const Material>)const;
     bool restore_bags(ActorId actor,const CharacterData& saved);
@@ -136,13 +118,13 @@ private:
     uint32_t item_count(uint64_t bag,std::string_view definition) const;
     std::vector<uint64_t> preferred_bags(ActorId actor,std::string_view item) const;
     const Config& config_;
-    std::shared_ptr<Storage> storage_;
-    gamekit::inventory::InventoryManager& inventory_;
-    gamekit::equipment::EquipmentManager& equipment_;
-    std::unordered_map<uint64_t,ActorLoadout>& actor_loadouts_;
+    gamekit::inventory::InventoryManager inventory_;
+    gamekit::equipment::EquipmentManager equipment_;
+    std::unordered_map<uint64_t,ActorLoadout> actor_loadouts_;
     uint64_t merchant_bag_=0;
-    uint64_t& revision_;
-    GearCatalog& catalog_;
-    std::vector<gamekit::equipment::Slot>& gear_slots_;
+    uint64_t revision_=1;
+    GearCatalog catalog_;
+    std::vector<gamekit::equipment::Slot> gear_slots_;
+    MutationSink mutation_sink_;
 };
 }

@@ -6,8 +6,8 @@
 namespace nautilus {
 namespace ch=gamekit::character;
 namespace inv=gamekit::inventory;
-CharacterDomain::CharacterDomain(const std::filesystem::path& root,const std::string& generation)
-    :profile_(load_config(root/"world.yaml",generation)){
+CharacterDomain::CharacterDomain(const std::filesystem::path& root,Config profile,ItemIds ids)
+    :profile_(std::move(profile)),inventory_(characters_,profile_,std::move(ids)){
     for(const auto* kind:{"player","rabbit","beast"}){
         auto definition=ch::load_template(root/"templates/character"/(std::string(kind)+".yaml"));
         if(!definition||characters_.register_template(std::move(definition.value))!=ch::CharacterError::none)
@@ -51,21 +51,23 @@ CharacterState* CharacterDomain::find(uint64_t id)noexcept{
 const CharacterState* CharacterDomain::find(uint64_t id)const noexcept{
     auto it=records_.find(id);return it==records_.end()?nullptr:&it->second;
 }
-std::optional<SceneAddress> CharacterDomain::residence(uint64_t id)const noexcept{
-    const auto it=residences_.find(id);return it==residences_.end()?std::nullopt:std::optional<SceneAddress>{it->second};
+bool CharacterDomain::grant_starter_items(uint64_t id){
+    auto* state=find(id);
+    return state&&inventory_.grant_starter_items(state->actor);
 }
-bool CharacterDomain::claim_residence(uint64_t id,SceneAddress address){
-    return address.universe_id&&address.scene_id&&records_.contains(id)&&residences_.emplace(id,address).second;
-}
-bool CharacterDomain::release_residence(uint64_t id,SceneAddress address)noexcept{
-    const auto it=residences_.find(id);
-    if(it==residences_.end()||it->second!=address)return false;
-    residences_.erase(it);return true;
-}
-bool CharacterDomain::transfer_residence(uint64_t id,SceneAddress from,SceneAddress to)noexcept{
-    const auto it=residences_.find(id);
-    if(it==residences_.end()||it->second!=from||!to.universe_id||!to.scene_id)return false;
-    it->second=to;return true;
+std::vector<AssetChange> CharacterDomain::observe(const std::function<void()>& execute){
+    // 肉身编号仅在本域有效，在变更发生时解析，重生后仍归属原逻辑角色。
+    std::vector<AssetChange> changes;
+    inventory_.set_mutation_sink([&](ActorId actor,std::string_view op,std::string_view definition,uint64_t item,uint32_t count){
+        for(const auto& [id,state]:records_)if(state.actor==actor){
+            changes.push_back({id,std::string(op)+" "+std::string(definition)+" "+std::to_string(item)+" "+std::to_string(count)});
+            break;
+        }
+    });
+    try{execute();}
+    catch(...){inventory_.set_mutation_sink({});throw;}
+    inventory_.set_mutation_sink({});
+    return changes;
 }
 void CharacterDomain::release_assets(CharacterState& handle){
     inventory_.release_actor(handle.actor);
@@ -74,7 +76,7 @@ void CharacterDomain::release_assets(CharacterState& handle){
 }
 bool CharacterDomain::destroy(uint64_t id){
     const auto it=records_.find(id);
-    if(it==records_.end()||resident(id))return false;
+    if(it==records_.end())return false;
     release_assets(it->second);records_.erase(it);return true;
 }
 ActorId CharacterDomain::renew_body(uint64_t id){

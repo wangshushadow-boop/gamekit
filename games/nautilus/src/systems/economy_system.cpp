@@ -10,19 +10,13 @@ void require(bool ok,const char* message){if(!ok)throw std::runtime_error(messag
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 void EconomySystem::load_catalog(const std::filesystem::path& root){
-    if(storage_->loaded)return;
     auto market=value(ec::load_template(root/"templates/economy/shop.yaml"));
     require(economy_.register_currency(market.currency_id)==ECONOMY_OK,"currency");
     currency_=market.currency_id;
     require(economy_.register_market(std::move(market))==ECONOMY_OK,"market");
-    storage_->loaded=true;
 }
-void EconomySystem::initialize(const std::filesystem::path& root,const Config& config){
-    load_catalog(root);
+void EconomySystem::create_merchant(const Config& config){
     merchant_wallet_=create_wallet(config.merchant_gold);
-}
-EconomySystem::~EconomySystem(){
-    if(merchant_wallet_)try{restore_member_gold(merchant_wallet_,0);economy_.destroy_wallet(merchant_wallet_);}catch(...){}
 }
 uint64_t EconomySystem::create_wallet(uint64_t gold){
     auto wallet=value(economy_.create_wallet(currency_));

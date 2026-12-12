@@ -23,7 +23,7 @@ int main(int argc,char** argv){
     InventorySystem inventory(characters,config);
     EconomySystem economy;
     inventory.load_templates(root);
-    economy.initialize(root,config);
+    economy.load_catalog(root);economy.create_merchant(config);
     inventory.create_merchant();
     auto created=characters.create("nautilus_player");
     CHECK(created);

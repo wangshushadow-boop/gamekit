@@ -11,12 +11,13 @@ namespace nautilus {
 class WorldSystem : private ConstructionEnvironment {
 public:
     WorldSystem(const Config& config,const SystemScheduler& scheduler,SpatialSystem& spatial,
-        const Planet& planet,ActorRegistry& actors,PlayerAssetsSystem& assets,MessageSink messages={},const OrganizationDirectory* organizations=nullptr)
+        const Planet& planet,ActorRegistry& actors,PlayerAssetsSystem& assets,MessageSink messages={})
         :config_(config),scheduler_(scheduler),spatial_system_(spatial),planet_(planet),actors_(actors),assets_(assets),messages_(messages),
-         construction_(config,spatial,assets,organizations,*this){}
+         construction_(config,spatial,assets,*this){}
     WorldSystem(const WorldSystem&)=delete;
     WorldSystem& operator=(const WorldSystem&)=delete;
     void initialize();
+    void set_organizations(std::shared_ptr<const OrganizationDirectory> snapshot){construction_.set_organizations(std::move(snapshot));}
     uint32_t permissions(const ActorRuntime& actor,uint64_t id)const noexcept{
         const auto* access=construction_.access(id);return access?construction_.permissions(actor,*access):0;
     }

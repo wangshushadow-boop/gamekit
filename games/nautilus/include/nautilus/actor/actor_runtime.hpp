@@ -67,7 +67,7 @@ struct PursuitMemory {
     unsigned probe=0;
 };
 
-// 持久角色资产元数据归角色域唯一所有，场景只引用其稳定地址。
+// 运行壳引用本场景角色域的稳定节点，离场时先撤销运行壳。
 struct CharacterState {
     uint64_t id=0;
     ActorId actor=0;

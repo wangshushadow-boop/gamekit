@@ -7,13 +7,14 @@ std::unique_ptr<SceneRuntime> SceneManager::build_scene(SceneAddress address,boo
     const auto& mount=directory_.mounts().at(address.scene_id);
     const auto planet=directory_.planets().find(mount.planet_id);
     return composer_.compose(root_,record,planet==directory_.planets().end()?nullptr:&planet->second,
-        domain_,tick_,validate_only);
+        ids_,tick_,validate_only);
 }
 bool SceneManager::activate(SceneAddress address){
     if(!directory_.valid_address(address))return false;
     if(scenes_.contains(address.scene_id))return true;
     auto next=build_scene(address);
     if(!next)return false;
+    next->set_organizations(organizations_);
     auto definition=next->definition();
     auto [it,inserted]=scenes_.emplace(address.scene_id,std::move(next));
     if(!inserted)return false;
@@ -43,6 +44,16 @@ bool SceneManager::set_activity(uint64_t id,SceneActivity activity){
     if(activity==SceneActivity::on_demand)sleep_if_idle(id);
     return true;
 }
+bool SceneManager::contains_item(uint64_t item)const noexcept{
+    for(const auto& [id,scene]:scenes_)if(scene->domain_.contains_item(item))return true;
+    // 激活时进度已从目录取走，目录中只剩休眠场景的仓库。
+    for(const auto& [id,record]:directory_.scenes()){
+        const auto* data=std::get_if<SurfaceSceneData>(&record.data);
+        if(data&&data->progress)for(const auto& facility:data->progress->facilities)
+            for(const auto& row:facility.items)if(row.item_id==item)return true;
+    }
+    return false;
+}
 bool SceneManager::valid_mount(SceneAddress address)const{
     const auto& record=directory_.scenes().at(address.scene_id);
     const auto* data=std::get_if<SurfaceSceneData>(&record.data);
@@ -67,8 +78,21 @@ void SceneManager::activate_permanent(){
     }
     check_permanent_=false;
 }
-void SceneManager::advance(double elapsed_ms){
+void SceneManager::publish_organizations(const OrganizationDirectory& organizations){
+    // 权限更新只发布不可变快照，不向场景传递世界目录的引用。
+    organizations_=std::make_shared<const OrganizationDirectory>(organizations);
+    for(auto& [id,instance]:scenes_)instance->set_organizations(organizations_);
+}
+void SceneManager::apply_asset_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
+    for(auto& [id,instance]:scenes_)instance->apply_asset_rules(root,path,validate_only);
+}
+std::vector<SceneManager::Changes> SceneManager::advance(double elapsed_ms){
     if(check_permanent_)activate_permanent();
-    for(auto& [id,instance]:scenes_)instance->run_frame(elapsed_ms);
+    std::vector<Changes> batches;
+    for(auto& [id,instance]:scenes_){
+        auto entries=instance->run_frame(elapsed_ms);
+        if(!entries.empty())batches.push_back({{directory_.mounts().at(id).universe_id,id},std::move(entries)});
+    }
+    return batches;
 }
 }

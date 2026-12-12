@@ -2,6 +2,8 @@
 #include <cstdlib>
 #include <iostream>
 #include <random>
+#include <thread>
+#include <array>
 #include <set>
 #include <limits>
 using namespace gamekit::inventory;
@@ -11,6 +13,36 @@ int main(){
     InventoryManager m;
     ItemDefinition bread{1,"bread","面包","food",20,200,{}};
     ItemDefinition sword{1,"iron_sword","铁剑","weapon",1,1500,{}};
+    // 独立库存并发分配与批量合成只共用序列，不能重用已发放的编号。
+    auto sequence=std::make_shared<ItemIdSequence>();
+    CHECK(sequence->initialize(1000));
+    std::array<std::vector<ItemId>,4> issued;
+    {
+        std::vector<std::jthread> workers;
+        for(auto& result:issued)workers.emplace_back([&sequence,&sword,&result]{
+            InventoryManager local(sequence);
+            CHECK(local.register_template(sword)==E::none);
+            auto bag=local.create(100,200000).value;
+            const InventoryManager::Credit credit{bag,"iron_sword",1};
+            for(unsigned i=0;i<50;++i){
+                CHECK(local.add(bag,"iron_sword",1)==E::none);
+                CHECK(local.apply_batch({},std::span(&credit,1))==E::none);
+            }
+            const auto snapshot=local.get_snapshot(bag);
+            for(const auto& row:snapshot.value.items)result.push_back(row.id);
+        });
+    }
+    std::set<ItemId> unique;
+    for(const auto& result:issued)for(auto id:result)CHECK(id>=1000&&id<1400&&unique.insert(id).second);
+    CHECK(unique.size()==400&&sequence->next()==1400&&!sequence->initialize(1));
+    auto limit=std::make_shared<ItemIdSequence>();
+    CHECK(limit->initialize(ItemIdSequence::limit));
+    InventoryManager last(limit);
+    CHECK(last.register_template(sword)==E::none);
+    const auto end_bag=last.create(2,5000).value;
+    CHECK(last.add(end_bag,"iron_sword",2)==E::id_exhausted);
+    CHECK(last.add(end_bag,"iron_sword",1)==E::none&&last.contains_item(ItemIdSequence::limit));
+    CHECK(last.add_at(end_bag,"iron_sword",1,1)==E::id_exhausted);
     CHECK(m.register_template(bread)==E::none);
     CHECK(m.register_template(sword)==E::none);
     CHECK(m.register_template(bread)==E::duplicate_definition);

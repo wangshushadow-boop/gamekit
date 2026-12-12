@@ -65,7 +65,6 @@ void InventorySystem::apply_template(const std::filesystem::path& root,const std
     if(!validate_only)++revision_;
 }
 void InventorySystem::load_templates(const std::filesystem::path& root){
-    if(storage_->loaded)return;
     // 家园目录直接引用背包定义；作物、配方产物和套件均随配置加载。
     std::unordered_set<std::string> loaded;
     const auto load_item = [&](const std::string& id) {
@@ -98,7 +97,6 @@ void InventorySystem::load_templates(const std::filesystem::path& root){
         gear_slots_.push_back(gear.slot);
         require(equipment_.register_template(std::move(gear))==eq::EquipmentError::none,"gear template");
     }
-    storage_->loaded=true;
 }
 bool InventorySystem::grant_starter_items(ActorId actor){
     // 物资走现有背包接口，容量和重量约束仍然生效；失败时新宇宙构造失败。
@@ -148,17 +146,6 @@ bool InventorySystem::restore_loadout(ActorId actor,const CharacterData& saved,s
            !bind_quickslot(actor,slots,static_cast<uint32_t>(i),item))return false;
     }
     return true;
-}
-InventorySystem::~InventorySystem(){
-    // 场景销毁只释放其商人和公共仓库，不销毁任何角色容器。
-    auto discard=[&](uint64_t id){
-        if(!id)return;
-        const auto snapshot=inventory_.get_snapshot(id);
-        if(!snapshot)return;
-        for(const auto& item:snapshot.value.items)inventory_.remove(id,item.id,item.quantity);
-        inventory_.destroy(id);
-    };
-    try{discard(merchant_bag_);for(const auto& [id,bag]:warehouse_bags_)discard(bag);}catch(...){}
 }
 void InventorySystem::create_merchant(){
     merchant_bag_=value(inventory_.create(config_.merchant_slots,config_.merchant_weight_g));
@@ -313,8 +300,8 @@ bool InventorySystem::consume_materials(ActorId actor,std::span<const Material> 
     if(!debits||debits->empty())return false;
     if(inventory_.apply_batch(*debits,{})!=E::none)return false;
     ++revision_;
-    if(storage_->mutation_sink)for(const auto& material:materials)
-        if(material.quantity)storage_->mutation_sink(actor,"consume",material.definition,0,material.quantity);
+    if(mutation_sink_)for(const auto& material:materials)
+        if(material.quantity)mutation_sink_(actor,"consume",material.definition,0,material.quantity);
     return true;
 }
 bool InventorySystem::take_item(ActorId actor,std::string_view definition,uint32_t quantity){

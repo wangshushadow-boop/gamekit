@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 #include "nautilus/universe_types.hpp"
 #include <array>
 #include <cstddef>
@@ -30,9 +31,10 @@ protected:
 // 每颗星球单独拥有建筑实例、权限和递增 ID。
 class ConstructionSystem {
 public:
+    void set_organizations(std::shared_ptr<const OrganizationDirectory> snapshot){organizations_=std::move(snapshot);}
     ConstructionSystem(const Config& config,SpatialSystem& spatial,PlayerAssetsSystem& assets,
-        const OrganizationDirectory* organizations,const ConstructionEnvironment& environment)
-        :config_(config),spatial_(spatial),assets_(assets),organizations_(organizations),environment_(environment){}
+        const ConstructionEnvironment& environment)
+        :config_(config),spatial_(spatial),assets_(assets),environment_(environment){}
     static constexpr size_t max_buildings = 128;
     uint32_t craft(const ActorRuntime& actor, uint32_t kind,bool near_shop);
     bool preview(const ActorRuntime& actor, uint32_t kind, double rotation_rad, nautilus_building& out) const;
@@ -60,7 +62,7 @@ private:
     const Config& config_;
     SpatialSystem& spatial_;
     PlayerAssetsSystem& assets_;
-    const OrganizationDirectory* organizations_;
+    std::shared_ptr<const OrganizationDirectory> organizations_;
     const ConstructionEnvironment& environment_;
     std::vector<nautilus_building> buildings_;
     std::map<uint64_t,BuildingAccess> access_;

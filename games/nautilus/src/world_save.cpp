@@ -247,7 +247,7 @@ std::string emit(const Node& n){
 }
 }
 std::string GameHost::save_delta(uint64_t player,bool simulation_assets)const{
-    Node n;n["tick"]=tick_;n["world_id"]=world_identity_;n["next_item_id"]=domain_->next_item_id();
+    Node n;n["tick"]=tick_;n["world_id"]=world_identity_;n["next_item_id"]=item_ids_->next();
     auto scenes=sequence(),characters=sequence(),locations=sequence(),receipts=sequence();
     auto capture_scene=[&](uint64_t id){
         const auto& record=directory_.scenes().at(id);
@@ -256,7 +256,7 @@ std::string GameHost::save_delta(uint64_t player,bool simulation_assets)const{
     auto capture_player=[&](uint64_t id){
         characters.push_back(encode_character(capture_character(id),id));
         if(const auto l=character_location(id)){
-            const bool resident=domain_->resident(id);
+            const bool resident=residences_.contains(id);
             locations.push_back(encode_location(id,*l,resident,resident?runtime(l->address.scene_id).character_controller(id):ControllerKind::none,rules_.config().on_disconnect));
         }
     };
@@ -280,13 +280,13 @@ std::string GameHost::save_delta(uint64_t player,bool simulation_assets)const{
         for(auto id:character_ids)capture_player(id);
     }else{
         scenes_.for_each_active(capture_scene);
-        for(const auto& [id,address]:domain_->residences_)capture_player(id);
+        for(const auto& [id,address]:residences_)capture_player(id);
     }
     n["scenes"]=scenes;n["characters"]=characters;n["character_locations"]=locations;n["asset_transactions"]=receipts;return emit(n);
 }
 std::string GameHost::save()const{
     // 记录独立实体与显式关系，不需要任何初始玩家、星球或活动场景。
-    Node n;n["schema_version"]=17;n["tick"]=tick_;n["world_id"]=world_identity_;n["next_item_id"]=domain_->next_item_id();
+    Node n;n["schema_version"]=17;n["tick"]=tick_;n["world_id"]=world_identity_;n["next_item_id"]=item_ids_->next();
     auto universes=sequence();
     for(const auto& [id,v]:directory_.universes()){
         Node row;row["universe_id"]=id;row["seed"]=v.seed;universes.push_back(row);
@@ -335,7 +335,7 @@ std::string GameHost::save()const{
     relationships["spawn_scenes"]=pairs(directory_.spawns(),"universe_id","scene_id");
     auto locations=sequence();
     for(const auto& [id,c]:directory_.characters())if(const auto l=character_location(id)){
-        const bool resident=domain_->resident(id);
+        const bool resident=residences_.contains(id);
         locations.push_back(encode_location(id,*l,resident,resident?runtime(l->address.scene_id).character_controller(id):ControllerKind::none,rules_.config().on_disconnect));
     }
     relationships["character_locations"]=locations;n["relationships"]=relationships;
@@ -348,9 +348,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
     keys(n,{"schema_version","tick","world_id","next_item_id","universes","planets","scenes","generation","players","characters","relationships","asset_transactions","organizations","organization_members","organization_invites"},{"local_selection"});
     require(integer(n["schema_version"])==17);
-    auto next=std::make_unique<GameHost>(root);
     const auto next_item=integer(n["next_item_id"],gamekit::inventory::InventoryManager::max_item_id+1);
-    require(next->domain_->initialize_item_ids(next_item));
+    auto next=std::make_unique<GameHost>(root,next_item);
     // 校验全世界持久实例唯一性及分配器水位，包括休眠场景。
     std::unordered_set<uint64_t> persisted_items;
     const auto register_item=[&](uint64_t item){require(item&&item<next_item&&persisted_items.insert(item).second);};
@@ -388,13 +387,13 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
             }
             record.data=std::move(data);
         }else require(payload.IsNull());
-        require(next->create_scene(std::move(record)));
+        require(next->directory_.add(std::move(record)));
     }
     for(const auto& row:rows(n,"players")){
         keys(row,{"player_id","login_key"});require(row["login_key"].IsScalar());
         require(next->create_player(integer(row["player_id"]),row["login_key"].Scalar()));
     }
-    auto& organizations=next->domain_->organizations_;
+    auto& organizations=next->organizations_;
     for(const auto& row:rows(n,"organizations")){
         keys(row,{"id"});const auto id=integer(row["id"]);
         require(next->directory_.players().contains(id)&&organizations.create(id));
@@ -410,6 +409,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
         keys(row,{"player_id","organization"});const auto player=integer(row["player_id"]),org=integer(row["organization"]);
         require(next->directory_.players().contains(player)&&organizations.invite(org,player));
     }
+    next->scenes_.publish_organizations(organizations);
     uint64_t last_transaction=0,last_tick=0;
     for(const auto& row:rows(n,"asset_transactions")){
         keys(row,{"transaction_id","player_id","character_id","serial","tick","universe_id","scene_id","request","result"});
@@ -445,7 +445,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
         const auto data=decode_character(row);
         for(const auto& item:data.equipped)register_item(item.item_id);
         for(const auto& item:data.stacks)register_item(item.item_id);
-        require(next->create_character(integer(row["character_id"]),&data));
+        require(next->add_character(integer(row["character_id"]),&data,false));
     }
     for(const auto& [id,row]:next->asset_transactions_)require(next->directory_.characters().contains(row.character));
     const auto relationships=n["relationships"];

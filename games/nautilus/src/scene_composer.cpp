@@ -7,11 +7,11 @@ SceneComposer::SceneComposer(const std::filesystem::path& root){
     for(size_t i=0;i<climates_.size();++i)climates_[i]=load_planet_climate(root,static_cast<uint32_t>(i)+NAUTILUS_FOREST);
 }
 std::unique_ptr<SurfaceScene> SceneComposer::make_surface(const std::filesystem::path& root,uint32_t seed,uint64_t planet,uint32_t style,
-    const PlanetGeneration& generation,std::shared_ptr<CharacterDomain> domain){
-    return std::unique_ptr<SurfaceScene>(new SurfaceScene(root,seed,planet,style,generation,std::move(domain)));
+    const PlanetGeneration& generation,ItemIds ids){
+    return std::unique_ptr<SurfaceScene>(new SurfaceScene(root,seed,planet,style,generation,std::move(ids)));
 }
 std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path& root,const SceneRecord& record,
-    const PlanetRecord* planet,const std::shared_ptr<CharacterDomain>& domain,
+    const PlanetRecord* planet,const ItemIds& ids,
     uint64_t tick,bool validate_only)const{
     if(!valid_scene_data(record.kind,record.data))throw std::invalid_argument("场景类型与数据不一致");
     switch(record.kind){
@@ -19,10 +19,13 @@ std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path
             if(!planet||planet->style<NAUTILUS_FOREST||planet->style>NAUTILUS_SNOW)return {};
             const auto& data=std::get<SurfaceSceneData>(record.data);
             const auto generation=data.progress||data.generation!=PlanetGeneration{}?data.generation:generation_defaults_[planet->style-NAUTILUS_FOREST];
-            auto candidate_domain=validate_only?std::make_shared<CharacterDomain>(root,generation.world):domain;
-            // 校验场景也使用权威水位，临时商人或 NPC 不占用存档实例编号。
-            if(validate_only&&!candidate_domain->initialize_item_ids(domain->next_item_id()))throw std::runtime_error("实例编号水位无效");
-            auto scene=make_surface(root,planet->seed,planet->id,planet->style,generation,std::move(candidate_domain));
+            // 校验只使用临时编号序列，不消耗正式世界的实例编号。
+            auto sequence=ids;
+            if(validate_only){
+                sequence=std::make_shared<gamekit::inventory::ItemIdSequence>();
+                if(!sequence->initialize(ids->next()))throw std::runtime_error("实例编号水位无效");
+            }
+            auto scene=make_surface(root,planet->seed,planet->id,planet->style,generation,std::move(sequence));
             if(data.progress){
                 auto progress=*data.progress;
                 if(progress.saved_tick>tick)throw std::runtime_error("场景时间超前");
@@ -74,13 +77,13 @@ void SceneComposer::apply_rules(const std::filesystem::path& root,const std::str
             const auto yaml=YAML::Dump(docs[0]);
             const auto selected=planet_world_settings(root/path);
             for(auto& defaults:next)defaults.world=selected;
-            auto candidate=make_surface(root,42,1,NAUTILUS_FOREST,next[0],std::make_shared<CharacterDomain>(root,next[0].world));
+            auto candidate=make_surface(root,42,1,NAUTILUS_FOREST,next[0]);
             for(auto& [id,live]:scenes)if(live->kind()==SceneKind::surface)static_cast<SurfaceScene&>(*live).apply_tuning(NAUTILUS_TUNING_WORLD,yaml.c_str(),true);
             if(!validate_only)for(auto& [id,live]:scenes)if(live->kind()==SceneKind::surface)static_cast<SurfaceScene&>(*live).apply_tuning(NAUTILUS_TUNING_WORLD,yaml.c_str(),false);
         }else{
             const auto yaml=YAML::Dump(YAML::LoadFile((root/path).string()));
             for(auto& defaults:next)defaults.actors=yaml;
-            auto candidate=make_surface(root,42,1,NAUTILUS_FOREST,next[0],std::make_shared<CharacterDomain>(root,next[0].world));
+            auto candidate=make_surface(root,42,1,NAUTILUS_FOREST,next[0]);
         }
         if(!validate_only)generation_defaults_=std::move(next);
         return;
@@ -90,7 +93,7 @@ void SceneComposer::apply_rules(const std::filesystem::path& root,const std::str
         if(path=="templates/planet/"+std::string(styles[i])+".yaml"){
             auto yaml=YAML::Dump(YAML::LoadFile((root/path).string()));
             auto next=generation_defaults_[i];next.terrain=yaml;
-            auto candidate=make_surface(root,42,1,i+NAUTILUS_FOREST,next,std::make_shared<CharacterDomain>(root,next.world));
+            auto candidate=make_surface(root,42,1,i+NAUTILUS_FOREST,next);
             if(!validate_only)generation_defaults_[i]=std::move(next);
             return;
         }

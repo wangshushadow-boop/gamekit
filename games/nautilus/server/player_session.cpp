@@ -116,7 +116,7 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
     };
     if(fast)execute();
     else{
-        world.observe_asset_changes(execute);
+        world.observe_asset_changes(source,execute);
         simulation_assets_committed=world.has_simulation_assets();
     }
     if(!accepted)return false;
