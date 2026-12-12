@@ -22,6 +22,7 @@ ctest --test-dir "$b" --output-on-failure --no-tests=error
 | 模块 | 额外依赖 |
 | --- | --- |
 | actor、action | 无 |
+| ability | 核心仅依赖标准库，使用 `-DGAMEKIT_ABILITY_YAML=OFF` 可关闭 yaml-cpp 模板加载器 |
 | status_effect | 核心仅依赖标准库，使用 `-DGAMEKIT_STATUS_EFFECT_YAML=OFF` 可关闭 yaml-cpp 模板加载器 |
 | production | 核心仅依赖标准库，使用 `-DGAMEKIT_PRODUCTION_YAML=OFF` 可关闭 yaml-cpp 配方加载器 |
 | movement、spatial | 仓库的 `common/` 值类型和数学函数 |

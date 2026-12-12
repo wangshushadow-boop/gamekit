@@ -1,0 +1,13 @@
+schema_version: 1 # 配置版本，固定为 1
+ability: # 单个能力定义
+  id: blink # 能力编号，非空且在集合内唯一
+  costs: # 每次激活消耗的资源列表，无消耗时填 []
+    - resource: mana # 资源名称，同一能力中不可重复
+      amount: 10 # 每次消耗点数，必须为有限正数
+  required_tags: 1 # 必须全部满足的标签位掩码，0 表示无限制
+  blocked_tags: 2 # 任意命中即拒绝的标签位掩码，不得与必需标签重叠
+  cooldown_s: 0.5 # 独立冷却秒数，0 表示禁用
+  cooldown_group: 7 # 共享冷却组编号，0 表示不分组
+  shared_cooldown_s: 1 # 触发组冷却的秒数，仅分组时为正
+  max_charges: 2 # 最大充能次数，0 表示不限制次数
+  recharge_s: 3 # 逐次恢复所需秒数，仅启用充能时为正

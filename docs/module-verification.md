@@ -32,6 +32,7 @@
 | [Economy](../modules/economy/docs/design.md) | 钱包、报价、结算、流水及幂等记录 | 交付由外部回调执行，恢复账务时不重复交付 |
 | [Production](../modules/production/docs/design.md) | 冻结材料、产物与耗时，单工位队列管理任务排期 | 过期操作拒绝提交，宿主协调库存和领取权限。待统一验证 |
 | [Action](../modules/action/docs/design.md) | 每组独立时钟、授权标签和输入缓存 | 组间互斥在启动和整组恢复时统一检查 |
+| [Ability](../modules/ability/docs/design.md) | 每个持有者独占能力来源、冷却和充能 | 预览不扣费，重复提交和过期计划被拒绝，恢复失败保留原集合。待统一验证 |
 | [StatusEffect](../modules/status_effect/docs/design.md) | 每个目标独占效果实例、层数和周期时钟 | 同刻先触发后过期，恢复失败保留原集合。待统一验证 |
 | [Combat](../modules/combat/docs/design.md) | 无状态命中、伤害、暴击与有序减伤 | 宿主提供采样并提交实际资源变化 |
 | [AI](../modules/ai/docs/design.md) | 无状态感知、选敌、行为评分和批量决策 | 行为表外置，宿主提供事实、标记和行为编号并执行结果 |
