@@ -46,7 +46,14 @@ int main(int argc,char** argv){
             check(host.select_local_view(id));
             check(scene.submit_player(scene.primary_session(),1,{},{},0,NAUTILUS_GATHER_WOOD)==NAUTILUS_OK);
         }
-        check(host.step_host()&&host.has_simulation_assets());
+        check(host.schedule_host()==2);
+        store.checkpoint(host);
+        auto previous=store.load(root);
+        for(auto id:{11u,12u}){
+            check(previous->character_location(id)->address.scene_id==id);
+            check(!(previous->capture_character(id).collection_mask&NAUTILUS_FOUND_WOOD));
+        }
+        check(host.collect_host(true).size()==2&&host.has_simulation_assets());
         store.commit_simulation_assets(host);
         auto loaded=store.load(root);
         for(auto id:{11u,12u})check(loaded->capture_character(id).collection_mask&NAUTILUS_FOUND_WOOD);

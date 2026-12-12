@@ -190,6 +190,19 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
         }
         if(!full){bind_text(db,remove_children.get(),1,kind);bind_id(db,remove_children.get(),2,id);done(db,remove_children.get());}
     };
+    // 其他场景还在运行时，结构检查点保留其上次已提交的父记录、子记录和位置。
+    // 同一写队列保证迁移或登录的基线先于后续保留操作落盘。
+    if(full&&n["held_scenes"]){
+        auto keep=[&](const char* field,const char* sql){
+            auto retain=statement(db,sql);
+            for(const auto& row:n[field]){
+                bind_id(db,retain.get(),1,row.as<uint64_t>());done(db,retain.get());
+                if(!sqlite3_changes(db))throw std::runtime_error("运行中场景或角色缺少持久化基线");
+            }
+        };
+        keep("held_scenes","INSERT INTO checkpoint_seen SELECT kind,id,serial FROM records WHERE id=?1 AND (kind='scenes' OR kind GLOB 'scene_*')");
+        keep("held_characters","INSERT INTO checkpoint_seen SELECT kind,id,serial FROM records WHERE id=?1 AND (kind='characters' OR kind GLOB 'character_*')");
+    }
     for(const auto& source:n["scenes"]){
         auto row=YAML::Clone(source);const auto id=row["scene_id"].as<uint64_t>();
         Node progress=Node(YAML::NodeType::Null);
@@ -210,7 +223,7 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
     put_rows("character_locations",full?n["relationships"]["character_locations"]:n["character_locations"],"character_id");
     for(const auto& row:n){
         const auto key=row.first.as<std::string>();
-        if(key=="scenes"||key=="characters"||key=="asset_transactions"||key=="character_locations")continue;
+        if(key=="held_scenes"||key=="held_characters"||key=="scenes"||key=="characters"||key=="asset_transactions"||key=="character_locations")continue;
         if(key=="relationships"){
             auto relations=YAML::Clone(row.second);relations.remove("character_locations");put_meta(key,relations);
         }else put_meta(key,row.second);
@@ -219,8 +232,8 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
     exec(db,"DELETE FROM checkpoint_seen;");
     tx.commit();
 }
-void WorldStore::checkpoint(const GameHost& world)const{enqueue(world.save(),true);}
-void WorldStore::checkpoint_active(const GameHost& world)const{enqueue(world.save_delta(),false);}
+void WorldStore::checkpoint(const GameHost& world)const{enqueue(world.checkpoint(),true);}
+void WorldStore::checkpoint_active(const GameHost& world,std::span<const uint64_t> selected)const{enqueue(world.save_delta(0,false,selected),false);}
 void WorldStore::commit_asset(const GameHost& world,uint64_t player)const{enqueue(world.save_delta(player),false);}
 void WorldStore::commit_simulation_assets(const GameHost& world)const{enqueue(world.save_delta(0,true),false);}
 }

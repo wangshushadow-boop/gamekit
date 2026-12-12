@@ -18,6 +18,7 @@ struct PlayerSession {
     int32_t asset_reply_result=0;
     std::string tuning_error;
 
+    static bool waiting_for_spawn(const GameHost& world,const std::string& credential);
     bool join(GameHost& world,bool host,const std::string& credential);
     bool receive(GameHost& world,LiveRules& rules,const net::Command& cmd,bool fast);
 private:

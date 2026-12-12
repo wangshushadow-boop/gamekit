@@ -87,6 +87,13 @@ def mixed_transport(port, codes):
     owner = Client(port, codes[0])
     try:
         first = owner.read()
+        owner.send("A 1 0 0 0 0 0 0",fast=True)
+        rejected=owner.read(lambda d:d["aim_rejected"]==1)
+        assert rejected["aim_error"] and not rejected["aim_ack"]
+        origin=next(x["world_origin"] for x in rejected["combat"] if x["id"]==rejected["self"])
+        owner.send("A 2 "+" ".join(map(str,origin))+" 0 0 -1",fast=True)
+        accepted=owner.read(lambda d:d["aim_ack"]==2)
+        assert accepted["aim_rejected"]==1
         owner.send("I 10 0 0 0 0 0 0 0 0 0",fast=True)
         while owner.peer.samples.get(timeout=3)["motion"][1]!=10:pass
         owner.send("I 3 0 0 0 0 0 0 0 7 0")
@@ -278,7 +285,11 @@ def many_players(port, codes):
         assert replacement.read(lambda d: len(d["players"]) == 10)["self"] not in ids
         restored = Client(port, codes[1], 5)
         clients.append(restored)
-        assert restored.read(lambda d: len(d["players"]) == 11)["self"] == lost
+        # 持久身份和随身资产必须保留。离场重建后，运行时肉身编号只在本次驻留内有效。
+        recovered=restored.read(lambda d: len(d["players"]) == 11)
+        assert recovered["player_id"]==frames[4]["player_id"]
+        assert recovered["self"] in recovered["players"] and len(set(recovered["players"]))==11
+        assert recovered["gold"]==frames[4]["gold"] and recovered["items"]==frames[4]["items"]
     finally:
         for client in clients:
             client.close()

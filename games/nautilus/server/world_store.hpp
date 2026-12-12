@@ -19,7 +19,7 @@ public:
     WorldStore& operator=(const WorldStore&)=delete;
     std::unique_ptr<GameHost> load(const std::filesystem::path& root);
     void checkpoint(const GameHost& world)const; // 目录/身份/旅行等结构变更
-    void checkpoint_active(const GameHost& world)const;
+    void checkpoint_active(const GameHost& world,std::span<const uint64_t> selected={})const;
     void commit_asset(const GameHost& world,uint64_t player)const;
     void commit_simulation_assets(const GameHost& world)const;
     // 只有已完成提交的权威状态可进入网络发布阶段；错误在宿主线程重新抛出。

@@ -139,11 +139,11 @@ bool GameHost::current(const Binding& binding)const noexcept{
     return it!=online_.end()&&it->second==binding;
 }
 bool GameHost::post_motion(const Binding& binding,uint64_t sequence,input::Command command){
-    return current(binding)&&runtime(binding.address.scene_id).post({binding,sequence,std::move(command)});
+    return current(binding)&&!scene_busy(binding.address.scene_id)&&runtime(binding.address.scene_id).post({binding,sequence,std::move(command)});
 }
 int32_t GameHost::dispatch_input(const Binding& binding,uint64_t sequence,input::Command command){
     simulation_transactions_.clear();
-    if(!current(binding))return NAUTILUS_DENIED;
+    if(!current(binding)||scene_busy(binding.address.scene_id))return NAUTILUS_DENIED;
     auto& scene=runtime(binding.address.scene_id);
     int32_t result=NAUTILUS_DENIED;
     auto changes=scene.observe([&]{result=scene.dispatch({binding,sequence,std::move(command)});});
@@ -153,7 +153,7 @@ int32_t GameHost::dispatch_input(const Binding& binding,uint64_t sequence,input:
 int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64_t serial,std::string request,
     const asset::Request& command,bool& committed){
     committed=false;
-    if(!current(binding))return NAUTILUS_DENIED;
+    if(!current(binding)||scene_busy(binding.address.scene_id))return NAUTILUS_DENIED;
     const auto player=binding.player_id;
     const auto address=binding.address;
     if(!serial||serial>9007199254740991ULL||request.empty()||request.size()>200)return NAUTILUS_INVALID_ARGUMENT;
@@ -234,6 +234,7 @@ void GameHost::bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t style){
     rules_.populate(directory_,universe);
 }
 void GameHost::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
+    scenes_.require_idle();
     if(path=="templates/universe.yaml"){
         const auto next=load_universe_config(root/path);
         for(const auto& [player,record]:directory_.players())
@@ -292,7 +293,7 @@ uint32_t GameHost::update(double elapsed_ms){
     if(!std::isfinite(elapsed_ms)||elapsed_ms<0)return 0;
     const auto steps=clock_.accumulate(elapsed_ms);
     simulation_transactions_.clear();
-    for(auto& batch:scenes_.advance(elapsed_ms))record_changes(batch.address,std::move(batch.entries));
+    for(auto& batch:scenes_.advance_local(elapsed_ms))record_changes(batch.address,std::move(batch.entries));
     tick_+=steps;return steps;
 }
 void GameHost::record_changes(SceneAddress address,std::vector<AssetChange> entries){
@@ -333,7 +334,7 @@ std::optional<CharacterLocation> GameHost::character_location(uint64_t id)const{
 }
 bool GameHost::place_character(uint64_t character,SceneAddress address,const std::optional<ScenePlacement>& pose,ControllerKind kind){
     if(!directory_.characters().contains(character)||residences_.contains(character)||kind>ControllerKind::ai||!directory_.valid_address(address))return false;
-    if(!activate_scene(address))return false;
+    if(scene_busy(address.scene_id)||!activate_scene(address))return false;
     auto& target=runtime(address.scene_id);
     bool staged=false;
     try{
@@ -434,7 +435,7 @@ std::optional<GameHost::Binding> GameHost::move_player(uint64_t player,SceneAddr
 }
 bool GameHost::move_character(uint64_t character,SceneAddress destination){
     const auto previous=residence(character);
-    if(!previous||!rules_.can_travel(directory_,*previous,destination))return false;
+    if(!previous||scene_busy(previous->scene_id)||scene_busy(destination.scene_id)||!rules_.can_travel(directory_,*previous,destination))return false;
     if(*previous==destination)return true;
     const auto controlled=std::find_if(online_.begin(),online_.end(),[&](const auto& row){return row.second.character_id==character;});
     auto* binding=controlled==online_.end()?nullptr:&controlled->second;
@@ -454,9 +455,28 @@ std::optional<GameHost::Binding> GameHost::visit_planet(uint64_t player,uint64_t
     const auto scene=directory_.landing_scene(universe,planet);
     return scene?move_player(player,{universe,scene}):std::nullopt;
 }
-bool GameHost::step_host(){
-    update(20);
-    return scenes_.size()!=0;
+bool GameHost::login_busy(const std::string& key)const{
+    const auto player=directory_.player_for(key);
+    const auto character=player?rules_.choose_character(directory_,player):0;
+    if(auto at=residence(character))return scene_busy(at->scene_id);
+    const auto spawn=rules_.choose_spawn(directory_,character_location(character));
+    return spawn&&scene_busy(spawn->scene_id);
+}
+size_t GameHost::schedule_host(){
+    const auto count=scenes_.schedule();
+    ++tick_;
+    return count;
+}
+std::vector<uint64_t> GameHost::collect_host(bool wait){
+    auto batches=scenes_.collect(wait);
+    simulation_transactions_.clear();
+    std::vector<uint64_t> ids;
+    ids.reserve(batches.size());
+    for(auto& batch:batches){
+        ids.push_back(batch.address.scene_id);
+        record_changes(batch.address,std::move(batch.entries));
+    }
+    return ids;
 }
 nautilus_error GameHost::travel(uint64_t planet,uint32_t action){
     if(!local_)return NAUTILUS_DENIED;

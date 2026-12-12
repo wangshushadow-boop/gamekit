@@ -25,7 +25,7 @@ bool SceneManager::activate(SceneAddress address){
 }
 std::optional<uint64_t> SceneManager::transfer(const Transfer& request){
     const auto [from,to,id,player,old_session,local]=request;
-    if(from==to||!directory_.valid_address(from)||!active(from.scene_id))return {};
+    if(busy(from.scene_id)||busy(to.scene_id)||from==to||!directory_.valid_address(from)||!active(from.scene_id))return {};
     auto& source=at(from.scene_id);
     const auto kind=source.character_controller(id);
     if(bool(player)!=(kind==ControllerKind::player))throw std::logic_error("场景控制关系不一致");
@@ -47,19 +47,19 @@ std::optional<uint64_t> SceneManager::transfer(const Transfer& request){
     return session;
 }
 bool SceneManager::deactivate(uint64_t id){
-    const auto it=scenes_.find(id);if(it==scenes_.end()||it->second->has_residents())return false;
+    const auto it=scenes_.find(id);if(it==scenes_.end()||busy(id)||it->second->has_residents())return false;
     directory_.set_scene_data(id,it->second->capture_data(tick_));
     if(directory_.scenes().at(id).activity==SceneActivity::always)check_permanent_=true;
     scenes_.erase(it);return true;
 }
 void SceneManager::sleep_if_idle(uint64_t id){
-    if(scenes_.contains(id)&&rules_.should_sleep(directory_.scenes().at(id).activity,scenes_.at(id)->has_residents())){
+    if(!busy(id)&&scenes_.contains(id)&&rules_.should_sleep(directory_.scenes().at(id).activity,scenes_.at(id)->has_residents())){
         // 休眠是优化；快照分配失败时保留活动实例及权威数据。
         try{deactivate(id);}catch(...){}
     }
 }
 bool SceneManager::set_activity(uint64_t id,SceneActivity activity){
-    if(!directory_.scenes().contains(id)||activity>SceneActivity::always)return false;
+    if(busy(id)||!directory_.scenes().contains(id)||activity>SceneActivity::always)return false;
     if(activity==SceneActivity::always){
         const auto it=directory_.mounts().find(id);
         if(it!=directory_.mounts().end()&&!activate({it->second.universe_id,id}))return false;
@@ -68,7 +68,11 @@ bool SceneManager::set_activity(uint64_t id,SceneActivity activity){
     if(activity==SceneActivity::on_demand)sleep_if_idle(id);
     return true;
 }
-bool SceneManager::contains_item(uint64_t item)const noexcept{
+void SceneManager::require_idle()const{
+    if(!idle())throw std::logic_error("操作需要全部场景交还写权限");
+}
+bool SceneManager::contains_item(uint64_t item)const{
+    require_idle();
     for(const auto& [id,scene]:scenes_)if(scene->domain_.contains_item(item))return true;
     // 激活时进度已从目录取走，目录中只剩休眠场景的仓库。
     for(const auto& [id,record]:directory_.scenes()){
@@ -85,9 +89,10 @@ bool SceneManager::valid_mount(SceneAddress address)const{
 }
 SceneData SceneManager::capture(uint64_t id)const{
     const auto it=scenes_.find(id);
-    return it==scenes_.end()?directory_.scenes().at(id).data:it->second->capture_data(tick_);
+    return it==scenes_.end()?directory_.scenes().at(id).data:at(id).capture_data(tick_);
 }
 void SceneManager::start(nautilus_pose_sampler sampler,void* user,unsigned workers){
+    require_idle();
     if(workers>64)throw std::invalid_argument("场景线程数超过上限");
     composer_.set_sampler(sampler,user);
     if(sampler)if(const auto address=rules_.choose_spawn(directory_)){
@@ -97,7 +102,7 @@ void SceneManager::start(nautilus_pose_sampler sampler,void* user,unsigned worke
     activate_permanent();
     executor_.reset();
     const auto cores=std::thread::hardware_concurrency();
-    workers_=workers?workers:std::min(8u,cores>2?cores-1:std::max(1u,cores));
+    workers_=workers?workers:std::min(8u,cores>2?cores-1:2u);
 }
 void SceneManager::activate_permanent(){
     for(const auto& [id,mount]:directory_.mounts()){
@@ -109,28 +114,62 @@ void SceneManager::activate_permanent(){
 void SceneManager::publish_organizations(const OrganizationDirectory& organizations){
     // 权限更新只发布不可变快照，不向场景传递世界目录的引用。
     organizations_=std::make_shared<const OrganizationDirectory>(organizations);
-    for(auto& [id,instance]:scenes_)instance->set_organizations(organizations_);
+    for(auto& [id,instance]:scenes_)if(!busy(id))instance->set_organizations(organizations_);
 }
 void SceneManager::apply_asset_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
+    require_idle();
     for(auto& [id,instance]:scenes_)instance->apply_asset_rules(root,path,validate_only);
 }
-std::vector<SceneManager::Changes> SceneManager::advance(double elapsed_ms){
+std::vector<SceneManager::Changes> SceneManager::advance_local(double elapsed_ms){
+    require_idle();
+    if(workers_)throw std::logic_error("联机宿主必须使用异步调度");
     if(check_permanent_)activate_permanent();
-    // 先冻结场景地址和任务顺序。并行阶段不访问世界目录、在线路由或网络连接。
-    std::vector<SceneRuntime*> jobs;
     std::vector<Changes> batches;
-    jobs.reserve(scenes_.size());batches.reserve(scenes_.size());
     for(auto& [id,instance]:scenes_){
-        jobs.push_back(instance.get());
-        batches.push_back({{directory_.mounts().at(id).universe_id,id},{}});
+        auto entries=instance->run_frame(elapsed_ms);
+        if(!entries.empty())batches.push_back({{directory_.mounts().at(id).universe_id,id},std::move(entries)});
     }
-    auto step=[&](size_t i){batches[i].entries=jobs[i]->run_frame(elapsed_ms);};
-    if(workers_>1&&jobs.size()>1){
-        if(!executor_)executor_=std::make_unique<SceneExecutor>(workers_);
-        executor_->run(jobs.size(),step);
-    }else for(size_t i=0;i<jobs.size();++i)step(i);
-    // 汇合后按场景编号提交日志，工作线程完成顺序不会改变世界事务顺序。
-    std::erase_if(batches,[](const auto& batch){return batch.entries.empty();});
     return batches;
+}
+size_t SceneManager::schedule(){
+    if(!workers_)throw std::logic_error("请先启动联机宿主");
+    if(check_permanent_)activate_permanent();
+    if(scenes_.empty())return 0;
+    if(!executor_)executor_=std::make_unique<SceneExecutor>(workers_);
+    // 轮换每轮的起点，避免持续过载时编号靠后的场景总在队尾。
+    auto current=scenes_.upper_bound(first_scene_);
+    if(current==scenes_.end())current=scenes_.begin();
+    first_scene_=current->first;
+    size_t scheduled=0;
+    for(size_t i=0;i<scenes_.size();++i){
+        if(current==scenes_.end())current=scenes_.begin();
+        auto& [id,instance]=*current++;
+        // 过载只降低本场景的模拟速度，不积压补帧，也不允许并发写入同一场景。
+        auto [it,inserted]=pending_.try_emplace(id);
+        if(!inserted)continue;
+        auto& job=it->second;
+        job.output.address={directory_.mounts().at(id).universe_id,id};
+        try{
+            job.done=executor_->submit(std::packaged_task<void()>([scene=instance.get(),out=&job.output]{
+                out->entries=scene->run_frame(20.);
+            }));
+        }catch(...){pending_.erase(it);throw;}
+        ++scheduled;
+    }
+    return scheduled;
+}
+std::vector<SceneManager::Changes> SceneManager::collect(bool wait){
+    std::vector<Changes> completed;
+    completed.reserve(pending_.size());
+    for(auto it=pending_.begin();it!=pending_.end();){
+        auto& job=it->second;
+        if(!wait&&job.done.wait_for(std::chrono::seconds(0))!=std::future_status::ready){++it;continue;}
+        // get 建立内存同步，之后宿主才可读写该场景。异常直接终止宿主，不发布故障帧。
+        job.done.get();
+        scenes_.at(it->first)->set_organizations(organizations_);
+        completed.push_back(std::move(job.output));
+        it=pending_.erase(it);
+    }
+    return completed;
 }
 }

@@ -44,6 +44,6 @@ void serve_platform(JoltPlatform& scene, int port) {
                 c.wire.sent = now;
             }
         }
-    }, [](Clock::time_point) {});
+    });
 }
 }

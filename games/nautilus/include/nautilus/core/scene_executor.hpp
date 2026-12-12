@@ -1,31 +1,27 @@
 #pragma once
 #include <condition_variable>
-#include <cstddef>
-#include <exception>
-#include <functional>
+#include <deque>
+#include <future>
 #include <mutex>
 #include <thread>
 #include <vector>
 
 namespace nautilus {
-// 只有宿主线程能发起批次。任务按索引领取，每个索引独占一个场景和结果槽。
-// 不跨帧排队；run 返回（包括异常）后调用方才能再次改动场景集合。
+// 每个任务拥有独立完成通知。SceneManager 保证同一场景最多有一个排队或运行中的任务。
 class SceneExecutor {
 public:
     explicit SceneExecutor(unsigned workers);
     ~SceneExecutor();
     SceneExecutor(const SceneExecutor&)=delete;
     SceneExecutor& operator=(const SceneExecutor&)=delete;
-    void run(std::size_t count,const std::function<void(std::size_t)>& step);
+    std::future<void> submit(std::packaged_task<void()> task);
 private:
     void shutdown()noexcept;
     void worker();
     std::vector<std::thread> threads_;
     std::mutex mutex_;
-    std::condition_variable ready_,finished_;
+    std::condition_variable ready_;
     bool stopping_=false;
-    std::size_t next_=0,count_=0,remaining_=0;
-    const std::function<void(std::size_t)>* step_=nullptr;
-    std::exception_ptr failure_;
+    std::deque<std::packaged_task<void()>> queue_;
 };
 }

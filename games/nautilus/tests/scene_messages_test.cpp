@@ -51,23 +51,23 @@ int main(int argc,char** argv){
     };
     CHECK(send(Op::A,1,{},0,true));
     CHECK(!aim().accepted&&!aim().rejected);
-    CHECK(world.step_host()&&!aim().accepted&&aim().rejected==1&&aim().error==NAUTILUS_INVALID_ARGUMENT);
+    CHECK(world.update(20)&&!aim().accepted&&aim().rejected==1&&aim().error==NAUTILUS_INVALID_ARGUMENT);
     valid_aim=true;
     CHECK(send(Op::A,2,{},0,true)&&!aim().accepted);
-    CHECK(world.step_host()&&aim().accepted==2&&aim().rejected==1);
+    CHECK(world.update(20)&&aim().accepted==2&&aim().rejected==1);
     valid_aim=false;
     CHECK(send(Op::A,3,{},0,true));
     CHECK(send(Op::A,2,{},0,true));
-    CHECK(world.step_host()&&aim().accepted==2&&aim().rejected==3);
+    CHECK(world.update(20)&&aim().accepted==2&&aim().rejected==3);
     CHECK(send(Op::A,4,{})&&peer.result==NAUTILUS_INVALID_ARGUMENT&&aim().rejected==4&&aim().accepted==2);
     // 解包后立刻销毁原包。连续输入在消费前不能得到确认。
     CHECK(send(Op::I,2,{0,0,0},0,true)&&ack()==0);
     CHECK(send(Op::I,1,{0,0,0},0,true));
-    CHECK(world.step_host()&&ack()==2);
+    CHECK(world.update(20)&&ack()==2);
     CHECK(!send(Op::I,3,{0,NAUTILUS_JUMP,0},0,true));
     CHECK(send(Op::I,4,{0,0,0},0,true));
     CHECK(send(Op::X,5,{})&&ack()==5);
-    CHECK(world.step_host()&&ack()==5);
+    CHECK(world.update(20)&&ack()==5);
     CHECK(send(Op::K,6,{1,0},1)&&peer.asset_committed&&peer.result==NAUTILUS_OK);
     const auto receipt=world.asset_receipt(original.player_id)->id;
     CHECK(send(Op::K,7,{1,0},1)&&!peer.asset_committed&&peer.result==NAUTILUS_OK);
@@ -77,7 +77,7 @@ int main(int argc,char** argv){
     CHECK(send(Op::O,10,{1,0,0},2)&&peer.asset_committed&&peer.result==NAUTILUS_OK);
     CHECK(send(Op::I,11,{0,0,0},0,true));
     CHECK(send(Op::V,12,{1,9999999})&&peer.binding==original);
-    CHECK(world.step_host()&&ack()==11);
+    CHECK(world.update(20)&&ack()==11);
     const auto dest=world.planets().back().data.planet_id;
     CHECK(dest!=22);
     CHECK(send(Op::I,13,{0,0,0},0,true));
@@ -87,9 +87,9 @@ int main(int argc,char** argv){
     CHECK(send(Op::I,16,{0,0,0},0,true,1));
     CHECK(!world.post_motion(original,99,input::Move{}));
     CHECK(world.dispatch_input(original,100,input::RenameBag{0,"过期"})==NAUTILUS_DENIED);
-    CHECK(world.step_host()&&ack()==0);
+    CHECK(world.update(20)&&ack()==0);
     CHECK(send(Op::I,17,{0,0,0},0,true));
-    CHECK(world.step_host()&&ack()==17);
+    CHECK(world.update(20)&&ack()==17);
     CHECK(world.set_scene_activity(origin.scene_id,SceneActivity::always));
     CHECK(send(Op::I,18,{0,0,0},0,true));
     // 队列溢出时可靠操作仍能排空已有输入，不得丢失最后一次成功确认。
@@ -99,5 +99,5 @@ int main(int argc,char** argv){
     world.disconnect_player(original.player_id);
     lan::PlayerSession next;
     CHECK(next.join(world,true,std::string(64,'d')));
-    CHECK(world.step_host()&&world.surface_scene(origin.scene_id).movement_ack(next.binding.session)==0);
+    CHECK(world.update(20)&&world.surface_scene(origin.scene_id).movement_ack(next.binding.session)==0);
 }

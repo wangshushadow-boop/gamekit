@@ -4,6 +4,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <span>
 namespace nautilus {
 // 客户端星图投影，坐标和所有权由独立关系生成。
 struct PlanetEntry {nautilus_planet_record data{};uint64_t scene_id=0;};
@@ -77,12 +78,14 @@ public:
     void pause_local();
     nautilus_error travel(uint64_t id,uint32_t action);
     std::string save()const;
+    // 仅供已有完整基线的持久层合并，正在模拟的场景沿用上一份事务快照。
+    std::string checkpoint()const;
     // 服务器增量捕获：指定玩家时只读取相关角色、场景与本次回执；0 捕获全部驻留实例。
-    std::string save_delta(uint64_t player=0,bool simulation_assets=false)const;
+    std::string save_delta(uint64_t player=0,bool simulation_assets=false,std::span<const uint64_t> selected={})const;
     bool has_simulation_assets()const noexcept{return !simulation_transactions_.empty();}
     const std::string& world_identity()const noexcept{return world_identity_;}
     uint64_t universe_id()const noexcept{return local_?local_->address.universe_id:rules_.config().universe_id;}
-    // 联机宿主的采样回调必须支持并发只读访问。0 自动选取线程数，1 保持串行。
+    // 联机宿主的采样回调必须支持并发只读访问。0 自动选取线程数，1 使用单工作线程。
     void start_host(const std::filesystem::path& root,nautilus_pose_sampler sampler,void* user,unsigned workers=0);
     uint64_t identify_player(const std::string& login_key);
     std::optional<Binding> connect_player(const std::string& login_key);
@@ -90,7 +93,11 @@ public:
     std::optional<Binding> move_player(uint64_t player,SceneAddress destination);
     bool move_character(uint64_t character,SceneAddress destination);
     std::optional<Binding> visit_planet(uint64_t player,uint64_t universe,uint64_t planet);
-    bool step_host();
+    size_t schedule_host();
+    std::vector<uint64_t> collect_host(bool wait=false);
+    bool scene_busy(uint64_t id)const noexcept{return scenes_.busy(id);}
+    bool login_busy(const std::string& key)const;
+    bool idle()const noexcept{return scenes_.idle();}
     nautilus_error enable_native_physics(){return scenes_.enable_native_physics();}
     bool uses_native_physics()const noexcept{return scenes_.uses_native_physics();}
     static std::unique_ptr<GameHost> restore(const std::filesystem::path& root,std::string_view text,bool select_local=true);

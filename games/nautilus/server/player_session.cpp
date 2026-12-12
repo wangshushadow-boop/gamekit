@@ -15,6 +15,10 @@ std::string credential_digest(std::string_view token){
     for(auto b:hash){result.push_back(hex[b>>4]);result.push_back(hex[b&15]);}return result;
 }
 }
+bool PlayerSession::waiting_for_spawn(const GameHost& world,const std::string& credential){
+    const auto key=credential_digest(credential);
+    return !key.empty()&&world.login_busy(key);
+}
 bool PlayerSession::join(GameHost& world,bool host,const std::string& credential){
     if(binding.session)return false;
     const auto digest=credential_digest(credential);

@@ -15,8 +15,8 @@ inline std::array<std::string, 2> issue_tickets() {
 }
 
 // 两种场景共用固定步节奏，挂起后最多补五步。
-template<class Poll, class Step, class Idle>
-void run_loop(Poll poll, Step step, Idle after_step) {
+template<class Poll, class Step>
+void run_loop(Poll poll, Step step) {
     using namespace std::chrono_literals;
     auto next = Clock::now();
     while (!stopping) {
@@ -26,7 +26,6 @@ void run_loop(Poll poll, Step step, Idle after_step) {
             next = std::max(next, now - 80ms) + 20ms;
             step(now);
         }
-        after_step(now);
         std::this_thread::sleep_until(std::min(next, Clock::now() + 3ms));
     }
 }

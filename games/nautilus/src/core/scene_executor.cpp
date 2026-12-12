@@ -18,30 +18,28 @@ void SceneExecutor::shutdown()noexcept{
     ready_.notify_all();
     for(auto& thread:threads_)thread.join();
 }
-void SceneExecutor::run(std::size_t count,const std::function<void(std::size_t)>& step){
-    if(!count)return;
-    std::unique_lock lock(mutex_);
-    if(step_)throw std::logic_error("场景批次不能重入");
-    next_=0;remaining_=count_=count;step_=&step;failure_=nullptr;
-    ready_.notify_all();
-    finished_.wait(lock,[this]{return !remaining_;});
-    step_=nullptr;
-    // 必须等待其他场景退出后再传播异常，防止工作线程引用已经销毁的批次。
-    if(failure_)std::rethrow_exception(failure_);
+std::future<void> SceneExecutor::submit(std::packaged_task<void()> task){
+    auto done=task.get_future();
+    {
+        std::lock_guard lock(mutex_);
+        if(stopping_)throw std::logic_error("场景线程池已关闭");
+        queue_.push_back(std::move(task));
+    }
+    ready_.notify_one();
+    return done;
 }
 void SceneExecutor::worker(){
-    std::unique_lock lock(mutex_);
     for(;;){
-        ready_.wait(lock,[this]{return stopping_||next_<count_;});
-        if(stopping_)return;
-        const auto index=next_++;
-        const auto* step=step_;
-        lock.unlock();
-        std::exception_ptr error;
-        try{(*step)(index);}catch(...){error=std::current_exception();}
-        lock.lock();
-        if(error&&!failure_)failure_=error;
-        if(!--remaining_)finished_.notify_one();
+        std::packaged_task<void()> task;
+        {
+            std::unique_lock lock(mutex_);
+            ready_.wait(lock,[this]{return stopping_||!queue_.empty();});
+            if(queue_.empty())return;
+            task=std::move(queue_.front());
+            queue_.pop_front();
+        }
+        // 异常由对应 future 转交宿主。关闭时继续排空已接受的任务。
+        task();
     }
 }
 }

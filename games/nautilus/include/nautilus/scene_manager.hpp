@@ -23,24 +23,36 @@ public:
     std::optional<uint64_t> transfer(const Transfer& request);
     void sleep_if_idle(uint64_t id);
     bool set_activity(uint64_t id,SceneActivity activity);
-    bool contains_item(uint64_t item)const noexcept;
+    bool contains_item(uint64_t item)const;
     bool valid_mount(SceneAddress address)const;
     void start(nautilus_pose_sampler sampler,void* user,unsigned workers);
     struct Changes {SceneAddress address;std::vector<AssetChange> entries;};
-    std::vector<Changes> advance(double elapsed_ms);
+    std::vector<Changes> advance_local(double elapsed_ms);
+    size_t schedule();
+    std::vector<Changes> collect(bool wait);
+    bool busy(uint64_t id)const noexcept{return pending_.contains(id);}
+    bool idle()const noexcept{return pending_.empty();}
+    void require_idle()const;
     void publish_organizations(const OrganizationDirectory& organizations);
     void apply_asset_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
     bool active(uint64_t id)const{return scenes_.contains(id);}
     size_t size()const noexcept{return scenes_.size();}
-    SceneRuntime& at(uint64_t id){return *scenes_.at(id);}
-    const SceneRuntime& at(uint64_t id)const{return *scenes_.at(id);}
+    SceneRuntime& at(uint64_t id){
+        if(busy(id))throw std::logic_error("场景仍由工作线程持有");
+        return *scenes_.at(id);
+    }
+    const SceneRuntime& at(uint64_t id)const{
+        if(busy(id))throw std::logic_error("场景仍由工作线程持有");
+        return *scenes_.at(id);
+    }
     SceneData capture(uint64_t id)const;
     template<class Visit> void for_each_active(Visit visit)const{
         for(const auto& [id,instance]:scenes_)visit(id);
     }
-    nautilus_error enable_native_physics(){return composer_.enable_native_physics(scenes_);}
+    nautilus_error enable_native_physics(){require_idle();return composer_.enable_native_physics(scenes_);}
     bool uses_native_physics()const noexcept{return composer_.uses_native_physics();}
     void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
+        require_idle();
         composer_.apply_rules(root,path,validate_only,scenes_,directory_);
     }
     nautilus_weather_state weather(const PlanetRecord& planet)const noexcept{return composer_.weather(planet,tick_);}
@@ -59,7 +71,14 @@ private:
     std::shared_ptr<const OrganizationDirectory> organizations_;
     SceneComposer composer_;
     ActiveScenes scenes_;
-    unsigned workers_=1;
+    struct Job {
+        Changes output;
+        std::future<void> done;
+    };
+    // 逆序析构，先等待工作线程退出，再销毁任务槽及场景实例。
+    std::map<uint64_t,Job> pending_;
+    uint64_t first_scene_=0;
+    unsigned workers_=0;
     std::unique_ptr<SceneExecutor> executor_;
 };
 }
