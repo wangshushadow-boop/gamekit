@@ -1,4 +1,5 @@
 #include <map>
+#include "gamekit/composition/trade.hpp"
 #include "nautilus/systems/inventory_system.hpp"
 #include "nautilus/nautilus_config.hpp"
 #include "nautilus/systems/combat_geometry.hpp"
@@ -543,10 +544,10 @@ uint32_t InventorySystem::trade(ec::EconomyManager& economy,uint64_t& request,ui
     auto order=preferred_bags(buyer,item);
     if(action==NAUTILUS_SELL_BERRY)std::stable_partition(order.begin(),order.end(),[&](auto bag){return item_count(bag,item)>0;});
     for(auto bag:order){
-        const auto e=economy.trade(inventory_,request++,"nautilus_shop",item,
+        const auto e=gamekit::composition::trade(economy,inventory_,request++,"nautilus_shop",item,
             action==NAUTILUS_SELL_BERRY?ECONOMY_SELL:ECONOMY_BUY,1,player_wallet,merchant_wallet,bag,merchant_bag_);
         if(e==ECONOMY_OK){changed(buyer,action==NAUTILUS_SELL_BERRY?"sell":"buy",item,0,1);return NAUTILUS_TRADE_DONE;}
-        if(e!=ECONOMY_INVENTORY_REJECTED)break;
+        if(e!=ECONOMY_DELIVERY_REJECTED)break;
     }
     return NAUTILUS_TRADE_REJECTED;
 }

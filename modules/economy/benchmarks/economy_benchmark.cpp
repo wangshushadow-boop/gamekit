@@ -9,16 +9,12 @@ int main(){
     for(uint32_t n:{100,1000,10000}){
         std::vector<double> trades,reads;uint64_t checksum=0;
         for(int sample=0;sample<30;++sample){
-            EconomyManager m;gamekit::inventory::InventoryManager i;
+            EconomyManager m;
             if(m.register_currency("gold")||m.register_market({1,"market","gold",{{"berry",1,1}}}))return 1;
             auto p=m.create_wallet("gold").value,s=m.create_wallet("gold").value;
             if(m.deposit(1,p,n)||m.deposit(2,s,n))return 1;
-            using E=gamekit::inventory::InventoryError;
-            if(i.register_template({1,"berry","Berry","food",100,1,{}})!=E::none)return 1;
-            auto bag=i.create(1,100).value,stock=i.create(1,100).value;
-            if(i.add(stock,"berry",1)!=E::none)return 1;
             auto start=Clock::now();
-            for(uint32_t k=0;k<n;++k)if(m.trade(i,k+3,"market","berry",k%2?ECONOMY_SELL:ECONOMY_BUY,1,p,s,bag,stock))return 1;
+            for(uint32_t k=0;k<n;++k)if(m.settle(k+3,"market","berry",k%2?ECONOMY_SELL:ECONOMY_BUY,1,p,s,1,2,[](const auto&){return true;}))return 1;
             trades.push_back(std::chrono::duration<double,std::milli>(Clock::now()-start).count());
             std::vector<Record> rows(n);uint32_t written=0;start=Clock::now();
             if(m.get_ledger(2,rows,written)||written!=n)return 1;

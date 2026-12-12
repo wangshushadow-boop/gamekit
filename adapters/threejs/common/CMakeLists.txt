@@ -104,9 +104,9 @@ set_property(TARGET ai APPEND PROPERTY LINK_DEPENDS "${AI_DIR}/templates/example
 
 # Economy 支持独立钱包与定价；交易复用同一 WASM 的 Inventory。
 set(ECONOMY_DIR "${GAMEKIT_ROOT}/modules/economy")
-add_executable(economy "${ECONOMY_DIR}/src/economy_manager.cpp" "${ECONOMY_DIR}/src/template_loader.cpp" "${ECONOMY_DIR}/src/economy_api.cpp"
+add_executable(economy "${GAMEKIT_ROOT}/composition/src/trade_api.cpp" "${ECONOMY_DIR}/src/economy_manager.cpp" "${ECONOMY_DIR}/src/template_loader.cpp" "${ECONOMY_DIR}/src/economy_api.cpp"
     "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp" "${INVENTORY_DIR}/src/inventory_api.cpp")
-target_include_directories(economy PRIVATE "${ECONOMY_DIR}/include" "${INVENTORY_DIR}/include")
+target_include_directories(economy PRIVATE "${GAMEKIT_ROOT}/composition/include" "${ECONOMY_DIR}/include" "${INVENTORY_DIR}/include")
 target_link_libraries(economy PRIVATE yaml-cpp::yaml-cpp)
 set_target_properties(economy PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
 target_link_options(economy PRIVATE --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createEconomyModule"

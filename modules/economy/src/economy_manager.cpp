@@ -54,7 +54,7 @@ Error EconomyManager::destroy_wallet(uint64_t id){
 Result<uint64_t> EconomyManager::balance(uint64_t id)const{
     auto i=wallets_.find(id);return i==wallets_.end()?Result<uint64_t>{ECONOMY_INVALID_WALLET}:Result<uint64_t>{ECONOMY_OK,i->second.balance};
 }
-Error EconomyManager::execute(Record r,const std::function<bool()>& commit_inventory){
+Error EconomyManager::execute(Record r,const std::function<bool()>& deliver){
     if(!r.request_id||!r.amount_minor||(!r.from_wallet&&!r.to_wallet)||(r.from_wallet&&r.from_wallet==r.to_wallet))return ECONOMY_INVALID_ARGUMENT;
     // 已提交请求在钱包销毁后仍可幂等重放；比较实际操作参数，不重新扣款。
     if(auto i=requests_.find(r.request_id);i!=requests_.end()){
@@ -76,7 +76,7 @@ Error EconomyManager::execute(Record r,const std::function<bool()>& commit_inven
         ledger_.reserve(cap?cap+std::min(cap,ledger_.max_size()-cap):16);
     }
     requests_.emplace(r.request_id,ledger_.size());
-    try{if(commit_inventory&&!commit_inventory()){requests_.erase(r.request_id);return ECONOMY_INVENTORY_REJECTED;}}
+    try{if(deliver&&!deliver()){requests_.erase(r.request_id);return ECONOMY_DELIVERY_REJECTED;}}
     catch(...){requests_.erase(r.request_id);throw;}
     if(from!=wallets_.end())from->second.balance-=r.amount_minor;
     if(to!=wallets_.end())to->second.balance+=r.amount_minor;
@@ -93,20 +93,70 @@ Result<Price> EconomyManager::quote(std::string_view market,std::string_view ite
     Price p{};auto e=calculate_price(operation==ECONOMY_BUY?q->buy_price_minor:q->sell_price_minor,10000,quantity,p);
     return {e,p};
 }
-Error EconomyManager::trade(inventory::InventoryManager& inventory,uint64_t request,std::string_view market,std::string_view item,
-    uint32_t operation,uint32_t quantity,uint64_t player,uint64_t merchant,uint64_t player_bag,uint64_t merchant_bag){
-    if(!player||!merchant||player==merchant||!player_bag||!merchant_bag||player_bag==merchant_bag||
-       (inventory_&&inventory_!=&inventory))return ECONOMY_INVALID_ARGUMENT;
-    auto p=quote(market,item,operation,quantity);if(!p)return p.error;
-    auto m=markets_.find(std::string(market));const bool buy=operation==ECONOMY_BUY;
-    Record r{};r.request_id=request;r.from_wallet=buy?player:merchant;r.to_wallet=buy?merchant:player;
-    r.amount_minor=p.value.total_price_minor;r.source_inventory=buy?merchant_bag:player_bag;r.target_inventory=buy?player_bag:merchant_bag;
-    r.operation=operation;r.quantity=quantity;copy_id(r.item_definition_id,item);copy_id(r.market_id,market);copy_id(r.currency_id,m->second.currency_id);
-    const auto e=execute(r,[&]{
-        return inventory.transfer_quantity(r.source_inventory,r.target_inventory,item,quantity,[]{return true;})==inventory::InventoryError::none;
-    });
-    if(e==ECONOMY_OK)inventory_=&inventory;
-    return e;
+Error EconomyManager::settle(uint64_t request,std::string_view market,std::string_view item,
+    uint32_t operation,uint32_t quantity,uint64_t player,uint64_t merchant,uint64_t player_ref,
+    uint64_t merchant_ref,const std::function<bool(const Record&)>& deliver){
+    if(!player||!merchant||player==merchant||!player_ref||!merchant_ref||player_ref==merchant_ref||
+       !deliver||!valid_identifier(market)||!valid_identifier(item))return ECONOMY_INVALID_ARGUMENT;
+    const bool buy=operation==ECONOMY_BUY;
+    Record r{};
+    r.request_id=request;r.from_wallet=buy?player:merchant;r.to_wallet=buy?merchant:player;
+    r.source_ref=buy?merchant_ref:player_ref;r.target_ref=buy?player_ref:merchant_ref;
+    r.operation=operation;r.quantity=quantity;
+    copy_id(r.item_definition_id,item);copy_id(r.market_id,market);
+    // 重试按原成交价核对请求，报价热更新不触发重复交付。
+    if(auto it=requests_.find(request);it!=requests_.end()){
+        r.amount_minor=ledger_[it->second].amount_minor;
+        return execute(r);
+    }
+    auto price=quote(market,item,operation,quantity);
+    if(!price)return price.error;
+    r.amount_minor=price.value.total_price_minor;
+    copy_id(r.currency_id,markets_.at(std::string(market)).currency_id);
+    return execute(r,[&]{return deliver(r);});
+}
+Error EconomyManager::restore(Snapshot snapshot){
+    if(!wallets_.empty()||!ledger_.empty()||next_wallet_!=1)return ECONOMY_INVALID_ARGUMENT;
+    // 只重放账务，不触发外部交付。历史已注销钱包必须在末尾归零。
+    EconomyManager replay;
+    const auto valid_id=[&](uint64_t id){return id&&(!snapshot.next_wallet||id<snapshot.next_wallet);};
+    for(const auto& [id,w]:snapshot.wallets){
+        if(!valid_id(id)||!currencies_.contains(w.currency))return ECONOMY_INVALID_ARGUMENT;
+        replay.wallets_.emplace(id,Wallet{w.currency});
+    }
+    const auto canonical=[](const char (&key)[64]){
+        const auto end=std::find(key,key+64,'\0');
+        return end!=key+64&&std::all_of(end,key+64,[](char ch){return ch==0;});
+    };
+    for(const auto& r:snapshot.ledger){
+        if(!canonical(r.market_id)||!canonical(r.item_definition_id)||!canonical(r.currency_id)||
+           !currencies_.contains(r.currency_id)||replay.requests_.contains(r.request_id))
+            return ECONOMY_INVALID_ARGUMENT;
+        const bool sale=r.operation==ECONOMY_BUY||r.operation==ECONOMY_SELL;
+        if(sale){
+            auto it=markets_.find(r.market_id);
+            if(!r.quantity||r.amount_minor%r.quantity||!r.source_ref||!r.target_ref||r.source_ref==r.target_ref||
+               !valid_identifier(r.item_definition_id)||it==markets_.end()||it->second.currency_id!=r.currency_id)
+                return ECONOMY_INVALID_ARGUMENT;
+        }else if(r.operation<ECONOMY_DEPOSIT||r.operation>ECONOMY_TRANSFER||r.quantity||
+                 r.source_ref||r.target_ref||r.market_id[0]||r.item_definition_id[0])return ECONOMY_INVALID_ARGUMENT;
+        if((r.operation==ECONOMY_DEPOSIT)!=(r.from_wallet==0)||
+           (r.operation==ECONOMY_WITHDRAW)!=(r.to_wallet==0))return ECONOMY_INVALID_ARGUMENT;
+        for(auto id:{r.from_wallet,r.to_wallet})if(id){
+            if(!valid_id(id))return ECONOMY_INVALID_ARGUMENT;
+            replay.wallets_.try_emplace(id,Wallet{r.currency_id});
+        }
+        if(replay.execute(r)!=ECONOMY_OK)return ECONOMY_INVALID_ARGUMENT;
+    }
+    for(const auto& [id,w]:replay.wallets_){
+        auto it=snapshot.wallets.find(id);
+        if(w.balance!=(it==snapshot.wallets.end()?0:it->second.balance))return ECONOMY_INVALID_ARGUMENT;
+    }
+    wallets_.swap(snapshot.wallets);
+    ledger_.swap(replay.ledger_);
+    requests_.swap(replay.requests_);
+    next_wallet_=snapshot.next_wallet;
+    return ECONOMY_OK;
 }
 Error EconomyManager::get_ledger(uint64_t offset,std::span<Record> out,uint32_t& written)const noexcept{
     if(offset>ledger_.size()||out.size()>UINT32_MAX)return ECONOMY_INVALID_ARGUMENT;

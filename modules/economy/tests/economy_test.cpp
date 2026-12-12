@@ -5,11 +5,11 @@
 #include <limits>
 #include <array>
 using namespace gamekit::economy;
-namespace inv=gamekit::inventory;
+
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 int main(int argc,char** argv){
     CHECK(argc==2);
-    EconomyManager m;inv::InventoryManager inventory;
+    EconomyManager m;
     CHECK(m.register_currency("gold")==0&&m.register_currency("silver")==0);
     CHECK(m.register_currency("gold")==ECONOMY_DUPLICATE);
     auto market=load_template(argv[1]);CHECK(market&&m.register_market(market.value)==0);
@@ -27,29 +27,34 @@ int main(int argc,char** argv){
     CHECK(m.deposit(3,foreign,UINT64_MAX)==0&&m.deposit(4,foreign,1)==ECONOMY_OVERFLOW);
     CHECK(m.withdraw(4,foreign,UINT64_MAX)==0&&m.destroy_wallet(foreign)==0);
     CHECK(m.withdraw(4,foreign,UINT64_MAX)==0);
-    inv::ItemDefinition bread{1,"bread","Bread","food",10,10,{}};
-    CHECK(inventory.register_template(bread)==inv::InventoryError::none);
-    const auto bag=inventory.create(1,100).value,stock=inventory.create(10,1000).value;
-    CHECK(inventory.add(bag,"bread",2)==inv::InventoryError::none);
-    CHECK(inventory.add(stock,"bread",25)==inv::InventoryError::none);
-    const auto trade=[&](uint64_t req,uint32_t op,uint32_t n){return m.trade(inventory,req,"market.basic","bread",op,n,p,s,bag,stock);};
-    CHECK(trade(5,ECONOMY_BUY,3)==0&&m.balance(p).value==85&&m.balance(s).value==515);
-    CHECK(inventory.get_snapshot(bag).value.items[0].quantity==5);
-    CHECK(trade(5,ECONOMY_BUY,3)==0&&inventory.get_snapshot(bag).value.items[0].quantity==5);
-    CHECK(trade(5,ECONOMY_BUY,4)==ECONOMY_REQUEST_CONFLICT);
-    CHECK(trade(6,ECONOMY_BUY,6)==ECONOMY_INVENTORY_REJECTED&&m.balance(p).value==85);
-    CHECK(trade(6,ECONOMY_SELL,5)==0&&m.balance(p).value==100&&m.balance(s).value==500);
-    CHECK(inventory.get_snapshot(bag).value.items.empty());
-    CHECK(trade(7,ECONOMY_SELL,1)==ECONOMY_INVENTORY_REJECTED);
-    CHECK(trade(7,ECONOMY_BUY,10)==0&&m.balance(p).value==50);
-    auto snapshot=inventory.get_snapshot(stock).value;uint32_t count=0;for(auto& i:snapshot.items)count+=i.quantity;
-    CHECK(count==17&&m.balance(p).value+m.balance(s).value==600);
-    const auto before=inventory.get_snapshot(bag).value;
-    CHECK(inventory.transfer_quantity(bag,stock,"bread",2,[]{return false;})==inv::InventoryError::invalid_argument);
-    CHECK(inventory.get_snapshot(bag).value.items[0].quantity==before.items[0].quantity);
-    CHECK(m.ledger_count()==7);
-    std::array<Record,4> ledger{};uint32_t written=0;
-    CHECK(m.get_ledger(4,ledger,written)==0&&written==3&&ledger[0].request_id==5&&ledger[2].amount_minor==50);
-    CHECK(m.get_ledger(999,ledger,written)==ECONOMY_INVALID_ARGUMENT);
-    std::cout<<"Economy transaction invariants passed\n";
+    int deliveries=0;
+    auto settle=[&](EconomyManager& e,uint32_t n,bool accept){
+        return e.settle(5,"market.basic","bread",ECONOMY_BUY,n,p,s,1,2,[&](const Record& r){
+            if(!accept||r.source_ref!=2||r.target_ref!=1)return false;
+            ++deliveries;return true;
+        });
+    };
+    CHECK(settle(m,3,false)==ECONOMY_DELIVERY_REJECTED&&m.ledger_count()==4&&m.balance(p).value==100);
+    try{
+        m.settle(5,"market.basic","bread",ECONOMY_BUY,3,p,s,1,2,[](const Record&)->bool{throw 42;});
+        return 1;
+    }catch(int){}
+    CHECK(settle(m,3,true)==0&&deliveries==1&&m.balance(p).value==85);
+    auto next=market.value;
+    for(auto& q:next.quotes)q.buy_price_minor+=7;
+    CHECK(m.replace_market(next)==0);
+    CHECK(settle(m,3,true)==0&&deliveries==1);
+    CHECK(settle(m,4,true)==ECONOMY_REQUEST_CONFLICT);
+    EconomyManager restored;
+    CHECK(!restored.register_currency("gold")&&!restored.register_currency("silver")&&!restored.register_market(next));
+    auto saved=m.capture(),bad=saved;
+    bad.wallets.at(p).balance++;
+    CHECK(restored.restore(bad)==ECONOMY_INVALID_ARGUMENT);
+    bad=saved;bad.ledger.push_back(bad.ledger.back());
+    CHECK(restored.restore(bad)==ECONOMY_INVALID_ARGUMENT);
+    bad=saved;bad.ledger[0].currency_id[63]='x';
+    CHECK(restored.restore(bad)==ECONOMY_INVALID_ARGUMENT);
+    CHECK(restored.restore(saved)==0&&restored.balance(p).value==85);
+    CHECK(settle(restored,3,true)==0&&deliveries==1);
+    CHECK(restored.withdraw(4,foreign,UINT64_MAX)==0&&restored.create_wallet("gold").value==saved.next_wallet);
 }
