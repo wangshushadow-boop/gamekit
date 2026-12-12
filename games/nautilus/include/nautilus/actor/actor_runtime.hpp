@@ -14,7 +14,7 @@ using gamekit::actor::ControllerKind;
 struct AttackDefinition;
 struct AimRay { Vec3 camera,direction; };
 // 仅保存输入和移动手势；战斗运行数据属于独立的可选组件。
-struct ActorInputState : gamekit::movement::Steering {
+struct ActorInputState : Steering {
     uint32_t flags_=0;
     int32_t walk_=0,steer_=0;
     std::optional<Vec3> movement_;
@@ -73,11 +73,11 @@ struct CharacterState {
     uint32_t collection_mask=0;
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
 };
-struct ActorRuntime : gamekit::actor::Runtime, gamekit::movement::MotionState {
+struct ActorRuntime : gamekit::actor::Runtime, MotionState {
     CharacterState* character=nullptr;
     ActorRuntime()=default;
-    explicit ActorRuntime(ActorId identity):Runtime{identity,{}}{}
-    uint64_t acting_player_id()const noexcept{return present()&&mode!=NAUTILUS_REST?controller.player_id:0;}
+    explicit ActorRuntime(ActorId identity,gamekit::actor::ControllerBinding binding={}):Runtime{identity,binding}{}
+    uint64_t acting_player_id()const noexcept{return present()&&mode!=NAUTILUS_REST?controller().player_id:0;}
     uint64_t wallet_id()const noexcept{return character?character->wallet:0;}
     uint32_t& collection_mask()noexcept{return character?character->collection_mask:transient_collection_mask_;}
     uint32_t collection_mask()const noexcept{return character?character->collection_mask:transient_collection_mask_;}

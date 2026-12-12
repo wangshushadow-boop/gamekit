@@ -12,8 +12,3 @@ if(MODULE STREQUAL "movement" OR MODULE STREQUAL "spatial")
 endif()
 # 不读取游戏、其他业务模块、引擎 SDK 或根工程的依赖配置。
 add_subdirectory("${kit}/modules/${MODULE}" "${MODULE}")
-if(TARGET ${MODULE}_benchmark OR MODULE STREQUAL "physics")
-    return()
-endif()
-add_executable(${MODULE}_benchmark benchmark.cpp ${MODULE}.cpp)
-target_link_libraries(${MODULE}_benchmark PRIVATE gamekit::${MODULE})

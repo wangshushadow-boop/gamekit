@@ -2,6 +2,8 @@
 
 稀疏三维网格、球面与直角坐标范围查询。仅依赖 common 的向量和数学函数。
 
+网格是派生索引。宿主保存实体和位置，并通过 `put` 重建网格，不单独存储网格快照。
+
 - 目标 `gamekit::spatial`
 - [公开接口](include/gamekit/spatial/cell_grid.hpp)
 - [设计与状态所有权](docs/design.md)

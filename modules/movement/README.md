@@ -1,6 +1,6 @@
 # Movement
 
-移动、起跳、重力、位移仲裁与朝向计算。只依赖 common 的向量和数学函数。步进前校验提交端口，缺失时保留待处理请求。
+提供重力积分、平移、曲线采样、冲量分步和位移限幅。宿主提供空间运算，决定运动优先级并提交位移。
 
 - 目标 `gamekit::movement`
 - [公开接口](include/gamekit/movement/controller.hpp)

@@ -9,7 +9,7 @@ using namespace nautilus;
 int main(){
     ActorRegistry actors;
     actors.append(ActorRuntime(11));actors.append(ActorRuntime(22));
-    actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};
+    actors[0].ensure_input();actors[0].ensure_ability();CHECK(actors.acquire(actors[0].id,1,1));
 
     auto& player=actors[0];auto& beast=actors[1];beast.kind=NAUTILUS_BEAST;
     CHECK(player.control&&player.combat&&!beast.control&&!beast.combat);

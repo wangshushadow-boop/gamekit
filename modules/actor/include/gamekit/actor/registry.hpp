@@ -34,6 +34,25 @@ public:
         return it->second;
     }
 
+    // 绑定变化仅在校验会话和玩家的全表唯一性后提交。
+    bool acquire(ActorId id,uint64_t player,uint64_t session) noexcept {
+        const auto index=index_of(id);
+        if(!index)return false;
+        auto& binding=rows_[*index].binding_;
+        ControllerBinding next=binding;
+        if(!next.acquire(player,session)||!available(next,*index))return false;
+        binding=next;
+        return true;
+    }
+    bool release(ActorId id,uint64_t session,ControllerKind next) noexcept {
+        const auto index=index_of(id);
+        return index&&rows_[*index].binding_.release(session,next);
+    }
+    bool assign(ActorId id,ControllerKind kind) noexcept {
+        const auto index=index_of(id);
+        return index&&rows_[*index].binding_.assign(kind);
+    }
+
     Snapshot capture()const requires std::copy_constructible<Row>{return rows_;}
     // 非可复制组件由宿主解码为候选行。索引只从候选重建，绝不接受外部槽位表。
     bool restore(Snapshot next){
@@ -43,7 +62,7 @@ public:
         for(size_t i=0;i<next.size();++i){
             const auto& row=next[i];
             if(!valid(row)||!index.emplace(row.id,i).second)return false;
-            const auto& c=row.controller;
+            const auto& c=row.controller();
             if(row.player_controlled()&&(!players.insert(c.player_id).second||!sessions.insert(c.session).second))
                 return false;
         }
@@ -90,14 +109,14 @@ public:
         rows_.pop_back();
     }
 private:
-    static bool valid(const Row& row)noexcept{return row.id&&row.controller.valid();}
+    static bool valid(const Row& row)noexcept{return row.id&&row.controller().valid();}
     bool admissible(const Row& row,size_t ignore)const noexcept{
-        if(!valid(row))return false;
-        if(!row.player_controlled())return true;
-        const auto& c=row.controller;
+        return valid(row)&&(!row.player_controlled()||available(row.controller(),ignore));
+    }
+    bool available(const ControllerBinding& c,size_t ignore)const noexcept{
         for(size_t i=0;i<size();++i){
             if(i==ignore||!rows_[i].player_controlled())continue;
-            const auto& other=rows_[i].controller;
+            const auto& other=rows_[i].controller();
             if(c.player_id==other.player_id||c.session==other.session)return false;
         }
         return true;

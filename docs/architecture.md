@@ -60,7 +60,7 @@ flowchart LR
 | [Spatial](../modules/spatial/docs/design.md) | 分格、更新、粗筛和精确范围查询 | SceneLayers 图层与编号、障碍物缓存、观察者和场景实体归属 |
 | [Simulation](../modules/simulation/docs/design.md) | Clock、due、BudgetManager 和 Executor | 50 Hz、最多追 10 步、场景排他调度、各系统频率配置 |
 | [Actor](../modules/actor/docs/design.md) | Runtime、Registry 和 ControllerBinding | 角色资产、动作、重生、AI 记忆和会话分配 |
-| [Movement](../modules/movement/docs/design.md) | 运动状态、跳跃、重力、位移和朝向仲裁 | 输入映射、目标事实、地表参考系与物理回写 |
+| [Movement](../modules/movement/docs/design.md) | 空间运算、重力积分、冲量分步与位移限幅 | 跳跃规则、接敌、闪避、位移仲裁与物理回写 |
 
 这四个模块彼此无构建或源码依赖。Spatial 和 Movement 只共用 common 的值类型和数学函数。Actor 和 Simulation 不需要 common。各模块独立测试工程不加载根 CMake、其他玩法模块、yaml-cpp、Jolt 或游戏资源。
 
@@ -116,9 +116,9 @@ common/include/gamekit/spatial 定义通用几何查询与局部导航契约，�
 
 - `ActorInputController`：原始输入校验与命令入队；移动、动作及换装请求都进入同一固定步。
 - `ActionSystem`：动作准入、标签、时间线、体力、状态与取消规则；不直接执行物理移动。
-- `gamekit::movement::step`：统一将普通移动、接敌、动作位移与外力转换为 `MotionContribution`。硬直禁止主动位移，闪避优先于接敌，手动移动取消或抢占接敌；外力可与已准入的普通/动作位移合成，接敌在受力期间暂停。统一坡度修正、预算限制、攻击转向及实际位移反馈；每角色每 tick 仅提交一次 `MotionStep`。
+- `nautilus::step_motion`：统一将普通移动、接敌、动作位移与外力转换为 `MotionContribution`。硬直禁止主动位移，闪避优先于接敌，手动移动取消或抢占接敌；外力可与已准入的普通/动作位移合成，接敌在受力期间暂停。统一坡度修正、预算限制、攻击转向及实际位移反馈；每角色每 tick 仅提交一次 `MotionStep`。
 - `ActorWorldQuery`：只读查询目标、敌对关系、位置、遮挡、资源状态和射线距离。选敌、采集准入、瞄准原点与求交规则、发射状态的单次消费由共享核心计算；局部未知事实不得伪造。真实装备、箭矢、伤害与资产提交走权威效果端口。盾牌实际命中仍由权威飞行结算。
-- `MovementSystem` 与 `PlanetCollisionScene`：只执行实际位移、重力和碰撞。人形角色禁止使用动物参考移动入口；轻量动物保留明确用途的参考移动器，但击退预算同样复用 `gamekit::movement::step`。
+- `MovementSystem` 与 `PlanetCollisionScene`：只执行实际位移、重力和碰撞。人形角色禁止使用动物参考移动入口；轻量动物保留明确用途的参考移动器，但击退预算同样复用 `nautilus::step_motion`。
 - `ActorSimulationState`：恢复完整本机预测所需的动作与运动状态、装备事实、待处理命令与实例 serial。版本 v4 不兼容旧快照；`rules_revision` 绑定相同 YAML 规则。伤害命中账本、真实库存和服务器私有 AI 不进入客户端模拟。有效段及一次性效果请求由共享核心消费，权威命中账本按动作实例独立保存。
 - Godot `motion_timeline.gd`：以整数模拟 tick 排队移动、动作、换装及瞄准，分别消费 `ack`、`reliable_ack`、`aim_ack`。历史世界缓存按权威 tick 保留建筑、资源可用性、可见角色及快速位置样本；重放只读取不晚于该步基线的样本。迟到未确认输入移到最新权威基线之后；规则/星球变化清理旧历史。预测只处理已知局部世界，不执行服务器回滚或猜测隐藏实体。远端播放仅由 `remote_track.gd` 负责，快速位置包不携带完整动作状态。
 

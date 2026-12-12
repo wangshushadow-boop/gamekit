@@ -10,8 +10,8 @@ struct MotionAdapter {
     ActorRuntime& actor;
     const ActorWorldQuery& world;
     const ActorMotionPort* backend=nullptr;
-    gamekit::movement::MotionPort bind(){
-        gamekit::movement::MotionPort p;
+    MotionPort bind(){
+        MotionPort p;
         p.user=this;
         p.partial_world=world.partial_world;
         p.restore_idle_facing=actor.mode==NAUTILUS_IDLE;
@@ -42,7 +42,7 @@ bool ActorSimulation::advance_motion(ActorRuntime& actor,ActionSystem& actions,c
     const auto facts=port.facts&&(actor.control||actor.combat)?port.facts(port.user,actor):ActorMotionFacts{};
     MotionAdapter adapter{actor,world,&port};
     auto input=actions.motion_input(actor,facts);
-    return gamekit::movement::step(actor,input,actor.status,actor.control.get(),adapter.bind(),actions.spatial_rules(),motion_step_s);
+    return step_motion(actor,input,actor.status,actor.control.get(),adapter.bind(),actions.spatial_rules(),motion_step_s);
 }
 void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorWorldQuery& world,const ActorEffectPort& effects,bool approaching){
     if(!eligible(actor)||!actor.combat)return;
@@ -51,11 +51,11 @@ void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,c
     MotionAdapter adapter{actor,world};
     const auto port=adapter.bind();
     if(!approaching&&!actor.status.staggered())
-        gamekit::movement::prepare_facing(actor,actions.attack_motion_facts(actor),port,actions.spatial_rules(),motion_step_s);
+        prepare_facing(actor,actions.attack_motion_facts(actor),port,actions.spatial_rules(),motion_step_s);
     if(!actions.execution(actor).is_weapon()||actor.status.staggered())return;
     const auto tick=actions.advance_weapon(actor,motion_step_s,approaching);
     if(!approaching&&tick.serial==actor.state.body().timeline.serial())
-        gamekit::movement::finish_facing(actor,actions.attack_motion_facts(actor),port,actions.spatial_rules(),tick.previous,tick.elapsed);
+        finish_facing(actor,actions.attack_motion_facts(actor),port,actions.spatial_rules(),tick.previous,tick.elapsed);
     if(effects.commit)effects.commit(effects.user,actor,tick);
 }
 void ActorSimulation::step(std::span<ActorRuntime> actors,ActionSystem& actions,const ActorSimulationPorts& ports,Profiler* profiler){

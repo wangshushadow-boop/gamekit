@@ -29,8 +29,8 @@ bool SurfaceScene::insert_resident(CharacterState& character,const std::optional
 #ifdef NAUTILUS_PLANET_PHYSICS
     if(physics_actor_capacity_&&actors_.size()+1>physics_actor_capacity_)enable_planet_physics();
 #endif
-    ActorRuntime actor(character.actor);actor.character=&character;
-    actor.controller={kind,0,0};actor.pose=actor.nest=*spawn;
+    ActorRuntime actor(character.actor,{kind});actor.character=&character;
+    actor.pose=actor.nest=*spawn;
     actor.ensure_input();actor.ensure_ability();actor.state.configure(group_rules_);sync_surface_motion(actor);
     if(placement){
         surface_height(actor)=placement->motion.height_m;surface_vertical_speed(actor)=placement->motion.vertical_speed_mps;
@@ -56,39 +56,36 @@ bool SurfaceScene::mount_character(uint64_t id,const std::optional<ScenePlacemen
 uint64_t SurfaceScene::take_control(uint64_t id,uint64_t player){
     auto* actor=resident_actor(id);
     if(!actor||last_session_==UINT64_MAX)return 0;
-    auto binding=actor->controller;
-    if(!binding.acquire(player,last_session_+1))return 0;
-    for(const auto& row:actors_)if(row.player_controlled()&&row.controller.player_id==player)return 0;
     const auto session=last_session_+1;
     if(!controllers_.emplace(session,ControlSession{id,0}).second)return 0;
+    if(!actors_.acquire(actor->id,player,session)){
+        controllers_.erase(session);
+        return 0;
+    }
     action_system_.pause(*actor);action_system_.clear_actor_actions(*actor);
-    actor->controller=binding;
     last_session_=session;return session;
 }
 bool SurfaceScene::release_control(uint64_t session,ControllerKind next){
     const auto it=controllers_.find(session);
     if(it==controllers_.end())return false;
     auto* actor=resident_actor(it->second.character);if(!actor)return false;
-    auto binding=actor->controller;
-    if(!binding.release(session,next))return false;
+    if(!actors_.release(actor->id,session,next))return false;
     action_system_.pause(*actor);action_system_.clear_actor_actions(*actor);
-    actor->controller=binding;
     controllers_.erase(it);if(local_session_==session)local_session_=0;
     return true;
 }
 bool SurfaceScene::set_controller(uint64_t id,ControllerKind kind){
     auto* actor=resident_actor(id);
     if(!actor)return false;
-    auto binding=actor->controller;
-    if(!binding.assign(kind))return false;
+    if(!actors_.assign(actor->id,kind))return false;
     action_system_.pause(*actor);action_system_.clear_actor_actions(*actor);
-    actor->controller=binding;return true;
+    return true;
 }
 void SurfaceScene::erase_resident(ActorRuntime& actor)noexcept{
     const auto actor_id=actor.id;
     if(actor.player_controlled()){
-        controllers_.erase(actor.controller.session);
-        if(local_session_==actor.controller.session)local_session_=0;
+        controllers_.erase(actor.controller().session);
+        if(local_session_==actor.controller().session)local_session_=0;
     }
     action_system_.pause(actor);
     action_system_.clear_actor_actions(actor);
@@ -121,7 +118,7 @@ bool SurfaceScene::unmount_character(uint64_t id)noexcept{
 }
 uint64_t SurfaceScene::controlled_character(uint64_t session)const{return controllers_.at(session).character;}
 uint64_t SurfaceScene::controlling_player(uint64_t session)const{
-    const auto* actor=resident_actor(controlled_character(session));return actor?actor->controller.player_id:0;
+    const auto* actor=resident_actor(controlled_character(session));return actor?actor->controller().player_id:0;
 }
 ScenePlacement SurfaceScene::character_placement(uint64_t id)const{
     const auto* actor=resident_actor(id);if(!actor)throw std::invalid_argument("角色未驻留");
@@ -130,7 +127,7 @@ ScenePlacement SurfaceScene::character_placement(uint64_t id)const{
 ControllerKind SurfaceScene::character_controller(uint64_t id)const{
     const auto* actor=resident_actor(id);
     if(!actor)throw std::invalid_argument("角色未驻留");
-    return actor->controller.kind;
+    return actor->controller().kind;
 }
 void SurfaceScene::bind_local(uint64_t session){
     if(session&&!controllers_.contains(session))throw std::invalid_argument("unknown local session");
@@ -141,7 +138,7 @@ ActorRuntime* SurfaceScene::accept(uint64_t session,uint64_t sequence){
     if(it==controllers_.end()||sequence<=it->second.sequence)return nullptr;
     it->second.sequence=sequence;
     auto* actor=resident_actor(it->second.character);
-    return actor&&actor->controller.session==session?actor:nullptr;
+    return actor&&actor->controller().session==session?actor:nullptr;
 }
 
 nautilus_error SurfaceScene::submit_player(uint64_t session,uint64_t sequence,Vec3 movement,Vec3 facing,

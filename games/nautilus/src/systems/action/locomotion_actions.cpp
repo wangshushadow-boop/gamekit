@@ -32,7 +32,7 @@ bool LocomotionActions::press_jump(ActorRuntime& actor) {
     const bool airborne=actor.detached();
     const bool started=air_jump_gate().decide(tags)==Admission::start;
     const bool admitted=airborne?started:jump_charge_gate(actor).decide(tags)==Admission::start;
-    actor.jump_motion.command(actor,gamekit::movement::JumpInput::press,started,ctx_.config_.jump_hold_max_s,
+    actor.jump_motion.command(actor,JumpInput::press,started,ctx_.config_.jump_hold_max_s,
                            ctx_.config_.jump_min_speed,ctx_.config_.jump_speed);
     return admitted;
 }
@@ -41,7 +41,7 @@ bool LocomotionActions::jump(ActorRuntime& actor) {
     if(!actor.can_launch())return false;
     const auto admission=jump_gate(actor).decide(queries_.actor_tags(actor));
     const bool started=admission!=Admission::reject&&!actor.detached()&&!actor.jump_motion.air_jump_press_;
-    actor.jump_motion.command(actor,gamekit::movement::JumpInput::release,admission!=Admission::reject,ctx_.config_.jump_hold_max_s,
+    actor.jump_motion.command(actor,JumpInput::release,admission!=Admission::reject,ctx_.config_.jump_hold_max_s,
                            ctx_.config_.jump_min_speed,ctx_.config_.jump_speed);
     if(admission==Admission::interrupt)abilities_.cancel_attack(actor);
     return started;

@@ -71,7 +71,7 @@ nautilus_error PlayerAssetsSystem::equip_item(ActorRuntime& actor,uint64_t item_
     const auto result=inventory_system_.equip_bag_item(actor.id,item_id,target_slot);
     if(result==NAUTILUS_OK){
         actor.pending_item=0;
-        if(actor.controller.session!=0)say(NAUTILUS_TOOL_EQUIPPED);
+        if(actor.controller().session!=0)say(NAUTILUS_TOOL_EQUIPPED);
     }
     return result;
 }
@@ -81,7 +81,7 @@ nautilus_error PlayerAssetsSystem::unequip_slot(ActorRuntime& actor,uint32_t slo
     bool swapped=false;
     const auto result=inventory_system_.unequip_slot(actor.id,slot,bag,cell,swapped);
     if(result==NAUTILUS_OK){
-        if(swapped&&actor.controller.session!=0)say(NAUTILUS_TOOL_EQUIPPED);
+        if(swapped&&actor.controller().session!=0)say(NAUTILUS_TOOL_EQUIPPED);
         actor.pending_item=0;
     }
     return result;

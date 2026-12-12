@@ -11,7 +11,7 @@
 | [Spatial](modules/spatial/README.md) | 稀疏三维网格、球面与直角坐标范围查询 | 已接入 Nautilus |
 | [Simulation](modules/simulation/README.md) | 固定步长、错峰调度、执行预算与任务队列 | 已接入 Nautilus |
 | [Actor](modules/actor/README.md) | 运行实体注册、身份查找与控制权切换 | 已接入 Nautilus |
-| [Movement](modules/movement/README.md) | 移动、起跳、重力、位移仲裁与朝向计算 | 已接入 Nautilus |
+| [Movement](modules/movement/README.md) | 重力积分、曲线采样、冲量分步与位移限幅 | 已接入 Nautilus |
 | [角色](modules/character/README.md) | 命名属性、成长与资源 | 可独立构建与恢复 |
 | [背包](modules/inventory/README.md) | 多容器、堆叠与批量事务 | 可独立构建与恢复 |
 | [装备](modules/equipment/README.md) | 可配置槽位与属性修正描述 | 可独立构建与恢复 |

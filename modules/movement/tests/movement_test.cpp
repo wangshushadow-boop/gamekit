@@ -18,56 +18,18 @@ int main(){
     missing.project=nullptr;
     try{ActorSpatialRules invalid(nullptr,missing);return 10;}catch(const std::invalid_argument&){}
     ActorSpatialRules space(nullptr,ops);
-    MotionState body;
-    Steering steering;
-    Impulse force{1,.1,{0,0,1}};
-    ActorMotionInput input;
-    input.continuous=true;
-    input.intent.walk=1;
-    input.intent.movement=Vec3{1,0,0};
-    input.intent.speed=5;
-    int calls=0;
-    MotionPort port;
-    // 缺少提交端口时，保留位姿、待发射速度、接近、自动运动和外力，补齐后只推进一次。
-    MotionState pending;
-    pending.pose.f={0,0,1};
-    pending.motion_feedback={MotionSource::forced,true};
-    pending.attack_motion.request({0,0,1},{1,0,0},3,true);
-    pending.requested_launch_velocity=Vec3{0,5,0};
-    pending.autonomous_motion={MotionSource::action,{1,0,0},1,.1,1};
-    try{step(pending,{},force,&steering,port,space,.1);return 7;}
-    catch(const std::invalid_argument&){}
-    if(pending.pose.f.z!=1||!pending.attack_motion.requested_facing||
-       pending.attack_motion.remaining_m!=3||pending.autonomous_motion.distance_m!=1||
-       !pending.requested_launch_velocity||pending.requested_launch_velocity->y!=5||
-       !pending.motion_feedback.moved||force.push_remaining_m!=1||force.push_remaining_s!=.1)return 8;
-    port.user=&calls;
-    port.submit=[](void* user,MotionBodyState& b,const MotionStep& s,double){
-        ++*static_cast<int*>(user);
-        b.pose.p=add(b.pose.p,s.delta);
-        return true;
-    };
-    Impulse none{};
-    step(pending,{},none,nullptr,port,space,.1);
-    if(calls!=1||pending.pose.p.x!=1||pending.requested_launch_velocity||pending.autonomous_motion.active())return 9;
-    calls=0;
-    step(body,input,force,&steering,port,space,.1);
-    if(calls!=1||body.pose.p.x!=.5||body.pose.p.z!=1||force.push_remaining_m!=0)return 1;
-    input.dodge={Curve::smooth,0,.2,2,{0,0,1}};
-    step(body,input,force,&steering,port,space,.1);
-    if(calls!=2||body.pose.p.x!=.5||body.pose.p.z!=2)return 2;
-    body.support.launch_axis={0,1,0};
-    body.jump_motion.tick(true,.5,1);
-    body.jump_motion.command(body,JumpInput::release,true,1,2,6);
-    if(!body.requested_launch_velocity||body.requested_launch_velocity->y!=4)return 3;
+    Impulse impulse{3,.3,{1,0,0}};
+    if(consume_impulse(impulse,{},-1,space).active()||impulse.push_remaining_m!=3)return 1;
+    const auto first=consume_impulse(impulse,{},.1,space);
+    if(std::abs(displacement(first,{}).x-1)>1e-9)return 2;
+    auto last=consume_impulse(impulse,{},.4,space);
+    if(std::abs(last.distance_m-2)>1e-9||impulse.push_remaining_m>1e-9)return 3;
+    last.limit_m=.75;
+    if(displacement(last,{},[](void*,Pose,double v){return v*2;}).x!=.75)return 4;
+    const double samples[]={0,.25,1};
+    if(curve_progress(Curve::sampled,.75,1,samples)!=.625||
+       curve_progress(Curve::smooth,.5,1,{})!=.5)return 5;
     const auto v=vertical_step(0,4,10,.2);
-    if(std::abs(v.height-.6)>1e-9||v.speed!=2)return 4;
-    body.requested_launch_velocity.reset();
-    body.attack_motion.request(body.pose.f,{1,0,0},2);
-    input={};input.attack={42,1,5,0,0,true,false};input.intent.speed=5;
-    port.partial_world=true;
-    if(!step(body,input,force,nullptr,port,space,.1)||body.attack_motion.remaining_m!=2)return 5;
-    port.frame=[](void*){return SpatialFrame{};};
-    port.target=[](void*,uint64_t id)->std::optional<MotionTarget>{return MotionTarget{id,{4,0,0},{},true,true};};
-    if(!step(body,input,force,nullptr,port,space,.1)||body.attack_motion.remaining_m!=1.5)return 6;
+    if(std::abs(v.height-.6)>1e-9||v.speed!=2)return 6;
+    if(translate({1,2,3},{2,0,0},.5).x!=2)return 7;
 }

@@ -25,7 +25,7 @@ int main(int argc,char** argv){
     SpatialSystem spatial(config,scheduler,profiler,cells);
     ActorRegistry actors;
     actors.append(ActorRuntime(1));actors.append(ActorRuntime(2));
-    actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};
+    actors[0].ensure_input();actors[0].ensure_ability();CHECK(actors.acquire(actors[0].id,1,1));
     actors[1].pose=place(20,0,config.radius);
     const std::vector<nautilus_bush> bushes{{actors[1].pose.p,0,3}};
     spatial.rebuild(actors,bushes,{});
@@ -101,7 +101,7 @@ int main(int argc,char** argv){
     CHECK(player&&beast);
     ActorRegistry combat_actors;
     combat_actors.append(ActorRuntime(player.value));combat_actors.append(ActorRuntime(beast.value));
-    combat_actors[0].ensure_input();combat_actors[0].ensure_ability();combat_actors[0].controller={ControllerKind::player,1,1};
+    combat_actors[0].ensure_input();combat_actors[0].ensure_ability();CHECK(combat_actors.acquire(combat_actors[0].id,1,1));
 
     for(auto& actor:combat_actors)sync_surface_motion(actor);
     combat_actors[1].kind=NAUTILUS_BEAST;combat_actors[1].pose=place(0,-1,config.radius);
@@ -216,7 +216,7 @@ int main(int argc,char** argv){
     CHECK(std::abs(environment.frame().plant_growth_multiplier-expected.plant_growth_multiplier)<1e-9);
     // 连续两次感知之间调整果丛数组，移除旧目标，并让玩家跨出跟随与远景范围。
     auto& rabbit=combat_actors[1];
-    rabbit.kind=NAUTILUS_RABBIT;rabbit.home_rabbit=true;rabbit.controller={ControllerKind::ai,0,0};
+    rabbit.kind=NAUTILUS_RABBIT;rabbit.home_rabbit=true;CHECK(combat_actors.assign(rabbit.id,ControllerKind::ai));
     rabbit.pose=rabbit.nest=Pose{};
     auto& observer=combat_actors[0];
     observer.pose=place(0,-1,config.radius);

@@ -15,10 +15,14 @@ int main(){
     units.insert({{7},3},1);
     try{units.replace(1,{{4},2});return 1;}catch(const std::invalid_argument&){}
     CHECK(units.index_of(7)==1&&units.index_of(4)==2&&units[0].cargo==6);
-    auto& owner=units[0].controller;
-    CHECK(owner.acquire(1,42)&&!owner.acquire(2,43)&&!owner.assign(ControllerKind::none));
-    CHECK(!owner.release(43,ControllerKind::ai)&&owner.release(42,ControllerKind::none));
-    CHECK(owner.acquire(2,44)&&!owner.release(42,ControllerKind::none));
+    static_assert(std::is_same_v<decltype(units[0].controller()),const ControllerBinding&>);
+    CHECK(!units.acquire(77,1,42)&&!units.assign(77,ControllerKind::none));
+    CHECK(units.acquire(8,1,42)&&!units.acquire(8,2,43)&&!units.assign(8,ControllerKind::none));
+    CHECK(!units.release(8,43,ControllerKind::ai)&&units.release(8,42,ControllerKind::none));
+    CHECK(units.acquire(8,2,44)&&!units.release(8,42,ControllerKind::none));
+    CHECK(!units.acquire(7,2,45)&&!units.acquire(7,3,44)&&!units.acquire(7,2,44));
+    CHECK(units[1].ai_controlled()&&units.restore(units.capture()));
+    CHECK(units.acquire(7,3,45)&&units.release(7,45,ControllerKind::ai));
     try{units.append({{9,{ControllerKind::player,2,55}}});return 1;}catch(const std::invalid_argument&){}
     try{units.replace(1,{{9,{ControllerKind::player,3,44}}});return 1;}catch(const std::invalid_argument&){}
     CHECK(units.index_of(7)==1&&!units.index_of(9));
@@ -36,7 +40,7 @@ int main(){
         CHECK(!units.restore(std::move(bad)));
         CHECK(units.size()==2&&units.index_of(11)==0&&units.index_of(4)==1&&units[0].cargo==5);
     }
-    CHECK(units.restore(saved)&&units[0].cargo==6&&units[0].controller.session==44);
+    CHECK(units.restore(saved)&&units[0].cargo==6&&units[0].controller().session==44);
     CHECK(units.index_of(8)==0&&!units.index_of(11));
     units[0].cargo=100;
     CHECK(saved[0].cargo==6);

@@ -10,7 +10,7 @@ struct ActorItemFact {
     uint32_t gear=0,slot=0;
 };
 struct ActorPredictionState {
-    explicit ActorPredictionState(ActorId id):actor(id){}
+    explicit ActorPredictionState(ActorId id):actor(id,{ControllerKind::player,1,1}){}
     ActorRuntime actor;
     ActionActorFacts facts;
     std::array<uint64_t,NAUTILUS_SLOT_COUNT> worn_items{};

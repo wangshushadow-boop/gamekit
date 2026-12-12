@@ -8,6 +8,6 @@
 
 ## 控制权和恢复
 
-`ControllerBinding` 支持无人、AI 和玩家。玩家绑定要求玩家编号和会话号均非零，其他绑定要求两者均为零。宿主用 `acquire`、`release` 和 `assign` 管理切换，负责活动会话的排他性与离线策略。
+`ControllerBinding` 支持无人、AI 和玩家。玩家绑定要求玩家编号和会话号均非零，其他绑定要求两者均为零。已注册行的 `controller()` 只读。通过 `Registry::acquire(id, player, session)`、`release(id, session, next)`、`assign(id, kind)` 切换控制权。绑定、插入、替换和恢复都检查表内玩家和会话唯一性。宿主负责跨表会话分配及离线策略。
 
 可复制行使用 `capture()` 获取按槽位顺序排列的值快照。包含独占资源的行由宿主解码为 `Registry<Row>::Snapshot`，不要序列化指针或外部所有权。`restore` 在独立候选表中校验身份、控制类型及玩家和会话唯一性，按行序重建索引。通过后整体交换，失败保留原注册表。空快照表示清空。客户端预测先校验远端目标，再转移本机组件。

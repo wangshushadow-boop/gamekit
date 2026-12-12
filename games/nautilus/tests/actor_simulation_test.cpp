@@ -28,7 +28,7 @@ int main(int argc,char** argv){
     for(ActorId id:{1,2,4,5})actors.append(ActorRuntime(id));
     for(size_t i=0;i<3;++i){
         auto& actor=actors[i];actor.ensure_input();actor.ensure_ability();
-        actor.controller={ControllerKind::player,i+1,i+1};
+        CHECK(actors.acquire(actor.id,i+1,i+1));
     }
     actors[2].mode=NAUTILUS_REST;
     // 未注册行只用于独立模拟，不允许混入已发布的编号索引。

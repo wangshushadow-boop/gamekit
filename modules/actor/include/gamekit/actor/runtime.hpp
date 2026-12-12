@@ -12,6 +12,8 @@ struct ControllerBinding {
         if(kind==ControllerKind::player)return player_id&&session;
         return (kind==ControllerKind::none||kind==ControllerKind::ai)&&!player_id&&!session;
     }
+private:
+    template<class> friend class Registry;
     bool acquire(uint64_t player,uint64_t token) noexcept {
         if(!player||!token||kind==ControllerKind::player||session)return false;
         *this={ControllerKind::player,player,token};
@@ -32,9 +34,13 @@ struct ControllerBinding {
 struct Runtime {
     // 已发布行只能通过注册表更换身份，整行赋值也不能绕开索引。
     const ActorId id=0;
-    ControllerBinding controller;
-    bool player_controlled()const noexcept{return controller.kind==ControllerKind::player;}
-    bool ai_controlled()const noexcept{return controller.kind==ControllerKind::ai;}
+    Runtime(ActorId identity=0,ControllerBinding binding={}) noexcept:id(identity),binding_(binding){}
+    const ControllerBinding& controller()const noexcept{return binding_;}
+    bool player_controlled()const noexcept{return binding_.kind==ControllerKind::player;}
+    bool ai_controlled()const noexcept{return binding_.kind==ControllerKind::ai;}
     bool present()const noexcept{return id!=0;}
+private:
+    template<class> friend class Registry;
+    ControllerBinding binding_;
 };
 }

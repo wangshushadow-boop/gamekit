@@ -33,7 +33,6 @@ void ActorPrediction::sync_targets(std::span<const PredictedTargetFact> visible)
     }
     const auto update=[](ActorRuntime& remote,const PredictedTargetFact& row){
         remote.kind=row.kind;remote.mode=row.mode;
-        remote.controller={ControllerKind::none,0,0};
         static_cast<MotionBodyState&>(remote)=row.body;
     };
     if(same&&actors_.size()==known.size()+1){
@@ -44,7 +43,7 @@ void ActorPrediction::sync_targets(std::span<const PredictedTargetFact> visible)
         ActorRegistry::Snapshot rows;
         rows.reserve(known.size()+1);
         rows.emplace_back(self);
-        for(const auto& row:visible)if(row.id&&row.id!=self)update(rows.emplace_back(row.id),row);
+        for(const auto& row:visible)if(row.id&&row.id!=self)update(rows.emplace_back(row.id,gamekit::actor::ControllerBinding{ControllerKind::none}),row);
         if(!next.restore(std::move(rows)))throw std::invalid_argument("invalid prediction targets");
         // 全部目标验证完毕后才转移不可复制的本机组件。
         next.replace(0,std::move(actor()));

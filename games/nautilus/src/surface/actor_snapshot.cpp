@@ -93,7 +93,7 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     std::istringstream in{std::string(text)};in.imbue(std::locale::classic());
     uint32_t version=0;ActorId id=0;
     if(!(in>>version>>id)||version!=7||!id)return {};
-    ActorPredictionState out(id);auto& a=out.actor;a.ensure_input();a.ensure_ability();a.controller={ControllerKind::player,1,1};
+    ActorPredictionState out(id);auto& a=out.actor;a.ensure_input();a.ensure_ability();
     auto& i=*a.control;auto& c=*a.combat;auto& st=a.status;
     if(!(in>>a.kind>>a.mode>>a.stance_>>a.pending_item)||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
     if(!read_vec(in,a.pose.p)||!read_vec(in,a.pose.f)||!valid_pose(a.pose)||
