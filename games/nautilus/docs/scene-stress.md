@@ -1,0 +1,45 @@
+# 场景调度和 WebRTC 压测
+
+## 复测
+
+按[联机说明](lan.md)准备 Linux 服务端依赖和测试客户端依赖。首次构建时将已安装的依赖目录放入 CMAKE_PREFIX_PATH。在仓库根目录执行下列命令。
+
+```bash
+cmake -S . -B build/pressure -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG" -DGAMEKIT_BUILD_PHYSICS=ON -DBUILD_TESTING=ON
+cmake --build build/pressure --target nautilus_scene_stress nautilus_server -j4
+D=build/pressure/games/nautilus
+"$D/nautilus_scene_stress" "$D/data" 64 16 1500 8 0 1
+"$D/nautilus_scene_stress" "$D/data" 64 16 750 8 0 0
+"$D/nautilus_scene_stress" "$D/data" 64 16 750 8 100 0
+# 按联机说明生成 B 目录中的 poses.txt 后执行
+python3 games/nautilus/tests/rtc_stress.py "$D/nautilus_server" "$D/data" "$B/poses.txt"
+```
+
+原生测试参数依次是数据目录、场景数、每场景玩家数、计划调度次数、工作线程数、首个场景每步延迟毫秒数、是否启用 Jolt。延迟由替代运动回调注入，不能与 Jolt 同开。CTest 的 nautilus.scene_density 以两个场景各 16 名玩家、150 次调度复现密集碰撞查询，覆盖临时碰撞体反复增删曾引起的 Jolt 崩溃。
+
+## 2026-12-12 单机实测
+
+Linux x86_64，Intel Xeon Platinum 8573C，可用 9 个逻辑处理器、约 9.7 GiB 内存，GCC 14.2，Release，Jolt 5.3。每组在 64 个场景放入 1,024 个模拟玩家和 5,440 个 NPC。每 20 ms 尝试派发一次，场景忙时跳过。各玩家每个已调度步提交一条移动输入。每次回收核对场景步号和所有玩家的移动确认序号，结束时等待在途任务完成。
+
+| 工况 | 健康场景完成步数 / 计划步数 | 完成率 | 最少完成步数 | P95 | P99 | 最大耗时 | 全部移动确认数 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Jolt，30 秒 | 95,615 / 96,000 | 99.60% | 1,489 | 15.36 ms | 17.05 ms | 106.71 ms | 1,529,840 |
+| 关闭 Jolt，15 秒 | 48,000 / 48,000 | 100% | 750 | 4.52 ms | 5.60 ms | 17.15 ms | 768,000 |
+| 关闭 Jolt，单场景每步延迟 100 ms，15 秒 | 47,126 / 47,250 | 99.74% | 747 | 5.00 ms | 6.03 ms | 33.05 ms | 756,016 |
+
+耗时从准备该场景输入算至宿主回收，含排队和约 0.5 ms 的轮询间隔。延迟组的完成率及耗时仅统计其余 63 个场景，移动确认数包含慢场景的 125 步。Jolt 组峰值常驻内存为 186,984 KiB，跳过 385 个场景步。所有已提交输入都收到了对应确认。该测试只测 GameHost 的模拟和调度，未包含网络及 SQLite 开销，不能据此承诺千人联机持续 50 Hz。
+
+独立联机测试使用回环网络、实际服务端、SQLite 和 aiortc，64 个独立账号分布于 8 个场景。每个客户端以约 100 ms 为间隔发出 20 次不可靠移动输入。64 个客户端都至少收到一次对应移动确认，测试期间零断线，最少推进 44 步。客户端同时退出后服务端在 5 秒内正常停机。此项验证当前连接上限和各客户端的进展，不统计逐包送达率。本次使用固定测试姿态表启动服务端，未运行 Godot 渲染、动画命中或公网弱网测试。
+
+## 相关回归
+
+```bash
+cmake --build build/pressure -j4
+ctest --test-dir build/pressure -R '^inventory\.|^nautilus\.(scene_.*|universe|planet_motion|motion_prediction|motion_collision|local_players|planet_physics|jolt_platform)$' --output-on-failure -j2
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev --output-on-failure
+```
+
+本次 Release 专项测试通过 16/16。开发配置通过 48/51，原有的 nautilus.shared_combat、nautilus.actions 和 nautilus.combat_feedback 在改动前后均失败。另以测试姿态表运行 mixed_transport、many_players、shared、live_tuning，四项均通过。

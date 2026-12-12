@@ -33,6 +33,8 @@ def encode(kind, body):
 
 
 class Peer:
+    decode_frame = staticmethod(flexbuffers.Loads)
+
     def __init__(self,port,ticket,profile):
         self.frames,self.samples=queue.Queue(),queue.Queue()
         self.parts=bytearray()
@@ -93,7 +95,7 @@ class Peer:
         elif isinstance(body,WorldFrame.WorldFrameT):
             raw=zlib.decompress(bytes(body.state))
             assert len(raw)==body.uncompressedSize
-            frame=flexbuffers.Loads(raw)
+            frame=self.decode_frame(raw)
             ack=FrameAck.FrameAckT()
             ack.tick=frame["tick"]
             self.control.send(encode(Payload.Payload.FrameAck,ack))
