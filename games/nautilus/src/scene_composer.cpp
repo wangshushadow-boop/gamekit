@@ -8,12 +8,12 @@ SceneComposer::SceneComposer(const std::filesystem::path& root){
     for(size_t i=0;i<climates_.size();++i)climates_[i]=load_planet_climate(root,static_cast<uint32_t>(i)+NAUTILUS_FOREST);
 }
 std::unique_ptr<SurfaceScene> SceneComposer::make_surface(const std::filesystem::path& root,uint32_t seed,uint64_t planet,uint32_t style,
-    const PlanetGeneration& generation,ItemIds ids){
-    return std::unique_ptr<SurfaceScene>(new SurfaceScene(root,seed,planet,style,generation,std::move(ids)));
+    const PlanetGeneration& generation,ItemIds ids,SceneEntities entities){
+    return std::unique_ptr<SurfaceScene>(new SurfaceScene(root,seed,planet,style,generation,std::move(ids),std::move(entities)));
 }
 std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path& root,SceneKind kind,const InstanceRecord& record,
     const PlanetRecord* planet,const ItemIds& ids,
-    uint64_t tick,bool validate_only)const{
+    uint64_t tick,bool validate_only,const WorldEntities& entities)const{
     if(!valid_instance_data(kind,record.data))throw std::invalid_argument("场景类型与数据不一致");
     switch(kind){
         case SceneKind::surface:{
@@ -26,7 +26,10 @@ std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path
                 sequence=std::make_shared<gamekit::inventory::ItemIdSequence>();
                 if(!sequence->initialize(ids->next()))throw std::runtime_error("实例编号水位无效");
             }
-            auto scene=make_surface(root,planet->seed,planet->id,planet->style,generation,std::move(sequence));
+            SceneEntities scope(validate_only?std::make_shared<EntityRegistry>():entities,record.id,
+                data.progress?&*data.progress:nullptr);
+            auto scene=make_surface(root,planet->seed,planet->id,planet->style,generation,std::move(sequence),scope);
+            scope.validate();
             if(data.progress){
                 auto progress=*data.progress;
                 if(progress.saved_tick>tick)throw std::runtime_error("场景时间超前");

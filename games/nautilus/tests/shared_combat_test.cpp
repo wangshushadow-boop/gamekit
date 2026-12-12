@@ -66,7 +66,7 @@ int main(int argc,char** argv){
     CombatEffects combat_effects{&ports,[](void*,size_t){},
         [](void* u,ActorId source,ActorId target){static_cast<Ports*>(u)->actions->submit_ability({NAUTILUS_PRIMARY_ACTION,target,{},source});},
         [](void*,uint32_t){},[](void*,const nautilus::ActorRuntime&,const nautilus_resource&){return false;},[](void*,const nautilus::ActorRuntime&,size_t){}};
-    SurfaceCombatExecutor battle(config,actors,characters,inventory,weapons,abilities,spatial,movement,actions,rules,planet,resources,scenery,buildings,tick,combat_effects);
+    SurfaceCombatExecutor battle(config,actors,characters,inventory,weapons,abilities,spatial,movement,actions,rules,planet,resources,scenery,buildings,tick,combat_effects,SceneEntities{});
     ports.battle=&battle;
     battle.load_geometry(root);
     actions.set_world_query(battle.world_query());

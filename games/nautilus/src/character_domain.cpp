@@ -16,11 +16,11 @@ CharacterDomain::CharacterDomain(const std::filesystem::path& root,Config profil
     inventory_.load_templates(root);
     economy_.load_catalog(root);
 }
-bool CharacterDomain::create(uint64_t id,const CharacterData* saved,bool starter){
+bool CharacterDomain::create(uint64_t id,EntityId entity,const CharacterData* saved,bool starter){
     if(!id||records_.contains(id))return false;
     if(saved&&(!std::isfinite(saved->hp)||saved->hp<=0||saved->collection_mask>127||
                (saved->stamina&&(!std::isfinite(*saved->stamina)||*saved->stamina<0))))return false;
-    const auto created=characters_.create("nautilus_player");
+    const auto created=characters_.create_with_id(entity,"nautilus_player");
     if(!created)return false;
     CharacterState handle;handle.id=id;handle.actor=created.value;
     auto initialize=[&](){
@@ -56,7 +56,7 @@ bool CharacterDomain::grant_starter_items(uint64_t id){
     return state&&inventory_.grant_starter_items(state->actor);
 }
 std::vector<AssetChange> CharacterDomain::observe(const std::function<void()>& execute){
-    // 肉身编号仅在本域有效，在变更发生时解析，重生后仍归属原逻辑角色。
+    // 由实体编号解析资产所属角色档案。
     std::vector<AssetChange> changes;
     inventory_.set_mutation_sink([&](ActorId actor,std::string_view op,std::string_view definition,uint64_t item,uint32_t count){
         for(const auto& [id,state]:records_)if(state.actor==actor){
@@ -79,26 +79,21 @@ bool CharacterDomain::destroy(uint64_t id){
     if(it==records_.end())return false;
     release_assets(it->second);records_.erase(it);return true;
 }
-ActorId CharacterDomain::renew_body(uint64_t id){
-    // 重生仅更换可被战斗引用的肉身实例；逻辑身份、钱包、容器、快捷栏保持。
-    auto& character=records_.at(id);
-    const auto old=characters_.get_snapshot(character.actor);
+void CharacterDomain::renew_body(uint64_t id){
+    // 清空战斗状态，保留身份和资产。
+    const auto actor=records_.at(id).actor;
+    const auto old=characters_.get_snapshot(actor);
     if(!old)throw std::logic_error("重生角色不存在");
-    const auto fresh=characters_.create("nautilus_player",old.value.faction);
-    if(!fresh)throw std::runtime_error("创建重生角色失败");
-    const auto old_actor=character.actor;
-    InventorySystem::Recovery recovery;
-    try{recovery=inventory_.release_for_respawn(old_actor);}
-    catch(...){characters_.destroy(fresh.value);throw;}
-    inventory_.restore_after_respawn(fresh.value,recovery);
-    if(characters_.destroy(old_actor)!=ch::CharacterError::none)throw std::logic_error("销毁旧肉身失败");
-    character.actor=fresh.value;return fresh.value;
+    auto recovery=inventory_.release_for_respawn(actor);
+    if(characters_.destroy(actor)!=ch::CharacterError::none||
+       !characters_.create_with_id(actor,"nautilus_player",old.value.faction))throw std::logic_error("重建角色失败");
+    inventory_.restore_after_respawn(actor,recovery);
 }
 CharacterData CharacterDomain::capture(uint64_t id)const{
     const auto& handle=records_.at(id);
     const auto stats=characters_.get_snapshot(handle.actor);
     if(!stats)throw std::logic_error("角色不存在");
-    CharacterData data;
+    CharacterData data;data.entity_id=handle.actor;
     data.gold=economy_.balance(handle.wallet);
     data.hp=stats.value.health;data.stamina=stats.value.stamina;
     data.collection_mask=handle.collection_mask;data.quickslots=handle.quickslots;

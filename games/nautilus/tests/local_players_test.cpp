@@ -123,9 +123,16 @@ int main(int argc,char** argv){
     }
     CHECK(hit);
     const auto first=battle->player_view(guest);
-    for(int i=0;i<1800 && battle->player_view(guest)->self==first->self;++i)battle.update(20);
+    // 以受伤后回满生命判定重生，跨重生保持角色实体身份。
+    bool hurt=false;
+    for(int i=0;i<1800;++i){
+        battle.update(20);
+        const auto stats=battle->player_view(guest)->attributes;
+        if(stats.health<stats.max_health)hurt=true;
+        else if(hurt)break;
+    }
     const auto revived=battle->player_view(guest);
-    CHECK(revived->self!=first->self);
+    CHECK(hurt&&revived->attributes.health==revived->attributes.max_health&&revived->self==first->self);
     CHECK(revived->inventory.state.gold==first->inventory.state.gold);
     CHECK(count(*revived,"nautilus_wood")==count(*first,"nautilus_wood") && count(*revived,"nautilus_sword")==count(*first,"nautilus_sword"));
     CHECK(battle.remove_test_player(guest)&&!battle->has_players());

@@ -19,7 +19,7 @@ struct InstanceRecord {
     InstanceActivity activity=InstanceActivity::on_demand;
 };
 struct PlayerRecord {uint64_t id=0;std::string login_key;};
-struct CharacterRecord {uint64_t id=0;};
+struct CharacterRecord {uint64_t id=0;EntityId entity_id=0;};
 // 归属、位置、挂载及角色拥有权都是可缺省关系，不决定实体是否存在。
 struct PlanetPlacement {uint64_t universe_id=0;int64_t x=0,y=0,z=0;};
 struct InstanceMount {uint64_t universe_id=0,planet_id=0;};
@@ -50,7 +50,7 @@ public:
         if(!v.login_key.empty())for(const auto& [id,p]:players_)if(p.login_key==v.login_key)return false;
         return players_.emplace(v.id,std::move(v)).second;
     }
-    bool add(CharacterRecord v){return valid(v.id)&&characters_.emplace(v.id,v).second;}
+    bool add(CharacterRecord v){return valid(v.id)&&valid(v.entity_id)&&characters_.emplace(v.id,v).second;}
     bool place_planet(uint64_t id,PlanetPlacement at){
         if(!planets_.contains(id)||!universes_.contains(at.universe_id))return false;
         for(const auto& [other,m]:mounts_)if(m.planet_id==id&&m.universe_id!=at.universe_id)return false;

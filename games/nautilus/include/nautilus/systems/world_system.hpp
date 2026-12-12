@@ -11,9 +11,10 @@ namespace nautilus {
 class WorldSystem : private ConstructionEnvironment {
 public:
     WorldSystem(const Config& config,const SystemScheduler& scheduler,SpatialSystem& spatial,
-        const Planet& planet,ActorRegistry& actors,PlayerAssetsSystem& assets,MessageSink messages={})
+        const Planet& planet,ActorRegistry& actors,PlayerAssetsSystem& assets,MessageSink messages,SceneEntities entities)
         :config_(config),scheduler_(scheduler),spatial_system_(spatial),planet_(planet),actors_(actors),assets_(assets),messages_(messages),
-         construction_(config,spatial,assets,*this){}
+         entities_(std::move(entities)),construction_(config,spatial,assets,*this,entities_){}
+    const SceneEntities& entities()const{return entities_;}
     WorldSystem(const WorldSystem&)=delete;
     WorldSystem& operator=(const WorldSystem&)=delete;
     void initialize();
@@ -90,6 +91,7 @@ private:
     std::vector<nautilus_bush> bushes_;
     std::vector<nautilus_resource> resources_;
     std::vector<nautilus_scenery> scenery_;
+    SceneEntities entities_;
     ConstructionSystem construction_;
     std::vector<size_t> active_bushes_,active_resources_;
     Vec3 rock_{},home_{};

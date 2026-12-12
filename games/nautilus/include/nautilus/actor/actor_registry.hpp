@@ -4,7 +4,7 @@
 #include <cstddef>
 namespace nautilus {
 // 连续数组用于固定步遍历，ID 索引用于跨帧命令和目标查询。
-// 外部不保留数组下标作为身份，重生时旧实例 ID 被撤销。
+// 数组下标只在当前帧有效。持久角色重生保留实体编号，场景生成的替代个体使用新编号。
 class ActorRegistry {
 public:
     explicit ActorRegistry(size_t count=0);

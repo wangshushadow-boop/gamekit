@@ -7,6 +7,25 @@ using namespace nautilus;
 
 int main(int argc,char** argv){
     CHECK(argc==2);
+    // 编号耗尽后拒绝回绕。注销、移交都必须匹配实体类型和原归属。
+    EntityRegistry registry(EntityRegistry::limit);
+    CHECK(registry.restore(17,EntityKind::character,200));
+    CHECK(!registry.restore(17,EntityKind::npc,300));
+    registry.finish_restore();
+    CHECK(!registry.transfer(17,{EntityKind::character,300},100));
+    CHECK(!registry.retire(17,{EntityKind::drop,200}));
+    CHECK(registry.retire(17,{EntityKind::character,200}));
+    CHECK(!registry.restore(17,EntityKind::character,200));
+    CHECK(registry.create(EntityKind::npc,300)==EntityRegistry::limit);
+    bool exhausted=false;
+    try{registry.create(EntityKind::npc,300);}catch(const std::overflow_error&){exhausted=true;}
+    CHECK(exhausted&&!registry.lookup(0));
+    auto source=std::make_shared<EntityRegistry>();
+    {
+        SceneEntities candidate(source,10,nullptr);
+        CHECK(candidate.spawn(EntityKind::npc)==1);
+    }
+    CHECK(!source->lookup(1)&&source->next()==2);
     GameHost world(argv[1]);
     CHECK(world.create_universe(1,42));
     CHECK(!world.create_instance(1,999));
@@ -62,7 +81,24 @@ int main(int argc,char** argv){
     CHECK(world.update(20)==1);
     auto pose=std::get<CartesianPose>(world.character_location(20)->placement);
     CHECK(pose.position.x>5&&pose.position.y==2);
+    const auto avatar=world.character_entity(20);
+    CHECK(world.create_character(99));
+    const auto retired=world.character_entity(99);
+    CHECK(world.destroy_character(99)&&!world.entity(retired));
+    CHECK(world.create_character(99)&&world.character_entity(99)>retired);
+    CHECK(!world.spawn_drop({1,200},{"nautilus_wood",2,SurfacePose{}}));
+    CHECK(!world.spawn_drop({1,200},{"missing",2,CartesianPose{}}));
+    const auto drop=world.spawn_drop({1,200},{"nautilus_wood",2,CartesianPose{}});
+    CHECK(drop&&world.drop(drop)->quantity==2);
+    CHECK(!world.move_drop(drop,{1,300},{1,400},CartesianPose{}));
+    CHECK(!world.move_drop(drop,{1,200},{1,100},CartesianPose{}));
+    CHECK(world.move_drop(drop,{1,200},{1,400},CartesianPose{}));
+    CHECK(!world.destroy_drop(drop,{1,200}));
+    CHECK(!world.destroy_drop(avatar,{1,200}));
     auto restored=GameHost::restore(argv[1],world.save());
+    CHECK(restored->drop(drop)&&restored->drop(drop)->definition=="nautilus_wood");
+    CHECK(restored->entity(drop)==(EntityRecord{EntityKind::drop,400}));
+    CHECK(restored->character_entity(20)==avatar);
     CHECK(std::get<CartesianPose>(restored->character_location(20)->placement).position.x==pose.position.x);
     CHECK(restored->attach_player(10,20,{1,200}));
     CHECK(restored->move_player(10,{1,300}));
@@ -73,7 +109,12 @@ int main(int argc,char** argv){
     CHECK(restored->directory().instances().at(401).scene_id==40);
     CHECK(!restored->unmount_instance(401));
     CHECK(restored->unmount_instance(400)&&restored->destroy_instance(400));
+    CHECK(!restored->drop(drop)&&!restored->entity(drop));
+    const auto replacement=restored->spawn_drop({1,100},{"nautilus_wood",2,SurfacePose{}});
+    CHECK(replacement>drop&&restored->destroy_drop(replacement,{1,100}));
+    CHECK(!restored->entity(replacement)&&!restored->destroy_drop(replacement,{1,100}));
     CHECK(restored->move_player(10,{1,100}));
+    CHECK(restored->capture_character(20).entity_id==avatar&&restored->entity(avatar)->instance_id==100);
     CHECK(std::holds_alternative<SurfacePose>(restored->character_location(20)->placement));
     CHECK(restored->unmount_instance(401)&&restored->destroy_instance(401)&&restored->remove_definition(40));
     auto corrupted=YAML::Load(world.save());

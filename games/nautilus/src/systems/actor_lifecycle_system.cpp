@@ -80,7 +80,8 @@ void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,co
     }
 }
 uint64_t ActorLifecycleSystem::create_actor(uint32_t kind,std::string_view faction){
-    return value(characters_.create(std::string("nautilus_")+kinds[kind],faction));
+    const auto id=world_.entities().actor(generated_kind(kind));
+    return value(characters_.create_with_id(id,std::string("nautilus_")+kinds[kind],faction));
 }
 void ActorLifecycleSystem::respawn(size_t index){
     auto& a=actors_[index];
@@ -89,15 +90,20 @@ void ActorLifecycleSystem::respawn(size_t index){
     combat_executor_.retire_actor(old_id);
     if(a.character){
         require(domain_!=nullptr,"persistent actor without domain");
-        actors_.assign_id(index,domain_->renew_body(a.character->id));
+        domain_->renew_body(a.character->id);
     }else{
         // 场景生成的 NPC 由场景管理；持久角色的资产生命周期只由角色域推进。
         const auto faction=value(characters_.get_snapshot(old_id)).faction;
-        const auto replacement=create_actor(a.kind,faction);
-        const auto recovery=inventory_system_.release_for_respawn(old_id);
+        SceneEntities::Reservation next(world_.entities(),generated_kind(a.kind));
+        const auto replacement=value(characters_.create_with_id(next.id(),std::string("nautilus_")+kinds[a.kind],faction));
+        InventorySystem::Recovery recovery;
+        try{recovery=inventory_system_.release_for_respawn(old_id);}
+        catch(...){characters_.destroy(replacement);throw;}
         inventory_system_.restore_after_respawn(replacement,recovery);
         require(characters_.destroy(old_id)==ch::CharacterError::none,"destroy actor");
         actors_.assign_id(index,replacement);
+        next.commit();
+        world_.entities().retire(old_id,generated_kind(a.kind));
     }
     // 重生刷新落点，极端拥挤时保留原巢穴。
     if(a.random_spawn)random_combatant_pose(a.nest,static_cast<uint32_t>(a.id),false);

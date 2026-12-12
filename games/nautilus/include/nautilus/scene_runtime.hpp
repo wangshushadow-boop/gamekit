@@ -48,7 +48,7 @@ private:
     virtual ControllerKind character_controller(uint64_t character)const=0;
     // 尚未发布的目标副本只在本次串行交接中存在。失败时一起撤销运行壳和资产。
     bool stage(uint64_t id,const CharacterData& data,const std::optional<ScenePlacement>& pose,ControllerKind kind){
-        if(!domain_.create(id,&data))return false;
+        if(!domain_.create(id,data.entity_id,&data))return false;
         try{
             if(mount_character(id,pose,kind))return true;
         }catch(...){

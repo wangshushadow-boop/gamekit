@@ -1,4 +1,5 @@
 #pragma once
+#include "entity_types.hpp"
 #include "nautilus_api.h"
 #include "nautilus/actor/spatial_math.hpp"
 #include <array>
@@ -28,6 +29,7 @@ struct CharacterData {
     std::vector<SavedEquipment> equipped;
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
     std::optional<double> stamina;
+    EntityId entity_id=0;
 };
 // 已访问星球固定其首次生成时选用的参数，运行规则另外覆盖。
 struct PlanetGeneration {
@@ -75,8 +77,10 @@ struct SavedFacility {
     std::vector<StoredItem> items;
 };
 struct PlanetProgress {
-    uint64_t saved_tick=0,friendship=0,merchant_gold=0,next_building_id=1,next_job_id=1;
+    uint64_t saved_tick=0,friendship=0,merchant_gold=0,next_job_id=1;
     uint32_t merchant_berries=0,merchant_seeds=0,merchant_tool_stock=1;
+    std::vector<SpawnIdentity> spawns;
+    std::array<EntityId,NAUTILUS_GENERATED_RESOURCES> resource_ids{};
     std::array<double,NAUTILUS_GENERATED_RESOURCES> resource_ready{};
     std::vector<nautilus_bush> bushes;
     std::vector<nautilus_building> buildings;

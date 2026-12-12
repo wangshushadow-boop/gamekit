@@ -8,8 +8,8 @@ namespace nautilus {
 class SceneManager {
 public:
     SceneManager(const std::filesystem::path& root,WorldDirectory& directory,const GameRules& rules,
-                 const uint64_t& tick,ItemIds ids)
-        :root_(root),directory_(directory),rules_(rules),tick_(tick),ids_(std::move(ids)),composer_(root){}
+                 const uint64_t& tick,ItemIds ids,WorldEntities entities)
+        :root_(root),directory_(directory),rules_(rules),tick_(tick),ids_(std::move(ids)),entities_(std::move(entities)),composer_(root){}
     SceneManager(const SceneManager&)=delete;
     SceneManager& operator=(const SceneManager&)=delete;
     bool activate(InstanceAddress address);
@@ -68,6 +68,7 @@ private:
     const GameRules& rules_;
     const uint64_t& tick_;
     ItemIds ids_;
+    WorldEntities entities_;
     std::shared_ptr<const OrganizationDirectory> organizations_;
     SceneComposer composer_;
     ActiveScenes scenes_;

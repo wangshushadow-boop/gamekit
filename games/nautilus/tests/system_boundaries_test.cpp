@@ -92,7 +92,9 @@ int main(int argc,char** argv){
         CHECK(definition);
         CHECK(characters.register_template(std::move(definition.value))==gamekit::character::CharacterError::none);
     }
-    const auto player=characters.create("nautilus_player"),beast=characters.create("nautilus_beast","raiders");
+    SceneEntities entities;
+    const auto player=characters.create_with_id(entities.spawn(EntityKind::npc),"nautilus_player"),
+        beast=characters.create_with_id(entities.spawn(EntityKind::monster),"nautilus_beast","raiders");
     CHECK(player&&beast);
     ActorRegistry combat_actors(2);combat_actors[0].ensure_input();combat_actors[0].ensure_ability();combat_actors[0].controller={ControllerKind::player,1,1};
     combat_actors.assign_id(0,player.value);combat_actors.assign_id(1,beast.value);
@@ -140,7 +142,7 @@ int main(int argc,char** argv){
     CombatEffects battle_effects{nullptr,[](void*,size_t){},[](void*,size_t,size_t){},[](void*,uint32_t){},
         [](void*,const nautilus::ActorRuntime&,const nautilus_resource&){return false;},[](void*,const nautilus::ActorRuntime&,size_t){}};
     SurfaceCombatExecutor battle(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,combat_motion,actions,rules,
-        planet,resources,scenery,buildings,tick,battle_effects);
+        planet,resources,scenery,buildings,tick,battle_effects,entities);
     actions.set_world_query(battle.world_query());
     combat_actors[0].control->actions_.push_back({NAUTILUS_PRIMARY_ACTION,beast.value,{},player.value});
     actions.process_action_requests(combat_actors[0],.02);
@@ -156,7 +158,7 @@ int main(int argc,char** argv){
     CHECK(held&&assets.bind_quickslot_item(combat_actors[0],0,held)==NAUTILUS_OK);
     CHECK(assets.swap_quickslots(combat_actors[0],0,1)==NAUTILUS_OK);
     CHECK(assets.instance_quickbar(combat_actors[0]).slots[1]==held&&assets.instance_quickbar(combat_actors[0]).slots[0]==0);
-    WorldSystem world(config,scheduler,combat_spatial,planet,combat_actors,assets);
+    WorldSystem world(config,scheduler,combat_spatial,planet,combat_actors,assets,{},entities);
     world.initialize();world.rebuild_spatial();world.refresh_obstacles();
     CHECK(world.resources().size()==NAUTILUS_GENERATED_RESOURCES&&!world.bushes().empty());
     PlanetProgress progress;world.capture(progress);

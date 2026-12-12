@@ -36,17 +36,19 @@ void WorldSystem::plant(const ActorRuntime& player){
     if(bushes_.size()>=max_bushes){say(NAUTILUS_GARDEN_FULL);return;}
     // 先预留内存再消耗物品，失败不会丢失浆果。
     bushes_.reserve(bushes_.size()+1);active_bushes_.reserve(active_bushes_.size()+1);
+    SceneEntities::Reservation bush(entities_,EntityKind::bush);
     if(assets_.take_item(player.id,"nautilus_seed")||assets_.take_item(player.id,"nautilus_berry")){
-        bushes_.push_back({p,config_.regrow});active_bushes_.push_back(bushes_.size()-1);
+        bushes_.push_back({p,config_.regrow,bush.id()});bush.commit();active_bushes_.push_back(bushes_.size()-1);
         spatial_system_.append_bush(bushes_.size()-1,p);
         say(NAUTILUS_PLANTED);
     }
 }
 void WorldSystem::initialize(){
     if(!resources_.empty()||!bushes_.empty()||!scenery_.empty())throw std::logic_error("world already initialized");
-    bushes_.push_back({place(1.9,-1.7,config_.radius).p,0});
+    bushes_.push_back({place(1.9,-1.7,config_.radius).p,0,entities_.restoring()?0:entities_.spawn(EntityKind::bush)});
     rock_=place(4,-9,config_.radius).p;home_=place(0,-4,config_.radius).p;
     init_resources();init_scenery();
+    if(!entities_.restoring())for(auto& r:resources_)r.id=entities_.spawn(EntityKind::resource);
 }
 void WorldSystem::update_home(double dt){
     // 保留每 20ms 的冷却精度；不扫描已经成熟的资源。
@@ -127,7 +129,12 @@ void WorldSystem::capture(PlanetProgress& out)const{
     out.friendship=friendship_;
     construction_.capture(out);
     capture_facilities(out);
-    for(size_t i=0;i<resources_.size();++i)out.resource_ready[i]=resources_[i].ready;
+    out.spawns.clear();
+    for(const auto& actor:actors_)if(!actor.character)out.spawns.push_back({actor.id,generated_kind(actor.kind)});
+    for(size_t i=0;i<resources_.size();++i){
+        out.resource_ids[i]=resources_[i].id;
+        out.resource_ready[i]=resources_[i].ready;
+    }
     out.bushes=bushes_;
 }
 bool WorldSystem::validate_progress(const PlanetProgress& world)const{
@@ -143,7 +150,10 @@ bool WorldSystem::restore_progress(const PlanetProgress& world){
     // 仅在新建候选会话上恢复；失败时上层丢弃候选，不污染活动星球。
     friendship_=world.friendship;bushes_=world.bushes;
     if(!construction_.restore(world)||!restore_facilities(world))return false;
-    for(size_t i=0;i<resources_.size();++i)resources_[i].ready=world.resource_ready[i];
+    for(size_t i=0;i<resources_.size();++i){
+        resources_[i].id=world.resource_ids[i];
+        resources_[i].ready=world.resource_ready[i];
+    }
     rebuild_spatial();refresh_obstacles();return true;
 }
 }

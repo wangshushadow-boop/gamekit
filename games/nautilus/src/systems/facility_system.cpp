@@ -219,7 +219,7 @@ bool WorldSystem::restore_facilities(const PlanetProgress& world){
         }
     }
     for(const auto& job:world.production_history){
-        if(!valid_job(job)||job.building_id>=world.next_building_id||!job.recipient||!job.closed_at_ms||
+        if(!valid_job(job)||!job.recipient||!job.closed_at_ms||
             (job.terminal==NAUTILUS_FACILITY_CLAIMED?job.closed_at_ms<job.ready_at_ms:
              job.terminal!=NAUTILUS_FACILITY_CANCELLED||job.closed_at_ms>=job.ready_at_ms||job.recipient!=job.initiator))return false;
     }

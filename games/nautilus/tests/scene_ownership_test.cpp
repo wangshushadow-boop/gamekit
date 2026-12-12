@@ -13,6 +13,7 @@ static std::set<uint64_t> instances(const CharacterData& data){
     return ids;
 }
 static void same_assets(const CharacterData& a,const CharacterData& b){
+    CHECK(a.entity_id&&a.entity_id==b.entity_id);
     CHECK(a.hp==b.hp&&a.stamina==b.stamina&&a.gold==b.gold&&a.collection_mask==b.collection_mask);
     CHECK(a.bag_names==b.bag_names&&a.bag_slots==b.bag_slots&&a.bag_weight_g==b.bag_weight_g);
     CHECK(a.quickslots==b.quickslots&&instances(a)==instances(b));
@@ -53,6 +54,22 @@ int main(int argc,char** argv){
     CHECK(two&&!world.place_character(102,b));
     auto& first=world.surface_scene(11);
     auto& second=world.surface_scene(22);
+    std::set<EntityId> seen;
+    auto verify=[&](EntityId id,EntityKind kind,uint64_t owner){
+        CHECK(id&&seen.insert(id).second);
+        CHECK(world.entity(id)==(EntityRecord{kind,owner}));
+    };
+    for(auto id:{102u,203u,304u})verify(world.character_entity(id),EntityKind::character,id==102?11:id==203?22:0);
+    auto check_surface=[&](uint64_t owner){
+        const auto state=world.surface_scene(owner).capture_planet(0);
+        CHECK(!state.spawns.empty());
+        for(auto spawn:state.spawns)verify(spawn.id,spawn.kind,owner);
+        for(auto id:state.resource_ids)verify(id,EntityKind::resource,owner);
+        for(auto bush:state.bushes)verify(bush.id,EntityKind::bush,owner);
+        return state;
+    };
+    const auto initial=check_surface(11);
+    check_surface(22);
     CHECK(world.update(10)==1&&first.tick()==1&&second.tick()==0);
     CHECK(world.update(10)==0&&first.tick()==1&&second.tick()==1);
     const auto revision=second.inventory_revision();
@@ -92,11 +109,13 @@ int main(int argc,char** argv){
     CHECK(first.player_build(one->session,4,NAUTILUS_WAREHOUSE,0,NAUTILUS_ASSET_SHARED)==NAUTILUS_PLACED);
     CHECK(second.buildings().empty());
     const auto building=first.buildings().front().id;
+    verify(building,EntityKind::building,11);
     const auto before=world.capture_character(102),peer=world.capture_character(203);
     CHECK(before.quickslots[2]!=0);
     for(auto id:instances(before))CHECK(!instances(peer).contains(id));
     CHECK(world.set_instance_activity(11,InstanceActivity::always));
     auto joined=world.move_player(101,b);
+    CHECK(world.entity(before.entity_id)->instance_id==22);
     CHECK(joined&&!first.player_view(one->session)&&second.player_view(joined->session));
     same_assets(before,world.capture_character(102));
     same_assets(peer,world.capture_character(203));
@@ -104,6 +123,11 @@ int main(int argc,char** argv){
     CHECK(!world.deactivate_instance(11));
     auto back=world.move_player(101,a);
     CHECK(back&&world.local_surface().buildings().size()==1);
+    CHECK(world.entity(before.entity_id)->instance_id==11);
+    const auto after=world.local_surface().capture_planet(0);
+    CHECK(after.spawns.size()==initial.spawns.size()&&after.resource_ids==initial.resource_ids);
+    for(size_t i=0;i<after.spawns.size();++i)CHECK(after.spawns[i].id==initial.spawns[i].id);
+    CHECK(after.bushes.front().id==initial.bushes.front().id);
     same_assets(before,world.capture_character(102));
     auto visit=world.move_player(202,a);
     CHECK(visit);
@@ -122,6 +146,16 @@ int main(int argc,char** argv){
     CHECK(restored->attach_player(202,203,b));
     CHECK(restored->move_player(202,a));
     same_assets(peer,restored->capture_character(203));
+    for(auto id:seen)CHECK(restored->entity(id)&&restored->entity(id)->kind==world.entity(id)->kind);
+    auto rejects=[&](auto corrupt){
+        auto data=YAML::Load(world.save());corrupt(data);
+        try{GameHost::restore(root,YAML::Dump(data));}catch(const std::exception&){return true;}
+        return false;
+    };
+    CHECK(rejects([&](YAML::Node n){n["characters"][0]["entity_id"]=building;}));
+    CHECK(rejects([&](YAML::Node n){n["instances"][1]["data"]["progress"]["resource_ids"][0]=initial.resource_ids[0];}));
+    CHECK(rejects([&](YAML::Node n){n["next_entity_id"]=building;}));
+    CHECK(rejects([](YAML::Node n){n["characters"][0]["entity_id"]=0;}));
     auto damaged=YAML::Load(world.save());
     auto rows=damaged["characters"];
     rows[1]["stacks"][0]["item_id"]=rows[0]["stacks"][0]["item_id"].as<uint64_t>();

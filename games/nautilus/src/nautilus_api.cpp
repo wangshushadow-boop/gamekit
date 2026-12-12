@@ -26,12 +26,12 @@ static_assert(sizeof(gamekit_surface_motion_result)==56 && offsetof(gamekit_surf
 static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && offsetof(nautilus_actor,kind)==68);
 static_assert(sizeof(nautilus_snapshot)==128 && offsetof(nautilus_snapshot,dodge_phase)==120);
 static_assert(sizeof(nautilus_shop_state)==80);
-static_assert(sizeof(nautilus_resource)==40 && sizeof(nautilus_building)==64 && sizeof(nautilus_home_state)==56);
+static_assert(sizeof(nautilus_resource)==48 && sizeof(nautilus_building)==64 && sizeof(nautilus_home_state)==56);
 static_assert(sizeof(nautilus_build_option)==80 && sizeof(nautilus_facility_state)==80);
 static_assert(sizeof(nautilus_home_process)==152 && offsetof(nautilus_home_process,input_name)==24);
 static_assert(sizeof(nautilus_planet_state)==32 && sizeof(nautilus_terrain_sample)==8);
 static_assert(sizeof(nautilus_planet_record)==56 && sizeof(nautilus_universe_state)==40 && sizeof(nautilus_weather_state)==48);
-static_assert(sizeof(nautilus_bush)==32 && sizeof(nautilus_event)==16);
+static_assert(sizeof(nautilus_bush)==40 && sizeof(nautilus_event)==16);
 static_assert(sizeof(nautilus_player_attributes)==32);
 static_assert(sizeof(nautilus_player_inventory_state)==40 && offsetof(nautilus_player_inventory_state,bag_slots)==24);
 static_assert(sizeof(nautilus_player_item)==192 && offsetof(nautilus_player_item,definition_id)==16 && offsetof(nautilus_player_item,category)==144 && offsetof(nautilus_player_item,target_slot)==176);

@@ -1,4 +1,5 @@
 #pragma once
+#include "nautilus/entities.hpp"
 #include "nautilus/systems/action_system.hpp"
 #include "nautilus/systems/combat_system.hpp"
 #include "nautilus/systems/movement_system.hpp"
@@ -22,11 +23,14 @@ public:
         const SpatialSystem& spatial,MovementSystem& movement,ActionSystem& actions,CombatSystem& rules,
         const Planet& planet,const std::vector<nautilus_resource>& resources,
         const std::vector<nautilus_scenery>& scenery,const std::vector<nautilus_building>& buildings,
-        const uint64_t& universe_tick,CombatEffects effects)
+        const uint64_t& universe_tick,CombatEffects effects,SceneEntities entities)
         :config_(config),actors_(actors),characters_(characters),inventory_system_(inventory),weapon_system_(weapons),
         ability_system_(abilities),spatial_system_(spatial),movement_system_(movement),action_system_(actions),
         combat_system_(rules),planet_(planet),resources_(resources),scenery_(scenery),buildings_(buildings),
-        universe_tick_(universe_tick),effects_(effects){}
+        universe_tick_(universe_tick),effects_(effects),entities_(std::move(entities)){}
+    SurfaceCombatExecutor(const SurfaceCombatExecutor&)=delete;
+    SurfaceCombatExecutor& operator=(const SurfaceCombatExecutor&)=delete;
+    ~SurfaceCombatExecutor(){for(const auto& a:arrows_)entities_.retire(a.flight.id,EntityKind::projectile);}
     void replace_geometry(CombatGeometry candidate,bool validate_only);
     void load_geometry(const std::filesystem::path& root);
     void validate_pose_sampler()const{validate_pose_sampler(ability_system_);}
@@ -90,7 +94,7 @@ private:
     std::map<ActorId,BladeHistory> blade_history_;
     std::vector<Arrow> arrows_;
     bool advancing_arrows_=false;
-    uint64_t next_arrow_id_=1;
+    SceneEntities entities_;
     CombatGeometry geometry_;
     nautilus_pose_sampler pose_sampler_=nullptr;
     void* pose_user_=nullptr;

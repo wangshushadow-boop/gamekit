@@ -12,7 +12,7 @@ struct PlanetEntry {nautilus_planet_record data{};bool accessible=false;};
 // GameHost 是 C ABI/网络的应用服务，不是必须拥有玩家或星球的实体。
 class GameHost {
 public:
-    explicit GameHost(const std::filesystem::path& root,uint64_t next_item_id=1);
+    explicit GameHost(const std::filesystem::path& root,uint64_t next_item_id=1,EntityId next_entity_id=1);
     static std::unique_ptr<GameHost> create_local(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit=false);
     using Binding=InstanceBinding;
     // 单一资产日志：客户端请求 serial>0，模拟产生的事务 serial=0；事务 ID 全局单调。
@@ -32,6 +32,13 @@ public:
     bool remove_definition(uint64_t id){return directory_.remove_definition(id);}
     bool create_instance(uint64_t id,uint64_t scene_id,const std::optional<SurfaceInstanceData>& surface={});
     bool create_player(uint64_t id,std::string login_key={});
+    std::optional<EntityRecord> entity(EntityId id)const{return entities_->lookup(id);}
+    EntityId character_entity(uint64_t id)const{return directory_.characters().at(id).entity_id;}
+    struct Drop {std::string definition;uint32_t quantity;ScenePlacement placement;};
+    EntityId spawn_drop(InstanceAddress owner,Drop data);
+    const Drop* drop(EntityId id)const;
+    bool move_drop(EntityId id,InstanceAddress source,InstanceAddress target,ScenePlacement placement);
+    bool destroy_drop(EntityId id,InstanceAddress owner);
     bool create_character(uint64_t id,const CharacterData* saved=nullptr,bool starter=true);
     bool assign_character_owner(uint64_t player,uint64_t character);
     bool unassign_character_owner(uint64_t character);
@@ -113,13 +120,16 @@ public:
     bool uses_native_physics()const noexcept{return scenes_.uses_native_physics();}
     static std::unique_ptr<GameHost> restore(const std::filesystem::path& root,std::string_view text,bool select_local=true);
 private:
-    bool add_character(uint64_t id,const CharacterData* saved,bool starter);
+    bool add_character(uint64_t id,const CharacterData* saved,bool starter,EntityId restored=0);
     SceneRuntime& runtime(uint64_t id){return scenes_.at(id);}
     const SceneRuntime& runtime(uint64_t id)const{return scenes_.at(id);}
     std::string world_identity_;
     std::filesystem::path root_;
     GameRules rules_;
     ItemIds item_ids_=std::make_shared<gamekit::inventory::ItemIdSequence>();
+    WorldEntities entities_;
+    std::map<EntityId,Drop> drops_;
+    bool valid_drop(uint64_t instance,const Drop& data)const;
     CharacterDomain detached_;
     OrganizationDirectory organizations_;
     void record_changes(InstanceAddress address,std::vector<AssetChange> entries);
@@ -127,8 +137,6 @@ private:
     WorldDirectory directory_;
     uint64_t tick_=0;
     SimulationClock clock_;
-    // 驻留表只负责路由。已驻留角色的数据仅由目标场景拥有，离场后交回 detached_。
-    std::map<uint64_t,InstanceAddress> residences_;
     std::map<uint64_t,CharacterLocation> locations_;
     bool current(const Binding& binding)const noexcept;
     uint64_t generation_=0;
@@ -136,7 +144,7 @@ private:
     std::map<uint64_t,AssetTransaction> asset_transactions_;
     std::map<uint64_t,std::map<uint64_t,uint64_t>> asset_receipt_index_; // 从唯一日志重建，不单独存档
     std::vector<uint64_t> simulation_transactions_;
-    SceneManager scenes_{root_,directory_,rules_,tick_,item_ids_};
+    SceneManager scenes_{root_,directory_,rules_,tick_,item_ids_,entities_};
     std::optional<Binding> local_; // 仅本地表现选择
 };
 }

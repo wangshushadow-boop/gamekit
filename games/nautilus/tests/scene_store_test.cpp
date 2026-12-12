@@ -25,6 +25,7 @@ int main(int argc,char** argv){
     const auto file=scratch.directory/"world.sqlite3";
     const InstanceAddress a{1,11},b{1,12};
     uint64_t tool=0;
+    EntityId avatar=0,drop=0;
     {
         GameHost host(root);
         check(host.enable_native_physics()==NAUTILUS_OK);
@@ -37,6 +38,8 @@ int main(int argc,char** argv){
             check(host.create_player(id)&&host.create_character(id,nullptr,false)&&host.assign_character_owner(id,id));
             check(host.attach_player(id,id,{1,id}).has_value());
         }
+        avatar=host.character_entity(11);
+        drop=host.spawn_drop(a,{"nautilus_wood",1,SurfacePose{}});check(drop);
         lan::WorldStore store(file);
         store.checkpoint(host);
         store.wait();
@@ -65,8 +68,10 @@ int main(int argc,char** argv){
             check(!(previous->capture_character(id).collection_mask&NAUTILUS_FOUND_WOOD));
         }
         check(host.collect_host(true).size()==2&&host.has_simulation_assets());
+        check(host.move_drop(drop,a,b,SurfacePose{}));
         store.commit_simulation_assets(host);
         auto loaded=store.load(root);
+        check(loaded->drop(drop)&&loaded->entity(drop)->instance_id==12);
         for(auto id:{11u,12u})check(loaded->capture_character(id).collection_mask&NAUTILUS_FOUND_WOOD);
         const auto joined=host.move_player(11,b);check(joined.has_value());
         store.checkpoint(host);
@@ -79,6 +84,7 @@ int main(int argc,char** argv){
     lan::WorldStore reopened(file);
     auto host=reopened.load(root);
     check(host&&host->character_location(11).value().address==b);
+    check(host->character_entity(11)==avatar&&host->drop(drop)&&host->entity(drop)->instance_id==12);
     check(host->capture_character(11).bag_names.front()=="迁移后");
     check(host->capture_character(12).bag_names.front()!="迁移后");
     check(host->enable_native_physics()==NAUTILUS_OK);

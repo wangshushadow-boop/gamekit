@@ -13,12 +13,13 @@ public:
     explicit CharacterDomain(const std::filesystem::path& root,Config profile,ItemIds ids);
     CharacterDomain(const CharacterDomain&)=delete;
     CharacterDomain& operator=(const CharacterDomain&)=delete;
-    bool create(uint64_t id,const CharacterData* saved=nullptr,bool starter=true);
+    bool create(uint64_t id,EntityId entity,const CharacterData* saved=nullptr,bool starter=true);
     bool destroy(uint64_t id);
     CharacterState* find(uint64_t id)noexcept;
     const CharacterState* find(uint64_t id)const noexcept;
     CharacterData capture(uint64_t id)const;
-    ActorId renew_body(uint64_t id);
+    void renew_body(uint64_t id);
+    bool valid_item(std::string_view id)const{return inventory_.valid_item(id);}
     bool contains_item(uint64_t id)const noexcept{return inventory_.contains_item(id);}
     bool grant_starter_items(uint64_t id);
     std::vector<AssetChange> observe(const std::function<void()>& execute);

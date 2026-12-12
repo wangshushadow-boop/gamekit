@@ -85,9 +85,10 @@ int main(int argc,char** argv){
     auto rejects_facility=[&](uint32_t kind,const char* records){
         auto data=YAML::Load(valid);
         auto progress=data["instances"][0]["data"]["progress"];
-        CHECK(progress["buildings"][0]["id"].as<uint64_t>()==1);
+        const auto building=progress["buildings"][0]["id"].as<uint64_t>();CHECK(building);
         progress["buildings"][0]["kind"]=kind;
         progress["facilities"]=YAML::Load(records);
+        for(auto row:progress["facilities"])if(row["building_id"].as<uint64_t>()==1)row["building_id"]=building;
         try{GameHost::restore(root,YAML::Dump(data));}
         catch(const std::exception&){return true;}
         return false;

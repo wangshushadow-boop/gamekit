@@ -5,6 +5,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <thread>
+#include <unordered_set>
 #include <sys/resource.h>
 
 using namespace nautilus;
@@ -62,6 +63,22 @@ int main(int argc,char** argv){
         check(scenes[id].players.size()==players);
         actors+=host.surface_scene(id).actor_count();
     }
+    auto verify_entities=[&]{
+        std::unordered_set<EntityId> ids;
+        for(unsigned owner=1;owner<=count;++owner){
+            auto verify=[&](EntityId id,EntityKind kind){
+                check(id&&ids.insert(id).second&&host.entity(id)==EntityRecord{kind,owner});
+            };
+            for(const auto& b:scenes[owner].players)verify(host.character_entity(b.character_id),EntityKind::character);
+            const auto state=host.surface_scene(owner).capture_planet(0);
+            check(state.spawns.size()+scenes[owner].players.size()==host.surface_scene(owner).actor_count());
+            for(auto row:state.spawns)verify(row.id,row.kind);
+            for(auto id:state.resource_ids)verify(id,EntityKind::resource);
+            for(auto row:state.bushes)verify(row.id,EntityKind::bush);
+        }
+        return ids.size();
+    };
+    const auto entities=verify_entities();
     if(delay.ms)host.surface_scene(1).set_motion_provider(Delay::move,Delay::vertical,&delay);
     std::cout<<"scenes="<<count<<" players="<<count*players<<" actors="<<actors<<" steps="<<steps
              <<" workers="<<workers<<" delay_ms="<<delay.ms<<" jolt="<<jolt<<std::endl;
@@ -106,12 +123,13 @@ int main(int argc,char** argv){
     check(scheduled==completed&&acks==completed*players&&host.idle()&&!times.empty());
     std::sort(times.begin(),times.end());
     const auto seconds=std::chrono::duration<double>(Clock::now()-begin).count();
+    check(entities==verify_entities());
     const auto healthy=count-unsigned(delay.ms!=0);
     auto min_ticks=steps;
     for(unsigned i=1+(delay.ms!=0);i<=count;++i)min_ticks=std::min(min_ticks,unsigned(scenes[i].done));
     rusage usage{};getrusage(RUSAGE_SELF,&usage);
     std::cout<<"seconds="<<seconds<<" completed="<<completed<<" verified_acks="<<acks
-             <<" healthy_completed="<<times.size()<<"/"<<uint64_t(healthy)*steps<<" healthy_min_ticks="<<min_ticks
+             <<" verified_entities="<<entities<<" healthy_completed="<<times.size()<<"/"<<uint64_t(healthy)*steps<<" healthy_min_ticks="<<min_ticks
              <<" p50_ms="<<times[times.size()/2]<<" p95_ms="<<times[times.size()*95/100]<<" p99_ms="<<times[times.size()*99/100]
              <<" max_ms="<<times.back()<<" injected="<<delay.calls<<" peak_rss_kib="<<usage.ru_maxrss<<std::endl;
     if(delay.ms)check(delay.calls&&min_ticks>scenes[1].done);

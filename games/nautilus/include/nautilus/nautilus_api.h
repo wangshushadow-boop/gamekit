@@ -40,7 +40,7 @@ typedef struct nautilus_actor {
     float hp,max_health,attack;
     uint32_t kind,mode,attackable; /* 相对本地玩家的锁定资格 */
 } nautilus_actor;
-typedef struct nautilus_bush { nautilus_vec3 p; double ready; } nautilus_bush;
+typedef struct nautilus_bush { nautilus_vec3 p; double ready; uint64_t id; } nautilus_bush;
 typedef struct nautilus_snapshot {
     nautilus_vec3 rock,home;
     double radius,height,swing,swing_duration;
@@ -53,7 +53,7 @@ typedef struct nautilus_shop_state {
     uint32_t seeds,merchant_berries,merchant_seeds,tool_owned,tool_equipped,merchant_tool_stock,shop_near,reserved;
 } nautilus_shop_state;
 enum { NAUTILUS_WOOD=1, NAUTILUS_STONE=2, NAUTILUS_BENCH=1, NAUTILUS_CABIN=2, NAUTILUS_WAREHOUSE=3, NAUTILUS_FARMLAND=4, NAUTILUS_FURNACE=5, NAUTILUS_STARTER_RESOURCES=4 };
-typedef struct nautilus_resource { nautilus_vec3 p; double ready; uint32_t kind,reserved; } nautilus_resource;
+typedef struct nautilus_resource { nautilus_vec3 p; double ready; uint32_t kind,reserved; uint64_t id; } nautilus_resource;
 typedef struct nautilus_building { nautilus_vec3 p,f; uint64_t id; uint32_t kind,reserved; } nautilus_building;
 /* 建筑目录、库存和价格由游戏层返回。旋转角使用弧度。 */
 typedef struct nautilus_build_option {

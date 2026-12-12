@@ -368,7 +368,7 @@ int main(int argc,char** argv){
     CHECK(dying->submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,beast.id)==0);
     for(int i=0;i<10;++i)dying.update(200);
     auto player=dying->snapshot().actors[0];
-    CHECK(player.id!=old&&player.hp==30&&player.attack==5);
+    CHECK(player.id==old&&player.hp==30&&player.attack==5);
     LocalGame trading(root,42);
     CHECK(trading->equip_item(trading->player_inventory().items.front().id)==0);
     const auto trade_action=[&](uint32_t a){CHECK(trading->submit_input(0,0,0,a)==0);trading.update(20);};
@@ -408,7 +408,7 @@ int main(int argc,char** argv){
     CHECK(estate_restored->home_state().building_count==1&&estate_restored->home_state().stone==1);
     LocalGame wrong_world(root,42,11,23);CHECK(!wrong_world.restore_player_and_planet(data,progress));
     act(NAUTILUS_REMOVE_BUILDING);CHECK(estate->home_state().building_count==0&&estate->home_state().benches==1);
-    act(NAUTILUS_PLACE_BENCH);CHECK(estate->home_state().building_count==1&&estate->buildings()[0].id==2);
+    act(NAUTILUS_PLACE_BENCH);CHECK(estate->home_state().building_count==1&&estate->buildings()[0].id>progress.buildings[0].id);
     std::array<nautilus_event,128> events{};CHECK(game->read_events(events)>=2);
     std::cout<<"Nautilus native gameplay passed\n";
 }

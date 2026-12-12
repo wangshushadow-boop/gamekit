@@ -91,7 +91,14 @@ public:
     }
 private:
     std::unique_ptr<GameHost> make_world(const std::optional<PlanetProgress>& progress,uint64_t next_item=1)const{
-        auto host=std::make_unique<GameHost>(root_,next_item);const auto universe=host->universe_id();
+        EntityId next=1;
+        if(progress){
+            for(auto row:progress->spawns)next=std::max(next,row.id+1);
+            for(auto row:progress->bushes)next=std::max(next,row.id+1);
+            for(auto row:progress->buildings)next=std::max(next,row.id+1);
+            for(auto id:progress->resource_ids)next=std::max(next,id+1);
+        }
+        auto host=std::make_unique<GameHost>(root_,next_item,next);const auto universe=host->universe_id();
         if(!host->define_scene({1}))throw std::runtime_error("fixture definition");
         if(!host->create_universe(universe,seed_)||!host->create_planet({planet_,seed_,style_})||
             !host->place_planet(planet_,{universe,0,0,0})||!host->create_instance(instance_id_,1,SurfaceInstanceData{generation_,progress})||

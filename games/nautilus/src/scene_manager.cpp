@@ -8,7 +8,7 @@ std::unique_ptr<SceneRuntime> SceneManager::build_scene(InstanceAddress address,
     const auto& mount=directory_.mounts().at(address.instance_id);
     const auto planet=directory_.planets().find(mount.planet_id);
     return composer_.compose(root_,directory_.kind(record.id),record,planet==directory_.planets().end()?nullptr:&planet->second,
-        ids_,tick_,validate_only);
+        ids_,tick_,validate_only,entities_);
 }
 bool SceneManager::activate(InstanceAddress address){
     if(!directory_.valid_address(address))return false;
@@ -19,7 +19,10 @@ bool SceneManager::activate(InstanceAddress address){
     auto active=next->active_data();
     auto [it,inserted]=scenes_.emplace(address.instance_id,std::move(next));
     if(!inserted)return false;
-    try{directory_.set_instance_data(address.instance_id,std::move(active));}
+    try{
+        directory_.set_instance_data(address.instance_id,std::move(active));
+        if(auto* surface=dynamic_cast<SurfaceScene*>(it->second.get()))surface->publish_entities();
+    }
     catch(...){scenes_.erase(it);throw;}
     return true;
 }
@@ -41,6 +44,9 @@ std::optional<uint64_t> SceneManager::transfer(const Transfer& request){
         if(!prepared){rollback();return {};}
         if(player&&!(session=target.take_control(id,player))){rollback();return {};}
         if(local)target.bind_local(session);
+        if(!entities_->transfer(data.entity_id,{EntityKind::character,from.instance_id},to.instance_id)){
+            rollback();return {};
+        }
     }catch(const std::exception&){rollback();return {};}
     source.retire(id);
     if(old_session)source.discard(old_session);

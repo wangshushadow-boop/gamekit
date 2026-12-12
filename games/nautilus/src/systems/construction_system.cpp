@@ -14,7 +14,6 @@ std::array<InventorySystem::Material,2> upgrade_materials(const BuildingDefiniti
 bool can_grant(const BuildingAccess& access,uint32_t rights){
     return (rights&NAUTILUS_ASSET_MANAGE)&&access.scope==NAUTILUS_ASSET_PRIVATE;
 }
-constexpr uint64_t max_building_id = 9007199254740991ULL; // Web 客户端也能精确表示
 }
 
 uint32_t ConstructionSystem::craft(const ActorRuntime& actor, uint32_t kind,bool near_shop) {
@@ -55,18 +54,19 @@ uint32_t ConstructionSystem::place(const ActorRuntime& actor, uint32_t kind, dou
     const auto* def = config_.home.building(kind);
     if (!def) return NAUTILUS_NO_BUILDING;
     if (!assets_.owned_count(actor.id,def->kit_item)) return NAUTILUS_NEED_MATERIALS;
-    if (buildings_.size() >= max_buildings || next_id_ > max_building_id) return NAUTILUS_BUILDING_LIMIT;
+    if (buildings_.size() >= max_buildings) return NAUTILUS_BUILDING_LIMIT;
     nautilus_building building{};
     if (!preview(actor, kind, rotation_rad, building)) return NAUTILUS_PLACE_BLOCKED;
     // 提前预留内存。扣除套件后只执行不会分配内存的状态提交。
     buildings_.reserve(buildings_.size() + 1);
-    building.id=next_id_;
+    SceneEntities::Reservation reservation(entities_,EntityKind::building);
+    building.id=reservation.id();
     auto [entry,inserted]=access_.emplace(building.id,BuildingAccess{org?0:actor.acting_player_id(),1,org,scope,1,{}});
     if(!inserted)throw std::logic_error("duplicate building access");
     try{
         if(!assets_.consume_one(actor.id,def->kit_item)){access_.erase(entry);return NAUTILUS_NEED_MATERIALS;}
     }catch(...){access_.erase(entry);throw;}
-    ++next_id_;
+    reservation.commit();
     buildings_.push_back(building);
     spatial_.invalidate_obstacles();
     return NAUTILUS_PLACED;
@@ -113,16 +113,17 @@ uint32_t ConstructionSystem::remove(const ActorRuntime& actor, uint64_t id) {
     const auto& def = *config_.home.building(best->kind);
     if (assets_.give(actor.id,def.kit_item) != gamekit::inventory::InventoryError::none) return NAUTILUS_BAG_FULL;
     assets_.erase_warehouse(best->id);
+    entities_.retire(best->id,EntityKind::building);
     access_.erase(best->id);buildings_.erase(best);
     spatial_.invalidate_obstacles();
     return NAUTILUS_REMOVED;
 }
 
 bool ConstructionSystem::restore(const PlanetProgress& state) {
-    if (state.buildings.size() > max_buildings || !state.next_building_id || state.next_building_id > max_building_id + 1)
+    if (state.buildings.size() > max_buildings)
         return false;
     for (const auto& b : state.buildings) {
-        if (b.reserved || !config_.home.building(b.kind) || !b.id || b.id >= state.next_building_id ||
+        if (b.reserved || !config_.home.building(b.kind) || !b.id ||
             !valid_pose({b.p, b.f}) || !can_place(b.p, b.kind) ||
             std::any_of(buildings_.begin(), buildings_.end(), [&](const auto& existing) { return existing.id == b.id; }))
             return false;
@@ -140,12 +141,10 @@ bool ConstructionSystem::restore(const PlanetProgress& state) {
         for(const auto& [member,rights]:a.grants)if(!member||member==a.owner||!rights||(rights&~NAUTILUS_ASSET_PUBLIC_RIGHTS))return false;
         if(!access_.emplace(row.building_id,a).second)return false;
     }
-    next_id_ = state.next_building_id;
     return true;
 }
 
 void ConstructionSystem::capture(PlanetProgress& state) const {
-    state.next_building_id = next_id_;
     state.buildings = buildings_;
     state.building_access.clear();
     for(const auto& [id,access]:access_)state.building_access.push_back({id,access});
