@@ -98,7 +98,7 @@ set_target_properties(ai PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAM
 target_link_options(ai PRIVATE --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createAiModule"
     "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
     "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
-    "-sEXPORTED_FUNCTIONS=['_ai_create_context','_ai_destroy_context','_ai_load_template','_ai_get_rule','_ai_calculate_perception','_ai_select_target','_ai_choose_action','_ai_calculate_steering','_ai_calculate_formation','_ai_decide','_ai_decide_batch','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_ai_create_context','_ai_destroy_context','_ai_load_template','_ai_get_rule','_ai_get_behaviors','_ai_calculate_perception','_ai_select_target','_ai_choose_action','_ai_calculate_steering','_ai_calculate_formation','_ai_decide','_ai_decide_batch','_malloc','_free']"
     "SHELL:--embed-file \"${AI_DIR}/templates/example.yaml@/ai/example.yaml\"")
 set_property(TARGET ai APPEND PROPERTY LINK_DEPENDS "${AI_DIR}/templates/example.yaml")
 

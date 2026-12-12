@@ -1,6 +1,5 @@
 #include "gamekit/ai/ai_calculator.hpp"
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <limits>
 namespace gamekit::ai {
@@ -34,31 +33,52 @@ Error select_valid(const Rule& r,std::span<const Candidate> candidates,TargetRes
     }
     out=best;return AI_OK;
 }
-Error decide_valid(const Rule& r,const DecisionInput& i,std::span<const Candidate> candidates,Intent& out) noexcept{
-    Intent result{};
-    if(!unit(i.health_ratio)||!unit(i.retreat_health_ratio)||!nn(i.attack_range_m)||i.can_attack>1||
-       i.candidate_offset>candidates.size()||i.candidate_count>candidates.size()-i.candidate_offset){
-        result.error=AI_INVALID_ARGUMENT;out=result;return result.error;
+// 两个入口使用相同的稳定排序规则，不依赖输入顺序。
+struct Choice {
+    uint32_t action=0;
+    float score=0;
+    bool found=false;
+    void consider(uint32_t id,float value) noexcept {
+        if(!found||value>score||(value==score&&id<action)){
+            action=id;score=value;found=true;
+        }
     }
-    const auto range=candidates.subspan(i.candidate_offset,i.candidate_count);TargetResult target{};
-    const auto e=select_valid(r,range,target);if(e){result.error=e;out=result;return e;}
-    if(target.id&&i.health_ratio>0){
-        result.target_id=target.id;result.score=target.score;
-        const bool near=range[target.index].distance_m<=i.attack_range_m;
-        const std::array<ActionOption,4> options{{
-            {AI_IDLE,1,r.idle_score,0},
-            {AI_MOVE,!near,r.move_score,0},
-            {AI_ATTACK,near&&i.can_attack,r.attack_score,0},
-            {AI_RETREAT,i.health_ratio<=i.retreat_health_ratio,r.retreat_score,0}
-        }};
-        choose_action(options,result.action);
+};
+bool matches(uint32_t condition,bool present,bool near) noexcept {
+    switch(condition){
+    case AI_TARGET_ANY:return true;
+    case AI_TARGET_NONE:return !present;
+    case AI_TARGET_PRESENT:return present;
+    case AI_TARGET_NEAR:return present&&near;
+    case AI_TARGET_FAR:return present&&!near;
+    default:return false;
     }
-    out=result;return AI_OK;
 }
+Error decide_valid(const Rule& r,const DecisionInput& i,std::span<const Candidate> candidates,
+                   std::span<const Behavior> behaviors,Intent& out) noexcept {
+    out={};
+    if(!nn(i.near_range_m)||i.candidate_offset>candidates.size()||
+       i.candidate_count>candidates.size()-i.candidate_offset)return out.error=AI_INVALID_ARGUMENT;
+    const auto range=candidates.subspan(i.candidate_offset,i.candidate_count);
+    TargetResult target{};
+    if(auto error=select_valid(r,range,target))return out.error=error;
+    const bool near=target.id&&range[target.index].distance_m<=i.near_range_m;
+    Choice choice;
+    for(const auto& b:behaviors){
+        if((i.flags&b.required_flags)==b.required_flags&&!(i.flags&b.excluded_flags)&&
+           matches(b.target,target.id!=0,near))choice.consider(b.action,b.score);
+    }
+    out.target_id=target.id;
+    out.score=target.score;
+    out.action=choice.action;
+    return AI_OK;
+}
+}
+bool valid_behavior(const Behavior& b) noexcept {
+    return b.action!=0&&b.target<=AI_TARGET_FAR&&!(b.required_flags&b.excluded_flags)&&std::isfinite(b.score);
 }
 bool valid_rule(const Rule& r) noexcept{
-    return r.targeting<=AI_HIGHEST_THREAT&&std::isfinite(r.idle_score)&&std::isfinite(r.move_score)&&
-        std::isfinite(r.attack_score)&&std::isfinite(r.retreat_score)&&nn(r.radius_m)&&r.radius_m>0&&nn(r.half_angle_deg)&&r.half_angle_deg<=180&&
+    return r.targeting<=AI_HIGHEST_THREAT&&nn(r.radius_m)&&r.radius_m>0&&nn(r.half_angle_deg)&&r.half_angle_deg<=180&&
         nn(r.distance_weight)&&nn(r.threat_weight)&&nn(r.priority_weight)&&
         !((r.required_flags|r.excluded_flags)&~all_flags)&&!(r.required_flags&r.excluded_flags);
 }
@@ -80,13 +100,12 @@ Error score_behavior(std::span<const UtilityTerm> terms,double& out) noexcept{
     out=value;return AI_OK;
 }
 Error choose_action(std::span<const ActionOption> options,uint32_t& out) noexcept{
-    uint32_t action=AI_IDLE;float best=0;bool found=false;
+    Choice choice;
     for(const auto& o:options){
         if(o.enabled>1||!std::isfinite(o.score)||o.reserved)return AI_INVALID_ARGUMENT;
-        // action 是业务自定义 ID，0 为默认待机；同分按较小 ID 确定性选择。
-        if(o.enabled&&(!found||o.score>best||(o.score==best&&o.action<action))){action=o.action;best=o.score;found=true;}
+        if(o.enabled)choice.consider(o.action,o.score);
     }
-    out=action;return AI_OK;
+    out=choice.action;return AI_OK;
 }
 Error calculate_steering(const SteeringInput& i,Vec3& out) noexcept{
     if(!std::isfinite(i.direction.x)||!std::isfinite(i.direction.y)||!std::isfinite(i.direction.z)||!nn(i.speed_mps)||i.away>1)return AI_INVALID_ARGUMENT;
@@ -103,12 +122,18 @@ Error calculate_formation(const FormationInput& i,std::span<Vec3> out) noexcept{
     }
     return AI_OK;
 }
-Error decide(const Rule& r,const DecisionInput& i,std::span<const Candidate> c,Intent& out) noexcept{
-    if(!valid_rule(r)){out={};out.error=AI_INVALID_ARGUMENT;return out.error;}return decide_valid(r,i,c,out);
+Error decide(const Rule& r,const DecisionInput& i,std::span<const Candidate> c,
+             std::span<const Behavior> behaviors,Intent& out) noexcept {
+    if(!valid_rule(r)||!std::ranges::all_of(behaviors,valid_behavior)){
+        out={};return out.error=AI_INVALID_ARGUMENT;
+    }
+    return decide_valid(r,i,c,behaviors,out);
 }
-Error decide_batch(const Rule& r,std::span<const DecisionInput> inputs,std::span<const Candidate> candidates,std::span<Intent> out) noexcept{
-    if(!valid_rule(r)||inputs.size()!=out.size())return AI_INVALID_ARGUMENT;
-    for(std::size_t n=0;n<inputs.size();++n)decide_valid(r,inputs[n],candidates,out[n]);
+Error decide_batch(const Rule& r,std::span<const DecisionInput> inputs,std::span<const Candidate> candidates,
+                   std::span<const Behavior> behaviors,std::span<Intent> out) noexcept {
+    if(!valid_rule(r)||inputs.size()!=out.size()||!std::ranges::all_of(behaviors,valid_behavior))
+        return AI_INVALID_ARGUMENT;
+    for(std::size_t n=0;n<inputs.size();++n)decide_valid(r,inputs[n],candidates,behaviors,out[n]);
     return AI_OK;
 }
 }

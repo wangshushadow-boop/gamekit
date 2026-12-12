@@ -13,6 +13,14 @@ int main(int argc,char** argv){
     auto bad=base;bad.replace(bad.find("radius_m: 15"),12,"radius_m: -1");test(bad);
     bad=base;bad.replace(bad.find("required_flags: 15"),18,"required_flags: 1.5");test(bad);
     bad=base;bad.replace(bad.find("weighted"),8,"unsupported");test(bad);
-    bad=base;bad.replace(bad.find("idle_score: 0"),13,"idle_score: .nan");test(bad);
+    CHECK(d.value.behaviors.size()==3&&d.value.behaviors[1].action==205);
+    bad=base;bad.replace(bad.find("score: 5"),8,"score: .nan");test(bad);
+    bad=base;bad.replace(bad.find("target: near"),12,"target: invalid");test(bad);
+    bad=base;bad.replace(bad.find("action: 101"),11,"action: 0");test(bad);
+    bad=base;bad.replace(bad.find("excluded_flags: 2"),17,"excluded_flags: 1");test(bad);
+    test(base+"    score: 1\n");
+    test(base+"    unknown: 1\n");
+    test(base+"behaviors: []\n");
+    bad=base;bad.replace(bad.find("schema_version: 2"),17,"schema_version: 1");test(bad);
     std::filesystem::remove(argv[2]);CHECK(load_template(argv[2]).error==AI_IO_ERROR);
 }

@@ -11,6 +11,7 @@ Error score_behavior(std::span<const UtilityTerm> terms,double& out) noexcept;
 Error choose_action(std::span<const ActionOption>,std::uint32_t&) noexcept;
 Error calculate_steering(const SteeringInput&,Vec3&) noexcept;
 Error calculate_formation(const FormationInput&,std::span<Vec3>) noexcept;
-Error decide(const Rule&,const DecisionInput&,std::span<const Candidate>,Intent&) noexcept;
-Error decide_batch(const Rule&,std::span<const DecisionInput>,std::span<const Candidate>,std::span<Intent>) noexcept;
+bool valid_behavior(const Behavior&) noexcept;
+Error decide(const Rule&,const DecisionInput&,std::span<const Candidate>,std::span<const Behavior>,Intent&) noexcept;
+Error decide_batch(const Rule&,std::span<const DecisionInput>,std::span<const Candidate>,std::span<const Behavior>,std::span<Intent>) noexcept;
 }

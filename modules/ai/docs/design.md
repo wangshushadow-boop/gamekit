@@ -5,23 +5,23 @@
 | 接口 | 职责 |
 | --- | --- |
 | ai_create_context / destroy_context | 配置生命周期 |
-| ai_load_template / get_rule | 解析并复制 YAML 规则 |
+| ai_load_template / ai_get_rule / ai_get_behaviors | 加载模板、复制感知规则、借用只读行为表 |
 | ai_calculate_perception | 距离、半角及位标记筛选，输出掩码 |
 | ai_select_target | 按距离、威胁和优先级评分选目标 |
 | ai_choose_action | 启用候选行为的评分排序，支持自定义行为 ID |
 | ai_calculate_steering | 对外部提供的方向归一化并乘速度，支持反向 |
 | ai_calculate_formation | 局部矩形阵型偏移，末排居中 |
-| ai_decide / ai_decide_batch | 可选轻量默认策略（待机、移动、攻击、撤退） |
+| ai_decide / ai_decide_batch | 按外部行为表和宿主标记进行单项或批量决策 |
 
 ## 契约
 
-Rule 48 字节、Candidate 32、TargetResult 16、ActionOption 16、DecisionInput 24、Intent 24、Vec3 12、SteeringInput 20、FormationInput 12。C ABI 固定宽度数值与调用方缓冲区；不跨边界抛异常。输入输出必须对齐且不重叠；规则不可在并发计算时被修改；配置加载须串行。算法不分配内存；不同批次可并行，但本版不自行创建线程。v0.1 不承诺跨版本 ABI 稳定。
+Rule 32 字节、Behavior 20、Candidate 32、TargetResult 16、ActionOption 16、DecisionInput 16、Intent 24、Vec3 12、SteeringInput 20、FormationInput 12。C ABI 固定宽度数值与调用方缓冲区；不跨边界抛异常。输入输出必须对齐且不重叠；规则不可在并发计算时被修改；配置加载须串行。算法不分配内存；不同批次可并行，但本版不自行创建线程。v0.1 不承诺跨版本 ABI 稳定。
 
 感知使用 distance<=radius 与 angle<=half_angle，满足所有 required_flags 且无 excluded_flags。radius>0，角度 0..180，权重非负，威胁/优先级 0..1，标记 visible=1/reachable=2/alive=4/hostile=8。候选 ID 非零，由业务确保不含自身及无重复 ID。所有数值有限；保留字段为 0。`targeting` 可选 nearest、highest_threat 和 weighted。前两者分别按距离升序和威胁降序比较。加权得分为 (距离权重×(1-distance/radius)+威胁权重×threat+优先级权重×priority)/权重总和；全零权重分数为 0。同分选较小 ID；无目标返回 id=0,index=UINT32_MAX。行为评分可为负，同分选较小行为 ID，无启用项返回 ID 0。
 
-行为候选以 idle_score、move_score、attack_score、retreat_score 参与比较，分数必须有限。行为条件决定可选集合，配置分数决定同一时刻的优先级。`score_behavior` 对任意数量的观测量和有符号权重求点积。旧调用方需按新版头文件重新编译并同步更新模板。
+模板版本为 2。仅选敌时可省略 `behaviors`。行为表支持任意数量的非零业务编号。每项按必需标记、排除标记和目标条件过滤。目标条件为 `any`、`none`、`present`、`near` 或 `far`，距离等于 `near_range_m` 视为近。宿主按自己的规则生成标记，无目标时仍可执行符合条件的行为。评分取最大值，同分取最小编号，无匹配返回 0。`Intent::score` 是目标分。独立的 `score_behavior` 接受任意数量的观测值和有符号权重。
 
-使用示例模板时，决策函数只消费候选切片和当前健康比例、撤退阈值、攻击距离、能否攻击。无目标或生命为零返回待机；低血量且有目标返回撤退；超范围返回移动；在范围内返回攻击或待机。它不模拟攻击时序。批量共享规则及连续候选数组，offset/count 描述每个 NPC 切片（可共享）；逐项输出错误码，单行失败不影响其他行，顶层参数错误不写出。单次 decide 在数值错误时输出错误码；其他计算失败不写出。阵型只返回局部几何偏移，不分配队员、不碰撞、不寻路。steering 不包含避障；零方向返回零向量。
+C++ 传入只读行为切片。C 接口 `ai_get_behaviors` 返回模板上下文持有的指针和数量，销毁上下文前结束借用。批量共享规则、行为表与候选数组，各行指定候选偏移和数量。共享参数非法时不写入，单行数据错误只影响该行。
 
 ## Nautilus 接入
 

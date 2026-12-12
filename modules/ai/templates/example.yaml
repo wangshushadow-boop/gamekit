@@ -1,12 +1,8 @@
 # 默认选敌规则
-schema_version: 1 # 配置版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
+schema_version: 2 # 配置版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
 id: infantry_target # 规则唯一 ID｜用来从其他配置引用这条定义。同类定义应使用不同的 ID；改名时同步修改引用它的条目。
 rule: # 感知与目标评分
   targeting: weighted # 选择策略，可选 weighted、nearest、highest_threat
-  idle_score: 0 # 待机分，始终参与有目标时的决策
-  move_score: 1 # 超出攻击范围时的移动分
-  attack_score: 2 # 能攻击且目标在范围内时的攻击分
-  retreat_score: 3 # 生命比例达到撤退阈值时的撤退分
   radius_m: 15 # 感知范围，米，正数｜目标超过这个距离就会被排除在感知候选之外，单位米。增大可考虑更远的目标。
   half_angle_deg: 90 # 视野半角，度，0..180｜以朝向为中心，左右各允许偏离多少度。90 表示前方半圈，180 表示全方向。
   distance_weight: 1 # 距离评分权重，非负｜距离在目标评分中占多大比重。调高会更偏向近处候选，0 表示忽略这项。
@@ -14,3 +10,19 @@ rule: # 感知与目标评分
   priority_weight: 1 # 业务优先级权重，非负｜外部指定优先程度在目标评分中的比重。调大后优先级高的候选更容易被选中。
   required_flags: 15 # 必须可见(1)、可达(2)、存活(4)、敌对(8)｜候选必须满足列出的全部标记。用整数按位组合，可见 1、可达 2、存活 4、敌对 8；例如 7 要求前三项。
   excluded_flags: 0 # 排除标记，0..15｜候选只要带有其中一项标记就被排除。标记可相加，0 表示没有额外排除条件。
+behaviors: # 行为表，示例约定标记 1 可交互、2 需休息；分数越高越优先
+  - action: 101 # 业务行为编号，非零
+    target: near # 目标条件，any / none / present / near / far
+    required_flags: 1 # 必须具备的宿主标记
+    excluded_flags: 2 # 任一标记命中即排除
+    score: 5 # 交互评分
+  - action: 205 # 休息
+    target: any # 不依赖目标
+    required_flags: 2 # 需休息
+    excluded_flags: 0 # 无排除标记
+    score: 8 # 休息评分
+  - action: 310 # 靠近
+    target: far # 目标超出近距离阈值
+    required_flags: 0 # 无必需标记
+    excluded_flags: 0 # 无排除标记
+    score: 1 # 靠近评分
