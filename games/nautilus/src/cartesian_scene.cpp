@@ -6,8 +6,8 @@ namespace {
 class CartesianScene final:public SceneRuntime {
     struct Resident {
         CartesianPose pose;
-        ControllerKind controller;
-        uint64_t player=0,session=0,sequence=0,ack=0;
+        gamekit::actor::ControllerBinding controller;
+        uint64_t sequence=0,ack=0;
         Vec3 velocity{};
     };
     std::map<uint64_t,Resident> residents_;
@@ -19,7 +19,7 @@ public:
 private:
     uint64_t tick()const noexcept override{return tick_;}
     uint64_t movement_ack(uint64_t session)const override{
-        for(const auto& [id,r]:residents_)if(session&&r.session==session)return r.ack;
+        for(const auto& [id,r]:residents_)if(session&&r.controller.session==session)return r.ack;
         throw std::logic_error("实例会话不存在");
     }
     bool has_residents()const noexcept override{return !residents_.empty();}
@@ -27,7 +27,7 @@ private:
     InstanceData capture_data(uint64_t)const override{return {};}
     void set_organizations(std::shared_ptr<const OrganizationDirectory>)override{}
     ScenePlacement character_placement(uint64_t id)const override{return residents_.at(id).pose;}
-    ControllerKind character_controller(uint64_t id)const override{return residents_.at(id).controller;}
+    ControllerKind character_controller(uint64_t id)const override{return residents_.at(id).controller.kind;}
     bool mount_character(uint64_t id,const std::optional<ScenePlacement>& placement,ControllerKind controller)override{
         CartesianPose pose;
         if(placement){
@@ -35,7 +35,7 @@ private:
             if(!value||!value->valid())return false;
             pose=*value;
         }
-        if(controller>ControllerKind::ai||!residents_.emplace(id,Resident{pose,controller}).second)return false;
+        if(controller>ControllerKind::ai||!residents_.emplace(id,Resident{pose,{controller}}).second)return false;
         cells_.put(domain_.find(id)->actor,Layer::actor,pose.position);
         return true;
     }
@@ -46,19 +46,17 @@ private:
     }
     bool set_controller(uint64_t id,ControllerKind next)override{
         auto& r=residents_.at(id);
-        if(r.session||next>ControllerKind::ai)return false;
-        r.controller=next;return true;
+        return r.controller.assign(next);
     }
     uint64_t take_control(uint64_t id,uint64_t player)override{
         auto& r=residents_.at(id);
-        if(!player||r.session||last_session_==UINT64_MAX)return 0;
-        r={r.pose,ControllerKind::player,player,++last_session_};
-        return r.session;
+        if(last_session_==UINT64_MAX||!r.controller.acquire(player,last_session_+1))return 0;
+        r={r.pose,r.controller};
+        return ++last_session_;
     }
     bool release_control(uint64_t session,ControllerKind next)override{
-        if(!session||next>ControllerKind::ai)return false;
-        for(auto& [id,r]:residents_)if(r.session==session){
-            r={r.pose,next};
+        for(auto& [id,r]:residents_)if(r.controller.release(session,next)){
+            r={r.pose,r.controller};
             return true;
         }
         return false;
@@ -71,7 +69,7 @@ private:
         auto it=residents_.find(b.character_id);
         if(it==residents_.end())return NAUTILUS_DENIED;
         auto& r=it->second;
-        if(!b.session||b.session!=r.session||b.player_id!=r.player||message.sequence<=r.sequence)return NAUTILUS_DENIED;
+        if(!b.session||b.session!=r.controller.session||b.player_id!=r.controller.player_id||message.sequence<=r.sequence)return NAUTILUS_DENIED;
         r.sequence=message.sequence;
         const auto* input=std::get_if<input::Command>(&message.body);
         if(!input)return NAUTILUS_DENIED;

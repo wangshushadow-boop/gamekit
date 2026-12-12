@@ -1,6 +1,7 @@
 #pragma once
 #include "nautilus/actor/actor_command.hpp"
-#include "nautilus/actor/controller_kind.hpp"
+#include "gamekit/actor/runtime.hpp"
+namespace nautilus {using gamekit::actor::ControllerKind;}
 #include "nautilus/actor/motion_controller.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/actor/status_effect.hpp"
@@ -27,7 +28,6 @@ struct ActorInputState {
     std::vector<nautilus_action_result> results_; // 最近固定步的准入/提交反馈，不进入快照
 };
 // 武器战斗上下文为可选组件，角色属性及武器定义不在此复制。
-using PlayerState=ActorInputState; // 旧输入适配器的类型名，不再代表玩家身份
 // 能力运行数据：有限时长动作仍由 StateController 持有权威时间线。
 struct AbilityRuntime {
     std::optional<uint64_t> melee_target_; // 只保存实例 ID，死亡重生后旧目标自动失效
@@ -75,23 +75,14 @@ struct CharacterState {
     uint32_t collection_mask=0;
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
 };
-struct ControllerBinding {
-    ControllerKind kind=ControllerKind::ai;
-    uint64_t player_id=0,session=0;
-};
-struct ActorRuntime : MotionBodyState {
-    // 驻留与控制是两种关系；无控制器的角色仍能参与物理、受击和场景快照。
+struct ActorRuntime : gamekit::actor::Runtime, MotionBodyState {
     CharacterState* character=nullptr;
-    ControllerBinding controller;
-    bool player_controlled()const noexcept{return controller.kind==ControllerKind::player;}
-    bool ai_controlled()const noexcept{return controller.kind==ControllerKind::ai;}
-    bool present()const noexcept{return id!=0;}
+    void on_reassign() noexcept {if(control)control->results_.clear();}
     uint64_t acting_player_id()const noexcept{return present()&&mode!=NAUTILUS_REST?controller.player_id:0;}
     uint64_t wallet_id()const noexcept{return character?character->wallet:0;}
     uint32_t& collection_mask()noexcept{return character?character->collection_mask:transient_collection_mask_;}
     uint32_t collection_mask()const noexcept{return character?character->collection_mask:transient_collection_mask_;}
     Pose nest;
-    ActorId id=0;
     uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
     ActorId target_id=0; // AI 目标，不是能力实例的锁定目标
     ActorId innate_target=0; // 自身能力独立锁定目标，由动作域维护

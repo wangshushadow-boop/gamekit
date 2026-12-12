@@ -1,4 +1,4 @@
-#include "nautilus/actor/actor_registry.hpp"
+#include "nautilus/actor/registry.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include "nautilus/controllers/ai_controller.hpp"
 #include <cstdlib>

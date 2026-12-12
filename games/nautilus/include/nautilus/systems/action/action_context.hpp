@@ -1,6 +1,6 @@
 #pragma once
 #include "nautilus/nautilus_config.hpp"
-#include "nautilus/actor/actor_registry.hpp"
+#include "nautilus/actor/registry.hpp"
 #include "nautilus/actor/world_query.hpp"
 #include "nautilus/systems/inventory_system.hpp"
 #include "nautilus/systems/weapon_system.hpp"

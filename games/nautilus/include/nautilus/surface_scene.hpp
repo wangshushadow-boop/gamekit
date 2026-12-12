@@ -9,7 +9,7 @@
 #include "scene_runtime.hpp"
 #include "nautilus/systems/ability_system.hpp"
 #include "nautilus/systems/weapon_system.hpp"
-#include "nautilus/actor/actor_registry.hpp"
+#include "nautilus/actor/registry.hpp"
 #include "nautilus/actor/actor_simulation.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/core/system_scheduler.hpp"

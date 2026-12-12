@@ -55,28 +55,34 @@ bool SurfaceScene::mount_character(uint64_t id,const std::optional<ScenePlacemen
 }
 uint64_t SurfaceScene::take_control(uint64_t id,uint64_t player){
     auto* actor=resident_actor(id);
-    if(!actor||!player||actor->player_controlled()||last_session_==UINT64_MAX)return 0;
+    if(!actor||last_session_==UINT64_MAX)return 0;
+    auto binding=actor->controller;
+    if(!binding.acquire(player,last_session_+1))return 0;
     for(const auto& row:actors_)if(row.player_controlled()&&row.controller.player_id==player)return 0;
     const auto session=last_session_+1;
     if(!controllers_.emplace(session,ControlSession{id,0}).second)return 0;
     action_system_.pause(*actor);action_system_.clear_actor_actions(*actor);
-    actor->controller={ControllerKind::player,player,session};
+    actor->controller=binding;
     last_session_=session;return session;
 }
 bool SurfaceScene::release_control(uint64_t session,ControllerKind next){
     const auto it=controllers_.find(session);
-    if(it==controllers_.end()||next>ControllerKind::ai)return false;
+    if(it==controllers_.end())return false;
     auto* actor=resident_actor(it->second.character);if(!actor)return false;
+    auto binding=actor->controller;
+    if(!binding.release(session,next))return false;
     action_system_.pause(*actor);action_system_.clear_actor_actions(*actor);
-    actor->controller={next,0,0};
+    actor->controller=binding;
     controllers_.erase(it);if(local_session_==session)local_session_=0;
     return true;
 }
 bool SurfaceScene::set_controller(uint64_t id,ControllerKind kind){
     auto* actor=resident_actor(id);
-    if(!actor||actor->player_controlled()||kind>ControllerKind::ai)return false;
+    if(!actor)return false;
+    auto binding=actor->controller;
+    if(!binding.assign(kind))return false;
     action_system_.pause(*actor);action_system_.clear_actor_actions(*actor);
-    actor->controller={kind,0,0};return true;
+    actor->controller=binding;return true;
 }
 void SurfaceScene::erase_resident(ActorRuntime& actor)noexcept{
     const auto actor_id=actor.id;

@@ -1,6 +1,7 @@
 #pragma once
 #include "nautilus/universe_types.hpp"
-#include "nautilus/actor/controller_kind.hpp"
+#include "gamekit/actor/runtime.hpp"
+namespace nautilus {using gamekit::actor::ControllerKind;}
 #include "nautilus/sphere.hpp"
 #include <variant>
 namespace nautilus {

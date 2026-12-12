@@ -1,0 +1,35 @@
+#pragma once
+#include <cstdint>
+namespace gamekit::actor {
+using ActorId=uint64_t;
+enum class ControllerKind:uint8_t {none,ai,player};
+
+// 驻留和控制分开。只有当前会话能交还控制权，旧会话不能接管新绑定。
+struct ControllerBinding {
+    ControllerKind kind=ControllerKind::ai;
+    uint64_t player_id=0,session=0;
+    bool acquire(uint64_t player,uint64_t token) noexcept {
+        if(!player||!token||kind==ControllerKind::player||session)return false;
+        *this={ControllerKind::player,player,token};
+        return true;
+    }
+    bool release(uint64_t token,ControllerKind next) noexcept {
+        if(!token||session!=token||kind!=ControllerKind::player||next>ControllerKind::ai)return false;
+        *this={next};
+        return true;
+    }
+    bool assign(ControllerKind next) noexcept {
+        if(kind==ControllerKind::player||session||next>ControllerKind::ai)return false;
+        *this={next};
+        return true;
+    }
+};
+
+struct Runtime {
+    ActorId id=0;
+    ControllerBinding controller;
+    bool player_controlled()const noexcept{return controller.kind==ControllerKind::player;}
+    bool ai_controlled()const noexcept{return controller.kind==ControllerKind::ai;}
+    bool present()const noexcept{return id!=0;}
+};
+}

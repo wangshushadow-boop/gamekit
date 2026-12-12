@@ -17,7 +17,6 @@ set(NAUTILUS_SOURCES
     src/actor/motion_controller.cpp
     src/actor/world_query.cpp
     src/systems/action_system.cpp
-    src/actor/actor_registry.cpp
     src/controllers/player_controller.cpp
     src/systems/inventory_system.cpp
     src/systems/gear_catalog.cpp
