@@ -1,0 +1,74 @@
+#include "nautilus/scene_manager.hpp"
+
+namespace nautilus {
+std::unique_ptr<SceneRuntime> SceneManager::build_scene(SceneAddress address,bool validate_only)const{
+    if(!directory_.valid_address(address))return {};
+    const auto& record=directory_.scenes().at(address.scene_id);
+    const auto& mount=directory_.mounts().at(address.scene_id);
+    const auto planet=directory_.planets().find(mount.planet_id);
+    return composer_.compose(root_,record,planet==directory_.planets().end()?nullptr:&planet->second,
+        domain_,tick_,validate_only);
+}
+bool SceneManager::activate(SceneAddress address){
+    if(!directory_.valid_address(address))return false;
+    if(scenes_.contains(address.scene_id))return true;
+    auto next=build_scene(address);
+    if(!next)return false;
+    auto definition=next->definition();
+    auto [it,inserted]=scenes_.emplace(address.scene_id,std::move(next));
+    if(!inserted)return false;
+    try{directory_.set_scene_data(address.scene_id,std::move(definition));}
+    catch(...){scenes_.erase(it);throw;}
+    return true;
+}
+bool SceneManager::deactivate(uint64_t id){
+    const auto it=scenes_.find(id);if(it==scenes_.end()||it->second->has_residents())return false;
+    directory_.set_scene_data(id,it->second->capture_data(tick_));
+    if(directory_.scenes().at(id).activity==SceneActivity::always)check_permanent_=true;
+    scenes_.erase(it);return true;
+}
+void SceneManager::sleep_if_idle(uint64_t id){
+    if(scenes_.contains(id)&&rules_.should_sleep(directory_.scenes().at(id).activity,scenes_.at(id)->has_residents())){
+        // 休眠是优化；快照分配失败时保留活动实例及权威数据。
+        try{deactivate(id);}catch(...){}
+    }
+}
+bool SceneManager::set_activity(uint64_t id,SceneActivity activity){
+    if(!directory_.scenes().contains(id)||activity>SceneActivity::always)return false;
+    if(activity==SceneActivity::always){
+        const auto it=directory_.mounts().find(id);
+        if(it!=directory_.mounts().end()&&!activate({it->second.universe_id,id}))return false;
+    }
+    directory_.set_activity(id,activity);
+    if(activity==SceneActivity::on_demand)sleep_if_idle(id);
+    return true;
+}
+bool SceneManager::valid_mount(SceneAddress address)const{
+    const auto& record=directory_.scenes().at(address.scene_id);
+    const auto* data=std::get_if<SurfaceSceneData>(&record.data);
+    return !data||!data->progress||build_scene(address,true)!=nullptr;
+}
+SceneData SceneManager::capture(uint64_t id)const{
+    const auto it=scenes_.find(id);
+    return it==scenes_.end()?directory_.scenes().at(id).data:it->second->capture_data(tick_);
+}
+void SceneManager::start(nautilus_pose_sampler sampler,void* user){
+    composer_.set_sampler(sampler,user);
+    if(sampler)if(const auto address=rules_.choose_spawn(directory_)){
+        if(!build_scene(*address,true))throw std::runtime_error("出生场景无法装配");
+    }
+    for(auto& [id,live]:scenes_)composer_.bind_sampler(*live);
+    activate_permanent();
+}
+void SceneManager::activate_permanent(){
+    for(const auto& [id,mount]:directory_.mounts()){
+        if(directory_.scenes().at(id).activity==SceneActivity::always&&!activate({mount.universe_id,id}))
+            throw std::runtime_error("常驻场景无法装配");
+    }
+    check_permanent_=false;
+}
+void SceneManager::advance(double elapsed_ms){
+    if(check_permanent_)activate_permanent();
+    for(auto& [id,instance]:scenes_)instance->run_frame(elapsed_ms);
+}
+}

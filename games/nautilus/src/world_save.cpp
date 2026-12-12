@@ -250,8 +250,8 @@ std::string GameHost::save_delta(uint64_t player,bool simulation_assets)const{
     Node n;n["tick"]=tick_;n["world_id"]=world_identity_;n["next_item_id"]=domain_->next_item_id();
     auto scenes=sequence(),characters=sequence(),locations=sequence(),receipts=sequence();
     auto capture_scene=[&](uint64_t id){
-        const auto& record=directory_.scenes().at(id);const auto live=scenes_.find(id);
-        scenes.push_back(encode_scene(record,live==scenes_.end()?record.data:live->second->capture_data(tick_)));
+        const auto& record=directory_.scenes().at(id);
+        scenes.push_back(encode_scene(record,scenes_.capture(id)));
     };
     auto capture_player=[&](uint64_t id){
         characters.push_back(encode_character(capture_character(id),id));
@@ -279,7 +279,7 @@ std::string GameHost::save_delta(uint64_t player,bool simulation_assets)const{
         for(auto id:scene_ids)capture_scene(id);
         for(auto id:character_ids)capture_player(id);
     }else{
-        for(const auto& [id,scene]:scenes_)capture_scene(id);
+        scenes_.for_each_active(capture_scene);
         for(const auto& [id,address]:domain_->residences_)capture_player(id);
     }
     n["scenes"]=scenes;n["characters"]=characters;n["character_locations"]=locations;n["asset_transactions"]=receipts;return emit(n);
@@ -300,11 +300,10 @@ std::string GameHost::save()const{
     n["planets"]=planets;
     auto scenes=sequence();
     for(const auto& [id,s]:directory_.scenes()){
-        const auto live=scenes_.find(id);
-        scenes.push_back(encode_scene(s,live==scenes_.end()?s.data:live->second->capture_data(tick_)));
+        scenes.push_back(encode_scene(s,scenes_.capture(id)));
     }
     n["scenes"]=scenes;
-    auto defaults=sequence();for(const auto& g:composer_.generation_defaults())defaults.push_back(encode_generation(g));n["generation"]=defaults;
+    auto defaults=sequence();for(const auto& g:scenes_.generation_defaults())defaults.push_back(encode_generation(g));n["generation"]=defaults;
     auto players=sequence();
     for(const auto& [id,p]:directory_.players()){
         Node row;row["player_id"]=id;row["login_key"]=p.login_key;players.push_back(row);
@@ -372,7 +371,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     const auto defaults=rows(n,"generation");require(defaults.size()==4);
     std::array<PlanetGeneration,4> surface_defaults;
     for(size_t i=0;i<surface_defaults.size();++i)surface_defaults[i]=decode_generation(defaults[i]);
-    next->composer_.set_generation_defaults(std::move(surface_defaults));
+    next->scenes_.set_generation_defaults(std::move(surface_defaults));
     std::vector<uint64_t> always;
     for(const auto& row:rows(n,"scenes")){
         keys(row,{"scene_id","kind","activity","data"});

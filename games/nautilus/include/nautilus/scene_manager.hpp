@@ -1,0 +1,50 @@
+#pragma once
+#include "nautilus/scene_composer.hpp"
+#include "nautilus/game_rules.hpp"
+
+namespace nautilus {
+// 世界目录保留定义和休眠快照，管理器独占活动实例和固定步调度。
+class SceneManager {
+public:
+    SceneManager(const std::filesystem::path& root,WorldDirectory& directory,const GameRules& rules,
+                 const uint64_t& tick,const std::shared_ptr<CharacterDomain>& domain)
+        :root_(root),directory_(directory),rules_(rules),tick_(tick),domain_(domain),composer_(root){}
+    SceneManager(const SceneManager&)=delete;
+    SceneManager& operator=(const SceneManager&)=delete;
+    bool activate(SceneAddress address);
+    bool deactivate(uint64_t id);
+    void sleep_if_idle(uint64_t id);
+    bool set_activity(uint64_t id,SceneActivity activity);
+    bool valid_mount(SceneAddress address)const;
+    void start(nautilus_pose_sampler sampler,void* user);
+    void advance(double elapsed_ms);
+    bool active(uint64_t id)const{return scenes_.contains(id);}
+    size_t size()const noexcept{return scenes_.size();}
+    SceneRuntime& at(uint64_t id){return *scenes_.at(id);}
+    const SceneRuntime& at(uint64_t id)const{return *scenes_.at(id);}
+    SceneData capture(uint64_t id)const;
+    template<class Visit> void for_each_active(Visit visit)const{
+        for(const auto& [id,instance]:scenes_)visit(id);
+    }
+    nautilus_error enable_native_physics(){return composer_.enable_native_physics(scenes_);}
+    bool uses_native_physics()const noexcept{return composer_.uses_native_physics();}
+    void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
+        composer_.apply_rules(root,path,validate_only,scenes_,directory_);
+    }
+    nautilus_weather_state weather(const PlanetRecord& planet)const noexcept{return composer_.weather(planet,tick_);}
+    const auto& generation_defaults()const noexcept{return composer_.generation_defaults();}
+    void set_generation_defaults(std::array<PlanetGeneration,4> defaults){composer_.set_generation_defaults(std::move(defaults));}
+private:
+    // 仅在启动或显式停用常驻实例后重查目录。
+    bool check_permanent_=true;
+    void activate_permanent();
+    std::unique_ptr<SceneRuntime> build_scene(SceneAddress address,bool validate_only=false)const;
+    const std::filesystem::path& root_;
+    WorldDirectory& directory_;
+    const GameRules& rules_;
+    const uint64_t& tick_;
+    const std::shared_ptr<CharacterDomain>& domain_;
+    SceneComposer composer_;
+    ActiveScenes scenes_;
+};
+}

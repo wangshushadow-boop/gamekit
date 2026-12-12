@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 namespace nautilus {
-// 宿主唯一固定步时钟，场景不根据本地玩家或渲染帧决定推进次数。
+// 世界与每个活动场景各持有自己的固定步累积器。
 class SimulationClock {
 public:
     uint32_t accumulate(double elapsed_ms) noexcept;

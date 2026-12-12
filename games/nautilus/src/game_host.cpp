@@ -9,7 +9,7 @@
 
 namespace nautilus {
 GameHost::GameHost(const std::filesystem::path& root)
-    :root_(root),rules_(load_universe_config(root/"templates/universe.yaml")),domain_(std::make_shared<CharacterDomain>(root)),composer_(root){
+    :root_(root),rules_(load_universe_config(root/"templates/universe.yaml")),domain_(std::make_shared<CharacterDomain>(root)){
     // 世界身份用于重连和待提交操作隔离，不承担登录认证。
     std::random_device random;constexpr char hex[]="0123456789abcdef";world_identity_.reserve(32);
     for(int i=0;i<16;++i){const auto byte=random()&255;world_identity_.push_back(hex[byte>>4]);world_identity_.push_back(hex[byte&15]);}
@@ -73,7 +73,7 @@ bool GameHost::mount_scene(uint64_t scene,SceneMount mount){
     try{
         const auto& record=directory_.scenes().at(scene);
         const SceneAddress address{mount.universe_id,scene};
-        if(const auto* data=std::get_if<SurfaceSceneData>(&record.data);data&&data->progress&&!build_scene(address,true)){
+        if(!scenes_.valid_mount(address)){
             directory_.unmount(scene);return false;
         }
         if(record.activity==SceneActivity::always&&!activate_scene(address)){
@@ -84,13 +84,13 @@ bool GameHost::mount_scene(uint64_t scene,SceneMount mount){
 }
 bool GameHost::unmount_scene(uint64_t id){
     if(!directory_.mounts().contains(id))return false;
-    if(scenes_.contains(id)&&!deactivate_scene(id))return false;
+    if(scenes_.active(id)&&!deactivate_scene(id))return false;
     for(const auto& [u,s]:directory_.spawns())if(s==id){directory_.clear_spawn(u);break;}
     std::erase_if(locations_,[&](const auto& row){return row.second.address.scene_id==id;});
     return directory_.unmount(id);
 }
 bool GameHost::destroy_scene(uint64_t id){
-    if(directory_.mounts().contains(id)||scenes_.contains(id))return false;
+    if(directory_.mounts().contains(id)||scenes_.active(id))return false;
     return directory_.remove_scene(id);
 }
 nautilus_error GameHost::organization_action(uint64_t player,uint32_t op,uint64_t target,uint32_t rights){
@@ -143,8 +143,7 @@ bool GameHost::destroy_player(uint64_t id){
     for(const auto& [tx,row]:asset_transactions_)if(row.player==id)return false;
     // 持久资产关系仍引用该玩家时禁止删除身份。
     for(const auto& [scene_id,scene]:directory_.scenes()){
-        const auto live=scenes_.find(scene_id);
-        const auto data=live==scenes_.end()?scene.data:live->second->capture_data(tick_);
+        const auto data=scenes_.capture(scene_id);
         const auto* surface=std::get_if<SurfaceSceneData>(&data);
         if(!surface||!surface->progress)continue;
         for(const auto& row:surface->progress->building_access)
@@ -211,7 +210,7 @@ void GameHost::apply_rules(const std::filesystem::path& root,const std::string& 
         if(!validate_only){domain_->apply_rules(root,path,false);root_=root;}
         return;
     }
-    composer_.apply_rules(root,path,validate_only,scenes_,directory_);
+    scenes_.apply_rules(root,path,validate_only);
     if(!validate_only){
         if(path=="world.yaml")domain_->set_creation_profile(load_config(root/path));
         root_=root;
@@ -233,18 +232,15 @@ nautilus_universe_state GameHost::state()const{
 }
 bool GameHost::get_weather(uint64_t id,nautilus_weather_state& out)const noexcept{
     const auto it=directory_.planets().find(id);if(it==directory_.planets().end())return false;
-    out=composer_.weather(it->second,tick_);return true;
+    out=scenes_.weather(it->second);return true;
 }
 nautilus_error GameHost::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
     return local_?local_surface().submit_input(walk,steer,flags,action,locked_id):NAUTILUS_DENIED;
 }
 uint32_t GameHost::update(double elapsed_ms){
     if(!std::isfinite(elapsed_ms)||elapsed_ms<0)return 0;
-    for(const auto& [id,mount]:directory_.mounts())if(directory_.scenes().at(id).activity==SceneActivity::always&&!scenes_.contains(id))
-        activate_scene({mount.universe_id,id});
     const auto steps=clock_.accumulate(elapsed_ms);
-    const SceneFrame frame{elapsed_ms,steps,clock_.backlog(),clock_.dropped()};
-    observe_asset_changes([&]{for(auto& [id,instance]:scenes_)instance->advance(frame);});
+    observe_asset_changes([&]{scenes_.advance(elapsed_ms);});
     tick_+=steps;return steps;
 }
 void GameHost::observe_asset_changes(const std::function<void()>& execute){
@@ -268,59 +264,15 @@ void GameHost::pause_local(){
     if(!local_)return;
     auto& surface=local_surface();
     surface.pause();
-    if(scenes_.size()==1&&!surface.multiplayer())clock_.reset();
-}
-std::unique_ptr<SceneRuntime> GameHost::build_scene(SceneAddress address,bool validate_only)const{
-    if(!directory_.valid_address(address))return {};
-    const auto& record=directory_.scenes().at(address.scene_id);
-    const auto& mount=directory_.mounts().at(address.scene_id);
-    const auto planet=directory_.planets().find(mount.planet_id);
-    return composer_.compose(root_,record,planet==directory_.planets().end()?nullptr:&planet->second,
-        domain_,tick_,validate_only);
-}
-bool GameHost::activate_scene(SceneAddress address){
-    if(!directory_.valid_address(address))return false;
-    if(scenes_.contains(address.scene_id))return true;
-    auto next=build_scene(address);
-    if(!next)return false;
-    auto definition=next->definition();
-    auto [it,inserted]=scenes_.emplace(address.scene_id,std::move(next));
-    if(!inserted)return false;
-    try{directory_.set_scene_data(address.scene_id,std::move(definition));}
-    catch(...){scenes_.erase(it);throw;}
-    return true;
-}
-bool GameHost::deactivate_scene(uint64_t id){
-    const auto it=scenes_.find(id);if(it==scenes_.end()||it->second->has_residents())return false;
-    directory_.set_scene_data(id,it->second->capture_data(tick_));
-    scenes_.erase(it);return true;
-}
-void GameHost::sleep_if_idle(uint64_t id){
-    if(scenes_.contains(id)&&rules_.should_sleep(directory_.scenes().at(id).activity,scenes_.at(id)->has_residents())){
-        // 休眠是优化；快照分配失败时保留活动实例及权威数据。
-        try{deactivate_scene(id);}catch(...){}
+    if(!surface.multiplayer()){
+        runtime(local_->address.scene_id).clock_.reset();
+        if(scenes_.size()==1)clock_.reset();
     }
-}
-bool GameHost::set_scene_activity(uint64_t id,SceneActivity activity){
-    if(!directory_.scenes().contains(id)||activity>SceneActivity::always)return false;
-    if(activity==SceneActivity::always){
-        const auto it=directory_.mounts().find(id);
-        if(it!=directory_.mounts().end()&&!activate_scene({it->second.universe_id,id}))return false;
-    }
-    directory_.set_activity(id,activity);
-    if(activity==SceneActivity::on_demand)sleep_if_idle(id);
-    return true;
 }
 void GameHost::start_host(const std::filesystem::path& root,nautilus_pose_sampler sampler,void* user){
     if(local_)throw std::logic_error("本地视图不能作为权威宿主");
-    root_=root;composer_.set_sampler(sampler,user);
-    if(sampler)if(const auto address=rules_.choose_spawn(directory_)){
-        auto candidate=build_scene(*address,true);
-        if(!candidate)throw std::runtime_error("出生场景无法装配");
-    }
-    for(auto& [id,live]:scenes_)composer_.bind_sampler(*live);
-    for(const auto& [id,mount]:directory_.mounts())if(directory_.scenes().at(id).activity==SceneActivity::always)
-        ensure(activate_scene({mount.universe_id,id}));
+    root_=root;
+    scenes_.start(sampler,user);
 }
 std::optional<CharacterLocation> GameHost::character_location(uint64_t id)const{
     if(const auto at=domain_->residence(id))return CharacterLocation{*at,runtime(at->scene_id).character_placement(id)};
@@ -329,11 +281,11 @@ std::optional<CharacterLocation> GameHost::character_location(uint64_t id)const{
 bool GameHost::place_character(uint64_t character,SceneAddress address,const std::optional<ScenePlacement>& pose,ControllerKind kind){
     if(!directory_.characters().contains(character)||domain_->resident(character)||kind>ControllerKind::ai||!directory_.valid_address(address))return false;
     if(!activate_scene(address))return false;
-    if(!domain_->claim_residence(character,address)){sleep_if_idle(address.scene_id);return false;}
+    if(!domain_->claim_residence(character,address)){scenes_.sleep_if_idle(address.scene_id);return false;}
     try{
         if(runtime(address.scene_id).mount_character(character,pose,kind)){locations_.erase(character);return true;}
-    }catch(...){domain_->release_residence(character,address);sleep_if_idle(address.scene_id);throw;}
-    domain_->release_residence(character,address);sleep_if_idle(address.scene_id);return false;
+    }catch(...){domain_->release_residence(character,address);scenes_.sleep_if_idle(address.scene_id);throw;}
+    domain_->release_residence(character,address);scenes_.sleep_if_idle(address.scene_id);return false;
 }
 bool GameHost::remove_character_from_scene(uint64_t character){
     const auto at=domain_->residence(character);if(!at)return false;
@@ -342,7 +294,7 @@ bool GameHost::remove_character_from_scene(uint64_t character){
     locations_.insert_or_assign(character,CharacterLocation{*at,active.character_placement(character)});
     if(!active.unmount_character(character)){locations_.erase(character);return false;}
     if(!domain_->release_residence(character,*at))throw std::logic_error("驻留关系不一致");
-    sleep_if_idle(at->scene_id);return true;
+    scenes_.sleep_if_idle(at->scene_id);return true;
 }
 bool GameHost::set_character_controller(uint64_t character,ControllerKind kind){
     const auto at=domain_->residence(character);
@@ -428,7 +380,7 @@ bool GameHost::move_character(uint64_t character,SceneAddress destination){
     uint64_t session=0;
     bool prepared=false;
     // 同一模拟线程内准备目的地运行壳和会话，失败保持来源的全部关系。
-    auto rollback=[&]{if(prepared)target.unmount_character(character);sleep_if_idle(destination.scene_id);};
+    auto rollback=[&]{if(prepared)target.unmount_character(character);scenes_.sleep_if_idle(destination.scene_id);};
     try{
         prepared=target.mount_character(character,{},player_control?ControllerKind::none:kind);
         if(!prepared){rollback();return false;}
@@ -445,7 +397,7 @@ bool GameHost::move_character(uint64_t character,SceneAddress destination){
             local_=binding;target.bind_local(session);
         }
     }
-    sleep_if_idle(previous->scene_id);return true;
+    scenes_.sleep_if_idle(previous->scene_id);return true;
 }
 std::optional<GameHost::Binding> GameHost::visit_planet(uint64_t player,uint64_t universe,uint64_t planet){
     const auto scene=directory_.landing_scene(universe,planet);
@@ -453,7 +405,7 @@ std::optional<GameHost::Binding> GameHost::visit_planet(uint64_t player,uint64_t
 }
 bool GameHost::step_host(){
     update(20);
-    return !scenes_.empty();
+    return scenes_.size()!=0;
 }
 nautilus_error GameHost::travel(uint64_t planet,uint32_t action){
     if(!local_)return NAUTILUS_DENIED;

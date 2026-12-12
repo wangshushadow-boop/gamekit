@@ -13,6 +13,12 @@ protected:
     explicit SceneRuntime(SceneKind kind):kind_(kind){}
 private:
     friend class GameHost;
+    friend class SceneManager;
+    SimulationClock clock_;
+    void run_frame(double elapsed_ms){
+        const auto steps=clock_.accumulate(elapsed_ms);
+        advance({elapsed_ms,steps,clock_.backlog(),clock_.dropped()});
+    }
     const SceneKind kind_;
     virtual void advance(const SceneFrame& frame)=0;
     virtual bool has_residents()const noexcept=0;

@@ -1,6 +1,5 @@
 #pragma once
-#include "scene_composer.hpp"
-#include "game_rules.hpp"
+#include "scene_manager.hpp"
 #include <memory>
 #include <map>
 #include <optional>
@@ -54,9 +53,9 @@ public:
     bool destroy_player(uint64_t id);
     bool destroy_character(uint64_t id);
     void bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t style);
-    bool set_scene_activity(uint64_t id,SceneActivity activity);
-    bool activate_scene(SceneAddress address);
-    bool deactivate_scene(uint64_t id);
+    bool set_scene_activity(uint64_t id,SceneActivity activity){return scenes_.set_activity(id,activity);}
+    bool activate_scene(SceneAddress address){return scenes_.activate(address);}
+    bool deactivate_scene(uint64_t id){return scenes_.deactivate(id);}
     std::optional<Binding> attach_player(uint64_t player,uint64_t character,SceneAddress address);
     void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
     const auto& data_root()const noexcept{return root_;}
@@ -93,19 +92,16 @@ public:
     bool move_character(uint64_t character,SceneAddress destination);
     std::optional<Binding> visit_planet(uint64_t player,uint64_t universe,uint64_t planet);
     bool step_host();
-    nautilus_error enable_native_physics(){return composer_.enable_native_physics(scenes_);}
-    bool uses_native_physics()const noexcept{return composer_.uses_native_physics();}
+    nautilus_error enable_native_physics(){return scenes_.enable_native_physics();}
+    bool uses_native_physics()const noexcept{return scenes_.uses_native_physics();}
     static std::unique_ptr<GameHost> restore(const std::filesystem::path& root,std::string_view text,bool select_local=true);
 private:
-    std::unique_ptr<SceneRuntime> build_scene(SceneAddress address,bool validate_only=false)const;
-    SceneRuntime& runtime(uint64_t id){return *scenes_.at(id);}
-    const SceneRuntime& runtime(uint64_t id)const{return *scenes_.at(id);}
-    void sleep_if_idle(uint64_t scene);
+    SceneRuntime& runtime(uint64_t id){return scenes_.at(id);}
+    const SceneRuntime& runtime(uint64_t id)const{return scenes_.at(id);}
     std::string world_identity_;
     std::filesystem::path root_;
     GameRules rules_;
     std::shared_ptr<CharacterDomain> domain_;
-    SceneComposer composer_;
     WorldDirectory directory_;
     uint64_t tick_=0;
     SimulationClock clock_;
@@ -115,7 +111,7 @@ private:
     std::map<uint64_t,AssetTransaction> asset_transactions_;
     std::map<uint64_t,std::map<uint64_t,uint64_t>> asset_receipt_index_; // 从唯一日志重建，不单独存档
     std::vector<uint64_t> simulation_transactions_;
-    ActiveScenes scenes_;
+    SceneManager scenes_{root_,directory_,rules_,tick_,domain_};
     std::optional<Binding> local_; // 仅本地表现选择
 };
 }
