@@ -20,5 +20,13 @@ int main(int argc,char** argv){
     for(const auto& [from,to]:{std::pair{"main_hand","invalid!"},std::pair{"attack","unknown!"},std::pair{"operation: add","operation: unknown"},std::pair{"value: 8","value: .nan"}}){
         auto text=base;text.replace(text.find(from),std::string(from).size(),to);test(text,false);
     }
+    CHECK(load_layout(dir/"slots.yaml").value.size()==2);
+    auto invalid_layout=[&](const std::string& text){
+        {std::ofstream out(tmp);out<<text;CHECK(out.good());}
+        CHECK(load_layout(tmp).error==EquipmentError::parse_error);
+    };
+    invalid_layout("schema_version: 1\nslots: [{name: port, categories: [module, module]}]");
+    invalid_layout("schema_version: 1\nslots: [{name: port, categories: []}]");
+    invalid_layout("schema_version: 1\nslots: [{name: port, categories: [a]}, {name: port, categories: [b]}]");
     std::filesystem::remove(tmp);CHECK(load_template(tmp).error==EquipmentError::io_error);
 }

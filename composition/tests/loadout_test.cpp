@@ -51,6 +51,13 @@ int main(){
     auto iron=item_id("iron_sword"),steel=item_id("steel_sword");
     CHECK(eq.equip(id,Slot::head,iron)==E::incompatible_slot);
     CHECK(eq.equip(id,Slot::main_hand,iron)==E::none && attack()==20);
+    equipment::EquipmentDefinition updated{1,"eq.iron","iron_sword","main_hand",{{"attack",O::add,9}}};
+    CHECK(eq.replace_template(updated,true)==E::none&&attack()==20);
+    CHECK(eq.replace_template(updated,false)==E::none&&attack()==21);
+    updated.modifiers.front().attribute="unknown";
+    CHECK(eq.replace_template(updated,false)==E::character_rejected&&attack()==21);
+    updated.modifiers.front()={"attack",O::add,8};
+    CHECK(eq.replace_template(updated,false)==E::none&&attack()==20);
     CHECK(item_id("iron_sword")==0 && eq.get_loadout(id).value.items[0]==iron);
     CHECK(eq.equip(id,Slot::main_hand,steel)==E::slot_occupied);
     CHECK(bags.add(bag,"bread",1)==IE::none);

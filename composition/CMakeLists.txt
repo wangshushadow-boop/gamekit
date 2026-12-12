@@ -40,3 +40,9 @@ if(BUILD_TESTING)
     add_test(NAME composition.trade_api COMMAND trade_api_test
         "${GAMEKIT_ROOT}/modules/economy/templates/example.yaml" "${GAMEKIT_ROOT}/modules/inventory/templates/bread.yaml")
 endif()
+
+add_executable(assets_stress benchmarks/assets_stress.cpp)
+target_link_libraries(assets_stress PRIVATE gamekit::loadouts gamekit::trade)
+if(BUILD_TESTING)
+    add_test(NAME composition.asset_conservation COMMAND assets_stress 128 3)
+endif()
