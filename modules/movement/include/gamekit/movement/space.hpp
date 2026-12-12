@@ -1,5 +1,6 @@
 #pragma once
 #include "gamekit/common/math.hpp"
+#include <stdexcept>
 namespace gamekit::movement {
 using math::Vec3;
 using math::Pose;
@@ -27,21 +28,25 @@ public:
         void (*face)(const void*,Pose&,Vec3,double)noexcept;
         Vec3 (*blend)(const void*,Pose,Vec3,Vec3,double)noexcept;
     };
-    constexpr ActorSpatialRules(const void* context,const Operations& ops)noexcept:context_(context),ops_(&ops){}
-    double distance(Vec3 a,Vec3 b)const noexcept{return ops_->distance(context_,a,b);}
-    Vec3 direction(Vec3 a,Vec3 b)const noexcept{return ops_->direction(context_,a,b);}
-    Vec3 project(Pose a,Vec3 d)const noexcept{return ops_->project(context_,a,d);}
-    void rotate(Pose& a,double radians)const noexcept{ops_->rotate(context_,a,radians);}
-    Vec3 transport(Vec3 a,Vec3 b,Vec3 d)const noexcept{return ops_->transport(context_,a,b,d);}
-    double progress(Vec3 a,Vec3 b,Vec3 d)const noexcept{return ops_->progress(context_,a,b,d);}
-    SpatialRelation relative(Pose a,SpatialFrame frame,Vec3 b,SpatialFrame target)const noexcept{
-        return ops_->relative(context_,a,frame,b,target);
+    constexpr ActorSpatialRules(const void* context,const Operations& ops):context_(context),ops_(ops){
+        if(!ops.distance||!ops.direction||!ops.project||!ops.rotate||!ops.transport||
+           !ops.progress||!ops.relative||!ops.approach||!ops.face||!ops.blend)
+            throw std::invalid_argument("缺少运动空间运算");
     }
-    double approach_gap(const SpatialRelation& relation,double stop)const noexcept{return ops_->approach(context_,relation,stop);}
-    void face(Pose& a,Vec3 d,double max_radians)const noexcept{ops_->face(context_,a,d,max_radians);}
-    Vec3 blend(Pose a,Vec3 from,Vec3 to,double fraction)const noexcept{return ops_->blend(context_,a,from,to,fraction);}
+    double distance(Vec3 a,Vec3 b)const noexcept{return ops_.distance(context_,a,b);}
+    Vec3 direction(Vec3 a,Vec3 b)const noexcept{return ops_.direction(context_,a,b);}
+    Vec3 project(Pose a,Vec3 d)const noexcept{return ops_.project(context_,a,d);}
+    void rotate(Pose& a,double radians)const noexcept{ops_.rotate(context_,a,radians);}
+    Vec3 transport(Vec3 a,Vec3 b,Vec3 d)const noexcept{return ops_.transport(context_,a,b,d);}
+    double progress(Vec3 a,Vec3 b,Vec3 d)const noexcept{return ops_.progress(context_,a,b,d);}
+    SpatialRelation relative(Pose a,SpatialFrame frame,Vec3 b,SpatialFrame target)const noexcept{
+        return ops_.relative(context_,a,frame,b,target);
+    }
+    double approach_gap(const SpatialRelation& relation,double stop)const noexcept{return ops_.approach(context_,relation,stop);}
+    void face(Pose& a,Vec3 d,double max_radians)const noexcept{ops_.face(context_,a,d,max_radians);}
+    Vec3 blend(Pose a,Vec3 from,Vec3 to,double fraction)const noexcept{return ops_.blend(context_,a,from,to,fraction);}
 private:
     const void* context_;
-    const Operations* ops_;
+    Operations ops_;
 };
 }

@@ -1,4 +1,5 @@
 #include "gamekit/movement/controller.hpp"
+#include <stdexcept>
 using namespace gamekit::movement;
 int main(){
     static constexpr ActorSpatialRules::Operations ops{
@@ -13,6 +14,9 @@ int main(){
         [](const void*,Pose&,Vec3,double)noexcept{},
         [](const void*,Pose,Vec3,Vec3 d,double)noexcept{return d;}
     };
+    auto missing=ops;
+    missing.project=nullptr;
+    try{ActorSpatialRules invalid(nullptr,missing);return 10;}catch(const std::invalid_argument&){}
     ActorSpatialRules space(nullptr,ops);
     MotionState body;
     Steering steering;
@@ -24,12 +28,29 @@ int main(){
     input.intent.speed=5;
     int calls=0;
     MotionPort port;
+    // 缺少提交端口时，保留位姿、待发射速度、接近、自动运动和外力，补齐后只推进一次。
+    MotionState pending;
+    pending.pose.f={0,0,1};
+    pending.motion_feedback={MotionSource::forced,true};
+    pending.attack_motion.request({0,0,1},{1,0,0},3,true);
+    pending.requested_launch_velocity=Vec3{0,5,0};
+    pending.autonomous_motion={MotionSource::action,{1,0,0},1,.1,1};
+    try{step(pending,{},force,&steering,port,space,.1);return 7;}
+    catch(const std::invalid_argument&){}
+    if(pending.pose.f.z!=1||!pending.attack_motion.requested_facing||
+       pending.attack_motion.remaining_m!=3||pending.autonomous_motion.distance_m!=1||
+       !pending.requested_launch_velocity||pending.requested_launch_velocity->y!=5||
+       !pending.motion_feedback.moved||force.push_remaining_m!=1||force.push_remaining_s!=.1)return 8;
     port.user=&calls;
     port.submit=[](void* user,MotionBodyState& b,const MotionStep& s,double){
         ++*static_cast<int*>(user);
         b.pose.p=add(b.pose.p,s.delta);
         return true;
     };
+    Impulse none{};
+    step(pending,{},none,nullptr,port,space,.1);
+    if(calls!=1||pending.pose.p.x!=1||pending.requested_launch_velocity||pending.autonomous_motion.active())return 9;
+    calls=0;
     step(body,input,force,&steering,port,space,.1);
     if(calls!=1||body.pose.p.x!=.5||body.pose.p.z!=1||force.push_remaining_m!=0)return 1;
     input.dodge={Curve::smooth,0,.2,2,{0,0,1}};

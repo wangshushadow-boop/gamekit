@@ -101,13 +101,13 @@ Vec3 submit_plan(MotionState& actor,const MotionPlan& plan,const MotionPort& por
 bool step(MotionState& actor,ActorMotionInput input,Impulse& impulse,Steering* control,
           const MotionPort& port,const ActorSpatialRules& space,double dt){
     if(!std::isfinite(dt)||dt<=0)throw std::invalid_argument("运动步长必须为正");
+    if(!port.submit)throw std::invalid_argument("运动步缺少提交回调");
     actor.motion_feedback={};
     auto autonomous=std::exchange(actor.autonomous_motion,{});
     if(actor.attack_motion.requested_facing){
         actor.pose.f=space.project(actor.pose,*actor.attack_motion.requested_facing);
         actor.attack_motion.requested_facing.reset();
     }
-    if(!port.submit){actor.attack_motion.cancel();actor.requested_launch_velocity.reset();return false;}
     const auto before=actor.pose;
     auto force=consume_force(impulse,before,dt,space);
     const auto& intent=input.intent;
