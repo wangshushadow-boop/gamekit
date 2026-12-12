@@ -1,17 +1,13 @@
-#include "gamekit/spatial/cell_grid.hpp"
+#include "gamekit/spatial/spatial_index.hpp"
 #include <iostream>
-using namespace gamekit::spatial;
-struct Map {
-    enum class Layer {station};
-    static constexpr size_t count=1;
-    static constexpr LayerMask default_mask=layer(Layer::station);
-    static bool accepts(EntityId,Layer){return true;}
-};
+
 int main(){
-    CellGrid<Map> grid(2);
-    grid.put(1,Map::Layer::station,{0,0,0});
-    grid.put(2,Map::Layer::station,{4,0,0});
-    const auto nearby=grid.within({0,0,0},1);
-    std::cout<<"nearby="<<nearby.size()<<'\n';
-    return nearby.size()==1&&nearby.front().id==1?0:1;
+    using namespace gamekit::spatial;
+    SpatialIndex space{CartesianSpace{},2.};
+    space.put(1,{0,0,0});
+    space.put(2,{4,0,0});
+    const auto closest=space.nearest({1,0,0},2);
+    if(!closest)return 1;
+    std::cout<<"nearest="<<closest->id<<'\n';
+    return closest->id==1?0:1;
 }

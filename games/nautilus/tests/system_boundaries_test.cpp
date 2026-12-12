@@ -21,7 +21,7 @@ int main(int argc,char** argv){
     const std::filesystem::path root(argv[1]);
     const auto config=load_config(root/"world.yaml");
     SystemScheduler scheduler;Profiler profiler;
-    CellGrid cells(scheduler.config().cell_m,config.radius);
+    SceneIndex cells(SphericalSpace{config.radius},scheduler.config().cell_m);
     SpatialSystem spatial(config,scheduler,profiler,cells);
     ActorRegistry actors;
     actors.append(ActorRuntime(1));actors.append(ActorRuntime(2));
@@ -113,7 +113,7 @@ int main(int argc,char** argv){
     AbilitySystem abilities;abilities.load(root);
     WeaponSystem weapons;weapons.load(root,abilities);
     CombatSystem rules(42);rules.load_rules(root);
-    CellGrid combat_cells(scheduler.config().cell_m,config.radius);
+    SceneIndex combat_cells(SphericalSpace{config.radius},scheduler.config().cell_m);
     SpatialSystem combat_spatial(config,scheduler,profiler,combat_cells);combat_spatial.rebuild(combat_actors,{},{});
     ActionEffects effects{nullptr,nullptr,
         [](void*,const ActorCommand&){},[](void*,uint32_t){}};
@@ -205,7 +205,7 @@ int main(int argc,char** argv){
     CHECK(!combat_actors[1].attack_motion.approaching());
     CHECK(!combat_cells.find(old_id)&&combat_cells.find(combat_actors[1].id));
     CHECK(!combat_cells.find(SceneLayers::anchor|old_id));
-    CHECK(combat_cells.slot(SceneLayers::anchor|combat_actors[1].id,Layer::nest)==1);
+    CHECK(combat_cells.payload(SceneLayers::anchor|combat_actors[1].id,Layer::nest)==1);
     CHECK(combat_actors[1].id!=old_id&&!combat_actors.index_of(old_id));
     CHECK(combat_actors[1].mode==NAUTILUS_IDLE&&combat_actors.index_of(combat_actors[1].id)==1);
     CHECK(inventory.worn_item_for(player.value,0)==held&&assets.instance_quickbar(combat_actors[0]).slots[1]==held);

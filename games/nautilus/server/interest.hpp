@@ -14,14 +14,14 @@ InterestRules load_interest_rules(const std::filesystem::path& file);
 // 一颗活动星球共用一份空间索引与公共状态。分层和进出边界共用球面弧长。
 struct InterestWorld {
     const InterestRules& rules;
-    const CellGrid& grid;
+    const SceneIndex& grid;
     std::vector<nautilus_actor> actors;
     std::vector<nautilus_motion_collider> colliders;
     std::unordered_map<uint64_t,size_t> indices,combat_indices;
     std::unordered_map<uint64_t,std::vector<uint64_t>> enemies;
     std::vector<nautilus_actor_combat_frame> combat;
 
-    InterestWorld(const InterestRules& config,const CellGrid& cells):rules(config),grid(cells){}
+    InterestWorld(const InterestRules& config,const SceneIndex& cells):rules(config),grid(cells){}
     void index_actors(){
         for(size_t i=0;i<actors.size();++i){
             indices.emplace(actors[i].id,i);
@@ -57,7 +57,7 @@ struct Interest {
         const auto& rules=world.rules;
         const auto p=world.actors.at(world.indices.at(self)).p;
         std::vector<size_t> nearby;
-        for(const auto& hit:world.grid.nearby(p,rules.leave_m,layer(Layer::actor))){
+        for(const auto& hit:world.grid.range_candidates(p,rules.leave_m,layer(Layer::actor))){
             if(auto it=world.indices.find(hit.id);it!=world.indices.end())nearby.push_back(it->second);
         }
         std::unordered_set<uint64_t> fighting;
@@ -70,7 +70,7 @@ struct Interest {
         std::unordered_set<uint64_t> retained;
         for(auto i:nearby){
             const auto& row=world.actors[i];
-            const double distance=angular(p,row.p)*world.grid.radius();
+            const double distance=world.grid.distance(p,row.p);
             auto it=members.find(row.id);
             const bool fresh=it==members.end(),enemy=fighting.contains(row.id);
             if(!enemy&&distance>(fresh?rules.enter_m:rules.leave_m))continue;

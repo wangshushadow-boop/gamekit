@@ -50,7 +50,7 @@ int main(int argc,char** argv){
     CHECK(characters.get_snapshot(raider.id).value.effective_attributes.at("attack")==
           characters.get_snapshot(player.id).value.effective_attributes.at("attack"));
     CHECK(inventory.worn_for(target.id,0)==0);
-    SystemScheduler scheduler;Profiler profiler;CellGrid cells(scheduler.config().cell_m,config.radius);
+    SystemScheduler scheduler;Profiler profiler;SceneIndex cells(SphericalSpace{config.radius},scheduler.config().cell_m);
     SpatialSystem spatial(config,scheduler,profiler,cells);
     spatial.rebuild(actors,{},{});spatial.refresh_obstacles({},{},{});
     Planet planet(root,NAUTILUS_FOREST,42,config.radius);

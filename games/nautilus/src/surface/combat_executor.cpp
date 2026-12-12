@@ -201,18 +201,18 @@ ActorWorldQuery SurfaceCombatExecutor::world_query() const noexcept {
         [](const void* u,const ActorRuntime& a,ActorId id){return static_cast<const SurfaceCombatExecutor*>(u)->motion_target(a,id);},
         [](const void* u,Vec3 up,double range){
             const auto& g=*static_cast<const SurfaceCombatExecutor*>(u);
-            return g.spatial_system_.cells().ids_within(up,range,Layer::actor);
+            return g.spatial_system_.cells().ids_within(up,range,layer(Layer::actor));
         },
         [](const void* u,EntityId id)->std::optional<MotionResource>{
             const auto& g=*static_cast<const SurfaceCombatExecutor*>(u);
-            const auto slot=g.spatial_system_.cells().slot(id,Layer::resource);
+            const auto slot=g.spatial_system_.cells().payload(id,Layer::resource);
             if(!slot)return {};
             const auto& n=g.resources_.at(*slot);
             return MotionResource{n.p,surface_frame(n.p,g.config_.radius+g.planet_.height(n.p)),g.spatial_system_.resource_radius(n.kind),n.kind,n.ready==0};
         },
         [](const void* u,Vec3 up,double range){
             const auto& g=*static_cast<const SurfaceCombatExecutor*>(u);
-            return g.spatial_system_.cells().ids_within(up,range,Layer::resource);
+            return g.spatial_system_.cells().ids_within(up,range,layer(Layer::resource));
         },
         [](const void* u,const ActorRuntime& a,Vec3 origin,Vec3 direction,double length){
             return static_cast<const SurfaceCombatExecutor*>(u)->trace_arrow(a.id,origin,direction,length,false).distance;

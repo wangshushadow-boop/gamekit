@@ -48,7 +48,7 @@ private:
         const auto actor=entity(id);
         if(!actor||controller>ControllerKind::ai||residents_.index_of(actor))return false;
         residents_.append({{actor,{controller}},pose});
-        cells_.put(actor,Layer::actor,pose.position);
+        cells_.put(actor,pose.position,Layer::actor);
         return true;
     }
     bool unmount_character(uint64_t id)noexcept override{
@@ -107,7 +107,7 @@ private:
             const auto step=gamekit::movement::integrate(r.velocity,{},motion_step_s*frame.steps);
             next.position=gamekit::math::add(next.position,step.delta);
             if(next.valid()){
-                cells_.put(r.id,Layer::actor,next.position);
+                cells_.put(r.id,next.position,Layer::actor);
                 r.pose=next;
             }
         }

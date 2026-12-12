@@ -1,13 +1,16 @@
 #pragma once
-#include "gamekit/spatial/cell_grid.hpp"
+#include "gamekit/spatial/spatial_index.hpp"
 #include "nautilus/geometry.hpp"
 #include "nautilus/entity_types.hpp"
+#include <tuple>
 
 namespace nautilus {
 enum class Layer:uint8_t {actor,resource,bush,building,projectile,drop,scenery,nest,count};
 using gamekit::spatial::layer;
 using gamekit::spatial::LayerMask;
 using gamekit::spatial::Cell;
+using gamekit::spatial::CartesianSpace;
+using gamekit::spatial::SphericalSpace;
 // 地物、出生锚点和可同步实体使用独立编号空间。
 struct SceneLayers {
     using Layer=nautilus::Layer;
@@ -18,7 +21,10 @@ struct SceneLayers {
         const auto prefix=type==Layer::scenery?geometry:type==Layer::nest?anchor:0;
         return (id&~max_entity_id)==prefix;
     }
+    // 角色和障碍物按宿主数组槽位稳定遍历，避免哈希顺序影响模拟。
+    static bool less(const auto& a,const auto& b)noexcept {
+        return std::tie(a.layer,a.payload,a.id)<std::tie(b.layer,b.payload,b.id);
+    }
 };
-using CellGrid=gamekit::spatial::CellGrid<SceneLayers>;
-using CellEntry=gamekit::spatial::CellEntry<Layer>;
+using SceneIndex=gamekit::spatial::SpatialIndex<SceneLayers,std::size_t>;
 }

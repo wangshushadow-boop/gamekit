@@ -36,15 +36,15 @@ void WorldSystem::plant(const ActorRuntime& player){
     const auto p=player.pose.p;
     if(water_at(p)){say(NAUTILUS_TOO_CLOSE);return;}
     const auto range=std::max(1.3,spatial_system_.obstacle_extent()+.55);
-    for(const auto& hit:spatial_system_.cells().nearby(p,range,layer(Layer::building)|layer(Layer::bush))){
-        const double gap=hit.layer==Layer::bush?1.3:building_radius(buildings().at(hit.slot).kind)+.55;
+    for(const auto& hit:spatial_system_.cells().range_candidates(p,range,layer(Layer::building)|layer(Layer::bush))){
+        const double gap=hit.layer==Layer::bush?1.3:building_radius(buildings().at(hit.payload).kind)+.55;
         if(distance(p,hit.position)<gap){say(NAUTILUS_TOO_CLOSE);return;}
     }
     if(bushes_.size()>=max_bushes){say(NAUTILUS_GARDEN_FULL);return;}
     // 先预留内存再消耗物品，失败不会丢失浆果。
     bushes_.reserve(bushes_.size()+1);active_bushes_.reserve(active_bushes_.size()+1);
     SceneEntities::Reservation bush(entities_,EntityKind::bush);
-    spatial_system_.cells().put(bush.id(),Layer::bush,p,bushes_.size());
+    spatial_system_.cells().put(bush.id(),p,Layer::bush,bushes_.size());
     bool paid=false;
     try{paid=assets_.take_item(player.id,"nautilus_seed")||assets_.take_item(player.id,"nautilus_berry");}
     catch(...){spatial_system_.cells().erase(bush.id());throw;}
@@ -86,7 +86,7 @@ void WorldSystem::advance_cooldowns(double dt,double growth){
 }
 // 落刀时重新按实体编号解析并验证，目标消失或冷却时不能采到其他资源。
 void WorldSystem::collect_resource(const ActorRuntime& player,EntityId id,bool directional){
-    const auto slot=spatial_system_.cells().slot(id,Layer::resource);
+    const auto slot=spatial_system_.cells().payload(id,Layer::resource);
     if(!slot){say(NAUTILUS_RESOURCE_MISSING);return;}
     const auto index=*slot;
     auto& resource=resources_.at(index);
@@ -106,10 +106,10 @@ bool WorldSystem::clear_building_site(Vec3 p,double radius)const{
     if (water_at(p) || distance(p, Pose{}.p) < radius + .5) return false;
     const auto mask=layer(Layer::scenery)|layer(Layer::resource)|layer(Layer::bush);
     const auto range=radius+std::max(.55,spatial_system_.obstacle_extent()+.1);
-    for(const auto& hit:spatial_system_.cells().nearby(p,range,mask)){
+    for(const auto& hit:spatial_system_.cells().range_candidates(p,range,mask)){
         double gap=.55;
-        if(hit.layer==Layer::scenery)gap=scenery_.at(hit.slot).radius_m+.1;
-        if(hit.layer==Layer::resource)gap=resource_radius(resources_.at(hit.slot).kind)+.1;
+        if(hit.layer==Layer::scenery)gap=scenery_.at(hit.payload).radius_m+.1;
+        if(hit.layer==Layer::resource)gap=resource_radius(resources_.at(hit.payload).kind)+.1;
         if(distance(p,hit.position)<radius+gap)return false;
     }
     return true;

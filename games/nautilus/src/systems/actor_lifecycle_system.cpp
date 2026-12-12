@@ -148,7 +148,7 @@ bool ActorLifecycleSystem::random_combatant_pose(Pose& pose,uint32_t salt,bool n
         const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
         if(!safe_spawn(p)||distance(p,Pose{}.p)<safe_distance)continue;
         bool occupied=false;
-        for(const auto& hit:spatial_system_.cells().nearby(p,5,layer(Layer::actor)|layer(Layer::building))){
+        for(const auto& hit:spatial_system_.cells().range_candidates(p,5,layer(Layer::actor)|layer(Layer::building))){
             if(distance(p,hit.position)<(hit.layer==Layer::actor?3.:5.)){occupied=true;break;}
         }
         if(occupied)continue;
@@ -160,10 +160,10 @@ bool ActorLifecycleSystem::safe_spawn(Vec3 p) const{
     if(world_.water_at(p)||distance(p,Pose{}.p)<12)return false;
     const auto mask=layer(Layer::nest)|layer(Layer::scenery)|layer(Layer::resource)|layer(Layer::bush);
     const auto padding=config_.player_radius_m+.2;
-    for(const auto& hit:spatial_system_.cells().nearby(p,std::max(3.,spatial_system_.obstacle_extent()+padding),mask)){
+    for(const auto& hit:spatial_system_.cells().range_candidates(p,std::max(3.,spatial_system_.obstacle_extent()+padding),mask)){
         double gap=hit.layer==Layer::nest?3.:1.;
-        if(hit.layer==Layer::scenery)gap=world_.scenery()[hit.slot].radius_m+padding;
-        if(hit.layer==Layer::resource)gap=resource_radius(world_.resources()[hit.slot].kind)+padding;
+        if(hit.layer==Layer::scenery)gap=world_.scenery()[hit.payload].radius_m+padding;
+        if(hit.layer==Layer::resource)gap=resource_radius(world_.resources()[hit.payload].kind)+padding;
         if(distance(p,hit.position)<gap)return false;
     }
     return true;

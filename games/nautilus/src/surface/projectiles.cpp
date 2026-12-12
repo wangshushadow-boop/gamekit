@@ -28,17 +28,17 @@ SurfaceCombatExecutor::ArrowContact SurfaceCombatExecutor::trace_arrow(ActorId s
         ray.actor(actor.id,hurt_body(actor),include_shields?guard_shape(actor,scale(direction,-1)):std::nullopt);
     }
     const auto mask=layer(Layer::scenery)|layer(Layer::resource)|layer(Layer::building);
-    for(const auto& hit:spatial_system_.cells().nearby(center,reach(spatial_system_.obstacle_extent()),mask)){
+    for(const auto& hit:spatial_system_.cells().range_candidates(center,reach(spatial_system_.obstacle_extent()),mask)){
         const auto base=scale(hit.position,config_.radius+planet_.height(hit.position));
         if(hit.layer==Layer::scenery){
-            const auto& s=scenery_.at(hit.slot);
+            const auto& s=scenery_.at(hit.payload);
             ray.obstacle(base,s.p,s.radius_m,scenery_height(s));
         }else if(hit.layer==Layer::resource){
-            const auto& r=resources_.at(hit.slot);
+            const auto& r=resources_.at(hit.payload);
             const double radius=spatial_system_.resource_radius(r.kind);
             ray.obstacle(base,r.p,radius,resource_height(r.kind,radius));
         }else{
-            const auto& b=buildings_.at(hit.slot);
+            const auto& b=buildings_.at(hit.payload);
             const double radius=spatial_system_.building_radius(b.kind);
             ray.obstacle(base,b.p,radius,building_height(radius));
         }
@@ -74,7 +74,7 @@ void SurfaceCombatExecutor::loose_arrow(const ActorRuntime& player,const Ability
     SceneEntities::Reservation arrow(entities_,EntityKind::projectile);
     arrows_.push_back({{arrow.id(),origin,direction},source_id,projectile.speed_mps*std::lerp(projectile.min_speed_factor,1.,charge),
         action_system_.attack_range(player),combat.attack_damage_scale_*std::lerp(projectile.min_damage_factor,projectile.max_damage_factor,charge),combat.attack_impact_scale_,source.at("attack"),combat.attack_debug_.serial,combat.attack_gear_,0.,projectile.embedded_s});
-    try{spatial_system_.cells().put(arrow.id(),Layer::projectile,normalized(origin));}
+    try{spatial_system_.cells().put(arrow.id(),normalized(origin),Layer::projectile);}
     catch(...){arrows_.pop_back();throw;}
     arrow.commit();
 }
@@ -95,7 +95,7 @@ void SurfaceCombatExecutor::advance_arrows(double dt){
         if(!source){arrow.remaining=0;continue;}
         const auto contact=trace_arrow(arrow.source,flight.p,flight.direction,step);
         flight.p=along(flight.p,flight.direction,contact.distance);
-        spatial_system_.cells().put(flight.id,Layer::projectile,normalized(flight.p));
+        spatial_system_.cells().put(flight.id,normalized(flight.p),Layer::projectile);
         arrow.remaining-=step;
         if(contact.hit)arrow.remaining=0;
         if(contact.actor){

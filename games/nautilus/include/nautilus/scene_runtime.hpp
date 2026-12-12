@@ -16,15 +16,17 @@ public:
     virtual ~SceneRuntime()=default;
     virtual uint64_t tick()const noexcept=0;
     virtual uint64_t movement_ack(uint64_t session)const=0;
-    const CellGrid& cells()const noexcept{return cells_;}
+    const SceneIndex& cells()const noexcept{return cells_;}
     SceneKind kind()const noexcept{return kind_;}
 protected:
     SceneRuntime(SceneKind kind,const std::filesystem::path& root,Config profile,ItemIds ids)
         :scheduler_(load_performance_config(root/"templates/performance.yaml")),
-         cells_(scheduler_.config().cell_m,kind==SceneKind::surface?profile.radius:0,scheduler_.config().spatial_index),
+         cells_(kind==SceneKind::surface?gamekit::spatial::Space{SphericalSpace{profile.radius}}
+                                        :gamekit::spatial::Space{CartesianSpace{}},
+                scheduler_.config().cell_m,scheduler_.config().spatial_index),
          domain_(root,std::move(profile),std::move(ids)),kind_(kind){}
     SystemScheduler scheduler_;
-    CellGrid cells_;
+    SceneIndex cells_;
     CharacterDomain domain_;
 private:
     friend class GameHost;

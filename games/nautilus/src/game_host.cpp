@@ -86,7 +86,7 @@ EntityId GameHost::spawn_drop(InstanceAddress owner,Drop data){
     try{
         auto it=drops_.emplace(id,std::move(data)).first;
         if(scenes_.active(owner.instance_id))
-            runtime(owner.instance_id).cells_.put(id,Layer::drop,spatial_position(it->second.placement));
+            runtime(owner.instance_id).cells_.put(id,spatial_position(it->second.placement),Layer::drop);
     }catch(...){drops_.erase(id);entities_->retire(id,{EntityKind::drop,owner.instance_id});throw;}
     return id;
 }
@@ -335,7 +335,7 @@ void GameHost::apply_rules(const std::filesystem::path& root,const std::string& 
         const auto config=load_performance_config(root/path);
         if(validate_only)return;
         // 在帧间一次性发布新网格，保留全部图层和在途实体。
-        std::vector<std::pair<SceneRuntime*,CellGrid>> prepared;
+        std::vector<std::pair<SceneRuntime*,SceneIndex>> prepared;
         scenes_.for_each_active([&](uint64_t id){
             auto& scene=runtime(id);
             auto& cells=prepared.emplace_back(&scene,scene.cells_).second;

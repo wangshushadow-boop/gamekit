@@ -439,7 +439,7 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt){
         if(a.kind==NAUTILUS_RABBIT){
             // 感知与决策可能跨步，缓存只保存实体编号，每次使用前在所属实例重新定位。
             const auto& grid=step.spatial.cells();
-            const auto food_slot=a.ai_food?grid.slot(*a.ai_food,Layer::bush):std::nullopt;
+            const auto food_slot=a.ai_food?grid.payload(*a.ai_food,Layer::bush):std::nullopt;
             const bool invalid_food=a.ai_food&&(!food_slot||step.bushes[*food_slot].ready>0);
             const auto follow_index=step.actors.index_of(a.ai_follow);
             const bool invalid_follow=a.ai_follow&&(!follow_index||!step.actors[*follow_index].player_controlled());

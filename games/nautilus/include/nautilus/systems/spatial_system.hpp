@@ -11,10 +11,10 @@ namespace nautilus {
 // 维护派生空间索引与引擎几何接口，不拥有角色、资源或建筑的权威数据。
 class SpatialSystem {
 public:
-    SpatialSystem(const Config& config,const SystemScheduler& scheduler,Profiler& profiler,CellGrid& cells)
+    SpatialSystem(const Config& config,const SystemScheduler& scheduler,Profiler& profiler,SceneIndex& cells)
         :config_(config),scheduler_(scheduler),profiler_(profiler),cells_(cells){}
-    CellGrid& cells()noexcept{return cells_;}
-    const CellGrid& cells()const noexcept{return cells_;}
+    SceneIndex& cells()noexcept{return cells_;}
+    const SceneIndex& cells()const noexcept{return cells_;}
     std::span<const size_t> observers()const noexcept{return observers_;}
     void register_actor(const ActorRuntime& actor,size_t slot);
     void remove_actor(ActorId id);
@@ -47,7 +47,7 @@ private:
     const Config& config_;
     const SystemScheduler& scheduler_;
     Profiler& profiler_;
-    CellGrid& cells_;
+    SceneIndex& cells_;
     std::vector<size_t> observers_;
     size_t scenery_count_=0,resource_count_=0;
     bool obstacles_dirty_=true;

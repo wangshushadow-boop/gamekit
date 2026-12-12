@@ -42,15 +42,15 @@ public:
     const std::vector<nautilus_motion_collider>& rows;
     const std::vector<nautilus_motion_obstacle>& resources;
     const std::vector<uint8_t>& cooldowns;
-    CellGrid cells;
+    SceneIndex cells;
 
     SurfaceActorPrediction(SurfacePredictionRules r,ActorPredictionState snapshot,PlanetCollisionScene& world,
         const std::vector<nautilus_motion_collider>& visible_rows,const std::vector<nautilus_motion_obstacle>& resource_rows,
         const std::vector<uint8_t>& ready,const PerformanceConfig& performance)
         :rules(r),core(r.config,r.weapons,r.abilities,r.policies,r.status,surface_spatial_rules(r.config.radius),std::move(snapshot)),
          collision(world),rows(visible_rows),resources(resource_rows),cooldowns(ready),
-         cells(performance.cell_m,r.config.radius,performance.spatial_index){
-        for(size_t i=0;i<resources.size();++i)cells.put(resources[i].id,Layer::resource,resources[i].p,i);
+         cells(SphericalSpace{r.config.radius},performance.cell_m,performance.spatial_index){
+        for(size_t i=0;i<resources.size();++i)cells.put(resources[i].id,resources[i].p,Layer::resource,i);
         sync_targets();
         core.set_world_query(world_query());
     }
@@ -68,12 +68,12 @@ public:
             body.pose={row.up,toward(row.up,{0,0,-1})};
             surface_height(body)=std::max(0.,std::sqrt(dot(row.base,row.base))-rules.config.radius-collision.height(row.up));sync_surface_motion(body);
             visible.push_back({row.id,row.kind,row.mode,body,row.attackable!=0});
-            cells.put(row.id,Layer::actor,row.up,i);
+            cells.put(row.id,row.up,Layer::actor,i);
         }
         core.sync_targets(visible);
     }
     const nautilus_motion_collider* row(ActorId id)const noexcept{
-        const auto i=cells.slot(id,Layer::actor);return i?&rows[*i]:nullptr;
+        const auto i=cells.payload(id,Layer::actor);return i?&rows[*i]:nullptr;
     }
     SpatialFrame frame(const ActorRuntime& a)const noexcept{
         return surface_actor_frame(a,rules.config.radius,collision.height(a.pose.p));
@@ -97,18 +97,18 @@ public:
             [](const void* u,const ActorRuntime& a){return static_cast<const SurfaceActorPrediction*>(u)->frame(a);},
             [](const void* u,const ActorRuntime& a,ActorId id){return static_cast<const SurfaceActorPrediction*>(u)->target(a,id);},
             [](const void* u,Vec3 up,double range){
-                return static_cast<const SurfaceActorPrediction*>(u)->cells.ids_within(up,range,Layer::actor);
+                return static_cast<const SurfaceActorPrediction*>(u)->cells.ids_within(up,range,layer(Layer::actor));
             },
             [](const void* u,EntityId id)->std::optional<MotionResource>{
                 const auto& p=*static_cast<const SurfaceActorPrediction*>(u);
-                const auto slot=p.cells.slot(id,Layer::resource);
+                const auto slot=p.cells.payload(id,Layer::resource);
                 if(!slot)return {};
                 const auto i=*slot;
                 const auto& row=p.resources[i];
                 return MotionResource{row.p,surface_frame(row.p,p.rules.config.radius+p.collision.height(row.p)),row.radius,row.kind,p.cooldowns[i]==0};
             },
             [](const void* u,Vec3 up,double range){
-                return static_cast<const SurfaceActorPrediction*>(u)->cells.ids_within(up,range,Layer::resource);
+                return static_cast<const SurfaceActorPrediction*>(u)->cells.ids_within(up,range,layer(Layer::resource));
             },
             [](const void* u,const ActorRuntime& a,Vec3 origin,Vec3 direction,double length){
                 return static_cast<const SurfaceActorPrediction*>(u)->ray_distance(a,origin,direction,length);

@@ -18,7 +18,7 @@ bool SceneManager::activate(InstanceAddress address){
     if(!next)return false;
     // 休眠只保留权威状态，激活前按唯一归属重建掉落物的空间条目。
     for(const auto& [id,data]:drops_)if(entities_->lookup(id)->instance_id==address.instance_id)
-        next->cells_.put(id,Layer::drop,spatial_position(data.placement));
+        next->cells_.put(id,spatial_position(data.placement),Layer::drop);
     next->set_organizations(organizations_);
     auto active=next->active_data();
     auto [it,inserted]=scenes_.emplace(address.instance_id,std::move(next));

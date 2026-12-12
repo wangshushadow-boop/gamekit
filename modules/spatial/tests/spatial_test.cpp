@@ -1,24 +1,57 @@
-#include "gamekit/spatial/cell_grid.hpp"
-#include <cstdlib>
+#include "gamekit/spatial/spatial_index.hpp"
+#include <cmath>
+#include <numbers>
+#include <stdexcept>
+#include <vector>
+
 using namespace gamekit::spatial;
+namespace {
 enum class Group {store,route};
 struct Layers {
     using Layer=Group;
-    static constexpr size_t count=2;
+    static constexpr std::size_t count=2;
     static constexpr LayerMask default_mask=layer(Group::store);
-    static bool accepts(EntityId id,Group) { return id<100; }
+    static bool accepts(EntityId id,Group){return id<100;}
 };
+}
+
 int main(){
-    CellGrid<Layers> grid(1);
-    grid.put(7,Group::store,{-1,0,0},3);
-    grid.put(9,Group::route,{0,0,0});
-    if(grid.within({},1).size()!=1||grid.slot(7,Group::store)!=3)return 1;
-    grid.put(7,Group::store,{8,0,0});
-    grid.configure(3,false);
-    if(!grid.within({},1).empty()||grid.ids_within({},1,Group::route)!=std::vector<EntityId>{9})return 2;
-    try{grid.put(100,Group::store,{});return 3;}catch(const std::invalid_argument&){}
-    if(!grid.erase(9)||grid.erase(9))return 4;
-    CellGrid<Layers> sphere(2,10);
-    sphere.put(1,Group::store,{0,1,0});
-    if(!sphere.within({1,0,0},15).empty()||sphere.within({1,0,0},16).size()!=1)return 5;
+    SpatialIndex grid{CartesianSpace{},4.};
+    grid.put(9,{1,0,0});
+    grid.put(3,{-1,0,0});
+    grid.put(2,{3,3,3});
+    // 同一格内的点仅在粗筛时保留，最近点同距时取较小编号。
+    for(bool indexed:{true,false,true}){
+        grid.configure(4,indexed);
+        if(grid.range_candidates({},1).size()!=3||grid.within({},1).size()!=2)return 1;
+        if(grid.box_candidates({},{1,0,0}).size()!=2||grid.bounds({},{1,0,0}).size()!=1)return 2;
+        const auto hit=grid.nearest({},1);
+        if(!hit||hit->id!=3||grid.nearest({},.5))return 3;
+    }
+    grid.put(2,{.25,0,0});
+    const auto moved=grid.nearest({},1);
+    if(!moved||moved->id!=2||grid.size()!=3)return 4;
+    try{grid.configure(0,false);return 5;}catch(const std::invalid_argument&){}
+    if(grid.within({},1).size()!=3)return 6;
+
+    SpatialIndex<Layers,int> map{CartesianSpace{},1.};
+    map.put(7,{-1,0,0},Group::store,3);
+    map.put(9,{},Group::route);
+    if(map.within({},1).size()!=1||map.payload(7,Group::store)!=3)return 7;
+    map.put(7,{8,0,0},Group::store,4);
+    map.configure(3,false);
+    if(!map.within({},1).empty()||map.payload(7,Group::store)!=4)return 8;
+    if(map.ids_within({},1,layer(Group::route))!=std::vector<EntityId>{9})return 9;
+    try{map.put(100,{},Group::store);return 10;}catch(const std::invalid_argument&){}
+    if(!map.erase(9)||map.erase(9))return 11;
+
+    SpatialIndex sphere{SphericalSpace{10},2.};
+    sphere.put(1,{0,1,0});
+    // 两点弦长小于 15 米，弧长大于 15 米。
+    if(!sphere.within({1,0,0},15).empty()||sphere.within({1,0,0},16).size()!=1)return 12;
+    if(sphere.nearest({1,0,0},15)||!sphere.nearest({1,0,0},16))return 13;
+    if(sphere.bounds({-1,9,-1},{1,10,1}).size()!=1)return 14;
+    if(std::abs(sphere.distance({1,0,0},{0,1,0})-5*std::numbers::pi)>1e-10)return 15;
+    try{sphere.put(1,{});return 16;}catch(const std::invalid_argument&){}
+    if(sphere.within({0,1,0},0).size()!=1)return 17;
 }

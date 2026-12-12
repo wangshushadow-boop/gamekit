@@ -27,8 +27,8 @@ uint32_t ConstructionSystem::craft(const ActorRuntime& actor, uint32_t kind,bool
 bool ConstructionSystem::can_place(Vec3 p, uint32_t kind) const {
     const double radius = spatial_.building_radius(kind);
     if (!environment_.clear_building_site(p,radius)) return false;
-    for(const auto& hit:spatial_.cells().nearby(p,spatial_.obstacle_extent()+radius+.1,layer(Layer::building))){
-        const auto& building=buildings_.at(hit.slot);
+    for(const auto& hit:spatial_.cells().range_candidates(p,spatial_.obstacle_extent()+radius+.1,layer(Layer::building))){
+        const auto& building=buildings_.at(hit.payload);
         if(spatial_.distance(p,building.p)<spatial_.building_radius(building.kind)+radius+.1)return false;
     }
     return true;
@@ -66,7 +66,7 @@ uint32_t ConstructionSystem::place(const ActorRuntime& actor, uint32_t kind, dou
     auto [entry,inserted]=access_.emplace(building.id,BuildingAccess{org?0:actor.acting_player_id(),1,org,scope,1,{}});
     if(!inserted)throw std::logic_error("duplicate building access");
     try{
-        spatial_.cells().put(building.id,Layer::building,building.p,buildings_.size());
+        spatial_.cells().put(building.id,building.p,Layer::building,buildings_.size());
         if(!assets_.consume_one(actor.id,def->kit_item)){
             spatial_.cells().erase(building.id);access_.erase(entry);return NAUTILUS_NEED_MATERIALS;
         }
@@ -93,8 +93,8 @@ uint64_t ConstructionSystem::managed_organization(const ActorRuntime& actor)cons
 std::vector<nautilus_building>::const_iterator ConstructionSystem::nearest_building(Vec3 position,uint64_t id)const{
     auto best = buildings_.end();
     double nearest = config_.reach;
-    for(const auto& hit:spatial_.cells().nearby(position,nearest+spatial_.obstacle_extent(),layer(Layer::building))){
-        auto it=buildings_.begin()+hit.slot;
+    for(const auto& hit:spatial_.cells().range_candidates(position,nearest+spatial_.obstacle_extent(),layer(Layer::building))){
+        auto it=buildings_.begin()+hit.payload;
         if (id && id != it->id) continue;
         const double d = spatial_.distance(position, it->p) - spatial_.building_radius(it->kind);
         if (d <= nearest) {
@@ -123,7 +123,7 @@ uint32_t ConstructionSystem::remove(const ActorRuntime& actor, uint64_t id) {
     spatial_.cells().erase(best->id);
     access_.erase(best->id);
     for(auto it=buildings_.erase(best);it!=buildings_.end();++it)
-        spatial_.cells().put(it->id,Layer::building,it->p,size_t(it-buildings_.begin()));
+        spatial_.cells().put(it->id,it->p,Layer::building,size_t(it-buildings_.begin()));
     spatial_.invalidate_obstacles();
     return NAUTILUS_REMOVED;
 }
@@ -136,7 +136,7 @@ bool ConstructionSystem::restore(const PlanetProgress& state) {
             !valid_pose({b.p, b.f}) || !can_place(b.p, b.kind) ||
             std::any_of(buildings_.begin(), buildings_.end(), [&](const auto& existing) { return existing.id == b.id; }))
             return false;
-        spatial_.cells().put(b.id,Layer::building,b.p,buildings_.size());
+        spatial_.cells().put(b.id,b.p,Layer::building,buildings_.size());
         buildings_.push_back(b);
     }
     if(state.building_access.size()!=buildings_.size())return false;
