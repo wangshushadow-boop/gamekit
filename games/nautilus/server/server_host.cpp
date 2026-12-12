@@ -55,7 +55,8 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             if(clients.size()<64)clients.emplace_back(std::move(socket));
             else socket->close();
         }
-        std::vector<uint64_t> disconnected;
+        // 两次 harvest 之间没有新场景任务。同轮的登出、登录和迁移在一个结构检查点原子落盘。
+        std::set<uint64_t> checkpoint_scopes;
         std::erase_if(clients, [&](auto& c) {
             if(c.player.binding.session&&world.instance_busy(c.player.binding.address.instance_id))return false;
             auto waiting_for_target=[&](const net::Command& cmd){
@@ -68,18 +69,21 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                 const auto tuning_before=c.player.tuning_ack;
                 const bool joining=!c.player.binding.session;
                 const auto ok=joining?c.player.join(world,c.rtc.ticket==codes[0],c.rtc.credential):c.player.receive(world,rules,*cmd,fast);
-                // 权威资产结果或新身份发布之前必须完成持久化；失败直接停止宿主，
-                // 避免向客户端确认内存中已经变化、磁盘却没有提交的状态。
+                const auto target=c.player.binding.address.instance_id;
                 if(ok&&joining&&c.player.binding.session){
-                    store.checkpoint(world,{c.player.binding.address.instance_id});
+                    checkpoint_scopes.insert(target);
                 }else if(c.player.epoch!=before){
-                    store.checkpoint(world,{source,c.player.binding.address.instance_id});
+                    checkpoint_scopes.insert(source);
+                    checkpoint_scopes.insert(target);
                 }else if(c.player.tuning_ack!=tuning_before&&c.player.tuning_reply&&c.player.tuning_error.empty()){
-                    store.checkpoint(world);
+                    checkpoint_scopes.insert(0);
                 }else if(c.player.asset_committed){
-                    store.commit_asset(world,c.player.binding.player_id);
+                    // 结构改变之后不能先入队依赖新身份或新地址的增量，随检查点一起提交并拦截相关发布。
+                    if(checkpoint_scopes.empty())store.commit_asset(world,c.player.binding.player_id);
+                    else checkpoint_scopes.insert(cmd->operation()==net::Operation::O?0:target);
                 }else if(c.player.simulation_assets_committed){
-                    store.commit_simulation_assets(world);
+                    if(checkpoint_scopes.empty())store.commit_simulation_assets(world);
+                    else checkpoint_scopes.insert(target);
                 }
                 if(c.player.epoch!=before){
                     c.needs_map=true;c.interest={};c.pending_hits.clear();c.reset_action_feedback();c.rules_sent=0;
@@ -166,13 +170,12 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             const bool keep=poll_peer();
             if(!keep&&c.player.binding.session){
                 world.disconnect_player(c.player.binding.player_id);
-                disconnected.push_back(c.player.binding.address.instance_id);
+                checkpoint_scopes.insert(c.player.binding.address.instance_id);
             }
             if(!keep)c.rtc.signal->close();
             return !keep;
         });
-        // 同一轮断线只生成一个结构检查点，下一轮发布前仍由写队列统一确认。
-        if(!disconnected.empty())store.checkpoint(world,std::move(disconnected));
+        if(!checkpoint_scopes.empty())store.checkpoint(world,{checkpoint_scopes.begin(),checkpoint_scopes.end()});
     };
     run_loop(poll,[&](Clock::time_point){world.schedule_host();});
     world.collect_host(true);
