@@ -141,15 +141,15 @@ EquipmentError Loadouts::change(character::CharacterId id,Slot slot,inventory::I
     if(incoming) {
         auto bag=inventories_.get_snapshot(bag_id);
         if(!bag)return E::invalid_inventory;
-        auto item=std::find_if(bag.value.items.begin(),bag.value.items.end(),[&](const auto& x){return x.id==incoming;});
-        if(item==bag.value.items.end() || item->quantity!=1)return E::invalid_item;
+        const auto* item=bag.value.find_item(incoming);
+        if(!item || item->quantity!=1)return E::invalid_item;
         entry.definition=item->definition_id;
     }
     E failure=E::none;
     auto changed=gear_.change(id,index,std::move(entry),occupied,[&](const EquipmentDefinition* d){
         std::vector<character::Modifier> modifiers;
         if(d)for(const auto& m:d->modifiers)modifiers.push_back({source,m.attribute,convert(m.operation),m.value});
-        auto error=inventories_.exchange_items(bag_id,loadout.storage_id,incoming,outgoing,[&]{
+        auto error=inventories_.exchange_reserved(bag_id,loadout.storage_id,incoming,outgoing,[&]{
             if(characters_.replace_modifiers(id,source,modifiers)==CE::none)return true;
             failure=E::character_rejected;
             return false;

@@ -404,7 +404,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
     keys(n,{"schema_version","tick","world_id","next_item_id","next_entity_id","drops","universes","planets","scene_definitions","instances","generation","players","characters","relationships","asset_transactions","organizations","organization_members","organization_invites"},{"local_selection"});
     require(integer(n["schema_version"])==19);
-    const auto next_item=integer(n["next_item_id"],gamekit::inventory::InventoryManager::max_item_id+1);
+    const auto next_item=integer(n["next_item_id"],gamekit::inventory::ItemIdSequence::limit+1);
     const auto next_entity=integer(n["next_entity_id"],EntityRegistry::limit+1);require(next_entity);
     auto next=std::make_unique<GameHost>(root,next_item,next_entity);
     // 校验全世界持久实例唯一性及分配器水位，包括休眠场景。

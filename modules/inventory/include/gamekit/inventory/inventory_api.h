@@ -30,7 +30,8 @@ typedef struct inventory_item_snapshot {
 
 inventory_context* inventory_create_context(void);
 void inventory_destroy_context(inventory_context* context);
-inventory_error inventory_load_template(inventory_context* context, const char* path);
+inventory_error inventory_register_template(inventory_context* context, const char* id, const char* name,
+                                            const char* category, uint32_t max_stack, uint32_t unit_weight_g);
 inventory_error inventory_create(inventory_context* context, uint32_t max_slots, uint64_t max_weight_g, inventory_id* out_id);
 inventory_error inventory_destroy(inventory_context* context, inventory_id id);
 inventory_error inventory_get_info(const inventory_context* context, inventory_id id, inventory_info* out_info);

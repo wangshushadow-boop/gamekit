@@ -1,20 +1,43 @@
-# 背包模块 / Inventory
+# Inventory 背包
 
-v0.1：物品定义、堆叠、拆分、合并、容量、重量、跨容器转移；不依赖角色或装备。
+Inventory 管理物品定义、实例、容器和归属。玩家背包、仓库、商店库存和装备存储使用相同的库存规则。宿主决定访问权限、配方、定价与装备条件。
 
-用 `capture()` 保存容器和物品，再在注册了相同模板的空管理器中调用 `restore(snapshot, &error)`。`get_snapshot(id)` 只用于查询。恢复成功返回 `true`，错误码指针可省略。
+| CMake 目标 | 接入方式 |
+| --- | --- |
+| `gamekit::inventory` | C++20 核心，只依赖标准库。[统一入口](include/gamekit/inventory/inventory.hpp) |
+| `gamekit::inventory_yaml` | 开启 `GAMEKIT_INVENTORY_YAML` 后使用 [YAML 模板加载器](include/gamekit/inventory/template_loader.hpp)，需要 yaml-cpp 0.7+ |
+| `gamekit::inventory_api` | [原生 C 接口](include/gamekit/inventory/inventory_api.h)，可用 `GAMEKIT_INVENTORY_API=OFF` 关闭 |
 
-- [设计与接口](docs/design.md)
-- [C API](include/gamekit/inventory/inventory_api.h)
-- [铁剑](templates/example.yaml) / [面包](templates/bread.yaml)
+独立构建默认关闭 YAML，根工程为 Nautilus 开启 YAML。C 调用方可直接使用 `inventory_register_template` 注册定义。启用 YAML 后也可通过 [C 模板接口](include/gamekit/inventory/inventory_yaml_api.h) 读取文件。
 
-在仓库根目录运行：
+## 使用示例
 
-```bash
-./scripts/build.sh native
-./build/dev/modules/inventory/inventory_demo modules/inventory/templates
-./scripts/build.sh web
-./scripts/run_web.sh
+```cpp
+#include "gamekit/inventory/inventory.hpp"
+
+bool deposit() {
+    using namespace gamekit::inventory;
+    InventoryManager inventory;
+    if (inventory.register_template({1, "bread", "面包", "food", 20, 200}) != InventoryError::none)
+        return false;
+    const auto bag = inventory.create(8, 20000);
+    const auto store = inventory.create(16, 50000);
+    if (!bag || !store || inventory.add(bag.value, "bread", 25) != InventoryError::none)
+        return false;
+    return inventory.transfer(bag.value, store.value, "bread", 5) == InventoryError::none;
+}
 ```
 
-打开 http://localhost:8080/inventory.html 进行网页验证。管理器可整体恢复容器、实例、格位与编号序列。存储介质和跨模块事务由宿主选择。见[独立接入](../../examples/standalone/README.md)。
+`get_snapshot` 返回单个容器副本。`capture` 保存完整库存状态。先在空管理器注册相同的物品定义，再调用 `restore(state, &error)` 恢复。恢复失败时管理器保持原状。
+
+## 独立接入
+
+```sh
+cmake -S examples/standalone -B build/isolated/inventory -DMODULE=inventory
+cmake --build build/isolated/inventory
+ctest --test-dir build/isolated/inventory --output-on-failure
+```
+
+`inventory_demo` 默认使用内置定义。开启 YAML 后可传入 `modules/inventory/templates` 目录。`inventory_benchmark` 作为独立目标运行。
+
+[设计约束](docs/design.md) · [控制台示例](demo/main.cpp) · [测试与基准](tests/) · [物品模板](templates/bread.yaml)

@@ -4,6 +4,7 @@
 #include "nautilus/systems/gear_catalog.hpp"
 #include "nautilus/actor/actor_command.hpp"
 #include "gamekit/composition/loadouts.hpp"
+#include "gamekit/inventory/inventory_manager.hpp"
 #include "gamekit/economy/economy_manager.hpp"
 #include <array>
 #include <optional>
@@ -107,7 +108,7 @@ private:
         ++revision_;
         if(mutation_sink_)mutation_sink_(actor,operation,definition,item,quantity);
     }
-    std::optional<std::vector<gamekit::inventory::InventoryManager::Debit>> plan_debits(ActorId actor,std::span<const Material>)const;
+    std::optional<std::vector<gamekit::inventory::Debit>> plan_debits(ActorId actor,std::span<const Material>)const;
     bool restore_bags(ActorId actor,const CharacterData& saved);
     std::span<const uint64_t> bags_for(ActorId actor) const noexcept;
     gamekit::inventory::InventorySnapshot warehouse_snapshot(uint64_t building_id) const;

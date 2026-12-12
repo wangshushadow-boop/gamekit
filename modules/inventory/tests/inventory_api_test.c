@@ -1,11 +1,22 @@
 #include "gamekit/inventory/inventory_api.h"
+#ifdef GAMEKIT_INVENTORY_YAML
+#include "gamekit/inventory/inventory_yaml_api.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"%d: %s\n",__LINE__,#x);exit(1);}}while(0)
 int main(int argc,char** argv){
-    CHECK(argc==2);inventory_context* c=inventory_create_context();CHECK(c);
+    inventory_context* c=inventory_create_context();CHECK(c);
+#ifdef GAMEKIT_INVENTORY_YAML
+    CHECK(argc==2);
     CHECK(inventory_load_template(c,argv[1])==INVENTORY_OK);
+#else
+    (void)argc;
+    (void)argv;
+    CHECK(inventory_register_template(c,"bread","Bread","food",20,200)==INVENTORY_OK);
+#endif
+    CHECK(inventory_register_template(c,"bread","Bread","food",20,200)==INVENTORY_DUPLICATE_DEFINITION);
     inventory_id a=0,b=0;CHECK(inventory_create(c,4,10000,&a)==0 && inventory_create(c,1,1000,&b)==0);
     CHECK(inventory_add(c,a,"bread",25)==0);
     inventory_info info;CHECK(inventory_get_info(c,a,&info)==0 && info.used_slots==2 && info.weight_g==5000);

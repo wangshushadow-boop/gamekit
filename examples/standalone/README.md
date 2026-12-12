@@ -17,8 +17,8 @@ ctest --test-dir "$b" --output-on-failure --no-tests=error
 | movement、spatial | 仓库的 `common/` 值类型和数学函数 |
 | simulation | 核心无额外依赖，启用 `-DGAMEKIT_SIMULATION_EXECUTOR=ON` 时需要系统线程库 |
 | character | 纯数值核心用 `-DGAMEKIT_CHARACTER_YAML=OFF`，默认加载器和 C API 需要 yaml-cpp 0.7+ |
-| combat、ai | 核心仅依赖标准库，默认启用原生 C API。按需开启 `GAMEKIT_COMBAT_YAML` 或 `GAMEKIT_AI_YAML`，加载器需要 yaml-cpp 0.7+ |
-| inventory、equipment、economy | C 编译器、yaml-cpp 0.7+ |
+| combat、ai、inventory | 核心仅依赖标准库，默认启用原生 C API。按需开启 `GAMEKIT_COMBAT_YAML`、`GAMEKIT_AI_YAML` 或 `GAMEKIT_INVENTORY_YAML`，加载器需要 yaml-cpp 0.7+ |
+| equipment、economy | C 编译器、yaml-cpp 0.7+ |
 | physics | 默认使用 Jolt 5.3，通过 `CMAKE_PREFIX_PATH` 指定本地 SDK |
 
 仅验证物理接口替换时，可配置 `-DMODULE=physics -DGAMEKIT_PHYSICS_BACKEND=interface`，该模式不构建默认后端的示例和基准。[跨模块压测](../../composition/README.md)使用根工程。

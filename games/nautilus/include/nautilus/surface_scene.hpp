@@ -27,7 +27,6 @@
 #include "nautilus/systems/environment_system.hpp"
 #include "nautilus/core/session_events.hpp"
 #include "gamekit/character/character_manager.hpp"
-#include "gamekit/inventory/inventory_manager.hpp"
 #include "gamekit/composition/loadouts.hpp"
 #include "gamekit/spatial/spatial_query.hpp"
 #include "gamekit/economy/economy_manager.hpp"

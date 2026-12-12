@@ -1,39 +1,47 @@
-# 背包模块 v0.1
+# Inventory 设计
 
-独立管理物品定义、实例及容器归属，不依赖角色或装备。配置字段与 C++ 同名，YAML UTF-8 中文注释。
+## 所有权与边界
 
-- ItemDefinition：schema_version、id、name、category、max_stack、unit_weight_g。ID 等标识最多 63 个 ASCII 字符；整数重量以克计，max_stack > 0。
-- ItemInstance：uint64_t id、definition_id、quantity；一个实例只属于一个容器；同一 Context 内 ID 不复用。
-- InventorySnapshot：id、max_slots、max_weight_g、weight_g、items。每个堆占一个槽；重量上限允许为 0（只能装零重量物品）。初期 vector 存物品，unordered_map 管容器和定义，不引入 ECS。
+每个 `InventoryManager` 独立拥有物品定义、实例、容器、绑定和保留状态。管理器不可复制，由宿主串行调用。业务模块不相互依赖。换装和交易由组合层协调，游戏层处理权限、配方、消耗条件、显示和持久化。
+
+| 头文件 | 职责 |
+| --- | --- |
+| `types.hpp` | 编号、错误和 `Result<T>` |
+| `item.hpp` | 物品定义、实例和可共享的 `ItemIdSequence` |
+| `container.hpp` | 容器值快照、实例查找、已有堆空间查询 |
+| `transaction.hpp` | `Debit`、`Credit`、`StackPolicy` 和外部提交回调 |
+| `snapshot.hpp` | 可恢复的 `InventoryState` |
+| `inventory_manager.hpp` | 管理器及所有写入入口 |
+
+## 状态约束
+
+- `ItemDefinition` 使用版本 1。`id` 和 `category` 由 1 至 63 个 ASCII 字母、数字、下划线、点或连字符组成。`name` 非空，`max_stack` 大于零，`unit_weight_g` 是以克为单位的非负整数。更新定义须保持类别不变，先校验已有堆和总重，`validate_only` 为真时只校验。
+- 每个实例只属于一个容器，占用一个固定格位。数量在 1 到堆叠上限之间。格号从 0 开始，删除不压缩。`max_slots` 大于零。`weight_g` 等于各堆重量之和，不得超过 `max_weight_g`，上限为零时只能装零重量物品。
+- 实例编号从 1 递增，上限为 2^53 − 1。多个管理器可以共享发号序列，只有发号支持并发。不同序列只保证各自范围内的唯一性。
+- 容器必须为空才可销毁。`claim` 阻止重复绑定和销毁，`release_claim` 解除绑定。`create_reserved` 创建保留容器，普通写操作拒绝访问，`destroy_reserved` 只销毁空的保留容器。
+
+## 操作语义
 
 | 操作 | 规则 |
 | --- | --- |
-| create / destroy | 创建容器；仅空容器允许销毁 |
-| add | 同定义自动填充现有堆，再创建新堆；容量或重量不足时全部拒绝 |
-| remove | 精确移除数量，清空时删除实例 |
-| split | 拆出新堆，必须留有源堆剩余数量和空槽 |
-| merge | 同定义合并，超过最大堆叠的数量保留在源堆 |
-| transfer | 目标须有空槽，完整转移保持原 ID，部分转移生成新 ID；不自动合并 |
-| get_snapshot | 值拷贝，不暴露内部存储 |
+| `add`、`add_at` | 自动填充同定义的未满堆，再按格号从小到大放入新堆。指定格位时只允许在空格创建一堆 |
+| `remove`、`split`、`merge` | 精确扣减，清空后删除。拆分须保留源堆并分配新编号。合并只填满指定目标堆，余量留在源堆 |
+| `move_item` | 移动整堆到指定格位。可堆叠同类优先合并，满堆拒绝。其他物品交换位置。`UINT32_MAX` 表示首个空格 |
+| `transfer` 指定实例 | 默认 `StackPolicy::separate`，单独占格。`merge` 优先合堆。整堆转移有剩余独立堆时保留原编号，部分转移的新堆分配新编号。返回最后接收物品的堆编号 |
+| `transfer` 指定定义 | 按源容器中物品的顺序跨堆扣取，目标自动合堆。数量不足或无法完整放入时，两端均不变化 |
+| `apply_batch` | 先按实例扣减全部 `Debit`，再按定义放入全部 `Credit`，可跨多个容器 |
+| `exchange_reserved` | 普通容器与保留容器交换完整实例，编号 0 表示该方向没有物品。先腾空双方格位，再校验新重量。优先复用腾出的格位，可指定归还格位 |
 
-独立 InventoryManager 可以使用同一个 ItemIdSequence 分配不重复的物品编号。默认每个管理器拥有自己的序列。共享序列只保证并发发号安全，每份库存仍由单个写入方操作。批量事务在候选校验后预留编号，外部提交拒绝时不发布物品，预留编号允许留空。恢复时须先设置下一可用编号，跨库存重复检查由组合层负责。
+## 提交与恢复
 
-明确创建与消耗物品由调用者授权，转移、拆分、合并不得增发。业务失败无副作用，C++ 分配异常由 C API 捕获。重量以 uint64_t 校验上限，数量使用 uint32_t。初期串行调用。
+事务只复制涉及的容器，复用已注册的定义。通过校验后统一为新堆预留编号，再调用外部提交。回调须原子完成，不能重入同一管理器。拒绝或抛出异常时不发布任何候选物品，预留的编号允许留空。成功后只执行无异常的移动赋值。宿主负责跨模块提交顺序和幂等性。
 
-统一 C API 使用 opaque context、64 位 ID、显式错误码及调用者分配的缓冲区。inventory_info 为 32 字节；inventory_item_snapshot 为 88 字节（id 0、quantity 8、max_stack 12、unit_weight_g 16、slot_index 20、definition_id 24）。调用者先 get_info 再 get_items，缓冲区不足不写入。文本 UTF-8，definition_id 固定 64 字节含 NUL。WebAssembly 使用 BigInt、DataView；原生 C API 与 WASM 共用实现。
+`get_snapshot` 返回独立的 `InventorySnapshot`。`find_item` 返回的指针仅在这份副本存活且物品数组未被修改时有效。`can_stack` 只检查是否有同定义的未满堆，不判断重量或空格。
 
-控制台及网页分别验证两容器操作；随机固定种子测试总量守恒，基准测量 100 / 1000 / 10000 对容器的组合操作。
+`capture` 记录所有容器、绑定、保留集合和编号水位。`restore` 只接受已注册相同定义的空管理器，校验编号唯一性、格位、数量、重量和容器关系后一次替换，失败返回 `false` 并可输出错误码。共享序列须由宿主先初始化。`restore_at` 用于跨库存恢复已分配的实例，宿主负责跨域查重和关联状态恢复。
 
-## P3 组合扩展
+## C 与 WASM
 
-claim/release_claim 管理独占绑定；create_reserved/destroy_reserved 管理保留容器；exchange_items 对两个容器先准备完整实例双向交换，校验容量与重量后调用不重入的外部提交回调，成功后无异常提交。普通 C API 无新增写入保留容器的入口，原有接口保持兼容。详见 [装备设计](../../equipment/docs/design.md)。
+C 接口使用不透明上下文、64 位编号和显式错误码。先调用 `inventory_get_info`，再用调用方分配的缓冲区调用 `inventory_get_items`。容量不足时不写入。`inventory_info` 为 32 字节，`inventory_item_snapshot` 为 88 字节，`definition_id` 从偏移 24 开始，占 64 字节并以 NUL 结尾。WASM 共用 C 接口，JavaScript 使用 BigInt 读取 64 位整数。
 
-## 固定格子与多容器
-
-ItemInstance.slot_index 为固定位置，不随删除压缩。新堆分配首个空格。add_at 严格恢复指定格，move_item 支持空格移动、不同物品交换及同定义部分合并；跨容器重量、容量和实例归属原子校验。exchange_items 支持指定目标格，默认优先复用被交换出的格子。
-
-## 批量提交与恢复
-
-`apply_batch` 只为涉及的容器准备副本，校验完全部扣减和新增后才执行外部提交。回调须原子且不可重入。失败不会发布候选物品。C 接口可调用 `inventory_move_item` 指定目标格。
-
-`capture` 返回容器、保留和绑定集合及编号水位。`restore` 在已注册模板的空管理器中校验实例唯一性、格位、堆叠、总重和引用。共享序列需宿主预先初始化，恢复不会回退它。宿主负责一起恢复关联的绑定关系。物品图标由展示层按定义 ID 查找。
+单元测试和基准源码都在 `tests/`。基准分别测量 100、1000、10000 对容器的创建、添加、转移和快照操作，独立运行并报告 30 次采样的耗时分位数。

@@ -27,15 +27,17 @@ endforeach()
 
 # 背包使用同一 SDK、独立 WASM 模块，不依赖角色模块。
 set(INVENTORY_DIR "${GAMEKIT_ROOT}/modules/inventory")
-add_executable(inventory "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp" "${INVENTORY_DIR}/src/inventory_api.cpp")
-target_include_directories(inventory PRIVATE "${INVENTORY_DIR}/include")
-target_link_libraries(inventory PRIVATE yaml-cpp::yaml-cpp)
+set(GAMEKIT_INVENTORY_YAML ON)
+set(GAMEKIT_INVENTORY_API OFF)
+add_subdirectory("${INVENTORY_DIR}" inventory_core EXCLUDE_FROM_ALL)
+add_executable(inventory "${INVENTORY_DIR}/src/inventory_api.cpp")
+target_link_libraries(inventory PRIVATE gamekit::inventory_yaml)
 set_target_properties(inventory PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
 target_link_options(inventory PRIVATE
     --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createInventoryModule"
     "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
     "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
-    "-sEXPORTED_FUNCTIONS=['_inventory_create_context','_inventory_destroy_context','_inventory_load_template','_inventory_create','_inventory_destroy','_inventory_get_info','_inventory_get_item_stride','_inventory_get_items','_inventory_add','_inventory_move_item','_inventory_remove','_inventory_split','_inventory_merge','_inventory_transfer','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_inventory_create_context','_inventory_destroy_context','_inventory_register_template','_inventory_load_template','_inventory_create','_inventory_destroy','_inventory_get_info','_inventory_get_item_stride','_inventory_get_items','_inventory_add','_inventory_move_item','_inventory_remove','_inventory_split','_inventory_merge','_inventory_transfer','_malloc','_free']"
     "SHELL:--embed-file \"${INVENTORY_DIR}/templates/example.yaml@/templates/example.yaml\""
     "SHELL:--embed-file \"${INVENTORY_DIR}/templates/bread.yaml@/templates/bread.yaml\""
 )
@@ -47,17 +49,17 @@ endforeach()
 set(EQUIPMENT_DIR "${GAMEKIT_ROOT}/modules/equipment")
 add_executable(equipment
     "${CHARACTER_DIR}/src/character_api.cpp" bindings/character_projection.cpp
-    "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp" "${INVENTORY_DIR}/src/inventory_api.cpp"
+    "${INVENTORY_DIR}/src/inventory_api.cpp"
     "${EQUIPMENT_DIR}/src/equipment_manager.cpp" "${EQUIPMENT_DIR}/src/template_loader.cpp" "${GAMEKIT_ROOT}/composition/src/loadouts.cpp" "${GAMEKIT_ROOT}/composition/src/loadout_api.cpp"
 )
-target_include_directories(equipment PRIVATE "${GAMEKIT_ROOT}/composition/include" "${INVENTORY_DIR}/include" "${EQUIPMENT_DIR}/include")
-target_link_libraries(equipment PRIVATE gamekit::character_yaml yaml-cpp::yaml-cpp)
+target_include_directories(equipment PRIVATE "${GAMEKIT_ROOT}/composition/include" "${EQUIPMENT_DIR}/include")
+target_link_libraries(equipment PRIVATE gamekit::character_yaml gamekit::inventory_yaml yaml-cpp::yaml-cpp)
 set_target_properties(equipment PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
 target_link_options(equipment PRIVATE
     --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createEquipmentModule"
     "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
     "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
-    "-sEXPORTED_FUNCTIONS=['_character_create_context','_character_destroy_context','_character_load_template','_character_create','_demo_character_get_snapshot_stride','_demo_character_get_snapshots','_demo_character_apply_health_delta','_demo_character_apply_stamina_delta','_inventory_create_context','_inventory_destroy_context','_inventory_load_template','_inventory_create','_inventory_destroy','_inventory_get_info','_inventory_get_item_stride','_inventory_get_items','_inventory_add','_inventory_move_item','_inventory_remove','_inventory_split','_inventory_merge','_inventory_transfer','_equipment_create_context','_equipment_destroy_context','_equipment_load_template','_equipment_attach','_equipment_detach','_equipment_equip','_equipment_unequip','_equipment_swap','_equipment_get_loadout_stride','_equipment_get_loadout','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_character_create_context','_character_destroy_context','_character_load_template','_character_create','_demo_character_get_snapshot_stride','_demo_character_get_snapshots','_demo_character_apply_health_delta','_demo_character_apply_stamina_delta','_inventory_create_context','_inventory_destroy_context','_inventory_register_template','_inventory_load_template','_inventory_create','_inventory_destroy','_inventory_get_info','_inventory_get_item_stride','_inventory_get_items','_inventory_add','_inventory_move_item','_inventory_remove','_inventory_split','_inventory_merge','_inventory_transfer','_equipment_create_context','_equipment_destroy_context','_equipment_load_template','_equipment_attach','_equipment_detach','_equipment_equip','_equipment_unequip','_equipment_swap','_equipment_get_loadout_stride','_equipment_get_loadout','_malloc','_free']"
     "SHELL:--embed-file \"${CHARACTER_DIR}/templates/example.yaml@/character/example.yaml\""
     "SHELL:--embed-file \"${INVENTORY_DIR}/templates/example.yaml@/inventory/example.yaml\""
     "SHELL:--embed-file \"${INVENTORY_DIR}/templates/bread.yaml@/inventory/bread.yaml\""
@@ -120,14 +122,14 @@ set_property(TARGET ai APPEND PROPERTY LINK_DEPENDS "${AI_DIR}/templates/example
 # Economy 支持独立钱包与定价；交易复用同一 WASM 的 Inventory。
 set(ECONOMY_DIR "${GAMEKIT_ROOT}/modules/economy")
 add_executable(economy "${GAMEKIT_ROOT}/composition/src/trade_api.cpp" "${ECONOMY_DIR}/src/economy_manager.cpp" "${ECONOMY_DIR}/src/template_loader.cpp" "${ECONOMY_DIR}/src/economy_api.cpp"
-    "${INVENTORY_DIR}/src/inventory_manager.cpp" "${INVENTORY_DIR}/src/template_loader.cpp" "${INVENTORY_DIR}/src/inventory_api.cpp")
-target_include_directories(economy PRIVATE "${GAMEKIT_ROOT}/composition/include" "${ECONOMY_DIR}/include" "${INVENTORY_DIR}/include")
-target_link_libraries(economy PRIVATE yaml-cpp::yaml-cpp)
+    "${INVENTORY_DIR}/src/inventory_api.cpp")
+target_include_directories(economy PRIVATE "${GAMEKIT_ROOT}/composition/include" "${ECONOMY_DIR}/include")
+target_link_libraries(economy PRIVATE gamekit::inventory_yaml yaml-cpp::yaml-cpp)
 set_target_properties(economy PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
 target_link_options(economy PRIVATE --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createEconomyModule"
     "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
     "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
-    "-sEXPORTED_FUNCTIONS=['_economy_create_context','_economy_destroy_context','_economy_register_currency','_economy_load_template','_economy_create_wallet','_economy_destroy_wallet','_economy_get_balance','_economy_deposit','_economy_withdraw','_economy_transfer','_economy_calculate_price','_economy_quote','_economy_buy','_economy_sell','_economy_get_ledger_count','_economy_get_record_stride','_economy_get_ledger','_inventory_create_context','_inventory_destroy_context','_inventory_load_template','_inventory_create','_inventory_get_info','_inventory_get_items','_inventory_add','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_economy_create_context','_economy_destroy_context','_economy_register_currency','_economy_load_template','_economy_create_wallet','_economy_destroy_wallet','_economy_get_balance','_economy_deposit','_economy_withdraw','_economy_transfer','_economy_calculate_price','_economy_quote','_economy_buy','_economy_sell','_economy_get_ledger_count','_economy_get_record_stride','_economy_get_ledger','_inventory_create_context','_inventory_destroy_context','_inventory_register_template','_inventory_load_template','_inventory_create','_inventory_get_info','_inventory_get_items','_inventory_add','_malloc','_free']"
     "SHELL:--embed-file \"${ECONOMY_DIR}/templates/example.yaml@/economy/example.yaml\""
     "SHELL:--embed-file \"${INVENTORY_DIR}/templates/bread.yaml@/economy/bread.yaml\"")
 set_property(TARGET economy APPEND PROPERTY LINK_DEPENDS "${ECONOMY_DIR}/templates/example.yaml;${INVENTORY_DIR}/templates/bread.yaml")

@@ -1,6 +1,9 @@
 #include "gamekit/inventory/inventory_api.h"
 #include "gamekit/inventory/inventory_manager.hpp"
+#ifdef GAMEKIT_INVENTORY_YAML
+#include "gamekit/inventory/inventory_yaml_api.h"
 #include "gamekit/inventory/template_loader.hpp"
+#endif
 #include <algorithm>
 #include <cstddef>
 #include <utility>
@@ -38,10 +41,19 @@ inventory_context* inventory_create_context(void) {
     try { return new inventory_context; } catch (...) { return nullptr; }
 }
 void inventory_destroy_context(inventory_context* c) { delete c; }
+inventory_error inventory_register_template(inventory_context* c, const char* id, const char* name,
+                                            const char* category, uint32_t max_stack, uint32_t unit_weight_g) {
+    if (!c || !id || !name || !category) return INVENTORY_INVALID_ARGUMENT;
+    return guard([&] {
+        return code(c->manager.register_template({1, id, name, category, max_stack, unit_weight_g}));
+    });
+}
+#ifdef GAMEKIT_INVENTORY_YAML
 inventory_error inventory_load_template(inventory_context* c,const char* path) {
     if (!c || !path || !*path) return INVENTORY_INVALID_ARGUMENT;
     return guard([&]{auto r=load_template(std::filesystem::u8path(path)); return r?code(c->manager.register_template(std::move(r.value))):code(r.error);});
 }
+#endif
 inventory_error inventory_create(inventory_context* c,uint32_t slots,uint64_t weight,inventory_id* out) {
     if (!c || !out) return INVENTORY_INVALID_ARGUMENT;
     return guard([&]{auto r=c->manager.create(slots,weight); if(r)*out=r.value; return code(r.error);});

@@ -34,7 +34,7 @@ int main(int argc,char** argv){
     auto snapshot=inventory.get_snapshot(stock).value;uint32_t count=0;for(auto& i:snapshot.items)count+=i.quantity;
     CHECK(count==17&&m.balance(p).value+m.balance(s).value==600);
     const auto before=inventory.get_snapshot(bag).value;
-    CHECK(inventory.transfer_quantity(bag,stock,"bread",2,[]{return false;})==inv::InventoryError::invalid_argument);
+    CHECK(inventory.transfer(bag,stock,"bread",2,[]{return false;})==inv::InventoryError::invalid_argument);
     CHECK(inventory.get_snapshot(bag).value.items[0].quantity==before.items[0].quantity);
     CHECK(m.ledger_count()==5);
     std::array<Record,4> ledger{};uint32_t written=0;

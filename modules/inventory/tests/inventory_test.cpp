@@ -1,4 +1,4 @@
-#include "gamekit/inventory/inventory_manager.hpp"
+#include "gamekit/inventory/inventory.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <random>
@@ -23,7 +23,7 @@ int main(){
             InventoryManager local(sequence);
             CHECK(local.register_template(sword)==E::none);
             auto bag=local.create(100,200000).value;
-            const InventoryManager::Credit credit{bag,"iron_sword",1};
+            const Credit credit{bag,"iron_sword",1};
             for(unsigned i=0;i<50;++i){
                 CHECK(local.add(bag,"iron_sword",1)==E::none);
                 CHECK(local.apply_batch({},std::span(&credit,1))==E::none);
@@ -96,6 +96,44 @@ int main(){
     CHECK(m.get_snapshot(q).value.items.back().id==bread_id&&m.get_snapshot(tiny).value.items.empty());
     CHECK(m.move_item(q,bread_id,p,8)==E::slots_full);
     CHECK(m.get_snapshot(q).value.items.back().slot_index==1);
+    // 跨容器先填满已有堆，剩余整堆保留原编号，不额外发号。
+    {
+        InventoryManager bags;
+        CHECK(bags.register_template(bread)==E::none);
+        const auto left=bags.create(3,10000).value,right=bags.create(2,10000).value;
+        CHECK(bags.add(left,"bread",25)==E::none && bags.add(right,"bread",18)==E::none);
+        const auto original=bags.get_snapshot(left).value;
+        const auto first=original.items.front().id, next=bags.next_item_id();
+        const auto moved=bags.transfer(left,right,first,20,StackPolicy::merge);
+        CHECK(moved && moved.value==first && bags.next_item_id()==next);
+        const auto received=bags.get_snapshot(right).value;
+        CHECK(received.find_item(first) && received.find_item(first)->quantity==18);
+        CHECK(received.weight_g==7600 && received.can_stack(bread));
+        // 目标只能再接收 2 个，不能留下部分合堆。
+        CHECK(bags.transfer(left,right,original.items.back().id,5,StackPolicy::merge).error==E::slots_full);
+        CHECK(bags.get_snapshot(right).value.weight_g==7600 && bags.get_snapshot(left).value.weight_g==1000);
+        CHECK(bags.transfer(right,left,"bread",21)==E::none);
+        CHECK(bags.get_snapshot(left).value.weight_g==5200 && bags.get_snapshot(right).value.weight_g==3400);
+
+        const auto storage=bags.create_reserved(1,10000).value;
+        CHECK(bags.exchange_reserved(right,storage,first,0,[]{return false;})==E::invalid_argument);
+        CHECK(bags.get_snapshot(storage).value.items.empty() && bags.get_snapshot(right).value.weight_g==3400);
+        CHECK(bags.exchange_reserved(right,left,first,0,[]{return true;})==E::invalid_argument);
+        CHECK(bags.exchange_reserved(right,storage,first,0,[]{return true;})==E::none);
+        CHECK(bags.remove(storage,first,1)==E::invalid_argument && bags.destroy_reserved(storage)==E::not_empty);
+        CHECK(bags.exchange_reserved(right,storage,0,first,[]{return true;},1)==E::none);
+        CHECK(bags.get_snapshot(right).value.items.front().slot_index==1);
+        CHECK(bags.destroy_reserved(storage)==E::none);
+
+        auto heavier=bread;
+        heavier.unit_weight_g=400;
+        CHECK(bags.replace_template(heavier,false)==E::weight_limit);
+        CHECK(bags.get_definition("bread").value.unit_weight_g==200);
+        heavier.unit_weight_g=300;
+        CHECK(bags.replace_template(heavier,true)==E::none && bags.get_snapshot(left).value.weight_g==5200);
+        CHECK(bags.replace_template(heavier,false)==E::none && bags.get_snapshot(left).value.weight_g==7800);
+    }
+
     // 固定随机种子验证拆分、合并与转移不增发物品。
     auto x=m.create(64,100000).value,y=m.create(64,100000).value;
     CHECK(m.add(x,"bread",100)==E::none);

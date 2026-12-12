@@ -1,4 +1,5 @@
 #include "gamekit/composition/trade_api.h"
+#include "gamekit/inventory/inventory_yaml_api.h"
 #include <stdio.h>
 #include <stdlib.h>
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"%d: %s\n",__LINE__,#x);exit(1);}}while(0)

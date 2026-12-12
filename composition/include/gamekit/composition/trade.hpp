@@ -3,8 +3,8 @@
 #include "gamekit/inventory/inventory_manager.hpp"
 namespace gamekit::composition {
 inline bool deliver_items(inventory::InventoryManager& bags,const economy::Record& record){
-    return bags.transfer_quantity(record.source_ref,record.target_ref,record.item_definition_id,
-        record.quantity,[]{return true;})==inventory::InventoryError::none;
+    return bags.transfer(record.source_ref,record.target_ref,record.item_definition_id,
+        record.quantity)==inventory::InventoryError::none;
 }
 inline economy::Error trade(economy::EconomyManager& market,inventory::InventoryManager& bags,
     uint64_t request,std::string_view shop,std::string_view item,uint32_t operation,uint32_t quantity,

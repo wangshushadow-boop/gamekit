@@ -72,19 +72,14 @@ nautilus_error InventorySystem::transfer_warehouse(ActorId actor,uint64_t buildi
     for(const auto source:sources){
         const auto snap=inventory_.get_snapshot(source);
         if(!snap)throw std::logic_error("读取物品来源失败");
-        const auto item=std::find_if(snap.value.items.begin(),snap.value.items.end(),[id](const auto& row){return row.id==id;});
-        if(item==snap.value.items.end())continue;
+        const auto* item=snap.value.find_item(id);
+        if(!item)continue;
         if(quantity>item->quantity)return NAUTILUS_NO_MATERIALS;
         const auto targets=deposit?std::vector<uint64_t>{ensure_warehouse(building_id,storage,level)}:preferred_bags(actor,item->definition_id);
         for(const auto target:targets){
-            E error;
-            if(gear_index(item->definition_id)>=0){
-                // 装备必须转移完整的原实例，以便取回后仍可绑定快捷栏。
-                error=inventory_.transfer(source,target,item->id,quantity).error;
-            }else{
-                // 同一确切源实例与目标合并在底层事务中一次提交。
-                error=inventory_.transfer_stack(source,target,id,quantity);
-            }
+            // 装备保留原实例和快捷栏绑定，普通物资优先填充已有堆。
+            const auto policy=gear_index(item->definition_id)>=0?inv::StackPolicy::separate:inv::StackPolicy::merge;
+            const auto error=inventory_.transfer(source,target,id,quantity,policy).error;
             if(error==E::none){changed(actor,deposit?"deposit":"withdraw",item->definition_id,id,quantity);return NAUTILUS_OK;}
             if(error!=E::slots_full&&error!=E::weight_limit)return NAUTILUS_DENIED;
         }

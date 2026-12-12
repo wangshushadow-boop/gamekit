@@ -269,8 +269,7 @@ std::vector<uint64_t> InventorySystem::preferred_bags(ActorId actor,std::string_
     // 优先未满的同种堆，再尝试其余背包；同优先级保持玩家顺序。
     const auto d=value(inventory_.get_definition(item));
     std::stable_partition(order.begin(),order.end(),[&](auto bag){
-        const auto snapshot=value(inventory_.get_snapshot(bag));
-        return std::any_of(snapshot.items.begin(),snapshot.items.end(),[&](const auto& row){return row.definition_id==item&&row.quantity<d.max_stack;});
+        return value(inventory_.get_snapshot(bag)).can_stack(d);
     });
     return order;
 }
@@ -283,10 +282,10 @@ inv::InventoryError InventorySystem::give(ActorId actor,std::string_view item,ui
     }
     return error;
 }
-std::optional<std::vector<inv::InventoryManager::Debit>> InventorySystem::plan_debits(ActorId actor,std::span<const Material> materials)const{
+std::optional<std::vector<inv::Debit>> InventorySystem::plan_debits(ActorId actor,std::span<const Material> materials)const{
     std::map<std::string_view,uint64_t> remaining;
     for(const auto& row:materials)remaining[row.definition]+=row.quantity;
-    std::vector<inv::InventoryManager::Debit> debits;
+    std::vector<inv::Debit> debits;
     for(auto bag:bags_for(actor)){
         const auto snapshot=value(inventory_.get_snapshot(bag));
         for(const auto& row:snapshot.items){
@@ -403,7 +402,9 @@ nautilus_error InventorySystem::unequip_slot(uint64_t actor,uint32_t slot,int32_
 nautilus_error InventorySystem::move_item(ActorId actor,uint64_t id,uint32_t bag,uint32_t cell){
     const auto bags=bags_for(actor);
     if(!id||bag>=bags.size()||(cell!=UINT32_MAX&&cell>=value(inventory_.get_snapshot(bags[bag])).max_slots))return NAUTILUS_INVALID_ARGUMENT;
-    for(auto from:bags)for(const auto& row:value(inventory_.get_snapshot(from)).items)if(row.id==id){
+    for(auto from:bags){
+        const auto snapshot=value(inventory_.get_snapshot(from));
+        if(!snapshot.find_item(id))continue;
         if(inventory_.move_item(from,id,bags[bag],cell)!=inv::InventoryError::none)return NAUTILUS_DENIED;
         changed(actor,"move",{},id,1);
         return NAUTILUS_OK;
@@ -469,7 +470,7 @@ uint32_t InventorySystem::craft(ActorId actor,uint32_t wood,uint32_t stone,std::
     const auto debits=plan_debits(actor,materials);if(!debits)return NAUTILUS_NEED_MATERIALS;
     // 先扣减候选库存，再评估成品容量；失败无需补偿，也不会消耗物品实例编号。
     for(const auto bag:preferred_bags(actor,product)){
-        const inv::InventoryManager::Credit credit{bag,product,1};
+        const inv::Credit credit{bag,product,1};
         const auto error=inventory_.apply_batch(*debits,std::span(&credit,1));
         if(error==E::none){changed(actor,"craft",product,0,1);return NAUTILUS_CRAFTED;}
         if(error!=E::slots_full&&error!=E::weight_limit)return NAUTILUS_TRADE_REJECTED;
