@@ -4,7 +4,7 @@
 
 ## 范围与当前状态
 
-当前有 24 个 C++ 模块。Nautilus 负责组合通用能力，并保留具体玩法。[设计原则](modules/README.md)适用于所有模块。各模块的职责、状态归属和历史审查结果见[实现与验收](docs/module-verification.md)。各模块的独立接入与验证步骤见[独立工程](examples/standalone/README.md)。
+当前有 33 个 C++ 模块。Nautilus 负责组合通用能力，并保留具体玩法。[设计原则](modules/README.md)适用于所有模块。各模块的职责、状态归属和历史审查结果见[实现与验收](docs/module-verification.md)。各模块的独立接入与验证步骤见[独立工程](examples/standalone/README.md)。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
@@ -29,6 +29,15 @@
 | [Weather](modules/weather/README.md) | 按气候、种子和绝对模拟步查询天气与昼夜变化 | 已接入 Nautilus |
 | [Growth](modules/growth/README.md) | 分阶段生长、分段倍率、成熟判定和采后再生 | 已接入 Nautilus |
 | [Placement](modules/placement/README.md) | 地形许可、圆形与旋转矩形占地和最小净距 | 已接入 Nautilus |
+| [Interaction](modules/interaction/README.md) | 指定或自动选择目标，检查触及距离、朝向、可用性和优先级 | 已接入 Nautilus |
+| [Interest](modules/interest/README.md) | 按观察者维护订阅，计算进入、离开与预算内的更新列表 | 已接入 Nautilus |
+| [PerceptionMemory](modules/perception_memory/README.md) | 记录最后观测、丢失时刻、共享线索和超时遗忘 | 已接入 Nautilus |
+| [Objective](modules/objective/README.md) | 管理累计数量和去重发现，判断是否首次完成 | 已接入 Nautilus |
+| [Loot](modules/loot/README.md) | 根据宿主提供的随机样本、概率和权重计算产出清单 | 已提供独立与组合示例 |
+| [Territory](modules/territory/README.md) | 管理归属、认领、转让、释放和争夺进度 | 已接入 Nautilus |
+| [Quest](modules/quest/README.md) | 管理任务接取、放弃、完成与重复限制 | 已提供独立与组合示例 |
+| [Reservation](modules/reservation/README.md) | 管理限量资源的预约、到期和释放 | 已提供独立与组合示例 |
+| [Reputation](modules/reputation/README.md) | 按上下限调整数值并根据阈值计算等级 | 已接入 Nautilus |
 | [生产制作](modules/production/README.md) | 批量配方计算、生产队列、取消与领取 | 已接入 Nautilus |
 | [物理](modules/physics/README.md) | 可替换碰撞世界、角色移动与刚体模拟 | 支持同一世界回滚，默认 Jolt |
 | [寻路](modules/navigation/README.md) | 地面网格烘焙、可达性查询与路径拐点 | 接口已验证，RecastNavigation 后端待验证 |

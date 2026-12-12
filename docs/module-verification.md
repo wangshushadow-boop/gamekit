@@ -38,6 +38,15 @@
 | [Weather](../modules/weather/docs/design.md) | 只读天气序列，宿主持有绝对时间 | 检查周期边界、采样顺序和大步数 |
 | [Growth](../modules/growth/docs/design.md) | 宿主持有剩余秒数，周期规则只读 | 检查暂停、加速、阶段边界和采后重置 |
 | [Placement](../modules/placement/docs/design.md) | 对候选位置和障碍进行无状态计算 | 检查相切、旋转、净距及外部圆心距离 |
+| [Interaction](../modules/interaction/docs/design.md) | 无状态，候选和查询条件由宿主提供 | 检查距离边界、优先级、指定目标失效与同分顺序 |
+| [Interest](../modules/interest/docs/design.md) | 每个观察者独立维护订阅和等待时间 | 检查边界滞回、重入、优先级、周期对齐与预算公平性 |
+| [PerceptionMemory](../modules/perception_memory/docs/design.md) | 每个实例按值保留一个目标的观测线索 | 检查零刻度、过期线索、禁止转发和重新观测 |
+| [Objective](../modules/objective/docs/design.md) | 单项目标持有计数或发现集合 | 检查累加饱和、重复发现、非法标记和快照恢复 |
+| [Loot](../modules/loot/docs/design.md) | 只读掉落规则，宿主提供随机样本 | 检查概率与数量边界、互斥分组和输入失败 |
+| [Territory](../modules/territory/docs/design.md) | 每个管理器持有领地归属和未完成的争夺 | 检查重复认领、争夺中断、归属变化和快照一致性 |
+| [Quest](../modules/quest/docs/design.md) | 每份日志持有任务状态和完成记录 | 检查非法转换、重复完成与恢复一致性 |
+| [Reservation](../modules/reservation/docs/design.md) | 每个实例维护资源容量及有效预约 | 检查容量耗尽、到期、重复释放和恢复失败 |
+| [Reputation](../modules/reputation/docs/design.md) | 按规则维护声望值，等级从阈值推导 | 检查上下限、跨级变更与快照校验 |
 | [Production](../modules/production/docs/design.md) | 冻结材料、产物与耗时，单工位队列管理任务排期 | 过期操作拒绝提交，宿主协调库存和领取权限 |
 | [Action](../modules/action/docs/design.md) | 每组独立时钟、授权标签和输入缓存 | 组间互斥在启动和整组恢复时统一检查 |
 | [Ability](../modules/ability/docs/design.md) | 每个持有者独占能力来源、冷却和充能 | 预览不扣费，重复提交和过期计划被拒绝，恢复失败保留原集合 |
@@ -52,6 +61,53 @@
 - [Actor](../modules/actor/tests/actor_test.cpp) 在编译期禁止直接改号、修改已发布的控制权和整行赋值。运行时验证替换、重复编号、重复玩家和会话、非法控制权、恢复失败原表不变，以及独占组件的插入和移除。
 - [Movement](../modules/movement/tests/movement_test.cpp) 验证冲量、距离限幅和曲线插值。[游戏运动策略](../games/nautilus/tests/motion_policy_test.cpp)在缺少提交回调时保留位姿、起跳请求、接近预算、外力和自主位移。补齐提交端口后只推进一次。[游戏固定步测试](../games/nautilus/tests/actor_simulation_test.cpp) 同时检查输入队列和动作状态未被提前消费。
 - [Simulation](../modules/simulation/tests/simulation_test.cpp) 验证非法预算被拒绝、无效快照不污染现有时钟，以及 50 Hz 时钟恢复 15 ms 余量后再输入 5 ms 恰好推进一步。另用一万次变长输入对照连续推进与恢复后的结果。
+
+## 2026-12-13 九个独立模块与组合验证
+
+本次新增 Interaction、Interest、PerceptionMemory、Objective、Loot、Territory、Quest、Reservation 和 Reputation。九个模块均只依赖 C++20 标准库。Windows 逐个复制模块后使用模块自己的 CMake 入口，WSL 通过 [standalone 工程](../examples/standalone/README.md)逐个验证。两端各通过 9 个核心测试和 9 个示例，各运行 9 个独立基准。
+
+| 环境 | 根工程 CTest | 独立 Release CTest |
+| --- | --- | --- |
+| Windows x64，MSVC 19.38，Ninja，Release，Jolt | 120/120 通过 | 18/18 通过 |
+| WSL Ubuntu，GCC 13.3，CMake 3.28.3，Debug，关闭物理 | 114/114 通过 | 18/18 通过 |
+
+- [游戏交互](../games/nautilus/tests/game_test.cpp)覆盖喂食与采摘顺序、好感度、图鉴标记以及非法进度恢复。[归属测试](../games/nautilus/tests/scene_ownership_test.cpp)覆盖认领、转移、放弃、家园关系和存档恢复。
+- [订阅测试](../games/nautilus/tests/interest_test.cpp)覆盖距离边界、重新进入、可靠帧和位置通道、交战优先级和最多 512 名观察者。[感知记忆测试](../modules/perception_memory/tests/perception_memory_test.cpp)覆盖零刻度、线索新旧与搜索期限。
+- [组合示例](../examples/quest_rewards/README.md)验证 Objective、Quest、Reservation 和 Loot。旧凭证、其他持有人的凭证、目标未完成、随机样本不足和重复提交均不能获得奖励。
+- 两套配置均使用 Navigation 的 `interface` 后端。当前 WSL 缺少联机服务端所需的 LibDataChannel 与 FlatBuffers 开发包，未编译完整联机服务端，也未验证网络传输。结果均为本地实测。
+
+沿用已配置的本地依赖和构建目录复测。Windows 使用 x64 开发环境，编译选项包含 `/utf-8`。
+
+```sh
+# WSL
+cmake --preset dev
+cmake --build --preset dev -j 10 -- -k
+ctest --preset dev -j 5 --no-tests=error
+CMAKE_BUILD_PARALLEL_LEVEL=6 python3 -B -u examples/standalone/verify.py interaction interest perception_memory objective loot territory quest reservation reputation
+```
+
+```powershell
+cmake -S . -B build/modules-verify
+cmake --build build/modules-verify -j 8 -- -k 8
+ctest --test-dir build/modules-verify -j 5 --output-on-failure --no-tests=error
+foreach ($m in 'interaction','interest','perception_memory','objective','loot','territory','quest','reservation','reputation') {
+    & "build/modules-verify/modules/$m/$($m)_benchmark.exe"
+}
+```
+
+基准在 Intel Core Ultra 9 285K 上运行。Windows 记录根工程 Release 复测，WSL 记录独立 Release 工程。部分测试期间有并发构建，单次耗时仅供复现，不作为性能门槛。
+
+| 模块 | 工作量 | Windows | WSL |
+| --- | --- | --- | --- |
+| Interaction | 1,000 个候选，1,000 次查询 | 2.1216 ms | 1.76086 ms |
+| Interest | 128、512、2,048 个候选，各 100 轮 | 0.7875 / 4.9331 / 28.0544 ms | 0.580134 / 2.75047 / 12.6377 ms |
+| PerceptionMemory | 1 万个观察者，100 万次循环 | 17.8535 ms | 17.6695 ms |
+| Objective | 100 万次事件 | 1.0404 ms | 1.44327 ms |
+| Loot | 100 批，每批 1 万轮 | 22.0331 ms | 14.8389 ms |
+| Territory | 1 万块领地，20 万次占领 | 43.221 ms | 29.523 ms |
+| Quest | 1 万个任务，100 万次完成 | 2.3682 ms | 6.70039 ms |
+| Reservation | 每轮 1,000 次预约，100 轮的 P50 / P95 / P99 | 60.7 / 63.8 / 80.8 µs | 33.439 / 39.304 / 48.95 µs |
+| Reputation | 1 万个声望值，100 万次变化 | 2.6599 ms | 2.48824 ms |
 
 ## 2026-12-12 七个独立模块与 Nautilus 接入验证
 

@@ -40,6 +40,15 @@ flowchart LR
     G --> Weather[Weather]
     G --> Growth[Growth]
     G --> Placement[Placement]
+    G --> Interaction[Interaction]
+    G --> Interest[Interest]
+    G --> PerceptionMemory[PerceptionMemory]
+    G --> Objective[Objective]
+    G --> Loot[Loot]
+    G --> Territory[Territory]
+    G --> Quest[Quest]
+    G --> Reservation[Reservation]
+    G --> Reputation[Reputation]
     G --> PR[Production]
     G --> B[Combat]
     G --> AI[AI]
@@ -64,6 +73,15 @@ flowchart LR
 | [Weather](../modules/weather/docs/design.md) | 按气候、种子和绝对模拟步查询天气与昼夜变化 | 星球时钟、生态倍率和画面表现 |
 | [Growth](../modules/growth/docs/design.md) | 分阶段生长、分段倍率、成熟判定和采后再生 | 气候解释、采集发奖和离线时间策略 |
 | [Placement](../modules/placement/docs/design.md) | 地形许可、圆形与旋转矩形占地和最小净距 | 空间检索、球面距离、扣费和建造提交 |
+| [Interaction](../modules/interaction/docs/design.md) | 指定或自动选择目标，检查触及距离、朝向、可用性和优先级 | 空间搜索、资产权限、物品消耗和具体交互行为 |
+| [Interest](../modules/interest/docs/design.md) | 按观察者维护订阅，计算进入、离开与预算内的更新列表 | 空间检索、交战关系、数据编码和网络发送 |
+| [PerceptionMemory](../modules/perception_memory/docs/design.md) | 记录最后观测、丢失时刻、共享线索和超时遗忘 | 可见性、友方判定、选敌、搜索路径和移动 |
+| [Objective](../modules/objective/docs/design.md) | 管理累计数量和去重发现，判断是否首次完成 | 事件来源、任务状态和奖励发放 |
+| [Loot](../modules/loot/docs/design.md) | 根据宿主提供的随机样本、概率和权重计算产出清单 | 随机源、资格判定、背包提交和地面实体 |
+| [Territory](../modules/territory/docs/design.md) | 管理归属、认领、转让、释放和争夺进度 | 地形范围、参战者判定、家园和玩家资格 |
+| [Quest](../modules/quest/docs/design.md) | 管理任务接取、放弃、完成与重复限制 | 目标计数、对话、奖励交付与存档格式 |
+| [Reservation](../modules/reservation/docs/design.md) | 管理限量资源的预约、到期和释放 | 使用许可、任务队列和工位的实际操作 |
+| [Reputation](../modules/reputation/docs/design.md) | 按上下限调整数值并根据阈值计算等级 | 静态阵营关系、行为规则和解锁奖励 |
 | [Production](../modules/production/docs/design.md) | 配方计算、每个生产单元的活动任务和排期 | 读系统时钟、库存扣料与发放、设施权限及历史审计 |
 | Assets | 资源 ID、源文件、授权与导出元数据 | 游戏逻辑状态 |
 
