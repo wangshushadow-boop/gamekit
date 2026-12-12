@@ -1,0 +1,35 @@
+// 请求序号和资产流水号独立。场景地址阻止跨场景的迟到输入。
+namespace nautilus.net;
+enum Operation:ubyte { Invalid, I, A, X, S, V, T, K, W, E, U, M, P, G, F, C, B, R, J, O, L }
+table Login { ticket:string (required); credential:string (required); }
+struct Scope { universe:ulong; scene:ulong; epoch:ulong; }
+table Command {
+  scope:Scope (required);
+  sequence:ulong;
+  operation:Operation;
+  asset_serial:ulong;
+  // 移动和瞄准的两组三维向量。其他操作只使用整数参数。
+  axes:[double];
+  arguments:[long];
+  rule_path:string;
+  rule_data:string;
+}
+table WorldFrame { state:[ubyte] (required); uncompressed_size:uint; }
+struct Vector3d { x:double; y:double; z:double; }
+table Motion {
+  scope:Scope (required);
+  tick:ulong;
+  actor:ulong;
+  position:Vector3d (required);
+  facing:Vector3d (required);
+  foot:Vector3d (required);
+  height:double;
+  movement_ack:ulong;
+  reliable_ack:ulong;
+}
+table FrameAck { tick:ulong; }
+table Fragment { total:uint; offset:uint; bytes:[ubyte] (required); }
+union Payload { Login, Command, WorldFrame, Motion, Fragment, FrameAck }
+table Packet { version:ushort; body:Payload (required); }
+root_type Packet;
+file_identifier "NAUT";

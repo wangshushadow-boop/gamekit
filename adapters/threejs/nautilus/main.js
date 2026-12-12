@@ -1,4 +1,4 @@
-import {motionChannel} from './motion-channel.js';
+import {connectWorld} from './rtc-session.js';
 import {Vector3} from '../vendor/three.module.js';
 import {createView} from './view.js';
 import {loadArt} from './art.js';
@@ -7,21 +7,21 @@ import {loadCameraConfig} from './camera.js';
 const $=id=>document.getElementById(id);
 const login=$('login'),controls=$('controls'),status=$('status'),canvas=$('world-canvas');
 const secure=location.protocol==='https:';
-$('address').value=secure?'wss://'+location.host+'/nautilus-ws':'ws://'+location.hostname+':28780';
-const visualAssets=Promise.all([loadCameraConfig(),loadArt().catch(()=>null)]);
+$('address').value=secure?'wss://'+location.host+'/nautilus-ws':'ws://'+location.hostname+':28777';
+const visualAssets=Promise.all([loadCameraConfig(),loadArt().catch(()=>null),fetch(new URL("./config/webrtc.json",import.meta.url)).then(r=>r.json())]);
 const keys=new Set();
 let socket=null,state=null,draw=null,map=null,sequence=0,timer=0,lastFrame=0,raf=0;
 let heading=null,items=[],facilities=[],assetPending=0,profileKey='',assetNotice='';
 const assetCommands=new Set(['K','W','E','U','M','P','G','F','C','B','R','J','O','L']);
 
-let realtime=null;
+
 const poses=new Map(),remoteBuffers=new Map();
 const actorCache=new Map(),combatCache=new Map(),reliableTicks=new Map();
 // 世界 UUID 与本地身份隔离待确认请求；只有明确回执才清除。
 function pendingKey(){return profileKey+'.'+state.worldId+'.pending';}
 function sendPending(record){
     assetPending=record.serial;
-    socket.send([state.scope,'Q',++sequence,record.serial,record.kind,record.args].join(' ').trim());
+    socket.send(state,++sequence,record.kind,record.args,record.serial,false);
 }
 function restorePending(){
     try{
@@ -36,7 +36,7 @@ function restorePending(){
     }catch(error){assetPending=-1;assetNotice='无法读取待确认档案：'+error.message;}
 }
 function send(kind,args='',continuous=false){
-    if(!state||socket?.readyState!==WebSocket.OPEN)return;
+    if(!state||!socket)return;
     const asset=assetCommands.has(kind);
     if((asset||kind==='V')&&assetPending){status.textContent='等待上次资产事务确认';return;}
     if(asset){
@@ -45,8 +45,7 @@ function send(kind,args='',continuous=false){
         catch(error){status.textContent='无法持久化待确认事务，未发送';return;}
         sendPending(record);return;
     }
-    const line=(state.scope+' '+kind+' '+(++sequence)+' '+args).trim();
-    if(!continuous||!realtime?.send(line))socket.send(line);
+    socket.send(state,++sequence,kind,String(args),0,continuous);
 }
 function held(...codes){return Number(codes.some(code=>keys.has(code)));}
 function move(action=0){
@@ -61,7 +60,7 @@ function move(action=0){
     send('I',[...direction.toArray(),...forward.toArray(),flags,action,0].join(' '),action===0);
 }
 function stop(reason){
-    realtime?.close();realtime=null;poses.clear();remoteBuffers.clear();actorCache.clear();combatCache.clear();reliableTicks.clear();
+    poses.clear();remoteBuffers.clear();actorCache.clear();combatCache.clear();reliableTicks.clear();
     const old=socket;socket=null;
     if(old)old.close();
     clearInterval(timer);clearTimeout(joinTimeout);cancelAnimationFrame(raf);
@@ -100,31 +99,21 @@ function recordMotion(id,msg){
     remoteBuffers.set(id,samples);
 }
 function scope(packet){return [packet.universe_id,packet.scene_id,packet.epoch].join(' ');}
+function receiveMotion(msg){
+    const row=msg.motion,id=row[0];
+    if(state?.scope!==scope(msg)||msg.tick<=(reliableTicks.get(id)??-1)||msg.tick<=(poses.get(id)?.tick??-1))return;
+    const a=id===state.player.id?state.player:state.animals.find(a=>a.id===id);
+    if(!a)return;
+    poses.set(id,msg);
+    if(a!==state.player){
+        recordMotion(id,msg);
+    }
+    a.p=row[1];a.f=row[2];
+    const fighter=state.combat_actors.get(id);
+    if(fighter)fighter.world_origin=row[3];
+    if(a===state.player)state.height=row[4];
+}
 function receive(packet,config,art){
-    if(packet.motion){
-        if(state?.scope===scope(packet)&&state.player.id===packet.motion[0]){
-            const [,p,f,origin,height]=packet.motion;
-            Object.assign(state.player,{p,f});state.height=height;
-            state.combat_actors.get(state.player.id).world_origin=origin;
-        }
-        return;
-    }
-    if(packet.realtime&&window.RTCPeerConnection){
-        try{realtime=motionChannel(socket,packet.realtime,msg=>{
-            const row=msg.motion,id=row[0];
-            if(state?.scope!==scope(msg)||msg.tick<=(reliableTicks.get(id)??-1)||msg.tick<=(poses.get(id)?.tick??-1))return;
-            const a=id===state.player.id?state.player:state.animals.find(a=>a.id===id);
-            if(!a)return;
-            poses.set(id,msg);
-            if(a!==state.player){
-                recordMotion(id,msg);
-            }
-            a.p=row[1];a.f=row[2];
-            const fighter=state.combat_actors.get(id);
-            if(fighter)fighter.world_origin=row[3];
-            if(a===state.player)state.height=row[4];
-        });}catch{realtime=null;}
-    }
     if(state && state.scope!==scope(packet)){
         clearInterval(timer);cancelAnimationFrame(raf);
         draw.dispose();draw=null;heading=null;keys.clear();
@@ -159,7 +148,7 @@ function receive(packet,config,art){
         equipment_visuals:row.gears.filter((id,i)=>id&&(i!==1||!map.visuals[row.gears[0]][1])).map(id=>map.visuals[id][0])}]));
     const own=combat.get(player.id);
     const first=!state;
-    state={scope:scope(packet),worldId:String(packet.world_id),sceneId:packet.scene_id,assetSeq:Number(packet.asset_seq??0),organization:packet.organization??{},universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
+    state={scope:scope(packet),worldId:String(packet.world_id),sceneId:packet.scene_id,epoch:packet.epoch,assetSeq:Number(packet.asset_seq??0),organization:packet.organization??{},universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
         universe:{current_planet_id:map.planet_id},planet:{style:map.style,weather:packet.weather},height:own.height,stance:own.stance,
         estate:{day_fraction:packet.day,resources:map.resources.map(([p,kind],i)=>({p,kind,ready:packet.resources[i]})),
             buildings:packet.buildings.map(([id,kind,p,f])=>({id,kind,p,f}))},
@@ -202,23 +191,11 @@ login.onsubmit=async event=>{
         if(!/^[0-9a-f]{64}$/.test(loginKey))throw Error('角色登录凭证损坏，请恢复本地档案');
         const url=new URL($('address').value);
         if(!['ws:','wss:'].includes(url.protocol)||(secure&&url.protocol!=='wss:'))throw Error('请填写可用的 WebSocket 地址');
-        const [config,art]=await visualAssets;
-        const ws=new WebSocket(url);socket=ws;ws.binaryType='arraybuffer';
+        const [config,art,ice]=await visualAssets;
         status.textContent='正在加入世界…';
         joinTimeout=setTimeout(()=>stop('连接超时，请检查地址和加入码'),10000);
-        const decoder=new TextDecoder();let buffer='';
-        ws.onopen=()=>ws.send('JOIN2 '+$('ticket').value.toLowerCase()+' '+loginKey);
-        ws.onmessage=({data})=>{
-            if(socket!==ws)return;
-            try{
-                if(typeof data==='string'){realtime?.signal(JSON.parse(data)).catch(()=>realtime?.close());return;}
-                buffer+=decoder.decode(data,{stream:true});
-                const lines=buffer.split('\n');buffer=lines.pop();
-                for(const line of lines)receive(JSON.parse(line),config,art);
-                if(buffer.length>1048576)throw Error('快照过大');
-            }catch(error){stop('无法读取世界 · '+error.message);}
-        };
-        ws.onclose=()=>{if(socket===ws)stop('连接已断开，请检查服务器和加入码后重连');};
+        socket=connectWorld(url,$('ticket').value.toLowerCase(),loginKey,
+            packet=>receive(packet,config,art),receiveMotion,reason=>stop('连接已断开 · '+reason),ice);
     }catch(error){stop(error.message);}
 };
 $('travel').onclick=()=>send('V',state.universe_id+' '+$('destinations').value);

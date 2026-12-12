@@ -116,6 +116,10 @@ func run()->void:
 	var client=load("res://lan/client.tscn").instantiate()
 	root.add_child(client)
 	client.bindings.current=client.bindings.defaults.duplicate(true)
+	client.character_name.text=OS.get_environment("LAN_CHARACTER")
+	if not client.load_identity():
+		quit(1)
+		return
 	client.join_server("127.0.0.1",int(OS.get_environment("LAN_PORT")),OS.get_environment("LAN_CODE"))
 	var until:=Time.get_ticks_msec()+30000
 	var next_jump:=0

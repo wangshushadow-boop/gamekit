@@ -43,6 +43,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libyaml-cpp-dev libssl-dev libsqlite3-dev libgl1 libx11-6 libxcursor1 libxinerama1 libxi6 libxrandr2 libasound2t64 gdb
           git clone --depth 1 --branch 10.0.0-stable https://github.com/godotengine/godot-cpp.git "$RUNNER_TEMP/godot-cpp"
+      - uses: ./.github/actions/nautilus-network
+        with:
+          target: godot
       - name: Compile native Godot bridge independently
         run: |
           cmake -S . -B build/godot -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GODOT=ON -DGAMEKIT_GODOT_CPP_DIR="$RUNNER_TEMP/godot-cpp"
@@ -71,7 +74,7 @@ jobs:
           mkdir -p "$project/bin" "$project/lan" "$project/ui" "$project/.godot"
           printf '%s\n' 'config_version=5' '[rendering]' 'renderer/rendering_method="gl_compatibility"' > "$project/project.godot"
           cp adapters/godot/nautilus/project/nautilus.gdextension "$project/"
-          cp adapters/godot/nautilus/project/lan/{motion_timeline,frame,action_playback,motion_channel,weak_link_test,world_history,remote_track}.gd "$project/lan/"
+          cp adapters/godot/nautilus/project/lan/{motion_timeline,frame,action_playback,motion_channel,rtc_session,weak_link_test,world_history,remote_track}.gd "$project/lan/"
           cp adapters/godot/nautilus/project/data_paths.gd "$project/"
           cp adapters/godot/nautilus/project/ui/tuning_data.gd "$project/ui/"
           cp -R build/godot/games/nautilus/data "$project/data"

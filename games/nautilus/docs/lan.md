@@ -7,7 +7,8 @@
 | 入口 | 职责 |
 | --- | --- |
 | `server/main.cpp` | 解析启动参数，装配世界、姿态、规则和存档，选择星球或 Jolt 平台场景。 |
-| `server/native_connection.cpp` | 管理原生套接字、TCP 行缓冲、超时与部分写入。 |
+| `server/native_connection.cpp` | Jolt 平台独立测试入口的套接字。 |
+| `server/rtc_transport.cpp` | 校验登录、协商 WebRTC、传输权威快照。 |
 | `server/player_session.cpp` | 校验加入码、绑定玩家身份，处理可靠与实时输入的序号和主人调参权限。 |
 | `server/server_host.cpp` | 驱动 Universe 的 20 ms 固定步，按场景分组连接、推进活动实例和发送快照，调度存档检查点。 |
 | `server/planet_connections.cpp` | 维护每条连接的兴趣集合，发送地图、增量和实时位姿。 |
@@ -15,7 +16,7 @@
 
 稳定玩家编号用于重连，场景内会话号由目标 Game 分配。Godot 和 Three.js 都从服务端获取星图。点击远处星球或选择目的地后，服务器先准备目的地和玩家资产，再切换该玩家的会话。其余玩家继续留驻。无人驻留的星球保存进度并释放实例，再次抵达时恢复。在线期间每三秒尝试一次活跃区检查点；资产请求在发布明确回执前提交数据库，失败则停止宿主，避免确认未落盘结果。
 
-加入后，TCP 命令和 UDP 移动指令均以 `universe_id scene_id epoch` 开头。旅行命令的载荷为 `V seq target_universe_id target_scene_id`。回到同一颗星球也会产生新的旅行代次。服务器丢弃旧地址或旧代次的输入，客户端收到新地图基线后重建角色、碰撞与插值缓存。当前宿主负责一个宇宙的星球地表，太空场景与跨宇宙移交留待后续阶段。
+加入后，FlatBuffers 命令通过 Scope 携带宇宙、场景和旅行代次。旅行命令的载荷为 `V seq target_universe_id target_scene_id`。回到同一颗星球也会产生新的旅行代次。服务器丢弃旧地址或旧代次的输入，客户端收到新地图基线后重建角色、碰撞与插值缓存。当前宿主负责一个宇宙的星球地表，太空场景与跨宇宙移交留待后续阶段。
 
 双人移动平台从 `platform_host.cpp` 启动，单独编译为 `nautilus_jolt_platform` 对象目标，通过原有的 `nautilus_server --jolt-platform` 入口运行。
 
@@ -27,7 +28,7 @@
 
 桌面默认启动时自动寻找世界，找到后加入，否则在具备服务端依赖的本机托管。只有一位玩家时也经过相同的连接、输入确认和存档流程。`--client` 仅加入已有世界，`--server` 持续托管。宿主退出将关闭该世界，长期游玩可使用独立宿主。自动托管的存档路径为 `user://nautilus-online.sqlite3`。旧版共用的 `nautilus.yaml` 保留原样，联机数据库采用 SQLite WAL（世界数据 schema 17）。旧 YAML 文件不会覆盖或自动迁移，新数据库独立创建。
 
-构建网页并打开 `/nautilus/`。房主在「世界菜单 → 复制网页加入码」取得加入码，独立 Godot 宿主在启动日志中显示加入码。在网页中填写 `ws://房主的局域网地址:28780` 和加入码，即以访客身份加入。浏览器保存随机身份凭证和未确认资产请求，角色进度由服务端保存。断线后使用同一浏览器重新加入。HTTPS 网页须填写指向该宿主 WebSocket 端口的 WSS 反向代理地址。静态网页部署与权威服务端分开运行。
+构建网页并打开 `/nautilus/`。房主在「世界菜单 → 复制网页加入码」取得加入码，独立 Godot 宿主在启动日志中显示加入码。在网页中填写 `ws://房主的局域网地址:28777` 和加入码，即以访客身份加入。浏览器保存随机身份凭证和未确认资产请求，角色进度由服务端保存。断线后使用同一浏览器重新加入。HTTPS 网页须填写指向该宿主 WebSocket 端口的 WSS 反向代理地址。静态网页部署与权威服务端分开运行。
 
 ## 启动
 
@@ -46,9 +47,7 @@ cmake --build "$B" --target nautilus_server nautilus_godot_project -j4
 "$S" "$P/data" "$B/poses.txt" 127.0.0.1 28777
 ```
 
-上例直接启动原生服务端，用于 TCP 协议测试。Windows 启动脚本另提供 UDP 28778 自动发现和 TCP 转发。主机上第一个本地客户端可使用主人角色，其他连接以访客身份加入。访客按本机用户和本地窗口编号恢复角色，同一编号同时只允许一个会话。
-
-**只用于可信局域网。** TCP 传输未加密，加入码是持有者凭证。请勿转发到公网。客户端必须使用与服务端相同的资源和配置，模型、动作或装备配置变化后重新导出。当前没有完整的资源版本协商。
+直接启动 C++ 宿主时，标准输出提供主人码和访客码。Godot 宿主另在 UDP 28778 提供局域网发现，客户端拿到地址后直连 C++ 信令端口。Windows 使用 WSL 承载服务器时，客户端必须能访问 WSL 的信令端口和 ICE 候选地址，例如使用镜像网络。局域网使用 WS，HTTPS 网页通过 WSS 反向代理接入信令。主人码和角色凭证应保密。
 
 ## 联机操作
 
@@ -81,15 +80,15 @@ Godot 在构建后按装备、挂点与动画导出 65 个局部姿态。服务�
 
 | 接收者与角色的关系 | 默认角色状态频率 |
 | --- | --- |
-| 本人、当前交战对象或 30 米内 | 25 Hz，本人另有 50 Hz 位置确认 |
+| 本人、当前交战对象或 30 米内 | 最高 25 Hz，本人另有 25 Hz 位置确认 |
 | 30 至 80 米 | 10 Hz |
 | 80 至 150 米 | 5 Hz |
 | 已订阅，150 至 165 米 | 保持 5 Hz |
 | 超过 165 米 | 可靠离场，交战对象例外 |
 
-可靠帧用 `entered` 和完整角色行建立基线（角色行 11 项，末项为相对接收者可攻击标记），后续只发到期行，`left` 明确移除。命中双方额外保留两秒。TCP/WebSocket 与 UDP/WebRTC 共用接收者的订阅名单；`players` 表示已订阅的在线玩家，`online_count` 是本星球全部在线人数。密集区域默认每个客户端每次可靠帧最多 64 个角色，每模拟步最多 32 个远端玩家位置包，超额时延后更新。建筑、资源和飞行中的箭矢继续通过共享世界快照发送。
+可靠帧用 `entered` 和完整角色行建立基线（角色行 11 项，末项为相对接收者可攻击标记），后续只发到期行，`left` 明确移除。命中双方额外保留两秒。可靠与实时通道 共用接收者的订阅名单；`players` 表示已订阅的在线玩家，`online_count` 是本星球全部在线人数。密集区域默认每个客户端每次可靠帧最多 64 个角色，每模拟步最多 32 个远端玩家位置包，超额时延后更新。建筑、资源和飞行中的箭矢继续通过共享世界快照发送。
 
-运行 `ctest --preset dev -R nautilus.interest -V` 可验证弧长边界、滞回、交战优先和 32/128/512 角色分散与聚集时的更新预算。`lan_test.py` 另用短半径测试场景验证真实 TCP 和 UDP 上的离场、重新入场及基线恢复。
+运行 `ctest --preset dev -R nautilus.interest -V` 可验证弧长边界、滞回、交战优先和 32/128/512 角色分散与聚集时的更新预算。`lan_test.py` 另用短半径测试场景验证真实 WebRTC 双通道 上的离场、重新入场及基线恢复。
 
 ## 验收
 
@@ -119,17 +118,23 @@ Godot 本机角色与权威角色直接运行同一个 `ActionSystem`、`StateCo
 python3 games/nautilus/tests/weak_link_test.py "$S" "$P/data" "$B/poses.txt" "$GODOT" "$P"
 ```
 
-测试通过两个 TCP 会话驱动正式移动表现脚本。每方向基础延迟 50 ms，叠加均匀 ±10 ms 抖动，每个最多 1460 字节的数据段以 1% 概率模拟丢失，每次重传等待一个 RTT，并维持 TCP 顺序。三组种子分别检查输入当帧响应、远端连续停顿、撞墙后的显示偏差和停步收敛。结果衡量角色坐标，不包含显示器输入延迟、GPU 帧率或真实 TCP 拥塞控制。
+真实 WebRTC 会话经测试用的 UDP 代理连接权威服。每方向延迟 40–60 ms、独立丢包 1%，允许乱序。三组随机种子 11、37、83 分别验证可靠输入和实时输入。断言覆盖本地按键响应、远端停顿、撞墙偏差、停止收敛和单帧回拉，要求两条受损路径都实际传输并丢弃数据包。
 
-网页回归使用 `node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps`。提供环境变量 `NAUTILUS_WEB_TICKET` 和 `NAUTILUS_WEB_ADDRESS` 时，测试会额外通过真实宿主加入两次，在每次连接中提交移动并退出。
+### 统一协议与构建依赖
 
-### 实时传输
+`games/nautilus/network/game.fbs` 为三端生成绑定。WebSocket 负责登录、SDP 和 ICE，游戏消息由 WebRTC DataChannel 承载。通道 0 可靠有序，发送事务、离散动作、规则和快照。通道 1 无序且零重传，发送连续输入、瞄准和按距离订阅的位置。每条可靠快照收到应用层确认后再构造下一份，期间继续累计事件。快照字段直接写入 FlexBuffers，以 zlib 压缩并封装为 FlatBuffers WorldFrame，较大的可靠消息分片传输。
 
-TCP 登录成功后的首份地图包含本次连接的随机移动通道凭证。Godot 客户端探测同一地址和端口的 UDP，收到回包后切换连续移动和连续瞄准。服务端按模拟 tick 下发玩家位置；独立角色数据报避免把整张地图塞进 UDP。世界快照仍携带校准位置、装备、动作和其他完整状态。攻击、跳跃、停止、切换装备、交易与建造留在可靠连接。客户端和服务端分别丢弃过时的位置与连续输入。实时链路无回包约 500 ms 后客户端恢复可靠发送，连接仍可继续探测。
+C++ 需要 FlatBuffers 25.2.10 的 CMake 包与宿主机 flatc、zlib，以及服务端专用的 libdatachannel 0.24.0。Godot 桌面需要 webrtc-native 1.2.2-stable。网页使用浏览器原生 WebRTC，可在 `config/webrtc.json` 配置部署环境的 ICE 服务。将本机安装前缀加入 `CMAKE_PREFIX_PATH`，将 flatc 放入 PATH。网页构建前运行：
 
-浏览器通过已有 WebSocket 协商 WebRTC，使用无序、零重传的 DataChannel 传输同样的移动包。宿主在本机转发给同一权威进程。配置宿主构建前手动解压官方 [webrtc-native 1.2.2-stable GDExtension](https://github.com/godotengine/webrtc-native/releases/tag/1.2.2-stable) 到 `build/deps/webrtc/`，使其中存在 `addons/webrtc_native/webrtc_native.gdextension`，然后重新运行 CMake 配置和 Godot 构建。也可用 `GAMEKIT_WEBRTC_DIR` 指定其他解压目录。未安装插件、浏览器不支持或 ICE 不通时游戏继续使用 WebSocket。公网反向代理只负责信令；ICE 还需要可达的网络路径。宿主可通过 `NAUTILUS_STUN_URL` 指定 STUN 服务，当前版本面向局域网。
+```bash
+npm install --prefix build/web/wire --no-save --no-package-lock flatbuffers@25.2.10 esbuild@0.25.12 fflate@0.8.2
+```
 
-弱网测试依次让同一场景走纯 TCP 和分流链路。每方向延迟 50±10 ms，TCP 模拟 1% 丢段等待重传，UDP 模拟 1% 独立丢包并允许乱序。分流用例验证两个玩家确实持续通过 UDP 发移动，并用远端插值缓冲接收队友位置。
+验收环境另外需要 websockets 16、aiortc 1.14、Python flatbuffers 25.2.10、Playwright 和 Chromium。构建网页之后可运行正式客户端入口的交叉测试：
+
+```bash
+python3 games/nautilus/tests/cross_client_test.py "$S" "$P/data" "$B/poses.txt" "$GODOT" "$P" build/web/site build/web/deps
+```
 
 在仓库根目录可用以下命令准备宿主依赖。
 
@@ -144,9 +149,9 @@ echo "98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5  /tmp/nau
 
 `ActorWorldQuery` 提供目标和资源事实、遮挡和射线查询。两端使用同一选敌、采集范围、瞄准点、几何求交和单次发射消费规则；实际盾牌命中、伤害与库存事务仍由服务器负责。共享固定步产生有效段、首次效果、末次效果和投射物发射请求；权威执行器不再修改预测动作的消费标记。命中去重、刃线缓存和实际命中结果不进入预测快照。显式目标事实未知返回 NOT_READY，已知拒绝返回 DENIED，输入历史保留原始命令直至权威确认。两端使用同一 `PlanetCollisionScene` 构建独立 Jolt 世界，预测身体尺寸由共享配置和几何定义读取，脚本不再传入尺寸或运动倍率。C ABI `nautilus_motion_scene_world` 一次提交建筑、可见角色和资源冷却标志；旧分散场景接口退出。
 
-完整可靠快照携带 `actor_simulation`（v6）、`rules_revision`、`ack`、`reliable_ack`、`aim_ack` 和同 tick 表现帧。三种确认分别消费持续运动、可靠动作及瞄准。快速位置包为 `{"universe_id":U,"scene_id":S,"epoch":E,"tick":T,"motion":[id,p,f,foot,height,ack,reliable_ack]}`，不再传输运动控制字段。服务端按实际收到的序号顺序和固定步执行输入，不信任客户端 tick 或位置。
+完整可靠快照携带 `actor_simulation`（v6）、`rules_revision`、`ack`、`reliable_ack`、`aim_ack` 和同 tick 表现帧。三种确认分别消费持续运动、可靠动作及瞄准。快速位置包使用 schema 中的 `Motion`，携带场景地址、tick、角色、位姿与输入确认，不再传输运动控制字段。服务端按实际收到的序号顺序和固定步执行输入，不信任客户端 tick 或位置。
 
-`motion_timeline.gd` 将未确认的移动、动作、换装、瞄准输入绑定整数预测 tick；`world_history.gd` 保存有界可靠世界样本与远端位置样本。每步按前一权威 tick 可知事实恢复场景，禁止未来 UDP 数据覆盖较旧的可靠快照。接收新基线时删除已确认输入，将仍未确认且已落后基线的输入移到基线下一步，恢复并重放至本地预测进度。最多预测 12 步；规则版本、地图或角色实例变化按新基线重置。已知历史不是完整服务端历史，无法预测未知敌对、隐藏碰撞或尚未发生的权威效果。远端播放由独立 `remote_track.gd` 负责。
+`motion_timeline.gd` 将未确认的移动、动作、换装、瞄准输入绑定整数预测 tick；`world_history.gd` 保存有界可靠世界样本与远端位置样本。每步按前一权威 tick 可知事实恢复场景，禁止未来位姿数据覆盖较旧的可靠快照。接收新基线时删除已确认输入，将仍未确认且已落后基线的输入移到基线下一步，恢复并重放至本地预测进度。最多预测 12 步；规则版本、地图或角色实例变化按新基线重置。已知历史不是完整服务端历史，无法预测未知敌对、隐藏碰撞或尚未发生的权威效果。远端播放由独立 `remote_track.gd` 负责。
 
 原生对照测试从真实 Game 快照初始化一次预测实例，再将同样的原始输入交给两端，比较位置、朝向、跳跃、闪避、攻击阶段和实例序号，不再由测试手工指定动作准入或姿态。执行：
 

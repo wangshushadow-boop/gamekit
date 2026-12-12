@@ -8,16 +8,13 @@ var tools_menu:=Button.new()
 var capture:=false
 var frame=preload("frame.gd").new()
 var motion_channel=preload("motion_channel.gd").new()
-var peer:=StreamPeerTCP.new()
-var buffer:=PackedByteArray()
+var peer=preload("rtc_session.gd").new()
 var latest:Dictionary={}
 var sequence:=0
 var assets:=preload("asset_requests.gd").new()
 var world_asset_actions:=PackedInt32Array()
 var next_input:=0
 var deadline:=0
-var joined:=false
-var join_ticket:=""
 var login:=VBoxContainer.new()
 var hud:=VBoxContainer.new()
 var player_hud:=preload("res://hud.gd").new()
@@ -133,7 +130,7 @@ func _ready()->void:
 	setup_organization(hud)
 	var invite:=Button.new()
 	invite.text="复制网页加入码"
-	invite.pressed.connect(func():DisplayServer.clipboard_set(discovery.public_ticket))
+	invite.pressed.connect(func():DisplayServer.clipboard_set(discovery.guest_ticket))
 	hud.add_child(invite)
 	hud.visibility_changed.connect(func():invite.visible=discovery.state==Discovery.HOST)
 	button(hud,"离开世界",func():stop("已离开世界"))
@@ -158,12 +155,11 @@ func _ready()->void:
 		get_tree().remove_meta("nautilus_join_name")
 		find_world.call_deferred()
 
-func find_world()->void:
-	if deadline:return
+func load_identity()->bool:
 	var name_bytes:=character_name.text.strip_edges().to_utf8_buffer()
 	if name_bytes.is_empty() or name_bytes.size()>64:
 		status.text="请输入角色名，最多 64 个 UTF-8 字节"
-		return
+		return false
 	# 每个本地角色档案拥有独立随机凭证，不能由角色名推导。
 	profile_path="user://identity_"+name_bytes.hex_encode()+".key"
 	if FileAccess.file_exists(profile_path):
@@ -173,12 +169,16 @@ func find_world()->void:
 		var file:=FileAccess.open(profile_path,FileAccess.WRITE)
 		if file==null:
 			status.text="无法保存登录凭证"
-			return
+			return false
 		file.store_string(login_key)
 		file.close()
 	if login_key.length()!=64 or not login_key.is_valid_hex_number():
 		status.text="角色登录凭证无效，请恢复本地身份文件"
-		return
+		return false
+	return true
+
+func find_world()->void:
+	if deadline or not load_identity():return
 	if tuning.has_meta("previous_world"):
 		get_tree().set_meta("nautilus_join_name",character_name.text)
 		get_tree().reload_current_scene()
@@ -194,8 +194,8 @@ func join_server(host:String,number:int,ticket:String)->void:
 	if login_key.is_empty():
 		stop("请输入角色名后登录")
 		return
-	join_ticket=ticket
-	if peer.connect_to_host(host,number)!=OK:
+	peer=preload("rtc_session.gd").new()
+	if peer.connect_world(host,number,ticket,login_key)!=OK:
 		stop("连接服务器失败")
 		return
 	login.hide()
@@ -211,13 +211,11 @@ func stop(reason:String)->void:
 	markers.clear()
 	release_mouse()
 	motion_channel.close()
-	peer.disconnect_from_host()
+	peer.close()
 	deadline=0
-	joined=false
 	sequence=0
 	assets.reset()
 	world_asset_actions.clear()
-	buffer.clear()
 	frame.impacts.clear()
 	view.hide()
 	player_hud.panel.hide()
@@ -236,8 +234,7 @@ func send_asset(kind:String,args:String)->void:
 
 func send_asset_envelope(serial:int,kind:String,args:String)->void:
 	sequence+=1
-	var line:="%d %d %d Q %d %d %s %s"%[latest.universe_id,latest.scene_id,latest.epoch,sequence,serial,kind,args]
-	if peer.put_data((line.strip_edges()+"\n").to_utf8_buffer())!=OK:
+	if not peer.send(latest,sequence,kind,args,serial,false):
 		stop("发送资产事务失败；待确认请求已保存")
 
 func send(kind:String,args:String,continuous:bool=false)->void:
@@ -246,19 +243,17 @@ func send(kind:String,args:String,continuous:bool=false)->void:
 		status.text="等待上次资产事务确认"
 		return
 	sequence+=1
-	var line:="%d %d %d %s %d %s"%[latest.universe_id,latest.scene_id,latest.epoch,kind,sequence,args]
-	if continuous and motion_channel.send_move(line):return
 	if kind=="X":
 		frame.cancel_prediction(sequence)
 	if kind=="S":frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,frame.timeline.held_flags,0,0,int(args))
-	if peer.put_data((line+"\n").to_utf8_buffer())!=OK:stop("发送失败，请重连")
+	if not peer.send(latest,sequence,kind,args,0,continuous):stop("发送失败，请重连")
 
 func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
 	if action in world_asset_actions:
 		send_asset("J",str(action))
 		return
 	var target:int=view.lock_id if action in [3,20,22,29,30,32] and view.lock_target>=0 else 0
-	# 举盾、瞄准等持续动作的边沿也走可靠通道，普通移动仍走 UDP。
+	# 举盾、瞄准等持续动作的边沿也走可靠通道，普通移动走无序实时通道。
 	var edge:bool=((flags^frame.timeline.held_flags)&(1|2|4|8|16|32))!=0
 	send("I","%.7f %.7f %.7f %.7f %.7f %.7f %d %d %d"%[move.x,move.y,move.z,face.x,face.y,face.z,flags,action,target],action==0 and not edge)
 	if not latest.is_empty():frame.predict(sequence,move,face,flags,action,target)
@@ -311,6 +306,8 @@ func release_mouse()->void:
 	send("X","")
 
 func _exit_tree()->void:
+	latest={}
+	if peer:peer.close()
 	window_layout.save()
 	discovery.close()
 	release_mouse()
@@ -389,7 +386,6 @@ func refresh_view()->void:
 	view.draw_state(frame.state,0.0)
 
 func receive(packet:Dictionary)->void:
-	if packet.has("realtime"):motion_channel.start(peer.get_connected_host(),peer.get_connected_port(),packet.realtime)
 	var first:bool=latest.is_empty()
 	var baseline:bool=first or packet.epoch!=latest.epoch
 	if baseline:
@@ -486,45 +482,26 @@ func receive(packet:Dictionary)->void:
 func _process(dt:float)->void:
 	discovery.poll(not latest.is_empty())
 	if not deadline:return
-	peer.poll()
 	var now:=Time.get_ticks_msec()
-	if now>deadline or peer.get_status() in [StreamPeerTCP.STATUS_ERROR,StreamPeerTCP.STATUS_NONE]:
+	if now>deadline or not peer.poll():
 		stop("与世界的连接已断开，可重新寻找")
 		return
-	if peer.get_status()!=StreamPeerTCP.STATUS_CONNECTED:return
-	if not joined:
-		joined=true
-		peer.set_no_delay(true)
-		peer.put_data(("JOIN2 "+join_ticket+" "+login_key+"\n").to_utf8_buffer())
-	# 先按字节拆行，避免分包截断 UTF-8 物品名。
-	var size:=peer.get_available_bytes()
-	if size:
-		var data:=peer.get_data(mini(size,1048576))
-		if data[0]!=OK:
-			stop("读取失败")
-			return
-		buffer.append_array(data[1])
-		var end:=buffer.find(10)
-		while end>=0:
-			var packet:Variant=JSON.parse_string(buffer.slice(0,end).get_string_from_utf8())
-			buffer=buffer.slice(end+1)
-			if packet is Dictionary and packet.has("motion") and not latest.is_empty():
-				# 本机角色只由完整同 tick 权威快照恢复，快速位置包不单独确认动作。
-				end=buffer.find(10)
-				continue
-			if not packet is Dictionary or not packet.has_all(["universe_id","scene_id","epoch","ack","players","attributes","bag_names","bag_slots","friendship","slots","slot_gears","pending_item"]):
+	if not peer.opened:return
+	for channel in [peer.control,peer.motion]:
+		while channel.get_available_packet_count():
+			var packet:Dictionary=peer.receive(channel)
+			if packet.is_empty():continue
+			if packet.has("error"):
 				stop("协议不匹配")
 				return
-			receive(packet)
-			end=buffer.find(10)
-		if buffer.size()>1048576:stop("数据过长")
+			if packet.has("motion"):motion_channel.sample(packet,frame,latest)
+			else:receive(packet)
 	if latest.is_empty():return
 	if now>=next_input or not pending.is_empty():
 		flush_controls()
 		# 保留 20 ms 节拍；60 Hz 渲染下不会每次向后取整成 33 ms。
 		if next_input==0 or next_input>now:next_input=now
 		next_input=now+20-(now-next_input)%20
-	motion_channel.poll(frame,latest)
 	var render_time:float=frame.clock()
 	frame.interpolate(dt,render_time)
 	motion_channel.interpolate(frame,dt)

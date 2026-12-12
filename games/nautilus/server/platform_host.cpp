@@ -5,7 +5,7 @@
 
 namespace nautilus::lan {
 void serve_platform(JoltPlatform& scene, int port) {
-    NativeListener listener("127.0.0.1", port, false);
+    NativeListener listener("127.0.0.1", port);
     const auto codes = issue_tickets();
     struct Client {
         NativeConnection wire;

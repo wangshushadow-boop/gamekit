@@ -25,11 +25,10 @@ private:
 
 class NativeListener {
 public:
-    NativeListener(const char* ip, int port, bool datagrams);
+    NativeListener(const char* ip, int port);
     FileDescriptor accept_client() const;
-    int udp() const noexcept { return udp_.get(); }
 private:
-    FileDescriptor tcp_, udp_;
+    FileDescriptor tcp_;
 };
 
 struct NativeConnection {

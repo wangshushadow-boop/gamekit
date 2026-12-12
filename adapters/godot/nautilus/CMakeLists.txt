@@ -23,7 +23,7 @@ if(TARGET yaml-cpp::yaml-cpp)
 else()
     target_link_libraries(nautilus_godot PRIVATE yaml-cpp)
 endif()
-target_link_libraries(nautilus_godot PRIVATE godot::cpp nautilus_api)
+target_link_libraries(nautilus_godot PRIVATE nautilus_wire godot::cpp nautilus_api)
 # 扩展只向宿主公开初始化入口；godot-cpp 与业务实现符号不得污染宿主进程。
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(bridge_exports "${CMAKE_CURRENT_SOURCE_DIR}/nautilus_godot.exports")
@@ -38,19 +38,15 @@ set(project_dir "${CMAKE_BINARY_DIR}/godot/nautilus")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_program(NODE_EXECUTABLE node REQUIRED)
 set(GAMEKIT_GODOT_ART_TOOLS "${GAMEKIT_ROOT}/build/deps/godot-art" CACHE PATH "Local glTF conversion dependencies")
-# 手动解压官方 GDExtension；未配置时浏览器使用 WebSocket。
 set(GAMEKIT_WEBRTC_DIR "${GAMEKIT_ROOT}/build/deps/webrtc/addons/webrtc_native" CACHE PATH "Godot WebRTC native extension directory")
-set(copy_webrtc)
-if(EXISTS "${GAMEKIT_WEBRTC_DIR}/webrtc_native.gdextension")
-    set(copy_webrtc COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_WEBRTC_DIR}" "${project_dir}/addons/webrtc_native")
-else()
-    set(copy_webrtc COMMAND ${CMAKE_COMMAND} -E rm -rf "${project_dir}/addons/webrtc_native")
-    message(STATUS "WebRTC extension unavailable: browser movement will use WebSocket")
+if(NOT EXISTS "${GAMEKIT_WEBRTC_DIR}/webrtc_native.gdextension")
+    message(FATAL_ERROR "请将 webrtc-native 1.2.2-stable 解压至 build/deps/webrtc，或指定 GAMEKIT_WEBRTC_DIR")
 endif()
 add_custom_target(nautilus_godot_project ALL
-    ${copy_webrtc}
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_WEBRTC_DIR}" "${project_dir}/addons/webrtc_native"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${project_dir}/bin"
     COMMAND ${CMAKE_COMMAND} -E rm -f "${project_dir}/main.tscn" "${project_dir}/main.gd" "${project_dir}/ui/start_menu.gd"
+    COMMAND ${CMAKE_COMMAND} -E rm -f "${project_dir}/lan/guest_listener.gd" "${project_dir}/lan/udp_relay.gd" "${project_dir}/lan/web_guest.gd" "${project_dir}/lan/web_motion.gd"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/project" "${project_dir}"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/assets/ui/cursors/nautilus" "${project_dir}/ui/cursors"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/adapters/godot/common/input" "${project_dir}/input"

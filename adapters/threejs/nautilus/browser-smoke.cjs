@@ -9,8 +9,9 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         const errors=[];
         page.on('pageerror',error=>errors.push(error.message));
         await page.goto(process.argv[3]||'http://127.0.0.1:8080/nautilus/');
+        await page.locator('#character-name').fill('Nautilus browser smoke');
         if(process.env.NAUTILUS_WEB_TICKET){
-            await page.locator('#address').fill(process.env.NAUTILUS_WEB_ADDRESS||'ws://127.0.0.1:28780');
+            await page.locator('#address').fill(process.env.NAUTILUS_WEB_ADDRESS||'ws://127.0.0.1:28777');
             await page.locator('#ticket').fill(process.env.NAUTILUS_WEB_TICKET);
             for(let i=0;i<2;i++){
                 await page.locator('#login button').click();

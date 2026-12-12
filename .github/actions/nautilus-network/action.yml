@@ -1,0 +1,29 @@
+name: Nautilus network dependencies
+description: Build the pinned host compiler and native/WebRTC dependencies for CI
+inputs:
+  target:
+    required: true
+    description: godot or web
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -eu
+        sdk="$RUNNER_TEMP/nautilus-net"
+        git clone --depth 1 -b v25.2.10 https://github.com/google/flatbuffers.git "$RUNNER_TEMP/flatbuffers"
+        cmake -S "$RUNNER_TEMP/flatbuffers" -B "$RUNNER_TEMP/fb-build" -DCMAKE_BUILD_TYPE=Release -DFLATBUFFERS_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX="$sdk"
+        cmake --build "$RUNNER_TEMP/fb-build" --target install -j2
+        echo "$sdk/bin" >>"$GITHUB_PATH"
+        echo "CMAKE_PREFIX_PATH=$sdk" >>"$GITHUB_ENV"
+    - if: inputs.target == 'godot'
+      shell: bash
+      run: |
+        git clone --depth 1 --recurse-submodules --shallow-submodules -b v0.24.0 https://github.com/paullouisageneau/libdatachannel.git "$RUNNER_TEMP/libdatachannel"
+        cmake -S "$RUNNER_TEMP/libdatachannel" -B "$RUNNER_TEMP/dc-build" -DCMAKE_BUILD_TYPE=Release -DNO_MEDIA=ON -DNO_EXAMPLES=ON -DNO_TESTS=ON -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/nautilus-net"
+        cmake --build "$RUNNER_TEMP/dc-build" --target install -j2
+        curl -fsSL --retry 3 https://github.com/godotengine/webrtc-native/releases/download/1.2.2-stable/godot-extension-webrtc_native.zip -o "$RUNNER_TEMP/webrtc.zip"
+        unzip -qo "$RUNNER_TEMP/webrtc.zip" -d build/deps/webrtc
+    - if: inputs.target == 'web'
+      shell: bash
+      run: npm install --prefix build/web/wire --no-save --no-package-lock esbuild@0.25.12 flatbuffers@25.2.10 fflate@0.8.2

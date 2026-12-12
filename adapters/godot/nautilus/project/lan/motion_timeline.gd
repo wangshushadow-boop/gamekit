@@ -152,7 +152,9 @@ func advance_to(now:float)->void:
 		if not step_once():return
 		next_step_time+=step_s
 	if predicted_tick>=confirmed_tick+MAX_AHEAD_TICKS and next_step_time<=now:next_step_time=now+step_s
-	correction*=exp(-22.0*maxi(0,predicted_tick-old_tick)*step_s)
+	var elapsed:=maxi(0,predicted_tick-old_tick)*step_s
+	var smooth:=correction*exp(-22.0*elapsed)
+	correction=correction.move_toward(smooth,6.0*elapsed)
 
 func enqueue(event:Dictionary)->void:
 	if pending.size()>=MAX_PENDING:
@@ -218,7 +220,7 @@ func confirm(id:int,origin:Vector3,ack:int,action_ack:int,aim_sequence:int,tick:
 		if not step_once():return false
 	if hard_reset or old_tick<tick or next_step_time<0:next_step_time=now+step_s
 	history.prune(tick)
-	correction=Vector3.ZERO if hard_reset else (old-foot).limit_length(.45)
+	correction=Vector3.ZERO if hard_reset else old-foot
 	return not failed
 
 # 只记录权威反馈供表现和诊断使用；状态纠偏仍以权威快照和未确认输入重放为准。

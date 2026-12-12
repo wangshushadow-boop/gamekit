@@ -5,6 +5,9 @@
 #include <iomanip>
 #include <string_view>
 #include "interest.hpp"
+#include "wire.hpp"
+#include "world_projection.hpp"
+#include <utility>
 #include <sstream>
 
 namespace nautilus::lan {
@@ -25,21 +28,28 @@ inline bool world_asset_action(uint32_t action){
     return std::ranges::find(world_asset_actions,action)!=world_asset_actions.end();
 }
 // 一条连接只能操作绑定的会话。只允许名单中的动作，不传位置、伤害或资产余额。
-inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,int& result,uint64_t* movement_ack=nullptr,bool update_continuous=true){
-    std::istringstream in(line);
-    std::string op;
-    int64_t seq,id;
-    if(!(in>>op>>seq)||seq<=0)return false;
-    auto end=[&]{return (in>>std::ws).eof();};
-    if(op=="X" && end()){
+inline bool command(SurfaceScene& game,uint64_t session,const net::Command& cmd,uint64_t seq,int& result,uint64_t* movement_ack=nullptr,bool update_continuous=true){
+    const auto op=cmd.operation();
+    const auto* args=cmd.arguments();
+    const size_t count=args?args->size():0;
+    size_t index=0;
+    auto take=[&]<class T>(T& value){
+        if(index>=count || !std::in_range<T>(args->Get(index)))return false;
+        value=static_cast<T>(args->Get(index++));
+        return true;
+    };
+    auto end=[&]{return index==count;};
+    auto vec=[&](unsigned at){return Vec3{cmd.axes()->Get(at),cmd.axes()->Get(at+1),cmd.axes()->Get(at+2)};};
+    int64_t id;
+    if(op==net::Operation::X && end()){
         result=game.cancel_player_input(session,seq,update_continuous);
         if(!result&&movement_ack&&update_continuous)*movement_ack=seq;
         return true;
     }
-    if(op=="I"){
-        Vec3 move{},face{};
+    if(op==net::Operation::I){
+        const auto move=vec(0),face=vec(3);
         int flags,action;
-        if(!(in>>move.x>>move.y>>move.z>>face.x>>face.y>>face.z>>flags>>action>>id)||!end()||
+        if(!(take(flags) && take(action) && take(id))||!end()||
            flags<0||flags>63||id<0||action<0)return false;
         if(!(action==NAUTILUS_ACTION_NONE||action==NAUTILUS_PRIMARY_ACTION||action==NAUTILUS_JUMP||
              action==NAUTILUS_DODGE_FORWARD||(action>=NAUTILUS_HEAVY_ATTACK&&action<=NAUTILUS_QUICKSLOT_4)||
@@ -49,37 +59,37 @@ inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,
         if(action||rc)result=rc;
         return true;
     }
-    if(op=="A"){
-        Vec3 camera,direction;
-        if(!(in>>camera.x>>camera.y>>camera.z>>direction.x>>direction.y>>direction.z)||!end())return false;
+    if(op==net::Operation::A){
+        const auto camera=vec(0),direction=vec(3);
+        if(!end())return false;
         const auto rc=game.player_aim(session,seq,camera,direction);
         if(rc)result=rc;
         return true;
     }
-    if(op=="J"){
+    if(op==net::Operation::J){
         uint32_t action;
-        if(!(in>>action)||!end()||!world_asset_action(action))return false;
+        if(!(take(action))||!end()||!world_asset_action(action))return false;
         result=game.player_world_action(session,seq,action);
         return true;
     }
-    if(op=="K"||op=="W"){
+    if(op==net::Operation::K||op==net::Operation::W){
         int slot;
-        if(!(in>>slot>>id)||slot<0||slot>=NAUTILUS_QUICKSLOT_COUNT||id<0||!end())return false;
-        if(op=="W"&&id>=NAUTILUS_QUICKSLOT_COUNT)return false;
-        result=op=="K"?game.player_bind_slot(session,seq,slot,id):game.player_swap_slots(session,seq,slot,static_cast<uint32_t>(id));
+        if(!(take(slot) && take(id))||slot<0||slot>=NAUTILUS_QUICKSLOT_COUNT||id<0||!end())return false;
+        if(op==net::Operation::W&&id>=NAUTILUS_QUICKSLOT_COUNT)return false;
+        result=op==net::Operation::K?game.player_bind_slot(session,seq,slot,id):game.player_swap_slots(session,seq,slot,static_cast<uint32_t>(id));
         return true;
     }
-    if(op=="E"){
+    if(op==net::Operation::E){
         int slot;
-        if(!(in>>id>>slot)||id<=0||slot<0||slot>=NAUTILUS_SLOT_COUNT||!end())return false;
+        if(!(take(id) && take(slot))||id<=0||slot<0||slot>=NAUTILUS_SLOT_COUNT||!end())return false;
         result=game.equip_player_item(session,seq,id,slot);
         return true;
     }
-    if(op=="U"||op=="M"){
+    if(op==net::Operation::U||op==net::Operation::M){
         int bag;
         int64_t cell;
-        if(!(in>>id>>bag>>cell)||cell< -1||cell>=UINT32_MAX||!end())return false;
-        if(op=="U"){
+        if(!(take(id) && take(bag) && take(cell))||cell< -1||cell>=UINT32_MAX||!end())return false;
+        if(op==net::Operation::U){
             if(id<0||id>=NAUTILUS_SLOT_COUNT||bag< -1)return false;
             result=game.unequip_player_slot(session,seq,static_cast<uint32_t>(id),bag,static_cast<uint32_t>(cell));
         }else{
@@ -88,176 +98,140 @@ inline bool command(SurfaceScene& game,uint64_t session,const std::string& line,
         }
         return true;
     }
-    if(op=="L"){
-        uint64_t building,revision;if(!(in>>building>>revision)||!building||!revision||!end())return false;
+    if(op==net::Operation::L){
+        uint64_t building,revision;if(!(take(building) && take(revision))||!building||!revision||!end())return false;
         result=game.player_upgrade(session,seq,building,revision);return true;
     }
-    if(op=="P"||op=="G"){
+    if(op==net::Operation::P||op==net::Operation::G){
         uint64_t building,revision,member=0;uint32_t value;
-        if(!(in>>building)||!building)return false;
-        if(op=="G"&&(!(in>>member)||!member))return false;
-        if(!(in>>value>>revision)||!revision||!end())return false;
-        result=op=="P"?game.player_set_access(session,seq,building,value,revision):
+        if(!(take(building))||!building)return false;
+        if(op==net::Operation::G&&(!(take(member))||!member))return false;
+        if(!(take(value) && take(revision))||!revision||!end())return false;
+        result=op==net::Operation::P?game.player_set_access(session,seq,building,value,revision):
             game.player_grant_access(session,seq,building,member,value,revision);
         return true;
     }
-    if(!(in>>id)||id<0)return false;
-    if(op=="F"){
+    if(!(take(id))||id<0)return false;
+    if(op==net::Operation::F){
         int action,count;
         int64_t item;
-        if(!(in>>action>>item>>count)||!end()||item<0||!((action>=NAUTILUS_DEPOSIT&&action<=NAUTILUS_CLAIM_JOB)||action==NAUTILUS_USE_PILL||action==NAUTILUS_CANCEL_JOB)||count<0||count>999||(!id&&action!=NAUTILUS_USE_PILL))return false;
+        if(!(take(action) && take(item) && take(count))||!end()||item<0||!((action>=NAUTILUS_DEPOSIT&&action<=NAUTILUS_CLAIM_JOB)||action==NAUTILUS_USE_PILL||action==NAUTILUS_CANCEL_JOB)||count<0||count>999||(!id&&action!=NAUTILUS_USE_PILL))return false;
         result=game.player_facility(session,seq,id,action,item,count);
         return true;
     }
-    if(op=="B"){
+    if(op==net::Operation::B){
         uint32_t scope;
-        if(id<1||id>UINT32_MAX||!game.building_definition(static_cast<uint32_t>(id))||!(in>>scope)||scope>NAUTILUS_ASSET_SHARED||!end())return false;
+        if(id<1||id>UINT32_MAX||!game.building_definition(static_cast<uint32_t>(id))||!(take(scope))||scope>NAUTILUS_ASSET_SHARED||!end())return false;
         result=game.player_build(session,seq,id,0,scope);return true;
     }
     if(!id||!end())return false;
-    if(op=="S")result=game.switch_player_item(session,seq,id);
-    else if(op=="C"&&id<=UINT32_MAX&&game.building_definition(static_cast<uint32_t>(id)))result=game.player_craft(session,seq,id);
-    else if(op=="R")result=game.player_remove(session,seq,id);
+    if(op==net::Operation::S)result=game.switch_player_item(session,seq,id);
+    else if(op==net::Operation::C&&id<=UINT32_MAX&&game.building_definition(static_cast<uint32_t>(id)))result=game.player_craft(session,seq,id);
+    else if(op==net::Operation::R)result=game.player_remove(session,seq,id);
     else return false;
     return true;
 }
-inline std::ostream& operator<<(std::ostream& o,Vec3 p){
-    return o<<'['<<p.x<<','<<p.y<<','<<p.z<<']';
-}
-// 快速位置包只传显示位置和链路确认；完整角色状态仅通过可靠权威基线发送。
-inline void write_motion_packet(std::ostream& o,uint64_t tick,const SurfaceScene::LocalMotion& motion,
-                                uint64_t movement_ack,uint64_t reliable_ack){
-    o<<std::setprecision(11)<<"{\"tick\":"<<tick<<",\"motion\":["<<motion.id<<','<<motion.pose.p<<','<<motion.pose.f
-     <<','<<motion.foot<<','<<motion.state.height_m<<','<<movement_ack<<','<<reliable_ack<<"]}";
-}
-// 公共角色只发可见状态和装备模板。物品实例与钱包只从当前会话读取。
-inline std::string snapshot(SurfaceScene& g,const SurfaceScene::LocalView& view,int seat,int result,const InterestWorld& world,
-                            const Interest& interest,size_t online,std::span<const nautilus_impact> impacts,bool include_map,uint64_t movement_ack,uint64_t session){
-    std::ostringstream o;
-    o<<std::setprecision(11)<<"{\"self\":"<<view.self<<",\"seat\":"<<seat
-     <<",\"ack\":"<<movement_ack<<",\"tick\":"<<view.tick<<",\"result\":"<<result<<",\"gold\":"<<view.inventory.state.gold
-     <<",\"day\":"<<g.day_fraction()<<",\"weather\":"<<g.planet_state().weather;
-    auto rows=[&](const char* name,const auto& data,auto write){
-        o<<','<<std::quoted(name)<<":[";
-        bool first=true;
-        for(const auto& row:data){
-            if(!first)o<<',';
-            first=false;
-            write(row);
-        }
-        o<<']';
-    };
-    o<<",\"online_count\":"<<online;
-    rows("entered",interest.entered,[&](auto id){o<<id;});
-    rows("left",interest.left,[&](auto id){o<<id;});
-    rows("players",interest.players,[&](auto id){o<<id;});
+// 仅投影当前会话可见的实体、设施和资产。
+inline void snapshot(Projection& out,SurfaceScene& g,const SurfaceScene::LocalView& view,int seat,int result,const InterestWorld& world,
+                     const Interest& interest,size_t online,std::span<const nautilus_impact> impacts,bool include_map,uint64_t movement_ack,uint64_t session){
+    out.field("self",view.self);out.field("seat",seat);out.field("ack",movement_ack);
+    out.field("tick",view.tick);out.field("result",result);out.field("gold",view.inventory.state.gold);
+    out.field("day",g.day_fraction());out.field("weather",g.planet_state().weather);
+    out.field("online_count",online);
+    out.list("entered",interest.entered);out.list("left",interest.left);out.list("players",interest.players);
     if(include_map){
-        rows("asset_commands",asset_commands,[&](auto op){o<<std::quoted(op);});
-        rows("world_asset_actions",world_asset_actions,[&](auto action){o<<action;});
-        const auto planet=g.planet_state();
-        o<<",\"map\":{\"seed\":"<<planet.seed<<",\"planet_id\":"<<g.planet_id()<<",\"style\":"<<planet.style<<",\"radius\":"<<g.radius();
-        const auto& cfg=g.movement_config();
-        o<<",\"sprint_speed\":"<<cfg.sprint_speed<<",\"crouch_speed\":"<<cfg.crouch_speed
-         <<",\"width\":"<<planet.width<<",\"height\":"<<planet.height
-         <<",\"player_radius\":"<<cfg.player_radius_m<<",\"gravity\":"<<cfg.gravity
-         <<",\"collision_revision\":"<<g.physics_scene_revision();
-        o<<",\"visuals\":[[\"\",false]";
-        for(uint32_t id=1;id<=g.gear_count();++id){
-            nautilus_gear_info info{};
-            g.gear_info(id,info);
-            o<<",["<<std::quoted(info.visual)<<','<<(info.occupies_off_hand?"true":"false")<<']';
-        }
-        o<<']';
-        rows("build_catalog",g.building_definitions(),[&](const auto& b){o<<"{\"kind\":"<<b.kind<<",\"name\":"<<std::quoted(b.name)<<'}';});
-        rows("terrain",g.terrain(),[&](auto& x){o<<'['<<x.height_m<<','<<x.surface<<']';});
-        rows("scenery",g.scenery(),[&](auto& x){o<<'['<<x.p<<','<<x.kind<<','<<x.radius_m<<']';});
-        rows("resources",g.resources(),[&](auto& x){o<<'['<<x.p<<','<<x.kind<<','<<g.resource_radius(x.kind)<<']';});
-        o<<'}';
+        out.list("asset_commands",asset_commands);out.list("world_asset_actions",world_asset_actions);
+        out.map("map",[&]{
+            const auto planet=g.planet_state();const auto& cfg=g.movement_config();
+            out.field("seed",planet.seed);out.field("planet_id",g.planet_id());out.field("style",planet.style);out.field("radius",g.radius());
+            out.field("sprint_speed",cfg.sprint_speed);out.field("crouch_speed",cfg.crouch_speed);
+            out.field("width",planet.width);out.field("height",planet.height);out.field("player_radius",cfg.player_radius_m);
+            out.field("gravity",cfg.gravity);out.field("collision_revision",g.physics_scene_revision());
+            out.array("visuals",[&]{
+                out.row("",false);
+                for(uint32_t id=1;id<=g.gear_count();++id){
+                    nautilus_gear_info info{};g.gear_info(id,info);out.row(info.visual,bool(info.occupies_off_hand));
+                }
+            });
+            out.rows("build_catalog",g.building_definitions(),[&](const auto& b){out.map([&]{out.field("kind",b.kind);out.field("name",b.name);});});
+            out.rows("terrain",g.terrain(),[&](auto& x){out.row(x.height_m,x.surface);});
+            out.rows("scenery",g.scenery(),[&](auto& x){out.row(x.p,x.kind,x.radius_m);});
+            out.rows("resources",g.resources(),[&](auto& x){out.row(x.p,x.kind,g.resource_radius(x.kind));});
+        });
     }
-    rows("impacts",impacts,[&](auto& x){
-        o<<'['<<x.event_id<<','<<x.tick<<','<<x.attacker_id<<','<<x.target_id<<','<<x.p<<','<<x.direction
-         <<','<<x.contact_world<<','<<x.damage<<','<<x.flags<<','<<x.attacker_kind<<','<<x.target_kind<<','<<x.gear<<']';
+    out.rows("impacts",impacts,[&](auto& x){
+        out.row(x.event_id,x.tick,x.attacker_id,x.target_id,x.p,x.direction,x.contact_world,x.damage,x.flags,x.attacker_kind,x.target_kind,x.gear);
     });
     const auto& a=view.attributes;
-    o<<",\"attributes\":{\"health\":"<<a.health<<",\"max_health\":"<<a.max_health
-     <<",\"stamina\":"<<a.stamina<<",\"max_stamina\":"<<a.max_stamina<<",\"attack\":"<<a.attack
-     <<",\"defense\":"<<a.defense<<",\"speed\":"<<a.movement_speed_mps<<"},\"friendship\":"<<view.friendship
-     <<",\"bag_slots\":"<<view.inventory.state.bag_slots;
-    rows("bag_names",view.bag_names,[&](auto& name){o<<std::quoted(name);});
-    rows("slots",view.slots,[&](auto id){o<<id;});
-    rows("slot_gears",view.slot_gears,[&](auto gear){o<<gear;});
-    o<<",\"movement_scale\":"<<view.movement_scale<<",\"surface_scale\":"<<view.surface_scale;
-    o<<",\"actor_simulation\":"<<std::quoted(view.actor_simulation);
-    o<<",\"pending_item\":"<<view.pending;
-    rows("items",view.inventory.items,[&](auto& x){
-        o<<'['<<x.id<<','<<std::quoted(x.definition_id)<<','<<std::quoted(x.name)<<','<<x.quantity<<','<<x.slot<<','<<x.target_slot<<','<<x.bag_index<<','<<x.slot_index<<']';
+    out.map("attributes",[&]{
+        out.field("health",a.health);out.field("max_health",a.max_health);out.field("stamina",a.stamina);out.field("max_stamina",a.max_stamina);
+        out.field("attack",a.attack);out.field("defense",a.defense);out.field("speed",a.movement_speed_mps);
     });
-    rows("actors",interest.updates,[&](auto id){
-        const auto& x=world.actors[world.indices.at(id)];
-        const auto& collider=world.colliders[world.indices.at(id)];
-        o<<'['<<x.id<<','<<x.p<<','<<x.f<<','<<x.kind<<','<<x.mode<<','<<x.hp<<','<<x.max_health
-         <<','<<collider.base<<','<<collider.radius<<','<<collider.height<<','<<g.can_attack_actor(view.self,x.id)<<']';
+    out.field("friendship",view.friendship);out.field("bag_slots",view.inventory.state.bag_slots);
+    out.list("bag_names",view.bag_names);out.list("slots",view.slots);out.list("slot_gears",view.slot_gears);
+    out.field("movement_scale",view.movement_scale);out.field("surface_scale",view.surface_scale);
+    out.field("actor_simulation",view.actor_simulation);out.field("pending_item",view.pending);
+    out.rows("items",view.inventory.items,[&](auto& x){out.row(x.id,x.definition_id,x.name,x.quantity,x.slot,x.target_slot,x.bag_index,x.slot_index);});
+    out.rows("actors",interest.updates,[&](auto id){
+        const auto index=world.indices.at(id);
+        const auto& x=world.actors[index];const auto& col=world.colliders[index];
+        out.row(x.id,x.p,x.f,x.kind,x.mode,x.hp,x.max_health,col.base,col.radius,col.height,g.can_attack_actor(view.self,x.id));
     });
-    std::vector<size_t> combat;
-    for(auto id:interest.updates)if(auto it=world.combat_indices.find(id);it!=world.combat_indices.end())combat.push_back(it->second);
-    rows("combat",combat,[&](size_t index){
-        const auto& x=world.combat[index];
-        o<<"{\"id\":"<<x.id;
-#define FIELD(k) o<<",\"" #k "\":"<<x.k
-        FIELD(world_origin);FIELD(height_m);FIELD(stance);FIELD(dodge_phase);FIELD(moving);
-        FIELD(flags);FIELD(stage);FIELD(gear);FIELD(elapsed_s);FIELD(duration_s);FIELD(windup_s);
-        FIELD(active_s);FIELD(charge);FIELD(prepare);FIELD(jump);FIELD(evade_direction);
-        FIELD(serial);FIELD(action_direction);FIELD(pose_phase);FIELD(guard_phase);FIELD(guard_gear);
-        FIELD(primary_gear);FIELD(primary_binding);FIELD(secondary_gear);FIELD(secondary_binding);FIELD(switch_phase);
+    out.array("combat",[&]{
+        for(auto id:interest.updates){
+            const auto it=world.combat_indices.find(id);
+            if(it==world.combat_indices.end())continue;
+            const auto& x=world.combat[it->second];
+            out.map([&]{
+#define FIELD(k) out.field(#k,x.k)
+                FIELD(id);FIELD(world_origin);FIELD(height_m);FIELD(stance);FIELD(dodge_phase);FIELD(moving);
+                FIELD(flags);FIELD(stage);FIELD(gear);FIELD(elapsed_s);FIELD(duration_s);FIELD(windup_s);
+                FIELD(active_s);FIELD(charge);FIELD(prepare);FIELD(jump);FIELD(evade_direction);
+                FIELD(serial);FIELD(action_direction);FIELD(pose_phase);FIELD(guard_phase);FIELD(guard_gear);
+                FIELD(primary_gear);FIELD(primary_binding);FIELD(secondary_gear);FIELD(secondary_binding);FIELD(switch_phase);
+                FIELD(animation);FIELD(guard_animation);FIELD(aim_animation);FIELD(switch_animation);
 #undef FIELD
-        o<<",\"animation\":"<<std::quoted(x.animation)<<",\"guard_animation\":"<<std::quoted(x.guard_animation)
-         <<",\"aim_animation\":"<<std::quoted(x.aim_animation)<<",\"switch_animation\":"<<std::quoted(x.switch_animation);
-        rows("gears",x.gears,[&](auto id){o<<id;});
-        o<<'}';
+                out.list("gears",x.gears);
+            });
+        }
     });
-    rows("resources",g.resources(),[&](auto& x){o<<int(x.ready>0);});
-    rows("bushes",g.bush_view(),[&](auto& x){o<<'['<<x.p<<','<<int(x.ready>0)<<']';});
-    rows("buildings",g.buildings(),[&](auto& x){o<<'['<<x.id<<','<<x.kind<<','<<x.p<<','<<x.f<<','<<g.building_radius(x.kind)<<']';});
-    // 设施内容仅按本会话的实际距离和 VIEW 权限投影，不进入公开地图。
-    o<<",\"facilities\":[";
-    bool first_facility=true;
-    for(const auto& building:g.buildings()){
-        nautilus_asset_access access{};BuildingActions actions{};
-        if(g.player_building_access(session,building.id,access,actions)!=NAUTILUS_OK)continue;
-        if(!first_facility)o<<',';first_facility=false;
-        const auto& definition=*g.building_definition(building.kind);
-        o<<"{\"id\":"<<building.id<<",\"kind\":"<<building.kind<<",\"name\":"<<std::quoted(definition.name)
-         <<",\"capability\":"<<static_cast<uint32_t>(definition.capability())<<",\"owner\":"<<access.owner
-         <<",\"organization\":"<<access.organization<<",\"scope\":"<<access.scope<<",\"revision\":"<<access.revision<<",\"permissions\":"<<access.permissions
-         <<",\"level\":"<<access.level<<",\"max_level\":"<<access.max_level;
-        o<<",\"actions\":{\"remove\":"<<actions.remove<<",\"upgrade\":"<<actions.upgrade<<",\"grant\":"<<actions.grant
-         <<",\"deposit\":"<<actions.deposit<<",\"withdraw\":"<<actions.withdraw<<",\"start_job\":"<<actions.start_job<<",\"scopes\":[";
-        bool first_scope=true;
-        for(size_t scope=0;scope<actions.change_scope.size();++scope)if(actions.change_scope[scope]){
-            if(!first_scope)o<<',';
-            o<<scope;first_scope=false;
+    out.rows("resources",g.resources(),[&](auto& x){out.value(int(x.ready>0));});
+    out.rows("bushes",g.bush_view(),[&](auto& x){out.row(x.p,int(x.ready>0));});
+    out.rows("buildings",g.buildings(),[&](auto& x){out.row(x.id,x.kind,x.p,x.f,g.building_radius(x.kind));});
+    out.array("facilities",[&]{
+        for(const auto& b:g.buildings()){
+            nautilus_asset_access access{};BuildingActions actions{};
+            if(g.player_building_access(session,b.id,access,actions)!=NAUTILUS_OK)continue;
+            const auto& def=*g.building_definition(b.kind);
+            out.map([&]{
+                out.field("id",b.id);out.field("kind",b.kind);out.field("name",def.name);
+                out.field("capability",def.capability());out.field("owner",access.owner);out.field("organization",access.organization);
+                out.field("scope",access.scope);out.field("revision",access.revision);out.field("permissions",access.permissions);
+                out.field("level",access.level);out.field("max_level",access.max_level);
+                out.map("actions",[&]{
+                    out.field("remove",actions.remove);out.field("upgrade",actions.upgrade);out.field("grant",actions.grant);
+                    out.field("deposit",actions.deposit);out.field("withdraw",actions.withdraw);out.field("start_job",actions.start_job);
+                    out.array("scopes",[&]{for(size_t i=0;i<actions.change_scope.size();++i)if(actions.change_scope[i])out.value(i);});
+                });
+                nautilus_facility_state state{};
+                if(g.player_facility_state(session,b.id,state)!=NAUTILUS_OK)return;
+#define FIELD(k) out.field(#k,state.k)
+                FIELD(phase);FIELD(capacity);FIELD(remaining_ms);FIELD(job_id);FIELD(initiator);FIELD(claimable);
+                FIELD(cancellable);FIELD(output_count);FIELD(job_count);FIELD(job_capacity);
+#undef FIELD
+                std::vector<nautilus_production_job> jobs;
+                if(g.player_production_jobs(session,b.id,jobs)==NAUTILUS_OK)
+                    out.rows("jobs",jobs,[&](const auto& j){out.map([&]{
+                        out.field("id",j.job_id);out.field("phase",j.phase);out.field("initiator",j.initiator);out.field("ready_at_ms",j.ready_at_ms);
+                        out.field("claimable",j.claimable);out.field("cancellable",j.cancellable);out.field("output_count",j.output_count);
+                    });});
+                std::vector<nautilus_player_item> items;
+                if(def.warehouse&&g.player_warehouse_items(session,b.id,items)==NAUTILUS_OK)
+                    out.rows("items",items,[&](const auto& x){out.row(x.id,x.definition_id,x.name,x.quantity);});
+            });
         }
-        o<<"]}";
-        nautilus_facility_state state{};
-        if(g.player_facility_state(session,building.id,state)==NAUTILUS_OK){
-            o<<",\"phase\":"<<state.phase<<",\"capacity\":"<<state.capacity<<",\"remaining_ms\":"<<state.remaining_ms
-             <<",\"job_id\":"<<state.job_id<<",\"initiator\":"<<state.initiator<<",\"claimable\":"<<state.claimable<<",\"cancellable\":"<<state.cancellable
-             <<",\"output_count\":"<<state.output_count<<",\"job_count\":"<<state.job_count<<",\"job_capacity\":"<<state.job_capacity;
-            std::vector<nautilus_production_job> jobs;
-            if(g.player_production_jobs(session,building.id,jobs)==NAUTILUS_OK)
-                rows("jobs",jobs,[&](const auto& j){o<<"{\"id\":"<<j.job_id<<",\"phase\":"<<j.phase<<",\"initiator\":"<<j.initiator
-                    <<",\"ready_at_ms\":"<<j.ready_at_ms<<",\"claimable\":"<<j.claimable<<",\"cancellable\":"<<j.cancellable<<",\"output_count\":"<<j.output_count<<'}';});
-            std::vector<nautilus_player_item> stored;
-            if(definition.warehouse&&g.player_warehouse_items(session,building.id,stored)==NAUTILUS_OK)
-                rows("items",stored,[&](const auto& x){o<<'['<<x.id<<','<<std::quoted(x.definition_id)<<','<<std::quoted(x.name)<<','<<x.quantity<<']';});
-        }
-        o<<'}';
-    }
-    o<<']';
-    std::vector<nautilus_arrow> arrows(g.arrow_count());
-    g.read_arrows(arrows);
-    rows("arrows",arrows,[&](auto& x){o<<'['<<x.id<<','<<x.p<<','<<x.direction<<']';});
-    o<<"}\n";
-    return o.str();
+    });
+    std::vector<nautilus_arrow> arrows(g.arrow_count());g.read_arrows(arrows);
+    out.rows("arrows",arrows,[&](const auto& x){out.row(x.id,x.p,x.direction);});
 }
 }

@@ -11,7 +11,7 @@ namespace nautilus::lan {
 using namespace std::chrono_literals;
 FileDescriptor::~FileDescriptor() { if (fd_ >= 0) close(fd_); }
 
-NativeListener::NativeListener(const char* ip, int port, bool datagrams)
+NativeListener::NativeListener(const char* ip, int port)
     : tcp_(socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0)) {
     const int on = 1;
     setsockopt(tcp_.get(), SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
@@ -21,11 +21,7 @@ NativeListener::NativeListener(const char* ip, int port, bool datagrams)
     if (port < 1 || port > 65535 || inet_pton(AF_INET, ip, &address.sin_addr) != 1 ||
         bind(tcp_.get(), reinterpret_cast<sockaddr*>(&address), sizeof(address)) || listen(tcp_.get(), SOMAXCONN))
         throw std::runtime_error("无法监听指定 IPv4 地址和端口");
-    if (datagrams) {
-        udp_ = FileDescriptor(socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0));
-        if (udp_.get() < 0 || bind(udp_.get(), reinterpret_cast<sockaddr*>(&address), sizeof(address)))
-            throw std::runtime_error("无法监听移动数据报端口");
-    }
+
 }
 
 FileDescriptor NativeListener::accept_client() const {

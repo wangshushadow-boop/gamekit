@@ -1,6 +1,6 @@
 #pragma once
 #include "nautilus/game_host.hpp"
-#include <array>
+#include "wire.hpp"
 
 namespace nautilus::lan {
 class LiveRules;
@@ -18,9 +18,8 @@ struct PlayerSession {
     int32_t asset_reply_result=0;
     std::string tuning_error;
 
-    bool receive(GameHost& world, const std::array<std::string, 2>& codes,
-                 LiveRules& rules, const std::string& line);
-    bool dispatch(SurfaceScene& game, const std::string& line, bool datagram);
+    bool join(GameHost& world,bool host,const std::string& credential);
+    bool receive(GameHost& world,LiveRules& rules,const net::Command& cmd,bool fast);
 private:
     uint64_t applied = 0;
 };

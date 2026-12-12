@@ -57,21 +57,11 @@ public:
         }
     }
     const std::filesystem::path& data_root()const { return staging_.path; }
-    std::string updates(uint64_t since)const{
-        std::ostringstream out;
-        out<<'{';
-        bool first=true;
-        for(const auto& [name,item]:changes_)if(item.first>since){
-            if(!first)out<<',';
-            first=false;
-            out<<std::quoted(name)<<':'<<std::quoted(item.second);
-        }
-        out<<'}';
-        return out.str();
+    template<class F> void updates(uint64_t since,F write)const{
+        for(const auto& [name,item]:changes_)if(item.first>since)write(name,item.second);
     }
-    void apply(std::istream& fields){
-        std::string name,hex;
-        if(!(fields>>name>>hex)||!(fields>>std::ws).eof()||(!native_.contains(name)&&!presentation_.contains(name))||
+    void apply(const std::string& name,std::string hex){
+        if((!native_.contains(name)&&!presentation_.contains(name))||
             hex.size()%2||hex.size()>196608)throw std::runtime_error("无效的配置文件请求");
         std::string raw;
         auto digit=[](char c)->int{

@@ -21,7 +21,7 @@ if [[ ${1:-} == windows ]]; then
     data=$(wslpath -u "$data")
 fi
 cmake --build "$build" --target nautilus_server --parallel 8 >&2
-"$build/games/nautilus/nautilus_server" "$data" "$poses" 127.0.0.1 28777 "$save" &
+"$build/games/nautilus/nautilus_server" "$data" "$poses" "${NAUTILUS_BIND_ADDRESS:-0.0.0.0}" 28777 "$save" &
 host_pid=$!
 cleanup() {
     kill "$host_pid" 2>/dev/null || true

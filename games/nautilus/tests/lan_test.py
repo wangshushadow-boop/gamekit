@@ -1,4 +1,4 @@
-"""真实 TCP 会话、导出动画与可选的两个 Godot 进程。运行方法见 docs/lan.md。"""
+"""真实 WebRTC 会话、导出动画与可选的两个 Godot 进程。运行方法见 docs/lan.md。"""
 import contextlib
 import json
 import re
@@ -10,6 +10,9 @@ import subprocess
 import sys
 import tempfile
 import time
+
+
+profiles = {}
 
 
 @contextlib.contextmanager
@@ -24,6 +27,7 @@ def server(data, save=None):
                             stdout=subprocess.PIPE, text=True)
     try:
         codes = [proc.stdout.readline().split()[1] for _ in range(2)]
+        profiles.update(zip(codes,(1,2)))
         yield port, codes
     finally:
         proc.terminate()
@@ -33,50 +37,46 @@ def server(data, save=None):
 
 
 class Client:
-    def __init__(self, port, code, profile=2):
-        self.sock = socket.create_connection(("127.0.0.1", port), timeout=4)
-        self.stream = self.sock.makefile("rb")
-        self.sock.sendall(f"JOIN2 {code} {profile:064x}\n".encode())
-        self.scope = ""
+    def __init__(self, port, code, profile=None):
+        from rtc_test_peer import Peer
+        self.peer=Peer(port,code,profiles.get(code,2) if profile is None else profile)
+        self.scope=None
         self.asset_seq = 0
         self.asset_requests = {}
         self.asset_commands = set()
         self.world_asset_actions = set()
 
-    def send(self, command):
-        lines = []
+    def send(self, command, fast=False):
         for line in command.splitlines():
-            fields = line.split()
-            if fields[0] == "I" and len(fields) == 11:
-                action = int(fields[-2])
-                if action in self.world_asset_actions:
-                    fields = ["J", fields[1], str(action)]
-            if fields[0] in self.asset_commands:
-                network = int(fields[1])
-                if network not in self.asset_requests:
-                    self.asset_seq += 1
-                    self.asset_requests[network] = self.asset_seq
-                fields = ["Q", fields[1], str(self.asset_requests[network]), fields[0], *fields[2:]]
-            lines.append(f"{self.scope} {' '.join(fields)}\n")
-        self.sock.sendall("".join(lines).encode())
+            kind,sequence,*args=line.split()
+            if kind=="I" and len(args)==9 and int(args[-2]) in self.world_asset_actions:
+                kind,args="J",[args[-2]]
+            seq=int(sequence)
+            serial=0
+            if kind in self.asset_commands:
+                if seq not in self.asset_requests:
+                    self.asset_seq+=1
+                    self.asset_requests[seq]=self.asset_seq
+                serial=self.asset_requests[seq]
+            self.peer.run(self.peer.submit(self.scope,kind,seq,args,serial,fast))
 
     def read(self, predicate=lambda x: True):
         end = time.monotonic() + 4
         while time.monotonic() < end:
-            row = json.loads(self.stream.readline())
+            row = self.peer.frames.get(timeout=5)
+            if row is None:raise ConnectionError("WebRTC session closed")
             if "motion" not in row:
                 if "map" in row:
                     self.asset_commands = set(row["asset_commands"])
                     self.world_asset_actions = set(row["world_asset_actions"])
-                self.scope = "{universe_id} {scene_id} {epoch}".format(**row)
+                self.scope = (row["universe_id"],row["scene_id"],row["epoch"])
                 self.asset_seq = max(self.asset_seq, row.get("asset_seq", 0))
                 if predicate(row):
                     return row
         raise AssertionError((row.get("seat"), row.get("tick"), row.get("result")))
 
     def close(self):
-        self.stream.close()
-        self.sock.close()
+        self.peer.close()
 
 
 def count(view, name):
@@ -87,34 +87,24 @@ def mixed_transport(port, codes):
     owner = Client(port, codes[0])
     try:
         first = owner.read()
-        key = first["realtime"]
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-            udp.connect(("127.0.0.1", port))
-            udp.settimeout(3)
-            def move(line):
-                command = line if line == "?" else f"{owner.scope} {line}"
-                udp.send(f"{key} {command}".encode())
-            move("?")
-            assert udp.recv(256) == b"{}"
-            move("I 10 0 0 0 0 0 0 0 0 0")
-            until = time.monotonic() + 3
-            while time.monotonic() < until:
-                if json.loads(udp.recv(1200))["motion"][5] == 10:
-                    break
-            else:
-                raise AssertionError("UDP movement acknowledgement timed out")
-            # 晚到的可靠购买仍然结算一次；UDP 既不能购买，也不能取消输入。
-            move("I 11 0 0 0 0 0 0 0 7 0")
-            move("X 12")
-            owner.send("I 3 0 0 0 0 0 0 0 7 0")
-            bought = owner.read(lambda d: d["gold"] < first["gold"])
-            assert count(bought, "seed") == count(first, "seed") + 1 and bought["ack"] == 10
-            owner.send("X 15")
-            owner.read(lambda d: d["ack"] == 15)
-            move("I 14 0 0 -1 0 0 -1 0 0 0")
-            assert owner.read()["ack"] == 15
-            owner.send("I 16 0 0 0 0 0 0 0 0 0")
-            owner.read(lambda d: d["ack"] == 16)
+        owner.send("I 10 0 0 0 0 0 0 0 0 0",fast=True)
+        while owner.peer.samples.get(timeout=3)["motion"][1]!=10:pass
+        owner.send("I 3 0 0 0 0 0 0 0 7 0")
+        bought=owner.read(lambda d:d["gold"]<first["gold"])
+        assert count(bought,"seed")==count(first,"seed")+1 and bought["ack"]==10
+        owner.send("X 15")
+        owner.read(lambda d:d["ack"]==15)
+        owner.send("I 14 0 0 -1 0 0 -1 0 0 0",fast=True)
+        assert owner.read()["ack"]==15
+        owner.send("I 16 0 0 0 0 0 0 0 0 0")
+        owner.read(lambda d:d["ack"]==16)
+        # 发送只允许走可靠通道的命令，检查会话拒绝它。
+        owner.send("X 17",fast=True)
+        try:
+            owner.read(lambda d:False)
+        except ConnectionError:
+            pass
+        else:raise AssertionError("control command accepted on motion channel")
     finally:
         owner.close()
 
@@ -150,7 +140,8 @@ def live_tuning(port, codes):
         file = "templates/action/policies.yaml"
         policy = bytes.fromhex(initial[file]).decode()
         before, evade = policy.split("\nevade:", 1)
-        updated = before + "\nevade:" + evade.replace("required_tags: [alive, grounded]", "required_tags: [alive, airborne]", 1)
+        evade,next_group = evade.split("\nweapon_switch:",1)
+        updated = before + "\nevade:" + evade.replace("required_tags: [alive, stable]", "required_tags: [alive, airborne]", 1) + "\nweapon_switch:" + next_group
         assert updated != policy
         changes[file] = updated.encode().hex()
         owner.send(f"T 4 {file} {changes[file]}")
@@ -218,10 +209,16 @@ def shared(port, codes):
     assert a["gold"] == b["gold"] and a["bag_names"] == b["bag_names"]
     assert sorted(x[1:] for x in a["items"]) == sorted(x[1:] for x in b["items"])
     assert not ({x[0] for x in a["items"]} & {x[0] for x in b["items"]})
-    for code in (codes[0], "0" * 32):
-        denied = Client(port, code)
-        assert not denied.stream.readline()
-        denied.close()
+    from websockets.exceptions import ConnectionClosed
+    for code in (codes[0],"0"*32):
+        denied=None
+        try:
+            denied=Client(port,code)
+            denied.read()
+        except (ConnectionError,ConnectionClosed):pass
+        else:raise AssertionError("invalid or duplicate login accepted")
+        finally:
+            if denied:denied.close()
     for p in (owner, guest):
         p.send("I 1 0 0 0 0 0 0 0 10 0")
     harvested = [p.read(lambda d: d["resources"][0]) for p in (owner, guest)]
@@ -292,42 +289,26 @@ def distance_streams(port, codes):
     owner, guest = [Client(port, code) for code in codes]
     try:
         first = owner.read()
-        owner_key = first["realtime"]
         guest_id = guest.read()["self"]
         if guest_id not in first["players"]:
             first = owner.read(lambda d: guest_id in d["entered"])
         assert any(x[0] == guest_id for x in first["actors"])
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-            udp.connect(("127.0.0.1", port))
-            udp.settimeout(2)
-            # 凭证只随首帧发送。
-            def probe():
-                udp.send((owner_key + " " + owner.scope + " I " + str(next(sequence)) + " 0 0 0 0 0 0 0 0 0").encode())
-            sequence = iter(range(1, 10000))
-            probe()
-            deadline = time.monotonic() + 2
-            while time.monotonic() < deadline:
-                if json.loads(udp.recv(2048))["motion"][0] == guest_id:
+        while owner.peer.samples.get(timeout=3)["motion"][0]!=guest_id:pass
+        guest.send("I 1 0 0 -1 0 0 -1 0 0 0")
+        left = owner.read(lambda d: guest_id in d["left"])
+        assert left["online_count"] == 2 and guest_id not in left["players"]
+        assert guest_id not in {x[0] for x in left["actors"]}
+        guest.send("X 2")
+        while True:
+            frame = owner.peer.samples.get(timeout=3)
+            if frame["tick"] > left["tick"]:
+                assert frame["motion"][0] == first["self"]
+                if frame["tick"] >= left["tick"] + 14:
                     break
-                probe()
-            else:
-                raise AssertionError("nearby player missing on UDP")
-            guest.send("I 1 0 0 -1 0 0 -1 0 0 0")
-            left = owner.read(lambda d: guest_id in d["left"])
-            assert left["online_count"] == 2 and guest_id not in left["players"]
-            assert guest_id not in {x[0] for x in left["actors"]}
-            guest.send("X 2")
-            probe()
-            while True:
-                frame = json.loads(udp.recv(2048))
-                if frame["tick"] > left["tick"]:
-                    assert frame["motion"][0] == first["self"]
-                    if frame["tick"] >= left["tick"] + 14:
-                        break
-            guest.send("I 3 0 0 1 0 0 1 0 0 0")
-            again = owner.read(lambda d: guest_id in d["entered"])
-            assert guest_id in again["players"] and any(x[0] == guest_id for x in again["actors"])
-            assert any(x["id"] == guest_id for x in again["combat"])
+        guest.send("I 3 0 0 1 0 0 1 0 0 0")
+        again = owner.read(lambda d: guest_id in d["entered"])
+        assert guest_id in again["players"] and any(x[0] == guest_id for x in again["actors"])
+        assert any(x["id"] == guest_id for x in again["combat"])
     finally:
         owner.close()
         guest.close()
@@ -396,10 +377,10 @@ def guest_bow(port, codes):
 def clients(port, codes, godot, project):
     processes = []
     try:
-        for code in codes:
+        for index,code in enumerate(codes):
             processes.append(subprocess.Popen(
                 [godot, "--headless", "--path", project, "--script", "res://lan/smoke.gd"],
-                env=dict(os.environ, LAN_PORT=str(port), LAN_CODE=code),
+                env=dict(os.environ, LAN_PORT=str(port), LAN_CODE=code,LAN_CHARACTER=f"smoke-{index}"),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
         for proc in processes:
             log = proc.communicate(timeout=60)[0]

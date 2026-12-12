@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstring>
 #include "tuning_yaml.hpp"
+#include "wire_codec.hpp"
 
 using namespace godot;
 namespace {
@@ -678,7 +679,7 @@ public:
 };
 
 void initialize(ModuleInitializationLevel level) {
-    if(level==MODULE_INITIALIZATION_LEVEL_SCENE) ClassDB::register_class<NautilusBridge>();
+    if(level==MODULE_INITIALIZATION_LEVEL_SCENE){ ClassDB::register_class<NautilusBridge>(); ClassDB::register_class<NautilusWire>(); }
 }
 void uninitialize(ModuleInitializationLevel) {}
 extern "C" GDExtensionBool GDE_EXPORT nautilus_library_init(

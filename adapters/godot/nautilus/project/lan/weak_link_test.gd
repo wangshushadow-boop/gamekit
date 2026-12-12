@@ -1,12 +1,13 @@
 extends SceneTree
-# 同一渲染时钟驱动两个真实 TCP 会话和正式客户端的移动表现层。
+# 同一渲染时钟驱动两个真实 WebRTC 会话和正式客户端的移动表现层。
 var channels:=[preload("motion_channel.gd").new(),preload("motion_channel.gd").new()]
 var datagrams:=[0,0]
 var peers:Array=[]
 var frames:Array=[]
-var buffers:Array=[]
+var warming:=true
+var acknowledged:=[false,false]
 var codes:Array=[]
-var joined:=[false,false]
+
 var seq:=[0,0]
 var latest:=[{},{}]
 var started:=-1.0
@@ -24,6 +25,7 @@ var last_local_z:=0.0
 var rollback:=0.0
 var wall_frames:=0
 var confirmed_seq:=0
+var authority_tick:=-1
 
 func check_world_history()->bool:
 	var history=preload("world_history.gd").new()
@@ -104,67 +106,90 @@ func _initialize()->void:
 			quit(2)
 			return
 		frames.append(frame)
-		buffers.append(PackedByteArray())
-		var peer:=StreamPeerTCP.new()
+		var peer=preload("rtc_session.gd").new()
 		peers.append(peer)
-		peer.connect_to_host("127.0.0.1",int(OS.get_environment("LAN_PORT")))
+		if peer.connect_world("127.0.0.1",int(OS.get_environment("LAN_PORT")),codes[i],"%064x"%[i+10])!=OK:
+			quit(2)
+			return
 
 func _process(dt:float)->bool:
-	if peers.size()!=2:return false # 初始化阶段已请求退出，保留明确的退出码
+	if peers.size()!=2:return false
 	var now:=Time.get_ticks_usec()*.000001
 	for i in 2:
-		var peer:StreamPeerTCP=peers[i]
-		peer.poll()
-		if peer.get_status()!=StreamPeerTCP.STATUS_CONNECTED:continue
-		if not joined[i]:
-			peer.set_no_delay(true)
-			peer.put_data(("JOIN2 %s %064x\n"%[codes[i],i+10]).to_utf8_buffer())
-			joined[i]=true
-		var count:=peer.get_available_bytes()
-		if count:
-			buffers[i].append_array(peer.get_data(count)[1])
-		var end:int=buffers[i].find(10)
-		while end>=0:
-			var packet:Dictionary=JSON.parse_string(buffers[i].slice(0,end).get_string_from_utf8())
-			buffers[i]=buffers[i].slice(end+1)
-			if packet.has("motion"):
-				if i==0:
-					authority=frames[i].vec(packet.motion[3])
-					confirmed_seq=int(packet.motion[5])
-			else:
-				var port:=OS.get_environment("MOTION_PORT_"+str(i))
-				if packet.has("realtime") and not port.is_empty():channels[i].start("127.0.0.1",int(port),packet.realtime)
-				channels[i].merge(packet)
-				if not frames[i].apply(packet):
+		var peer=peers[i]
+		if not peer.poll():
+			printerr("WebRTC disconnected: ",i)
+			quit(3)
+			return false
+		if not peer.opened:continue
+		for channel in [peer.control,peer.motion]:
+			while channel.get_available_packet_count():
+				var packet:Dictionary=peer.receive(channel)
+				if packet.is_empty():continue
+				if packet.has("error"):
+					push_error("Invalid FlatBuffer")
 					quit(3)
 					return false
-				latest[i]=packet
-				if i==0:
-					for actor in packet.combat:
-						if actor.id==packet["self"]:authority=frames[i].vec(actor.world_origin)
-					confirmed_seq=int(packet.ack)
-			end=buffers[i].find(10)
-	for i in 2:channels[i].poll(frames[i],latest[i])
+				if packet.has("motion"):
+					channels[i].sample(packet,frames[i],latest[i])
+					if i==0 and packet.motion[0]==latest[i].get("self",-1) and int(packet.tick)>=authority_tick:
+						authority_tick=int(packet.tick)
+						authority=frames[i].vec(packet.motion[3])
+						confirmed_seq=maxi(confirmed_seq,int(packet.motion[5]))
+				else:
+					channels[i].merge(packet)
+					if not frames[i].apply(packet):
+						quit(3)
+						return false
+					latest[i]=packet
+					if int(packet.ack)>0:acknowledged[i]=true
+					if i==0:
+						for actor in packet.combat:
+							if actor.id==packet["self"] and int(packet.tick)>=authority_tick:
+								authority_tick=int(packet.tick)
+								authority=frames[i].vec(actor.world_origin)
+						confirmed_seq=maxi(confirmed_seq,int(packet.ack))
 	if latest[0].get("players",[]).size()<2 or latest[1].get("players",[]).size()<2:return false
+	# 用出生在队列前面的角色测试撞墙，避免后面的角色先撞上队友。
+	if warming:
+		if not acknowledged[0] or not acknowledged[1]:
+			for i in 2:
+				seq[i]+=1
+				peers[i].send(latest[i],seq[i],"I","0 0 0 0 0 -1 0 0 0",0,false)
+				frames[i].interpolate(dt,frames[i].clock())
+			return false
+		if frames[1].state.world_origin.z<frames[0].state.world_origin.z:
+			frames.reverse()
+			peers.reverse()
+			channels.reverse()
+			latest.reverse()
+			seq.reverse()
+		authority=frames[0].state.world_origin
+		authority_tick=-1
+		warming=false
+		now=Time.get_ticks_usec()*.000001
 	if started<0:
 		started=now
-		start_foot=authority
+		start_foot=frames[0].timeline.display(now)
 		last_local_z=start_foot.z
 	var age:=now-started
 	if now>=next_send:
-		next_send=now+.02
+		next_send=now+.02-fmod(now-next_send,.02)
 		for i in 2:
 			var move:=Vector3.FORWARD if i==0 and age<3.5 else Vector3.ZERO
 			seq[i]+=1
-			var line:="%d %d %d I %d 0 0 %d 0 0 %d 0 0 0"%[latest[i].universe_id,latest[i].scene_id,latest[i].epoch,seq[i],move.z,move.z]
-			if channels[i].send_move(line):datagrams[i]+=1
-			else:peers[i].put_data((line+"\n").to_utf8_buffer())
+			var fast:=OS.get_environment("MOTION_CHANNEL")=="1"
+			var args:="0 0 %d 0 0 %d 0 0 0"%[move.z,move.z]
+			if not peers[i].send(latest[i],seq[i],"I",args,0,fast):
+				quit(2)
+				return false
+			if fast:datagrams[i]+=1
 			frames[i].predict(seq[i],move,move,0)
 	for i in 2:
 		frames[i].interpolate(dt,now)
 		channels[i].interpolate(frames[i],dt)
 	var local:Vector3=frames[0].state.world_origin
-	if onset<0 and local.distance_to(start_foot)>.01:onset=age
+	if onset<0 and local.distance_to(start_foot)>.01:onset=frames[0].clock()-started
 	rollback=maxf(rollback,local.z-last_local_z)
 	last_local_z=local.z
 	if absf(authority.z+8.02)<.15 and age<3.5:
@@ -183,8 +208,10 @@ func _process(dt:float)->bool:
 		var residual:=local.distance_to(authority)
 		print("按键到首次位移的帧间隔 %.1f ms，墙边显示偏差 %.3f m，远端最长停顿 %.1f ms，停止后偏差 %.3f m，最大单帧回拉 %.3f m，墙边 z %.2f"%[onset*1000,peak_correction,max_stall*1000,residual,rollback,wall_position])
 		print("移动数据报发送数 ",datagrams,"，远端缓冲角色数 ",channels[1].tracks.size(),"，确认输入 ",confirmed_seq)
-		if OS.has_environment("MOTION_PORT_0") and (datagrams.min()<100 or channels[1].tracks.is_empty()):
+		if OS.get_environment("MOTION_CHANNEL")=="1" and (datagrams.min()<100 or channels[1].tracks.is_empty()):
 			quit(2)
 			return false
+		for connection in peers:connection.close()
+		peers.clear()
 		quit(0 if onset>=0 and onset<.05 and seen_remote and max_stall<.25 and peak_correction<.45 and residual<.05 and rollback<.35 and wall_frames>=10 and confirmed_seq>20 else 1)
 	return false

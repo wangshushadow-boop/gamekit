@@ -1,5 +1,6 @@
 #pragma once
 #include "interest.hpp"
+#include "rtc_transport.hpp"
 #include "native_connection.hpp"
 #include "player_session.hpp"
 
@@ -9,8 +10,10 @@ struct StampedActionResult {
     nautilus_action_result result;
 };
 struct PlanetConnection {
-    explicit PlanetConnection(FileDescriptor fd) : wire(std::move(fd)) {}
-    NativeConnection wire;
+    explicit PlanetConnection(std::shared_ptr<rtc::WebSocket> socket):rtc(std::move(socket)){}
+    RtcWire rtc;
+    Clock::time_point last=Clock::now();
+    std::vector<uint8_t> projection;
     PlayerSession player;
     bool needs_map = true;
     uint64_t collision_revision = 0, rules_sent = 0;
@@ -22,17 +25,9 @@ struct PlanetConnection {
     void reset_action_feedback(){
         pending_actions.clear();feedback_actor=feedback_tick=0;feedback_dropped=0;
     }
-    std::string cookie = ticket();
-    sockaddr_in datagram_address{};
-    Clock::time_point datagram_time{};
-    unsigned datagrams = 0;
-    bool realtime(Clock::time_point now) const {
-        return datagram_time != Clock::time_point{} && now - datagram_time < std::chrono::milliseconds(500);
-    }
+
 };
 void collect_action_feedback(SurfaceScene&, const std::vector<PlanetConnection*>&);
-void send_frame(SurfaceScene&, const std::vector<PlanetConnection*>&, Clock::time_point, const LiveRules&, const GameHost&);
-void send_motion(SurfaceScene&, const std::vector<PlanetConnection*>&, Clock::time_point);
-void read_datagrams(int, GameHost&, std::vector<PlanetConnection>&);
-void write_datagrams(int, SurfaceScene&, const std::vector<PlanetConnection*>&, const InterestRules&);
+void send_frame(SurfaceScene&, const std::vector<PlanetConnection*>&, const LiveRules&, const GameHost&);
+void send_positions(SurfaceScene&, const std::vector<PlanetConnection*>&, const InterestRules&);
 }
