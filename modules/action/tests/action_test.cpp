@@ -36,5 +36,28 @@ int main(){
     CHECK(!body.timeline.active()&&body.timeline.remaining()==0&&overlay.timeline.active());
     body.buffer.offer({1,2},60);body.reset();
     CHECK(body.buffer.empty()&&!body.timeline.active());
+    Groups<Intent,3> groups,restored;
+    CHECK(!groups.exclude(1,1)&&!groups.exclude(1,3));
+    CHECK(groups.exclude(0,1)&&restored.exclude(0,1));
+    CHECK(groups.start(0,1,1,attack,alive|grounded,8));
+    CHECK(!groups.start(1,2,1,evade,alive|grounded));
+    CHECK(groups.start(2,3,2,{},0,16)&&groups.granted_tags()==24);
+    CHECK(!groups.exclude(2,0));
+    groups.channel(0).timeline.advance(.25);
+    CHECK(groups.channel(0).buffer.offer({2,7},80));
+    auto saved=groups.snapshot();
+    CHECK(restored.restore(saved)&&restored.granted_tags()==24);
+    auto invalid=saved;invalid[1]=saved[0];
+    CHECK(!restored.restore(invalid));
+    invalid=saved;invalid[2].timeline.elapsed=-.01;
+    CHECK(!restored.restore(invalid)&&restored.channel(0).timeline.elapsed()==.25);
+    CHECK(restored.channel(0).buffer.take()->target==7);
+    restored.channel(0).timeline.cancel();
+    CHECK(restored.granted_tags()==16&&restored.start(1,2,1,evade,alive|grounded));
+    CommandGate gate{attack,Admission::start,Admission::buffer,0,8,1,10,6};
+    CHECK(gate.decide(3,8,0)==Admission::buffer);
+    CHECK(gate.decide(3,8,1)==Admission::interrupt);
+    CHECK(gate.decide(3,8,1,5)==Admission::reject);
+    CHECK(!restored.start(3,2,1,{},0));
     return 0;
 }

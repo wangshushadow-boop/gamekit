@@ -31,13 +31,13 @@ ActionAccess ActionAccess::authority(gamekit::character::CharacterManager& chara
 }
 CommandGate ActionContext::stamina_gate(CommandGate gate,const ActorRuntime& actor,double amount) const {
     const auto facts=access_.facts(actor.id);
-    gate.stamina=facts?facts->stamina:0.;
+    gate.available=facts?facts->stamina:0.;
     gate.cost=amount;
     return gate;
 }
 bool ActionContext::has_stamina(const ActorRuntime& actor,double amount) const {
     const auto facts=access_.facts(actor.id);
-    return facts&&facts->alive&&CommandGate::enough_stamina(facts->stamina,amount);
+    return facts&&facts->alive&&CommandGate::affordable(facts->stamina,amount);
 }
 bool ActionContext::spend_stamina(ActorRuntime& actor,double amount) {
     if(!has_stamina(actor,amount))return false;

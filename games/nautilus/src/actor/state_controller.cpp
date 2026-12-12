@@ -1,62 +1,24 @@
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/actor/actor_runtime.hpp"
 namespace nautilus {
-StateController::Snapshot StateController::snapshot()const{
-    auto capture=[](const Slot& slot){
-        SlotSnapshot result{slot.controller.timeline.snapshot(),
-            slot.serial==slot.controller.timeline.serial()?slot.grants:gamekit::action::Tags{0},{}};
-        if(const auto* entry=slot.controller.buffer.peek())result.buffered=*entry;
-        return result;
-    };
-    return {capture(body_),capture(equipment_)};
-}
-bool StateController::restore(const Snapshot& snapshot){
-    auto load=[](Slot& slot,const SlotSnapshot& data){
-        if(!slot.controller.timeline.restore(data.timeline))return false;
-        slot.grants=data.grants;slot.serial=data.timeline.serial;
-        if(data.buffered)slot.controller.buffer.offer(data.buffered->payload,data.buffered->priority);
-        return true;
-    };
-    Slot body,equipment;
-    if(!load(body,snapshot.body)||!load(equipment,snapshot.equipment)||
-       (rules_.body_equipment_exclusive&&body.controller.timeline.active()&&equipment.controller.timeline.active()))return false;
-    body_=std::move(body);equipment_=std::move(equipment);return true;
-}
-bool StateController::other_conflicts(ActionGroup group) const noexcept{
-    return rules_.body_equipment_exclusive&&
-        ((group==ActionGroup::body&&equipment().timeline.active())||
-         (group==ActionGroup::equipment&&body().timeline.active()));
-}
 CommandGate StateController::start_gate(uint32_t action,double duration,const ActionRule& rule) const noexcept{
-    if(rule.group==ActionGroup::none||other_conflicts(rule.group)||!slot(rule.group).controller.timeline.can_start(action,duration,{},0))return {};
+    if(!groups_.can_start(index(rule.group),action,duration,{},0))return {};
     const auto body=action_tags::attacking|action_tags::evading;
     const auto equipment=action_tags::switching;
-    const auto occupied=rules_.body_equipment_exclusive?body|equipment:rule.group==ActionGroup::body?body:equipment;
+    const auto occupied=groups_.exclusive(0,1)?body|equipment:rule.group==ActionGroup::body?body:equipment;
     return {rule,Admission::start,Admission::reject,0,occupied};
 }
 bool StateController::can_start(uint32_t action,double duration,const ActionRule& rule,gamekit::action::Tags tags) const noexcept{
     return start_gate(action,duration,rule).decide(tags)==Admission::start;
 }
 bool StateController::start(const ActorCommand& command,double duration,const ActionRule& rule,gamekit::action::Tags tags) noexcept{
-    if(!can_start(command.kind,duration,rule,tags))return false;
-    auto& target=slot(rule.group);
-    if(!target.controller.timeline.start(command.kind,duration,rule,tags))return false;
-    target.grants=rule.granted_tags;target.serial=target.controller.timeline.serial();
-    return true;
+    return groups_.start(index(rule.group),command.kind,duration,rule,tags,rule.granted_tags);
 }
 CommandGate StateController::arbitration_gate(const ActionRule& rule,bool conflict,bool cancel_allowed,bool may_buffer,
     gamekit::action::Tags occupied,uint32_t cancel_action) const noexcept{
     const auto blocked=may_buffer?Admission::buffer:Admission::reject;
-    if(other_conflicts(rule.group))return {rule,blocked,blocked,action_tags::dead};
+    if(rule.group!=ActionGroup::none&&groups_.occupied_elsewhere(index(rule.group)))return {rule,blocked,blocked,action_tags::dead};
     return {rule,conflict?CommandGate::conflict_result(cancel_allowed,blocked):Admission::start,blocked,action_tags::dead,occupied,cancel_action};
-}
-gamekit::action::Tags StateController::granted_tags() const noexcept{
-    // 与动作实例序号绑定，完成、取消或复用时间线后旧标签自动失效。
-    const auto active=[](const Slot& slot){
-        const auto& t=slot.controller.timeline;
-        return t.active()&&!t.complete()&&t.serial()==slot.serial?slot.grants:gamekit::action::Tags{0};
-    };
-    return active(body_)|active(equipment_);
 }
 StateView StateController::view(const ActorRuntime& actor,const StateContext& context) const noexcept{
     namespace tag=action_tags;

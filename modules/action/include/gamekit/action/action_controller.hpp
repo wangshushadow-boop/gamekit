@@ -1,5 +1,8 @@
 #pragma once
 #include <algorithm>
+#include <array>
+#include <limits>
+#include <type_traits>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -21,6 +24,29 @@ struct Policy {
     }
 };
 
+enum class Admission : uint8_t { reject, start, interrupt, buffer };
+// 装备、目标与时钟等事实由权威角色提取；同一值对象也可在客户端的预测标签上求值。
+struct CommandGate {
+    Policy policy{};
+    Admission permitted=Admission::reject,blocked=Admission::reject;
+    Tags reject_tags=0;
+    Tags occupied_tags=0;
+    uint32_t cancel_action=0;
+    double available=0.,cost=0.;
+    static bool affordable(double available,double amount) noexcept{return available+1e-6>=amount;}
+    static Admission conflict_result(bool cancel,Admission fallback) noexcept{return cancel?Admission::interrupt:fallback;}
+    Admission decide(Tags tags,Tags pending=0,uint32_t cancellations=0,double spent=0.) const noexcept{
+        if(!std::isfinite(available)||!std::isfinite(cost)||!std::isfinite(spent)||cost<0||spent<0)return Admission::reject;
+        if((tags|pending)&reject_tags)return Admission::reject;
+        if(!policy.permits(tags|pending))return blocked;
+        auto result=permitted;
+        if(result==Admission::start||result==Admission::interrupt){
+            if(pending&occupied_tags)result=conflict_result((cancellations&cancel_action)!=0,blocked);
+            if((result==Admission::start||result==Admission::interrupt)&&cost>0.&&!affordable(available-spent,cost))return Admission::reject;
+        }
+        return result;
+    }
+};
 // 取消窗口采用秒制，左闭右开；业务可将归一化进度换算为秒。
 struct CancelWindow {
     uint32_t mask=0;
@@ -29,7 +55,8 @@ struct CancelWindow {
 [[nodiscard]] inline uint32_t cancel_mask(double elapsed,std::span<const CancelWindow> windows) noexcept {
     uint32_t mask=0;
     for(const auto& window:windows)
-        if(elapsed+epsilon>=window.begin_s&&elapsed+epsilon<window.end_s)mask|=window.mask;
+        if(std::isfinite(elapsed)&&elapsed>=0&&std::isfinite(window.end_s)&&window.begin_s>=0&&
+           elapsed+epsilon>=window.begin_s&&elapsed+epsilon<window.end_s)mask|=window.mask;
     return mask;
 }
 
@@ -54,7 +81,7 @@ public:
     [[nodiscard]] double progress() const noexcept{return active()?std::clamp(elapsed_/duration_,0.,1.):0.;}
     [[nodiscard]] bool complete() const noexcept{return active()&&remaining()<=epsilon;}
     [[nodiscard]] bool can_start(ActionId id,double duration,const Policy& policy,Tags tags) const noexcept{
-        return !active()&&id!=0&&std::isfinite(duration)&&duration>epsilon&&policy.permits(tags);
+        return !active()&&serial_!=UINT64_MAX&&id!=0&&std::isfinite(duration)&&duration>epsilon&&policy.permits(tags);
     }
     bool start(ActionId id,double duration,const Policy& policy,Tags tags) noexcept{
         if(!can_start(id,duration,policy,tags))return false;
@@ -100,5 +127,94 @@ template<class Intent> struct Controller {
     Timeline timeline;
     PriorityBuffer<Intent> buffer;
     void reset() noexcept{timeline.cancel();buffer.clear();}
+};
+
+// 组号由宿主映射。每组一个时钟和一个缓存，互斥关系对称且不可自指。
+template<class Intent,std::size_t N> class Groups {
+    static_assert(N>0&&N<=64);
+    static_assert(std::is_nothrow_move_assignable_v<Intent>);
+public:
+    using Channel=Controller<Intent>;
+    struct SlotSnapshot {
+        Timeline::Snapshot timeline;
+        Tags grants=0;
+        std::optional<typename PriorityBuffer<Intent>::Entry> buffered;
+    };
+    using Snapshot=std::array<SlotSnapshot,N>;
+    bool exclude(std::size_t a,std::size_t b,bool enabled=true)noexcept{
+        if(a>=N||b>=N||a==b)return false;
+        if(enabled){
+            if(active(a)&&active(b))return false;
+            conflicts_[a]|=bit(b);conflicts_[b]|=bit(a);
+        }else{
+            conflicts_[a]&=~bit(b);conflicts_[b]&=~bit(a);
+        }
+        return true;
+    }
+    bool exclusive(std::size_t a,std::size_t b)const noexcept{
+        return a<N&&b<N&&(conflicts_[a]&bit(b));
+    }
+    bool occupied_elsewhere(std::size_t group)const noexcept{
+        if(group>=N)return true;
+        for(std::size_t j=0;j<N;++j)if(exclusive(group,j)&&active(j))return true;
+        return false;
+    }
+    Channel& channel(std::size_t group){return slots_.at(group).controller;}
+    const Channel& channel(std::size_t group)const{return slots_.at(group).controller;}
+    bool can_start(std::size_t group,ActionId id,double duration,const Policy& policy,Tags tags)const noexcept{
+        return !occupied_elsewhere(group)&&slots_[group].controller.timeline.can_start(id,duration,policy,tags);
+    }
+    bool start(std::size_t group,ActionId id,double duration,const Policy& policy,Tags tags,Tags grants=0)noexcept{
+        if(occupied_elsewhere(group))return false;
+        auto& slot=slots_[group];
+        if(!slot.controller.timeline.start(id,duration,policy,tags))return false;
+        slot.grants=grants;slot.serial=slot.controller.timeline.serial();
+        return true;
+    }
+    Tags granted_tags()const noexcept{
+        Tags result=0;
+        for(const auto& slot:slots_){
+            const auto& t=slot.controller.timeline;
+            if(t.active()&&!t.complete()&&slot.serial==t.serial())result|=slot.grants;
+        }
+        return result;
+    }
+    Snapshot snapshot()const{
+        Snapshot result{};
+        for(std::size_t i=0;i<N;++i){
+            const auto& slot=slots_[i];
+            auto& row=result[i];
+            row.timeline=slot.controller.timeline.snapshot();
+            if(row.timeline.id&&slot.serial==row.timeline.serial)row.grants=slot.grants;
+            if(auto entry=slot.controller.buffer.peek())row.buffered=*entry;
+        }
+        return result;
+    }
+    // 全组预检后再发布，配置由宿主预先设置，失败时保留原时钟与意图。
+    bool restore(const Snapshot& data){
+        std::array<Slot,N> next{};
+        uint64_t occupied=0;
+        for(std::size_t i=0;i<N;++i){
+            auto& slot=next[i];const auto& row=data[i];
+            if(!slot.controller.timeline.restore(row.timeline))return false;
+            if(row.timeline.id){
+                if(conflicts_[i]&occupied)return false;
+                occupied|=bit(i);
+            }else if(row.grants)return false;
+            slot.serial=row.timeline.serial;slot.grants=row.grants;
+            if(row.buffered)slot.controller.buffer.offer(row.buffered->payload,row.buffered->priority);
+        }
+        slots_=std::move(next);
+        return true;
+    }
+    void reset()noexcept{
+        for(auto& slot:slots_){slot.controller.reset();slot.grants=0;}
+    }
+private:
+    struct Slot{Channel controller;Tags grants=0;uint64_t serial=0;};
+    static constexpr uint64_t bit(std::size_t i){return uint64_t{1}<<i;}
+    bool active(std::size_t i)const noexcept{return slots_[i].controller.timeline.active();}
+    std::array<Slot,N> slots_{};
+    std::array<uint64_t,N> conflicts_{};
 };
 }
