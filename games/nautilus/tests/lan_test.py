@@ -334,7 +334,7 @@ def distance_streams(port, codes):
         guest.close()
 
 
-def instance_travel(data, save):
+def instance_travel(data, save, short_range=False):
     # 只使用登录帧下发的入口，覆盖公共分线、离场、断线恢复以及非地表位姿持久化。
     with server(data, save) as (port, codes):
         first, second = [Client(port, code) for code in codes]
@@ -370,8 +370,16 @@ def instance_travel(data, save):
         first.send("I 6 1 0 0 0 0 -1 0 0 0")
         first.read(lambda x: x["ack"] == 6)
         second.read(lambda x: any(r[0] == own and r[1][0] > 0 for r in x["residents"]))
-        first.send("X 7")
-        stopped = first.read(lambda x: x["ack"] == 7)
+        if short_range:
+            # 副本内跨格移动。超过 4 米离场，回到 2 米内重新出现，在线数与实体编号不变。
+            hidden = second.read(lambda x: own not in x["players"])
+            assert hidden["online_count"] == 2 and all(r[0] != own for r in hidden["residents"])
+            first.send("I 7 -1 0 0 0 0 -1 0 0 0")
+            visible = second.read(lambda x: own in x["players"])
+            assert visible["online_count"] == 2
+            assert any(r[0] == own and abs(r[1][0]) <= 2 for r in visible["residents"])
+        first.send("X 8")
+        stopped = first.read(lambda x: x["ack"] == 8)
         position = next(r[1] for r in stopped["residents"] if r[0] == own)
         first.close()
         second.read(lambda x: x["online_count"] == 1)
@@ -568,6 +576,7 @@ if __name__ == "__main__":
         for key, value in (("near_m", ".5"), ("mid_m", "1"), ("enter_m", "2"), ("leave_m", "4")):
             settings = "\n".join(key + ": " + value if line.startswith(key + ":") else line for line in settings.split("\n"))
         interest.write_text(settings)
+        instance_travel(fixture, Path(tmp) / "short_range.sqlite3", short_range=True)
         with server(fixture) as args:
             distance_streams(*args)
     if len(sys.argv) > 4:

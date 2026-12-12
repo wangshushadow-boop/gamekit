@@ -66,10 +66,20 @@ int main(int argc,char** argv){
     auto verify_entities=[&]{
         std::unordered_set<EntityId> ids;
         for(unsigned owner=1;owner<=count;++owner){
+            const auto& cells=host.instance_view(owner).cells();
+            check(cells.size(Layer::actor)==host.surface_scene(owner).actor_count());
             auto verify=[&](EntityId id,EntityKind kind){
+                auto entry=cells.find(id);
+                check(entry&&entry->cell==cells.locate(entry->position));
                 check(id&&ids.insert(id).second&&host.entity(id)==EntityRecord{kind,owner});
             };
-            for(const auto& b:scenes[owner].players)verify(host.character_entity(b.character_id),EntityKind::character);
+            for(const auto& b:scenes[owner].players){
+                const auto id=host.character_entity(b.character_id);
+                verify(id,EntityKind::character);
+                auto p=spatial_position(host.character_location(b.character_id)->placement);
+                const auto offset=sub(cells.find(id)->position,p);
+                check(dot(offset,offset)<1e-16);
+            }
             const auto state=host.surface_scene(owner).capture_planet(0);
             check(state.spawns.size()+scenes[owner].players.size()==host.surface_scene(owner).actor_count());
             for(auto row:state.spawns)verify(row.id,row.kind);
@@ -79,6 +89,10 @@ int main(int argc,char** argv){
         return ids.size();
     };
     const auto entities=verify_entities();
+    std::vector<Cell> previous(uint64_t(count)*players+1);
+    for(unsigned id=1;id<=count;++id)for(const auto& b:scenes[id].players)
+        previous.at(b.player_id)=host.instance_view(id).cells().find(host.character_entity(b.character_id)).value().cell;
+    uint64_t crossings=0;
     if(delay.ms)host.surface_scene(1).set_motion_provider(Delay::move,Delay::vertical,&delay);
     std::cout<<"scenes="<<count<<" players="<<count*players<<" actors="<<actors<<" steps="<<steps
              <<" workers="<<workers<<" delay_ms="<<delay.ms<<" jolt="<<jolt<<std::endl;
@@ -94,6 +108,12 @@ int main(int argc,char** argv){
             if(!delay.ms||id!=1)times.push_back(std::chrono::duration<double,std::milli>(now-state.start).count());
             for(const auto& b:state.players){
                 check(instance.movement_ack(b.session)==state.sent);
+                const auto entry=instance.cells().find(host.character_entity(b.character_id)).value();
+                const auto position=spatial_position(host.character_location(b.character_id).value().placement);
+                const auto delta=sub(entry.position,position);
+                check(entry.cell==instance.cells().locate(position)&&dot(delta,delta)<1e-16);
+                auto& old=previous.at(b.player_id);
+                if(entry.cell!=old){old=entry.cell;++crossings;}
                 ++acks;
             }
         }
@@ -129,8 +149,25 @@ int main(int argc,char** argv){
     for(unsigned i=1+(delay.ms!=0);i<=count;++i)min_ticks=std::min(min_ticks,unsigned(scenes[i].done));
     rusage usage{};getrusage(RUSAGE_SELF,&usage);
     std::cout<<"seconds="<<seconds<<" completed="<<completed<<" verified_acks="<<acks
-             <<" verified_entities="<<entities<<" healthy_completed="<<times.size()<<"/"<<uint64_t(healthy)*steps<<" healthy_min_ticks="<<min_ticks
+             <<" cell_crossings="<<crossings<<" verified_entities="<<entities<<" healthy_completed="<<times.size()<<"/"<<uint64_t(healthy)*steps<<" healthy_min_ticks="<<min_ticks
              <<" p50_ms="<<times[times.size()/2]<<" p95_ms="<<times[times.size()*95/100]<<" p99_ms="<<times[times.size()*99/100]
              <<" max_ms="<<times.back()<<" injected="<<delay.calls<<" peak_rss_kib="<<usage.ru_maxrss<<std::endl;
     if(delay.ms)check(delay.calls&&min_ticks>scenes[1].done);
+    // 单独验收迁移，不计入固定步耗时。每个角色换线再返回，检查旧绑定失效与单一格归属。
+    uint64_t migrations=0;
+    if(!delay.ms&&players>1){
+        for(unsigned owner=1;owner<=count;++owner)for(auto& b:scenes[owner].players){
+            const auto entity=host.character_entity(b.character_id);
+            for(auto target:{owner%count+1,owner}){
+                const auto old=b;
+                b=host.move_player(old.player_id,{1,target}).value();
+                check(!host.instance_view(old.address.instance_id).cells().find(entity));
+                check(host.instance_view(target).cells().find(entity).has_value());
+                check(host.entity(entity)->instance_id==target&&!host.post_motion(old,steps+1,input::Move{}));
+                ++migrations;
+            }
+        }
+        check(verify_entities()==entities);
+    }
+    std::cout<<"verified_migrations="<<migrations<<std::endl;
 }

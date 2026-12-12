@@ -110,12 +110,15 @@ int main(int argc,char** argv){
     CHECK(second.buildings().empty());
     const auto building=first.buildings().front().id;
     verify(building,EntityKind::building,11);
+    CHECK(first.cells().find(building).value().layer==Layer::building&&!second.cells().find(building));
+    CHECK(first.cells().find(initial.spawns.front().id)&&!second.cells().find(initial.spawns.front().id));
     const auto before=world.capture_character(102),peer=world.capture_character(203);
     CHECK(before.quickslots[2]!=0);
     for(auto id:instances(before))CHECK(!instances(peer).contains(id));
     CHECK(world.set_instance_activity(11,InstanceActivity::always));
     auto joined=world.move_player(101,b);
     CHECK(world.entity(before.entity_id)->instance_id==22);
+    CHECK(!first.cells().find(before.entity_id)&&second.cells().find(before.entity_id));
     CHECK(joined&&!first.player_view(one->session)&&second.player_view(joined->session));
     same_assets(before,world.capture_character(102));
     same_assets(peer,world.capture_character(203));
@@ -128,6 +131,9 @@ int main(int argc,char** argv){
     CHECK(after.spawns.size()==initial.spawns.size()&&after.resource_ids==initial.resource_ids);
     for(size_t i=0;i<after.spawns.size();++i)CHECK(after.spawns[i].id==initial.spawns[i].id);
     CHECK(after.bushes.front().id==initial.bushes.front().id);
+    for(auto id:after.resource_ids)CHECK(world.local_surface().cells().find(id).value().layer==Layer::resource);
+    CHECK(world.local_surface().cells().find(building));
+    CHECK(world.local_surface().cells().find(before.entity_id)&&!second.cells().find(before.entity_id));
     same_assets(before,world.capture_character(102));
     auto visit=world.move_player(202,a);
     CHECK(visit);
