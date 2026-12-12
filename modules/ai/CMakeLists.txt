@@ -16,7 +16,7 @@ target_include_directories(gamekit_ai_api PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/in
 set_target_properties(gamekit_ai_api PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 add_executable(ai_demo demo/main.cpp)
 target_link_libraries(ai_demo PRIVATE gamekit::ai)
-add_executable(ai_benchmark benchmarks/ai_benchmark.cpp)
+add_executable(ai_benchmark tests/ai_benchmark.cpp)
 target_link_libraries(ai_benchmark PRIVATE gamekit::ai)
 if(BUILD_TESTING)
     add_executable(ai_test tests/ai_test.cpp)

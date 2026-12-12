@@ -23,7 +23,7 @@ set_target_properties(gamekit_character_api PROPERTIES WINDOWS_EXPORT_ALL_SYMBOL
 
 add_executable(character_demo demo/main.cpp)
 target_link_libraries(character_demo PRIVATE gamekit::character)
-add_executable(character_benchmark benchmarks/character_benchmark.cpp)
+add_executable(character_benchmark tests/character_benchmark.cpp)
 target_link_libraries(character_benchmark PRIVATE gamekit::character)
 
 if(BUILD_TESTING)

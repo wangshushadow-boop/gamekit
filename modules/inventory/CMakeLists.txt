@@ -16,7 +16,7 @@ target_include_directories(gamekit_inventory_api PUBLIC "${CMAKE_CURRENT_SOURCE_
 set_target_properties(gamekit_inventory_api PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 add_executable(inventory_demo demo/main.cpp)
 target_link_libraries(inventory_demo PRIVATE gamekit::inventory)
-add_executable(inventory_benchmark benchmarks/inventory_benchmark.cpp)
+add_executable(inventory_benchmark tests/inventory_benchmark.cpp)
 target_link_libraries(inventory_benchmark PRIVATE gamekit::inventory)
 if(BUILD_TESTING)
     find_package(Threads REQUIRED)

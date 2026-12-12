@@ -8,14 +8,14 @@
 
 从仓库内容重建本地核心源码，Git Blob SHA 与远程文件一致。
 
-在 `modules/character` 下的等价目录执行：
+以下命令按当前 `modules/character` 目录列出，基准源码路径已更新。
 
 ```bash
 g++ -std=c++20 -Wall -Wextra -Wpedantic -O0 -g -Iinclude src/character_manager.cpp tests/character_test.cpp -o core-test
 ./core-test
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude src/character_manager.cpp tests/character_test.cpp -o core-test-sanitize
 ./core-test-sanitize
-g++ -std=c++20 -O3 -DNDEBUG -Wall -Wextra -Wpedantic -Iinclude src/character_manager.cpp benchmarks/character_benchmark.cpp -o character_benchmark
+g++ -std=c++20 -O3 -DNDEBUG -Wall -Wextra -Wpedantic -Iinclude src/character_manager.cpp tests/character_benchmark.cpp -o character_benchmark
 /usr/bin/time -v ./character_benchmark
 ```
 

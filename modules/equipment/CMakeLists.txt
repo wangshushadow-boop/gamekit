@@ -16,7 +16,7 @@ target_include_directories(gamekit_equipment_api PUBLIC "${CMAKE_CURRENT_SOURCE_
 set_target_properties(gamekit_equipment_api PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 add_executable(equipment_demo demo/main.cpp)
 target_link_libraries(equipment_demo PRIVATE gamekit::equipment)
-add_executable(equipment_benchmark benchmarks/equipment_benchmark.cpp)
+add_executable(equipment_benchmark tests/equipment_benchmark.cpp)
 target_link_libraries(equipment_benchmark PRIVATE gamekit::equipment)
 if(BUILD_TESTING)
     add_executable(equipment_test tests/equipment_test.cpp)

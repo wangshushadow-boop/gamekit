@@ -16,7 +16,7 @@ target_include_directories(gamekit_economy_api PUBLIC "${CMAKE_CURRENT_SOURCE_DI
 set_target_properties(gamekit_economy_api PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 add_executable(economy_demo demo/main.cpp)
 target_link_libraries(economy_demo PRIVATE gamekit::economy)
-add_executable(economy_benchmark benchmarks/economy_benchmark.cpp)
+add_executable(economy_benchmark tests/economy_benchmark.cpp)
 target_link_libraries(economy_benchmark PRIVATE gamekit::economy)
 if(BUILD_TESTING)
     add_executable(economy_test tests/economy_test.cpp)
