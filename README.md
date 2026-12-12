@@ -4,7 +4,7 @@
 
 ## 范围与当前状态
 
-当前有 12 个 C++ 模块。Nautilus 负责组合通用能力，并保留具体玩法。各模块的职责、状态归属和验收结果见[通用模块设计原则](modules/README.md)。12 个模块均可通过[独立工程](examples/standalone/README.md)逐一验证。
+当前有 12 个 C++ 模块。Nautilus 负责组合通用能力，并保留具体玩法。[设计原则](modules/README.md)适用于所有模块。各模块的职责、状态归属和历史审查结果见[实现与验收](docs/module-verification.md)。12 个模块均可通过[独立工程](examples/standalone/README.md)逐一验证。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
