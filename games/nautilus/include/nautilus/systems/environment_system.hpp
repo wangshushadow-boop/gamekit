@@ -1,5 +1,6 @@
 #pragma once
 #include "nautilus/weather.hpp"
+#include <utility>
 #include "nautilus/core/system_scheduler.hpp"
 namespace nautilus {
 // 星球环境时间与天气采样；只依赖确定性气候配置和调度选项。
@@ -14,7 +15,8 @@ public:
         frame_=scheduler_.config().cache_weather?schedule_.at(tick):weather_at(climate_,seed_,planet_id_,tick);
     }
     void set_climate(ClimateTemplate climate){
-        climate_=std::move(climate);schedule_=WeatherSchedule(climate_,seed_,planet_id_);set_time(tick_);
+        WeatherSchedule schedule(climate,seed_,planet_id_);
+        climate_=std::move(climate);schedule_=std::move(schedule);set_time(tick_);
     }
     // 战斗事件借用稳定的时钟引用。
     const uint64_t& tick()const noexcept{return tick_;}

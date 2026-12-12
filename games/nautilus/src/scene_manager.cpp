@@ -123,9 +123,9 @@ void SceneManager::activate_permanent(){
     }
     check_permanent_=false;
 }
-void SceneManager::publish_organizations(const OrganizationDirectory& organizations){
+void SceneManager::publish_organizations(OrganizationView organizations){
     // 权限更新只发布不可变快照，不向场景传递世界目录的引用。
-    organizations_=std::make_shared<const OrganizationDirectory>(organizations);
+    organizations_=std::move(organizations);
     for(auto& [id,instance]:scenes_)if(!busy(id))instance->set_organizations(organizations_);
 }
 void SceneManager::apply_asset_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){

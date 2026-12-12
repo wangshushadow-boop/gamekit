@@ -1,8 +1,8 @@
+#include "gamekit/growth/growth.hpp"
 #include "nautilus/core/timing.hpp"
 #include "nautilus/scene_composer.hpp"
 #include "nautilus/cartesian_scene.hpp"
 #include <yaml-cpp/yaml.h>
-#include <algorithm>
 #include <stdexcept>
 namespace nautilus {
 SceneComposer::SceneComposer(const std::filesystem::path& root){
@@ -36,8 +36,8 @@ std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path
                 if(progress.saved_tick>tick)throw std::runtime_error("场景时间超前");
                 if(!validate_only){
                     const auto elapsed=double(tick-progress.saved_tick)*motion_step_s;
-                    for(auto& bush:progress.bushes)bush.ready=std::max(0.,bush.ready-elapsed);
-                    for(auto& ready:progress.resource_ready)ready=std::max(0.,ready-elapsed);
+                    for(auto& bush:progress.bushes)bush.ready=gamekit::growth::advance(bush.ready,{elapsed});
+                    for(auto& ready:progress.resource_ready)ready=gamekit::growth::advance(ready,{elapsed});
                 }
                 if(!scene->restore_planet(progress))throw std::runtime_error("地表场景恢复失败");
             }

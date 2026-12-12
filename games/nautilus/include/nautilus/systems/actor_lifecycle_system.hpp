@@ -1,6 +1,7 @@
 #pragma once
 #include "nautilus/surface/combat_executor.hpp"
 #include "nautilus/systems/world_system.hpp"
+#include <optional>
 namespace nautilus {
 class CharacterDomain;
 // 实例生命周期统一处理角色模板、生成、重生和关联状态回收，不依赖 Game。
@@ -17,7 +18,7 @@ public:
     void respawn(size_t index);
 private:
     void append_actor(ActorRuntime actor);
-    bool random_combatant_pose(Pose& pose,uint32_t salt,bool nearby) const;
+    std::optional<Pose> random_combatant_pose(uint32_t salt,bool nearby) const;
     bool safe_spawn(Vec3 p) const;
     uint64_t create_actor(uint32_t kind,std::string_view faction={});
     double distance(Vec3 a,Vec3 b)const{return spatial_system_.distance(a,b);}

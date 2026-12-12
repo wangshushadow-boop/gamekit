@@ -19,7 +19,7 @@ public:
     WorldSystem(const WorldSystem&)=delete;
     WorldSystem& operator=(const WorldSystem&)=delete;
     void initialize();
-    void set_organizations(std::shared_ptr<const OrganizationDirectory> snapshot){construction_.set_organizations(std::move(snapshot));}
+    void set_organizations(OrganizationView snapshot){construction_.set_organizations(std::move(snapshot));}
     uint32_t permissions(const ActorRuntime& actor,uint64_t id)const noexcept{
         return construction_.permissions(actor,id);
     }
@@ -76,7 +76,6 @@ private:
     uint64_t next_job_id_=1;
     void init_resources();
     void init_scenery();
-    void update_home(double dt);
     double distance(Vec3 a,Vec3 b)const{return spatial_system_.distance(a,b);}
     double building_radius(uint32_t kind)const noexcept{return spatial_system_.building_radius(kind);}
     double resource_radius(uint32_t kind)const noexcept{return spatial_system_.resource_radius(kind);}

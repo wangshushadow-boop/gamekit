@@ -1,5 +1,5 @@
 #include "nautilus/systems/construction_system.hpp"
-#include "nautilus/organizations.hpp"
+#include "gamekit/placement/placement.hpp"
 #include "nautilus/systems/spatial_system.hpp"
 #include "nautilus/systems/player_assets_system.hpp"
 #include <algorithm>
@@ -8,6 +8,7 @@
 #include <utility>
 
 namespace nautilus {
+namespace placement = gamekit::placement;
 namespace {
 std::array<InventorySystem::Material,2> upgrade_materials(const BuildingDefinition& def,uint32_t level){
     return {{{"nautilus_wood",def.upgrade_wood*level},{"nautilus_stone",def.upgrade_stone*level}}};
@@ -38,7 +39,9 @@ bool ConstructionSystem::can_place(Vec3 p, uint32_t kind) const {
     if (!environment_.clear_building_site(p,radius)) return false;
     for(const auto& hit:spatial_.cells().range_candidates(p,spatial_.obstacle_extent()+radius+.1,layer(Layer::building))){
         const auto& building=buildings_.at(hit.payload);
-        if(spatial_.distance(p,building.p)<spatial_.building_radius(building.kind)+radius+.1)return false;
+        const auto result = placement::check_circles({radius}, {spatial_.building_radius(building.kind)},
+                                                      spatial_.distance(p, building.p), .1);
+        if (result != placement::Error::none) return false;
     }
     return true;
 }
@@ -54,8 +57,9 @@ bool ConstructionSystem::preview(const ActorRuntime& actor, uint32_t kind, doubl
     advance(pose, 2.5 / config_.radius);
     turn(pose, rotation_rad);
     out = {pose.p, pose.f, 0, kind, 0};
-    return spatial_.distance(player.p, pose.p) >= def->radius_m + config_.player_radius_m &&
-           can_place(pose.p, kind);
+    const auto result = placement::check_circles({def->radius_m}, {config_.player_radius_m},
+                                                  spatial_.distance(player.p, pose.p));
+    return result == placement::Error::none && can_place(pose.p, kind);
 }
 
 uint32_t ConstructionSystem::place(const ActorRuntime& actor, uint32_t kind, double rotation_rad,uint32_t scope) {
@@ -97,8 +101,9 @@ uint32_t ConstructionSystem::place(const ActorRuntime& actor, uint32_t kind, dou
 
 acl::AccessContext ConstructionSystem::context(const ActorRuntime& actor)const noexcept{
     const auto player=actor.acting_player_id();
-    const auto org=player&&organizations_?organizations_->membership(player):0;
-    return {player,org,org?organizations_->permissions(org,player):0};
+    const auto* member=organizations_?organizations_->membership(player):nullptr;
+    if(!member)return {player};
+    return {player,member->organization,asset_rights(member->role)};
 }
 
 uint32_t ConstructionSystem::permissions(const ActorRuntime& actor,uint64_t id)const noexcept{

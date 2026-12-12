@@ -210,7 +210,7 @@ private:
     bool release_control(uint64_t session,ControllerKind next)override;
     bool set_controller(uint64_t character,ControllerKind kind)override;
     void bind_local(uint64_t session)override;
-    void set_organizations(std::shared_ptr<const OrganizationDirectory> snapshot)override{
+    void set_organizations(OrganizationView snapshot)override{
         world_system_.set_organizations(std::move(snapshot));
     }
     ScenePlacement character_placement(uint64_t character)const override;

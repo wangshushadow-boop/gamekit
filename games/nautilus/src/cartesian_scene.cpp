@@ -38,7 +38,7 @@ private:
     bool has_residents()const noexcept override{return residents_.size()!=0;}
     InstanceData active_data()const override{return {};}
     InstanceData capture_data(uint64_t)const override{return {};}
-    void set_organizations(std::shared_ptr<const OrganizationDirectory>)override{}
+    void set_organizations(OrganizationView)override{}
     ScenePlacement character_placement(uint64_t id)const override{return resident(id).pose;}
     ControllerKind character_controller(uint64_t id)const override{return resident(id).controller().kind;}
     bool mount_character(uint64_t id,const std::optional<ScenePlacement>& placement,ControllerKind controller)override{

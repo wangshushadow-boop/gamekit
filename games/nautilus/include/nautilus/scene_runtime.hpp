@@ -45,7 +45,7 @@ private:
     void apply_asset_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
         domain_.apply_rules(root,path,validate_only);
     }
-    virtual void set_organizations(std::shared_ptr<const OrganizationDirectory> snapshot)=0;
+    virtual void set_organizations(OrganizationView snapshot)=0;
     std::vector<AssetChange> run_frame(double elapsed_ms){
         const auto frame=clock_.advance(elapsed_ms);
         return observe([&]{drain();advance(frame);});

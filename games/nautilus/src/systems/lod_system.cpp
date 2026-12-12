@@ -1,6 +1,4 @@
 #include "nautilus/systems/npc_system.hpp"
-#include <algorithm>
-#include <limits>
 namespace nautilus {
 NpcSystem::FarUpdateBudget::FarUpdateBudget(const LodConfig& config)
     :budget_(config.max_far_updates,config.enabled?config.ai_budget_ms:0){
@@ -25,8 +23,11 @@ bool NpcSystem::due(const NpcStep& step,const ActorRuntime& actor,bool perceptio
     if(!step.scheduler.config().staggered_ai)return true;
     if(!step.significance.config().enabled)return perception?step.scheduler.perception(step.tick,actor.id):step.scheduler.decision(step.tick,actor.id);
     const auto& c=step.significance.config();
-    const uint32_t hz=actor.simulation_lod==0?(perception?step.scheduler.config().perception_hz:step.scheduler.config().decision_hz):
-        actor.simulation_lod==1?(perception?c.near_perception_hz:c.near_decision_hz):(perception?c.far_perception_hz:c.far_decision_hz);
+    const auto& base=step.scheduler.config();
+    using gamekit::significance::UpdateRates;
+    const auto rates=perception?UpdateRates{base.perception_hz,c.near_perception_hz,c.far_perception_hz}
+                               :UpdateRates{base.decision_hz,c.near_decision_hz,c.far_decision_hz};
+    const auto hz=rates.recommended_hz(static_cast<gamekit::significance::Level>(actor.simulation_lod));
     const auto last=perception?actor.last_perception_tick:actor.last_decision_tick;
     // 若预算导致错过错峰时隙，下次执行必须补上，不能永久饥饿。
     return step.scheduler.due(step.tick,actor.id,hz)|| (last&&step.tick-last>=simulation_hz/hz);
@@ -38,12 +39,11 @@ void NpcSystem::collect_lightweight_intents(NpcStep& step,double dt){
     const auto thresholds=step.significance.thresholds(step.critical_m);
     // 每位观察者只影响最远退出距离内的角色。无观察者的独立实例保留全速模拟。
     const auto observers=step.spatial.observers();
-    observer_distances_.assign(step.actors.size(),observers.empty()?0.:std::numeric_limits<double>::infinity());
+    observer_distances_.assign(step.actors.size(),{});
     if(c.enabled)for(auto slot:observers){
         const auto p=step.actors[slot].pose.p;
-        for(auto i:step.spatial.actors_near(p,thresholds.far_exit,step.actors.size())){
-            auto& d=observer_distances_[i];
-            d=std::min(d,step.spatial.distance(p,step.actors[i].pose.p));
+        for(auto i:step.spatial.actors_near(p,thresholds.query_radius(),step.actors.size())){
+            observer_distances_[i].observe(step.spatial.distance(p,step.actors[i].pose.p));
         }
     }
     for(size_t i=0;i<step.actors.size();++i){
@@ -52,7 +52,8 @@ void NpcSystem::collect_lightweight_intents(NpcStep& step,double dt){
         const bool forced=a.mode!=NAUTILUS_IDLE||a.state.body().active()||a.state.equipment().active()||a.pending_item||a.staggered()||a.push.push_remaining_s>0||
             (step.effects.is_combat_focus&&step.effects.is_combat_focus(step.effects.user,a.id));
         const auto previous=a.simulation_lod;
-        a.simulation_lod=step.significance.classify(observer_distances_[i],thresholds,previous,forced);
+        a.simulation_lod=step.significance.classify(observer_distances_[i].nearest(),thresholds,previous,
+                                                  forced||observers.empty());
         if(a.simulation_lod<previous){
             // 升级立即使用当前固定步，不补发远端旧移动，防止瞬移接敌。
             a.idle_steps=0;a.ai_goal_valid=false;a.ai_perceived=false;

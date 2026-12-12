@@ -1,5 +1,6 @@
 #pragma once
 #include "gamekit/access_control/access_control.hpp"
+#include "nautilus/organizations.hpp"
 #include "nautilus/entities.hpp"
 #include <memory>
 #include "nautilus/universe_types.hpp"
@@ -11,7 +12,6 @@
 namespace nautilus {
 class SpatialSystem;
 class PlayerAssetsSystem;
-class OrganizationDirectory;
 struct Config;
 struct ActorRuntime;
 
@@ -33,7 +33,7 @@ protected:
 // 每颗星球单独拥有建筑实例、权限和递增 ID。
 class ConstructionSystem {
 public:
-    void set_organizations(std::shared_ptr<const OrganizationDirectory> snapshot){organizations_=std::move(snapshot);}
+    void set_organizations(OrganizationView snapshot){organizations_=std::move(snapshot);}
     ConstructionSystem(const Config& config,SpatialSystem& spatial,PlayerAssetsSystem& assets,
         const ConstructionEnvironment& environment,SceneEntities entities)
         :config_(config),spatial_(spatial),assets_(assets),environment_(environment),entities_(std::move(entities)){}
@@ -65,7 +65,7 @@ private:
     const Config& config_;
     SpatialSystem& spatial_;
     PlayerAssetsSystem& assets_;
-    std::shared_ptr<const OrganizationDirectory> organizations_;
+    OrganizationView organizations_;
     const ConstructionEnvironment& environment_;
     std::vector<nautilus_building> buildings_;
     acl::AccessControl access_{building_rules};

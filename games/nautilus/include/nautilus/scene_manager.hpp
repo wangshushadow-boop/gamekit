@@ -34,7 +34,7 @@ public:
     bool busy(uint64_t id)const noexcept{return pending_.contains(id);}
     bool idle()const noexcept{return pending_.empty();}
     void require_idle()const;
-    void publish_organizations(const OrganizationDirectory& organizations);
+    void publish_organizations(OrganizationView organizations);
     void apply_asset_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
     bool active(uint64_t id)const{return scenes_.contains(id);}
     size_t size()const noexcept{return scenes_.size();}
@@ -71,7 +71,7 @@ private:
     ItemIds ids_;
     WorldEntities entities_;
     const std::map<EntityId,WorldDrop>& drops_;
-    std::shared_ptr<const OrganizationDirectory> organizations_;
+    OrganizationView organizations_;
     SceneComposer composer_;
     ActiveScenes scenes_;
     struct Job {

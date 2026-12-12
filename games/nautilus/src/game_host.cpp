@@ -180,19 +180,26 @@ bool GameHost::destroy_instance(uint64_t id){
 }
 nautilus_error GameHost::organization_action(uint64_t player,uint32_t op,uint64_t target,uint32_t rights){
     if(!online_.contains(player))return NAUTILUS_DENIED;
-    auto organizations=organizations_;
-    bool ok=false;
+    using gamekit::organization::Error;
+    auto candidate=std::make_shared<OrganizationManager>(*organizations_);
+    Error result=Error::invalid_argument;
     switch(op){
-        case 1:ok=organizations.create(player);break;
-        case 2:if(!directory_.players().contains(target))return NAUTILUS_INVALID_ARGUMENT;ok=organizations.invite(player,target);break;
-        case 3:ok=organizations.accept(player,target);break;
-        case 4:ok=organizations.leave(player);break;
-        case 5:ok=organizations.role(player,target,rights);break;
+        // 当前游戏不开放解散和移交，沿用创始人的编号作为组织编号。
+        case 1:result=candidate->create(player,player);break;
+        case 2:
+            if(!directory_.players().contains(target))return NAUTILUS_INVALID_ARGUMENT;
+            result=candidate->invite(player,target);break;
+        case 3:result=candidate->accept(player,target);break;
+        case 4:result=candidate->leave(player);break;
+        case 5:
+            if(rights&~NAUTILUS_ASSET_ALL)return NAUTILUS_DENIED;
+            result=rights?candidate->set_role(player,target,rights):candidate->remove_member(player,target);
+            break;
         default:return NAUTILUS_INVALID_ARGUMENT;
     }
-    if(!ok)return NAUTILUS_DENIED;
-    scenes_.publish_organizations(organizations);
-    organizations_=std::move(organizations);
+    if(result!=Error::none)return NAUTILUS_DENIED;
+    scenes_.publish_organizations(candidate);
+    organizations_=std::move(candidate);
     return NAUTILUS_OK;
 }
 const GameHost::AssetTransaction* GameHost::asset_receipt(uint64_t player,uint64_t serial)const noexcept{

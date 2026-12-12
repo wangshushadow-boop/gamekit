@@ -293,10 +293,20 @@ Node encode_location(uint64_t id,const CharacterLocation& l,bool resident,Contro
     if(controller==ControllerKind::player){resident=policy!=DisconnectPolicy::despawn;controller=policy==DisconnectPolicy::ai?ControllerKind::ai:ControllerKind::none;}
     row["resident"]=resident;row["controller"]=static_cast<uint32_t>(controller);return row;
 }
-void encode_organizations(Node& n,const OrganizationDirectory& directory){
-    auto organizations=sequence();for(const auto& [org,leader]:directory.leaders()){Node row;row["id"]=org;organizations.push_back(row);}n["organizations"]=organizations;
-    auto members=sequence();for(const auto& [player,m]:directory.members()){Node row;row["player_id"]=player;row["organization"]=m.organization;row["rights"]=m.rights;members.push_back(row);}n["organization_members"]=members;
-    auto invites=sequence();for(const auto& [player,org]:directory.invites()){Node row;row["player_id"]=player;row["organization"]=org;invites.push_back(row);}n["organization_invites"]=invites;
+void encode_organizations(Node& n,const OrganizationManager& manager){
+    const auto state=manager.capture();
+    auto organizations=sequence(),members=sequence(),invites=sequence();
+    for(const auto& entry:state.leaders){
+        Node row;row["id"]=entry.first;organizations.push_back(row);
+    }
+    for(const auto& [player,m]:state.members){
+        Node row;row["player_id"]=player;row["organization"]=m.organization;
+        row["rights"]=asset_rights(m.role);members.push_back(row);
+    }
+    for(const auto& [player,invite]:state.invitations){
+        Node row;row["player_id"]=player;row["organization"]=invite.organization;invites.push_back(row);
+    }
+    n["organizations"]=organizations;n["organization_members"]=members;n["organization_invites"]=invites;
 }
 std::string emit(const Node& n){
     YAML::Emitter out;out.SetDoublePrecision(17);out<<n;
@@ -490,22 +500,27 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
         keys(row,{"player_id","login_key"});require(row["login_key"].IsScalar());
         require(next->create_player(integer(row["player_id"]),row["login_key"].Scalar()));
     }
-    auto& organizations=next->organizations_;
+    gamekit::organization::OrganizationSnapshot org_state;
     for(const auto& row:rows(n,"organizations")){
         keys(row,{"id"});const auto id=integer(row["id"]);
-        require(next->directory_.players().contains(id)&&organizations.create(id));
+        require(next->directory_.players().contains(id)&&org_state.leaders.emplace(id,id).second);
     }
-    std::unordered_set<uint64_t> seen_members;
     for(const auto& row:rows(n,"organization_members")){
-        keys(row,{"player_id","organization","rights"});const auto player=integer(row["player_id"]),org=integer(row["organization"]);
-        require(next->directory_.players().contains(player)&&seen_members.insert(player).second&&
-            organizations.restore_member(player,org,static_cast<uint32_t>(integer(row["rights"],NAUTILUS_ASSET_ALL))));
+        keys(row,{"player_id","organization","rights"});
+        const auto player=integer(row["player_id"]),org=integer(row["organization"]);
+        const auto rights=static_cast<uint32_t>(integer(row["rights"],NAUTILUS_ASSET_ALL));
+        require(next->directory_.players().contains(player)&&(player!=org||rights==NAUTILUS_ASSET_ALL));
+        const gamekit::organization::Membership member{org,player==org?leader_role:rights};
+        require(org_state.members.emplace(player,member).second);
     }
-    require(seen_members.size()==organizations.members().size());
     for(const auto& row:rows(n,"organization_invites")){
-        keys(row,{"player_id","organization"});const auto player=integer(row["player_id"]),org=integer(row["organization"]);
-        require(next->directory_.players().contains(player)&&organizations.invite(org,player));
+        keys(row,{"player_id","organization"});const auto player=integer(row["player_id"]);
+        const gamekit::organization::Invitation invite{integer(row["organization"])};
+        require(next->directory_.players().contains(player)&&org_state.invitations.emplace(player,invite).second);
     }
+    auto organizations=std::make_shared<OrganizationManager>(organization_rules());
+    require(organizations->restore(std::move(org_state)));
+    next->organizations_=organizations;
     next->scenes_.publish_organizations(organizations);
     uint64_t last_transaction=0,last_tick=0;
     for(const auto& row:rows(n,"asset_transactions")){
@@ -531,7 +546,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     // 持久 ACL 和生产任务必须指向有效的玩家身份；星球归属不影响资产。
     for(const auto& [id,scene]:next->directory_.instances())if(const auto* surface=std::get_if<SurfaceInstanceData>(&scene.data);surface&&surface->progress){
         for(const auto& row:surface->progress->building_access){
-            require(row.access.scope==acl::AccessScope::shared?organizations.contains(row.access.organization):
+            require(row.access.scope==acl::AccessScope::shared?organizations->contains(row.access.organization):
                 next->directory_.players().contains(row.access.owner));
             for(const auto& [member,rights]:row.access.grants)require(next->directory_.players().contains(member));
         }

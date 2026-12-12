@@ -24,7 +24,7 @@ public:
         const asset::Request& command,bool& committed);
     bool post_motion(const Binding& binding,uint64_t sequence,input::Command command);
     int32_t dispatch_input(const Binding& binding,uint64_t sequence,input::Command command);
-    const OrganizationDirectory& organizations()const noexcept{return organizations_;}
+    const OrganizationManager& organizations()const noexcept{return *organizations_;}
     nautilus_error organization_action(uint64_t player,uint32_t op,uint64_t target,uint32_t rights);
     const WorldDirectory& directory()const noexcept{return directory_;}
     bool create_universe(uint64_t id,uint64_t seed);
@@ -132,7 +132,7 @@ private:
     std::map<EntityId,Drop> drops_;
     bool valid_drop(uint64_t instance,const Drop& data)const;
     CharacterDomain detached_;
-    OrganizationDirectory organizations_;
+    OrganizationView organizations_=std::make_shared<const OrganizationManager>(organization_rules());
     void record_changes(InstanceAddress address,std::vector<AssetChange> entries);
     std::optional<InstanceAddress> residence(uint64_t character)const noexcept;
     WorldDirectory directory_;

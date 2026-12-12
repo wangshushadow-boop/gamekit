@@ -138,7 +138,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
             if(npc.id==b.id||!npc.ai_controlled()||npc.kind==NAUTILUS_RABBIT||npc.mode==NAUTILUS_REST||
                distance(b.pose.p,npc.pose.p)>range)continue;
             const auto ally=characters_.get_snapshot(npc.id);
-            if(ally&&ally.value.alive&&ally.value.faction==target.faction)alert(npc);
+            if(ally&&ally.value.alive&&friendly(ally.value.faction,target.faction))alert(npc);
         }
     }
     return true;

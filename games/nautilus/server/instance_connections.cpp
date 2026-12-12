@@ -38,8 +38,11 @@ void write_session(Projection& out,const InstanceConnection& p,const GameHost& u
     const auto player=p.player.binding.player_id;
     const auto& organizations=universe.organizations();
     out.map("organization",[&]{
-        out.field("id",organizations.membership(player));out.field("rights",organizations.permissions(organizations.membership(player),player));
-        out.field("invite",organizations.invitation(player));
+        const auto* member=organizations.membership(player);
+        const auto* invite=organizations.invitation(player);
+        out.field("id",member?member->organization:0);
+        out.field("rights",member?asset_rights(member->role):0);
+        out.field("invite",invite?invite->organization:0);
     });
     const auto* receipt=universe.asset_receipt(player);
     out.field("world_id",universe.world_identity());out.field("player_id",player);

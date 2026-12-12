@@ -186,10 +186,14 @@ int main(int argc,char** argv){
     PlanetProgress progress;world.capture(progress);
     CHECK(world.validate_progress(progress));
     progress.resource_ready[0]=config.resource_regrow_s;
+    progress.bushes.front().ready=config.regrow;
     CHECK(world.restore_progress(progress));
     CHECK(world.resources()[0].ready==config.resource_regrow_s);
-    world.advance_cooldowns(.02,1);
+    world.advance_cooldowns(.02,0);
+    CHECK(world.bushes().front().ready==config.regrow);
     CHECK(std::abs(world.resources()[0].ready-std::max(0.,config.resource_regrow_s-.02))<1e-9);
+    world.advance_cooldowns(.02,2);
+    CHECK(std::abs(world.bushes().front().ready-std::max(0.,config.regrow-.04))<1e-9);
     progress.bushes.clear();CHECK(!world.validate_progress(progress));
     NpcSystem npc;npc.load_rules(root);
     NpcEffects npc_effects{&actions,nullptr,

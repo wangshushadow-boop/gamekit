@@ -140,12 +140,25 @@ int main(int argc,char** argv){
     nautilus_asset_access rights{};BuildingActions actions{};
     CHECK(world.local_surface().player_building_access(visit->session,building,rights,actions)==NAUTILUS_OK);
     CHECK(rights.organization==101&&rights.permissions);
+    CHECK(world.organization_action(101,5,202,NAUTILUS_ASSET_VIEW)==NAUTILUS_OK);
+    CHECK(world.local_surface().player_building_access(visit->session,building,rights,actions)==NAUTILUS_OK);
+    CHECK(rights.permissions==NAUTILUS_ASSET_VIEW&&!actions.deposit&&!actions.withdraw);
+    // 资产管理权和领导资格独立，赋予全部资产权限也不能移除领导。
+    CHECK(world.organization_action(101,5,202,NAUTILUS_ASSET_ALL)==NAUTILUS_OK);
+    CHECK(world.organization_action(202,5,101,0)==NAUTILUS_DENIED);
+    auto with_member=GameHost::restore(root,world.save());
+    const auto* member=with_member->organizations().membership(202);
+    CHECK(member&&member->organization==101&&asset_rights(member->role)==NAUTILUS_ASSET_ALL);
+    CHECK(!with_member->organizations().leader(202));
     CHECK(world.organization_action(202,4,0,0)==NAUTILUS_OK);
     CHECK(world.local_surface().player_building_access(visit->session,building,rights,actions)==NAUTILUS_OK&&!rights.permissions);
+    CHECK(world.organization_action(101,2,202,0)==NAUTILUS_OK);
     world.disconnect_player(202);
     same_assets(peer,world.capture_character(203));
     CHECK(world.attach_player(202,203,b));
     auto restored=GameHost::restore(root,world.save());
+    const auto* pending=restored->organizations().invitation(202);
+    CHECK(pending&&pending->organization==101&&!restored->organizations().membership(202));
     same_assets(before,restored->capture_character(102));
     same_assets(peer,restored->capture_character(203));
     CHECK(restored->character_location(203)->address==b);

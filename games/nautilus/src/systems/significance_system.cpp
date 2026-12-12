@@ -2,8 +2,6 @@
 #include "nautilus/systems/significance_system.hpp"
 #include <yaml-cpp/yaml.h>
 #include <cmath>
-#include <algorithm>
-#include <numbers>
 #include <stdexcept>
 namespace nautilus {
 LodConfig load_lod_config(const std::filesystem::path& path){
@@ -27,23 +25,25 @@ LodConfig load_lod_config(const std::filesystem::path& path){
     c.animation_enabled=anim["enabled"].as<bool>();c.animation_near_m=number(anim,"near_m");c.animation_far_m=number(anim,"far_m");
     c.animation_hysteresis_m=number(anim,"hysteresis_m");c.animation_budget_ms=number(anim,"budget_ms");
     c.animation_near_hz=anim["near_hz"].as<uint32_t>();c.animation_far_hz=anim["far_hz"].as<uint32_t>();
-    if(c.near_m<=0||c.far_m<=c.near_m+c.hysteresis_m||c.near_perception_hz>c.near_decision_hz||
+    try{
+        (void)gamekit::significance::DistanceBands(c.near_m,c.far_m,c.hysteresis_m);
+        (void)gamekit::significance::DistanceBands(c.animation_near_m,c.animation_far_m,c.animation_hysteresis_m);
+    }catch(const std::invalid_argument&){
+        throw std::runtime_error("LOD 频率、距离或预算非法");
+    }
+    if(c.near_perception_hz>c.near_decision_hz||
        c.far_perception_hz>c.far_decision_hz||c.far_decision_hz>c.far_motion_hz||!c.max_far_updates||
        c.max_defer_steps<simulation_hz/c.far_motion_hz||c.max_defer_steps>simulation_hz||
-       c.animation_near_m<=0||c.animation_far_m<=c.animation_near_m+c.animation_hysteresis_m||
        !c.animation_far_hz||c.animation_near_hz<c.animation_far_hz||c.animation_near_hz>60)
         throw std::runtime_error("LOD 频率、距离或预算非法");
     return c;
 }
-LodThresholds SignificanceSystem::thresholds(double critical_m)const noexcept{
-    const double near=std::max(config_.near_m,critical_m);
-    const double far=std::max(config_.far_m,near+config_.hysteresis_m);
-    return {near,near+config_.hysteresis_m,far,far+config_.hysteresis_m};
+gamekit::significance::DistanceBands SignificanceSystem::thresholds(double critical_m)const{
+    return {config_.near_m,config_.far_m,config_.hysteresis_m,critical_m};
 }
-uint8_t SignificanceSystem::classify(double distance_m,const LodThresholds& t,uint8_t previous,bool forced)const noexcept{
-    if(!config_.enabled||forced)return 0;
-    if(distance_m<=(previous==0?t.near_exit:t.near_enter))return 0;
-    if(distance_m<=(previous<=1?t.far_exit:t.far_enter))return 1;
-    return 2;
+uint8_t SignificanceSystem::classify(double distance_m,const gamekit::significance::DistanceBands& bands,
+                                     uint8_t previous,bool forced)const noexcept{
+    const auto level=static_cast<gamekit::significance::Level>(previous);
+    return static_cast<uint8_t>(bands.classify(distance_m,level,!config_.enabled||forced));
 }
 }

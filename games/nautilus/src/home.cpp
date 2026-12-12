@@ -1,6 +1,8 @@
 #include "nautilus/surface/spatial_rules.hpp"
+#include "gamekit/placement/placement.hpp"
 #include "nautilus/actor/world_query.hpp"
 #include "nautilus/systems/world_system.hpp"
+#include "gamekit/growth/growth.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -23,14 +25,18 @@ void WorldSystem::interact(const ActorRuntime& player){
             return;
         }
     }
-    auto it=bushes_.end();
-    for(auto i:spatial_system_.bushes_near(player.pose.p,config_.reach,bushes_.size()))if(bushes_[i].ready==0&&distance(player.pose.p,bushes_[i].p)<config_.reach){it=bushes_.begin()+i;break;}
-    if(it==bushes_.end()){say(NAUTILUS_NO_FRUIT);return;}
-    active_bushes_.reserve(active_bushes_.size()+1);
-    if(assets_.give(player.id,"nautilus_berry")!=E::none){say(NAUTILUS_BAG_FULL);return;}
-    it->ready=config_.regrow;active_bushes_.push_back(size_t(it-bushes_.begin()));
-    if(auto* actor=actors_.find(player.id))actor->collection_mask()|=NAUTILUS_FOUND_BERRY;
-    say(NAUTILUS_COLLECTED);
+    const gamekit::growth::Cycle cycle(config_.regrow);
+    for(auto i:spatial_system_.bushes_near(player.pose.p,config_.reach,bushes_.size())){
+        auto& bush=bushes_[i];
+        const auto regrowth=cycle.after_harvest(bush.ready);
+        if(!regrowth||distance(player.pose.p,bush.p)>=config_.reach)continue;
+        active_bushes_.reserve(active_bushes_.size()+1);
+        if(assets_.give(player.id,"nautilus_berry")!=E::none){say(NAUTILUS_BAG_FULL);return;}
+        bush.ready=*regrowth;active_bushes_.push_back(i);
+        if(auto* actor=actors_.find(player.id))actor->collection_mask()|=NAUTILUS_FOUND_BERRY;
+        say(NAUTILUS_COLLECTED);return;
+    }
+    say(NAUTILUS_NO_FRUIT);
 }
 void WorldSystem::plant(const ActorRuntime& player){
     if(!player.acting_player_id()){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
@@ -62,11 +68,6 @@ void WorldSystem::initialize(){
     init_resources();init_scenery();
     for(size_t i=0;i<resources_.size();++i)resources_[i].id=entities_.resource(i);
 }
-void WorldSystem::update_home(double dt){
-    // 保留每 20ms 的冷却精度；不扫描已经成熟的资源。
-    for(auto i:active_resources_)resources_[i].ready=std::max(0.,resources_[i].ready-dt);
-    std::erase_if(active_resources_,[&](size_t i){return resources_[i].ready==0;});
-}
 // 冷却队列属于世界资源，而不是空间索引。
 void WorldSystem::rebuild_spatial(){
     spatial_system_.rebuild(actors_,bushes_,resources_);
@@ -75,16 +76,17 @@ void WorldSystem::rebuild_spatial(){
     for(size_t i=0;i<resources_.size();++i)if(resources_[i].ready>0)active_resources_.push_back(i);
 }
 void WorldSystem::advance_cooldowns(double dt,double growth){
-    if(!scheduler_.config().active_cooldowns){
-        for(auto& bush:bushes_)bush.ready=std::max(0.,bush.ready-dt*growth);
-        for(auto& resource:resources_)resource.ready=std::max(0.,resource.ready-dt);
-        std::erase_if(active_bushes_,[&](size_t i){return bushes_[i].ready==0;});
-        std::erase_if(active_resources_,[&](size_t i){return resources_[i].ready==0;});
-        return;
-    }
-    for(auto i:active_bushes_)bushes_[i].ready=std::max(0.,bushes_[i].ready-dt*growth);
-    std::erase_if(active_bushes_,[&](size_t i){return bushes_[i].ready==0;});
-    update_home(dt);
+    // 两条调度路径采用相同的 20ms 步长，天气倍率只影响果丛。
+    const auto update=[&](auto& rows,auto& active,gamekit::growth::Interval interval){
+        if(scheduler_.config().active_cooldowns){
+            for(auto i:active)rows[i].ready=gamekit::growth::advance(rows[i].ready,interval);
+        }else{
+            for(auto& row:rows)row.ready=gamekit::growth::advance(row.ready,interval);
+        }
+        std::erase_if(active,[&](size_t i){return rows[i].ready==0;});
+    };
+    update(bushes_,active_bushes_,{dt,growth});
+    update(resources_,active_resources_,{dt});
 }
 // 落刀时重新按实体编号解析并验证，目标消失或冷却时不能采到其他资源。
 void WorldSystem::collect_resource(const ActorRuntime& player,EntityId id,bool directional){
@@ -93,26 +95,30 @@ void WorldSystem::collect_resource(const ActorRuntime& player,EntityId id,bool d
     const auto index=*slot;
     auto& resource=resources_.at(index);
     if(resource.id!=id)throw std::logic_error("资源编号与空间索引不一致");
+    const auto regrowth=gamekit::growth::Cycle(config_.resource_regrow_s).after_harvest(resource.ready);
     if((directional&&surface_height(player)>config_.charge_height)||
-       !gatherable(player,resource.p,resource.ready==0,config_,directional,surface_spatial_rules(config_.radius))){
+       !gatherable(player,resource.p,regrowth.has_value(),config_,directional,surface_spatial_rules(config_.radius))){
         say(NAUTILUS_RESOURCE_MISSING);return;
     }
     active_resources_.reserve(active_resources_.size()+1);
     if(assets_.give(player.id,resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone")!=E::none){say(NAUTILUS_BAG_FULL);return;}
-    resource.ready=config_.resource_regrow_s;
+    resource.ready=*regrowth;
     active_resources_.push_back(index);
     if(auto* actor=actors_.find(player.id))actor->collection_mask()|=resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE;
     say(NAUTILUS_GATHERED);
 }
 bool WorldSystem::clear_building_site(Vec3 p,double radius)const{
-    if (water_at(p) || distance(p, Pose{}.p) < radius + .5) return false;
+    namespace placement = gamekit::placement;
+    if (water_at(p) || placement::check_circles({radius}, {.5}, distance(p, Pose{}.p)) != placement::Error::none)
+        return false;
     const auto mask=layer(Layer::scenery)|layer(Layer::resource)|layer(Layer::bush);
     const auto range=radius+std::max(.55,spatial_system_.obstacle_extent()+.1);
     for(const auto& hit:spatial_system_.cells().range_candidates(p,range,mask)){
         double gap=.55;
         if(hit.layer==Layer::scenery)gap=scenery_.at(hit.payload).radius_m+.1;
         if(hit.layer==Layer::resource)gap=resource_radius(resources_.at(hit.payload).kind)+.1;
-        if(distance(p,hit.position)<radius+gap)return false;
+        if (placement::check_circles({radius}, {gap}, distance(p, hit.position)) != placement::Error::none)
+            return false;
     }
     return true;
 }
@@ -157,9 +163,10 @@ void WorldSystem::capture(PlanetProgress& out)const{
 bool WorldSystem::validate_progress(const PlanetProgress& world)const{
     if(resources_.size()!=NAUTILUS_GENERATED_RESOURCES||world.friendship>max_friendship||world.bushes.empty()||world.bushes.size()>max_bushes||
        world.buildings.size()>ConstructionSystem::max_buildings)return false;
+    const gamekit::growth::Cycle bush_cycle(config_.regrow),resource_cycle(config_.resource_regrow_s);
     for(const auto& b:world.bushes)
-        if(!valid_unit(b.p)||water_at(b.p)||!std::isfinite(b.ready)||b.ready<0||b.ready>config_.regrow)return false;
-    for(auto ready:world.resource_ready)if(!std::isfinite(ready)||ready<0||ready>config_.resource_regrow_s)return false;
+        if(!valid_unit(b.p)||water_at(b.p)||!bush_cycle.valid(b.ready))return false;
+    for(auto ready:world.resource_ready)if(!resource_cycle.valid(ready))return false;
     return true;
 }
 bool WorldSystem::restore_progress(const PlanetProgress& world){

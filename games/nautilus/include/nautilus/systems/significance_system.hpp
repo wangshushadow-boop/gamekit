@@ -1,6 +1,6 @@
 #pragma once
-#include "nautilus/sphere.hpp"
-#include <array>
+#include "gamekit/significance/significance.hpp"
+#include <cstdint>
 #include <filesystem>
 namespace nautilus {
 // 模拟分级只依赖业务空间与交互；相机可见性只用于客户端表现。
@@ -15,12 +15,12 @@ struct LodConfig {
     uint32_t animation_near_hz=30,animation_far_hz=10;
 };
 LodConfig load_lod_config(const std::filesystem::path& path);
-struct LodThresholds {double near_enter,near_exit,far_enter,far_exit;};
 class SignificanceSystem {
 public:
     explicit SignificanceSystem(LodConfig config={}):config_(config){}
-    LodThresholds thresholds(double critical_m) const noexcept;
-    uint8_t classify(double distance_m,const LodThresholds& thresholds,uint8_t previous,bool forced) const noexcept;
+    gamekit::significance::DistanceBands thresholds(double critical_m) const;
+    uint8_t classify(double distance_m,const gamekit::significance::DistanceBands& thresholds,
+                     uint8_t previous,bool forced) const noexcept;
     const LodConfig& config()const noexcept{return config_;}
 private:
     LodConfig config_;

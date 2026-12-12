@@ -38,7 +38,7 @@ Godot 桌面端与 Three.js 网页端共用同一权威服务端。启动、操�
 
 ## 代码结构与配置
 
-- include/nautilus/、src/：Universe、Game、天气、地形、生态、家园、玩家与星球数据持久化；七个通用模块提供角色、物品、装备、战斗、AI、经济。
+- include/nautilus/、src/：Universe、Game、天气、地形、生态、家园、玩家与星球数据持久化；游戏层组合[通用模块](../../modules/README.md)。
 - templates/universe.yaml：区块、Seed、坐标最小间距、星球权重、分线与空间实例数量、所有权策略。
 - templates/planet/、templates/climate/：四种星球地形与气候；每颗星球全部使用统一程序化生成及天气系统。
 - templates/presentation.yaml：全局美术资源 ID 引用。
@@ -144,6 +144,9 @@ SpatialSystem 独立拥有索引、几何提供者和障碍缓存；MovementSyst
 - `WorldSystem` 持有资源、植物、建筑、场景、探索标记和冷却队列，负责索引重建、采集、制造、建造与星球进度恢复。战斗只读取资源，以索引命令请求采集。
 - `PlayerAssetsSystem` 持有实例快捷栏与玩家库存投影缓存，负责初始发放、装备门禁、库存操作与交易接线；物品、装备及钱包的权威仍属于库存与经济系统。
 - `ActorLifecycleSystem` 负责角色模板、初始角色、野生动物和武装 NPC 的生成及重生恢复；角色实例仍属于 ActorRegistry。
+- `GameHost` 持有 Organization 的权威状态，场景共享只读视图。游戏沿用创建者编号作为组织编号，未开放解散与移交命令。领导者身份和普通成员的资产权限分开判断，AccessControl 只接收映射后的权限。
+- Faction 提供阵营关系。Spawn 筛选出生点并检查数量上限，游戏负责随机采样、地表查询和实体生命周期。Significance 按观察距离分级，Simulation 执行调度。
+- Weather 按星球时间采样。游戏将天气换算为果丛生长倍率，再调用 Growth 推进剩余时间。矿木资源和离线再生按原速推进。Placement 使用游戏提供的球面距离检查净距，建造系统负责提交。
 - `SessionPersistence` 负责捕获/恢复时的跨领域协调，失败由 Universe 丢弃候选；`EnvironmentSystem` 负责天气及星球时钟；`SessionEvents` 持有有界消息队列。
 - Game 保留系统装配、输入路由、固定步调度、公开 C ABI 投影与配置协调；各领域不反向依赖 Game。固定步顺序、存档结构、客户端 ABI 与随机流保持不变。
 - `nautilus.system_boundaries` 增加独立领域系统的快捷栏、资源恢复、冷却、重生、环境和消息队列回归。

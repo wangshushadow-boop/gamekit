@@ -2,6 +2,7 @@
 #include "nautilus/systems/npc_system.hpp"
 #include "nautilus/sphere.hpp"
 #include "nautilus/systems/action_system.hpp"
+#include "nautilus/systems/combat_relations.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include "nautilus/controllers/ai_controller.hpp"
 #include "gamekit/ai/targeting.hpp"
@@ -150,7 +151,7 @@ static bool search(NpcStep& step,ActorRuntime& a,double limit,bool may_disengage
                spatial.distance(a.pose.p,ally.pose.p)>c.enemy_assist_range_m||
                spatial.distance(center,sight.clue.p)>limit)continue;
             const auto stats=step.characters.get_snapshot(ally.id);
-            if(!self||!stats||!stats.value.alive||stats.value.faction!=self.value.faction)continue;
+            if(!self||!stats||!stats.value.alive||!friendly(self.value.faction,stats.value.faction))continue;
             m.observed=sight.observed;
             if(spatial.distance(m.clue.p,sight.clue.p)>.3){
                 m.clue=sight.clue;m.probe=0;start_goal(m.clue.p);
