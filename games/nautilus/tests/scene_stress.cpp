@@ -48,13 +48,18 @@ int main(int argc,char** argv){
     check(host.create_planet({7,42,NAUTILUS_FOREST,true})&&host.place_planet(7,{1,0,0,0}));
     std::vector<Scene> scenes(count+1);
     uint64_t actors=0;
-    for(unsigned id=1;id<=count;++id){
+    // 先挂载全部公共分线，再按正式入口分配玩家。不能预先按实例编号摆好负载。
+    for(unsigned id=1;id<=count;++id)
         check(host.create_instance(id,100)&&host.mount_instance(id,{1,7}));
-        for(unsigned j=1;j<=players;++j){
-            const uint64_t player=(id-1)*players+j;
-            check(host.create_player(player)&&host.create_character(player,nullptr,false)&&host.assign_character_owner(player,player));
-            scenes[id].players.push_back(host.attach_player(player,player,{1,id}).value());
-        }
+    for(uint64_t player=1;player<=uint64_t(count)*players;++player){
+        check(host.create_player(player)&&host.create_character(player,nullptr,false)&&host.assign_character_owner(player,player));
+        const auto target=host.destination(1,7,0,player).value();
+        auto binding=host.attach_player(player,player,target).value();
+        check(binding.address==target);
+        scenes.at(target.instance_id).players.push_back(binding);
+    }
+    for(unsigned id=1;id<=count;++id){
+        check(scenes[id].players.size()==players);
         actors+=host.surface_scene(id).actor_count();
     }
     if(delay.ms)host.surface_scene(1).set_motion_provider(Delay::move,Delay::vertical,&delay);

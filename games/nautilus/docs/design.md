@@ -24,7 +24,7 @@ GameHost 管理世界目录、所有权、角色驻留关系和全局时间。Wo
 
 ## 配置
 
-world.yaml 定义游戏数值，不再定义昼夜长度；四个 climate/*.yaml 分别控制昼夜和气候。planet/*.yaml 控制生成规则，universe.yaml 管理目录与所有权。当前 schema_version、generator_version 仅用于严格校验，不用于运行时版本分支。配置变更导致存档不匹配时，开发阶段重新创建宇宙。
+world.yaml 定义游戏数值，不再定义昼夜长度；四个 climate/*.yaml 分别控制昼夜和气候。planet/*.yaml 控制生成规则，universe.yaml 管理目录、实例布局与所有权。当前 schema_version、generator_version 仅用于严格校验，不用于运行时版本分支。配置变更导致存档不匹配时，开发阶段重新创建宇宙。
 
 ## 主动作与次动作
 

@@ -32,12 +32,12 @@ Godot 桌面端与 Three.js 网页端共用同一权威服务端。启动、操�
 ./scripts/run_web.sh
 ```
 
-访问 http://localhost:8080/nautilus/ 。输入服务器地址和房主提供的网页加入码。点击远处的星球，或在目录中选择目的地并点击“前往星球”。各星球具有固定坐标、独立天气、昼夜和生态。玩家资产随玩家迁移，建筑、植物和当地商店留在星球。
+访问 http://localhost:8080/nautilus/ 。输入服务器地址和房主提供的网页加入码。点击远处的星球，或在目录中选择目的地并点击“前往”。选择公共星球会自动分线，选择分线编号可与队友会合。太空、室内和副本也可从目录直接进入。各星球具有固定坐标、独立天气、昼夜和生态。玩家资产随玩家迁移，建筑、植物和当地商店留在原地表实例。
 
 ## 代码结构与配置
 
 - include/nautilus/、src/：Universe、Game、天气、地形、生态、家园、玩家与星球数据持久化；七个通用模块提供角色、物品、装备、战斗、AI、经济。
-- templates/universe.yaml：区块、Seed、坐标最小间距、星球权重、所有权策略。
+- templates/universe.yaml：区块、Seed、坐标最小间距、星球权重、分线与空间实例数量、所有权策略。
 - templates/planet/、templates/climate/：四种星球地形与气候；每颗星球全部使用统一程序化生成及天气系统。
 - templates/presentation.yaml：全局美术资源 ID 引用。
 - tests/：原生业务、星球生成、Universe 和当前 C ABI 测试。

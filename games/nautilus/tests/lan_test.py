@@ -333,6 +333,58 @@ def distance_streams(port, codes):
         guest.close()
 
 
+def instance_travel(data, save):
+    # 只使用登录帧下发的入口，覆盖公共分线、离场、断线恢复以及非地表位姿持久化。
+    with server(data, save) as (port, codes):
+        first, second = [Client(port, code) for code in codes]
+        base = first.read()
+        second.read()
+        routes = base["routes"]
+        universe = base["universe_id"]
+        home = base["planet_id"]
+        lines = [entry for entry in routes if entry["scene_kind"] == 0]
+        assert len(lines) == 2 and lines[0]["scene_id"] == lines[1]["scene_id"]
+        public = lines[0]["planet_id"]
+        first.send(f"V 1 {universe} {public} 0")
+        a = first.read(lambda x: x["epoch"] == 2)
+        second.send(f"V 1 {universe} {public} 0")
+        b = second.read(lambda x: x["epoch"] == 2)
+        assert a["instance_id"] != b["instance_id"] and a["scene_id"] == b["scene_id"]
+        assert a["online_count"] == b["online_count"] == 1
+        second.send(f"V 2 {universe} 0 {a['instance_id']}")
+        second.read(lambda x: x["epoch"] == 3 and x["online_count"] == 2)
+        first.read(lambda x: x["online_count"] == 2)
+        first.send(f"V 2 {universe} 0 {base['instance_id']}")
+        refused = first.read(lambda x: x["reliable_ack"] == 2)
+        assert refused["epoch"] == 2 and refused["result"] != 0
+        for seq, kind in enumerate((1, 2, 3), 3):
+            target = next(entry["instance_id"] for entry in routes if entry["scene_kind"] == kind)
+            first.send(f"V {seq} {universe} 0 {target}")
+            frame = first.read(lambda x: x["epoch"] == seq)
+            assert frame["scene_kind"] == kind and frame["instance_id"] == target
+            assert len(frame["residents"]) == 1 and frame["residents"][0][0] == frame["self"]
+        second.send(f"V 3 {universe} 0 {target}")
+        second.read(lambda x: x["epoch"] == 4 and len(x["residents"]) == 2)
+        own = first.read(lambda x: x["online_count"] == 2)["self"]
+        first.send("I 6 1 0 0 0 0 -1 0 0 0")
+        first.read(lambda x: x["ack"] == 6)
+        second.read(lambda x: any(r[0] == own and r[1][0] > 0 for r in x["residents"]))
+        first.send("X 7")
+        stopped = first.read(lambda x: x["ack"] == 7)
+        position = next(r[1] for r in stopped["residents"] if r[0] == own)
+        first.close()
+        second.read(lambda x: x["online_count"] == 1)
+        second.close()
+    with server(data, save) as (port, codes):
+        returning = Client(port, codes[0])
+        frame = returning.read()
+        assert frame["instance_id"] == target and frame["self"] == own
+        assert frame["residents"][0][1] == position
+        returning.send(f"V 1 {universe} {home} 0")
+        assert returning.read(lambda x: x["epoch"] == 2)["scene_kind"] == 0
+        returning.close()
+
+
 def restart(data, save):
     with server(data, save) as (port, codes):
         owner, guest = [Client(port, code) for code in codes]
@@ -431,6 +483,7 @@ if __name__ == "__main__":
             returning = Client(port, codes[1], 11)
             assert returning.read()["seat"] == 2
             returning.close()
+        instance_travel(data, Path(tmp) / "instances.sqlite3")
         restart(data, Path(tmp) / "shared.sqlite3")
         broken = Path(tmp) / "broken"
         broken.write_text("POSE1 1\n1 0 missing\n")

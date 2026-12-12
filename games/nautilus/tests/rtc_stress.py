@@ -17,10 +17,14 @@ class LoadPeer(Peer):
         # 保留真实解包和回执，只展开本测试所需的字段，避免客户端成为瓶颈。
         frame = flexbuffers.GetRoot(raw).AsMap
         state = {k: frame[k].AsInt for k in
-                 ("tick", "ack", "universe_id", "instance_id", "epoch", "player_id", "planet_id")}
+                 ("tick", "ack", "universe_id", "instance_id", "epoch", "player_id", "planet_id", "scene_kind", "online_count")}
         if self.latest is None:
-            self.destinations = [d["id"] for d in frame["destinations"].Value
-                                 if d["id"] != state["planet_id"]]
+            routes = frame["routes"].Value
+            # 从服务端目录选择不同实例，同一公共星球的两条线和同一副本的两份运行状态都要覆盖。
+            self.routes = [(0, r["instance_id"]) for r in routes]
+            public = {r["planet_id"] for r in routes}
+            self.routes.extend((d["id"], 0) for d in frame["destinations"].Value
+                               if d["id"] != state["planet_id"] and d["id"] not in public)
         self.latest = state
         return state
 
@@ -58,10 +62,12 @@ def exercise(shard, port, codes, ready, finished, results):
             if peer.frames.get(timeout=12) is None:
                 raise ConnectionError("登录失败")
             if shard:
-                target = peer.destinations[shard - 1]
-                peer.run(peer.command("V", 1, [1, target]))
-                wait_until(lambda: peer.latest["planet_id"] == target)
+                planet, instance = peer.routes[shard - 1]
+                peer.run(peer.command("V", 1, [peer.latest["universe_id"], planet, instance]))
+                wait_until(lambda: peer.latest["epoch"] == 2)
+                assert peer.latest["instance_id" if instance else "planet_id"] == (instance or planet)
         ready.wait(60)
+        wait_until(lambda: all(p.latest["online_count"] == 8 for p in peers))
         before = [p.latest["tick"] for p in peers]
         for seq in range(2, 22):
             peers[0].run(move(peers, seq))
@@ -70,7 +76,7 @@ def exercise(shard, port, codes, ready, finished, results):
         # 最后一个进程完成确认前，所有 64 个连接都必须保持在线。
         finished.wait(30)
         results.put([(p.latest["player_id"], p.latest["instance_id"], p.latest["tick"] - tick,
-                      p.latest["ack"], p.closed) for p, tick in zip(peers, before)])
+                      p.latest["ack"], p.closed, p.latest["scene_kind"], p.latest["online_count"]) for p, tick in zip(peers, before)])
     except BaseException:
         ready.abort()
         finished.abort()
@@ -105,10 +111,11 @@ def run(port, codes):
         results.close()
     assert len(rows) == len({row[0] for row in rows}) == 64
     assert len({row[1] for row in rows}) == 8
+    assert {row[5] for row in rows} == {0, 1, 2, 3} and all(row[6] == 8 for row in rows)
     steps = min(row[2] for row in rows)
     acknowledged = sum(row[3] >= 2 for row in rows)
     closed = sum(row[4] for row in rows)
-    print(f"clients={len(rows)} instances=8 acknowledged={acknowledged} min_steps={steps} closed={closed}")
+    print(f"clients={len(rows)} instances=8 kinds=4 acknowledged={acknowledged} min_steps={steps} closed={closed}")
     assert steps > 0 and acknowledged == 64 and closed == 0
 
 
