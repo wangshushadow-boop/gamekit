@@ -87,16 +87,25 @@ public:
         auto key=[](const auto& a){return std::tuple{a.base.x,a.base.y,a.base.z,a.up.x,a.up.y,a.up.z,a.radius,a.height};};
         std::sort(nearby_.begin(),nearby_.end(),[&](const auto& a,const auto& b){return key(a)<key(b);});
         bodies.ids.reserve(nearby_.size());
-        for(const auto& a:nearby_)bodies.ids.push_back(world.add_cylinder(vector(a.base),vector(a.up),a.radius,a.height));
+        for(const auto& a:nearby_)bodies.ids.push_back(add_cylinder(a.base,a.up,a.radius,a.height));
         return step_planet_motion(world,state,air_jump_ready,body_radius,body_height,delta,dt,integrate_gravity,radius_,gravity,
                           [this](Vec3 up){return height(up);});
     }
-    void optimize(){world.optimize();}
+    void optimize(){world.optimize();insertions_=0;}
 private:
     struct Shape {Vec3 up;double radius,height;};
     std::vector<Shape> static_shapes_,building_shapes_;
     static gamekit::physics::Vector vector(Vec3 p){return {p.x,p.y,p.z};}
-    uint32_t add(Vec3 p,double r,double h){return world.add_cylinder(vector(scale(p,radius_+height(p))),vector(p),r,h);}
+    // 地表只调用 CharacterVirtual 扫掠，没有 PhysicsSystem::Update 自动维护宽相树。
+    // 单独插入的临时体被移除后仍可能留下内部节点，定期重建并回收旧树。
+    // 同一预算覆盖场景初始化、建筑刷新和密集角色扫掠，避免单次大批量也撑满树。
+    unsigned insertions_=0;
+    uint32_t add_cylinder(Vec3 base,Vec3 up,double r,double h){
+        if(insertions_>=64)optimize();
+        ++insertions_;
+        return world.add_cylinder(vector(base),vector(up),r,h);
+    }
+    uint32_t add(Vec3 p,double r,double h){return add_cylinder(scale(p,radius_+height(p)),p,r,h);}
     double radius_;
     std::vector<nautilus_terrain_sample> terrain_;
     gamekit::physics::World world;
