@@ -46,14 +46,14 @@ int main(){
     static_assert(!std::is_copy_assignable_v<decltype(groups)::Channel>);
     static_assert(!std::is_move_assignable_v<decltype(groups)::Clock>);
     auto& clock=groups.channel(0).timeline;
-    auto point=clock.snapshot();
+    auto point=clock.capture();
     clock.advance(.25);
     CHECK(clock.rewind(point)&&clock.elapsed()==0);
     ++point.serial;
     CHECK(!clock.rewind(point));
     clock.advance(.25);
     CHECK(groups.channel(0).buffer.offer({2,7},80));
-    auto saved=groups.snapshot();
+    auto saved=groups.capture();
     CHECK(restored.restore(saved)&&restored.granted_tags()==24);
     auto invalid=saved;invalid[1]=saved[0];
     CHECK(!restored.restore(invalid));

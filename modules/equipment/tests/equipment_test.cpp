@@ -23,7 +23,8 @@ int main(){
     CHECK(g.configure({{"roof",{"wood"}},{"mast",{"antenna"}}})==E::incompatible_slot);
     auto saved=g.capture();
     saved.at(20)=saved.at(10);
-    CHECK(restored.restore(saved)==E::invalid_item&&!restored.get_loadout(10));
-    CHECK(restored.restore(g.capture())==E::none&&restored.capture()==g.capture());
+    EquipmentError restore_error{};
+    CHECK(!restored.restore(saved,&restore_error)&&restore_error==E::invalid_item&&!restored.get_loadout(10));
+    CHECK(restored.restore(g.capture(),&restore_error)&&restore_error==EquipmentError::none&&restored.capture()==g.capture());
     CHECK(restored.change(20,0,{},true)==E::none&&restored.detach(20)==E::none);
 }

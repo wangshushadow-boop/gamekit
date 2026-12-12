@@ -111,21 +111,25 @@ EquipmentError EquipmentManager::change(uint64_t owner,size_t index,Equipped inc
     old=std::move(incoming);
     return E::none;
 }
-EquipmentError EquipmentManager::restore(Snapshot snapshot){
-    if(!rows_.empty()||layout_.empty())return E::invalid_argument;
+bool EquipmentManager::restore(Snapshot snapshot,EquipmentError* error){
+    const auto finish=[error](EquipmentError code){
+        if(error)*error=code;
+        return code==E::none;
+    };
+    if(!rows_.empty()||layout_.empty())return finish(E::invalid_argument);
     std::unordered_set<uint64_t> ids;
     for(const auto& [owner,row]:snapshot){
-        if(!owner||row.size()!=layout_.size())return E::invalid_argument;
+        if(!owner||row.size()!=layout_.size())return finish(E::invalid_argument);
         for(size_t i=0;i<row.size();++i){
             const auto& e=row[i];
             if(!e.item&&e.definition.empty())continue;
             auto d=definitions_.find(e.definition);
-            if(!e.item||!ids.insert(e.item).second||d==definitions_.end())return E::invalid_item;
-            if(d->second.slot!=layout_[i].name)return E::incompatible_slot;
+            if(!e.item||!ids.insert(e.item).second||d==definitions_.end())return finish(E::invalid_item);
+            if(d->second.slot!=layout_[i].name)return finish(E::incompatible_slot);
         }
     }
     rows_.swap(snapshot);
     used_.swap(ids);
-    return E::none;
+    return finish(E::none);
 }
 }

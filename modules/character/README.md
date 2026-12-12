@@ -2,6 +2,8 @@
 
 玩家与 NPC 共用。C++20；配置使用 YAML，字段与 C++ 同名，附中文注释。没有游戏引擎依赖。
 
+角色独立保存。`capture(id)` 返回 `Result<Snapshot>`，用于报告无效编号。先注册模板，再调用 `restore(snapshot, &error)` 恢复尚未占用的编号。`get_snapshot(id)` 只用于查询。恢复成功返回 `true`，错误码指针可省略。
+
 - [设计与接口](docs/design.md)
 - [测试记录](docs/verification.md)
 - [步兵模板](templates/example.yaml) / [弓兵模板](templates/archer.yaml)

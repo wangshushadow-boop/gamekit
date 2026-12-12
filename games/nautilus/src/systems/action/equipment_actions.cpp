@@ -41,7 +41,7 @@ void EquipmentActions::update_switch(ActorRuntime& actor,double dt) {
     start_switch(actor);
     if(!queries_.switching(actor))return;
     auto& timeline=actor.state.equipment().timeline;
-    const auto before=timeline.snapshot();const double previous=timeline.progress();timeline.advance(dt);
+    const auto before=timeline.capture();const double previous=timeline.progress();timeline.advance(dt);
     if(previous<.5&&timeline.progress()>=.5&&actor.pending_item){
         const auto item=actor.pending_item;
         const auto gear=ctx_.access_.item_gear(actor.id,item);

@@ -115,13 +115,17 @@ Error EconomyManager::settle(uint64_t request,std::string_view market,std::strin
     copy_id(r.currency_id,markets_.at(std::string(market)).currency_id);
     return execute(r,[&]{return deliver(r);});
 }
-Error EconomyManager::restore(Snapshot snapshot){
-    if(!wallets_.empty()||!ledger_.empty()||next_wallet_!=1)return ECONOMY_INVALID_ARGUMENT;
+bool EconomyManager::restore(Snapshot snapshot,Error* error){
+    const auto finish=[error](Error code){
+        if(error)*error=code;
+        return code==ECONOMY_OK;
+    };
+    if(!wallets_.empty()||!ledger_.empty()||next_wallet_!=1)return finish(ECONOMY_INVALID_ARGUMENT);
     // 只重放账务，不触发外部交付。历史已注销钱包必须在末尾归零。
     EconomyManager replay;
     const auto valid_id=[&](uint64_t id){return id&&(!snapshot.next_wallet||id<snapshot.next_wallet);};
     for(const auto& [id,w]:snapshot.wallets){
-        if(!valid_id(id)||!currencies_.contains(w.currency))return ECONOMY_INVALID_ARGUMENT;
+        if(!valid_id(id)||!currencies_.contains(w.currency))return finish(ECONOMY_INVALID_ARGUMENT);
         replay.wallets_.emplace(id,Wallet{w.currency});
     }
     const auto canonical=[](const char (&key)[64]){
@@ -131,32 +135,32 @@ Error EconomyManager::restore(Snapshot snapshot){
     for(const auto& r:snapshot.ledger){
         if(!canonical(r.market_id)||!canonical(r.item_definition_id)||!canonical(r.currency_id)||
            !currencies_.contains(r.currency_id)||replay.requests_.contains(r.request_id))
-            return ECONOMY_INVALID_ARGUMENT;
+            return finish(ECONOMY_INVALID_ARGUMENT);
         const bool sale=r.operation==ECONOMY_BUY||r.operation==ECONOMY_SELL;
         if(sale){
             auto it=markets_.find(r.market_id);
             if(!r.quantity||r.amount_minor%r.quantity||!r.source_ref||!r.target_ref||r.source_ref==r.target_ref||
                !valid_identifier(r.item_definition_id)||it==markets_.end()||it->second.currency_id!=r.currency_id)
-                return ECONOMY_INVALID_ARGUMENT;
+                return finish(ECONOMY_INVALID_ARGUMENT);
         }else if(r.operation<ECONOMY_DEPOSIT||r.operation>ECONOMY_TRANSFER||r.quantity||
-                 r.source_ref||r.target_ref||r.market_id[0]||r.item_definition_id[0])return ECONOMY_INVALID_ARGUMENT;
+                 r.source_ref||r.target_ref||r.market_id[0]||r.item_definition_id[0])return finish(ECONOMY_INVALID_ARGUMENT);
         if((r.operation==ECONOMY_DEPOSIT)!=(r.from_wallet==0)||
-           (r.operation==ECONOMY_WITHDRAW)!=(r.to_wallet==0))return ECONOMY_INVALID_ARGUMENT;
+           (r.operation==ECONOMY_WITHDRAW)!=(r.to_wallet==0))return finish(ECONOMY_INVALID_ARGUMENT);
         for(auto id:{r.from_wallet,r.to_wallet})if(id){
-            if(!valid_id(id))return ECONOMY_INVALID_ARGUMENT;
+            if(!valid_id(id))return finish(ECONOMY_INVALID_ARGUMENT);
             replay.wallets_.try_emplace(id,Wallet{r.currency_id});
         }
-        if(replay.execute(r)!=ECONOMY_OK)return ECONOMY_INVALID_ARGUMENT;
+        if(replay.execute(r)!=ECONOMY_OK)return finish(ECONOMY_INVALID_ARGUMENT);
     }
     for(const auto& [id,w]:replay.wallets_){
         auto it=snapshot.wallets.find(id);
-        if(w.balance!=(it==snapshot.wallets.end()?0:it->second.balance))return ECONOMY_INVALID_ARGUMENT;
+        if(w.balance!=(it==snapshot.wallets.end()?0:it->second.balance))return finish(ECONOMY_INVALID_ARGUMENT);
     }
     wallets_.swap(snapshot.wallets);
     ledger_.swap(replay.ledger_);
     requests_.swap(replay.requests_);
     next_wallet_=snapshot.next_wallet;
-    return ECONOMY_OK;
+    return finish(ECONOMY_OK);
 }
 Error EconomyManager::get_ledger(uint64_t offset,std::span<Record> out,uint32_t& written)const noexcept{
     if(offset>ledger_.size()||out.size()>UINT32_MAX)return ECONOMY_INVALID_ARGUMENT;

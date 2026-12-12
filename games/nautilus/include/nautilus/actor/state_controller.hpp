@@ -42,7 +42,7 @@ public:
     struct Snapshot {SlotSnapshot body,equipment;};
     StateController(){configure({});}
     Snapshot snapshot()const{
-        const auto data=groups_.snapshot();
+        const auto data=groups_.capture();
         return {data[0],data[1]};
     }
     bool restore(const Snapshot& data){return groups_.restore({data.body,data.equipment});}

@@ -49,12 +49,13 @@ int main(int argc,char** argv){
     CHECK(!restored.register_currency("gold")&&!restored.register_currency("silver")&&!restored.register_market(next));
     auto saved=m.capture(),bad=saved;
     bad.wallets.at(p).balance++;
-    CHECK(restored.restore(bad)==ECONOMY_INVALID_ARGUMENT);
+    Error restore_error{};
+    CHECK(!restored.restore(bad,&restore_error)&&restore_error==ECONOMY_INVALID_ARGUMENT);
     bad=saved;bad.ledger.push_back(bad.ledger.back());
-    CHECK(restored.restore(bad)==ECONOMY_INVALID_ARGUMENT);
+    CHECK(!restored.restore(bad,&restore_error)&&restore_error==ECONOMY_INVALID_ARGUMENT);
     bad=saved;bad.ledger[0].currency_id[63]='x';
-    CHECK(restored.restore(bad)==ECONOMY_INVALID_ARGUMENT);
-    CHECK(restored.restore(saved)==0&&restored.balance(p).value==85);
+    CHECK(!restored.restore(bad,&restore_error)&&restore_error==ECONOMY_INVALID_ARGUMENT);
+    CHECK(restored.restore(saved,&restore_error)&&restore_error==ECONOMY_OK&&restored.balance(p).value==85);
     CHECK(settle(restored,3,true)==0&&deliveries==1);
     CHECK(restored.withdraw(4,foreign,UINT64_MAX)==0&&restored.create_wallet("gold").value==saved.next_wallet);
 }

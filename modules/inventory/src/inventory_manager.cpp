@@ -49,38 +49,42 @@ bool valid_definition(const ItemDefinition& d) {
 InventoryManager::Snapshot InventoryManager::capture()const{
     return {inventories_,reserved_,claimed_,next_inventory_id_,next_item_id()};
 }
-InventoryError InventoryManager::restore(Snapshot snapshot){
+bool InventoryManager::restore(Snapshot snapshot,InventoryError* error){
+    const auto finish=[error](InventoryError code){
+        if(error)*error=code;
+        return code==E::none;
+    };
     if(!inventories_.empty()||next_inventory_id_!=1||!snapshot.next_item||
-       snapshot.next_item>max_item_id+1)return E::invalid_argument;
+       snapshot.next_item>max_item_id+1)return finish(E::invalid_argument);
     std::unordered_set<ItemId> seen;
     for(auto id:snapshot.reserved)
-        if(!snapshot.containers.contains(id)||snapshot.claimed.contains(id))return E::invalid_inventory;
-    for(auto id:snapshot.claimed)if(!snapshot.containers.contains(id))return E::invalid_inventory;
+        if(!snapshot.containers.contains(id)||snapshot.claimed.contains(id))return finish(E::invalid_inventory);
+    for(auto id:snapshot.claimed)if(!snapshot.containers.contains(id))return finish(E::invalid_inventory);
     for(const auto& [id,bag]:snapshot.containers){
         if(!id||bag.id!=id||!bag.max_slots||(snapshot.next_container&&id>=snapshot.next_container))
-            return E::invalid_inventory;
+            return finish(E::invalid_inventory);
         std::unordered_set<uint32_t> slots;
         uint64_t total=0;
         for(const auto& item:bag.items){
             const auto d=definitions_.find(item.definition_id);
-            if(d==definitions_.end())return E::unknown_definition;
+            if(d==definitions_.end())return finish(E::unknown_definition);
             if(!item.id||item.id>=snapshot.next_item||!seen.emplace(item.id).second||
                item.slot_index>=bag.max_slots||!slots.emplace(item.slot_index).second||
-               !item.quantity||item.quantity>d->second.max_stack)return E::invalid_item;
+               !item.quantity||item.quantity>d->second.max_stack)return finish(E::invalid_item);
             auto amount=weight(item.quantity,d->second.unit_weight_g);
-            if(amount>bag.max_weight_g-total)return E::weight_limit;
+            if(amount>bag.max_weight_g-total)return finish(E::weight_limit);
             total+=amount;
         }
-        if(total!=bag.weight_g)return E::invalid_argument;
+        if(total!=bag.weight_g)return finish(E::invalid_argument);
     }
     if(ids_.use_count()==1){
-        if(!ids_->initialize(snapshot.next_item)&&next_item_id()!=snapshot.next_item)return E::invalid_argument;
-    }else if(next_item_id()<snapshot.next_item)return E::invalid_argument;
+        if(!ids_->initialize(snapshot.next_item)&&next_item_id()!=snapshot.next_item)return finish(E::invalid_argument);
+    }else if(next_item_id()<snapshot.next_item)return finish(E::invalid_argument);
     inventories_.swap(snapshot.containers);
     reserved_.swap(snapshot.reserved);
     claimed_.swap(snapshot.claimed);
     next_inventory_id_=snapshot.next_container;
-    return E::none;
+    return finish(E::none);
 }
 InventoryError InventoryManager::register_template(ItemDefinition d) {
     if (!valid_definition(d)) return E::invalid_argument;

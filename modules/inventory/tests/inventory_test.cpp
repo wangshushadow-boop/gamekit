@@ -125,12 +125,13 @@ int main(){
     auto saved=m.capture();
     auto broken=saved;
     broken.containers.at(x).weight_g++;
-    CHECK(fresh.restore(broken)==E::invalid_argument);
+    InventoryError restore_error{};
+    CHECK(!fresh.restore(broken,&restore_error)&&restore_error==E::invalid_argument);
     auto& nonempty=broken.containers.at(saved.containers.at(x).items.empty()?y:x);
     nonempty.items.push_back(nonempty.items.front());
     broken.containers.at(x).weight_g--;
-    CHECK(fresh.restore(broken)==E::invalid_item);
-    CHECK(fresh.restore(saved)==E::none);
+    CHECK(!fresh.restore(broken,&restore_error)&&restore_error==E::invalid_item);
+    CHECK(fresh.restore(saved,&restore_error)&&restore_error==InventoryError::none);
     CHECK(fresh.next_item_id()==m.next_item_id());
     CHECK(fresh.get_snapshot(x).value.weight_g==m.get_snapshot(x).value.weight_g);
     CHECK(fresh.create(2,0).value==saved.next_container);

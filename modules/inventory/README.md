@@ -2,6 +2,8 @@
 
 v0.1：物品定义、堆叠、拆分、合并、容量、重量、跨容器转移；不依赖角色或装备。
 
+用 `capture()` 保存容器和物品，再在注册了相同模板的空管理器中调用 `restore(snapshot, &error)`。`get_snapshot(id)` 只用于查询。恢复成功返回 `true`，错误码指针可省略。
+
 - [设计与接口](docs/design.md)
 - [C API](include/gamekit/inventory/inventory_api.h)
 - [铁剑](templates/example.yaml) / [面包](templates/bread.yaml)

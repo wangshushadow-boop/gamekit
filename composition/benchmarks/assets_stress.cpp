@@ -61,15 +61,15 @@ int main(int argc,char** argv){
     economy::EconomyManager resumed;
     CHECK(!resumed.register_currency("token"));
     CHECK(!resumed.register_market({1,"depot","token",{{"ore",2,2}}}));
-    CHECK(!resumed.restore(market.capture()));
+    CHECK(resumed.restore(market.capture()));
     inventory::InventoryManager restored;
     CHECK(restored.register_template({1,"glove","手套","tool",1,50})==IE::none);
     CHECK(restored.register_template({1,"ore","矿石","material",count,10})==IE::none);
-    CHECK(restored.restore(bags.capture())==IE::none);
+    CHECK(restored.restore(bags.capture()));
     character::CharacterManager workers;
     CHECK(workers.register_template(worker)==CE::none);
     for(auto row:players){
-        CHECK(workers.restore(actors.capture(row.actor).value)==CE::none);
+        CHECK(workers.restore(actors.capture(row.actor).value));
         CHECK(workers.get_snapshot(row.actor).value.level==rounds);
         CHECK(restored.get_snapshot(row.bag).value.items.front().id==row.item);
         CHECK(resumed.balance(row.wallet).value==2);

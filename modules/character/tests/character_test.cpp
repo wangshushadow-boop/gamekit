@@ -31,8 +31,9 @@ int main() {
     CHECK(custom.destroy(unit)==CharacterError::none);
     auto invalid=save;invalid.resources.set("battery",10);
     CHECK(save.resources.at("battery")==5&&invalid.resources.at("battery")==10);
-    CHECK(custom.restore(invalid)==CharacterError::invalid_argument);
-    CHECK(custom.restore(save)==CharacterError::none);
+    CharacterError restore_error{};
+    CHECK(!custom.restore(invalid,&restore_error)&&restore_error==CharacterError::invalid_argument);
+    CHECK(custom.restore(save,&restore_error)&&restore_error==CharacterError::none);
     CHECK(custom.get_snapshot(unit).value.resources.at("battery")==5);
     CharacterManager external;
     CHECK(external.register_template(definition) == CharacterError::none);

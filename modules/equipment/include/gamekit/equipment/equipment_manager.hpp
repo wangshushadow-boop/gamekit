@@ -21,7 +21,7 @@ public:
     EquipmentError change(uint64_t owner,size_t index,Equipped incoming,bool require_occupied,
                           const Commit& commit={});
     Snapshot capture()const{return rows_;}
-    EquipmentError restore(Snapshot snapshot);
+    [[nodiscard]] bool restore(Snapshot snapshot,EquipmentError* error=nullptr);
 private:
     Layout layout_;
     std::unordered_map<std::string,EquipmentDefinition> definitions_;

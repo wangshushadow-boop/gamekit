@@ -33,7 +33,7 @@ public:
     CharacterError remove_modifiers(CharacterId id, std::string_view source_id);
     Result<ResourceChange> apply_resource_delta(CharacterId id,std::string_view key,float delta);
     CharacterError set_level(CharacterId id,uint32_t level);
-    struct SavedActor {
+    struct Snapshot {
         CharacterId id;
         std::string definition_id,faction;
         Transform transform;
@@ -41,8 +41,8 @@ public:
         Attributes resources;
         std::vector<Modifier> modifiers;
     };
-    Result<SavedActor> capture(CharacterId id) const;
-    CharacterError restore(const SavedActor& saved);
+    Result<Snapshot> capture(CharacterId id) const;
+    [[nodiscard]] bool restore(const Snapshot& saved,CharacterError* error=nullptr);
     CharacterError set_transform(CharacterId id, Transform transform);
     std::size_t size() const noexcept { return states_.size(); }
 

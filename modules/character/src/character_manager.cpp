@@ -263,27 +263,31 @@ CharacterError CharacterManager::set_level(CharacterId id,uint32_t level){
     if(recalculate(next,*s->definition)!=E::none)return E::invalid_argument;
     *s=std::move(next);return E::none;
 }
-Result<CharacterManager::SavedActor> CharacterManager::capture(CharacterId id)const{
+Result<CharacterManager::Snapshot> CharacterManager::capture(CharacterId id)const{
     const auto* s=find(id);
     if(!s)return {E::invalid_id};
     return {E::none,{id,s->definition->id,s->faction,s->transform,s->level,s->resources,s->modifiers}};
 }
-CharacterError CharacterManager::restore(const SavedActor& saved){
+bool CharacterManager::restore(const Snapshot& saved,CharacterError* error){
+    const auto finish=[error](CharacterError code){
+        if(error)*error=code;
+        return code==E::none;
+    };
     auto it=definitions_.find(saved.definition_id);
-    if(it==definitions_.end())return E::unknown_template;
+    if(it==definitions_.end())return finish(E::unknown_template);
     const auto& d=it->second;
     if(!saved.id||indices_.contains(saved.id)||!valid_identifier(saved.faction)||!valid_transform(saved.transform)||
-       saved.resources.entries().size()!=d.resources.size())return E::invalid_argument;
+       saved.resources.entries().size()!=d.resources.size())return finish(E::invalid_argument);
     CharacterState next{saved.id,&d,saved.faction,saved.transform,{},{},{},saved.level,saved.modifiers};
-    if(recalculate(next,d)!=E::none)return E::invalid_argument;
+    if(recalculate(next,d)!=E::none)return finish(E::invalid_argument);
     for(const auto& [k,v]:saved.resources.entries()){
-        if(!next.resources.contains(k)||!std::isfinite(v)||v<0||v>next.resources.at(k))return E::invalid_argument;
+        if(!next.resources.contains(k)||!std::isfinite(v)||v<0||v>next.resources.at(k))return finish(E::invalid_argument);
     }
     next.resources=saved.resources;
     auto created=create_with_id(saved.id,d.id);
-    if(!created)return created.error;
+    if(!created)return finish(created.error);
     states_.back()=std::move(next);
-    return E::none;
+    return finish(E::none);
 }
 CharacterError CharacterManager::set_transform(CharacterId id, Transform transform) {
     auto* s = find(id);

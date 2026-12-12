@@ -65,7 +65,7 @@ struct CancelWindow {
 class Timeline {
 public:
     struct Snapshot {ActionId id=0;uint64_t serial=0;double duration=0,elapsed=0;};
-    Snapshot snapshot()const noexcept{return {id_,serial_,duration_,elapsed_};}
+    Snapshot capture()const noexcept{return {id_,serial_,duration_,elapsed_};}
     // 恢复同一动作实例的权威时钟，不通过 start() 重新生成序号。
     bool restore(Snapshot s)noexcept{
         if(!std::isfinite(s.duration)||!std::isfinite(s.elapsed)||s.elapsed<0||
@@ -145,7 +145,7 @@ public:
         Clock()=default;
         Clock(const Clock&)=default;
         Clock(Clock&&)=default;
-        using Timeline::snapshot;
+        using Timeline::capture;
         using Timeline::active;
         using Timeline::id;
         using Timeline::serial;
@@ -221,12 +221,12 @@ public:
         }
         return result;
     }
-    Snapshot snapshot()const{
+    Snapshot capture()const{
         Snapshot result{};
         for(std::size_t i=0;i<N;++i){
             const auto& slot=slots_[i];
             auto& row=result[i];
-            row.timeline=slot.controller.timeline.snapshot();
+            row.timeline=slot.controller.timeline.capture();
             if(row.timeline.id)row.grants=slot.grants;
             if(auto entry=slot.controller.buffer.peek())row.buffered=*entry;
         }

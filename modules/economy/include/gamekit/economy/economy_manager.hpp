@@ -30,7 +30,7 @@ public:
         uint64_t next_wallet;
     };
     Snapshot capture()const{return {wallets_,ledger_,next_wallet_};}
-    Error restore(Snapshot snapshot);
+    [[nodiscard]] bool restore(Snapshot snapshot,Error* error=nullptr);
 private:
     // 完成所有分配后才执行交付，成功后钱包与流水提交不再分配。
     Error execute(Record record,const std::function<bool()>& deliver={});
