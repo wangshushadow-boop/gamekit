@@ -28,10 +28,19 @@ struct Comparison {
         auto initial=game->player_motion(session).value();
         predicted=initial.state;foot=initial.foot;
         std::vector<nautilus_motion_obstacle> scenery,resources;
-        for(auto& s:game->scenery())scenery.push_back({s.p,s.radius_m,s.kind});
-        for(auto& r:game->resources())resources.push_back({r.p,game->resource_radius(r.kind),r.kind});
+        for(auto& s:game->scenery())scenery.push_back({s.p,s.radius_m,s.kind,0});
+        for(auto& r:game->resources())resources.push_back({r.p,game->resource_radius(r.kind),r.kind,r.id});
         nautilus_motion_scene* raw=nullptr;
         check(nautilus_motion_available()==1,"physics capability");
+        check(resources.size()>1,"resource fixture");
+        const auto original=resources[0].id;
+        for(auto bad:{EntityId{0},resources[1].id,max_entity_id+1}){
+            resources[0].id=bad;
+            check(nautilus_motion_scene_create(cfg.radius,cfg.gravity,game->terrain().data(),uint32_t(game->terrain().size()),
+                  scenery.data(),uint32_t(scenery.size()),resources.data(),uint32_t(resources.size()),&raw)==NAUTILUS_INVALID_ARGUMENT&&!raw,
+                  "reject invalid or duplicate resource identity");
+        }
+        resources[0].id=original;
         check(nautilus_motion_scene_create(cfg.radius,cfg.gravity,game->terrain().data(),uint32_t(game->terrain().size()),
               scenery.data(),uint32_t(scenery.size()),resources.data(),uint32_t(resources.size()),&raw)==NAUTILUS_OK,"create scene");
         scene.reset(raw);
@@ -42,7 +51,7 @@ struct Comparison {
     }
     void sync_colliders(){
         std::vector<nautilus_motion_obstacle> buildings;
-        for(auto& b:game->buildings())buildings.push_back({b.p,game->building_radius(b.kind),b.kind});
+        for(auto& b:game->buildings())buildings.push_back({b.p,game->building_radius(b.kind),b.kind,b.id});
         std::vector<nautilus_actor> actors;
         std::vector<std::pair<ActorId,ActorId>> targets;
         std::vector<nautilus_motion_collider> all,others;

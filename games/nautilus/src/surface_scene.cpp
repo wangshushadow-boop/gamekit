@@ -28,22 +28,20 @@ SurfaceScene::SurfaceScene(const std::filesystem::path& root,uint32_t seed,uint6
     inventory_system_.create_merchant();
     combat_system_.load_rules(root);
     npc_system_.load_rules(root);
+    // 选址前地物先入格，生成的角色和巢穴逐个注册。
     world_system_.initialize();
+    world_system_.rebuild_spatial();
+    world_system_.refresh_obstacles();
     actor_lifecycle_.initialize_actors();
     actor_lifecycle_.spawn_wildlife();
     actor_lifecycle_.spawn_combatants(root,generation.actors);
-    // 恢复时等持久实体编号全部装入，再一次性建立索引。
-    if(!world_system_.entities().restoring()){
-        world_system_.rebuild_spatial();
-        world_system_.refresh_obstacles();
-    }
     for(auto& actor:actors_)actor.state.configure(group_rules_);
 }
 ActionEffects SurfaceScene::action_effects() noexcept{
     return {this,
-        [](void* u,ActorId source,size_t resource){
+        [](void* u,ActorId source,EntityId resource){
             auto& g=*static_cast<SurfaceScene*>(u);
-            if(const auto i=g.actors_.index_of(source))g.world_system_.collect_resource(g.actors_[*i],resource);
+            if(const auto i=g.actors_.index_of(source))g.world_system_.collect_resource(g.actors_[*i],resource,false);
         },
         [](void* u,const ActorCommand& command){static_cast<SurfaceScene*>(u)->dispatch_world_command(command);},
         [](void* u,uint32_t message){static_cast<SurfaceScene*>(u)->say(message);}};
@@ -99,8 +97,7 @@ CombatEffects SurfaceScene::combat_effects() noexcept{
         [](void* u,size_t index){static_cast<SurfaceScene*>(u)->actor_lifecycle_.respawn(index);},
         [](void* u,ActorId from,ActorId to){static_cast<SurfaceScene*>(u)->prepare(from,to);},
         [](void* u,uint32_t message){static_cast<SurfaceScene*>(u)->say(message);},
-        [](void* u,const ActorRuntime& actor,const nautilus_resource& resource){return static_cast<SurfaceScene*>(u)->world_system_.can_gather_resource(actor,resource);},
-        [](void* u,const ActorRuntime& actor,size_t index){static_cast<SurfaceScene*>(u)->world_system_.collect_resource(actor,index);}};
+        [](void* u,const ActorRuntime& actor,EntityId id){static_cast<SurfaceScene*>(u)->world_system_.collect_resource(actor,id,true);}};
 }
 void SurfaceScene::step(){
     ++tick_;

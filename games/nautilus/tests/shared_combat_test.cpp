@@ -67,7 +67,7 @@ int main(int argc,char** argv){
     uint64_t tick=1;
     CombatEffects combat_effects{&ports,[](void*,size_t){},
         [](void* u,ActorId source,ActorId target){static_cast<Ports*>(u)->actions->submit_ability({NAUTILUS_PRIMARY_ACTION,target,{},source});},
-        [](void*,uint32_t){},[](void*,const nautilus::ActorRuntime&,const nautilus_resource&){return false;},[](void*,const nautilus::ActorRuntime&,size_t){}};
+        [](void*,uint32_t){},[](void*,const nautilus::ActorRuntime&,nautilus::EntityId){}};
     SurfaceCombatExecutor battle(config,actors,characters,inventory,weapons,abilities,spatial,movement,actions,rules,planet,resources,scenery,buildings,tick,combat_effects,entities);
     ports.battle=&battle;
     battle.load_geometry(root);
@@ -441,10 +441,10 @@ int main(int argc,char** argv){
     inventory.release_actor(old_id);CHECK(inventory.worn_for(old_id,0)==0);
     CHECK(characters.destroy(old_id)==ch::CharacterError::none);
     entities.retire(old_id,EntityKind::npc);
-    CHECK(cells.erase(old_id));
+    spatial.remove_actor(old_id);
     const auto replacement=characters.create_with_id(entities.spawn(EntityKind::npc),"nautilus_player","raiders");CHECK(replacement);
     actors.assign_id(3,replacement.value);
-    spatial.update_actor(actors,actors[3]);
+    spatial.register_actor(actors[3],3);
     CHECK(!actions.submit_ability({NAUTILUS_PRIMARY_ACTION,target.id,{},old_id}));
     CHECK(inventory.worn_for(player.id,0)==NAUTILUS_GEAR_SWORD+1);
     return 0;

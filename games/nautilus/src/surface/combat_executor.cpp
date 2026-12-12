@@ -169,8 +169,7 @@ void SurfaceCombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick
         case AbilityKind::gather:
             if(tick.first_active&&!ledger.once_committed){
                 ledger.once_committed=true;
-                if(combat.gather_target_&&*combat.gather_target_<resources_.size()&&effects_.can_gather(effects_.user,owner,resources_[*combat.gather_target_]))
-                    effects_.collect(effects_.user,owner,*combat.gather_target_);
+                if(combat.gather_target_)effects_.collect(effects_.user,owner,*combat.gather_target_);
                 else if(owner.player_controlled())effects_.say(effects_.user,NAUTILUS_RESOURCE_MISSING);
             }
             break;
@@ -201,19 +200,19 @@ ActorWorldQuery SurfaceCombatExecutor::world_query() const noexcept {
         },
         [](const void* u,const ActorRuntime& a,ActorId id){return static_cast<const SurfaceCombatExecutor*>(u)->motion_target(a,id);},
         [](const void* u,Vec3 up,double range){
-            const auto& g=*static_cast<const SurfaceCombatExecutor*>(u);std::vector<ActorId> out;
-            for(auto i:g.spatial_system_.actors_near(up,range,g.actors_.size()))out.push_back(g.actors_[i].id);
-            return out;
-        },
-        [](const void* u,size_t i)->std::optional<MotionResource>{
             const auto& g=*static_cast<const SurfaceCombatExecutor*>(u);
-            if(i>=g.resources_.size())return {};
-            const auto& n=g.resources_[i];
+            return g.spatial_system_.cells().ids_within(up,range,Layer::actor);
+        },
+        [](const void* u,EntityId id)->std::optional<MotionResource>{
+            const auto& g=*static_cast<const SurfaceCombatExecutor*>(u);
+            const auto slot=g.spatial_system_.cells().slot(id,Layer::resource);
+            if(!slot)return {};
+            const auto& n=g.resources_.at(*slot);
             return MotionResource{n.p,surface_frame(n.p,g.config_.radius+g.planet_.height(n.p)),g.spatial_system_.resource_radius(n.kind),n.kind,n.ready==0};
         },
         [](const void* u,Vec3 up,double range){
             const auto& g=*static_cast<const SurfaceCombatExecutor*>(u);
-            return g.spatial_system_.resources_near(up,range,g.resources_.size());
+            return g.spatial_system_.cells().ids_within(up,range,Layer::resource);
         },
         [](const void* u,const ActorRuntime& a,Vec3 origin,Vec3 direction,double length){
             return static_cast<const SurfaceCombatExecutor*>(u)->trace_arrow(a.id,origin,direction,length,false).distance;

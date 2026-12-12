@@ -1,10 +1,11 @@
 #pragma once
 #include "nautilus/actor/spatial_math.hpp"
+#include "nautilus/entity_types.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <optional>
 namespace nautilus {
-using ActorId=uint64_t;
+using ActorId=EntityId;
 // 输入通道不代表装备槽；同一通道可由任意手持装备提供能力。
 enum class InputChannel : uint8_t { primary, secondary };
 inline constexpr bool hold_reached(double elapsed,double threshold) noexcept{return elapsed+1e-9>=threshold;}

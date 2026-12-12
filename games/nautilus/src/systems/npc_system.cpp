@@ -423,8 +423,10 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt){
         };
         auto goal=roam_goal(step,a);
         if(a.kind==NAUTILUS_RABBIT){
-            // 感知与决策分别错峰；缓存仅引用稳定果丛下标及角色实例 ID。
-            const bool invalid_food=a.ai_food&&(*a.ai_food>=step.bushes.size()||step.bushes[*a.ai_food].ready>0);
+            // 感知与决策可能跨步，缓存只保存实体编号，每次使用前在所属实例重新定位。
+            const auto& grid=step.spatial.cells();
+            const auto food_slot=a.ai_food?grid.slot(*a.ai_food,Layer::bush):std::nullopt;
+            const bool invalid_food=a.ai_food&&(!food_slot||step.bushes[*food_slot].ready>0);
             const auto follow_index=step.actors.index_of(a.ai_follow);
             const bool invalid_follow=a.ai_follow&&(!follow_index||!step.actors[*follow_index].player_controlled());
             const bool fresh=!a.ai_goal_valid||invalid_food||invalid_follow;
@@ -436,13 +438,15 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt){
                 for(auto k:ids){
                     const auto& bush=step.bushes[k];
                     if(bush.ready>0||(!a.home_rabbit&&step.spatial.distance(a.nest.p,bush.p)>=12))continue;
-                    candidates.push_back({uint64_t(k+1),static_cast<float>(step.spatial.distance(a.pose.p,bush.p)),angle_to(bush.p),0,0,perceive(bush.p,forage_radius()),0});
+                    candidates.push_back({bush.id,static_cast<float>(step.spatial.distance(a.pose.p,bush.p)),angle_to(bush.p),0,0,perceive(bush.p,forage_radius()),0});
                 }
                 const auto food=select_food(candidates);
-                a.ai_food=food.id?std::optional<size_t>(size_t(food.id-1)):std::nullopt;
+                a.ai_food=food.id?std::optional<EntityId>(food.id):std::nullopt;
                 a.ai_follow=0;
                 double nearest=follow_radius();
-                if(a.home_rabbit&&step.friendship)for(const auto& player:step.actors)if(player.player_controlled()){
+                if(a.home_rabbit&&step.friendship)for(auto i:step.spatial.actors_near(a.pose.p,nearest,step.actors.size())){
+                    const auto& player=step.actors[i];
+                    if(!player.player_controlled())continue;
                     const auto gap=step.spatial.distance(a.pose.p,player.pose.p);
                     if(gap>nearest)continue;
                     const ai::Candidate candidate{player.id,static_cast<float>(gap),angle_to(player.pose.p),0,0,
@@ -456,7 +460,9 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt){
                 a.ai_action=choose_rabbit_action(a.ai_food.has_value(),a.ai_follow!=0);
                 a.ai_goal_valid=true;
             }
-            if(a.ai_action==1&&a.ai_food)goal=step.bushes[*a.ai_food].p;
+            if(a.ai_action==1&&a.ai_food){
+                if(auto hit=grid.find(*a.ai_food);hit&&hit->layer==Layer::bush)goal=hit->position;
+            }
             else if(a.ai_action==2&&a.ai_follow){if(const auto i=step.actors.index_of(a.ai_follow))goal=step.actors[*i].pose.p;}
         }
         // 夜晚或恶劣天气回巢休息，战斗中的动物不强制打断。

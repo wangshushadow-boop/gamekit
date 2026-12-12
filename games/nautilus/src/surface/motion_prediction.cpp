@@ -5,7 +5,8 @@
 #include "nautilus/controllers/player_controller.hpp"
 #include <memory>
 #include <limits>
-#include <unordered_map>
+#include "nautilus/spatial/spatial_hash.hpp"
+#include "nautilus/core/system_scheduler.hpp"
 #include <unordered_set>
 
 using namespace nautilus;
@@ -19,12 +20,14 @@ struct SurfaceRuleBundle {
     ActionPolicies policies;
     StatusRules status;
     GroupRules groups;
+    PerformanceConfig performance;
     uint64_t revision=0;
     SurfaceRuleBundle(const std::filesystem::path& root,double radius,uint64_t version)
         :config(load_config(root/"world.yaml")),geometry(CombatGeometry::load(root)),
          policies(load_action_policies(root/"templates/action/policies.yaml")),
          status(load_status_rules(root/"templates/status/effects.yaml")),
-         groups(load_group_rules(root/"templates/action/groups.yaml")),revision(version){
+         groups(load_group_rules(root/"templates/action/groups.yaml")),
+         performance(load_performance_config(root/"templates/performance.yaml")),revision(version){
         config.radius=radius; // 星球创建期半径来自权威地图，不取客户端默认星球。
         abilities.load(root);weapons.load(root,abilities,GearCatalog::load(root));
     }
@@ -39,13 +42,15 @@ public:
     const std::vector<nautilus_motion_collider>& rows;
     const std::vector<nautilus_motion_obstacle>& resources;
     const std::vector<uint8_t>& cooldowns;
-    std::unordered_map<ActorId,size_t> targets;
+    CellGrid cells;
 
     SurfaceActorPrediction(SurfacePredictionRules r,ActorPredictionState snapshot,PlanetCollisionScene& world,
         const std::vector<nautilus_motion_collider>& visible_rows,const std::vector<nautilus_motion_obstacle>& resource_rows,
-        const std::vector<uint8_t>& ready)
+        const std::vector<uint8_t>& ready,const PerformanceConfig& performance)
         :rules(r),core(r.config,r.weapons,r.abilities,r.policies,r.status,surface_spatial_rules(r.config.radius)),
-         collision(world),rows(visible_rows),resources(resource_rows),cooldowns(ready){
+         collision(world),rows(visible_rows),resources(resource_rows),cooldowns(ready),
+         cells(performance.cell_m,r.config.radius,performance.spatial_index){
+        for(size_t i=0;i<resources.size();++i)cells.put(resources[i].id,Layer::resource,resources[i].p,i);
         restore(std::move(snapshot));
         core.set_world_query(world_query());
     }
@@ -56,19 +61,19 @@ public:
     void sync_targets(){
         const auto self=actor().id;
         std::vector<PredictedTargetFact> visible;visible.reserve(rows.size());
-        targets.clear();
+        cells.clear(Layer::actor);
         for(size_t i=0;i<rows.size();++i){
             const auto& row=rows[i];if(!row.id||row.id==self)continue;
             MotionBodyState body;
             body.pose={row.up,toward(row.up,{0,0,-1})};
             surface_height(body)=std::max(0.,std::sqrt(dot(row.base,row.base))-rules.config.radius-collision.height(row.up));sync_surface_motion(body);
             visible.push_back({row.id,row.kind,row.mode,body,row.attackable!=0});
-            targets.emplace(row.id,i);
+            cells.put(row.id,Layer::actor,row.up,i);
         }
         core.sync_targets(visible);
     }
     const nautilus_motion_collider* row(ActorId id)const noexcept{
-        const auto i=targets.find(id);return i==targets.end()?nullptr:&rows[i->second];
+        const auto i=cells.slot(id,Layer::actor);return i?&rows[*i]:nullptr;
     }
     SpatialFrame frame(const ActorRuntime& a)const noexcept{
         return surface_actor_frame(a,rules.config.radius,collision.height(a.pose.p));
@@ -92,21 +97,18 @@ public:
             [](const void* u,const ActorRuntime& a){return static_cast<const SurfaceActorPrediction*>(u)->frame(a);},
             [](const void* u,const ActorRuntime& a,ActorId id){return static_cast<const SurfaceActorPrediction*>(u)->target(a,id);},
             [](const void* u,Vec3 up,double range){
-                const auto& p=*static_cast<const SurfaceActorPrediction*>(u);std::vector<ActorId> ids;
-                for(const auto& row:p.rows)if(row.id&&angular(up,row.up)*p.rules.config.radius<=range)ids.push_back(row.id);
-                return ids;
+                return static_cast<const SurfaceActorPrediction*>(u)->cells.ids_within(up,range,Layer::actor);
             },
-            [](const void* u,size_t i)->std::optional<MotionResource>{
+            [](const void* u,EntityId id)->std::optional<MotionResource>{
                 const auto& p=*static_cast<const SurfaceActorPrediction*>(u);
-                if(i>=p.resources.size()||i>=p.cooldowns.size())return {};
+                const auto slot=p.cells.slot(id,Layer::resource);
+                if(!slot)return {};
+                const auto i=*slot;
                 const auto& row=p.resources[i];
                 return MotionResource{row.p,surface_frame(row.p,p.rules.config.radius+p.collision.height(row.p)),row.radius,row.kind,p.cooldowns[i]==0};
             },
             [](const void* u,Vec3 up,double range){
-                const auto& p=*static_cast<const SurfaceActorPrediction*>(u);std::vector<size_t> out;
-                for(size_t i=0;i<p.resources.size();++i)
-                    if(angular(up,p.resources[i].p)*p.rules.config.radius<=range)out.push_back(i);
-                return out;
+                return static_cast<const SurfaceActorPrediction*>(u)->cells.ids_within(up,range,Layer::resource);
             },
             [](const void* u,const ActorRuntime& a,Vec3 origin,Vec3 direction,double length){
                 return static_cast<const SurfaceActorPrediction*>(u)->ray_distance(a,origin,direction,length);
@@ -156,6 +158,9 @@ nautilus_error nautilus_motion_scene_create(double radius,double gravity,
        !valid_rows(terrain,count,[](const auto& s){return std::isfinite(s.height_m);})||
        ns>100000||nr>100000||!valid_rows(scenery,ns,obstacle)||!valid_rows(resources,nr,obstacle))return NAUTILUS_INVALID_ARGUMENT;
     try{
+        std::unordered_set<EntityId> ids;
+        for(uint32_t i=0;i<nr;++i)
+            if(!resources[i].id||resources[i].id>max_entity_id||!ids.insert(resources[i].id).second)return NAUTILUS_INVALID_ARGUMENT;
         auto s=std::make_unique<nautilus_motion_scene>(radius,gravity,std::span<const nautilus_terrain_sample>(terrain,count),ns+nr+4096);
         for(uint32_t i=0;i<ns;++i)s->collision.add_scenery(scenery[i]);
         if(nr)s->resources.assign(resources,resources+nr);
@@ -171,8 +176,11 @@ nautilus_error nautilus_motion_scene_world(nautilus_motion_scene* s,const nautil
     if(!s||nb>128||count>2048||nr!=s->resources.size()||!valid_rows(buildings,nb,obstacle)||
        !valid_rows(rows,count,collider)||!valid_rows(cooldowns,nr,[](uint8_t v){return v<=1;}))return NAUTILUS_INVALID_ARGUMENT;
     try{
-        std::unordered_set<ActorId> ids;
-        for(uint32_t i=0;i<count;++i)if(!rows[i].id||!ids.insert(rows[i].id).second)return NAUTILUS_INVALID_ARGUMENT;
+        std::unordered_set<EntityId> ids;
+        for(const auto& resource:s->resources)ids.insert(resource.id);
+        const auto unique=[&](EntityId id){return id&&id<=max_entity_id&&ids.insert(id).second;};
+        for(uint32_t i=0;i<nb;++i)if(!unique(buildings[i].id))return NAUTILUS_INVALID_ARGUMENT;
+        for(uint32_t i=0;i<count;++i)if(!unique(rows[i].id))return NAUTILUS_INVALID_ARGUMENT;
         std::vector<nautilus_motion_collider> actors;
         std::vector<uint8_t> ready;
         if(count)actors.assign(rows,rows+count);
@@ -199,7 +207,7 @@ nautilus_error nautilus_motion_scene_restore_actor(nautilus_motion_scene* scene,
         auto state=decode_surface_actor_snapshot(snapshot,rules);
         if(!state)return NAUTILUS_CONFIG_ERROR;
         if(scene->prediction)scene->prediction->restore(std::move(*state));
-        else scene->prediction=std::make_unique<SurfaceActorPrediction>(rules,std::move(*state),scene->collision,scene->actors,scene->resources,scene->cooldowns);
+        else scene->prediction=std::make_unique<SurfaceActorPrediction>(rules,std::move(*state),scene->collision,scene->actors,scene->resources,scene->cooldowns,scene->rules->performance);
         return NAUTILUS_OK;
     }catch(...){return NAUTILUS_INTERNAL_ERROR;}
 }

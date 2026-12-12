@@ -15,16 +15,12 @@ struct LodConfig {
     uint32_t animation_near_hz=30,animation_far_hz=10;
 };
 LodConfig load_lod_config(const std::filesystem::path& path);
-struct LodThresholds {double near_enter2,near_exit2,far_enter2,far_exit2,radius2;};
+struct LodThresholds {double near_enter,near_exit,far_enter,far_exit;};
 class SignificanceSystem {
 public:
     explicit SignificanceSystem(LodConfig config={}):config_(config){}
-    // 球面弧长阈值转换为弦长；避免对每个 NPC 求 acos。
-    LodThresholds thresholds(double radius,double critical_m) const noexcept;
-    uint8_t classify(Vec3 player,Vec3 actor,const LodThresholds& thresholds,uint8_t previous,bool forced) const noexcept;
-    uint8_t classify(Vec3 player,Vec3 actor,double radius,double critical_m,uint8_t previous,bool forced) const noexcept{
-        return classify(player,actor,thresholds(radius,critical_m),previous,forced);
-    }
+    LodThresholds thresholds(double critical_m) const noexcept;
+    uint8_t classify(double distance_m,const LodThresholds& thresholds,uint8_t previous,bool forced) const noexcept;
     const LodConfig& config()const noexcept{return config_;}
 private:
     LodConfig config_;

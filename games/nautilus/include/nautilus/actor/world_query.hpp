@@ -20,8 +20,8 @@ struct ActorWorldQuery {
     SpatialFrame (*frame)(const void*,const ActorRuntime&)=nullptr;
     std::optional<MotionTarget> (*target)(const void*,const ActorRuntime&,ActorId)=nullptr;
     std::vector<ActorId> (*nearby)(const void*,Vec3,double)=nullptr;
-    std::optional<MotionResource> (*resource)(const void*,size_t)=nullptr;
-    std::vector<size_t> (*resources_near)(const void*,Vec3,double)=nullptr;
+    std::optional<MotionResource> (*resource)(const void*,EntityId)=nullptr;
+    std::vector<EntityId> (*resources_near)(const void*,Vec3,double)=nullptr;
     double (*ray_distance)(const void*,const ActorRuntime&,Vec3,Vec3,double)=nullptr;
     bool partial_world=false;
     // 只有提供资源交互能力的场景才附加自身可达性约束。
@@ -48,7 +48,7 @@ private:
     WorldRayContact nearest_;
 };
 bool gatherable(const ActorRuntime&,Vec3 position,bool ready,const Config&,bool directional,const ActorSpatialRules&)noexcept;
-std::optional<size_t> nearest_gather_resource(const ActorRuntime&,const Config&,const ActorWorldQuery&,
+std::optional<EntityId> nearest_gather_resource(const ActorRuntime&,const Config&,const ActorWorldQuery&,
     std::optional<uint32_t> kind,bool directional,const ActorSpatialRules&);
 std::optional<ActorAimFacts> resolve_actor_aim(const ActorRuntime&,const AbilityExecution&,const WeaponSystem&,const ActorWorldQuery&);
 bool set_actor_aim(ActorRuntime&,Vec3 camera,Vec3 direction,SpatialFrame frame)noexcept;

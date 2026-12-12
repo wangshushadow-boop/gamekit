@@ -103,7 +103,7 @@ enum { NAUTILUS_TERRAIN_WIDTH=129,NAUTILUS_TERRAIN_HEIGHT=65,NAUTILUS_GENERATED_
 typedef struct nautilus_terrain_sample { float height_m; uint32_t surface; } nautilus_terrain_sample;
 /* 原生 Jolt 预测场景：与权威 Game 独立，不具备任何世界或战斗写入能力。 */
 typedef struct nautilus_motion_scene nautilus_motion_scene;
-typedef struct nautilus_motion_obstacle { nautilus_vec3 p; double radius; uint32_t kind; } nautilus_motion_obstacle;
+typedef struct nautilus_motion_obstacle { nautilus_vec3 p; double radius; uint32_t kind; uint64_t id; } nautilus_motion_obstacle; /* 地物为 0，资源和建筑为世界实体编号 */
 /* 局部碰撞代理兼作可见角色事实；attackable 是相对接收者的敌对准入事实，不传其他玩家私有属性。 */
 typedef struct nautilus_motion_collider {
     nautilus_vec3 base,up; double radius,height;

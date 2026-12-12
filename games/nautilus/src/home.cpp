@@ -55,10 +55,10 @@ void WorldSystem::plant(const ActorRuntime& player){
 }
 void WorldSystem::initialize(){
     if(!resources_.empty()||!bushes_.empty()||!scenery_.empty())throw std::logic_error("world already initialized");
-    bushes_.push_back({place(1.9,-1.7,config_.radius).p,0,entities_.restoring()?0:entities_.spawn(EntityKind::bush)});
+    bushes_.push_back({place(1.9,-1.7,config_.radius).p,0,entities_.initial_bush()});
     rock_=place(4,-9,config_.radius).p;home_=place(0,-4,config_.radius).p;
     init_resources();init_scenery();
-    if(!entities_.restoring())for(auto& r:resources_)r.id=entities_.spawn(EntityKind::resource);
+    for(size_t i=0;i<resources_.size();++i)resources_[i].id=entities_.resource(i);
 }
 void WorldSystem::update_home(double dt){
     // 保留每 20ms 的冷却精度；不扫描已经成熟的资源。
@@ -84,14 +84,17 @@ void WorldSystem::advance_cooldowns(double dt,double growth){
     std::erase_if(active_bushes_,[&](size_t i){return bushes_[i].ready==0;});
     update_home(dt);
 }
-// 出手和落刀共用前方 90° 的采集范围。
-bool WorldSystem::can_gather_resource(const ActorRuntime& player,const nautilus_resource& resource) const{
-    return surface_height(player)<=config_.charge_height&&gatherable(player,resource.p,resource.ready==0,config_,true,surface_spatial_rules(config_.radius));
-}
-void WorldSystem::collect_resource(const ActorRuntime& player,size_t index){
-    if(index>=resources_.size()||resources_[index].ready!=0||
-       distance(player.pose.p,resources_[index].p)>config_.reach)return;
-    auto& resource=resources_[index];
+// 落刀时重新按实体编号解析并验证，目标消失或冷却时不能采到其他资源。
+void WorldSystem::collect_resource(const ActorRuntime& player,EntityId id,bool directional){
+    const auto slot=spatial_system_.cells().slot(id,Layer::resource);
+    if(!slot){say(NAUTILUS_RESOURCE_MISSING);return;}
+    const auto index=*slot;
+    auto& resource=resources_.at(index);
+    if(resource.id!=id)throw std::logic_error("资源编号与空间索引不一致");
+    if((directional&&surface_height(player)>config_.charge_height)||
+       !gatherable(player,resource.p,resource.ready==0,config_,directional,surface_spatial_rules(config_.radius))){
+        say(NAUTILUS_RESOURCE_MISSING);return;
+    }
     active_resources_.reserve(active_resources_.size()+1);
     if(assets_.give(player.id,resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone")!=E::none){say(NAUTILUS_BAG_FULL);return;}
     resource.ready=config_.resource_regrow_s;

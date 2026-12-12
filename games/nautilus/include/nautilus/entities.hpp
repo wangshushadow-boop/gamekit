@@ -8,7 +8,7 @@ namespace nautilus {
 // 一个世界一个注册表。只同步编号与归属，不在锁内执行业务、访问场景或等待任务。
 class EntityRegistry {
 public:
-    static constexpr EntityId limit=(1ULL<<53)-1;
+    static constexpr EntityId limit=max_entity_id;
     explicit EntityRegistry(EntityId next=1):next_(next),restore_limit_(next){
         if(!next||next>limit+1)throw std::invalid_argument("实体编号水位无效");
     }
@@ -82,9 +82,15 @@ class SceneEntities {
         bool staging=true,restoring=false;
         std::vector<SpawnIdentity> created,spawns;
         size_t cursor=0;
+        std::array<EntityId,NAUTILUS_GENERATED_RESOURCES> resources{};
+        EntityId first_bush=0;
         State(WorldEntities source,uint64_t id,const PlanetProgress* saved)
             :registry(std::move(source)),owner(id),restoring(saved!=nullptr){
-            if(saved)spawns=saved->spawns;
+            if(saved){
+                spawns=saved->spawns;
+                resources=saved->resource_ids;
+                first_bush=saved->bushes.at(0).id;
+            }
         }
         ~State(){
             for(auto [id,kind]:created)registry->retire(id,{kind,owner});
@@ -104,6 +110,9 @@ public:
         if(s.staging)s.created.back().id=id;
         return id;
     }
+    // 初始化生成区时即按原始地物编号入格。玩家种植的果丛在生成角色之后恢复。
+    EntityId initial_bush()const{return restoring()?state_->first_bush:spawn(EntityKind::bush);}
+    EntityId resource(size_t i)const{return restoring()?state_->resources.at(i):spawn(EntityKind::resource);}
     EntityId actor(EntityKind kind)const{
         auto& s=*state_;
         if(!restoring())return spawn(kind);

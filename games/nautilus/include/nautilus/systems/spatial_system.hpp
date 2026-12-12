@@ -14,6 +14,10 @@ public:
     SpatialSystem(const Config& config,const SystemScheduler& scheduler,Profiler& profiler,CellGrid& cells)
         :config_(config),scheduler_(scheduler),profiler_(profiler),cells_(cells){}
     CellGrid& cells()noexcept{return cells_;}
+    const CellGrid& cells()const noexcept{return cells_;}
+    std::span<const size_t> observers()const noexcept{return observers_;}
+    void register_actor(const ActorRuntime& actor,size_t slot);
+    void remove_actor(ActorId id);
     void set_query(gamekit::spatial::SpatialQuery query) noexcept{spatial_query_=query;}
     void set_motion(gamekit_surface_motion surface,gamekit_vertical_motion vertical,void* user) noexcept{
         surface_motion_=surface;vertical_motion_=vertical;motion_user_=user;
@@ -23,7 +27,6 @@ public:
     void update_actor(const ActorRegistry& actors,const ActorRuntime& actor);
     std::vector<size_t> actors_near(Vec3 p,double range,size_t count) const{return nearby(Layer::actor,p,range,count);}
     std::vector<size_t> bushes_near(Vec3 p,double range,size_t count) const{return nearby(Layer::bush,p,range,count);}
-    std::vector<size_t> resources_near(Vec3 p,double range,size_t count) const{return nearby(Layer::resource,p,range,count);}
     void invalidate_obstacles() noexcept{obstacles_dirty_=true;++obstacle_revision_;}
     uint64_t obstacle_revision()const noexcept{return obstacle_revision_;}
     void refresh_obstacles(std::span<const nautilus_scenery> scenery,std::span<const nautilus_resource> resources,std::span<const nautilus_building> buildings);
@@ -45,6 +48,7 @@ private:
     const SystemScheduler& scheduler_;
     Profiler& profiler_;
     CellGrid& cells_;
+    std::vector<size_t> observers_;
     size_t scenery_count_=0,resource_count_=0;
     bool obstacles_dirty_=true;
     uint64_t obstacle_revision_=0;

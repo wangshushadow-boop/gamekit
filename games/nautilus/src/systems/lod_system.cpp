@@ -1,5 +1,6 @@
 #include "nautilus/systems/npc_system.hpp"
 #include <algorithm>
+#include <limits>
 namespace nautilus {
 nautilus_lod_state NpcSystem::lod_state(const SignificanceSystem& significance)const noexcept{
     const auto& c=significance.config();
@@ -24,19 +25,24 @@ void NpcSystem::collect_lightweight_intents(NpcStep& step,double dt){
     const auto& c=step.significance.config();
     lod_counts_.fill(0);
     budget_.begin(c.max_far_updates,c.enabled?c.ai_budget_ms:0);
-    const auto thresholds=step.significance.thresholds(step.config.radius,step.critical_m);
-    // 在线玩家中选最近的观察点，避免访客附近的 NPC 被远景预算降级。
-    observers_.clear();
-    for(const auto& actor:step.actors)if(actor.player_controlled()||actor.character)observers_.push_back(actor.pose.p);
+    const auto thresholds=step.significance.thresholds(step.critical_m);
+    // 每位观察者只影响最远退出距离内的角色。无观察者的独立实例保留全速模拟。
+    const auto observers=step.spatial.observers();
+    observer_distances_.assign(step.actors.size(),observers.empty()?0.:std::numeric_limits<double>::infinity());
+    if(c.enabled)for(auto slot:observers){
+        const auto p=step.actors[slot].pose.p;
+        for(auto i:step.spatial.actors_near(p,thresholds.far_exit,step.actors.size())){
+            auto& d=observer_distances_[i];
+            d=std::min(d,step.spatial.distance(p,step.actors[i].pose.p));
+        }
+    }
     for(size_t i=0;i<step.actors.size();++i){
         auto& a=step.actors[i];
         if(!a.ai_controlled())continue;
         const bool forced=a.mode!=NAUTILUS_IDLE||a.state.body().timeline.active()||a.state.equipment().timeline.active()||a.pending_item||a.status.staggered()||a.status.push_remaining_s>0||
             (step.effects.is_combat_focus&&step.effects.is_combat_focus(step.effects.user,a.id));
         const auto previous=a.simulation_lod;
-        Vec3 nearest=observers_.empty()?a.pose.p:observers_.front();
-        for(auto p:observers_)if(dot(p,a.pose.p)>dot(nearest,a.pose.p))nearest=p;
-        a.simulation_lod=step.significance.classify(nearest,a.pose.p,thresholds,previous,forced);
+        a.simulation_lod=step.significance.classify(observer_distances_[i],thresholds,previous,forced);
         if(a.simulation_lod<previous){
             // 升级立即使用当前固定步，不补发远端旧移动，防止瞬移接敌。
             a.idle_steps=0;a.ai_goal_valid=false;a.ai_perceived=false;

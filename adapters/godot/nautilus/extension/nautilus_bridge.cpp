@@ -157,7 +157,8 @@ public:
             if(row.size()!=columns)return false;
             const Array p=row[building?2:0];
             if(p.size()!=3)return false;
-            out.push_back({motion_array(p),double(row[building?4:2]),uint32_t(int64_t(row[1]))});
+            const auto id=columns==3?uint64_t{0}:uint64_t(int64_t(row[building?0:3]));
+            out.push_back({motion_array(p),double(row[building?4:2]),uint32_t(int64_t(row[1])),id});
         }
         return true;
     }

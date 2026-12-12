@@ -34,22 +34,15 @@ LodConfig load_lod_config(const std::filesystem::path& path){
         throw std::runtime_error("LOD 频率、距离或预算非法");
     return c;
 }
-LodThresholds SignificanceSystem::thresholds(double radius,double critical_m)const noexcept{
-    // 每固定步只转换四次边界，角色遍历仅做平方距离比较。
-    const auto squared=[&](double m){
-        const double chord=2*radius*std::sin(std::min(m/radius,std::numbers::pi)*.5);
-        return chord*chord;
-    };
+LodThresholds SignificanceSystem::thresholds(double critical_m)const noexcept{
     const double near=std::max(config_.near_m,critical_m);
     const double far=std::max(config_.far_m,near+config_.hysteresis_m);
-    return {squared(near),squared(near+config_.hysteresis_m),squared(far),squared(far+config_.hysteresis_m),radius*radius};
+    return {near,near+config_.hysteresis_m,far,far+config_.hysteresis_m};
 }
-uint8_t SignificanceSystem::classify(Vec3 player,Vec3 actor,const LodThresholds& t,uint8_t previous,bool forced)const noexcept{
+uint8_t SignificanceSystem::classify(double distance_m,const LodThresholds& t,uint8_t previous,bool forced)const noexcept{
     if(!config_.enabled||forced)return 0;
-    const Vec3 delta{player.x-actor.x,player.y-actor.y,player.z-actor.z};
-    const double chord2=dot(delta,delta)*t.radius2;
-    if(chord2<=(previous==0?t.near_exit2:t.near_enter2))return 0;
-    if(chord2<=(previous<=1?t.far_exit2:t.far_enter2))return 1;
+    if(distance_m<=(previous==0?t.near_exit:t.near_enter))return 0;
+    if(distance_m<=(previous<=1?t.far_exit:t.far_enter))return 1;
     return 2;
 }
 }

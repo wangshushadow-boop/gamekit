@@ -187,6 +187,18 @@ int main(int argc,char** argv){
         load_status_rules(root/"templates/status/effects.yaml"),{}};
     const std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};
     const std::array<uint32_t,NAUTILUS_SLOT_COUNT> gears{};
+    // 采集目标是完整世界编号，快照不能把旧的数组下标解读为实体。
+    const auto resource_snapshot=[&](EntityId id){
+        actor.combat->gather_target_=id;
+        return encode_surface_actor_snapshot(actor,{true,100.f,100.f,6.f,"settlers"},items,gears,{});
+    };
+    const auto with_target=resource_snapshot(max_entity_id);
+    auto gathering=decode_surface_actor_snapshot(with_target,rules);
+    CHECK(gathering&&gathering->actor.combat->gather_target_==max_entity_id);
+    CHECK(!decode_surface_actor_snapshot("6"+with_target.substr(1),rules));
+    CHECK(!decode_surface_actor_snapshot(resource_snapshot(0),rules));
+    CHECK(!decode_surface_actor_snapshot(resource_snapshot(max_entity_id+1),rules));
+    actor.combat->gather_target_.reset();
     const auto snapshot=encode_surface_actor_snapshot(actor,{true,100.f,100.f,6.f,"settlers"},items,gears,{});
     auto restored=decode_surface_actor_snapshot(snapshot,rules);
     CHECK(restored&&restored->actor.combat->melee_target_==actor.combat->melee_target_);

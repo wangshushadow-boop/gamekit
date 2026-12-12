@@ -142,10 +142,24 @@ int main(int argc,char** argv){
         combat_spatial.update_actor(combat_actors,mover);
     }
     CombatEffects battle_effects{nullptr,[](void*,size_t){},[](void*,size_t,size_t){},[](void*,uint32_t){},
-        [](void*,const nautilus::ActorRuntime&,const nautilus_resource&){return false;},[](void*,const nautilus::ActorRuntime&,size_t){}};
+        [](void*,const nautilus::ActorRuntime&,nautilus::EntityId){}};
     SurfaceCombatExecutor battle(config,combat_actors,characters,inventory,weapons,abilities,combat_spatial,combat_motion,actions,rules,
         planet,resources,scenery,buildings,tick,battle_effects,entities);
     actions.set_world_query(battle.world_query());
+    // 资源重排后仍指向相同编号。目标离场后查询不得退回旧下标。
+    const auto query=battle.world_query();
+    const auto pos=place(0,-.8,config.radius).p;
+    resources={{pos,0,NAUTILUS_WOOD,0,max_entity_id},{pos,0,NAUTILUS_STONE,0,max_entity_id-1}};
+    for(int pass=0;pass<2;++pass){
+        combat_spatial.rebuild(combat_actors,{},resources);
+        const auto id=nearest_gather_resource(combat_actors[0],config,query,NAUTILUS_WOOD,true,surface_spatial_rules(config.radius));
+        CHECK(id==max_entity_id&&query.resource(query.user,*id)->kind==NAUTILUS_WOOD);
+        CHECK(nearest_gather_resource(combat_actors[0],config,query,{},true,surface_spatial_rules(config.radius))==max_entity_id-1);
+        std::swap(resources[0],resources[1]);
+    }
+    resources.clear();
+    combat_spatial.rebuild(combat_actors,{},{});
+    CHECK(!query.resource(query.user,max_entity_id));
     combat_actors[0].control->actions_.push_back({NAUTILUS_PRIMARY_ACTION,beast.value,{},player.value});
     actions.process_action_requests(combat_actors[0],.02);
     CHECK(actions.attack_remaining(combat_actors[0])>0);
@@ -180,6 +194,8 @@ int main(int argc,char** argv){
     const auto old_id=combat_actors[1].id;
     lifecycle.respawn(1);
     CHECK(!combat_cells.find(old_id)&&combat_cells.find(combat_actors[1].id));
+    CHECK(!combat_cells.find(CellGrid::anchor|old_id));
+    CHECK(combat_cells.slot(CellGrid::anchor|combat_actors[1].id,Layer::nest)==1);
     CHECK(combat_actors[1].id!=old_id&&!combat_actors.index_of(old_id));
     CHECK(combat_actors[1].mode==NAUTILUS_IDLE&&combat_actors.index_of(combat_actors[1].id)==1);
     CHECK(inventory.worn_item_for(player.value,0)==held&&assets.instance_quickbar(combat_actors[0]).slots[1]==held);
@@ -188,6 +204,33 @@ int main(int argc,char** argv){
     const auto expected=weather_at(load_planet_climate(root,NAUTILUS_FOREST),42,1,123);
     CHECK(environment.tick()==123&&environment.frame().state.type==expected.state.type);
     CHECK(std::abs(environment.frame().plant_growth_multiplier-expected.plant_growth_multiplier)<1e-9);
+    // 连续两次感知之间调整果丛数组，移除旧目标，并让玩家跨出跟随与远景范围。
+    auto& rabbit=combat_actors[1];
+    rabbit.kind=NAUTILUS_RABBIT;rabbit.home_rabbit=true;rabbit.controller={ControllerKind::ai,0,0};
+    rabbit.pose=rabbit.nest=Pose{};
+    auto& observer=combat_actors[0];
+    observer.pose=place(0,-1,config.radius);
+    std::vector<nautilus_bush> food{{pos,0,max_entity_id},{place(0,-2,config.radius).p,1,max_entity_id-1}};
+    SignificanceSystem significance;
+    WeatherFrame daytime{};daytime.state.day_fraction=.5;
+    NpcStep context{combat_actors,characters,config,scheduler,significance,abilities,actions.status_rules(),
+        combat_spatial,combat_motion,profiler,food,daytime,1,1,0,{}};
+    const auto perceive=[&]{
+        combat_spatial.rebuild(combat_actors,food,{});
+        combat_spatial.refresh_obstacles({},{},{});
+        npc.collect_lightweight_intents(context,.02);
+    };
+    perceive();
+    CHECK(rabbit.ai_food==max_entity_id&&rabbit.ai_follow==observer.id);
+    std::swap(food[0],food[1]);perceive();
+    CHECK(rabbit.ai_food==max_entity_id);
+    food[1].id=max_entity_id-2;
+    observer.pose=place(0,-100,config.radius);
+    rabbit.last_perception_tick=1;context.tick=2;
+    perceive();
+    CHECK(rabbit.simulation_lod==2);
+    observer.pose=place(0,-1,config.radius);perceive();
+    CHECK(rabbit.simulation_lod==0&&rabbit.ai_food==max_entity_id-2);
     SessionEvents messages;
     for(uint64_t i=0;i<130;++i)messages.publish(i,NAUTILUS_COLLECTED);
     std::array<nautilus_event,128> events{};

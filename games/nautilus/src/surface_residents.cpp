@@ -103,7 +103,7 @@ void SurfaceScene::erase_resident(ActorRuntime& actor)noexcept{
             other.state.body().buffer.clear();
     }
 
-    cells_.erase(actor_id);
+    spatial_system_.remove_actor(actor_id);
     actors_.erase(actor_id);
     online_slots_.clear();
     spatial_system_.sync_actors(actors_);

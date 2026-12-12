@@ -2,7 +2,7 @@
 namespace nautilus {
 void SpatialSystem::rebuild(const ActorRegistry& actors,std::span<const nautilus_bush> bushes,std::span<const nautilus_resource> resources){
     cells_.configure(scheduler_.config().cell_m,scheduler_.config().spatial_index);
-    cells_.clear(Layer::actor);cells_.clear(Layer::bush);cells_.clear(Layer::resource);
+    cells_.clear(Layer::actor);cells_.clear(Layer::nest);cells_.clear(Layer::bush);cells_.clear(Layer::resource);
     sync_actors(actors);
     for(size_t i=0;i<bushes.size();++i)cells_.put(bushes[i].id,Layer::bush,bushes[i].p,i);
     for(size_t i=0;i<resources.size();++i)cells_.put(resources[i].id,Layer::resource,resources[i].p,i);
@@ -10,7 +10,17 @@ void SpatialSystem::rebuild(const ActorRegistry& actors,std::span<const nautilus
 }
 void SpatialSystem::sync_actors(const ActorRegistry& actors){
     // 角色插入或离场可能使数组位置变化，按实体编号更新映射，保留未移动的格。
-    for(size_t i=0;i<actors.size();++i)cells_.put(actors[i].id,Layer::actor,actors[i].pose.p,i);
+    observers_.clear();
+    for(size_t i=0;i<actors.size();++i)register_actor(actors[i],i);
+}
+void SpatialSystem::register_actor(const ActorRuntime& actor,size_t slot){
+    cells_.put(actor.id,Layer::actor,actor.pose.p,slot);
+    cells_.put(CellGrid::anchor|actor.id,Layer::nest,actor.nest.p,slot);
+    if(actor.character||actor.player_controlled())observers_.push_back(slot);
+}
+void SpatialSystem::remove_actor(ActorId id){
+    cells_.erase(id);
+    cells_.erase(CellGrid::anchor|id);
 }
 void SpatialSystem::update_actor(const ActorRegistry& actors,const ActorRuntime& actor){
     cells_.put(actor.id,Layer::actor,actor.pose.p,actors.index_of(actor.id).value());
@@ -35,7 +45,7 @@ std::span<const double> SpatialSystem::local_obstacles(Vec3 from,Vec3 to,double 
             for(size_t i=0;i<obstacles_.size()/4;++i)append(i);
             return scratch;
         }
-        from=scale(from,config_.radius);to=scale(to,config_.radius);
+        from=surface_meters(from,config_.radius);to=surface_meters(to,config_.radius);
         const double pad=padding+max_obstacle_radius_+1e-7;
         auto hits=cells_.bounds({std::min(from.x,to.x)-pad,std::min(from.y,to.y)-pad,std::min(from.z,to.z)-pad},
             {std::max(from.x,to.x)+pad,std::max(from.y,to.y)+pad,std::max(from.z,to.z)+pad},

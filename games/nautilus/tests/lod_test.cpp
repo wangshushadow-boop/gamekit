@@ -12,7 +12,7 @@ int main(int argc,char** argv){
     const Vec3 p=Pose{}.p;
     constexpr double radius=256;
     auto classify=[&](double m,uint8_t previous,bool force=false,double critical=0){
-        return system.classify(p,place(m,0,radius).p,radius,critical,previous,force);
+        return system.classify(angular(p,place(m,0,radius).p)*radius,system.thresholds(critical),previous,force);
     };
     CHECK(classify(10,2)==0);
     CHECK(classify(cfg.near_m+cfg.hysteresis_m*.5,0)==0);
@@ -22,7 +22,7 @@ int main(int argc,char** argv){
     CHECK(classify(150,2,true)==0);
     CHECK(classify(80,2,false,100)==0);
     cfg.enabled=false;
-    CHECK(SignificanceSystem(cfg).classify(p,place(150,0,radius).p,radius,0,2,false)==0);
+    CHECK(SignificanceSystem(cfg).classify(150,system.thresholds(0),2,false)==0);
     // 数量预算不足时允许最长延迟强制执行；关键更新不经过该预算。
     BudgetManager budget;budget.begin(1,0);
     CHECK(budget.admit(false));CHECK(!budget.admit(false));CHECK(budget.admit(true));

@@ -42,8 +42,7 @@ public:
     bool preview_building(const ActorRuntime& player,uint32_t kind,double rotation_rad,nautilus_building& out) const;
     uint32_t place_building(const ActorRuntime& player,uint32_t kind,double rotation_rad=0.,uint32_t scope=NAUTILUS_ASSET_PUBLIC);
     uint32_t remove_building(const ActorRuntime& player,uint64_t id=0);
-    bool can_gather_resource(const ActorRuntime& player,const nautilus_resource& resource)const;
-    void collect_resource(const ActorRuntime& player,size_t index);
+    void collect_resource(const ActorRuntime& player,EntityId id,bool directional);
     void rebuild_spatial();
     void refresh_obstacles(){spatial_system_.refresh_obstacles(scenery_,resources_,construction_.buildings());}
     void advance_cooldowns(double dt,double growth);

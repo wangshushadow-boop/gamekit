@@ -48,7 +48,7 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
     if(!actor.control||!actor.combat)return {};
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
     const auto& i=*actor.control;const auto& c=*actor.combat;const auto& st=actor.status;
-    o<<6<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
+    o<<7<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.mode<<' '<<actor.stance_<<' '<<actor.pending_item<<' ';
     write_vec(o,actor.pose.p);write_vec(o,actor.pose.f);
     o<<surface_height(actor)<<' '<<surface_vertical_speed(actor)<<' '<<surface_support_offset(actor)<<' ';
     write_optional(o,actor.requested_launch_velocity);
@@ -94,7 +94,7 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     ActorPredictionState out;auto& a=out.actor;a.ensure_input();a.ensure_ability();a.controller={ControllerKind::player,1,1};
     auto& i=*a.control;auto& c=*a.combat;auto& st=a.status;
     uint32_t version=0;
-    if(!(in>>version>>a.id>>a.kind>>a.mode>>a.stance_>>a.pending_item)||version!=6||!a.id||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
+    if(!(in>>version>>a.id>>a.kind>>a.mode>>a.stance_>>a.pending_item)||version!=7||!a.id||a.kind!=NAUTILUS_PLAYER||a.mode>NAUTILUS_RETURN||a.stance_>NAUTILUS_STEP_DODGE)return {};
     if(!read_vec(in,a.pose.p)||!read_vec(in,a.pose.f)||!valid_pose(a.pose)||
        !(in>>surface_height(a)>>surface_vertical_speed(a)>>surface_support_offset(a))||!nonnegative(surface_height(a))||
        !std::isfinite(surface_vertical_speed(a))||!std::isfinite(surface_support_offset(a)))return {};
@@ -150,7 +150,7 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     if(!(in>>melee>>c.projectile_target_>>a.target_id>>a.innate_target>>c.effect_started_)||
         !read_vec(in,a.attack_motion.facing_from)||!read_vec(in,a.attack_motion.facing_to)||!read_optional(in,a.attack_motion.requested_facing)||!(in>>gathering))return {};
     if(melee)c.melee_target_=melee;
-    if(gathering){size_t resource=0;if(!(in>>resource)||resource>=100000)return {};c.gather_target_=resource;}
+    if(gathering){EntityId resource=0;if(!(in>>resource)||!resource||resource>max_entity_id)return {};c.gather_target_=resource;}
     if(!(in>>aiming))return {};
     if(aiming){AimRay ray{};if(!read_vec(in,ray.camera)||!read_vec(in,ray.direction)||!valid_unit(ray.direction))return {};c.aim_ray_=ray;}
     auto& f=out.facts;

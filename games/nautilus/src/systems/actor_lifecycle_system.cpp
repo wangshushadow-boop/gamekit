@@ -16,6 +16,13 @@ constexpr const char* kinds[]={"player","rabbit","beast"};
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
+void ActorLifecycleSystem::append_actor(ActorRuntime actor){
+    const auto slot=actors_.size();
+    const auto id=actor.id;
+    actors_.append(std::move(actor));
+    try{spatial_system_.register_actor(actors_[slot],slot);}
+    catch(...){spatial_system_.remove_actor(id);actors_.erase(id);throw;}
+}
 void ActorLifecycleSystem::initialize_actors(){
     const double x[]={-6,5,7},z[]={-3,-6,-8};
     for(size_t i=0;i<3;++i){
@@ -25,7 +32,7 @@ void ActorLifecycleSystem::initialize_actors(){
         actor.pose=actor.nest=place(x[i],z[i],config_.radius);
         actor.id=create_actor(actor.kind);
         const auto id=actor.id;
-        try{actors_.append(std::move(actor));}catch(...){characters_.destroy(id);throw;}
+        try{append_actor(std::move(actor));}catch(...){characters_.destroy(id);throw;}
     }
 }
 void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,const std::string& yaml){
@@ -74,7 +81,7 @@ void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,co
                 const auto held=inventory_system_.worn_item_for(actor.id,hand);
                 if(held)actor.ai_weapon_items.push_back(held);
             }
-            actors_.append(std::move(actor));
+            append_actor(std::move(actor));
             }catch(...){inventory_system_.release_actor(id);characters_.destroy(id);throw;}
         }
     }
@@ -103,7 +110,7 @@ void ActorLifecycleSystem::respawn(size_t index){
         require(characters_.destroy(old_id)==ch::CharacterError::none,"destroy actor");
         actors_.assign_id(index,replacement);
         next.commit();
-        spatial_system_.cells().erase(old_id);
+        spatial_system_.remove_actor(old_id);
         world_.entities().retire(old_id,generated_kind(a.kind));
     }
     // 重生刷新落点，极端拥挤时保留原巢穴。
@@ -118,7 +125,8 @@ void ActorLifecycleSystem::respawn(size_t index){
     a.simulation_lod=0;a.idle_steps=0;a.last_decision_tick=a.last_perception_tick=0;
     a.ai_threat_tick=a.ai_notice_tick=a.ai_roam_tick=0;
     a.ai_hold_goal_s=0;a.ai_last_switch_tick=a.ai_last_defense_tick=a.ai_retreat_since_tick=0;
-    spatial_system_.update_actor(actors_,a);
+    if(a.character)spatial_system_.update_actor(actors_,a);
+    else spatial_system_.register_actor(a,index);
 }
 bool ActorLifecycleSystem::random_combatant_pose(Pose& pose,uint32_t salt,bool nearby) const{
     std::mt19937 rng(planet_.seed()^0x831af3u^(salt*0x9e3779b9u));
@@ -133,8 +141,9 @@ bool ActorLifecycleSystem::random_combatant_pose(Pose& pose,uint32_t salt,bool n
         const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
         if(!safe_spawn(p)||distance(p,Pose{}.p)<safe_distance)continue;
         bool occupied=false;
-        for(const auto& a:actors_)if(distance(p,a.pose.p)<3){occupied=true;break;}
-        for(const auto& b:world_.buildings())if(distance(p,b.p)<5){occupied=true;break;}
+        for(const auto& hit:spatial_system_.cells().nearby(p,5,layer(Layer::actor)|layer(Layer::building))){
+            if(distance(p,hit.position)<(hit.layer==Layer::actor?3.:5.)){occupied=true;break;}
+        }
         if(occupied)continue;
         pose={p,toward(p,Pose{}.p)};return true;
     }
@@ -142,10 +151,14 @@ bool ActorLifecycleSystem::random_combatant_pose(Pose& pose,uint32_t salt,bool n
 }
 bool ActorLifecycleSystem::safe_spawn(Vec3 p) const{
     if(world_.water_at(p)||distance(p,Pose{}.p)<12)return false;
-    for(const auto& a:actors_)if(distance(p,a.nest.p)<3)return false;
-    for(const auto& s:world_.scenery())if(distance(p,s.p)<s.radius_m+config_.player_radius_m+.2)return false;
-    for(const auto& r:world_.resources())if(distance(p,r.p)<resource_radius(r.kind)+config_.player_radius_m+.2)return false;
-    for(const auto& b:world_.bushes())if(distance(p,b.p)<1)return false;
+    const auto mask=layer(Layer::nest)|layer(Layer::scenery)|layer(Layer::resource)|layer(Layer::bush);
+    const auto padding=config_.player_radius_m+.2;
+    for(const auto& hit:spatial_system_.cells().nearby(p,std::max(3.,spatial_system_.obstacle_extent()+padding),mask)){
+        double gap=hit.layer==Layer::nest?3.:1.;
+        if(hit.layer==Layer::scenery)gap=world_.scenery()[hit.slot].radius_m+padding;
+        if(hit.layer==Layer::resource)gap=resource_radius(world_.resources()[hit.slot].kind)+padding;
+        if(distance(p,hit.position)<gap)return false;
+    }
     return true;
 }
 void ActorLifecycleSystem::spawn_wildlife(){
@@ -166,7 +179,8 @@ void ActorLifecycleSystem::spawn_wildlife(){
                 if(!safe_spawn(p))continue;
                 ActorRuntime a;sync_surface_motion(a);a.kind=kind;a.pose=a.nest={p,toward(p,Pose{}.p)};a.id=create_actor(kind);
                 const auto id=a.id;
-                try{actors_.append(std::move(a));}catch(...){characters_.destroy(id);throw;}break;
+                try{append_actor(std::move(a));}catch(...){characters_.destroy(id);throw;}
+                break;
             }
             if(actors_.size()==before)throw std::runtime_error("星球可用出生空间不足");
         }

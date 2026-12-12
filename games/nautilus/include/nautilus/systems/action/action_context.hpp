@@ -11,7 +11,7 @@ namespace nautilus {
 // 跨域副作用端口。只传明确请求，不允许动作组件反向调用组合根。
 struct ActionEffects {
     void* user;
-    void (*gather)(void*,ActorId,size_t);
+    void (*gather)(void*,ActorId,EntityId);
     void (*world_command)(void*,const ActorCommand&);
     void (*say)(void*,uint32_t);
 };

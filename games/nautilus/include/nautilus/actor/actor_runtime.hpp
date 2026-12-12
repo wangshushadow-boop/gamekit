@@ -31,7 +31,7 @@ using PlayerState=ActorInputState; // 旧输入适配器的类型名，不再代
 // 能力运行数据：有限时长动作仍由 StateController 持有权威时间线。
 struct AbilityRuntime {
     std::optional<uint64_t> melee_target_; // 只保存实例 ID，死亡重生后旧目标自动失效
-    std::optional<size_t> gather_target_;
+    std::optional<EntityId> gather_target_;
     Vec3 action_direction_{}; // 当前动作的世界指向，零向量使用原动画
     // 按键意图和准备阶段不结算伤害、不提前扣体力；同一全身动作组拥有阶段时钟。
     bool attack_input_held_=false,attack_release_pending_=false;
@@ -107,7 +107,7 @@ struct ActorRuntime : MotionBodyState {
     uint8_t simulation_lod=0;
     uint32_t idle_steps=0; // 仅远端闲置移动的累计固定步
     uint64_t last_decision_tick=0,last_perception_tick=0;
-    std::optional<size_t> ai_food;
+    std::optional<EntityId> ai_food;
     ActorId ai_follow=0,ai_observed_player=0;
     uint64_t ai_threat_tick=0,ai_notice_tick=0,ai_roam_tick=0;
     Vec3 ai_roam_goal{};
