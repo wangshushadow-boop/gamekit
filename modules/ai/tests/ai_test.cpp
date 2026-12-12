@@ -53,6 +53,13 @@ int main(){
     CHECK(!decide(policy,i,c,rules,out)&&out.target_id==9);
     policy.targeting=AI_NEAREST;
     CHECK(!decide(policy,i,c,{},out)&&out.target_id==2&&out.action==0);
+    // 两个距离经大半径归一化后同分，最近优先仍须比较原始距离。
+    auto large=policy;
+    large.radius_m=1.e9f;
+    std::array<Candidate,2> close{{{1,2,0,0,0,15,0},{9,1,0,0,0,15,0}}};
+    CHECK(select_target(large,close,target)==AI_OK&&target.id==9&&target.index==1);
+    std::swap(close[0],close[1]);
+    CHECK(select_target(large,close,target)==AI_OK&&target.id==9&&target.index==0);
     policy.targeting=99;CHECK(!valid_rule(policy));
     std::array<DecisionInput,3> inputs{{{0,5,1,3},{5,1,1,3},{2,3,1,3}}};
     std::array<Intent,3> results{};

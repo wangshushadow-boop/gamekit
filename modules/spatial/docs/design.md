@@ -1,8 +1,8 @@
 # Spatial 设计
 
-每个空间一个 `CellGrid<Policy>`。策略定义从 0 开始的枚举 Layer、图层总数 count（1 至 32）、默认查询掩码 default_mask 和编号校验 accepts(id, layer)。编号 0 无效。重复 put 更新位置和宿主槽位，同 ID 改层须先 erase。场景负责在对象移除或槽位变化后同步更新。
+每个空间一个 `SpatialIndex<Layers, Data>`。策略定义从 0 开始的枚举 Layer、图层总数 count（1 至 32）和默认查询掩码 default_mask。可提供 `accepts(id, layer)` 校验编号。编号 0 无效。重复 `put` 更新位置和附加数据，同一编号改层须先 `erase`。更新失败应保留原记录。
 
-半径 0 表示米制直角坐标，正值表示以单位向量定位的球面。网格宽度与查询范围均以米计。bounds 和 nearby 按格粗筛，within 用弧长或欧氏距离精筛。结果按图层、槽位和 ID 排序。外部可用 configure 切换是否走索引，语义不变。
+`CartesianSpace` 使用米制坐标，`SphericalSpace` 使用单位方向和正的球面半径。`box_candidates` 和 `range_candidates` 按格粗筛，`bounds` 和 `within` 分别按包围盒和实际距离精筛。`nearest` 同距时取较小编号。仅当策略提供 `less` 时对查询结果排序。通过 `configure` 切换索引或修改格宽后，精筛结果集合应保持一致。
 
 ## 平面候选筛选
 

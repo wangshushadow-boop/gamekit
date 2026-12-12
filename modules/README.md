@@ -19,4 +19,6 @@
 
 将单个模块及其声明的依赖放入空白工程，无需修改模块源码，即可独立编译、通过测试、运行示例和性能基准。
 
+在仓库根目录执行 `python3 examples/standalone/verify.py`，可逐个验证全部模块。见[独立接入与依赖说明](../examples/standalone/README.md)。
+
 [实现与验收细则、历史审查记录](../docs/module-verification.md)

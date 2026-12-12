@@ -36,5 +36,10 @@ int main(){
     saved.slots[1]="other";
     CHECK(!restored.restore(saved,&restore_error)&&restore_error==E::incompatible_slot);
     CHECK(restored.restore(g.capture(),&restore_error)&&restore_error==EquipmentError::none&&restored.capture()==g.capture());
+    // 恢复后的实例占用索引必须同时阻止重复装备并允许卸下后复用。
+    CHECK(restored.attach(30)==E::none);
+    CHECK(restored.change(30,0,Operation::equip,{2,"panel"})==E::invalid_item);
     CHECK(restored.change(20,0,Operation::unequip)==E::none&&restored.detach(20)==E::none);
+    CHECK(restored.change(30,0,Operation::equip,{2,"panel"})==E::none);
+    CHECK(g.get_loadout(20)[0].item==2);
 }

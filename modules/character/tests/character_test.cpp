@@ -36,6 +36,15 @@ int main() {
     CHECK(!custom.restore(invalid,&restore_error)&&restore_error==CharacterError::invalid_argument);
     CHECK(custom.restore(save,&restore_error)&&restore_error==CharacterError::none);
     CHECK(custom.get_snapshot(unit).value.resources.at("battery")==5);
+    // 同一快照可在独立管理器中按当前模板重算属性，资源仍取存档中的值。
+    CharacterManager alternative;
+    auto revised=robot;
+    revised.growth.set("power",3);
+    CHECK(alternative.register_template(revised)==CharacterError::none&&alternative.restore(save));
+    CHECK(alternative.get_snapshot(unit).value.effective_attributes.at("power")==12);
+    CHECK(alternative.apply_resource_delta(unit,"battery",-1).value.current==4);
+    CHECK(custom.get_snapshot(unit).value.effective_attributes.at("power")==9);
+    CHECK(custom.get_snapshot(unit).value.resources.at("battery")==5);
     CHECK(!custom.restore(save,&restore_error)&&restore_error==CharacterError::duplicate_id);
     CHECK(manager.register_template(definition)==CharacterError::none);
     CHECK(manager.register_template(definition)==CharacterError::duplicate_template);

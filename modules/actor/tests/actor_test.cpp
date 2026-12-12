@@ -60,7 +60,10 @@ int main(){
     Registry<Unit> other;
     CHECK(other.restore(saved)&&other.find_by_session(44)&&other.find_by_session(44)->cargo==6);
     CHECK(units.erase(8)&&!units.find_by_session(44)&&other.find_by_session(44));
-    CHECK(units.restore({})&&!units.size()&&!units.index_of(4));
+    // 释放后允许在原表重新绑定同一玩家与会话，不影响恢复出的另一个实例。
+    CHECK(units.acquire(4,2,44)&&units.find_by_session(44)==units.find(4));
+    CHECK(other.find_by_session(44)==other.find(8));
+    CHECK(units.restore({})&&!units.size()&&!units.index_of(4)&&!units.find_by_session(44));
 
     // 不可复制的组件也可从外部解码结果恢复，反复扩容、插入和删除不影响编号。
     Registry<Unique> active;

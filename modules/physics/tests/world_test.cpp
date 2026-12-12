@@ -60,4 +60,20 @@ int main(){
     const auto temporary=a->add_cylinder({{},up,.2,1});
     a->remove(temporary);
     CHECK(rejects([&]{a->remove(temporary);}));
+
+    // 只做角色扫掠时也会反复增删临时体。复用槽位不能复活首个句柄或快照。
+    auto isolated=make_world({16});
+    const Cylinder obstacle{{},up,.4,1};
+    const auto first=isolated->add_cylinder(obstacle);
+    const auto start=isolated->capture();
+    auto current=first;
+    for(unsigned i=0;i<256;++i){
+        isolated->remove(current);
+        current=isolated->add_cylinder(obstacle);
+    }
+    CHECK(current!=first&&rejects([&]{isolated->remove(first);}));
+    CHECK(!isolated->restore(*start));
+    isolated->remove(current);
+    const auto step=isolated->move_character({{},up,{.3,1.8},{1,0,0},.1,false});
+    CHECK(std::abs(step.foot.x-.1)<1e-5&&!step.grounded&&!step.hit_ceiling);
 }

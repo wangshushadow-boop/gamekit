@@ -169,6 +169,14 @@ int main(){
     nonempty.items.push_back(nonempty.items.front());
     broken.containers.at(x).weight_g--;
     CHECK(!fresh.restore(broken,&restore_error)&&restore_error==E::invalid_item);
+    broken=saved;
+    broken.claimed.insert(x);
+    broken.reserved.insert(x);
+    CHECK(!fresh.restore(broken,&restore_error)&&restore_error==E::invalid_inventory);
+    broken=saved;
+    broken.next_item=1;
+    CHECK(!fresh.restore(broken,&restore_error)&&restore_error==E::invalid_item);
+    CHECK(fresh.capture().containers.empty()&&fresh.next_item_id()==1);
     CHECK(fresh.restore(saved,&restore_error)&&restore_error==InventoryError::none);
     CHECK(fresh.next_item_id()==m.next_item_id());
     CHECK(fresh.get_snapshot(x).value.weight_g==m.get_snapshot(x).value.weight_g);

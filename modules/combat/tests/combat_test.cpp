@@ -11,6 +11,13 @@ int main(){
     AttackInput i{{COMBAT_HIT_GEOMETRY,0,1.8f,60,0.5f},{20,0.5f},{5,0,0,0.5f,0.5f}};
     AttackResult out{};
     CHECK(resolve_attack(r,i,out)==COMBAT_OK&&out.hit==1&&out.raw_damage==20&&out.final_damage==15&&out.damage_reduction==5);
+    // 采样区间左闭右开，等于概率阈值时不触发。
+    auto boundary=r;
+    boundary.hit_probability=.5f;
+    CHECK(resolve_attack(boundary,i,out)==COMBAT_OK&&!out.hit&&out.raw_damage==0);
+    boundary.hit_probability=std::nextafter(.5f,1.f);
+    boundary.critical_rate=.5f;
+    CHECK(resolve_attack(boundary,i,out)==COMBAT_OK&&out.hit&&!out.critical&&out.final_damage==15);
     i.hit.distance_m=1.81f;CHECK(resolve_attack(r,i,out)==0&&!out.hit&&out.final_damage==0);
     i.hit.distance_m=1;i.hit.angle_deg=61;CHECK(resolve_attack(r,i,out)==0&&!out.hit);
     i.hit.mode=COMBAT_HIT_EXTERNAL;i.hit.external_hit=1;

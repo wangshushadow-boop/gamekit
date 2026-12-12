@@ -25,6 +25,9 @@ int main(){
     }
     CHECK(valid.admit(0,false));
 
+    for(auto hz:{0u,50u}){
+        try{Clock invalid(hz,hz?0:4);return 1;}catch(const std::invalid_argument&){}
+    }
     Clock source(50,4),restored(50,4);
     CHECK(source.advance(15).steps==0);
     CHECK(restored.restore(source.capture()));

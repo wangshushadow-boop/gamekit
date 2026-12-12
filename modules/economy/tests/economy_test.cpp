@@ -62,6 +62,10 @@ int main(){
     CHECK(!restored.restore(bad,&restore_error)&&restore_error==ECONOMY_INVALID_ARGUMENT);
     bad=saved;bad.ledger.back().quantity=2;
     CHECK(!restored.restore(bad,&restore_error)&&restore_error==ECONOMY_INVALID_ARGUMENT);
+    // 已注销的钱包必须归零。拒绝后重建索引时不能留有上一次请求。
+    bad=saved;bad.ledger.erase(bad.ledger.begin()+3);
+    CHECK(!restored.restore(bad,&restore_error)&&restore_error==ECONOMY_INVALID_ARGUMENT);
+    CHECK(restored.ledger().size()==0&&!restored.balance(p));
     CHECK(restored.restore(saved,&restore_error)&&restore_error==ECONOMY_OK&&restored.balance(p).value==85);
     CHECK(settle(restored,3,true)==0&&deliveries==1);
     CHECK(restored.withdraw(4,foreign,UINT64_MAX)==0&&restored.create_wallet("gold").value==saved.next_wallet);

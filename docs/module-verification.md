@@ -41,6 +41,35 @@
 - [Movement](../modules/movement/tests/movement_test.cpp) 验证冲量、距离限幅和曲线插值。[游戏运动策略](../games/nautilus/tests/motion_policy_test.cpp)在缺少提交回调时保留位姿、起跳请求、接近预算、外力和自主位移。补齐提交端口后只推进一次。[游戏固定步测试](../games/nautilus/tests/actor_simulation_test.cpp) 同时检查输入队列和动作状态未被提前消费。
 - [Simulation](../modules/simulation/tests/simulation_test.cpp) 验证非法预算被拒绝、无效快照不污染现有时钟，以及 50 Hz 时钟恢复 15 ms 余量后再输入 5 ms 恰好推进一步。另用一万次变长输入对照连续推进与恢复后的结果。
 
+## 12 个模块重构后的本地验证
+
+以下结果分别来自不同构建配置，存在重叠，不能相加作为独立用例数。
+
+| 环境 | 范围 | 结果 |
+| --- | --- | --- |
+| Windows x64，MSVC 19.38，CMake 3.31.8，Ninja，Release | 根工程启用 Jolt 5.3，含组合层和 Nautilus | 75/75 通过 |
+| WSL Ubuntu 24.04，GCC 13.3，CMake 3.28.3，Debug | `dev` 预设，物理后端关闭 | 69/69 通过 |
+| 同一 WSL 环境，Release | 独立临时工程，使用系统 yaml-cpp 和本地 Jolt 5.3 | 12 个模块共 33/33 通过，含 12 个示例，12 个基准均正常退出 |
+| 同一 WSL 环境，Release | Physics 仅接口，Character 关闭 YAML | 两个配置各通过 1 项测试 |
+
+本轮补充了时间和数值边界、索引与句柄失效、快照恢复失败、状态隔离和交易回滚等用例。Windows 组合层另运行 `build/modules-verify/composition/assets_stress.exe 10000 10`，完成 10 万次重复请求、20 万次拒绝，最终流水 21 万条。基准在此仅验证能否运行和通过内置校验，不作为性能达标结论。
+
+```sh
+# WSL，在仓库根目录运行
+cmake --preset dev
+cmake --build --preset dev -j 10
+ctest --preset dev -j 6
+CMAKE_PREFIX_PATH="$PWD/build/deps/jolt-install" CMAKE_BUILD_PARALLEL_LEVEL=6 python3 examples/standalone/verify.py
+```
+
+```powershell
+# Windows x64 开发者 PowerShell，使用本地 yaml-cpp 和 build/deps/jolt-5.3 源码缓存
+$env:CL = '/utf-8'
+cmake -S . -B build/modules-verify -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DGAMEKIT_BUILD_PHYSICS=ON -DGAMEKIT_SIMULATION_EXECUTOR=ON "-DCMAKE_PREFIX_PATH=$PWD/build/deps/yaml-install" -DCMAKE_TRY_COMPILE_CONFIGURATION=Release -DGENERATE_DEBUG_SYMBOLS=OFF
+cmake --build build/modules-verify -j 12
+ctest --test-dir build/modules-verify -j 5 --output-on-failure --no-tests=error
+```
+
 ## 如何复核
 
 按[独立构建与基准说明](../examples/standalone/README.md)准备本地依赖。在仓库根目录执行以下命令。下例只加载一个模块，替换 `m` 即可检查其他模块。

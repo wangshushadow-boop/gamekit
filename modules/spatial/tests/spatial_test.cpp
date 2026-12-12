@@ -35,6 +35,14 @@ int main(){
     if (query_targets(query, candidates, mask) != SPATIAL_INVALID_ARGUMENT ||
         mask != std::array<std::uint32_t, 5>{1,1,0,0,0}) return 1;
 
+    // 后面的非法候选和过短缓冲区都不得部分改写掩码。
+    query.forward_z=1;
+    auto invalid=candidates;
+    invalid.back().id=0;
+    const auto before=mask;
+    if(query_targets(query,invalid,mask)!=SPATIAL_INVALID_ARGUMENT||mask!=before)return 18;
+    if(query_targets(query,candidates,std::span{mask}.first(4))!=SPATIAL_INVALID_ARGUMENT||mask!=before)return 19;
+
     SpatialIndex grid{CartesianSpace{},4.};
     grid.put(9,{1,0,0});
     grid.put(3,{-1,0,0});
@@ -62,6 +70,8 @@ int main(){
     if(!map.within({},1).empty()||map.payload(7,Group::store)!=4)return 8;
     if(map.ids_within({},1,layer(Group::route))!=std::vector<EntityId>{9})return 9;
     try{map.put(100,{},Group::store);return 10;}catch(const std::invalid_argument&){}
+    try{map.put(7,{},Group::route,9);return 20;}catch(const std::logic_error&){}
+    if(map.payload(7,Group::store)!=4||!map.within({},1).empty())return 21;
     if(!map.erase(9)||map.erase(9))return 11;
 
     SpatialIndex sphere{SphericalSpace{10},2.};

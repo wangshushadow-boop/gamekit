@@ -32,4 +32,19 @@ int main(){
     if(tangent.x!=0||tangent.y!=4||tangent.z!=5)return 9;
     const auto turned=rotate_about_axis({1,0,2},{0,0,1},std::numbers::pi/2);
     if(!close_to(turned.x,0)||!close_to(turned.y,1)||!close_to(turned.z,2))return 10;
+
+    // 恒加速度积分切分时间后，累计位移和末速度应保持一致。
+    const auto half=integrate(4,-10,.1);
+    const auto rest=integrate(half.velocity,-10,.1);
+    if(!close_to(half.delta+rest.delta,axis.delta)||!close_to(rest.velocity,axis.velocity))return 11;
+    for(double dt:{0.,-1.,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN()}){
+        const auto step=step_distance(-2,1,dt);
+        const auto still=integrate(Vec3{1,2,3},{4,5,6},dt);
+        if(step.seconds!=0||step.distance_m!=0||still.delta.z!=0||still.velocity.z!=3)return 12;
+        if(displacement({1,0,0},4,dt).x!=0)return 13;
+    }
+    if(displacement({0,1,0},-20,.25,2).y!=-2||step_distance(-5,.2,1).distance_m!=-5)return 14;
+    const double constant[]={.75};
+    if(curve_progress(Curve::sampled,1,1,constant)!=.75||curve_progress(Curve::sampled,1,1)!=0||
+       curve_progress(Curve::sampled,-1,1,samples)!=0||curve_progress(Curve::sampled,2,1,samples)!=1)return 15;
 }

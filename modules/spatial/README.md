@@ -5,7 +5,7 @@
 网格是派生索引。宿主保存实体和位置，并通过 `put` 重建网格，不单独存储网格快照。
 
 - 目标 `gamekit::spatial`
-- [网格接口](include/gamekit/spatial/cell_grid.hpp)
+- [空间索引接口](include/gamekit/spatial/spatial_index.hpp)
 - [平面候选筛选](include/gamekit/spatial/target_query.hpp) 和 [C 接口](include/gamekit/spatial/spatial_api.h)，原生动态库目标为 `gamekit::spatial_api`，可用 `GAMEKIT_SPATIAL_API=OFF` 关闭
 - [设计与状态所有权](docs/design.md)
 - [独立用例](tests/spatial_test.cpp)
