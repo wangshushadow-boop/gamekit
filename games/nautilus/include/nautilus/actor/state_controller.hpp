@@ -59,9 +59,6 @@ public:
         if (!(tags & action_tags::alive) || (tags & action_tags::dead)) return Admission::reject;
         return groups_.decide(index(rule.group), rule, tags, interruptible, buffer);
     }
-    bool can_start(uint32_t action, double duration, const ActionRule& rule, gamekit::action::Tags tags) const noexcept {
-        return groups_.can_start(index(rule.group), action, duration, rule, tags);
-    }
     void advance(ActionGroup group, double dt, bool paused = false) noexcept { groups_.advance(index(group), dt, paused); }
     bool finish(ActionGroup group) noexcept { return groups_.finish(index(group)); }
     void cancel(ActionGroup group) noexcept { groups_.cancel(index(group)); }

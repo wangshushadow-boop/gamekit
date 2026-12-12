@@ -21,6 +21,7 @@ struct ActionActorFacts {
     bool alive=false;
     float stamina=0,max_stamina=0,movement_speed_mps=0;
     std::string faction;
+    gamekit::ability::Resource stamina_budget()const noexcept{return {"stamina",stamina+1e-6};}
     bool can_spend_stamina(double amount) const noexcept;
 };
 struct ActionAccess {
@@ -50,5 +51,8 @@ struct ActionContext {
     ActorWorldQuery world_{};
     // 权威端的唯一真实体力来源仍是 CharacterManager；预测仅操作自身估计值。
     bool spend_stamina(ActorRuntime& actor,double amount);
+    bool pay_ability_cost(ActorRuntime& actor,const gamekit::ability::ActivationPlan& plan);
+private:
+    bool debit_stamina(ActorRuntime& actor,double amount);
 };
 }

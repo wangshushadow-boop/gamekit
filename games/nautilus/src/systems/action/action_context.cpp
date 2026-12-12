@@ -26,12 +26,23 @@ ActionAccess ActionAccess::authority(gamekit::character::CharacterManager& chara
     };
 }
 bool ActionActorFacts::can_spend_stamina(double amount) const noexcept {
-    return alive && std::isfinite(stamina) && std::isfinite(amount) && amount >= 0 && stamina + 1e-6 >= amount;
+    return alive && std::isfinite(stamina) && std::isfinite(amount) && amount >= 0 && stamina_budget().available >= amount;
 }
 
 bool ActionContext::spend_stamina(ActorRuntime& actor,double amount) {
     const auto facts = access_.facts(actor.id);
     if (!facts || !facts->can_spend_stamina(amount)) return false;
+    return debit_stamina(actor,amount);
+}
+
+bool ActionContext::pay_ability_cost(ActorRuntime& actor,const gamekit::ability::ActivationPlan& plan){
+    if(!plan)return false;
+    const auto costs=plan.costs();
+    if(costs.empty())return true;
+    return costs.size()==1&&costs.front().resource=="stamina"&&debit_stamina(actor,costs.front().amount);
+}
+
+bool ActionContext::debit_stamina(ActorRuntime& actor,double amount){
     if(amount>0){
         if(!access_.change_stamina(actor.id,-static_cast<float>(amount)))return false;
         if(actor.combat)actor.combat->stamina_regen_delay_=config_.stamina_regen_delay_s;

@@ -4,6 +4,7 @@
 #include <numbers>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace nautilus {
@@ -28,8 +29,10 @@ bool AbilityActions::start_innate(const AbilityRequest& request) {
     if(!source||!target||!queries_.can_attack(request.actor,request.target))return false;
     auto& a=*source;const auto& b=*target;
     const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate;
-    if(!ability||ability->hit_type!=HitType::contact_charge||!(queries_.actor_tags(a)&action_tags::alive)||
-       a.mode==NAUTILUS_REST)return false;
+    if(!ability||ability->hit_type!=HitType::contact_charge||a.mode==NAUTILUS_REST)return false;
+    auto& grants=queries_.abilities(a);
+    const auto activation=grants.prepare_activate(ability->id,{queries_.actor_tags(a),{},body_source});
+    if(!activation)return false;
     // 能力由定义和动作组决定，输入组件和 AI 行为均不参与准入。
     const auto& t=a.state.body();
     if(t.active()){
@@ -37,6 +40,7 @@ bool AbilityActions::start_innate(const AbilityRequest& request) {
         finish_innate(a);
     }
     if(!start_innate_phase(a,innate_windup_action,ctx_.config_.windup,b.id))return false;
+    require(grants.commit(activation)==gamekit::ability::Error::none,"innate activation");
     a.innate_target=b.id;
     if(ctx_.spatial_.distance(a.pose.p,b.pose.p)>.001)
         a.attack_motion.request(a.pose.f,ctx_.spatial_.direction(a.pose.p,b.pose.p),0.,true);
@@ -159,7 +163,10 @@ AbilityKind AbilityActions::update_sustained(ActorRuntime& a,double dt) {
 }
 
 void AbilityActions::clear_definition_references()noexcept {
-    for(auto& actor:ctx_.actors_)if(actor.combat)actor.combat->attack_definition_=nullptr;
+    for(auto& actor:ctx_.actors_){
+        actor.abilities.reset();
+        if(actor.combat)actor.combat->attack_definition_=nullptr;
+    }
 }
 
 void AbilityActions::clear_attack_buffer(ActorRuntime& actor) noexcept {
@@ -195,11 +202,18 @@ bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinit
     const auto tags=queries_.actor_tags(actor);
     const auto gear=queries_.attack_gear(actor,channel);const auto item=queries_.attack_item(actor,channel);
     const auto rule = queries_.attack_rule(definition);
-    if (!gear || (!item && gear != unarmed_gear) || (prepared && combat.attack_item_ != item) ||
-        !queries_.owns_action(gear, definition) || !actor.state.can_start(NAUTILUS_PRIMARY_ACTION, duration, rule, tags))
-        return false;
-    if (!ctx_.spend_stamina(actor, definition.stamina_cost)) return false;
-    require(actor.start_action({NAUTILUS_PRIMARY_ACTION, locked_id, {}, actor.id}, duration, rule, tags), "start attack timeline");
+    if(!gear||(!item&&gear!=unarmed_gear)||(prepared&&combat.attack_item_!=item))return false;
+    const auto facts=ctx_.access_.facts(actor.id);
+    if(!facts||!facts->alive||!std::isfinite(facts->stamina))return false;
+    auto& grants=queries_.abilities(actor);
+    const auto stamina=facts->stamina_budget();
+    const auto activation=grants.prepare_activate(definition.id,{tags,std::span(&stamina,1),queries_.attack_source(gear,item)});
+    if(!activation)return false;
+    // 先在副本上启动动作，拒绝或扣费失败均保留原时间线。固定步内串行提交。
+    auto next=actor.prepare_action({NAUTILUS_PRIMARY_ACTION,locked_id,{},actor.id},duration,rule,tags);
+    if(!next||!ctx_.pay_ability_cost(actor,activation))return false;
+    require(grants.commit(activation)==gamekit::ability::Error::none,"weapon activation");
+    actor.state=std::move(*next);
     if(!prepared){combat.action_direction_={};actor.attack_motion.cancel();combat.melee_target_.reset();combat.gather_target_.reset();}
     combat.attack_definition_=&definition;combat.combo_step_=combo_step;
     combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.projectile_target_=queries_.has_projectile(combat.attack_gear_)?locked_id:0;
@@ -245,10 +259,9 @@ void AbilityActions::consume_buffered_attack(ActorRuntime& actor) {
     if(next.actor_id!=actor.id)return;
     const auto channel=attack_channel(next.kind);const bool heavy=is_heavy_command(next.kind);
     const auto item=queries_.attack_item(actor,channel);
-    if((!item&&queries_.attack_gear(actor,channel)!=unarmed_gear)||item!=next.source_item){report_action(actor,next,false,NAUTILUS_ACTION_COMMIT);return;}
-    // 连段只能继承同一通道、同一装备实例的动作定义。
-    const auto* definition=!heavy&&combat.attack_channel_==channel&&combat.attack_item_==item&&combat.attack_definition_&&!combat.attack_definition_->next_action.empty()
-        ?queries_.next_attack(*combat.attack_definition_):nullptr;
+    const auto gear=queries_.attack_gear(actor,channel);
+    if(!gear||(!item&&gear!=unarmed_gear)||item!=next.source_item){report_action(actor,next,false,NAUTILUS_ACTION_COMMIT);return;}
+    const auto* definition=heavy?nullptr:queries_.combo_successor(actor,channel,gear,item);
     const uint32_t next_step=definition?combat.combo_step_+1:1;
     if(!definition)definition=queries_.entry_attack(actor,heavy,channel);
     report_action(actor,next,definition&&start_weapon_attack(actor,*definition,next.locked_id,next_step,false,0.,channel),NAUTILUS_ACTION_COMMIT);
@@ -263,13 +276,12 @@ bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_i
     const auto channel=combat.attack_input_held_?combat.attack_input_channel_:InputChannel::primary;
     const auto gear=queries_.attack_gear(actor,channel);const auto item=queries_.attack_item(actor,channel);
     if(!gear||(!item&&gear!=unarmed_gear)||(combat.attack_input_held_&&item!=combat.attack_input_item_))return false;
-    const auto* definition=queries_.entry_attack(actor,false,channel);
-    uint32_t combo=1;
-    if(chain&&combat.attack_channel_==channel&&combat.attack_item_==item&&(*actor.combat).attack_definition_&&queries_.owns_action(gear,*(*actor.combat).attack_definition_)&&!(*actor.combat).attack_definition_->next_action.empty()){
-        if(const auto* next=queries_.next_attack(*(*actor.combat).attack_definition_)){definition=next;combo=(*actor.combat).combo_step_+1;}
-    }
-    if(!definition||queries_.buffered_dodge(actor))return false;
-    if(!actor.start_action({NAUTILUS_ATTACK_PRESS,locked_id,{},actor.id},ctx_.config_.attack_charge_max_s,queries_.attack_rule(*definition,true),queries_.actor_tags(actor)))return false;
+    const auto* definition=chain?queries_.combo_successor(actor,channel,gear,item):nullptr;
+    const uint32_t combo=definition?combat.combo_step_+1:1;
+    if(!definition)definition=queries_.entry_attack(actor,false,channel);
+    const auto tags=queries_.actor_tags(actor);
+    if(!definition||queries_.buffered_dodge(actor)||definition->check_tags(tags)!=gamekit::ability::Error::none)return false;
+    if(!actor.start_action({NAUTILUS_ATTACK_PRESS,locked_id,{},actor.id},ctx_.config_.attack_charge_max_s,queries_.attack_rule(*definition,true),tags))return false;
     (*actor.combat).action_direction_={};actor.attack_motion.cancel();(*actor.combat).melee_target_.reset();(*actor.combat).gather_target_.reset();
     (*actor.combat).attack_definition_=definition;combat.attack_gear_=gear;combat.attack_item_=item;combat.attack_channel_=channel;combat.combo_step_=combo;
     combat.projectile_target_=queries_.has_projectile(gear)?locked_id:0;
@@ -292,6 +304,7 @@ Admission AbilityActions::press_admission(const ActorRuntime& actor, InputChanne
     if (!definition) return Admission::reject;
     const auto rule = queries_.attack_rule(*definition, true);
     const auto tags = queries_.actor_tags(actor);
+    if(definition->check_tags(tags)!=gamekit::ability::Error::none)return Admission::reject;
     return actor.state.decide(rule, tags, false, BufferMode::on_conflict);
 }
 
@@ -364,7 +377,7 @@ ActionRequestResult AbilityActions::primary_action(ActorRuntime& actor, uint64_t
             : current && current->buffer_s > 0 && remaining <= current->buffer_s + 1e-9;
         const auto rule = queries_.attack_rule(*definition);
         const auto tags = queries_.actor_tags(actor);
-        if (!window_open || actor.state.decide(rule, tags, false, BufferMode::on_conflict) != Admission::buffer)
+        if (!window_open || definition->check_tags(tags)!=gamekit::ability::Error::none || actor.state.decide(rule, tags, false, BufferMode::on_conflict) != Admission::buffer)
             return false;
         const auto item = queries_.attack_item(actor, channel);
         return actor.state.buffer_command({attack_command(channel, heavy), locked_id, {}, actor.id, item}, rule.priority);
@@ -444,11 +457,20 @@ void AbilityActions::finish_ability(ActorRuntime& owner) {
 }
 
 void AbilityActions::tick_attack_hold(ActorRuntime& actor,double dt) {
-    if((*actor.combat).attack_input_held_){
-        const auto channel=actor.combat->attack_input_channel_;const auto gear=queries_.attack_gear(actor,channel);
-        const auto* definition=queries_.attack_item(actor,channel)==actor.combat->attack_input_item_?(queries_.preparing_attack(actor)?(*actor.combat).attack_definition_:queries_.entry_attack(actor,false,channel)):nullptr;
-        if(!definition||!queries_.attack_rule(*definition,true).permits(queries_.actor_tags(actor))){if(queries_.preparing_attack(actor))cancel_attack(actor);else clear_attack_input(actor);}
-        else (*actor.combat).attack_hold_s_=attack_hold((*actor.combat).attack_hold_s_,dt,queries_.has_projectile(gear)?queries_.projectile_draw(gear):ctx_.config_.attack_charge_max_s);
+    auto& combat=*actor.combat;
+    if(!combat.attack_input_held_)return;
+    const auto channel=combat.attack_input_channel_;
+    const bool preparing=queries_.preparing_attack(actor);
+    const auto* definition=preparing?combat.attack_definition_:queries_.entry_attack(actor,false,channel);
+    const auto tags=queries_.actor_tags(actor);
+    if(queries_.attack_item(actor,channel)!=combat.attack_input_item_||!definition||
+       definition->check_tags(tags)!=gamekit::ability::Error::none||!queries_.attack_rule(*definition,true).permits(tags)){
+        if(preparing)cancel_attack(actor);
+        else clear_attack_input(actor);
+        return;
     }
+    const auto gear=queries_.attack_gear(actor,channel);
+    const auto limit=queries_.has_projectile(gear)?queries_.projectile_draw(gear):ctx_.config_.attack_charge_max_s;
+    combat.attack_hold_s_=attack_hold(combat.attack_hold_s_,dt,limit);
 }
 }

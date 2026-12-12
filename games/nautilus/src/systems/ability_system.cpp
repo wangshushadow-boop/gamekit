@@ -50,6 +50,7 @@ void AbilitySystem::load(const std::filesystem::path& root){
         const uint32_t index=kind=="beast"?NAUTILUS_BEAST:kind=="rabbit"?NAUTILUS_RABBIT:kind=="player"?NAUTILUS_PLAYER:3;
         InnateAbility a;
         a.id=row["id"].as<std::string>();
+        a.required_tags=action_tags::alive;
         if(index>=candidate.innate_.size()||a.id.empty()||!ids.insert(a.id).second||!candidate.innate_[index].id.empty()||row["hit_type"].as<std::string>()!="contact_charge")
             throw std::runtime_error("自身攻击能力定义非法");
         a.active_s=positive(row,"active_s");a.recovery_s=positive(row,"recovery_s");a.contact_range_m=positive(row,"contact_range_m");
@@ -77,12 +78,31 @@ AbilitySelection AbilitySystem::resolve(uint32_t kind,uint32_t set,bool heavy) c
     return {};
 }
 const AttackDefinition* AbilitySystem::next(const AttackDefinition& action) const noexcept{return action_at(action.next_index);}
+ActorAbilities AbilitySystem::bind(uint32_t kind,const std::array<AttackSource,2>& attacks)const{
+    ActorAbilities result{kind,attacks,{}};
+    auto grant=[&](const gamekit::ability::AbilityDefinition& definition,uint64_t source){
+        if(!result.set.grant({definition,source}))throw std::logic_error("能力授予规则冲突");
+    };
+    if(const auto* innate=resolve(kind,0,false).innate)grant(*innate,body_source);
+    for(const auto& binding:attacks){
+        const auto* set=moveset(binding.moveset);
+        if(!binding.source||!set)continue;
+        for(auto entry:{set->primary_index,set->heavy_index})
+            for(auto* action=action_at(entry);action;action=next(*action))grant(*action,binding.source);
+    }
+    return result;
+}
+
 void AbilitySystem::replace_actions(std::vector<AttackDefinition> actions){
     auto sets=movesets_;
     std::unordered_map<std::string,uint32_t> indices;
     for(size_t i=0;i<actions.size();++i){
         auto& action=actions[i];
         action.moveset_index=moveset_id(action.moveset);
+        if(!action.valid()||action.cooldown_s||action.cooldown_group||action.max_charges||
+           action.costs.size()>1||(!action.costs.empty()&&action.costs.front().resource!="stamina"))
+            throw std::runtime_error("招式包含不支持的能力规则："+action.id);
+        for(const auto& own:innate_)if(own.id==action.id)throw std::runtime_error("招式与固有能力编号重复："+action.id);
         if(!action.moveset_index||!indices.emplace(action.id,static_cast<uint32_t>(i+1)).second)
             throw std::runtime_error("动作集或动作 ID 无效："+action.id);
     }

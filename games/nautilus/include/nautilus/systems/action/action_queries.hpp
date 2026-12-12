@@ -81,10 +81,16 @@ public:
     double preparation_hold(const ActorRuntime& actor)const noexcept{
         const auto& c=*actor.combat;return c.attack_release_pending_?c.attack_released_hold_s_:c.attack_hold_s_;
     }
-    const AttackDefinition* next_attack(const AttackDefinition& action)const noexcept{return ctx_.ability_system_.next(action);}
-    bool owns_action(uint32_t gear,const AttackDefinition& action)const noexcept{return ctx_.weapon_system_.moveset_index(gear)==action.moveset_index;}
+    const AttackDefinition* combo_successor(ActorRuntime& actor,InputChannel channel,uint32_t gear,uint64_t item)const;
+    gamekit::ability::AbilitySet& abilities(ActorRuntime& actor)const;
+    static uint64_t attack_source(uint32_t gear,uint64_t item)noexcept{
+        return gear==unarmed_gear?unarmed_source:item;
+    }
     ActionRule attack_rule(const AttackDefinition& definition,bool preparing=false)const noexcept;
 private:
+    std::array<AttackSource,2> sources(const std::array<ResolvedBinding,2>& bindings,
+        const std::array<uint64_t,2>& items) const noexcept;
+    ActorAbilities& bound(const ActorRuntime& actor,const std::array<AttackSource,2>& attacks)const;
     const ActionContext& ctx_;
 };
 }

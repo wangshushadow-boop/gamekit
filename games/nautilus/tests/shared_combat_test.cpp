@@ -109,7 +109,7 @@ int main(int argc,char** argv){
     const auto player_hp=characters.get_snapshot(player.id).value.resources.at("health");
     CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,target.id,{},raider.id}));
     CHECK(raider.combat&&raider.combat->attack_definition_==definition&&actions.melee_target_index(raider)==2);
-    CHECK(characters.get_snapshot(raider.id).value.resources.at("stamina")==before.resources.at("stamina")-definition->stamina_cost);
+    CHECK(characters.get_snapshot(raider.id).value.resources.at("stamina")==before.resources.at("stamina")-definition->cost("stamina"));
     CHECK(actions.any_attack_active());
     CHECK(actions.execution(raider).kind==AbilityKind::melee&&actions.execution(raider).phase==AbilityPhase::windup);
     step_actor(raider,.02);

@@ -169,10 +169,11 @@ static std::vector<AttackDefinition> parse_attacks(const std::vector<YAML::Node>
         a.id=row["id"].as<std::string>();a.animation=row["animation"].as<std::string>();a.next_action=row["next_action"].as<std::string>();
         a.moveset=row["moveset"].as<std::string>();a.heavy=row["heavy"].as<bool>();a.entry=row["entry"].as<bool>();a.cancel_windup=row["cancel_windup"].as<bool>();
         a.windup_s=number("windup_s");a.active_s=number("active_s");a.recovery_s=number("recovery_s");
-        a.stamina_cost=number("stamina_cost");a.damage_scale=number("damage_scale");a.impact_scale=number("impact_scale");
+        if(const auto cost=number("stamina_cost");cost>0)a.costs.push_back({"stamina",cost});
+        a.damage_scale=number("damage_scale");a.impact_scale=number("impact_scale");
         a.buffer_s=number("buffer_s");a.cancel_recovery_s=number("cancel_recovery_s");a.movement_scale=number("movement_scale");
         a.required_tags=parse_state_tags(row["required_tags"]);a.blocked_tags=parse_state_tags(row["blocked_tags"]);a.granted_tags=parse_state_tags(row["granted_tags"]);
-        if((a.required_tags&a.blocked_tags)||(a.granted_tags&~(action_tags::invulnerable|action_tags::super_armor)))throw std::runtime_error("逐招状态标签非法："+a.id);
+        if(!a.valid()||(a.granted_tags&~(action_tags::invulnerable|action_tags::super_armor)))throw std::runtime_error("逐招状态标签非法："+a.id);
         if(!row["cancel_actions"].IsSequence())throw std::runtime_error("动作取消配置非法");
         for(const auto& item:row["cancel_actions"]){
             const auto name=item.as<std::string>();
@@ -181,7 +182,7 @@ static std::vector<AttackDefinition> parse_attacks(const std::vector<YAML::Node>
             if(!flag||(a.cancel_actions&flag))throw std::runtime_error("未知或重复取消动作");
             a.cancel_actions|=flag;
         }
-        if(a.id.empty()||a.id.size()>=48||a.animation.empty()||a.animation.size()>=48||!ids.insert(a.id).second||
+        if(a.id.size()>=48||a.animation.empty()||a.animation.size()>=48||!ids.insert(a.id).second||
            a.moveset.empty()||a.windup_s<.02||a.active_s<.02||a.recovery_s<.02||
            a.windup_s+a.active_s+a.recovery_s>10||a.damage_scale<=0||a.impact_scale<=0||a.impact_scale>5||
            a.buffer_s>a.windup_s+a.active_s+a.recovery_s+1e-9||a.cancel_recovery_s>a.recovery_s||a.movement_scale>1||(a.heavy&&!a.next_action.empty()))

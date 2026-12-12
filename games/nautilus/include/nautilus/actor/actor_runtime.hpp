@@ -5,6 +5,7 @@
 #include "nautilus/actor/motion_types.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/actor/status_effect.hpp"
+#include "nautilus/actor/actor_abilities.hpp"
 #include "nautilus/actor/ability_execution.hpp"
 #include <deque>
 #include <array>
@@ -112,6 +113,8 @@ struct ActorRuntime : gamekit::actor::Runtime, MotionState {
     const auto& quickslots()const noexcept{return character?character->quickslots:transient_quickslots_;}
     uint64_t pending_item=0; // 待换装实例；同一动作组中点提交
     uint32_t stance_=NAUTILUS_WALK;
+    // 仅缓存按当前身体和实际装备推导的授予关系。预测恢复后首次使用时重新绑定。
+    mutable std::unique_ptr<ActorAbilities> abilities;
     gamekit::status_effect::EffectSet effects;
     PushMotion push;
     double poise_damage=0;
@@ -123,6 +126,8 @@ struct ActorRuntime : gamekit::actor::Runtime, MotionState {
 
     void ensure_input(){if(!control)control=std::make_unique<ActorInputState>();}
     void ensure_ability(){if(!combat)combat=std::make_unique<AbilityRuntime>();}
+    std::optional<StateController> prepare_action(const ActorCommand& command,double duration,
+        const ActionRule& policy,gamekit::action::Tags tags)const noexcept;
     bool start_action(const ActorCommand& command,double duration,const ActionRule& policy,gamekit::action::Tags tags) noexcept;
     // AI 行为/休眠期限不是动作时钟，不能重置正在执行的能力。
     void set_mode(uint32_t next,double duration=0);

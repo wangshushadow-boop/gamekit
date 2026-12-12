@@ -66,11 +66,12 @@ flowchart LR
 
 这四个模块彼此无构建或源码依赖。Spatial 和 Movement 只共用 common 的值类型和数学函数。Actor 和 Simulation 不需要 common。各模块独立测试工程不加载根 CMake、其他玩法模块、yaml-cpp、Jolt 或游戏资源。
 
-## 动作、状态效果、战斗、AI、物理和寻路的组合
+## 动作、能力、状态效果、战斗、AI、物理和寻路的组合
 
 | 通用模块 | 状态所有者 | Nautilus 的职责 |
 | --- | --- | --- |
 | [Action](../modules/action/docs/design.md) | 每个角色的动作组持有时钟、授权标签与缓存 | 提供动作定义和实时标签，校验并扣除资源，提交业务结果 |
+| [Ability](../modules/ability/docs/design.md) | `AbilitySet` 管理来源、激活条件、消耗计划、冷却和充能 | 绑定角色与装备，提供标签和余额，协调动作、扣费与效果 |
 | [StatusEffect](../modules/status_effect/docs/design.md) | 每个角色独占 `EffectSet`，管理持续效果、周期和标签 | 定义效果规则，提供时间，解释硬直、无敌和霸体 |
 | [Combat](../modules/combat/docs/design.md) | 纯计算，规则只读 | 采样接触，提供随机数，处理实际生命变化 |
 | [AI](../modules/ai/docs/design.md) | 纯计算，规则只读 | 收集候选、视线和阵营，保存追击记忆并提交命令 |
@@ -197,6 +198,7 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 
 - `WeaponSystem` 只读武器能力配置，关联实际装备物品、动作集、射程和投射物参数；伤害属性继续归 Equipment/Character，避免重复数值权威。装备变更由原有原子事务完成，成功后从新穿戴解析能力，不额外保存易失步的注册表。
 - `AbilitySystem` 加载动作集、逐招定义与角色自身攻击能力；在加载阶段将入口和连击引用编译为索引，拒绝跨动作集、缺失、重复和循环引用。F8 动作热调参验证成功且玩家动作结束后才整体替换定义；武器、动作集、内生能力在重启时加载。
+- `ActorAbilities` 按角色类型、装备实例与动作集索引派生。装备变化后按需重建，热加载成功时清空缓存。AI 换装预览使用独立集合。当前技能未配置冷却和充能，预测与读档复用已有角色和装备数据。
 - `AbilityRuntime` 是 ActorRuntime 的可选组件；玩家拥有完整武器执行上下文，野兽使用同一能力解析器、Action Timeline 和命中结算入口，但保留现有冲撞执行策略。普通动物不分配武器上下文。投射物记录发射时装备编号与数值，换装不改变在途箭矢。
 - 攻击准入、优先级、取消窗口仍由 `ActionGroups` 和游戏规则协调；移动倍率由动作定义提供。现有轻重击、连击、采集、拉弓与换装默认参数保持不变。
 - 公开 C ABI、装备实例和存档结构不变。动作配置升级 v2；不保留旧字段。现阶段装备目录仍为固定编号，Godot/Three.js 表现仍依赖既有映射；配置可重组已有装备能力、共享动作集，但任意新增装备及人形 NPC 全套武器执行未完成。P4 继续处理跨状态层仲裁，不在本阶段引入 GAS/ECS。

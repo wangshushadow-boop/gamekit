@@ -3,6 +3,42 @@
 #include <algorithm>
 
 namespace nautilus {
+std::array<AttackSource,2> ActionQueries::sources(const std::array<ResolvedBinding,2>& bindings,
+    const std::array<uint64_t,2>& items)const noexcept{
+    std::array<AttackSource,2> result{};
+    for(size_t i=0;i<bindings.size();++i){
+        const auto& b=bindings[i];
+        if(b.kind==BindingKind::attack&&b.gear)
+            result[i]={ctx_.weapon_system_.moveset_index(b.gear),attack_source(b.gear,items[b.slot])};
+    }
+    return result;
+}
+
+ActorAbilities& ActionQueries::bound(const ActorRuntime& actor,const std::array<AttackSource,2>& attacks)const{
+    if(!actor.abilities||actor.abilities->kind!=actor.kind||actor.abilities->attacks!=attacks)
+        actor.abilities=std::make_unique<ActorAbilities>(ctx_.ability_system_.bind(actor.kind,attacks));
+    return *actor.abilities;
+}
+
+gamekit::ability::AbilitySet& ActionQueries::abilities(ActorRuntime& actor)const{
+    std::array<AttackSource,2> attacks{};
+    if(actor.combat){
+        const auto main=worn(actor,0),off=worn(actor,1);
+        attacks=sources({binding_for(actor,main,off,InputChannel::primary),binding_for(actor,main,off,InputChannel::secondary)},
+            {ctx_.access_.worn_item(actor.id,0),ctx_.access_.worn_item(actor.id,1)});
+    }
+    return bound(actor,attacks).set;
+}
+
+const AttackDefinition* ActionQueries::combo_successor(ActorRuntime& actor,InputChannel channel,uint32_t gear,uint64_t item)const{
+    // 缓冲与按住输入共用连段规则，换通道或换来源后从入口重新开始。
+    const auto& combat=*actor.combat;
+    const auto* current=combat.attack_definition_;
+    if(!current||combat.attack_channel_!=channel||combat.attack_item_!=item)return nullptr;
+    const auto* next=ctx_.ability_system_.next(*current);
+    return next&&abilities(actor).contains(next->id,attack_source(gear,item))?next:nullptr;
+}
+
 gamekit::action::Tags ActionQueries::actor_tags(const ActorRuntime& actor) const noexcept {
     const auto& state=actor.state;
     StateContext context;
@@ -32,8 +68,6 @@ ActionQueries::PreparedAttack ActionQueries::release_attack(const ActorRuntime& 
 
 ActionRule ActionQueries::attack_rule(const AttackDefinition& definition,bool preparing) const noexcept {
     auto rule=preparing?ctx_.action_policies_.charge:ctx_.action_policies_.attack;
-    rule.required_tags|=definition.required_tags;
-    rule.blocked_tags|=definition.blocked_tags;
     // 蓄力不提前获得正式攻击授予的无敌或霸体。
     if(!preparing)rule.granted_tags|=definition.granted_tags;
     return rule;
@@ -160,6 +194,12 @@ AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t
     tags&=~(action_tags::armed|action_tags::guard_capable|action_tags::projectile_capable);
     std::array<ResolvedBinding,2> bindings{binding_for(actor,gear[0],gear[1],InputChannel::primary),
         binding_for(actor,gear[0],gear[1],InputChannel::secondary)};
+    // 换装预览只构建局部授予关系，不覆盖实际能力。
+    const auto grants=sources(bindings,items);
+    std::optional<ActorAbilities> preview;
+    if(preview_item)preview.emplace(ctx_.ability_system_.bind(actor.kind,grants));
+    const auto& abilities=preview?preview->set:bound(actor,grants).set;
+    const auto stamina=stats->stamina_budget();
     for(const auto& b:bindings){
         if(b.kind==BindingKind::attack){tags|=action_tags::armed;if(has_projectile(b.gear))tags|=action_tags::projectile_capable;}
         if(b.kind==BindingKind::guard)tags|=action_tags::guard_capable;
@@ -169,22 +209,26 @@ AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t
         if(!b.gear||(!items[b.slot]&&b.gear!=unarmed_gear))continue;
         if(b.kind==BindingKind::attack){
             const bool projectile=has_projectile(b.gear);
-            const auto* light=ctx_.ability_system_.resolve(actor.kind,ctx_.weapon_system_.moveset_index(b.gear),false).attack;
+            const auto* light=ctx_.ability_system_.resolve(actor.kind,grants[i].moveset,false).attack;
+            const auto* heavy=ctx_.ability_system_.resolve(actor.kind,grants[i].moveset,true).attack;
+            if(!light||!grants[i].source)continue;
+            const gamekit::ability::ActivationContext context{tags,std::span(&stamina,1),grants[i].source};
+            const bool can_prepare=light->check_tags(tags)==gamekit::ability::Error::none&&attack_rule(*light,true).permits(tags);
             for(size_t h=0;h<2;++h){
-                const auto* d=ctx_.ability_system_.resolve(actor.kind,ctx_.weapon_system_.moveset_index(b.gear),h!=0).attack;
-                if(!d||!light)continue;
+                const auto* d=h?heavy:light;
+                if(!d)continue;
                 auto& option=result.attacks[2*i+h];
                 option.gear=b.gear;option.item=items[b.slot];option.channel=channel;option.heavy=h!=0;
                 option.kind=projectile?AbilityKind::projectile:AbilityKind::melee;
-                option.range_m=ctx_.weapon_system_.range(b.gear);option.stamina_cost=d->stamina_cost;
+                option.range_m=ctx_.weapon_system_.range(b.gear);option.stamina_cost=d->cost("stamina");
                 option.windup_s=d->windup_s;option.duration_s=d->windup_s+d->active_s+d->recovery_s;
                 option.hold_s=projectile?projectile_draw(b.gear):h?std::min(ctx_.config_.attack_charge_max_s,ctx_.config_.attack_hold_threshold_s+.04):std::min(.1,ctx_.config_.attack_hold_threshold_s*.5);
                 // 同一武器若兼有投射重击，轻击不得因满蓄力自动落入重击阈值。
-                const bool has_heavy=ctx_.ability_system_.resolve(actor.kind,ctx_.weapon_system_.moveset_index(b.gear),true).attack!=nullptr;
-                if(projectile&&has_heavy&&!h)option.hold_s=std::min(option.hold_s,std::max(0.,ctx_.config_.attack_hold_threshold_s-.04));
+                if(projectile&&heavy&&!h)option.hold_s=std::min(option.hold_s,std::max(0.,ctx_.config_.attack_hold_threshold_s-.04));
                 const bool hold_reachable=!projectile||!h||option.hold_s+1e-9>=ctx_.config_.attack_hold_threshold_s;
                 option.damage_scale=d->damage_scale;
-                option.admissible=hold_reachable&&attack_rule(*d).permits(tags)&&attack_rule(*light,true).permits(tags)&&stats->can_spend_stamina(option.stamina_cost);
+                option.admissible=hold_reachable&&can_prepare&&attack_rule(*d).permits(tags)&&
+                    abilities.can_activate(d->id,context)==gamekit::ability::Error::none;
                 result.max_range_m=std::max(result.max_range_m,option.range_m);
             }
         }else if(b.kind==BindingKind::guard){
