@@ -1,5 +1,6 @@
 """本机 WebRTC 满连接压测，命令和指标见 docs/scene-stress.md。"""
 import asyncio
+import multiprocessing
 import sys
 import time
 
@@ -46,35 +47,72 @@ async def shutdown(peers):
     await asyncio.gather(*(peer.shutdown() for peer in peers))
 
 
-def exercise(port, codes, peers):
-    for i in range(64):
-        peer = LoadPeer(port, codes[min(i, 1)], i + 1)
-        peers.append(peer)
-        if peer.frames.get(timeout=12) is None:
-            raise ConnectionError("登录失败")
-        if i % 8:
-            target = peer.destinations[i % 8 - 1]
-            peer.run(peer.command("V", 1, [1, target]))
-            wait_until(lambda: peer.latest["planet_id"] == target)
-    assert len({p.latest["player_id"] for p in peers}) == 64
-    assert len({p.latest["instance_id"] for p in peers}) == 8
-    before = [p.latest["tick"] for p in peers]
-    for seq in range(2, 22):
-        peers[0].run(move(peers, seq))
-        time.sleep(0.1)
-    wait_until(lambda: all(p.latest["ack"] >= 2 for p in peers))
-    steps = min(p.latest["tick"] - tick for p, tick in zip(peers, before))
-    closed = sum(p.closed for p in peers)
-    print(f"clients={len(peers)} scenes=8 acknowledged=64 min_steps={steps} closed={closed}")
-    assert steps > 0 and closed == 0
+def exercise(shard, port, codes, ready, finished, results):
+    # 每个进程独立执行 ICE、SCTP 和解包，避免单个 Python 事件循环积压所有客户端的回执。
+    peers = []
+    try:
+        for n in range(8):
+            profile = n * 8 + shard + 1
+            peer = LoadPeer(port, codes[0 if profile == 1 else 1], profile)
+            peers.append(peer)
+            if peer.frames.get(timeout=12) is None:
+                raise ConnectionError("登录失败")
+            if shard:
+                target = peer.destinations[shard - 1]
+                peer.run(peer.command("V", 1, [1, target]))
+                wait_until(lambda: peer.latest["planet_id"] == target)
+        ready.wait(60)
+        before = [p.latest["tick"] for p in peers]
+        for seq in range(2, 22):
+            peers[0].run(move(peers, seq))
+            time.sleep(0.1)
+        wait_until(lambda: all(p.latest["ack"] >= 2 for p in peers))
+        # 最后一个进程完成确认前，所有 64 个连接都必须保持在线。
+        finished.wait(30)
+        results.put([(p.latest["player_id"], p.latest["instance_id"], p.latest["tick"] - tick,
+                      p.latest["ack"], p.closed) for p, tick in zip(peers, before)])
+    except BaseException:
+        ready.abort()
+        finished.abort()
+        raise
+    finally:
+        if peers:
+            peers[0].run(shutdown(peers))
+
+
+def run(port, codes):
+    # Peer 已启动后台线程，必须使用 spawn，不能继承父进程事件循环。
+    ctx = multiprocessing.get_context("spawn")
+    ready, finished = ctx.Barrier(8), ctx.Barrier(8)
+    results = ctx.Queue()
+    workers = []
+    try:
+        for shard in range(8):
+            worker = ctx.Process(target=exercise, args=(shard, port, codes, ready, finished, results))
+            worker.start()
+            workers.append(worker)
+        deadline = time.monotonic() + 180
+        for worker in workers:
+            worker.join(max(0, deadline - time.monotonic()))
+            if worker.exitcode != 0:
+                raise RuntimeError(f"客户端进程 {worker.pid} 失败或超时")
+        rows = [row for _ in workers for row in results.get(timeout=3)]
+    finally:
+        for worker in workers:
+            if worker.is_alive():
+                worker.terminate()
+            worker.join()
+        results.close()
+    assert len(rows) == len({row[0] for row in rows}) == 64
+    assert len({row[1] for row in rows}) == 8
+    steps = min(row[2] for row in rows)
+    acknowledged = sum(row[3] >= 2 for row in rows)
+    closed = sum(row[4] for row in rows)
+    print(f"clients={len(rows)} instances=8 acknowledged={acknowledged} min_steps={steps} closed={closed}")
+    assert steps > 0 and acknowledged == 64 and closed == 0
 
 
 if __name__ == "__main__":
     lan_test.exe, lan_test.data, lan_test.poses = sys.argv[1:]
-    clients = []
     with lan_test.server(lan_test.data) as server:
-        try:
-            exercise(*server, clients)
-        finally:
-            if clients:
-                clients[0].run(shutdown(clients))
+        run(*server)

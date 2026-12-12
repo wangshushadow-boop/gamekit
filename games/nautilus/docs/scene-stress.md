@@ -16,6 +16,8 @@ D=build/pressure/games/nautilus
 python3 games/nautilus/tests/rtc_stress.py "$D/nautilus_server" "$D/data" "$B/poses.txt"
 ```
 
+WebRTC 压测启动 8 个独立客户端进程，每个进程连接 8 个不同账号。全部完成登录和旅行后同时发送输入，所有进程收到确认后再断开。客户端沿用同一协议和超时，避免单个 Python 事件循环承担全部解包和确认。
+
 原生测试参数依次是数据目录、场景数、每场景玩家数、计划调度次数、工作线程数、首个场景每步延迟毫秒数、是否启用 Jolt。延迟由替代运动回调注入，不能与 Jolt 同开。CTest 的 nautilus.scene_density 以两个场景各 16 名玩家、150 次调度复现密集碰撞查询，覆盖临时碰撞体反复增删曾引起的 Jolt 崩溃。
 
 ## 2026-12-12 单机实测
