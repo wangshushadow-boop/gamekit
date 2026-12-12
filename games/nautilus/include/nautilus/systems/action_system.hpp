@@ -24,7 +24,6 @@ public:
     void cancel_attack(ActorRuntime& actor) noexcept{return abilities_.cancel_attack(actor);}
     bool preparing_attack(const ActorRuntime& actor) const noexcept{return queries_.preparing_attack(actor);}
     double dodge_duration(const ActorRuntime& actor) const noexcept{return queries_.dodge_duration(actor);}
-    double dodge_progress(const ActorRuntime& actor, double elapsed) const noexcept{return queries_.dodge_progress(actor,elapsed);}
     bool jump_charge_allowed(const ActorRuntime& actor)const {
         return actor.control&&(actor.control->flags_&NAUTILUS_INPUT_JUMP_HELD)&&
                locomotion_.jump_charge_gate(actor).decide(queries_.actor_tags(actor))==Admission::start;

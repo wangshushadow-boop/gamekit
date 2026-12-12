@@ -175,9 +175,10 @@ DodgeMotion ActionSystem::begin_dodge_step(ActorRuntime& actor,double dt){
     if(actor.status.staggered()||dodge_elapsed(actor)<0)return {};
     auto& timeline=actor.state.body().timeline;
     auto& input=*actor.control;
-    DodgeMotion dodge{timeline.id(),timeline.elapsed(),dodge_duration(actor),input.dodge_distance_m_,
+    const bool step=timeline.id()==NAUTILUS_STEP_EVADE;
+    DodgeMotion dodge{step?gamekit::movement::Curve::smooth:gamekit::movement::Curve::sampled,timeline.elapsed(),dodge_duration(actor),input.dodge_distance_m_,
         input.dodge_direction_,input.dodge_curve_};
-    actor.stance_=dodge.command==NAUTILUS_STEP_EVADE?NAUTILUS_STEP_DODGE:NAUTILUS_DODGE;
+    actor.stance_=step?NAUTILUS_STEP_DODGE:NAUTILUS_DODGE;
     timeline.advance(dt);
     return dodge;
 }

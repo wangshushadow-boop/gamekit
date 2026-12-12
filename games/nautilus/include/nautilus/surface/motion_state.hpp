@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/actor/motion_controller.hpp"
+#include "nautilus/actor/motion_ports.hpp"
 namespace nautilus {
 // 地表物理参考系以局部径向为 Y 轴。通用层不读取这三个分量的地表含义。
 inline double& surface_height(MotionBodyState& s) noexcept{return s.frame_offset_m.y;}

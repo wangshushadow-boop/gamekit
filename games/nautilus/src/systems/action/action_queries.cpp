@@ -330,7 +330,4 @@ double ActionQueries::dodge_invulnerability(const ActorRuntime& actor) const noe
     return actor.control->dodge_invulnerable_s_;
 }
 
-double ActionQueries::dodge_progress(const ActorRuntime& actor, double elapsed) const noexcept {
-    return nautilus::dodge_progress(actor.state.body().timeline.id(),elapsed,dodge_duration(actor),actor.control->dodge_curve_);
-}
 }

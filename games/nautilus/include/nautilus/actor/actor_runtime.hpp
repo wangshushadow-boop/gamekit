@@ -2,7 +2,7 @@
 #include "nautilus/actor/actor_command.hpp"
 #include "gamekit/actor/runtime.hpp"
 namespace nautilus {using gamekit::actor::ControllerKind;}
-#include "nautilus/actor/motion_controller.hpp"
+#include "nautilus/actor/motion_ports.hpp"
 #include "nautilus/actor/state_controller.hpp"
 #include "nautilus/actor/status_effect.hpp"
 #include "nautilus/actor/ability_execution.hpp"
@@ -14,13 +14,11 @@ namespace nautilus {
 struct AttackDefinition;
 struct AimRay { Vec3 camera,direction; };
 // 仅保存输入和移动手势；战斗运行数据属于独立的可选组件。
-struct ActorInputState {
+struct ActorInputState : gamekit::movement::Steering {
     uint32_t flags_=0;
     int32_t walk_=0,steer_=0;
-    std::optional<Vec3> walk_forward_;
     std::optional<Vec3> movement_;
     Vec3 facing_{};
-    Vec3 dodge_direction_{}; // 闪避运动方向独立于身体朝向，随球面移动传递
     double dodge_distance_m_=0,dodge_invulnerable_s_=0;
     std::vector<double> dodge_curve_;
     // 每条闪避指令保存按键瞬间的方向；nullopt 是原生/网页前滚，零向量表示后撤。
@@ -75,7 +73,7 @@ struct CharacterState {
     uint32_t collection_mask=0;
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> quickslots{};
 };
-struct ActorRuntime : gamekit::actor::Runtime, MotionBodyState {
+struct ActorRuntime : gamekit::actor::Runtime, gamekit::movement::MotionState {
     CharacterState* character=nullptr;
     void on_reassign() noexcept {if(control)control->results_.clear();}
     uint64_t acting_player_id()const noexcept{return present()&&mode!=NAUTILUS_REST?controller.player_id:0;}
@@ -113,10 +111,6 @@ struct ActorRuntime : gamekit::actor::Runtime, MotionBodyState {
     uint64_t pending_item=0; // 待换装实例；同一动作组中点提交
     uint32_t stance_=NAUTILUS_WALK;
     StatusState status;
-    JumpMotionState jump_motion; // 可选起跳机制的状态，与控制器输入和物理参考系无关
-    AttackMotionState attack_motion; // 接敌预算和出手转向由运动域持有
-    MotionContribution autonomous_motion; // 控制器的单步意图，消费后清空；不进入预测快照
-    MotionFeedback motion_feedback; // 仅记录实际移动结果，供下一步 AI 决策
     StateController state;
     std::unique_ptr<ActorInputState> control; // 通用意图组件，玩家和武装 NPC 均使用
     std::unique_ptr<AbilityRuntime> combat; // 持武器角色按需分配；野兽冲撞使用轻量时间线

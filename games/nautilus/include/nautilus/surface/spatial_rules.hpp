@@ -1,5 +1,4 @@
 #pragma once
-#include "nautilus/actor/spatial_rules.hpp"
 #include "nautilus/sphere.hpp"
 #include "nautilus/surface/motion_state.hpp"
 #include "nautilus/systems/combat_geometry.hpp"

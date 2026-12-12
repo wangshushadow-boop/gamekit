@@ -12,17 +12,6 @@ inline constexpr gamekit::action::Tags alive=1ull<<0,grounded=1ull<<1,airborne=1
 inline constexpr gamekit::action::Tags jump_input(bool ready,bool air_press) noexcept {
     return (ready?air_jump_ready:0)|(air_press?air_jump_press:0);
 }
-// 空中按键即使未能起跳也消费随后的松键；只有成功发动才改变剩余跳数。
-inline constexpr gamekit::action::Tags apply_jump_input(gamekit::action::Tags tags,uint32_t command,bool air,bool started) noexcept {
-    if(command==NAUTILUS_JUMP_PRESS){
-        tags=(tags&~air_jump_press)|(air?air_jump_press:0);
-        if(air&&started)tags&=~air_jump_ready;
-    }else if(command==NAUTILUS_JUMP){
-        tags&=~air_jump_press;
-        if(started)tags|=air_jump_ready;
-    }
-    return tags;
-}
 inline constexpr gamekit::action::Tags body(uint32_t timeline,bool complete=false) noexcept {
     if(timeline==NAUTILUS_ATTACK_PRESS)return attacking|charging;
     if(timeline==NAUTILUS_PRIMARY_ACTION&&!complete)return attacking;

@@ -1,14 +1,13 @@
 #pragma once
 #include "nautilus/actor/state_tags.hpp"
-#include "nautilus/geometry.hpp"
+#include "gamekit/movement/controller.hpp"
 #include <algorithm>
 #include <cmath>
 namespace nautilus {
 // 状态效果独立于动作时间线；NPC 硬直暂停原动作，玩家格挡硬直按规则中断动作。
-struct StatusState {
+struct StatusState : gamekit::movement::Impulse {
     double hit_stun=0,guard_stun=0,hit_stun_cooldown=0;
-    double push_remaining_m=0,push_remaining_s=0,poise_damage=0;
-    Vec3 push_direction{};
+    double poise_damage=0;
     double invulnerable_s=0,super_armor_s=0;
     bool staggered() const noexcept{return hit_stun>gamekit::action::epsilon||guard_stun>0;}
     gamekit::action::Tags tags() const noexcept{

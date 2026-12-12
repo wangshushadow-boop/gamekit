@@ -1,11 +1,22 @@
 #pragma once
-#include "nautilus/actor/action_motion.hpp"
-#include "nautilus/actor/spatial_rules.hpp"
-#include "nautilus/actor/state_tags.hpp"
+#include "gamekit/movement/space.hpp"
+#include <cstdint>
 #include <optional>
+#include <span>
 
-namespace nautilus {
-// 权威 ActorRuntime 和预测器直接持有同一类型的运动状态；无引擎、无世界写入能力。
+namespace gamekit::movement {
+using math::dot;
+using math::scale;
+using math::add;
+
+// 无碰撞时按恒定加速度求位移；碰撞求解器使用末速度进行扫掠。
+struct VerticalStep {double height,speed;};
+inline VerticalStep vertical_step(double height,double speed,double gravity,double dt) noexcept {
+    return {height+speed*dt-.5*gravity*dt*dt,speed-gravity*dt};
+}
+inline Vec3 translate(Vec3 position,Vec3 velocity,double dt) noexcept {
+    return add(position,scale(velocity,dt));
+}
 enum class MotionContact : uint8_t { unconstrained, supported, detached };
 // 场景决定局部物理参考系。无接触场景不提供支撑或起跳轴。
 struct MotionSupport {
@@ -38,27 +49,28 @@ struct AttackMotionState {
     }
     void cancel() noexcept{*this={};}
 };
+inline double jump_launch_speed(bool air,double charge,double minimum,double maximum) noexcept {
+    return air?maximum:std::lerp(minimum,maximum,std::clamp(charge,0.,1.));
+}
+enum class JumpInput {press,release};
 struct JumpMotionState {
     double jump_charge_s_=0;
     bool air_jump_ready_=false,air_jump_press_=false;
-    void apply_jump_input(uint32_t command,bool air,bool started) noexcept {
-        const auto tags=action_tags::apply_jump_input(action_tags::jump_input(air_jump_ready_,air_jump_press_),command,air,started);
-        air_jump_ready_=(tags&action_tags::air_jump_ready)!=0;
-        air_jump_press_=(tags&action_tags::air_jump_press)!=0;
-    }
     // 准入由动作域给出；即便拒绝松键也必须清空蓄力，空中按键消费随后的松键。
-    void command(MotionBodyState& body,uint32_t key,bool admitted,double hold_max,double minimum,double maximum) noexcept {
+    void command(MotionBodyState& body,JumpInput key,bool admitted,double hold_max,double minimum,double maximum) noexcept {
         const bool air=body.detached();
         admitted=admitted&&body.can_launch();
-        if(key==NAUTILUS_JUMP_PRESS){
+        if(key==JumpInput::press){
             const bool start=air&&air_jump_ready_&&admitted;
-            apply_jump_input(key,air,start);
+            air_jump_press_=air;
+            if(start)air_jump_ready_=false;
             if(start)body.request_launch(jump_launch_speed(true,0.,minimum,maximum));
-        }else if(key==NAUTILUS_JUMP){
-            const double charge=jump_charge_s_/hold_max;
+        }else if(key==JumpInput::release){
+            const double charge=hold_max>0?jump_charge_s_/hold_max:1.;
             jump_charge_s_=0;
             const bool start=admitted&&!air&&!air_jump_press_;
-            apply_jump_input(key,false,start);
+            air_jump_press_=false;
+            if(start)air_jump_ready_=true;
             if(start)body.request_launch(jump_launch_speed(false,charge,minimum,maximum));
         }
     }
@@ -66,12 +78,24 @@ struct JumpMotionState {
         jump_charge_s_=allowed?std::min(maximum,jump_charge_s_+dt):0.;
     }
 };
+enum class Curve {none,smooth,sampled};
+inline double dodge_progress(Curve command,double elapsed,double duration,std::span<const double> curve) noexcept {
+    if(!(duration>0)||!std::isfinite(elapsed)||command==Curve::none)return 0;
+    const double t=std::clamp(elapsed/duration,0.,1.);
+    if(command==Curve::smooth)return t*t*(3-2*t);
+    if(curve.empty())return 0;
+    const double x=t*(curve.size()-1);
+    const auto i=static_cast<std::size_t>(x);
+    return i+1==curve.size()?curve.back():std::lerp(curve[i],curve[i+1],x-i);
+}
+
+
 struct DodgeMotion {
-    uint32_t command=0;
+    Curve command=Curve::none;
     double elapsed=0,duration=0,distance=0;
     Vec3 direction{};
     std::span<const double> curve{};
-    bool active()const noexcept{return command!=0&&elapsed+1e-9<duration;}
+    bool active()const noexcept{return command!=Curve::none&&elapsed+1e-9<duration;}
     double advance(double dt) noexcept {
         const auto previous=elapsed;
         elapsed=std::min(duration,elapsed+dt);
@@ -84,7 +108,7 @@ struct MotionTarget {
     Vec3 position{};
     SpatialFrame frame;
     bool attackable=false,visible=false;
-    uint32_t kind=NAUTILUS_PLAYER;
+    uint32_t kind=0;
 };
 // 运动来源的优先级由唯一仲裁器定义；强制位移独立合成，禁止隐式覆盖普通输入。
 enum class MotionSource : uint8_t { none, locomotion, approach, action, forced };
@@ -98,12 +122,6 @@ struct MotionContribution {
 // 物理输入为米制位移；场景后端负责实际运动与碰撞。
 struct MotionStep {Vec3 delta{};bool slide=false,avoid=false,keep_facing=true;std::optional<Vec3> launch_velocity;};
 struct MotionFeedback {MotionSource source=MotionSource::none;bool moved=false;};
-struct MotionPlan {
-    MotionContribution forced,primary;
-    Pose facing;
-    std::optional<Vec3> walk_forward;
-    bool waiting=false;
-};
 inline Vec3 action_direction(Vec3 origin,std::optional<Vec3> target)noexcept{
     if(!target)return {};
     const Vec3 d{target->x-origin.x,target->y-origin.y,target->z-origin.z};
@@ -117,22 +135,12 @@ struct MotionIntent {
     double speed=0,scale=1,turn_speed=0,environment_scale=1;
     bool blocked=false;
 };
-struct ActorRuntime;
-struct StatusState;
-struct ActorWorldQuery;
-struct AbilityTick;
-struct ActorMotionFacts {double walk_speed=0,environment_scale=1;};
-struct ActorMotionPort {
-    void* user=nullptr;
-    ActorMotionFacts (*facts)(void*,const ActorRuntime&)=nullptr;
-    double (*adjust_speed)(void*,Pose,double)=nullptr;
-    bool (*submit)(void*,ActorRuntime&,const MotionStep&,double)=nullptr;
-};
 // 能力到运动的只读值接口：无动作系统指针、装备定义或时间线写权限。
 struct AttackMotionFacts {
     uint64_t target=0;
     double stop_m=0,max_approach_m=0,turn_speed=0,windup_s=0;
     bool active=false,preparing=false;
+    double slow_range_m=.6,min_speed_scale=.35,arrival_margin_m=.01,turn_multiplier=3;
 };
 struct ActorMotionInput {
     MotionIntent intent;
@@ -141,13 +149,31 @@ struct ActorMotionInput {
     MotionContribution action_motion;
     bool continuous=false,exclusive_action=false;
 };
-// 共享意图仲裁；空间投影、距离、朝向与物理反馈由场景策略提供。
-class MotionController {
-public:
-    static bool eligible(const ActorRuntime&) noexcept;
-    static MotionContribution consume_force(StatusState&,Pose,double dt,const ActorSpatialRules&) noexcept;
-    static bool step(ActorRuntime&,ActorMotionInput,const ActorMotionPort&,const ActorWorldQuery&,const ActorSpatialRules&);
-    static void prepare_facing(ActorRuntime&,const AttackMotionFacts&,const ActorWorldQuery&,const ActorSpatialRules&,bool approaching);
-    static void finish_facing(ActorRuntime&,const AttackMotionFacts&,const ActorWorldQuery&,const ActorSpatialRules&,const AbilityTick&,bool approaching);
+
+struct Impulse {
+    double push_remaining_m=0,push_remaining_s=0;
+    Vec3 push_direction{};
 };
+struct Steering {
+    std::optional<Vec3> walk_forward_;
+    Vec3 dodge_direction_{};
+};
+struct MotionState : MotionBodyState {
+    JumpMotionState jump_motion;
+    AttackMotionState attack_motion;
+    MotionContribution autonomous_motion;
+    MotionFeedback motion_feedback;
+};
+// 回调只在当前步内同步使用。提交者把碰撞后的真实位姿写回同一份状态。
+struct MotionPort {
+    void* user=nullptr;
+    double (*adjust_speed)(void*,Pose,double)=nullptr;
+    bool (*submit)(void*,MotionBodyState&,const MotionStep&,double)=nullptr;
+    SpatialFrame (*frame)(void*)=nullptr;
+    std::optional<MotionTarget> (*target)(void*,uint64_t)=nullptr;
+    bool partial_world=false,restore_idle_facing=false;
+};
+bool step(MotionState&,ActorMotionInput,Impulse&,Steering*,const MotionPort&,const ActorSpatialRules&,double dt);
+void prepare_facing(MotionState&,const AttackMotionFacts&,const MotionPort&,const ActorSpatialRules&,double dt);
+void finish_facing(MotionState&,const AttackMotionFacts&,const MotionPort&,const ActorSpatialRules&,double previous,double elapsed);
 }

@@ -8,7 +8,6 @@
 namespace nautilus {
 struct ActorMotionFacts;
 struct ActorMotionPort;
-struct MotionStep;
 // 权威世界的空间与物理端口；角色姿态、动作时钟和意图推进由 ActorSimulation 管理。
 class MovementSystem {
 public:

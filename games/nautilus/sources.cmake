@@ -14,7 +14,6 @@ set(NAUTILUS_SOURCES
     src/actor/actor_simulation.cpp
     src/actor/actor_prediction.cpp
     src/surface/actor_snapshot.cpp
-    src/actor/motion_controller.cpp
     src/actor/world_query.cpp
     src/systems/action_system.cpp
     src/controllers/player_controller.cpp

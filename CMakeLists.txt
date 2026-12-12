@@ -35,6 +35,7 @@ endif()
 
 # 角色、背包、装备、战斗、AI、经济模块均已实现。
 add_subdirectory(common)
+add_subdirectory(modules/movement)
 add_subdirectory(modules/actor)
 add_subdirectory(modules/simulation)
 add_subdirectory(modules/spatial)

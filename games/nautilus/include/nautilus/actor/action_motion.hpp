@@ -17,17 +17,4 @@ inline double stance_speed(uint32_t stance,bool aiming,double walk,double sprint
     if(aiming||stance==NAUTILUS_CROUCH||stance==NAUTILUS_GUARD)return crouch;
     return stance==NAUTILUS_SPRINT?sprint:walk;
 }
-inline double jump_launch_speed(bool air,double charge,double minimum,double maximum) noexcept {
-    return air?maximum:std::lerp(minimum,maximum,std::clamp(charge,0.,1.));
-}
-inline double dodge_progress(uint32_t command,double elapsed,double duration,std::span<const double> curve) noexcept {
-    const double t=std::clamp(elapsed/duration,0.,1.);
-    if(command==NAUTILUS_STEP_EVADE)return t*t*(3-2*t);
-    if(curve.empty())return 0;
-    const double x=t*(curve.size()-1);
-    const auto i=static_cast<std::size_t>(x);
-    return i+1==curve.size()?curve.back():std::lerp(curve[i],curve[i+1],x-i);
-}
-
-
 }

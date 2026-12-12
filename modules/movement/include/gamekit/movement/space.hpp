@@ -1,6 +1,8 @@
 #pragma once
-#include "nautilus/geometry.hpp"
-namespace nautilus {
+#include "gamekit/common/math.hpp"
+namespace gamekit::movement {
+using math::Vec3;
+using math::Pose;
 // position 是场景局部坐标；frame.origin 是同一场景中米制的物理点。
 // up 是物体/身体局部参考轴，不要求指向星球中心。
 struct SpatialFrame {Vec3 origin{},up{0,1,0};};

@@ -23,7 +23,6 @@ public:
     uint32_t actor_action_mode(const ActorRuntime& actor) const noexcept;
     double dodge_duration(const ActorRuntime& actor) const noexcept;
     double dodge_invulnerability(const ActorRuntime& actor) const noexcept;
-    double dodge_progress(const ActorRuntime& actor, double elapsed) const noexcept;
     nautilus_attack_state attack_state(const ActorRuntime& actor)const noexcept;
     double switch_phase(const ActorRuntime& actor)const noexcept{return switching(actor)?actor.state.equipment().timeline.progress():-1.;}
     const ActionPolicies& policies()const noexcept{return ctx_.action_policies_;}

@@ -1,14 +1,17 @@
-#include "nautilus/actor/motion_controller.hpp"
-#include "nautilus/actor/actor_runtime.hpp"
-#include "nautilus/actor/world_query.hpp"
+#include "gamekit/movement/controller.hpp"
 #include <limits>
 #include <stdexcept>
 #include <utility>
-namespace nautilus {
-bool MotionController::eligible(const ActorRuntime& a) noexcept {
-    return a.present()&&a.mode!=NAUTILUS_REST;
-}
-MotionContribution MotionController::consume_force(StatusState& st,Pose pose,double dt,const ActorSpatialRules& space) noexcept{
+
+namespace gamekit::movement {
+namespace {
+struct MotionPlan {
+    MotionContribution forced,primary;
+    Pose facing;
+    std::optional<Vec3> walk_forward;
+    bool waiting=false;
+};
+MotionContribution consume_force(Impulse& st,Pose pose,double dt,const ActorSpatialRules& space) noexcept{
     if(st.push_remaining_s<=1e-9||st.push_remaining_m<=1e-9)return {};
     const double slice=std::min(dt,st.push_remaining_s);
     const double distance=st.push_remaining_m*slice/st.push_remaining_s;
@@ -17,11 +20,10 @@ MotionContribution MotionController::consume_force(StatusState& st,Pose pose,dou
     st.push_direction=space.project(pose,st.push_direction);
     return {MotionSource::forced,st.push_direction,distance,slice,std::numeric_limits<double>::infinity(),false};
 }
-namespace {
-std::optional<MotionTarget> target_for(const ActorWorldQuery& world,const ActorRuntime& actor,ActorId id){
-    return world.target&&id?world.target(world.user,actor,id):std::nullopt;
+std::optional<MotionTarget> target_for(const MotionPort& port,uint64_t id){
+    return port.target&&id?port.target(port.user,id):std::nullopt;
 }
-void end_approach(ActorRuntime& actor,const std::optional<MotionTarget>& target,const ActorSpatialRules& space){
+void end_approach(MotionState& actor,const std::optional<MotionTarget>& target,const ActorSpatialRules& space){
     actor.attack_motion.remaining_m=0;actor.attack_motion.facing_from=actor.pose.f;
     if(target&&target->attackable&&space.distance(actor.pose.p,target->position)>.001)
         actor.attack_motion.facing_to=space.direction(actor.pose.p,target->position);
@@ -73,14 +75,14 @@ MotionPlan arbitrate(Pose pose,std::optional<Vec3> walk,const MotionIntent& in,D
     }else plan.walk_forward.reset();
     return plan;
 }
-Vec3 displacement(const MotionContribution& c,Pose pose,const ActorMotionPort& port){
+Vec3 displacement(const MotionContribution& c,Pose pose,const MotionPort& port){
     if(!c.active())return {};
     const auto speed=port.adjust_speed?port.adjust_speed(port.user,{pose.p,c.direction},c.distance_m/c.seconds):c.distance_m/c.seconds;
     return scale(c.direction,std::clamp(speed*c.seconds,-c.limit_m,c.limit_m));
 }
 // 武装、轻量角色与自身冲撞共用唯一一次米制位移提交。物理可按场景及身体选择实现。
-Vec3 submit_plan(ActorRuntime& actor,const MotionPlan& plan,const ActorMotionPort& port,
-    const ActorSpatialRules& space,double dt,bool controlled){
+Vec3 submit_plan(MotionState& actor,const MotionPlan& plan,const MotionPort& port,
+    const ActorSpatialRules& space,double dt,bool controlled,Impulse& force){
     const auto before=actor.pose;
     const auto forced_delta=displacement(plan.forced,before,port);
     const auto primary_delta=displacement(plan.primary,before,port);
@@ -91,16 +93,16 @@ Vec3 submit_plan(ActorRuntime& actor,const MotionPlan& plan,const ActorMotionPor
         const bool moved=port.submit(port.user,actor,{add(forced_delta,primary_delta),
             plan.primary.slide&&!plan.forced.active(),plan.primary.avoid&&!plan.forced.active(),keep_facing,launch},dt);
         actor.motion_feedback={plan.primary.active()?plan.primary.source:plan.forced.source,moved};
-        if(!controlled&&actor.mode==NAUTILUS_IDLE&&space.distance(before.p,actor.pose.p)<1e-5)
+        if(!controlled&&port.restore_idle_facing&&space.distance(before.p,actor.pose.p)<1e-5)
             actor.pose.f=space.transport(before.p,actor.pose.p,before.f);
     }
-    if(plan.forced.active())actor.status.push_direction=space.transport(before.p,actor.pose.p,plan.forced.direction);
+    if(plan.forced.active())force.push_direction=space.transport(before.p,actor.pose.p,plan.forced.direction);
     return primary_delta;
 }
 }
-bool MotionController::step(ActorRuntime& actor,ActorMotionInput input,const ActorMotionPort& port,const ActorWorldQuery& world,const ActorSpatialRules& space){
-    if(!eligible(actor))return false;
-    constexpr double dt=motion_step_s;
+bool step(MotionState& actor,ActorMotionInput input,Impulse& impulse,Steering* control,
+          const MotionPort& port,const ActorSpatialRules& space,double dt){
+    if(!std::isfinite(dt)||dt<=0)throw std::invalid_argument("运动步长必须为正");
     actor.motion_feedback={};
     auto autonomous=std::exchange(actor.autonomous_motion,{});
     if(actor.attack_motion.requested_facing){
@@ -109,7 +111,7 @@ bool MotionController::step(ActorRuntime& actor,ActorMotionInput input,const Act
     }
     if(!port.submit){actor.attack_motion.cancel();actor.requested_launch_velocity.reset();return false;}
     const auto before=actor.pose;
-    auto force=consume_force(actor.status,before,dt,space);
+    auto force=consume_force(impulse,before,dt,space);
     const auto& intent=input.intent;
     auto& dodge=input.dodge;
     const auto& attack=input.attack;
@@ -121,29 +123,29 @@ bool MotionController::step(ActorRuntime& actor,ActorMotionInput input,const Act
     bool waiting=false;
     std::optional<MotionTarget> target;
     if(actor.attack_motion.approaching()&&attack.active&&!intent.blocked&&!dodge.active()){
-        target=target_for(world,actor,attack.target);
+        target=target_for(port,attack.target);
         if(intent.walk||actor.detached())end_approach(actor,target,space);
         else if(force.active())waiting=true;
         else if(!target){
-            if(world.partial_world&&attack.target)waiting=true;
+            if(port.partial_world&&attack.target)waiting=true;
             else end_approach(actor,target,space);
         }else{
-            const auto relation=world.frame?space.relative(before,world.frame(world.user,actor),target->position,target->frame):SpatialRelation{};
-            const double gap=world.frame?space.approach_gap(relation,attack.stop_m):0.;
+            const auto relation=port.frame?space.relative(before,port.frame(port.user),target->position,target->frame):SpatialRelation{};
+            const double gap=port.frame?space.approach_gap(relation,attack.stop_m):0.;
             if(target->attackable&&target->visible&&gap>0&&relation.path_m<=attack.max_approach_m){
                 const double speed=intent.speed*intent.environment_scale;
-                const double pace=attack.preparing?speed*std::clamp(gap/.6,.35,1.):speed;
-                approach={MotionSource::approach,relation.direction,pace*dt,dt,std::min(gap+.01,actor.attack_motion.remaining_m),false};
+                const double pace=attack.preparing?speed*std::clamp(gap/std::max(1e-9,attack.slow_range_m),std::clamp(attack.min_speed_scale,0.,1.),1.):speed;
+                approach={MotionSource::approach,relation.direction,pace*dt,dt,std::min(gap+attack.arrival_margin_m,actor.attack_motion.remaining_m),false};
             }
             if(!approach.active())end_approach(actor,target,space);
         }
     }
-    const auto walk=actor.control&&input.continuous?actor.control->walk_forward_:std::optional<Vec3>{};
+    const auto walk=control&&input.continuous?control->walk_forward_:std::optional<Vec3>{};
     auto plan=arbitrate(actor.pose,walk,intent,dodge,force,approach,waiting,dt,space,autonomous);
-    const auto primary_delta=submit_plan(actor,plan,port,space,dt,input.continuous);
-    if(actor.control&&input.continuous){
-        actor.control->walk_forward_=plan.walk_forward?std::optional<Vec3>(space.transport(before.p,actor.pose.p,*plan.walk_forward)):std::nullopt;
-        if(dodge.command)actor.control->dodge_direction_=space.transport(before.p,actor.pose.p,dodge.direction);
+    const auto primary_delta=submit_plan(actor,plan,port,space,dt,input.continuous,impulse);
+    if(control&&input.continuous){
+        control->walk_forward_=plan.walk_forward?std::optional<Vec3>(space.transport(before.p,actor.pose.p,*plan.walk_forward)):std::nullopt;
+        if(dodge.command!=Curve::none)control->dodge_direction_=space.transport(before.p,actor.pose.p,dodge.direction);
     }
     if(approach.active()&&plan.primary.source==MotionSource::approach&&plan.primary.active()){
         const double progress=space.progress(before.p,actor.pose.p,plan.primary.direction);
@@ -157,23 +159,23 @@ bool MotionController::step(ActorRuntime& actor,ActorMotionInput input,const Act
     }
     return plan.waiting;
 }
-void MotionController::prepare_facing(ActorRuntime& actor,const AttackMotionFacts& attack,const ActorWorldQuery& world,const ActorSpatialRules& space,bool approaching){
-    if(!attack.active||actor.status.staggered()||approaching)return;
-    const auto target=target_for(world,actor,attack.target);
+void prepare_facing(MotionState& actor,const AttackMotionFacts& attack,const MotionPort& port,const ActorSpatialRules& space,double dt){
+    if(!attack.active)return;
+    const auto target=target_for(port,attack.target);
     if(actor.attack_motion.approaching())end_approach(actor,target,space);
     if(attack.preparing&&target){
         const double d=space.distance(actor.pose.p,target->position);
         if(target->attackable&&target->visible&&d>.001&&d<=attack.max_approach_m)
-            space.face(actor.pose,space.direction(actor.pose.p,target->position),attack.turn_speed*motion_step_s*3.);
+            space.face(actor.pose,space.direction(actor.pose.p,target->position),attack.turn_speed*dt*attack.turn_multiplier);
         actor.attack_motion.facing_from=actor.attack_motion.facing_to=actor.pose.f;
     }
 }
-void MotionController::finish_facing(ActorRuntime& actor,const AttackMotionFacts& attack,const ActorWorldQuery& world,const ActorSpatialRules& space,const AbilityTick& tick,bool approaching){
-    if(approaching||tick.serial!=actor.state.body().timeline.serial()||tick.elapsed<=tick.previous||
-        tick.previous>=attack.windup_s||attack.windup_s<=0)return;
-    const auto target=target_for(world,actor,attack.target);
+void finish_facing(MotionState& actor,const AttackMotionFacts& attack,const MotionPort& port,const ActorSpatialRules& space,double previous,double elapsed){
+    if(elapsed<=previous||
+        previous>=attack.windup_s||attack.windup_s<=0)return;
+    const auto target=target_for(port,attack.target);
     if(!target||!target->attackable)return;
-    const double t=std::clamp(tick.elapsed/attack.windup_s,0.,1.);
+    const double t=std::clamp(elapsed/attack.windup_s,0.,1.);
     actor.pose.f=space.blend(actor.pose,actor.attack_motion.facing_from,actor.attack_motion.facing_to,t);
 }
 }
