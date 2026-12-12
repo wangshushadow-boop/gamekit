@@ -96,11 +96,13 @@ jobs:
           test -x "$godot" && test -f "$project/project.godot"
           # 在全新导入目录中验证真实编辑器导入；不能用已导入目录复测掩盖首次崩溃。
           rm -rf "$project/.godot"
+          cmake -DPROJECT_DIR="$project" -P adapters/godot/nautilus/prepare_extensions.cmake
           if "$godot" --headless --path "$project" --editor --import; then
             :
           else
             status=$?
             rm -rf "$project/.godot"
+            cmake -DPROJECT_DIR="$project" -P adapters/godot/nautilus/prepare_extensions.cmake
             gdb --batch -ex 'set debuginfod enabled off' -ex run -ex 'thread apply all bt' --args "$godot" --headless --path "$project" --editor --import || true
             exit "$status"
           fi
@@ -115,6 +117,7 @@ jobs:
           cp build/godot/adapters/godot/nautilus/libnautilus_godot.so build/godot/games/nautilus/libnautilus_api.so "$project/bin/"
           cp -R build/godot/games/nautilus/data "$project/data"
           set -o pipefail
+          cmake -DPROJECT_DIR="$project" -P adapters/godot/nautilus/prepare_extensions.cmake
           "$godot" --headless --path "$project" --editor --import
           "$godot" --headless --path "$project" --script res://homestead_smoke.gd --quit-after 600 2>&1 | tee "$RUNNER_TEMP/nautilus-homestead.log"
           grep -F 'Nautilus Godot homestead smoke OK' "$RUNNER_TEMP/nautilus-homestead.log"

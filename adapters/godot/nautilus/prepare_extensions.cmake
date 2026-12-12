@@ -1,0 +1,16 @@
+get_filename_component(PROJECT_DIR "${PROJECT_DIR}" ABSOLUTE)
+# Godot 4.7.2 在编辑器首次扫描后动态注册扩展类，退出时可能崩溃。
+# 只生成启动所需的原生扩展清单，不复用编辑器扫描、脚本或资源导入缓存。
+if(NOT EXISTS "${PROJECT_DIR}/nautilus.gdextension")
+    message(FATAL_ERROR "未找到 Nautilus 扩展清单")
+endif()
+file(GLOB_RECURSE extensions RELATIVE "${PROJECT_DIR}" "${PROJECT_DIR}/*.gdextension")
+list(SORT extensions)
+set(manifest "")
+foreach(extension IN LISTS extensions)
+    if(NOT extension MATCHES "^\\.godot/")
+        string(APPEND manifest "res://${extension}\n")
+    endif()
+endforeach()
+file(MAKE_DIRECTORY "${PROJECT_DIR}/.godot")
+file(WRITE "${PROJECT_DIR}/.godot/extension_list.cfg" "${manifest}")

@@ -72,6 +72,7 @@ add_custom_target(nautilus_godot_project ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_BINARY_DIR}/source-art/ocean_normal" "${project_dir}/art/ocean_normal"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_BINARY_DIR}/source-art/forest_floor" "${project_dir}/art/forest_floor"
     COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare_models.cjs" "${GAMEKIT_GODOT_ART_TOOLS}" "${CMAKE_CURRENT_BINARY_DIR}/source-art" "${project_dir}/art"
+    COMMAND ${CMAKE_COMMAND} "-DPROJECT_DIR=${project_dir}" -P "${CMAKE_CURRENT_SOURCE_DIR}/prepare_extensions.cmake"
     DEPENDS nautilus_godot nautilus_api VERBATIM)
 
 if(WIN32)
