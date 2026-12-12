@@ -64,6 +64,17 @@ flowchart LR
 
 这四个模块彼此无构建或源码依赖。Spatial 和 Movement 只共用 common 的值类型和数学函数。Actor 和 Simulation 不需要 common。各模块独立测试工程不加载根 CMake、其他玩法模块、yaml-cpp、Jolt 或游戏资源。
 
+## 动作、战斗、AI 和物理的组合
+
+| 通用模块 | 状态所有者 | Nautilus 的职责 |
+| --- | --- | --- |
+| [Action](../modules/action/docs/design.md) | 每个角色的动作组持有时钟、授权标签与缓存 | 提供动作定义、实时标签和资源，提交业务结果 |
+| [Combat](../modules/combat/docs/design.md) | 纯计算，规则只读 | 采样接触，提供随机数，处理实际生命变化 |
+| [AI](../modules/ai/docs/design.md) | 纯计算，规则只读 | 收集候选、视线和阵营，保存追击记忆并提交命令 |
+| [Physics](../modules/physics/docs/design.md) | 每个场景独占一个 World | 提供地形、重力、运动请求和固定步长 |
+
+四个模块不互相链接。角色决策、资源扣除、伤害提交和碰撞回写的顺序由游戏编排。单模块快照只恢复该模块负责的状态。构建选项和测量方法见[独立接入](../examples/standalone/README.md)。
+
 ## 运行模式
 
 第一阶段：本地控制台 Demo 和原生 C++。第二阶段（有实际模块可演示时）：Three.js + WASM，通过批量状态快照和命令接口连接。多人在线时，权威模拟放在服务端，客户端仅做表现、插值及必要预测。网络协议、分布式架构、Unity/Unreal/Godot 适配均推迟，直到有真实需求。
@@ -139,7 +150,7 @@ Godot 输入层通过可注入时间的识别器把双击、长短按和持续�
 
 ## Action v0.1
 
-新增 `modules/action` 无依赖 C++20 模块，包含 Policy/Tags、Timeline、CancelWindow、PriorityBuffer 和 Controller。Nautilus 全身攻击及闪避采用同一个 Timeline 和共享缓冲，消除原来独立的 swing/dodge 时钟及双缓存。跳跃使用同一标签准入，落地仍由 Motion Provider 决定；游戏拥有具体攻击链、伤害、位移与资源扣除。`templates/action/policies.yaml` 定义游戏标签与缓存优先级，`templates/combat/actions.yaml` 定义武器时序和取消条件。当前实际使用一个全身互斥组，其他组可以独立实例化，未新增动画混合树或网络能力。原生和 WASM 共用头文件，现有游戏 C ABI 不变。
+Nautilus 通过 `Groups<ActorCommand,2>` 管理全身与换装时钟。攻击、闪身和翻滚共享全身组，换装使用独立组，两个组默认互斥。跳跃使用同一准入策略，落地由运动系统决定。游戏配置提供标签、优先级和动作时序。
 
 ### 移动表现叠加
 

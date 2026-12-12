@@ -12,7 +12,8 @@
 ```cpp
 #include "gamekit/combat/combat_calculator.hpp"
 using namespace gamekit::combat;
-Rule rule{COMBAT_ATTACK_MINUS_DEFENSE,100,1.8f,60,1,1,0,2};
+Rule rule{COMBAT_ATTACK_MINUS_DEFENSE,100,1.8f,60,1,1,0,2,COMBAT_OFFENSE_ALL,
+          {COMBAT_ARMOR,COMBAT_RESISTANCE,COMBAT_BLOCK}};
 AttackInput input{{COMBAT_HIT_GEOMETRY,0,1.5f,0,.5f},
                   {20,.5f},{5,0,0,.5f,.5f}};
 AttackResult result{};

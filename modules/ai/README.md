@@ -1,6 +1,6 @@
 # AI / 通用 AI 算法库
 
-C++20 无状态感知、选敌、行为评分、移动方向、矩形阵型与批量决策。独立于引擎及其他模块；YAML 规则加载可选。原生 `gamekit::ai`、`gamekit::ai_api` 与独立 ai.wasm。
+C++20 无状态感知、最近目标/最高威胁/加权选敌、行为评分、移动方向、矩形阵型与批量决策。独立于引擎及其他模块；YAML 规则加载可选。原生 `gamekit::ai`、`gamekit::ai_api` 与独立 ai.wasm。
 
 - [设计与契约](docs/design.md)
 - [C API](include/gamekit/ai/ai_api.h)

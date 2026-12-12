@@ -22,7 +22,7 @@ C++ 原生接口见 combat_calculator.hpp；C ABI 见 combat_api.h，数据结�
 
 ## 数据及计算契约
 
-YAML 字段与 CombatDefinition / Rule 逐级一致。defense_rule 字符串映射固定枚举；其他参数为数值。严格拒绝未知/重复/缺失字段、非法值及多文档；模板 ID 最多 63 个 ASCII 标识字符。规则拷贝可按具体攻击覆盖，不共享可变状态。
+YAML 字段与 CombatDefinition / Rule 逐级一致。规则必须声明 `stages` 和 `mitigation`。前者分别启用 hit、scale、critical，按固定次序执行。关闭命中时按命中处理，关闭倍率时用原始攻击力，关闭暴击时不触发暴击。Nautilus 的接触判定要求开启 hit。后者按列表顺序组合 armor、resistance、block，可省略任意项。空列表跳过减伤。阶段不可重复，C 接口未使用的尾项填零。旧调用方需按新版头文件重新编译并同步更新模板。严格拒绝未知/重复/缺失字段、非法值及多文档；模板 ID 最多 63 个 ASCII 标识字符。规则拷贝可按具体攻击覆盖，不共享可变状态。以下公式采用全部阶段和示例模板的减伤次序。
 
 - 命中：GEOMETRY 模式要求 distance_m <= range_m 且绝对 angle_deg <= half_angle_deg；EXTERNAL 模式使用 external_hit（0/1），忽略几何字段。两种模式均要求 hit_roll < hit_probability。输入距离、角度由调用者或引擎提供。
 - 原始伤害：attack × damage_multiplier × (暴击时 critical_multiplier，否则 1)。暴击条件 critical_roll < critical_rate。
@@ -35,7 +35,7 @@ YAML 字段与 CombatDefinition / Rule 逐级一致。defense_rule 字符串映�
 
 ## ABI 与接入
 
-Rule 32 字节，AttackInput 48（hit 0、damage 20、defense 28），AttackResult 28（error 0、hit 4、critical 8、blocked 12、raw_damage 16、damage_reduction 20、final_damage 24），EffectInput/Result 均 12，TargetQuery 28、TargetCandidate 16。WASM 使用 DataView 小端读取；原生使用头文件的结构布局和 ABI 断言。
+Rule 48 字节，AttackInput 48（hit 0、damage 20、defense 28），AttackResult 28（error 0、hit 4、critical 8、blocked 12、raw_damage 16、damage_reduction 20、final_damage 24），EffectInput/Result 均 12，TargetQuery 28、TargetCandidate 16。WASM 使用 DataView 小端读取；原生使用头文件的结构布局和 ABI 断言。
 
 Three.js：独立 combat.wasm 只收发值，不与 equipment.wasm 交换指针。业务从 Character 快照提取有效攻击与防御，计算后通过 Character API 提交实际生命变化。装备直接影响 Character 有效属性，Combat 不知道装备来源。
 Unreal：可由 GameplayEffectExecutionCalculation 或其他业务代码调用 C++/C ABI，GAS 负责属性写入、技能状态与时钟。Unity 可使用 P/Invoke，Godot 可使用 GDExtension。其他引擎未实际接入验证。

@@ -15,11 +15,11 @@
 | [角色](modules/character/README.md) | 命名属性、成长与资源 | 可独立构建与恢复 |
 | [背包](modules/inventory/README.md) | 多容器、堆叠与批量事务 | 可独立构建与恢复 |
 | [装备](modules/equipment/README.md) | 可配置槽位与属性修正描述 | 可独立构建与恢复 |
-| [动作](modules/action/README.md) | 生命周期、标签、取消窗口、优先级缓存 | v0.1，待验收 |
-| [战斗](modules/combat/README.md) | 独立命中、伤害、效果、批量计算 | v0.1 实现，待验收 |
-| [AI](modules/ai/README.md) | 感知、评分、方向、阵型、批量决策 | v0.1 实现，待验收 |
+| [动作](modules/action/README.md) | 多组互斥、标签、取消窗口、优先级缓存 | 可独立构建与恢复 |
+| [战斗](modules/combat/README.md) | 命中、倍率、暴击与有序减伤 | 无状态，可独立构建 |
+| [AI](modules/ai/README.md) | 感知、选敌、评分、方向、阵型、批量决策 | 无状态，可独立构建 |
 | [经济](modules/economy/README.md) | 货币、报价、结算与流水 | 可独立构建与恢复 |
-| [物理](modules/physics/README.md) | Jolt 碰撞世界、角色移动与刚体模拟 | 已接入 Nautilus 星球联机服务端 |
+| [物理](modules/physics/README.md) | 可替换碰撞世界、角色移动与刚体模拟 | 支持同一世界回滚，默认 Jolt |
 | [美术资源](assets/README.md) | 统一资源库与全局 ID | 19 个 CC0 模型已登记 |
 
 ## 工程目录
