@@ -21,6 +21,7 @@
             return this.withBuffer(8,p=>{check(this.wasm._inventory_create(this.context,slots,BigInt(weight),p));return this.view(p,8).getBigUint64(0,true);});
         }
         add(id,definition,quantity){return this.text(definition,p=>this.wasm._inventory_add(this.context,id,p,quantity));}
+        move(source,item,target,slot){return this.wasm._inventory_move_item(this.context,source,item,target,slot);}
         remove(id,item,quantity){return this.wasm._inventory_remove(this.context,id,item,quantity);}
         split(id,item,quantity){return this.withBuffer(8,p=>this.wasm._inventory_split(this.context,id,item,quantity,p));}
         merge(id,source,target){return this.wasm._inventory_merge(this.context,id,source,target);}
@@ -38,7 +39,7 @@
                 const v=this.view(p,info.used_slots*stride),result=[];
                 for(let i=0;i<info.used_slots;i++){
                     const o=i*stride, bytes=this.wasm.HEAPU8.subarray(p+o+24,p+o+88);
-                    result.push({id:v.getBigUint64(o,true),quantity:v.getUint32(o+8,true),max_stack:v.getUint32(o+12,true),unit_weight_g:v.getUint32(o+16,true),definition_id:new TextDecoder().decode(bytes.subarray(0,bytes.indexOf(0)))});
+                    result.push({id:v.getBigUint64(o,true),quantity:v.getUint32(o+8,true),max_stack:v.getUint32(o+12,true),unit_weight_g:v.getUint32(o+16,true),slot_index:v.getUint32(o+20,true),definition_id:new TextDecoder().decode(bytes.subarray(0,bytes.indexOf(0)))});
                 }
                 return result;
             }):[];

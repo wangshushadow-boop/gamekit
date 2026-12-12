@@ -14,6 +14,8 @@ int main(int argc,char** argv){
     CHECK(inventory_get_items(c,a,1,rows)==INVENTORY_BUFFER_TOO_SMALL && rows[0].id==0);
     CHECK(inventory_get_items(c,a,4,rows)==0 && rows[0].quantity==20 && !strcmp(rows[0].definition_id,"bread"));
     inventory_item_id id=rows[0].id,out=0;
+    CHECK(rows[1].slot_index==1&&inventory_move_item(c,a,id,a,3)==INVENTORY_OK);
+    CHECK(!inventory_get_items(c,a,4,rows)&&rows[0].slot_index==3);
     CHECK(inventory_transfer(c,a,b,id,6,&out)==INVENTORY_WEIGHT_LIMIT && out==0);
     CHECK(inventory_transfer(c,a,b,id,5,&out)==0 && out!=id);
     CHECK(inventory_get_items(c,b,4,rows)==0 && rows[0].id==out && rows[0].quantity==5);

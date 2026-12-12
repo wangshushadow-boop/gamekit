@@ -24,7 +24,7 @@ typedef struct inventory_info {
 } inventory_info;
 typedef struct inventory_item_snapshot {
     inventory_item_id id;
-    uint32_t quantity, max_stack, unit_weight_g, reserved;
+    uint32_t quantity, max_stack, unit_weight_g, slot_index;
     char definition_id[64];
 } inventory_item_snapshot;
 
@@ -37,6 +37,7 @@ inventory_error inventory_get_info(const inventory_context* context, inventory_i
 uint32_t inventory_get_item_stride(void);
 // 调用者分配缓冲区；不足时不写入，实际数量通过 get_info 获取。
 inventory_error inventory_get_items(const inventory_context* context, inventory_id id, uint32_t capacity, inventory_item_snapshot* out_items);
+inventory_error inventory_move_item(inventory_context*,inventory_id source,inventory_item_id item,inventory_id target,uint32_t slot);
 inventory_error inventory_add(inventory_context* context, inventory_id id, const char* definition_id, uint32_t quantity);
 inventory_error inventory_remove(inventory_context* context, inventory_id id, inventory_item_id item_id, uint32_t quantity);
 inventory_error inventory_split(inventory_context* context, inventory_id id, inventory_item_id item_id, uint32_t quantity, inventory_item_id* out_id);

@@ -70,13 +70,17 @@ inventory_error inventory_get_items(const inventory_context* c,inventory_id id,u
             auto d=c->manager.get_definition(i.definition_id);
             if(!d)return code(d.error);
             inventory_item_snapshot row{};
-            row.id=i.id; row.quantity=i.quantity; row.max_stack=d.value.max_stack; row.unit_weight_g=d.value.unit_weight_g;
+            row.id=i.id; row.slot_index=i.slot_index; row.quantity=i.quantity; row.max_stack=d.value.max_stack; row.unit_weight_g=d.value.unit_weight_g;
             std::copy(i.definition_id.begin(),i.definition_id.end(),row.definition_id);
             rows.push_back(row);
         }
         if(!rows.empty())std::copy(rows.begin(),rows.end(),out);
         return INVENTORY_OK;
     });
+}
+inventory_error inventory_move_item(inventory_context* c,inventory_id source,inventory_item_id item,inventory_id target,uint32_t slot){
+    if(!c)return INVENTORY_INVALID_ARGUMENT;
+    return guard([&]{return code(c->manager.move_item(source,item,target,slot));});
 }
 inventory_error inventory_add(inventory_context* c,inventory_id id,const char* definition_id,uint32_t quantity) {
     if (!c || !definition_id) return INVENTORY_INVALID_ARGUMENT;

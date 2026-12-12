@@ -7,7 +7,7 @@ const CharacterClient = require('../../../adapters/threejs/common/bindings/chara
     const site = path.resolve(process.argv[2] || 'build/web/site');
     const create = require(path.join(site,'character.js'));
     const m = await create({wasmBinary:fs.readFileSync(path.join(site,'character.wasm'))});
-    assert.equal(m._character_get_snapshot_stride(),80);
+    assert.equal(m._demo_character_get_snapshot_stride(),80);
     for (const n of [100,1000,10000]) {
         const client = new CharacterClient(m);
         try {
