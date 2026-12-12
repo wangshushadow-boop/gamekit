@@ -14,8 +14,7 @@ int main(int argc, char** argv) {
         std::string diagnostic;
         auto loaded = load_template(argv[1], &diagnostic);
         if (!loaded) {
-            std::cerr << diagnostic << '
-';
+            std::cerr << diagnostic << '\n';
             return 1;
         }
         rule = loaded.value.rule;
@@ -28,7 +27,6 @@ int main(int argc, char** argv) {
     AttackResult result{};
     if (resolve_attack(rule, input, result) != COMBAT_OK) return 1;
     std::cout << "命中 " << result.hit << " 原始伤害 " << result.raw_damage
-              << " 最终伤害 " << result.final_damage << '
-';
+              << " 最终伤害 " << result.final_damage << '\n';
     return 0;
 }

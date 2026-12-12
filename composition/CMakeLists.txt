@@ -22,6 +22,10 @@ if(BUILD_TESTING)
             "${GAMEKIT_ROOT}/modules/character/templates/example.yaml"
             "${GAMEKIT_ROOT}/modules/inventory/templates/example.yaml"
             "${GAMEKIT_ROOT}/modules/equipment/templates/example.yaml")
+        if(WIN32)
+            set_property(TEST composition.loadout_api PROPERTY ENVIRONMENT
+                "PATH=$<TARGET_FILE_DIR:gamekit::character_api>\;$<TARGET_FILE_DIR:gamekit::inventory_api>")
+        endif()
     endif()
 endif()
 
@@ -46,6 +50,10 @@ if(BUILD_TESTING)
         target_link_libraries(trade_api_test PRIVATE gamekit_trade_api)
         add_test(NAME composition.trade_api COMMAND trade_api_test
             "${GAMEKIT_ROOT}/modules/economy/templates/example.yaml" "${GAMEKIT_ROOT}/modules/inventory/templates/bread.yaml")
+        if(WIN32)
+            set_property(TEST composition.trade_api PROPERTY ENVIRONMENT
+                "PATH=$<TARGET_FILE_DIR:gamekit::economy_api>\;$<TARGET_FILE_DIR:gamekit::inventory_api>")
+        endif()
     endif()
 endif()
 

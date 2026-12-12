@@ -22,6 +22,5 @@ int main() {
         }
     }
     const auto elapsed = std::chrono::steady_clock::now() - start;
-    std::cout << "actions=" << completed << " ms=" << std::chrono::duration<double, std::milli>(elapsed).count() << '
-';
+    std::cout << "actions=" << completed << " ms=" << std::chrono::duration<double, std::milli>(elapsed).count() << '\n';
 }

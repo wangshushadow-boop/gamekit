@@ -36,7 +36,8 @@ int main(int argc,char** argv){
     for(unsigned i=0;i<count;++i){
         const character::CharacterId actor=i+1;
         CHECK(actors.create(actor,"worker")==CE::none);
-        auto bag=bags.create(1,50).value;
+        // 手套和矿石合计 60 克，只触发格位限制，避免同时超重。
+        auto bag=bags.create(1,60).value;
         auto wallet=market.create_wallet("token").value;
         CHECK(!market.deposit(request++,wallet,2));
         CHECK(gear.attach(actor,bag)==EE::none&&bags.add(bag,"glove",1)==IE::none);
@@ -50,7 +51,11 @@ int main(int argc,char** argv){
         CHECK(trade(request,ECONOMY_BUY)==ECONOMY_DELIVERY_REJECTED);
         CHECK(market.balance(wallet).value==2&&gear.equip(actor,hand,item)==EE::none);
         CHECK(trade(request,ECONOMY_BUY)==0&&trade(request++,ECONOMY_BUY)==0);
-        CHECK(gear.unequip(actor,hand)==EE::slots_full&&gear.get_loadout(actor).value.slots[hand].item==item);
+        CHECK(gear.unequip(actor,hand)==EE::slots_full);
+        CHECK(gear.get_loadout(actor).value.slots[hand].item==item);
+        const auto contents=bags.get_snapshot(bag).value;
+        CHECK(contents.items.size()==1&&contents.items.front().definition_id=="ore"&&contents.items.front().quantity==1);
+        CHECK(market.balance(wallet).value==0);
         CHECK(actors.get_snapshot(actor).value.effective_attributes.at("yield")==5+n);
         CHECK(trade(request++,ECONOMY_SELL)==0&&market.balance(wallet).value==2);
         CHECK(gear.unequip(actor,hand)==EE::none&&bags.get_snapshot(bag).value.items.front().id==item);

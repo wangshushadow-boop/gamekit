@@ -21,6 +21,5 @@ int main() {
     if (!actions.finish(body)) return 1;
     const auto next = actions.take(equipment);
     if (!next || !actions.start(equipment, *next, .1, rule, ready)) return 1;
-    std::cout << "active=" << actions.timeline(equipment).id() << '
-';
+    std::cout << "active=" << actions.timeline(equipment).id() << '\n';
 }

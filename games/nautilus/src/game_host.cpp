@@ -103,7 +103,7 @@ bool GameHost::move_drop(EntityId id,InstanceAddress source,InstanceAddress targ
     if(source==target||entity(id)!=EntityRecord{EntityKind::drop,source.instance_id}||
        !valid_drop(target.instance_id,{data.definition,data.quantity,placement}))return false;
     auto* destination=scenes_.active(target.instance_id)?&runtime(target.instance_id).cells_:nullptr;
-    if(destination)destination->put(id,Layer::drop,spatial_position(placement));
+    if(destination)destination->put(id,spatial_position(placement),Layer::drop);
     if(!entities_->transfer(id,{EntityKind::drop,source.instance_id},target.instance_id)){
         if(destination)destination->erase(id);
         return false;

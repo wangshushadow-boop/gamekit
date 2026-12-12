@@ -5,8 +5,7 @@
 #include <limits>
 #include <type_traits>
 
-#define CHECK(x) do { if (!(x)) { std::cerr << __LINE__ << ": " << #x << '
-'; std::exit(1); } } while (false)
+#define CHECK(x) do { if (!(x)) { std::cerr << __LINE__ << ": " << #x << '\n'; std::exit(1); } } while (false)
 using namespace gamekit::action;
 
 namespace {
@@ -107,6 +106,14 @@ void snapshots() {
 }
 
 int main() {
+    // 最后一条合法序号仍能执行，耗尽后拒绝重用旧序号。
+    Timeline clock;
+    const auto last=std::numeric_limits<std::uint64_t>::max();
+    CHECK(clock.restore({0,last-1,0,0}) && clock.start(1,1));
+    clock.advance(std::numeric_limits<double>::quiet_NaN());
+    CHECK(clock.serial()==last && clock.elapsed()==0);
+    clock.advance(2);
+    CHECK(clock.finish() && !clock.start(1,1) && clock.serial()==last);
     lifecycle();
     admission();
     snapshots();
