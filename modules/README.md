@@ -19,9 +19,9 @@
 
 | 模块 | 状态与职责 | 本轮结论 |
 | --- | --- | --- |
-| [Actor](actor/docs/design.md) | 实体注册表、编号索引和控制权绑定 | **部分符合**。可写行允许绕过编号登记，缺少带校验的整表恢复 |
-| [Simulation](simulation/docs/design.md) | 每个时间域独立维护时钟、预算及任务队列 | **部分符合**。预算校验和时钟恢复契约有缺口 |
-| [Movement](movement/docs/design.md) | 宿主持有运动状态，模块根据意图和世界查询推进 | **部分符合**。缺少提交回调时会消耗部分输入 |
+| [Actor](actor/docs/design.md) | 实体注册表、编号索引和控制权绑定 | 符合。编号只读，整表恢复校验身份、控制权并重建索引 |
+| [Simulation](simulation/docs/design.md) | 每个时间域独立维护时钟、预算及任务队列 | 符合。拒绝非法预算，按相同调度参数恢复时钟 |
+| [Movement](movement/docs/design.md) | 宿主持有运动状态，模块根据意图和世界查询推进 | 符合。先检查空间策略及提交端口，缺少回调时保留请求 |
 | [Spatial](spatial/docs/design.md) | 宿主提供实体和位置，网格按场景重建 | 符合。索引可重建，无需重复保存实体状态 |
 | [Character](character/docs/design.md) | 角色实例、属性、成长、资源与修正 | 符合。按角色捕获和恢复，快照通过写时复制隔离 |
 | [Inventory](inventory/docs/design.md) | 容器、物品实例、数量、位置和归属 | 符合。恢复时校验编号、格位、容量和重量，跨库存编号由宿主协调 |
@@ -32,13 +32,11 @@
 | [AI](ai/docs/design.md) | 无状态感知、选敌、行为评分和批量决策 | 符合。追击记忆、视线、阵营与命令执行由宿主负责 |
 | [Physics](physics/docs/design.md) | 每个场景独占物理世界，后端可替换 | 符合场景内回滚要求。Jolt 快照仅适用于同一世界且碰撞体结构未变的期间 |
 
-### 待补项与验收条件
+### 关键回归用例
 
-| 模块 | 已复现的行为 | 验收条件 |
-| --- | --- | --- |
-| Actor | 通过 `assign_id(0, 1)` 登记后，直接把 `registry[0].id` 改为 2，旧编号仍命中，新编号查不到 | 已登记编号只能经受控操作变更。恢复时拒绝重复编号、重建索引并校验控制权 |
-| Movement | 未提供 `MotionPort::submit` 时调用 `step`，接近目标的剩余 3 米和待执行的 1 米自主位移均被清零 | 在修改状态前检查必需回调，明确报告失败，保留未提交的运动请求 |
-| Simulation | `BudgetManager::begin` 接受 NaN 时间预算。50 Hz 时钟累计 15 ms 后，复制对象能继续推进，但没有显式校验并恢复该余量的接口 | 拒绝非法预算。恢复时校验频率和余量，恢复 15 ms 后再输入 5 ms 应恰好推进一步。线程和运行中的任务由宿主管理 |
+- [Actor](actor/tests/actor_test.cpp) 在编译期禁止直接改号和整行赋值。运行时验证替换、重复编号、非法控制权、恢复失败原表不变，以及独占组件的插入和移除。
+- [Movement](movement/tests/movement_test.cpp) 在缺少提交回调时保留位姿、起跳请求、接近预算、外力和自主位移。补齐提交端口后只推进一次。[游戏固定步测试](../games/nautilus/tests/actor_simulation_test.cpp) 同时检查输入队列和动作状态未被提前消费。
+- [Simulation](simulation/tests/simulation_test.cpp) 验证非法预算被拒绝、无效快照不污染现有时钟，以及 50 Hz 时钟恢复 15 ms 余量后再输入 5 ms 恰好推进一步。另用一万次变长输入对照连续推进与恢复后的结果。
 
 ## 如何复核
 
