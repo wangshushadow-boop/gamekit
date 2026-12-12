@@ -11,7 +11,7 @@ int main(){
         std::vector<double> times;
         for(int sample=0;sample<30;++sample){
             InventoryManager m;
-            if(m.register_template({1,"bread","面包","food",20,200,{}})!=InventoryError::none)return 1;
+            if(m.register_template({1,"bread","面包","food",20,200})!=InventoryError::none)return 1;
             auto start=Clock::now();
             for(int i=0;i<n;++i){
                 auto a=m.create(16,20000),b=m.create(16,20000);

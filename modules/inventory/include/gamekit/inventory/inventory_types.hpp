@@ -7,16 +7,12 @@ namespace gamekit::inventory {
 using InventoryId = std::uint64_t;
 using ItemId = std::uint64_t;
 
-struct Presentation {
-    std::string asset_id; // 美术资源 ID
-};
 // 与 YAML 逐级同名。
 struct ItemDefinition {
     std::uint32_t schema_version = 1;
     std::string id, name, category;
     std::uint32_t max_stack = 1;
     std::uint32_t unit_weight_g = 0; // 单件重量，克
-    Presentation presentation;
 };
 struct ItemInstance {
     ItemId id = 0;

@@ -11,8 +11,8 @@ using namespace gamekit::inventory;
 using E=InventoryError;
 int main(){
     InventoryManager m;
-    ItemDefinition bread{1,"bread","面包","food",20,200,{}};
-    ItemDefinition sword{1,"iron_sword","铁剑","weapon",1,1500,{}};
+    ItemDefinition bread{1,"bread","面包","food",20,200};
+    ItemDefinition sword{1,"iron_sword","铁剑","weapon",1,1500};
     // 独立库存并发分配与批量合成只共用序列，不能重用已发放的编号。
     auto sequence=std::make_shared<ItemIdSequence>();
     CHECK(sequence->initialize(1000));
@@ -120,5 +120,19 @@ int main(){
         }
         CHECK(total==100);
     }
+    InventoryManager fresh;
+    CHECK(fresh.register_template(bread)==E::none&&fresh.register_template(sword)==E::none);
+    auto saved=m.capture();
+    auto broken=saved;
+    broken.containers.at(x).weight_g++;
+    CHECK(fresh.restore(broken)==E::invalid_argument);
+    auto& nonempty=broken.containers.at(saved.containers.at(x).items.empty()?y:x);
+    nonempty.items.push_back(nonempty.items.front());
+    broken.containers.at(x).weight_g--;
+    CHECK(fresh.restore(broken)==E::invalid_item);
+    CHECK(fresh.restore(saved)==E::none);
+    CHECK(fresh.next_item_id()==m.next_item_id());
+    CHECK(fresh.get_snapshot(x).value.weight_g==m.get_snapshot(x).value.weight_g);
+    CHECK(fresh.create(2,0).value==saved.next_container);
     std::cout<<"inventory core passed\n";
 }

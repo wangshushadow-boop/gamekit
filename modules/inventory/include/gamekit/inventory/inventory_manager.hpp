@@ -29,6 +29,15 @@ public:
     InventoryManager():ids_(std::make_shared<ItemIdSequence>()){}
     explicit InventoryManager(std::shared_ptr<ItemIdSequence> ids)
         :ids_(ids?std::move(ids):std::make_shared<ItemIdSequence>()){}
+    struct Snapshot {
+        std::unordered_map<InventoryId,InventorySnapshot> containers;
+        std::unordered_set<InventoryId> reserved,claimed;
+        InventoryId next_container;
+        ItemId next_item;
+    };
+    Snapshot capture()const;
+    // 在已注册模板的空管理器恢复。跨域共享序列由宿主预先初始化。
+    InventoryError restore(Snapshot snapshot);
     InventoryError replace_template(ItemDefinition definition,bool validate_only);
     InventoryError register_template(ItemDefinition definition);
     Result<ItemDefinition> get_definition(std::string_view definition_id) const;

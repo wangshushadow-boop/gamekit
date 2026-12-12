@@ -9,7 +9,7 @@ int main(int argc,char** argv){
     auto dir=std::filesystem::path(argv[1]), tmp=std::filesystem::path(argv[2]);
     auto s=load_template(dir/"example.yaml"),b=load_template(dir/"bread.yaml");
     CHECK(s && b && s.value.id=="iron_sword" && s.value.max_stack==1 && s.value.unit_weight_g==1500);
-    CHECK(s.value.name=="铁剑" && s.value.category=="weapon" && s.value.presentation.asset_id=="weapon.iron_sword");
+    CHECK(s.value.name=="铁剑" && s.value.category=="weapon");
     CHECK(b.value.max_stack==20 && b.value.unit_weight_g==200);
     std::string base="schema_version: 1\nid: test\nname: Test\ncategory: food\nmax_stack: 20\nunit_weight_g: 200\n";
     auto test=[&](const std::string& data,bool expected){
