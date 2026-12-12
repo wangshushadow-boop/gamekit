@@ -20,7 +20,7 @@ class SurfaceCombatExecutor {
 public:
     SurfaceCombatExecutor(const Config& config,ActorRegistry& actors,gamekit::character::CharacterManager& characters,
         const InventorySystem& inventory,const WeaponSystem& weapons,const AbilitySystem& abilities,
-        const SpatialSystem& spatial,MovementSystem& movement,ActionSystem& actions,CombatSystem& rules,
+        SpatialSystem& spatial,MovementSystem& movement,ActionSystem& actions,CombatSystem& rules,
         const Planet& planet,const std::vector<nautilus_resource>& resources,
         const std::vector<nautilus_scenery>& scenery,const std::vector<nautilus_building>& buildings,
         const uint64_t& universe_tick,CombatEffects effects,SceneEntities entities)
@@ -30,7 +30,7 @@ public:
         universe_tick_(universe_tick),effects_(effects),entities_(std::move(entities)){}
     SurfaceCombatExecutor(const SurfaceCombatExecutor&)=delete;
     SurfaceCombatExecutor& operator=(const SurfaceCombatExecutor&)=delete;
-    ~SurfaceCombatExecutor(){for(const auto& a:arrows_)entities_.retire(a.flight.id,EntityKind::projectile);}
+    ~SurfaceCombatExecutor(){for(const auto& a:arrows_)retire_projectile(a.flight.id);}
     void replace_geometry(CombatGeometry candidate,bool validate_only);
     void load_geometry(const std::filesystem::path& root);
     void validate_pose_sampler()const{validate_pose_sampler(ability_system_);}
@@ -80,7 +80,7 @@ private:
     const InventorySystem& inventory_system_;
     const WeaponSystem& weapon_system_;
     const AbilitySystem& ability_system_;
-    const SpatialSystem& spatial_system_;
+    SpatialSystem& spatial_system_;
     MovementSystem& movement_system_;
     ActionSystem& action_system_;
     CombatSystem& combat_system_;
@@ -94,6 +94,7 @@ private:
     std::map<ActorId,BladeHistory> blade_history_;
     std::vector<Arrow> arrows_;
     bool advancing_arrows_=false;
+    void retire_projectile(EntityId id);
     SceneEntities entities_;
     CombatGeometry geometry_;
     nautilus_pose_sampler pose_sampler_=nullptr;

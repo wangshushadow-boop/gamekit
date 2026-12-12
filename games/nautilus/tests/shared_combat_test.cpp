@@ -24,10 +24,11 @@ int main(int argc,char** argv){
         CHECK(definition);
         CHECK(characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     }
+    SceneEntities entities;
     ActorRegistry actors(5);actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};
     const char* factions[]={"settlers","raiders","settlers","raiders","settlers"};
     for(size_t i=0;i<actors.size();++i){
-        const auto id=characters.create(i==4?"nautilus_beast":"nautilus_player",factions[i]);
+        const auto id=characters.create_with_id(entities.spawn(i==4?EntityKind::monster:EntityKind::npc),i==4?"nautilus_beast":"nautilus_player",factions[i]);
         CHECK(id);actors.assign_id(i,id.value);
         sync_surface_motion(actors[i]);actors[i].kind=i==4?NAUTILUS_BEAST:NAUTILUS_PLAYER; // 人形测试复用现有模板，不生成新游戏内容
     }
@@ -48,7 +49,8 @@ int main(int argc,char** argv){
     CHECK(characters.get_snapshot(raider.id).value.effective_attributes.attack==
           characters.get_snapshot(player.id).value.effective_attributes.attack);
     CHECK(inventory.worn_for(target.id,0)==0);
-    SystemScheduler scheduler;Profiler profiler;SpatialSystem spatial(config,scheduler,profiler);
+    SystemScheduler scheduler;Profiler profiler;CellGrid cells(scheduler.config().cell_m,config.radius);
+    SpatialSystem spatial(config,scheduler,profiler,cells);
     spatial.rebuild(actors,{},{});spatial.refresh_obstacles({},{},{});
     Planet planet(root,NAUTILUS_FOREST,42,config.radius);
     MovementSystem movement(config,spatial,actors,characters,planet);
@@ -61,12 +63,12 @@ int main(int argc,char** argv){
     ActionSystem actions(config,actors,characters,inventory,weapons,abilities,
         load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects,surface_spatial_rules(config.radius));
     ports.actions=&actions;
-    std::vector<nautilus_resource> resources;const std::vector<nautilus_scenery> scenery;const std::vector<nautilus_building> buildings;
+    std::vector<nautilus_resource> resources;std::vector<nautilus_scenery> scenery;const std::vector<nautilus_building> buildings;
     uint64_t tick=1;
     CombatEffects combat_effects{&ports,[](void*,size_t){},
         [](void* u,ActorId source,ActorId target){static_cast<Ports*>(u)->actions->submit_ability({NAUTILUS_PRIMARY_ACTION,target,{},source});},
         [](void*,uint32_t){},[](void*,const nautilus::ActorRuntime&,const nautilus_resource&){return false;},[](void*,const nautilus::ActorRuntime&,size_t){}};
-    SurfaceCombatExecutor battle(config,actors,characters,inventory,weapons,abilities,spatial,movement,actions,rules,planet,resources,scenery,buildings,tick,combat_effects,SceneEntities{});
+    SurfaceCombatExecutor battle(config,actors,characters,inventory,weapons,abilities,spatial,movement,actions,rules,planet,resources,scenery,buildings,tick,combat_effects,entities);
     ports.battle=&battle;
     battle.load_geometry(root);
     actions.set_world_query(battle.world_query());
@@ -128,6 +130,7 @@ int main(int argc,char** argv){
     for(int i=0;i<100&&!battle.arrow_count();++i)step_actor(archer,.02);
     CHECK(battle.arrow_count()==1&&actions.execution(archer).kind==AbilityKind::projectile);
     nautilus_arrow npc_arrow{};battle.read_arrows({&npc_arrow,1});
+    CHECK(cells.find(npc_arrow.id)->layer==Layer::projectile);
     CHECK(dot(archer.combat->action_direction_,npc_arrow.direction)>.999);
     for(int i=0;i<3;++i)step_actor(archer,.02);CHECK(battle.arrow_count()==1); // 同一动作实例只发射一次
     // 箭矢命中时按受击者的位置召集同阵营，追击实际射手。
@@ -136,13 +139,14 @@ int main(int argc,char** argv){
     const auto firing_pose=archer.pose;
     archer.pose=place(6,-1,config.radius);spatial.update_actor(actors,archer);
     const std::array<nautilus_scenery,1> cover{{{place(4,-1,config.radius).p,.7,NAUTILUS_SCENERY_ROCK,0}}};
-    spatial.invalidate_obstacles();spatial.refresh_obstacles(cover,{},{});
+    spatial.invalidate_obstacles();scenery.assign(cover.begin(),cover.end());spatial.refresh_obstacles(scenery,{},{});
     for(int i=0;i<100&&battle.arrow_count();++i)battle.advance_arrows(.02);
+    CHECK(!cells.find(npc_arrow.id));
     CHECK(target.target_id==archer.id&&beast.target_id==archer.id&&beast.mode==NAUTILUS_CHASE);
     CHECK(spatial.distance(target.pursuit.clue.p,archer.pose.p)>2);
     CHECK(spatial.distance(target.pursuit.clue.p,firing_pose.p)<2);
     CHECK(beast.pursuit.retaliating&&in_enemy_view(beast.pose,beast.pursuit.clue.p));
-    spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
+    spatial.invalidate_obstacles();scenery.clear();spatial.refresh_obstacles(scenery,{},{});
     archer.pose=firing_pose;spatial.update_actor(actors,archer);
     SignificanceSystem significance;
     NpcStep pursuit{actors,characters,config,scheduler,significance,abilities,actions.status_rules(),
@@ -161,14 +165,14 @@ int main(int argc,char** argv){
     // 遮挡后移动射手，追击记忆不能跟着墙后的真实位置移动。
     const auto seen=archer.pose;
     const std::array<nautilus_scenery,1> rock{{{place(0,-1,config.radius).p,1.,NAUTILUS_SCENERY_ROCK,0}}};
-    spatial.invalidate_obstacles();spatial.refresh_obstacles(rock,{},{});
+    spatial.invalidate_obstacles();scenery.assign(rock.begin(),rock.end());spatial.refresh_obstacles(scenery,{},{});
     archer.pose=place(2,-1.5,config.radius);spatial.update_actor(actors,archer);
     ++pursuit.tick;step_pursuit();
     CHECK(beast.pursuit.lost&&spatial.distance(beast.pursuit.clue.p,seen.p)<.001);
-    spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
+    spatial.invalidate_obstacles();scenery.clear();spatial.refresh_obstacles(scenery,{},{});
     ++pursuit.tick;step_pursuit();
     CHECK(!beast.pursuit.lost&&spatial.distance(beast.pursuit.clue.p,archer.pose.p)<.001);
-    spatial.invalidate_obstacles();spatial.refresh_obstacles(rock,{},{});
+    spatial.invalidate_obstacles();scenery.assign(rock.begin(),rock.end());spatial.refresh_obstacles(scenery,{},{});
     ++pursuit.tick;step_pursuit();
     pursuit.tick+=uint64_t(config.enemy_search_duration_s/.02)+1;
     step_pursuit();
@@ -177,7 +181,7 @@ int main(int argc,char** argv){
     step_pursuit();
     CHECK(beast.mode==NAUTILUS_RETURN&&!beast.target_id&&!beast.pursuit.target);
     CHECK(beast.last_enemy==archer.id&&std::string_view(beast.disengage_reason)=="失去视线，搜索超时");
-    spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
+    spatial.invalidate_obstacles();scenery.clear();spatial.refresh_obstacles(scenery,{},{});
     archer.pose=seen;spatial.update_actor(actors,archer);
     CHECK(!raider.pursuit.retaliating&&!player.pursuit.retaliating);
     archer.controller={ControllerKind::ai,0,0};
@@ -406,7 +410,7 @@ int main(int argc,char** argv){
     pursuers.load_rules(root);
     pursuers.collect_weapon_intents(pursuit);
     CHECK(target.pursuit.target==raider.id);
-    spatial.invalidate_obstacles();spatial.refresh_obstacles(rock,{},{});
+    spatial.invalidate_obstacles();scenery.assign(rock.begin(),rock.end());spatial.refresh_obstacles(scenery,{},{});
     raider.pose=place(2,-2,config.radius);spatial.update_actor(actors,raider);
     ++pursuit.tick;step_pursuit();pursuers.collect_weapon_intents(pursuit);
     CHECK(target.pursuit.lost&&spatial.distance(target.pursuit.clue.p,raider.pose.p)<.001);
@@ -415,7 +419,7 @@ int main(int argc,char** argv){
     CHECK(raider.present());
     raider.controller={ControllerKind::player,2,2};
     // 人形主动发现后，时间和距离必须同时达标才能因距离脱战。
-    spatial.invalidate_obstacles();spatial.refresh_obstacles({},{},{});
+    spatial.invalidate_obstacles();scenery.clear();spatial.refresh_obstacles(scenery,{},{});
     target.set_mode(NAUTILUS_IDLE);target.ai_goal_valid=false;
     raider.pose=place(-1,-1,config.radius);spatial.update_actor(actors,raider);
     target.pose.f=toward(target.pose.p,raider.pose.p);
@@ -436,8 +440,11 @@ int main(int argc,char** argv){
     const auto old_id=archer.id;
     inventory.release_actor(old_id);CHECK(inventory.worn_for(old_id,0)==0);
     CHECK(characters.destroy(old_id)==ch::CharacterError::none);
-    const auto replacement=characters.create("nautilus_player","raiders");CHECK(replacement);
+    entities.retire(old_id,EntityKind::npc);
+    CHECK(cells.erase(old_id));
+    const auto replacement=characters.create_with_id(entities.spawn(EntityKind::npc),"nautilus_player","raiders");CHECK(replacement);
     actors.assign_id(3,replacement.value);
+    spatial.update_actor(actors,actors[3]);
     CHECK(!actions.submit_ability({NAUTILUS_PRIMARY_ACTION,target.id,{},old_id}));
     CHECK(inventory.worn_for(player.id,0)==NAUTILUS_GEAR_SWORD+1);
     return 0;

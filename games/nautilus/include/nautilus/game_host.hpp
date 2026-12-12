@@ -34,7 +34,7 @@ public:
     bool create_player(uint64_t id,std::string login_key={});
     std::optional<EntityRecord> entity(EntityId id)const{return entities_->lookup(id);}
     EntityId character_entity(uint64_t id)const{return directory_.characters().at(id).entity_id;}
-    struct Drop {std::string definition;uint32_t quantity;ScenePlacement placement;};
+    using Drop=WorldDrop;
     EntityId spawn_drop(InstanceAddress owner,Drop data);
     const Drop* drop(EntityId id)const;
     bool move_drop(EntityId id,InstanceAddress source,InstanceAddress target,ScenePlacement placement);
@@ -144,7 +144,7 @@ private:
     std::map<uint64_t,AssetTransaction> asset_transactions_;
     std::map<uint64_t,std::map<uint64_t,uint64_t>> asset_receipt_index_; // 从唯一日志重建，不单独存档
     std::vector<uint64_t> simulation_transactions_;
-    SceneManager scenes_{root_,directory_,rules_,tick_,item_ids_,entities_};
+    SceneManager scenes_{root_,directory_,rules_,tick_,item_ids_,entities_,drops_};
     std::optional<Binding> local_; // 仅本地表现选择
 };
 }

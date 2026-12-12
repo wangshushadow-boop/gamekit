@@ -210,10 +210,7 @@ std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::pat
 }
 
 void SurfaceScene::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
-    if(path=="templates/performance.yaml"){
-        SystemScheduler next(load_performance_config(root/path));
-        if(!validate_only){scheduler_=next;world_system_.rebuild_spatial();world_system_.refresh_obstacles();}
-    }else if(path=="templates/lod.yaml"){
+    if(path=="templates/lod.yaml"){
         SignificanceSystem next(load_lod_config(root/path));
         if(!validate_only)significance_=next;
     }else if(path=="templates/action/policies.yaml"){

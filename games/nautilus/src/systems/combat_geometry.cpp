@@ -120,6 +120,16 @@ CombatGeometry CombatGeometry::parse(const YAML::Node& n){
     return g;
 }
 const BladeProfile* CombatGeometry::blade(std::string_view id)const noexcept{auto i=blades_.find(id);return i==blades_.end()?nullptr:&i->second;}
+double CombatGeometry::lateral_extent(bool include_shields)const noexcept{
+    double extent=0;
+    for(auto body:bodies_)extent=std::max(extent,body.radius);
+    // 挂点相对角色原点偏移和各变换轴长度均不超过 10 米/倍。
+    if(include_shields)for(const auto& [name,s]:shields_){
+        const auto reach=std::abs(s.center.x)+std::abs(s.center.y)+std::abs(s.center.z)+s.half.x+s.half.y+s.half.z;
+        extent=std::max(extent,10.+10.*reach);
+    }
+    return extent;
+}
 const ShieldProfile* CombatGeometry::shield(std::string_view id)const noexcept{auto i=shields_.find(id);return i==shields_.end()?nullptr:&i->second;}
 const Vec3* CombatGeometry::projectile_origin(std::string_view id)const noexcept{auto i=projectile_origins_.find(id);return i==projectile_origins_.end()?nullptr:&i->second;}
 double CombatGeometry::contact_phase(std::string_view id)const noexcept{auto i=phases_.find(id);return i==phases_.end()?.48:i->second;}

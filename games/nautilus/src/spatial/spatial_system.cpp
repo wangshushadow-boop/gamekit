@@ -108,22 +108,26 @@ void SpatialSystem::refresh_obstacles(std::span<const nautilus_scenery> scenery,
     if(scheduler_.config().dirty_obstacles&&!obstacles_dirty_)return;
     profiler_.rebuild();
     obstacles_.clear();max_obstacle_radius_=0;
-    obstacle_index_.clear(scheduler_.config().cell_m);
+    cells_.clear(Layer::scenery);
+    scenery_count_=scenery.size();resource_count_=resources.size();
     obstacles_.reserve(4*(scenery.size()+resources.size()+buildings.size()));
     const auto add=[&](Vec3 p,double r){
         p=scale(p,config_.radius);
-        if(scheduler_.config().spatial_index)obstacle_index_.update(obstacles_.size()/4,p);
         max_obstacle_radius_=std::max(max_obstacle_radius_,r);
         obstacles_.insert(obstacles_.end(),{p.x,p.y,p.z,r});
     };
     yard_fences_.clear();
     for(const auto& s:scenery){
+        const auto slot=yard_fences_.size();
+        cells_.put(CellGrid::geometry|slot,Layer::scenery,s.p,slot);
         yard_fences_.push_back(s.kind==NAUTILUS_SCENERY_YARD_FENCE);
         add(s.p,s.radius_m);
     }
     // 资源冷却不改变足迹；建造和拆除在动作处理后同一固定步生效。
     for(const auto& r:resources)add(r.p,resource_radius(r.kind));
     for(const auto& b:buildings)add(b.p,building_radius(b.kind));
+    // 同一步新建或恢复的建筑已经入格，碰撞缓存刷新前查询也要覆盖其半径。
+    for(const auto& def:config_.home.buildings)max_obstacle_radius_=std::max(max_obstacle_radius_,def.radius_m);
     obstacles_dirty_=false;
 }
 bool SpatialSystem::clear_footprint(Vec3 p,double radius)const noexcept{
@@ -197,7 +201,8 @@ void SpatialSystem::move_vertical(ActorRuntime& actor,double dt)const{
     // 跳到一半停在栏杆上时托住角色，走离栏杆后再自然落地。
     if(previous_height>=1.&&surface_height(actor)<1.){
         const auto foot=scale(actor.pose.p,config_.radius);
-        for(size_t i=0;i<yard_fences_.size();++i){
+        for(const auto& hit:cells_.nearby(actor.pose.p,max_obstacle_radius_+config_.player_radius_m,layer(Layer::scenery))){
+            const auto i=hit.slot;
             if(!yard_fences_[i])continue;
             const auto* o=obstacles_.data()+4*i;
             const Vec3 delta{foot.x-o[0],foot.y-o[1],foot.z-o[2]};

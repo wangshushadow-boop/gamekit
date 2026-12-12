@@ -7,7 +7,7 @@
 
 namespace nautilus::lan {
 struct InterestRules {
-    double near_m, mid_m, enter_m, leave_m, cell_m;
+    double near_m, mid_m, enter_m, leave_m;
     unsigned near_ticks, mid_ticks, far_ticks, combat_hold_ticks, snapshot_rows, motion_rows;
 };
 InterestRules load_interest_rules(const std::filesystem::path& file);
@@ -16,14 +16,14 @@ InterestRules load_interest_rules(const std::filesystem::path& file);
 struct InterestWorld {
     const InterestRules& rules;
     double radius,near2,mid2,enter2,leave2;
-    SpatialHash grid;
+    const CellGrid& grid;
     std::vector<nautilus_actor> actors;
     std::vector<nautilus_motion_collider> colliders;
     std::unordered_map<uint64_t,size_t> indices,combat_indices;
     std::unordered_map<uint64_t,std::vector<uint64_t>> enemies;
     std::vector<nautilus_actor_combat_frame> combat;
 
-    InterestWorld(const InterestRules& config,double planet_radius):rules(config),radius(planet_radius),grid(config.cell_m){
+    InterestWorld(const InterestRules& config,const CellGrid& cells):rules(config),radius(cells.radius()),grid(cells){
         auto chord2=[&](double meters){
             const double chord=2*std::sin(std::min(std::numbers::pi,meters/radius)*.5);
             return chord*chord+1e-12;
@@ -36,10 +36,9 @@ struct InterestWorld {
     void index_actors(){
         for(size_t i=0;i<actors.size();++i){
             indices.emplace(actors[i].id,i);
-            grid.update(i,scale(actors[i].p,radius));
         }
     }
-    InterestWorld(SurfaceScene& game,const InterestRules& config):InterestWorld(config,game.radius()){
+    InterestWorld(SurfaceScene& game,const InterestRules& config):InterestWorld(config,game.cells()){
         std::vector<std::pair<ActorId,ActorId>> targets;
         game.network_actors(actors,targets,&colliders);
         index_actors();
@@ -69,7 +68,9 @@ struct Interest {
         const auto& rules=world.rules;
         const auto p=world.actors.at(world.indices.at(self)).p;
         std::vector<size_t> nearby;
-        world.grid.near(scale(p,world.radius),rules.leave_m+1e-6,nearby);
+        for(const auto& hit:world.grid.within(p,rules.leave_m,layer(Layer::actor))){
+            if(auto it=world.indices.find(hit.id);it!=world.indices.end())nearby.push_back(it->second);
+        }
         std::unordered_set<uint64_t> fighting;
         if(auto it=world.enemies.find(self);it!=world.enemies.end())fighting.insert(it->second.begin(),it->second.end());
         std::erase_if(fighting_until,[&](const auto& entry){return entry.second<tick;});

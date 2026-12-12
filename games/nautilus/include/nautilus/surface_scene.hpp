@@ -250,11 +250,10 @@ private:
     void collect_lightweight_intents(double dt);
     PlanetGeneration generation_;
     Config& config_=domain_.profile_;
-    SystemScheduler scheduler_;
     SignificanceSystem significance_;
     uint64_t focus_actor_=0;
     mutable Profiler profiler_;
-    SpatialSystem spatial_system_{config_,scheduler_,profiler_};
+    SpatialSystem spatial_system_{config_,scheduler_,profiler_,cells_};
     GroupRules group_rules_;
     AbilitySystem ability_system_;
     WeaponSystem weapon_system_;

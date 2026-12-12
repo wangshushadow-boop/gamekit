@@ -1,4 +1,6 @@
 #pragma once
+#include "nautilus/spatial/spatial_hash.hpp"
+#include "nautilus/core/system_scheduler.hpp"
 #include "nautilus/scene_message.hpp"
 #include "nautilus/character_domain.hpp"
 #include "nautilus/organizations.hpp"
@@ -12,10 +14,15 @@ public:
     virtual ~SceneRuntime()=default;
     virtual uint64_t tick()const noexcept=0;
     virtual uint64_t movement_ack(uint64_t session)const=0;
+    const CellGrid& cells()const noexcept{return cells_;}
     SceneKind kind()const noexcept{return kind_;}
 protected:
     SceneRuntime(SceneKind kind,const std::filesystem::path& root,Config profile,ItemIds ids)
-        :domain_(root,std::move(profile),std::move(ids)),kind_(kind){}
+        :scheduler_(load_performance_config(root/"templates/performance.yaml")),
+         cells_(scheduler_.config().cell_m,kind==SceneKind::surface?profile.radius:0,scheduler_.config().spatial_index),
+         domain_(root,std::move(profile),std::move(ids)),kind_(kind){}
+    SystemScheduler scheduler_;
+    CellGrid cells_;
     CharacterDomain domain_;
 private:
     friend class GameHost;

@@ -103,6 +103,7 @@ void ActorLifecycleSystem::respawn(size_t index){
         require(characters_.destroy(old_id)==ch::CharacterError::none,"destroy actor");
         actors_.assign_id(index,replacement);
         next.commit();
+        spatial_system_.cells().erase(old_id);
         world_.entities().retire(old_id,generated_kind(a.kind));
     }
     // 重生刷新落点，极端拥挤时保留原巢穴。

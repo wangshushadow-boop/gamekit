@@ -39,7 +39,7 @@ bool SurfaceScene::insert_resident(CharacterState& character,const std::optional
     // 已驻留角色按创建顺序排列，临时 NPC 不参与持久身份索引。
     const auto boundary=std::find_if(actors_.begin(),actors_.end(),[](const auto& row){return !row.character;});
     actors_.insert(std::move(actor),static_cast<size_t>(boundary-actors_.begin()));
-    spatial_system_.rebuild_actors(actors_);
+    spatial_system_.sync_actors(actors_);
     return true;
 }
 bool SurfaceScene::mount_character(uint64_t id,const std::optional<ScenePlacement>& placement,ControllerKind kind){
@@ -103,9 +103,10 @@ void SurfaceScene::erase_resident(ActorRuntime& actor)noexcept{
             other.state.body().buffer.clear();
     }
 
+    cells_.erase(actor_id);
     actors_.erase(actor_id);
     online_slots_.clear();
-    spatial_system_.rebuild_actors(actors_);
+    spatial_system_.sync_actors(actors_);
 }
 bool SurfaceScene::unmount_character(uint64_t id)noexcept{
     auto* actor=resident_actor(id);

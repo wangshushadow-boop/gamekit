@@ -31,6 +31,7 @@ public:
     const ShieldProfile* shield(std::string_view id)const noexcept;
     const Vec3* projectile_origin(std::string_view id)const noexcept;
     BodyProfile body(uint32_t kind)const noexcept{return bodies_[kind<3?kind:0];}
+    double lateral_extent(bool include_shields)const noexcept;
     double contact_phase(std::string_view clip)const noexcept;
     double phase(std::string_view clip,double elapsed,double windup,double duration)const noexcept{
         return phase_at(elapsed,windup,duration,contact_phase(clip));

@@ -22,20 +22,22 @@ std::optional<Pose> MovementSystem::player_spawn()const{
     const double radius=config_.player_radius_m;
     const double spacing=2*radius+.08;
     const auto center=Pose{};
-    if(spatial_.clear_footprint(center.p,radius)&&std::none_of(actors_.begin(),actors_.end(),[&](const auto& other){
-        return other.present()&&spatial_.distance(center.p,other.pose.p)<radius+body_radius(other.kind)+.04;
-    }))return center;
+    const auto available=[&](Vec3 p){
+        if(!spatial_.clear_footprint(p,radius))return false;
+        for(auto i:spatial_.actors_near(p,radius+max_body_radius()+.04,actors_.size())){
+            const auto& other=actors_[i];
+            if(other.present()&&spatial_.distance(p,other.pose.p)<radius+body_radius(other.kind)+.04)return false;
+        }
+        return true;
+    };
+    if(available(center.p))return center;
     for(double offset=spacing;offset<std::numbers::pi*config_.radius;offset+=spacing){
         const double circumference=2*std::numbers::pi*config_.radius*std::sin(offset/config_.radius);
         const int samples=std::max(8,static_cast<int>(circumference/spacing));
         for(int i=0;i<samples;++i){
             const double a=i*2*std::numbers::pi/samples;
             auto candidate=place(offset*std::sin(a),-offset*std::cos(a),config_.radius);
-            if(!spatial_.clear_footprint(candidate.p,radius))continue;
-            const bool occupied=std::any_of(actors_.begin(),actors_.end(),[&](const auto& other){
-                return other.present()&&spatial_.distance(candidate.p,other.pose.p)<radius+body_radius(other.kind)+.04;
-            });
-            if(occupied)continue;
+            if(!available(candidate.p))continue;
             candidate.f=transport_tangent(Pose{}.p,candidate.p,Pose{}.f);
             return candidate;
         }

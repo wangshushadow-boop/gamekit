@@ -15,18 +15,33 @@ Vec3 normalized(Vec3 v){const double n=std::hypot(v.x,v.y,v.z);return n>1e-9?sca
 
 SurfaceCombatExecutor::ArrowContact SurfaceCombatExecutor::trace_arrow(ActorId source,Vec3 origin,Vec3 direction,double length,bool include_shields) const{
     WorldRayTrace ray(origin,direction,length);
-    for(const auto& actor:actors_){
+    // 将射线覆盖的空间保守投影到球面。对任意非零向量 a、b，单位方向的弦长
+    // 不超过 2|a-b|/|a|。高空和近地共用同一粗筛，精确接触仍在三维空间求解。
+    const double radial=std::sqrt(dot(origin,origin));
+    const auto center=radial>1e-9?scale(origin,1/radial):Vec3{0,1,0};
+    const auto reach=[&](double extent){
+        return 2*config_.radius*(radial>1e-9?std::min(1.,(length+extent)/radial):1.);
+    };
+    for(auto i:spatial_system_.actors_near(center,reach(geometry_.lateral_extent(include_shields)),actors_.size())){
+        const auto& actor=actors_[i];
         if(actor.mode==NAUTILUS_REST||!action_system_.can_attack(source,actor.id))continue;
         ray.actor(actor.id,hurt_body(actor),include_shields?guard_shape(actor,scale(direction,-1)):std::nullopt);
     }
-    for(const auto& s:scenery_)ray.obstacle(scale(s.p,config_.radius+planet_.height(s.p)),s.p,s.radius_m,scenery_height(s));
-    for(const auto& r:resources_){
-        const double radius=spatial_system_.resource_radius(r.kind);
-        ray.obstacle(scale(r.p,config_.radius+planet_.height(r.p)),r.p,radius,resource_height(r.kind,radius));
-    }
-    for(const auto& b:buildings_){
-        const double radius=spatial_system_.building_radius(b.kind);
-        ray.obstacle(scale(b.p,config_.radius+planet_.height(b.p)),b.p,radius,building_height(radius));
+    const auto mask=layer(Layer::scenery)|layer(Layer::resource)|layer(Layer::building);
+    for(const auto& hit:spatial_system_.cells().nearby(center,reach(spatial_system_.obstacle_extent()),mask)){
+        const auto base=scale(hit.position,config_.radius+planet_.height(hit.position));
+        if(hit.layer==Layer::scenery){
+            const auto& s=scenery_.at(hit.slot);
+            ray.obstacle(base,s.p,s.radius_m,scenery_height(s));
+        }else if(hit.layer==Layer::resource){
+            const auto& r=resources_.at(hit.slot);
+            const double radius=spatial_system_.resource_radius(r.kind);
+            ray.obstacle(base,r.p,radius,resource_height(r.kind,radius));
+        }else{
+            const auto& b=buildings_.at(hit.slot);
+            const double radius=spatial_system_.building_radius(b.kind);
+            ray.obstacle(base,b.p,radius,building_height(radius));
+        }
     }
     ray.terrain(ray_terrain_distance(origin,direction,ray.contact().distance,config_.radius,[this](Vec3 up){return planet_.height(up);}));
     const auto& contact=ray.contact();
@@ -59,6 +74,8 @@ void SurfaceCombatExecutor::loose_arrow(const ActorRuntime& player,const Ability
     SceneEntities::Reservation arrow(entities_,EntityKind::projectile);
     arrows_.push_back({{arrow.id(),origin,direction},source_id,projectile.speed_mps*std::lerp(projectile.min_speed_factor,1.,charge),
         action_system_.attack_range(player),combat.attack_damage_scale_*std::lerp(projectile.min_damage_factor,projectile.max_damage_factor,charge),combat.attack_impact_scale_,source.attack,combat.attack_debug_.serial,combat.attack_gear_,0.,projectile.embedded_s});
+    try{spatial_system_.cells().put(arrow.id(),Layer::projectile,normalized(origin));}
+    catch(...){arrows_.pop_back();throw;}
     arrow.commit();
 }
 
@@ -78,6 +95,7 @@ void SurfaceCombatExecutor::advance_arrows(double dt){
         if(!source){arrow.remaining=0;continue;}
         const auto contact=trace_arrow(arrow.source,flight.p,flight.direction,step);
         flight.p=along(flight.p,flight.direction,contact.distance);
+        spatial_system_.cells().put(flight.id,Layer::projectile,normalized(flight.p));
         arrow.remaining-=step;
         if(contact.hit)arrow.remaining=0;
         if(contact.actor){
@@ -95,16 +113,20 @@ void SurfaceCombatExecutor::advance_arrows(double dt){
     }
     std::erase_if(arrows_,[&](const Arrow& arrow){
         if(arrow.remaining>0||arrow.embedded_s>0)return false;
-        entities_.retire(arrow.flight.id,EntityKind::projectile);return true;
+        retire_projectile(arrow.flight.id);return true;
     });
 }
 
+void SurfaceCombatExecutor::retire_projectile(EntityId id){
+    spatial_system_.cells().erase(id);
+    entities_.retire(id,EntityKind::projectile);
+}
 void SurfaceCombatExecutor::retire_actor(ActorId source)noexcept{
     combat_system_.retire_actor(source);blade_history_.erase(source);
     if(!advancing_arrows_){
         std::erase_if(arrows_,[&](const Arrow& a){
             if(a.source!=source)return false;
-            entities_.retire(a.flight.id,EntityKind::projectile);return true;
+            retire_projectile(a.flight.id);return true;
         });
         return;
     }

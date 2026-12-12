@@ -13,12 +13,15 @@ constexpr size_t max_bushes=4096;
 constexpr uint64_t max_friendship=9007199254740991ULL; // 客户端可精确表示的整数上限
 }
 void WorldSystem::interact(const ActorRuntime& player){
-    for(const auto& rabbit:actors_)if(rabbit.home_rabbit&&rabbit.mode!=NAUTILUS_REST&&
-        distance(player.pose.p,rabbit.pose.p)<config_.reach&&assets_.owned_count(player.id,"nautilus_berry")){
-        if(assets_.take_item(player.id,"nautilus_berry")){
-            friendship_=std::min(friendship_+1,max_friendship);say(NAUTILUS_FED);
+    for(auto i:spatial_system_.actors_near(player.pose.p,config_.reach,actors_.size())){
+        const auto& rabbit=actors_[i];
+        if(rabbit.home_rabbit&&rabbit.mode!=NAUTILUS_REST&&
+           distance(player.pose.p,rabbit.pose.p)<config_.reach&&assets_.owned_count(player.id,"nautilus_berry")){
+            if(assets_.take_item(player.id,"nautilus_berry")){
+                friendship_=std::min(friendship_+1,max_friendship);say(NAUTILUS_FED);
+            }
+            return;
         }
-        return;
     }
     auto it=bushes_.end();
     for(auto i:spatial_system_.bushes_near(player.pose.p,config_.reach,bushes_.size()))if(bushes_[i].ready==0&&distance(player.pose.p,bushes_[i].p)<config_.reach){it=bushes_.begin()+i;break;}
@@ -31,17 +34,24 @@ void WorldSystem::plant(const ActorRuntime& player){
     if(!player.acting_player_id()){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
     if(!assets_.owned_count(player.id,"nautilus_berry")&&!assets_.owned_count(player.id,"nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
     const auto p=player.pose.p;
-    const bool near_building=std::any_of(buildings().begin(),buildings().end(),[&](const auto& b){return distance(p,b.p)<building_radius(b.kind)+.55;});
-    if(water_at(p)||near_building||std::any_of(bushes_.begin(),bushes_.end(),[&](const auto& b){return distance(p,b.p)<1.3;})){say(NAUTILUS_TOO_CLOSE);return;}
+    if(water_at(p)){say(NAUTILUS_TOO_CLOSE);return;}
+    const auto range=std::max(1.3,spatial_system_.obstacle_extent()+.55);
+    for(const auto& hit:spatial_system_.cells().nearby(p,range,layer(Layer::building)|layer(Layer::bush))){
+        const double gap=hit.layer==Layer::bush?1.3:building_radius(buildings().at(hit.slot).kind)+.55;
+        if(distance(p,hit.position)<gap){say(NAUTILUS_TOO_CLOSE);return;}
+    }
     if(bushes_.size()>=max_bushes){say(NAUTILUS_GARDEN_FULL);return;}
     // 先预留内存再消耗物品，失败不会丢失浆果。
     bushes_.reserve(bushes_.size()+1);active_bushes_.reserve(active_bushes_.size()+1);
     SceneEntities::Reservation bush(entities_,EntityKind::bush);
-    if(assets_.take_item(player.id,"nautilus_seed")||assets_.take_item(player.id,"nautilus_berry")){
-        bushes_.push_back({p,config_.regrow,bush.id()});bush.commit();active_bushes_.push_back(bushes_.size()-1);
-        spatial_system_.append_bush(bushes_.size()-1,p);
-        say(NAUTILUS_PLANTED);
-    }
+    spatial_system_.cells().put(bush.id(),Layer::bush,p,bushes_.size());
+    bool paid=false;
+    try{paid=assets_.take_item(player.id,"nautilus_seed")||assets_.take_item(player.id,"nautilus_berry");}
+    catch(...){spatial_system_.cells().erase(bush.id());throw;}
+    if(!paid){spatial_system_.cells().erase(bush.id());return;}
+    bushes_.push_back({p,config_.regrow,bush.id()});bush.commit();
+    active_bushes_.push_back(bushes_.size()-1);
+    say(NAUTILUS_PLANTED);
 }
 void WorldSystem::initialize(){
     if(!resources_.empty()||!bushes_.empty()||!scenery_.empty())throw std::logic_error("world already initialized");
@@ -91,12 +101,14 @@ void WorldSystem::collect_resource(const ActorRuntime& player,size_t index){
 }
 bool WorldSystem::clear_building_site(Vec3 p,double radius)const{
     if (water_at(p) || distance(p, Pose{}.p) < radius + .5) return false;
-    for (const auto& s : scenery())
-        if (distance(p, s.p) < s.radius_m + radius + .1) return false;
-    for (const auto& node : resources())
-        if (distance(p, node.p) < resource_radius(node.kind) + radius + .1) return false;
-    for (const auto& bush : bushes())
-        if (distance(p, bush.p) < .55 + radius) return false;
+    const auto mask=layer(Layer::scenery)|layer(Layer::resource)|layer(Layer::bush);
+    const auto range=radius+std::max(.55,spatial_system_.obstacle_extent()+.1);
+    for(const auto& hit:spatial_system_.cells().nearby(p,range,mask)){
+        double gap=.55;
+        if(hit.layer==Layer::scenery)gap=scenery_.at(hit.slot).radius_m+.1;
+        if(hit.layer==Layer::resource)gap=resource_radius(resources_.at(hit.slot).kind)+.1;
+        if(distance(p,hit.position)<radius+gap)return false;
+    }
     return true;
 }
 uint32_t WorldSystem::craft(const ActorRuntime& player,uint32_t kind){
@@ -149,11 +161,14 @@ bool WorldSystem::restore_progress(const PlanetProgress& world){
     if(!validate_progress(world))return false;
     // 仅在新建候选会话上恢复；失败时上层丢弃候选，不污染活动星球。
     friendship_=world.friendship;bushes_=world.bushes;
-    if(!construction_.restore(world)||!restore_facilities(world))return false;
     for(size_t i=0;i<resources_.size();++i){
         resources_[i].id=world.resource_ids[i];
         resources_[i].ready=world.resource_ready[i];
     }
-    rebuild_spatial();refresh_obstacles();return true;
+    // 先恢复地物，再逐个校验建筑与已入格对象的间距。
+    rebuild_spatial();refresh_obstacles();
+    if(!construction_.restore(world)||!restore_facilities(world))return false;
+    spatial_system_.invalidate_obstacles();
+    refresh_obstacles();return true;
 }
 }

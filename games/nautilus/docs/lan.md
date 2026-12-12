@@ -86,7 +86,9 @@ Godot 在构建后按装备、挂点与动画导出 65 个局部姿态。服务�
 
 ### 距离订阅
 
-每个活动地表实例维护独立的空间哈希。玩家、NPC 和动物按地表弧长订阅，设置在 `templates/network_interest.yaml`，服务端启动时读取。
+服务端直接读取当前实例的 Cell 网格。网格边长由 `templates/performance.yaml` 的 `cell_m` 统一控制。订阅距离和发送预算由服务端启动时读取的 `templates/network_interest.yaml` 控制。
+
+宇宙、室内和副本按三维直线距离决定进入与离开。每次投影中，`players` 和 `residents` 只包含订阅范围内的在线玩家，`online_count` 仍统计本实例全部在线玩家。地表玩家、NPC 和动物按球面弧长订阅，按下表分频。
 
 | 接收者与角色的关系 | 默认角色状态频率 |
 | --- | --- |

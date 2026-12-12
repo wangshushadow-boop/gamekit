@@ -18,6 +18,11 @@ struct CartesianPose {
     }
 };
 using ScenePlacement=std::variant<SurfacePose,CartesianPose>;
+struct WorldDrop {std::string definition;uint32_t quantity;ScenePlacement placement;};
+inline Vec3 spatial_position(const ScenePlacement& placement){
+    if(auto* surface=std::get_if<SurfacePose>(&placement))return surface->pose.p;
+    return std::get<CartesianPose>(placement).position;
+}
 inline bool valid_surface_placement(const SurfacePose& p)noexcept{
     const auto& m=p.motion;
     return valid_pose(p.pose)&&std::isfinite(m.height_m)&&m.height_m>=0&&m.height_m<=1e6&&

@@ -8,6 +8,7 @@ set(NAUTILUS_SOURCES
     src/character_domain.cpp src/surface_residents.cpp
     src/core/system_scheduler.cpp
     src/core/scene_executor.cpp
+    src/spatial/cell_grid.cpp
     src/spatial/spatial_index.cpp
     src/spatial/spatial_system.cpp
     src/actor/actor_runtime.cpp

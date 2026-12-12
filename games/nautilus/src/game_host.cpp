@@ -83,8 +83,11 @@ bool GameHost::valid_drop(uint64_t instance,const Drop& data)const{
 EntityId GameHost::spawn_drop(InstanceAddress owner,Drop data){
     if(!directory_.valid_address(owner)||instance_busy(owner.instance_id)||!valid_drop(owner.instance_id,data))return 0;
     const auto id=entities_->create(EntityKind::drop,owner.instance_id);
-    try{drops_.emplace(id,std::move(data));}
-    catch(...){entities_->retire(id,{EntityKind::drop,owner.instance_id});throw;}
+    try{
+        auto it=drops_.emplace(id,std::move(data)).first;
+        if(scenes_.active(owner.instance_id))
+            runtime(owner.instance_id).cells_.put(id,Layer::drop,spatial_position(it->second.placement));
+    }catch(...){drops_.erase(id);entities_->retire(id,{EntityKind::drop,owner.instance_id});throw;}
     return id;
 }
 const GameHost::Drop* GameHost::drop(EntityId id)const{
@@ -96,14 +99,22 @@ bool GameHost::move_drop(EntityId id,InstanceAddress source,InstanceAddress targ
     if(it==drops_.end()||!directory_.valid_address(source)||!directory_.valid_address(target)||
        instance_busy(source.instance_id)||instance_busy(target.instance_id))return false;
     auto& data=it->second;
-    if(!valid_drop(target.instance_id,{data.definition,data.quantity,placement})||
-       !entities_->transfer(id,{EntityKind::drop,source.instance_id},target.instance_id))return false;
+    if(source==target||entity(id)!=EntityRecord{EntityKind::drop,source.instance_id}||
+       !valid_drop(target.instance_id,{data.definition,data.quantity,placement}))return false;
+    auto* destination=scenes_.active(target.instance_id)?&runtime(target.instance_id).cells_:nullptr;
+    if(destination)destination->put(id,Layer::drop,spatial_position(placement));
+    if(!entities_->transfer(id,{EntityKind::drop,source.instance_id},target.instance_id)){
+        if(destination)destination->erase(id);
+        return false;
+    }
+    if(scenes_.active(source.instance_id))runtime(source.instance_id).cells_.erase(id);
     data.placement=placement;
     return true;
 }
 bool GameHost::destroy_drop(EntityId id,InstanceAddress owner){
     if(!directory_.valid_address(owner)||instance_busy(owner.instance_id)||
        !entities_->retire(id,{EntityKind::drop,owner.instance_id}))return false;
+    if(scenes_.active(owner.instance_id))runtime(owner.instance_id).cells_.erase(id);
     drops_.erase(id);return true;
 }
 bool GameHost::create_player(uint64_t id,std::string key){
@@ -320,7 +331,21 @@ void GameHost::apply_rules(const std::filesystem::path& root,const std::string& 
         }
         return;
     }
-    scenes_.apply_rules(root,path,validate_only);
+    if(path=="templates/performance.yaml"){
+        const auto config=load_performance_config(root/path);
+        if(validate_only)return;
+        // 在帧间一次性发布新网格，保留全部图层和在途实体。
+        std::vector<std::pair<SceneRuntime*,CellGrid>> prepared;
+        scenes_.for_each_active([&](uint64_t id){
+            auto& scene=runtime(id);
+            auto& cells=prepared.emplace_back(&scene,scene.cells_).second;
+            cells.configure(config.cell_m,config.spatial_index);
+        });
+        for(auto& [scene,cells]:prepared){
+            scene->cells_=std::move(cells);
+            scene->scheduler_=SystemScheduler(config);
+        }
+    }else scenes_.apply_rules(root,path,validate_only);
     if(!validate_only){
         if(path=="world.yaml")detached_.set_creation_profile(load_config(root/path));
         root_=root;

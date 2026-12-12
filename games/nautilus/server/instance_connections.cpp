@@ -49,25 +49,38 @@ void write_session(Projection& out,const InstanceConnection& p,const GameHost& u
 }
 
 // 非球面空间共享一套局部坐标投影，角色编号、位置和确认序号都来自本实例已执行的固定步。
-void send_cartesian(const GameHost& world,const SceneRuntime& scene,const std::vector<InstanceConnection*>& peers){
+void send_cartesian(const GameHost& world,const SceneRuntime& scene,const std::vector<InstanceConnection*>& peers,const InterestRules& rules){
     struct Row {uint64_t id; CartesianPose pose;};
-    std::vector<Row> rows;
+    std::unordered_map<EntityId,CartesianPose> online;
     for(const auto* peer:peers){
         const auto id=peer->player.binding.character_id;
-        rows.push_back({world.character_entity(id),std::get<CartesianPose>(world.character_location(id).value().placement)});
+        online.emplace(world.character_entity(id),std::get<CartesianPose>(world.character_location(id).value().placement));
     }
     for(auto* peer:peers){
         auto& p=*peer;
         if(p.frames.busy())continue;
+        const auto self=world.character_entity(p.player.binding.character_id);
+        const auto center=online.at(self).position;
+        std::vector<Row> rows;
+        std::unordered_map<EntityId,Subscription> members;
+        for(const auto& hit:scene.cells().within(center,rules.leave_m,layer(Layer::actor))){
+            const auto it=online.find(hit.id);
+            if(it==online.end())continue;
+            const auto delta=sub(center,hit.position);
+            if(!p.interest.members.contains(hit.id)&&dot(delta,delta)>rules.enter_m*rules.enter_m)continue;
+            rows.push_back({hit.id,it->second});
+            members.try_emplace(hit.id);
+        }
+        p.interest.members.swap(members);
         Projection out;
         out.map([&]{
             write_session(out,p,world);
-            out.field("self",world.character_entity(p.player.binding.character_id));
+            out.field("self",self);
             out.field("seat",p.player.owner?1:2);
             out.field("tick",scene.tick());
             out.field("ack",scene.movement_ack(p.player.binding.session));
             out.field("result",p.player.result);
-            out.field("online_count",rows.size());
+            out.field("online_count",online.size());
             out.rows("players",rows,[&](const auto& row){out.value(row.id);});
             out.rows("residents",rows,[&](const auto& row){out.row(row.id,row.pose.position,row.pose.forward);});
         });
@@ -204,7 +217,7 @@ void publish_instance(GameHost& world,uint64_t id,const std::vector<InstanceConn
     const auto& scene=world.instance_view(id);
     const bool due=scene.tick()%2==0||std::any_of(peers.begin(),peers.end(),[](auto* p){return p->needs_map;});
     if(scene.kind()!=SceneKind::surface){
-        if(ready&&due)send_cartesian(world,scene,peers);
+        if(ready&&due)send_cartesian(world,scene,peers,rules.interest);
         return;
     }
     auto& surface=world.surface_scene(id);

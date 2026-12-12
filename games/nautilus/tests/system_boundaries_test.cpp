@@ -21,10 +21,11 @@ int main(int argc,char** argv){
     const std::filesystem::path root(argv[1]);
     const auto config=load_config(root/"world.yaml");
     SystemScheduler scheduler;Profiler profiler;
-    SpatialSystem spatial(config,scheduler,profiler);
+    CellGrid cells(scheduler.config().cell_m,config.radius);
+    SpatialSystem spatial(config,scheduler,profiler,cells);
     ActorRegistry actors(2);actors[0].ensure_input();actors[0].ensure_ability();actors[0].controller={ControllerKind::player,1,1};actors.assign_id(0,1);actors.assign_id(1,2);
     actors[1].pose=place(20,0,config.radius);
-    const std::vector<nautilus_bush> bushes{{actors[1].pose.p,0}};
+    const std::vector<nautilus_bush> bushes{{actors[1].pose.p,0,3}};
     spatial.rebuild(actors,bushes,{});
     CHECK(spatial.actors_near(actors[0].pose.p,1,2)==std::vector<size_t>{0});
     CHECK(spatial.bushes_near(actors[1].pose.p,1,1)==std::vector<size_t>{0});
@@ -108,7 +109,8 @@ int main(int argc,char** argv){
     AbilitySystem abilities;abilities.load(root);
     WeaponSystem weapons;weapons.load(root,abilities);
     CombatSystem rules(42);rules.load_rules(root);
-    SpatialSystem combat_spatial(config,scheduler,profiler);combat_spatial.rebuild(combat_actors,{},{});
+    CellGrid combat_cells(scheduler.config().cell_m,config.radius);
+    SpatialSystem combat_spatial(config,scheduler,profiler,combat_cells);combat_spatial.rebuild(combat_actors,{},{});
     ActionEffects effects{nullptr,nullptr,
         [](void*,const ActorCommand&){},[](void*,uint32_t){}};
     ActionSystem actions(config,combat_actors,characters,inventory,weapons,abilities,
@@ -177,6 +179,7 @@ int main(int argc,char** argv){
     ActorLifecycleSystem lifecycle(config,planet,combat_actors,characters,inventory,actions,battle,combat_spatial,world);
     const auto old_id=combat_actors[1].id;
     lifecycle.respawn(1);
+    CHECK(!combat_cells.find(old_id)&&combat_cells.find(combat_actors[1].id));
     CHECK(combat_actors[1].id!=old_id&&!combat_actors.index_of(old_id));
     CHECK(combat_actors[1].mode==NAUTILUS_IDLE&&combat_actors.index_of(combat_actors[1].id)==1);
     CHECK(inventory.worn_item_for(player.value,0)==held&&assets.instance_quickbar(combat_actors[0]).slots[1]==held);

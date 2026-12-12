@@ -4,7 +4,7 @@
 
 using namespace nautilus::lan;
 namespace {
-constexpr InterestRules rules{30,80,150,165,100,2,5,10,100,64,32};
+constexpr InterestRules rules{30,80,150,165,2,5,10,100,64,32};
 void check(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
 nautilus_actor actor(uint64_t id,double meters,double radius){
     nautilus_actor row{};
@@ -13,8 +13,10 @@ nautilus_actor actor(uint64_t id,double meters,double radius){
     return row;
 }
 void boundary(){
-    InterestWorld world(rules,256);
+    nautilus::CellGrid cells(4,256);
+    InterestWorld world(rules,cells);
     world.actors={actor(1,0,256),actor(2,30,256),actor(3,80,256),actor(4,150,256),actor(5,166,256)};
+    for(auto& a:world.actors)cells.put(a.id,nautilus::Layer::actor,a.p);
     world.index_actors();
     Interest set;
     const std::unordered_set<uint64_t> online{1,2,4,5};
@@ -31,7 +33,7 @@ void boundary(){
     check(counts[2]==50&&counts[3]==20&&counts[4]==10,"delivery cadence");
     auto move=[&](double meters,unsigned tick){
         world.actors[3]=actor(4,meters,256);
-        world.grid.update(3,nautilus::scale(world.actors[3].p,256));
+        cells.put(4,nautilus::Layer::actor,world.actors[3].p);
         set.select(world,1,tick,online);
     };
     move(165,104);
@@ -53,13 +55,15 @@ void boundary(){
     check(!set.members.contains(5),"combat expiry");
 }
 void load(size_t count,bool dense){
-    InterestWorld world(rules,256);
+    nautilus::CellGrid cells(4,256);
+    InterestWorld world(rules,cells);
     std::unordered_set<uint64_t> online;
     for(size_t i=0;i<count;++i){
         const double arc=dense?double(i%20):2*std::numbers::pi*world.radius*i/count;
         world.actors.push_back(actor(i+1,arc,world.radius));
         online.insert(i+1);
     }
+    for(auto& a:world.actors)cells.put(a.id,nautilus::Layer::actor,a.p);
     world.index_actors();
     std::vector<Interest> views(count);
     // 30 个模拟步覆盖最密场景首轮入场，再核对每个接收方的预算与公平性。

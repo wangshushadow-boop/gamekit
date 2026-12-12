@@ -35,9 +35,15 @@ private:
             if(!value||!value->valid())return false;
             pose=*value;
         }
-        return controller<=ControllerKind::ai&&residents_.emplace(id,Resident{pose,controller}).second;
+        if(controller>ControllerKind::ai||!residents_.emplace(id,Resident{pose,controller}).second)return false;
+        cells_.put(domain_.find(id)->actor,Layer::actor,pose.position);
+        return true;
     }
-    bool unmount_character(uint64_t id)noexcept override{return residents_.erase(id)!=0;}
+    bool unmount_character(uint64_t id)noexcept override{
+        if(!residents_.erase(id))return false;
+        cells_.erase(domain_.find(id)->actor);
+        return true;
+    }
     bool set_controller(uint64_t id,ControllerKind next)override{
         auto& r=residents_.at(id);
         if(r.session||next>ControllerKind::ai)return false;
@@ -87,7 +93,10 @@ private:
         for(auto& [id,r]:residents_){
             auto next=r.pose;
             next.position=add(next.position,scale(r.velocity,.02*frame.steps));
-            if(next.valid())r.pose=next;
+            if(next.valid()){
+                cells_.put(domain_.find(id)->actor,Layer::actor,next.position);
+                r.pose=next;
+            }
         }
     }
 };

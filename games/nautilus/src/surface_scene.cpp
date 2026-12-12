@@ -14,7 +14,7 @@ namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 }
 SurfaceScene::SurfaceScene(const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation,ItemIds ids,SceneEntities entities)
-    :SceneRuntime(SceneKind::surface,root,load_config(root/"world.yaml",generation.world),std::move(ids)),generation_(generation),scheduler_(load_performance_config(root/"templates/performance.yaml")),significance_(load_lod_config(root/"templates/lod.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),planet_(root,style,seed,config_.radius,generation.terrain),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),action_effects(),surface_spatial_rules(config_.radius)),planet_id_(planet_id),
+    :SceneRuntime(SceneKind::surface,root,load_config(root/"world.yaml",generation.world),std::move(ids)),generation_(generation),significance_(load_lod_config(root/"templates/lod.yaml")),group_rules_(load_group_rules(root/"templates/action/groups.yaml")),planet_(root,style,seed,config_.radius,generation.terrain),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),action_effects(),surface_spatial_rules(config_.radius)),planet_id_(planet_id),
      world_system_(config_,scheduler_,spatial_system_,planet_,actors_,player_assets_,messages_,std::move(entities)),
      environment_system_(root,style,planet_.seed(),planet_id_,scheduler_){
     set_time(0);
@@ -32,8 +32,11 @@ SurfaceScene::SurfaceScene(const std::filesystem::path& root,uint32_t seed,uint6
     actor_lifecycle_.initialize_actors();
     actor_lifecycle_.spawn_wildlife();
     actor_lifecycle_.spawn_combatants(root,generation.actors);
-    world_system_.rebuild_spatial();
-    world_system_.refresh_obstacles();
+    // 恢复时等持久实体编号全部装入，再一次性建立索引。
+    if(!world_system_.entities().restoring()){
+        world_system_.rebuild_spatial();
+        world_system_.refresh_obstacles();
+    }
     for(auto& actor:actors_)actor.state.configure(group_rules_);
 }
 ActionEffects SurfaceScene::action_effects() noexcept{
