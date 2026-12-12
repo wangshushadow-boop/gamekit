@@ -9,29 +9,36 @@
 - **跨模块一致性**　[组合层](../composition/README.md)或[游戏层](../games/nautilus/)负责操作顺序、权限校验、失败回滚和请求幂等性。例如，换装时需同时核对物品归属、槽位占用和属性修正，任一步失败都不能留下部分生效的结果。
 - **验证与接入**　每个模块提供设计说明、可运行示例、独立测试和可复现的性能基准。测试覆盖非法输入、实例隔离、边界值和失败路径。有状态模块还要验证恢复或重建。游戏通过同一套公开接口接入，移除重复规则和旧入口。
 
-## 模块职责与历史审查结果
+## 统一使用规范
 
-下表保留 12 个模块上次审查的结果。“符合”仅指当时检查的职责和接口范围，尚未按现行设计原则逐项复核。独立构建与测试通过只证明对应路径可用，不能替代状态边界审查。
+- C++ 目标为 `gamekit::<模块名>`，示例和基准各自使用 `<模块名>_demo` 与 `<模块名>_benchmark`。测试使用 `<模块名>.core` 和 `<模块名>.demo`。
+- 模板使用 `load_template`。带错误信息的值查询以 `Result<T>` 返回，先判断成功再读取 `value`。C 接口以零表示成功。
+- 需要恢复的状态使用 `capture` 和 `restore`。C++ 的 `restore` 成功返回 `true`，失败返回 `false` 且保留原状态。需要区分错误原因时可传入错误码指针。只读查询与恢复快照分开。
+- 计算模块直接接收值、配置或只读切片。无持久状态的模块不提供空实现。模块特有的恢复前提和返回类型见相应 README。
 
-| 模块 | 状态与职责 | 审查结论 |
+## 模块职责与检查范围
+
+下表说明各模块的职责与关键约束。构建、回归和压测的验证范围见下方记录。
+
+| 模块 | 状态与职责 | 关键约束 |
 | --- | --- | --- |
-| [Actor](../modules/actor/docs/design.md) | 实体注册表、编号索引和控制权绑定 | 符合。编号只读，整表恢复校验身份、控制权并重建索引 |
-| [Simulation](../modules/simulation/docs/design.md) | 每个时间域独立维护时钟、预算及任务队列 | 符合。拒绝非法预算，按相同调度参数恢复时钟 |
-| [Movement](../modules/movement/docs/design.md) | 宿主持有运动状态，模块根据意图和世界查询推进 | 符合。先检查空间策略及提交端口，缺少回调时保留请求 |
-| [Spatial](../modules/spatial/docs/design.md) | 宿主提供实体和位置，网格按场景重建 | 符合。索引可重建，无需重复保存实体状态 |
-| [Character](../modules/character/docs/design.md) | 角色实例、属性、成长、资源与修正 | 符合。按角色捕获和恢复，快照通过写时复制隔离 |
-| [Inventory](../modules/inventory/docs/design.md) | 容器、物品实例、数量、位置和归属 | 符合。恢复时校验编号、格位、容量和重量，跨库存编号由宿主协调 |
-| [Equipment](../modules/equipment/docs/design.md) | 槽位布局、实例占用及属性修正描述 | 符合。只引用物品编号，按已注册的布局和模板恢复 |
-| [Economy](../modules/economy/docs/design.md) | 钱包、报价、结算、流水及幂等记录 | 符合。交付由外部回调执行，恢复账务时不重复交付 |
-| [Action](../modules/action/docs/design.md) | 每组独立时钟、授权标签和输入缓存 | 符合。组间互斥在启动和整组恢复时统一检查 |
-| [Combat](../modules/combat/docs/design.md) | 无状态命中、伤害、暴击与有序减伤 | 符合。宿主提供采样并提交实际资源变化 |
-| [AI](../modules/ai/docs/design.md) | 无状态感知、选敌、行为评分和批量决策 | 符合。追击记忆、视线、阵营与命令执行由宿主负责 |
+| [Actor](../modules/actor/docs/design.md) | 实体注册表、编号索引和控制权绑定 | 身份和控制权只读，注册表在绑定、插入、替换和恢复时保证玩家与会话唯一 |
+| [Simulation](../modules/simulation/docs/design.md) | 每个时间域独立维护时钟、预算及任务队列 | 拒绝非法预算，按相同调度参数恢复时钟 |
+| [Movement](../modules/movement/docs/design.md) | 运动积分、曲线与位移计算 | 游戏层负责目标查询、动作优先级与提交 |
+| [Spatial](../modules/spatial/docs/design.md) | 宿主提供实体和位置，网格按场景重建 | 索引可重建，无需重复保存实体状态 |
+| [Character](../modules/character/docs/design.md) | 角色实例、属性、成长、资源与修正 | 按角色捕获和恢复，快照通过写时复制隔离 |
+| [Inventory](../modules/inventory/docs/design.md) | 容器、物品实例、数量、位置和归属 | 恢复时校验编号、格位、容量和重量，跨库存编号由宿主协调 |
+| [Equipment](../modules/equipment/docs/design.md) | 槽位布局、实例占用及属性修正描述 | 只引用物品编号，按已注册的布局和模板恢复 |
+| [Economy](../modules/economy/docs/design.md) | 钱包、报价、结算、流水及幂等记录 | 交付由外部回调执行，恢复账务时不重复交付 |
+| [Action](../modules/action/docs/design.md) | 每组独立时钟、授权标签和输入缓存 | 组间互斥在启动和整组恢复时统一检查 |
+| [Combat](../modules/combat/docs/design.md) | 无状态命中、伤害、暴击与有序减伤 | 宿主提供采样并提交实际资源变化 |
+| [AI](../modules/ai/docs/design.md) | 无状态感知、选敌、行为评分和批量决策 | 行为表外置，宿主提供事实、标记和行为编号并执行结果 |
 | [Physics](../modules/physics/docs/design.md) | 每个场景独占物理世界，后端可替换 | 符合场景内回滚要求。Jolt 快照仅适用于同一世界且碰撞体结构未变的期间 |
 
 ### 关键回归用例
 
-- [Actor](../modules/actor/tests/actor_test.cpp) 在编译期禁止直接改号和整行赋值。运行时验证替换、重复编号、非法控制权、恢复失败原表不变，以及独占组件的插入和移除。
-- [Movement](../modules/movement/tests/movement_test.cpp) 在缺少提交回调时保留位姿、起跳请求、接近预算、外力和自主位移。补齐提交端口后只推进一次。[游戏固定步测试](../games/nautilus/tests/actor_simulation_test.cpp) 同时检查输入队列和动作状态未被提前消费。
+- [Actor](../modules/actor/tests/actor_test.cpp) 在编译期禁止直接改号、修改已发布的控制权和整行赋值。运行时验证替换、重复编号、重复玩家和会话、非法控制权、恢复失败原表不变，以及独占组件的插入和移除。
+- [Movement](../modules/movement/tests/movement_test.cpp) 验证冲量、距离限幅和曲线插值。[游戏运动策略](../games/nautilus/tests/motion_policy_test.cpp)在缺少提交回调时保留位姿、起跳请求、接近预算、外力和自主位移。补齐提交端口后只推进一次。[游戏固定步测试](../games/nautilus/tests/actor_simulation_test.cpp) 同时检查输入队列和动作状态未被提前消费。
 - [Simulation](../modules/simulation/tests/simulation_test.cpp) 验证非法预算被拒绝、无效快照不污染现有时钟，以及 50 Hz 时钟恢复 15 ms 余量后再输入 5 ms 恰好推进一步。另用一万次变长输入对照连续推进与恢复后的结果。
 
 ## 如何复核
@@ -46,4 +53,17 @@ cmake --build "$b" -j2
 ctest --test-dir "$b" --output-on-failure --no-tests=error
 ```
 
-上次验证使用 Linux x86_64、GCC 14.2、Release。分别复制单个模块和独立示例工程，仅 Movement、Spatial 额外带入 `common/`。12 个模块均完成构建和基准运行，独立测试通过 33 项。启用 Jolt 的根工程原生回归通过 73 项，其中包含模块测试。另用 2,000 条实体记录重建不同格宽的 Spatial 索引，30 组精确范围查询结果一致。引擎端和 Web 端需分别以对应集成测试为准。
+### 历史验证记录
+
+旧版验证使用 Linux x86_64、GCC 14.2、Release。分别复制单个模块和独立示例工程，仅 Movement、Spatial 额外带入 `common/`。12 个模块均完成构建和基准运行，独立测试通过 33 项。启用 Jolt 的根工程原生回归通过 73 项，其中包含模块测试。另用 2,000 条实体记录重建不同格宽的 Spatial 索引，30 组精确范围查询结果一致。引擎端和 Web 端需分别以对应集成测试为准。
+
+
+### 2026-12-12 模块重构复测
+
+Linux x86_64，GCC 14.2，Xeon Platinum 8573C。独立工程使用 Release，根工程启用 Jolt 5.3，使用 `-O1 -DNDEBUG`。独立工程与根工程有重复用例，数量不相加。
+
+- 逐个复制模块与独立工程，只有 Movement 和 Spatial 同时复制 `common/`。12 个示例、12 个基准均可分别运行。独立 CTest 通过 37 项，根工程 CTest 通过 78 项。
+- Actor、Action、Movement、AI 的核心测试通过 AddressSanitizer 与 UndefinedBehaviorSanitizer。环境不支持 LeakSanitizer，本轮禁用泄漏检测。
+- `assets_stress 10000 20` 验证 1 万个角色、41 万条流水、20 万次重试和 40 万次拒绝，检查了恢复后的资产守恒与幂等性。
+- 按[场景压测](../games/nautilus/docs/scene-stress.md)运行 `64 16 1500 8 0 1`。1,024 名模拟玩家、6,464 个角色，验证 1,025,424 条移动确认和 2,048 次迁移。30 秒内完成 64,089 / 96,000 个计划实例步。忙碌实例跳过调度，耗时 P95 为 30.30 ms，未持续达到 50 Hz。
+- WebRTC 测试覆盖 8 个实例、4 类场景、64 个客户端，全部收到输入确认且完成资产往返，期间无断连。
