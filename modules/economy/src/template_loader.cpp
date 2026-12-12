@@ -1,6 +1,6 @@
 #include "gamekit/economy/template_loader.hpp"
 #include <yaml-cpp/yaml.h>
-#include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <fstream>
 #include <initializer_list>
@@ -38,17 +38,24 @@ std::string read_text(const YAML::Node& node) {
     return node.Scalar();
 }
 template<class T> T read_number(const YAML::Node& node) {
-    if (!node.IsScalar()) throw std::runtime_error("字段必须是数值");
-    const auto tag = node.Tag();
-    if (tag != "?" && tag != "tag:yaml.org,2002:int" && tag != "tag:yaml.org,2002:float")
-        throw std::runtime_error("字段类型不是数值");
-    return node.as<T>();
+    if (!node.IsScalar() || (node.Tag() != "?" && node.Tag() != "tag:yaml.org,2002:int"))
+        throw std::runtime_error("字段必须为无符号十进制整数");
+    const auto& text = node.Scalar();
+    T value{};
+    const auto end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, value);
+    if (result.ec != std::errc{} || result.ptr != end) throw std::runtime_error("整数格式无效或超出范围");
+    return value;
 }
 }
 
 Result<MarketDefinition> load_template(const std::filesystem::path& path,std::string* diagnostic){
     if(diagnostic)diagnostic->clear();
-    std::ifstream stream(path);if(!stream)return {ECONOMY_IO_ERROR};
+    std::ifstream stream(path);
+    if(!stream){
+        if(diagnostic)*diagnostic="无法打开市场模板";
+        return {ECONOMY_IO_ERROR};
+    }
     try{
         const auto docs=YAML::LoadAll(stream);
         if(docs.size()!=1)throw std::runtime_error("每个文件必须恰好包含一个市场");
@@ -59,14 +66,9 @@ Result<MarketDefinition> load_template(const std::filesystem::path& path,std::st
         m.id=read_text(root["id"]);m.currency_id=read_text(root["currency_id"]);
         const auto quotes=root["quotes"];
         if(!quotes.IsSequence())throw std::runtime_error("quotes 必须为数组");
-        auto price=[](const YAML::Node& n){
-            if(!n.IsScalar()||n.Scalar().empty()||!std::all_of(n.Scalar().begin(),n.Scalar().end(),[](char c){return c>='0'&&c<='9';}))
-                throw std::runtime_error("价格必须为非负十进制整数");
-            return read_number<uint64_t>(n);
-        };
         for(const auto& q:quotes){
             check_keys(q,{"item_definition_id","buy_price_minor","sell_price_minor"});
-            m.quotes.push_back({read_text(q["item_definition_id"]),price(q["buy_price_minor"]),price(q["sell_price_minor"])});
+            m.quotes.push_back({read_text(q["item_definition_id"]),read_number<Amount>(q["buy_price_minor"]),read_number<Amount>(q["sell_price_minor"])});
         }
         if(!valid_market(m))throw std::runtime_error("市场定义无效");
         return {ECONOMY_OK,std::move(m)};

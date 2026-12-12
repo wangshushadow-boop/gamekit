@@ -8,6 +8,8 @@
 | `gamekit::trade` | 将报价和钱包结算与实际物品交付组合 | 库存不足或容量不足时撤销请求，余额和流水不变 |
 | `gamekit_loadout_api`、`gamekit_trade_api` | 为跨语言集成提供组合后的操作 | 错误码由调用者检查，释放前先卸下并解绑 |
 
+`gamekit::composition::trade` 接收经济管理器、库存管理器和 `TradeRequest`。双方的交付引用分别填入玩家背包和商店库存的容器编号。交付被拒绝时可以沿用同一请求编号尝试其他背包。成交后重复提交相同请求不会重复扣款或交付。
+
 C++ 的 `Loadouts` 需要先调用 `configure` 提供有序槽位，保留容器容量与布局一致。`get_loadout` 返回只读槽位视图，借用截至下一次写入。Nautilus 从 `templates/equipment/slots.yaml` 读取布局并校验游戏协议。示例 C 接口和 WASM 面板仍使用七槽、72 字节的快照。
 
 ## 复现

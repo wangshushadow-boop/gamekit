@@ -14,10 +14,13 @@ int main(){
             auto p=m.create_wallet("gold").value,s=m.create_wallet("gold").value;
             if(m.deposit(1,p,n)||m.deposit(2,s,n))return 1;
             auto start=Clock::now();
-            for(uint32_t k=0;k<n;++k)if(m.settle(k+3,"market","berry",k%2?ECONOMY_SELL:ECONOMY_BUY,1,p,s,1,2,[](const auto&){return true;}))return 1;
+            for(uint32_t k=0;k<n;++k){
+                const uint32_t op=k%2?ECONOMY_SELL:ECONOMY_BUY;
+                if(m.settle({k+3,"market","berry",op,1,{p,1},{s,2}},[](const Record&){return true;}))return 1;
+            }
             trades.push_back(std::chrono::duration<double,std::milli>(Clock::now()-start).count());
             std::vector<Record> rows(n);uint32_t written=0;start=Clock::now();
-            if(m.get_ledger(2,rows,written)||written!=n)return 1;
+            if(m.ledger().read(2,rows,written)||written!=n)return 1;
             reads.push_back(std::chrono::duration<double,std::milli>(Clock::now()-start).count());
             checksum+=m.balance(p).value+rows.back().request_id;
         }

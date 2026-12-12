@@ -5,7 +5,7 @@
 #include "nautilus/actor/actor_command.hpp"
 #include "gamekit/composition/loadouts.hpp"
 #include "gamekit/inventory/inventory_manager.hpp"
-#include "gamekit/economy/economy_manager.hpp"
+#include "gamekit/economy/transaction.hpp"
 #include <array>
 #include <optional>
 #include <memory>
@@ -16,6 +16,7 @@
 #include <unordered_map>
 #include <functional>
 
+namespace gamekit::economy { class EconomyManager; }
 namespace nautilus {
 struct Config;
 struct WarehouseDefinition;
@@ -103,8 +104,7 @@ public:
     void capture(ActorId actor,CharacterData& player) const;
     bool restore_merchant_stock(const PlanetProgress& world);
     // 对外只开放原子交易操作，不暴露 InventoryManager 或容器 ID。
-    uint32_t trade(gamekit::economy::EconomyManager& economy,uint64_t& request,
-        uint64_t player_wallet,uint64_t merchant_wallet,uint32_t action,ActorId actor);
+    bool trade(ActorId actor,gamekit::economy::EconomyManager& economy,gamekit::economy::TradeRequest request);
 private:
     void changed(ActorId actor,std::string_view operation,std::string_view definition={},uint64_t item=0,uint32_t quantity=0){
         ++revision_;

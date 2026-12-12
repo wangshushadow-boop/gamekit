@@ -10,7 +10,9 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
         "${GAMEKIT_ROOT}/modules/combat/include/gamekit/combat/*.h"
         "${GAMEKIT_ROOT}/modules/combat/include/gamekit/combat/*.hpp"
         "${GAMEKIT_ROOT}/modules/inventory/include/gamekit/inventory/*.hpp"
-        "${GAMEKIT_ROOT}/modules/equipment/include/gamekit/equipment/*.hpp")
+        "${GAMEKIT_ROOT}/modules/equipment/include/gamekit/equipment/*.hpp"
+        "${GAMEKIT_ROOT}/modules/economy/include/gamekit/economy/*.hpp"
+        "${GAMEKIT_ROOT}/modules/economy/include/gamekit/economy/*.h")
     list(APPEND nautilus_headers ${module_headers})
     set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
         tests/local_players_test.cpp tests/combat_geometry_test.cpp tests/combatants_test.cpp tests/dynamic_gear_test.cpp tests/shared_combat_test.cpp tests/system_boundaries_test.cpp tests/inventory_revision_test.cpp tests/lod_test.cpp tests/scheduler_test.cpp tests/spatial_index_test.cpp tests/performance_benchmark.cpp tests/state_controller_test.cpp tests/ability_test.cpp tests/actor_runtime_test.cpp tests/actor_simulation_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/instance_test.cpp tests/scene_ownership_test.cpp tests/scene_parallel_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
@@ -26,6 +28,9 @@ endif()
 if(NOT TARGET gamekit::equipment_yaml)
     message(FATAL_ERROR "Nautilus 需要 GAMEKIT_EQUIPMENT_YAML=ON")
 endif()
+if(NOT TARGET gamekit::economy_yaml)
+    message(FATAL_ERROR "Nautilus 需要 GAMEKIT_ECONOMY_YAML=ON")
+endif()
 if(NOT TARGET gamekit::combat_yaml)
     message(FATAL_ERROR "Nautilus 需要 GAMEKIT_COMBAT_YAML=ON")
 endif()
@@ -37,7 +42,7 @@ target_include_directories(nautilus_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/inc
 target_compile_features(nautilus_core PUBLIC cxx_std_20)
 set_target_properties(nautilus_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(nautilus_core PUBLIC gamekit::loadouts gamekit::trade gamekit::movement gamekit::actor gamekit::simulation gamekit::simulation_executor gamekit::spatial gamekit::common gamekit::equipment gamekit::character_yaml gamekit::inventory gamekit::combat gamekit::ai gamekit::economy gamekit::action)
-target_link_libraries(nautilus_core PRIVATE gamekit::combat_yaml gamekit::ai_yaml gamekit::inventory_yaml gamekit::equipment_yaml)
+target_link_libraries(nautilus_core PRIVATE gamekit::combat_yaml gamekit::ai_yaml gamekit::inventory_yaml gamekit::equipment_yaml gamekit::economy_yaml)
 if(TARGET yaml-cpp::yaml-cpp)
     target_link_libraries(nautilus_core PRIVATE yaml-cpp::yaml-cpp)
 else()

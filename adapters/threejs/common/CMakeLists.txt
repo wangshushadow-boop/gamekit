@@ -124,15 +124,20 @@ set_property(TARGET ai APPEND PROPERTY LINK_DEPENDS "${AI_DIR}/templates/example
 
 # Economy 支持独立钱包与定价；交易复用同一 WASM 的 Inventory。
 set(ECONOMY_DIR "${GAMEKIT_ROOT}/modules/economy")
-add_executable(economy "${GAMEKIT_ROOT}/composition/src/trade_api.cpp" "${ECONOMY_DIR}/src/economy_manager.cpp" "${ECONOMY_DIR}/src/template_loader.cpp" "${ECONOMY_DIR}/src/economy_api.cpp"
+set(GAMEKIT_ECONOMY_YAML ON)
+set(GAMEKIT_ECONOMY_API OFF)
+add_subdirectory("${ECONOMY_DIR}" economy_core EXCLUDE_FROM_ALL)
+add_executable(economy
+    "${GAMEKIT_ROOT}/composition/src/trade_api.cpp"
+    "${ECONOMY_DIR}/src/economy_api.cpp"
     "${INVENTORY_DIR}/src/inventory_api.cpp")
-target_include_directories(economy PRIVATE "${GAMEKIT_ROOT}/composition/include" "${ECONOMY_DIR}/include")
-target_link_libraries(economy PRIVATE gamekit::inventory_yaml yaml-cpp::yaml-cpp)
+target_include_directories(economy PRIVATE "${GAMEKIT_ROOT}/composition/include")
+target_link_libraries(economy PRIVATE gamekit::inventory_yaml gamekit::economy_yaml)
 set_target_properties(economy PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
 target_link_options(economy PRIVATE --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createEconomyModule"
     "-sENVIRONMENT=web,node" "-sALLOW_MEMORY_GROWTH=1" "-sWASM_BIGINT=1"
     "-sEXPORTED_RUNTIME_METHODS=['HEAPU8']"
-    "-sEXPORTED_FUNCTIONS=['_economy_create_context','_economy_destroy_context','_economy_register_currency','_economy_load_template','_economy_create_wallet','_economy_destroy_wallet','_economy_get_balance','_economy_deposit','_economy_withdraw','_economy_transfer','_economy_calculate_price','_economy_quote','_economy_buy','_economy_sell','_economy_get_ledger_count','_economy_get_record_stride','_economy_get_ledger','_inventory_create_context','_inventory_destroy_context','_inventory_register_template','_inventory_load_template','_inventory_create','_inventory_get_info','_inventory_get_items','_inventory_add','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_economy_create_context','_economy_destroy_context','_economy_register_currency','_economy_register_market','_economy_load_template','_economy_create_wallet','_economy_destroy_wallet','_economy_get_balance','_economy_deposit','_economy_withdraw','_economy_transfer','_economy_calculate_price','_economy_quote','_economy_buy','_economy_sell','_economy_get_ledger_count','_economy_get_record_stride','_economy_get_ledger','_inventory_create_context','_inventory_destroy_context','_inventory_register_template','_inventory_load_template','_inventory_create','_inventory_get_info','_inventory_get_items','_inventory_add','_malloc','_free']"
     "SHELL:--embed-file \"${ECONOMY_DIR}/templates/example.yaml@/economy/example.yaml\""
     "SHELL:--embed-file \"${INVENTORY_DIR}/templates/bread.yaml@/economy/bread.yaml\"")
 set_property(TARGET economy APPEND PROPERTY LINK_DEPENDS "${ECONOMY_DIR}/templates/example.yaml;${INVENTORY_DIR}/templates/bread.yaml")

@@ -3,14 +3,25 @@
 #include "gamekit/economy/template_loader.hpp"
 #include <stdexcept>
 #include <utility>
+#include <string_view>
 namespace nautilus {
 namespace ec=gamekit::economy;
 namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
+constexpr std::string_view shop_id="nautilus_shop";
+
+ec::MarketDefinition load_shop(const std::filesystem::path& root){
+    auto result=ec::load_template(root/"templates/economy/shop.yaml");
+    require(result&&result.value.id==shop_id,"商店模板或市场名称无效");
+    for(auto item:{"nautilus_berry","nautilus_seed","nautilus_steel_tool"})
+        require(bool(result.value.quote(item,ECONOMY_BUY,1)),"商店缺少必需的商品报价");
+    return std::move(result.value);
+}
+
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 void EconomySystem::load_catalog(const std::filesystem::path& root){
-    auto market=value(ec::load_template(root/"templates/economy/shop.yaml"));
+    auto market=load_shop(root);
     require(economy_.register_currency(market.currency_id)==ECONOMY_OK,"currency");
     currency_=market.currency_id;
     require(economy_.register_market(std::move(market))==ECONOMY_OK,"market");
@@ -36,19 +47,32 @@ void EconomySystem::release_wallet(uint64_t wallet){
     require(economy_.destroy_wallet(wallet)==ECONOMY_OK,"destroy actor wallet");
 }
 void EconomySystem::apply_prices(const std::filesystem::path& root,bool validate_only){
-    auto market=value(ec::load_template(root/"templates/economy/shop.yaml"));
-    auto candidate=economy_;
-    require(candidate.replace_market(std::move(market))==ECONOMY_OK,"市场名称或货币与现有钱包不符");
-    for(auto item:{"nautilus_berry","nautilus_seed","nautilus_steel_tool"})
-        require(bool(candidate.quote("nautilus_shop",item,ECONOMY_BUY,1)),"商店缺少必需的商品报价");
-    if(!validate_only)economy_=std::move(candidate);
+    require(economy_.replace_market(load_shop(root),validate_only)==ECONOMY_OK,"市场与现有钱包币种不符");
 }
+
+uint32_t EconomySystem::trade_actor(InventorySystem& inventory,ActorId actor,uint64_t wallet,uint32_t action){
+    std::string_view item;
+    switch(action){
+    case NAUTILUS_BUY_BERRY:
+    case NAUTILUS_SELL_BERRY: item="nautilus_berry";break;
+    case NAUTILUS_BUY_SEED: item="nautilus_seed";break;
+    case NAUTILUS_BUY_TOOL:
+        item="nautilus_steel_tool";
+        if(inventory.owns_definition(actor,item))return NAUTILUS_TOOL_OWNED;
+        break;
+    default: return NAUTILUS_TRADE_REJECTED;
+    }
+    const uint32_t operation=action==NAUTILUS_SELL_BERRY?ECONOMY_SELL:ECONOMY_BUY;
+    const ec::TradeRequest request{next_request_++,shop_id,item,operation,1,{wallet,0},{merchant_wallet_,0}};
+    return inventory.trade(actor,economy_,request)?NAUTILUS_TRADE_DONE:NAUTILUS_TRADE_REJECTED;
+}
+
 nautilus_shop_state EconomySystem::shop(const InventorySystem& inventory,ActorId actor,uint64_t wallet,bool near_shop) const {
     return {balance(wallet),value(economy_.balance(merchant_wallet_)),
-        value(economy_.quote("nautilus_shop","nautilus_berry",ECONOMY_BUY,1)).unit_price_minor,
-        value(economy_.quote("nautilus_shop","nautilus_berry",ECONOMY_SELL,1)).unit_price_minor,
-        value(economy_.quote("nautilus_shop","nautilus_seed",ECONOMY_BUY,1)).unit_price_minor,
-        value(economy_.quote("nautilus_shop","nautilus_steel_tool",ECONOMY_BUY,1)).unit_price_minor,
+        value(economy_.quote(shop_id,"nautilus_berry",ECONOMY_BUY,1)).unit_price_minor,
+        value(economy_.quote(shop_id,"nautilus_berry",ECONOMY_SELL,1)).unit_price_minor,
+        value(economy_.quote(shop_id,"nautilus_seed",ECONOMY_BUY,1)).unit_price_minor,
+        value(economy_.quote(shop_id,"nautilus_steel_tool",ECONOMY_BUY,1)).unit_price_minor,
         inventory.owned_count(actor,"nautilus_seed"),inventory.merchant_item_count("nautilus_berry"),inventory.merchant_item_count("nautilus_seed"),
         inventory.owns_definition(actor,"nautilus_steel_tool")?1u:0u,inventory.worn_for(actor,0)==static_cast<uint32_t>(inventory.gear_index("nautilus_steel_tool")+1)?1u:0u,inventory.merchant_item_count("nautilus_steel_tool"),
         near_shop?1u:0u,0};

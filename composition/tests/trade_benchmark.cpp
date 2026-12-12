@@ -19,10 +19,13 @@ int main(){
             auto bag=i.create(1,100).value,stock=i.create(1,100).value;
             if(i.add(stock,"berry",1)!=E::none)return 1;
             auto start=Clock::now();
-            for(uint32_t k=0;k<n;++k)if(gamekit::composition::trade(m,i,k+3,"market","berry",k%2?ECONOMY_SELL:ECONOMY_BUY,1,p,s,bag,stock))return 1;
+            for(uint32_t k=0;k<n;++k){
+                const uint32_t op=k%2?ECONOMY_SELL:ECONOMY_BUY;
+                if(gamekit::composition::trade(m,i,{k+3,"market","berry",op,1,{p,bag},{s,stock}}))return 1;
+            }
             trades.push_back(std::chrono::duration<double,std::milli>(Clock::now()-start).count());
             std::vector<Record> rows(n);uint32_t written=0;start=Clock::now();
-            if(m.get_ledger(2,rows,written)||written!=n)return 1;
+            if(m.ledger().read(2,rows,written)||written!=n)return 1;
             reads.push_back(std::chrono::duration<double,std::milli>(Clock::now()-start).count());
             checksum+=m.balance(p).value+rows.back().request_id;
         }

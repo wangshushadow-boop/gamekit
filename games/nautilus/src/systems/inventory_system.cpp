@@ -548,19 +548,22 @@ bool InventorySystem::restore_merchant_stock(const PlanetProgress& world){
        !replace_stock("nautilus_steel_tool",world.merchant_tool_stock))return false;
     return true;
 }
-uint32_t InventorySystem::trade(ec::EconomyManager& economy,uint64_t& request,uint64_t player_wallet,uint64_t merchant_wallet,uint32_t action,ActorId buyer){
-    if(action==NAUTILUS_BUY_TOOL&&first_owned_gear_for(buyer,gear_index("nautilus_steel_tool")+1))
-        return NAUTILUS_TOOL_OWNED;
-    const auto item=action==NAUTILUS_BUY_SEED?"nautilus_seed":action==NAUTILUS_BUY_TOOL?"nautilus_steel_tool":"nautilus_berry";
-    auto order=preferred_bags(buyer,item);
-    if(action==NAUTILUS_SELL_BERRY)std::stable_partition(order.begin(),order.end(),[&](auto bag){return item_count(bag,item)>0;});
+bool InventorySystem::trade(ActorId actor,ec::EconomyManager& economy,ec::TradeRequest request){
+    const auto item=request.item_definition_id;
+    const bool selling=request.operation==ECONOMY_SELL;
+    auto order=preferred_bags(actor,item);
+    if(selling)std::stable_partition(order.begin(),order.end(),[&](auto bag){return item_count(bag,item)>0;});
+    request.merchant.delivery_ref=merchant_bag_;
+    // 同一请求只在交付被拒绝、尚未记账时尝试下一个背包。
     for(auto bag:order){
-        const auto e=gamekit::composition::trade(economy,inventory_,request++,"nautilus_shop",item,
-            action==NAUTILUS_SELL_BERRY?ECONOMY_SELL:ECONOMY_BUY,1,player_wallet,merchant_wallet,bag,merchant_bag_);
-        if(e==ECONOMY_OK){changed(buyer,action==NAUTILUS_SELL_BERRY?"sell":"buy",item,0,1);return NAUTILUS_TRADE_DONE;}
-        if(e!=ECONOMY_DELIVERY_REJECTED)break;
+        request.player.delivery_ref=bag;
+        const auto result=gamekit::composition::trade(economy,inventory_,request);
+        if(result==ECONOMY_OK){
+            changed(actor,selling?"sell":"buy",item,0,request.quantity);
+            return true;
+        }
+        if(result!=ECONOMY_DELIVERY_REJECTED)break;
     }
-    return NAUTILUS_TRADE_REJECTED;
+    return false;
 }
-
 }

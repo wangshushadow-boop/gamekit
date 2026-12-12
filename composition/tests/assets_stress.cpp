@@ -44,7 +44,7 @@ int main(int argc,char** argv){
     }
     for(unsigned n=0;n<rounds;++n)for(auto [actor,bag,item,wallet]:players){
         auto trade=[&](uint64_t id,uint32_t op){
-            return composition::trade(market,bags,id,"depot","ore",op,1,wallet,shop,bag,stock);
+            return composition::trade(market,bags,{id,"depot","ore",op,1,{wallet,bag},{shop,stock}});
         };
         CHECK(actors.set_level(actor,n+1)==CE::none);
         CHECK(trade(request,ECONOMY_BUY)==ECONOMY_DELIVERY_REJECTED);
@@ -56,7 +56,7 @@ int main(int argc,char** argv){
         CHECK(gear.unequip(actor,hand)==EE::none&&bags.get_snapshot(bag).value.items.front().id==item);
         CHECK(actors.get_snapshot(actor).value.effective_attributes.at("yield")==2+n);
     }
-    CHECK(market.ledger_count()==request-1&&market.balance(shop).value==0);
+    CHECK(market.ledger().size()==request-1&&market.balance(shop).value==0);
     CHECK(bags.get_snapshot(stock).value.items.front().quantity==count);
     for(auto row:players)CHECK(gear.detach(row.actor)==EE::none);
     // 用全新管理器恢复三个状态域，重试最后一次交易不能再次执行交付。
@@ -77,9 +77,9 @@ int main(int argc,char** argv){
         CHECK(resumed.balance(row.wallet).value==2);
     }
     const auto& last=players.back();
-    CHECK(!composition::trade(resumed,restored,request-1,"depot","ore",ECONOMY_SELL,1,
-                                last.wallet,shop,last.bag,stock));
-    CHECK(resumed.ledger_count()==request-1&&resumed.balance(shop).value==0);
-    std::cout<<"actors="<<count<<" rounds="<<rounds<<" ledger="<<market.ledger_count()
+    CHECK(!composition::trade(resumed,restored,{request-1,"depot","ore",ECONOMY_SELL,1,
+                                {last.wallet,last.bag},{shop,stock}}));
+    CHECK(resumed.ledger().size()==request-1&&resumed.balance(shop).value==0);
+    std::cout<<"actors="<<count<<" rounds="<<rounds<<" ledger="<<market.ledger().size()
              <<" retries="<<uint64_t(count)*rounds<<" rejections="<<2ULL*count*rounds<<'\n';
 }
