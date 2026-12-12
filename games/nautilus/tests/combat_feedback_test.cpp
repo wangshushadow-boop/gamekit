@@ -126,6 +126,8 @@ int main(int argc,char** argv){
         advance(probe,1./config.radius);
         CHECK(in_enemy_view(approach,probe.p)==(std::abs(degrees)<=60));
     }
+    // 在警戒锥内选择避开固定障碍的冲撞路径，保留真实碰撞查询。
+    turn(approach,-std::numbers::pi/6.);
     advance(approach,(config.beast_charge_start_m+1.3)/config.radius);
     visitor.p=approach.p;visitor.f=approach.f;
     CHECK(hostile.restore_player_and_planet(visitor,hostile->capture_planet(0)));
@@ -151,15 +153,20 @@ int main(int argc,char** argv){
 
     // 只遮挡视线，允许角色正常移动。遮挡时不索敌，追击途中失去视线后走回巢穴。
     bool occluded=true;
+    // 遮挡期间猎手会转向巡逻方向，目标仍须留在它转向后的视野内。
+    Pose sightline{hunter.p,hunter.f};
+    turn(sightline,55.*std::numbers::pi/180.);
+    advance(sightline,(config.beast_charge_start_m+1.3)/config.radius);
+    visitor.p=sightline.p;visitor.f=sightline.f;
     LocalGame retreat(root,42);
     CHECK(retreat.restore_player_and_planet(visitor,retreat->capture_planet(0)));
     retreat.set_spatial_query({[](void* user,const double*,const double*,uint32_t,double,double margin,int32_t)->int32_t{
         return *static_cast<bool*>(user)&&margin==0;
     },&occluded});
-    retreat.update(200);
+    retreat.update(20);
     CHECK(retreat->snapshot().actors[2].mode==NAUTILUS_IDLE);
     occluded=false;
-    for(int i=0;i<2;++i)retreat.update(200);
+    for(int i=0;i<20&&retreat->snapshot().actors[2].mode==NAUTILUS_IDLE;++i)retreat.update(20);
     CHECK(retreat->snapshot().actors[2].mode==NAUTILUS_CHASE);
     occluded=true;
     retreat.update(20);

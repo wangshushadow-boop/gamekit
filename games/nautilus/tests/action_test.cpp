@@ -1,4 +1,4 @@
-#include "local_game.hpp"
+#include "combat_fixture.hpp"
 #include <cmath>
 #include <algorithm>
 #include <cstdlib>
@@ -32,9 +32,9 @@ static void check_live_action_rules(const std::filesystem::path& root){
     const std::string policy="templates/action/policies.yaml";
     std::ifstream input(root/policy);
     std::string yaml{std::istreambuf_iterator<char>(input),{}};
-    const auto pos=yaml.find("[alive, grounded]",yaml.find("\ncharge:"));
+    const auto pos=yaml.find("[alive, stable]",yaml.find("\ncharge:"));
     CHECK(pos!=std::string::npos);
-    yaml.replace(pos,std::string_view("[alive, grounded]").size(),"[alive, airborne]");
+    yaml.replace(pos,std::string_view("[alive, stable]").size(),"[alive, airborne]");
     const auto scratch=std::filesystem::current_path()/"action_preview_test";
     CHECK(std::filesystem::create_directory(scratch));
     std::filesystem::create_directories((scratch/policy).parent_path());
@@ -87,7 +87,7 @@ int main(int argc,char** argv){
     const auto cfg=load_config(root/"world.yaml");
     const auto policies=load_action_policies(root/"templates/action/policies.yaml");
     CHECK(policies.evade.priority>policies.attack.priority);
-    CHECK(policies.attack.permits(action_tags::alive|action_tags::grounded));
+    CHECK(policies.attack.permits(action_tags::alive|action_tags::stable));
     CHECK(!policies.attack.permits(action_tags::alive|action_tags::airborne));
     const auto profiles=load_attack_definitions(root/"templates/combat/actions.yaml");
     CHECK(profiles.size()==11);
@@ -129,7 +129,9 @@ int main(int argc,char** argv){
     CHECK(interrupted->attack_state().stage==NAUTILUS_ATTACK_IDLE);
     CHECK(interrupted->attack_state().debug.status==NAUTILUS_DEBUG_CANCELLED);
     // 有明确目标时，按下就接敌；接敌前不显示准备姿态、无伤害。
-    LocalGame approach(root,42);equip_sword(approach);
+    LocalGame approach(root,42);
+    CHECK(test::place_player_in_view(approach,approach->snapshot().actors[1].id,3.4));
+    equip_sword(approach);
     const auto unobstructed=[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;};
     approach.set_spatial_query({unobstructed,nullptr});
     // 只注入远离受击体的挂点；是否命中仍由生产环境的 C++ 几何计算决定。

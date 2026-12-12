@@ -80,7 +80,7 @@ void NpcSystem::prepare(const ActorCommand& command,const NpcEffects& effects){
     if(const auto request=decode_ability_request(command);request&&effects.request_ability)effects.request_ability(effects.user,*request);
 }
 static bool sees(const NpcStep& step,const ActorRuntime& observer,Vec3 point){
-    return in_enemy_view(observer.pose,point)&&step.spatial.visible(observer.pose.p,point);
+    return in_enemy_view(observer.pose,point)&&step.spatial.perception_visible(observer.pose.p,point);
 }
 
 // 同一目标持续计时，重获视线和重复受击不刷新最短追击时间。

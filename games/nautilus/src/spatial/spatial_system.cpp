@@ -131,6 +131,13 @@ bool SpatialSystem::clear_footprint(Vec3 p,double radius)const noexcept{
     auto shapes=local_obstacles(p,p,radius,scratch);
     return !blocked(spatial_query_,shapes,config_.radius,p,p,radius,false);
 }
+// AI 可额外感知动态遮挡，不能借助回调绕过共享几何的视线限制。
+bool SpatialSystem::perception_visible(Vec3 from,Vec3 to) const noexcept {
+    if(!visible(from,to))return false;
+    if(!spatial_query_.provider)return true;
+    std::vector<double> scratch;
+    return !blocked(spatial_query_,local_obstacles(from,to,0,scratch),config_.radius,from,to,0,false);
+}
 bool SpatialSystem::visible(Vec3 from,Vec3 to) const noexcept {
     std::vector<double> scratch;
     const auto shapes=local_obstacles(from,to,0,scratch);
