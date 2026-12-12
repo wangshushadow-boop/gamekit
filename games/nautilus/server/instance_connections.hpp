@@ -10,8 +10,8 @@ struct StampedActionResult {
     uint64_t tick, actor;
     nautilus_action_result result;
 };
-struct PlanetConnection {
-    explicit PlanetConnection(std::shared_ptr<rtc::WebSocket> socket):rtc(std::move(socket)){}
+struct InstanceConnection {
+    explicit InstanceConnection(std::shared_ptr<rtc::WebSocket> socket):rtc(std::move(socket)){}
     RtcWire rtc;
     Clock::time_point last=Clock::now();
     SceneFrames frames;
@@ -31,7 +31,5 @@ struct PlanetConnection {
     }
 
 };
-void collect_action_feedback(SurfaceScene&, const std::vector<PlanetConnection*>&);
-void send_frame(SurfaceScene&, const std::vector<PlanetConnection*>&, const LiveRules&, const GameHost&);
-void send_positions(SurfaceScene&, const std::vector<PlanetConnection*>&, const InterestRules&);
+void publish_instance(GameHost&,uint64_t,const std::vector<InstanceConnection*>&,const LiveRules&,bool);
 }

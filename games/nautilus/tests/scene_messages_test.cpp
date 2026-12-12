@@ -76,13 +76,14 @@ int main(int argc,char** argv){
     CHECK(!send(Op::M,9,{1,-1,0},2));
     CHECK(send(Op::O,10,{1,0,0},2)&&peer.asset_committed&&peer.result==NAUTILUS_OK);
     CHECK(send(Op::I,11,{0,0,0},0,true));
-    CHECK(send(Op::V,12,{1,9999999})&&peer.binding==original);
+    CHECK(!send(Op::V,12,{1,22})&&!send(Op::V,12,{1,22,1})&&!send(Op::V,12,{1,0,0}));
+    CHECK(send(Op::V,12,{1,9999999,0})&&peer.binding==original);
     CHECK(world.update(20)&&ack()==11);
     const auto dest=world.planets().back().data.planet_id;
     CHECK(dest!=22);
     CHECK(send(Op::I,13,{0,0,0},0,true));
-    CHECK(send(Op::V,14,{1,int64_t(dest)})&&peer.epoch==2);
-    CHECK(send(Op::V,15,{1,22})&&peer.epoch==3&&peer.binding.address==origin);
+    CHECK(send(Op::V,14,{1,int64_t(dest),0})&&peer.epoch==2);
+    CHECK(send(Op::V,15,{1,22,0})&&peer.epoch==3&&peer.binding.address==origin);
     CHECK(peer.binding.generation!=original.generation&&!aim().accepted&&!aim().rejected);
     CHECK(send(Op::I,16,{0,0,0},0,true,1));
     CHECK(!world.post_motion(original,99,input::Move{}));
@@ -103,12 +104,12 @@ int main(int argc,char** argv){
     peer=next;
     const auto previous=peer.binding;
     world.start_host(root,nullptr,nullptr,2);
-    CHECK(world.activate_instance({1,world.directory().landing_instance(1,dest)}));
+    CHECK(world.activate_instance({1,world.destination(1,dest,0,0)->instance_id}));
     CHECK(world.schedule_host()>=2);
     // 等待超时后走同一条可靠请求路径，忙碌目标不能抢走源实例的控制权。
-    CHECK(send(Op::V,1,{1,int64_t(dest)})&&peer.result==NAUTILUS_QUEUE_FULL);
+    CHECK(send(Op::V,1,{1,int64_t(dest),0})&&peer.result==NAUTILUS_QUEUE_FULL);
     CHECK(peer.binding==previous&&peer.reliable_seq==1);
     world.collect_host(true);
-    CHECK(send(Op::V,2,{1,int64_t(dest)})&&peer.result==NAUTILUS_OK);
+    CHECK(send(Op::V,2,{1,int64_t(dest),0})&&peer.result==NAUTILUS_OK);
     CHECK(peer.binding.address!=previous.address);
 }

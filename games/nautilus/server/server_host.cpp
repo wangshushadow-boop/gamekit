@@ -1,7 +1,7 @@
 #include "server_host.hpp"
 #include "protocol.hpp"
 #include "server_loop.hpp"
-#include "planet_connections.hpp"
+#include "instance_connections.hpp"
 #include "live_rules.hpp"
 #include "world_store.hpp"
 #include <set>
@@ -15,7 +15,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                   const char* ip, int port) {
     RtcListener listener(ip,port);
     const auto codes = issue_tickets();
-    std::vector<PlanetConnection> clients;
+    std::vector<InstanceConnection> clients;
     std::map<uint64_t,Clock::time_point> checkpoints;
     std::set<uint64_t> unpublished;
     // 只消费已经交还写权限的场景。其他任务可在网络、存档和下一轮调度期间继续运行。
@@ -25,7 +25,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         store.ready(0); // 即使没有在线玩家也要传播写入异常。
         unpublished.insert(completed.begin(),completed.end());
         if(unpublished.empty())return;
-        std::map<uint64_t,std::vector<PlanetConnection*>> groups;
+        std::map<uint64_t,std::vector<InstanceConnection*>> groups;
         for(auto& c:clients){
             const auto id=c.player.binding.address.instance_id;
             if(c.player.binding.session&&unpublished.contains(id)&&!world.instance_busy(id))
@@ -35,12 +35,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         std::set<uint64_t> published;
         for(auto id:unpublished)if(!world.instance_busy(id)&&store.ready(id))published.insert(id);
         for(auto& [id,players]:groups){
-            auto& game=world.surface_scene(id);
-            collect_action_feedback(game,players);
-            if(!published.contains(id))continue;
-            send_positions(game,players,rules.interest);
-            if(game.tick()%2==0||std::any_of(players.begin(),players.end(),[](auto* p){return p->needs_map;}))
-                send_frame(game,players,rules,world);
+            publish_instance(world,id,players,rules,published.contains(id));
         }
         for(auto id:published)unpublished.erase(id);
         // 逐场景轮转周期检查点，不能总在慢场景未完成时把它跳过。
@@ -64,13 +59,8 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         std::erase_if(clients, [&](auto& c) {
             if(c.player.binding.session&&world.instance_busy(c.player.binding.address.instance_id))return false;
             auto waiting_for_target=[&](const net::Command& cmd){
-                if(cmd.operation()!=net::Operation::V||cmd.scope()->epoch()!=c.player.epoch||
-                   cmd.scope()->universe()!=c.player.binding.address.universe_id||
-                   cmd.scope()->instance()!=c.player.binding.address.instance_id||
-                   cmd.sequence()<=c.player.reliable_seq)return false;
-                const auto* args=cmd.arguments();
-                if(!args||args->size()!=2||args->Get(0)<=0||args->Get(1)<=0)return false;
-                return world.instance_busy(world.directory().landing_instance(args->Get(0),args->Get(1)));
+                const auto target=c.player.travel_target(world,cmd);
+                return target&&world.instance_busy(target->instance_id);
             };
             auto handle = [&](const net::Command* cmd,bool fast) {
                 const auto source=c.player.binding.address.instance_id;

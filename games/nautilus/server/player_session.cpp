@@ -25,14 +25,21 @@ bool PlayerSession::join(GameHost& world,bool host,const std::string& credential
     if(binding.session)return false;
     const auto digest=credential_digest(credential);
     if(digest.empty())return false;
-    // 当前客户端只有地表投影。通用世界宿主允许任意已挂载实例作为出生地。
-    const auto at=world.login_address(digest);
-    if(!at||world.directory().kind(at->instance_id)!=SceneKind::surface)return false;
     const auto joined=world.connect_player(digest);
     if(!joined)return false;
     binding=*joined;
     owner=host;
     return true;
+}
+
+// 预排队与实际执行共用目标解析。等待期间人数变化时，按执行时的目录重新决策。
+std::optional<InstanceAddress> PlayerSession::travel_target(const GameHost& world,const net::Command& cmd)const{
+    const auto* args=cmd.arguments();
+    const auto* scope=cmd.scope();
+    if(cmd.operation()!=net::Operation::V||!args||args->size()!=3||!scope||
+        scope->universe()!=binding.address.universe_id||scope->instance()!=binding.address.instance_id||
+        scope->epoch()!=epoch||cmd.sequence()<=reliable_seq||args->Get(0)<=0||args->Get(1)<0||args->Get(2)<0)return {};
+    return world.destination(args->Get(0),args->Get(1),args->Get(2),binding.player_id);
 }
 
 bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command& cmd,bool fast){
@@ -70,16 +77,17 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
         asset_reply_seq=asset_serial;asset_reply_result=result;return true;
     }
     if(kind==net::Operation::V){
-        if(n!=2 || arg(0)<=0 || arg(1)<=0)return false;
-        const auto universe=arg(0),planet=arg(1);
+        if(n!=3||arg(0)<=0||arg(1)<0||arg(2)<0||bool(arg(1))==bool(arg(2)))return false;
         if(seq<=reliable_seq)return true;
+        const auto target=travel_target(world,cmd);
         reliable_seq=seq;
         result=NAUTILUS_UNKNOWN_PLANET;
-        if(world.instance_busy(world.directory().landing_instance(universe,planet))){
+        if(!target)return true;
+        if(world.instance_busy(target->instance_id)){
             result=NAUTILUS_QUEUE_FULL;
             return true;
         }
-        if(auto next=world.visit_planet(binding.player_id,universe,planet)){
+        if(auto next=world.move_player(binding.player_id,*target)){
             if(binding.address!=next->address){++epoch;applied=motion_seq=aim_received=0;}
             binding=*next;
             result=NAUTILUS_OK;

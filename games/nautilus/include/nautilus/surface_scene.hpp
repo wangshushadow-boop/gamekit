@@ -107,7 +107,7 @@ public:
     void validate_pose_sampler()const{combat_executor_.validate_pose_sampler();}
     nautilus_shop_state shop()const{return economy_system_.shop(inventory_system_,player_actor().id,player_actor().wallet_id(),world_system_.near_shop(player_actor()));}
     uint64_t planet_id()const noexcept{return planet_id_;}
-    uint64_t tick()const noexcept{return tick_;}
+    uint64_t tick()const noexcept override{return tick_;}
     double radius()const noexcept{return config_.radius;}
     double day_fraction()const noexcept{return environment_system_.frame().state.day_fraction;}
     nautilus_home_state home_state()const{return world_system_.home_state(player_actor(),planet_id_,day_fraction());}
@@ -149,7 +149,7 @@ public:
     // 成功与拒绝分别保留，短时间内交错到达也不会把拒绝误报为成功。
     struct AimReceipt {uint64_t accepted=0,rejected=0;int32_t error=NAUTILUS_OK;};
     AimReceipt aim_receipt(uint64_t session)const{return controllers_.at(session).aim;}
-    uint64_t movement_ack(uint64_t session)const{return controllers_.at(session).motion_ack;}
+    uint64_t movement_ack(uint64_t session)const override{return controllers_.at(session).motion_ack;}
     uint64_t controlled_character(uint64_t session)const;
     uint64_t controlling_player(uint64_t session)const;
     bool has_players()const noexcept{return !controllers_.empty();}

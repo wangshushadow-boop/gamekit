@@ -26,7 +26,7 @@ threading.Thread(target=loop.run_forever,daemon=True).start()
 
 def encode(kind, body):
     p = Packet.PacketT()
-    p.version, p.bodyType, p.body = 2, kind, body
+    p.version, p.bodyType, p.body = 3, kind, body
     builder = flatbuffers.Builder(256)
     builder.Finish(p.Pack(builder),file_identifier=b"NAUT")
     return bytes(builder.Output())

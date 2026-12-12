@@ -173,7 +173,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET gamekit_physics)
     find_package(LibDataChannel CONFIG REQUIRED)
     add_executable(nautilus_server
         server/rtc_transport.cpp server/main.cpp server/server_host.cpp server/native_connection.cpp
-        server/player_session.cpp server/planet_connections.cpp server/interest_rules.cpp
+        server/player_session.cpp server/instance_connections.cpp server/interest_rules.cpp
         server/world_store.cpp $<TARGET_OBJECTS:nautilus_jolt_platform>)
     if(TARGET yaml-cpp::yaml-cpp)
         target_link_libraries(nautilus_server PRIVATE yaml-cpp::yaml-cpp)

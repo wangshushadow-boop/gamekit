@@ -67,7 +67,7 @@ public:
             const auto p=placements_.find(to.planet_id);
             if(p==placements_.end()||p->second.universe_id!=to.universe_id)return false;
             // 可认领星球只保留一个持久地表，公共星球才可开分线。
-            if(kind(id)==SceneKind::surface&&!planets_.at(to.planet_id).public_access&&landing_instance(to.universe_id,to.planet_id))return false;
+            if(kind(id)==SceneKind::surface&&!planets_.at(to.planet_id).public_access&&has_surface(to.universe_id,to.planet_id))return false;
         }else if(kind(id)==SceneKind::surface)return false;
         return mounts_.emplace(id,to).second;
     }
@@ -130,9 +130,15 @@ public:
     }
     uint64_t character_owner(uint64_t character)const noexcept{const auto it=character_owners_.find(character);return it==character_owners_.end()?0:it->second;}
     uint64_t player_for(std::string_view login)const noexcept{for(const auto& [id,p]:players_)if(p.login_key==login)return id;return 0;}
-    uint64_t landing_instance(uint64_t universe,uint64_t planet)const noexcept{
-        for(const auto& [id,m]:mounts_)if(m.universe_id==universe&&m.planet_id==planet&&kind(id)==SceneKind::surface)return id;
-        return 0;
+    bool has_surface(uint64_t universe,uint64_t planet)const noexcept{
+        for(const auto& [id,m]:mounts_)if(m.universe_id==universe&&m.planet_id==planet&&kind(id)==SceneKind::surface)return true;
+        return false;
+    }
+    // 星图只开放公共分线和公共空间。私人地表统一通过星球入口访问。
+    bool selectable(InstanceAddress address)const{
+        if(!valid_address(address))return false;
+        const auto planet=mounts_.at(address.instance_id).planet_id;
+        return !planet||planets_.at(planet).public_access;
     }
     uint64_t spawn(uint64_t universe)const noexcept{const auto it=spawns_.find(universe);return it==spawns_.end()?0:it->second;}
     bool valid_address(InstanceAddress a)const noexcept{const auto it=mounts_.find(a.instance_id);return it!=mounts_.end()&&it->second.universe_id==a.universe_id;}

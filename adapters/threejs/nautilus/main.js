@@ -1,3 +1,4 @@
+import {createCartesianView} from './cartesian-view.js';
 import {connectWorld} from './rtc-session.js';
 import {Vector3} from '../vendor/three.module.js';
 import {createView} from './view.js';
@@ -37,6 +38,7 @@ function restorePending(){
 }
 function send(kind,args='',continuous=false){
     if(!state||!socket)return;
+    if(state.space&&!['V','X','I'].includes(kind))return;
     const asset=assetCommands.has(kind);
     if((asset||kind==='V')&&assetPending){status.textContent='等待上次资产事务确认';return;}
     if(asset){
@@ -50,6 +52,13 @@ function send(kind,args='',continuous=false){
 function held(...codes){return Number(codes.some(code=>keys.has(code)));}
 function move(action=0){
     if(!state)return;
+    if(state.space){
+        const vertical=state.space===1?held('Space')-held('ControlLeft','ControlRight'):0;
+        const direction=new Vector3(held('KeyD','ArrowRight')-held('KeyA','ArrowLeft'),vertical,
+            held('KeyS','ArrowDown')-held('KeyW','ArrowUp')).normalize();
+        send('I',[...direction.toArray(),0,0,-1,0,0,0].join(' '),true);
+        return;
+    }
     if(action===1||action===2||(action>=5&&action<=17)){send('J',String(action));return;}
     const up=new Vector3(...state.player.p).normalize();
     const forward=(heading?.clone()??new Vector3(...state.player.f)).projectOnPlane(up).normalize();
@@ -70,6 +79,11 @@ function stop(reason){
 }
 function render(now){
     if(!draw)return;
+    if(state.space){
+        draw(state,Math.min(.06,(now-lastFrame)/1000));
+        lastFrame=now;raf=requestAnimationFrame(render);
+        return;
+    }
     // 按服务器时间播放远端位置；收包间隔大于缓冲时回到世界快照。
     for(const actor of state.animals){
         const samples=remoteBuffers.get(actor.id);
@@ -101,7 +115,7 @@ function recordMotion(id,msg){
 function scope(packet){return [packet.universe_id,packet.instance_id,packet.epoch].join(' ');}
 function receiveMotion(msg){
     const row=msg.motion,id=row[0];
-    if(state?.scope!==scope(msg)||msg.tick<=(reliableTicks.get(id)??-1)||msg.tick<=(poses.get(id)?.tick??-1))return;
+    if(state?.space||state?.scope!==scope(msg)||msg.tick<=(reliableTicks.get(id)??-1)||msg.tick<=(poses.get(id)?.tick??-1))return;
     const a=id===state.player.id?state.player:state.animals.find(a=>a.id===id);
     if(!a)return;
     poses.set(id,msg);
@@ -113,6 +127,11 @@ function receiveMotion(msg){
     if(fighter)fighter.world_origin=row[3];
     if(a===state.player)state.height=row[4];
 }
+function beginDrawing(){
+    controls.hidden=false;login.hidden=true;clearTimeout(joinTimeout);
+    timer=setInterval(move,50);lastFrame=performance.now();raf=requestAnimationFrame(render);
+}
+const spaceNames=['地表','太空','室内','副本'];
 function receive(packet,config,art){
     if(state && state.scope!==scope(packet)){
         clearInterval(timer);cancelAnimationFrame(raf);
@@ -120,10 +139,26 @@ function receive(packet,config,art){
         items=[];$('items').replaceChildren();
     }
     if(packet.destinations){
-        $('destinations').replaceChildren(...packet.destinations.map(p=>new Option('星球 '+p.id,p.id)));
-        $('destinations').value=String(packet.planet_id);
+        const choices=packet.destinations.map(p=>new Option('星球 '+p.id,p.id+' 0'));
+        for(const route of packet.routes){
+            const name=route.scene_kind?spaceNames[route.scene_kind]:'星球 '+route.planet_id+' 分线';
+            choices.push(new Option(name+' · '+route.instance_id,'0 '+route.instance_id));
+        }
+        $('destinations').replaceChildren(...choices);
+        $('destinations').value=packet.routes.some(r=>r.instance_id===packet.instance_id)?
+            '0 '+packet.instance_id:packet.planet_id+' 0';
+        controls.classList.toggle('space',!!packet.scene_kind);
+        map=null;facilities=[];
     }
-    if(packet.map){actorCache.clear();combatCache.clear();reliableTicks.clear();poses.clear();remoteBuffers.clear();}
+    if(packet.map||packet.destinations){actorCache.clear();combatCache.clear();reliableTicks.clear();poses.clear();remoteBuffers.clear();}
+    if(packet.scene_kind){
+        state={scope:scope(packet),universe_id:packet.universe_id,instanceId:packet.instance_id,epoch:packet.epoch,
+            space:packet.scene_kind,self:packet.self,residents:packet.residents};
+        if(!draw){draw=createCartesianView(canvas,state.space);beginDrawing();}
+        status.textContent=spaceNames[state.space]+' '+state.instanceId+' · '+packet.online_count+' 人 · WASD 移动'+
+            (state.space===1?' · 空格上升 Ctrl 下降':'')+(packet.result?' · 操作未完成':'');
+        return;
+    }
     for(const id of packet.left){
         actorCache.delete(id);combatCache.delete(id);reliableTicks.delete(id);poses.delete(id);remoteBuffers.delete(id);
     }
@@ -156,8 +191,7 @@ function receive(packet,config,art){
     if(!draw){
         const terrain={width:map.width,height:map.height,heights:map.terrain.map(x=>x[0]),surfaces:map.terrain.map(x=>x[1])};
         draw=createView(canvas,state,terrain,art,packet.destinations,config,map.scenery.map(([p,kind,radius_m])=>({p,kind,radius_m})));
-        controls.hidden=false;login.hidden=true;clearTimeout(joinTimeout);
-        timer=setInterval(move,50);lastFrame=performance.now();raf=requestAnimationFrame(render);
+        beginDrawing();
     }
     const selected=$('items').value;
     if(JSON.stringify(items)!==JSON.stringify(packet.items)){
@@ -172,9 +206,9 @@ function receive(packet,config,art){
     }
     facilities=packet.facilities??[];refreshFacilities();
     $('org-state').textContent='组织 '+(state.organization.id??0)+' · 权限 '+(state.organization.rights??0)+' · 邀请 '+(state.organization.invite??0);
-    status.textContent='星球 '+packet.planet_id+' · 玩家 '+packet.player_id+' · 本星球 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
+    status.textContent='星球 '+packet.planet_id+' · 实例 '+packet.instance_id+' · 玩家 '+packet.player_id+' · 本实例 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
     if(assetNotice)status.textContent+=' · '+assetNotice;
-    if(packet.result===8)status.textContent+=' · 无法前往所选星球';
+    if(packet.result===8)status.textContent+=' · 无法前往所选目的地';
 }
 let joinTimeout=0;
 login.onsubmit=async event=>{
@@ -259,9 +293,9 @@ window.addEventListener('keyup',e=>{keys.delete(e.code);if(state&&e.code==='KeyG
 window.addEventListener('blur',()=>{keys.clear();send('X');});
 canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerdown=e=>{
-    if(!state)return;
+    if(!state||state.space)return;
     const star=e.button===0&&draw?.pickPlanet(e.clientX,e.clientY);
-    if(star){send('V',state.universe_id+' '+star);return;}
+    if(star){send('V',state.universe_id+' '+star+' 0');return;}
     canvas.setPointerCapture(e.pointerId);
     if(e.pointerType==='mouse'&&(e.button===0||e.button===2)){
         keys.add(e.button===0?'MouseLeft':'MouseRight');move(e.button===0?22:30);
@@ -275,5 +309,5 @@ canvas.onpointerup=e=>{
 };
 canvas.onpointercancel=()=>{keys.clear();send('X');};
 canvas.onpointermove=e=>{
-    if(draw&&e.pointerType==='mouse'&&canvas.hasPointerCapture(e.pointerId))draw.rotate(e.movementX,e.movementY);
+    if(draw&&!state.space&&e.pointerType==='mouse'&&canvas.hasPointerCapture(e.pointerId))draw.rotate(e.movementX,e.movementY);
 };

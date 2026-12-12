@@ -10,6 +10,8 @@ class GameHost;
 class SceneRuntime {
 public:
     virtual ~SceneRuntime()=default;
+    virtual uint64_t tick()const noexcept=0;
+    virtual uint64_t movement_ack(uint64_t session)const=0;
     SceneKind kind()const noexcept{return kind_;}
 protected:
     SceneRuntime(SceneKind kind,const std::filesystem::path& root,Config profile,ItemIds ids)

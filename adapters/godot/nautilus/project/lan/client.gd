@@ -24,6 +24,10 @@ var facilities:=preload("facility_panel.gd").new()
 var organization_label:=Label.new()
 var organization_target:=LineEdit.new()
 var organization_rights:=SpinBox.new()
+const SPACE_NAMES:=["地表","太空","室内","副本"]
+const CartesianView=preload("cartesian_view.gd")
+var local_space:CartesianView
+var surface_tools:=VBoxContainer.new()
 var destinations:=OptionButton.new()
 var planets:Array=[]
 var markers:Dictionary={}
@@ -105,20 +109,21 @@ func _ready()->void:
 	var travel:=HBoxContainer.new()
 	hud.add_child(travel)
 	travel.add_child(destinations)
-	button(travel,"前往星球",func():
+	button(travel,"前往",func():
 		if destinations.selected>=0:
-			send("V","%d %d"%[latest.universe_id,destinations.get_item_metadata(destinations.selected)]))
-	button(hud,"背包",toggle_inventory)
-	hud.add_child(bag)
+			send("V","%d %s"%[latest.universe_id,destinations.get_item_metadata(destinations.selected)]))
+	hud.add_child(surface_tools)
+	button(surface_tools,"背包",toggle_inventory)
+	surface_tools.add_child(bag)
 	bag.focus_mode=Control.FOCUS_NONE
 	var trade:=HBoxContainer.new()
-	hud.add_child(trade)
+	surface_tools.add_child(trade)
 	button(trade,"换主手",switch_item)
 	button(trade,"采木",func():pending.append(10))
 	button(trade,"采石",func():pending.append(11))
 	button(trade,"买种子",func():pending.append(7))
 	button(trade,"卖浆果",func():pending.append(6))
-	hud.add_child(facilities)
+	surface_tools.add_child(facilities)
 	facilities.craft_requested.connect(func(kind):send_asset("C",str(kind)))
 	facilities.place_requested.connect(func(kind,scope):send_asset("B","%d %d"%[kind,scope]))
 	facilities.remove_requested.connect(func(id):send_asset("R",str(id)))
@@ -127,7 +132,7 @@ func _ready()->void:
 	facilities.grant_requested.connect(func(id,member,rights,revision):send_asset("G","%d %d %d %d"%[id,member,rights,revision]))
 	facilities.operation_requested.connect(func(id,op,item,quantity):send_asset("F","%d %d %d %d"%[id,op,item,quantity]))
 	bag.item_selected.connect(func(i):facilities.select_bag_item(int(bag.get_item_metadata(i))))
-	setup_organization(hud)
+	setup_organization(surface_tools)
 	var invite:=Button.new()
 	invite.text="复制网页加入码"
 	invite.pressed.connect(func():DisplayServer.clipboard_set(discovery.guest_ticket))
@@ -202,7 +207,15 @@ func join_server(host:String,number:int,ticket:String)->void:
 	status.text="正在连接…"
 	deadline=Time.get_ticks_msec()+10000
 
+func clear_space()->void:
+	if local_space:
+		local_space.queue_free()
+		local_space=null
+		view.camera.make_current()
+	surface_tools.show()
+
 func stop(reason:String)->void:
+	clear_space()
 	discovery.close()
 	latest={}
 	if tuning.connected:tuning.set_meta("previous_world",true)
@@ -238,7 +251,7 @@ func send_asset_envelope(serial:int,kind:String,args:String)->void:
 		stop("发送资产事务失败；待确认请求已保存")
 
 func send(kind:String,args:String,continuous:bool=false)->void:
-	if latest.is_empty():return
+	if latest.is_empty() or (local_space and kind not in ["V","I","X"]):return
 	if kind=="V" and assets.pending:
 		status.text="等待上次资产事务确认"
 		return
@@ -321,6 +334,9 @@ func toggle_inventory()->void:
 	if player_hud.panel.visible:player_hud.bag.draw_inventory(frame.inventory(latest))
 
 func _input(event:InputEvent)->void:
+	if local_space:
+		if event.is_action_pressed("ui_cancel"):tools_menu.button_pressed=not hud.visible
+		return
 	if event is InputEventKey and event.physical_keycode==KEY_F8 and event.pressed:
 		get_viewport().set_input_as_handled()
 		if not event.echo:
@@ -359,7 +375,7 @@ func _input(event:InputEvent)->void:
 	get_viewport().set_input_as_handled()
 
 func _unhandled_input(event:InputEvent)->void:
-	if latest.is_empty() or not event.is_pressed():return
+	if latest.is_empty() or local_space or not event.is_pressed():return
 	if event is InputEventMouseButton and bindings.action_for(bindings.token(event))=="inventory":
 		toggle_inventory()
 		get_viewport().set_input_as_handled()
@@ -368,7 +384,7 @@ func _unhandled_input(event:InputEvent)->void:
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and view.distance>=60:
 		var star:int=view.pick_star(event.position)
 		if star:
-			send("V","%d %d"%[latest.universe_id,star])
+			send("V","%d %d 0"%[latest.universe_id,star])
 			get_viewport().set_input_as_handled()
 			return
 	if view.handle_camera_input(event,capture):return
@@ -389,10 +405,13 @@ func receive(packet:Dictionary)->void:
 	var first:bool=latest.is_empty()
 	var baseline:bool=first or packet.epoch!=latest.epoch
 	if baseline:
-		if not packet.has_all(["map","destinations"]):
+		if not packet.has_all(["routes","destinations","scene_kind"]) or (int(packet.scene_kind)==0 and not packet.has("map")):
 			stop("缺少星图或场景基线")
 			return
 		latest={}
+		clear_space()
+		player_hud.panel.hide()
+		tuning.hide()
 		release_mouse()
 		motion_channel.clear_tracks()
 		frame.terrain.clear()
@@ -404,8 +423,30 @@ func receive(packet:Dictionary)->void:
 		for row in packet.destinations:
 			planets.append({"id":int(row.id),"style":int(row.style),"position":Vector3(row.x,row.y,row.z)})
 			destinations.add_item("星球 %d"%int(row.id))
-			destinations.set_item_metadata(destinations.item_count-1,int(row.id))
+			destinations.set_item_metadata(destinations.item_count-1,"%d 0"%int(row.id))
 			if int(row.id)==int(packet.planet_id):destinations.select(destinations.item_count-1)
+		for row in packet.routes:
+			var title:String=SPACE_NAMES[int(row.scene_kind)]
+			if int(row.scene_kind)==0:title="星球 %d 分线"%int(row.planet_id)
+			destinations.add_item("%s · %d"%[title,int(row.instance_id)])
+			destinations.set_item_metadata(destinations.item_count-1,"0 %d"%int(row.instance_id))
+			if int(row.instance_id)==int(packet.instance_id):destinations.select(destinations.item_count-1)
+		if int(packet.scene_kind)!=0:
+			view.hide()
+			player_hud.hide()
+			surface_tools.hide()
+			tools_menu.show()
+			local_space=CartesianView.new()
+			add_child(local_space)
+			local_space.build(int(packet.scene_kind))
+	if local_space:
+		latest=packet
+		local_space.sync(packet)
+		status.text="%s %d · %d 人 · WASD 移动"%[SPACE_NAMES[int(packet.scene_kind)],int(packet.instance_id),int(packet.online_count)]
+		if int(packet.scene_kind)==1:status.text+=" · 空格上升 Ctrl 下降"
+		if int(packet.result)!=0:status.text+=" · 操作未完成"
+		deadline=Time.get_ticks_msec()+10000
+		return
 	if packet.has("map"):
 		if not packet.get("asset_commands") is Array or not packet.get("world_asset_actions") is Array:
 			stop("缺少服务端资产命令目录")
@@ -472,8 +513,8 @@ func receive(packet:Dictionary)->void:
 			stop("本机无法加载服务端配置："+tuning.status.text)
 			return
 	tools_menu.show()
-	var result:String={0:"",8:"无法前往所选星球",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"无建筑操作权限",16:"状态已变化，请刷新"}.get(int(packet.result),"操作未完成")
-	status.text="星球 %d · 玩家 %d · 金币 %d · 本星球 %d 人"%[int(packet.planet_id),int(packet.get("player_id",0)),int(packet.gold),int(packet.online_count)]
+	var result:String={0:"",8:"无法前往所选目的地",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"无建筑操作权限",16:"状态已变化，请刷新"}.get(int(packet.result),"操作未完成")
+	status.text="星球 %d · 实例 %d · 玩家 %d · 金币 %d · 本实例 %d 人"%[int(packet.planet_id),int(packet.instance_id),int(packet.get("player_id",0)),int(packet.gold),int(packet.online_count)]
 	if not markers.is_empty():status.text+=" · %d 位队友在附近"%markers.size()
 	if not result.is_empty():status.text+="\n"+result
 	if not assets.notice.is_empty():status.text+="\n"+assets.notice
@@ -494,9 +535,19 @@ func _process(dt:float)->void:
 			if packet.has("error"):
 				stop("协议不匹配")
 				return
-			if packet.has("motion"):motion_channel.sample(packet,frame,latest)
+			if packet.has("motion"):
+				if not local_space:motion_channel.sample(packet,frame,latest)
 			else:receive(packet)
 	if latest.is_empty():return
+	if local_space:
+		if now>=next_input:
+			var y:=0
+			if int(latest.scene_kind)==1:y=int(Input.is_key_pressed(KEY_SPACE))-int(Input.is_key_pressed(KEY_CTRL))
+			var direction:=Vector3(int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),y,int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W))).normalized()
+			send("I","%.8f %.8f %.8f 0 0 -1 0 0 0"%[direction.x,direction.y,direction.z],true)
+			next_input=now+40
+		if local_space:local_space.follow(int(latest["self"]),dt)
+		return
 	if now>=next_input or not pending.is_empty():
 		flush_controls()
 		# 保留 20 ms 节拍；60 Hz 渲染下不会每次向后取整成 33 ms。

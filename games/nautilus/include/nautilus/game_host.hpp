@@ -7,7 +7,7 @@
 #include <span>
 namespace nautilus {
 // 客户端星图投影，坐标和所有权由独立关系生成。
-struct PlanetEntry {nautilus_planet_record data{};uint64_t instance_id=0;};
+struct PlanetEntry {nautilus_planet_record data{};bool accessible=false;};
 // 单进程游戏宿主：组合独立目录、角色域、活动场景与游戏规则。
 // GameHost 是 C ABI/网络的应用服务，不是必须拥有玩家或星球的实体。
 class GameHost {
@@ -99,6 +99,9 @@ public:
     void disconnect_player(uint64_t player);
     std::optional<Binding> move_player(uint64_t player,InstanceAddress destination);
     bool move_character(uint64_t character,InstanceAddress destination);
+    // 两类入口互斥：星球按人数分线，指定实例仅允许目录已公开的入口。
+    std::optional<InstanceAddress> destination(uint64_t universe,uint64_t planet,uint64_t instance,uint64_t player)const;
+    const SceneRuntime& instance_view(uint64_t id)const{return runtime(id);}
     std::optional<Binding> visit_planet(uint64_t player,uint64_t universe,uint64_t planet);
     size_t schedule_host();
     std::vector<uint64_t> collect_host(bool wait=false);

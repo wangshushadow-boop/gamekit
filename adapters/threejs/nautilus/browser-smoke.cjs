@@ -16,7 +16,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
             for(let i=0;i<2;i++){
                 await page.locator('#login button').click();
                 await page.waitForSelector('#controls:visible');
-                assert.match(await page.locator('#status').textContent(),/本星球 [1-9]/);
+                assert.match(await page.locator('#status').textContent(),/本实例 [1-9]/);
                 await page.keyboard.down('KeyD');
                 await page.waitForTimeout(300);
                 await page.keyboard.up('KeyD');

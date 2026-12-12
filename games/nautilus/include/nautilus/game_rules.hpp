@@ -9,6 +9,7 @@ struct UniverseConfig {
     int64_t sector_size=0,min_planet_distance=0;
     uint32_t sector_radius=0,min_planets_per_sector=0,max_planets_per_sector=0;
     std::array<uint32_t,4> planet_weights{};
+    uint32_t public_lines=1,space_count=0,interior_count=0,dungeon_count=0;
     uint32_t max_owned_planets=1;
     bool allow_claim=true,allow_relocation=true,allow_abandon=true,allow_transfer=false;
     bool create_character_on_login=true,auto_claim_spawn=true,allow_cross_universe=false;

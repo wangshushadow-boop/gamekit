@@ -21,7 +21,7 @@ const {chromium} = require(path.resolve(process.argv[2], 'node_modules/playwrigh
         await page.locator('#ticket').fill(process.env.LAN_GUEST);
         await page.locator('#character-name').fill('RTC Web');
         await page.locator('#login button').click();
-        await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('本星球 2 人'),{},{timeout:35000});
+        await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('本实例 2 人'),{},{timeout:35000});
         const marker=process.env.RTC_TEST_DONE;
         async function waitForFile(file){
             for(let i=0;i<500;i++){

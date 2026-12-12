@@ -7,16 +7,21 @@ class CartesianScene final:public SceneRuntime {
     struct Resident {
         CartesianPose pose;
         ControllerKind controller;
-        uint64_t player=0,session=0,sequence=0;
+        uint64_t player=0,session=0,sequence=0,ack=0;
         Vec3 velocity{};
     };
     std::map<uint64_t,Resident> residents_;
-    uint64_t last_session_=0;
+    uint64_t last_session_=0,tick_=0;
     double speed_;
 public:
     CartesianScene(SceneKind kind,const std::filesystem::path& root,const Config& config,ItemIds ids)
         :SceneRuntime(kind,root,config,std::move(ids)),speed_(config.sprint_speed){}
 private:
+    uint64_t tick()const noexcept override{return tick_;}
+    uint64_t movement_ack(uint64_t session)const override{
+        for(const auto& [id,r]:residents_)if(session&&r.session==session)return r.ack;
+        throw std::logic_error("实例会话不存在");
+    }
     bool has_residents()const noexcept override{return !residents_.empty();}
     InstanceData active_data()const override{return {};}
     InstanceData capture_data(uint64_t)const override{return {};}
@@ -65,17 +70,20 @@ private:
         const auto* input=std::get_if<input::Command>(&message.body);
         if(!input)return NAUTILUS_DENIED;
         if(const auto* stop=std::get_if<input::Cancel>(input)){
-            if(stop->continuous)r.velocity={};
+            if(stop->continuous){r.velocity={};r.ack=stop->serial;}
             return NAUTILUS_OK;
         }
         const auto* move=std::get_if<input::Move>(input);
         if(!move||!move->continuous||move->action||move->flags||move->target)return NAUTILUS_DENIED;
         if(!valid_input_direction(move->movement)||!valid_input_direction(move->facing))return NAUTILUS_INVALID_ARGUMENT;
+        if(kind()!=SceneKind::space&&move->movement.y!=0)return NAUTILUS_INVALID_ARGUMENT;
+        r.ack=move->serial;
         r.velocity=scale(move->movement,speed_);
         if(valid_unit(move->facing))r.pose.forward=move->facing;
         return NAUTILUS_OK;
     }
     void advance(const SceneFrame& frame)override{
+        tick_+=frame.steps;
         for(auto& [id,r]:residents_){
             auto next=r.pose;
             next.position=add(next.position,scale(r.velocity,.02*frame.steps));

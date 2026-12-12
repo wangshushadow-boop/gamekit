@@ -1,10 +1,78 @@
-#include "planet_connections.hpp"
+#include "instance_connections.hpp"
 #include "live_rules.hpp"
 #include "protocol.hpp"
 
 namespace nautilus::lan {
+namespace {
+void write_session(Projection& out,const InstanceConnection& p,const GameHost& universe){
+    const auto address=p.player.binding.address;
+    out.field("planet_id",universe.directory().mounts().at(address.instance_id).planet_id);out.field("universe_id",address.universe_id);out.field("instance_id",address.instance_id);
+    out.field("scene_id",universe.directory().instances().at(address.instance_id).scene_id);out.field("epoch",p.player.epoch);
+    out.field("scene_kind",universe.directory().kind(address.instance_id));
+    out.field("reliable_ack",p.player.reliable_seq);
+    if(p.needs_map)out.array("routes",[&]{
+        for(const auto& [id,m]:universe.directory().mounts()){
+            if(m.universe_id!=address.universe_id||!universe.directory().selectable({m.universe_id,id}))continue;
+            out.map([&]{
+                out.field("instance_id",id);
+                out.field("scene_id",universe.directory().instances().at(id).scene_id);
+                out.field("scene_kind",universe.directory().kind(id));
+                out.field("planet_id",m.planet_id);
+            });
+        }
+    });
+    if(p.needs_map)out.array("destinations",[&]{
+        for(const auto& entry:universe.planets(address.universe_id)){
+            if(!entry.accessible)continue;
+            const auto& planet=entry.data;
+            out.map([&]{
+                out.field("id",planet.planet_id);out.field("x",planet.x);out.field("y",planet.y);out.field("z",planet.z);
+                out.field("style",planet.style);out.field("seed",planet.seed);
+            });
+        }
+    });
+    const auto player=p.player.binding.player_id;
+    const auto& organizations=universe.organizations();
+    out.map("organization",[&]{
+        out.field("id",organizations.membership(player));out.field("rights",organizations.permissions(organizations.membership(player),player));
+        out.field("invite",organizations.invitation(player));
+    });
+    const auto* receipt=universe.asset_receipt(player);
+    out.field("world_id",universe.world_identity());out.field("player_id",player);
+    out.field("asset_reply_seq",p.player.asset_reply_seq);out.field("asset_reply_result",p.player.asset_reply_result);
+    out.field("asset_seq",receipt?receipt->serial:0);out.field("asset_result",receipt?receipt->result:0);out.field("asset_tick",receipt?receipt->tick:0);
+}
+
+// 非球面空间共享一套局部坐标投影，角色编号、位置和确认序号都来自本实例已执行的固定步。
+void send_cartesian(const GameHost& world,const SceneRuntime& scene,const std::vector<InstanceConnection*>& peers){
+    struct Row {uint64_t id; CartesianPose pose;};
+    std::vector<Row> rows;
+    for(const auto* peer:peers){
+        const auto id=peer->player.binding.character_id;
+        rows.push_back({id,std::get<CartesianPose>(world.character_location(id).value().placement)});
+    }
+    for(auto* peer:peers){
+        auto& p=*peer;
+        if(p.frames.busy())continue;
+        Projection out;
+        out.map([&]{
+            write_session(out,p,world);
+            out.field("self",p.player.binding.character_id);
+            out.field("seat",p.player.owner?1:2);
+            out.field("tick",scene.tick());
+            out.field("ack",scene.movement_ack(p.player.binding.session));
+            out.field("result",p.player.result);
+            out.field("online_count",rows.size());
+            out.rows("players",rows,[&](const auto& row){out.value(row.id);});
+            out.rows("residents",rows,[&](const auto& row){out.row(row.id,row.pose.position,row.pose.forward);});
+        });
+        p.frames.prepare(scene.tick(),p.player.epoch,out.finish());
+        p.needs_map=false;
+    }
+}
+
 // 每个固定步采集一次，可靠帧降频或暂时阻塞不会直接吞掉中间步骤的反馈。
-void collect_action_feedback(SurfaceScene& g,const std::vector<PlanetConnection*>& peers){
+void collect_action_feedback(SurfaceScene& g,const std::vector<InstanceConnection*>& peers){
     for(auto* peer:peers){
         auto& p=*peer;
         const auto actor=g.player_motion(p.player.binding.session);
@@ -21,7 +89,7 @@ void collect_action_feedback(SurfaceScene& g,const std::vector<PlanetConnection*
         }
     }
 }
-void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,const LiveRules& live,const GameHost& universe){
+void send_frame(SurfaceScene& g,const std::vector<InstanceConnection*>& peers,const LiveRules& live,const GameHost& universe){
     const auto& rules=live.interest;
     std::array<nautilus_impact,256> events;
     auto count=g.read_impacts(events);
@@ -52,32 +120,10 @@ void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,cons
         Projection out;
         out.map([&]{
             snapshot(out,g,view,p.player.owner?1:2,p.player.result,world,p.interest,online.size(),p.pending_hits,include_map,g.movement_ack(p.player.binding.session),p.player.binding.session);
-            const auto address=p.player.binding.address;
-            out.field("planet_id",g.planet_id());out.field("universe_id",address.universe_id);out.field("instance_id",address.instance_id);
-            out.field("scene_id",universe.directory().instances().at(address.instance_id).scene_id);out.field("epoch",p.player.epoch);
-            if(p.needs_map)out.array("destinations",[&]{
-                for(const auto& entry:universe.planets(address.universe_id)){
-                    if(!entry.instance_id)continue;
-                    const auto& planet=entry.data;
-                    out.map([&]{
-                        out.field("id",planet.planet_id);out.field("x",planet.x);out.field("y",planet.y);out.field("z",planet.z);
-                        out.field("style",planet.style);out.field("seed",planet.seed);
-                    });
-                }
-            });
-            const auto player=p.player.binding.player_id;
-            const auto& organizations=universe.organizations();
-            out.map("organization",[&]{
-                out.field("id",organizations.membership(player));out.field("rights",organizations.permissions(organizations.membership(player),player));
-                out.field("invite",organizations.invitation(player));
-            });
-            const auto* receipt=universe.asset_receipt(player);
-            out.field("world_id",universe.world_identity());out.field("player_id",player);
-            out.field("asset_reply_seq",p.player.asset_reply_seq);out.field("asset_reply_result",p.player.asset_reply_result);
-            out.field("asset_seq",receipt?receipt->serial:0);out.field("asset_result",receipt?receipt->result:0);out.field("asset_tick",receipt?receipt->tick:0);
+            write_session(out,p,universe);
             const auto aim=g.aim_receipt(p.player.binding.session);
             out.field("aim_ack",aim.accepted);out.field("aim_rejected",aim.rejected);out.field("aim_error",aim.error);
-            out.field("reliable_ack",p.player.reliable_seq);out.field("rules_revision",live.revision);
+            out.field("rules_revision",live.revision);
             if(p.rules_sent!=live.revision||p.player.tuning_reply){
                 const auto& cfg=g.movement_config();
                 out.array("movement_config",[&]{out.value(cfg.sprint_speed);out.value(cfg.crouch_speed);out.value(cfg.player_radius_m);});
@@ -97,7 +143,7 @@ void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,cons
         p.needs_map=false;
     }
 }
-void send_positions(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,const InterestRules& rules){
+void send_positions(SurfaceScene& g,const std::vector<InstanceConnection*>& peers,const InterestRules& rules){
     const auto tick=g.tick();
     if(tick%2)return;
     struct Sample {SurfaceScene::LocalMotion motion; uint64_t ack,reliable;};
@@ -147,4 +193,19 @@ void send_positions(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,
     }
 }
 
+}
+
+void publish_instance(GameHost& world,uint64_t id,const std::vector<InstanceConnection*>& peers,const LiveRules& rules,bool ready){
+    const auto& scene=world.instance_view(id);
+    const bool due=scene.tick()%2==0||std::any_of(peers.begin(),peers.end(),[](auto* p){return p->needs_map;});
+    if(scene.kind()!=SceneKind::surface){
+        if(ready&&due)send_cartesian(world,scene,peers);
+        return;
+    }
+    auto& surface=world.surface_scene(id);
+    collect_action_feedback(surface,peers);
+    if(!ready)return;
+    send_positions(surface,peers,rules.interest);
+    if(due)send_frame(surface,peers,rules,world);
+}
 }

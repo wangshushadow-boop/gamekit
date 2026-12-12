@@ -25,8 +25,8 @@ uint64_t mix(uint64_t x) noexcept{
 }
 UniverseConfig load_universe_config(const std::filesystem::path& path){
     const auto n=YAML::LoadFile(path.string());
-    keys(n,{"schema_version","generator_version","universe_id","seed","sector_size","min_planet_distance","sector_radius","min_planets_per_sector","max_planets_per_sector","planet_weights","ownership","lifecycle"});
-    bounded(n["schema_version"],4,4);bounded(n["generator_version"],1,1);
+    keys(n,{"schema_version","generator_version","universe_id","seed","sector_size","min_planet_distance","sector_radius","min_planets_per_sector","max_planets_per_sector","planet_weights","instances","ownership","lifecycle"});
+    bounded(n["schema_version"],5,5);bounded(n["generator_version"],1,1);
     UniverseConfig c{};
     c.universe_id=bounded(n["universe_id"],1,9007199254740991ULL);
     c.seed=bounded(n["seed"],0,UINT64_MAX);c.sector_size=static_cast<int64_t>(bounded(n["sector_size"],400,1000000));
@@ -37,6 +37,12 @@ UniverseConfig load_universe_config(const std::filesystem::path& path){
     c.max_planets_per_sector=static_cast<uint32_t>(bounded(n["max_planets_per_sector"],c.min_planets_per_sector,8));
     const auto weights=n["planet_weights"];if(!weights.IsSequence()||weights.size()!=4)throw std::runtime_error("星球权重");
     for(size_t i=0;i<4;++i)c.planet_weights[i]=static_cast<uint32_t>(bounded(weights[i],1,10000));
+    const auto layout=n["instances"];
+    keys(layout,{"public_lines","space_count","interior_count","dungeon_count"});
+    c.public_lines=bounded(layout["public_lines"],1,32);
+    c.space_count=bounded(layout["space_count"],0,32);
+    c.interior_count=bounded(layout["interior_count"],0,32);
+    c.dungeon_count=bounded(layout["dungeon_count"],0,32);
     const auto o=n["ownership"];keys(o,{"max_owned_planets","allow_claim","allow_relocation","allow_abandon","allow_transfer"});
     c.max_owned_planets=static_cast<uint32_t>(bounded(o["max_owned_planets"],1,1024));
     c.allow_claim=o["allow_claim"].as<bool>();c.allow_relocation=o["allow_relocation"].as<bool>();
@@ -113,6 +119,20 @@ void GameRules::populate(WorldDirectory& directory,uint64_t universe)const{
     uint64_t candidate=1ULL<<40;
     uint32_t weight=0;for(auto w:config_.planet_weights)weight+=w;
     const auto seed=directory.universes().at(universe).seed;
+    auto provision=[&](SceneKind kind,uint64_t planet,uint32_t count,bool multiple){
+        if(!count)return;
+        const auto definition=next_id(directory.definitions());
+        ensure(directory.add(SceneDefinition{definition,kind,multiple}));
+        for(uint32_t index=0;index<count;++index){
+            auto instance=next_id(directory.instances());
+            InstanceRecord row{instance,definition,{}};
+            if(kind==SceneKind::surface)row.data=SurfaceInstanceData{};
+            ensure(directory.add(std::move(row)));
+            ensure(directory.mount(instance,{universe,planet}));
+        }
+    };
+    provision(SceneKind::space,0,config_.space_count,true);
+    provision(SceneKind::dungeon,0,config_.dungeon_count,true);
     for(int64_t z=-radius;z<=radius;++z)for(int64_t y=-radius;y<=radius;++y)for(int64_t x=-radius;x<=radius;++x){
         std::mt19937_64 rng(mix(seed^mix(static_cast<uint64_t>(x))^mix(static_cast<uint64_t>(y)+0x2311)^mix(static_cast<uint64_t>(z)+0x9812)));
         const uint32_t count=config_.min_planets_per_sector+static_cast<uint32_t>(rng()%(config_.max_planets_per_sector-config_.min_planets_per_sector+1));
@@ -126,10 +146,9 @@ void GameRules::populate(WorldDirectory& directory,uint64_t universe)const{
             const auto px=x*side+offset(cell&1),py=y*side+offset((cell>>1)&1),pz=z*side+offset((cell>>2)&1);
             ensure(directory.add(PlanetRecord{id,static_cast<uint32_t>(rng()),style,x==0&&y==0&&z==0&&i==0}));
             ensure(directory.place_planet(id,{universe,px,py,pz}));
-            const auto scene=next_id(directory.instances());
-            const auto definition=next_id(directory.definitions());
-            ensure(directory.add(SceneDefinition{definition,SceneKind::surface,directory.planets().at(id).public_access}));
-            ensure(directory.add(InstanceRecord{scene,definition,SurfaceInstanceData{}}));ensure(directory.mount(scene,{universe,id}));
+            const bool shared=directory.planets().at(id).public_access;
+            provision(SceneKind::surface,id,shared?config_.public_lines:1,shared);
+            if(shared)provision(SceneKind::interior,id,config_.interior_count,true);
         }
     }
 }

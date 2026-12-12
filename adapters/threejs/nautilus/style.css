@@ -11,3 +11,5 @@ button:disabled{opacity:.55;cursor:default}
 .online-panel :is(h2,p){margin:.25rem 0 .6rem}
 .online-panel label{display:block;margin:.4rem 0}
 .online-panel input{width:18rem;max-width:100%}
+
+#controls.space > :not(.routes):not(#travel):not(#leave){display:none}
