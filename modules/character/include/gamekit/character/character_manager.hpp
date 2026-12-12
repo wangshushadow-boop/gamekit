@@ -12,6 +12,9 @@ class CharacterManager {
 public:
     CharacterError replace_template(CharacterDefinition definition,bool validate_only);
     CharacterError register_template(CharacterDefinition definition);
+    // 宿主指定运行实体编号；允许在不同角色域中按原编号恢复。
+    Result<CharacterId> create_with_id(CharacterId id, std::string_view definition_id,
+                                       std::string_view faction = {}, Transform transform = {});
     Result<CharacterId> create(std::string_view definition_id,
                                std::string_view faction = {}, Transform transform = {});
     Result<std::vector<CharacterId>> create_batch(std::string_view definition_id, std::size_t count);

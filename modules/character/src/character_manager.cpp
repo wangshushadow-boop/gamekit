@@ -97,18 +97,22 @@ const CharacterManager::CharacterState* CharacterManager::find(CharacterId id) c
 }
 Result<CharacterId> CharacterManager::create(std::string_view definition_id,
                                              std::string_view faction, Transform transform) {
+    if (!next_id_) return {E::id_exhausted};
+    return create_with_id(next_id_, definition_id, faction, transform);
+}
+Result<CharacterId> CharacterManager::create_with_id(CharacterId id, std::string_view definition_id,
+                                                     std::string_view faction, Transform transform) {
     auto it = definitions_.find(std::string(definition_id));
     if (it == definitions_.end()) return {E::unknown_template};
     const auto& d = it->second;
     if ((!faction.empty() && !valid_identifier(faction)) || !valid_transform(transform))
         return {E::invalid_argument};
-    if (next_id_ == 0) return {E::id_exhausted};
-    const auto id = next_id_;
+    if (!id || indices_.contains(id)) return {E::invalid_argument};
     states_.push_back({id, &d, faction.empty() ? d.faction : std::string(faction),
                        transform, d.attributes, d.attributes.max_health, d.attributes.max_stamina, {}});
     try { indices_.emplace(id, states_.size() - 1); }
     catch (...) { states_.pop_back(); throw; }
-    ++next_id_; // 无符号溢出至 0 后拒绝继续分配
+    if (next_id_ && id >= next_id_) next_id_ = id + 1; // 无符号溢出至 0 后拒绝继续分配
     return {E::none, id};
 }
 Result<std::vector<CharacterId>> CharacterManager::create_batch(std::string_view definition_id,

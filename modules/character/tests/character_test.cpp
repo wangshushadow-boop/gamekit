@@ -13,6 +13,15 @@ int main() {
     definition.id = "infantry_basic";
     definition.name = "基础步兵";
     definition.attributes = {100, 100, 12, 5, 3.5f};
+    CharacterManager external;
+    CHECK(external.register_template(definition) == CharacterError::none);
+    CHECK(!external.create_with_id(0,definition.id));
+    CHECK(external.create_with_id(42,definition.id).value == 42);
+    CHECK(!external.create_with_id(42,definition.id));
+    CHECK(external.create_with_id(7,definition.id));
+    CHECK(external.create(definition.id).value == 43);
+    CHECK(external.create_with_id(std::numeric_limits<CharacterId>::max(),definition.id));
+    CHECK(external.create(definition.id).error == CharacterError::id_exhausted);
     CHECK(manager.register_template(definition) == CharacterError::none);
     CHECK(manager.register_template(definition) == CharacterError::duplicate_template);
     CHECK(!manager.create("missing"));
