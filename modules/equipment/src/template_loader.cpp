@@ -5,7 +5,6 @@
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
-#include <utility>
 
 namespace gamekit::equipment {
 namespace {
@@ -42,32 +41,9 @@ template<class T> T read_number(const YAML::Node& node) {
         throw std::runtime_error("字段类型不是数值");
     return node.as<T>();
 }
-}
 
-Result<Layout> load_layout(const std::filesystem::path& path){
-    std::ifstream stream(path);
-    if(!stream)return {EquipmentError::io_error};
-    try{
-        auto docs=YAML::LoadAll(stream);
-        if(docs.size()!=1)return {EquipmentError::parse_error};
-        const auto& root=docs.front();
-        check_keys(root,{"schema_version","slots"});
-        if(read_number<uint32_t>(root["schema_version"])!=1||!root["slots"].IsSequence())
-            return {EquipmentError::parse_error};
-        Layout rules;
-        for(const auto& node:root["slots"]){
-            check_keys(node,{"name","categories"});
-            if(!node["categories"].IsSequence())return {EquipmentError::parse_error};
-            auto& slot=rules.emplace_back();
-            slot.name=read_text(node["name"]);
-            for(const auto& category:node["categories"])slot.categories.push_back(read_text(category));
-        }
-        if(valid_layout(rules))return {EquipmentError::none,std::move(rules)};
-    }catch(const YAML::Exception&){return {EquipmentError::parse_error};}
-    catch(const std::runtime_error&){return {EquipmentError::parse_error};}
-    return {EquipmentError::parse_error};
-}
-Result<EquipmentDefinition> load_template(const std::filesystem::path& path, std::string* diagnostic) {
+template<class T, class Parse>
+Result<T> read_document(const std::filesystem::path& path, std::string* diagnostic, Parse parse) {
     if (diagnostic) diagnostic->clear();
     std::ifstream stream(path);
     if (!stream) {
@@ -76,32 +52,60 @@ Result<EquipmentDefinition> load_template(const std::filesystem::path& path, std
     }
     try {
         const auto documents = YAML::LoadAll(stream);
-        if (documents.size() != 1) throw std::runtime_error("每个文件必须恰好包含一个装备模板");
-        const auto& root = documents.front();
-        check_keys(root, {"schema_version", "id", "item_definition_id", "slot", "modifiers"});
-        EquipmentDefinition d;
-        d.schema_version = read_number<std::uint32_t>(root["schema_version"]);
-        d.id = read_text(root["id"]);
-        d.item_definition_id = read_text(root["item_definition_id"]);
-        d.slot=read_text(root["slot"]);
-        const auto modifiers=root["modifiers"];
-        if(!modifiers.IsSequence())throw std::runtime_error("modifiers 必须是序列");
-        for(const auto& node:modifiers){
-            check_keys(node,{"attribute","operation","value"});
-            const auto attribute=read_text(node["attribute"]),operation=read_text(node["operation"]);
-            if((operation!="add" && operation!="multiply"))throw std::runtime_error("无效属性修正");
-            d.modifiers.push_back({attribute,
-                operation=="add"?ModifierOperation::add:ModifierOperation::multiply,
-                read_number<float>(node["value"])});
-        }
-        if (!valid_definition(d)) throw std::runtime_error("装备字段值或配置版本无效");
-        return {EquipmentError::none, std::move(d)};
+        if (documents.size() != 1) throw std::runtime_error("配置文件必须只包含一个文档");
+        return {EquipmentError::none, parse(documents.front())};
     } catch (const YAML::Exception& e) {
         if (diagnostic) *diagnostic = e.what();
-        return {EquipmentError::parse_error};
     } catch (const std::runtime_error& e) {
         if (diagnostic) *diagnostic = e.what();
-        return {EquipmentError::parse_error};
     }
+    return {EquipmentError::parse_error};
+}
+
+void check_version(const YAML::Node& root) {
+    const auto version = root["schema_version"];
+    if (!version.IsScalar() || version.Scalar() != "1" || read_number<std::uint32_t>(version) != 1)
+        throw std::runtime_error("不支持的配置版本");
+}
+}
+
+Result<Layout> load_layout(const std::filesystem::path& path, std::string* diagnostic) {
+    return read_document<Layout>(path, diagnostic, [](const YAML::Node& root) {
+        check_keys(root, {"schema_version", "slots"});
+        check_version(root);
+        if (!root["slots"].IsSequence()) throw std::runtime_error("槽位必须是序列");
+        Layout layout;
+        for (const auto& node : root["slots"]) {
+            check_keys(node, {"name", "categories"});
+            if (!node["categories"].IsSequence()) throw std::runtime_error("类别必须是序列");
+            auto& slot = layout.emplace_back();
+            slot.name = read_text(node["name"]);
+            for (const auto& category : node["categories"]) slot.categories.push_back(read_text(category));
+        }
+        if (!valid_layout(layout)) throw std::runtime_error("槽位或类别为空、重复或非法");
+        return layout;
+    });
+}
+
+Result<EquipmentDefinition> load_template(const std::filesystem::path& path, std::string* diagnostic) {
+    return read_document<EquipmentDefinition>(path, diagnostic, [](const YAML::Node& root) {
+        check_keys(root, {"schema_version", "id", "item_definition_id", "slot", "modifiers"});
+        check_version(root);
+        EquipmentDefinition d;
+        d.id = read_text(root["id"]);
+        d.item_definition_id = read_text(root["item_definition_id"]);
+        d.slot = read_text(root["slot"]);
+        if (!root["modifiers"].IsSequence()) throw std::runtime_error("修正项必须是序列");
+        for (const auto& node : root["modifiers"]) {
+            check_keys(node, {"attribute", "operation", "value"});
+            const auto op = read_text(node["operation"]);
+            if (op != "add" && op != "multiply") throw std::runtime_error("无效属性修正");
+            d.modifiers.push_back({read_text(node["attribute"]),
+                op == "add" ? ModifierOperation::add : ModifierOperation::multiply,
+                read_number<float>(node["value"])});
+        }
+        if (!valid_definition(d)) throw std::runtime_error("装备定义或修正项非法");
+        return d;
+    });
 }
 }

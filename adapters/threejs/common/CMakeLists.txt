@@ -47,13 +47,16 @@ endforeach()
 
 # 装备集成场景：三模块在同一 WASM 内共享 Context，不复制游戏状态。
 set(EQUIPMENT_DIR "${GAMEKIT_ROOT}/modules/equipment")
+set(GAMEKIT_EQUIPMENT_YAML ON)
+set(GAMEKIT_EQUIPMENT_API OFF)
+add_subdirectory("${EQUIPMENT_DIR}" equipment_core EXCLUDE_FROM_ALL)
 add_executable(equipment
     "${CHARACTER_DIR}/src/character_api.cpp" bindings/character_projection.cpp
     "${INVENTORY_DIR}/src/inventory_api.cpp"
-    "${EQUIPMENT_DIR}/src/equipment_manager.cpp" "${EQUIPMENT_DIR}/src/template_loader.cpp" "${GAMEKIT_ROOT}/composition/src/loadouts.cpp" "${GAMEKIT_ROOT}/composition/src/loadout_api.cpp"
+    "${GAMEKIT_ROOT}/composition/src/loadouts.cpp" "${GAMEKIT_ROOT}/composition/src/loadout_api.cpp"
 )
-target_include_directories(equipment PRIVATE "${GAMEKIT_ROOT}/composition/include" "${EQUIPMENT_DIR}/include")
-target_link_libraries(equipment PRIVATE gamekit::character_yaml gamekit::inventory_yaml yaml-cpp::yaml-cpp)
+target_include_directories(equipment PRIVATE "${GAMEKIT_ROOT}/composition/include")
+target_link_libraries(equipment PRIVATE gamekit::character_yaml gamekit::inventory_yaml gamekit::equipment_yaml)
 set_target_properties(equipment PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
 target_link_options(equipment PRIVATE
     --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPORT_NAME=createEquipmentModule"

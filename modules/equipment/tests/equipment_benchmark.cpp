@@ -11,8 +11,8 @@ int main(){
     for(uint64_t i=1;i<=n;++i)if(g.attach(i)!=E::none)return 1;
     auto start=std::chrono::steady_clock::now();
     for(int k=0;k<10;++k)for(uint64_t i=1;i<=n;++i){
-        if(g.change(i,0,{i,"motor"},false)!=E::none||g.change(i,0,{n+i,"motor"},true)!=E::none||
-           g.get_loadout(i)->front().item!=n+i||g.change(i,0,{},true)!=E::none)return 1;
+        if(g.change(i,0,Operation::equip,{i,"motor"})!=E::none||g.change(i,0,Operation::swap,{n+i,"motor"})!=E::none||
+           g.get_loadout(i).front().item!=n+i||g.change(i,0,Operation::unequip)!=E::none)return 1;
     }
     std::cout<<"owners="<<n<<" changes="<<30*n<<" ms="
         <<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()<<'\n';

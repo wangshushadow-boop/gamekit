@@ -1,19 +1,16 @@
 #pragma once
 #include "gamekit/equipment/equipment_manager.hpp"
-#include <array>
+#include <span>
 #include "gamekit/character/character_manager.hpp"
 #include "gamekit/inventory/inventory_manager.hpp"
 #include <unordered_map>
 
 namespace gamekit::composition {
 using equipment::EquipmentDefinition;
-// 七槽只属于示例和 Nautilus 的面板协议。
-enum class Slot : std::uint32_t { main_hand, off_hand, head, chest, legs, feet, ring, count };
-inline constexpr auto slot_count = static_cast<std::size_t>(Slot::count);
 struct EquipmentLoadout {
     character::CharacterId character_id = 0;
     inventory::InventoryId inventory_id = 0;
-    std::array<inventory::ItemId,slot_count> items{}; // 0 表示空槽
+    std::span<const equipment::Equipped> slots; // 只读借用，有效期至下一次写入
 };
 enum class EquipmentError : std::int32_t {
     none=0, invalid_argument=1, invalid_character=2, invalid_inventory=3,
@@ -32,31 +29,29 @@ template<class T> struct Result {
 class Loadouts {
 public:
     Loadouts(character::CharacterManager& characters, inventory::InventoryManager& inventories)
-        : characters_(characters), inventories_(inventories) {configure_default();}
+        : characters_(characters), inventories_(inventories) {}
     Loadouts(const Loadouts&) = delete;
     Loadouts& operator=(const Loadouts&) = delete;
-    static Slot slot(std::string_view name);
     bool configure(equipment::Layout layout,bool validate_only=false);
     EquipmentError replace_template(EquipmentDefinition definition,bool validate_only);
     EquipmentError register_template(EquipmentDefinition definition);
     EquipmentError attach(character::CharacterId character_id, inventory::InventoryId inventory_id);
     EquipmentError detach(character::CharacterId character_id); // 必须先卸下全部装备
-    Result<EquipmentLoadout> get_loadout(character::CharacterId character_id) const;
-    EquipmentError equip(character::CharacterId character_id, Slot slot, inventory::ItemId item_id);
-    EquipmentError unequip(character::CharacterId character_id, Slot slot);
-    EquipmentError swap(character::CharacterId character_id, Slot slot, inventory::ItemId item_id);
-    // 调用方校验容器属于角色；装备模块仍原子提交属性和实例归属。
-    EquipmentError equip_from(character::CharacterId id,Slot slot,inventory::InventoryId bag,inventory::ItemId item);
-    EquipmentError unequip_to(character::CharacterId id,Slot slot,inventory::InventoryId bag,std::uint32_t target=UINT32_MAX);
+    Result<EquipmentLoadout> get_loadout(character::CharacterId character_id) const noexcept;
+    EquipmentError equip(character::CharacterId character_id, std::uint32_t slot, inventory::ItemId item_id);
+    EquipmentError unequip(character::CharacterId character_id, std::uint32_t slot);
+    EquipmentError swap(character::CharacterId character_id, std::uint32_t slot, inventory::ItemId item_id);
+    // 调用方校验容器属于角色；组合层协调属性和实例归属的提交。
+    EquipmentError equip_from(character::CharacterId id,std::uint32_t slot,inventory::InventoryId bag,inventory::ItemId item);
+    EquipmentError unequip_to(character::CharacterId id,std::uint32_t slot,inventory::InventoryId bag,std::uint32_t target=UINT32_MAX);
     bool empty() const noexcept { return loadouts_.empty(); }
 private:
-    struct Loadout { inventory::InventoryId bag; inventory::InventoryId storage_id = 0; };
-    EquipmentError change(character::CharacterId id, Slot slot, inventory::ItemId incoming,
-                          bool require_occupied,inventory::InventoryId bag=0,std::uint32_t target=UINT32_MAX);
+    struct Binding { inventory::InventoryId bag; inventory::InventoryId storage_id = 0; };
+    EquipmentError change(character::CharacterId id, std::uint32_t slot, inventory::ItemId incoming,
+                          equipment::Operation operation,inventory::InventoryId bag=0,std::uint32_t target=UINT32_MAX);
     character::CharacterManager& characters_;
     inventory::InventoryManager& inventories_;
-    void configure_default();
     equipment::EquipmentManager gear_;
-    std::unordered_map<character::CharacterId,Loadout> loadouts_;
+    std::unordered_map<character::CharacterId,Binding> loadouts_;
 };
 }

@@ -1,4 +1,4 @@
-#include "gamekit/equipment/equipment_manager.hpp"
+#include "gamekit/equipment/equipment.hpp"
 #include <iostream>
 using namespace gamekit::equipment;
 using E=EquipmentError;
@@ -13,18 +13,28 @@ int main(){
         CHECK(m->register_template(panel,"solar")==E::none);
     }
     CHECK(g.attach(10)==E::none&&g.attach(20)==E::none);
-    CHECK(g.change(10,1,{1,"panel"},false)==E::incompatible_slot);
-    CHECK(g.change(10,0,{1,"panel"},false)==E::none);
-    CHECK(g.change(20,0,{1,"panel"},false)==E::invalid_item);
-    CHECK(g.change(10,0,{2,"panel"},true,[](auto){return false;})==E::rejected);
-    try{g.change(10,0,{2,"panel"},true,[](auto)->bool{throw 1;});return 1;}catch(int){}
-    CHECK(g.get_loadout(10)->at(0).item==1);
-    CHECK(g.change(20,0,{2,"panel"},false)==E::none);
+    CHECK(g.change(10,1,Operation::equip,{1,"panel"})==E::incompatible_slot);
+    CHECK(g.change(10,0,Operation::equip,{1,"panel"})==E::none);
+    CHECK(g.change(20,0,Operation::equip,{1,"panel"})==E::invalid_item);
+    CHECK(g.change(10,0,Operation::swap,{2,"panel"},[](auto,auto){return false;})==E::rejected);
+    try{g.change(10,0,Operation::swap,{2,"panel"},[](auto,auto)->bool{throw 1;});return 1;}catch(int){}
+    CHECK(g.get_loadout(10)[0].item==1);
+    CHECK(g.change(20,0,Operation::equip,{2,"panel"})==E::none);
     CHECK(g.configure({{"roof",{"wood"}},{"mast",{"antenna"}}})==E::incompatible_slot);
+    CHECK(g.change(10,0,Operation::swap)==E::invalid_item);
+    CHECK(g.change(10,0,Operation::unequip,{3,"panel"})==E::invalid_item);
+    CHECK(g.change(10,0,Operation::swap,{3,"panel"},[](ItemId old,const EquipmentDefinition* d){
+        return old==1 && d && d->modifiers.front().value==3;
+    })==E::none);
+    CHECK(g.configure({{"mast",{"antenna"}},{"roof",{"solar"}}},true)==E::incompatible_slot);
+    CHECK(g.configure({{"roof",{"solar"}},{"mast",{"antenna"}}},true)==E::none);
     auto saved=g.capture();
-    saved.at(20)=saved.at(10);
+    saved.owners.at(20)=saved.owners.at(10);
     EquipmentError restore_error{};
-    CHECK(!restored.restore(saved,&restore_error)&&restore_error==E::invalid_item&&!restored.get_loadout(10));
+    CHECK(!restored.restore(saved,&restore_error)&&restore_error==E::invalid_item&&restored.get_loadout(10).empty());
+    saved=g.capture();
+    saved.slots[1]="other";
+    CHECK(!restored.restore(saved,&restore_error)&&restore_error==E::incompatible_slot);
     CHECK(restored.restore(g.capture(),&restore_error)&&restore_error==EquipmentError::none&&restored.capture()==g.capture());
-    CHECK(restored.change(20,0,{},true)==E::none&&restored.detach(20)==E::none);
+    CHECK(restored.change(20,0,Operation::unequip)==E::none&&restored.detach(20)==E::none);
 }

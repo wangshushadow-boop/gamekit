@@ -8,7 +8,7 @@
 | `gamekit::trade` | 将报价和钱包结算与实际物品交付组合 | 库存不足或容量不足时撤销请求，余额和流水不变 |
 | `gamekit_loadout_api`、`gamekit_trade_api` | 为跨语言集成提供组合后的操作 | 错误码由调用者检查，释放前先卸下并解绑 |
 
-Nautilus 从 `templates/equipment/slots.yaml` 读取允许的类别，槽位名称和顺序须与七槽面板协议一致。通用 Equipment 不受此限制。模板和原生接口已更新，项目外调用方须重新编译。当前游戏的网络面板和存档仍由游戏层读写。
+C++ 的 `Loadouts` 需要先调用 `configure` 提供有序槽位，保留容器容量与布局一致。`get_loadout` 返回只读槽位视图，借用截至下一次写入。Nautilus 从 `templates/equipment/slots.yaml` 读取布局并校验游戏协议。示例 C 接口和 WASM 面板仍使用七槽、72 字节的快照。
 
 ## 复现
 

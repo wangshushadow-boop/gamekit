@@ -21,7 +21,8 @@ int main(int argc,char** argv){
     CHECK(bags.register_template({1,"glove","手套","tool",1,50})==IE::none);
     CHECK(bags.register_template({1,"ore","矿石","material",count,10})==IE::none);
     composition::Loadouts gear(actors,bags);
-    constexpr auto hand=composition::Slot::main_hand;
+    constexpr uint32_t hand=0;
+    CHECK(gear.configure({{"main_hand",{"tool"}}}));
     CHECK(gear.register_template({1,"work","glove","main_hand",{{"yield",equipment::ModifierOperation::add,3}}})==EE::none);
     economy::EconomyManager market;
     CHECK(!market.register_currency("token"));
@@ -49,7 +50,7 @@ int main(int argc,char** argv){
         CHECK(trade(request,ECONOMY_BUY)==ECONOMY_DELIVERY_REJECTED);
         CHECK(market.balance(wallet).value==2&&gear.equip(actor,hand,item)==EE::none);
         CHECK(trade(request,ECONOMY_BUY)==0&&trade(request++,ECONOMY_BUY)==0);
-        CHECK(gear.unequip(actor,hand)==EE::slots_full&&gear.get_loadout(actor).value.items[0]==item);
+        CHECK(gear.unequip(actor,hand)==EE::slots_full&&gear.get_loadout(actor).value.slots[hand].item==item);
         CHECK(actors.get_snapshot(actor).value.effective_attributes.at("yield")==5+n);
         CHECK(trade(request++,ECONOMY_SELL)==0&&market.balance(wallet).value==2);
         CHECK(gear.unequip(actor,hand)==EE::none&&bags.get_snapshot(bag).value.items.front().id==item);

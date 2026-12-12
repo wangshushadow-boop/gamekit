@@ -1,32 +1,49 @@
 #pragma once
-#include "equipment_types.hpp"
+
+#include "definition.hpp"
+#include "slot.hpp"
+#include "snapshot.hpp"
+#include <cstddef>
 #include <functional>
-#include <unordered_map>
+#include <span>
 #include <unordered_set>
 
 namespace gamekit::equipment {
-// 槽位及实例占用由本对象独占。回调只提交外部状态，不得重入或在失败时产生副作用。
+// 每个管理器由宿主串行写入。回调只提交外部状态，不可重入。
 class EquipmentManager {
 public:
-    using Row=std::vector<Equipped>;
-    using Snapshot=std::unordered_map<uint64_t,Row>;
-    using Commit=std::function<bool(const EquipmentDefinition*)>;
-    EquipmentError configure(Layout layout);
-    EquipmentError register_template(EquipmentDefinition definition,std::string category);
-    EquipmentError replace_template(EquipmentDefinition definition,bool validate_only,
-                                     const std::function<bool()>& commit={});
-    EquipmentError attach(uint64_t owner);
-    EquipmentError detach(uint64_t owner);
-    const Row* get_loadout(uint64_t owner)const noexcept;
-    EquipmentError change(uint64_t owner,size_t index,Equipped incoming,bool require_occupied,
-                          const Commit& commit={});
-    Snapshot capture()const{return rows_;}
-    [[nodiscard]] bool restore(Snapshot snapshot,EquipmentError* error=nullptr);
+    using Commit = std::function<bool(ItemId outgoing, const EquipmentDefinition* incoming)>;
+    using Update = std::function<bool(const EquipmentDefinition& next)>;
+
+    EquipmentManager() = default;
+    EquipmentManager(const EquipmentManager&) = delete;
+    EquipmentManager& operator=(const EquipmentManager&) = delete;
+
+    EquipmentError configure(Layout layout, bool validate_only = false);
+    std::size_t slot_count() const noexcept { return layout_.size(); }
+    EquipmentError register_template(EquipmentDefinition definition, std::string category);
+    EquipmentError replace_template(EquipmentDefinition definition, bool validate_only, const Update& update = {});
+
+    EquipmentError attach(OwnerId owner);
+    EquipmentError detach(OwnerId owner);
+    // 空视图表示未绑定。只读借用截至下一次写入，跨帧持有请复制。
+    std::span<const Equipped> get_loadout(OwnerId owner) const noexcept;
+    EquipmentError change(OwnerId owner, std::size_t slot, Operation operation,
+                          Equipped incoming = {}, const Commit& commit = {});
+
+    EquipmentState capture() const;
+    [[nodiscard]] bool restore(EquipmentState state, EquipmentError* error = nullptr);
+
 private:
+    struct Registered {
+        EquipmentDefinition definition;
+        std::string category;
+    };
+    EquipmentError resolve(std::size_t slot, const Equipped& item, const EquipmentDefinition*& definition) const;
+
     Layout layout_;
-    std::unordered_map<std::string,EquipmentDefinition> definitions_;
-    std::unordered_map<std::string,std::string> categories_;
-    Snapshot rows_;
-    std::unordered_set<uint64_t> used_;
+    std::unordered_map<std::string, Registered> definitions_;
+    std::unordered_map<OwnerId, Loadout> owners_;
+    std::unordered_set<ItemId> used_;
 };
 }

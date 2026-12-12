@@ -78,7 +78,7 @@ ActionAccess ActorPrediction::access(){
             },
             [this](uint32_t gear){
                 const auto row=std::find_if(items_.begin(),items_.end(),[&](const auto& x){return x.gear==gear+1;});
-                return static_cast<gamekit::composition::Slot>(row==items_.end()?uint32_t(NAUTILUS_SLOT_COUNT):row->slot);
+                return row==items_.end()?uint32_t(NAUTILUS_SLOT_COUNT):row->slot;
             },
             // 换装真正提交及世界效果仍只由权威执行。
             [](ActorId,uint64_t,int32_t)->nautilus_error{return NAUTILUS_NOT_READY;},

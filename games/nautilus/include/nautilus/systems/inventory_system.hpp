@@ -24,13 +24,11 @@ struct PlayerInventoryView {
     std::vector<nautilus_player_item> items;
 };
 
-// 玩家容器、物品实例和穿戴映射统一维护；不读取动作时间线或引擎状态。
+// 游戏层协调容器、装备目录和业务操作。
 // 角色属性和物品归属仍以底层 Character / Equipment / Inventory 模块为权威。
 class CombatGeometry;
 class InventorySystem {
 public:
-    // 本域独占背包、穿戴映射和公共容器，跨域只传递持久实例编号。
-    struct ActorLoadout {std::vector<uint64_t> bags;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::vector<std::string> names;};
     // 仅在宿主推进权威模拟期间观察已提交的资产变更；不参与预测或候选恢复。
     using MutationSink=std::function<void(ActorId,std::string_view,std::string_view,uint64_t,uint32_t)>;
     InventorySystem(gamekit::character::CharacterManager& characters,const Config& config,
@@ -51,7 +49,11 @@ public:
     gamekit::inventory::InventoryError give(ActorId actor,std::string_view item,uint32_t quantity=1);
     bool consume_one(ActorId actor,std::string_view item);
     // 重生时使用内部临时容器，保留原始装备实例。
-    struct Recovery {uint64_t bag=0;std::array<uint32_t,NAUTILUS_SLOT_COUNT> worn{};std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};std::vector<uint64_t> actor_bags;std::vector<std::string> bag_names;};
+    struct Recovery {
+        uint64_t bag=0;
+        std::vector<uint64_t> actor_bags;
+        std::vector<std::string> bag_names;
+    };
     Recovery release_for_respawn(uint64_t actor);
     void restore_after_respawn(uint64_t actor,const Recovery& recovery);
 
@@ -62,7 +64,7 @@ public:
     int gear_index(std::string_view definition)const noexcept{return catalog_.index(definition);}
     std::string_view gear_name(uint32_t index)const{return catalog_.at(index).definition_id;}
     std::string gear_display_name(uint32_t index)const{return inventory_.get_definition(gear_name(index)).value.name;}
-    gamekit::composition::Slot gear_slot(uint32_t gear) const noexcept{return gear_slots_[gear];}
+    uint32_t gear_slot(uint32_t gear) const noexcept{return gear_slots_[gear];}
     uint64_t worn_item_for(ActorId actor,uint32_t slot)const noexcept;
     uint32_t item_gear_for(ActorId actor,uint64_t item)const;
     uint64_t grant_npc_item(ActorId actor,uint32_t gear);
@@ -121,11 +123,12 @@ private:
     const Config& config_;
     gamekit::inventory::InventoryManager inventory_;
     gamekit::composition::Loadouts equipment_;
-    std::unordered_map<uint64_t,ActorLoadout> actor_loadouts_;
+    struct ActorBags {std::vector<uint64_t> bags;std::vector<std::string> names;};
+    std::unordered_map<uint64_t,ActorBags> actor_bags_;
     uint64_t merchant_bag_=0;
     uint64_t revision_=1;
     GearCatalog catalog_;
-    std::vector<gamekit::composition::Slot> gear_slots_;
+    std::vector<uint32_t> gear_slots_;
     MutationSink mutation_sink_;
 };
 }

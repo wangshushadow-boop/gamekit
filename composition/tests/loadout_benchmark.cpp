@@ -12,7 +12,8 @@ int main(){
         character::CharacterDefinition d;d.id="soldier";d.name="士兵";d.attributes.set("attack",12);
         if(c.register_template(d)!=character::CharacterError::none)return 1;
         using IE=inventory::InventoryError;using E=composition::EquipmentError;
-        using S=composition::Slot;using O=equipment::ModifierOperation;
+        constexpr uint32_t hand=0;using O=equipment::ModifierOperation;
+        if(!e.configure({{"main_hand",{"weapon"}}}))return 1;
         if(i.register_template({1,"iron","铁剑","weapon",1,1500})!=IE::none||
            i.register_template({1,"steel","钢剑","weapon",1,2000})!=IE::none||
            e.register_template({1,"eq.iron","iron","main_hand",{{"attack",O::add,8}}})!=E::none||
@@ -28,8 +29,8 @@ int main(){
         for(int sample=0;sample<30;++sample){
             auto start=Clock::now();
             for(auto r:rows){
-                if(e.equip(r.id,S::main_hand,r.iron)!=E::none||e.swap(r.id,S::main_hand,r.steel)!=E::none||
-                   e.unequip(r.id,S::main_hand)!=E::none||!e.get_loadout(r.id))return 1;
+                if(e.equip(r.id,hand,r.iron)!=E::none||e.swap(r.id,hand,r.steel)!=E::none||
+                   e.unequip(r.id,hand)!=E::none||!e.get_loadout(r.id))return 1;
             }
             times.push_back(std::chrono::duration<double,std::milli>(Clock::now()-start).count());
         }

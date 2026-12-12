@@ -1,135 +1,120 @@
 #include "gamekit/equipment/equipment_manager.hpp"
 #include <algorithm>
-#include <cmath>
-#include <limits>
-#include <set>
+#include <type_traits>
 #include <utility>
 
 namespace gamekit::equipment {
-namespace {
 using E = EquipmentError;
-bool identifier(std::string_view id) {
-    return !id.empty() && id.size()<=63 && std::all_of(id.begin(),id.end(),[](char c){
-        return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='.'||c=='-';
-    });
-}
-}
-bool valid_layout(const Layout& layout){
-    std::unordered_set<std::string> names;
-    for(const auto& rule:layout){
-        if(!identifier(rule.name)||!names.insert(rule.name).second||rule.categories.empty())return false;
-        std::unordered_set<std::string> unique;
-        for(const auto& c:rule.categories)if(!identifier(c)||!unique.insert(c).second)return false;
-    }
-    return !layout.empty();
-}
-bool valid_definition(const EquipmentDefinition& d) {
-    if(d.schema_version!=1 || !identifier(d.id) || !identifier(d.item_definition_id) ||
-       !identifier(d.slot)) return false;
-    std::set<std::pair<std::string,ModifierOperation>> keys;
-    for(const auto& m:d.modifiers) {
-        if(!identifier(m.attribute) ||
-           (m.operation!=ModifierOperation::add && m.operation!=ModifierOperation::multiply) ||
-           !std::isfinite(m.value) || (m.operation==ModifierOperation::multiply && m.value<0) ||
-           !keys.emplace(m.attribute,m.operation).second) return false;
-    }
-    return true;
-}
+
 namespace {
-bool accepts(const Layout& layout,const std::string& slot,const std::string& category){
-    for(const auto& r:layout)if(r.name==slot)
-        return std::find(r.categories.begin(),r.categories.end(),category)!=r.categories.end();
-    return false;
+bool accepts(const Layout& layout, const EquipmentDefinition& d, const std::string& category) {
+    const auto slot = std::ranges::find(layout, d.slot, &SlotRule::name);
+    return slot != layout.end() && std::ranges::find(slot->categories, category) != slot->categories.end();
 }
 }
-EquipmentError EquipmentManager::configure(Layout layout){
-    if(!valid_layout(layout))return E::invalid_argument;
-    if(!rows_.empty()){
-        if(layout.size()!=layout_.size())return E::incompatible_slot;
-        for(size_t i=0;i<layout.size();++i)
-            if(layout[i].name!=layout_[i].name)return E::incompatible_slot;
-    }
-    for(const auto& [key,d]:definitions_)
-        if(!accepts(layout,d.slot,categories_.at(key)))return E::incompatible_slot;
-    layout_=std::move(layout);
+
+EquipmentError EquipmentManager::configure(Layout layout, bool validate_only) {
+    if (!valid_layout(layout)) return E::invalid_argument;
+    // 已绑定时，槽位索引还关联外部修正来源，禁止重新排序。
+    if (!owners_.empty() &&
+        !std::ranges::equal(layout, layout_, std::ranges::equal_to{}, &SlotRule::name, &SlotRule::name))
+        return E::incompatible_slot;
+    for (const auto& [id, entry] : definitions_)
+        if (!accepts(layout, entry.definition, entry.category)) return E::incompatible_slot;
+    if (!validate_only) layout_ = std::move(layout);
     return E::none;
 }
-EquipmentError EquipmentManager::register_template(EquipmentDefinition d,std::string category){
-    if(!valid_definition(d))return E::invalid_argument;
-    auto key=d.item_definition_id;
-    if(definitions_.contains(key)||std::any_of(definitions_.begin(),definitions_.end(),
-        [&](const auto& x){return x.second.id==d.id;}))return E::duplicate_definition;
-    if(!accepts(layout_,d.slot,category))return E::incompatible_slot;
-    categories_.emplace(key,std::move(category));
-    try{definitions_.emplace(key,std::move(d));}
-    catch(...){categories_.erase(key);throw;}
+
+EquipmentError EquipmentManager::register_template(EquipmentDefinition d, std::string category) {
+    if (!valid_definition(d)) return E::invalid_argument;
+    if (definitions_.contains(d.item_definition_id) || std::ranges::any_of(definitions_, [&](const auto& row) {
+            return row.second.definition.id == d.id;
+        })) return E::duplicate_definition;
+    if (!accepts(layout_, d, category)) return E::incompatible_slot;
+    auto key = d.item_definition_id;
+    definitions_.emplace(std::move(key), Registered{std::move(d), std::move(category)});
     return E::none;
 }
-EquipmentError EquipmentManager::replace_template(EquipmentDefinition d,bool validate_only,
-                                                   const std::function<bool()>& commit){
-    auto it=definitions_.find(d.item_definition_id);
-    if(!valid_definition(d)||it==definitions_.end()||d.id!=it->second.id||d.slot!=it->second.slot)
+
+EquipmentError EquipmentManager::replace_template(EquipmentDefinition d, bool validate_only, const Update& update) {
+    const auto it = definitions_.find(d.item_definition_id);
+    if (!valid_definition(d) || it == definitions_.end()) return E::invalid_argument;
+    auto& current = it->second.definition;
+    if (d.id != current.id || d.slot != current.slot) return E::invalid_argument;
+    if (update && !update(d)) return E::rejected;
+    static_assert(std::is_nothrow_move_assignable_v<EquipmentDefinition>);
+    if (!validate_only) current = std::move(d);
+    return E::none;
+}
+
+EquipmentError EquipmentManager::attach(OwnerId owner) {
+    if (!owner || layout_.empty()) return E::invalid_argument;
+    return owners_.try_emplace(owner, layout_.size()).second ? E::none : E::already_attached;
+}
+
+EquipmentError EquipmentManager::detach(OwnerId owner) {
+    const auto it = owners_.find(owner);
+    if (it == owners_.end()) return E::not_attached;
+    for (const auto& slot : it->second)
+        if (slot.item) return E::not_empty;
+    owners_.erase(it);
+    return E::none;
+}
+
+std::span<const Equipped> EquipmentManager::get_loadout(OwnerId owner) const noexcept {
+    const auto it = owners_.find(owner);
+    if (it == owners_.end()) return {};
+    return it->second;
+}
+
+EquipmentError EquipmentManager::resolve(std::size_t slot, const Equipped& item,
+                                         const EquipmentDefinition*& definition) const {
+    if (!item.item || item.item_definition_id.empty()) return E::invalid_item;
+    const auto it = definitions_.find(item.item_definition_id);
+    if (it == definitions_.end()) return E::unknown_definition;
+    definition = &it->second.definition;
+    return definition->slot == layout_[slot].name ? E::none : E::incompatible_slot;
+}
+
+EquipmentError EquipmentManager::change(OwnerId owner, std::size_t slot, Operation operation,
+                                        Equipped incoming, const Commit& commit) {
+    const auto it = owners_.find(owner);
+    if (it == owners_.end()) return E::not_attached;
+    if (slot >= layout_.size()) return E::invalid_argument;
+    auto& current = it->second[slot];
+    switch (operation) {
+    case Operation::equip:
+        if (current.item) return E::slot_occupied;
+        break;
+    case Operation::swap:
+        if (!current.item) return E::slot_empty;
+        break;
+    case Operation::unequip:
+        if (!current.item) return E::slot_empty;
+        if (incoming.item || !incoming.item_definition_id.empty()) return E::invalid_item;
+        break;
+    default:
         return E::invalid_argument;
-    if(commit&&!commit())return E::rejected;
-    if(!validate_only)it->second=std::move(d);
-    return E::none;
-}
-EquipmentError EquipmentManager::attach(uint64_t owner){
-    if(!owner||layout_.empty())return E::invalid_argument;
-    return rows_.try_emplace(owner,layout_.size()).second?E::none:E::already_attached;
-}
-EquipmentError EquipmentManager::detach(uint64_t owner){
-    auto it=rows_.find(owner);
-    if(it==rows_.end())return E::not_attached;
-    for(const auto& e:it->second)if(e.item)return E::not_empty;
-    rows_.erase(it);
-    return E::none;
-}
-const EquipmentManager::Row* EquipmentManager::get_loadout(uint64_t owner)const noexcept{
-    auto it=rows_.find(owner);
-    return it==rows_.end()?nullptr:&it->second;
-}
-EquipmentError EquipmentManager::change(uint64_t owner,size_t index,Equipped incoming,bool occupied,const Commit& commit){
-    auto it=rows_.find(owner);
-    if(it==rows_.end())return E::not_attached;
-    if(index>=layout_.size())return E::invalid_argument;
-    auto& old=it->second[index];
-    if(occupied&&!old.item)return E::slot_empty;
-    if(!occupied&&old.item)return E::slot_occupied;
-    const EquipmentDefinition* next=nullptr;
-    if(incoming.item){
-        auto def=definitions_.find(incoming.definition);
-        if(def==definitions_.end())return E::unknown_definition;
-        next=&def->second;
-        if(next->slot!=layout_[index].name)return E::incompatible_slot;
-        if(!used_.insert(incoming.item).second)return E::invalid_item;
-    }else if(!occupied||!incoming.definition.empty())return E::invalid_item;
-    try{
-        if(commit&&!commit(next)){used_.erase(incoming.item);return E::rejected;}
-    }catch(...){used_.erase(incoming.item);throw;}
-    if(old.item)used_.erase(old.item);
-    old=std::move(incoming);
-    return E::none;
-}
-bool EquipmentManager::restore(Snapshot snapshot,EquipmentError* error){
-    const auto finish=[error](EquipmentError code){
-        if(error)*error=code;
-        return code==E::none;
-    };
-    if(!rows_.empty()||layout_.empty())return finish(E::invalid_argument);
-    std::unordered_set<uint64_t> ids;
-    for(const auto& [owner,row]:snapshot){
-        if(!owner||row.size()!=layout_.size())return finish(E::invalid_argument);
-        for(size_t i=0;i<row.size();++i){
-            const auto& e=row[i];
-            if(!e.item&&e.definition.empty())continue;
-            auto d=definitions_.find(e.definition);
-            if(!e.item||!ids.insert(e.item).second||d==definitions_.end())return finish(E::invalid_item);
-            if(d->second.slot!=layout_[i].name)return finish(E::incompatible_slot);
-        }
     }
-    rows_.swap(snapshot);
-    used_.swap(ids);
-    return finish(E::none);
+
+    // 先预留新实例，外部提交成功后只执行无分配的状态替换。
+    const EquipmentDefinition* next = nullptr;
+    if (operation != Operation::unequip) {
+        if (auto e = resolve(slot, incoming, next); e != E::none) return e;
+        if (!used_.insert(incoming.item).second) return E::invalid_item;
+    }
+    try {
+        if (commit && !commit(current.item, next)) {
+            used_.erase(incoming.item);
+            return E::rejected;
+        }
+    } catch (...) {
+        used_.erase(incoming.item);
+        throw;
+    }
+    static_assert(std::is_nothrow_move_assignable_v<Equipped>);
+    if (current.item) used_.erase(current.item);
+    current = std::move(incoming);
+    return E::none;
 }
 }

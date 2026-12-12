@@ -44,7 +44,7 @@ int main(int argc,char** argv){
         [gear](ActorId,uint32_t slot){return slot==0?gear:0u;},
         [](ActorId id,uint32_t slot){return slot==0?id+100:uint64_t{0};},
         [gear](ActorId id,uint64_t item){return item==id+100?gear:0u;},
-        [](uint32_t){return gamekit::composition::Slot::main_hand;},
+        [](uint32_t){return NAUTILUS_SLOT_MAIN_HAND;},
         [](ActorId,uint64_t,int32_t)->nautilus_error{return NAUTILUS_DENIED;},
         [](ActorId,ActorId target)->std::optional<bool>{
             if(target==90001)return std::nullopt;

@@ -43,7 +43,7 @@ flowchart LR
 | --- | --- | --- |
 | Character | 角色 ID、命名属性、成长、修正项和资源 | 战斗策略、模型实例 |
 | Inventory | 物品定义与实例、容器格位与重量、原子库存变更，可选 YAML 加载 | 装备规则、交易定价、合成配方和跨域权限 |
-| Equipment | 槽位规则、占用和修正描述 | 直接重复保存物品实例或角色最终属性 |
+| Equipment | 可配置槽位、唯一占用与修正描述，可选 YAML 加载 | 直接重复保存物品实例或角色最终属性 |
 | Combat | 只读规则与无状态攻防计算，可选 YAML 加载 | 候选筛选由 Spatial 提供，宿主通过 Character 提交资源变化 |
 | AI | 无状态感知、选敌、评分和决策，可选 YAML 加载 | 宿主提供观测，保存行为记忆并执行意图 |
 | Economy | 货币、钱包、报价、交易流水 | 游戏交易权限、生产调度、直接访问其他模块私有存储 |
@@ -171,7 +171,7 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 ## Nautilus P1 业务层职责拆分
 
 - `Game` 保留会话初始化、固定步调度、输入及跨系统协调，不再拥有库存与钱包管理器。
-- `InventorySystem` 独立维护玩家背包、商店库存、装备映射和物品事务；只开放业务操作、只读查询及存档快照。
+- `InventorySystem` 协调玩家背包、商店库存、装备目录和物品事务；只开放业务操作、只读查询及存档快照。
 - `EconomySystem` 独立维护货币、钱包、市场和流水，请求 InventorySystem 完成原有原子交易；距离和动作准入仍由 Game 判断。
 - `CombatSystem` 独立拥有战斗规则、随机流和有界命中事件；`NpcSystem` 独立拥有 AI 感知规则、目标评分与兔子行为选择。
 - `src/systems/` 将移动、战斗、NPC、玩家资产和快照按职责分离；角色位姿、动作时序和 NPC 执行状态仍由 Game 协调，P2 才迁移至共享 Actor Runtime。
@@ -247,7 +247,7 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 ## R3 装备目录、实例引用与表现解耦
 
 - `templates/equipment/catalog.yaml` 声明装备定义 ID、物品/装备模板文件、表现 ID、图标、几何模板和初始发放规则。运行时索引由目录生成，WeaponSystem 使用动态表，不以固定枚举或位掩码决定能力。原有枚举与位掩码仅保留为已有原生诊断投影，不是装备权威或持久化格式。
-- EquipmentManager 拥有实际装备实例，InventorySystem 缓存槽位的定义索引；同定义装备可拥有多件。快捷栏、待换装和重生恢复按具体物品实例 ID；读档/旅行在候选 Game 中根据存档实例引用建立新运行时 ID 映射，保持绑定对应关系，不承诺运行时数字 ID 跨会话不变。
+- InventoryManager 持有实物，EquipmentManager 独占穿戴关系。InventorySystem 按装备目录将槽位记录投影为游戏编号，同定义装备可拥有多件。快捷栏、待换装和重生恢复按具体物品实例 ID；读档/旅行在候选 Game 中根据存档实例引用建立新运行时 ID 映射，保持绑定对应关系，不承诺运行时数字 ID 跨会话不变。
 - 宇宙存档升级 schema_version 4：equipped 与 stacks 记录定义 ID、实际槽位及保存实例 ID；quickslots 引用保存实例 ID。旧版 schema 3 不迁移，遵守开发期不兼容规则。读取顺序无关，不再限制 32 件装备定义。
 - 新 C API gear_info / equipped_gears / instance_quickbar；Godot 与 Three.js 根据目录的表现 ID、武器能力及几何模板显示，不再按固定武器编号选模型或判定弓箭。可复用现有表现/动作集，或新增 gear_visual.yaml 条目与几何参数。新机制/新动作类别仍需要实现相应能力执行器。
 - 新增 `nautilus.dynamic_gear` 使用仅配置新增的 25 种武器（跨过 32 位），验证同定义两实例、快捷栏、属性、动作、目录重排、保存/恢复及旅行。保持核心通用模块不改。
