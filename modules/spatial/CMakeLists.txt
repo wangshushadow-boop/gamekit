@@ -5,7 +5,7 @@ target_include_directories(gamekit_spatial INTERFACE "${CMAKE_CURRENT_SOURCE_DIR
 target_link_libraries(gamekit_spatial INTERFACE gamekit::common)
 add_executable(spatial_demo demo/main.cpp)
 target_link_libraries(spatial_demo PRIVATE gamekit::spatial)
-add_executable(spatial_benchmark benchmarks/spatial_benchmark.cpp)
+add_executable(spatial_benchmark tests/spatial_benchmark.cpp)
 target_link_libraries(spatial_benchmark PRIVATE gamekit::spatial)
 if(BUILD_TESTING)
     add_test(NAME spatial.demo COMMAND spatial_demo)
