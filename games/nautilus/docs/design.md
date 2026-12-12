@@ -91,11 +91,39 @@ world.yaml 的生物、背包和格子数量按配置分配。背包头部为 40
 
 Godot 将云分布在球面世界坐标中。各区域每隔 23–49 模拟秒得到新的位置偏移、长宽、厚度和密度目标，连续过渡。旱季云少，湿季云多。降水集中在厚云内部，近处可见雨丝或飘雪，远处用渐淡的降水幕表现。镜头距离只影响近景粒子的绘制。动物和植物仍按原有的星球级天气规则更新。
 
-## 当前会话状态所有权（R1.1）
+## 业务层 ECS
+
+星球场景和预测各自拥有独立的 `ActorWorld`。世界复用 `gamekit::actor::Registry` 持有角色行，组件查询直接访问原存储。只需要位置和控制权的直角坐标场景使用更小的居民记录。引擎和持久化层读取快照，不保存组件指针。
+
+- `component<C>(id)` 在实体不存在或组件不可用时返回空指针。`each<C...>` 按槽位遍历同时具备这些组件的角色。玩家接管后，AI 查询跳过该角色，恢复 AI 控制时可继续使用原状态。
+- 跨帧保存 ID。遍历期间推迟插入、删除和整批恢复。原位重生会立即使旧 ID 与当前行的借用失效。角色域持有持久数据，场景在驻留期间绑定对应记录。
+- 固定步先统一处理输入、换装与行为，再刷新碰撞，推进全部角色运动后结算能力。轮换执行顺序时仍按实际槽位读取运动结果。本地预测只推进指定 ID，其他角色保留为只读目标。找不到指定 ID 时跳过该步。
+- `rules/` 负责解析和验证规则。`ecs/world/apply_rules.cpp` 负责将新规则应用到场景和活动组件。
+
+### 回归与基准
+
+运行 `ctest --preset dev -R "nautilus[.](actor_world|actor_runtime|actor_simulation|motion_prediction|scene_ownership)"` 检查组件交集、控制权切换、重生、场景隔离和预测。
+
+2026-12-13 对 `21d0528` 运行根工程回归。Windows 使用启用 Jolt 的 Release 构建，`cmake --build build/modules-verify -j 12` 和 `ctest --test-dir build/modules-verify -j 5` 通过 121/121。WSL Ubuntu 使用 GCC 13.3、Debug 和关闭物理的 `dev` 预设，`cmake --preset dev`、`cmake --build --preset dev -j 12` 和 `ctest --preset dev -j 5` 通过 115/115。两套结果均不含完整联网服务端和引擎客户端。
+
+2026-12-13 在 Windows、Intel Core Ultra 9 285K、MSVC 19.38 Release 下，以 `5d2d638` 为基线，在仓库根目录分别运行以下两条命令。两轮共比较 15 组场景，所有非计时列逐项一致。下表为单次运行的固定步耗时，单位为毫秒。
+
+```powershell
+$dir = 'build/modules-verify/games/nautilus'
+& "$dir/nautilus_performance_benchmark.exe" "$dir/data"
+& "$dir/nautilus_performance_benchmark.exe" "$dir/data" --combatants
+```
+
+| 场景 | 平均值（前 → 后） | P95（前 → 后） | P99（前 → 后） |
+| --- | --- | --- | --- |
+| 500 NPC，p6 | 4.249 → 4.296 | 4.702 → 4.802 | 5.032 → 5.383 |
+| 100 武装 NPC | 1.976 → 2.010 | 2.677 → 2.665 | 3.070 → 2.946 |
+
+## 当前会话状态所有权
 
 | 所有者 | 权威状态或职责 |
 | --- | --- |
-| ActorRegistry / CharacterManager | 角色实例、控制与战斗组件 / 角色属性 |
+| ActorWorld / CharacterDomain | 场景内的角色实例、控制权及组件 / 持久角色记录与属性 |
 | WorldSystem | 星球资源、果丛、场景、建筑、探索与冷却 |
 | InventorySystem / EconomySystem | 物品与装备 / 钱包及交易 |
 | PlayerAssetsSystem | 玩家快捷栏、装备门禁、只读库存缓存 |
@@ -139,7 +167,7 @@ ActionSystem 提供当前及预览装备组合的 AbilityOptions（只读数值�
 
 ## 动作域内部组件（架构 P1）
 
-`systems/action/` 中 ActionQueries 统一派生角色标签、取消窗口、能力选项及快照；AbilityActions 管理武器与自身能力时钟；LocomotionActions 仅负责运动动作准入、跳跃初速度与闪避方向；EquipmentActions 负责实例换装申请和时间线中点事务。ActionSystem 调度这些组件而非复制执行逻辑，StateController 仍持有权威动作组及缓冲；CharacterManager 仍拥有体力数值；InventorySystem 持有装备归属。固定步阶段与业务参数不变。通过 shared_combat 和 system_boundaries 回归显式角色接口、暂停隔离、两角色共享执行。
+`ecs/systems/action/` 中 ActionQueries 统一派生角色标签、取消窗口、能力选项及快照；AbilityActions 管理武器与自身能力时钟；LocomotionActions 仅负责运动动作准入、跳跃初速度与闪避方向；EquipmentActions 负责实例换装申请和时间线中点事务。ActionSystem 调度这些组件而非复制执行逻辑，StateController 仍持有权威动作组及缓冲；CharacterManager 仍拥有体力数值；InventorySystem 持有装备归属。固定步阶段与业务参数不变。通过 shared_combat 和 system_boundaries 回归显式角色接口、暂停隔离、两角色共享执行。
 
 角色碰撞只保留挂点采样协议与明确的无引擎数值参考路径；删除返回命中结果的旧回调、适配器绑定与专用测试分支。测试以实际挂点构造空挥和格挡，不直接注入命中结论。
 

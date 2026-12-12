@@ -6,15 +6,17 @@ Game Kit 是可复用的游戏逻辑模块库，不是完整游戏引擎。每�
 
 ```mermaid
 flowchart TD
-    G[具体游戏 / 组合层] --> A[引擎适配层：Three.js / 后续其他引擎]
-    A --> I[C ABI / WASM 接口：按需实现]
-    G --> M[原生 C++ 模块接口]
-    I --> M
-    M --> C[Character / Inventory / Equipment / Combat / AI / Economy / Production / AccessControl]
-    T[YAML 配置] --> C
-    C --> S[状态快照 / 事件]
-    S --> A
-    R[独立美术资源] --> A
+    A[引擎适配层 Godot / Three.js] --> I[游戏 C ABI / 网络协议]
+    I --> G[Nautilus 游戏业务]
+    G --> W[场景与角色世界]
+    W --> E[组件与系统]
+    W --> R[游戏规则]
+    R --> T[YAML 模板]
+    E --> M[通用 C++ 模块接口]
+    R --> M
+    A --> S[全局美术资源]
+    D[独立模块示例] --> B[模块 C ABI / WASM]
+    B --> M
 ```
 
 原生游戏也可直接通过 C++ 接口组合模块。配置加载与验证属于逻辑模块或组合层；实际渲染、动画、音频、UI、输入采集由引擎承担。模型资源不参与权威逻辑计算。
@@ -209,24 +211,23 @@ Nautilus 在已有选敌、扫掠和结算路径记录固定大小只读诊断�
 
 presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继续严格合并同骨架动作；kaykit_medium_to_ual 以已登记的 23/65 骨骼版本进行离线旋转重定向及垂直骨盆起伏转换，保持目标网格、骨长、比例及原装备挂点，删除水平根运动。Godot 闪身根据权威快照方向选择四向动作，不自行计算位移。
 
-## Nautilus P1 业务层职责拆分
+## Nautilus 业务层职责拆分
 
 - `Game` 保留会话初始化、固定步调度、输入及跨系统协调，不再拥有库存与钱包管理器。
 - `InventorySystem` 协调玩家背包、商店库存、装备目录和物品事务；只开放业务操作、只读查询及存档快照。
 - `EconomySystem` 负责商店规则和交易请求，调价时仅替换市场定义。`InventorySystem` 选择背包，通过组合层完成交付。距离和动作准入由 Game 判断。
 - `CombatSystem` 独立拥有战斗规则、随机流和有界命中事件；`NpcSystem` 独立拥有 AI 感知规则、目标评分与兔子行为选择。
-- `src/systems/` 将移动、战斗、NPC、玩家资产和快照按职责分离；角色位姿、动作时序和 NPC 执行状态仍由 Game 协调，P2 才迁移至共享 Actor Runtime。
+- `games/nautilus/ecs/` 组织组件、业务系统和场景世界。`rules/` 从 `templates/` 加载规则。引擎适配器通过公开接口提交输入并读取快照。
 - 不改变固定步顺序、C ABI、YAML 字段、资源或存档格式；原生与 WASM 编译同一批业务源文件。
 
 系统测试：`ctest --preset dev -R nautilus.systems`，覆盖资产归属、重生回收、交易、命中事件队列与 AI 评分；全量 `ctest --preset dev` 验证原玩法。原生、Godot 与 WASM 统一引用 `games/nautilus/sources.cmake`。
 
-## Nautilus P2 角色运行时
+## Nautilus 业务层 ECS
 
-- `ActorRegistry` 以连续数组持有角色实例，用 ID 到索引的映射解析跨帧目标；重生更换 ID，旧目标和旧命令不再有效。
-- `ActorRuntime` 独立拥有球面位姿、运动高度、受击状态和 `ActionGroups`。CharacterManager 继续拥有属性及生命，InventorySystem 继续拥有装备。玩家专属输入、蓄力和武器上下文暂放可选 PlayerState，动物不分配这些容器。
-- PlayerController 将 C ABI 输入翻译成 ActorCommand；AIController 生成同结构的攻击和移动意图。执行层使用实例 ID 验证命令，统一运动入口及现有命中结算；野兽前摇、冲撞、收招、眩晕和休眠使用每个角色的 Action Timeline，不再另存 timer。
-- 原固定步顺序、公开 ABI、配置与存档格式不变。P2 不引入 ECS，不改变玩家武器动作定义；P3 才将玩家武器能力扩展为其他角色可选能力。角色控制器目前只负责命令转换，AI 目标策略仍由 Game 与 NpcSystem 组合。
-- 新增 `nautilus.actor_runtime` 独立测试，覆盖实例隔离、命令身份、动作时钟及重生 ID 失效。
+- `ActorWorld` 基于通用 Actor 模块的连续注册表扩展组件查询。场景内的角色 ID、控制权和槽位映射只维护一份。`modules/` 无需了解 Nautilus 的组件类型和调度顺序。
+- `ActorRuntime` 是一个角色的组件行。运动、行为、调度、AI、动作和受击状态随行存储，输入和能力按需分配。角色持久数据归 `CharacterDomain` 管理。
+- 玩家和 AI 使用同一套 `ActorCommand`。`ActorSimulation` 逐阶段处理组件，权威场景和本地预测共享执行逻辑。预测只推进指定角色。
+- 游戏专属查询的代价是新增组件时需要显式声明其存储与选择条件。设计依据、生命周期和基准见 [Nautilus 设计](../games/nautilus/docs/design.md#业务层-ecs)。
 
 ## Nautilus P3 武器能力系统（首版）
 
@@ -235,7 +236,7 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 - `ActorAbilities` 按角色类型、装备实例与动作集索引派生。装备变化后按需重建，热加载成功时清空缓存。AI 换装预览使用独立集合。当前技能未配置冷却和充能，预测与读档复用已有角色和装备数据。
 - `AbilityRuntime` 是 ActorRuntime 的可选组件；玩家拥有完整武器执行上下文，野兽使用同一能力解析器、Action Timeline 和命中结算入口，但保留现有冲撞执行策略。普通动物不分配武器上下文。投射物记录发射时装备编号与数值，换装不改变在途箭矢。
 - 攻击准入、优先级、取消窗口仍由 `ActionGroups` 和游戏规则协调；移动倍率由动作定义提供。现有轻重击、连击、采集、拉弓与换装默认参数保持不变。
-- 公开 C ABI、装备实例和存档结构不变。动作配置升级 v2；不保留旧字段。现阶段装备目录仍为固定编号，Godot/Three.js 表现仍依赖既有映射；配置可重组已有装备能力、共享动作集，但任意新增装备及人形 NPC 全套武器执行未完成。P4 继续处理跨状态层仲裁，不在本阶段引入 GAS/ECS。
+- 公开 C ABI、装备实例和存档结构不变。动作配置升级 v2；不保留旧字段。现阶段装备目录仍为固定编号，Godot/Three.js 表现仍依赖既有映射；配置可重组已有装备能力、共享动作集，但任意新增装备及人形 NPC 全套武器执行未完成。P4 继续处理跨状态层仲裁。
 
 ## Nautilus P4 分层状态与动作仲裁（首版）
 
@@ -265,7 +266,7 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 
 ## Nautilus P7 数据交互与渲染优化（首版）
 
-- 保留 ActorRegistry 的权威 AoS；在 Godot 帧传输边界使用按列 PackedInt64/Int32/Float32/Vector3Array，正常画面只构造玩家字典，F9 与重建保留完整快照。C ABI 的 actor 结构及保存格式不变，Bridge 复用原生读缓冲，脚本不持有原生指针。资源冷却的表现快照仅提供 0/1，完整快照仍提供精确秒数。
+- 保留 ActorWorld 的权威 AoS；在 Godot 帧传输边界使用按列 PackedInt64/Int32/Float32/Vector3Array，正常画面只构造玩家字典，F9 与重建保留完整快照。C ABI 的 actor 结构及保存格式不变，Bridge 复用原生读缓冲，脚本不持有原生指针。资源冷却的表现快照仅提供 0/1，完整快照仍提供精确秒数。
 - InventorySystem 成功事务更新版本号；只读视图按版本、金币和角色实例 ID 缓存，客户端背包只在版本变化、打开面板、读档/旅行后刷新。正常保存玩家不再生成所有 NPC 快照。闲置角色根变换、未变化资源缩放、已存在建筑姿态减少重复提交。
 - Godot 静态景物按网格资源、材质、阴影及空间块分组 MultiMesh；复杂节点、特殊材质覆盖与蒙皮动画回退原模型，动态采集点与建筑保留节点。地标缩放保持原变换，远端静态块降低阴影，复用导入网格 LOD 偏置（不生成新网格）。箭矢与冲击粒子/音频节点池可配置空闲上限，旅行/读档清除旧表现节点。
 - `render_performance.yaml` 提供独立表现开关；F7 细分跨语言快照、HUD、场景/角色更新、动画手动采样、draw calls、视口渲染 CPU/GPU 计时及批处理/对象池数量。渲染计时在诊断开启时采样，指标重叠不可简单相加，headless 无 GPU 值。

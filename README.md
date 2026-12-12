@@ -51,12 +51,23 @@ game-kit/
 ├── assets/           # 全局资源目录、模型与授权
 ├── common/           # 按实际需求抽取公共类型
 ├── adapters/         # 最终引擎实现与运行入口
+│   ├── godot/        # 原生扩展与桌面游戏
 │   └── threejs/
 │       ├── common/   # 通用 WASM、绑定与渲染工具
 │       └── nautilus/ # 最终网页游戏
 ├── examples/         # 各模块和综合演示（网页及测试）
 ├── games/            # 引擎无关游戏业务
 │   └── nautilus/
+│       ├── ecs/
+│       │   ├── components/  # 角色组件
+│       │   ├── systems/     # 业务系统
+│       │   └── world/       # 场景、实体与预测
+│       ├── rules/           # 玩法规则和配置解析
+│       ├── templates/       # YAML 配置
+│       ├── include/         # 按相同职责组织的头文件
+│       ├── src/             # 会话、场景调度、存档和接口
+│       ├── server/          # 权威服务端
+│       └── tests/           # 业务测试和基准
 ├── cmake/            # 本地工具链及依赖配置
 ├── scripts/          # 检查、构建、启动
 ├── .github/workflows/ # CI 自动化
@@ -69,7 +80,7 @@ game-kit/
 
 ## 技术基线
 
-C++20（后续通过各目标工具链验证后考虑 C++23）、CMake 3.20+、UTF-8 YAML 游戏配置（字段须有中文注释）、GLB/glTF 美术资源。角色、背包、装备、战斗均提供 C ABI / Emscripten WASM 接口。暂不强制 ECS、物理引擎、线程框架、网络框架或依赖管理器。
+C++20（后续通过各目标工具链验证后考虑 C++23）、CMake 3.20+、UTF-8 YAML 游戏配置（字段须有中文注释）、GLB/glTF 美术资源。角色、背包、装备、战斗均提供 C ABI / Emscripten WASM 接口。[Nautilus 的 ECS](games/nautilus/docs/design.md#业务层-ecs) 仅用于游戏业务。通用模块无需依赖游戏的实体布局和调度方式。
 
 ## 本地构建（Ubuntu / Debian，离线依赖检查）
 

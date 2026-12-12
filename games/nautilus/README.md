@@ -62,12 +62,14 @@ node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps
 
 浏览器回归需要本地站点及 Playwright、Chromium。所有本地脚本只检查和复用已准备依赖，不下载。
 
-## P1 业务拆分
+## 业务层 ECS
 
-`include/nautilus/systems/` 是业务子系统接口；`src/systems/` 存放库存、经济、玩家资产协调、移动、战斗、NPC 与快照的实现。库存、经济、战斗规则/事件、AI 规则分别由独立对象所有；角色运行时仍由 Game 协调，后续 P2 单独迁移。固定步顺序和现有存档/C API 不变。
-新增独立业务系统回归测试 `nautilus.systems`；原生与 WASM 共用 `sources.cmake`。
+- `ecs/components/` 定义角色的运动、行为、调度、动作、受击、输入和能力状态。
+- `ecs/world/` 管理场景中的实体、控制权、角色域和预测。跨帧通过 `ActorId` 查询，重生后旧 ID 失效。
+- `ecs/systems/` 按组件组合执行固定步，处理移动、战斗、NPC、玩家资产和快照。
+- `rules/` 从 `templates/` 的 YAML 构建游戏规则。规则热更新由场景负责应用。
 
-P2：角色运行时见 `include/nautilus/actor/` 与 `src/actor/`；输入控制器位于 `controllers/`，通过 ActorCommand 共享动作、移动执行。新增 `nautilus.actor_runtime` 回归测试。
+头文件位于 `include/nautilus/` 下的对应目录。原生、Godot 与 WASM 共用 `sources.cmake`。详见[实体与组件生命周期](docs/design.md#业务层-ecs)。
 
 ## P3 武器与能力配置（首版）
 
@@ -77,7 +79,7 @@ P2：角色运行时见 `include/nautilus/actor/` 与 `src/actor/`；输入控�
 
 ## P4 状态域与动作仲裁
 
-`actor/state_controller.hpp` 聚合生命周期、移动、动作、装备、效果和输入标签；`actor/status_effect.hpp` 定义游戏效果和叠加策略。[StatusEffect](../../modules/status_effect/README.md) 管理硬直、硬直冷却、定时无敌和霸体，击退与韧性由角色运行时持有。全身动作与装备切换使用独立时间线，默认互斥；移动保持独立，不需要复制角色状态。逐招取消窗口优先于动作优先级，标签授予与动作实例绑定，结束、取消及死亡时撤销。普通格挡硬直默认中断当前动作及待换装；动物受击硬直默认暂停原动作。
+`ecs/components/state_controller.hpp` 聚合生命周期、移动、动作、装备、效果和输入标签；`ecs/components/status_effect.hpp` 定义游戏效果和叠加策略。[StatusEffect](../../modules/status_effect/README.md) 管理硬直、硬直冷却、定时无敌和霸体，击退与韧性由角色运行时持有。全身动作与装备切换使用独立时间线，默认互斥；移动保持独立，不需要复制角色状态。逐招取消窗口优先于动作优先级，标签授予与动作实例绑定，结束、取消及死亡时撤销。普通格挡硬直默认中断当前动作及待换装；动物受击硬直默认暂停原动作。
 
 配置：`templates/action/policies.yaml` v2 增加各动作族组别和标签，`groups.yaml` 声明当前互斥拓扑，`templates/status/effects.yaml` 定义硬直反应；`templates/combat/actions.yaml` v3 增加逐招 required_tags、blocked_tags、granted_tags。旧配置不兼容；F8 可应用逐招动作、准入策略和状态规则。新增 `nautilus.state_controller` 测试。当前仅实现必要的两组时间线，不引入上半身独立动画执行或完整 GAS。
 
@@ -143,7 +145,7 @@ SpatialSystem 独立拥有索引、几何提供者和障碍缓存；MovementSyst
 
 - `WorldSystem` 持有资源、植物、建筑、场景、探索标记和冷却队列，负责索引重建、采集、制造、建造与星球进度恢复。战斗只读取资源，以索引命令请求采集。
 - `PlayerAssetsSystem` 持有实例快捷栏与玩家库存投影缓存，负责初始发放、装备门禁、库存操作与交易接线；物品、装备及钱包的权威仍属于库存与经济系统。
-- `ActorLifecycleSystem` 负责角色模板、初始角色、野生动物和武装 NPC 的生成及重生恢复；角色实例仍属于 ActorRegistry。
+- `ActorLifecycleSystem` 负责角色模板、初始角色、野生动物和武装 NPC 的生成及重生恢复；角色实例归所在场景的 `ActorWorld` 管理。
 - `GameHost` 持有 Organization 的权威状态，场景共享只读视图。游戏沿用创建者编号作为组织编号，未开放解散与移交命令。领导者身份和普通成员的资产权限分开判断，AccessControl 只接收映射后的权限。
 - Faction 提供阵营关系。Spawn 筛选出生点并检查数量上限，游戏负责随机采样、地表查询和实体生命周期。Significance 按观察距离分级，Simulation 执行调度。
 - Weather 按星球时间采样。游戏将天气换算为果丛生长倍率，再调用 Growth 推进剩余时间。矿木资源和离线再生按原速推进。Placement 使用游戏提供的球面距离检查净距，建造系统负责提交。
