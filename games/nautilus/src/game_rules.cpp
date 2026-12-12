@@ -81,10 +81,10 @@ uint64_t GameRules::choose_character(const WorldDirectory& directory,uint64_t pl
     for(const auto& [id,owner]:directory.character_owners())if(owner==player)return id;
     return 0;
 }
-std::optional<SceneAddress> GameRules::choose_spawn(const WorldDirectory& directory,const std::optional<CharacterLocation>& last)const{
+std::optional<InstanceAddress> GameRules::choose_spawn(const WorldDirectory& directory,const std::optional<CharacterLocation>& last)const{
     if(last&&directory.valid_address(last->address))return last->address;
-    if(const auto scene=directory.spawn(config_.universe_id))return SceneAddress{config_.universe_id,scene};
-    for(const auto& [universe,scene]:directory.spawns())return SceneAddress{universe,scene};
+    if(const auto scene=directory.spawn(config_.universe_id))return InstanceAddress{config_.universe_id,scene};
+    for(const auto& [universe,scene]:directory.spawns())return InstanceAddress{universe,scene};
     return {};
 }
 std::optional<uint64_t> GameRules::plan_claim(const WorldDirectory& directory,uint64_t player,uint64_t planet)const{
@@ -104,7 +104,7 @@ bool GameRules::can_transfer(const WorldDirectory& directory,uint64_t planet,uin
     return config_.allow_transfer&&from&&to&&from!=to&&directory.owner(planet)==from&&directory.players().contains(to)&&
         directory.owned_count(to)<config_.max_owned_planets;
 }
-bool GameRules::can_travel(const WorldDirectory& directory,SceneAddress from,SceneAddress to)const noexcept{
+bool GameRules::can_travel(const WorldDirectory& directory,InstanceAddress from,InstanceAddress to)const noexcept{
     return directory.valid_address(to)&&(from.universe_id==to.universe_id||config_.allow_cross_universe);
 }
 void GameRules::populate(WorldDirectory& directory,uint64_t universe)const{
@@ -126,8 +126,10 @@ void GameRules::populate(WorldDirectory& directory,uint64_t universe)const{
             const auto px=x*side+offset(cell&1),py=y*side+offset((cell>>1)&1),pz=z*side+offset((cell>>2)&1);
             ensure(directory.add(PlanetRecord{id,static_cast<uint32_t>(rng()),style,x==0&&y==0&&z==0&&i==0}));
             ensure(directory.place_planet(id,{universe,px,py,pz}));
-            const auto scene=next_id(directory.scenes());
-            ensure(directory.add(SceneRecord{scene}));ensure(directory.mount(scene,{universe,id}));
+            const auto scene=next_id(directory.instances());
+            const auto definition=next_id(directory.definitions());
+            ensure(directory.add(SceneDefinition{definition,SceneKind::surface,directory.planets().at(id).public_access}));
+            ensure(directory.add(InstanceRecord{scene,definition,SurfaceInstanceData{}}));ensure(directory.mount(scene,{universe,id}));
         }
     }
 }

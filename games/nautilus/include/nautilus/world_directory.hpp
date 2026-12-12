@@ -7,26 +7,44 @@ namespace nautilus {
 // 独立领域记录：对象身份及内在数据不保存所属对象的地址或指针。
 struct UniverseRecord {uint64_t id=0,seed=0;};
 struct PlanetRecord {uint64_t id=0;uint32_t seed=0,style=NAUTILUS_FOREST;bool public_access=false,abandoned=false;};
-struct SceneRecord {
-    uint64_t id=0;
+// 模板身份与运行状态分离。模板不可原地改类型，实例可独立休眠和恢复。
+struct SceneDefinition {
+    uint64_t id;
     SceneKind kind=SceneKind::surface;
-    SceneActivity activity=SceneActivity::on_demand;
-    SceneData data=SurfaceSceneData{};
-    SceneRecord()=default;
-    SceneRecord(uint64_t scene,SceneKind type=SceneKind::surface,SceneActivity mode=SceneActivity::on_demand)
-        :id(scene),kind(type),activity(mode),data(type==SceneKind::surface?SceneData{SurfaceSceneData{}}:SceneData{std::monostate{}}){}
+    bool allow_multiple=false;
+};
+struct InstanceRecord {
+    uint64_t id,scene_id;
+    InstanceData data;
+    InstanceActivity activity=InstanceActivity::on_demand;
 };
 struct PlayerRecord {uint64_t id=0;std::string login_key;};
 struct CharacterRecord {uint64_t id=0;};
 // 归属、位置、挂载及角色拥有权都是可缺省关系，不决定实体是否存在。
 struct PlanetPlacement {uint64_t universe_id=0;int64_t x=0,y=0,z=0;};
-struct SceneMount {uint64_t universe_id=0,planet_id=0;};
-struct CharacterLocation {SceneAddress address;ScenePlacement placement;};
+struct InstanceMount {uint64_t universe_id=0,planet_id=0;};
+struct CharacterLocation {InstanceAddress address;ScenePlacement placement;};
 class WorldDirectory {
 public:
     bool add(UniverseRecord v){return valid(v.id)&&universes_.emplace(v.id,v).second;}
     bool add(PlanetRecord v){return valid(v.id)&&v.style>=NAUTILUS_FOREST&&v.style<=NAUTILUS_SNOW&&planets_.emplace(v.id,v).second;}
-    bool add(SceneRecord v){return valid(v.id)&&valid_scene_data(v.kind,v.data)&&v.activity<=SceneActivity::always&&scenes_.emplace(v.id,std::move(v)).second;}
+    bool add(SceneDefinition v){
+        return valid(v.id)&&v.kind<=SceneKind::dungeon&&definitions_.emplace(v.id,v).second;
+    }
+    bool remove_definition(uint64_t id){
+        for(const auto& [key,instance]:instances_)if(instance.scene_id==id)return false;
+        return definitions_.erase(id)!=0;
+    }
+    const auto& definitions()const noexcept{return definitions_;}
+    SceneKind kind(uint64_t instance)const{return definitions_.at(instances_.at(instance).scene_id).kind;}
+    bool add(InstanceRecord v){
+        const auto definition=definitions_.find(v.scene_id);
+        if(!valid(v.id)||definition==definitions_.end()||v.activity>InstanceActivity::always||
+           !valid_instance_data(definition->second.kind,v.data))return false;
+        if(!definition->second.allow_multiple)
+            for(const auto& [key,other]:instances_)if(other.scene_id==v.scene_id)return false;
+        return instances_.emplace(v.id,std::move(v)).second;
+    }
     bool add(PlayerRecord v){
         if(!valid(v.id))return false;
         if(!v.login_key.empty())for(const auto& [id,p]:players_)if(p.login_key==v.login_key)return false;
@@ -42,13 +60,15 @@ public:
         for(const auto& [scene,m]:mounts_)if(m.planet_id==id)return false;
         return placements_.erase(id)!=0;
     }
-    bool mount(uint64_t id,SceneMount to){
-        const auto s=scenes_.find(id);
-        if(s==scenes_.end()||!universes_.contains(to.universe_id))return false;
+    bool mount(uint64_t id,InstanceMount to){
+        const auto s=instances_.find(id);
+        if(s==instances_.end()||!universes_.contains(to.universe_id))return false;
         if(to.planet_id){
             const auto p=placements_.find(to.planet_id);
             if(p==placements_.end()||p->second.universe_id!=to.universe_id)return false;
-        }else if(s->second.kind==SceneKind::surface)return false;
+            // 可认领星球只保留一个持久地表，公共星球才可开分线。
+            if(kind(id)==SceneKind::surface&&!planets_.at(to.planet_id).public_access&&landing_instance(to.universe_id,to.planet_id))return false;
+        }else if(kind(id)==SceneKind::surface)return false;
         return mounts_.emplace(id,to).second;
     }
     bool unmount(uint64_t id){return mounts_.erase(id)!=0;}
@@ -69,7 +89,7 @@ public:
     bool unassign_character_owner(uint64_t character){return character_owners_.erase(character)!=0;}
     bool set_spawn(uint64_t universe,uint64_t scene){
         const auto m=mounts_.find(scene);
-        if(m==mounts_.end()||m->second.universe_id!=universe||scenes_.at(scene).kind!=SceneKind::surface)return false;
+        if(m==mounts_.end()||m->second.universe_id!=universe)return false;
         spawns_.insert_or_assign(universe,scene);return true;
     }
     void clear_spawn(uint64_t universe){spawns_.erase(universe);}
@@ -80,9 +100,9 @@ public:
         return universes_.erase(id)!=0;
     }
     bool remove_planet(uint64_t id){return !placements_.contains(id)&&!owners_.contains(id)&&planets_.erase(id)!=0;}
-    bool remove_scene(uint64_t id){
+    bool remove_instance(uint64_t id){
         for(const auto& [u,s]:spawns_)if(s==id)return false;
-        return !mounts_.contains(id)&&scenes_.erase(id)!=0;
+        return !mounts_.contains(id)&&instances_.erase(id)!=0;
     }
     bool remove_player(uint64_t id){
         for(const auto& [p,v]:owners_)if(v==id)return false;
@@ -110,15 +130,15 @@ public:
     }
     uint64_t character_owner(uint64_t character)const noexcept{const auto it=character_owners_.find(character);return it==character_owners_.end()?0:it->second;}
     uint64_t player_for(std::string_view login)const noexcept{for(const auto& [id,p]:players_)if(p.login_key==login)return id;return 0;}
-    uint64_t landing_scene(uint64_t universe,uint64_t planet)const noexcept{
-        for(const auto& [id,m]:mounts_)if(m.universe_id==universe&&m.planet_id==planet&&scenes_.at(id).kind==SceneKind::surface)return id;
+    uint64_t landing_instance(uint64_t universe,uint64_t planet)const noexcept{
+        for(const auto& [id,m]:mounts_)if(m.universe_id==universe&&m.planet_id==planet&&kind(id)==SceneKind::surface)return id;
         return 0;
     }
     uint64_t spawn(uint64_t universe)const noexcept{const auto it=spawns_.find(universe);return it==spawns_.end()?0:it->second;}
-    bool valid_address(SceneAddress a)const noexcept{const auto it=mounts_.find(a.scene_id);return it!=mounts_.end()&&it->second.universe_id==a.universe_id;}
+    bool valid_address(InstanceAddress a)const noexcept{const auto it=mounts_.find(a.instance_id);return it!=mounts_.end()&&it->second.universe_id==a.universe_id;}
     const auto& universes()const noexcept{return universes_;}
     const auto& planets()const noexcept{return planets_;}
-    const auto& scenes()const noexcept{return scenes_;}
+    const auto& instances()const noexcept{return instances_;}
     const auto& players()const noexcept{return players_;}
     const auto& characters()const noexcept{return characters_;}
     const auto& placements()const noexcept{return placements_;}
@@ -127,21 +147,22 @@ public:
     const auto& homes()const noexcept{return homes_;}
     const auto& character_owners()const noexcept{return character_owners_;}
     const auto& spawns()const noexcept{return spawns_;}
-    void set_activity(uint64_t id,SceneActivity activity){scenes_.at(id).activity=activity;}
-    void set_scene_data(uint64_t id,SceneData data){
-        auto& record=scenes_.at(id);
-        if(!valid_scene_data(record.kind,data))throw std::logic_error("场景数据与类型不一致");
+    void set_activity(uint64_t id,InstanceActivity activity){instances_.at(id).activity=activity;}
+    void set_instance_data(uint64_t id,InstanceData data){
+        auto& record=instances_.at(id);
+        if(!valid_instance_data(kind(id),data))throw std::logic_error("场景数据与类型不一致");
         record.data=std::move(data);
     }
 private:
     static bool valid(uint64_t id)noexcept{return id&&id<=9007199254740991ULL;}
     std::map<uint64_t,UniverseRecord> universes_;
     std::map<uint64_t,PlanetRecord> planets_;
-    std::map<uint64_t,SceneRecord> scenes_;
+    std::map<uint64_t,SceneDefinition> definitions_;
+    std::map<uint64_t,InstanceRecord> instances_;
     std::map<uint64_t,PlayerRecord> players_;
     std::map<uint64_t,CharacterRecord> characters_;
     std::map<uint64_t,PlanetPlacement> placements_;
-    std::map<uint64_t,SceneMount> mounts_;
+    std::map<uint64_t,InstanceMount> mounts_;
     std::map<uint64_t,uint64_t> owners_,homes_,character_owners_,spawns_;
 };
 }

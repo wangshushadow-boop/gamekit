@@ -32,15 +32,16 @@ int main(int argc,char** argv){
     const std::filesystem::path root=argv[1];
     GameHost world(root);
     const auto universe=world.universe_id();
-    const SceneAddress a{universe,11},b{universe,22},space{universe,33};
+    const InstanceAddress a{universe,11},b{universe,22},space{universe,33};
     CHECK(world.create_universe(universe,42));
-    CHECK(world.create_planet({77,42,NAUTILUS_FOREST})&&world.place_planet(77,{universe,0,0,0}));
+    CHECK(world.create_planet({77,42,NAUTILUS_FOREST,true})&&world.place_planet(77,{universe,0,0,0}));
     // 同星球的两个运行实例不能互相借用时钟、玩家、商人或物理空间。
+    CHECK(world.define_scene({100,SceneKind::surface,true}));
     for(auto scene:{a,b}){
-        CHECK(world.create_scene({scene.scene_id}));
-        CHECK(world.mount_scene(scene.scene_id,{universe,77}));
+        CHECK(world.create_instance(scene.instance_id,100));
+        CHECK(world.mount_instance(scene.instance_id,{universe,77}));
     }
-    CHECK(world.create_scene({33,SceneKind::space})&&world.mount_scene(33,{universe,0}));
+    CHECK(world.define_scene({300,SceneKind::space})&&world.create_instance(33,300)&&world.mount_instance(33,{universe,0}));
     for(auto id:{101u,202u,303u}){
         CHECK(world.create_player(id)&&world.create_character(id+1,nullptr,false));
         CHECK(world.assign_character_owner(id,id+1));
@@ -61,11 +62,11 @@ int main(int argc,char** argv){
     CHECK(world.dispatch_input(*one,1,input::RenameBag{0,"远行"})==NAUTILUS_OK);
     const auto delta=YAML::Load(world.save_delta(0,true));
     CHECK(delta["characters"].size()==1&&delta["characters"][0]["character_id"].as<uint64_t>()==102);
-    CHECK(delta["asset_transactions"].size()==1&&delta["scenes"].size()==0);
+    CHECK(delta["asset_transactions"].size()==1&&delta["instances"].size()==0);
     CHECK(first.bind_quickslot(2,NAUTILUS_GEAR_TOOL+1)==NAUTILUS_OK);
     CHECK(second.inventory_revision()==revision);
     same_assets(other,world.capture_character(203));
-    CHECK(!world.deactivate_scene(11));
+    CHECK(!world.deactivate_instance(11));
     CHECK(!world.move_player(101,space)&&first.player_view(one->session));
     // 目标场景挂载失败时清除候选资产，允许同一角色之后重试。
     auto invalid=SurfacePose{};
@@ -80,7 +81,7 @@ int main(int argc,char** argv){
     std::set<uint64_t> updated;
     for(const auto& row:changes["asset_transactions"]){
         const auto id=row["character_id"].as<uint64_t>();
-        CHECK(row["scene_id"].as<uint64_t>()==(id==102?11:22));
+        CHECK(row["instance_id"].as<uint64_t>()==(id==102?11:22));
         updated.insert(id);
     }
     CHECK(updated.size()==2&&updated.contains(102)&&updated.contains(203));
@@ -94,13 +95,13 @@ int main(int argc,char** argv){
     const auto before=world.capture_character(102),peer=world.capture_character(203);
     CHECK(before.quickslots[2]!=0);
     for(auto id:instances(before))CHECK(!instances(peer).contains(id));
-    CHECK(world.set_scene_activity(11,SceneActivity::always));
+    CHECK(world.set_instance_activity(11,InstanceActivity::always));
     auto joined=world.move_player(101,b);
     CHECK(joined&&!first.player_view(one->session)&&second.player_view(joined->session));
     same_assets(before,world.capture_character(102));
     same_assets(peer,world.capture_character(203));
-    CHECK(world.set_scene_activity(11,SceneActivity::on_demand));
-    CHECK(!world.deactivate_scene(11));
+    CHECK(world.set_instance_activity(11,InstanceActivity::on_demand));
+    CHECK(!world.deactivate_instance(11));
     auto back=world.move_player(101,a);
     CHECK(back&&world.local_surface().buildings().size()==1);
     same_assets(before,world.capture_character(102));

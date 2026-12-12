@@ -30,26 +30,30 @@ std::unique_ptr<GameHost> GameHost::create_local(const std::filesystem::path& ro
     if(starter_kit)ensure(host->grant_starter_items(player_id));
     if(host->rules_.config().auto_claim_spawn)host->claim_planet(player_id,planet_id);
     const auto universe=host->rules_.config().universe_id;
-    ensure(host->attach_player(player_id,player_id,{universe,host->directory_.landing_scene(universe,planet_id)}).has_value());
+    ensure(host->attach_player(player_id,player_id,{universe,host->directory_.landing_instance(universe,planet_id)}).has_value());
     ensure(host->select_local_view(player_id));
     return host;
 }
 bool GameHost::select_local_view(uint64_t player){
     const auto it=online_.find(player);
     if(it==online_.end())return false;
-    auto& selected=runtime(it->second.address.scene_id);
+    auto& selected=runtime(it->second.address.instance_id);
     if(selected.kind()!=SceneKind::surface)return false; // 当前本地客户端只实现地表表现
-    if(local_&&local_->player_id!=player)runtime(local_->address.scene_id).bind_local(0);
+    if(local_&&local_->player_id!=player)runtime(local_->address.instance_id).bind_local(0);
     selected.bind_local(it->second.session);local_=it->second;return true;
 }
 bool GameHost::grant_starter_items(uint64_t id){
     const auto at=residence(id);
-    return at?runtime(at->scene_id).grant_starter_items(id):detached_.grant_starter_items(id);
+    return at?runtime(at->instance_id).grant_starter_items(id):detached_.grant_starter_items(id);
 }
 bool GameHost::create_universe(uint64_t id,uint64_t seed){return directory_.add(UniverseRecord{id,seed});}
 bool GameHost::create_planet(PlanetRecord v){return directory_.add(v);}
-bool GameHost::create_scene(SceneRecord v){
-    const auto* surface=std::get_if<SurfaceSceneData>(&v.data);
+bool GameHost::create_instance(uint64_t instance,uint64_t scene_id,const std::optional<SurfaceInstanceData>& initial){
+    auto it=directory_.definitions().find(scene_id);
+    if(it==directory_.definitions().end()||(initial&&it->second.kind!=SceneKind::surface))return false;
+    InstanceRecord v{instance,scene_id,{}};
+    if(it->second.kind==SceneKind::surface)v.data=initial.value_or(SurfaceInstanceData{});
+    const auto* surface=std::get_if<SurfaceInstanceData>(&v.data);
     if(surface&&surface->progress){
         std::unordered_set<uint64_t> imported;
         for(const auto& facility:surface->progress->facilities)for(const auto& row:facility.items){
@@ -86,30 +90,32 @@ bool GameHost::place_planet(uint64_t planet,PlanetPlacement at){
     return rules_.can_place_planet(directory_,planet,at)&&directory_.place_planet(planet,at);
 }
 bool GameHost::unplace_planet(uint64_t planet){return directory_.unplace_planet(planet);}
-bool GameHost::mount_scene(uint64_t scene,SceneMount mount){
+bool GameHost::mount_instance(uint64_t scene,InstanceMount mount){
     if(!directory_.mount(scene,mount))return false;
     try{
-        const auto& record=directory_.scenes().at(scene);
-        const SceneAddress address{mount.universe_id,scene};
+        const auto& record=directory_.instances().at(scene);
+        const InstanceAddress address{mount.universe_id,scene};
         if(!scenes_.valid_mount(address)){
             directory_.unmount(scene);return false;
         }
-        if(record.activity==SceneActivity::always&&!activate_scene(address)){
+        if(record.activity==InstanceActivity::always&&!activate_instance(address)){
             directory_.unmount(scene);return false;
         }
     }catch(...){directory_.unmount(scene);throw;}
     return true;
 }
-bool GameHost::unmount_scene(uint64_t id){
+bool GameHost::unmount_instance(uint64_t id){
     if(!directory_.mounts().contains(id))return false;
-    if(scenes_.active(id)&&!deactivate_scene(id))return false;
+    if(scenes_.active(id)&&!deactivate_instance(id))return false;
     for(const auto& [u,s]:directory_.spawns())if(s==id){directory_.clear_spawn(u);break;}
-    std::erase_if(locations_,[&](const auto& row){return row.second.address.scene_id==id;});
+    std::erase_if(locations_,[&](const auto& row){return row.second.address.instance_id==id;});
     return directory_.unmount(id);
 }
-bool GameHost::destroy_scene(uint64_t id){
+bool GameHost::destroy_instance(uint64_t id){
     if(directory_.mounts().contains(id)||scenes_.active(id))return false;
-    return directory_.remove_scene(id);
+    // 资产回执按实例寻址，禁止销毁后重用仍被引用的编号。
+    for(const auto& [tx,row]:asset_transactions_)if(row.address.instance_id==id)return false;
+    return directory_.remove_instance(id);
 }
 nautilus_error GameHost::organization_action(uint64_t player,uint32_t op,uint64_t target,uint32_t rights){
     if(!online_.contains(player))return NAUTILUS_DENIED;
@@ -139,12 +145,12 @@ bool GameHost::current(const Binding& binding)const noexcept{
     return it!=online_.end()&&it->second==binding;
 }
 bool GameHost::post_motion(const Binding& binding,uint64_t sequence,input::Command command){
-    return current(binding)&&!scene_busy(binding.address.scene_id)&&runtime(binding.address.scene_id).post({binding,sequence,std::move(command)});
+    return current(binding)&&!instance_busy(binding.address.instance_id)&&runtime(binding.address.instance_id).post({binding,sequence,std::move(command)});
 }
 int32_t GameHost::dispatch_input(const Binding& binding,uint64_t sequence,input::Command command){
     simulation_transactions_.clear();
-    if(!current(binding)||scene_busy(binding.address.scene_id))return NAUTILUS_DENIED;
-    auto& scene=runtime(binding.address.scene_id);
+    if(!current(binding)||instance_busy(binding.address.instance_id))return NAUTILUS_DENIED;
+    auto& scene=runtime(binding.address.instance_id);
     int32_t result=NAUTILUS_DENIED;
     auto changes=scene.observe([&]{result=scene.dispatch({binding,sequence,std::move(command)});});
     record_changes(binding.address,std::move(changes));
@@ -153,7 +159,7 @@ int32_t GameHost::dispatch_input(const Binding& binding,uint64_t sequence,input:
 int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64_t serial,std::string request,
     const asset::Request& command,bool& committed){
     committed=false;
-    if(!current(binding)||scene_busy(binding.address.scene_id))return NAUTILUS_DENIED;
+    if(!current(binding)||instance_busy(binding.address.instance_id))return NAUTILUS_DENIED;
     const auto player=binding.player_id;
     const auto address=binding.address;
     if(!serial||serial>9007199254740991ULL||request.empty()||request.size()>200)return NAUTILUS_INVALID_ARGUMENT;
@@ -178,7 +184,7 @@ int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64
             const auto& scene_command=std::get<asset::Command>(command);
             const auto* grant=std::get_if<asset::Grant>(&scene_command);
             if(grant&&!directory_.players().contains(grant->member))it->second.result=NAUTILUS_INVALID_ARGUMENT;
-            else it->second.result=runtime(address.scene_id).dispatch({binding,sequence,scene_command});
+            else it->second.result=runtime(address.instance_id).dispatch({binding,sequence,scene_command});
         }
     }
     catch(...){index.erase(serial);asset_transactions_.erase(it);throw;}
@@ -188,9 +194,9 @@ bool GameHost::destroy_player(uint64_t id){
     if(online_.contains(id)||organizations().references(id))return false;
     for(const auto& [tx,row]:asset_transactions_)if(row.player==id)return false;
     // 持久资产关系仍引用该玩家时禁止删除身份。
-    for(const auto& [scene_id,scene]:directory_.scenes()){
-        const auto data=scenes_.capture(scene_id);
-        const auto* surface=std::get_if<SurfaceSceneData>(&data);
+    for(const auto& [instance_id,scene]:directory_.instances()){
+        const auto data=scenes_.capture(instance_id);
+        const auto* surface=std::get_if<SurfaceInstanceData>(&data);
         if(!surface||!surface->progress)continue;
         for(const auto& row:surface->progress->building_access)
             if(row.access.owner==id||row.access.grants.contains(id))return false;
@@ -229,8 +235,8 @@ void GameHost::bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t style){
     const auto universe=rules_.config().universe_id;
     ensure(create_universe(universe,rules_.config().seed));
     ensure(create_planet({planet_id,seed,style}));ensure(place_planet(planet_id,{universe,0,0,0}));
-    const auto scene=next_id(directory_.scenes());
-    ensure(create_scene({scene}));ensure(mount_scene(scene,{universe,planet_id}));ensure(set_spawn(universe,scene));
+    const auto scene=next_id(directory_.instances());
+    ensure(define_scene({scene}));ensure(create_instance(scene,scene));ensure(mount_instance(scene,{universe,planet_id}));ensure(set_spawn(universe,scene));
     rules_.populate(directory_,universe);
 }
 void GameHost::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
@@ -274,13 +280,13 @@ std::vector<PlanetEntry> GameHost::planets(uint64_t universe)const{
     for(const auto& [id,at]:directory_.placements())if(at.universe_id==universe){
         const auto& p=directory_.planets().at(id);const auto owner=directory_.owner(id);
         const auto status=p.public_access?NAUTILUS_PUBLIC:owner?NAUTILUS_PRIVATE:p.abandoned?NAUTILUS_ABANDONED:NAUTILUS_UNCLAIMED;
-        rows.push_back({{id,owner,at.x,at.y,at.z,p.style,p.seed,static_cast<uint32_t>(status),0},directory_.landing_scene(universe,id)});
+        rows.push_back({{id,owner,at.x,at.y,at.z,p.style,p.seed,static_cast<uint32_t>(status),0},directory_.landing_instance(universe,id)});
     }
     return rows;
 }
 nautilus_universe_state GameHost::state()const{
     return {local_?local_->player_id:0,local_?directory_.home(local_->player_id):0,
-        local_?directory_.mounts().at(local_->address.scene_id).planet_id:0,tick_,static_cast<uint32_t>(planets().size()),0};
+        local_?directory_.mounts().at(local_->address.instance_id).planet_id:0,tick_,static_cast<uint32_t>(planets().size()),0};
 }
 bool GameHost::get_weather(uint64_t id,nautilus_weather_state& out)const noexcept{
     const auto it=directory_.planets().find(id);if(it==directory_.planets().end())return false;
@@ -296,7 +302,7 @@ uint32_t GameHost::update(double elapsed_ms){
     for(auto& batch:scenes_.advance_local(elapsed_ms))record_changes(batch.address,std::move(batch.entries));
     tick_+=steps;return steps;
 }
-void GameHost::record_changes(SceneAddress address,std::vector<AssetChange> entries){
+void GameHost::record_changes(InstanceAddress address,std::vector<AssetChange> entries){
     for(auto& [character,request]:entries){
         if(residence(character)!=address)throw std::logic_error("非驻留场景提交角色资产");
         const auto id=asset_transactions_.empty()?1:asset_transactions_.rbegin()->first+1;
@@ -310,7 +316,7 @@ void GameHost::pause_local(){
     auto& surface=local_surface();
     surface.pause();
     if(!surface.multiplayer()){
-        runtime(local_->address.scene_id).reset_clock();
+        runtime(local_->address.instance_id).reset_clock();
         if(scenes_.size()==1)clock_.reset();
     }
 }
@@ -319,31 +325,31 @@ void GameHost::start_host(const std::filesystem::path& root,nautilus_pose_sample
     root_=root;
     scenes_.start(sampler,user,workers);
 }
-std::optional<SceneAddress> GameHost::residence(uint64_t id)const noexcept{
+std::optional<InstanceAddress> GameHost::residence(uint64_t id)const noexcept{
     const auto it=residences_.find(id);
     if(it==residences_.end())return {};
     return it->second;
 }
 CharacterData GameHost::capture_character(uint64_t id)const{
     const auto at=residence(id);
-    return at?runtime(at->scene_id).capture_character(id):detached_.capture(id);
+    return at?runtime(at->instance_id).capture_character(id):detached_.capture(id);
 }
 std::optional<CharacterLocation> GameHost::character_location(uint64_t id)const{
-    if(const auto at=residence(id))return CharacterLocation{*at,runtime(at->scene_id).character_placement(id)};
+    if(const auto at=residence(id))return CharacterLocation{*at,runtime(at->instance_id).character_placement(id)};
     const auto it=locations_.find(id);return it==locations_.end()?std::nullopt:std::optional<CharacterLocation>{it->second};
 }
-bool GameHost::place_character(uint64_t character,SceneAddress address,const std::optional<ScenePlacement>& pose,ControllerKind kind){
+bool GameHost::place_character(uint64_t character,InstanceAddress address,const std::optional<ScenePlacement>& pose,ControllerKind kind){
     if(!directory_.characters().contains(character)||residences_.contains(character)||kind>ControllerKind::ai||!directory_.valid_address(address))return false;
-    if(scene_busy(address.scene_id)||!activate_scene(address))return false;
-    auto& target=runtime(address.scene_id);
+    if(instance_busy(address.instance_id)||!activate_instance(address))return false;
+    auto& target=runtime(address.instance_id);
     bool staged=false;
     try{
         staged=target.stage(character,detached_.capture(character),pose,kind);
-        if(!staged){scenes_.sleep_if_idle(address.scene_id);return false;}
+        if(!staged){scenes_.sleep_if_idle(address.instance_id);return false;}
         residences_.emplace(character,address);
     }catch(...){
         if(staged)target.retire(character);
-        scenes_.sleep_if_idle(address.scene_id);
+        scenes_.sleep_if_idle(address.instance_id);
         throw;
     }
     if(!detached_.destroy(character))throw std::logic_error("未驻留角色缺失");
@@ -352,7 +358,7 @@ bool GameHost::place_character(uint64_t character,SceneAddress address,const std
 }
 bool GameHost::remove_character_from_scene(uint64_t character){
     const auto at=residence(character);if(!at)return false;
-    auto& active=runtime(at->scene_id);
+    auto& active=runtime(at->instance_id);
     if(active.character_controller(character)==ControllerKind::player)return false;
     const auto data=active.capture_character(character);
     if(!detached_.create(character,&data))return false;
@@ -360,12 +366,12 @@ bool GameHost::remove_character_from_scene(uint64_t character){
     catch(...){detached_.destroy(character);throw;}
     active.retire(character);
     residences_.erase(character);
-    scenes_.sleep_if_idle(at->scene_id);
+    scenes_.sleep_if_idle(at->instance_id);
     return true;
 }
 bool GameHost::set_character_controller(uint64_t character,ControllerKind kind){
     const auto at=residence(character);
-    return at&&runtime(at->scene_id).set_controller(character,kind);
+    return at&&runtime(at->instance_id).set_controller(character,kind);
 }
 std::optional<GameHost::Binding> GameHost::control_character(uint64_t player,uint64_t character){
     const auto at=residence(character);
@@ -373,7 +379,7 @@ std::optional<GameHost::Binding> GameHost::control_character(uint64_t player,uin
     auto [entry,inserted]=online_.emplace(player,Binding{*at,0,player,character});
     if(!inserted)return {};
     uint64_t session=0;
-    try{session=runtime(at->scene_id).take_control(character,player);}
+    try{session=runtime(at->instance_id).take_control(character,player);}
     catch(...){online_.erase(entry);throw;}
     if(!session){online_.erase(entry);return {};}
     entry->second.session=session;entry->second.generation=++generation_;return entry->second;
@@ -381,13 +387,13 @@ std::optional<GameHost::Binding> GameHost::control_character(uint64_t player,uin
 bool GameHost::release_player_control(uint64_t player,ControllerKind next){
     const auto it=online_.find(player);if(it==online_.end())return false;
     const auto binding=it->second;
-    if(!runtime(binding.address.scene_id).release_control(binding.session,next))return false;
-    runtime(binding.address.scene_id).discard(binding.session);
+    if(!runtime(binding.address.instance_id).release_control(binding.session,next))return false;
+    runtime(binding.address.instance_id).discard(binding.session);
     online_.erase(it);
     if(local_&&local_->player_id==player)local_.reset();
     return true;
 }
-std::optional<GameHost::Binding> GameHost::attach_player(uint64_t player,uint64_t character,SceneAddress address){
+std::optional<GameHost::Binding> GameHost::attach_player(uint64_t player,uint64_t character,InstanceAddress address){
     if(!rules_.can_control(directory_,player,character)||online_.contains(player)||!directory_.valid_address(address))return {};
     if(const auto at=residence(character))return *at==address?control_character(player,character):std::nullopt;
     const auto location=character_location(character);
@@ -409,14 +415,15 @@ std::optional<GameHost::Binding> GameHost::connect_player(const std::string& key
     auto character=rules_.choose_character(directory_,player);
     if(!character&&!rules_.config().create_character_on_login)return {};
     if(!character){character=next_id(directory_.characters());if(!create_character(character)||!assign_character_owner(player,character))return {};}
+    if(auto at=residence(character);at&&instance_busy(at->instance_id))return {};
     const auto last=character_location(character);
     const auto address=rules_.choose_spawn(directory_,last);
-    if(!address)return {}; // 没有出生场景也不销毁已创建的独立玩家/角色
+    if(!address||instance_busy(address->instance_id))return {};
     std::optional<Binding> binding;
     try{binding=attach_player(player,character,*address);}catch(const std::runtime_error&){return {};}
     // 出生时自动认领是可选规则，失败不撤销已提交的角色绑定。
     if(binding&&rules_.config().auto_claim_spawn&&!last&&!directory_.home(player)){
-        const auto planet=directory_.mounts().at(address->scene_id).planet_id;
+        const auto planet=directory_.mounts().at(address->instance_id).planet_id;
         if(planet&&!directory_.owner(planet))try{claim_planet(player,planet);}catch(const std::exception&){}
     }
     return binding;
@@ -428,20 +435,21 @@ void GameHost::disconnect_player(uint64_t player){
     if(release_player_control(player,policy==DisconnectPolicy::ai?ControllerKind::ai:ControllerKind::none)&&policy==DisconnectPolicy::despawn)
         remove_character_from_scene(id);
 }
-std::optional<GameHost::Binding> GameHost::move_player(uint64_t player,SceneAddress destination){
+std::optional<GameHost::Binding> GameHost::move_player(uint64_t player,InstanceAddress destination){
     const auto it=online_.find(player);
     if(it==online_.end()||!move_character(it->second.character_id,destination))return {};
     return it->second;
 }
-bool GameHost::move_character(uint64_t character,SceneAddress destination){
+bool GameHost::move_character(uint64_t character,InstanceAddress destination){
     const auto previous=residence(character);
-    if(!previous||scene_busy(previous->scene_id)||scene_busy(destination.scene_id)||!rules_.can_travel(directory_,*previous,destination))return false;
+    if(!previous||instance_busy(previous->instance_id)||instance_busy(destination.instance_id)||!rules_.can_travel(directory_,*previous,destination))return false;
     if(*previous==destination)return true;
     const auto controlled=std::find_if(online_.begin(),online_.end(),[&](const auto& row){return row.second.character_id==character;});
     auto* binding=controlled==online_.end()?nullptr:&controlled->second;
     if(binding&&generation_==UINT64_MAX)return false;
     if(binding&&binding->address!=*previous)throw std::logic_error("控制关系不一致");
     const bool local=binding&&local_&&local_->player_id==binding->player_id;
+    if(local&&directory_.kind(destination.instance_id)!=SceneKind::surface)return false;
     auto session=scenes_.transfer({*previous,destination,character,binding?binding->player_id:0,binding?binding->session:0,local});
     if(!session)return false;
     residences_.at(character)=destination;
@@ -449,18 +457,18 @@ bool GameHost::move_character(uint64_t character,SceneAddress destination){
         binding->address=destination;binding->session=*session;binding->generation=++generation_;
         if(local)local_=*binding;
     }
-    scenes_.sleep_if_idle(previous->scene_id);return true;
+    scenes_.sleep_if_idle(previous->instance_id);return true;
 }
 std::optional<GameHost::Binding> GameHost::visit_planet(uint64_t player,uint64_t universe,uint64_t planet){
-    const auto scene=directory_.landing_scene(universe,planet);
+    const auto scene=directory_.landing_instance(universe,planet);
     return scene?move_player(player,{universe,scene}):std::nullopt;
 }
-bool GameHost::login_busy(const std::string& key)const{
+std::optional<InstanceAddress> GameHost::login_address(const std::string& key)const{
     const auto player=directory_.player_for(key);
     const auto character=player?rules_.choose_character(directory_,player):0;
-    if(auto at=residence(character))return scene_busy(at->scene_id);
-    const auto spawn=rules_.choose_spawn(directory_,character_location(character));
-    return spawn&&scene_busy(spawn->scene_id);
+    // 仅查询目录，避免登录排队时读取工作线程持有的角色位姿。
+    if(auto at=residence(character))return at;
+    return rules_.choose_spawn(directory_,character_location(character));
 }
 size_t GameHost::schedule_host(){
     const auto count=scenes_.schedule();
@@ -473,7 +481,7 @@ std::vector<uint64_t> GameHost::collect_host(bool wait){
     std::vector<uint64_t> ids;
     ids.reserve(batches.size());
     for(auto& batch:batches){
-        ids.push_back(batch.address.scene_id);
+        ids.push_back(batch.address.instance_id);
         record_changes(batch.address,std::move(batch.entries));
     }
     return ids;

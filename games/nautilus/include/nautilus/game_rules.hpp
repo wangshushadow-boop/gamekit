@@ -26,13 +26,13 @@ public:
     bool can_place_planet(const WorldDirectory&,uint64_t,PlanetPlacement)const;
     bool can_control(const WorldDirectory&,uint64_t player,uint64_t character)const noexcept;
     uint64_t choose_character(const WorldDirectory&,uint64_t player)const noexcept;
-    std::optional<SceneAddress> choose_spawn(const WorldDirectory&,const std::optional<CharacterLocation>& last={})const;
+    std::optional<InstanceAddress> choose_spawn(const WorldDirectory&,const std::optional<CharacterLocation>& last={})const;
     // 0 表示不必释放旧家园；nullopt 表示拒绝本次认领。
     std::optional<uint64_t> plan_claim(const WorldDirectory&,uint64_t player,uint64_t planet)const;
     bool can_abandon(const WorldDirectory&,uint64_t player,uint64_t planet)const noexcept;
     bool can_transfer(const WorldDirectory&,uint64_t planet,uint64_t from,uint64_t to)const noexcept;
-    bool can_travel(const WorldDirectory&,SceneAddress from,SceneAddress to)const noexcept;
-    bool should_sleep(SceneActivity activity,bool occupied)const noexcept{return activity==SceneActivity::on_demand&&!occupied;}
+    bool can_travel(const WorldDirectory&,InstanceAddress from,InstanceAddress to)const noexcept;
+    bool should_sleep(InstanceActivity activity,bool occupied)const noexcept{return activity==InstanceActivity::on_demand&&!occupied;}
     void populate(WorldDirectory&,uint64_t universe)const;
 private:
     UniverseConfig config_;

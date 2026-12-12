@@ -12,21 +12,21 @@ public:
         :root_(root),directory_(directory),rules_(rules),tick_(tick),ids_(std::move(ids)),composer_(root){}
     SceneManager(const SceneManager&)=delete;
     SceneManager& operator=(const SceneManager&)=delete;
-    bool activate(SceneAddress address);
+    bool activate(InstanceAddress address);
     bool deactivate(uint64_t id);
     struct Transfer {
-        SceneAddress source,destination;
+        InstanceAddress source,destination;
         uint64_t character,player,session;
         bool local;
     };
     // 失败不切换路由。成功返回新会话号（无人控制时为 0）。
     std::optional<uint64_t> transfer(const Transfer& request);
     void sleep_if_idle(uint64_t id);
-    bool set_activity(uint64_t id,SceneActivity activity);
+    bool set_activity(uint64_t id,InstanceActivity activity);
     bool contains_item(uint64_t item)const;
-    bool valid_mount(SceneAddress address)const;
+    bool valid_mount(InstanceAddress address)const;
     void start(nautilus_pose_sampler sampler,void* user,unsigned workers);
-    struct Changes {SceneAddress address;std::vector<AssetChange> entries;};
+    struct Changes {InstanceAddress address;std::vector<AssetChange> entries;};
     std::vector<Changes> advance_local(double elapsed_ms);
     size_t schedule();
     std::vector<Changes> collect(bool wait);
@@ -45,7 +45,7 @@ public:
         if(busy(id))throw std::logic_error("场景仍由工作线程持有");
         return *scenes_.at(id);
     }
-    SceneData capture(uint64_t id)const;
+    InstanceData capture(uint64_t id)const;
     template<class Visit> void for_each_active(Visit visit)const{
         for(const auto& [id,instance]:scenes_)visit(id);
     }
@@ -62,7 +62,7 @@ private:
     // 仅在启动或显式停用常驻实例后重查目录。
     bool check_permanent_=true;
     void activate_permanent();
-    std::unique_ptr<SceneRuntime> build_scene(SceneAddress address,bool validate_only=false)const;
+    std::unique_ptr<SceneRuntime> build_scene(InstanceAddress address,bool validate_only=false)const;
     const std::filesystem::path& root_;
     WorldDirectory& directory_;
     const GameRules& rules_;

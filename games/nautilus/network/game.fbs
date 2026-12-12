@@ -2,7 +2,7 @@
 namespace nautilus.net;
 enum Operation:ubyte { Invalid, I, A, X, S, V, T, K, W, E, U, M, P, G, F, C, B, R, J, O, L }
 table Login { ticket:string (required); credential:string (required); }
-struct Scope { universe:ulong; scene:ulong; epoch:ulong; }
+struct Scope { universe:ulong; instance:ulong; epoch:ulong; }
 table Command {
   scope:Scope (required);
   sequence:ulong;

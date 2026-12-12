@@ -77,7 +77,7 @@ class Client:
                 if "map" in row:
                     self.asset_commands = set(row["asset_commands"])
                     self.world_asset_actions = set(row["world_asset_actions"])
-                self.scope = (row["universe_id"],row["scene_id"],row["epoch"])
+                self.scope = (row["universe_id"],row["instance_id"],row["epoch"])
                 self.asset_seq = max(self.asset_seq, row.get("asset_seq", 0))
                 if predicate(row):
                     return row

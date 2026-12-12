@@ -1,0 +1,90 @@
+#include "nautilus/cartesian_scene.hpp"
+
+namespace nautilus {
+namespace {
+// 非地表实例共享驻留、控制、存档和固定步。只接受基础平移，不虚构地表战斗结果。
+class CartesianScene final:public SceneRuntime {
+    struct Resident {
+        CartesianPose pose;
+        ControllerKind controller;
+        uint64_t player=0,session=0,sequence=0;
+        Vec3 velocity{};
+    };
+    std::map<uint64_t,Resident> residents_;
+    uint64_t last_session_=0;
+    double speed_;
+public:
+    CartesianScene(SceneKind kind,const std::filesystem::path& root,const Config& config,ItemIds ids)
+        :SceneRuntime(kind,root,config,std::move(ids)),speed_(config.sprint_speed){}
+private:
+    bool has_residents()const noexcept override{return !residents_.empty();}
+    InstanceData active_data()const override{return {};}
+    InstanceData capture_data(uint64_t)const override{return {};}
+    void set_organizations(std::shared_ptr<const OrganizationDirectory>)override{}
+    ScenePlacement character_placement(uint64_t id)const override{return residents_.at(id).pose;}
+    ControllerKind character_controller(uint64_t id)const override{return residents_.at(id).controller;}
+    bool mount_character(uint64_t id,const std::optional<ScenePlacement>& placement,ControllerKind controller)override{
+        CartesianPose pose;
+        if(placement){
+            auto* value=std::get_if<CartesianPose>(&*placement);
+            if(!value||!value->valid())return false;
+            pose=*value;
+        }
+        return controller<=ControllerKind::ai&&residents_.emplace(id,Resident{pose,controller}).second;
+    }
+    bool unmount_character(uint64_t id)noexcept override{return residents_.erase(id)!=0;}
+    bool set_controller(uint64_t id,ControllerKind next)override{
+        auto& r=residents_.at(id);
+        if(r.session||next>ControllerKind::ai)return false;
+        r.controller=next;return true;
+    }
+    uint64_t take_control(uint64_t id,uint64_t player)override{
+        auto& r=residents_.at(id);
+        if(!player||r.session||last_session_==UINT64_MAX)return 0;
+        r={r.pose,ControllerKind::player,player,++last_session_};
+        return r.session;
+    }
+    bool release_control(uint64_t session,ControllerKind next)override{
+        if(!session||next>ControllerKind::ai)return false;
+        for(auto& [id,r]:residents_)if(r.session==session){
+            r={r.pose,next};
+            return true;
+        }
+        return false;
+    }
+    void bind_local(uint64_t session)override{
+        if(session)throw std::logic_error("本地视图只支持地表");
+    }
+    int32_t execute(const SceneMessage& message)override{
+        const auto& b=message.binding;
+        auto it=residents_.find(b.character_id);
+        if(it==residents_.end())return NAUTILUS_DENIED;
+        auto& r=it->second;
+        if(!b.session||b.session!=r.session||b.player_id!=r.player||message.sequence<=r.sequence)return NAUTILUS_DENIED;
+        r.sequence=message.sequence;
+        const auto* input=std::get_if<input::Command>(&message.body);
+        if(!input)return NAUTILUS_DENIED;
+        if(const auto* stop=std::get_if<input::Cancel>(input)){
+            if(stop->continuous)r.velocity={};
+            return NAUTILUS_OK;
+        }
+        const auto* move=std::get_if<input::Move>(input);
+        if(!move||!move->continuous||move->action||move->flags||move->target)return NAUTILUS_DENIED;
+        if(!valid_input_direction(move->movement)||!valid_input_direction(move->facing))return NAUTILUS_INVALID_ARGUMENT;
+        r.velocity=scale(move->movement,speed_);
+        if(valid_unit(move->facing))r.pose.forward=move->facing;
+        return NAUTILUS_OK;
+    }
+    void advance(const SceneFrame& frame)override{
+        for(auto& [id,r]:residents_){
+            auto next=r.pose;
+            next.position=add(next.position,scale(r.velocity,.02*frame.steps));
+            if(next.valid())r.pose=next;
+        }
+    }
+};
+}
+std::unique_ptr<SceneRuntime> make_cartesian_scene(SceneKind kind,const std::filesystem::path& root,ItemIds ids){
+    return std::make_unique<CartesianScene>(kind,root,load_config(root/"world.yaml"),std::move(ids));
+}
+}

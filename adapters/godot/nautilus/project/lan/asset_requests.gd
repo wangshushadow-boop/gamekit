@@ -16,7 +16,7 @@ func reset()->void:
 func submit(kind:String,args:String,latest:Dictionary)->String:
 	if kind not in commands:return "服务端不支持此资产操作"
 	if pending:return "等待上次资产事务确认"
-	var record:Dictionary={"world_id":str(latest.world_id),"universe_id":int(latest.universe_id),"scene_id":int(latest.scene_id),"serial":int(latest.asset_seq)+1,"kind":kind,"args":args}
+	var record:Dictionary={"world_id":str(latest.world_id),"universe_id":int(latest.universe_id),"instance_id":int(latest.instance_id),"serial":int(latest.asset_seq)+1,"kind":kind,"args":args}
 	if not persist_pending(record):return "无法持久化待确认事务，未发送"
 	publish(record)
 	return ""
@@ -41,12 +41,12 @@ func restore(profile_path:String,latest:Dictionary)->void:
 	path=profile_path+"."+str(latest.world_id)+".pending.json"
 	if not FileAccess.file_exists(path):return
 	var record:Variant=JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not record is Dictionary or not record.has_all(["world_id","universe_id","scene_id","serial","kind","args"]):
+	if not record is Dictionary or not record.has_all(["world_id","universe_id","instance_id","serial","kind","args"]):
 		pending=-1
 		notice="待确认档案损坏，禁止提交新事务"
 		return
 	var serial:=int(record.serial)
-	if str(record.world_id)!=str(latest.world_id) or int(record.universe_id)!=int(latest.universe_id) or int(record.scene_id)!=int(latest.scene_id) or serial<1 or serial>int(latest.asset_seq)+1 or not str(record.kind) in commands or not record.args is String:
+	if str(record.world_id)!=str(latest.world_id) or int(record.universe_id)!=int(latest.universe_id) or int(record.instance_id)!=int(latest.instance_id) or serial<1 or serial>int(latest.asset_seq)+1 or not str(record.kind) in commands or not record.args is String:
 		pending=-1
 		notice="待确认请求与当前场景不匹配，请核对原世界档案"
 		return

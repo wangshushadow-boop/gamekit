@@ -60,11 +60,11 @@ func record_remote_motion(row:Array,tick:int)->void:
 	if actor_cache.has(int(row[0])):timeline.record_remote_motion(row,tick)
 
 func apply(packet:Dictionary)->bool:
-	if not packet.has_all(["actor_simulation","rules_revision","reliable_ack","aim_ack","aim_rejected","aim_error","scene_id","epoch","action_results","action_results_dropped"]):return false
+	if not packet.has_all(["actor_simulation","rules_revision","reliable_ack","aim_ack","aim_rejected","aim_error","instance_id","epoch","action_results","action_results_dropped"]):return false
 	if not packet.actor_simulation is String or packet.actor_simulation.is_empty():return false
 	if packet.has("map"):
 		var map:Dictionary=packet.map
-		var same_world:bool=not terrain.is_empty() and int(state.get("scene_id",-1))==int(packet.scene_id) and int(state.get("scene_epoch",-1))==int(packet.epoch)
+		var same_world:bool=not terrain.is_empty() and int(state.get("instance_id",-1))==int(packet.instance_id) and int(state.get("scene_epoch",-1))==int(packet.epoch)
 		if not same_world:
 			actor_cache.clear()
 			collider_ticks.clear()
@@ -90,7 +90,7 @@ func apply(packet:Dictionary)->bool:
 		for row in map.resources:state.resources.append({"p":vec(row[0]),"kind":int(row[1]),"ready":0})
 		state.seed=int(map.seed)
 		state.planet_id=int(map.planet_id)
-		state.scene_id=int(packet.scene_id)
+		state.instance_id=int(packet.instance_id)
 		state.scene_epoch=int(packet.epoch)
 		state.style=int(map.style)
 		state.radius=map.radius

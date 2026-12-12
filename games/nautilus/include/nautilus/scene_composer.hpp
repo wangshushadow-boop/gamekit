@@ -7,8 +7,7 @@ using ActiveScenes=std::map<uint64_t,std::unique_ptr<SceneRuntime>>;
 class SceneComposer {
 public:
     explicit SceneComposer(const std::filesystem::path& root);
-    static bool supports(SceneKind kind)noexcept{return kind==SceneKind::surface;}
-    std::unique_ptr<SceneRuntime> compose(const std::filesystem::path& root,const SceneRecord& record,
+    std::unique_ptr<SceneRuntime> compose(const std::filesystem::path& root,SceneKind kind,const InstanceRecord& record,
         const PlanetRecord* planet,
         const ItemIds& ids,uint64_t tick,bool validate_only)const;
     void set_sampler(nautilus_pose_sampler sampler,void* user)noexcept{sampler_=sampler;sampler_user_=user;}

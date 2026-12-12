@@ -1,4 +1,5 @@
 #include "nautilus/scene_composer.hpp"
+#include "nautilus/cartesian_scene.hpp"
 #include <yaml-cpp/yaml.h>
 #include <algorithm>
 #include <stdexcept>
@@ -10,14 +11,14 @@ std::unique_ptr<SurfaceScene> SceneComposer::make_surface(const std::filesystem:
     const PlanetGeneration& generation,ItemIds ids){
     return std::unique_ptr<SurfaceScene>(new SurfaceScene(root,seed,planet,style,generation,std::move(ids)));
 }
-std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path& root,const SceneRecord& record,
+std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path& root,SceneKind kind,const InstanceRecord& record,
     const PlanetRecord* planet,const ItemIds& ids,
     uint64_t tick,bool validate_only)const{
-    if(!valid_scene_data(record.kind,record.data))throw std::invalid_argument("场景类型与数据不一致");
-    switch(record.kind){
+    if(!valid_instance_data(kind,record.data))throw std::invalid_argument("场景类型与数据不一致");
+    switch(kind){
         case SceneKind::surface:{
             if(!planet||planet->style<NAUTILUS_FOREST||planet->style>NAUTILUS_SNOW)return {};
-            const auto& data=std::get<SurfaceSceneData>(record.data);
+            const auto& data=std::get<SurfaceInstanceData>(record.data);
             const auto generation=data.progress||data.generation!=PlanetGeneration{}?data.generation:generation_defaults_[planet->style-NAUTILUS_FOREST];
             // 校验只使用临时编号序列，不消耗正式世界的实例编号。
             auto sequence=ids;
@@ -43,8 +44,8 @@ std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path
             bind_sampler(*scene);
             return scene;
         }
-        // 尚未实现的场景只允许定义与挂载，不创建伪模拟或使用地表物理回退。
-        case SceneKind::space:case SceneKind::interior:return {};
+        case SceneKind::space:case SceneKind::interior:case SceneKind::dungeon:
+            return make_cartesian_scene(kind,root,ids);
     }
     return {};
 }

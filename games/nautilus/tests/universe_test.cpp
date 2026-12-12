@@ -84,7 +84,7 @@ int main(int argc,char** argv){
     const auto valid=restored->save();
     auto rejects_facility=[&](uint32_t kind,const char* records){
         auto data=YAML::Load(valid);
-        auto progress=data["scenes"][0]["data"]["progress"];
+        auto progress=data["instances"][0]["data"]["progress"];
         CHECK(progress["buildings"][0]["id"].as<uint64_t>()==1);
         progress["buildings"][0]["kind"]=kind;
         progress["facilities"]=YAML::Load(records);

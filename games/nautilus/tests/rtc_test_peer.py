@@ -26,7 +26,7 @@ threading.Thread(target=loop.run_forever,daemon=True).start()
 
 def encode(kind, body):
     p = Packet.PacketT()
-    p.version, p.bodyType, p.body = 1, kind, body
+    p.version, p.bodyType, p.body = 2, kind, body
     builder = flatbuffers.Builder(256)
     builder.Finish(p.Pack(builder),file_identifier=b"NAUT")
     return bytes(builder.Output())
@@ -104,7 +104,7 @@ class Peer:
     async def submit(self,scope,kind,seq,args,asset,fast):
         cmd=Command.CommandT()
         cmd.scope=Scope.ScopeT()
-        cmd.scope.universe,cmd.scope.scene,cmd.scope.epoch=scope
+        cmd.scope.universe,cmd.scope.instance,cmd.scope.epoch=scope
         cmd.operation,cmd.sequence,cmd.assetSerial=getattr(Operation.Operation,kind),seq,asset
         if kind in ("I","A"):
             cmd.axes=list(map(float,args[:6]))

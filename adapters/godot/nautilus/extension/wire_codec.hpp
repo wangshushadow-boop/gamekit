@@ -60,7 +60,7 @@ class NautilusWire : public godot::RefCounted {
         }
         if(auto m=p->body_as_Motion()){
             auto vec=[](auto v){return Array::make(v->x(),v->y(),v->z());};
-            Dict d;d["universe_id"]=int64_t(m->scope()->universe());d["scene_id"]=int64_t(m->scope()->scene());
+            Dict d;d["universe_id"]=int64_t(m->scope()->universe());d["instance_id"]=int64_t(m->scope()->instance());
             d["epoch"]=int64_t(m->scope()->epoch());d["tick"]=int64_t(m->tick());
             d["motion"]=Array::make(int64_t(m->actor()),vec(m->position()),vec(m->facing()),vec(m->foot()),
                 m->height(),int64_t(m->movement_ack()),int64_t(m->reliable_ack()));return d;
@@ -97,7 +97,7 @@ public:
     Bytes command(const Dict& state,int64_t seq,const String& kind,const Array& args,int64_t asset){
         using namespace nautilus::net;const auto op=operation(kind.utf8().get_data());
         if(op==Operation::Invalid)return {};
-        Scope scope{uint64_t(state["universe_id"]),uint64_t(state["scene_id"]),uint64_t(state["epoch"])};
+        Scope scope{uint64_t(state["universe_id"]),uint64_t(state["instance_id"]),uint64_t(state["epoch"])};
         std::vector<double> axes;std::vector<int64_t> integers;
         flatbuffers::FlatBufferBuilder b;flatbuffers::Offset<flatbuffers::String> path,data;
         if(op==Operation::T){

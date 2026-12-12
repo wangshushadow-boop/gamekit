@@ -29,10 +29,10 @@ nautilus_error restore(nautilus_context* ctx, const YAML::Node& data) {
 }
 
 YAML::Node home_progress(const YAML::Node& data) {
-    for(const auto& mount:data["relationships"]["scene_mounts"])
+    for(const auto& mount:data["relationships"]["instance_mounts"])
         if(mount["planet_id"].as<uint64_t>()==home_planet)
-            for(const auto& row:data["scenes"])
-                if(row["scene_id"].as<uint64_t>()==mount["scene_id"].as<uint64_t>())return row["data"]["progress"];
+            for(const auto& row:data["instances"])
+                if(row["instance_id"].as<uint64_t>()==mount["instance_id"].as<uint64_t>())return row["data"]["progress"];
     std::abort();
 }
 

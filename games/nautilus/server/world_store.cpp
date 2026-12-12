@@ -59,12 +59,12 @@ WorldStore::WorldStore(const std::filesystem::path& path)
     auto version=statement(db,"PRAGMA user_version");
     if(sqlite3_step(version.get())!=SQLITE_ROW)throw std::runtime_error("无法读取数据库版本");
     const auto current=sqlite3_column_int(version.get(),0);version.reset();
-    if(current!=0&&current!=2)throw std::runtime_error("不兼容的世界数据库版本");
+    if(current!=0&&current!=3)throw std::runtime_error("不兼容的世界数据库版本");
     if(current==0){
         Transaction tx(db);
         exec(db,"CREATE TABLE metadata(key TEXT PRIMARY KEY,body TEXT NOT NULL) WITHOUT ROWID;"
                 "CREATE TABLE records(kind TEXT NOT NULL,id INTEGER NOT NULL,serial INTEGER NOT NULL,body TEXT NOT NULL,"
-                "PRIMARY KEY(kind,id,serial)) WITHOUT ROWID; PRAGMA user_version=2;");
+                "PRIMARY KEY(kind,id,serial)) WITHOUT ROWID; PRAGMA user_version=3;");
         tx.commit();
     }
     exec(db,"CREATE TEMP TABLE checkpoint_seen(kind TEXT,id INTEGER,serial INTEGER,PRIMARY KEY(kind,id,serial)) WITHOUT ROWID;");
@@ -124,7 +124,7 @@ std::unique_ptr<GameHost> WorldStore::load(const std::filesystem::path& root){
     while((rc=sqlite3_step(meta.get()))==SQLITE_ROW){found=true;document[read_text(meta.get(),0)]=YAML::Load(read_text(meta.get(),1));}
     if(rc!=SQLITE_DONE)require_sql(db,rc);
     if(!found)return {};
-    for(const char* kind:{"scenes","characters","asset_transactions"})document[kind]=Node(YAML::NodeType::Sequence);
+    for(const char* kind:{"instances","characters","asset_transactions"})document[kind]=Node(YAML::NodeType::Sequence);
     document["relationships"]["character_locations"]=Node(YAML::NodeType::Sequence);
     std::map<uint64_t,Node> scenes,characters;
     using OrderedRows=std::map<uint64_t,Node>;
@@ -133,7 +133,7 @@ std::unique_ptr<GameHost> WorldStore::load(const std::filesystem::path& root){
     while((rc=sqlite3_step(records.get()))==SQLITE_ROW){
         const auto kind=read_text(records.get(),0);const auto id=static_cast<uint64_t>(sqlite3_column_int64(records.get(),1));
         auto row=YAML::Load(read_text(records.get(),3));
-        if(kind=="scenes")scenes.emplace(id,row);
+        if(kind=="instances")scenes.emplace(id,row);
         else if(kind=="characters")characters.emplace(id,row);
         else if(kind=="character_locations")document["relationships"][kind].push_back(row);
         else if(kind=="asset_transactions")document[kind].push_back(row);
@@ -154,7 +154,7 @@ std::unique_ptr<GameHost> WorldStore::load(const std::filesystem::path& root){
             target.push_back(entity);
         }
     }
-    for(const auto& [id,row]:scenes)document["scenes"].push_back(row);
+    for(const auto& [id,row]:scenes)document["instances"].push_back(row);
     for(const auto& [id,row]:characters)document["characters"].push_back(row);
     return GameHost::restore(root,YAML::Dump(document),false);
 }
@@ -199,7 +199,7 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
     };
     // 其他场景还在运行时，结构检查点保留其上次已提交的父记录、子记录和位置。
     // 同一写队列保证迁移或登录的基线先于后续保留操作落盘。
-    if(full&&n["held_scenes"]){
+    if(full&&n["held_instances"]){
         auto keep=[&](const char* field,const char* sql){
             auto retain=statement(db,sql);
             for(const auto& row:n[field]){
@@ -207,18 +207,18 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
                 if(!sqlite3_changes(db))throw std::runtime_error("运行中场景或角色缺少持久化基线");
             }
         };
-        keep("held_scenes","INSERT INTO checkpoint_seen SELECT kind,id,serial FROM records WHERE id=?1 AND (kind='scenes' OR kind GLOB 'scene_*')");
+        keep("held_instances","INSERT INTO checkpoint_seen SELECT kind,id,serial FROM records WHERE id=?1 AND (kind='instances' OR kind GLOB 'scene_*')");
         keep("held_characters","INSERT INTO checkpoint_seen SELECT kind,id,serial FROM records WHERE id=?1 AND (kind='characters' OR kind GLOB 'character_*')");
     }
-    for(const auto& source:n["scenes"]){
-        auto row=YAML::Clone(source);const auto id=row["scene_id"].as<uint64_t>();
+    for(const auto& source:n["instances"]){
+        auto row=YAML::Clone(source);const auto id=row["instance_id"].as<uint64_t>();
         Node progress=Node(YAML::NodeType::Null);
         if(!row["data"].IsNull())progress=row["data"]["progress"];
         split(progress,id,"buildings","scene_buildings","id");
         split(progress,id,"building_access","scene_building_access","building_id");
         split(progress,id,"facilities","scene_facilities","building_id");
         split(progress,id,"production_history","scene_production_history","job_id");
-        put_row("scenes",id,0,row);
+        put_row("instances",id,0,row);
     }
     for(const auto& source:n["characters"]){
         auto row=YAML::Clone(source);const auto id=row["character_id"].as<uint64_t>();
@@ -230,7 +230,7 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
     put_rows("character_locations",full?n["relationships"]["character_locations"]:n["character_locations"],"character_id");
     for(const auto& row:n){
         const auto key=row.first.as<std::string>();
-        if(key=="held_scenes"||key=="held_characters"||key=="scenes"||key=="characters"||key=="asset_transactions"||key=="character_locations")continue;
+        if(key=="held_instances"||key=="held_characters"||key=="instances"||key=="characters"||key=="asset_transactions"||key=="character_locations")continue;
         if(key=="relationships"){
             auto relations=YAML::Clone(row.second);relations.remove("character_locations");put_meta(key,relations);
         }else put_meta(key,row.second);
@@ -247,7 +247,7 @@ void WorldStore::checkpoint_active(const GameHost& world,std::span<const uint64_
 void WorldStore::commit_asset(const GameHost& world,uint64_t player)const{
     const auto* receipt=world.asset_receipt(player);
     if(!receipt)throw std::logic_error("资产事务缺少回执");
-    enqueue(world.save_delta(player),false,{receipt->request.front()=='O'?0:receipt->address.scene_id});
+    enqueue(world.save_delta(player),false,{receipt->request.front()=='O'?0:receipt->address.instance_id});
 }
-void WorldStore::commit_simulation_assets(const GameHost& world)const{enqueue(world.save_delta(0,true),false,world.simulation_asset_scenes());}
+void WorldStore::commit_simulation_assets(const GameHost& world)const{enqueue(world.save_delta(0,true),false,world.simulation_asset_instances());}
 }

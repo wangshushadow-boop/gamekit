@@ -7,16 +7,16 @@
 #include <span>
 namespace nautilus {
 // 客户端星图投影，坐标和所有权由独立关系生成。
-struct PlanetEntry {nautilus_planet_record data{};uint64_t scene_id=0;};
+struct PlanetEntry {nautilus_planet_record data{};uint64_t instance_id=0;};
 // 单进程游戏宿主：组合独立目录、角色域、活动场景与游戏规则。
 // GameHost 是 C ABI/网络的应用服务，不是必须拥有玩家或星球的实体。
 class GameHost {
 public:
     explicit GameHost(const std::filesystem::path& root,uint64_t next_item_id=1);
     static std::unique_ptr<GameHost> create_local(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit=false);
-    using Binding=SceneBinding;
+    using Binding=InstanceBinding;
     // 单一资产日志：客户端请求 serial>0，模拟产生的事务 serial=0；事务 ID 全局单调。
-    struct AssetTransaction {uint64_t id=0,player=0,character=0,serial=0,tick=0;SceneAddress address;std::string request;int32_t result=0;};
+    struct AssetTransaction {uint64_t id=0,player=0,character=0,serial=0,tick=0;InstanceAddress address;std::string request;int32_t result=0;};
     const AssetTransaction* asset_receipt(uint64_t player,uint64_t serial=0)const noexcept;
     int32_t transact_asset(const Binding& binding,uint64_t sequence,uint64_t serial,std::string request,
         const asset::Request& command,bool& committed);
@@ -27,20 +27,22 @@ public:
     const WorldDirectory& directory()const noexcept{return directory_;}
     bool create_universe(uint64_t id,uint64_t seed);
     bool create_planet(PlanetRecord record);
-    bool create_scene(SceneRecord record);
+    bool define_scene(SceneDefinition definition){return directory_.add(definition);}
+    bool remove_definition(uint64_t id){return directory_.remove_definition(id);}
+    bool create_instance(uint64_t id,uint64_t scene_id,const std::optional<SurfaceInstanceData>& surface={});
     bool create_player(uint64_t id,std::string login_key={});
     bool create_character(uint64_t id,const CharacterData* saved=nullptr,bool starter=true);
     bool assign_character_owner(uint64_t player,uint64_t character);
     bool unassign_character_owner(uint64_t character);
-    bool place_character(uint64_t character,SceneAddress address,const std::optional<ScenePlacement>& pose={},ControllerKind kind=ControllerKind::none);
+    bool place_character(uint64_t character,InstanceAddress address,const std::optional<ScenePlacement>& pose={},ControllerKind kind=ControllerKind::none);
     bool remove_character_from_scene(uint64_t character);
     bool set_character_controller(uint64_t character,ControllerKind kind);
     std::optional<Binding> control_character(uint64_t player,uint64_t character);
     bool release_player_control(uint64_t player,ControllerKind next=ControllerKind::none);
     bool place_planet(uint64_t planet,PlanetPlacement at);
     bool unplace_planet(uint64_t planet);
-    bool mount_scene(uint64_t scene,SceneMount mount);
-    bool unmount_scene(uint64_t scene);
+    bool mount_instance(uint64_t scene,InstanceMount mount);
+    bool unmount_instance(uint64_t scene);
     bool set_home(uint64_t player,uint64_t planet){return directory_.set_home(player,planet);}
     void clear_home(uint64_t player){directory_.clear_home(player);}
     bool set_spawn(uint64_t universe,uint64_t scene){return directory_.set_spawn(universe,scene);}
@@ -50,20 +52,20 @@ public:
     bool transfer_planet(uint64_t planet,uint64_t from,uint64_t to);
     bool destroy_universe(uint64_t id){return directory_.remove_universe(id);}
     bool destroy_planet(uint64_t id){return directory_.remove_planet(id);}
-    bool destroy_scene(uint64_t id);
+    bool destroy_instance(uint64_t id);
     bool destroy_player(uint64_t id);
     bool destroy_character(uint64_t id);
     void bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t style);
-    bool set_scene_activity(uint64_t id,SceneActivity activity){return scenes_.set_activity(id,activity);}
-    bool activate_scene(SceneAddress address){return scenes_.activate(address);}
-    bool deactivate_scene(uint64_t id){return scenes_.deactivate(id);}
-    std::optional<Binding> attach_player(uint64_t player,uint64_t character,SceneAddress address);
+    bool set_instance_activity(uint64_t id,InstanceActivity activity){return scenes_.set_activity(id,activity);}
+    bool activate_instance(InstanceAddress address){return scenes_.activate(address);}
+    bool deactivate_instance(uint64_t id){return scenes_.deactivate(id);}
+    std::optional<Binding> attach_player(uint64_t player,uint64_t character,InstanceAddress address);
     void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
     const auto& data_root()const noexcept{return root_;}
     bool has_local_view()const noexcept{return local_.has_value();}
     bool select_local_view(uint64_t player);
-    SurfaceScene& local_surface(){return surface_scene(local_.value().address.scene_id);}
-    const SurfaceScene& local_surface()const{return surface_scene(local_.value().address.scene_id);}
+    SurfaceScene& local_surface(){return surface_scene(local_.value().address.instance_id);}
+    const SurfaceScene& local_surface()const{return surface_scene(local_.value().address.instance_id);}
     // 当前地表表现适配器只获得具体的玩法/查询接口，不获得关系写入权限。
     SurfaceScene& surface_scene(uint64_t id){return dynamic_cast<SurfaceScene&>(runtime(id));}
     const SurfaceScene& surface_scene(uint64_t id)const{return dynamic_cast<const SurfaceScene&>(runtime(id));}
@@ -82,9 +84,9 @@ public:
     std::string checkpoint()const;
     // 服务器增量捕获：指定玩家时只读取相关角色、场景与本次回执；0 捕获全部驻留实例。
     std::string save_delta(uint64_t player=0,bool simulation_assets=false,std::span<const uint64_t> selected={})const;
-    std::vector<uint64_t> simulation_asset_scenes()const{
+    std::vector<uint64_t> simulation_asset_instances()const{
         std::vector<uint64_t> ids;
-        for(auto tx:simulation_transactions_)ids.push_back(asset_transactions_.at(tx).address.scene_id);
+        for(auto tx:simulation_transactions_)ids.push_back(asset_transactions_.at(tx).address.instance_id);
         return ids;
     }
     bool has_simulation_assets()const noexcept{return !simulation_transactions_.empty();}
@@ -95,13 +97,13 @@ public:
     uint64_t identify_player(const std::string& login_key);
     std::optional<Binding> connect_player(const std::string& login_key);
     void disconnect_player(uint64_t player);
-    std::optional<Binding> move_player(uint64_t player,SceneAddress destination);
-    bool move_character(uint64_t character,SceneAddress destination);
+    std::optional<Binding> move_player(uint64_t player,InstanceAddress destination);
+    bool move_character(uint64_t character,InstanceAddress destination);
     std::optional<Binding> visit_planet(uint64_t player,uint64_t universe,uint64_t planet);
     size_t schedule_host();
     std::vector<uint64_t> collect_host(bool wait=false);
-    bool scene_busy(uint64_t id)const noexcept{return scenes_.busy(id);}
-    bool login_busy(const std::string& key)const;
+    bool instance_busy(uint64_t id)const noexcept{return scenes_.busy(id);}
+    std::optional<InstanceAddress> login_address(const std::string& key)const;
     bool idle()const noexcept{return scenes_.idle();}
     nautilus_error enable_native_physics(){return scenes_.enable_native_physics();}
     bool uses_native_physics()const noexcept{return scenes_.uses_native_physics();}
@@ -116,13 +118,13 @@ private:
     ItemIds item_ids_=std::make_shared<gamekit::inventory::ItemIdSequence>();
     CharacterDomain detached_;
     OrganizationDirectory organizations_;
-    void record_changes(SceneAddress address,std::vector<AssetChange> entries);
-    std::optional<SceneAddress> residence(uint64_t character)const noexcept;
+    void record_changes(InstanceAddress address,std::vector<AssetChange> entries);
+    std::optional<InstanceAddress> residence(uint64_t character)const noexcept;
     WorldDirectory directory_;
     uint64_t tick_=0;
     SimulationClock clock_;
     // 驻留表只负责路由。已驻留角色的数据仅由目标场景拥有，离场后交回 detached_。
-    std::map<uint64_t,SceneAddress> residences_;
+    std::map<uint64_t,InstanceAddress> residences_;
     std::map<uint64_t,CharacterLocation> locations_;
     bool current(const Binding& binding)const noexcept;
     uint64_t generation_=0;

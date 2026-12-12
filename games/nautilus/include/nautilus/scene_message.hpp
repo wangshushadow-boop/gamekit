@@ -4,10 +4,10 @@
 
 namespace nautilus {
 // 场景休眠后本地会话号可以重用。每次取得控制或完成迁移都签发新代次。
-struct SceneBinding {
-    SceneAddress address;
+struct InstanceBinding {
+    InstanceAddress address;
     uint64_t session=0,player_id=0,character_id=0,generation=0;
-    bool operator==(const SceneBinding&)const=default;
+    bool operator==(const InstanceBinding&)const=default;
 };
 
 namespace input {
@@ -38,7 +38,7 @@ using Request=std::variant<Command,Organization>;
 }
 // 消息拥有全部参数，不保留网络缓冲、连接、其他场景或可写世界状态的引用。
 struct SceneMessage {
-    SceneBinding binding;
+    InstanceBinding binding;
     uint64_t sequence;
     std::variant<input::Command,asset::Command> body;
 };

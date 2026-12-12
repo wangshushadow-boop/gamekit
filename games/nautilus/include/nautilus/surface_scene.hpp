@@ -205,8 +205,8 @@ private:
     void enable_planet_physics(); // 地表装配器选择本机 Jolt；容量扩张仍由地表实现维护。
     void set_climate(ClimateTemplate climate){environment_system_.set_climate(std::move(climate));}
     bool restore_planet(const PlanetProgress& world){return !has_residents()&&persistence_.restore_planet(world);}
-    SceneData definition()const override{return SurfaceSceneData{generation_,{}};}
-    SceneData capture_data(uint64_t tick)const override{return SurfaceSceneData{generation_,capture_planet(tick)};}
+    InstanceData active_data()const override{return SurfaceInstanceData{generation_,{}};}
+    InstanceData capture_data(uint64_t tick)const override{return SurfaceInstanceData{generation_,capture_planet(tick)};}
     bool mount_character(uint64_t character,const std::optional<ScenePlacement>& placement,ControllerKind kind)override;
     bool unmount_character(uint64_t character)noexcept override;
     uint64_t take_control(uint64_t character,uint64_t player)override;

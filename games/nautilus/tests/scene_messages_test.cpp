@@ -29,13 +29,13 @@ int main(int argc,char** argv){
     CHECK(peer.join(world,true,std::string(64,'d')));
     auto original=peer.binding;
     const auto origin=original.address;
-    auto surface=[&]() -> SurfaceScene& {return world.surface_scene(peer.binding.address.scene_id);};
+    auto surface=[&]() -> SurfaceScene& {return world.surface_scene(peer.binding.address.instance_id);};
     auto ack=[&]{return surface().movement_ack(peer.binding.session);};
     auto aim=[&]{return surface().aim_receipt(peer.binding.session);};
     bool valid_aim=false;
     auto send=[&](Op op,uint64_t seq,std::vector<int64_t> args,uint64_t serial=0,bool fast=false,uint64_t epoch=0){
         const auto a=peer.binding.address;
-        net::Scope scope{a.universe_id,a.scene_id,epoch?epoch:peer.epoch};
+        net::Scope scope{a.universe_id,a.instance_id,epoch?epoch:peer.epoch};
         flatbuffers::FlatBufferBuilder buf;
         std::vector<double> axes;
         if(op==Op::I)axes={1,0,0,0,0,-1};
@@ -90,7 +90,7 @@ int main(int argc,char** argv){
     CHECK(world.update(20)&&ack()==0);
     CHECK(send(Op::I,17,{0,0,0},0,true));
     CHECK(world.update(20)&&ack()==17);
-    CHECK(world.set_scene_activity(origin.scene_id,SceneActivity::always));
+    CHECK(world.set_instance_activity(origin.instance_id,InstanceActivity::always));
     CHECK(send(Op::I,18,{0,0,0},0,true));
     // 队列溢出时可靠操作仍能排空已有输入，不得丢失最后一次成功确认。
     for(uint64_t serial=19;serial<=4114;++serial)CHECK(send(Op::I,serial,{0,0,0},0,true));
@@ -99,5 +99,16 @@ int main(int argc,char** argv){
     world.disconnect_player(original.player_id);
     lan::PlayerSession next;
     CHECK(next.join(world,true,std::string(64,'d')));
-    CHECK(world.update(20)&&world.surface_scene(origin.scene_id).movement_ack(next.binding.session)==0);
+    CHECK(world.update(20)&&world.surface_scene(origin.instance_id).movement_ack(next.binding.session)==0);
+    peer=next;
+    const auto previous=peer.binding;
+    world.start_host(root,nullptr,nullptr,2);
+    CHECK(world.activate_instance({1,world.directory().landing_instance(1,dest)}));
+    CHECK(world.schedule_host()>=2);
+    // 等待超时后走同一条可靠请求路径，忙碌目标不能抢走源实例的控制权。
+    CHECK(send(Op::V,1,{1,int64_t(dest)})&&peer.result==NAUTILUS_QUEUE_FULL);
+    CHECK(peer.binding==previous&&peer.reliable_seq==1);
+    world.collect_host(true);
+    CHECK(send(Op::V,2,{1,int64_t(dest)})&&peer.result==NAUTILUS_OK);
+    CHECK(peer.binding.address!=previous.address);
 }

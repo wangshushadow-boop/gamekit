@@ -23,7 +23,7 @@ int main(int argc,char** argv){
     const fs::path root=argv[1];
     const Scratch scratch;
     const auto file=scratch.directory/"world.sqlite3";
-    const SceneAddress a{1,11},b{1,12};
+    const InstanceAddress a{1,11},b{1,12};
     uint64_t tool=0;
     {
         GameHost host(root);
@@ -33,7 +33,7 @@ int main(int argc,char** argv){
         for(auto id:{11u,12u}){
             check(host.create_planet({id,42,NAUTILUS_FOREST}));
             check(host.place_planet(id,{1,int64_t(id)*1000,0,0}));
-            check(host.create_scene({id})&&host.mount_scene(id,{1,id}));
+            check(host.define_scene({id+100})&&host.create_instance(id,id+100)&&host.mount_instance(id,{1,id}));
             check(host.create_player(id)&&host.create_character(id,nullptr,false)&&host.assign_character_owner(id,id));
             check(host.attach_player(id,id,{1,id}).has_value());
         }
@@ -61,7 +61,7 @@ int main(int argc,char** argv){
         store.checkpoint(host);
         auto previous=store.load(root);
         for(auto id:{11u,12u}){
-            check(previous->character_location(id)->address.scene_id==id);
+            check(previous->character_location(id)->address.instance_id==id);
             check(!(previous->capture_character(id).collection_mask&NAUTILUS_FOUND_WOOD));
         }
         check(host.collect_host(true).size()==2&&host.has_simulation_assets());

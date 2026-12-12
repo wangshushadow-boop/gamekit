@@ -40,8 +40,8 @@ private:
     const SceneKind kind_;
     virtual void advance(const SceneFrame& frame)=0;
     virtual bool has_residents()const noexcept=0;
-    virtual SceneData definition()const=0;
-    virtual SceneData capture_data(uint64_t tick)const=0;
+    virtual InstanceData active_data()const=0;
+    virtual InstanceData capture_data(uint64_t tick)const=0;
     virtual ScenePlacement character_placement(uint64_t character)const=0;
     virtual ControllerKind character_controller(uint64_t character)const=0;
     // 尚未发布的目标副本只在本次串行交接中存在。失败时一起撤销运行壳和资产。

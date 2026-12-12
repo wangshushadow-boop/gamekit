@@ -16,7 +16,7 @@ class LoadPeer(Peer):
         # 保留真实解包和回执，只展开本测试所需的字段，避免客户端成为瓶颈。
         frame = flexbuffers.GetRoot(raw).AsMap
         state = {k: frame[k].AsInt for k in
-                 ("tick", "ack", "universe_id", "scene_id", "epoch", "player_id", "planet_id")}
+                 ("tick", "ack", "universe_id", "instance_id", "epoch", "player_id", "planet_id")}
         if self.latest is None:
             self.destinations = [d["id"] for d in frame["destinations"].Value
                                  if d["id"] != state["planet_id"]]
@@ -25,7 +25,7 @@ class LoadPeer(Peer):
 
     def command(self, kind, seq, args):
         state = self.latest
-        scope = state["universe_id"], state["scene_id"], state["epoch"]
+        scope = state["universe_id"], state["instance_id"], state["epoch"]
         return self.submit(scope, kind, seq, args, 0, kind == "I")
 
 
@@ -57,7 +57,7 @@ def exercise(port, codes, peers):
             peer.run(peer.command("V", 1, [1, target]))
             wait_until(lambda: peer.latest["planet_id"] == target)
     assert len({p.latest["player_id"] for p in peers}) == 64
-    assert len({p.latest["scene_id"] for p in peers}) == 8
+    assert len({p.latest["instance_id"] for p in peers}) == 8
     before = [p.latest["tick"] for p in peers]
     for seq in range(2, 22):
         peers[0].run(move(peers, seq))

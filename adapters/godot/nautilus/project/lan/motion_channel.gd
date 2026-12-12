@@ -14,7 +14,7 @@ func clear_tracks()->void:
 
 func sample(msg:Dictionary,frame,latest:Dictionary)->void:
 	if not msg.has("motion") or latest.is_empty():return
-	if msg.universe_id!=latest.universe_id or msg.scene_id!=latest.scene_id or msg.epoch!=latest.epoch:return
+	if msg.universe_id!=latest.universe_id or msg.instance_id!=latest.instance_id or msg.epoch!=latest.epoch:return
 	var row:Array=msg.motion
 	if row.size()!=7:return
 	var id:=int(row[0])

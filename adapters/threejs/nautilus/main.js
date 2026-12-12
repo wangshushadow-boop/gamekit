@@ -27,7 +27,7 @@ function restorePending(){
     try{
         const raw=localStorage.getItem(pendingKey());if(!raw)return;
         const record=JSON.parse(raw);
-        if(record.worldId!==state.worldId||record.universeId!==state.universe_id||record.sceneId!==state.sceneId||
+        if(record.worldId!==state.worldId||record.universeId!==state.universe_id||record.instanceId!==state.instanceId||
            !Number.isSafeInteger(record.serial)||record.serial<1||record.serial>state.assetSeq+1||
            !assetCommands.has(record.kind)||typeof record.args!=='string'){
             assetPending=-1;assetNotice='待确认档案与当前场景不匹配，请核对原世界';return;
@@ -40,7 +40,7 @@ function send(kind,args='',continuous=false){
     const asset=assetCommands.has(kind);
     if((asset||kind==='V')&&assetPending){status.textContent='等待上次资产事务确认';return;}
     if(asset){
-        const record={worldId:state.worldId,universeId:state.universe_id,sceneId:state.sceneId,serial:state.assetSeq+1,kind,args:String(args)};
+        const record={worldId:state.worldId,universeId:state.universe_id,instanceId:state.instanceId,serial:state.assetSeq+1,kind,args:String(args)};
         try{localStorage.setItem(pendingKey(),JSON.stringify(record));}
         catch(error){status.textContent='无法持久化待确认事务，未发送';return;}
         sendPending(record);return;
@@ -98,7 +98,7 @@ function recordMotion(id,msg){
     if(samples.length>20)samples.shift();
     remoteBuffers.set(id,samples);
 }
-function scope(packet){return [packet.universe_id,packet.scene_id,packet.epoch].join(' ');}
+function scope(packet){return [packet.universe_id,packet.instance_id,packet.epoch].join(' ');}
 function receiveMotion(msg){
     const row=msg.motion,id=row[0];
     if(state?.scope!==scope(msg)||msg.tick<=(reliableTicks.get(id)??-1)||msg.tick<=(poses.get(id)?.tick??-1))return;
@@ -148,7 +148,7 @@ function receive(packet,config,art){
         equipment_visuals:row.gears.filter((id,i)=>id&&(i!==1||!map.visuals[row.gears[0]][1])).map(id=>map.visuals[id][0])}]));
     const own=combat.get(player.id);
     const first=!state;
-    state={scope:scope(packet),worldId:String(packet.world_id),sceneId:packet.scene_id,epoch:packet.epoch,assetSeq:Number(packet.asset_seq??0),organization:packet.organization??{},universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
+    state={scope:scope(packet),worldId:String(packet.world_id),instanceId:packet.instance_id,epoch:packet.epoch,assetSeq:Number(packet.asset_seq??0),organization:packet.organization??{},universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
         universe:{current_planet_id:map.planet_id},planet:{style:map.style,weather:packet.weather},height:own.height,stance:own.stance,
         estate:{day_fraction:packet.day,resources:map.resources.map(([p,kind],i)=>({p,kind,ready:packet.resources[i]})),
             buildings:packet.buildings.map(([id,kind,p,f])=>({id,kind,p,f}))},

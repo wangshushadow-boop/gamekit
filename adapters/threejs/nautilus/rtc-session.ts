@@ -26,7 +26,7 @@ function normalizeIntegers(value:any):any{
 }
 
 function finish(b:Builder,type:Payload,body:number){
-    Packet.finishPacketBuffer(b,Packet.createPacket(b,1,type,body));
+    Packet.finishPacketBuffer(b,Packet.createPacket(b,2,type,body));
     return b.asUint8Array();
 }
 export function connectWorld(url:URL,ticket:string,key:string,onFrame,onMotion,onFailure,ice:RTCConfiguration={}){
@@ -40,7 +40,7 @@ export function connectWorld(url:URL,ticket:string,key:string,onFrame,onMotion,o
         const bb=new ByteBuffer(bytes);
         if(!Packet.bufferHasIdentifier(bb))throw Error('协议标识不匹配');
         const p=Packet.getRootAsPacket(bb);
-        if(p.version()!==1)throw Error('协议版本不匹配');
+        if(p.version()!==2)throw Error('协议版本不匹配');
         if(p.bodyType()===Payload.Fragment && chunkAllowed && !isMotion){
             const part=p.body(new Fragment()),data=part.bytesArray(),total=part.total();
             if(total>1048576||!data?.length||part.offset()!==offset||offset+data.length>total)throw Error('快照分片无效');
@@ -60,7 +60,7 @@ export function connectWorld(url:URL,ticket:string,key:string,onFrame,onMotion,o
         }else if(p.bodyType()===Payload.Motion && isMotion){
             const m=p.body(new Motion()),scope=m.scope();
             const vec=v=>[v.x(),v.y(),v.z()];
-            onMotion({universe_id:wireInteger(scope.universe()),scene_id:wireInteger(scope.scene()),epoch:wireInteger(scope.epoch()),
+            onMotion({universe_id:wireInteger(scope.universe()),instance_id:wireInteger(scope.instance()),epoch:wireInteger(scope.epoch()),
                 tick:Number(m.tick()),motion:[wireInteger(m.actor()),vec(m.position()),vec(m.facing()),vec(m.foot()),
                 m.height(),Number(m.movementAck()),Number(m.reliableAck())]});
         }else throw Error('消息通道错误');
@@ -90,7 +90,7 @@ export function connectWorld(url:URL,ticket:string,key:string,onFrame,onMotion,o
             const b=new Builder(256),values=args.trim()?args.trim().split(/\s+/):[];
             const axes=(kind==='I'||kind==='A')?values.splice(0,6).map(Number):[];
             const floats=Command.createAxesVector(b,axes),ints=Command.createArgumentsVector(b,values.map(BigInt));
-            const scope=Scope.createScope(b,BigInt(state.universe_id),BigInt(state.sceneId),BigInt(state.epoch));
+            const scope=Scope.createScope(b,BigInt(state.universe_id),BigInt(state.instanceId),BigInt(state.epoch));
             const cmd=Command.createCommand(b,scope,BigInt(seq),Operation[kind],BigInt(serial),floats,ints,0,0);
             channel.send(finish(b,Payload.Command,cmd));
         },

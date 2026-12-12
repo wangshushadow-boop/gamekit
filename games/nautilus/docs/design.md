@@ -20,7 +20,7 @@ Nautilus 采用引擎无关的 GameHost → SceneManager → SceneRuntime → �
 
 ## 权威数据
 
-GameHost 管理世界目录、所有权、角色驻留关系和全局时间。SceneManager 管理活动实例。每个场景单独持有角色域和固定步时钟，未驻留角色由宿主单独保存。场景之间通过 CharacterData 交接持久状态。PlanetProgress 保存地表进度。存档和恢复约束见[场景与资产所有权](universe-design.md)。
+GameHost 管理世界目录、所有权、角色驻留关系和全局时间。WorldDirectory 分开登记场景定义与实例。SceneManager 按实例编号调度。每个实例单独持有角色域和固定步时钟，未驻留角色由宿主单独保存。场景之间通过 CharacterData 交接持久状态。PlanetProgress 保存地表进度。存档和恢复约束见[场景与资产所有权](universe-design.md)。
 
 ## 配置
 

@@ -53,10 +53,11 @@ void send_frame(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,cons
         out.map([&]{
             snapshot(out,g,view,p.player.owner?1:2,p.player.result,world,p.interest,online.size(),p.pending_hits,include_map,g.movement_ack(p.player.binding.session),p.player.binding.session);
             const auto address=p.player.binding.address;
-            out.field("planet_id",g.planet_id());out.field("universe_id",address.universe_id);out.field("scene_id",address.scene_id);out.field("epoch",p.player.epoch);
+            out.field("planet_id",g.planet_id());out.field("universe_id",address.universe_id);out.field("instance_id",address.instance_id);
+            out.field("scene_id",universe.directory().instances().at(address.instance_id).scene_id);out.field("epoch",p.player.epoch);
             if(p.needs_map)out.array("destinations",[&]{
                 for(const auto& entry:universe.planets(address.universe_id)){
-                    if(!entry.scene_id)continue;
+                    if(!entry.instance_id)continue;
                     const auto& planet=entry.data;
                     out.map([&]{
                         out.field("id",planet.planet_id);out.field("x",planet.x);out.field("y",planet.y);out.field("z",planet.z);
@@ -118,7 +119,7 @@ void send_positions(SurfaceScene& g,const std::vector<PlanetConnection*>& peers,
             const auto vec=[](auto v){return net::Vector3d(v.x,v.y,v.z);};
             const auto pos=vec(m.pose.p),face=vec(m.pose.f),foot=vec(m.foot);
             const auto address=dest.player.binding.address;
-            const net::Scope scope(address.universe_id,address.scene_id,dest.player.epoch);
+            const net::Scope scope(address.universe_id,address.instance_id,dest.player.epoch);
             flatbuffers::FlatBufferBuilder b;
             net::finish(b,net::Payload::Motion,net::CreateMotion(b,&scope,tick,id,&pos,&face,&foot,m.state.height_m,sample.ack,sample.reliable).Union());
             if(dest.rtc.motion->isOpen()){

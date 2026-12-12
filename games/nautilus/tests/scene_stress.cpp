@@ -29,7 +29,7 @@ struct Delay {
     static int32_t vertical(void*,double h,double v,double,double,double out[2]){out[0]=h;out[1]=v;return 0;}
 };
 struct Scene {
-    std::vector<SceneBinding> players;
+    std::vector<InstanceBinding> players;
     Clock::time_point start;
     uint64_t sent=0,done=0;
 };
@@ -44,12 +44,12 @@ int main(int argc,char** argv){
     GameHost host(argv[1]);
     if(jolt)check(host.enable_native_physics()==NAUTILUS_OK);
     host.start_host(argv[1],nullptr,nullptr,workers);
-    check(host.create_universe(1,42));
-    check(host.create_planet({7,42,NAUTILUS_FOREST})&&host.place_planet(7,{1,0,0,0}));
+    check(host.create_universe(1,42)&&host.define_scene({100,SceneKind::surface,true}));
+    check(host.create_planet({7,42,NAUTILUS_FOREST,true})&&host.place_planet(7,{1,0,0,0}));
     std::vector<Scene> scenes(count+1);
     uint64_t actors=0;
     for(unsigned id=1;id<=count;++id){
-        check(host.create_scene({id})&&host.mount_scene(id,{1,7}));
+        check(host.create_instance(id,100)&&host.mount_instance(id,{1,7}));
         for(unsigned j=1;j<=players;++j){
             const uint64_t player=(id-1)*players+j;
             check(host.create_player(player)&&host.create_character(player,nullptr,false)&&host.assign_character_owner(player,player));
@@ -82,7 +82,7 @@ int main(int argc,char** argv){
         const auto deadline=begin+20ms*(pulse+1);
         collect(false);
         for(unsigned id=1;id<=count;++id){
-            if(host.scene_busy(id))continue;
+            if(host.instance_busy(id))continue;
             auto& scene=scenes[id];
             if(id==1)delay.armed=true;
             scene.start=Clock::now();

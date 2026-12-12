@@ -17,12 +17,17 @@ std::string credential_digest(std::string_view token){
 }
 bool PlayerSession::waiting_for_spawn(const GameHost& world,const std::string& credential){
     const auto key=credential_digest(credential);
-    return !key.empty()&&world.login_busy(key);
+    if(key.empty())return false;
+    const auto at=world.login_address(key);
+    return at&&world.instance_busy(at->instance_id);
 }
 bool PlayerSession::join(GameHost& world,bool host,const std::string& credential){
     if(binding.session)return false;
     const auto digest=credential_digest(credential);
     if(digest.empty())return false;
+    // 当前客户端只有地表投影。通用世界宿主允许任意已挂载实例作为出生地。
+    const auto at=world.login_address(digest);
+    if(!at||world.directory().kind(at->instance_id)!=SceneKind::surface)return false;
     const auto joined=world.connect_player(digest);
     if(!joined)return false;
     binding=*joined;
@@ -35,7 +40,7 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
     simulation_assets_committed=false;
     const auto seq=cmd.sequence();
     const auto source=binding.address;
-    if(cmd.scope()->universe()!=source.universe_id || cmd.scope()->scene()!=source.scene_id || cmd.scope()->epoch()!=epoch)return true;
+    if(cmd.scope()->universe()!=source.universe_id || cmd.scope()->instance()!=source.instance_id || cmd.scope()->epoch()!=epoch)return true;
     const auto kind=cmd.operation();
     const std::string op=net::EnumNameOperation(kind);
     if(kind==net::Operation::Invalid || kind>net::Operation::MAX || seq==0 || seq>INT64_MAX)return false;
@@ -70,7 +75,7 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
         if(seq<=reliable_seq)return true;
         reliable_seq=seq;
         result=NAUTILUS_UNKNOWN_PLANET;
-        if(world.scene_busy(world.directory().landing_scene(universe,planet))){
+        if(world.instance_busy(world.directory().landing_instance(universe,planet))){
             result=NAUTILUS_QUEUE_FULL;
             return true;
         }

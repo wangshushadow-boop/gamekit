@@ -27,13 +27,13 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         if(unpublished.empty())return;
         std::map<uint64_t,std::vector<PlanetConnection*>> groups;
         for(auto& c:clients){
-            const auto id=c.player.binding.address.scene_id;
-            if(c.player.binding.session&&unpublished.contains(id)&&!world.scene_busy(id))
+            const auto id=c.player.binding.address.instance_id;
+            if(c.player.binding.session&&unpublished.contains(id)&&!world.instance_busy(id))
                 groups[id].push_back(&c);
         }
         // 同轮只判断一次提交状态，防止写线程恰在发布与清理之间完成，漏发快照。
         std::set<uint64_t> published;
-        for(auto id:unpublished)if(!world.scene_busy(id)&&store.ready(id))published.insert(id);
+        for(auto id:unpublished)if(!world.instance_busy(id)&&store.ready(id))published.insert(id);
         for(auto& [id,players]:groups){
             auto& game=world.surface_scene(id);
             collect_action_feedback(game,players);
@@ -62,18 +62,18 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         }
         std::vector<uint64_t> disconnected;
         std::erase_if(clients, [&](auto& c) {
-            if(c.player.binding.session&&world.scene_busy(c.player.binding.address.scene_id))return false;
+            if(c.player.binding.session&&world.instance_busy(c.player.binding.address.instance_id))return false;
             auto waiting_for_target=[&](const net::Command& cmd){
                 if(cmd.operation()!=net::Operation::V||cmd.scope()->epoch()!=c.player.epoch||
                    cmd.scope()->universe()!=c.player.binding.address.universe_id||
-                   cmd.scope()->scene()!=c.player.binding.address.scene_id||
+                   cmd.scope()->instance()!=c.player.binding.address.instance_id||
                    cmd.sequence()<=c.player.reliable_seq)return false;
                 const auto* args=cmd.arguments();
                 if(!args||args->size()!=2||args->Get(0)<=0||args->Get(1)<=0)return false;
-                return world.scene_busy(world.directory().landing_scene(args->Get(0),args->Get(1)));
+                return world.instance_busy(world.directory().landing_instance(args->Get(0),args->Get(1)));
             };
             auto handle = [&](const net::Command* cmd,bool fast) {
-                const auto source=c.player.binding.address.scene_id;
+                const auto source=c.player.binding.address.instance_id;
                 const auto before=c.player.epoch;
                 const auto tuning_before=c.player.tuning_ack;
                 const bool joining=!c.player.binding.session;
@@ -81,9 +81,9 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                 // 权威资产结果或新身份发布之前必须完成持久化；失败直接停止宿主，
                 // 避免向客户端确认内存中已经变化、磁盘却没有提交的状态。
                 if(ok&&joining&&c.player.binding.session){
-                    store.checkpoint(world,{c.player.binding.address.scene_id});
+                    store.checkpoint(world,{c.player.binding.address.instance_id});
                 }else if(c.player.epoch!=before){
-                    store.checkpoint(world,{source,c.player.binding.address.scene_id});
+                    store.checkpoint(world,{source,c.player.binding.address.instance_id});
                 }else if(c.player.tuning_ack!=tuning_before&&c.player.tuning_reply&&c.player.tuning_error.empty()){
                     store.checkpoint(world);
                 }else if(c.player.asset_committed){
@@ -176,7 +176,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             const bool keep=poll_peer();
             if(!keep&&c.player.binding.session){
                 world.disconnect_player(c.player.binding.player_id);
-                disconnected.push_back(c.player.binding.address.scene_id);
+                disconnected.push_back(c.player.binding.address.instance_id);
             }
             if(!keep)c.rtc.signal->close();
             return !keep;

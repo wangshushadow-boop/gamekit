@@ -7,6 +7,10 @@ bool SceneRuntime::post(SceneMessage message){
     // 只有无资产副作用的连续输入可以延迟。队列满时给调用方施加背压。
     const auto* command=std::get_if<input::Command>(&message.body);
     if(!command||!message.sequence||inbox_.size()>=4096)return false;
+    if(kind()!=SceneKind::surface){
+        const auto* move=std::get_if<input::Move>(command);
+        if(!move||move->flags)return false;
+    }
     if(const auto* move=std::get_if<input::Move>(command)){
         if(move->action||move->target||!move->continuous||move->flags>63||
            !valid_input_direction(move->movement)||!valid_input_direction(move->facing))return false;

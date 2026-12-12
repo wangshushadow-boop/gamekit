@@ -22,8 +22,8 @@ public:
         if(!add_player(*host_,++next_id_,player,nullptr,false)||!host_->claim_planet(player,planet_)||!host_->select_local_view(player))
             throw std::runtime_error("fixture player");
     }
-    SurfaceScene* operator->(){return &host_->surface_scene(scene_id_);}
-    const SurfaceScene* operator->()const{return &host_->surface_scene(scene_id_);}
+    SurfaceScene* operator->(){return &host_->surface_scene(instance_id_);}
+    const SurfaceScene* operator->()const{return &host_->surface_scene(instance_id_);}
     uint32_t update(double elapsed_ms){return host_->update(elapsed_ms);}
     void pause(){host_->pause_local();}
     void set_time(uint64_t tick){environment_tick_=tick;operator->()->set_time(tick);}
@@ -43,7 +43,7 @@ public:
     uint64_t create_test_player(uint64_t player){return add_player(*host_,++next_id_,player,nullptr,true);}
     uint64_t reconnect_test_player(uint64_t player){
         for(const auto& [id,owner]:host_->directory().character_owners())if(owner==player){
-            const auto binding=host_->attach_player(player,id,{host_->universe_id(),scene_id_});
+            const auto binding=host_->attach_player(player,id,{host_->universe_id(),instance_id_});
             return binding?binding->session:0;
         }
         return 0;
@@ -92,10 +92,10 @@ public:
 private:
     std::unique_ptr<GameHost> make_world(const std::optional<PlanetProgress>& progress,uint64_t next_item=1)const{
         auto host=std::make_unique<GameHost>(root_,next_item);const auto universe=host->universe_id();
-        SceneRecord record(scene_id_);record.data=SurfaceSceneData{generation_,progress};
+        if(!host->define_scene({1}))throw std::runtime_error("fixture definition");
         if(!host->create_universe(universe,seed_)||!host->create_planet({planet_,seed_,style_})||
-            !host->place_planet(planet_,{universe,0,0,0})||!host->create_scene(std::move(record))||
-            !host->mount_scene(scene_id_,{universe,planet_})||!host->set_scene_activity(scene_id_,SceneActivity::always))
+            !host->place_planet(planet_,{universe,0,0,0})||!host->create_instance(instance_id_,1,SurfaceInstanceData{generation_,progress})||
+            !host->mount_instance(instance_id_,{universe,planet_})||!host->set_instance_activity(instance_id_,InstanceActivity::always))
             throw std::runtime_error("fixture surface");
         return host;
     }
@@ -106,7 +106,7 @@ private:
         if(!host.create_character(id,data,starter))return 0;
         if(!host.assign_character_owner(player,id)){host.destroy_character(id);return 0;}
         auto rollback=[&]{host.unassign_character_owner(id);host.destroy_character(id);};
-        const SceneAddress address{host.universe_id(),scene_id_};
+        const InstanceAddress address{host.universe_id(),instance_id_};
         std::optional<ScenePlacement> pose;
         if(data)pose=SurfacePose{{data->p,data->f},data->motion};
         if(!host.place_character(id,address,pose)){rollback();return 0;}
@@ -114,7 +114,7 @@ private:
         if(!binding){host.remove_character_from_scene(id);rollback();return 0;}
         return binding->session;
     }
-    static constexpr uint64_t scene_id_=1;
+    static constexpr uint64_t instance_id_=1;
     std::filesystem::path root_;
     uint32_t seed_;
     uint64_t planet_;

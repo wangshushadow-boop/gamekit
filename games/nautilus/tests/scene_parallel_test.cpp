@@ -70,12 +70,12 @@ int main(int argc,char** argv){
     check_executor();
     Meeting meeting;
     GameHost host(argv[1]);
-    CHECK(host.create_universe(1,42));
-    CHECK(host.create_planet({7,42,NAUTILUS_FOREST})&&host.place_planet(7,{1,0,0,0}));
+    CHECK(host.create_universe(1,42)&&host.define_scene({100,SceneKind::surface,true}));
+    CHECK(host.create_planet({7,42,NAUTILUS_FOREST,true})&&host.place_planet(7,{1,0,0,0}));
     host.start_host(argv[1],nullptr,nullptr,2);
-    std::array<SceneBinding,2> bindings;
+    std::array<InstanceBinding,2> bindings;
     for(uint64_t id:{1u,2u}){
-        CHECK(host.create_scene({id})&&host.mount_scene(id,{1,7}));
+        CHECK(host.create_instance(id,100)&&host.mount_instance(id,{1,7}));
         CHECK(host.create_player(id)&&host.create_character(id,nullptr,false)&&host.assign_character_owner(id,id));
         const auto b=host.attach_player(id,id,{1,id});
         CHECK(b);
@@ -91,7 +91,7 @@ int main(int argc,char** argv){
     CHECK(advance()==2);
     CHECK(!meeting.timed_out&&meeting.threads.size()==2&&!meeting.threads.contains(std::this_thread::get_id()));
     for(auto& b:bindings){
-        auto& scene=host.surface_scene(b.address.scene_id);
+        auto& scene=host.surface_scene(b.address.instance_id);
         scene.set_motion_provider(nullptr,nullptr,nullptr);
         CHECK(scene.tick()==1&&scene.movement_ack(b.session)==1);
     }
@@ -100,19 +100,19 @@ int main(int argc,char** argv){
     CHECK(host.post_motion(bindings[0],2,input::Move{{1,0,0},{},0,0,0,2,true}));
     CHECK(host.schedule_host()==2);
     CHECK(gate.started.get_future().wait_for(std::chrono::seconds(3))==std::future_status::ready);
-    CHECK(!host.deactivate_scene(1)&&!host.move_player(1,{1,2}));
+    CHECK(!host.deactivate_instance(1)&&!host.move_player(1,{1,2}));
     bool refused=false;
     try{host.save();}catch(const std::logic_error&){refused=true;}
     CHECK(refused);
     for(unsigned n=0;n<32;++n){
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);
-        while(host.scene_busy(2)){
+        while(host.instance_busy(2)){
             const auto done=host.collect_host();
             CHECK(done.empty()||(done.size()==1&&done.front()==2));
             CHECK(std::chrono::steady_clock::now()<deadline);
             std::this_thread::yield();
         }
-        CHECK(host.scene_busy(1)&&host.surface_scene(2).tick()==n+2);
+        CHECK(host.instance_busy(1)&&host.surface_scene(2).tick()==n+2);
         CHECK(!host.move_player(2,{1,1}));
         if(!n)CHECK(host.organization_action(2,1,0,0)==NAUTILUS_OK);
         if(n<31)CHECK(host.schedule_host()==1);
