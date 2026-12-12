@@ -49,6 +49,17 @@ flowchart LR
 
 装备与背包通过原子式操作维护物品的唯一归属；装备发出或提交带来源标识的属性修正，角色模块计算最终属性。Combat 接收数值输入、返回命中与伤害等计算结果；游戏组合层通过角色公开操作提交伤害，并调度 AI 与移动接口。跨模块事务由组合层发起，Equipment/Economy 使用 Inventory 的公开原子操作协调状态，任何失败必须无部分副作用或可回滚。具体游戏的数值和平衡规则放在模板或游戏项目，而非固定写入通用库。
 
+## 独立运行模块
+
+| 模块 | 通用状态和算法 | Nautilus 保留的业务 |
+| --- | --- | --- |
+| [Spatial](../modules/spatial/docs/design.md) | 分格、更新、粗筛和精确范围查询 | SceneLayers 图层与编号、障碍物缓存、观察者和场景实体归属 |
+| [Simulation](../modules/simulation/docs/design.md) | Clock、due、BudgetManager 和 Executor | 50 Hz、最多追 10 步、场景排他调度、各系统频率配置 |
+| [Actor](../modules/actor/docs/design.md) | Runtime、Registry 和 ControllerBinding | 角色资产、动作、重生、AI 记忆和会话分配 |
+| [Movement](../modules/movement/docs/design.md) | 运动状态、跳跃、重力、位移和朝向仲裁 | 输入映射、目标事实、地表参考系与物理回写 |
+
+这四个模块彼此无构建或源码依赖。Spatial 和 Movement 只共用 common 的值类型和数学函数。Actor 和 Simulation 不需要 common。各模块独立测试工程不加载根 CMake、其他玩法模块、yaml-cpp、Jolt 或游戏资源。
+
 ## 运行模式
 
 第一阶段：本地控制台 Demo 和原生 C++。第二阶段（有实际模块可演示时）：Three.js + WASM，通过批量状态快照和命令接口连接。多人在线时，权威模拟放在服务端，客户端仅做表现、插值及必要预测。网络协议、分布式架构、Unity/Unreal/Godot 适配均推迟，直到有真实需求。
@@ -89,9 +100,9 @@ common/include/gamekit/spatial 定义通用几何查询与局部导航契约，�
 
 - `ActorInputController`：原始输入校验与命令入队；移动、动作及换装请求都进入同一固定步。
 - `ActionSystem`：动作准入、标签、时间线、体力、状态与取消规则；不直接执行物理移动。
-- `MotionController`：统一将普通移动、接敌、动作位移与外力转换为 `MotionContribution`。硬直禁止主动位移，闪避优先于接敌，手动移动取消或抢占接敌；外力可与已准入的普通/动作位移合成，接敌在受力期间暂停。统一坡度修正、预算限制、攻击转向及实际位移反馈；每角色每 tick 仅提交一次 `MotionStep`。
+- `gamekit::movement::step`：统一将普通移动、接敌、动作位移与外力转换为 `MotionContribution`。硬直禁止主动位移，闪避优先于接敌，手动移动取消或抢占接敌；外力可与已准入的普通/动作位移合成，接敌在受力期间暂停。统一坡度修正、预算限制、攻击转向及实际位移反馈；每角色每 tick 仅提交一次 `MotionStep`。
 - `ActorWorldQuery`：只读查询目标、敌对关系、位置、遮挡、资源状态和射线距离。选敌、采集准入、瞄准原点与求交规则、发射状态的单次消费由共享核心计算；局部未知事实不得伪造。真实装备、箭矢、伤害与资产提交走权威效果端口。盾牌实际命中仍由权威飞行结算。
-- `MovementSystem` 与 `PlanetCollisionScene`：只执行实际位移、重力和碰撞。人形角色禁止使用动物参考移动入口；轻量动物保留明确用途的参考移动器，但击退预算同样复用 `MotionController`。
+- `MovementSystem` 与 `PlanetCollisionScene`：只执行实际位移、重力和碰撞。人形角色禁止使用动物参考移动入口；轻量动物保留明确用途的参考移动器，但击退预算同样复用 `gamekit::movement::step`。
 - `ActorSimulationState`：恢复完整本机预测所需的动作与运动状态、装备事实、待处理命令与实例 serial。版本 v4 不兼容旧快照；`rules_revision` 绑定相同 YAML 规则。伤害命中账本、真实库存和服务器私有 AI 不进入客户端模拟。有效段及一次性效果请求由共享核心消费，权威命中账本按动作实例独立保存。
 - Godot `motion_timeline.gd`：以整数模拟 tick 排队移动、动作、换装及瞄准，分别消费 `ack`、`reliable_ack`、`aim_ack`。历史世界缓存按权威 tick 保留建筑、资源可用性、可见角色及快速位置样本；重放只读取不晚于该步基线的样本。迟到未确认输入移到最新权威基线之后；规则/星球变化清理旧历史。预测只处理已知局部世界，不执行服务器回滚或猜测隐藏实体。远端播放仅由 `remote_track.gd` 负责，快速位置包不携带完整动作状态。
 
@@ -164,7 +175,7 @@ presentation.yaml 的动画引用明确配置 clips 和 retarget，same_rig 继�
 
 - `WeaponSystem` 只读武器能力配置，关联实际装备物品、动作集、射程和投射物参数；伤害属性继续归 Equipment/Character，避免重复数值权威。装备变更由原有原子事务完成，成功后从新穿戴解析能力，不额外保存易失步的注册表。
 - `AbilitySystem` 加载动作集、逐招定义与角色自身攻击能力；在加载阶段将入口和连击引用编译为索引，拒绝跨动作集、缺失、重复和循环引用。F8 动作热调参验证成功且玩家动作结束后才整体替换定义；武器、动作集、内生能力在重启时加载。
-- `CombatState` 从 PlayerState 分离为 ActorRuntime 可选组件；玩家拥有完整武器执行上下文，野兽使用同一能力解析器、Action Timeline 和命中结算入口，但保留现有冲撞执行策略。普通动物不分配武器上下文。投射物记录发射时装备编号与数值，换装不改变在途箭矢。
+- `AbilityRuntime` 是 ActorRuntime 的可选组件；玩家拥有完整武器执行上下文，野兽使用同一能力解析器、Action Timeline 和命中结算入口，但保留现有冲撞执行策略。普通动物不分配武器上下文。投射物记录发射时装备编号与数值，换装不改变在途箭矢。
 - 攻击准入、优先级、取消窗口仍由 Action Controller 和游戏规则协调；移动倍率由动作定义提供。现有轻重击、连击、采集、拉弓与换装默认参数保持不变。
 - 公开 C ABI、装备实例和存档结构不变。动作配置升级 v2；不保留旧字段。现阶段装备目录仍为固定编号，Godot/Three.js 表现仍依赖既有映射；配置可重组已有装备能力、共享动作集，但任意新增装备及人形 NPC 全套武器执行未完成。P4 继续处理跨状态层仲裁，不在本阶段引入 GAS/ECS。
 

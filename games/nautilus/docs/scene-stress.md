@@ -90,3 +90,11 @@ ctest --preset dev --output-on-failure
 ```
 
 本次 Release 专项测试通过 16/16。开发配置通过 48/51，原有的 nautilus.shared_combat、nautilus.actions 和 nautilus.combat_feedback 在改动前后均失败。另以测试姿态表运行 mixed_transport、many_players、shared、live_tuning，四项均通过。
+
+## 2026-12-12 通用模块迁移回归
+
+Linux x86_64、GCC 14.2、9 个逻辑核、8 个工作线程。使用上方原生复测命令，Release 编译参数改为 `-O1 -DNDEBUG`。启用 Jolt 的原生 CTest 通过 64/64。
+
+- 64 个场景、1,024 名模拟玩家，30 秒完成 70,371 / 96,000 个计划实例步（73.3%）。P95 为 31.81 ms，P99 为 53.87 ms，最慢实例推进 1,071 步。此负载下不能持续达到 50 Hz。
+- 核对 1,125,936 条移动确认、5,262 次跨格、7,552 个实体和 2,048 次迁移。所有归属、位置、旧会话失效检查通过。
+- 回环网络使用固定测试姿态表和真实服务端。64 个 WebRTC 客户端分布在 4 类空间、8 个实例，移动确认与资产往返均为 64/64，断线 0 次。本轮未覆盖 Godot 渲染、浏览器和公网弱网。

@@ -1,0 +1,16 @@
+# Spatial
+
+稀疏三维网格、球面与直角坐标范围查询。仅依赖 common 的向量和数学函数。
+
+- 目标 `gamekit::spatial`
+- [公开接口](include/gamekit/spatial/cell_grid.hpp)
+- [设计与状态所有权](docs/design.md)
+- [独立用例](tests/spatial_test.cpp)
+
+在仓库根目录仅构建该模块并验证。
+
+```sh
+cmake -S examples/standalone -B build/isolated/spatial -DMODULE=spatial
+cmake --build build/isolated/spatial
+ctest --test-dir build/isolated/spatial --output-on-failure
+```

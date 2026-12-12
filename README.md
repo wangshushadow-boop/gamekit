@@ -4,10 +4,14 @@
 
 ## 范围与当前状态
 
-六个既有核心模块已实现初版，新增 Action v0.1 已接入 Nautilus（验收以当前 CI 为准）；既有原生及 WASM 已通过此前 CI；Nautilus 独立为游戏项目，本地人工验收与美术浏览器回归仍待完成。
+当前有 12 个 C++ 模块。Nautilus 负责组合通用能力，并保留具体玩法。Spatial、Simulation、Actor 和 Movement 可通过[独立工程](examples/standalone/CMakeLists.txt)逐一验证。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
+| [Spatial](modules/spatial/README.md) | 稀疏三维网格、球面与直角坐标范围查询 | 已接入 Nautilus |
+| [Simulation](modules/simulation/README.md) | 固定步长、错峰调度、执行预算与任务队列 | 已接入 Nautilus |
+| [Actor](modules/actor/README.md) | 运行实体注册、身份查找与控制权切换 | 已接入 Nautilus |
+| [Movement](modules/movement/README.md) | 移动、起跳、重力、位移仲裁与朝向计算 | 已接入 Nautilus |
 | [角色](modules/character/README.md) | 属性、状态和生命周期 | CI 与本地测试通过 |
 | [背包](modules/inventory/README.md) | 物品及容器 | CI 通过，待本地验收 |
 | [装备](modules/equipment/README.md) | 装备槽与属性修正 | CI 通过，待本地验收 |
