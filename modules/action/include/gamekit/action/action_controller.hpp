@@ -60,7 +60,7 @@ struct CancelWindow {
     return mask;
 }
 
-// 一个互斥组的权威动作时钟。可独立实例化多个组，业务负责跨组约束。
+// 单个动作时钟。多组互斥由 Groups 统一管理。
 // 完成后保留终点，直至 finish()；这样最后一个固定步仍能提交完整位移和命中。
 class Timeline {
 public:
@@ -132,9 +132,51 @@ template<class Intent> struct Controller {
 // 组号由宿主映射。每组一个时钟和一个缓存，互斥关系对称且不可自指。
 template<class Intent,std::size_t N> class Groups {
     static_assert(N>0&&N<=64);
-    static_assert(std::is_nothrow_move_assignable_v<Intent>);
+    static_assert(std::is_nothrow_move_assignable_v<Intent>&&std::is_nothrow_move_constructible_v<Intent>);
 public:
-    using Channel=Controller<Intent>;
+    // 分组时钟只允许推进、结束或回退当前实例，启动和整组恢复必须经过互斥校验。
+    struct Channel;
+    class Clock final : private Timeline {
+        friend class Groups;
+        friend struct Channel;
+        Clock& operator=(const Clock&)=default;
+        Clock& operator=(Clock&&)=default;
+    public:
+        Clock()=default;
+        Clock(const Clock&)=default;
+        Clock(Clock&&)=default;
+        using Timeline::snapshot;
+        using Timeline::active;
+        using Timeline::id;
+        using Timeline::serial;
+        using Timeline::duration;
+        using Timeline::elapsed;
+        using Timeline::remaining;
+        using Timeline::progress;
+        using Timeline::complete;
+        using Timeline::advance;
+        using Timeline::cancel;
+        using Timeline::finish;
+        bool rewind(Timeline::Snapshot point)noexcept{
+            return active()&&point.id==id()&&point.serial==serial()&&point.duration==duration()
+                &&point.elapsed<=elapsed()&&restore(point);
+        }
+    };
+private:
+    struct Slot;
+public:
+    struct Channel {
+        Clock timeline;
+        PriorityBuffer<Intent> buffer;
+        void reset() noexcept{timeline.cancel();buffer.clear();}
+        Channel()=default;
+        Channel(const Channel&)=default;
+        Channel(Channel&&)=default;
+    private:
+        friend struct Slot;
+        Channel& operator=(const Channel&)=default;
+        Channel& operator=(Channel&&)=default;
+    };
     struct SlotSnapshot {
         Timeline::Snapshot timeline;
         Tags grants=0;
@@ -168,14 +210,14 @@ public:
         if(occupied_elsewhere(group))return false;
         auto& slot=slots_[group];
         if(!slot.controller.timeline.start(id,duration,policy,tags))return false;
-        slot.grants=grants;slot.serial=slot.controller.timeline.serial();
+        slot.grants=grants;
         return true;
     }
     Tags granted_tags()const noexcept{
         Tags result=0;
         for(const auto& slot:slots_){
             const auto& t=slot.controller.timeline;
-            if(t.active()&&!t.complete()&&slot.serial==t.serial())result|=slot.grants;
+            if(t.active()&&!t.complete())result|=slot.grants;
         }
         return result;
     }
@@ -185,7 +227,7 @@ public:
             const auto& slot=slots_[i];
             auto& row=result[i];
             row.timeline=slot.controller.timeline.snapshot();
-            if(row.timeline.id&&slot.serial==row.timeline.serial)row.grants=slot.grants;
+            if(row.timeline.id)row.grants=slot.grants;
             if(auto entry=slot.controller.buffer.peek())row.buffered=*entry;
         }
         return result;
@@ -201,7 +243,7 @@ public:
                 if(conflicts_[i]&occupied)return false;
                 occupied|=bit(i);
             }else if(row.grants)return false;
-            slot.serial=row.timeline.serial;slot.grants=row.grants;
+            slot.grants=row.grants;
             if(row.buffered)slot.controller.buffer.offer(row.buffered->payload,row.buffered->priority);
         }
         slots_=std::move(next);
@@ -211,7 +253,7 @@ public:
         for(auto& slot:slots_){slot.controller.reset();slot.grants=0;}
     }
 private:
-    struct Slot{Channel controller;Tags grants=0;uint64_t serial=0;};
+    struct Slot{Channel controller;Tags grants=0;};
     static constexpr uint64_t bit(std::size_t i){return uint64_t{1}<<i;}
     bool active(std::size_t i)const noexcept{return slots_[i].controller.timeline.active();}
     std::array<Slot,N> slots_{};

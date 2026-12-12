@@ -43,7 +43,15 @@ int main(){
     CHECK(!groups.start(1,2,1,evade,alive|grounded));
     CHECK(groups.start(2,3,2,{},0,16)&&groups.granted_tags()==24);
     CHECK(!groups.exclude(2,0));
-    groups.channel(0).timeline.advance(.25);
+    static_assert(!std::is_copy_assignable_v<decltype(groups)::Channel>);
+    static_assert(!std::is_move_assignable_v<decltype(groups)::Clock>);
+    auto& clock=groups.channel(0).timeline;
+    auto point=clock.snapshot();
+    clock.advance(.25);
+    CHECK(clock.rewind(point)&&clock.elapsed()==0);
+    ++point.serial;
+    CHECK(!clock.rewind(point));
+    clock.advance(.25);
     CHECK(groups.channel(0).buffer.offer({2,7},80));
     auto saved=groups.snapshot();
     CHECK(restored.restore(saved)&&restored.granted_tags()==24);

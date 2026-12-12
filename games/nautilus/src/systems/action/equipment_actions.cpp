@@ -50,7 +50,7 @@ void EquipmentActions::update_switch(ActorRuntime& actor,double dt) {
             NAUTILUS_OK:ctx_.access_.equip(actor.id,item,slot);
         // 预测没有资产提交权。未知结果在提交边界等待权威快照，不自行改变装备。
         if(result==NAUTILUS_NOT_READY){
-            timeline.restore(before);
+            if(!timeline.rewind(before))throw std::logic_error("换装动作实例已改变");
             report_action(actor,{actor_switch_command,item,{},actor.id},ActionRequestStatus::awaiting_authority,NAUTILUS_ACTION_COMMIT);
             return;
         }
