@@ -30,7 +30,14 @@
 | [Inventory](../modules/inventory/docs/design.md) | 容器、物品实例、数量、位置和归属 | 恢复时校验编号、格位、容量和重量，跨库存编号由宿主协调 |
 | [Equipment](../modules/equipment/docs/design.md) | 槽位布局、实例占用及属性修正描述 | 只引用物品编号，按已注册的布局和模板恢复 |
 | [Economy](../modules/economy/docs/design.md) | 钱包、报价、结算、流水及幂等记录 | 交付由外部回调执行，恢复账务时不重复交付 |
-| [AccessControl](../modules/access_control/docs/design.md) | 每个资源集合独立管理所有者、访问范围、授权和版本 | 检查授权边界、组织关系、过期修改和快照回滚。待统一验证 |
+| [AccessControl](../modules/access_control/docs/design.md) | 每个资源集合独立管理所有者、访问范围、授权和版本 | 检查授权边界、组织关系、过期修改和快照回滚 |
+| [Organization](../modules/organization/docs/design.md) | 每个管理器持有组织、成员角色和待处理邀请 | 每个组织恰有一名领导者，恢复失败时原状态不变 |
+| [Faction](../modules/faction/docs/design.md) | 按规则构造只读关系表 | 检查单向与双向规则、冲突和未知阵营 |
+| [Spawn](../modules/spawn/docs/design.md) | 生成池持有点位占用和下一次可用时间 | 检查尝试上限、权重边界、满员和恢复一致性 |
+| [Significance](../modules/significance/docs/design.md) | 宿主持有上次分级并提供观察距离 | 检查跨档切换、滞回边界和强制完整更新 |
+| [Weather](../modules/weather/docs/design.md) | 只读天气序列，宿主持有绝对时间 | 检查周期边界、采样顺序和大步数 |
+| [Growth](../modules/growth/docs/design.md) | 宿主持有剩余秒数，周期规则只读 | 检查暂停、加速、阶段边界和采后重置 |
+| [Placement](../modules/placement/docs/design.md) | 对候选位置和障碍进行无状态计算 | 检查相切、旋转、净距及外部圆心距离 |
 | [Production](../modules/production/docs/design.md) | 冻结材料、产物与耗时，单工位队列管理任务排期 | 过期操作拒绝提交，宿主协调库存和领取权限 |
 | [Action](../modules/action/docs/design.md) | 每组独立时钟、授权标签和输入缓存 | 组间互斥在启动和整组恢复时统一检查 |
 | [Ability](../modules/ability/docs/design.md) | 每个持有者独占能力来源、冷却和充能 | 预览不扣费，重复提交和过期计划被拒绝，恢复失败保留原集合 |
@@ -45,6 +52,44 @@
 - [Actor](../modules/actor/tests/actor_test.cpp) 在编译期禁止直接改号、修改已发布的控制权和整行赋值。运行时验证替换、重复编号、重复玩家和会话、非法控制权、恢复失败原表不变，以及独占组件的插入和移除。
 - [Movement](../modules/movement/tests/movement_test.cpp) 验证冲量、距离限幅和曲线插值。[游戏运动策略](../games/nautilus/tests/motion_policy_test.cpp)在缺少提交回调时保留位姿、起跳请求、接近预算、外力和自主位移。补齐提交端口后只推进一次。[游戏固定步测试](../games/nautilus/tests/actor_simulation_test.cpp) 同时检查输入队列和动作状态未被提前消费。
 - [Simulation](../modules/simulation/tests/simulation_test.cpp) 验证非法预算被拒绝、无效快照不污染现有时钟，以及 50 Hz 时钟恢复 15 ms 余量后再输入 5 ms 恰好推进一步。另用一万次变长输入对照连续推进与恢复后的结果。
+
+## 2026-12-12 七个独立模块与 Nautilus 接入验证
+
+七个新模块分别复制到空白工程。Windows 直接使用各模块的 CMake 入口，WSL 使用 [standalone 消费工程](../examples/standalone/README.md)。两端均启用 Release，各通过 7 个核心测试和 7 个示例，7 个独立基准均退出成功。核心只依赖 C++20 标准库。
+
+| 本地环境 | 根工程 CTest | 独立 CTest |
+| --- | --- | --- |
+| Windows x64，MSVC 19.38，Ninja，Release，启用 Jolt | 101/101 通过 | 14/14 通过 |
+| WSL Ubuntu，GCC 13.3，CMake 3.28.3，Debug，关闭物理 | 95/95 通过 | 14/14 通过 |
+
+根工程也覆盖了 AccessControl。Nautilus 的[组织回归](../games/nautilus/tests/scene_ownership_test.cpp)检查普通成员持有全部资产权限时仍无权移除领导者，以及成员和邀请在读档后保持一致。[系统边界回归](../games/nautilus/tests/system_boundaries_test.cpp)检查果丛在倍率 0 和 2 下的进度，以及普通资源独立计时。两套缓存均使用 Navigation 的 `interface` 配置。未构建 Linux 联机服务端，当前环境未找到 LibDataChannel 和 FlatBuffers 开发包，组织字段的网络输出尚未联机验证。
+
+以下命令沿用已配置的本地构建目录。Windows 命令在 x64 开发者环境执行，编译选项包含 `/utf-8`。
+
+```sh
+# WSL
+cmake --preset dev
+cmake --build --preset dev -j 8 -- -k
+ctest --preset dev -j 5 --no-tests=error
+CMAKE_BUILD_PARALLEL_LEVEL=6 python3 -B -u examples/standalone/verify.py organization faction spawn significance weather growth placement
+
+# Windows
+cmake -S . -B build/modules-verify
+cmake --build build/modules-verify -j 8 -- -k 8
+ctest --test-dir build/modules-verify -j 5 --output-on-failure --no-tests=error
+```
+
+基准在 Intel Core Ultra 9 285K 上各运行一次。表中 P50 为 100 轮的单批中位耗时，其余为总耗时。测量时有并发构建，仅供复现和核对工作量。
+
+| 模块 | 工作量 | Windows | WSL |
+| --- | --- | --- | --- |
+| Organization | 每批 1 万成员，P50 | 323.2 µs | 271.276 µs |
+| Faction | 100 个阵营，每批 1 万次查询，P50 | 474 µs | 282.195 µs |
+| Spawn | 1 万点位，100 万轮 | 114.966 ms | 97.8437 ms |
+| Significance | 4 个观察者，每批 1 万个对象，P50 | 53.5 µs | 51.585 µs |
+| Weather | 100 万次查询 | 21.3972 ms | 26.1403 ms |
+| Growth | 1 万个对象推进 100 轮，收获 50 万次 | 7.0117 ms | 6.86035 ms |
+| Placement | 圆心距和平面检查各 10 万次 | 0.2887 / 11.508 ms | 0.19471 / 15.6517 ms |
 
 ## 2026-12-12 新增四个模块的本地验证
 

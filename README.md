@@ -4,7 +4,7 @@
 
 ## 范围与当前状态
 
-当前有 17 个 C++ 模块。Nautilus 负责组合通用能力，并保留具体玩法。[设计原则](modules/README.md)适用于所有模块。各模块的职责、状态归属和历史审查结果见[实现与验收](docs/module-verification.md)。各模块的独立接入与验证步骤见[独立工程](examples/standalone/README.md)。
+当前有 24 个 C++ 模块。Nautilus 负责组合通用能力，并保留具体玩法。[设计原则](modules/README.md)适用于所有模块。各模块的职责、状态归属和历史审查结果见[实现与验收](docs/module-verification.md)。各模块的独立接入与验证步骤见[独立工程](examples/standalone/README.md)。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
@@ -21,7 +21,14 @@
 | [战斗](modules/combat/README.md) | 命中、倍率、暴击与有序减伤 | 无状态，可独立构建 |
 | [AI](modules/ai/README.md) | 感知、选敌、评分、方向、阵型、批量决策 | 无状态，可独立构建 |
 | [经济](modules/economy/README.md) | 货币、报价、结算与流水 | 可独立构建与恢复 |
-| [访问控制](modules/access_control/README.md) | 资源归属、访问范围、授权、权限查询与版本校验 | 已接入 Nautilus，待统一验证 |
+| [访问控制](modules/access_control/README.md) | 资源归属、访问范围、授权、权限查询与版本校验 | 已接入 Nautilus |
+| [Organization](modules/organization/README.md) | 组织创建、成员邀请、角色变更和领导权转移 | 已接入 Nautilus |
+| [Faction](modules/faction/README.md) | 有向关系、双向规则和默认态度查询 | 已接入 Nautilus |
+| [Spawn](modules/spawn/README.md) | 候选点筛选、加权选择、容量和刷新冷却 | 已接入 Nautilus |
+| [Significance](modules/significance/README.md) | 多观察者距离、分级滞回和更新频率建议 | 已接入 Nautilus |
+| [Weather](modules/weather/README.md) | 按气候、种子和绝对模拟步查询天气与昼夜变化 | 已接入 Nautilus |
+| [Growth](modules/growth/README.md) | 分阶段生长、分段倍率、成熟判定和采后再生 | 已接入 Nautilus |
+| [Placement](modules/placement/README.md) | 地形许可、圆形与旋转矩形占地和最小净距 | 已接入 Nautilus |
 | [生产制作](modules/production/README.md) | 批量配方计算、生产队列、取消与领取 | 已接入 Nautilus |
 | [物理](modules/physics/README.md) | 可替换碰撞世界、角色移动与刚体模拟 | 支持同一世界回滚，默认 Jolt |
 | [寻路](modules/navigation/README.md) | 地面网格烘焙、可达性查询与路径拐点 | 接口已验证，RecastNavigation 后端待验证 |

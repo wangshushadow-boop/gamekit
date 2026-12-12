@@ -33,6 +33,13 @@ flowchart LR
     T --> I
     T --> EC[Economy]
     G --> AC[AccessControl]
+    G --> Organization[Organization]
+    G --> Faction[Faction]
+    G --> Spawn[Spawn]
+    G --> Significance[Significance]
+    G --> Weather[Weather]
+    G --> Growth[Growth]
+    G --> Placement[Placement]
     G --> PR[Production]
     G --> B[Combat]
     G --> AI[AI]
@@ -50,6 +57,13 @@ flowchart LR
 | AI | 无状态感知、选敌、评分和决策，可选 YAML 加载 | 宿主提供观测，保存行为记忆并执行意图 |
 | Economy | 货币、钱包、整数定价、市场报价、幂等结算与流水，YAML 加载器可选 | 游戏交易权限、生产调度、直接访问其他模块私有存储 |
 | [AccessControl](../modules/access_control/docs/design.md) | 资源归属、访问范围、个人授权和修订号 | 身份认证、组织成员关系、设施占用、任务归属和具体资产操作 |
+| [Organization](../modules/organization/docs/design.md) | 组织创建、成员邀请、角色变更和领导权转移 | 玩家身份、资产权限和组织专属玩法 |
+| [Faction](../modules/faction/docs/design.md) | 有向关系、双向规则和默认态度查询 | 角色归属、目标选择、伤害和声望 |
+| [Spawn](../modules/spawn/docs/design.md) | 候选点筛选、加权选择、容量和刷新冷却 | 随机源、地形查询、实体创建和销毁 |
+| [Significance](../modules/significance/docs/design.md) | 多观察者距离、分级滞回和更新频率建议 | 空间索引、任务排期和预算执行 |
+| [Weather](../modules/weather/docs/design.md) | 按气候、种子和绝对模拟步查询天气与昼夜变化 | 星球时钟、生态倍率和画面表现 |
+| [Growth](../modules/growth/docs/design.md) | 分阶段生长、分段倍率、成熟判定和采后再生 | 气候解释、采集发奖和离线时间策略 |
+| [Placement](../modules/placement/docs/design.md) | 地形许可、圆形与旋转矩形占地和最小净距 | 空间检索、球面距离、扣费和建造提交 |
 | [Production](../modules/production/docs/design.md) | 配方计算、每个生产单元的活动任务和排期 | 读系统时钟、库存扣料与发放、设施权限及历史审计 |
 | Assets | 资源 ID、源文件、授权与导出元数据 | 游戏逻辑状态 |
 
