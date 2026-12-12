@@ -1,6 +1,7 @@
 #pragma once
 #include "nautilus/game_host.hpp"
 #include <stdexcept>
+#include <algorithm>
 namespace nautilus {
 // 仅诊断用组合快照，不进入生产领域模型。
 struct PlayerData : CharacterData {
@@ -40,12 +41,17 @@ public:
         native_=true;
     }
     uint64_t create_test_player(uint64_t player){return add_player(*host_,++next_id_,player,nullptr,true);}
-    uint64_t restore_test_player(const PlayerData& data){return add_player(*host_,++next_id_,data.player_id,&data,false);}
+    uint64_t reconnect_test_player(uint64_t player){
+        for(const auto& [id,owner]:host_->directory().character_owners())if(owner==player){
+            const auto binding=host_->attach_player(player,id,{host_->universe_id(),scene_id_});
+            return binding?binding->session:0;
+        }
+        return 0;
+    }
     bool remove_test_player(uint64_t session){
         auto& scene=*operator->();if(!scene.player_view(session,false))return false;
         const auto id=scene.controlled_character(session),player=scene.controlling_player(session);
-        return host_->release_player_control(player)&&host_->remove_character_from_scene(id)&&
-            host_->unassign_character_owner(id)&&host_->destroy_character(id);
+        return host_->release_player_control(player)&&host_->remove_character_from_scene(id);
     }
     void grant_starter_items(){
         const auto id=operator->()->controlled_character(operator->()->primary_session());
@@ -66,7 +72,13 @@ public:
         if(operator->()->tick()||player.current_planet_id!=planet_||!valid_surface_placement({{player.p,player.f},player.motion}))return false;
         try{
             auto state=progress;state.saved_tick=0;
-            auto next=make_world(state);
+            // 诊断快照没有完整世界头，先恢复所有持久实例的水位，再让商人和 NPC 发号。
+            uint64_t next_item=1;
+            for(const auto& row:player.stacks)next_item=std::max(next_item,row.item_id+1);
+            for(const auto& row:player.equipped)next_item=std::max(next_item,row.item_id+1);
+            for(const auto& facility:state.facilities)for(const auto& row:facility.items)
+                next_item=std::max(next_item,row.item_id+1);
+            auto next=make_world(state,next_item);
             const auto id=next_id_+1;
             if(!add_player(*next,id,player.player_id,&player,false)||!next->claim_planet(player.player_id,planet_)||
                 !next->select_local_view(player.player_id))return false;
@@ -78,8 +90,8 @@ public:
         }catch(const std::exception&){return false;}
     }
 private:
-    std::unique_ptr<GameHost> make_world(const std::optional<PlanetProgress>& progress)const{
-        auto host=std::make_unique<GameHost>(root_);const auto universe=host->universe_id();
+    std::unique_ptr<GameHost> make_world(const std::optional<PlanetProgress>& progress,uint64_t next_item=1)const{
+        auto host=std::make_unique<GameHost>(root_,next_item);const auto universe=host->universe_id();
         SceneRecord record(scene_id_);record.data=SurfaceSceneData{generation_,progress};
         if(!host->create_universe(universe,seed_)||!host->create_planet({planet_,seed_,style_})||
             !host->place_planet(planet_,{universe,0,0,0})||!host->create_scene(std::move(record))||

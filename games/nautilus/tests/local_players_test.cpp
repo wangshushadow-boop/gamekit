@@ -63,8 +63,14 @@ int main(int argc,char** argv){
     CHECK(g->player_craft(owner,2,NAUTILUS_BENCH)==NAUTILUS_CRAFTED);
     CHECK(g->player_build(owner,3,NAUTILUS_BENCH,0)==NAUTILUS_PLACED);
     const auto id=g->buildings()[0].id;
-    CHECK(g->player_facility(guest,3,id,NAUTILUS_WITHDRAW,1,1)==NAUTILUS_DENIED);
+    // 工作台没有仓储能力，另以真实私人仓库检查跨玩家访问权限。
+    CHECK(g->player_facility(guest,3,id,NAUTILUS_WITHDRAW,1,1)==NAUTILUS_OUT_OF_REACH);
     CHECK(g->player_remove(owner,4,id)==NAUTILUS_REMOVED);
+    CHECK(g->player_craft(owner,5,NAUTILUS_WAREHOUSE)==NAUTILUS_CRAFTED);
+    CHECK(g->player_build(owner,6,NAUTILUS_WAREHOUSE,0,NAUTILUS_ASSET_PRIVATE)==NAUTILUS_PLACED);
+    const auto warehouse=g->buildings()[0].id;
+    CHECK(g->player_facility(guest,4,warehouse,NAUTILUS_WITHDRAW,1,1)==NAUTILUS_DENIED);
+    CHECK(g->player_remove(owner,7,warehouse)==NAUTILUS_REMOVED);
     const auto before=g->player_view(owner);
     CHECK(g->switch_player_item(guest,5,before->inventory.items.front().id)==NAUTILUS_DENIED);
     CHECK(g->submit_player(guest,6,{},{},0,NAUTILUS_BUY_SEED)==NAUTILUS_OK);
@@ -77,7 +83,7 @@ int main(int argc,char** argv){
     CHECK(g->submit_player(guest,7,{},{},0,NAUTILUS_BUY_SEED)==NAUTILUS_OK);
     const auto saved_guest=g.capture_member(guest);
     CHECK(g.remove_test_player(guest)&&!g->player_view(guest));
-    const auto fresh=g.restore_test_player(saved_guest);
+    const auto fresh=g.reconnect_test_player(saved_guest.player_id);
     g.update(20);
     CHECK(fresh&&fresh!=guest&&count(*g->player_view(fresh),"nautilus_seed")==initial_seeds+1);
     CHECK(g->submit_player(guest,7,{},{},0,NAUTILUS_GATHER_WOOD)==NAUTILUS_DENIED);
@@ -123,6 +129,6 @@ int main(int argc,char** argv){
     CHECK(revived->inventory.state.gold==first->inventory.state.gold);
     CHECK(count(*revived,"nautilus_wood")==count(*first,"nautilus_wood") && count(*revived,"nautilus_sword")==count(*first,"nautilus_sword"));
     CHECK(battle.remove_test_player(guest)&&!battle->has_players());
-    CHECK(battle.restore_test_player(saved_first)&&battle.update(20)==1);
+    CHECK(battle.reconnect_test_player(saved_first.player_id)&&battle.update(20)==1);
     std::cout<<"共享采集、家园权限、独立钱包、会话重连及离线战斗通过\n";
 }

@@ -122,12 +122,15 @@ void warehouse(nautilus_context* ctx) {
     // 装满每个格子，改用另一种物品转入；失败后玩家与仓库均应保持原有数量。
     auto items = record["items"];
     const auto capacity = state(ctx, id).capacity;
+    auto next_item=full["next_item_id"].as<uint64_t>();
     for (uint32_t cell = 1; cell < capacity; ++cell) {
         auto item = YAML::Clone(items[0]);
+        item["item_id"] = next_item++;
         item["slot_index"] = cell;
         item["quantity"] = 1;
         items.push_back(item);
     }
+    full["next_item_id"]=next_item;
     const auto original = saved(ctx);
     CHECK(restore(ctx, full) == NAUTILUS_OK);
     const auto wood = stack(ctx, "nautilus_wood");

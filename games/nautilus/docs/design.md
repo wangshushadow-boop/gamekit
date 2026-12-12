@@ -1,6 +1,6 @@
 # Nautilus 当前业务接口
 
-Nautilus 采用引擎无关的 Universe → Game（组合根）→ 游戏领域系统 → 通用 Game Kit 模块结构。当前开发版不维护历史格式和兼容 ABI。详细宇宙、所有权、存档和天气见 [universe-design.md](universe-design.md)。
+Nautilus 采用引擎无关的 GameHost → SceneManager → SceneRuntime → 游戏领域系统 → 通用 Game Kit 模块结构。当前开发版不维护历史格式和兼容 ABI。详细宇宙、所有权、存档和天气见 [universe-design.md](universe-design.md)。
 
 ## C ABI
 
@@ -20,7 +20,7 @@ Nautilus 采用引擎无关的 Universe → Game（组合根）→ 游戏领域�
 
 ## 权威数据
 
-Game 通过通用模块管理玩家属性、背包、装备、经济及 AI/战斗规则；星球持有地形、资源、建筑和果丛。Universe 管理所有权与统一模拟时间。PlayerData 和 PlanetProgress 直接捕获、验证和恢复，不经过其他存档结构；每颗活动星球使用相同气候模板和 WeatherSystem，天气、温度、昼夜只由 Seed/ID/宇宙时间计算，不额外保存天气循环计时器。无历史格式迁移、特殊平坦星球或旧接口分支。平台层负责显示、输入、文本存档读写。
+GameHost 管理世界目录、所有权、角色驻留关系和全局时间。SceneManager 管理活动实例。每个场景单独持有角色域和固定步时钟，未驻留角色由宿主单独保存。场景之间通过 CharacterData 交接持久状态。PlanetProgress 保存地表进度。存档和恢复约束见[场景与资产所有权](universe-design.md)。
 
 ## 配置
 

@@ -333,7 +333,7 @@ int main(int argc,char** argv){
         }
     }
     // 从真实存档恢复到兔子旁，检查喂食使用 Inventory。
-    LocalGame feeding(root,42);auto food=feeding.capture_player();food.stacks.push_back({"nautilus_berry",1,0,1});
+    LocalGame feeding(root,42);auto food=feeding.capture_player();food.stacks.push_back({"nautilus_berry",1,0,1,food.stacks.front().item_id+1});
     auto rabbit=feeding->snapshot().actors[1];food.p=rabbit.p;food.f=rabbit.f;
     CHECK(feeding.restore_player_and_planet(food,feeding->capture_planet(0)));
     CHECK(feeding->submit_input(0,0,0,NAUTILUS_INTERACT)==0);feeding.update(20);

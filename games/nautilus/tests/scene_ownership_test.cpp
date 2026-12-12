@@ -1,0 +1,130 @@
+#include "nautilus/game_host.hpp"
+#include <yaml-cpp/yaml.h>
+#include <cstdlib>
+#include <iostream>
+#include <set>
+#define CHECK(expr) do{if(!(expr)){std::cerr<<__LINE__<<": "<<#expr<<'\n';std::exit(1);}}while(false)
+using namespace nautilus;
+
+static std::set<uint64_t> instances(const CharacterData& data){
+    std::set<uint64_t> ids;
+    for(const auto& row:data.stacks)CHECK(row.item_id&&ids.insert(row.item_id).second);
+    for(const auto& row:data.equipped)CHECK(row.item_id&&ids.insert(row.item_id).second);
+    return ids;
+}
+static void same_assets(const CharacterData& a,const CharacterData& b){
+    CHECK(a.hp==b.hp&&a.stamina==b.stamina&&a.gold==b.gold&&a.collection_mask==b.collection_mask);
+    CHECK(a.bag_names==b.bag_names&&a.bag_slots==b.bag_slots&&a.bag_weight_g==b.bag_weight_g);
+    CHECK(a.quickslots==b.quickslots&&instances(a)==instances(b));
+    CHECK(a.equipped.size()==b.equipped.size()&&a.stacks.size()==b.stacks.size());
+    for(size_t i=0;i<a.equipped.size();++i){
+        const auto& x=a.equipped[i];const auto& y=b.equipped[i];
+        CHECK(x.slot==y.slot&&x.item_id==y.item_id&&x.definition_id==y.definition_id);
+    }
+    for(size_t i=0;i<a.stacks.size();++i){
+        const auto& x=a.stacks[i];const auto& y=b.stacks[i];
+        CHECK(x.bag_index==y.bag_index&&x.slot_index==y.slot_index&&x.quantity==y.quantity);
+        CHECK(x.item_id==y.item_id&&x.definition_id==y.definition_id);
+    }
+}
+int main(int argc,char** argv){
+    CHECK(argc==2);
+    const std::filesystem::path root=argv[1];
+    GameHost world(root);
+    const auto universe=world.universe_id();
+    const SceneAddress a{universe,11},b{universe,22},space{universe,33};
+    CHECK(world.create_universe(universe,42));
+    CHECK(world.create_planet({77,42,NAUTILUS_FOREST})&&world.place_planet(77,{universe,0,0,0}));
+    // 同星球的两个运行实例不能互相借用时钟、玩家、商人或物理空间。
+    for(auto scene:{a,b}){
+        CHECK(world.create_scene({scene.scene_id}));
+        CHECK(world.mount_scene(scene.scene_id,{universe,77}));
+    }
+    CHECK(world.create_scene({33,SceneKind::space})&&world.mount_scene(33,{universe,0}));
+    for(auto id:{101u,202u,303u}){
+        CHECK(world.create_player(id)&&world.create_character(id+1,nullptr,false));
+        CHECK(world.assign_character_owner(id,id+1));
+    }
+    const auto one=world.attach_player(101,102,a);
+    CHECK(one&&world.select_local_view(101));
+    CHECK(world.update(10)==0);
+    const auto two=world.attach_player(202,203,b);
+    CHECK(two&&!world.place_character(102,b));
+    auto& first=world.surface_scene(11);
+    auto& second=world.surface_scene(22);
+    CHECK(world.update(10)==1&&first.tick()==1&&second.tick()==0);
+    CHECK(world.update(10)==0&&first.tick()==1&&second.tick()==1);
+    const auto revision=second.inventory_revision();
+    const auto other=world.capture_character(203);
+    CHECK(!world.create_character(900,&other)&&!world.directory().characters().contains(900));
+    CHECK(world.grant_starter_items(102));
+    world.observe_asset_changes(a,[&]{CHECK(first.rename_bag(0,"远行")==NAUTILUS_OK);});
+    const auto delta=YAML::Load(world.save_delta(0,true));
+    CHECK(delta["characters"].size()==1&&delta["characters"][0]["character_id"].as<uint64_t>()==102);
+    CHECK(delta["asset_transactions"].size()==1&&delta["scenes"].size()==0);
+    CHECK(first.bind_quickslot(2,NAUTILUS_GEAR_TOOL+1)==NAUTILUS_OK);
+    CHECK(second.inventory_revision()==revision);
+    same_assets(other,world.capture_character(203));
+    CHECK(!world.deactivate_scene(11));
+    CHECK(!world.move_player(101,space)&&first.player_view(one->session));
+    // 目标场景挂载失败时清除候选资产，允许同一角色之后重试。
+    auto invalid=SurfacePose{};
+    invalid.pose.p={};
+    CHECK(!world.place_character(304,b,invalid)&&!world.character_location(304));
+    CHECK(world.place_character(304,b,{},ControllerKind::ai));
+    CHECK(world.remove_character_from_scene(304));
+    CHECK(first.submit_player(one->session,1,{},{},0,NAUTILUS_GATHER_WOOD)==NAUTILUS_OK);
+    CHECK(second.submit_player(two->session,1,{},{},0,NAUTILUS_GATHER_WOOD)==NAUTILUS_OK);
+    world.update(20);
+    auto changes=YAML::Load(world.save_delta(0,true));
+    std::set<uint64_t> updated;
+    for(const auto& row:changes["asset_transactions"]){
+        const auto id=row["character_id"].as<uint64_t>();
+        CHECK(row["scene_id"].as<uint64_t>()==(id==102?11:22));
+        updated.insert(id);
+    }
+    CHECK(updated.size()==2&&updated.contains(102)&&updated.contains(203));
+    CHECK(world.organization_action(101,1,0,0)==NAUTILUS_OK);
+    CHECK(world.organization_action(101,2,202,0)==NAUTILUS_OK);
+    CHECK(world.organization_action(202,3,101,0)==NAUTILUS_OK);
+    CHECK(first.player_craft(one->session,2,NAUTILUS_WAREHOUSE)==NAUTILUS_CRAFTED);
+    CHECK(first.player_build(one->session,3,NAUTILUS_WAREHOUSE,0,NAUTILUS_ASSET_SHARED)==NAUTILUS_PLACED);
+    CHECK(second.buildings().empty());
+    const auto building=first.buildings().front().id;
+    const auto before=world.capture_character(102),peer=world.capture_character(203);
+    CHECK(before.quickslots[2]!=0);
+    for(auto id:instances(before))CHECK(!instances(peer).contains(id));
+    CHECK(world.set_scene_activity(11,SceneActivity::always));
+    auto joined=world.move_player(101,b);
+    CHECK(joined&&!first.player_view(one->session)&&second.player_view(joined->session));
+    same_assets(before,world.capture_character(102));
+    same_assets(peer,world.capture_character(203));
+    CHECK(world.set_scene_activity(11,SceneActivity::on_demand));
+    CHECK(!world.deactivate_scene(11));
+    auto back=world.move_player(101,a);
+    CHECK(back&&world.local_surface().buildings().size()==1);
+    same_assets(before,world.capture_character(102));
+    auto visit=world.move_player(202,a);
+    CHECK(visit);
+    nautilus_asset_access rights{};BuildingActions actions{};
+    CHECK(world.local_surface().player_building_access(visit->session,building,rights,actions)==NAUTILUS_OK);
+    CHECK(rights.organization==101&&rights.permissions);
+    CHECK(world.organization_action(202,4,0,0)==NAUTILUS_OK);
+    CHECK(world.local_surface().player_building_access(visit->session,building,rights,actions)==NAUTILUS_OK&&!rights.permissions);
+    world.disconnect_player(202);
+    same_assets(peer,world.capture_character(203));
+    CHECK(world.attach_player(202,203,b));
+    auto restored=GameHost::restore(root,world.save());
+    same_assets(before,restored->capture_character(102));
+    same_assets(peer,restored->capture_character(203));
+    CHECK(restored->character_location(203)->address==b);
+    CHECK(restored->attach_player(202,203,b));
+    CHECK(restored->move_player(202,a));
+    same_assets(peer,restored->capture_character(203));
+    auto damaged=YAML::Load(world.save());
+    auto rows=damaged["characters"];
+    rows[1]["stacks"][0]["item_id"]=rows[0]["stacks"][0]["item_id"].as<uint64_t>();
+    bool rejected=false;
+    try{GameHost::restore(root,YAML::Dump(damaged));}catch(const std::exception&){rejected=true;}
+    CHECK(rejected);
+}

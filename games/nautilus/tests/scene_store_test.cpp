@@ -1,0 +1,69 @@
+#include "../server/world_store.hpp"
+#include <stdexcept>
+#include <unistd.h>
+
+using namespace nautilus;
+namespace fs=std::filesystem;
+
+namespace {
+struct Scratch {
+    fs::path directory=fs::temp_directory_path()/("nautilus-store-"+std::to_string(getpid()));
+    Scratch(){
+        if(!fs::create_directory(directory))throw std::runtime_error("测试目录冲突");
+    }
+    ~Scratch(){std::error_code error;fs::remove_all(directory,error);}
+};
+void check(bool value){
+    if(!value)throw std::runtime_error("跨场景存档校验失败");
+}
+}
+
+int main(int argc,char** argv){
+    check(argc==2);
+    const fs::path root=argv[1];
+    const Scratch scratch;
+    const auto file=scratch.directory/"world.sqlite3";
+    const SceneAddress a{1,11},b{1,12};
+    uint64_t tool=0;
+    {
+        GameHost host(root);
+        check(host.enable_native_physics()==NAUTILUS_OK);
+        check(host.create_universe(1,42));
+        for(auto id:{11u,12u}){
+            check(host.create_planet({id,42,NAUTILUS_FOREST}));
+            check(host.place_planet(id,{1,int64_t(id)*1000,0,0}));
+            check(host.create_scene({id})&&host.mount_scene(id,{1,id}));
+            check(host.create_player(id)&&host.create_character(id,nullptr,false)&&host.assign_character_owner(id,id));
+            check(host.attach_player(id,id,{1,id}).has_value());
+        }
+        lan::WorldStore store(file);
+        store.checkpoint(host);
+        tool=host.capture_character(11).stacks.front().item_id;
+        // 两个独立物理世界同一步采集，增量提交必须保留两份角色与场景进度。
+        for(auto id:{11u,12u}){
+            auto& scene=host.surface_scene(id);
+            check(host.select_local_view(id));
+            check(scene.submit_player(scene.primary_session(),1,{},{},0,NAUTILUS_GATHER_WOOD)==NAUTILUS_OK);
+        }
+        check(host.step_host()&&host.has_simulation_assets());
+        store.commit_simulation_assets(host);
+        auto loaded=store.load(root);
+        for(auto id:{11u,12u})check(loaded->capture_character(id).collection_mask&NAUTILUS_FOUND_WOOD);
+        check(host.move_player(11,b).has_value());
+        store.checkpoint(host);
+        check(host.select_local_view(11));
+        host.observe_asset_changes(b,[&]{check(host.local_surface().rename_bag(0,"迁移后")==NAUTILUS_OK);});
+        store.commit_simulation_assets(host);
+        store.wait();
+    }
+    // 重开数据库，检查新地址、私人背包及休眠场景的恢复。
+    lan::WorldStore reopened(file);
+    auto host=reopened.load(root);
+    check(host&&host->character_location(11).value().address==b);
+    check(host->capture_character(11).bag_names.front()=="迁移后");
+    check(host->capture_character(12).bag_names.front()!="迁移后");
+    check(host->enable_native_physics()==NAUTILUS_OK);
+    check(host->attach_player(11,11,b).has_value());
+    check(host->move_player(11,a).has_value());
+    check(host->capture_character(11).stacks.front().item_id==tool);
+}
