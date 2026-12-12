@@ -7,7 +7,7 @@
 
 using namespace gamekit::combat;
 struct combat_context { std::unordered_map<std::string,Rule> rules; };
-static_assert(sizeof(combat_rule)==32);
+static_assert(sizeof(combat_rule)==48);
 static_assert(sizeof(combat_hit_input)==20 && sizeof(combat_damage_input)==8 && sizeof(combat_defense_input)==20);
 static_assert(sizeof(combat_attack_input)==48 && offsetof(combat_attack_input,defense)==28);
 static_assert(sizeof(combat_attack_result)==28 && offsetof(combat_attack_result,final_damage)==24);

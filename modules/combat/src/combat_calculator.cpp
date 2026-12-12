@@ -22,24 +22,37 @@ bool valid_defense(const DefenseInput& i) noexcept {
         probability(i.block_damage_multiplier)&&roll(i.block_roll);
 }
 std::uint32_t hit_value(const Rule& r,const HitInput& i) noexcept {
+    if(!(r.stages&COMBAT_CHECK_HIT))return 1;
     const bool geometric=i.mode==COMBAT_HIT_EXTERNAL?i.external_hit!=0:
         i.distance_m<=r.range_m&&i.angle_deg<=r.half_angle_deg;
     return geometric&&i.hit_roll<r.hit_probability?1u:0u;
 }
 Error damage_value(const Rule& r,const DamageInput& i,DamageResult& out) noexcept {
-    const bool critical=i.critical_roll<r.critical_rate;
-    const double raw=double(i.attack)*r.damage_multiplier*(critical?r.critical_multiplier:1.0);
+    const bool critical=(r.stages&COMBAT_CRITICAL)&&i.critical_roll<r.critical_rate;
+    const double raw=double(i.attack)*((r.stages&COMBAT_SCALE_DAMAGE)?r.damage_multiplier:1.)*(critical?r.critical_multiplier:1.0);
     if(!fits(raw))return COMBAT_OVERFLOW;
     out={static_cast<float>(raw),critical?1u:0u};
     return COMBAT_OK;
 }
 void defense_value(const Rule& r,float raw,const DefenseInput& i,DefenseResult& out) noexcept {
-    // 先护甲，再抗性，再格挡；中间运算用 double，避免 float 溢出。
-    double damage=r.defense_rule==COMBAT_ATTACK_MINUS_DEFENSE?
-        std::max(0.0,double(raw)-i.defense):double(raw)*double(r.armor_scale)/(double(r.armor_scale)+i.defense);
-    damage*=1.0-double(i.resistance);
-    const bool blocked=damage>0&&i.block_roll<i.block_rate;
-    if(blocked)damage*=i.block_damage_multiplier;
+    double damage=raw;
+    bool blocked=false;
+    for(auto stage:r.mitigation){
+        if(!stage)break;
+        switch(stage){
+        case COMBAT_ARMOR:
+            damage=r.defense_rule==COMBAT_ATTACK_MINUS_DEFENSE?
+                std::max(0.,damage-i.defense):damage*r.armor_scale/(double(r.armor_scale)+i.defense);
+            break;
+        case COMBAT_RESISTANCE:
+            damage*=1.-i.resistance;
+            break;
+        case COMBAT_BLOCK:
+            blocked=damage>0&&i.block_roll<i.block_rate;
+            if(blocked)damage*=i.block_damage_multiplier;
+            break;
+        }
+    }
     const auto final=static_cast<float>(std::clamp(damage,0.0,double(raw)));
     out={final,raw-final,blocked?1u:0u};
 }
@@ -62,6 +75,14 @@ Error resolve_valid_rule(const Rule& r,const AttackInput& i,AttackResult& out) n
 }
 }
 bool valid_rule(const Rule& r) noexcept {
+    if(r.stages&~COMBAT_OFFENSE_ALL)return false;
+    uint32_t seen=0;
+    bool ended=false;
+    for(auto stage:r.mitigation){
+        if(!stage){ended=true;continue;}
+        if(ended||stage>COMBAT_BLOCK||(seen&(1u<<stage)))return false;
+        seen|=1u<<stage;
+    }
     return (r.defense_rule==COMBAT_ATTACK_MINUS_DEFENSE||r.defense_rule==COMBAT_ARMOR_RATIO)&&
         nonnegative(r.armor_scale)&&r.armor_scale>0&&nonnegative(r.range_m)&&angle(r.half_angle_deg)&&
         probability(r.hit_probability)&&nonnegative(r.damage_multiplier)&&probability(r.critical_rate)&&

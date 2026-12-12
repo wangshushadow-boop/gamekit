@@ -17,11 +17,16 @@ enum { COMBAT_HIT_GEOMETRY=0, COMBAT_HIT_EXTERNAL=1 };
 enum { COMBAT_TARGET_CIRCLE=0, COMBAT_TARGET_SECTOR=1 };
 
 /* 配置值可复制并由调用方按本次攻击调整，不保存角色数据。 */
+enum { COMBAT_CHECK_HIT=1, COMBAT_SCALE_DAMAGE=2, COMBAT_CRITICAL=4,
+       COMBAT_OFFENSE_ALL=7 };
+enum { COMBAT_ARMOR=1, COMBAT_RESISTANCE=2, COMBAT_BLOCK=3 };
 typedef struct combat_rule {
     uint32_t defense_rule;
     float armor_scale; /* 比例减伤公式的正数常量 */
     float range_m, half_angle_deg;
     float hit_probability, damage_multiplier, critical_rate, critical_multiplier;
+    uint32_t stages; /* 命中、伤害倍率和暴击独立开关 */
+    uint32_t mitigation[3]; /* 按顺序执行，可缺省任意阶段，未用位置填零 */
 } combat_rule;
 typedef struct combat_hit_input {
     uint32_t mode, external_hit; /* external_hit 必须为 0 或 1 */

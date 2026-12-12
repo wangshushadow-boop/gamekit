@@ -22,17 +22,20 @@
             if(!c)throw new Error('创建规则 Context 失败');
             try{
                 this.text(path,p=>check(w._combat_load_template(c,p)));
-                return this.withBuffer(32,out=>this.text(id,p=>{
+                return this.withBuffer(48,out=>this.text(id,p=>{
                     check(w._combat_get_rule(c,p,out));
-                    const v=this.view(out,32);
+                    const v=this.view(out,48);
                     return {defense_rule:v.getUint32(0,true),armor_scale:v.getFloat32(4,true),range_m:v.getFloat32(8,true),
                         half_angle_deg:v.getFloat32(12,true),hit_probability:v.getFloat32(16,true),damage_multiplier:v.getFloat32(20,true),
-                        critical_rate:v.getFloat32(24,true),critical_multiplier:v.getFloat32(28,true)};
+                        critical_rate:v.getFloat32(24,true),critical_multiplier:v.getFloat32(28,true),
+                        stages:v.getUint32(32,true),mitigation:[36,40,44].map(offset=>v.getUint32(offset,true))};
                 }));
             }finally{w._combat_destroy_context(c);}
         }
         writeRule(p,r){
-            const v=this.view(p,32);v.setUint32(0,r.defense_rule,true);
+            const v=this.view(p,48);v.setUint32(0,r.defense_rule,true);
+            v.setUint32(32,r.stages,true);
+            for(let i=0;i<3;++i)v.setUint32(36+4*i,r.mitigation[i],true);
             ['armor_scale','range_m','half_angle_deg','hit_probability','damage_multiplier','critical_rate','critical_multiplier'].forEach((k,i)=>v.setFloat32(4+i*4,r[k],true));
         }
         writeInput(p,i){
@@ -47,14 +50,14 @@
                 blocked:v.getUint32(12,true)!==0,raw_damage:v.getFloat32(16,true),damage_reduction:v.getFloat32(20,true),final_damage:v.getFloat32(24,true)};
         }
         resolve(r,i){
-            return this.withBuffer(32,rule=>this.withBuffer(48,input=>this.withBuffer(28,out=>{
+            return this.withBuffer(48,rule=>this.withBuffer(48,input=>this.withBuffer(28,out=>{
                 this.writeRule(rule,r);this.writeInput(input,i);
                 check(this.wasm._combat_resolve_attack(rule,input,out));return this.readResult(out);
             })));
         }
         resolveBatch(r,inputs){
             if(!inputs.length)return [];
-            return this.withBuffer(32,rule=>this.withBuffer(inputs.length*48,input=>this.withBuffer(inputs.length*28,out=>{
+            return this.withBuffer(48,rule=>this.withBuffer(inputs.length*48,input=>this.withBuffer(inputs.length*28,out=>{
                 this.writeRule(rule,r);inputs.forEach((i,k)=>this.writeInput(input+k*48,i));
                 check(this.wasm._combat_resolve_attacks(rule,input,inputs.length,out));
                 return inputs.map((_,k)=>this.readResult(out+k*28));

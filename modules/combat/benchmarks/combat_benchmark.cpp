@@ -6,7 +6,7 @@
 using namespace gamekit::combat;
 using Clock=std::chrono::steady_clock;
 int main(){
-    const Rule r{COMBAT_ATTACK_MINUS_DEFENSE,100,1.8f,60,1,1,.2f,2};
+    const Rule r{COMBAT_ATTACK_MINUS_DEFENSE,100,1.8f,60,1,1,.2f,2,COMBAT_OFFENSE_ALL,{COMBAT_ARMOR,COMBAT_RESISTANCE,COMBAT_BLOCK}};
     for(std::size_t n:{100,1000,10000,100000}){
         std::vector<AttackInput> inputs(n,{{COMBAT_HIT_GEOMETRY,0,1.5f,30,.5f},{20,.5f},{5,.1f,.1f,.5f,.5f}});
         for(std::size_t k=0;k<n;++k){inputs[k].hit.distance_m=k%3==0?2.5f:1.5f;inputs[k].damage.critical_roll=float(k%100)/100;}

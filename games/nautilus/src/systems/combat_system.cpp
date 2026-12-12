@@ -18,6 +18,9 @@ namespace co=gamekit::combat;
 void CombatSystem::load_rules(const std::filesystem::path& root){
     rule_=value(co::load_template(root/"combat.yaml")).rule;
     projectile_rule_=value(co::load_template(root/"templates/combat/projectile.yaml")).rule;
+    // 游戏中的两类攻击都必须先验证接触。通用模块也允许无需命中测试的直接效果。
+    for(const auto& rule:{rule_,projectile_rule_})
+        require(rule.stages&COMBAT_CHECK_HIT,"Nautilus combat requires hit stage");
 }
 float CombatSystem::roll(){return std::min(std::generate_canonical<float,24>(rng_),std::nextafter(1.f,0.f));}
 // 有界事件队列不进入存档；事件序号由战斗系统统一分配。

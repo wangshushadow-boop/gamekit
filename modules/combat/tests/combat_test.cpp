@@ -7,7 +7,7 @@
 using namespace gamekit::combat;
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 int main(){
-    Rule r{COMBAT_ATTACK_MINUS_DEFENSE,100,1.8f,60,1,1,0,2};
+    Rule r{COMBAT_ATTACK_MINUS_DEFENSE,100,1.8f,60,1,1,0,2,COMBAT_OFFENSE_ALL,{COMBAT_ARMOR,COMBAT_RESISTANCE,COMBAT_BLOCK}};
     AttackInput i{{COMBAT_HIT_GEOMETRY,0,1.8f,60,0.5f},{20,0.5f},{5,0,0,0.5f,0.5f}};
     AttackResult out{};
     CHECK(resolve_attack(r,i,out)==COMBAT_OK&&out.hit==1&&out.raw_damage==20&&out.final_damage==15&&out.damage_reduction==5);
@@ -21,6 +21,24 @@ int main(){
     CHECK(resolve_attack(r,i,out)==0&&out.critical&&out.raw_damage==40&&out.final_damage==35);
     i.defense.resistance=.2f;i.defense.block_rate=1;i.defense.block_damage_multiplier=.5f;
     CHECK(resolve_attack(r,i,out)==0&&out.blocked&&std::abs(out.final_damage-14)<1e-5);
+    auto custom=r;
+    custom.stages=0;
+    custom.damage_multiplier=10;
+    custom.hit_probability=0;
+    custom.mitigation[0]=COMBAT_RESISTANCE;
+    custom.mitigation[1]=COMBAT_ARMOR;
+    custom.mitigation[2]=0;
+    CHECK(!resolve_attack(custom,i,out)&&out.hit&&!out.critical&&!out.blocked&&out.final_damage==11);
+    custom.mitigation[0]=COMBAT_ARMOR;custom.mitigation[1]=COMBAT_RESISTANCE;
+    CHECK(!resolve_attack(custom,i,out)&&out.final_damage==12);
+    custom.mitigation[1]=COMBAT_ARMOR;
+    CHECK(!valid_rule(custom));
+    custom.mitigation[0]=0;
+    CHECK(!valid_rule(custom));
+    custom.mitigation[1]=0;
+    CHECK(!resolve_attack(custom,i,out)&&out.final_damage==20);
+    custom.stages=128;
+    CHECK(!valid_rule(custom));
     r.defense_rule=COMBAT_ARMOR_RATIO;r.critical_rate=0;i.defense={100,0,0,.5f,.5f};
     CHECK(resolve_attack(r,i,out)==0&&out.final_damage==10);
     r.defense_rule=COMBAT_ATTACK_MINUS_DEFENSE;CHECK(resolve_attack(r,i,out)==0&&out.final_damage==0&&!out.blocked);

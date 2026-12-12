@@ -2,6 +2,8 @@
 schema_version: 1 # 配置格式版本｜加载器按此版本校验字段和格式。沿用文件支持的版本；改成其他数字可能导致整份文件被拒绝。
 id: melee_basic # 战斗规则唯一标识｜用来从其他配置引用这条定义。同类定义应使用不同的 ID；改名时同步修改引用它的条目。
 rule: # 数值计算参数
+  stages: [hit, scale, critical] # 按命中、伤害倍率、暴击顺序执行，移除名称即可停用
+  mitigation: [armor, resistance, block] # 按列表顺序减伤，每个阶段最多出现一次
   defense_rule: attack_minus_defense # 护甲公式：攻击减防御｜attack_minus_defense 按攻击力减防御力计算；armor_ratio 使用比例减伤公式。改变它会改变防御力折算伤害的方法。
   armor_scale: 100 # 比例护甲公式常量，正数（本公式未使用）｜使用比例护甲公式时，防御折算系数等于此值除以此值加防御的和。相同防御下，常量越大，减伤越少。
   range_m: 1.8 # 几何命中最大距离，米｜本条战斗规则允许的最大命中距离，单位米。Nautilus 武器另有世界配置和接触检测，实际能击中还须满足相应条件。

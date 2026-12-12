@@ -64,7 +64,24 @@ Result<CombatDefinition> load_template(const std::filesystem::path& path,std::st
                 return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-';
             }))throw std::runtime_error("配置版本或规则 ID 无效");
         const auto r=root["rule"];
-        check_keys(r,{"defense_rule","armor_scale","range_m","half_angle_deg","hit_probability","damage_multiplier","critical_rate","critical_multiplier"});
+        check_keys(r,{"stages","mitigation","defense_rule","armor_scale","range_m","half_angle_deg","hit_probability","damage_multiplier","critical_rate","critical_multiplier"});
+        if(!r["stages"].IsSequence()||!r["mitigation"].IsSequence()||r["mitigation"].size()>3)
+            throw std::runtime_error("战斗阶段必须是序列");
+        for(const auto& node:r["stages"]){
+            const auto name=read_text(node);
+            const auto bit=name=="hit"?COMBAT_CHECK_HIT:name=="scale"?COMBAT_SCALE_DAMAGE:
+                           name=="critical"?COMBAT_CRITICAL:0;
+            if(!bit||(d.rule.stages&bit))throw std::runtime_error("未知或重复攻击阶段");
+            d.rule.stages|=bit;
+        }
+        size_t index=0;
+        for(const auto& node:r["mitigation"]){
+            const auto name=read_text(node);
+            const auto stage=name=="armor"?COMBAT_ARMOR:name=="resistance"?COMBAT_RESISTANCE:
+                             name=="block"?COMBAT_BLOCK:0;
+            if(!stage)throw std::runtime_error("未知减伤阶段");
+            d.rule.mitigation[index++]=stage;
+        }
         const auto defense=read_text(r["defense_rule"]);
         if(defense=="attack_minus_defense")d.rule.defense_rule=COMBAT_ATTACK_MINUS_DEFENSE;
         else if(defense=="armor_ratio")d.rule.defense_rule=COMBAT_ARMOR_RATIO;
