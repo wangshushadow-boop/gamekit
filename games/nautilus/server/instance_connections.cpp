@@ -54,7 +54,7 @@ void send_cartesian(const GameHost& world,const SceneRuntime& scene,const std::v
     std::vector<Row> rows;
     for(const auto* peer:peers){
         const auto id=peer->player.binding.character_id;
-        rows.push_back({id,std::get<CartesianPose>(world.character_location(id).value().placement)});
+        rows.push_back({world.character_entity(id),std::get<CartesianPose>(world.character_location(id).value().placement)});
     }
     for(auto* peer:peers){
         auto& p=*peer;
@@ -62,7 +62,7 @@ void send_cartesian(const GameHost& world,const SceneRuntime& scene,const std::v
         Projection out;
         out.map([&]{
             write_session(out,p,world);
-            out.field("self",p.player.binding.character_id);
+            out.field("self",world.character_entity(p.player.binding.character_id));
             out.field("seat",p.player.owner?1:2);
             out.field("tick",scene.tick());
             out.field("ack",scene.movement_ack(p.player.binding.session));

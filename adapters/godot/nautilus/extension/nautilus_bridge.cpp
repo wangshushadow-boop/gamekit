@@ -149,11 +149,12 @@ public:
     // 仅做网络数据与 C ABI 类型转换；不执行动作准入或运动积分。
     static nautilus_vec3 motion_vector(Vector3 v){return {v.x,v.y,v.z};}
     static nautilus_vec3 motion_array(const Array& a){return {double(a[0]),double(a[1]),double(a[2])};}
-    static bool read_obstacles(const Array& rows,std::vector<nautilus_motion_obstacle>& out,bool building){
+    static bool read_obstacles(const Array& rows,std::vector<nautilus_motion_obstacle>& out,int columns){
+        const bool building=columns==5;
         out.reserve(rows.size());
         for(int i=0;i<rows.size();++i){
             const Array row=rows[i];
-            if(row.size()!=(building?5:3))return false;
+            if(row.size()!=columns)return false;
             const Array p=row[building?2:0];
             if(p.size()!=3)return false;
             out.push_back({motion_array(p),double(row[building?4:2]),uint32_t(int64_t(row[1]))});
@@ -168,7 +169,7 @@ public:
             samples.push_back({float(double(row[0])),uint32_t(int64_t(row[1]))});
         }
         std::vector<nautilus_motion_obstacle> statics,nodes;
-        if(!read_obstacles(scenery,statics,false)||!read_obstacles(resources,nodes,false))return NAUTILUS_INVALID_ARGUMENT;
+        if(!read_obstacles(scenery,statics,3)||!read_obstacles(resources,nodes,4))return NAUTILUS_INVALID_ARGUMENT;
         nautilus_motion_scene* next=nullptr;
         const auto result=nautilus_motion_scene_create(radius,gravity,samples.data(),uint32_t(samples.size()),
             statics.data(),uint32_t(statics.size()),nodes.data(),uint32_t(nodes.size()),&next);
@@ -177,7 +178,7 @@ public:
     }
     int motion_scene_update(const Array& buildings,const Array& actors,const Array& resources){
         std::vector<nautilus_motion_obstacle> blocks;
-        if(!read_obstacles(buildings,blocks,true))return NAUTILUS_INVALID_ARGUMENT;
+        if(!read_obstacles(buildings,blocks,5))return NAUTILUS_INVALID_ARGUMENT;
         std::vector<nautilus_motion_collider> nearby;
         nearby.reserve(actors.size());
         for(int i=0;i<actors.size();++i){
@@ -475,10 +476,10 @@ public:
            nautilus_get_resources(ctx,resource_rows.data(),p.resource_count)||
            nautilus_get_buildings(ctx,building_rows.data(),h.building_count))return {};
         const auto make_bushes=[&]{
-            Array result;for(const auto& x:bush_rows){Dictionary row;row["p"]=vec(x.p);row["ready"]=compact?double(x.ready>0):x.ready;result.append(row);}return result;
+            Array result;for(const auto& x:bush_rows){Dictionary row;row["id"]=int64_t(x.id);row["p"]=vec(x.p);row["ready"]=compact?double(x.ready>0):x.ready;result.append(row);}return result;
         };
         const auto make_resources=[&]{
-            Array result;for(const auto& x:resource_rows){Dictionary row;row["p"]=vec(x.p);row["ready"]=compact?double(x.ready>0):x.ready;row["kind"]=x.kind;result.append(row);}return result;
+            Array result;for(const auto& x:resource_rows){Dictionary row;row["id"]=int64_t(x.id);row["p"]=vec(x.p);row["ready"]=compact?double(x.ready>0):x.ready;row["kind"]=x.kind;result.append(row);}return result;
         };
         const auto make_buildings=[&]{
             Array result;for(const auto& x:building_rows){Dictionary row;row["p"]=vec(x.p);row["f"]=vec(x.f);row["id"]=int64_t(x.id);row["kind"]=x.kind;result.append(row);}return result;
@@ -486,10 +487,10 @@ public:
         if(compact){
             // 资源倒计时的精确值由 snapshot() 提供；表现只关心成熟边界。
             // 不能使用 memcmp：C 结构体可能包含填充字节。
-            if(last_bushes.size()!=bush_rows.size()||!std::equal(last_bushes.begin(),last_bushes.end(),bush_rows.begin(),[](const auto& a,const auto& b){return same(a.p,b.p)&&(a.ready>0)==(b.ready>0);})){
+            if(last_bushes.size()!=bush_rows.size()||!std::equal(last_bushes.begin(),last_bushes.end(),bush_rows.begin(),[](const auto& a,const auto& b){return a.id==b.id&&same(a.p,b.p)&&(a.ready>0)==(b.ready>0);})){
                 visual_bushes=make_bushes();last_bushes=bush_rows;
             }
-            if(last_resources.size()!=resource_rows.size()||!std::equal(last_resources.begin(),last_resources.end(),resource_rows.begin(),[](const auto& a,const auto& b){return same(a.p,b.p)&&a.kind==b.kind&&(a.ready>0)==(b.ready>0);})){
+            if(last_resources.size()!=resource_rows.size()||!std::equal(last_resources.begin(),last_resources.end(),resource_rows.begin(),[](const auto& a,const auto& b){return a.id==b.id&&same(a.p,b.p)&&a.kind==b.kind&&(a.ready>0)==(b.ready>0);})){
                 visual_resources=make_resources();last_resources=resource_rows;
             }
             if(last_buildings.size()!=building_rows.size()||!std::equal(last_buildings.begin(),last_buildings.end(),building_rows.begin(),[](const auto& a,const auto& b){return a.id==b.id&&a.kind==b.kind&&same(a.p,b.p)&&same(a.f,b.f);})){

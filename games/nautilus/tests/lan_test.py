@@ -293,9 +293,10 @@ def many_players(port, codes):
         assert replacement.read(lambda d: len(d["players"]) == 10)["self"] not in ids
         restored = Client(port, codes[1], 5)
         clients.append(restored)
-        # 持久身份和随身资产必须保留。离场重建后，运行时肉身编号只在本次驻留内有效。
+        # 离场重连保留实体身份和随身资产。
         recovered=restored.read(lambda d: len(d["players"]) == 11)
         assert recovered["player_id"]==frames[4]["player_id"]
+        assert recovered["self"]==lost
         assert recovered["self"] in recovered["players"] and len(set(recovered["players"]))==11
         assert recovered["gold"]==frames[4]["gold"] and recovered["items"]==frames[4]["items"]
     finally:

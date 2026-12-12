@@ -134,7 +134,7 @@ inline void snapshot(Projection& out,SurfaceScene& g,const SurfaceScene::LocalVi
             out.rows("build_catalog",g.building_definitions(),[&](const auto& b){out.map([&]{out.field("kind",b.kind);out.field("name",b.name);});});
             out.rows("terrain",g.terrain(),[&](auto& x){out.row(x.height_m,x.surface);});
             out.rows("scenery",g.scenery(),[&](auto& x){out.row(x.p,x.kind,x.radius_m);});
-            out.rows("resources",g.resources(),[&](auto& x){out.row(x.p,x.kind,g.resource_radius(x.kind));});
+            out.rows("resources",g.resources(),[&](auto& x){out.row(x.p,x.kind,g.resource_radius(x.kind),x.id);});
         });
     }
     out.rows("impacts",impacts,[&](auto& x){
@@ -174,7 +174,7 @@ inline void snapshot(Projection& out,SurfaceScene& g,const SurfaceScene::LocalVi
         }
     });
     out.rows("resources",g.resources(),[&](auto& x){out.value(int(x.ready>0));});
-    out.rows("bushes",g.bush_view(),[&](auto& x){out.row(x.p,int(x.ready>0));});
+    out.rows("bushes",g.bush_view(),[&](auto& x){out.row(x.p,int(x.ready>0),x.id);});
     out.rows("buildings",g.buildings(),[&](auto& x){out.row(x.id,x.kind,x.p,x.f,g.building_radius(x.kind));});
     out.array("facilities",[&]{
         for(const auto& b:g.buildings()){

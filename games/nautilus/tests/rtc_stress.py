@@ -17,7 +17,7 @@ class LoadPeer(Peer):
         # 保留真实解包和回执，只展开本测试所需的字段，避免客户端成为瓶颈。
         frame = flexbuffers.GetRoot(raw).AsMap
         state = {k: frame[k].AsInt for k in
-                 ("tick", "ack", "universe_id", "instance_id", "epoch", "player_id", "planet_id", "scene_kind", "online_count",
+                 ("tick", "ack", "universe_id", "instance_id", "epoch", "self", "player_id", "planet_id", "scene_kind", "online_count",
                   "asset_seq", "asset_reply_command", "asset_reply_serial", "asset_reply_result")}
         if not state["scene_kind"]:
             state["slots"] = frame["slots"].Value
@@ -31,6 +31,8 @@ class LoadPeer(Peer):
             public = {r["planet_id"] for r in routes}
             self.routes.extend((d["id"], 0) for d in frame["destinations"].Value
                                if d["id"] != state["planet_id"] and d["id"] not in public)
+        else:
+            assert state["self"] == self.latest["self"]
         self.latest = state
         return state
 
@@ -133,7 +135,7 @@ def exercise(shard, port, codes, ready, finished, results):
         check_transactions(peers)
         finished.wait(30)
         results.put([(row["player_id"], row["instance_id"], row["tick"] - tick,
-                      row["ack"], p.closed, row["scene_kind"], row["online_count"])
+                      row["ack"], p.closed, row["scene_kind"], row["online_count"], row["self"])
                      for row, tick, p in zip(snapshots, before, peers)])
     except BaseException:
         ready.abort()
@@ -168,6 +170,7 @@ def run(port, codes):
             worker.join()
         results.close()
     assert len(rows) == len({row[0] for row in rows}) == 64
+    assert len({row[7] for row in rows}) == 64 and all(row[7] > 0 for row in rows)
     assert len({row[1] for row in rows}) == 8
     assert {row[5] for row in rows} == {0, 1, 2, 3} and all(row[6] == 8 for row in rows)
     steps = min(row[2] for row in rows)

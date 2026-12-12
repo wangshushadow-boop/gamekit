@@ -160,9 +160,9 @@ function receive(packet,config,art){
     const own=combat.get(player.id);
     state={scope:scope(packet),instanceId:packet.instance_id,epoch:packet.epoch,organization:packet.organization??{},universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
         universe:{current_planet_id:map.planet_id},planet:{style:map.style,weather:packet.weather},height:own.height,stance:own.stance,
-        estate:{day_fraction:packet.day,resources:map.resources.map(([p,kind],i)=>({p,kind,ready:packet.resources[i]})),
+        estate:{day_fraction:packet.day,resources:map.resources.map(([p,kind,,id],i)=>({id,p,kind,ready:packet.resources[i]})),
             buildings:packet.buildings.map(([id,kind,p,f])=>({id,kind,p,f}))},
-        bushes:packet.bushes.map(([p,ready])=>({p,ready})),arrows:packet.arrows.map(([id,p,direction])=>({id,p,direction}))};
+        bushes:packet.bushes.map(([p,ready,id])=>({id,p,ready})),arrows:packet.arrows.map(([id,p,direction])=>({id,p,direction}))};
     if(!draw){
         const terrain={width:map.width,height:map.height,heights:map.terrain.map(x=>x[0]),surfaces:map.terrain.map(x=>x[1])};
         draw=createView(canvas,state,terrain,art,packet.destinations,config,map.scenery.map(([p,kind,radius_m])=>({p,kind,radius_m})));

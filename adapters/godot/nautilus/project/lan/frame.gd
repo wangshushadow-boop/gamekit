@@ -87,7 +87,7 @@ func apply(packet:Dictionary)->bool:
 		scenery=[]
 		for row in map.scenery:scenery.append({"p":vec(row[0]),"kind":int(row[1]),"radius":row[2]})
 		state.resources=[]
-		for row in map.resources:state.resources.append({"p":vec(row[0]),"kind":int(row[1]),"ready":0})
+		for row in map.resources:state.resources.append({"id":int(row[3]),"p":vec(row[0]),"kind":int(row[1]),"ready":0})
 		state.seed=int(map.seed)
 		state.planet_id=int(map.planet_id)
 		state.instance_id=int(packet.instance_id)
@@ -183,7 +183,7 @@ func apply(packet:Dictionary)->bool:
 	state.weather=int(packet.weather)
 	for i in packet.resources.size():state.resources[i].ready=packet.resources[i]
 	state.bushes=[]
-	for x in packet.bushes:state.bushes.append({"p":vec(x[0]),"ready":x[1]})
+	for x in packet.bushes:state.bushes.append({"id":int(x[2]),"p":vec(x[0]),"ready":x[1]})
 	state.buildings=[]
 	for x in packet.buildings:state.buildings.append({"id":int(x[0]),"kind":int(x[1]),"p":vec(x[2]),"f":vec(x[3])})
 	state.arrows=[]
