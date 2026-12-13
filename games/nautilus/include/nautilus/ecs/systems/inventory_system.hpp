@@ -20,6 +20,7 @@
 namespace gamekit::economy { class EconomyManager; }
 namespace nautilus {
 struct Config;
+struct ItemRoles;
 struct WarehouseDefinition;
 struct PlayerInventoryView {
     nautilus_player_inventory_state state{};
@@ -59,12 +60,13 @@ public:
     Recovery release_for_respawn(uint64_t actor);
     void restore_after_respawn(uint64_t actor,const Recovery& recovery);
 
+    const ItemRoles& roles()const noexcept;
     const GearCatalog& catalog()const noexcept{return catalog_;}
     size_t gear_count()const noexcept{return catalog_.size();}
     bool valid_item(std::string_view id)const{return bool(inventory_.config(id));}
     std::string item_display_name(std::string_view id)const{return inventory_.config(id).value.name;}
     int gear_index(std::string_view definition)const noexcept{return catalog_.index(definition);}
-    std::string_view gear_name(uint32_t index)const{return catalog_.at(index).definition_id;}
+    std::string_view gear_name(uint32_t index)const{return catalog_.at(index).id;}
     std::string gear_display_name(uint32_t index)const{return inventory_.config(gear_name(index)).value.name;}
     uint32_t gear_slot(uint32_t gear) const noexcept{return gear_slots_[gear];}
     uint64_t worn_item_for(ActorId actor,uint32_t slot)const noexcept;
@@ -74,6 +76,7 @@ public:
     bool owns_definition(ActorId actor,std::string_view definition)const;
     // 仅成功的物品事务（或恢复候选）使表现缓存失效；不参与存档。
     uint64_t revision() const noexcept{return revision_;}
+    uint64_t bag_revision(ActorId actor)const{return actor_bags_.at(actor).revision;}
     // NPC 使用真实 Equipment/Inventory 事务，不借用玩家背包或攻击属性。
     uint32_t worn_for(uint64_t actor,uint32_t slot)const noexcept;
     bool equip_npc(uint64_t actor,uint32_t gear); // 初始发放；运行时换装使用同一 equip_bag_item
@@ -108,7 +111,7 @@ public:
     bool trade(ActorId actor,gamekit::economy::EconomyManager& economy,gamekit::economy::TradeRequest request);
 private:
     void changed(ActorId actor,AssetWriteScope scope,std::string_view operation,std::string_view definition={},uint64_t item=0,uint32_t quantity=0){
-        ++revision_;
+        actor_bags_.at(actor).revision=++revision_;
         if(mutation_sink_)mutation_sink_(actor,scope,operation,definition,item,quantity);
     }
     std::optional<std::vector<gamekit::inventory::Debit>> plan_debits(ActorId actor,std::span<const Material>)const;
@@ -126,7 +129,7 @@ private:
     gamekit::inventory::InventoryManager inventory_;
     size_t item_count_=0;
     gamekit::composition::Loadouts equipment_;
-    struct ActorBags {std::vector<uint64_t> bags;std::vector<std::string> names;bool npc=false;};
+    struct ActorBags {std::vector<uint64_t> bags;std::vector<std::string> names;bool npc=false;uint64_t revision=0;};
     std::unordered_map<uint64_t,ActorBags> actor_bags_;
     uint64_t merchant_bag_=0;
     uint64_t revision_=1;

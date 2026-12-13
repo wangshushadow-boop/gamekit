@@ -20,9 +20,15 @@ bool SurfaceScene::construction_tool_equipped()const{
 }
 
 bool SurfaceScene::build_option(uint32_t kind,nautilus_build_option& out)const{
-    const auto* def=config_.industry.construction.building(kind);
+    const auto& home=config_.industry.construction;
+    const auto* def=home.building(kind);
     if(!def)return false;
-    out={kind,def->material_cost("nautilus_wood"),def->material_cost("nautilus_stone"),inventory_system_.owned_count(player_actor().id,def->kit_item()),{}};
+    out={kind,0,0,inventory_system_.owned_count(player_actor().id,home.kit_item(*def)),{}};
+    const auto& roles=config_.items.inventory.roles;
+    for(const auto& input:home.recipes.at(def->kit_recipe).inputs){
+        if(input.item==roles.wood)out.wood=input.quantity;
+        if(input.item==roles.stone)out.stone=input.quantity;
+    }
     copy_label(out.name,def->name);
     return true;
 }
@@ -31,7 +37,7 @@ bool SurfaceScene::home_process(uint32_t kind,nautilus_home_process& out)const{
     const auto& home=config_.industry.construction;
     out={};const auto* def=home.building(kind);
     if(!def||!def->production)return false;
-    const auto& recipe=def->production->recipe;
+    const auto& recipe=home.recipes.at(def->production->recipe);
     const auto& input=recipe.inputs.front();const auto& output=recipe.outputs.front();
     out.duration_s=std::ceil(recipe.duration_ms/config_.industry.production.speed)/1000.;
     out.input_count=input.quantity;out.output_count=output.quantity;

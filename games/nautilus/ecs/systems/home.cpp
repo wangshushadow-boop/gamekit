@@ -16,14 +16,14 @@ constexpr size_t max_bushes=4096;
 }
 void WorldSystem::interact(const ActorRuntime& player){
     namespace interaction = gamekit::interaction;
-    // 沿用空间顺序，先喂家兔，再摘首个成熟果丛。
+    // 沿用空间顺序，先喂伙伴，再摘首个成熟果丛。
     const interaction::Query query{.reach=config_.reach,.include_boundary=false};
     for(auto i:spatial_system_.actors_near(player.pose.p,config_.reach,actors_.size())){
-        const auto& rabbit=actors_[i];
-        if(rabbit.spawn.home_rabbit&&rabbit.behavior.mode!=NAUTILUS_REST&&
-           query.check({rabbit.id,distance(player.pose.p,rabbit.pose.p)})==interaction::Error::none&&
-           assets_.owned_count(player.id,"nautilus_berry")){
-            if(assets_.take_item(player.id,"nautilus_berry")){
+        const auto& companion=actors_[i];
+        if(companion.spawn.companion&&companion.behavior.mode!=NAUTILUS_REST&&
+           query.check({companion.id,distance(player.pose.p,companion.pose.p)})==interaction::Error::none&&
+           assets_.owned_count(player.id,config_.items.inventory.roles.berry)){
+            if(assets_.take_item(player.id,config_.items.inventory.roles.berry)){
                 friendship_.adjust(1);say(NAUTILUS_FED);
             }
             return;
@@ -35,7 +35,7 @@ void WorldSystem::interact(const ActorRuntime& player){
         const auto regrowth=cycle.after_harvest(bush.ready);
         if(!regrowth||query.check({bush.id,distance(player.pose.p,bush.p)})!=interaction::Error::none)continue;
         active_bushes_.reserve(active_bushes_.size()+1);
-        if(assets_.give(player.id,"nautilus_berry")!=E::none){say(NAUTILUS_BAG_FULL);return;}
+        if(assets_.give(player.id,config_.items.inventory.roles.berry)!=E::none){say(NAUTILUS_BAG_FULL);return;}
         bush.ready=*regrowth;active_bushes_.push_back(i);
         if(auto* actor=actors_.find(player.id))actor->collection().discover(NAUTILUS_FOUND_BERRY);
         say(NAUTILUS_COLLECTED);return;
@@ -44,7 +44,7 @@ void WorldSystem::interact(const ActorRuntime& player){
 }
 void WorldSystem::plant(const ActorRuntime& player){
     if(!player.acting_player_id()){say(NAUTILUS_OWNERSHIP_REQUIRED);return;}
-    if(!assets_.owned_count(player.id,"nautilus_berry")&&!assets_.owned_count(player.id,"nautilus_seed")){say(NAUTILUS_NEED_BERRY);return;}
+    if(!assets_.owned_count(player.id,config_.items.inventory.roles.berry)&&!assets_.owned_count(player.id,config_.items.inventory.roles.seed)){say(NAUTILUS_NEED_BERRY);return;}
     const auto p=player.pose.p;
     if(water_at(p)){say(NAUTILUS_TOO_CLOSE);return;}
     const auto range=std::max(1.3,spatial_system_.obstacle_extent()+.55);
@@ -58,7 +58,7 @@ void WorldSystem::plant(const ActorRuntime& player){
     SceneEntities::Reservation bush(entities_,EntityKind::bush);
     spatial_system_.cells().put(bush.id(),p,Layer::bush,bushes_.size());
     bool paid=false;
-    try{paid=assets_.take_item(player.id,"nautilus_seed")||assets_.take_item(player.id,"nautilus_berry");}
+    try{paid=assets_.take_item(player.id,config_.items.inventory.roles.seed)||assets_.take_item(player.id,config_.items.inventory.roles.berry);}
     catch(...){spatial_system_.cells().erase(bush.id());throw;}
     if(!paid){spatial_system_.cells().erase(bush.id());return;}
     bushes_.push_back({p,config_.regrow,bush.id()});bush.commit();
@@ -105,7 +105,7 @@ void WorldSystem::collect_resource(const ActorRuntime& player,EntityId id,bool d
         say(NAUTILUS_RESOURCE_MISSING);return;
     }
     active_resources_.reserve(active_resources_.size()+1);
-    if(assets_.give(player.id,resource.kind==NAUTILUS_WOOD?"nautilus_wood":"nautilus_stone")!=E::none){say(NAUTILUS_BAG_FULL);return;}
+    if(assets_.give(player.id,resource.kind==NAUTILUS_WOOD?config_.items.inventory.roles.wood:config_.items.inventory.roles.stone)!=E::none){say(NAUTILUS_BAG_FULL);return;}
     resource.ready=*regrowth;
     active_resources_.push_back(index);
     if(auto* actor=actors_.find(player.id))
@@ -146,19 +146,14 @@ uint32_t WorldSystem::remove_building(const ActorRuntime& player,uint64_t id){
     return result;
 }
 nautilus_home_state WorldSystem::home_state(const ActorRuntime& player,uint64_t planet_id,double day_fraction) const{
-    const auto& bench=*config_.industry.construction.building(NAUTILUS_BENCH);
-    const auto& cabin=*config_.industry.construction.building(NAUTILUS_CABIN);
-    nautilus_home_state out{player.controller().player_id,planet_id,day_fraction,assets_.owned_count(player.id,"nautilus_wood"),assets_.owned_count(player.id,"nautilus_stone"),
-        assets_.owned_count(player.id,bench.kit_item()),assets_.owned_count(player.id,cabin.kit_item()),static_cast<uint32_t>(buildings().size()),
-        bench.material_cost("nautilus_wood"),cabin.material_cost("nautilus_wood"),cabin.material_cost("nautilus_stone")};
-    return out;
+    const auto& roles=config_.items.inventory.roles;
+    return {player.controller().player_id,planet_id,day_fraction,assets_.owned_count(player.id,roles.wood),
+        assets_.owned_count(player.id,roles.stone),static_cast<uint32_t>(buildings().size())};
 }
 void WorldSystem::capture(PlanetProgress& out)const{
     out.friendship=friendship();
     construction_.capture(out);
     capture_facilities(out);
-    out.spawns.clear();
-    for(const auto& actor:actors_)if(!actor.character)out.spawns.push_back({actor.id,generated_kind(actor.kind)});
     for(size_t i=0;i<resources_.size();++i){
         out.resource_ids[i]=resources_[i].id;
         out.resource_ready[i]=resources_[i].ready;

@@ -58,7 +58,7 @@ void NpcSystem::collect_lightweight_intents(NpcStep& step,double dt){
             a.schedule.last_decision_tick=a.schedule.last_perception_tick=0;
         }
         ++lod_counts_[a.schedule.simulation_lod];
-        collect_animal_intent(step,i,dt,updates);
+        collect_roaming_intent(step,i,dt,updates);
     });
 }
 }

@@ -15,8 +15,8 @@ std::array<AttackSource,2> ActionQueries::sources(const std::array<ResolvedBindi
 }
 
 ActorAbilities& ActionQueries::bound(const ActorRuntime& actor,const std::array<AttackSource,2>& attacks)const{
-    if(!actor.action.abilities||actor.action.abilities->kind!=actor.kind||actor.action.abilities->attacks!=attacks)
-        actor.action.abilities=std::make_unique<ActorAbilities>(ctx_.ability_system_.bind(actor.kind,attacks));
+    if(!actor.action.abilities||actor.action.abilities->innate_ability_id!=actor.profile.innate_ability_id||actor.action.abilities->attacks!=attacks)
+        actor.action.abilities=std::make_unique<ActorAbilities>(ctx_.ability_system_.bind(actor.profile.innate_ability_id,attacks));
     return *actor.action.abilities;
 }
 
@@ -104,7 +104,7 @@ bool ActionQueries::aim_requested(const ActorRuntime& actor)const noexcept {
 }
 
 const AttackDefinition* ActionQueries::entry_attack(const ActorRuntime& actor,bool heavy,InputChannel channel)const noexcept {
-    return ctx_.ability_system_.resolve(actor.kind,ctx_.weapon_system_.moveset_index(attack_gear(actor,channel)),heavy).attack;
+    return ctx_.ability_system_.resolve(actor.profile.innate_ability_id,ctx_.weapon_system_.moveset_index(attack_gear(actor,channel)),heavy).attack;
 }
 
 std::optional<bool> ActionQueries::attack_permission(ActorId source,ActorId target)const {
@@ -125,7 +125,7 @@ ActionRequestResult ActionQueries::target_admission(ActorId source,ActorId targe
 
 AbilityExecution ActionQueries::execution(const ActorRuntime& actor)const noexcept {
     if(!actor.id||actor.behavior.mode==NAUTILUS_REST)return {};
-    if(ctx_.ability_system_.resolve(actor.kind,0,false).innate){
+    if(ctx_.ability_system_.resolve(actor.profile.innate_ability_id,0,false).innate){
         const auto target=actor.action.innate_target;
         switch(actor.action.state.body().id()){
             case innate_windup_action:return {AbilityKind::contact_charge,AbilityPhase::windup,0,0,target};
@@ -153,8 +153,8 @@ AbilityExecution ActionQueries::execution(const ActorRuntime& actor)const noexce
 double ActionQueries::threat_range(const ActorRuntime& actor)const noexcept {
     const auto active=execution(actor);
     if(active.kind==AbilityKind::contact_charge){
-        const auto* ability=ctx_.ability_system_.resolve(actor.kind,0,false).innate;
-        return ability?std::max(ctx_.config_.beast_charge_start_m,ability->contact_range_m+ctx_.config_.charge_speed*ability->active_s):0.;
+        const auto* ability=ctx_.ability_system_.resolve(actor.profile.innate_ability_id,0,false).innate;
+        return ability?std::max(actor.profile.behavior.charge_start_m,ability->contact_range_m+ctx_.config_.charge_speed*ability->active_s):0.;
     }
     if(active.kind==AbilityKind::melee||active.kind==AbilityKind::projectile)return ctx_.weapon_system_.range(active.gear);
     return 0.;
@@ -197,7 +197,7 @@ AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t
     // 换装预览只构建局部授予关系，不覆盖实际能力。
     const auto grants=sources(bindings,items);
     std::optional<ActorAbilities> preview;
-    if(preview_item)preview.emplace(ctx_.ability_system_.bind(actor.kind,grants));
+    if(preview_item)preview.emplace(ctx_.ability_system_.bind(actor.profile.innate_ability_id,grants));
     const auto& abilities=preview?preview->set:bound(actor,grants).set;
     const auto stamina=stats->stamina_budget();
     for(const auto& b:bindings){
@@ -209,8 +209,8 @@ AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t
         if(!b.gear||(!items[b.slot]&&b.gear!=unarmed_gear))continue;
         if(b.kind==BindingKind::attack){
             const bool projectile=has_projectile(b.gear);
-            const auto* light=ctx_.ability_system_.resolve(actor.kind,grants[i].moveset,false).attack;
-            const auto* heavy=ctx_.ability_system_.resolve(actor.kind,grants[i].moveset,true).attack;
+            const auto* light=ctx_.ability_system_.resolve(actor.profile.innate_ability_id,grants[i].moveset,false).attack;
+            const auto* heavy=ctx_.ability_system_.resolve(actor.profile.innate_ability_id,grants[i].moveset,true).attack;
             if(!light||!grants[i].source)continue;
             const gamekit::ability::ActivationContext context{tags,std::span(&stamina,1),grants[i].source};
             const bool can_prepare=light->check_tags(tags)==gamekit::ability::Error::none&&attack_rule(*light,true).permits(tags);
@@ -252,7 +252,8 @@ bool ActionQueries::perfect_guard(const ActorRuntime& a)const noexcept {
 }
 
 bool ActionQueries::any_attack_active()const noexcept {
-    for(const auto& actor:ctx_.actors_)if(actor.combat&&attack_remaining(actor)>0)return true;
+    for(const auto& actor:ctx_.actors_)
+        if(is_innate_action(actor.action.state.body().id())||(actor.combat&&attack_remaining(actor)>0))return true;
     return false;
 }
 
@@ -294,7 +295,7 @@ nautilus_attack_state ActionQueries::attack_state(const ActorRuntime& actor) con
 
 const AttackDefinition* ActionQueries::entry_attack(const ActorRuntime& actor,uint32_t gear,bool heavy) const noexcept {
     // 以实际穿戴的物品解析动作集；换装成功后下一次请求自然读取新能力。
-    return ctx_.ability_system_.resolve(actor.kind,ctx_.weapon_system_.moveset_index(gear),heavy).attack;
+    return ctx_.ability_system_.resolve(actor.profile.innate_ability_id,ctx_.weapon_system_.moveset_index(gear),heavy).attack;
 }
 
 double ActionQueries::attack_remaining(const ActorRuntime& actor)const noexcept {

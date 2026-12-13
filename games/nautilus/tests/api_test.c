@@ -22,7 +22,7 @@ int main(int argc,char** argv){
     CHECK(argc==2);
     nautilus_context* ctx=NULL;
     nautilus_context* blocked=NULL;int calls=0;uint32_t blocked_steps=0;
-    CHECK(nautilus_create_universe(argv[1],42,11,22,NAUTILUS_FOREST,0,&blocked)==0);
+    CHECK(nautilus_create_universe(argv[1],42,11,22,1,0,&blocked)==0);
     nautilus_snapshot before_block,after_block;CHECK(nautilus_get_snapshot(blocked,&before_block)==0);
     nautilus_actor *before=calloc(before_block.actor_count,sizeof(*before)),*after=calloc(before_block.actor_count,sizeof(*after));
     CHECK(before&&after&&nautilus_get_actors(blocked,before,before_block.actor_count)==0);
@@ -45,8 +45,8 @@ int main(int argc,char** argv){
     CHECK(nautilus_set_motion_provider(blocked,NULL,NULL,NULL)==0);
     free(before);free(after);
     nautilus_destroy(blocked);
-    CHECK(nautilus_create_universe(argv[1],42,11,22,0,0,&ctx)==NAUTILUS_INVALID_ARGUMENT&&!ctx);
-    CHECK(nautilus_create_universe(argv[1],42,11,22,NAUTILUS_FOREST,0,&ctx)==0&&ctx);
+    CHECK(nautilus_create_universe(argv[1],42,11,22,999,0,&ctx)==NAUTILUS_CONFIG_ERROR&&!ctx);
+    CHECK(nautilus_create_universe(argv[1],42,11,22,0,0,&ctx)==0&&ctx);
     uint32_t scenery_count=0;
     CHECK(nautilus_get_scenery(ctx,NULL,0,&scenery_count)==0&&scenery_count>100);
     nautilus_scenery* scenery=calloc(scenery_count,sizeof(*scenery));CHECK(scenery);
@@ -61,7 +61,7 @@ int main(int argc,char** argv){
     CHECK(nautilus_get_planets(ctx,NULL,0)==NAUTILUS_BUFFER_TOO_SMALL);
     CHECK(nautilus_get_planets(ctx,planets,u.planet_count)==0);
     uint64_t target=0;
-    for(uint32_t i=0;i<u.planet_count;i++)if(planets[i].status==NAUTILUS_UNCLAIMED&&planets[i].style==NAUTILUS_OCEAN){target=planets[i].planet_id;break;}
+    for(uint32_t i=0;i<u.planet_count;i++)if(planets[i].status==NAUTILUS_UNCLAIMED&&planets[i].planet_type_id==2){target=planets[i].planet_id;break;}
     CHECK(target);free(planets);
     nautilus_player_attributes attributes;
     CHECK(nautilus_get_player_attributes(ctx,&attributes)==0);
@@ -106,18 +106,18 @@ int main(int argc,char** argv){
     nautilus_shop_state shop;CHECK(nautilus_get_shop(ctx,&shop)==0&&shop.gold==23);
     CHECK(nautilus_submit_input(ctx,0,0,0,NAUTILUS_GATHER_WOOD)==0&&nautilus_update(ctx,20,&steps)==0);
     nautilus_home_state home;CHECK(nautilus_get_home(ctx,&home)==0&&home.player_id==11&&home.planet_id==22&&home.wood==1);
-    CHECK(sizeof(home)==56&&sizeof(nautilus_building)==64);
+    CHECK(sizeof(home)==40&&sizeof(nautilus_building)==64);
     CHECK(nautilus_travel(ctx,target,NAUTILUS_RELOCATE)==0);
     CHECK(nautilus_get_home(ctx,&home)==0&&home.planet_id==target&&home.wood==1);
     CHECK(nautilus_get_shop(ctx,&shop)==0&&shop.gold==23);
-    nautilus_planet_state planet;CHECK(nautilus_get_planet(ctx,&planet)==0&&planet.style==NAUTILUS_OCEAN&&planet.resource_count==16);
-    CHECK(sizeof(planet)==32&&nautilus_get_terrain(ctx,NULL,0)==NAUTILUS_BUFFER_TOO_SMALL);
+    nautilus_planet_state planet;CHECK(nautilus_get_planet(ctx,&planet)==0&&planet.planet_type_id==2&&planet.style==2&&planet.resource_count==16);
+    CHECK(sizeof(planet)==36&&nautilus_get_terrain(ctx,NULL,0)==NAUTILUS_BUFFER_TOO_SMALL);
     nautilus_resource nodes[16];CHECK(nautilus_get_resources(ctx,nodes,16)==0);
     nautilus_weather_state climate;CHECK(nautilus_get_weather(ctx,target,&climate)==0&&climate.remaining_s>0);
     CHECK(nautilus_travel(ctx,target,NAUTILUS_ABANDON)==0);
     CHECK(nautilus_get_universe(ctx,&u)==0&&u.home_planet_id==0&&u.current_planet_id==target);
     nautilus_destroy(ctx);ctx=NULL;
-    CHECK(nautilus_create_universe(argv[1],42,11,22,NAUTILUS_FOREST,0,&ctx)==0);
+    CHECK(nautilus_create_universe(argv[1],42,11,22,1,0,&ctx)==0);
     CHECK(nautilus_submit_input(ctx,0,0,0,NAUTILUS_EQUIP_BASIC_TOOL)==0&&nautilus_update(ctx,20,&steps)==0);
     CHECK(nautilus_submit_input(ctx,0,0,0,NAUTILUS_BUY_TOOL)==0&&nautilus_update(ctx,20,&steps)==0);
     CHECK(nautilus_get_player_inventory(ctx,&inventory,rows,80)==0&&inventory.item_count==2&&inventory.bag_used==1&&inventory.gold==5);

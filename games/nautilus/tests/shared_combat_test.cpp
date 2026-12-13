@@ -19,11 +19,9 @@ int main(int argc,char** argv){
     const std::filesystem::path root(argv[1]);
     const auto config=load_game_config(root);
     ch::CharacterManager characters;
-    for(const auto name:{"player","beast"}){
-        auto definition=load_character_template(root,name);
-        CHECK(definition);
-        CHECK(characters.register_template(std::move(definition.value))==ch::CharacterError::none);
-    }
+    auto definitions=load_actor_definitions(root);
+    for(auto& [id,definition]:definitions)
+        CHECK(characters.register_template(std::move(definition.stats))==ch::CharacterError::none);
     SceneEntities entities;
     ActorWorld actors;
     const char* factions[]={"settlers","raiders","settlers","raiders","settlers"};
@@ -31,7 +29,7 @@ int main(int argc,char** argv){
         const auto id=entities.spawn(i==4?EntityKind::monster:EntityKind::npc);
         CHECK(characters.create(id,i==4?"nautilus_beast":"nautilus_player",factions[i])==ch::CharacterError::none);
         CHECK(actors.append(ActorRuntime(id,{i==0?ControllerKind::none:ControllerKind::ai})));
-        sync_surface_motion(actors[i]);actors[i].kind=i==4?NAUTILUS_BEAST:NAUTILUS_PLAYER; // 人形测试复用现有模板，不生成新游戏内容
+        sync_surface_motion(actors[i]);actors[i].profile=definitions.at(i==4?"nautilus_beast":"nautilus_player").profile;
     }
     actors[0].ensure_input();actors[0].ensure_ability();CHECK(actors.acquire(actors[0].id,1,1));
     actors[0].pose=actors[0].spawn.nest=place(20,0,config.radius);
@@ -54,7 +52,7 @@ int main(int argc,char** argv){
     SystemScheduler scheduler;Profiler profiler;SceneIndex cells(SphericalSpace{config.radius},scheduler.config().cell_m);
     SpatialSystem spatial(config,scheduler,profiler,cells);
     spatial.rebuild(actors,{},{});spatial.refresh_obstacles({},{},{});
-    Planet planet(root,NAUTILUS_FOREST,42,config.radius);
+    Planet planet(load_planet_types(root).at(1),42,config.radius);
     MovementSystem movement(config,spatial,actors,characters,planet);
     AbilitySystem abilities;abilities.load(root);WeaponSystem weapons;weapons.load(root,abilities);
     CombatSystem rules(42);rules.load_rules(root);
@@ -152,7 +150,7 @@ int main(int argc,char** argv){
     spatial.invalidate_obstacles();scenery.clear();spatial.refresh_obstacles(scenery,{},{});
     archer.pose=firing_pose;spatial.update_actor(actors,archer);
     SignificanceSystem significance;
-    NpcStep pursuit{actors,characters,config,scheduler,significance,abilities,actions.status_rules(),
+    NpcStep pursuit{actors,characters,config,scheduler,significance,actions.status_rules(),
         spatial,movement,profiler,{},{},tick,0,0,{}};
     pursuit.effects.user=&actions;
     pursuit.effects.can_attack=[](void* user,ActorId a,ActorId b){return static_cast<ActionSystem*>(user)->can_attack(a,b);};
@@ -180,7 +178,7 @@ int main(int argc,char** argv){
     pursuit.tick+=uint64_t(config.enemy_search_duration_s/.02)+1;
     step_pursuit();
     CHECK(beast.ai.target_id==archer.id&&beast.ai.pursuit.sight.lost_since());
-    pursuit.tick=*beast.ai.pursuit.started+uint64_t(config.beast_min_chase_duration_s/.02);
+    pursuit.tick=*beast.ai.pursuit.started+uint64_t(beast.profile.behavior.min_chase_duration_s/.02);
     step_pursuit();
     CHECK(beast.behavior.mode==NAUTILUS_RETURN&&!beast.ai.target_id&&!beast.ai.pursuit.sight.target());
     CHECK(beast.ai.last_enemy==archer.id&&std::string_view(beast.ai.disengage_reason)=="失去视线，搜索超时");
@@ -309,7 +307,7 @@ int main(int argc,char** argv){
         }else{
             *out={add(q->origin,scale(up,p.miss?4.:.8)),right,f,up};
         }
-        return q->kind==NAUTILUS_PLAYER&&q->phase>=0&&q->phase<=1?0:-1;
+        return q->kind==NAUTILUS_APPEARANCE_HUMAN&&q->phase>=0&&q->phase<=1?0:-1;
     },&pose_probe);
     for(auto* actor:{&player,&raider}){
         actions.clear_actor_actions(*actor);actor->reaction.clear_reactions();*actor->control={};

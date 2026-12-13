@@ -2,8 +2,10 @@
 #include "gamekit/access_control/policy.hpp"
 #include "gamekit/production/job.hpp"
 #include "entity_types.hpp"
+#include "planet.hpp"
 #include "nautilus_api.h"
 #include "nautilus/geometry.hpp"
+#include "nautilus/ecs/components/quest.hpp"
 #include <array>
 #include <optional>
 #include <string>
@@ -21,12 +23,14 @@ struct SavedPlayerMotion {
 struct SurfacePose {Pose pose;SavedPlayerMotion motion;};
 // 角色私人数据不含宇宙、场景、控制者或所有权。
 struct CharacterData {
+    std::string definition_id,faction;
     uint64_t gold=0;
     // 容量属于角色的实际资产，不随目标星球的配置或重新登录改变。
     uint32_t bag_slots=0;
     uint64_t bag_weight_g=0;
     double hp=30;
     uint32_t collection_mask=0;
+    QuestRewards quest_rewards;
     std::vector<std::string> bag_names;
     std::vector<SavedStack> stacks;
     std::vector<SavedEquipment> equipped;
@@ -36,7 +40,9 @@ struct CharacterData {
 };
 // 已访问星球固定其首次生成时选用的参数，运行规则另外覆盖。
 struct PlanetGeneration {
-    std::string world,terrain,actors;
+    std::string world,actors;
+    TerrainProfile terrain;
+    EcosystemProfile ecosystem;
     bool operator==(const PlanetGeneration&)const=default;
 };
 // 仓库容器句柄可重建，物品实例编号和槽位永久持久化。
@@ -70,6 +76,14 @@ struct SavedFacility {
     uint64_t building_id=0;
     std::vector<FacilityJobRecord> jobs;
     std::vector<StoredItem> items;
+};
+inline constexpr uint32_t max_surface_spawns=4096;
+struct SpawnIdentity {
+    EntityId id;
+    EntityKind kind;
+    std::string definition_id,faction;
+    Pose pose,nest;
+    double hp,stamina,rest;
 };
 struct PlanetProgress {
     uint64_t saved_tick=0,friendship=0,merchant_gold=0,next_job_id=1;

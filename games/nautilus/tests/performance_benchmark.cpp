@@ -26,9 +26,8 @@ static void benchmark_combatants(const fs::path& root){
     const auto fixture=root/"weapon_p6_battle_fixture";
     fs::remove_all(fixture);fs::create_directories(fixture);
     fs::copy(root/"config",fixture/"config",fs::copy_options::recursive);
-    auto runtime=load_document(root,"runtime");
-    runtime["spawn"]["population"]["wild_rabbits"]=0;
-    runtime["spawn"]["population"]["wild_beasts"]=0;
+    const auto spawn_path=fixture/"config/definitions/spawns/spawns.yaml";
+    auto spawns=YAML::LoadFile(spawn_path.string());
     std::cout<<"armed_npc,mean_ms,p95_ms,p99_ms,active_peak,npc_impacts,blocked_impacts,action_ms,movement_ms,combat_ms,npc_ms,world_ms,spatial_ms\n";
     for(int count:{10,50,100}){
         YAML::Node actors(YAML::NodeType::Sequence);
@@ -38,6 +37,7 @@ static void benchmark_combatants(const fs::path& root){
             // 定点密集场景位于 12m 出生区内，避免外围安全出生的 3m 间距规则重排或跳过角色。
             const double x=(i%side-(side-1)*.5)*1.8,z=(i/side-(side-1)*.5)*1.8;
             YAML::Node row;
+            row["definition_id"]="nautilus_raider";
             row["x_m"]=x;
             row["z_m"]=z;
             row["faction"]=(i%side+i/side)%2?"raiders":"settlers";
@@ -46,8 +46,8 @@ static void benchmark_combatants(const fs::path& root){
             row["spares"].push_back(i%3==2?"nautilus_sword":"nautilus_bow");
             actors.push_back(row);
         }
-        runtime["spawn"]["actors"]=actors;
-        write(fixture/"config/runtime.yaml",runtime);
+        spawns["definitions"][0]["actors"]=actors;
+        write(spawn_path,spawns);
         LocalGame game(fixture,42);
         if(game->combat_actor_count()!=uint32_t(count+1))throw std::runtime_error("armed actor count");
         // 隔离地图遮挡的差异，仅用于可重复压力场景；仍使用实际位移和角色能力/伤害执行。
@@ -92,15 +92,19 @@ int main(int argc,char** argv){
     fs::copy(root/"config",fixture/"config",fs::copy_options::recursive);
     // 动物压力测试与武装角色压力测试分离，不能继承产品的随机人形敌人。
     auto defaults=load_document(root,"runtime");
-    defaults["spawn"]["actors"]=YAML::Node(YAML::NodeType::Sequence);
+    const auto spawn_path=fixture/"config/definitions/spawns/spawns.yaml";
+    auto spawns=YAML::LoadFile(spawn_path.string());
+    auto wildlife=spawns["definitions"][0]["actors"];
+    while(wildlife.size()>5)wildlife.remove(wildlife.size()-1);
     defaults["significance"]["simulation"]["budget_ms"]=0;
     const auto motion_defaults=load_document(root,"motion");
     std::cout<<"npc,mode,mean_ms,p95_ms,p99_ms,queries,candidates,full_candidates,decisions,perceptions,rebuilds,action_ms,movement_ms,combat_ms,npc_ms,world_ms,spatial_ms,lod0,lod1,lod2,far_updates,far_deferred\n";
     const std::vector<int> counts=stress?std::vector<int>{100,500,1000,2000}:std::vector<int>{10,50,100,500};
     for(int count:counts){
         // 三只初始 NPC 已存在；保持同一 Seed、地图及两类动物比例。
-        defaults["spawn"]["population"]["wild_rabbits"]=(count-3)/2;
-        defaults["spawn"]["population"]["wild_beasts"]=count-3-(count-3)/2;
+        wildlife[3]["count"]=(count-3)/2;
+        wildlife[4]["count"]=count-3-(count-3)/2;
+        write(spawn_path,spawns);
         for(int mode:{0,1,2}){
             auto runtime=YAML::Clone(defaults),motion=YAML::Clone(motion_defaults);
             if(mode==0){

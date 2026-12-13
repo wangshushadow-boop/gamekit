@@ -12,8 +12,8 @@
 namespace nautilus {
 namespace placement = gamekit::placement;
 namespace {
-std::array<InventorySystem::Material,2> upgrade_materials(const BuildingDefinition& def,uint32_t level){
-    return {{{"nautilus_wood",def.upgrade_wood*level},{"nautilus_stone",def.upgrade_stone*level}}};
+std::array<InventorySystem::Material,2> upgrade_materials(const ItemRoles& roles,const BuildingDefinition& def,uint32_t level){
+    return {{{roles.wood,def.upgrade_wood*level},{roles.stone,def.upgrade_stone*level}}};
 }
 nautilus_error access_result(acl::Error error){
     switch(error){
@@ -31,7 +31,7 @@ uint32_t ConstructionSystem::craft(const ActorRuntime& actor, uint32_t kind,bool
     const auto* def = config_.industry.construction.building(kind);
     if (!def) return NAUTILUS_NO_BUILDING;
     if (!near_shop) return NAUTILUS_SHOP_FAR;
-    const auto plan=gamekit::production::make_plan(def->kit_recipe);
+    const auto plan=gamekit::production::make_plan(config_.industry.construction.recipes.at(def->kit_recipe));
     if(!plan)return NAUTILUS_INVALID_ARGUMENT;
     return assets_.craft(actor.id,plan.value);
 }
@@ -72,7 +72,8 @@ uint32_t ConstructionSystem::place(const ActorRuntime& actor, uint32_t kind, dou
         return NAUTILUS_OWNERSHIP_REQUIRED;
     const auto* def = config_.industry.construction.building(kind);
     if (!def) return NAUTILUS_NO_BUILDING;
-    if (!assets_.owned_count(actor.id,def->kit_item())) return NAUTILUS_NEED_MATERIALS;
+    const auto& kit=config_.industry.construction.kit_item(*def);
+    if (!assets_.owned_count(actor.id,kit)) return NAUTILUS_NEED_MATERIALS;
     if (buildings_.size() >= max_buildings) return NAUTILUS_BUILDING_LIMIT;
     nautilus_building building{};
     if (!preview(actor, kind, rotation_rad, building)) return NAUTILUS_PLACE_BLOCKED;
@@ -91,7 +92,7 @@ uint32_t ConstructionSystem::place(const ActorRuntime& actor, uint32_t kind, dou
     try{
         levels_.emplace(building.id,1);
         spatial_.cells().put(building.id,building.p,Layer::building,buildings_.size());
-        if(!assets_.consume_one(actor.id,def->kit_item())){
+        if(!assets_.consume_one(actor.id,kit)){
             rollback();return NAUTILUS_NEED_MATERIALS;
         }
     }catch(...){rollback();throw;}
@@ -146,7 +147,7 @@ uint32_t ConstructionSystem::remove(const ActorRuntime& actor, uint64_t id) {
     const auto status=removal_status(best->id,permissions(actor,best->id));
     if(status!=NAUTILUS_REMOVED)return status;
     const auto& def = *config_.industry.construction.building(best->kind);
-    if (assets_.give(actor.id,def.kit_item()) != gamekit::inventory::InventoryError::none) return NAUTILUS_BAG_FULL;
+    if (assets_.give(actor.id,config_.industry.construction.kit_item(def)) != gamekit::inventory::InventoryError::none) return NAUTILUS_BAG_FULL;
     assets_.erase_warehouse(best->id);
     entities_.retire(best->id,EntityKind::building);
     spatial_.cells().erase(best->id);
@@ -218,7 +219,7 @@ void ConstructionSystem::describe_actions(const ActorRuntime& actor,const nautil
     out.grant=access_.check_grant(b.id,user,policy.revision)==acl::Error::none;
     out.upgrade=false;
     if(upgrade_status(b,rights,policy.revision)==NAUTILUS_OK){
-        const auto materials=upgrade_materials(*config_.industry.construction.building(b.kind),level(b.id));
+        const auto materials=upgrade_materials(config_.items.inventory.roles,*config_.industry.construction.building(b.kind),level(b.id));
         out.upgrade=assets_.has_materials(actor.id,materials);
     }
     for(uint32_t i=0;i<out.change_scope.size();++i){
@@ -233,7 +234,7 @@ nautilus_error ConstructionSystem::upgrade(const ActorRuntime& actor,uint64_t id
     if(status!=NAUTILUS_OK)return status;
     const auto& def=*config_.industry.construction.building(b->kind);
     auto& current=levels_.at(id);
-    const auto materials=upgrade_materials(def,current);
+    const auto materials=upgrade_materials(config_.items.inventory.roles,def,current);
     if(!assets_.consume_materials(actor.id,materials))return NAUTILUS_NO_MATERIALS;
     if(def.warehouse)assets_.erase_warehouse(id);
     // 同一场景内串行提交。升级和授权共用版本，扣料失败不推进版本。

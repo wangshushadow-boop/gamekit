@@ -1,7 +1,9 @@
 #pragma once
 #include "nautilus/rules/nautilus_config.hpp"
 #include "nautilus/ecs/systems/economy_system.hpp"
+#include "nautilus/ecs/systems/quest_system.hpp"
 #include "nautilus/ecs/components/character.hpp"
+#include "nautilus/ecs/components/actor_profile.hpp"
 #include <optional>
 #include <map>
 namespace nautilus {
@@ -19,6 +21,7 @@ public:
     CharacterState* find(uint64_t id)noexcept;
     const CharacterState* find(uint64_t id)const noexcept;
     CharacterData capture(uint64_t id)const;
+    const ActorProfile& profile(const std::string& id)const{return profiles_.at(id);}
     void renew_body(const CharacterState& character,EntityId actor);
     bool valid_item(std::string_view id)const{return inventory_.valid_item(id);}
     bool contains_item(uint64_t id)const noexcept{return inventory_.contains_item(id);}
@@ -28,11 +31,17 @@ public:
     void set_creation_profile(Config profile){profile_=std::move(profile);}
 private:
     friend class SurfaceScene;
+    void settle_quests();
     void release_assets(CharacterState& state);
     Config profile_;
+    double max_alert_range_m_=0;
+    std::string player_definition_id_;
+    std::map<std::string,ActorProfile> profiles_;
     gamekit::character::CharacterManager characters_;
     InventorySystem inventory_;
     EconomySystem economy_;
+    QuestSystem quests_;
+    std::vector<AssetChange>* observed_=nullptr;
     std::map<uint64_t,CharacterState> records_;
 };
 }

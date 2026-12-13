@@ -2,7 +2,7 @@
 #include "gamekit/production/job.hpp"
 #include "gamekit/production/recipe.hpp"
 #include <algorithm>
-#include <string_view>
+#include <map>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -22,19 +22,14 @@ struct WarehouseDefinition {
 struct ProductionDefinition {
     uint32_t queue_capacity{},queue_slots_per_level{};
     double speed_per_level{};
-    gamekit::production::Recipe recipe;
+    std::string recipe;
     uint32_t capacity(uint32_t level)const noexcept{return queue_capacity+(level-1)*queue_slots_per_level;}
     double speed(uint32_t level)const noexcept{return 1.+(level-1)*speed_per_level;}
 };
 struct BuildingDefinition {
-    uint32_t kind{};
+    uint32_t id{};
     std::string name;
-    gamekit::production::Recipe kit_recipe;
-    const std::string& kit_item()const noexcept{return kit_recipe.outputs.front().item;}
-    uint32_t material_cost(std::string_view id)const noexcept{
-        for(const auto& row:kit_recipe.inputs)if(row.item==id)return row.quantity;
-        return 0;
-    }
+    std::string kit_recipe;
     uint32_t max_level=1,upgrade_wood=0,upgrade_stone=0;
     double radius_m{};
     std::optional<WarehouseDefinition> warehouse;
@@ -46,10 +41,15 @@ struct BuildingDefinition {
 struct HomeCatalog {
     std::string construction_tool;
     std::vector<BuildingDefinition> buildings;
+    // 配方由目录统一持有，复制场景规则时建筑只保留稳定 ID。
+    std::map<std::string,gamekit::production::Recipe> recipes;
+    const std::string& kit_item(const BuildingDefinition& def)const{
+        return recipes.at(def.kit_recipe).outputs.front().item;
+    }
     void validate_update(const HomeCatalog& next)const;
     const BuildingDefinition* building(uint32_t kind)const noexcept{
-        const auto it=std::lower_bound(buildings.begin(),buildings.end(),kind,[](const auto& b,uint32_t key){return b.kind<key;});
-        return it!=buildings.end()&&it->kind==kind?&*it:nullptr;
+        const auto it=std::lower_bound(buildings.begin(),buildings.end(),kind,[](const auto& b,uint32_t key){return b.id<key;});
+        return it!=buildings.end()&&it->id==kind?&*it:nullptr;
     }
 };
 struct IndustryConfig {

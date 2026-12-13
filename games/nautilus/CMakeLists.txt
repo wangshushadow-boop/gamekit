@@ -19,6 +19,7 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
         "${GAMEKIT_ROOT}/modules/community/reputation/include/gamekit/reputation/*.hpp"
         "${GAMEKIT_ROOT}/modules/community/territory/include/gamekit/territory/*.hpp"
         "${GAMEKIT_ROOT}/modules/activities/objective/include/gamekit/objective/*.hpp"
+        "${GAMEKIT_ROOT}/modules/items/loot/include/gamekit/loot/*.hpp"
         "${GAMEKIT_ROOT}/modules/behavior/interaction/include/gamekit/interaction/*.hpp"
         "${GAMEKIT_ROOT}/modules/runtime/interest/include/gamekit/interest/*.hpp"
         "${GAMEKIT_ROOT}/modules/behavior/perception_memory/include/gamekit/perception_memory/*.hpp"
@@ -94,6 +95,7 @@ target_link_libraries(nautilus_core PUBLIC
     gamekit::reputation
     gamekit::territory
     gamekit::objective
+    gamekit::loot
     gamekit::interaction
     gamekit::interest
     gamekit::perception_memory
@@ -115,13 +117,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 # 只打包游戏自身的配置，客户端输入由适配层读取。
 set(DATA_DIR "${CMAKE_CURRENT_BINARY_DIR}/data")
-file(GLOB NAUTILUS_DATA_FILES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/config" "${CMAKE_CURRENT_SOURCE_DIR}/config/*.yaml")
+file(GLOB_RECURSE NAUTILUS_DATA_FILES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/config" "${CMAKE_CURRENT_SOURCE_DIR}/config/*.yaml")
 list(REMOVE_ITEM NAUTILUS_DATA_FILES "input.yaml")
 foreach(file IN LISTS NAUTILUS_DATA_FILES)
     configure_file("config/${file}" "${DATA_DIR}/config/${file}" COPYONLY)
 endforeach()
 if(BUILD_TESTING)
     include(tests/scenario.cmake)
+    add_executable(nautilus_definition_catalog_test tests/definition_catalog_test.cpp)
+    target_link_libraries(nautilus_definition_catalog_test PRIVATE nautilus_core)
+    add_test(NAME nautilus.definition_catalog COMMAND nautilus_definition_catalog_test "${DATA_DIR}")
+    add_executable(nautilus_quest_test tests/quest_test.cpp)
+    target_link_libraries(nautilus_quest_test PRIVATE nautilus_core)
+    add_test(NAME nautilus.quest COMMAND nautilus_quest_test "${DATA_DIR}")
     add_executable(nautilus_config_test tests/config_test.cpp)
     target_link_libraries(nautilus_config_test PRIVATE nautilus_core)
     add_test(NAME nautilus.config COMMAND nautilus_config_test "${DATA_DIR}")

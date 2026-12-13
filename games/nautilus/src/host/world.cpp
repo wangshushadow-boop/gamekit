@@ -5,7 +5,7 @@
 
 namespace nautilus {
 bool GameHost::create_universe(uint64_t id,uint64_t seed){return directory_.add(UniverseRecord{id,seed});}
-bool GameHost::create_planet(PlanetRecord v){return directory_.add(v);}
+bool GameHost::create_planet(PlanetRecord v){return rules_.config().types.contains(v.planet_type_id)&&directory_.add(v);}
 bool GameHost::create_instance(uint64_t instance,uint64_t scene_id,const std::optional<SurfaceInstanceData>& initial){
     auto it=directory_.definitions().find(scene_id);
     if(it==directory_.definitions().end()||(initial&&it->second.kind!=SceneKind::surface))return false;
@@ -134,7 +134,8 @@ std::vector<PlanetEntry> GameHost::planets(uint64_t universe)const{
     for(const auto& [id,at]:directory_.placements())if(at.universe_id==universe){
         const auto& p=directory_.planets().at(id);const auto owner=directory_.owner(id);
         const auto status=p.public_access?NAUTILUS_PUBLIC:owner?NAUTILUS_PRIVATE:p.abandoned?NAUTILUS_ABANDONED:NAUTILUS_UNCLAIMED;
-        rows.push_back({{id,owner,at.x,at.y,at.z,p.style,p.seed,static_cast<uint32_t>(status),0},directory_.has_surface(universe,id)});
+        const auto& type=rules_.config().types.at(p.planet_type_id);
+        rows.push_back({{id,owner,at.x,at.y,at.z,type.style,p.seed,static_cast<uint32_t>(status),type.id},directory_.has_surface(universe,id)});
     }
     return rows;
 }

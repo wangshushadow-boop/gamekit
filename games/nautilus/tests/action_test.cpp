@@ -152,17 +152,10 @@ int main(int argc,char** argv){
     const double initial_gap=angular(start.actors[0].p,start.actors[1].p)*cfg.radius-1.5;
     CHECK(angular(start.actors[0].p,stopped)*cfg.radius<=initial_gap+.011);
     // 通过 F8 使用的调参接口扩大剑的范围，已在范围内的目标应直接进入出招准备。
-    auto weapons=YAML::Clone(load_section(root,"battle.combat.weapons"));
-    for(auto row:weapons){
-        auto caps=row["capabilities"];
-        if(!caps["attack"])continue;
-        auto attack=caps["attack"];
-        if(attack["range_m"].as<double>()==2.0)attack["range_m"]=5;
-        if(attack["approach_distance_m"].as<double>(0)==1.5)attack["approach_distance_m"]=5;
-    }
     approach.pause();
     for(int i=0;i<100&&approach->attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)step(approach);
-    approach.apply_section("battle.combat.weapons",YAML::Dump(weapons).c_str(),false);
+    approach.apply_section("definitions.weapons[nautilus_sword].capabilities.attack.range_m","5",false);
+    approach.apply_section("definitions.weapons[nautilus_sword].capabilities.attack.approach_distance_m","5",false);
     CHECK(approach->submit_input(0,0,0,NAUTILUS_ATTACK_PRESS,start.actors[1].id)==0);
     step(approach);
     const auto ready=approach->attack_state();

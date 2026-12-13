@@ -164,9 +164,18 @@ def live_tuning(port, codes):
         updated_guest = guest.read(lambda d: file in d.get("live_rules", {}))
         assert not accepted["tuning_error"]
         assert accepted["rules_revision"] == updated_guest["rules_revision"] > previous_revision
+        # 父模板只提交一个字段。已连接玩家及迟加入玩家都收到修改后的完整源文档。
+        file = "config/definitions/actors/monsters.yaml"
+        change_key = file + "#definitions[wildlife_base].attributes.max_health"
+        owner.send(f"T 5 {change_key} {b'19'.hex()}")
+        accepted = owner.read(lambda d: d.get("tuning_ack") == 5)
+        assert not accepted["tuning_error"]
+        changes[file] = accepted["live_rules"][file]
+        assert "max_health: 19" in bytes.fromhex(changes[file]).decode()
+        assert guest.read(lambda d: file in d.get("live_rules", {}))["live_rules"] == {file: changes[file]}
         for peer in (owner, guest):
-            peer.send("I 5 0 0 0 0 0 -1 0 21 0")
-            frame = peer.read(lambda d: d["reliable_ack"] >= 5 and d["ack"] >= 5)
+            peer.send("I 6 0 0 0 0 0 -1 0 21 0")
+            frame = peer.read(lambda d: d["reliable_ack"] >= 6 and d["ack"] >= 6)
             actor = next(row for row in frame["combat"] if row["id"] == frame["self"])
             assert actor["dodge_phase"] < 0 and frame["actor_simulation"]
         late = Client(port, codes[1], 3)
@@ -183,8 +192,10 @@ def projection(data):
     with tempfile.TemporaryDirectory() as tmp:
         fixture = Path(tmp) / "data"
         shutil.copytree(Path(data) / "config", fixture / "config")
-        catalog = fixture / "config/industry.yaml"
-        catalog.write_text(catalog.read_text().replace("kind: 3 #", "kind: 42 #"))
+        catalog = fixture / "config/definitions/buildings/buildings.yaml"
+        catalog.write_text(catalog.read_text(encoding="utf-8").replace("id: 3 #", "id: 42 #"), encoding="utf-8")
+        visuals = fixture / "config/presentation.yaml"
+        visuals.write_text(visuals.read_text(encoding="utf-8").replace('"3": "warehouse"', '"42": "warehouse"'), encoding="utf-8")
         universe = fixture / "config/runtime.yaml"
         universe.write_text(universe.read_text().replace("on_disconnect: despawn", "on_disconnect: keep"))
         with server(fixture) as (port, codes):
@@ -631,15 +642,17 @@ if __name__ == "__main__":
         fixture = Path(tmp) / "data"
         shutil.copytree(data, fixture)
         interest = fixture / "config/runtime.yaml"
-        runtime = interest.read_text().split("\n  actors:", 1)[0]
-        interest.write_text(runtime + "\n  actors:\n    - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword], spares: []}\n")
+        spawns = fixture / "config/definitions/spawns/spawns.yaml"
+        profile = spawns.read_text().split("\n    actors:", 1)[0]
+        spawns.write_text(profile + "\n    actors:\n      - {definition_id: nautilus_raider, x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword], spares: []}\n")
         with server(fixture) as args:
             battle(*args)
         config = fixture / "config/items.yaml"
         config.write_text(config.read_text().replace("starter_main_hand: nautilus_sword", "starter_main_hand: nautilus_bow"))
         with server(fixture) as args:
             guest_bow(*args)
-        settings = runtime + "\n  actors: []\n"
+        spawns.write_text(profile + "\n    actors: []\n")
+        settings = interest.read_text()
         for key, value in (("near_m", ".5"), ("mid_m", "1"), ("enter_m", "2"), ("leave_m", "4")):
             settings = "\n".join("  " + key + ": " + value if line.startswith("  " + key + ":") else line for line in settings.split("\n"))
         interest.write_text(settings)

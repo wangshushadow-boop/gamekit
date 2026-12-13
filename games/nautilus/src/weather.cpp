@@ -33,13 +33,8 @@ gamekit::weather::Climate make_climate(const ClimateTemplate& c){
     }
     return {c.day_length_s,c.temperature_min_c,c.temperature_max_c,std::span(rules).first(c.weather.size())};
 }
-}
-ClimateTemplate load_planet_climate(const std::filesystem::path& root,uint32_t style){
-    if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("星球风格");
-    constexpr const char* styles[]={"forest","ocean","desert","snow"};
-    const auto n=load_section(root,std::string("world.weather.")+styles[style-NAUTILUS_FOREST]);
-    keys(n,{"schema_version","day_length_s","temperature_min_c","temperature_max_c","weather"});
-    if(integer(n["schema_version"],1,1)!=1)throw std::runtime_error("气候版本");
+ClimateTemplate read_climate(const YAML::Node& n){
+    keys(n,{"id","day_length_s","temperature_min_c","temperature_max_c","weather"});
     ClimateTemplate c{number(n["day_length_s"],60,86400),number(n["temperature_min_c"],-100,100),number(n["temperature_max_c"],-100,100),{}};
     if(c.temperature_min_c>c.temperature_max_c||!n["weather"].IsSequence()||!n["weather"].size()||n["weather"].size()>6)throw std::runtime_error("气候规则");
     uint32_t seen=0;
@@ -56,6 +51,16 @@ ClimateTemplate load_planet_climate(const std::filesystem::path& root,uint32_t s
         c.weather.push_back(rule);
     }
     return c;
+}
+}
+
+std::map<std::string,ClimateTemplate> load_climates(const std::filesystem::path& root){
+    std::map<std::string,ClimateTemplate> climates;
+    for(const auto& n:load_section(root,"world.weather")){
+        const auto id=n["id"].as<std::string>();
+        if(id.empty()||!climates.emplace(id,read_climate(n)).second)throw std::runtime_error("气候标识无效或重复");
+    }
+    return climates;
 }
 WeatherSchedule::WeatherSchedule(const ClimateTemplate& c,uint32_t seed,uint64_t id)
     :schedule_(make_climate(c),id^uint64_t(seed),simulation_hz){

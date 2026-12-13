@@ -17,8 +17,8 @@ int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root=argv[1];
     const auto docs=load_documents(root);
-    CHECK(docs.size()==11);
-    auto host=GameHost::create_local(root,42,1,1,NAUTILUS_FOREST,true);
+    CHECK(docs.rules.size()==11);
+    auto host=GameHost::create_local(root,42,1,1,0,true);
     auto& scene=host->local_surface();
     const auto& config=scene.movement_config();
     const auto speed=config.sprint_speed;
@@ -40,8 +40,8 @@ int main(int argc,char** argv){
     CHECK(scene.player_inventory().items.size()==original.items.size());
     rejects([&]{host->apply_section("items.inventory.defaults.bag_slots","1",false);});
     CHECK(scene.player_inventory().state.bag_slots==45);
-    host->apply_section("items.inventory.definitions[nautilus_berry].unit_weight_g","2",false);
-    rejects([&]{host->apply_section("items.inventory.definitions[missing].unit_weight_g","2",false);});
+    host->apply_section("definitions.inventory[nautilus_berry].unit_weight_g","2",false);
+    rejects([&]{host->apply_section("definitions.inventory[missing].unit_weight_g","2",false);});
     CHECK(scene.player_inventory().items.size()==original.items.size());
     host->apply_section("behavior.interaction.reach","4.25",false);
     host->apply_section("world.growth.regrow","42",false);
@@ -59,7 +59,7 @@ int main(int argc,char** argv){
     CHECK(restored->local_surface().radius()==radius);
 #ifdef __linux__
     // 不需要传输层即可验证服务端暂存、校验、版本发布和失败回滚。
-    auto authority=GameHost::create_local(root,42,2,2,NAUTILUS_FOREST,true);
+    auto authority=GameHost::create_local(root,42,2,2,0,true);
     lan::LiveRules rules(*authority,root,root/world_config_path);
     rules.apply("config/runtime.yaml#interest.near_m",lan::hex_text("31"));
     CHECK(rules.interest.near_m==31&&rules.revision==2);
@@ -76,5 +76,13 @@ int main(int argc,char** argv){
         ++changed;
     });
     CHECK(changed==1);
+    // 服务端以原始文件为基准下发规则，抽象父模板更新必须重算所有后代。
+    const auto path="config/definitions/actors/monsters.yaml";
+    rules.apply(std::string(path)+"#definitions[wildlife_base].attributes.max_health",lan::hex_text("25"));
+    CHECK(rules.revision==4);
+    CHECK(load_section(rules.data_root(),"progression.character[nautilus_rabbit].attributes.max_health").as<int>()==25);
+    rejects([&]{rules.apply(std::string(path)+"#definitions[wildlife_base].attributes.max_health",lan::hex_text("-1"));});
+    CHECK(rules.revision==4);
+    CHECK(load_section(rules.data_root(),"progression.character[nautilus_beast].attributes.max_health").as<int>()==25);
 #endif
 }

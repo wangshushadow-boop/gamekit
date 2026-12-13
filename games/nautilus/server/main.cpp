@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
         const bool fresh = !world;
         if(fresh){
             world=std::make_unique<GameHost>(argv[1]);
-            world->bootstrap_world(42,22,NAUTILUS_FOREST);
+            world->bootstrap_world(42,22,0);
         }
         if (world->enable_native_physics() != NAUTILUS_OK) throw std::runtime_error("星球碰撞初始化失败");
         auto active_rules = std::filesystem::path(argv[1]) / world_config_path;

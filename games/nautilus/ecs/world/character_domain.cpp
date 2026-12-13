@@ -3,6 +3,8 @@
 #include "nautilus/ecs/world/character_domain.hpp"
 #include "nautilus/ecs/systems/combat_geometry.hpp"
 #include "gamekit/character/template_loader.hpp"
+#include "nautilus/rules/combat_relations.hpp"
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 namespace nautilus {
@@ -14,15 +16,91 @@ static bool valid_role(const ch::CharacterDefinition& d){
     return d.resources.contains("health")&&d.resources.at("health")==ch::ResourceRule{"max_health",true}&&
            d.resources.contains("stamina")&&d.resources.at("stamina")==ch::ResourceRule{"max_stamina",false};
 }
+static std::map<std::string,BehaviorProfile> load_behaviors(const std::filesystem::path& root){
+    const std::map<std::string,AIBehavior> algorithms{{"tactical",AIBehavior::tactical},{"forage",AIBehavior::forage},
+        {"pursuit",AIBehavior::pursuit},{"idle",AIBehavior::idle}};
+    std::map<std::string,BehaviorProfile> result;
+    for(const auto& row:load_section(root,"progression.behaviors")){
+        const auto id=row["id"].as<std::string>(),algorithm=row["algorithm"].as<std::string>();
+        if(!algorithms.contains(algorithm))throw std::invalid_argument("未知行为算法："+id);
+        auto& profile=result[id];
+        profile.id=id;profile.algorithm=algorithms.at(algorithm);
+        auto number=[&](const char* key){
+            const auto value=row[key].as<double>();
+            if(!std::isfinite(value)||value<0)throw std::invalid_argument("行为数值非法："+id+"."+key);
+            return value;
+        };
+        const bool pursuit=profile.algorithm==AIBehavior::pursuit,idle=profile.algorithm==AIBehavior::idle;
+        if(row.size()!=(idle?2u:pursuit?8u:3u))throw std::invalid_argument("行为参数与算法不匹配："+id);
+        if(!idle)profile.roam_radius_m=number("roam_radius_m");
+        if(!pursuit)continue;
+        profile.alert_range_m=number("alert_range_m");
+        profile.charge_start_m=number("charge_start_m");
+        profile.leash_m=number("leash_m");
+        profile.min_chase_duration_s=number("min_chase_duration_s");
+        profile.chase_speed_mps=number("chase_speed_mps");
+        if(!profile.charge_start_m||!profile.chase_speed_mps||profile.charge_start_m>=profile.alert_range_m||
+            profile.alert_range_m>=profile.leash_m)throw std::invalid_argument("追击距离或速度非法："+id);
+    }
+    return result;
+}
+ActorDefinitions load_actor_definitions(const std::filesystem::path& root){
+    const auto rows=load_section(root,"progression.character");
+    if(!rows.IsSequence())throw std::invalid_argument("角色定义必须为列表");
+    const auto charge_speed=load_section(root,"behavior.ai.tuning.charge_speed").as<double>();
+    std::map<std::string,double> abilities;
+    for(const auto& row:load_section(root,"battle.ability.innate"))abilities.emplace(row["id"].as<std::string>(),row["active_s"].as<double>());
+    const std::map<std::string,EntityKind> roles{{"player",EntityKind::character},{"npc",EntityKind::npc},
+        {"animal",EntityKind::animal},{"monster",EntityKind::monster},{"boss",EntityKind::boss}};
+    const std::map<std::string,uint32_t> appearances{{"human",NAUTILUS_APPEARANCE_HUMAN},{"rabbit",NAUTILUS_APPEARANCE_RABBIT},{"beast",NAUTILUS_APPEARANCE_BEAST}};
+    const std::map<std::string,uint32_t> discoveries{{"none",0},{"rabbit",NAUTILUS_FOUND_RABBIT},{"beast",NAUTILUS_FOUND_BEAST}};
+    const auto behaviors=load_behaviors(root);
+    ActorDefinitions result;
+    for(const auto& row:rows){
+        const auto id=row["id"].as<std::string>();
+        auto& entry=result[id];
+        auto& p=entry.profile;
+        p.definition_id=id;
+        const auto role=row["role"].as<std::string>(),appearance=row["appearance"].as<std::string>(),behavior=row["behavior_id"].as<std::string>();
+        if(!roles.contains(role)||!appearances.contains(appearance)||!behaviors.contains(behavior))
+            throw std::invalid_argument("角色身份、外观或行为无效："+id);
+        p.role=roles.at(role);p.appearance=appearances.at(appearance);p.behavior=behaviors.at(behavior);
+        const auto discovery=row["discovery"].as<std::string>();
+        if(!discoveries.contains(discovery))throw std::invalid_argument("角色图鉴条目无效："+id);
+        p.discovery=discoveries.at(discovery);
+        p.innate_ability_id=row["innate_ability_id"].as<std::string>();
+        if((!p.innate_ability_id.empty()&&!abilities.contains(p.innate_ability_id))||
+           (p.behavior.algorithm==AIBehavior::pursuit&&(p.innate_ability_id.empty()||
+            p.behavior.charge_start_m>charge_speed*abilities.at(p.innate_ability_id))))
+            throw std::invalid_argument("角色身体能力引用无效："+id);
+        p.poise=row["poise"].as<double>();
+        if(!std::isfinite(p.poise)||p.poise<=0)throw std::invalid_argument("角色韧性无效："+id);
+        // 剥离游戏字段后交给 Character 严格校验属性、成长和资源，未知字段仍会被拒绝。
+        auto stats=YAML::Clone(row);
+        for(auto key:{"role","appearance","behavior_id","discovery","innate_ability_id","poise"})stats.remove(key);
+        std::string error;
+        auto parsed=ch::parse_template(stats,&error);
+        if(!parsed||!valid_role(parsed.value)||!combat_factions().contains(parsed.value.faction))
+            throw std::invalid_argument("角色数值或阵营无效："+id+" "+error);
+        entry.stats=std::move(parsed.value);
+    }
+    const auto player=load_section(root,"progression.player_definition_id").as<std::string>();
+    if(!result.contains(player)||result.at(player).profile.role!=EntityKind::character)
+        throw std::invalid_argument("玩家默认定义无效："+player);
+    return result;
+}
 CharacterDomain::CharacterDomain(const std::filesystem::path& root,Config profile,ItemIds ids)
     :profile_(std::move(profile)),inventory_(characters_,profile_,std::move(ids)){
-    for(const auto* kind:{"player","rabbit","beast"}){
-        auto definition=load_character_template(root,kind);
-        if(!definition||!valid_role(definition.value)||characters_.register_template(std::move(definition.value))!=ch::CharacterError::none)
-            throw std::runtime_error("角色模板无效");
+    player_definition_id_=load_section(root,"progression.player_definition_id").as<std::string>();
+    for(auto& [id,entry]:load_actor_definitions(root)){
+        max_alert_range_m_=std::max(max_alert_range_m_,entry.profile.behavior.alert_range_m);
+        profiles_.emplace(id,std::move(entry.profile));
+        if(characters_.register_template(std::move(entry.stats))!=ch::CharacterError::none)
+            throw std::runtime_error("角色模板无效："+id);
     }
     inventory_.load_templates(root);
-    economy_.load_catalog(root);
+    quests_=QuestSystem::load(root,inventory_);
+    economy_.load_catalog(root,inventory_);
 }
 bool CharacterDomain::create(uint64_t id,EntityId entity,const CharacterData* saved,bool starter){
     if(!id||records_.contains(id))return false;
@@ -30,7 +108,14 @@ bool CharacterDomain::create(uint64_t id,EntityId entity,const CharacterData* sa
     if(saved&&(!std::isfinite(saved->hp)||saved->hp<=0||
                !handle.collection.restore({saved->collection_mask,collection_entries})||
                (saved->stamina&&(!std::isfinite(*saved->stamina)||*saved->stamina<0))))return false;
-    if(characters_.create(entity,"nautilus_player")!=ch::CharacterError::none)return false;
+    handle.definition_id=saved?saved->definition_id:player_definition_id_;
+    if(saved){
+        if(!quests_.valid(saved->quest_rewards,inventory_))return false;
+        handle.quest_rewards=saved->quest_rewards;
+    }
+    if(!profiles_.contains(handle.definition_id)||profile(handle.definition_id).role!=EntityKind::character||
+       (saved&&!combat_factions().contains(saved->faction)))return false;
+    if(characters_.create(entity,handle.definition_id,saved?saved->faction:std::string_view{})!=ch::CharacterError::none)return false;
     auto initialize=[&](){
         const auto count=saved&&!saved->bag_names.empty()?saved->bag_names.size():profile_.bag_count;
         if(!inventory_.create_actor_bags(handle.actor,count,saved?saved->bag_slots:0,saved?saved->bag_weight_g:0))return false;
@@ -41,7 +126,7 @@ bool CharacterDomain::create(uint64_t id,EntityId entity,const CharacterData* sa
                 !characters_.apply_resource_delta(handle.actor,"health",float(saved->hp-stats.value.resources.at("health"))))return false;
             if(saved->stamina&&(*saved->stamina>stats.value.effective_attributes.at("max_stamina")||
                 !characters_.apply_resource_delta(handle.actor,"stamina",float(*saved->stamina-stats.value.resources.at("stamina")))))return false;
-        }else if(inventory_.give(handle.actor,"nautilus_tool")!=inv::InventoryError::none||
+        }else if(inventory_.give(handle.actor,profile_.items.inventory.roles.tool)!=inv::InventoryError::none||
                  (starter&&(!inventory_.grant_starter_items(handle.actor)||!inventory_.equip_starter_main_hand(handle.actor))))return false;
         handle.wallet=economy_.create_wallet(saved?saved->gold:profile_.player_gold);
         return true;
@@ -71,10 +156,18 @@ std::vector<AssetChange> CharacterDomain::observe(const std::function<void()>& e
             break;
         }
     });
+    observed_=&changes;
     try{execute();}
-    catch(...){inventory_.set_mutation_sink({});throw;}
+    catch(...){observed_=nullptr;inventory_.set_mutation_sink({});throw;}
+    observed_=nullptr;
     inventory_.set_mutation_sink({});
     return changes;
+}
+void CharacterDomain::settle_quests(){
+    for(auto& [id,character]:records_){
+        if(quests_.settle(character,inventory_)&&observed_)
+            observed_->push_back({id,AssetWriteScope::character,"quest_pending"});
+    }
 }
 void CharacterDomain::release_assets(CharacterState& handle){
     inventory_.release_actor(handle.actor);
@@ -93,7 +186,7 @@ void CharacterDomain::renew_body(const CharacterState& character,EntityId actor)
     if(!old)throw std::logic_error("重生角色不存在");
     auto recovery=inventory_.release_for_respawn(actor);
     if(characters_.destroy(actor)!=ch::CharacterError::none||
-       characters_.create(actor,"nautilus_player",old.value.faction)!=ch::CharacterError::none)throw std::logic_error("重建角色失败");
+       characters_.create(actor,old.value.definition_id,old.value.faction)!=ch::CharacterError::none)throw std::logic_error("重建角色失败");
     inventory_.restore_after_respawn(actor,recovery);
 }
 CharacterData CharacterDomain::capture(uint64_t id)const{
@@ -101,25 +194,43 @@ CharacterData CharacterDomain::capture(uint64_t id)const{
     const auto stats=characters_.get_snapshot(handle.actor);
     if(!stats)throw std::logic_error("角色不存在");
     CharacterData data;data.entity_id=handle.actor;
+    data.definition_id=stats.value.definition_id;data.faction=stats.value.faction;
     data.gold=economy_.balance(handle.wallet);
     data.hp=stats.value.resources.at("health");data.stamina=stats.value.resources.at("stamina");
     data.collection_mask=static_cast<uint32_t>(handle.collection.capture().found);data.quickslots=handle.quickslots;
+    data.quest_rewards=handle.quest_rewards;
     inventory_.capture(handle.actor,data);
     return data;
 }
 void CharacterDomain::apply_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& next,bool validate_only){
-    if(change.category=="progression"){
-        for(const auto* kind:{"player","rabbit","beast"}){
-            if(!change.changed(std::string("progression.character.")+kind))continue;
-            auto candidate=load_character_template(root,kind);
-            if(!candidate||!valid_role(candidate.value)||candidate.value.id!="nautilus_"+std::string(kind)||
-               (validate_only?characters_.validate_config(candidate.value):characters_.apply_config(std::move(candidate.value)))!=ch::CharacterError::none)
-                throw std::runtime_error("角色模板无效");
+    if(change.changed("progression.character")||change.changed("progression.behaviors")||change.changed("progression.player_definition_id")){
+        auto candidates=load_actor_definitions(root);
+        for(const auto& [id,old]:profiles_){
+            // 已有实例的行为状态与能力授予不可在刷新过程中失效。
+            if(!candidates.contains(id))throw std::invalid_argument("不可在线移除角色定义："+id);
+            const auto& p=candidates.at(id).profile;
+            if(old.role!=p.role||old.appearance!=p.appearance||old.behavior.algorithm!=p.behavior.algorithm||old.innate_ability_id!=p.innate_ability_id)
+                throw std::invalid_argument("角色身份、外观、行为或能力变化需重启会话："+id);
+        }
+        double max_alert=0;
+        for(auto& [id,entry]:candidates){
+            max_alert=std::max(max_alert,entry.profile.behavior.alert_range_m);
+            if((validate_only?characters_.validate_config(entry.stats):characters_.apply_config(std::move(entry.stats)))!=ch::CharacterError::none)
+                throw std::runtime_error("角色模板不兼容："+id);
+            if(!validate_only)profiles_.at(id)=std::move(entry.profile);
+        }
+        if(!validate_only)max_alert_range_m_=max_alert;
+        if(!validate_only)player_definition_id_=load_section(root,"progression.player_definition_id").as<std::string>();
+    }else if(change.category=="activities"){
+        auto quests=QuestSystem::load(root,inventory_);
+        if(!validate_only){
+            quests_=std::move(quests);
+            for(auto& [id,character]:records_)character.checked_discoveries=UINT64_MAX;
         }
     }else if(change.category=="items"){
         inventory_.apply_template(root,next,CombatGeometry::load(root),validate_only);
     }else if(change.changed("trade.economy.shop")){
-        economy_.apply_prices(root,validate_only);
+        economy_.apply_prices(root,inventory_,validate_only);
     }
     if(!validate_only){
         profile_.bag_slots=next.bag_slots;

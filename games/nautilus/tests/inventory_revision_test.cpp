@@ -13,8 +13,8 @@ static void check_full_bag(const std::filesystem::path& root){
     namespace ch=gamekit::character;
     const auto config=load_game_config(root);
     ch::CharacterManager characters;
-    auto definition=load_character_template(root,"player");
-    CHECK(definition&&characters.register_template(std::move(definition.value))==ch::CharacterError::none);
+    auto definition=load_actor_definitions(root).at("nautilus_player");
+    CHECK(characters.register_template(std::move(definition.stats))==ch::CharacterError::none);
     constexpr ActorId actor=11;
     CHECK(characters.create(actor,"nautilus_player")==ch::CharacterError::none);
     InventorySystem inventory(characters,config);
@@ -76,7 +76,7 @@ int main(int argc,char** argv){
     const std::filesystem::path root=argv[1];
     check_full_bag(root);
     constexpr uint64_t character=11;
-    auto world=GameHost::create_local(root,42,character,22,NAUTILUS_FOREST,true);
+    auto world=GameHost::create_local(root,42,character,22,1,true);
     auto& scene=world->local_surface();
     auto revision=scene.inventory_revision();
     const auto inventory=scene.player_inventory();

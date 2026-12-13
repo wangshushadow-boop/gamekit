@@ -33,16 +33,13 @@ static Config parse_profile(const YAML::Node& n){
     Config c{1,number("radius"),number("sprint_speed"),number("crouch_speed"),number("jump_speed"),
         number("gravity"),number("charge_height"),number("turn_speed"),number("reach"),number("regrow"),
         number("rest"),number("melee_assist_range_m"),number("windup"),number("charge_speed"),
-        number("enemy_search_duration_s"),number("enemy_search_radius_m"),number("enemy_assist_range_m"),number("beast_alert_range_m"),number("beast_charge_start_m"),number("beast_leash_m"),number("beast_min_chase_duration_s"),number("beast_chase_speed_mps"),number("weapon_switch_s"),
+        number("enemy_search_duration_s"),number("enemy_search_radius_m"),number("enemy_assist_range_m"),number("weapon_switch_s"),
         integer("bag_slots"),integer("bag_weight_g"),integer("player_gold"),integer("merchant_gold"),
         integer("merchant_berries"),integer("merchant_seeds"),integer("merchant_slots"),integer("merchant_weight_g"),number("shop_reach"),number("resource_regrow_s"),
         number("player_radius_m"),number("tree_radius_m"),number("rock_radius_m"),number("house_radius_m"),number("table_radius_m"),number("chair_radius_m"),number("ship_radius_m"),
-        integer("starter_berries"),integer("starter_seeds"),integer("starter_wood"),integer("starter_stone"),integer("starter_benches"),integer("starter_cabins"),integer("starter_steel_tool"),integer("wild_rabbits"),integer("wild_beasts"),integer("starter_gear"),integer("bag_count"),number("dodge_duration_s"),number("dodge_distance_m")};
+        integer("starter_gear"),integer("bag_count"),number("dodge_duration_s"),number("dodge_distance_m")};
     if(c.weapon_switch_s<.04||c.weapon_switch_s>3)throw std::runtime_error("换装动作时长无效");
-    if(c.beast_chase_speed_mps<=0||c.beast_charge_start_m<=0||c.charge_speed<=0||
-       c.beast_charge_start_m>c.charge_speed*.8||c.beast_charge_start_m>=c.beast_alert_range_m||
-       c.beast_alert_range_m>=c.beast_leash_m)
-        throw std::runtime_error("壳角兽追击距离或速度非法");
+    if(c.charge_speed<=0)throw std::runtime_error("冲撞速度非法");
     c.hit_stun_s=number("hit_stun_s");c.hit_stun_cooldown_s=number("hit_stun_cooldown_s");
     c.knockback_m=number("knockback_m");c.knockback_s=number("knockback_s");
     c.guard_stun_s=number("guard_stun_s");c.stamina_regen_mps=number("stamina_regen_mps");
@@ -69,18 +66,26 @@ static Config parse_profile(const YAML::Node& n){
     c.perfect_guard_s=number("perfect_guard_s");
     c.perfect_guard_stun_s=number("perfect_guard_stun_s");
     c.perfect_counter_window_s=number("perfect_counter_window_s");
-    c.human_poise=number("human_poise");
-    c.rabbit_poise=number("rabbit_poise");
-    c.beast_poise=number("beast_poise");
     c.charge_poise_scale=number("charge_poise_scale");
     c.poise_recovery_per_s=number("poise_recovery_per_s");
+    const auto starter=n["starter_items"];
+    if(!starter.IsSequence())throw std::runtime_error("初始物资必须是列表");
+    std::unordered_set<std::string> ids;
+    for(const auto& row:starter){
+        if(!row.IsMap()||row.size()!=2||!row["id"].IsScalar()||!row["quantity"].IsScalar())
+            throw std::runtime_error("初始物资字段非法");
+        Config::StarterItem entry{row["id"].as<std::string>(),row["quantity"].as<uint32_t>()};
+        if(!entry.quantity||entry.id.empty()||!ids.insert(entry.id).second)
+            throw std::runtime_error("初始物资重复或数量无效："+entry.id);
+        c.starter_items.push_back(std::move(entry));
+    }
     c.starter_main_hand=n["starter_main_hand"].as<std::string>();
     if(c.starter_main_hand.empty()||c.starter_main_hand.size()>=64)throw std::runtime_error("初始主手物品 ID 非法");
     if(c.hit_stun_s<=0||c.hit_stun_cooldown_s<c.hit_stun_s||c.knockback_s<.02||c.knockback_s>c.hit_stun_s||
        c.knockback_m>5||c.counter_damage_scale<1||
        c.dodge_stamina<=0||c.dodge_invulnerable_s>c.dodge_duration_s||c.perfect_guard_s<=0||
        c.perfect_counter_window_s<c.counter_window_s||
-       c.human_poise<=0||c.rabbit_poise<=0||c.beast_poise<=0||c.charge_poise_scale<1||c.poise_recovery_per_s<=0)
+       c.charge_poise_scale<1||c.poise_recovery_per_s<=0)
         throw std::runtime_error("P3 战斗配置非法");
     const auto curve=n["dodge_curve"];
     if(!curve.IsSequence()||curve.size()<2||curve.size()>NAUTILUS_MOTION_CURVE_MAX||c.dodge_duration_s<=0||
@@ -93,9 +98,9 @@ static Config parse_profile(const YAML::Node& n){
         c.dodge_curve[i]=sample;
     }
     if(c.dodge_curve.front()!=0||c.dodge_curve.back()!=1)throw std::runtime_error("闪避曲线端点非法");
-    // 背包索引用有符号 32 位表示；快照角色数包含玩家和三只初始动物。
-    if(!c.bag_count||c.bag_count>INT32_MAX||uint64_t(c.wild_rabbits)+c.wild_beasts>UINT32_MAX-4)
-        throw std::runtime_error("角色数量或背包数量无法用接口字段表示");
+    // 背包索引用有符号 32 位表示。
+    if(!c.bag_count||c.bag_count>INT32_MAX)
+        throw std::runtime_error("背包数量无法用接口字段表示");
     if(c.schema_version!=1||c.radius<=0||c.gravity<=0||c.regrow<=0||c.rest<=0||c.melee_assist_range_m<=0||
         c.windup<=0||!c.bag_slots||!c.bag_weight_g||!c.merchant_slots||!c.merchant_weight_g||c.shop_reach<=0||c.resource_regrow_s<=0)
         throw std::runtime_error("世界配置非法");
@@ -105,7 +110,7 @@ static Config parse_profile(const YAML::Node& n){
 }
 
 // 玩家资产由宇宙拥有。这里只取首次生成星球时使用的世界字段。
-static constexpr const char* planet_keys[]={"radius","wild_rabbits","wild_beasts","merchant_gold","merchant_slots","merchant_weight_g","merchant_berries","merchant_seeds","tree_radius_m","rock_radius_m","house_radius_m","table_radius_m","chair_radius_m","ship_radius_m"};
+static constexpr const char* planet_keys[]={"radius","merchant_gold","merchant_slots","merchant_weight_g","merchant_berries","merchant_seeds","tree_radius_m","rock_radius_m","house_radius_m","table_radius_m","chair_radius_m","ship_radius_m"};
 // 各模块拥有自己的配置节点。只把模拟系统需要的标量组装成紧凑的只读参数。
 static YAML::Node profile_fields(const std::filesystem::path& root){
     YAML::Node fields;
@@ -124,20 +129,17 @@ static YAML::Node profile_fields(const std::filesystem::path& root){
     append("motion.physics",{"gravity","player_radius_m","tree_radius_m","rock_radius_m","house_radius_m",
         "table_radius_m","chair_radius_m","ship_radius_m"});
     append("behavior.ai.tuning",{"windup","charge_speed","enemy_search_duration_s","enemy_search_radius_m",
-        "enemy_assist_range_m","beast_alert_range_m","beast_charge_start_m","beast_leash_m","beast_min_chase_duration_s",
-        "beast_chase_speed_mps"});
+        "enemy_assist_range_m"});
     append("behavior.interaction",{"reach"});
-    append("runtime.spawn.population",{"rest","wild_rabbits","wild_beasts"});
+    fields["rest"]=load_section(root,"runtime.spawn.rest");
     append("battle.combat.tuning",{"melee_assist_range_m","attack_hold_threshold_s","attack_charge_max_s",
         "attack_prepare_min_s","attack_assist_angle_deg","attack_charge_damage_max","guard_stun_s","stamina_regen_mps",
         "counter_window_s","counter_damage_scale","dodge_stamina","attack_dodge_cancel_phase","step_dodge_duration_s",
         "step_dodge_distance_m","step_dodge_stamina","step_dodge_invulnerable_s","dodge_invulnerable_s",
         "sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stun_s","perfect_counter_window_s",
-        "human_poise","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s","hit_stun_s",
+        "charge_poise_scale","poise_recovery_per_s","hit_stun_s",
         "hit_stun_cooldown_s","knockback_m","knockback_s","weapon_switch_s"});
-    append("items.inventory.defaults",{"bag_count","bag_slots","bag_weight_g","starter_berries","starter_seeds",
-        "starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","starter_gear",
-        "starter_main_hand"});
+    append("items.inventory.defaults",{"bag_count","bag_slots","bag_weight_g","starter_items","starter_gear","starter_main_hand"});
     append("trade.economy.defaults",{"player_gold","merchant_gold","merchant_berries","merchant_seeds",
         "merchant_slots","merchant_weight_g","shop_reach"});
     return fields;
@@ -162,6 +164,15 @@ Config load_game_config(const std::filesystem::path& root,const std::string& gen
     }
     auto config=parse_profile(fields);
     config.industry=load_industry_config(root);
+    const auto roles=load_section(root,"items.inventory.roles");
+    if(!roles.IsMap()||roles.size()!=6)throw std::invalid_argument("物品用途配置非法");
+    std::unordered_set<std::string> used;
+    const auto role=[&](const char* key){
+        const auto id=roles[key].as<std::string>();
+        if(id.empty()||!used.insert(id).second)throw std::invalid_argument("物品用途引用为空或重复："+id);
+        return id;
+    };
+    config.items.inventory.roles={role("berry"),role("seed"),role("wood"),role("stone"),role("tool"),role("steel_tool")};
     const auto item=load_section(root,"items.inventory.consumable");
     auto& use=config.items.inventory.consumable;
     use.healing_item=item["healing_item"].as<std::string>();

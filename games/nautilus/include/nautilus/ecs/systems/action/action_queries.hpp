@@ -47,8 +47,8 @@ public:
     const AttackDefinition* entry_attack(const ActorRuntime& actor,uint32_t gear,bool heavy) const noexcept;
     ResolvedBinding binding_for(const ActorRuntime& actor,uint32_t main,uint32_t off,InputChannel channel)const noexcept{
         const auto result=ctx_.weapon_system_.binding(main,off,channel);
-        // 持有的真实装备决定武器能力；空手拳术只属于当前人形身体类型，不取决于控制者。
-        return result.gear==unarmed_gear&&actor.kind!=NAUTILUS_PLAYER?ResolvedBinding{}:result;
+        // 真实装备授予武器能力，未配置身体能力的战术角色空手时可用拳术。
+        return result.gear==unarmed_gear&&(actor.profile.behavior.algorithm!=AIBehavior::tactical||!actor.profile.innate_ability_id.empty())?ResolvedBinding{}:result;
     }
     ResolvedBinding binding(const ActorRuntime& actor,InputChannel channel)const noexcept{return binding_for(actor,worn(actor,0),worn(actor,1),channel);}
     uint32_t attack_gear(const ActorRuntime& actor,InputChannel channel=InputChannel::primary)const noexcept{

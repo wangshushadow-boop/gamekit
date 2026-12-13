@@ -56,7 +56,7 @@ int main(int argc,char** argv){
     Meeting meeting;
     GameHost host(argv[1]);
     CHECK(host.create_universe(1,42)&&host.define_scene({100,SceneKind::surface,true}));
-    CHECK(host.create_planet({7,42,NAUTILUS_FOREST,true})&&host.place_planet(7,{1,0,0,0}));
+    CHECK(host.create_planet({7,42,1,true})&&host.place_planet(7,{1,0,0,0}));
     host.start_host(argv[1],nullptr,nullptr,2);
     std::array<InstanceBinding,2> bindings;
     for(uint64_t id:{1u,2u}){

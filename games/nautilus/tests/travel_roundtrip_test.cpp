@@ -17,7 +17,7 @@ const std::string key_a(64,'a'),key_b(64,'b');
 
 void prepare(GameHost& host){
     CHECK(host.create_universe(1,42)&&host.define_scene({10,SceneKind::surface,true}));
-    CHECK(host.create_planet({7,42,NAUTILUS_FOREST,true})&&host.place_planet(7,{1}));
+    CHECK(host.create_planet({7,42,1,true})&&host.place_planet(7,{1}));
     for(auto id:{101u,102u})CHECK(host.create_instance(id,10)&&host.mount_instance(id,{1,7}));
     CHECK(host.set_spawn(1,101)&&host.define_scene({20,SceneKind::space}));
     CHECK(host.create_instance(200,20)&&host.mount_instance(200,{1}));

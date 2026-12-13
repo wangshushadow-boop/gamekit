@@ -1,3 +1,4 @@
+#include "building_ids.hpp"
 #include "nautilus/nautilus_api.h"
 #include <yaml-cpp/yaml.h>
 #include <cmath>
@@ -113,7 +114,7 @@ uint64_t public_planet(nautilus_context* ctx) {
 }
 
 void warehouse(nautilus_context* ctx) {
-    const auto id = build(ctx, NAUTILUS_WAREHOUSE);
+    const auto id = build(ctx, test_buildings::warehouse);
     const auto berries = stack(ctx, "nautilus_berry");
     CHECK(berries.quantity >= 3 && state(ctx, id).capacity > 0);
     CHECK(nautilus_facility_action(ctx, id, NAUTILUS_DEPOSIT, berries.id, 3) == NAUTILUS_OK);
@@ -233,21 +234,24 @@ void tune_production(nautilus_context* ctx,uint64_t plot,const std::filesystem::
     CHECK(before.size()==2);
     CHECK(update(2,true)==NAUTILUS_OK);
     CHECK(update(0)!=NAUTILUS_OK);
-    auto bench=rules["construction"]["buildings"][0];
-    const double radius=bench["radius_m"].as<double>();
-    bench["radius_m"]=radius+0.1;
-    CHECK(update(2)!=NAUTILUS_OK);
-    bench["radius_m"]=radius;
+    CHECK(nautilus_apply_section(ctx,"definitions.buildings[1].radius_m","0.75",0)==NAUTILUS_CONFIG_ERROR);
+    CHECK(nautilus_apply_section(ctx,"definitions.buildings[4].production.recipe","missing",0)==NAUTILUS_CONFIG_ERROR);
+    CHECK(nautilus_apply_section(ctx,"definitions.buildings[4].production.queue_capacity","8",0)==NAUTILUS_CONFIG_ERROR);
+    CHECK(nautilus_apply_section(ctx,"definitions.recipes[farm_crop].duration_ms","0",0)==NAUTILUS_CONFIG_ERROR);
+    CHECK(nautilus_apply_section(ctx,"definitions.recipes[farm_crop].inputs[0].item","nautilus_unknown",0)==NAUTILUS_CONFIG_ERROR);
     CHECK(jobs().back().ready_at_ms==before.back().ready_at_ms);
     CHECK(update(2)==NAUTILUS_OK);
+    // 修改配方只作用于新任务，已排队的任务继续使用原计划。
+    CHECK(nautilus_apply_section(ctx,"definitions.recipes[farm_crop].duration_ms","24000",0)==NAUTILUS_OK);
     CHECK(nautilus_facility_action(ctx,plot,NAUTILUS_START_JOB,0,0)==NAUTILUS_OK);
     const auto after=jobs();
     CHECK(after.size()==3&&after[0].ready_at_ms<before[0].ready_at_ms);
     for(size_t i=1;i<after.size();++i){
         CHECK(after[i].started_at_ms==after[i-1].ready_at_ms);
-        CHECK(after[i].ready_at_ms-after[i].started_at_ms==15000);
+        CHECK(after[i].ready_at_ms-after[i].started_at_ms==(i==1?15000:12000));
     }
     CHECK(update(1)==NAUTILUS_OK);
+    CHECK(nautilus_apply_section(ctx,"definitions.recipes[farm_crop].duration_ms","30000",0)==NAUTILUS_OK);
     CHECK(jobs().back().ready_at_ms>after.back().ready_at_ms);
     for(size_t i=2;i>0;--i)
         CHECK(nautilus_facility_action(ctx,plot,NAUTILUS_CANCEL_JOB,after[i].job_id,0)==NAUTILUS_OK);
@@ -256,8 +260,41 @@ void tune_production(nautilus_context* ctx,uint64_t plot,const std::filesystem::
     fs::remove(staging);
 }
 
+void shared_recipes(const std::filesystem::path& root){
+    namespace fs=std::filesystem;
+    const auto fixture=fs::temp_directory_path()/("nautilus-buildings-"+std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count()));
+    CHECK(fs::create_directory(fixture));
+    fs::copy(root/"config",fixture/"config",fs::copy_options::recursive);
+    const auto path=fixture/"config/definitions/buildings/buildings.yaml";
+    auto source=YAML::LoadFile(path.string());
+    auto rows=source["definitions"];
+    // 自定义家园无需长椅、小屋，两个设施可以共用套件和生产配方。
+    YAML::Node custom(YAML::NodeType::Sequence);
+    for(auto row:rows)if(row["abstract"].as<bool>(false)||row["id"].as<uint32_t>()==test_buildings::farmland)
+        custom.push_back(row);
+    custom.push_back(YAML::Load("{id: 407, extends: 4, name: 新灵田}"));
+    source["definitions"]=custom;
+    CHECK(std::ofstream(path)<<source);
+    nautilus_context* raw=nullptr;
+    CHECK(nautilus_create_universe(fixture.string().c_str(),42,11,home_planet,1,1,&raw)==NAUTILUS_OK);
+    std::unique_ptr<nautilus_context,decltype(&nautilus_destroy)> ctx(raw,nautilus_destroy);
+    uint32_t kinds[2]{},written=0;
+    CHECK(nautilus_get_build_kinds(raw,kinds,2,&written)==NAUTILUS_OK&&written==2&&kinds[0]==4&&kinds[1]==407);
+    CHECK(nautilus_apply_section(raw,"definitions.recipes[farm_crop].outputs[0].quantity","5",0)==NAUTILUS_OK);
+    for(auto kind:kinds){
+        nautilus_home_process process{};
+        CHECK(nautilus_get_home_process(raw,kind,&process)==NAUTILUS_OK&&process.output_count==5);
+    }
+    const auto id=build(raw,407);
+    CHECK(nautilus_facility_action(raw,id,NAUTILUS_START_JOB,0,0)==NAUTILUS_OK);
+    CHECK(state(raw,id).output_count==5);
+    ctx.reset();
+    fs::remove_all(fixture);
+}
+
 void production(nautilus_context* ctx,const std::filesystem::path& root) {
-    const auto plot = build(ctx, NAUTILUS_FARMLAND);
+    const auto plot = build(ctx, test_buildings::farmland);
     CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_START_JOB, 0, 0) == NAUTILUS_OK);
     CHECK(state(ctx, plot).phase == 1 && state(ctx, plot).remaining_ms > 0);
     tune_production(ctx,plot,root);
@@ -278,7 +315,7 @@ void production(nautilus_context* ctx,const std::filesystem::path& root) {
     CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_CLAIM_JOB, crop, 0) != NAUTILUS_OK);
     CHECK(nautilus_remove_building(ctx, plot) == NAUTILUS_OK);
 
-    const auto furnace = build(ctx, NAUTILUS_FURNACE);
+    const auto furnace = build(ctx, test_buildings::furnace);
     CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_START_JOB, 0, 0) == NAUTILUS_OK);
     CHECK(state(ctx, furnace).phase == 1);
     CHECK(nautilus_facility_action(ctx, furnace, NAUTILUS_CLAIM_JOB, state(ctx, furnace).job_id, 0) == NAUTILUS_NOT_READY);
@@ -304,8 +341,9 @@ void production(nautilus_context* ctx,const std::filesystem::path& root) {
 
 int main(int argc, char** argv) {
     CHECK(argc == 2);
+    shared_recipes(argv[1]);
     nautilus_context* raw = nullptr;
-    CHECK(nautilus_create_universe(argv[1], 42, 11, home_planet, NAUTILUS_FOREST, 1, &raw) == NAUTILUS_OK);
+    CHECK(nautilus_create_universe(argv[1], 42, 11, home_planet, 1, 1, &raw) == NAUTILUS_OK);
     std::unique_ptr<nautilus_context, decltype(&nautilus_destroy)> ctx(raw, nautilus_destroy);
     warehouse(ctx.get());
     production(ctx.get(),argv[1]);

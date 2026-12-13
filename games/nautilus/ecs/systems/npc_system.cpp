@@ -79,7 +79,7 @@ static EntityId select_target_id(const ai::Rule& rule,std::span<const ai::Candid
     require(ai::select_target(rule,candidates,result)==AI_OK,"AI target selection");
     return result.id;
 }
-uint32_t NpcSystem::choose_rabbit_action(bool food_available,bool follow_available) const{
+uint32_t NpcSystem::choose_forage_action(bool food_available,bool follow_available) const{
     // 跟随优先于觅食，没有可选行为时返回 0，表示待机。
     const std::array<ai::ActionOption,2> options{{
         {1, food_available ? 1u : 0u, 1, 0},
@@ -194,16 +194,16 @@ static void plan_move(ActorRuntime& actor,Vec3 direction,double speed,double dt,
     double limit=std::numeric_limits<double>::infinity(),MotionSource source=MotionSource::locomotion){
     actor.autonomous_motion={source,direction,speed*dt,dt,limit,false,avoid};
 }
-bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
+bool NpcSystem::update_pursuit(NpcStep& step,size_t index,double dt){
     auto& beast=step.actors[index];
-    const auto& c=step.config;
+    const auto& c=beast.profile.behavior;
     if(beast.behavior.mode==NAUTILUS_RETURN){
         beast.ai.perceived=false;
         const double home_distance=step.spatial.distance(beast.pose.p,beast.spawn.nest.p);
         if(home_distance<=.3){
             beast.set_mode(NAUTILUS_IDLE);
         }else{
-            plan_move(beast,toward(beast.pose.p,beast.spawn.nest.p),c.beast_chase_speed_mps,dt,true,home_distance);
+            plan_move(beast,toward(beast.pose.p,beast.spawn.nest.p),c.chase_speed_mps,dt,true,home_distance);
         }
         return true;
     }
@@ -218,7 +218,7 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
         beast.set_mode(NAUTILUS_RETURN);return true;
     }
     if(!target||beast.behavior.mode==NAUTILUS_IDLE){
-        target=step.actors.find(acquire_enemy(step,beast,c.beast_alert_range_m,enemy_rule_));
+        target=step.actors.find(acquire_enemy(step,beast,c.alert_range_m,enemy_rule_));
     }
     if(!target){beast.ai.perceived=false;return false;}
     const auto& enemy=*target;
@@ -230,27 +230,27 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
     step.profiler.perception();beast.schedule.last_perception_tick=step.tick;
     beast.ai.player_visible=beast.behavior.mode==NAUTILUS_IDLE||sees(step,beast,enemy.pose.p);
     beast.ai.perceived=true;beast.ai.observed_player=enemy.id;
-    const bool may_disengage=minimum_chase_elapsed(step,beast.ai.pursuit,c.beast_min_chase_duration_s);
+    const bool may_disengage=minimum_chase_elapsed(step,beast.ai.pursuit,c.min_chase_duration_s);
     if(!beast.ai.player_visible){
         beast.ai.pursuit.blocked_since.reset();
         if(beast.behavior.mode==NAUTILUS_IDLE)return false;
         Vec3 move{};
-        if(!search(step,beast,c.beast_leash_m,may_disengage,move))
+        if(!search(step,beast,c.leash_m,may_disengage,move))
             beast.set_mode(NAUTILUS_RETURN);
         else if(dot(move,move)>.1){
-            plan_move(beast,move,c.beast_chase_speed_mps,dt,true);
+            plan_move(beast,move,c.chase_speed_mps,dt,true);
         }
         return true;
     }
     const auto player=enemy.pose.p;
     const double gap=step.spatial.distance(beast.pose.p,player);
-    if(may_disengage&&gap>c.beast_leash_m+1e-9){
+    if(may_disengage&&gap>c.leash_m+1e-9){
         beast.ai.record_disengage("与目标间距超过脱战距离");
         beast.set_mode(NAUTILUS_RETURN);
         return true;
     }
     observe(step,beast.ai.pursuit,enemy);
-    if(gap<=c.beast_charge_start_m){
+    if(gap<=c.charge_start_m){
         beast.set_mode(NAUTILUS_CHASE);beast.ai.target_id=enemy.id;
         beast.ai.pursuit.blocked_since.reset();
         step.profiler.decision();prepare(AIController::attack(beast.id,enemy.id),step.effects);
@@ -262,10 +262,10 @@ bool NpcSystem::update_beast_pursuit(NpcStep& step,size_t index,double dt){
             if(beast.motion_feedback.moved)blocked.reset();
             else if(!blocked)blocked=step.tick?step.tick-1:0;
         }
-        if(blocked&&may_disengage&&double(step.tick-*blocked)*motion_step_s>=c.enemy_search_duration_s){
+        if(blocked&&may_disengage&&double(step.tick-*blocked)*motion_step_s>=step.config.enemy_search_duration_s){
             beast.ai.record_disengage("追击持续受阻");beast.set_mode(NAUTILUS_RETURN);return true;
         }
-        plan_move(beast,toward(beast.pose.p,player),c.beast_chase_speed_mps,dt,true,gap,MotionSource::approach);
+        plan_move(beast,toward(beast.pose.p,player),c.chase_speed_mps,dt,true,gap,MotionSource::approach);
     }
     return true;
 }
@@ -275,7 +275,7 @@ static Vec3 roam_goal(NpcStep& step,ActorRuntime& a){
     if(a.ai.roam_tick&&step.tick<a.ai.roam_tick)return a.ai.roam_goal;
     std::minstd_rand rng(static_cast<uint32_t>(step.tick+a.id*7919));
     const auto random=[&](){return double(rng())/rng.max();};
-    const double radius=a.kind==NAUTILUS_RABBIT?4.:a.kind==NAUTILUS_BEAST?7.:10.;
+    const double radius=a.profile.behavior.roam_radius_m;
     a.ai.roam_tick=step.tick+100+rng()%125;
     a.ai.roam_goal=a.pose.p;
     for(int i=0;i<12;++i){
@@ -294,7 +294,7 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
     const auto elapsed=[&](uint64_t last,double seconds){return !last||double(step.tick-last)*motion_step_s+1e-9>=seconds;};
     step.actors.each<AIState>([&](ActorRuntime& a,AIState& ai){
         // 普通动物仍使用原轻量自身能力，不为其分配人形能力查询及库存状态。
-        if(a.kind!=NAUTILUS_PLAYER||a.behavior.mode==NAUTILUS_REST)return;
+        if(a.profile.behavior.algorithm!=AIBehavior::tactical||a.behavior.mode==NAUTILUS_REST)return;
         if(is_innate_action(a.action.state.body().id()))return;
         const auto options=step.effects.ability_options(step.effects.user,a,0);
         const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
@@ -415,9 +415,9 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         ActorInputController::set_motion(a,move,face,action);
     });
 }
-void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt,FarUpdateBudget& updates){
+void NpcSystem::collect_roaming_intent(NpcStep& step,size_t index,double dt,FarUpdateBudget& updates){
     auto& a=step.actors[index];
-    if(!a.present()||a.kind==NAUTILUS_PLAYER||a.behavior.mode==NAUTILUS_REST)return;
+    if(!a.present()||a.profile.behavior.algorithm==AIBehavior::tactical||a.profile.behavior.algorithm==AIBehavior::idle||a.behavior.mode==NAUTILUS_REST)return;
     a.autonomous_motion={};
     if(a.ai.target_id&&!a.ai.pursuit.started)a.ai.pursuit.started=step.tick;
     if(step.status_rules.hit_stun_pauses&&a.reaction.staggered())return;
@@ -432,10 +432,10 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt,FarUp
         if(!updates.admit(overdue)){++far_deferred_;return;}
         ++far_updates_;idle_dt=dt*a.schedule.idle_steps;a.schedule.idle_steps=0;
     }else a.schedule.idle_steps=0;
-    if(step.abilities.resolve(a.kind,0,false).innate&&update_beast_pursuit(step,index,dt))return;
+    if(a.profile.behavior.algorithm==AIBehavior::pursuit&&update_pursuit(step,index,dt))return;
     if(a.behavior.mode==NAUTILUS_IDLE){
         auto goal=roam_goal(step,a);
-        if(a.kind==NAUTILUS_RABBIT){
+        if(a.profile.behavior.algorithm==AIBehavior::forage){
             // 感知与决策可能跨步，缓存只保存实体编号，每次使用前在所属实例重新定位。
             const auto& grid=step.spatial.cells();
             const auto food_slot=a.ai.food?grid.payload(*a.ai.food,Layer::bush):std::nullopt;
@@ -460,13 +460,13 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt,FarUp
                 candidates.reserve(ids.size());
                 for(auto k:ids){
                     const auto& bush=step.bushes[k];
-                    if(bush.ready>0||(!a.spawn.home_rabbit&&step.spatial.distance(a.spawn.nest.p,bush.p)>=12))continue;
+                    if(bush.ready>0||(!a.spawn.companion&&step.spatial.distance(a.spawn.nest.p,bush.p)>=12))continue;
                     observe(bush.id,bush.p,forage_rule_,0);
                 }
                 const auto food=select_target_id(forage_rule_,candidates);
                 a.ai.food=food?std::optional<EntityId>(food):std::nullopt;
                 a.ai.follow=0;
-                if(a.spawn.home_rabbit&&step.friendship){
+                if(a.spawn.companion&&step.friendship){
                     candidates.clear();
                     for(auto i:step.spatial.actors_near(a.pose.p,follow_rule_.radius_m,step.actors.size())){
                         const auto& player=step.actors[i];
@@ -477,7 +477,7 @@ void NpcSystem::collect_animal_intent(NpcStep& step,size_t index,double dt,FarUp
             }
             if(fresh||due(step,a,false)){
                 step.profiler.decision();a.schedule.last_decision_tick=step.tick;
-                a.ai.action=choose_rabbit_action(a.ai.food.has_value(),a.ai.follow!=0);
+                a.ai.action=choose_forage_action(a.ai.food.has_value(),a.ai.follow!=0);
                 a.ai.goal_valid=true;
             }
             if(a.ai.action==1&&a.ai.food){

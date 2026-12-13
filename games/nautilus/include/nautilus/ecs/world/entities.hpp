@@ -55,8 +55,8 @@ public:
         for(auto id:state.resource_ids)if(!restore(id,EntityKind::resource,owner))return false;
         for(auto b:state.bushes)if(!restore(b.id,EntityKind::bush,owner))return false;
         for(auto b:state.buildings)if(!restore(b.id,EntityKind::building,owner))return false;
-        for(auto actor:state.spawns){
-            if(actor.kind!=EntityKind::npc&&actor.kind!=EntityKind::monster&&actor.kind!=EntityKind::animal)return false;
+        for(const auto& actor:state.spawns){
+            if(actor.kind!=EntityKind::npc&&actor.kind!=EntityKind::monster&&actor.kind!=EntityKind::animal&&actor.kind!=EntityKind::boss)return false;
             if(!restore(actor.id,actor.kind,owner))return false;
         }
         for(const auto& job:state.production_history)if(job.building_id>=restore_limit_)return false;
@@ -68,11 +68,6 @@ private:
     EntityId next_;
     EntityId restore_limit_;
 };
-inline EntityKind generated_kind(uint32_t kind){
-    if(kind==NAUTILUS_RABBIT)return EntityKind::animal;
-    if(kind==NAUTILUS_BEAST)return EntityKind::monster;
-    return EntityKind::npc;
-}
 using WorldEntities=std::shared_ptr<EntityRegistry>;
 // 场景持有固定实例的写入能力。候选场景未发布就退出时，撤销本次新建的实体。
 class SceneEntities {
@@ -80,7 +75,8 @@ class SceneEntities {
         WorldEntities registry;
         uint64_t owner;
         bool staging=true,restoring=false;
-        std::vector<SpawnIdentity> created,spawns;
+        std::vector<std::pair<EntityId,EntityKind>> created;
+        std::vector<SpawnIdentity> spawns;
         size_t cursor=0;
         std::array<EntityId,NAUTILUS_GENERATED_RESOURCES> resources{};
         EntityId first_bush=0;
@@ -107,17 +103,17 @@ public:
         if(kind==EntityKind::character||kind==EntityKind::drop)throw std::invalid_argument("跨实例实体由宿主创建");
         if(s.staging)s.created.push_back({0,kind});
         auto id=s.registry->create(kind,s.owner);
-        if(s.staging)s.created.back().id=id;
+        if(s.staging)s.created.back().first=id;
         return id;
     }
     // 初始化生成区时即按原始地物编号入格。玩家种植的果丛在生成角色之后恢复。
     EntityId initial_bush()const{return restoring()?state_->first_bush:spawn(EntityKind::bush);}
     EntityId resource(size_t i)const{return restoring()?state_->resources.at(i):spawn(EntityKind::resource);}
-    EntityId actor(EntityKind kind)const{
+    const SpawnIdentity* restored_actor(EntityKind kind,const std::string& definition_id)const{
         auto& s=*state_;
-        if(!restoring())return spawn(kind);
-        if(s.cursor>=s.spawns.size()||s.spawns[s.cursor].kind!=kind)throw std::runtime_error("生成角色身份不匹配");
-        return s.spawns[s.cursor++].id;
+        if(!restoring())return nullptr;
+        if(s.cursor>=s.spawns.size()||s.spawns[s.cursor].kind!=kind||s.spawns[s.cursor].definition_id!=definition_id)throw std::runtime_error("生成角色身份不匹配");
+        return &s.spawns[s.cursor++];
     }
     void validate()const{
         if(state_->cursor!=state_->spawns.size())throw std::runtime_error("生成角色数量不匹配");

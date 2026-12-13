@@ -44,7 +44,7 @@ void ActorPrediction::sync_targets(std::span<const PredictedTargetFact> visible)
         if(!actors_.find(row.id))same=false;
     }
     const auto update=[](ActorRuntime& remote,const PredictedTargetFact& row){
-        remote.kind=row.kind;remote.behavior.mode=row.mode;
+        remote.profile.appearance=row.kind;remote.behavior.mode=row.mode;
         static_cast<MotionBodyState&>(remote)=row.body;
     };
     if(same&&actors_.size()==known.size()+1){

@@ -1,3 +1,4 @@
+#include "building_ids.hpp"
 #include "nautilus/surface/spatial_rules.hpp"
 #include "local_game.hpp"
 #include "nautilus/ecs/systems/actor_simulation.hpp"
@@ -122,7 +123,7 @@ void check_building_collision(LocalGame& home,const char* root){
     // 建筑变化和台阶使用正式场景，不再构造另一份假的权威世界。
     home.grant_starter_items();
     Comparison h(home,root);
-    check(home->place_building(NAUTILUS_BENCH,0)==NAUTILUS_PLACED,"place bench");
+    check(home->place_building(test_buildings::bench,0)==NAUTILUS_PLACED,"place bench");
     h.walk({0,0,-1},60);
     check(h.foot.z>-2.2,"bench must block");
     const auto blocked=h.predicted.p;

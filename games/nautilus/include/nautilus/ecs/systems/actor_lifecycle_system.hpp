@@ -12,15 +12,13 @@ public:
         SurfaceCombatExecutor& combat,SpatialSystem& spatial,const WorldSystem& world,CharacterDomain* domain=nullptr)
         :config_(config),planet_(planet),actors_(actors),characters_(characters),inventory_system_(inventory),
          combat_executor_(combat),spatial_system_(spatial),world_(world),domain_(domain){}
-    void initialize_actors();
-    void spawn_wildlife();
-    void spawn_combatants(const std::filesystem::path& root,const std::string& yaml={});
+    void capture(PlanetProgress& out)const;
+    void spawn_actors(const std::string& yaml);
     void respawn(size_t index);
 private:
     void append_actor(ActorRuntime actor);
     std::optional<Pose> random_combatant_pose(uint32_t salt,bool nearby) const;
     bool safe_spawn(Vec3 p) const;
-    uint64_t create_actor(uint32_t kind,std::string_view faction={});
     double distance(Vec3 a,Vec3 b)const{return spatial_system_.distance(a,b);}
     double resource_radius(uint32_t kind)const noexcept{return spatial_system_.resource_radius(kind);}
     const Config& config_;

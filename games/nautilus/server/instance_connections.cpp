@@ -31,7 +31,7 @@ void write_session(Projection& out,const InstanceConnection& p,const GameHost& u
             const auto& planet=entry.data;
             out.map([&]{
                 out.field("id",planet.planet_id);out.field("x",planet.x);out.field("y",planet.y);out.field("z",planet.z);
-                out.field("style",planet.style);out.field("seed",planet.seed);
+                out.field("style",planet.style);out.field("planet_type_id",planet.planet_type_id);out.field("seed",planet.seed);
             });
         }
     });

@@ -7,6 +7,7 @@
 #include <limits>
 #include "nautilus/spatial/scene_grid.hpp"
 #include "nautilus/core/system_scheduler.hpp"
+#include "nautilus/rules/config_document.hpp"
 #include <unordered_set>
 
 using namespace nautilus;
@@ -139,7 +140,7 @@ namespace {
 bool finite(Vec3 p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z);}
 bool positive(double x){return std::isfinite(x)&&x>0;}
 bool obstacle(const nautilus_motion_obstacle& v){return valid_unit(v.p)&&positive(v.radius);}
-bool collider(const nautilus_motion_collider& v){return finite(v.base)&&valid_unit(v.up)&&positive(v.radius)&&positive(v.height)&&v.kind<=NAUTILUS_BEAST&&v.mode<=NAUTILUS_RETURN&&v.attackable<=1;}
+bool collider(const nautilus_motion_collider& v){return finite(v.base)&&valid_unit(v.up)&&positive(v.radius)&&positive(v.height)&&v.kind<=NAUTILUS_APPEARANCE_BEAST&&v.mode<=NAUTILUS_RETURN&&v.attackable<=1;}
 template<class T,class Check>bool valid_rows(const T* rows,uint32_t n,Check check){
     return n==0||(rows&&std::all_of(rows,rows+n,check));
 }
@@ -193,7 +194,10 @@ nautilus_error nautilus_motion_scene_world(nautilus_motion_scene* s,const nautil
 nautilus_error nautilus_motion_scene_load_rules(nautilus_motion_scene* scene,const char* root,uint64_t revision){
     if(!scene||!root||!revision)return NAUTILUS_INVALID_ARGUMENT;
     try{
-        auto next=std::make_unique<SurfaceRuleBundle>(std::filesystem::u8path(root),scene->radius,revision);
+        const auto path=std::filesystem::path(reinterpret_cast<const char8_t*>(root));
+        const auto documents=load_documents(path);
+        ConfigScope scope(path,documents);
+        auto next=std::make_unique<SurfaceRuleBundle>(path,scene->radius,revision);
         scene->prediction.reset();
         scene->gravity=next->config.gravity;
         scene->rules=std::move(next);
@@ -265,7 +269,7 @@ nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,
                 [](void* u,ActorRuntime& actor,const MotionStep& motion,double dt){
                     auto& s=*static_cast<nautilus_motion_scene*>(u);
                     const auto& rules=s.prediction->rules;
-                    const auto body=rules.geometry.body(actor.kind);
+                    const auto body=rules.geometry.body(actor.profile.appearance);
                     apply_surface_launch(actor,motion.launch_velocity);
                     return s.collision.step(actor,actor.jump_motion.air_jump_ready_,rules.config.player_radius_m,body.height,
                         motion.delta,dt,true,s.gravity,s.actors);

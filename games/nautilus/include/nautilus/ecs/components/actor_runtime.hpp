@@ -2,6 +2,7 @@
 
 #include "gamekit/actor/runtime.hpp"
 #include "nautilus/ecs/components/ai.hpp"
+#include "nautilus/ecs/components/actor_profile.hpp"
 #include "nautilus/ecs/components/character.hpp"
 #include "nautilus/ecs/components/lifecycle.hpp"
 #include "nautilus/ecs/components/input.hpp"
@@ -16,7 +17,7 @@ using gamekit::actor::ControllerKind;
 
 // ActorWorld 的连续行。实体身份和控制权由 Actor 注册表维护。
 struct ActorRuntime : gamekit::actor::Runtime, MotionState {
-    uint32_t kind=NAUTILUS_PLAYER;
+    ActorProfile profile;
     SpawnState spawn;
     BehaviorState behavior;
     ScheduleState schedule;

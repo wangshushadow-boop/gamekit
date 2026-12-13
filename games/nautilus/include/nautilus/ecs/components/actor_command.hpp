@@ -42,6 +42,12 @@ inline constexpr bool is_heavy_command(uint32_t command)noexcept{return command=
 inline constexpr uint32_t actor_internal_command_base=1000;
 inline constexpr uint32_t actor_switch_command=actor_internal_command_base+1; // locked_id 字段用于具体物品实例
 inline constexpr uint32_t actor_cancel_ability_command=actor_internal_command_base+2; // 内部取消尚未提交的蓄力
+// 输入队列和预测快照共用命令范围。套件制作和放置使用独立的建筑接口。
+inline constexpr bool valid_actor_command(uint32_t kind)noexcept{
+    return kind<=NAUTILUS_GATHER_STONE||(kind>=NAUTILUS_REMOVE_BUILDING&&kind<=NAUTILUS_DODGE_FORWARD)||
+        (kind>=NAUTILUS_HEAVY_ATTACK&&kind<=NAUTILUS_SECONDARY_HEAVY_ATTACK)||
+        kind==actor_switch_command||kind==actor_cancel_ability_command;
+}
 // 自身能力阶段使用动作域编号，和 NPC 行为编号无关。
 inline constexpr uint32_t innate_windup_action=1100,innate_contact_action=1101,
     innate_recovery_action=1102,innate_interrupted_action=1103;

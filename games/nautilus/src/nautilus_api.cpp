@@ -26,10 +26,10 @@ static_assert(sizeof(gamekit_surface_motion_result)==56 && offsetof(gamekit_surf
 static_assert(sizeof(nautilus_actor)==80 && offsetof(nautilus_actor,id)==48 && offsetof(nautilus_actor,kind)==68);
 static_assert(sizeof(nautilus_snapshot)==128 && offsetof(nautilus_snapshot,dodge_phase)==120);
 static_assert(sizeof(nautilus_shop_state)==80);
-static_assert(sizeof(nautilus_resource)==48 && sizeof(nautilus_building)==64 && sizeof(nautilus_home_state)==56);
+static_assert(sizeof(nautilus_resource)==48 && sizeof(nautilus_building)==64 && sizeof(nautilus_home_state)==40);
 static_assert(sizeof(nautilus_build_option)==80 && sizeof(nautilus_facility_state)==80);
 static_assert(sizeof(nautilus_home_process)==152 && offsetof(nautilus_home_process,input_name)==24);
-static_assert(sizeof(nautilus_planet_state)==32 && sizeof(nautilus_terrain_sample)==8);
+static_assert(sizeof(nautilus_planet_state)==36 && sizeof(nautilus_terrain_sample)==8);
 static_assert(sizeof(nautilus_planet_record)==56 && sizeof(nautilus_universe_state)==40 && sizeof(nautilus_weather_state)==48);
 static_assert(sizeof(nautilus_bush)==40 && sizeof(nautilus_event)==16);
 static_assert(sizeof(nautilus_player_attributes)==32);
@@ -213,7 +213,7 @@ nautilus_error nautilus_apply_rules(nautilus_context* c,const char* root,const c
     if(!c||!root||!path)return NAUTILUS_INVALID_ARGUMENT;
     try{
         c->tuning_error.clear();
-        c->host->apply_rules(std::filesystem::u8path(root),path,validate_only!=0);
+        c->host->apply_rules(std::filesystem::path(reinterpret_cast<const char8_t*>(root)),path,validate_only!=0);
         return NAUTILUS_OK;
     }catch(const std::exception& e){c->tuning_error=e.what();return NAUTILUS_CONFIG_ERROR;}
 }
@@ -285,7 +285,7 @@ nautilus_error nautilus_get_build_kinds(const nautilus_context* c,uint32_t* out,
     if(!c||!written||(!out&&capacity))return NAUTILUS_INVALID_ARGUMENT;
     return guard([&]()->nautilus_error{const auto& rows=c->active()->building_definitions();*written=static_cast<uint32_t>(rows.size());
         if(!out)return NAUTILUS_OK;if(capacity<rows.size())return NAUTILUS_BUFFER_TOO_SMALL;
-        for(size_t i=0;i<rows.size();++i)out[i]=rows[i].kind;return NAUTILUS_OK;});
+        for(size_t i=0;i<rows.size();++i)out[i]=rows[i].id;return NAUTILUS_OK;});
 }
 nautilus_error nautilus_get_build_option(const nautilus_context* c,uint32_t kind,nautilus_build_option* out){
     if(!c||!out)return NAUTILUS_INVALID_ARGUMENT;
@@ -378,11 +378,11 @@ nautilus_error nautilus_get_resources(const nautilus_context* c,nautilus_resourc
     return guard([&]{auto rows=c->active()->resources();if(rows.size()>capacity)return NAUTILUS_BUFFER_TOO_SMALL;
         std::copy(rows.begin(),rows.end(),out);return NAUTILUS_OK;});
 }
-nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,uint32_t starter_kit,nautilus_context** out){
-    if(!root||!*root||!out||!player_id||!planet_id||starter_kit>1||style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)return NAUTILUS_INVALID_ARGUMENT;
+nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t planet_type_id,uint32_t starter_kit,nautilus_context** out){
+    if(!root||!*root||!out||!player_id||!planet_id||starter_kit>1)return NAUTILUS_INVALID_ARGUMENT;
     try{
-        auto c=std::make_unique<nautilus_context>();c->root=std::filesystem::u8path(root);
-        c->host=nautilus::GameHost::create_local(c->root,seed,player_id,planet_id,style,starter_kit!=0);
+        auto c=std::make_unique<nautilus_context>();c->root=std::filesystem::path(reinterpret_cast<const char8_t*>(root));
+        c->host=nautilus::GameHost::create_local(c->root,seed,player_id,planet_id,planet_type_id,starter_kit!=0);
         *out=c.release();return NAUTILUS_OK;
     }catch(const std::bad_alloc&){return NAUTILUS_INTERNAL_ERROR;}catch(...){return NAUTILUS_CONFIG_ERROR;}
 }

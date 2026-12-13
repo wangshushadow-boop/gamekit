@@ -27,6 +27,7 @@ set(NAUTILUS_SOURCES
     ecs/systems/npc_system.cpp
     ecs/systems/player_assets.cpp
     ecs/systems/player_view.cpp
+    ecs/systems/quest_system.cpp
     ecs/systems/quickslots.cpp
     ecs/systems/significance_system.cpp
     ecs/systems/snapshot.cpp
@@ -43,6 +44,7 @@ set(NAUTILUS_SOURCES
 
     rules/interest_rules.cpp
     rules/config_document.cpp
+    rules/definition_catalog.cpp
     rules/config.cpp
     rules/game_rules.cpp
     rules/gear_catalog.cpp

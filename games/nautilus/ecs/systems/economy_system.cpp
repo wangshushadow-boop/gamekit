@@ -11,18 +11,21 @@ namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 constexpr std::string_view shop_id="nautilus_shop";
 
-ec::MarketDefinition load_shop(const std::filesystem::path& root){
+ec::MarketDefinition load_shop(const std::filesystem::path& root,const InventorySystem& inventory){
     auto market=ec::parse_template(load_section(root,"trade.economy.shop"));
     require(market.id==shop_id,"商店市场标识无效");
-    for(auto item:{"nautilus_berry","nautilus_seed","nautilus_steel_tool"})
-        require(bool(market.quote(item,ECONOMY_BUY,1)),"商店缺少必需的商品报价");
+    for(const auto& quote:market.quotes)
+        if(!inventory.valid_item(quote.item_definition_id))throw std::runtime_error("商品物品不存在："+quote.item_definition_id);
+    const auto& roles=inventory.roles();
+    for(const auto* item:{&roles.berry,&roles.seed,&roles.steel_tool})
+        require(bool(market.quote(*item,ECONOMY_BUY,1)),"商店缺少必需的商品报价");
     return market;
 }
 
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
-void EconomySystem::load_catalog(const std::filesystem::path& root){
-    auto market=load_shop(root);
+void EconomySystem::load_catalog(const std::filesystem::path& root,const InventorySystem& inventory){
+    auto market=load_shop(root,inventory);
     require(economy_.register_currency(market.currency_id)==ECONOMY_OK,"currency");
     currency_=market.currency_id;
     require(economy_.register_market(std::move(market))==ECONOMY_OK,"market");
@@ -47,20 +50,21 @@ void EconomySystem::release_wallet(uint64_t wallet){
     restore_member_gold(wallet,0);
     require(economy_.destroy_wallet(wallet)==ECONOMY_OK,"destroy actor wallet");
 }
-void EconomySystem::apply_prices(const std::filesystem::path& root,bool validate_only){
-    auto market=load_shop(root);
+void EconomySystem::apply_prices(const std::filesystem::path& root,const InventorySystem& inventory,bool validate_only){
+    auto market=load_shop(root,inventory);
     const auto result=validate_only?economy_.validate_config(market):economy_.apply_config(std::move(market));
     require(result==ECONOMY_OK,"市场与现有钱包币种不符");
 }
 
 uint32_t EconomySystem::trade_actor(InventorySystem& inventory,ActorId actor,uint64_t wallet,uint32_t action){
+    const auto& roles=inventory.roles();
     std::string_view item;
     switch(action){
     case NAUTILUS_BUY_BERRY:
-    case NAUTILUS_SELL_BERRY: item="nautilus_berry";break;
-    case NAUTILUS_BUY_SEED: item="nautilus_seed";break;
+    case NAUTILUS_SELL_BERRY: item=roles.berry;break;
+    case NAUTILUS_BUY_SEED: item=roles.seed;break;
     case NAUTILUS_BUY_TOOL:
-        item="nautilus_steel_tool";
+        item=roles.steel_tool;
         if(inventory.owns_definition(actor,item))return NAUTILUS_TOOL_OWNED;
         break;
     default: return NAUTILUS_TRADE_REJECTED;
@@ -71,13 +75,14 @@ uint32_t EconomySystem::trade_actor(InventorySystem& inventory,ActorId actor,uin
 }
 
 nautilus_shop_state EconomySystem::shop(const InventorySystem& inventory,ActorId actor,uint64_t wallet,bool near_shop) const {
+    const auto& roles=inventory.roles();
     return {balance(wallet),value(economy_.balance(merchant_wallet_)),
-        value(economy_.quote(shop_id,"nautilus_berry",ECONOMY_BUY,1)).unit_price_minor,
-        value(economy_.quote(shop_id,"nautilus_berry",ECONOMY_SELL,1)).unit_price_minor,
-        value(economy_.quote(shop_id,"nautilus_seed",ECONOMY_BUY,1)).unit_price_minor,
-        value(economy_.quote(shop_id,"nautilus_steel_tool",ECONOMY_BUY,1)).unit_price_minor,
-        inventory.owned_count(actor,"nautilus_seed"),inventory.merchant_item_count("nautilus_berry"),inventory.merchant_item_count("nautilus_seed"),
-        inventory.owns_definition(actor,"nautilus_steel_tool")?1u:0u,inventory.worn_for(actor,0)==static_cast<uint32_t>(inventory.gear_index("nautilus_steel_tool")+1)?1u:0u,inventory.merchant_item_count("nautilus_steel_tool"),
+        value(economy_.quote(shop_id,roles.berry,ECONOMY_BUY,1)).unit_price_minor,
+        value(economy_.quote(shop_id,roles.berry,ECONOMY_SELL,1)).unit_price_minor,
+        value(economy_.quote(shop_id,roles.seed,ECONOMY_BUY,1)).unit_price_minor,
+        value(economy_.quote(shop_id,roles.steel_tool,ECONOMY_BUY,1)).unit_price_minor,
+        inventory.owned_count(actor,roles.seed),inventory.merchant_item_count(roles.berry),inventory.merchant_item_count(roles.seed),
+        inventory.owns_definition(actor,roles.steel_tool)?1u:0u,inventory.worn_for(actor,0)==static_cast<uint32_t>(inventory.gear_index(roles.steel_tool)+1)?1u:0u,inventory.merchant_item_count(roles.steel_tool),
         near_shop?1u:0u,0};
 }
 

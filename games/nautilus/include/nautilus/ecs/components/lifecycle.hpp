@@ -8,7 +8,7 @@ namespace nautilus {
 // 出生锚点和再生成规则随场景实例存在，不写入持久角色档案。
 struct SpawnState {
     Pose nest;
-    bool home_rabbit=false;
+    bool companion=false;
     bool random_spawn=false;
 };
 

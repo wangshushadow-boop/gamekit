@@ -41,7 +41,7 @@ int main(int argc,char** argv){
     spatial.move_vertical(actors[0],.02);
     CHECK(surface_height(actors[0])>0);
     // 错误的命令不得驱动其他实例；实际角色移动后索引必须同步。
-    Planet planet(root,NAUTILUS_FOREST,42,config.radius);
+    Planet planet(load_planet_types(root).at(1),42,config.radius);
     gamekit::character::CharacterManager characters;
     MovementSystem movement(config,spatial,actors,characters,planet);
     // 住宅中心是平地，沿门前台阶走向住宅是上坡，倒退是下坡。
@@ -91,12 +91,9 @@ int main(int argc,char** argv){
     CHECK(move(actors[1],.1));
     CHECK(spatial.distance(p,actors[1].pose.p)>.09);
     // 独立动作系统：实际模板、库存、角色属性与动作规则均通过公开接口装配。
-    for(const auto name:{"player","rabbit","beast"}){
-        auto definition=load_character_template(root,name);
-        CHECK(definition);
-        CHECK(definition.value.id=="nautilus_"+std::string(name));
-        CHECK(characters.register_template(std::move(definition.value))==gamekit::character::CharacterError::none);
-    }
+    auto definitions=load_actor_definitions(root);
+    for(auto& [id,definition]:definitions)
+        CHECK(characters.register_template(std::move(definition.stats))==gamekit::character::CharacterError::none);
     SceneEntities entities;
     const auto player=entities.spawn(EntityKind::npc),beast=entities.spawn(EntityKind::monster);
     CHECK(characters.create(player,"nautilus_player")==gamekit::character::CharacterError::none);
@@ -107,7 +104,9 @@ int main(int argc,char** argv){
     combat_actors[0].ensure_input();combat_actors[0].ensure_ability();CHECK(combat_actors.acquire(combat_actors[0].id,1,1));
 
     for(auto& actor:combat_actors)sync_surface_motion(actor);
-    combat_actors[1].kind=NAUTILUS_BEAST;combat_actors[1].pose=place(0,-1,config.radius);
+    combat_actors[0].profile=definitions.at("nautilus_player").profile;
+    combat_actors[0].profile.role=EntityKind::npc;
+    combat_actors[1].profile=definitions.at("nautilus_beast").profile;combat_actors[1].pose=place(0,-1,config.radius);
     combat_actors[0].pose.f=toward(combat_actors[0].pose.p,combat_actors[1].pose.p);
     InventorySystem inventory(characters,config);
     inventory.load_templates(root);CHECK(inventory.create_actor_bags(player,config.bag_count));
@@ -216,21 +215,21 @@ int main(int argc,char** argv){
     CHECK(combat_actors[1].id!=old_id&&!combat_actors.index_of(old_id));
     CHECK(combat_actors[1].behavior.mode==NAUTILUS_IDLE&&combat_actors.index_of(combat_actors[1].id)==1);
     CHECK(inventory.worn_item_for(player,0)==held&&assets.instance_quickbar(combat_actors[0]).slots[1]==held);
-    EnvironmentSystem environment(root,NAUTILUS_FOREST,42,1,scheduler);
+    EnvironmentSystem environment(load_planet_types(root).at(1).climate,42,1,scheduler);
     environment.set_time(123);
-    const auto expected=weather_at(load_planet_climate(root,NAUTILUS_FOREST),42,1,123);
+    const auto expected=weather_at(load_planet_types(root).at(1).climate,42,1,123);
     CHECK(environment.tick()==123&&environment.frame().state.type==expected.state.type);
     CHECK(std::abs(environment.frame().plant_growth_multiplier-expected.plant_growth_multiplier)<1e-9);
     // 连续两次感知之间调整果丛数组，移除旧目标，并让玩家跨出跟随与远景范围。
     auto& rabbit=combat_actors[1];
-    rabbit.kind=NAUTILUS_RABBIT;rabbit.spawn.home_rabbit=true;CHECK(combat_actors.assign(rabbit.id,ControllerKind::ai));
+    rabbit.profile=definitions.at("nautilus_rabbit").profile;rabbit.spawn.companion=true;CHECK(combat_actors.assign(rabbit.id,ControllerKind::ai));
     rabbit.pose=rabbit.spawn.nest=Pose{};
     auto& observer=combat_actors[0];
     observer.pose=place(0,-1,config.radius);
     std::vector<nautilus_bush> food{{pos,0,max_entity_id},{place(0,-2,config.radius).p,1,max_entity_id-1}};
     SignificanceSystem significance;
     WeatherFrame daytime{};daytime.state.day_fraction=.5;
-    NpcStep context{combat_actors,characters,config,scheduler,significance,abilities,actions.status_rules(),
+    NpcStep context{combat_actors,characters,config,scheduler,significance,actions.status_rules(),
         combat_spatial,combat_motion,profiler,food,daytime,1,1,0,{}};
     const auto perceive=[&]{
         combat_spatial.rebuild(combat_actors,food,{});

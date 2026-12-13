@@ -53,7 +53,7 @@ void SurfaceScene::read_actors(std::span<nautilus_actor> out) const {
         const auto s=value(characters_.get_snapshot(a.id));
         out[i]={motion.pose.p,motion.pose.f,a.id,s.resources.at("health"),s.effective_attributes.at("max_health"),
             s.effective_attributes.at("attack")+weapon_system_.base_attack(action_system_.preferred_attack_gear(a)),
-            a.kind,a.presentation_mode(),player&&can_attack_actor(player,a.id)};
+            a.profile.appearance,a.presentation_mode(),player&&can_attack_actor(player,a.id)};
     });
 }
 static const char* enemy_state(const ActorRuntime& a,const ActionSystem& actions) noexcept{
@@ -86,10 +86,10 @@ void SurfaceScene::read_hurt_bodies(std::span<nautilus_hurt_body> out)const noex
         const auto cap=combat_executor_.body_shape(actor);
         double alert=0;
         const auto stats=characters_.get_snapshot(actor.id);
-        const bool enemy=actor.ai_controlled()&&actor.kind!=NAUTILUS_RABBIT&&player&&stats&&
+        const bool enemy=actor.ai_controlled()&&actor.profile.combatant()&&player&&stats&&
             hostile(stats.value.faction,player.value.faction);
         if(enemy&&stats.value.alive)
-            alert=actor.kind==NAUTILUS_PLAYER?npc_system_.combat_tactics().alert_range_m:config_.beast_alert_range_m;
+            alert=actor.profile.behavior.algorithm==AIBehavior::tactical?npc_system_.combat_tactics().alert_range_m:actor.profile.behavior.alert_range_m;
         out[i]={actor.id,cap.axis.a,cap.axis.b,cap.radius,alert,enemy_view_angle_deg,
             actor.ai.target_id,actor.ai.last_enemy,enemy?enemy_state(actor,action_system_):"",actor.ai.disengage_reason};
     });
@@ -123,7 +123,7 @@ nautilus_snapshot SurfaceScene::snapshot_header() const {
         (idle?idle->windup_s+idle->active_s+idle->recovery_s:1.);
     const auto dodge=action_system_.dodge_elapsed(player);
     out.dodge_phase=dodge<0?-1.:std::clamp(dodge/action_system_.dodge_duration(player),0.,1.);
-    out.berries=inventory_system_.owned_count(player.id,"nautilus_berry");
+    out.berries=inventory_system_.owned_count(player.id,config_.items.inventory.roles.berry);
     out.stance=player.action.stance_;
     return out;
 }

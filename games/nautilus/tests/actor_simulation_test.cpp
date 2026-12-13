@@ -35,7 +35,7 @@ void check_motion_commit(const std::filesystem::path& root,const Config& config)
     auto& actor=actors[0];
     reset_surface_motion(actor);
     spatial.rebuild(actors,{},{});
-    Planet planet(root,NAUTILUS_FOREST,42,config.radius);
+    Planet planet(load_planet_types(root).at(1),42,config.radius);
     gamekit::character::CharacterManager characters;
     MovementSystem movement(config,spatial,actors,characters,planet);
     const auto port=movement.simulation_port();

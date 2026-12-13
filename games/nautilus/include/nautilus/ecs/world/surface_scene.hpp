@@ -47,7 +47,7 @@ struct SurfaceSnapshot : nautilus_snapshot { std::vector<nautilus_actor> actors;
 class SurfaceScene final : public SceneRuntime {
 private:
     friend class SceneComposer;
-    SurfaceScene(const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation,ItemIds ids,SceneEntities entities);
+    SurfaceScene(const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,const PlanetType& type,const PlanetGeneration& generation,ItemIds ids,SceneEntities entities);
     friend class SceneManager;
     void publish_entities(){world_system_.entities().publish();}
 public:
@@ -141,7 +141,10 @@ public:
     std::span<const nautilus_terrain_sample> terrain() const{return planet_.samples();}
     std::span<const nautilus_scenery> scenery() const noexcept{return world_system_.scenery();}
     std::span<const nautilus_resource> resources() const{return world_system_.resources();}
-    PlanetProgress capture_planet(uint64_t tick)const{return persistence_.capture_planet(tick);}
+    PlanetProgress capture_planet(uint64_t tick)const{
+        auto out=persistence_.capture_planet(tick);
+        actor_lifecycle_.capture(out);return out;
+    }
     void set_time(uint64_t tick)noexcept{environment_system_.set_time(tick);}
     // 成功与拒绝分别保留，短时间内交错到达也不会把拒绝误报为成功。
     struct AimReceipt {uint64_t accepted=0,rejected=0;int32_t error=NAUTILUS_OK;};

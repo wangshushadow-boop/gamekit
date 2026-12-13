@@ -20,11 +20,11 @@ GearCatalog GearCatalog::parse(const YAML::Node& n){
     };
     for(const auto& row:n["gear"]){
         if(!row.IsMap()||row.size()!=6)throw std::runtime_error("装备目录字段非法");
-        GearDefinition d{text(row,"definition_id"),
+        GearDefinition d{text(row,"id"),
             text(row,"visual"),text(row,"icon"),text(row,"blade",true),row["starter"].as<bool>(),row["starter_equip"].as<bool>()};
-        if(!out.indices_.emplace(d.definition_id,static_cast<int>(out.rows_.size())).second||
+        if(d.id=="unarmed"||!out.indices_.emplace(d.id,static_cast<int>(out.rows_.size())).second||
            !std::all_of(d.icon.begin(),d.icon.end(),[](unsigned char ch){return (ch>='a'&&ch<='z')||(ch>='A'&&ch<='Z')||(ch>='0'&&ch<='9')||ch=='_'||ch=='-';})||
-           (d.starter_equip&&!d.starter))throw std::runtime_error("装备目录重复或非法："+d.definition_id);
+           (d.starter_equip&&!d.starter))throw std::runtime_error("装备目录重复或非法："+d.id);
         out.rows_.push_back(std::move(d));
     }
     if(out.rows_.empty()||out.rows_.size()>100000)throw std::runtime_error("装备目录数量非法");

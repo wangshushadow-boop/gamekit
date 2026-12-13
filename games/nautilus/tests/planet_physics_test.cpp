@@ -1,3 +1,4 @@
+#include "building_ids.hpp"
 #include "local_game.hpp"
 #include <algorithm>
 #include <cmath>
@@ -61,7 +62,7 @@ int main(int argc,char** argv){
     LocalGame home(argv[1],42);
     home.enable_planet_physics();
     home.grant_starter_items();
-    check(home->place_building(NAUTILUS_BENCH,0)==NAUTILUS_PLACED,"place bench");
+    check(home->place_building(test_buildings::bench,0)==NAUTILUS_PLACED,"place bench");
     walk(home,{0,0,-1},60);
     check(player(home).world_origin.z > -2.2,"placed bench must block walking");
     check(home->remove_building(home->buildings().front().id)==NAUTILUS_REMOVED,"remove bench");

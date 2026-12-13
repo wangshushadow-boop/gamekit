@@ -34,11 +34,11 @@ private:
     bool submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt);
     void reference_vertical(ActorRuntime& actor,double dt);
     double body_radius(unsigned kind) const noexcept {
-        return kind==NAUTILUS_PLAYER?config_.player_radius_m:bodies_[kind].radius;
+        return kind==NAUTILUS_APPEARANCE_HUMAN?config_.player_radius_m:bodies_[kind].radius;
     }
     // 物理后端按角色能力选择，不按网络身份；轻量动物仍使用参考移动器。
     bool uses_jolt(const ActorRuntime& actor)const noexcept{
-        return bool(player_motion_)&&actor.present()&&actor.kind==NAUTILUS_PLAYER;
+        return bool(player_motion_)&&actor.present()&&actor.profile.appearance==NAUTILUS_APPEARANCE_HUMAN;
     }
     bool move_player(ActorRuntime& actor,Vec3 delta,double dt);
     PlayerMotion player_motion_;

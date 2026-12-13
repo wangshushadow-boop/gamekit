@@ -20,10 +20,10 @@ template<class Map> uint64_t next_id(const Map& values,uint64_t first=1){
 }
 void ensure(bool ok){if(!ok)throw std::runtime_error("实体或关系创建失败");}
 }
-std::unique_ptr<GameHost> GameHost::create_local(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit){
+std::unique_ptr<GameHost> GameHost::create_local(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t planet_type_id,bool starter_kit){
     // 本地玩法是显式组合预设，宿主构造不创建任何实体。
     auto host=std::make_unique<GameHost>(root);
-    host->bootstrap_world(seed,planet_id,style);
+    host->bootstrap_world(seed,planet_id,planet_type_id);
     ensure(host->create_player(player_id));ensure(host->create_character(player_id,nullptr,false));
     ensure(host->assign_character_owner(player_id,player_id));
     if(starter_kit)ensure(host->grant_starter_items(player_id));
@@ -34,35 +34,37 @@ std::unique_ptr<GameHost> GameHost::create_local(const std::filesystem::path& ro
     return host;
 }
 
-void GameHost::bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t style){
+void GameHost::bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t planet_type_id){
     const auto universe=rules_.config().universe_id;
+    if(!planet_type_id)planet_type_id=rules_.config().home_type_id;
+    if(!rules_.config().types.contains(planet_type_id))throw std::invalid_argument("未知的家园星球类型");
     ensure(create_universe(universe,rules_.config().seed));
-    ensure(create_planet({planet_id,seed,style}));ensure(place_planet(planet_id,{universe,0,0,0}));
+    ensure(create_planet({planet_id,seed,planet_type_id}));ensure(place_planet(planet_id,{universe,0,0,0}));
     const auto scene=next_id(directory_.instances());
     const auto definition=next_id(directory_.definitions());
     ensure(define_scene({definition}));ensure(create_instance(scene,definition));ensure(mount_instance(scene,{universe,planet_id}));ensure(set_spawn(universe,scene));
     rules_.populate(directory_,universe);
 }
 void GameHost::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
-    const auto name=config_category(path);
-    publish_rules({name,documents_.at(name),load_document(root,name)},validate_only);
+    auto candidate=documents_;
+    const auto category=candidate.reload(root,path);
+    publish_rules(category,std::move(candidate),validate_only);
 }
 
 void GameHost::apply_section(std::string_view key,std::string_view yaml,bool validate_only){
-    const auto dot=key.find('.');
-    if(dot==key.npos||dot+1==key.size())throw std::invalid_argument("需要大类和配置节点名");
-    const std::string name(key.substr(0,dot));
-    const auto& original=documents_.at(name);
-    auto candidate=updated_document(original,key,yaml);
-    publish_rules({name,original,candidate},validate_only);
+    auto candidate=documents_;
+    const auto category=candidate.update(key,yaml);
+    publish_rules(category,std::move(candidate),validate_only);
 }
 
-void GameHost::publish_rules(ConfigChange change,bool validate_only){
+void GameHost::publish_rules(const std::string& category,ConfigDocuments candidate,bool validate_only){
     scenes_.require_idle();
-    if(!change.changed(change.category))return;
-    auto candidate=documents_;
-    candidate.erase(change.category);
-    candidate.emplace(change.category,change.after);
+    const ConfigChange change{category,documents_.rules.at(category),candidate.rules.at(category)};
+    if(!change.changed(category)){
+        // 显式覆盖可能与继承值相同，仍须保留，供下次修改父模板时使用。
+        if(!validate_only)documents_=std::move(candidate);
+        return;
+    }
     ConfigScope scope(root_,candidate);
     const auto& root=root_;
     if(change.changed("world.universe")||change.changed("activities.instance"))
@@ -76,7 +78,8 @@ void GameHost::publish_rules(ConfigChange change,bool validate_only){
     OrganizationView organizations;
     if(change.changed("community.organization"))organizations=prepare_organizations(root,*organizations_);
     const auto profile=load_game_config(root);
-    const bool assets=change.category=="items"||change.category=="progression"||change.category=="trade";
+    const bool assets=change.category=="items"||change.category=="progression"||
+        change.category=="trade"||change.category=="activities";
     if(assets||change.category=="industry"){
         // 休眠实例也必须能恢复，避免发布后才发现物品、容量或生产任务不相容。
         const auto persisted=save();
@@ -98,7 +101,7 @@ void GameHost::publish_rules(ConfigChange change,bool validate_only){
             detached_.apply_rules(root,change,profile,check);
             scenes_.apply_asset_rules(root,change,profile,check);
         }
-        scenes_.apply_rules(root,change,profile,check);
+        scenes_.apply_rules(root,change,profile,rules.types,check);
     };
     apply(true);
     if(validate_only)return;
@@ -114,7 +117,7 @@ void GameHost::publish_rules(ConfigChange change,bool validate_only){
     }
     rules_.replace(std::move(rules));
     detached_.set_creation_profile(profile);
-    documents_.swap(candidate);
+    documents_=std::move(candidate);
 }
 
 uint64_t GameHost::identify_player(const std::string& key){

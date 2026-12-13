@@ -28,7 +28,7 @@ bool AbilityActions::start_innate(const AbilityRequest& request) {
     const auto* target=ctx_.actors_.find(request.target);
     if(!source||!target||!queries_.can_attack(request.actor,request.target))return false;
     auto& a=*source;const auto& b=*target;
-    const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate;
+    const auto* ability=ctx_.ability_system_.resolve(a.profile.innate_ability_id,0,false).innate;
     if(!ability||ability->hit_type!=HitType::contact_charge||a.behavior.mode==NAUTILUS_REST)return false;
     auto& grants=queries_.abilities(a);
     const auto activation=grants.prepare_activate(ability->id,{queries_.actor_tags(a),{},body_source});
@@ -50,7 +50,7 @@ bool AbilityActions::advance_innate(ActorRuntime& a,double dt) {
     const auto& t=a.action.state.body();
     if(!is_innate_action(t.id()))return false;
     if(ctx_.status_rules_.hit_stun_pauses&&a.reaction.effects.contains(timed::hit_stun))return true;
-    const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate;
+    const auto* ability=ctx_.ability_system_.resolve(a.profile.innate_ability_id,0,false).innate;
     if(!ability){finish_innate(a);return true;}
     const auto phase=t.id();
     if(phase!=innate_recovery_action&&phase!=innate_interrupted_action&&!queries_.can_attack(a.id,a.action.innate_target)){
@@ -66,7 +66,7 @@ bool AbilityActions::advance_innate(ActorRuntime& a,double dt) {
 void AbilityActions::finish_contact(ActorRuntime& a,bool obstructed) {
     if(a.action.state.body().id()!=innate_contact_action)return;
     if(obstructed){interrupt_innate(a,2.);return;}
-    if(const auto* ability=ctx_.ability_system_.resolve(a.kind,0,false).innate)
+    if(const auto* ability=ctx_.ability_system_.resolve(a.profile.innate_ability_id,0,false).innate)
         transition_innate(a,innate_recovery_action,ability->recovery_s);
 }
 void AbilityActions::interrupt_innate(ActorRuntime& a,double duration) {

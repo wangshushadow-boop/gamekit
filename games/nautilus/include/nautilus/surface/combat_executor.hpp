@@ -72,7 +72,7 @@ private:
     void execute_active(ActorRuntime& actor,const AbilityTick& tick);
     double distance(Vec3 a,Vec3 b)const noexcept{return spatial_system_.distance(a,b);}
     bool visible(Vec3 a,Vec3 b)const noexcept{return spatial_system_.visible(a,b);}
-    const InnateAbility* innate_ability(uint32_t kind)const noexcept{return ability_system_.resolve(kind,0,false).innate;}
+    const InnateAbility* innate_ability(const ActorRuntime& actor)const noexcept{return ability_system_.resolve(actor.profile.innate_ability_id,0,false).innate;}
     const Config& config_;
     ActorWorld& actors_;
     gamekit::character::CharacterManager& characters_;

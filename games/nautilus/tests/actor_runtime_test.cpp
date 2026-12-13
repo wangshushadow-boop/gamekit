@@ -12,7 +12,7 @@ int main(){
     CHECK(actors.append(ActorRuntime(22,{ControllerKind::ai})));
     actors[0].ensure_input();actors[0].ensure_ability();CHECK(actors.acquire(actors[0].id,1,1));
 
-    auto& player=actors[0];auto& beast=actors[1];beast.kind=NAUTILUS_BEAST;
+    auto& player=actors[0];auto& beast=actors[1];beast.profile.appearance=NAUTILUS_APPEARANCE_BEAST;
     CHECK(player.control&&player.combat&&!beast.control&&!beast.combat);
     CHECK(PlayerController::submit(player,1,0,0,NAUTILUS_PRIMARY_ACTION,22)==NAUTILUS_OK);
     CHECK(player.control->actions_.front().actor_id==11&&player.control->actions_.front().locked_id==22);
@@ -35,7 +35,7 @@ int main(){
     CHECK(!actors.index_of(11)&&actors.index_of(33)==0&&actors.index_of(22)==1);
     auto* replacement=actors.find(33);
     CHECK(replacement&&!replacement->control&&!replacement->start_action(stale,1.,{},0));
-    ActorRuntime rabbit(44,{ControllerKind::ai});rabbit.kind=NAUTILUS_RABBIT;
+    ActorRuntime rabbit(44,{ControllerKind::ai});rabbit.profile.appearance=NAUTILUS_APPEARANCE_RABBIT;
     CHECK(actors.append(std::move(rabbit)));
     CHECK(actors.index_of(44)==2&&actors[2].ai_controlled()&&!actors[2].control&&!actors[2].combat);
     return 0;

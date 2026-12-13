@@ -28,7 +28,7 @@ void SurfaceCombatExecutor::validate_pose_sampler(const AbilitySystem& abilities
 }
 void SurfaceCombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons,const AbilitySystem& abilities,const CombatGeometry& geometry)const{
     // 姿态资源校验不依赖在线角色或实际场景实例身份。
-    ActorRuntime actor(1);actor.kind=NAUTILUS_PLAYER;
+    ActorRuntime actor(1);actor.profile.appearance=NAUTILUS_APPEARANCE_HUMAN;
     const auto& fists=weapons.profile(unarmed_gear);
     if(!geometry.blade("fist")||!fists.guard||!geometry.shield(fists.guard->geometry))throw std::runtime_error("缺少徒手攻防几何");
     if(pose_sampler_){
@@ -46,19 +46,19 @@ void SurfaceCombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons
         }
         if(profile.guard){
             const auto* shape=geometry.shield(profile.guard->geometry);
-            if(!shape)throw std::runtime_error("缺少格挡几何："+row.definition_id);
+            if(!shape)throw std::runtime_error("缺少格挡几何："+row.id);
             if(pose_sampler_)sample_socket(actor,gear,static_cast<uint32_t>(profile.guard->socket==CombatSocket::body?CombatSocket::weapon:profile.guard->socket),profile.guard->animation,shape->phase,0);
         }
         if(!profile.attack)continue;
         const auto& attack=*profile.attack;
         if(attack.projectile){
             const auto& p=*attack.projectile;
-            if(!geometry.projectile_origin(p.geometry))throw std::runtime_error("缺少投射几何："+row.definition_id);
+            if(!geometry.projectile_origin(p.geometry))throw std::runtime_error("缺少投射几何："+row.id);
             if(pose_sampler_){
                 sample_socket(actor,gear,static_cast<uint32_t>(attack.socket),p.prepare_animation,1.,0);
                 sample_socket(actor,gear,static_cast<uint32_t>(attack.socket),p.aim_animation,0.,0);
             }
-        }else if(!geometry.blade(row.blade))throw std::runtime_error("缺少攻击几何："+row.definition_id);
+        }else if(!geometry.blade(row.blade))throw std::runtime_error("缺少攻击几何："+row.id);
         if(pose_sampler_){
             for(const auto& action:abilities.definitions())if(action.moveset_index==attack.moveset_index)
                 sample_socket(actor,gear,static_cast<uint32_t>(attack.socket),action.animation,geometry.contact_phase(action.animation),0);
@@ -66,12 +66,12 @@ void SurfaceCombatExecutor::validate_weapon_profiles(const WeaponSystem& weapons
     }
 }
 Vec3 SurfaceCombatExecutor::ground(const ActorRuntime& a)const noexcept{return scale(a.pose.p,config_.radius+planet_.height(a.pose.p)+surface_support_offset(a));}
-Capsule SurfaceCombatExecutor::hurt_body(const ActorRuntime& a)const noexcept{const auto frame=surface_actor_frame(a,config_.radius,planet_.height(a.pose.p));return body_capsule(frame.origin,frame.up,0.,geometry_.body(a.kind));}
+Capsule SurfaceCombatExecutor::hurt_body(const ActorRuntime& a)const noexcept{const auto frame=surface_actor_frame(a,config_.radius,planet_.height(a.pose.p));return body_capsule(frame.origin,frame.up,0.,geometry_.body(a.profile.appearance));}
 SocketFrame SurfaceCombatExecutor::sample_socket(const ActorRuntime& a,uint32_t gear,uint32_t socket,std::string_view clip,double phase,uint64_t serial)const{
     nautilus_pose_sample_request q{};
     q.actor_id=a.id;q.serial=serial;q.origin=surface_actor_frame(a,config_.radius,planet_.height(a.pose.p)).origin;q.forward=a.pose.f;q.phase=phase;
     if(serial&&a.combat)q.action_direction=a.combat->action_direction_;
-    q.kind=a.kind;q.gear=gear;q.socket=socket;
+    q.kind=a.profile.appearance;q.gear=gear;q.socket=socket;
     if(clip.empty()||clip.size()>=sizeof(q.animation)||!pose_sampler_)throw std::runtime_error("invalid pose sample");
     std::copy(clip.begin(),clip.end(),q.animation);
     nautilus_socket_frame raw{};

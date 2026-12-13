@@ -36,6 +36,7 @@ bool SurfaceScene::insert_resident(CharacterState& character,const std::optional
     if(physics_actor_capacity_&&actors_.size()+1>physics_actor_capacity_)enable_planet_physics();
 #endif
     ActorRuntime actor(character.actor,{kind});actor.character=&character;
+    actor.profile=domain_.profile(character.definition_id);
     actor.pose=actor.spawn.nest=*spawn;
     actor.ensure_input();actor.ensure_ability();actor.action.state.configure(group_rules_);sync_surface_motion(actor);
     if(placement){
@@ -247,13 +248,13 @@ nautilus_error SurfaceScene::player_world_action(uint64_t session,uint64_t seque
         if(!result)return result.code();
     }else{
         if(action!=NAUTILUS_INTERACT&&action!=NAUTILUS_PLANT&&
-           !(action>=NAUTILUS_BUY_BERRY&&action<=NAUTILUS_EQUIP_BASIC_TOOL))return NAUTILUS_INVALID_ARGUMENT;
+           !(action>=NAUTILUS_BUY_BERRY&&action<=NAUTILUS_EQUIP_TOOL)&&
+           action!=NAUTILUS_REMOVE_BUILDING&&action!=NAUTILUS_EQUIP_BASIC_TOOL)return NAUTILUS_INVALID_ARGUMENT;
         dispatch_world_command({action,0,{},actor->id});
     }
     switch(events_.message()){
         case NAUTILUS_FED:case NAUTILUS_COLLECTED:case NAUTILUS_PLANTED:case NAUTILUS_TRADE_DONE:
-        case NAUTILUS_TOOL_EQUIPPED:case NAUTILUS_GATHERED:case NAUTILUS_CRAFTED:
-        case NAUTILUS_PLACED:case NAUTILUS_REMOVED:return NAUTILUS_OK;
+        case NAUTILUS_TOOL_EQUIPPED:case NAUTILUS_GATHERED:case NAUTILUS_REMOVED:return NAUTILUS_OK;
         case NAUTILUS_BAG_FULL:case NAUTILUS_BUILDING_LIMIT:case NAUTILUS_GARDEN_FULL:return NAUTILUS_NO_SPACE;
         case NAUTILUS_SHOP_FAR:case NAUTILUS_NO_BUILDING:return NAUTILUS_OUT_OF_REACH;
         case NAUTILUS_NEED_BERRY:case NAUTILUS_NEED_MATERIALS:case NAUTILUS_RESOURCE_MISSING:return NAUTILUS_NO_MATERIALS;
@@ -309,9 +310,9 @@ void SurfaceScene::network_actors(std::vector<nautilus_actor>& rows,std::vector<
         const auto execution=action_system_.execution(actor);
         if(execution.target&&execution.target!=actor.ai.target_id)targets.emplace_back(actor.id,execution.target);
         if(colliders){
-            const auto body=movement_system_.body_profile(actor.kind);
+            const auto body=movement_system_.body_profile(actor.profile.appearance);
             const auto base=surface_actor_frame(actor,config_.radius,planet_.height(motion.pose.p)).origin;
-            colliders->push_back({base,motion.pose.p,body.radius,body.height,actor.id,actor.kind,actor.presentation_mode(),0});
+            colliders->push_back({base,motion.pose.p,body.radius,body.height,actor.id,actor.profile.appearance,actor.presentation_mode(),0});
         }
     });
 }

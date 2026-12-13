@@ -7,7 +7,7 @@
 namespace nautilus {
 // 独立领域记录：对象身份及内在数据不保存所属对象的地址或指针。
 struct UniverseRecord {uint64_t id=0,seed=0;};
-struct PlanetRecord {uint64_t id=0;uint32_t seed=0,style=NAUTILUS_FOREST;bool public_access=false,abandoned=false;};
+struct PlanetRecord {uint64_t id=0;uint32_t seed=0,planet_type_id=0;bool public_access=false,abandoned=false;};
 // 模板身份与运行状态分离。模板不可原地改类型，实例可独立休眠和恢复。
 struct SceneDefinition {
     uint64_t id;
@@ -28,7 +28,7 @@ struct CharacterLocation {InstanceAddress address;ScenePlacement placement;};
 class WorldDirectory {
 public:
     bool add(UniverseRecord v){return valid(v.id)&&universes_.emplace(v.id,v).second;}
-    bool add(PlanetRecord v){return valid(v.id)&&v.style>=NAUTILUS_FOREST&&v.style<=NAUTILUS_SNOW&&planets_.emplace(v.id,v).second;}
+    bool add(PlanetRecord v){return valid(v.id)&&v.planet_type_id&&planets_.emplace(v.id,v).second;}
     bool add(SceneDefinition v){
         return valid(v.id)&&v.kind<=SceneKind::dungeon&&definitions_.emplace(v.id,v).second;
     }

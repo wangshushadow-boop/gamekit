@@ -33,7 +33,7 @@ int main(int argc,char** argv){
         check(host.create_universe(1,42));
         InstanceBinding traveler;
         for(auto id:{11u,12u}){
-            check(host.create_planet({id,42,NAUTILUS_FOREST}));
+            check(host.create_planet({id,42,1}));
             check(host.place_planet(id,{1,int64_t(id)*1000,0,0}));
             check(host.define_scene({id+100})&&host.create_instance(id,id+100)&&host.mount_instance(id,{1,id}));
             check(host.create_player(id)&&host.create_character(id,nullptr,false)&&host.assign_character_owner(id,id));

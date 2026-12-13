@@ -6,9 +6,9 @@ namespace nautilus {
 // 星球环境时间与天气采样；只依赖确定性气候配置和调度选项。
 class EnvironmentSystem {
 public:
-    EnvironmentSystem(const std::filesystem::path& root,uint32_t style,uint32_t seed,uint64_t planet_id,
+    EnvironmentSystem(const ClimateTemplate& climate,uint32_t seed,uint64_t planet_id,
         const SystemScheduler& scheduler)
-        :scheduler_(scheduler),seed_(seed),planet_id_(planet_id),climate_(load_planet_climate(root,style)),
+        :scheduler_(scheduler),seed_(seed),planet_id_(planet_id),climate_(climate),
          schedule_(climate_,seed,planet_id){}
     void set_time(uint64_t tick)noexcept{
         tick_=tick;

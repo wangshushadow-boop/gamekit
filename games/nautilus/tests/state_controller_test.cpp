@@ -64,7 +64,7 @@ int main(int argc,char** argv){
     CHECK((tags&tag::airborne)&&!(tags&tag::grounded));
     CHECK(actor.action.state.decide(rules.evade,tags,true,BufferMode::when_blocked)==Admission::buffer);
     CHECK(rules.air_jump.permits(tags));
-    auto& beast=actors[1];beast.kind=NAUTILUS_BEAST;beast.ai.target_id=11;
+    auto& beast=actors[1];beast.profile.appearance=NAUTILUS_APPEARANCE_BEAST;beast.ai.target_id=11;
     CHECK(beast.start_action({innate_contact_action,11,{},22},.8,{},0));
     CHECK(beast.action.state.view(beast).tags()&tag::poise_boosted);
     beast.set_mode(NAUTILUS_REST,1);
@@ -81,11 +81,8 @@ int main(int argc,char** argv){
     game.pause();
     CHECK(game->quickbar().phase<0&&game->quickbar().pending==0&&game->quickbar().held==NAUTILUS_GEAR_SWORD+1);
     // 调参时拒绝伪造生命周期标签，避免动作永久变为存活/死亡状态。
-    auto rows=YAML::Clone(load_section(root,"battle.ability.actions"));
-    rows[0]["granted_tags"]=YAML::Load("[alive]");
-    auto yaml=YAML::Dump(rows);
     bool rejected=false;
-    try{game.apply_section("battle.ability.actions",yaml.c_str(),true);}catch(const std::exception&){rejected=true;}
+    try{game.apply_section("definitions.actions[tool_light].granted_tags","[alive]",true);}catch(const std::exception&){rejected=true;}
     CHECK(rejected);
     return 0;
 }

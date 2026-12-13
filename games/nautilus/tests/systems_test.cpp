@@ -17,13 +17,12 @@ int main(int argc,char** argv){
     const auto root=std::filesystem::path(argv[1]);
     const auto config=load_game_config(root);
     ch::CharacterManager characters;
-    auto definition=load_character_template(root,"player");
-    CHECK(definition);
-    CHECK(characters.register_template(std::move(definition.value))==ch::CharacterError::none);
+    auto definition=load_actor_definitions(root).at("nautilus_player");
+    CHECK(characters.register_template(std::move(definition.stats))==ch::CharacterError::none);
     InventorySystem inventory(characters,config);
     EconomySystem economy;
     inventory.load_templates(root);
-    economy.load_catalog(root);economy.create_merchant(config);
+    economy.load_catalog(root,inventory);economy.create_merchant(config);
     inventory.create_merchant();
     ch::CharacterId actor=1;
     CHECK(characters.create(actor,"nautilus_player")==ch::CharacterError::none);
@@ -74,8 +73,8 @@ int main(int argc,char** argv){
     CHECK(combat.read_impacts(impacts)==0);
     NpcSystem npc;
     npc.load_rules(root);
-    CHECK(npc.choose_rabbit_action(false,false)==0);
-    CHECK(npc.choose_rabbit_action(true,false)==1);
-    CHECK(npc.choose_rabbit_action(true,true)==2);
+    CHECK(npc.choose_forage_action(false,false)==0);
+    CHECK(npc.choose_forage_action(true,false)==1);
+    CHECK(npc.choose_forage_action(true,true)==2);
     return 0;
 }

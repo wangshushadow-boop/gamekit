@@ -1,3 +1,4 @@
+#include "building_ids.hpp"
 #include "nautilus/game_host.hpp"
 #include <cmath>
 #include <yaml-cpp/yaml.h>
@@ -12,7 +13,7 @@ static void check_mounts(){
     CHECK(directory.add(UniverseRecord{1})&&directory.add(UniverseRecord{2}));
     CHECK(directory.add(SceneDefinition{10,SceneKind::surface,true}));
     CHECK(directory.add(InstanceRecord{11,10,SurfaceInstanceData{}}));
-    CHECK(directory.add(PlanetRecord{7})&&directory.place_planet(7,{1}));
+    CHECK(directory.add(PlanetRecord{7,0,1})&&directory.place_planet(7,{1}));
     CHECK(!directory.mount(11,{1})&&!directory.mount(11,{2,7}));
     CHECK(!directory.set_spawn(1,11)&&!directory.valid_address({1,11}));
     CHECK(directory.mount(11,{1,7})&&directory.set_spawn(1,11));
@@ -26,9 +27,9 @@ static void check_mounts(){
 static void check_destinations(const std::filesystem::path& root){
     GameHost world(root);
     CHECK(world.create_universe(1,42)&&world.create_universe(2,43));
-    CHECK(world.create_planet({7,42,NAUTILUS_FOREST,true})&&world.place_planet(7,{1}));
-    CHECK(world.create_planet({8,43})&&world.place_planet(8,{1,2000}));
-    CHECK(world.create_planet({9,44,NAUTILUS_FOREST,true})&&world.place_planet(9,{2}));
+    CHECK(world.create_planet({7,42,1,true})&&world.place_planet(7,{1}));
+    CHECK(world.create_planet({8,43,1})&&world.place_planet(8,{1,2000}));
+    CHECK(world.create_planet({9,44,1,true})&&world.place_planet(9,{2}));
     CHECK(world.define_scene({10,SceneKind::surface,true}));
     CHECK(world.define_scene({20,SceneKind::interior}));
     CHECK(world.create_instance(1,20)&&world.mount_instance(1,{1,7}));
@@ -65,7 +66,7 @@ int main(int argc,char** argv){
     const std::filesystem::path root=argv[1];
     check_mounts();
     check_destinations(root);
-    auto first=GameHost::create_local(root,42,11,22,NAUTILUS_FOREST),second=GameHost::create_local(root,42,11,22,NAUTILUS_FOREST);
+    auto first=GameHost::create_local(root,42,11,22,1),second=GameHost::create_local(root,42,11,22,1);
     auto& u=*first;auto& same=*second;
     const auto cfg=load_universe_config(root);
     CHECK(u.state().home_planet_id==22&&u.state().current_planet_id==22);
@@ -73,8 +74,8 @@ int main(int argc,char** argv){
     uint64_t target=0,public_id=0;
     for(size_t i=0;i<u.planets().size();++i){
         const auto a=u.planets()[i].data;const auto b=same.planets()[i].data;
-        CHECK(a.planet_id==b.planet_id&&a.x==b.x&&a.y==b.y&&a.z==b.z&&a.seed==b.seed&&a.style==b.style);
-        if(a.status==NAUTILUS_UNCLAIMED&&!target&&a.style!=NAUTILUS_FOREST)target=a.planet_id;
+        CHECK(a.planet_id==b.planet_id&&a.x==b.x&&a.y==b.y&&a.z==b.z&&a.seed==b.seed&&a.style==b.style&&a.planet_type_id==b.planet_type_id);
+        if(a.status==NAUTILUS_UNCLAIMED&&!target&&a.planet_type_id!=cfg.home_type_id)target=a.planet_id;
         if(a.status==NAUTILUS_PUBLIC)public_id=a.planet_id;
         for(size_t j=0;j<i;++j){
             const auto b=u.planets()[j].data;
@@ -108,12 +109,14 @@ int main(int argc,char** argv){
     for(int i=0;i<50;++i)u.update(200);
     CHECK(u.get_weather(target,later)&&later.day_fraction!=other.day_fraction);
     // 在一个刚创建的家园用原生业务操作放置建筑。
-    auto local=GameHost::create_local(root,42,11,22,NAUTILUS_FOREST);auto& game=*local;
+    auto local=GameHost::create_local(root,42,11,22,1);auto& game=*local;
     CHECK(game.submit_input(0,1,0,0)==0);
     for(int i=0;i<300&&game.local_surface().snapshot().actors[0].f.z<.995;++i)game.update(20);
     game.pause_local();CHECK(game.local_surface().snapshot().actors[0].f.z>.99);
     auto act=[&](uint32_t action){CHECK(game.submit_input(0,0,0,action)==0);game.update(20);};
-    act(NAUTILUS_GATHER_WOOD);act(NAUTILUS_CRAFT_BENCH);act(NAUTILUS_PLACE_BENCH);
+    act(NAUTILUS_GATHER_WOOD);
+    CHECK(game.local_surface().craft_building(test_buildings::bench)==NAUTILUS_CRAFTED);
+    CHECK(game.local_surface().place_building(test_buildings::bench,0)==NAUTILUS_PLACED);
     CHECK(game.local_surface().home_state().building_count==1);
     act(NAUTILUS_INTERACT);act(NAUTILUS_SELL_BERRY);act(NAUTILUS_BUY_SEED);act(NAUTILUS_BUY_TOOL);act(NAUTILUS_EQUIP_TOOL);
     CHECK(game.local_surface().shop().gold==6&&game.local_surface().shop().seeds==1&&game.local_surface().snapshot().actors[0].attack==9);
@@ -149,16 +152,16 @@ int main(int argc,char** argv){
         catch(const std::exception&){return true;}
         return false;
     };
-    CHECK(rejects_facility(NAUTILUS_FARMLAND,"[{building_id: 2, task_id: herb, ready_at_ms: 1}]"));
-    CHECK(rejects_facility(NAUTILUS_WAREHOUSE,R"([{building_id: 1, items: [
+    CHECK(rejects_facility(test_buildings::farmland,"[{building_id: 2, task_id: herb, ready_at_ms: 1}]"));
+    CHECK(rejects_facility(test_buildings::warehouse,R"([{building_id: 1, items: [
         {definition_id: nautilus_wood, quantity: 1, slot_index: 0},
         {definition_id: nautilus_stone, quantity: 1, slot_index: 0}]}])"));
-    CHECK(rejects_facility(NAUTILUS_WAREHOUSE,
+    CHECK(rejects_facility(test_buildings::warehouse,
         "[{building_id: 1, items: [{definition_id: nautilus_wood, quantity: 4294967295, slot_index: 0}]}]"));
-    CHECK(rejects_facility(NAUTILUS_FURNACE,R"([{building_id: 1, task_id: nautilus_healing_pill, ready_at_ms: 1},
+    CHECK(rejects_facility(test_buildings::furnace,R"([{building_id: 1, task_id: nautilus_healing_pill, ready_at_ms: 1},
         {building_id: 1, task_id: nautilus_healing_pill, ready_at_ms: 1}])"));
-    CHECK(rejects_facility(NAUTILUS_FURNACE,"[{building_id: 1, task_id: pill, ready_at_ms: -1}]"));
-    CHECK(rejects_facility(NAUTILUS_BENCH,"[{building_id: 1, task_id: herb, ready_at_ms: 1}]"));
+    CHECK(rejects_facility(test_buildings::furnace,"[{building_id: 1, task_id: pill, ready_at_ms: -1}]"));
+    CHECK(rejects_facility(test_buildings::bench,"[{building_id: 1, task_id: herb, ready_at_ms: 1}]"));
     bool rejected=false;try{GameHost::restore(root,"schema_version: 999");}catch(const std::exception&){rejected=true;}CHECK(rejected);
     std::cout<<"GameHost: deterministic sectors, independent weather, ownership, travel, split persistence passed\n";
 }

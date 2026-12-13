@@ -1,7 +1,7 @@
 #include "nautilus/surface/motion_state.hpp"
 #include "nautilus/ecs/systems/actor_lifecycle_system.hpp"
 #include "nautilus/rules/combat_relations.hpp"
-#include "nautilus/rules/config_document.hpp"
+#include <yaml-cpp/yaml.h>
 #include "nautilus/ecs/world/character_domain.hpp"
 #include "gamekit/spawn/spawn.hpp"
 #include <algorithm>
@@ -12,12 +12,40 @@
 #include <utility>
 namespace nautilus {
 namespace ch=gamekit::character;
-namespace inv=gamekit::inventory;
 namespace spawn=gamekit::spawn;
 namespace {
-constexpr const char* kinds[]={"player","rabbit","beast"};
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
+void equip_actor(ActorRuntime& actor,InventorySystem& inventory,const YAML::Node& row){
+    const auto id=actor.id;
+    actor.ensure_input();actor.ensure_ability();
+    if(row["gear"])for(const auto& item:row["gear"]){
+        const auto gear=inventory.gear_index(item.as<std::string>());
+        require(gear>=0&&inventory.equip_npc(id,static_cast<uint32_t>(gear+1)),"出生装备无效");
+    }
+    if(row["spares"])for(const auto& item:row["spares"]){
+        const auto gear=inventory.gear_index(item.as<std::string>());
+        require(gear>=0&&(inventory.gear_slot(gear)==NAUTILUS_SLOT_MAIN_HAND||
+            inventory.gear_slot(gear)==NAUTILUS_SLOT_OFF_HAND),"备用装备无效");
+        const auto item_id=inventory.grant_npc_item(id,static_cast<uint32_t>(gear+1));
+        require(item_id!=0,"备用装备容量不足");actor.ai.weapon_items.push_back(item_id);
+    }
+    for(uint32_t hand:{NAUTILUS_SLOT_MAIN_HAND,NAUTILUS_SLOT_OFF_HAND}){
+        const auto held=inventory.worn_item_for(id,hand);
+        if(held)actor.ai.weapon_items.push_back(held);
+    }
+}
+void restore_actor(ActorRuntime& actor,ch::CharacterManager& characters,const SpawnIdentity& saved){
+    const auto id=actor.id;
+    const auto stats=value(characters.get_snapshot(id));
+    auto restore=[&](const char* key,double amount){
+        const auto full=stats.resources.at(key);
+        require(amount>=0&&amount<=full&&bool(characters.apply_resource_delta(id,key,float(amount-full))),"生成角色资源无效");
+    };
+    restore("stamina",saved.stamina);restore("health",saved.hp);
+    require(std::isfinite(saved.rest)&&saved.rest>=0&&(saved.hp==0)==(saved.rest>0),"重生倒计时无效");
+    if(saved.rest)actor.set_mode(NAUTILUS_REST,saved.rest);
+}
 }
 void ActorLifecycleSystem::append_actor(ActorRuntime actor){
     const auto slot=actors_.size();
@@ -30,79 +58,94 @@ void ActorLifecycleSystem::append_actor(ActorRuntime actor){
         throw;
     }
 }
-void ActorLifecycleSystem::initialize_actors(){
-    const double x[]={-6,5,7},z[]={-3,-6,-8};
-    for(size_t i=0;i<3;++i){
-        const auto kind=i==0?NAUTILUS_RABBIT:NAUTILUS_BEAST;
-        ActorRuntime actor(create_actor(kind),{ControllerKind::ai});sync_surface_motion(actor);
-        actor.kind=kind;
-        actor.spawn.home_rabbit=i==0;
-        actor.pose=actor.spawn.nest=place(x[i],z[i],config_.radius);
-        const auto id=actor.id;
-        try{append_actor(std::move(actor));}catch(...){characters_.destroy(id);throw;}
-    }
-}
-void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,const std::string& yaml){
-    const auto n=yaml.empty()?load_section(root,"runtime.spawn.actors"):YAML::Load(yaml);
-    require(n.IsSequence()&&n.size()<=128,"combatant config");
+void ActorLifecycleSystem::spawn_actors(const std::string& yaml){
+    const auto rows=YAML::Load(yaml);
+    require(domain_&&rows.IsSequence(),"出生配置必须是列表");
     uint32_t total=0;
-    for(const auto& row:n){
+    // 单独的随机流只用于生态分布，保持同一种子的结果可复现。
+    std::mt19937 rng(planet_.seed()^0x739a5d21u);
+    auto random=[&](){return double(rng())/4294967296.;};
+    for(const auto& row:rows){
+        require(row.IsMap()&&row["definition_id"].IsScalar(),"出生条目缺少角色定义");
+        const auto& profile=domain_->profile(row["definition_id"].as<std::string>());
+        require(profile.role!=EntityKind::character,"不能通过出生列表生成玩家");
         const bool scattered=row["count"].IsDefined();
         const auto count=scattered?row["count"].as<uint32_t>():1u;
-        require(spawn::fits_capacity(total,count,128),"combatant count");total+=count;
-        require(row.IsMap()&&row.size()==(scattered?4u:5u)&&row["gear"].IsSequence()&&row["spares"].IsSequence(),"combatant row");
+        require(count&&spawn::fits_capacity(total,count,max_surface_spawns),"出生数量超限");
+        total+=count;
+        size_t fields=scattered?2:3;
+        for(auto key:{"faction","gear","spares","companion"})if(row[key])++fields;
+        require(row.size()==fields&&(!row["gear"]||row["gear"].IsSequence())&&
+            (!row["spares"]||row["spares"].IsSequence()),"出生条目字段无效");
         const auto x=scattered?0.:row["x_m"].as<double>(),z=scattered?0.:row["z_m"].as<double>();
-        const auto faction=row["faction"].as<std::string>();
+        const auto faction=row["faction"]?row["faction"].as<std::string>():std::string{};
+        const bool companion=row["companion"]&&row["companion"].as<bool>();
+        const bool tactical=profile.behavior.algorithm==AIBehavior::tactical;
+        require(!companion||profile.behavior.algorithm==AIBehavior::forage,"可喂食伙伴必须具备觅食行为");
+        require(tactical||(!row["gear"]&&!row["spares"]),"只有战术行为支持穿戴和切换装备");
         require(std::isfinite(x)&&std::isfinite(z)&&std::hypot(x,z)<config_.radius*2&&
-            faction!="neutral"&&combat_factions().contains(faction),"combatant placement or faction");
+                (!row["faction"]||combat_factions().contains(faction)),"出生位置或阵营无效");
         for(uint32_t instance=0;instance<count;++instance){
-            auto pose=place(x,z,config_.radius);
-            // 出生区外围遇水或障碍时沿等距圆向两侧寻找空地。
-            const double range=std::hypot(x,z);
-            if(range>12&&!safe_spawn(pose.p)){
-                const auto alternate=spawn::find_point({360},[&](spawn::Attempt attempt)->std::optional<Pose>{
-                    const int i=static_cast<int>(attempt.index)+1;
-                    const double angle=std::atan2(z,x)+(i%2?1:-1)*((i+1)/2)*std::numbers::pi/180;
-                    const auto candidate=place(range*std::cos(angle),range*std::sin(angle),config_.radius);
-                    if(!safe_spawn(candidate.p))return std::nullopt;
-                    return candidate;
-                });
-                if(!alternate)continue;
-                pose=*alternate;
-            }
-            if(scattered){
-                const auto candidate=random_combatant_pose(total-count+instance,instance<2);
-                require(candidate.has_value(),"星球可用敌人出生空间不足");
+            const auto& entities=world_.entities();
+            const auto* saved=entities.restored_actor(profile.role,profile.definition_id);
+            Pose pose;
+            if(saved){
+                require(valid_pose(saved->pose)&&valid_pose(saved->nest)&&combat_factions().contains(saved->faction),"生成角色存档无效");
+                pose=saved->nest;
+            }else if(!scattered){
+                pose=place(x,z,config_.radius);
+                const double range=std::hypot(x,z);
+                // 出生区外围遇水或障碍时沿等距圆向两侧寻找空地。
+                if(range>12&&!safe_spawn(pose.p)){
+                    const auto alternate=spawn::find_point({360},[&](spawn::Attempt attempt)->std::optional<Pose>{
+                        const int i=static_cast<int>(attempt.index)+1;
+                        const double angle=std::atan2(z,x)+(i%2?1:-1)*((i+1)/2)*std::numbers::pi/180;
+                        const auto candidate=place(range*std::cos(angle),range*std::sin(angle),config_.radius);
+                        if(!safe_spawn(candidate.p))return std::nullopt;
+                        return candidate;
+                    });
+                    require(alternate.has_value(),"找不到可用的定点出生位置");
+                    pose=*alternate;
+                }
+            }else{
+                const auto candidate=tactical?random_combatant_pose(total-count+instance,instance<2):
+                    spawn::find_point({4096,512},[&](spawn::Attempt attempt)->std::optional<Pose>{
+                        const auto phi=2*std::numbers::pi*random();
+                        double theta;
+                        if(!instance&&attempt.preferred)theta=(12+8*random())/config_.radius;
+                        else if(config_.radius>=90.&&instance<=count/2&&attempt.preferred)theta=(25+45*random())/config_.radius;
+                        else theta=std::acos(2*random()-1);
+                        const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
+                        if(!safe_spawn(p))return std::nullopt;
+                        return Pose{p,toward(p,Pose{}.p)};
+                    });
+                require(candidate.has_value(),"星球可用出生空间不足");
                 pose=*candidate;
             }
-            ActorRuntime actor(create_actor(NAUTILUS_PLAYER,faction),{ControllerKind::ai});
-            actor.spawn.random_spawn=scattered;actor.pose=actor.spawn.nest=pose;sync_surface_motion(actor);
-            const auto id=actor.id;
+            const auto id=saved?saved->id:entities.spawn(profile.role);
+            ActorRuntime actor(id,{ControllerKind::ai});
+            actor.profile=profile;
+            actor.spawn.companion=companion;
+            actor.spawn.random_spawn=scattered&&tactical;
+            actor.spawn.nest=pose;actor.pose=saved?saved->pose:pose;
+            sync_surface_motion(actor);
+            require(characters_.create(id,profile.definition_id,saved?saved->faction:faction)==ch::CharacterError::none,"角色数值初始化失败");
             try{
-            actor.ensure_input();actor.ensure_ability();
-            for(const auto& item:row["gear"]){
-                const auto gear=inventory_system_.gear_index(item.as<std::string>());
-                require(gear>=0&&inventory_system_.equip_npc(actor.id,static_cast<uint32_t>(gear+1)),"combatant gear");
-            }
-            for(const auto& item:row["spares"]){
-                const auto gear=inventory_system_.gear_index(item.as<std::string>());
-                require(gear>=0&&(inventory_system_.gear_slot(gear)==NAUTILUS_SLOT_MAIN_HAND||inventory_system_.gear_slot(gear)==NAUTILUS_SLOT_OFF_HAND),"combatant spare");
-                const auto instance=inventory_system_.grant_npc_item(actor.id,static_cast<uint32_t>(gear+1));
-                require(instance!=0,"combatant spare capacity");actor.ai.weapon_items.push_back(instance);
-            }
-            for(uint32_t hand:{NAUTILUS_SLOT_MAIN_HAND,NAUTILUS_SLOT_OFF_HAND}){
-                const auto held=inventory_system_.worn_item_for(actor.id,hand);
-                if(held)actor.ai.weapon_items.push_back(held);
-            }
-            append_actor(std::move(actor));
+                if(tactical)equip_actor(actor,inventory_system_,row);
+                if(saved)restore_actor(actor,characters_,*saved);
+                append_actor(std::move(actor));
             }catch(...){inventory_system_.release_actor(id);characters_.destroy(id);throw;}
         }
     }
 }
-uint64_t ActorLifecycleSystem::create_actor(uint32_t kind,std::string_view faction){
-    const auto id=world_.entities().actor(generated_kind(kind));
-    require(characters_.create(id,std::string("nautilus_")+kinds[kind],faction)==ch::CharacterError::none,"角色数值初始化失败");
-    return id;
+void ActorLifecycleSystem::capture(PlanetProgress& out)const{
+    out.spawns.clear();
+    for(const auto& actor:actors_){
+        if(actor.character)continue;
+        const auto stats=value(characters_.get_snapshot(actor.id));
+        out.spawns.push_back({actor.id,actor.profile.role,stats.definition_id,stats.faction,actor.pose,actor.spawn.nest,
+            stats.resources.at("health"),stats.resources.at("stamina"),actor.behavior.mode==NAUTILUS_REST?actor.behavior.remaining_s:0.});
+    }
 }
 void ActorLifecycleSystem::respawn(size_t index){
     auto& current=actors_[index];
@@ -111,7 +154,7 @@ void ActorLifecycleSystem::respawn(size_t index){
     const auto prepare=[&](ActorId id){
         ActorRuntime next(id,current.controller());
         next.character=current.character;
-        next.kind=current.kind;
+        next.profile=current.profile;
         next.spawn=current.spawn;
         next.ai.weapon_items=current.ai.weapon_items;
         next.action.state=current.action.state;
@@ -133,12 +176,12 @@ void ActorLifecycleSystem::respawn(size_t index){
         spatial_system_.update_actor(actors_,actors_[index]);
         return;
     }
-    const auto kind=current.kind;
+    const auto kind=current.profile.role;
     const auto faction=value(characters_.get_snapshot(old_id)).faction;
-    SceneEntities::Reservation reservation(world_.entities(),generated_kind(kind));
+    SceneEntities::Reservation reservation(world_.entities(),kind);
     auto next=prepare(reservation.id());
     const auto replacement=next.id;
-    require(characters_.create(replacement,std::string("nautilus_")+kinds[kind],faction)==ch::CharacterError::none,"角色数值重建失败");
+    require(characters_.create(replacement,current.profile.definition_id,faction)==ch::CharacterError::none,"角色数值重建失败");
     InventorySystem::Recovery recovery;
     try{recovery=inventory_system_.release_for_respawn(old_id);}
     catch(...){characters_.destroy(replacement);throw;}
@@ -148,7 +191,7 @@ void ActorLifecycleSystem::respawn(size_t index){
     require(actors_.replace(index,std::move(next)),"临时实体重生失败");
     reservation.commit();
     spatial_system_.remove_actor(old_id);
-    world_.entities().retire(old_id,generated_kind(kind));
+    world_.entities().retire(old_id,kind);
     spatial_system_.register_actor(actors_[index],index);
 }
 std::optional<Pose> ActorLifecycleSystem::random_combatant_pose(uint32_t salt,bool nearby) const{
@@ -180,32 +223,5 @@ bool ActorLifecycleSystem::safe_spawn(Vec3 p) const{
         if(distance(p,hit.position)<gap)return false;
     }
     return true;
-}
-void ActorLifecycleSystem::spawn_wildlife(){
-    // 单独随机流，保证同 Seed 的出生点一致且不改变战斗随机序列。
-    std::mt19937 rng(planet_.seed()^0x739a5d21u);
-    auto random=[&](){return double(rng())/4294967296.;};
-    auto populate=[&](uint32_t kind,uint32_t count){
-        for(uint32_t i=0;i<count;++i){
-            const auto pose=spawn::find_point({4096,512},[&](spawn::Attempt attempt)->std::optional<Pose>{
-                const auto phi=2*std::numbers::pi*random();
-                // 每类至少一只在出生区外围，其余均匀分布于陆地。
-                double theta;
-                if(i==0&&attempt.preferred)theta=(12+8*random())/config_.radius;
-                else if(config_.radius>=90.&&i<=count/2&&attempt.preferred)theta=(25+45*random())/config_.radius;
-                else theta=std::acos(2*random()-1);
-                const Vec3 p{std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi)};
-                if(!safe_spawn(p))return std::nullopt;
-                return Pose{p,toward(p,Pose{}.p)};
-            });
-            require(pose.has_value(),"星球可用出生空间不足");
-            ActorRuntime a(create_actor(kind),{ControllerKind::ai});
-            a.kind=kind;a.pose=a.spawn.nest=*pose;sync_surface_motion(a);
-            const auto id=a.id;
-            try{append_actor(std::move(a));}catch(...){characters_.destroy(id);throw;}
-        }
-    };
-    populate(NAUTILUS_RABBIT,config_.wild_rabbits);
-    populate(NAUTILUS_BEAST,config_.wild_beasts);
 }
 }

@@ -17,7 +17,7 @@ bool valid_body(const MotionBodyState& body) noexcept {
 }
 // 权威空间索引与实际碰撞适配；角色固定步规则位于 ActorSimulation。
 double MovementSystem::max_body_radius() const noexcept {
-    return std::max({config_.player_radius_m,bodies_[NAUTILUS_BEAST].radius,bodies_[NAUTILUS_RABBIT].radius});
+    return std::max({config_.player_radius_m,bodies_[NAUTILUS_APPEARANCE_BEAST].radius,bodies_[NAUTILUS_APPEARANCE_RABBIT].radius});
 }
 std::optional<Pose> MovementSystem::player_spawn()const{
     // 所有玩家使用同一出生点搜索；中心可用则直接使用，否则向外搜索。
@@ -28,7 +28,7 @@ std::optional<Pose> MovementSystem::player_spawn()const{
         if(!spatial_.clear_footprint(p,radius))return false;
         for(auto i:spatial_.actors_near(p,radius+max_body_radius()+.04,actors_.size())){
             const auto& other=actors_[i];
-            if(other.present()&&spatial_.distance(p,other.pose.p)<radius+body_radius(other.kind)+.04)return false;
+            if(other.present()&&spatial_.distance(p,other.pose.p)<radius+body_radius(other.profile.appearance)+.04)return false;
         }
         return true;
     };
@@ -48,16 +48,16 @@ std::optional<Pose> MovementSystem::player_spawn()const{
 }
 bool MovementSystem::move_player(ActorRuntime& actor,Vec3 delta,double dt){
     std::vector<Collider> colliders;
-    const double radius=body_radius(actor.kind);
+    const double radius=body_radius(actor.profile.appearance);
     for(auto i:spatial_.actors_near(actor.pose.p,std::sqrt(dot(delta,delta))+radius+max_body_radius()+.5,actors_.size())){
         const auto& other=actors_[i];
         if(!other.id||other.id==actor.id||!other.present())continue;
         auto stats=characters_.get_snapshot(other.id);
         if(!stats||!stats.value.alive)continue;
         const auto frame=surface_actor_frame(other,config_.radius,planet_.height(other.pose.p));
-        colliders.push_back({frame.origin,frame.up,body_radius(other.kind),bodies_[other.kind].height,other.id,other.kind,other.behavior.mode,0});
+        colliders.push_back({frame.origin,frame.up,body_radius(other.profile.appearance),bodies_[other.profile.appearance].height,other.id,other.profile.appearance,other.behavior.mode,0});
     }
-    return player_motion_(actor,{radius,bodies_[actor.kind].height},delta,dt,colliders);
+    return player_motion_(actor,{radius,bodies_[actor.profile.appearance].height},delta,dt,colliders);
 }
 bool MovementSystem::move_reference(ActorRuntime& actor,const MotionStep& motion,double dt){
     if(actor.detached())reference_vertical(actor,dt);
@@ -67,18 +67,18 @@ bool MovementSystem::move_reference(ActorRuntime& actor,const MotionStep& motion
     const auto before=actor.pose;
     actor.pose.f=toward(before.p,motion.delta);
     std::vector<double> bodies;
-    const double radius=body_radius(actor.kind);
+    const double radius=body_radius(actor.profile.appearance);
     const double reach=std::abs(distance_m)+3*radius+.08+max_body_radius();
     for(auto i:spatial_.actors_near(actor.pose.p,reach,actors_.size())){
         const auto& other=actors_[i];
         if(other.id==actor.id||!other.id||!other.present())continue;
-        if(surface_height(actor)>=surface_height(other)+bodies_[other.kind].height||
-           surface_height(other)>=surface_height(actor)+bodies_[actor.kind].height)continue;
+        if(surface_height(actor)>=surface_height(other)+bodies_[other.profile.appearance].height||
+           surface_height(other)>=surface_height(actor)+bodies_[actor.profile.appearance].height)continue;
         const auto stats=characters_.get_snapshot(other.id);
         if(!stats||!stats.value.alive)continue;
         // 移动器加上移动方自身半径，同类和异类都按双方半径之和阻挡。
         const auto p=scale(other.pose.p,config_.radius);
-        bodies.insert(bodies.end(),{p.x,p.y,p.z,body_radius(other.kind)});
+        bodies.insert(bodies.end(),{p.x,p.y,p.z,body_radius(other.profile.appearance)});
     }
     const bool moved=spatial_.move_pose(actor.pose,distance_m,radius,motion.avoid,motion.slide,surface_height(actor),bodies);
     if(motion.keep_facing)actor.pose.f=transport_tangent(before.p,actor.pose.p,before.f);
@@ -107,13 +107,13 @@ void MovementSystem::reference_vertical(ActorRuntime& player,double dt){
         spatial_.move_vertical(player,dt);
         // 越过低矮生物后若仍在其上方，下落时先落在身体顶部。
         if(surface_height(player)<previous){
-            const double radius=body_radius(player.kind);
+            const double radius=body_radius(player.profile.appearance);
             for(auto i:spatial_.actors_near(player.pose.p,radius+max_body_radius(),actors_.size())){
                 const auto& other=actors_[i];
                 if(!other.id||other.id==player.id||!other.present())continue;
-                const double top=surface_height(other)+bodies_[other.kind].height;
+                const double top=surface_height(other)+bodies_[other.profile.appearance].height;
                 if(top>previous||top<=surface_height(player)||
-                   spatial_.distance(player.pose.p,other.pose.p)>=radius+body_radius(other.kind))continue;
+                   spatial_.distance(player.pose.p,other.pose.p)>=radius+body_radius(other.profile.appearance))continue;
                 const auto stats=characters_.get_snapshot(other.id);
                 if(stats&&stats.value.alive){surface_height(player)=top;surface_vertical_speed(player)=0;}
             }
@@ -128,7 +128,7 @@ ActorMotionFacts MovementSystem::motion_facts(const ActorRuntime& player)const{
     return {speed,motion_surface_scale(planet_.surface(player.pose.p))};
 }
 bool MovementSystem::submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt){
-    if(actors_.find(actor.id)!=&actor||actor.behavior.mode==NAUTILUS_REST||actor.kind>=bodies_.size()||
+    if(actors_.find(actor.id)!=&actor||actor.behavior.mode==NAUTILUS_REST||actor.profile.appearance>=bodies_.size()||
        !std::isfinite(dt)||dt<=0||!std::isfinite(dot(motion.delta,motion.delta))||!valid_body(actor))return false;
     if(motion.launch_velocity&&!std::isfinite(dot(*motion.launch_velocity,*motion.launch_velocity)))return false;
     const MotionBodyState before=actor;

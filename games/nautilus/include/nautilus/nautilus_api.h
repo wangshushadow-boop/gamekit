@@ -17,13 +17,14 @@ enum { NAUTILUS_OK=0, NAUTILUS_INVALID_ARGUMENT=1, NAUTILUS_BUFFER_TOO_SMALL=2,
        NAUTILUS_CONFIG_ERROR=3, NAUTILUS_INVALID_SAVE=4, NAUTILUS_QUEUE_FULL=5, NAUTILUS_INTERNAL_ERROR=6, NAUTILUS_DENIED=7, NAUTILUS_UNKNOWN_PLANET=8,
        NAUTILUS_OUT_OF_REACH=9, NAUTILUS_NO_MATERIALS=10, NAUTILUS_NO_SPACE=11, NAUTILUS_FACILITY_BUSY=12,
        NAUTILUS_NOT_READY=13, NAUTILUS_FULL_HEALTH=14, NAUTILUS_INVALID_PLACEMENT=15, NAUTILUS_STALE_REVISION=16 };
-enum { NAUTILUS_PLAYER=0, NAUTILUS_RABBIT=1, NAUTILUS_BEAST=2 };
+/* 仅用于模型与碰撞预设，身份、属性和行为由角色定义决定。 */
+enum { NAUTILUS_APPEARANCE_HUMAN=0, NAUTILUS_APPEARANCE_RABBIT=1, NAUTILUS_APPEARANCE_BEAST=2 };
 enum { NAUTILUS_IDLE=0, NAUTILUS_WINDUP=1, NAUTILUS_CHARGE=2, NAUTILUS_RECOVER=3, NAUTILUS_STUNNED=4, NAUTILUS_FLEE=5, NAUTILUS_REST=6, NAUTILUS_CHASE=7, NAUTILUS_RETURN=8 };
 enum { NAUTILUS_WALK=0, NAUTILUS_SPRINT=1, NAUTILUS_CROUCH=2, NAUTILUS_GUARD=3, NAUTILUS_DODGE=4, NAUTILUS_STEP_DODGE=5 };
 enum { NAUTILUS_INPUT_SPRINT=1, NAUTILUS_INPUT_CROUCH=2, NAUTILUS_INPUT_SECONDARY=4, NAUTILUS_INPUT_JUMP_HELD=8, NAUTILUS_INPUT_BOW_AIM=16, NAUTILUS_INPUT_PRIMARY=32 }; /* 地面跳跃蓄力；NAUTILUS_JUMP 表示释放并起跳 */
 enum { NAUTILUS_ACTION_NONE=0, NAUTILUS_INTERACT=1, NAUTILUS_PLANT=2, NAUTILUS_PRIMARY_ACTION=3, NAUTILUS_JUMP=4, NAUTILUS_BUY_BERRY=5, NAUTILUS_SELL_BERRY=6, NAUTILUS_BUY_SEED=7, NAUTILUS_BUY_TOOL=8, NAUTILUS_EQUIP_TOOL=9,
-       NAUTILUS_GATHER_WOOD=10, NAUTILUS_GATHER_STONE=11, NAUTILUS_CRAFT_BENCH=12, NAUTILUS_CRAFT_CABIN=13,
-       NAUTILUS_PLACE_BENCH=14, NAUTILUS_PLACE_CABIN=15, NAUTILUS_REMOVE_BUILDING=16, NAUTILUS_EQUIP_BASIC_TOOL=17, NAUTILUS_DODGE_FORWARD=18, NAUTILUS_HEAVY_ATTACK=20, NAUTILUS_STEP_EVADE=21, NAUTILUS_ATTACK_PRESS=22, NAUTILUS_ATTACK_RELEASE=23, NAUTILUS_QUICKSLOT_1=24, NAUTILUS_QUICKSLOT_2=25, NAUTILUS_QUICKSLOT_3=26, NAUTILUS_QUICKSLOT_4=27,
+       NAUTILUS_GATHER_WOOD=10, NAUTILUS_GATHER_STONE=11, NAUTILUS_REMOVE_BUILDING=16, NAUTILUS_EQUIP_BASIC_TOOL=17,
+       NAUTILUS_DODGE_FORWARD=18, NAUTILUS_HEAVY_ATTACK=20, NAUTILUS_STEP_EVADE=21, NAUTILUS_ATTACK_PRESS=22, NAUTILUS_ATTACK_RELEASE=23, NAUTILUS_QUICKSLOT_1=24, NAUTILUS_QUICKSLOT_2=25, NAUTILUS_QUICKSLOT_3=26, NAUTILUS_QUICKSLOT_4=27,
        NAUTILUS_JUMP_PRESS=28, NAUTILUS_SECONDARY_ACTION=29, NAUTILUS_SECONDARY_ATTACK_PRESS=30, NAUTILUS_SECONDARY_ATTACK_RELEASE=31, NAUTILUS_SECONDARY_HEAVY_ATTACK=32 };
 /* 输入通道绑定由装备配置解析，客户端只提交通道意图。 */
 enum { NAUTILUS_BIND_NONE=0, NAUTILUS_BIND_ATTACK=1, NAUTILUS_BIND_GUARD=2, NAUTILUS_BIND_AIM=3 }; /* 新按下：空中触发第二跳，地面蓄力仍在松开时起跳 */
@@ -39,7 +40,7 @@ typedef struct nautilus_actor {
     nautilus_vec3 p,f; /* 单位法向、切向朝向 */
     uint64_t id;
     float hp,max_health,attack;
-    uint32_t kind,mode,attackable; /* 相对本地玩家的锁定资格 */
+    uint32_t kind,mode,attackable; /* 外观预设、动作状态、相对本地玩家的锁定资格 */
 } nautilus_actor;
 typedef struct nautilus_bush { nautilus_vec3 p; double ready; uint64_t id; } nautilus_bush;
 typedef struct nautilus_snapshot {
@@ -53,7 +54,7 @@ typedef struct nautilus_shop_state {
     uint64_t gold,merchant_gold,berry_buy_price,berry_sell_price,seed_price,tool_price;
     uint32_t seeds,merchant_berries,merchant_seeds,tool_owned,tool_equipped,merchant_tool_stock,shop_near,reserved;
 } nautilus_shop_state;
-enum { NAUTILUS_WOOD=1, NAUTILUS_STONE=2, NAUTILUS_BENCH=1, NAUTILUS_CABIN=2, NAUTILUS_WAREHOUSE=3, NAUTILUS_FARMLAND=4, NAUTILUS_FURNACE=5, NAUTILUS_STARTER_RESOURCES=4 };
+enum { NAUTILUS_WOOD=1, NAUTILUS_STONE=2, NAUTILUS_STARTER_RESOURCES=4 };
 typedef struct nautilus_resource { nautilus_vec3 p; double ready; uint32_t kind,reserved; uint64_t id; } nautilus_resource;
 typedef struct nautilus_building { nautilus_vec3 p,f; uint64_t id; uint32_t kind,reserved; } nautilus_building;
 /* 建筑目录、库存和价格由游戏层返回。旋转角使用弧度。 */
@@ -93,9 +94,8 @@ typedef struct nautilus_production_job {
 typedef struct nautilus_home_state {
     uint64_t player_id,planet_id;
     double day_fraction; /* 一天的进度，0..1 */
-    uint32_t wood,stone,benches,cabins,building_count,bench_wood,cabin_wood,cabin_stone;
+    uint32_t wood,stone,building_count;
 } nautilus_home_state;
-enum { NAUTILUS_FOREST=1,NAUTILUS_OCEAN=2,NAUTILUS_DESERT=3,NAUTILUS_SNOW=4 };
 enum { NAUTILUS_LAND=0,NAUTILUS_WATER=1,NAUTILUS_RIVER=2,NAUTILUS_MOUNTAIN=3 };
 enum { NAUTILUS_CLEAR=0,NAUTILUS_RAIN=1,NAUTILUS_SAND=2,NAUTILUS_SNOWFALL=3, NAUTILUS_FOG=4, NAUTILUS_STORM=5 };
 enum { NAUTILUS_FOUND_BERRY=1,NAUTILUS_FOUND_WOOD=2,NAUTILUS_FOUND_STONE=4,NAUTILUS_FOUND_RABBIT=8,
@@ -152,6 +152,7 @@ NAUTILUS_API nautilus_error nautilus_capture_actor_simulation(nautilus_context*,
 
 typedef struct nautilus_planet_state {
     uint32_t style,seed,generator_version,resource_count,weather,collection_mask,width,height;
+    uint32_t planet_type_id; /* 类型定义 ID。style 仅为客户端外观预设。 */
 } nautilus_planet_state;
 /* 固定场景实体：同一份球面位置用于移动碰撞和引擎表现。 */
 enum { NAUTILUS_SCENERY_HOUSE=1,NAUTILUS_SCENERY_ROCK=2,NAUTILUS_SCENERY_TREE=3,
@@ -345,7 +346,7 @@ NAUTILUS_API nautilus_error nautilus_get_lod(const nautilus_context*,nautilus_lo
 NAUTILUS_API nautilus_error nautilus_set_profiling(nautilus_context*,uint32_t enabled);
 NAUTILUS_API nautilus_error nautilus_get_performance(const nautilus_context*,nautilus_performance_state*);
 NAUTILUS_API nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);
-/* 按大类文件或已存在的点分节点提交 UTF-8 YAML。仅校验时不发布。 */
+/* 按规则或定义文件提交 UTF-8 YAML。节点键可用 definitions.集合名[稳定 ID].字段。仅校验时不发布。 */
 NAUTILUS_API const char* nautilus_tuning_error(const nautilus_context*);
 NAUTILUS_API nautilus_error nautilus_apply_rules(nautilus_context*,const char* staged_root,const char* path,uint32_t validate_only);
 NAUTILUS_API nautilus_error nautilus_apply_section(nautilus_context* context,const char* key,const char* yaml,uint32_t validate_only);
@@ -396,7 +397,7 @@ enum { NAUTILUS_VISIT=0, NAUTILUS_RELOCATE=1, NAUTILUS_ABANDON=2 };
 typedef struct nautilus_planet_record {
     uint64_t planet_id,owner_id; /* owner_id=0 表示无主或系统公共星球 */
     int64_t x,y,z; /* 整数宇宙距离单位 */
-    uint32_t style,seed,status,reserved;
+    uint32_t style,seed,status,planet_type_id;
 } nautilus_planet_record;
 typedef struct nautilus_universe_state {
     uint64_t player_id,home_planet_id,current_planet_id,tick;
@@ -407,8 +408,8 @@ typedef struct nautilus_weather_state {
     uint32_t type;
     float seasonal_moisture; /* 旱季至雨季，0..1 */
 } nautilus_weather_state;
-/* 初始家园 Seed 与风格由玩家选定；宇宙 Seed 来自 universe.yaml。 */
-NAUTILUS_API nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,uint32_t starter_kit,nautilus_context** out);
+/* planet_type_id 传 0 选用 world.universe.home_type_id，否则必须引用有效星球类型。 */
+NAUTILUS_API nautilus_error nautilus_create_universe(const char* root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t planet_type_id,uint32_t starter_kit,nautilus_context** out);
 NAUTILUS_API nautilus_error nautilus_get_universe(const nautilus_context*,nautilus_universe_state*);
 NAUTILUS_API nautilus_error nautilus_get_planets(const nautilus_context*,nautilus_planet_record*,uint32_t capacity);
 NAUTILUS_API nautilus_error nautilus_get_weather(const nautilus_context*,uint64_t planet_id,nautilus_weather_state*);

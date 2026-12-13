@@ -19,7 +19,7 @@ struct ActorPredictionState {
 };
 struct PredictedTargetFact {
     ActorId id=0;
-    uint32_t kind=NAUTILUS_PLAYER,mode=NAUTILUS_IDLE;
+    uint32_t kind=NAUTILUS_APPEARANCE_HUMAN,mode=NAUTILUS_IDLE;
     MotionBodyState body;
     bool attackable=false;
 };

@@ -109,7 +109,7 @@ std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterM
     if(out.damage>0&&!result.blocked&&!change.died){
         const auto impact=reaction.impact_scale;
         b.reaction.poise_damage+=impact;
-        const double poise=(b.kind==NAUTILUS_PLAYER?config.human_poise:b.kind==NAUTILUS_RABBIT?config.rabbit_poise:config.beast_poise)*
+        const double poise=b.profile.poise*
             ((target_tags&action_tags::poise_boosted)?config.charge_poise_scale:1.);
         if(!(target_tags&action_tags::super_armor)&&!b.reaction.effects.contains(timed::hit_stun_cooldown)&&b.reaction.poise_damage+1e-9>=poise){
             b.reaction.poise_damage=0;

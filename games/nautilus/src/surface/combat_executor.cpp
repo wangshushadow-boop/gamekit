@@ -26,7 +26,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     const bool innate_active=!arrow&&action_system_.execution(a).kind==AbilityKind::contact_charge;
     if(!combat_system_.permits_contact(b,action_system_)||(innate_active&&surface_height(b)>config_.charge_height))return false;
     const auto gear=arrow?arrow->gear:innate_active?0u:attack?attack->attack_gear_:0u;
-    const auto* innate=innate_active?innate_ability(a.kind):nullptr;
+    const auto* innate=innate_active?innate_ability(a):nullptr;
     if(!gear&&!innate)return false;
     if(shield_tested&&shield_contact&&!guard_available(b,arrow?scale(arrow->flight.direction,-1):sub(a.pose.p,b.pose.p)))return false;
     if(!arrow&&((gear&&a.action.state.body().id()!=NAUTILUS_PRIMARY_ACTION)||(!gear&&a.action.state.body().id()!=innate_contact_action)))return false;
@@ -78,14 +78,14 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     const uint32_t impact_flags=settled->impact_flags|(impact_point?NAUTILUS_IMPACT_CONTACT:0u);
     // 在死亡重生或位移之前捕获命中地点和实例 ID；表现端只消费一次，不参与伤害计算。
     combat_system_.record_impact({0,universe_tick_,a.id,b.id,b.pose.p,direction,impact_point?*impact_point:Vec3{},damage,
-        impact_flags,a.kind,b.kind,gear});
+        impact_flags,a.profile.appearance,b.profile.appearance,gear});
     if(change.died){
         // 死亡事件优先于所有动作组；已提交的命中事件仍保留。
         if(player_target){
             const auto dead_id=b.id;
             effects_.respawn(effects_.user,to);
             for(auto& animal:actors_){
-                if((animal.ai.target_id==dead_id||animal.action.innate_target==dead_id)&&innate_ability(animal.kind)&&animal.behavior.mode!=NAUTILUS_REST&&animal.behavior.mode!=NAUTILUS_IDLE){
+                if((animal.ai.target_id==dead_id||animal.action.innate_target==dead_id)&&innate_ability(animal)&&animal.behavior.mode!=NAUTILUS_REST&&animal.behavior.mode!=NAUTILUS_IDLE){
                     animal.ai.record_disengage("目标死亡");
                     animal.set_mode(NAUTILUS_RETURN,0);
                 }
@@ -98,15 +98,15 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
             b.set_mode(NAUTILUS_REST,config_.rest);effects_.say(effects_.user,NAUTILUS_ANIMAL_REST);
         }
     }else if(player_target)effects_.say(effects_.user,result.blocked?NAUTILUS_BLOCKED:NAUTILUS_HURT);
-    else if(b.kind==NAUTILUS_RABBIT){
+    else if(b.profile.behavior.algorithm==AIBehavior::forage){
         b.pose.f=scale(toward(b.pose.p,a.pose.p),-1);b.set_mode(NAUTILUS_FLEE,1.2);effects_.say(effects_.user,NAUTILUS_RABBIT_FLEE);
-    }else if(innate_ability(b.kind)&&!action_system_.preferred_attack_gear(b)&&
-             (!a.player_controlled()||dist<=config_.beast_charge_start_m)&&(!arrow||(in_enemy_view(b.pose,a.pose.p)&&visible(b.pose.p,a.pose.p)))&&
+    }else if(b.profile.combatant()&&innate_ability(b)&&!action_system_.preferred_attack_gear(b)&&
+             (!a.player_controlled()||dist<=b.profile.behavior.charge_start_m)&&(!arrow||(in_enemy_view(b.pose,a.pose.p)&&visible(b.pose.p,a.pose.p)))&&
              ((impact_flags&NAUTILUS_IMPACT_STAGGER)||b.behavior.mode==NAUTILUS_IDLE)){
         // 硬直冷却内的轻击不会重新开始已在执行的反击前摇或冲撞。
         effects_.prepare_npc(effects_.user,b.id,a.id);
     }
-    if(a.player_controlled()&&!player_target&&b.kind!=NAUTILUS_RABBIT){
+    if(a.player_controlled()&&!player_target&&b.profile.combatant()){
         // 只从实际命中点通知一次。即使一击致死，附近同伴仍会追击。
         Pose clue;
         const bool estimated=arrow&&(!in_enemy_view(b.pose,a.pose.p)||!visible(b.pose.p,a.pose.p));
@@ -117,7 +117,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
         }else clue=a.pose;
         const auto alert=[&](ActorRuntime& npc){
             if(npc.ai.target_id!=a.id)npc.ai.record_disengage("转向新的攻击者");
-            if(innate_ability(npc.kind)&&(npc.ai.target_id!=a.id||npc.behavior.mode==NAUTILUS_IDLE||npc.behavior.mode==NAUTILUS_RETURN))
+            if(innate_ability(npc)&&(npc.ai.target_id!=a.id||npc.behavior.mode==NAUTILUS_IDLE||npc.behavior.mode==NAUTILUS_RETURN))
                 npc.set_mode(NAUTILUS_CHASE);
             npc.ai.target_id=a.id;
             const auto started=npc.ai.pursuit.sight.target()==a.id?npc.ai.pursuit.started:std::nullopt;
@@ -137,7 +137,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
         const double range=config_.enemy_assist_range_m;
         if(range>0)for(auto i:spatial_system_.actors_near(b.pose.p,range,actors_.size())){
             auto& npc=actors_[i];
-            if(npc.id==b.id||!npc.ai_controlled()||npc.kind==NAUTILUS_RABBIT||npc.behavior.mode==NAUTILUS_REST||
+            if(npc.id==b.id||!npc.ai_controlled()||!npc.profile.combatant()||npc.behavior.mode==NAUTILUS_REST||
                distance(b.pose.p,npc.pose.p)>range)continue;
             const auto ally=characters_.get_snapshot(npc.id);
             if(ally&&ally.value.alive&&friendly(ally.value.faction,target.faction))alert(npc);
@@ -147,7 +147,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
 }
 bool SurfaceCombatExecutor::commit_contact(ActorRuntime& source,ActorId target){
     const auto a=actors_.index_of(source.id),b=actors_.index_of(target);
-    const auto* ability=innate_ability(source.kind);
+    const auto* ability=innate_ability(source);
     return a&&b&&ability&&source.action.state.body().id()==innate_contact_action&&
         distance(source.pose.p,actors_[*b].pose.p)<ability->contact_range_m&&resolve_hit(*a,*b);
 }
@@ -156,7 +156,7 @@ std::optional<MotionTarget> SurfaceCombatExecutor::motion_target(const ActorRunt
     if(!target)return {};
     const auto& a=*target;
     return MotionTarget{a.id,a.pose.p,surface_actor_frame(a,config_.radius,planet_.height(a.pose.p)),
-        a.behavior.mode!=NAUTILUS_REST&&action_system_.can_attack(source.id,id),visible(source.pose.p,a.pose.p),a.kind};
+        a.behavior.mode!=NAUTILUS_REST&&action_system_.can_attack(source.id,id),visible(source.pose.p,a.pose.p),a.profile.appearance};
 }
 void SurfaceCombatExecutor::execute_active(ActorRuntime& owner,const AbilityTick& tick){
     if(!tick.active_window||!owner.combat||owner.action.state.body().id()!=NAUTILUS_PRIMARY_ACTION||

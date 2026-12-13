@@ -12,7 +12,7 @@ class SceneManager {
 public:
     SceneManager(const std::filesystem::path& root,const ConfigDocuments& documents,WorldDirectory& directory,const GameRules& rules,
                  const uint64_t& tick,ItemIds ids,WorldEntities entities,const std::map<EntityId,WorldDrop>& drops)
-        :root_(root),documents_(documents),directory_(directory),rules_(rules),tick_(tick),ids_(std::move(ids)),entities_(std::move(entities)),drops_(drops),composer_(root){}
+        :root_(root),documents_(documents),directory_(directory),rules_(rules),tick_(tick),ids_(std::move(ids)),entities_(std::move(entities)),drops_(drops),composer_(rules.config().types){}
     SceneManager(const SceneManager&)=delete;
     SceneManager& operator=(const SceneManager&)=delete;
     bool activate(InstanceAddress address);
@@ -49,13 +49,11 @@ public:
     }
     nautilus_error enable_native_physics(){require_idle();return composer_.enable_native_physics(scenes_);}
     bool uses_native_physics()const noexcept{return composer_.uses_native_physics();}
-    void apply_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& next,bool validate_only){
+    void apply_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& next,const PlanetTypes& types,bool validate_only){
         require_idle();
-        composer_.apply_rules(root,change,next,validate_only,scenes_,directory_);
+        composer_.apply_rules(root,change,next,types,validate_only,scenes_,directory_);
     }
     nautilus_weather_state weather(const PlanetRecord& planet)const noexcept{return composer_.weather(planet,tick_);}
-    const auto& generation_defaults()const noexcept{return composer_.generation_defaults();}
-    void set_generation_defaults(std::array<PlanetGeneration,4> defaults){composer_.set_generation_defaults(std::move(defaults));}
 private:
     // 仅在启动或显式停用常驻实例后重查目录。
     bool check_permanent_=true;

@@ -19,12 +19,13 @@ static int32_t clear_query(void*,const double*,const double*,uint32_t,double,dou
 static void check_contact_replay(const std::filesystem::path& root,const Config& config){
     namespace ch=gamekit::character;
     ch::CharacterManager characters;
-    auto definition=load_character_template(root,"player");
-    CHECK(definition&&characters.register_template(std::move(definition.value))==ch::CharacterError::none);
+    auto definition=load_actor_definitions(root).at("nautilus_player");
+    CHECK(characters.register_template(std::move(definition.stats))==ch::CharacterError::none);
     ActorWorld actors;
     for(ActorId id:{1,2,3}){
         CHECK(characters.create(id,"nautilus_player",id==1?"settlers":"raiders")==ch::CharacterError::none);
         CHECK(actors.append(ActorRuntime(id)));
+        actors[id-1].profile=definition.profile;
     }
     auto& source=actors[0];
     CHECK(actors.acquire(source.id,1,1));
@@ -100,11 +101,11 @@ static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_h
     std::vector<nautilus_hurt_body> debug(stock->actor_count());
     stock->read_hurt_bodies(debug);
     CHECK(debug[0].alert_range_m==0&&debug[1].alert_range_m==0);
-    CHECK(debug[2].alert_range_m==load_game_config(root).beast_alert_range_m);
+    CHECK(debug[2].alert_range_m==load_actor_definitions(root).at("nautilus_beast").profile.behavior.alert_range_m);
     for(const auto& item:stock->player_inventory().items)
         if(std::string_view(item.definition_id)=="nautilus_bow")CHECK(stock->equip_item(item.id)==NAUTILUS_OK);
     const auto config=load_game_config(root);
-    const Planet terrain(root,NAUTILUS_FOREST,42,config.radius);
+    const Planet terrain(load_planet_types(root).at(1),42,config.radius);
     auto player=stock.capture_player();
     player.p=place(behind_house?0.:-8.,behind_house?-6.:2.,config.radius).p;
     const auto rabbit=stock->snapshot().actors[1];
@@ -115,10 +116,7 @@ static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_h
     player.f=toward(player.p,predicted.p);
     LocalGame game(root,42);CHECK(game.restore_player_and_planet(player,progress));
     game.set_spatial_query({clear_query,nullptr});
-    auto weapons=YAML::Clone(load_section(root,"battle.combat.weapons"));
-    for(auto row:weapons)if(row["item_id"].as<std::string>()=="nautilus_bow")
-        row["capabilities"]["attack"]["projectile"]["speed_mps"]=3;
-    game.apply_section("battle.combat.weapons",YAML::Dump(weapons).c_str(),false);
+    game.apply_section("definitions.weapons[nautilus_bow].capabilities.attack.projectile.speed_mps","3",false);
     for(int tick=0;tick<9000;tick+=50){
         game.set_time(tick);
         if(game->home_state().day_fraction>.35&&game->home_state().day_fraction<.65&&game->planet_state().weather!=NAUTILUS_STORM)break;
@@ -148,6 +146,7 @@ int main(int argc,char** argv){
     CHECK(argc==3);
     const std::filesystem::path root(argv[1]);
     const auto config=load_game_config(root);
+    const auto hunt=load_actor_definitions(root).at("nautilus_beast").profile.behavior;
     check_contact_replay(root,config);
     bow_flight(root,false,false);
     bow_flight(root,true,false);
@@ -187,7 +186,7 @@ int main(int argc,char** argv){
     }
     // 在警戒锥内选择避开固定障碍的冲撞路径，保留真实碰撞查询。
     turn(approach,-std::numbers::pi/6.);
-    advance(approach,(config.beast_charge_start_m+1.3)/config.radius);
+    advance(approach,(hunt.charge_start_m+1.3)/config.radius);
     visitor.p=approach.p;visitor.f=approach.f;
     CHECK(hostile.restore_player_and_planet(visitor,hostile->capture_planet(0)));
     // 使用实际场景的参考碰撞与视线查询。
@@ -201,7 +200,7 @@ int main(int argc,char** argv){
         if(hostile->snapshot().actors[2].mode==NAUTILUS_WINDUP)warned=true;
         for(uint32_t j=0,n=hostile->read_impacts(peaceful_events);j<n;++j){
             const auto& event=peaceful_events[j];
-            CHECK(event.target_kind==NAUTILUS_PLAYER&&event.attacker_kind==NAUTILUS_BEAST);
+            CHECK(event.target_kind==NAUTILUS_APPEARANCE_HUMAN&&event.attacker_kind==NAUTILUS_APPEARANCE_BEAST);
             if(event.attacker_id==hunter.id){
                 CHECK(warned&&event.damage>0);
                 ++charges;warned=false;
@@ -215,7 +214,7 @@ int main(int argc,char** argv){
     // 遮挡期间猎手会转向巡逻方向，目标仍须留在它转向后的视野内。
     Pose sightline{hunter.p,hunter.f};
     turn(sightline,55.*std::numbers::pi/180.);
-    advance(sightline,(config.beast_charge_start_m+1.3)/config.radius);
+    advance(sightline,(hunt.charge_start_m+1.3)/config.radius);
     visitor.p=sightline.p;visitor.f=sightline.f;
     LocalGame retreat(root,42);
     CHECK(retreat.restore_player_and_planet(visitor,retreat->capture_planet(0)));
@@ -230,7 +229,7 @@ int main(int argc,char** argv){
     occluded=true;
     retreat.update(20);
     CHECK(retreat->snapshot().actors[2].mode==NAUTILUS_CHASE);
-    for(int i=0;i<config.beast_min_chase_duration_s/.02&&retreat->snapshot().actors[2].mode==NAUTILUS_CHASE;++i)
+    for(int i=0;i<hunt.min_chase_duration_s/.02&&retreat->snapshot().actors[2].mode==NAUTILUS_CHASE;++i)
         retreat.update(20);
     CHECK(retreat->snapshot().actors[2].mode==NAUTILUS_RETURN);
     for(int i=0;i<250&&retreat->snapshot().actors[2].mode==NAUTILUS_RETURN;++i)retreat.update(20);
@@ -249,9 +248,9 @@ int main(int argc,char** argv){
     for(int i=0;i<750&&!disengaged;++i){
         leash.update(20);
         disengaged=leash->snapshot().actors[2].mode==NAUTILUS_RETURN;
-        if(.2+(i+1)*.02<config.beast_min_chase_duration_s)CHECK(!disengaged);
+        if(.2+(i+1)*.02<hunt.min_chase_duration_s)CHECK(!disengaged);
     }
-    CHECK(disengaged&&angular(leash->snapshot().actors[0].p,leash->snapshot().actors[2].p)*config.radius>config.beast_leash_m);
+    CHECK(disengaged&&angular(leash->snapshot().actors[0].p,leash->snapshot().actors[2].p)*config.radius>hunt.leash_m);
     LocalGame game(root,42);
     CHECK(game->equip_item(game->player_inventory().items.front().id)==0);
     const auto target=game->snapshot().actors[2];

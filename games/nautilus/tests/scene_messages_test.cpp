@@ -23,7 +23,7 @@ int main(int argc,char** argv){
     CHECK(!frames.acknowledge(42,3));
     const std::filesystem::path root=argv[1];
     GameHost world(root);
-    world.bootstrap_world(42,22,NAUTILUS_FOREST);
+    world.bootstrap_world(42,22,1);
     lan::LiveRules rules(world,root,root/world_config_path);
     lan::PlayerSession peer;
     CHECK(peer.join(world,true,std::string(64,'d')));

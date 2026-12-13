@@ -19,7 +19,7 @@ int main(int argc,char** argv){
         for(uint64_t id=1;id<=50;++id)decisions+=scheduler.decision(tick,id);
         CHECK(decisions==int(config.decision_hz));
     }
-    const auto climate=load_planet_climate(root,NAUTILUS_FOREST);
+    const auto climate=load_planet_types(root).at(1).climate;
     WeatherSchedule schedule(climate,42,1);
     for(uint64_t t=0;t<500000;t+=997){
         const auto a=schedule.at(t),b=weather_at(climate,42,1,t);

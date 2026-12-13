@@ -8,9 +8,9 @@ public:
     EconomySystem()=default;
     EconomySystem(const EconomySystem&)=delete;
     EconomySystem& operator=(const EconomySystem&)=delete;
-    void load_catalog(const std::filesystem::path& root);
+    void load_catalog(const std::filesystem::path& root,const InventorySystem& inventory);
     void create_merchant(const Config& config);
-    void apply_prices(const std::filesystem::path& root,bool validate_only);
+    void apply_prices(const std::filesystem::path& root,const InventorySystem& inventory,bool validate_only);
     uint64_t create_wallet(uint64_t gold);
     void release_wallet(uint64_t wallet);
     uint64_t merchant_gold()const{return balance(merchant_wallet_);}

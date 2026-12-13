@@ -13,7 +13,9 @@ inline std::set<uint64_t> instances(const CharacterData& data){
 }
 inline void same_assets(const CharacterData& a,const CharacterData& b){
     CHECK_ASSET(a.entity_id&&a.entity_id==b.entity_id);
+    CHECK_ASSET(a.definition_id==b.definition_id&&a.faction==b.faction);
     CHECK_ASSET(a.hp==b.hp&&a.stamina==b.stamina&&a.gold==b.gold&&a.collection_mask==b.collection_mask);
+    CHECK_ASSET(a.quest_rewards==b.quest_rewards);
     CHECK_ASSET(a.bag_names==b.bag_names&&a.bag_slots==b.bag_slots&&a.bag_weight_g==b.bag_weight_g);
     CHECK_ASSET(a.quickslots==b.quickslots&&instances(a)==instances(b));
     CHECK_ASSET(a.equipped.size()==b.equipped.size()&&a.stacks.size()==b.stacks.size());

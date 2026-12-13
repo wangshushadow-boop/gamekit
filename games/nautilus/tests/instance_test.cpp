@@ -71,7 +71,7 @@ int main(int argc,char** argv){
     CHECK(!world.create_instance(1,999));
     CHECK(world.define_scene({10,SceneKind::surface,true}));
     CHECK(!world.define_scene({10,SceneKind::interior}));
-    CHECK(world.create_planet({7,42,NAUTILUS_FOREST})&&world.place_planet(7,{1}));
+    CHECK(world.create_planet({7,42,1})&&world.place_planet(7,{1}));
     CHECK(world.create_instance(100,10)&&world.mount_instance(100,{1,7}));
     CHECK(world.create_instance(101,10)&&!world.mount_instance(101,{1,7}));
     CHECK(world.destroy_instance(101)&&!world.remove_definition(10));
@@ -90,7 +90,7 @@ int main(int argc,char** argv){
     }
     CHECK(!world.remove_definition(40));
     CHECK(world.destination(1,0,400,0)==(InstanceAddress{1,400})&&!world.destination(2,0,400,0));
-    CHECK(world.create_planet({8,42,NAUTILUS_FOREST,true})&&world.place_planet(8,{1,2000,0,0}));
+    CHECK(world.create_planet({8,42,1,true})&&world.place_planet(8,{1,2000,0,0}));
     for(auto id:{501u,502u})CHECK(world.create_instance(id,10)&&world.mount_instance(id,{1,8}));
     CHECK(world.set_spawn(1,501));
     const auto key=std::string(64,'c');

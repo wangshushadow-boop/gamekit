@@ -39,7 +39,7 @@ bool read_slot(std::istream& in,StateController::SlotSnapshot& slot,ActorId id){
        !read_optional(in,c.dodge_direction))return false;
     return true;
 }
-constexpr uint32_t actor_snapshot_version=8;
+constexpr uint32_t actor_snapshot_version=9;
 
 // 快照传计时和实例标识。策略与标签由本机同版规则还原，不能由对端指定。
 bool write_effects(std::ostream& out,const gamekit::status_effect::EffectSet& effects){
@@ -77,7 +77,9 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
     if(!actor.control||!actor.combat)return {};
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
     const auto& i=*actor.control;const auto& c=*actor.combat;const auto& push=actor.reaction.push;
-    o<<actor_snapshot_version<<' '<<actor.id<<' '<<actor.kind<<' '<<actor.behavior.mode<<' '<<actor.action.stance_<<' '<<actor.action.pending_item<<' ';
+    o<<actor_snapshot_version<<' '<<actor.id<<' '<<actor.profile.appearance<<' '<<unsigned(actor.profile.behavior.algorithm)<<' '
+     <<std::quoted(actor.profile.definition_id)<<' '<<std::quoted(actor.profile.innate_ability_id)<<' '
+     <<actor.behavior.mode<<' '<<actor.action.stance_<<' '<<actor.action.pending_item<<' ';
     write_vec(o,actor.pose.p);write_vec(o,actor.pose.f);
     o<<surface_height(actor)<<' '<<surface_vertical_speed(actor)<<' '<<surface_support_offset(actor)<<' ';
     write_optional(o,actor.requested_launch_velocity);
@@ -124,7 +126,12 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     if(!(in>>version>>id)||version!=actor_snapshot_version||!id)return {};
     ActorPredictionState out(id);auto& a=out.actor;a.ensure_input();a.ensure_ability();
     auto& i=*a.control;auto& c=*a.combat;auto& push=a.reaction.push;
-    if(!(in>>a.kind>>a.behavior.mode>>a.action.stance_>>a.action.pending_item)||a.kind!=NAUTILUS_PLAYER||a.behavior.mode>NAUTILUS_RETURN||a.action.stance_>NAUTILUS_STEP_DODGE)return {};
+    uint32_t behavior=0;
+    if(!(in>>a.profile.appearance>>behavior>>std::quoted(a.profile.definition_id)>>std::quoted(a.profile.innate_ability_id)
+         >>a.behavior.mode>>a.action.stance_>>a.action.pending_item)||a.profile.appearance>NAUTILUS_APPEARANCE_BEAST||
+       behavior>uint32_t(AIBehavior::idle)||a.behavior.mode>NAUTILUS_RETURN||a.action.stance_>NAUTILUS_STEP_DODGE||
+       (!a.profile.innate_ability_id.empty()&&!rules.abilities.resolve(a.profile.innate_ability_id,0,false).innate))return {};
+    a.profile.behavior.algorithm=static_cast<AIBehavior>(behavior);
     if(!read_vec(in,a.pose.p)||!read_vec(in,a.pose.f)||!valid_pose(a.pose)||
        !(in>>surface_height(a)>>surface_vertical_speed(a)>>surface_support_offset(a))||!nonnegative(surface_height(a))||
        !std::isfinite(surface_vertical_speed(a))||!std::isfinite(surface_support_offset(a)))return {};
@@ -138,8 +145,7 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     for(size_t n=0;n<count;++n){
         ActorCommand cmd;
         if(!(in>>cmd.kind>>cmd.locked_id>>cmd.actor_id>>cmd.source_item)||cmd.actor_id!=a.id||!cmd.kind||
-           (cmd.kind>NAUTILUS_DODGE_FORWARD&&(cmd.kind<NAUTILUS_HEAVY_ATTACK||cmd.kind>NAUTILUS_SECONDARY_HEAVY_ATTACK)&&
-            cmd.kind!=actor_switch_command&&cmd.kind!=actor_cancel_ability_command)||
+           !valid_actor_command(cmd.kind)||
            !read_optional(in,cmd.dodge_direction)||(cmd.dodge_direction&&!valid_input_direction(*cmd.dodge_direction)))return {};
         i.actions_.push_back(cmd);
     }

@@ -3,6 +3,7 @@
 #include "gamekit/ability/ability.hpp"
 #include <array>
 #include <cstdint>
+#include <string>
 
 namespace nautilus {
 // 真实物品实例使用正常编号，空手和身体能力使用两种独立来源。
@@ -13,7 +14,7 @@ struct AttackSource {
     bool operator==(const AttackSource&) const = default;
 };
 struct ActorAbilities {
-    uint32_t kind=0;
+    std::string innate_ability_id;
     std::array<AttackSource,2> attacks{};
     gamekit::ability::AbilitySet set;
 };

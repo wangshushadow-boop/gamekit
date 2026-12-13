@@ -1,6 +1,7 @@
 #pragma once
 #include "interest.hpp"
 #include "nautilus/game_host.hpp"
+#include "nautilus/rules/home_catalog.hpp"
 #include <yaml-cpp/yaml.h>
 #include <cstdlib>
 #include <fstream>
@@ -39,7 +40,7 @@ public:
     InterestRules interest;
     LiveRules(GameHost& world,const std::filesystem::path& data,const std::filesystem::path& active)
         :world_(world),interest(load_interest_rules(data)){
-        for(const auto& entry:std::filesystem::directory_iterator(data/"config")){
+        for(const auto& entry:std::filesystem::recursive_directory_iterator(data/"config")){
             if(!entry.is_regular_file()||entry.path().extension()!=".yaml")continue;
             const auto name=entry.path().lexically_relative(data).generic_string();
             // 客户端配置不参与原生规则加载或初始同步。
@@ -99,9 +100,16 @@ public:
             if(docs.size()!=1)throw std::runtime_error("需要一份表现配置文档");
             if(name=="config/presentation.yaml"){
                 const auto& doc=docs.front();
-                if(!doc.IsMap()||doc.size()!=3||doc["schema_version"].as<unsigned>()!=1||
+                if(!doc.IsMap()||doc.size()!=4||doc["schema_version"].as<unsigned>()!=1||
                    !doc["assets"]["bindings"].IsMap()||!doc["assets"]["scene_assets"].IsMap()||
-                   !doc["equipment"].IsSequence())throw std::runtime_error("表现配置无效");
+                   !doc["equipment"].IsSequence()||!doc["buildings"].IsMap())throw std::runtime_error("表现配置无效");
+                const auto catalog=load_industry_config(staging_.path).construction;
+                if(doc["buildings"].size()!=catalog.buildings.size())throw std::runtime_error("建筑外观与目录数量不符");
+                for(const auto& building:catalog.buildings){
+                    const auto visual=doc["buildings"][std::to_string(building.id)].as<std::string>();
+                    if(visual!="bench"&&visual!="cabin"&&visual!="warehouse"&&visual!="farmland"&&visual!="furnace")
+                        throw std::runtime_error("建筑外观预设无效："+visual);
+                }
             }
         }else{
             const auto target=staging_.path/name;

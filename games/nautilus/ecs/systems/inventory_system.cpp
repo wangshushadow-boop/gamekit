@@ -50,7 +50,7 @@ ItemRules load_items(const std::filesystem::path& root,const Config& config){
     require(document.size()==3,"物品配置字段非法");
     const auto inventory=section(document,"inventory");
     const auto equipment=section(document,"equipment");
-    require(inventory.IsMap()&&inventory.size()==3&&inventory["definitions"].IsSequence()&&
+    require(inventory.IsMap()&&inventory.size()==4&&inventory["definitions"].IsSequence()&&
         inventory["defaults"].IsMap()&&inventory["consumable"].IsMap(),"物品目录格式非法");
     ItemRules rules;
     std::unordered_map<std::string,size_t> ids;
@@ -66,17 +66,19 @@ ItemRules load_items(const std::filesystem::path& root,const Config& config){
         if(it==ids.end())throw std::runtime_error("物品定义不存在："+id);
         return rules.items[it->second];
     };
-    for(const auto* id:{"nautilus_berry","nautilus_seed","nautilus_wood","nautilus_stone","nautilus_tool","nautilus_steel_tool"})
-        lookup(id);
+    const auto& roles=config.items.inventory.roles;
+    for(const auto* id:{&roles.berry,&roles.seed,&roles.wood,&roles.stone})lookup(*id);
+    for(const auto& entry:config.starter_items)lookup(entry.id);
     lookup(config.items.inventory.consumable.healing_item);
-    for(const auto& building:config.industry.construction.buildings){
-        const auto& item=lookup(building.kit_item());
+    const auto& construction=config.industry.construction;
+    // 未挂接设施的配方同样参与校验，避免首次引用时才发现物品缺失。
+    for(const auto& [id,recipe]:construction.recipes){
+        for(const auto& input:recipe.inputs)lookup(input.item);
+        for(const auto& output:recipe.outputs)lookup(output.item);
+    }
+    for(const auto& building:construction.buildings){
+        const auto& item=lookup(construction.kit_item(building));
         require(item.category=="building"||item.category=="furniture","套件物品必须属于建筑或家具类别");
-        for(const auto& input:building.kit_recipe.inputs)lookup(input.item);
-        if(building.production){
-            for(const auto& input:building.production->recipe.inputs)lookup(input.item);
-            for(const auto& output:building.production->recipe.outputs)lookup(output.item);
-        }
     }
 
     rules.catalog=GearCatalog::parse(equipment);
@@ -103,18 +105,21 @@ ItemRules load_items(const std::filesystem::path& root,const Config& config){
         rules.gear.push_back(std::move(gear));
     }
     require(rules.gear.size()==rules.catalog.size(),"装备目录缺少穿戴规则");
-    const auto main=rules.catalog.index(config.starter_main_hand);
-    require(main>=0&&rules.slots[main]==NAUTILUS_SLOT_MAIN_HAND,"初始主手物品非法");
+    for(const auto* id:{&config.starter_main_hand,&roles.tool,&roles.steel_tool}){
+        const auto index=rules.catalog.index(*id);
+        if(index<0||rules.slots[index]!=NAUTILUS_SLOT_MAIN_HAND)throw std::runtime_error("物品必须可在主手穿戴："+*id);
+    }
     return rules;
 }
 }
 
 void InventorySystem::apply_template(const std::filesystem::path& root,const Config& next,const CombatGeometry& geometry,bool validate_only){
     auto rules=load_items(root,next);
+    require(next.items.inventory.roles==roles(),"更改物品用途需要重建会话");
     require(rules.catalog.size()==catalog_.size()&&rules.items.size()==item_count_,"增删物品或装备需要重建会话");
     for(size_t i=0;i<rules.catalog.size();++i){
         const auto& a=rules.catalog.at(i);const auto& b=catalog_.at(i);
-        require(a.definition_id==b.definition_id,"运行时不能改变装备目录顺序");
+        require(a.id==b.id,"运行时不能改变装备目录顺序");
         require((a.blade.empty()&&b.blade.empty())||geometry.blade(a.blade),"装备扫掠几何无效");
     }
     require(equipment_.validate_config(rules.layout)==GearError::none,"槽位规则与已有装备不相容");
@@ -155,6 +160,7 @@ void InventorySystem::apply_template(const std::filesystem::path& root,const Con
     inventory_=std::move(candidate);
     catalog_=std::move(rules.catalog);
     ++revision_;
+    for(auto& [actor,bags]:actor_bags_)bags.revision=revision_;
 }
 void InventorySystem::load_templates(const std::filesystem::path& root){
     auto rules=load_items(root,config_);
@@ -169,17 +175,13 @@ void InventorySystem::load_templates(const std::filesystem::path& root){
 }
 bool InventorySystem::grant_starter_items(ActorId actor){
     // 物资走现有背包接口，容量和重量约束仍然生效；失败时新宇宙构造失败。
-    for(const auto& [name,count]:{std::pair{"nautilus_berry",config_.starter_berries},
-        std::pair{"nautilus_seed",config_.starter_seeds},std::pair{"nautilus_wood",config_.starter_wood},
-        std::pair{"nautilus_stone",config_.starter_stone},std::pair{config_.industry.construction.building(NAUTILUS_BENCH)->kit_item().c_str(),config_.starter_benches},
-        std::pair{config_.industry.construction.building(NAUTILUS_CABIN)->kit_item().c_str(),config_.starter_cabins}})
-        if(count&&give(actor,name,count)!=inv::InventoryError::none)return false;
-    if(config_.starter_steel_tool&&give(actor,"nautilus_steel_tool",config_.starter_steel_tool)!=inv::InventoryError::none)return false;
+    for(const auto& entry:config_.starter_items)
+        if(give(actor,entry.id,entry.quantity)!=inv::InventoryError::none)return false;
     if(config_.starter_gear){
         // 初始物资与穿戴由目录声明，不依赖固定装备区间。
         for(uint32_t i=0;i<gear_count();++i){
             const auto& row=catalog().at(i);
-            if(row.starter&&give(actor,row.definition_id,config_.starter_gear)!=inv::InventoryError::none)return false;
+            if(row.starter&&give(actor,row.id,config_.starter_gear)!=inv::InventoryError::none)return false;
         }
         bool changed=false;
         for(uint32_t i=0;i<gear_count();++i)
@@ -207,11 +209,12 @@ bool InventorySystem::bind_quickslot(ActorId actor,std::array<uint64_t,NAUTILUS_
     slots[slot]=item;
     return true;
 }
+const ItemRoles& InventorySystem::roles()const noexcept{return config_.items.inventory.roles;}
 void InventorySystem::create_merchant(){
     merchant_bag_=value(inventory_.create(config_.merchant_slots,config_.merchant_weight_g));
-    if(config_.merchant_berries)require(inventory_.add(merchant_bag_,"nautilus_berry",config_.merchant_berries)==inv::InventoryError::none,"merchant berries");
-    if(config_.merchant_seeds)require(inventory_.add(merchant_bag_,"nautilus_seed",config_.merchant_seeds)==inv::InventoryError::none,"merchant seeds");
-    require(inventory_.add(merchant_bag_,"nautilus_steel_tool",1)==inv::InventoryError::none,"merchant tool");
+    if(config_.merchant_berries)require(inventory_.add(merchant_bag_,roles().berry,config_.merchant_berries)==inv::InventoryError::none,"merchant berries");
+    if(config_.merchant_seeds)require(inventory_.add(merchant_bag_,roles().seed,config_.merchant_seeds)==inv::InventoryError::none,"merchant seeds");
+    require(inventory_.add(merchant_bag_,roles().steel_tool,1)==inv::InventoryError::none,"merchant tool");
 }
 InventorySystem::Recovery InventorySystem::release_for_respawn(uint64_t actor){
     const auto it=actor_bags_.find(actor);
@@ -355,7 +358,7 @@ bool InventorySystem::consume_materials(ActorId actor,std::span<const Material> 
     auto debits=plan_debits(actor,materials);
     if(!debits||debits->empty())return false;
     if(inventory_.apply_batch(*debits,{},commit)!=E::none)return false;
-    ++revision_;
+    actor_bags_.at(actor).revision=++revision_;
     if(mutation_sink_)for(const auto& material:materials)
         if(material.quantity)mutation_sink_(actor,AssetWriteScope::character_and_scene,"consume",material.definition,0,material.quantity);
     return true;
@@ -608,9 +611,9 @@ bool InventorySystem::restore_merchant_stock(const PlanetProgress& world){
         return !count||inventory_.add(merchant_bag_,item,count)==E::none;
     };
     // 先清空两类库存，避免恢复过程中暂时超出容量。
-    if(!replace_stock("nautilus_berry",0)||!replace_stock("nautilus_seed",0)||!replace_stock("nautilus_steel_tool",0))return false;
-    if(!replace_stock("nautilus_berry",world.merchant_berries)||!replace_stock("nautilus_seed",world.merchant_seeds)||
-       !replace_stock("nautilus_steel_tool",world.merchant_tool_stock))return false;
+    if(!replace_stock(roles().berry,0)||!replace_stock(roles().seed,0)||!replace_stock(roles().steel_tool,0))return false;
+    if(!replace_stock(roles().berry,world.merchant_berries)||!replace_stock(roles().seed,world.merchant_seeds)||
+       !replace_stock(roles().steel_tool,world.merchant_tool_stock))return false;
     return true;
 }
 bool InventorySystem::trade(ActorId actor,ec::EconomyManager& economy,ec::TradeRequest request){

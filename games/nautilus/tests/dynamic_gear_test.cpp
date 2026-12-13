@@ -13,52 +13,71 @@ static void write(const fs::path& path,const YAML::Node& document){
     out<<document;
     CHECK(out.good());
 }
-static YAML::Node find_item(const YAML::Node& rows,const char* field,const char* id){
-    for(const auto& row:rows)if(row[field].as<std::string>()==id)return row;
-    throw std::runtime_error("缺少物品定义");
-}
 int main(int argc,char** argv){
     CHECK(argc==2);
     const fs::path root(argv[1]),fixture=root/"r3_dynamic_gear_fixture";
     fs::remove_all(fixture);fs::create_directories(fixture);
     fs::copy(root/"config",fixture/"config",fs::copy_options::recursive);
-    const auto item_path=fixture/"config/items.yaml",battle_path=fixture/"config/battle.yaml";
-    auto items=YAML::LoadFile(item_path.string()),battle=YAML::LoadFile(battle_path.string());
+    const auto item_path=fixture/"config/items.yaml",definitions=fixture/"config/definitions";
+    const auto inventory_path=definitions/"items/inventory.yaml",equipment_path=definitions/"items/equipment.yaml";
+    const auto gear_path=definitions/"items/gear.yaml",weapon_path=definitions/"abilities/weapons.yaml";
+    const auto moveset_path=definitions/"abilities/movesets.yaml",action_path=definitions/"abilities/actions.yaml";
+    auto items=YAML::LoadFile(item_path.string());
     auto defaults=items["inventory"]["defaults"];
     defaults["starter_main_hand"]="nautilus_variant_24";
     defaults["starter_gear"]=2;
-    auto inventory=items["inventory"]["definitions"];
-    auto equipment=items["equipment"]["definitions"];
-    auto catalog=items["equipment"]["gear"];
-    auto weapons=battle["combat"]["weapons"];
-    find_item(catalog,"definition_id","nautilus_shield")["starter_equip"]=true;
-    // 新增超过 32 位的武器定义，最后一把额外发放两件并作为初始主手。
+    defaults["starter_items"].push_back(YAML::Load("{id: extra_material, quantity: 3}"));
+    auto inventory=YAML::LoadFile(inventory_path.string()),equipment=YAML::LoadFile(equipment_path.string());
+    auto gear=YAML::LoadFile(gear_path.string()),weapons=YAML::LoadFile(weapon_path.string());
+    auto movesets=YAML::LoadFile(moveset_path.string()),actions=YAML::LoadFile(action_path.string());
+    auto catalog=gear["definitions"];
+    inventory["definitions"].push_back(YAML::Load("{id: extra_material, extends: base_material, name: 测试材料, unit_weight_g: 10}"));
+    movesets["definitions"].push_back(YAML::Load("{id: variant, extends: sword, primary: variant_light, heavy: variant_heavy}"));
+    actions["definitions"].push_back(YAML::Load("{id: variant_light, extends: sword_attack_01, moveset: variant, next_action: ''}"));
+    actions["definitions"].push_back(YAML::Load("{id: variant_heavy, extends: sword_heavy, moveset: variant}"));
+    // 用已有定义组装新装备，保留主副手行为和外观，仅替换指定字段。
     for(int i=0;i<25;++i){
         const auto id="nautilus_variant_"+std::to_string(i);
-        auto item=YAML::Clone(find_item(inventory,"id","nautilus_sword"));
-        auto rule=YAML::Clone(find_item(equipment,"item_definition_id","nautilus_sword"));
-        auto gear=YAML::Clone(find_item(catalog,"definition_id","nautilus_sword"));
-        auto weapon=YAML::Clone(find_item(weapons,"item_id","nautilus_sword"));
+        auto item=YAML::Load("{extends: nautilus_sword}");
+        auto rule=YAML::Load("{extends: equipment.nautilus_sword, modifiers: [{attribute: attack, operation: add, value: 13}]}");
+        auto entry=YAML::Load("{extends: nautilus_sword, starter_equip: false}");
+        auto weapon=YAML::Load("{extends: nautilus_sword, capabilities: {attack: {moveset: variant, range_m: 3.2}}}");
         item["id"]=id;
         rule["id"]="equipment."+id;
         rule["item_definition_id"]=id;
-        rule["modifiers"][0]["value"]=13;
-        gear["definition_id"]=id;
-        gear["starter"]=i==24;
-        gear["starter_equip"]=false;
-        weapon["item_id"]=id;
+        entry["id"]=id;
+        entry["starter"]=i==24;
+        weapon["id"]=id;
         weapon["occupies_off_hand"]=i==24;
-        weapon["capabilities"]["attack"]["range_m"]=3.2;
-        inventory.push_back(item);
-        equipment.push_back(rule);
-        catalog.push_back(gear);
-        weapons.push_back(weapon);
+        inventory["definitions"].push_back(item);
+        equipment["definitions"].push_back(rule);
+        catalog.push_back(entry);
+        weapons["definitions"].push_back(weapon);
     }
     write(item_path,items);
-    write(battle_path,battle);
-    auto local=GameHost::create_local(fixture,42,1,1,NAUTILUS_FOREST,true);auto& universe=*local;
+    write(inventory_path,inventory);
+    write(equipment_path,equipment);
+    write(gear_path,gear);
+    write(weapon_path,weapons);
+    write(moveset_path,movesets);
+    write(action_path,actions);
+    auto local=GameHost::create_local(fixture,42,1,1,1,true);auto& universe=*local;
     auto& game=universe.local_surface();
     CHECK(game.gear_count()>32);
+    uint32_t units=0;
+    for(const auto& row:game.player_inventory().items)
+        if(std::string_view(row.definition_id)=="extra_material")units+=row.quantity;
+    CHECK(units==3);
+    // 运行时只调整子模板的射程，错误引用必须被拒绝且保留上次提交的值。
+    universe.apply_section("definitions.weapons[nautilus_variant_24].capabilities.attack.range_m","3.75",false);
+    const auto rejects=[&](const char* path,const char* value){
+        try{universe.apply_section(path,value,false);}catch(const std::exception&){return;}
+        CHECK(false);
+    };
+    rejects("definitions.weapons[nautilus_variant_24].capabilities.attack.moveset","missing");
+    rejects("definitions.actions[variant_light].next_action","missing");
+    rejects("definitions.equipment[equipment.nautilus_variant_24].item_definition_id","missing");
+    rejects("items.inventory.defaults.starter_items","[{id: missing, quantity: 1}]");
     for(const auto& row:game.player_inventory().items)if(std::string_view(row.definition_id)=="nautilus_variant_24"){CHECK(game.equip_item(row.id)==0);break;}
     uint32_t gears[NAUTILUS_SLOT_COUNT]{};game.read_equipped_gears(gears);
     CHECK(gears[0]>32);
@@ -91,16 +110,16 @@ int main(int argc,char** argv){
     for(int i=0;i<40;++i)universe.update(20);
     CHECK(game.instance_quickbar().held==spare);
     CHECK(game.submit_input(0,0,0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX)==NAUTILUS_OK);universe.update(20);
-    CHECK(std::string_view(game.attack_state().action_id)=="sword_attack_01"&&game.attack_state().gear==gears[0]);
-    CHECK(std::abs(game.attack_state().debug.attack_range_m-3.2)<1e-6);
+    CHECK(std::string_view(game.attack_state().action_id)=="variant_light"&&game.attack_state().gear==gears[0]);
+    CHECK(std::abs(game.attack_state().debug.attack_range_m-3.75)<1e-6);
     for(int i=0;i<100&&game.attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)universe.update(20);
     const auto saved=universe.save();
     // 调整目录顺序，索引改变，但装备/两个同定义的实例引用必须仍正确。
     YAML::Node reordered(YAML::NodeType::Sequence);
     reordered.push_back(catalog[catalog.size()-1]);
     for(size_t i=0;i+1<catalog.size();++i)reordered.push_back(catalog[i]);
-    items["equipment"]["gear"]=reordered;
-    write(item_path,items);
+    gear["definitions"]=reordered;
+    write(gear_path,gear);
     auto restored=GameHost::restore(fixture,saved);
     auto& restored_game=restored->local_surface();
     restored_game.read_equipped_gears(gears);

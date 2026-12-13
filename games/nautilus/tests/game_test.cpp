@@ -1,3 +1,4 @@
+#include "building_ids.hpp"
 #include <algorithm>
 #include "local_game.hpp"
 #include <cmath>
@@ -17,10 +18,10 @@ int main(int argc,char** argv){
     CHECK(initial.actors[0].hp==30&&initial.actors[0].attack==4&&initial.berries==0&&initial.bush_count==1);
     CHECK(initial.actors[1].hp==12&&initial.actors[2].attack==8);
     const auto config=load_game_config(root);
-    CHECK(initial.actor_count==4+config.wild_rabbits+config.wild_beasts);
+    CHECK(initial.actor_count==56);
     unsigned rabbits=0,beasts=0;
-    for(uint32_t i=1;i<initial.actor_count;++i){rabbits+=initial.actors[i].kind==NAUTILUS_RABBIT;beasts+=initial.actors[i].kind==NAUTILUS_BEAST;}
-    CHECK(rabbits==1+config.wild_rabbits&&beasts==2+config.wild_beasts);
+    for(uint32_t i=1;i<initial.actor_count;++i){rabbits+=initial.actors[i].kind==NAUTILUS_APPEARANCE_RABBIT;beasts+=initial.actors[i].kind==NAUTILUS_APPEARANCE_BEAST;}
+    CHECK(rabbits==3&&beasts==52);
     LocalGame seeded(root,42);
     for(uint32_t i=0;i<initial.actor_count;++i)CHECK(angular(initial.actors[i].p,seeded->snapshot().actors[i].p)<1e-6);
     LocalGame stocked(root,42);stocked.grant_starter_items();
@@ -48,7 +49,12 @@ int main(int argc,char** argv){
     default_restored.update(20);
     CHECK(default_restored->snapshot().swing==0);
     CHECK(stocked->snapshot().berries==10&&stocked->shop().seeds==10&&stocked->home_state().wood==20&&stocked->home_state().stone==20);
-    CHECK(stocked->home_state().benches==2&&stocked->home_state().cabins==2&&stocked->shop().tool_owned==1);
+    auto kits=[](const LocalGame& game,uint32_t id){
+        nautilus_build_option option{};
+        CHECK(game->build_option(id,option));
+        return option.owned;
+    };
+    CHECK(kits(stocked,test_buildings::bench)==2&&kits(stocked,test_buildings::cabin)==2&&stocked->shop().tool_owned==1);
     CHECK(stocked->submit_input(0,0,0,NAUTILUS_EQUIP_TOOL)==0);stocked.update(20);CHECK(stocked->snapshot().actors[0].attack==9);
     CHECK(stocked->submit_input(0,0,0,NAUTILUS_EQUIP_BASIC_TOOL)==0);stocked.update(20);CHECK(stocked->snapshot().actors[0].attack==5);
     LocalGame stocked_restored(root,42);CHECK(stocked_restored.restore_player_and_planet(stocked.capture_player(),stocked->capture_planet(0)));
@@ -208,11 +214,13 @@ int main(int argc,char** argv){
     const auto collision_config=load_game_config(root);
     auto check_block=[&](LocalGame& g,Vec3 center,double radius){
         // 几何测试隔离战斗/死亡重生：原断言不放宽，单独的战斗测试继续覆盖主动攻击与复活。
-        auto tuning=YAML::Clone(load_section(root,"behavior.ai.tuning"));
-        tuning["beast_charge_start_m"]=0.05;
-        tuning["beast_alert_range_m"]=0.1;
-        tuning["beast_leash_m"]=0.2;
-        g.apply_section("behavior.ai.tuning",YAML::Dump(tuning).c_str(),false);
+        auto behaviors=YAML::LoadFile((root/"config/definitions/behaviors/profiles.yaml").string())["definitions"];
+        for(auto row:behaviors){
+            if(row["id"].Scalar()=="hunt"){
+                row["charge_start_m"]=0.05;row["alert_range_m"]=0.1;row["leash_m"]=0.2;
+            }else if(row["id"].Scalar()=="defend")row["alert_range_m"]=0.1;
+        }
+        g.apply_section("definitions.profiles",YAML::Dump(behaviors).c_str(),false);
         const double stop=radius+collision_config.player_radius_m;
         const auto before=g->snapshot().actors[0];
         CHECK(angular(before.p,center)*collision_config.radius>stop);
@@ -407,20 +415,21 @@ int main(int argc,char** argv){
     auto act=[&](uint32_t action){CHECK(estate->submit_input(0,0,0,action)==0);estate.update(20);};
     CHECK(estate->home_state().player_id==11&&estate->home_state().planet_id==22);
     const double day=estate->home_state().day_fraction;
-    act(NAUTILUS_CRAFT_BENCH);CHECK(estate->home_state().benches==0);
+    const auto bench=test_buildings::bench;
+    CHECK(estate->craft_building(bench)==NAUTILUS_NEED_MATERIALS&&kits(estate,bench)==0);
     act(NAUTILUS_GATHER_WOOD);act(NAUTILUS_GATHER_WOOD);
     CHECK(estate->home_state().wood==1&&estate->resources()[0].ready>0);
     act(NAUTILUS_GATHER_STONE);CHECK(estate->home_state().stone==1);
-    act(NAUTILUS_CRAFT_BENCH);CHECK(estate->home_state().wood==0&&estate->home_state().benches==1);
-    act(NAUTILUS_PLACE_BENCH);CHECK(estate->home_state().building_count==1&&estate->home_state().benches==0);
+    CHECK(estate->craft_building(bench)==NAUTILUS_CRAFTED&&estate->home_state().wood==0&&kits(estate,bench)==1);
+    CHECK(estate->place_building(bench,0)==NAUTILUS_PLACED&&estate->home_state().building_count==1&&kits(estate,bench)==0);
     CHECK(estate->home_state().day_fraction>day);
     const auto data=estate.capture_player();const auto progress=estate->capture_planet(0);
     LocalGame estate_restored(root,42,11,22);
     CHECK(estate_restored.restore_player_and_planet(data,progress));
     CHECK(estate_restored->home_state().building_count==1&&estate_restored->home_state().stone==1);
     LocalGame wrong_world(root,42,11,23);CHECK(!wrong_world.restore_player_and_planet(data,progress));
-    act(NAUTILUS_REMOVE_BUILDING);CHECK(estate->home_state().building_count==0&&estate->home_state().benches==1);
-    act(NAUTILUS_PLACE_BENCH);CHECK(estate->home_state().building_count==1&&estate->buildings()[0].id>progress.buildings[0].id);
+    act(NAUTILUS_REMOVE_BUILDING);CHECK(estate->home_state().building_count==0&&kits(estate,bench)==1);
+    CHECK(estate->place_building(bench,0)==NAUTILUS_PLACED&&estate->home_state().building_count==1&&estate->buildings()[0].id>progress.buildings[0].id);
     std::array<nautilus_event,128> events{};CHECK(game->read_events(events)>=2);
     std::cout<<"Nautilus native gameplay passed\n";
 }

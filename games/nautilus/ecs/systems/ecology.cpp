@@ -25,7 +25,7 @@ void WorldSystem::init_resources(){
         const Vec3 p{w*std::cos(a),y,w*std::sin(a)};
         if(y>.85||water_at(p)||distance(p,rock_)<2||
            std::any_of(resources_.begin(),resources_.end(),[&](const auto& node){return distance(p,node.p)<3;}))continue;
-        const auto kind=resources_.size()-2<planet_.wood_nodes()?NAUTILUS_WOOD:NAUTILUS_STONE;
+        const auto kind=resources_.size()-NAUTILUS_STARTER_RESOURCES/2<planet_.ecosystem().wood_nodes?NAUTILUS_WOOD:NAUTILUS_STONE;
         resources_.push_back({p,0,static_cast<uint32_t>(kind),0,0});
     }
     if(resources_.size()!=NAUTILUS_GENERATED_RESOURCES)throw std::runtime_error("无法生成足够的陆地资源点");
@@ -38,8 +38,8 @@ void WorldSystem::update_ecology(){
         if(!collection.contains(NAUTILUS_FOUND_RABBIT|NAUTILUS_FOUND_BEAST)){
             for(auto i:spatial_system_.actors_near(p,config_.reach,actors_.size())){
                 const auto& other=actors_[i];
-                if(other.kind!=NAUTILUS_PLAYER&&other.present()&&distance(p,other.pose.p)<=config_.reach)
-                    collection.discover(other.kind==NAUTILUS_RABBIT?NAUTILUS_FOUND_RABBIT:NAUTILUS_FOUND_BEAST);
+                if(other.profile.discovery&&other.present()&&distance(p,other.pose.p)<=config_.reach)
+                    collection.discover(other.profile.discovery);
             }
         }
         if(water_at(p))collection.discover(NAUTILUS_FOUND_WATER);
@@ -48,6 +48,6 @@ void WorldSystem::update_ecology(){
 }
 nautilus_planet_state WorldSystem::planet_state(uint32_t weather,uint32_t collection_mask)const{
     return {planet_.style(),planet_.seed(),1,static_cast<uint32_t>(resources_.size()),weather,collection_mask,
-        NAUTILUS_TERRAIN_WIDTH,NAUTILUS_TERRAIN_HEIGHT};
+        NAUTILUS_TERRAIN_WIDTH,NAUTILUS_TERRAIN_HEIGHT,planet_.type_id()};
 }
 }

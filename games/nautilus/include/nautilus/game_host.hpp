@@ -15,7 +15,7 @@ struct PlanetEntry {nautilus_planet_record data{};bool accessible=false;};
 class GameHost {
 public:
     explicit GameHost(const std::filesystem::path& root,uint64_t next_item_id=1,EntityId next_entity_id=1);
-    static std::unique_ptr<GameHost> create_local(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit=false);
+    static std::unique_ptr<GameHost> create_local(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t planet_type_id,bool starter_kit=false);
     using Binding=InstanceBinding;
     // 单一资产日志：客户端请求 serial>0，模拟产生的事务 serial=0；事务 ID 全局单调。
     struct AssetTransaction {uint64_t id=0,player=0,character=0,serial=0,tick=0;InstanceAddress address;AssetWriteScope scope;std::string request;int32_t result=0;};
@@ -65,7 +65,7 @@ public:
     bool destroy_instance(uint64_t id);
     bool destroy_player(uint64_t id);
     bool destroy_character(uint64_t id);
-    void bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t style);
+    void bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t planet_type_id);
     bool set_instance_activity(uint64_t id,InstanceActivity activity){return scenes_.set_activity(id,activity);}
     bool activate_instance(InstanceAddress address){return scenes_.activate(address);}
     bool deactivate_instance(uint64_t id){return scenes_.deactivate(id);}
@@ -126,7 +126,7 @@ private:
     const SceneRuntime& runtime(uint64_t id)const{return scenes_.at(id);}
     std::string world_identity_;
     std::filesystem::path root_;
-    void publish_rules(ConfigChange change,bool validate_only);
+    void publish_rules(const std::string& category,ConfigDocuments candidate,bool validate_only);
     ConfigDocuments documents_;
     GameHost(const std::filesystem::path&,uint64_t,EntityId,const ConfigScope&);
     GameRules rules_;

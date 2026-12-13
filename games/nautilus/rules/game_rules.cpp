@@ -26,7 +26,7 @@ uint64_t mix(uint64_t x) noexcept{
 }
 UniverseConfig load_universe_config(const std::filesystem::path& path){
     const auto n=load_section(path,"world.universe");
-    keys(n,{"generator_version","universe_id","seed","sector_size","min_planet_distance","sector_radius","min_planets_per_sector","max_planets_per_sector","planet_weights"});
+    keys(n,{"generator_version","universe_id","seed","sector_size","min_planet_distance","sector_radius","min_planets_per_sector","max_planets_per_sector","home_type_id"});
     bounded(n["generator_version"],1,1);
     UniverseConfig c{};
     c.universe_id=bounded(n["universe_id"],1,9007199254740991ULL);
@@ -36,8 +36,9 @@ UniverseConfig load_universe_config(const std::filesystem::path& path){
     c.sector_radius=static_cast<uint32_t>(bounded(n["sector_radius"],1,2));
     c.min_planets_per_sector=static_cast<uint32_t>(bounded(n["min_planets_per_sector"],1,8));
     c.max_planets_per_sector=static_cast<uint32_t>(bounded(n["max_planets_per_sector"],c.min_planets_per_sector,8));
-    const auto weights=n["planet_weights"];if(!weights.IsSequence()||weights.size()!=4)throw std::runtime_error("星球权重");
-    for(size_t i=0;i<4;++i)c.planet_weights[i]=static_cast<uint32_t>(bounded(weights[i],1,10000));
+    c.types=load_planet_types(path);
+    c.home_type_id=static_cast<uint32_t>(bounded(n["home_type_id"],1,UINT32_MAX));
+    if(!c.types.contains(c.home_type_id))throw std::runtime_error("家园引用未知星球类型");
     const auto layout=load_section(path,"activities.instance");
     keys(layout,{"public_lines","space_count","interior_count","dungeon_count"});
     c.public_lines=bounded(layout["public_lines"],1,32);
@@ -118,7 +119,10 @@ void GameRules::populate(WorldDirectory& directory,uint64_t universe)const{
     const auto radius=static_cast<int64_t>(config_.sector_radius),side=config_.sector_size,half=side/2;
     const auto jitter=std::min((half-config_.min_planet_distance)/2,side/4-config_.min_planet_distance);
     uint64_t candidate=1ULL<<40;
-    uint32_t weight=0;for(auto w:config_.planet_weights)weight+=w;
+    // 有序表按稳定 ID 累加，重排定义文件不会改变任意区块的抽样结果。
+    uint64_t weight=0;
+    for(const auto& [id,type]:config_.types)weight+=type.weight;
+    if(!weight)throw std::logic_error("星球生成权重为空");
     const auto seed=directory.universes().at(universe).seed;
     auto provision=[&](SceneKind kind,uint64_t planet,uint32_t count,bool multiple){
         if(!count)return;
@@ -142,10 +146,12 @@ void GameRules::populate(WorldDirectory& directory,uint64_t universe)const{
         auto offset=[&](uint32_t bit){return side/4+int64_t(bit)*half+static_cast<int64_t>(rng()%(2*jitter+1))-jitter;};
         for(uint32_t i=0;i<count;++i){
             const auto id=next_id(directory.planets(),candidate);candidate=id+1;
-            const auto cell=cells[i];auto pick=rng()%weight;uint32_t style=1;
-            while(pick>=config_.planet_weights[style-1]){pick-=config_.planet_weights[style-1];++style;}
+            const auto cell=cells[i];
+            auto pick=rng()%weight;
+            auto type=config_.types.begin();
+            while(pick>=type->second.weight){pick-=type->second.weight;++type;}
             const auto px=x*side+offset(cell&1),py=y*side+offset((cell>>1)&1),pz=z*side+offset((cell>>2)&1);
-            ensure(directory.add(PlanetRecord{id,static_cast<uint32_t>(rng()),style,x==0&&y==0&&z==0&&i==0}));
+            ensure(directory.add(PlanetRecord{id,static_cast<uint32_t>(rng()),type->first,x==0&&y==0&&z==0&&i==0}));
             ensure(directory.place_planet(id,{universe,px,py,pz}));
             const bool shared=directory.planets().at(id).public_access;
             provision(SceneKind::surface,id,shared?config_.public_lines:1,shared);

@@ -29,7 +29,6 @@ struct NpcStep {
     const Config& config;
     const SystemScheduler& scheduler;
     const SignificanceSystem& significance;
-    const AbilitySystem& abilities;
     const StatusRules& status_rules;
     SpatialSystem& spatial;
     const MovementSystem& movement;
@@ -57,10 +56,10 @@ public:
     void prepare(const ActorCommand& command,const NpcEffects& effects);
     void begin_frame() noexcept{far_updates_=far_deferred_=0;}
     nautilus_lod_state lod_state(const SignificanceSystem& significance)const noexcept;
-    uint32_t choose_rabbit_action(bool food_available,bool follow_available) const;
+    uint32_t choose_forage_action(bool food_available,bool follow_available) const;
 private:
     bool due(const NpcStep& step,const ActorRuntime& actor,bool perception)const noexcept;
-    bool update_beast_pursuit(NpcStep& step,size_t index,double dt);
+    bool update_pursuit(NpcStep& step,size_t index,double dt);
     class FarUpdateBudget {
     public:
         explicit FarUpdateBudget(const LodConfig& config);
@@ -69,7 +68,7 @@ private:
         gamekit::simulation::Budget budget_;
         std::optional<std::chrono::steady_clock::time_point> start_;
     };
-    void collect_animal_intent(NpcStep& step,size_t index,double dt,FarUpdateBudget& updates);
+    void collect_roaming_intent(NpcStep& step,size_t index,double dt,FarUpdateBudget& updates);
     uint64_t far_updates_=0,far_deferred_=0;
     std::array<uint32_t,3> lod_counts_{};
     std::vector<gamekit::significance::ObserverDistances> observer_distances_;

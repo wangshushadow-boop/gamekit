@@ -1,3 +1,4 @@
+#include "building_ids.hpp"
 #include "character_checks.hpp"
 #include <yaml-cpp/yaml.h>
 #include <cstdlib>
@@ -69,7 +70,7 @@ static void check_session_control(const std::filesystem::path& root){
 static void check_planet_control(){
     WorldDirectory world;
     CHECK(world.add(PlayerRecord{101,{}})&&world.add(PlayerRecord{202,{}}));
-    CHECK(world.add(PlanetRecord{1})&&world.add(PlanetRecord{2,42,NAUTILUS_FOREST,true}));
+    CHECK(world.add(PlanetRecord{1,0,1})&&world.add(PlanetRecord{2,42,1,true}));
     CHECK(!world.own_planet(2,101)&&!world.own_planet(1,303));
     CHECK(world.own_planet(1,101)&&world.set_home(101,1));
     CHECK(!world.own_planet(1,202)&&!world.transfer_planet(1,202,101));
@@ -90,7 +91,7 @@ int main(int argc,char** argv){
     const auto universe=world.universe_id();
     const InstanceAddress a{universe,11},b{universe,22},space{universe,33};
     CHECK(world.create_universe(universe,42));
-    CHECK(world.create_planet({77,42,NAUTILUS_FOREST,true})&&world.place_planet(77,{universe,0,0,0}));
+    CHECK(world.create_planet({77,42,1,true})&&world.place_planet(77,{universe,0,0,0}));
     // 同星球的两个运行实例不能互相借用时钟、玩家、商人或物理空间。
     CHECK(world.define_scene({100,SceneKind::surface,true}));
     for(auto scene:{a,b}){
@@ -165,8 +166,8 @@ int main(int argc,char** argv){
     CHECK(organization["organizations"].size()==1&&organization["instances"].size()==0&&organization["characters"].size()==0);
     CHECK(world.organization_action(101,2,202,0)==NAUTILUS_OK);
     CHECK(world.organization_action(202,3,101,0)==NAUTILUS_OK);
-    CHECK(first.player_craft(one->session,3,NAUTILUS_WAREHOUSE)==NAUTILUS_CRAFTED);
-    CHECK(first.player_build(one->session,4,NAUTILUS_WAREHOUSE,0,NAUTILUS_ASSET_SHARED)==NAUTILUS_PLACED);
+    CHECK(first.player_craft(one->session,3,test_buildings::warehouse)==NAUTILUS_CRAFTED);
+    CHECK(first.player_build(one->session,4,test_buildings::warehouse,0,NAUTILUS_ASSET_SHARED)==NAUTILUS_PLACED);
     CHECK(second.buildings().empty());
     const auto building=first.buildings().front().id;
     verify(building,EntityKind::building,11);
@@ -218,7 +219,7 @@ int main(int argc,char** argv){
     CHECK(world.attach_player(202,203,b));
     // 领地归属与公共场景无关，读档重建后仍由原拥有者决定是否放弃。
     CHECK(!world.claim_planet(101,77));
-    CHECK(world.create_planet({88,24,NAUTILUS_FOREST})&&world.place_planet(88,{universe,2000,0,0}));
+    CHECK(world.create_planet({88,24,1})&&world.place_planet(88,{universe,2000,0,0}));
     CHECK(world.claim_planet(101,88)&&!world.claim_planet(202,88));
     auto restored=GameHost::restore(root,world.save());
     CHECK(restored->directory().owner(88)==101&&restored->directory().home(101)==88);

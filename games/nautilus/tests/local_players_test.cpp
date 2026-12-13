@@ -1,3 +1,4 @@
+#include "building_ids.hpp"
 #include "local_game.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -12,13 +13,13 @@ static uint32_t count(const SurfaceScene::LocalView& view,std::string_view key){
 }
 
 static void warehouse_actions(const char* root){
-    LocalGame g(root,42,101,22,NAUTILUS_FOREST);
+    LocalGame g(root,42,101,22,1);
     g.grant_starter_items();
     const auto owner=g->primary_session();
     const auto initial=*g->player_view(owner);
     // 从查询与命令两个入口验证仓库状态，部分取出仍属于占用。
-    CHECK(g->player_craft(owner,5,NAUTILUS_WAREHOUSE)==NAUTILUS_CRAFTED);
-    CHECK(g->player_build(owner,6,NAUTILUS_WAREHOUSE,0)==NAUTILUS_PLACED);
+    CHECK(g->player_craft(owner,5,test_buildings::warehouse)==NAUTILUS_CRAFTED);
+    CHECK(g->player_build(owner,6,test_buildings::warehouse,0)==NAUTILUS_PLACED);
     const auto warehouse=g->buildings()[0].id;
     nautilus_asset_access access{};BuildingActions actions{};
     auto refresh=[&]{CHECK(g->player_building_access(owner,warehouse,access,actions)==NAUTILUS_OK);};
@@ -48,7 +49,7 @@ int main(int argc,char** argv){
         warehouse_actions(argv[1]);return 0;
     }
     CHECK(argc==2);
-    LocalGame g(argv[1],42,101,22,NAUTILUS_FOREST);
+    LocalGame g(argv[1],42,101,22,1);
     g.grant_starter_items();
     auto owner=g->primary_session(),guest=g.create_test_player(202);
     CHECK(owner&&guest&&guest!=owner&&!g.create_test_player(0)&&!g.create_test_player(202));
@@ -60,14 +61,14 @@ int main(int argc,char** argv){
     CHECK(g->submit_player(owner,1,{},{},0,NAUTILUS_GATHER_WOOD)==NAUTILUS_OK);
     CHECK(g.update(20)==1);
     CHECK(count(*g->player_view(owner),"nautilus_wood")+count(*g->player_view(guest),"nautilus_wood")==2*initial_wood+1);
-    CHECK(g->player_craft(owner,2,NAUTILUS_BENCH)==NAUTILUS_CRAFTED);
-    CHECK(g->player_build(owner,3,NAUTILUS_BENCH,0)==NAUTILUS_PLACED);
+    CHECK(g->player_craft(owner,2,test_buildings::bench)==NAUTILUS_CRAFTED);
+    CHECK(g->player_build(owner,3,test_buildings::bench,0)==NAUTILUS_PLACED);
     const auto id=g->buildings()[0].id;
     // 工作台没有仓储能力，另以真实私人仓库检查跨玩家访问权限。
     CHECK(g->player_facility(guest,3,id,NAUTILUS_WITHDRAW,1,1)==NAUTILUS_OUT_OF_REACH);
     CHECK(g->player_remove(owner,4,id)==NAUTILUS_REMOVED);
-    CHECK(g->player_craft(owner,5,NAUTILUS_WAREHOUSE)==NAUTILUS_CRAFTED);
-    CHECK(g->player_build(owner,6,NAUTILUS_WAREHOUSE,0,NAUTILUS_ASSET_PRIVATE)==NAUTILUS_PLACED);
+    CHECK(g->player_craft(owner,5,test_buildings::warehouse)==NAUTILUS_CRAFTED);
+    CHECK(g->player_build(owner,6,test_buildings::warehouse,0,NAUTILUS_ASSET_PRIVATE)==NAUTILUS_PLACED);
     const auto warehouse=g->buildings()[0].id;
     CHECK(g->player_facility(guest,4,warehouse,NAUTILUS_WITHDRAW,1,1)==NAUTILUS_DENIED);
     CHECK(g->player_remove(owner,7,warehouse)==NAUTILUS_REMOVED);
@@ -101,8 +102,8 @@ int main(int argc,char** argv){
 
     // 战斗中主人离线，访客仍能命中掠夺者，且离线角色不出现在玩家视图中。
     PlanetGeneration gen;
-    gen.actors="- {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword], spares: []}\n";
-    LocalGame battle(argv[1],42,101,22,NAUTILUS_FOREST,gen);
+    gen.actors="- {definition_id: nautilus_raider, x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword], spares: []}\n";
+    LocalGame battle(argv[1],42,101,22,1,gen);
     const auto enemy=battle->snapshot().actors.back();
     guest=battle.create_test_player(202);
     battle.update(20);

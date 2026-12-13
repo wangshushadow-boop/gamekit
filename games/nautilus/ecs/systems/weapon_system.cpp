@@ -32,9 +32,9 @@ void WeaponSystem::load(const YAML::Node& weapons,const AbilitySystem& abilities
     std::vector<WeaponProfile> candidate(catalog.size()+2);
     std::vector<bool> seen(catalog.size()+2);
     for(const auto& row:weapons){
-        if(!row.IsMap()||row.size()!=5||!row["switch_animation"]||!row["item_id"]||!row["capabilities"]||!row["capabilities"].IsMap()||!row["bindings"]||!row["occupies_off_hand"])
+        if(!row.IsMap()||row.size()!=5||!row["switch_animation"]||!row["id"]||!row["capabilities"]||!row["capabilities"].IsMap()||!row["bindings"]||!row["occupies_off_hand"])
             throw std::runtime_error("武器能力字段非法");
-        const auto item=row["item_id"].as<std::string>();
+        const auto item=row["id"].as<std::string>();
         const auto gear=item=="unarmed"?static_cast<int>(catalog.size()):catalog.index(item);
         if(gear<0||seen[gear+1])throw std::runtime_error("武器物品定义未知或重复："+item);
         seen[gear+1]=true;

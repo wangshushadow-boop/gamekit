@@ -10,8 +10,8 @@ int main(int argc,char** argv){
     const auto geometry=CombatGeometry::load(argv[1]);
     CHECK(geometry.blade("sword_blade")&&geometry.blade("axe_blade")&&geometry.shield("shield")&&geometry.shield("sword")&&geometry.projectile_origin("bow"));
     CHECK(!geometry.blade("missing"));
-    const auto human=body_capsule({0,0,0},{0,1,0},0,geometry.body(NAUTILUS_PLAYER));
-    const auto raised=body_capsule({0,0,0},{0,1,0},2,geometry.body(NAUTILUS_PLAYER));
+    const auto human=body_capsule({0,0,0},{0,1,0},0,geometry.body(NAUTILUS_APPEARANCE_HUMAN));
+    const auto raised=body_capsule({0,0,0},{0,1,0},2,geometry.body(NAUTILUS_APPEARANCE_HUMAN));
     const Segment hit{{-2,.8,0},{2,.8,0}},miss{{-2,3,0},{2,3,0}};
     CHECK(segment_capsule(hit,human)&&!segment_capsule(miss,human));
     CHECK(!segment_capsule(hit,raised)&&segment_capsule(miss,raised));

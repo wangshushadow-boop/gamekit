@@ -48,14 +48,14 @@ std::optional<ActorAimFacts> resolve_actor_aim(const ActorRuntime& actor,const A
     if(!actor.combat||!world.geometry||!world.frame)return {};
     const auto& geometry=*world.geometry;const auto& profile=weapons.profile(action.gear);
     const auto& c=*actor.combat;
-    const double h=profile.attack&&profile.attack->projectile?profile.attack->projectile->launch_height_m:geometry.body(actor.kind).height*.5;
+    const double h=profile.attack&&profile.attack->projectile?profile.attack->projectile->launch_height_m:geometry.body(actor.profile.appearance).height*.5;
     const auto frame=world.frame(world.user,actor);
     const auto origin=add(frame.origin,scale(frame.up,h));
     std::optional<Vec3> point;
     if(action.kind==AbilityKind::gather&&c.gather_target_){
         const auto node=world.resource?world.resource(world.user,*c.gather_target_):std::nullopt;
         if(!node)return {};
-        const double height=node->kind==NAUTILUS_WOOD?geometry.body(actor.kind).height*.5:node->radius;
+        const double height=node->kind==NAUTILUS_WOOD?geometry.body(actor.profile.appearance).height*.5:node->radius;
         point=add(node->frame.origin,scale(node->frame.up,height));
     }else if(action.target&&action.target!=UINT64_MAX){
         const auto target=world.target?world.target(world.user,actor,action.target):std::nullopt;

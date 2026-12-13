@@ -2,6 +2,8 @@
 #include "nautilus_api.h"
 #include "gamekit/weather/weather.hpp"
 #include <filesystem>
+#include <map>
+#include <string>
 #include <array>
 #include <vector>
 namespace nautilus {
@@ -19,7 +21,7 @@ struct WeatherFrame {
     double plant_growth_multiplier=1;
     bool animals_hide=false;
 };
-ClimateTemplate load_planet_climate(const std::filesystem::path& root,uint32_t style);
+std::map<std::string,ClimateTemplate> load_climates(const std::filesystem::path& root);
 // 调参仅更新天气周期和玩法效果，保留原星球种子和时钟频率。
 class WeatherSchedule {
 public:

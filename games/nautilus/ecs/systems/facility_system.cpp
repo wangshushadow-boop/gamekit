@@ -137,7 +137,7 @@ nautilus_error WorldSystem::start_job_status(const ActorRuntime& player,uint64_t
     if(!next_job_id_||next_job_id_>=9007199254740991ULL)return NAUTILUS_NO_SPACE;
     const auto existing=production_queues_.find(id);
     if(existing!=production_queues_.end()&&existing->second.full(def.production->capacity(building_level(id))))return NAUTILUS_FACILITY_BUSY;
-    const auto& input=def.production->recipe.inputs.front();
+    const auto& input=config_.industry.construction.recipes.at(def.production->recipe).inputs.front();
     return assets_.owned_count(player.id,input.item)>=input.quantity?NAUTILUS_OK:NAUTILUS_NO_MATERIALS;
 }
 nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t id,uint32_t operation,uint64_t item_id,uint32_t quantity){
@@ -159,7 +159,8 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
         const auto status=start_job_status(player,id,def,rights);
         if(status!=NAUTILUS_OK)return status;
         const auto level=building_level(id);
-        const auto plan=production::make_plan(def.production->recipe,1,def.production->speed(level));
+        const auto& recipe=config_.industry.construction.recipes.at(def.production->recipe);
+        const auto plan=production::make_plan(recipe,1,def.production->speed(level));
         if(!plan)return NAUTILUS_INVALID_ARGUMENT;
         // 等级倍率冻结在计划内，全局倍率由队列单独维护，后续调速不会重复乘算。
         decltype(production_queues_) candidate;
@@ -265,7 +266,7 @@ bool WorldSystem::restore_facilities(const PlanetProgress& world){
         snapshot.last_id=world.next_job_id-1;
         for(const auto& record:row.jobs){
             if(!valid_record(record)||record.terminal||record.closed_at_ms||record.recipient||record.building_id!=b->id||
-                record.task.plan.recipe_id!=def.production->recipe.id||record.collective_output!=collective_output(b->id))return false;
+                record.task.plan.recipe_id!=def.production->recipe||record.collective_output!=collective_output(b->id))return false;
             snapshot.jobs.push_back(record.task);
         }
         if(!prepare_queue(queues[b->id],snapshot,def.production->capacity(building_level(b->id)),

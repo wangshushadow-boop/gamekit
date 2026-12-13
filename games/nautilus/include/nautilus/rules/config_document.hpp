@@ -6,10 +6,15 @@
 #include <string_view>
 
 namespace nautilus {
-// 每个宿主持有独立的已发布文档。变更时只替换一个大类，其他大类共享只读节点。
-using ConfigDocuments=std::map<std::string,YAML::Node,std::less<>>;
+// 源文档保留继承关系，业务只读已展开的规则。候选快照共享未受影响的只读节点。
+using DocumentMap=std::map<std::string,YAML::Node,std::less<>>;
+struct ConfigDocuments {
+    DocumentMap sources;
+    DocumentMap rules;
+    std::string reload(const std::filesystem::path& root,std::string_view path);
+    std::string update(std::string_view key,std::string_view yaml);
+};
 ConfigDocuments load_documents(const std::filesystem::path& root);
-YAML::Node updated_document(const YAML::Node& original,std::string_view key,std::string_view yaml);
 YAML::Node load_document(const std::filesystem::path& root,std::string_view category);
 YAML::Node section(const YAML::Node& document,std::string_view key);
 YAML::Node load_section(const std::filesystem::path& root,std::string_view key);
@@ -24,6 +29,7 @@ public:
     ConfigScope(const ConfigScope&)=delete;
     ConfigScope& operator=(const ConfigScope&)=delete;
 private:
+    friend ConfigDocuments load_documents(const std::filesystem::path&);
     friend YAML::Node load_document(const std::filesystem::path&,std::string_view);
     const std::filesystem::path root_;
     const ConfigDocuments& documents_;

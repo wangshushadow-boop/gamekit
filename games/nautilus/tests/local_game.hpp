@@ -17,8 +17,8 @@ struct PlayerData : CharacterData {
 class LocalGame {
 public:
     LocalGame(const std::filesystem::path& root,uint32_t seed,uint64_t player=1,uint64_t planet=1,
-              uint32_t style=NAUTILUS_FOREST,const PlanetGeneration& generation={})
-        :root_(root),seed_(seed),planet_(planet),style_(style),generation_(generation),host_(make_world({})){
+              uint32_t planet_type_id=1,const PlanetGeneration& generation={})
+        :root_(root),seed_(seed),planet_(planet),planet_type_id_(planet_type_id),generation_(generation),host_(make_world({})){
         if(!add_player(*host_,++next_id_,player,nullptr,false)||!host_->claim_planet(player,planet_)||!host_->select_local_view(player))
             throw std::runtime_error("fixture player");
     }
@@ -100,7 +100,7 @@ private:
         }
         auto host=std::make_unique<GameHost>(root_,next_item,next);const auto universe=host->universe_id();
         if(!host->define_scene({1}))throw std::runtime_error("fixture definition");
-        if(!host->create_universe(universe,seed_)||!host->create_planet({planet_,seed_,style_})||
+        if(!host->create_universe(universe,seed_)||!host->create_planet({planet_,seed_,planet_type_id_})||
             !host->place_planet(planet_,{universe,0,0,0})||!host->create_instance(instance_id_,1,SurfaceInstanceData{generation_,progress})||
             !host->mount_instance(instance_id_,{universe,planet_})||!host->set_instance_activity(instance_id_,InstanceActivity::always))
             throw std::runtime_error("fixture surface");
@@ -125,7 +125,7 @@ private:
     std::filesystem::path root_;
     uint32_t seed_;
     uint64_t planet_;
-    uint32_t style_;
+    uint32_t planet_type_id_;
     PlanetGeneration generation_;
     std::unique_ptr<GameHost> host_;
     uint64_t next_id_=0,environment_tick_=0;

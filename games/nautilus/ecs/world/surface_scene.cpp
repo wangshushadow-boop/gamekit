@@ -13,10 +13,10 @@ namespace nautilus {
 namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 }
-SurfaceScene::SurfaceScene(const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,uint32_t style,const PlanetGeneration& generation,ItemIds ids,SceneEntities entities)
-    :SceneRuntime(SceneKind::surface,root,load_game_config(root,generation.world),std::move(ids)),generation_(generation),significance_(load_lod_config(root)),group_rules_(GroupRules{}),planet_(root,style,seed,config_.radius,generation.terrain),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,load_action_policies(root),load_status_rules(root),action_effects(),surface_spatial_rules(config_.radius)),planet_id_(planet_id),
+SurfaceScene::SurfaceScene(const std::filesystem::path& root,uint32_t seed,uint64_t planet_id,const PlanetType& type,const PlanetGeneration& generation,ItemIds ids,SceneEntities entities)
+    :SceneRuntime(SceneKind::surface,root,load_game_config(root,generation.world),std::move(ids)),generation_(generation),significance_(load_lod_config(root)),group_rules_(GroupRules{}),planet_(type.id,type.style,seed,config_.radius,generation.terrain,generation.ecosystem),combat_system_(seed),action_system_(config_,actors_,characters_,inventory_system_,weapon_system_,ability_system_,load_action_policies(root),load_status_rules(root),action_effects(),surface_spatial_rules(config_.radius)),planet_id_(planet_id),
      world_system_(config_,scheduler_,spatial_system_,planet_,actors_,player_assets_,messages_,std::move(entities)),
-     environment_system_(root,style,planet_.seed(),planet_id_,scheduler_){
+     environment_system_(type.climate,planet_.seed(),planet_id_,scheduler_){
     set_time(0);
     require(planet_id_,"scene identity");
     ability_system_.load(root);
@@ -32,9 +32,8 @@ SurfaceScene::SurfaceScene(const std::filesystem::path& root,uint32_t seed,uint6
     world_system_.initialize();
     world_system_.rebuild_spatial();
     world_system_.refresh_obstacles();
-    actor_lifecycle_.initialize_actors();
-    actor_lifecycle_.spawn_wildlife();
-    actor_lifecycle_.spawn_combatants(root,generation.actors);
+    if(generation_.actors.empty())generation_.actors=type.actors;
+    actor_lifecycle_.spawn_actors(generation_.actors);
     actors_.each<ActionState>([&](ActorRuntime&,ActionState& action){action.state.configure(group_rules_);});
 }
 ActionEffects SurfaceScene::action_effects() noexcept{
@@ -57,8 +56,6 @@ void SurfaceScene::dispatch_world_command(const ActorCommand& action){
             if(player.wallet_id())say(economy_system_.trade_actor(inventory_system_,player.id,player.wallet_id(),action.kind));
             break;
         case NAUTILUS_EQUIP_TOOL:player_assets_.equip_tool(player);break;case NAUTILUS_EQUIP_BASIC_TOOL:player_assets_.equip_tool(player,false);break;
-        case NAUTILUS_CRAFT_BENCH:world_system_.craft(player,NAUTILUS_BENCH);break;case NAUTILUS_CRAFT_CABIN:world_system_.craft(player,NAUTILUS_CABIN);break;
-        case NAUTILUS_PLACE_BENCH:world_system_.place_building(player,NAUTILUS_BENCH);break;case NAUTILUS_PLACE_CABIN:world_system_.place_building(player,NAUTILUS_CABIN);break;
         case NAUTILUS_REMOVE_BUILDING:world_system_.remove_building(player);break;default:break;
     }
 }
@@ -86,9 +83,9 @@ void SurfaceScene::prepare(ActorId source,ActorId target){
     }
 }
 NpcStep SurfaceScene::npc_step(){
-    double critical=std::max({config_.reach,config_.melee_assist_range_m,config_.beast_alert_range_m});
+    double critical=std::max({config_.reach,config_.melee_assist_range_m,domain_.max_alert_range_m_});
     critical=std::max(critical,weapon_system_.max_range());
-    return {actors_,characters_,config_,scheduler_,significance_,ability_system_,action_system_.status_rules(),
+    return {actors_,characters_,config_,scheduler_,significance_,action_system_.status_rules(),
         spatial_system_,movement_system_,profiler_,world_system_.bushes(),environment_system_.frame(),tick_,world_system_.friendship(),critical+2,npc_effects()};
 }
 void SurfaceScene::collect_lightweight_intents(double dt){auto step=npc_step();npc_system_.collect_lightweight_intents(step,dt);}
@@ -122,7 +119,8 @@ void SurfaceScene::step(){
             auto& g=*static_cast<SurfaceScene*>(u);
             {Profiler::Scope timer(g.profiler_,Profiler::world);
                 g.world_system_.advance_cooldowns(dt,g.environment_system_.frame().plant_growth_multiplier);
-                g.world_system_.update_ecology();}
+                g.world_system_.update_ecology();
+                g.domain_.settle_quests();}
         },
         [](void* u,double dt){static_cast<SurfaceScene*>(u)->collect_lightweight_intents(dt);},
         [](void* u,ActorRuntime& actor){

@@ -18,7 +18,6 @@ inline constexpr auto asset_commands=std::to_array<std::string_view>({
 inline constexpr auto world_asset_actions=std::to_array<uint32_t>({
     NAUTILUS_INTERACT,NAUTILUS_PLANT,NAUTILUS_BUY_BERRY,NAUTILUS_SELL_BERRY,NAUTILUS_BUY_SEED,
     NAUTILUS_BUY_TOOL,NAUTILUS_EQUIP_TOOL,NAUTILUS_GATHER_WOOD,NAUTILUS_GATHER_STONE,
-    NAUTILUS_CRAFT_BENCH,NAUTILUS_CRAFT_CABIN,NAUTILUS_PLACE_BENCH,NAUTILUS_PLACE_CABIN,
     NAUTILUS_REMOVE_BUILDING,NAUTILUS_EQUIP_BASIC_TOOL
 });
 inline bool asset_command(std::string_view op){
@@ -121,7 +120,7 @@ inline void snapshot(Projection& out,SurfaceScene& g,const SurfaceScene::LocalVi
     if(include_map){
         out.map("map",[&]{
             const auto planet=g.planet_state();const auto& cfg=g.movement_config();
-            out.field("seed",planet.seed);out.field("planet_id",g.planet_id());out.field("style",planet.style);out.field("radius",g.radius());
+            out.field("seed",planet.seed);out.field("planet_id",g.planet_id());out.field("style",planet.style);out.field("planet_type_id",planet.planet_type_id);out.field("radius",g.radius());
             out.field("sprint_speed",cfg.sprint_speed);out.field("crouch_speed",cfg.crouch_speed);
             out.field("width",planet.width);out.field("height",planet.height);out.field("player_radius",cfg.player_radius_m);
             out.field("gravity",cfg.gravity);out.field("collision_revision",g.physics_scene_revision());
@@ -131,7 +130,7 @@ inline void snapshot(Projection& out,SurfaceScene& g,const SurfaceScene::LocalVi
                     nautilus_gear_info info{};g.gear_info(id,info);out.row(info.visual,bool(info.occupies_off_hand));
                 }
             });
-            out.rows("build_catalog",g.building_definitions(),[&](const auto& b){out.map([&]{out.field("kind",b.kind);out.field("name",b.name);});});
+            out.rows("build_catalog",g.building_definitions(),[&](const auto& b){out.map([&]{out.field("kind",b.id);out.field("name",b.name);});});
             out.rows("terrain",g.terrain(),[&](auto& x){out.row(x.height_m,x.surface);});
             out.rows("scenery",g.scenery(),[&](auto& x){out.row(x.p,x.kind,x.radius_m);});
             out.rows("resources",g.resources(),[&](auto& x){out.row(x.p,x.kind,g.resource_radius(x.kind),x.id);});

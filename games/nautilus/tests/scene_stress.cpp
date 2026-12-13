@@ -46,7 +46,7 @@ int main(int argc,char** argv){
     if(jolt)check(host.enable_native_physics()==NAUTILUS_OK);
     host.start_host(argv[1],nullptr,nullptr,workers);
     check(host.create_universe(1,42)&&host.define_scene({100,SceneKind::surface,true}));
-    check(host.create_planet({7,42,NAUTILUS_FOREST,true})&&host.place_planet(7,{1,0,0,0}));
+    check(host.create_planet({7,42,1,true})&&host.place_planet(7,{1,0,0,0}));
     std::vector<Scene> scenes(count+1);
     uint64_t actors=0;
     // 先挂载全部公共分线，再按正式入口分配玩家。不能预先按实例编号摆好负载。

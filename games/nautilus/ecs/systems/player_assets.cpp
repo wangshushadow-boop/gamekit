@@ -56,9 +56,9 @@ bool PlayerAssetsSystem::gear_info(uint32_t gear,nautilus_gear_info& out) const{
     out.attack_socket=profile.attack?static_cast<uint32_t>(profile.attack->socket):0;
     out.occupies_off_hand=profile.occupies_off_hand;
     out.gather=weapon_system_.gathers(gear,ability_system_);
-    out.heavy=ability_system_.resolve(NAUTILUS_PLAYER,weapon_system_.moveset_index(gear),true).attack!=nullptr;
+    out.heavy=ability_system_.resolve({},weapon_system_.moveset_index(gear),true).attack!=nullptr;
     const auto copy=[](auto& to,std::string_view from){if(from.size()>=sizeof(to))throw std::runtime_error("gear text too long");std::copy(from.begin(),from.end(),to);};
-    copy(out.definition_id,row.definition_id);copy(out.name,inventory_system_.gear_display_name(gear-1));
+    copy(out.definition_id,row.id);copy(out.name,inventory_system_.gear_display_name(gear-1));
     copy(out.visual,row.visual);copy(out.icon,row.icon);copy(out.blade,row.blade);
     return true;
 }
@@ -86,7 +86,7 @@ nautilus_error PlayerAssetsSystem::unequip_slot(ActorRuntime& actor,uint32_t slo
     return result;
 }
 void PlayerAssetsSystem::equip_tool(ActorRuntime& actor,bool steel){
-    const auto tool=inventory_system_.gear_index(steel?"nautilus_steel_tool":"nautilus_tool");
+    const auto tool=inventory_system_.gear_index(steel?config_.items.inventory.roles.steel_tool:config_.items.inventory.roles.tool);
     bool changed=false;
     if(equipment_locked(actor)||tool<0||!inventory_system_.equip_definition(actor.id,tool,changed)){
         say(NAUTILUS_TRADE_REJECTED);

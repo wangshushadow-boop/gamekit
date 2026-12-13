@@ -8,9 +8,9 @@
 #include <functional>
 namespace YAML { class Node; }
 namespace nautilus {
-// 持久化/跨系统语义使用 definition_id；运行时索引从目录加载，0 为无装备。
+// 持久化/跨系统语义使用 id；运行时索引从目录加载，0 为无装备。
 struct GearDefinition {
-    std::string definition_id,visual,icon,blade;
+    std::string id,visual,icon,blade;
     bool starter=false,starter_equip=false;
 };
 class GearCatalog {

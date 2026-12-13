@@ -1,5 +1,6 @@
 #pragma once
 #include "nautilus/ecs/world/world_directory.hpp"
+#include "nautilus/planet.hpp"
 #include <filesystem>
 namespace nautilus {
 enum class DisconnectPolicy:uint8_t {despawn,keep,ai};
@@ -8,7 +9,8 @@ struct UniverseConfig {
     uint64_t universe_id=0,seed=0;
     int64_t sector_size=0,min_planet_distance=0;
     uint32_t sector_radius=0,min_planets_per_sector=0,max_planets_per_sector=0;
-    std::array<uint32_t,4> planet_weights{};
+    uint32_t home_type_id=0;
+    PlanetTypes types;
     uint32_t public_lines=1,space_count=0,interior_count=0,dungeon_count=0;
     uint32_t max_owned_planets=1;
     bool allow_claim=true,allow_relocation=true,allow_abandon=true,allow_transfer=false;
