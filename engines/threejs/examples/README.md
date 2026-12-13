@@ -14,7 +14,7 @@ python3 -m http.server 8080
 
 ## 本地运行
 
-先按 [本地依赖准备](../../../docs/local-dependencies.md) 手动准备 Emscripten 4.0.15、yaml-cpp 0.8.0 源码、Three.js 0.170.0、Node.js 与美术资源。仓库根目录运行：
+先按 [本地依赖准备](../../../scripts/local-dependencies.md) 手动准备 Emscripten 4.0.15、yaml-cpp 0.8.0 源码、Three.js 0.170.0、Node.js 与美术资源。仓库根目录运行：
 
 ```bash
 ./scripts/setup.sh --web

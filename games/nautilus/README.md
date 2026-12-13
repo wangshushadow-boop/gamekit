@@ -41,7 +41,7 @@ Nautilus 在同一个宇宙中运行多个场景。Godot 桌面玩家和 Three.j
 
 ## 本地验证
 
-在仓库根目录使用[已准备的依赖](../../docs/local-dependencies.md)运行原生测试。仅检查同星球合作时可将最后一条命令的筛选条件改为 `nautilus.local_players`。
+在仓库根目录使用[已准备的依赖](../../scripts/local-dependencies.md)运行原生测试。仅检查同星球合作时可将最后一条命令的筛选条件改为 `nautilus.local_players`。
 
 ```sh
 cmake --preset dev
