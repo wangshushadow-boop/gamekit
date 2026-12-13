@@ -75,6 +75,8 @@ bool WorldServices::restore(const YAML::Node& snapshot){
            const auto* def=site?catalog.building(site->kind):nullptr;
            return def&&def->planetary_engine&&valid_engine(request);
        }))return false;
+    if(!commerce_.valid_freight(payments_,supply_networks_,social_,
+        [&](uint64_t id){return host_.directory_.character_owner(id);}))return false;
     if(!production_.valid_for(construction_,industry,character)||
        !city_services_.valid_for(payments_,character,interior))return false;
     for(const auto& battle:warfare_.contests()){

@@ -55,7 +55,7 @@ std::optional<WorldServices::Route> WorldServices::voyage(const InstanceBinding&
 }
 bool WorldServices::sail(const InstanceBinding& who,const Route& plan,size_t capacity,uint64_t request){
     auto* domain=host_.writable_character(who);
-    if(!domain||!request||payments_.receipt(request)||plan.cost<0||
+    if(!domain||!request||payments_.receipt(request)||commerce_.freight(request)||plan.cost<0||
        voyage(who,plan.ship.ship,plan.destination,plan.berth)!=plan)return false;
     std::vector<InstanceBinding> crew;
     for(auto character:plan.ship.crew()){

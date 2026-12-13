@@ -17,20 +17,18 @@ int main(int argc,char** argv){
     CHECK(a&&b);
     auto& services=host.services();
     CHECK(host.claim_planet(11,7));
-    CHECK(host.grant_item(*a,"nautilus_wood",20)&&host.grant_item(*a,"nautilus_stone",15));
     auto build=[&](uint32_t kind,uint32_t cell){
         const auto draft=services.plan_build(*a,130,kind,{cell},cell+1);
         CHECK(draft);
         CHECK(services.build(*a,*draft));
         return draft->building.id;
     };
-    const auto home=build(2,0),store=build(3,2),farm=build(4,4);
+    const auto home=build(2,0),store=build(3,2),farm=build(4,4),plant=build(7,6);
     CHECK(services.move_in(*a,100,home));
-    CHECK(services.employ(*a,1,{{100,farm}},1,true));
-    CHECK(services.connect(*a,0,{{store,farm,true,false,4}}));
-    CHECK(services.distribute(*a,1,{{store,10,0}},{{farm,{5,0,2},1,store}}));
+    CHECK(services.start_shift(*a,1,{{100,farm}}));
+    CHECK(services.connect(*a,0,{{plant,store,true,false,0},{store,farm,true,false,4}}));
+    CHECK(services.power_grid(*a,1,plant,{{farm,{5,0,2},1,store}}));
 
-    CHECK(host.grant_item(*a,"nautilus_seed",1));
     const auto job=services.start_job(*a,farm);
     using Care=WorldServices::CareAction;
     CHECK(job&&services.authorize_care(*a,7,12,Care::production,40000));
@@ -61,22 +59,22 @@ int main(int argc,char** argv){
     const auto owner=delegated->attach_player(11,11,a->address);
     const auto agent=delegated->attach_player(12,12,b->address);
     CHECK(owner&&agent&&care.delegate(*owner,7,12,WorldServices::Action::build,true));
-    CHECK(delegated->grant_item(*owner,"nautilus_seed",1)&&care.start_job(*owner,farm));
-    CHECK(care.employ(*owner,2,{{100,farm}},1,true));
-    CHECK(care.distribute(*owner,2,{{store,10,0}},{{farm,{5,0,2},1,store}}));
+    CHECK(care.start_job(*owner,farm));
+    CHECK(care.start_shift(*owner,2,{{100,farm}}));
+    CHECK(care.power_grid(*owner,2,plant,{{farm,{5,0,2},1,store}}));
     CHECK(delegated->disconnect_player(*owner)&&delegated->advance_time(1600));
     CHECK(care.manage_job(*agent,farm,2)&&!care.manage_job(*agent,farm,2));
     CHECK(!care.finish_job(*agent,farm,job->job_id,job->revision));
     const auto processed=care.jobs(farm);
     const auto online=delegated->attach_player(11,11,a->address);
-    CHECK(online&&care.offline_report(*online)->work_ms==0&&care.jobs(farm)==processed);
+    CHECK(online&&care.offline_report(*online)->work_ms==2000&&care.jobs(farm)==processed);
 
     // 供给已经核销，空闲十秒后再批准下一班，只能计入之后的一秒。
     CHECK(delegated->disconnect_player(*online)&&delegated->advance_time(2100));
     const auto resumed=delegated->attach_player(11,11,a->address);
     CHECK(resumed&&care.jobs(farm)->now_ms==42000&&care.jobs(farm)->work_ms==processed->work_ms);
-    CHECK(care.employ(*resumed,3,{{100,farm}},1,true));
-    CHECK(care.distribute(*resumed,3,{{store,10,0}},{{farm,{5,0,2},1,store}}));
+    CHECK(care.start_shift(*resumed,3,{{100,farm}}));
+    CHECK(care.power_grid(*resumed,3,plant,{{farm,{5,0,2},1,store}}));
     CHECK(delegated->advance_time(2150)&&care.advance_job(farm,3));
     CHECK(care.jobs(farm)->work_ms==processed->work_ms+1000);
 }

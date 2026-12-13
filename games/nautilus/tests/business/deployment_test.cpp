@@ -17,18 +17,17 @@ int main(int argc,char** argv){
     CHECK(a&&b);
     auto& services=host.services();
     CHECK(host.claim_planet(11,7));
-    CHECK(host.grant_item(*a,"nautilus_wood",20)&&host.grant_item(*a,"nautilus_stone",15));
     auto build=[&](uint32_t kind,uint32_t cell){
         const auto draft=services.plan_build(*a,130,kind,{cell},cell+1);
         CHECK(draft);
         CHECK(services.build(*a,*draft));
         return draft->building.id;
     };
-    const auto home=build(2,0),store=build(3,2),farm=build(4,4);
+    const auto home=build(2,0),store=build(3,2),farm=build(4,4),plant=build(7,6);
     CHECK(services.move_in(*a,100,home));
-    CHECK(services.employ(*a,1,{{100,farm}},1,true));
-    CHECK(services.connect(*a,0,{{store,farm,true,false,4}}));
-    CHECK(services.distribute(*a,1,{{store,10,0}},{{farm,{5,0,2},1,store}}));
+    CHECK(services.start_shift(*a,1,{{100,farm}}));
+    CHECK(services.connect(*a,0,{{plant,store,true,false,0},{store,farm,true,false,4}}));
+    CHECK(services.power_grid(*a,1,plant,{{farm,{5,0,2},1,store}}));
     using Duty=business::civilization::npc::Duty;
     const auto alarm=services.report_invasion(*b,7,10);
     CHECK(alarm&&host.advance_time(alarm->arrival));

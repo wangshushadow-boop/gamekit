@@ -7,6 +7,9 @@
 #include <optional>
 #include <string>
 
+namespace nautilus::business::industry::supply_networks { class Service; struct Shipment; }
+namespace nautilus::business::community::social { class Service; }
+
 namespace nautilus::business::civilization::commerce {
 
 // 宿主确认双方角色与商品。卖方先报价，单价单位为金币，交付窗口为 [issued_at,due_at)。
@@ -18,10 +21,19 @@ struct Terms {
     bool operator==(const Terms&)const=default;
 };
 
+enum class Destination { transit,inventory,mail,returned };
+
+struct Freight {
+    uint64_t order,delivery,carrier,shipment,planet,origin,destination,period;
+    uint32_t quantity;
+    Destination state=Destination::transit;
+};
+
 struct OrderView {
     Terms terms;
     uint32_t remaining;
     bool expired;
+    uint64_t pending_delivery=0;
 };
 
 using Transfer=std::function<bool(const std::string&,uint32_t,const payments::PaymentPlan&)>;
@@ -39,17 +51,33 @@ public:
         uint64_t now,payments::Service&,uint64_t buyer_gold,uint64_t seller_gold);
 
     std::optional<OrderView> order_view(uint64_t order_id)const;
+    // 同一订单逐批托运。在途批次独占交付号，签收时复核实际到货路径端点和载重。
+    bool consign(uint64_t order,uint64_t delivery,uint64_t carrier,uint64_t period,
+        const industry::supply_networks::Shipment&,uint64_t now,const payments::Service&);
+    std::optional<Freight> freight(uint64_t delivery)const;
+    bool in_transit(uint64_t shipment)const;
+    bool references_carrier(uint64_t character)const;
+    using Receive=std::function<Destination(const std::string&,uint32_t,const payments::PaymentPlan&)>;
+    bool receive(uint64_t delivery,const industry::supply_networks::Shipment&,uint64_t now,
+        payments::Service&,uint64_t buyer_gold,uint64_t seller_gold,const Receive&);
+    bool valid_freight(const payments::Service&,const industry::supply_networks::Service&,
+        const community::social::Service&,const std::function<uint64_t(uint64_t)>& owner)const;
     bool valid_for(const payments::Service&,const std::function<bool(const std::string&)>& valid_item)const;
     YAML::Node save()const;
     bool restore(const YAML::Node&);
 
 private:
+    std::optional<payments::PaymentPlan> settle(uint64_t order_id,uint64_t delivery_id,
+        uint32_t quantity,uint64_t revision,uint64_t now,payments::Service&,
+        uint64_t buyer_gold,uint64_t seller_gold,const Transfer& transfer);
     struct Order {
         Terms terms;
         gamekit::contract::Contract contract;
         uint64_t release_id=0;
+        uint64_t pending_delivery=0;
     };
     std::map<uint64_t,Order> orders_;
+    std::map<uint64_t,Freight> freight_;
 };
 
 } // namespace nautilus::business::civilization::commerce

@@ -70,6 +70,7 @@ public:
     bool consume(uint64_t facility,uint64_t period,Resources);
     std::optional<Shipment> dispatch(uint64_t facility,uint64_t period,int64_t load,uint64_t now);
     std::optional<Shipment> shipment(uint64_t id)const;
+    bool cancel(uint64_t id){return shipments_.erase(id)!=0;}
     bool reroute(uint64_t id,uint64_t now);
     std::optional<Shipment> arrive(uint64_t id,uint64_t now);
     bool valid_for(const construction::Service&)const;

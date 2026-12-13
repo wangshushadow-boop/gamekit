@@ -123,6 +123,7 @@ bool Service::valid_for(const construction::Service& buildings,const IndustryCon
         const auto& recipe=config.construction.recipes.at(def->production->recipe);
         for(const auto& job:line.state.jobs){
             const auto& plan=job.plan;
+            // 已排产作业按入队时的数量结算，热更新只影响新作业。
             if(!valid_character(job.initiator)||plan.recipe_id!=recipe.id||
                plan.inputs.front().item!=recipe.inputs.front().item||plan.outputs.front().item!=recipe.outputs.front().item)
                 return false;

@@ -34,7 +34,8 @@ bool WorldServices::accept_challenge(const InstanceBinding& who,uint64_t desk,In
 }
 std::optional<WorldServices::VisitResult> WorldServices::visit(const InstanceBinding& who,Visit request){
     auto* domain=host_.writable_character(who);
-    if(!domain||host_.directory_.kind(who.address.instance_id)!=SceneKind::interior)return {};
+    if(!domain||commerce_.freight(request.session)||
+       host_.directory_.kind(who.address.instance_id)!=SceneKind::interior)return {};
     auto city=city_services_;
     auto ledger=payments_;
     const auto result=city.plan_service(who,{who.address,host_.rules_.config().line_capacity,false},

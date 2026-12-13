@@ -1,16 +1,19 @@
 #include "nautilus/game_host.hpp"
 #include "nautilus/world_services.hpp"
+#include <stdexcept>
 
 namespace nautilus {
 namespace {
-bool parties(const WorldServices::Terms& terms,const InstanceBinding& buyer,const InstanceBinding& seller){
-    return terms.buyer==buyer.character_id&&terms.seller==seller.character_id&&buyer.address==seller.address;
+bool parties(const WorldDirectory& directory,const WorldServices::Terms& terms,
+             const InstanceBinding& buyer,const InstanceBinding& seller){
+    return terms.buyer==buyer.character_id&&terms.seller==seller.character_id&&buyer.address==seller.address&&
+        directory.character_owner(terms.buyer)==buyer.player_id&&directory.character_owner(terms.seller)==seller.player_id;
 }
 }
 std::optional<WorldServices::Order> WorldServices::order(uint64_t id)const{return commerce_.order_view(id);}
 bool WorldServices::trade(const InstanceBinding& buyer,const InstanceBinding& seller,const Terms& terms){
     auto* domain=host_.writable_character(buyer);
-    if(!domain||!parties(terms,buyer,seller)||host_.writable_character(seller)!=domain||
+    if(!domain||!parties(host_.directory_,terms,buyer,seller)||host_.writable_character(seller)!=domain||
        !domain->tradable_stack(terms.item))return false;
     if(const auto prior=order(terms.order_id))return prior->terms==terms;
     if(terms.issued_at!=host_.tick_)return false;
@@ -27,7 +30,8 @@ bool WorldServices::fulfill(const InstanceBinding& buyer,const InstanceBinding& 
                             uint64_t delivery,uint32_t quantity,uint64_t revision){
     auto* domain=host_.writable_character(buyer);
     const auto contract=order(id);
-    if(!domain||!contract||!parties(contract->terms,buyer,seller)||host_.writable_character(seller)!=domain)return false;
+    if(!domain||!contract||!parties(host_.directory_,contract->terms,buyer,seller)||
+       host_.writable_character(seller)!=domain)return false;
     auto orders=commerce_;
     auto ledger=payments_;
     const auto plan=orders.plan_fulfillment(id,delivery,quantity,revision,host_.tick_,ledger,
@@ -48,14 +52,24 @@ bool WorldServices::fulfill(const InstanceBinding& buyer,const InstanceBinding& 
 bool WorldServices::expire(const InstanceBinding& buyer,const InstanceBinding& seller,uint64_t id,uint64_t request){
     auto* domain=host_.writable_character(buyer);
     const auto contract=order(id);
-    if(!domain||!contract||!parties(contract->terms,buyer,seller)||host_.writable_character(seller)!=domain)return false;
+    if(!domain||!contract||!parties(host_.directory_,contract->terms,buyer,seller)||
+       host_.writable_character(seller)!=domain)return false;
     auto orders=commerce_;
     auto ledger=payments_;
     const auto plan=orders.plan_expiry(id,request,host_.tick_,ledger,domain->capture(buyer.character_id).gold,
                                        domain->capture(seller.character_id).gold);
     if(!plan)return false;
     if(plan->replayed)return true;
+    const auto pending=commerce_.freight(contract->pending_delivery);
+    auto network=supply_networks_;
+    if(pending&&!network.cancel(pending->shipment))return false;
     if(!domain->settle_gold(buyer.character_id,plan->payer_before,plan->payer_after))return false;
+    if(pending&&!domain->grant_item(seller.character_id,contract->terms.item,pending->quantity)){
+        if(!domain->settle_gold(buyer.character_id,plan->payer_after,plan->payer_before))
+            throw std::logic_error("退货失败，无法撤回退款");
+        return false;
+    }
+    supply_networks_=std::move(network);
     commerce_=std::move(orders);
     payments_=std::move(ledger);
     ++checkpoint_revision_;

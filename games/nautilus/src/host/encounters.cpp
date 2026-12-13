@@ -73,6 +73,13 @@ void WorldServices::collect_encounters(InstanceAddress at){
             return task.duty==Duty::boss&&task.id==run.event_id&&task.round==run.round;
         });
     });
-    if(arrived||departed)deploy(at);
+    // 岗位以人口服务为准。地表暂时无法容纳 NPC 时，后续帧只补派驻，不重复扣口粮。
+    const auto town=settlement(scene.planet_id());
+    const bool understaffed=town&&std::ranges::any_of(town->assignments,[&](const auto& job){
+        return std::ranges::none_of(existing,[&](const auto& task){
+            return task.duty==Duty::work&&task.id==job.resident&&task.round==town->period&&task.target==job.facility;
+        });
+    });
+    if(arrived||departed||understaffed)deploy(at);
 }
 }

@@ -56,6 +56,10 @@ void WorldServices::restore_ground(SurfaceScene& scene)const{
 std::optional<WorldServices::GroundView> WorldServices::ground(uint64_t planet,uint32_t region)const{
     return terraforming_.view(planet,region);
 }
+bool WorldServices::passable(uint64_t planet,uint32_t region,uint32_t cell)const{
+    const auto land=ground(planet,region);
+    return land&&construction_.passable(*land,cell);
+}
 std::optional<WorldServices::GroundPlan> WorldServices::preview(const InstanceBinding& who,uint32_t region,const Edits& edits){
     if(!host_.writable_character(who)||host_.runtime(who.address.instance_id).kind()!=SceneKind::surface)return {};
     const auto& scene=host_.surface_scene(who.address.instance_id);

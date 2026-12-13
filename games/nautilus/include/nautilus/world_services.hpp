@@ -103,15 +103,15 @@ public:
     using Job=business::civilization::population::Assignment;
     using Workforce=business::civilization::population::WorkforceView;
     bool move_in(const InstanceBinding&,uint64_t resident,uint64_t home);
-    bool employ(const InstanceBinding&,uint64_t period,const std::vector<Job>&,uint64_t supplied,bool habitable);
+    bool passable(uint64_t planet,uint32_t region,uint32_t cell)const;
+    bool start_shift(const InstanceBinding&,uint64_t period,const std::vector<Job>&);
     std::optional<Workforce> settlement(uint64_t planet)const;
     using Link=business::industry::supply_networks::Link;
-    using Offer=business::industry::supply_networks::Offer;
     using Demand=business::industry::supply_networks::Demand;
     using Supply=business::industry::supply_networks::SupplyView;
     using Shipment=business::industry::supply_networks::Shipment;
     bool connect(const InstanceBinding&,uint64_t revision,std::vector<Link>);
-    bool distribute(const InstanceBinding&,uint64_t period,const std::vector<Offer>&,const std::vector<Demand>&);
+    bool power_grid(const InstanceBinding&,uint64_t period,uint64_t generator,const std::vector<Demand>&);
     std::optional<Supply> supply(uint64_t facility)const;
     std::optional<Shipment> dispatch(const InstanceBinding&,uint64_t destination,uint64_t period,int64_t load);
     std::optional<Shipment> arrive(uint64_t id);
@@ -133,6 +133,12 @@ public:
     bool fulfill(const InstanceBinding& buyer,const InstanceBinding& seller,uint64_t order,
                  uint64_t delivery,uint32_t quantity,uint64_t revision);
     bool expire(const InstanceBinding& buyer,const InstanceBinding& seller,uint64_t order,uint64_t request);
+    std::optional<Shipment> dispatch_order(const InstanceBinding& seller,const InstanceBinding& carrier,
+        uint64_t order,uint64_t delivery,uint32_t quantity,uint64_t revision,uint64_t destination,uint64_t period);
+    bool deliver_order(const InstanceBinding& carrier,uint64_t delivery);
+    bool claim_delivery(const InstanceBinding& buyer,uint64_t delivery);
+    std::optional<business::civilization::payments::PaymentView> payment(uint64_t order)const;
+    auto inbox(uint64_t player)const{return social_.inbox(player);}
     using Technology=gamekit::research::Technology;
     using TechnologyView=business::civilization::research::TechnologyView;
     bool start_research(const InstanceBinding&,uint64_t project,const std::vector<Technology>&);
@@ -143,10 +149,12 @@ public:
     bool unlocked(uint64_t project,uint64_t tech,uint64_t character)const;
     using Factory=business::industry::production::JobView;
     std::optional<gamekit::production::ProductionJob> start_job(const InstanceBinding&,uint64_t facility,
-                                                               uint64_t project=0,uint64_t tech=0);
+                                                               uint64_t project=0,uint64_t tech=0,
+                                                               business::industry::production::Block* reason=nullptr);
     bool advance_job(uint64_t facility,uint64_t period);
     std::optional<Factory> jobs(uint64_t facility)const;
-    bool finish_job(const InstanceBinding&,uint64_t facility,uint64_t job,uint64_t revision,bool cancel=false);
+    bool finish_job(const InstanceBinding&,uint64_t facility,uint64_t job,uint64_t revision,bool cancel=false,
+                    business::industry::production::Block* reason=nullptr);
     using Venue=business::civilization::city_services::Venue;
     using Visit=business::civilization::city_services::Request;
     using VisitResult=business::civilization::city_services::ServicePlan;

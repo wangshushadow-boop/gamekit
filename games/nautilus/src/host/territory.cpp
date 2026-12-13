@@ -42,7 +42,7 @@ std::optional<WorldServices::Quote> WorldServices::planet_quote(const InstanceBi
 }
 bool WorldServices::buy_planet(const InstanceBinding& who,uint64_t request,const Quote& quote){
     auto* domain=host_.writable_character(who);
-    if(!domain||quote.payer!=who.character_id||quote.purpose!=payments::Purpose::planet||
+    if(!domain||commerce_.freight(request)||quote.payer!=who.character_id||quote.purpose!=payments::Purpose::planet||
        host_.directory_.character_owner(who.character_id)!=who.player_id)return false;
     if(const auto prior=payments_.receipt(request))
         return prior->operation==payments::Operation::payment&&prior->quote==quote;

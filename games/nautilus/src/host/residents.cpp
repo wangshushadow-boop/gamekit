@@ -43,6 +43,8 @@ bool GameHost::add_character(uint64_t id,const CharacterData* saved,bool starter
 bool GameHost::assign_character_owner(uint64_t player,uint64_t character){return directory_.assign_character_owner(character,player);}
 bool GameHost::unassign_character_owner(uint64_t character){
     for(const auto& [player,binding]:online_)if(binding.character_id==character)return false;
+    if(services_->production_.references(character)||services_->commerce_.references_carrier(character)||
+       services_->payments_.references(character))return false;
     return directory_.unassign_character_owner(character);
 }
 
@@ -68,7 +70,7 @@ bool GameHost::destroy_player(uint64_t id){
 bool GameHost::destroy_character(uint64_t id){
     if(!directory_.characters().contains(id)||residence(id)||directory_.character_owner(id))return false;
     for(const auto& [tx,row]:asset_transactions_)if(row.character==id)return false;
-    if(services_->production_.references(id)||services_->city_services_.references(id)||services_->vehicles_.aboard(id)||services_->exploration_.references_character(id)||
+    if(services_->commerce_.references_carrier(id)||services_->production_.references(id)||services_->city_services_.references(id)||services_->vehicles_.aboard(id)||services_->exploration_.references_character(id)||
        services_->research_.references(id)||services_->quests_.references_character(id)||services_->payments_.references(id)||!detached_.destroy(id))return false;
     if(!entities_->retire(character_entity(id),{EntityKind::character,0}))throw std::logic_error("角色归属错误");
     services_->offline_.forget_character(id);

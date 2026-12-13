@@ -100,6 +100,7 @@ set(NAUTILUS_SOURCES
     src/host/ground.cpp
     src/host/handoff.cpp
     src/host/market.cpp
+    src/host/freight.cpp
     src/host/parties.cpp
     src/host/residents.cpp
     src/host/session.cpp

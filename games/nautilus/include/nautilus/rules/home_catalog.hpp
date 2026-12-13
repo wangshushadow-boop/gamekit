@@ -35,6 +35,7 @@ struct BuildingDefinition {
     std::optional<WarehouseDefinition> warehouse;
     std::optional<ProductionDefinition> production;
     bool housing=false,planetary_engine=false;
+    int64_t power_output{};
     FacilityCapability capability()const noexcept{
         return warehouse?FacilityCapability::storage:production?FacilityCapability::production:FacilityCapability::none;
     }

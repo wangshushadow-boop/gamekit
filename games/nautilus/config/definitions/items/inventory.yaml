@@ -136,3 +136,35 @@ definitions: # 库存物品，每种物品 ID 全局唯一
     category: resource # 物品类别，决定可用槽位或用途
     max_stack: 100 # 每格堆叠上限，件，正整数，装备固定为 1
     unit_weight_g: 250 # 单件重量，克，非负整数
+  - id: nautilus_power_plant # 发电厂套件定义编号
+    extends: base_building # 继承物品类别、版本与堆叠上限
+    name: 发电厂套件 # 物品显示名称
+    unit_weight_g: 1750 # 单件重量，克，非负整数
+  - id: nautilus_supply_factory # 军工厂套件定义编号
+    extends: base_building # 继承物品类别、版本与堆叠上限
+    name: 军工厂套件 # 物品显示名称
+    unit_weight_g: 2000 # 单件重量，克，非负整数
+  - id: nautilus_brick_house # 砖混住宅套件定义编号
+    extends: base_building # 继承物品类别、版本与堆叠上限
+    name: 砖混住宅套件 # 物品显示名称
+    unit_weight_g: 1000 # 单件重量，克，非负整数
+  - id: nautilus_smelter # 冶炼厂套件定义编号
+    extends: base_building # 继承物品类别、版本与堆叠上限
+    name: 冶炼厂套件 # 物品显示名称
+    unit_weight_g: 1500 # 单件重量，克，非负整数
+  - id: nautilus_kiln # 砖窑套件定义编号
+    extends: base_building # 继承物品类别、版本与堆叠上限
+    name: 砖窑套件 # 物品显示名称
+    unit_weight_g: 1500 # 单件重量，克，非负整数
+  - id: nautilus_metal # 金属定义编号
+    extends: base_material # 继承物品类别、版本与堆叠上限
+    name: 金属 # 物品显示名称
+    unit_weight_g: 500 # 单件重量，克，非负整数
+  - id: nautilus_brick # 砖块定义编号
+    extends: base_material # 继承物品类别、版本与堆叠上限
+    name: 砖块 # 物品显示名称
+    unit_weight_g: 500 # 单件重量，克，非负整数
+  - id: nautilus_supply_crate # 补给箱定义编号
+    extends: base_material # 继承物品类别、版本与堆叠上限
+    name: 补给箱 # 物品显示名称
+    unit_weight_g: 500 # 单件重量，克，非负整数

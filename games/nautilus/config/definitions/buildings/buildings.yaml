@@ -6,6 +6,7 @@ definitions: # 实体定义使用正整数编号，不超过 2147483647
     upgrade_wood: 0 # 升级木材基数，件，乘当前等级
     upgrade_stone: 0 # 升级石料基数，件，乘当前等级
     planetary_engine: false # 是否可作为行星工程推进设施，不与住房、仓储或生产能力共用。
+    power_output: 0 # 发电厂每期可供应的能量单位数，非负整数，0 表示不发电。
     housing: false # 是否可安置居民，每个住宅构件提供一个床位，不能兼作仓库或生产设施。
     warehouse: null # 无仓储能力
     production: null # 无生产能力
@@ -61,3 +62,36 @@ definitions: # 实体定义使用正整数编号，不超过 2147483647
     planetary_engine: true # 允许接入本星能源网，按工程核销各期能量
     kit_recipe: nautilus_engine_kit # 每个构件需要一套发动机材料
     radius_m: 3.0 # 占地半径，米，大于 0 且不超过 32
+  - id: 7 # 发电厂类型编号
+    extends: furniture # 使用固定等级规则
+    name: 发电厂 # 建筑显示名称
+    power_output: 10 # 每期消耗一件木材可供应的能量单位数，正整数
+    kit_recipe: nautilus_power_plant_kit # 每个构件的套件配方编号
+    radius_m: 1.5 # 占地半径，米，大于 0 且不超过 32
+  - id: 8 # 军工厂类型编号
+    extends: workshop # 使用生产设施规则
+    name: 军工厂 # 建筑显示名称
+    kit_recipe: nautilus_supply_factory_kit # 每个构件的套件配方编号
+    radius_m: 1.8 # 占地半径，米，大于 0 且不超过 32
+    production: # 生产能力
+      recipe: pack_supplies # 补给箱生产配方编号
+  - id: 9 # 砖混住宅类型编号
+    extends: furniture # 使用固定等级规则
+    name: 砖混住宅 # 建筑显示名称
+    housing: true # 每个构件提供一个床位
+    kit_recipe: nautilus_brick_house_kit # 每个构件的套件配方编号
+    radius_m: 1.5 # 占地半径，米，大于 0 且不超过 32
+  - id: 10 # 冶炼厂类型编号
+    extends: workshop # 使用生产设施规则
+    name: 冶炼厂 # 建筑显示名称
+    kit_recipe: nautilus_smelter_kit # 每个构件的套件配方编号
+    radius_m: 1.2 # 占地半径，米，大于 0 且不超过 32
+    production: # 生产能力
+      recipe: extract_metal # 从矿石中提取金属的配方编号
+  - id: 11 # 砖窑类型编号
+    extends: workshop # 使用生产设施规则
+    name: 砖窑 # 建筑显示名称
+    kit_recipe: nautilus_kiln_kit # 每个构件的套件配方编号
+    radius_m: 1.2 # 占地半径，米，大于 0 且不超过 32
+    production: # 生产能力
+      recipe: make_bricks # 砖块生产配方编号

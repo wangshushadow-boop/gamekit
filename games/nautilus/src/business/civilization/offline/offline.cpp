@@ -19,17 +19,44 @@ std::optional<Interval> Service::plan_catch_up(uint64_t character,uint64_t now_m
     const auto it=checkpoints_.find(character);
     if(it==checkpoints_.end()||!it->second.offline)return {};
     auto interval=it->second.report.interval;
-    if(now_ms<interval.begin_ms)return {};
+    if(now_ms<interval.end_ms)return {};
     interval.end_ms=now_ms;
     return interval;
 }
 
-bool Service::handoff(const Interval& interval,std::vector<uint64_t> pending_jobs,
-                      uint64_t work_ms,uint64_t energy,uint64_t freight){
+bool Service::record(const Interval& interval,Shift shift){
+    if(plan_catch_up(interval.character,interval.end_ms)!=interval||
+       !shift.facility||!shift.period||shift.period==UINT64_MAX||
+       shift.work_ms>interval.end_ms-interval.begin_ms)return false;
+    auto& report=checkpoints_.at(interval.character).report;
+    if(shift.work_ms>UINT64_MAX-report.work_ms)return false;
+    std::set<uint64_t> jobs;
+    for(const auto& previous:report.shifts){
+        if(previous.facility==shift.facility&&previous.period>=shift.period)return false;
+        for(const auto& entry:previous.completed)jobs.insert(entry.job);
+    }
+    for(const auto& entry:shift.completed)
+        if(!entry.job||!jobs.insert(entry.job).second||entry.input.item.empty()||!entry.input.quantity||
+           entry.output.item.empty()||!entry.output.quantity)return false;
+    report.interval=interval;
+    report.work_ms+=shift.work_ms;
+    // 每次有效推进核销一个单位电力和运力，断供班次不计入账目。
+    ++report.energy;
+    ++report.freight;
+    report.shifts.push_back(std::move(shift));
+    return true;
+}
+
+bool Service::handoff(const Interval& interval,std::vector<uint64_t> pending_jobs){
     if(plan_catch_up(interval.character,interval.end_ms)!=interval)return false;
     std::set<uint64_t> seen;
     for(auto job:pending_jobs)if(!job||!seen.insert(job).second)return false;
-    checkpoints_.at(interval.character)={{interval,std::move(pending_jobs),work_ms,energy,freight},false};
+    auto& state=checkpoints_.at(interval.character);
+    for(const auto& shift:state.report.shifts)
+        for(const auto& entry:shift.completed)if(!seen.contains(entry.job))return false;
+    state.report.interval=interval;
+    state.report.pending_jobs=std::move(pending_jobs);
+    state.offline=false;
     return true;
 }
 
@@ -93,9 +120,26 @@ YAML::Node Service::save()const{
         row["generation"]=report.interval.generation;
         row["offline"]=state.offline;
         row["pending_jobs"]=report.pending_jobs;
-        row["work_ms"]=report.work_ms;
-        row["energy"]=report.energy;
-        row["freight"]=report.freight;
+        YAML::Node shifts(YAML::NodeType::Sequence);
+        for(const auto& shift:report.shifts){
+            YAML::Node entry,completed(YAML::NodeType::Sequence);
+            entry["facility"]=shift.facility;
+            entry["period"]=shift.period;
+            entry["agent"]=shift.agent;
+            entry["work_ms"]=shift.work_ms;
+            for(const auto& item:shift.completed){
+                YAML::Node job;
+                job["job"]=item.job;
+                job["input"]=item.input.item;
+                job["input_count"]=item.input.quantity;
+                job["output"]=item.output.item;
+                job["output_count"]=item.output.quantity;
+                completed.push_back(job);
+            }
+            entry["completed"]=completed;
+            shifts.push_back(entry);
+        }
+        row["shifts"]=shifts;
         checkpoints.push_back(row);
     }
     for(const auto& [scope,term]:delegations_){
@@ -119,17 +163,29 @@ bool Service::restore(const YAML::Node& snapshot){
         if(!snapshot.IsMap()||snapshot.size()!=2||!snapshot["checkpoints"].IsSequence()||
            !snapshot["delegations"].IsSequence())return false;
         for(const auto& row:snapshot["checkpoints"]){
-            if(!row.IsMap()||row.size()!=9||!row["pending_jobs"].IsSequence())return false;
+            if(!row.IsMap()||row.size()!=7||!row["pending_jobs"].IsSequence()||!row["shifts"].IsSequence())return false;
             const auto value=[&](const char* key){return row[key].as<uint64_t>();};
             const Interval interval{value("character"),value("begin_ms"),value("end_ms"),value("generation")};
             if(!interval.generation||!candidate.disconnect(interval.character,interval.begin_ms))return false;
             auto& state=candidate.checkpoints_.at(interval.character);
             state.report.interval.generation=interval.generation;
-            const auto work=value("work_ms"),energy=value("energy"),freight=value("freight");
-            if(row["offline"].as<bool>()){
-                if(interval.begin_ms!=interval.end_ms||row["pending_jobs"].size()||work||energy||freight)return false;
-            }else if(!candidate.handoff(interval,row["pending_jobs"].as<std::vector<uint64_t>>(),
-                                         work,energy,freight))return false;
+            const bool offline=row["offline"].as<bool>();
+            for(const auto& entry:row["shifts"]){
+                if(!entry.IsMap()||entry.size()!=5||!entry["completed"].IsSequence())return false;
+                Shift shift{entry["facility"].as<uint64_t>(),entry["period"].as<uint64_t>(),
+                            entry["agent"].as<uint64_t>(),entry["work_ms"].as<uint64_t>(),{}};
+                if(offline&&!shift.agent)return false;
+                for(const auto& job:entry["completed"]){
+                    if(!job.IsMap()||job.size()!=5)return false;
+                    shift.completed.push_back({job["job"].as<uint64_t>(),
+                        {job["input"].as<std::string>(),job["input_count"].as<uint32_t>()},
+                        {job["output"].as<std::string>(),job["output_count"].as<uint32_t>()}});
+                }
+                if(!candidate.record(interval,std::move(shift)))return false;
+            }
+            if(offline){
+                if(state.report.interval!=interval||row["pending_jobs"].size())return false;
+            }else if(!candidate.handoff(interval,row["pending_jobs"].as<std::vector<uint64_t>>()))return false;
         }
         for(const auto& row:snapshot["delegations"]){
             if(!row.IsMap()||row.size()!=6)return false;

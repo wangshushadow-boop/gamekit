@@ -315,6 +315,10 @@ if(BUILD_TESTING)
     nautilus_scenario(multiplayer_travel)
     nautilus_scenario(voyage_exploration)
     nautilus_scenario(city_challenge)
+    # G1.2
+    nautilus_scenario(planet_construction)
+    nautilus_scenario(player_economy)
+    nautilus_scenario(civilization)
     # G1 场景注册结束
 
     add_executable(nautilus_actor_world_test tests/actor_world_test.cpp)

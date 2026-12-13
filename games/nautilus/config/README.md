@@ -61,7 +61,9 @@
 
 ### `definitions/buildings/` 建筑
 
-[buildings.yaml](definitions/buildings/buildings.yaml) 定义建筑的数字 ID、名称、建造套件、占地半径、升级消耗和等级上限。`housing` 为住宅提供床位，`planetary_engine` 让建筑接入行星工程。两者与仓储、生产能力互斥，改变能力需重建会话。建筑编号 6 使用 `nautilus_engine_kit` 配方制作 `nautilus_engine` 套件。
+[buildings.yaml](definitions/buildings/buildings.yaml) 定义建筑的数字 ID、名称、建造套件、占地半径、升级消耗和等级上限。`housing` 为住宅提供床位，`planetary_engine` 让建筑接入行星工程，`power_output` 指定发电厂每期供能上限，零表示不发电。三种功能与仓储、生产能力互斥，切换功能需重建会话。建筑编号 6 使用 `nautilus_engine_kit` 配方制作 `nautilus_engine` 套件。
+
+在地块建设中，发电厂（7）每期消耗一件木材，供应 10 单位能量。冶炼厂（10）与砖窑（11）各用三件石料，分别产出三件金属和三块砖。建造砖混住宅（9）每个构件各用一件金属和砖块，军工厂（8）每个构件各用两件。军工厂每批投入两件木材，产出一个补给箱。生产需要当期的居民排班、供电和运力，操作示例见[购星与建设场景](../tests/scenarios/planet_construction_test.cpp)。
 
 ### `definitions/items/` 物品与装备
 

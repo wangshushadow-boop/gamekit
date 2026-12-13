@@ -18,14 +18,22 @@ int main(int argc,char**){
     CHECK(!service.handoff({11,1,100,plan->generation}));
     // 丢弃未提交的副本，原检查点和重启后的补算区间一致。
     auto candidate=service;
-    CHECK(candidate.handoff(*plan,{3,4},80,1,1));
+    const Shift shift{12,1,2,80,{{3,{"seed",1},{"fruit",2}}}};
+    CHECK(candidate.record(*plan,shift)&&!candidate.record(*plan,shift));
+    CHECK(!candidate.handoff(*plan,{4})&&candidate.handoff(*plan,{3,4}));
     CHECK(service.plan_catch_up(11,100)==plan&&!service.report(11,1,100));
     Service loaded;
+    CHECK(service.record(*plan,shift)&&!service.plan_catch_up(11,99));
     CHECK(loaded.restore(YAML::Load(YAML::Dump(service.save()))));
-    CHECK(loaded.plan_catch_up(11,100)==plan&&loaded.handoff(*plan,{3,4},80,1,1));
+    CHECK(!loaded.record(*plan,shift));
+    CHECK(!loaded.record(*plan,{13,1,2,10,shift.completed}));
+    CHECK(loaded.plan_catch_up(11,100)==plan&&loaded.handoff(*plan,{3,4}));
     CHECK(!loaded.handoff(*plan)&&!loaded.plan_catch_up(11,101));
-    const OfflineReport expected{*plan,{3,4},80,1,1};
+    const OfflineReport expected{*plan,{3,4},80,1,1,{},{shift}};
     CHECK(loaded.report(11,1,100)==expected);
+    auto damaged=loaded.save();
+    damaged["checkpoints"][0]["shifts"][0]["completed"][0]["output_count"]=0;
+    CHECK(!loaded.restore(damaged)&&loaded.report(11,1,100)==expected);
     CHECK(service.restore(loaded.save())&&service.report(11,1,100)==expected);
     CHECK(!service.disconnect(11,99)&&service.disconnect(11,100));
     CHECK(!service.plan_catch_up(11,99));

@@ -10,30 +10,65 @@ const SurfaceScene* WorldServices::managed_surface(const InstanceBinding& who)co
 bool WorldServices::move_in(const InstanceBinding& who,uint64_t resident,uint64_t home){
     const auto* scene=managed_surface(who);
     const auto housing=building(home);
-    if(!scene||!housing||housing->planet!=scene->planet_id())return false;
-    return population_.move_in(resident,home,construction_,scene->movement_config().industry.construction);
+    if(!scene||!housing||housing->planet!=scene->planet_id()||housing->owner!=who.player_id||
+       !population_.move_in(resident,home,construction_,scene->movement_config().industry.construction))return false;
+    ++checkpoint_revision_;
+    return true;
 }
-bool WorldServices::employ(const InstanceBinding& who,uint64_t period,const std::vector<Job>& jobs,
-                           uint64_t supplied,bool habitable){
+bool WorldServices::start_shift(const InstanceBinding& who,uint64_t period,const std::vector<Job>& jobs){
     const auto* scene=managed_surface(who);
-    return scene&&population_.advance_settlement(scene->planet_id(),period,jobs,supplied,habitable,
-        construction_,scene->movement_config().industry.construction);
+    if(!scene||jobs.size()>UINT32_MAX)return false;
+    const auto planet=scene->planet_id();
+    const auto town=settlement(planet);
+    if(!town)return false;
+    auto reachable=[&](uint64_t id){
+        const auto site=building(id);
+        return site&&site->planet==planet&&site->owner==who.player_id&&passable(planet,site->region_id,site->entrance);
+    };
+    for(const auto& job:jobs){
+        const auto home=town->homes.find(job.resident);
+        if(home==town->homes.end()||!reachable(home->second)||!reachable(job.facility))return false;
+    }
+    const auto& config=scene->movement_config();
+    auto next=population_;
+    if(!next.advance_settlement(planet,period,jobs,jobs.size(),true,construction_,config.industry.construction))return false;
+    // 每名上岗居民消耗一份口粮。先核验整班岗位，拒绝重复班次时不扣物资。
+    if(!jobs.empty()){
+        const business::simulation::items::Material food{config.items.inventory.roles.berry,static_cast<uint32_t>(jobs.size())};
+        if(!host_.writable_character(who)->consume(who.character_id,{&food,1},[]{return true;}))return false;
+    }
+    population_=std::move(next);
+    ++checkpoint_revision_;
+    deploy(who.address);
+    return true;
 }
 std::optional<WorldServices::Workforce> WorldServices::settlement(uint64_t planet)const{
     return population_.view(planet);
 }
 bool WorldServices::connect(const InstanceBinding& who,uint64_t revision,std::vector<Link> links){
     const auto* scene=managed_surface(who);
-    return scene&&supply_networks_.configure(scene->planet_id(),revision,std::move(links),construction_);
+    if(!scene||!supply_networks_.configure(scene->planet_id(),revision,std::move(links),construction_))return false;
+    ++checkpoint_revision_;
+    return true;
 }
-bool WorldServices::distribute(const InstanceBinding& who,uint64_t period,const std::vector<Offer>& offers,
+bool WorldServices::power_grid(const InstanceBinding& who,uint64_t period,uint64_t generator,
                                const std::vector<Demand>& demands){
     const auto* scene=managed_surface(who);
-    if(!scene)return false;
-    const auto planet=scene->planet_id();
-    const auto plan=supply_networks_.plan_supply(planet,supply_networks_.revision(planet),period,offers,demands,
-                                                 construction_,terraforming_);
-    return plan&&supply_networks_.commit(*plan,construction_,terraforming_);
+    const auto plant=building(generator);
+    if(!scene||!plant||plant->planet!=scene->planet_id()||plant->owner!=who.player_id)return false;
+    const auto& config=scene->movement_config();
+    const auto* def=config.industry.construction.building(plant->kind);
+    if(!def||def->power_output<=0||demands.empty())return false;
+    auto next=supply_networks_;
+    const auto plan=next.plan_supply(plant->planet,next.revision(plant->planet),period,
+        {{generator,def->power_output,0}},demands,construction_,terraforming_);
+    if(!plan||!next.commit(*plan,construction_,terraforming_))return false;
+    // 一份燃料运行一轮，供电量只读建筑目录，不能由请求方指定。
+    const business::simulation::items::Material fuel{config.items.inventory.roles.wood,1};
+    if(!host_.writable_character(who)->consume(who.character_id,{&fuel,1},[]{return true;}))return false;
+    supply_networks_=std::move(next);
+    ++checkpoint_revision_;
+    return true;
 }
 std::optional<WorldServices::Supply> WorldServices::supply(uint64_t facility)const{
     return supply_networks_.view(facility);
@@ -43,16 +78,21 @@ std::optional<WorldServices::Shipment> WorldServices::dispatch(const InstanceBin
     const auto* scene=managed_surface(who);
     const auto target=building(destination);
     if(!scene||!target||target->planet!=scene->planet_id())return {};
-    return supply_networks_.dispatch(destination,period,load,host_.tick_);
+    const auto result=supply_networks_.dispatch(destination,period,load,host_.tick_);
+    if(result)++checkpoint_revision_;
+    return result;
 }
 std::optional<WorldServices::Shipment> WorldServices::arrive(uint64_t id){
+    if(commerce_.in_transit(id))return {};
     // 中断的货运先按当前网络重算，重新出发后不能沿原到达时间签收。
     const auto item=supply_networks_.shipment(id);
     if(item&&item->path.empty()){
-        supply_networks_.reroute(id,host_.tick_);
+        if(supply_networks_.reroute(id,host_.tick_))++checkpoint_revision_;
         return {};
     }
-    return supply_networks_.arrive(id,host_.tick_);
+    const auto arrived=supply_networks_.arrive(id,host_.tick_);
+    if(arrived)++checkpoint_revision_;
+    return arrived;
 }
 
 }

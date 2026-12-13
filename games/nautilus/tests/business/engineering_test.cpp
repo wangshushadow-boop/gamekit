@@ -22,24 +22,23 @@ int main(int argc,char** argv){
     CHECK(a&&b);
     auto& services=host.services();
     CHECK(host.claim_planet(11,7));
-    CHECK(host.grant_item(*a,"nautilus_wood",20)&&host.grant_item(*a,"nautilus_stone",15));
     auto build=[&](uint32_t kind,uint32_t cell){
         const auto draft=services.plan_build(*a,130,kind,{cell},cell+1);
         CHECK(draft);
         CHECK(services.build(*a,*draft));
         return draft->building.id;
     };
-    const auto home=build(2,0),store=build(3,2),farm=build(4,4);
+    const auto home=build(2,0),store=build(3,2),farm=build(4,4),plant=build(7,48);
     CHECK(services.move_in(*a,100,home));
-    CHECK(services.employ(*a,1,{{100,farm}},1,true));
-    CHECK(services.connect(*a,0,{{store,farm,true,false,4}}));
-    CHECK(services.distribute(*a,1,{{store,10,0}},{{farm,{5,0,2},1,store}}));
+    CHECK(services.start_shift(*a,1,{{100,farm}}));
+    CHECK(services.connect(*a,0,{{plant,store,true,false,0},{store,farm,true,false,4}}));
+    CHECK(services.power_grid(*a,1,plant,{{farm,{5,0,2},1,store}}));
 
     CHECK(host.create_planet({9,42,1,false})&&host.place_planet(9,{1,-5000}));
     CHECK(host.create_instance(14,1)&&host.mount_instance(14,{1,9})&&host.select_local_view(11));
     const auto engine=build(6,6);
-    CHECK(services.connect(*a,1,{{store,engine,true,false,0}}));
-    CHECK(services.distribute(*a,2,{{store,10,0}},{{engine,{2,0,0},1,0}}));
+    CHECK(services.connect(*a,1,{{plant,engine,true,false,0}}));
+    CHECK(services.power_grid(*a,2,plant,{{engine,{2,0,0},1,0}}));
     WorldServices::EngineeringRequest move{11,7,engine,0,{1,4000}};
     CHECK(!services.start_engineering(*b,move));
     CHECK(!services.start_engineering(*a,{11,7,farm,0,{1,4000}}));
@@ -61,7 +60,7 @@ int main(int argc,char** argv){
     const auto back=host.move_player(*away,*destination);
     CHECK(back&&services.building(home));
     WorldServices::EngineeringRequest merge{11,7,engine,8,{1,6000}};
-    CHECK(services.distribute(*back,3,{{store,10,0}},{{engine,{2,0,0},1,0}}));
+    CHECK(services.power_grid(*back,3,plant,{{engine,{2,0,0},1,0}}));
     const auto before=host.save();
     CHECK(!services.start_engineering(*back,merge)&&before==host.save());
     CHECK(host.unmount_instance(13)&&host.destroy_instance(13)&&host.set_home(11,8));

@@ -79,6 +79,17 @@ int main(int argc,char** argv){
     auto invalid=YAML::Load(snapshot);
     invalid["lines"][0]["jobs"][0]["revision"]=0;
     CHECK(!loaded.restore(invalid)&&loaded.view(farm)==factory.view(farm));
+    invalid=YAML::Load(snapshot);
+    invalid["lines"][0]["jobs"][0]["output"]="nautilus_stone";
+    production::Service forged;
+    CHECK(forged.restore(invalid)&&!forged.valid_for(buildings,config,[](uint64_t){return true;}));
+    auto revised=config;
+    revised.construction.recipes.at(job.plan.recipe_id).outputs.front().quantity+=1;
+    CHECK(loaded.valid_for(buildings,revised,[](uint64_t){return true;}));
+    CHECK(loaded.view(farm)->jobs.front().plan.outputs==job.plan.outputs);
+    auto pending=loaded;
+    const auto newer=pending.start(farm,11,loaded.view(farm)->now_ms,buildings,revised,science);
+    CHECK(newer&&newer->plan.outputs.front().quantity==job.plan.outputs.front().quantity+1);
     factory=loaded;
     shift(5,300+job.ready_at_ms(),1,1,Block::none);
     CHECK(!factory.finish(farm,11,job.job_id,job.revision,true));

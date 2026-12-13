@@ -11,7 +11,8 @@ namespace nautilus::business::industry::supply_networks { class Service; }
 
 namespace nautilus::business::industry::production {
 
-enum class Block : uint32_t { none,workforce,power,freight };
+// 前四项表示已结算班次状态，其余只用于排产与交付时的即时拒绝。
+enum class Block : uint32_t { none,workforce,power,freight,materials,storage,rejected };
 
 struct JobView {
     uint64_t period=0,now_ms=0,work_ms=0; // 前两项是结算边界，队列只按有效工时 work_ms 计进度。

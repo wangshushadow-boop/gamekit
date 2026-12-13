@@ -45,6 +45,7 @@ public:
     // 邮件编号关联宿主交付记录。资产域一次交付成功后才标记已领。
     bool deliver(const WorldDirectory&,uint64_t mail,uint64_t recipient,bool has_attachment);
     auto inbox(uint64_t player)const{return mailbox_.inbox(player);}
+    auto messages()const{return mailbox_.capture().messages;}
     gamekit::mail::ClaimResult claim(uint64_t mail,uint64_t recipient,const gamekit::mail::GrantAttachment& grant){
         return mailbox_.claim(mail,recipient,grant);
     }
