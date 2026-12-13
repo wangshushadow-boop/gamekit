@@ -2,6 +2,37 @@
 
 以下结果仅对应各次记录的环境和代码版本。当前验证入口见[仓库级测试](README.md)和[独立接入](standalone/README.md)。
 
+## 2026-12-13 通用模块扩展验收
+
+代码截至 `d576d33`。本次新增 [Water](../modules/world/water/README.md)、[NetworkGraph](../modules/industry/network_graph/README.md)，扩展 12 个基础模块及[交易组合层](../modules/integration/README.md)。以下均为本地结果，关闭游戏构建，未运行 Nautilus 或远程 CI。
+
+| 范围 | 结果 |
+| --- | --- |
+| WSL2，Ubuntu 24.04.4，GCC 13.3，CMake 3.28.3，Release | 140/140 通过，含 Jolt、RecastNavigation 1.6.0、6 项集成和 2 项压力测试 |
+| Windows x64，MSVC 19.38，Ninja，Release | 134/134 通过。物理和导航选择 `interface`，真实后端在 WSL 验证 |
+| WSL 独立工程 | 分批运行 `python3 -B tests/standalone/verify.py <模块名...>`，按模块取最后一次结果。53 个模块共 127/127 通过，示例和基准均执行成功 |
+| WSL 内存和未定义行为检查 | 20/20 通过。修复了 Recast 细节网格未释放的问题，[分配回收测试](../modules/motion/navigation/tests/recast_memory_test.cpp)在修复前记录 206 次分配、203 次释放，修复后两次计数一致 |
+| 关闭测试、游戏和示例 | 设置 `BUILD_TESTING=OFF`、`GAMEKIT_BUILD_GAMES=OFF`、`GAMEKIT_BUILD_EXAMPLES=OFF`，成功构建 `gamekit_water`、`gamekit_network_graph`、`gamekit_trade_api` 和 `gamekit_loadout_api` |
+
+WSL 复现时将本机已有的 Jolt 和 RecastNavigation 安装前缀加入 `CMAKE_PREFIX_PATH`，`B` 指向独立构建目录。Windows 在 x64 开发者命令行中使用 `cmake -S . -G Ninja` 配置，另传 `-DGAMEKIT_PHYSICS_BACKEND=interface -DGAMEKIT_NAVIGATION_BACKEND=interface`，使用本地 yaml-cpp 并启用 `/utf-8`。
+
+```sh
+cmake --preset dev -B "$B/dev" -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GAMES=OFF \
+  -DGAMEKIT_BUILD_PHYSICS=ON -DGAMEKIT_BUILD_NAVIGATION=ON
+cmake --build "$B/dev" -j8
+ctest --test-dir "$B/dev" -j6 --output-on-failure --no-tests=error
+"$B/dev/tests/stress/assets_stress" 10000 10
+"$B/dev/tests/stress/escrow_stress"
+```
+
+资产测试完成 21 万条流水、10 万次重试与 20 万次拒绝。托管测试以同一堆货物和同一付款钱包承接一万笔订单，部分交割后恢复快照，逆序重试并结清或撤单，最终交付两万件、结算六万个货币单位，余款和余货均无残留锁定。
+
+专项检查在单独目录使用 GCC，C 和 C++ 的 Release 编译参数均设为 `-O0 -g1 -DNDEBUG -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all`，可执行文件链接参数为 `-no-pie`。构建对应目标后使用以下筛选条件。
+
+```sh
+ctest --test-dir "$B/san" --output-on-failure -R '^((network_graph|water|terrain|construction|faction|economy|destruction|ai)\.core|territory\.control|movement\.trajectory|physics\.gravity|navigation\.(core|chunks|recast_memory)|inventory\.reservations|integration\.trade_escrow|stress\.escrow_conservation|objective\.contribution|ai\.(yaml|c_api))$'
+```
+
 ## 2026-12-13 目录调整验收
 
 提交 `c2420bd` 将引擎实现放在 [engines](../engines/README.md)，换装与交易留在[运行时组合层](../modules/integration/README.md)，独立验证、集成和压测使用[仓库级测试入口](README.md)。以下均为本地结果。

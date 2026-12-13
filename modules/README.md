@@ -29,7 +29,7 @@
 
 ## 模块介绍
 
-点击模块名可查看接口、示例和构建方法。[采样任务示例](../tests/integration/quest_rewards/README.md)演示宿主如何组合任务、目标、预约和掉落，并处理过期凭证与重复提交。
+下表按目录列出 53 个独立基础模块。点击模块名可查看接口、示例和构建方法。[组合层](integration/README.md)协调换装、即时交易与分批托管交割。[采样任务示例](../tests/integration/quest_rewards/README.md)演示宿主如何组合任务、目标、预约和掉落，并处理过期凭证与重复提交。
 
 ### 实体与运行调度 · `runtime`
 
@@ -47,16 +47,16 @@
 | 模块 | 主要职责 | 使用示例 |
 | --- | --- | --- |
 | [Spatial 空间查询](motion/spatial/README.md) | 用稀疏三维网格索引实体位置，支持直角坐标和球面上的范围查询、最近邻查询，以及 XZ 平面的圆形和扇形筛选。 | 在星球表面按弧长查找角色周围 10 米内的资源点。 |
-| [Movement 运动计算](motion/movement/README.md) | 根据速度、加速度和时间步长计算位移与末速度，支持曲线采样、冲量分步和距离限幅。宿主持有位姿并合成多种位移。 | 角色跳跃时，逐步计算重力作用下的上升高度和下落速度。 |
-| [Navigation 地面寻路](motion/navigation/README.md) | 从三角形地表构建导航网格，查找最近可行走点、判断两点是否可达并返回路径拐点。当前 Recast 后端不支持球面全局寻路。 | 为 NPC 规划穿过 L 形走廊的路线，游戏根据拐点引导 NPC 前进。 |
-| [Physics 物理世界](motion/physics/README.md) | 管理碰撞体、刚体模拟和角色移动，处理碰撞与地面支撑。默认使用 Jolt，碰撞体结构不变时可在同一世界内回滚。 | 角色向墙面移动时，根据碰撞约束确定实际能到达的位置。 |
+| [Movement 运动计算](motion/movement/README.md) | 根据速度和加速度积分，支持曲线采样、冲量分步、距离限幅与分段轨迹预测。 | 给定两条轨迹和接触距离，计算最近距离、对应时刻和是否曾经接触。 |
+| [Navigation 地面寻路](motion/navigation/README.md) | 在三角形地表构建导航网格，按各分块的局部上方向和宿主提供的接缝规划跨块路径。 | 施工改变山路后重建受影响的块，检查原路径是否仍有效，再决定哪些角色需要重新寻路。 |
+| [Physics 物理世界](motion/physics/README.md) | 管理碰撞体、刚体模拟和角色支撑，默认使用 Jolt。可独立采样恒定场、移动球心场和失重区。 | 角色进入失重区时，宿主按过渡权重取得合加速度，每步只积分一次。 |
 | [Vehicle 载具](motion/vehicle/README.md) | 座位占用、换座、驾驶资格交接 | 两名角色争同一座位只有一人成功，交接失败保留原驾驶员。 |
 
 ### 感知与交互 · `behavior`
 
 | 模块 | 主要职责 | 使用示例 |
 | --- | --- | --- |
-| [AI 感知与决策](behavior/ai/README.md) | 根据宿主提供的观测和规则筛选目标、评价候选行为，返回行为编号、期望速度或阵型偏移。支持批量决策，记忆和指令执行由宿主管理。 | 动物根据附近的果丛和玩家选择觅食或跟随，游戏再安排移动。 |
+| [AI 感知与决策](behavior/ai/README.md) | 根据观测和规则筛选目标、批量评价候选行为，支持周期时段匹配、跨日窗口和临时覆盖。 | 夜班跨过午夜，临时指令到期后重新按当前时段选择行为。 |
 | [PerceptionMemory 感知记忆](behavior/perception_memory/README.md) | 记录最后观测、丢失时刻、共享线索和超时遗忘。 | 目标离开视野后，追踪者依据同伴的新目击更新位置，搜索期限保持不变。 |
 | [Interaction 交互选择](behavior/interaction/README.md) | 指定或自动选择目标，检查触及距离、朝向、可用性和优先级。 | 先尝试喂食，再按游戏指定的顺序检查可采摘的果丛。 |
 | [Dialogue 对话](behavior/dialogue/README.md) | 对话分支、可选项与结束判定 | 区分没有满足条件的选项与对话正常结束。 |
@@ -83,7 +83,8 @@
 
 | 模块 | 主要职责 | 使用示例 |
 | --- | --- | --- |
-| [Terrain 局部地形](world/terrain/README.md) | 高度网格、双线性采样、矩形挖填 | 整块检查高程范围，任一点越界或溢出时地形不变。 |
+| [Terrain 局部地形](world/terrain/README.md) | 高度网格、分块编辑、矩形挖填、地下净空与多层采样。 | 在道路下方开挖隧道，按块返回变化范围。任一编辑无效时整批不生效。 |
+| [Water 水体模拟](world/water/README.md) | 根据地面高程、蓄水面积、外部取排水和边界计算水位、流量、溢出与受影响区域。 | 关闭水闸后两侧独立蓄水。开启后按水位差和流量上限交换水量。 |
 | [Weather 天气](world/weather/README.md) | 按气候、种子和绝对模拟步查询天气与昼夜变化。 | 读档时用相同种子和时刻直接恢复当天的天气。 |
 | [Environment 环境暴露](world/environment/README.md) | 按时段累计低于和高于安全区间的暴露量 | 分别统计两侧读数与阈值的差值乘以时长，避免冷热相互抵消。 |
 | [Growth 生长与再生](world/growth/README.md) | 分阶段生长、分段倍率、成熟判定和采后再生。 | 果树在干旱时暂停生长，采摘成功后重新计时。 |
@@ -94,9 +95,10 @@
 | 模块 | 主要职责 | 使用示例 |
 | --- | --- | --- |
 | [Placement 放置校验](industry/placement/README.md) | 地形许可、圆形与旋转矩形占地和最小净距。 | 宿主提交周边障碍，预览返回首个冲突及原因。 |
-| [Construction 构件连接](industry/construction/README.md) | 指定插槽吸附、单父支撑与拆卸 | 占用插槽不能再次连接，有子构件时拒绝拆除支撑。 |
-| [Destruction 结构损坏](industry/destruction/README.md) | 局部构件耐久、批量损坏与失效清单 | 一批内相同构件只扣一次耐久，已失效构件不会再次报告。 |
+| [Construction 构件连接](industry/construction/README.md) | 多点插槽吸附、批量失撑预览与重算。 | 移除一个支点时，仍有连接通往地基的构件保留。 |
+| [Destruction 结构损坏](industry/destruction/README.md) | 构件耐久、分批损坏、限额维修与首次失效清单。 | 修复受损构件时不超过原耐久上限，失效构件交给宿主处理。 |
 | [Energy 能源分配](industry/energy/README.md) | 单步发电、供电、充放电和弃电 | 按需求顺序分配，供电与剩余能量守恒。 |
+| [NetworkGraph 网络拓扑](industry/network_graph/README.md) | 有向与无向边、弱连通分区、开闭状态、容量约束下的最短路径与瓶颈。查询不占用运力。 | 临时关闭一段航线后检查旧路径版本，根据最小载荷要求重新选路。 |
 | [Production 生产制作](industry/production/README.md) | 按配方、批量和速度倍率计算投入、产出与耗时，管理每个生产单元的串行队列、取消退料和成品领取。 | 工作台连续制作三批木板，游戏在任务入队时扣除木材，领取时将成品放入背包。 |
 | [Logistics 物流](industry/logistics/README.md) | 运力占用、在途配送、到达与取消 | 取消或确认到达后只释放一次运力，货物交付由宿主提交。 |
 
@@ -104,7 +106,7 @@
 
 | 模块 | 主要职责 | 使用示例 |
 | --- | --- | --- |
-| [Inventory 背包与库存](items/inventory/README.md) | 管理物品定义、实例、容器和归属，检查格位、容量和重量，支持堆叠、拆分、合并、跨容器转移和批量增减。 | 从仓库的一堆木材中取出 5 个放入背包，其余木材留在原处。 |
+| [Inventory 背包与库存](items/inventory/README.md) | 管理物品定义、实例、容器和归属，检查格位、容量和重量，支持堆叠、拆分、合并、转移、批量增减和按数量锁货。 | 仓库锁定 10 件货物，交付 4 件后撤单，剩余 6 件重新可用。 |
 | [Equipment 装备管理](items/equipment/README.md) | 按槽位布局和物品类别校验装配条件，记录各槽位占用的物品实例，提供属性修正说明。 | 换上新靴子时检查脚部槽位，组合层协调物品转移并更新角色的速度加成。 |
 | [Loot 掉落计算](items/loot/README.md) | 根据宿主提供的随机样本、概率和权重计算产出清单。 | 打开宝箱时计算固定奖励和一组互斥的额外奖励。 |
 
@@ -112,7 +114,7 @@
 
 | 模块 | 主要职责 | 使用示例 |
 | --- | --- | --- |
-| [Economy 经济与交易](trade/economy/README.md) | 管理货币、钱包、市场报价和交易流水，以整数最小货币单位结算。宿主负责实物交付，已成功的相同请求可安全重试。 | 玩家购买材料后因网络超时重发同一请求，不会再次扣款或发货。 |
+| [Economy 经济与交易](trade/economy/README.md) | 管理货币、钱包、市场报价和交易流水，以最小货币单位结算，支持冻结、分批划拨、释放余款与请求去重。 | 账面有 100，冻结 60 后可用 40。交割 20 后取消余单，剩余 80 全部可用。 |
 | [Market 市场](trade/market/README.md) | 买卖挂单、价格与时间优先撮合、撤单 | 结算回调失败保留订单，部分成交后只能撤回余量。 |
 | [Contract 委托](trade/contract/README.md) | 交付回执、履约与到期违约 | 同号交付不重复累计，截止刻度起拒绝新交付。 |
 
@@ -121,7 +123,7 @@
 | 模块 | 主要职责 | 使用示例 |
 | --- | --- | --- |
 | [Quest 任务管理](activities/quest/README.md) | 管理任务接取、放弃、完成与重复限制。 | 游戏确认收集目标已达成，再提交任务完成。 |
-| [Objective 目标进度](activities/objective/README.md) | 管理累计数量和去重发现，判断是否首次完成。 | 采集三件材料达成数量目标，反复发现同一地貌只登记一次。 |
+| [Objective 目标进度](activities/objective/README.md) | 管理达标计数、去重发现和按轮次、参与者、类型累计的贡献。 | 阶段达标后保留后续有效贡献，重复提交同一事实只记一次。 |
 | [Instance 副本挑战](activities/instance/README.md) | 队伍准入、关卡进度与代次重置 | 副本重置后，旧代次请求不能改变新挑战。 |
 | [WorldEvent 世界事件](activities/world_event/README.md) | 按绝对刻度触发、切换阶段和结束 | 跨步补齐所有阶段，重复推进不再发出结束通知。 |
 
@@ -130,9 +132,9 @@
 | 模块 | 主要职责 | 使用示例 |
 | --- | --- | --- |
 | [Organization 组织管理](community/organization/README.md) | 组织创建、成员邀请、角色变更和领导权转移。 | 队长移交领导权后保留普通成员身份。 |
-| [Faction 阵营关系](community/faction/README.md) | 有向关系、双向规则和默认态度查询。 | 城卫对盗贼持敌对态度，商人保持中立。 |
+| [Faction 阵营关系](community/faction/README.md) | 有向关系、双向规则、临时覆盖、到期恢复和变更通知。 | 两个阵营临时停战，到期后按最新基础配置恢复关系。 |
 | [Reputation 声望与好感度](community/reputation/README.md) | 按上下限调整数值并根据阈值计算等级。 | 喂养后增加好感度，由游戏决定何时改变跟随行为。 |
-| [Territory 领地控制](community/territory/README.md) | 管理归属、认领、转让、释放和争夺进度。 | 转让星球后，游戏按原有家园规则更新玩家的居住关系。 |
+| [Territory 领地控制](community/territory/README.md) | 管理归属、认领、转让与释放。独立实例管理多方争夺和限时控制。 | 多支队伍争夺据点，胜方临时控制到期后失去权限，永久产权不变。 |
 | [AccessControl 资源访问控制](community/access_control/README.md) | 按资源管理归属、访问范围和个人授权，根据宿主提供的组织身份计算有效权限。 | 仓库所有者授权访客查看和存入物品，访客仍无权取出。 |
 | [Social 社交](community/social/README.md) | 好友申请、解除关系与屏蔽 | 双向好友关系和单向屏蔽分别校验。 |
 | [Mail 邮件](community/mail/README.md) | 投递、附件领取与重试 | 交付失败可以重试，成功后不再发放。 |
