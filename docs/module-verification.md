@@ -80,6 +80,29 @@
 - [Movement](../modules/motion/movement/tests/movement_test.cpp) 验证冲量、距离限幅和曲线插值。[游戏运动策略](../games/nautilus/tests/motion_policy_test.cpp)在缺少提交回调时保留位姿、起跳请求、接近预算、外力和自主位移。补齐提交端口后只推进一次。[游戏固定步测试](../games/nautilus/tests/actor_simulation_test.cpp) 同时检查输入队列和动作状态未被提前消费。
 - [Simulation](../modules/runtime/simulation/tests/simulation_test.cpp) 验证非法预算被拒绝、无效快照不污染现有时钟，以及 50 Hz 时钟恢复 15 ms 余量后再输入 5 ms 恰好推进一步。另用一万次变长输入对照连续推进与恢复后的结果。
 
+## 2026-12-13 目录调整验收
+
+提交 `c2420bd` 将引擎实现放在 [engines](../engines/README.md)，换装与交易留在[运行时组合层](../modules/integration/README.md)，独立验证、集成和压测使用[仓库级测试入口](../tests/README.md)。以下均为本地结果。
+
+| 范围 | 复现入口 | 结果 |
+| --- | --- | --- |
+| Windows x64，MSVC 19.38，Ninja，Release，Jolt | `cmake --build build/modules-verify -j 7` 和 `ctest --test-dir build/modules-verify --output-on-failure -j 5` | 158/158 通过 |
+| WSL2，Ubuntu 24.04.4，GCC 13.3，Debug | `cmake --preset dev`、`cmake --build --preset dev -j8`、`ctest --preset dev -j5 --output-on-failure` | 152/152 通过，含 5 项集成和 1 项资产守恒测试 |
+| 独立接入 | 在 WSL 设置 `CMAKE_PREFIX_PATH=$PWD/build/deps/jolt-install`，用 `python3 tests/standalone/verify.py` 指定除 Navigation 外的 50 个基础模块 | 113/113 通过，示例和基准运行成功。Navigation 另用 `-DGAMEKIT_NAVIGATION_BACKEND=interface` 验证，1/1 通过 |
+| 关闭测试和游戏 | `cmake -S . -B build/layout-runtime -DBUILD_TESTING=OFF -DGAMEKIT_BUILD_GAMES=OFF -DGAMEKIT_BUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release`，再构建 `gamekit_loadout_api` 和 `gamekit_trade_api` | 两个库均成功生成，未引入仓库级测试 |
+| Three.js 示例 | `emcmake cmake -S . -B build/layout-wasm -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GAMES=OFF -DGAMEKIT_BUILD_EXAMPLES=ON`，构建后运行[示例测试](../engines/threejs/examples/README.md) | 7 个 WASM 模块、4 个页面上的 5 组 Chromium 用例通过。输入与场景分级测试通过 |
+
+Windows 使用 Intel Core Ultra 9 285K，在 `build/modules-verify/tests/stress/` 中运行下表程序。耗时按每批统计，单位为毫秒。
+
+| 程序 | 批量 | 样本数 | p50 | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `loadout_benchmark.exe` | 10,000 个角色 | 30 | 24.8686 | 26.5879 | 26.6504 |
+| `trade_benchmark.exe` | 10,000 次交易 | 30 | 4.3879 | 4.7893 | 4.8863 |
+
+`assets_stress.exe 10000 10` 完成 10 轮操作，累计 210,000 条流水、100,000 次重试、200,000 次拒绝，恢复后余额、物品实例和重复请求检查通过。
+
+本机缺少 Recast SDK，未验证 Recast 后端。完整 Nautilus Web 配置在查找 `flatc` 时停止，Godot 配置在查找 FlatBuffers 25.2.10 时停止。已核对 Godot 配置源文件和构建路径，未进行两端联机验收。远端 CI 未触发。
+
 ## 2026-12-13 P1–P10 通用模块验收
 
 本轮完成 18 个新模块。临时队伍与公会分别使用独立的 [Organization 实例](../modules/community/organization/tests/organization_test.cpp)，[成就测试](../modules/activities/objective/tests/achievement_test.cpp)验证计数、发现和恢复后只报告一次达成。跨模块事务、联机与持久化随 [G1–G10](roadmap.md#nautilus-业务集成) 验收。
