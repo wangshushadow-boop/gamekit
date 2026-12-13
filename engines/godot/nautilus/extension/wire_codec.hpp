@@ -69,21 +69,12 @@ class NautilusWire : public godot::RefCounted {
     }
 protected:
     static void _bind_methods(){
-        godot::ClassDB::bind_method(godot::D_METHOD("fragment","data","offset"),&NautilusWire::fragment);
         godot::ClassDB::bind_method(godot::D_METHOD("acknowledge","tick"),&NautilusWire::acknowledge);
         godot::ClassDB::bind_method(godot::D_METHOD("login","ticket","credential"),&NautilusWire::login);
         godot::ClassDB::bind_method(godot::D_METHOD("command","state","sequence","kind","args","asset_serial"),&NautilusWire::command);
         godot::ClassDB::bind_method(godot::D_METHOD("decode","bytes"),&NautilusWire::decode);
     }
 public:
-    Bytes fragment(const Bytes& data,int64_t offset){
-        using namespace nautilus::net;
-        if(offset<0 || offset>=data.size() || data.size()>max_packet)return {};
-        flatbuffers::FlatBufferBuilder b;
-        auto slice=b.CreateVector(data.ptr()+offset,std::min<int64_t>(8192,data.size()-offset));
-        finish(b,Payload::Fragment,CreateFragment(b,data.size(),offset,slice).Union());
-        return copy(b);
-    }
     Bytes acknowledge(int64_t tick){
         using namespace nautilus::net;
         flatbuffers::FlatBufferBuilder b;
@@ -99,16 +90,13 @@ public:
         if(op==Operation::Invalid)return {};
         Scope scope{uint64_t(state["universe_id"]),uint64_t(state["instance_id"]),uint64_t(state["epoch"])};
         std::vector<double> axes;std::vector<int64_t> integers;
-        flatbuffers::FlatBufferBuilder b;flatbuffers::Offset<flatbuffers::String> path,data;
-        if(op==Operation::T){
-            if(args.size()!=2)return {};
-            path=b.CreateString(String(args[0]).utf8().get_data());data=b.CreateString(String(args[1]).utf8().get_data());
-        }else for(int i=0;i<args.size();++i){
+        flatbuffers::FlatBufferBuilder b;
+        for(int i=0;i<args.size();++i){
             const auto arg=String(args[i]);
             if(i<6&&(op==Operation::I||op==Operation::A))axes.push_back(arg.to_float());
             else integers.push_back(arg.to_int());
         }
-        finish(b,Payload::Command,CreateCommand(b,&scope,seq,op,asset,b.CreateVector(axes),b.CreateVector(integers),path,data).Union());return copy(b);
+        finish(b,Payload::Command,CreateCommand(b,&scope,seq,op,asset,b.CreateVector(axes),b.CreateVector(integers)).Union());return copy(b);
     }
     Dict decode(const Bytes& bytes){return decode_packet({bytes.ptr(),size_t(bytes.size())},true);}
 };

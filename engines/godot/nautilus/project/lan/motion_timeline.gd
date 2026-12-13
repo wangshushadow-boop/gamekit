@@ -1,6 +1,5 @@
 extends RefCounted
 # 本机预测按整数模拟 tick 重放。脚本只维护输入、已知世界历史、确认与显示纠偏。
-const DATA=preload("res://ui/tuning_data.gd")
 const MAX_AHEAD_TICKS:=12
 const MAX_PENDING:=256
 var history=preload("world_history.gd").new()
@@ -22,8 +21,6 @@ var movement_ack:=-1
 var reliable_ack:=-1
 var aim_resolved:=-1
 var rules_revision:=0
-var rules_root:DirAccess
-var rule_files:Dictionary={}
 var confirmed_actions:Array=[]
 var action_feedback_dropped:=0
 
@@ -45,10 +42,10 @@ func reset_prediction()->void:
 	confirmed_actions.clear()
 	action_feedback_dropped=0
 
-func configure(map:Dictionary,preserve_inputs:bool=false)->bool:
+func configure(map:Dictionary,preserve_inputs:bool=false,root:String="",revision:int=0)->bool:
 	var next_predictor:=NautilusBridge.new()
 	if next_predictor.motion_scene_start(float(map.radius),float(map.gravity),map.terrain,map.scenery,map.resources)!=0:return false
-	if rules_root and next_predictor.motion_scene_load_rules(rules_root.get_current_dir(),rules_revision)!=0:return false
+	if revision>0 and next_predictor.motion_scene_load_rules(root,revision)!=0:return false
 	var old_pending:=pending.duplicate(true)
 	var old_actor:=actor_id
 	var old_move_ack:=movement_ack
@@ -59,7 +56,7 @@ func configure(map:Dictionary,preserve_inputs:bool=false)->bool:
 	predictor=next_predictor
 	reset_prediction()
 	# 同一场景的几何刷新不丢弃未确认输入；真正切换场景则使用全新基线。
-	if preserve_inputs:
+	if preserve_inputs and rules_revision==revision:
 		pending.assign(old_pending)
 		actor_id=old_actor
 		movement_ack=old_move_ack
@@ -67,6 +64,7 @@ func configure(map:Dictionary,preserve_inputs:bool=false)->bool:
 		aim_resolved=old_aim_resolved
 		movement=old_movement
 		held_flags=old_flags
+	rules_revision=revision
 	return true
 
 func load_rules(root:String,revision:int)->bool:
@@ -75,22 +73,6 @@ func load_rules(root:String,revision:int)->bool:
 	rules_revision=revision
 	# 规则版本边界不能用新规则重放旧版本输入。等待同版本权威基线。
 	reset_prediction()
-	return true
-
-func sync_rules(packet:Dictionary)->bool:
-	var revision:=int(packet.get("rules_revision",0))
-	if revision<=0 or revision<rules_revision:return false
-	if revision==rules_revision:return true
-	if not packet.get("live_rules") is Dictionary:return false
-	# 原生规则由与权威端相同的 YAML 加载器解析；不把动作参数展开成脚本公式。
-	var next:=rule_files.duplicate()
-	for key in packet.live_rules:
-		if DATA.is_native_rule(str(key)):
-			next[key]=str(packet.live_rules[key]).hex_decode().get_string_from_utf8()
-	var directory:=DATA.stage(preload("res://data_paths.gd").data_root(),next)
-	if directory==null or not load_rules(directory.get_current_dir(),revision):return false
-	rules_root=directory
-	rule_files=next
 	return true
 
 func record_world(tick:int,buildings:Array,actors:Array,resources:Array,actor_ticks:Dictionary)->void:

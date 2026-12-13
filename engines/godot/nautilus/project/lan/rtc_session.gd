@@ -63,12 +63,7 @@ func send(state:Dictionary,seq:int,kind:String,args:String,serial:int,fast:bool)
 	if not channel or channel.get_ready_state()!=WebRTCDataChannel.STATE_OPEN:return false
 	var fields:=Array(args.split(" ",false))
 	var packet:=codec.command(state,seq,kind,fields,serial)
-	if packet.is_empty():return false
-	if packet.size()<=8192:return channel.put_packet(packet)==OK
-	if fast or packet.size()>200000:return false
-	for offset in range(0,packet.size(),8192):
-		if channel.put_packet(codec.fragment(packet,offset))!=OK:return false
-	return true
+	return not packet.is_empty() and channel.put_packet(packet)==OK
 
 func receive(channel:WebRTCDataChannel)->Dictionary:
 	var packet:Dictionary=codec.decode(channel.get_packet())

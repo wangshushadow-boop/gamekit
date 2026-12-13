@@ -8,13 +8,13 @@ var attack_key:String=""
 var attack_secondary:=false # 释放必须使用按下时记录的通道
 
 func load_config(path:String)->bool:
-	var lines:=PackedStringArray()
-	for line in FileAccess.get_file_as_string(path).split("\n"):
-		if not line.strip_edges().begins_with("#"):lines.append(line)
-	var data:Variant=JSON.parse_string("\n".join(lines))
+	return configure(preload("res://input/bindings.gd").parse(FileAccess.get_file_as_string(path)))
+
+func configure(data:Variant)->bool:
 	if not data is Dictionary or data.size()!=3 or not data.has("lock_range_m") or not (data.lock_range_m is float or data.lock_range_m is int) or float(data.lock_range_m)<=0:return false
-	for key in ["double_tap_window_s"]:
-		if not data.has(key) or not (data[key] is float or data[key] is int) or float(data[key])<.05 or float(data[key])>1:return false
+	var interval:Variant=data.get("double_tap_window_s")
+	if not (interval is float or interval is int) or not is_finite(interval) or interval<.05 or interval>1:return false
+	if not is_finite(data.lock_range_m):return false
 	var limit=data.get("camera_look_up_deg")
 	if not (limit is float or limit is int) or not is_finite(limit) or limit<0 or limit>85:return false
 	camera_look_up_deg=float(limit)

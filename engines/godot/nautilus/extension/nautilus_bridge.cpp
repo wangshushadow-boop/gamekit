@@ -17,7 +17,7 @@
 #include <vector>
 #include <algorithm>
 #include <cstring>
-#include "tuning_yaml.hpp"
+#include <yaml-cpp/yaml.h>
 #include "wire_codec.hpp"
 
 using namespace godot;
@@ -85,7 +85,6 @@ class NautilusBridge : public RefCounted {
         *out={convert(values[0]),convert(values[1]),convert(values[2]),convert(values[3])};return 0;
     }
 protected:
-    Dictionary inspect_yaml(const String& source) const{return tuning_yaml::inspect(source);}
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("motion_scene_start","radius","gravity","terrain","scenery","resources"),&NautilusBridge::motion_scene_start);
         ClassDB::bind_method(D_METHOD("motion_scene_update","buildings","actors","resources"),&NautilusBridge::motion_scene_update);
@@ -98,9 +97,6 @@ protected:
         ClassDB::bind_method(D_METHOD("capture_actor_simulation"),&NautilusBridge::capture_actor_simulation);
         ClassDB::bind_static_method("NautilusBridge",D_METHOD("motion_step_seconds"),&nautilus_motion_step_seconds);
         ClassDB::bind_method(D_METHOD("gear_info","id"), &NautilusBridge::gear);
-        ClassDB::bind_method(D_METHOD("inspect_yaml","source"),&NautilusBridge::inspect_yaml);
-        ClassDB::bind_method(D_METHOD("tuning_error"),&NautilusBridge::tuning_error);
-        ClassDB::bind_method(D_METHOD("apply_rules","root","path","validate_only"),&NautilusBridge::apply_rules,DEFVAL(false));
         ClassDB::bind_method(D_METHOD("battle_geometry","yaml"),&NautilusBridge::battle_geometry);
         ClassDB::bind_method(D_METHOD("enable_planet_physics"), &NautilusBridge::enable_planet_physics);
         ClassDB::bind_method(D_METHOD("start","root","seed","planet_type_id","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
@@ -255,14 +251,6 @@ public:
         return value;
     }
     ~NautilusBridge() override { nautilus_motion_scene_destroy(prediction_scene);nautilus_destroy(ctx); }
-    String tuning_error()const{return String::utf8(nautilus_tuning_error(ctx));}
-    int apply_rules(const String& root,const String& path,bool validate_only){auto result=nautilus_apply_rules(ctx,root.utf8().get_data(),path.utf8().get_data(),validate_only);
-        if(!validate_only&&result==NAUTILUS_OK&&(path=="config/items.yaml"||path=="config/battle.yaml"||
-           path.begins_with("config/definitions/items/")||path.begins_with("config/definitions/abilities/"))){
-            gear_loaded=false;
-            load_gears();
-        }
-        return result;}
     // Godot 表现只需要权威战斗配置中的几何子树，复用 yaml-cpp 读取嵌套映射和向量。
     static Variant geometry_value(const YAML::Node& node){
         if(node.IsMap()){

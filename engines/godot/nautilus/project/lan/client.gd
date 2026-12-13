@@ -44,14 +44,7 @@ func button(parent:Control,title:String,callback:Callable)->Button:
 	return b
 
 var window_layout=preload("res://ui/window_layout.gd").new()
-var tuning:=preload("res://ui/tuning.gd").new()
-var game:NautilusBridge:
-	get:return frame.catalog
-var ready_to_play:bool:
-	get:return not latest.is_empty()
-
-func data_root()->String:
-	return preload("res://data_paths.gd").data_root()
+var client_rules:=preload("client_rules.gd").new()
 
 func _ready()->void:
 	var window:=get_window()
@@ -66,9 +59,6 @@ func _ready()->void:
 		window_layout.track(window,"game")
 	assets.request_ready.connect(send_asset_envelope)
 	add_child(view)
-	tuning.game_scene=self
-	tuning.network_client=true
-	add_child(tuning)
 	add_child(player_hud)
 	player_hud.add_child(reticle)
 	player_hud.quickbar.inventory=player_hud.bag
@@ -184,7 +174,8 @@ func load_identity()->bool:
 
 func find_world()->void:
 	if deadline or not load_identity():return
-	if tuning.has_meta("previous_world"):
+	# 重连从玩家本地默认值开始，避免沿用上个世界的表现和预测规则。
+	if frame.rules.revision>0:
 		get_tree().set_meta("nautilus_join_name",character_name.text)
 		get_tree().reload_current_scene()
 		return
@@ -218,8 +209,6 @@ func stop(reason:String)->void:
 	clear_space()
 	discovery.close()
 	latest={}
-	if tuning.connected:tuning.set_meta("previous_world",true)
-	tuning.clear_rules()
 	for marker in markers.values():marker.queue_free()
 	markers.clear()
 	release_mouse()
@@ -341,14 +330,6 @@ func _input(event:InputEvent)->void:
 	if local_space:
 		if event.is_action_pressed("ui_cancel"):tools_menu.button_pressed=not hud.visible
 		return
-	if event is InputEventKey and event.physical_keycode==KEY_F8 and event.pressed:
-		get_viewport().set_input_as_handled()
-		if not event.echo:
-			if tuning.visible:tuning.hide()
-			else:
-				release_mouse()
-				tuning.open_panel()
-		return
 	if latest.is_empty():return
 	var key:String=bindings.token(event)
 	if (event is InputEventKey or (capture and event is InputEventMouseButton)) and bindings.action_for(key)=="inventory" and event.is_pressed():
@@ -401,10 +382,6 @@ func _unhandled_input(event:InputEvent)->void:
 		next_input=0
 		get_viewport().set_input_as_handled()
 
-func refresh_view()->void:
-	view.rebuild(frame.state,frame.terrain,frame.scenery,planets,true)
-	view.draw_state(frame.state,0.0)
-
 func receive(packet:Dictionary)->void:
 	var first:bool=latest.is_empty()
 	var baseline:bool=first or packet.epoch!=latest.epoch
@@ -415,7 +392,6 @@ func receive(packet:Dictionary)->void:
 		latest={}
 		clear_space()
 		player_hud.panel.hide()
-		tuning.hide()
 		release_mouse()
 		motion_channel.clear_tracks()
 		frame.terrain.clear()
@@ -453,6 +429,14 @@ func receive(packet:Dictionary)->void:
 		assets.restore(profile_path,packet)
 		if not deadline:return
 	assets.acknowledge(packet)
+	if not local_space:motion_channel.merge(packet)
+	var previous:Array=frame.state.actors
+	if not frame.apply(packet):
+		stop("场景配置不同，请使用同一版本")
+		return
+	if not client_rules.apply(self,frame.rules.changed):
+		stop("本机无法加载服务端配置："+client_rules.error)
+		return
 	if local_space:
 		latest=packet
 		local_space.sync(packet)
@@ -468,17 +452,13 @@ func receive(packet:Dictionary)->void:
 				stop("缺少建筑 %d 的外观，请核对客户端表现配置"%int(building.kind))
 				return
 		facilities.refresh_build_catalog(packet.map.build_catalog)
-	motion_channel.merge(packet)
-	var previous:Array=frame.state.actors
-	if not frame.apply(packet):
-		stop("星球配置不同，请使用同一版本")
-		return
 	var state:Dictionary=frame.state
-	if latest.is_empty():
+	if baseline or client_rules.rebuild:
 		view.show()
 		player_hud.show()
-		if player_hud.figures.is_empty():player_hud.setup_preview(view.art)
-		view.rebuild(state,frame.terrain,frame.scenery,planets)
+		if player_hud.figures.is_empty() or client_rules.rebuild:player_hud.setup_preview(view.art)
+		view.rebuild(state,frame.terrain,frame.scenery,planets,not baseline)
+		client_rules.rebuild=false
 	elif not packet.entered.is_empty() or not packet.left.is_empty():
 		view.sync_roster(previous,state.actors)
 	if player_hud.panel.visible and (latest.is_empty() or latest.items!=packet.items or latest.bag_names!=packet.bag_names):
@@ -519,10 +499,6 @@ func receive(packet:Dictionary)->void:
 	facilities.show_facilities(packet.get("facilities",[]),selected_item)
 	var org:Dictionary=packet.get("organization",{})
 	organization_label.text="组织 %d · 权限 %d · 邀请 %d"%[int(org.get("id",0)),int(org.get("rights",0)),int(org.get("invite",0))]
-	if packet.has("live_rules"):
-		if not tuning.sync_rules(packet.live_rules,int(packet.seat)==1,int(packet.tuning_ack),str(packet.tuning_error).hex_decode().get_string_from_utf8()):
-			stop("本机无法加载服务端配置："+tuning.status.text)
-			return
 	tools_menu.show()
 	var result:String={0:"",8:"无法前往所选目的地",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"无建筑操作权限",16:"状态已变化，请刷新"}.get(int(packet.result),"操作未完成")
 	status.text="星球 %d · 实例 %d · 玩家 %d · 金币 %d · 本实例 %d 人"%[int(packet.planet_id),int(packet.instance_id),int(packet.get("player_id",0)),int(packet.gold),int(packet.online_count)]

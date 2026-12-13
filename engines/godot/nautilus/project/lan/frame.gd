@@ -1,6 +1,7 @@
 extends RefCounted
 # 网络帧提供可见事实及完整本机角色快照；C++ 负责角色模拟。
 var catalog:=NautilusBridge.new()
+var rules:=preload("live_rules.gd").new()
 var state:Dictionary
 var impacts:Array=[]
 var actor_cache:Dictionary={}
@@ -59,8 +60,20 @@ func local_walk_direction(before:Vector3,after:Vector3,facing:Vector3)->int:
 func record_remote_motion(row:Array,tick:int)->void:
 	if actor_cache.has(int(row[0])):timeline.record_remote_motion(row,tick)
 
+func apply_rules(packet:Dictionary)->bool:
+	if not rules.sync(packet):return false
+	if rules.native_changed:
+		# 目录只为客户端提供查询，整批加载可避免迟加入时出现跨文档引用的中间状态。
+		var next:=NautilusBridge.new()
+		if next.start(rules.directory.get_current_dir(),42,0,22,true)!=0:return false
+		catalog=next
+	return true
+
 func apply(packet:Dictionary)->bool:
-	if not packet.has_all(["actor_simulation","rules_revision","reliable_ack","aim_ack","aim_rejected","aim_error","instance_id","epoch","action_results","action_results_dropped"]):return false
+	if not apply_rules(packet):return false
+	# 所有空间共享配置版本，只有地表帧带角色预测快照。
+	if int(packet.scene_kind)!=0:return true
+	if not packet.has_all(["actor_simulation","reliable_ack","aim_ack","aim_rejected","aim_error","instance_id","epoch","action_results","action_results_dropped"]):return false
 	if not packet.actor_simulation is String or packet.actor_simulation.is_empty():return false
 	if packet.has("map"):
 		var map:Dictionary=packet.map
@@ -72,7 +85,7 @@ func apply(packet:Dictionary)->bool:
 			remote_tracks.clear()
 			timeline=preload("motion_timeline.gd").new()
 			actions=preload("action_playback.gd").new()
-		if not map.has("gravity") or not timeline.configure(map,same_world):return false
+		if not map.has("gravity") or not timeline.configure(map,same_world,rules.directory.get_current_dir(),rules.revision):return false
 		terrain=catalog.terrain()
 		terrain.width=int(map.width)
 		terrain.height=int(map.height)
@@ -109,8 +122,9 @@ func apply(packet:Dictionary)->bool:
 		var id:=int(x[0])
 		collider_ticks[id]=int(packet.tick)
 		actor_cache[id]=x.duplicate(true)
-	timeline.advance_to(clock())
-	if not timeline.sync_rules(packet):return false
+	if timeline.rules_revision==rules.revision:
+		timeline.advance_to(clock())
+	elif not timeline.load_rules(rules.directory.get_current_dir(),rules.revision):return false
 	for x in packet.combat:
 		var id:=int(x.id)
 		combat_cache[id]=combat(x)

@@ -7,11 +7,12 @@ $lock = [System.Threading.Mutex]::new($false, 'Local\GameKit.Nautilus.WindowsExp
 try {
     try { [void]$lock.WaitOne() } catch [System.Threading.AbandonedMutexException] {}
     $pack = Get-Item (Join-Path $dist 'Nautilus.pck') -ErrorAction SilentlyContinue
-    $missing = 'dist/Nautilus.exe','dist/nautilus_api.dll','dist/nautilus_godot.dll','dist/data/config/world.yaml','lan-poses.txt' |
+    $missing = 'dist/Nautilus.exe','dist/nautilus_api.dll','dist/nautilus_godot.dll','dist/data/config/world.yaml',
+               'dist/data/config/input.yaml','dist/data/client/threejs/camera.yaml','dist/data/client/input_defaults.yaml','lan-poses.txt' |
         Where-Object { -not (Test-Path -LiteralPath (Join-Path $build $_)) }
     if ($pack -and -not $missing) {
         $sources = 'CMakeLists.txt','cmake','common','modules','assets','engines/godot/common','engines/godot/nautilus',
-                   'games/nautilus','scripts/prepare_assets.py','scripts/merge_animations.py','scripts/retarget_animations.py'
+                   'games/nautilus','engines/threejs/nautilus/config/camera.yaml','scripts/prepare_assets.py','scripts/merge_animations.py','scripts/retarget_animations.py'
         $newer = $sources | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $root $_) -Recurse -File } |
             Where-Object { $_.LastWriteTimeUtc -gt $pack.LastWriteTimeUtc } | Select-Object -First 1
         if (-not $newer) { exit 0 }

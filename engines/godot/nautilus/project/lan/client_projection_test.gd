@@ -14,10 +14,71 @@ func check(ok:bool,message:String)->bool:
 		quit(1)
 	return ok
 
+func check_client_rules(client)->bool:
+	var files:Dictionary={}
+	for key in ["input_behavior.yaml","movement_visual.yaml","render_performance.yaml","combat_feedback.yaml"]:
+		files[key]=FileAccess.get_file_as_string("res://"+key)
+	files["input_defaults.yaml"]=FileAccess.get_file_as_string("res://input/defaults.yaml")
+	files["config/presentation.yaml"]=FileAccess.get_file_as_string(preload("res://data_paths.gd").data_root().path_join("config/presentation.yaml"))
+	var behavior:Dictionary=client.bindings.parse(files["input_behavior.yaml"])
+	var movement:Dictionary=client.bindings.parse(files["movement_visual.yaml"])
+	var render:Dictionary=client.bindings.parse(files["render_performance.yaml"])
+	var feedback:Dictionary=client.bindings.parse(files["combat_feedback.yaml"])
+	var bindings:Dictionary=client.bindings.parse(files["input_defaults.yaml"])
+	var presentation:Dictionary=client.bindings.parse(files["config/presentation.yaml"])
+	behavior.lock_range_m=23
+	movement.jump_prepare_idle_weight=0.65
+	render.pool_limit=33
+	feedback.debug_radius_m=18
+	bindings.walk_forward.label="向前"
+	# 服务器改变默认键位时，不覆盖玩家自定义的动作。
+	client.bindings.current.jump=["KeyJ"]
+	bindings.jump.keys=["KeyY"]
+	presentation.assets.bindings.player.height_m=2.1
+	var changes:Dictionary={"input_behavior.yaml":behavior,"movement_visual.yaml":movement,
+		"render_performance.yaml":render,"combat_feedback.yaml":feedback,
+		"input_defaults.yaml":bindings,"config/presentation.yaml":presentation}
+	for key in changes:files[key]=JSON.stringify(changes[key])
+	if not client.client_rules.apply(client,files):return false
+	var view=client.view
+	if view.lock_range_m!=23 or view.movement_visual.jump_prepare_idle_weight!=0.65:return false
+	if view.arrow_pool.limit!=33 or view.feedback.config.debug_radius_m!=18:return false
+	if client.bindings.labels.walk_forward!="向前" or view.art.entries.player.height!=2.1:return false
+	if client.bindings.defaults.jump!=["KeyY"] or client.bindings.current.jump!=["KeyJ"]:return false
+	behavior.lock_range_m=30
+	if not client.client_rules.apply(client,{"input_behavior.yaml":JSON.stringify(behavior)}):return false
+	if view.lock_range_m!=30 or view.arrow_pool.limit!=33:return false
+	behavior.lock_range_m=-1
+	return not client.client_rules.apply(client,{"input_behavior.yaml":JSON.stringify(behavior)}) and view.lock_range_m==30
+
+func check_cartesian_rules(client)->bool:
+	# 迟加入太空时尚无地表地图，表现改动仍要保留到返回地表。
+	var behavior:Dictionary=client.bindings.parse(FileAccess.get_file_as_string("res://input_behavior.yaml"))
+	behavior.lock_range_m=26
+	var render:Dictionary=client.view.render_config.duplicate()
+	render.pool_limit=37
+	var packet:={"epoch":1,"world_id":1,"instance_id":2,"scene_kind":1,"routes":[],"destinations":[],
+		"asset_commands":[],"world_asset_actions":[],"online_count":1,"result":0,"residents":[],
+		"rules_revision":7,"live_rules":{"render_performance.yaml":JSON.stringify(render).to_utf8_buffer().hex_encode()}}
+	client.deadline=1
+	client.profile_path="user://nautilus-cartesian-test"
+	client.receive(packet)
+	if not client.local_space or client.view.arrow_pool.limit!=37 or not client.client_rules.rebuild:return false
+	packet.rules_revision=8
+	packet.live_rules={"input_behavior.yaml":JSON.stringify(behavior).to_utf8_buffer().hex_encode()}
+	client.receive(packet)
+	packet.erase("live_rules")
+	client.receive(packet)
+	if client.view.lock_range_m!=26 or not client.client_rules.rebuild or client.frame.rules.revision!=8:return false
+	client.stop("测试退出")
+	return client.local_space==null and client.latest.is_empty() and client.frame.rules.revision>0
+
 func run()->void:
 	var client:=TestClient.new()
 	root.add_child(client)
 	client.set_process(false)
+	if not check(check_cartesian_rules(client),"非地表首次收包、增量和退出失败"):return
+	if not check(check_client_rules(client),"客户端首次和增量配置应用失败"):return
 	client.facilities.refresh_build_catalog([{"kind":42,"name":"仓库"},{"kind":7,"name":"小屋"}])
 	client.facilities.building.select(1)
 	client.facilities.refresh_build_catalog([{"kind":7,"name":"新小屋"},{"kind":42,"name":"仓库"}])

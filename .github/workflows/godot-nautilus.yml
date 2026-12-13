@@ -76,15 +76,16 @@ jobs:
           cp engines/godot/nautilus/project/nautilus.gdextension "$project/"
           cp engines/godot/nautilus/project/lan/{motion_timeline,frame,action_playback,motion_channel,rtc_session,weak_link_test,world_history,remote_track}.gd "$project/lan/"
           cp engines/godot/nautilus/project/data_paths.gd "$project/"
-          cp engines/godot/nautilus/project/ui/tuning_data.gd "$project/ui/"
+          cp engines/godot/nautilus/project/lan/{live_rules,live_rules_test}.gd "$project/lan/"
           cp -R build/godot/games/nautilus/data "$project/data"
           cp build/godot/engines/godot/nautilus/libnautilus_godot.so build/godot/games/nautilus/libnautilus_api.so "$project/bin/"
           set -o pipefail
           # 纯原生回归无需编辑器或美术导入，使用实际运行时扩展清单加载 GDExtension。
           printf '%s\n' 'res://nautilus.gdextension' > "$project/.godot/extension_list.cfg"
-          for script in world_history remote_track motion_timeline action_playback frame motion_channel weak_link_test; do
+          for script in live_rules world_history remote_track motion_timeline action_playback frame motion_channel weak_link_test; do
             "$godot" --headless --path "$project" --check-only --script "res://lan/$script.gd"
           done
+          "$godot" --headless --path "$project" --script res://lan/live_rules_test.gd
           "$godot" --headless --path "$project" --script res://lan/weak_link_test.gd -- --motion-only 2>&1 | tee "$RUNNER_TEMP/nautilus-motion.log"
           grep -F 'Nautilus native motion timeline smoke OK' "$RUNNER_TEMP/nautilus-motion.log"
           if grep -E 'SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/nautilus-motion.log"; then exit 1; fi

@@ -8,7 +8,7 @@ enum { IDLE, SEARCH, STARTING, HOST }
 const PORT:=28778
 const PREFIX:="NAUTILUS-RTC1"
 const GAME_PORT:=28777
-const SaveData=preload("res://ui/tuning_data.gd")
+const SAVE_PATH="user://nautilus-online.sqlite3"
 var save_lock:=TCPServer.new()
 var state:=IDLE
 var probe:=PacketPeerUDP.new()
@@ -137,10 +137,11 @@ func start_host()->void:
 	if not FileAccess.file_exists(root.path_join("scripts/run_nautilus_local.sh")):
 		failed.emit("未找到本机 Jolt 服务端启动脚本")
 		return
-	if not SaveData.hold_save(save_lock):
+	# 同一台机器只允许一个宿主写入本地世界。
+	if not save_lock.is_listening() and save_lock.listen(28779,"127.0.0.1")!=OK:
 		failed.emit("本机另一个世界正在使用这份存档")
 		return
-	var save:=ProjectSettings.globalize_path(SaveData.SAVE_PATH)
+	var save:=ProjectSettings.globalize_path(SAVE_PATH)
 	var data_root:String=load("res://data_paths.gd").data_root()
 	if OS.get_name()=="Windows":
 		process=OS.execute_with_pipe("wsl.exe",["--cd",root,"--exec","bash","scripts/run_nautilus_local.sh","windows",save,data_root],false)

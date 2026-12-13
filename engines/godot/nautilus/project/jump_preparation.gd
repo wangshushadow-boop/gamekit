@@ -5,18 +5,18 @@ var target_positions:Dictionary={}
 var config:Dictionary={}
 
 static func load_config(path:String)->Dictionary:
-	var lines:=PackedStringArray()
-	for line in FileAccess.get_file_as_string(path).split("\n"):
-		if not line.strip_edges().begins_with("#"):lines.append(line)
-	var data:Variant=JSON.parse_string("\n".join(lines))
+	return validate(preload("res://input/bindings.gd").parse(FileAccess.get_file_as_string(path)))
+
+static func validate(data:Variant)->Dictionary:
 	if not data is Dictionary:
 		push_error("运动表现配置缺失")
 		return {}
 	for key in ["jump_prepare_sample_phase","jump_prepare_idle_weight","jump_prepare_move_weight","roll_turn_in_phase","roll_turn_out_phase"]:
-		if not data.has(key) or not (data[key] is float or data[key] is int) or float(data[key])<0 or float(data[key])>1:
+		if not data.has(key) or not (data[key] is float or data[key] is int) or not is_finite(data[key]) or float(data[key])<0 or float(data[key])>1:
 			push_error("运动表现配置非法："+key)
 			return {}
-	if not data.has("jump_prepare_clip") or not data.jump_prepare_clip is String or not data.has("jump_prepare_blend_speed") or float(data.jump_prepare_blend_speed)<=0:
+	var speed:Variant=data.get("jump_prepare_blend_speed")
+	if not data.get("jump_prepare_clip") is String or not (speed is float or speed is int) or not is_finite(speed) or speed<=0:
 		push_error("跳跃准备配置非法")
 		return {}
 	if float(data.roll_turn_in_phase)<=0 or float(data.roll_turn_out_phase)>=1 or float(data.roll_turn_in_phase)>=float(data.roll_turn_out_phase):
