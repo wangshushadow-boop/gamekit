@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>螺屿 · 配置管理</title>
+  <link rel="stylesheet" href="/editor.css">
+  <script type="module" src="/editor.js"></script>
+</head>
+<body>
+  <aside id="sidebar">
+    <header class="brand">
+      <svg viewBox="0 0 44 44" width="42" height="42" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true">
+        <path d="M40 24C40 5 17-2 7 13S9 42 23 39C39 35 37 14 24 14C11 14 12 30 21 29C28 28 26 21 22 22"/>
+        <path d="M23 39 38 35 40 24M31 33 38 35M34 24 40 24M31 17 36 12M24 14 24 6M17 17 11 10M15 23 4 21M18 28 12 36"/>
+      </svg>
+      <div><strong>NAUTILUS</strong><small>螺屿 · 配置管理</small></div>
+      <button id="close-menu" class="mobile" aria-label="关闭目录">×</button>
+    </header>
+    <label class="search">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+      </svg>
+      <input id="search" type="search" aria-label="全局搜索" placeholder="文件、字段、值、注释">
+      <kbd>Ctrl K</kbd>
+    </label>
+    <div class="directory">配置目录 <span id="count"></span></div>
+    <nav id="files" aria-label="配置文件"></nav>
+    <div class="connection"><span id="online">等待连接</span><button id="connect">连接设置</button></div>
+  </aside>
+  <main>
+    <header class="toolbar">
+      <button id="menu" class="mobile" aria-label="打开目录">☰ 目录</button>
+      <span id="group"></span>
+      <div class="actions">
+        <button id="refresh" title="从服务读取最新版本，保留草稿">刷新</button>
+        <button id="validate">校验</button>
+        <button id="apply" class="accent" title="仅更新运行中的会话">应用到会话</button>
+        <button id="save" class="primary" title="预览差异并写入项目文件">保存到项目</button>
+      </div>
+    </header>
+    <section id="workspace" hidden>
+      <div class="heading">
+        <div><h1 id="title"></h1><span id="timing" class="tag"></span><code id="path"></code></div>
+        <div class="states"><span id="session"></span><span id="disk"></span></div>
+      </div>
+      <div class="toolbar tabs">
+        <div id="views" aria-label="编辑模式">
+          <button data-view="common">常用调参</button>
+          <button data-view="fields">完整字段</button>
+          <span class="advanced">进阶</span>
+          <button data-view="raw">源码</button>
+          <button data-view="diff">差异</button>
+          <button data-view="history">历史</button>
+        </div>
+        <div class="tools">
+          <button id="undo" title="撤销上一步">↶ 撤销</button>
+          <button id="redo" title="重做上一步">↷ 重做</button>
+          <button id="reset" title="恢复服务启动后首次读取的默认内容">重置文件</button>
+        </div>
+      </div>
+      <div id="guide" hidden></div>
+      <div class="filters" id="filters">
+        <input type="search" id="filter" placeholder="查找当前配置中的参数" aria-label="筛选当前文件">
+        <span id="total"></span>
+        <button id="expand">展开全部</button>
+        <button id="collapse">收起全部</button>
+      </div>
+      <div class="filters" id="compare" hidden>
+        <label>草稿对比
+          <select id="base"><option value="saved">项目文件</option><option value="live">当前会话</option><option value="baseline">初始版本</option></select>
+        </label>
+        <button id="restore">使用对比版本</button>
+      </div>
+      <div id="content" tabindex="-1"></div>
+      <textarea id="raw" spellcheck="false" wrap="off" aria-label="YAML 源码" hidden></textarea>
+    </section>
+    <div id="notice" role="status" aria-live="polite">正在连接配置服务…</div>
+  </main>
+  <dialog id="login" aria-labelledby="login-title">
+    <form id="auth">
+      <h2 id="login-title">连接本地配置服务</h2>
+      <p>粘贴启动终端显示的访问令牌。令牌仅在当前标签页保留。</p>
+      <input id="token" required type="password" autocomplete="off" aria-label="访问令牌" placeholder="访问令牌">
+      <p id="auth-error" role="alert"></p>
+      <div class="actions"><button type="button" id="cancel">取消</button><button class="primary">连接</button></div>
+    </form>
+  </dialog>
+  <dialog id="confirm" aria-labelledby="question">
+    <form method="dialog">
+      <h2 id="question"></h2>
+      <p id="explain"></p>
+      <div id="preview"></div>
+      <div class="actions"><button value="cancel">取消</button><button id="accept" class="primary" value="accept">确认</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

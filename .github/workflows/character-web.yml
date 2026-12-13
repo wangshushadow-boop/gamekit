@@ -6,6 +6,7 @@ on:
       - 'modules/**'
       - 'tests/**'
       - 'games/**'
+      - 'tools/config-editor/**'
       - 'assets/**'
       - 'cmake/**'
       - 'scripts/**'
@@ -20,6 +21,7 @@ on:
       - 'CMakeLists.txt'
       - 'common/**'
       - 'games/nautilus/**'
+      - 'tools/config-editor/**'
       - 'engines/threejs/**'
       - '.github/workflows/character-web.yml'
   workflow_dispatch:
@@ -39,7 +41,7 @@ jobs:
       - name: CI provision native dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libyaml-cpp-dev
+          sudo apt-get install -y libyaml-cpp-dev python3-yaml
       - uses: ./.github/actions/nautilus-network
         with:
           target: web
@@ -52,6 +54,11 @@ jobs:
           cmake --preset dev
           cmake --build --preset dev -j2
           ctest --preset dev
+      - name: Nautilus configuration editor
+        run: |
+          /usr/bin/python3 -B -m unittest discover -s tools/config-editor -v
+          node --test tools/config-editor/web/model.test.mjs
+          node engines/threejs/nautilus/live-rules-smoke.mjs
       - name: Nautilus P5-P6 performance benchmark
         if: ${{ !cancelled() }}
         run: |
