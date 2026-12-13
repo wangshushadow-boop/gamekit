@@ -26,4 +26,19 @@ struct EffectDefinition {
         return false;
     }
 };
+
+// 存活的同编号效果共享这些规则。持续时间由每次施加单独指定。
+struct EffectConfig {
+    EffectId id = 0;
+    double period_s = 0;
+    Tags tags = 0;
+    StackPolicy policy = StackPolicy::refresh;
+    std::uint32_t max_stacks = 1;
+
+    bool operator==(const EffectConfig&) const = default;
+
+    [[nodiscard]] EffectDefinition definition(double duration_s) const noexcept {
+        return {id, duration_s, period_s, tags, policy, max_stacks};
+    }
+};
 }

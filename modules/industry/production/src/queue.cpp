@@ -1,5 +1,6 @@
 #include "gamekit/production/queue.hpp"
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <utility>
 
@@ -7,15 +8,105 @@ namespace gamekit::production {
 namespace {
 constexpr auto max_time = std::numeric_limits<Milliseconds>::max();
 constexpr auto max_revision = std::numeric_limits<std::uint64_t>::max();
+
+Result<Milliseconds> deadline(const ProductionJob& job) noexcept {
+    if (job.elapsed_ms > max_time - job.started_at_ms) return {Error::overflow};
+    const auto anchor = job.started_at_ms + job.elapsed_ms;
+    auto duration = job.plan.duration_ms;
+    if (job.completed_ms != 0 || job.config.speed != 1) {
+        const auto remaining = std::ceil((duration - job.completed_ms) / job.config.speed);
+        if (!(remaining > 0 && remaining < 0x1p64L)) return {Error::overflow};
+        duration = static_cast<Milliseconds>(remaining);
+    }
+    if (duration > max_time - anchor) return {Error::overflow};
+    return {Error::none, anchor + duration};
+}
+
+long double completed(const ProductionJob& job, Milliseconds now) noexcept {
+    const auto anchor = job.started_at_ms + job.elapsed_ms;
+    if (now <= anchor) return job.completed_ms;
+    return job.completed_ms + static_cast<long double>(now - anchor) * job.config.speed;
+}
+
+Error reschedule(std::span<ProductionJob> following, Milliseconds start) noexcept {
+    for (auto& job : following) {
+        if (job.started_at_ms != start) {
+            if (job.elapsed_ms) return Error::invalid_argument;
+            if (job.revision >= max_revision - 1) return Error::overflow;
+            job.started_at_ms = start;
+            ++job.revision;
+        }
+        const auto end = deadline(job);
+        if (!end) return end.error;
+        start = end.value;
+    }
+    return Error::none;
+}
 }
 
 bool ProductionJob::valid() const noexcept {
-    return job_id && revision && plan.valid() && plan.duration_ms && started_at_ms <= max_time - plan.duration_ms;
+    return job_id && revision && plan.valid() && plan.duration_ms &&
+        std::isfinite(config.speed) && config.speed > 0 &&
+        completed_ms >= 0 && completed_ms < plan.duration_ms &&
+        (elapsed_ms == 0) == (completed_ms == 0) && deadline(*this);
+}
+
+Milliseconds ProductionJob::ready_at_ms() const noexcept {
+    return deadline(*this).value;
+}
+
+double ProductionJob::progress(Milliseconds now) const noexcept {
+    if (now >= ready_at_ms()) return 1;
+    if (now <= started_at_ms) return 0;
+    return static_cast<double>(completed(*this, now) / plan.duration_ms);
 }
 
 const ProductionJob* ProductionQueue::get_job(JobId id) const noexcept {
     for (const auto& job : jobs()) if (job.job_id == id) return &job;
     return nullptr;
+}
+
+Result<Config> ProductionQueue::config(JobId id) const noexcept {
+    const auto* job = get_job(id);
+    if (!job) return {Error::not_found};
+    return {Error::none, job->config};
+}
+
+Result<std::shared_ptr<const ProductionSnapshot>> ProductionQueue::prepare_config(
+    JobId id, Milliseconds now, Config config) const {
+    const auto* job = get_job(id);
+    if (!job) return {Error::not_found};
+    if (!std::isfinite(config.speed) || config.speed <= 0) return {Error::invalid_argument};
+    if (job->elapsed_ms && now < job->started_at_ms + job->elapsed_ms) return {Error::invalid_argument};
+    if (job->state(now) == JobState::ready) return {Error::already_ready};
+    if (job->config == config) return {Error::none, current_};
+    if (job->revision >= max_revision - 1) return {Error::overflow};
+
+    // 先按旧速度结算到当前时刻，再在候选快照中重排所有尚未开工的后续任务。
+    auto next = std::make_shared<ProductionSnapshot>(*current_);
+    const auto index = static_cast<std::size_t>(job - jobs().data());
+    auto& updated = next->jobs[index];
+    updated.completed_ms = completed(*job, now);
+    updated.elapsed_ms = std::max(now, job->started_at_ms) - job->started_at_ms;
+    updated.config = config;
+    ++updated.revision;
+    const auto end = deadline(updated);
+    if (!end) return {end.error};
+    if (end.value != job->ready_at_ms()) {
+        const auto error = reschedule(std::span(next->jobs).subspan(index + 1), end.value);
+        if (error != Error::none) return {error};
+    }
+    return {Error::none, std::move(next)};
+}
+
+Error ProductionQueue::validate_config(JobId id, Milliseconds now, const Config& config) const {
+    return prepare_config(id, now, config).error;
+}
+
+Error ProductionQueue::apply_config(JobId id, Milliseconds now, Config config) {
+    auto next = prepare_config(id, now, config);
+    if (next) current_ = std::move(next.value);
+    return next.error;
 }
 
 Result<PendingChange> ProductionQueue::prepare_start(JobId id, const ProductionPlan& plan,
@@ -64,14 +155,8 @@ Result<PendingChange> ProductionQueue::close(JobId id, std::uint64_t revision, M
         // 只提前被取消任务之后的排队项。已开工任务和单项耗时均不变。
         auto start = now;
         if (following != next->jobs.begin()) start = std::max(start, (following - 1)->ready_at_ms());
-        for (; following != next->jobs.end(); ++following) {
-            if (following->started_at_ms > start) {
-                if (following->revision >= max_revision - 1) return {Error::overflow};
-                following->started_at_ms = start;
-                ++following->revision;
-            }
-            start = following->ready_at_ms();
-        }
+        const auto error = reschedule({following, next->jobs.end()}, start);
+        if (error != Error::none) return {error};
     }
     change.after_ = std::move(next);
     return {Error::none, std::move(change)};

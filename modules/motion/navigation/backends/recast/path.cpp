@@ -16,7 +16,7 @@ Result<Route> RecastWorld::search(Point start, Point end, const Query& query) co
     auto& w = *workspace_;
     const auto status = w.query.findPath(route.start.polygon, route.end.polygon,
         route.start.position.data(), route.end.position.data(), &filter,
-        w.corridor.data(), &route.count, max_nodes_);
+        w.corridor.data(), &route.count, static_cast<int>(w.corridor.size()));
     if (const auto e = query_error(status); e != Error::none) return {e};
     if (!route.count) return {Error::query_failed};
     route.complete = !dtStatusDetail(status, DT_PARTIAL_RESULT) &&
@@ -44,7 +44,8 @@ Result<Path> RecastWorld::find_path(Point start, Point end, const Query& query) 
 
     int count = 0;
     const auto status = w.query.findStraightPath(route.start.position.data(), target.data(),
-        w.corridor.data(), route.count, w.corners.data(), nullptr, nullptr, &count, max_nodes_ + 2);
+        w.corridor.data(), route.count, w.corners.data(), nullptr, nullptr, &count,
+        static_cast<int>(w.corners.size() / 3));
     if (const auto e = query_error(status); e != Error::none) return {e};
     if (!count || dtStatusDetail(status, DT_PARTIAL_RESULT)) return {Error::query_failed};
 

@@ -32,6 +32,9 @@ public:
     std::size_t size() const noexcept { return current_->jobs.size(); }
     bool full(std::size_t capacity) const noexcept { return size() >= capacity; }
     const ProductionJob* get_job(JobId id) const noexcept;
+    [[nodiscard]] Result<Config> config(JobId id) const noexcept;
+    [[nodiscard]] Error validate_config(JobId id, Milliseconds now, const Config& config) const;
+    [[nodiscard]] Error apply_config(JobId id, Milliseconds now, Config config);
 
     [[nodiscard]] Result<PendingChange> prepare_start(JobId id, const ProductionPlan& plan,
         Milliseconds now, std::size_t capacity, std::uint64_t initiator = 0) const;
@@ -45,6 +48,7 @@ public:
     bool restore(const ProductionSnapshot& snapshot, std::size_t capacity);
 
 private:
+    Result<std::shared_ptr<const ProductionSnapshot>> prepare_config(JobId id, Milliseconds now, Config config) const;
     Result<PendingChange> close(JobId id, std::uint64_t revision, Milliseconds now, JobState terminal) const;
     std::shared_ptr<const ProductionSnapshot> current_ = std::make_shared<ProductionSnapshot>();
 };

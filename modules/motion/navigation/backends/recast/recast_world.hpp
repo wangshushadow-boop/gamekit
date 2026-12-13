@@ -31,19 +31,17 @@ struct Route {
 
 class RecastWorld final : public World {
 public:
-    explicit RecastWorld(int max_nodes) : max_nodes_(max_nodes) {}
-
+    Error validate_config(const WorldConfig& config) const override;
     Result<MeshPtr> bake(Geometry geometry, const BuildConfig& config) const override;
     Result<Point> nearest_point(Point point, const Query& query) const override;
     Result<Path> find_path(Point start, Point end, const Query& query) const override;
     Result<bool> reachable(Point start, Point end, const Query& query) const override;
 
 private:
-    Error bind(const Mesh& mesh) override;
+    Error bind(const Mesh& mesh, const WorldConfig& config) override;
     Result<Location> locate(Point point, Point extent, const dtQueryFilter& filter) const;
     Result<Route> search(Point start, Point end, const Query& query) const;
 
-    int max_nodes_;
     std::unique_ptr<Workspace> workspace_;
 };
 

@@ -93,4 +93,21 @@ int main() {
     auto limited = make_world({4});
     CHECK(limited->rebuild(strips.geometry()) == Error::none);
     CHECK(limited->reachable(start, {38,0,2}).error == Error::search_limit);
+
+    // 调整搜索预算只替换工作区，不重新烘焙或使已有路径失效。
+    const auto strips_mesh = limited->mesh();
+    auto budget = limited->config();
+    budget.max_nodes = 128;
+    CHECK(limited->validate_config(budget) == Error::none);
+    CHECK(limited->config().max_nodes == 4);
+    CHECK(limited->apply_config(budget) == Error::none);
+    const auto full = limited->find_path(start, {38,0,2});
+    CHECK(full && full.value.complete && limited->mesh() == strips_mesh);
+    CHECK(limited->validate_config({3}) == Error::invalid_argument);
+    CHECK(limited->apply_config({65536}) == Error::invalid_argument);
+    CHECK(limited->config().max_nodes == 128 && limited->is_current(full.value));
+    CHECK(limited->reachable(start, {38,0,2}).value);
+    CHECK(limited->apply_config({4}) == Error::none);
+    CHECK(limited->find_path(start, {38,0,2}).error == Error::search_limit);
+    CHECK(limited->mesh() == strips_mesh && limited->is_current(full.value));
 }

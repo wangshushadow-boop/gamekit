@@ -2,6 +2,7 @@
 
 #include "snapshot.hpp"
 #include "event.hpp"
+#include <optional>
 #include <span>
 #include <cstddef>
 
@@ -9,6 +10,11 @@ namespace gamekit::status_effect {
 // 一个目标持有一组效果，实例编号只在本组内有效。传入 events 时追加本次操作的事件。
 class EffectSet {
 public:
+    // 仅更新已有同编号效果。新规则须容纳所有实例的层数、来源和下次触发倒计时。
+    [[nodiscard]] std::optional<EffectConfig> config(EffectId id) const noexcept;
+    [[nodiscard]] bool validate_config(const EffectConfig& rules) const noexcept;
+    [[nodiscard]] bool apply_config(EffectConfig rules) noexcept;
+
     // 返回 0 表示拒绝应用。除 independent 外，同一效果按来源合并。
     InstanceId apply(const EffectDefinition& definition, SourceId source = 0, Events* events = nullptr);
     bool remove(InstanceId instance, Events* events = nullptr);

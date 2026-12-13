@@ -51,6 +51,56 @@ void shared_sources() {
     check(abilities.advance(1.5) && abilities.charges("dash") == 2);
 }
 
+void runtime_config() {
+    AbilitySet a;
+    AbilityDefinition dash{"dash", {}, 0, 0, 2, 7, 3, 2, 4};
+    check(!a.config("dash") && a.apply_config(dash) == Error::not_granted);
+    check(a.grant({dash, 1}) && a.grant({dash, 2}));
+    const auto pending = a.prepare_activate("dash", {});
+    auto updated = a.config("dash").value();
+    updated.costs = {{"mana", 5}};
+    check(a.validate_config(updated) == Error::none && a.config("dash") == dash);
+    check(a.apply_config(updated) == Error::none && a.commit(pending) == Error::stale);
+    check(a.can_activate("dash", {}) == Error::insufficient_resource);
+    const Resource budget[]{{"mana", 5}};
+    const auto plan = a.prepare_activate("dash", {0, budget, 2});
+    auto invalid = updated;
+    invalid.costs.front().amount = -1;
+    check(a.apply_config(invalid) == Error::invalid_argument && a.config("dash") == updated);
+    check(a.commit(plan) == Error::none && a.advance(1));
+
+    auto saved = a.capture();
+    const auto reject = [&](const AbilityDefinition& candidate) {
+        check(a.validate_config(candidate) == Error::invalid_argument);
+        check(a.apply_config(candidate) == Error::invalid_argument && a.capture() == saved);
+    };
+    invalid = updated;
+    invalid.cooldown_group = 8;
+    reject(invalid);
+    invalid = updated;
+    invalid.cooldown_s = 0;
+    reject(invalid);
+    invalid = updated;
+    invalid.recharge_s = 2;
+    reject(invalid);
+    invalid = updated;
+    invalid.max_charges = 1;
+    reject(invalid);
+
+    updated.cooldown_s = 5;
+    updated.recharge_s = 6;
+    updated.max_charges = 3;
+    saved.abilities.front().definition = updated;
+    check(a.apply_config(updated) == Error::none && a.capture() == saved && a.restore(saved));
+    check(a.advance(3) && a.charges("dash") == 2 && a.advance(6) && a.charges("dash") == 3);
+    updated.cooldown_group = 8;
+    updated.max_charges = 4;
+    check(a.apply_config(updated) == Error::none && a.charges("dash") == 3);
+    check(a.restore(a.capture()) && a.advance(6) && a.charges("dash") == 4);
+    check(a.commit(a.prepare_activate("dash", {0, budget, 1})) == Error::none);
+    check(a.cooldown_remaining("dash") == 5);
+}
+
 void clocks_and_restore() {
     AbilitySet a;
     const AbilityDefinition dash{"dash", {}, 0, 0, 0.5, 7, 1, 3, 3};
@@ -84,5 +134,6 @@ void clocks_and_restore() {
 int main() {
     grants_and_activation();
     shared_sources();
+    runtime_config();
     clocks_and_restore();
 }

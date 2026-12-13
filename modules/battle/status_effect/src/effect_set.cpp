@@ -7,10 +7,8 @@ namespace gamekit::status_effect {
 namespace {
 using Item = EffectInstance;
 
-// 同编号可以按施加方改变持续时间，其他规则必须一致。
-bool compatible(const EffectDefinition& a, const EffectDefinition& b) noexcept {
-    return a.policy == b.policy && a.max_stacks == b.max_stacks &&
-           a.tags == b.tags && a.period_s == b.period_s;
+EffectConfig shared_rules(const EffectDefinition& d) noexcept {
+    return {d.id, d.period_s, d.tags, d.policy, d.max_stacks};
 }
 
 void emit(Events* out, EventKind kind, const Item& item, double offset = 0) {
@@ -62,11 +60,44 @@ PeriodStep periods(const Item& item, double step) noexcept {
 }
 }
 
+std::optional<EffectConfig> EffectSet::config(EffectId id) const noexcept {
+    for (const auto& item : active_)
+        if (item.definition.id == id) return shared_rules(item.definition);
+    return std::nullopt;
+}
+
+bool EffectSet::validate_config(const EffectConfig& rules) const noexcept {
+    bool found = false;
+    for (const auto& item : active_) {
+        if (item.definition.id != rules.id) continue;
+        found = true;
+        auto candidate = item;
+        candidate.definition = rules.definition(item.definition.duration_s);
+        if (!valid(candidate)) return false;
+
+        // 切换为按来源合并时，不能隐式丢弃同来源的独立实例。
+        if (item.definition.policy == StackPolicy::independent && rules.policy != StackPolicy::independent) {
+            for (const auto& other : active_) {
+                if (other.instance_id == item.instance_id) break;
+                if (other.definition.id == rules.id && other.source == item.source) return false;
+            }
+        }
+    }
+    return found;
+}
+
+bool EffectSet::apply_config(EffectConfig rules) noexcept {
+    if (!validate_config(rules)) return false;
+    for (auto& item : active_)
+        if (item.definition.id == rules.id) item.definition = rules.definition(item.definition.duration_s);
+    return true;
+}
+
 InstanceId EffectSet::apply(const EffectDefinition& d, SourceId source, Events* events) {
     if (!d.valid()) return 0;
     for (auto& item : active_) {
         if (item.definition.id != d.id) continue;
-        if (!compatible(item.definition, d)) return 0;
+        if (shared_rules(item.definition) != shared_rules(d)) return 0;
         if (item.source != source || d.policy == StackPolicy::independent) continue;
 
         auto updated = item;
@@ -191,7 +222,7 @@ bool EffectSet::restore(const EffectSnapshot& snapshot) {
         for (const auto& other : snapshot.instances) {
             if (other.instance_id == item.instance_id) break;
             if (other.definition.id != item.definition.id) continue;
-            if (!compatible(other.definition, item.definition) ||
+            if (shared_rules(other.definition) != shared_rules(item.definition) ||
                 (item.definition.policy != StackPolicy::independent && other.source == item.source)) return false;
         }
     }

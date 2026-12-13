@@ -37,6 +37,51 @@ int main() {
     CHECK(queue.get_job(3)->started_at_ms == 144);
     CHECK(queue.prepare_start(4, plan.value, 500, 3).error == Error::full);
     const auto original = queue.capture();
+
+    // 调速以冻结计划为基准，只重新计算尚未完成的工作量。
+    ProductionQueue tuned;
+    CHECK(tuned.restore(original, 3));
+    const auto pending = tuned.prepare_cancel(1, 1, 30);
+    const auto progress = tuned.get_job(1)->progress(30);
+    CHECK(tuned.config(1).value.speed == 1 && tuned.config(4).error == Error::not_found);
+    CHECK(tuned.validate_config(1, 30, {2}) == Error::none && tuned.capture() == original);
+    CHECK(tuned.apply_config(1, 30, {2}) == Error::none);
+    CHECK(tuned.config(1).value.speed == 2 && tuned.commit(pending.value) == Error::stale);
+    CHECK(tuned.get_job(1)->plan == plan.value && tuned.get_job(1)->started_at_ms == 10);
+    CHECK(tuned.get_job(1)->progress(30) == progress && tuned.get_job(1)->remaining_ms(30) == 24);
+    CHECK(tuned.get_job(2)->started_at_ms == 54 && tuned.get_job(3)->started_at_ms == 121);
+    CHECK(tuned.prepare_cancel(2, 1, 30).error == Error::stale);
+    CHECK(tuned.apply_config(2, 30, {0.5}) == Error::none && tuned.get_job(3)->started_at_ms == 188);
+    CHECK(tuned.get_job(1)->progress(40) == 40.0 / 67);
+    CHECK(tuned.apply_config(1, 40, {1}) == Error::none);
+    CHECK(tuned.get_job(1)->ready_at_ms() == 67 && tuned.get_job(2)->ready_at_ms() == 201);
+    const auto adjusted = tuned.capture();
+    CHECK(other.restore(adjusted, 3) && other.capture() == adjusted);
+    CHECK(other.get_job(1)->progress(40) == 40.0 / 67 && other.get_job(2)->progress(67) == 0);
+    CHECK(other.prepare_claim(1, 3, 66).error == Error::not_ready && other.prepare_claim(1, 3, 67));
+    const auto refund = other.prepare_cancel(1, 3, 45);
+    CHECK(refund && refund.value.items().front().quantity == 6);
+    CHECK(other.apply_config(1, 45, {0}) == Error::invalid_argument && other.commit(refund.value) == Error::none);
+    CHECK(other.get_job(2)->started_at_ms == 45 && other.get_job(3)->started_at_ms == 179);
+    for (double speed : {0.0, -1.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        CHECK(tuned.validate_config(1, 40, {speed}) == Error::invalid_argument);
+        CHECK(tuned.apply_config(1, 40, {speed}) == Error::invalid_argument);
+    }
+    CHECK(tuned.apply_config(1, 39, {2}) == Error::invalid_argument);
+    CHECK(tuned.apply_config(1, 40, {1e-30}) == Error::overflow);
+    CHECK(tuned.apply_config(1, 67, {2}) == Error::already_ready && tuned.capture() == adjusted);
+    auto corrupt = adjusted;
+    corrupt.jobs.front().completed_ms = 67;
+    CHECK(!tuned.restore(corrupt, 3) && tuned.capture() == adjusted);
+    corrupt = adjusted;
+    corrupt.jobs.back().revision = UINT64_MAX - 1;
+    CHECK(tuned.restore(corrupt, 3));
+    CHECK(tuned.apply_config(1, 40, {2}) == Error::overflow && tuned.capture() == corrupt);
+    auto late = original;
+    for (auto& job : late.jobs) job.started_at_ms += UINT64_MAX - 211;
+    CHECK(tuned.restore(late, 3));
+    CHECK(tuned.apply_config(1, UINT64_MAX - 201, {0.5}) == Error::overflow && tuned.capture() == late);
+
     const auto first = queue.prepare_cancel(1, 1, 30);
     const auto middle = queue.prepare_cancel(2, 1, 30);
     CHECK(first && middle && first.value.items().front().quantity == 6);

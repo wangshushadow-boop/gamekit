@@ -18,11 +18,24 @@ public:
     World(const World&) = delete;
     World& operator=(const World&) = delete;
 
+    [[nodiscard]] WorldConfig config() const noexcept { return config_; }
+    [[nodiscard]] virtual Error validate_config(const WorldConfig& config) const = 0;
+
+    // 仅调整查询预算。已加载时先准备新工作区，网格和版本保持不变。
+    [[nodiscard]] Error apply_config(WorldConfig config) {
+        if (const auto e = validate_config(config); e != Error::none) return e;
+        if (mesh_ && config.max_nodes != config_.max_nodes) {
+            if (const auto e = bind(*mesh_, config); e != Error::none) return e;
+        }
+        config_ = config;
+        return Error::none;
+    }
+
     [[nodiscard]] virtual Result<MeshPtr> bake(Geometry geometry, const BuildConfig& config = {}) const = 0;
 
     [[nodiscard]] Error load(MeshPtr mesh) {
         if (!mesh) return Error::invalid_argument;
-        if (const auto e = bind(*mesh); e != Error::none) return e;
+        if (const auto e = bind(*mesh, config_); e != Error::none) return e;
         mesh_ = std::move(mesh);
         revision_ = next_revision_.fetch_add(1, std::memory_order_relaxed);
         return Error::none;
@@ -48,9 +61,10 @@ protected:
 
 private:
     // 后端只在新查询工作区就绪后切换。失败时必须继续使用原网格。
-    virtual Error bind(const Mesh& mesh) = 0;
+    virtual Error bind(const Mesh& mesh, const WorldConfig& config) = 0;
 
     inline static std::atomic<std::uint64_t> next_revision_{1};
+    WorldConfig config_;
     MeshPtr mesh_;
     std::uint64_t revision_ = 0;
 };

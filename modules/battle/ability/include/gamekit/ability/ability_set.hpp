@@ -3,6 +3,7 @@
 #include "activation.hpp"
 #include "grant.hpp"
 #include "snapshot.hpp"
+#include <optional>
 
 namespace gamekit::ability {
 class AbilitySet {
@@ -14,6 +15,9 @@ public:
     AbilitySet& operator=(AbilitySet&&) noexcept = default;
 
     bool grant(const AbilityGrant& grant);
+    [[nodiscard]] std::optional<AbilityDefinition> config(std::string_view id) const;
+    [[nodiscard]] Error validate_config(const AbilityDefinition& definition) const noexcept;
+    [[nodiscard]] Error apply_config(AbilityDefinition definition);
     bool revoke(std::string_view id, SourceId source);
     std::size_t revoke_by_source(SourceId source);
 

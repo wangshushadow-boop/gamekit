@@ -28,6 +28,23 @@ int main(){
     for(auto hz:{0u,50u}){
         try{Clock invalid(hz,hz?0:4);return 1;}catch(const std::invalid_argument&){}
     }
+    Clock tuned(25,4);
+    CHECK(tuned.advance(20).backlog_ms==20);
+    const auto original=tuned.config();
+    for(auto invalid:std::initializer_list<ClockConfig>{{0,1},{40,0},{50,1},{100,2}}){
+        CHECK(!tuned.validate_config(invalid)&&!tuned.apply_config(invalid));
+        CHECK(tuned.config()==original&&tuned.capture().backlog_ms==20);
+    }
+    const ClockConfig faster{40,2};
+    CHECK(tuned.validate_config(faster)&&tuned.config()==original);
+    CHECK(tuned.apply_config(faster)&&tuned.config()==faster);
+    Clock resumed(40,2);
+    CHECK(resumed.restore(tuned.capture())&&resumed.advance(5).steps==1);
+    const auto catch_up=tuned.advance(35);
+    CHECK(catch_up.steps==2&&catch_up.dropped_ms==5);
+    CHECK(tuned.apply_config(original)&&tuned.capture().dropped_ms==5);
+    CHECK(tuned.advance(120).steps==3);
+
     Clock source(50,4),restored(50,4);
     CHECK(source.advance(15).steps==0);
     CHECK(restored.restore(source.capture()));

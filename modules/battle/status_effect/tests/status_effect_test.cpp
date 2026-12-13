@@ -38,6 +38,11 @@ int main() {
     const auto first = a.apply(independent);
     const auto second = a.apply(independent);
     CHECK(first && second > first);
+    const auto duplicates = a.capture();
+    auto merged = a.config(2);
+    CHECK(merged);
+    merged->policy = StackPolicy::refresh;
+    CHECK(!a.validate_config(*merged) && !a.apply_config(*merged) && a.capture() == duplicates);
     events.clear();
     CHECK(a.advance(.3, &events) && events.size() == 8);
     CHECK(events[4].kind == EventKind::tick && events[5].kind == EventKind::tick);
@@ -72,4 +77,40 @@ int main() {
     CHECK(a.remove_by_effect(5) == 1 && a.stacks(id) == 2);
     a.clear(&events);
     CHECK(!a.tags() && events.size() == 1 && events[0].instance_id == id);
+
+    // 同一效果的来源和时长各自独立，调参须保留每个实例的倒计时和层数。
+    EffectSet effects;
+    const EffectDefinition aura{6, 4, 1, 2, StackPolicy::stack, 3};
+    const auto short_id = effects.apply(aura, 7);
+    CHECK(short_id && effects.advance(.5));
+    auto permanent = aura;
+    permanent.duration_s = 0;
+    const auto long_id = effects.apply(permanent, 8);
+    CHECK(long_id && effects.apply(permanent, 8) == long_id && effects.apply(permanent, 8) == long_id);
+    CHECK(effects.apply({7, 0, 0, 1}));
+    const auto before = effects.capture();
+    auto rules = effects.config(6);
+    CHECK(rules && !effects.config(99));
+    rules->tags = 4;
+    rules->max_stacks = 2;
+    CHECK(!effects.validate_config(*rules) && !effects.apply_config(*rules));
+    rules->max_stacks = 5;
+    rules->period_s = .75;
+    CHECK(!effects.validate_config(*rules) && !effects.apply_config(*rules));
+    rules->period_s = std::numeric_limits<double>::infinity();
+    CHECK(!effects.validate_config(*rules) && !effects.apply_config(*rules));
+    rules->period_s = 2;
+    CHECK(effects.validate_config(*rules) && effects.capture() == before);
+    CHECK(effects.apply_config(*rules) && effects.config(6) == rules && effects.tags() == 5);
+    auto expected = before;
+    expected.instances[0].definition = rules->definition(4);
+    expected.instances[1].definition = rules->definition(0);
+    CHECK(effects.capture() == expected && b.restore(expected));
+    events.clear();
+    CHECK(effects.advance(2.5, &events) && events.size() == 3);
+    CHECK(events[0].offset_s == .5 && events[1].offset_s == 1 && events[2].offset_s == 2.5);
+    CHECK(!effects.apply(aura, 7) && effects.apply(rules->definition(0), 8) == long_id);
+    CHECK(effects.stacks(long_id) == 4);
+    rules->id = 99;
+    CHECK(!effects.validate_config(*rules) && !effects.apply_config(*rules));
 }

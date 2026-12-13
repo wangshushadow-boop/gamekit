@@ -74,6 +74,37 @@ bool AbilitySet::grant(const AbilityGrant& grant) {
     return true;
 }
 
+std::optional<AbilityDefinition> AbilitySet::config(std::string_view id) const {
+    if (const auto* a = find(id)) return a->definition;
+    return std::nullopt;
+}
+
+Error AbilitySet::validate_config(const AbilityDefinition& d) const noexcept {
+    if (!d.valid()) return Error::invalid_argument;
+    const auto* a = find(d.id);
+    if (!a) return Error::not_granted;
+    // 已启动的时钟保持剩余秒数，不能通过换组绕过冷却或通过降上限丢弃充能进度。
+    const auto group = a->definition.cooldown_group;
+    if ((group && group != d.cooldown_group && state_.shared_cooldowns.at(group) > 0) ||
+        a->cooldown_remaining_s > d.cooldown_s || a->recharge_remaining_s > d.recharge_s ||
+        a->charges > d.max_charges || (a->charges == d.max_charges && a->recharge_remaining_s > 0))
+        return Error::invalid_argument;
+    return Error::none;
+}
+
+Error AbilitySet::apply_config(AbilityDefinition d) {
+    if (const auto error = validate_config(d); error != Error::none) return error;
+    auto& a = *std::ranges::find_if(state_.abilities, [&](const auto& row) { return row.definition.id == d.id; });
+    const bool regroup = a.definition.cooldown_group != d.cooldown_group;
+    if (regroup && d.cooldown_group) state_.shared_cooldowns.try_emplace(d.cooldown_group, 0);
+    // 满层时提高上限，从下一层开始计时，不立即补满。
+    if (a.charges < d.max_charges && !a.recharge_remaining_s) a.recharge_remaining_s = d.recharge_s;
+    a.definition = std::move(d);
+    if (regroup) prune(state_);
+    token_.reset();
+    return Error::none;
+}
+
 bool AbilitySet::revoke(std::string_view id, SourceId source) {
     for (auto& a : state_.abilities) {
         if (a.definition.id != id || !std::erase(a.sources, source)) continue;

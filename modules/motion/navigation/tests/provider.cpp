@@ -1,12 +1,18 @@
 #include "gamekit/navigation/navigation.hpp"
+#include <stdexcept>
 
 namespace gamekit::navigation {
 namespace {
-// 只验证宿主工厂、网格切换和版本契约。此目标不链接 Recast。
+// 验证宿主工厂、查询预算和网格版本契约。此目标不链接 Recast。
 struct Plane final : Mesh {};
 
 class PlaneWorld final : public World {
-    Error bind(const Mesh& candidate) override {
+    Error validate_config(const WorldConfig& config) const override {
+        return config.max_nodes ? Error::none : Error::invalid_argument;
+    }
+    Error bind(const Mesh& candidate, const WorldConfig& config) override {
+        // 模拟校验成功，但新工作区分配失败。
+        if (config.max_nodes > 4096) return Error::out_of_memory;
         return dynamic_cast<const Plane*>(&candidate) ? Error::none : Error::incompatible_mesh;
     }
     Result<MeshPtr> bake(Geometry, const BuildConfig&) const override {
@@ -26,12 +32,17 @@ class PlaneWorld final : public World {
 };
 }
 
-std::unique_ptr<World> make_world(const WorldConfig&) { return std::make_unique<PlaneWorld>(); }
+std::unique_ptr<World> make_world(const WorldConfig& config) {
+    auto world = std::make_unique<PlaneWorld>();
+    if (world->apply_config(config) != Error::none) throw std::invalid_argument("invalid node budget");
+    return world;
+}
 }
 
 int main() {
     using namespace gamekit::navigation;
     auto a = make_world(), b = make_world();
+    if (a->apply_config({32}) != Error::none || a->config().max_nodes != 32) return 9;
     if (a->revision() || a->is_current({}) || a->find_path({}, {}).error != Error::no_mesh) return 5;
     if (a->rebuild({}) != Error::none || b->load(a->mesh()) != Error::none) return 1;
     const auto path = a->find_path({0,1,0}, {1,1,2});
@@ -40,6 +51,10 @@ int main() {
     // 后端拒绝新网格后，原网格、路径和另一个世界都必须保持有效。
     struct ForeignMesh final : Mesh {};
     const auto shared = a->mesh();
+    if (a->validate_config({8192}) != Error::none || a->apply_config({8192}) != Error::out_of_memory ||
+        a->config().max_nodes != 32 || !a->is_current(path.value) || a->mesh() != shared) return 10;
+    if (a->apply_config({64}) != Error::none || a->config().max_nodes != 64 ||
+        b->config().max_nodes != 4096 || !a->is_current(path.value)) return 11;
     const auto other = b->find_path({0,1,0}, {1,1,2});
     if (!other || a->load(std::make_shared<ForeignMesh>()) != Error::incompatible_mesh) return 6;
     if (a->mesh() != shared || !a->is_current(path.value) || !a->reachable({}, {}).value) return 7;
