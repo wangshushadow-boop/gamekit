@@ -2,28 +2,6 @@
 
 `modules/` 提供可跨游戏、跨引擎复用的 C++20 模块。**模块提供能力，游戏决定何时、如何使用。**
 
-## 分类目录
-
-源码按 `modules/<分类>/<模块名>/` 组织。模块名在整个仓库内唯一，分类只用于查找源码。例如 `motion/vehicle/` 仍通过 `#include <gamekit/vehicle/vehicle.hpp>` 和 `gamekit::vehicle` 接入。根工程的构建产物位于 `build/<构建目录>/modules/<模块名>/`。
-
-| 目录 | 用途 | 模块 |
-| --- | --- | --- |
-| [`runtime/`](runtime/) | 实体与运行调度 | `actor`、`simulation`、`spawn`、`interest`、`significance`、`reservation` |
-| [`motion/`](motion/) | 空间与运动 | `spatial`、`movement`、`navigation`、`physics`、`vehicle` |
-| [`behavior/`](behavior/) | 感知与交互 | `ai`、`perception_memory`、`interaction`、`dialogue` |
-| [`battle/`](battle/) | 动作与战斗 | `ability`、`action`、`status_effect`、`combat` |
-| [`progression/`](progression/) | 角色与成长 | `character`、`needs`、`profession`、`research` |
-| [`world/`](world/) | 世界与环境 | `terrain`、`weather`、`environment`、`growth`、`population` |
-| [`industry/`](industry/) | 建设与生产 | `placement`、`construction`、`destruction`、`energy`、`production`、`logistics` |
-| [`items/`](items/) | 物品与装备 | `inventory`、`equipment`、`loot` |
-| [`trade/`](trade/) | 经济与交易 | `economy`、`market`、`contract` |
-| [`activities/`](activities/) | 任务与活动 | `quest`、`objective`、`instance`、`world_event` |
-| [`community/`](community/) | 组织与社交 | `organization`、`faction`、`reputation`、`territory`、`access_control`、`social`、`mail` |
-
-## 跨模块事务
-
-[Integration](integration/README.md) 包含 `loadouts` 与 `trade`。它们依赖多个基础模块，由[仓库级集成测试](../tests/README.md)验证。上表 51 个独立模块不依赖这一层。
-
 ## 设计原则
 
 | 原则 | 约束 |
