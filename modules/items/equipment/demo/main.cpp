@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
 #endif
     EquipmentManager manager;
     using E = EquipmentError;
-    if (manager.configure(std::move(layout)) != E::none ||
+    if (manager.apply_config(std::move(layout)) != E::none ||
         manager.register_template(definition, "weapon") != E::none ||
         manager.attach(1) != E::none ||
         manager.change(1, 0, Operation::equip, {42, definition.item_definition_id}) != E::none) return 1;

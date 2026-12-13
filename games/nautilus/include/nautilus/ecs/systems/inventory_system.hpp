@@ -61,11 +61,11 @@ public:
 
     const GearCatalog& catalog()const noexcept{return catalog_;}
     size_t gear_count()const noexcept{return catalog_.size();}
-    bool valid_item(std::string_view id)const{return bool(inventory_.get_definition(id));}
-    std::string item_display_name(std::string_view id)const{return inventory_.get_definition(id).value.name;}
+    bool valid_item(std::string_view id)const{return bool(inventory_.config(id));}
+    std::string item_display_name(std::string_view id)const{return inventory_.config(id).value.name;}
     int gear_index(std::string_view definition)const noexcept{return catalog_.index(definition);}
     std::string_view gear_name(uint32_t index)const{return catalog_.at(index).definition_id;}
-    std::string gear_display_name(uint32_t index)const{return inventory_.get_definition(gear_name(index)).value.name;}
+    std::string gear_display_name(uint32_t index)const{return inventory_.config(gear_name(index)).value.name;}
     uint32_t gear_slot(uint32_t gear) const noexcept{return gear_slots_[gear];}
     uint64_t worn_item_for(ActorId actor,uint32_t slot)const noexcept;
     uint32_t item_gear_for(ActorId actor,uint64_t item)const;

@@ -46,6 +46,42 @@ int main() {
     CHECK(custom.get_snapshot(unit).value.effective_attributes.at("power")==9);
     CHECK(custom.get_snapshot(unit).value.resources.at("battery")==5);
     CHECK(!custom.restore(save,&restore_error)&&restore_error==CharacterError::duplicate_id);
+
+    // 修改模板时保留已有等级、修正和资源，扩容不补充，缩容按最终值夹紧。
+    CHECK(custom.config("missing").error==CharacterError::unknown_template);
+    CHECK(custom.set_modifier(unit,{"pack","capacity",ModifierOperation::add,1})==CharacterError::none);
+    auto next=custom.config(robot.id).value;
+    next.attributes.set("capacity",12);
+    next.growth.set("power",3);
+    CHECK(custom.validate_config(next)==CharacterError::none);
+    CHECK(custom.config(robot.id).value.attributes.at("capacity")==9);
+    CHECK(custom.get_snapshot(unit).value.effective_attributes.at("power")==9);
+    CHECK(custom.apply_config(next)==CharacterError::none);
+    const auto expanded=custom.get_snapshot(unit).value;
+    CHECK(expanded.level==4&&expanded.effective_attributes.at("power")==12);
+    CHECK(expanded.effective_attributes.at("capacity")==13&&expanded.resources.at("battery")==5);
+    CHECK(custom.create(43,robot.id)==CharacterError::none);
+    CHECK(custom.get_snapshot(43).value.resources.at("battery")==12);
+    next.attributes.set("capacity",3);
+    CHECK(custom.apply_config(next)==CharacterError::none);
+    CHECK(custom.get_snapshot(unit).value.resources.at("battery")==4);
+    CHECK(custom.get_snapshot(43).value.resources.at("battery")==3);
+    CHECK(expanded.resources.at("battery")==5);
+
+    // 后一个角色成长后属性为负时，前一个角色的候选值也必须丢弃。
+    CHECK(custom.set_level(43,5)==CharacterError::none);
+    next.attributes.set("capacity",2);
+    next.growth.set("power",-1);
+    CHECK(custom.validate_config(next)==CharacterError::invalid_argument);
+    CHECK(custom.apply_config(next)==CharacterError::invalid_argument);
+    CHECK(custom.config(robot.id).value.attributes.at("capacity")==3);
+    CHECK(custom.get_snapshot(unit).value.resources.at("battery")==4);
+    CHECK(custom.get_snapshot(43).value.resources.at("battery")==3);
+    next=custom.config(robot.id).value;
+    next.resources.at("battery").vital=false;
+    CHECK(custom.apply_config(next)==CharacterError::invalid_argument);
+    CHECK(custom.config(robot.id).value.resources.at("battery").vital);
+
     CHECK(manager.register_template(definition)==CharacterError::none);
     CHECK(manager.register_template(definition)==CharacterError::duplicate_template);
     constexpr CharacterId id=42;

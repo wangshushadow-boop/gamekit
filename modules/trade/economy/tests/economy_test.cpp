@@ -39,15 +39,28 @@ int main(){
     }catch(int){}
     CHECK(m.settle({5,"market.basic","bread",ECONOMY_BUY,3,{p,1},{s,2}},[&](const Record&){
         CHECK(m.deposit(6,p,1)==ECONOMY_INVALID_ARGUMENT);
+        CHECK(m.apply_config(market)==ECONOMY_INVALID_ARGUMENT);
         CHECK(m.balance(p).value==100&&m.ledger().size()==4);
         return false;
     })==ECONOMY_DELIVERY_REJECTED);
     CHECK(settle(m,3,true)==0&&deliveries==1&&m.balance(p).value==85);
-    auto next=market;
-    for(auto& q:next.quotes)q.buy_price_minor+=7;
-    CHECK(!m.replace_market(next,true)&&m.quote("market.basic","bread",ECONOMY_BUY,1).value.unit_price_minor==5);
-    CHECK(!m.replace_market(next)&&m.quote("market.basic","bread",ECONOMY_BUY,1).value.unit_price_minor==12);
-    CHECK(m.replace_market({1,"market.basic","silver",{{"bread",3,1}}})==ECONOMY_UNKNOWN_CURRENCY);
+    auto current=m.config(market.id);
+    CHECK(current&&current.value.quotes.size()==1);
+    auto& next=current.value;
+    next.quotes.front().buy_price_minor=12;
+    CHECK(m.validate_config(next)==ECONOMY_OK);
+    CHECK(m.quote(market.id,"bread",ECONOMY_BUY,1).value.unit_price_minor==5);
+    CHECK(m.apply_config(next)==ECONOMY_OK);
+    CHECK(m.quote(market.id,"bread",ECONOMY_BUY,1).value.unit_price_minor==12);
+    auto invalid=market;
+    invalid.quotes.push_back({"bread",3,1});
+    CHECK(m.validate_config(invalid)==ECONOMY_INVALID_ARGUMENT);
+    CHECK(m.apply_config(invalid)==ECONOMY_INVALID_ARGUMENT);
+    CHECK(m.apply_config({1,market.id,"silver",{{"bread",3,1}}})==ECONOMY_UNKNOWN_CURRENCY);
+    CHECK(m.apply_config({1,"other","gold",{{"bread",3,1}}})==ECONOMY_UNKNOWN_MARKET);
+    CHECK(m.config("other").error==ECONOMY_UNKNOWN_MARKET);
+    CHECK(m.quote(market.id,"bread",ECONOMY_BUY,1).value.unit_price_minor==12);
+    CHECK(m.balance(p).value==85&&m.balance(s).value==515&&m.ledger().size()==5);
     CHECK(settle(m,3,true)==0&&deliveries==1);
     CHECK(settle(m,4,true)==ECONOMY_REQUEST_CONFLICT);
     EconomyManager restored;

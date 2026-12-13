@@ -10,14 +10,13 @@ InventoryError InventoryManager::register_template(ItemDefinition d) {
     return E::none;
 }
 
-InventoryError InventoryManager::replace_template(ItemDefinition d, bool validate_only) {
-    auto it = definitions_.find(d.id);
+InventoryError InventoryManager::prepare_config(const ItemDefinition& d, WeightChanges* weights) const {
+    const auto it = definitions_.find(d.id);
     if (!valid_definition(d) || it == definitions_.end() || d.category != it->second.category)
         return E::invalid_argument;
 
-    // 只重算受影响的容器，全部满足新限制后再发布定义和重量。
-    std::vector<std::pair<InventorySnapshot*, std::uint64_t>> weights;
-    for (auto& [id, bag] : inventories_) {
+    // 预检无需保存结果，提交时暂存受影响的容器重量，全部通过后统一写入。
+    for (const auto& [id, bag] : inventories_) {
         auto total = bag.weight_g;
         for (const auto& item : bag.items) {
             if (item.definition_id != d.id) continue;
@@ -27,16 +26,24 @@ InventoryError InventoryManager::replace_template(ItemDefinition d, bool validat
             if (amount > bag.max_weight_g - total) return E::weight_limit;
             total += amount;
         }
-        if (total != bag.weight_g) weights.emplace_back(&bag, total);
-    }
-    if (!validate_only) {
-        it->second = std::move(d);
-        for (const auto& [bag, total] : weights) bag->weight_g = total;
+        if (weights && total != bag.weight_g) weights->emplace_back(id, total);
     }
     return E::none;
 }
 
-Result<ItemDefinition> InventoryManager::get_definition(std::string_view id) const {
+InventoryError InventoryManager::validate_config(const ItemDefinition& d) const {
+    return prepare_config(d, nullptr);
+}
+
+InventoryError InventoryManager::apply_config(ItemDefinition d) {
+    WeightChanges weights;
+    if (const auto error = prepare_config(d, &weights); error != E::none) return error;
+    definitions_.at(d.id) = std::move(d);
+    for (const auto& [id, total] : weights) inventories_.at(id).weight_g = total;
+    return E::none;
+}
+
+Result<ItemDefinition> InventoryManager::config(std::string_view id) const {
     auto it = definitions_.find(std::string(id));
     if (it == definitions_.end()) return {E::unknown_definition};
     return {E::none, it->second};
@@ -49,6 +56,35 @@ Result<InventoryId> InventoryManager::create(std::uint32_t max_slots, std::uint6
     inventories_.emplace(id, InventorySnapshot{id, max_slots, max_weight_g, 0, {}});
     ++next_inventory_id_;
     return {E::none, id};
+}
+
+Result<InventoryCapacity> InventoryManager::config(InventoryId id) const {
+    const auto it = inventories_.find(id);
+    if (it == inventories_.end()) return {E::invalid_inventory};
+    const auto& bag = it->second;
+    return {E::none, {id, bag.max_slots, bag.max_weight_g}};
+}
+
+InventoryError InventoryManager::validate_config(const InventoryCapacity& capacity) const {
+    const auto it = inventories_.find(capacity.id);
+    if (it == inventories_.end()) return E::invalid_inventory;
+    if (!capacity.max_slots || is_reserved(capacity.id)) return E::invalid_argument;
+    const auto& bag = it->second;
+    if (bag.weight_g > capacity.max_weight_g) return E::weight_limit;
+    // 格位不连续，缩容时必须检查实际占用的格号。
+    if (capacity.max_slots < bag.max_slots) {
+        for (const auto& item : bag.items)
+            if (item.slot_index >= capacity.max_slots) return E::slots_full;
+    }
+    return E::none;
+}
+
+InventoryError InventoryManager::apply_config(InventoryCapacity capacity) {
+    if (const auto error = validate_config(capacity); error != E::none) return error;
+    auto& bag = inventories_.at(capacity.id);
+    bag.max_slots = capacity.max_slots;
+    bag.max_weight_g = capacity.max_weight_g;
+    return E::none;
 }
 
 InventoryError InventoryManager::destroy_container(InventoryId id, bool reserved) {

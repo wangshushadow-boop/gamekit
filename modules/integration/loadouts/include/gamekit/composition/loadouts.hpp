@@ -32,8 +32,12 @@ public:
         : characters_(characters), inventories_(inventories) {}
     Loadouts(const Loadouts&) = delete;
     Loadouts& operator=(const Loadouts&) = delete;
-    bool configure(equipment::Layout layout,bool validate_only=false);
-    EquipmentError replace_template(EquipmentDefinition definition,bool validate_only);
+    [[nodiscard]] equipment::Layout config() const { return gear_.config(); }
+    [[nodiscard]] auto config(const std::string& item_definition_id) const { return gear_.config(item_definition_id); }
+    [[nodiscard]] EquipmentError validate_config(const equipment::Layout& layout) const;
+    [[nodiscard]] EquipmentError apply_config(equipment::Layout layout);
+    [[nodiscard]] EquipmentError validate_config(const EquipmentDefinition& definition) const;
+    [[nodiscard]] EquipmentError apply_config(EquipmentDefinition definition);
     EquipmentError register_template(EquipmentDefinition definition);
     EquipmentError attach(character::CharacterId character_id, inventory::InventoryId inventory_id);
     EquipmentError detach(character::CharacterId character_id); // 必须先卸下全部装备
@@ -46,6 +50,7 @@ public:
     EquipmentError unequip_to(character::CharacterId id,std::uint32_t slot,inventory::InventoryId bag,std::uint32_t target=UINT32_MAX);
     bool empty() const noexcept { return loadouts_.empty(); }
 private:
+    bool update_modifiers(const EquipmentDefinition& next, bool validate_only) const;
     struct Binding { inventory::InventoryId bag; inventory::InventoryId storage_id = 0; };
     EquipmentError change(character::CharacterId id, std::uint32_t slot, inventory::ItemId incoming,
                           equipment::Operation operation,inventory::InventoryId bag=0,std::uint32_t target=UINT32_MAX);

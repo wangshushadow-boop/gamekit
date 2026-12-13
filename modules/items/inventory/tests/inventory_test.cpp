@@ -96,6 +96,39 @@ int main(){
     CHECK(m.get_snapshot(q).value.items.back().id==bread_id&&m.get_snapshot(tiny).value.items.empty());
     CHECK(m.move_item(q,bread_id,p,8)==E::slots_full);
     CHECK(m.get_snapshot(q).value.items.back().slot_index==1);
+    // 容量缩减不能挤占已有格位；扩容后可直接使用新增容量。
+    {
+        InventoryManager bags;
+        CHECK(bags.register_template(bread)==E::none);
+        const auto bag=bags.create(5,500).value;
+        const auto reserved=bags.create_reserved(1,500).value;
+        CHECK(bags.add_at(bag,"bread",2,3)==E::none);
+        const auto original=bags.get_snapshot(bag).value.items.front();
+        const auto watermark=bags.next_item_id();
+        CHECK(bags.config(InventoryId{0}).error==E::invalid_inventory);
+        const auto rejected=[&](InventoryCapacity capacity,E error){
+            CHECK(bags.validate_config(capacity)==error);
+            CHECK(bags.apply_config(capacity)==error);
+        };
+        rejected({0,1,500},E::invalid_inventory);
+        rejected({reserved,2,600},E::invalid_argument);
+        rejected({bag,0,500},E::invalid_argument);
+        rejected({bag,3,600},E::slots_full);
+        rejected({bag,6,399},E::weight_limit);
+        auto capacity=bags.config(bag).value;
+        CHECK(capacity.id==bag && capacity.max_slots==5 && capacity.max_weight_g==500);
+        CHECK(bags.config(reserved).value.max_slots==1);
+        capacity.max_slots=4;
+        capacity.max_weight_g=400;
+        CHECK(bags.validate_config(capacity)==E::none && bags.config(bag).value.max_slots==5);
+        CHECK(bags.apply_config(capacity)==E::none);
+        CHECK(bags.add_at(bag,"bread",1,4)==E::invalid_argument && bags.add(bag,"bread",1)==E::weight_limit);
+        CHECK(bags.apply_config(InventoryCapacity{bag,6,600})==E::none);
+        CHECK(bags.next_item_id()==watermark && bags.add_at(bag,"bread",1,5)==E::none);
+        const auto after=bags.get_snapshot(bag).value;
+        const auto* retained=after.find_item(original.id);
+        CHECK(after.weight_g==600 && retained && retained->slot_index==3 && retained->quantity==2);
+    }
     // 跨容器先填满已有堆，剩余整堆保留原编号，不额外发号。
     {
         InventoryManager bags;
@@ -125,13 +158,28 @@ int main(){
         CHECK(bags.get_snapshot(right).value.items.front().slot_index==1);
         CHECK(bags.destroy_reserved(storage)==E::none);
 
-        auto heavier=bread;
-        heavier.unit_weight_g=400;
-        CHECK(bags.replace_template(heavier,false)==E::weight_limit);
-        CHECK(bags.get_definition("bread").value.unit_weight_g==200);
-        heavier.unit_weight_g=300;
-        CHECK(bags.replace_template(heavier,true)==E::none && bags.get_snapshot(left).value.weight_g==5200);
-        CHECK(bags.replace_template(heavier,false)==E::none && bags.get_snapshot(left).value.weight_g==7800);
+        // 预检和提交都要检查所有容器，失败不得改写任何堆或重量。
+        const auto watermark=bags.next_item_id();
+        CHECK(bags.config("missing").error==E::unknown_definition);
+        auto updated=bags.config("bread").value;
+        updated.category="other";
+        CHECK(bags.validate_config(updated)==E::invalid_argument && bags.apply_config(updated)==E::invalid_argument);
+        updated.category=bread.category;
+        updated.max_stack=19;
+        CHECK(bags.validate_config(updated)==E::incompatible_items && bags.apply_config(updated)==E::incompatible_items);
+        updated.max_stack=25;
+        updated.unit_weight_g=400;
+        CHECK(bags.validate_config(updated)==E::weight_limit && bags.apply_config(updated)==E::weight_limit);
+        updated.unit_weight_g=300;
+        CHECK(bags.validate_config(updated)==E::none);
+        CHECK(bags.config("bread").value.unit_weight_g==200 && bags.config("bread").value.max_stack==20);
+        CHECK(bags.get_snapshot(left).value.weight_g==5200 && bags.get_snapshot(right).value.weight_g==3400);
+        CHECK(bags.apply_config(updated)==E::none);
+        CHECK(bags.get_snapshot(left).value.weight_g==7800 && bags.get_snapshot(right).value.weight_g==5100);
+        CHECK(bags.add(right,"bread",8)==E::none);
+        const auto after=bags.get_snapshot(right).value;
+        CHECK(after.weight_g==7500 && after.items.size()==1 && after.items.front().quantity==25);
+        CHECK(after.items.front().id==first && after.items.front().slot_index==1 && bags.next_item_id()==watermark);
     }
 
     // 固定随机种子验证拆分、合并与转移不增发物品。

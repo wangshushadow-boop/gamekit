@@ -79,7 +79,7 @@ inventory_error inventory_get_items(const inventory_context* c,inventory_id id,u
         std::vector<inventory_item_snapshot> rows;
         rows.reserve(r.value.items.size());
         for(const auto& i:r.value.items) {
-            auto d=c->manager.get_definition(i.definition_id);
+            auto d=c->manager.config(i.definition_id);
             if(!d)return code(d.error);
             inventory_item_snapshot row{};
             row.id=i.id; row.slot_index=i.slot_index; row.quantity=i.quantity; row.max_stack=d.value.max_stack; row.unit_weight_g=d.value.unit_weight_g;

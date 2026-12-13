@@ -47,7 +47,9 @@ void EconomySystem::release_wallet(uint64_t wallet){
     require(economy_.destroy_wallet(wallet)==ECONOMY_OK,"destroy actor wallet");
 }
 void EconomySystem::apply_prices(const std::filesystem::path& root,bool validate_only){
-    require(economy_.replace_market(load_shop(root),validate_only)==ECONOMY_OK,"市场与现有钱包币种不符");
+    auto market=load_shop(root);
+    const auto result=validate_only?economy_.validate_config(market):economy_.apply_config(std::move(market));
+    require(result==ECONOMY_OK,"市场与现有钱包币种不符");
 }
 
 uint32_t EconomySystem::trade_actor(InventorySystem& inventory,ActorId actor,uint64_t wallet,uint32_t action){

@@ -47,7 +47,8 @@ eq::Layout load_slots(const std::filesystem::path& path){
 
 void InventorySystem::apply_template(const std::filesystem::path& root,const std::filesystem::path& path,const CombatGeometry& geometry,bool validate_only){
     if(path=="config/items/equipment/slots.yaml"){
-        require(equipment_.configure(load_slots(root/path),validate_only),"槽位规则与已有装备不相容");
+        auto layout=load_slots(root/path);
+        require((validate_only?equipment_.validate_config(layout):equipment_.apply_config(std::move(layout)))==gamekit::composition::EquipmentError::none,"槽位规则与已有装备不相容");
     }else if(path=="config/items/equipment/catalog.yaml"){
         auto next=GearCatalog::load(root);
         require(next.size()==catalog_.size(),"gear count");
@@ -62,17 +63,17 @@ void InventorySystem::apply_template(const std::filesystem::path& root,const std
         auto index=catalog_.index(next.id);
         if(index>=0)require(next.max_stack==1&&path.filename()==catalog_.at(index).item_file,"gear item");
         else require(next.id=="nautilus_"+path.stem().string(),"item identity");
-        require(inventory_.replace_template(std::move(next),validate_only)==E::none,"新物品定义与现有堆叠、背包重量上限或类别不相容");
+        require((validate_only?inventory_.validate_config(next):inventory_.apply_config(std::move(next)))==E::none,"新物品定义与现有堆叠、背包重量上限或类别不相容");
     }else{
         require(path.parent_path()=="config/items/equipment","equipment path");
         auto next=value(eq::load_template(root/path));const auto index=catalog_.index(next.item_definition_id);
         require(index>=0&&path.filename()==catalog_.at(index).equipment_file,"gear identity");
-        require(equipment_.replace_template(std::move(next),validate_only)==gamekit::composition::EquipmentError::none,"装备标识、槽位或修正值与现有穿戴状态不相容");
+        require((validate_only?equipment_.validate_config(next):equipment_.apply_config(std::move(next)))==gamekit::composition::EquipmentError::none,"装备标识、槽位或修正值与现有穿戴状态不相容");
     }
     if(!validate_only)++revision_;
 }
 void InventorySystem::load_templates(const std::filesystem::path& root){
-    require(equipment_.configure(load_slots(root/"config/items/equipment/slots.yaml")),"槽位规则无效");
+    require(equipment_.apply_config(load_slots(root/"config/items/equipment/slots.yaml"))==gamekit::composition::EquipmentError::none,"槽位规则无效");
     // 家园目录直接引用背包定义；作物、配方产物和套件均随配置加载。
     std::unordered_set<std::string> loaded;
     const auto load_item = [&](const std::string& id) {
@@ -85,7 +86,7 @@ void InventorySystem::load_templates(const std::filesystem::path& root){
     for (const auto* id : {"nautilus_berry", "nautilus_seed", "nautilus_wood", "nautilus_stone"}) load_item(id);
     for (const auto& building : config_.home.buildings) {
         load_item(building.kit_item());
-        const auto item = value(inventory_.get_definition(building.kit_item()));
+        const auto item = value(inventory_.config(building.kit_item()));
         require(item.category == "building" || item.category == "furniture", "套件物品必须属于建筑或家具类别");
     }
     catalog_=GearCatalog::load(root);
@@ -260,7 +261,7 @@ std::vector<uint64_t> InventorySystem::preferred_bags(ActorId actor,std::string_
     const auto bags=bags_for(actor);
     std::vector<uint64_t> order(bags.begin(),bags.end());
     // 优先未满的同种堆，再尝试其余背包；同优先级保持玩家顺序。
-    const auto d=value(inventory_.get_definition(item));
+    const auto d=value(inventory_.config(item));
     std::stable_partition(order.begin(),order.end(),[&](auto bag){
         return value(inventory_.get_snapshot(bag)).can_stack(d);
     });
@@ -494,7 +495,7 @@ uint32_t InventorySystem::craft(ActorId actor,const gamekit::production::Product
 }
 nautilus_player_item InventorySystem::item_view(uint64_t id,std::string_view definition,uint32_t quantity,
     int32_t slot,int32_t bag_index,uint32_t cell) const{
-    const auto d=value(inventory_.get_definition(definition));
+    const auto d=value(inventory_.config(definition));
     nautilus_player_item row{};
     row.id=id;row.quantity=quantity;row.slot=slot;row.bag_index=bag_index;row.slot_index=cell;
     const int gear=gear_index(definition);

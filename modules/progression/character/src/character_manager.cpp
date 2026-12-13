@@ -27,20 +27,37 @@ CharacterError CharacterManager::register_template(CharacterDefinition definitio
     return definitions_.try_emplace(std::move(id),std::move(definition)).second?E::none:E::duplicate_template;
 }
 
-CharacterError CharacterManager::replace_template(CharacterDefinition definition,bool validate_only){
-    auto it=definitions_.find(definition.id);
+Result<CharacterDefinition> CharacterManager::config(std::string_view id) const {
+    const auto it=definitions_.find(std::string(id));
+    if(it==definitions_.end())return {E::unknown_template};
+    return {E::none,it->second};
+}
+
+CharacterError CharacterManager::prepare_config(const CharacterDefinition& definition,
+                                                std::vector<CharacterState>* pending) const {
+    const auto it=definitions_.find(definition.id);
     if(it==definitions_.end())return E::unknown_template;
     if(!valid_definition(definition)||it->second.resources!=definition.resources)return E::invalid_argument;
-    std::vector<CharacterState> pending;
     for(const auto& state:states_){
         if(state.definition!=&it->second)continue;
-        auto& next=pending.emplace_back(state);
+        auto next=state;
         if(recalculate(next,definition)!=E::none)return E::invalid_argument;
+        if(pending)pending->push_back(std::move(next));
     }
-    if(!validate_only){
-        it->second=std::move(definition);
-        for(auto& next:pending)*find(next.id)=std::move(next);
-    }
+    return E::none;
+}
+
+CharacterError CharacterManager::validate_config(const CharacterDefinition& definition) const {
+    return prepare_config(definition,nullptr);
+}
+
+CharacterError CharacterManager::apply_config(CharacterDefinition definition){
+    std::vector<CharacterState> pending;
+    const auto error=prepare_config(definition,&pending);
+    if(error!=E::none)return error;
+    // 原位更新模板，所有角色仍指向同一地址。
+    definitions_.at(definition.id)=std::move(definition);
+    for(auto& next:pending)*find(next.id)=std::move(next);
     return E::none;
 }
 

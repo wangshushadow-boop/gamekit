@@ -5,7 +5,7 @@ using namespace gamekit::equipment;
 int main(){
     using E=EquipmentError;
     EquipmentManager g;
-    if(g.configure({{"drive",{"motor"}}})!=E::none||
+    if(g.apply_config({{"drive",{"motor"}}})!=E::none||
        g.register_template({1,"engine","motor","drive",{}},"motor")!=E::none)return 1;
     constexpr uint64_t n=100000;
     for(uint64_t i=1;i<=n;++i)if(g.attach(i)!=E::none)return 1;

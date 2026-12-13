@@ -36,27 +36,39 @@ E translate(IE error) {
     }
 }
 }
-bool Loadouts::configure(equipment::Layout layout, bool validate_only) {
-    return gear_.configure(std::move(layout), validate_only) == CoreError::none;
+EquipmentError Loadouts::validate_config(const equipment::Layout& layout) const {
+    return translate(gear_.validate_config(layout));
+}
+EquipmentError Loadouts::apply_config(equipment::Layout layout) {
+    return translate(gear_.apply_config(std::move(layout)));
 }
 EquipmentError Loadouts::register_template(EquipmentDefinition d){
-    auto item=inventories_.get_definition(d.item_definition_id);
+    auto item=inventories_.config(d.item_definition_id);
     if(!item)return E::unknown_definition;
     if(item.value.max_stack!=1)return E::incompatible_slot;
     return translate(gear_.register_template(std::move(d),item.value.category));
 }
-EquipmentError Loadouts::replace_template(EquipmentDefinition d, bool validate_only) {
-    return translate(gear_.replace_template(std::move(d), validate_only, [&](const EquipmentDefinition& next) {
-        std::vector<character::ModifierUpdate> updates;
-        for (const auto& [id, loadout] : loadouts_) {
-            const auto row = gear_.get_loadout(id);
-            for (std::size_t slot = 0; slot < row.size(); ++slot) {
-                if (row[slot].item_definition_id != next.item_definition_id) continue;
-                updates.push_back(modifiers_for(id, loadout.storage_id, slot, &next));
-                break;
-            }
+// 配装规则与角色属性一起预检，任意穿戴者不兼容时整批拒绝。
+bool Loadouts::update_modifiers(const EquipmentDefinition& next, bool validate_only) const {
+    std::vector<character::ModifierUpdate> updates;
+    for (const auto& [id, loadout] : loadouts_) {
+        const auto row = gear_.get_loadout(id);
+        for (std::size_t slot = 0; slot < row.size(); ++slot) {
+            if (row[slot].item_definition_id != next.item_definition_id) continue;
+            updates.push_back(modifiers_for(id, loadout.storage_id, slot, &next));
+            break;
         }
-        return characters_.replace_modifiers_batch(updates, validate_only) == CE::none;
+    }
+    return characters_.replace_modifiers_batch(updates, validate_only) == CE::none;
+}
+EquipmentError Loadouts::validate_config(const EquipmentDefinition& definition) const {
+    return translate(gear_.validate_config(definition, [this](const auto& next) {
+        return update_modifiers(next, true);
+    }));
+}
+EquipmentError Loadouts::apply_config(EquipmentDefinition definition) {
+    return translate(gear_.apply_config(std::move(definition), [this](const auto& next) {
+        return update_modifiers(next, false);
     }));
 }
 EquipmentError Loadouts::attach(character::CharacterId id,inventory::InventoryId bag) {

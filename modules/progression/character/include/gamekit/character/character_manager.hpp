@@ -24,7 +24,9 @@ public:
     CharacterManager& operator=(const CharacterManager&)=delete;
 
     CharacterError register_template(CharacterDefinition definition);
-    CharacterError replace_template(CharacterDefinition definition,bool validate_only);
+    [[nodiscard]] Result<CharacterDefinition> config(std::string_view id) const;
+    [[nodiscard]] CharacterError validate_config(const CharacterDefinition& definition) const;
+    [[nodiscard]] CharacterError apply_config(CharacterDefinition definition);
     CharacterError create(CharacterId id,std::string_view definition_id,std::string_view faction={});
     CharacterError create_batch(std::span<const CharacterId> ids,std::string_view definition_id,
                                 std::string_view faction={});
@@ -68,6 +70,7 @@ private:
     CharacterState* find(CharacterId id);
     const CharacterState* find(CharacterId id) const;
     CharacterError insert(CharacterState state);
+    CharacterError prepare_config(const CharacterDefinition& definition,std::vector<CharacterState>* pending) const;
     static CharacterError recalculate(CharacterState& state,const CharacterDefinition& definition);
     static CharacterError commit(CharacterState& state,CharacterState next);
 

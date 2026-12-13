@@ -5,6 +5,7 @@
 #include <memory>
 #include <span>
 #include <utility>
+#include <vector>
 
 namespace gamekit::inventory {
 // 单一写入方。管理器间只允许共享发号序列，不能复制库存所有权。
@@ -18,10 +19,14 @@ public:
     InventoryManager& operator=(InventoryManager&&) noexcept = default;
 
     InventoryError register_template(ItemDefinition definition);
-    InventoryError replace_template(ItemDefinition definition, bool validate_only);
-    Result<ItemDefinition> get_definition(std::string_view id) const;
+    [[nodiscard]] Result<ItemDefinition> config(std::string_view id) const;
+    [[nodiscard]] InventoryError validate_config(const ItemDefinition& definition) const;
+    [[nodiscard]] InventoryError apply_config(ItemDefinition definition);
 
     Result<InventoryId> create(std::uint32_t max_slots, std::uint64_t max_weight_g);
+    [[nodiscard]] Result<InventoryCapacity> config(InventoryId bag) const;
+    [[nodiscard]] InventoryError validate_config(const InventoryCapacity& capacity) const;
+    [[nodiscard]] InventoryError apply_config(InventoryCapacity capacity);
     InventoryError destroy(InventoryId bag);
     Result<InventorySnapshot> get_snapshot(InventoryId bag) const;
     bool contains_item(ItemId item) const noexcept;
@@ -59,6 +64,8 @@ public:
 
 private:
     class Transaction;
+    using WeightChanges = std::vector<std::pair<InventoryId, std::uint64_t>>;
+    InventoryError prepare_config(const ItemDefinition& definition, WeightChanges* weights) const;
     InventoryError insert_at(InventoryId bag, ItemId item, std::string_view definition,
                              std::uint32_t quantity, std::uint32_t slot);
     InventoryError destroy_container(InventoryId id, bool reserved);

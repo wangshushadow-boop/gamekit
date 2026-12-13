@@ -110,7 +110,7 @@ void CharacterDomain::apply_rules(const std::filesystem::path& root,const std::s
     if(parent=="config/actors/characters"){
         auto candidate=ch::load_template(root/path);
         if(!candidate||!valid_role(candidate.value)||candidate.value.id!="nautilus_"+std::filesystem::path(path).stem().string()||
-           characters_.replace_template(std::move(candidate.value),validate_only)!=ch::CharacterError::none)
+           (validate_only?characters_.validate_config(candidate.value):characters_.apply_config(std::move(candidate.value)))!=ch::CharacterError::none)
             throw std::runtime_error("角色模板无效");
     }else if(parent=="config/items/definitions"||parent=="config/items/equipment"){
         inventory_.apply_template(root,path,CombatGeometry::load(root),validate_only);

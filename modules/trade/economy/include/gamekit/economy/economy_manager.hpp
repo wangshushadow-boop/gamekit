@@ -16,7 +16,10 @@ public:
 
     Error register_currency(CurrencyId id);
     Error register_market(MarketDefinition market);
-    Error replace_market(MarketDefinition market, bool validate_only = false);
+    // 调价仅更新已登记市场的报价，保留币种和历史成交记录。
+    [[nodiscard]] Result<MarketDefinition> config(std::string_view id) const;
+    [[nodiscard]] Error validate_config(const MarketDefinition& market) const;
+    [[nodiscard]] Error apply_config(MarketDefinition market);
     Result<Price> quote(std::string_view market, std::string_view item, std::uint32_t operation,
                         std::uint32_t quantity) const;
 

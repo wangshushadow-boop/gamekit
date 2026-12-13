@@ -19,10 +19,16 @@ public:
     EquipmentManager(const EquipmentManager&) = delete;
     EquipmentManager& operator=(const EquipmentManager&) = delete;
 
-    EquipmentError configure(Layout layout, bool validate_only = false);
+    [[nodiscard]] Layout config() const { return layout_; }
+    [[nodiscard]] EquipmentError validate_config(const Layout& layout) const;
+    [[nodiscard]] EquipmentError apply_config(Layout layout);
     std::size_t slot_count() const noexcept { return layout_.size(); }
+
     EquipmentError register_template(EquipmentDefinition definition, std::string category);
-    EquipmentError replace_template(EquipmentDefinition definition, bool validate_only, const Update& update = {});
+    [[nodiscard]] Result<EquipmentDefinition> config(const std::string& item_definition_id) const;
+    // 校验回调仅检查外部修正，提交回调须原子更新外部状态。
+    [[nodiscard]] EquipmentError validate_config(const EquipmentDefinition& definition, const Update& check = {}) const;
+    [[nodiscard]] EquipmentError apply_config(EquipmentDefinition definition, const Update& update = {});
 
     EquipmentError attach(OwnerId owner);
     EquipmentError detach(OwnerId owner);

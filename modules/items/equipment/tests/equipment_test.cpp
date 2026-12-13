@@ -7,8 +7,8 @@ int main(){
     EquipmentManager g,restored;
     EquipmentDefinition panel{1,"solar","panel","roof",{{"power",ModifierOperation::add,3}}};
     for(auto* m:{&g,&restored}){
-        CHECK(m->configure({{"roof",{"solar"}},{"roof",{"antenna"}}})==E::invalid_argument);
-        CHECK(m->configure({{"roof",{"solar"}},{"mast",{"antenna"}}})==E::none);
+        CHECK(m->apply_config({{"roof",{"solar"}},{"roof",{"antenna"}}})==E::invalid_argument);
+        CHECK(m->apply_config({{"roof",{"solar"}},{"mast",{"antenna"}}})==E::none);
         CHECK(m->register_template(panel,"antenna")==E::incompatible_slot);
         CHECK(m->register_template(panel,"solar")==E::none);
     }
@@ -20,14 +20,36 @@ int main(){
     try{g.change(10,0,Operation::swap,{2,"panel"},[](auto,auto)->bool{throw 1;});return 1;}catch(int){}
     CHECK(g.get_loadout(10)[0].item==1);
     CHECK(g.change(20,0,Operation::equip,{2,"panel"})==E::none);
-    CHECK(g.configure({{"roof",{"wood"}},{"mast",{"antenna"}}})==E::incompatible_slot);
+    const auto equipped=g.capture();
+    CHECK(g.apply_config({{"roof",{"wood"}},{"mast",{"antenna"}}})==E::incompatible_slot);
+    CHECK(g.validate_config({{"mast",{"antenna"}},{"roof",{"solar"}}})==E::incompatible_slot);
+    auto layout=g.config();
+    CHECK(layout.front().categories.front()=="solar");
+    layout.front().categories.push_back("wind");
+    EquipmentDefinition turbine{1,"wind","turbine","roof",{}};
+    CHECK(g.validate_config(layout)==E::none);
+    CHECK(g.register_template(turbine,"wind")==E::incompatible_slot);
+    CHECK(g.apply_config(layout)==E::none);
+    CHECK(g.register_template(turbine,"wind")==E::none);
+    CHECK(g.capture()==equipped);
+
+    CHECK(g.config("unknown").error==E::unknown_definition);
+    auto next=g.config("panel").value;
+    next.modifiers.front().value=5;
+    int calls=0;
+    auto check=[&](const EquipmentDefinition& d){++calls;return d.modifiers.front().value==5;};
+    CHECK(g.validate_config(next,check)==E::none&&calls==1);
+    CHECK(g.apply_config(next,[](const auto&){return false;})==E::rejected);
+    CHECK(g.config("panel").value.modifiers.front().value==3);
+    CHECK(g.apply_config(next,check)==E::none&&calls==2);
+    next.slot="mast";
+    CHECK(g.apply_config(next,check)==E::invalid_argument&&calls==2);
+    CHECK(g.capture()==equipped);
     CHECK(g.change(10,0,Operation::swap)==E::invalid_item);
     CHECK(g.change(10,0,Operation::unequip,{3,"panel"})==E::invalid_item);
     CHECK(g.change(10,0,Operation::swap,{3,"panel"},[](ItemId old,const EquipmentDefinition* d){
-        return old==1 && d && d->modifiers.front().value==3;
+        return old==1 && d && d->slot=="roof" && d->modifiers.front().value==5;
     })==E::none);
-    CHECK(g.configure({{"mast",{"antenna"}},{"roof",{"solar"}}},true)==E::incompatible_slot);
-    CHECK(g.configure({{"roof",{"solar"}},{"mast",{"antenna"}}},true)==E::none);
     auto saved=g.capture();
     saved.owners.at(20)=saved.owners.at(10);
     EquipmentError restore_error{};

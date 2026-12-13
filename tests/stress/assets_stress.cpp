@@ -22,7 +22,7 @@ int main(int argc,char** argv){
     CHECK(bags.register_template({1,"ore","矿石","material",count,10})==IE::none);
     composition::Loadouts gear(actors,bags);
     constexpr uint32_t hand=0;
-    CHECK(gear.configure({{"main_hand",{"tool"}}}));
+    CHECK(gear.apply_config(equipment::Layout{{"main_hand",{"tool"}}})==EE::none);
     CHECK(gear.register_template({1,"work","glove","main_hand",{{"yield",equipment::ModifierOperation::add,3}}})==EE::none);
     economy::EconomyManager market;
     CHECK(!market.register_currency("token"));

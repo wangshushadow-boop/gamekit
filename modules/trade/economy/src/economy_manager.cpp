@@ -13,12 +13,23 @@ Error EconomyManager::register_market(MarketDefinition market) {
     return markets_.try_emplace(market.id, std::move(market)).second ? ECONOMY_OK : ECONOMY_DUPLICATE;
 }
 
-Error EconomyManager::replace_market(MarketDefinition market, bool validate_only) {
+Result<MarketDefinition> EconomyManager::config(std::string_view id) const {
+    const auto it = markets_.find(std::string(id));
+    if (it == markets_.end()) return {ECONOMY_UNKNOWN_MARKET};
+    return {ECONOMY_OK, it->second};
+}
+
+Error EconomyManager::validate_config(const MarketDefinition& market) const {
     if (ledger_.delivering_ || !valid_market(market)) return ECONOMY_INVALID_ARGUMENT;
-    auto it = markets_.find(market.id);
+    const auto it = markets_.find(market.id);
     if (it == markets_.end()) return ECONOMY_UNKNOWN_MARKET;
     if (it->second.currency_id != market.currency_id) return ECONOMY_UNKNOWN_CURRENCY;
-    if (!validate_only) it->second = std::move(market);
+    return ECONOMY_OK;
+}
+
+Error EconomyManager::apply_config(MarketDefinition market) {
+    if (const auto error = validate_config(market)) return error;
+    markets_.at(market.id).quotes = std::move(market.quotes);
     return ECONOMY_OK;
 }
 

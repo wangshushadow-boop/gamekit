@@ -13,7 +13,7 @@ int main(){
         if(c.register_template(d)!=character::CharacterError::none)return 1;
         using IE=inventory::InventoryError;using E=composition::EquipmentError;
         constexpr uint32_t hand=0;using O=equipment::ModifierOperation;
-        if(!e.configure({{"main_hand",{"weapon"}}}))return 1;
+        if(e.apply_config(equipment::Layout{{"main_hand",{"weapon"}}})!=E::none)return 1;
         if(i.register_template({1,"iron","铁剑","weapon",1,1500})!=IE::none||
            i.register_template({1,"steel","钢剑","weapon",1,2000})!=IE::none||
            e.register_template({1,"eq.iron","iron","main_hand",{{"attack",O::add,8}}})!=E::none||

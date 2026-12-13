@@ -45,7 +45,7 @@ int32_t gear_configure(gear_context* c, const gear_slot* slots, uint32_t count) 
                 entry.categories.emplace_back(slot.categories[k]);
             }
         }
-        return g.configure(std::move(layout));
+        return g.apply_config(std::move(layout));
     });
 }
 
@@ -68,7 +68,7 @@ int32_t gear_load_layout(gear_context* c, const char* path) {
     if (!path || !*path) return GEAR_INVALID_ARGUMENT;
     return guard(c, [&](auto& g) {
         auto rules = load_layout(std::filesystem::u8path(path));
-        return rules ? g.configure(std::move(rules.value)) : rules.error;
+        return rules ? g.apply_config(std::move(rules.value)) : rules.error;
     });
 }
 

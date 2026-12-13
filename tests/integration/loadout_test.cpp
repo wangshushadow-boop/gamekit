@@ -14,7 +14,7 @@ int main(){
     inventory::InventoryManager bags;
     composition::Loadouts eq(characters,bags);
     const equipment::Layout layout{{"main_hand",{"weapon","tool"}},{"head",{"armor"}}};
-    CHECK(eq.configure(layout));
+    CHECK(eq.apply_config(layout)==E::none);
     character::CharacterDefinition d;d.id="soldier";d.name="士兵";d.attributes.set("attack",12);d.attributes.set("defense",5);
     CHECK(characters.register_template(d)==character::CharacterError::none);
     using IE=inventory::InventoryError;
@@ -40,7 +40,7 @@ int main(){
     CHECK(characters.destroy(id)==character::CharacterError::invalid_state);
     CHECK(bags.destroy(bag)==IE::invalid_argument);
     composition::Loadouts other_manager(characters,bags);
-    CHECK(other_manager.configure(layout));
+    CHECK(other_manager.apply_config(layout)==E::none);
     CHECK(other_manager.attach(id,bag)==E::already_attached);
     CHECK(characters.create(other_character,"soldier")==character::CharacterError::none);
     CHECK(other_manager.attach(other_character,bag)==E::already_attached);
@@ -56,12 +56,13 @@ int main(){
     CHECK(eq.equip(id,head,iron)==E::incompatible_slot);
     CHECK(eq.equip(id,hand,iron)==E::none && attack()==20);
     equipment::EquipmentDefinition updated{1,"eq.iron","iron_sword","main_hand",{{"attack",O::add,9}}};
-    CHECK(eq.replace_template(updated,true)==E::none&&attack()==20);
-    CHECK(eq.replace_template(updated,false)==E::none&&attack()==21);
+    CHECK(eq.validate_config(updated)==E::none&&attack()==20);
+    CHECK(eq.apply_config(updated)==E::none&&attack()==21);
     updated.modifiers.front().attribute="unknown";
-    CHECK(eq.replace_template(updated,false)==E::character_rejected&&attack()==21);
+    CHECK(eq.validate_config(updated)==E::character_rejected&&attack()==21);
+    CHECK(eq.apply_config(updated)==E::character_rejected&&attack()==21);
     updated.modifiers.front()={"attack",O::add,8};
-    CHECK(eq.replace_template(updated,false)==E::none&&attack()==20);
+    CHECK(eq.apply_config(updated)==E::none&&attack()==20);
     CHECK(item_id("iron_sword")==0 && eq.get_loadout(id).value.slots[hand].item==iron);
     CHECK(eq.equip(id,hand,steel)==E::slot_occupied);
     CHECK(bags.add(bag,"bread",1)==IE::none);

@@ -13,7 +13,7 @@ bool accepts(const Layout& layout, const EquipmentDefinition& d, const std::stri
 }
 }
 
-EquipmentError EquipmentManager::configure(Layout layout, bool validate_only) {
+EquipmentError EquipmentManager::validate_config(const Layout& layout) const {
     if (!valid_layout(layout)) return E::invalid_argument;
     // 已绑定时，槽位索引还关联外部修正来源，禁止重新排序。
     if (!owners_.empty() &&
@@ -21,7 +21,12 @@ EquipmentError EquipmentManager::configure(Layout layout, bool validate_only) {
         return E::incompatible_slot;
     for (const auto& [id, entry] : definitions_)
         if (!accepts(layout, entry.definition, entry.category)) return E::incompatible_slot;
-    if (!validate_only) layout_ = std::move(layout);
+    return E::none;
+}
+
+EquipmentError EquipmentManager::apply_config(Layout layout) {
+    if (auto e = validate_config(layout); e != E::none) return e;
+    layout_ = std::move(layout);
     return E::none;
 }
 
@@ -36,14 +41,26 @@ EquipmentError EquipmentManager::register_template(EquipmentDefinition d, std::s
     return E::none;
 }
 
-EquipmentError EquipmentManager::replace_template(EquipmentDefinition d, bool validate_only, const Update& update) {
+Result<EquipmentDefinition> EquipmentManager::config(const std::string& item_definition_id) const {
+    const auto it = definitions_.find(item_definition_id);
+    if (it == definitions_.end()) return {E::unknown_definition};
+    return {E::none, it->second.definition};
+}
+
+EquipmentError EquipmentManager::validate_config(const EquipmentDefinition& d, const Update& check) const {
     const auto it = definitions_.find(d.item_definition_id);
     if (!valid_definition(d) || it == definitions_.end()) return E::invalid_argument;
-    auto& current = it->second.definition;
+    const auto& current = it->second.definition;
     if (d.id != current.id || d.slot != current.slot) return E::invalid_argument;
+    return check && !check(d) ? E::rejected : E::none;
+}
+
+EquipmentError EquipmentManager::apply_config(EquipmentDefinition d, const Update& update) {
+    if (auto e = validate_config(d); e != E::none) return e;
+    auto& current = definitions_.at(d.item_definition_id).definition;
     if (update && !update(d)) return E::rejected;
     static_assert(std::is_nothrow_move_assignable_v<EquipmentDefinition>);
-    if (!validate_only) current = std::move(d);
+    current = std::move(d);
     return E::none;
 }
 

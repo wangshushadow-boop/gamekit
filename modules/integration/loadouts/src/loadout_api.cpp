@@ -26,9 +26,9 @@ equipment_context* equipment_create_context(character_context* c,inventory_conte
     try {
         auto context = std::make_unique<equipment_context>(*characters, *inventories);
         // 示例 C 面板保留固定的七槽数据布局。
-        if (!context->manager.configure({{"main_hand", {"weapon", "tool"}}, {"off_hand", {"weapon", "armor"}},
+        if (context->manager.apply_config(gamekit::equipment::Layout{{"main_hand", {"weapon", "tool"}}, {"off_hand", {"weapon", "armor"}},
                 {"head", {"armor"}}, {"chest", {"armor"}}, {"legs", {"armor"}}, {"feet", {"armor"}},
-                {"ring", {"accessory"}}})) return nullptr;
+                {"ring", {"accessory"}}}) != gamekit::composition::EquipmentError::none) return nullptr;
         return context.release();
     } catch (...) { return nullptr; }
 }
