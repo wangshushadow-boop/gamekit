@@ -34,6 +34,7 @@ struct BuildingDefinition {
     double radius_m{};
     std::optional<WarehouseDefinition> warehouse;
     std::optional<ProductionDefinition> production;
+    bool housing=false;
     FacilityCapability capability()const noexcept{
         return warehouse?FacilityCapability::storage:production?FacilityCapability::production:FacilityCapability::none;
     }

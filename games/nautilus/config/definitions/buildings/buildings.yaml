@@ -5,6 +5,7 @@ definitions: # 实体定义使用正整数编号，不超过 2147483647
     max_level: 1 # 等级上限，1 至 10
     upgrade_wood: 0 # 升级木材基数，件，乘当前等级
     upgrade_stone: 0 # 升级石料基数，件，乘当前等级
+    housing: false # 是否可安置居民，每个住宅构件提供一个床位，不能兼作仓库或生产设施。
     warehouse: null # 无仓储能力
     production: null # 无生产能力
   - id: facility # 可升级设施模板
@@ -28,6 +29,7 @@ definitions: # 实体定义使用正整数编号，不超过 2147483647
   - id: 2 # 小屋类型编号
     extends: furniture # 使用家具规则
     name: 小屋 # 显示名称
+    housing: true # 小屋可入住，已建住房的功能不能在线切换。
     kit_recipe: nautilus_cabin_kit # 即时制作一件套件的配方 ID
     radius_m: 1.25 # 占地半径，米，大于 0 且不超过 32
   - id: 3 # 仓库类型编号

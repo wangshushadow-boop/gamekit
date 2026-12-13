@@ -3,6 +3,7 @@
 
 namespace nautilus {
 void GameHost::advance_services(){
+    if(!services_->world_events_.advance(tick_))throw std::logic_error("事件时钟无法推进");
     if(!services_->law_enforcement_.advance(tick_))throw std::logic_error("治安时钟无法推进");
     if(!services_->diplomacy_.advance(tick_))throw std::logic_error("外交时钟无法推进");
 }

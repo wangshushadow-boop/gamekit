@@ -13,6 +13,9 @@
 #include "nautilus/business/industry/construction.hpp"
 #include "nautilus/business/expedition/dungeons.hpp"
 #include "nautilus/business/community/law_enforcement.hpp"
+#include "nautilus/business/civilization/population.hpp"
+#include "nautilus/business/industry/supply_networks.hpp"
+#include "nautilus/business/expedition/world_events.hpp"
 #include <yaml-cpp/yaml.h>
 
 namespace nautilus {
@@ -84,12 +87,40 @@ public:
     using Incident=business::community::law_enforcement::IncidentView;
     std::optional<Incident> report_invasion(const InstanceBinding& attacker,uint64_t planet,uint64_t incident);
     std::vector<Incident> reinforcements()const;
+    using Job=business::civilization::population::Assignment;
+    using Workforce=business::civilization::population::WorkforceView;
+    bool move_in(const InstanceBinding&,uint64_t resident,uint64_t home);
+    bool employ(const InstanceBinding&,uint64_t period,const std::vector<Job>&,uint64_t supplied,bool habitable);
+    std::optional<Workforce> settlement(uint64_t planet)const;
+    using Link=business::industry::supply_networks::Link;
+    using Offer=business::industry::supply_networks::Offer;
+    using Demand=business::industry::supply_networks::Demand;
+    using Supply=business::industry::supply_networks::SupplyView;
+    using Shipment=business::industry::supply_networks::Shipment;
+    bool connect(const InstanceBinding&,uint64_t revision,std::vector<Link>);
+    bool distribute(const InstanceBinding&,uint64_t period,const std::vector<Offer>&,const std::vector<Demand>&);
+    std::optional<Supply> supply(uint64_t facility)const;
+    std::optional<Shipment> dispatch(const InstanceBinding&,uint64_t destination,uint64_t period,int64_t load);
+    std::optional<Shipment> arrive(uint64_t id);
+    using Event=business::expedition::world_events::EventView;
+    using EventPlan=business::expedition::world_events::Plan;
+    using Contribution=business::expedition::world_events::Kind;
+    using Outcome=business::expedition::world_events::Outcome;
+    std::optional<Event> schedule_event(const EventPlan&);
+    std::optional<Event> event(uint64_t id,uint64_t round)const;
+    bool contribute(const InstanceBinding&,uint64_t id,uint64_t round,uint64_t fact,Contribution,uint64_t amount);
+    bool finish_event(uint64_t id,uint64_t round,Outcome);
+    std::vector<uint64_t> winners(uint64_t id,uint64_t round)const;
 private:
     friend class GameHost;
     uint64_t checkpoint_revision_=0;
     YAML::Node save()const;
     bool restore(const YAML::Node& snapshot);
     GameHost& host_;
+    business::civilization::population::Service population_;
+    business::industry::supply_networks::Service supply_networks_;
+    business::expedition::world_events::Service world_events_;
+    const class SurfaceScene* managed_surface(const InstanceBinding&)const;
     business::industry::construction::Service construction_;
     business::expedition::dungeons::Service dungeons_;
     business::community::law_enforcement::Service law_enforcement_;
