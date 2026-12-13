@@ -33,17 +33,23 @@ int main(int argc,char** argv){
     CHECK(!services.safety(*a,7,true,false)&&!host.abandon_planet(11,7));
     CHECK(host.advance_time(11)&&services.report_invasion(*b,7,100)==initial);
     CHECK(host.define_scene({2,SceneKind::dungeon,true}));
+    CHECK(host.define_scene({3,SceneKind::interior})&&host.create_instance(20,3)&&host.mount_instance(20,{1}));
+    CHECK(services.publish_venue({3,business::civilization::city_services::Kind::quests,{1,20},0,1,true}));
     CHECK(services.create_party(*a)&&services.create_party(*b));
     for(auto player:{11u,12u}){
         const uint64_t id=player+10;
         CHECK(host.create_instance(id,2)&&host.mount_instance(id,{1}));
-        CHECK(services.travel_party(host.online_players().at(player),services.membership(player)->revision,{1,id}));
+        const auto visitor=host.move_player(host.online_players().at(player),{1,20});
+        CHECK(visitor&&services.accept_challenge(*visitor,3,{1,id}));
+        CHECK(services.travel_party(*visitor,services.membership(player)->revision,{1,id}));
     }
     const auto one=host.online_players().at(11),two=host.online_players().at(12);
     const auto run=services.enter_challenge(one),other=services.enter_challenge(two);
     CHECK(run&&other);
-    CHECK(services.advance_challenge(one,run->generation,run->target,7));
-    CHECK(!services.advance_challenge(one,run->generation,run->target,7));
+    CHECK(host.dispatch_input(one,1,input::Move{{run->target==1?-1.:1.,0,0},{},0,0,0,1,true})==NAUTILUS_OK);
+    for(int i=0;i<15;++i)CHECK(host.update(20)==1);
+    CHECK(services.interact_challenge(one,run->generation,run->target));
+    CHECK(!services.interact_challenge(one,run->generation,run->target));
     CHECK(services.enter_challenge(two)==other);
     auto next=GameHost::restore(argv[1],host.save(),false);
     const auto back=next->attach_player(11,11,one.address);

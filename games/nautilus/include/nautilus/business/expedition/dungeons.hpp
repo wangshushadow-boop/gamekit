@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <vector>
 
 namespace YAML { class Node; }
@@ -20,17 +21,19 @@ struct ChallengeView {
     uint64_t party,instance,generation;
     uint32_t cleared;
     bool completed;
-    uint64_t target; // 左机关 1、右机关 2、首领 3，完成后为 0。
+    uint64_t target; // 左机关 1、右机关 2、封印核心 3，完成后为 0。
+    bool claimed; // 当前玩家本代奖励是否已领取。
+    Vec3 target_position()const;
     bool operator==(const ChallengeView&)const=default;
 };
 
 class Service {
 public:
-    // 宿主逐次核验当前副本绑定与队籍。重连不改变入场名单和挑战代次。
-    std::optional<ChallengeView> enter(const InstanceBinding&,const Party&,bool eligible=true);
+    // 主城受理时冻结队伍名单。入场、重连只读原有委托。
+    bool accept(InstanceAddress dungeon,const Party&);
     std::optional<ChallengeView> view(const InstanceBinding&,const Party&)const;
-    // 只接收场景已确认的机关或首领事实，编号在同队同代内唯一。
-    bool advance_challenge(const InstanceBinding&,const Party&,uint64_t generation,uint64_t target,uint64_t fact_id);
+    bool interact(const InstanceBinding&,const Party&,uint64_t generation,uint64_t target,Vec3 position);
+    bool claim(const InstanceBinding&,const Party&,uint64_t generation,const std::function<bool()>& deliver);
     bool reset(const InstanceBinding&,const Party&,uint64_t generation);
 
     bool references(uint64_t player)const;
@@ -45,8 +48,8 @@ private:
         gamekit::instance::Challenge challenge;
         std::vector<uint64_t> members;
         uint64_t mechanism;
-        std::vector<uint64_t> facts;
-        ChallengeView view()const;
+        std::set<uint64_t> claimed;
+        ChallengeView view(uint64_t player)const;
     };
     using Key=std::pair<uint64_t,uint64_t>; // 实例、队伍
     std::map<Key,Run> runs_;

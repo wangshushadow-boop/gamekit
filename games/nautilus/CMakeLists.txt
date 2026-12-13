@@ -311,6 +311,10 @@ if(BUILD_TESTING)
         add_test(NAME nautilus.scenario.${name} COMMAND nautilus_scenario_${name} "${DATA_DIR}")
         set_tests_properties(nautilus.scenario.${name} PROPERTIES LABELS "G1")
     endfunction()
+    # G1.1
+    nautilus_scenario(multiplayer_travel)
+    nautilus_scenario(voyage_exploration)
+    nautilus_scenario(city_challenge)
     # G1 场景注册结束
 
     add_executable(nautilus_actor_world_test tests/actor_world_test.cpp)

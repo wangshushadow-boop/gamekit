@@ -7,7 +7,7 @@
 namespace nautilus::business::expedition::dungeons {
 namespace {
 constexpr uint32_t stages=2;
-constexpr uint64_t boss=3;
+constexpr uint64_t seal=3;
 
 bool valid(const Party& party){
     const auto& members=party.members;
@@ -21,7 +21,7 @@ bool eligible_member(const InstanceBinding& binding,const Party& party){
         binding.generation&&valid(party)&&std::ranges::binary_search(party.members,binding.player_id);
 }
 
-// 布局版本 1。实例、队伍和代次共同决定机关位置，重连和恢复不重抽。
+// 实例、队伍和代次共同决定机关位置，重连和恢复不重抽。
 uint64_t mechanism(gamekit::instance::RunId run,uint64_t party){
     static const gamekit::spawn::SpawnPool gates(1,{{1,1},{2,1}},{{1,0}});
     std::seed_seq seed{run.instance,run.instance>>32,party,party>>32,run.generation,run.generation>>32};
@@ -30,45 +30,65 @@ uint64_t mechanism(gamekit::instance::RunId run,uint64_t party){
 }
 }
 
-ChallengeView Service::Run::view()const{
-    const auto id=challenge.run();
-    return {challenge.party(),id.instance,id.generation,challenge.cleared(),challenge.completed(),
-            challenge.completed()?0:challenge.cleared()?boss:mechanism};
+Vec3 ChallengeView::target_position()const{
+    if(!target)return {};
+    if(target==seal)return {0,0,-5};
+    return {target==1?-3.:3.,0,0};
 }
 
-std::optional<ChallengeView> Service::enter(const InstanceBinding& binding,const Party& party,bool eligible){
-    if(!eligible||!eligible_member(binding,party))return {};
-    const auto [universe,instance]=binding.address;
+ChallengeView Service::Run::view(uint64_t player)const{
+    const auto id=challenge.run();
+    return {challenge.party(),id.instance,id.generation,challenge.cleared(),challenge.completed(),
+            challenge.completed()?0:challenge.cleared()?seal:mechanism,claimed.contains(player)};
+}
+
+bool Service::accept(InstanceAddress dungeon,const Party& party){
+    const auto [universe,instance]=dungeon;
+    if(!universe||!instance||!valid(party))return false;
     const Key key{instance,party.id};
-    if(runs_.contains(key))return view(binding,party);
+    if(runs_.contains(key))return false;
     gamekit::instance::Challenge challenge(instance,stages);
-    if(!challenge.admit(challenge.run(),party.id,eligible))return {};
+    if(!challenge.admit(challenge.run(),party.id,true))return false;
     Run run{universe,challenge,party.members,mechanism(challenge.run(),party.id),{}};
-    return runs_.emplace(key,std::move(run)).first->second.view();
+    return runs_.emplace(key,std::move(run)).second;
 }
 
 std::optional<ChallengeView> Service::view(const InstanceBinding& binding,const Party& party)const{
     const auto it=runs_.find({binding.address.instance_id,party.id});
     if(it==runs_.end()||it->second.universe!=binding.address.universe_id||!eligible_member(binding,party)||
        !std::ranges::binary_search(it->second.members,binding.player_id))return {};
-    return it->second.view();
+    return it->second.view(binding.player_id);
 }
 
-bool Service::advance_challenge(const InstanceBinding& binding,const Party& party,uint64_t generation,
-                                uint64_t target,uint64_t fact_id){
+bool Service::interact(const InstanceBinding& binding,const Party& party,uint64_t generation,
+                       uint64_t target,Vec3 position){
     const auto state=view(binding,party);
-    if(!state||!fact_id||!target||target!=state->target)return false;
+    if(!state||!target||target!=state->target)return false;
+    // 每个目标在同一代只出现一次。只有到达一米范围内的队员可以触发。
+    const auto delta=sub(position,state->target_position());
+    if(!(dot(delta,delta)<=1.))return false;
     auto& run=runs_.at({state->instance,party.id});
-    if(std::ranges::find(run.facts,fact_id)!=run.facts.end())return false;
-    if(run.challenge.advance({state->instance,generation},party.id,state->cleared+1)==
-       gamekit::instance::AdvanceResult::rejected)return false;
-    run.facts.push_back(fact_id);
-    return true;
+    if(run.members!=party.members)return false;
+    return run.challenge.advance({state->instance,generation},party.id,state->cleared+1)!=
+           gamekit::instance::AdvanceResult::rejected;
+}
+
+bool Service::claim(const InstanceBinding& binding,const Party& party,uint64_t generation,
+                    const std::function<bool()>& deliver){
+    const auto state=view(binding,party);
+    if(!deliver||!state||state->generation!=generation||!state->completed||state->claimed)return false;
+    auto& claimed=runs_.at({state->instance,party.id}).claimed;
+    claimed.insert(binding.player_id);
+    if(deliver())return true;
+    claimed.erase(binding.player_id);
+    return false;
 }
 
 bool Service::reset(const InstanceBinding& binding,const Party& party,uint64_t generation){
     if(binding.player_id!=party.id||!view(binding,party))return false;
     auto& run=runs_.at({binding.address.instance_id,party.id});
+    // 没有交付的奖励保留在原代次，队长不能用重置冲掉队友的待领物品。
+    if(run.challenge.completed()&&run.claimed.size()!=run.members.size())return false;
     auto next=run.challenge;
     if(!next.reset({binding.address.instance_id,generation})||!next.admit(next.run(),party.id,true))return false;
     run={run.universe,next,party.members,mechanism(next.run(),party.id),{}};
@@ -102,8 +122,9 @@ YAML::Node Service::save()const{
         row["party"]=key.second;
         row["generation"]=run.challenge.run().generation;
         row["members"]=run.members;
-        row["layout_version"]=1;
-        row["facts"]=run.facts;
+        row["layout_version"]=2;
+        row["cleared"]=run.challenge.cleared();
+        row["claimed"]=std::vector<uint64_t>(run.claimed.begin(),run.claimed.end());
         rows.push_back(row);
     }
     return rows;
@@ -114,17 +135,20 @@ bool Service::restore(const YAML::Node& rows){
     Service candidate;
     try{
         for(const auto& row:rows){
-            if(!row.IsMap()||row.size()!=7||row["layout_version"].as<uint32_t>()!=1)return false;
+            if(!row.IsMap()||row.size()!=8||row["layout_version"].as<uint32_t>()!=2||!row["claimed"].IsSequence())return false;
             const auto universe=row["universe"].as<uint64_t>(),instance=row["instance"].as<uint64_t>();
             const auto generation=row["generation"].as<uint64_t>();
             Party party{row["party"].as<uint64_t>(),row["members"].as<std::vector<uint64_t>>()};
-            auto facts=row["facts"].as<std::vector<uint64_t>>();
-            if(!universe||!instance||!valid(party)||facts.size()>stages||
-               std::ranges::find(facts,0)!=facts.end()||std::ranges::adjacent_find(facts)!=facts.end())return false;
-            // 每关恰有一条事实，按顺序重建进度，不另存完成标记。
+            const auto cleared=row["cleared"].as<uint32_t>();
+            if(!universe||!instance||!valid(party))return false;
             gamekit::instance::Challenge challenge(instance,stages);
-            if(!challenge.restore({{instance,generation},stages,party.id,static_cast<uint32_t>(facts.size())}))return false;
-            Run run{universe,challenge,std::move(party.members),mechanism(challenge.run(),party.id),std::move(facts)};
+            if(!challenge.restore({{instance,generation},stages,party.id,cleared}))return false;
+            Run run{universe,challenge,std::move(party.members),mechanism(challenge.run(),party.id),{}};
+            for(const auto& value:row["claimed"]){
+                const auto player=value.as<uint64_t>();
+                if(!challenge.completed()||!std::ranges::binary_search(run.members,player)||
+                   !run.claimed.insert(player).second)return false;
+            }
             if(!candidate.runs_.emplace(Key{instance,party.id},std::move(run)).second)return false;
         }
     }catch(const YAML::Exception&){return false;}

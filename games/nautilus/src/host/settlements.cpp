@@ -55,24 +55,4 @@ std::optional<WorldServices::Shipment> WorldServices::arrive(uint64_t id){
     return supply_networks_.arrive(id,host_.tick_);
 }
 
-std::optional<WorldServices::Event> WorldServices::schedule_event(const EventPlan& plan){
-    return world_events_.schedule(host_.directory_,plan);
-}
-std::optional<WorldServices::Event> WorldServices::event(uint64_t id,uint64_t round)const{
-    return world_events_.view(id,round);
-}
-bool WorldServices::contribute(const InstanceBinding& who,uint64_t id,uint64_t round,uint64_t fact,
-                               Contribution kind,uint64_t amount){
-    if(!host_.writable_character(who))return false;
-    const auto active=event(id,round);
-    const auto& mount=host_.directory_.mounts().at(who.address.instance_id);
-    if(!active||mount.planet_id!=active->planet||mount.universe_id!=active->universe)return false;
-    return world_events_.record_contribution(id,round,fact,who.player_id,kind,amount);
-}
-bool WorldServices::finish_event(uint64_t id,uint64_t round,Outcome outcome){
-    return world_events_.finish(id,round,outcome);
-}
-std::vector<uint64_t> WorldServices::winners(uint64_t id,uint64_t round)const{
-    return world_events_.winners(id,round);
-}
 }

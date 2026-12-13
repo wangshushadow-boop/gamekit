@@ -75,6 +75,11 @@ std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterM
             if(actions.execution(b).kind!=AbilityKind::contact_charge)actions.clear_actor_actions(b);
         }
     }
+    const auto& order=b.spawn.order;
+    const bool boss=order&&order->duty==business::civilization::npc::Duty::boss;
+    if(out.damage>0&&a.player_controlled()&&(boss||(b.player_controlled()&&change.died)))
+        hits_.push_back({a.controller().player_id,b.controller().player_id,boss?order->id:0,
+                         boss?order->round:0,out.damage,change.died});
     if(change.died){actions.clear_actor_actions(b);b.reaction.clear_reactions();}
     return out;
 }

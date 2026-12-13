@@ -17,17 +17,45 @@ std::optional<business::expedition::dungeons::Party> WorldServices::challenge_pa
 std::optional<WorldServices::Challenge> WorldServices::enter_challenge(const InstanceBinding& who){
     const auto team=challenge_party(who);
     if(!team)return {};
-    auto view=dungeons_.enter(who,*team);
-    if(view)++checkpoint_revision_;
-    return view;
+    return dungeons_.view(who,*team);
 }
-bool WorldServices::advance_challenge(const InstanceBinding& who,uint64_t generation,uint64_t target,uint64_t fact){
+bool WorldServices::interact_challenge(const InstanceBinding& who,uint64_t generation,uint64_t target){
     const auto team=challenge_party(who);
-    return team&&dungeons_.advance_challenge(who,*team,generation,target,fact);
+    if(!team)return false;
+    const auto at=host_.character_location(who.character_id);
+    if(!at||!dungeons_.interact(who,*team,generation,target,std::get<CartesianPose>(at->placement).position))
+        return false;
+    ++checkpoint_revision_;
+    return true;
+}
+bool WorldServices::claim_challenge(const InstanceBinding& who,uint64_t generation){
+    auto* domain=host_.writable_character(who);
+    const auto team=membership(who.player_id);
+    if(!domain||!team||!team->party||host_.directory_.kind(who.address.instance_id)!=SceneKind::dungeon)return false;
+    // 领奖时队友可以离线，只复核本人的队籍、入场名单与代次。
+    const auto berry=host_.documents_.rules.at("items")["inventory"]["roles"]["berry"].as<std::string>();
+    if(!dungeons_.claim(who,{team->party,social_.party_members(team->party)},generation,[&]{
+        return domain->grant_item(who.character_id,berry,1);
+    }))return false;
+    ++checkpoint_revision_;
+    return true;
 }
 bool WorldServices::reset_challenge(const InstanceBinding& who,uint64_t generation){
     const auto team=challenge_party(who);
-    return team&&dungeons_.reset(who,*team,generation);
+    if(!team||!dungeons_.reset(who,*team,generation))return false;
+    ++checkpoint_revision_;
+    return true;
+}
+bool WorldServices::claim_event(const InstanceBinding& who,uint64_t id,uint64_t round){
+    auto* domain=host_.writable_character(who);
+    if(!domain)return false;
+    // 每点贡献兑换一枚金币，超过余额上限时保留领取资格。
+    const auto balance=domain->capture(who.character_id).gold;
+    if(!world_events_.claim(id,round,who.player_id,[&](uint64_t amount){
+        return amount<=UINT64_MAX-balance&&domain->settle_gold(who.character_id,balance,balance+amount);
+    }))return false;
+    ++checkpoint_revision_;
+    return true;
 }
 
 std::optional<WorldServices::Incident> WorldServices::report_invasion(const InstanceBinding& attacker,

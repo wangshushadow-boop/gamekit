@@ -15,6 +15,7 @@ struct UniverseConfig {
     uint32_t max_owned_planets=2;
     uint64_t purchase_price=10,declaration_wait_ticks=0;
     uint32_t line_capacity=128;
+    uint32_t boss_delay_ticks=0,boss_phase_ticks=0,minimum_credit=0,casino_fee=0;
     uint32_t police_delay_ticks=300,police_count=2,police_level=1,police_strength=1;
     bool allow_claim=true,allow_relocation=true,allow_abandon=true,allow_transfer=false;
     bool create_character_on_login=true,auto_claim_spawn=true,allow_cross_universe=false;

@@ -53,11 +53,12 @@ void GameHost::bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t planet_
     // 中心城直接挂在星系，和星球上的室内实例分开寻址。
     const auto city=next_id(directory_.instances()),hall=next_id(directory_.definitions());
     ensure(define_scene({hall,SceneKind::interior})&&create_instance(city,hall)&&mount_instance(city,{universe,0}));
+    services_->schedule_boss();
     using Kind=business::civilization::city_services::Kind;
     uint64_t venue=0;
     for(auto kind:{Kind::port,Kind::market,Kind::quests,Kind::property,Kind::bank,Kind::guild,
                    Kind::clinic,Kind::research,Kind::casino,Kind::exhibition})
-        ensure(services_->publish_venue({++venue,kind,{universe,city},0,1,true}));
+        ensure(services_->publish_venue({++venue,kind,{universe,city},kind==Kind::casino?rules_.config().casino_fee:0,1,true}));
 }
 void GameHost::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
     auto candidate=documents_;

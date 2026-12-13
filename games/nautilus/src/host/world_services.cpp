@@ -97,7 +97,8 @@ bool WorldServices::restore(const YAML::Node& snapshot){
     if(!law_enforcement_.advance(host_.tick_)||!law_enforcement_.valid_for(host_.directory_)||
        !dungeons_.valid_for(player,dungeon)||
        !construction_.valid_for(player,terraforming_,catalog))return false;
-    if(!quests_.valid_for(character,exploration_,[&](const auto& id){return host_.detached_.valid_item(id);})||
+    if(!quests_.valid_for(character,exploration_,[&](const auto& id){return host_.detached_.valid_item(id);},
+                         [&](const auto& id){return host_.detached_.tradable_stack(id);})||
        !space_travel_.valid_for(host_.directory_,vehicles_)||!terraforming_.valid_for(host_.directory_))return false;
     host_.scenes_.for_each_active([&](uint64_t id){
         if(host_.runtime(id).kind()==SceneKind::surface)restore_ground(host_.surface_scene(id));

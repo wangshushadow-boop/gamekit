@@ -1,5 +1,5 @@
 schema_version: 1 # 首领定义文件版本，必须为 1
-definitions: # 首领须在出生列表中显式引用才会生成
+definitions: # 事件首领由权威宿主按活动排期派驻到目标星球
   - id: shell_guardian # 首领稳定标识
     extends: nautilus_beast # 复用追击行为、冲撞能力和外观
     name: 硬壳守卫 # 显示名称

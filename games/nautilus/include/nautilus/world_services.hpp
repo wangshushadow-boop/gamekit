@@ -67,7 +67,10 @@ public:
     bool safety(const InstanceBinding&,uint64_t planet,bool enable,bool in_combat);
     bool delegate(const InstanceBinding&,uint64_t planet,uint64_t agent,Action,bool grant);
     using Quest=business::expedition::quests::QuestView;
-    bool accept_survey(const InstanceBinding&,uint64_t round,uint64_t target,QuestReward reward);
+    std::optional<Quest> accept_daily(const InstanceBinding&,uint64_t desk);
+    bool accept_survey(const InstanceBinding&,uint64_t round,uint64_t target,QuestReward reward,
+                       std::optional<business::expedition::quests::Sample> sample={});
+    bool deliver_sample(const InstanceBinding&,uint64_t round);
     std::optional<Quest> quest(uint64_t character,uint64_t round)const;
     bool claim_survey(const InstanceBinding&,uint64_t round);
     using Route=business::expedition::space_travel::RouteView;
@@ -89,7 +92,10 @@ public:
     std::optional<Building> building(uint64_t id)const;
     using Challenge=business::expedition::dungeons::ChallengeView;
     std::optional<Challenge> enter_challenge(const InstanceBinding&);
-    bool advance_challenge(const InstanceBinding&,uint64_t generation,uint64_t target,uint64_t fact);
+    bool accept_challenge(const InstanceBinding&,uint64_t venue,InstanceAddress dungeon);
+    bool interact_challenge(const InstanceBinding&,uint64_t generation,uint64_t target);
+    bool claim_challenge(const InstanceBinding&,uint64_t generation);
+    bool claim_event(const InstanceBinding&,uint64_t id,uint64_t round);
     bool reset_challenge(const InstanceBinding&,uint64_t generation);
     using Incident=business::community::law_enforcement::IncidentView;
     std::optional<Incident> report_invasion(const InstanceBinding& attacker,uint64_t planet,uint64_t incident);
@@ -114,6 +120,7 @@ public:
     using Contribution=business::expedition::world_events::Kind;
     using Outcome=business::expedition::world_events::Outcome;
     std::optional<Event> schedule_event(const EventPlan&);
+    std::optional<Event> current_event()const;
     std::optional<Event> event(uint64_t id,uint64_t round)const;
     bool contribute(const InstanceBinding&,uint64_t id,uint64_t round,uint64_t fact,Contribution,uint64_t amount);
     bool finish_event(uint64_t id,uint64_t round,Outcome);
@@ -175,6 +182,8 @@ private:
     GameHost& host_;
     business::industry::planetary_engineering::Service planetary_engineering_;
     business::civilization::offline::Service offline_;
+    void schedule_boss();
+    void collect_encounters(InstanceAddress);
     bool catch_up(uint64_t character);
     bool valid_engine(const EngineeringRequest&)const;
     using Relocation=business::industry::planetary_engineering::Relocation;

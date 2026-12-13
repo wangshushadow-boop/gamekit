@@ -33,6 +33,7 @@ int main(int argc,char** argv){
     const auto assigned=game->capture_planet(10);
     for(int i=0;i<10;++i)game.update(20);
     const auto moved=game->capture_planet(20);
+    CHECK(assigned.spawns.size()==5&&moved.spawns.size()==5);
     CHECK(angular(assigned.spawns[1].pose.p,moved.spawns[1].pose.p)>1e-6);
     CHECK(angular(assigned.spawns.back().pose.p,moved.spawns.back().pose.p)>1e-6);
     auto conflict=guard;conflict.target=12;

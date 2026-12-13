@@ -42,9 +42,10 @@ int main(int argc,char** argv){
     CHECK(restored.restore(YAML::Load(saved))&&!restored.claim(11,7,give)&&!restored.apply_fact(remote));
     const auto character=[](auto id){return id==11;};
     const auto valid_item=[&](const auto& id){return id==item;};
-    CHECK(restored.valid_for(character,discoveries,valid_item));
-    CHECK(!restored.valid_for(character,{},valid_item));
-    CHECK(!restored.valid_for(character,discoveries,[](const auto&){return false;}));
+    const auto invalid=[](const auto&){return false;};
+    CHECK(restored.valid_for(character,discoveries,valid_item,valid_item));
+    CHECK(!restored.valid_for(character,{},valid_item,valid_item));
+    CHECK(!restored.valid_for(character,discoveries,invalid,valid_item));
     auto bad=YAML::Load(saved);
     bad[1]["claimed"]=true;
     CHECK(!restored.restore(bad));
@@ -53,5 +54,41 @@ int main(int argc,char** argv){
     CHECK(!restored.restore(bad)&&YAML::Dump(restored.save())==saved);
     bad=YAML::Load(saved);
     bad[0]["facts"][0]=other.fact_id;
-    CHECK(restored.restore(bad)&&!restored.valid_for(character,discoveries,valid_item));
+    CHECK(restored.restore(bad)&&!restored.valid_for(character,discoveries,valid_item,valid_item));
+
+    quests::Service daily;
+    CHECK(daily.accept(11,7,1,reward)&&daily.apply_fact(wood));
+    const auto today=daily.accept_daily(11,1,reward);
+    CHECK(today&&today->round==8&&!daily.apply_fact(wood)&&daily.apply_fact(remote));
+    CHECK(daily.restore(YAML::Load(YAML::Dump(daily.save()))));
+    CHECK(!daily.accept_daily(11,1,reward)&&daily.accept_daily(11,2,reward));
+    bad=daily.save();
+    bad[2]["day"]=1;
+    CHECK(!daily.restore(bad));
+
+    quests::Service samples;
+    CHECK(!samples.accept(11,1,1,reward,quests::Sample{item,0}));
+    CHECK(samples.accept(11,1,1,reward,quests::Sample{item,1}));
+    unsigned consumed=0;
+    auto consume=[&](const quests::Sample& sample){
+        CHECK(sample.item_definition_id==item&&sample.quantity==1);
+        ++consumed;
+        return true;
+    };
+    CHECK(!samples.deliver_sample(11,1,consume)&&samples.apply_fact(wood));
+    CHECK(samples.options(11,1).front()==Choice::deliver&&!samples.view(11,1)->completed);
+    CHECK(!samples.accept(11,2,1,reward)&&!samples.claim(11,1,give));
+    CHECK(!samples.deliver_sample(11,1,invalid)&&!samples.view(11,1)->delivered);
+    CHECK(samples.restore(YAML::Load(YAML::Dump(samples.save()))));
+    CHECK(!samples.valid_for(character,discoveries,valid_item,invalid));
+    CHECK(!samples.deliver_sample(12,1,consume)&&samples.deliver_sample(11,1,consume));
+    CHECK(samples.view(11,1)->completed&&samples.claim(11,1,give)&&samples.accept(11,2,1,reward));
+    CHECK(samples.restore(YAML::Load(YAML::Dump(samples.save()))));
+    CHECK(!samples.deliver_sample(11,1,consume)&&consumed==1);
+    bad=samples.save();
+    bad[0]["delivered"]=false;
+    CHECK(!samples.restore(bad));
+    bad=samples.save();
+    bad[1]["delivered"]=true;
+    CHECK(!samples.restore(bad));
 }

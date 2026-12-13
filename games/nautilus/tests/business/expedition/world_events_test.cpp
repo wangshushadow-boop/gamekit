@@ -57,6 +57,10 @@ int main(int argc,char** argv){
     CHECK(!restored.record_contribution(7,1,2,1,Kind::objective,1));
     const std::vector<uint64_t> winners{2,4};
     CHECK(restored.winners(7,1)==winners);
+    uint64_t paid=0;
+    auto deliver=[&](uint64_t reward){paid+=reward;return true;};
+    CHECK(!restored.claim(7,1,1,deliver)&&!restored.claim(7,1,2,[](uint64_t){return false;}));
+    CHECK(restored.claim(7,1,2,deliver)&&!restored.claim(7,1,2,deliver)&&paid==5);
 
     constexpr Plan immediate{7,1,42,0,5,1};
     CHECK(restored.schedule(world,immediate)->round==2);
@@ -67,9 +71,19 @@ int main(int argc,char** argv){
     CHECK(restored.advance(last->ends_at)&&!restored.finish(7,3,Outcome::defeated));
     const auto saved=YAML::Dump(restored.save());
     CHECK(service.restore(YAML::Load(saved))&&service.winners(7,1)==winners);
+    CHECK(!service.latest(99)&&service.latest(7)==service.view(7,3));
+    CHECK(!service.claim(7,1,2,deliver)&&service.claim(7,1,4,deliver)&&paid==10);
+    CHECK(!service.claim(7,2,2,deliver)&&!service.claim(7,3,2,deliver));
+    CHECK(service.restore(YAML::Load(saved)));
     CHECK(service.view(7,2)->outcome==Outcome::escaped&&service.winners(7,2).empty());
     CHECK(service.view(7,3)->outcome==Outcome::timeout&&service.winners(7,3).empty());
     auto bad=YAML::Load(saved);
+    bad["rounds"][0]["claimed"].push_back(2);
+    CHECK(!service.restore(bad));
+    bad=YAML::Load(saved);
+    bad["rounds"][0]["claimed"].push_back(1);
+    CHECK(!service.restore(bad));
+    bad=YAML::Load(saved);
     bad["rounds"][0]["facts"].push_back(bad["rounds"][0]["facts"][0]);
     CHECK(!service.restore(bad));
     bad=YAML::Load(saved);

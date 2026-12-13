@@ -48,7 +48,7 @@ def summary(path):
         # 仅投影界面所需的元数据与角色编号，不查询玩家登录信息。
         meta = dict(db.execute("SELECT key,body FROM metadata "
                                "WHERE key IN ('schema_version','world_id','tick','universes')"))
-        if meta.get("schema_version") != "23":
+        if meta.get("schema_version") != "24":
             raise ValueError("世界存档版本不兼容，须为版本 23")
         world_id = meta.get("world_id", "")
         if not re.fullmatch("[a-f0-9]{32}", world_id):

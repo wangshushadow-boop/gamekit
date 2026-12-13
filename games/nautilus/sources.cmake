@@ -110,6 +110,7 @@ set(NAUTILUS_SOURCES
     src/host/voyages.cpp
     src/host/world.cpp
     src/host/world_services.cpp
+    src/host/encounters.cpp
     src/planet.cpp
     src/persistence/save.cpp
     src/scene/scene_composer.cpp

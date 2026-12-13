@@ -494,7 +494,7 @@ flowchart TD
 - **跨域提交**　[WorldServices](../include/nautilus/world_services.hpp) 由每个 GameHost 独占。主线程在写入前复核绑定、成员资格、目录和业务版本，先准备候选结果。涉及钱包、背包、产权、登船或换场时，由宿主把提交版本交给 [WorldStore](../server/world_store.cpp)。版本变化后的首次持久化要求所有实例已交回写权限，完整快照排入同一条写队列并阻止提前发布。未满足条件时不能退回局部增量。版本只用于进程内排队，重启去重依靠业务回执。
 - **完整保存**　`GameHost::save` 要求所有实例空闲。`checkpoint` 允许标出忙碌实例和驻留角色，由存储层保留这些对象上一次已提交的记录。
 - **增量保存**　`save_delta` 按变更范围捕获数据，必须合入已有基线。完整存档和增量都保留最大绑定代次 `binding_generation`，事务记录带写入范围。
-- **恢复**　[服务端启动](../server/main.cpp)时从数据库组装完整文档，交给 [GameHost::restore](../src/persistence/world_save.cpp) 校验候选世界。严格检查 `schema_version=23`、对象引用、归属和编号，再启用新宿主。重建回执索引时不重放资产效果。重启后从已保存的最大代次继续分配。旧存档不自动迁移或删除。
+- **恢复**　[服务端启动](../server/main.cpp)时从数据库组装完整文档，交给 [GameHost::restore](../src/persistence/world_save.cpp) 校验候选世界。严格检查 `schema_version=24`、对象引用、归属和编号，再启用新宿主。重建回执索引时不重放资产效果。重启后从已保存的最大代次继续分配。旧存档不自动迁移或删除。
 
 ## 客户端同步与预测
 

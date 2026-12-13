@@ -1,19 +1,42 @@
 #include "nautilus/game_host.hpp"
 #include <algorithm>
+#include "nautilus/core/timing.hpp"
 #include "nautilus/world_services.hpp"
 
 namespace nautilus {
-bool WorldServices::accept_survey(const InstanceBinding& who,uint64_t round,uint64_t target,QuestReward reward){
-    return host_.writable_character(who)&&host_.detached_.valid_item(reward.item_definition_id)&&
-           quests_.accept(who.character_id,round,target,std::move(reward));
+std::optional<WorldServices::Quest> WorldServices::accept_daily(const InstanceBinding& who,uint64_t desk){
+    const auto office=venue(who,desk);
+    if(!office||!office->venue.open||office->venue.fee||
+       office->venue.kind!=business::civilization::city_services::Kind::quests||!host_.writable_character(who))return {};
+    // 主城按世界时钟换日，换星球和重连均不重新发放。受理时固定奖励物品。
+    constexpr uint64_t day_ticks=24*60*60*simulation_hz;
+    const auto& items=host_.documents_.rules.at("items");
+    return quests_.accept_daily(who.character_id,1+host_.tick_/day_ticks,
+                                {items["inventory"]["roles"]["seed"].as<std::string>(),1});
+}
+bool WorldServices::accept_survey(const InstanceBinding& who,uint64_t round,uint64_t target,QuestReward reward,
+                                  std::optional<business::expedition::quests::Sample> sample){
+    const auto* domain=host_.writable_character(who);
+    return domain&&domain->valid_item(reward.item_definition_id)&&(!sample||domain->tradable_stack(sample->item_definition_id))&&
+           quests_.accept(who.character_id,round,target,std::move(reward),std::move(sample));
 }
 std::optional<WorldServices::Quest> WorldServices::quest(uint64_t character,uint64_t round)const{
     return quests_.view(character,round);
 }
+bool WorldServices::deliver_sample(const InstanceBinding& who,uint64_t round){
+    auto* domain=host_.writable_character(who);
+    if(!domain||!quests_.deliver_sample(who.character_id,round,[&](const auto& sample){
+        const business::simulation::items::Material material{sample.item_definition_id,sample.quantity};
+        return domain->consume(who.character_id,{&material,1},[]{return true;});
+    }))return false;
+    ++checkpoint_revision_;
+    return true;
+}
 bool WorldServices::claim_survey(const InstanceBinding& who,uint64_t round){
-    if(!host_.writable_character(who))return false;
+    auto* domain=host_.writable_character(who);
+    if(!domain)return false;
     if(!quests_.claim(who.character_id,round,[&](const auto& reward){
-        return host_.grant_item(who,reward.item_definition_id,reward.quantity);
+        return domain->grant_item(who.character_id,reward.item_definition_id,reward.quantity);
     }))return false;
     ++checkpoint_revision_;
     return true;

@@ -107,6 +107,7 @@ void GameHost::record_changes(InstanceAddress address,std::vector<AssetChange> e
     // 工作线程交回场景后再把已确认的采集按星球归档。
     if(runtime(address.instance_id).kind()==SceneKind::surface){
         const auto planet=directory_.mounts().at(address.instance_id).planet_id;
+        services_->collect_encounters(address);
         for(const auto& row:surface_scene(address.instance_id).take_surveys()){
             if(services_->exploration_.find(row.character,planet,row.discovery))continue;
             const auto fact=services_->exploration_.survey(row.character,planet,row.discovery);

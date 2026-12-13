@@ -6,6 +6,8 @@
 #include <deque>
 #include <filesystem>
 #include <span>
+#include <vector>
+#include <utility>
 namespace nautilus {
 struct ActorRuntime;
 struct Config;
@@ -36,11 +38,19 @@ public:
     void retire_actor(ActorId actor)noexcept{combat_.retire_actor(actor);}
     bool launch(ActorId actor,uint64_t projectile){return combat_.launch(actor,projectile);}
     void retire_projectile(uint64_t projectile)noexcept{combat_.retire_projectile(projectile);}
+    // 在伤害提交处取值，独立于可能被客户端提前读走的表现事件队列。
+    struct HitRecord {
+        uint64_t player,opponent,event,round;
+        float damage;
+        bool lethal;
+    };
+    std::vector<HitRecord> take_hits(){return std::exchange(hits_,{});}
     void record_impact(nautilus_impact impact);
     uint32_t read_impacts(std::span<nautilus_impact> out);
 private:
     business::simulation::combat::Service combat_;
     uint64_t next_impact_id_=1;
     std::deque<nautilus_impact> impacts_;
+    std::vector<HitRecord> hits_;
 };
 }

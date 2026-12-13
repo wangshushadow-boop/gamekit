@@ -1,4 +1,5 @@
 #include "nautilus/game_host.hpp"
+#include "nautilus/world_services.hpp"
 
 namespace nautilus {
 bool GameHost::grant_item(const Binding& b,std::string_view definition,uint32_t count){
@@ -36,7 +37,9 @@ bool GameHost::advance_time(uint64_t tick){
     tick_=tick;
     advance_services();
     scenes_.for_each_active([&](uint64_t id){
-        if(runtime(id).kind()==SceneKind::surface)surface_scene(id).set_time(tick);
+        if(runtime(id).kind()!=SceneKind::surface)return;
+        surface_scene(id).set_time(tick);
+        services_->collect_encounters({directory_.mounts().at(id).universe_id,id});
     });
     return true;
 }

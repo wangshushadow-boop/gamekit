@@ -2,8 +2,10 @@
 
 #include "gamekit/objective/contribution.hpp"
 #include "gamekit/world_event/world_event.hpp"
+#include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <vector>
 
 namespace YAML { class Node; }
@@ -23,6 +25,7 @@ struct EventView {
     uint32_t phase; // 等待或已结束为 0，依次为追踪、集结、挑战、应变。
     Outcome outcome;
     std::map<uint64_t,uint64_t> credit;
+    std::set<uint64_t> claimed;
     bool operator==(const EventView&)const=default;
 };
 
@@ -32,6 +35,7 @@ public:
     bool advance(uint64_t tick);
     std::optional<EventView> schedule(const WorldDirectory&,const Plan&);
     std::optional<EventView> view(uint64_t event_id,uint64_t round)const;
+    std::optional<EventView> latest(uint64_t event_id)const;
     std::vector<EventView> boss_tasks()const;
 
     // 宿主核验地点、绑定和事实后转交。换队、换线不改变玩家编号与事实编号。
@@ -39,6 +43,7 @@ public:
                              Kind kind,uint64_t value);
     bool finish(uint64_t event_id,uint64_t round,Outcome);
     std::vector<uint64_t> winners(uint64_t event_id,uint64_t round)const;
+    bool claim(uint64_t event_id,uint64_t round,uint64_t player,const std::function<bool(uint64_t)>& deliver);
 
     bool references(uint64_t player)const;
     bool references_planet(uint64_t planet)const;
@@ -54,6 +59,7 @@ private:
         Round(uint64_t id,uint64_t round,uint64_t universe,uint64_t planet,uint64_t start,
               uint64_t duration,uint64_t minimum);
         void advance(uint64_t tick);
+        uint64_t reward(uint64_t player)const;
         bool record(uint64_t fact_id,uint64_t participant,Kind kind,uint64_t value);
     };
     Round* active(uint64_t event_id,uint64_t round);

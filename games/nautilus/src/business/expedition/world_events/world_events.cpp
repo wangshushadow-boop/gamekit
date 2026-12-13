@@ -8,7 +8,7 @@ namespace nautilus::business::expedition::world_events {
 
 Service::Round::Round(uint64_t id,uint64_t round,uint64_t universe,uint64_t planet,uint64_t start,
                       uint64_t duration,uint64_t minimum)
-    :state{id,round,universe,planet,start,duration,start+4*duration,0,Outcome::ongoing,{}},
+    :state{id,round,universe,planet,start,duration,start+4*duration,0,Outcome::ongoing,{},{}},
      minimum_credit(minimum),
      clock({id,{start,start+duration,start+2*duration,start+3*duration},state.ends_at}),
      ledger(id,round){}
@@ -70,6 +70,12 @@ std::optional<EventView> Service::view(uint64_t id,uint64_t round)const{
     return {};
 }
 
+std::optional<EventView> Service::latest(uint64_t id)const{
+    const auto it=events_.find(id);
+    if(it==events_.end())return {};
+    return it->second.back().state;
+}
+
 std::vector<EventView> Service::boss_tasks()const{
     std::vector<EventView> tasks;
     for(const auto& [id,rounds]:events_)
@@ -112,6 +118,25 @@ std::vector<uint64_t> Service::winners(uint64_t id,uint64_t round)const{
     return players;
 }
 
+uint64_t Service::Round::reward(uint64_t player)const{
+    const auto it=state.credit.find(player);
+    if(state.outcome!=Outcome::defeated||it==state.credit.end()||it->second<minimum_credit)return 0;
+    return it->second;
+}
+
+bool Service::claim(uint64_t id,uint64_t round,uint64_t player,const std::function<bool(uint64_t)>& deliver){
+    const auto* run=find(id,round);
+    if(!run||!deliver)return false;
+    const auto amount=run->reward(player);
+    if(!amount)return false;
+    // 资格属于玩家，换角色、换队和进入下一轮都不改变原轮次的领取结果。
+    auto& claimed=events_.at(id)[round-1].state.claimed;
+    if(!claimed.insert(player).second)return false;
+    if(deliver(amount))return true;
+    claimed.erase(player);
+    return false;
+}
+
 bool Service::references(uint64_t player)const{
     for(const auto& [id,rounds]:events_)
         for(const auto& run:rounds)if(run.state.credit.contains(player))return true;
@@ -149,6 +174,7 @@ YAML::Node Service::save()const{
         row["minimum_credit"]=run.minimum_credit;
         row["outcome"]=static_cast<uint32_t>(s.outcome);
         row["closed_at"]=run.closed_at;
+        row["claimed"]=std::vector<uint64_t>(s.claimed.begin(),s.claimed.end());
         for(const auto& fact:run.ledger.capture().facts)
             facts.push_back(std::vector<uint64_t>{fact.fact_id,fact.participant,fact.kind,fact.amount});
         row["facts"]=facts;
@@ -164,7 +190,7 @@ bool Service::restore(const YAML::Node& root){
         if(!root.IsMap()||root.size()!=2||!root["rounds"].IsSequence())return false;
         candidate.now_=root["now"].as<uint64_t>();
         for(const auto& row:root["rounds"]){
-            if(!row.IsMap()||row.size()!=10||!row["facts"].IsSequence())return false;
+            if(!row.IsMap()||row.size()!=11||!row["facts"].IsSequence()||!row["claimed"].IsSequence())return false;
             const auto id=row["event_id"].as<uint64_t>(),round=row["round"].as<uint64_t>();
             const auto universe=row["universe"].as<uint64_t>(),planet=row["planet"].as<uint64_t>();
             const auto start=row["starts_at"].as<uint64_t>(),duration=row["phase_ticks"].as<uint64_t>();
@@ -191,6 +217,10 @@ bool Service::restore(const YAML::Node& root){
                 if(tick<start||!fact.IsSequence()||fact.size()!=4||
                    !run.record(fact[0].as<uint64_t>(),fact[1].as<uint64_t>(),
                                static_cast<Kind>(fact[2].as<uint64_t>()),fact[3].as<uint64_t>()))return false;
+            }
+            for(const auto& value:row["claimed"]){
+                const auto player=value.as<uint64_t>();
+                if(!run.reward(player)||!run.state.claimed.insert(player).second)return false;
             }
         }
     }catch(const YAML::Exception&){return false;}

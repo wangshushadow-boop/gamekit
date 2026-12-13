@@ -41,7 +41,11 @@ UniverseConfig load_universe_config(const std::filesystem::path& path){
     c.home_type_id=static_cast<uint32_t>(bounded(n["home_type_id"],1,UINT32_MAX));
     if(!c.types.contains(c.home_type_id))throw std::runtime_error("家园引用未知星球类型");
     const auto layout=load_section(path,"activities.instance");
-    keys(layout,{"line_capacity","public_lines","space_count","interior_count","dungeon_count"});
+    keys(layout,{"line_capacity","public_lines","space_count","interior_count","dungeon_count","boss_delay_ticks","boss_phase_ticks","minimum_credit","casino_fee"});
+    c.boss_delay_ticks=bounded(layout["boss_delay_ticks"],0,UINT32_MAX);
+    c.boss_phase_ticks=bounded(layout["boss_phase_ticks"],1,UINT32_MAX);
+    c.minimum_credit=bounded(layout["minimum_credit"],1,UINT32_MAX);
+    c.casino_fee=bounded(layout["casino_fee"],0,UINT32_MAX);
     c.line_capacity=bounded(layout["line_capacity"],1,4096);
     c.public_lines=bounded(layout["public_lines"],1,32);
     c.space_count=bounded(layout["space_count"],0,32);
