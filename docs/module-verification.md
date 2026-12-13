@@ -55,12 +55,87 @@
 | [AI](../modules/ai/docs/design.md) | 无状态感知、选敌、行为评分和批量决策 | 行为表外置，宿主提供事实、标记和行为编号并执行结果 |
 | [Physics](../modules/physics/docs/design.md) | 每个场景独占物理世界，后端可替换 | 符合场景内回滚要求。Jolt 快照仅适用于同一世界且碰撞体结构未变的期间 |
 | [Navigation](../modules/navigation/docs/design.md) | 共享只读网格，每个世界独占查询工作区 | 重建失败保留原网格，区分部分路径和预算耗尽。已验证接口，Recast 后端待验证 |
+| [Vehicle](../modules/vehicle/docs/design.md) | 座位占用、换座、驾驶资格交接 | 两名角色争同一座位只有一人成功，交接失败保留原驾驶员 |
+| [Terrain](../modules/terrain/docs/design.md) | 高度网格、双线性采样、矩形挖填 | 整块检查高程范围，任一点越界或溢出时地形不变 |
+| [Construction](../modules/construction/docs/design.md) | 指定插槽吸附、单父支撑与拆卸 | 占用插槽不能再次连接，有子构件时拒绝拆除支撑 |
+| [Destruction](../modules/destruction/docs/design.md) | 局部构件耐久、批量损坏与失效清单 | 一批内相同构件只扣一次耐久，已失效构件不会再次报告 |
+| [Energy](../modules/energy/docs/design.md) | 单步发电、供电、充放电和弃电 | 按需求顺序分配，供电与剩余能量守恒 |
+| [Logistics](../modules/logistics/docs/design.md) | 运力占用、在途配送、到达与取消 | 取消或确认到达后只释放一次运力，货物交付由宿主提交 |
+| [WorldEvent](../modules/world_event/docs/design.md) | 按绝对刻度触发、切换阶段和结束 | 跨步补齐所有阶段，重复推进不再发出结束通知 |
+| [Instance](../modules/instance/docs/design.md) | 队伍准入、关卡进度与代次重置 | 副本重置后，旧代次请求不能改变新挑战 |
+| [Market](../modules/market/docs/design.md) | 买卖挂单、价格与时间优先撮合、撤单 | 结算回调失败保留订单，部分成交后只能撤回余量 |
+| [Contract](../modules/contract/docs/design.md) | 交付回执、履约与到期违约 | 同号交付不重复累计，截止刻度起拒绝新交付 |
+| [Environment](../modules/environment/docs/design.md) | 按时段累计低于和高于安全区间的暴露量 | 分别统计两侧读数与阈值的差值乘以时长，避免冷热相互抵消 |
+| [Needs](../modules/needs/docs/design.md) | 按速率和时间推进有界需求值 | 在相同速率下，分步和一次推进得到相同的饱和结果 |
+| [Research](../modules/research/docs/design.md) | 前置依赖、研究进度与解锁 | 发现依赖环时拒绝建树，已解锁节点不重复通知 |
+| [Profession](../modules/profession/docs/design.md) | 多职业学习、熟练度和等级 | 职业分别学习和练习，达到该职业末级阈值后封顶 |
+| [Population](../modules/population/docs/design.md) | 迁入迁出、岗位容量和就业 | 分配人数同时受剩余岗位和未就业人口限制 |
+| [Dialogue](../modules/dialogue/docs/design.md) | 对话分支、可选项与结束判定 | 区分没有满足条件的选项与对话正常结束 |
+| [Social](../modules/social/docs/design.md) | 好友申请、解除关系与屏蔽 | 双向好友关系和单向屏蔽分别校验 |
+| [Mail](../modules/mail/docs/design.md) | 投递、附件领取与重试 | 交付失败可以重试，成功后不再发放 |
 
 ### 关键回归用例
 
 - [Actor](../modules/actor/tests/actor_test.cpp) 在编译期禁止直接改号、修改已发布的控制权和整行赋值。运行时验证替换、重复编号、重复玩家和会话、非法控制权、恢复失败原表不变，以及独占组件的插入和移除。
 - [Movement](../modules/movement/tests/movement_test.cpp) 验证冲量、距离限幅和曲线插值。[游戏运动策略](../games/nautilus/tests/motion_policy_test.cpp)在缺少提交回调时保留位姿、起跳请求、接近预算、外力和自主位移。补齐提交端口后只推进一次。[游戏固定步测试](../games/nautilus/tests/actor_simulation_test.cpp) 同时检查输入队列和动作状态未被提前消费。
 - [Simulation](../modules/simulation/tests/simulation_test.cpp) 验证非法预算被拒绝、无效快照不污染现有时钟，以及 50 Hz 时钟恢复 15 ms 余量后再输入 5 ms 恰好推进一步。另用一万次变长输入对照连续推进与恢复后的结果。
+
+## 2026-12-13 P1–P10 通用模块验收
+
+本轮完成 18 个新模块。临时队伍与公会分别使用独立的 [Organization 实例](../modules/organization/tests/organization_test.cpp)，[成就测试](../modules/objective/tests/achievement_test.cpp)验证计数、发现和恢复后只报告一次达成。跨模块事务、联机与持久化随 [G1–G10](roadmap.md#nautilus-业务集成) 验收。
+
+| 本地环境 | 范围 | 结果 |
+| --- | --- | --- |
+| WSL2，Ubuntu 24.04.4，GCC 13.3，Release | 每个模块单独复制到空白工程，依次构建、运行 CTest、Demo 和基准 | 本轮 20 个模块，41/41 项测试通过。另有 30 个原有模块通过独立验证 |
+| WSL2，GCC 13.3，C++20 | 分别编译公开头文件和 README 示例，核心测试开启 AddressSanitizer 与 UndefinedBehaviorSanitizer | 20 个模块通过，另测成就用例通过 |
+| WSL2，GCC 13.3，dev | 根工程，关闭物理，寻路使用接口 | 152/152 通过 |
+| Windows，MSVC 19.38，Ninja，Release | 根工程，启用 Jolt，寻路使用接口 | 邮件测试入口显式返回成功后连续复测 5 次通过，全量 158/158 通过 |
+
+本机缺少 Recast SDK，Navigation 仅验证了 `navigation.provider`。以上为本地结果，未触发远端 CI。
+
+### 复现单模块验收与基准
+
+从仓库根目录运行。下表使用 Intel Core Ultra 9 285K、WSL2 x86-64、GCC 13.3 Release 构建的可执行文件逐个测量。每行统计 100 轮，Energy 统计 1,000 步。Organization 的微秒读数已换算成毫秒。峰值 RSS 取整个进程，包含运行时和初始化开销。各模块负载不同，结果只用于同项复测。
+
+```bash
+set -e
+modules=(vehicle terrain construction destruction energy logistics organization world_event instance
+         market contract environment needs research profession population dialogue social mail objective)
+CMAKE_BUILD_PARALLEL_LEVEL=4 python3 examples/standalone/verify.py "${modules[@]}"
+cmake -S . -B build/p-module-release -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GAMES=OFF
+cmake --build build/p-module-release -j10 --target "${modules[@]/%/_benchmark}"
+for m in "${modules[@]}"; do
+    echo "$m"
+    /usr/bin/time -f 'rss_kib=%M' "build/p-module-release/modules/$m/${m}_benchmark"
+done
+```
+
+| 模块 | 单轮规模 | p50 ms | p95 ms | p99 ms | 峰值 RSS KiB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `vehicle` | 一万台四座载具 | 0.300733 | 0.340436 | 0.464248 | 4504 |
+| `terrain` | 256 × 256，1,024 块挖填 | 0.070358 | 0.078936 | 0.095409 | 4220 |
+| `construction` | 一万个构件连接与拆卸 | 1.82886 | 2.10592 | 2.47878 | 7428 |
+| `destruction` | 一万个构件，每批十个 | 0.583308 | 0.630336 | 0.659106 | 4500 |
+| `energy` | 一万个负载 | 0.00853 | 0.00858 | 0.038203 | 3920 |
+| `logistics` | 一千单，半数取消 | 0.031593 | 0.057475 | 0.171567 | 3956 |
+| `organization` | 一万名成员的职级查询 | 0.270374 | 0.293447 | 0.341024 | 4512 |
+| `world_event` | 一万场三阶段事件 | 0.25434 | 0.276943 | 0.384989 | 4828 |
+| `instance` | 一千个两关挑战 | 0.002817 | 0.003102 | 0.003108 | 3928 |
+| `market` | 一千笔挂单、五百次成交 | 0.393606 | 0.452398 | 0.521313 | 3928 |
+| `contract` | 一千份委托，半数违约 | 0.018524 | 0.019087 | 0.027987 | 3928 |
+| `environment` | 一万个时段 | 0.007743 | 0.007748 | 0.0078 | 3960 |
+| `needs` | 一万个需求值 | 0.059887 | 0.065931 | 0.079255 | 3920 |
+| `research` | 一千项链式科技，两千次推进 | 0.073529 | 0.080342 | 0.08465 | 3956 |
+| `profession` | 一千人各十种职业 | 0.050819 | 0.063219 | 0.10531 | 5280 |
+| `population` | 32 类岗位，一万次迁入、就业、离岗与迁出 | 1.22302 | 1.33671 | 1.38717 | 3920 |
+| `dialogue` | 一万次选项查询与选择 | 0.129822 | 0.148018 | 0.199812 | 3760 |
+| `social` | 一千对申请、接受、查询与解除 | 0.08332 | 0.09306 | 0.119357 | 3924 |
+| `mail` | 一千封投递、领取和重复领取 | 0.06123 | 0.074381 | 0.095856 | 3928 |
+| `objective` | 一万组计数与发现更新 | 0.012736 | 0.01525 | 0.020947 | 4108 |
+
+### 复现全仓回归
+
+WSL 在根目录依次运行 `cmake --preset dev`、`cmake --build --preset dev -j10` 和 `ctest --preset dev -j5 --output-on-failure`。Windows 使用已配置 Jolt 和 MSVC 的 Release 构建目录，运行 `cmake --build build/modules-verify -j 10` 和 `ctest --test-dir build/modules-verify --output-on-failure -j5`。
 
 ## 2026-12-13 九个独立模块与组合验证
 

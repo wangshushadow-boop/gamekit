@@ -29,6 +29,10 @@ ctest --test-dir "$b" --output-on-failure --no-tests=error
 | 模块 | 额外依赖 |
 | --- | --- |
 | actor、action | 无 |
+| vehicle、terrain、construction、destruction、energy、logistics | 仅依赖 C++20 标准库 |
+| world_event、instance、market、contract | 仅依赖 C++20 标准库 |
+| environment、needs、research、profession | 仅依赖 C++20 标准库 |
+| population、dialogue、social、mail | 仅依赖 C++20 标准库 |
 | ability | 核心仅依赖标准库，使用 `-DGAMEKIT_ABILITY_YAML=OFF` 可关闭 yaml-cpp 模板加载器 |
 | status_effect | 核心仅依赖标准库，使用 `-DGAMEKIT_STATUS_EFFECT_YAML=OFF` 可关闭 yaml-cpp 模板加载器 |
 | organization、faction、spawn、significance、weather、growth、placement | 仅依赖 C++20 标准库 |

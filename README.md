@@ -4,7 +4,7 @@
 
 ## 范围与当前状态
 
-当前有 33 个 C++ 模块。Nautilus 负责组合通用能力，并保留具体玩法。[设计原则](modules/README.md)适用于所有模块。各模块的职责、状态归属和历史审查结果见[实现与验收](docs/module-verification.md)。各模块的独立接入与验证步骤见[独立工程](examples/standalone/README.md)。
+当前有 51 个 C++ 模块。Nautilus 负责组合通用能力，并保留具体玩法。[设计原则](modules/README.md)适用于所有模块。各模块的职责、状态归属和历史审查结果见[实现与验收](docs/module-verification.md)。各模块的独立接入与验证步骤见[独立工程](examples/standalone/README.md)。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
@@ -41,6 +41,24 @@
 | [生产制作](modules/production/README.md) | 批量配方计算、生产队列、取消与领取 | 已接入 Nautilus |
 | [物理](modules/physics/README.md) | 可替换碰撞世界、角色移动与刚体模拟 | 支持同一世界回滚，默认 Jolt |
 | [寻路](modules/navigation/README.md) | 地面网格烘焙、可达性查询与路径拐点 | 接口已验证，RecastNavigation 后端待验证 |
+| [Vehicle 载具](modules/vehicle/README.md) | 座位占用、换座、驾驶资格交接 | 可独立构建，待业务集成 |
+| [Terrain 局部地形](modules/terrain/README.md) | 高度网格、双线性采样、矩形挖填 | 可独立构建，待业务集成 |
+| [Construction 构件连接](modules/construction/README.md) | 指定插槽吸附、单父支撑与拆卸 | 可独立构建，待业务集成 |
+| [Destruction 结构损坏](modules/destruction/README.md) | 局部构件耐久、批量损坏与失效清单 | 可独立构建，待业务集成 |
+| [Energy 能源分配](modules/energy/README.md) | 单步发电、供电、充放电和弃电 | 可独立构建，待业务集成 |
+| [Logistics 物流](modules/logistics/README.md) | 运力占用、在途配送、到达与取消 | 可独立构建，待业务集成 |
+| [WorldEvent 世界事件](modules/world_event/README.md) | 按绝对刻度触发、切换阶段和结束 | 可独立构建，待业务集成 |
+| [Instance 副本挑战](modules/instance/README.md) | 队伍准入、关卡进度与代次重置 | 可独立构建，待业务集成 |
+| [Market 市场](modules/market/README.md) | 买卖挂单、价格与时间优先撮合、撤单 | 可独立构建，待业务集成 |
+| [Contract 委托](modules/contract/README.md) | 交付回执、履约与到期违约 | 可独立构建，待业务集成 |
+| [Environment 环境暴露](modules/environment/README.md) | 按时段累计低于和高于安全区间的暴露量 | 可独立构建，待业务集成 |
+| [Needs 需求](modules/needs/README.md) | 按速率和时间推进有界需求值 | 可独立构建，待业务集成 |
+| [Research 科技研究](modules/research/README.md) | 前置依赖、研究进度与解锁 | 可独立构建，待业务集成 |
+| [Profession 职业](modules/profession/README.md) | 多职业学习、熟练度和等级 | 可独立构建，待业务集成 |
+| [Population 人口](modules/population/README.md) | 迁入迁出、岗位容量和就业 | 可独立构建，待业务集成 |
+| [Dialogue 对话](modules/dialogue/README.md) | 对话分支、可选项与结束判定 | 可独立构建，待业务集成 |
+| [Social 社交](modules/social/README.md) | 好友申请、解除关系与屏蔽 | 可独立构建，待业务集成 |
+| [Mail 邮件](modules/mail/README.md) | 投递、附件领取与重试 | 可独立构建，待业务集成 |
 | [美术资源](assets/README.md) | 统一资源库与全局 ID | 19 个 CC0 模型已登记 |
 
 ## 工程目录
