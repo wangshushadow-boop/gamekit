@@ -56,7 +56,7 @@ add_custom_target(nautilus_godot_project ALL
     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:nautilus_api>" "${project_dir}/bin/"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/games/nautilus/templates" "${project_dir}/data/templates"
     COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/games/nautilus/world.yaml" "${project_dir}/data/world.yaml"
-    COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/modules/combat/templates/example.yaml" "${project_dir}/data/combat.yaml"
+    COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/modules/battle/combat/templates/example.yaml" "${project_dir}/data/combat.yaml"
     COMMAND "${Python3_EXECUTABLE}" "${GAMEKIT_ROOT}/scripts/prepare_assets.py" --scene-assets --output "${CMAKE_CURRENT_BINARY_DIR}/source-art"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_BINARY_DIR}/source-art/fern" "${project_dir}/art/fern"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_BINARY_DIR}/source-art/coast_sand" "${project_dir}/art/coast_sand"

@@ -1,5 +1,5 @@
 # 通用 Game Kit WASM 模块与 JS Client，不依赖具体游戏。
-set(CHARACTER_DIR "${GAMEKIT_ROOT}/modules/character")
+set(CHARACTER_DIR "${GAMEKIT_ROOT}/modules/progression/character")
 set(GAMEKIT_CHARACTER_YAML ON)
 set(GAMEKIT_CHARACTER_API OFF)
 add_subdirectory("${CHARACTER_DIR}" character_core EXCLUDE_FROM_ALL)
@@ -26,7 +26,7 @@ foreach(file character-client.js)
 endforeach()
 
 # 背包使用同一 SDK、独立 WASM 模块，不依赖角色模块。
-set(INVENTORY_DIR "${GAMEKIT_ROOT}/modules/inventory")
+set(INVENTORY_DIR "${GAMEKIT_ROOT}/modules/items/inventory")
 set(GAMEKIT_INVENTORY_YAML ON)
 set(GAMEKIT_INVENTORY_API OFF)
 add_subdirectory("${INVENTORY_DIR}" inventory_core EXCLUDE_FROM_ALL)
@@ -46,7 +46,7 @@ foreach(file inventory-client.js)
 endforeach()
 
 # 装备集成场景：三模块在同一 WASM 内共享 Context，不复制游戏状态。
-set(EQUIPMENT_DIR "${GAMEKIT_ROOT}/modules/equipment")
+set(EQUIPMENT_DIR "${GAMEKIT_ROOT}/modules/items/equipment")
 set(GAMEKIT_EQUIPMENT_YAML ON)
 set(GAMEKIT_EQUIPMENT_API OFF)
 add_subdirectory("${EQUIPMENT_DIR}" equipment_core EXCLUDE_FROM_ALL)
@@ -77,7 +77,7 @@ foreach(file equipment-client.js)
 endforeach()
 
 # XZ 平面筛选可独立使用，不需要构建网格或加载战斗规则。
-set(SPATIAL_DIR "${GAMEKIT_ROOT}/modules/spatial")
+set(SPATIAL_DIR "${GAMEKIT_ROOT}/modules/motion/spatial")
 add_executable(spatial "${SPATIAL_DIR}/src/spatial_api.cpp")
 target_include_directories(spatial PRIVATE "${SPATIAL_DIR}/include")
 set_target_properties(spatial PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${GAMEKIT_WEB_SITE_DIR}")
@@ -90,7 +90,7 @@ target_link_options(spatial PRIVATE
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/bindings/spatial-client.js" "${GAMEKIT_WEB_SITE_DIR}/spatial-client.js" COPYONLY)
 
 # Combat 是独立计算库，组合层只传数值，不跨 WASM 实例传指针。
-set(COMBAT_DIR "${GAMEKIT_ROOT}/modules/combat")
+set(COMBAT_DIR "${GAMEKIT_ROOT}/modules/battle/combat")
 set(GAMEKIT_COMBAT_YAML ON)
 set(GAMEKIT_COMBAT_API OFF)
 add_subdirectory("${COMBAT_DIR}" combat_core EXCLUDE_FROM_ALL)
@@ -108,7 +108,7 @@ target_link_options(combat PRIVATE
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/bindings/combat-client.js" "${GAMEKIT_WEB_SITE_DIR}/combat-client.js" COPYONLY)
 
 # AI 为独立算法 WASM。
-set(AI_DIR "${GAMEKIT_ROOT}/modules/ai")
+set(AI_DIR "${GAMEKIT_ROOT}/modules/behavior/ai")
 set(GAMEKIT_AI_YAML ON)
 set(GAMEKIT_AI_API OFF)
 add_subdirectory("${AI_DIR}" ai_core EXCLUDE_FROM_ALL)
@@ -123,7 +123,7 @@ target_link_options(ai PRIVATE --no-entry -fexceptions "-sMODULARIZE=1" "-sEXPOR
 set_property(TARGET ai APPEND PROPERTY LINK_DEPENDS "${AI_DIR}/templates/example.yaml")
 
 # Economy 支持独立钱包与定价；交易复用同一 WASM 的 Inventory。
-set(ECONOMY_DIR "${GAMEKIT_ROOT}/modules/economy")
+set(ECONOMY_DIR "${GAMEKIT_ROOT}/modules/trade/economy")
 set(GAMEKIT_ECONOMY_YAML ON)
 set(GAMEKIT_ECONOMY_API OFF)
 add_subdirectory("${ECONOMY_DIR}" economy_core EXCLUDE_FROM_ALL)

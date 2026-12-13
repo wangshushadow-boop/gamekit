@@ -8,64 +8,64 @@
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
-| [Spatial](modules/spatial/README.md) | 稀疏三维网格、球面与直角坐标范围查询 | 已接入 Nautilus |
-| [Simulation](modules/simulation/README.md) | 固定步长、错峰调度、执行预算与任务队列 | 已接入 Nautilus |
-| [Actor](modules/actor/README.md) | 运行实体注册、身份查找与控制权切换 | 已接入 Nautilus |
-| [Movement](modules/movement/README.md) | 重力积分、曲线采样、冲量分步与位移限幅 | 已接入 Nautilus |
-| [角色](modules/character/README.md) | 命名属性、成长与资源 | 可独立构建与恢复 |
-| [背包](modules/inventory/README.md) | 多容器、堆叠与批量事务 | 可独立构建与恢复 |
-| [装备](modules/equipment/README.md) | 可配置槽位与属性修正描述 | 可独立构建与恢复 |
-| [动作](modules/action/README.md) | 多组互斥、标签、取消窗口、优先级缓存 | 可独立构建与恢复 |
-| [能力](modules/ability/README.md) | 多来源授予、激活条件、消耗计划、冷却与充能 | 已接入 Nautilus |
-| [状态效果](modules/status_effect/README.md) | 持续时间、来源、叠加、周期事件与标签 | 已接入 Nautilus |
-| [战斗](modules/combat/README.md) | 命中、倍率、暴击与有序减伤 | 无状态，可独立构建 |
-| [AI](modules/ai/README.md) | 感知、选敌、评分、方向、阵型、批量决策 | 无状态，可独立构建 |
-| [经济](modules/economy/README.md) | 货币、报价、结算与流水 | 可独立构建与恢复 |
-| [访问控制](modules/access_control/README.md) | 资源归属、访问范围、授权、权限查询与版本校验 | 已接入 Nautilus |
-| [Organization](modules/organization/README.md) | 组织创建、成员邀请、角色变更和领导权转移 | 已接入 Nautilus |
-| [Faction](modules/faction/README.md) | 有向关系、双向规则和默认态度查询 | 已接入 Nautilus |
-| [Spawn](modules/spawn/README.md) | 候选点筛选、加权选择、容量和刷新冷却 | 已接入 Nautilus |
-| [Significance](modules/significance/README.md) | 多观察者距离、分级滞回和更新频率建议 | 已接入 Nautilus |
-| [Weather](modules/weather/README.md) | 按气候、种子和绝对模拟步查询天气与昼夜变化 | 已接入 Nautilus |
-| [Growth](modules/growth/README.md) | 分阶段生长、分段倍率、成熟判定和采后再生 | 已接入 Nautilus |
-| [Placement](modules/placement/README.md) | 地形许可、圆形与旋转矩形占地和最小净距 | 已接入 Nautilus |
-| [Interaction](modules/interaction/README.md) | 指定或自动选择目标，检查触及距离、朝向、可用性和优先级 | 已接入 Nautilus |
-| [Interest](modules/interest/README.md) | 按观察者维护订阅，计算进入、离开与预算内的更新列表 | 已接入 Nautilus |
-| [PerceptionMemory](modules/perception_memory/README.md) | 记录最后观测、丢失时刻、共享线索和超时遗忘 | 已接入 Nautilus |
-| [Objective](modules/objective/README.md) | 管理累计数量和去重发现，判断是否首次完成 | 已接入 Nautilus |
-| [Loot](modules/loot/README.md) | 根据宿主提供的随机样本、概率和权重计算产出清单 | 已提供独立与组合示例 |
-| [Territory](modules/territory/README.md) | 管理归属、认领、转让、释放和争夺进度 | 已接入 Nautilus |
-| [Quest](modules/quest/README.md) | 管理任务接取、放弃、完成与重复限制 | 已提供独立与组合示例 |
-| [Reservation](modules/reservation/README.md) | 管理限量资源的预约、到期和释放 | 已提供独立与组合示例 |
-| [Reputation](modules/reputation/README.md) | 按上下限调整数值并根据阈值计算等级 | 已接入 Nautilus |
-| [生产制作](modules/production/README.md) | 批量配方计算、生产队列、取消与领取 | 已接入 Nautilus |
-| [物理](modules/physics/README.md) | 可替换碰撞世界、角色移动与刚体模拟 | 支持同一世界回滚，默认 Jolt |
-| [寻路](modules/navigation/README.md) | 地面网格烘焙、可达性查询与路径拐点 | 接口已验证，RecastNavigation 后端待验证 |
-| [Vehicle 载具](modules/vehicle/README.md) | 座位占用、换座、驾驶资格交接 | 可独立构建，待业务集成 |
-| [Terrain 局部地形](modules/terrain/README.md) | 高度网格、双线性采样、矩形挖填 | 可独立构建，待业务集成 |
-| [Construction 构件连接](modules/construction/README.md) | 指定插槽吸附、单父支撑与拆卸 | 可独立构建，待业务集成 |
-| [Destruction 结构损坏](modules/destruction/README.md) | 局部构件耐久、批量损坏与失效清单 | 可独立构建，待业务集成 |
-| [Energy 能源分配](modules/energy/README.md) | 单步发电、供电、充放电和弃电 | 可独立构建，待业务集成 |
-| [Logistics 物流](modules/logistics/README.md) | 运力占用、在途配送、到达与取消 | 可独立构建，待业务集成 |
-| [WorldEvent 世界事件](modules/world_event/README.md) | 按绝对刻度触发、切换阶段和结束 | 可独立构建，待业务集成 |
-| [Instance 副本挑战](modules/instance/README.md) | 队伍准入、关卡进度与代次重置 | 可独立构建，待业务集成 |
-| [Market 市场](modules/market/README.md) | 买卖挂单、价格与时间优先撮合、撤单 | 可独立构建，待业务集成 |
-| [Contract 委托](modules/contract/README.md) | 交付回执、履约与到期违约 | 可独立构建，待业务集成 |
-| [Environment 环境暴露](modules/environment/README.md) | 按时段累计低于和高于安全区间的暴露量 | 可独立构建，待业务集成 |
-| [Needs 需求](modules/needs/README.md) | 按速率和时间推进有界需求值 | 可独立构建，待业务集成 |
-| [Research 科技研究](modules/research/README.md) | 前置依赖、研究进度与解锁 | 可独立构建，待业务集成 |
-| [Profession 职业](modules/profession/README.md) | 多职业学习、熟练度和等级 | 可独立构建，待业务集成 |
-| [Population 人口](modules/population/README.md) | 迁入迁出、岗位容量和就业 | 可独立构建，待业务集成 |
-| [Dialogue 对话](modules/dialogue/README.md) | 对话分支、可选项与结束判定 | 可独立构建，待业务集成 |
-| [Social 社交](modules/social/README.md) | 好友申请、解除关系与屏蔽 | 可独立构建，待业务集成 |
-| [Mail 邮件](modules/mail/README.md) | 投递、附件领取与重试 | 可独立构建，待业务集成 |
+| [Spatial](modules/motion/spatial/README.md) | 稀疏三维网格、球面与直角坐标范围查询 | 已接入 Nautilus |
+| [Simulation](modules/runtime/simulation/README.md) | 固定步长、错峰调度、执行预算与任务队列 | 已接入 Nautilus |
+| [Actor](modules/runtime/actor/README.md) | 运行实体注册、身份查找与控制权切换 | 已接入 Nautilus |
+| [Movement](modules/motion/movement/README.md) | 重力积分、曲线采样、冲量分步与位移限幅 | 已接入 Nautilus |
+| [角色](modules/progression/character/README.md) | 命名属性、成长与资源 | 可独立构建与恢复 |
+| [背包](modules/items/inventory/README.md) | 多容器、堆叠与批量事务 | 可独立构建与恢复 |
+| [装备](modules/items/equipment/README.md) | 可配置槽位与属性修正描述 | 可独立构建与恢复 |
+| [动作](modules/battle/action/README.md) | 多组互斥、标签、取消窗口、优先级缓存 | 可独立构建与恢复 |
+| [能力](modules/battle/ability/README.md) | 多来源授予、激活条件、消耗计划、冷却与充能 | 已接入 Nautilus |
+| [状态效果](modules/battle/status_effect/README.md) | 持续时间、来源、叠加、周期事件与标签 | 已接入 Nautilus |
+| [战斗](modules/battle/combat/README.md) | 命中、倍率、暴击与有序减伤 | 无状态，可独立构建 |
+| [AI](modules/behavior/ai/README.md) | 感知、选敌、评分、方向、阵型、批量决策 | 无状态，可独立构建 |
+| [经济](modules/trade/economy/README.md) | 货币、报价、结算与流水 | 可独立构建与恢复 |
+| [访问控制](modules/community/access_control/README.md) | 资源归属、访问范围、授权、权限查询与版本校验 | 已接入 Nautilus |
+| [Organization](modules/community/organization/README.md) | 组织创建、成员邀请、角色变更和领导权转移 | 已接入 Nautilus |
+| [Faction](modules/community/faction/README.md) | 有向关系、双向规则和默认态度查询 | 已接入 Nautilus |
+| [Spawn](modules/runtime/spawn/README.md) | 候选点筛选、加权选择、容量和刷新冷却 | 已接入 Nautilus |
+| [Significance](modules/runtime/significance/README.md) | 多观察者距离、分级滞回和更新频率建议 | 已接入 Nautilus |
+| [Weather](modules/world/weather/README.md) | 按气候、种子和绝对模拟步查询天气与昼夜变化 | 已接入 Nautilus |
+| [Growth](modules/world/growth/README.md) | 分阶段生长、分段倍率、成熟判定和采后再生 | 已接入 Nautilus |
+| [Placement](modules/industry/placement/README.md) | 地形许可、圆形与旋转矩形占地和最小净距 | 已接入 Nautilus |
+| [Interaction](modules/behavior/interaction/README.md) | 指定或自动选择目标，检查触及距离、朝向、可用性和优先级 | 已接入 Nautilus |
+| [Interest](modules/runtime/interest/README.md) | 按观察者维护订阅，计算进入、离开与预算内的更新列表 | 已接入 Nautilus |
+| [PerceptionMemory](modules/behavior/perception_memory/README.md) | 记录最后观测、丢失时刻、共享线索和超时遗忘 | 已接入 Nautilus |
+| [Objective](modules/activities/objective/README.md) | 管理累计数量和去重发现，判断是否首次完成 | 已接入 Nautilus |
+| [Loot](modules/items/loot/README.md) | 根据宿主提供的随机样本、概率和权重计算产出清单 | 已提供独立与组合示例 |
+| [Territory](modules/community/territory/README.md) | 管理归属、认领、转让、释放和争夺进度 | 已接入 Nautilus |
+| [Quest](modules/activities/quest/README.md) | 管理任务接取、放弃、完成与重复限制 | 已提供独立与组合示例 |
+| [Reservation](modules/runtime/reservation/README.md) | 管理限量资源的预约、到期和释放 | 已提供独立与组合示例 |
+| [Reputation](modules/community/reputation/README.md) | 按上下限调整数值并根据阈值计算等级 | 已接入 Nautilus |
+| [生产制作](modules/industry/production/README.md) | 批量配方计算、生产队列、取消与领取 | 已接入 Nautilus |
+| [物理](modules/motion/physics/README.md) | 可替换碰撞世界、角色移动与刚体模拟 | 支持同一世界回滚，默认 Jolt |
+| [寻路](modules/motion/navigation/README.md) | 地面网格烘焙、可达性查询与路径拐点 | 接口已验证，RecastNavigation 后端待验证 |
+| [Vehicle 载具](modules/motion/vehicle/README.md) | 座位占用、换座、驾驶资格交接 | 可独立构建，待业务集成 |
+| [Terrain 局部地形](modules/world/terrain/README.md) | 高度网格、双线性采样、矩形挖填 | 可独立构建，待业务集成 |
+| [Construction 构件连接](modules/industry/construction/README.md) | 指定插槽吸附、单父支撑与拆卸 | 可独立构建，待业务集成 |
+| [Destruction 结构损坏](modules/industry/destruction/README.md) | 局部构件耐久、批量损坏与失效清单 | 可独立构建，待业务集成 |
+| [Energy 能源分配](modules/industry/energy/README.md) | 单步发电、供电、充放电和弃电 | 可独立构建，待业务集成 |
+| [Logistics 物流](modules/industry/logistics/README.md) | 运力占用、在途配送、到达与取消 | 可独立构建，待业务集成 |
+| [WorldEvent 世界事件](modules/activities/world_event/README.md) | 按绝对刻度触发、切换阶段和结束 | 可独立构建，待业务集成 |
+| [Instance 副本挑战](modules/activities/instance/README.md) | 队伍准入、关卡进度与代次重置 | 可独立构建，待业务集成 |
+| [Market 市场](modules/trade/market/README.md) | 买卖挂单、价格与时间优先撮合、撤单 | 可独立构建，待业务集成 |
+| [Contract 委托](modules/trade/contract/README.md) | 交付回执、履约与到期违约 | 可独立构建，待业务集成 |
+| [Environment 环境暴露](modules/world/environment/README.md) | 按时段累计低于和高于安全区间的暴露量 | 可独立构建，待业务集成 |
+| [Needs 需求](modules/progression/needs/README.md) | 按速率和时间推进有界需求值 | 可独立构建，待业务集成 |
+| [Research 科技研究](modules/progression/research/README.md) | 前置依赖、研究进度与解锁 | 可独立构建，待业务集成 |
+| [Profession 职业](modules/progression/profession/README.md) | 多职业学习、熟练度和等级 | 可独立构建，待业务集成 |
+| [Population 人口](modules/world/population/README.md) | 迁入迁出、岗位容量和就业 | 可独立构建，待业务集成 |
+| [Dialogue 对话](modules/behavior/dialogue/README.md) | 对话分支、可选项与结束判定 | 可独立构建，待业务集成 |
+| [Social 社交](modules/community/social/README.md) | 好友申请、解除关系与屏蔽 | 可独立构建，待业务集成 |
+| [Mail 邮件](modules/community/mail/README.md) | 投递、附件领取与重试 | 可独立构建，待业务集成 |
 | [美术资源](assets/README.md) | 统一资源库与全局 ID | 19 个 CC0 模型已登记 |
 
 ## 工程目录
 
 ```text
 game-kit/
-├── modules/          # 通用 C++ 模块
+├── modules/          # 按用途分组的通用 C++ 模块，见 modules/README.md
 ├── assets/           # 全局资源目录、模型与授权
 ├── common/           # 按实际需求抽取公共类型
 ├── adapters/         # 最终引擎实现与运行入口

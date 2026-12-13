@@ -28,7 +28,7 @@ python3 -m http.server 8080
 
 ## 批量接口
 
-JS 分配 BigInt 角色编号，使用 `demo_character_get_snapshots` 一次读取每行 64 字节的数值面板。布局、移动、选中和颜色由示例场景管理。详见[角色接口](../modules/character/docs/c-api.md)。
+JS 分配 BigInt 角色编号，使用 `demo_character_get_snapshots` 一次读取每行 64 字节的数值面板。布局、移动、选中和颜色由示例场景管理。详见[角色接口](../modules/progression/character/docs/c-api.md)。
 
 页面显示创建、读取及复制、实例数据更新耗时和 FPS。实例数据更新时间不是 GPU 渲染耗时。30 次基准只测读取及复制。Node smoke 检查三个规模的字段、属性修正、死亡与位姿，不代替浏览器 WebGL 测试。
 
@@ -67,4 +67,4 @@ JS 分配 BigInt 角色编号，使用 `demo_character_get_snapshots` 一次读�
 | economy/threejs | 无独立页面 | economy-smoke.cjs |
 | integrated/threejs | /demo.html | demo-browser-smoke.cjs |
 
-网页发布到原 site 根目录；通用 JS Client 由 adapters/threejs/common/bindings 提供。原生控制台 demo 仍在 modules/<module>/demo/，不重复迁移。
+网页发布到原 site 根目录；通用 JS Client 由 adapters/threejs/common/bindings 提供。原生控制台 demo 仍在 modules/<category>/<module>/demo/，不重复迁移。

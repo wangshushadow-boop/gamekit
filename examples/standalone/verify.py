@@ -18,7 +18,7 @@ def verify(module, work):
     build = work / "build"
     source.mkdir(parents=True)
     shutil.copy2(ROOT / "examples/standalone/CMakeLists.txt", source)
-    shutil.copytree(module, work / "modules" / name)
+    shutil.copytree(module, work / module.relative_to(ROOT))
     if name in {"movement", "spatial"}:
         shutil.copytree(ROOT / "common", work / "common")
 
@@ -46,9 +46,11 @@ def verify(module, work):
 def main():
     if not shutil.which("cmake") or not shutil.which("ctest"):
         sys.exit("需要 CMake 3.20+ 和 CTest，请将本机 CMake 的 bin 目录加入 PATH 后用 cmake --version 和 ctest --version 核对")
-    modules = sorted(path for path in (ROOT / "modules").iterdir() if path.is_dir())
+    modules = sorted(path for path in (ROOT / "modules").glob("*/*") if path.is_dir())
     if not modules:
         sys.exit("未发现模块")
+    if len({module.name for module in modules}) != len(modules):
+        sys.exit("模块名必须在所有分类中唯一")
     if sys.argv[1:]:
         requested = set(sys.argv[1:])
         unknown = requested - {module.name for module in modules}

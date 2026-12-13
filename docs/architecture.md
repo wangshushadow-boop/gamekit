@@ -67,24 +67,24 @@ flowchart LR
 | Combat | 只读规则与无状态攻防计算，可选 YAML 加载 | 候选筛选由 Spatial 提供，宿主通过 Character 提交资源变化 |
 | AI | 无状态感知、选敌、评分和决策，可选 YAML 加载 | 宿主提供观测，保存行为记忆并执行意图 |
 | Economy | 货币、钱包、整数定价、市场报价、幂等结算与流水，YAML 加载器可选 | 游戏交易权限、生产调度、直接访问其他模块私有存储 |
-| [AccessControl](../modules/access_control/docs/design.md) | 资源归属、访问范围、个人授权和修订号 | 身份认证、组织成员关系、设施占用、任务归属和具体资产操作 |
-| [Organization](../modules/organization/docs/design.md) | 组织创建、成员邀请、角色变更和领导权转移 | 玩家身份、资产权限和组织专属玩法 |
-| [Faction](../modules/faction/docs/design.md) | 有向关系、双向规则和默认态度查询 | 角色归属、目标选择、伤害和声望 |
-| [Spawn](../modules/spawn/docs/design.md) | 候选点筛选、加权选择、容量和刷新冷却 | 随机源、地形查询、实体创建和销毁 |
-| [Significance](../modules/significance/docs/design.md) | 多观察者距离、分级滞回和更新频率建议 | 空间索引、任务排期和预算执行 |
-| [Weather](../modules/weather/docs/design.md) | 按气候、种子和绝对模拟步查询天气与昼夜变化 | 星球时钟、生态倍率和画面表现 |
-| [Growth](../modules/growth/docs/design.md) | 分阶段生长、分段倍率、成熟判定和采后再生 | 气候解释、采集发奖和离线时间策略 |
-| [Placement](../modules/placement/docs/design.md) | 地形许可、圆形与旋转矩形占地和最小净距 | 空间检索、球面距离、扣费和建造提交 |
-| [Interaction](../modules/interaction/docs/design.md) | 指定或自动选择目标，检查触及距离、朝向、可用性和优先级 | 空间搜索、资产权限、物品消耗和具体交互行为 |
-| [Interest](../modules/interest/docs/design.md) | 按观察者维护订阅，计算进入、离开与预算内的更新列表 | 空间检索、交战关系、数据编码和网络发送 |
-| [PerceptionMemory](../modules/perception_memory/docs/design.md) | 记录最后观测、丢失时刻、共享线索和超时遗忘 | 可见性、友方判定、选敌、搜索路径和移动 |
-| [Objective](../modules/objective/docs/design.md) | 管理累计数量和去重发现，判断是否首次完成 | 事件来源、任务状态和奖励发放 |
-| [Loot](../modules/loot/docs/design.md) | 根据宿主提供的随机样本、概率和权重计算产出清单 | 随机源、资格判定、背包提交和地面实体 |
-| [Territory](../modules/territory/docs/design.md) | 管理归属、认领、转让、释放和争夺进度 | 地形范围、参战者判定、家园和玩家资格 |
-| [Quest](../modules/quest/docs/design.md) | 管理任务接取、放弃、完成与重复限制 | 目标计数、对话、奖励交付与存档格式 |
-| [Reservation](../modules/reservation/docs/design.md) | 管理限量资源的预约、到期和释放 | 使用许可、任务队列和工位的实际操作 |
-| [Reputation](../modules/reputation/docs/design.md) | 按上下限调整数值并根据阈值计算等级 | 静态阵营关系、行为规则和解锁奖励 |
-| [Production](../modules/production/docs/design.md) | 配方计算、每个生产单元的活动任务和排期 | 读系统时钟、库存扣料与发放、设施权限及历史审计 |
+| [AccessControl](../modules/community/access_control/docs/design.md) | 资源归属、访问范围、个人授权和修订号 | 身份认证、组织成员关系、设施占用、任务归属和具体资产操作 |
+| [Organization](../modules/community/organization/docs/design.md) | 组织创建、成员邀请、角色变更和领导权转移 | 玩家身份、资产权限和组织专属玩法 |
+| [Faction](../modules/community/faction/docs/design.md) | 有向关系、双向规则和默认态度查询 | 角色归属、目标选择、伤害和声望 |
+| [Spawn](../modules/runtime/spawn/docs/design.md) | 候选点筛选、加权选择、容量和刷新冷却 | 随机源、地形查询、实体创建和销毁 |
+| [Significance](../modules/runtime/significance/docs/design.md) | 多观察者距离、分级滞回和更新频率建议 | 空间索引、任务排期和预算执行 |
+| [Weather](../modules/world/weather/docs/design.md) | 按气候、种子和绝对模拟步查询天气与昼夜变化 | 星球时钟、生态倍率和画面表现 |
+| [Growth](../modules/world/growth/docs/design.md) | 分阶段生长、分段倍率、成熟判定和采后再生 | 气候解释、采集发奖和离线时间策略 |
+| [Placement](../modules/industry/placement/docs/design.md) | 地形许可、圆形与旋转矩形占地和最小净距 | 空间检索、球面距离、扣费和建造提交 |
+| [Interaction](../modules/behavior/interaction/docs/design.md) | 指定或自动选择目标，检查触及距离、朝向、可用性和优先级 | 空间搜索、资产权限、物品消耗和具体交互行为 |
+| [Interest](../modules/runtime/interest/docs/design.md) | 按观察者维护订阅，计算进入、离开与预算内的更新列表 | 空间检索、交战关系、数据编码和网络发送 |
+| [PerceptionMemory](../modules/behavior/perception_memory/docs/design.md) | 记录最后观测、丢失时刻、共享线索和超时遗忘 | 可见性、友方判定、选敌、搜索路径和移动 |
+| [Objective](../modules/activities/objective/docs/design.md) | 管理累计数量和去重发现，判断是否首次完成 | 事件来源、任务状态和奖励发放 |
+| [Loot](../modules/items/loot/docs/design.md) | 根据宿主提供的随机样本、概率和权重计算产出清单 | 随机源、资格判定、背包提交和地面实体 |
+| [Territory](../modules/community/territory/docs/design.md) | 管理归属、认领、转让、释放和争夺进度 | 地形范围、参战者判定、家园和玩家资格 |
+| [Quest](../modules/activities/quest/docs/design.md) | 管理任务接取、放弃、完成与重复限制 | 目标计数、对话、奖励交付与存档格式 |
+| [Reservation](../modules/runtime/reservation/docs/design.md) | 管理限量资源的预约、到期和释放 | 使用许可、任务队列和工位的实际操作 |
+| [Reputation](../modules/community/reputation/docs/design.md) | 按上下限调整数值并根据阈值计算等级 | 静态阵营关系、行为规则和解锁奖励 |
+| [Production](../modules/industry/production/docs/design.md) | 配方计算、每个生产单元的活动任务和排期 | 读系统时钟、库存扣料与发放、设施权限及历史审计 |
 | Assets | 资源 ID、源文件、授权与导出元数据 | 游戏逻辑状态 |
 
 通用模块彼此无头文件或链接依赖。宿主负责序列化、存档版本和跨域一致性。Nautilus 将生产任务提交放在 Inventory 的 `apply_batch` 提交回调中，材料不足或背包已满时不提交任务。
@@ -95,10 +95,10 @@ flowchart LR
 
 | 模块 | 通用状态和算法 | Nautilus 保留的业务 |
 | --- | --- | --- |
-| [Spatial](../modules/spatial/docs/design.md) | 分格、更新、粗筛和精确范围查询 | SceneLayers 图层与编号、障碍物缓存、观察者和场景实体归属 |
-| [Simulation](../modules/simulation/docs/design.md) | Clock、due、Budget 和可选的 Executor | 50 Hz、最多追 10 步、场景排他调度、各系统频率和预算计时 |
-| [Actor](../modules/actor/docs/design.md) | Runtime、Registry 和 ControllerBinding | 角色资产、动作、重生、AI 记忆和会话分配 |
-| [Movement](../modules/movement/docs/design.md) | 空间运算、重力积分、冲量分步与位移限幅 | 跳跃规则、接敌、闪避、位移仲裁与物理回写 |
+| [Spatial](../modules/motion/spatial/docs/design.md) | 分格、更新、粗筛和精确范围查询 | SceneLayers 图层与编号、障碍物缓存、观察者和场景实体归属 |
+| [Simulation](../modules/runtime/simulation/docs/design.md) | Clock、due、Budget 和可选的 Executor | 50 Hz、最多追 10 步、场景排他调度、各系统频率和预算计时 |
+| [Actor](../modules/runtime/actor/docs/design.md) | Runtime、Registry 和 ControllerBinding | 角色资产、动作、重生、AI 记忆和会话分配 |
+| [Movement](../modules/motion/movement/docs/design.md) | 空间运算、重力积分、冲量分步与位移限幅 | 跳跃规则、接敌、闪避、位移仲裁与物理回写 |
 
 这四个模块彼此无构建或源码依赖。Spatial 和 Movement 只共用 common 的值类型和数学函数。Actor 和 Simulation 不需要 common。各模块独立测试工程不加载根 CMake、其他玩法模块、yaml-cpp、Jolt 或游戏资源。
 
@@ -106,13 +106,13 @@ flowchart LR
 
 | 通用模块 | 状态所有者 | Nautilus 的职责 |
 | --- | --- | --- |
-| [Action](../modules/action/docs/design.md) | 每个角色的动作组持有时钟、授权标签与缓存 | 提供动作定义和实时标签，校验并扣除资源，提交业务结果 |
-| [Ability](../modules/ability/docs/design.md) | `AbilitySet` 管理来源、激活条件、消耗计划、冷却和充能 | 绑定角色与装备，提供标签和余额，协调动作、扣费与效果 |
-| [StatusEffect](../modules/status_effect/docs/design.md) | 每个角色独占 `EffectSet`，管理持续效果、周期和标签 | 定义效果规则，提供时间，解释硬直、无敌和霸体 |
-| [Combat](../modules/combat/docs/design.md) | 纯计算，规则只读 | 采样接触，提供随机数，处理实际生命变化 |
-| [AI](../modules/ai/docs/design.md) | 纯计算，规则只读 | 收集候选、视线和阵营，保存追击记忆并提交命令 |
-| [Physics](../modules/physics/docs/design.md) | 每个场景独占一个 `World`，管理碰撞体、刚体角色、接触与回滚 | 选择后端，提供地形、重力策略、运动请求和固定步长 |
-| [Navigation](../modules/navigation/docs/design.md) | 每个 `World` 独占寻路工作区，可共享只读导航网格 | 提供地表、角色尺寸与区域规则，决定何时寻路和移动 |
+| [Action](../modules/battle/action/docs/design.md) | 每个角色的动作组持有时钟、授权标签与缓存 | 提供动作定义和实时标签，校验并扣除资源，提交业务结果 |
+| [Ability](../modules/battle/ability/docs/design.md) | `AbilitySet` 管理来源、激活条件、消耗计划、冷却和充能 | 绑定角色与装备，提供标签和余额，协调动作、扣费与效果 |
+| [StatusEffect](../modules/battle/status_effect/docs/design.md) | 每个角色独占 `EffectSet`，管理持续效果、周期和标签 | 定义效果规则，提供时间，解释硬直、无敌和霸体 |
+| [Combat](../modules/battle/combat/docs/design.md) | 纯计算，规则只读 | 采样接触，提供随机数，处理实际生命变化 |
+| [AI](../modules/behavior/ai/docs/design.md) | 纯计算，规则只读 | 收集候选、视线和阵营，保存追击记忆并提交命令 |
+| [Physics](../modules/motion/physics/docs/design.md) | 每个场景独占一个 `World`，管理碰撞体、刚体角色、接触与回滚 | 选择后端，提供地形、重力策略、运动请求和固定步长 |
+| [Navigation](../modules/motion/navigation/docs/design.md) | 每个 `World` 独占寻路工作区，可共享只读导航网格 | 提供地表、角色尺寸与区域规则，决定何时寻路和移动 |
 
 这些模块不互相链接。角色决策、资源扣除、伤害提交和碰撞回写的顺序由游戏编排。单模块快照只恢复该模块负责的状态。构建选项和测量方法见[独立接入](../examples/standalone/README.md)。
 
@@ -130,7 +130,7 @@ flowchart LR
 
 ## 目录与构建边界
 
-- `modules/`：通用 C++ 能力及模块自身的原生 demo、测试、基准。
+- [通用模块](../modules/README.md)按 `modules/<分类>/<模块名>/` 存放。每个模块自带原生示例、测试与基准，分类只用于组织源码。同一分类内的模块也遵守独立依赖边界。
 - `composition/` 将多个独立模块装配成可选事务，包含集成测试和基准。
 - `games/<game>/`：引擎无关 C++ 游戏业务、公开游戏级 API、配置模板、存档规则和原生测试；不含引擎适配、UI 或模型二进制。
 - `assets/`：唯一资源库与 `catalog.yaml`，提供全局资源 ID、原始交换模型、来源、授权和完整性校验。游戏仅在 `templates/presentation.yaml` 中引用全局 ID 与表现尺寸、方向。
@@ -151,7 +151,7 @@ common/input 定义跨引擎物理键协议；games/<game>/config/input.yaml 定
 
 `common/include/gamekit/spatial` 定义通用几何查询与局部导航契约，具体场景提供几何查询。Nautilus 保留球面业务坐标及局部方向意图。无窗口验证使用游戏参考几何，不依赖引擎。
 
-独立的 `modules/navigation` 使用局部地面网格规划路径。只有 Recast 后端依赖 RecastNavigation，公开接口和其他模块无需该 SDK。宿主负责把路径拐点转换为移动意图。Nautilus 的球面导航仍使用现有局部方向查询。
+独立的 `modules/motion/navigation` 使用局部地面网格规划路径。只有 Recast 后端依赖 RecastNavigation，公开接口和其他模块无需该 SDK。宿主负责把路径拐点转换为移动意图。Nautilus 的球面导航仍使用现有局部方向查询。
 
 ## Nautilus 的组合方式
 
@@ -176,7 +176,7 @@ common/input 定义跨引擎物理键协议；games/<game>/config/input.yaml 定
 
 - `ActorInputController` 校验意图并排队。`ActionSystem` 处理互斥、取消、蓄力、换装和动作时序。动作定义、角色状态与效果由[业务系统](../games/nautilus/docs/design.md#动作与战斗)组合。
 - `step_motion` 仲裁普通移动、接敌、闪避、动作位移与外力。硬直阻止主动位移，手动移动可取消接敌，外力可与已准入的位移合成。每个角色每步最多提交一次运动请求。
-- `ActorWorldQuery` 提供目标、敌对、遮挡、资源及射线事实。地表适配器解释径向重力、坡度、支撑和碰撞，底层使用[物理接口](../modules/physics/README.md)。动作规则不依赖某个物理后端。
+- `ActorWorldQuery` 提供目标、敌对、遮挡、资源及射线事实。地表适配器解释径向重力、坡度、支撑和碰撞，底层使用[物理接口](../modules/motion/physics/README.md)。动作规则不依赖某个物理后端。
 - 客户端只根据可见事实预测本机角色。服务器维护命中记录、真实资产和私有 AI 状态。输入确认、快照恢复、重放与远端插值见[桌面预测与权威恢复](../games/nautilus/docs/lan.md#桌面预测与权威恢复)。
 
 ### 表现与测量

@@ -4,33 +4,33 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     # 避免同一个 DLL 中的目标文件按不同偏移读取 Game 或 Config。
     file(GLOB_RECURSE nautilus_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.hpp")
     file(GLOB module_headers CONFIGURE_DEPENDS
-        "${GAMEKIT_ROOT}/modules/action/include/gamekit/action/*.hpp"
-        "${GAMEKIT_ROOT}/modules/ability/include/gamekit/ability/*.hpp"
-        "${GAMEKIT_ROOT}/modules/status_effect/include/gamekit/status_effect/*.hpp"
-        "${GAMEKIT_ROOT}/modules/production/include/gamekit/production/*.hpp"
-        "${GAMEKIT_ROOT}/modules/access_control/include/gamekit/access_control/*.hpp"
-        "${GAMEKIT_ROOT}/modules/significance/include/gamekit/significance/*.hpp"
-        "${GAMEKIT_ROOT}/modules/placement/include/gamekit/placement/*.hpp"
-        "${GAMEKIT_ROOT}/modules/faction/include/gamekit/faction/*.hpp"
-        "${GAMEKIT_ROOT}/modules/growth/include/gamekit/growth/*.hpp"
-        "${GAMEKIT_ROOT}/modules/organization/include/gamekit/organization/*.hpp"
-        "${GAMEKIT_ROOT}/modules/spawn/include/gamekit/spawn/*.hpp"
-        "${GAMEKIT_ROOT}/modules/weather/include/gamekit/weather/*.hpp"
-        "${GAMEKIT_ROOT}/modules/reputation/include/gamekit/reputation/*.hpp"
-        "${GAMEKIT_ROOT}/modules/territory/include/gamekit/territory/*.hpp"
-        "${GAMEKIT_ROOT}/modules/objective/include/gamekit/objective/*.hpp"
-        "${GAMEKIT_ROOT}/modules/interaction/include/gamekit/interaction/*.hpp"
-        "${GAMEKIT_ROOT}/modules/interest/include/gamekit/interest/*.hpp"
-        "${GAMEKIT_ROOT}/modules/perception_memory/include/gamekit/perception_memory/*.hpp"
-        "${GAMEKIT_ROOT}/modules/ai/include/gamekit/ai/*.h"
-        "${GAMEKIT_ROOT}/modules/ai/include/gamekit/ai/*.hpp"
-        "${GAMEKIT_ROOT}/modules/combat/include/gamekit/combat/*.h"
-        "${GAMEKIT_ROOT}/modules/combat/include/gamekit/combat/*.hpp"
-        "${GAMEKIT_ROOT}/modules/inventory/include/gamekit/inventory/*.hpp"
-        "${GAMEKIT_ROOT}/modules/equipment/include/gamekit/equipment/*.hpp"
-        "${GAMEKIT_ROOT}/modules/economy/include/gamekit/economy/*.hpp"
-        "${GAMEKIT_ROOT}/modules/economy/include/gamekit/economy/*.h"
-        "${GAMEKIT_ROOT}/modules/physics/include/gamekit/physics/*.hpp")
+        "${GAMEKIT_ROOT}/modules/battle/action/include/gamekit/action/*.hpp"
+        "${GAMEKIT_ROOT}/modules/battle/ability/include/gamekit/ability/*.hpp"
+        "${GAMEKIT_ROOT}/modules/battle/status_effect/include/gamekit/status_effect/*.hpp"
+        "${GAMEKIT_ROOT}/modules/industry/production/include/gamekit/production/*.hpp"
+        "${GAMEKIT_ROOT}/modules/community/access_control/include/gamekit/access_control/*.hpp"
+        "${GAMEKIT_ROOT}/modules/runtime/significance/include/gamekit/significance/*.hpp"
+        "${GAMEKIT_ROOT}/modules/industry/placement/include/gamekit/placement/*.hpp"
+        "${GAMEKIT_ROOT}/modules/community/faction/include/gamekit/faction/*.hpp"
+        "${GAMEKIT_ROOT}/modules/world/growth/include/gamekit/growth/*.hpp"
+        "${GAMEKIT_ROOT}/modules/community/organization/include/gamekit/organization/*.hpp"
+        "${GAMEKIT_ROOT}/modules/runtime/spawn/include/gamekit/spawn/*.hpp"
+        "${GAMEKIT_ROOT}/modules/world/weather/include/gamekit/weather/*.hpp"
+        "${GAMEKIT_ROOT}/modules/community/reputation/include/gamekit/reputation/*.hpp"
+        "${GAMEKIT_ROOT}/modules/community/territory/include/gamekit/territory/*.hpp"
+        "${GAMEKIT_ROOT}/modules/activities/objective/include/gamekit/objective/*.hpp"
+        "${GAMEKIT_ROOT}/modules/behavior/interaction/include/gamekit/interaction/*.hpp"
+        "${GAMEKIT_ROOT}/modules/runtime/interest/include/gamekit/interest/*.hpp"
+        "${GAMEKIT_ROOT}/modules/behavior/perception_memory/include/gamekit/perception_memory/*.hpp"
+        "${GAMEKIT_ROOT}/modules/behavior/ai/include/gamekit/ai/*.h"
+        "${GAMEKIT_ROOT}/modules/behavior/ai/include/gamekit/ai/*.hpp"
+        "${GAMEKIT_ROOT}/modules/battle/combat/include/gamekit/combat/*.h"
+        "${GAMEKIT_ROOT}/modules/battle/combat/include/gamekit/combat/*.hpp"
+        "${GAMEKIT_ROOT}/modules/items/inventory/include/gamekit/inventory/*.hpp"
+        "${GAMEKIT_ROOT}/modules/items/equipment/include/gamekit/equipment/*.hpp"
+        "${GAMEKIT_ROOT}/modules/trade/economy/include/gamekit/economy/*.hpp"
+        "${GAMEKIT_ROOT}/modules/trade/economy/include/gamekit/economy/*.h"
+        "${GAMEKIT_ROOT}/modules/motion/physics/include/gamekit/physics/*.hpp")
     list(APPEND nautilus_headers ${module_headers})
     set_property(SOURCE ${NAUTILUS_SOURCES} src/nautilus_api.cpp
         tests/local_players_test.cpp tests/combat_geometry_test.cpp tests/combatants_test.cpp tests/dynamic_gear_test.cpp tests/shared_combat_test.cpp tests/system_boundaries_test.cpp tests/inventory_revision_test.cpp tests/lod_test.cpp tests/scheduler_test.cpp tests/spatial_index_test.cpp tests/performance_benchmark.cpp tests/state_controller_test.cpp tests/ability_test.cpp tests/actor_runtime_test.cpp tests/actor_world_test.cpp tests/actor_simulation_test.cpp tests/systems_test.cpp tests/game_test.cpp tests/planet_test.cpp tests/universe_test.cpp tests/instance_test.cpp tests/scene_ownership_test.cpp tests/scene_parallel_test.cpp tests/api_test.c tests/combat_feedback_test.cpp tests/action_test.cpp
@@ -116,7 +116,7 @@ endif()
 # 原生与 WASM 使用同一组 YAML；combat.yaml 复用模块的规则文件。
 set(DATA_DIR "${CMAKE_CURRENT_BINARY_DIR}/data")
 configure_file(world.yaml "${DATA_DIR}/world.yaml" COPYONLY)
-configure_file("../../modules/combat/templates/example.yaml" "${DATA_DIR}/combat.yaml" COPYONLY)
+configure_file("../../modules/battle/combat/templates/example.yaml" "${DATA_DIR}/combat.yaml" COPYONLY)
 file(GLOB_RECURSE NAUTILUS_DATA_FILES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/templates" "${CMAKE_CURRENT_SOURCE_DIR}/templates/*.yaml")
 foreach(file IN LISTS NAUTILUS_DATA_FILES)
     configure_file("templates/${file}" "${DATA_DIR}/templates/${file}" COPYONLY)

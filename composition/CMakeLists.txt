@@ -19,9 +19,9 @@ if(BUILD_TESTING)
         add_executable(loadout_api_test tests/loadout_api_test.c)
         target_link_libraries(loadout_api_test PRIVATE gamekit_loadout_api)
         add_test(NAME composition.loadout_api COMMAND loadout_api_test
-            "${GAMEKIT_ROOT}/modules/character/templates/example.yaml"
-            "${GAMEKIT_ROOT}/modules/inventory/templates/example.yaml"
-            "${GAMEKIT_ROOT}/modules/equipment/templates/example.yaml")
+            "${GAMEKIT_ROOT}/modules/progression/character/templates/example.yaml"
+            "${GAMEKIT_ROOT}/modules/items/inventory/templates/example.yaml"
+            "${GAMEKIT_ROOT}/modules/items/equipment/templates/example.yaml")
         if(WIN32)
             set_property(TEST composition.loadout_api PROPERTY ENVIRONMENT
                 "PATH=$<TARGET_FILE_DIR:gamekit::character_api>\;$<TARGET_FILE_DIR:gamekit::inventory_api>")
@@ -49,7 +49,7 @@ if(BUILD_TESTING)
         add_executable(trade_api_test tests/trade_api_test.c)
         target_link_libraries(trade_api_test PRIVATE gamekit_trade_api)
         add_test(NAME composition.trade_api COMMAND trade_api_test
-            "${GAMEKIT_ROOT}/modules/economy/templates/example.yaml" "${GAMEKIT_ROOT}/modules/inventory/templates/bread.yaml")
+            "${GAMEKIT_ROOT}/modules/trade/economy/templates/example.yaml" "${GAMEKIT_ROOT}/modules/items/inventory/templates/bread.yaml")
         if(WIN32)
             set_property(TEST composition.trade_api PROPERTY ENVIRONMENT
                 "PATH=$<TARGET_FILE_DIR:gamekit::economy_api>\;$<TARGET_FILE_DIR:gamekit::inventory_api>")

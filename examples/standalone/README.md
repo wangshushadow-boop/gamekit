@@ -15,7 +15,7 @@ python3 examples/standalone/verify.py interaction interest perception_memory obj
 
 ## 单个模块
 
-在仓库根目录选择模块。每次只构建一个模块，使用 CMake 3.20+ 和 C++20 工具链。测试中的 `<模块>.demo` 会带上所需配置运行示例。基准使用独立入口。
+源码放在 `modules/<分类>/<模块名>/`。在仓库根目录用模块名选择，例如 `modules/runtime/actor/` 对应 `-DMODULE=actor`。每次只构建一个模块，使用 CMake 3.20+ 和 C++20 工具链。测试中的 `<模块>.demo` 会带上所需配置运行示例。基准使用独立入口。
 
 ```sh
 m=actor
@@ -45,7 +45,7 @@ ctest --test-dir "$b" --output-on-failure --no-tests=error
 | character | 纯数值核心用 `-DGAMEKIT_CHARACTER_YAML=OFF`，默认加载器和 C API 需要 yaml-cpp 0.7+ |
 | combat、ai、inventory、equipment、economy | 核心仅依赖标准库，默认启用原生 C API。按需开启 `GAMEKIT_<大写模块名>_YAML`，加载器需要 yaml-cpp 0.7+ |
 | physics | 默认使用 Jolt 5.3，通过 `CMAKE_PREFIX_PATH` 指定本地 SDK |
-| navigation | 默认使用 [RecastNavigation 1.6](../../modules/navigation/README.md)，仅链接 Recast 和 Detour |
+| navigation | 默认使用 [RecastNavigation 1.6](../../modules/motion/navigation/README.md)，仅链接 Recast 和 Detour |
 
 仅验证后端替换接口时，使用 `-DMODULE=physics -DGAMEKIT_PHYSICS_BACKEND=interface` 或 `-DMODULE=navigation -DGAMEKIT_NAVIGATION_BACKEND=interface`。这两种配置均跳过默认后端的示例和基准。[跨模块压测](../../composition/README.md)使用根工程。
 
