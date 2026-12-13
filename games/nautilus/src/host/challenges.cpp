@@ -58,13 +58,5 @@ bool WorldServices::claim_event(const InstanceBinding& who,uint64_t id,uint64_t 
     return true;
 }
 
-std::optional<WorldServices::Incident> WorldServices::report_invasion(const InstanceBinding& attacker,
-                                                                      uint64_t planet,uint64_t incident){
-    if(!host_.writable_character(attacker))return {};
-    const auto& rules=host_.rules_.config();
-    const auto permit=access(attacker.player_id,planet,Action::attack);
-    return law_enforcement_.report_invasion(property_,{host_.directory_,social_,host_.organizations(),diplomacy_},
-        permit,incident,{rules.police_delay_ticks,rules.police_count,rules.police_level,rules.police_strength});
-}
 std::vector<WorldServices::Incident> WorldServices::reinforcements()const{return law_enforcement_.due();}
 }

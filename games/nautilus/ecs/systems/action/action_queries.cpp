@@ -112,6 +112,12 @@ std::optional<bool> ActionQueries::attack_permission(ActorId source,ActorId targ
     const auto* from=ctx_.actors_.find(source);
     const auto* to=ctx_.actors_.find(target);
     if(!from||from->behavior.mode==NAUTILUS_REST||(to&&to->behavior.mode==NAUTILUS_REST))return false;
+    if(to&&ctx_.opponents_.contains({source,target})){
+        const auto a=ctx_.access_.facts(source),b=ctx_.access_.facts(target);
+        return a&&b&&a->alive&&b->alive;
+    }
+    // 玩家角色按驻留身份判定。临时操控 NPC 不会改变该 NPC 的阵营关系。
+    if(to&&from->character&&to->character)return false;
     const auto known=ctx_.access_.attackable(source,target);
     if(!known)return std::nullopt;
     return *known&&to!=nullptr;

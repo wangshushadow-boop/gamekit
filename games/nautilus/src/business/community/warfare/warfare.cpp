@@ -29,7 +29,7 @@ bool authorized(const ContestView& v,Action action,const property::Service& prop
 }
 
 bool add_damage(ContestView& v,Rebuild item){
-    if(!v.response_id||!fresh(v,item.fact_id)||!item.building||!item.kind||!item.region_id||
+    if(!v.response_id||!v.landed||!fresh(v,item.fact_id)||!item.building||!item.kind||!item.region_id||
        (item.replacement&&(!v.control||item.replacement<=item.building)))return false;
     for(const auto& other:v.rebuild)
         if(item.building==other.building||(item.region_id==other.region_id&&item.cell==other.cell)||
@@ -39,11 +39,14 @@ bool add_damage(ContestView& v,Rebuild item){
 }
 } // namespace
 
-bool Service::open(ContestView v){
+bool Service::open(ContestView v,bool restoring){
     const auto [planet,post,round,instance]=v.target;
     if(!planet||!post||!round||!instance)return false;
     std::vector<uint64_t> players;
-    for(const auto& p:v.participants)players.push_back(p.player);
+    for(const auto& p:v.participants){
+        if(!restoring&&active_for(p.player))return false;
+        players.push_back(p.player);
+    }
     if(players.empty()||std::ranges::all_of(v.participants,[&](const auto& p){
         return side(p)==side(v.participants.front());
     }))return false;
@@ -51,7 +54,7 @@ bool Service::open(ContestView v){
         if(players.size()!=2||v.owner==v.attacker||v.owner==v.principal||responses_.contains(v.response_id)||
            std::ranges::find(players,v.owner)==players.end()||std::ranges::find(players,v.attacker)==players.end())
             return false;
-    }else if(v.owner||v.attacker||v.principal)return false;
+    }else if(v.owner||v.attacker||v.principal||!v.landed)return false;
     // 分线只限定事实来源，不参与据点唯一键。时限尚未开放，控制保持到下一次易手。
     if(!controls_[planet].begin_contest(post,round,{1,UINT64_MAX},players))return false;
     if(v.response_id)responses_.insert(v.response_id);
@@ -68,17 +71,27 @@ bool Service::begin(Target target,std::vector<Participant> players){
 
 bool Service::begin_invasion(Target target,std::vector<Participant> players,const property::Service& property,
         const property::Context& context,const property::AccessDecision& permit,const law_enforcement::Service& law,
-        uint64_t response_id){
+        uint64_t response_id,bool landed){
     const auto report=law.incident_view(response_id);
     if(!report)return false;
     ContestView v;
     v.target=target;
     v.participants=std::move(players);
     v.response_id=response_id;
+    v.landed=landed;
     v.owner=report->owner;
     v.attacker=report->attacker;
     v.principal=report->principal;
     return authorized(v,Action::attack,property,context,permit,law)&&open(std::move(v));
+}
+
+bool Service::land(Target target,const std::vector<Participant>& players,const property::Service& property,
+        const property::Context& context,const property::AccessDecision& permit,const law_enforcement::Service& law){
+    auto* v=active(target);
+    if(!v||v->landed||!std::ranges::is_permutation(v->participants,players)||
+       !authorized(*v,Action::attack,property,context,permit,law))return false;
+    v->landed=true;
+    return true;
 }
 
 ContestView* Service::active(Target target){
@@ -88,20 +101,22 @@ ContestView* Service::active(Target target){
     return v.target==target&&!v.control?&v:nullptr;
 }
 
+bool Service::opposed(const ContestView& v,uint64_t player,uint64_t other){
+    if(v.control||!v.landed)return false;
+    const auto actor=std::ranges::find(v.participants,player,&Participant::player);
+    const auto victim=std::ranges::find(v.participants,other,&Participant::player);
+    return actor!=v.participants.end()&&victim!=v.participants.end()&&side(*actor)!=side(*victim)&&
+        std::ranges::none_of(v.losses,[&](const Fact& f){return f.defeated==player||f.defeated==other;});
+}
+
 bool Service::record(ContestView& v,Fact fact){
-    if(v.control||!fresh(v,fact.fact_id))return false;
-    const auto actor=std::ranges::find(v.participants,fact.actor,&Participant::player);
-    const auto victim=std::ranges::find(v.participants,fact.defeated,&Participant::player);
-    if(actor==v.participants.end()||victim==v.participants.end()||side(*actor)==side(*victim))return false;
-    const auto lost=[&](uint64_t player){
-        return std::ranges::find(v.losses,player,&Fact::defeated)!=v.losses.end();
-    };
-    if(lost(fact.actor)||lost(fact.defeated))return false;
+    if(!fresh(v,fact.fact_id)||!opposed(v,fact.actor,fact.defeated))return false;
     // 仅剩一个阵营时提交一次夺点。参战者退场后不能继续击败别人。
     const bool won=std::ranges::none_of(v.participants,[&](const auto& p){
-        return side(p)!=side(*actor)&&p.player!=fact.defeated&&!lost(p.player);
+        return p.player!=fact.defeated&&opposed(v,fact.actor,p.player);
     });
     if(won){
+        const auto actor=std::ranges::find(v.participants,fact.actor,&Participant::player);
         const auto [planet,post,round,instance]=v.target;
         if(controls_.at(planet).advance_contest(post,round,actor->player,1)!=gamekit::territory::ContestResult::captured)
             return false;
@@ -159,6 +174,20 @@ std::optional<ContestView> Service::contest_view(uint64_t planet,uint64_t post)c
     return it->second.back();
 }
 
+std::optional<ContestView> Service::active_for(uint64_t player)const{
+    for(const auto& [site,rounds]:history_){
+        const auto& v=rounds.back();
+        if(!v.control&&std::ranges::find(v.participants,player,&Participant::player)!=v.participants.end())return v;
+    }
+    return {};
+}
+
+std::vector<ContestView> Service::ongoing()const{
+    std::vector<ContestView> result;
+    for(const auto& [site,rounds]:history_)if(!rounds.back().control)result.push_back(rounds.back());
+    return result;
+}
+
 std::vector<ContestView> Service::contests()const{
     std::vector<ContestView> result;
     for(const auto& [site,rounds]:history_)result.insert(result.end(),rounds.begin(),rounds.end());
@@ -185,6 +214,7 @@ YAML::Node Service::save()const{
         row["post"]=v.target.post;
         row["round"]=v.target.round;
         row["instance"]=v.target.instance;
+        row["landed"]=v.landed;
         row["response_id"]=v.response_id;
         row["owner"]=v.owner;
         row["attacker"]=v.attacker;
@@ -226,13 +256,15 @@ bool Service::restore(const YAML::Node& snapshot){
     Service candidate;
     try{
         if(!snapshot.IsMap()||snapshot.size()!=1||!snapshot["contests"].IsSequence())return false;
+        std::set<uint64_t> active_players;
         for(const auto& row:snapshot["contests"]){
-            if(!row.IsMap()||row.size()!=11||!row["participants"].IsSequence()||
+            if(!row.IsMap()||row.size()!=12||!row["participants"].IsSequence()||
                !row["losses"].IsSequence()||!row["rebuild"].IsSequence())return false;
             const Target target{row["planet"].as<uint64_t>(),row["post"].as<uint64_t>(),
                                 row["round"].as<uint64_t>(),row["instance"].as<uint64_t>()};
             ContestView v;
             v.target=target;
+            v.landed=row["landed"].as<bool>();
             v.response_id=row["response_id"].as<uint64_t>();
             v.owner=row["owner"].as<uint64_t>();
             v.attacker=row["attacker"].as<uint64_t>();
@@ -242,12 +274,15 @@ bool Service::restore(const YAML::Node& snapshot){
                 v.participants.push_back({p["player"].as<uint64_t>(),p["guild"].as<uint64_t>(),p["party"].as<uint64_t>()});
             }
             // 按原顺序复算胜方，重放同一战果或终局后的额外击败都会使整份存档无效。
-            if(!candidate.open(std::move(v)))return false;
+            if(!candidate.open(std::move(v),true))return false;
             auto& current=candidate.history_.at({target.planet,target.post}).back();
             for(const auto& f:row["losses"]){
                 if(!f.IsMap()||f.size()!=3||!candidate.record(current,{f["fact_id"].as<uint64_t>(),
                     f["actor"].as<uint64_t>(),f["defeated"].as<uint64_t>()}))return false;
             }
+            // 存档按据点而非时间排序，必须等每轮战果复算后再校验未结束战局之间的冲突。
+            if(!current.control)for(const auto& p:current.participants)
+                if(!active_players.insert(p.player).second)return false;
             for(const auto& r:row["rebuild"]){
                 if(!r.IsMap()||r.size()!=6||!add_damage(current,{r["fact_id"].as<uint64_t>(),
                     r["building"].as<uint64_t>(),r["kind"].as<uint32_t>(),r["region_id"].as<uint32_t>(),

@@ -20,7 +20,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     auto* attack=a.combat.get();
     if(!a.present()||!b.present())return false;
     const bool player_target=b.character||b.player_controlled();
-    if(!source.alive||!target.alive||!hostile(source.faction,target.faction)){if(attack)++attack->attack_debug_.other_rejected;return false;}
+    if(!source.alive||!target.alive||!action_system_.can_attack(a.id,b.id)){if(attack)++attack->attack_debug_.other_rejected;return false;}
     const auto dist=distance(a.pose.p,b.pose.p);
     // 闪避无敌仅在配置的起始窗口内生效，AI 仍继续冲撞。
     const bool innate_active=!arrow&&action_system_.execution(a).kind==AbilityKind::contact_charge;

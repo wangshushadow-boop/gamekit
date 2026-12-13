@@ -13,6 +13,7 @@ struct Target {
 
 struct Participant {
     uint64_t player,guild=0,party=0;
+    bool operator==(const Participant&)const=default;
 };
 
 struct Fact {
@@ -33,6 +34,7 @@ struct ContestView {
     std::vector<Rebuild> rebuild;
     uint64_t winner=0;
     std::optional<diplomacy::ControlResult> control;
+    bool landed=true;
 };
 
 class Service {
@@ -41,7 +43,9 @@ public:
     bool begin(Target,std::vector<Participant>);
     std::optional<ContestView> advance_contest(Target,Fact);
     bool begin_invasion(Target,std::vector<Participant>,const property::Service&,const property::Context&,
-        const property::AccessDecision&,const law_enforcement::Service&,uint64_t response_id);
+        const property::AccessDecision&,const law_enforcement::Service&,uint64_t response_id,bool landed=true);
+    bool land(Target,const std::vector<Participant>&,const property::Service&,const property::Context&,
+        const property::AccessDecision&,const law_enforcement::Service&);
     std::optional<ContestView> advance_contest(Target,Fact,const property::Service&,const property::Context&,
         const property::AccessDecision&,const law_enforcement::Service&);
 
@@ -51,6 +55,9 @@ public:
     bool confirm_rebuilt(Target,const industry::construction::BuildingView&,
         const property::Service&,const property::Context&,const property::AccessDecision&);
     std::optional<ContestView> contest_view(uint64_t planet,uint64_t post)const;
+    static bool opposed(const ContestView&,uint64_t player,uint64_t other);
+    std::optional<ContestView> active_for(uint64_t player)const;
+    std::vector<ContestView> ongoing()const;
     std::vector<ContestView> contests()const;
     bool references(uint64_t player)const;
     bool references_planet(uint64_t planet)const;
@@ -59,7 +66,7 @@ public:
 
 private:
     using Site=std::pair<uint64_t,uint64_t>;
-    bool open(ContestView);
+    bool open(ContestView,bool restoring=false);
     ContestView* active(Target);
     bool record(ContestView&,Fact);
     std::map<Site,std::vector<ContestView>> history_;

@@ -64,7 +64,7 @@ public:
     std::optional<Quote> planet_quote(const InstanceBinding&,uint64_t planet)const;
     bool buy_planet(const InstanceBinding&,uint64_t request,const Quote&);
     Access access(uint64_t player,uint64_t planet,Action action,uint64_t principal=0)const;
-    bool safety(const InstanceBinding&,uint64_t planet,bool enable,bool in_combat);
+    bool safety(const InstanceBinding&,uint64_t planet,bool enable);
     bool delegate(const InstanceBinding&,uint64_t planet,uint64_t agent,Action,bool grant);
     using Quest=business::expedition::quests::QuestView;
     std::optional<Quest> accept_daily(const InstanceBinding&,uint64_t desk);
@@ -98,7 +98,6 @@ public:
     bool claim_event(const InstanceBinding&,uint64_t id,uint64_t round);
     bool reset_challenge(const InstanceBinding&,uint64_t generation);
     using Incident=business::community::law_enforcement::IncidentView;
-    std::optional<Incident> report_invasion(const InstanceBinding& attacker,uint64_t planet,uint64_t incident);
     std::vector<Incident> reinforcements()const;
     using Job=business::civilization::population::Assignment;
     using Workforce=business::civilization::population::WorkforceView;
@@ -166,13 +165,16 @@ public:
     using Target=business::community::warfare::Target;
     using Contest=business::community::warfare::ContestView;
     std::optional<Contest> contest(uint64_t planet,uint64_t post)const;
+    // 同场驾驶员可在太空拦截，首位为进攻方、次位为星主。登陆后用相同目标和轮次继续地面战。
     bool open_contest(Target,std::span<const InstanceBinding> participants);
-    bool record_defeat(Target,uint64_t fact,const InstanceBinding& victor,const InstanceBinding& defeated);
+    std::optional<Incident> incident(uint64_t response_id)const;
+    using Relocation=business::industry::planetary_engineering::Relocation;
     using EngineeringRequest=business::industry::planetary_engineering::Request;
     using EngineeringProject=business::industry::planetary_engineering::ProjectView;
     using Encounter=business::industry::planetary_engineering::Encounter;
     std::vector<Encounter> encounters(const EngineeringRequest&)const;
-    std::optional<EngineeringProject> start_engineering(const InstanceBinding&,EngineeringRequest);
+    std::optional<EngineeringProject> preview_engineering(const InstanceBinding&,EngineeringRequest)const;
+    std::optional<EngineeringProject> start_engineering(const InstanceBinding&,const EngineeringProject&);
     std::optional<EngineeringProject> engineering(uint64_t id)const;
     bool pause_engineering(const InstanceBinding&,uint64_t id,bool paused);
     bool cancel_engineering(const InstanceBinding&,uint64_t id);
@@ -191,10 +193,12 @@ private:
     business::industry::planetary_engineering::Service planetary_engineering_;
     business::civilization::offline::Service offline_;
     void schedule_boss();
+    void prepare_battles();
+    void settle_defeat(InstanceAddress,uint64_t victor,uint64_t defeated,uint64_t response);
+    bool record_defeat(Target,uint64_t fact,const InstanceBinding& victor,const InstanceBinding& defeated);
     void collect_encounters(InstanceAddress);
     bool catch_up(uint64_t character);
     bool valid_engine(const EngineeringRequest&)const;
-    using Relocation=business::industry::planetary_engineering::Relocation;
     std::optional<std::vector<Relocation>> relocations(const EngineeringRequest&)const;
     bool has_planet_assets(uint64_t planet)const;
     business::industry::production::Service production_;

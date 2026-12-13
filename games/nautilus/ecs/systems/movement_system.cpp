@@ -24,19 +24,25 @@ bool MovementSystem::can_occupy(Vec3 p,double radius,ActorId ignore)const{
     }
     return true;
 }
-std::optional<Pose> MovementSystem::player_spawn()const{
+std::optional<Pose> MovementSystem::player_spawn(std::span<const Pose> reserved)const{
     // 所有玩家使用同一出生点搜索；中心可用则直接使用，否则向外搜索。
     const double radius=config_.player_radius_m;
     const double spacing=2*radius+.08;
     const auto center=Pose{};
-    if(can_occupy(center.p,radius))return center;
+    // 同一批安置的离线角色尚未入场，预留位置同样需要保持间距。
+    auto available=[&](Vec3 p){
+        return can_occupy(p,radius)&&std::ranges::none_of(reserved,[&](const Pose& pose){
+            return spatial_.distance(p,pose.p)<2*radius+.04;
+        });
+    };
+    if(available(center.p))return center;
     for(double offset=spacing;offset<std::numbers::pi*config_.radius;offset+=spacing){
         const double circumference=2*std::numbers::pi*config_.radius*std::sin(offset/config_.radius);
         const int samples=std::max(8,static_cast<int>(circumference/spacing));
         for(int i=0;i<samples;++i){
             const double a=i*2*std::numbers::pi/samples;
             auto candidate=place(offset*std::sin(a),-offset*std::cos(a),config_.radius);
-            if(!can_occupy(candidate.p,radius))continue;
+            if(!available(candidate.p))continue;
             candidate.f=transport_tangent(Pose{}.p,candidate.p,Pose{}.f);
             return candidate;
         }

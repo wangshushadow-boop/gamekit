@@ -82,14 +82,22 @@ bool WorldServices::restore(const YAML::Node& snapshot){
     for(const auto& battle:warfare_.contests()){
         const auto& mounts=host_.directory_.mounts();
         const auto at=mounts.find(battle.target.instance);
-        if(at==mounts.end()||at->second.planet_id!=battle.target.planet)return false;
-        for(const auto& p:battle.participants)
+        if(at==mounts.end()||at->second.planet_id!=battle.target.planet||
+           host_.directory_.kind(battle.target.instance)!=SceneKind::surface)return false;
+        for(const auto& p:battle.participants){
             if(!player(p.player)||(p.guild&&!host_.organizations().contains(p.guild)))return false;
+            if(!battle.control){
+                const auto team=membership(p.player);
+                if(!team||team->party!=p.party||team->guild!=p.guild)return false;
+            }
+        }
         if(battle.response_id){
             const auto case_file=law_enforcement_.incident_view(battle.response_id);
             if(!case_file||case_file->planet!=battle.target.planet||case_file->incident!=battle.target.round||
                case_file->owner!=battle.owner||case_file->attacker!=battle.attacker||
-               case_file->principal!=battle.principal)return false;
+               case_file->principal!=battle.principal||
+               (case_file->status>=business::community::law_enforcement::Status::closed)!=battle.control.has_value()||
+               (!battle.landed&&case_file->status!=business::community::law_enforcement::Status::pending))return false;
         }else if(!host_.directory_.planets().at(battle.target.planet).public_access)return false;
     }
     if(!research_.valid_for(exploration_,character)||

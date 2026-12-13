@@ -44,7 +44,11 @@ AccessDecision Service::evaluate_access(const Context& context,Request request)c
 
     const auto owner=directory.owner(planet);
     if(const auto right=permission(action)){
-        if(!owner)return finish(action==Action::land?Reason::none:Reason::unauthorized);
+        if(!owner){
+            // 开放建设只赋予选址资格，建筑和仓库授权仍按各自资产判定。
+            const bool buildable=action==Action::build&&directory.planets().at(planet).public_access;
+            return finish(action==Action::land||buildable?Reason::none:Reason::unauthorized);
+        }
         const auto* policy=access_.policy(planet);
         auto authorized=[&](uint64_t player){
             return player==owner||(policy&&policy->owner==owner&&access_.allows(planet,{player},right));

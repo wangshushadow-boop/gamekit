@@ -17,7 +17,7 @@ struct Request {
 };
 
 struct Relocation {
-    enum class Kind:uint32_t { home,instance,character,ship,building,inventory,production,contract,reward,quest };
+    enum class Kind:uint32_t { home,instance,character,ship,building,inventory,production,contract,reward,quest,route };
     Kind kind;
     uint64_t id,from,to,revision; // 资产种类与编号唯一，from、to 均为星球编号。
     bool operator==(const Relocation&)const=default;
@@ -43,6 +43,8 @@ class Service {
 public:
     // 同星系静止天体。预览包括会阻挡工程的相遇，启动和推进都重新校验。
     std::vector<Encounter> encounters(const WorldDirectory&,const Request&)const;
+    std::optional<ProjectView> preview(const WorldDirectory&,const community::property::Service&,
+        Request,uint64_t now_tick,const std::vector<Relocation>& relocations)const;
     std::optional<ProjectView> start(const WorldDirectory&,const community::property::Service&,
         Request,uint64_t now_tick,const std::vector<Relocation>& relocations={});
     std::optional<ProjectView> view(uint64_t id)const;

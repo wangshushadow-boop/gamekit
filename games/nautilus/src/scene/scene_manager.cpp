@@ -49,6 +49,13 @@ bool SceneManager::deactivate(uint64_t id){
     if(directory_.instances().at(id).activity==InstanceActivity::always)check_permanent_=true;
     scenes_.erase(it);return true;
 }
+void SceneManager::retire_merged_surface(uint64_t id){
+    require_idle();
+    if(directory_.instances().contains(id)||(active(id)&&at(id).has_residents()))
+        throw std::logic_error("合并地表仍有挂载或驻留角色");
+    scenes_.erase(id);
+    entities_->destroy_instance(id);
+}
 void SceneManager::sleep_if_idle(uint64_t id){
     if(!busy(id)&&scenes_.contains(id)&&rules_.should_sleep(directory_.instances().at(id).activity,scenes_.at(id)->has_residents())){
         // 休眠是优化；快照分配失败时保留活动实例及权威数据。

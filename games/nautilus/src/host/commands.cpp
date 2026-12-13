@@ -16,6 +16,8 @@ AssetWriteScope write_scope(const asset::Request& request){
 }
 nautilus_error GameHost::organization_action(uint64_t player,uint32_t op,uint64_t target,uint32_t rights){
     if(!online_.contains(player))return NAUTILUS_DENIED;
+    if((op==1||op==3||op==4)&&services_->warfare_.active_for(player))return NAUTILUS_DENIED;
+    if(op==5&&!rights&&services_->warfare_.active_for(target))return NAUTILUS_DENIED;
     using gamekit::organization::Error;
     auto candidate=std::make_shared<OrganizationManager>(*organizations_);
     Error result=Error::invalid_argument;

@@ -24,11 +24,35 @@ bool Service::remove_route(uint64_t id){
     return true;
 }
 
+bool Service::direct_route(InstanceAddress from,InstanceAddress to)const{
+    for(const auto& [id,leg]:routes_)if(leg.open&&leg.from==from&&leg.to==to)return true;
+    return false;
+}
+
 bool Service::references(InstanceAddress address)const{
     for(const auto& [id,leg]:routes_)if(leg.from==address||leg.to==address)return true;
     for(const auto& [key,pool]:berths_)
         if(key.universe==address.universe_id&&key.instance==address.instance_id)return true;
     return false;
+}
+
+std::optional<std::vector<uint64_t>> Service::redirect_routes(InstanceAddress from,InstanceAddress to){
+    if(!from.universe_id||from.universe_id!=to.universe_id||!from.instance_id||!to.instance_id||from==to)return {};
+    for(const auto& [key,pool]:berths_)
+        if(key.universe==from.universe_id&&key.instance==from.instance_id)return {};
+    std::vector<uint64_t> changed;
+    for(const auto& [id,leg]:routes_){
+        if(leg.from!=from&&leg.to!=from)continue;
+        if(leg.from==to||leg.to==to||leg.wormhole||revision_>=UINT64_MAX-1)return {};
+        changed.push_back(id);
+    }
+    // 全部航段可安置后再改端点，旧航行预览随整张航图失效。
+    for(auto id:changed){
+        auto& leg=routes_.at(id);
+        (leg.from==from?leg.from:leg.to)=to;
+    }
+    if(!changed.empty())++revision_;
+    return changed;
 }
 
 std::optional<RouteView> Service::plan_voyage(const WorldDirectory& directory,const vehicles::VehicleView& ship,

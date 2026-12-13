@@ -30,7 +30,7 @@ bool valid_manifest(const ProjectView& p){
     const auto& r=p.request;
     std::set<std::pair<Kind,uint64_t>> seen;
     for(const auto& a:p.relocations){
-        if(!r.target||a.kind>Kind::quest||!a.id||a.from!=r.target||a.to!=r.planet||
+        if(!r.target||a.kind>Kind::route||!a.id||a.from!=r.target||a.to!=r.planet||
            (a.kind==Kind::home&&a.id!=r.owner)||!seen.emplace(a.kind,a.id).second)return false;
     }
     return true;
@@ -94,8 +94,8 @@ bool Service::clear_path(const WorldDirectory& directory,const Request& r)const{
     return r.target?(hits.size()==1&&hits.front().planet==r.target):hits.empty();
 }
 
-std::optional<ProjectView> Service::start(const WorldDirectory& directory,const community::property::Service& rights,
-        Request r,uint64_t now,const std::vector<Relocation>& relocations){
+std::optional<ProjectView> Service::preview(const WorldDirectory& directory,const community::property::Service& rights,
+        Request r,uint64_t now,const std::vector<Relocation>& relocations)const{
     const auto world=directory.lookup_destination(r.destination.universe_id,r.planet,0);
     if(!world||!world->placement||!r.owner||!r.engine||next_id_>=UINT64_MAX-1||
        references_planet(r.planet)||references_planet(r.target)||references_engine(r.engine))return {};
@@ -107,7 +107,16 @@ std::optional<ProjectView> Service::start(const WorldDirectory& directory,const 
     p.energy=energy(p.origin,r.destination);
     p.relocations=relocations;
     if(!p.energy||!valid_manifest(p)||!authorized(directory,rights,p,now)||!clear_path(directory,r))return {};
-    projects_.emplace(next_id_++,p);
+    return p;
+}
+
+std::optional<ProjectView> Service::start(const WorldDirectory& directory,const community::property::Service& rights,
+        Request r,uint64_t now,const std::vector<Relocation>& relocations){
+    auto p=preview(directory,rights,r,now,relocations);
+    if(p){
+        projects_.emplace(p->id,*p);
+        ++next_id_;
+    }
     return p;
 }
 

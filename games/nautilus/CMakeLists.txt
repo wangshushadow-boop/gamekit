@@ -319,6 +319,9 @@ if(BUILD_TESTING)
     nautilus_scenario(planet_construction)
     nautilus_scenario(player_economy)
     nautilus_scenario(civilization)
+    # G1.3
+    nautilus_scenario(planetary_warfare)
+    nautilus_scenario(planetary_engineering)
     # G1 场景注册结束
 
     add_executable(nautilus_actor_world_test tests/actor_world_test.cpp)

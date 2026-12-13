@@ -43,6 +43,7 @@ public:
         uint64_t player,opponent,event,round;
         float damage;
         bool lethal;
+        uint64_t response=0;
     };
     std::vector<HitRecord> take_hits(){return std::exchange(hits_,{});}
     void record_impact(nautilus_impact impact);

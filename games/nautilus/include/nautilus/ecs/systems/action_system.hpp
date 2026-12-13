@@ -17,6 +17,7 @@ public:
     const ActorSpatialRules& spatial_rules()const noexcept{return ctx_.spatial_;}
     ActionSystem(const ActionSystem&)=delete;
     ActionSystem& operator=(const ActionSystem&)=delete;
+    void set_opponents(std::set<std::pair<ActorId,ActorId>> pairs){ctx_.opponents_=std::move(pairs);}
     void set_world_query(ActorWorldQuery world)noexcept{ctx_.world_=world;}
     void set_policies(ActionPolicies policies){ctx_.action_policies_=policies;}
     void set_status_rules(StatusRules rules){ctx_.status_rules_=rules;}

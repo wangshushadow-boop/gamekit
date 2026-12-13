@@ -28,14 +28,17 @@ int main(int argc,char** argv){
     CHECK(!services.terraform(*a,*earlier)&&!services.preview(*a,130,pit));
     CHECK(services.building(bench->building.id)==bench->building);
     CHECK(host.advance_time(10));
-    const auto initial=services.report_invasion(*b,7,100);
+    CHECK(services.create_party(*a)&&services.create_party(*b));
+    const InstanceBinding rivals[]={*b,*a};
+    CHECK(services.open_contest({7,1,100,11},rivals));
+    const auto initial=services.incident(services.contest(7,1)->response_id);
     CHECK(initial&&initial->first_invasion_tick==10&&initial->arrival>10);
-    CHECK(!services.safety(*a,7,true,false)&&!host.abandon_planet(11,7));
-    CHECK(host.advance_time(11)&&services.report_invasion(*b,7,100)==initial);
+    CHECK(!services.safety(*a,7,true)&&!host.abandon_planet(11,7));
+    CHECK(host.advance_time(11)&&!services.open_contest({7,1,100,11},rivals));
+    CHECK(services.incident(initial->response_id)==initial);
     CHECK(host.define_scene({2,SceneKind::dungeon,true}));
     CHECK(host.define_scene({3,SceneKind::interior})&&host.create_instance(20,3)&&host.mount_instance(20,{1}));
     CHECK(services.publish_venue({3,business::civilization::city_services::Kind::quests,{1,20},0,1,true}));
-    CHECK(services.create_party(*a)&&services.create_party(*b));
     for(auto player:{11u,12u}){
         const uint64_t id=player+10;
         CHECK(host.create_instance(id,2)&&host.mount_instance(id,{1}));

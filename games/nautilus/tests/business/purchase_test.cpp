@@ -41,7 +41,7 @@ int main(int argc,char** argv){
     CHECK(host.capture_character(11).gold==before-first->amount&&host.capture_character(12).gold==other);
     using Action=WorldServices::Action;
     CHECK(services.access(11,9,Action::attack).allowed&&services.access(12,10,Action::attack).allowed);
-    CHECK(!services.safety(*a,10,true,true)&&services.safety(*a,10,true,false));
+    CHECK(!services.safety(*b,10,true)&&services.safety(*a,10,true));
     CHECK(!services.access(11,9,Action::attack).allowed&&!services.access(12,10,Action::attack).allowed);
     CHECK(services.access(12,8,Action::attack).allowed);
     auto next=GameHost::restore(argv[1],host.save(),false);

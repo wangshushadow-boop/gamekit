@@ -29,9 +29,12 @@ int main(int argc,char** argv){
     CHECK(services.connect(*a,0,{{plant,store,true,false,0},{store,farm,true,false,4}}));
     CHECK(services.power_grid(*a,1,plant,{{farm,{5,0,2},1,store}}));
     using Duty=business::civilization::npc::Duty;
-    const auto alarm=services.report_invasion(*b,7,10);
+    CHECK(services.create_party(*a)&&services.create_party(*b));
+    const InstanceBinding rivals[]={*b,*a};
+    CHECK(services.open_contest({7,1,10,11},rivals));
+    const auto alarm=services.incident(services.contest(7,1)->response_id);
     CHECK(alarm&&host.advance_time(alarm->arrival));
-    CHECK(services.deploy(a->address)&&services.reinforcements().empty());
+    CHECK(services.reinforcements().empty());
     auto check=[&](const SurfaceScene& scene){
         size_t workers=0,police=0;
         for(const auto& order:scene.npc_orders()){
@@ -50,7 +53,6 @@ int main(int argc,char** argv){
     check(restored->surface_scene(11));
     CHECK(host.create_planet({8,42,1,true})&&host.place_planet(8,{1,5000}));
     CHECK(host.create_instance(21,1)&&host.mount_instance(21,{1,8}));
-    CHECK(services.create_party(*a)&&services.create_party(*b));
     const auto event=services.schedule_event({1,1,42,0,50,2});
     CHECK(event&&event->planet==8);
     auto first=host.move_player(*a,{1,21}),second=host.move_player(*b,{1,21});

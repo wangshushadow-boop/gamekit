@@ -1,4 +1,5 @@
 #include "nautilus/game_host.hpp"
+#include "nautilus/world_services.hpp"
 #include <cmath>
 #include <stdexcept>
 
@@ -9,6 +10,7 @@ nautilus_error GameHost::submit_input(int32_t walk,int32_t steer,uint32_t flags,
 uint32_t GameHost::update(double elapsed_ms){
     if(!std::isfinite(elapsed_ms)||elapsed_ms<0)return 0;
     // 实例可在半步时激活，不能用宿主步数替代实例自己的累计时间。
+    services_->prepare_battles();
     auto batches=scenes_.advance_local(elapsed_ms);
     const auto steps=clock_.advance(elapsed_ms).steps;
     tick_+=steps;
@@ -34,6 +36,7 @@ void GameHost::start_host(const std::filesystem::path& root,nautilus_pose_sample
 }
 
 size_t GameHost::schedule_host(){
+    services_->prepare_battles();
     const auto count=scenes_.schedule();
     // 忙碌实例跳过本轮，世界仍前进一个调度步。
     ++tick_;

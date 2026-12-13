@@ -45,7 +45,10 @@ void WorldServices::schedule_boss(){
 void WorldServices::collect_encounters(InstanceAddress at){
     auto& scene=host_.surface_scene(at.instance_id);
     for(const auto& hit:scene.combat_system_.take_hits()){
-        if(!hit.event)continue;
+        if(!hit.event){
+            if(hit.lethal&&hit.opponent)settle_defeat(at,hit.player,hit.opponent,hit.response);
+            continue;
+        }
         const auto run=event(hit.event,hit.round);
         if(!run||!run->phase||run->planet!=scene.planet_id()||run->universe!=at.universe_id)continue;
         const auto player=host_.online_.find(hit.player);
@@ -80,6 +83,15 @@ void WorldServices::collect_encounters(InstanceAddress at){
             return task.duty==Duty::work&&task.id==job.resident&&task.round==town->period&&task.target==job.facility;
         });
     });
-    if(arrived||departed||understaffed)deploy(at);
+    const bool dispatch=std::ranges::any_of(law_enforcement_.due(),[&](const auto& alarm){
+        const auto battle=warfare_.active_for(alarm.attacker);
+        return battle&&battle->landed&&battle->target.instance==at.instance_id&&battle->response_id==alarm.response_id;
+    });
+    const bool recall=std::ranges::any_of(existing,[&](const auto& task){
+        if(task.duty!=Duty::reinforcement)return false;
+        const auto alarm=law_enforcement_.incident_view(task.id);
+        return alarm&&alarm->status>=business::community::law_enforcement::Status::closed;
+    });
+    if(arrived||departed||understaffed||dispatch||recall)deploy(at);
 }
 }

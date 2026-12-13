@@ -19,6 +19,8 @@ public:
     void on_surface_activation(std::function<void(SurfaceScene&)> apply){apply_ground_=std::move(apply);}
     bool activate(InstanceAddress address);
     bool deactivate(uint64_t id);
+    // 合并已提交且旧挂载已移除。无需再为旧地表分配休眠快照。
+    void retire_merged_surface(uint64_t id);
     void sleep_if_idle(uint64_t id);
     bool set_activity(uint64_t id,InstanceActivity activity);
     bool contains_item(uint64_t item)const;

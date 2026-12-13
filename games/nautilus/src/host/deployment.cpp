@@ -37,6 +37,9 @@ bool WorldServices::deploy(InstanceAddress at){
     }
     for(const auto& row:law_enforcement_.due()){
         if(row.planet!=planet)continue;
+        const auto battle=warfare_.active_for(row.attacker);
+        if(battle&&battle->response_id==row.response_id&&
+           (!battle->landed||battle->target.instance!=at.instance_id))continue;
         Task police{Duty::reinforcement,row.response_id,0,row.attacker,row.policy.count,row.policy.level,row.policy.strength};
         if(!scene.issue_npc_order(police))return false;
         if(!law_enforcement_.confirm_dispatch(row.response_id)){

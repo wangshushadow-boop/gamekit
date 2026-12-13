@@ -14,4 +14,4 @@ definitions: # 由场景出生列表引用的非玩家角色
     extends: actor_base # 使用人形战术行为
     name: 治安员 # 显示名称
     role: npc # 场景临时实体，响应编号随指令保存
-    faction: settlers # 居民阵营，出警指令不能改变敌对关系
+    faction: settlers # 居民阵营，仅在有效警情所在分线追加涉事入侵者为交战目标

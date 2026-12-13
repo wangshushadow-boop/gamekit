@@ -20,16 +20,19 @@ bool WorldServices::contact(const InstanceBinding& who,uint64_t target,Contact a
     return false;
 }
 bool WorldServices::create_party(const InstanceBinding& leader){
-    return host_.current(leader)&&social_.create_party(host_.directory_,leader.player_id);
+    return host_.current(leader)&&!warfare_.active_for(leader.player_id)&&social_.create_party(host_.directory_,leader.player_id);
 }
 bool WorldServices::invite_member(const InstanceBinding& leader,uint64_t target){
     return host_.current(leader)&&social_.invite(host_.directory_,leader.player_id,target);
 }
 bool WorldServices::join_party(const InstanceBinding& member,uint64_t party){
-    return host_.current(member)&&social_.join(member.player_id,party);
+    return host_.current(member)&&!warfare_.active_for(member.player_id)&&social_.join(member.player_id,party);
 }
 bool WorldServices::leave_party(const InstanceBinding& member){
-    return host_.current(member)&&social_.leave(member.player_id);
+    if(!host_.current(member)||warfare_.active_for(member.player_id))return false;
+    // 队长离队会解散全队，不能因此改变已开战成员的阵营。
+    for(auto id:social_.party_members(member.player_id))if(warfare_.active_for(id))return false;
+    return social_.leave(member.player_id);
 }
 
 std::optional<std::vector<InstanceBinding>> WorldServices::travel_party(

@@ -111,6 +111,7 @@ set(NAUTILUS_SOURCES
     src/host/voyages.cpp
     src/host/world.cpp
     src/host/world_services.cpp
+    src/host/battle_resolution.cpp
     src/host/encounters.cpp
     src/planet.cpp
     src/persistence/save.cpp

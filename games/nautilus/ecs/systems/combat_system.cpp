@@ -1,5 +1,4 @@
 #include "nautilus/ecs/systems/combat_system.hpp"
-#include "nautilus/rules/combat_relations.hpp"
 #include "nautilus/ecs/systems/action_system.hpp"
 #include <algorithm>
 #include <stdexcept>
@@ -36,7 +35,7 @@ std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterM
          a.combat&&a.combat->effect_started_,body.elapsed(),
          a.combat?a.combat->attack_windup_+a.combat->attack_active_:0.},
         facts,{target,to.value.alive,to.value.effective_attributes.at("defense")},
-        {source,target,permits_contact(b,actions)&&hostile(from.value.faction,to.value.faction)});
+        {source,target,permits_contact(b,actions)&&actions.can_attack(source,target)});
     if(!resolved)return {};
     const bool launched=facts.kind==AbilityKind::projectile,innate=facts.kind==AbilityKind::contact_charge;
     HitSettlement out;
@@ -80,6 +79,9 @@ std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterM
     if(out.damage>0&&a.player_controlled()&&(boss||(b.player_controlled()&&change.died)))
         hits_.push_back({a.controller().player_id,b.controller().player_id,boss?order->id:0,
                          boss?order->round:0,out.damage,change.died});
+    if(change.died&&b.player_controlled()&&a.spawn.order&&
+       a.spawn.order->duty==business::civilization::npc::Duty::reinforcement)
+        hits_.push_back({0,b.controller().player_id,0,0,out.damage,true,a.spawn.order->id});
     if(change.died){actions.clear_actor_actions(b);b.reaction.clear_reactions();}
     return out;
 }

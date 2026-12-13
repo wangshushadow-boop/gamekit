@@ -33,6 +33,10 @@ public:
                    bool open=true,bool wormhole=false);
     bool remove_route(uint64_t id);
     bool references(InstanceAddress address)const;
+    // 合并时仅改接普通航段。占用中的泊位和无法保留的自环须先处理。
+    std::optional<std::vector<uint64_t>> redirect_routes(InstanceAddress from,InstanceAddress to);
+    uint64_t revision()const noexcept{return revision_;}
+    bool direct_route(InstanceAddress from,InstanceAddress to)const;
     std::optional<RouteView> plan_voyage(const WorldDirectory&,const vehicles::VehicleView&,
         InstanceAddress destination,uint64_t berth,uint64_t chart_revision)const;
     // 中途节点是导航目标。宿主在候选副本确认终点泊位，与 M07、M02 的整船交接一起发布。

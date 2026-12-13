@@ -62,9 +62,10 @@ bool WorldServices::buy_planet(const InstanceBinding& who,uint64_t request,const
     ++checkpoint_revision_;
     return true;
 }
-bool WorldServices::safety(const InstanceBinding& who,uint64_t planet,bool enable,bool in_combat){
+bool WorldServices::safety(const InstanceBinding& who,uint64_t planet,bool enable){
+    const bool in_combat=law_enforcement_.in_combat(who.player_id)||warfare_.active_for(who.player_id).has_value();
     return host_.writable_character(who)&&property_.declare_safety(host_.directory_,who.player_id,planet,enable,
-        host_.tick_,host_.rules_.config().declaration_wait_ticks,in_combat||law_enforcement_.in_combat(who.player_id));
+        host_.tick_,host_.rules_.config().declaration_wait_ticks,in_combat);
 }
 bool WorldServices::delegate(const InstanceBinding& who,uint64_t planet,uint64_t agent,Action action,bool grant){
     return host_.writable_character(who)&&property_.delegate(host_.directory_,who.player_id,planet,agent,action,grant);

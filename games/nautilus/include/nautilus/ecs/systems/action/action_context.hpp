@@ -6,6 +6,7 @@
 #include "nautilus/ecs/systems/weapon_system.hpp"
 #include <functional>
 #include <optional>
+#include <set>
 
 namespace nautilus {
 // 跨域副作用端口。只传明确请求，不允许动作组件反向调用组合根。
@@ -49,6 +50,8 @@ struct ActionContext {
     const ActionEffects effects_;
     const ActorSpatialRules spatial_;
     ActorWorldQuery world_{};
+    // 仅当前分线、本次调度可用，由宿主按参战身份和派警记录重新投影。
+    std::set<std::pair<ActorId,ActorId>> opponents_{};
     // 权威端的唯一真实体力来源仍是 CharacterManager；预测仅操作自身估计值。
     bool spend_stamina(ActorRuntime& actor,double amount);
     bool pay_ability_cost(ActorRuntime& actor,const gamekit::ability::ActivationPlan& plan);
