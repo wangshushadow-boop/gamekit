@@ -28,4 +28,20 @@ int main() {
     std::sort(times.begin(), times.end());
     std::cout << "side=" << side << " tile=" << tile << " rounds=" << times.size()
               << " p50_ms=" << times[49] << " p95_ms=" << times[94] << " p99_ms=" << times[98] << '\n';
+
+    // 三个块中的同一段隧道和道路，恢复初始网格与校验结果均不计时。
+    constexpr Rect road{24, 8, 48, 8};
+    const Edit edits[] = {{road, Cavity{-6, -2}}, {road, 1}};
+    for (auto& ms : times) {
+        if (!grid.restore(flat)) return 1;
+        const auto start = std::chrono::steady_clock::now();
+        const auto changes = grid.apply(edits);
+        ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        const auto sample = grid.sample_layers(31.5, 10.5);
+        if (!changes || changes->size() != 3 || !sample || sample->surface != 1 ||
+            sample->cavities != std::vector<Cavity>{{-6, -2}}) return 1;
+    }
+    std::sort(times.begin(), times.end());
+    std::cout << "tunnel_points=" << road.width * road.height << " rounds=" << times.size()
+              << " p50_ms=" << times[49] << " p95_ms=" << times[94] << " p99_ms=" << times[98] << '\n';
 }

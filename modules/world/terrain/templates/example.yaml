@@ -1,0 +1,4 @@
+# 宿主接入示例。将 chunk_size 传给 TerrainConfig，模块不直接解析 YAML。
+schema_version: 1 # 示例格式版本，固定为 1｜宿主在读取分块参数前校验版本。
+id: terrain_chunks # 模板标识，模块内唯一｜供宿主选择地形分块方案。
+chunk_size: 32 # 分块每边的采样点数，正整数｜修改后保留地表和隧道，宿主需刷新缓存的块坐标。
