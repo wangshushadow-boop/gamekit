@@ -23,6 +23,11 @@ int main(){
     CHECK(select_target(r,invalid,target)==AI_INVALID_ARGUMENT&&target.id==0);
     std::array<ActionOption,3> options{{{7,1,-2,0},{4,1,-2,0},{8,0,100,0}}};
     uint32_t action=99;CHECK(choose_action(options,action)==0&&action==4);
+    options[2].enabled = 1;
+    CHECK(choose_action(options, action) == AI_OK && action == 8);
+    options[2].action = 0;
+    CHECK(choose_action(options, action) == AI_INVALID_ARGUMENT && action == 8);
+    options[2].action = 8;
     CHECK(choose_action({},action)==0&&action==0);
     options[0].score=std::numeric_limits<float>::quiet_NaN();
     CHECK(choose_action(options,action)==AI_INVALID_ARGUMENT&&action==0);
@@ -72,6 +77,15 @@ int main(){
               single.score == results[row].score);
     }
     CHECK(!decide_batch(r,{},{},{},{}));
+    // 只调整共享感知半径，非法规则不得覆盖上一批结果。
+    auto tuned = r;
+    tuned.radius_m = 1;
+    CHECK(decide_batch(tuned, inputs, c, rules, results) == AI_OK);
+    CHECK(results[0].target_id == 0 && results[0].action == 76);
+    tuned.radius_m = 0;
+    CHECK(decide_batch(tuned, inputs, c, rules, results) == AI_INVALID_ARGUMENT);
+    CHECK(results[0].action == 76 && results[1].error == AI_INVALID_ARGUMENT && results[2].action == 76);
+    CHECK(decide_batch(r, inputs, c, rules, results) == AI_OK && results[0].target_id == 2);
     rules[1].score=std::numeric_limits<float>::infinity();
     CHECK(decide_batch(r,inputs,c,rules,results)==AI_INVALID_ARGUMENT&&results[0].action==42);
     CHECK(!valid_behavior({1,1,1,AI_TARGET_ANY,0})&&!valid_behavior({0,0,0,AI_TARGET_ANY,1}));

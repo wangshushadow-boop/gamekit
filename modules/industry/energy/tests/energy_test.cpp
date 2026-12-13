@@ -14,6 +14,12 @@ int main() {
     const auto surplus = allocate(18, {2, 6}, loads);
     CHECK(surplus && surplus->supplied == std::vector<Amount>({4, 0, 5, 2}));
     CHECK(surplus->stored == 6 && surplus->curtailed == 3);
+
+    // 缩容不能丢失上一步的储能，扩容后可用同一余额重新结算。
+    CHECK(!allocate(14, {surplus->stored, 5}, loads));
+    const auto expanded = allocate(14, {surplus->stored, 8}, loads);
+    CHECK(expanded && expanded->stored == 8 && expanded->curtailed == 1);
+
     const auto idle = allocate(3, {1, 6}, {});
     CHECK(idle && idle->supplied.empty() && idle->stored == 4 && idle->curtailed == 0);
 

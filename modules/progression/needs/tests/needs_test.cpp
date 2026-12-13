@@ -20,6 +20,8 @@ int main() {
     CHECK(advance(*depleted, range, 2, 1) == 12);
     const auto full = advance(50, range, 3, 20);
     CHECK(full == 90);
+    CHECK(advance(*full, {10, 95}, 3, 2) == 95);
+    CHECK(!advance(*full, {10, 89}, -2, 1));
     CHECK(advance(*full, range, 1, 1) == 90);
     CHECK(advance(*full, range, -2, 1) == 88);
 

@@ -8,16 +8,17 @@ bool valid_step(double dt) noexcept {return dt>0&&std::isfinite(dt);}
 }
 
 AxisStep integrate(double velocity,double acceleration,double dt) noexcept {
-    if(!valid_step(dt))return {0,velocity};
+    if(!valid_step(dt)||!std::isfinite(acceleration))return {0,velocity};
     const double change=acceleration*dt;
     return {(velocity+.5*change)*dt,velocity+change};
 }
 
 LinearStep integrate(Vec3 velocity,Vec3 acceleration,double dt) noexcept {
-    const auto x=integrate(velocity.x,acceleration.x,dt);
-    const auto y=integrate(velocity.y,acceleration.y,dt);
-    const auto z=integrate(velocity.z,acceleration.z,dt);
-    return {{x.delta,y.delta,z.delta},{x.velocity,y.velocity,z.velocity}};
+    if(!valid_step(dt)||!std::isfinite(acceleration.x)||!std::isfinite(acceleration.y)||
+       !std::isfinite(acceleration.z))return {{},velocity};
+    const auto change=math::scale(acceleration,dt);
+    const auto mean=math::add(velocity,math::scale(change,.5));
+    return {math::scale(mean,dt),math::add(velocity,change)};
 }
 
 Vec3 displacement(Vec3 direction,double speed,double dt,double limit_m) noexcept {

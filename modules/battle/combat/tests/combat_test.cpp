@@ -60,6 +60,13 @@ int main(){
     std::array<AttackInput,3> inputs{i,i,i};inputs[1].hit.external_hit=0;inputs[2].damage.critical_roll=1;
     std::array<AttackResult,3> rows{};
     CHECK(resolve_attacks(r,inputs,rows)==0&&rows[0].final_damage==15&&!rows[1].hit&&rows[2].error==COMBAT_INVALID_ARGUMENT);
+    // 同一批输入可逐次替换规则，非法倍率不得覆盖上一次批量结果。
+    auto tuned = r;
+    tuned.damage_multiplier = 2;
+    CHECK(resolve_attacks(tuned, inputs, rows) == COMBAT_OK && rows[0].final_damage == 35);
+    tuned.damage_multiplier = std::numeric_limits<float>::quiet_NaN();
+    CHECK(resolve_attacks(tuned, inputs, rows) == COMBAT_INVALID_ARGUMENT && rows[0].final_damage == 35);
+    CHECK(resolve_attacks(r, inputs, rows) == COMBAT_OK && rows[0].final_damage == 15);
     CHECK(resolve_attacks(r,inputs,std::span<AttackResult>{rows}.first(2))==COMBAT_INVALID_ARGUMENT);
     CHECK(resolve_attacks(r,{},{})==0);
     auto invalid=r;invalid.armor_scale=0;CHECK(resolve_attacks(invalid,inputs,rows)==COMBAT_INVALID_ARGUMENT&&rows[0].final_damage==15);

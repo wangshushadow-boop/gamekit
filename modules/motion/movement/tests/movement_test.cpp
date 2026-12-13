@@ -47,4 +47,17 @@ int main(){
     const double constant[]={.75};
     if(curve_progress(Curve::sampled,1,1,constant)!=.75||curve_progress(Curve::sampled,1,1)!=0||
        curve_progress(Curve::sampled,-1,1,samples)!=0||curve_progress(Curve::sampled,2,1,samples)!=1)return 15;
+
+    // 宿主沿用上一步的末速度，下一步直接采用新的重力。非法加速度不推进任何轴。
+    const double invalid=std::numeric_limits<double>::quiet_NaN();
+    const auto paused=integrate(axis.velocity,invalid,.5);
+    const auto resumed=integrate(paused.velocity,-2,.5);
+    if(paused.delta!=0||paused.velocity!=axis.velocity||resumed.delta!=.75||resumed.velocity!=1)return 16;
+    const auto stopped=integrate(Vec3{1,2,3},{4,invalid,6},.5);
+    if(stopped.delta.x!=0||stopped.delta.y!=0||stopped.delta.z!=0||
+       stopped.velocity.x!=1||stopped.velocity.y!=2||stopped.velocity.z!=3)return 17;
+    if(displacement({1,0,0},4,.5,1).x!=1||displacement({1,0,0},4,.5,invalid).x!=0||
+       displacement({1,0,0},4,.5,3).x!=2)return 18;
+    if(curve_progress(Curve::linear,.5,1)!=.5||curve_progress(Curve::linear,.5,invalid)!=0||
+       curve_progress(Curve::linear,.5,2)!=.25)return 19;
 }

@@ -15,7 +15,7 @@ struct AxisStep {
     double velocity;
 };
 
-// 恒加速度积分。无效步长不产生位移，保留原速度。
+// 恒加速度积分。步长无效或任一轴加速度非有限时，不产生位移并保留原速度。
 AxisStep integrate(double velocity,double acceleration,double dt) noexcept;
 LinearStep integrate(Vec3 velocity,Vec3 acceleration,double dt) noexcept;
 

@@ -35,7 +35,17 @@ int main() {
     CHECK(house.connect(2, wall, near_joint, 0.5, {{9, {0, 1, 0}}}));
     CHECK(house.capture().at(2).position == joint && house.support(2) == wall);
     CHECK(!house.support(3) && !house.support(42));
-    CHECK(house.connect(1, {2, 0, 9}, {1, 3, 2}, 0));
+
+    // 预览后收紧容差，提交须重新判断，失败时保留墙体支撑和空插槽。
+    const auto with_wall = house.capture();
+    const Connection roof{2, 0, 9};
+    const Position near_roof{1, 3, 2.25};
+    CHECK(house.snap(roof, near_roof, 0.25));
+    CHECK(!house.connect(1, roof, near_roof, 0.1));
+    CHECK(!house.connect(1, roof, near_roof, inf));
+    CHECK(house.capture() == with_wall);
+    CHECK(house.connect(1, roof, near_roof, 0.25));
+    CHECK(house.support(1) == roof && house.support(2) == wall);
     const auto saved = house.capture();
     CHECK(!house.add_foundation(1, {}, {}));
     CHECK(!house.connect(4, wall, joint, 0));

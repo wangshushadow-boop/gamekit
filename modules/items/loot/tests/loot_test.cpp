@@ -27,6 +27,9 @@ int main() {
     chance.independent = {{{1}, .25}, {{2, 1, 3}, 0.}};
     const double miss[] = {.25, 0.};
     CHECK(roll(chance, miss) == Drops{});
+    chance.independent.front().probability = .5;
+    CHECK((roll(chance, miss) == Drops{{1, 1}}));
+    chance.independent.front().probability = .25;
     chance.independent.push_back({{3}, 1.});
     const double hit[] = {std::nextafter(.25, 0.), 0., last};
     CHECK((roll(chance, hit) == Drops{{1, 1}, {3, 1}}));
@@ -34,6 +37,8 @@ int main() {
         chance.independent.front().probability = invalid;
         CHECK(!roll(chance, hit));
     }
+    chance.independent.front().probability = .25;
+    CHECK((roll(chance, hit) == Drops{{1, 1}, {3, 1}}));
 
     Table table;
     table.guaranteed = {{1, 1, 4}};

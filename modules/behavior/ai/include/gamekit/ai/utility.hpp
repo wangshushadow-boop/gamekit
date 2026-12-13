@@ -40,7 +40,9 @@ struct Ranking {
     detail::Ranking best;
     for (const auto& option : options) {
         if (option.enabled > 1 || !std::isfinite(option.score) || option.reserved) return AI_INVALID_ARGUMENT;
-        if (option.enabled) best.consider(option.action, option.score);
+        if (!option.enabled) continue;
+        if (!option.action) return AI_INVALID_ARGUMENT; // 0 保留给无可执行行为的结果。
+        best.consider(option.action, option.score);
     }
     out = static_cast<std::uint32_t>(best.id);
     return AI_OK;
