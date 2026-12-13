@@ -1,6 +1,7 @@
-#include "nautilus/ecs/systems/motion_policy.hpp"
+#include "nautilus/business/simulation/motion.hpp"
 #include <stdexcept>
 using namespace nautilus;
+using namespace nautilus::business::simulation::motion;
 int main(){
     static constexpr ActorSpatialRules::Operations ops{
         [](const void*,Vec3 a,Vec3 b)noexcept{return std::abs(a.x-b.x);},
@@ -42,10 +43,19 @@ int main(){
        !pending.requested_launch_velocity||pending.requested_launch_velocity->y!=5||
        !pending.motion_feedback.moved||force.push_remaining_m!=1||force.push_remaining_s!=.1)return 8;
     port.user=&calls;
+    port.submit=[](void*,MotionBodyState& b,const MotionStep&,double){
+        b.pose.f={};
+        return MotionResult::rejected;
+    };
+    try{step_motion(pending,{},force,&steering,port,space,.1);return 12;}
+    catch(const std::runtime_error&){}
+    if(pending.pose.f.z!=1||!pending.attack_motion.requested_facing||!pending.requested_launch_velocity||
+       !pending.autonomous_motion.active()||!pending.motion_feedback.moved||force.push_remaining_m!=1||
+       force.push_remaining_s!=.1)return 13;
     port.submit=[](void* user,MotionBodyState& b,const MotionStep& s,double){
         ++*static_cast<int*>(user);
         b.pose.p=add(b.pose.p,s.delta);
-        return true;
+        return MotionResult::moved;
     };
     PushMotion none{};
     step_motion(pending,{},none,nullptr,port,space,.1);

@@ -7,7 +7,6 @@
 #include "gamekit/equipment/template_loader.hpp"
 #include <algorithm>
 #include <limits>
-#include <map>
 #include <stdexcept>
 #include <utility>
 #include <unordered_set>
@@ -17,6 +16,8 @@ namespace nautilus {
 namespace inv=gamekit::inventory;
 namespace eq=gamekit::equipment;
 namespace ec=gamekit::economy;
+namespace items=business::simulation::items;
+using items::Material;
 using E=inv::InventoryError;
 namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
@@ -198,16 +199,8 @@ bool InventorySystem::equip_starter_main_hand(ActorId actor){
 }
 
 bool InventorySystem::bind_quickslot(ActorId actor,std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT>& slots,uint32_t slot,uint64_t item)const{
-    if(slot>=slots.size())return false;
-    if(item){
-        const auto gear=item_gear_for(actor,item);
-        if(!gear)return false;
-        const auto target=gear_slot(gear-1);
-        if(target!=NAUTILUS_SLOT_MAIN_HAND&&target!=NAUTILUS_SLOT_OFF_HAND)return false;
-        std::replace(slots.begin(),slots.end(),item,uint64_t{0});
-    }
-    slots[slot]=item;
-    return true;
+    const auto gear=item_gear_for(actor,item);
+    return items::bind_quickslot(slots,slot,item,gear?gear_slot(gear-1):UINT32_MAX);
 }
 const ItemRoles& InventorySystem::roles()const noexcept{return config_.items.inventory.roles;}
 void InventorySystem::create_merchant(){
@@ -237,7 +230,7 @@ void InventorySystem::restore_after_respawn(uint64_t actor,const Recovery& token
     const auto recovered=value(inventory_.get_snapshot(token.bag));
     for(const auto& item:recovered.items)
         require(equipment_.equip_from(actor,item.slot_index,token.bag,item.id)==gamekit::composition::EquipmentError::none,"restore gear on respawn");
-    ++revision_;
+    actor_bags_.at(actor).revision=++revision_;
     require(inventory_.destroy(token.bag)==inv::InventoryError::none,"release recovery bag");
 }
 uint32_t InventorySystem::worn_for(uint64_t actor,uint32_t slot)const noexcept{
@@ -263,7 +256,8 @@ bool InventorySystem::create_actor_bags(ActorId actor,size_t count,uint32_t slot
         }
         if(equipment_.attach(actor,candidate.bags.front())!=gamekit::composition::EquipmentError::none){rollback();return false;}
     }catch(...){rollback();throw;}
-    entry->second=std::move(candidate);++revision_;
+    candidate.revision=++revision_;
+    entry->second=std::move(candidate);
     return true;
 }
 bool InventorySystem::consume_one(ActorId actor,std::string_view item){
@@ -328,36 +322,37 @@ std::vector<uint64_t> InventorySystem::preferred_bags(ActorId actor,std::string_
     });
     return order;
 }
-inv::InventoryError InventorySystem::give(ActorId actor,std::string_view item,uint32_t quantity,const inv::Commit& commit){
-    auto error=inv::InventoryError::slots_full;
-    for(auto bag:preferred_bags(actor,item)){
-        const inv::Credit credit{bag,item,quantity};
-        error=inventory_.apply_batch({},std::span(&credit,1),commit);
-        if(error==inv::InventoryError::none){changed(actor,AssetWriteScope::character_and_scene,"grant",item,0,quantity);return error;}
-        if(error!=inv::InventoryError::slots_full&&error!=inv::InventoryError::weight_limit)return error;
-    }
+items::InventoryView InventorySystem::inventory_view(ActorId actor)const{
+    const auto bags=bags_for(actor);
+    if(bags.empty())return {};
+    const auto equipment=value(equipment_.get_loadout(actor));
+    items::InventoryView view{actor,bag_revision(actor),{},{equipment.slots.begin(),equipment.slots.end()}};
+    view.bags.reserve(bags.size());
+    for(auto bag:bags)view.bags.push_back(value(inventory_.get_snapshot(bag)));
+    return view;
+}
+E InventorySystem::apply_items(ActorId actor,items::Changes changes,const inv::Commit& commit){
+    const auto view=inventory_view(actor);
+    const auto result=items::plan_items(view,changes,view.revision,[&](auto id){return inventory_.config(id);});
+    if(!result)return result.error;
+    const auto& plan=result.value;
+    if(!plan.current(actor,bag_revision(actor)))return E::invalid_argument;
+    if(!plan.delivery)return inventory_.apply_batch(plan.debits,{},commit);
+    const auto& product=*plan.delivery;
+    const inv::Credit credit{product.bag,product.definition,product.quantity};
+    return inventory_.apply_batch(plan.debits,std::span(&credit,1),commit);
+}
+E InventorySystem::give(ActorId actor,std::string_view item,uint32_t quantity,const inv::Commit& commit){
+    const auto error=apply_items(actor,{{},Material{item,quantity}},commit);
+    if(error==E::none)changed(actor,AssetWriteScope::character_and_scene,"grant",item,0,quantity);
     return error;
 }
-std::optional<std::vector<inv::Debit>> InventorySystem::plan_debits(ActorId actor,std::span<const Material> materials)const{
-    std::map<std::string_view,uint64_t> remaining;
-    for(const auto& row:materials)remaining[row.definition]+=row.quantity;
-    std::vector<inv::Debit> debits;
-    for(auto bag:bags_for(actor)){
-        const auto snapshot=value(inventory_.get_snapshot(bag));
-        for(const auto& row:snapshot.items){
-            const auto it=remaining.find(row.definition_id);
-            if(it==remaining.end()||!it->second)continue;
-            const auto count=static_cast<uint32_t>(std::min<uint64_t>(it->second,row.quantity));
-            debits.push_back({bag,row.id,count});it->second-=count;
-        }
-    }
-    for(const auto& [definition,n]:remaining)if(n)return std::nullopt;
-    return debits;
+bool InventorySystem::has_materials(ActorId actor,std::span<const Material> materials)const{
+    const auto view=inventory_view(actor);
+    return bool(items::plan_items(view,{materials,{}},view.revision));
 }
 bool InventorySystem::consume_materials(ActorId actor,std::span<const Material> materials,const inv::Commit& commit){
-    auto debits=plan_debits(actor,materials);
-    if(!debits||debits->empty())return false;
-    if(inventory_.apply_batch(*debits,{},commit)!=E::none)return false;
+    if(apply_items(actor,{materials,{}},commit)!=E::none)return false;
     actor_bags_.at(actor).revision=++revision_;
     if(mutation_sink_)for(const auto& material:materials)
         if(material.quantity)mutation_sink_(actor,AssetWriteScope::character_and_scene,"consume",material.definition,0,material.quantity);
@@ -426,7 +421,7 @@ nautilus_error InventorySystem::equip_from_bag(ActorId actor,uint64_t bag,const 
     const auto gear=gear_index(item.definition_id);
     if(gear<0)return NAUTILUS_INVALID_ARGUMENT;
     const auto slot=gear_slots_[gear];
-    if(target_slot>=0&&static_cast<int32_t>(slot)!=target_slot)return NAUTILUS_DENIED;
+    if(!items::can_equip(item,slot,target_slot))return NAUTILUS_DENIED;
     if(equipment_.equip_from(actor,slot,bag,item.id)!=gamekit::composition::EquipmentError::none)return NAUTILUS_DENIED;
     changed(actor,AssetWriteScope::character,"equip",item.definition_id,item.id,1);
     return NAUTILUS_OK;
@@ -534,7 +529,7 @@ bool InventorySystem::restore_loadout(ActorId actor,const CharacterData& player,
     }
     if(!player.bag_names.empty())actor_bags_.at(actor).names=player.bag_names;
     slots=bindings;
-    ++revision_;
+    actor_bags_.at(actor).revision=++revision_;
     return true;
 }
 
@@ -544,15 +539,12 @@ uint32_t InventorySystem::craft(ActorId actor,const gamekit::production::Product
     std::vector<Material> materials;
     materials.reserve(plan.inputs.size());
     for(const auto& input:plan.inputs)materials.push_back({input.item,input.quantity});
-    const auto debits=plan_debits(actor,materials);if(!debits)return NAUTILUS_NEED_MATERIALS;
-    // 先扣减候选库存，再评估成品容量；失败无需补偿，也不会消耗物品实例编号。
-    for(const auto bag:preferred_bags(actor,product.item)){
-        const inv::Credit credit{bag,product.item,product.quantity};
-        const auto error=inventory_.apply_batch(*debits,std::span(&credit,1));
-        if(error==E::none){changed(actor,AssetWriteScope::character_and_scene,"craft",product.item,0,product.quantity);return NAUTILUS_CRAFTED;}
-        if(error!=E::slots_full&&error!=E::weight_limit)return NAUTILUS_TRADE_REJECTED;
-    }
-    return NAUTILUS_BAG_FULL;
+    const auto error=apply_items(actor,{materials,Material{product.item,product.quantity}});
+    if(error==E::insufficient_quantity)return NAUTILUS_NEED_MATERIALS;
+    if(error==E::slots_full||error==E::weight_limit)return NAUTILUS_BAG_FULL;
+    if(error!=E::none)return NAUTILUS_TRADE_REJECTED;
+    changed(actor,AssetWriteScope::character_and_scene,"craft",product.item,0,product.quantity);
+    return NAUTILUS_CRAFTED;
 }
 nautilus_player_item InventorySystem::item_view(uint64_t id,std::string_view definition,uint32_t quantity,
     int32_t slot,int32_t bag_index,uint32_t cell) const{

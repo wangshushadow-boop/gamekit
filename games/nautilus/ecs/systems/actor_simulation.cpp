@@ -1,9 +1,11 @@
 #include "nautilus/ecs/systems/actor_simulation.hpp"
+#include "nautilus/business/simulation/motion.hpp"
 #include <algorithm>
 #include <array>
 #include <span>
 #include <stdexcept>
 namespace nautilus {
+namespace motion=business::simulation::motion;
 namespace {
 bool eligible(const ActorRuntime& a) noexcept {return a.present()&&a.behavior.mode!=NAUTILUS_REST;}
 
@@ -51,7 +53,7 @@ bool ActorSimulation::apply_motion(ActorRuntime& actor,ActionSystem& actions,con
     const ActorWorldQuery& world,ActorMotionFacts facts){
     MotionAdapter adapter{actor,world,&port};
     auto input=actions.motion_input(actor,facts);
-    return step_motion(actor,input,actor.reaction.push,actor.control.get(),adapter.bind(),actions.spatial_rules(),motion_step_s);
+    return motion::step_motion(actor,input,actor.reaction.push,actor.control.get(),adapter.bind(),actions.spatial_rules(),motion_step_s);
 }
 void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,const ActorWorldQuery& world,const ActorEffectPort& effects,bool approaching){
     if(!eligible(actor)||!actor.combat)return;
@@ -60,11 +62,11 @@ void ActorSimulation::advance_weapon(ActorRuntime& actor,ActionSystem& actions,c
     MotionAdapter adapter{actor,world};
     const auto port=adapter.bind();
     if(!approaching&&!actor.reaction.staggered())
-        prepare_facing(actor,actions.attack_motion_facts(actor),port,actions.spatial_rules(),motion_step_s);
+        motion::prepare_facing(actor,actions.attack_motion_facts(actor),port,actions.spatial_rules(),motion_step_s);
     if(!actions.execution(actor).is_weapon()||actor.reaction.staggered())return;
     const auto tick=actions.advance_weapon(actor,motion_step_s,approaching);
     if(!approaching&&tick.serial==actor.action.state.body().serial())
-        finish_facing(actor,actions.attack_motion_facts(actor),port,actions.spatial_rules(),tick.previous,tick.elapsed);
+        motion::finish_facing(actor,actions.attack_motion_facts(actor),port,actions.spatial_rules(),tick.previous,tick.elapsed);
     if(effects.commit)effects.commit(effects.user,actor,tick);
 }
 // 单角色预测只定位一次槽位，远端行供目标查询，不参与阶段遍历和玩家轮换。

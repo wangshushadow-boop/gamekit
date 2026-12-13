@@ -12,7 +12,7 @@
 namespace nautilus {
 namespace placement = gamekit::placement;
 namespace {
-std::array<InventorySystem::Material,2> upgrade_materials(const ItemRoles& roles,const BuildingDefinition& def,uint32_t level){
+std::array<business::simulation::items::Material,2> upgrade_materials(const ItemRoles& roles,const BuildingDefinition& def,uint32_t level){
     return {{{roles.wood,def.upgrade_wood*level},{roles.stone,def.upgrade_stone*level}}};
 }
 nautilus_error access_result(acl::Error error){

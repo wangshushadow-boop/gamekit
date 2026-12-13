@@ -367,6 +367,8 @@ std::string emit(const Node& n){
 std::string GameHost::save_delta(uint64_t player,bool simulation_assets,std::span<const uint64_t> selected)const{
     Node n;n["tick"]=tick_;n["binding_generation"]=generation_;n["world_id"]=world_identity_;n["next_item_id"]=item_ids_->next();
     n["next_entity_id"]=entities_->next();n["drops"]=encode_drops(*this,drops_);
+    // 宿主持有的成员与职业进度跟随检查点及公会回执一起持久化。
+    n["business"]=services_->save();
     auto scenes=sequence(),characters=sequence(),locations=sequence(),receipts=sequence();
     auto capture_scene=[&](uint64_t id){
         const auto& record=directory_.instances().at(id);

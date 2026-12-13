@@ -47,7 +47,7 @@ bool GameHost::unassign_character_owner(uint64_t character){
 }
 
 bool GameHost::destroy_player(uint64_t id){
-    if(online_.contains(id)||organizations().references(id))return false;
+    if(online_.contains(id)||organizations().references(id)||services_->social_.references(id))return false;
     for(const auto& [tx,row]:asset_transactions_)if(row.player==id)return false;
     // 持久资产关系仍引用该玩家时禁止删除身份。
     for(const auto& [instance_id,scene]:directory_.instances()){

@@ -4,6 +4,28 @@ if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
     # 避免同一个 DLL 中的目标文件按不同偏移读取 Game 或 Config。
     file(GLOB_RECURSE nautilus_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/include/nautilus/*.hpp")
     file(GLOB module_headers CONFIGURE_DEPENDS
+        "${GAMEKIT_ROOT}/modules/activities/instance/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/activities/quest/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/activities/world_event/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/behavior/dialogue/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/community/mail/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/community/social/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/industry/construction/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/industry/destruction/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/industry/energy/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/industry/logistics/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/industry/network_graph/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/motion/vehicle/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/progression/needs/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/progression/profession/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/progression/research/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/runtime/reservation/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/trade/contract/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/trade/market/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/world/environment/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/world/population/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/world/terrain/include/gamekit/*/*.hpp"
+        "${GAMEKIT_ROOT}/modules/world/water/include/gamekit/*/*.hpp"
         "${GAMEKIT_ROOT}/modules/battle/action/include/gamekit/action/*.hpp"
         "${GAMEKIT_ROOT}/modules/battle/ability/include/gamekit/ability/*.hpp"
         "${GAMEKIT_ROOT}/modules/battle/status_effect/include/gamekit/status_effect/*.hpp"
@@ -226,6 +248,10 @@ if(BUILD_TESTING)
         add_test(NAME nautilus.business.${name} COMMAND nautilus_business_${name} "${DATA_DIR}")
     endfunction()
     nautilus_business_test(simulation/world_directory)
+    nautilus_business_test(party_travel)
+    nautilus_business_test(simulation/motion)
+    nautilus_business_test(simulation/items)
+    nautilus_business_test(community/social)
     nautilus_business_test(simulation/scene_travel)
     nautilus_business_test(simulation/characters)
     nautilus_business_test(industry/environment)

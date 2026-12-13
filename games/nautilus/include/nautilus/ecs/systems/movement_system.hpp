@@ -6,6 +6,7 @@
 #include "nautilus/planet.hpp"
 #include "gamekit/character/character_manager.hpp"
 namespace nautilus {
+enum class MotionResult;
 struct ActorMotionFacts;
 struct ActorMotionPort;
 // 权威世界的空间与物理端口；角色姿态、动作时钟和意图推进由 ActorSimulation 管理。
@@ -32,7 +33,7 @@ public:
 private:
     ActorMotionFacts motion_facts(const ActorRuntime& actor)const;
     bool move_reference(ActorRuntime& actor,const MotionStep& motion,double dt);
-    bool submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt);
+    MotionResult submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt);
     void reference_vertical(ActorRuntime& actor,double dt);
     double body_radius(unsigned kind) const noexcept {
         return kind==NAUTILUS_APPEARANCE_HUMAN?config_.player_radius_m:bodies_[kind].radius;

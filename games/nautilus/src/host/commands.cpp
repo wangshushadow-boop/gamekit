@@ -1,4 +1,5 @@
 #include "nautilus/game_host.hpp"
+#include "nautilus/world_services.hpp"
 #include <stdexcept>
 
 namespace nautilus {
@@ -23,8 +24,11 @@ nautilus_error GameHost::organization_action(uint64_t player,uint32_t op,uint64_
         case 1:result=candidate->create(player,player);break;
         case 2:
             if(!directory_.players().contains(target))return NAUTILUS_INVALID_ARGUMENT;
+            if(!services_->social_.can_invite(player,target))return NAUTILUS_DENIED;
             result=candidate->invite(player,target);break;
-        case 3:result=candidate->accept(player,target);break;
+        case 3:
+            if(!services_->social_.can_invite(target,player))return NAUTILUS_DENIED;
+            result=candidate->accept(player,target);break;
         case 4:result=candidate->leave(player);break;
         case 5:
             if(rights&~NAUTILUS_ASSET_ALL)return NAUTILUS_DENIED;
@@ -32,7 +36,7 @@ nautilus_error GameHost::organization_action(uint64_t player,uint32_t op,uint64_
             break;
         default:return NAUTILUS_INVALID_ARGUMENT;
     }
-    if(result!=Error::none)return NAUTILUS_DENIED;
+    if(result!=Error::none||!services_->social_.organization_changed())return NAUTILUS_DENIED;
     scenes_.publish_organizations(candidate);
     organizations_=std::move(candidate);
     return NAUTILUS_OK;

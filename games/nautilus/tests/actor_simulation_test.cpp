@@ -50,10 +50,10 @@ void check_motion_commit(const std::filesystem::path& root,const Config& config)
     // 同编号的外部角色不能通过本地运动端口改写空间索引。
     ActorRuntime foreign(actor.id);
     foreign.pose=place(10,0,config.radius);
-    CHECK(!port.submit(port.user,foreign,{{.1,0,0}},motion_step_s));
+    CHECK(port.submit(port.user,foreign,{{.1,0,0}},motion_step_s)==MotionResult::rejected);
     unchanged();
     MotionStep step{{.1,0,0},false,false,true,Vec3{0,5,0}};
-    CHECK(!port.submit(port.user,actor,step,std::numeric_limits<double>::quiet_NaN()));
+    CHECK(port.submit(port.user,actor,step,std::numeric_limits<double>::quiet_NaN())==MotionResult::rejected);
     unchanged();
     unsigned calls=0;
     movement.set_player_motion([&](ActorRuntime& a,BodyProfile,Vec3,double,std::span<const MovementSystem::Collider>){
@@ -63,12 +63,12 @@ void check_motion_commit(const std::filesystem::path& root,const Config& config)
         if(calls==2)throw std::runtime_error("collision failed");
         return false;
     });
-    CHECK(!port.submit(port.user,actor,step,motion_step_s));
+    CHECK(port.submit(port.user,actor,step,motion_step_s)==MotionResult::rejected);
     unchanged();
     try{port.submit(port.user,actor,step,motion_step_s);CHECK(false);}catch(const std::runtime_error&){}
     unchanged();
     // 受阻也可能已推进一段有效距离，位姿和索引应同时提交。
-    CHECK(!port.submit(port.user,actor,step,motion_step_s));
+    CHECK(port.submit(port.user,actor,step,motion_step_s)==MotionResult::blocked);
     CHECK(calls==3&&spatial.distance(initial.p,actor.pose.p)>.04);
     CHECK(spatial.distance(cells.find(actor.id)->position,actor.pose.p)==0);
 }
@@ -142,7 +142,7 @@ int main(int argc,char** argv){
             [](void*,Pose,double speed){return speed;},
             [](void* u,ActorRuntime& a,const MotionStep&,double dt){
                 CHECK(dt==motion_step_s);
-                static_cast<Probe*>(u)->record("motion",a.id);return true;
+                static_cast<Probe*>(u)->record("motion",a.id);return MotionResult::moved;
             }
         },
         {},
@@ -268,10 +268,10 @@ int main(int argc,char** argv){
                 CHECK(dt==motion_step_s);
                 auto& p=*static_cast<MotionProbe*>(u);++p.calls;
                 const auto length=std::sqrt(dot(delta,delta));
-                if(p.blocked||length<1e-9)return !p.blocked;
+                if(p.blocked||length<1e-9)return p.blocked?MotionResult::blocked:MotionResult::moved;
                 const auto before=a.pose;
                 Pose next{before.p,toward(before.p,delta)};advance(next,length/p.radius);
-                a.pose={next.p,transport_tangent(before.p,next.p,before.f)};return true;
+                a.pose={next.p,transport_tangent(before.p,next.p,before.f)};return MotionResult::moved;
             }},
         {&motion,nullptr,[](const void* u,const ActorRuntime& a){return surface_frame(a.pose.p,static_cast<const MotionProbe*>(u)->radius);},
             [](const void* u,const ActorRuntime&,ActorId id)->std::optional<MotionTarget>{

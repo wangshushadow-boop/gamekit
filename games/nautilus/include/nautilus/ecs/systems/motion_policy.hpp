@@ -5,6 +5,9 @@
 #include <optional>
 
 namespace nautilus {
+// 受阻时可能已产生有效位移，只有拒绝才保留原状。
+enum class MotionResult {rejected,blocked,moved};
+
 // 只读目标运动事实。世界查询不持有或推进动作时钟；未知目标与已失效目标分开处理。
 struct MotionTarget {
     uint64_t id=0;
@@ -17,12 +20,9 @@ struct MotionTarget {
 struct MotionPort {
     void* user=nullptr;
     double (*adjust_speed)(void*,Pose,double)=nullptr;
-    bool (*submit)(void*,MotionBodyState&,const MotionStep&,double)=nullptr;
+    MotionResult (*submit)(void*,MotionBodyState&,const MotionStep&,double)=nullptr;
     SpatialFrame (*frame)(void*)=nullptr;
     std::optional<MotionTarget> (*target)(void*,uint64_t)=nullptr;
     bool partial_world=false,restore_idle_facing=false;
 };
-bool step_motion(MotionState&,ActorMotionInput,PushMotion&,Steering*,const MotionPort&,const ActorSpatialRules&,double dt);
-void prepare_facing(MotionState&,const AttackMotionFacts&,const MotionPort&,const ActorSpatialRules&,double dt);
-void finish_facing(MotionState&,const AttackMotionFacts&,const MotionPort&,const ActorSpatialRules&,double previous,double elapsed);
 }

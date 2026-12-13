@@ -1,12 +1,21 @@
-#include "nautilus/ecs/systems/motion_policy.hpp"
+#include "nautilus/business/simulation/motion.hpp"
+#include "nautilus/ecs/components/actor_runtime.hpp"
+#include "nautilus/surface/motion_state.hpp"
 #include "gamekit/movement/motion.hpp"
 #include <limits>
 #include <numbers>
 #include <stdexcept>
 #include <utility>
 
-namespace nautilus {
+namespace nautilus::business::simulation::motion {
 namespace {
+bool finite_vector(Vec3 v)noexcept{return std::isfinite(dot(v,v));}
+bool valid_body(const MotionBodyState& body)noexcept{
+    return valid_surface_placement({body.pose,{surface_height(body),surface_vertical_speed(body),surface_support_offset(body)}})&&
+        finite_vector(body.frame_offset_m)&&finite_vector(body.frame_velocity_mps)&&
+        finite_vector(body.support.anchor_m)&&finite_vector(body.support.launch_axis);
+}
+
 struct MotionPlan {
     MotionContribution forced,primary;
     Pose facing;
@@ -97,9 +106,10 @@ Vec3 submit_plan(MotionState& actor,const MotionPlan& plan,const MotionPort& por
     const auto launch=std::exchange(actor.requested_launch_velocity,{});
     if(controlled||actor.detached()||launch||plan.primary.active()||plan.forced.active()){
         const bool keep_facing=controlled||plan.forced.active()||plan.primary.source==MotionSource::action;
-        const bool moved=port.submit(port.user,actor,{add(forced_delta,primary_delta),
+        const auto result=port.submit(port.user,actor,{add(forced_delta,primary_delta),
             plan.primary.slide&&!plan.forced.active(),plan.primary.avoid&&!plan.forced.active(),keep_facing,launch},dt);
-        actor.motion_feedback={plan.primary.active()?plan.primary.source:plan.forced.source,moved};
+        if(result==MotionResult::rejected)throw std::runtime_error("运动提交无效");
+        actor.motion_feedback={plan.primary.active()?plan.primary.source:plan.forced.source,result==MotionResult::moved};
         if(!controlled&&port.restore_idle_facing&&space.distance(before.p,actor.pose.p)<1e-5)
             actor.pose.f=space.transport(before.p,actor.pose.p,before.f);
     }
@@ -107,10 +117,36 @@ Vec3 submit_plan(MotionState& actor,const MotionPlan& plan,const MotionPort& por
     return primary_delta;
 }
 }
-bool step_motion(MotionState& actor,ActorMotionInput input,PushMotion& push,Steering* control,
+MotionView surface_view(const MotionBodyState& actor,uint64_t tick)noexcept{
+    return {SceneKind::surface,actor.pose,actor.frame_offset_m,actor.frame_velocity_mps,actor.support,tick};
+}
+
+MotionResult submit_motion(ActorRuntime& actor,const MotionStep& step,double dt,const CollisionFacts& facts){
+    if(!actor.present()||actor.behavior.mode==NAUTILUS_REST||!facts.resolve||!std::isfinite(dt)||dt<=0||
+       !finite_vector(step.delta)||(step.launch_velocity&&!finite_vector(*step.launch_velocity))||!valid_body(actor))
+        return MotionResult::rejected;
+    const MotionState before=actor;
+    try{
+        apply_surface_launch(actor,step.launch_velocity);
+        const bool moved=facts.resolve(facts.user,actor,step,dt);
+        // 碰撞回调也可能改变跳跃状态，整份运动组件一起回退。索引只接收校验过的落点。
+        if(!valid_body(actor)){
+            static_cast<MotionState&>(actor)=before;
+            return MotionResult::rejected;
+        }
+        const auto p=actor.pose.p;
+        if(facts.update_index&&(p.x!=before.pose.p.x||p.y!=before.pose.p.y||p.z!=before.pose.p.z))
+            facts.update_index(facts.user,actor);
+        return moved?MotionResult::moved:MotionResult::blocked;
+    }catch(...){
+        static_cast<MotionState&>(actor)=before;
+        throw;
+    }
+}
+
+namespace {
+bool advance_motion(MotionState& actor,ActorMotionInput& input,PushMotion& push,Steering* control,
           const MotionPort& port,const ActorSpatialRules& space,double dt){
-    if(!std::isfinite(dt)||dt<=0)throw std::invalid_argument("运动步长必须为正");
-    if(!port.submit)throw std::invalid_argument("运动步缺少提交回调");
     actor.motion_feedback={};
     auto autonomous=std::exchange(actor.autonomous_motion,{});
     if(actor.attack_motion.requested_facing){
@@ -166,6 +202,24 @@ bool step_motion(MotionState& actor,ActorMotionInput input,PushMotion& push,Stee
     }
     return plan.waiting;
 }
+}
+
+bool step_motion(MotionState& actor,ActorMotionInput input,PushMotion& push,Steering* control,
+          const MotionPort& port,const ActorSpatialRules& space,double dt){
+    if(!std::isfinite(dt)||dt<=0)throw std::invalid_argument("运动步长必须为正");
+    if(!port.submit)throw std::invalid_argument("运动步缺少提交回调");
+    // 提交前会消费外力、自动移动和起跳请求。拒绝或异常时恢复这些预算，转向只在成功后写入。
+    const auto before=actor;
+    const auto previous_push=push;
+    try{
+        return advance_motion(actor,input,push,control,port,space,dt);
+    }catch(...){
+        actor=before;
+        push=previous_push;
+        throw;
+    }
+}
+
 void prepare_facing(MotionState& actor,const AttackMotionFacts& attack,const MotionPort& port,const ActorSpatialRules& space,double dt){
     if(!attack.active)return;
     const auto target=target_for(port,attack.target);

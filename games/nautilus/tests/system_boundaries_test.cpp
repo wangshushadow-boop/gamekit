@@ -72,7 +72,7 @@ int main(int argc,char** argv){
     const auto reference=movement.simulation_port();
     const auto move=[&](ActorRuntime& a,double meters){
         const auto delta=scale(a.pose.f,movement.ground_speed(a.pose,meters/.02)*.02);
-        return reference.submit(reference.user,a,{delta,false},.02);
+        return reference.submit(reference.user,a,{delta,false},.02)==MotionResult::moved;
     };
     CHECK(move(jumper,.1));
     CHECK(std::abs(spatial.distance(stairs.p,jumper.pose.p)-uphill*.02)<1e-6);
@@ -92,7 +92,7 @@ int main(int argc,char** argv){
     CHECK(std::abs(movement.ground_speed(stairs,5.)-5.)<1e-6);
     const auto p=actors[1].pose.p;
     ActorRuntime absent;
-    CHECK(!reference.submit(reference.user,absent,{{.1,0,0},false},.02));
+    CHECK(reference.submit(reference.user,absent,{{.1,0,0},false},.02)==MotionResult::rejected);
     CHECK(dot(p,actors[1].pose.p)>.999999);
     CHECK(move(actors[1],.1));
     CHECK(spatial.distance(p,actors[1].pose.p)>.09);
@@ -136,7 +136,7 @@ int main(int argc,char** argv){
     const auto physical=combat_motion.simulation_port();
     const auto move_test=[&](ActorRuntime& a,double meters,bool slide){
         const auto delta=scale(a.pose.f,combat_motion.ground_speed(a.pose,meters/.02)*.02);
-        return physical.submit(physical.user,a,{delta,slide},.02);
+        return physical.submit(physical.user,a,{delta,slide},.02)==MotionResult::moved;
     };
     for(size_t i:{0u,1u}){
         auto& mover=combat_actors[i];

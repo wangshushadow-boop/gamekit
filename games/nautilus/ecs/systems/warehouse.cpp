@@ -74,7 +74,7 @@ nautilus_error InventorySystem::transfer_warehouse(ActorId actor,uint64_t buildi
         if(!snap)throw std::logic_error("读取物品来源失败");
         const auto* item=snap.value.find_item(id);
         if(!item)continue;
-        if(quantity>item->quantity)return NAUTILUS_NO_MATERIALS;
+        if(quantity>item->available_quantity())return NAUTILUS_NO_MATERIALS;
         const auto targets=deposit?std::vector<uint64_t>{ensure_warehouse(building_id,storage,level)}:preferred_bags(actor,item->definition_id);
         for(const auto target:targets){
             // 装备保留原实例和快捷栏绑定，普通物资优先填充已有堆。

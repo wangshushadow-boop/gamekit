@@ -1,5 +1,5 @@
 #include "nautilus/surface/spatial_rules.hpp"
-#include "nautilus/scene_types.hpp"
+#include "nautilus/business/simulation/motion.hpp"
 #include "nautilus/ecs/systems/movement_system.hpp"
 #include "nautilus/ecs/systems/actor_simulation.hpp"
 #include <algorithm>
@@ -11,9 +11,6 @@
 namespace nautilus {
 namespace {
 template<class T> auto value(T result){if(!result)throw std::runtime_error("Game Kit operation failed");return std::move(result.value);}
-bool valid_body(const MotionBodyState& body) noexcept {
-    return valid_surface_placement({body.pose,{surface_height(body),surface_vertical_speed(body),surface_support_offset(body)}});
-}
 }
 // 权威空间索引与实际碰撞适配；角色固定步规则位于 ActorSimulation。
 double MovementSystem::max_body_radius() const noexcept {
@@ -127,25 +124,19 @@ ActorMotionFacts MovementSystem::motion_facts(const ActorRuntime& player)const{
     if(player.ai.roam_tick&&!player.ai.target_id)speed=std::min(speed,1.8);
     return {speed,motion_surface_scale(planet_.surface(player.pose.p))};
 }
-bool MovementSystem::submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt){
-    if(actors_.find(actor.id)!=&actor||actor.behavior.mode==NAUTILUS_REST||actor.profile.appearance>=bodies_.size()||
-       !std::isfinite(dt)||dt<=0||!std::isfinite(dot(motion.delta,motion.delta))||!valid_body(actor))return false;
-    if(motion.launch_velocity&&!std::isfinite(dot(*motion.launch_velocity,*motion.launch_velocity)))return false;
-    const MotionBodyState before=actor;
-    const auto jump=actor.jump_motion;
-    const auto restore=[&]{static_cast<MotionBodyState&>(actor)=before;actor.jump_motion=jump;};
-    try{
-        apply_surface_launch(actor,motion.launch_velocity);
-        const bool moved=uses_jolt(actor)?move_player(actor,motion.delta,dt):move_reference(actor,motion,dt);
-        // 受阻也可能产生部分位移。只在反馈合法后更新空间索引，异常时恢复起跳前的状态。
-        if(!valid_body(actor)){restore();return false;}
-        if(before.pose.p.x!=actor.pose.p.x||before.pose.p.y!=actor.pose.p.y||before.pose.p.z!=actor.pose.p.z)
-            spatial_.update_actor(actors_,actor);
-        return moved;
-    }catch(...){
-        restore();
-        throw;
-    }
+MotionResult MovementSystem::submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt){
+    if(actors_.find(actor.id)!=&actor||actor.profile.appearance>=bodies_.size())return MotionResult::rejected;
+    const business::simulation::motion::CollisionFacts facts{this,
+        [](void* user,ActorRuntime& a,const MotionStep& step,double seconds){
+            auto& system=*static_cast<MovementSystem*>(user);
+            return system.uses_jolt(a)?system.move_player(a,step.delta,seconds):system.move_reference(a,step,seconds);
+        },
+        [](void* user,const ActorRuntime& a){
+            auto& system=*static_cast<MovementSystem*>(user);
+            system.spatial_.update_actor(system.actors_,a);
+        }
+    };
+    return business::simulation::motion::submit_motion(actor,motion,dt,facts);
 }
 ActorMotionPort MovementSystem::simulation_port() noexcept {
     return {this,

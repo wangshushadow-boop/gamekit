@@ -9,6 +9,6 @@ struct ActorMotionPort {
     void* user=nullptr;
     ActorMotionFacts (*facts)(void*,const ActorRuntime&)=nullptr;
     double (*adjust_speed)(void*,Pose,double)=nullptr;
-    bool (*submit)(void*,ActorRuntime&,const MotionStep&,double)=nullptr;
+    MotionResult (*submit)(void*,ActorRuntime&,const MotionStep&,double)=nullptr;
 };
 }

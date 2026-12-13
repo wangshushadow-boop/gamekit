@@ -1,4 +1,5 @@
 #pragma once
+#include "nautilus/business/simulation/items.hpp"
 #include "nautilus/nautilus_api.h"
 #include "nautilus/universe_types.hpp"
 #include "nautilus/rules/gear_catalog.hpp"
@@ -8,7 +9,6 @@
 #include "gamekit/inventory/inventory_manager.hpp"
 #include "gamekit/economy/transaction.hpp"
 #include <array>
-#include <optional>
 #include <memory>
 #include <filesystem>
 #include <string_view>
@@ -85,12 +85,10 @@ public:
     const std::vector<std::string>& bag_names_for(ActorId actor)const;
     uint32_t owned_count(ActorId actor,std::string_view definition) const;
     uint32_t merchant_item_count(std::string_view definition) const{return item_count(merchant_bag_,definition);}
-    struct Material {std::string_view definition;uint32_t quantity;};
+    business::simulation::items::InventoryView inventory_view(ActorId actor)const;
     bool take_item(ActorId actor,std::string_view definition,uint32_t quantity=1,const gamekit::inventory::Commit& commit=[] {return true;});
-    bool has_materials(ActorId actor,std::span<const Material> materials)const{
-        const auto debits=plan_debits(actor,materials);return debits&&!debits->empty();
-    }
-    bool consume_materials(ActorId actor,std::span<const Material> materials,const gamekit::inventory::Commit& commit=[] {return true;});
+    bool has_materials(ActorId actor,std::span<const business::simulation::items::Material> materials)const;
+    bool consume_materials(ActorId actor,std::span<const business::simulation::items::Material> materials,const gamekit::inventory::Commit& commit=[] {return true;});
     nautilus_error transfer_warehouse(ActorId actor,uint64_t building_id,bool deposit,uint64_t item_id,uint32_t quantity,const WarehouseDefinition&,uint32_t level);
     std::vector<nautilus_player_item> warehouse_items(uint64_t building_id) const;
     std::vector<StoredItem> capture_warehouse(uint64_t building_id) const;
@@ -114,7 +112,8 @@ private:
         actor_bags_.at(actor).revision=++revision_;
         if(mutation_sink_)mutation_sink_(actor,scope,operation,definition,item,quantity);
     }
-    std::optional<std::vector<gamekit::inventory::Debit>> plan_debits(ActorId actor,std::span<const Material>)const;
+    gamekit::inventory::InventoryError apply_items(ActorId actor,business::simulation::items::Changes changes,
+        const gamekit::inventory::Commit& commit=[] {return true;});
     nautilus_error equip_from_bag(ActorId actor,uint64_t bag,const gamekit::inventory::ItemInstance& item,int32_t target_slot);
     std::span<const uint64_t> bags_for(ActorId actor) const noexcept;
     gamekit::inventory::InventorySnapshot warehouse_snapshot(uint64_t building_id) const;

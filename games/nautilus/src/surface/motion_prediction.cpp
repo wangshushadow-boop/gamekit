@@ -1,4 +1,5 @@
 #include "nautilus/surface/actor_snapshot.hpp"
+#include "nautilus/business/simulation/motion.hpp"
 #include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/surface/planet_collision_scene.hpp"
 #include "nautilus/ecs/systems/actor_simulation.hpp"
@@ -268,12 +269,15 @@ nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,
                     return motion_ground_speed(direction,speed,s.radius,s.gravity,[&](Vec3 up){return s.collision.height(up);});
                 },
                 [](void* u,ActorRuntime& actor,const MotionStep& motion,double dt){
-                    auto& s=*static_cast<nautilus_motion_scene*>(u);
-                    const auto& rules=s.prediction->rules;
-                    const auto body=rules.geometry.body(actor.profile.appearance);
-                    apply_surface_launch(actor,motion.launch_velocity);
-                    return s.collision.step(actor,actor.jump_motion.air_jump_ready_,rules.config.player_radius_m,body.height,
-                        motion.delta,dt,true,s.gravity,s.actors);
+                    using namespace business::simulation::motion;
+                    const CollisionFacts facts{u,[](void* user,ActorRuntime& a,const MotionStep& step,double seconds){
+                        auto& s=*static_cast<nautilus_motion_scene*>(user);
+                        const auto& rules=s.prediction->rules;
+                        const auto body=rules.geometry.body(a.profile.appearance);
+                        return s.collision.step(a,a.jump_motion.air_jump_ready_,rules.config.player_radius_m,body.height,
+                            step.delta,seconds,true,s.gravity,s.actors);
+                    }};
+                    return submit_motion(actor,motion,dt,facts);
                 }
         };
         p.core.step(motion_port,p.world_query());
