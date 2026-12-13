@@ -36,12 +36,16 @@ struct Snapshot {
 class ResearchTree {
 public:
     explicit ResearchTree(std::vector<Technology> technologies);
+    [[nodiscard]] std::optional<Technology> config(TechnologyId id) const;
+    [[nodiscard]] bool validate_config(const Technology& technology) const;
+    [[nodiscard]] bool apply_config(Technology technology);
     [[nodiscard]] std::optional<Progress> progress(TechnologyId id) const noexcept;
     [[nodiscard]] AdvanceResult advance(TechnologyId id, Points amount) noexcept;
     [[nodiscard]] Snapshot capture() const { return state_; }
     [[nodiscard]] bool restore(const Snapshot& snapshot);
 
 private:
+    [[nodiscard]] bool valid_prerequisites(const Technology* replacement = nullptr) const;
     [[nodiscard]] bool prerequisites_met(const Technology& technology,
                                          const std::vector<Points>& points) const noexcept;
     Snapshot state_;

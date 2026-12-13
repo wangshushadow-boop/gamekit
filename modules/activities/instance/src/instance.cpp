@@ -9,6 +9,17 @@ Challenge::Challenge(InstanceId instance, std::uint32_t stages)
     if (!instance || !stages) throw std::invalid_argument("invalid challenge instance or stage count");
 }
 
+bool Challenge::validate_config(const ChallengeConfig& config) const noexcept {
+    // 只有推进关卡才能触发完成，已通关的挑战需先重置才能改关数。
+    return completed() ? config.stages == state_.stages : config.stages > cleared();
+}
+
+bool Challenge::apply_config(ChallengeConfig config) noexcept {
+    if (!validate_config(config)) return false;
+    state_.stages = config.stages;
+    return true;
+}
+
 bool Challenge::admit(RunId id, PartyId party, bool eligible) noexcept {
     if (id != run() || !eligible || !party || (state_.party && state_.party != party)) return false;
     state_.party = party;

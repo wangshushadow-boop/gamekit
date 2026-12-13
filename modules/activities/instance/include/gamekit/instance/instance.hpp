@@ -13,6 +13,10 @@ struct RunId {
     bool operator==(const RunId&) const = default;
 };
 
+struct ChallengeConfig {
+    std::uint32_t stages = 0;
+};
+
 struct ChallengeSnapshot {
     RunId run;
     std::uint32_t stages = 0;
@@ -26,6 +30,10 @@ enum class AdvanceResult { rejected, progressed, completed };
 class Challenge {
 public:
     Challenge(InstanceId instance, std::uint32_t stages);
+
+    [[nodiscard]] ChallengeConfig config() const noexcept { return {state_.stages}; }
+    [[nodiscard]] bool validate_config(const ChallengeConfig& config) const noexcept;
+    [[nodiscard]] bool apply_config(ChallengeConfig config) noexcept;
 
     [[nodiscard]] RunId run() const noexcept { return state_.run; }
     [[nodiscard]] PartyId party() const noexcept { return state_.party; }

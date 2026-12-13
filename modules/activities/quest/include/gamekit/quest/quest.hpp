@@ -10,6 +10,12 @@ using AttemptId = std::uint64_t;
 
 enum class Status { initial, active, abandoned, completed };
 
+struct Config {
+    std::uint64_t max_completions = 1;
+    Tick cooldown = 0;
+    bool operator==(const Config&) const = default;
+};
+
 class Quest {
 public:
     struct Snapshot {
@@ -26,6 +32,9 @@ public:
     explicit Quest(std::uint64_t max_completions = 1, Tick cooldown = 0) noexcept
         : state_{max_completions, cooldown} {}
 
+    [[nodiscard]] Config config() const noexcept { return {state_.max_completions, state_.cooldown}; }
+    [[nodiscard]] bool validate_config(const Config& config) const noexcept;
+    [[nodiscard]] bool apply_config(Config config) noexcept;
     [[nodiscard]] Status status() const noexcept { return state_.status; }
     [[nodiscard]] std::uint64_t completions() const noexcept { return state_.completions; }
     [[nodiscard]] bool available(Tick now) const noexcept;

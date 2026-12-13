@@ -59,6 +59,37 @@ int main() {
     CHECK(rejects(changed));
     CHECK(tree.restore(initial) && tree.capture() == initial);
 
+    CHECK(!tree.config(99));
+    CHECK(tree.advance(10, 2) == AdvanceResult::unlocked);
+    CHECK(tree.advance(40, 1) == AdvanceResult::rejected);
+    auto technology = tree.config(40).value();
+    technology.prerequisites = {10};
+    CHECK(tree.validate_config(technology) && !tree.progress(40)->can_research);
+    CHECK(tree.apply_config(technology) && tree.progress(40)->can_research);
+    CHECK(tree.advance(40, 2) == AdvanceResult::progressed);
+    CHECK(tree.apply_config({30, 1, {20}}) && !tree.progress(30)->can_research);
+    const auto researching = tree.capture();
+    const auto rejects_config = [&](const Technology& candidate) {
+        return !tree.validate_config(candidate) && !tree.apply_config(candidate)
+            && tree.capture() == researching;
+    };
+    CHECK(rejects_config({99, 1}));
+    CHECK(rejects_config({20, 0}));
+    CHECK(rejects_config({20, 1, {99}}));
+    CHECK(rejects_config({20, 1, {10, 10}}));
+    CHECK(rejects_config({20, 1, {30}}));
+    CHECK(rejects_config({10, 3}));
+    CHECK(rejects_config({10, 2, {20}}));
+    CHECK(rejects_config({40, 1}));
+    CHECK(rejects_config({40, 2}));
+    CHECK(rejects_config({40, 5, {30}}));
+    technology.required = 3;
+    CHECK(tree.apply_config(technology) && tree.config(40) == technology);
+    CHECK(tree.progress(40)->points == 2 && tree.progress(10)->unlocked());
+    CHECK(!tree.restore(researching));
+    CHECK(tree.advance(40, 1) == AdvanceResult::unlocked);
+    CHECK(tree.advance(40, 1) == AdvanceResult::rejected);
+
     constexpr auto limit = std::numeric_limits<Points>::max();
     ResearchTree large({{1, limit}});
     CHECK(large.advance(1, limit - 1) == AdvanceResult::progressed);

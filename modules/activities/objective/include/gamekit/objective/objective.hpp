@@ -9,6 +9,16 @@ namespace gamekit::objective {
 // completed 只在本次更新首次满足目标时返回。
 enum class Update { invalid, unchanged, advanced, completed };
 
+struct CounterConfig {
+    std::uint64_t target;
+    bool operator==(const CounterConfig&) const = default;
+};
+
+struct DiscoveryConfig {
+    std::uint64_t required;
+    bool operator==(const DiscoveryConfig&) const = default;
+};
+
 class Counter {
 public:
     struct Snapshot {
@@ -23,6 +33,17 @@ public:
     constexpr std::uint64_t current() const noexcept { return state_.current; }
     constexpr std::uint64_t target() const noexcept { return state_.target; }
     constexpr bool complete() const noexcept { return current() == target(); }
+
+    [[nodiscard]] constexpr CounterConfig config() const noexcept { return {target()}; }
+    [[nodiscard]] constexpr bool validate_config(const CounterConfig& next) const noexcept {
+        // 调参不得截断计数、绕过首次完成事件或重新打开已完成目标。
+        return complete() ? next.target == target() : next.target > current();
+    }
+    [[nodiscard]] constexpr bool apply_config(CounterConfig next) noexcept {
+        if (!validate_config(next)) return false;
+        state_.target = next.target;
+        return true;
+    }
 
     constexpr Update add(std::uint64_t amount = 1) noexcept {
         if (!amount || complete()) return Update::unchanged;
@@ -62,6 +83,18 @@ public:
     constexpr bool complete() const noexcept { return state_.found == state_.required; }
     constexpr bool contains(std::uint64_t mask) const noexcept {
         return (state_.found & mask) == mask;
+    }
+
+    [[nodiscard]] constexpr DiscoveryConfig config() const noexcept { return {state_.required}; }
+    [[nodiscard]] constexpr bool validate_config(const DiscoveryConfig& next) const noexcept {
+        // 新集合必须包含全部已发现项，且保持完成状态不变。
+        if (complete()) return next.required == state_.required;
+        return (state_.found & ~next.required) == 0 && next.required != state_.found;
+    }
+    [[nodiscard]] constexpr bool apply_config(DiscoveryConfig next) noexcept {
+        if (!validate_config(next)) return false;
+        state_.required = next.required;
+        return true;
     }
 
     constexpr Update discover(std::uint64_t flag) noexcept {

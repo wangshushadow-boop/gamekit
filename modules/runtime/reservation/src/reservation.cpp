@@ -9,7 +9,18 @@ namespace gamekit::reservation {
 
 ReservationPool::ReservationPool(ResourceId resource, std::uint32_t capacity)
     : state_{resource, capacity, 0, 0, {}} {
-    if (!resource || !capacity) throw std::invalid_argument("invalid reservation pool");
+    if (!resource || !validate_config({capacity})) throw std::invalid_argument("invalid reservation pool");
+}
+
+bool ReservationPool::validate_config(const PoolConfig& config) const noexcept {
+    // 缩容不能撤销现有预约。
+    return config.capacity > 0 && config.capacity >= state_.active.size();
+}
+
+bool ReservationPool::apply_config(PoolConfig config) noexcept {
+    if (!validate_config(config)) return false;
+    state_.capacity = config.capacity;
+    return true;
 }
 
 bool ReservationPool::advance(Tick now) noexcept {

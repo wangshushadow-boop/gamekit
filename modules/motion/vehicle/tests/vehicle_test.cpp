@@ -47,4 +47,20 @@ int main() {
     CHECK(other.capture() == saved && other.driver() == 1 && car.driver() == 0);
     CHECK(other.restore({{0, 0, 0}}) && !other.driver() && !other.seat_of(2));
     CHECK(car.occupant(2) == 3 && car.occupant(1) == 2);
+
+    Vehicle shuttle(1);
+    CHECK(shuttle.board(10, 0, true));
+    auto next = shuttle.config();
+    next.seat_count = 4;
+    CHECK(shuttle.validate_config(next) && shuttle.config().seat_count == 1);
+    CHECK(shuttle.apply_config(next) && shuttle.driver() == 10 && shuttle.board(20, 3));
+    const auto occupied = shuttle.capture();
+    CHECK(!shuttle.validate_config({2}) && !shuttle.apply_config({2}));
+    CHECK(!shuttle.apply_config({std::numeric_limits<std::size_t>::max()}));
+    CHECK(shuttle.config().seat_count == 4 && shuttle.capture() == occupied);
+    CHECK(shuttle.change_seat(20, 1) && shuttle.apply_config({2}));
+    CHECK(shuttle.driver() == 10 && shuttle.seat_of(20) == 1 && !shuttle.board(30, 2));
+    CHECK(!shuttle.restore(occupied) && shuttle.leave(20));
+    CHECK(!shuttle.apply_config({0}) && shuttle.driver() == 10);
+    CHECK(shuttle.leave(10) && shuttle.apply_config({0}) && !shuttle.board(10, 0, true));
 }

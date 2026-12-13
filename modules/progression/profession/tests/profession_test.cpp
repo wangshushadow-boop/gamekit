@@ -61,4 +61,23 @@ int main() {
     bad.emplace(4, saved.at(3));
     CHECK(rejects(bad));
     CHECK(first.restore(empty) && !first.progress(1) && first.learn(1));
+
+    CHECK(!second.config(4));
+    auto updated = second.config(1);
+    CHECK(updated && updated->id == 1 && updated->thresholds == definitions.front().thresholds);
+    updated->thresholds = {15, 30, 40};
+    const auto capped = second.capture();
+    CHECK(second.validate_config(*updated) && second.capture() == capped);
+    CHECK(second.apply_config(*updated) && (second.progress(1) == Progress{30, 2}));
+    CHECK(second.practice(1, limit) && (second.progress(1) == Progress{40, 3}));
+    CHECK((second.progress(2) == Progress{5, 1}) && !second.progress(3));
+    const auto tuned = second.capture();
+    CHECK(!second.restore(capped) && second.capture() == tuned);
+    for (const auto& candidate : std::vector<Definition>{{4, {1}}, {1, {}}, {1, {0, 40}},
+                                                        {1, {40, 40}}, {1, {50, 40}}, {1, {39}}}) {
+        CHECK(!second.validate_config(candidate) && !second.apply_config(candidate));
+        CHECK(second.capture() == tuned);
+    }
+    CHECK(second.apply_config({3, {2}}) && !second.progress(3));
+    CHECK(second.learn(3) && second.practice(3, 1) && (second.progress(3) == Progress{1, 0}));
 }

@@ -36,10 +36,10 @@ bool Quest::complete(AttemptId attempt, bool conditions_met, Tick now) noexcept 
     return true;
 }
 
-bool Quest::restore(const Snapshot& saved) noexcept {
-    if (saved.max_completions != state_.max_completions || saved.cooldown != state_.cooldown)
-        return false;
+namespace {
 
+// 调参和恢复共用历史约束，确保新规则下仍能恢复当前进度。
+bool valid_history(const Quest::Snapshot& saved, const Config& config) noexcept {
     // 最后一次操作为完成时，允许该轮冷却尚未结束。
     auto elapsed_cooldowns = saved.completions;
     switch (saved.status) {
@@ -49,17 +49,36 @@ bool Quest::restore(const Snapshot& saved) noexcept {
     case Status::active:
     case Status::abandoned:
         if (saved.completions >= saved.attempt) return false;
-        if (saved.max_completions && saved.completions >= saved.max_completions) return false;
+        if (config.max_completions && saved.completions >= config.max_completions) return false;
         break;
     case Status::completed:
         if (!saved.completions || saved.completions > saved.attempt) return false;
-        if (saved.max_completions && saved.completions > saved.max_completions) return false;
+        if (config.max_completions && saved.completions > config.max_completions) return false;
         --elapsed_cooldowns;
         break;
     default:
         return false;
     }
-    if (saved.cooldown && elapsed_cooldowns > saved.changed_at / saved.cooldown) return false;
+    return !config.cooldown || elapsed_cooldowns <= saved.changed_at / config.cooldown;
+}
+
+} // namespace
+
+bool Quest::validate_config(const Config& config) const noexcept {
+    return valid_history(state_, config);
+}
+
+bool Quest::apply_config(Config config) noexcept {
+    if (!validate_config(config)) return false;
+    state_.max_completions = config.max_completions;
+    state_.cooldown = config.cooldown;
+    return true;
+}
+
+bool Quest::restore(const Snapshot& saved) noexcept {
+    if (saved.max_completions != state_.max_completions || saved.cooldown != state_.cooldown)
+        return false;
+    if (!valid_history(saved, config())) return false;
     state_ = saved;
     return true;
 }

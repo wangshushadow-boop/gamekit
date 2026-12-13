@@ -16,6 +16,7 @@ bool invalid(ResourceId resource, std::uint32_t capacity) {
 int main() {
     CHECK(invalid(0, 1) && invalid(1, 0));
     ReservationPool pool(42, 2), other(43, 2);
+    CHECK(!pool.validate_config({0}) && !pool.apply_config({0}));
     CHECK(pool.available() == 2 && pool.advance(10) && pool.advance(10));
     const auto first = pool.acquire(7, 5);
     CHECK(first && pool.valid(*first) && pool.available() == 1);
@@ -28,6 +29,19 @@ int main() {
     CHECK(!pool.acquire(9, 1) && !pool.release({42, 8, first->serial}));
     const auto foreign = other.acquire(7, 5);
     CHECK(foreign && !pool.valid(*foreign) && !pool.release(*foreign) && pool.capture() == full);
+
+    auto config = pool.config();
+    config.capacity = 3;
+    CHECK(pool.validate_config(config) && pool.capture() == full);
+    CHECK(pool.apply_config(config) && pool.config().capacity == 3 && pool.available() == 1);
+    auto expanded = full;
+    expanded.capacity = 3;
+    CHECK(pool.capture() == expanded);
+    const auto extra = pool.acquire(9, 1);
+    CHECK(extra && !pool.available());
+    const auto occupied = pool.capture();
+    CHECK(!pool.validate_config({2}) && !pool.apply_config({2}) && pool.capture() == occupied);
+    CHECK(pool.release(*extra) && pool.apply_config({2}) && !pool.acquire(9, 1));
 
     CHECK(pool.advance(12) && pool.valid(*second) && !pool.available());
     CHECK(pool.advance(13) && !pool.valid(*second) && pool.valid(*first));

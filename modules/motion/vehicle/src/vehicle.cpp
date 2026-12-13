@@ -4,6 +4,20 @@
 
 namespace gamekit::vehicle {
 
+bool Vehicle::validate_config(const VehicleConfig& next) const noexcept {
+    if (next.seat_count > occupants_.max_size()) return false;
+    // 只允许裁去连续空尾座，乘员换座或下车由宿主显式安排。
+    for (auto seat = next.seat_count; seat < occupants_.size(); ++seat)
+        if (occupants_[seat]) return false;
+    return true;
+}
+
+bool Vehicle::apply_config(VehicleConfig next) {
+    if (!validate_config(next)) return false;
+    occupants_.resize(next.seat_count);
+    return true;
+}
+
 RiderId Vehicle::occupant(std::size_t seat) const noexcept {
     return seat < occupants_.size() ? occupants_[seat] : 0;
 }

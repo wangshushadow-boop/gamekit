@@ -40,6 +40,25 @@ int main() {
     CHECK(copy.advance(first, 7, 2) == AdvanceResult::rejected);
     CHECK(!copy.restore(saved) && copy.completed() && a.capture() == saved);
 
+    Challenge tuned(10, 2);
+    CHECK(tuned.restore(saved));
+    auto config = tuned.config();
+    config.stages = 3;
+    CHECK(tuned.validate_config(config) && tuned.capture() == saved);
+    CHECK(tuned.apply_config(config) && tuned.config().stages == 3);
+    CHECK(!tuned.restore(saved));
+    CHECK(tuned.advance(first, 7, 2) == AdvanceResult::progressed);
+    const auto progress = tuned.capture();
+    CHECK(!tuned.validate_config({2}) && !tuned.apply_config({2}));
+    CHECK(!tuned.apply_config({1}) && tuned.capture() == progress);
+    CHECK(tuned.advance(first, 7, 3) == AdvanceResult::completed);
+    const auto finished = tuned.capture();
+    CHECK(tuned.apply_config(config) && !tuned.apply_config({4}));
+    CHECK(tuned.capture() == finished && tuned.completed());
+    CHECK(tuned.reset(first) && !tuned.apply_config({0}));
+    CHECK(tuned.apply_config({1}) && tuned.admit(tuned.run(), 8, true));
+    CHECK(tuned.advance(tuned.run(), 8, 1) == AdvanceResult::completed);
+
     const auto rejects = [&](ChallengeSnapshot bad) {
         return !a.restore(bad) && a.capture() == saved;
     };

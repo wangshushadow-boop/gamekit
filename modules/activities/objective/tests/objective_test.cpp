@@ -25,6 +25,18 @@ int main() {
     CHECK(!other.restore(partial) && !other.restore({4, 3}) && other.current() == 1);
     CHECK(other.restore({3, 3}) && other.complete() && other.add() == Update::unchanged);
 
+    Counter visits(5);
+    CHECK(!visits.apply_config({0}) && visits.add(2) == Update::advanced);
+    const auto progress = visits.capture();
+    auto goal = visits.config();
+    goal.target = 3;
+    CHECK(visits.validate_config(goal) && visits.capture() == progress);
+    CHECK(!visits.validate_config({1}) && !visits.apply_config({1}));
+    CHECK(!visits.apply_config({2}) && visits.capture() == progress);
+    CHECK(visits.apply_config(goal) && visits.current() == 2 && visits.target() == 3);
+    CHECK(!visits.restore(progress) && visits.add() == Update::completed);
+    CHECK(!visits.apply_config({4}) && visits.apply_config(goal) && visits.add() == Update::unchanged);
+
     constexpr auto high = std::uint64_t{1} << 63;
     Discovery first(high | 5), second(high | 5);
     CHECK(first.target() == 3 && first.current() == 0 && first.contains(0));
@@ -42,4 +54,16 @@ int main() {
     CHECK(!second.restore({1, 5}) && second.capture() == saved);
     CHECK(second.restore(first.capture()) && second.complete());
     CHECK(first.restore(saved) && first.discover(1) == Update::completed);
+
+    Discovery places(high | 1);
+    CHECK(!places.apply_config({0}) && places.discover(high) == Update::advanced);
+    const auto known = places.capture();
+    auto rules = places.config();
+    rules.required = high | 2;
+    CHECK(places.validate_config(rules) && places.capture() == known);
+    CHECK(!places.validate_config({2}) && !places.apply_config({2}));
+    CHECK(!places.apply_config({high}) && places.capture() == known);
+    CHECK(places.apply_config(rules) && places.contains(high) && !places.restore(known));
+    CHECK(places.discover(1) == Update::invalid && places.discover(2) == Update::completed);
+    CHECK(!places.apply_config({high | 3}) && places.apply_config(rules) && places.complete());
 }

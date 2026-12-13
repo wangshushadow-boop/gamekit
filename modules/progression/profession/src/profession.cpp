@@ -5,19 +5,45 @@
 #include <utility>
 
 namespace gamekit::profession {
+namespace {
+
+bool valid_thresholds(const std::vector<Proficiency>& thresholds) noexcept {
+    Proficiency previous = 0;
+    for (const auto threshold : thresholds) {
+        if (threshold <= previous) return false;
+        previous = threshold;
+    }
+    return !thresholds.empty();
+}
+
+} // namespace
 
 ProfessionSet::ProfessionSet(std::vector<Definition> definitions) {
     if (definitions.empty()) throw std::invalid_argument("empty profession list");
     for (auto& [id, thresholds] : definitions) {
         if (id == 0 || state_.contains(id)) throw std::invalid_argument("invalid profession id");
-        if (thresholds.empty()) throw std::invalid_argument("missing profession thresholds");
-        Proficiency previous = 0;
-        for (const auto threshold : thresholds) {
-            if (threshold <= previous) throw std::invalid_argument("invalid profession threshold");
-            previous = threshold;
-        }
+        if (!valid_thresholds(thresholds)) throw std::invalid_argument("invalid profession thresholds");
         state_.emplace(id, ProfessionSnapshot{std::move(thresholds), std::nullopt});
     }
+}
+
+std::optional<Definition> ProfessionSet::config(ProfessionId id) const {
+    const auto it = state_.find(id);
+    if (it == state_.end()) return std::nullopt;
+    return Definition{id, it->second.thresholds};
+}
+
+bool ProfessionSet::validate_config(const Definition& definition) const noexcept {
+    const auto it = state_.find(definition.id);
+    if (it == state_.end() || !valid_thresholds(definition.thresholds)) return false;
+    // 调整等级门槛不能截断已有熟练度。
+    return it->second.proficiency.value_or(0) <= definition.thresholds.back();
+}
+
+bool ProfessionSet::apply_config(Definition definition) noexcept {
+    if (!validate_config(definition)) return false;
+    state_.at(definition.id).thresholds = std::move(definition.thresholds);
+    return true;
 }
 
 bool ProfessionSet::learn(ProfessionId id) noexcept {

@@ -5,13 +5,39 @@
 #include <utility>
 
 namespace gamekit::world_event {
+namespace {
+
+bool valid_schedule(const Schedule& schedule) noexcept {
+    const auto& starts = schedule.phase_starts;
+    return schedule.event_id && !starts.empty() && starts.back() < schedule.ends_at &&
+           std::adjacent_find(starts.begin(), starts.end(), std::greater_equal<>{}) == starts.end();
+}
+
+} // namespace
 
 WorldEvent::WorldEvent(Schedule schedule) : state_{std::move(schedule), std::nullopt} {
-    const auto& starts = state_.schedule.phase_starts;
-    if (!state_.schedule.event_id || starts.empty() || starts.back() >= state_.schedule.ends_at ||
-        std::adjacent_find(starts.begin(), starts.end(), std::greater_equal<>{}) != starts.end()) {
+    if (!valid_schedule(state_.schedule)) {
         throw std::invalid_argument("invalid world event schedule");
     }
+}
+
+bool WorldEvent::validate_config(const Schedule& schedule) const noexcept {
+    if (schedule.event_id != state_.schedule.event_id || !valid_schedule(schedule)) return false;
+    if (!state_.now) return true;
+    if (ended()) return schedule == state_.schedule;
+    if (schedule.ends_at <= *state_.now) return false;
+
+    // 截至当前刻度，新排期必须恰好包含已通知的阶段，不能回填或抹去边界。
+    const auto& starts = schedule.phase_starts;
+    const auto& previous = state_.schedule.phase_starts;
+    return std::equal(starts.begin(), std::upper_bound(starts.begin(), starts.end(), *state_.now),
+                      previous.begin(), previous.begin() + state_.entered_phases);
+}
+
+bool WorldEvent::apply_config(Schedule schedule) {
+    if (!validate_config(schedule)) return false;
+    state_.schedule = std::move(schedule);
+    return true;
 }
 
 bool WorldEvent::ended() const noexcept {

@@ -14,14 +14,24 @@ ResearchTree::ResearchTree(std::vector<Technology> technologies) {
         if (tech.id == 0 || tech.required == 0 || !indices_.emplace(tech.id, i).second)
             throw std::invalid_argument("invalid technology id or cost");
     }
+    state_.technologies = std::move(technologies);
+    if (!valid_prerequisites()) throw std::invalid_argument("invalid research prerequisites");
+    state_.points.resize(count);
+}
 
+bool ResearchTree::valid_prerequisites(const Technology* replacement) const {
+    // 仅在检查依赖图时替换候选节点，避免修改当前科技树。
+    const auto prerequisites = [&](std::size_t index) -> const auto& {
+        const auto& tech = state_.technologies[index];
+        return replacement && tech.id == replacement->id ? replacement->prerequisites : tech.prerequisites;
+    };
+    const auto count = state_.technologies.size();
     std::vector<std::size_t> references(count);
-    for (const auto& tech : technologies) {
+    for (std::size_t i = 0; i < count; ++i) {
         std::set<TechnologyId> seen;
-        for (const auto id : tech.prerequisites) {
+        for (const auto id : prerequisites(i)) {
             const auto it = indices_.find(id);
-            if (it == indices_.end() || !seen.insert(id).second)
-                throw std::invalid_argument("unknown or duplicate prerequisite");
+            if (it == indices_.end() || !seen.insert(id).second) return false;
             ++references[it->second];
         }
     }
@@ -31,14 +41,37 @@ ResearchTree::ResearchTree(std::vector<Technology> technologies) {
     for (std::size_t i = 0; i < count; ++i)
         if (references[i] == 0) ready.push_back(i);
     for (std::size_t i = 0; i < ready.size(); ++i) {
-        for (const auto id : technologies[ready[i]].prerequisites) {
+        for (const auto id : prerequisites(ready[i])) {
             const auto index = indices_.at(id);
             if (--references[index] == 0) ready.push_back(index);
         }
     }
-    if (ready.size() != count) throw std::invalid_argument("cyclic research prerequisites");
-    state_.technologies = std::move(technologies);
-    state_.points.resize(count);
+    return ready.size() == count;
+}
+
+std::optional<Technology> ResearchTree::config(TechnologyId id) const {
+    const auto it = indices_.find(id);
+    if (it == indices_.end()) return std::nullopt;
+    return state_.technologies[it->second];
+}
+
+bool ResearchTree::validate_config(const Technology& technology) const {
+    const auto it = indices_.find(technology.id);
+    if (it == indices_.end() || technology.required == 0) return false;
+    const auto& current = state_.technologies[it->second];
+    const auto points = state_.points[it->second];
+    // 已投入点数不变，调参不能触发或撤销解锁。
+    if (technology.required < points) return false;
+    if ((points == current.required) != (points == technology.required)) return false;
+    if (technology.prerequisites == current.prerequisites) return true;
+    return valid_prerequisites(&technology)
+        && (points == 0 || prerequisites_met(technology, state_.points));
+}
+
+bool ResearchTree::apply_config(Technology technology) {
+    if (!validate_config(technology)) return false;
+    state_.technologies[indices_.at(technology.id)] = std::move(technology);
+    return true;
 }
 
 bool ResearchTree::prerequisites_met(const Technology& technology,

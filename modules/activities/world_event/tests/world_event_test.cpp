@@ -72,8 +72,34 @@ int main() {
     CHECK(rejects({schedule, 20, 1}));
     CHECK(rejects({schedule, 40, 4}));
 
+    const auto rejects_schedule = [&](const Schedule& candidate) {
+        const auto saved = other.capture();
+        return !other.validate_config(candidate) && !other.apply_config(candidate) && other.capture() == saved;
+    };
+    CHECK(rejects_schedule({8, {10, 20, 30}, 40}));
+    CHECK(rejects_schedule({7, {11, 20, 30}, 40}));
+    CHECK(rejects_schedule({7, {10}, 40}));
+    CHECK(rejects_schedule({7, {10, 20, 25}, 40}));
+    CHECK(rejects_schedule({7, {10, 20}, 25}));
+    CHECK(rejects_schedule({7, {10, 20, 35, 35}, 40}));
+    auto updated = other.config();
+    updated.phase_starts = {10, 20, 27, 32};
+    updated.ends_at = 35;
+    CHECK(other.validate_config(updated) && other.capture() == before);
+    CHECK(other.apply_config(updated) && other.config() == updated);
+    CHECK(other.capture().now == before.now && other.phase() == 2 && !other.restore(before));
+    const std::vector<Transition> remaining{
+        {TransitionKind::phase_changed, 27, 3}, {TransitionKind::phase_changed, 32, 4},
+        {TransitionKind::ended, 35, 0}
+    };
+    CHECK(other.advance(40) == remaining && other.ended());
+    CHECK(rejects_schedule({7, {10, 20, 27, 32}, 36}));
+    CHECK(rejects_schedule({7, {10, 20, 27, 32}, 41}));
+    CHECK(other.apply_config(updated) && other.ended());
+
     constexpr Tick limit = std::numeric_limits<Tick>::max();
-    WorldEvent single({1, {0}, limit});
+    WorldEvent single({1, {1}, limit});
+    CHECK(single.apply_config({1, {0}, limit}));
     const auto start = single.advance(0);
     CHECK(start && start->size() == 1 && single.phase() == 1);
     CHECK(single.restore(single.capture()));

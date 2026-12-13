@@ -23,6 +23,10 @@ struct Reservation {
     bool operator==(const Reservation&) const = default;
 };
 
+struct PoolConfig {
+    std::uint32_t capacity;
+};
+
 struct PoolSnapshot {
     ResourceId resource;
     std::uint32_t capacity;
@@ -35,6 +39,10 @@ struct PoolSnapshot {
 class ReservationPool {
 public:
     ReservationPool(ResourceId resource, std::uint32_t capacity);
+    [[nodiscard]] PoolConfig config() const noexcept { return {state_.capacity}; }
+    [[nodiscard]] bool validate_config(const PoolConfig& config) const noexcept;
+    [[nodiscard]] bool apply_config(PoolConfig config) noexcept;
+
     // 宿主先推进绝对时刻，再处理该刻度的请求。到期刻度不占名额。
     [[nodiscard]] bool advance(Tick now) noexcept;
     [[nodiscard]] std::uint32_t available() const noexcept;

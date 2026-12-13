@@ -33,6 +33,10 @@ using Snapshot = std::map<ProfessionId, ProfessionSnapshot>;
 class ProfessionSet {
 public:
     explicit ProfessionSet(std::vector<Definition> definitions);
+    [[nodiscard]] std::optional<Definition> config(ProfessionId id) const;
+    [[nodiscard]] bool validate_config(const Definition& definition) const noexcept;
+    [[nodiscard]] bool apply_config(Definition definition) noexcept;
+
     [[nodiscard]] bool learn(ProfessionId id) noexcept;
     [[nodiscard]] bool practice(ProfessionId id, Proficiency amount) noexcept;
     [[nodiscard]] std::optional<Progress> progress(ProfessionId id) const noexcept;

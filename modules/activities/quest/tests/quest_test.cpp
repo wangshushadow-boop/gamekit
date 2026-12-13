@@ -48,6 +48,25 @@ int main() {
     CHECK(!copy.restore({2, 5, Status::active, 2, 1, 4}) && copy.capture() == saved);
     CHECK(copy.restore({2, 5, Status::abandoned, 2, 1, 5}) && copy.available(5));
 
+    Quest tuned;
+    CHECK(tuned.accept(0) == 1 && tuned.complete(1, true, 0));
+    auto rules = tuned.config();
+    rules.max_completions = 0;
+    rules.cooldown = 4;
+    CHECK(tuned.validate_config(rules) && !tuned.available(4));
+    CHECK(tuned.apply_config(rules) && tuned.config() == rules);
+    CHECK(!tuned.available(3) && tuned.accept(4) == 2);
+    const auto in_progress = tuned.capture();
+    CHECK(!tuned.validate_config({1, 0}) && !tuned.apply_config({1, 0}));
+    CHECK(!tuned.validate_config({3, 5}) && !tuned.apply_config({3, 5}));
+    CHECK(tuned.capture() == in_progress);
+    CHECK(tuned.apply_config({3, 2}) && tuned.complete(2, true, 4));
+    CHECK(tuned.completions() == 2 && !tuned.available(5) && tuned.available(6));
+    Quest restored(3, 2);
+    CHECK(restored.restore(tuned.capture()) && restored.available(6));
+    CHECK(tuned.apply_config({2, 2}) && !tuned.available(6));
+    CHECK(!tuned.restore(restored.capture()));
+
     constexpr auto maximum = std::numeric_limits<Tick>::max();
     Quest delayed(0, maximum);
     CHECK(delayed.accept(0) == 1 && delayed.complete(1, true, 0));
