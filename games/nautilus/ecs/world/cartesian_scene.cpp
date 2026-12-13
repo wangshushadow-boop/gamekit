@@ -80,23 +80,24 @@ private:
     int32_t execute(const SceneMessage& message)override{
         const auto& b=message.binding;
         auto* actor=residents_.find(entity(b.character_id));
-        if(!actor)return NAUTILUS_DENIED;
-        auto& r=*actor;
-        if(!b.session||b.session!=r.controller().session||b.player_id!=r.controller().player_id||message.sequence<=r.sequence)return NAUTILUS_DENIED;
-        r.sequence=message.sequence;
+        if(!actor||!b.session||actor->controller().session!=b.session||
+           actor->controller().player_id!=b.player_id||message.sequence<=actor->sequence)return NAUTILUS_DENIED;
         const auto* input=std::get_if<input::Command>(&message.body);
         if(!input)return NAUTILUS_DENIED;
-        if(const auto* stop=std::get_if<input::Cancel>(input)){
-            if(stop->continuous){r.velocity={};r.ack=stop->serial;}
-            return NAUTILUS_OK;
-        }
         const auto* move=std::get_if<input::Move>(input);
-        if(!move||!move->continuous||move->action||move->flags||move->target)return NAUTILUS_DENIED;
-        if(!valid_input_direction(move->movement)||!valid_input_direction(move->facing))return NAUTILUS_INVALID_ARGUMENT;
-        if(kind()!=SceneKind::space&&move->movement.y!=0)return NAUTILUS_INVALID_ARGUMENT;
-        r.ack=move->serial;
-        r.velocity=scale(move->movement,speed_);
-        if(valid_unit(move->facing))r.pose.forward=move->facing;
+        const auto* stop=std::get_if<input::Cancel>(input);
+        if(move){
+            const auto result=validate_cartesian_move(kind(),*move);
+            if(result!=NAUTILUS_OK)return result;
+        }else if(!stop||!stop->continuous)return NAUTILUS_DENIED;
+
+        // 宿主派发顺序与客户端移动序号独立，迟到的移动或取消都不能覆盖新速度。
+        const auto serial=move?move->serial:stop->serial;
+        if(serial<=actor->ack)return NAUTILUS_STALE_REVISION;
+        actor->sequence=message.sequence;
+        actor->ack=serial;
+        actor->velocity=move?scale(move->movement,speed_):Vec3{};
+        if(move&&valid_unit(move->facing))actor->pose.forward=move->facing;
         return NAUTILUS_OK;
     }
     void advance(const SceneFrame& frame)override{

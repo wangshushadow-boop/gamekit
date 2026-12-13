@@ -20,7 +20,7 @@ public:
         uint64_t character,player,session;
         bool local;
     };
-    // 失败不切换路由。成功返回新会话号（无人控制时为 0）。
+    // 宿主已核对旅行规则。提交实体归属前保留源角色与输入，成功返回新会话号（无人控制时为 0）。
     std::optional<uint64_t> transfer(const Transfer& request);
     void sleep_if_idle(uint64_t id);
     bool set_activity(uint64_t id,InstanceActivity activity);
@@ -63,7 +63,7 @@ private:
     // 仅在启动或显式停用常驻实例后重查目录。
     bool check_permanent_=true;
     void activate_permanent();
-    std::unique_ptr<SceneRuntime> build_scene(InstanceAddress address,bool validate_only=false)const;
+    std::unique_ptr<SceneRuntime> build_scene(uint64_t instance,bool validate_only=false)const;
     const std::filesystem::path& root_;
     WorldDirectory& directory_;
     const GameRules& rules_;

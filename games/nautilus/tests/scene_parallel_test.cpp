@@ -127,6 +127,6 @@ int main(int argc,char** argv){
         CHECK(host.post_motion(*back,1,input::Move{{},{},0,0,0,1,true}));
         CHECK(advance()&&host.surface_scene(1).movement_ack(back->session)==1);
     }
-    for(auto& b:bindings)host.disconnect_player(b.player_id);
+    for(auto& b:bindings)CHECK(host.disconnect_player(b));
     CHECK(!advance());
 }

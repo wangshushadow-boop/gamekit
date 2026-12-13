@@ -70,7 +70,7 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
         if(args)for(auto v:*args)request+=" "+std::to_string(v);
         if(!current||seq<=reliable_seq){
             // 旅行前的迟到请求、异地重连和重发只查原实例日志。不能在新实例执行或推进输入水位。
-            asset_reply={serial,seq,world.replay_asset(binding.player_id,serial,origin,request)};
+            asset_reply={serial,seq,world.replay_asset(binding,serial,origin,request)};
             return true;
         }
         reliable_seq=seq;

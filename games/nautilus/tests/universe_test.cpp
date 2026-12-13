@@ -6,9 +6,65 @@
 #include <stdexcept>
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 using namespace nautilus;
+
+static void check_mounts(){
+    WorldDirectory directory;
+    CHECK(directory.add(UniverseRecord{1})&&directory.add(UniverseRecord{2}));
+    CHECK(directory.add(SceneDefinition{10,SceneKind::surface,true}));
+    CHECK(directory.add(InstanceRecord{11,10,SurfaceInstanceData{}}));
+    CHECK(directory.add(PlanetRecord{7})&&directory.place_planet(7,{1}));
+    CHECK(!directory.mount(11,{1})&&!directory.mount(11,{2,7}));
+    CHECK(!directory.set_spawn(1,11)&&!directory.valid_address({1,11}));
+    CHECK(directory.mount(11,{1,7})&&directory.set_spawn(1,11));
+    CHECK(directory.valid_address({1,11})&&!directory.selectable({1,11}));
+    CHECK(!directory.set_spawn(2,11)&&directory.spawn(1)==11);
+    CHECK(directory.unmount(11)&&!directory.spawn(1));
+    CHECK(directory.place_planet(7,{2})&&directory.mount(11,{2,7}));
+    CHECK(!directory.valid_address({1,11})&&directory.valid_address({2,11}));
+}
+
+static void check_destinations(const std::filesystem::path& root){
+    GameHost world(root);
+    CHECK(world.create_universe(1,42)&&world.create_universe(2,43));
+    CHECK(world.create_planet({7,42,NAUTILUS_FOREST,true})&&world.place_planet(7,{1}));
+    CHECK(world.create_planet({8,43})&&world.place_planet(8,{1,2000}));
+    CHECK(world.create_planet({9,44,NAUTILUS_FOREST,true})&&world.place_planet(9,{2}));
+    CHECK(world.define_scene({10,SceneKind::surface,true}));
+    CHECK(world.define_scene({20,SceneKind::interior}));
+    CHECK(world.create_instance(1,20)&&world.mount_instance(1,{1,7}));
+    CHECK(world.destination(1,0,1,0)==(InstanceAddress{1,1}));
+    CHECK(!world.destination(1,7,0,0)); // 室内实例不能充当地表分线。
+    for(auto id:{12u,11u,13u,14u})CHECK(world.create_instance(id,10));
+    CHECK(world.mount_instance(12,{1,7})&&world.mount_instance(11,{1,7}));
+    CHECK(world.mount_instance(13,{1,8})&&world.mount_instance(14,{2,9}));
+    CHECK(world.set_spawn(1,12));
+    const auto a=world.connect_player(std::string(64,'a'));
+    const auto b=world.connect_player(std::string(64,'b'));
+    CHECK(a&&b&&a->address==(InstanceAddress{1,11})&&b->address==(InstanceAddress{1,12}));
+    CHECK(world.destination(1,7,0,0)==a->address);
+    const auto target=world.destination(1,0,12,a->player_id);
+    CHECK(target==b->address&&world.move_player(a->player_id,*target));
+    CHECK(world.destination(1,7,0,0)==a->address);
+    CHECK(world.destination(1,7,0,a->player_id)==b->address);
+    CHECK(world.destination(1,8,0,a->player_id)==(InstanceAddress{1,13}));
+    CHECK(!world.destination(1,0,13,a->player_id));
+    CHECK(!world.destination(1,7,12,a->player_id)&&!world.destination(1,0,0,a->player_id));
+    CHECK(!world.destination(0,7,0,a->player_id)&&!world.destination(1,0,99,a->player_id));
+    CHECK(!world.destination(2,7,0,0)&&!world.destination(1,0,14,0));
+    // 目录中存在该目的地，但在线玩家受跨宇宙旅行规则约束。
+    CHECK(world.destination(2,9,0,0)==(InstanceAddress{2,14}));
+    CHECK(!world.destination(2,9,0,a->player_id)&&!world.destination(2,0,14,a->player_id));
+    for(auto character:{a->character_id,b->character_id}){
+        const auto at=world.character_location(character);
+        CHECK(at&&at->address==b->address);
+    }
+}
+
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root=argv[1];
+    check_mounts();
+    check_destinations(root);
     auto first=GameHost::create_local(root,42,11,22,NAUTILUS_FOREST),second=GameHost::create_local(root,42,11,22,NAUTILUS_FOREST);
     auto& u=*first;auto& same=*second;
     const auto cfg=load_universe_config(root/"templates/universe.yaml");

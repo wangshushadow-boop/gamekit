@@ -72,7 +72,15 @@ public:
         }else if(kind(id)==SceneKind::surface)return false;
         return mounts_.emplace(id,to).second;
     }
-    bool unmount(uint64_t id){return mounts_.erase(id)!=0;}
+    bool unmount(uint64_t id){
+        const auto mount=mounts_.find(id);
+        if(mount==mounts_.end())return false;
+        // 出生点依赖当前挂载，不能随实例编号迁往另一个宇宙。
+        const auto universe=mount->second.universe_id;
+        if(spawn(universe)==id)clear_spawn(universe);
+        mounts_.erase(mount);
+        return true;
+    }
     bool own_planet(uint64_t planet,uint64_t player){
         const auto it=planets_.find(planet);
         if(it==planets_.end()||it->second.public_access||!players_.contains(player))return false;
@@ -91,8 +99,7 @@ public:
     }
     bool unassign_character_owner(uint64_t character){return character_owners_.erase(character)!=0;}
     bool set_spawn(uint64_t universe,uint64_t scene){
-        const auto m=mounts_.find(scene);
-        if(m==mounts_.end()||m->second.universe_id!=universe)return false;
+        if(!valid_address({universe,scene}))return false;
         spawns_.insert_or_assign(universe,scene);return true;
     }
     void clear_spawn(uint64_t universe){spawns_.erase(universe);}
@@ -136,12 +143,11 @@ public:
     }
     // 星图只开放公共分线和公共空间。私人地表统一通过星球入口访问。
     bool selectable(InstanceAddress address)const{
-        if(!valid_address(address))return false;
-        const auto planet=mounts_.at(address.instance_id).planet_id;
-        return !planet||planets_.at(planet).public_access;
+        const auto* mount=find_mount(address);
+        return mount&&(!mount->planet_id||planets_.at(mount->planet_id).public_access);
     }
     uint64_t spawn(uint64_t universe)const noexcept{const auto it=spawns_.find(universe);return it==spawns_.end()?0:it->second;}
-    bool valid_address(InstanceAddress a)const noexcept{const auto it=mounts_.find(a.instance_id);return it!=mounts_.end()&&it->second.universe_id==a.universe_id;}
+    bool valid_address(InstanceAddress address)const noexcept{return find_mount(address)!=nullptr;}
     const auto& universes()const noexcept{return universes_;}
     const auto& planets()const noexcept{return planets_;}
     const auto& instances()const noexcept{return instances_;}
@@ -160,6 +166,11 @@ public:
         record.data=std::move(data);
     }
 private:
+    const InstanceMount* find_mount(InstanceAddress address)const noexcept{
+        const auto it=mounts_.find(address.instance_id);
+        if(it==mounts_.end()||it->second.universe_id!=address.universe_id)return nullptr;
+        return &it->second;
+    }
     static bool valid(uint64_t id)noexcept{return id&&id<=9007199254740991ULL;}
     std::map<uint64_t,UniverseRecord> universes_;
     std::map<uint64_t,PlanetRecord> planets_;

@@ -3,18 +3,22 @@
 #include <type_traits>
 
 namespace nautilus {
+int32_t validate_cartesian_move(SceneKind kind,const input::Move& move) noexcept{
+    if(!move.continuous||move.action||move.flags||move.target)return NAUTILUS_DENIED;
+    if(!move.serial||!valid_input_direction(move.movement)||!valid_input_direction(move.facing)||
+       (kind!=SceneKind::space&&move.movement.y!=0))return NAUTILUS_INVALID_ARGUMENT;
+    return NAUTILUS_OK;
+}
 bool SceneRuntime::post(SceneMessage message){
     // 只有无资产副作用的连续输入可以延迟。队列满时给调用方施加背压。
     const auto* command=std::get_if<input::Command>(&message.body);
     if(!command||!message.sequence||inbox_.size()>=4096)return false;
-    if(kind()!=SceneKind::surface){
-        const auto* move=std::get_if<input::Move>(command);
-        if(!move||move->flags)return false;
-    }
     if(const auto* move=std::get_if<input::Move>(command)){
-        if(move->action||move->target||!move->continuous||move->flags>63||
-           !valid_input_direction(move->movement)||!valid_input_direction(move->facing))return false;
-    }else if(!std::holds_alternative<input::Aim>(*command))return false;
+        if(kind()!=SceneKind::surface){
+            if(validate_cartesian_move(kind(),*move)!=NAUTILUS_OK)return false;
+        }else if(!move->serial||move->action||move->target||!move->continuous||move->flags>63||
+                 !valid_input_direction(move->movement)||!valid_input_direction(move->facing))return false;
+    }else if(kind()!=SceneKind::surface||!std::holds_alternative<input::Aim>(*command))return false;
     inbox_.push_back(std::move(message));
     return true;
 }
@@ -39,11 +43,12 @@ int32_t SurfaceScene::execute(const SceneMessage& message){
        controlling_player(session)!=route.player_id||seq<=it->second.sequence)return NAUTILUS_DENIED;
     auto apply=[&]<typename T>(const T& cmd)->int32_t{
         if constexpr(std::is_same_v<T,input::Move>||std::is_same_v<T,input::Cancel>){
+            if(cmd.continuous&&(!cmd.serial||cmd.serial<=it->second.motion_ack))return NAUTILUS_STALE_REVISION;
             int32_t result;
             if constexpr(std::is_same_v<T,input::Move>)
                 result=submit_player(session,seq,cmd.movement,cmd.facing,cmd.flags,cmd.action,cmd.target,cmd.continuous);
             else result=cancel_player_input(session,seq,cmd.continuous);
-            if(result==NAUTILUS_OK&&cmd.continuous)it->second.motion_ack=std::max(it->second.motion_ack,cmd.serial);
+            if(result==NAUTILUS_OK&&cmd.continuous)it->second.motion_ack=cmd.serial;
             return result;
         }else if constexpr(std::is_same_v<T,input::Aim>){
             auto& reply=it->second.aim;

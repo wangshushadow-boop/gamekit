@@ -18,6 +18,7 @@ struct Switch {uint64_t item;};
 struct RenameBag {uint32_t bag;std::string name;};
 using Command=std::variant<Move,Aim,Cancel,Switch,RenameBag>;
 }
+int32_t validate_cartesian_move(SceneKind kind,const input::Move& move) noexcept;
 namespace asset {
 struct Action {uint32_t action;};
 struct Bind {uint32_t slot;uint64_t item;};

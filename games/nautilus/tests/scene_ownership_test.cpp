@@ -1,4 +1,4 @@
-#include "nautilus/game_host.hpp"
+#include "character_checks.hpp"
 #include <yaml-cpp/yaml.h>
 #include <cstdlib>
 #include <iostream>
@@ -6,27 +6,65 @@
 #define CHECK(expr) do{if(!(expr)){std::cerr<<__LINE__<<": "<<#expr<<'\n';std::exit(1);}}while(false)
 using namespace nautilus;
 
-static std::set<uint64_t> instances(const CharacterData& data){
-    std::set<uint64_t> ids;
-    for(const auto& row:data.stacks)CHECK(row.item_id&&ids.insert(row.item_id).second);
-    for(const auto& row:data.equipped)CHECK(row.item_id&&ids.insert(row.item_id).second);
-    return ids;
+using namespace nautilus::test;
+static void check_respawn_identity(const std::filesystem::path& root){
+    CharacterDomain domain(root,load_config(root/"world.yaml"),std::make_shared<gamekit::inventory::ItemIdSequence>());
+    CHECK(domain.create(11,22)&&domain.create(22,33));
+    const auto first=domain.capture(11),second=domain.capture(22);
+    bool rejected=false;
+    try{domain.renew_body(*domain.find(22),first.entity_id);}
+    catch(const std::logic_error&){rejected=true;}
+    CHECK(rejected);
+    domain.renew_body(*domain.find(11),first.entity_id);
+    same_assets(first,domain.capture(11));
+    same_assets(second,domain.capture(22));
 }
-static void same_assets(const CharacterData& a,const CharacterData& b){
-    CHECK(a.entity_id&&a.entity_id==b.entity_id);
-    CHECK(a.hp==b.hp&&a.stamina==b.stamina&&a.gold==b.gold&&a.collection_mask==b.collection_mask);
-    CHECK(a.bag_names==b.bag_names&&a.bag_slots==b.bag_slots&&a.bag_weight_g==b.bag_weight_g);
-    CHECK(a.quickslots==b.quickslots&&instances(a)==instances(b));
-    CHECK(a.equipped.size()==b.equipped.size()&&a.stacks.size()==b.stacks.size());
-    for(size_t i=0;i<a.equipped.size();++i){
-        const auto& x=a.equipped[i];const auto& y=b.equipped[i];
-        CHECK(x.slot==y.slot&&x.item_id==y.item_id&&x.definition_id==y.definition_id);
-    }
-    for(size_t i=0;i<a.stacks.size();++i){
-        const auto& x=a.stacks[i];const auto& y=b.stacks[i];
-        CHECK(x.bag_index==y.bag_index&&x.slot_index==y.slot_index&&x.quantity==y.quantity);
-        CHECK(x.item_id==y.item_id&&x.definition_id==y.definition_id);
-    }
+static void check_session_control(const std::filesystem::path& root){
+    // 刻意让主角色的实体编号与副角色的持久编号相同。
+    GameHost world(root,1,202);
+    const InstanceAddress space{world.universe_id(),7};
+    const std::string key(64,'c');
+    CHECK(world.create_universe(space.universe_id,42)&&world.define_scene({5,SceneKind::space}));
+    CHECK(world.create_instance(7,5)&&world.mount_instance(7,{space.universe_id,0})&&world.set_spawn(space.universe_id,7));
+    CHECK(world.create_player(10,key)&&world.create_player(20));
+    for(auto id:{101u,202u})CHECK(world.create_character(id)&&world.assign_character_owner(10,id));
+    const auto main=world.capture_character(101),alternate=world.capture_character(202);
+    CHECK(main.entity_id==202&&alternate.entity_id!=202);
+    CHECK(!world.attach_player(20,101,space));
+    world.start_host(root,nullptr,nullptr,1);
+    const auto first=world.connect_player(key);
+    CHECK(first&&first->character_id==101&&!world.connect_player(key));
+    CHECK(!world.attach_player(10,202,space)&&!world.character_location(202));
+    const input::Move move{{1,0,0},{},0,0,0,1,true};
+    CHECK(world.post_motion(*first,1,move)&&world.schedule_host()==1);
+    // collect 前，即使工作线程已经完成，也不能读写场景。
+    CHECK(!world.disconnect_player(*first)&&!world.release_player_control(10));
+    CHECK(!world.select_local_view(10)&&!world.set_character_controller(101,ControllerKind::ai));
+    CHECK(world.collect_host(true).size()==1&&world.instance_view(7).movement_ack(first->session)==1);
+    CHECK(world.release_player_control(10,ControllerKind::ai));
+    CHECK(world.schedule_host()==1);
+    CHECK(!world.control_character(10,101)&&!world.attach_player(10,101,space));
+    CHECK(world.collect_host(true).size()==1);
+    const auto switched=world.attach_player(10,202,space);
+    CHECK(switched&&switched->character_id==202&&switched->generation>first->generation);
+    CHECK(!world.disconnect_player(*first)&&!world.post_motion(*first,2,move));
+    CHECK(world.post_motion(*switched,1,move)&&world.disconnect_player(*switched));
+    CHECK(world.entity(alternate.entity_id)->instance_id==0&&world.entity(main.entity_id)->instance_id==7);
+    CHECK(!world.instance_view(7).cells().find(alternate.entity_id)&&world.instance_view(7).cells().find(main.entity_id));
+    const auto resumed=world.connect_player(key);
+    CHECK(resumed&&resumed->character_id==101&&resumed->generation>switched->generation);
+    CHECK(world.disconnect_player(*resumed)&&world.entity(main.entity_id)->instance_id==0);
+    CHECK(world.schedule_host()==0&&world.login_address(key)==space);
+    // 场景休眠后可复用会话号，代次必须挡住旧输入和迟到的断连。
+    const auto login=world.connect_player(key);
+    CHECK(login&&login->session==first->session&&login->generation>resumed->generation);
+    CHECK(!world.disconnect_player(*first)&&!world.post_motion(*first,2,move));
+    CHECK(world.dispatch_input(*first,2,move)==NAUTILUS_DENIED);
+    CHECK(world.post_motion(*login,1,move)&&world.schedule_host()==1);
+    CHECK(world.collect_host(true).size()==1&&world.instance_view(7).movement_ack(login->session)==1);
+    CHECK(world.directory().characters().size()==2);
+    same_assets(main,world.capture_character(101));
+    same_assets(alternate,world.capture_character(202));
 }
 static void check_planet_control(){
     WorldDirectory world;
@@ -46,6 +84,8 @@ int main(int argc,char** argv){
     check_planet_control();
     CHECK(argc==2);
     const std::filesystem::path root=argv[1];
+    check_respawn_identity(root);
+    check_session_control(root);
     GameHost world(root);
     const auto universe=world.universe_id();
     const InstanceAddress a{universe,11},b{universe,22},space{universe,33};
@@ -168,7 +208,7 @@ int main(int argc,char** argv){
     CHECK(world.organization_action(202,4,0,0)==NAUTILUS_OK);
     CHECK(world.local_surface().player_building_access(visit->session,building,rights,actions)==NAUTILUS_OK&&!rights.permissions);
     CHECK(world.organization_action(101,2,202,0)==NAUTILUS_OK);
-    world.disconnect_player(202);
+    CHECK(world.disconnect_player(*visit));
     same_assets(peer,world.capture_character(203));
     CHECK(world.attach_player(202,203,b));
     // 领地归属与公共场景无关，读档重建后仍由原拥有者决定是否放弃。

@@ -1,0 +1,96 @@
+#include "nautilus/game_host.hpp"
+#include <stdexcept>
+
+namespace nautilus {
+nautilus_error GameHost::organization_action(uint64_t player,uint32_t op,uint64_t target,uint32_t rights){
+    if(!online_.contains(player))return NAUTILUS_DENIED;
+    using gamekit::organization::Error;
+    auto candidate=std::make_shared<OrganizationManager>(*organizations_);
+    Error result=Error::invalid_argument;
+    switch(op){
+        // 当前游戏不开放解散和移交，沿用创始人的编号作为组织编号。
+        case 1:result=candidate->create(player,player);break;
+        case 2:
+            if(!directory_.players().contains(target))return NAUTILUS_INVALID_ARGUMENT;
+            result=candidate->invite(player,target);break;
+        case 3:result=candidate->accept(player,target);break;
+        case 4:result=candidate->leave(player);break;
+        case 5:
+            if(rights&~NAUTILUS_ASSET_ALL)return NAUTILUS_DENIED;
+            result=rights?candidate->set_role(player,target,rights):candidate->remove_member(player,target);
+            break;
+        default:return NAUTILUS_INVALID_ARGUMENT;
+    }
+    if(result!=Error::none)return NAUTILUS_DENIED;
+    scenes_.publish_organizations(candidate);
+    organizations_=std::move(candidate);
+    return NAUTILUS_OK;
+}
+const GameHost::AssetTransaction* GameHost::asset_receipt(uint64_t player,uint64_t serial)const noexcept{
+    const auto it=asset_receipt_index_.find(player);
+    if(it==asset_receipt_index_.end()||it->second.empty())return nullptr;
+    if(!serial)return &asset_transactions_.at(it->second.rbegin()->second);
+    const auto row=it->second.find(serial);return row==it->second.end()?nullptr:&asset_transactions_.at(row->second);
+}
+bool GameHost::current(const Binding& binding)const noexcept{
+    const auto it=online_.find(binding.player_id);
+    return it!=online_.end()&&it->second==binding&&residence(binding.character_id)==binding.address;
+}
+bool GameHost::post_motion(const Binding& binding,uint64_t sequence,input::Command command){
+    return current(binding)&&!instance_busy(binding.address.instance_id)&&runtime(binding.address.instance_id).post({binding,sequence,std::move(command)});
+}
+int32_t GameHost::dispatch_input(const Binding& binding,uint64_t sequence,input::Command command){
+    simulation_transactions_.clear();
+    if(!current(binding)||instance_busy(binding.address.instance_id))return NAUTILUS_DENIED;
+    auto& scene=runtime(binding.address.instance_id);
+    int32_t result=NAUTILUS_DENIED;
+    auto changes=scene.observe([&]{result=scene.dispatch({binding,sequence,std::move(command)});});
+    record_changes(binding.address,std::move(changes));
+    return result;
+}
+int32_t GameHost::replay_asset(const Binding& binding,uint64_t serial,InstanceAddress address,std::string_view request)const{
+    const auto* receipt=serial&&current(binding)?asset_receipt(binding.player_id,serial):nullptr;
+    return receipt&&receipt->character==binding.character_id&&receipt->address==address&&receipt->request==request?receipt->result:NAUTILUS_STALE_REVISION;
+}
+int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64_t serial,std::string request,
+    const asset::Request& command,bool& committed){
+    committed=false;
+    if(!current(binding)||instance_busy(binding.address.instance_id))return NAUTILUS_DENIED;
+    const auto player=binding.player_id;
+    const auto address=binding.address;
+    if(!serial||serial>9007199254740991ULL||request.empty()||request.size()>200)return NAUTILUS_INVALID_ARGUMENT;
+    const auto* previous=asset_receipt(player);
+    const auto high=previous?previous->serial:0;
+    if(serial<=high)return replay_asset(binding,serial,address,request);
+    if(serial!=high+1)return NAUTILUS_STALE_REVISION;
+    // 提前分配日志与索引节点；异常终止宿主，不发布半提交状态。
+    const auto id=asset_transactions_.empty()?1:asset_transactions_.rbegin()->first+1;
+    if(id>9007199254740991ULL)throw std::overflow_error("资产事务编号耗尽");
+    auto& index=asset_receipt_index_[player];
+    auto [it,inserted]=asset_transactions_.emplace(id,AssetTransaction{id,player,binding.character_id,serial,tick_,address,std::move(request),0});
+    if(!inserted)throw std::logic_error("资产事务编号冲突");
+    try{
+        if(!index.emplace(serial,id).second)throw std::logic_error("资产序号冲突");
+        if(const auto* org=std::get_if<asset::Organization>(&command))
+            it->second.result=organization_action(player,org->operation,org->target,org->rights);
+        else{
+            const auto& scene_command=std::get<asset::Command>(command);
+            const auto* grant=std::get_if<asset::Grant>(&scene_command);
+            if(grant&&!directory_.players().contains(grant->member))it->second.result=NAUTILUS_INVALID_ARGUMENT;
+            else it->second.result=runtime(address.instance_id).dispatch({binding,sequence,scene_command});
+        }
+    }
+    catch(...){index.erase(serial);asset_transactions_.erase(it);throw;}
+    committed=true;return it->second.result;
+}
+
+void GameHost::record_changes(InstanceAddress address,std::vector<AssetChange> entries){
+    for(auto& [character,request]:entries){
+        if(residence(character)!=address)throw std::logic_error("非驻留场景提交角色资产");
+        const auto id=asset_transactions_.empty()?1:asset_transactions_.rbegin()->first+1;
+        if(id>9007199254740991ULL)throw std::overflow_error("资产事务编号耗尽");
+        asset_transactions_.emplace(id,AssetTransaction{id,directory_.character_owner(character),character,0,tick_,address,std::move(request),NAUTILUS_OK});
+        simulation_transactions_.push_back(id);
+    }
+}
+}

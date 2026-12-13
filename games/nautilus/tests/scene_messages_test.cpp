@@ -97,7 +97,7 @@ int main(int argc,char** argv){
     for(uint64_t serial=19;serial<=4114;++serial)CHECK(send(Op::I,serial,{0,0,0},0,true));
     CHECK(send(Op::K,4115,{1,0},3)&&peer.asset_committed&&ack()==4113);
     CHECK(send(Op::I,4116,{0,0,0},0,true));
-    world.disconnect_player(original.player_id);
+    CHECK(!world.disconnect_player(original)&&world.disconnect_player(peer.binding));
     lan::PlayerSession next;
     CHECK(next.join(world,true,std::string(64,'d')));
     CHECK(world.update(20)&&world.surface_scene(origin.instance_id).movement_ack(next.binding.session)==0);

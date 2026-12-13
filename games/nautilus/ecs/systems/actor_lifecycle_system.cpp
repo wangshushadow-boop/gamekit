@@ -124,11 +124,11 @@ void ActorLifecycleSystem::respawn(size_t index){
         sync_surface_motion(next);
         return next;
     };
-    combat_executor_.retire_actor(old_id);
     if(current.character){
-        require(domain_!=nullptr,"persistent actor without domain");
+        require(domain_!=nullptr,"驻留角色缺少角色域");
         auto next=prepare(old_id);
-        domain_->renew_body(current.character->id);
+        domain_->renew_body(*current.character,old_id);
+        combat_executor_.retire_actor(old_id);
         require(actors_.replace(index,std::move(next)),"驻留角色重生失败");
         spatial_system_.update_actor(actors_,actors_[index]);
         return;
@@ -144,6 +144,7 @@ void ActorLifecycleSystem::respawn(size_t index){
     catch(...){characters_.destroy(replacement);throw;}
     inventory_system_.restore_after_respawn(replacement,recovery);
     require(characters_.destroy(old_id)==ch::CharacterError::none,"destroy actor");
+    combat_executor_.retire_actor(old_id);
     require(actors_.replace(index,std::move(next)),"临时实体重生失败");
     reservation.commit();
     spatial_system_.remove_actor(old_id);

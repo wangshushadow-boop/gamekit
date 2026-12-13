@@ -168,8 +168,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                 return true;
             };
             const bool keep=poll_peer();
-            if(!keep&&c.player.binding.session){
-                world.disconnect_player(c.player.binding.player_id);
+            if(!keep&&c.player.binding.session&&world.disconnect_player(c.player.binding)){
                 checkpoint_scopes.insert(c.player.binding.address.instance_id);
             }
             if(!keep)c.rtc.signal->close();

@@ -84,9 +84,9 @@ bool CharacterDomain::destroy(uint64_t id){
     if(it==records_.end())return false;
     release_assets(it->second);records_.erase(it);return true;
 }
-void CharacterDomain::renew_body(uint64_t id){
-    // 清空战斗状态，保留身份和资产。
-    const auto actor=records_.at(id).actor;
+void CharacterDomain::renew_body(const CharacterState& character,EntityId actor){
+    // 运行行必须仍指向本域中的同一角色和实体，校验后才能卸下装备。
+    if(find(character.id)!=&character||character.actor!=actor)throw std::logic_error("重生角色与实体不匹配");
     const auto old=characters_.get_snapshot(actor);
     if(!old)throw std::logic_error("重生角色不存在");
     auto recovery=inventory_.release_for_respawn(actor);

@@ -5,10 +5,9 @@
 #include <thread>
 
 namespace nautilus {
-std::unique_ptr<SceneRuntime> SceneManager::build_scene(InstanceAddress address,bool validate_only)const{
-    if(!directory_.valid_address(address))return {};
-    const auto& record=directory_.instances().at(address.instance_id);
-    const auto& mount=directory_.mounts().at(address.instance_id);
+std::unique_ptr<SceneRuntime> SceneManager::build_scene(uint64_t instance,bool validate_only)const{
+    const auto& record=directory_.instances().at(instance);
+    const auto& mount=directory_.mounts().at(instance);
     const auto planet=directory_.planets().find(mount.planet_id);
     return composer_.compose(root_,directory_.kind(record.id),record,planet==directory_.planets().end()?nullptr:&planet->second,
         ids_,tick_,validate_only,entities_);
@@ -16,7 +15,7 @@ std::unique_ptr<SceneRuntime> SceneManager::build_scene(InstanceAddress address,
 bool SceneManager::activate(InstanceAddress address){
     if(!directory_.valid_address(address))return false;
     if(scenes_.contains(address.instance_id))return true;
-    auto next=build_scene(address);
+    auto next=build_scene(address.instance_id);
     if(!next)return false;
     // 休眠只保留权威状态，激活前按唯一归属重建掉落物的空间条目。
     for(const auto& [id,data]:drops_)if(entities_->lookup(id)->instance_id==address.instance_id)
@@ -34,26 +33,37 @@ bool SceneManager::activate(InstanceAddress address){
 }
 std::optional<uint64_t> SceneManager::transfer(const Transfer& request){
     const auto [from,to,id,player,old_session,local]=request;
-    if(busy(from.instance_id)||busy(to.instance_id)||from==to||!directory_.valid_address(from)||!active(from.instance_id))return {};
+    // 两端写权限均已交回宿主，才可读取源角色、装配目标。
+    if(busy(from.instance_id)||busy(to.instance_id)||from==to)return {};
+    if(!directory_.valid_address(from)||!active(from.instance_id))return {};
     auto& source=at(from.instance_id);
     const auto kind=source.character_controller(id);
-    if(bool(player)!=(kind==ControllerKind::player))throw std::logic_error("场景控制关系不一致");
-    try{if(!activate(to))return {};}catch(const std::runtime_error&){return {};}
-    auto& target=at(to.instance_id);
-    bool prepared=false;
-    uint64_t session=0;
-    auto rollback=[&]{if(prepared)target.retire(id);sleep_if_idle(to.instance_id);};
-    // 帧间交接只传递值快照。目标就绪前保留源会话及收件箱，失败可继续运行。
+    if(bool(player)!=(kind==ControllerKind::player)||bool(player)!=bool(old_session))return {};
     try{
+        if(!activate(to))return {};
+    }catch(const std::runtime_error&){return {};}
+
+    auto& target=at(to.instance_id);
+    bool staged=false;
+    auto commit=[&]()->std::optional<uint64_t>{
         const auto data=source.capture_character(id);
-        prepared=target.stage(id,data,{},player?ControllerKind::none:kind);
-        if(!prepared){rollback();return {};}
-        if(player&&!(session=target.take_control(id,player))){rollback();return {};}
+        staged=target.stage(id,data,{},player?ControllerKind::none:kind);
+        if(!staged)return {};
+        const auto session=player?target.take_control(id,player):0;
+        if(player&&!session)return {};
         if(local)target.bind_local(session);
-        if(!entities_->transfer(data.entity_id,{EntityKind::character,from.instance_id},to.instance_id)){
-            rollback();return {};
-        }
-    }catch(const std::exception&){rollback();return {};}
+        if(!entities_->transfer(data.entity_id,{EntityKind::character,from.instance_id},to.instance_id))return {};
+        return session;
+    };
+    // 实体归属是提交点。此前的失败只撤销目标副本，源会话及收件箱保持原样。
+    std::optional<uint64_t> session;
+    try{session=commit();}
+    catch(const std::exception&){session.reset();}
+    if(!session){
+        if(staged)target.retire(id);
+        sleep_if_idle(to.instance_id);
+        return {};
+    }
     source.retire(id);
     if(old_session)source.discard(old_session);
     return session;
@@ -95,9 +105,10 @@ bool SceneManager::contains_item(uint64_t item)const{
     return false;
 }
 bool SceneManager::valid_mount(InstanceAddress address)const{
+    if(!directory_.valid_address(address))return false;
     const auto& record=directory_.instances().at(address.instance_id);
     const auto* data=std::get_if<SurfaceInstanceData>(&record.data);
-    return !data||!data->progress||build_scene(address,true)!=nullptr;
+    return !data||!data->progress||build_scene(address.instance_id,true)!=nullptr;
 }
 InstanceData SceneManager::capture(uint64_t id)const{
     const auto it=scenes_.find(id);
@@ -108,7 +119,7 @@ void SceneManager::start(nautilus_pose_sampler sampler,void* user,unsigned worke
     if(workers>64)throw std::invalid_argument("场景线程数超过上限");
     composer_.set_sampler(sampler,user);
     if(sampler)if(const auto address=rules_.choose_spawn(directory_)){
-        if(!build_scene(*address,true))throw std::runtime_error("出生场景无法装配");
+        if(!build_scene(address->instance_id,true))throw std::runtime_error("出生场景无法装配");
     }
     for(auto& [id,live]:scenes_)composer_.bind_sampler(*live);
     activate_permanent();

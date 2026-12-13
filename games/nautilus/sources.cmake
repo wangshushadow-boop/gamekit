@@ -49,7 +49,14 @@ set(NAUTILUS_SOURCES
     src/collision.cpp
     src/controllers/player_controller.cpp
     src/core/system_scheduler.cpp
+    src/host/commands.cpp
+    src/host/destination.cpp
     src/host/game_host.cpp
+    src/host/residents.cpp
+    src/host/session.cpp
+    src/host/simulation.cpp
+    src/host/travel.cpp
+    src/host/world.cpp
     src/planet.cpp
     src/persistence/save.cpp
     src/scene/scene_composer.cpp

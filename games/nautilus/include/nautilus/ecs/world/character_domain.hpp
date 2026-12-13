@@ -18,7 +18,7 @@ public:
     CharacterState* find(uint64_t id)noexcept;
     const CharacterState* find(uint64_t id)const noexcept;
     CharacterData capture(uint64_t id)const;
-    void renew_body(uint64_t id);
+    void renew_body(const CharacterState& character,EntityId actor);
     bool valid_item(std::string_view id)const{return inventory_.valid_item(id);}
     bool contains_item(uint64_t id)const noexcept{return inventory_.contains_item(id);}
     bool grant_starter_items(uint64_t id);
