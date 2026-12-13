@@ -1,0 +1,14 @@
+# 设置阵营及阵营间的默认关系。
+# 宿主接入示例，模块不直接解析 YAML。将 factions 和 rules 交给 FactionRelations，按同名枚举解析关系与方向。
+schema_version: 1 # 示例格式版本，固定为 1｜宿主读取时先核对版本，避免按错误的字段约定解释配置。
+id: settlement # 模板标识，模块内唯一｜供宿主选择这套配置，修改时需同步更新引用。
+factions: [guards, traders, outlaws] # 阵营标识列表，非空且唯一｜区分大小写，不含空白和控制字符，关系两端都必须已登记。
+rules: # 阵营关系表｜同一方向只能定义一次，未列出的不同阵营之间默认为中立。
+  - source: guards # 起始阵营，必须已登记｜指定从哪个阵营的视角判断关系。
+    target: traders # 目标阵营，不能等于起始阵营｜指定关系的另一方。
+    relation: friendly # 关系类型，可选 neutral、friendly、hostile｜依次表示中立、友好和敌对。
+    direction: both # 生效方向，可选 one_way 或 both｜双向关系同时占用两个方向，不能再单独定义反向关系。
+  - source: guards # 起始阵营，必须已登记｜本条描述守卫对其他阵营的态度。
+    target: outlaws # 目标阵营，不能等于起始阵营｜本条针对流亡者。
+    relation: hostile # 关系类型｜守卫将流亡者视为敌对阵营。
+    direction: one_way # 生效方向｜仅从守卫指向流亡者，反向关系仍按独立规则判断。

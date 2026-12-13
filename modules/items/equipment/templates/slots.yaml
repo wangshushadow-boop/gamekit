@@ -1,6 +1,7 @@
-schema_version: 1 # 槽位规则格式版本
-slots: # 按索引排列的槽位列表
-  - name: main_hand # 唯一槽位名称，供装备定义引用
-    categories: [weapon, tool] # 允许穿戴的物品类别
-  - name: head # 唯一槽位名称，供装备定义引用
-    categories: [armor] # 允许穿戴的物品类别
+# 设置可用槽位及每个槽位接受的物品类别。
+schema_version: 1 # 槽位规则格式版本｜加载器仅接受版本 1，修改后会拒绝整份模板。
+slots: # 按索引排列的槽位列表｜列表顺序决定槽位索引，调整顺序时应同步核对已有槽位引用。
+  - name: main_hand # 唯一槽位名称，供装备定义引用｜装备定义的 slot 必须与这里的名称一致，改名需同步修改装备。
+    categories: [weapon, tool] # 允许穿戴的物品类别｜物品的 category 必须在此列表中，增加类别可放宽穿戴限制。
+  - name: head # 唯一槽位名称，供装备定义引用｜装备定义的 slot 必须与这里的名称一致，改名需同步修改装备。
+    categories: [armor] # 允许穿戴的物品类别｜物品的 category 必须在此列表中，增加类别可放宽穿戴限制。
