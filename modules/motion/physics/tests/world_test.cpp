@@ -19,6 +19,12 @@ int main(){
                                 .motion=Motion::dynamic,.mass_kg=1,.friction=.5});
     };
     const auto id=create(*a),other=create(*b);
+    // 宿主仅对合加速度积分一次，角色扫掠不再附加重力。
+    const GravityField fields[] = {{UniformGravity{{0,-8,0}}}, {UniformGravity{{0,-2,0}}}};
+    const Vector foot{0,4,0};
+    const auto gravity=sample_gravity(foot,fields);
+    const auto falling=b->move_character({foot,up,{.3,1.8},{0,gravity.y*.1,0},.1,false});
+    CHECK(!falling.grounded&&std::abs(falling.foot.y-3.9)<1e-5);
     CHECK(id!=other&&rejects([&]{a->body_state(other);}));
     CHECK(rejects([&]{b->remove(id);}));
     const auto actor=a->add_character({{2,1,0},up,{.3,1.8},.4});

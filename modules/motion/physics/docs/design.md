@@ -2,11 +2,12 @@
 
 ## 边界
 
-宿主持有独立的 `World` 并串行调用。游戏决定球面方向、重力、跳跃和位移意图，Physics 只处理传入的运动请求、几何约束与模拟。核心不依赖 Movement、Spatial、Simulation 或具体游戏。
+宿主持有独立的 `World` 并串行调用。游戏决定球面方向、重力场定义、跳跃和位移意图，Physics 提供独立重力采样、几何约束与模拟。核心不依赖 Movement、Spatial、Simulation 或具体游戏。
 
 | 公开头文件 | 职责 |
 | --- | --- |
 | `types.hpp` | 三维向量和不透明的 `BodyHandle` |
+| `gravity.hpp` | 重力场定义、校验与无状态采样 |
 | `shape.hpp` | 网格、静态箱体、圆柱体和胶囊尺寸 |
 | `body.hpp` | 刚体姿态、运动类型、质量、摩擦和只读状态 |
 | `character.hpp` | 刚体角色配置、单次扫掠请求与结果、支撑信息 |
@@ -20,6 +21,18 @@
 - `body_capacity` 必须大于零，计入静态碰撞体、临时碰撞体、刚体和持久角色。跨阶高度、贴地距离和支撑容差为有限非负值。步长和子步数必须为正。
 - 创建对象统一返回 `BodyHandle`。世界不可复制。后端用 `handle` 签发句柄，`slot_of` 校验所属世界，后端还须核对槽位是否存活及代次是否一致。句柄不能跨世界、跨销毁或用于存档。
 - 参数、句柄或对象类型无效时抛出 `std::invalid_argument`。容量耗尽或模拟失败时抛出 `std::runtime_error`。正常未着地时 `support` 返回 `std::nullopt`。
+
+## 重力场采样
+
+`sample_gravity(position, fields, elapsed_s)` 只读借用场列表。位置、场中心和速度使用同一参考系，单位为米、米/秒。时间为相对场起始时刻的非负秒数，中心按 `center + velocity × elapsed_s` 平移。宿主若直接提供各源的当前中心，使用默认时间零即可。
+
+- `UniformGravity` 给出恒定加速度向量。`RadialGravity` 指向当前球心，球心处贡献为零。`reference_radius_m` 为零时大小恒为 `strength_mps2`，正值时在参考半径内保持该强度，半径外乘以参考半径与距离之比的平方。
+- `radius_m` 为零表示全局作用。正值限定球形区域，默认含边界。过渡宽度 `transition_m` 在零到作用半径之间。宽度为正时，外边界权重为零，向内经过一个过渡宽度升至一。带内令 `t = (radius_m - 距离) / transition_m`，权重为 `t²(3 - 2t)`，两端斜率为零。
+- 恒定场和球心场按权重矢量相加。所有 `ZeroGravity` 取最大权重，合加速度乘以一减该权重。没有场时返回零向量。
+
+所有数值必须有限，半径、宽度和球心场强度非负。宿主可先用 `validate_gravity_field` 校验候选场，再替换列表，下一次采样即生效。无效输入、距离或合加速度溢出时采样抛出 `std::invalid_argument`。
+
+采样不持有世界或物体状态，也不推进时间。宿主每步对单个物体只积分一次合加速度。Jolt 世界的内置重力为零，使用 `set_velocity` 和 `simulate` 时由世界推进位置。角色扫掠则接收宿主已计入重力的速度。
 
 ## 模拟与移动
 
