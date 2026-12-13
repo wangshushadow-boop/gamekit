@@ -45,6 +45,19 @@ template<class T> T read_number(const YAML::Node& node) {
 }
 }
 
+ItemDefinition parse_template(const YAML::Node& root) {
+    check_keys(root, {"schema_version", "id", "name", "category", "max_stack", "unit_weight_g"});
+    ItemDefinition d;
+    d.schema_version = read_number<std::uint32_t>(root["schema_version"]);
+    d.id = read_text(root["id"]);
+    d.name = read_text(root["name"]);
+    d.category = read_text(root["category"]);
+    d.max_stack = read_number<std::uint32_t>(root["max_stack"]);
+    d.unit_weight_g = read_number<std::uint32_t>(root["unit_weight_g"]);
+    if (!valid_definition(d)) throw std::runtime_error("物品字段值或配置版本无效");
+    return d;
+}
+
 Result<ItemDefinition> load_template(const std::filesystem::path& path, std::string* diagnostic) {
     if (diagnostic) diagnostic->clear();
     std::ifstream stream(path);
@@ -55,17 +68,7 @@ Result<ItemDefinition> load_template(const std::filesystem::path& path, std::str
     try {
         const auto documents = YAML::LoadAll(stream);
         if (documents.size() != 1) throw std::runtime_error("每个文件必须恰好包含一个物品模板");
-        const auto& root = documents.front();
-        check_keys(root, {"schema_version", "id", "name", "category", "max_stack", "unit_weight_g"});
-        ItemDefinition d;
-        d.schema_version = read_number<std::uint32_t>(root["schema_version"]);
-        d.id = read_text(root["id"]);
-        d.name = read_text(root["name"]);
-        d.category = read_text(root["category"]);
-        d.max_stack = read_number<std::uint32_t>(root["max_stack"]);
-        d.unit_weight_g = read_number<std::uint32_t>(root["unit_weight_g"]);
-        if (!valid_definition(d)) throw std::runtime_error("物品字段值或配置版本无效");
-        return {InventoryError::none, std::move(d)};
+        return {InventoryError::none, parse_template(documents.front())};
     } catch (const YAML::Exception& e) {
         if (diagnostic) *diagnostic = e.what();
         return {InventoryError::parse_error};

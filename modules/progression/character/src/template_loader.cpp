@@ -45,7 +45,6 @@ template<class T> T read_number(const YAML::Node& node) {
 }
 
 Result<CharacterDefinition> load_template(const std::filesystem::path& path, std::string* diagnostic) {
-    if (diagnostic) diagnostic->clear();
     std::ifstream stream(path);
     if (!stream) {
         if (diagnostic) *diagnostic = "无法打开配置文件";
@@ -54,7 +53,16 @@ Result<CharacterDefinition> load_template(const std::filesystem::path& path, std
     try {
         const auto documents = YAML::LoadAll(stream);
         if (documents.size() != 1) throw std::runtime_error("每个文件必须恰好包含一个角色模板");
-        const auto& root = documents.front();
+        return parse_template(documents.front(), diagnostic);
+    } catch (const std::runtime_error& e) {
+        if (diagnostic) *diagnostic = e.what();
+        return {CharacterError::parse_error};
+    }
+}
+
+Result<CharacterDefinition> parse_template(const YAML::Node& root, std::string* diagnostic) {
+    if (diagnostic) diagnostic->clear();
+    try {
         check_keys(root, {"schema_version", "id", "name", "faction", "attributes", "resources", "growth"});
         CharacterDefinition d;
         d.schema_version = read_number<std::uint32_t>(root["schema_version"]);
@@ -83,9 +91,6 @@ Result<CharacterDefinition> load_template(const std::filesystem::path& path, std
         }
         if (!valid_definition(d)) throw std::runtime_error("角色字段值或配置版本无效");
         return {CharacterError::none, std::move(d)};
-    } catch (const YAML::Exception& e) {
-        if (diagnostic) *diagnostic = e.what();
-        return {CharacterError::parse_error};
     } catch (const std::runtime_error& e) {
         if (diagnostic) *diagnostic = e.what();
         return {CharacterError::parse_error};

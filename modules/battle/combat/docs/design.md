@@ -16,7 +16,7 @@ C++ 入口为 `combat.hpp`，也可以单独包含各阶段的头文件。C 入�
 
 ## 可选配置
 
-C++ 的 `load_template` 返回 `TemplateResult`，其中包含错误码与配置值。C 接口用 `combat_create_context` 创建模板集合，用 `combat_load_template` 加载文件，用 `combat_get_rule` 按 ID 复制规则。模板 ID 不可重复。宿主协调加载与读取，调用 `combat_destroy_context` 后已取出的规则仍可独立使用。计算和批量循环均无需上下文或 YAML 解析器。
+C++ 可用 `load_template` 读取文件，也可用 `parse_template` 读取组合配置中的单个 YAML 节点。两者复用同一套校验，返回 `TemplateResult`，其中包含错误码与配置值。C 接口用 `combat_create_context` 创建模板集合，用 `combat_load_template` 加载文件，用 `combat_get_rule` 按 ID 复制规则。模板 ID 不可重复。宿主协调加载与读取，调用 `combat_destroy_context` 后已取出的规则仍可独立使用。计算和批量循环均无需上下文或 YAML 解析器。
 
 ## 数据及计算契约
 

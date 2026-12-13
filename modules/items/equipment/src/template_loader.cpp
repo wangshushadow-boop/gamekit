@@ -69,43 +69,47 @@ void check_version(const YAML::Node& root) {
 }
 }
 
+Layout parse_layout(const YAML::Node& root) {
+    check_keys(root, {"schema_version", "slots"});
+    check_version(root);
+    if (!root["slots"].IsSequence()) throw std::runtime_error("槽位必须是序列");
+    Layout layout;
+    for (const auto& node : root["slots"]) {
+        check_keys(node, {"name", "categories"});
+        if (!node["categories"].IsSequence()) throw std::runtime_error("类别必须是序列");
+        auto& slot = layout.emplace_back();
+        slot.name = read_text(node["name"]);
+        for (const auto& category : node["categories"]) slot.categories.push_back(read_text(category));
+    }
+    if (!valid_layout(layout)) throw std::runtime_error("槽位或类别为空、重复或非法");
+    return layout;
+}
+
 Result<Layout> load_layout(const std::filesystem::path& path, std::string* diagnostic) {
-    return read_document<Layout>(path, diagnostic, [](const YAML::Node& root) {
-        check_keys(root, {"schema_version", "slots"});
-        check_version(root);
-        if (!root["slots"].IsSequence()) throw std::runtime_error("槽位必须是序列");
-        Layout layout;
-        for (const auto& node : root["slots"]) {
-            check_keys(node, {"name", "categories"});
-            if (!node["categories"].IsSequence()) throw std::runtime_error("类别必须是序列");
-            auto& slot = layout.emplace_back();
-            slot.name = read_text(node["name"]);
-            for (const auto& category : node["categories"]) slot.categories.push_back(read_text(category));
-        }
-        if (!valid_layout(layout)) throw std::runtime_error("槽位或类别为空、重复或非法");
-        return layout;
-    });
+    return read_document<Layout>(path, diagnostic, parse_layout);
+}
+
+EquipmentDefinition parse_template(const YAML::Node& root) {
+    check_keys(root, {"schema_version", "id", "item_definition_id", "slot", "modifiers"});
+    check_version(root);
+    EquipmentDefinition d;
+    d.id = read_text(root["id"]);
+    d.item_definition_id = read_text(root["item_definition_id"]);
+    d.slot = read_text(root["slot"]);
+    if (!root["modifiers"].IsSequence()) throw std::runtime_error("修正项必须是序列");
+    for (const auto& node : root["modifiers"]) {
+        check_keys(node, {"attribute", "operation", "value"});
+        const auto op = read_text(node["operation"]);
+        if (op != "add" && op != "multiply") throw std::runtime_error("无效属性修正");
+        d.modifiers.push_back({read_text(node["attribute"]),
+            op == "add" ? ModifierOperation::add : ModifierOperation::multiply,
+            read_number<float>(node["value"])});
+    }
+    if (!valid_definition(d)) throw std::runtime_error("装备定义或修正项非法");
+    return d;
 }
 
 Result<EquipmentDefinition> load_template(const std::filesystem::path& path, std::string* diagnostic) {
-    return read_document<EquipmentDefinition>(path, diagnostic, [](const YAML::Node& root) {
-        check_keys(root, {"schema_version", "id", "item_definition_id", "slot", "modifiers"});
-        check_version(root);
-        EquipmentDefinition d;
-        d.id = read_text(root["id"]);
-        d.item_definition_id = read_text(root["item_definition_id"]);
-        d.slot = read_text(root["slot"]);
-        if (!root["modifiers"].IsSequence()) throw std::runtime_error("修正项必须是序列");
-        for (const auto& node : root["modifiers"]) {
-            check_keys(node, {"attribute", "operation", "value"});
-            const auto op = read_text(node["operation"]);
-            if (op != "add" && op != "multiply") throw std::runtime_error("无效属性修正");
-            d.modifiers.push_back({read_text(node["attribute"]),
-                op == "add" ? ModifierOperation::add : ModifierOperation::multiply,
-                read_number<float>(node["value"])});
-        }
-        if (!valid_definition(d)) throw std::runtime_error("装备定义或修正项非法");
-        return d;
-    });
+    return read_document<EquipmentDefinition>(path, diagnostic, parse_template);
 }
 }

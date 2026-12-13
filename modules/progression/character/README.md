@@ -38,4 +38,6 @@ if(definition&&manager.register_template(definition.value)==CharacterError::none
 }
 ```
 
+宿主已用 yaml-cpp 读取组合配置时，可将单个角色的 `YAML::Node` 传给 `parse_template(node)`。两个入口使用相同的模板校验规则，均可传入 `std::string*` 获取错误信息。
+
 批量创建时向 `create_batch(ids,definition_id,faction)` 传入编号序列。单个角色通过 `capture(id)` 保存，先注册模板再调用 `restore(snapshot,&error)` 恢复。

@@ -49,6 +49,24 @@ template<class T> T read_number(const YAML::Node& node) {
 }
 }
 
+MarketDefinition parse_template(const YAML::Node& root) {
+    check_keys(root, {"schema_version", "id", "currency_id", "quotes"});
+    MarketDefinition market;
+    market.schema_version = read_number<uint32_t>(root["schema_version"]);
+    market.id = read_text(root["id"]);
+    market.currency_id = read_text(root["currency_id"]);
+    const auto quotes = root["quotes"];
+    if (!quotes.IsSequence()) throw std::runtime_error("quotes 必须为数组");
+    for (const auto& quote : quotes) {
+        check_keys(quote, {"item_definition_id", "buy_price_minor", "sell_price_minor"});
+        market.quotes.push_back({read_text(quote["item_definition_id"]),
+                                 read_number<Amount>(quote["buy_price_minor"]),
+                                 read_number<Amount>(quote["sell_price_minor"])});
+    }
+    if (!valid_market(market)) throw std::runtime_error("市场定义无效");
+    return market;
+}
+
 Result<MarketDefinition> load_template(const std::filesystem::path& path,std::string* diagnostic){
     if(diagnostic)diagnostic->clear();
     std::ifstream stream(path);
@@ -59,19 +77,7 @@ Result<MarketDefinition> load_template(const std::filesystem::path& path,std::st
     try{
         const auto docs=YAML::LoadAll(stream);
         if(docs.size()!=1)throw std::runtime_error("每个文件必须恰好包含一个市场");
-        const auto root=docs.front();
-        check_keys(root,{"schema_version","id","currency_id","quotes"});
-        MarketDefinition m;
-        m.schema_version=read_number<uint32_t>(root["schema_version"]);
-        m.id=read_text(root["id"]);m.currency_id=read_text(root["currency_id"]);
-        const auto quotes=root["quotes"];
-        if(!quotes.IsSequence())throw std::runtime_error("quotes 必须为数组");
-        for(const auto& q:quotes){
-            check_keys(q,{"item_definition_id","buy_price_minor","sell_price_minor"});
-            m.quotes.push_back({read_text(q["item_definition_id"]),read_number<Amount>(q["buy_price_minor"]),read_number<Amount>(q["sell_price_minor"])});
-        }
-        if(!valid_market(m))throw std::runtime_error("市场定义无效");
-        return {ECONOMY_OK,std::move(m)};
+        return {ECONOMY_OK,parse_template(docs.front())};
     }catch(const YAML::Exception& e){if(diagnostic)*diagnostic=e.what();return {ECONOMY_PARSE_ERROR};}
     catch(const std::runtime_error& e){if(diagnostic)*diagnostic=e.what();return {ECONOMY_PARSE_ERROR};}
 }

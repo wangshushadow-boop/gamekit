@@ -53,8 +53,17 @@ TemplateResult load_template(const std::filesystem::path& path,std::string* diag
     if(!stream){if(diagnostic)*diagnostic="无法打开配置文件";return {COMBAT_IO_ERROR};}
     try{
         const auto documents=YAML::LoadAll(stream);
-        if(documents.size()!=1)throw std::runtime_error("每个文件必须恰好包含一个战斗规则");
-        const auto& root=documents.front();
+        if(documents.size()!=1){
+            if(diagnostic)*diagnostic="每个文件必须恰好包含一个战斗规则";
+            return {COMBAT_PARSE_ERROR};
+        }
+        return parse_template(documents.front(),diagnostic);
+    }catch(const YAML::Exception& e){if(diagnostic)*diagnostic=e.what();return {COMBAT_PARSE_ERROR};}
+}
+
+TemplateResult parse_template(const YAML::Node& root,std::string* diagnostic){
+    if(diagnostic)diagnostic->clear();
+    try{
         check_keys(root,{"schema_version","id","rule"});
         CombatDefinition d;
         d.schema_version=read_number<std::uint32_t>(root["schema_version"]);
