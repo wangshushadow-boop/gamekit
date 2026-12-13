@@ -1,4 +1,5 @@
 #include "nautilus/ecs/systems/combat_system.hpp"
+#include "nautilus/core/timing.hpp"
 #include "nautilus/rules/combat_relations.hpp"
 #include "nautilus/ecs/systems/action_system.hpp"
 #include "gamekit/combat/resolver.hpp"
@@ -12,6 +13,22 @@ namespace nautilus {
 namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
+
+bool current_contact(const ActionSystem& actions,const ActorRuntime& source,ActorId target,
+                     const HitFacts& hit,const HitReactionFacts& reaction){
+    // 投射物由飞行实体消费一次，发射后不再依赖当前动作或控制权。
+    if(reaction.launched)return hit.projectile&&!reaction.innate&&!hit.action_serial;
+    const auto& body=source.action.state.body();
+    if(hit.projectile||!hit.action_serial||hit.action_serial!=body.serial()||
+       (!source.player_controlled()&&!source.ai_controlled()))return false;
+    const auto active=actions.execution(source);
+    if(reaction.innate)return active.kind==AbilityKind::contact_charge&&
+        active.phase==AbilityPhase::active&&active.target==target;
+    if(active.kind!=AbilityKind::melee||!source.combat->effect_started_)return false;
+    // 固定步可能跨过有效段终点，最后一段扫掠仍需结算。
+    const auto end=source.combat->attack_windup_+source.combat->attack_active_;
+    return body.elapsed()-motion_step_s<end-1e-9;
+}
 }
 namespace co=gamekit::combat;
 void CombatSystem::load_rules(const std::filesystem::path& root){
@@ -51,9 +68,13 @@ bool CombatSystem::permits_contact(const ActorRuntime& target,const ActionSystem
 std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterManager& characters,ActionSystem& actions,
     const Config& config,ActorRuntime& a,ActorRuntime& b,const HitFacts& facts,const HitReactionFacts& reaction){
     const auto source=a.id,target=b.id;
-    if(!source||!target||source==target||!a.present()||!b.present()||!permits_contact(b,actions))return {};
+    if(!a.present()||!b.present()||source==target||b.behavior.mode==NAUTILUS_REST||
+       !current_contact(actions,a,target,facts,reaction)||!permits_contact(b,actions))return {};
     const auto from=characters.get_snapshot(source),to=characters.get_snapshot(target);
     if(!from||!to||!from.value.alive||!to.value.alive||!hostile(from.value.faction,to.value.faction))return {};
+    // 先核对动作序号，再访问账本。迟到的命中不能重置当前动作已命中的目标。
+    auto* ledger=reaction.launched?nullptr:&action_commit(source,facts.action_serial);
+    if(ledger&&ledger->contains(target))return {};
     auto rule=facts.projectile?projectile_rule_:rule_;
     if(facts.range_override)rule.range_m=*facts.range_override;
     rule.damage_multiplier*=facts.damage_scale;
@@ -63,6 +84,7 @@ std::optional<HitSettlement> CombatSystem::settle(gamekit::character::CharacterM
     HitSettlement out;
     require(co::resolve_attack(rule,input,out.attack)==COMBAT_OK,"combat resolve");
     if(!out.attack.hit)return {};
+    if(ledger)ledger->claim_target(target);
     // Character 统一处理资源上下限和死亡，实际伤害取提交前后的生命差。
     out.health = value(characters.apply_resource_delta(target, "health", -out.attack.final_damage));
     out.damage=std::max(0.f,to.value.resources.at("health")-out.health.current);

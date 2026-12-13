@@ -69,6 +69,8 @@ uint64_t SurfaceScene::take_control(uint64_t id,uint64_t player){
         return 0;
     }
     action_system_.pause(*actor);action_system_.clear_actor_actions(*actor);
+    // 新会话在首个固定步前也不能读到上一控制者的动作回执。
+    if(actor->control)actor->control->results_.clear();
     last_session_=session;return session;
 }
 bool SurfaceScene::release_control(uint64_t session,ControllerKind next){

@@ -1,4 +1,8 @@
 #include "local_game.hpp"
+#include "gamekit/character/template_loader.hpp"
+#include "nautilus/ecs/systems/actor_simulation.hpp"
+#include "nautilus/ecs/systems/combat_system.hpp"
+#include "nautilus/surface/spatial_rules.hpp"
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -10,6 +14,59 @@ using namespace nautilus;
 
 // 隔离战斗时序与障碍物分布：本测试让几何查询全部通行；碰撞由原有独立测试覆盖。
 static int32_t clear_query(void*,const double*,const double*,uint32_t,double,double,int32_t){return 0;}
+
+// 绕过几何预筛，直接重放同一接触，验证权威结算不会重复扣血。
+static void check_contact_replay(const std::filesystem::path& root,const Config& config){
+    namespace ch=gamekit::character;
+    ch::CharacterManager characters;
+    auto definition=ch::load_template(root/"templates/character/player.yaml");
+    CHECK(definition&&characters.register_template(std::move(definition.value))==ch::CharacterError::none);
+    ActorWorld actors;
+    for(ActorId id:{1,2,3}){
+        CHECK(characters.create(id,"nautilus_player",id==1?"settlers":"raiders")==ch::CharacterError::none);
+        CHECK(actors.append(ActorRuntime(id)));
+    }
+    auto& source=actors[0];
+    CHECK(actors.acquire(source.id,1,1));
+    InventorySystem inventory(characters,config);inventory.load_templates(root);
+    AbilitySystem abilities;abilities.load(root);
+    WeaponSystem weapons;weapons.load(root,abilities);
+    CombatSystem combat(42);combat.load_rules(root);
+    ActionEffects effects{nullptr,nullptr,nullptr,[](void*,uint32_t){}};
+    ActionSystem actions(config,actors,characters,inventory,weapons,abilities,
+        load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),
+        effects,surface_spatial_rules(config.radius));
+    const auto health=[&](ActorId id){return characters.get_snapshot(id).value.resources.at("health");};
+    const auto strike=[&]{
+        CHECK(actions.submit_ability({NAUTILUS_PRIMARY_ACTION,UINT64_MAX,{},source.id}));
+        HitFacts hit;
+        hit.action_serial=source.action.state.body().serial();
+        hit.attack=3;
+        hit.external_contact=true;
+        CHECK(!combat.settle(characters,actions,config,source,actors[1],hit,{}));
+        for(int i=0;i<50&&actions.execution(source).phase!=AbilityPhase::active;++i)
+            ActorSimulation::advance_weapon(source,actions,{},{},false);
+        CHECK(actions.execution(source).phase==AbilityPhase::active);
+        return hit;
+    };
+    const auto hp=health(2);
+    const auto first=strike();
+    CHECK(combat.settle(characters,actions,config,source,actors[1],first,{}));
+    CHECK(!combat.settle(characters,actions,config,source,actors[1],first,{}));
+    CHECK(health(2)==hp-3);
+    CHECK(actors.release(source.id,1,ControllerKind::none));
+    actions.clear_actor_actions(source);
+    CHECK(!combat.settle(characters,actions,config,source,actors[2],first,{}));
+    CHECK(actors.acquire(source.id,1,2));
+    const auto next=strike();
+    CHECK(next.action_serial!=first.action_serial);
+    CHECK(combat.settle(characters,actions,config,source,actors[1],next,{}));
+    // 旧序号不得重置当前去重记录，同一挥击仍可命中不同目标。
+    CHECK(!combat.settle(characters,actions,config,source,actors[2],first,{}));
+    CHECK(!combat.settle(characters,actions,config,source,actors[1],next,{}));
+    CHECK(combat.settle(characters,actions,config,source,actors[2],next,{}));
+    CHECK(health(2)==hp-6&&health(3)==hp-3);
+}
 
 // 模拟引擎挂点采样，不直接返回命中结论。接触与空挥均由公共 C++ 几何判定。
 struct PoseProbe{uint64_t id;unsigned calls=0;bool contact=false;Vec3 center{};};
@@ -90,6 +147,7 @@ int main(int argc,char** argv){
     CHECK(argc==3);
     const std::filesystem::path root(argv[1]);
     const auto config=load_config(root/"world.yaml");
+    check_contact_replay(root,config);
     bow_flight(root,false,false);
     bow_flight(root,true,false);
     bow_flight(root,true,true);

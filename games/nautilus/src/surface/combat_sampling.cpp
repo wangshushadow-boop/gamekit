@@ -167,12 +167,12 @@ void SurfaceCombatExecutor::sampled_sweep(ActorRuntime& owner,double previous_s,
             if(!hit&&!shield)check(current);
             if(!hit&&!shield)continue;
             const Vec3 point=shield?*shield:*hit;
-            if(!ledger.claim_target(target.id))continue;
             ++combat.attack_debug_.geometry_contacts;
             const bool landed=resolve_hit(*source,target.index,&point,nullptr,shield?&*shield:nullptr,true);
             // 完美格挡、死亡等可同步取消挥击，不能继续用旧动作造成后续命中。
             if(owner.id!=source_id||owner.action.state.body().id()!=NAUTILUS_PRIMARY_ACTION||owner.action.state.body().serial()!=serial)return;
             if(landed)ledger.landed=true;
+            else ledger.claim_target(target.id); // 被遮挡或闪避的接触也只采样一次。
         }
         prior=current;
     }

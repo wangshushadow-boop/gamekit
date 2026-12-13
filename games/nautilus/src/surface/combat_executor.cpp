@@ -32,6 +32,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     if(!arrow&&((gear&&a.action.state.body().id()!=NAUTILUS_PRIMARY_ACTION)||(!gear&&a.action.state.body().id()!=innate_contact_action)))return false;
     const auto impact_scale=innate?innate->impact_scale:(arrow?arrow->impact_scale:attack->attack_impact_scale_);
     HitFacts hit;
+    hit.action_serial=arrow?0:a.action.state.body().serial();
     hit.projectile=action_system_.has_projectile(gear);
     hit.external_contact=contact!=nullptr;
     if(gear){

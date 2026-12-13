@@ -16,6 +16,7 @@ class ActionSystem;
 // 独立的权威结算输入：空间适配器确认可见性、接触、格挡几何和量纲。
 // 原始体力、生命与属性由角色模块持有，不由碰撞检测器修改。
 struct HitFacts {
+    uint64_t action_serial=0; // 近战和冲撞绑定全身动作，已发射的投射物独立飞行。
     bool projectile=false,external_contact=false,blocked=false,perfect=false;
     float distance_m=0,angle_deg=0,attack=0,damage_scale=1,guard_factor=1;
     std::optional<float> range_override;
