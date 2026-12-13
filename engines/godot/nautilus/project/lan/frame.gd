@@ -3,7 +3,9 @@ extends RefCounted
 var catalog:=NautilusBridge.new()
 var rules:=preload("live_rules.gd").new()
 var state:Dictionary
-var impacts:Array=[]
+var feedback_tick:=-1
+var last_impact_id:=0
+var pending_feedback:=empty_feedback()
 var actor_cache:Dictionary={}
 var collider_ticks:Dictionary={}
 var combat_cache:Dictionary={}
@@ -68,6 +70,47 @@ func apply_rules(packet:Dictionary)->bool:
 		var next:=NautilusBridge.new()
 		if next.start(rules.directory.get_current_dir(),42,0,22,true)!=0:return false
 		catalog=next
+	return true
+
+static func empty_feedback()->Dictionary:
+	return {"impacts":[],"action_results":[],"action_feedback_dropped":0}
+
+func reset_feedback()->void:
+	feedback_tick=-1
+	last_impact_id=0
+	pending_feedback=empty_feedback()
+
+func take_feedback()->Dictionary:
+	var batch:=pending_feedback
+	pending_feedback=empty_feedback()
+	return batch
+
+# 可靠帧按固定步交接。只在这里接收权威事件，预测纠偏与重复绘制均不发布反馈。
+func record_feedback(packet:Dictionary)->bool:
+	var tick:=int(packet.tick)
+	if tick<=feedback_tick:return true
+	if not packet.get("impacts") is Array or packet.impacts.size()>256:return false
+	var hits:Array=[]
+	for x in packet.impacts:
+		if not x is Array or x.size()!=12 or int(x[0])<=0 or int(x[1])>tick:return false
+		if int(x[1])<=feedback_tick:continue
+		for i in [4,5,6]:
+			if not x[i] is Array or x[i].size()!=3:return false
+		hits.append(x)
+	if not packet.action_results is Array or not timeline.record_confirmed_actions(packet.action_results,int(packet.action_results_dropped),tick):return false
+	# 同一 tick 的多个请求、提交甚至拒绝可共享 serial，必须整步保留。
+	for row in timeline.confirmed_actions:
+		if row.tick>feedback_tick:pending_feedback.action_results.append(row)
+	pending_feedback.action_feedback_dropped+=timeline.action_feedback_dropped
+	# 服务端队列满时允许个人命中替换较早的旁观事件，先恢复事件顺序再去重。
+	hits.sort_custom(func(a,b):return a[0]<b[0])
+	for x in hits:
+		if int(x[0])<=last_impact_id:continue
+		last_impact_id=int(x[0])
+		pending_feedback.impacts.append({"event_id":last_impact_id,"tick":int(x[1]),"attacker_id":int(x[2]),"target_id":int(x[3]),
+			"p":vec(x[4]),"direction":vec(x[5]),"contact_world":vec(x[6]),"damage":x[7],
+			"flags":int(x[8]),"attacker_kind":int(x[9]),"target_kind":int(x[10]),"gear":int(x[11])})
+	feedback_tick=tick
 	return true
 
 func apply(packet:Dictionary)->bool:
@@ -165,9 +208,6 @@ func apply(packet:Dictionary)->bool:
 	var aim_resolved:=maxi(state.aim_ack,state.aim_rejected)
 	if not timeline.confirm(local.id,local_fighter.world_origin,int(packet.ack),int(packet.reliable_ack),aim_resolved,
 		int(packet.tick),clock(),packet.actor_simulation,int(packet.rules_revision)):return false
-	if not packet.action_results is Array or not timeline.record_confirmed_actions(packet.action_results,int(packet.action_results_dropped),int(packet.tick)):return false
-	state.action_results=timeline.confirmed_actions
-	state.action_feedback_dropped=timeline.action_feedback_dropped
 	# 各实体按实际收到的采样推进插值时钟，低频角色不会被重复的旧位置打断。
 	for x in packet.actors:
 		var id:=int(x[0])
@@ -209,11 +249,7 @@ func apply(packet:Dictionary)->bool:
 	for x in packet.buildings:state.buildings.append({"id":int(x[0]),"kind":int(x[1]),"p":vec(x[2]),"f":vec(x[3])})
 	state.arrows=[]
 	for x in packet.arrows:state.arrows.append({"id":int(x[0]),"p":vec(x[1]),"direction":vec(x[2])})
-	for x in packet.impacts:
-		impacts.append({"event_id":int(x[0]),"tick":int(x[1]),"attacker_id":int(x[2]),"target_id":int(x[3]),
-			"p":vec(x[4]),"direction":vec(x[5]),"contact_world":vec(x[6]),"damage":x[7],
-			"flags":int(x[8]),"attacker_kind":int(x[9]),"target_kind":int(x[10]),"gear":int(x[11])})
-	return true
+	return record_feedback(packet)
 
 static func clock()->float:
 	return Time.get_ticks_usec()*.000001

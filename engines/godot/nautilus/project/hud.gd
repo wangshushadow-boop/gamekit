@@ -19,6 +19,7 @@ var attributes:Array[Label]=[]
 var health_bar:ProgressBar
 var stamina_bar:ProgressBar
 var feedback:=Label.new()
+var feedback_timer:=Timer.new()
 var panel:=PanelContainer.new()
 var tabs:=TabContainer.new()
 var panel_title:=Label.new()
@@ -134,6 +135,9 @@ func _ready()->void:
 	feedback.offset_top=-48
 	feedback.add_theme_stylebox_override("normal",NautilusTheme.box(NautilusTheme.CREAM,10,6))
 	feedback.hide()
+	add_child(feedback_timer)
+	feedback_timer.one_shot=true
+	feedback_timer.timeout.connect(feedback.hide)
 	settings_button=button(root,"设置",settings_requested.emit)
 	settings_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	settings_button.offset_left=-96
@@ -166,6 +170,7 @@ func _ready()->void:
 func notice(message:String)->void:
 	feedback.text=message
 	feedback.show()
+	feedback_timer.start(2.)
 
 func setup_preview(art)->void:
 	for viewport in viewports:viewport.queue_free()

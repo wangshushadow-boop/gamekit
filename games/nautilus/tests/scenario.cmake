@@ -25,3 +25,11 @@ file(WRITE "${SCENARIO}/config/definitions/items/gear.yaml" "${gear}")
 file(COPY "${SCENARIO}/config" DESTINATION "${FEEDBACK_SCENARIO}")
 string(REGEX REPLACE "\n      - definition_id: nautilus_rabbit[^\n]*\n        count:.*$" "\n" feedback "${spawns}")
 file(WRITE "${FEEDBACK_SCENARIO}/${spawn_file}" "${feedback}")
+
+# 预测纠正需要一次真实冲撞就触发硬直，单独降低玩家韧性，不改其他场景。
+set(PREDICTION_SCENARIO "${CMAKE_CURRENT_BINARY_DIR}/prediction_scenario")
+file(COPY "${FEEDBACK_SCENARIO}/config" DESTINATION "${PREDICTION_SCENARIO}")
+set(player_file "config/definitions/actors/players.yaml")
+file(READ "${DATA_DIR}/${player_file}" players)
+string(REGEX REPLACE "poise: [0-9.]+" "poise: 1.0" players "${players}")
+file(WRITE "${PREDICTION_SCENARIO}/${player_file}" "${players}")

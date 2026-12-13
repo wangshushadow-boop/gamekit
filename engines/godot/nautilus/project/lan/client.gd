@@ -214,6 +214,11 @@ func join_server(host:String,number:int,ticket:String)->void:
 	deadline=Time.get_ticks_msec()+10000
 
 func clear_space()->void:
+	# 只在离开实例时清理反馈；同一实例的地形刷新保留事件进度与受击表现。
+	frame.reset_feedback()
+	view.feedback.reset()
+	view.enemy_hits.reset()
+	player_hud.feedback.hide()
 	if local_space:
 		local_space.queue_free()
 		local_space=null
@@ -238,7 +243,6 @@ func stop(reason:String)->void:
 	sequence=0
 	assets.reset()
 	world_asset_actions.clear()
-	frame.impacts.clear()
 	view.hide()
 	player_hud.panel.hide()
 	player_hud.hide()
@@ -443,7 +447,6 @@ func receive(packet:Dictionary)->void:
 		release_mouse()
 		motion_channel.clear_tracks()
 		frame.terrain.clear()
-		frame.impacts.clear()
 		for marker in markers.values():marker.queue_free()
 		markers.clear()
 		planets.clear()
@@ -522,9 +525,6 @@ func receive(packet:Dictionary)->void:
 	player_hud.quickbar.visible=view.distance<60
 	if player_hud.quickbar.visible:
 		player_hud.quickbar.render(state.quickbar,int(state.secondary_binding.kind)==2,bindings.current,player_hud.panel.visible)
-	for impact in packet.impacts:
-		if int(impact[3])==int(packet["self"]) and (int(impact[8])&1)!=0:
-			player_hud.notice("完美格挡" if (int(impact[8])&128)!=0 else "格挡成功 · 损失 %.1f 点生命"%impact[7])
 	if latest.is_empty() or latest.items!=packet.items:
 		var selected:int=bag.get_item_metadata(bag.selected) if bag.selected>=0 else 0
 		bag.clear()
@@ -601,9 +601,11 @@ func _process(dt:float)->void:
 	frame.interpolate(dt,render_time)
 	motion_channel.interpolate(frame,dt)
 	var rendered:Dictionary=frame.actions.draw(frame,dt,render_time,motion_channel.tracks)
-	view.draw_state(rendered,dt,frame.impacts)
+	var batch:Dictionary=frame.take_feedback()
+	view.draw_state(rendered,dt,batch.impacts)
+	var message:=WorldView.CombatFeedback.notice(batch,int(rendered.actors[0].id))
+	if not message.is_empty():player_hud.notice(message)
 	update_reticle(reticle,rendered.attack)
-	frame.impacts.clear()
 	for i in range(view.actors.size()-markers.size(),view.actors.size()):
 		var row:Dictionary=frame.state.actors[i]
 		markers[row.id].global_position=view.actors[i].global_position+row.p*2.2

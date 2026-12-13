@@ -79,7 +79,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     const Vec3* impact_point=result.blocked&&guard_geometry?&guard_contact:contact;
     const uint32_t impact_flags=settled->impact_flags|(impact_point?NAUTILUS_IMPACT_CONTACT:0u);
     // 在死亡重生或位移之前捕获命中地点和实例 ID；表现端只消费一次，不参与伤害计算。
-    combat_system_.record_impact({0,universe_tick_,a.id,b.id,b.pose.p,direction,impact_point?*impact_point:Vec3{},damage,
+    combat_system_.record_impact({0,scene_tick_,a.id,b.id,b.pose.p,direction,impact_point?*impact_point:Vec3{},damage,
         impact_flags,a.profile.appearance,b.profile.appearance,gear});
     if(change.died){
         // 死亡事件优先于所有动作组；已提交的命中事件仍保留。

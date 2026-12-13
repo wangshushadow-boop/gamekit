@@ -22,11 +22,11 @@ public:
         SpatialSystem& spatial,MovementSystem& movement,ActionSystem& actions,CombatSystem& rules,
         const Planet& planet,const std::vector<nautilus_resource>& resources,
         const std::vector<nautilus_scenery>& scenery,const std::vector<nautilus_building>& buildings,
-        const uint64_t& universe_tick,CombatEffects effects,SceneEntities entities)
+        const uint64_t& scene_tick,CombatEffects effects,SceneEntities entities)
         :config_(config),actors_(actors),characters_(characters),inventory_system_(inventory),weapon_system_(weapons),
         ability_system_(abilities),spatial_system_(spatial),movement_system_(movement),action_system_(actions),
         combat_system_(rules),planet_(planet),resources_(resources),scenery_(scenery),buildings_(buildings),
-        universe_tick_(universe_tick),effects_(effects),entities_(std::move(entities)){}
+        scene_tick_(scene_tick),effects_(effects),entities_(std::move(entities)){}
     SurfaceCombatExecutor(const SurfaceCombatExecutor&)=delete;
     SurfaceCombatExecutor& operator=(const SurfaceCombatExecutor&)=delete;
     ~SurfaceCombatExecutor(){for(const auto& a:arrows_)retire_projectile(a.flight.id);}
@@ -87,7 +87,7 @@ private:
     const std::vector<nautilus_resource>& resources_;
     const std::vector<nautilus_scenery>& scenery_;
     const std::vector<nautilus_building>& buildings_;
-    const uint64_t& universe_tick_;
+    const uint64_t& scene_tick_; // 与权威快照共用场景时钟，不随昼夜调时跳变
     CombatEffects effects_;
     struct BladeHistory {uint64_t serial=0;double elapsed=-1;std::array<Vec3,2> blade{};};
     std::map<ActorId,BladeHistory> blade_history_;

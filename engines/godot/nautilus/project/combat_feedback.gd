@@ -7,7 +7,6 @@ var outgoing_freezes:Dictionary={} # 每个攻击者独立锁定到接触帧
 var dead:Dictionary={}
 var effect_nodes:Array[Node3D]=[]
 var effect_pool=preload("res://object_pool.gd").new()
-var last_event_id:int=0
 var shake_left:float=0.0
 var shake_scale:float=1.0
 var impact_sound:AudioStreamWAV
@@ -27,11 +26,6 @@ func _ready()->void:
 	if geometry.is_empty():
 		push_error("公共战斗几何配置缺失");config.clear();return
 	apply_geometry(geometry)
-	if not config.has("clip_contact_phases") or not config.clip_contact_phases is Dictionary:
-		push_error("缺少动作接触点配置");config.clear();return
-	for key in config.clip_contact_phases:
-		if float(config.clip_contact_phases[key])<0 or float(config.clip_contact_phases[key])>1:
-			push_error("非法动画接触点："+key);config.clear();return
 	for key in ["hit_stop_s","block_stop_s","heavy_stop_s","reaction_s","reaction_angle_rad","death_fall_s","camera_shake_s","camera_shake_m","camera_shake_hz","effect_range_m","max_effects_per_update","particle_count","particle_lifetime_s","particle_speed_mps"]:
 		if not config.has(key) or float(config[key])<=0:
 			push_error("非法战斗表现配置："+key);config.clear();return
@@ -42,24 +36,13 @@ func _ready()->void:
 
 func apply_geometry(geometry:Dictionary)->void:
 	config["bodies"]=geometry.bodies
-	config["clip_contact_phases"]=geometry.clip_contact_phases
-	config["sweep_substeps"]=geometry.sweep_substeps
 	config["blades"]=geometry.blades
-	config["charge_proxy_radius_m"]=geometry.charge.radius
-	config["charge_contact_height_m"]=geometry.charge.height
-	config["guard_body_height_m"]=geometry.charge.guard_height
-	config["rabbit_hurt_radius_m"]=geometry.bodies.rabbit.radius
-	config["rabbit_hurt_height_m"]=geometry.bodies.rabbit.height
-	config["beast_hurt_radius_m"]=geometry.bodies.beast.radius
-	config["beast_hurt_height_m"]=geometry.bodies.beast.height
 
 func reset()->void:
-	# 星球切换、读档时事件编号可重置；清空旧角色与特效。
 	reactions.clear()
 	freezes.clear()
 	outgoing_freezes.clear()
 	dead.clear()
-	last_event_id=0
 	shake_left=0
 	for node in effect_nodes:
 		if is_instance_valid(node):node.queue_free()
@@ -96,13 +79,23 @@ func advance(dt:float)->void:
 			effect_pool.recycle(node)
 			effect_nodes.remove_at(i)
 
+static func notice(batch:Dictionary,player_id:int)->String:
+	# HUD 只有一行，优先显示本人的格挡。伤害直接取命中值，不能用两次快照的生命差推算。
+	var message:=""
+	for event in batch.impacts:
+		if event.target_id==player_id:
+			if event.flags&1:
+				return "完美格挡" if event.flags&128 else "格挡成功 · 损失 %.1f 点生命"%event.damage
+			message="受击 · 损失 %.1f 点生命"%event.damage
+	if not message.is_empty():return message
+	for row in batch.action_results:
+		if row.actor==player_id and row.decision==1:return "动作未能开始" if row.phase==0 else "动作未能完成"
+	return ""
+
 func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float,player_id:int)->void:
 	if config.is_empty():return
 	var effects:int=0
 	for event in events:
-		var event_id:int=event.event_id
-		if event_id<=last_event_id:continue
-		last_event_id=event_id
 		var flags:int=event.flags
 		var player_hit:bool=int(event.attacker_id)==player_id or int(event.target_id)==player_id
 		var near:bool=player_p.angle_to(Vector3(event.p))*radius<=float(config.effect_range_m)
@@ -113,11 +106,10 @@ func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float,player_id
 		var target:int=event.target_id
 		var attacker:int=event.attacker_id
 		var stop:float=float(config.heavy_stop_s if perfect else (config.block_stop_s if blocked else (config.heavy_stop_s if heavy else config.hit_stop_s)))
-		if near or player_hit:
-			# 只对当前攻击双方顿帧，不影响其他角色与世界模拟。
-			freezes[attacker]=maxf(float(freezes.get(attacker,0.0)),stop)
-			freezes[target]=maxf(float(freezes.get(target,0.0)),stop)
-			outgoing_freezes[attacker]=true
+		# 只对当前攻击双方顿帧，不影响其他角色与世界模拟。
+		freezes[attacker]=maxf(float(freezes.get(attacker,0.0)),stop)
+		freezes[target]=maxf(float(freezes.get(target,0.0)),stop)
+		outgoing_freezes[attacker]=true
 		if player_hit:
 			shake_left=float(config.camera_shake_s)
 			shake_scale=1.2 if perfect else (1.5 if heavy else (.65 if blocked else 1.0))
@@ -150,17 +142,6 @@ func attack_clips(attack:Dictionary)->Array:
 	# 动画名称由 C++ 动作定义提供，不在表现层推导连击顺序。
 	var name_text:String=str(attack.get("animation",""))
 	return [] if name_text.is_empty() else [name_text]
-
-func contact_phase(animation:String)->float:
-	return float(config.get("clip_contact_phases",{}).get(animation,.48))
-
-func attack_phase(attack:Dictionary)->float:
-	var contact:float=contact_phase(str(attack.get("animation","")))
-	var elapsed:float=float(attack.elapsed_s)
-	var windup:float=float(attack.windup_s)
-	var duration:float=float(attack.duration_s)
-	if elapsed<=windup:return contact*clampf(elapsed/maxf(windup,.001),0.0,1.0)
-	return lerpf(contact,1.0,clampf((elapsed-windup)/maxf(duration-windup,.001),0.0,1.0))
 
 func pause_animation(actor:Node3D)->void:
 	if actor.has_meta("clips"):

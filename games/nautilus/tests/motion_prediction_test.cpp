@@ -243,7 +243,7 @@ void check_building_collision(LocalGame& home,const char* root){
     h.report("buildings and stairs");
 }
 }
-int main(int argc,char** argv){
+int main(int argc,char** argv) try{
     if(argc!=3)return 1;
     if(std::string_view(argv[2])=="collision"){
         LocalGame home(argv[1],42);check_building_collision(home,argv[1]);return 0;
@@ -384,6 +384,41 @@ int main(int argc,char** argv){
     approach.step({},{},0,NAUTILUS_ATTACK_RELEASE);
     check(approach.predicted_combat.buffered,"second input buffered while approaching");
     approach.report("locked target approach and restore");
+
+    // 权威独自结算怪物命中。正在出招的预测副本收到快照后，从硬直和击退的剩余量继续。
+    LocalGame struck(argv[2],42);
+    const auto hunter=initial_duel.actors[2];
+    Pose victim{hunter.p,hunter.f};
+    turn(victim,-std::numbers::pi/6.);
+    advance(victim,4./cfg.radius);
+    auto visitor=duel.capture_player();
+    visitor.p=victim.p;visitor.f=victim.f;
+    check(struck.restore_player_and_planet(visitor,duel->capture_planet(0)),"restore reaction fixture");
+    Comparison reaction(struck,argv[2],1);
+    struck.set_time(1234);
+    reaction.step({},{},0,NAUTILUS_ATTACK_PRESS,UINT64_MAX);
+    check(reaction.predicted_combat.stage!=0,"reaction fixture active");
+    std::array<nautilus_impact,256> impacts{};
+    bool hit=false;
+    for(int tick=0;tick<400&&!hit;++tick){
+        struck.update(20);
+        for(uint32_t i=0,n=struck->read_impacts(impacts);i<n;++i)
+            if(impacts[i].target_id==struck->player_motion(reaction.session)->id){
+                check(impacts[i].tick==struck->player_view(reaction.session,false)->tick,"impact uses scene tick");
+                hit=true;
+            }
+    }
+    check(hit,"authoritative NPC hit");
+    const auto interrupted=decode_surface_actor_snapshot(struck->player_view(reaction.session,false)->actor_simulation,rules);
+    check(interrupted&&interrupted->actor.reaction.staggered()&&interrupted->actor.reaction.push.push_remaining_s>0,
+          "authoritative reaction includes stun and knockback");
+    reaction.restore();
+    reaction.idle(2);
+    check(!reaction.predicted_combat.stage&&!reaction.predicted_combat.buffered,"correction discarded predicted attack");
+    reaction.restore();
+    reaction.idle(12);
+    check(struck->read_impacts(impacts)==0,"correction did not repeat hit");
+    reaction.report("confirmed hit and knockback");
     // 延迟可靠动作不得把已提交的连续运动覆盖。
     check(g->submit_player(c.session,++c.sequence,{0,0,-1},{0,0,-1},0,0)==NAUTILUS_OK,"new movement");
     check(g->submit_player(c.session,++c.sequence,{1,0,0},{1,0,0},0,NAUTILUS_JUMP_PRESS,0,false)==NAUTILUS_OK,"late reliable action");
@@ -413,4 +448,7 @@ int main(int argc,char** argv){
     s.step({},{},0,NAUTILUS_JUMP);
     s.idle(90);
     s.report("southern slope");
+}catch(const std::exception& e){
+    std::cerr<<e.what()<<'\n';
+    return 1;
 }

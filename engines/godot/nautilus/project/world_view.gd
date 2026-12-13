@@ -278,7 +278,6 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,ke
 	if not keep_camera:
 		lock_target=-1
 		lock_marker.hide()
-	feedback.reset()
 	for node in arrow_nodes.values():
 		if is_instance_valid(node):node.queue_free()
 	arrow_nodes.clear()
@@ -292,7 +291,6 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,ke
 		for node in parent.get_children():
 			parent.remove_child(node)
 			node.queue_free()
-	enemy_hits.reset()
 	actors.clear()
 	pose_cache.clear()
 	animation_budget.reset()
