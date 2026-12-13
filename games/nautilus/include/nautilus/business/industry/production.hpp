@@ -35,6 +35,8 @@ public:
     // 断供也结算该期，只有未阻塞的候选需要宿主同步核销供给。
     bool advance(uint64_t facility,uint64_t period,uint64_t now_ms,const construction::Service&,
         const civilization::population::Service&,const supply_networks::Service&);
+    // 没有新班次时仅封闭空闲区间，未来供给不能追溯到这个区间。
+    bool idle_until(uint64_t facility,uint64_t now_ms);
     std::optional<JobView> view(uint64_t facility)const;
     bool occupied(uint64_t facility)const;
     bool references(uint64_t character)const;

@@ -62,6 +62,7 @@ bool GameHost::destroy_player(uint64_t id){
         for(const auto& job:surface->progress->production_history)if(job.task.initiator==id||job.recipient==id)return false;
     }
     if(!directory_.remove_player(id))return false;
+    services_->offline_.forget_player(id);
     asset_receipt_index_.erase(id);return true;
 }
 bool GameHost::destroy_character(uint64_t id){
@@ -70,6 +71,7 @@ bool GameHost::destroy_character(uint64_t id){
     if(services_->production_.references(id)||services_->city_services_.references(id)||services_->vehicles_.aboard(id)||services_->exploration_.references_character(id)||
        services_->research_.references(id)||services_->quests_.references_character(id)||services_->payments_.references(id)||!detached_.destroy(id))return false;
     if(!entities_->retire(character_entity(id),{EntityKind::character,0}))throw std::logic_error("角色归属错误");
+    services_->offline_.forget_character(id);
     services_->professions_.erase(id);
     locations_.erase(id);return directory_.remove_character(id);
 }

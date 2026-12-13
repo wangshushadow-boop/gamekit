@@ -1,4 +1,6 @@
 #include "nautilus/game_host.hpp"
+#include "nautilus/core/timing.hpp"
+#include "nautilus/world_services.hpp"
 #include "nautilus/business/simulation/scene_travel.hpp"
 #include "nautilus/business/simulation/characters.hpp"
 #include <stdexcept>
@@ -64,7 +66,17 @@ std::optional<GameHost::Binding> GameHost::attach_player(uint64_t player,uint64_
             placed=place_character(character,address,pose);
         }
         if(at||placed){
-            if(const auto session=runtime(address.instance_id).take_control(character,player)){
+            auto& scene=runtime(address.instance_id);
+            const auto controller=scene.character_controller(character);
+            if(const auto session=scene.take_control(character,player)){
+                // 交接失败不得签发绑定，恢复接管前的控制方式。
+                try{
+                    if(!services_->catch_up(character))throw std::logic_error("离线交接失败");
+                }catch(...){
+                    scene.release_control(session,controller);
+                    scene.discard(session);
+                    throw;
+                }
                 entry->second={address,session,player,character,++generation_};
                 return entry->second;
             }
@@ -79,6 +91,7 @@ bool GameHost::disconnect_player(const Binding& binding){
     if(!current(binding)||instance_busy(binding.address.instance_id))return false;
     const auto policy=rules_.config().on_disconnect;
     const auto next=policy==DisconnectPolicy::ai?ControllerKind::ai:ControllerKind::none;
+    if(!services_->offline_.disconnect(binding.character_id,tick_*simulation_step_ms))return false;
     if(!release_player_control(binding.player_id,next))throw std::logic_error("场景控制关系与在线绑定不一致");
     if(policy==DisconnectPolicy::despawn&&!remove_character_from_scene(binding.character_id))
         throw std::logic_error("离线角色未能退出场景");

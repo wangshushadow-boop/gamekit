@@ -1,33 +1,35 @@
 # 原生、Godot 与 WASM 统一使用此业务源文件清单，避免漏编或重复维护。
 set(NAUTILUS_SOURCES
-    src/business/simulation/world_directory/world_directory.cpp
-    src/business/industry/production/production.cpp
-    src/business/community/warfare/warfare.cpp
     src/business/civilization/city_services/city_services.cpp
-    src/business/civilization/npc/npc.cpp
     src/business/civilization/commerce/commerce.cpp
-    src/business/civilization/research/research.cpp
+    src/business/civilization/npc/npc.cpp
+    src/business/civilization/offline/offline.cpp
+    src/business/civilization/payments/payments.cpp
     src/business/civilization/population/population.cpp
-    src/business/industry/supply_networks/supply_networks.cpp
-    src/business/expedition/world_events/world_events.cpp
-    src/business/industry/construction/construction.cpp
-    src/business/expedition/dungeons/dungeons.cpp
+    src/business/civilization/research/research.cpp
+    src/business/community/diplomacy/diplomacy.cpp
     src/business/community/law_enforcement/law_enforcement.cpp
+    src/business/community/property/property.cpp
+    src/business/community/social/social.cpp
+    src/business/community/warfare/warfare.cpp
+    src/business/expedition/dungeons/dungeons.cpp
+    src/business/expedition/exploration/exploration.cpp
     src/business/expedition/quests/quests.cpp
     src/business/expedition/space_travel/space_travel.cpp
-    src/business/industry/terraforming/terraforming.cpp
-    src/business/expedition/exploration/exploration.cpp
-    src/business/civilization/payments/payments.cpp
-    src/business/community/property/property.cpp
-    src/business/simulation/combat/combat.cpp
     src/business/expedition/vehicles/vehicles.cpp
-    src/business/community/diplomacy/diplomacy.cpp
-    src/business/simulation/motion/motion.cpp
-    src/business/simulation/items/items.cpp
-    src/business/community/social/social.cpp
-    src/business/simulation/scene_travel/scene_travel.cpp
-    src/business/simulation/characters/characters.cpp
+    src/business/expedition/world_events/world_events.cpp
+    src/business/industry/construction/construction.cpp
     src/business/industry/environment/environment.cpp
+    src/business/industry/planetary_engineering/planetary_engineering.cpp
+    src/business/industry/production/production.cpp
+    src/business/industry/supply_networks/supply_networks.cpp
+    src/business/industry/terraforming/terraforming.cpp
+    src/business/simulation/characters/characters.cpp
+    src/business/simulation/combat/combat.cpp
+    src/business/simulation/items/items.cpp
+    src/business/simulation/motion/motion.cpp
+    src/business/simulation/scene_travel/scene_travel.cpp
+    src/business/simulation/world_directory/world_directory.cpp
 
     ecs/components/actor_runtime.cpp
     ecs/components/state_controller.cpp
@@ -84,28 +86,30 @@ set(NAUTILUS_SOURCES
     src/collision.cpp
     src/controllers/player_controller.cpp
     src/core/system_scheduler.cpp
-    src/host/commands.cpp
     src/host/administration.cpp
+    src/host/challenges.cpp
+    src/host/city.cpp
+    src/host/commands.cpp
+    src/host/contests.cpp
+    src/host/deployment.cpp
     src/host/destination.cpp
+    src/host/engineering.cpp
+    src/host/factories.cpp
+    src/host/fleet.cpp
     src/host/game_host.cpp
+    src/host/ground.cpp
+    src/host/handoff.cpp
+    src/host/market.cpp
+    src/host/parties.cpp
     src/host/residents.cpp
     src/host/session.cpp
+    src/host/settlements.cpp
     src/host/simulation.cpp
+    src/host/territory.cpp
     src/host/travel.cpp
+    src/host/voyages.cpp
     src/host/world.cpp
     src/host/world_services.cpp
-    src/host/contests.cpp
-    src/host/city.cpp
-    src/host/factories.cpp
-    src/host/deployment.cpp
-    src/host/market.cpp
-    src/host/settlements.cpp
-    src/host/challenges.cpp
-    src/host/ground.cpp
-    src/host/voyages.cpp
-    src/host/territory.cpp
-    src/host/fleet.cpp
-    src/host/parties.cpp
     src/planet.cpp
     src/persistence/save.cpp
     src/scene/scene_composer.cpp

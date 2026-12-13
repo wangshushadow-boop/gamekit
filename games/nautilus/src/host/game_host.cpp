@@ -43,7 +43,9 @@ void GameHost::bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t planet_
     if(!planet_type_id)planet_type_id=rules_.config().home_type_id;
     if(!rules_.config().types.contains(planet_type_id))throw std::invalid_argument("未知的家园星球类型");
     ensure(create_universe(universe,rules_.config().seed));
-    ensure(create_planet({planet_id,seed,planet_type_id}));ensure(place_planet(planet_id,{universe,0,0,0}));
+    // 原点保留给黑洞。生成器在另两轴上均预留最小间距，出生星沿 X 轴偏移。
+    ensure(create_planet({planet_id,seed,planet_type_id}));
+    ensure(place_planet(planet_id,{universe,rules_.config().min_planet_distance,0,0}));
     const auto scene=next_id(directory_.instances());
     const auto definition=next_id(directory_.definitions());
     ensure(define_scene({definition}));ensure(create_instance(scene,definition));ensure(mount_instance(scene,{universe,planet_id}));ensure(set_spawn(universe,scene));

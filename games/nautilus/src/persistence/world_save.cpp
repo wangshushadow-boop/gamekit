@@ -668,6 +668,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
         const auto location=next->locations_.at(id);
         require(next->place_character(id,location.address,location.placement,kind));
     }
+    require(next->directory_.restore_revision(integer(n["directory_revision"])));
+    require(next->services_->restore(n["business"]));
     if(n["local_selection"]){
         const auto local=n["local_selection"];keys(local,{"player_id","character_id"});
         const auto player=integer(local["player_id"]),character=integer(local["character_id"]);
@@ -680,8 +682,6 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
             require(next->select_local_view(player));
         }
     }
-    require(next->directory_.restore_revision(integer(n["directory_revision"])));
-    require(next->services_->restore(n["business"]));
     next->entities_->finish_restore();
     return next;
 }

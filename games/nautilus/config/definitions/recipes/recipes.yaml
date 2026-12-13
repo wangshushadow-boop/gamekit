@@ -59,6 +59,16 @@ definitions: # 套件和设施生产共用的配方目录
     outputs: # 每次制作的产物
       - item: nautilus_furnace # 产出物品定义
         quantity: 1 # 产出数量，件，正整数
+  - id: nautilus_engine_kit # 行星发动机套件配方编号
+    extends: kit # 即时制作，不占用生产队列
+    inputs: # 每套消耗的建筑材料
+      - item: nautilus_wood # 木材定义编号
+        quantity: 3 # 所需件数，正整数
+      - item: nautilus_stone # 石料定义编号
+        quantity: 3 # 所需件数，正整数
+    outputs: # 每次仅生成一个建筑套件
+      - item: nautilus_engine # 行星发动机套件定义编号
+        quantity: 1 # 产出件数，固定为一
   - id: furnace_recipe # 稳定配方标识
     inputs: # 每次制作所需材料
       - item: nautilus_spirit_herb # 投入物品定义

@@ -60,10 +60,11 @@ IndustryConfig load_industry_config(const std::filesystem::path& data) {
         throw std::runtime_error("家园建筑数量非法");
     std::unordered_set<uint32_t> kinds;
     for(const auto& row:buildings){
-        check_fields(row,{"id","name","kit_recipe","housing","radius_m","max_level","upgrade_wood","upgrade_stone","warehouse","production"});
+        check_fields(row,{"id","name","kit_recipe","housing","planetary_engine","radius_m","max_level","upgrade_wood","upgrade_stone","warehouse","production"});
         BuildingDefinition def;
         def.id=count(row,"id");def.name=row["name"].as<std::string>();
         def.housing=row["housing"].as<bool>();
+        def.planetary_engine=row["planetary_engine"].as<bool>();
         def.kit_recipe=recipe_reference(catalog,row["kit_recipe"]);
         const auto& kit=catalog.recipes.at(def.kit_recipe);
         if(kit.duration_ms||kit.outputs.size()!=1||kit.outputs.front().quantity!=1)
@@ -96,7 +97,8 @@ IndustryConfig load_industry_config(const std::filesystem::path& data) {
                 throw std::runtime_error("设施配方或生产时长非法");
             def.production=std::move(prod);
         }
-        if((def.housing&&def.capability()!=FacilityCapability::none)||(def.warehouse&&def.production)||(def.capability()==FacilityCapability::none&&def.max_level!=1))
+        if((def.housing&&def.planetary_engine)||((def.housing||def.planetary_engine)&&def.capability()!=FacilityCapability::none)||
+           (def.warehouse&&def.production)||(def.capability()==FacilityCapability::none&&def.max_level!=1))
             throw std::runtime_error("建筑功能配置冲突");
         catalog.buildings.push_back(std::move(def));
     }
@@ -111,7 +113,8 @@ void HomeCatalog::validate_update(const HomeCatalog& next)const {
     for(const auto& current:buildings){
         const auto* def=next.building(current.id);
         if(!def||current.radius_m!=def->radius_m||current.max_level!=def->max_level||
-           current.housing!=def->housing||current.warehouse!=def->warehouse||current.capability()!=def->capability()||
+           current.housing!=def->housing||current.planetary_engine!=def->planetary_engine||
+           current.warehouse!=def->warehouse||current.capability()!=def->capability()||
            current.kit_recipe!=def->kit_recipe||kit_item(current)!=next.kit_item(*def))
             throw std::runtime_error("更改建筑占地、等级、套件或设施结构需要重建会话");
         if(!current.production)continue;

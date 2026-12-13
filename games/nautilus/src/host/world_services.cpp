@@ -1,4 +1,5 @@
 #include "nautilus/game_host.hpp"
+#include "nautilus/core/timing.hpp"
 #include "nautilus/world_services.hpp"
 
 namespace nautilus {
@@ -25,12 +26,14 @@ YAML::Node WorldServices::save()const{
     out["production"]=production_.save();
     out["warfare"]=warfare_.save();
     out["city_services"]=city_services_.save();
+    out["planetary_engineering"]=planetary_engineering_.save();
+    out["offline"]=offline_.save();
     return out;
 }
 
 // 仅在未发布的候选宿主上恢复，跨域引用必须等目录和驻留关系重建完成再检查。
 bool WorldServices::restore(const YAML::Node& snapshot){
-    if(!snapshot.IsMap()||snapshot.size()!=21)return false;
+    if(!snapshot.IsMap()||snapshot.size()!=23)return false;
     if(!professions_.restore(snapshot["professions"])||!professions_.valid_for(host_.directory_))return false;
     if(!social_.restore(snapshot["social"])||!social_.valid_for(host_.directory_))return false;
     if(!vehicles_.restore(snapshot["vehicles"]))return false;
@@ -52,6 +55,8 @@ bool WorldServices::restore(const YAML::Node& snapshot){
     if(!production_.restore(snapshot["production"]))return false;
     if(!warfare_.restore(snapshot["warfare"]))return false;
     if(!city_services_.restore(snapshot["city_services"]))return false;
+    if(!planetary_engineering_.restore(snapshot["planetary_engineering"]))return false;
+    if(!offline_.restore(snapshot["offline"]))return false;
     const auto character=[&](uint64_t id){return host_.directory_.characters().contains(id);};
     const auto planet=[&](uint64_t id){return host_.directory_.planets().contains(id);};
     const auto player=[&](uint64_t id){return host_.directory_.players().contains(id);};
@@ -64,6 +69,12 @@ bool WorldServices::restore(const YAML::Node& snapshot){
         return host_.directory_.valid_address(at)&&host_.directory_.kind(at.instance_id)==SceneKind::interior&&
                !host_.directory_.mounts().at(at.instance_id).planet_id;
     };
+    if(!offline_.valid_for(host_.tick_*simulation_step_ms,character,player,planet)||
+       !planetary_engineering_.valid_for(host_.directory_,[&](const auto& request){
+           const auto site=building(request.engine);
+           const auto* def=site?catalog.building(site->kind):nullptr;
+           return def&&def->planetary_engine&&valid_engine(request);
+       }))return false;
     if(!production_.valid_for(construction_,industry,character)||
        !city_services_.valid_for(payments_,character,interior))return false;
     for(const auto& battle:warfare_.contests()){

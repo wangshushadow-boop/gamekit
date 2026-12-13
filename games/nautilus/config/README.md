@@ -52,7 +52,7 @@
 | --- | --- |
 | [bosses.yaml](definitions/actors/bosses.yaml) | 定义首领。硬壳守卫 `shell_guardian` 继承 `nautilus_beast`，覆盖属性、阵营和守卫行为。 |
 | [monsters.yaml](definitions/actors/monsters.yaml) | 定义野生动物共用模板 `wildlife_base`，以及绒耳兔、野兽等种类的属性、外观、行为和天生能力。 |
-| [npcs.yaml](definitions/actors/npcs.yaml) | 定义非玩家角色的身份、阵营和属性。掠夺者的不同初始装备组合由出生组分配。 |
+| [npcs.yaml](definitions/actors/npcs.yaml) | 定义非玩家角色的身份、阵营和属性。掠夺者的初始装备由出生组分配。居民和治安员分别用于岗位和增援实体。 |
 | [players.yaml](definitions/actors/players.yaml) | 提供所有角色共用的抽象模板 `actor_base`，并定义默认玩家 `nautilus_player` 的初始属性和资源。 |
 
 ### `definitions/behaviors/` 行为
@@ -61,7 +61,7 @@
 
 ### `definitions/buildings/` 建筑
 
-[buildings.yaml](definitions/buildings/buildings.yaml) 定义建筑的数字 ID、名称、建造套件、占地半径、升级消耗和等级上限。设施还可以配置仓储容量和可执行的生产配方。
+[buildings.yaml](definitions/buildings/buildings.yaml) 定义建筑的数字 ID、名称、建造套件、占地半径、升级消耗和等级上限。`housing` 为住宅提供床位，`planetary_engine` 让建筑接入行星工程。两者与仓储、生产能力互斥，改变能力需重建会话。建筑编号 6 使用 `nautilus_engine_kit` 配方制作 `nautilus_engine` 套件。
 
 ### `definitions/items/` 物品与装备
 

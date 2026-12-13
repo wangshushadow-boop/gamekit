@@ -21,6 +21,8 @@
 #include "nautilus/business/industry/production.hpp"
 #include "nautilus/business/community/warfare.hpp"
 #include "nautilus/business/civilization/city_services.hpp"
+#include "nautilus/business/industry/planetary_engineering.hpp"
+#include "nautilus/business/civilization/offline.hpp"
 #include <yaml-cpp/yaml.h>
 
 namespace nautilus {
@@ -151,12 +153,33 @@ public:
     std::optional<Contest> contest(uint64_t planet,uint64_t post)const;
     bool open_contest(Target,std::span<const InstanceBinding> participants);
     bool record_defeat(Target,uint64_t fact,const InstanceBinding& victor,const InstanceBinding& defeated);
+    using EngineeringRequest=business::industry::planetary_engineering::Request;
+    using EngineeringProject=business::industry::planetary_engineering::ProjectView;
+    using Encounter=business::industry::planetary_engineering::Encounter;
+    std::vector<Encounter> encounters(const EngineeringRequest&)const;
+    std::optional<EngineeringProject> start_engineering(const InstanceBinding&,EngineeringRequest);
+    std::optional<EngineeringProject> engineering(uint64_t id)const;
+    bool pause_engineering(const InstanceBinding&,uint64_t id,bool paused);
+    bool cancel_engineering(const InstanceBinding&,uint64_t id);
+    bool advance_engineering(uint64_t id);
+    using OfflineReport=business::civilization::offline::OfflineReport;
+    using CareAction=business::civilization::offline::Action;
+    std::optional<OfflineReport> offline_report(const InstanceBinding&)const;
+    bool authorize_care(const InstanceBinding&,uint64_t planet,uint64_t agent,CareAction,uint64_t expires_ms);
+    bool manage_job(const InstanceBinding&,uint64_t facility,uint64_t period);
 private:
     friend class GameHost;
     uint64_t checkpoint_revision_=0;
     YAML::Node save()const;
     bool restore(const YAML::Node& snapshot);
     GameHost& host_;
+    business::industry::planetary_engineering::Service planetary_engineering_;
+    business::civilization::offline::Service offline_;
+    bool catch_up(uint64_t character);
+    bool valid_engine(const EngineeringRequest&)const;
+    using Relocation=business::industry::planetary_engineering::Relocation;
+    std::optional<std::vector<Relocation>> relocations(const EngineeringRequest&)const;
+    bool has_planet_assets(uint64_t planet)const;
     business::industry::production::Service production_;
     business::community::warfare::Service warfare_;
     business::civilization::city_services::Service city_services_;

@@ -62,7 +62,8 @@ nautilus_error GameHost::travel(uint64_t planet,uint32_t action){
     if(action==NAUTILUS_ABANDON)return abandon_planet(player,planet)?NAUTILUS_OK:NAUTILUS_DENIED;
     if(action==NAUTILUS_RELOCATE){
         const auto previous=rules_.plan_claim(directory_,player,planet);
-        if(!previous||(*previous&&services_->law_enforcement_.under_attack(*previous)))return NAUTILUS_DENIED;
+        if(!previous||(*previous&&(services_->law_enforcement_.under_attack(*previous)||
+                                   services_->planetary_engineering_.references_planet(*previous))))return NAUTILUS_DENIED;
     }
     const auto target=destination(universe,planet,0,player);
     if(!target||!move_player(*local_,*target))return NAUTILUS_DENIED;

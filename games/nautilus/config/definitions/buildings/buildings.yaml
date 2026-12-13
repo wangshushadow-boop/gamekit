@@ -5,6 +5,7 @@ definitions: # 实体定义使用正整数编号，不超过 2147483647
     max_level: 1 # 等级上限，1 至 10
     upgrade_wood: 0 # 升级木材基数，件，乘当前等级
     upgrade_stone: 0 # 升级石料基数，件，乘当前等级
+    planetary_engine: false # 是否可作为行星工程推进设施，不与住房、仓储或生产能力共用。
     housing: false # 是否可安置居民，每个住宅构件提供一个床位，不能兼作仓库或生产设施。
     warehouse: null # 无仓储能力
     production: null # 无生产能力
@@ -54,3 +55,9 @@ definitions: # 实体定义使用正整数编号，不超过 2147483647
     radius_m: 0.75 # 占地半径，米，大于 0 且不超过 32
     production: # 生产能力
       recipe: furnace_recipe # 有耗时的生产配方 ID
+  - id: 6 # 行星发动机的稳定类型编号
+    extends: furniture # 继承固定等级和独立占地规则
+    name: 行星发动机 # 建筑显示名称
+    planetary_engine: true # 允许接入本星能源网，按工程核销各期能量
+    kit_recipe: nautilus_engine_kit # 每个构件需要一套发动机材料
+    radius_m: 3.0 # 占地半径，米，大于 0 且不超过 32

@@ -8,9 +8,16 @@ CharacterDomain* GameHost::writable_character(const Binding& who){
     if(!current(who)||instance_busy(who.address.instance_id))return nullptr;
     return &runtime(who.address.instance_id).domain_;
 }
+bool WorldServices::has_planet_assets(uint64_t id)const{
+    return warfare_.references_planet(id)||world_events_.references_planet(id)||law_enforcement_.references_planet(id)||
+        !terraforming_.regions(id).empty()||exploration_.references_planet(id)||diplomacy_.references_planet(id)||
+        !construction_.buildings(id).empty()||population_.view(id)||supply_networks_.revision(id);
+}
 bool GameHost::destroy_planet(uint64_t id){
-    return !services_->warfare_.references_planet(id)&&!services_->world_events_.references_planet(id)&&!services_->law_enforcement_.references_planet(id)&&services_->terraforming_.regions(id).empty()&&!services_->exploration_.references_planet(id)&&!services_->property_.references_planet(id)&&
-           !services_->diplomacy_.references_planet(id)&&directory_.remove_planet(id);
+    if(services_->has_planet_assets(id)||services_->planetary_engineering_.references_planet(id)||
+       services_->property_.references_planet(id)||!directory_.remove_planet(id))return false;
+    services_->offline_.forget_planet(id);
+    return true;
 }
 
 std::optional<WorldServices::Fact> WorldServices::survey(const InstanceBinding& who,uint32_t discovery){

@@ -42,6 +42,11 @@ public:
     bool declare_safety(const WorldDirectory&,uint64_t owner,uint64_t planet,bool enable,
                         uint64_t now,uint64_t wait_ticks,bool in_combat);
     void forget_planet(uint64_t planet);
+    bool has_delegations(uint64_t planet)const{return access_.policy(planet)!=nullptr;}
+    bool protected_planet(uint64_t planet,uint64_t now)const{
+        const auto it=declarations_.find(planet);
+        return it!=declarations_.end()&&it->second.active(now);
+    }
     bool references(uint64_t player)const;
     bool references_planet(uint64_t planet)const;
     bool valid_for(const WorldDirectory&)const;

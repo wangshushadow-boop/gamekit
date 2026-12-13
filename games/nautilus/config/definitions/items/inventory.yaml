@@ -62,6 +62,10 @@ definitions: # 库存物品，每种物品 ID 全局唯一
     extends: base_building # 继承类别、模板版本与堆叠上限
     name: 灵田套件 # 界面显示名称，不能为空
     unit_weight_g: 750 # 单件重量，克，非负整数
+  - id: nautilus_engine # 行星发动机套件的稳定物品编号
+    extends: base_building # 使用建筑套件的堆叠和版本规则
+    name: 行星发动机套件 # 界面显示名称
+    unit_weight_g: 3000 # 每套重量，克，非负整数
   - id: nautilus_furnace # 物品定义 ID，存档和玩法共用
     extends: base_building # 继承类别、模板版本与堆叠上限
     name: 丹炉套件 # 界面显示名称，不能为空

@@ -84,6 +84,13 @@ bool Service::advance(uint64_t facility,uint64_t period,uint64_t now,const const
     return true;
 }
 
+bool Service::idle_until(uint64_t facility,uint64_t now){
+    const auto it=lines_.find(facility);
+    if(it==lines_.end()||now>max_time||now<it->second.state.now_ms)return false;
+    it->second.state.now_ms=now;
+    return true;
+}
+
 std::optional<JobView> Service::view(uint64_t facility)const{
     const auto it=lines_.find(facility);
     if(it==lines_.end())return {};
