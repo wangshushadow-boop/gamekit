@@ -138,6 +138,8 @@ public:
     static std::unique_ptr<GameHost> restore(const std::filesystem::path& root,std::string_view text,bool select_local=true);
 private:
     friend class WorldServices;
+    void advance_services();
+    std::optional<std::vector<Binding>> transfer_group(std::span<const Binding>,InstanceAddress);
     std::unique_ptr<WorldServices> services_;
     bool add_character(uint64_t id,const CharacterData* saved,bool starter,EntityId restored=0);
     SceneRuntime& runtime(uint64_t id){return scenes_.at(id);}

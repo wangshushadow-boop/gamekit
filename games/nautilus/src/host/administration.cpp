@@ -34,6 +34,7 @@ bool GameHost::advance_time(uint64_t tick){
     // 资产日志、休眠进度均按世界时钟记录。禁止回拨，预留后续固定步的安全范围。
     if(!idle()||tick<tick_||tick>9007199254740991ULL/2)return false;
     tick_=tick;
+    advance_services();
     scenes_.for_each_active([&](uint64_t id){
         if(runtime(id).kind()==SceneKind::surface)surface_scene(id).set_time(tick);
     });

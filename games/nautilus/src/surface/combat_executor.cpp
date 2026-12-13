@@ -32,15 +32,17 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     if(!arrow&&((gear&&a.action.state.body().id()!=NAUTILUS_PRIMARY_ACTION)||(!gear&&a.action.state.body().id()!=innate_contact_action)))return false;
     const auto impact_scale=innate?innate->impact_scale:(arrow?arrow->impact_scale:attack->attack_impact_scale_);
     HitFacts hit;
-    hit.action_serial=arrow?0:a.action.state.body().serial();
-    hit.projectile=action_system_.has_projectile(gear);
+    if(action_system_.has_projectile(gear)!=(arrow!=nullptr))return false;
+    hit.kind=arrow?AbilityKind::projectile:innate?AbilityKind::contact_charge:AbilityKind::melee;
+    if(arrow)hit.projectile_id=arrow->flight.id;
+    else hit.action_serial=a.action.state.body().serial();
     hit.external_contact=contact!=nullptr;
     if(gear){
         if(!arrow)hit.range_override=static_cast<float>(action_system_.attack_range(a));
         hit.damage_scale=static_cast<float>(arrow?arrow->damage_scale:attack->attack_damage_scale_);
     }
     if(innate)hit.damage_scale=static_cast<float>(innate->damage_scale);
-    if(!arrow&&dist>hit.range_override.value_or(combat_system_.range(hit.projectile))){if(attack)++attack->attack_debug_.range_rejected;return false;}
+    if(!arrow&&dist>hit.range_override.value_or(combat_system_.range(false))){if(attack)++attack->attack_debug_.range_rejected;return false;}
     if(!arrow&&!visible(a.pose.p,b.pose.p)){if(attack)++attack->attack_debug_.occluded_rejected;return false;}
     // 盾牌必须实际装备且体力足够；方向扇形先粗筛，Godot 再检测冲撞路径与盾面。
     const bool perfect_timing=action_system_.perfect_guard(b);
@@ -68,7 +70,7 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
     hit.blocked=blocking;hit.perfect=perfect;
     hit.guard_factor=static_cast<float>(guard_profile?guard_profile->damage_factor:1.);
     const auto direction=arrow?toward(b.pose.p,arrow->flight.direction):dist>.001?scale(toward(b.pose.p,a.pose.p),-1):toward(b.pose.p,a.pose.f);
-    const HitReactionFacts reaction{direction,impact_scale,innate!=nullptr,arrow!=nullptr,
+    const HitReactionFacts reaction{direction,impact_scale,
         attack&&!arrow&&attack->attack_heavy_,attack&&!arrow&&attack->attack_counter_};
     const auto settled=combat_system_.settle(characters_,action_system_,config_,a,b,hit,reaction);
     if(!settled){if(attack)++attack->attack_debug_.other_rejected;return false;}

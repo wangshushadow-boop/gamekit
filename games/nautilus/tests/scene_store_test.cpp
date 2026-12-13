@@ -1,4 +1,5 @@
 #include "../server/world_store.hpp"
+#include "nautilus/world_services.hpp"
 #include <stdexcept>
 #include <unistd.h>
 
@@ -98,7 +99,14 @@ int main(int argc,char** argv){
     const auto traveler=host->attach_player(11,11,b);
     check(traveler&&host->instance_view(12).cells().find(avatar));
     check(host->instance_view(12).cells().find(drop).value().layer==Layer::drop);
-    check(host->move_player(*traveler,a).has_value());
+    const auto returned=host->move_player(*traveler,a);
+    check(returned.has_value());
     check(host->instance_view(11).cells().find(avatar)&&!host->instance_view(11).cells().find(drop));
     check(host->capture_character(11).stacks.front().item_id==tool);
+    // 只请求保存另一个实例，登船仍必须和旅行后的新地址一起建立基线。
+    check(host->services().create_ship(7,a,2)&&host->services().board(*returned,7,0,0,1));
+    const uint64_t selected[]={12};
+    reopened.checkpoint_active(*host,selected);
+    auto after=reopened.load(root);
+    check(after->services().ship(7)->driver()==11&&after->character_location(11)->address==a);
 }

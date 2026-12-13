@@ -1,4 +1,5 @@
 #include "world_store.hpp"
+#include "nautilus/world_services.hpp"
 #include "admin/diagnostics.hpp"
 #include <fcntl.h>
 #include <sys/file.h>
@@ -160,7 +161,9 @@ std::unique_ptr<GameHost> WorldStore::load(const std::filesystem::path& root){
     }
     for(const auto& [id,row]:scenes)document["instances"].push_back(row);
     for(const auto& [id,row]:characters)document["characters"].push_back(row);
-    return GameHost::restore(root,YAML::Dump(document),false);
+    auto world=GameHost::restore(root,YAML::Dump(document),false);
+    checkpoint_revision_=world->services().checkpoint_revision();
+    return world;
 }
 
 void WorldStore::persist(std::string_view encoded,bool full)const{
@@ -244,14 +247,30 @@ void WorldStore::persist(std::string_view encoded,bool full)const{
     tx.commit();
 }
 void WorldStore::checkpoint(const GameHost& world,std::vector<uint64_t> affected)const{
+    if(needs_checkpoint(world)){
+        // 不能将新回执与工作线程持有的旧角色记录拼接。调用方须先收回写权限。
+        enqueue(world.save(),true,{0});
+        checkpoint_revision_=world.services().checkpoint_revision();
+        return;
+    }
     if(affected.empty())affected.push_back(0);
     enqueue(world.checkpoint(),true,std::move(affected));
 }
-void WorldStore::checkpoint_active(const GameHost& world,std::span<const uint64_t> selected)const{enqueue(world.save_delta(0,false,selected),false,{});}
+bool WorldStore::needs_checkpoint(const GameHost& world)const{
+    return checkpoint_revision_!=world.services().checkpoint_revision();
+}
+void WorldStore::checkpoint_active(const GameHost& world,std::span<const uint64_t> selected)const{
+    if(needs_checkpoint(world))return checkpoint(world);
+    enqueue(world.save_delta(0,false,selected),false,{});
+}
 void WorldStore::commit_asset(const GameHost& world,uint64_t player)const{
     const auto* receipt=world.asset_receipt(player);
     if(!receipt)throw std::logic_error("资产事务缺少回执");
+    if(needs_checkpoint(world))return checkpoint(world);
     enqueue(world.save_delta(player),false,{receipt->scope==AssetWriteScope::organizations?0:receipt->address.instance_id});
 }
-void WorldStore::commit_simulation_assets(const GameHost& world)const{enqueue(world.save_delta(0,true),false,world.simulation_asset_instances());}
+void WorldStore::commit_simulation_assets(const GameHost& world)const{
+    if(needs_checkpoint(world))return checkpoint(world);
+    enqueue(world.save_delta(0,true),false,world.simulation_asset_instances());
+}
 }

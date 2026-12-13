@@ -2,6 +2,8 @@
 #include "nautilus/business/simulation/characters.hpp"
 #include "nautilus/business/community/social.hpp"
 #include "nautilus/scene_message.hpp"
+#include "nautilus/business/expedition/vehicles.hpp"
+#include "nautilus/business/community/diplomacy.hpp"
 #include <yaml-cpp/yaml.h>
 
 namespace nautilus {
@@ -12,6 +14,8 @@ public:
     explicit WorldServices(GameHost& host):host_(host){}
     WorldServices(const WorldServices&)=delete;
     WorldServices& operator=(const WorldServices&)=delete;
+    // 跨目录、角色或场景的提交必须建立共同基线后才可继续增量保存。
+    uint64_t checkpoint_revision()const noexcept{return checkpoint_revision_;}
     using Membership=business::community::social::MembershipView;
     std::optional<Membership> membership(uint64_t player)const;
     enum class Contact {request,accept,decline,remove,block,unblock};
@@ -22,11 +26,24 @@ public:
     bool leave_party(const InstanceBinding& member);
     std::optional<std::vector<InstanceBinding>> travel_party(const InstanceBinding& leader,
         uint64_t membership_revision,InstanceAddress destination);
+    using Vehicle=business::expedition::vehicles::VehicleView;
+    using Relation=business::community::diplomacy::RelationView;
+    using Term=business::community::diplomacy::Term;
+    bool create_ship(uint64_t ship,InstanceAddress address,size_t seats,std::vector<uint64_t> cargo={});
+    std::optional<Vehicle> ship(uint64_t id)const;
+    bool board(const InstanceBinding&,uint64_t ship,size_t seat,double distance_m,double reach_m);
+    bool disembark(const InstanceBinding&,uint64_t ship);
+    Relation relation(uint64_t first,uint64_t second)const;
+    bool sign(const InstanceBinding& proposer,const business::community::diplomacy::Treaty&,
+              std::optional<InstanceBinding> partner={});
 private:
     friend class GameHost;
+    uint64_t checkpoint_revision_=0;
     YAML::Node save()const;
     bool restore(const YAML::Node& snapshot);
     GameHost& host_;
+    business::expedition::vehicles::Service vehicles_;
+    business::community::diplomacy::Service diplomacy_;
     business::community::social::Service social_;
     business::simulation::characters::Service professions_;
 };

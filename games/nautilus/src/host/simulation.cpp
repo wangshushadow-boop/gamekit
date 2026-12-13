@@ -12,6 +12,7 @@ uint32_t GameHost::update(double elapsed_ms){
     auto batches=scenes_.advance_local(elapsed_ms);
     const auto steps=clock_.advance(elapsed_ms).steps;
     tick_+=steps;
+    if(steps)advance_services();
     simulation_transactions_.clear();
     for(auto& batch:batches)record_changes(batch.address,std::move(batch.entries));
     return steps;
@@ -36,6 +37,7 @@ size_t GameHost::schedule_host(){
     const auto count=scenes_.schedule();
     // 忙碌实例跳过本轮，世界仍前进一个调度步。
     ++tick_;
+    advance_services();
     return count;
 }
 std::vector<uint64_t> GameHost::collect_host(bool wait){

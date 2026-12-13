@@ -66,7 +66,7 @@ bool GameHost::destroy_player(uint64_t id){
 bool GameHost::destroy_character(uint64_t id){
     if(!directory_.characters().contains(id)||residence(id)||directory_.character_owner(id))return false;
     for(const auto& [tx,row]:asset_transactions_)if(row.character==id)return false;
-    if(!detached_.destroy(id))return false;
+    if(services_->vehicles_.aboard(id)||!detached_.destroy(id))return false;
     if(!entities_->retire(character_entity(id),{EntityKind::character,0}))throw std::logic_error("角色归属错误");
     services_->professions_.erase(id);
     locations_.erase(id);return directory_.remove_character(id);
@@ -90,6 +90,7 @@ std::optional<CharacterLocation> GameHost::character_location(uint64_t id)const{
 bool GameHost::place_character(uint64_t character,InstanceAddress address,const std::optional<ScenePlacement>& pose,ControllerKind kind){
     if(!directory_.characters().contains(character)||residence(character)||
        !gamekit::actor::ControllerBinding{kind}.valid()||!directory_.valid_address(address))return false;
+    if(const auto ship=services_->vehicles_.aboard(character);ship&&services_->ship(ship)->address!=address)return false;
     if(instance_busy(address.instance_id)||!activate_instance(address))return false;
     auto& target=runtime(address.instance_id);
     bool staged=false;

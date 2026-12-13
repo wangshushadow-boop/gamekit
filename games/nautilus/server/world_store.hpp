@@ -30,6 +30,9 @@ private:
     struct WriteBatch {std::string encoded;bool full;std::vector<uint64_t> scopes;};
     mutable std::map<uint64_t,size_t> outstanding_;
     void enqueue(std::string encoded,bool full,std::vector<uint64_t> scopes)const;
+    // 只由宿主线程维护，标记已排入同一写队列的共同基线。
+    mutable uint64_t checkpoint_revision_=0;
+    bool needs_checkpoint(const GameHost&)const;
     void write_loop();
     void persist(std::string_view encoded,bool full)const;
     FileDescriptor lock_;

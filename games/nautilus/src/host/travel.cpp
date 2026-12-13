@@ -1,4 +1,5 @@
 #include "nautilus/game_host.hpp"
+#include "nautilus/world_services.hpp"
 
 namespace nautilus {
 std::optional<GameHost::Binding> GameHost::move_player(Binding binding,InstanceAddress destination){
@@ -8,6 +9,11 @@ std::optional<GameHost::Binding> GameHost::move_player(Binding binding,InstanceA
 }
 
 std::optional<std::vector<GameHost::Binding>> GameHost::move_group(
+    std::span<const Binding> members,InstanceAddress destination){
+    for(const auto& who:members)if(services_->vehicles_.aboard(who.character_id))return {};
+    return transfer_group(members,destination);
+}
+std::optional<std::vector<GameHost::Binding>> GameHost::transfer_group(
     std::span<const Binding> members,InstanceAddress destination){
     if(members.empty())return {};
     const auto from=members.front().address;

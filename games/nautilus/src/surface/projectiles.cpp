@@ -74,8 +74,16 @@ void SurfaceCombatExecutor::loose_arrow(const ActorRuntime& player,const Ability
     SceneEntities::Reservation arrow(entities_,EntityKind::projectile);
     arrows_.push_back({{arrow.id(),origin,direction},source_id,projectile.speed_mps*std::lerp(projectile.min_speed_factor,1.,charge),
         action_system_.attack_range(player),combat.attack_damage_scale_*std::lerp(projectile.min_damage_factor,projectile.max_damage_factor,charge),combat.attack_impact_scale_,source.at("attack"),combat.attack_debug_.serial,combat.attack_gear_,0.,projectile.embedded_s});
-    try{spatial_system_.cells().put(arrow.id(),normalized(origin),Layer::projectile);}
-    catch(...){arrows_.pop_back();throw;}
+    bool registered=false;
+    try{
+        registered=combat_system_.launch(source_id,arrow.id());
+        if(!registered)throw std::logic_error("duplicate projectile");
+        spatial_system_.cells().put(arrow.id(),normalized(origin),Layer::projectile);
+    }catch(...){
+        if(registered)combat_system_.retire_projectile(arrow.id());
+        arrows_.pop_back();
+        throw;
+    }
     arrow.commit();
 }
 
@@ -118,6 +126,7 @@ void SurfaceCombatExecutor::advance_arrows(double dt){
 }
 
 void SurfaceCombatExecutor::retire_projectile(EntityId id){
+    combat_system_.retire_projectile(id);
     spatial_system_.cells().erase(id);
     entities_.retire(id,EntityKind::projectile);
 }
