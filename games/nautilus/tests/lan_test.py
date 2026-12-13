@@ -584,9 +584,9 @@ def guest_bow(port, codes):
     guest.close()
 
 
-def check_client(proc, marker):
+def check_client(proc, marker, timeout=60):
     try:
-        log = proc.communicate(timeout=60)[0]
+        log = proc.communicate(timeout=timeout)[0]
     except subprocess.TimeoutExpired:
         proc.kill()
         raise AssertionError(proc.communicate()[0][-2000:])
@@ -594,7 +594,7 @@ def check_client(proc, marker):
     errors = [line for line in log.splitlines() if "ERROR" in line and not (
         line.startswith("ERROR: rtc::impl::IceTransport::") and line.endswith((
             "juice: getifaddrs failed, errno=1", "juice: Failed to gather local host candidates")))]
-    assert proc.returncode == 0 and marker in log and not errors, (errors, log[-2000:])
+    assert proc.returncode == 0 and marker in log and not errors, (errors, log[:2000], log[2000:][-500:])
     return log
 
 

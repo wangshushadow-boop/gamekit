@@ -20,10 +20,10 @@ bool GameHost::destroy_planet(uint64_t id){
     return true;
 }
 
-std::optional<WorldServices::Fact> WorldServices::survey(const InstanceBinding& who,uint32_t discovery){
-    if(!host_.writable_character(who))return {};
+std::optional<WorldServices::Fact> WorldServices::survey(const InstanceBinding& who,uint32_t discovery)const{
+    if(!host_.current(who)||host_.instance_busy(who.address.instance_id))return {};
     const auto planet=host_.directory_.mounts().at(who.address.instance_id).planet_id;
-    if(host_.runtime(who.address.instance_id).kind()!=SceneKind::surface)return {};
+    if(host_.directory_.kind(who.address.instance_id)!=SceneKind::surface)return {};
     return exploration_.find(who.character_id,planet,discovery);
 }
 std::optional<WorldServices::Fact> WorldServices::discovery(uint64_t id)const{return exploration_.fact(id);}

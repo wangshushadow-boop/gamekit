@@ -23,6 +23,8 @@ struct ChallengeView {
     bool completed;
     uint64_t target; // 左机关 1、右机关 2、封印核心 3，完成后为 0。
     bool claimed; // 当前玩家本代奖励是否已领取。
+    bool roster_matches,can_reset; // 名单是否与接取时一致、队长能否开启下一代。
+    static constexpr double reach_m=1.;
     Vec3 target_position()const;
     bool operator==(const ChallengeView&)const=default;
 };
@@ -31,6 +33,7 @@ class Service {
 public:
     // 主城受理时冻结队伍名单。入场、重连只读原有委托。
     bool accept(InstanceAddress dungeon,const Party&);
+    std::optional<ChallengeView> assignment(InstanceAddress dungeon,const Party&,uint64_t player)const;
     std::optional<ChallengeView> view(const InstanceBinding&,const Party&)const;
     bool interact(const InstanceBinding&,const Party&,uint64_t generation,uint64_t target,Vec3 position);
     bool claim(const InstanceBinding&,const Party&,uint64_t generation,const std::function<bool()>& deliver);
@@ -49,7 +52,6 @@ private:
         std::vector<uint64_t> members;
         uint64_t mechanism;
         std::set<uint64_t> claimed;
-        ChallengeView view(uint64_t player)const;
     };
     using Key=std::pair<uint64_t,uint64_t>; // 实例、队伍
     std::map<Key,Run> runs_;

@@ -9,7 +9,7 @@ import time
 import lan_test
 
 
-def journey(data, godot, project, script="journey", roles=("owner",), save=None):
+def journey(data, godot, project, script="journey", roles=("owner",), save=None, timeout=60):
     with tempfile.TemporaryDirectory() as tmp, lan_test.server(data, save) as (port, codes):
         clients = []
         try:
@@ -28,8 +28,14 @@ def journey(data, godot, project, script="journey", roles=("owner",), save=None)
                     if not ready.exists():
                         lan_test.check_client(clients[-1], "JOURNEY_OK")
                         raise AssertionError(f"{role} 未进入场景")
+            failures = []
             for proc, role in zip(clients, roles):
-                lan_test.check_client(proc, f"JOURNEY_OK {role}")
+                try:
+                    lan_test.check_client(proc, f"JOURNEY_OK {role}", timeout)
+                except AssertionError as error:
+                    failures.append((role, error))
+            if failures:
+                raise AssertionError(script, failures)
         finally:
             for proc in clients:
                 if proc.poll() is None:
@@ -52,3 +58,7 @@ if __name__ == "__main__":
         journey(data, godot, project, "inventory_journey")
         journey(data, godot, project, "combat_journey")
         journey(data, godot, project, "party_journey", ("owner", "guest"))
+        journey(data, godot, project, "city_journey")
+        journey(data, godot, project, "voyage_journey", ("owner", "guest"))
+        journey(data, godot, project, "dungeon_journey", ("owner", "guest"))
+        journey(data, godot, project, "boss_journey", ("owner", "guest"), timeout=125)

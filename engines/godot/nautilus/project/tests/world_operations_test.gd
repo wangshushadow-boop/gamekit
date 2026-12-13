@@ -26,6 +26,15 @@ func run()->void:
 	panel.refresh([status,home,buy])
 	if not check(menu.business_button.is_visible_in_tree() and not menu.surface_tools.visible,"太空缺少独立业务入口"):return
 	menu.business_button.pressed.emit()
+	panel.search.text="购星"
+	panel.search.text_changed.emit(panel.search.text)
+	if not check(panel.groups==["星球"] and panel.selected==buy,"跨分类搜索未定位到购买项"):return
+	panel.execute.pressed.emit()
+	panel.search.text="不存在"
+	panel.search.text_changed.emit(panel.search.text)
+	if not check(panel.choices.item_count==0 and not panel.confirm.visible,"过滤后残留可提交操作"):return
+	panel.search.clear()
+	panel.search.text_changed.emit("")
 	panel.execute.pressed.emit()
 	if not check(sent.is_empty() and panel.detail.text=="太空" and panel.execute.disabled,"状态行不应提交"):return
 	panel.choices.select(1)

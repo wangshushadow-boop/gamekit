@@ -56,6 +56,9 @@ int main(int argc,char** argv){
     CHECK(city.valid_for(ledger,character,interior)&&!city.valid_for({},character,interior));
     CHECK(!city.valid_for(ledger,character,[](InstanceAddress){return false;}));
     const InstanceBinding reconnect{address,9,12,22,2};
+    const auto venues=city.venues(reconnect);
+    CHECK(venues.size()==2&&!venues[0].venue.open&&venues[0].session==request&&venues[0].result==6);
+    CHECK(!venues[1].session&&!city.venues(first)[0].session&&venues[0].distinct_faces==1);
     const auto replay=city.plan_service(reconnect,scene,request,10,1,ledger,0);
     CHECK(replay&&replay->replayed&&replay->payment&&replay->payment->replayed&&replay->result==6);
     CHECK(YAML::Dump(ledger.save())==payments_before&&YAML::Dump(city.save())==saved);

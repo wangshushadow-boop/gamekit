@@ -60,6 +60,18 @@ std::optional<ServiceView> Service::view(uint64_t venue,uint64_t participant,uin
     return out;
 }
 
+std::vector<ServiceView> Service::venues(const InstanceBinding& who)const{
+    std::vector<ServiceView> out;
+    if(!who.character_id)return out;
+    // 局号取宿主递增的交易号。每处只附带本人的最近一次结算，包含已闭馆的旧局。
+    std::map<uint64_t,uint64_t> latest;
+    for(const auto& [id,session]:sessions_)
+        if(session.participant==who.character_id)latest[session.request.venue]=id;
+    for(const auto& [id,facility]:venues_)
+        if(facility.venue.address==who.address)out.push_back(*view(id,who.character_id,latest[id]));
+    return out;
+}
+
 bool Service::reserve(const InstanceBinding& who,SceneView scene,uint64_t venue,uint64_t now,uint64_t duration){
     auto it=venues_.find(venue);
     if(it==venues_.end()||!it->second.venue.open||!present(who,scene,it->second.venue))return false;

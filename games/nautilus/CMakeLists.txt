@@ -474,6 +474,10 @@ if(build_nautilus_server)
     target_link_libraries(nautilus_moving_platform PRIVATE nautilus_core gamekit::physics_backend)
     find_package(LibDataChannel CONFIG REQUIRED)
     add_library(nautilus_operations STATIC server/operations/catalog.cpp
+        server/operations/city.cpp
+        server/operations/voyage.cpp
+        server/operations/dungeon.cpp
+        server/operations/boss.cpp
         server/operations/party.cpp)
     target_link_libraries(nautilus_operations PUBLIC nautilus_core)
     add_executable(nautilus_server

@@ -14,7 +14,18 @@ std::optional<business::expedition::dungeons::Party> WorldServices::challenge_pa
     }
     return business::expedition::dungeons::Party{team->party,std::move(members)};
 }
-std::optional<WorldServices::Challenge> WorldServices::enter_challenge(const InstanceBinding& who){
+std::optional<WorldServices::Challenge> WorldServices::challenge_assignment(const InstanceBinding& who,InstanceAddress dungeon)const{
+    // 主城可查已接委托，副本内可在队友离开后查看并领取个人奖励。
+    const auto& directory=host_.directory_;
+    if(!host_.current(who)||dungeon.universe_id!=who.address.universe_id||!directory.valid_address(dungeon)||
+       directory.kind(dungeon.instance_id)!=SceneKind::dungeon)return {};
+    if(who.address!=dungeon&&(directory.kind(who.address.instance_id)!=SceneKind::interior||
+       directory.mounts().at(who.address.instance_id).planet_id||!directory.selectable(dungeon)))return {};
+    const auto team=membership(who.player_id);
+    if(!team||!team->party)return {};
+    return dungeons_.assignment(dungeon,{team->party,social_.party_members(team->party)},who.player_id);
+}
+std::optional<WorldServices::Challenge> WorldServices::enter_challenge(const InstanceBinding& who)const{
     const auto team=challenge_party(who);
     if(!team)return {};
     return dungeons_.view(who,*team);

@@ -34,6 +34,9 @@ int main(int argc,char** argv){
     // 上一轮待领取时可以开始新轮，但旧发现和旧轮次不能再用。
     CHECK(!service.accept(11,7,1,reward)&&!service.accept(11,6,1,reward));
     CHECK(service.accept(11,8,1,{item,3})&&!service.apply_fact(wood)&&service.view(11,8)->progress==0);
+    const auto journal=service.journal(11);
+    CHECK(journal.latest==8&&journal.last_day==0&&journal.pending.size()==2&&journal.pending.front().round==7);
+    CHECK(service.journal(12).pending.empty());
     CHECK(service.restore(YAML::Load(YAML::Dump(service.save()))));
     CHECK(!service.claim(12,7,give)&&service.claim(11,7,give)&&!service.claim(11,7,give));
     CHECK(service.options(11,7).front()==Choice::leave&&deliveries==1);
@@ -62,6 +65,7 @@ int main(int argc,char** argv){
     CHECK(today&&today->round==8&&!daily.apply_fact(wood)&&daily.apply_fact(remote));
     CHECK(daily.restore(YAML::Load(YAML::Dump(daily.save()))));
     CHECK(!daily.accept_daily(11,1,reward)&&daily.accept_daily(11,2,reward));
+    CHECK(daily.journal(11).last_day==2);
     bad=daily.save();
     bad[2]["day"]=1;
     CHECK(!daily.restore(bad));

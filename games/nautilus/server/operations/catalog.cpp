@@ -16,6 +16,10 @@ Operations operations(const GameHost& world,const InstanceBinding& b){
         }
     }
     party_operations(out,world,b);
+    city_operations(out,world,b);
+    voyage_operations(out,world,b);
+    dungeon_operations(out,world,b);
+    boss_operations(out,world,b);
     return out;
 }
 

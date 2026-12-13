@@ -9,9 +9,14 @@ struct Operation {
     std::vector<uint64_t> args;
     bool confirm=false;
     std::function<bool(GameHost&,const InstanceBinding&,uint64_t)> apply;
+    std::optional<Vec3> waypoint={}; // 本实例局部米制坐标，仅用于引导
 };
 using Operations=std::vector<Operation>;
 void party_operations(Operations&,const GameHost&,const InstanceBinding&);
+void city_operations(Operations&,const GameHost&,const InstanceBinding&);
+void voyage_operations(Operations&,const GameHost&,const InstanceBinding&);
+void dungeon_operations(Operations&,const GameHost&,const InstanceBinding&);
+void boss_operations(Operations&,const GameHost&,const InstanceBinding&);
 Operations operations(const GameHost&,const InstanceBinding&);
 bool execute_operation(GameHost&,const InstanceBinding&,uint64_t serial,const std::vector<uint64_t>& args);
 }

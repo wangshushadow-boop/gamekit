@@ -1,6 +1,5 @@
 #include "nautilus/game_host.hpp"
 #include <algorithm>
-#include "nautilus/core/timing.hpp"
 #include "nautilus/world_services.hpp"
 
 namespace nautilus {
@@ -9,9 +8,8 @@ std::optional<WorldServices::Quest> WorldServices::accept_daily(const InstanceBi
     if(!office||!office->venue.open||office->venue.fee||
        office->venue.kind!=business::civilization::city_services::Kind::quests||!host_.writable_character(who))return {};
     // 主城按世界时钟换日，换星球和重连均不重新发放。受理时固定奖励物品。
-    constexpr uint64_t day_ticks=24*60*60*simulation_hz;
     const auto& items=host_.documents_.rules.at("items");
-    return quests_.accept_daily(who.character_id,1+host_.tick_/day_ticks,
+    return quests_.accept_daily(who.character_id,survey_day(),
                                 {items["inventory"]["roles"]["seed"].as<std::string>(),1});
 }
 bool WorldServices::accept_survey(const InstanceBinding& who,uint64_t round,uint64_t target,QuestReward reward,
@@ -52,6 +50,17 @@ std::optional<WorldServices::Route> WorldServices::voyage(const InstanceBinding&
     const auto vessel=ship(id);
     if(!host_.current(who)||!vessel||vessel->driver()!=who.character_id||vessel->address!=who.address)return {};
     return space_travel_.plan_voyage(host_.directory_,*vessel,destination,berth,host_.directory_.revision());
+}
+std::vector<WorldServices::Route> WorldServices::shuttle_routes(const InstanceBinding& pilot)const{
+    std::vector<Route> routes;
+    // 班船逐站停靠，驾驶员确认每段航费，不能跳过中途站。
+    for(const auto& [id,mount]:host_.directory_.mounts()){
+        const InstanceAddress to{mount.universe_id,id};
+        if(!space_travel_.direct_route(pilot.address,to)||!host_.directory_.selectable(to))continue;
+        if(auto plan=voyage(pilot,shuttle_id,to,1);plan&&plan->itinerary.size()==1)
+            routes.push_back(std::move(*plan));
+    }
+    return routes;
 }
 bool WorldServices::sail(const InstanceBinding& who,const Route& plan,size_t capacity,uint64_t request){
     auto* domain=host_.writable_character(who);

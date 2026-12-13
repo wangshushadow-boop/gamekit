@@ -30,6 +30,17 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         store.ready(0); // 即使没有在线玩家也要传播写入异常。
         unpublished.insert(completed.begin(),completed.end());
         if(unpublished.empty())return;
+        // 快场景可能总在慢场景之前发布。等各场景交还写权限后统一取菜单，
+        // 由每个连接的下一帧带走。只缓存展示数据，执行时重新校验候选。
+        if(world.idle())for(auto& c:clients){
+            const auto& b=c.player.binding;
+            if(!b.session)continue;
+            const auto tick=world.instance_view(b.address.instance_id).tick();
+            if(tick<c.next_operations_tick)continue;
+            c.pending_menu=operations(world,b);
+            for(auto& row:c.pending_menu)row.apply={};
+            c.next_operations_tick=tick+10;
+        }
         std::map<uint64_t,std::vector<InstanceConnection*>> groups;
         for(auto& c:clients){
             const auto id=c.player.binding.address.instance_id;
@@ -137,6 +148,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                 }
                 if(global){
                     c.next_operations_tick=0;
+                    c.pending_menu.clear();
                     checkpoint_scopes.insert(0);
                 }else if(ok&&joining&&c.player.binding.session){
                     checkpoint_scopes.insert(target);

@@ -20,6 +20,9 @@ int main(int argc,char**){
     CHECK(!service.view(member,solo));
     const auto start=service.view(leader,team),second=service.view(other,solo);
     CHECK(start&&second&&start->generation==1&&start->cleared==0&&!start->completed);
+    CHECK(service.assignment(room,team,2)==start&&start->roster_matches);
+    CHECK(!service.assignment({2,19},team,2)&&!service.assignment({1,20},team,2));
+    CHECK(!service.assignment(room,solo,2));
     CHECK(service.view(member,team)==start&&service.references(2)&&service.references_instance(19));
     const auto gate=start->target_position();
     CHECK(!service.interact(member,team,1,3,gate));
@@ -47,9 +50,11 @@ int main(int argc,char**){
     CHECK(restored.restore(YAML::Load(YAML::Dump(restored.save()))));
     CHECK(restored.view(member,team)->claimed&&!restored.claim(member,team,1,receive));
     CHECK(restored.claim(reconnect,team,1,receive)&&rewards==2);
+    CHECK(restored.view(reconnect,team)->can_reset);
 
     // 离队失去本轮资格，新成员必须等队长重新开启。
     const Party changed{1,{1,4}};
+    CHECK(!restored.assignment(room,changed,1)->roster_matches&&!restored.assignment(room,changed,4));
     const InstanceBinding replacement{room,5,4,14,14};
     CHECK(!restored.view(member,changed)&&!restored.view(replacement,changed));
     const auto saved=YAML::Dump(restored.save());

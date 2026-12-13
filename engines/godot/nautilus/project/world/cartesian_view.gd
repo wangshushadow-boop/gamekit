@@ -6,6 +6,8 @@ var camera:=Camera3D.new()
 var scenery:=preload("res://world/cartesian_scenery.gd").new()
 var actors:Dictionary={}
 var targets:Dictionary={}
+var waypoint:=Node3D.new()
+var guide:=Label3D.new()
 var timeline:=preload("res://simulation/cartesian_timeline.gd").new()
 
 func build(kind:int)->void:
@@ -27,6 +29,33 @@ func build(kind:int)->void:
 	add_child(key)
 	add_child(scenery)
 	scenery.build(kind)
+	add_child(waypoint)
+	var ring:=TorusMesh.new()
+	ring.inner_radius=.72
+	ring.outer_radius=.84
+	Parts.part(waypoint,ring,Vector3.UP*.09,Color("ffce64"))
+	guide.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	guide.no_depth_test=true
+	guide.pixel_size=.009
+	guide.position.y=1.85
+	guide.modulate=Color("ffe197")
+	waypoint.add_child(guide)
+	waypoint.hide()
+
+# 机关和封印随队伍进度变化，其他队伍的目标不在本人的投影里。
+func update_guide(rows:Array)->bool:
+	waypoint.hide()
+	for row in rows:
+		if not row.has("waypoint"):continue
+		var point:Array=row.waypoint
+		if point.size()!=3:return false
+		var position_m:=Vector3(point[0],point[1],point[2])
+		if not position_m.is_finite():return false
+		waypoint.position=position_m
+		guide.text=row.title+(" · 打开业务中心" if not row.args.is_empty() else "")
+		waypoint.show()
+		break
+	return true
 
 func resident(id:int,local:bool)->Node3D:
 	var body:=Node3D.new()
@@ -75,6 +104,7 @@ func orient(body:Node3D,direction:Vector3)->void:
 	body.get_node("Facing").global_basis=Basis.looking_at(direction,up)
 
 func sync(packet:Dictionary,now:float)->bool:
+	if packet.has("operations") and not update_guide(packet.operations):return false
 	var local:Array=[]
 	var seen:={}
 	for row in packet.residents:

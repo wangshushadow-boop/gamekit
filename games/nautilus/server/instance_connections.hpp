@@ -4,6 +4,7 @@
 #include "native_connection.hpp"
 #include "player_session.hpp"
 #include "scene_frames.hpp"
+#include "operations/catalog.hpp"
 
 namespace nautilus::lan {
 class LiveRules;
@@ -23,6 +24,7 @@ struct InstanceConnection {
     bool needs_map = true;
     uint64_t collision_revision = 0, rules_sent = 0;
     uint64_t next_operations_tick=0, directory_revision=0;
+    Operations pending_menu;
     Interest interest;
     std::vector<nautilus_impact> pending_hits;
     std::vector<StampedActionResult> pending_actions;
@@ -33,6 +35,7 @@ struct InstanceConnection {
     }
     void reset_after_travel(){
         needs_map=true;interest={};pending_hits.clear();reset_action_feedback();rules_sent=0;next_operations_tick=0;
+        pending_menu.clear();
         frames.travel();
     }
 

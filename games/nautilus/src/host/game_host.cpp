@@ -59,6 +59,29 @@ void GameHost::bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t planet_
     for(auto kind:{Kind::port,Kind::market,Kind::quests,Kind::property,Kind::bank,Kind::guild,
                    Kind::clinic,Kind::research,Kind::casino,Kind::exhibition})
         ensure(services_->publish_venue({++venue,kind,{universe,city},kind==Kind::casino?rules_.config().casino_fee:0,1,true}));
+
+    // 公共星的共享室内作为空间站，不占用任何可购星球的实例。
+    uint64_t space=0,station=0,surface=0;
+    for(const auto& [id,mount]:directory_.mounts()){
+        if(mount.universe_id!=universe)continue;
+        const auto kind=directory_.kind(id);
+        if(!space&&kind==SceneKind::space)space=id;
+        if(!mount.planet_id||!directory_.planets().at(mount.planet_id).public_access)continue;
+        if(!station&&kind==SceneKind::interior)station=id;
+        if(!surface&&kind==SceneKind::surface)surface=id;
+    }
+    if(space&&station&&surface){
+        uint64_t route=WorldServices::shuttle_id;
+        ensure(services_->create_ship(WorldServices::shuttle_id,{universe,city},2));
+        auto leg=[&](uint64_t from,uint64_t to){
+            ensure(services_->set_route(++route,{universe,from},{universe,to},1,0));
+        };
+        leg(city,space);
+        leg(space,station);
+        leg(station,surface);
+        leg(surface,space);
+        leg(space,city);
+    }
 }
 void GameHost::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
     auto candidate=documents_;

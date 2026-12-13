@@ -16,11 +16,6 @@ bool valid(const Party& party){
         std::ranges::binary_search(members,party.id);
 }
 
-bool eligible_member(const InstanceBinding& binding,const Party& party){
-    return binding.address.universe_id&&binding.address.instance_id&&binding.session&&binding.character_id&&
-        binding.generation&&valid(party)&&std::ranges::binary_search(party.members,binding.player_id);
-}
-
 // 实例、队伍和代次共同决定机关位置，重连和恢复不重抽。
 uint64_t mechanism(gamekit::instance::RunId run,uint64_t party){
     static const gamekit::spawn::SpawnPool gates(1,{{1,1},{2,1}},{{1,0}});
@@ -36,12 +31,6 @@ Vec3 ChallengeView::target_position()const{
     return {target==1?-3.:3.,0,0};
 }
 
-ChallengeView Service::Run::view(uint64_t player)const{
-    const auto id=challenge.run();
-    return {challenge.party(),id.instance,id.generation,challenge.cleared(),challenge.completed(),
-            challenge.completed()?0:challenge.cleared()?seal:mechanism,claimed.contains(player)};
-}
-
 bool Service::accept(InstanceAddress dungeon,const Party& party){
     const auto [universe,instance]=dungeon;
     if(!universe||!instance||!valid(party))return false;
@@ -53,22 +42,30 @@ bool Service::accept(InstanceAddress dungeon,const Party& party){
     return runs_.emplace(key,std::move(run)).second;
 }
 
+std::optional<ChallengeView> Service::assignment(InstanceAddress dungeon,const Party& party,uint64_t player)const{
+    const auto it=runs_.find({dungeon.instance_id,party.id});
+    if(it==runs_.end()||it->second.universe!=dungeon.universe_id||!valid(party)||
+       !std::ranges::binary_search(party.members,player)||!std::ranges::binary_search(it->second.members,player))return {};
+    const auto& run=it->second;
+    const auto& challenge=run.challenge;
+    return ChallengeView{party.id,dungeon.instance_id,challenge.run().generation,challenge.cleared(),challenge.completed(),
+        challenge.completed()?0:challenge.cleared()?seal:run.mechanism,run.claimed.contains(player),
+        run.members==party.members,!challenge.completed()||run.claimed.size()==run.members.size()};
+}
+
 std::optional<ChallengeView> Service::view(const InstanceBinding& binding,const Party& party)const{
-    const auto it=runs_.find({binding.address.instance_id,party.id});
-    if(it==runs_.end()||it->second.universe!=binding.address.universe_id||!eligible_member(binding,party)||
-       !std::ranges::binary_search(it->second.members,binding.player_id))return {};
-    return it->second.view(binding.player_id);
+    if(!binding.session||!binding.character_id||!binding.generation)return {};
+    return assignment(binding.address,party,binding.player_id);
 }
 
 bool Service::interact(const InstanceBinding& binding,const Party& party,uint64_t generation,
                        uint64_t target,Vec3 position){
     const auto state=view(binding,party);
-    if(!state||!target||target!=state->target)return false;
+    if(!state||!target||target!=state->target||!state->roster_matches)return false;
     // 每个目标在同一代只出现一次。只有到达一米范围内的队员可以触发。
     const auto delta=sub(position,state->target_position());
-    if(!(dot(delta,delta)<=1.))return false;
+    if(!(dot(delta,delta)<=ChallengeView::reach_m*ChallengeView::reach_m))return false;
     auto& run=runs_.at({state->instance,party.id});
-    if(run.members!=party.members)return false;
     return run.challenge.advance({state->instance,generation},party.id,state->cleared+1)!=
            gamekit::instance::AdvanceResult::rejected;
 }
@@ -85,10 +82,10 @@ bool Service::claim(const InstanceBinding& binding,const Party& party,uint64_t g
 }
 
 bool Service::reset(const InstanceBinding& binding,const Party& party,uint64_t generation){
-    if(binding.player_id!=party.id||!view(binding,party))return false;
-    auto& run=runs_.at({binding.address.instance_id,party.id});
     // 没有交付的奖励保留在原代次，队长不能用重置冲掉队友的待领物品。
-    if(run.challenge.completed()&&run.claimed.size()!=run.members.size())return false;
+    const auto state=view(binding,party);
+    if(binding.player_id!=party.id||!state||!state->can_reset)return false;
+    auto& run=runs_.at({binding.address.instance_id,party.id});
     auto next=run.challenge;
     if(!next.reset({binding.address.instance_id,generation})||!next.admit(next.run(),party.id,true))return false;
     run={run.universe,next,party.members,mechanism(next.run(),party.id),{}};

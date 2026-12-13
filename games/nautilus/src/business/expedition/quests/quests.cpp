@@ -64,6 +64,19 @@ std::optional<QuestView> Service::view(uint64_t character,uint64_t round)const{
                      state.reward.claimed,state.reward.item_definition_id,state.reward.quantity,state.sample,state.delivered};
 }
 
+JournalView Service::journal(uint64_t character)const{
+    JournalView out;
+    const auto it=journals_.find(character);
+    if(it==journals_.end())return out;
+    for(const auto& [round,state]:it->second.rounds){
+        out.latest=round;
+        if(state.day)out.last_day=state.day;
+        // 按轮次先领旧奖，保留当前在途任务，避免未领奖历史撑大联机菜单。
+        if(!state.reward.claimed&&(out.pending.size()<8||!state.completed()))out.pending.push_back(*view(character,round));
+    }
+    return out;
+}
+
 std::optional<QuestView> Service::accept_daily(uint64_t character,uint64_t day,QuestReward reward){
     if(!day)return {};
     uint64_t round=1;

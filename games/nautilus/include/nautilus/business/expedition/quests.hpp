@@ -25,12 +25,17 @@ struct QuestView {
     std::optional<Sample> sample;
     bool delivered;
 };
+struct JournalView {
+    uint64_t latest=0,last_day=0;
+    std::vector<QuestView> pending;
+};
 enum class Choice : uint32_t { accept=1,progress,claim,leave,deliver };
 
 class Service {
 public:
     std::vector<Choice> options(uint64_t character,uint64_t round)const;
     std::optional<QuestView> view(uint64_t character,uint64_t round)const;
+    JournalView journal(uint64_t character)const;
     // 轮次、目标和奖品来自宿主的委托定义。每人同时只有一轮勘探可推进。
     std::optional<QuestView> accept_daily(uint64_t character,uint64_t day,QuestReward reward);
     bool accept(uint64_t character,uint64_t round,uint64_t target,QuestReward reward,std::optional<Sample> sample={});

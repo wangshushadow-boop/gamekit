@@ -41,6 +41,7 @@ class Service {
 public:
     bool publish(Venue);
     std::optional<ServiceView> view(uint64_t venue,uint64_t participant,uint64_t session=0)const;
+    std::vector<ServiceView> venues(const InstanceBinding&)const;
     // 宿主复核当前绑定和主城室内实例。预约独占至到期刻度，到场结算后释放。
     bool reserve(const InstanceBinding&,simulation::scene_travel::SceneView,uint64_t venue,
                  uint64_t now,uint64_t duration);

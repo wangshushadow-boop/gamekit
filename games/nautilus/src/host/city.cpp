@@ -1,8 +1,25 @@
 #include "nautilus/game_host.hpp"
+#include "nautilus/core/timing.hpp"
 #include <random>
 #include "nautilus/world_services.hpp"
 
 namespace nautilus {
+uint64_t WorldServices::survey_day()const{
+    constexpr uint64_t day_ticks=24*60*60*simulation_hz;
+    return 1+host_.tick_/day_ticks;
+}
+std::optional<business::expedition::quests::JournalView> WorldServices::journal(const InstanceBinding& who)const{
+    if(!host_.current(who))return {};
+    return quests_.journal(who.character_id);
+}
+std::pair<QuestReward,business::expedition::quests::Sample> WorldServices::sample_terms()const{
+    const auto roles=host_.documents_.rules.at("items")["inventory"]["roles"];
+    return {{roles["seed"].as<std::string>(),2},{roles["wood"].as<std::string>(),1}};
+}
+std::vector<business::civilization::city_services::ServiceView> WorldServices::venues(const InstanceBinding& who)const{
+    if(!host_.current(who)||host_.directory_.kind(who.address.instance_id)!=SceneKind::interior)return {};
+    return city_services_.venues(who);
+}
 bool WorldServices::publish_venue(Venue venue){
     if(!host_.directory_.valid_address(venue.address)||host_.directory_.kind(venue.address.instance_id)!=SceneKind::interior||
        host_.directory_.mounts().at(venue.address.instance_id).planet_id)return false;

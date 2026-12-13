@@ -3,6 +3,7 @@ extends VBoxContainer
 # 目录和参数均由服务端生成。界面只记录玩家正在查看和确认的那一行。
 signal operation_requested(args:String)
 
+var search:=LineEdit.new()
 var tabs:=TabBar.new()
 var choices:=ItemList.new()
 var heading:=Label.new()
@@ -23,7 +24,15 @@ func _ready()->void:
 	var title:=Label.new()
 	title.text="业务中心"
 	title.add_theme_font_size_override("font_size",22)
-	add_child(title)
+	var header:=HBoxContainer.new()
+	add_child(header)
+	header.add_child(title)
+	title.size_flags_horizontal=SIZE_EXPAND_FILL
+	search.placeholder_text="搜索业务或地点"
+	search.clear_button_enabled=true
+	search.custom_minimum_size.x=330
+	header.add_child(search)
+	search.text_changed.connect(func(_value):filter_rows(true))
 	tabs.clip_tabs=true
 	tabs.tab_changed.connect(func(_index):show_group(true))
 	add_child(tabs)
@@ -60,16 +69,27 @@ func _ready()->void:
 	feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	feedback.add_theme_color_override("font_color",Color("#ffdb99"))
 	add_child(feedback)
-	visibility_changed.connect(cancel_confirmation)
+	visibility_changed.connect(func():
+		cancel_confirmation()
+		if not visible and not search.text.is_empty():
+			search.clear()
+			filter_rows(true))
 	show_group(true)
 
 func refresh(operations:Array)->void:
 	if rows==operations:return
 	var first:=rows.is_empty()
 	rows=operations
+	filter_rows(first)
+
+func matches(row:Dictionary)->bool:
+	var query:=search.text.strip_edges()
+	return query.is_empty() or query.is_subsequence_ofn(row.group+" "+row.title)
+
+func filter_rows(auto_select:bool)->void:
 	var names:Array[String]=[]
 	for row in rows:
-		if row.group not in names:names.append(row.group)
+		if row.group not in names and matches(row):names.append(row.group)
 	if names!=groups:
 		var group:=groups[tabs.current_tab] if not groups.is_empty() else ""
 		groups=names
@@ -78,14 +98,14 @@ func refresh(operations:Array)->void:
 		for title in groups:tabs.add_tab(title)
 		if group in groups:tabs.current_tab=groups.find(group)
 		tabs.set_block_signals(false)
-	show_group(first)
+	show_group(auto_select)
 
 func show_group(auto_select:bool)->void:
 	var group:=groups[tabs.current_tab] if not groups.is_empty() else ""
 	var count:=0
 	var index:=-1
 	for row in rows:
-		if row.group!=group:continue
+		if row.group!=group or not matches(row):continue
 		# 局部刷新，避免其他页签的倒计时打断当前页滚动。
 		if count==choices.item_count:choices.add_item("")
 		if choices.get_item_metadata(count)!=row:
@@ -110,7 +130,8 @@ func select_row(index:int)->void:
 	var row:Dictionary=choices.get_item_metadata(index) if index>=0 else {}
 	if selected!=row:confirming=false
 	selected=row
-	heading.text=selected.get("title","暂无可用业务" if rows.is_empty() else "请选择一项业务")
+	var empty:="未找到匹配的业务" if groups.is_empty() and not search.text.is_empty() else "请选择一项业务"
+	heading.text=selected.get("title","暂无可用业务" if rows.is_empty() else empty)
 	var description:String=selected.get("detail","")
 	if detail.text!=description:detail.text=description
 	update_buttons()

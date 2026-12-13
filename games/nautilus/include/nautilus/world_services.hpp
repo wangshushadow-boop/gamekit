@@ -54,6 +54,7 @@ public:
     std::optional<std::vector<InstanceBinding>> travel_party(const InstanceBinding& leader,
         uint64_t membership_revision,InstanceAddress destination);
     using Vehicle=business::expedition::vehicles::VehicleView;
+    static constexpr uint64_t shuttle_id=1ULL<<48;
     using Relation=business::community::diplomacy::RelationView;
     using Term=business::community::diplomacy::Term;
     bool create_ship(uint64_t ship,InstanceAddress address,size_t seats,std::vector<uint64_t> cargo={});
@@ -67,7 +68,7 @@ public:
     using Quote=business::civilization::payments::Quote;
     using Action=business::community::property::Action;
     using Access=business::community::property::AccessDecision;
-    std::optional<Fact> survey(const InstanceBinding&,uint32_t discovery);
+    std::optional<Fact> survey(const InstanceBinding&,uint32_t discovery)const;
     std::optional<Fact> discovery(uint64_t fact)const;
     std::optional<Quote> planet_quote(const InstanceBinding&,uint64_t planet)const;
     bool buy_planet(const InstanceBinding&,uint64_t request,const Quote&);
@@ -75,6 +76,9 @@ public:
     bool safety(const InstanceBinding&,uint64_t planet,bool enable);
     bool delegate(const InstanceBinding&,uint64_t planet,uint64_t agent,Action,bool grant);
     using Quest=business::expedition::quests::QuestView;
+    uint64_t survey_day()const;
+    std::optional<business::expedition::quests::JournalView> journal(const InstanceBinding&)const;
+    std::pair<QuestReward,business::expedition::quests::Sample> sample_terms()const;
     std::optional<Quest> accept_daily(const InstanceBinding&,uint64_t desk);
     bool accept_survey(const InstanceBinding&,uint64_t round,uint64_t target,QuestReward reward,
                        std::optional<business::expedition::quests::Sample> sample={});
@@ -85,6 +89,7 @@ public:
     bool set_route(uint64_t route,InstanceAddress from,InstanceAddress to,int64_t cost,uint32_t risk,
                    bool open=true,bool wormhole=false);
     std::optional<Route> voyage(const InstanceBinding&,uint64_t ship,InstanceAddress destination,uint64_t berth)const;
+    std::vector<Route> shuttle_routes(const InstanceBinding& pilot)const;
     bool sail(const InstanceBinding& pilot,const Route&,size_t cargo_capacity,uint64_t request);
     using GroundPlan=business::industry::terraforming::Plan;
     using GroundView=business::industry::terraforming::TerrainView;
@@ -99,7 +104,8 @@ public:
     bool build(const InstanceBinding&,const BuildPlan&);
     std::optional<Building> building(uint64_t id)const;
     using Challenge=business::expedition::dungeons::ChallengeView;
-    std::optional<Challenge> enter_challenge(const InstanceBinding&);
+    std::optional<Challenge> challenge_assignment(const InstanceBinding&,InstanceAddress dungeon)const;
+    std::optional<Challenge> enter_challenge(const InstanceBinding&)const;
     bool accept_challenge(const InstanceBinding&,uint64_t venue,InstanceAddress dungeon);
     bool interact_challenge(const InstanceBinding&,uint64_t generation,uint64_t target);
     bool claim_challenge(const InstanceBinding&,uint64_t generation);
@@ -128,6 +134,7 @@ public:
     using Outcome=business::expedition::world_events::Outcome;
     std::optional<Event> schedule_event(const EventPlan&);
     std::optional<Event> current_event()const;
+    uint64_t event_tick()const noexcept{return world_events_.now();}
     std::optional<Event> event(uint64_t id,uint64_t round)const;
     bool contribute(const InstanceBinding&,uint64_t id,uint64_t round,uint64_t fact,Contribution,uint64_t amount);
     bool finish_event(uint64_t id,uint64_t round,Outcome);
@@ -166,6 +173,7 @@ public:
     using Visit=business::civilization::city_services::Request;
     using VisitResult=business::civilization::city_services::ServicePlan;
     bool publish_venue(Venue);
+    std::vector<business::civilization::city_services::ServiceView> venues(const InstanceBinding&)const;
     std::optional<business::civilization::city_services::ServiceView> venue(const InstanceBinding&,
         uint64_t venue,uint64_t session=0)const;
     bool reserve(const InstanceBinding&,uint64_t venue,uint64_t duration);
