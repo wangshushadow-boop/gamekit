@@ -196,7 +196,8 @@ void AbilityActions::cancel_attack(ActorRuntime& actor) noexcept {
 }
 
 bool AbilityActions::start_weapon_attack(ActorRuntime& actor,const AttackDefinition& definition,ActorId locked_id,uint32_t combo_step,bool prepared,double prefix,InputChannel channel) {
-    if(!actor.combat||!actor.id||(locked_id&&locked_id!=UINT64_MAX&&!queries_.can_attack(actor.id,locked_id)))return false;
+    // 直接出招、松键和消费缓存分别在本次提交前检查目标，保留待确认与拒绝的区别。
+    if(!actor.combat||!actor.id)return false;
     auto& combat=*actor.combat;
     const double duration=definition.windup_s+definition.active_s+definition.recovery_s;
     const auto tags=queries_.actor_tags(actor);
@@ -268,7 +269,11 @@ void AbilityActions::consume_buffered_attack(ActorRuntime& actor) {
 }
 
 void AbilityActions::clear_attack_input(ActorRuntime& actor) noexcept {
-    (*actor.combat).attack_input_held_=(*actor.combat).attack_release_pending_=false;(*actor.combat).attack_hold_s_=(*actor.combat).attack_released_hold_s_=0;(*actor.combat).attack_press_target_=0;(*actor.combat).attack_input_item_=0;
+    auto& combat=*actor.combat;
+    combat.attack_input_held_=combat.attack_release_pending_=false;
+    combat.attack_hold_s_=combat.attack_released_hold_s_=0;
+    combat.attack_press_target_=combat.attack_released_target_=0;
+    combat.attack_input_item_=0;
 }
 
 bool AbilityActions::begin_attack_prepare(ActorRuntime& actor, uint64_t locked_id,bool chain) {
@@ -326,12 +331,18 @@ bool AbilityActions::can_release_prepare(const ActorRuntime& actor,InputChannel 
 ActionRequestResult AbilityActions::attack_release(ActorRuntime& actor,InputChannel channel) {
     if(!(*actor.combat).attack_input_held_||(*actor.combat).attack_input_channel_!=channel)return false;
     if(queries_.attack_item(actor,channel)!=actor.combat->attack_input_item_){cancel_attack(actor);return false;} // 被闪避、格挡或暂停取消后的释放无效
-    (*actor.combat).attack_input_held_=false;
-    if(can_release_prepare(actor,channel)){(*actor.combat).attack_released_hold_s_=(*actor.combat).attack_hold_s_;(*actor.combat).attack_release_pending_=true;return true;}
-    const bool heavy=heavy_release(actor.combat->attack_hold_s_,ctx_.config_.attack_hold_threshold_s,queries_.entry_attack(actor,true,channel)!=nullptr);
-    const auto target=(*actor.combat).attack_press_target_;
+    auto& combat=*actor.combat;
+    combat.attack_input_held_=false;
+    const auto target=std::exchange(combat.attack_press_target_,0);
+    const double hold=std::exchange(combat.attack_hold_s_,0.);
+    if(can_release_prepare(actor,channel)){
+        combat.attack_released_hold_s_=hold;
+        combat.attack_released_target_=target;
+        combat.attack_release_pending_=true;
+        return true;
+    }
+    const bool heavy=heavy_release(hold,ctx_.config_.attack_hold_threshold_s,queries_.entry_attack(actor,true,channel)!=nullptr);
     // 前一个短按已释放但还在接敌/准备时，也允许保存一次后继攻击。
-    (*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=0;
     return primary_action(actor,target,heavy,channel);
 }
 
@@ -344,7 +355,7 @@ void AbilityActions::update_attack_prepare(ActorRuntime& actor, double dt,bool a
     if(approaching)return; // 走到目标前才开始准备姿态
     actor.action.state.advance(ActionGroup::body, dt);
     if(!actor.combat->attack_release_pending_||!release_ready(actor))return;
-    const auto target=actor.combat->attack_press_target_;
+    const auto target=actor.combat->attack_released_target_;
     const auto allowed=queries_.target_admission(actor.id,target);
     if(!allowed){
         const ActorCommand release{attack_release_command(actor.combat->attack_channel_),target,{},actor.id};
@@ -355,12 +366,13 @@ void AbilityActions::update_attack_prepare(ActorRuntime& actor, double dt,bool a
     const auto [definition,combo]=queries_.release_attack(actor,queries_.preparation_hold(actor));
     const double prefix=queries_.preparation_fraction(actor);
     actor.action.state.cancel(ActionGroup::body);
-    const bool started=definition&&start_weapon_attack(actor,*definition,(*actor.combat).attack_press_target_,combo,true,prefix,actor.combat->attack_channel_);
+    const bool started=definition&&start_weapon_attack(actor,*definition,target,combo,true,prefix,actor.combat->attack_channel_);
     if(!started)cancel_attack(actor);
     else{
         // 已缓存的下一击及尚未松开的下一次按键保留，当前释放数据清空。
-        (*actor.combat).attack_release_pending_=false;(*actor.combat).attack_released_hold_s_=0;
-        if(!(*actor.combat).attack_input_held_){(*actor.combat).attack_hold_s_=0;(*actor.combat).attack_press_target_=0;}
+        actor.combat->attack_release_pending_=false;
+        actor.combat->attack_released_hold_s_=0;
+        actor.combat->attack_released_target_=0;
     }
 }
 

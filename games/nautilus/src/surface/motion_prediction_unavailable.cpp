@@ -4,7 +4,7 @@
 extern "C" {
 uint32_t nautilus_motion_available(void){return 0;}
 double nautilus_motion_step_seconds(void){return nautilus::motion_step_s;}
-nautilus_error nautilus_motion_scene_create(double,double,const nautilus_terrain_sample*,uint32_t,
+nautilus_error nautilus_motion_scene_create(double,const nautilus_terrain_sample*,uint32_t,
     const nautilus_motion_obstacle*,uint32_t,const nautilus_motion_obstacle*,uint32_t,nautilus_motion_scene** out){
     if(out)*out=nullptr;return NAUTILUS_DENIED;
 }

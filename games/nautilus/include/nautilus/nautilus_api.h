@@ -133,8 +133,8 @@ NAUTILUS_API nautilus_error nautilus_motion_scene_actor_results(nautilus_motion_
 /* 无 Jolt 的原生构建明确返回 NAUTILUS_DENIED，不启用第二套预测规则。 */
 NAUTILUS_API uint32_t nautilus_motion_available(void);
 NAUTILUS_API double nautilus_motion_step_seconds(void);
-/* 地形按固定经纬网格传入；形状单位为米。场景和所有输入数据由调用者独立维护。 */
-NAUTILUS_API nautilus_error nautilus_motion_scene_create(double radius,double gravity,
+/* 地形按固定经纬网格传入，形状单位为米。重力和体型统一由对应版本的规则提供。场景和所有输入数据由调用者独立维护。 */
+NAUTILUS_API nautilus_error nautilus_motion_scene_create(double radius,
     const nautilus_terrain_sample* terrain,uint32_t terrain_count,
     const nautilus_motion_obstacle* scenery,uint32_t scenery_count,
     const nautilus_motion_obstacle* resources,uint32_t resource_count,nautilus_motion_scene** out);
@@ -292,6 +292,7 @@ typedef struct nautilus_actor_combat_frame {
     uint32_t primary_gear,primary_binding,secondary_gear,secondary_binding; // 两个输入通道的权威来源及能力类型
     char guard_animation[48],aim_animation[48],switch_animation[48]; // 配置决定表现；蓄力动画使用 animation 字段
     nautilus_vec3 action_direction; /* 世界单位方向，零表示原动画 */
+    uint32_t combo_step,buffered,heavy; /* 连段序号、后续攻击已缓冲、重击标志，均取动作系统当前值 */
 } nautilus_actor_combat_frame;
 NAUTILUS_API nautilus_error nautilus_motion_scene_actor_frame(nautilus_motion_scene*,nautilus_motion_state*,nautilus_actor_combat_frame*);
 NAUTILUS_API nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene*,

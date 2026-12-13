@@ -110,7 +110,8 @@ bool SurfaceScene::retire_actor(ActorRuntime& actor)noexcept{
         auto& ai=other.ai;
         const bool targeted=ai.target_id==actor_id||action.innate_target==actor_id||
             (other.combat&&(other.combat->melee_target_.value_or(0)==actor_id||
-             other.combat->attack_press_target_==actor_id||other.combat->projectile_target_==actor_id));
+             other.combat->attack_press_target_==actor_id||other.combat->attack_released_target_==actor_id||
+             other.combat->projectile_target_==actor_id));
         if(targeted){action_system_.clear_actor_actions(other);ai.target_id=0;ai.goal_valid=false;}
         if(ai.pursuit.sight.target()==actor_id)ai.pursuit={};
         if(ai.follow==actor_id||ai.observed_player==actor_id){ai.follow=ai.observed_player=0;ai.goal_valid=false;}

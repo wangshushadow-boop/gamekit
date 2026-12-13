@@ -1,5 +1,6 @@
 #include "building_ids.hpp"
 #include "character_checks.hpp"
+#include "nautilus/surface/actor_snapshot.hpp"
 #include "nautilus/surface/spatial_rules.hpp"
 #include "local_game.hpp"
 #include "nautilus/ecs/systems/actor_simulation.hpp"
@@ -40,12 +41,12 @@ struct Comparison {
         const auto original=resources[0].id;
         for(auto bad:{EntityId{0},resources[1].id,max_entity_id+1}){
             resources[0].id=bad;
-            check(nautilus_motion_scene_create(cfg.radius,cfg.gravity,game->terrain().data(),uint32_t(game->terrain().size()),
+            check(nautilus_motion_scene_create(cfg.radius,game->terrain().data(),uint32_t(game->terrain().size()),
                   scenery.data(),uint32_t(scenery.size()),resources.data(),uint32_t(resources.size()),&raw)==NAUTILUS_INVALID_ARGUMENT&&!raw,
                   "reject invalid or duplicate resource identity");
         }
         resources[0].id=original;
-        check(nautilus_motion_scene_create(cfg.radius,cfg.gravity,game->terrain().data(),uint32_t(game->terrain().size()),
+        check(nautilus_motion_scene_create(cfg.radius,game->terrain().data(),uint32_t(game->terrain().size()),
               scenery.data(),uint32_t(scenery.size()),resources.data(),uint32_t(resources.size()),&raw)==NAUTILUS_OK,"create scene");
         scene.reset(raw);
         const auto snapshot=game->player_view(session,false)->actor_simulation;
@@ -118,7 +119,11 @@ struct Comparison {
         }
         const auto combat=game->attack_state();
         check(combat.stage==predicted_combat.stage&&combat.serial==predicted_combat.serial&&
+              combat.combo_step==predicted_combat.combo_step&&combat.buffered==predicted_combat.buffered&&
+              combat.heavy==predicted_combat.heavy&&combat.gear==predicted_combat.gear&&
+              std::string_view(combat.animation)==predicted_combat.animation&&
               std::abs(combat.elapsed_s-predicted_combat.elapsed_s)<.00001&&
+              std::abs(combat.attack_prepare_fraction-predicted_combat.prepare)<.00001&&
               std::abs(combat.attack_charge_phase-predicted_combat.charge)<.00001,"shared attack state mismatch");
         const bool active=predicted.dodge_command&&predicted.dodge_elapsed_s+1e-9<predicted.dodge_duration_s;
         check(bool(a.state.dodge_command)==active,"dodge activity mismatch");
@@ -129,7 +134,7 @@ struct Comparison {
     }
     void restore(){
         const auto snapshot=game->player_view(session,false)->actor_simulation;
-        check(nautilus_motion_scene_restore_actor(scene.get(),1,snapshot.c_str())==NAUTILUS_OK,"restore during approach");
+        check(nautilus_motion_scene_restore_actor(scene.get(),1,snapshot.c_str())==NAUTILUS_OK,"restore actor during action");
     }
     void walk(Vec3 direction,int n){while(n--)step(direction,direction);}
     void idle(int n){while(n--)step();}
@@ -138,6 +143,90 @@ struct Comparison {
                  <<total_us/steps<<" us, "<<steps<<" samples\n";
     }
 };
+void check_combo(Comparison& c){
+    // 第一击已松开，下一击还按着。以此权威帧为起点，整段重放不得重复消费输入。
+    c.step({},{},0,NAUTILUS_ATTACK_PRESS,UINT64_MAX);
+    c.step({},{},0,NAUTILUS_ATTACK_RELEASE);
+    c.step({},{},0,NAUTILUS_ATTACK_PRESS);
+    check(c.predicted_combat.stage==NAUTILUS_ATTACK_PREPARE,"second press interrupted preparation");
+    const auto confirmed=c.game->player_view(c.session,false)->actor_simulation;
+    struct Tick {uint32_t action;uint64_t target;nautilus_actor_combat_frame frame;};
+    std::vector<Tick> history;
+    const auto step=[&](uint32_t action=0,uint64_t target=0){
+        c.step({},{},0,action,target);
+        history.push_back({action,target,c.predicted_combat});
+    };
+    step(NAUTILUS_ATTACK_RELEASE);
+    check(c.predicted_combat.buffered&&c.predicted_combat.combo_step==1,"early second release buffered");
+    step(NAUTILUS_PRIMARY_ACTION,UINT64_MAX);
+    const auto rejected=c.game->player_view(c.session,false)->action_results;
+    check(rejected.size()==1&&rejected.front().decision==NAUTILUS_ACTION_REJECTED,"occupied buffer rejects duplicate");
+    for(uint32_t next:{2u,3u}){
+        for(int n=0;n<60&&c.predicted_combat.combo_step!=next;++n)step();
+        check(c.predicted_combat.combo_step==next&&!c.predicted_combat.buffered&&
+              c.predicted_combat.stage==NAUTILUS_ATTACK_WINDUP,"buffered attack starts once");
+        if(next==2){
+            step(NAUTILUS_PRIMARY_ACTION,UINT64_MAX);
+            check(c.predicted_combat.buffered,"queue third strike");
+            c.restore();
+        }
+    }
+    for(int n=0;n<60&&c.predicted_combat.stage;++n)step();
+    check(!c.predicted_combat.stage&&!c.predicted_combat.buffered,"combo ends without extra strike");
+    const auto authority=c.game->player_view(c.session,false)->actor_simulation;
+    for(int replay=0;replay<2;++replay){
+        check(nautilus_motion_scene_restore_actor(c.scene.get(),1,confirmed.c_str())==NAUTILUS_OK,"rewind early combo");
+        for(const auto& tick:history){
+            check(nautilus_motion_scene_actor_input(c.scene.get(),{},{},0,tick.action,tick.target,0,1)==NAUTILUS_OK,"replay combo input");
+            nautilus_motion_state motion{};
+            nautilus_actor_combat_frame actual{};
+            check(nautilus_motion_scene_actor_step(c.scene.get(),&motion,&actual)==NAUTILUS_OK,"replay combo step");
+            const auto& expected=tick.frame;
+            check(actual.stage==expected.stage&&actual.serial==expected.serial&&actual.elapsed_s==expected.elapsed_s&&
+                  actual.combo_step==expected.combo_step&&actual.buffered==expected.buffered&&actual.heavy==expected.heavy&&
+                  std::string_view(actual.animation)==expected.animation,"combo diverged on replay");
+        }
+    }
+    check(c.game->player_view(c.session,false)->actor_simulation==authority,"combo replay mutated authority");
+    // 前半段闪避必须同时取消攻击和缓冲。恢复后不得再启动旧连段。
+    c.step({},{},0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX);
+    c.step({},{},0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX);
+    check(c.predicted_combat.buffered,"interrupt fixture has queued attack");
+    c.step({},{},0,NAUTILUS_STEP_EVADE);
+    check(c.predicted.dodge_command==NAUTILUS_STEP_EVADE&&!c.predicted_combat.stage&&!c.predicted_combat.buffered,"evade interrupts combo");
+    c.restore();
+    c.idle(45);
+    check(!c.predicted_combat.stage&&!c.predicted_combat.buffered,"interrupted combo stays cancelled");
+    std::cout<<"three-hit combo, two replays of "<<history.size()<<" ticks, evade interrupt OK\n";
+}
+void check_equipment(Comparison& c){
+    uint64_t tool=0;
+    for(const auto& item:c.game->player_inventory().items)if(std::string_view(item.definition_id)=="nautilus_tool")tool=item.id;
+    check(tool&&c.game->switch_player_item(c.session,++c.sequence,tool)==NAUTILUS_OK,"queue tool");
+    check(nautilus_motion_scene_actor_input(c.scene.get(),{},{},0,0,0,tool,0)==NAUTILUS_OK,"predict tool");
+    std::vector<nautilus_actor_combat_frame> rows(c.game->combat_actor_count());
+    for(int tick=0;tick<20;++tick){
+        c.step();
+        c.game->read_combat_actors(rows);
+        const auto row=std::find_if(rows.begin(),rows.end(),[&](const auto& r){return r.id==c.predicted_combat.id;});
+        check(row!=rows.end()&&row->switch_phase==c.predicted_combat.switch_phase&&
+              row->gears[NAUTILUS_SLOT_MAIN_HAND]==c.predicted_combat.gears[NAUTILUS_SLOT_MAIN_HAND],"switch midpoint mismatch");
+        if(tick==3)c.restore();
+    }
+    check(c.predicted_combat.switch_phase<0&&c.predicted_combat.gears[NAUTILUS_SLOT_MAIN_HAND]==NAUTILUS_GEAR_TOOL+1,"tool equipped");
+    c.step({},{},0,NAUTILUS_PRIMARY_ACTION,UINT64_MAX);
+    check(c.predicted_combat.gear==NAUTILUS_GEAR_TOOL+1,"attack uses new item");
+    c.idle(35);
+    const auto before=c.game->inventory_revision();
+    constexpr uint64_t missing=123456789;
+    check(nautilus_motion_scene_actor_input(c.scene.get(),{},{},0,0,0,missing,0)==NAUTILUS_OK,"queue unknown equipment");
+    c.step();
+    nautilus_action_result result{};
+    uint32_t count=0;
+    check(nautilus_motion_scene_actor_results(c.scene.get(),&result,1,&count)==NAUTILUS_OK&&count==1&&
+          result.target==missing&&result.decision==NAUTILUS_ACTION_PENDING&&c.predicted_combat.switch_phase<0&&
+          c.game->inventory_revision()==before,"unknown equipment awaits authority");
+}
 void check_building_collision(LocalGame& home,const char* root){
     // 建筑变化和台阶使用正式场景，不再构造另一份假的权威世界。
     home.grant_starter_items();
@@ -216,7 +305,10 @@ int main(int argc,char** argv){
     attack.step({}, {},0,NAUTILUS_ATTACK_PRESS,UINT64_MAX);
     check(attack.predicted_combat.stage==NAUTILUS_ATTACK_PREPARE,"attack prepare");
     attack.idle(35);
+    check(attack.predicted_combat.heavy,"charged preview");
+    attack.restore();
     attack.step({}, {},0,NAUTILUS_ATTACK_RELEASE);
+    check(attack.predicted_combat.heavy,"charged strike");
     attack.idle(70);
     check(attack.predicted_combat.stage==NAUTILUS_ATTACK_IDLE,"attack finished");
     // 完整命令必须进入两端固定步；权威拒绝未知实例，预测返回待确认，均不启动动作。
@@ -230,6 +322,8 @@ int main(int argc,char** argv){
     const auto confirmed=combat->player_view(attack.session,false)->action_results;
     check(confirmed.size()==1&&confirmed[0].target==unknown&&confirmed[0].decision==NAUTILUS_ACTION_REJECTED,"authority rejects unknown instance");
     check(attack.predicted_combat.stage==NAUTILUS_ATTACK_IDLE,"unknown command polluted action");
+    check_combo(attack);
+    check_equipment(attack);
     attack.report("shared action lifecycle");
     // 确定性敌对场景：锁定真实敌人，使用正式服务器与 C ABI 预测各自的 Jolt 世界。
     LocalGame duel(argv[2],42);duel.grant_starter_items();
@@ -274,7 +368,21 @@ int main(int argc,char** argv){
     check(approach.predicted_combat.stage==NAUTILUS_ATTACK_APPROACH,"locked target enters approach");
     check(dist(start,approach.foot)>.001,"approach actually moves");
     approach.restore();
-    approach.idle(3);
+    approach.step({},{},0,NAUTILUS_ATTACK_RELEASE);
+    approach.step({},{},0,NAUTILUS_ATTACK_PRESS,UINT64_MAX);
+    // 下一击选择原地挥击，不能把仍在接敌的第一击改成无目标攻击。
+    AbilitySystem abilities;abilities.load(argv[2]);
+    WeaponSystem weapons;weapons.load(argv[2],abilities);
+    const auto geometry=CombatGeometry::load(argv[2]);
+    const SurfacePredictionRules rules{approach.cfg,weapons,abilities,geometry,load_action_policies(argv[2]),load_status_rules(argv[2]),{}};
+    auto state=decode_surface_actor_snapshot(relocated->player_view(approach.session,false)->actor_simulation,rules);
+    check(state&&state->actor.combat->attack_press_target_==UINT64_MAX&&
+          state->actor.combat->preparation_target()==enemy.id,"released target survives second press and restore");
+    state->actor.combat->attack_released_target_=max_entity_id+1;
+    check(!state->valid(),"reject invalid released target");
+    approach.restore();
+    approach.step({},{},0,NAUTILUS_ATTACK_RELEASE);
+    check(approach.predicted_combat.buffered,"second input buffered while approaching");
     approach.report("locked target approach and restore");
     // 延迟可靠动作不得把已提交的连续运动覆盖。
     check(g->submit_player(c.session,++c.sequence,{0,0,-1},{0,0,-1},0,0)==NAUTILUS_OK,"new movement");

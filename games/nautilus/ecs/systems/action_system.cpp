@@ -13,7 +13,8 @@ namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 }
 nautilus_error ActionSystem::queue_switch(ActorRuntime& actor,uint64_t item){
-    if(!equipment_.switch_slot(actor,item))return NAUTILUS_DENIED;
+    if(!equipment_.switch_slot(actor,item)&&
+       !(item&&ctx_.world_.partial_world&&!ctx_.access_.item_gear(actor.id,item)))return NAUTILUS_DENIED;
     if(!actor.control||!actor.combat)return NAUTILUS_DENIED;
     return ActorInputController::submit_motion(actor,{}, {},0,actor_switch_command,item,false);
 }
@@ -71,13 +72,12 @@ ActionRequestResult ActionSystem::request_ability(const AbilityRequest& request)
         ctx_.effects_.gather(ctx_.effects_.user,actor.id,*resource);
         return true;
     }
-    const auto target=target_admission(request);
-    if(!target)return target;
     if(queries_.entry_attack(actor,request.intent==AbilityIntent::activate&&request.heavy,request.channel)){
         if(!actor.combat)return false;
         if(request.intent==AbilityIntent::press)return abilities_.attack_press(actor,request.target,request.channel);
         return abilities_.primary_action(actor,request.target,request.heavy,request.channel);
     }
+    if(const auto target=target_admission(request);!target)return target;
     return request.intent==AbilityIntent::activate&&request.channel==InputChannel::primary&&!request.heavy&&
         !queries_.preferred_attack_gear(actor)&&abilities_.start_innate(request);
 }
@@ -151,7 +151,7 @@ bool ActionSystem::prepare_weapon(ActorRuntime& actor,bool approaching){
     const auto missing=[&](ActorId target){return target&&target!=UINT64_MAX&&
         (!ctx_.world_.target||!ctx_.world_.target(ctx_.world_.user,actor,target));};
     if(ctx_.world_.partial_world&&((active.kind==AbilityKind::projectile&&!c.effect_started_&&missing(active.target))||
-       (preparing_attack(actor)&&missing(c.attack_press_target_))))return true;
+       (preparing_attack(actor)&&missing(c.preparation_target()))))return true;
     return approaching;
 }
 MotionIntent ActionSystem::prepare_motion(ActorRuntime& actor,double dt,double walk_speed,double environment_scale,bool projectile){
@@ -232,7 +232,11 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
         switch(action.kind){
             case NAUTILUS_JUMP:result=locomotion_.jump(actor);break;
             case NAUTILUS_JUMP_PRESS:result=locomotion_.press_jump(actor);break;
-            case actor_switch_command:result=equipment_.request_switch(actor,action.locked_id);break;
+            case actor_switch_command:
+                if(ctx_.world_.partial_world&&!ctx_.access_.item_gear(actor.id,action.locked_id))
+                    result=ActionRequestStatus::awaiting_authority;
+                else result=equipment_.request_switch(actor,action.locked_id);
+                break;
             case NAUTILUS_QUICKSLOT_1:case NAUTILUS_QUICKSLOT_2:case NAUTILUS_QUICKSLOT_3:case NAUTILUS_QUICKSLOT_4:
                 result=select_quickslot(actor,action.kind-NAUTILUS_QUICKSLOT_1);break;
             default:

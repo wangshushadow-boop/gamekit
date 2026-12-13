@@ -38,7 +38,7 @@ bool read_slot(std::istream& in,StateController::SlotSnapshot& slot,ActorId id){
        !read_optional(in,c.dodge_direction))return false;
     return true;
 }
-constexpr uint32_t actor_snapshot_version=9;
+constexpr uint32_t actor_snapshot_version=10;
 
 // 快照传计时和实例标识。策略与标签由本机同版规则还原，不能由对端指定。
 bool write_effects(std::ostream& out,const gamekit::status_effect::EffectSet& effects){
@@ -97,7 +97,7 @@ std::string encode_surface_actor_snapshot(const ActorRuntime& actor,const Action
     write_vec(o,push.push_direction);
     const auto state=actor.action.state.snapshot();write_slot(o,state.body);write_slot(o,state.equipment);
     o<<actor.attack_motion.remaining_m<<' '<<c.attack_input_held_<<' '<<c.attack_release_pending_<<' '
-     <<c.attack_hold_s_<<' '<<c.attack_released_hold_s_<<' '<<c.attack_press_target_<<' '
+     <<c.attack_hold_s_<<' '<<c.attack_released_hold_s_<<' '<<c.attack_press_target_<<' '<<c.attack_released_target_<<' '
      <<c.attack_windup_<<' '<<c.attack_active_<<' '<<c.attack_recovery_<<' '
      <<c.attack_gear_<<' '<<c.switch_gear_<<' '<<unsigned(c.attack_channel_)<<' '<<unsigned(c.attack_input_channel_)<<' '
      <<c.attack_item_<<' '<<c.attack_input_item_<<' '<<c.attack_heavy_<<' '<<c.attack_counter_<<' '
@@ -162,7 +162,7 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     a.action.state.configure(rules.groups);if(!a.action.state.restore(state))return {};
     unsigned channel=0,input_channel=0,sustained=0;std::string action;
     if(!(in>>a.attack_motion.remaining_m>>c.attack_input_held_>>c.attack_release_pending_>>c.attack_hold_s_>>
-         c.attack_released_hold_s_>>c.attack_press_target_>>c.attack_windup_>>c.attack_active_>>c.attack_recovery_>>
+         c.attack_released_hold_s_>>c.attack_press_target_>>c.attack_released_target_>>c.attack_windup_>>c.attack_active_>>c.attack_recovery_>>
          c.attack_gear_>>c.switch_gear_>>channel>>input_channel>>c.attack_item_>>c.attack_input_item_>>
          c.attack_heavy_>>c.attack_counter_>>c.combo_step_>>c.stamina_regen_delay_>>c.counter_left_>>
          c.attack_damage_scale_>>c.attack_impact_scale_>>c.projectile_charge_>>std::quoted(action))||
@@ -219,6 +219,7 @@ nautilus_actor_combat_frame sample_surface_actor_combat(const ActorRuntime& a,co
     row.switch_phase=actions.switch_phase(a);
     row.elapsed_s=state.elapsed_s;row.duration_s=state.duration_s;row.windup_s=state.windup_s;row.active_s=state.active_s;
     row.charge=state.attack_charge_phase;row.prepare=state.attack_prepare_fraction;row.jump=state.jump_charge_phase;
+    row.combo_step=state.combo_step;row.buffered=state.buffered;row.heavy=state.heavy;
     row.evade_direction=state.evade_direction;row.gear=state.gear;row.moving=a.control->walk_!=0||state.stage==NAUTILUS_ATTACK_APPROACH;
     for(uint32_t i=0;i<NAUTILUS_SLOT_COUNT;++i)row.gears[i]=actions.worn(a,i);
     std::copy(std::begin(state.animation),std::end(state.animation),row.animation);

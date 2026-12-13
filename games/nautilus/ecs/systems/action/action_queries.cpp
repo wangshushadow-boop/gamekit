@@ -176,7 +176,7 @@ AbilityOptions ActionQueries::ability_options(const ActorRuntime& actor,uint64_t
         const auto& c=*actor.combat;
         result.holding=c.attack_input_held_;result.awaiting_commit=c.attack_release_pending_;
         result.held_channel=c.attack_input_channel_;result.held_item=c.attack_input_item_;
-        result.held_target=c.attack_press_target_;result.held_s=c.attack_hold_s_;
+        result.held_target=c.preparation_target();result.held_s=preparation_hold(actor);
         result.held_range_m=ctx_.weapon_system_.range(c.attack_gear_);
     }
     auto tags=actor_tags(actor);

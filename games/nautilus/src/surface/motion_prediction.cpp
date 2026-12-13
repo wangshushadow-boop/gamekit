@@ -151,13 +151,13 @@ template<class T,class Check>bool valid_rows(const T* rows,uint32_t n,Check chec
 extern "C" {
 uint32_t nautilus_motion_available(void){return 1;}
 double nautilus_motion_step_seconds(void){return motion_step_s;}
-nautilus_error nautilus_motion_scene_create(double radius,double gravity,
+nautilus_error nautilus_motion_scene_create(double radius,
     const nautilus_terrain_sample* terrain,uint32_t count,
     const nautilus_motion_obstacle* scenery,uint32_t ns,
     const nautilus_motion_obstacle* resources,uint32_t nr,nautilus_motion_scene** out){
     if(!out)return NAUTILUS_INVALID_ARGUMENT;
     *out=nullptr;
-    if(!positive(radius)||!positive(gravity)||count!=NAUTILUS_TERRAIN_WIDTH*NAUTILUS_TERRAIN_HEIGHT||
+    if(!positive(radius)||count!=NAUTILUS_TERRAIN_WIDTH*NAUTILUS_TERRAIN_HEIGHT||
        !valid_rows(terrain,count,[](const auto& s){return std::isfinite(s.height_m);})||
        ns>100000||nr>100000||!valid_rows(scenery,ns,obstacle)||!valid_rows(resources,nr,obstacle))return NAUTILUS_INVALID_ARGUMENT;
     try{

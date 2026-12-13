@@ -164,7 +164,7 @@ inline void snapshot(Projection& out,SurfaceScene& g,const SurfaceScene::LocalVi
                 FIELD(id);FIELD(world_origin);FIELD(height_m);FIELD(stance);FIELD(dodge_phase);FIELD(moving);
                 FIELD(flags);FIELD(stage);FIELD(gear);FIELD(elapsed_s);FIELD(duration_s);FIELD(windup_s);
                 FIELD(active_s);FIELD(charge);FIELD(prepare);FIELD(jump);FIELD(evade_direction);
-                FIELD(serial);FIELD(action_direction);FIELD(pose_phase);FIELD(guard_phase);FIELD(guard_gear);
+                FIELD(serial);FIELD(combo_step);FIELD(buffered);FIELD(heavy);FIELD(action_direction);FIELD(pose_phase);FIELD(guard_phase);FIELD(guard_gear);
                 FIELD(primary_gear);FIELD(primary_binding);FIELD(secondary_gear);FIELD(secondary_binding);FIELD(switch_phase);
                 FIELD(animation);FIELD(guard_animation);FIELD(aim_animation);FIELD(switch_animation);
 #undef FIELD

@@ -18,6 +18,12 @@ bool valid_body(const MotionBodyState& body) noexcept {
 bool ActorPredictionState::valid()const{
     if(!actor.id||actor.id>max_entity_id||!actor.player_controlled()||actor.character||
        !actor.control||!actor.combat||!valid_body(actor))return false;
+    const auto& combat=*actor.combat;
+    const auto valid_target=[&](ActorId id){return id==UINT64_MAX||(id<=max_entity_id&&id!=actor.id);};
+    if(!valid_target(combat.attack_press_target_)||!valid_target(combat.attack_released_target_)||
+       (!combat.attack_input_held_&&combat.attack_press_target_)||
+       (!combat.attack_release_pending_&&combat.attack_released_target_)||
+       (combat.attack_release_pending_&&actor.action.state.body().id()!=NAUTILUS_ATTACK_PRESS))return false;
     const auto nonnegative=[](float value){return std::isfinite(value)&&value>=0;};
     if(!nonnegative(facts.stamina)||!nonnegative(facts.max_stamina)||facts.stamina>facts.max_stamina+.001||
        !nonnegative(facts.movement_speed_mps)||items.size()>4096)return false;
@@ -116,8 +122,16 @@ ActionAccess ActorPrediction::access(){
                 const auto row=std::find_if(items_.begin(),items_.end(),[&](const auto& x){return x.gear==gear+1;});
                 return row==items_.end()?uint32_t(NAUTILUS_SLOT_COUNT):row->slot;
             },
-            // 换装真正提交及世界效果仍只由权威执行。
-            [](ActorId,uint64_t,int32_t)->nautilus_error{return NAUTILUS_NOT_READY;},
+            // 只投影已知物品的穿戴槽，不提交库存交易或属性变更。
+            [this](ActorId id,uint64_t item,int32_t slot)->nautilus_error{
+                if(id!=actor().id||(slot!=NAUTILUS_SLOT_MAIN_HAND&&slot!=NAUTILUS_SLOT_OFF_HAND))return NAUTILUS_DENIED;
+                const auto row=std::find_if(items_.begin(),items_.end(),[&](const auto& x){return x.id==item;});
+                if(row==items_.end())return NAUTILUS_NOT_READY;
+                if(row->slot!=static_cast<uint32_t>(slot))return NAUTILUS_DENIED;
+                worn_items_[row->slot]=item;
+                worn_gears_[row->slot]=row->gear;
+                return NAUTILUS_OK;
+            },
             [this](ActorId source,ActorId target)->std::optional<bool>{
                 if(source!=actor().id||!facts_.alive)return false;
                 const auto t=targets_.find(target);

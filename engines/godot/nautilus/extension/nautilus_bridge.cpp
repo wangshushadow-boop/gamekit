@@ -86,7 +86,7 @@ class NautilusBridge : public RefCounted {
     }
 protected:
     static void _bind_methods() {
-        ClassDB::bind_method(D_METHOD("motion_scene_start","radius","gravity","terrain","scenery","resources"),&NautilusBridge::motion_scene_start);
+        ClassDB::bind_method(D_METHOD("motion_scene_start","radius","terrain","scenery","resources"),&NautilusBridge::motion_scene_start);
         ClassDB::bind_method(D_METHOD("motion_scene_update","buildings","actors","resources"),&NautilusBridge::motion_scene_update);
         ClassDB::bind_method(D_METHOD("motion_scene_load_rules","root","revision"),&NautilusBridge::motion_scene_load_rules);
         ClassDB::bind_method(D_METHOD("motion_scene_restore_actor","revision","snapshot"),&NautilusBridge::motion_scene_restore_actor);
@@ -158,7 +158,7 @@ public:
         }
         return true;
     }
-    int motion_scene_start(double radius,double gravity,const Array& terrain,const Array& scenery,const Array& resources){
+    int motion_scene_start(double radius,const Array& terrain,const Array& scenery,const Array& resources){
         std::vector<nautilus_terrain_sample> samples;
         samples.reserve(terrain.size());
         for(int i=0;i<terrain.size();++i){
@@ -168,7 +168,7 @@ public:
         std::vector<nautilus_motion_obstacle> statics,nodes;
         if(!read_obstacles(scenery,statics,3)||!read_obstacles(resources,nodes,4))return NAUTILUS_INVALID_ARGUMENT;
         nautilus_motion_scene* next=nullptr;
-        const auto result=nautilus_motion_scene_create(radius,gravity,samples.data(),uint32_t(samples.size()),
+        const auto result=nautilus_motion_scene_create(radius,samples.data(),uint32_t(samples.size()),
             statics.data(),uint32_t(statics.size()),nodes.data(),uint32_t(nodes.size()),&next);
         if(result==NAUTILUS_OK){nautilus_motion_scene_destroy(prediction_scene);prediction_scene=next;}
         return result;
@@ -220,7 +220,7 @@ public:
         FIELD(stance);FIELD(stage);FIELD(flags);FIELD(gear);FIELD(moving);FIELD(dodge_phase);FIELD(switch_phase);
         FIELD(elapsed_s);FIELD(duration_s);FIELD(windup_s);FIELD(active_s);FIELD(charge);FIELD(prepare);FIELD(jump);
         FIELD(pose_phase);FIELD(guard_phase);FIELD(guard_gear);FIELD(primary_gear);FIELD(primary_binding);
-        FIELD(secondary_gear);FIELD(secondary_binding);
+        FIELD(secondary_gear);FIELD(secondary_binding);FIELD(combo_step);FIELD(buffered);FIELD(heavy);
 #undef FIELD
         combat["animation"]=String::utf8(f.animation);combat["guard_animation"]=String::utf8(f.guard_animation);
         combat["aim_animation"]=String::utf8(f.aim_animation);combat["switch_animation"]=String::utf8(f.switch_animation);
@@ -404,6 +404,7 @@ public:
             Dictionary actor,attack,quick;Array equipped_visuals;
             actor["height"]=x.height_m;actor["stance"]=x.stance;actor["dodge_phase"]=x.dodge_phase;actor["moving"]=bool(x.moving);
             actor["bow_aim"]=bool(x.flags&NAUTILUS_INPUT_BOW_AIM);
+            attack["combo_step"]=x.combo_step;attack["buffered"]=bool(x.buffered);attack["heavy"]=bool(x.heavy);
             attack["stage"]=x.stage;attack["gear"]=x.gear;attack["elapsed_s"]=x.elapsed_s;attack["duration_s"]=x.duration_s;
             attack["windup_s"]=x.windup_s;attack["active_s"]=x.active_s;attack["attack_charge_phase"]=x.charge;
             attack["attack_prepare_fraction"]=x.prepare;attack["jump_charge_phase"]=x.jump;attack["evade_direction"]=vec(x.evade_direction);

@@ -66,7 +66,8 @@ NpcEffects SurfaceScene::npc_effects() noexcept{
             const auto& g=*static_cast<SurfaceScene*>(user);
             if(id==g.focus_actor_||g.combat_executor_.arrow_count()!=0)return true;
             for(const auto& actor:g.actors_)if(actor.player_controlled()&&actor.combat&&
-                (id==actor.combat->melee_target_.value_or(0)||id==actor.combat->attack_press_target_))return true;
+                (id==actor.combat->melee_target_.value_or(0)||id==actor.combat->attack_press_target_||
+                 id==actor.combat->attack_released_target_))return true;
             return false;
         },
         [](void* u,const AbilityRequest& request){return bool(static_cast<SurfaceScene*>(u)->action_system_.request_ability(request));},

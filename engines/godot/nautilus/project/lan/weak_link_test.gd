@@ -84,7 +84,8 @@ func check_native_prediction()->bool:
 	if int(track.prediction_state.combat.stage)==0:return false
 	track.input(5,Vector3.ZERO,Vector3.ZERO,0,.22,23)
 	track.display(.34)
-	if int(track.prediction_state.combat.stage)==0:return false
+	var combat:Dictionary=track.prediction_state.combat
+	if int(combat.stage)==0 or int(combat.combo_step)!=1 or bool(combat.buffered) or bool(combat.heavy):return false
 	# 模拟最后一个瞄准包丢失。过期只终止预测，不提高确认序号。
 	track.aim(6,origin,Vector3.FORWARD,.34)
 	if not track.confirm(id,origin,5,5,0,18,.68,snapshot,1):return false

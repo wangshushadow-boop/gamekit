@@ -44,7 +44,7 @@ func reset_prediction()->void:
 
 func configure(map:Dictionary,preserve_inputs:bool=false,root:String="",revision:int=0)->bool:
 	var next_predictor:=NautilusBridge.new()
-	if next_predictor.motion_scene_start(float(map.radius),float(map.gravity),map.terrain,map.scenery,map.resources)!=0:return false
+	if next_predictor.motion_scene_start(float(map.radius),map.terrain,map.scenery,map.resources)!=0:return false
 	if revision>0 and next_predictor.motion_scene_load_rules(root,revision)!=0:return false
 	var old_pending:=pending.duplicate(true)
 	var old_actor:=actor_id

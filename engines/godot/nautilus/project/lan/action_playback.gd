@@ -18,7 +18,7 @@ func remote_frame(sample:Dictionary,current:Dictionary,render_tick:float)->Dicti
 	# 实例或阶段变化只在相应服务端采样时刻生效；同一实例可插值纯动画进度。
 	f=before.duplicate(true)
 	var next:Dictionary=sample.fighter
-	if f.attack.serial==next.attack.serial and f.attack.animation==next.attack.animation and f.attack.stage==next.attack.stage:
+	if f.attack.serial==next.attack.serial and f.attack.combo_step==next.attack.combo_step and f.attack.animation==next.attack.animation and f.attack.stage==next.attack.stage:
 		for key in ["pose_phase","attack_charge_phase","jump_charge_phase"]:
 			f.attack[key]=lerpf(float(f.attack[key]),float(next.attack[key]),t)
 	if f.stance==next.stance and f.dodge_phase>=0 and next.dodge_phase>=f.dodge_phase:
@@ -43,6 +43,7 @@ func draw(frame,_dt:float,now:float,motion_tracks:Dictionary={})->Dictionary:
 			# 预测只替换表现，库存、真实体力、生命与物品实例仍取权威帧。
 			var bar:Dictionary=current.quickbar.duplicate(true)
 			bar.phase=f.quickbar.phase
+			bar.held_info=f.quickbar.held_info
 			f.quickbar=bar
 			f.walk_direction=current.get("walk_direction",0)
 			rendered.attack=f.attack

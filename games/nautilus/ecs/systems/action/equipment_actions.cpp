@@ -37,7 +37,7 @@ void EquipmentActions::update_switch(ActorRuntime& actor,double dt) {
         const auto slot=gear?static_cast<int32_t>(ctx_.access_.gear_slot(gear-1)):-1;
         const auto result=slot<0?NAUTILUS_DENIED:item==ctx_.access_.worn_item(actor.id,static_cast<uint32_t>(slot))?
             NAUTILUS_OK:ctx_.access_.equip(actor.id,item,slot);
-        // 预测没有资产提交权。未知结果在提交边界等待权威快照，不自行改变装备。
+        // 投影事实不足时停在提交边界，等待权威快照。
         if(result==NAUTILUS_NOT_READY){
             if(!actor.action.state.rewind(ActionGroup::equipment, before))throw std::logic_error("换装动作实例已改变");
             report_action(actor,{actor_switch_command,item,{},actor.id},ActionRequestStatus::awaiting_authority,NAUTILUS_ACTION_COMMIT);

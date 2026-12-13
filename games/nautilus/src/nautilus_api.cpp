@@ -54,7 +54,7 @@ nautilus_error construction_result(uint32_t message){
 static_assert(sizeof(nautilus_scenery)==40 && offsetof(nautilus_scenery,radius_m)==24);
 static_assert(sizeof(nautilus_gear_info)==352 && offsetof(nautilus_gear_info,definition_id)==20 && offsetof(nautilus_gear_info,blade)==276);
 static_assert(sizeof(nautilus_instance_quickbar)==64 && offsetof(nautilus_instance_quickbar,phase)==48);
-static_assert(sizeof(nautilus_actor_combat_frame)==448 && offsetof(nautilus_actor_combat_frame,stance)==112 && offsetof(nautilus_actor_combat_frame,animation)==160 && offsetof(nautilus_actor_combat_frame,pose_phase)==216);
+static_assert(sizeof(nautilus_actor_combat_frame)==464 && offsetof(nautilus_actor_combat_frame,stance)==112 && offsetof(nautilus_actor_combat_frame,animation)==160 && offsetof(nautilus_actor_combat_frame,pose_phase)==216);
 static_assert(sizeof(nautilus_pose_sample_request)==160 && offsetof(nautilus_pose_sample_request,animation)==88 && sizeof(nautilus_socket_frame)==96);
 extern "C" {
 nautilus_error nautilus_get_hurt_bodies(const nautilus_context* c,nautilus_hurt_body* out,uint32_t capacity){

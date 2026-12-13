@@ -25,6 +25,7 @@ func combat(x:Dictionary)->Dictionary:
 	var gear:Dictionary=catalog.gear_info(int(x.gear))
 	var attack:Dictionary={
 		"stage":int(x.stage),"gear":int(x.gear),"serial":int(x.serial),"pose_phase":x.pose_phase,
+		"combo_step":int(x.combo_step),"buffered":bool(x.buffered),"heavy":bool(x.heavy),
 		"elapsed_s":x.elapsed_s,"duration_s":x.duration_s,"windup_s":x.windup_s,"active_s":x.active_s,
 		"attack_charge_phase":x.charge,"attack_prepare_fraction":x.prepare,"jump_charge_phase":x.jump,
 		"evade_direction":vec(x.evade_direction),"animation":x.animation,
