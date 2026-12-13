@@ -52,7 +52,19 @@
 
 最后一个参数为 1 时仅校验，0 时应用。定义路径最外层方括号按 ID 定位，包括整数 ID。嵌套序列可以用从零开始的位置，例如 `definitions.loot[explorer_supply].entries[0].quantity`。显式覆盖继承字段后，该字段不再跟随父模板，删除覆盖需重新提交源文件。其他字段继续继承。
 
-[联机服务端](../server/live_rules.hpp)只接受管理员调参。支持整份文件或源文档标量路径，例如 `config/definitions/actors/monsters.yaml#definitions[wildlife_base].attributes.max_health`。原始请求上限 96 KiB。客户端收到带版本的完整变更文档，迟加入玩家接收当前全套规则。Godot 面板从包内递归发现配置。运行时提交不会改写仓库文件。
+## 网页配置管理 W0–W7
+
+[独立网页工具](../../../tools/config-editor/README.md)统一管理游戏规则、对象定义和两端表现。Windows 开发机双击[启动脚本](../../../scripts/run_nautilus_config.cmd)。游戏内不再提供开发调参窗口。普通玩家的个人按键设置仍由客户端保存。
+
+| 阶段 | 职责与入口 |
+| --- | --- |
+| W0–W1 | [目录和生效提示](../../../tools/config-editor/catalog.py)、[字段、引用和模板来源](../../../tools/config-editor/documents.py)、[原文编辑](../../../tools/config-editor/yaml_edit.py)与引擎 UI 分离。通用模块只消费业务层校验后的参数。 |
+| W2 | [管理工具](../../../tools/config-editor/server.py)提供带令牌的同源 HTTP 接口。[本机管理通道](../server/admin/channel.hpp)验证系统账户，宿主在收回场景写权限后执行请求。 |
+| W3–W4 | [浏览器界面](../../../tools/config-editor/web/index.html)展示分类、中文说明、继承来源与引用选项，支持可视化编辑和源码草稿。 |
+| W5 | 在线提交先检查版本，再经[会话规则](../server/live_rules.hpp)校验和发布。保存到项目仅在本机开发模式开放，调用[离线装配校验器](../server/admin/check_config.cpp)。 |
+| W6–W7 | [Godot](../../../engines/godot/nautilus/project/lan/live_rules.gd) 和 [Three.js](../../../engines/threejs/nautilus/live-rules.mjs) 消费服务端发来的生效版本。协议升级到 6，删除玩家连接的调参命令及上行分片。客户端和服务端须一起更新。 |
+
+浏览器提交单份 UTF-8 原文，最大 96 KiB。服务端下发的全部原文合计最多 320 KiB。首次加入、切换场景和重连时下发完整文档，之后按版本发送变化的文件。会话应用与项目保存分开操作，运行时提交不会自动写回仓库。下表也适用于网页操作。
 
 | 生效时机 | 示例和边界 |
 | --- | --- |
@@ -83,3 +95,9 @@ E6–E7 使用 `cmake --preset dev`、`cmake --build --preset dev`、`ctest --pr
 - `nautilus_scene_stress DATA 2 16 150 2 0 1` 使用 Jolt、2 个实例和 32 名玩家。完成 300/300 个实例步，核对 4800 条移动确认和 64 次迁移。
 - `rtc_stress.py` 连接 64 个客户端、8 个实例、4 类场景。移动确认 64/64，资产往返 64/64，断连 0。
 - Godot 4.7.2 无界面测试验证嵌套目录和暂存覆盖。Linux 原生扩展用已有 godot-cpp 和开启位置无关代码的 FlatBuffers 25.2.10 链接通过。未执行新版桌面客户端和浏览器联合画面验收。
+
+### W0–W7 网页配置工具验收
+
+2026-12-13，WSL2 Ubuntu。Debug CTest 157 项、含 Jolt 和 WebRTC 的 Release CTest 167 项全部通过。完整 `lan_test.py` 验证两个玩家的配置增量、迟加入、太空重连、过期版本和非法变更。独立工具的 26 项 Python 测试和 8 项网页模型测试通过。
+
+Windows Edge 无头模式连接临时游戏世界，在网页编辑器调整冲刺速度，分别应用到会话和保存到项目副本，重载后读取一致。另检查了手机宽度布局和首领继承字段修改。Godot 使用 4.7.2 无头测试，Three.js 使用配置、键位和镜头测试。未执行 Windows 导出及两个引擎的联合画面测试。

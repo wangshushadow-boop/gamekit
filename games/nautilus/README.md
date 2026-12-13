@@ -8,6 +8,7 @@ Nautilus 在同一个宇宙中运行多个场景。Godot 桌面玩家和 Three.j
 
 | 想了解的内容 | 入口 |
 | --- | --- |
+| 从浏览器调整游戏和引擎配置 | [网页配置工具与启动方法](../../tools/config-editor/README.md) |
 | 对象定义、模板继承与在线调参 | [分类、接口与生效规则](docs/configuration.md) |
 | G1 双人往返、正式服务端联机与重启验证 | [G1 集成记录](docs/g1.md) |
 | 现有结构、场景交接、资产与存档边界 | [代码审查](docs/README.md) |
