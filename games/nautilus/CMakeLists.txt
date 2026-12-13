@@ -496,3 +496,14 @@ if(build_nautilus_server)
         set_tests_properties(nautilus.jolt_platform PROPERTIES TIMEOUT 30)
     endif()
 endif()
+
+# 本地预测与权威模拟的共用回归。只标记当前构建实际启用的后端用例。
+if(BUILD_TESTING)
+    foreach(simulation_test IN ITEMS actor_simulation motion_policy actions shared_combat
+            combat_feedback state_controller planet_motion planet_physics motion_collision
+            motion_prediction scene_messages)
+        if(TEST nautilus.${simulation_test})
+            set_property(TEST nautilus.${simulation_test} APPEND PROPERTY LABELS simulation)
+        endif()
+    endforeach()
+endif()
