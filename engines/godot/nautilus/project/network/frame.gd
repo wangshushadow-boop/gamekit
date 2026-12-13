@@ -97,6 +97,20 @@ func reset_feedback()->void:
 	last_impact_id=0
 	pending_feedback=empty_feedback()
 
+# 实例之间只复用规则和目录；离开地表时立即释放预测器和远端轨迹。
+func reset_surface()->void:
+	reset_feedback()
+	terrain={}
+	scenery=[]
+	actor_cache.clear()
+	collider_ticks.clear()
+	combat_cache.clear()
+	remote_tracks.clear()
+	state.actors=[]
+	state.combat_actors={}
+	timeline=preload("res://simulation/motion_timeline.gd").new()
+	actions=preload("res://simulation/action_playback.gd").new()
+
 func take_feedback()->Dictionary:
 	var batch:=pending_feedback
 	pending_feedback=empty_feedback()
@@ -143,13 +157,7 @@ func apply(packet:Dictionary)->bool:
 		if not map.has_all(["collision_revision","width","height","terrain"]):return false
 		if same_world and int(map.collision_revision)<int(state.collision_revision):return false
 		if int(map.width)<=0 or int(map.height)<=0 or map.terrain.size()!=int(map.width)*int(map.height):return false
-		if not same_world:
-			actor_cache.clear()
-			collider_ticks.clear()
-			combat_cache.clear()
-			remote_tracks.clear()
-			timeline=preload("res://simulation/motion_timeline.gd").new()
-			actions=preload("res://simulation/action_playback.gd").new()
+		if not same_world and not terrain.is_empty():reset_surface()
 		if not timeline.configure(map,same_world,rules.directory.get_current_dir(),rules.revision):return false
 		terrain=catalog.terrain()
 		terrain.width=int(map.width)

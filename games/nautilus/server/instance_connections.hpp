@@ -22,7 +22,7 @@ struct InstanceConnection {
     Clock::time_point travel_deadline{};
     bool needs_map = true;
     uint64_t collision_revision = 0, rules_sent = 0;
-    uint64_t next_operations_tick=0;
+    uint64_t next_operations_tick=0, directory_revision=0;
     Interest interest;
     std::vector<nautilus_impact> pending_hits;
     std::vector<StampedActionResult> pending_actions;

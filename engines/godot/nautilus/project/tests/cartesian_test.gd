@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Timeline=preload("res://simulation/cartesian_timeline.gd")
+const CartesianView=preload("res://world/cartesian_view.gd")
 
 func check(kind:int)->bool:
 	var track:=Timeline.new()
@@ -40,10 +41,48 @@ func check(kind:int)->bool:
 	next=NautilusBridge.cartesian_step(kind,5.,Vector3.RIGHT,Vector3.RIGHT,pose)
 	return next.size()==6 and next[0]==1e12 and next[3]==1.
 
+func check_view(view:CartesianView,kind:int)->bool:
+	view.build(kind)
+	var packet:={"scene_kind":kind,"tick":20,"ack":0,"rules_revision":1,"self":42,
+		"cartesian_speed_mps":5.,"cartesian_movement":[0.,0.,0.],
+		"residents":[[42,[1.,2.,3.],[0.,0.,-1.]],[87,[1.,2.,3.],[-1.,0.,0.]]]}
+	if not view.sync(packet,0.) or not view.follow(42,.02,0.):return false
+	var local:Node3D=view.actors[42]
+	var peer:Node3D=view.actors[87]
+	if local.position!=Vector3(1,2,3) or local.position!=peer.position:return false
+	if local.get_node("Identity").text!="我" or peer.get_node("Identity").text!="87":return false
+	if local.get_node("Identity").position.y==peer.get_node("Identity").position.y:return false
+	var landmark:Node3D=view.get_node(["","Orbit","Atrium","Ruins"][kind])
+	var origin:=landmark.global_position
+	var direction:=Vector3.UP if kind==1 else Vector3.RIGHT
+	if not view.timeline.input(1,direction,0.) or not view.follow(42,.02,.02):return false
+	if not local.position.is_equal_approx(Vector3(1,2,3)+direction*.1):return false
+	if not (-local.get_node("Facing").global_basis.z).is_equal_approx(direction):return false
+	packet.tick=21
+	packet.residents[1]=[87,[5.,2.,3.],[0.,0.,1.]]
+	if not view.sync(packet,.02) or not view.follow(42,.02,.04):return false
+	if peer.position.x<=1. or peer.position.x>=5. or view.actors[87]!=peer:return false
+	if not (-peer.get_node("Facing").global_basis.z).is_equal_approx(Vector3.BACK):return false
+	if landmark.global_position!=origin or not view.camera.is_current():return false
+	packet.tick=22
+	packet.residents.pop_back()
+	return view.sync(packet,.04) and not view.actors.has(87) and peer.is_queued_for_deletion()
+
 func _initialize()->void:
+	call_deferred("run")
+
+func run()->void:
 	for kind in [1,2,3]:
 		if not check(kind):
 			push_error("局部空间 %d 移动、确认和重放不一致"%kind)
+			quit(1)
+			return
+		var view:=CartesianView.new()
+		root.add_child(view)
+		var ok:=check_view(view,kind)
+		view.free()
+		if not ok:
+			push_error("局部空间 %d 地标、角色与视角不一致"%kind)
 			quit(1)
 			return
 	print("Nautilus Cartesian replay OK")

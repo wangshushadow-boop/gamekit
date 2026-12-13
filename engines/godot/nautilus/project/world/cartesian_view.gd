@@ -1,38 +1,78 @@
 extends Node3D
 
 # 局部米制空间独立显示，不能把位置归一化为星球法线。
+const Parts=preload("res://facility_visual.gd")
 var camera:=Camera3D.new()
-var grid:=Node3D.new()
+var scenery:=preload("res://world/cartesian_scenery.gd").new()
 var actors:Dictionary={}
 var targets:Dictionary={}
 var timeline:=preload("res://simulation/cartesian_timeline.gd").new()
 
 func build(kind:int)->void:
 	add_child(camera)
+	camera.fov=52.
 	camera.make_current()
-	add_child(grid)
-	var shades:=[Color("182437"),Color("173149"),Color("453928"),Color("302339")]
-	var base:Color=shades[kind]
 	var environment:=Environment.new()
 	environment.background_mode=Environment.BG_COLOR
-	environment.background_color=base.darkened(.42)
+	environment.background_color=[Color.BLACK,Color("061024"),Color("282139"),Color("21162f")][kind]
+	environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color=Color("acbdec")
+	environment.ambient_light_energy=.65
 	camera.environment=environment
-	for index in range(-12,13):
-		for axis in [0,1]:
-			var line:=BoxMesh.new()
-			line.size=Vector3(.026,.014,48) if axis==0 else Vector3(48,.014,.026)
-			var node:=shape(grid,line,base.lightened(.23 if index%4==0 else .1))
-			node.position=Vector3(index*2,0,0) if axis==0 else Vector3(0,0,index*2)
+	var key:=DirectionalLight3D.new()
+	key.rotation_degrees=Vector3(-50,-35,0)
+	key.light_energy=1.4
+	key.shadow_enabled=true
+	key.directional_shadow_max_distance=36.
+	add_child(key)
+	add_child(scenery)
+	scenery.build(kind)
 
-func shape(parent:Node3D,mesh:Mesh,color:Color)->MeshInstance3D:
-	var node:=MeshInstance3D.new()
-	node.mesh=mesh
-	var material:=StandardMaterial3D.new()
-	material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color=color
-	node.material_override=material
-	parent.add_child(node)
-	return node
+func resident(id:int,local:bool)->Node3D:
+	var body:=Node3D.new()
+	var accent:=Color("ffd17a") if local else Color("5ef1d4")
+	var suit:=Color("e4edf8")
+	var dark:=Color("24334b")
+	var helmet:=SphereMesh.new()
+	helmet.radius=.35
+	helmet.height=.7
+	Parts.part(body,helmet,Vector3(0,1.42,0),suit)
+	Parts.box(body,Vector3(.54,.26,.24),Vector3(0,1.44,-.22),dark)
+	Parts.box(body,Vector3(.54,.62,.41),Vector3(0,.83,0),accent)
+	Parts.box(body,Vector3(.43,.5,.22),Vector3(0,.86,.29),dark)
+	for side in [-1,1]:
+		Parts.box(body,Vector3(.19,.55,.27),Vector3(.36*side,.83,0),suit)
+		Parts.box(body,Vector3(.22,.52,.33),Vector3(.15*side,.26,0),dark)
+	var marker:=CylinderMesh.new()
+	marker.top_radius=0.
+	marker.bottom_radius=.22
+	marker.height=.52
+	marker.radial_segments=4
+	var facing:=Node3D.new()
+	facing.name="Facing"
+	facing.position.y=.87
+	body.add_child(facing)
+	var tip:=Parts.part(facing,marker,Vector3(0,0,-1.18),accent)
+	tip.rotation.x=-PI/2
+	tip.material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	var label:=Label3D.new()
+	label.name="Identity"
+	label.text="我" if local else str(id)
+	label.modulate=accent
+	label.pixel_size=.008
+	label.no_depth_test=true
+	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	# 新到达的角色可能处于同一点，只错开标签，保持真实位置。
+	label.position.y=2.65 if local else 3.25
+	body.add_child(label)
+	return body
+
+func orient(body:Node3D,direction:Vector3)->void:
+	# 身体保持直立，指向标保留太空上升、下降的完整朝向。
+	if direction.x!=0. or direction.z!=0.:
+		body.rotation.y=atan2(-direction.x,-direction.z)
+	var up:=Vector3.BACK if absf(direction.y)>.99 else Vector3.UP
+	body.get_node("Facing").global_basis=Basis.looking_at(direction,up)
 
 func sync(packet:Dictionary,now:float)->bool:
 	var local:Array=[]
@@ -40,6 +80,8 @@ func sync(packet:Dictionary,now:float)->bool:
 	for row in packet.residents:
 		if not row is Array or row.size()!=3 or not row[1] is Array or not row[2] is Array:return false
 		if row[1].size()!=3 or row[2].size()!=3 or seen.has(int(row[0])):return false
+		var facing:=Vector3(row[2][0],row[2][1],row[2][2])
+		if not facing.is_finite() or facing.is_zero_approx():return false
 		seen[int(row[0])]=true
 		if int(row[0])==int(packet.self):local=row
 	if local.is_empty() or not timeline.confirm(packet,local,now):return false
@@ -48,20 +90,12 @@ func sync(packet:Dictionary,now:float)->bool:
 		var id:=int(row[0])
 		var pos:=Vector3(row[1][0],row[1][1],row[1][2])
 		targets[id]=pos
-		if actors.has(id):continue
-		var body:=Node3D.new()
-		add_child(body)
-		actors[id]=body
-		body.position=pos
-		var capsule:=CapsuleMesh.new()
-		capsule.height=1.7
-		capsule.radius=.36
-		shape(body,capsule,Color("ffd789") if id==int(packet["self"]) else Color("73e8cd")).position.y=.85
-		var label:=Label3D.new()
-		label.text="我" if id==int(packet["self"]) else str(id)
-		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-		label.position.y=2.1
-		body.add_child(label)
+		if not actors.has(id):
+			var body:=resident(id,id==int(packet.self))
+			add_child(body)
+			actors[id]=body
+			body.position=pos
+		orient(actors[id],Vector3(row[2][0],row[2][1],row[2][2]))
 	for id in actors.keys():
 		if not targets.has(id):
 			actors[id].queue_free()
@@ -73,10 +107,12 @@ func follow(id:int,dt:float,now:float)->bool:
 	for key in actors:
 		var node:Node3D=actors[key]
 		# 本机只使用原生预测和显示偏移，远端沿用权威位置插值。
-		if key==id:node.position=timeline.position()+timeline.offset
+		if key==id:
+			node.position=timeline.position()+timeline.offset
+			orient(node,Vector3(timeline.pose[3],timeline.pose[4],timeline.pose[5]))
 		else:node.position=node.position.lerp(targets[key],1.-exp(-22.*dt))
 	var center:Vector3=actors[id].position
-	grid.position=Vector3(floor(center.x/8.)*8.,floor(center.y/4.)*4.,floor(center.z/8.)*8.)
-	camera.position=center+Vector3(0,10,11)
-	camera.look_at(center)
+	scenery.follow(center)
+	camera.position=center+Vector3(0,8.5,10)
+	camera.look_at(center+Vector3.UP*.85)
 	return true

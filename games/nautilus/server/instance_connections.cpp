@@ -27,7 +27,11 @@ void write_session(Projection& out,InstanceConnection& p,const GameHost& univers
         out.list("asset_commands",asset_commands);
         out.list("world_asset_actions",world_asset_actions);
     }
-    if(p.needs_map)out.array("routes",[&]{
+    // 购星、换主、迁移与合并会影响旁观者的目的地，不应为此丢弃当前场景的预测基线。
+    const auto& directory=universe.directory();
+    const bool refresh=p.needs_map||p.directory_revision!=directory.revision();
+    if(refresh)p.directory_revision=directory.revision();
+    if(refresh)out.array("routes",[&]{
         for(const auto& [id,m]:universe.directory().mounts()){
             if(m.universe_id!=address.universe_id||!universe.directory().selectable({m.universe_id,id}))continue;
             out.map([&]{
@@ -35,16 +39,20 @@ void write_session(Projection& out,InstanceConnection& p,const GameHost& univers
                 out.field("scene_id",universe.directory().instances().at(id).scene_id);
                 out.field("scene_kind",universe.directory().kind(id));
                 out.field("planet_id",m.planet_id);
+                out.field("city",!m.planet_id&&directory.kind(id)==SceneKind::interior);
             });
         }
     });
-    if(p.needs_map)out.array("destinations",[&]{
+    if(refresh)out.array("destinations",[&]{
         for(const auto& entry:universe.planets(address.universe_id)){
             if(!entry.accessible)continue;
             const auto& planet=entry.data;
             out.map([&]{
                 out.field("id",planet.planet_id);out.field("x",planet.x);out.field("y",planet.y);out.field("z",planet.z);
                 out.field("style",planet.style);out.field("planet_type_id",planet.planet_type_id);out.field("seed",planet.seed);
+                out.field("owner_id",planet.owner_id);
+                out.field("home",directory.home(p.player.binding.player_id)==planet.planet_id);
+                out.field("public_access",directory.planets().at(planet.planet_id).public_access);
             });
         }
     });

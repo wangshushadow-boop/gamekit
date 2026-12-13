@@ -12,14 +12,16 @@ signal asset_requested(kind:String,args:String)
 
 const CursorStyle=preload("cursor.gd")
 const AssetRequests=preload("res://network/asset_requests.gd")
-const SPACE_NAMES:=["地表","太空","室内","副本"]
+const StarMap=preload("star_map.gd")
+const SPACE_NAMES:=StarMap.SPACE_NAMES
 var login:=VBoxContainer.new()
 var character_name:=LineEdit.new()
 var status:=Label.new()
 var tools_menu:=Button.new()
 var hud:=VBoxContainer.new()
 var invite:=Button.new()
-var destinations:=OptionButton.new()
+var star_map:=StarMap.new()
+var destinations:=star_map.destinations
 var surface_tools:=VBoxContainer.new()
 var bag:=OptionButton.new()
 var facilities:=preload("facility_panel.gd").new()
@@ -67,8 +69,14 @@ func _ready()->void:
 	shortcuts.add_child(tools_menu)
 	shortcuts.add_child(business_button)
 	tools_menu.hide()
-	setup_travel()
+	var map_button:=button(shortcuts,"星图",toggle_star_map)
+	map_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	map_button.hide()
+	tools_menu.visibility_changed.connect(func():map_button.visible=tools_menu.visible)
 	setup_business_center()
+	setup_modal(star_map)
+	star_map.travel_requested.connect(travel_requested.emit)
+	CursorStyle.mark_buttons(star_map)
 	setup_surface()
 	invite.text="复制网页加入码"
 	invite.pressed.connect(invite_requested.emit)
@@ -76,59 +84,69 @@ func _ready()->void:
 	button(hud,"离开世界",leave_requested.emit)
 	CursorStyle.mark_buttons(panel)
 
-func setup_travel()->void:
-	var travel:=HBoxContainer.new()
-	hud.add_child(travel)
-	travel.add_child(destinations)
-	button(travel,"前往",func():
-		if destinations.selected>=0:
-			travel_requested.emit(destinations.get_item_metadata(destinations.selected)))
+func toggle_star_map()->void:
+	if star_map.visible:
+		star_map.hide()
+	elif tools_menu.visible:
+		close_menu()
+		star_map.show()
 
 func setup_business_center()->void:
 	business_button.text="业务中心"
 	business_button.focus_mode=Control.FOCUS_NONE
 	business_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	business_button.pressed.connect(func():
-		tools_menu.button_pressed=false
+		close_menu()
 		business_center.show())
 	business_button.hide()
 	tools_menu.visibility_changed.connect(func():business_button.visible=tools_menu.visible)
+	setup_modal(business_center)
+	business_center.add_child(business_content)
+	add_business_panel(operations)
+	operations.operation_requested.connect(func(args):asset_requested.emit("D",args))
+	button(business_content,"关闭",business_center.hide)
+	CursorStyle.mark_buttons(business_center)
+
+func setup_modal(panel:PanelContainer)->void:
 	var backdrop:=ColorRect.new()
 	backdrop.color=Color(0.02,0.04,0.08,0.62)
 	backdrop.hide()
 	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	business_center.visibility_changed.connect(func():backdrop.visible=business_center.visible)
-	add_child(business_center)
-	business_center.hide()
-	business_center.add_child(business_content)
-	business_center.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	business_center.grow_horizontal=Control.GROW_DIRECTION_BOTH
-	business_center.grow_vertical=Control.GROW_DIRECTION_BOTH
+	panel.visibility_changed.connect(func():backdrop.visible=panel.visible)
+	panel.hide()
+	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.grow_horizontal=Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical=Control.GROW_DIRECTION_BOTH
 	var style:=StyleBoxFlat.new()
 	style.bg_color=Color("#182832")
 	style.set_content_margin_all(20)
 	style.set_corner_radius_all(12)
-	business_center.add_theme_stylebox_override("panel",style)
-	add_business_panel(operations)
-	operations.operation_requested.connect(func(args):asset_requested.emit("D",args))
-	button(business_content,"关闭",business_center.hide)
-	CursorStyle.mark_buttons(business_center)
+	panel.add_theme_stylebox_override("panel",style)
 
 func add_business_panel(panel:Control)->void:
 	business_content.add_child(panel)
 	business_content.move_child(panel,0)
 	CursorStyle.mark_buttons(panel)
 
+func modal_visible()->bool:
+	return business_center.visible or star_map.visible
+
 func toggle_menu()->void:
-	if business_center.visible:
-		business_center.hide()
+	if modal_visible():
+		close_menu()
 	else:
 		tools_menu.button_pressed=not hud.visible
 
 func close_menu()->void:
 	tools_menu.button_pressed=false
 	business_center.hide()
+	star_map.hide()
+
+func set_transaction(busy:bool,notice:String)->void:
+	operations.set_transaction(busy,notice)
+	star_map.set_transaction(busy,notice)
 
 func setup_surface()->void:
 	hud.add_child(surface_tools)
@@ -155,20 +173,11 @@ func setup_surface()->void:
 	organization.operation_requested.connect(func(action,target,rights):asset_requested.emit("O","%d %d %d"%[action,target,rights]))
 
 func refresh_destinations(packet:Dictionary)->void:
-	business_center.hide()
-	operations.refresh([])
+	if star_map.changed_scene(packet):
+		close_menu()
+		operations.refresh([])
 	surface_tools.visible=int(packet.scene_kind)==0
-	destinations.clear()
-	for row in packet.destinations:
-		destinations.add_item("星球 %d"%int(row.id))
-		destinations.set_item_metadata(destinations.item_count-1,"%d 0"%int(row.id))
-		if int(row.id)==int(packet.planet_id):destinations.select(destinations.item_count-1)
-	for row in packet.routes:
-		var title:String=SPACE_NAMES[int(row.scene_kind)]
-		if int(row.scene_kind)==0:title="星球 %d 分线"%int(row.planet_id)
-		destinations.add_item("%s · %d"%[title,int(row.instance_id)])
-		destinations.set_item_metadata(destinations.item_count-1,"0 %d"%int(row.instance_id))
-		if int(row.instance_id)==int(packet.instance_id):destinations.select(destinations.item_count-1)
+	star_map.refresh(packet)
 
 func refresh_bag(items:Array)->void:
 	var selected:int=bag.get_item_metadata(bag.selected) if bag.selected>=0 else 0
@@ -197,4 +206,5 @@ func show_result(packet:Dictionary,notice:String)->void:
 	if int(packet.result)!=0:
 		var result:=AssetRequests.result_text(int(packet.result))
 		if result!=notice:status.text+="\n"+result
+		if star_map.visible and not star_map.blocked:star_map.feedback.text=result
 	if not notice.is_empty():status.text+="\n"+notice

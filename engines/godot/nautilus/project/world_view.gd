@@ -177,14 +177,27 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,ke
 	combat_debug.reset()
 	camera.h_offset=0.0
 	camera.v_offset=0.0
-	for node in stars.get_children():
-		stars.remove_child(node)
-		node.queue_free()
 	actors.clear()
 	pose_cache.clear()
 	animation_budget.reset()
-	star_nodes.clear()
 	surface.rebuild(state, data, scenery, render_config, _spawn_actors)
+	refresh_stars(state,planets)
+	if not keep_camera:
+		up_before=state.actors[0].p
+		heading=state.actors[0].f
+		visual_facing=heading
+		wanted=HOME_DISTANCE
+		distance=HOME_DISTANCE
+		yaw=0
+		pitch=atan2(4.4,8.9)
+		lock_id=0
+
+# 远处星球迁移或合并时仅重建星图，不重置本地动作与相机。
+func refresh_stars(state:Dictionary,planets:Array)->void:
+	for node in stars.get_children():
+		stars.remove_child(node)
+		node.queue_free()
+	star_nodes.clear()
 	var center:=Vector3.ZERO
 	for row in planets:
 		if row.id==state.planet_id: center=row.position
@@ -201,13 +214,6 @@ func rebuild(state: Dictionary,data: Dictionary,scenery: Array,planets: Array,ke
 		body.position=(row.position-center)*5*maxf(1.0,state.radius/30.0)
 		star_nodes[row.id]=body
 		extent=maxf(extent,body.position.length()+state.radius)
-	if not keep_camera:
-		up_before=state.actors[0].p
-		heading=state.actors[0].f
-		visual_facing=heading
-		wanted=HOME_DISTANCE
-		distance=HOME_DISTANCE
-		yaw=0
 
 func set_bow_aim(active:bool)->void:
 	if active==bow_aim:return

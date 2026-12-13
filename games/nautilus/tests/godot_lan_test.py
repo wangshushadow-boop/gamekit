@@ -48,3 +48,4 @@ if __name__ == "__main__":
         lan_test.asset_travel_clients(data, godot, project)
         print("重连与旅行 OK", flush=True)
         journey(data, godot, project)
+        journey(data, godot, project, "spaces_journey")

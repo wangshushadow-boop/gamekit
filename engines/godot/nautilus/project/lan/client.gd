@@ -68,10 +68,8 @@ func _ready()->void:
 	menu.switch_requested.connect(switch_item)
 	menu.action_requested.connect(func(action):pending.append(action))
 	menu.asset_requested.connect(send_asset)
-	menu.business_center.visibility_changed.connect(func():
-		if menu.business_center.visible:
-			player_hud.panel.hide()
-			release_mouse())
+	for modal in [menu.business_center,menu.star_map]:
+		modal.visibility_changed.connect(on_modal_changed.bind(modal))
 	menu.invite_requested.connect(func():DisplayServer.clipboard_set(discovery.guest_ticket))
 	menu.hud.visibility_changed.connect(func():menu.invite.visible=discovery.state==Discovery.HOST and not discovery.development)
 	CursorStyle.install()
@@ -178,13 +176,33 @@ func connect_peer()->void:
 	menu.status.text="正在重连原角色…" if session.has("player_id") else "正在连接…"
 	deadline=Time.get_ticks_msec()+10000
 
+func on_modal_changed(modal:Control)->void:
+	if modal.visible:
+		player_hud.panel.hide()
+		release_mouse()
+
 func clear_space()->void:
-	# 只在离开实例时清理反馈；同一实例的地形刷新保留事件进度与受击表现。
-	frame.reset_feedback()
+	# 先断开旧地址，清理输入时不能再向离开的实例发停止命令。
+	latest={}
+	release_mouse()
+	next_input=0
+	menu.close_menu()
+	player_hud.panel.hide()
+	player_hud.feedback.hide()
+	reticle.hide()
+	motion_channel.clear_tracks()
+	for marker in markers.values():marker.queue_free()
+	markers.clear()
+	planets.clear()
+	frame.reset_surface()
 	view.feedback.reset()
 	view.enemy_hits.reset()
-	player_hud.feedback.hide()
+	view.lock_id=0
+	view.lock_target=-1
+	view.lock_marker.hide()
+	view.friendly_players.clear()
 	if local_space:
+		local_space.hide()
 		local_space.queue_free()
 		local_space=null
 		view.camera.make_current()
@@ -205,23 +223,15 @@ func stop(reason:String,allow_retry:bool=false)->void:
 		session.clear()
 		login_key=""
 		profile_path=""
-	latest={}
-	for marker in markers.values():marker.queue_free()
-	markers.clear()
-	release_mouse()
-	motion_channel.close()
 	deadline=0
 	sequence=0
 	assets.reset()
 	world_asset_actions.clear()
 	view.hide()
-	player_hud.panel.hide()
 	player_hud.hide()
-	menu.close_menu()
 	menu.operations.refresh([])
 	update_transaction()
 	menu.tools_menu.hide()
-	next_input=0
 	menu.login.show()
 	menu.status.text=reason
 
@@ -234,7 +244,7 @@ func send_asset(kind:String,args:String)->void:
 	update_transaction()
 
 func update_transaction()->void:
-	menu.operations.set_transaction(assets.pending!=0 or assets.travel_command!=0,
+	menu.set_transaction(assets.pending!=0 or assets.travel_command!=0,
 		"正在切换场景" if assets.travel_command else assets.notice)
 
 func send_asset_envelope(scope:Dictionary,serial:int,kind:String,args:String)->void:
@@ -245,13 +255,14 @@ func send_asset_envelope(scope:Dictionary,serial:int,kind:String,args:String)->v
 
 func send(kind:String,args:String)->void:
 	if latest.is_empty() or (local_space and kind not in ["V","X"]):return
+	if assets.travel_command and kind!="V":return
 	if kind=="V":
 		var error:String=assets.begin_travel(sequence+1)
 		if not error.is_empty():
 			menu.status.text=error
 			return
 		update_transaction()
-		pending.clear()
+		clear_input()
 	sequence+=1
 	if kind=="X":
 		if local_space:
@@ -294,14 +305,18 @@ func switch_item(index:int)->void:
 	if index>=0 and int(latest.items[index][5])==0:
 		send("S",str(int(latest.items[index][0])))
 
-func release_mouse()->void:
+func clear_input()->void:
 	if capture:
 		capture=false
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	bindings.clear()
 	gestures.reset()
 	pending.clear()
+	evade_direction=Vector3.ZERO
 	view.set_bow_aim(false)
+
+func release_mouse()->void:
+	clear_input()
 	send("X","")
 
 func _exit_tree()->void:
@@ -337,7 +352,7 @@ func update_debug_info()->void:
 	next_debug_info=Time.get_ticks_msec()+250
 
 func _input(event:InputEvent)->void:
-	if menu.business_center.visible:
+	if menu.modal_visible():
 		if event.is_action_pressed("ui_cancel"):
 			menu.close_menu()
 			get_viewport().set_input_as_handled()
@@ -354,11 +369,24 @@ func _input(event:InputEvent)->void:
 				if view.combat_debug.enabled:update_debug_info()
 		get_viewport().set_input_as_handled()
 		return
-	if local_space:
-		if event.is_action_pressed("ui_cancel"):menu.toggle_menu()
-		return
-	if latest.is_empty():return
+	if latest.is_empty() or assets.travel_command:return
 	var key:String=bindings.token(event)
+	if (event is InputEventKey or capture) and event.is_action_pressed("star_map"):
+		menu.toggle_star_map()
+		get_viewport().set_input_as_handled()
+		return
+	if local_space:
+		if event.is_action_pressed("ui_cancel"):
+			menu.toggle_menu()
+		elif event is InputEventKey and not event.echo:
+			var action:String=bindings.action_for(key)
+			if action not in DIRECTIONS and action not in ["jump","crouch"]:return
+			if event.pressed:bindings.down(key)
+			else:bindings.up(key)
+			next_input=0
+		else:return
+		get_viewport().set_input_as_handled()
+		return
 	if (event is InputEventKey or (capture and event is InputEventMouseButton)) and bindings.action_for(key)=="inventory" and event.is_pressed():
 		if not event.is_echo():toggle_inventory()
 	elif bindings.held.has(key) and not event.is_pressed():
@@ -388,7 +416,12 @@ func _input(event:InputEvent)->void:
 	get_viewport().set_input_as_handled()
 
 func _unhandled_input(event:InputEvent)->void:
-	if latest.is_empty() or menu.business_center.visible or local_space or not event.is_pressed():return
+	if latest.is_empty() or assets.travel_command or menu.modal_visible() or not event.is_pressed():return
+	if event is InputEventMouseButton and event.is_action_pressed("star_map"):
+		menu.toggle_star_map()
+		get_viewport().set_input_as_handled()
+		return
+	if local_space:return
 	if event is InputEventMouseButton and bindings.action_for(bindings.token(event))=="inventory":
 		toggle_inventory()
 		get_viewport().set_input_as_handled()
@@ -430,19 +463,7 @@ func receive(packet:Dictionary)->bool:
 		if not packet.has_all(["routes","destinations","scene_kind"]) or (int(packet.scene_kind)==0 and not packet.has("map")):
 			stop("缺少星图或场景基线")
 			return false
-		latest={}
 		clear_space()
-		player_hud.panel.hide()
-		release_mouse()
-		motion_channel.clear_tracks()
-		next_input=0
-		frame.terrain.clear()
-		for marker in markers.values():marker.queue_free()
-		markers.clear()
-		planets.clear()
-		menu.refresh_destinations(packet)
-		for row in packet.destinations:
-			planets.append({"id":int(row.id),"style":int(row.style),"planet_type_id":int(row.planet_type_id),"position":Vector3(row.x,row.y,row.z)})
 		if int(packet.scene_kind)!=0:
 			view.hide()
 			player_hud.hide()
@@ -454,6 +475,15 @@ func receive(packet:Dictionary)->bool:
 			return false
 		assets.commands=PackedStringArray(packet.asset_commands)
 		world_asset_actions=PackedInt32Array(packet.world_asset_actions)
+	var refresh_chart:=packet.has("destinations") or packet.has("routes")
+	if refresh_chart:
+		if not packet.get("destinations") is Array or not packet.get("routes") is Array:
+			stop("星图目录不完整")
+			return false
+		planets.clear()
+		menu.refresh_destinations(packet)
+		for row in packet.destinations:
+			planets.append({"id":int(row.id),"style":int(row.style),"planet_type_id":int(row.planet_type_id),"position":Vector3(row.x,row.y,row.z)})
 	# 账本属于整个会话。所有空间先恢复和消费回执，再进入各自的画面更新。
 	if first:
 		assets.restore(profile_path,packet)
@@ -498,8 +528,10 @@ func receive(packet:Dictionary)->bool:
 		if player_hud.figures.is_empty() or client_rules.rebuild:player_hud.setup_preview(view.art)
 		view.rebuild(state,frame.terrain,frame.scenery,planets,not baseline)
 		client_rules.rebuild=false
-	elif not packet.entered.is_empty() or not packet.left.is_empty():
-		view.sync_roster(previous,state.actors)
+	else:
+		if refresh_chart:view.refresh_stars(state,planets)
+		if not packet.entered.is_empty() or not packet.left.is_empty():
+			view.sync_roster(previous,state.actors)
 	if player_hud.panel.visible and (latest.is_empty() or latest.items!=packet.items or latest.bag_names!=packet.bag_names):
 		player_hud.bag.draw_inventory(frame.inventory(packet))
 	player_hud.draw_personal_state(state)
@@ -558,11 +590,14 @@ func _process(dt:float)->void:
 	if latest.is_empty():return
 	if performance_panel and performance_panel.visible:performance_panel.sample(self,dt)
 	if view.combat_debug.enabled and now>=next_debug_info:update_debug_info()
+	var active:=not menu.modal_visible() and not assets.travel_command
 	if local_space:
-		if not menu.business_center.visible and now>=next_input:
+		if active and now>=next_input:
 			var y:=0
-			if int(latest.scene_kind)==1:y=int(Input.is_key_pressed(KEY_SPACE))-int(Input.is_key_pressed(KEY_CTRL))
-			var direction:=Vector3(int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),y,int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W))).normalized()
+			if int(latest.scene_kind)==1:y=int(bindings.pressed("jump"))-int(bindings.pressed("crouch"))
+			var x:=int(bindings.pressed("move_right"))-int(bindings.pressed("move_left"))
+			var z:=int(bindings.pressed("walk_back"))-int(bindings.pressed("walk_forward"))
+			var direction:=Vector3(x,y,z).normalized()
 			send_axes("I",[direction,direction,0,0,0],true)
 			if not local_space:return
 			if not local_space.timeline.input(sequence,direction,frame.clock()):
@@ -572,7 +607,7 @@ func _process(dt:float)->void:
 		if not local_space.follow(int(latest.self),dt,frame.clock()):
 			stop("局部空间预测失败")
 		return
-	if not menu.business_center.visible and (now>=next_input or not pending.is_empty()):
+	if active and (now>=next_input or not pending.is_empty()):
 		flush_controls()
 		if latest.is_empty():return
 		# 保留 20 ms 节拍；60 Hz 渲染下不会每次向后取整成 33 ms。

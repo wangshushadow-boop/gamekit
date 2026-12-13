@@ -4,6 +4,8 @@ extends SceneTree
 var client
 var role:=OS.get_environment("LAN_CHARACTER")
 var panel
+var routes:Array=[]
+var destinations:Array=[]
 var phase:="连接"
 
 func _initialize()->void:
@@ -18,7 +20,11 @@ func run()->void:
 		quit(1)
 		return
 	client.join_server("127.0.0.1",int(OS.get_environment("LAN_PORT")),OS.get_environment("LAN_CODE"))
-	var ok:bool=await until(func():return not client.latest.is_empty() and not panel.rows.is_empty())
+	var ok:bool=await until(func():return not client.latest.is_empty())
+	if ok:
+		routes=client.latest.routes
+		destinations=client.latest.destinations
+		ok=await until(func():return not panel.rows.is_empty())
 	if ok:
 		var signal_path:=OS.get_environment("LAN_READY")
 		if not signal_path.is_empty():
@@ -42,6 +48,22 @@ func until(condition:Callable,timeout:=12000)->bool:
 		if condition.call():return true
 		await process_frame
 	return false
+
+func city()->bool:
+	for route in routes:
+		if route.city:return await travel("0 %d"%route.instance_id)
+	return false
+
+func asset(kind:String,args:String)->bool:
+	phase=kind+" "+args
+	var serial:=int(client.latest.asset_seq)+1
+	client.menu.asset_requested.emit(kind,args)
+	return await receipt(serial)
+
+func receipt(serial:int)->bool:
+	if client.assets.pending!=serial:return false
+	if not await until(func():return client.assets.pending==0):return false
+	return int(client.latest.asset_reply_serial)==serial and int(client.latest.asset_reply_result)==0 and int(client.latest.asset_seq)==serial
 
 func travel(destination:String)->bool:
 	phase="旅行 "+destination
@@ -76,15 +98,13 @@ func choose(prefix:Array)->bool:
 		if row.confirm:
 			if not panel.confirm.is_visible_in_tree() or panel.confirm.disabled:return false
 			panel.confirm.pressed.emit()
-		if client.assets.pending!=serial:return false
-		if not await until(func():return client.assets.pending==0):return false
-		return int(client.latest.asset_reply_serial)==serial and int(client.latest.asset_reply_result)==0 and int(client.latest.asset_seq)==serial
+		return await receipt(serial)
 	return false
 
 func play()->bool:
 	var home:=int(client.latest.planet_id)
 	var instance:=int(client.latest.instance_id)
-	for route in client.latest.get("routes",[]):
+	for route in routes:
 		if int(route.scene_kind)!=2:continue
 		if not await travel("0 %d"%route.instance_id):return false
 		if not await choose([1,home,instance]):return false
