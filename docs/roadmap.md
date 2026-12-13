@@ -1,215 +1,94 @@
 # Game Kit 与 Nautilus 开发路线
 
-**下一项从 P1 载具（Vehicle）开始。** 先定义座位占用、驾驶资格和换座失败时的状态，再写独立测试与实现。飞船驾驶和星际旅行放在 G3。
+**下一项是 G2 黑洞主城。** P1–P10 已通过[单模块验收](module-verification.md#2026-12-13-p1p10-通用模块验收)。[G1 双人往返](../games/nautilus/docs/g1.md)已接通地表动作、旅行、重连和重启恢复。
 
 按下表从上到下执行。同一时间只推进一个主要任务，同组内也逐个完成。每项验收后勾选，在该项旁附上实现提交或验证记录，再更新文首的下一项。未通过时记录失败原因和剩余工作。
 
 | 顺序 | 阶段 | 交付物 |
 | --- | --- | --- |
-| 1 | [通用模块开发](#通用模块开发) P1–P10 | 逐项评估 20 个候选能力，交付独立模块或明确已有实现如何复用 |
-| 2 | [组合验证](#组合验证) C1–C8 | 8 个可重复运行的组合场景，验证跨模块成功与失败路径 |
-| 3 | [Nautilus 业务集成](#nautilus-业务集成) G1–G10 | 在权威世界中逐项完成玩法，验证联机、存档与客户端体验 |
+| 1 | [通用模块开发](#通用模块开发) P1–P10 | 已完成 20 项，新增 18 个模块，临时队伍和成就复用已有模块 |
+| 2 | [Nautilus 业务集成](#nautilus-业务集成) G1–G10 | 在权威世界中逐项完成玩法，验证联机、存档与客户端体验 |
 
-[游戏设计](../games/nautilus/docs/game-design.md)定义需求与玩法，本页维护执行顺序。已有实现以[模块目录](../modules/README.md)、[模块验证记录](module-verification.md)和 [Nautilus 业务文档](../games/nautilus/README.md)为准。下方复选框跟踪本轮验收，文末的[历史记录](#历史记录)单独保留。
+[游戏设计](../games/nautilus/docs/README.md#设计范围)定义需求与玩法，本页维护执行顺序。已有实现以[模块目录](../modules/README.md)、[模块验证记录](module-verification.md)和 [Nautilus 业务文档](../games/nautilus/README.md)为准。下方复选框跟踪各项验收结果。
 
 ## 通用模块开发
 
-先复用现有 33 个模块。每项开始时按[模块设计原则](../modules/README.md)确认使用场景、状态归属和独立复用价值。已有能力足够时，记录复用方式和测试依据后勾选该项。需要独立实现时，在 `modules/` 内开发，模块之间不直接访问彼此的状态，具体游戏规则留给宿主。
+本轮以原有 33 个模块为基础，优先复用已有能力。每项开始时按[模块设计原则](../modules/README.md)确认使用场景、状态归属和独立复用价值。已有能力足够时，记录复用方式和测试依据后勾选该项。需要独立实现时，在 `modules/` 内开发，模块之间不直接访问彼此的状态，具体游戏规则留给宿主。
 
 ### 单模块完成标准
 
 1. 明确最小职责、状态不变量、公开接口、错误处理和依赖，先写正常、边界和失败用例。
 2. 实现引擎无关的 C++20 代码，提供可运行的独立 Demo。需要配置时使用带中文字段注释的 UTF-8 YAML。
 3. 按[独立接入说明](../tests/standalone/README.md)在空白工程验证构建、测试、Demo 和基准。记录命令、环境、输入规模和真实结果。
-4. 更新模块 README、设计文档和已知限制，对照[完成验收清单](definition-of-done.md)检查。相关模块具备后即可试跑对应组合示例，正式组合验收按 C1–C8 记录。
+4. 更新模块 README、设计文档和已知限制，对照[完成验收清单](definition-of-done.md)检查。跨模块测试随实际玩法在 G 阶段执行。
 
 ### P1 载具
 
-- [ ] **Vehicle**（`vehicle`）管理上下车、换座与驾驶资格。两人争同一座位只能一人成功，换座失败保留原座位。实体控制权仍由 Actor 管理。
+- [x] **[Vehicle](../modules/motion/vehicle/README.md)**（`vehicle`）管理上下车、换座与驾驶资格。两人争同一座位只能一人成功，换座失败保留原座位。实体控制权仍由 Actor 管理。（`2e996df`）
 
 ### P2 地形
 
-- [ ] **Terrain**（`terrain`）支持地形采样、局部挖掘和填充。验证修改范围、边界查询与恢复后采样一致。
+- [x] **[Terrain](../modules/world/terrain/README.md)**（`terrain`）支持地形采样、局部挖掘和填充。验证修改范围、边界查询与恢复后采样一致。（`2e996df`）
 
 ### P3 建筑
 
-- [ ] **Construction**（`construction`）管理构件连接、吸附和支撑关系。无效连接不改变原结构，占地检查复用 Placement。
-- [ ] **Destruction**（`destruction`）计算结构损坏与失效范围。重复处理已失效的构件不会再次触发移除。
+- [x] **[Construction](../modules/industry/construction/README.md)**（`construction`）管理构件连接、吸附和支撑关系。无效连接不改变原结构，占地检查复用 Placement。（`f00359d`）
+- [x] **[Destruction](../modules/industry/destruction/README.md)**（`destruction`）计算结构损坏与失效范围。重复处理已失效的构件不会再次触发移除。（`f00359d`）
 
 ### P4 工业
 
-- [ ] **Energy**（`energy`）计算供需、储能和分配。供电不足时分配总量不超过可用量。
-- [ ] **Logistics**（`logistics`）安排运力、配送和取消。验证容量限制、任务释放与重复到达。实际物品转移交给宿主。
+- [x] **[Energy](../modules/industry/energy/README.md)**（`energy`）计算供需、储能和分配。供电不足时分配总量不超过可用量。（`f00359d`）
+- [x] **[Logistics](../modules/industry/logistics/README.md)**（`logistics`）安排运力、配送和取消。验证容量限制、任务释放与重复到达。实际物品转移交给宿主。（`f00359d`）
 
 ### P5 多人活动
 
-- [ ] **Party**（`party`）处理临时组队、邀请、离队和队长交接。先验证独立的 Organization 实例能否满足需求，入队不影响公会身份。
-- [ ] **WorldEvent**（`world_event`）按宿主时钟推进触发、阶段和结束。重复推进到相同时刻不会重复结束。
-- [ ] **Instance**（`instance`）评估挑战准入、进度隔离和重置。先核对现有场景管理能力，保留 Nautilus 对场景装配、调度和旅行的控制。
+- [x] **[Party](../modules/community/organization/README.md)**（复用 `organization`）用独立的 OrganizationManager 实例处理临时邀请、入队、离队和队长交接，队伍变化不影响公会身份。（`54c8d96`）
+- [x] **[WorldEvent](../modules/activities/world_event/README.md)**（`world_event`）按宿主时钟推进触发、阶段和结束。重复推进到相同时刻不会重复结束。（`54c8d96`）
+- [x] **[Instance](../modules/activities/instance/README.md)**（`instance`）校验挑战准入，隔离队伍进度，重置后拒绝旧代次请求。场景装配、调度和旅行由 Nautilus 负责。（`54c8d96`）
 
 ### P6 商业
 
-- [ ] **Market**（`market`）处理挂单、求购、撮合与撤单。部分成交后只允许撤销剩余数量，货币结算复用 Economy。
-- [ ] **Contract**（`contract`）记录委托、交付、履约与违约。验证到期边界和重复交付。
+- [x] **[Market](../modules/trade/market/README.md)**（`market`）处理挂单、求购、撮合与撤单。部分成交后只允许撤销剩余数量，货币结算复用 Economy。（`717d07c`）
+- [x] **[Contract](../modules/trade/contract/README.md)**（`contract`）记录委托、交付、履约与违约。验证到期边界和重复交付。（`717d07c`）
 
 ### P7 生存环境
 
-- [ ] **Environment**（`environment`）根据暴露时长和环境条件计算影响。验证阈值、零时长和条件切换。
-- [ ] **Needs**（`needs`）推进饥饿、休息等需求。消耗和恢复均遵守上下限。
+- [x] **[Environment](../modules/world/environment/README.md)**（`environment`）根据暴露时长和环境条件计算影响。验证阈值、零时长和条件切换。（`8f4271c`）
+- [x] **[Needs](../modules/progression/needs/README.md)**（`needs`）推进饥饿、休息等需求。消耗和恢复均遵守上下限。（`8f4271c`）
 
 ### P8 科技成长
 
-- [ ] **Research**（`research`）检查科技前置条件，推进研究并解锁。拒绝循环依赖和重复解锁。
-- [ ] **Profession**（`profession`）管理职业与熟练度。验证多个职业独立成长和等级阈值。
+- [x] **[Research](../modules/progression/research/README.md)**（`research`）检查科技前置条件，推进研究并解锁。拒绝循环依赖和重复解锁。（`a892761`）
+- [x] **[Profession](../modules/progression/profession/README.md)**（`profession`）管理职业与熟练度。验证多个职业独立成长和等级阈值。（`a892761`）
 
 ### P9 文明社会
 
-- [ ] **Population**（`population`）统计迁入、迁出和就业。岗位分配不超过可用人口与岗位数。
-- [ ] **Dialogue**（`dialogue`）根据条件选择对话分支，验证无可用选项与正常结束。具体台词和任务后果由游戏定义。
+- [x] **[Population](../modules/world/population/README.md)**（`population`）统计迁入、迁出和就业。岗位分配不超过可用人口与岗位数。（`a5ced02`）
+- [x] **[Dialogue](../modules/behavior/dialogue/README.md)**（`dialogue`）根据条件选择对话分支，验证无可用选项与正常结束。具体台词和任务后果由游戏定义。（`a5ced02`）
 
 ### P10 社交
 
-- [ ] **Social**（`social`）管理好友申请、关系和屏蔽。验证重复申请和解除关系。
-- [ ] **Mail**（`mail`）管理离线投递和领取状态。附件交付失败后可重试，成功后不能重复领取。
-- [ ] **Achievement**（`achievement`）优先复用 Objective 的计数和去重能力。验证成就达成只记录一次。
-
-## 组合验证
-
-在 [tests/integration/](../tests/README.md) 用最小示例驱动各模块。可复用的跨模块事务按需放入 [modules/integration/](../modules/integration/README.md)。宿主提供时间、随机样本和世界查询，通过公开接口协调提交。以下列出主要参与能力，已决定复用的候选项使用实际实现。
-
-- [ ] **C1 载具驾驶** · Vehicle + Actor + Movement + Physics。两人登车、换驾、移动和下车，确认控制权唯一，交接失败后原驾驶员仍可操作。
-- [ ] **C2 自由建造** · Terrain + Construction + Placement + Inventory + Destruction。整地、建造和拆除，验证占地冲突不扣料、同一构件只回收一次。
-- [ ] **C3 工厂生产** · Production + Energy + Logistics + Inventory。完成供料、加工和入库，验证缺电、满仓、取消和恢复时物料守恒。
-- [ ] **C4 多人副本** · Party + Instance + Quest + Objective + Loot。两队同时挑战，验证进度隔离、退出重入和奖励去重。
-- [ ] **C5 星际贸易** · Economy + Market + Contract + Inventory。完成挂单、承运、交付和付款，验证交付失败不扣款、重试不重复发货。
-- [ ] **C6 领地争夺** · Territory + Organization + Faction + AccessControl。两方争夺同一据点，验证归属唯一、成员变化生效、私人资产授权独立。
-- [ ] **C7 城市经营** · Population + Needs + Production + Economy。安排居民就业与消费，验证缺工和缺料时的产量与收支，并检查环境、职业和研究对经营的影响。
-- [ ] **C8 世界事件** · WorldEvent + Spawn + AI + Combat。驱动事件触发、生成、协作和结束，验证超时及重复结束只产生一次结算。
-
-每个示例保留运行命令、固定输入、成功与失败断言。组合失败时先定位负责该状态的模块，修复后重跑独立测试和相关组合用例。对话、好友、邮件和成就等交互随对应玩法在 G 阶段验证。
+- [x] **[Social](../modules/community/social/README.md)**（`social`）管理好友申请、关系和屏蔽。验证重复申请和解除关系。（`2a28c9c`）
+- [x] **[Mail](../modules/community/mail/README.md)**（`mail`）管理离线投递和领取状态。附件交付失败后可重试，成功后不能重复领取。（`2a28c9c`）
+- [x] **[Achievement](../modules/activities/objective/README.md)**（复用 `objective`）用计数和发现目标记录成就，重复达成或恢复进度后不会再次报告首次完成。（`2a28c9c`）
 
 ## Nautilus 业务集成
 
-在 `games/nautilus/` 定义玩法、场景、权限与持久化，客户端输入、画面和界面由 `engines/<engine>/nautilus/` 实现。按下列顺序接入已经验证的能力。R 编号对应[十项核心需求](../games/nautilus/docs/game-design.md#2-十项核心需求)，C 编号指向上面的组合场景。
+在 `games/nautilus/` 定义玩法、场景、权限与持久化，客户端输入、画面和界面由 `engines/<engine>/nautilus/` 实现。按下列顺序接入已经验证的能力。R 编号沿用最初十项需求的顺序，业务边界见[模块与接口](../games/nautilus/docs/business-modules.md)。每项用公开接口验证成功和失败路径，确认跨模块状态一致。
 
-- [ ] **G1 多人动作与场景运行**（R01、R02）。从现有联机、地表战斗与场景交接开始。两名玩家会合、战斗、分开旅行并重连，失败时保留原驻留关系和资产。
-- [ ] **G2 黑洞主城**（R03，C5）。开放市场、任务大厅、赌场和室内服务。验证 NPC 对话、日常与副本任务接取、好友会合和交易回执。
-- [ ] **G3 飞船与航行**（R02，C1）。从室内登船，分工驾驶，离开地表、穿越太空、停靠空间站并再次着陆。
-- [ ] **G4 探索与副本**（R04，C4）。在无主星球采集、探索、组队挑战，返回主城交付任务。核对收益、发现记录和成就。
-- [ ] **G5 购星与自由建设**（R05，C2）。验证同星竞购只成交一次，挖水库、堆山、拼建住宅和厂房，重进后地形、设施与产权一致。
-- [ ] **G6 工业与贸易**（R03、R04、R05，C3、C5）。接通电厂、生产线和运输航线，完成玩家订单与离线交付，核对库存、钱包和邮件回执。
-- [ ] **G7 星球保护与攻防**（R05、R06、R07、R08，C6）。验证安全声明双向限制、延时出警、警力配置、悬赏、无主星球争夺、太空遭遇与地表攻防。
-- [ ] **G8 公会、外交与文明**（R05 及扩展，C6、C7）。验证共同建设、联盟关系、居民就业、环境需求、职业与科技进度，离线产出只结算一次。
-- [ ] **G9 宇宙 Boss 与动态事件**（R10，C8）。多队参与同一随机事件，验证阶段推进、支援贡献、重连去重和奖励结算。单独测量同场负载。
-- [ ] **G10 行星工程**（R09、R06，C2、C3、C6）。建造行星发动机，移动星球并返回家园。核对保护限制、合并后的唯一归属，以及失败时两星资产不变。
+- [x] **G1 多人动作与场景运行**（R01、R02）。从现有联机、地表战斗与场景交接开始。两名玩家会合、战斗、分开旅行并重连，失败时保留原驻留关系和资产。见[集成与验收记录](../games/nautilus/docs/g1.md)。
+- [ ] **G2 黑洞主城**（R03）。开放市场、任务大厅、赌场和室内服务。验证 NPC 对话、日常与副本任务接取、好友会合和交易回执。商店交付失败时余额不变。
+- [ ] **G3 飞船与航行**（R02）。从室内登船，分工驾驶，离开地表、穿越太空、停靠空间站并再次着陆。验证上下船、换驾和实际移动，交接失败时原驾驶员仍可控制飞船。
+- [ ] **G4 探索与副本**（R04）。在无主星球采集、探索、组队挑战，返回主城交付任务。核对收益、发现记录和成就。两支队伍的副本进度互不影响，退出重入不重复发奖。
+- [ ] **G5 购星与自由建设**（R05）。验证同星竞购只成交一次，挖水库、堆山、拼建住宅和厂房，重进后地形、设施与产权一致。占地冲突不扣料，重复拆除不重复回收。
+- [ ] **G6 工业与贸易**（R03、R04、R05）。接通电厂、生产线和运输航线，完成玩家订单与离线交付，核对库存、钱包和邮件回执。缺电、满仓或取消时物料守恒，交付失败不扣款，重试不重复发货。
+- [ ] **G7 星球保护与攻防**（R05、R06、R07、R08）。验证安全声明双向限制、延时出警、警力配置、悬赏、无主星球争夺、太空遭遇与地表攻防。据点归属唯一，成员变动及时生效，私人仓库授权独立。
+- [ ] **G8 公会、外交与文明**（R05 及扩展）。验证共同建设、联盟关系、居民就业、环境需求、职业与科技进度，离线产出只结算一次。核对缺工和缺料时的产量与收支。
+- [ ] **G9 宇宙 Boss 与动态事件**（R10）。多队参与同一随机事件，验证阶段推进、支援贡献、重连去重和奖励结算。超时和重复结束只产生一次结算。单独测量同场负载。
+- [ ] **G10 行星工程**（R09、R06）。建造行星发动机，移动星球并返回家园。核对保护限制、合并后的唯一归属，以及失败时两星资产不变。
 
 ### 集成验收
 
-每项补充可重复的业务测试。按改动范围从仓库根目录运行 `cmake --preset dev`、`cmake --build --preset dev` 和 `ctest --preset dev`。涉及网络或表现时，按[联机验收](../games/nautilus/docs/lan.md#验收)补充真实客户端验证。涉及同场人数和调度时，按[场景压测](../games/nautilus/docs/scene-stress.md)记录环境及结果。
+每项补充可重复的业务测试。按改动范围从仓库根目录运行 `cmake --preset dev`、`cmake --build --preset dev` 和 `ctest --preset dev`。涉及网络或表现时，按[联机验收](../games/nautilus/docs/g1.md#复测)补充真实客户端验证。涉及同场人数和调度时，按[场景压测](../games/nautilus/docs/g1.md#复测)记录环境及结果。
 
 整体验收时，两名玩家从主城组队出发，登船探索、挑战副本、带回材料、交易购星、建厂履约，再重启宿主复查角色、星球和资产。另行复测安全声明、公共争夺、宇宙事件与行星合并的失败路径。记录实际通过项、未完成项和 CI 状态。
-
-## 历史记录
-
-<details>
-<summary>早期 P0–P7、Nautilus v0.2–v0.4 和 Action v0.1 的开发与验收记录</summary>
-
-以下编号与勾选状态保留当时的含义，当前工作从文首的下一项开始。
-
-| 阶段 | 目标 | 最小可验收版本 | 后续打磨 |
-| --- | --- | --- | --- |
-| P0 | 仓库初始化 | 目录、设计文档、CMake 配置 | 确定第一模块接口 |
-| P1 | Character | 创建/销毁、属性、生命值、状态、模板加载 | 批量状态处理、存储布局 |
-| P2 | Inventory | 物品定义、堆叠、容量、增删与转移 | 持久化、边界和事务测试 |
-| P3 | Equipment | 穿脱、槽位、属性修正、与背包联动 | 耐久、限制、换装 |
-| P4 | Combat | 独立命中、伤害、暴击、有序减伤与批量 C API | 更多规则与引擎适配 |
-| P5 | AI | 独立感知、评分、行为选择、方向、阵型、批量决策 | 群体协调、空间索引、避让及复杂战术 |
-| P6 | Economy | 钱包、报价、买卖与交易流水 | 生产消费、供需、资源循环 |
-| P7 | Assets | 资源索引、授权、模型与动画导入规范 | LOD、压缩、跨引擎导入验证 |
-
-P7 是资源库系统化建设阶段，不阻碍此前使用少量授权明确的占位资源。Three.js 演示可在 P1 或 P4 结束后按实际需求加入，不独立扩建完整渲染框架。
-
-### P1 Character
-
-- [x] 完成角色模块 v0.1 设计基线，确定 ID、属性、生命周期语义和所有权；见 [设计](../modules/progression/character/docs/design.md)。
-- [x] 落地最小 C++ 公共接口和核心测试。
-- [x] 实现创建、查询、销毁、属性修正、生命值和状态更新；核心测试通过。
-- [x] 接入 YAML 解析与配置校验，并添加测试；C++ YAML 测试通过。
-- [x] 实现控制台 Demo，不依赖任何引擎；测试通过。
-- [x] 完成 100 / 1,000 / 10,000 角色基准及峰值进程内存记录，见 [测试记录](../modules/progression/character/docs/verification.md)。
-- [x] 完成统一 C API、Linux CMake/CTest、WASM 与 Three.js 浏览器验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705)）。
-- [x] 用户已确认本地测试成功；验收基线为提交 `7daa6558a16e8705c08e0f14171f4902ced72d74`。
-- [ ] 创建 Git Tag `character-v0.1.0`（GitHub 接口未提供创建标签能力，本地执行 `git tag character-v0.1.0 7daa6558a16e8705c08e0f14171f4902ced72d74 && git push origin character-v0.1.0`）。
-
-### P2 Inventory
-
-- [x] v0.1 设计、YAML、C++、C API、控制台和网页代码。
-- [x] CI 原生、WASM、浏览器及基准验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46402996810)）。
-- [ ] 用户本地验收和版本标签。
-
-### P3 Equipment
-
-- [x] 装备规则、穿戴/卸下/换装、统一 C API、控制台及网页集成。
-- [x] 装备原生、WASM、浏览器及基准验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46405778071)）。
-- [x] 三模块综合 3D Demo 代码与浏览器测试。
-- [x] 三模块综合 Demo CI 验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46407471949)）。
-- [ ] 用户本地验收及版本归档。
-
-### P4 Combat
-
-- [x] 根据最新设计改为无状态计算库，独立 C++ / C API / YAML。
-- [x] 四模块综合 Demo 与原生、WASM、浏览器测试代码。
-- [x] CI 原生、WASM、浏览器及批量基准验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46417571405)）。
-- [ ] 本地验收与版本归档。
-
-### P5 AI
-
-- [x] 独立算法、YAML、原生 C API、WASM 与批量接口。
-- [x] Nautilus 动物决策接入及测试代码。
-- [x] CI 与基准验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46566368293)）。
-- [ ] 本地验收。
-
-### P6 Economy
-
-- [x] 货币钱包、整数价格、原子买卖、流水及重复请求处理。
-- [x] 原生/C API/WASM、Nautilus 商店与 v2 存档接入。
-- [x] CI 与基准验证（[CI](https://github.com/wangshushadow-boop/gamekit/actions/runs/46568625168)）。
-- [ ] 本地验收。
-
-### Nautilus v0.2 家园玩法
-
-- [x] 家园资源采集、制作、建筑摆放与回收、昼夜、v3 存档与身份边界实现。
-- [x] 原生、WASM 验证；原浏览器摆放回归存在超时，v0.3 修正测试站位恢复。
-- [ ] 浏览器及人工验收。
-
-### Nautilus v0.3
-
-- [x] 四类可选星球、Seed 地形/水系、随机资源、天气、图鉴、v4 迁移与测试代码。
-- [x] v0.3 星球生成 CI 通过；美术版原生 27 项及 WASM 通过，浏览器回归存在超时。
-- [ ] 美术浏览器及人工验收。
-- [x] 三层目录分离：games 纯业务、engines/<engine>/<game> 最终产品、modules 通用核心；根 assets 统一模型与授权，游戏按 ID 引用。迁移回归待验收。
-
-### Nautilus v0.4 宇宙与旅行
-
-- [x] 三维有限区块、确定性星球坐标、无主/私人/废弃/公共所有权。
-- [x] 原子旅行及搬家、玩家与星球独立持久数据；开发阶段不保留历史存档兼容。
-- [x] 独立气候模板、天气/昼夜与基础生态影响、星图及天气表现。
-- [x] Draco 本地解码器接入及回归测试代码。
-- [x] 删除历史单星球入口、旧天气与旧存档结构，统一当前 Universe 模型及测试。
-- [ ] 原生、WASM、浏览器及人工验收。
-- [宇宙与场景实现](../games/nautilus/docs/universe-design.md)
-
-### 早期集成检查点
-
-P3 验证 Character + Inventory + Equipment；P4 验证角色装备能改变战斗计算；P5 验证玩家与 AI 通过业务层调用同一战斗计算接口；P6 验证交易与物品归属守恒。所有检查点须有可重复的集成测试。
-
-性能目标先作为测量场景，非承诺容量：战斗计算使用 100/1000/10000/100000 行固定批量输入；AI 使用不同实体规模的固定场景。记录批量计算或模拟步 p50/p95/p99、峰值内存、实体数、活跃实体数、硬件和构建参数。发现瓶颈后再设定预算并优化。
-
-### Action v0.1（Nautilus 真实复用需求）
-
-- [x] 独立动作模块：标签准入、生命周期、取消窗口、单槽优先级缓存。
-- [x] Nautilus 全身动作组接入及跳跃准入，保持既有输入/运动/伤害接口。
-- [x] 模块测试与既有游戏回归测试接入 CTest。
-- [ ] 原生、WASM、Godot 及人工验收；独立动画分层和性能测量后续按真实需求推进。
-
-</details>
