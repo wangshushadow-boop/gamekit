@@ -101,7 +101,7 @@ int main(int argc,char** argv){
 
     // 战斗中主人离线，访客仍能命中掠夺者，且离线角色不出现在玩家视图中。
     PlanetGeneration gen;
-    gen.actors="schema_version: 1\nactors:\n  - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword], spares: []}\n";
+    gen.actors="- {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword], spares: []}\n";
     LocalGame battle(argv[1],42,101,22,NAUTILUS_FOREST,gen);
     const auto enemy=battle->snapshot().actors.back();
     guest=battle.create_test_player(202);
