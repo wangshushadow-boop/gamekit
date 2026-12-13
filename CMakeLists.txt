@@ -75,6 +75,7 @@ add_gamekit_module(progression/profession)
 add_gamekit_module(progression/research)
 
 add_gamekit_module(world/terrain)
+add_gamekit_module(world/water)
 add_gamekit_module(world/weather)
 add_gamekit_module(world/environment)
 add_gamekit_module(world/growth)
