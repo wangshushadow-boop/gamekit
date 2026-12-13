@@ -4,7 +4,7 @@
 
 ## 范围与当前状态
 
-当前有 51 个独立 C++ 模块和 2 个跨模块事务库。Nautilus 负责组合通用能力，并保留具体玩法。[设计原则](modules/README.md)适用于所有模块。各模块的职责、状态归属和历史审查结果见[实现与验收](docs/module-verification.md)。各模块的独立接入与验证步骤见[独立工程](tests/standalone/README.md)。
+当前有 51 个独立 C++ 模块和 2 个跨模块事务库。Nautilus 负责组合通用能力，并保留具体玩法。[模块目录](modules/README.md)介绍每个模块的用途和示例，接入方法见[独立工程](tests/standalone/README.md)。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ gamekit/
 ├── cmake/            # 本地工具链及依赖配置
 ├── scripts/          # 检查、构建、启动
 ├── .github/workflows/ # CI 自动化
-├── docs/             # 架构、路线、开发规范
+├── docs/             # 总体架构与项目演进原则
 ├── CMakeLists.txt
 ├── CMakePresets.json
 ├── AGENTS.md
@@ -132,10 +132,9 @@ ctest --preset dev
 
 ## 文档入口
 
-- [总体架构](docs/architecture.md)
-- [逐模块开发路线](docs/roadmap.md)
-- [接口、配置与测试规范](docs/development.md)
-- [模块完成验收清单](docs/definition-of-done.md)
+- [总体架构与各层边界](docs/architecture.md)
+- [项目演进与复用原则](docs/roadmap.md)
+- [仓库级验证](tests/README.md)
 - [AI / Codex 工作规则](AGENTS.md)
 
 不预先选择开源许可证；待仓库所有者确定后再添加 LICENSE。第三方资源需记录来源及授权。

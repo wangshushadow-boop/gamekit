@@ -8,6 +8,8 @@
 
 模块自身的单元测试保留在模块目录，具体玩法由 [Nautilus 测试](../games/nautilus/tests/)验证。网页示例和 WASM 的验证脚本位于 [Three.js 测试目录](../engines/threejs/tests/)。
 
+[历史验证记录](module-verification.md)保留了各次本地测试的环境、命令、结果和未覆盖项。
+
 ## 运行
 
 在仓库根目录执行。原生测试使用 `BUILD_TESTING=ON`，网页示例由 `GAMEKIT_BUILD_EXAMPLES` 控制。
