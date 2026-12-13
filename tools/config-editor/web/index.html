@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>螺屿 · 配置管理</title>
   <link rel="stylesheet" href="/editor.css">
+  <link rel="stylesheet" href="/debug.css">
   <script type="module" src="/editor.js"></script>
 </head>
 <body>
@@ -26,19 +27,149 @@
     </label>
     <div class="directory">配置目录 <span id="count"></span></div>
     <nav id="files" aria-label="配置文件"></nav>
+    <nav id="debug-menu" aria-label="游戏调试" hidden>
+      <button class="file" data-page="scenarios">场景预设</button>
+      <button class="file" data-page="player">玩家与物品</button>
+      <button class="file" data-page="actors">场景实体</button>
+      <button class="file" data-page="travel">传送与时间</button>
+      <button class="file" data-page="buildings">建造与生产</button>
+      <button class="file" data-page="monitor">运行监控</button>
+      <button class="file" data-page="world">世界存档</button>
+    </nav>
     <div class="connection"><span id="online">等待连接</span><button id="connect">连接设置</button></div>
   </aside>
   <main>
     <header class="toolbar">
       <button id="menu" class="mobile" aria-label="打开目录">☰ 目录</button>
+      <nav id="modes" aria-label="工具切换" hidden>
+        <button id="show-debug">游戏调试</button>
+        <button id="show-config">配置管理</button>
+      </nav>
       <span id="group"></span>
-      <div class="actions">
+      <div id="debug-tools" hidden>
+        <select id="debug-player" aria-label="选择在线玩家"></select>
+        <button id="debug-refresh">刷新</button>
+      </div>
+      <div id="config-tools" class="actions">
         <button id="refresh" title="从服务读取最新版本，保留草稿">刷新</button>
         <button id="validate">校验</button>
         <button id="apply" class="accent" title="仅更新运行中的会话">应用到会话</button>
         <button id="save" class="primary" title="预览差异并写入项目文件">保存到项目</button>
       </div>
     </header>
+    <section id="debug" hidden>
+      <h1 id="debug-title"></h1>
+      <p class="shared">调试与游戏共用存档，操作会影响真实进度。建议先在「世界存档」中创建快照。</p>
+      <p id="debug-empty"></p>
+      <div id="debug-summary" hidden></div>
+      <div id="scenarios" class="debug-grid" hidden></div>
+      <div id="player" class="debug-grid" hidden>
+        <article>
+          <h2>发放物资</h2>
+          <form data-action="give">
+            <label>物品<select name="definition" id="debug-item" required></select></label>
+            <label class="short">数量<input name="count" type="number" min="1" max="4294967295" value="1" required></label>
+            <button class="primary">发放物品</button>
+          </form>
+          <form data-action="gold">
+            <label>金币数量<input name="count" type="number" min="1" value="100" required></label>
+            <button class="accent">发放金币</button>
+          </form>
+        </article>
+        <article>
+          <h2>角色属性</h2>
+          <div id="debug-stats"></div>
+          <form data-action="health">
+            <label>生命值<input id="player-hp" name="hp" type="number" min="0" step="any" required></label>
+            <button class="accent">设置生命</button>
+          </form>
+        </article>
+        <article>
+          <h2>背包与装备</h2>
+          <div id="debug-inventory"></div>
+        </article>
+        <article>
+          <h2>探索任务</h2>
+          <div id="debug-quests"></div>
+          <form data-action="reset_quests"><button class="danger">重置任务和图鉴</button></form>
+        </article>
+      </div>
+      <div id="actors" hidden>
+        <article>
+          <form data-action="spawn">
+            <label>角色类型<select name="definition" id="debug-actor" required></select></label>
+            <button class="primary">在身边生成</button>
+          </form>
+          <div id="debug-entities"></div>
+        </article>
+      </div>
+      <div id="travel" class="debug-grid" hidden>
+        <article>
+          <h2>跨场景传送</h2>
+          <form data-action="teleport">
+            <label>目的地<select name="destination" id="debug-destination" required></select></label>
+            <button class="primary">前往</button>
+          </form>
+        </article>
+        <article>
+          <h2>场内传送</h2>
+          <p id="debug-position"></p>
+          <form data-action="teleport" id="debug-coordinates">
+            <label>X<input name="x" type="number" step="any" required></label>
+            <label>Y<input name="y" type="number" step="any" required></label>
+            <label>Z<input name="z" type="number" step="any" required></label>
+            <button class="accent">传送</button>
+          </form>
+        </article>
+        <article>
+          <h2>世界时间</h2>
+          <p id="debug-time"></p>
+          <form data-action="time">
+            <label>目标刻度<input name="tick" type="number" min="1" required></label>
+            <button class="accent">推进时间</button>
+          </form>
+        </article>
+        <article id="debug-climate">
+          <h2>星球天气</h2>
+          <p id="debug-day"></p>
+          <form data-action="weather">
+            <label>推进世界时间至<select id="debug-weather" name="weather" required></select></label>
+            <button class="accent">跳到该天气</button>
+          </form>
+        </article>
+      </div>
+      <div id="buildings" hidden>
+        <article>
+          <h2>放置私人建筑</h2>
+          <p>消耗对应的建筑套件，在前方 2.5 米放置。缺少套件时可在「玩家与物品」中发放。</p>
+          <form data-action="build">
+            <label>建筑<select id="debug-building" name="kind" required></select></label>
+            <label class="short">角度（度）<input name="rotation" type="number" step="any" value="0" required></label>
+            <button class="primary">建造</button>
+          </form>
+          <h2>地表设施</h2>
+          <p>靠近设施并备好原料后开始生产。完成队列后，请在游戏内领取产物。</p>
+          <div id="debug-buildings"></div>
+        </article>
+      </div>
+      <div id="monitor" hidden>
+        <article><h2>服务端状态</h2><div id="debug-metrics"></div></article>
+        <article><h2>近期事件</h2><div id="debug-events"></div></article>
+      </div>
+      <div id="world" hidden>
+        <article>
+          <h2>当前世界</h2>
+          <div id="debug-current"></div>
+          <button id="debug-snapshot" class="primary">创建快照</button>
+          <p id="debug-restart">请先停服并重新打开离线工具，才能新建世界或恢复快照。</p>
+          <form id="debug-create">
+            <label>新世界种子<input name="seed" inputmode="numeric" pattern="[0-9]{1,20}" maxlength="20" required></label>
+            <button>新建世界</button>
+          </form>
+        </article>
+        <article><h2>世界快照</h2><div id="debug-snapshots"></div></article>
+      </div>
+    </section>
     <section id="workspace" hidden>
       <div class="heading">
         <div><h1 id="title"></h1><span id="timing" class="tag"></span><code id="path"></code></div>

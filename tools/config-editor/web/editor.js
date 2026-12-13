@@ -1,10 +1,11 @@
 import { caption, changes, commonSections, diff, Journal, matches, sections, status } from './model.mjs';
+import { setupDebug } from './debug.mjs';
 
 const $ = id => document.getElementById(id);
 const token = new URLSearchParams(location.hash.slice(1)).get('token');
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 if (token) sessionStorage.setItem('token', token);
-let catalog, file, view = 'fields';
+let catalog, file, debug, view = 'fields';
 const drafts = new Map();
 const shortcuts = [
   'config/motion.yaml', 'config/definitions/actors/monsters.yaml',
@@ -38,7 +39,8 @@ async function request(action, body, key = sessionStorage.getItem('token')) {
   const result = await response.json();
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) showLogin();
-    const advice = response.status === 409 ? ' 草稿已保留。请刷新并对比最新版本。' : '';
+    const advice = response.status === 409 && ['validate', 'apply', 'save'].includes(action)
+      ? ' 草稿已保留。请刷新并对比最新版本。' : '';
     throw new Error((result.error || '请求失败') + advice);
   }
   return result;
@@ -49,6 +51,8 @@ let queue = Promise.resolve();
 function run(task) {
   queue = queue.then(async () => {
     document.body.classList.add('busy');
+    // 调试操作直接影响共用存档，等待回执期间锁定玩家和提交按钮。
+    $('debug').inert = $('debug-tools').inert = true;
     try {
       await task();
     } catch (err) {
@@ -56,6 +60,7 @@ function run(task) {
       if ($('login').open) $('auth-error').textContent = message;
       notice(message, true);
     } finally {
+      $('debug').inert = $('debug-tools').inert = false;
       document.body.classList.remove('busy');
     }
   });
@@ -486,12 +491,34 @@ async function connect(key) {
   $('token').value = '';
   $('online').textContent = catalog.online ? '会话在线' : '离线编辑';
   $('online').classList.toggle('connected', catalog.online);
+  $('modes').hidden = !catalog.dev;
+  $('group').hidden = catalog.dev;
+  debug = catalog.dev && setupDebug(catalog, { request, run, notice, confirmChange, element, button });
+  await showMode(catalog.dev);
+}
+
+async function showMode(debugging) {
+  $('sidebar').classList.remove('open');
+  document.body.classList.toggle('debugging', debugging);
+  document.title = document.querySelector('.brand small').textContent = debugging ? '螺屿 · 游戏调试' : '螺屿 · 配置管理';
+  $('show-debug').setAttribute('aria-pressed', debugging);
+  $('show-config').setAttribute('aria-pressed', !debugging);
+  $('config-tools').hidden = debugging;
+  $('workspace').hidden = debugging || !file;
+  $('debug').hidden = $('debug-menu').hidden = $('debug-tools').hidden = !debugging;
+  if (debugging) return debug();
+  if (file) {
+    notice('已保留当前配置草稿。');
+    return;
+  }
   directory();
-  const meta = catalog.files.find(m => (file?.path ?? shortcuts[0]) === m.path) ?? catalog.files[0];
+  const meta = catalog.files.find(m => m.path === shortcuts[0]) ?? catalog.files[0];
   if (meta) await openFile(meta);
   else notice('没有找到可编辑的配置文件。', true);
 }
 
+$('show-debug').onclick = () => run(() => showMode(true));
+$('show-config').onclick = () => run(() => showMode(false));
 $('connect').onclick = showLogin;
 $('cancel').onclick = () => $('login').close();
 $('auth').onsubmit = event => {
@@ -538,7 +565,7 @@ $('content').oninput = () => {
 };
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') $('sidebar').classList.remove('open');
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+  if ($('debug').hidden && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
     event.preventDefault();
     $('sidebar').classList.add('open');
     $('search').select();
@@ -550,5 +577,5 @@ window.addEventListener('beforeunload', event => {
     event.returnValue = true;
   }
 });
-for (const action of $('workspace').previousElementSibling.querySelectorAll('.actions button')) action.disabled = true;
+for (const action of $('config-tools').children) action.disabled = true;
 run(() => connect(sessionStorage.getItem('token')));

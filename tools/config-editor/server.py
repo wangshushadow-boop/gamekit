@@ -24,6 +24,8 @@ import godot_config
 import threejs_config
 from documents import inspect_document, parse_client
 from catalog import CLIENTS, describe
+from world_saves import WorldSaves
+import scenarios
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -49,6 +51,30 @@ def read_source(file):
     return file.read_bytes().decode("utf-8")
 
 
+def debug_choices(sources):
+    # 显示运行中实际装配的定义，抽象模板不出现在发放和生成菜单中。
+    choices = dict(actors=[], items=[], buildings=[])
+    for group, names in (("actors", ("monsters", "npcs", "bosses")),
+                         ("items", ("inventory",)), ("buildings", ("buildings",))):
+        for name in names:
+            source = sources[f"config/definitions/{group}/{name}.yaml"]
+            definitions = yaml.safe_load(source)["definitions"]
+            by_id = {row["id"]: row for row in definitions}
+            for row in definitions:
+                if row.get("abstract"):
+                    continue
+                entry = dict(id=row["id"], name=row.get("name", row["id"]))
+                if group == "buildings":
+                    parent = row
+                    for _ in definitions:
+                        if "production" in parent or "extends" not in parent:
+                            break
+                        parent = by_id[parent["extends"]]
+                    entry["production"] = parent.get("production") is not None
+                choices[group].append(entry)
+    return choices
+
+
 def write_source(file, old, source):
     # 在原目录写临时文件，替换前再次检查磁盘版本，保留原有换行和访问权限。
     normalized = source.replace("\r\n", "\n")
@@ -71,7 +97,8 @@ def write_source(file, old, source):
 
 
 class Editor:
-    def __init__(self, root, checker, session=None, writable=False):
+    def __init__(self, root, checker, session=None, writable=False, worlds=None):
+        self.worlds = worlds
         self.files = project_files(root)
         self.root = root.resolve()
         self.session = session
@@ -112,6 +139,8 @@ class Editor:
             return self._request(action, data)
 
     def _request(self, action, data):
+        if action in ("world", "debug", "monitor", "scenario"):
+            return self.develop(action, data)
         if action not in ("catalog", "read", "inspect", "validate", "save", "apply"):
             raise ValueError("不支持的操作")
         if action == "save" and not self.writable:
@@ -124,7 +153,8 @@ class Editor:
         if action == "catalog":
             files = [dict(path=k, source=current[k], **describe(k)) for k in self.files]
             files.sort(key=lambda item: (item["group"] != "游戏规则", item["group"], item["path"]))
-            return dict(online=bool(self.session), writable=self.writable, files=files)
+            return dict(online=bool(self.session), writable=self.writable, dev=bool(self.worlds),
+                        choices=debug_choices(current) if self.worlds else {}, files=files)
         key = data.get("path")
         if key not in self.files:
             raise ValueError("未知配置文件")
@@ -161,6 +191,26 @@ class Editor:
         return dict(path=key, source=source, fields=fields, revision=revision(),
                     baseline=self.baseline[key], saved=disk[key], live=live.get(key))
 
+    def develop(self, action, data):
+        if not self.worlds:
+            raise PermissionError("请使用本机开发工具")
+        if action == "world":
+            if self.session:
+                if data.get("action") == "snapshot":
+                    self.session.debug({"action": "checkpoint"})
+                elif data.get("action") != "list":
+                    raise Conflict("请关闭游戏后单独打开网页工具，再新建或恢复世界")
+            return self.worlds.request(data)
+        if not self.session:
+            raise ValueError("请先用开发脚本启动世界")
+        if action == "scenario":
+            return scenarios.request(self.session, data)
+        if action == "monitor":
+            return self.session.debug({"action": "monitor"})
+        if data.get("action") in ("monitor", "checkpoint"):
+            raise ValueError("无效的调试操作")
+        return self.session.debug(data)
+
 
 class Handler(BaseHTTPRequestHandler):
     def reply(self, code, data, mime="application/json"):
@@ -180,7 +230,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(204, b"")
         key = "index.html" if self.path == "/" else self.path[1:]
         files = {"index.html": "text/html", "editor.js": "text/javascript",
-                 "model.mjs": "text/javascript", "editor.css": "text/css"}
+                 "model.mjs": "text/javascript", "editor.css": "text/css",
+                 "debug.mjs": "text/javascript", "debug.css": "text/css"}
         if key not in files:
             return self.reply(404, {"error": "资源不存在"})
         self.reply(200, (WEB / key).read_bytes(), files[key])
@@ -220,10 +271,21 @@ def main():
     mode.add_argument("--local", action="store_true", help="启动时尝试连接本机 28777，未启动世界时离线编辑")
     parser.add_argument("--open-browser", action="store_true", help="在本机默认浏览器中打开编辑器")
     parser.add_argument("--write-project", action="store_true")
-    parser.add_argument("--checker", type=Path, default=ROOT / "build/dev/games/nautilus/nautilus_config_check")
+    parser.add_argument("--dev", action="store_true", help="启用本机世界管理与运行时调试")
+    parser.add_argument("--save", type=Path, help="当前世界的 SQLite 文件")
+    parser.add_argument("--data", type=Path, help="与服务端一致的游戏数据目录")
+    parser.add_argument("--world-tool", type=Path, default=ROOT / "build/native/games/nautilus/nautilus_world_tool")
+    parser.add_argument("--checker", type=Path, default=ROOT / "build/native/games/nautilus/nautilus_config_check")
     parser.add_argument("--cert")
     parser.add_argument("--key")
     args = parser.parse_args()
+    worlds = None
+    if args.dev:
+        if args.listen != "127.0.0.1" or not sys.platform.startswith("linux"):
+            parser.error("调试仅支持本机 Linux 或 WSL")
+        if not args.save or not args.data:
+            parser.error("调试需要指定 --save 与 --data")
+        worlds = WorldSaves(args.save, args.data.resolve(), args.world_tool.resolve())
     if args.listen != "127.0.0.1" and (args.write_project or not (args.cert and args.key)):
         parser.error("远程访问必须提供 --cert 和 --key，并关闭项目写入")
     if (args.local or args.open_browser) and args.listen != "127.0.0.1":
@@ -235,11 +297,17 @@ def main():
         parser.error("游戏服务端口必须为 1 到 65535")
     session = Session(port) if port else None
     try:
-        editor = Editor(ROOT, args.checker.resolve(), session, args.write_project)
+        if worlds and session:
+            try:
+                session.debug({"action": "monitor"})
+            except ValueError:
+                # 单独打开工具时也可能遇到普通游玩宿主。此时只展示可用的配置界面。
+                worlds = None
+        editor = Editor(ROOT, args.checker.resolve(), session, args.write_project, worlds)
     except ConnectionRefusedError:
         if not args.local:
             sys.exit("未连接到游戏服务端，请检查端口、系统账户及游戏版本")
-        editor = Editor(ROOT, args.checker.resolve(), writable=args.write_project)
+        editor = Editor(ROOT, args.checker.resolve(), writable=args.write_project, worlds=worlds)
         print("当前为离线编辑。启动本机世界后，重新打开配置工具即可在线调参。")
     token = secrets.token_urlsafe(32)
     with ThreadingHTTPServer((args.listen, args.port), Handler) as http:

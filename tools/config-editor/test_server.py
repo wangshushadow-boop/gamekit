@@ -27,7 +27,7 @@ class ServiceTest(unittest.TestCase):
             target = cls.root / file.relative_to(ROOT)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(file, target)
-        cls.checker = Path(os.environ.get("NAUTILUS_CHECKER", ROOT / "build/dev/games/nautilus/nautilus_config_check"))
+        cls.checker = Path(os.environ.get("NAUTILUS_CHECKER", ROOT / "build/native/games/nautilus/nautilus_config_check"))
         cls.http = ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
         cls.http.authorization = b"Bearer fixture"
         cls.http.editor = Editor(cls.root, cls.checker)
@@ -51,6 +51,8 @@ class ServiceTest(unittest.TestCase):
             return payload
 
     def test_permissions(self):
+        for endpoint in ("debug", "scenario", "world", "monitor"):
+            self.post(endpoint, expected=403)
         self.post("catalog", expected=401, token="invalid")
         self.post("catalog", expected=403, origin="https://other.invalid")
         self.post("save", expected=403)
