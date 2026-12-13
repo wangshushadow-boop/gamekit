@@ -38,10 +38,18 @@ public:
     using Membership=business::community::social::MembershipView;
     std::optional<Membership> membership(uint64_t player)const;
     enum class Contact {request,accept,decline,remove,block,unblock};
+    struct ContactView {
+        uint64_t player;
+        bool together,friends,received,sent,blocked,can_invite;
+    };
+    std::vector<ContactView> contacts(const InstanceBinding&)const;
     bool contact(const InstanceBinding&,uint64_t target,Contact action);
+    auto party_members(uint64_t party)const{return social_.party_members(party);}
+    uint64_t party_invitation(uint64_t player)const{return social_.party_invitation(player);}
     bool create_party(const InstanceBinding& leader);
     bool invite_member(const InstanceBinding& leader,uint64_t target);
     bool join_party(const InstanceBinding& member,uint64_t party);
+    bool decline_party(const InstanceBinding& member,uint64_t party);
     bool leave_party(const InstanceBinding& member);
     std::optional<std::vector<InstanceBinding>> travel_party(const InstanceBinding& leader,
         uint64_t membership_revision,InstanceAddress destination);

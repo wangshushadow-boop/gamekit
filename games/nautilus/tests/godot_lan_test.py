@@ -49,3 +49,6 @@ if __name__ == "__main__":
         print("重连与旅行 OK", flush=True)
         journey(data, godot, project)
         journey(data, godot, project, "spaces_journey")
+        journey(data, godot, project, "inventory_journey")
+        journey(data, godot, project, "combat_journey")
+        journey(data, godot, project, "party_journey", ("owner", "guest"))

@@ -72,7 +72,7 @@ func render(state:Dictionary,guard:bool,bindings:Dictionary,edit:bool)->void:
 		style.set_border_width_all(3 if selected else (2 if waiting else 1))
 		tiles[i].add_theme_stylebox_override("panel",style)
 		tiles[i].mouse_filter=MOUSE_FILTER_STOP if edit else MOUSE_FILTER_IGNORE
-		tiles[i].tooltip_text=str(info.get("name","武器")) if item else "拖入手持装备或工具"
+		tiles[i].tooltip_text="%s #%d · 拖动换位，右键清空"%[info.name,item] if item else "拖入手持装备或工具"
 		icons[i].texture=NautilusTheme.item_texture(str(info.get("icon","item_unknown"))) if item else null
 		keys[i].text=key_name(bindings,"quickslot_"+str(i+1))
 	var hints:=PackedStringArray()
@@ -91,16 +91,17 @@ func render(state:Dictionary,guard:bool,bindings:Dictionary,edit:bool)->void:
 					if bool(info.get("heavy",false)):hints.append("长按"+key+" 重击")
 			2:hints.append(key+" 格挡")
 			3:hints.append(key+" 瞄准")
-	skills.text=(" · " if not narrow else "\n").join(hints)
-	skills.visible=not hints.is_empty() and not edit
+	skills.text="拖入手持装备 · 右键清空" if edit else (" · " if not narrow else "\n").join(hints)
+	skills.visible=not narrow if edit else not hints.is_empty()
 
 func slot_input(event:InputEvent,index:int)->void:
 	if editing and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
+		if inventory.blocked or not assigned[index]:return
 		bind_requested.emit(index,0)
 		tiles[index].accept_event()
 
 func drag_slot(_pos:Vector2,index:int)->Variant:
-	if not editing or assigned[index]==0:return null
+	if not editing or inventory.blocked or assigned[index]==0:return null
 	var preview:=TextureRect.new()
 	preview.texture=icons[index].texture
 	preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -108,13 +109,13 @@ func drag_slot(_pos:Vector2,index:int)->Variant:
 	tiles[index].set_drag_preview(preview)
 	return {"quickslot":index,"item_id":assigned[index]}
 
-func can_drop(_pos:Vector2,data:Variant,_index:int)->bool:
-	if not editing or not data is Dictionary:return false
+func can_drop(_pos:Vector2,data:Variant,index:int)->bool:
+	if not editing or inventory.blocked or not data is Dictionary:return false
 	if data.has("quickslot"):
 		var source:=int(data.quickslot)
-		return source>=0 and source<4 and assigned[source]!=0 and assigned[source]==data.get("item_id",0)
+		return source!=index and source>=0 and source<4 and assigned[source]!=0 and assigned[source]==data.get("item_id",0)
 	var row:Dictionary=inventory.dragged_item(data)
-	return not row.is_empty() and int(row.target_slot) in [0,1]
+	return not row.is_empty() and int(row.target_slot) in [0,1] and assigned[index]!=row.id
 
 func drop(pos:Vector2,data:Variant,index:int)->void:
 	if not can_drop(pos,data,index):return

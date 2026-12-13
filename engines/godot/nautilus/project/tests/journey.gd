@@ -11,8 +11,11 @@ var phase:="连接"
 func _initialize()->void:
 	call_deferred("run")
 
+func make_client():
+	return load("res://lan/client.tscn").instantiate()
+
 func run()->void:
-	client=load("res://lan/client.tscn").instantiate()
+	client=make_client()
 	root.add_child(client)
 	panel=client.menu.operations
 	client.menu.character_name.text=role

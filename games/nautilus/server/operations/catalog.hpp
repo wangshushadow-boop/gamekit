@@ -11,6 +11,7 @@ struct Operation {
     std::function<bool(GameHost&,const InstanceBinding&,uint64_t)> apply;
 };
 using Operations=std::vector<Operation>;
+void party_operations(Operations&,const GameHost&,const InstanceBinding&);
 Operations operations(const GameHost&,const InstanceBinding&);
 bool execute_operation(GameHost&,const InstanceBinding&,uint64_t serial,const std::vector<uint64_t>& args);
 }

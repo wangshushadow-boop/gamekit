@@ -1,4 +1,6 @@
 #include "../server/player_session.hpp"
+#include "../server/operations/catalog.hpp"
+#include <set>
 #include "../server/scene_frames.hpp"
 #include <iostream>
 #include <cstdlib>
@@ -31,8 +33,8 @@ int main(int argc,char** argv){
     auto ack=[&]{return surface().movement_ack(peer.binding.session);};
     auto aim=[&]{return surface().aim_receipt(peer.binding.session);};
     bool valid_aim=false;
-    auto send=[&](Op op,uint64_t seq,std::vector<int64_t> args,uint64_t serial=0,bool fast=false,uint64_t epoch=0){
-        const auto a=peer.binding.address;
+    auto send=[&](Op op,uint64_t seq,std::vector<int64_t> args,uint64_t serial=0,bool fast=false,uint64_t epoch=0,InstanceAddress source={}){
+        const auto a=source.instance_id?source:peer.binding.address;
         net::Scope scope{a.universe_id,a.instance_id,epoch?epoch:peer.epoch};
         flatbuffers::FlatBufferBuilder buf;
         std::vector<double> axes;
@@ -116,4 +118,27 @@ int main(int argc,char** argv){
     CHECK(send(Op::D,5,{999998},4)&&!peer.asset_committed&&peer.result==NAUTILUS_STALE_REVISION);
     CHECK(!send(Op::D,6,{1},5,true));
     CHECK(!send(Op::D,7,{-1},5));
+    // 操作选项必须能无损地穿过 Godot 的数字表示和命令信封，且不能歧义。
+    auto verify=[&]{
+        std::set<std::vector<uint64_t>> selections;
+        for(const auto& row:lan::operations(world,peer.binding)){
+            CHECK(!row.group.empty()&&!row.title.empty()&&row.args.size()<=8);
+            CHECK(bool(row.apply)==!row.args.empty());
+            if(!row.apply)continue;
+            CHECK(row.args.front()!=0&&selections.insert(row.args).second);
+            for(auto value:row.args)CHECK(value<=9007199254740991ULL);
+        }
+    };
+    verify();
+    const auto remote=peer.binding;
+    const auto home=world.directory().home(remote.player_id);
+    CHECK(home&&send(Op::D,8,{1,int64_t(home),int64_t(origin.instance_id)},5)&&peer.asset_committed);
+    CHECK(peer.result==NAUTILUS_OK&&world.online_players().at(remote.player_id).address==origin);
+    const auto old_epoch=peer.epoch;
+    peer.rebind(world.online_players().at(remote.player_id));
+    CHECK(send(Op::D,9,{1,int64_t(home),int64_t(origin.instance_id)},5,false,old_epoch,remote.address));
+    CHECK(!peer.asset_committed&&peer.asset_reply.result==NAUTILUS_OK&&peer.reliable_seq==8);
+    CHECK(send(Op::D,10,{1,int64_t(home),int64_t(origin.instance_id)},5,false,old_epoch));
+    CHECK(!peer.asset_committed&&peer.asset_reply.result==NAUTILUS_STALE_REVISION);
+    verify();
 }

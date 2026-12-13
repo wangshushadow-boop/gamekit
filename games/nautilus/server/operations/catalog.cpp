@@ -15,6 +15,7 @@ Operations operations(const GameHost& world,const InstanceBinding& b){
                 }});
         }
     }
+    party_operations(out,world,b);
     return out;
 }
 

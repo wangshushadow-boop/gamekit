@@ -21,6 +21,12 @@ var bag_tabs:=HBoxContainer.new()
 var rename_edit:=LineEdit.new()
 var bag_buttons:Array[Button]=[]
 var inventory:Dictionary={}
+var blocked:=false
+var feedback:=NautilusTheme.label("",14)
+
+func set_transaction(busy:bool,notice:String)->void:
+	blocked=busy
+	feedback.text=notice if not notice.is_empty() else "点按穿戴 · 右键卸下"
 
 func _ready()->void:
 	add_theme_constant_override("separation",10)
@@ -45,7 +51,14 @@ func _ready()->void:
 		if handle_preview_input(event):figure.accept_event())
 	figure.visibility_changed.connect(func():
 		if not figure.is_visible_in_tree():stop_preview_drag())
-	dressing.add_child(figure)
+	var preview:=VBoxContainer.new()
+	preview.size_flags_horizontal=SIZE_EXPAND_FILL
+	dressing.add_child(preview)
+	figure.size_flags_vertical=SIZE_EXPAND_FILL
+	preview.add_child(figure)
+	feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	preview.add_child(feedback)
+	set_transaction(false,"")
 	add_slots(dressing,[-1,6,1,4])
 	add_child(HSeparator.new())
 	var tab_scroll:=ScrollContainer.new()
@@ -117,8 +130,23 @@ func add_slots(parent:Control,order:Array)->void:
 		image.texture=slot_icon(slot)
 		tile.add_child(image)
 		tile.mouse_filter=Control.MOUSE_FILTER_STOP
+		tile.gui_input.connect(slot_input.bind(slot))
 		tile.set_drag_forwarding(drag_slot.bind(slot),can_drop_slot.bind(slot),drop_slot.bind(slot))
 		slot_images[slot]=image
+
+func slot_input(event:InputEvent,slot:int)->void:
+	if blocked or not event is InputEventMouseButton or not event.pressed or event.button_index!=MOUSE_BUTTON_RIGHT:return
+	for row in inventory.get("items",[]):
+		if row.slot==slot:
+			slots[slot].accept_event()
+			unequip_requested.emit(slot,active_bag,-1)
+			return
+
+func equip_item(id:int)->void:
+	if blocked:return
+	var row:=item_by_id(id)
+	if not row.is_empty() and row.slot<0 and row.target_slot>=0:
+		equip_requested.emit(id,int(row.target_slot))
 
 func item_by_id(id:int)->Dictionary:
 	for row in inventory.get("items",[]):
@@ -126,9 +154,9 @@ func item_by_id(id:int)->Dictionary:
 	return {}
 
 func dragged_item(data:Variant)->Dictionary:
-	if not data is Dictionary or not data.has("id") or not data.has("slot"):return {}
+	if blocked or not data is Dictionary or not data.has_all(["id","slot","bag","cell"]):return {}
 	var row:=item_by_id(int(data.id))
-	return row if not row.is_empty() and row.slot==data.slot and row.bag_index==data.get("bag",row.bag_index) and row.slot_index==data.get("cell",row.slot_index) else {}
+	return row if not row.is_empty() and row.slot==data.slot and row.bag_index==data.bag and row.slot_index==data.cell else {}
 
 func drag_preview(row:Dictionary,source:Control)->Dictionary:
 	var picture:=TextureRect.new()
@@ -142,11 +170,13 @@ func drag_preview(row:Dictionary,source:Control)->Dictionary:
 	return {"id":row.id,"slot":row.slot,"bag":row.bag_index,"cell":row.slot_index}
 
 func drag_slot(_position:Vector2,slot:int)->Variant:
+	if blocked:return null
 	for row in inventory.get("items",[]):
 		if row.slot==slot:return drag_preview(row,slots[slot])
 	return null
 
 func drag_item(_position:Vector2,id:int,source:Control)->Variant:
+	if blocked:return null
 	var row:=item_by_id(id)
 	if row.is_empty() or row.slot>=0:return null
 	return drag_preview(row,source)
@@ -159,8 +189,11 @@ func drop_slot(position:Vector2,data:Variant,slot:int)->void:
 	if can_drop_slot(position,data,slot):
 		equip_requested.emit(int(data.id),slot)
 
-func can_drop_bag(_position:Vector2,data:Variant,_bag:int=-1,_cell:int=-1)->bool:
-	return not dragged_item(data).is_empty()
+func can_drop_bag(_position:Vector2,data:Variant,bag:int=-1,cell:int=-1)->bool:
+	var row:=dragged_item(data)
+	if row.is_empty():return false
+	var target:=active_bag if bag<0 else bag
+	return row.bag_index!=target or row.slot_index!=cell
 
 func drop_bag(position:Vector2,data:Variant,bag:int=-1,cell:int=-1)->void:
 	if not can_drop_bag(position,data,bag,cell):return
@@ -242,7 +275,7 @@ func draw_inventory(data:Dictionary)->void:
 		slots[row.slot].mouse_default_cursor_shape=Control.CURSOR_DRAG
 		slot_images[row.slot].texture=item_icon(row.definition)
 		slot_images[row.slot].self_modulate=Color.WHITE
-		slots[row.slot].tooltip_text=SLOT_NAMES[row.slot]+"："+row.name+" · 拖回背包卸下"
+		slots[row.slot].tooltip_text="%s · %s #%d\n右键卸到当前背包，或拖至指定格"%[SLOT_NAMES[row.slot],row.name,row.id]
 		slots[row.slot].add_theme_stylebox_override("panel",NautilusTheme.box(Color("#e6edcf"),10,8,Color("#b6ca97")))
 	draw_items()
 
@@ -277,14 +310,20 @@ func draw_items()->void:
 		var cell:=Button.new()
 		cell.custom_minimum_size=Vector2(0,72)
 		cell.size_flags_horizontal=SIZE_EXPAND_FILL
-		cell.tooltip_text=row.name+" ×"+str(row.quantity)
+		cell.tooltip_text="%s ×%d · #%d"%[row.name,row.quantity,row.id]
+		if row.target_slot>=0:
+			cell.tooltip_text+="\n点击穿戴到"+SLOT_NAMES[row.target_slot]
+			if row.target_slot in [0,1]:cell.tooltip_text+=" · 可拖到快捷栏"
+			cell.pressed.connect(equip_item.bind(row.id))
 		cell.icon=item_icon(row.definition)
 		cell.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 		cell.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_theme_constant_override("icon_max_width",36)
 		for state in ["normal","hover","pressed","focus","hover_pressed","disabled"]:
 			cell.add_theme_color_override("icon_"+state+"_color",Color.WHITE)
-		cell.text="×"+str(row.quantity)
+		cell.clip_text=true
+		cell.add_theme_font_size_override("font_size",13)
+		cell.text=str(row.name) if row.quantity==1 else "×"+str(row.quantity)
 		cell.mouse_default_cursor_shape=Control.CURSOR_DRAG
 		cell.set_drag_forwarding(drag_item.bind(row.id,cell),can_drop_bag.bind(active_bag,index),drop_bag.bind(active_bag,index))
 		items.add_child(cell)

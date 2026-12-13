@@ -3,6 +3,7 @@ extends CanvasLayer
 const NautilusTheme=preload("res://ui/skin.gd")
 const Inventory=preload("res://ui/inventory.gd")
 const InputSettings=preload("res://input/settings.gd")
+const CombatFeedback=preload("res://combat_feedback.gd")
 signal settings_requested
 var settings=InputSettings.new()
 var settings_button:Button
@@ -18,6 +19,7 @@ var portrait_icon:=TextureRect.new()
 var attributes:Array[Label]=[]
 var health_bar:ProgressBar
 var stamina_bar:ProgressBar
+var combat_status:=Label.new()
 var feedback:=Label.new()
 var feedback_timer:=Timer.new()
 var panel:=PanelContainer.new()
@@ -48,8 +50,12 @@ func _ready()->void:
 	root.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(compact)
-	compact.position=Vector2(16,16)
+	var personal:=VBoxContainer.new()
+	root.add_child(personal)
+	personal.position=Vector2(16,16)
+	personal.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	personal.add_child(compact)
+	compact.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	var summary:=HBoxContainer.new()
 	summary.add_theme_constant_override("separation",12)
 	compact.add_child(summary)
@@ -129,12 +135,15 @@ func _ready()->void:
 		button(travel_row,entry[1],request_travel.bind(entry[0]))
 	button(travel_row,"关闭",panel.hide)
 	panel.hide()
-	root.add_child(feedback)
-	feedback.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	feedback.offset_left=16
-	feedback.offset_top=-48
+	# 状态与回执跟随属性栏，给左下角的联机操作和事务结果留出位置。
+	for label in [combat_status,feedback]:
+		personal.add_child(label)
+		label.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+		label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		label.hide()
+	combat_status.add_theme_stylebox_override("normal",NautilusTheme.box(NautilusTheme.GREEN,10,6))
+	combat_status.add_theme_color_override("font_color",NautilusTheme.CREAM)
 	feedback.add_theme_stylebox_override("normal",NautilusTheme.box(NautilusTheme.CREAM,10,6))
-	feedback.hide()
 	add_child(feedback_timer)
 	feedback_timer.one_shot=true
 	feedback_timer.timeout.connect(feedback.hide)
@@ -153,8 +162,6 @@ func _ready()->void:
 	# 给拖放目标留出一行，背包窄窗口下也不会挡住快捷槽。
 	panel.visibility_changed.connect(func():panel.offset_bottom=-82 if panel.visible and tabs.current_tab==0 else -16)
 	tabs.tab_changed.connect(func(index):panel.offset_bottom=-82 if index==0 else -16)
-	feedback.offset_top=-120
-	feedback.offset_bottom=-84
 	root.add_child(settings_overlay)
 	settings_overlay.color=Color(0,0,0,.45)
 	settings_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -168,6 +175,7 @@ func _ready()->void:
 	settings.offset_bottom=290
 
 func notice(message:String)->void:
+	if feedback.visible and feedback.text==message:return
 	feedback.text=message
 	feedback.show()
 	feedback_timer.start(2.)
@@ -252,6 +260,8 @@ func add_meter(value_label:Label, color:Color)->ProgressBar:
 	return bar
 
 func draw_personal_state(state:Dictionary)->void:
+	combat_status.text=CombatFeedback.action_text(state)
+	combat_status.visible=not combat_status.text.is_empty()
 	var a:Dictionary=state.attributes
 	health_bar.max_value=maxf(a.max_health,0.001)
 	health_bar.value=a.health

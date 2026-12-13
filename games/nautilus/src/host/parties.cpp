@@ -6,6 +6,22 @@ std::optional<WorldServices::Membership> WorldServices::membership(uint64_t play
     if(!host_.directory_.players().contains(player))return {};
     return social_.membership_view(player,host_.organizations());
 }
+std::vector<WorldServices::ContactView> WorldServices::contacts(const InstanceBinding& who)const{
+    std::vector<ContactView> result;
+    if(!host_.current(who))return result;
+    const auto self=who.player_id;
+    for(const auto& [id,player]:host_.directory_.players()){
+        if(id==self)continue;
+        const auto online=host_.online_.find(id);
+        const bool together=online!=host_.online_.end()&&online->second.address==who.address;
+        const bool friends=social_.are_friends(self,id),blocked=social_.has_blocked(self,id);
+        const bool received=social_.has_request(id,self),sent=social_.has_request(self,id);
+        // 异地只保留自己的联系人与待办，不发布对方位置或屏蔽记录。
+        if(together||friends||blocked||received||sent)
+            result.push_back({id,together,friends,received,sent,blocked,social_.can_invite(self,id)});
+    }
+    return result;
+}
 bool WorldServices::contact(const InstanceBinding& who,uint64_t target,Contact action){
     if(!host_.current(who))return false;
     const auto player=who.player_id;
@@ -27,6 +43,9 @@ bool WorldServices::invite_member(const InstanceBinding& leader,uint64_t target)
 }
 bool WorldServices::join_party(const InstanceBinding& member,uint64_t party){
     return host_.current(member)&&!warfare_.active_for(member.player_id)&&social_.join(member.player_id,party);
+}
+bool WorldServices::decline_party(const InstanceBinding& member,uint64_t party){
+    return host_.current(member)&&social_.decline(member.player_id,party);
 }
 bool WorldServices::leave_party(const InstanceBinding& member){
     if(!host_.current(member)||warfare_.active_for(member.player_id))return false;

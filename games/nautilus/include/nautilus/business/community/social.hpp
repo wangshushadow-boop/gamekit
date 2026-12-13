@@ -22,6 +22,10 @@ public:
     // 队长编号就是队号，队长离开时解散临时队伍。公会成员和职级只从宿主读取。
     MembershipView membership_view(uint64_t player,const gamekit::organization::OrganizationManager&)const noexcept;
     std::vector<uint64_t> party_members(uint64_t party)const;
+    uint64_t party_invitation(uint64_t player)const noexcept{
+        const auto* invite=parties_.invitation(player);
+        return invite?invite->organization:0;
+    }
     bool create_party(const WorldDirectory&,uint64_t leader);
     bool invite(const WorldDirectory&,uint64_t leader,uint64_t target);
     bool join(uint64_t player,uint64_t party);
@@ -31,6 +35,7 @@ public:
     bool organization_changed()noexcept;
 
     bool can_invite(uint64_t sender,uint64_t recipient)const noexcept;
+    bool has_request(uint64_t sender,uint64_t recipient)const noexcept{return graph_.has_request(sender,recipient);}
     bool request_friendship(const WorldDirectory&,uint64_t sender,uint64_t recipient);
     bool accept_request(uint64_t recipient,uint64_t sender){return graph_.accept_request(recipient,sender);}
     bool reject_request(uint64_t recipient,uint64_t sender){return graph_.reject_request(recipient,sender);}

@@ -244,8 +244,10 @@ func send_asset(kind:String,args:String)->void:
 	update_transaction()
 
 func update_transaction()->void:
-	menu.set_transaction(assets.pending!=0 or assets.travel_command!=0,
-		"正在切换场景" if assets.travel_command else assets.notice)
+	var busy:=assets.pending!=0 or assets.travel_command!=0
+	var notice:String="正在切换场景" if assets.travel_command else assets.notice
+	menu.set_transaction(busy,notice)
+	player_hud.bag.set_transaction(busy,notice)
 
 func send_asset_envelope(scope:Dictionary,serial:int,kind:String,args:String)->void:
 	sequence+=1

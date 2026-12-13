@@ -34,7 +34,18 @@ func check_feedback()->bool:
 	if batch.impacts.size()!=1 or batch.impacts[0].event_id!=1 or not batch.action_results.is_empty():return false
 	if Feedback.notice(batch,7).find("1.5")<0:return false
 	if not frame.record_feedback(packet(4,[],[[4,7,22,1,0,0,0]])):return false
-	if Feedback.notice(frame.take_feedback(),7).is_empty():return false
+	if Feedback.notice(frame.take_feedback(),7)!="攻击未能开始":return false
+	if not frame.record_feedback(packet(5,[],[[5,7,3,1,1,0,0]])):return false
+	if Feedback.notice(frame.take_feedback(),7)!="攻击未能完成":return false
+	if not frame.record_feedback(packet(6,[hit(2,6),hit(3,6,0,1.)])):return false
+	batch=frame.take_feedback()
+	if not Feedback.notice(batch,7).contains("4.0 点生命"):return false
+	if not Feedback.notice(batch,9).contains("4.0 点伤害"):return false
+	if not Feedback.notice(batch,8).is_empty():return false
+	if not frame.record_feedback(packet(7,[],[[7,7,22,2,0,0,0]])):return false
+	if not Feedback.notice(frame.take_feedback(),7).is_empty():return false
+	if not frame.record_feedback(packet(8,[],[],1)):return false
+	if not Feedback.notice(frame.take_feedback(),7).contains("未显示"):return false
 	return Feedback.notice(frame.take_feedback(),7).is_empty()
 
 func _initialize()->void:

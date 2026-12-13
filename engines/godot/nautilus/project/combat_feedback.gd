@@ -79,18 +79,64 @@ func advance(dt:float)->void:
 			effect_pool.recycle(node)
 			effect_nodes.remove_at(i)
 
+# 持续状态只看本人的权威姿态。连段序号和下一击缓存都由服务端给出。
+static func action_text(state:Dictionary)->String:
+	match int(state.stance):
+		3:return "防御中"
+		4:return "翻滚中"
+		5:return "闪身中"
+	var attack:Dictionary=state.attack
+	if attack.stage==0 or attack.projectile:return ""
+	var move:="重击" if attack.heavy else "轻击"
+	if attack.combo_step>0:move+=" · 第 %d 段"%attack.combo_step
+	if attack.buffered:return move+" · 下一击已排队"
+	match int(attack.stage):
+		1:return move+" · 接近目标"
+		5,6:return move+" · 蓄力中"
+	return move
+
+static func action_name(command:int)->String:
+	match command:
+		3,20,22,23,29,30,31,32:return "攻击"
+		4,28:return "跳跃"
+		18:return "翻滚"
+		21:return "闪身"
+		24,25,26,27,1001:return "换装"
+	return "动作"
+
 static func notice(batch:Dictionary,player_id:int)->String:
-	# HUD 只有一行，优先显示本人的格挡。伤害直接取命中值，不能用两次快照的生命差推算。
-	var message:=""
+	# 同一批只提示一次。优先本人受击与防守，再显示拒绝、主动命中。
+	var received:=0
+	var dealt:=0
+	var defense:=0
+	var hits:=0
+	var loss:=0.
+	var damage:=0.
 	for event in batch.impacts:
 		if event.target_id==player_id:
-			if event.flags&1:
-				return "完美格挡" if event.flags&128 else "格挡成功 · 损失 %.1f 点生命"%event.damage
-			message="受击 · 损失 %.1f 点生命"%event.damage
-	if not message.is_empty():return message
+			received+=1
+			loss+=event.damage
+			defense|=event.flags
+		elif event.attacker_id==player_id:
+			dealt+=1
+			damage+=event.damage
+			hits|=event.flags
+	if received:
+		var incoming:="受击"
+		if defense&128:incoming="完美格挡"
+		elif defense&1:incoming="格挡成功"
+		if received>1:incoming+=" · 遭到 %d 次攻击"%received
+		return incoming+(" · 损失 %.1f 点生命"%loss if loss>0 else "")
 	for row in batch.action_results:
-		if row.actor==player_id and row.decision==1:return "动作未能开始" if row.phase==0 else "动作未能完成"
-	return ""
+		if row.actor==player_id and row.decision==1:
+			return action_name(row.command)+("未能开始" if row.phase==0 else "未能完成")
+	if batch.action_feedback_dropped>0:return "部分动作结果未显示"
+	if not dealt:return ""
+	var outgoing:="命中"
+	if hits&4:outgoing="击败目标"
+	elif dealt==1 and hits&1:outgoing="攻击被格挡"
+	elif dealt>1:outgoing="命中 %d 次"%dealt
+	return outgoing+(" · 造成 %.1f 点伤害"%damage if damage>0 else "")
 
 func consume(events:Array,terrain:Node3D,player_p:Vector3,radius:float,player_id:int)->void:
 	if config.is_empty():return
