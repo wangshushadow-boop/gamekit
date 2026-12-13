@@ -1,5 +1,6 @@
 #include "nautilus/rules/config_document.hpp"
 #pragma once
+#include "nautilus/business/simulation/scene_travel.hpp"
 #include "nautilus/scene_composer.hpp"
 #include "nautilus/rules/game_rules.hpp"
 #include "gamekit/simulation/executor.hpp"
@@ -55,15 +56,8 @@ public:
     nautilus_weather_state weather(const PlanetRecord& planet)const noexcept{return composer_.weather(planet,tick_);}
 private:
     friend class GameHost;
-    // 计划只持有身份和地址，不携带可写场景、角色引用或资产副本。
-    struct TransferPlan {
-        InstanceBinding source;
-        InstanceAddress destination;
-        EntityId entity;
-        bool local;
-    };
-    std::optional<TransferPlan> plan_transfer(const InstanceBinding&,InstanceAddress,bool local)const;
-    std::optional<uint64_t> commit_transfer(const TransferPlan&);
+    using TransferPlan=business::simulation::scene_travel::TransferPlan;
+    std::optional<std::vector<InstanceBinding>> commit_transfer(const TransferPlan&);
 
     // 仅在启动或显式停用常驻实例后重查目录。
     bool check_permanent_=true;

@@ -2,36 +2,50 @@
 
 namespace nautilus {
 std::optional<GameHost::Binding> GameHost::move_player(Binding binding,InstanceAddress destination){
-    if(!current(binding))return {};
-    if(binding.address==destination){
-        if(instance_busy(destination.instance_id)||!rules_.can_travel(directory_,binding.address,destination))return {};
-        return binding;
-    }
-    if(generation_==UINT64_MAX)return {};
-    const auto plan=scenes_.plan_transfer(binding,destination,local_==binding);
-    if(!plan)return {};
-    const bool sleeping=!scenes_.active(destination.instance_id);
-    try{
-        if(sleeping&&!scenes_.activate(destination))return {};
-    }catch(const std::runtime_error&){return {};}
+    auto moved=move_group({&binding,1},destination);
+    if(!moved)return {};
+    return moved->front();
+}
 
-    // 装配目标后复核会话与代次。失败时只收回本次唤醒的空实例。
-    std::optional<uint64_t> session;
-    if(current(plan->source)&&generation_!=UINT64_MAX&&plan->local==(local_==plan->source))
-        session=scenes_.commit_transfer(*plan);
-    if(!session){
+std::optional<std::vector<GameHost::Binding>> GameHost::move_group(
+    std::span<const Binding> members,InstanceAddress destination){
+    if(members.empty())return {};
+    const auto from=members.front().address;
+    auto prepare=[&]()->std::optional<SceneManager::TransferPlan>{
+        if(instance_busy(from.instance_id)||!scenes_.active(from.instance_id))return {};
+        if(from!=destination&&members.size()>UINT64_MAX-generation_)return {};
+        return business::simulation::scene_travel::plan_transfer(directory_,online_,members,
+            {destination,rules_.config().line_capacity,instance_busy(destination.instance_id)},
+            rules_.can_travel(directory_,from,destination),local_);
+    };
+    auto plan=prepare();
+    if(!plan)return {};
+    if(from==destination){
+        for(const auto& member:members)if(!current(member))return {};
+        return std::move(plan->members);
+    }
+
+    // 装配目标后再核对全组绑定、容量与写权限，失败只收回本次唤醒的空实例。
+    const bool sleeping=!scenes_.active(destination.instance_id);
+    if(sleeping){
+        try{
+            if(!scenes_.activate(destination))return {};
+        }catch(const std::runtime_error&){return {};}
+    }
+    std::optional<std::vector<Binding>> moved;
+    if(!sleeping||prepare()==plan)moved=scenes_.commit_transfer(*plan);
+    if(!moved){
         if(sleeping)scenes_.sleep_if_idle(destination.instance_id);
         return {};
     }
-    const auto previous=binding.address.instance_id;
-    // 目标已接管实体。同步替换宿主路由和本地视图，旧绑定立即失效。
-    binding.address=destination;
-    binding.session=*session;
-    binding.generation=++generation_;
-    online_.at(binding.player_id)=binding;
-    if(plan->local)local_=binding;
-    scenes_.sleep_if_idle(previous);
-    return binding;
+    // 目标已接管整组实体。同步替换宿主路由和本地视图，旧绑定立即失效。
+    for(auto& binding:*moved){
+        binding.generation=++generation_;
+        online_.at(binding.player_id)=binding;
+        if(plan->local_player==binding.player_id)local_=binding;
+    }
+    scenes_.sleep_if_idle(from.instance_id);
+    return moved;
 }
 
 nautilus_error GameHost::travel(uint64_t planet,uint32_t action){

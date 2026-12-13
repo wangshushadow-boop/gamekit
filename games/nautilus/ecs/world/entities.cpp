@@ -1,4 +1,5 @@
 #include "nautilus/ecs/world/entities.hpp"
+#include <set>
 #include <utility>
 
 namespace nautilus {
@@ -64,6 +65,20 @@ bool EntityRegistry::transfer(EntityId id,EntityRecord from,uint64_t to){
     auto it=entries_.find(id);
     if(it==entries_.end()||it->second!=from)return false;
     it->second.instance_id=to;
+    return true;
+}
+bool EntityRegistry::transfer_group(std::span<const EntityId> ids,uint64_t from,uint64_t to){
+    if(ids.empty()||!from||!to||from==to)return false;
+    if(ids.size()==1)return transfer(ids.front(),{EntityKind::character,from},to);
+    const std::set<EntityId> members(ids.begin(),ids.end());
+    if(members.size()!=ids.size())return false;
+    // 在同一把登记锁内复核并发布。其他实例无法观察到部分成员已迁移的状态。
+    std::lock_guard lock(mutex_);
+    for(auto id:members){
+        const auto entry=entries_.find(id);
+        if(entry==entries_.end()||entry->second!=EntityRecord{EntityKind::character,from})return false;
+    }
+    for(auto id:members)entries_.at(id).instance_id=to;
     return true;
 }
 void EntityRegistry::remove(Entries::iterator it){

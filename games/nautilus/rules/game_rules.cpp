@@ -1,5 +1,6 @@
 #include "nautilus/rules/config_document.hpp"
 #include "nautilus/rules/game_rules.hpp"
+#include "nautilus/business/simulation/characters.hpp"
 #include <yaml-cpp/yaml.h>
 #include <algorithm>
 #include <cmath>
@@ -40,7 +41,8 @@ UniverseConfig load_universe_config(const std::filesystem::path& path){
     c.home_type_id=static_cast<uint32_t>(bounded(n["home_type_id"],1,UINT32_MAX));
     if(!c.types.contains(c.home_type_id))throw std::runtime_error("家园引用未知星球类型");
     const auto layout=load_section(path,"activities.instance");
-    keys(layout,{"public_lines","space_count","interior_count","dungeon_count"});
+    keys(layout,{"line_capacity","public_lines","space_count","interior_count","dungeon_count"});
+    c.line_capacity=bounded(layout["line_capacity"],1,4096);
     c.public_lines=bounded(layout["public_lines"],1,32);
     c.space_count=bounded(layout["space_count"],0,32);
     c.interior_count=bounded(layout["interior_count"],0,32);
@@ -82,12 +84,10 @@ bool GameRules::can_place_planet(const WorldDirectory& directory,uint64_t planet
     return true;
 }
 bool GameRules::can_control(const WorldDirectory& directory,uint64_t player,uint64_t character)const noexcept{
-    return player&&directory.players().contains(player)&&directory.characters().contains(character)&&
-        (config_.control_access==ControlAccess::any||directory.character_owner(character)==player);
+    return business::simulation::characters::can_control(directory,config_.control_access,player,character);
 }
 uint64_t GameRules::choose_character(const WorldDirectory& directory,uint64_t player)const noexcept{
-    for(const auto& [id,owner]:directory.character_owners())if(owner==player)return id;
-    return 0;
+    return business::simulation::characters::choose_character(directory,player);
 }
 std::optional<InstanceAddress> GameRules::choose_spawn(const WorldDirectory& directory,const std::optional<CharacterLocation>& last)const{
     if(last&&directory.valid_address(last->address))return last->address;

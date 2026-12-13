@@ -4,6 +4,7 @@
 #include <memory>
 #include <mutex>
 #include <stdexcept>
+#include <span>
 
 namespace nautilus {
 // 一个世界一个注册表。只同步编号与归属，不在锁内执行业务、访问场景或等待任务。
@@ -15,6 +16,7 @@ public:
     std::optional<EntityRecord> lookup(EntityId id)const;
     EntityId create(EntityKind kind,uint64_t owner);
     bool transfer(EntityId id,EntityRecord from,uint64_t to);
+    bool transfer_group(std::span<const EntityId> ids,uint64_t from,uint64_t to);
     bool retire(EntityId id,EntityRecord expected);
     void destroy_instance(uint64_t owner);
 

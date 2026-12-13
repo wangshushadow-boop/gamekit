@@ -1,5 +1,6 @@
 #pragma once
 #include "scene_manager.hpp"
+#include "gamekit/profession/profession.hpp"
 #include "nautilus/rules/config_document.hpp"
 #include "gamekit/simulation/clock.hpp"
 #include <memory>
@@ -12,11 +13,17 @@ namespace nautilus {
 struct PlanetEntry {nautilus_planet_record data{};bool accessible=false;};
 // 单进程游戏宿主：组合独立目录、角色域、活动场景与游戏规则。
 // GameHost 是 C ABI/网络的应用服务，不是必须拥有玩家或星球的实体。
+class WorldServices;
 class GameHost {
 public:
     explicit GameHost(const std::filesystem::path& root,uint64_t next_item_id=1,EntityId next_entity_id=1);
     static std::unique_ptr<GameHost> create_local(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t planet_type_id,bool starter_kit=false);
+    ~GameHost();
     using Binding=InstanceBinding;
+    WorldServices& services()noexcept{return *services_;}
+    const WorldServices& services()const noexcept{return *services_;}
+    bool practice_profession(const Binding&,gamekit::profession::Definition definition,int64_t amount,uint64_t serial);
+    std::optional<gamekit::profession::Progress> profession_progress(uint64_t character,uint64_t profession)const;
     const auto& online_players()const noexcept{return online_;}
     // 管理命令只允许操作当前绑定与同实例的非玩家角色，不占用玩家输入序号。
     bool grant_item(const Binding&,std::string_view definition,uint32_t count);
@@ -117,6 +124,7 @@ public:
     std::optional<Binding> connect_player(const std::string& login_key);
     bool disconnect_player(const Binding& binding);
     std::optional<Binding> move_player(Binding binding,InstanceAddress destination);
+    std::optional<std::vector<Binding>> move_group(std::span<const Binding> members,InstanceAddress destination);
     // 两类入口互斥：星球按人数分线，指定实例仅允许目录已公开的入口。
     std::optional<InstanceAddress> destination(uint64_t universe,uint64_t planet,uint64_t instance,uint64_t player)const;
     const SceneRuntime& instance_view(uint64_t id)const{return runtime(id);}
@@ -129,6 +137,8 @@ public:
     bool uses_native_physics()const noexcept{return scenes_.uses_native_physics();}
     static std::unique_ptr<GameHost> restore(const std::filesystem::path& root,std::string_view text,bool select_local=true);
 private:
+    friend class WorldServices;
+    std::unique_ptr<WorldServices> services_;
     bool add_character(uint64_t id,const CharacterData* saved,bool starter,EntityId restored=0);
     SceneRuntime& runtime(uint64_t id){return scenes_.at(id);}
     const SceneRuntime& runtime(uint64_t id)const{return scenes_.at(id);}

@@ -1,5 +1,6 @@
 #include "nautilus/surface/motion_state.hpp"
 #include "nautilus/ecs/systems/actor_lifecycle_system.hpp"
+#include "nautilus/business/simulation/characters.hpp"
 #include "nautilus/rules/combat_relations.hpp"
 #include <yaml-cpp/yaml.h>
 #include "nautilus/ecs/world/character_domain.hpp"
@@ -14,6 +15,7 @@
 namespace nautilus {
 namespace ch=gamekit::character;
 namespace spawn=gamekit::spawn;
+namespace life=business::simulation::characters;
 namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
@@ -177,6 +179,13 @@ void ActorLifecycleSystem::respawn(ActorId id){
     const auto index=*slot;
     auto& current=actors_[index];
     const auto old_id=current.id;
+    // 持久角色当前在死亡步末重生。临时实体还允许场景直接请求替换。
+    if(current.character||current.behavior.mode==NAUTILUS_REST){
+        const auto stats=value(characters_.get_snapshot(old_id));
+        const auto state=life::life_state(stats.resources.at("health"),0.);
+        require(current.behavior.mode==NAUTILUS_REST&&state&&life::can_respawn(*state,current.behavior.remaining_s),
+                "角色尚未满足重生条件");
+    }
     // 先构造完整新行，避免遗漏旧实例的命令、碰撞反馈、状态效果或 AI 记忆。
     const auto prepare=[&](ActorId id){
         ActorRuntime next(id,current.controller(),current.character.get());

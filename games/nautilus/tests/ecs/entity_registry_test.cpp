@@ -80,6 +80,13 @@ void check_lifetime(){
     registry.finish_restore();
     CHECK(!registry.restore(3,EntityKind::npc,1));
     CHECK(registry.create(EntityKind::npc,1)==31);
+    const auto one=registry.create(EntityKind::character,1),two=registry.create(EntityKind::character,1);
+    CHECK(!registry.transfer_group(std::array{one,one},1,2));
+    CHECK(!registry.transfer_group(std::array{one,two,EntityId{31}},1,2));
+    CHECK(registry.lookup(one)->instance_id==1&&registry.lookup(two)->instance_id==1);
+    CHECK(registry.transfer_group(std::array{one,two},1,2));
+    CHECK(!registry.transfer_group(std::array{one,two},1,3));
+    CHECK(registry.lookup(one)->instance_id==2&&registry.lookup(two)->instance_id==2);
 }
 
 void check_candidate(){

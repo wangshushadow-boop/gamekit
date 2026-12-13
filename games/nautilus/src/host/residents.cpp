@@ -1,8 +1,18 @@
 #include "nautilus/game_host.hpp"
+#include "nautilus/world_services.hpp"
 #include "gamekit/actor/controller.hpp"
 #include <stdexcept>
 
 namespace nautilus {
+bool GameHost::practice_profession(const Binding& binding,gamekit::profession::Definition definition,
+                                   int64_t amount,uint64_t serial){
+    if(!current(binding)||instance_busy(binding.address.instance_id))return false;
+    return services_->professions_.practice(directory_,binding.character_id,std::move(definition),amount,serial);
+}
+std::optional<gamekit::profession::Progress> GameHost::profession_progress(uint64_t character,uint64_t profession)const{
+    return services_->professions_.progress(character,profession);
+}
+
 bool GameHost::grant_starter_items(uint64_t id){
     const auto at=residence(id);
     return at?runtime(at->instance_id).grant_starter_items(id):detached_.grant_starter_items(id);
@@ -58,6 +68,7 @@ bool GameHost::destroy_character(uint64_t id){
     for(const auto& [tx,row]:asset_transactions_)if(row.character==id)return false;
     if(!detached_.destroy(id))return false;
     if(!entities_->retire(character_entity(id),{EntityKind::character,0}))throw std::logic_error("角色归属错误");
+    services_->professions_.erase(id);
     locations_.erase(id);return directory_.remove_character(id);
 }
 

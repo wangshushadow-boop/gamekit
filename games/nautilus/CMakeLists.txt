@@ -68,6 +68,28 @@ set_target_properties(nautilus_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(nautilus_core PUBLIC
     gamekit::loadouts
     gamekit::trade
+    gamekit::profession
+    gamekit::environment
+    gamekit::needs
+    gamekit::social
+    gamekit::mail
+    gamekit::vehicle
+    gamekit::reservation
+    gamekit::network_graph
+    gamekit::construction
+    gamekit::destruction
+    gamekit::terrain
+    gamekit::water
+    gamekit::dialogue
+    gamekit::quest
+    gamekit::instance
+    gamekit::world_event
+    gamekit::energy
+    gamekit::logistics
+    gamekit::population
+    gamekit::market
+    gamekit::contract
+    gamekit::research
     gamekit::movement
     gamekit::actor
     gamekit::simulation
@@ -204,6 +226,9 @@ if(BUILD_TESTING)
         add_test(NAME nautilus.business.${name} COMMAND nautilus_business_${name} "${DATA_DIR}")
     endfunction()
     nautilus_business_test(simulation/world_directory)
+    nautilus_business_test(simulation/scene_travel)
+    nautilus_business_test(simulation/characters)
+    nautilus_business_test(industry/environment)
     add_executable(nautilus_actor_world_test tests/actor_world_test.cpp)
     target_link_libraries(nautilus_actor_world_test PRIVATE nautilus_core)
     add_test(NAME nautilus.actor_world COMMAND nautilus_actor_world_test)

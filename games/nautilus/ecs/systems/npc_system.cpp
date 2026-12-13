@@ -1,4 +1,5 @@
 #include "nautilus/core/timing.hpp"
+#include "nautilus/business/industry/environment.hpp"
 #include "nautilus/ecs/systems/npc_system.hpp"
 #include "nautilus/sphere.hpp"
 #include "nautilus/ecs/systems/action_system.hpp"
@@ -486,8 +487,7 @@ void NpcSystem::collect_roaming_intent(NpcStep& step,size_t index,double dt,FarU
             else if(a.ai.action==2&&a.ai.follow){if(const auto* actor=step.actors.find(a.ai.follow))goal=actor->pose.p;}
         }
         // 夜晚或恶劣天气回巢休息，战斗中的动物不强制打断。
-        const bool night=step.environment.state.day_fraction<.22||step.environment.state.day_fraction>.78||step.environment.animals_hide;
-        if(night)goal=a.spawn.nest.p;
+        if(business::industry::environment::animals_seek_shelter(step.environment))goal=a.spawn.nest.p;
         if(step.spatial.distance(a.pose.p,goal)>1){
             // 生态目标隔墙或贴墙不可达时放弃本次移动，避免左右绕障反复翻转朝向。
             if(!step.spatial.visible(a.pose.p,goal))return;

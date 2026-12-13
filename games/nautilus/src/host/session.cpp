@@ -1,4 +1,6 @@
 #include "nautilus/game_host.hpp"
+#include "nautilus/business/simulation/scene_travel.hpp"
+#include "nautilus/business/simulation/characters.hpp"
 #include <stdexcept>
 
 namespace nautilus {
@@ -38,6 +40,10 @@ std::optional<GameHost::Binding> GameHost::attach_player(uint64_t player,uint64_
        !directory_.valid_address(address)||instance_busy(address.instance_id))return {};
     const auto at=residence(character);
     if(at&&*at!=address)return {};
+    if(!business::simulation::scene_travel::has_capacity(online_,address,rules_.config().line_capacity))return {};
+    const auto view=business::simulation::characters::control_view(directory_,rules_.config().control_access,
+        player,character,capture_character(character),0.);
+    if(!view||!view->eligible)return {};
     // 先预留玩家的唯一控制名额。驻留与场景控制均成功后才签发新代次。
     auto [entry,inserted]=online_.try_emplace(player);
     if(!inserted)return {};

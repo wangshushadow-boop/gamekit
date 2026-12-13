@@ -1,12 +1,15 @@
 #include "nautilus/game_host.hpp"
+#include "nautilus/world_services.hpp"
 #include <random>
 #include <stdexcept>
 
 namespace nautilus {
+GameHost::~GameHost()=default;
 GameHost::GameHost(const std::filesystem::path& root,uint64_t next_item_id,EntityId next_entity_id)
     :GameHost(root,next_item_id,next_entity_id,ConfigScope(root,load_documents(root))){}
 GameHost::GameHost(const std::filesystem::path& root,uint64_t next_item_id,EntityId next_entity_id,const ConfigScope& scope)
     :root_(root),documents_(scope.documents()),rules_(load_universe_config(root)),entities_(std::make_shared<EntityRegistry>(next_entity_id)),detached_(root,load_game_config(root),item_ids_){
+    services_=std::make_unique<WorldServices>(*this);
     if(!item_ids_->initialize(next_item_id))throw std::invalid_argument("无效的物品编号水位");
     // 世界身份用于重连和待提交操作隔离，不承担登录认证。
     std::random_device random;constexpr char hex[]="0123456789abcdef";world_identity_.reserve(32);

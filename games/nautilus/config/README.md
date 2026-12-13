@@ -10,7 +10,7 @@
 
 | 文件 | 主要用途 | 关联配置 |
 | --- | --- | --- |
-| [activities.yaml](activities.yaml) | 设置公共分线数，以及太空、室内和副本的实例数量。 | 探索任务目标在 `definitions/quests/` 中定义。 |
+| [activities.yaml](activities.yaml) | 设置单实例在线人数上限、公共分线数，以及太空、室内和副本的实例数量。 | 探索任务目标在 `definitions/quests/` 中定义。 |
 | [battle.yaml](battle.yaml) | 规定执行动作的条件、受击与伤害结算规则、近战判定和投射物参数。 | 单个招式和装备能力见 `definitions/abilities/`。 |
 | [behavior.yaml](behavior.yaml) | 调整 AI 通用的感知、选敌、战术、跟随、觅食、搜索和交互距离。 | 具体角色通过 `behavior_id` 选择 `definitions/behaviors/` 中的行为。 |
 | [community.yaml](community.yaml) | 限制可拥有的星球数量，控制认领、迁移、放弃、转让和组织默认权限。 | 具体星球的所有权随世界保存。 |

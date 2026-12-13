@@ -117,7 +117,8 @@ void SurfaceScene::step(){
         [](void* u,double dt){static_cast<SurfaceScene*>(u)->combat_executor_.advance_arrows(dt);},
         [](void* u,double dt){
             auto& g=*static_cast<SurfaceScene*>(u);
-            g.world_system_.advance_cooldowns(dt,g.environment_system_.frame().plant_growth_multiplier);
+            const auto growth=g.environment_system_.plant_growth(dt);
+            g.world_system_.advance_cooldowns(growth.elapsed_s,growth.multiplier);
             g.world_system_.update_ecology();
             g.domain_.settle_quests();
         },

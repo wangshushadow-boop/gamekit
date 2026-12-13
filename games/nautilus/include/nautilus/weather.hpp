@@ -26,6 +26,7 @@ std::map<std::string,ClimateTemplate> load_climates(const std::filesystem::path&
 class WeatherSchedule {
 public:
     WeatherSchedule(const ClimateTemplate& climate,uint32_t seed,uint64_t planet_id);
+    uint64_t planet_id()const noexcept{return planet_id_;}
     void apply_config(const ClimateTemplate& climate);
     WeatherFrame at(uint64_t tick)const noexcept;
 private:
@@ -33,6 +34,7 @@ private:
         double plant_growth_multiplier;
         bool animals_hide;
     };
+    uint64_t planet_id_;
     gamekit::weather::WeatherSchedule schedule_;
     std::array<Effects,NAUTILUS_STORM+1> effects_{};
 };

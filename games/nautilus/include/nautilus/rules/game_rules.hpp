@@ -13,6 +13,7 @@ struct UniverseConfig {
     PlanetTypes types;
     uint32_t public_lines=1,space_count=0,interior_count=0,dungeon_count=0;
     uint32_t max_owned_planets=1;
+    uint32_t line_capacity=128;
     bool allow_claim=true,allow_relocation=true,allow_abandon=true,allow_transfer=false;
     bool create_character_on_login=true,auto_claim_spawn=true,allow_cross_universe=false;
     DisconnectPolicy on_disconnect=DisconnectPolicy::despawn;

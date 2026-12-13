@@ -105,6 +105,12 @@ int main(int argc,char** argv){
     }
     const auto one=world.attach_player(101,102,a);
     CHECK(one&&world.select_local_view(101));
+    CHECK(world.practice_profession(*one,{7,{10,20}},12,1));
+    CHECK(world.practice_profession(*one,{7,{10,20}},12,1));
+    CHECK(!world.practice_profession(*one,{7,{10,20}},13,1));
+    CHECK(world.profession_progress(102,7)->proficiency==12);
+    const auto resumed=GameHost::restore(root,world.save());
+    CHECK(resumed->profession_progress(102,7)==world.profession_progress(102,7));
     CHECK(world.update(10)==0);
     const auto two=world.attach_player(202,203,b);
     CHECK(two&&!world.place_character(102,b));

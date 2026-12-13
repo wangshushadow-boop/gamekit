@@ -2,6 +2,7 @@
 #include <limits>
 #include <algorithm>
 #include "nautilus/game_host.hpp"
+#include "nautilus/world_services.hpp"
 #include <yaml-cpp/yaml.h>
 #include <charconv>
 #include <cmath>
@@ -412,6 +413,7 @@ std::string GameHost::checkpoint()const{
     // 记录独立实体与显式关系，不需要任何初始玩家、星球或活动场景。
     Node n;n["schema_version"]=23;n["directory_revision"]=directory_.revision();n["tick"]=tick_;n["binding_generation"]=generation_;n["world_id"]=world_identity_;n["next_item_id"]=item_ids_->next();
     n["next_entity_id"]=entities_->next();n["drops"]=encode_drops(*this,drops_);
+    n["business"]=services_->save();
     auto universes=sequence();
     for(const auto& [id,v]:directory_.universes()){
         Node row;row["universe_id"]=id;row["seed"]=v.seed;
@@ -488,7 +490,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     // 候选宿主完成全部记录、资产与关系校验后才由调用方发布。
     require(!text.empty());
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
-    keys(n,{"schema_version","directory_revision","tick","binding_generation","world_id","next_item_id","next_entity_id","drops","universes","planets","scene_definitions","instances","players","characters","relationships","asset_transactions","organizations","organization_members","organization_invites"},{"local_selection"});
+    keys(n,{"schema_version","directory_revision","business","tick","binding_generation","world_id","next_item_id","next_entity_id","drops","universes","planets","scene_definitions","instances","players","characters","relationships","asset_transactions","organizations","organization_members","organization_invites"},{"local_selection"});
     require(integer(n["schema_version"])==23);
     const auto next_item=integer(n["next_item_id"],gamekit::inventory::ItemIdSequence::limit+1);
     const auto next_entity=integer(n["next_entity_id"],EntityRegistry::limit+1);require(next_entity);
@@ -677,6 +679,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
         }
     }
     require(next->directory_.restore_revision(integer(n["directory_revision"])));
+    require(next->services_->restore(n["business"]));
     next->entities_->finish_restore();
     return next;
 }
