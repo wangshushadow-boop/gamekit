@@ -110,15 +110,20 @@ bool GameHost::claim_planet(uint64_t player,uint64_t planet){
     if(!directory_.own_planet(planet,player))return false;
     try{if(!directory_.set_home(player,planet)){directory_.release_planet(planet);return false;}}
     catch(...){directory_.release_planet(planet);throw;}
-    if(*old)directory_.release_planet(*old);
+    if(*old){
+        directory_.release_planet(*old);
+        services_->property_.forget_planet(*old);
+    }
     return true;
 }
 bool GameHost::abandon_planet(uint64_t player,uint64_t planet){
     if(!rules_.can_abandon(directory_,player,planet)||!directory_.release_planet(planet))return false;
+    services_->property_.forget_planet(planet);
     return true;
 }
 bool GameHost::transfer_planet(uint64_t planet,uint64_t from,uint64_t to){
     if(!rules_.can_transfer(directory_,planet,from,to)||!directory_.transfer_planet(planet,from,to))return false;
+    services_->property_.forget_planet(planet);
     return true;
 }
 

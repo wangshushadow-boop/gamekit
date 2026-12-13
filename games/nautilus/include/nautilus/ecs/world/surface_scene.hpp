@@ -142,6 +142,7 @@ public:
     std::span<const nautilus_terrain_sample> terrain() const{return planet_.samples();}
     std::span<const nautilus_scenery> scenery() const noexcept{return world_system_.scenery();}
     std::span<const nautilus_resource> resources() const{return world_system_.resources();}
+    auto take_surveys(){return world_system_.take_surveys();}
     PlanetProgress capture_planet(uint64_t tick)const{
         auto out=persistence_.capture_planet(tick);
         actor_lifecycle_.capture(out);return out;

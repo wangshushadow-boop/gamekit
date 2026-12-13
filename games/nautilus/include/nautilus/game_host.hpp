@@ -76,7 +76,7 @@ public:
     bool abandon_planet(uint64_t player,uint64_t planet);
     bool transfer_planet(uint64_t planet,uint64_t from,uint64_t to);
     bool destroy_universe(uint64_t id){return directory_.remove_universe(id);}
-    bool destroy_planet(uint64_t id){return directory_.remove_planet(id);}
+    bool destroy_planet(uint64_t id);
     bool destroy_instance(uint64_t id);
     bool destroy_player(uint64_t id);
     bool destroy_character(uint64_t id);
@@ -139,6 +139,7 @@ public:
 private:
     friend class WorldServices;
     void advance_services();
+    CharacterDomain* writable_character(const Binding&);
     std::optional<std::vector<Binding>> transfer_group(std::span<const Binding>,InstanceAddress);
     std::unique_ptr<WorldServices> services_;
     bool add_character(uint64_t id,const CharacterData* saved,bool starter,EntityId restored=0);

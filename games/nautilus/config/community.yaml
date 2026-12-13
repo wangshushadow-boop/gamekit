@@ -1,6 +1,8 @@
 schema_version: 1 # 社区配置格式版本，必须为 1。
 territory: # 星球所有权与家园操作规则。
-  max_owned_planets: 1 # 每位玩家最多拥有的星球数量，范围 1..1024，不能低于已有持有量。
+  purchase_price: 10 # 购入一颗私人星球的金币数，正整数。新报价生效后旧价不可成交。
+  declaration_wait_ticks: 0 # 发布或撤销安全声明的等待世界步数，0 为立即生效，战斗期间不可变更。
+  max_owned_planets: 2 # 每位玩家最多拥有的星球数量，范围 1..1024，不能低于已有持有量。
   allow_claim: true # 是否允许玩家认领符合条件的无主或废弃星球。
   allow_relocation: true # 是否允许玩家将家园搬到另一颗符合条件的星球。
   allow_abandon: true # 是否允许玩家放弃自己的家园所有权。

@@ -1,12 +1,14 @@
 #pragma once
 #include "gamekit/production/queue.hpp"
 #include "gamekit/reputation/reputation.hpp"
+#include "nautilus/business/expedition/exploration.hpp"
 #include "nautilus/ecs/systems/spatial_system.hpp"
 #include "nautilus/ecs/systems/construction_system.hpp"
 #include "nautilus/ecs/systems/player_assets_system.hpp"
 #include "nautilus/planet.hpp"
 #include "nautilus/rules/organizations.hpp"
 #include <map>
+#include <utility>
 #include "nautilus/universe_types.hpp"
 namespace nautilus {
 // 星球内资源、植物、家园与探索状态的唯一权威；空间索引由 SpatialSystem 维护。
@@ -51,6 +53,7 @@ public:
     void refresh_obstacles(){spatial_system_.refresh_obstacles(scenery_,resources_,construction_.buildings());}
     void advance_cooldowns(double dt,double growth);
     void update_ecology();
+    auto take_surveys(){return std::exchange(surveys_,{});}
     bool water_at(Vec3 p)const;
     Vec3 rock()const noexcept{return rock_;}
     Vec3 home()const noexcept{return home_;}
@@ -77,7 +80,10 @@ private:
     std::vector<FacilityJobRecord> production_history_;
     bool collective_output(uint64_t id)const;
     uint64_t next_job_id_=1;
-    void init_resources();
+    void gather(const ActorRuntime&,uint32_t discovery,size_t index);
+    void observe(CharacterState&,uint32_t discovery);
+    std::vector<business::expedition::exploration::Observation> surveys_;
+    std::map<uint64_t,uint32_t> observed_;
     void init_scenery();
     double distance(Vec3 a,Vec3 b)const{return spatial_system_.distance(a,b);}
     double building_radius(uint32_t kind)const noexcept{return spatial_system_.building_radius(kind);}

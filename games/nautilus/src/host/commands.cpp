@@ -92,7 +92,11 @@ int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64
             const auto& scene_command=std::get<asset::Command>(command);
             const auto* grant=std::get_if<asset::Grant>(&scene_command);
             if(grant&&!directory_.players().contains(grant->member))it->second.result=NAUTILUS_INVALID_ARGUMENT;
-            else it->second.result=runtime(address.instance_id).dispatch({binding,sequence,scene_command});
+            else{
+                it->second.result=runtime(address.instance_id).dispatch({binding,sequence,scene_command});
+                // 即时采集不会等待下一次固定步，先归档勘探事实再交回回执。
+                if(std::holds_alternative<asset::Action>(scene_command))record_changes(address,{});
+            }
         }
     }
     catch(...){index.erase(serial);asset_transactions_.erase(it);throw;}
@@ -100,6 +104,13 @@ int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64
 }
 
 void GameHost::record_changes(InstanceAddress address,std::vector<AssetChange> entries){
+    // 工作线程交回场景后再把已确认的采集按星球归档。
+    if(runtime(address.instance_id).kind()==SceneKind::surface){
+        const auto planet=directory_.mounts().at(address.instance_id).planet_id;
+        for(const auto& observation:surface_scene(address.instance_id).take_surveys())
+            if(!services_->exploration_.survey(observation.character,planet,observation.discovery))
+                throw std::logic_error("无效的采集发现记录");
+    }
     for(auto& [character,scope,request]:entries){
         if(residence(character)!=address)throw std::logic_error("非驻留场景提交角色资产");
         const auto id=asset_transactions_.empty()?1:asset_transactions_.rbegin()->first+1;

@@ -47,7 +47,9 @@ UniverseConfig load_universe_config(const std::filesystem::path& path){
     c.space_count=bounded(layout["space_count"],0,32);
     c.interior_count=bounded(layout["interior_count"],0,32);
     c.dungeon_count=bounded(layout["dungeon_count"],0,32);
-    const auto o=load_section(path,"community.territory");keys(o,{"max_owned_planets","allow_claim","allow_relocation","allow_abandon","allow_transfer"});
+    const auto o=load_section(path,"community.territory");keys(o,{"purchase_price","declaration_wait_ticks","max_owned_planets","allow_claim","allow_relocation","allow_abandon","allow_transfer"});
+    c.purchase_price=bounded(o["purchase_price"],1,9007199254740991ULL);
+    c.declaration_wait_ticks=bounded(o["declaration_wait_ticks"],0,UINT32_MAX);
     c.max_owned_planets=static_cast<uint32_t>(bounded(o["max_owned_planets"],1,1024));
     c.allow_claim=o["allow_claim"].as<bool>();c.allow_relocation=o["allow_relocation"].as<bool>();
     c.allow_abandon=o["allow_abandon"].as<bool>();c.allow_transfer=o["allow_transfer"].as<bool>();
@@ -101,9 +103,10 @@ std::optional<uint64_t> GameRules::plan_claim(const WorldDirectory& directory,ui
     const auto owner=directory.owner(planet);
     if(owner==player)return uint64_t{0};
     if(owner)return {};
-    if(directory.owned_count(player)<config_.max_owned_planets)return uint64_t{0};
+    // 初次分配与主动迁居只占一个家园名额。增持星球必须走付费购买。
     const auto home=directory.home(player);
-    return config_.allow_relocation&&home?std::optional<uint64_t>{home}:std::nullopt;
+    if(home)return config_.allow_relocation?std::optional<uint64_t>{home}:std::nullopt;
+    return directory.owned_count(player)==0?std::optional<uint64_t>{0}:std::nullopt;
 }
 bool GameRules::can_abandon(const WorldDirectory& directory,uint64_t player,uint64_t planet)const noexcept{
     return config_.allow_abandon&&player&&directory.owner(planet)==player;

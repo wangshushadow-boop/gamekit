@@ -28,6 +28,10 @@ public:
     bool grant_starter_items(uint64_t id);
     bool grant_item(uint64_t id,std::string_view definition,uint32_t count);
     bool grant_gold(uint64_t id,uint64_t count);
+    bool settle_gold(uint64_t id,uint64_t expected,uint64_t next);
+    std::optional<business::simulation::items::InventoryView> inventory_view(uint64_t id)const;
+    bool consume(uint64_t id,std::span<const business::simulation::items::Material> materials,
+                 const gamekit::inventory::Commit& commit);
     bool set_health(EntityId entity,double hp);
     auto attributes(EntityId entity)const{return characters_.get_snapshot(entity);}
     auto quest_requirements()const{return quests_.requirements();}

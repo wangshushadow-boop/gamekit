@@ -161,6 +161,22 @@ bool CharacterDomain::grant_gold(uint64_t id,uint64_t count){
     economy_.restore_member_gold(state->wallet,old+count);
     return true;
 }
+bool CharacterDomain::settle_gold(uint64_t id,uint64_t expected,uint64_t next){
+    const auto* state=find(id);
+    if(!state||next>9007199254740991ULL||economy_.balance(state->wallet)!=expected)return false;
+    economy_.restore_member_gold(state->wallet,next);
+    return true;
+}
+std::optional<business::simulation::items::InventoryView> CharacterDomain::inventory_view(uint64_t id)const{
+    const auto* state=find(id);
+    if(!state)return {};
+    return inventory_.inventory_view(state->actor);
+}
+bool CharacterDomain::consume(uint64_t id,std::span<const business::simulation::items::Material> materials,
+                              const gamekit::inventory::Commit& commit){
+    const auto* state=find(id);
+    return state&&inventory_.consume_materials(state->actor,materials,commit);
+}
 bool CharacterDomain::set_health(EntityId entity,double hp){
     const auto stats=characters_.get_snapshot(entity);
     if(!stats||!stats.value.alive||!std::isfinite(hp)||hp<=0||hp>stats.value.effective_attributes.at("max_health"))return false;

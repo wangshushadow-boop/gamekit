@@ -109,4 +109,15 @@ int main(int argc,char** argv){
     reopened.checkpoint_active(*host,selected);
     auto after=reopened.load(root);
     check(after->services().ship(7)->driver()==11&&after->character_location(11)->address==a);
+    // 购星回执、产权与钱包必须在同一事务恢复。丢失回复后重试不再次收费。
+    const auto buyer=after->attach_player(11,11,a);
+    check(buyer.has_value());
+    const auto gold=after->capture_character(11).gold;
+    const auto quote=after->services().planet_quote(*buyer,12);
+    check(quote&&after->services().buy_planet(*buyer,77,*quote));
+    reopened.checkpoint_active(*after,selected);
+    const auto paid=reopened.load(root);
+    const auto retry=paid->attach_player(11,11,a);
+    check(retry&&paid->services().buy_planet(*retry,77,*quote));
+    check(paid->directory().owner(12)==11&&paid->capture_character(11).gold==gold-quote->amount);
 }

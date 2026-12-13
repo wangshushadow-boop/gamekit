@@ -47,7 +47,7 @@ bool GameHost::unassign_character_owner(uint64_t character){
 }
 
 bool GameHost::destroy_player(uint64_t id){
-    if(online_.contains(id)||organizations().references(id)||services_->social_.references(id))return false;
+    if(online_.contains(id)||organizations().references(id)||services_->social_.references(id)||services_->property_.references(id))return false;
     for(const auto& [tx,row]:asset_transactions_)if(row.player==id)return false;
     // 持久资产关系仍引用该玩家时禁止删除身份。
     for(const auto& [instance_id,scene]:directory_.instances()){
@@ -66,7 +66,8 @@ bool GameHost::destroy_player(uint64_t id){
 bool GameHost::destroy_character(uint64_t id){
     if(!directory_.characters().contains(id)||residence(id)||directory_.character_owner(id))return false;
     for(const auto& [tx,row]:asset_transactions_)if(row.character==id)return false;
-    if(services_->vehicles_.aboard(id)||!detached_.destroy(id))return false;
+    if(services_->vehicles_.aboard(id)||services_->exploration_.references_character(id)||
+       services_->payments_.references(id)||!detached_.destroy(id))return false;
     if(!entities_->retire(character_entity(id),{EntityKind::character,0}))throw std::logic_error("角色归属错误");
     services_->professions_.erase(id);
     locations_.erase(id);return directory_.remove_character(id);

@@ -126,7 +126,8 @@ std::vector<SceneManager::Changes> SceneManager::advance_local(double elapsed_ms
     local_frame_=true;
     for(auto& [id,instance]:scenes_){
         auto entries=instance->run_frame(elapsed_ms);
-        if(!entries.empty())batches.push_back({{directory_.mounts().at(id).universe_id,id},std::move(entries)});
+        // 仅观察生态也会产生勘探事实，不能以钱包或背包是否变化过滤地表交回。
+        if(!entries.empty()||instance->kind()==SceneKind::surface)batches.push_back({{directory_.mounts().at(id).universe_id,id},std::move(entries)});
     }
     local_frame_=false;
     return batches;

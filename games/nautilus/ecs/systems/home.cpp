@@ -29,16 +29,11 @@ void WorldSystem::interact(const ActorRuntime& player){
             return;
         }
     }
-    const gamekit::growth::Cycle cycle(config_.regrow);
     for(auto i:spatial_system_.bushes_near(player.pose.p,config_.reach,bushes_.size())){
-        auto& bush=bushes_[i];
-        const auto regrowth=cycle.after_harvest(bush.ready);
-        if(!regrowth||query.check({bush.id,distance(player.pose.p,bush.p)})!=interaction::Error::none)continue;
-        active_bushes_.reserve(active_bushes_.size()+1);
-        if(assets_.give(player.id,config_.items.inventory.roles.berry)!=E::none){say(NAUTILUS_BAG_FULL);return;}
-        bush.ready=*regrowth;active_bushes_.push_back(i);
-        if(auto* actor=actors_.find(player.id))actor->collection().discover(NAUTILUS_FOUND_BERRY);
-        say(NAUTILUS_COLLECTED);return;
+        const auto& bush=bushes_[i];
+        if(bush.ready!=0||query.check({bush.id,distance(player.pose.p,bush.p)})!=interaction::Error::none)continue;
+        gather(player,NAUTILUS_FOUND_BERRY,i);
+        return;
     }
     say(NAUTILUS_NO_FRUIT);
 }
@@ -69,7 +64,8 @@ void WorldSystem::initialize(){
     if(!resources_.empty()||!bushes_.empty()||!scenery_.empty())throw std::logic_error("world already initialized");
     bushes_.push_back({place(1.9,-1.7,config_.radius).p,0,entities_.initial_bush()});
     rock_=place(4,-9,config_.radius).p;home_=place(0,-4,config_.radius).p;
-    init_resources();init_scenery();
+    resources_=business::expedition::exploration::generate_resources(planet_,config_.radius,rock_);
+    init_scenery();
     for(size_t i=0;i<resources_.size();++i)resources_[i].id=entities_.resource(i);
 }
 // 冷却队列属于世界资源，而不是空间索引。
@@ -99,18 +95,29 @@ void WorldSystem::collect_resource(const ActorRuntime& player,EntityId id,bool d
     const auto index=*slot;
     auto& resource=resources_.at(index);
     if(resource.id!=id)throw std::logic_error("资源编号与空间索引不一致");
-    const auto regrowth=gamekit::growth::Cycle(config_.resource_regrow_s).after_harvest(resource.ready);
     if((directional&&surface_height(player)>config_.charge_height)||
-       !gatherable(player,resource.p,regrowth.has_value(),config_,directional,surface_spatial_rules(config_.radius))){
+       !gatherable(player,resource.p,resource.ready==0,config_,directional,surface_spatial_rules(config_.radius))){
         say(NAUTILUS_RESOURCE_MISSING);return;
     }
-    active_resources_.reserve(active_resources_.size()+1);
-    if(assets_.give(player.id,resource.kind==NAUTILUS_WOOD?config_.items.inventory.roles.wood:config_.items.inventory.roles.stone)!=E::none){say(NAUTILUS_BAG_FULL);return;}
-    resource.ready=*regrowth;
-    active_resources_.push_back(index);
-    if(auto* actor=actors_.find(player.id))
-        actor->collection().discover(resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE);
-    say(NAUTILUS_GATHERED);
+    gather(player,resource.kind==NAUTILUS_WOOD?NAUTILUS_FOUND_WOOD:NAUTILUS_FOUND_STONE,index);
+}
+void WorldSystem::gather(const ActorRuntime& player,uint32_t discovery,size_t index){
+    auto* actor=actors_.find(player.id);
+    if(!actor||!actor->character){say(NAUTILUS_RESOURCE_MISSING);return;}
+    const bool berry=discovery==NAUTILUS_FOUND_BERRY;
+    auto& ready=berry?bushes_.at(index).ready:resources_.at(index).ready;
+    auto& active=berry?active_bushes_:active_resources_;
+    const auto plan=business::expedition::exploration::plan_gather({actor->character->id,discovery},ready,config_);
+    if(!plan){say(berry?NAUTILUS_NO_FRUIT:NAUTILUS_RESOURCE_MISSING);return;}
+    // 入包失败时不启动再生，也不产生图鉴和勘探事实。
+    active.reserve(active.size()+1);
+    surveys_.reserve(surveys_.size()+1);
+    if(assets_.give(player.id,plan->item)!=E::none){say(NAUTILUS_BAG_FULL);return;}
+    ready=plan->regrow_s;
+    active.push_back(index);
+    actor->collection().discover(discovery);
+    surveys_.push_back(plan->observation);
+    say(berry?NAUTILUS_COLLECTED:NAUTILUS_GATHERED);
 }
 bool WorldSystem::clear_building_site(Vec3 p,double radius)const{
     namespace placement = gamekit::placement;

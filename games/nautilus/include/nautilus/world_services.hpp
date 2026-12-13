@@ -4,6 +4,9 @@
 #include "nautilus/scene_message.hpp"
 #include "nautilus/business/expedition/vehicles.hpp"
 #include "nautilus/business/community/diplomacy.hpp"
+#include "nautilus/business/expedition/exploration.hpp"
+#include "nautilus/business/civilization/payments.hpp"
+#include "nautilus/business/community/property.hpp"
 #include <yaml-cpp/yaml.h>
 
 namespace nautilus {
@@ -36,12 +39,26 @@ public:
     Relation relation(uint64_t first,uint64_t second)const;
     bool sign(const InstanceBinding& proposer,const business::community::diplomacy::Treaty&,
               std::optional<InstanceBinding> partner={});
+    using Fact=business::expedition::exploration::Fact;
+    using Quote=business::civilization::payments::Quote;
+    using Action=business::community::property::Action;
+    using Access=business::community::property::AccessDecision;
+    std::optional<Fact> survey(const InstanceBinding&,uint32_t discovery);
+    std::optional<Fact> discovery(uint64_t fact)const;
+    std::optional<Quote> planet_quote(const InstanceBinding&,uint64_t planet)const;
+    bool buy_planet(const InstanceBinding&,uint64_t request,const Quote&);
+    Access access(uint64_t player,uint64_t planet,Action action,uint64_t principal=0)const;
+    bool safety(const InstanceBinding&,uint64_t planet,bool enable,bool in_combat);
+    bool delegate(const InstanceBinding&,uint64_t planet,uint64_t agent,Action,bool grant);
 private:
     friend class GameHost;
     uint64_t checkpoint_revision_=0;
     YAML::Node save()const;
     bool restore(const YAML::Node& snapshot);
     GameHost& host_;
+    business::expedition::exploration::Service exploration_;
+    business::civilization::payments::Service payments_;
+    business::community::property::Service property_;
     business::expedition::vehicles::Service vehicles_;
     business::community::diplomacy::Service diplomacy_;
     business::community::social::Service social_;
