@@ -6,7 +6,36 @@
 using namespace gamekit::organization;
 #define CHECK(expr) do { if (!(expr)) { std::cerr << __LINE__ << " " << #expr << '\n'; return 1; } } while (false)
 
+static int temporary_party() {
+    OrganizationManager guilds({9, 5, {9, 5}});
+    OrganizationManager parties({1, 2, {1, 2}});
+    CHECK(guilds.create(10, 1) == Error::none);
+    CHECK(guilds.invite(1, 2) == Error::none && guilds.accept(2, 10) == Error::none);
+    CHECK(guilds.invite(1, 3) == Error::none);
+    const auto guild = guilds.capture();
+
+    // 队伍与公会编号相同，会长入队后仍需由队长授权。
+    CHECK(parties.create(10, 2) == Error::none);
+    CHECK(parties.invite(2, 1) == Error::none && parties.accept(1, 10) == Error::none);
+    CHECK(parties.invite(2, 3) == Error::none);
+    CHECK(guilds.capture() == guild && guilds.leader(1) && !parties.leader(1));
+    const auto party = parties.capture();
+    CHECK(parties.invite(1, 4) == Error::denied && parties.capture() == party);
+    CHECK(parties.transfer_leadership(2, 3) == Error::not_found && parties.capture() == party);
+    CHECK(parties.leave(2) == Error::denied && parties.capture() == party);
+    // 公会职级不在队伍规则内，恢复失败须保留队伍。
+    CHECK(!parties.restore(guild) && parties.capture() == party);
+
+    CHECK(parties.transfer_leadership(2, 1) == Error::none && parties.leader(1));
+    CHECK(parties.leave(2) == Error::none && !parties.references(2));
+    CHECK(parties.accept(3, 10) == Error::none && guilds.capture() == guild);
+    CHECK(parties.disband(1) == Error::none && parties.capture() == OrganizationSnapshot{});
+    CHECK(parties.restore(party) && parties.capture() == party && guilds.capture() == guild);
+    return 0;
+}
+
 int main() {
+    CHECK(temporary_party() == 0);
     const OrganizationRules rules{9, 2, {2, 5, 9}};
     for (const auto& bad : {OrganizationRules{2, 2, {2}}, OrganizationRules{9, 2, {0, 2, 9}},
                             OrganizationRules{9, 2, {2}}, OrganizationRules{9, 2, {9}}}) {
