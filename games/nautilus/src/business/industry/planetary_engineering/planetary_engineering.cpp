@@ -126,6 +126,12 @@ std::optional<ProjectView> Service::view(uint64_t id)const{
     return it->second;
 }
 
+std::optional<ProjectView> Service::active(uint64_t planet)const{
+    for(const auto& [id,p]:projects_)
+        if(!p.complete&&p.request.planet==planet)return p;
+    return {};
+}
+
 bool Service::pause(uint64_t id,uint64_t owner,bool paused){
     auto it=projects_.find(id);
     if(it==projects_.end()||it->second.complete||it->second.request.owner!=owner)return false;

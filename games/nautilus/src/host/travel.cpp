@@ -10,7 +10,12 @@ std::optional<GameHost::Binding> GameHost::move_player(Binding binding,InstanceA
 
 std::optional<std::vector<GameHost::Binding>> GameHost::move_group(
     std::span<const Binding> members,InstanceAddress destination){
-    for(const auto& who:members)if(services_->vehicles_.aboard(who.character_id))return {};
+    for(const auto& who:members){
+        if(services_->vehicles_.aboard(who.character_id))return {};
+        // 私星战局只走已核准的航行和撤离路径。星图、队伍和返家都不能跳过登陆与警情处理。
+        const auto battle=services_->active_contest(who.player_id);
+        if(battle&&battle->response_id&&destination!=who.address)return {};
+    }
     return transfer_group(members,destination);
 }
 std::optional<std::vector<GameHost::Binding>> GameHost::transfer_group(

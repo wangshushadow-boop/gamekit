@@ -50,6 +50,7 @@ JOURNEYS = {
     "city": 1, "voyage": 2, "dungeon": 2, "boss": 2,
     "estate": 2, "site": 1, "industry": 1,
     "market": 3, "research": 2, "care": 2, "guild": 2,
+    "engineering": 1, "conflict": 2, "invasion": 2,
 }
 
 

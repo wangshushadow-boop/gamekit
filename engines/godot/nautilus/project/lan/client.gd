@@ -202,7 +202,6 @@ func clear_space()->void:
 	view.lock_id=0
 	view.lock_target=-1
 	view.lock_marker.hide()
-	view.friendly_players.clear()
 	if local_space:
 		local_space.hide()
 		local_space.queue_free()
@@ -554,19 +553,21 @@ func receive(packet:Dictionary)->bool:
 	if baseline and int(packet.epoch)==1:
 		print("Nautilus LAN connected (seat %d)" % int(packet.seat))
 
-	view.friendly_players=PackedInt64Array(packet.players)
+	var players:=PackedInt64Array(packet.players)
 	for id in markers.keys():
-		if id not in view.friendly_players:
+		if id not in players:
 			markers[id].queue_free()
 			markers.erase(id)
-	for id in view.friendly_players:
-		if id==int(packet["self"]) or markers.has(id):continue
-		var marker:=Label3D.new()
-		marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-		marker.modulate=Color.AQUAMARINE
-		marker.text="队友"
-		view.add_child(marker)
-		markers[id]=marker
+	for row in state.actors:
+		if row.id==int(packet["self"]) or row.id not in players:continue
+		if not markers.has(row.id):
+			var label:=Label3D.new()
+			label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			view.add_child(label)
+			markers[row.id]=label
+		var marker:Label3D=markers[row.id]
+		marker.modulate=Color.SALMON if row.attackable else Color.AQUAMARINE
+		marker.text="敌方玩家" if row.attackable else "玩家"
 	update_hand_bindings(state,true)
 	latest=packet
 	menu.show_surface(packet,markers.size(),assets.notice)

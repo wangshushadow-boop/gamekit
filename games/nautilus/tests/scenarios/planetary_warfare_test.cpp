@@ -186,6 +186,7 @@ void defend(GameHost& host,const WorldServices::Incident& first){
     for(auto id:{solo,leader})CHECK(world.disembark(player(host,id),id));
     CHECK(world.open_contest(invasion,pilots(host))&&world.contest(8,1)->landed);
     CHECK(world.contest(8,1)->response_id==first.response_id&&!world.safety(player(host,solo),8,true));
+    CHECK(!host.move_player(player(host,leader),mine)&&!host.move_player(player(host,solo),mine));
     step("入侵者命中后重复攻击不推迟增援，原定时刻只出现两名警员");
     attack(host,leader,solo,8,1,true);
     CHECK(!world.open_contest(invasion,pilots(host)));

@@ -26,6 +26,9 @@ Operations operations(const GameHost& world,const InstanceBinding& b){
     market_operations(out,world,b);
     research_operations(out,world,b);
     care_operations(out,world,b);
+    engineering_operations(out,world,b);
+    conflict_operations(out,world,b);
+    invasion_operations(out,world,b);
     return out;
 }
 

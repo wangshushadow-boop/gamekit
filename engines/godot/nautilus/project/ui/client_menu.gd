@@ -218,7 +218,7 @@ func show_surface(packet:Dictionary,nearby:int,notice:String)->void:
 	guild_button.visible=not organization.snapshot.is_empty()
 	tools_menu.show()
 	status.text="星球 %d · 实例 %d · 玩家 %d · 金币 %d · 本实例 %d 人"%[int(packet.planet_id),int(packet.instance_id),int(packet.get("player_id",0)),int(packet.gold),int(packet.online_count)]
-	if nearby>0:status.text+=" · %d 位队友在附近"%nearby
+	if nearby>0:status.text+=" · %d 位玩家在附近"%nearby
 	show_result(packet,notice)
 
 func show_result(packet:Dictionary,notice:String)->void:

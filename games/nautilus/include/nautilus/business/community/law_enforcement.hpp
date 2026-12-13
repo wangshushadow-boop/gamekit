@@ -35,6 +35,7 @@ public:
     std::optional<IncidentView> report_invasion(const property::Service&,const property::Context&,
         const property::AccessDecision&,uint64_t incident,Policy);
     std::optional<IncidentView> incident_view(uint64_t response_id)const;
+    uint64_t next_incident(uint64_t planet)const;
     // 仅在场景完成整批生成后确认。未确认的到期任务重启后仍可领取。
     std::vector<IncidentView> due()const;
     bool confirm_dispatch(uint64_t response_id);

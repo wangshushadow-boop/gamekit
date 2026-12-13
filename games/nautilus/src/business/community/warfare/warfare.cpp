@@ -182,6 +182,17 @@ std::optional<ContestView> Service::active_for(uint64_t player)const{
     return {};
 }
 
+bool Service::cancel_invasion(Target target){
+    const auto* v=active(target);
+    if(!v||!v->response_id||!v->losses.empty()||!v->rebuild.empty()||
+       !controls_.at(target.planet).cancel_contest(target.post,target.round))return false;
+    responses_.erase(v->response_id);
+    auto it=history_.find({target.planet,target.post});
+    it->second.pop_back();
+    if(it->second.empty())history_.erase(it);
+    return true;
+}
+
 std::vector<ContestView> Service::ongoing()const{
     std::vector<ContestView> result;
     for(const auto& [site,rounds]:history_)if(!rounds.back().control)result.push_back(rounds.back());

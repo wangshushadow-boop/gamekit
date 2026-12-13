@@ -105,6 +105,10 @@ bool Service::commit(const WorldDirectory& directory,const vehicles::VehicleView
     return true;
 }
 
+void Service::undock(uint64_t ship){
+    std::erase_if(berths_,[&](const auto& entry){return entry.second.capture().active.contains(ship);});
+}
+
 bool Service::valid_for(const WorldDirectory& directory,const vehicles::Service& fleet)const{
     for(const auto& [id,leg]:routes_)
         if(!directory.valid_address(leg.from)||!directory.valid_address(leg.to))return false;

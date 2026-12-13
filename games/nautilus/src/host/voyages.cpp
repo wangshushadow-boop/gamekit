@@ -77,6 +77,24 @@ bool WorldServices::sail(const InstanceBinding& who,const Route& plan,size_t cap
     auto travel=space_travel_;
     auto fleet=vehicles_;
     if(!travel.commit(host_.directory_,plan.ship,plan,capacity)||!fleet.transfer(plan.ship,plan.destination))return false;
+    std::optional<business::community::warfare::Service> ground;
+    if(plan.ship.ship==patrol_id(who.character_id)){
+        // 星主先返航，进攻方后到。两次登陆分别只交接驾驶者本人，第二次同时启动地面战。
+        const auto battle=active_contest(who.player_id);
+        if(!battle||!battle->response_id||battle->landed||battle->target.instance!=plan.destination.instance_id||
+           crew.size()!=1||plan.itinerary.size()!=1||host_.capture_character(who.character_id).hp<=0||
+           !fleet.leave(plan.ship.ship,who.character_id))return false;
+        if(who.player_id==battle->attacker){
+            const auto owner=host_.online_.find(battle->owner);
+            if(owner==host_.online_.end()||owner->second.address!=plan.destination||
+               !host_.writable_character(owner->second)||vehicles_.aboard(owner->second.character_id)||
+               host_.capture_character(owner->second.character_id).hp<=0)return false;
+            const auto permit=access(who.player_id,battle->target.planet,Action::attack);
+            ground=warfare_;
+            if(!ground->land(battle->target,battle->participants,property_,
+                {host_.directory_,social_,host_.organizations(),diplomacy_},permit,law_enforcement_))return false;
+        }
+    }
     auto ledger=payments_;
     std::optional<business::civilization::payments::PaymentPlan> fare;
     if(plan.cost){
@@ -96,6 +114,10 @@ bool WorldServices::sail(const InstanceBinding& who,const Route& plan,size_t cap
     space_travel_=std::move(travel);
     vehicles_=std::move(fleet);
     payments_=std::move(ledger);
+    if(ground){
+        warfare_=std::move(*ground);
+        prepare_battles();
+    }
     ++checkpoint_revision_;
     return true;
 }

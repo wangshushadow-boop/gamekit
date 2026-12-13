@@ -9,6 +9,27 @@ std::optional<WorldServices::Contest> WorldServices::contest(uint64_t planet,uin
 std::optional<WorldServices::Incident> WorldServices::incident(uint64_t response_id)const{
     return law_enforcement_.incident_view(response_id);
 }
+bool WorldServices::can_invade(uint64_t attacker,uint64_t planet)const{
+    // 已提交、即将生效的声明也须拦截，避免战斗途中失去伤害许可。
+    if(!access(attacker,planet,Action::attack).allowed||property_.protected_planet(planet,UINT64_MAX))return false;
+    for(const auto& [body,player]:host_.directory_.owners())
+        if(player==attacker&&property_.protected_planet(body,UINT64_MAX))return false;
+    return true;
+}
+
+bool WorldServices::withdraw_invasion(const InstanceBinding& who,uint64_t response){
+    const auto battle=active_contest(who.player_id);
+    if(!response||!host_.writable_character(who)||!battle||battle->response_id!=response)return false;
+    const auto other=battle->owner==who.player_id?battle->attacker:battle->owner;
+    if(battle->landed&&host_.online_.contains(other))return false;
+    auto police=law_enforcement_;
+    if(!police.resolve(response,{})||!warfare_.cancel_invasion(battle->target))return false;
+    law_enforcement_=std::move(police);
+    ++checkpoint_revision_;
+    prepare_battles();
+    return true;
+}
+
 bool WorldServices::open_contest(Target target,std::span<const InstanceBinding> members){
     const auto& directory=host_.directory_;
     const auto at=directory.mounts().find(target.instance);
@@ -50,10 +71,7 @@ bool WorldServices::open_contest(Target target,std::span<const InstanceBinding> 
             // 登陆复核实际成员和最新许可，沿用太空首报的响应编号、警力与期限。
             if(!landed||!warfare_.land(target,players,property_,context,permit,law_enforcement_))return false;
         }else{
-            // 即时许可按当前时刻判断。新战局另查已提交声明的最终状态，避免倒计时结束时双方无法结算。
-            if(!permit.allowed||property_.protected_planet(target.planet,UINT64_MAX))return false;
-            for(const auto& [planet,player]:directory.owners())
-                if(player==attacker&&property_.protected_planet(planet,UINT64_MAX))return false;
+            if(!can_invade(attacker,target.planet))return false;
             auto police=law_enforcement_;
             const auto& rules=host_.rules_.config();
             const auto report=police.report_invasion(property_,context,permit,target.round,

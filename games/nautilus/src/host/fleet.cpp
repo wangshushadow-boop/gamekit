@@ -16,6 +16,36 @@ bool WorldServices::create_ship(uint64_t id,InstanceAddress at,size_t seats,std:
 }
 std::optional<WorldServices::Vehicle> WorldServices::ship(uint64_t id)const{return vehicles_.view(id);}
 
+bool WorldServices::board_patrol(const InstanceBinding& who){
+    const auto& directory=host_.directory_;
+    if(!host_.current(who)||directory.kind(who.address.instance_id)!=SceneKind::space||
+       active_contest(who.player_id)||vehicles_.aboard(who.character_id))return false;
+    auto fleet=vehicles_;
+    auto travel=space_travel_;
+    const auto id=patrol_id(who.character_id);
+    if(const auto vessel=patrol(who.character_id)){
+        // 回收上次登陆后留在地表的空艇，同时释放原泊位。任何在船乘员都使调度失效。
+        if(vessel->seats.size()!=1||vessel->driver()||!vessel->cargo.empty())return false;
+        if(vessel->address!=who.address){
+            if(!fleet.transfer(*vessel,who.address))return false;
+            travel.undock(id);
+        }
+    }else if(!fleet.create(id,who.address,1))return false;
+    for(const auto& [instance,mount]:directory.mounts()){
+        if(mount.universe_id!=who.address.universe_id||!mount.planet_id||
+           directory.owner(mount.planet_id)!=who.player_id||directory.kind(instance)!=SceneKind::surface)continue;
+        // 私星仅有一个地表实例。星主在当前太空港登记一条专用单向航段。
+        if(!travel.set_route((1ULL<<60)|instance,who.address,{mount.universe_id,instance},0,0))return false;
+    }
+    std::swap(fleet,vehicles_);
+    if(!board(who,id,0,0,0)){
+        std::swap(fleet,vehicles_);
+        return false;
+    }
+    space_travel_=std::move(travel);
+    return true;
+}
+
 bool WorldServices::board(const InstanceBinding& who,uint64_t id,size_t seat,double distance_m,double reach_m){
     if(!host_.current(who)||host_.instance_busy(who.address.instance_id))return false;
     const auto actor=business::simulation::characters::control_view(host_.directory_,host_.rules_.config().control_access,

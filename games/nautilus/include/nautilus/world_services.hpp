@@ -59,6 +59,7 @@ public:
     using Term=business::community::diplomacy::Term;
     bool create_ship(uint64_t ship,InstanceAddress address,size_t seats,std::vector<uint64_t> cargo={});
     std::optional<Vehicle> ship(uint64_t id)const;
+    uint64_t aboard(uint64_t character)const{return vehicles_.aboard(character);}
     bool board(const InstanceBinding&,uint64_t ship,size_t seat,double distance_m,double reach_m);
     bool disembark(const InstanceBinding&,uint64_t ship);
     Relation relation(uint64_t first,uint64_t second)const;
@@ -74,6 +75,11 @@ public:
     bool buy_planet(const InstanceBinding&,uint64_t request,const Quote&);
     Access access(uint64_t player,uint64_t planet,Action action,uint64_t principal=0)const;
     bool safety(const InstanceBinding&,uint64_t planet,bool enable);
+    auto declaration(uint64_t planet)const{return property_.declaration(planet);}
+    uint64_t declaration_wait_ticks()const;
+    bool in_combat(uint64_t player)const{
+        return law_enforcement_.in_combat(player)||warfare_.active_for(player).has_value();
+    }
     bool delegate(const InstanceBinding&,uint64_t planet,uint64_t agent,Action,bool grant);
     auto delegates(const InstanceBinding& owner,uint64_t planet)const{
         return property_.delegates(owner.player_id,planet);
@@ -202,9 +208,17 @@ public:
     using Target=business::community::warfare::Target;
     using Contest=business::community::warfare::ContestView;
     std::optional<Contest> contest(uint64_t planet,uint64_t post)const;
+    std::optional<Contest> active_contest(uint64_t player)const{return warfare_.active_for(player);}
     // 同场驾驶员可在太空拦截，首位为进攻方、次位为星主。登陆后用相同目标和轮次继续地面战。
     bool open_contest(Target,std::span<const InstanceBinding> participants);
     std::optional<Incident> incident(uint64_t response_id)const;
+    // 太空港单人艇按角色分配。星主登艇时开通本星航段，参战者各自确认登陆。
+    static constexpr uint64_t patrol_id(uint64_t character){return (1ULL<<60)|character;}
+    auto patrol(uint64_t character)const{return ship(patrol_id(character));}
+    bool board_patrol(const InstanceBinding&);
+    uint64_t invasion_round(uint64_t planet)const{return law_enforcement_.next_incident(planet);}
+    bool can_invade(uint64_t attacker,uint64_t planet)const;
+    bool withdraw_invasion(const InstanceBinding&,uint64_t response);
     using Relocation=business::industry::planetary_engineering::Relocation;
     using EngineeringRequest=business::industry::planetary_engineering::Request;
     using EngineeringProject=business::industry::planetary_engineering::ProjectView;
@@ -213,6 +227,9 @@ public:
     std::optional<EngineeringProject> preview_engineering(const InstanceBinding&,EngineeringRequest)const;
     std::optional<EngineeringProject> start_engineering(const InstanceBinding&,const EngineeringProject&);
     std::optional<EngineeringProject> engineering(uint64_t id)const;
+    std::optional<EngineeringProject> active_engineering(uint64_t planet)const{
+        return planetary_engineering_.active(planet);
+    }
     bool pause_engineering(const InstanceBinding&,uint64_t id,bool paused);
     bool cancel_engineering(const InstanceBinding&,uint64_t id);
     bool advance_engineering(uint64_t id);

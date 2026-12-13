@@ -57,6 +57,7 @@ public:
     std::optional<ContestView> contest_view(uint64_t planet,uint64_t post)const;
     static bool opposed(const ContestView&,uint64_t player,uint64_t other);
     std::optional<ContestView> active_for(uint64_t player)const;
+    bool cancel_invasion(Target);
     std::vector<ContestView> ongoing()const;
     std::vector<ContestView> contests()const;
     bool references(uint64_t player)const;

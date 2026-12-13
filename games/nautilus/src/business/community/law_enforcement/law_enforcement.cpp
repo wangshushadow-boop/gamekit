@@ -65,6 +65,13 @@ std::optional<IncidentView> Service::incident_view(uint64_t response_id)const{
     return incidents_[response_id-1];
 }
 
+uint64_t Service::next_incident(uint64_t planet)const{
+    // 撤离也保留首次报案回执，后续入侵必须使用新轮次。
+    auto it=responses_.upper_bound({planet,UINT64_MAX});
+    if(it==responses_.begin()||(--it)->first.first!=planet)return 1;
+    return it->first.second+1;
+}
+
 std::vector<IncidentView> Service::due()const{
     std::vector<IncidentView> result;
     for(const auto& [arrival,id]:pending_){

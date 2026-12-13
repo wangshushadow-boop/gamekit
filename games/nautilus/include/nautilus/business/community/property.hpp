@@ -2,6 +2,7 @@
 
 #include "gamekit/access_control/access_control.hpp"
 #include "nautilus/business/community/diplomacy.hpp"
+#include <optional>
 #include <vector>
 
 namespace nautilus::business::community::property {
@@ -51,9 +52,19 @@ public:
                         uint64_t now,uint64_t wait_ticks,bool in_combat);
     void forget_planet(uint64_t planet);
     bool has_delegations(uint64_t planet)const{return access_.policy(planet)!=nullptr;}
-    bool protected_planet(uint64_t planet,uint64_t now)const{
+    struct Declaration {
+        uint64_t owner,effective_at;
+        bool enable;
+        bool active(uint64_t now)const{return (now>=effective_at)==enable;}
+    };
+    std::optional<Declaration> declaration(uint64_t planet)const{
         const auto it=declarations_.find(planet);
-        return it!=declarations_.end()&&it->second.active(now);
+        if(it==declarations_.end())return {};
+        return it->second;
+    }
+    bool protected_planet(uint64_t planet,uint64_t now)const{
+        const auto item=declaration(planet);
+        return item&&item->active(now);
     }
     bool references(uint64_t player)const;
     bool references_planet(uint64_t planet)const;
@@ -62,11 +73,6 @@ public:
     bool restore(const YAML::Node&);
 
 private:
-    struct Declaration {
-        uint64_t owner,effective_at;
-        bool enable;
-        bool active(uint64_t now)const{return (now>=effective_at)==enable;}
-    };
     uint64_t revision_=1;
     std::map<uint64_t,Declaration> declarations_;
     // 登陆、建设、改造与防守分开授权，管理位仅归星主。

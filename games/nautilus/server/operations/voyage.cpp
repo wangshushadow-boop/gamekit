@@ -29,6 +29,7 @@ void discoveries(Operations& out,const GameHost& world,const InstanceBinding& b)
 
 void voyage_operations(Operations& out,const GameHost& world,const InstanceBinding& b){
     discoveries(out,world,b);
+    if(world.services().active_contest(b.player_id))return;
     const auto& directory=world.directory();
     const auto ship=world.services().ship(WorldServices::shuttle_id);
     if(!ship||ship->address.universe_id!=b.address.universe_id||!directory.selectable(ship->address))return;

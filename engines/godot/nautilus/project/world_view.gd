@@ -44,7 +44,6 @@ var heading := Vector3.FORWARD
 var visual_facing := Vector3.FORWARD
 var lock_target := -1
 var lock_id := 0
-var friendly_players:=PackedInt64Array()
 var target_rows=preload("res://actor_frame.gd").new()
 var pose_cache:Dictionary={}
 var view_perf:Dictionary={}
@@ -137,6 +136,8 @@ func sync_roster(previous_rows:Array,rows:Array)->void:
 		animation_budget.rows.erase(actor.get_instance_id())
 		actor.hide()
 		actor.queue_free()
+	# 收包后可能先采集输入，再绘制新一帧。锁定索引和目标数据必须同时切换。
+	target_rows.read({"actors":rows})
 	actors=next_actors
 	humanoid_visuals=visuals
 	pose_cache=poses

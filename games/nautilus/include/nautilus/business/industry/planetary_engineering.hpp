@@ -48,6 +48,7 @@ public:
     std::optional<ProjectView> start(const WorldDirectory&,const community::property::Service&,
         Request,uint64_t now_tick,const std::vector<Relocation>& relocations={});
     std::optional<ProjectView> view(uint64_t id)const;
+    std::optional<ProjectView> active(uint64_t planet)const;
     bool pause(uint64_t id,uint64_t owner,bool paused);
     bool cancel(uint64_t id,uint64_t owner);
     // 宿主在候选副本调用，核销本期 spent 增量，抵达时与目录和安置结果一起发布。
