@@ -68,4 +68,13 @@ int main(){
     port.frame=[](void*){return SpatialFrame{};};
     port.target=[](void*,uint64_t id)->std::optional<MotionTarget>{return MotionTarget{id,{4,0,0},{},true,true};};
     if(!step_motion(body,input,force,nullptr,port,space,.1)||body.attack_motion.remaining_m!=1.5)return 6;
+    // 从按键行走切换到方向输入，再恢复按键时应沿新朝向前进。
+    MotionState walker;
+    input={};input.continuous=true;input.intent.walk=1;input.intent.speed=5;
+    step_motion(walker,input,none,&steering,port,space,.1);
+    input.intent.movement=Vec3{1,0,0};
+    step_motion(walker,input,none,&steering,port,space,.1);
+    input.intent.movement.reset();
+    step_motion(walker,input,none,&steering,port,space,.1);
+    if(walker.pose.p.x!=1||walker.pose.p.z!=-.5)return 11;
 }

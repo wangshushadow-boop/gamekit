@@ -1,15 +1,25 @@
 #include "nautilus/ecs/world/actor_prediction.hpp"
 #include <algorithm>
+#include <cmath>
 #include <utility>
 #include <stdexcept>
 
 namespace nautilus {
+namespace {
+// 预测只校验各参考系共有的约束，球面法线与切向关系由地表快照解码器检查。
+bool valid_body(const MotionBodyState& body) noexcept {
+    const auto finite=[](Vec3 v){return std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z);};
+    return finite(body.pose.p)&&valid_unit(body.pose.f)&&finite(body.frame_offset_m)&&finite(body.frame_velocity_mps)&&
+           finite(body.support.anchor_m)&&finite(body.support.launch_axis)&&
+           (!body.requested_launch_velocity||finite(*body.requested_launch_velocity));
+}
+}
 ActorPrediction::ActorPrediction(const Config& config,const WeaponSystem& weapons,const AbilitySystem& abilities,
     ActionPolicies policies,StatusRules status,ActorSpatialRules spatial,ActorPredictionState initial)
     :actions_(config,actors_,access(),weapons,abilities,policies,status,
         {nullptr,nullptr,nullptr,[](void*,uint32_t){}},spatial){restore(std::move(initial));}
 void ActorPrediction::restore(ActorPredictionState state){
-    if(!state.actor.id||!state.actor.control||state.actor.character)
+    if(!state.actor.id||!state.actor.control||state.actor.character||!valid_body(state.actor))
         throw std::invalid_argument("invalid local prediction state");
     if(actors_.size()&&actor().id==state.actor.id){
         if(!actors_.replace(0,std::move(state.actor)))throw std::invalid_argument("invalid prediction identity");
@@ -28,6 +38,7 @@ void ActorPrediction::sync_targets(std::span<const PredictedTargetFact> visible)
     bool same=true;
     for(const auto& row:visible){
         if(!row.id||row.id==self)continue;
+        if(!valid_body(row.body))throw std::invalid_argument("invalid predicted target motion");
         if(!known.emplace(row.id,row.attackable&&row.mode!=NAUTILUS_REST).second)
             throw std::invalid_argument("duplicate predicted target");
         if(!actors_.find(row.id))same=false;

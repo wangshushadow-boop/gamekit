@@ -29,6 +29,8 @@ MotionContribution locomotion(MotionPlan& plan,const MotionIntent& in,double dt,
     MotionContribution result{MotionSource::locomotion,{},0.,dt,std::numeric_limits<double>::infinity(),true};
     if(in.scale<=0){plan.walk_forward.reset();return {};}
     if(in.movement){
+        // 显式方向取代按键行走基准，切回按键时从当前朝向重新起步。
+        plan.walk_forward.reset();
         if(in.walk){result.direction=space.project(pose,*in.movement);result.distance_m=in.speed*in.environment_scale*in.scale*dt;pose.f=result.direction;}
         if(dot(in.facing,in.facing)>0)pose.f=space.project(pose,in.facing);
     }else if(in.walk){

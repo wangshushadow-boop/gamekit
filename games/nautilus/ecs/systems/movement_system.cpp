@@ -1,9 +1,9 @@
 #include "nautilus/surface/spatial_rules.hpp"
+#include "nautilus/scene_types.hpp"
 #include "nautilus/ecs/systems/movement_system.hpp"
 #include "nautilus/ecs/systems/actor_simulation.hpp"
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <numbers>
 #include <stdexcept>
 #include <utility>
@@ -11,6 +11,9 @@
 namespace nautilus {
 namespace {
 template<class T> auto value(T result){if(!result)throw std::runtime_error("Game Kit operation failed");return std::move(result.value);}
+bool valid_body(const MotionBodyState& body) noexcept {
+    return valid_surface_placement({body.pose,{surface_height(body),surface_vertical_speed(body),surface_support_offset(body)}});
+}
 }
 // 权威空间索引与实际碰撞适配；角色固定步规则位于 ActorSimulation。
 double MovementSystem::max_body_radius() const noexcept {
@@ -54,12 +57,15 @@ bool MovementSystem::move_player(ActorRuntime& actor,Vec3 delta,double dt){
         const auto frame=surface_actor_frame(other,config_.radius,planet_.height(other.pose.p));
         colliders.push_back({frame.origin,frame.up,body_radius(other.kind),bodies_[other.kind].height,other.id,other.kind,other.behavior.mode,0});
     }
-    const bool moved=player_motion_(actor,{radius,bodies_[actor.kind].height},delta,dt,colliders);
-    spatial_.update_actor(actors_,actor);
-    return moved;
+    return player_motion_(actor,{radius,bodies_[actor.kind].height},delta,dt,colliders);
 }
-bool MovementSystem::move_reference(ActorRuntime& actor,double distance_m,bool avoid,bool slide){
-    const auto from=actor.pose.p;
+bool MovementSystem::move_reference(ActorRuntime& actor,const MotionStep& motion,double dt){
+    if(actor.detached())reference_vertical(actor,dt);
+    sync_surface_motion(actor);
+    const double distance_m=std::sqrt(dot(motion.delta,motion.delta));
+    if(distance_m<1e-12)return true;
+    const auto before=actor.pose;
+    actor.pose.f=toward(before.p,motion.delta);
     std::vector<double> bodies;
     const double radius=body_radius(actor.kind);
     const double reach=std::abs(distance_m)+3*radius+.08+max_body_radius();
@@ -74,17 +80,19 @@ bool MovementSystem::move_reference(ActorRuntime& actor,double distance_m,bool a
         const auto p=scale(other.pose.p,config_.radius);
         bodies.insert(bodies.end(),{p.x,p.y,p.z,body_radius(other.kind)});
     }
-    const bool moved=spatial_.move_pose(actor.pose,distance_m,radius,avoid,slide,surface_height(actor),bodies);
+    const bool moved=spatial_.move_pose(actor.pose,distance_m,radius,motion.avoid,motion.slide,surface_height(actor),bodies);
+    if(motion.keep_facing)actor.pose.f=transport_tangent(before.p,actor.pose.p,before.f);
     if(surface_height(actor)>0){
         // 垂直重力由 move_vertical 积分一次。按碰撞后的实际落点换算离地高度，
         // 避免腾空时随坡面抬升或下沉，受阻和侧滑也使用真实高差。
-        surface_height(actor)+=planet_.height(from)-planet_.height(actor.pose.p);
+        surface_height(actor)+=planet_.height(before.p)-planet_.height(actor.pose.p);
         if(surface_height(actor)<=0){
             surface_height(actor)=surface_vertical_speed(actor)=0;
             actor.jump_motion.air_jump_ready_=false;
         }
     }
-    sync_surface_motion(actor);spatial_.update_actor(actors_,actor);return moved;
+    sync_surface_motion(actor);
+    return moved;
 }
 // 地形与坡度查询供共享角色模拟及轻量动物使用。
 bool MovementSystem::water_at(Vec3 p)const{
@@ -120,18 +128,24 @@ ActorMotionFacts MovementSystem::motion_facts(const ActorRuntime& player)const{
     return {speed,motion_surface_scale(planet_.surface(player.pose.p))};
 }
 bool MovementSystem::submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt){
-    if(!actor.present()||actor.behavior.mode==NAUTILUS_REST||dt<=0)return false;
-    apply_surface_launch(actor,motion.launch_velocity);
-    if(uses_jolt(actor))return move_player(actor,motion.delta,dt);
-    if(actor.detached())reference_vertical(actor,dt);
-    sync_surface_motion(actor);
-    const double length=std::sqrt(dot(motion.delta,motion.delta));
-    if(length<1e-12)return true;
-    const auto before=actor.pose;
-    actor.pose.f=toward(before.p,motion.delta);
-    const bool moved=move_reference(actor,length,motion.avoid,motion.slide);
-    if(motion.keep_facing)actor.pose.f=transport_tangent(before.p,actor.pose.p,before.f);
-    return moved;
+    if(actors_.find(actor.id)!=&actor||actor.behavior.mode==NAUTILUS_REST||actor.kind>=bodies_.size()||
+       !std::isfinite(dt)||dt<=0||!std::isfinite(dot(motion.delta,motion.delta))||!valid_body(actor))return false;
+    if(motion.launch_velocity&&!std::isfinite(dot(*motion.launch_velocity,*motion.launch_velocity)))return false;
+    const MotionBodyState before=actor;
+    const auto jump=actor.jump_motion;
+    const auto restore=[&]{static_cast<MotionBodyState&>(actor)=before;actor.jump_motion=jump;};
+    try{
+        apply_surface_launch(actor,motion.launch_velocity);
+        const bool moved=uses_jolt(actor)?move_player(actor,motion.delta,dt):move_reference(actor,motion,dt);
+        // 受阻也可能产生部分位移。只在反馈合法后更新空间索引，异常时恢复起跳前的状态。
+        if(!valid_body(actor)){restore();return false;}
+        if(before.pose.p.x!=actor.pose.p.x||before.pose.p.y!=actor.pose.p.y||before.pose.p.z!=actor.pose.p.z)
+            spatial_.update_actor(actors_,actor);
+        return moved;
+    }catch(...){
+        restore();
+        throw;
+    }
 }
 ActorMotionPort MovementSystem::simulation_port() noexcept {
     return {this,

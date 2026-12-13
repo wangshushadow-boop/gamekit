@@ -30,7 +30,7 @@ public:
     }
 private:
     ActorMotionFacts motion_facts(const ActorRuntime& actor)const;
-    bool move_reference(ActorRuntime& actor,double distance_m,bool avoid,bool slide);
+    bool move_reference(ActorRuntime& actor,const MotionStep& motion,double dt);
     bool submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt);
     void reference_vertical(ActorRuntime& actor,double dt);
     double body_radius(unsigned kind) const noexcept {

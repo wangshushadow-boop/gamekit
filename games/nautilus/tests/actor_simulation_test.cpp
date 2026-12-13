@@ -2,8 +2,11 @@
 #include "nautilus/surface/actor_snapshot.hpp"
 #include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/ecs/systems/actor_simulation.hpp"
+#include "nautilus/ecs/systems/movement_system.hpp"
+#include "nautilus/controllers/player_controller.hpp"
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <string>
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 using namespace nautilus;
@@ -21,12 +24,59 @@ struct Probe {
         events.push_back(id?std::string(phase)+std::to_string(id):std::string(phase));
     }
 };
+
+void check_motion_commit(const std::filesystem::path& root,const Config& config){
+    SystemScheduler scheduler;
+    Profiler profiler;
+    SceneIndex cells(SphericalSpace{config.radius},scheduler.config().cell_m);
+    SpatialSystem spatial(config,scheduler,profiler,cells);
+    ActorWorld actors;
+    CHECK(actors.append(ActorRuntime(1)));
+    auto& actor=actors[0];
+    reset_surface_motion(actor);
+    spatial.rebuild(actors,{},{});
+    Planet planet(root,NAUTILUS_FOREST,42,config.radius);
+    gamekit::character::CharacterManager characters;
+    MovementSystem movement(config,spatial,actors,characters,planet);
+    const auto port=movement.simulation_port();
+    const auto initial=actor.pose;
+    const auto unchanged=[&]{
+        CHECK(actor.pose.p.y==1&&actor.pose.f.z==-1&&actor.supported());
+        CHECK(surface_height(actor)==0&&surface_vertical_speed(actor)==0&&!actor.jump_motion.air_jump_ready_);
+        CHECK(cells.find(actor.id)->position.y==1);
+    };
+    // 同编号的外部角色不能通过本地运动端口改写空间索引。
+    ActorRuntime foreign(actor.id);
+    foreign.pose=place(10,0,config.radius);
+    CHECK(!port.submit(port.user,foreign,{{.1,0,0}},motion_step_s));
+    unchanged();
+    MotionStep step{{.1,0,0},false,false,true,Vec3{0,5,0}};
+    CHECK(!port.submit(port.user,actor,step,std::numeric_limits<double>::quiet_NaN()));
+    unchanged();
+    unsigned calls=0;
+    movement.set_player_motion([&](ActorRuntime& a,BodyProfile,Vec3,double,std::span<const MovementSystem::Collider>){
+        advance(a.pose,.05/config.radius);
+        a.jump_motion.air_jump_ready_=true;
+        if(++calls==1){a.pose.f=a.pose.p;return true;}
+        if(calls==2)throw std::runtime_error("collision failed");
+        return false;
+    });
+    CHECK(!port.submit(port.user,actor,step,motion_step_s));
+    unchanged();
+    try{port.submit(port.user,actor,step,motion_step_s);CHECK(false);}catch(const std::runtime_error&){}
+    unchanged();
+    // 受阻也可能已推进一段有效距离，位姿和索引应同时提交。
+    CHECK(!port.submit(port.user,actor,step,motion_step_s));
+    CHECK(calls==3&&spatial.distance(initial.p,actor.pose.p)>.04);
+    CHECK(spatial.distance(cells.find(actor.id)->position,actor.pose.p)==0);
+}
 }
 
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
     const auto config=load_config(root/"world.yaml");
+    check_motion_commit(root,config);
     AbilitySystem abilities;abilities.load(root);
     WeaponSystem weapons;weapons.load(root,abilities);
     ActorWorld actors;
@@ -252,5 +302,41 @@ int main(int argc,char** argv){
     for(int i=0;i<100&&timeline.active()&&!timeline.complete();++i)
         ActorSimulation::advance_weapon(actor,actions,walking.world,{},false);
     CHECK(actor.combat->effect_started_);
+    // 权威校正只替换状态，重放尚未确认的输入后应逐字段重现原结果。
+    ActorPredictionState local(1);
+    local.actor.ensure_input();local.actor.ensure_ability();
+    reset_surface_motion(local.actor);
+    local.actor.reaction.push={.4,.08,{1,0,0}};
+    local.facts={true,100.f,100.f,6.f,"settlers"};
+    ActorPrediction prediction(config,weapons,abilities,rules.policies,rules.status,
+                               surface_spatial_rules(config.radius),std::move(local));
+    const auto capture=[&]{
+        return encode_surface_actor_snapshot(prediction.actor(),prediction.facts(),items,gears,{});
+    };
+    const auto predict=[&](Vec3 direction){
+        CHECK(ActorInputController::submit_motion(prediction.actor(),direction,{},NAUTILUS_INPUT_SPRINT,0)==NAUTILUS_OK);
+        prediction.step(walking.motion,walking.world);
+    };
+    motion.blocked=false;motion.calls=0;
+    predict({0,0,-1});
+    const auto confirmed=capture();
+    const auto replay=[&]{
+        predict({1,0,0});predict({0,0,1});predict({});
+        return capture();
+    };
+    const auto expected_replay=replay();
+    CHECK(motion.calls==4&&expected_replay!=confirmed);
+    auto correction=decode_surface_actor_snapshot(confirmed,rules);
+    CHECK(correction);
+    correction->actor.pose.p.x=std::numeric_limits<double>::quiet_NaN();
+    try{prediction.restore(std::move(*correction));CHECK(false);}catch(const std::invalid_argument&){}
+    CHECK(capture()==expected_replay);
+    for(int i=0;i<2;++i){
+        auto state=decode_surface_actor_snapshot(confirmed,rules);
+        CHECK(state);
+        prediction.restore(std::move(*state));
+        CHECK(capture()==confirmed&&motion.calls==4);
+    }
+    CHECK(replay()==expected_replay&&motion.calls==7);
     std::cout<<"shared actor simulation barriers, approach, recovery, effect consumption and single physics step OK\n";
 }
