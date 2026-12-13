@@ -2,19 +2,15 @@
 
 Nautilus 在同一个宇宙中运行多个场景。Godot 桌面玩家和 Three.js 网页玩家可以加入同一个 C++ 权威宿主，独立旅行、在地表会合、采集、战斗和经营家园。
 
-**[游戏设计与模块分工](docs/game-design.md)** 记录长期目标。当前版本可通过星图进入地表、太空、室内和副本。后三类场景支持基础移动和角色交接，完整战斗、驾驶飞船、付费购星和行星工程仍属规划。
+**[业务架构与代码审查](docs/README.md)** 记录当前实现与接入风险。当前版本可通过星图进入地表、太空、室内和副本。后三类场景支持基础移动和角色交接，完整战斗、驾驶飞船、付费购星和行星工程仍属规划。
 
 ## 文档导航
 
 | 想了解的内容 | 入口 |
 | --- | --- |
-| 核心需求、扩展玩法、通用模块与业务层边界 | [游戏设计](docs/game-design.md) |
-| 启动、加入码、键位、联机协议与跨端验收 | [局域网合作](docs/lan.md) |
-| C ABI、业务层 ECS、动作、装备、AI 与调参 | [业务实现](docs/design.md) |
-| 实例与分线、角色迁移、所有权、生产和存档 | [宇宙与场景](docs/universe-design.md) |
-| 模型、动画、资源引用和美术验收 | [美术接入](docs/art-direction.md) |
-| 物理依赖、双人平台和地表预测测试 | [Jolt 接入](docs/jolt-platform.md) |
-| 场景调度、WebRTC 压测命令与实测记录 | [场景压测](docs/scene-stress.md) |
+| 现有结构、场景交接、资产与存档边界 | [代码审查](docs/README.md) |
+| 20 个业务模块各自负责什么、依赖谁、调用什么接口 | [模块与接口](docs/business-modules.md) |
+| 多 Agent 分工、文件归属、开发顺序、回归与联机验收 | [开发计划](docs/multi-agent-plan.md) |
 
 ## 开始游玩
 
@@ -51,7 +47,7 @@ cmake --build --preset dev
 ctest --preset dev -R nautilus
 ```
 
-网页已构建、本地站点已启动且 Playwright 和 Chromium 已就绪时，可运行 `node engines/threejs/nautilus/browser-smoke.cjs build/web/deps`。完整联机验证另需服务端、姿态数据和客户端，步骤见[联机验收](docs/lan.md#验收)。
+网页已构建、本地站点已启动且 Playwright 和 Chromium 已就绪时，可运行 `node engines/threejs/nautilus/browser-smoke.cjs build/web/deps`。完整联机验证另需服务端、姿态数据和客户端，步骤见[开发计划中的验收命令](docs/multi-agent-plan.md#本地命令与审查基线)。
 
 原生固定步基准分别覆盖常规 NPC（10、50、100、500）、密集场景（100、500、1,000、2,000）和武装 NPC（10、50、100）。结果只覆盖模拟开销，客户端渲染和网络吞吐需单独测量。
 
