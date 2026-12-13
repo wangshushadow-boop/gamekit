@@ -95,6 +95,24 @@ Behavior read_behavior(const YAML::Node& node) {
     if (!valid_behavior(behavior)) throw std::runtime_error("行为编号、条件或评分无效");
     return behavior;
 }
+
+ScheduleConfig read_schedule(const YAML::Node& node) {
+    check_keys(node, {"period_ticks", "windows"});
+    ScheduleConfig config;
+    config.period_ticks = read_number<std::uint64_t>(node["period_ticks"]);
+    const auto rows = node["windows"];
+    if (!rows.IsSequence() || rows.size() > UINT32_MAX) throw std::runtime_error("时段表格式无效");
+    config.windows.reserve(rows.size());
+    for (const auto& row : rows) {
+        check_keys(row, {"start_tick", "end_tick", "action", "score"});
+        config.windows.push_back({
+            read_number<std::uint64_t>(row["start_tick"]), read_number<std::uint64_t>(row["end_tick"]),
+            read_number<std::uint32_t>(row["action"]), read_number<float>(row["score"])
+        });
+    }
+    if (!Schedule::validate_config(config)) throw std::runtime_error("时段周期、窗口或行为无效");
+    return config;
+}
 }
 
 TemplateResult load_template(const std::filesystem::path& path, std::string* diagnostic) {
@@ -120,7 +138,7 @@ TemplateResult load_template(const std::filesystem::path& path, std::string* dia
 TemplateResult parse_template(const YAML::Node& root, std::string* diagnostic) {
     if (diagnostic) diagnostic->clear();
     try {
-        check_keys(root, {"schema_version", "id", "rule", "behaviors"});
+        check_keys(root, {"schema_version", "id", "rule", "behaviors", "schedule"});
         Definition definition;
         definition.schema_version = read_number<std::uint32_t>(root["schema_version"]);
         definition.id = read_text(root["id"]);
@@ -139,6 +157,7 @@ TemplateResult parse_template(const YAML::Node& root, std::string* diagnostic) {
             definition.behaviors.reserve(rows.size());
             for (const auto& row : rows) definition.behaviors.push_back(read_behavior(row));
         }
+        if (const auto schedule = root["schedule"]) definition.schedule = read_schedule(schedule);
         return {AI_OK, std::move(definition)};
     } catch (const YAML::Exception& e) {
         if (diagnostic) *diagnostic = e.what();

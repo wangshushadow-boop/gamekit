@@ -19,6 +19,9 @@ ai_error ai_load_template(ai_context* context, const char* path);
 ai_error ai_get_rule(const ai_context* context, const char* id, ai_rule* out);
 /* 行为表为只读借用，销毁 context 前须结束使用。 */
 ai_error ai_get_behaviors(const ai_context* context, const char* id, const ai_behavior** data, uint32_t* count);
+/* 时段表的借用期限与行为表相同。 */
+ai_error ai_get_schedule(const ai_context* context, const char* id, uint64_t* period_ticks,
+                         const ai_schedule_window** windows, uint32_t* count);
 
 #ifdef __cplusplus
 }

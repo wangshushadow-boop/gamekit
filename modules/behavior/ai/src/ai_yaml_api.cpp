@@ -62,4 +62,15 @@ ai_error ai_get_behaviors(const ai_context* context, const char* id, const ai_be
     *count = static_cast<uint32_t>(definition->behaviors.size());
     return AI_OK;
 }
+
+ai_error ai_get_schedule(const ai_context* context, const char* id, uint64_t* period_ticks,
+                         const ai_schedule_window** windows, uint32_t* count) {
+    if (!period_ticks || !windows || !count) return AI_INVALID_ARGUMENT;
+    const gamekit::ai::Definition* definition = nullptr;
+    if (auto error = lookup(context, id, definition)) return error;
+    *period_ticks = definition->schedule.period_ticks;
+    *windows = definition->schedule.windows.data();
+    *count = static_cast<uint32_t>(definition->schedule.windows.size());
+    return AI_OK;
+}
 }

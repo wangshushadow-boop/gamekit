@@ -16,12 +16,21 @@ int main(int argc,char** argv){
     const ai_behavior* rules=NULL;uint32_t count=0;
     CHECK(!ai_get_behaviors(c,"infantry_target",&rules,&count)&&count==3&&rules);
     CHECK(ai_get_behaviors(c,"missing",&rules,&count)==AI_UNKNOWN_TEMPLATE);
+    const ai_schedule_window* windows = NULL;
+    uint64_t period = 0;
+    uint32_t size = 0;
+    CHECK(ai_get_schedule(c, "infantry_target", &period, &windows, &size) == AI_OK);
+    CHECK(period == 24 && size == 1 && windows);
+    CHECK(ai_get_schedule(c, "missing", &period, &windows, &size) == AI_UNKNOWN_TEMPLATE);
 #else
     (void)argc;
     (void)argv;
     const ai_rule r = {15,90,1,.5f,1,15,0,AI_WEIGHTED};
     const ai_behavior rules[] = {{101,1,0,AI_TARGET_NEAR,5}};
     const uint32_t count = 1;
+    const ai_schedule_window windows[] = {{22, 6, 205, 1}};
+    const uint64_t period = 24;
+    const uint32_t size = 1;
 #endif
     ai_candidate candidates[2]={{1,2,0,0,0,15,0},{2,20,0,0,0,15,0}};
     uint32_t mask[2];CHECK(ai_calculate_perception(&r,candidates,2,mask)==0&&mask[0]==1&&mask[1]==0);
@@ -31,6 +40,13 @@ int main(int argc,char** argv){
     CHECK(ai_decide_batch(&r,&i,1,candidates,2,rules,count,&out)==0&&out.target_id==1);
     CHECK(ai_decide_batch(&r,NULL,0,NULL,0,NULL,0,NULL)==0);
     CHECK(ai_decide(&r,&i,candidates,2,NULL,1,&out)==AI_INVALID_ARGUMENT);
+    uint32_t scheduled = 0;
+    const ai_action_override order = {23, 25, 42};
+    CHECK(ai_match_schedule(period, windows, size, 24, &order, &scheduled) == AI_OK && scheduled == 42);
+    CHECK(ai_match_schedule(period, windows, size, 25, &order, &scheduled) == AI_OK && scheduled == 205);
+    CHECK(ai_match_schedule(period, windows, size, 30, NULL, &scheduled) == AI_OK && !scheduled);
+    CHECK(ai_match_schedule(period, NULL, 1, 24, &order, &scheduled) == AI_INVALID_ARGUMENT && !scheduled);
+    CHECK(ai_match_schedule(0, windows, size, 24, &order, &scheduled) == AI_INVALID_ARGUMENT && !scheduled);
 #ifdef GAMEKIT_AI_YAML
     ai_destroy_context(c);
 #endif

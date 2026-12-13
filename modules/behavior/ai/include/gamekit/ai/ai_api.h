@@ -33,6 +33,17 @@ typedef struct ai_action_option {
     float score; /* 有限数值，越大越优先 */
     uint32_t reserved;
 } ai_action_option;
+/* 周期内的半开时段，起点大于终点表示跨周期。 */
+typedef struct ai_schedule_window {
+    uint64_t start_tick, end_tick;
+    uint32_t action;
+    float score;
+} ai_schedule_window;
+/* 临时指令使用绝对刻度，不随周期重复。 */
+typedef struct ai_action_override {
+    uint64_t start_tick, end_tick;
+    uint32_t action;
+} ai_action_override;
 /* 行为编号和标记由宿主定义。未命中任何规则时返回 0。 */
 typedef struct ai_behavior {
     uint32_t action,required_flags,excluded_flags,target;
@@ -61,6 +72,8 @@ ai_error ai_calculate_perception(const ai_rule* rule,const ai_candidate* candida
 ai_error ai_select_target(const ai_rule* rule,const ai_candidate* candidates,uint32_t count,ai_target_result* out);
 ai_error ai_score_behavior(const ai_utility_term* terms,uint32_t count,double* out_score);
 ai_error ai_choose_action(const ai_action_option* options,uint32_t count,uint32_t* out_action);
+ai_error ai_match_schedule(uint64_t period_ticks, const ai_schedule_window* windows, uint32_t count,
+                           uint64_t now_tick, const ai_action_override* order, uint32_t* out_action);
 ai_error ai_calculate_steering(const ai_steering_input* input,ai_vec3* out_velocity);
 ai_error ai_calculate_formation(const ai_formation_input* input,ai_vec3* out_offsets,uint32_t capacity);
 /* 批量共享参数无效时保留全部输出，单行错误记录于对应的 ai_intent.error。 */

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "ai_yaml_api.h"
-#include "types.hpp"
+#include "schedule.hpp"
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -14,6 +14,7 @@ struct Definition {
     std::string id;
     Rule rule{};
     std::vector<Behavior> behaviors;
+    ScheduleConfig schedule;
 };
 
 struct TemplateResult {

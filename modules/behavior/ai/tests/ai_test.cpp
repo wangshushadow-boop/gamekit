@@ -6,7 +6,50 @@
 #include <limits>
 using namespace gamekit::ai;
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
+static void test_schedule() {
+    Schedule schedule;
+    std::uint32_t action = 99;
+    CHECK(schedule.match(0, nullptr, action) == AI_OK && action == 0);
+    ScheduleConfig config{24, {{22, 6, 205, 1}, {6, 12, 101, 1}, {18, 24, 310, 0}}};
+    CHECK(schedule.validate_config(config) && schedule.apply_config(config));
+    CHECK(schedule.match(0, nullptr, action) == AI_OK && action == 205);
+    CHECK(schedule.match(5, nullptr, action) == AI_OK && action == 205);
+    CHECK(schedule.match(6, nullptr, action) == AI_OK && action == 101);
+    CHECK(schedule.match(12, nullptr, action) == AI_OK && action == 0);
+    CHECK(schedule.match(18, nullptr, action) == AI_OK && action == 310);
+    CHECK(schedule.match(22, nullptr, action) == AI_OK && action == 205);
+    CHECK(schedule.match(24, nullptr, action) == AI_OK && action == 205);
+
+    // 覆盖跨过时段边界，到期按当前时刻选择，不恢复旧行为，也不按日重复。
+    const ActionOverride order{28, 31, 42};
+    CHECK(schedule.match(27, &order, action) == AI_OK && action == 205);
+    CHECK(schedule.match(28, &order, action) == AI_OK && action == 42);
+    CHECK(schedule.match(30, &order, action) == AI_OK && action == 42);
+    CHECK(schedule.match(31, &order, action) == AI_OK && action == 101);
+    CHECK(schedule.match(52, &order, action) == AI_OK && action == 205);
+    CHECK(schedule.match(28, nullptr, action) == AI_OK && action == 205);
+    for (const ActionOverride invalid : {ActionOverride{5, 4, 1}, {5, 5, 1}, {1, 4, 0}})
+        CHECK(schedule.match(2, &invalid, action) == AI_INVALID_ARGUMENT && action == 205);
+
+    // 配置副本独立，非法变更不能替换已生效的时段。
+    auto edited = schedule.config();
+    edited.period_ticks = 0;
+    CHECK(!schedule.validate_config(edited) && !schedule.apply_config(edited));
+    for (const ScheduleWindow invalid : {ScheduleWindow{24, 1, 1, 1}, {1, 25, 1, 1},
+                                         {4, 4, 1, 1}, {1, 2, 0, 1},
+                                         {1, 2, 1, std::numeric_limits<float>::infinity()}}) {
+        CHECK(!schedule.apply_config({24, {config.windows.front(), invalid}}));
+        CHECK(schedule.match(24, nullptr, action) == AI_OK && action == 205);
+    }
+    CHECK(schedule.apply_config({7, {{0, 7, 2, -1}, {0, 1, 1, -1}}}));
+    CHECK(schedule.match(7, nullptr, action) == AI_OK && action == 1);
+    CHECK(schedule.match(UINT64_MAX, nullptr, action) == AI_OK && action == 2);
+    CHECK(schedule.apply_config({1, {}}));
+    CHECK(schedule.match(28, &order, action) == AI_OK && action == 42);
+}
+
 int main(){
+    test_schedule();
     Rule r{10,90,1,0,0,AI_VISIBLE|AI_ALIVE|AI_HOSTILE,0,AI_WEIGHTED};
     std::array<Candidate,5> c{{{9,2,0,0,0,15,0},{2,2,0,0,0,15,0},{3,1,100,0,0,15,0},{4,11,0,0,0,15,0},{5,1,0,0,0,7,0}}};
     std::array<uint32_t,5> mask{};

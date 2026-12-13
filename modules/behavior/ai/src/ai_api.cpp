@@ -40,6 +40,14 @@ ai_error ai_choose_action(const ai_action_option* options, uint32_t count, uint3
     return choose_action(rows(options, count), *out);
 }
 
+ai_error ai_match_schedule(uint64_t period_ticks, const ai_schedule_window* windows, uint32_t count,
+                           uint64_t now_tick, const ai_action_override* order, uint32_t* out) {
+    if (!out || (count && !windows)) return AI_INVALID_ARGUMENT;
+    const auto entries = rows(windows, count);
+    if (!detail::valid_schedule(period_ticks, entries)) return AI_INVALID_ARGUMENT;
+    return detail::match_schedule(period_ticks, entries, now_tick, order, *out);
+}
+
 ai_error ai_calculate_steering(const ai_steering_input* input, ai_vec3* out) {
     if (!input || !out) return AI_INVALID_ARGUMENT;
     return calculate_steering(*input, *out);
