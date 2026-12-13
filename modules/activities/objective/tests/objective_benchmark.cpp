@@ -1,3 +1,4 @@
+#include "gamekit/objective/contribution.hpp"
 #include "gamekit/objective/objective.hpp"
 #include <algorithm>
 #include <array>
@@ -30,5 +31,22 @@ int main() {
               << " repeated=" << repeated << " ms=" << Milliseconds(elapsed).count()
               << " rounds=" << rounds << " p50_ms=" << samples[49]
               << " p95_ms=" << samples[94] << " p99_ms=" << samples[98] << '\n';
-    return completed == count * 2 && repeated == count * (rounds - 16) ? 0 : 1;
+    if (completed != count * 2 || repeated != count * (rounds - 16)) return 1;
+
+    ContributionLedger ledger(1, 1);
+    constexpr unsigned deliveries = 10;
+    const auto ledger_start = std::chrono::steady_clock::now();
+    for (unsigned id = 1; id <= deliveries; ++id) {
+        for (unsigned player = 1; player <= count; ++player) {
+            const Contribution fact{1, 1, player, 1, id, 3};
+            if (ledger.record(fact) != ContributionResult::recorded ||
+                ledger.record(fact) != ContributionResult::duplicate) return 1;
+        }
+    }
+    const auto ledger_elapsed = std::chrono::steady_clock::now() - ledger_start;
+    for (unsigned player = 1; player <= count; ++player) {
+        if (ledger.total(player, 1) != deliveries * 3) return 1;
+    }
+    std::cout << "participants=" << count << " contributions=" << count * deliveries
+              << " retries=" << count * deliveries << " ms=" << Milliseconds(ledger_elapsed).count() << '\n';
 }
