@@ -1,5 +1,6 @@
 #include "gamekit/faction/faction.hpp"
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 
 using namespace gamekit::faction;
@@ -87,5 +88,96 @@ int main() {
     CHECK(live.relation("a", "b") == Relation::neutral);
     for (const auto& id : ids)
         CHECK(live.contains(id) && live.relation(id, id) == Relation::friendly);
+
+    FactionRelations runtime(ids, rules);
+    std::vector<RelationChange> changes;
+    CHECK(runtime.advance(5));
+    CHECK(runtime.set_override({"a", "b", Relation::neutral, Direction::both}, 10, &changes));
+    CHECK((changes == std::vector<RelationChange>{
+        {"a", "b", Relation::hostile, Relation::neutral, 5},
+        {"b", "a", Relation::hostile, Relation::neutral, 5}}));
+    CHECK(runtime.relation("a", "b") == Relation::neutral && runtime.relation("b", "a") == Relation::neutral);
+    CHECK(runtime.set_override({"a", "b", Relation::friendly}, 12, &changes));
+    CHECK((changes == std::vector<RelationChange>{{"a", "b", Relation::neutral, Relation::friendly, 5}}));
+    CHECK(runtime.set_override({"a", "b", Relation::friendly}, 15, &changes) && changes.empty());
+    CHECK(runtime.relation("b", "a") == Relation::neutral && runtime.config() == rules);
+
+    // 被覆盖的方向只更新底表，其他方向的新增、修改、删除立即通知。
+    auto revised = rules;
+    revised[0] = {"b", "a", Relation::friendly};
+    revised[1].relation = Relation::hostile;
+    revised.pop_back();
+    revised.erase(revised.begin() + 2);
+    revised.push_back({"d", "a", Relation::friendly});
+    CHECK(runtime.apply_config(revised, &changes));
+    CHECK((changes == std::vector<RelationChange>{
+        {"a", "c", Relation::friendly, Relation::hostile, 5},
+        {"b", "c", Relation::hostile, Relation::neutral, 5},
+        {"d", "a", Relation::neutral, Relation::friendly, 5}}));
+    CHECK(runtime.relation("a", "b") == Relation::friendly && runtime.relation("b", "a") == Relation::neutral);
+    const auto saved = runtime.capture();
+    const auto previous_changes = changes;
+    CHECK(!runtime.advance(4, &changes));
+    CHECK(!runtime.set_override({"a", "b", Relation::hostile, Direction::both}, 5, &changes));
+    CHECK(!runtime.set_override({"a", "a"}, 20, &changes));
+    CHECK(!runtime.set_override({"unknown", "a"}, 20, &changes));
+    CHECK(!runtime.set_override({"a", "unknown", Relation::neutral, Direction::both}, 20, &changes));
+    CHECK(!runtime.set_override({"a", "b", static_cast<Relation>(99)}, 20, &changes));
+    CHECK(!runtime.set_override({"a", "b", Relation::friendly, static_cast<Direction>(99)}, 20, &changes));
+    CHECK(!runtime.apply_config({rules[0], rules[0]}, &changes));
+    CHECK(runtime.capture() == saved && changes == previous_changes);
+
+    CHECK(runtime.advance(9, &changes) && changes.empty());
+    CHECK(runtime.advance(10, &changes));
+    CHECK((changes == std::vector<RelationChange>{{"b", "a", Relation::neutral, Relation::friendly, 10}}));
+    CHECK(runtime.advance(10, &changes) && changes.empty());
+    CHECK(runtime.advance(12) && runtime.relation("a", "b") == Relation::friendly);
+    CHECK(runtime.advance(15) && runtime.relation("a", "b") == Relation::neutral);
+    CHECK(runtime.capture().overrides.empty());
+
+    FactionRelations resumed(ids, revised);
+    CHECK(resumed.restore(saved) && resumed.capture() == saved);
+    CHECK(resumed.advance(20, &changes));
+    CHECK((changes == std::vector<RelationChange>{
+        {"b", "a", Relation::neutral, Relation::friendly, 10},
+        {"a", "b", Relation::friendly, Relation::neutral, 15}}));
+    CHECK(resumed.advance(20, &changes) && changes.empty());
+    CHECK(resumed.set_override({"b", "a", Relation::friendly}, 25, &changes) && changes.empty());
+    CHECK(resumed.advance(25, &changes) && changes.empty() && resumed.capture().overrides.empty());
+
+    const auto current = resumed.capture();
+    auto corrupt = saved;
+    corrupt.overrides.back().expires_at = saved.now;
+    CHECK(!resumed.restore(corrupt));
+    corrupt = saved;
+    corrupt.overrides.push_back(saved.overrides.front());
+    CHECK(!resumed.restore(corrupt));
+    corrupt = saved;
+    corrupt.overrides.back().target = "unknown";
+    CHECK(!resumed.restore(corrupt));
+    corrupt = saved;
+    corrupt.overrides.back().target = corrupt.overrides.back().source;
+    CHECK(!resumed.restore(corrupt));
+    corrupt = saved;
+    corrupt.overrides.back().relation = static_cast<Relation>(99);
+    CHECK(!resumed.restore(corrupt));
+    corrupt = saved;
+    corrupt.factions.pop_back();
+    CHECK(!resumed.restore(corrupt));
+    corrupt = saved;
+    corrupt.rules.clear();
+    CHECK(!resumed.restore(corrupt));
+    CHECK(resumed.capture() == current);
+
+    // 与底表相同的覆盖也应屏蔽之后的底表变化，直到到期。
+    constexpr auto last = std::numeric_limits<Tick>::max();
+    CHECK(resumed.set_override({"d", "c", Relation::neutral, Direction::both}, last, &changes));
+    CHECK(changes.empty());
+    revised.push_back({"d", "c", Relation::hostile, Direction::both});
+    CHECK(resumed.apply_config(revised, &changes) && changes.empty());
+    CHECK(resumed.advance(last, &changes));
+    CHECK((changes == std::vector<RelationChange>{
+        {"c", "d", Relation::neutral, Relation::hostile, last},
+        {"d", "c", Relation::neutral, Relation::hostile, last}}));
     return 0;
 }

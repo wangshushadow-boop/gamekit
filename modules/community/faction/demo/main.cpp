@@ -3,7 +3,7 @@
 
 int main() {
     using namespace gamekit::faction;
-    const FactionRelations factions({"guards", "traders", "outlaws"}, {
+    FactionRelations factions({"guards", "traders", "outlaws"}, {
         {"guards", "outlaws", Relation::hostile, Direction::both},
         {"guards", "traders", Relation::friendly}
     });
@@ -13,5 +13,12 @@ int main() {
     std::cout << std::boolalpha << "guards pursue outlaws: " << pursue
               << "\nguards protect traders: " << protect
               << "\ntraders protect guards: " << return_favor << '\n';
-    return pursue && protect && !return_favor ? 0 : 1;
+    std::vector<RelationChange> changes;
+    if (!factions.set_override({"guards", "outlaws", Relation::neutral, Direction::both}, 10, &changes))
+        return 1;
+    std::cout << "temporary changes: " << changes.size() << '\n';
+    if (changes.size() != 2 || !factions.advance(10, &changes)) return 1;
+    std::cout << "expired changes: " << changes.size() << '\n';
+    return pursue && protect && !return_favor && changes.size() == 2 &&
+           factions.relation("guards", "outlaws") == Relation::hostile ? 0 : 1;
 }
