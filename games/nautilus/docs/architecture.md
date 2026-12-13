@@ -161,7 +161,8 @@ games/nautilus/
 │   └── persistence/                 # 保存、恢复编排和索引重建入口
 └── tests/
     ├── ecs/                         # 新增组件查询、系统顺序与生命周期用例
-    └── business/<组>/               # 各域规则与拒绝用例
+    ├── business/<组>/               # 各域规则与拒绝用例
+    └── scenarios/                   # G1 玩家操作和连续世界回归
 ```
 
 系统按主要操作命名，组件按所保存的状态命名。现有类型如 `MotionState`、`AIState` 继续承担对应职责。新增系统在声明旁列出[读写契约](#一个实体如何参与多个系统)，由场景显式装配。新增组件须同时指定归属模块、创建与移除条件，以及保存、同步或重建方式。
@@ -545,12 +546,13 @@ flowchart TD
 
 ### 实现顺序
 
-执行顺序与结果见[开发路线](roadmap.md)。业务规则和组合按批在 [tests/business/](../tests/business/) 验证，开放范围见[当前可验证的范围](business-modules.md#当前可验证的范围)。进入全游戏验收时按[玩家场景与验收](business-modules.md#玩家场景与验收)复核跨端操作、故障恢复与长期运行。
+执行顺序与结果见[开发路线](roadmap.md)。业务规则和组合按批在 [tests/business/](../tests/business/) 验证，开放范围见[当前可验证的范围](business-modules.md#当前可验证的范围)。G1 按[玩家场景与验收](business-modules.md#玩家场景与验收)核对跨域结果。跨端操作、故障恢复与长期运行分别归入 G2、G3、G4。
 
 ### 验收入口
 
 | 要验证的边界 | 现有测试入口 |
 | --- | --- |
+| G1 八个玩家场景和连续世界 | [场景源码](../tests/scenarios/) · [操作记录与复现命令](roadmap.md#g1-操作与验收记录) |
 | 业务规则和跨域提交 | [分模块单测和宿主组合用例](../tests/business/) · [SQLite 共同检查点](../tests/scene_store_test.cpp) |
 | ECS 基础契约 | [实体、延迟变更、阶段交接和恢复](../tests/ecs/) · [组件查询](../tests/actor_world_test.cpp) · [时钟与降频](../tests/scheduler_test.cpp) |
 | 单实例规则、动作阶段、满包保留待领产物 | [配置](../tests/config_test.cpp) · [角色模拟](../tests/actor_simulation_test.cpp) · [设施](../tests/home_facility_test.cpp) |

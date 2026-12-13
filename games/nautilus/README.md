@@ -32,6 +32,9 @@
 cmake --preset dev
 cmake --build --preset dev
 ctest --preset dev -R '^nautilus[.]'
+ctest --preset dev -L '^G1$' -V --no-tests=error
 ```
+
+[G1 玩法回归](tests/scenarios/)在独立的宿主世界中执行八个玩家场景和一条连续流程。详细结果与复现命令见[开发路线](docs/roadmap.md#g1-操作与验收记录)。当前世界存档版本为 24，旧档不会自动迁移或删除。
 
 联机行为见 [WebRTC 用例](tests/lan_test.py)和[跨端用例](tests/cross_client_test.py)。[固定步基准](tests/performance_benchmark.cpp)只测模拟开销，多实例调度和网络负载分别见[场景压测](tests/scene_stress.cpp)和[网络压测](tests/rtc_stress.py)。

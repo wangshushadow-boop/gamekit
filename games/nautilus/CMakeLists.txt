@@ -322,7 +322,8 @@ if(BUILD_TESTING)
     # G1.3
     nautilus_scenario(planetary_warfare)
     nautilus_scenario(planetary_engineering)
-    # G1 场景注册结束
+    # G1.4
+    nautilus_scenario(campaign)
 
     add_executable(nautilus_actor_world_test tests/actor_world_test.cpp)
     target_link_libraries(nautilus_actor_world_test PRIVATE nautilus_core)
