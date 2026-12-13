@@ -1,6 +1,26 @@
 # Territory 领地归属与争夺
 
-仅依赖 C++20 标准库。每块领地可以直接认领、释放或转移，也可以由宿主逐步推进争夺。宿主决定参与资格、每次增加的进度以及何时中断。
+仅依赖 C++20 标准库。用 `TerritoryManager` 管理永久归属，用独立的 `ControlManager` 管理多方争夺产生的临时控制。两者各自保存快照，即使编号相同，控制权易手或到期也不会改变产权。
+
+## 多方争夺临时控制
+
+```cpp
+#include "gamekit/territory/control.hpp"
+
+bool take_control() {
+    using namespace gamekit::territory;
+    ControlManager points;
+    if (!points.advance(100) || !points.begin_contest(10, 1, {5, 20}, {2, 3, 4})) return false;
+    if (points.advance_contest(10, 1, 2, 4) != ContestResult::progressed) return false;
+    if (points.advance_contest(10, 1, 3, 5) != ContestResult::captured) return false;
+    return points.control(10) == Control{1, 3, 120}
+        && points.advance(120) && !points.control(10);
+}
+```
+
+据点 10 的第 1 轮有三方参加。第 3 方先达到 5 点，从刻度 100 起控制据点 20 个刻度。宿主按已确认的顺序提交进度，下一轮使用更大的轮次编号。[配置示例](templates/control.yaml)中的 `target` 和 `duration` 对应 `ControlConfig`。
+
+## 永久归属
 
 ```cpp
 #include "gamekit/territory/territory.hpp"
@@ -29,4 +49,4 @@ ctest --test-dir build/isolated/territory -C Release --output-on-failure
 build/isolated/territory/territory_benchmark
 ```
 
-多配置生成器的可执行文件位于构建目录下的 `Release/`。独立基准预先认领 10,000 块领地，再计时运行 20 轮争夺，每轮验证归属和持有数量。
+多配置生成器的可执行文件位于构建目录下的 `Release/`。独立基准分别在 10,000 块领地和 10,000 个据点上运行 20 轮争夺。前者检查产权和持有数量，后者检查三方争夺的胜方和到期清除。
