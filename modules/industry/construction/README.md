@@ -1,34 +1,32 @@
 # Construction 构件拼接
 
-管理地基、插槽吸附和构件支撑，只依赖 C++20 标准库。宿主指定目标插槽、接头类型和容差，先预览吸附位置，再通过 Placement 检查占地。连接时重新检查插槽，失败保留原有结构。
+管理地基、多支点吸附与拆除影响，只依赖 C++20 标准库。宿主提供候选插槽并检查占地。多个接头能同时对齐时，`snap` 返回构件原点，`connect` 重新校验后一次占用全部插槽。
 
 ```cpp
 #include "gamekit/construction/construction.hpp"
 
-bool build_wall() {
+bool build_beam() {
     using namespace gamekit::construction;
     Structure house;
-    if (!house.add_foundation(1, {}, {{7, {0, 1, 0}}})) return false;
-    const Connection wall{1, 0, 7};
-    const Position proposed{0.1, 1, 0};
-    const auto joint = house.snap(wall, proposed, 0.2);
-    if (!joint) return false;
-    return house.connect(2, wall, proposed, 0.2) && house.support(2) == wall;
+    if (!house.apply_config({0.15})) return false;
+    if (!house.add_foundation(1, {}, {{7, {0, 1, 0}}}) ||
+        !house.add_foundation(2, {4, 0, 0}, {{7, {0, 1, 0}}})) return false;
+    const std::vector<Connection> ends{{1, 0, 7, {-2, 0, 0}}, {2, 0, 7, {2, 0, 0}}};
+    const Position proposed{2.1, 1, 0};
+    if (!house.snap(ends, proposed) || !house.connect(3, ends, proposed)) return false;
+    const auto plan = house.preview_removal({1});
+    return plan && plan->unsupported.empty() && house.remove(*plan) && house.supports(3).size() == 1;
 }
 ```
 
-示例假定占地已许可。墙体接头离地基的第一个插槽 0.1 米，在 0.2 米容差内，最终吸附到 `(0, 1, 0)`。每个构件只有一个直接支撑，须从末端开始拆除。参见[设计](docs/design.md)与[搭建和拆除示例](demo/main.cpp)。
+示例假定占地已许可。梁的两个接头分别距中心两米，吸附后梁中心位于 `(2, 1, 0)`。拆除左侧地基，梁由右侧地基继续支撑。宿主可将多个失效构件一起交给 `preview_removal`，根据连带失撑清单决定是否提交。参见[设计](docs/design.md)、[配置](templates/example.yaml)和[完整示例](demo/main.cpp)。
 
 ## 独立运行
 
 可用 `add_subdirectory` 引入并链接 `gamekit::construction`，或在仓库根目录运行以下命令。
 
 ```sh
-cmake -S modules/industry/construction -B build/isolated/construction -DCMAKE_BUILD_TYPE=Release
-cmake --build build/isolated/construction --config Release
-ctest --test-dir build/isolated/construction -C Release --output-on-failure
-build/isolated/construction/construction_demo
-build/isolated/construction/construction_benchmark
+python3 -B tests/standalone/verify.py construction
 ```
 
-多配置生成器的可执行文件位于构建目录下的 `Release/`。基准预先创建 10,000 个地基，每轮连接 10,000 个构件、核对支撑再全部拆除，输出 100 轮总耗时样本的 p50、p95、p99，单位为毫秒。
+基准每轮准备 10,000 根双支点梁，计时批量预览、复核及拆除每根梁一侧的地基，核对全部梁保留。建造和清理不计时。输出 100 轮样本的 p50、p95、p99，单位为毫秒。
