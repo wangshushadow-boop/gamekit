@@ -65,4 +65,30 @@ Result<Amount> EconomyManager::balance(WalletId id) const noexcept {
     if (it == wallets_.end()) return {ECONOMY_INVALID_WALLET};
     return {ECONOMY_OK, it->second.balance_minor};
 }
+
+Result<Amount> EconomyManager::available(WalletId id) const noexcept {
+    const auto it = wallets_.find(id);
+    if (it == wallets_.end()) return {ECONOMY_INVALID_WALLET};
+    return {ECONOMY_OK, it->second.available()};
+}
+
+Result<Amount> EconomyManager::frozen(WalletId id) const noexcept {
+    const auto it = wallets_.find(id);
+    if (it == wallets_.end()) return {ECONOMY_INVALID_WALLET};
+    return {ECONOMY_OK, it->second.frozen_minor};
+}
+
+Result<Amount> EconomyManager::remaining(RequestId freeze_id) const noexcept {
+    const auto* entry = ledger_.find(freeze_id);
+    if (!entry || ledger_.records_[entry->index].operation != ECONOMY_FREEZE)
+        return {ECONOMY_INVALID_FREEZE};
+    return {ECONOMY_OK, entry->remaining};
+}
+
+Result<std::string> EconomyManager::freeze_context(RequestId freeze_id) const {
+    const auto* entry = ledger_.find(freeze_id);
+    if (!entry || ledger_.records_[entry->index].operation != ECONOMY_FREEZE)
+        return {ECONOMY_INVALID_FREEZE};
+    return {ECONOMY_OK, entry->context};
+}
 }

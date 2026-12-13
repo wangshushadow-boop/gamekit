@@ -26,17 +26,29 @@ public:
     Result<WalletId> create_wallet(std::string_view currency);
     Error destroy_wallet(WalletId wallet);
     Result<Amount> balance(WalletId wallet) const noexcept;
+    Result<Amount> available(WalletId wallet) const noexcept;
+    Result<Amount> frozen(WalletId wallet) const noexcept;
+    Result<Amount> remaining(RequestId freeze_id) const noexcept;
+    Result<std::string> freeze_context(RequestId freeze_id) const;
     Error deposit(RequestId request, WalletId wallet, Amount amount);
     Error withdraw(RequestId request, WalletId wallet, Amount amount);
     Error transfer(RequestId request, WalletId from, WalletId to, Amount amount);
     Error settle(const TradeRequest& request, const Delivery& deliver);
+
+    // 冻结请求编号即冻结编号。划拨按批扣款，解冻一次释放该笔余款。
+    Error freeze(RequestId request, WalletId wallet, Amount amount,
+                 const Delivery& deliver = {}, std::string_view request_context = {});
+    Error transfer_frozen(RequestId request, RequestId freeze_id, WalletId from, WalletId to, Amount amount,
+                          const Delivery& deliver = {}, std::string_view request_context = {});
+    Error release(RequestId request, RequestId freeze_id, WalletId wallet,
+                  const Delivery& deliver = {}, std::string_view request_context = {});
 
     const Ledger& ledger() const noexcept { return ledger_; }
     EconomyState capture() const;
     [[nodiscard]] bool restore(EconomyState state, Error* error = nullptr);
 
 private:
-    Error execute(Record record, const Delivery& deliver = {});
+    Error execute(Record record, const Delivery& deliver = {}, std::string_view request_context = {});
     std::unordered_set<CurrencyId> currencies_;
     std::unordered_map<std::string, MarketDefinition> markets_;
     std::unordered_map<WalletId, Wallet> wallets_;
