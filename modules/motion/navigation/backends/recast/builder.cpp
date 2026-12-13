@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <new>
 #include <utility>
 
@@ -109,8 +110,11 @@ Result<MeshPtr> build(Geometry geometry, const BuildConfig& config) {
     if (!rcBuildPolyMesh(&ctx, contours, DT_VERTS_PER_POLYGON, polygons)) return {Error::build_failed};
     if (!polygons.npolys) return {Error::no_walkable_surface};
     if (polygons.nverts >= 65535 || polygons.npolys >= 32768) return {Error::build_failed};
-    rcPolyMeshDetail detail;
-    if (!rcBuildPolyMeshDetail(&ctx, polygons, field, 6 * field.cs, field.ch, detail))
+    // Recast 1.6 的细节网格需要显式释放内部数组，所有返回路径都由配套释放函数回收。
+    std::unique_ptr<rcPolyMeshDetail, decltype(&rcFreePolyMeshDetail)> detail(
+        rcAllocPolyMeshDetail(), rcFreePolyMeshDetail);
+    if (!detail) return {Error::out_of_memory};
+    if (!rcBuildPolyMeshDetail(&ctx, polygons, field, 6 * field.cs, field.ch, *detail))
         return {Error::build_failed};
     for (int i = 0; i < polygons.npolys; ++i) {
         auto& area = polygons.areas[i];
@@ -127,11 +131,11 @@ Result<MeshPtr> build(Geometry geometry, const BuildConfig& config) {
     params.polyFlags = polygons.flags;
     params.polyCount = polygons.npolys;
     params.nvp = polygons.nvp;
-    params.detailMeshes = detail.meshes;
-    params.detailVerts = detail.verts;
-    params.detailVertsCount = detail.nverts;
-    params.detailTris = detail.tris;
-    params.detailTriCount = detail.ntris;
+    params.detailMeshes = detail->meshes;
+    params.detailVerts = detail->verts;
+    params.detailVertsCount = detail->nverts;
+    params.detailTris = detail->tris;
+    params.detailTriCount = detail->ntris;
     params.walkableHeight = config.agent_height_m;
     params.walkableRadius = config.agent_radius_m;
     params.walkableClimb = config.max_climb_m;

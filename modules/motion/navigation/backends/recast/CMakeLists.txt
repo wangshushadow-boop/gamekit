@@ -17,3 +17,9 @@ set_target_properties(gamekit_navigation_recast PROPERTIES POSITION_INDEPENDENT_
 target_link_libraries(gamekit_navigation_recast
     PUBLIC gamekit::navigation
     PRIVATE RecastNavigation::Recast RecastNavigation::Detour)
+
+if(BUILD_TESTING)
+    add_executable(navigation_recast_memory_test ../../tests/recast_memory_test.cpp)
+    target_link_libraries(navigation_recast_memory_test PRIVATE gamekit_navigation_recast RecastNavigation::Recast)
+    add_test(NAME navigation.recast_memory COMMAND navigation_recast_memory_test)
+endif()
