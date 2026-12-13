@@ -2,11 +2,11 @@ extends RefCounted
 # 表现层只采样已确认远端姿态或本机 C++ 模拟帧，不处理动作许可、蓄力、取消、装备提交。
 var samples:Dictionary={}
 
-func record(id:int,fighter:Dictionary,tick:int,now:float)->void:
+func record(id:int,fighter:Dictionary,tick:int)->void:
 	var old:Dictionary=samples.get(id,{})
 	if not old.is_empty() and tick<=int(old.tick):return
 	old.erase("previous")
-	samples[id]={"tick":tick,"time":now,"fighter":fighter.duplicate(true),"previous":old}
+	samples[id]={"tick":tick,"fighter":fighter.duplicate(true),"previous":old}
 
 func remote_frame(sample:Dictionary,current:Dictionary,render_tick:float)->Dictionary:
 	if sample.is_empty():return current.duplicate(true)
@@ -27,7 +27,7 @@ func remote_frame(sample:Dictionary,current:Dictionary,render_tick:float)->Dicti
 		f.quickbar.phase=lerpf(float(f.quickbar.phase),float(next.quickbar.phase),t)
 	return f
 
-func draw(frame,_dt:float,now:float,motion_tracks:Dictionary={})->Dictionary:
+func draw(frame,now:float,motion_tracks:Dictionary)->Dictionary:
 	var state:Dictionary=frame.state
 	if state.actors.is_empty():return state
 	var rendered:=state.duplicate()
@@ -37,7 +37,6 @@ func draw(frame,_dt:float,now:float,motion_tracks:Dictionary={})->Dictionary:
 		var current:Dictionary=state.combat_actors[id]
 		var f:Dictionary
 		if id==local.id:
-			frame.timeline.advance_to(now)
 			var native:Dictionary=frame.timeline.prediction_state
 			f=current.duplicate(true) if native.is_empty() else frame.combat(native.combat)
 			# 预测只替换表现，库存、真实体力、生命与物品实例仍取权威帧。

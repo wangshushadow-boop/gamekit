@@ -15,6 +15,23 @@ var actions:=preload("action_playback.gd").new()
 var terrain:Dictionary
 var scenery:Array
 
+enum Delivery { INVALID, STALE, BASELINE, UPDATE }
+
+# 在变更规则、资产回执及表现缓存前统一判定。不同实例的 tick 不可直接比较。
+static func delivery(packet:Dictionary,latest:Dictionary)->Delivery:
+	if not packet.has_all(["epoch","universe_id","instance_id","scene_kind","player_id","self","tick","rules_revision","ack","reliable_ack"]):return Delivery.INVALID
+	if int(packet.epoch)<1 or int(packet.tick)<0 or int(packet.scene_kind) not in [0,1,2,3]:return Delivery.INVALID
+	if latest.is_empty():return Delivery.BASELINE
+	if int(packet.epoch)<int(latest.epoch):return Delivery.STALE
+	if packet.player_id!=latest.player_id:return Delivery.INVALID
+	if int(packet.epoch)>int(latest.epoch):return Delivery.BASELINE
+	if packet.universe_id!=latest.universe_id or packet.instance_id!=latest.instance_id or packet.scene_kind!=latest.scene_kind or packet.self!=latest.self:
+		return Delivery.INVALID
+	if int(packet.tick)<=int(latest.tick):return Delivery.STALE
+	if int(packet.rules_revision)<int(latest.rules_revision) or int(packet.ack)<int(latest.ack) or int(packet.reliable_ack)<int(latest.reliable_ack):
+		return Delivery.INVALID
+	return Delivery.UPDATE
+
 func start()->bool:
 	if catalog.start(load("res://data_paths.gd").data_root(),42,0,22,true)!=0:return false
 	state=catalog.snapshot()
@@ -123,7 +140,7 @@ func apply(packet:Dictionary)->bool:
 		var map:Dictionary=packet.map
 		var same_world:bool=not terrain.is_empty() and int(state.get("instance_id",-1))==int(packet.instance_id) and int(state.get("scene_epoch",-1))==int(packet.epoch)
 		# 地形渲染和预测碰撞必须使用同一版地表，旧版本不允许覆盖当前实例。
-		if not map.has_all(["gravity","collision_revision","width","height","terrain"]):return false
+		if not map.has_all(["collision_revision","width","height","terrain"]):return false
 		if same_world and int(map.collision_revision)<int(state.collision_revision):return false
 		if int(map.width)<=0 or int(map.height)<=0 or map.terrain.size()!=int(map.width)*int(map.height):return false
 		if not same_world:
@@ -172,11 +189,12 @@ func apply(packet:Dictionary)->bool:
 		actor_cache[id]=x.duplicate(true)
 	if timeline.rules_revision==rules.revision:
 		timeline.advance_to(clock())
+		if timeline.failed:return false
 	elif not timeline.load_rules(rules.directory.get_current_dir(),rules.revision):return false
 	for x in packet.combat:
 		var id:=int(x.id)
 		combat_cache[id]=combat(x)
-		actions.record(id,combat_cache[id],int(packet.tick),clock())
+		if id!=int(packet.self):actions.record(id,combat_cache[id],int(packet.tick))
 	var actors:Array=[]
 	# 本机排第一，队友排在 NPC 后面，增减玩家时可以保留地形和 NPC 模型。
 	var partners:Array=[]
@@ -190,9 +208,12 @@ func apply(packet:Dictionary)->bool:
 	var previous:Dictionary={}
 	for old in state.actors:previous[old.id]=old
 	state.actors=actors
-	state.combat_actors=combat_cache
+	state.combat_actors={}
+	# 插值只改本帧的表现副本，不把远端插值位置写回下一次可靠采样。
+	for id in combat_cache:state.combat_actors[id]=combat_cache[id].duplicate()
 	if actors.is_empty() or actors[0].id!=int(packet["self"]) or not combat_cache.has(actors[0].id):return false
 	var local:Dictionary=actors[0]
+	state.combat_actors[local.id].quickbar=combat_cache[local.id].quickbar.duplicate()
 	var before:Dictionary=previous.get(local.id,local)
 	state.combat_actors[local.id].walk_direction=local_walk_direction(before.p,local.p,local.f)
 	# 权威世界样本只记录同 tick 已知事实；快速位置包另行按 tick 叠加。
@@ -211,7 +232,10 @@ func apply(packet:Dictionary)->bool:
 	# 各实体按实际收到的采样推进插值时钟，低频角色不会被重复的旧位置打断。
 	for x in packet.actors:
 		var id:=int(x[0])
-		if id==local.id:continue
+		# 在线玩家由 motion_channel 合并两条通道，避免同一角色运行两个插值时钟。
+		if id==local.id or id in players:
+			remote_tracks.erase(id)
+			continue
 		if not remote_tracks.has(id):remote_tracks[id]=preload("remote_track.gd").new()
 		var fighter:Dictionary=state.combat_actors.get(id,{})
 		remote_tracks[id].push(int(packet.tick),{id:[vec(x[1]),vec(x[2]),fighter.get("world_origin",Vector3.ZERO)]},clock())

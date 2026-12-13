@@ -6,7 +6,8 @@ var discovery=Discovery.new()
 var reticle:=preload("res://ui/bow_reticle.gd").new()
 var tools_menu:=Button.new()
 var capture:=false
-var frame=preload("frame.gd").new()
+const WorldFrame=preload("frame.gd")
+var frame=WorldFrame.new()
 var motion_channel=preload("motion_channel.gd").new()
 var peer=preload("rtc_session.gd").new()
 var latest:Dictionary={}
@@ -435,8 +436,13 @@ func _unhandled_input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 
 func receive(packet:Dictionary)->void:
+	var delivery:=WorldFrame.delivery(packet,latest)
+	if delivery==WorldFrame.Delivery.STALE:return
+	if delivery==WorldFrame.Delivery.INVALID:
+		stop("场景或确认序号与当前连接不一致")
+		return
 	var first:bool=latest.is_empty()
-	var baseline:bool=first or packet.epoch!=latest.epoch
+	var baseline:=delivery==WorldFrame.Delivery.BASELINE
 	if baseline:
 		if not packet.has_all(["routes","destinations","scene_kind"]) or (int(packet.scene_kind)==0 and not packet.has("map")):
 			stop("缺少星图或场景基线")
@@ -480,12 +486,12 @@ func receive(packet:Dictionary)->void:
 		assets.restore(profile_path,packet)
 		if not deadline:return
 	assets.acknowledge(packet)
-	if not local_space:motion_channel.merge(packet)
 	var previous:Array=frame.state.actors
 	var previous_collision:=int(frame.state.get("collision_revision",-1))
 	if not frame.apply(packet):
 		stop("场景配置不同，请使用同一版本")
 		return
+	if not local_space:motion_channel.merge(packet)
 	if not client_rules.apply(self,frame.rules.changed):
 		stop("本机无法加载服务端配置："+client_rules.error)
 		return
@@ -571,7 +577,7 @@ func _process(dt:float)->void:
 		return
 	if not peer.opened:return
 	for channel in [peer.control,peer.motion]:
-		while channel.get_available_packet_count():
+		while deadline and channel.get_available_packet_count():
 			var packet:Dictionary=peer.receive(channel)
 			if packet.is_empty():continue
 			if packet.has("error"):
@@ -599,8 +605,11 @@ func _process(dt:float)->void:
 		next_input=now+20-(now-next_input)%20
 	var render_time:float=frame.clock()
 	frame.interpolate(dt,render_time)
+	if frame.timeline.failed:
+		stop("本机角色模拟失败，请重新加入世界")
+		return
 	motion_channel.interpolate(frame,dt)
-	var rendered:Dictionary=frame.actions.draw(frame,dt,render_time,motion_channel.tracks)
+	var rendered:Dictionary=frame.actions.draw(frame,render_time,motion_channel.tracks)
 	var batch:Dictionary=frame.take_feedback()
 	view.draw_state(rendered,dt,batch.impacts)
 	var message:=WorldView.CombatFeedback.notice(batch,int(rendered.actors[0].id))

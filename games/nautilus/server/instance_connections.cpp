@@ -156,10 +156,6 @@ void send_frame(SurfaceScene& g,const std::vector<InstanceConnection*>& peers,co
             write_session(out,p,universe);
             const auto aim=g.aim_receipt(p.player.binding.session);
             out.field("aim_ack",aim.accepted);out.field("aim_rejected",aim.rejected);out.field("aim_error",aim.error);
-            if(p.rules_sent!=live.revision){
-                const auto& cfg=g.movement_config();
-                out.array("movement_config",[&]{out.value(cfg.sprint_speed);out.value(cfg.crouch_speed);out.value(cfg.player_radius_m);});
-            }
             write_rules(out,p,live);
             out.field("action_results_dropped",p.feedback_dropped);
             out.rows("action_results",p.pending_actions,[&](const auto& entry){

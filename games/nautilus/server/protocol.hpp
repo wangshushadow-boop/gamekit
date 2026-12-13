@@ -119,11 +119,11 @@ inline void snapshot(Projection& out,SurfaceScene& g,const SurfaceScene::LocalVi
     out.list("entered",interest.delta.entered);out.list("left",interest.delta.left);out.list("players",interest.players);
     if(include_map){
         out.map("map",[&]{
-            const auto planet=g.planet_state();const auto& cfg=g.movement_config();
+            const auto planet=g.planet_state();
             out.field("seed",planet.seed);out.field("planet_id",g.planet_id());out.field("style",planet.style);out.field("planet_type_id",planet.planet_type_id);out.field("radius",g.radius());
-            out.field("sprint_speed",cfg.sprint_speed);out.field("crouch_speed",cfg.crouch_speed);
-            out.field("width",planet.width);out.field("height",planet.height);out.field("player_radius",cfg.player_radius_m);
-            out.field("gravity",cfg.gravity);out.field("collision_revision",g.physics_scene_revision());
+            // 地表动力学参数只从同版本规则加载，地图只发布该实例的几何基线。
+            out.field("width",planet.width);out.field("height",planet.height);
+            out.field("collision_revision",g.physics_scene_revision());
             out.array("visuals",[&]{
                 out.row("",false);
                 for(uint32_t id=1;id<=g.gear_count();++id){

@@ -9,11 +9,9 @@ func clear()->void:
 	remote.clear()
 
 func record(tick:int,buildings:Array,actors:Array,resources:Array,actor_ticks:Dictionary)->void:
+	if not frames.is_empty() and tick<=int(frames.back().tick):return
 	var value:Dictionary={"tick":tick,"buildings":buildings.duplicate(true),"actors":actors.duplicate(true),
 		"resources":resources.duplicate(true),"actor_ticks":actor_ticks.duplicate()}
-	if not frames.is_empty():
-		if int(frames.back().tick)>tick:return
-		if int(frames.back().tick)==tick:frames.pop_back()
 	frames.append(value)
 	while frames.size()>LIMIT:frames.pop_front()
 
@@ -43,9 +41,9 @@ func sample(tick:int)->Dictionary:
 			if remote_tick>tick:continue
 			if remote_tick>known_tick:
 				var pose:Array=samples[i].row
-				row[1]=pose[1]
-				row[2]=pose[2]
-				row[7]=pose[3]
+				row[1]=pose[1].duplicate()
+				row[2]=pose[2].duplicate()
+				row[7]=pose[3].duplicate()
 			break
 		actors.append(row)
 	return {"buildings":base.buildings,"actors":actors,"resources":base.resources}
