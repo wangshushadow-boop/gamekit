@@ -122,7 +122,7 @@ ctest --preset dev
 
 ## 游戏业务与最终产品
 
-[Nautilus 螺屿](games/nautilus/README.md)：纯 C++ 游戏核心直接组合七个模块，引擎无关业务位于 games/nautilus；最终网页实现位于 [adapters/threejs/nautilus](adapters/threejs/nautilus/)。游戏通过 templates/presentation.yaml 引用根 assets/，不重复保存模型。构建后访问 http://localhost:8080/nautilus/ 。
+[Nautilus 螺屿](games/nautilus/README.md) 在 C++ 业务层组合通用模块。[游戏设计](games/nautilus/docs/game-design.md)说明多人动作、星球经营和探索的玩法目标与模块分工。[Three.js 网页端](adapters/threejs/nautilus/)与 Godot 桌面端共用权威服务端和根目录资源库。网页构建并启动后访问 http://localhost:8080/nautilus/ 。
 
 ## Godot 原生客户端（首版）
 

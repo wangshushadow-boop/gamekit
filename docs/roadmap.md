@@ -74,9 +74,8 @@ P7 是资源库系统化建设阶段，不阻碍此前使用少量授权明确�
 - [x] v0.3 星球生成 CI 通过；美术版原生 27 项及 WASM 通过，浏览器回归存在超时。
 - [ ] 美术浏览器及人工验收。
 - [x] 三层目录分离：games 纯业务、adapters/<engine>/<game> 最终产品、modules 通用核心；根 assets 统一模型与授权，游戏按 ID 引用。迁移回归待验收。
-- [游戏后续路线](../games/nautilus/docs/product-roadmap.md)
 
-## 当前游戏项目：Nautilus v0.4
+## Nautilus v0.4 宇宙与旅行
 
 - [x] 三维有限区块、确定性星球坐标、无主/私人/废弃/公共所有权。
 - [x] 原子旅行及搬家、玩家与星球独立持久数据；开发阶段不保留历史存档兼容。
@@ -84,7 +83,11 @@ P7 是资源库系统化建设阶段，不阻碍此前使用少量授权明确�
 - [x] Draco 本地解码器接入及回归测试代码。
 - [x] 删除历史单星球入口、旧天气与旧存档结构，统一当前 Universe 模型及测试。
 - [ ] 原生、WASM、浏览器及人工验收。
-- [设计](../games/nautilus/docs/universe-design.md)
+- [宇宙与场景实现](../games/nautilus/docs/universe-design.md)
+
+## Nautilus 后续玩法
+
+[游戏设计](../games/nautilus/docs/game-design.md)统一记录多人动作、星际探索、星球经营和宇宙事件的目标、通用模块分工及建议验收顺序。当前联机能力与实测范围见[游戏入口](../games/nautilus/README.md)和[场景压测](../games/nautilus/docs/scene-stress.md)。
 
 ## 后续集成检查点
 

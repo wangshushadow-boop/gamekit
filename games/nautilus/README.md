@@ -50,7 +50,7 @@ Godot 桌面端与 Three.js 网页端共用同一权威服务端。启动、操�
 
 C++ 核心通过 [nautilus_api.h](include/nautilus/nautilus_api.h) 暴露游戏级接口；游戏适配不直接修改业务状态。原生数据位于 build/dev/games/nautilus/data。联机宿主可同时运行多颗星球，桌面和网页玩家通过星图独立旅行。
 
-详细说明见 [宇宙设计](docs/universe-design.md)、[接口设计](docs/design.md)、[后续路线](docs/product-roadmap.md)。
+详细说明见[游戏设计](docs/game-design.md)、[宇宙设计](docs/universe-design.md)、[接口设计](docs/design.md)。
 
 ## 测试
 
