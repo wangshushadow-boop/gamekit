@@ -327,5 +327,5 @@ Linux x86_64，GCC 14.2，Xeon Platinum 8573C。独立工程使用 Release，根
 - 逐个复制模块与独立工程，只有 Movement 和 Spatial 同时复制 `common/`。12 个示例、12 个基准均可分别运行。独立 CTest 通过 37 项，根工程 CTest 通过 78 项。
 - Actor、Action、Movement、AI 的核心测试通过 AddressSanitizer 与 UndefinedBehaviorSanitizer。环境不支持 LeakSanitizer，本轮禁用泄漏检测。
 - `assets_stress 10000 20` 验证 1 万个角色、41 万条流水、20 万次重试和 40 万次拒绝，检查了恢复后的资产守恒与幂等性。
-- 按[场景压测](../games/nautilus/docs/g1.md#复测)运行 `64 16 1500 8 0 1`。1,024 名模拟玩家、6,464 个角色，验证 1,025,424 条移动确认和 2,048 次迁移。30 秒内完成 64,089 / 96,000 个计划实例步。忙碌实例跳过调度，耗时 P95 为 30.30 ms，未持续达到 50 Hz。
+- 按[场景压测](../games/nautilus/tests/scene_stress.cpp)运行 `64 16 1500 8 0 1`。1,024 名模拟玩家、6,464 个角色，验证 1,025,424 条移动确认和 2,048 次迁移。30 秒内完成 64,089 / 96,000 个计划实例步。忙碌实例跳过调度，耗时 P95 为 30.30 ms，未持续达到 50 Hz。
 - WebRTC 测试覆盖 8 个实例、4 类场景、64 个客户端，全部收到输入确认且完成资产往返，期间无断连。

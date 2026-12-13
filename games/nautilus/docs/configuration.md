@@ -1,6 +1,8 @@
-# Nautilus 对象定义与动态调参
+# Nautilus 对象定义与配置
 
-[配置目录](../config/)保留 11 份服务端规则和两份客户端配置。[definitions](../config/definitions/) 保存具体对象。增加已有机制支持的种类时，在相应集合追加定义、补全引用并重新打包。仅调整已有模板的参数可以在会话中提交。
+[设计总览](README.md) · [业务模块与接口](business-modules.md)
+
+[全局规则](../config/)定义各系统共用的参数，[对象目录](../config/definitions/)定义角色、物品、星球等具体种类。游戏业务层负责模板展开、引用校验和规则快照。通用模块只接收经过校验的参数，客户端负责输入和表现。
 
 ## 配置归属
 
@@ -23,48 +25,47 @@
 
 ## 模板规则
 
-一份定义文件包含 `schema_version` 和 `definitions` 序列。文件名对应调参集合名，业务读取的集合映射由 [config_document.cpp](../rules/config_document.cpp) 统一维护。新增一个已有类型的对象无需注册文件。新增一种业务集合要同时实现解析、引用校验和使用方。
+一份定义文件包含 `schema_version` 和 `definitions` 序列。文件名对应调参集合名，业务读取的集合映射由 [config_document.cpp](../rules/config_document.cpp) 统一维护。同类对象共享集合和校验规则。
 
 - `id` 是稳定标识。角色的四份文件共享 ID 空间。星球类型和建筑使用正整数 ID。其他集合可分别使用相同的标识，通过显式引用关联。
 - `extends` 只允许在同一类型集合单继承，可以引用后面声明的模板。映射递归合并，标量和数组整体覆盖。设置 `abstract: true` 的模板只参与继承，抽象标记不传给子模板。
 - [解析器](../rules/definition_catalog.cpp)拒绝重复 ID、缺失父模板和循环继承。业务解析器检查展开后的字段、数值、引用与能力约束。模板展开在装配和变更阶段完成。
 - 实例持有独立身份和状态。角色保存定义、阵营、生命、体力和生成状态。物品使用独立实例号。星球实例 ID 与星球类型 ID、外观预设、位置和所有权分开。
 
-## 如何增加内容
+## 对象之间的引用
 
-1. **角色与 AI**　参照 [shell_guardian](../config/definitions/actors/bosses.yaml) 继承怪物并覆盖数值。用 `role` 表达身份，`appearance` 选择外观与碰撞预设，`behavior_id` 引用行为，`discovery` 指定图鉴项。追击行为需要 `innate_ability_id`。把角色 ID 写入出生组，选用定点坐标或随机数量，战术角色可配置穿戴和备用装备。未被引用的模板不会自行生成。
-2. **物品与能力**　先在 `inventory.yaml` 定义物品，穿戴规则通过 `item_definition_id` 引用它。需要角色挂点时在 `gear.yaml` 配置同 ID 的表现、图标和几何。装备能力由 `weapons.yaml` 引用动作集，动作集引用具体动作。可以复用现有动画和能力。初始发放、商店、掉落或配方决定玩家怎样取得物品。
-3. **星球**　在 [types.yaml](../config/definitions/planets/types.yaml) 添加稳定类型 ID，选择地形、气候、生态和出生组，设置外观预设与生成权重。按 ID 升序抽样，同种子和相同生成参数不受行序影响。权重为零时仅能指定创建。类型数量可扩展，当前已有四套地表表现。生态配置控制固定总量内的木石比例、树种和植被间隔。初始家园使用 `world.universe.home_type_id`。
-4. **建筑与生产**　新增建筑时还需在 `presentation.yaml` 的 `buildings` 中绑定已有表现预设。建筑引用套件和生产配方，可以继承设施能力并复用配方。目录支持最多 1024 种建筑和 4096 个配方。套件即时制作，设施生产沿用单进单出。已入队的任务保留当时的配方和工作进度。
-5. **探索与奖励**　角色收齐任务要求的图鉴项后自动结算。掉落表按权重选择一项，按角色和任务确定样本。满包时保存首次抽取的结果，背包变化后重新发放。已领取记录随角色转移和保存，每个任务仅结算一次。
+### 角色、行为与出生组
 
-## 在线修改
+角色的 `role` 表达身份，`appearance` 选择外观与碰撞预设，`behavior_id` 引用行为，`discovery` 指定图鉴项。追击行为要求角色具备 `innate_ability_id`。例如 [shell_guardian](../config/definitions/actors/bosses.yaml) 继承怪物模板并覆盖数值。
 
-[宿主](../src/host/game_host.cpp)保留原始文档和已展开快照。一次提交修改一个源文件或一个节点。先重算受影响的集合及其子模板，在场景空闲时验证全部相关实例。验证失败不发布，客户端沿用已接受版本。查询错误用 `nautilus_tuning_error(ctx)`。
+出生组通过角色 ID 选择生成对象，按定点坐标或随机数量生成。战术角色可携带穿戴装备和备用装备。仅定义模板不会产生场景实体。
 
-| 入口 | 调用示例 |
-| --- | --- |
-| 修改全局规则 | `nautilus_apply_section(ctx, "motion.movement.sprint_speed", "8.5", 0)` |
-| 修改共有模板 | `nautilus_apply_section(ctx, "definitions.monsters[wildlife_base].attributes.max_health", "25", 0)` |
-| 覆盖子模板的继承字段 | `nautilus_apply_section(ctx, "definitions.monsters[nautilus_beast].attributes.max_health", "28", 0)` |
-| 调整行为或气候 | `definitions.profiles[hunt].chase_speed_mps`、`definitions.climates[forest].day_length_s` |
-| 提交完整源文档 | `nautilus_apply_rules(ctx, staged_root, "config/definitions/planets/types.yaml", 1)` |
+### 物品与能力
 
-最后一个参数为 1 时仅校验，0 时应用。定义路径最外层方括号按 ID 定位，包括整数 ID。嵌套序列可以用从零开始的位置，例如 `definitions.loot[explorer_supply].entries[0].quantity`。显式覆盖继承字段后，该字段不再跟随父模板，删除覆盖需重新提交源文件。其他字段继续继承。
+[物品目录](../config/definitions/items/)定义可持有的物品。穿戴规则通过 `item_definition_id` 引用物品，挂点、图标和几何使用同一物品 ID。装备能力引用动作集，动作集再引用具体动作。初始发放、商店、掉落和配方决定物品来源。
 
-## 网页配置管理 W0–W7
+### 星球与生态
 
-[独立网页工具](../../../tools/config-editor/README.md)统一管理游戏规则、对象定义和两端表现。Windows 开发机双击[启动脚本](../../../scripts/run_nautilus_config.cmd)。游戏内不再提供开发调参窗口。普通玩家的个人按键设置仍由客户端保存。
+[星球类型](../config/definitions/planets/types.yaml)组合地形、气候、生态、出生组、外观预设和生成权重。生成时按类型 ID 升序抽样，相同种子和生成参数下，调整定义顺序不改变抽样结果。权重为零的类型仅可指定创建。初始家园由 `world.universe.home_type_id` 指定。
 
-| 阶段 | 职责与入口 |
-| --- | --- |
-| W0–W1 | [目录和生效提示](../../../tools/config-editor/catalog.py)、[字段、引用和模板来源](../../../tools/config-editor/documents.py)、[原文编辑](../../../tools/config-editor/yaml_edit.py)与引擎 UI 分离。通用模块只消费业务层校验后的参数。 |
-| W2 | [管理工具](../../../tools/config-editor/server.py)提供带令牌的同源 HTTP 接口。[本机管理通道](../server/admin/channel.hpp)验证系统账户，宿主在收回场景写权限后执行请求。 |
-| W3–W4 | [浏览器界面](../../../tools/config-editor/web/index.html)展示分类、中文说明、继承来源与引用选项，支持可视化编辑和源码草稿。 |
-| W5 | 在线提交先检查版本，再经[会话规则](../server/live_rules.hpp)校验和发布。保存到项目仅在本机开发模式开放，调用[离线装配校验器](../server/admin/check_config.cpp)。 |
-| W6–W7 | [Godot](../../../engines/godot/nautilus/project/lan/live_rules.gd) 和 [Three.js](../../../engines/threejs/nautilus/live-rules.mjs) 消费服务端发来的生效版本。协议升级到 6，删除玩家连接的调参命令及上行分片。客户端和服务端须一起更新。 |
+生态配置决定资源总量中的木石比例、树种和植被间隔。星球实例保存生成结果，各星球独立计算天气。
 
-浏览器提交单份 UTF-8 原文，最大 96 KiB。服务端下发的全部原文合计最多 320 KiB。首次加入、切换场景和重连时下发完整文档，之后按版本发送变化的文件。会话应用与项目保存分开操作，运行时提交不会自动写回仓库。下表也适用于网页操作。
+### 建筑与生产
+
+建筑引用套件和生产配方，可继承设施能力、复用配方。表现配置中的 `buildings` 将建筑关联到外观预设。目录上限为 1024 种建筑和 4096 个配方。套件即时制作，设施配方限定单输入、单输出。已入队任务保留原配方和工作进度。
+
+### 探索与奖励
+
+角色收齐任务要求的图鉴项后自动结算。掉落表按权重选取一项，随机样本由角色和任务决定。满包时保留首次抽取结果，背包变化后再次尝试发放。领取记录随角色旅行和存档，每个任务仅结算一次。
+
+## 在线变更与生效范围
+
+[宿主](../src/host/game_host.cpp)保留原始文档与展开后的快照。一次变更以单个源文件或节点为单位。定义路径按 ID 定位对象，嵌套序列按从零开始的下标定位。子模板显式覆盖的字段独立于父模板，移除覆盖后恢复继承。
+
+- **权限**　管理请求通过本机管理通道校验系统账户。普通玩家连接只接收生效版本，个人键位由客户端保存。
+- **校验**　宿主核对版本，重算受影响的集合与子模板，收回场景写入权后校验相关实例。仅校验的请求不发布。发生冲突或校验失败时，服务端和客户端沿用原版本。
+- **同步**　[会话规则](../server/live_rules.hpp)限制单份提交最多 96 KiB，下发文档合计最多 320 KiB。首次加入、切换场景和重连时下发完整文档，此后按版本同步变化的文件。
+- **持久化**　会话变更不会自动写回项目 YAML。存档按稳定 ID 引用定义，恢复时要求对象目录匹配，已持久化的 ID 不得挪作他用。世界存档的版本约束见[资产回执与持久化](README.md#资产回执与持久化)。
 
 | 生效时机 | 示例和边界 |
 | --- | --- |
@@ -72,32 +73,3 @@
 | 校验后应用 | 容量必须容纳已有库存。更换战斗定义需等攻击、投射物、持续防御与换装结束后再提交 |
 | 后续生成 | 初始物资、地形、静态障碍、生态和出生组。已有地表从生成快照恢复 |
 | 重建会话或创建世界 | 增删或重排定义、改变角色行为算法与能力结构。宇宙目录参数、类型权重和副本布局作用于新世界 |
-
-世界存档版本为 **22**。旧版本拒绝读取，不自动迁移或删除。持久化的定义 ID 不应复用，读取存档时必须提供匹配的对象目录。服务端会话调参不会自动改写发行默认值，需跨重启保留规则时应部署对应 YAML。
-
-## 代码边界与验证
-
-E0–E1 由 Nautilus 维护源文件、继承、引用和宿主快照。E2–E5 业务系统按定义组合通用模块的公开接口。Character、Inventory、Equipment、Ability、Spawn、Objective、Loot、Production 等模块负责数值、事务和算法。客户端负责输入、资源和表现。基础模块无需识别游戏目录、具体物种或星球。
-
-E6–E7 使用 `cmake --preset dev`、`cmake --build --preset dev`、`ctest --preset dev --output-on-failure`。重点用例包括 [继承与快照](../tests/definition_catalog_test.cpp)、[动态装备](../tests/dynamic_gear_test.cpp)、[角色](../tests/combatants_test.cpp)、[星球](../tests/planet_test.cpp)、[工业](../tests/home_facility_test.cpp)、[探索奖励](../tests/quest_test.cpp) 和 [在线发布](../tests/config_test.cpp)。真实联机验证见 [WebRTC 复测](g1.md#复测)。
-
-### 2026-12-13 本地验收
-
-业务提交 `21ae9c4`。WSL2 Ubuntu，GCC 13.3，CMake 3.28.3。两套构建均用 8 个并行任务，CTest 用 6 个并行任务。以下为本机结果，未触发远端 CI。
-
-| 构建 | 全仓 CTest | Nautilus |
-| --- | --- | --- |
-| `cmake --preset dev`，Debug | 157/157 | 34/34 |
-| `build/g1-physics`，Release，含 Jolt、SQLite 和 WebRTC 服务端 | 167/167 | 42/42 |
-
-沿用 [G1 的本机依赖与命令](g1.md#复测)，完整 `lan_test.py` 通过。管理员修改抽象父模板时，在线玩家与迟加入玩家均收到当前文档。服务端拒绝无权修改，非法变更不会推进版本。
-
-- `nautilus_scene_stress DATA 2 16 150 2 0 1` 使用 Jolt、2 个实例和 32 名玩家。完成 300/300 个实例步，核对 4800 条移动确认和 64 次迁移。
-- `rtc_stress.py` 连接 64 个客户端、8 个实例、4 类场景。移动确认 64/64，资产往返 64/64，断连 0。
-- Godot 4.7.2 无界面测试验证嵌套目录和暂存覆盖。Linux 原生扩展用已有 godot-cpp 和开启位置无关代码的 FlatBuffers 25.2.10 链接通过。未执行新版桌面客户端和浏览器联合画面验收。
-
-### W0–W7 网页配置工具验收
-
-2026-12-13，WSL2 Ubuntu。Debug CTest 157 项、含 Jolt 和 WebRTC 的 Release CTest 167 项全部通过。完整 `lan_test.py` 验证两个玩家的配置增量、迟加入、太空重连、过期版本和非法变更。独立工具的 26 项 Python 测试和 8 项网页模型测试通过。
-
-Windows Edge 无头模式连接临时游戏世界，在网页编辑器调整冲刺速度，分别应用到会话和保存到项目副本，重载后读取一致。另检查了手机宽度布局和首领继承字段修改。Godot 使用 4.7.2 无头测试，Three.js 使用配置、键位和镜头测试。未执行 Windows 导出及两个引擎的联合画面测试。

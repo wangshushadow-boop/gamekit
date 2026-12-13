@@ -67,4 +67,4 @@ node --test tools/config-editor/web/model.test.mjs
 node engines/threejs/nautilus/live-rules-smoke.mjs
 ```
 
-HTTP 测试使用临时项目副本。联机首包、增量、失败回滚、太空重连和迟加入验证见 [WebRTC 测试](../../games/nautilus/docs/g1.md#复测)。
+HTTP 测试使用临时项目副本。联机首包、增量、失败回滚、太空重连和迟加入验证见 [WebRTC 测试](../../games/nautilus/tests/lan_test.py)。

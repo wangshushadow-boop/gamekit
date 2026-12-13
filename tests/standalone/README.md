@@ -62,4 +62,4 @@ Linux x86_64、Xeon Platinum 8573C、GCC 14.2，Release，Jolt 5.3 本地 SDK �
 | AI | 每批 1 万个 NPC，各 16 个候选，30 批完整决策 | P50 1.37 ms，P95 1.53 ms |
 | Physics | 1,024 个分离的动态盒体运行 500 步，每步两个子步 | 共 327.26 ms，另验证快照恢复 |
 
-[整场调度和网络压测](../../games/nautilus/docs/g1.md#复测) 单独记录。
+[整场调度](../../games/nautilus/tests/scene_stress.cpp)和[网络压测](../../games/nautilus/tests/rtc_stress.py)单独记录。

@@ -178,10 +178,10 @@ flowchart LR
 - `ActorInputController` 校验意图并排队。`ActionSystem` 处理互斥、取消、蓄力、换装和动作时序。动作定义、角色状态与效果由[业务系统](../games/nautilus/ecs/systems/action/)组合。
 - `step_motion` 仲裁普通移动、接敌、闪避、动作位移与外力。硬直阻止主动位移，手动移动可取消接敌，外力可与已准入的位移合成。每个角色每步最多提交一次运动请求。
 - `ActorWorldQuery` 提供目标、敌对、遮挡、资源及射线事实。地表适配器解释径向重力、坡度、支撑和碰撞，底层使用[物理接口](../modules/motion/physics/README.md)。动作规则不依赖某个物理后端。
-- 客户端只根据可见事实预测本机角色。服务器维护命中记录、真实资产和私有 AI 状态。输入确认、快照恢复与重放见[G1 验收](../games/nautilus/docs/g1.md)。
+- 客户端只根据可见事实预测本机角色。服务器维护命中记录、真实资产和私有 AI 状态。输入确认、快照恢复与重放见[输入、预测与战斗](../games/nautilus/docs/README.md#输入预测与战斗)。
 
 ### 表现与测量
 
 - 命中事件驱动客户端的受击姿势、镜头、粒子与音效。骨架采样提供变换，命中与伤害由 C++ 计算。模型引用见[表现配置](../games/nautilus/config/presentation.yaml)。
 - 模拟重要性、网络订阅与动画预算分别控制。Significance 建议更新频率，Interest 维护收发对象，客户端按镜头和动作安排动画采样。性能开关不能改变资产归属或判定权限。
-- [固定步基准](../games/nautilus/README.md#本地验证)、[多场景及网络压测](../games/nautilus/docs/g1.md#复测)和引擎帧率测量分别报告。保留测试环境、构建参数、负载和命令，避免把一项结果用作另一项的容量承诺。
+- [固定步基准](../games/nautilus/README.md#本地验证)、[多场景压测](../games/nautilus/tests/scene_stress.cpp)、[网络压测](../games/nautilus/tests/rtc_stress.py)和引擎帧率测量分别报告。保留测试环境、构建参数、负载和命令，避免把一项结果用作另一项的容量承诺。

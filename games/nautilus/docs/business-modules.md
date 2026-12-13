@@ -1,13 +1,65 @@
-# 业务模块、依赖与公共接口
+# Nautilus 业务模块与接口
 
-[代码审查与架构](README.md) · [开发顺序与验收](multi-agent-plan.md)
+[设计总览](README.md) · [世界与玩法](game-design.md) · [对象定义与配置](configuration.md)
 
-## 如何使用这份表
+## 状态归属与依赖
 
-- **现有入口**列出可从源码核对的符号。它们有不同的访问级别，内部方法只能由现有拥有者调用。**拟议接口**是模块之间的最小协作约定，尚未实现。下文使用伪签名，实际编码时优先复用已有类型和函数。
-- M01 至 M20 是业务职责编号。表中的“依赖”表示某项业务需要的上游能力，按编号查询对应行。主 Agent 从上游提取只读事实或端口，按顺序调用。依赖关系不授予访问对方可写对象的权限。
-- “负责”表示有权决定和提交该类状态的业务职责。现有存储可能仍在同一个 `CharacterDomain`、`WorldDirectory` 或 `WorldSystem` 中。拆分时保留原存储，避免两份可写真相。
-- 编号表中的“已有”指当前覆盖部分业务，仍需按场景验收。“规划”表示尚未发现完整的 Nautilus 业务实现。已有同名通用模块并不等于已经接入游戏。
+下表按[玩法设计](game-design.md)划分职责，包含尚未实现的玩法。M01 至 M20 表示业务边界。依赖列列出所需的上游能力。每份状态只有一个写入方，其他模块通过查询、命令、事件或只读快照协作。涉及多方的变更由宿主统一提交。
+
+### 世界与角色
+
+| 模块 | 依赖 | 状态与规则 |
+| --- | --- | --- |
+| M01 世界目录 | 无 | 管理宇宙、星球、场景定义、挂载、星图坐标和全局编号。记录星球归属，产权规则由 M15 决定 |
+| M02 场景 | M01 | 管理实例生命周期、分线、驻留、调度与交接。副本进度归 M13 |
+| M03 玩家与角色 | M01 | 管理身份、角色所有关系、控制资格、基础数值、生命周期与重生。驻留归 M02，物品归 M06 |
+| M04 运动 | M02、M03 | 处理运动意图、坐标约束、位姿提交和预测校正。伤害由 M05 裁决 |
+| M05 动作与战斗 | M03、M04 | 判定动作准入、能力、状态效果、命中和伤害。通过角色接口提交数值变化 |
+| M06 物品与装备 | M03 | 管理物品实例、容器、重量、快捷栏、仓储、穿脱和属性修正来源。货币归 M11 |
+
+### 航行、探索与经营
+
+| 模块 | 依赖 | 状态与规则 |
+| --- | --- | --- |
+| M07 飞船 | M02、M03、M04 | 管理船体、乘员、驾驶资格、停靠与航行意图。整船跨场景交接由 M02 协调 |
+| M08 探索 | M02、M03、M06、M17 | 管理资源点、采集、刷新和发现记录。任务读取角色图鉴，不能重复写入发现记录 |
+| M09 自由建设 | M02、M06、M15 | 管理地形修改、占地、构件支撑、建筑状态、设施授权与拆除。生产队列归 M10 |
+| M10 工业 | M06、M09、M17 | 管理设施队列、供电、能耗、配送与离线结算。库存变更交给 M06 |
+| M11 经济 | M06 | 管理钱包、报价、交易流水、订单、托管与委托履约。跨玩家结算由宿主统一提交 |
+| M12 任务与对话 | M03、M06 | 管理任务轮次、对话选择、日常刷新、成就与奖励资格。货币奖励由宿主通过 M11 交付 |
+| M13 副本挑战 | M02、M12、M14 | 管理准入、队伍快照、关卡进度、重置代次和完成记录。场景由 M02 提供 |
+
+### 社会、生态与星系事件
+
+| 模块 | 依赖 | 状态与规则 |
+| --- | --- | --- |
+| M14 社会关系 | M01、M03 | 管理公会、临时队伍、好友、屏蔽、外交、邮件投递与领取记录。队伍和公会身份独立 |
+| M15 产权与保护 | M01、M14 | 判定产权变更、安全声明、宣战资格、据点争夺和报警条件。设施授权归 M09 |
+| M16 文明 | M03、M10、M17 | 管理居民迁移、岗位、科技依赖与职业熟练度。根据已结算产出确定下一周期劳动力和解锁结果 |
+| M17 环境 | M01 | 提供气候、昼夜、暴露和生存需求变化。角色与生产系统分别应用影响 |
+| M18 非玩家角色 | M02、M04、M05、M17 | 处理感知、选敌和决策，按场景预算生成意图。警察也遵守战斗与阵营规则 |
+| M19 世界事件 | M02、M05、M12、M14、M18 | 管理轮次、阶段、多人贡献、超时与结算资格。以权威结果计分，发奖交给宿主 |
+| M20 行星工程 | M01、M02、M10、M15 | 计算推力、轨迹、冲突、合并与取消方案。目录变更、资产安置、角色迁移由宿主统一提交 |
+
+## 与通用模块的关系
+
+[通用模块](../../../modules/README.md)提供独立的状态管理与算法。Nautilus 负责玩法规则、时序和跨模块协调。下表是按职责划分的能力映射，包含设计中的玩法。
+
+| 分类 | 通用能力 | 业务使用方 |
+| --- | --- | --- |
+| runtime | `actor`、`simulation`、`spawn`、`interest`、`significance`、`reservation` | M02 场景调度、M03 角色、M07 泊位、M18 NPC |
+| motion | `spatial`、`movement`、`physics`（可选）、`navigation`、`vehicle` | M04 运动、M07 飞船、M18 导航 |
+| behavior | `ai`、`perception_memory`、`interaction`、`dialogue` | M08 探索、M12 对话、M18 AI |
+| battle | `ability`、`action`、`status_effect`、`combat` | M05 战斗、M18 行为、M19 贡献来源 |
+| progression | `character`、`needs`、`profession`、`research` | M03 角色、M16 成长、M17 需求 |
+| world | `weather`、`growth`、`terrain`、`environment`、`population` | M08 生态、M09 地形、M16 人口、M17 环境 |
+| industry | `placement`、`production`、`construction`、`destruction`、`energy`、`logistics` | M09 建设、M10 工业、M20 行星能源 |
+| items | `inventory`、`equipment`、`loot` | M06 库存、M08 采集、M12 奖励 |
+| trade | `economy`、`market`、`contract` | M11 结算、订单与委托 |
+| activities | `objective`、`quest`、`instance`、`world_event` | M08 图鉴、M12 任务、M13 挑战、M19 活动 |
+| community | `organization`、`faction`、`reputation`、`territory`、`access_control`、`social`、`mail` | M09 设施权限、M14 社交、M15 产权 |
+
+[组合事务](../../../modules/integration/README.md)通过公开接口协调多份状态。M06 使用 `gamekit::loadouts` 同步装备和属性，M11 与 M06 使用 `gamekit::trade` 同步货币和物品。场景生命周期由 M02 管理，通用挑战模块只管理队伍进度。
 
 ## 现有公共边界
 
@@ -20,70 +72,18 @@
 | 场景内系统 | [ActorSimulationPorts](../include/nautilus/ecs/systems/actor_simulation.hpp)、[ActorMotionPort](../include/nautilus/ecs/systems/motion_ports.hpp)、[ActorWorldQuery](../include/nautilus/ecs/world/world_query.hpp) | 查询、运动提交和权威效果分离。端口借用限当前步骤，持久记录只存编号和值。缺少运动提交端口时固定步拒绝执行。 |
 | 持久化与恢复 | `GameHost::save / checkpoint / save_delta / restore` 与 [WorldStore](../server/world_store.hpp) | 完整保存要求宿主空闲。结构检查点允许保留忙碌实例上次已提交的数据。增量必须列全写入对象，禁止把增量单独当成可恢复的世界。 |
 
-G1 的实际调用位置、错误结果与回归入口见[集成记录](g1.md)。下文的提议接口继续用于规划后续玩法。
+### 宿主的拒绝语义
 
-## 与通用模块目录对照
+| 请求 | 拒绝条件与结果 |
+| --- | --- |
+| `destination`、`move_player` | 目的地无效或交接失败时不返回新绑定。联机旅行遇到目标忙碌时返回 `NAUTILUS_QUEUE_FULL` |
+| `disconnect_player`、`post_motion` | 绑定过期或当前实例忙碌时返回 `false`，保留当前控制权 |
+| `dispatch_input`、`transact_asset` | 绑定过期或当前实例忙碌时返回 `NAUTILUS_DENIED`，不提交新回执 |
+| `replay_asset` | 找不到与玩家、角色、原地址、序号及请求内容匹配的回执时返回 `NAUTILUS_STALE_REVISION` |
 
-下表按 [modules 的 11 个基础分类](../../../modules/README.md)列出 51 个模块。完成对象定义改造后，Nautilus 的 [CMake 装配](../CMakeLists.txt)与业务源码涉及 29 个常规基础模块和 1 个可选物理模块。其余 21 个是后续按需评估的能力。接入目标代表存在代码依赖，不能据此判定整项玩法已经完成。
+## 业务接口草案
 
-| 分类 | 当前依赖 | 后续按需接入 | 主要业务使用方 |
-| --- | --- | --- | --- |
-| runtime | `actor`、`simulation`、`spawn`、`interest`、`significance` | `reservation` | M02 场景调度、M03 角色、M07 泊位、M18 NPC |
-| motion | `spatial`、`movement`、`physics`（可选） | `navigation`、`vehicle` | M04 运动、M07 飞船、M18 导航 |
-| behavior | `ai`、`perception_memory`、`interaction` | `dialogue` | M08 探索、M12 对话、M18 AI |
-| battle | `ability`、`action`、`status_effect`、`combat` | 无 | M05 战斗、M18 行为、M19 贡献来源 |
-| progression | `character` | `needs`、`profession`、`research` | M03 角色、M16 成长、M17 需求 |
-| world | `weather`、`growth` | `terrain`、`environment`、`population` | M08 生态、M09 地形、M16 人口、M17 环境 |
-| industry | `placement`、`production` | `construction`、`destruction`、`energy`、`logistics` | M09 建设、M10 工业、M20 行星能源 |
-| items | `inventory`、`equipment`、`loot` | 无 | M06 库存、M08 采集、M12 奖励 |
-| trade | `economy` | `market`、`contract` | M11 结算、订单与委托 |
-| activities | `objective` | `quest`、`instance`、`world_event` | M08 图鉴、M12 任务、M13 挑战、M19 活动 |
-| community | `organization`、`faction`、`reputation`、`territory`、`access_control` | `social`、`mail` | M09 设施权限、M14 社交、M15 产权 |
-
-两项[组合事务](../../../modules/integration/README.md)另计。M06 使用 `gamekit::loadouts` 协调装备和属性，M11 与 M06 使用 `gamekit::trade` 协调货币和物品。游戏中的 `ConstructionSystem` 已有设施摆放逻辑，仍未接入同名通用构件模块。M01 的宇宙目录和 M02 的场景生命周期继续由游戏管理，不能用 M13 的通用挑战模块替代。
-
-## 模块职责与依赖
-
-### 世界和角色基础
-
-| 编号与职责 | 依赖 | 负责及边界 | 现有入口与接入缺口 |
-| --- | --- | --- | --- |
-| M01 World 世界目录 | 无 | 宇宙、星球、场景定义、挂载关系、星图坐标和全局编号。产权判定归 M15 | 已有 [WorldDirectory](../include/nautilus/ecs/world/world_directory.hpp)、[GameRules::populate](../rules/game_rules.cpp)。需要补主城标识、星际入口和安全区配置 |
-| M02 Scene 场景 | M01 | 活动实例、驻留、分线、休眠、任务调度和交接。副本进度归 M13 | 已有 [SceneManager::transfer](../src/scene/scene_manager.cpp) 与 [SceneComposer::compose](../src/scene/scene_composer.cpp)。需要补目的落点、整组迁移与准入复核 |
-| M03 Player 玩家与角色 | M01 | 玩家身份、角色所有关系、控制资格、基础数值、生命周期与重生。位置由 M02 管理，物品归 M06 | 已有 [CharacterDomain](../ecs/world/character_domain.cpp)、[ActorLifecycleSystem::respawn](../ecs/systems/actor_lifecycle_system.cpp)。[会话](../src/host/session.cpp)在取得控制后签发新代次，重启时延续存档中的水位 |
-| M04 Movement 运动 | M02、M03 | 运动意图、位姿提交、地表与局部坐标约束、预测校正。不得裁决伤害 | 已有 [MovementSystem](../ecs/systems/movement_system.cpp)、[运动预测](../ecs/world/actor_prediction.cpp)。非地表运动仍在 CartesianScene 内，需按载具和室内需求扩展 |
-| M05 Combat 动作与战斗 | M03、M04 | 动作准入、能力、状态效果、命中和伤害计划。经角色端口提交数值变化，奖励由其他模块结算 | 已有 [ActionSystem](../ecs/systems/action_system.cpp)、[CombatSystem](../ecs/systems/combat_system.cpp)、[地表执行器](../src/surface/combat_executor.cpp)。太空和室内尚缺相应执行与投影 |
-| M06 Inventory 物品与装备 | M03 | 物品实例、容器、重量、快捷栏、仓储、穿脱与属性修正来源。货币归 M11 | 已有 [InventorySystem](../ecs/systems/inventory_system.cpp)、[PlayerAssetsSystem](../ecs/systems/player_assets.cpp)、[仓库](../ecs/systems/warehouse.cpp)。多物品交付需按批次预检，失败不部分入包 |
-
-### 航行、探索和经营
-
-| 编号与职责 | 依赖 | 负责及边界 | 现有入口与接入缺口 |
-| --- | --- | --- | --- |
-| M07 Vehicle 飞船 | M02、M03、M04 | 船体、乘员、驾驶资格、停靠和航行意图。跨实例交接交给 M02 | 规划。可用 [Vehicle](../../../modules/motion/vehicle/README.md) 处理座位。跨船互斥、失联交接和飞行规则需由游戏实现 |
-| M08 Exploration 探索 | M02、M03、M06、M17 | 资源点、采集结果、发现事实与刷新。图鉴沿用角色记录，奖励消费方不重复写图鉴 | 已有 [WorldSystem::collect_resource](../ecs/systems/home.cpp)、[生态更新](../ecs/systems/ecology.cpp)和 [CharacterState::collection](../include/nautilus/ecs/components/character.hpp)。需补星际资源与可追踪的发现事实 |
-| M09 Construction 自由建设 | M02、M06、M15 | 地形修改、占地、构件支撑、建筑状态、设施访问控制及拆除。生产队列归 M10 | 已有 [ConstructionSystem](../ecs/systems/construction_system.cpp)、[地形采样](../src/planet.cpp)。需接入局部挖填、构件吸附、失效和碰撞更新 |
-| M10 Industry 工业 | M06、M09、M17 | 设施队列、供电、能耗、配送和离线结算。库存提交归 M06 | 已有 [WorldSystem::facility_action](../ecs/systems/facility_system.cpp)和[设施配置](../config/definitions/buildings/buildings.yaml)。需扩展配方、电网、在途货物与取消规则 |
-| M11 Economy 经济 | M06 | 钱包、价格、交易流水、订单和委托履约。跨玩家结算由宿主统一提交 | 已有 [EconomySystem::trade_actor](../ecs/systems/economy_system.cpp)与[商店](../config/trade.yaml)。需补主城交易、订单托管、税费及付款计划 |
-| M12 Quest 任务与对话 | M03、M06 | 任务轮次、对话选择、日常刷新、成就和奖励资格。货币交付由宿主调用 M11 | [探索任务](../ecs/systems/quest_system.cpp)按图鉴自动结算，已领和待补发奖励随角色保存。多轮接取、每日刷新和对话分支待实现 |
-| M13 Instance 副本挑战 | M02、M12、M14 | 挑战准入、队伍快照、关卡进度、重置代次和完成事实。场景实例由 M02 提供 | 已有 [dungeon 场景种类](../include/nautilus/scene_types.hpp)，挑战逻辑规划中。[Instance](../../../modules/activities/instance/README.md) 可管理单队进度，仍需绑定场景和奖励记录 |
-
-### 社会、生态与星系事件
-
-| 编号与职责 | 依赖 | 负责及边界 | 现有入口与接入缺口 |
-| --- | --- | --- | --- |
-| M14 Society 社会关系 | M01、M03 | 公会、临时队伍、好友、屏蔽、外交、邮件投递与领取记录。附件通过宿主交付 | 已有 [GameHost::organization_action](../src/host/commands.cpp) 和[组织规则](../include/nautilus/rules/organizations.hpp)。当前组织不开放解散和移交。临时队伍需独立实例，不能覆盖公会身份 |
-| M15 Territory 产权与保护 | M01、M14 | 产权变更规则、安全声明、宣战资格、公共据点争夺和报警条件。星球关系由 M01 存储，设施 ACL 由 M09 保存 | 已有 [认领、放弃与转让](../rules/game_rules.cpp)。购买结算、双向免战、警力和延迟响应待接入 |
-| M16 Civilization 文明 | M03、M10、M17 | 居民迁移、岗位、科技依赖与职业熟练度。以已结算产出为输入，提供下一周期可用劳动力和解锁结果 | 规划。可复用 [Population](../../../modules/world/population/README.md)、[Research](../../../modules/progression/research/README.md)、[Profession](../../../modules/progression/profession/README.md) |
-| M17 Environment 环境 | M01 | 气候、昼夜、暴露与生存需求变化。只提供环境读数与影响计划，不直接改角色资源或生产账 | 已有 [EnvironmentSystem](../include/nautilus/ecs/systems/environment_system.hpp)、[天气采样](../src/weather.cpp)。持续暴露、个人需求与离线影响待接入 |
-| M18 AI 非玩家角色 | M02、M04、M05、M17 | 感知、目标、决策与意图。决策遵循场景预算，警察不能绕过战斗和阵营规则 | 已有 [NpcSystem](../ecs/systems/npc_system.cpp)与[行为模板](../config/definitions/behaviors/profiles.yaml)。主城服务角色、警察和 Boss 行为待补 |
-| M19 WorldEvent 世界事件 | M02、M05、M12、M14、M18 | 事件轮次、阶段、多人贡献、超时和结算资格。使用权威战斗结果，发奖交给宿主 | 规划。复用 [WorldEvent](../../../modules/activities/world_event/README.md)。首次按单一活动实例接入，跨场景贡献需独立去重 |
-| M20 PlanetEngineering 行星工程 | M01、M02、M10、M15 | 引擎推力、轨迹、冲突预测、合并计划和取消。目录、资产及角色迁移由宿主统一提交 | 已有 `GameHost::place_planet` 进行位置登记。持续运动、碰撞、合并、安置和失败恢复均待设计实现 |
-
-## 拟议接口清单
-
-以下是**待实现的业务接口草案**，每项只列首个需要稳定的调用边界。参数名表示所需事实，不规定新增同名 C++ 类型。无需给每个业务模块新增 C ABI 或网络操作码。
-
-查询返回只读值。`plan_*` 返回不产生副作用的计划，带目标编号和预期修订号。宿主在提交前复核目标、权限、期限和修订号，失败时返回明确原因。`advance_*` 由拥有者按指定时钟推进，重复输入同一步或同一业务事件不得重复结算。已有入口满足需求时直接使用，在评审记录中标注对应关系。
+以下伪签名描述模块间交换的数据和失败语义，尚未实现为统一的公共 API。查询返回只读值。`plan_*` 返回带目标编号和预期修订号的计划，不修改状态。宿主在提交前复核目标、权限、期限和修订号。`advance_*` 按指定时钟推进，同一步或同一事件只结算一次。
 
 | 编号 | 输入与结果 | 拒绝或重试条件 |
 | --- | --- | --- |
@@ -108,12 +108,12 @@ G1 的实际调用位置、错误结果与回归入口见[集成记录](g1.md)�
 | M19 | `record_contribution(event_id, round, fact_id, participant, value) → credit` | 只接受有效轮次的权威事实。重复、迟到或终局后的贡献不计入 |
 | M20 | `plan_merge(planets, trajectories, permissions, revisions) → relocation_plan` | 任一保护限制、归属冲突、未安置资产或版本变化都阻止提交 |
 
-## 避免循环依赖的四个协作流程
+## 跨模块协作
 
 **任务、挑战、事件。** M12 定义任务目标与奖励条件，M13、M19 使用条件快照。宿主把已确认的完成事实按来源、轮次和事实编号交回 M12。领奖键至少区分来源、轮次、受益人和奖励项。重连换会话后也要查同一领奖记录。网络序号只能去除请求重复，不能替代业务领奖键。
 
-**市场、库存、邮件。** M11 生成付款计划，M06 校验交付。宿主同时提交款项、实物和回执。离线交付使用唯一交付编号，由 M14 记录待领取状态。领取时重新检查背包，不能同时走即时入包与邮件发放。现有单角色商店回调不能直接保证跨场景、跨玩家原子性。
+**市场、库存、邮件。** M11 生成付款计划，M06 校验交付。宿主同时提交款项、实物和回执。离线交付使用唯一交付编号，由 M14 记录待领取状态。领取时重新检查背包，不能同时走即时入包与邮件发放。跨玩家交易必须覆盖双方的资产和回执，单角色的写入范围只适用于个人交易。
 
-**星球保护、战斗、警察。** M15 根据双方声明和目标性质返回决策。声明方的有主星球免受其他玩家攻击，声明方也不能攻击其他有主星球。主 Agent 将同一决策用于攻击准入、实际伤害、建筑损坏和恶意撞击。合法入侵产生报警事实，宿主按配置延时和强度向 M18 派发任务。公共争夺区和设施访问权分别判定。
+**星球保护、战斗、警察。** M15 根据双方声明和目标性质返回决策。声明方的有主星球免受其他玩家攻击，声明方也不能攻击其他有主星球。宿主将同一决策用于攻击准入、实际伤害、建筑损坏和恶意撞击。合法入侵产生报警事实，宿主按配置延时和强度向 M18 派发任务。公共争夺区和设施访问权分别判定。
 
-**购星与行星合并。** M15 校验产权，M11 准备付款，M01 提供目录修订，M02 核对占用与迁移。合并另需 M20 提供新位置、保留星球、待迁移角色、设施、库存与未结任务清单。先冻结相关实例的新写入并等在途任务交回，再复核计划。跨域提交和恢复未验证前只做预览。不同所有者合并后的归属、补偿和安全声明冷却期属于待定玩法，未定时拒绝相关操作。
+**购星与行星合并。** 多人竞购同一颗星球时只允许一人购得并扣款，普通购买保留买家的原有星球。M15 校验产权，M11 准备付款，M01 提供目录修订，M02 核对占用与迁移。合并另需 M20 提供新位置、保留星球、待迁移角色、设施、库存与未结任务清单。宿主暂停相关实例的新写入，等正在运行的任务交回结果后再复核计划。提交失败时保留双方的原星球和资产。不同所有者合并后的归属、补偿和安全声明冷却期尚未确定，规则缺失时拒绝相关操作。

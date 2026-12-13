@@ -1,4 +1,4 @@
-"""真实 WebRTC 会话、导出动画与可选的两个 Godot 进程。运行方法见 docs/multi-agent-plan.md。"""
+"""真实 WebRTC 会话、导出动画与可选的两个 Godot 进程。"""
 import contextlib
 import json
 import re
