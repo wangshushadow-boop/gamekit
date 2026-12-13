@@ -13,7 +13,7 @@ func capture(q:Dictionary)->PackedVector3Array:
 func bake()->void:
 	var args:=OS.get_cmdline_user_args()
 	var game:=NautilusBridge.new()
-	if args.size()!=1 or game.start(ProjectSettings.globalize_path("res://data"),42,1,22,true)!=0:
+	if args.size()!=1 or game.start(ProjectSettings.globalize_path("res://data"),42,0,22,true)!=0:
 		quit(1)
 		return
 	view=load("res://world_view.gd").new()

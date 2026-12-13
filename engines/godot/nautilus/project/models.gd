@@ -5,6 +5,7 @@ var scenes := {}
 var action_scenes := {}
 var offsets := {}
 var gear_visuals:Array=[]
+var building_visuals:Dictionary={}
 var source_assets:Dictionary={}
 
 func _init() -> void:
@@ -16,6 +17,7 @@ func _init() -> void:
 	# 构建产物保存导入后的模型路径，原始绑定用于判断哪些参数可在场景中调整。
 	source_assets=data.assets
 	gear_visuals=data.equipment
+	building_visuals=data.buildings
 	var raw = JSON.parse_string(FileAccess.get_file_as_string("res://art/catalog.json"))
 	if raw is Dictionary:
 		for row in raw.models:
@@ -28,7 +30,11 @@ static func valid_vector(value:Variant,components:int=3)->bool:
 	return value is Array and value.size()==components and value.all(finite_number)
 
 static func valid_presentation(data:Variant)->bool:
-	if not data is Dictionary or data.size()!=3 or data.get("schema_version")!=1:return false
+	if not data is Dictionary or data.size()!=4 or data.get("schema_version")!=1:return false
+	if not data.get("buildings") is Dictionary or data.buildings.is_empty():return false
+	for id:String in data.buildings:
+		if not id.is_valid_int() or str(id.to_int())!=id or id.to_int()<=0 or id.to_int()>2147483647:return false
+		if data.buildings[id] not in ["bench","cabin","warehouse","farmland","furnace"]:return false
 	if not data.get("assets") is Dictionary or data.assets.size()!=2:return false
 	if not data.assets.get("scene_assets") is Dictionary or not data.assets.get("bindings") is Dictionary or data.assets.bindings.is_empty():return false
 	for row in data.assets.bindings.values():

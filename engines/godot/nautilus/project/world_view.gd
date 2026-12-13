@@ -139,9 +139,10 @@ func spawn(role: String,p: Vector3) -> Node3D:
 	return node
 
 func building_model(kind:int,style:int)->Node3D:
-	if kind==1:return art.instantiate("bench")
-	if kind==2:return art.instantiate("cabin" if style==2 else "house")
-	return FacilityVisual.create(kind)
+	var visual:String=art.building_visuals[str(kind)]
+	if visual=="bench":return art.instantiate("bench")
+	if visual=="cabin":return art.instantiate("cabin" if style==2 else "house")
+	return FacilityVisual.create(visual)
 
 func refresh_facility_visuals(game,state:Dictionary)->void:
 	var now:=Time.get_ticks_msec()
@@ -149,7 +150,7 @@ func refresh_facility_visuals(game,state:Dictionary)->void:
 	next_facility_refresh=now+500
 	var player:Vector3=state.actors[0].p
 	for row in state.buildings:
-		if row.kind not in [4,5] or player.angle_to(row.p)*float(state.radius)>12.0:continue
+		if art.building_visuals[str(row.kind)] not in ["farmland","furnace"] or player.angle_to(row.p)*float(state.radius)>12.0:continue
 		var detail:Dictionary=game.facility(row.id)
 		if not detail.is_empty() and buildings.has(row.id):
 			FacilityVisual.set_phase(buildings[row.id],int(detail.phase))

@@ -103,7 +103,7 @@ protected:
         ClassDB::bind_method(D_METHOD("apply_rules","root","path","validate_only"),&NautilusBridge::apply_rules,DEFVAL(false));
         ClassDB::bind_method(D_METHOD("battle_geometry","yaml"),&NautilusBridge::battle_geometry);
         ClassDB::bind_method(D_METHOD("enable_planet_physics"), &NautilusBridge::enable_planet_physics);
-        ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
+        ClassDB::bind_method(D_METHOD("start","root","seed","planet_type_id","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
         ClassDB::bind_method(D_METHOD("set_aim_ray","origin","direction"),&NautilusBridge::set_aim_ray);
         ClassDB::bind_method(D_METHOD("submit_motion","movement","facing","flags","action","locked_id"), &NautilusBridge::submit_motion);
@@ -257,7 +257,11 @@ public:
     ~NautilusBridge() override { nautilus_motion_scene_destroy(prediction_scene);nautilus_destroy(ctx); }
     String tuning_error()const{return String::utf8(nautilus_tuning_error(ctx));}
     int apply_rules(const String& root,const String& path,bool validate_only){auto result=nautilus_apply_rules(ctx,root.utf8().get_data(),path.utf8().get_data(),validate_only);
-        if(!validate_only&&result==NAUTILUS_OK&&(path=="config/items.yaml"||path=="config/battle.yaml")){gear_loaded=false;load_gears();}
+        if(!validate_only&&result==NAUTILUS_OK&&(path=="config/items.yaml"||path=="config/battle.yaml"||
+           path.begins_with("config/definitions/items/")||path.begins_with("config/definitions/abilities/"))){
+            gear_loaded=false;
+            load_gears();
+        }
         return result;}
     // Godot 表现只需要权威战斗配置中的几何子树，复用 yaml-cpp 读取嵌套映射和向量。
     static Variant geometry_value(const YAML::Node& node){
@@ -283,10 +287,11 @@ public:
         return {};
     }
     int enable_planet_physics(){return nautilus_enable_planet_physics(ctx);}
-    int start(const String& root, int64_t seed, int style, int64_t planet_id, bool starter_kit) {
+    int start(const String& root, int64_t seed, int64_t planet_type_id, int64_t planet_id, bool starter_kit) {
         gear_loaded=false;
         if(ctx || seed<0 || seed>UINT32_MAX || planet_id<1) return NAUTILUS_INVALID_ARGUMENT;
-        const auto result=nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,planet_id,style,starter_kit?1u:0u,&ctx);
+        if(planet_type_id<0||planet_type_id>UINT32_MAX)return NAUTILUS_INVALID_ARGUMENT;
+        const auto result=nautilus_create_universe(root.utf8().get_data(),uint32_t(seed),1,planet_id,uint32_t(planet_type_id),starter_kit?1u:0u,&ctx);
         return result;
     }
     int bind_quickslot(int slot,int64_t item){return item<0?NAUTILUS_INVALID_ARGUMENT:nautilus_bind_quickslot_item(ctx,slot,uint64_t(item));}
@@ -455,10 +460,10 @@ public:
         nautilus_weather_state climate{};
         nautilus_get_weather(ctx,u.current_planet_id,&climate);
         d["seasonal_moisture"]=climate.seasonal_moisture;
-        d["style"]=p.style; d["weather"]=p.weather; d["day"]=h.day_fraction;
+        d["style"]=p.style; d["planet_type_id"]=p.planet_type_id; d["weather"]=p.weather; d["day"]=h.day_fraction;
         d["seed"]=p.seed; d["berries"]=s.berries; d["friendship"]=int64_t(s.friendship);
         d["seeds"]=shop.seeds; d["equipped"]=bool(shop.tool_equipped);
-        d["wood"]=h.wood; d["stone"]=h.stone; d["benches"]=h.benches; d["cabins"]=h.cabins;
+        d["wood"]=h.wood; d["stone"]=h.stone;
         attr["health"]=a.health; attr["max_health"]=a.max_health; attr["stamina"]=a.stamina;
         attr["max_stamina"]=a.max_stamina; attr["attack"]=a.attack; attr["defense"]=a.defense;
         attr["speed"]=a.movement_speed_mps; d["attributes"]=attr;
@@ -671,7 +676,7 @@ public:
         if(nautilus_get_universe(ctx,&s)) return out;
         std::vector<nautilus_planet_record> rows(s.planet_count);
         if(nautilus_get_planets(ctx,rows.data(),s.planet_count)) return out;
-        for(const auto& x:rows) { Dictionary d; d["id"]=int64_t(x.planet_id); d["style"]=x.style;
+        for(const auto& x:rows) { Dictionary d; d["id"]=int64_t(x.planet_id); d["style"]=x.style; d["planet_type_id"]=x.planet_type_id;
             d["status"]=x.status; d["seed"]=x.seed;
             d["position"]=Vector3(x.x,x.y,x.z);
             nautilus_weather_state weather{};

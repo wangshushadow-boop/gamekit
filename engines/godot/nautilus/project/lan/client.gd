@@ -425,7 +425,7 @@ func receive(packet:Dictionary)->void:
 		planets.clear()
 		destinations.clear()
 		for row in packet.destinations:
-			planets.append({"id":int(row.id),"style":int(row.style),"position":Vector3(row.x,row.y,row.z)})
+			planets.append({"id":int(row.id),"style":int(row.style),"planet_type_id":int(row.planet_type_id),"position":Vector3(row.x,row.y,row.z)})
 			destinations.add_item("星球 %d"%int(row.id))
 			destinations.set_item_metadata(destinations.item_count-1,"%d 0"%int(row.id))
 			if int(row.id)==int(packet.planet_id):destinations.select(destinations.item_count-1)
@@ -463,6 +463,10 @@ func receive(packet:Dictionary)->void:
 		deadline=Time.get_ticks_msec()+10000
 		return
 	if packet.has("map"):
+		for building in packet.map.build_catalog:
+			if not view.art.building_visuals.has(str(int(building.kind))):
+				stop("缺少建筑 %d 的外观，请核对客户端表现配置"%int(building.kind))
+				return
 		facilities.refresh_build_catalog(packet.map.build_catalog)
 	motion_channel.merge(packet)
 	var previous:Array=frame.state.actors

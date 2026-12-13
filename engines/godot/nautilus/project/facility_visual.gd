@@ -24,20 +24,20 @@ static func ring(root:Node3D,bottom:float,top:float,height:float,y:float,color:C
 	shape.height=height
 	part(root,shape,Vector3(0,y,0),color)
 
-static func create(kind:int)->Node3D:
+static func create(visual:String)->Node3D:
 	var root:=Node3D.new()
-	match kind:
-		3:
+	match visual:
+		"warehouse":
 			box(root,Vector3(1.45,.76,.83),Vector3(0,.41,0),Color("#925b35"))
 			box(root,Vector3(1.52,.14,.91),Vector3(0,.84,0),Color("#ba8854"))
 			for x in [-.5,.5]:
 				box(root,Vector3(.1,.86,.93),Vector3(x,.46,0),Color("#485354"))
 			box(root,Vector3(.16,.19,.06),Vector3(0,.66,-.46),Color("#d2ab57"))
-		4:
+		"farmland":
 			box(root,Vector3(1.75,.14,1.6),Vector3(0,.07,0),Color("#855936"))
 			for x in [-.56,0,.56]:
 				box(root,Vector3(.29,.09,1.47),Vector3(x,.16,0),Color("#65442e"))
-		5:
+		"furnace":
 			for x in [-.36,.36]:
 				for z in [-.3,.3]:
 					box(root,Vector3(.18,.32,.18),Vector3(x,.16,z),Color("#554a42"))
@@ -46,14 +46,14 @@ static func create(kind:int)->Node3D:
 			ring(root,.49,.52,.07,.97,Color("#c59754"))
 			ring(root,.49,.19,.14,1.075,Color("#6c8270"))
 			ring(root,.08,.11,.12,1.195,Color("#c59754"))
-	if kind==4 or kind==5:
+	if visual in ["farmland","furnace"]:
 		var active:=Node3D.new()
 		active.name="Active"
 		root.add_child(active)
 		var ready:=Node3D.new()
 		ready.name="Ready"
 		root.add_child(ready)
-		if kind==4:
+		if visual=="farmland":
 			for x in [-.56,0,.56]:
 				for z in [-.45,0,.45]:
 					var leaf:=box(active,Vector3(.09,.20,.10),Vector3(x,.28,z),Color("#52945d"))

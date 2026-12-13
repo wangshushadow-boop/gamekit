@@ -38,6 +38,12 @@ func run()->void:
 	client.facilities.show_facilities([row],0)
 	if not check(not client.facilities.facility_buttons[8].disabled and not client.facilities.facility_buttons[9].disabled and not client.facilities.facility_buttons[12].disabled and client.facilities.access_scope.selected==1,"可变更的权限范围应使用服务端结果"):return
 	var view=client.view
+	# 新编号沿用仓库预设，放置预览和地表实体共用此模型入口。
+	view.art.building_visuals["42"]="warehouse"
+	var warehouse:Node3D=view.building_model(42,1)
+	var has_model:=warehouse.get_child_count()>0
+	warehouse.free()
+	if not check(has_model,"新建筑编号应能复用仓库外观"):return
 	view.actors.append(Node3D.new())
 	view.actors.append(Node3D.new())
 	for actor in view.actors:view.add_child(actor)

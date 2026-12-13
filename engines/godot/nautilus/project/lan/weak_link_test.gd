@@ -44,7 +44,7 @@ func check_world_history()->bool:
 func check_native_prediction()->bool:
 	var game:=NautilusBridge.new()
 	var root_path:String=preload("res://data_paths.gd").data_root()
-	if game.start(root_path,42,1,22,true)!=0:return false
+	if game.start(root_path,42,0,22,true)!=0:return false
 	for item in game.inventory().items:
 		if item.definition=="nautilus_sword":
 			if int(item.slot)!=0 and game.equip_item(int(item.id),0)!=0:return false

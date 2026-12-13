@@ -13,7 +13,7 @@ var terrain:Dictionary
 var scenery:Array
 
 func start()->bool:
-	if catalog.start(load("res://data_paths.gd").data_root(),42,1,22,true)!=0:return false
+	if catalog.start(load("res://data_paths.gd").data_root(),42,0,22,true)!=0:return false
 	state=catalog.snapshot()
 	return not state.is_empty()
 
@@ -93,6 +93,7 @@ func apply(packet:Dictionary)->bool:
 		state.instance_id=int(packet.instance_id)
 		state.scene_epoch=int(packet.epoch)
 		state.style=int(map.style)
+		state.planet_type_id=int(map.planet_type_id)
 		state.radius=map.radius
 		if not same_world:state.actors=[]
 	if terrain.is_empty() or packet.resources.size()!=state.resources.size():return false

@@ -2,7 +2,9 @@ extends RefCounted
 
 # 调参和移动预测共用原生规则范围，输入和表现交给客户端处理。
 static func is_native_rule(key:String)->bool:
-	return key.begins_with("config/") and key.get_base_dir()=="config" and key.ends_with(".yaml") and key not in ["config/input.yaml","config/presentation.yaml"]
+	if not key.ends_with(".yaml") or key.simplify_path()!=key or "\\" in key:return false
+	if key.begins_with("config/definitions/"):return key.get_slice_count("/")==4
+	return key.get_base_dir()=="config" and key not in ["config/input.yaml","config/presentation.yaml"]
 
 # 独立的数据目录交给原生加载器，应用草稿不接触项目文件。DirAccess 负责清理暂存目录。
 static func copy_yaml(source:String,target:String,overrides:Dictionary,prefix:String="")->bool:

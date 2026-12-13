@@ -36,7 +36,7 @@ func run()->void:
 		if not check(result==GDExtensionManager.LOAD_STATUS_OK,"载入家园运行库"):return
 	game=ClassDB.instantiate(&"NautilusBridge")
 	if not check(game!=null,"加载已编译的 NautilusBridge"):return
-	if not check(game.start(ProjectSettings.globalize_path("res://data"),42,1,22,true)==0,"创建个人星球与初始物品"):return
+	if not check(game.start(ProjectSettings.globalize_path("res://data"),42,0,22,true)==0,"创建个人星球与初始物品"):return
 	var bag:Array=game.inventory().items
 	var berries:Dictionary={}
 	var hammer:Dictionary={}
@@ -48,7 +48,11 @@ func run()->void:
 	root.add_child(panel)
 	panel.command.connect(execute)
 	refresh_panel()
-	if not check(panel.build_kind.item_count==5 and HomePanel.selected(panel.build_kind)==3,"仓库建造目录"):return
+	for i in panel.build_kind.item_count:
+		if panel.build_kind.get_item_metadata(i).id==3:
+			panel.build_kind.select(i)
+			break
+	if not check(HomePanel.selected(panel.build_kind)==3,"选择默认家园的仓库"):return
 	if not check(press("制作") and last_result==0,"通过面板制作仓库套件"):return
 	refresh_panel()
 	if not check(press("选址") and panel.previewing,"开始选址"):return

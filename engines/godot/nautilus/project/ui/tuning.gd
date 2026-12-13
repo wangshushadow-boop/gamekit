@@ -146,6 +146,7 @@ func is_game_config(path:String)->bool:
 func group_for(path:String)->String:
 	if path==WORLD:return "World"
 	if path in [INPUT,BINDINGS] or "/input" in path:return "输入配置"
+	if "/definitions/" in path:return "对象定义 / "+path.get_base_dir().get_file()
 	if is_game_config(path):
 		return "游戏配置 / "+path.get_file().get_basename()
 	return "Godot 与装备表现"
@@ -156,6 +157,8 @@ func register(path:String,source:String)->void:
 	catalog[group][path]=source
 
 func discover(dir:String,prefix:String)->void:
+	for child in DirAccess.get_directories_at(dir):
+		discover(dir.path_join(child),prefix.path_join(child))
 	for name in DirAccess.get_files_at(dir):
 		var path:=prefix.path_join(name)
 		if is_game_config(path) and name.ends_with(".yaml"):
@@ -384,7 +387,7 @@ func activate_file(index:int)->void:
 	var doc:=document(current)
 	save_button.disabled=project_root.is_empty() or doc.rows.is_empty() or (not game_scene.ready_to_play and current==MOVEMENT)
 	status.text="有效修改自动生效。「重置」恢复当前文件默认值，「写入」保存到项目。"
-	if current==PRESENTATION:status.text="模型尺寸、朝向、握点和装备外观可在当前场景应用。导入新素材和烘焙动画需要构建资源。"
+	if current==PRESENTATION:status.text="模型尺寸、朝向、握点、建筑和装备外观可在当前场景应用。导入新素材和烘焙动画需要构建资源。"
 	if not game_scene.ready_to_play:status.text="在开始菜单应用业务配置，将用于新家园。"
 	if not search_rows.is_empty():status.text="按文件分组显示。重置和写入仅作用于上方选中的文件。右键字段名查看完整文件。"
 	if network_client:status.text=network_hint()
@@ -416,9 +419,10 @@ func prepare_start(overrides:Dictionary)->String:
 	# 存档保留启动时使用的各大类数据。已生成星球的创建参数由原生存档独立记录。
 	overrides=overrides.duplicate()
 	var base:String=game_scene.data_root()
-	for name in DirAccess.get_files_at(base.path_join("config")):
-		var key:="config/"+name
-		if DATA.is_native_rule(key) and not overrides.has(key):overrides[key]=FileAccess.get_file_as_string(base.path_join(key))
+	build_catalog()
+	for path:String in file_tips:
+		var key:=native_path(path)
+		if not key.is_empty() and not overrides.has(key):overrides[key]=FileAccess.get_file_as_string(base.path_join(key))
 	var staged:DirAccess
 	if not overrides.is_empty():
 		staged=DATA.stage(game_scene.data_root(),overrides)
@@ -460,14 +464,14 @@ func apply_native(content:String,validate_only:bool=false)->bool:
 	var result:int
 	if not in_world:
 		var probe:=NautilusBridge.new()
-		result=probe.start(root,42,1,1,true)
+		result=probe.start(root,42,0,1,true)
 	else:
 		result=game_scene.game.apply_rules(root,key,validate_only)
 	if result!=0:
 		status.text=("应用失败："+str(game_scene.game.tuning_error())) if in_world else "创建参数无法通过新家园加载器校验，请检查参数与引用。"
 		return false
 	if validate_only:return true
-	if in_world and key=="config/items.yaml" and game_scene.game.set_pose_sampler(game_scene.view.sample_combat_pose)!=0:
+	if in_world and (key=="config/items.yaml" or key.begins_with("config/definitions/items/")) and game_scene.game.set_pose_sampler(game_scene.view.sample_combat_pose)!=0:
 		var previous_root:String=session_root.get_current_dir() if session_root else game_scene.data_root()
 		game_scene.game.apply_rules(previous_root,key)
 		status.text="装备外观与角色的实际武器挂点不匹配，已恢复当前目录。"
@@ -478,7 +482,7 @@ func apply_native(content:String,validate_only:bool=false)->bool:
 		session_root=staged
 		if current==BATTLE:game_scene.view.apply_combat_geometry(game_scene.game.battle_geometry(content))
 		if key=="config/runtime.yaml":game_scene.view.animation_budget.configure(game_scene.game.lod().animation)
-	if not in_world or key in [WORLD_KEY,"config/activities.yaml","config/community.yaml","config/runtime.yaml","config/items.yaml","config/progression.yaml"]:
+	if not in_world or key.begins_with("config/definitions/") or key in [WORLD_KEY,"config/activities.yaml","config/community.yaml","config/runtime.yaml","config/items.yaml","config/progression.yaml"]:
 		if not save_defaults(defaults):
 			status.text="本次会话已接受配置，但无法保存新家园默认值。" if in_world else "无法保存新家园默认值。"
 			return false
@@ -643,7 +647,7 @@ func validate(content:String)->bool:
 			status.text="此文件要求 JSON 兼容的 YAML 值。"
 			return false
 		if current==PRESENTATION and not game_scene.view.art.valid_presentation(data):
-			status.text="表现配置无效，请检查模型尺寸、非零握柄四元数和装备部件。"
+			status.text="表现配置无效，请检查建筑外观、模型尺寸、非零握柄四元数和装备部件。"
 			return false
 		if current==BINDINGS:
 			if binding_keys(data).is_empty():
@@ -809,7 +813,9 @@ func apply_presentation(data:Dictionary,validate_only:bool)->bool:
 	if assets.scene_assets!=baseline.scene_assets:
 		status.text="场景资源映射由构建时导入，需写入后重新构建。"
 		return false
-	# 全部校验通过后再替换两组参数，避免拖动握点时绕过装备校验。
+	# 运行时可更换已有建筑的外观，建筑编号集合必须与本次会话一致。
+	var previous_buildings:Dictionary=art.building_visuals
+	if data.buildings.size()!=previous_buildings.size() or not data.buildings.has_all(previous_buildings.keys()):return false
 	var previous_visuals:Array=art.gear_visuals
 	if data.equipment.size()!=previous_visuals.size() or assets.bindings.size()!=baseline.bindings.size():return false
 	for index in data.equipment.size():
@@ -819,7 +825,7 @@ func apply_presentation(data:Dictionary,validate_only:bool)->bool:
 		for i in visual.parts.size():
 			if visual.parts[i].get("role")!=old.parts[i].get("role"):return false
 	var entries:Dictionary=art.entries.duplicate(true)
-	var rebuild:bool=data.equipment!=previous_visuals
+	var rebuild:bool=data.equipment!=previous_visuals or data.buildings!=previous_buildings
 	var changed_grips:Array[String]=[]
 	for id:String in assets.bindings:
 		if not baseline.bindings.has(id) or not entries.has(id):return false
@@ -857,10 +863,12 @@ func apply_presentation(data:Dictionary,validate_only:bool)->bool:
 			game_scene.view.weapon_sweep.clear_debug()
 			return true
 		art.gear_visuals=data.equipment
+		art.building_visuals=data.buildings
 		art.offsets.clear()
 		if not refresh_models():
 			art.entries=original_entries
 			art.gear_visuals=previous_visuals
+			art.building_visuals=previous_buildings
 			art.offsets.clear()
 			restore_models()
 			return false

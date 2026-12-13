@@ -187,7 +187,7 @@ func draw_home(game,state:Dictionary)->void:
 		options.append({"id":kind,"label":kit.name})
 		kits[kind]=kit
 		names[kind]=kit.name
-	set_options(build_kind,options,3)
+	set_options(build_kind,options)
 	var kit:Dictionary=kits.get(selected(build_kind),{})
 	if not kit.is_empty():
 		build_cost.text="木材 %d/%d　石料 %d/%d　可摆放 %d"%[state.wood,kit.wood,state.stone,kit.stone,kit.owned]

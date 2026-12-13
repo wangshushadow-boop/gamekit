@@ -5,6 +5,11 @@ const response=await fetch(new URL('./config/presentation.yaml',import.meta.url)
 if(!response.ok)throw Error('表现配置缺失');
 const presentation=JSON.parse((await response.text()).replace(/^\s*#.*$/gm,''));
 const {assets,equipment:definitions}=presentation;
+export const buildingVisuals=presentation.buildings;
+if(!buildingVisuals||Array.isArray(buildingVisuals)||!Object.keys(buildingVisuals).length||
+    Object.entries(buildingVisuals).some(([id,visual])=>!/^[1-9][0-9]{0,9}$/.test(id)||Number(id)>2147483647||
+        !['bench','cabin','warehouse','farmland','furnace'].includes(visual)))
+    throw Error('建筑编号或外观预设无效');
 // 模型和动画已按 assets 生成 art/catalog.json，装备部件直接从同一份配置创建。
 if(presentation.schema_version!==1||!assets?.bindings||!assets.scene_assets||!Array.isArray(definitions)||!definitions.length)
     throw Error('表现配置版本或结构无效');

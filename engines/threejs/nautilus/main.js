@@ -3,6 +3,7 @@ import {createCartesianView} from './cartesian-view.js';
 import {connectWorld} from './rtc-session.js';
 import {Vector3} from '../vendor/three.module.js';
 import {createView} from './view.js';
+import {buildingVisuals} from './character-visual.js';
 import {loadArt} from './art.js';
 import {loadCameraConfig} from './camera.js';
 import {InputBindings,mouseKeys} from '../common/input/bindings.mjs';
@@ -154,6 +155,9 @@ function receive(packet,config,art){
     }
     map=packet.map??map;
     if(!map||map.width*map.height!==map.terrain.length)throw Error('服务器地图版本不匹配');
+    if(packet.map)for(const row of map.build_catalog){
+        if(!Object.hasOwn(buildingVisuals,row.kind))throw Error('缺少建筑 '+row.kind+' 的外观，请核对客户端表现配置');
+    }
     const kinds=['player','rabbit','beast'],modes=['idle','windup','charge','recover','stunned','flee','rest','chase','return'];
     const actors=Array.from(actorCache.values(),([id,p,f,kind,mode,hp])=>({id,p,f,kind:kinds[kind],mode:modes[mode],hp}));
     const player=actors.find(a=>a.id===packet.self);
@@ -162,7 +166,7 @@ function receive(packet,config,art){
         equipment_visuals:row.gears.filter((id,i)=>id&&(i!==1||!map.visuals[row.gears[0]][1])).map(id=>map.visuals[id][0])}]));
     const own=combat.get(player.id);
     state={scope:scope(packet),instanceId:packet.instance_id,epoch:packet.epoch,organization:packet.organization??{},universe_id:packet.universe_id,tick:packet.tick,player,animals:actors.filter(a=>a!==player),combat_actors:combat,radius:map.radius,
-        universe:{current_planet_id:map.planet_id},planet:{style:map.style,weather:packet.weather},height:own.height,stance:own.stance,
+        universe:{current_planet_id:map.planet_id},planet:{planet_type_id:map.planet_type_id,style:map.style,weather:packet.weather},height:own.height,stance:own.stance,
         estate:{day_fraction:packet.day,resources:map.resources.map(([p,kind,,id],i)=>({id,p,kind,ready:packet.resources[i]})),
             buildings:packet.buildings.map(([id,kind,p,f])=>({id,kind,p,f}))},
         bushes:packet.bushes.map(([p,ready,id])=>({id,p,ready})),arrows:packet.arrows.map(([id,p,direction])=>({id,p,direction}))};

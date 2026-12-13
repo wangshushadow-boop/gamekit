@@ -59,7 +59,7 @@ def validate_equipment(rows):
 
 
 def resolve_models(catalog, presentation):
-    if (set(presentation) != {"schema_version", "assets", "equipment"} or catalog["schema_version"] != 1
+    if (set(presentation) != {"schema_version", "assets", "equipment", "buildings"} or catalog["schema_version"] != 1
             or type(presentation["schema_version"]) is not int or presentation["schema_version"] != 1):
         raise ValueError("不支持的资源配置版本")
     assets = presentation["assets"]
@@ -67,6 +67,13 @@ def resolve_models(catalog, presentation):
             or not isinstance(assets["bindings"], dict)):
         raise ValueError("缺少或非法的场景资源或模型绑定")
     validate_equipment(presentation["equipment"])
+    buildings = presentation["buildings"]
+    if not isinstance(buildings, dict) or not buildings:
+        raise ValueError("缺少建筑外观")
+    for key, visual in buildings.items():
+        if (not re.fullmatch("[1-9][0-9]{0,9}", key) or int(key) > 2147483647
+                or visual not in ("bench", "cabin", "warehouse", "farmland", "furnace")):
+            raise ValueError("建筑编号或外观预设无效：" + key)
     by_id, filenames, paths = {}, set(), set()
     for model in catalog["models"]:
         asset_id = model["id"]

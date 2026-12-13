@@ -18,7 +18,10 @@ class LocalArtTest(unittest.TestCase):
         catalog, data = art.read_manifest(art.CATALOG), art.read_manifest(art.PRESENTATION)
         models = art.resolve_models(catalog, data)
         self.assertEqual({m["id"] for m in models}, set(data["assets"]["bindings"]))
-        for changes in ({"schema_version": 2}, {"assets": {}}, {"equipment": []}):
+        models_with_new_id = art.resolve_models(catalog, data | {"buildings": {"42": "warehouse", "47": "warehouse"}})
+        self.assertEqual(models, models_with_new_id)
+        for changes in ({"schema_version": 2}, {"assets": {}}, {"equipment": []},
+                        {"buildings": {}}, {"buildings": {"0": "bench"}}, {"buildings": {"42": "missing"}}):
             with self.assertRaises(ValueError):
                 art.resolve_models(catalog, data | changes)
         data["equipment"][0]["parts"][0]["size_m"][1] = 0
@@ -70,6 +73,7 @@ class LocalArtTest(unittest.TestCase):
             catalog.write_text(json.dumps({"schema_version": 1, "models": [item]}))
             fixture = {"asset_id": "test.fixture", "height_m": 1.5, "rotation_rad": 0}
             binding = {"schema_version": 1, "assets": {"scene_assets": {}, "bindings": {"fixture": fixture}},
+                       "buildings": {"42": "warehouse"},
                        "equipment": [{"visual": "fixture", "anchor": "head", "parts": [
                            {"size_m": [1, 1, 1], "position_m": [0, 0, 0], "rotation_z_rad": 0, "color": "#ffffff"}]}]}
             presentation.write_text(json.dumps(binding))

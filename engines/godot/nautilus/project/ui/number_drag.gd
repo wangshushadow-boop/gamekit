@@ -5,7 +5,7 @@ signal released_value
 const EXACT_FIELDS=["schema_version","generator_version","kind","seed","required_flags","excluded_flags","max_owned_planets"]
 const INTEGER_FIELDS=[
 	"priority","wood","stone","wood_nodes","weight","duration_min_s","duration_max_s","max_stack",
-	"merchant_berries","merchant_seeds","player_gold","merchant_gold","planet_weights","min_planet_distance",
+	"merchant_berries","merchant_seeds","player_gold","merchant_gold","home_type_id","style","scenery_stride","min_planet_distance",
 	"sector_radius","sector_size","min_planets_per_sector","max_planets_per_sector","sweep_substeps",
 	"debug_sample_limit","trail_max_samples","max_effects_per_update","pool_limit","max_far_updates",
 	"max_defer_steps","near_hz","far_hz"
