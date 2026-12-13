@@ -89,7 +89,9 @@ gamekit/
 │   ├── integration/  # 换装、交易与任务奖励
 │   └── stress/       # 跨模块基准和资产守恒压测
 ├── cmake/            # 本地工具链及依赖配置
-├── scripts/          # 检查、构建、启动
+├── scripts/          # Windows、Linux 入口分目录，跨平台 Python 工具置于此处
+│   ├── windows/      # Windows 客户端与 WSL 联动
+│   └── linux/        # Linux / WSL 构建、服务端和 Web 工具
 ├── .github/workflows/ # CI 自动化
 ├── docs/             # 总体架构与项目演进原则
 ├── CMakeLists.txt
@@ -105,9 +107,9 @@ C++20（后续通过各目标工具链验证后考虑 C++23）、CMake 3.20+、U
 ## 本地构建（Ubuntu / Debian，离线依赖检查）
 
 ```bash
-./scripts/setup.sh --all  # 只检查；缺失时打印手动安装/下载命令
-./scripts/build.sh all
-./scripts/run_web.sh
+./scripts/linux/setup.sh --all  # 检查依赖，缺失时打印手动安装或下载命令
+./scripts/linux/build.sh all
+./scripts/linux/run_web.sh
 ```
 
 所有项目脚本及 CMake 禁止自动下载或安装依赖。首次按检查结果手动执行命令，再重新构建；已存在的 SDK、Three.js、yaml-cpp 源码及 GLB 缓存会复用。详见 [本地依赖准备](scripts/local-dependencies.md)。GitHub 托管 CI 的独立环境准备步骤仍可联网，不属于本地构建脚本。
@@ -124,7 +126,7 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
-基础模块支持[独立构建](tests/standalone/README.md)。换装和交易由[组合层](modules/integration/README.md)协调。其他平台可用 `cmake -S . -B build/dev`、`cmake --build build/dev --config Debug`、`ctest --test-dir build/dev -C Debug`。
+基础模块支持[独立构建](tests/standalone/README.md)。换装和交易由[组合层](modules/integration/README.md)协调。其他平台可用 `cmake -S . -B build/native`、`cmake --build build/native --config Debug`、`ctest --test-dir build/native -C Debug`。
 
 ## 网页角色测试
 
@@ -145,4 +147,6 @@ ctest --preset dev
 
 ## Godot 原生客户端（首版）
 
-[Godot Nautilus](engines/godot/nautilus/README.md) 提供 Windows 和 Linux x86_64 的 Godot 4.7.2 桌面适配。与 Three.js 网页端连接同一个 C++ 权威世界。Windows 导出程序为 `build/godot-win/dist/Nautilus.exe`。
+本机开发先按[依赖准备](scripts/local-dependencies.md#nautilus-本机开发)配置缓存。Windows 双击 [run_nautilus_dev.cmd](scripts/windows/run_nautilus_dev.cmd)，Linux 运行 `bash scripts/linux/run_nautilus_dev.sh`，即可启动游戏、本机服务端和[网页调试工具](tools/config-editor/README.md)。**调试与普通游玩共用当前用户存档。**
+
+[Godot Nautilus](engines/godot/nautilus/README.md) 提供 Windows 和 Linux x86_64 的 Godot 4.7.2 桌面适配。与 Three.js 网页端连接同一个 C++ 权威世界。Windows 导出程序为 `build/godot/dist/Nautilus.exe`。
