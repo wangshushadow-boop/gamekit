@@ -1,6 +1,9 @@
 # 原生、Godot 与 WASM 统一使用此业务源文件清单，避免漏编或重复维护。
 set(NAUTILUS_SOURCES
     src/business/simulation/world_directory/world_directory.cpp
+    src/business/industry/production/production.cpp
+    src/business/community/warfare/warfare.cpp
+    src/business/civilization/city_services/city_services.cpp
     src/business/civilization/npc/npc.cpp
     src/business/civilization/commerce/commerce.cpp
     src/business/civilization/research/research.cpp
@@ -91,6 +94,9 @@ set(NAUTILUS_SOURCES
     src/host/travel.cpp
     src/host/world.cpp
     src/host/world_services.cpp
+    src/host/contests.cpp
+    src/host/city.cpp
+    src/host/factories.cpp
     src/host/deployment.cpp
     src/host/market.cpp
     src/host/settlements.cpp

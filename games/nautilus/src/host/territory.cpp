@@ -9,7 +9,7 @@ CharacterDomain* GameHost::writable_character(const Binding& who){
     return &runtime(who.address.instance_id).domain_;
 }
 bool GameHost::destroy_planet(uint64_t id){
-    return !services_->world_events_.references_planet(id)&&!services_->law_enforcement_.references_planet(id)&&services_->terraforming_.regions(id).empty()&&!services_->exploration_.references_planet(id)&&!services_->property_.references_planet(id)&&
+    return !services_->warfare_.references_planet(id)&&!services_->world_events_.references_planet(id)&&!services_->law_enforcement_.references_planet(id)&&services_->terraforming_.regions(id).empty()&&!services_->exploration_.references_planet(id)&&!services_->property_.references_planet(id)&&
            !services_->diplomacy_.references_planet(id)&&directory_.remove_planet(id);
 }
 

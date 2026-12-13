@@ -18,6 +18,9 @@
 #include "nautilus/business/expedition/world_events.hpp"
 #include "nautilus/business/civilization/commerce.hpp"
 #include "nautilus/business/civilization/research.hpp"
+#include "nautilus/business/industry/production.hpp"
+#include "nautilus/business/community/warfare.hpp"
+#include "nautilus/business/civilization/city_services.hpp"
 #include <yaml-cpp/yaml.h>
 
 namespace nautilus {
@@ -129,12 +132,34 @@ public:
     std::optional<TechnologyView> technology(uint64_t project,uint64_t tech)const;
     bool license(const InstanceBinding&,uint64_t project,uint64_t tech,uint64_t member,bool enable);
     bool unlocked(uint64_t project,uint64_t tech,uint64_t character)const;
+    using Factory=business::industry::production::JobView;
+    std::optional<gamekit::production::ProductionJob> start_job(const InstanceBinding&,uint64_t facility,
+                                                               uint64_t project=0,uint64_t tech=0);
+    bool advance_job(uint64_t facility,uint64_t period);
+    std::optional<Factory> jobs(uint64_t facility)const;
+    bool finish_job(const InstanceBinding&,uint64_t facility,uint64_t job,uint64_t revision,bool cancel=false);
+    using Venue=business::civilization::city_services::Venue;
+    using Visit=business::civilization::city_services::Request;
+    using VisitResult=business::civilization::city_services::ServicePlan;
+    bool publish_venue(Venue);
+    std::optional<business::civilization::city_services::ServiceView> venue(const InstanceBinding&,
+        uint64_t venue,uint64_t session=0)const;
+    bool reserve(const InstanceBinding&,uint64_t venue,uint64_t duration);
+    std::optional<VisitResult> visit(const InstanceBinding&,Visit);
+    using Target=business::community::warfare::Target;
+    using Contest=business::community::warfare::ContestView;
+    std::optional<Contest> contest(uint64_t planet,uint64_t post)const;
+    bool open_contest(Target,std::span<const InstanceBinding> participants);
+    bool record_defeat(Target,uint64_t fact,const InstanceBinding& victor,const InstanceBinding& defeated);
 private:
     friend class GameHost;
     uint64_t checkpoint_revision_=0;
     YAML::Node save()const;
     bool restore(const YAML::Node& snapshot);
     GameHost& host_;
+    business::industry::production::Service production_;
+    business::community::warfare::Service warfare_;
+    business::civilization::city_services::Service city_services_;
     business::civilization::commerce::Service commerce_;
     business::civilization::research::Service research_;
     business::civilization::population::Service population_;

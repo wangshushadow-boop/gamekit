@@ -1,4 +1,5 @@
 #include "nautilus/ecs/systems/world_system.hpp"
+#include "nautilus/business/industry/production.hpp"
 #include <algorithm>
 #include <chrono>
 #include <stdexcept>
@@ -159,21 +160,15 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
         const auto status=start_job_status(player,id,def,rights);
         if(status!=NAUTILUS_OK)return status;
         const auto level=building_level(id);
-        const auto& recipe=config_.industry.construction.recipes.at(def.production->recipe);
-        const auto plan=production::make_plan(recipe,1,def.production->speed(level));
-        if(!plan)return NAUTILUS_INVALID_ARGUMENT;
-        // 等级倍率冻结在计划内，全局倍率由队列单独维护，后续调速不会重复乘算。
         decltype(production_queues_) candidate;
         auto& queue=candidate[id];
         const auto capacity=def.production->capacity(level);
         const auto existing=production_queues_.find(id);
         if(existing!=production_queues_.end()&&!queue.restore(existing->second.capture(),capacity))
             return NAUTILUS_FACILITY_BUSY;
-        const auto pending=queue.prepare_start(next_job_id_,plan.value,now,capacity,initiator);
-        if(!pending||queue.commit(pending.value)!=production::Error::none||
-           queue.apply_config(next_job_id_,now,config_.industry.production)!=production::Error::none||
-           queue.jobs().back().ready_at_ms()>253402300799999ULL)return NAUTILUS_FACILITY_BUSY;
-        const auto& input=pending.value.items().front();
+        if(!business::industry::production::enqueue(queue,config_.industry,*def.production,level,next_job_id_,initiator,now))
+            return NAUTILUS_FACILITY_BUSY;
+        const auto& input=queue.jobs().back().plan.inputs.front();
         // 在扣料事务中移交已分配的节点；入队、调速或扣料失败时原队列不变。
         return assets_.take_item(player.id,input.item,input.quantity,[&]()noexcept{
             if(existing!=production_queues_.end())production_queues_.erase(existing);

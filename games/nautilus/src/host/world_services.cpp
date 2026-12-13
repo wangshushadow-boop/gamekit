@@ -22,12 +22,15 @@ YAML::Node WorldServices::save()const{
     out["world_events"]=world_events_.save();
     out["commerce"]=commerce_.save();
     out["research"]=research_.save();
+    out["production"]=production_.save();
+    out["warfare"]=warfare_.save();
+    out["city_services"]=city_services_.save();
     return out;
 }
 
 // 仅在未发布的候选宿主上恢复，跨域引用必须等目录和驻留关系重建完成再检查。
 bool WorldServices::restore(const YAML::Node& snapshot){
-    if(!snapshot.IsMap()||snapshot.size()!=18)return false;
+    if(!snapshot.IsMap()||snapshot.size()!=21)return false;
     if(!professions_.restore(snapshot["professions"])||!professions_.valid_for(host_.directory_))return false;
     if(!social_.restore(snapshot["social"])||!social_.valid_for(host_.directory_))return false;
     if(!vehicles_.restore(snapshot["vehicles"]))return false;
@@ -46,13 +49,36 @@ bool WorldServices::restore(const YAML::Node& snapshot){
     if(!world_events_.restore(snapshot["world_events"]))return false;
     if(!commerce_.restore(snapshot["commerce"]))return false;
     if(!research_.restore(snapshot["research"]))return false;
+    if(!production_.restore(snapshot["production"]))return false;
+    if(!warfare_.restore(snapshot["warfare"]))return false;
+    if(!city_services_.restore(snapshot["city_services"]))return false;
     const auto character=[&](uint64_t id){return host_.directory_.characters().contains(id);};
     const auto planet=[&](uint64_t id){return host_.directory_.planets().contains(id);};
     const auto player=[&](uint64_t id){return host_.directory_.players().contains(id);};
     const auto dungeon=[&](InstanceAddress at){
         return host_.directory_.valid_address(at)&&host_.directory_.kind(at.instance_id)==SceneKind::dungeon;
     };
-    const auto catalog=load_industry_config(host_.root_).construction;
+    const auto industry=load_industry_config(host_.root_);
+    const auto& catalog=industry.construction;
+    const auto interior=[&](InstanceAddress at){
+        return host_.directory_.valid_address(at)&&host_.directory_.kind(at.instance_id)==SceneKind::interior&&
+               !host_.directory_.mounts().at(at.instance_id).planet_id;
+    };
+    if(!production_.valid_for(construction_,industry,character)||
+       !city_services_.valid_for(payments_,character,interior))return false;
+    for(const auto& battle:warfare_.contests()){
+        const auto& mounts=host_.directory_.mounts();
+        const auto at=mounts.find(battle.target.instance);
+        if(at==mounts.end()||at->second.planet_id!=battle.target.planet)return false;
+        for(const auto& p:battle.participants)
+            if(!player(p.player)||(p.guild&&!host_.organizations().contains(p.guild)))return false;
+        if(battle.response_id){
+            const auto case_file=law_enforcement_.incident_view(battle.response_id);
+            if(!case_file||case_file->planet!=battle.target.planet||case_file->incident!=battle.target.round||
+               case_file->owner!=battle.owner||case_file->attacker!=battle.attacker||
+               case_file->principal!=battle.principal)return false;
+        }else if(!host_.directory_.planets().at(battle.target.planet).public_access)return false;
+    }
     if(!research_.valid_for(exploration_,character)||
        !commerce_.valid_for(payments_,[&](const auto& item){return host_.detached_.tradable_stack(item);}))return false;
     if(!world_events_.advance(host_.tick_)||!world_events_.valid_for(host_.directory_)||
