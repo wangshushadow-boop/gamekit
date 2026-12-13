@@ -3,13 +3,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'modules/character/**'
-      - 'modules/inventory/**'
-      - 'modules/equipment/**'
-      - 'modules/combat/**'
-      - 'modules/spatial/**'
-      - 'modules/ai/**'
-      - 'modules/economy/**'
+      - 'modules/**'
       - 'examples/**'
       - 'games/**'
       - 'assets/**'
@@ -21,6 +15,9 @@ on:
       - '.github/workflows/character-web.yml'
   pull_request:
     paths:
+      - 'modules/**'
+      - 'examples/standalone/**'
+      - 'CMakeLists.txt'
       - 'common/**'
       - 'games/nautilus/**'
       - 'adapters/threejs/**'
