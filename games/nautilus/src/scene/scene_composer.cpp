@@ -20,6 +20,12 @@ std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path
     const PlanetRecord* planet,const ItemIds& ids,
     uint64_t tick,bool validate_only,const WorldEntities& entities)const{
     if(!valid_instance_data(kind,record.data))throw std::invalid_argument("场景类型与数据不一致");
+    // 各类实例的装配预检都使用临时物品编号，不推进权威水位。
+    auto sequence=ids;
+    if(validate_only){
+        sequence=std::make_shared<gamekit::inventory::ItemIdSequence>();
+        if(!sequence->initialize(ids->next()))throw std::runtime_error("物品编号水位无效");
+    }
     switch(kind){
         case SceneKind::surface:{
             if(!planet)return {};
@@ -30,12 +36,6 @@ std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path
             if(generation.world.empty()){
                 generation=generation_defaults(root,type);
                 if(!data.generation.actors.empty())generation.actors=data.generation.actors;
-            }
-            // 校验只使用临时编号序列，不消耗正式世界的实例编号。
-            auto sequence=ids;
-            if(validate_only){
-                sequence=std::make_shared<gamekit::inventory::ItemIdSequence>();
-                if(!sequence->initialize(ids->next()))throw std::runtime_error("实例编号水位无效");
             }
             SceneEntities scope(validate_only?std::make_shared<EntityRegistry>():entities,record.id,
                 data.progress?&*data.progress:nullptr);
@@ -59,7 +59,7 @@ std::unique_ptr<SceneRuntime> SceneComposer::compose(const std::filesystem::path
             return scene;
         }
         case SceneKind::space:case SceneKind::interior:case SceneKind::dungeon:
-            return make_cartesian_scene(kind,root,ids);
+            return make_cartesian_scene(kind,root,std::move(sequence));
     }
     return {};
 }

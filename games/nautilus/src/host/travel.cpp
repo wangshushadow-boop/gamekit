@@ -2,22 +2,34 @@
 
 namespace nautilus {
 std::optional<GameHost::Binding> GameHost::move_player(Binding binding,InstanceAddress destination){
-    if(!current(binding)||!rules_.can_travel(directory_,binding.address,destination))return {};
+    if(!current(binding))return {};
     if(binding.address==destination){
-        if(instance_busy(destination.instance_id))return {};
+        if(instance_busy(destination.instance_id)||!rules_.can_travel(directory_,binding.address,destination))return {};
         return binding;
     }
-    const bool local=local_&&local_->player_id==binding.player_id;
-    if(generation_==UINT64_MAX||(local&&directory_.kind(destination.instance_id)!=SceneKind::surface))return {};
+    if(generation_==UINT64_MAX)return {};
+    const auto plan=scenes_.plan_transfer(binding,destination,local_==binding);
+    if(!plan)return {};
+    const bool sleeping=!scenes_.active(destination.instance_id);
+    try{
+        if(sleeping&&!scenes_.activate(destination))return {};
+    }catch(const std::runtime_error&){return {};}
+
+    // 装配目标后复核会话与代次。失败时只收回本次唤醒的空实例。
+    std::optional<uint64_t> session;
+    if(current(plan->source)&&generation_!=UINT64_MAX&&plan->local==(local_==plan->source))
+        session=scenes_.commit_transfer(*plan);
+    if(!session){
+        if(sleeping)scenes_.sleep_if_idle(destination.instance_id);
+        return {};
+    }
     const auto previous=binding.address.instance_id;
-    const auto session=scenes_.transfer(binding,destination,local);
-    if(!session)return {};
     // 目标已接管实体。同步替换宿主路由和本地视图，旧绑定立即失效。
     binding.address=destination;
     binding.session=*session;
     binding.generation=++generation_;
     online_.at(binding.player_id)=binding;
-    if(local)local_=binding;
+    if(plan->local)local_=binding;
     scenes_.sleep_if_idle(previous);
     return binding;
 }

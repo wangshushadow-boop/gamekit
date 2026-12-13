@@ -47,7 +47,10 @@ flowchart TB
 
 ## 混合式 ECS
 
-**现有基础。** [EntityRegistry](../include/nautilus/ecs/world/entities.hpp) 在世界范围登记运行编号、种类和所属实例。[ActorWorld](../include/nautilus/ecs/world/actor_world.hpp) 在场景内按 [ActorRuntime](../include/nautilus/ecs/components/actor_runtime.hpp) 连续行存储角色，`each<C...>` 从行中选出具备所需组件的对象。[ActorSimulation](../ecs/systems/actor_simulation.cpp) 编排角色阶段，[CharacterDomain](../include/nautilus/ecs/world/character_domain.hpp) 管理角色相关数据。现有角色查询支持预先定义的组件组合，尚未覆盖所有对象种类。
+**现有基础。** [EntityRegistry](../include/nautilus/ecs/world/entities.hpp) 在世界范围登记运行编号、种类和所属实例。[ActorWorld](../include/nautilus/ecs/world/actor_world.hpp) 在场景内按 [ActorRuntime](../include/nautilus/ecs/components/actor_runtime.hpp) 连续行存储角色，`each<C...>` 从行中选出具备所需组件的对象。[ActorSimulation](../ecs/systems/actor_simulation.cpp) 编排角色阶段，[CharacterDomain](../include/nautilus/ecs/world/character_domain.hpp) 管理角色相关数据。这条路径已应用于现有角色，M01–M30 的业务拆分留到 B 阶段。
+
+- 装配时用 `ActorRequirements` 指定必需组件。在 `each`、`visit_at` 和角色固定步中只借用组件内容。用 [ActorChanges](../include/nautilus/ecs/world/actor_changes.hpp) 按实体编号排队增删，解锁后校验整批和结构版本。控制权或表结构已变化时重新查询、重新规划。重生队列按编号交给生命周期系统逐个提交。
+- 静态注册表按阶段串行执行。[SystemAccess](../include/nautilus/ecs/systems/system_access.hpp) 在编译期检查同阶段声明的读写集合。它不分析函数体，新增系统需同步更新声明和时序测试。运动采样和结果按本步、表版本、槽位与编号交接，全部运动完成后才能消费接触结果。
 
 **重构目标。** 每个活动实例有独立的运行世界（World），可以包含角色表、载具表、设施表等。World 表示实例的访问和生命周期边界，允许沿用类型各异的存储。地表分线互不借用活动对象，休眠实例保留可恢复状态，无需常驻整套活动实体。世界级目录和组织数据独立于实例装卸。
 
@@ -382,7 +385,7 @@ flowchart TD
 
 [登录](../src/host/game_host.cpp)优先使用有效驻留地或上次地址。[旅行路由](../src/host/destination.cpp)接受星球或实例两种入口之一。星球入口优先保留所在分线，否则选人数最少的地表，平局取编号最小者。公开分线可直接指定，私人地表走星球入口。
 
-下图展示[跨实例旅行](../src/host/travel.cpp)的提交点。[场景管理器](../src/scene/scene_manager.cpp)只在两端均已交回写权限时准备交接。同址成功沿用原绑定，不进入此流程。
+下图展示[跨实例旅行](../src/host/travel.cpp)的提交点。[交接计划](../src/scene/scene_transfer.cpp)只携带源绑定、目标地址、实体编号和本地视图标记。同址成功沿用原绑定，不进入此流程。
 
 ```mermaid
 sequenceDiagram
@@ -393,8 +396,11 @@ sequenceDiagram
     participant T as 目标实例
     P->>H: 请求旅行，携带完整源绑定与目的地
     H->>H: 校验绑定、地址与旅行资格
-    H->>M: 请求交接
-    M->>M: 复核两端写权限并激活目标
+    H->>M: 查询两端写权限与实体归属
+    M-->>H: 返回交接计划
+    H->>M: 按需激活目标
+    H->>H: 复核源绑定、代次与本地视图
+    H->>M: 提交计划，重查两端权限和归属
     alt 两端可用
         M->>S: 捕获角色和随身资产
         S-->>M: 值快照，源角色暂时保留
@@ -439,7 +445,7 @@ flowchart TD
     Done --> Poll
 ```
 
-[调度器](../src/scene/scene_manager.cpp)对同一实例只允许一个写入者。普通轮询无需等待所有实例一起完成。跨场景决策只读取宿主目录或已发布的快照，涉及多份可变状态的操作要等相关实例交回写权限。
+[调度器](../src/scene/scene_manager.cpp)对同一实例只允许一个写入者。普通轮询无需等待所有实例一起完成。工作线程抛错时，收集端上报异常并隔离故障实例，重试收集可取回其余实例的结果。单机同步推进按整批交回权限。故障实例或失败的单机批次须从有效存档重建宿主。跨场景决策只读取宿主目录或已发布的快照，涉及多份可变状态的操作要等相关实例交回写权限。
 
 | 时间依据 | 现有用途 |
 | --- | --- |
@@ -496,7 +502,7 @@ flowchart TD
 
 - **可靠帧**　每个连接最多等待一个 `WorldFrame` 的确认。客户端处理后发送 `FrameAck`。换场时重建兴趣集合和地图基线。[帧管理](../server/scene_frames.hpp)记录发送时的代次，即使新旧实例的步号相同，旧确认也不能开启新场景的运动更新。
 - **运动更新**　确认当前基线后，地表通过 `Motion` 发送位置、朝向和输入确认。移动确认、可靠命令确认与资产回执各自独立。客户端不能从角色已移动推断交易成功。
-- **预测校正**　[Godot 地表预测](../../../engines/godot/nautilus/project/lan/motion_timeline.gd)调用[共享角色模拟](../ecs/world/actor_prediction.cpp)，只推进本机角色。收到权威状态后恢复快照，剔除已确认输入，重放剩余输入。[网页端](../../../engines/threejs/nautilus/rtc-session.ts)接收权威帧和运动更新。两端的表现都不能写入权威生命、奖励或库存。
+- **预测校正**　[Godot 地表预测](../../../engines/godot/nautilus/project/lan/motion_timeline.gd)调用[共享角色模拟](../ecs/world/actor_prediction.cpp)，只推进本机角色。[地表校正](../src/surface/actor_snapshot.cpp)检查身份、运动数值、装备槽和本帧物品引用。校验通过后替换预测行，剔除已确认输入并重放剩余输入。[网页端](../../../engines/threejs/nautilus/rtc-session.ts)接收权威帧和运动更新。两端的表现都不能写入权威生命、奖励或库存。
 
 ## 配置、资源与工具
 
@@ -546,6 +552,7 @@ flowchart TD
 
 | 要验证的边界 | 现有测试入口 |
 | --- | --- |
+| ECS 基础契约 | [实体、延迟变更、阶段交接和恢复](../tests/ecs/) · [组件查询](../tests/actor_world_test.cpp) · [时钟与降频](../tests/scheduler_test.cpp) |
 | 单实例规则、动作阶段、满包保留待领产物 | [配置](../tests/config_test.cpp) · [角色模拟](../tests/actor_simulation_test.cpp) · [设施](../tests/home_facility_test.cpp) |
 | 写权限、换场失败、重连与恢复 | [并行调度](../tests/scene_parallel_test.cpp) · [旅行往返](../tests/travel_roundtrip_test.cpp) · [场景存储](../tests/scene_store_test.cpp) |
 | 迟到消息、预测校正、跨端一致性 | [场景消息](../tests/scene_messages_test.cpp) · [运动预测](../tests/motion_prediction_test.cpp) · [联机](../tests/lan_test.py) · [跨客户端](../tests/cross_client_test.py) |

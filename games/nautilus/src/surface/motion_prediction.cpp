@@ -140,7 +140,8 @@ namespace {
 bool finite(Vec3 p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z);}
 bool positive(double x){return std::isfinite(x)&&x>0;}
 bool obstacle(const nautilus_motion_obstacle& v){return valid_unit(v.p)&&positive(v.radius);}
-bool collider(const nautilus_motion_collider& v){return finite(v.base)&&valid_unit(v.up)&&positive(v.radius)&&positive(v.height)&&v.kind<=NAUTILUS_APPEARANCE_BEAST&&v.mode<=NAUTILUS_RETURN&&v.attackable<=1;}
+bool collider(const nautilus_motion_collider& v){return finite(v.base)&&std::isfinite(dot(v.base,v.base))&&valid_unit(v.up)&&
+    positive(v.radius)&&positive(v.height)&&v.kind<=NAUTILUS_APPEARANCE_BEAST&&v.mode<=NAUTILUS_RETURN&&v.attackable<=1;}
 template<class T,class Check>bool valid_rows(const T* rows,uint32_t n,Check check){
     return n==0||(rows&&std::all_of(rows,rows+n,check));
 }

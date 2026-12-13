@@ -16,13 +16,17 @@ std::unique_ptr<SceneRuntime> SceneManager::build_scene(uint64_t instance,bool v
         ids_,tick_,validate_only,entities_);
 }
 bool SceneManager::activate(InstanceAddress address){
-    if(!directory_.valid_address(address))return false;
+    if(busy(address.instance_id)||!directory_.valid_address(address))return false;
     if(scenes_.contains(address.instance_id))return true;
     auto next=build_scene(address.instance_id);
     if(!next)return false;
     // 休眠只保留权威状态，激活前按唯一归属重建掉落物的空间条目。
-    for(const auto& [id,data]:drops_)if(entities_->lookup(id)->instance_id==address.instance_id)
-        next->cells_.put(id,spatial_position(data.placement),Layer::drop);
+    for(const auto& [id,data]:drops_){
+        const auto owner=entities_->lookup(id);
+        if(!owner||owner->kind!=EntityKind::drop)throw std::runtime_error("掉落物缺少实体登记");
+        if(owner->instance_id==address.instance_id)
+            next->cells_.put(id,spatial_position(data.placement),Layer::drop);
+    }
     next->set_organizations(organizations_);
     auto active=next->active_data();
     auto [it,inserted]=scenes_.emplace(address.instance_id,std::move(next));
@@ -37,43 +41,6 @@ bool SceneManager::activate(InstanceAddress address){
     }
     catch(...){scenes_.erase(it);throw;}
     return true;
-}
-std::optional<uint64_t> SceneManager::transfer(const InstanceBinding& binding,InstanceAddress to,bool local){
-    const auto from=binding.address;
-    const auto id=binding.character_id;
-    // 两端写权限均已交回宿主，才可读取源角色、装配目标。
-    if(busy(from.instance_id)||busy(to.instance_id)||from==to)return {};
-    if(!directory_.valid_address(from)||!active(from.instance_id))return {};
-    auto& source=at(from.instance_id);
-    if(source.character_controller(id)!=ControllerKind::player)return {};
-    try{
-        if(!activate(to))return {};
-    }catch(const std::runtime_error&){return {};}
-
-    auto& target=at(to.instance_id);
-    bool staged=false;
-    auto commit=[&]()->std::optional<uint64_t>{
-        const auto data=source.capture_character(id);
-        staged=target.stage(id,data,{},ControllerKind::none);
-        if(!staged)return {};
-        const auto session=target.take_control(id,binding.player_id);
-        if(!session)return {};
-        if(local)target.bind_local(session);
-        if(!entities_->transfer(data.entity_id,{EntityKind::character,from.instance_id},to.instance_id))return {};
-        return session;
-    };
-    // 实体归属是提交点。此前的失败只撤销目标副本，源会话及收件箱保持原样。
-    std::optional<uint64_t> session;
-    try{session=commit();}
-    catch(const std::exception&){session.reset();}
-    if(!session){
-        if(staged)target.retire(id);
-        sleep_if_idle(to.instance_id);
-        return {};
-    }
-    source.retire(id);
-    source.discard(binding.session);
-    return session;
 }
 bool SceneManager::deactivate(uint64_t id){
     const auto it=scenes_.find(id);if(it==scenes_.end()||busy(id)||it->second->has_residents())return false;
@@ -136,7 +103,7 @@ void SceneManager::start(nautilus_pose_sampler sampler,void* user,unsigned worke
 }
 void SceneManager::activate_permanent(){
     for(const auto& [id,mount]:directory_.mounts()){
-        if(directory_.instances().at(id).activity==InstanceActivity::always&&!activate({mount.universe_id,id}))
+        if(!active(id)&&directory_.instances().at(id).activity==InstanceActivity::always&&!activate({mount.universe_id,id}))
             throw std::runtime_error("常驻场景无法装配");
     }
     check_permanent_=false;
@@ -155,10 +122,13 @@ std::vector<SceneManager::Changes> SceneManager::advance_local(double elapsed_ms
     if(workers_)throw std::logic_error("联机宿主必须使用异步调度");
     if(check_permanent_)activate_permanent();
     std::vector<Changes> batches;
+    // 单机按整批交回写权限。异常时保留占用，避免再次推进或保存半帧。
+    local_frame_=true;
     for(auto& [id,instance]:scenes_){
         auto entries=instance->run_frame(elapsed_ms);
         if(!entries.empty())batches.push_back({{directory_.mounts().at(id).universe_id,id},std::move(entries)});
     }
+    local_frame_=false;
     return batches;
 }
 size_t SceneManager::schedule(){
@@ -178,8 +148,8 @@ size_t SceneManager::schedule(){
         auto [it,inserted]=pending_.try_emplace(id);
         if(!inserted)continue;
         auto& job=it->second;
-        job.output.address={directory_.mounts().at(id).universe_id,id};
         try{
+            job.output.address={directory_.mounts().at(id).universe_id,id};
             job.done=executor_->submit([scene=instance.get(),out=&job.output]{
                 out->entries=scene->run_frame(simulation_step_ms);
             });
@@ -191,12 +161,20 @@ size_t SceneManager::schedule(){
 std::vector<SceneManager::Changes> SceneManager::collect(bool wait){
     std::vector<Changes> completed;
     completed.reserve(pending_.size());
+    // 先同步，再批量交回。后续任务抛错时，已收取的健康结果仍留在原槽。
+    for(auto& [id,job]:pending_){
+        if(job.state==Job::State::failed)continue;
+        if(job.state==Job::State::running){
+            if(!wait&&job.done.wait_for(std::chrono::seconds(0))!=std::future_status::ready)continue;
+            try{job.done.get();}
+            catch(...){job.state=Job::State::failed;throw;}
+            job.state=Job::State::ready;
+        }
+        scenes_.at(id)->set_organizations(organizations_);
+    }
     for(auto it=pending_.begin();it!=pending_.end();){
         auto& job=it->second;
-        if(!wait&&job.done.wait_for(std::chrono::seconds(0))!=std::future_status::ready){++it;continue;}
-        // get 建立内存同步，之后宿主才可读写该场景。异常直接终止宿主，不发布故障帧。
-        job.done.get();
-        scenes_.at(it->first)->set_organizations(organizations_);
+        if(job.state!=Job::State::ready){++it;continue;}
         completed.push_back(std::move(job.output));
         it=pending_.erase(it);
     }

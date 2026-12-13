@@ -389,11 +389,40 @@ int main(int argc,char** argv){
     };
     const auto expected_replay=replay();
     CHECK(motion.calls==4&&expected_replay!=confirmed);
-    auto correction=decode_surface_actor_snapshot(confirmed,rules);
-    CHECK(correction);
-    correction->actor.pose.p.x=std::numeric_limits<double>::quiet_NaN();
-    try{prediction.restore(std::move(*correction));CHECK(false);}catch(const std::invalid_argument&){}
-    CHECK(capture()==expected_replay);
+    // 损坏的身份、数值或物品引用必须整份拒绝，原预测仍可继续回放。
+    auto reject=[&](auto corrupt){
+        auto state=decode_surface_actor_snapshot(confirmed,rules);
+        CHECK(state);
+        corrupt(*state);
+        try{prediction.restore(std::move(*state));CHECK(false);}catch(const std::invalid_argument&){}
+        CHECK(capture()==expected_replay);
+    };
+    reject([](auto& state){state.actor.pose.p.x=std::numeric_limits<double>::quiet_NaN();});
+    reject([](auto& state){state.facts.max_stamina=std::numeric_limits<float>::infinity();});
+    reject([](auto& state){state.actor.quickslots()[0]=81;});
+    reject([](auto& state){state.actor.action.pending_item=82;});
+    reject([](auto& state){state.items={{1,1,0},{1,2,0}};});
+    reject([](auto& state){state.items={{1,1,0}};state.worn_items[0]=1;state.worn_gears[0]=2;});
+    auto projected=decode_surface_actor_snapshot(confirmed,rules);
+    CHECK(projected);
+    projected->items={{11,1,0}};
+    projected->worn_items[0]=11;
+    projected->worn_gears[0]=1;
+    projected->actor.quickslots()[0]=11;
+    CHECK(projected->valid());
+    projected->actor.quickslots()[0]=12;
+    CHECK(!decode_surface_actor_snapshot(encode_surface_actor_snapshot(projected->actor,projected->facts,
+        projected->worn_items,projected->worn_gears,projected->items),rules));
+    std::array<PredictedTargetFact,2> visible{};
+    visible[0].id=2;visible[1].id=3;
+    for(auto& row:visible)row.body.pose=prediction.actor().pose;
+    prediction.sync_targets(visible);
+    for(auto id:{ActorId{0},ActorId{2},max_entity_id+1}){
+        visible[1].id=id;
+        try{prediction.sync_targets(visible);CHECK(false);}catch(const std::invalid_argument&){}
+        CHECK(capture()==expected_replay);
+    }
+    prediction.sync_targets({});
     for(int i=0;i<2;++i){
         auto state=decode_surface_actor_snapshot(confirmed,rules);
         CHECK(state);

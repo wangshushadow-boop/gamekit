@@ -11,6 +11,8 @@ struct ActorItemFact {
 };
 struct ActorPredictionState {
     explicit ActorPredictionState(ActorId id):actor(id,{ControllerKind::player,1,1}){}
+    // 解码和直接构造使用同一组投影约束，验证通过后才可替换本地行。
+    bool valid()const;
     ActorRuntime actor;
     ActionActorFacts facts;
     std::array<uint64_t,NAUTILUS_SLOT_COUNT> worn_items{};

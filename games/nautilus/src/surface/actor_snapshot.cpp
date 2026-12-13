@@ -4,7 +4,6 @@
 #include <iomanip>
 #include <locale>
 #include <sstream>
-#include <unordered_set>
 #include <stdexcept>
 #include <limits>
 
@@ -189,17 +188,13 @@ std::optional<ActorPredictionState> decode_surface_actor_snapshot(std::string_vi
     if(!(in>>aiming))return {};
     if(aiming){AimRay ray{};if(!read_vec(in,ray.camera)||!read_vec(in,ray.direction)||!valid_unit(ray.direction))return {};c.aim_ray_=ray;}
     auto& f=out.facts;
-    if(!(in>>f.alive>>f.stamina>>f.max_stamina>>f.movement_speed_mps>>std::quoted(f.faction))||
-       !nonnegative(f.stamina)||!nonnegative(f.max_stamina)||f.stamina>f.max_stamina+.001||!nonnegative(f.movement_speed_mps))return {};
+    if(!(in>>f.alive>>f.stamina>>f.max_stamina>>f.movement_speed_mps>>std::quoted(f.faction)))return {};
     for(auto& id:a.quickslots())if(!(in>>id))return {};
     for(size_t k=0;k<out.worn_items.size();++k)if(!(in>>out.worn_items[k]>>out.worn_gears[k]))return {};
     if(!(in>>count)||count>4096)return {};
-    std::unordered_set<uint64_t> ids;
-    for(size_t k=0;k<count;++k){
-        ActorItemFact item;if(!(in>>item.id>>item.gear>>item.slot)||!item.id||!item.gear||item.slot>=NAUTILUS_SLOT_COUNT||!ids.insert(item.id).second)return {};
-        out.items.push_back(item);
-    }
-    if(!(in>>std::ws).eof())return {};
+    out.items.resize(count);
+    for(auto& item:out.items)if(!(in>>item.id>>item.gear>>item.slot))return {};
+    if(!(in>>std::ws).eof()||!out.valid())return {};
     return std::optional<ActorPredictionState>{std::move(out)};
 }
 

@@ -69,6 +69,7 @@ set(NAUTILUS_SOURCES
     src/persistence/save.cpp
     src/scene/scene_composer.cpp
     src/scene/scene_manager.cpp
+    src/scene/scene_transfer.cpp
     src/scene/scene_message.cpp
     src/spatial/spatial_index.cpp
     src/spatial/spatial_system.cpp

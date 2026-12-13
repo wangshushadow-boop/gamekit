@@ -14,6 +14,13 @@ using namespace nautilus;
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 
 namespace {
+template<class Error> bool rejects(auto operation){
+    try{operation();}catch(const Error&){return true;}
+    return false;
+}
+// 让运动系统在写入本步状态后拒绝垂直反馈。
+int32_t invalid_vertical(void*,double,double,double,double,double[2]){return 1;}
+
 // 两个场景在实际运动回调中会合，串行执行、提前返回或同一线程重复领取都不能通过。
 struct Meeting {
     std::mutex mutex;
@@ -83,6 +90,8 @@ int main(int argc,char** argv){
     const auto avatar=host.character_entity(1);
     const auto drop=host.spawn_drop({1,1},{"nautilus_wood",1,SurfacePose{}});
     CHECK(drop);
+    CHECK(host.instance_view(1).cells().find(drop)&&!host.instance_view(2).cells().find(drop));
+    CHECK(host.instance_view(1).cells().find(avatar)&&!host.instance_view(2).cells().find(avatar));
     Gate gate;
     host.surface_scene(1).set_motion_provider(Gate::move,Meeting::vertical,&gate);
     CHECK(host.post_motion(bindings[0],2,input::Move{{1,0,0},{},0,0,0,2,true}));
@@ -91,9 +100,11 @@ int main(int argc,char** argv){
     CHECK(!host.move_drop(drop,{1,1},{1,2},SurfacePose{})&&!host.destroy_drop(drop,{1,1}));
     CHECK(host.entity(avatar)->instance_id==1&&host.entity(drop)->instance_id==1);
     CHECK(!host.deactivate_instance(1)&&!host.move_player(bindings[0],{1,2}));
-    bool refused=false;
-    try{host.save();}catch(const std::logic_error&){refused=true;}
-    CHECK(refused);
+    CHECK(!host.activate_instance({1,1})&&!host.set_instance_activity(1,InstanceActivity::always));
+    CHECK(!host.post_motion(bindings[0],3,input::Move{{},{},0,0,0,3,true}));
+    CHECK(rejects<std::logic_error>([&]{host.surface_scene(1);}));
+    CHECK(rejects<std::logic_error>([&]{host.instance_view(1);}));
+    CHECK(rejects<std::logic_error>([&]{host.save();}));
     for(unsigned n=0;n<32;++n){
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);
         while(host.instance_busy(2)){
@@ -129,4 +140,27 @@ int main(int argc,char** argv){
     }
     for(auto& b:bindings)CHECK(host.disconnect_player(b));
     CHECK(!advance());
+
+    // 第二个任务抛错时，第一个任务已经收取。重试只能发布健康实例一次。
+    const auto healthy=host.attach_player(1,1,{1,1});
+    const auto faulty=host.attach_player(2,2,{1,2});
+    CHECK(healthy&&faulty);
+    host.surface_scene(2).set_motion_provider(nullptr,invalid_vertical,nullptr);
+    CHECK(host.dispatch_input(*faulty,1,input::Move{{},{},0,NAUTILUS_JUMP,0,0,false})==NAUTILUS_OK);
+    CHECK(host.schedule_host()==2);
+    CHECK(rejects<std::runtime_error>([&]{host.collect_host(true);}));
+    CHECK(host.instance_busy(1)&&host.instance_busy(2));
+    CHECK(host.collect_host()==std::vector<uint64_t>{1});
+    CHECK(host.collect_host(true).empty()&&host.instance_busy(2));
+    CHECK(!host.activate_instance({1,2})&&!host.move_player(*healthy,{1,2}));
+    CHECK(rejects<std::logic_error>([&]{host.instance_view(2);}));
+    CHECK(rejects<std::logic_error>([&]{host.save();}));
+    CHECK(host.surface_scene(1).tick()==1&&advance()==1&&host.surface_scene(1).tick()==2);
+
+    auto local=GameHost::create_local(argv[1],42,1,7,1);
+    local->local_surface().set_motion_provider(nullptr,invalid_vertical,nullptr);
+    CHECK(local->submit_input(0,0,0,NAUTILUS_JUMP)==NAUTILUS_OK);
+    CHECK(rejects<std::runtime_error>([&]{local->update(simulation_step_ms);}));
+    CHECK(rejects<std::logic_error>([&]{local->update(simulation_step_ms);}));
+    CHECK(rejects<std::logic_error>([&]{local->save();}));
 }

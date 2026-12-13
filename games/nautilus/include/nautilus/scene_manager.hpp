@@ -17,8 +17,6 @@ public:
     SceneManager& operator=(const SceneManager&)=delete;
     bool activate(InstanceAddress address);
     bool deactivate(uint64_t id);
-    // 宿主已核对绑定和旅行规则。提交实体归属前保留源角色与输入。
-    std::optional<uint64_t> transfer(const InstanceBinding& source,InstanceAddress destination,bool local);
     void sleep_if_idle(uint64_t id);
     bool set_activity(uint64_t id,InstanceActivity activity);
     bool contains_item(uint64_t item)const;
@@ -28,19 +26,20 @@ public:
     std::vector<Changes> advance_local(double elapsed_ms);
     size_t schedule();
     std::vector<Changes> collect(bool wait);
-    bool busy(uint64_t id)const noexcept{return pending_.contains(id);}
-    bool idle()const noexcept{return pending_.empty();}
+    // 故障帧仍持有写权限，只有重建宿主才能恢复访问。
+    bool busy(uint64_t id)const noexcept{return local_frame_||pending_.contains(id);}
+    bool idle()const noexcept{return !local_frame_&&pending_.empty();}
     void require_idle()const;
     void publish_organizations(OrganizationView organizations);
     void apply_asset_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& next,bool validate_only);
     bool active(uint64_t id)const{return scenes_.contains(id);}
     size_t size()const noexcept{return scenes_.size();}
     SceneRuntime& at(uint64_t id){
-        if(busy(id))throw std::logic_error("场景仍由工作线程持有");
+        if(busy(id))throw std::logic_error("场景尚未交还写权限");
         return *scenes_.at(id);
     }
     const SceneRuntime& at(uint64_t id)const{
-        if(busy(id))throw std::logic_error("场景仍由工作线程持有");
+        if(busy(id))throw std::logic_error("场景尚未交还写权限");
         return *scenes_.at(id);
     }
     InstanceData capture(uint64_t id)const;
@@ -55,6 +54,17 @@ public:
     }
     nautilus_weather_state weather(const PlanetRecord& planet)const noexcept{return composer_.weather(planet,tick_);}
 private:
+    friend class GameHost;
+    // 计划只持有身份和地址，不携带可写场景、角色引用或资产副本。
+    struct TransferPlan {
+        InstanceBinding source;
+        InstanceAddress destination;
+        EntityId entity;
+        bool local;
+    };
+    std::optional<TransferPlan> plan_transfer(const InstanceBinding&,InstanceAddress,bool local)const;
+    std::optional<uint64_t> commit_transfer(const TransferPlan&);
+
     // 仅在启动或显式停用常驻实例后重查目录。
     bool check_permanent_=true;
     void activate_permanent();
@@ -70,7 +80,10 @@ private:
     OrganizationView organizations_;
     SceneComposer composer_;
     ActiveScenes scenes_;
+    bool local_frame_=false;
     struct Job {
+        enum class State {running,ready,failed};
+        State state=State::running;
         Changes output;
         std::future<void> done;
     };

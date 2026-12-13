@@ -49,6 +49,11 @@ struct Comparison {
         check(nautilus_motion_scene_load_rules(scene.get(),root.string().c_str(),1)==NAUTILUS_OK,"load production prediction rules");
         check(nautilus_motion_scene_restore_actor(scene.get(),2,snapshot.c_str())==NAUTILUS_CONFIG_ERROR,"reject wrong rules revision");
         check(nautilus_motion_scene_restore_actor(scene.get(),1,snapshot.c_str())==NAUTILUS_OK,"restore complete actor state");
+        // 损坏的校正不能替换现有行。后续逐步与权威结果比对，验证原副本仍可使用。
+        auto damaged=snapshot;
+        const auto id=damaged.find(' ')+1;
+        damaged.replace(id,damaged.find(' ',id)-id,std::to_string(max_entity_id+1));
+        check(nautilus_motion_scene_restore_actor(scene.get(),1,damaged.c_str())==NAUTILUS_CONFIG_ERROR,"reject invalid projection identity");
     }
     void sync_colliders(){
         std::vector<nautilus_motion_obstacle> buildings;

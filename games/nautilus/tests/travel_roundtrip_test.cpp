@@ -32,6 +32,35 @@ void check_identity(const InstanceBinding& a,const InstanceBinding& b){
     CHECK(a.player_id==11&&a.character_id==91&&a.address==ground);
     CHECK(b.player_id==12&&b.character_id==92&&b.address==ground);
 }
+void check_failed_activation(const std::filesystem::path& root){
+    // 让目标地表在装配末尾的姿态校验失败。原太空实例仍应消费已入队的输入。
+    bool available=true;
+    GameHost host(root);
+    prepare(host);
+    host.start_host(root,[](void* user,const nautilus_pose_sample_request* q,nautilus_socket_frame* out)->int32_t{
+        if(!*static_cast<const bool*>(user))return -1;
+        *out={q->origin,{1,0,0},{0,1,0},{0,0,1}};
+        return 0;
+    },&available,1);
+    const auto pilot=host.attach_player(11,91,space);
+    CHECK(pilot);
+    const auto before=host.capture_character(91);
+    CHECK(host.post_motion(*pilot,1,input::Move{{1,0,0},{},0,0,0,1,true}));
+    available=false;
+    CHECK(!host.move_player(*pilot,ground));
+    CHECK(host.online_players().at(11)==*pilot&&host.entity(before.entity_id)->instance_id==space.instance_id);
+    CHECK(host.schedule_host()==1&&host.collect_host(true)==std::vector<uint64_t>{space.instance_id});
+    CHECK(host.instance_view(space.instance_id).movement_ack(pilot->session)==1);
+    CHECK(std::get<CartesianPose>(host.character_location(91)->placement).position.x>0);
+    same_assets(before,host.capture_character(91));
+
+    available=true;
+    const auto arrival=host.move_player(*pilot,ground);
+    CHECK(arrival&&arrival->generation==pilot->generation+1&&arrival->address==ground);
+    CHECK(!host.move_player(*pilot,ground)&&host.move_player(*arrival,ground)==arrival);
+    CHECK(host.entity(before.entity_id)->instance_id==ground.instance_id);
+    same_assets(before,host.capture_character(91));
+}
 #ifdef NAUTILUS_TEST_SQLITE
 struct Scratch {
     std::filesystem::path dir=std::filesystem::temp_directory_path()/("nautilus-trip-"+std::to_string(getpid()));
@@ -44,6 +73,7 @@ struct Scratch {
 int main(int argc,char** argv){
     CHECK(argc==2||argc==3);
     const std::filesystem::path root=argv[1];
+    check_failed_activation(root);
     auto host=std::make_unique<GameHost>(root);
     prepare(*host);
     host->start_host(root,nullptr,nullptr,2);
@@ -66,6 +96,10 @@ int main(int argc,char** argv){
     CHECK(host->post_motion(*a,1,walk)&&host->post_motion(*b,1,walk));
     CHECK(host->instance_busy(200)&&!host->move_player(*a,space));
     CHECK(host->collect_host(true)==std::vector<uint64_t>{200});
+    auto wrong=*a;
+    wrong.session=b->session;
+    CHECK(!host->move_player(wrong,space));
+    CHECK(host->online_players().at(11)==*a&&host->online_players().at(12)==*b);
     same_assets(before,host->capture_character(91));
     advance(*host);
     CHECK(surface.movement_ack(a->session)==1&&surface.movement_ack(b->session)==1);
@@ -119,8 +153,10 @@ int main(int argc,char** argv){
         return r.command==NAUTILUS_ATTACK_PRESS&&r.decision==NAUTILUS_ACTION_ACCEPTED;
     }));
     const auto baseline=host->capture_character(91);
+    CHECK(host->post_motion(*a,8,input::Move{forward,{},0,0,0,4,true}));
     const auto away=host->move_player(*a,space);
     CHECK(away&&away->address==space&&!surface.player_view(a->session));
+    CHECK(!host->post_motion(*a,9,walk)&&host->instance_view(200).movement_ack(away->session)==0);
     CHECK(!host->disconnect_player(*a)&&host->dispatch_input(*a,8,attack)==NAUTILUS_DENIED);
     CHECK(host->transact_asset(*a,9,3,request,equip,committed)==NAUTILUS_DENIED&&!committed);
     CHECK(host->replay_asset(*away,1,ground,request)==NAUTILUS_OK);
@@ -129,7 +165,7 @@ int main(int argc,char** argv){
     CHECK(host->post_motion(*away,1,input::Move{{1,0,0},{},0,0,0,1,true}));
     CHECK(host->post_motion(*b,2,input::Move{forward,{},0,0,0,2,true}));
     advance(*host);
-    CHECK(surface.movement_ack(b->session)==2);
+    CHECK(surface.movement_ack(b->session)==2&&host->instance_view(200).movement_ack(away->session)==1);
     const auto x=std::get<CartesianPose>(host->character_location(91)->placement).position.x;
     CHECK(x>0&&host->disconnect_player(*away)&&host->entity(baseline.entity_id)->instance_id==0);
     const auto again=host->connect_player(key_a);
@@ -139,6 +175,9 @@ int main(int argc,char** argv){
     const auto back=host->move_player(*again,ground);
     CHECK(back&&back->generation!=a->generation);
     check_identity(*back,*b);
+    auto stale=*back;
+    stale.generation=a->generation;
+    CHECK(!host->move_player(stale,space)&&!host->post_motion(stale,1,walk));
     CHECK(!host->move_player(*a,space)&&!host->move_player(*away,ground));
     CHECK(host->dispatch_input(*a,10,attack)==NAUTILUS_DENIED&&surface.movement_ack(back->session)==0);
     same_assets(baseline,host->capture_character(91));

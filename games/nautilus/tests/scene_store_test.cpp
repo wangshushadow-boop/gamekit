@@ -64,6 +64,10 @@ int main(int argc,char** argv){
             check(scene.submit_player(scene.primary_session(),1,{},{},0,NAUTILUS_GATHER_WOOD)==NAUTILUS_OK);
         }
         check(host.schedule_host()==2);
+        // 忙碌期间只能合并已有基线，完整保存不能读取工作线程中的半步数据。
+        bool refused=false;
+        try{host.save();}catch(const std::logic_error&){refused=true;}
+        check(refused);
         store.checkpoint(host);
         auto previous=store.load(root);
         for(auto id:{11u,12u}){
@@ -92,6 +96,9 @@ int main(int argc,char** argv){
     check(host->capture_character(12).bag_names.front()!="迁移后");
     check(host->enable_native_physics()==NAUTILUS_OK);
     const auto traveler=host->attach_player(11,11,b);
-    check(traveler&&host->move_player(*traveler,a).has_value());
+    check(traveler&&host->instance_view(12).cells().find(avatar));
+    check(host->instance_view(12).cells().find(drop).value().layer==Layer::drop);
+    check(host->move_player(*traveler,a).has_value());
+    check(host->instance_view(11).cells().find(avatar)&&!host->instance_view(11).cells().find(drop));
     check(host->capture_character(11).stacks.front().item_id==tool);
 }

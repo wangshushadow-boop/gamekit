@@ -44,6 +44,7 @@ Node encode_placement(const ScenePlacement& placement){
         return n;
     }
     const auto& p=std::get<SurfacePose>(placement);
+    require(valid_surface_placement(p));
     n["kind"]=static_cast<uint32_t>(SceneKind::surface);
     n["p"]=vec(p.pose.p);n["f"]=vec(p.pose.f);
     auto motion=n["motion"];const auto& m=p.motion;
@@ -68,13 +69,17 @@ ScenePlacement decode_placement(const Node& n,SceneKind kind){
 Node encode_drops(const GameHost& host,const std::map<EntityId,GameHost::Drop>& drops){
     auto out=sequence();
     for(const auto& [id,data]:drops){
-        Node row;row["entity_id"]=id;row["instance_id"]=host.entity(id).value().instance_id;
+        const auto owner=host.entity(id);
+        require(owner&&owner->kind==EntityKind::drop&&host.directory().instances().contains(owner->instance_id));
+        Node row;row["entity_id"]=id;row["instance_id"]=owner->instance_id;
         row["definition"]=data.definition;row["quantity"]=data.quantity;
         row["placement"]=encode_placement(data.placement);out.push_back(row);
     }
     return out;
 }
-Node encode_character(const CharacterData& p,uint64_t id){
+Node encode_character(const GameHost& host,uint64_t id){
+    const auto p=host.capture_character(id);
+    require(p.entity_id==host.character_entity(id));
     Node n;n["character_id"]=id;n["entity_id"]=p.entity_id;
     n["definition_id"]=p.definition_id;n["faction"]=p.faction;n["gold"]=p.gold;n["hp"]=p.hp;
     n["bag_slots"]=p.bag_slots;n["bag_weight_g"]=p.bag_weight_g;
@@ -320,8 +325,9 @@ PlanetProgress decode_progress(const Node& n,uint64_t tick){
 }
 Node encode_instance(const InstanceRecord& s,const InstanceData& data){
     Node row;row["instance_id"]=s.id;row["scene_id"]=s.scene_id;row["activity"]=static_cast<uint32_t>(s.activity);
-
     if(const auto* surface=std::get_if<SurfaceInstanceData>(&data)){
+        // 已生成地表必须连同进度保存，不能把活动实例的目录占位当作完整快照。
+        require(surface->progress.has_value()==!surface->generation.world.empty());
         Node payload;payload["generation"]=encode_generation(surface->generation);
         payload["progress"]=surface->progress?encode_progress(*surface->progress):Node(YAML::NodeType::Null);row["data"]=payload;
     }else row["data"]=Node(YAML::NodeType::Null);
@@ -366,7 +372,7 @@ std::string GameHost::save_delta(uint64_t player,bool simulation_assets,std::spa
         scenes.push_back(encode_instance(record,scenes_.capture(id)));
     };
     auto capture_player=[&](uint64_t id){
-        characters.push_back(encode_character(capture_character(id),id));
+        characters.push_back(encode_character(*this,id));
         if(const auto l=character_location(id)){
             const bool resident=residence(id).has_value();
             locations.push_back(encode_location(id,*l,resident,resident?runtime(l->address.instance_id).character_controller(id):ControllerKind::none,rules_.config().on_disconnect));
@@ -441,7 +447,7 @@ std::string GameHost::checkpoint()const{
     auto held=[&](uint64_t id){const auto at=residence(id);return at&&instance_busy(at->instance_id);};
     for(const auto& [id,c]:directory_.characters()){
         if(held(id))held_characters.push_back(id);
-        else characters.push_back(encode_character(capture_character(id),id));
+        else characters.push_back(encode_character(*this,id));
     }
     if(held_instances.size()){
         n["held_instances"]=held_instances;
@@ -570,12 +576,14 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
         transaction.id=integer(row["transaction_id"],9007199254740991ULL);
         transaction.player=integer(row["player_id"]);transaction.character=integer(row["character_id"]);
         transaction.serial=integer(row["serial"],9007199254740991ULL);transaction.tick=integer(row["tick"],next->tick_);
-        transaction.address={integer(row["universe_id"]),integer(row["instance_id"])};
+        transaction.address={integer(row["universe_id"],9007199254740991ULL),integer(row["instance_id"])};
         transaction.scope=static_cast<AssetWriteScope>(integer(row["scope"],static_cast<uint32_t>(AssetWriteScope::organizations)));
         require(transaction.serial||transaction.scope!=AssetWriteScope::organizations);
         transaction.request=row["request"].as<std::string>();transaction.result=static_cast<int32_t>(integer(row["result"],INT32_MAX));
+        // 与 destroy_instance 的约束一致。实例可以卸载或改挂，回执引用的编号必须保留。
         require(transaction.id==++last_transaction&&transaction.tick>=last_tick&&transaction.character&&
-            transaction.address.universe_id&&transaction.address.instance_id&&!transaction.request.empty()&&transaction.request.size()<=200);
+            transaction.address.universe_id&&next->directory_.instances().contains(transaction.address.instance_id)&&
+            !transaction.request.empty()&&transaction.request.size()<=200);
         require(!transaction.player||next->directory_.players().contains(transaction.player));
         if(transaction.serial){
             require(transaction.player);
@@ -616,6 +624,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     }
     for(const auto& row:rows(relationships,"planet_owners")){
         keys(row,{"planet_id","player_id"});const auto planet=integer(row["planet_id"]),player=integer(row["player_id"]);
+        require(next->directory_.planets().contains(planet)&&!next->directory_.planets().at(planet).abandoned);
         require(next->directory_.owned_count(player)<next->rules_.config().max_owned_planets&&next->directory_.own_planet(planet,player));
     }
     for(const auto& row:rows(relationships,"home_planets")){
@@ -650,13 +659,17 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
         const auto location=next->locations_.at(id);
         require(next->place_character(id,location.address,location.placement,kind));
     }
-    if(select_local&&n["local_selection"]){
+    if(n["local_selection"]){
         const auto local=n["local_selection"];keys(local,{"player_id","character_id"});
         const auto player=integer(local["player_id"]),character=integer(local["character_id"]);
         const auto location=next->character_location(character);
-        require(location.has_value());
-        require(next->attach_player(player,character,location->address).has_value());
-        require(next->select_local_view(player));
+        // 服务端也校验保存的视图归属，但只有本地入口可以重建控制会话。
+        require(location&&next->directory_.kind(location->address.instance_id)==SceneKind::surface&&
+            next->rules_.can_control(next->directory_,player,character));
+        if(select_local){
+            require(next->attach_player(player,character,location->address).has_value());
+            require(next->select_local_view(player));
+        }
     }
     next->entities_->finish_restore();
     return next;
