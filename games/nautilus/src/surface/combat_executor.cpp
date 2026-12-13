@@ -83,7 +83,9 @@ bool SurfaceCombatExecutor::resolve_hit(size_t from,size_t to,const Vec3* contac
         // 死亡事件优先于所有动作组；已提交的命中事件仍保留。
         if(player_target){
             const auto dead_id=b.id;
-            effects_.respawn(effects_.user,to);
+            // 本步立即退出查询资格，实体行和空间索引在场景提交时一起更新。
+            b.set_mode(NAUTILUS_REST);
+            effects_.respawn(effects_.user,dead_id);
             for(auto& animal:actors_){
                 if((animal.ai.target_id==dead_id||animal.action.innate_target==dead_id)&&innate_ability(animal)&&animal.behavior.mode!=NAUTILUS_REST&&animal.behavior.mode!=NAUTILUS_IDLE){
                     animal.ai.record_disengage("目标死亡");

@@ -91,12 +91,13 @@ NpcStep SurfaceScene::npc_step(){
 void SurfaceScene::collect_lightweight_intents(double dt){auto step=npc_step();npc_system_.collect_lightweight_intents(step,dt);}
 CombatEffects SurfaceScene::combat_effects() noexcept{
     return {this,
-        [](void* u,size_t index){static_cast<SurfaceScene*>(u)->actor_lifecycle_.respawn(index);},
+        [](void* u,ActorId id){static_cast<SurfaceScene*>(u)->respawns_.request(id);},
         [](void* u,ActorId from,ActorId to){static_cast<SurfaceScene*>(u)->prepare(from,to);},
         [](void* u,uint32_t message){static_cast<SurfaceScene*>(u)->say(message);},
         [](void* u,const ActorRuntime& actor,EntityId id){static_cast<SurfaceScene*>(u)->world_system_.collect_resource(actor,id,true);}};
 }
 void SurfaceScene::step(){
+    respawns_.clear();
     ++tick_;
     {Profiler::Scope timer(profiler_,Profiler::world);set_time(environment_system_.tick()+1);}
     // 组合根只提供全局时钟、输入来源、角色顺序和世界屏障。
@@ -123,12 +124,10 @@ void SurfaceScene::step(){
                 g.domain_.settle_quests();}
         },
         [](void* u,double dt){static_cast<SurfaceScene*>(u)->collect_lightweight_intents(dt);},
-        [](void* u,ActorRuntime& actor){
-            auto& g=*static_cast<SurfaceScene*>(u);
-            if(const auto slot=g.actors_.index_of(actor.id))g.actor_lifecycle_.respawn(*slot);
-        }
+        [](void* u,ActorId id){static_cast<SurfaceScene*>(u)->respawns_.request(id);}
     };
     actor_simulation_.step(actors_,action_system_,ports,&profiler_);
+    require(respawns_.flush([this](ActorId id){actor_lifecycle_.respawn(id);}),"重生队列过期");
 }
 nautilus_error SurfaceScene::submit_input(int32_t walk,int32_t steer,uint32_t flags,uint32_t action,uint64_t locked_id){
     if(!primary_session())return NAUTILUS_DENIED;

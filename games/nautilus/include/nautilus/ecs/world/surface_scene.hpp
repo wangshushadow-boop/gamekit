@@ -10,6 +10,7 @@
 #include "nautilus/ecs/systems/ability_system.hpp"
 #include "nautilus/ecs/systems/weapon_system.hpp"
 #include "nautilus/ecs/world/actor_world.hpp"
+#include "nautilus/ecs/world/actor_changes.hpp"
 #include "nautilus/ecs/systems/actor_simulation.hpp"
 #include "nautilus/ecs/components/state_controller.hpp"
 #include "nautilus/core/system_scheduler.hpp"
@@ -269,6 +270,7 @@ private:
     CombatSystem combat_system_;
     NpcSystem npc_system_;
     ActorWorld actors_;
+    ActorRespawns respawns_{actors_};
     ActorSimulation actor_simulation_;
     ActionSystem action_system_;
     MovementSystem movement_system_{config_,spatial_system_,actors_,characters_,planet_};

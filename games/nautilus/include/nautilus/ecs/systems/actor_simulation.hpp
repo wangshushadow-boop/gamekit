@@ -20,10 +20,10 @@ struct ActorSimulationPorts {
     void (*after_abilities)(void*,double)=nullptr;
     void (*before_finish)(void*,double)=nullptr;
     void (*collect_lightweight_intents)(void*,double)=nullptr;
-    void (*respawn)(void*,ActorRuntime&)=nullptr;
+    void (*respawn)(void*,ActorId)=nullptr;
 };
 // 两端共用固定步。指定角色时仅推进该槽位，其他角色仍可作为查询目标。
-// 固定步期间不增删角色，重生可原位替换；每阶段重新查询组件。
+// 固定步内角色结构保持稳定，重生只传递编号，返回场景后统一提交。
 // 阶段级函数仅用于独立组件回归，运行端不得自行拼接完整固定步。
 class ActorSimulation {
 public:

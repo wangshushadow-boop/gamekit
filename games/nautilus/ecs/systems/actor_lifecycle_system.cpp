@@ -3,6 +3,7 @@
 #include "nautilus/rules/combat_relations.hpp"
 #include <yaml-cpp/yaml.h>
 #include "nautilus/ecs/world/character_domain.hpp"
+#include "nautilus/ecs/world/actor_changes.hpp"
 #include "gamekit/spawn/spawn.hpp"
 #include <algorithm>
 #include <cmath>
@@ -50,7 +51,10 @@ void restore_actor(ActorRuntime& actor,ch::CharacterManager& characters,const Sp
 void ActorLifecycleSystem::append_actor(ActorRuntime actor){
     const auto slot=actors_.size();
     const auto id=actor.id;
-    require(actors_.append(std::move(actor)),"实体注册失败");
+    const bool tactical=actor.profile.behavior.algorithm==AIBehavior::tactical;
+    ActorChanges changes(actors_);
+    changes.create(std::move(actor),{.input=tactical,.ability=tactical});
+    require(changes.flush(),"实体注册失败");
     try{spatial_system_.register_actor(actors_[slot],slot);}
     catch(...){
         spatial_system_.remove_actor(id);
@@ -167,7 +171,10 @@ void ActorLifecycleSystem::capture(PlanetProgress& out)const{
             stats.resources.at("health"),stats.resources.at("stamina"),actor.behavior.mode==NAUTILUS_REST?actor.behavior.remaining_s:0.});
     }
 }
-void ActorLifecycleSystem::respawn(size_t index){
+void ActorLifecycleSystem::respawn(ActorId id){
+    const auto slot=actors_.index_of(id);
+    require(slot.has_value()&&!actors_.structure_locked(),"角色不在重生提交阶段");
+    const auto index=*slot;
     auto& current=actors_[index];
     const auto old_id=current.id;
     // 先构造完整新行，避免遗漏旧实例的命令、碰撞反馈、状态效果或 AI 记忆。

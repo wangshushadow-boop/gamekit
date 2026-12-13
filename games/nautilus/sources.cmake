@@ -34,7 +34,9 @@ set(NAUTILUS_SOURCES
     ecs/systems/warehouse.cpp
     ecs/systems/weapon_system.cpp
 
+    ecs/world/actor_changes.cpp
     ecs/world/actor_prediction.cpp
+    ecs/world/entities.cpp
     ecs/world/apply_rules.cpp
     ecs/world/cartesian_scene.cpp
     ecs/world/character_domain.cpp

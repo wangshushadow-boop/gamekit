@@ -10,7 +10,7 @@ struct ActorEffectPort;
 // 星球地表专用的接触检测、投射物与动作采样。结算和去重由 CombatSystem 持有。
 struct CombatEffects {
     void* user;
-    void (*respawn)(void*,size_t);
+    void (*respawn)(void*,ActorId);
     void (*prepare_npc)(void*,ActorId,ActorId);
     void (*say)(void*,uint32_t);
     void (*collect)(void*,const ActorRuntime&,EntityId);

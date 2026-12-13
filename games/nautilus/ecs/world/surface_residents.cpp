@@ -45,7 +45,8 @@ bool SurfaceScene::insert_resident(CharacterState& character,const std::optional
     }
     // 已驻留角色按创建顺序排列，临时 NPC 不参与持久身份索引。
     const auto boundary=std::find_if(actors_.begin(),actors_.end(),[](const auto& row){return !row.character;});
-    if(!actors_.insert(static_cast<size_t>(boundary-actors_.begin()),std::move(actor)))return false;
+    if(!actors_.insert(static_cast<size_t>(boundary-actors_.begin()),std::move(actor),
+                       {.input=true,.ability=true,.character=true}))return false;
     spatial_system_.sync_actors(actors_);
     return true;
 }

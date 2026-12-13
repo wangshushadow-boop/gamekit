@@ -15,7 +15,7 @@ public:
     void capture(PlanetProgress& out)const;
     void spawn_actors(const std::string& yaml);
     EntityId spawn_at(const ActorProfile& profile,Pose pose,GroupRules rules);
-    void respawn(size_t index);
+    void respawn(ActorId id);
 private:
     void append_actor(ActorRuntime actor);
     std::optional<Pose> random_combatant_pose(uint32_t salt,bool nearby) const;

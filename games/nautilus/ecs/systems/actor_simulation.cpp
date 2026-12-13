@@ -82,6 +82,7 @@ void ActorSimulation::step(ActorWorld& actors,ActionSystem& actions,const ActorS
     if(!ports.motion.submit)throw std::invalid_argument("角色固定步缺少运动提交端口");
     const StepRows rows{actors,ports,only?actors.index_of(*only):std::nullopt};
     if(only&&!rows.selected)return;
+    const auto locked=actors.lock_structure();
     constexpr double dt=motion_step_s;
     actions.set_world_query(ports.world);
     approaching_.resize(only?1:actors.size());
@@ -103,7 +104,7 @@ void ActorSimulation::step(ActorWorld& actors,ActionSystem& actions,const ActorS
         rows.each<BehaviorState,ReactionState>([&](size_t,ActorRuntime& actor,BehaviorState& behavior,ReactionState& reaction){
             if(behavior.mode!=NAUTILUS_REST)return;
             reaction.effects.advance(dt,nullptr,timed::hit_stun);behavior.advance(dt);
-            if(!behavior.remaining_s&&ports.respawn)ports.respawn(ports.user,actor);
+            if(!behavior.remaining_s&&ports.respawn)ports.respawn(ports.user,actor.id);
         });
     });
     if(ports.collect_lightweight_intents)measure(Profiler::npc,[&]{ports.collect_lightweight_intents(ports.user,dt);});

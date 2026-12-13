@@ -8,6 +8,7 @@
 #include "nautilus/surface/combat_executor.hpp"
 #include "nautilus/ecs/systems/npc_system.hpp"
 #include "nautilus/ecs/systems/actor_lifecycle_system.hpp"
+#include "nautilus/ecs/world/actor_changes.hpp"
 #include "nautilus/ecs/systems/environment_system.hpp"
 #include "nautilus/core/session_events.hpp"
 #include <cstdlib>
@@ -205,7 +206,15 @@ int main(int argc,char** argv){
     CHECK(combat_actors[1].ai.pursuit.sight.observe(player,{},0));
     combat_actors[1].ai.player_visible=true;
     combat_actors[1].attack_motion.remaining_m=3;
-    lifecycle.respawn(1);
+    // 同一实体在多个系统请求重生时，仅在步末切换一次身份及空间索引。
+    ActorRespawns respawns(combat_actors);
+    combat_actors.each([&](const ActorRuntime& actor){
+        if(actor.id==old_id){respawns.request(old_id);respawns.request(old_id);}
+    });
+    CHECK(combat_actors[1].id==old_id&&combat_cells.find(old_id));
+    unsigned replacements=0;
+    CHECK(respawns.flush([&](ActorId id){++replacements;lifecycle.respawn(id);}));
+    CHECK(replacements==1);
     CHECK(!combat_actors[1].action.state.body().active()&&!combat_actors[1].action.innate_target);
     CHECK(!combat_actors[1].ai.pursuit.sight.target()&&!combat_actors[1].ai.player_visible);
     CHECK(!combat_actors[1].attack_motion.approaching());

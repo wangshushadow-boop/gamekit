@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <type_traits>
 
 namespace nautilus {
 struct ConfigChange;
@@ -27,8 +28,12 @@ bool SceneManager::activate(InstanceAddress address){
     auto [it,inserted]=scenes_.emplace(address.instance_id,std::move(next));
     if(!inserted)return false;
     try{
-        directory_.set_instance_data(address.instance_id,std::move(active));
+        // 先复核候选数据和实体归属，发布失败时目录仍持有原休眠快照。
+        static_assert(std::is_nothrow_move_assignable_v<InstanceData>);
+        if(!valid_instance_data(directory_.kind(address.instance_id),active))
+            throw std::logic_error("场景激活数据与类型不一致");
         if(auto* surface=dynamic_cast<SurfaceScene*>(it->second.get()))surface->publish_entities();
+        directory_.set_instance_data(address.instance_id,std::move(active));
     }
     catch(...){scenes_.erase(it);throw;}
     return true;
