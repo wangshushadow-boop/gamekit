@@ -105,7 +105,6 @@ void SurfaceScene::step(){
     actors_.each_indexed([&](size_t index,const ActorRuntime& actor){
         if(actor.player_controlled())online_slots_.push_back(index);
     });
-    {Profiler::Scope timer(profiler_,Profiler::npc);auto step=npc_step();npc_system_.collect_weapon_intents(step);}
     const ActorSimulationPorts ports{movement_system_.simulation_port(),combat_executor_.world_query(),combat_executor_.effect_port(),this,
         [](void* u,size_t slot){
             const auto& g=*static_cast<SurfaceScene*>(u);
@@ -118,13 +117,17 @@ void SurfaceScene::step(){
         [](void* u,double dt){static_cast<SurfaceScene*>(u)->combat_executor_.advance_arrows(dt);},
         [](void* u,double dt){
             auto& g=*static_cast<SurfaceScene*>(u);
-            {Profiler::Scope timer(g.profiler_,Profiler::world);
-                g.world_system_.advance_cooldowns(dt,g.environment_system_.frame().plant_growth_multiplier);
-                g.world_system_.update_ecology();
-                g.domain_.settle_quests();}
+            g.world_system_.advance_cooldowns(dt,g.environment_system_.frame().plant_growth_multiplier);
+            g.world_system_.update_ecology();
+            g.domain_.settle_quests();
         },
         [](void* u,double dt){static_cast<SurfaceScene*>(u)->collect_lightweight_intents(dt);},
-        [](void* u,ActorId id){static_cast<SurfaceScene*>(u)->respawns_.request(id);}
+        [](void* u,ActorId id){static_cast<SurfaceScene*>(u)->respawns_.request(id);},
+        [](void* u){
+            auto& g=*static_cast<SurfaceScene*>(u);
+            auto step=g.npc_step();
+            g.npc_system_.collect_weapon_intents(step);
+        }
     };
     actor_simulation_.step(actors_,action_system_,ports,&profiler_);
     require(respawns_.flush([this](ActorId id){actor_lifecycle_.respawn(id);}),"重生队列过期");

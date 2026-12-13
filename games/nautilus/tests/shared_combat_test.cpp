@@ -38,6 +38,10 @@ int main(int argc,char** argv){
     actors[3].pose=actors[3].spawn.nest=place(1.8,-1,config.radius);
     actors[4].pose=actors[4].spawn.nest=place(0,-10,config.radius);
     auto& player=actors[0];auto& raider=actors[1];auto& target=actors[2];auto& archer=actors[3];auto& beast=actors[4];
+    for(auto* equipped:{&raider,&archer}){
+        equipped->ensure_input();
+        equipped->ensure_ability();
+    }
     raider.pose.f=toward(raider.pose.p,target.pose.p);
     InventorySystem inventory(characters,config);inventory.load_templates(root);
     CHECK(inventory.create_actor_bags(player.id,config.bag_count));

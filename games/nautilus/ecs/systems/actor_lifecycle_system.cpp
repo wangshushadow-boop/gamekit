@@ -179,8 +179,7 @@ void ActorLifecycleSystem::respawn(ActorId id){
     const auto old_id=current.id;
     // 先构造完整新行，避免遗漏旧实例的命令、碰撞反馈、状态效果或 AI 记忆。
     const auto prepare=[&](ActorId id){
-        ActorRuntime next(id,current.controller());
-        next.character=current.character;
+        ActorRuntime next(id,current.controller(),current.character.get());
         next.profile=current.profile;
         next.spawn=current.spawn;
         next.ai.weapon_items=current.ai.weapon_items;

@@ -25,9 +25,11 @@ void required_components(){
     CHECK(!world.append(std::move(candidate),required));
     CHECK(world.size()==0&&!world.find(12)&&world.revision()==revision);
     CHECK(candidate.control&&candidate.combat);
-    candidate.character=&character;
-    CHECK(ActorWorld::satisfies(candidate,required));
-    CHECK(world.append(std::move(candidate),required));
+    ActorRuntime resident(12,{},&character);
+    resident.ensure_input();
+    resident.ensure_ability();
+    CHECK(ActorWorld::satisfies(resident,required));
+    CHECK(world.append(std::move(resident),required));
     CHECK(world.revision()>revision&&world.component<CharacterState>(12)==&character);
     const auto published=world.revision();
     CHECK(!world.replace(0,ActorRuntime(13),required));
@@ -37,12 +39,11 @@ void required_components(){
 void component_queries(){
     CharacterState character;
     ActorWorld world;
-    ActorRuntime input_only(30,{ControllerKind::ai}),ability_only(10),resident(20,{ControllerKind::ai});
+    ActorRuntime input_only(30,{ControllerKind::ai}),ability_only(10),resident(20,{ControllerKind::ai},&character);
     input_only.ensure_input();
     ability_only.ensure_ability();
     resident.ensure_input();
     resident.ensure_ability();
-    resident.character=&character;
     CHECK(world.append(std::move(input_only)));
     CHECK(world.append(std::move(ability_only)));
     CHECK(world.append(std::move(resident)));

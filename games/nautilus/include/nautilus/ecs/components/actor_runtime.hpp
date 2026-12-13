@@ -11,9 +11,36 @@
 #include "nautilus/ecs/components/ability_runtime.hpp"
 #include "nautilus/ecs/components/motion.hpp"
 #include <memory>
+#include <stdexcept>
 
 namespace nautilus {
 using gamekit::actor::ControllerKind;
+
+// 结构锁和版本由所属世界维护。未入表的候选行可独立装配。
+struct ActorStructure {
+    std::size_t borrows=0;
+    std::uint64_t revision=0;
+};
+
+// 系统只借用组件内容，所有权变更由装配和步末提交入口完成。
+template<class T,class Storage=std::unique_ptr<T>>
+class ActorComponent {
+    friend struct ActorRuntime;
+    friend class ActorChanges;
+    Storage value_{};
+    ActorComponent()=default;
+    explicit ActorComponent(Storage value):value_(std::move(value)){}
+    ActorComponent(ActorComponent&&) noexcept=default;
+    ActorComponent& operator=(ActorComponent&&) noexcept=default;
+public:
+    explicit operator bool()const noexcept{return bool(value_);}
+    T* get() noexcept{return std::to_address(value_);}
+    const T* get()const noexcept{return std::to_address(value_);}
+    T* operator->() noexcept{return get();}
+    const T* operator->()const noexcept{return get();}
+    T& operator*() noexcept{return *value_;}
+    const T& operator*()const noexcept{return *value_;}
+};
 
 // ActorWorld 的连续行。实体身份和控制权由 Actor 注册表维护。
 struct ActorRuntime : gamekit::actor::Runtime, MotionState {
@@ -24,12 +51,13 @@ struct ActorRuntime : gamekit::actor::Runtime, MotionState {
     AIState ai;
     ActionState action;
     ReactionState reaction;
-    CharacterState* character=nullptr;
-    std::unique_ptr<ActorInputState> control;
-    std::unique_ptr<AbilityRuntime> combat;
+    ActorComponent<CharacterState,CharacterState*> character;
+    ActorComponent<ActorInputState> control;
+    ActorComponent<AbilityRuntime> combat;
 
     ActorRuntime()=default;
-    explicit ActorRuntime(ActorId identity,gamekit::actor::ControllerBinding binding={}):Runtime{identity,binding}{}
+    explicit ActorRuntime(ActorId identity,gamekit::actor::ControllerBinding binding={},CharacterState* resident=nullptr)
+        :Runtime{identity,binding},character(resident){}
     uint64_t acting_player_id()const noexcept{return present()&&behavior.mode!=NAUTILUS_REST?controller().player_id:0;}
     uint64_t wallet_id()const noexcept{return character?character->wallet:0;}
     auto& collection()noexcept{return character?character->collection:transient_collection_;}
@@ -39,8 +67,8 @@ struct ActorRuntime : gamekit::actor::Runtime, MotionState {
     }
     auto& quickslots()noexcept{return character?character->quickslots:transient_quickslots_;}
     const auto& quickslots()const noexcept{return character?character->quickslots:transient_quickslots_;}
-    void ensure_input(){if(!control)control=std::make_unique<ActorInputState>();}
-    void ensure_ability(){if(!combat)combat=std::make_unique<AbilityRuntime>();}
+    void ensure_input(){ensure(control);}
+    void ensure_ability(){ensure(combat);}
     std::optional<StateController> prepare_action(const ActorCommand& command,double duration,
         const ActionRule& policy,gamekit::action::Tags tags)const noexcept;
     bool start_action(const ActorCommand& command,double duration,const ActionRule& policy,gamekit::action::Tags tags) noexcept;
@@ -56,6 +84,15 @@ struct ActorRuntime : gamekit::actor::Runtime, MotionState {
         }
     }
 private:
+    friend class ActorWorld;
+    ActorStructure* structure_=nullptr;
+    template<class T>
+    void ensure(ActorComponent<T>& component){
+        if(component)return;
+        if(structure_&&structure_->borrows)throw std::logic_error("遍历期间不能装配组件");
+        component.value_=std::make_unique<T>();
+        if(structure_)++structure_->revision;
+    }
     // NPC 和客户端预测无需持久角色域，使用同一访问接口的本地状态。
     std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT> transient_quickslots_{};
     gamekit::objective::Discovery transient_collection_{collection_entries};

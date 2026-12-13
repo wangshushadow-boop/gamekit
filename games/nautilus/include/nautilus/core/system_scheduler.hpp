@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <filesystem>
 namespace nautilus {
-// 基础频率由游戏指定，按实例 ID 错峰。
 struct PerformanceConfig {
     bool spatial_index=true,staggered_ai=true,dirty_obstacles=true;
     uint32_t decision_hz=10,perception_hz=5;
@@ -15,11 +14,12 @@ PerformanceConfig load_performance_config(const std::filesystem::path& root);
 class SystemScheduler {
 public:
     explicit SystemScheduler(PerformanceConfig c={}):config_(c){}
-    bool due(uint64_t tick,uint64_t id,uint32_t hz) const noexcept{
-        return !config_.staggered_ai||gamekit::simulation::due(tick,id,simulation_hz,hz);
+    // 按实例实际步和稳定实体编号错峰。预算跳过时隙后，最多补一次当前决策或感知。
+    bool due(uint64_t scene_tick,uint64_t actor_id,uint32_t hz,uint64_t last_tick=0)const noexcept{
+        if(last_tick&&scene_tick<=last_tick)return false;
+        if(!config_.staggered_ai||gamekit::simulation::due(scene_tick,actor_id,simulation_hz,hz))return true;
+        return last_tick&&scene_tick-last_tick>=simulation_hz/hz;
     }
-    bool decision(uint64_t tick,uint64_t id)const noexcept{return due(tick,id,config_.decision_hz);}
-    bool perception(uint64_t tick,uint64_t id)const noexcept{return due(tick,id,config_.perception_hz);}
     const PerformanceConfig& config()const noexcept{return config_;}
 private:
     PerformanceConfig config_;

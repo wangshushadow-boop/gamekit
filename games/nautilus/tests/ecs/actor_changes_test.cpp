@@ -8,6 +8,24 @@
 using namespace nautilus;
 
 namespace {
+static_assert(!std::is_move_constructible_v<decltype(ActorRuntime::control)>);
+static_assert(!std::is_move_assignable_v<decltype(ActorRuntime::combat)>);
+static_assert(std::same_as<decltype(std::declval<const ActorRuntime&>().control.get()),const ActorInputState*>);
+
+void membership_guards(){
+    ActorWorld source;
+    CHECK(source.append(ActorRuntime(1)));
+    ActorWorld world(std::move(source));
+    ActorChanges stale(world);
+    stale.add_input(1);
+    world.each<MotionState>([](ActorRuntime& actor,MotionState&){
+        try{actor.ensure_ability();CHECK(false);}catch(const std::logic_error&){}
+        CHECK(!actor.combat);
+    });
+    world[0].ensure_ability();
+    CHECK(!stale.flush()&&!world[0].control&&world[0].combat);
+}
+
 void deferred_membership(){
     ActorWorld world;
     CHECK(world.append(ActorRuntime(10)));
@@ -116,6 +134,7 @@ void respawns(){
 }
 
 int main(){
+    membership_guards();
     deferred_membership();
     invalid_batches();
     stale_batches();

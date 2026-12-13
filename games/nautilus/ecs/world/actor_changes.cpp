@@ -84,9 +84,9 @@ bool ActorChanges::flush(){
             if(!world_.erase(id))throw std::logic_error("actor erase after validation");
         }else{
             auto& actor=*world_.find(id);
-            if(next.input)actor.control=std::move(*next.input);
-            if(next.ability)actor.combat=std::move(*next.ability);
-            ++world_.revision_;
+            if(next.input)actor.control.value_=std::move(*next.input);
+            if(next.ability)actor.combat.value_=std::move(*next.ability);
+            ++world_.structure_.revision;
         }
     }
     return true;

@@ -8,20 +8,23 @@ nautilus_error GameHost::submit_input(int32_t walk,int32_t steer,uint32_t flags,
 }
 uint32_t GameHost::update(double elapsed_ms){
     if(!std::isfinite(elapsed_ms)||elapsed_ms<0)return 0;
+    // 实例可在半步时激活，不能用宿主步数替代实例自己的累计时间。
+    auto batches=scenes_.advance_local(elapsed_ms);
     const auto steps=clock_.advance(elapsed_ms).steps;
+    tick_+=steps;
     simulation_transactions_.clear();
-    for(auto& batch:scenes_.advance_local(elapsed_ms))record_changes(batch.address,std::move(batch.entries));
-    tick_+=steps;return steps;
+    for(auto& batch:batches)record_changes(batch.address,std::move(batch.entries));
+    return steps;
 }
 
 void GameHost::pause_local(){
     if(!local_)return;
     auto& surface=local_surface();
     surface.pause();
-    if(!surface.multiplayer()){
-        runtime(local_->address.instance_id).reset_clock();
-        if(scenes_.size()==1)clock_.reset();
-    }
+    // 暂停只丢弃独占时钟的余量，不重置同场其他玩家或其他实例的进度。
+    if(surface.multiplayer())return;
+    surface.reset_clock();
+    if(scenes_.size()==1)clock_.reset();
 }
 void GameHost::start_host(const std::filesystem::path& root,nautilus_pose_sampler sampler,void* user,unsigned workers){
     if(local_)throw std::logic_error("本地视图不能作为权威宿主");
@@ -31,6 +34,7 @@ void GameHost::start_host(const std::filesystem::path& root,nautilus_pose_sample
 
 size_t GameHost::schedule_host(){
     const auto count=scenes_.schedule();
+    // 忙碌实例跳过本轮，世界仍前进一个调度步。
     ++tick_;
     return count;
 }

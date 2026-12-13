@@ -38,9 +38,9 @@ public:
         StructureLock(StructureLock&& other) noexcept:depth_(std::exchange(other.depth_,nullptr)){}
         ~StructureLock(){if(depth_)--*depth_;}
     };
-    [[nodiscard]] StructureLock lock_structure() const noexcept {return StructureLock(lock_depth_);}
-    bool structure_locked() const noexcept {return lock_depth_!=0;}
-    std::uint64_t revision() const noexcept {return revision_;}
+    [[nodiscard]] StructureLock lock_structure() const noexcept {return StructureLock(structure_.borrows);}
+    bool structure_locked() const noexcept {return structure_.borrows!=0;}
+    std::uint64_t revision() const noexcept {return structure_.revision;}
 
     ActorWorld()=default;
     ActorWorld(ActorWorld&& other){*this=std::move(other);}
@@ -49,8 +49,8 @@ public:
         if(structure_locked()||other.structure_locked())throw std::logic_error("actor world is locked");
         // 版本属于世界本身，整表发布后两边的旧计划都要失效。
         Registry::operator=(std::exchange(static_cast<Registry&>(other),Registry{}));
-        ++revision_;
-        ++other.revision_;
+        rebind();
+        ++other.structure_.revision;
         return *this;
     }
 
@@ -62,16 +62,24 @@ public:
         return insert(size(),std::move(actor),required);
     }
     [[nodiscard]] bool insert(std::size_t index,ActorRuntime&& actor,ActorRequirements required={}){
-        return !structure_locked()&&satisfies(actor,required)&&record(Registry::insert(index,std::move(actor)));
+        if(structure_locked()||!satisfies(actor,required)||!Registry::insert(index,std::move(actor)))return false;
+        (*this)[index].structure_=&structure_;
+        ++structure_.revision;
+        return true;
     }
     [[nodiscard]] bool replace(std::size_t index,ActorRuntime&& actor,ActorRequirements required={}){
-        return !structure_locked()&&satisfies(actor,required)&&record(Registry::replace(index,std::move(actor)));
+        if(structure_locked()||!satisfies(actor,required)||!Registry::replace(index,std::move(actor)))return false;
+        (*this)[index].structure_=&structure_;
+        ++structure_.revision;
+        return true;
     }
     [[nodiscard]] bool erase(ActorId id) noexcept {
         return !structure_locked()&&record(Registry::erase(id));
     }
     [[nodiscard]] bool restore(Snapshot&& rows){
-        return !structure_locked()&&record(Registry::restore(std::move(rows)));
+        if(structure_locked()||!Registry::restore(std::move(rows)))return false;
+        rebind();
+        return true;
     }
     [[nodiscard]] bool acquire(ActorId id,std::uint64_t player,std::uint64_t session) noexcept {
         return !structure_locked()&&record(Registry::acquire(id,player,session));
@@ -118,11 +126,14 @@ public:
 
 private:
     friend class ActorChanges;
-    mutable std::size_t lock_depth_=0;
-    std::uint64_t revision_=0;
+    mutable ActorStructure structure_;
+    void rebind() noexcept{
+        for(auto& actor:*this)actor.structure_=&structure_;
+        ++structure_.revision;
+    }
 
     bool record(bool success) noexcept {
-        if(success)++revision_;
+        if(success)++structure_.revision;
         return success;
     }
 
@@ -130,8 +141,9 @@ private:
     template<class C,class Row>
     static std::conditional_t<std::is_const_v<Row>,const C,C>* select(Row& actor) noexcept {
         if constexpr(std::same_as<C,AIState>)return actor.ai_controlled()?&actor.ai:nullptr;
+        else if constexpr(std::same_as<C,ActorProfile>)return &actor.profile;
         else if constexpr(std::same_as<C,MotionState>)return &actor;
-        else if constexpr(std::same_as<C,CharacterState>)return actor.character;
+        else if constexpr(std::same_as<C,CharacterState>)return actor.character.get();
         else if constexpr(std::same_as<C,ActorInputState>)return actor.control.get();
         else if constexpr(std::same_as<C,AbilityRuntime>)return actor.combat.get();
         else if constexpr(std::same_as<C,BehaviorState>)return &actor.behavior;

@@ -40,8 +40,8 @@ private:
     void drain();
     int32_t dispatch(const SceneMessage& message);
     virtual int32_t execute(const SceneMessage& message)=0;
-    gamekit::simulation::Clock clock_{simulation_hz,catch_up_steps};
-    void reset_clock()noexcept{clock_.reset();}
+    gamekit::simulation::Clock scene_clock_{simulation_hz,catch_up_steps};
+    void reset_clock()noexcept{scene_clock_.reset();}
     CharacterData capture_character(uint64_t id)const{return domain_.capture(id);}
     bool grant_starter_items(uint64_t id){return domain_.grant_starter_items(id);}
     std::vector<AssetChange> observe(const std::function<void()>& execute){return domain_.observe(execute);}
@@ -51,7 +51,8 @@ private:
     virtual void apply_motion(const Config&)noexcept{}
     virtual void set_organizations(OrganizationView snapshot)=0;
     std::vector<AssetChange> run_frame(double elapsed_ms){
-        const auto frame=clock_.advance(elapsed_ms);
+        // 连续输入按帧接收，运动和 AI 按本实例实际取得的步数推进。
+        const auto frame=scene_clock_.advance(elapsed_ms);
         return observe([&]{drain();advance(frame);});
     }
     const SceneKind kind_;

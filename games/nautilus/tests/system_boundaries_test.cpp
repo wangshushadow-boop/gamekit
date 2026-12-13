@@ -65,7 +65,10 @@ int main(int argc,char** argv){
     const double saved_height=surface_height(jumper),saved_speed=surface_vertical_speed(jumper);
     jumper.pose=stairs;surface_height(jumper)=1.;surface_vertical_speed(jumper)=-1.;sync_surface_motion(jumper);
     // 轻量与受控角色均通过同一物理提交端口；控制组件的存在不影响垂直运动积分。
-    auto control=std::move(jumper.control);auto combat_state=std::move(jumper.combat);
+    ActorChanges components(actors);
+    components.remove_input(jumper.id);
+    components.remove_ability(jumper.id);
+    CHECK(components.flush());
     const auto reference=movement.simulation_port();
     const auto move=[&](ActorRuntime& a,double meters){
         const auto delta=scale(a.pose.f,movement.ground_speed(a.pose,meters/.02)*.02);
@@ -80,7 +83,9 @@ int main(int argc,char** argv){
     jumper.pose=stairs;surface_height(jumper)=.001;sync_surface_motion(jumper);
     CHECK(move(jumper,.1));
     CHECK(surface_height(jumper)==0&&surface_vertical_speed(jumper)==0);
-    jumper.control=std::move(control);jumper.combat=std::move(combat_state);
+    components.add_input(jumper.id);
+    components.add_ability(jumper.id);
+    CHECK(components.flush());
     jumper.pose=saved_pose;surface_height(jumper)=saved_height;surface_vertical_speed(jumper)=saved_speed;sync_surface_motion(jumper);
     spatial.update_actor(actors,jumper);
     turn(stairs,std::numbers::pi/2);

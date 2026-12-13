@@ -28,6 +28,7 @@ static void check_contact_replay(const std::filesystem::path& root,const Config&
         actors[id-1].profile=definition.profile;
     }
     auto& source=actors[0];
+    source.ensure_input();source.ensure_ability();
     CHECK(actors.acquire(source.id,1,1));
     InventorySystem inventory(characters,config);inventory.load_templates(root);
     AbilitySystem abilities;abilities.load(root);

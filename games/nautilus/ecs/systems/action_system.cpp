@@ -14,7 +14,7 @@ void require(bool ok,const char* message){if(!ok)throw std::runtime_error(messag
 }
 nautilus_error ActionSystem::queue_switch(ActorRuntime& actor,uint64_t item){
     if(!equipment_.switch_slot(actor,item))return NAUTILUS_DENIED;
-    actor.ensure_input();
+    if(!actor.control||!actor.combat)return NAUTILUS_DENIED;
     return ActorInputController::submit_motion(actor,{}, {},0,actor_switch_command,item,false);
 }
 void ActionSystem::clear_actor_actions(ActorRuntime& actor) {
@@ -74,7 +74,7 @@ ActionRequestResult ActionSystem::request_ability(const AbilityRequest& request)
     const auto target=target_admission(request);
     if(!target)return target;
     if(queries_.entry_attack(actor,request.intent==AbilityIntent::activate&&request.heavy,request.channel)){
-        actor.ensure_ability();
+        if(!actor.combat)return false;
         if(request.intent==AbilityIntent::press)return abilities_.attack_press(actor,request.target,request.channel);
         return abilities_.primary_action(actor,request.target,request.heavy,request.channel);
     }
@@ -186,7 +186,12 @@ void ActionSystem::process_action_requests(ActorRuntime& actor, double dt) {
     if(!actor.control)return;
     actor.control->results_.clear();
     if(actor.behavior.mode==NAUTILUS_REST)return;
-    actor.ensure_ability();
+    // 输入可独立存在。缺少动作所需组件时逐条拒绝，不在系统遍历中隐式装配。
+    if(!actor.combat){
+        for(const auto& command:actor.control->actions_)report_action(actor,command,false);
+        actor.control->actions_.clear();
+        return;
+    }
     if(queries_.dodge_elapsed(actor)>=0&&actor.action.state.body().complete())actor.action.state.finish(ActionGroup::body);
     // 同一固定步真实处理每条请求；拒绝、缓存、待确认不能在入队时伪装为成功。
     const auto report=[&](const ActorCommand& command,ActionRequestResult result){report_action(actor,command,result);};

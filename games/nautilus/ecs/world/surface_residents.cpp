@@ -10,12 +10,12 @@ namespace nautilus {
 ActorRuntime* SurfaceScene::resident_actor(uint64_t id)noexcept{
     const auto* character=domain_.find(id);if(!character)return nullptr;
     auto* actor=actors_.find(character->actor);
-    return actor&&actor->character==character?actor:nullptr;
+    return actor&&actor->character.get()==character?actor:nullptr;
 }
 const ActorRuntime* SurfaceScene::resident_actor(uint64_t id)const noexcept{
     const auto* character=domain_.find(id);if(!character)return nullptr;
     const auto* actor=actors_.find(character->actor);
-    return actor&&actor->character==character?actor:nullptr;
+    return actor&&actor->character.get()==character?actor:nullptr;
 }
 const ActorRuntime* SurfaceScene::controlled_actor(uint64_t session)const noexcept{
     const auto it=controllers_.find(session);
@@ -24,7 +24,7 @@ const ActorRuntime* SurfaceScene::controlled_actor(uint64_t session)const noexce
     return actor&&actor->controller().session==session?actor:nullptr;
 }
 bool SurfaceScene::has_residents()const noexcept{
-    return std::any_of(actors_.begin(),actors_.end(),[](const auto& actor){return actor.character!=nullptr;});
+    return std::any_of(actors_.begin(),actors_.end(),[](const auto& actor){return bool(actor.character);});
 }
 bool SurfaceScene::insert_resident(CharacterState& character,const std::optional<SurfacePose>& placement,ControllerKind kind){
     if(!gamekit::actor::ControllerBinding{kind}.valid()||actors_.find(character.actor))return false;
@@ -35,7 +35,7 @@ bool SurfaceScene::insert_resident(CharacterState& character,const std::optional
 #ifdef NAUTILUS_PLANET_PHYSICS
     if(physics_actor_capacity_&&actors_.size()+1>physics_actor_capacity_)enable_planet_physics();
 #endif
-    ActorRuntime actor(character.actor,{kind});actor.character=&character;
+    ActorRuntime actor(character.actor,{kind},&character);
     actor.profile=domain_.profile(character.definition_id);
     actor.pose=actor.spawn.nest=*spawn;
     actor.ensure_input();actor.ensure_ability();actor.action.state.configure(group_rules_);sync_surface_motion(actor);

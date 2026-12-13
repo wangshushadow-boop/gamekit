@@ -2,6 +2,7 @@
 #include "nautilus/surface/actor_snapshot.hpp"
 #include "nautilus/surface/spatial_rules.hpp"
 #include "nautilus/ecs/systems/actor_simulation.hpp"
+#include "nautilus/ecs/world/actor_changes.hpp"
 #include "nautilus/ecs/systems/movement_system.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include <cstdlib>
@@ -20,6 +21,7 @@ double cooldown(const ActorRuntime& actor){
 struct Probe {
     ActorWorld& actors;
     std::vector<std::string> events;
+    size_t order_calls=0;
     void record(const char* phase,ActorId id=0){
         events.push_back(id?std::string(phase)+std::to_string(id):std::string(phase));
     }
@@ -125,6 +127,11 @@ int main(int argc,char** argv){
     }
     actors[2].control->actions_.push_back({NAUTILUS_INTERACT,0,{},actors[2].id});
     timed::apply(actors[2].reaction.effects,timed::hit_stun_cooldown,.1);
+    // 最后移动的 NPC 按业务顺序最先判定冲撞，无需装配玩家输入或武器。
+    auto& beast=actors[3];
+    beast.profile.innate_ability_id="beast_charge";
+    beast.action.innate_target=actors[1].id;
+    CHECK(beast.start_action({innate_contact_action,beast.action.innate_target,{},beast.id},.8,{},0));
     ActorSimulation simulation;
     const ActorSimulationPorts ports{
         {&probe,
@@ -145,10 +152,19 @@ int main(int argc,char** argv){
                 CHECK(tick.serial==a.action.state.body().serial());
                 CHECK(std::abs(tick.elapsed-tick.previous-motion_step_s)<1e-9);
                 static_cast<Probe*>(u)->record("commit",a.id);
+            },
+            [](void* u,ActorRuntime& a,ActorId target){
+                CHECK(a.id==5&&target==2);
+                static_cast<Probe*>(u)->record("contact",a.id);
+                return true;
             }
         },
         &probe,
-        [](void*,size_t slot){return slot<2?size_t{1}-slot:slot;},
+        [](void* u,size_t slot){
+            auto& p=*static_cast<Probe*>(u);
+            CHECK(p.actors.structure_locked()&&p.order_calls++==slot);
+            return std::array<size_t,4>{3,1,0,2}.at(slot);
+        },
         [](void* u){static_cast<Probe*>(u)->record("refresh");},
         [](void* u,double dt){CHECK(dt==motion_step_s);static_cast<Probe*>(u)->record("after");},
         [](void* u,double dt){
@@ -156,6 +172,13 @@ int main(int argc,char** argv){
             auto& p=*static_cast<Probe*>(u);
             CHECK(p.actors[0].action.state.body().complete()&&p.actors[1].action.state.body().complete());
             p.record("world");
+        },
+        [](void* u,double dt){CHECK(dt==motion_step_s);static_cast<Probe*>(u)->record("lightweight");},
+        [](void* u,ActorId id){static_cast<Probe*>(u)->record("respawn",id);},
+        [](void* u){
+            auto& p=*static_cast<Probe*>(u);
+            CHECK(p.actors.structure_locked()&&!p.actors.acquire(5,4,4));
+            p.record("tactical");
         }
     };
     auto missing=ports;missing.motion.submit=nullptr;
@@ -168,10 +191,22 @@ int main(int argc,char** argv){
     // 已离场或无效的编号不能回退成全场推进。
     for(ActorId absent:{0,3})simulation.step(actors,actions,ports,nullptr,absent);
     CHECK(probe.events.empty()&&actors[0].control->actions_.size()==1&&cooldown(actors[0])==.1);
+    // 最后一个槽位才暴露冲突，也必须在采集意图、消费输入、推进时钟之前拒绝。
+    for(bool duplicate:{false,true}){
+        auto invalid=ports;
+        invalid.ordered_slot=duplicate
+            ? +[](void*,size_t slot){return slot==3?size_t{0}:slot;}
+            : +[](void*,size_t slot){return slot==3?size_t{4}:slot;};
+        try{simulation.step(actors,actions,invalid);CHECK(false);}catch(const std::invalid_argument&){}
+        CHECK(!actors.structure_locked()&&probe.events.empty());
+        CHECK(actors[0].action.state.body().elapsed()==progress&&beast.action.state.body().elapsed()==0);
+        CHECK(actors[0].control->actions_.size()==1&&cooldown(actors[0])==.1);
+    }
     simulation.step(actors,actions,ports);
-    const std::vector<std::string> expected{"input2","input1","refresh","facts1","motion1","facts2","motion2",
-        "commit2","commit1","after","world"};
-    CHECK(probe.events==expected);
+    const std::vector<std::string> expected{"tactical","input2","input1","respawn4","lightweight","refresh",
+        "facts1","facts2","motion1","motion2","motion5","contact5","commit2","commit1","after","world"};
+    CHECK(probe.events==expected&&probe.order_calls==actors.size());
+    CHECK(beast.action.state.body().id()==innate_recovery_action);
     for(size_t i=0;i<2;++i){
         CHECK(!actors[i].action.state.body().active());
         CHECK(std::abs(cooldown(actors[i])-.08)<1e-9);
@@ -193,6 +228,26 @@ int main(int argc,char** argv){
     CHECK(actors[1].control->actions_.size()==1&&cooldown(actors[1])==other_cooldown);
     CHECK(cooldown(actors[2])==rest_cooldown);
     actors[1].control->actions_.clear();
+
+    // 玩家交还 AI 再接管，意图来源切换，每步同一角色只消费一条指令、移动一次。
+    auto switched=one;
+    switched.user=&probe;
+    switched.collect_weapon_intents=[](void* u){
+        auto& p=*static_cast<Probe*>(u);
+        p.actors.each<AIState,ActorInputState>([&](ActorRuntime& a,AIState&,ActorInputState& input){
+            p.record("ai",a.id);
+            input.actions_.push_back({NAUTILUS_INTERACT,0,{},a.id});
+        });
+    };
+    CHECK(actors.release(actor.id,1,ControllerKind::ai));
+    probe.events.clear();
+    simulation.step(actors,actions,switched);
+    CHECK((probe.events==std::vector<std::string>{"ai1","input1","facts1","facts2","motion1","motion2"}));
+    CHECK(actors.acquire(actor.id,1,4));
+    actor.control->actions_.push_back({NAUTILUS_INTERACT,0,{},actor.id});
+    probe.events.clear();
+    simulation.step(actors,actions,switched);
+    CHECK((probe.events==std::vector<std::string>{"input1","facts1","facts2","motion1","motion2"}));
 
     // 真实攻击规则建立接敌预算：物理端口只返回实际位移，每个 tick 恰好提交一次。
     actor.pose=Pose{};
@@ -302,6 +357,14 @@ int main(int argc,char** argv){
     for(int i=0;i<100&&timeline.active()&&!timeline.complete();++i)
         ActorSimulation::advance_weapon(actor,actions,walking.world,{},false);
     CHECK(actor.combat->effect_started_);
+    // 只装配输入的角色不会在固定步中被悄悄补齐能力组件。
+    ActorChanges remove(actors);
+    remove.remove_ability(actors[1].id);
+    CHECK(remove.flush());
+    auto& input_only=actors[1];
+    input_only.control->actions_.push_back({NAUTILUS_INTERACT,0,{},input_only.id});
+    simulation.step(actors,actions,one,nullptr,input_only.id);
+    CHECK(!input_only.combat&&input_only.control->actions_.empty()&&input_only.control->results_.size()==1);
     // 权威校正只替换状态，重放尚未确认的输入后应逐字段重现原结果。
     ActorPredictionState local(1);
     local.actor.ensure_input();local.actor.ensure_ability();

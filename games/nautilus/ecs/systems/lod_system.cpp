@@ -20,17 +20,15 @@ nautilus_lod_state NpcSystem::lod_state(const SignificanceSystem& significance)c
     return out;
 }
 bool NpcSystem::due(const NpcStep& step,const ActorRuntime& actor,bool perception)const noexcept{
-    if(!step.scheduler.config().staggered_ai)return true;
-    if(!step.significance.config().enabled)return perception?step.scheduler.perception(step.tick,actor.id):step.scheduler.decision(step.tick,actor.id);
     const auto& c=step.significance.config();
     const auto& base=step.scheduler.config();
+    using gamekit::significance::Level;
     using gamekit::significance::UpdateRates;
     const auto rates=perception?UpdateRates{base.perception_hz,c.near_perception_hz,c.far_perception_hz}
                                :UpdateRates{base.decision_hz,c.near_decision_hz,c.far_decision_hz};
-    const auto hz=rates.recommended_hz(static_cast<gamekit::significance::Level>(actor.schedule.simulation_lod));
+    const auto level=c.enabled?static_cast<Level>(actor.schedule.simulation_lod):Level::full;
     const auto last=perception?actor.schedule.last_perception_tick:actor.schedule.last_decision_tick;
-    // 若预算导致错过错峰时隙，下次执行必须补上，不能永久饥饿。
-    return step.scheduler.due(step.tick,actor.id,hz)|| (last&&step.tick-last>=simulation_hz/hz);
+    return step.scheduler.due(step.tick,actor.id,rates.recommended_hz(level),last);
 }
 void NpcSystem::collect_lightweight_intents(NpcStep& step,double dt){
     const auto& c=step.significance.config();
