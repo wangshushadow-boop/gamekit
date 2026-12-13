@@ -62,6 +62,10 @@ func _ready()->void:
 	menu.switch_requested.connect(switch_item)
 	menu.action_requested.connect(func(action):pending.append(action))
 	menu.asset_requested.connect(send_asset)
+	menu.business_center.visibility_changed.connect(func():
+		if menu.business_center.visible:
+			player_hud.panel.hide()
+			release_mouse())
 	menu.invite_requested.connect(func():DisplayServer.clipboard_set(discovery.guest_ticket))
 	menu.hud.visibility_changed.connect(func():menu.invite.visible=discovery.state==Discovery.HOST and not discovery.development)
 	CursorStyle.install()
@@ -177,6 +181,8 @@ func stop(reason:String)->void:
 	player_hud.panel.hide()
 	player_hud.hide()
 	menu.close_menu()
+	menu.operations.refresh([])
+	update_transaction()
 	menu.tools_menu.hide()
 	next_input=0
 	menu.login.show()
@@ -185,7 +191,14 @@ func stop(reason:String)->void:
 func send_asset(kind:String,args:String)->void:
 	if latest.is_empty():return
 	var error:String=assets.submit(kind,args,latest)
-	if not error.is_empty():menu.status.text=error
+	if not error.is_empty():
+		menu.status.text=error
+		if not assets.pending:assets.notice=error
+	update_transaction()
+
+func update_transaction()->void:
+	menu.operations.set_transaction(assets.pending!=0 or assets.travel_command!=0,
+		"正在切换场景" if assets.travel_command else assets.notice)
 
 func send_asset_envelope(scope:Dictionary,serial:int,kind:String,args:String)->void:
 	sequence+=1
@@ -200,6 +213,7 @@ func send(kind:String,args:String)->void:
 		if not error.is_empty():
 			menu.status.text=error
 			return
+		update_transaction()
 		pending.clear()
 	sequence+=1
 	if kind=="X":
@@ -285,6 +299,11 @@ func update_debug_info()->void:
 	next_debug_info=Time.get_ticks_msec()+250
 
 func _input(event:InputEvent)->void:
+	if menu.business_center.visible:
+		if event.is_action_pressed("ui_cancel"):
+			menu.close_menu()
+			get_viewport().set_input_as_handled()
+		return
 	if discovery.development and not latest.is_empty() and event is InputEventKey and event.physical_keycode in [KEY_F7,KEY_F9]:
 		if event.pressed and not event.echo:
 			if event.physical_keycode==KEY_F7:
@@ -330,7 +349,7 @@ func _input(event:InputEvent)->void:
 	get_viewport().set_input_as_handled()
 
 func _unhandled_input(event:InputEvent)->void:
-	if latest.is_empty() or local_space or not event.is_pressed():return
+	if latest.is_empty() or menu.business_center.visible or local_space or not event.is_pressed():return
 	if event is InputEventMouseButton and bindings.action_for(bindings.token(event))=="inventory":
 		toggle_inventory()
 		get_viewport().set_input_as_handled()
@@ -352,18 +371,19 @@ func _unhandled_input(event:InputEvent)->void:
 		next_input=0
 		get_viewport().set_input_as_handled()
 
-func receive(packet:Dictionary)->void:
+func receive(packet:Dictionary)->bool:
 	var delivery:=WorldFrame.delivery(packet,latest)
-	if delivery==WorldFrame.Delivery.STALE:return
+	# 已消费的帧只完成这次可靠交付，不重复应用资产回执、动作或场景。
+	if delivery==WorldFrame.Delivery.STALE:return true
 	if delivery==WorldFrame.Delivery.INVALID:
 		stop("场景或确认序号与当前连接不一致")
-		return
+		return false
 	var first:bool=latest.is_empty()
 	var baseline:=delivery==WorldFrame.Delivery.BASELINE
 	if baseline:
 		if not packet.has_all(["routes","destinations","scene_kind"]) or (int(packet.scene_kind)==0 and not packet.has("map")):
 			stop("缺少星图或场景基线")
-			return
+			return false
 		latest={}
 		clear_space()
 		player_hud.panel.hide()
@@ -385,23 +405,26 @@ func receive(packet:Dictionary)->void:
 			local_space.build(int(packet.scene_kind))
 		if not packet.get("asset_commands") is Array or not packet.get("world_asset_actions") is Array:
 			stop("缺少服务端资产命令目录")
-			return
+			return false
 		assets.commands=PackedStringArray(packet.asset_commands)
 		world_asset_actions=PackedInt32Array(packet.world_asset_actions)
 	# 账本属于整个会话。所有空间先恢复和消费回执，再进入各自的画面更新。
 	if first:
 		assets.restore(profile_path,packet)
-		if not deadline:return
+		if not deadline:return false
 	assets.acknowledge(packet)
+	# 业务目录按低频可靠帧刷新，未携带目录的帧只更新回执。
+	if packet.has("operations"):menu.operations.refresh(packet.operations)
+	update_transaction()
 	var previous:Array=frame.state.actors
 	var previous_collision:=int(frame.state.get("collision_revision",-1))
 	if not frame.apply(packet):
 		stop("场景配置不同，请使用同一版本")
-		return
+		return false
 	if not local_space:motion_channel.merge(packet)
 	if not client_rules.apply(self,frame.rules.changed):
 		stop("本机无法加载服务端配置："+client_rules.error)
-		return
+		return false
 	if discovery.development:
 		if baseline:
 			print("[开发] %s · 玩家 %d · 实例 %d"%["登录" if first else "旅行",packet.player_id,packet.instance_id])
@@ -410,16 +433,16 @@ func receive(packet:Dictionary)->void:
 	if local_space:
 		if not local_space.sync(packet,frame.clock()):
 			stop("局部空间快照与本机模拟不一致")
-			return
+			return false
 		latest=packet
 		menu.show_space(packet,assets.notice)
 		deadline=Time.get_ticks_msec()+10000
-		return
+		return true
 	if packet.has("map"):
 		for building in packet.map.build_catalog:
 			if not view.art.building_visuals.has(str(int(building.kind))):
 				stop("缺少建筑 %d 的外观，请核对客户端表现配置"%int(building.kind))
-				return
+				return false
 		menu.facilities.refresh_build_catalog(packet.map.build_catalog)
 	var state:Dictionary=frame.state
 	# 同一分线内改地也会刷新地形；保持相机，避免画面仍沿用旧地表。
@@ -459,6 +482,7 @@ func receive(packet:Dictionary)->void:
 	latest=packet
 	menu.show_surface(packet,markers.size(),assets.notice)
 	deadline=Time.get_ticks_msec()+10000
+	return true
 
 func _process(dt:float)->void:
 	discovery.poll(not latest.is_empty())
@@ -477,12 +501,16 @@ func _process(dt:float)->void:
 				return
 			if packet.has("motion"):
 				if not local_space:motion_channel.sample(packet,frame,latest)
-			else:receive(packet)
+				continue
+			if not receive(packet) or not deadline:return
+			if not peer.acknowledge(packet):
+				stop("场景确认发送失败，请重新加入世界")
+				return
 	if latest.is_empty():return
 	if performance_panel and performance_panel.visible:performance_panel.sample(self,dt)
 	if view.combat_debug.enabled and now>=next_debug_info:update_debug_info()
 	if local_space:
-		if now>=next_input:
+		if not menu.business_center.visible and now>=next_input:
 			var y:=0
 			if int(latest.scene_kind)==1:y=int(Input.is_key_pressed(KEY_SPACE))-int(Input.is_key_pressed(KEY_CTRL))
 			var direction:=Vector3(int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),y,int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W))).normalized()
@@ -495,7 +523,7 @@ func _process(dt:float)->void:
 		if not local_space.follow(int(latest.self),dt,frame.clock()):
 			stop("局部空间预测失败")
 		return
-	if now>=next_input or not pending.is_empty():
+	if not menu.business_center.visible and (now>=next_input or not pending.is_empty()):
 		flush_controls()
 		# 保留 20 ms 节拍；60 Hz 渲染下不会每次向后取整成 33 ms。
 		if next_input==0 or next_input>now:next_input=now

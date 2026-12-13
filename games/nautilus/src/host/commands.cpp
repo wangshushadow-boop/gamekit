@@ -71,6 +71,28 @@ int32_t GameHost::replay_asset(const Binding& binding,uint64_t serial,InstanceAd
 }
 int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64_t serial,std::string request,
     const asset::Request& command,bool& committed){
+    return transact_request(binding,serial,std::move(request),write_scope(command),[&]() -> int32_t {
+        if(const auto* org=std::get_if<asset::Organization>(&command))
+            return organization_action(binding.player_id,org->operation,org->target,org->rights);
+        const auto& scene_command=std::get<asset::Command>(command);
+        const auto* grant=std::get_if<asset::Grant>(&scene_command);
+        if(grant&&!directory_.players().contains(grant->member))return NAUTILUS_INVALID_ARGUMENT;
+        const auto address=binding.address;
+        const auto result=runtime(address.instance_id).dispatch({binding,sequence,scene_command});
+        // 即时采集不会等待下一次固定步，先归档勘探事实再交回回执。
+        if(std::holds_alternative<asset::Action>(scene_command))record_changes(address,{});
+        return result;
+    },committed);
+}
+int32_t GameHost::transact_world(const Binding& binding,uint64_t serial,std::string request,
+    const std::function<bool()>& apply,bool& committed){
+    // 跨场景提交需要完整检查点，先收回所有实例的写权限。
+    if(!idle()){committed=false;return NAUTILUS_DENIED;}
+    return transact_request(binding,serial,std::move(request),AssetWriteScope::character_and_scene,
+        [&]{return apply()?NAUTILUS_OK:NAUTILUS_DENIED;},committed);
+}
+int32_t GameHost::transact_request(const Binding& binding,uint64_t serial,std::string request,AssetWriteScope scope,
+    const std::function<int32_t()>& apply,bool& committed){
     committed=false;
     if(!current(binding)||instance_busy(binding.address.instance_id))return NAUTILUS_DENIED;
     const auto player=binding.player_id;
@@ -80,26 +102,15 @@ int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64
     const auto high=previous?previous->serial:0;
     if(serial<=high)return replay_asset(binding,serial,address,request);
     if(serial!=high+1)return NAUTILUS_STALE_REVISION;
-    // 提前分配日志与索引节点；异常终止宿主，不发布半提交状态。
+    // 回调可能换场或追加模拟日志，先固定原绑定和事务编号。
     const auto id=asset_transactions_.empty()?1:asset_transactions_.rbegin()->first+1;
     if(id>9007199254740991ULL)throw std::overflow_error("资产事务编号耗尽");
     auto& index=asset_receipt_index_[player];
-    auto [it,inserted]=asset_transactions_.emplace(id,AssetTransaction{id,player,binding.character_id,serial,tick_,address,write_scope(command),std::move(request),0});
+    auto [it,inserted]=asset_transactions_.emplace(id,AssetTransaction{id,player,binding.character_id,serial,tick_,address,scope,std::move(request),0});
     if(!inserted)throw std::logic_error("资产事务编号冲突");
     try{
         if(!index.emplace(serial,id).second)throw std::logic_error("资产序号冲突");
-        if(const auto* org=std::get_if<asset::Organization>(&command))
-            it->second.result=organization_action(player,org->operation,org->target,org->rights);
-        else{
-            const auto& scene_command=std::get<asset::Command>(command);
-            const auto* grant=std::get_if<asset::Grant>(&scene_command);
-            if(grant&&!directory_.players().contains(grant->member))it->second.result=NAUTILUS_INVALID_ARGUMENT;
-            else{
-                it->second.result=runtime(address.instance_id).dispatch({binding,sequence,scene_command});
-                // 即时采集不会等待下一次固定步，先归档勘探事实再交回回执。
-                if(std::holds_alternative<asset::Action>(scene_command))record_changes(address,{});
-            }
-        }
+        it->second.result=apply();
     }
     catch(...){index.erase(serial);asset_transactions_.erase(it);throw;}
     committed=true;return it->second.result;

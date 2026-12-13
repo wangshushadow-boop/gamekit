@@ -11,6 +11,7 @@ signal action_requested(action:int)
 signal asset_requested(kind:String,args:String)
 
 const CursorStyle=preload("cursor.gd")
+const AssetRequests=preload("res://network/asset_requests.gd")
 const SPACE_NAMES:=["地表","太空","室内","副本"]
 var login:=VBoxContainer.new()
 var character_name:=LineEdit.new()
@@ -26,6 +27,7 @@ var organization:=preload("organization_panel.gd").new()
 var business_button:=Button.new()
 var business_center:=PanelContainer.new()
 var business_content:=VBoxContainer.new()
+var operations:=preload("world_operations.gd").new()
 
 func button(parent:Control,title:String,callback:Callable)->Button:
 	var b:=Button.new()
@@ -59,7 +61,11 @@ func _ready()->void:
 	tools_menu.focus_mode=Control.FOCUS_NONE
 	tools_menu.toggle_mode=true
 	tools_menu.toggled.connect(hud.set_visible)
-	box.add_child(tools_menu)
+	var shortcuts:=HBoxContainer.new()
+	box.add_child(shortcuts)
+	tools_menu.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	shortcuts.add_child(tools_menu)
+	shortcuts.add_child(business_button)
 	tools_menu.hide()
 	setup_travel()
 	setup_business_center()
@@ -81,24 +87,37 @@ func setup_travel()->void:
 func setup_business_center()->void:
 	business_button.text="业务中心"
 	business_button.focus_mode=Control.FOCUS_NONE
+	business_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	business_button.pressed.connect(func():
 		tools_menu.button_pressed=false
 		business_center.show())
-	business_button.visible=business_content.get_child_count()>0
-	hud.add_child(business_button)
+	business_button.hide()
+	tools_menu.visibility_changed.connect(func():business_button.visible=tools_menu.visible)
+	var backdrop:=ColorRect.new()
+	backdrop.color=Color(0.02,0.04,0.08,0.62)
+	backdrop.hide()
+	add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	business_center.visibility_changed.connect(func():backdrop.visible=business_center.visible)
 	add_child(business_center)
 	business_center.hide()
 	business_center.add_child(business_content)
 	business_center.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	business_center.grow_horizontal=Control.GROW_DIRECTION_BOTH
 	business_center.grow_vertical=Control.GROW_DIRECTION_BOTH
+	var style:=StyleBoxFlat.new()
+	style.bg_color=Color("#182832")
+	style.set_content_margin_all(20)
+	style.set_corner_radius_all(12)
+	business_center.add_theme_stylebox_override("panel",style)
+	add_business_panel(operations)
+	operations.operation_requested.connect(func(args):asset_requested.emit("D",args))
 	button(business_content,"关闭",business_center.hide)
 	CursorStyle.mark_buttons(business_center)
 
 func add_business_panel(panel:Control)->void:
 	business_content.add_child(panel)
 	business_content.move_child(panel,0)
-	business_button.show()
 	CursorStyle.mark_buttons(panel)
 
 func toggle_menu()->void:
@@ -137,6 +156,7 @@ func setup_surface()->void:
 
 func refresh_destinations(packet:Dictionary)->void:
 	business_center.hide()
+	operations.refresh([])
 	surface_tools.visible=int(packet.scene_kind)==0
 	destinations.clear()
 	for row in packet.destinations:
@@ -162,16 +182,19 @@ func show_space(packet:Dictionary,notice:String)->void:
 	tools_menu.show()
 	status.text="%s %d · %d 人 · WASD 移动"%[SPACE_NAMES[int(packet.scene_kind)],int(packet.instance_id),int(packet.online_count)]
 	if int(packet.scene_kind)==1:status.text+=" · 空格上升 Ctrl 下降"
-	if int(packet.result)!=0:status.text+=" · 操作未完成"
-	if not notice.is_empty():status.text+="\n"+notice
+	show_result(packet,notice)
 
 func show_surface(packet:Dictionary,nearby:int,notice:String)->void:
 	var selected_item:=int(bag.get_item_metadata(bag.selected)) if bag.selected>=0 else 0
 	facilities.show_facilities(packet.get("facilities",[]),selected_item)
 	organization.refresh(packet.get("organization",{}))
 	tools_menu.show()
-	var result:String={0:"",8:"无法前往所选目的地",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"无建筑操作权限",16:"状态已变化，请刷新"}.get(int(packet.result),"操作未完成")
 	status.text="星球 %d · 实例 %d · 玩家 %d · 金币 %d · 本实例 %d 人"%[int(packet.planet_id),int(packet.instance_id),int(packet.get("player_id",0)),int(packet.gold),int(packet.online_count)]
 	if nearby>0:status.text+=" · %d 位队友在附近"%nearby
-	if not result.is_empty():status.text+="\n"+result
+	show_result(packet,notice)
+
+func show_result(packet:Dictionary,notice:String)->void:
+	if int(packet.result)!=0:
+		var result:=AssetRequests.result_text(int(packet.result))
+		if result!=notice:status.text+="\n"+result
 	if not notice.is_empty():status.text+="\n"+notice

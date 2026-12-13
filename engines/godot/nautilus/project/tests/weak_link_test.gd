@@ -1,4 +1,5 @@
 extends SceneTree
+const WorldFrame=preload("res://network/frame.gd")
 # 同一渲染时钟驱动两个真实 WebRTC 会话和正式客户端的移动表现层。
 var channels:=[preload("res://network/motion_channel.gd").new(),preload("res://network/motion_channel.gd").new()]
 var datagrams:=[0,0]
@@ -50,7 +51,7 @@ func check_world_history()->bool:
 	return history.sample(15).actors.is_empty() and history.remote.is_empty()
 
 func check_motion_channel()->bool:
-	var frame=preload("res://network/frame.gd").new()
+	var frame=WorldFrame.new()
 	var channel=preload("res://network/motion_channel.gd").new()
 	frame.state={"actors":[{"id":1,"p":Vector3.UP}],"world_origin":Vector3.UP*10.,"combat_actors":{1:{"world_origin":Vector3.UP*10.}}}
 	frame.timeline.movement=Vector3.RIGHT
@@ -191,7 +192,7 @@ func _initialize()->void:
 	Engine.max_fps=60
 	codes=[OS.get_environment("LAN_GUEST"),OS.get_environment("LAN_OWNER")]
 	for i in 2:
-		var frame=load("res://network/frame.gd").new()
+		var frame=WorldFrame.new()
 		if not frame.start():
 			quit(2)
 			return
@@ -227,10 +228,16 @@ func _process(dt:float)->bool:
 						authority=frames[i].vec(packet.motion[3])
 						confirmed_seq=maxi(confirmed_seq,int(packet.motion[5]))
 				else:
-					channels[i].merge(packet)
-					if not frames[i].apply(packet):
+					var delivery:=WorldFrame.delivery(packet,latest[i])
+					if delivery==WorldFrame.Delivery.STALE:
+						if not peer.acknowledge(packet):
+							quit(3)
+							return false
+						continue
+					if delivery==WorldFrame.Delivery.INVALID or not frames[i].apply(packet):
 						quit(3)
 						return false
+					channels[i].merge(packet)
 					latest[i]=packet
 					if int(packet.ack)>0:acknowledged[i]=true
 					if i==0:
@@ -239,6 +246,9 @@ func _process(dt:float)->bool:
 								authority_tick=int(packet.tick)
 								authority=frames[i].vec(actor.world_origin)
 						confirmed_seq=maxi(confirmed_seq,int(packet.ack))
+					if not peer.acknowledge(packet):
+						quit(3)
+						return false
 	if latest[0].get("players",[]).size()<2 or latest[1].get("players",[]).size()<2:return false
 	# 用出生在队列前面的角色测试撞墙，避免后面的角色先撞上队友。
 	if warming:

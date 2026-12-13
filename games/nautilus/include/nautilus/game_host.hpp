@@ -3,6 +3,7 @@
 #include "gamekit/profession/profession.hpp"
 #include "nautilus/rules/config_document.hpp"
 #include "gamekit/simulation/clock.hpp"
+#include <functional>
 #include <memory>
 #include <map>
 #include <optional>
@@ -38,6 +39,9 @@ public:
     int32_t replay_asset(const Binding& binding,uint64_t serial,InstanceAddress address,std::string_view request)const;
     int32_t transact_asset(const Binding& binding,uint64_t sequence,uint64_t serial,std::string request,
         const asset::Request& command,bool& committed);
+    // 世界请求与资产请求共用玩家序号。仅新请求执行回调，换场仍按原地址记账。
+    int32_t transact_world(const Binding& binding,uint64_t serial,std::string request,
+        const std::function<bool()>& apply,bool& committed);
     bool post_motion(const Binding& binding,uint64_t sequence,input::Command command);
     int32_t dispatch_input(const Binding& binding,uint64_t sequence,input::Command command);
     const OrganizationManager& organizations()const noexcept{return *organizations_;}
@@ -157,6 +161,8 @@ private:
     bool valid_drop(uint64_t instance,const Drop& data)const;
     CharacterDomain detached_;
     OrganizationView organizations_=std::make_shared<const OrganizationManager>(organization_rules(root_));
+    int32_t transact_request(const Binding&,uint64_t serial,std::string request,AssetWriteScope scope,
+        const std::function<int32_t()>& apply,bool& committed);
     void record_changes(InstanceAddress address,std::vector<AssetChange> entries);
     std::optional<InstanceAddress> residence(uint64_t character)const noexcept;
     WorldDirectory directory_;

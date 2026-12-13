@@ -10,6 +10,7 @@ var opened:=false
 var measure:=false
 var rx_bytes:=0
 var tx_bytes:=0
+var _pending_frame:Dictionary={}
 
 func connect_world(host:String,port:int,ticket:String,key:String)->Error:
 	greeting=codec.login(ticket,key)
@@ -32,6 +33,7 @@ func send_candidate(_mid:String,_index:int,sdp:String)->void:
 	ws.send_text("ice\n"+sdp)
 
 func close()->void:
+	_pending_frame={}
 	if control:control.close()
 	if motion:motion.close()
 	control=null
@@ -42,6 +44,7 @@ func close()->void:
 	opened=false
 
 func poll()->bool:
+	if not pc or not control or not motion:return false
 	ws.poll()
 	if ws.get_ready_state()>=WebSocketPeer.STATE_CLOSING:return false
 	if ws.get_ready_state()==WebSocketPeer.STATE_OPEN and not greeting.is_empty():
@@ -56,25 +59,41 @@ func poll()->bool:
 		else:return false
 	pc.poll()
 	if pc.get_connection_state() in [WebRTCPeerConnection.STATE_FAILED,WebRTCPeerConnection.STATE_CLOSED]:return false
-	if control:control.poll()
-	if motion:motion.poll()
-	if control and control.get_ready_state()==WebRTCDataChannel.STATE_OPEN:opened=true
-	return not opened or control.get_ready_state()==WebRTCDataChannel.STATE_OPEN
+	control.poll()
+	motion.poll()
+	var control_state:=control.get_ready_state()
+	var motion_state:=motion.get_ready_state()
+	if control_state>=WebRTCDataChannel.STATE_CLOSING or motion_state>=WebRTCDataChannel.STATE_CLOSING:return false
+	opened=control_state==WebRTCDataChannel.STATE_OPEN and motion_state==WebRTCDataChannel.STATE_OPEN
+	return true
 
 func send(state:Dictionary,seq:int,kind:String,fields:Array,serial:int,fast:bool)->bool:
-	var channel:=motion if fast else control
+	return _write(motion if fast else control,codec.command(state,seq,kind,fields,serial))
+
+func _write(channel:WebRTCDataChannel,packet:PackedByteArray)->bool:
 	if not channel or channel.get_ready_state()!=WebRTCDataChannel.STATE_OPEN:return false
-	var packet:=codec.command(state,seq,kind,fields,serial)
 	if packet.is_empty() or channel.put_packet(packet)!=OK:return false
 	if measure:tx_bytes+=packet.size()
 	return true
 
 func receive(channel:WebRTCDataChannel)->Dictionary:
+	if not channel or (channel!=control and channel!=motion):return {"error":true}
 	var bytes:=channel.get_packet()
+	if channel.get_packet_error()!=OK:return {"error":true}
 	if measure:rx_bytes+=bytes.size()
-	var packet:Dictionary=codec.decode(bytes)
-	if packet.has("tick") and not packet.has("motion"):
-		var ack:=codec.acknowledge(packet.tick)
-		if channel!=control or control.put_packet(ack)!=OK:return {"error":true}
-		if measure:tx_bytes+=ack.size()
+	return _accept(codec.decode(bytes),channel==motion)
+
+func _accept(packet:Dictionary,fast:bool)->Dictionary:
+	# 空字典表示可靠分片尚未收齐，快速通道只允许完整运动包。
+	if packet.is_empty() and not fast:return packet
+	if packet.has("error") or not packet.has("tick") or packet.has("motion")!=fast:return {"error":true}
+	if not fast:
+		if not _pending_frame.is_empty():return {"error":true}
+		_pending_frame=packet
 	return packet
+
+func acknowledge(packet:Dictionary)->bool:
+	# 连接只允许一个待确认帧。换场前后 tick 可能相同，必须确认原收包对象。
+	if _pending_frame.is_empty() or not is_same(_pending_frame,packet):return false
+	_pending_frame={}
+	return _write(control,codec.acknowledge(packet.tick))

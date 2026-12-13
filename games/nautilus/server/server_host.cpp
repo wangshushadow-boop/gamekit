@@ -84,9 +84,19 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         else stats->event("调试命令 · "+reply["message"].as<std::string>());
         return YAML::Dump(reply);
     };
+    // 团队航行或星球合并可能同时改变多个连接的绑定。旧作用域的输入只允许查原回执。
+    auto refresh_binding=[&](InstanceConnection& c){
+        if(!c.player.binding.session)return;
+        const auto& next=world.online_players().at(c.player.binding.player_id);
+        if(next==c.player.binding)return;
+        const auto old_epoch=c.player.epoch;
+        c.player.rebind(next);
+        if(old_epoch==c.player.epoch)++c.player.epoch;
+        c.reset_after_travel();
+    };
     auto poll = [&] {
         const bool request=admin.poll();
-        harvest(request);
+        harvest(request||std::any_of(clients.begin(),clients.end(),[](auto& c){return !c.deferred_command.empty();}));
         if(auto socket=listener.accept()){
             if(clients.size()<64){
                 auto& client=clients.emplace_back(std::move(socket));
@@ -101,8 +111,10 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             checkpoint_scopes.insert(0);
         }
         std::erase_if(clients, [&](auto& c) {
+            refresh_binding(c);
             if(c.player.binding.session&&world.instance_busy(c.player.binding.address.instance_id))return false;
             auto waiting_for_target=[&](const net::Command& cmd){
+                if(cmd.operation()==net::Operation::D)return !world.idle();
                 const auto target=c.player.travel_target(world,cmd);
                 return target&&world.instance_busy(target->instance_id);
             };
@@ -111,6 +123,8 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                 const auto before=c.player.epoch;
                 const bool joining=!c.player.binding.session;
                 const auto ok=joining?c.player.join(world,c.rtc.ticket==codes[0],c.rtc.credential):c.player.receive(world,*cmd,fast);
+                const bool global=ok&&!joining&&cmd->operation()==net::Operation::D&&c.player.asset_committed;
+                if(global)refresh_binding(c);
                 const auto target=c.player.binding.address.instance_id;
                 if(stats){
                     const auto player=c.player.binding.player_id;
@@ -121,7 +135,10 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                     else if(c.player.asset_committed)stats->event("玩家 "+std::to_string(player)+" 资产命令 "+
                         net::EnumNameOperation(cmd->operation())+"，结果码 "+std::to_string(c.player.result));
                 }
-                if(ok&&joining&&c.player.binding.session){
+                if(global){
+                    c.next_operations_tick=0;
+                    checkpoint_scopes.insert(0);
+                }else if(ok&&joining&&c.player.binding.session){
                     checkpoint_scopes.insert(target);
                 }else if(c.player.epoch!=before){
                     checkpoint_scopes.insert(source);
@@ -134,7 +151,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                     if(checkpoint_scopes.empty())store.commit_simulation_assets(world);
                     else checkpoint_scopes.insert(target);
                 }
-                if(c.player.epoch!=before)c.reset_after_travel();
+                if(!global&&c.player.epoch!=before)c.reset_after_travel();
                 return ok;
             };
             auto poll_peer=[&]{
@@ -211,6 +228,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             if(!keep)c.rtc.signal->close();
             return !keep;
         });
+        if(checkpoint_scopes.contains(0))for(auto& c:clients)refresh_binding(c);
         if(!checkpoint_scopes.empty())store.checkpoint(world,{checkpoint_scopes.begin(),checkpoint_scopes.end()});
     };
     run_loop(poll,[&](Clock::time_point now){

@@ -22,6 +22,7 @@ struct InstanceConnection {
     Clock::time_point travel_deadline{};
     bool needs_map = true;
     uint64_t collision_revision = 0, rules_sent = 0;
+    uint64_t next_operations_tick=0;
     Interest interest;
     std::vector<nautilus_impact> pending_hits;
     std::vector<StampedActionResult> pending_actions;
@@ -31,7 +32,7 @@ struct InstanceConnection {
         pending_actions.clear();feedback_actor=feedback_tick=0;feedback_dropped=0;
     }
     void reset_after_travel(){
-        needs_map=true;interest={};pending_hits.clear();reset_action_feedback();rules_sent=0;
+        needs_map=true;interest={};pending_hits.clear();reset_action_feedback();rules_sent=0;next_operations_tick=0;
         frames.travel();
     }
 

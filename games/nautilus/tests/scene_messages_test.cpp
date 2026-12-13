@@ -110,4 +110,10 @@ int main(int argc,char** argv){
     world.collect_host(true);
     CHECK(send(Op::V,2,{1,int64_t(dest),0})&&peer.result==NAUTILUS_OK);
     CHECK(peer.binding.address!=previous.address);
+    // 未向玩家开放的菜单项不能直接执行，拒绝回执同样去重。
+    CHECK(send(Op::D,3,{999999},4)&&peer.asset_committed&&peer.result==NAUTILUS_DENIED);
+    CHECK(send(Op::D,4,{999999},4)&&!peer.asset_committed&&peer.result==NAUTILUS_DENIED);
+    CHECK(send(Op::D,5,{999998},4)&&!peer.asset_committed&&peer.result==NAUTILUS_STALE_REVISION);
+    CHECK(!send(Op::D,6,{1},5,true));
+    CHECK(!send(Op::D,7,{-1},5));
 }

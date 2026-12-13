@@ -1,5 +1,6 @@
 #include "player_session.hpp"
 #include "protocol.hpp"
+#include "operations/catalog.hpp"
 #include <openssl/sha.h>
 #include <array>
 
@@ -63,7 +64,7 @@ bool PlayerSession::receive(GameHost& world,const net::Command& cmd,bool fast){
     auto arg=[&](unsigned i){return args->Get(i);};
     if(const auto serial=cmd.asset_serial()){
         const auto decoded=decode_asset(cmd);
-        if(!decoded)return false;
+        if(!decoded&&kind!=net::Operation::D)return false;
         std::string request=op;
         if(args)for(auto v:*args)request+=" "+std::to_string(v);
         if(!current||seq<=reliable_seq){
@@ -72,7 +73,14 @@ bool PlayerSession::receive(GameHost& world,const net::Command& cmd,bool fast){
             return true;
         }
         reliable_seq=seq;
-        result=world.transact_asset(binding,++applied,serial,std::move(request),*decoded,asset_committed);
+        if(kind==net::Operation::D){
+            if(!n||std::any_of(args->begin(),args->end(),[](auto value){return value<0;}))return false;
+            const std::vector<uint64_t> selection(args->begin(),args->end());
+            const auto actor=binding;
+            result=world.transact_world(actor,serial,std::move(request),[&]{
+                return execute_operation(world,actor,serial,selection);
+            },asset_committed);
+        }else result=world.transact_asset(binding,++applied,serial,std::move(request),*decoded,asset_committed);
         asset_reply={serial,seq,result};
         return true;
     }

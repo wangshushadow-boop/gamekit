@@ -1,6 +1,7 @@
 // 请求序号和资产流水号独立。场景地址阻止跨场景的迟到输入。
 namespace nautilus.net;
-enum Operation:ubyte { Invalid, I, A, X, S, V, K, W, E, U, M, P, G, F, C, B, R, J, O, L }
+// D 使用服务器按玩家投影的世界操作参数，同资产请求共用持久序号。
+enum Operation:ubyte { Invalid, I, A, X, S, V, K, W, E, U, M, P, G, F, C, B, R, J, O, L, D }
 table Login { ticket:string (required); credential:string (required); }
 struct Scope { universe:ulong; instance:ulong; epoch:ulong; }
 table Command {

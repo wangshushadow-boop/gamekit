@@ -13,7 +13,7 @@
 namespace nautilus::lan {
 // 资产请求信封和首次快照使用同一份协议目录。
 inline constexpr auto asset_commands=std::to_array<std::string_view>({
-    "K","W","E","U","M","P","G","F","C","B","R","J","O","L"
+    "K","W","E","U","M","P","G","F","C","B","R","J","O","L","D"
 });
 inline constexpr auto world_asset_actions=std::to_array<uint32_t>({
     NAUTILUS_INTERACT,NAUTILUS_PLANT,NAUTILUS_BUY_BERRY,NAUTILUS_SELL_BERRY,NAUTILUS_BUY_SEED,

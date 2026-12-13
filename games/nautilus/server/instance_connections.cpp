@@ -1,16 +1,28 @@
 #include "instance_connections.hpp"
+#include "operations/catalog.hpp"
 #include "nautilus/ecs/world/cartesian_scene.hpp"
 #include "live_rules.hpp"
 #include "protocol.hpp"
 
 namespace nautilus::lan {
 namespace {
-void write_session(Projection& out,const InstanceConnection& p,const GameHost& universe){
+void write_session(Projection& out,InstanceConnection& p,const GameHost& universe){
     const auto address=p.player.binding.address;
     out.field("planet_id",universe.directory().mounts().at(address.instance_id).planet_id);out.field("universe_id",address.universe_id);out.field("instance_id",address.instance_id);
     out.field("scene_id",universe.directory().instances().at(address.instance_id).scene_id);out.field("epoch",p.player.epoch);
     out.field("scene_kind",universe.directory().kind(address.instance_id));
     out.field("reliable_ack",p.player.reliable_seq);
+    const auto tick=universe.instance_view(address.instance_id).tick();
+    if(universe.idle()&&(p.needs_map||tick>=p.next_operations_tick)){
+        p.next_operations_tick=tick+10;
+        const auto menu=operations(universe,p.player.binding);
+        out.rows("operations",menu,[&](const Operation& op){
+            out.map([&]{
+                out.field("group",op.group);out.field("title",op.title);out.field("detail",op.detail);
+                out.list("args",op.args);out.field("confirm",op.confirm);
+            });
+        });
+    }
     if(p.needs_map){
         out.list("asset_commands",asset_commands);
         out.list("world_asset_actions",world_asset_actions);
