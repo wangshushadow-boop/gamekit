@@ -47,7 +47,7 @@ flowchart TB
 
 ## 混合式 ECS
 
-**现有基础。** [EntityRegistry](../include/nautilus/ecs/world/entities.hpp) 在世界范围登记运行编号、种类和所属实例。[ActorWorld](../include/nautilus/ecs/world/actor_world.hpp) 在场景内按 [ActorRuntime](../include/nautilus/ecs/components/actor_runtime.hpp) 连续行存储角色，`each<C...>` 从行中选出具备所需组件的对象。[ActorSimulation](../ecs/systems/actor_simulation.cpp) 编排角色阶段，[CharacterDomain](../include/nautilus/ecs/world/character_domain.hpp) 管理角色相关数据。这条路径已应用于现有角色，M01–M30 的业务拆分留到 B 阶段。
+**现有基础。** [EntityRegistry](../include/nautilus/ecs/world/entities.hpp) 在世界范围登记运行编号、种类和所属实例。[ActorWorld](../include/nautilus/ecs/world/actor_world.hpp) 在场景内按 [ActorRuntime](../include/nautilus/ecs/components/actor_runtime.hpp) 连续行存储角色，`each<C...>` 从行中选出具备所需组件的对象。[ActorSimulation](../ecs/systems/actor_simulation.cpp) 编排角色阶段，[CharacterDomain](../include/nautilus/ecs/world/character_domain.hpp) 管理角色相关数据。角色模拟沿用这条路径。M01–M30 按[业务目录](#目标业务目录)组织，跨实例写入由宿主统一协调。
 
 - 装配时用 `ActorRequirements` 指定必需组件。在 `each`、`visit_at` 和角色固定步中只借用组件内容。用 [ActorChanges](../include/nautilus/ecs/world/actor_changes.hpp) 按实体编号排队增删，解锁后校验整批和结构版本。控制权或表结构已变化时重新查询、重新规划。重生队列按编号交给生命周期系统逐个提交。
 - 静态注册表按阶段串行执行。[SystemAccess](../include/nautilus/ecs/systems/system_access.hpp) 在编译期检查同阶段声明的读写集合。它不分析函数体，新增系统需同步更新声明和时序测试。运动采样和结果按本步、表版本、槽位与编号交接，全部运动完成后才能消费接触结果。
@@ -122,6 +122,7 @@ games/nautilus/
 │   ├── systems/                # 角色、战斗、设施、经济等系统
 │   └── world/                  # 角色域、场景实现和世界查询
 ├── src/
+│   ├── business/               # M01–M30 业务实现
 │   ├── nautilus_api.cpp        # C ABI 实现
 │   ├── host/                   # 绑定、命令、旅行与跨场景操作
 │   ├── scene/                  # 实例装配、消息与调度
@@ -138,7 +139,7 @@ games/nautilus/
 
 ## 运行目录
 
-下图是与混合式 ECS 有关的**目标落点**，只展开 Nautilus。保留现有 `ecs/` 实现目录。新增业务规则按[目标业务目录](#目标业务目录)归档，运行层按组件和系统组织，无需镜像 30 套目录。
+下图只展开 Nautilus 的混合式 ECS 与业务代码。新增业务规则按[目标业务目录](#目标业务目录)归档，运行层按组件和系统组织，无需镜像 30 套目录。
 
 ```text
 games/nautilus/
@@ -229,7 +230,7 @@ games/nautilus/
 
 ### 现有代码如何迁移
 
-| 当前落点 | 保留在原层 | 逐步归入业务目录 |
+| 当前落点 | 保留在原层 | 业务目录的职责 |
 | --- | --- | --- |
 | [宿主](../src/host/)与[场景](../src/scene/) | 应用入口、执行顺序、写权限和多方提交 | M01 的目录规则、M02 的分线和旅行规则。场景管理器执行交接，不另存一份驻留关系 |
 | [角色与系统](../ecs/) | 运行实体、组件存储、固定步编排和查询适配 | 按状态归属拆出 M03–M06、M08–M12、M17、M18 等规则。系统从模块取得结果后在唯一写入点应用 |
@@ -237,7 +238,7 @@ games/nautilus/
 | [规则](../rules/)与[配置](../config/README.md) | YAML 解析、继承、跨文件引用和整套规则发布 | 模块持有本域的类型约束与运行时校验。业务目录调整不要求同步移动 YAML |
 | [协议](../network/game.fbs)、[服务端](../server/)与[持久化](../src/persistence/) | 编解码、认证、投影、存储和恢复编排 | 模块提供可保存的状态值与恢复校验。交易资格、任务结果与奖励归属放回相应业务 |
 
-每次迁移一条可验证的操作。切换调用方、构建清单和测试后移除原实现，避免在旧系统和新目录同时修改同一份状态。
+[WorldServices](../include/nautilus/world_services.hpp) 由单个 GameHost 持有。[业务快照](../src/host/world_services.cpp)随完整世界或增量保存。恢复先重建目录、驻留与业务引用，再恢复本地控制，避免在业务检查点读取前触发登录交接。涉及场景和目录的跨域提交由宿主标记共同检查点。后续迁移仍按操作切换调用、构建清单和测试，避免两处同时写入同一份状态。
 
 ## 业务依赖图
 
@@ -544,10 +545,7 @@ flowchart TD
 
 ### 实现顺序
 
-1. **迁移单实例规则。** 先以 M04 运动验证组件查询、全员移动后再判定接触、预测共用规则。再以 M10 领取成品验证设施实体与业务队列、库存的交接。切换前后对照存档、回执和可见结果。
-2. **扩展多方提交。** 用 M15 购星和 M24 交易检验多对象写入。现有[认领与迁居](../rules/game_rules.cpp)不含购星付款。先覆盖多份资产、目录和回执的恢复与发布，再开放入口。
-3. **扩展成组交接。** 先验证 M07 整船跨实例，再接入 M20 的合并计划。重点检查写权限、唯一去向和中断恢复。
-4. **验证长周期进度。** M19 跨场景事件和 M30 离线补算都要在重连、重启和重复请求下得到一致结果。具体判据见[玩家场景与验收](business-modules.md#玩家场景与验收)。
+执行顺序与结果见[开发路线](roadmap.md)。业务规则和组合按批在 [tests/business/](../tests/business/) 验证，开放范围见[当前可验证的范围](business-modules.md#当前可验证的范围)。进入全游戏验收时按[玩家场景与验收](business-modules.md#玩家场景与验收)复核跨端操作、故障恢复与长期运行。
 
 ### 验收入口
 
