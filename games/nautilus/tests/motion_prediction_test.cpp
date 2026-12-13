@@ -1,4 +1,5 @@
 #include "building_ids.hpp"
+#include "character_checks.hpp"
 #include "nautilus/surface/spatial_rules.hpp"
 #include "local_game.hpp"
 #include "nautilus/ecs/systems/actor_simulation.hpp"
@@ -148,6 +149,24 @@ int main(int argc,char** argv){
     LocalGame g(argv[1],42);
     g.grant_starter_items();
     Comparison c(g,argv[1]);
+    // 同一采集请求反复校正、重放，只能得到待确认回执，不得改变权威资产。
+    const auto original=g.capture_player();
+    const auto version=g->inventory_revision();
+    const auto initial=g->player_view(c.session,false)->actor_simulation;
+    c.sync_colliders();
+    for(int i=0;i<2;++i){
+        check(nautilus_motion_scene_actor_input(c.scene.get(),{},{},0,NAUTILUS_GATHER_WOOD,0,0,1)==NAUTILUS_OK,"predict gathering");
+        nautilus_motion_state body{};
+        nautilus_actor_combat_frame combat{};
+        check(nautilus_motion_scene_actor_step(c.scene.get(),&body,&combat)==NAUTILUS_OK,"replay gathering");
+        nautilus_action_result result{};
+        uint32_t count=0;
+        check(nautilus_motion_scene_actor_results(c.scene.get(),&result,1,&count)==NAUTILUS_OK&&count==1&&
+            result.command==NAUTILUS_GATHER_WOOD&&result.decision==NAUTILUS_ACTION_PENDING,"prediction awaits authority");
+        test::same_assets(original,g.capture_player());
+        check(g->inventory_revision()==version&&g->player_view(c.session,false)->actor_simulation==initial,"unchanged authority");
+        c.restore();
+    }
     // 真实 LocalGame 接收按键并推进完整动作系统；预测从初始权威状态起独立累计，不逐步校正。
     c.walk({1,0,0},15);
     for(int i=0;i<5;++i)c.step({0,0,-1},{0,0,-1},NAUTILUS_INPUT_SPRINT,0);
