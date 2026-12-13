@@ -1,8 +1,8 @@
 # Nautilus 业务重构路线（临时）
 
-> **E0 已完成，下一阶段为 E1。** 本文仅用于本轮排期、分工和验收。G4 通过后，将仍有效的设计决策归入对应正式文档，保留验收记录，移除本临时文件。
+> **E0–E4 已通过本地验收，B01–B11 尚未开始。** 本文仅用于本轮排期、分工和验收。G4 通过后，将仍有效的设计决策归入对应正式文档，保留验收记录，移除本临时文件。
 
-按 **E0–E4 混合式 ECS 基础 → B01–B11 业务集成 → G1–G4 全游戏验收** 推进。表中的交付与通过条件均为计划。目录和运行约束查[整体架构](architecture.md#混合式-ecs)，直接上游和写入权限查[业务职责表](business-modules.md#职责与依赖)，玩法范围查[游戏设计](game-design.md#十项核心需求)。
+按 **E0–E4 混合式 ECS 基础 → B01–B11 业务集成 → G1–G4 全游戏验收** 推进。E 阶段结果见[本地验收](#e-阶段本地验收)，B 和 G 阶段为后续计划。目录和运行约束查[整体架构](architecture.md#混合式-ecs)，直接上游和写入权限查[业务职责表](business-modules.md#职责与依赖)，玩法范围查[游戏设计](game-design.md#十项核心需求)。
 
 ## 执行约定
 
@@ -34,7 +34,47 @@
 
 E0 与 E4 使用同一机器和 Release 配置，各跑三轮，比较每轮 p95 的中位数。固定步取 `nautilus_performance_benchmark data` 的 500 NPC、p6 模式，每轮预热 50 步、记录 150 步。场景压测用 `nautilus_scene_stress data 2 16 150 2 0 1`，两个实例各 16 人，两个工作线程，启用 Jolt。G4 沿用上述负载，另以相同人数连续运行 30 分钟并复核迁移。暂定预算为固定步 p95 不超过 20 毫秒，单项相对基线增加超过 15% 且绝对增加超过 0.1 毫秒时须复测定位。长跑须无错绑、资产漂移和持续的内存增长。预算用于本机回归，不代表线上容量。
 
-E0 基线取自 `e4ce8cb`，WSL2、GCC 13.3、Core Ultra 9 285K，使用本地 Jolt 和联机 SDK。执行 `cmake --preset release -B "$B/release" -DGAMEKIT_BUILD_PHYSICS=ON -DNAUTILUS_BUILD_SERVER=ON`、`cmake --build "$B/release" -j12`、`ctest --test-dir "$B/release" -j5 -R '^nautilus[.]' --output-on-failure`，其中 `B` 为隔离构建根目录。43/43 项通过。按上述负载，固定步 p95 中位数 2.992 毫秒，双场景 2.352 毫秒，每轮验证 4,800 次输入确认和 64 次迁移。
+E0 基线取自 `e4ce8cb`，WSL2、GCC 13.3、Core Ultra 9 285K，使用本地 Jolt 和联机 SDK。设置 `CMAKE_PREFIX_PATH="$PWD/build/deps/linux/jolt:$PWD/build/deps/linux/sdk"` 并导出，使用下方的 SDK 路径。执行 `cmake --preset release -B "$B/release" -DGAMEKIT_BUILD_PHYSICS=ON -DNAUTILUS_BUILD_SERVER=ON`、`cmake --build "$B/release" -j12`、`ctest --test-dir "$B/release" -j5 -R '^nautilus[.]' --output-on-failure`，其中 `B` 为隔离构建根目录。43/43 项通过。按上述负载，固定步 p95 中位数 2.992 毫秒，双场景 2.352 毫秒，每轮验证 4,800 次输入确认和 64 次迁移。
+
+### E 阶段本地验收
+
+E1–E3 各由三位 Agent 按表分工，主 Agent 统一接线、审查和复跑。各阶段使用上面的 Release 构建。E1–E3 筛选 Nautilus 用例，E4 去掉 `-R`，运行该配置的全部 CTest。
+
+| 阶段 | 本地提交 | 通过结果 | 验收重点 |
+| --- | --- | --- | --- |
+| E0 | `a2a2270` | 43/43 | 建立改造前的角色、旅行、资产及性能基线 |
+| E1 | `1aed46c` | 45/45 | 缺件拒绝、查询期间结构稳定、旧编号失效、候选登记失败无残留 |
+| E2 | `5304c5d` | 46/46 | 固定步次序、错峰与补算、控制权轮换、阶段读写冲突、全员运动后判定接触 |
+| E3 | `55b448d` | 47/47 | 多实例写权限、目标装配失败后源会话可继续使用、损坏快照拒绝、恢复后索引重建 |
+| E4 | `51f0c6a` | 183/183 | 本地预测反复校正与采集重放仅返回待确认，权威资产不变。旅行后旧输入失效，SQLite 重启后角色与随身物品唯一 |
+
+另用本地 FlatBuffers、Python WebRTC 依赖及现有姿态数据，在仓库根目录执行以下两项回环验证。两项均通过，覆盖真实会话的旅行、重连和可见性投影。未执行跨引擎联调、G4 长跑和远程 CI。
+
+```bash
+N="$B/release/games/nautilus"
+export PATH="$PWD/build/deps/linux/sdk/bin:$PATH"
+export LD_LIBRARY_PATH="$PWD/build/deps/linux/sdk/lib:$PWD/build/deps/linux/jolt/lib:${LD_LIBRARY_PATH:-}"
+export PYTHONPATH="$PWD/build/deps/linux/py"
+for mode in --roundtrip --projection; do
+    python3 -B games/nautilus/tests/lan_test.py "$N/nautilus_server" "$N/data" "$PWD/build/godot/lan-poses.txt" "$mode"
+done
+```
+
+| 同负载三轮 p95，单位为毫秒 | E0 中位数 | E4 三轮 | E4 中位数 | 变化 |
+| --- | ---: | --- | ---: | ---: |
+| 500 NPC 固定步 | 2.992 | 2.703、2.828、2.870 | 2.828 | −5.5% |
+| 双实例、32 人 | 2.352 | 2.026、2.747、2.716 | 2.716 | +15.5% |
+
+固定步的空间查询、候选数、AI 决策及感知次数与基线一致。双实例每轮完成 300 次调度、4,800 次输入确认、64 次迁移。双实例 p95 触发复测，单独再跑五轮的中位数为 2.705 毫秒。
+
+**复测定位。** 从本地 Git 导出 `e4ce8cb` 到独立临时目录，用相同配置和编译器构建 `nautilus_scene_stress`。两版共用相同数据，每轮各运行一次，次轮颠倒顺序，取三轮 p95 中位数。
+
+| 对照方式 | 原版 | 重构版 | 差异 |
+| --- | ---: | ---: | ---: |
+| 原压测程序，最多等待 500 微秒后轮询 | 2.325 ms | 2.365 ms | +1.7% |
+| 临时对照，仅将调度后循环的 `collect(false)` 换为 `collect(true)` | 2.417 ms | 2.553 ms | +5.6% |
+
+场景计时从投递输入前持续到主线程收取结果，包含唤醒与等待。两种同机交替对照都没有重现首轮的增幅，现有数据不足以把差异归因于轮询或某个系统。固定步满足 20 毫秒预算。保留双场景尾延迟为 G4 长跑的复核项。临时对照未改变仓库中的测试或调度行为。
 
 ## B01–B11 业务集成
 
