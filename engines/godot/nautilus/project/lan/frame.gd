@@ -78,6 +78,10 @@ func apply(packet:Dictionary)->bool:
 	if packet.has("map"):
 		var map:Dictionary=packet.map
 		var same_world:bool=not terrain.is_empty() and int(state.get("instance_id",-1))==int(packet.instance_id) and int(state.get("scene_epoch",-1))==int(packet.epoch)
+		# 地形渲染和预测碰撞必须使用同一版地表，旧版本不允许覆盖当前实例。
+		if not map.has_all(["gravity","collision_revision","width","height","terrain"]):return false
+		if same_world and int(map.collision_revision)<int(state.collision_revision):return false
+		if int(map.width)<=0 or int(map.height)<=0 or map.terrain.size()!=int(map.width)*int(map.height):return false
 		if not same_world:
 			actor_cache.clear()
 			collider_ticks.clear()
@@ -85,11 +89,11 @@ func apply(packet:Dictionary)->bool:
 			remote_tracks.clear()
 			timeline=preload("motion_timeline.gd").new()
 			actions=preload("action_playback.gd").new()
-		if not map.has("gravity") or not timeline.configure(map,same_world,rules.directory.get_current_dir(),rules.revision):return false
+		if not timeline.configure(map,same_world,rules.directory.get_current_dir(),rules.revision):return false
 		terrain=catalog.terrain()
 		terrain.width=int(map.width)
 		terrain.height=int(map.height)
-		if map.terrain.size()!=terrain.width*terrain.height:return false
+		state.collision_revision=int(map.collision_revision)
 		var heights:=PackedFloat32Array()
 		var surfaces:=PackedInt32Array()
 		for sample in map.terrain:
@@ -143,6 +147,7 @@ func apply(packet:Dictionary)->bool:
 	for old in state.actors:previous[old.id]=old
 	state.actors=actors
 	state.combat_actors=combat_cache
+	if actors.is_empty() or actors[0].id!=int(packet["self"]) or not combat_cache.has(actors[0].id):return false
 	var local:Dictionary=actors[0]
 	var before:Dictionary=previous.get(local.id,local)
 	state.combat_actors[local.id].walk_direction=local_walk_direction(before.p,local.p,local.f)

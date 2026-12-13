@@ -1,5 +1,6 @@
 #pragma once
-#include "nautilus/surface/spatial_rules.hpp"
+#include "nautilus/surface/motion_rules.hpp"
+#include "nautilus/ecs/components/actor_runtime.hpp"
 #include "nautilus/surface/planet_motion.hpp"
 #include "nautilus/ecs/world/world_query.hpp"
 #include "nautilus/planet_geometry.hpp"
@@ -69,8 +70,8 @@ public:
         for(const auto& row:rows){const auto h=building_height(row.radius);building_shapes_.push_back({row.p,row.radius,h});building_ids_.push_back(add(row.p,row.radius,h));}
         building_rows_.assign(rows.begin(),rows.end());
     }
-    bool step(MotionBodyState& state,bool& air_jump_ready,double body_radius,double body_height,Vec3 delta,double dt,
-              bool integrate_gravity,double gravity,std::span<const nautilus_motion_collider> actors){
+    bool step(ActorRuntime& state,BodyProfile body,Vec3 delta,double dt,
+              const Config& config,std::span<const nautilus_motion_collider> actors){
         // 临时角色碰撞体的生命周期仅限本次扫掠，绝不加入权威角色状态。
         struct TemporaryBodies {
             gamekit::physics::World& world;
@@ -80,16 +81,16 @@ public:
         // 两端在同一窄相邻域筛选并排序，服务端空间哈希只负责宽相候选。
         nearby_.clear();
         for(const auto& a:actors){
-            if(a.mode==NAUTILUS_REST)continue;
+            if(a.id==state.id||a.mode==NAUTILUS_REST)continue;
             const Vec3 offset{a.up.x-state.pose.p.x,a.up.y-state.pose.p.y,a.up.z-state.pose.p.z};
-            const double reach=std::sqrt(dot(delta,delta))+body_radius+a.radius+.5;
+            const double reach=surface_sweep_range(delta,body.radius,a.radius);
             if(dot(offset,offset)*radius_*radius_<=reach*reach)nearby_.push_back(a);
         }
         auto key=[](const auto& a){return std::tuple{a.base.x,a.base.y,a.base.z,a.up.x,a.up.y,a.up.z,a.radius,a.height};};
         std::sort(nearby_.begin(),nearby_.end(),[&](const auto& a,const auto& b){return key(a)<key(b);});
         bodies.ids.reserve(nearby_.size());
         for(const auto& a:nearby_)bodies.ids.push_back(add_cylinder(a.base,a.up,a.radius,a.height));
-        return step_planet_motion(*world,state,air_jump_ready,body_radius,body_height,delta,dt,integrate_gravity,radius_,gravity,
+        return step_planet_motion(*world,state,state.jump_motion.air_jump_ready_,body.radius,body.height,delta,dt,true,radius_,config.gravity,
                           [this](Vec3 up){return height(up);});
     }
     void optimize(){world->optimize();}

@@ -23,8 +23,7 @@ MovementSystem::PlayerMotion SurfaceScene::ground_motion(std::span<const nautilu
             scene->buildings(rows);
             revision=spatial_system_.obstacle_revision();
         }
-        return scene->step(actor,actor.jump_motion.air_jump_ready_,body.radius,body.height,delta,dt,
-                    true,config_.gravity,nearby);
+        return scene->step(actor,body,delta,dt,config_,nearby);
     };
 }
 }

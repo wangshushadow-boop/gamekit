@@ -127,15 +127,15 @@ public:
 };
 }
 struct nautilus_motion_scene {
-    double radius,gravity;
+    double radius;
     PlanetCollisionScene collision;
     std::vector<nautilus_motion_collider> actors;
     std::vector<nautilus_motion_obstacle> resources;
     std::vector<uint8_t> cooldowns;
     std::unique_ptr<SurfaceRuleBundle> rules;
     std::unique_ptr<SurfaceActorPrediction> prediction;
-    nautilus_motion_scene(double r,double g,std::span<const nautilus_terrain_sample> samples,uint32_t capacity)
-        :radius(r),gravity(g),collision(r,samples,capacity){}
+    nautilus_motion_scene(double r,std::span<const nautilus_terrain_sample> samples,uint32_t capacity)
+        :radius(r),collision(r,samples,capacity){}
 };
 namespace {
 bool finite(Vec3 p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z);}
@@ -164,7 +164,7 @@ nautilus_error nautilus_motion_scene_create(double radius,double gravity,
         std::unordered_set<EntityId> ids;
         for(uint32_t i=0;i<nr;++i)
             if(!resources[i].id||resources[i].id>max_entity_id||!ids.insert(resources[i].id).second)return NAUTILUS_INVALID_ARGUMENT;
-        auto s=std::make_unique<nautilus_motion_scene>(radius,gravity,std::span<const nautilus_terrain_sample>(terrain,count),ns+nr+4096);
+        auto s=std::make_unique<nautilus_motion_scene>(radius,std::span<const nautilus_terrain_sample>(terrain,count),ns+nr+4096);
         for(uint32_t i=0;i<ns;++i)s->collision.add_scenery(scenery[i]);
         if(nr)s->resources.assign(resources,resources+nr);
         s->cooldowns.assign(nr,1); // 未收到同 tick 资源事实前不预测采集
@@ -201,7 +201,6 @@ nautilus_error nautilus_motion_scene_load_rules(nautilus_motion_scene* scene,con
         ConfigScope scope(path,documents);
         auto next=std::make_unique<SurfaceRuleBundle>(path,scene->radius,revision);
         scene->prediction.reset();
-        scene->gravity=next->config.gravity;
         scene->rules=std::move(next);
         return NAUTILUS_OK;
     }catch(...){return NAUTILUS_CONFIG_ERROR;}
@@ -262,20 +261,20 @@ nautilus_error nautilus_motion_scene_actor_step(nautilus_motion_scene* scene,
         const ActorMotionPort motion_port{scene,
                 [](void* u,const ActorRuntime& actor){
                     const auto& s=*static_cast<nautilus_motion_scene*>(u);
-                    return ActorMotionFacts{s.prediction->core.facts().movement_speed_mps,motion_surface_scale(s.collision.surface(actor.pose.p))};
+                    return surface_motion_facts(s.collision,actor.pose.p,s.prediction->core.facts().movement_speed_mps);
                 },
                 [](void* u,Pose direction,double speed){
                     const auto& s=*static_cast<nautilus_motion_scene*>(u);
-                    return motion_ground_speed(direction,speed,s.radius,s.gravity,[&](Vec3 up){return s.collision.height(up);});
+                    return surface_ground_speed(s.prediction->rules.config,s.collision,direction,speed);
                 },
                 [](void* u,ActorRuntime& actor,const MotionStep& motion,double dt){
                     using namespace business::simulation::motion;
                     const CollisionFacts facts{u,[](void* user,ActorRuntime& a,const MotionStep& step,double seconds){
                         auto& s=*static_cast<nautilus_motion_scene*>(user);
                         const auto& rules=s.prediction->rules;
-                        const auto body=rules.geometry.body(a.profile.appearance);
-                        return s.collision.step(a,a.jump_motion.air_jump_ready_,rules.config.player_radius_m,body.height,
-                            step.delta,seconds,true,s.gravity,s.actors);
+                        const auto kind=a.profile.appearance;
+                        const auto body=surface_body_profile(rules.config,kind,rules.geometry.body(kind));
+                        return s.collision.step(a,body,step.delta,seconds,rules.config,s.actors);
                     }};
                     return submit_motion(actor,motion,dt,facts);
                 }

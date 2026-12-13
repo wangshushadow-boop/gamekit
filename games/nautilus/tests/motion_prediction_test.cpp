@@ -4,6 +4,7 @@
 #include "local_game.hpp"
 #include "nautilus/ecs/systems/actor_simulation.hpp"
 #include "nautilus/planet_geometry.hpp"
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <memory>
@@ -24,6 +25,7 @@ struct Comparison {
     Vec3 foot{};
     double max_error=0,total_us=0;
     unsigned steps=0;
+    bool include_inactive=false;
     explicit Comparison(LocalGame& g,const std::filesystem::path& root,int warmup=15):game(g),cfg(g->movement_config()),session(g->primary_session()){
         game.enable_planet_physics();
         for(int i=0;i<warmup;++i)game.update(20);
@@ -65,11 +67,20 @@ struct Comparison {
         game->network_actors(actors,targets,&all);
         const auto self=game->player_motion(session)->id;
         for(size_t i=0;i<actors.size();++i){
+            // 完整快照含自身。重叠的休息者和自身都不能参与扫掠，顺序也不应影响结果。
+            if(include_inactive&&actors[i].id==self){
+                others.push_back(all[i]);
+                auto resting=all[i];
+                resting.id=max_entity_id;
+                resting.mode=NAUTILUS_REST;
+                others.push_back(resting);
+            }
             if(actors[i].id!=self&&actors[i].hp>0){
                 all[i].attackable=uint32_t(game->can_attack_actor(self,actors[i].id));
                 others.push_back(all[i]);
             }
         }
+        if(include_inactive&&steps%2)std::reverse(others.begin(),others.end());
         std::vector<uint8_t> cooldowns;
         for(const auto& row:game->resources())cooldowns.push_back(uint8_t(row.ready>0));
         check(nautilus_motion_scene_world(scene.get(),buildings.data(),uint32_t(buildings.size()),others.data(),uint32_t(others.size()),
@@ -92,13 +103,15 @@ struct Comparison {
         ++steps;
         const double error=dist(foot,a.foot);
         max_error=std::max(max_error,error);
-        if(error>.015||dist(a.state.f,predicted.f)>.004||
+        if(error>.015||dist(a.state.p,predicted.p)*cfg.radius>.015||dist(a.state.f,predicted.f)>.004||
+           std::abs(a.state.support_offset_m-predicted.support_offset_m)>.015||
            std::abs(a.state.height_m-predicted.height_m)>.015||
            std::abs(a.state.vertical_speed_mps-predicted.vertical_speed_mps)>.001||
            std::abs(a.state.jump_charge_s-predicted.jump_charge_s)>.00001||
            a.state.air_jump_ready!=predicted.air_jump_ready||a.state.air_jump_press!=predicted.air_jump_press){
             std::cerr<<"LocalGame vs C ABI step "<<steps<<" command "<<action<<" position error "<<error
                      <<" height "<<a.state.height_m<<"/"<<predicted.height_m
+                     <<" support "<<a.state.support_offset_m<<"/"<<predicted.support_offset_m
                      <<" velocity "<<a.state.vertical_speed_mps<<"/"<<predicted.vertical_speed_mps
                      <<" charge "<<a.state.jump_charge_s<<"/"<<predicted.jump_charge_s<<"\n";
             throw std::runtime_error("authoritative LocalGame/prediction mismatch");
@@ -271,6 +284,7 @@ int main(int argc,char** argv){
     check_building_collision(home,argv[1]);
     LocalGame multi(argv[1],42);
     Comparison m(multi,argv[1]);
+    m.include_inactive=true;
     const auto guest=multi.create_test_player(2);
     check(guest!=0,"join");
     m.idle(2);

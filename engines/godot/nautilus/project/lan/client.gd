@@ -479,6 +479,7 @@ func receive(packet:Dictionary)->void:
 	assets.acknowledge(packet)
 	if not local_space:motion_channel.merge(packet)
 	var previous:Array=frame.state.actors
+	var previous_collision:=int(frame.state.get("collision_revision",-1))
 	if not frame.apply(packet):
 		stop("场景配置不同，请使用同一版本")
 		return
@@ -506,7 +507,8 @@ func receive(packet:Dictionary)->void:
 				return
 		facilities.refresh_build_catalog(packet.map.build_catalog)
 	var state:Dictionary=frame.state
-	if baseline or client_rules.rebuild:
+	# 同一分线内改地也会刷新地形；保持相机，避免画面仍沿用旧地表。
+	if baseline or client_rules.rebuild or int(state.collision_revision)!=previous_collision:
 		view.show()
 		player_hud.show()
 		if player_hud.figures.is_empty() or client_rules.rebuild:player_hud.setup_preview(view.art)

@@ -51,16 +51,18 @@ std::optional<Pose> MovementSystem::player_spawn(std::span<const Pose> reserved)
 }
 bool MovementSystem::move_player(ActorRuntime& actor,Vec3 delta,double dt){
     std::vector<Collider> colliders;
-    const double radius=body_radius(actor.profile.appearance);
-    for(auto i:spatial_.actors_near(actor.pose.p,std::sqrt(dot(delta,delta))+radius+max_body_radius()+.5,actors_.size())){
+    const auto body=body_profile(actor.profile.appearance);
+    const double reach=surface_sweep_range(delta,body.radius,max_body_radius());
+    for(auto i:spatial_.actors_near(actor.pose.p,reach,actors_.size())){
         const auto& other=actors_[i];
         if(!other.id||other.id==actor.id||!other.present())continue;
         auto stats=characters_.get_snapshot(other.id);
         if(!stats||!stats.value.alive)continue;
         const auto frame=surface_actor_frame(other,config_.radius,planet_.height(other.pose.p));
-        colliders.push_back({frame.origin,frame.up,body_radius(other.profile.appearance),bodies_[other.profile.appearance].height,other.id,other.profile.appearance,other.behavior.mode,0});
+        const auto shape=body_profile(other.profile.appearance);
+        colliders.push_back({frame.origin,frame.up,shape.radius,shape.height,other.id,other.profile.appearance,other.behavior.mode,0});
     }
-    return player_motion_(actor,{radius,bodies_[actor.profile.appearance].height},delta,dt,colliders);
+    return player_motion_(actor,body,delta,dt,colliders);
 }
 bool MovementSystem::move_reference(ActorRuntime& actor,const MotionStep& motion,double dt){
     if(actor.detached())reference_vertical(actor,dt);
@@ -102,7 +104,7 @@ bool MovementSystem::water_at(Vec3 p)const{
     return motion_is_water_surface(planet_.surface(p));
 }
 double MovementSystem::ground_speed(Pose direction,double speed_mps)const noexcept{
-    return motion_ground_speed(direction,speed_mps,config_.radius,config_.gravity,[this](Vec3 p){return planet_.height(p);});
+    return surface_ground_speed(config_,planet_,direction,speed_mps);
 }
 void MovementSystem::reference_vertical(ActorRuntime& player,double dt){
     if(surface_vertical_speed(player)||surface_height(player)){
@@ -128,7 +130,7 @@ ActorMotionFacts MovementSystem::motion_facts(const ActorRuntime& player)const{
     double speed=value(characters_.get_snapshot(player.id)).effective_attributes.at("movement_speed_mps");
     // 无目标巡逻采用慢走，接敌恢复角色原有移速。
     if(player.ai.roam_tick&&!player.ai.target_id)speed=std::min(speed,1.8);
-    return {speed,motion_surface_scale(planet_.surface(player.pose.p))};
+    return surface_motion_facts(planet_,player.pose.p,speed);
 }
 MotionResult MovementSystem::submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt){
     if(actors_.find(actor.id)!=&actor||actor.profile.appearance>=bodies_.size())return MotionResult::rejected;

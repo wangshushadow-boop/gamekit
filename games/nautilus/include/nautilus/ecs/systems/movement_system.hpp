@@ -4,6 +4,7 @@
 #include "nautilus/ecs/systems/combat_geometry.hpp"
 #include "nautilus/ecs/systems/spatial_system.hpp"
 #include "nautilus/planet.hpp"
+#include "nautilus/surface/motion_rules.hpp"
 #include "gamekit/character/character_manager.hpp"
 namespace nautilus {
 enum class MotionResult;
@@ -18,7 +19,7 @@ public:
     ActorMotionPort simulation_port() noexcept;
     using Collider=nautilus_motion_collider;
     BodyProfile body_profile(unsigned kind) const noexcept {
-        return {body_radius(kind),bodies_[kind].height};
+        return surface_body_profile(config_,kind,bodies_[kind]);
     }
     using PlayerMotion=std::function<bool(ActorRuntime&,BodyProfile,Vec3,double,std::span<const Collider>)>;
     void set_player_motion(PlayerMotion motion){player_motion_=std::move(motion);}
@@ -36,7 +37,7 @@ private:
     MotionResult submit_motion(ActorRuntime& actor,const MotionStep& motion,double dt);
     void reference_vertical(ActorRuntime& actor,double dt);
     double body_radius(unsigned kind) const noexcept {
-        return kind==NAUTILUS_APPEARANCE_HUMAN?config_.player_radius_m:bodies_[kind].radius;
+        return body_profile(kind).radius;
     }
     // 物理后端按角色能力选择，不按网络身份；轻量动物仍使用参考移动器。
     bool uses_jolt(const ActorRuntime& actor)const noexcept{
