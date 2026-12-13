@@ -1,30 +1,19 @@
 import * as T from '../vendor/three.module.js';
 
 // 同一份 YAML 中的程序化占位装备由两个引擎分别构建；不创建私有美术资源库。
-const response=await fetch(new URL('./config/presentation/gear_visual.yaml',import.meta.url));
-if(!response.ok)throw Error('装备表现配置缺失');
-let definitions=JSON.parse((await response.text()).replace(/^\s*#.*$/gm,''));
-const attached=new Set();
-export function applyGearVisuals(next){
-    const triple=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
-    if(!Array.isArray(next)||next.length!==definitions.length)throw Error('装备外观数量无效');
-    for(const [i,row] of next.entries()){
-        const old=definitions[i];
-        if(row.visual!==old.visual||row.role!==old.role||row.anchor!==old.anchor||!Array.isArray(row.parts)||row.parts.length!==old.parts.length)
-            throw Error('装备标识、挂点和部件布局需与已载入模型一致');
-        for(const part of row.parts){
-            if(!triple(part.size_m)||part.size_m.some(v=>v<=0)||!triple(part.position_m)||!Number.isFinite(part.rotation_z_rad)||!/^#[0-9a-f]{6}$/i.test(part.color))
-                throw Error('装备尺寸、位置、角度或颜色无效');
-        }
-    }
-    definitions=next;
-    for(const ref of attached){
-        const pieces=ref.deref();
-        if(!pieces){attached.delete(ref);continue;}
-        pieces.forEach(({group},i)=>group.children.forEach((mesh,j)=>{
-            const part=next[i].parts[j];
-            mesh.scale.set(...part.size_m);mesh.position.set(...part.position_m);mesh.rotation.z=part.rotation_z_rad;mesh.material.color.set(part.color);
-        }));
+const response=await fetch(new URL('./config/presentation.yaml',import.meta.url));
+if(!response.ok)throw Error('表现配置缺失');
+const presentation=JSON.parse((await response.text()).replace(/^\s*#.*$/gm,''));
+const {assets,equipment:definitions}=presentation;
+// 模型和动画已按 assets 生成 art/catalog.json，装备部件直接从同一份配置创建。
+if(presentation.schema_version!==1||!assets?.bindings||!assets.scene_assets||!Array.isArray(definitions)||!definitions.length)
+    throw Error('表现配置版本或结构无效');
+const triple=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
+for(const row of definitions){
+    if(!row.visual||!row.anchor||!Array.isArray(row.parts)||!row.parts.length)throw Error('装备标识、挂点或部件无效');
+    for(const part of row.parts){
+        if(!triple(part.size_m)||part.size_m.some(v=>v<=0)||!triple(part.position_m)||!Number.isFinite(part.rotation_z_rad)||!/^#[0-9a-f]{6}$/i.test(part.color))
+            throw Error('装备尺寸、位置、角度或颜色无效');
     }
 }
 const box=new T.BoxGeometry(1,1,1);
@@ -62,7 +51,6 @@ export function attachTool(actor){
         }
         pieces.push({visual:row.visual,role:row.role,anchor,group});
     }
-    attached.add(new WeakRef(pieces));
     let previous=null;
     function update(visuals){
         const key=JSON.stringify(visuals);if(previous===key)return;previous=key;

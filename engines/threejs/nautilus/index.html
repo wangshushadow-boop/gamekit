@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nautilus · 螺屿</title><link rel="stylesheet" href="style.css"></head>
-<body><canvas id="world-canvas" aria-label="联机星球"></canvas>
+<body><canvas id="world-canvas" tabindex="-1" aria-label="联机星球"></canvas>
 <main class="online-panel">
 <form id="login"><h2>角色登录</h2>
 <label>角色名 <input id="character-name" required maxlength="64" autocomplete="username" placeholder="首次登录会创建角色"></label>
@@ -9,7 +9,8 @@
 <label>网页加入码 <input id="ticket" required minlength="32" maxlength="32" pattern="[a-fA-F0-9]{32}" autocomplete="off"></label>
 <button>登录并进入世界</button></form>
 <p id="status" role="status">请输入房主世界菜单中的网页加入码。</p>
-<section id="controls" hidden><p>WASD 移动 · 拖动环视 · 空格跳跃 · 1–4 换装</p>
+<section id="controls" hidden><p id="input-hint"></p>
+<button id="settings">按键设置</button>
 <button data-act="3">主手攻击</button><button data-act="1">互动</button><button data-act="10">采木</button><button data-act="11">采石</button>
 <button data-act="7">买种子</button><button data-act="6">卖浆果</button>
 <label class="routes">目的地 <select id="destinations"></select></label><button id="travel">前往</button>

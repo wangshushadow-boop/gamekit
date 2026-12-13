@@ -22,12 +22,9 @@ func _ready()->void:
 		push_error("战斗表现配置缺失或格式非法")
 		return
 	config=data
-	lines.clear()
-	var geometry_path:String="res://data/config/combat/geometry.yaml" if OS.has_feature("editor") else OS.get_executable_path().get_base_dir().path_join("data/config/combat/geometry.yaml")
-	for line in FileAccess.get_file_as_string(geometry_path).split("\n"):
-		if not line.strip_edges().begins_with("#"):lines.append(line)
-	var geometry:Variant=JSON.parse_string("\n".join(lines))
-	if not geometry is Dictionary:
+	var geometry_path:String="res://data/config/battle.yaml" if OS.has_feature("editor") else OS.get_executable_path().get_base_dir().path_join("data/config/battle.yaml")
+	var geometry:=NautilusBridge.new().battle_geometry(FileAccess.get_file_as_string(geometry_path))
+	if geometry.is_empty():
 		push_error("公共战斗几何配置缺失");config.clear();return
 	apply_geometry(geometry)
 	if not config.has("clip_contact_phases") or not config.clip_contact_phases is Dictionary:

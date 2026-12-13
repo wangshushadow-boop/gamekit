@@ -29,6 +29,12 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
             };
             await join();
             assert.match(await page.locator('#status').textContent(),/本实例 [1-9]/);
+            await page.keyboard.press('F10');
+            const settings=page.locator('#input-settings');
+            await settings.locator('[data-action="walk_forward"][data-slot="0"]').click();
+            await page.keyboard.press('KeyJ');
+            await settings.getByText('保存应用').click();
+            await page.waitForFunction(()=>document.querySelector('#input-hint').textContent.startsWith('J '));
             const home=await page.locator('#destinations').inputValue();
             const record=await purchase();
             const gold=async()=>Number((await page.locator('#status').textContent()).match(/金币 (\d+)/)[1]);
@@ -65,6 +71,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>/断开|超时/.test(document.querySelector('#status').textContent));
         assert(await page.locator('#login').isVisible());
         assert(await page.locator('#controls').isHidden());
+        assert.equal(await page.locator('#input-settings').count(),1);
         assert.deepEqual(errors,[]);
         console.log('Nautilus online-only entry smoke OK');
     }finally{await browser.close();}

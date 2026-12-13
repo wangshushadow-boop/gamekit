@@ -1,4 +1,4 @@
-# 仅表现参数；碰撞几何及接触相位统一由 data/config/combat/geometry.yaml 管理。
+# 仅表现参数；碰撞几何及接触相位统一由 data/config/battle.yaml 的 combat.geometry 节点 管理。
 {
   # 战斗调试默认关闭，运行中 F9 可切换｜true 在开局显示战斗调试图形，false 默认隐藏；游戏中按 F9 可切换。
   "debug_enabled": false,

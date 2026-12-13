@@ -39,7 +39,7 @@ export class InputBindings{
     }
     action(key){return Object.keys(this.current).find(a=>this.current[a].includes(key));}
     down(key,source){const action=this.action(key);if(action)this.held.set(source,action);return action;}
-    up(source){this.held.delete(source);}
+    up(source){const action=this.held.get(source);this.held.delete(source);return action;}
     pressed(action){return [...this.held.values()].includes(action);}
     clear(mouseOnly=false){if(!mouseOnly)this.held.clear();else for(const source of this.held.keys())if(source.startsWith('Mouse'))this.held.delete(source);}
     save(value){const next=validate(value,this.defaults);localStorage.setItem(this.storageKey,JSON.stringify(next));this.current=next;this.clear();}

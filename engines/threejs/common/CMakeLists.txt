@@ -143,3 +143,6 @@ target_link_options(economy PRIVATE --no-entry -fexceptions "-sMODULARIZE=1" "-s
 set_property(TARGET economy APPEND PROPERTY LINK_DEPENDS "${ECONOMY_DIR}/templates/example.yaml;${INVENTORY_DIR}/templates/bread.yaml")
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/rendering/art-loader.js" "${GAMEKIT_WEB_SITE_DIR}/common/rendering/art-loader.js" COPYONLY)
+foreach(file bindings.mjs settings.mjs)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/input/${file}" "${GAMEKIT_WEB_SITE_DIR}/common/input/${file}" COPYONLY)
+endforeach()

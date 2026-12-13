@@ -7,21 +7,16 @@ var can_edit_shared:=false
 var connected:=false
 var request:=0
 var requested_file:=""
-const WORLD_KEY="config/world/world.yaml"
+const WORLD_KEY="config/world.yaml"
 const WORLD="games/nautilus/"+WORLD_KEY
-const ACTIONS="games/nautilus/config/combat/actions.yaml"
-const WEAPONS="games/nautilus/config/combat/weapons.yaml"
-const GEOMETRY="games/nautilus/config/combat/geometry.yaml"
+const BATTLE="games/nautilus/config/battle.yaml"
 const INPUT="engines/godot/nautilus/project/input_behavior.yaml"
 const BINDINGS="engines/godot/nautilus/input_defaults.yaml"
 const FEEDBACK="engines/godot/nautilus/project/combat_feedback.yaml"
 const MOVEMENT="engines/godot/nautilus/project/movement_visual.yaml"
 const DATA=preload("res://ui/tuning_data.gd")
 const RENDER="engines/godot/nautilus/project/render_performance.yaml"
-const GEAR="games/nautilus/config/presentation/gear_visual.yaml"
-const COMBAT="modules/battle/combat/templates/example.yaml"
-const PRESENTATION="games/nautilus/config/presentation/catalog.yaml"
-const GRIP_FIELD="bindings.player.rig.grip_quaternion["
+const PRESENTATION="games/nautilus/config/presentation.yaml"
 const NumberDrag=preload("res://ui/number_drag.gd")
 const NEXT_HOME="user://nautilus-new-home-defaults.json"
 var base_overrides:Dictionary={}
@@ -146,14 +141,13 @@ func place_beside_game()->void:
 	game_scene.window_layout.track(self,"tuning")
 
 func is_game_config(path:String)->bool:
-	return path.begins_with("games/nautilus/config/") and not path.begins_with("games/nautilus/config/input/")
+	return path.begins_with("games/nautilus/config/") and path!="games/nautilus/config/input.yaml"
 
 func group_for(path:String)->String:
 	if path==WORLD:return "World"
 	if path in [INPUT,BINDINGS] or "/input" in path:return "输入配置"
 	if is_game_config(path):
-		return "游戏配置 / "+path.trim_prefix("games/nautilus/config/").get_base_dir()
-	if path==COMBAT:return "游戏配置 / combat"
+		return "游戏配置 / "+path.get_file().get_basename()
 	return "Godot 与装备表现"
 
 func register(path:String,source:String)->void:
@@ -164,11 +158,8 @@ func register(path:String,source:String)->void:
 func discover(dir:String,prefix:String)->void:
 	for name in DirAccess.get_files_at(dir):
 		var path:=prefix.path_join(name)
-		if is_game_config(path) and path!=GEAR and name.get_extension().to_lower() in ["yaml","yml"]:
+		if is_game_config(path) and name.ends_with(".yaml"):
 			register(path,dir.path_join(name))
-	for name in DirAccess.get_directories_at(dir):
-		if name.begins_with(".") or DirAccess.open(dir).is_link(name):continue
-		discover(dir.path_join(name),prefix.path_join(name))
 
 func build_catalog()->void:
 	if catalog.is_empty():
@@ -186,8 +177,6 @@ func build_catalog()->void:
 		register(MOVEMENT,"res://movement_visual.yaml")
 		register(FEEDBACK,"res://combat_feedback.yaml")
 		register(RENDER,"res://render_performance.yaml")
-		register(GEAR,"res://config/presentation/gear_visual.yaml")
-		register(COMBAT,game_scene.data_root().path_join("combat.yaml"))
 		discover(game_scene.data_root().path_join("config"),"games/nautilus/config")
 		var groups:Array=catalog.keys()
 		groups.sort()
@@ -232,13 +221,12 @@ func document(path:String)->Dictionary:
 		var written:=raw
 		var key:=native_path(path)
 		if not network_client:
-			raw=session_changes.get(path,base_overrides.get(key,raw)) if game_scene.ready_to_play else next_defaults(key==WORLD_KEY).get(key,raw)
+			raw=session_changes.get(path,base_overrides.get(key,raw)) if game_scene.ready_to_play else next_defaults().get(key,raw)
 		documents[path]=describe(shared_files.get(path,raw),written)
 		documents[path].defaults=written
 	return documents[path]
 
 func wire_path(path:String)->String:
-	if path==COMBAT:return "combat.yaml"
 	return path.trim_prefix("games/nautilus/") if is_game_config(path) else path.get_file()
 
 func sync_rules(values:Dictionary,is_owner:bool,ack:int,error:String)->bool:
@@ -274,12 +262,11 @@ func sync_rules(values:Dictionary,is_owner:bool,ack:int,error:String)->bool:
 			var applied:=true
 			var key:=native_path(path)
 			if not key.is_empty():
-				if key!="config/runtime/network_interest.yaml":
-					if not session_root:session_root=DATA.stage(game_scene.data_root(),overrides)
-					applied=session_root!=null and game_scene.game.apply_rules(session_root.get_current_dir(),key,false)==0
-					if not applied:status.text=game_scene.game.tuning_error()
-					if applied and path==GEOMETRY:game_scene.view.apply_combat_geometry(game_scene.bindings.parse(content))
-					if applied and key=="config/runtime/lod.yaml":game_scene.view.animation_budget.configure(game_scene.game.lod().animation)
+				if not session_root:session_root=DATA.stage(game_scene.data_root(),overrides)
+				applied=session_root!=null and game_scene.game.apply_rules(session_root.get_current_dir(),key,false)==0
+				if not applied:status.text=game_scene.game.tuning_error()
+				if applied and path==BATTLE:game_scene.view.apply_combat_geometry(game_scene.game.battle_geometry(content))
+				if applied and key=="config/runtime.yaml":game_scene.view.animation_budget.configure(game_scene.game.lod().animation)
 			else:
 				var template:Dictionary=game_scene.game.inspect_yaml(baseline)
 				var rows:Array=documents[path].rows
@@ -324,13 +311,41 @@ func clear_rules()->void:
 	can_edit_shared=false
 	if visible:filter_files(search.text)
 
+# 只改变一个数字或开关时传节点和值，服务端用已发布文档还原完整配置。
+func rule_packet(path:String,content:String)->String:
+	var key:=wire_path(path)
+	if native_path(path)!="" and shared_files.has(path):
+		var previous:Dictionary=game_scene.game.inspect_yaml(shared_files[path])
+		var next:Dictionary=game_scene.game.inspect_yaml(content)
+		var changed:Dictionary={}
+		if previous.has("rows") and next.has("rows") and previous.rows.size()==next.rows.size():
+			for index in next.rows.size():
+				var row:Dictionary=next.rows[index]
+				if row.path!=previous.rows[index].path:
+					changed.clear()
+					break
+				if row.value==previous.rows[index].value:continue
+				if not changed.is_empty():
+					changed.clear()
+					break
+				changed=row
+			if not changed.is_empty() and (str(changed.value).is_valid_float() or changed.value in ["true","false"]):
+				return key+"#"+changed.path+" "+str(changed.value).to_utf8_buffer().hex_encode()
+	if content.to_utf8_buffer().size()>98304:return ""
+	return key+" "+content.to_utf8_buffer().hex_encode()
+
 func send_next_file()->void:
 	if request or queued_files.is_empty() or not can_edit_shared:return
 	requested_file=queued_files.keys()[0]
 	var content:String=queued_files[requested_file]
 	queued_files.erase(requested_file)
+	var packet:=rule_packet(requested_file,content)
+	if packet.is_empty():
+		status.text="整份配置超过同步上限，请每次修改一个数值。"
+		send_next_file()
+		return
 	request=game_scene.sequence+1
-	game_scene.send("T",wire_path(requested_file)+" "+content.to_utf8_buffer().hex_encode())
+	game_scene.send("T",packet)
 
 func filter_files(text:String,field_index:int=-1)->void:
 	flush_edits()
@@ -369,7 +384,7 @@ func activate_file(index:int)->void:
 	var doc:=document(current)
 	save_button.disabled=project_root.is_empty() or doc.rows.is_empty() or (not game_scene.ready_to_play and current==MOVEMENT)
 	status.text="有效修改自动生效。「重置」恢复当前文件默认值，「写入」保存到项目。"
-	if current==PRESENTATION:status.text="模型尺寸、朝向和握点可在当前场景应用。导入新素材和烘焙动画需要构建资源。"
+	if current==PRESENTATION:status.text="模型尺寸、朝向、握点和装备外观可在当前场景应用。导入新素材和烘焙动画需要构建资源。"
 	if not game_scene.ready_to_play:status.text="在开始菜单应用业务配置，将用于新家园。"
 	if not search_rows.is_empty():status.text="按文件分组显示。重置和写入仅作用于上方选中的文件。右键字段名查看完整文件。"
 	if network_client:status.text=network_hint()
@@ -397,19 +412,13 @@ func native_path(path:String)->String:
 	var key:=wire_path(path)
 	return key if DATA.is_native_rule(key) else ""
 
-func definition_file(key:String)->bool:
-	return key.begins_with("config/items/definitions/") or key.begins_with("config/actors/characters/") or key.begins_with("config/items/equipment/")
-
-func prepare_start(overrides:Dictionary,applied:Dictionary={})->String:
-	# 保存生成、角色和物品定义的基线，项目重建后原存档仍能复原自己的星图和背包。
+func prepare_start(overrides:Dictionary)->String:
+	# 存档保留启动时使用的各大类数据。已生成星球的创建参数由原生存档独立记录。
 	overrides=overrides.duplicate()
 	var base:String=game_scene.data_root()
-	for key:String in [WORLD_KEY,"config/world/universe.yaml","config/world/spawns.yaml"]:
-		if not overrides.has(key):overrides[key]=FileAccess.get_file_as_string(base.path_join(key))
-	for folder:String in ["config/world/planet","config/items/definitions","config/items/equipment","config/actors/characters"]:
-		for name in DirAccess.get_files_at(base.path_join(folder)):
-			var key:=folder.path_join(name)
-			if name.ends_with(".yaml") and not overrides.has(key):overrides[key]=FileAccess.get_file_as_string(base.path_join(key))
+	for name in DirAccess.get_files_at(base.path_join("config")):
+		var key:="config/"+name
+		if DATA.is_native_rule(key) and not overrides.has(key):overrides[key]=FileAccess.get_file_as_string(base.path_join(key))
 	var staged:DirAccess
 	if not overrides.is_empty():
 		staged=DATA.stage(game_scene.data_root(),overrides)
@@ -418,26 +427,14 @@ func prepare_start(overrides:Dictionary,applied:Dictionary={})->String:
 	base_overrides=overrides.duplicate()
 	session_changes.clear()
 	edit_timer.stop()
-	for key:String in applied:
-		if is_generation_file(key):session_changes["games/nautilus/"+key]=applied[key]
 	documents.clear()
 	if visible:filter_files.call_deferred(search.text)
 	return staged.get_current_dir() if staged else game_scene.data_root()
 
-func next_defaults(include_world:bool=true)->Dictionary:
+func next_defaults()->Dictionary:
 	if not FileAccess.file_exists(NEXT_HOME):return {}
 	var values:Variant=JSON.parse_string(FileAccess.get_file_as_string(NEXT_HOME))
 	if not values is Dictionary:return {}
-	# world 是平铺字段表。只覆盖当前模板中的同名值，保留新增字段和最新说明。
-	if include_world and values.has(WORLD_KEY):
-		var raw:=FileAccess.get_file_as_string(game_scene.data_root().path_join(WORLD_KEY)).replace("\r\n","\n")
-		var saved:Dictionary=game_scene.game.inspect_yaml(values[WORLD_KEY])
-		var template:Dictionary=game_scene.game.inspect_yaml(raw)
-		if saved.get("error","")=="" and template.get("error","")=="":
-			var fields:Dictionary={}
-			for row in saved.rows:fields[row.path]=row.value
-			for row in template.rows:row.draft=fields.get(row.path,row.value)
-			values[WORLD_KEY]=render_draft({"raw":raw,"rows":template.rows})
 	return values
 
 func save_defaults(values:Dictionary)->bool:
@@ -470,19 +467,18 @@ func apply_native(content:String,validate_only:bool=false)->bool:
 		status.text=("应用失败："+str(game_scene.game.tuning_error())) if in_world else "创建参数无法通过新家园加载器校验，请检查参数与引用。"
 		return false
 	if validate_only:return true
-	if in_world and key=="config/items/equipment/catalog.yaml" and game_scene.game.set_pose_sampler(game_scene.view.sample_combat_pose)!=0:
+	if in_world and key=="config/items.yaml" and game_scene.game.set_pose_sampler(game_scene.view.sample_combat_pose)!=0:
 		var previous_root:String=session_root.get_current_dir() if session_root else game_scene.data_root()
 		game_scene.game.apply_rules(previous_root,key)
 		status.text="装备外观与角色的实际武器挂点不匹配，已恢复当前目录。"
 		return false
 	if in_world:
 		session_changes[current]=content
-		if not is_generation_file(key):
-			base_overrides[key]=content
-			session_root=staged
-		if current==GEOMETRY:game_scene.view.apply_combat_geometry(game_scene.bindings.parse(content))
-		if key=="config/runtime/lod.yaml":game_scene.view.animation_budget.configure(game_scene.game.lod().animation)
-	if not in_world or current==WORLD or key=="config/world/universe.yaml" or definition_file(key) or key.begins_with("config/world/planet/") or key=="config/world/spawns.yaml":
+		base_overrides[key]=content
+		session_root=staged
+		if current==BATTLE:game_scene.view.apply_combat_geometry(game_scene.game.battle_geometry(content))
+		if key=="config/runtime.yaml":game_scene.view.animation_budget.configure(game_scene.game.lod().animation)
+	if not in_world or key in [WORLD_KEY,"config/activities.yaml","config/community.yaml","config/runtime.yaml","config/items.yaml","config/progression.yaml"]:
 		if not save_defaults(defaults):
 			status.text="本次会话已接受配置，但无法保存新家园默认值。" if in_world else "无法保存新家园默认值。"
 			return false
@@ -496,35 +492,15 @@ func open_field_file(event:InputEvent,row:Dictionary,file_index:int)->void:
 		search.text=""
 		filter_files("",index)
 
-func preview_grip(rows:Array)->void:
-	if not game_scene.ready_to_play or rows.size()!=4:return
-	var q:Array[float]=[]
-	for row:Dictionary in rows:
-		var raw:String=row.draft
-		if not raw.is_valid_float() or not is_finite(raw.to_float()):
-			status.text="请输入四个有限数。当前保留上一次有效握姿。"
-			return
-		q.append(raw.to_float())
-	if not q.any(func(component):return component!=0):
-		status.text="四元数不能全为零。当前保留上一次有效握姿。"
-		return
-	game_scene.view.art.entries.player.rig.grip_quaternion=q
-	game_scene.view.art.update_grip(get_tree(),"player")
-	game_scene.view.weapon_sweep.clear_debug()
-	status.text="握姿已实时更新。点「写入」可保存到项目。"
-
 func flush_edits()->void:
 	if edit_timer.is_stopped():return
 	edit_timer.stop()
 	apply_current()
 
-func edit_field(value:String,row:Dictionary,grip_rows:Array,drag:NumberDrag=null)->void:
+func edit_field(value:String,row:Dictionary,drag:NumberDrag=null)->void:
 	row.draft=value
 	if not live_file():
 		status.text="已编辑。点「写入」保存到本机项目。" if network_client else "已编辑。进入游戏后可调整此配置，或点「写入」保存到项目。"
-		return
-	if not connected and current==PRESENTATION and str(row.path).begins_with(GRIP_FIELD):
-		preview_grip(grip_rows)
 		return
 	# 拖动期间按固定间隔应用，连续的鼠标事件不会推迟预览。
 	if not drag or not drag.dragging or edit_timer.is_stopped():edit_timer.start()
@@ -536,7 +512,6 @@ func draw_rows(field_index:int=-1)->void:
 	scroll.scroll_vertical=0
 	var searching:=not search_rows.is_empty()
 	var rows:Array=search_rows if searching else (documents[current].rows if not current.is_empty() else [])
-	var grip_rows:Array=[]
 	var last_file:=""
 	var last_parent:=""
 	var weapon_hint:=""
@@ -557,7 +532,6 @@ func draw_rows(field_index:int=-1)->void:
 			last_file=path
 			last_parent=""
 			weapon_hint=""
-			grip_rows=documents[path].rows.filter(func(entry):return str(entry.path).begins_with(GRIP_FIELD)) if path==PRESENTATION else []
 		var full:String=row.path
 		var depth:=full.count(".")
 		var parent:=full.left(full.rfind(".")) if "." in full else ""
@@ -565,10 +539,10 @@ func draw_rows(field_index:int=-1)->void:
 			var section:=Help.FieldLabel.new()
 			section.text=" ".repeat(depth-1)+parent
 			weapon_hint=""
-			if path==WEAPONS and parent.begins_with("weapons["):
+			if path==BATTLE and parent.begins_with("combat.weapons["):
 				# 搜索结果可能没有 item_id，从完整列表按装备标识读取中文名称。
-				var item_tip:=Help.group(parent.get_slice(".",0),documents[path].rows,documents[path].notes)
-				weapon_hint=parent.get_slice(".",0)+" · "+item_tip.get_slice("\n",1)+"\n\n"
+				var item_tip:=Help.group(parent.get_slice(".",1),documents[path].rows,documents[path].notes)
+				weapon_hint=parent.get_slice(".",1)+" · "+item_tip.get_slice("\n",1)+"\n\n"
 			section.mouse_filter=Control.MOUSE_FILTER_STOP
 			section.mouse_entered.connect(func():
 				var doc:Dictionary=documents[path]
@@ -604,7 +578,7 @@ func draw_rows(field_index:int=-1)->void:
 		edit.text_changed.connect(func(value:String):
 			# 拖动数值不一定取得焦点，先应用上一文件的待处理修改。
 			if current!=path:activate_file(file_index)
-			edit_field(value,row,grip_rows,drag))
+			edit_field(value,row,drag))
 		line.add_child(edit)
 		line.enable_hover(label,edit)
 		if i==field_index:target=edit
@@ -668,13 +642,9 @@ func validate(content:String)->bool:
 		if data==null:
 			status.text="此文件要求 JSON 兼容的 YAML 值。"
 			return false
-		if current==PRESENTATION:
-			for row:Dictionary in data.bindings.values():
-				if not row.has("rig"):continue
-				var q:Variant=row.rig.get("grip_quaternion")
-				if not valid_vector(q,4) or not q.any(func(component):return component!=0):
-					status.text="握柄四元数需要 x、y、z、w 四个有限数，且不能全为零。"
-					return false
+		if current==PRESENTATION and not game_scene.view.art.valid_presentation(data):
+			status.text="表现配置无效，请检查模型尺寸、非零握柄四元数和装备部件。"
+			return false
 		if current==BINDINGS:
 			if binding_keys(data).is_empty():
 				status.text="按键无效、重复或缺少动作。"
@@ -694,8 +664,8 @@ func apply_current()->bool:
 	if not validate(content):return false
 	if connected:
 		if not can_edit_shared:return false
-		if content.to_utf8_buffer().size()>98304:
-			status.text="配置超过单文件同步上限。"
+		if content.to_utf8_buffer().size()>98304 and rule_packet(current,content).is_empty():
+			status.text="整份配置超过同步上限，请每次修改一个数值。"
 			return false
 		if native_path(current)=="" and current!=BINDINGS and not apply_adapter(content,true):return false
 		queued_files[current]=content
@@ -749,7 +719,7 @@ func write_current()->void:
 	var content:=draft()
 	if not validate(content):return
 	if native_path(current)!="" and not apply_native(content,true):return
-	if current in [INPUT,MOVEMENT,FEEDBACK,GEAR,RENDER] and not apply_adapter(content,true):return
+	if current in [INPUT,MOVEMENT,FEEDBACK,RENDER] and not apply_adapter(content,true):return
 	var path:=project_root.path_join(current)
 	var old:=FileAccess.get_file_as_string(path)
 	if not FileAccess.file_exists(path) or old.replace("\r\n","\n")!=documents[current].written:
@@ -772,29 +742,12 @@ func write_current()->void:
 		DirAccess.remove_absolute(temp)
 	status.text="写入失败："+path
 
-func is_generation_file(key:String)->bool:
-	return key in [WORLD_KEY,"config/world/universe.yaml","config/world/spawns.yaml"] or key.begins_with("config/world/planet/")
-
 func save_config()->Dictionary:
-	var creation:Dictionary={}
-	for path:String in session_changes:
-		var key:=native_path(path)
-		if is_generation_file(key):creation[key]=session_changes[path]
-	return {"base":base_overrides,"creation":creation}
+	return {"base":base_overrides}
 
 func reapply()->void:
-	# 世界参数中的非生成字段属于活动 Game；场景跳转后以原有玩家和星球状态再应用。
-	if session_changes.has(WORLD) and game_scene.game.apply_tuning(0,session_changes[WORLD])!=0:
-		push_error("无法恢复世界调参")
-	var universe_path:="games/nautilus/config/world/universe.yaml"
-	if session_changes.has(universe_path):
-		var overrides:=base_overrides.duplicate()
-		overrides[native_path(universe_path)]=session_changes[universe_path]
-		var staged:=DATA.stage(game_scene.data_root(),overrides)
-		if not staged or game_scene.game.apply_rules(staged.get_current_dir(),native_path(universe_path))!=0:
-			push_error("无法恢复所有权规则")
-	if base_overrides.has(native_path(GEOMETRY)):
-		game_scene.view.apply_combat_geometry(game_scene.bindings.parse(base_overrides[native_path(GEOMETRY)]))
+	if base_overrides.has(native_path(BATTLE)):
+		game_scene.view.apply_combat_geometry(game_scene.game.battle_geometry(base_overrides[native_path(BATTLE)]))
 
 func apply_adapter(content:String,validate_only:bool=false)->bool:
 	var data:Variant=game_scene.bindings.parse(content)
@@ -833,25 +786,6 @@ func apply_adapter(content:String,validate_only:bool=false)->bool:
 			game_scene.view.arrow_pool.limit=int(data.pool_limit)
 			game_scene.view.feedback.effect_pool.limit=int(data.pool_limit)
 			refresh_view()
-	elif current==GEAR:
-		var art=game_scene.view.art
-		if not data is Array or data.size()!=art.gear_visuals.size():return false
-		for index in data.size():
-			var row:Dictionary=data[index]
-			var old:Dictionary=art.gear_visuals[index]
-			if row.visual!=old.visual or row.get("role","")!=old.get("role",""):return false
-			if row.anchor!="main_hand" and not art.GEAR_BONES.has(row.anchor):return false
-			for part in row.parts:
-				if not valid_vector(part.size_m) or not valid_vector(part.position_m) or not Color.html_is_valid(part.color):return false
-				for axis in part.size_m:
-					if axis<=0:return false
-		if not validate_only:
-			var previous_visuals:Array=art.gear_visuals
-			art.gear_visuals=data
-			if not refresh_models():
-				art.gear_visuals=previous_visuals
-				restore_models()
-				return false
 	elif current==PRESENTATION:
 		if not apply_presentation(data,validate_only):return false
 	else:
@@ -870,20 +804,31 @@ func apply_adapter(content:String,validate_only:bool=false)->bool:
 
 func apply_presentation(data:Dictionary,validate_only:bool)->bool:
 	var art=game_scene.view.art
-	var baseline:Dictionary=game_scene.bindings.parse(FileAccess.get_file_as_string(game_scene.data_root().path_join("config/presentation/catalog.yaml")))
-	if data.schema_version!=baseline.schema_version or data.scene_assets!=baseline.scene_assets:
+	var baseline:Dictionary=art.source_assets
+	var assets:Dictionary=data.assets
+	if assets.scene_assets!=baseline.scene_assets:
 		status.text="场景资源映射由构建时导入，需写入后重新构建。"
 		return false
+	# 全部校验通过后再替换两组参数，避免拖动握点时绕过装备校验。
+	var previous_visuals:Array=art.gear_visuals
+	if data.equipment.size()!=previous_visuals.size() or assets.bindings.size()!=baseline.bindings.size():return false
+	for index in data.equipment.size():
+		var visual:Dictionary=data.equipment[index]
+		var old:Dictionary=previous_visuals[index]
+		if visual.visual!=old.visual or visual.get("role")!=old.get("role") or visual.parts.size()!=old.parts.size():return false
+		for i in visual.parts.size():
+			if visual.parts[i].get("role")!=old.parts[i].get("role"):return false
 	var entries:Dictionary=art.entries.duplicate(true)
-	var rebuild:=false
+	var rebuild:bool=data.equipment!=previous_visuals
 	var changed_grips:Array[String]=[]
-	for id:String in data.bindings:
-		var row:Dictionary=data.bindings[id]
+	for id:String in assets.bindings:
+		if not baseline.bindings.has(id) or not entries.has(id):return false
+		var row:Dictionary=assets.bindings[id]
 		var source:Dictionary=baseline.bindings[id]
 		if row.asset_id!=source.asset_id or row.get("animations")!=source.get("animations"):
 			status.text="素材或动作片段需要重新导入。可先写入项目，再构建资源。"
 			return false
-		if row.height_m<=0:return false
+		if row.has("rig")!=source.has("rig"):return false
 		var entry:Dictionary=entries[id]
 		if entry.height!=row.height_m or entry.rotation!=row.rotation_rad:rebuild=true
 		entry.height=row.height_m
@@ -893,9 +838,8 @@ func apply_presentation(data:Dictionary,validate_only:bool)->bool:
 				changed_grips.append(id)
 			for key in row.rig:
 				if key in ["grip_offset_m","grip_quaternion"]:
-					if key=="grip_offset_m" and not valid_vector(row.rig[key]):return false
 					entry.rig[key]=row.rig[key]
-				elif row.rig[key]!=source.rig[key]:
+				elif row.rig[key]!=source.rig.get(key):
 					status.text="骨架绑定需要重新导入模型。"
 					return false
 	if not validate_only:
@@ -912,9 +856,11 @@ func apply_presentation(data:Dictionary,validate_only:bool)->bool:
 				return false
 			game_scene.view.weapon_sweep.clear_debug()
 			return true
+		art.gear_visuals=data.equipment
 		art.offsets.clear()
 		if not refresh_models():
 			art.entries=original_entries
+			art.gear_visuals=previous_visuals
 			art.offsets.clear()
 			restore_models()
 			return false
@@ -935,9 +881,3 @@ func restore_models()->void:
 	if not network_client:game_scene.ready_to_play=true
 	refresh_models()
 	status.text="新模型参数未通过武器挂点校验，已恢复原参数。"
-
-func valid_vector(value:Variant,components:int=3)->bool:
-	if not value is Array or value.size()!=components:return false
-	for axis in value:
-		if not (axis is int or axis is float) or not is_finite(float(axis)):return false
-	return true

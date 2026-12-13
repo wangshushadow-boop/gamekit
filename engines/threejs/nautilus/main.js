@@ -5,13 +5,16 @@ import {Vector3} from '../vendor/three.module.js';
 import {createView} from './view.js';
 import {loadArt} from './art.js';
 import {loadCameraConfig} from './camera.js';
+import {InputBindings,mouseKeys} from '../common/input/bindings.mjs';
+import {bindSettings} from '../common/input/settings.mjs';
+import {createControls,parseInput} from './input.mjs';
 
 const $=id=>document.getElementById(id);
 const login=$('login'),controls=$('controls'),status=$('status'),canvas=$('world-canvas');
 const secure=location.protocol==='https:';
 $('address').value=secure?'wss://'+location.host+'/nautilus-ws':'ws://'+location.hostname+':28777';
 const visualAssets=Promise.all([loadCameraConfig(),loadArt().catch(()=>null),fetch(new URL("./config/webrtc.json",import.meta.url)).then(r=>r.json())]);
-const keys=new Set();
+let bindings,input,settings;
 let socket=null,state=null,draw=null,map=null,sequence=0,timer=0,lastFrame=0,raf=0;
 let heading=null,items=[],facilities=[],requests=null;
 const poses=new Map(),remoteBuffers=new Map();
@@ -22,13 +25,13 @@ function send(kind,args='',continuous=false){
     const error=requests.send(state,kind,String(args),continuous);
     if(error)status.textContent=error;
 }
-function held(...codes){return Number(codes.some(code=>keys.has(code)));}
+function held(action){return Number(bindings.pressed(action));}
 function move(action=0){
-    if(!state)return;
+    if(!state||settings.isOpen())return;
+    const x=held('steer_right')-held('steer_left'),z=held('walk_forward')-held('walk_back');
     if(state.space){
-        const vertical=state.space===1?held('Space')-held('ControlLeft','ControlRight'):0;
-        const direction=new Vector3(held('KeyD','ArrowRight')-held('KeyA','ArrowLeft'),vertical,
-            held('KeyS','ArrowDown')-held('KeyW','ArrowUp')).normalize();
+        const vertical=state.space===1?held('jump')-held('crouch'):0;
+        const direction=new Vector3(x,vertical,-z).normalize();
         send('I',[...direction.toArray(),0,0,-1,0,0,0].join(' '),true);
         return;
     }
@@ -36,9 +39,8 @@ function move(action=0){
     const up=new Vector3(...state.player.p).normalize();
     const forward=(heading?.clone()??new Vector3(...state.player.f)).projectOnPlane(up).normalize();
     const side=forward.clone().cross(up);
-    const direction=forward.clone().multiplyScalar(held('KeyW','ArrowUp')-held('KeyS','ArrowDown'))
-        .addScaledVector(side,held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')).normalize();
-    const flags=held('ShiftLeft','ShiftRight')+2*held('ControlLeft','ControlRight')+4*held('MouseRight','KeyG')+32*held('MouseLeft');
+    const direction=forward.clone().multiplyScalar(z).addScaledVector(side,x).normalize();
+    const flags=held('sprint')+2*held('crouch')+4*held('secondary_action')+32*held('primary_action');
     send('I',[...direction.toArray(),...forward.toArray(),flags,action,0].join(' '),action===0);
 }
 function stop(reason){
@@ -46,7 +48,8 @@ function stop(reason){
     const old=socket;socket=null;
     if(old)old.close();
     clearInterval(timer);clearTimeout(joinTimeout);cancelAnimationFrame(raf);
-    draw?.dispose();draw=null;state=null;map=null;keys.clear();sequence=0;requests=null;heading=null;items=[];facilities=[];
+    draw?.dispose();draw=null;state=null;map=null;bindings?.clear();sequence=0;requests=null;heading=null;items=[];facilities=[];
+    if(settings?.isOpen())$('input-settings').close();
     controls.hidden=true;login.hidden=false;login.querySelector('button').disabled=false;
     status.textContent=reason;
 }
@@ -101,6 +104,7 @@ function receiveMotion(msg){
     if(a===state.player)state.height=row[4];
 }
 function beginDrawing(){
+    refreshInputHint();
     controls.hidden=false;login.hidden=true;clearTimeout(joinTimeout);
     timer=setInterval(move,50);lastFrame=performance.now();raf=requestAnimationFrame(render);
 }
@@ -110,7 +114,7 @@ function receive(packet,config,art){
     if(!socket)return;
     if(state && state.scope!==scope(packet)){
         clearInterval(timer);cancelAnimationFrame(raf);
-        draw.dispose();draw=null;heading=null;keys.clear();
+        draw.dispose();draw=null;heading=null;bindings.clear();
         items=[];$('items').replaceChildren();
     }
     if(packet.destinations){
@@ -130,8 +134,7 @@ function receive(packet,config,art){
         state={scope:scope(packet),universe_id:packet.universe_id,instanceId:packet.instance_id,epoch:packet.epoch,
             space:packet.scene_kind,self:packet.self,residents:packet.residents};
         if(!draw){draw=createCartesianView(canvas,state.space);beginDrawing();}
-        status.textContent=spaceNames[state.space]+' '+state.instanceId+' · '+packet.online_count+' 人 · WASD 移动'+
-            (state.space===1?' · 空格上升 Ctrl 下降':'')+(packet.result?' · 操作未完成':'');
+        status.textContent=spaceNames[state.space]+' '+state.instanceId+' · '+packet.online_count+' 人'+(packet.result?' · 操作未完成':'');
         if(requests.notice)status.textContent+=' · '+requests.notice;
         return;
     }
@@ -199,6 +202,7 @@ login.onsubmit=async event=>{
         if(!/^[0-9a-f]{64}$/.test(loginKey))throw Error('角色登录凭证损坏，请恢复本地档案');
         const url=new URL($('address').value);
         if(!['ws:','wss:'].includes(url.protocol)||(secure&&url.protocol!=='wss:'))throw Error('请填写可用的 WebSocket 地址');
+        if(!bindings)await loadInput();
         const [config,art,ice]=await visualAssets;
         status.textContent='正在加入世界…';
         joinTimeout=setTimeout(()=>stop('连接超时，请检查地址和加入码'),10000);
@@ -257,31 +261,56 @@ for(const button of controls.querySelectorAll('[data-facility]'))button.onclick=
     send('F',[id,op===11?8:op,item,count].join(' '));
 };
 for(const b of controls.querySelectorAll('[data-act]'))b.onclick=()=>move(Number(b.dataset.act));
-const actions={KeyG:30,KeyE:1,KeyR:2,KeyQ:18,Digit1:24,Digit2:25,Digit3:26,Digit4:27,Space:28};
+function clearInput(){bindings?.clear();send('X');}
+function refreshInputHint(){
+    if(!state)return;
+    const key=action=>bindings.current[action][0]?.replace(/^(Key|Digit)/,'')??'—';
+    const movement=['walk_forward','steer_left','walk_back','steer_right'].map(key).join(' ')+' 移动';
+    const slots=['quickslot_1','quickslot_2','quickslot_3','quickslot_4'].map(key).join(' ');
+    $('input-hint').textContent=movement+(state.space===1?' · '+key('jump')+' 上升 · '+key('crouch')+' 下降':
+        state.space?'':' · 拖动环视 · '+key('jump')+' 跳跃 · '+slots+' 换装');
+}
+function shortcut(action){
+    if(action==='settings')return settings.open();
+    if(action==='star_map')return $('destinations').focus();
+    if(state.space)return;
+    if(action==='inventory')$('items').focus();
+    if(action==='shop')controls.querySelector('[data-act="7"]').focus();
+    if(action==='home'){
+        const home=$('craft').closest('details');
+        home.open=!home.open;
+    }
+    if(action==='overview')draw.overview();
+    if(action==='surface_view')draw.home();
+}
+async function loadInput(){
+    const response=await fetch(new URL('./config/input.yaml',import.meta.url));
+    if(!response.ok)throw Error('按键配置未发布');
+    bindings=new InputBindings(parseInput(await response.text()),'nautilus.input');
+    input=createControls(bindings,move,shortcut);
+    settings=bindSettings(bindings,clearInput,refreshInputHint);
+    $('settings').onclick=settings.open;
+}
 window.addEventListener('keydown',e=>{
-    if(!state||['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)||e.metaKey)return;
-    keys.add(e.code);
-    if(e.code in actions&&!e.repeat){e.preventDefault();move(actions[e.code]);}
+    if(!state||settings.isOpen()||['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)||e.metaKey)return;
+    if(input.down(e.code,e.repeat))e.preventDefault();
 });
-window.addEventListener('keyup',e=>{keys.delete(e.code);if(state&&e.code==='KeyG')move(31);if(state&&e.code==='Space'){e.preventDefault();move(4);}});
-window.addEventListener('blur',()=>{keys.clear();send('X');});
+window.addEventListener('keyup',e=>input?.up(e.code));
+window.addEventListener('blur',clearInput);
 canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerdown=e=>{
-    if(!state||state.space)return;
-    const star=e.button===0&&draw?.pickPlanet(e.clientX,e.clientY);
+    if(!state||settings.isOpen())return;
+    canvas.focus();
+    const star=!state.space&&e.button===0&&draw?.pickPlanet(e.clientX,e.clientY);
     if(star){send('V',state.universe_id+' '+star+' 0');return;}
     canvas.setPointerCapture(e.pointerId);
-    if(e.pointerType==='mouse'&&(e.button===0||e.button===2)){
-        keys.add(e.button===0?'MouseLeft':'MouseRight');move(e.button===0?22:30);
-    }
+    if(e.pointerType==='mouse'&&input.down(mouseKeys[e.button]))e.preventDefault();
 };
 canvas.onpointerup=e=>{
     if(!canvas.hasPointerCapture(e.pointerId))return;
-    if(e.pointerType==='mouse'&&(e.button===0||e.button===2)){
-        keys.delete(e.button===0?'MouseLeft':'MouseRight');move(e.button===0?23:31);
-    }
+    if(e.pointerType==='mouse')input.up(mouseKeys[e.button]);
 };
-canvas.onpointercancel=()=>{keys.clear();send('X');};
+canvas.onpointercancel=clearInput;
 canvas.onpointermove=e=>{
     if(draw&&!state.space&&e.pointerType==='mouse'&&canvas.hasPointerCapture(e.pointerId))draw.rotate(e.movementX,e.movementY);
 };

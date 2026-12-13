@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 import sys
-from prepare_assets import CATALOG, PRESENTATION, resolve_models, runtime_manifest, valid, source_models, prepared_name, prepared_bytes
+from prepare_assets import CATALOG, PRESENTATION, read_manifest, resolve_models, runtime_manifest, valid, source_models, prepared_name, prepared_bytes
 
 SITE = Path(__file__).resolve().parents[1] / "build/web/site"
 
@@ -15,12 +15,16 @@ def check_site():
                 "vendor/addons/libs/draco/draco_decoder.js", "vendor/addons/libs/draco/draco_decoder.wasm", "vendor/addons/libs/draco/draco_wasm_wrapper.js",
                 "nautilus/weather-view.js", "nautilus/camera.js", "nautilus/universe-view.js",
                 "nautilus/planet-lod.mjs", "nautilus/config/camera.yaml",
-                "nautilus/character-visual.js", "nautilus/config/presentation/gear_visual.yaml",
+                "nautilus/input.mjs", "nautilus/config/input.yaml", "common/input/bindings.mjs", "common/input/settings.mjs",
+                "nautilus/character-visual.js", "nautilus/config/presentation.yaml",
                 "vendor/addons/utils/BufferGeometryUtils.js", "vendor/addons/utils/SkeletonUtils.js",
                 "vendor/addons/libs/meshopt_decoder.module.js", "nautilus/art/catalog.json", "common/rendering/art-loader.js", "nautilus/art.js"]
     missing = [name for name in required if not (SITE / name).is_file()]
     try:
-        models = resolve_models(CATALOG, PRESENTATION)
+        presentation = read_manifest(PRESENTATION)
+        models = resolve_models(read_manifest(CATALOG), presentation)
+        if read_manifest(SITE / "nautilus/config/presentation.yaml") != presentation:
+            missing.append("nautilus/config/presentation.yaml（需重新构建）")
         published = json.loads((SITE / "nautilus/art/catalog.json").read_text(encoding="utf-8"))
         if published != runtime_manifest(models):
             missing.append("nautilus/art/catalog.json（需重新构建）")

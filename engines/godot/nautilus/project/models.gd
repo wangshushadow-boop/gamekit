@@ -5,18 +5,49 @@ var scenes := {}
 var action_scenes := {}
 var offsets := {}
 var gear_visuals:Array=[]
+var source_assets:Dictionary={}
 
 func _init() -> void:
-	var lines:=PackedStringArray()
-	for line in FileAccess.get_file_as_string("res://config/presentation/gear_visual.yaml").split("\n"):
-		if not line.strip_edges().begins_with("#"):lines.append(line)
-	var gear_data:Variant=JSON.parse_string("\n".join(lines))
-	if gear_data is Array:gear_visuals=gear_data
-	else:push_error("装备表现配置缺失")
+	var path:String=preload("res://data_paths.gd").data_root().path_join("config/presentation.yaml")
+	var data:Variant=preload("res://input/bindings.gd").parse(FileAccess.get_file_as_string(path))
+	if not valid_presentation(data):
+		push_error("表现配置缺失或无效："+path)
+		return
+	# 构建产物保存导入后的模型路径，原始绑定用于判断哪些参数可在场景中调整。
+	source_assets=data.assets
+	gear_visuals=data.equipment
 	var raw = JSON.parse_string(FileAccess.get_file_as_string("res://art/catalog.json"))
 	if raw is Dictionary:
 		for row in raw.models:
 			entries[row.id] = row
+
+static func finite_number(value:Variant)->bool:
+	return (value is int or value is float) and is_finite(float(value))
+
+static func valid_vector(value:Variant,components:int=3)->bool:
+	return value is Array and value.size()==components and value.all(finite_number)
+
+static func valid_presentation(data:Variant)->bool:
+	if not data is Dictionary or data.size()!=3 or data.get("schema_version")!=1:return false
+	if not data.get("assets") is Dictionary or data.assets.size()!=2:return false
+	if not data.assets.get("scene_assets") is Dictionary or not data.assets.get("bindings") is Dictionary or data.assets.bindings.is_empty():return false
+	for row in data.assets.bindings.values():
+		if not row is Dictionary or not row.get("asset_id") is String or row.asset_id.is_empty():return false
+		if not finite_number(row.get("height_m")) or row.height_m<=0 or not finite_number(row.get("rotation_rad")):return false
+		if row.has("rig"):
+			if not row.rig is Dictionary or not valid_vector(row.rig.get("grip_offset_m")):return false
+			var q:Variant=row.rig.get("grip_quaternion")
+			if not valid_vector(q,4) or not q.any(func(component):return component!=0):return false
+	if not data.get("equipment") is Array or data.equipment.is_empty():return false
+	for row in data.equipment:
+		if not row is Dictionary or not row.get("visual") is String or row.visual.is_empty():return false
+		if row.get("anchor")!="main_hand" and not GEAR_BONES.has(row.get("anchor")):return false
+		if not row.get("parts") is Array or row.parts.is_empty():return false
+		for part in row.parts:
+			if not part is Dictionary or not valid_vector(part.get("size_m")) or part.size_m.min()<=0:return false
+			if not valid_vector(part.get("position_m")) or not finite_number(part.get("rotation_z_rad")):return false
+			if not part.get("color") is String or part.color.length()!=7 or not part.color.begins_with("#") or not Color.html_is_valid(part.color):return false
+	return true
 
 func instantiate(role: String) -> Node3D:
 	var holder := Node3D.new()

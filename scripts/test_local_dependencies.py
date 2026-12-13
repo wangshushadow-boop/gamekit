@@ -14,6 +14,17 @@ from retarget_animations import norm, mul, inv, rotate, sample
 
 
 class LocalArtTest(unittest.TestCase):
+    def test_presentation(self):
+        catalog, data = art.read_manifest(art.CATALOG), art.read_manifest(art.PRESENTATION)
+        models = art.resolve_models(catalog, data)
+        self.assertEqual({m["id"] for m in models}, set(data["assets"]["bindings"]))
+        for changes in ({"schema_version": 2}, {"assets": {}}, {"equipment": []}):
+            with self.assertRaises(ValueError):
+                art.resolve_models(catalog, data | changes)
+        data["equipment"][0]["parts"][0]["size_m"][1] = 0
+        with self.assertRaises(ValueError):
+            art.resolve_models(catalog, data)
+
     def test_merge_animation(self):
         base = {"asset": {"version": "2.0"}, "nodes": [{"name": "root"}],
                 "buffers": [{}], "bufferViews": [], "accessors": []}
@@ -57,7 +68,10 @@ class LocalArtTest(unittest.TestCase):
                     "blob_sha": sha, "license": "CC0-1.0", "repo": "example/assets",
                     "commit": "fixed", "path": "sample.glb"}
             catalog.write_text(json.dumps({"schema_version": 1, "models": [item]}))
-            binding = {"schema_version": 2, "bindings": {"fixture": {"asset_id": "test.fixture", "height_m": 1.5, "rotation_rad": 0}}}
+            fixture = {"asset_id": "test.fixture", "height_m": 1.5, "rotation_rad": 0}
+            binding = {"schema_version": 1, "assets": {"scene_assets": {}, "bindings": {"fixture": fixture}},
+                       "equipment": [{"visual": "fixture", "anchor": "head", "parts": [
+                           {"size_m": [1, 1, 1], "position_m": [0, 0, 0], "rotation_z_rad": 0, "color": "#ffffff"}]}]}
             presentation.write_text(json.dumps(binding))
             catalog.with_name("README.md").write_text("test")
             with patch.object(art, "CACHE", cache), patch.object(art, "CATALOG", catalog), patch.object(art, "DEFAULT_OUTPUT", output), patch.object(art, "ASSET_ROOT", source_root), patch.object(art, "PRESENTATION", presentation):
@@ -99,7 +113,6 @@ class LocalArtTest(unittest.TestCase):
                 canonical.unlink()
                 self.assertEqual(run()[0], 0)  # 复用已发布的有效文件
                 self.assertEqual(run("--print-commands")[1], "")
-                fixture = binding["bindings"]["fixture"]
                 fixture["rig"] = {"root_bone": "root", "main_hand": "handslot.r",
                                   "hand_slots": ["handslot.r", "handslot.l"], "hidden_nodes": ["Knife"],
                                   "grip_offset_m": [0, 0, 0], "grip_quaternion": [0, 0, 0, 1]}
@@ -110,7 +123,7 @@ class LocalArtTest(unittest.TestCase):
                 presentation.write_text(json.dumps(binding))
                 self.assertEqual(run("--check")[0], 1)
                 del fixture["rig"]
-                binding["bindings"]["fixture"]["asset_id"] = "missing.id"
+                fixture["asset_id"] = "missing.id"
                 presentation.write_text(json.dumps(binding))
                 self.assertEqual(run("--check")[0], 1)
                 self.assertEqual(run()[0], 1)

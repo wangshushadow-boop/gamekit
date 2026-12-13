@@ -101,7 +101,7 @@ protected:
         ClassDB::bind_method(D_METHOD("inspect_yaml","source"),&NautilusBridge::inspect_yaml);
         ClassDB::bind_method(D_METHOD("tuning_error"),&NautilusBridge::tuning_error);
         ClassDB::bind_method(D_METHOD("apply_rules","root","path","validate_only"),&NautilusBridge::apply_rules,DEFVAL(false));
-        ClassDB::bind_method(D_METHOD("apply_tuning","domain","yaml","validate_only"),&NautilusBridge::apply_tuning,DEFVAL(false));
+        ClassDB::bind_method(D_METHOD("battle_geometry","yaml"),&NautilusBridge::battle_geometry);
         ClassDB::bind_method(D_METHOD("enable_planet_physics"), &NautilusBridge::enable_planet_physics);
         ClassDB::bind_method(D_METHOD("start","root","seed","style","planet_id","starter_kit"), &NautilusBridge::start, DEFVAL(1), DEFVAL(false));
         ClassDB::bind_method(D_METHOD("submit","walk","steer","flags","action"), &NautilusBridge::submit);
@@ -257,14 +257,30 @@ public:
     ~NautilusBridge() override { nautilus_motion_scene_destroy(prediction_scene);nautilus_destroy(ctx); }
     String tuning_error()const{return String::utf8(nautilus_tuning_error(ctx));}
     int apply_rules(const String& root,const String& path,bool validate_only){auto result=nautilus_apply_rules(ctx,root.utf8().get_data(),path.utf8().get_data(),validate_only);
-        if(!validate_only&&result==NAUTILUS_OK&&(path.begins_with("config/items/definitions/")||path.begins_with("config/items/equipment/")||path.begins_with("config/combat/"))){gear_loaded=false;load_gears();}
+        if(!validate_only&&result==NAUTILUS_OK&&(path=="config/items.yaml"||path=="config/battle.yaml")){gear_loaded=false;load_gears();}
         return result;}
-    int apply_tuning(uint32_t domain,const String& yaml,bool validate_only){
-        const auto result=nautilus_apply_tuning(ctx,domain,yaml.utf8().get_data(),validate_only);
-        if(result==NAUTILUS_OK&&!validate_only&&(domain==NAUTILUS_TUNING_GEOMETRY||domain==NAUTILUS_TUNING_WEAPONS)){
-            gear_loaded=false;load_gears();
+    // Godot 表现只需要权威战斗配置中的几何子树，复用 yaml-cpp 读取嵌套映射和向量。
+    static Variant geometry_value(const YAML::Node& node){
+        if(node.IsMap()){
+            Dictionary result;
+            for(const auto& row:node)result[String::utf8(row.first.Scalar().c_str())]=geometry_value(row.second);
+            return result;
         }
-        return result;
+        if(node.IsSequence()){
+            Array result;
+            for(const auto& row:node)result.push_back(geometry_value(row));
+            return result;
+        }
+        double number{};
+        if(YAML::convert<double>::decode(node,number))return number;
+        return String::utf8(node.Scalar().c_str());
+    }
+    Dictionary battle_geometry(const String& source)const{
+        try{
+            auto node=YAML::Load(source.utf8().get_data())["combat"]["geometry"];
+            if(node.IsMap())return geometry_value(node);
+        }catch(const YAML::Exception&){}
+        return {};
     }
     int enable_planet_physics(){return nautilus_enable_planet_physics(ctx);}
     int start(const String& root, int64_t seed, int style, int64_t planet_id, bool starter_kit) {

@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import shlex
 import shutil
 import struct
@@ -16,7 +17,7 @@ from retarget_animations import retarget_kaykit, with_axe_chop
 ROOT = Path(__file__).resolve().parents[1]
 ASSET_ROOT = ROOT / "assets"
 CATALOG = ASSET_ROOT / "catalog.yaml"
-PRESENTATION = ROOT / "games/nautilus/config/presentation/catalog.yaml"
+PRESENTATION = ROOT / "games/nautilus/config/presentation.yaml"
 CACHE = ROOT / "build/art-cache"
 DEFAULT_OUTPUT = ROOT / "build/web/site/nautilus/art"
 
@@ -35,10 +36,37 @@ def read_manifest(path):
     return json.loads(data, object_pairs_hook=unique)
 
 
-def resolve_models(catalog_path, presentation_path):
-    catalog, presentation = read_manifest(catalog_path), read_manifest(presentation_path)
-    if catalog["schema_version"] != 1 or presentation["schema_version"] != 2:
+def validate_equipment(rows):
+    def finite(value):
+        return type(value) in (int, float) and math.isfinite(value)
+
+    def triple(values):
+        return isinstance(values, list) and len(values) == 3 and all(map(finite, values))
+
+    anchors = {"main_hand", "off_hand", "head", "chest", "leg_l", "leg_r", "foot_l", "foot_r"}
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("缺少装备外观")
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) - {"role"} != {"visual", "anchor", "parts"}
+                or not isinstance(row["visual"], str) or not row["visual"] or row["anchor"] not in anchors
+                or not isinstance(row["parts"], list) or not row["parts"]):
+            raise ValueError("非法装备外观或挂点")
+        for part in row["parts"]:
+            if (not isinstance(part, dict) or set(part) - {"role"} != {"size_m", "position_m", "rotation_z_rad", "color"}
+                    or not triple(part["size_m"]) or min(part["size_m"]) <= 0 or not triple(part["position_m"])
+                    or not finite(part["rotation_z_rad"]) or not re.fullmatch("#[0-9a-fA-F]{6}", part["color"])):
+                raise ValueError("非法装备部件：" + row["visual"])
+
+
+def resolve_models(catalog, presentation):
+    if (set(presentation) != {"schema_version", "assets", "equipment"} or catalog["schema_version"] != 1
+            or type(presentation["schema_version"]) is not int or presentation["schema_version"] != 1):
         raise ValueError("不支持的资源配置版本")
+    assets = presentation["assets"]
+    if (set(assets) != {"scene_assets", "bindings"} or not isinstance(assets["scene_assets"], dict)
+            or not isinstance(assets["bindings"], dict)):
+        raise ValueError("缺少或非法的场景资源或模型绑定")
+    validate_equipment(presentation["equipment"])
     by_id, filenames, paths = {}, set(), set()
     for model in catalog["models"]:
         asset_id = model["id"]
@@ -58,7 +86,7 @@ def resolve_models(catalog_path, presentation_path):
         filenames.add(filename)
         paths.add(source)
     models = []
-    for role, binding in presentation["bindings"].items():
+    for role, binding in assets["bindings"].items():
         required = {"asset_id", "height_m", "rotation_rad"}
         if not role or not required <= set(binding) or set(binding) - required - {"rig", "animations"}:
             raise ValueError("非法表现绑定：" + role)
@@ -201,13 +229,14 @@ def main():
     mode.add_argument("--print-commands", action="store_true", help="只打印缺少资源的手动下载命令")
     args = parser.parse_args()
     try:
-        models = resolve_models(CATALOG, args.presentation)
+        catalog, presentation = read_manifest(CATALOG), read_manifest(args.presentation)
+        models = resolve_models(catalog, presentation)
         output = args.output.resolve()
         if args.scene_assets:
-            assets = read_manifest(CATALOG)["scene_assets"]
+            assets = catalog["scene_assets"]
             scene_files = []
             commands = []
-            for role, asset_id in read_manifest(args.presentation)["scene_assets"].items():
+            for role, asset_id in presentation["assets"]["scene_assets"].items():
                 asset = assets[asset_id]
                 if asset["license"] != "CC0-1.0":
                     raise ValueError("未授权的场景资源：" + asset_id)
