@@ -26,6 +26,9 @@ void boss_operations(Operations&,const GameHost&,const InstanceBinding&);
 void estate_operations(Operations&,const GameHost&,const InstanceBinding&);
 void site_operations(Operations&,const GameHost&,const InstanceBinding&);
 void industry_operations(Operations&,const GameHost&,const InstanceBinding&);
+void market_operations(Operations&,const GameHost&,const InstanceBinding&);
+void research_operations(Operations&,const GameHost&,const InstanceBinding&);
+void care_operations(Operations&,const GameHost&,const InstanceBinding&);
 Operations operations(const GameHost&,const InstanceBinding&);
 bool execute_operation(GameHost&,const InstanceBinding&,uint64_t serial,const std::vector<uint64_t>& args);
 }

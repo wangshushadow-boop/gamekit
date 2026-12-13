@@ -122,11 +122,34 @@ func check_diagnostics(client)->bool:
 
 func check_menu(client)->bool:
 	var menu=client.menu
-	menu.organization.refresh({"id":5,"rights":27,"invite":73})
-	menu.organization.target_input.text="41"
-	menu.organization.request_operation(3)
-	menu.organization.request_operation(5)
-	if client.commands!=["O 3 73 27","O 5 41 27"]:return false
+	var guild=menu.organization
+	menu.show_surface({"planet_id":1,"instance_id":1,"gold":0,"online_count":2,"result":0,
+		"organization":{"id":0,"rights":0,"invite":73}},0,"")
+	menu.guild_button.pressed.emit()
+	if not guild.is_visible_in_tree() or menu.operations.is_visible_in_tree():return false
+	menu.set_transaction(true,"等待确认")
+	guild.accept.pressed.emit()
+	if not client.commands.is_empty() or not guild.accept.disabled:return false
+	menu.set_transaction(false,"")
+	guild.accept.pressed.emit()
+	guild.refresh({"id":73,"rights":127,"invite":0,"leader":false})
+	if guild.management.visible:return false
+	guild.leave.pressed.emit()
+	guild.cancel.pressed.emit()
+	guild.confirm.pressed.emit()
+	guild.refresh({"id":5,"rights":127,"leader":true,"invite":0,"candidates":[42],"members":[[40,1],[41,1]]})
+	guild.members.select(1)
+	guild.members.item_selected.emit(1)
+	guild.permissions[0].button_pressed=false
+	guild.save.pressed.emit()
+	if not guild.save.disabled:return false
+	guild.permissions[1].button_pressed=true
+	guild.save.pressed.emit()
+	guild.remove.pressed.emit()
+	guild.refresh({"id":5,"rights":127,"leader":true,"invite":0,"candidates":[],"members":[[40,1]]})
+	guild.confirm.pressed.emit()
+	if client.commands!=["O 3 73 0","O 5 41 2"]:return false
+	menu.close_menu()
 	client.commands.clear()
 	menu.add_business_panel(Control.new())
 	menu.toggle_menu()
@@ -136,7 +159,7 @@ func check_menu(client)->bool:
 	if menu.business_center.visible:return false
 	menu.business_button.pressed.emit()
 	menu.refresh_destinations({"scene_kind":1,"routes":[],"destinations":[]})
-	return not menu.business_center.visible and not menu.surface_tools.visible
+	return not menu.business_center.visible and not menu.surface_tools.visible and not menu.guild_button.visible
 
 func run()->void:
 	var client:=TestClient.new()

@@ -34,6 +34,20 @@ std::optional<WorldServices::OfflineReport> WorldServices::offline_report(const 
     return offline_.report(who.character_id,who.player_id,host_.tick_*simulation_step_ms);
 }
 
+std::vector<offline::Delegation> WorldServices::production_care(const InstanceBinding& who)const{
+    const auto instance=who.address.instance_id;
+    if(!host_.current(who)||host_.directory_.kind(instance)!=SceneKind::surface)return {};
+    const auto planet=host_.directory_.mounts().at(instance).planet_id;
+    const auto owner=host_.directory_.owner(planet);
+    auto terms=offline_.active_delegations(owner,host_.tick_*simulation_step_ms);
+    // 首次委托时可能尚无交接报告。访客只能看到自己收到的本星委托。
+    std::erase_if(terms,[&](const auto& term){
+        return term.planet!=planet||term.action!=CareAction::production||
+            (who.player_id!=owner&&who.player_id!=term.agent);
+    });
+    return terms;
+}
+
 bool WorldServices::authorize_care(const InstanceBinding& who,uint64_t planet,uint64_t agent,
                                   CareAction action,uint64_t expires_ms){
     return host_.writable_character(who)&&host_.directory_.owner(planet)==who.player_id&&

@@ -119,6 +119,27 @@ std::optional<OrderView> Service::order_view(uint64_t id)const{
                      order.release_id!=0,order.pending_delivery};
 }
 
+std::vector<OrderView> Service::orders_for(uint64_t character)const{
+    std::vector<OrderView> result;
+    // 未结订单始终可操作，历史仅展示最近八笔。
+    unsigned history=0;
+    for(auto it=orders_.rbegin();it!=orders_.rend();++it){
+        const auto& t=it->second.terms;
+        if(t.buyer!=character&&t.seller!=character)continue;
+        const auto view=*order_view(t.order_id);
+        if((!view.remaining||view.expired)&&++history>8)continue;
+        result.push_back(view);
+    }
+    return result;
+}
+
+std::vector<Freight> Service::in_transit_for(uint64_t carrier)const{
+    std::vector<Freight> result;
+    for(const auto& [id,cargo]:freight_)
+        if(cargo.carrier==carrier&&cargo.state==Destination::transit)result.push_back(cargo);
+    return result;
+}
+
 bool Service::consign(uint64_t id,uint64_t delivery,uint64_t carrier,uint64_t period,const Shipment& shipment,
                       uint64_t now,const payments::Service& ledger){
     const auto order=order_view(id);

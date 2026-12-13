@@ -13,6 +13,7 @@ struct TechnologyView {
     std::map<uint64_t,uint64_t> contributions;
     std::set<uint64_t> licenses;
     uint32_t samples=0;
+    std::set<uint64_t> collaborators;
 };
 
 class Service {
@@ -25,6 +26,7 @@ public:
     bool grant(uint64_t project,uint64_t owner,uint64_t technology,uint64_t member,bool enabled);
     bool allows(uint64_t project,uint64_t technology,uint64_t member)const;
     std::optional<TechnologyView> view(uint64_t project,uint64_t technology)const;
+    std::map<uint64_t,TechnologyView> projects(uint64_t character,uint64_t technology)const;
     bool references(uint64_t character)const;
     bool valid_for(const expedition::exploration::Service&,const std::function<bool(uint64_t)>& valid_character)const;
     YAML::Node save()const;

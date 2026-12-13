@@ -148,6 +148,21 @@ public:
     using Terms=business::civilization::commerce::Terms;
     using Order=business::civilization::commerce::OrderView;
     std::optional<Order> order(uint64_t id)const;
+    std::vector<Order> orders_for(const InstanceBinding&)const;
+    std::vector<std::string> trade_goods()const;
+    std::string trade_item_name(std::string_view item)const;
+    struct Consignment {
+        uint64_t delivery,due_at;
+        Shipment shipment;
+        bool seller_online;
+    };
+    std::vector<Consignment> consignments(const InstanceBinding&)const;
+    struct Parcel {
+        uint64_t delivery,order;
+        std::string item;
+        uint32_t quantity;
+    };
+    std::vector<Parcel> parcels(const InstanceBinding&)const;
     bool trade(const InstanceBinding& buyer,const InstanceBinding& seller,const Terms&);
     bool fulfill(const InstanceBinding& buyer,const InstanceBinding& seller,uint64_t order,
                  uint64_t delivery,uint32_t quantity,uint64_t revision);
@@ -164,6 +179,7 @@ public:
     bool authorize_research(const InstanceBinding&,uint64_t project,uint64_t member,bool enable);
     bool research(const InstanceBinding&,uint64_t project,uint64_t input,uint64_t tech,uint64_t sample,uint32_t quantity);
     std::optional<TechnologyView> technology(uint64_t project,uint64_t tech)const;
+    auto research_projects(uint64_t character,uint64_t tech)const{return research_.projects(character,tech);}
     bool license(const InstanceBinding&,uint64_t project,uint64_t tech,uint64_t member,bool enable);
     bool unlocked(uint64_t project,uint64_t tech,uint64_t character)const;
     using Factory=business::industry::production::JobView;
@@ -203,6 +219,7 @@ public:
     using OfflineReport=business::civilization::offline::OfflineReport;
     using CareAction=business::civilization::offline::Action;
     std::optional<OfflineReport> offline_report(const InstanceBinding&)const;
+    std::vector<business::civilization::offline::Delegation> production_care(const InstanceBinding&)const;
     bool authorize_care(const InstanceBinding&,uint64_t planet,uint64_t agent,CareAction,uint64_t expires_ms);
     bool manage_job(const InstanceBinding&,uint64_t facility,uint64_t period);
 private:

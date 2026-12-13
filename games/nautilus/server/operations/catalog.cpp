@@ -23,6 +23,9 @@ Operations operations(const GameHost& world,const InstanceBinding& b){
     estate_operations(out,world,b);
     site_operations(out,world,b);
     industry_operations(out,world,b);
+    market_operations(out,world,b);
+    research_operations(out,world,b);
+    care_operations(out,world,b);
     return out;
 }
 

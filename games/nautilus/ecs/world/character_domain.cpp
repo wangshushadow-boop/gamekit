@@ -143,6 +143,17 @@ CharacterState* CharacterDomain::find(uint64_t id)noexcept{
 const CharacterState* CharacterDomain::find(uint64_t id)const noexcept{
     auto it=records_.find(id);return it==records_.end()?nullptr:&it->second;
 }
+std::vector<std::string> CharacterDomain::trade_goods()const{
+    std::vector<std::string> result;
+    const auto add=[&](const std::string& item){
+        if(tradable_stack(item)&&std::ranges::find(result,item)==result.end())result.push_back(item);
+    };
+    add(profile_.items.inventory.roles.berry);
+    const auto& catalog=profile_.industry.construction;
+    for(const auto& site:catalog.buildings)if(site.production)
+        for(const auto& output:catalog.recipes.at(site.production->recipe).outputs)add(output.item);
+    return result;
+}
 bool CharacterDomain::grant_starter_items(uint64_t id){
     auto* state=find(id);
     return state&&inventory_.grant_starter_items(state->actor);

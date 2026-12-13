@@ -77,7 +77,7 @@ std::optional<TechnologyView> Service::view(uint64_t project,uint64_t technology
     const auto& p=it->second;
     const auto progress=p.tree.progress(technology);
     if(!progress)return {};
-    TechnologyView result{p.owner,*progress,{},{}};
+    TechnologyView result{p.owner,*progress,{},{},0,p.collaborators};
     gamekit::objective::Discovery samples(materials);
     for(const auto& input:p.inputs){
         if(input.technology!=technology)continue;
@@ -87,6 +87,15 @@ std::optional<TechnologyView> Service::view(uint64_t project,uint64_t technology
     result.samples=static_cast<uint32_t>(samples.capture().found);
     if(const auto* policy=p.licenses.policy(technology))
         for(const auto& [member,rights]:policy->grants)result.licenses.insert(member);
+    return result;
+}
+
+std::map<uint64_t,TechnologyView> Service::projects(uint64_t character,uint64_t technology)const{
+    std::map<uint64_t,TechnologyView> result;
+    for(const auto& [id,p]:projects_){
+        if(p.owner!=character&&!p.collaborators.contains(character)&&!allows(id,technology,character))continue;
+        if(auto project=view(id,technology))result.emplace(id,std::move(*project));
+    }
     return result;
 }
 

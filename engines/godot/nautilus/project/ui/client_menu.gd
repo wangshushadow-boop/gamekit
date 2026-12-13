@@ -26,6 +26,7 @@ var surface_tools:=VBoxContainer.new()
 var bag:=OptionButton.new()
 var facilities:=preload("facility_panel.gd").new()
 var organization:=preload("organization_panel.gd").new()
+var guild_button:=Button.new()
 var business_button:=Button.new()
 var business_center:=PanelContainer.new()
 var business_content:=VBoxContainer.new()
@@ -68,6 +69,11 @@ func _ready()->void:
 	tools_menu.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	shortcuts.add_child(tools_menu)
 	shortcuts.add_child(business_button)
+	shortcuts.add_child(guild_button)
+	guild_button.focus_mode=Control.FOCUS_NONE
+	guild_button.hide()
+	guild_button.pressed.connect(func():
+		if guild_button.is_visible_in_tree():open_business(true))
 	tools_menu.hide()
 	var map_button:=button(shortcuts,"星图",toggle_star_map)
 	map_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -95,17 +101,25 @@ func setup_business_center()->void:
 	business_button.text="业务中心"
 	business_button.focus_mode=Control.FOCUS_NONE
 	business_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	business_button.pressed.connect(func():
-		close_menu()
-		business_center.show())
+	business_button.pressed.connect(open_business)
 	business_button.hide()
-	tools_menu.visibility_changed.connect(func():business_button.visible=tools_menu.visible)
+	tools_menu.visibility_changed.connect(func():
+		business_button.visible=tools_menu.visible
+		if not tools_menu.visible:guild_button.hide())
 	setup_modal(business_center)
 	business_center.add_child(business_content)
 	add_business_panel(operations)
+	organization.hide()
+	add_business_panel(organization)
 	operations.operation_requested.connect(func(args):asset_requested.emit("D",args))
 	button(business_content,"关闭",business_center.hide)
 	CursorStyle.mark_buttons(business_center)
+
+func open_business(guild:=false)->void:
+	close_menu()
+	organization.visible=guild
+	operations.visible=not guild
+	business_center.show()
 
 func setup_modal(panel:PanelContainer)->void:
 	var backdrop:=ColorRect.new()
@@ -147,6 +161,7 @@ func close_menu()->void:
 func set_transaction(busy:bool,notice:String)->void:
 	operations.set_transaction(busy,notice)
 	star_map.set_transaction(busy,notice)
+	organization.set_transaction(busy,notice)
 
 func setup_surface()->void:
 	hud.add_child(surface_tools)
@@ -169,7 +184,6 @@ func setup_surface()->void:
 	facilities.grant_requested.connect(func(id,member,rights,revision):asset_requested.emit("G","%d %d %d %d"%[id,member,rights,revision]))
 	facilities.operation_requested.connect(func(id,op,item,quantity):asset_requested.emit("F","%d %d %d %d"%[id,op,item,quantity]))
 	bag.item_selected.connect(func(i):facilities.select_bag_item(int(bag.get_item_metadata(i))))
-	surface_tools.add_child(organization)
 	organization.operation_requested.connect(func(action,target,rights):asset_requested.emit("O","%d %d %d"%[action,target,rights]))
 
 func refresh_destinations(packet:Dictionary)->void:
@@ -177,6 +191,9 @@ func refresh_destinations(packet:Dictionary)->void:
 		close_menu()
 		operations.refresh([])
 	surface_tools.visible=int(packet.scene_kind)==0
+	if not surface_tools.visible:
+		guild_button.hide()
+		organization.refresh({})
 	star_map.refresh(packet)
 
 func refresh_bag(items:Array)->void:
@@ -197,6 +214,8 @@ func show_surface(packet:Dictionary,nearby:int,notice:String)->void:
 	var selected_item:=int(bag.get_item_metadata(bag.selected)) if bag.selected>=0 else 0
 	facilities.show_facilities(packet.get("facilities",[]),selected_item)
 	organization.refresh(packet.get("organization",{}))
+	guild_button.text="公会 · 有邀请" if int(organization.snapshot.get("invite",0)) else "公会"
+	guild_button.visible=not organization.snapshot.is_empty()
 	tools_menu.show()
 	status.text="星球 %d · 实例 %d · 玩家 %d · 金币 %d · 本实例 %d 人"%[int(packet.planet_id),int(packet.instance_id),int(packet.get("player_id",0)),int(packet.gold),int(packet.online_count)]
 	if nearby>0:status.text+=" · %d 位队友在附近"%nearby

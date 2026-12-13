@@ -21,7 +21,7 @@ func play()->bool:
 	phase="核对掷骰结果"
 	if not await until(func():return "已收 %d 金币"%fee in option([270,9]).get("detail","")):return false
 	var result:String=option([270,9]).detail
-	if "已收集 1/6" not in result:return false
+	if "已收集 1/6" not in result or panel.wallet.text.strip_edges()!="%d 金币"%(balance-fee):return false
 	if not await choose([271]) or not await choose([1]):return false
 	if client.latest.gold!=balance-fee:return false
 	if not await asset("J","10") or not await choose([274]):return false

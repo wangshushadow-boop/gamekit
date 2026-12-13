@@ -5,6 +5,33 @@
 namespace nautilus {
 using business::civilization::commerce::Destination;
 
+std::vector<WorldServices::Consignment> WorldServices::consignments(const InstanceBinding& who)const{
+    std::vector<Consignment> result;
+    if(!host_.current(who)||host_.directory_.character_owner(who.character_id)!=who.player_id)return result;
+    for(const auto& cargo:commerce_.in_transit_for(who.character_id)){
+        const auto shipment=supply_networks_.shipment(cargo.shipment);
+        if(!shipment)continue;
+        const auto terms=order(cargo.order)->terms;
+        const auto seller=host_.online_.find(host_.directory_.character_owner(terms.seller));
+        result.push_back({cargo.delivery,terms.due_at,*shipment,
+            seller!=host_.online_.end()&&seller->second.character_id==terms.seller});
+    }
+    return result;
+}
+
+std::vector<WorldServices::Parcel> WorldServices::parcels(const InstanceBinding& who)const{
+    std::vector<Parcel> result;
+    if(!host_.current(who)||host_.directory_.character_owner(who.character_id)!=who.player_id)return result;
+    for(const auto& [delivery,status]:inbox(who.player_id)){
+        if(status!=gamekit::mail::Attachment::pending)continue;
+        const auto cargo=commerce_.freight(delivery);
+        if(!cargo||cargo->state!=Destination::mail)continue;
+        const auto terms=order(cargo->order)->terms;
+        if(terms.buyer==who.character_id)result.push_back({delivery,cargo->order,terms.item,cargo->quantity});
+    }
+    return result;
+}
+
 std::optional<business::civilization::payments::PaymentView> WorldServices::payment(uint64_t id)const{
     const auto contract=order(id);
     if(!contract)return {};

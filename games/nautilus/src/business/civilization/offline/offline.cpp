@@ -64,9 +64,16 @@ std::optional<OfflineReport> Service::report(uint64_t character,uint64_t owner,u
     const auto it=checkpoints_.find(character);
     if(!owner||it==checkpoints_.end()||it->second.offline||it->second.report.interval.end_ms>now_ms)return {};
     auto result=it->second.report;
-    for(const auto& [scope,term]:delegations_)
-        if(scope.owner==owner&&term.active(now_ms))
-            result.delegations.push_back({scope.planet,scope.agent,scope.action,term.expires_ms});
+    result.delegations=active_delegations(owner,now_ms);
+    return result;
+}
+
+std::vector<Delegation> Service::active_delegations(uint64_t owner,uint64_t now_ms)const{
+    std::vector<Delegation> result;
+    for(auto it=delegations_.lower_bound({owner,0,0,{}});it!=delegations_.end()&&it->first.owner==owner;++it){
+        const auto& [scope,term]=*it;
+        if(term.active(now_ms))result.push_back({scope.planet,scope.agent,scope.action,term.expires_ms});
+    }
     return result;
 }
 

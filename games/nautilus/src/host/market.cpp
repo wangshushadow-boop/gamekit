@@ -11,6 +11,15 @@ bool parties(const WorldDirectory& directory,const WorldServices::Terms& terms,
 }
 }
 std::optional<WorldServices::Order> WorldServices::order(uint64_t id)const{return commerce_.order_view(id);}
+std::vector<std::string> WorldServices::trade_goods()const{return host_.detached_.trade_goods();}
+std::string WorldServices::trade_item_name(std::string_view item)const{
+    if(!host_.detached_.tradable_stack(item))return {};
+    return host_.detached_.item_display_name(item);
+}
+std::vector<WorldServices::Order> WorldServices::orders_for(const InstanceBinding& who)const{
+    if(!host_.current(who)||host_.directory_.character_owner(who.character_id)!=who.player_id)return {};
+    return commerce_.orders_for(who.character_id);
+}
 bool WorldServices::trade(const InstanceBinding& buyer,const InstanceBinding& seller,const Terms& terms){
     auto* domain=host_.writable_character(buyer);
     if(!domain||!parties(host_.directory_,terms,buyer,seller)||host_.writable_character(seller)!=domain||

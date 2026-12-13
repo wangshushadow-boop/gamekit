@@ -19,6 +19,7 @@ int main(int argc,char** argv){
     civilization::research::Service service;
     CHECK(!service.start_project(1,11,{{1,2,{2}},{2,1,{1}}}));
     CHECK(service.start_project(1,11,{{2,2,{1}},{1,3}}));
+    CHECK(service.projects(11,1).contains(1)&&service.projects(12,1).empty());
     CHECK(!service.start_project(1,12,{{1,1}}));
     CHECK(!service.advance_research(1,11,3,2,wood,1));
     CHECK(!service.advance_research(1,11,3,1,stone,1));
@@ -30,10 +31,12 @@ int main(int argc,char** argv){
     CHECK(!service.advance_research(1,12,4,1,stone,2));
     CHECK(!service.authorize(1,12,13,true));
     CHECK(service.authorize(1,11,12,true));
+    CHECK(service.projects(12,1).at(1).collaborators.contains(12));
     CHECK(!service.grant(1,11,1,13,true));
     CHECK(!service.advance_research(1,12,4,1,stone,3));
     CHECK(service.advance_research(1,12,4,1,stone,2));
     CHECK(service.authorize(1,11,12,false));
+    CHECK(service.projects(12,1).empty());
     CHECK(!service.advance_research(1,12,5,2,stone,1));
     const auto result=service.view(1,1);
     CHECK(result&&result->progress.unlocked()&&result->samples==(wood.discovery|stone.discovery));
@@ -53,7 +56,9 @@ int main(int argc,char** argv){
     CHECK(!restored.advance_research(1,12,6,2,stone,1));
     CHECK(restored.view(1,2)->progress.points==1&&restored.advance_research(1,11,6,2,wood,1));
     CHECK(restored.view(1,1)->licenses.contains(13)&&restored.allows(1,1,13));
+    CHECK(restored.projects(13,1).size()==1&&restored.projects(13,2).empty());
     CHECK(restored.grant(1,11,1,13,false)&&!restored.allows(1,1,13)&&!restored.references(13));
+    CHECK(restored.projects(13,1).empty());
     auto corrupt=service.save();
     corrupt[0]["inputs"][1]["fact_id"]=3;
     CHECK(!restored.restore(corrupt)&&restored.allows(1,2,11));

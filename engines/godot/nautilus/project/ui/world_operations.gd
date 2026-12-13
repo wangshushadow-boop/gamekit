@@ -3,6 +3,7 @@ extends VBoxContainer
 # 目录和参数均由服务端生成。界面只记录玩家正在查看和确认的那一行。
 signal operation_requested(args:String)
 
+var wallet:=Label.new()
 var search:=LineEdit.new()
 var tabs:=TabBar.new()
 var choices:=ItemList.new()
@@ -28,6 +29,8 @@ func _ready()->void:
 	var header:=HBoxContainer.new()
 	add_child(header)
 	header.add_child(title)
+	wallet.add_theme_color_override("font_color",Color("#ffdb99"))
+	header.add_child(wallet)
 	title.size_flags_horizontal=SIZE_EXPAND_FILL
 	search.placeholder_text="搜索业务或地点"
 	search.clear_button_enabled=true

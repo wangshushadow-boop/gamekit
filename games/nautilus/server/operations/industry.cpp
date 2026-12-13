@@ -13,12 +13,16 @@ std::string material(const SurfaceScene& scene,const gamekit::production::Ingred
     return scene.item_display_name(item.item)+" ×"+to_string(item.quantity);
 }
 
-void report(Operations& out,const WorldServices::OfflineReport& r){
+void report(Operations& out,const WorldServices::OfflineReport& r,const SurfaceScene* scene){
     auto detail="离线工时 "+to_string(r.work_ms/1000)+" 秒 · 消耗电力 "+to_string(r.energy)+
         " · 运力 "+to_string(r.freight)+"\n交接时待领 "+to_string(r.pending_jobs.size())+" 单。";
     for(const auto& shift:r.shifts){
         detail+="\n设施 #"+to_string(shift.facility)+" · 第 "+to_string(shift.period)+" 班 · "+
             (shift.agent?"玩家 "+to_string(shift.agent)+" 代管":"重连补算")+" · 完工 "+to_string(shift.completed.size())+" 单";
+        if(scene)for(const auto& job:shift.completed){
+            detail+="\n工单 #"+to_string(job.job)+" · 排产已扣 "+material(*scene,job.input)+
+                " · 产出 "+material(*scene,job.output);
+        }
     }
     out.push_back({"经营","上次离线报告",detail,{},false,{}});
 }
@@ -87,9 +91,10 @@ bool production(Operations& out,const WorldServices& services,const SurfaceScene
 
 void industry_operations(Operations& out,const GameHost& world,const InstanceBinding& b){
     const auto& services=world.services();
-    if(const auto previous=services.offline_report(b))report(out,*previous);
     const auto instance=b.address.instance_id;
-    if(world.directory().kind(instance)!=SceneKind::surface)return;
+    const bool surface=world.directory().kind(instance)==SceneKind::surface;
+    if(const auto previous=services.offline_report(b))report(out,*previous,surface?&world.surface_scene(instance):nullptr);
+    if(!surface)return;
     const auto& scene=world.surface_scene(instance);
     const auto planet=scene.planet_id();
     if(world.directory().owner(planet)!=b.player_id)return;

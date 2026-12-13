@@ -1,8 +1,8 @@
 """在独立的临时存档与用户目录运行正式 Godot 客户端。"""
+import argparse
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import time
 
@@ -44,24 +44,40 @@ def journey(data, godot, project, script="journey", roles=("owner",), save=None,
         print(script, *roles, "OK", flush=True)
 
 
-if __name__ == "__main__":
-    lan_test.exe, data, lan_test.poses, godot, project = sys.argv[1:6]
+# 每个用例单独启动权威服和指定数量的正式客户端。长用例保留活动排期和生产工时。
+JOURNEYS = {
+    "journey": 1, "spaces": 1, "inventory": 1, "combat": 1, "party": 2,
+    "city": 1, "voyage": 2, "dungeon": 2, "boss": 2,
+    "estate": 2, "site": 1, "industry": 1,
+    "market": 3, "research": 2, "care": 2, "guild": 2,
+}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ("server", "data", "poses", "godot", "project"):
+        parser.add_argument(key)
+    cases = ("peers", "travel", *JOURNEYS)
+    parser.add_argument("--case", action="append", choices=cases, help="只运行指定用例，可重复指定")
+    args = parser.parse_args()
+    lan_test.exe, lan_test.poses = args.server, args.poses
+    selected = args.case or cases
     with tempfile.TemporaryDirectory() as profile:
         os.environ["XDG_DATA_HOME"] = profile
-        with lan_test.server(data) as args:
-            lan_test.clients(*args, godot, project)
-        print("多人会合 OK", flush=True)
-        lan_test.asset_travel_clients(data, godot, project)
-        print("重连与旅行 OK", flush=True)
-        journey(data, godot, project)
-        journey(data, godot, project, "spaces_journey")
-        journey(data, godot, project, "inventory_journey")
-        journey(data, godot, project, "combat_journey")
-        journey(data, godot, project, "party_journey", ("owner", "guest"))
-        journey(data, godot, project, "city_journey")
-        journey(data, godot, project, "voyage_journey", ("owner", "guest"))
-        journey(data, godot, project, "dungeon_journey", ("owner", "guest"))
-        journey(data, godot, project, "boss_journey", ("owner", "guest"), timeout=125)
-        journey(data, godot, project, "estate_journey", ("owner", "guest"))
-        journey(data, godot, project, "site_journey")
-        journey(data, godot, project, "industry_journey", timeout=125)
+        for case in selected:
+            if case == "peers":
+                with lan_test.server(args.data) as network:
+                    lan_test.clients(*network, args.godot, args.project)
+                print("多人会合 OK", flush=True)
+            elif case == "travel":
+                lan_test.asset_travel_clients(args.data, args.godot, args.project)
+                print("重连与旅行 OK", flush=True)
+            else:
+                roles = ("owner", "guest", "carrier", "rival")[:JOURNEYS[case]]
+                script = case if case == "journey" else case + "_journey"
+                journey(args.data, args.godot, args.project, script, roles, timeout=125)
+    print(f"Godot 联机验收通过 {len(selected)} 项", flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -25,6 +25,8 @@ public:
     void renew_body(const CharacterState& character,EntityId actor);
     bool valid_item(std::string_view id)const{return inventory_.valid_item(id);}
     bool tradable_stack(std::string_view id)const{return inventory_.tradable_stack(id);}
+    std::string item_display_name(std::string_view id)const{return inventory_.item_display_name(id);}
+    std::vector<std::string> trade_goods()const;
     bool contains_item(uint64_t id)const noexcept{return inventory_.contains_item(id);}
     bool grant_starter_items(uint64_t id);
     bool grant_item(uint64_t id,std::string_view definition,uint32_t count);

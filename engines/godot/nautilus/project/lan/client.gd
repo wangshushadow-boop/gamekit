@@ -195,6 +195,7 @@ func clear_space()->void:
 	markers.clear()
 	planets.clear()
 	menu.operations.plot.update_ground({},[])
+	menu.operations.wallet.text=""
 	frame.reset_surface()
 	view.feedback.reset()
 	view.enemy_hits.reset()
@@ -494,6 +495,7 @@ func receive(packet:Dictionary)->bool:
 	assets.acknowledge(packet)
 	# 业务目录按低频可靠帧刷新，未携带目录的帧只更新回执。
 	if packet.has("operations"):menu.operations.refresh(packet.operations)
+	if packet.has("gold"):menu.operations.wallet.text="%d 金币  "%int(packet.gold)
 	update_transaction()
 	var previous:Array=frame.state.actors
 	var previous_collision:=int(frame.state.get("collision_revision",-1))

@@ -1,4 +1,5 @@
 #include "scenario.hpp"
+#include <algorithm>
 
 using namespace nautilus;
 using test::step;
@@ -64,11 +65,17 @@ int main(int argc,char** argv){
     step("买方冻结六枚金币，卖方委托第三人从灵田发货，拒绝超量、重复扣货与绕过运输直接交割");
     const WorldServices::Terms terms{order_id,buyer,seller,herb,2,3,3,1,1600,1620};
     CHECK(world.trade(b,a,terms)&&world.trade(b,a,terms));
+    const auto goods=world.trade_goods();
+    CHECK(std::ranges::find(goods,herb)!=goods.end()&&!world.trade_item_name(herb).empty());
+    CHECK(world.orders_for(a).size()==1&&world.orders_for(b).size()==1&&world.orders_for(c).empty());
     CHECK(world.power_grid(a,2,plant,{{store,{0,0,2},0,farm}}));
     CHECK(!world.dispatch_order(a,b,order_id,first,1,1,store,2));
     CHECK(!world.dispatch_order(a,c,order_id,first,3,1,store,2));
     const auto shipment=world.dispatch_order(a,c,order_id,first,1,1,store,2);
     CHECK(shipment&&shipment->origin==farm&&shipment->destination==store&&shipment->load==1);
+    const auto assigned=world.consignments(c);
+    CHECK(assigned.size()==1&&assigned.front().shipment==*shipment&&assigned.front().seller_online);
+    CHECK(world.consignments(a).empty()&&world.consignments(b).empty());
     CHECK(world.dispatch_order(a,c,order_id,first,1,1,store,2)==shipment);
     CHECK(!world.dispatch_order(a,c,order_id,first,2,1,store,2));
     CHECK(!world.fulfill(b,a,order_id,first,1,1)&&!world.fulfill(b,a,order_id,second,1,1));
@@ -100,6 +107,7 @@ int main(int argc,char** argv){
         CHECK(late->advance_time(terms.due_at)&&!service.deliver_order(driver,first));
         CHECK(service.expire(recipient,owner,order_id,54)&&service.expire(recipient,owner,order_id,54));
         CHECK(service.order(order_id)->expired&&!service.deliver_order(driver,first));
+        CHECK(service.consignments(driver).empty()&&service.parcels(recipient).empty());
         auto restored=GameHost::restore(argv[1],late->save(),false);
         CHECK(count(*restored,seller)==2&&!count(*restored,buyer));
         balance(*restored,0,0,6);
@@ -109,12 +117,17 @@ int main(int argc,char** argv){
     CHECK(!host.unassign_character_owner(carrier)&&!host.unassign_character_owner(buyer));
     CHECK(!world.arrive(shipment->id)&&!world.deliver_order(c,first)&&!world.deliver_order(a,first));
     const auto driver=login(host,carrier);
+    CHECK(world.orders_for(b).empty()&&world.consignments(c).empty()&&world.consignments(driver).size()==1);
     CHECK(world.deliver_order(driver,first)&&world.deliver_order(driver,first));
+    CHECK(world.consignments(driver).empty()&&world.parcels(a).empty()&&world.parcels(driver).empty());
     CHECK(world.inbox(buyer).size()==1&&world.inbox(buyer).at(first)==Attachment::pending);
     CHECK(!count(host,buyer)&&count(host,seller)==1);
     balance(host,3,3);
     step("买家重连，第二批到达时背包已满，首次领取失败后保留两批附件");
     const auto recipient=login(host,buyer);
+    const auto parcels=world.parcels(recipient);
+    CHECK(world.parcels(b).empty()&&parcels.size()==1&&parcels.front().delivery==first);
+    CHECK(parcels.front().order==order_id&&parcels.front().item==herb&&parcels.front().quantity==1);
     CHECK(world.power_grid(a,3,plant,{{store,{0,0,1},0,farm}}));
     const auto next=world.dispatch_order(a,driver,order_id,second,1,1,store,3);
     CHECK(next&&!count(host,seller));
@@ -134,6 +147,7 @@ int main(int argc,char** argv){
     auto& saved=loaded->services();
     CHECK(saved.deliver_order(courier,first)&&saved.deliver_order(courier,second));
     CHECK(!saved.claim_delivery(receiver,first)&&!saved.fulfill(receiver,owner,order_id,first,1,1));
+    CHECK(saved.parcels(receiver).size()==2&&saved.parcels(owner).empty()&&saved.parcels(courier).empty());
     uint64_t helmet=0;
     for(const auto& stack:loaded->capture_character(buyer).stacks)
         if(stack.definition_id=="nautilus_helmet")helmet=stack.item_id;
@@ -145,6 +159,7 @@ int main(int argc,char** argv){
     }
     auto final=GameHost::restore(argv[1],loaded->save(),false);
     const auto member=login(*final,buyer);
+    CHECK(final->services().parcels(member).empty());
     CHECK(!final->services().claim_delivery(member,first)&&!final->services().claim_delivery(member,second));
     CHECK(count(*final,buyer)==2&&!count(*final,seller)&&final->services().order(order_id)->terms==terms);
     balance(*final,0,6);

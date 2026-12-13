@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace nautilus::business::industry::supply_networks { class Service; struct Shipment; }
 namespace nautilus::business::community::social { class Service; }
@@ -51,6 +52,8 @@ public:
         uint64_t now,payments::Service&,uint64_t buyer_gold,uint64_t seller_gold);
 
     std::optional<OrderView> order_view(uint64_t order_id)const;
+    std::vector<OrderView> orders_for(uint64_t character)const;
+    std::vector<Freight> in_transit_for(uint64_t carrier)const;
     // 同一订单逐批托运。在途批次独占交付号，签收时复核实际到货路径端点和载重。
     bool consign(uint64_t order,uint64_t delivery,uint64_t carrier,uint64_t period,
         const industry::supply_networks::Shipment&,uint64_t now,const payments::Service&);

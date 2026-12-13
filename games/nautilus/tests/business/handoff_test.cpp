@@ -32,8 +32,11 @@ int main(int argc,char** argv){
     const auto job=services.start_job(*a,farm);
     using Care=WorldServices::CareAction;
     CHECK(job&&services.authorize_care(*a,7,12,Care::production,40000));
+    CHECK(!services.offline_report(*a)&&services.production_care(*a).size()==1);
+    CHECK(services.production_care(*b)==services.production_care(*a));
     CHECK(!services.manage_job(*b,farm,1));
     CHECK(host.disconnect_player(*a)&&!host.disconnect_player(*a));
+    CHECK(services.production_care(*a).empty());
     CHECK(host.advance_time(1500)&&!services.manage_job(*b,farm,1));
     const auto next=GameHost::restore(argv[1],host.save(),false);
     auto& svc=next->services();
@@ -49,6 +52,7 @@ int main(int argc,char** argv){
     CHECK(next->disconnect_player(*rejoin)&&next->advance_time(2000));
     const auto again=next->attach_player(11,11,a->address);
     CHECK(again&&svc.offline_report(*again)->work_ms==0&&svc.offline_report(*again)->delegations.empty());
+    CHECK(svc.production_care(*again).empty());
     CHECK(svc.jobs(farm)->work_ms==report->work_ms);
     CHECK(svc.finish_job(*again,farm,job->job_id,job->revision));
     CHECK(!svc.finish_job(*again,farm,job->job_id,job->revision));

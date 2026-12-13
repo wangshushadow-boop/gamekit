@@ -1,5 +1,6 @@
 #include "instance_connections.hpp"
 #include "nautilus/ecs/world/cartesian_scene.hpp"
+#include "nautilus/world_services.hpp"
 #include "live_rules.hpp"
 #include "protocol.hpp"
 
@@ -27,6 +28,7 @@ void write_session(Projection& out,InstanceConnection& p,const GameHost& univers
         p.pending_menu.clear();
         if(universe.directory().kind(address.instance_id)==SceneKind::surface)
             out.rows("sites",p.pending_sites,[&](const auto& site){out.array([&]{for(auto value:site)out.value(value);});});
+        else out.field("gold",universe.capture_character(p.player.binding.character_id).gold);
     }
     if(p.needs_map){
         out.list("asset_commands",asset_commands);
@@ -69,6 +71,21 @@ void write_session(Projection& out,InstanceConnection& p,const GameHost& univers
         out.field("id",member?member->organization:0);
         out.field("rights",member?asset_rights(member->role):0);
         out.field("invite",invite?invite->organization:0);
+        if(directory.kind(address.instance_id)!=SceneKind::surface||!member)return;
+        const bool leader=organizations.leader(player);
+        out.field("leader",leader);
+        if(!leader)return;
+        // 只向会长列出可邀请的同场玩家和本会普通成员，不附带异地成员的位置。
+        out.array("candidates",[&]{
+            for(const auto& person:universe.services().contacts(p.player.binding))
+                if(person.together&&person.can_invite&&!organizations.references(person.player))out.value(person.player);
+        });
+        out.array("members",[&]{
+            for(const auto& [id,entry]:directory.players()){
+                const auto* other=organizations.membership(id);
+                if(id!=player&&other&&other->organization==member->organization)out.row(id,asset_rights(other->role));
+            }
+        });
     });
     const auto* receipt=universe.asset_receipt(player);
     out.field("world_id",universe.world_identity());out.field("player_id",player);

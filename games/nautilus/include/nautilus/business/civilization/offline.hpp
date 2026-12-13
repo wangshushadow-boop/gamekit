@@ -58,6 +58,7 @@ public:
     bool handoff(const Interval&,std::vector<uint64_t> pending_jobs={});
     // 宿主传入本人角色和玩家编号，代管清单仅限该玩家发出的委托。
     std::optional<OfflineReport> report(uint64_t character,uint64_t owner,uint64_t now_ms)const;
+    std::vector<Delegation> active_delegations(uint64_t owner,uint64_t now_ms)const;
 
     // 按星主、星球、代管人和操作单独授权。expires_ms 为 0 时撤销该项。
     bool delegate(uint64_t owner,uint64_t planet,uint64_t agent,Action,uint64_t now_ms,uint64_t expires_ms);
