@@ -595,6 +595,7 @@ def check_client(proc, marker):
         line.startswith("ERROR: rtc::impl::IceTransport::") and line.endswith((
             "juice: getifaddrs failed, errno=1", "juice: Failed to gather local host candidates")))]
     assert proc.returncode == 0 and marker in log and not errors, (errors, log[-2000:])
+    return log
 
 
 def asset_travel_clients(data, godot, project):
@@ -610,19 +611,27 @@ def asset_travel_clients(data, godot, project):
 
 def clients(port, codes, godot, project):
     processes = []
+    profiles_dir = tempfile.TemporaryDirectory()
     try:
-        for index,code in enumerate(codes):
+        for index, code in enumerate(codes):
             processes.append(subprocess.Popen(
                 [godot, "--headless", "--path", project, "--script", "res://tests/smoke.gd"],
-                env=dict(os.environ, LAN_PORT=str(port), LAN_CODE=code,LAN_CHARACTER=f"smoke-{index}"),
+                env=dict(os.environ, LAN_PORT=str(port), LAN_CODE=code, LAN_CHARACTER=f"smoke-{index}",
+                         XDG_DATA_HOME=str(Path(profiles_dir.name) / str(index))),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
-        for proc in processes:
-            check_client(proc, "LAN_OK")
+        owner, guest = [json.loads(check_client(proc, "LAN_OK ").split("LAN_OK ", 1)[1].splitlines()[0])
+                        for proc in processes]
+        assert (owner["seat"], guest["seat"]) == (1, 2) and owner["player"] != guest["player"]
+        assert owner["universe"] == guest["universe"] and owner["instance"] == guest["instance"]
+        assert owner["self"] != guest["self"] and (owner["peer"], guest["peer"]) == (guest["self"], owner["self"])
+        # 两端分别汇总整段联机收到的物品实例，装备外观可以相同，私人物品不能串包。
+        assert owner["items"] and guest["items"] and set(owner["items"]).isdisjoint(guest["items"])
     finally:
         for proc in processes:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
+        profiles_dir.cleanup()
 
 
 if __name__ == "__main__":

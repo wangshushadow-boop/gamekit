@@ -5,6 +5,22 @@ func _initialize()->void:
 	create_timer(45.0).timeout.connect(func():quit(1))
 	call_deferred("run")
 
+func reconnect(client)->bool:
+	var before:Dictionary=client.latest
+	var path:String=client.assets.path
+	client.peer.close()
+	while client.deadline:await process_frame
+	if not client.reconnect_button.is_visible_in_tree() or not client.latest.is_empty():return false
+	if client.sequence or client.local_space or client.assets.pending or client.assets.travel_command:return false
+	# 修改登录框不能替换重连目标；由服务端重新决定场景和实体编号。
+	client.menu.character_name.text="another-character"
+	client.reconnect_button.pressed.emit()
+	while client.deadline and (client.latest.is_empty() or client.assets.pending):await process_frame
+	if not client.deadline or client.reconnect_button.is_visible_in_tree() or client.assets.path!=path:return false
+	for key in ["world_id","player_id","universe_id","instance_id","scene_kind","asset_seq"]:
+		if client.latest[key]!=before[key]:return false
+	return not FileAccess.file_exists(path)
+
 func run()->void:
 	var client=load("res://lan/client.tscn").instantiate()
 	root.add_child(client)
@@ -44,6 +60,7 @@ func run()->void:
 			if client.assets.travel_command:continue
 			if not returning:
 				if int(frame.scene_kind)!=3:break
+				if not await reconnect(client) or not client.local_space:break
 				# 模拟断线前未获确认的旧地表请求，恢复后不得在副本执行。
 				if not client.assets.persist_pending(source):break
 				stage=3
@@ -58,10 +75,15 @@ func run()->void:
 			if client.assets.pending:continue
 			if int(frame.asset_seq)!=1 or int(frame.asset_reply_result)!=0 or int(frame.gold)>=gold:break
 			if FileAccess.file_exists(client.assets.path):break
+			# 模拟服务端已扣款、客户端未清理请求便断线。重连只取回回执。
+			var record:={"world_id":frame.world_id,"universe_id":frame.universe_id,"instance_id":frame.instance_id,"serial":1,"kind":"J","args":"7"}
+			if not client.assets.persist_pending(record) or not await reconnect(client):break
+			if client.latest.gold!=frame.gold or int(client.latest.asset_reply_result)!=0:break
 			stage=3
 		if stage==3:
-			print("ASSET_TRAVEL_OK returning=",returning)
 			client.stop("完成")
+			if client.reconnect_button.visible:break
+			print("ASSET_TRAVEL_OK returning=",returning)
 			quit(0)
 			return
 	print("资产旅行失败 ",stage," ",client.menu.status.text)

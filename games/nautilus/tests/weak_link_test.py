@@ -16,7 +16,9 @@ class IcePath(asyncio.DatagramProtocol):
         self.server = endpoint
         self.random = random.Random(seed)
         self.client = None
-        self.delivered = self.dropped = 0
+        self.delivered = self.dropped = self.reordered = 0
+        self.received = 0
+        self.last_sent = {}
 
     def connection_made(self, transport):
         self.transport = transport
@@ -27,12 +29,23 @@ class IcePath(asyncio.DatagramProtocol):
         else:
             self.client = address
             destination = self.server
+        self.received += 1
         if self.random.random() < .01:
             self.dropped += 1
         elif destination:
-            self.delivered += 1
             asyncio.get_running_loop().call_later(
-                self.random.uniform(.04, .06), self.transport.sendto, data, destination)
+                self.random.uniform(.04, .06), self.forward, data, destination, self.received)
+
+    def forward(self, data, destination, sequence):
+        if self.transport.is_closing():
+            return
+        self.transport.sendto(data, destination)
+        self.delivered += 1
+        # 上下行分别统计实际转发顺序，不能把往返交错算作乱序。
+        if sequence < self.last_sent.get(destination, 0):
+            self.reordered += 1
+        else:
+            self.last_sent[destination] = sequence
 
 
 async def check(port, codes, godot, project, seed, split):
@@ -91,7 +104,7 @@ async def check(port, codes, godot, project, seed, split):
             errors=[line for line in out.splitlines() if line.startswith((b"ERROR:",b"SCRIPT ERROR:"))]
             unexpected=[line for line in errors if not any(note in line for note in
                 (b"juice: getifaddrs failed",b"juice: Failed to gather local host candidates"))]
-            valid = proc.returncode == 0 and not unexpected
+            valid = proc.returncode == 0 and b"WEAK_LINK_OK" in out.splitlines() and not unexpected
         except TimeoutError:
             valid = False
         finally:
@@ -101,14 +114,18 @@ async def check(port, codes, godot, project, seed, split):
                 print((await output)[0].decode()[-3000:],flush=True)
             for path in paths:
                 path.transport.close()
-        counts = [(path.delivered, path.dropped) for path in paths]
-        valid = valid and len(paths) == 2 and all(a and b for a,b in counts)
-        print(f"seed={seed} channel={'motion' if split else 'control'} paths={counts} pass={valid}", flush=True)
+        counts = [(path.delivered, path.dropped, path.reordered) for path in paths]
+        valid = valid and len(paths) == 2 and all(all(row) for row in counts)
+        print(f"seed={seed} channel={'motion' if split else 'control'} "
+              f"paths(delivered,dropped,reordered)={counts} pass={valid}", flush=True)
         return valid
 
 
 if __name__ == "__main__":
     lan_test.exe, data, lan_test.poses, engine, project = sys.argv[1:6]
+    # 两端和代理均在 Linux 本机，禁止服务端启用面向 Windows 客户端的虚拟网卡候选。
+    os.environ.pop("WSL_DISTRO_NAME", None)
+    os.environ.pop("NAUTILUS_STUN_URL", None)
     success = True
     for seed in (11, 37, 83):
         for split in (False, True):

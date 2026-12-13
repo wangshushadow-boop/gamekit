@@ -1,5 +1,24 @@
 extends SceneTree
 
+class SmokeClient extends "res://lan/client.gd":
+	var item_ids:Dictionary={}
+
+	# 同一渲染帧可能消费多份可靠投影，逐包检查旁观者能看到的内容。
+	func receive(packet:Dictionary)->bool:
+		if not super.receive(packet):return false
+		for row in packet.items:item_ids[int(row[0])]=true
+		for result in packet.action_results:
+			if int(result[1])!=int(packet.self):
+				stop("收到了其他玩家的动作回执")
+				return false
+		for row in packet.combat:
+			if int(row.id)==int(packet.self):continue
+			for field in ["items","gold","bag_names","bag_slots","slots","pending_item","actor_simulation"]:
+				if row.has(field):
+					stop("远端角色泄露私有字段 "+field)
+					return false
+		return true
+
 func _initialize()->void:
 	call_deferred("run")
 
@@ -57,7 +76,7 @@ func check_inventory(client)->bool:
 	key_event(KEY_B,true)
 	key_event(KEY_B,false)
 	if not hud.panel.is_visible_in_tree() or client.capture:return false
-	if hud.bag.inventory.items.size()!=client.latest.items.size():return false
+	if hud.bag.inventory.items.is_empty() or hud.bag.inventory!=client.frame.inventory(client.latest):return false
 	if not is_equal_approx(hud.health_bar.value,client.frame.state.attributes.health):return false
 	key_event(KEY_TAB,true)
 	key_event(KEY_TAB,false)
@@ -113,7 +132,7 @@ func guest_controls(client)->bool:
 	return await see_pose(client,func(s):return s.stance==0)
 
 func run()->void:
-	var client=load("res://lan/client.tscn").instantiate()
+	var client=SmokeClient.new()
 	root.add_child(client)
 	client.bindings.current=client.bindings.defaults.duplicate(true)
 	client.menu.character_name.text=OS.get_environment("LAN_CHARACTER")
@@ -124,15 +143,25 @@ func run()->void:
 	var until:=Time.get_ticks_msec()+30000
 	var next_jump:=0
 	var airborne:=false
-	var checked_camera:=false
+	var peer_id:=0
+	var peer_start:=Vector3.ZERO
+	var owner_start:=Vector3.ZERO
+	var owner_walking:=false
+	var owner_moved:=false
+	var peer_moved:=false
 	while Time.get_ticks_msec()<until:
 		await process_frame
 		if client.deadline==0:
 			push_error("联机测试连接失败："+client.menu.status.text)
 			quit(1)
 			return
-		if client.latest.is_empty() or client.latest.players.size()<2:continue
-		if not checked_camera:
+		if client.latest.is_empty() or client.latest.players.size()!=2 or client.markers.size()!=1:continue
+		var guest:bool=client.latest.seat==2
+		var local_id:=int(client.latest.self)
+		if not peer_id:
+			peer_id=int(client.markers.keys()[0])
+			peer_start=client.frame.combat_cache[peer_id].world_origin
+			owner_start=client.frame.combat_cache[local_id].world_origin
 			if not check_inventory(client):
 				push_error("联机个人属性栏或背包快捷键未生效")
 				quit(1)
@@ -141,25 +170,44 @@ func run()->void:
 				push_error("联机光标、鼠标捕获或视角输入未生效")
 				quit(1)
 				return
-			checked_camera=true
-			if client.latest.seat==2 and not await guest_controls(client):
+			if guest and not await guest_controls(client):
 				push_error("访客的镜头相对移动、攻击、格挡或翻滚未在权威快照中生效")
 				quit(1)
 				return
-		var guest:bool=client.latest.seat==2
+			continue
+		var actors:Array=client.frame.state.actors
+		var peer_index:=actors.find_custom(func(row):return row.id==peer_id)
+		if peer_index<=0 or not client.markers.has(peer_id) or local_id not in client.latest.players or peer_id not in client.latest.players:continue
+		var marker:Label3D=client.markers[peer_id]
+		var peer_model:Node3D=client.view.actors[peer_index]
+		if not marker.is_visible_in_tree() or not peer_model.is_visible_in_tree():continue
+		if marker.global_position.distance_to(peer_model.global_position+actors[peer_index].p*2.2)>.02:continue
+		# 球面切向位移排除原地起跳。可靠采样和显示模型都要离开起点。
+		var peer_foot:Vector3=client.frame.combat_cache[peer_id].world_origin
+		var up_before:=peer_start.normalized()
+		if (peer_foot-peer_start).slide(up_before).length()>.25 and (peer_model.global_position-peer_start).slide(up_before).length()>.25:
+			peer_moved=true
+		# 访客起跳后房主再横移，确保双方都已记录对方的静止位置。
+		if not guest and airborne and not owner_moved:
+			if not owner_walking:
+				key_event(KEY_A,true)
+				owner_walking=true
+			var owner_foot:Vector3=client.frame.combat_cache[local_id].world_origin
+			if (owner_foot-owner_start).slide(owner_start.normalized()).length()>.5:
+				key_event(KEY_A,false)
+				owner_moved=true
 		if guest and Time.get_ticks_msec()>=next_jump:
 			next_jump=Time.get_ticks_msec()+1800
 			key_event(KEY_SPACE,true)
 			await create_timer(.12).timeout
 			key_event(KEY_SPACE,false)
-		var index:int=0 if guest else client.view.actors.size()-1
-		var model:Node3D=client.view.actors[index]
-		var guest_id:int=client.latest["self"] if guest else client.frame.state.actors.back().id
+		var model:Node3D=client.view.actors[0] if guest else peer_model
+		var guest_id:int=local_id if guest else peer_id
 		var fighter:Dictionary=client.frame.state.combat_actors[guest_id]
 		var foot:Vector3=fighter.world_origin
 		if fighter.height>.1 and model.global_position.distance_to(foot)<.12:
 			airborne=true
-		if airborne and fighter.height==0 and model.global_position.distance_to(foot)<.12 and not client.markers.is_empty():
+		if airborne and peer_moved and (guest or owner_moved) and fighter.height==0 and model.global_position.distance_to(foot)<.12:
 			var terrain=client.view.terrain
 			var up:=foot.normalized()
 			var support:float=terrain.home_surface_radius(up)
@@ -170,7 +218,9 @@ func run()->void:
 				if hit==null:continue
 				support=Vector3(hit).length()
 			if absf(foot.length()-support)>.08:continue
-			print("LAN_OK ",int(client.latest.seat)," ground_error_m=",absf(foot.length()-support))
+			print("LAN_OK ",JSON.stringify({"seat":int(client.latest.seat),"player":int(client.latest.player_id),
+				"self":local_id,"peer":peer_id,"universe":int(client.latest.universe_id),"instance":int(client.latest.instance_id),
+				"items":client.item_ids.keys(),"ground_error_m":absf(foot.length()-support)}))
 			await create_timer(1.5).timeout
 			quit(0)
 			return

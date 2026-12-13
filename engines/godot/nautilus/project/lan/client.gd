@@ -24,6 +24,8 @@ var planets:Array=[]
 var markers:Dictionary={}
 var login_key:=""
 var profile_path:=""
+var session:Dictionary={}
+var reconnect_button:Button
 const PerformancePanel=preload("res://ui/performance_panel.gd")
 var performance_panel:PerformancePanel
 var next_debug_info:=0
@@ -55,6 +57,10 @@ func _ready()->void:
 	player_hud.bag.unequip_requested.connect(func(slot,index,cell):send_asset("U","%d %d %d"%[slot,index,cell]))
 	player_hud.bag.move_requested.connect(func(id,index,cell):send_asset("M","%d %d %d"%[id,index,cell]))
 	add_child(menu)
+	reconnect_button=menu.button(menu.login,"重连原角色",reconnect)
+	menu.login.move_child(reconnect_button,0)
+	CursorStyle.mark_buttons(reconnect_button)
+	reconnect_button.hide()
 	menu.login_requested.connect(find_world)
 	menu.leave_requested.connect(func():stop("已离开世界"))
 	menu.travel_requested.connect(func(destination):send("V","%d %s"%[latest.universe_id,destination]))
@@ -98,26 +104,35 @@ func load_identity()->bool:
 		menu.status.text="请输入角色名，最多 64 个 UTF-8 字节"
 		return false
 	# 每个本地角色档案拥有独立随机凭证，不能由角色名推导。
-	profile_path="user://identity_"+name_bytes.hex_encode()+".key"
-	if FileAccess.file_exists(profile_path):
-		login_key=FileAccess.get_file_as_string(profile_path).strip_edges()
+	var path:="user://identity_"+name_bytes.hex_encode()+".key"
+	var key:String
+	if FileAccess.file_exists(path):
+		key=FileAccess.get_file_as_string(path).strip_edges()
 	else:
-		login_key=Crypto.new().generate_random_bytes(32).hex_encode()
-		var file:=FileAccess.open(profile_path,FileAccess.WRITE)
+		key=Crypto.new().generate_random_bytes(32).hex_encode()
+		var file:=FileAccess.open(path,FileAccess.WRITE)
 		if file==null:
 			menu.status.text="无法保存登录凭证"
 			return false
-		file.store_string(login_key)
+		var stored:=file.store_string(key)
+		file.flush()
+		var saved:=stored and file.get_error()==OK
 		file.close()
-	if login_key.length()!=64 or not login_key.is_valid_hex_number():
+		if not saved:
+			menu.status.text="无法保存登录凭证"
+			return false
+	if key.length()!=64 or not key.is_valid_hex_number() or key.hex_decode().hex_encode()!=key:
 		menu.status.text="角色登录凭证无效，请恢复本地身份文件"
 		return false
+	# 另选角色失败时仍可用原身份重连。
+	profile_path=path
+	login_key=key
 	return true
 
 func find_world()->void:
 	if deadline or not load_identity():return
-	# 重连从玩家本地默认值开始，避免沿用上个世界的表现和预测规则。
-	if frame.rules.revision>0:
+	# 另选角色或重新发现世界时，从本地默认值开始，避免沿用旧世界的规则。
+	if frame.rules.revision>0 or session.has("player_id"):
 		get_tree().set_meta("nautilus_join_name",menu.character_name.text)
 		get_tree().reload_current_scene()
 		return
@@ -130,7 +145,7 @@ func find_world()->void:
 
 func join_server(host:String,number:int,ticket:String)->void:
 	if ticket.length()!=32 or not ticket.is_valid_hex_number():
-		menu.status.text="加入码需要 32 位十六进制字符"
+		stop("加入码需要 32 位十六进制字符")
 		return
 	if login_key.is_empty():
 		if discovery.development:
@@ -140,12 +155,27 @@ func join_server(host:String,number:int,ticket:String)->void:
 			return
 		stop("请输入角色名后登录")
 		return
+	session={"host":host,"port":number,"ticket":ticket,"character":menu.character_name.text.strip_edges()}
+	connect_peer()
+
+func reconnect()->void:
+	if deadline or not session.has("player_id"):return
+	# 仅重连原地址，不再参与宿主选举。首帧重新装载全量规则、预测和场景。
+	menu.character_name.text=session.character
+	frame=WorldFrame.new()
+	if not frame.start():
+		stop("无法加载星球数据")
+		return
+	connect_peer()
+
+func connect_peer()->void:
 	peer=preload("res://network/rtc_session.gd").new()
-	if peer.connect_world(host,number,ticket,login_key)!=OK:
-		stop("连接服务器失败")
+	if peer.connect_world(session.host,session.port,session.ticket,login_key)!=OK:
+		stop("连接服务器失败",true)
 		return
 	menu.login.hide()
-	menu.status.text="正在连接…"
+	reconnect_button.hide()
+	menu.status.text="正在重连原角色…" if session.has("player_id") else "正在连接…"
 	deadline=Time.get_ticks_msec()+10000
 
 func clear_space()->void:
@@ -159,15 +189,22 @@ func clear_space()->void:
 		local_space=null
 		view.camera.make_current()
 
-func stop(reason:String)->void:
+func stop(reason:String,allow_retry:bool=false)->void:
 	if discovery.development:
 		print("[开发] ", "连接未建立" if latest.is_empty() else "离开世界")
 		if performance_panel:performance_panel.set_enabled(false,peer)
 		view.set_combat_debug(false)
 	clear_space()
-	# 先断开游戏通道，再关闭托管进程。
+	# 房主的游戏通道掉线时保留托管进程，其他玩家仍能继续游玩。
 	peer.close()
-	discovery.close()
+	reconnect_button.visible=allow_retry and session.has("player_id")
+	if reconnect_button.visible:
+		reconnect_button.text="重连原角色 · "+session.character
+	else:
+		discovery.close()
+		session.clear()
+		login_key=""
+		profile_path=""
 	latest={}
 	for marker in markers.values():marker.queue_free()
 	markers.clear()
@@ -204,7 +241,7 @@ func send_asset_envelope(scope:Dictionary,serial:int,kind:String,args:String)->v
 	sequence+=1
 	assets.pending_command=sequence
 	if not peer.send(scope,sequence,kind,Array(args.split(" ",false)),serial,false):
-		stop("发送资产事务失败；待确认请求已保存")
+		stop("发送资产事务失败，待确认请求已保存",true)
 
 func send(kind:String,args:String)->void:
 	if latest.is_empty() or (local_space and kind not in ["V","X"]):return
@@ -223,12 +260,12 @@ func send(kind:String,args:String)->void:
 				return
 		else:frame.cancel_prediction(sequence)
 	if kind=="S":frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,frame.timeline.held_flags,0,0,int(args))
-	if not peer.send(latest,sequence,kind,Array(args.split(" ",false)),0,false):stop("发送失败，请重连")
+	if not peer.send(latest,sequence,kind,Array(args.split(" ",false)),0,false):stop("发送失败，请重连",true)
 
 func send_axes(kind:String,fields:Array,fast:bool)->void:
 	if latest.is_empty():return
 	sequence+=1
-	if not peer.send(latest,sequence,kind,fields,0,fast):stop("发送失败，请重连")
+	if not peer.send(latest,sequence,kind,fields,0,fast):stop("发送失败，请重连",true)
 
 func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
 	if action in world_asset_actions:
@@ -278,6 +315,7 @@ func _exit_tree()->void:
 func toggle_inventory()->void:
 	if latest.is_empty():return
 	release_mouse()
+	if latest.is_empty():return
 	menu.close_menu()
 	player_hud.show_tab(0)
 	if player_hud.panel.visible:player_hud.bag.draw_inventory(frame.inventory(latest))
@@ -329,6 +367,7 @@ func _input(event:InputEvent)->void:
 	elif event is InputEventKey and event.physical_keycode==KEY_ESCAPE and event.pressed:
 		if not event.is_echo():
 			release_mouse()
+			if latest.is_empty():return
 			if player_hud.panel.visible:player_hud.panel.hide()
 			else:menu.toggle_menu()
 	elif player_hud.panel.visible and not event is InputEventKey:return
@@ -379,6 +418,13 @@ func receive(packet:Dictionary)->bool:
 		stop("场景或确认序号与当前连接不一致")
 		return false
 	var first:bool=latest.is_empty()
+	# 登录凭证和加入码只在本次会话内复用。核对身份后才能读取并重发本地待确认请求。
+	if not packet.has("world_id") or (session.has("player_id") and (packet.world_id!=session.world_id or packet.player_id!=session.player_id)):
+		stop("世界或角色身份已变化，请重新登录")
+		return false
+	if first:
+		session.world_id=packet.world_id
+		session.player_id=packet.player_id
 	var baseline:=delivery==WorldFrame.Delivery.BASELINE
 	if baseline:
 		if not packet.has_all(["routes","destinations","scene_kind"]) or (int(packet.scene_kind)==0 and not packet.has("map")):
@@ -485,11 +531,14 @@ func receive(packet:Dictionary)->bool:
 	return true
 
 func _process(dt:float)->void:
-	discovery.poll(not latest.is_empty())
+	discovery.poll(session.has("player_id"))
 	if not deadline:return
 	var now:=Time.get_ticks_msec()
-	if now>deadline or not peer.poll():
-		stop("与世界的连接已断开，可重新寻找")
+	if now>deadline:
+		stop("等待世界响应超时",true)
+		return
+	if not peer.poll():
+		stop("与世界的连接已断开" if not latest.is_empty() else "连接失败，请检查世界是否在线或角色是否已登录",true)
 		return
 	if not peer.opened:return
 	for channel in [peer.control,peer.motion]:
@@ -504,7 +553,7 @@ func _process(dt:float)->void:
 				continue
 			if not receive(packet) or not deadline:return
 			if not peer.acknowledge(packet):
-				stop("场景确认发送失败，请重新加入世界")
+				stop("场景确认发送失败，请重连",true)
 				return
 	if latest.is_empty():return
 	if performance_panel and performance_panel.visible:performance_panel.sample(self,dt)
@@ -525,6 +574,7 @@ func _process(dt:float)->void:
 		return
 	if not menu.business_center.visible and (now>=next_input or not pending.is_empty()):
 		flush_controls()
+		if latest.is_empty():return
 		# 保留 20 ms 节拍；60 Hz 渲染下不会每次向后取整成 33 ms。
 		if next_input==0 or next_input>now:next_input=now
 		next_input=now+20-(now-next_input)%20

@@ -6,7 +6,6 @@ var datagrams:=[0,0]
 var peers:Array=[]
 var frames:Array=[]
 var warming:=true
-var acknowledged:=[false,false]
 var codes:Array=[]
 
 var seq:=[0,0]
@@ -25,8 +24,15 @@ var wall_position:=0.0
 var last_local_z:=0.0
 var rollback:=0.0
 var wall_frames:=0
-var confirmed_seq:=0
-var authority_tick:=-1
+var remote_samples:=0
+var replay_frames:=0
+var moving_ack:=[0,0]
+var stop_seq:=[0,0]
+var stopped_at:=Vector3.ZERO
+var late_sent:=false
+var initial_gold:=0
+var initial_seeds:=0
+var purchase_serial:=0
 
 func check_world_history()->bool:
 	var history=preload("res://simulation/world_history.gd").new()
@@ -203,6 +209,47 @@ func _initialize()->void:
 			quit(2)
 			return
 
+func check_applied(i:int,packet:Dictionary)->bool:
+	var track=frames[i].timeline
+	if track.failed or track.confirmed_tick!=packet.tick or track.movement_ack!=packet.ack or track.reliable_ack!=packet.reliable_ack:return false
+	if track.movement_ack>seq[i] or track.reliable_ack>seq[i]:return false
+	if track.predicted_tick<packet.tick or track.predicted_tick>packet.tick+track.MAX_AHEAD_TICKS:return false
+	for event in track.pending:
+		if event.tick<=packet.tick:return false
+		if event.kind=="motion" and event.continuous and event.seq<=packet.ack:return false
+	if not warming and stop_seq[i]==0:moving_ack[i]=track.movement_ack
+	if i==0 and not warming:
+		# 只使用完整快照的确认与位置，快速包不参与本机校正验收。
+		authority=frames[i].combat_cache[packet.self].world_origin
+		if not track.pending.is_empty() and track.pending[0].tick<=track.predicted_tick:replay_frames+=1
+		if late_sent and authority.distance_to(stopped_at)>=.05:return false
+	return true
+
+func send_late_input()->bool:
+	# 停止已经生效，再把旧序号的反向输入送到两条通道。后续可靠瞄准确认充当处理凭据。
+	stopped_at=authority
+	for fast in [true,false]:
+		if not peers[0].send(latest[0],stop_seq[0]-1,"I",[Vector3.BACK,Vector3.BACK,0,0,0],0,fast):return false
+	seq[0]+=1
+	if not peers[0].send(latest[0],seq[0],"A",[authority,Vector3.FORWARD],0,false):return false
+	frames[0].timeline.aim(seq[0],authority,Vector3.FORWARD,frames[0].clock())
+	# 留在出生点的另一人购买一份种子，核对个人回执和实际收支。
+	initial_gold=int(latest[1].gold)
+	initial_seeds=int(frames[1].state.seeds)
+	purchase_serial=int(latest[1].asset_seq)+1
+	seq[1]+=1
+	return peers[1].send(latest[1],seq[1],"J",["7"],purchase_serial,false)
+
+func check_receipts()->bool:
+	if not late_sent or replay_frames==0 or remote_samples==0:return false
+	for i in 2:
+		var track=frames[i].timeline
+		if track.failed or not track.pending.is_empty() or track.movement_ack!=stop_seq[i] or track.reliable_ack!=seq[i]:return false
+	if latest[0].aim_ack!=seq[0] or frames[0].timeline.aim_resolved!=seq[0]:return false
+	var receipt:Dictionary=latest[1]
+	return receipt.asset_reply_command==seq[1] and receipt.asset_reply_serial==purchase_serial and receipt.asset_reply_result==0 \
+		and receipt.asset_seq==purchase_serial and receipt.asset_result==0 and receipt.gold==initial_gold-2 and frames[1].state.seeds==initial_seeds+1
+
 func _process(dt:float)->bool:
 	if peers.size()!=2:return false
 	var now:=Time.get_ticks_usec()*.000001
@@ -223,10 +270,7 @@ func _process(dt:float)->bool:
 					return false
 				if packet.has("motion"):
 					channels[i].sample(packet,frames[i],latest[i])
-					if i==0 and packet.motion[0]==latest[i].get("self",-1) and int(packet.tick)>=authority_tick:
-						authority_tick=int(packet.tick)
-						authority=frames[i].vec(packet.motion[3])
-						confirmed_seq=maxi(confirmed_seq,int(packet.motion[5]))
+					if i==1 and not warming and packet.motion[0]==latest[0].self:remote_samples+=1
 				else:
 					var delivery:=WorldFrame.delivery(packet,latest[i])
 					if delivery==WorldFrame.Delivery.STALE:
@@ -234,28 +278,25 @@ func _process(dt:float)->bool:
 							quit(3)
 							return false
 						continue
-					if delivery==WorldFrame.Delivery.INVALID or not frames[i].apply(packet):
+					if delivery==WorldFrame.Delivery.INVALID or not frames[i].apply(packet) or not check_applied(i,packet):
+						printerr("可靠帧或预测确认失败 ",i," tick=",packet.tick," ack=",packet.ack," reliable=",packet.reliable_ack)
 						quit(3)
 						return false
 					channels[i].merge(packet)
 					latest[i]=packet
-					if int(packet.ack)>0:acknowledged[i]=true
-					if i==0:
-						for actor in packet.combat:
-							if actor.id==packet["self"] and int(packet.tick)>=authority_tick:
-								authority_tick=int(packet.tick)
-								authority=frames[i].vec(actor.world_origin)
-						confirmed_seq=maxi(confirmed_seq,int(packet.ack))
 					if not peer.acknowledge(packet):
 						quit(3)
 						return false
 	if latest[0].get("players",[]).size()<2 or latest[1].get("players",[]).size()<2:return false
 	# 用出生在队列前面的角色测试撞墙，避免后面的角色先撞上队友。
 	if warming:
-		if not acknowledged[0] or not acknowledged[1]:
+		if latest[0].ack==0 or latest[1].ack==0:
 			for i in 2:
-				seq[i]+=1
-				peers[i].send(latest[i],seq[i],"I",[Vector3.ZERO,Vector3.FORWARD,0,0,0],0,false)
+				if seq[i]==0:
+					seq[i]+=1
+					if not peers[i].send(latest[i],seq[i],"I",[Vector3.ZERO,Vector3.FORWARD,0,0,0],0,false):
+						quit(2)
+						return false
 				frames[i].interpolate(dt,frames[i].clock())
 			return false
 		if frames[1].state.world_origin.z<frames[0].state.world_origin.z:
@@ -265,7 +306,6 @@ func _process(dt:float)->bool:
 			latest.reverse()
 			seq.reverse()
 		authority=frames[0].state.world_origin
-		authority_tick=-1
 		warming=false
 		now=Time.get_ticks_usec()*.000001
 	if started<0:
@@ -273,10 +313,24 @@ func _process(dt:float)->bool:
 		start_foot=frames[0].timeline.display(now)
 		last_local_z=start_foot.z
 	var age:=now-started
-	if now>=next_send:
+	if age>=3.5:
+		if stop_seq[0]==0:
+			for i in 2:
+				seq[i]+=1
+				stop_seq[i]=seq[i]
+				if not peers[i].send(latest[i],seq[i],"X",[],0,false):
+					quit(2)
+					return false
+				frames[i].cancel_prediction(seq[i])
+		elif not late_sent and latest[0].ack==stop_seq[0] and latest[1].ack==stop_seq[1]:
+			if not send_late_input():
+				quit(2)
+				return false
+			late_sent=true
+	elif now>=next_send:
 		next_send=now+.02-fmod(now-next_send,.02)
 		for i in 2:
-			var move:=Vector3.FORWARD if i==0 and age<3.5 else Vector3.ZERO
+			var move:=Vector3.FORWARD if i==0 else Vector3.ZERO
 			seq[i]+=1
 			var fast:=OS.get_environment("MOTION_CHANNEL")=="1"
 			var args:=[move,move,0,0,0]
@@ -307,11 +361,14 @@ func _process(dt:float)->bool:
 	if age>4.5:
 		var residual:=local.distance_to(authority)
 		print("按键到首次位移的帧间隔 %.1f ms，墙边显示偏差 %.3f m，远端最长停顿 %.1f ms，停止后偏差 %.3f m，最大单帧回拉 %.3f m，墙边 z %.2f"%[onset*1000,peak_correction,max_stall*1000,residual,rollback,wall_position])
-		print("移动数据报发送数 ",datagrams,"，远端缓冲角色数 ",channels[1].tracks.size(),"，确认输入 ",confirmed_seq)
+		print("移动数据报发送数 ",datagrams,"，远端运动包 ",remote_samples,"，重放帧 ",replay_frames,"，移动确认 ",moving_ack,"，停止序号 ",stop_seq,
+			" 已确认 ",[latest[0].ack,latest[1].ack],"，迟到后瞄准 ",latest[0].aim_ack,"，购买回执 ",latest[1].asset_reply_command)
 		if OS.get_environment("MOTION_CHANNEL")=="1" and (datagrams.min()<100 or channels[1].tracks.is_empty()):
 			quit(2)
 			return false
 		for connection in peers:connection.close()
 		peers.clear()
-		quit(0 if onset>=0 and onset<.05 and seen_remote and max_stall<.25 and peak_correction<.45 and residual<.05 and rollback<.35 and wall_frames>=10 and confirmed_seq>20 else 1)
+		var passed:bool=onset>=0 and onset<.05 and seen_remote and max_stall<.25 and peak_correction<.45 and residual<.05 and rollback<.35 and wall_frames>=10 and moving_ack.min()>20 and check_receipts()
+		if passed:print("WEAK_LINK_OK")
+		quit(0 if passed else 1)
 	return false
