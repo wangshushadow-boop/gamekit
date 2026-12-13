@@ -100,10 +100,10 @@ static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_h
     std::vector<nautilus_hurt_body> debug(stock->actor_count());
     stock->read_hurt_bodies(debug);
     CHECK(debug[0].alert_range_m==0&&debug[1].alert_range_m==0);
-    CHECK(debug[2].alert_range_m==load_config(root/"world.yaml").beast_alert_range_m);
+    CHECK(debug[2].alert_range_m==load_game_config(root).beast_alert_range_m);
     for(const auto& item:stock->player_inventory().items)
         if(std::string_view(item.definition_id)=="nautilus_bow")CHECK(stock->equip_item(item.id)==NAUTILUS_OK);
-    const auto config=load_config(root/"world.yaml");
+    const auto config=load_game_config(root);
     const Planet terrain(root,NAUTILUS_FOREST,42,config.radius);
     auto player=stock.capture_player();
     player.p=place(behind_house?0.:-8.,behind_house?-6.:2.,config.radius).p;
@@ -146,7 +146,7 @@ static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_h
 int main(int argc,char** argv){
     CHECK(argc==3);
     const std::filesystem::path root(argv[1]);
-    const auto config=load_config(root/"world.yaml");
+    const auto config=load_game_config(root);
     check_contact_replay(root,config);
     bow_flight(root,false,false);
     bow_flight(root,true,false);

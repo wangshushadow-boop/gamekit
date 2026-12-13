@@ -84,7 +84,7 @@ int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
     check_live_action_rules(root);
-    const auto cfg=load_config(root/"world.yaml");
+    const auto cfg=load_game_config(root);
     const auto policies=load_action_policies(root/"config/action/policies.yaml");
     CHECK(policies.evade.priority>policies.attack.priority);
     CHECK(policies.attack.permits(action_tags::alive|action_tags::stable));

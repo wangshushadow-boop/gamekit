@@ -3,7 +3,7 @@
 # definition_id｜装备定义 ID｜库存、装备及存档共用的标识。每种装备唯一，修改需要同步所有引用。
 # item_file｜物品模板文件｜相对于 config/items/definitions 的文件名，提供该物品的堆叠、重量等属性。
 # equipment_file｜穿戴模板文件｜相对于 config/items/equipment 的文件名，提供装备槽和属性修正。
-# visual｜外观标识｜选择 config/gear_visual.yaml 中的表现定义，影响穿戴或手持时显示的模型。
+# visual｜外观标识｜选择 config/presentation/gear_visual.yaml 中的表现定义，影响穿戴或手持时显示的模型。
 # icon｜图标标识｜选择物品栏和装备栏使用的图标资源。
 # blade｜刀刃几何标识｜引用战斗几何中 blades 下的条目，用于近战扫掠；无刀刃的装备可填空字符串。
 # starter｜初始发放｜true 时按世界配置的 starter_gear 数量向新玩家发放此装备。

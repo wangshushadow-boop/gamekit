@@ -21,7 +21,7 @@ if defined cxx for %%C in ("%cxx:/=\%") do if /i "%%~nxC"=="cl.exe" (
 rem 导出客户端、服务端共用的游戏数据和动画轨迹。
 "%cmake_exe%" --build "%build_dir%" --target nautilus_local_windows
 if errorlevel 1 exit /b 1
-for %%F in (Nautilus.exe Nautilus.pck nautilus_api.dll nautilus_godot.dll data\world.yaml) do (
+for %%F in (Nautilus.exe Nautilus.pck nautilus_api.dll nautilus_godot.dll data\config\world\world.yaml) do (
     if not exist "%dist%\%%F" (
         echo 缺少导出文件 %%F 1>&2
         exit /b 1

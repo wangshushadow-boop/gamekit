@@ -115,11 +115,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 # 原生与 WASM 使用同一组 YAML；combat.yaml 复用模块的规则文件。
 set(DATA_DIR "${CMAKE_CURRENT_BINARY_DIR}/data")
-configure_file(world.yaml "${DATA_DIR}/world.yaml" COPYONLY)
 configure_file("../../modules/battle/combat/templates/example.yaml" "${DATA_DIR}/combat.yaml" COPYONLY)
 file(GLOB_RECURSE NAUTILUS_DATA_FILES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/config" "${CMAKE_CURRENT_SOURCE_DIR}/config/*.yaml")
-# 仅打包业务子目录，config 根层的输入和装备表现由客户端单独加载。
-list(FILTER NAUTILUS_DATA_FILES INCLUDE REGEX "/")
+# 输入绑定和装备外观由客户端单独加载，表现目录中的资源清单仍供调参使用。
+list(FILTER NAUTILUS_DATA_FILES EXCLUDE REGEX "^input/")
+list(REMOVE_ITEM NAUTILUS_DATA_FILES "presentation/gear_visual.yaml")
 foreach(file IN LISTS NAUTILUS_DATA_FILES)
     configure_file("config/${file}" "${DATA_DIR}/config/${file}" COPYONLY)
 endforeach()

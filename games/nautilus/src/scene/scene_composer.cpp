@@ -74,9 +74,9 @@ nautilus_weather_state SceneComposer::weather(const PlanetRecord& planet,uint64_
 }
 void SceneComposer::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only,
     ActiveScenes& scenes,const WorldDirectory& directory){
-    if(path=="world.yaml"||path=="config/world/spawns.yaml"){
+    if(path==world_config_path||path=="config/world/spawns.yaml"){
         auto next=generation_defaults_;
-        if(path=="world.yaml"){
+        if(path==world_config_path){
             const auto docs=YAML::LoadAllFromFile((root/path).string());
             if(docs.size()!=1)throw std::runtime_error("世界配置格式错误");
             const auto yaml=YAML::Dump(docs[0]);

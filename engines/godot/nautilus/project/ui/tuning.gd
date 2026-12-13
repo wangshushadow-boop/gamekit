@@ -7,7 +7,8 @@ var can_edit_shared:=false
 var connected:=false
 var request:=0
 var requested_file:=""
-const WORLD="games/nautilus/world.yaml"
+const WORLD_KEY="config/world/world.yaml"
+const WORLD="games/nautilus/"+WORLD_KEY
 const ACTIONS="games/nautilus/config/combat/actions.yaml"
 const WEAPONS="games/nautilus/config/combat/weapons.yaml"
 const GEOMETRY="games/nautilus/config/combat/geometry.yaml"
@@ -17,7 +18,7 @@ const FEEDBACK="engines/godot/nautilus/project/combat_feedback.yaml"
 const MOVEMENT="engines/godot/nautilus/project/movement_visual.yaml"
 const DATA=preload("res://ui/tuning_data.gd")
 const RENDER="engines/godot/nautilus/project/render_performance.yaml"
-const GEAR="games/nautilus/config/gear_visual.yaml"
+const GEAR="games/nautilus/config/presentation/gear_visual.yaml"
 const COMBAT="modules/battle/combat/templates/example.yaml"
 const PRESENTATION="games/nautilus/config/presentation/catalog.yaml"
 const GRIP_FIELD="bindings.player.rig.grip_quaternion["
@@ -145,7 +146,7 @@ func place_beside_game()->void:
 	game_scene.window_layout.track(self,"tuning")
 
 func is_game_config(path:String)->bool:
-	return path.begins_with("games/nautilus/config/") and path.get_base_dir()!="games/nautilus/config"
+	return path.begins_with("games/nautilus/config/") and not path.begins_with("games/nautilus/config/input/")
 
 func group_for(path:String)->String:
 	if path==WORLD:return "World"
@@ -163,7 +164,7 @@ func register(path:String,source:String)->void:
 func discover(dir:String,prefix:String)->void:
 	for name in DirAccess.get_files_at(dir):
 		var path:=prefix.path_join(name)
-		if is_game_config(path) and name.get_extension().to_lower() in ["yaml","yml"]:
+		if is_game_config(path) and path!=GEAR and name.get_extension().to_lower() in ["yaml","yml"]:
 			register(path,dir.path_join(name))
 	for name in DirAccess.get_directories_at(dir):
 		if name.begins_with(".") or DirAccess.open(dir).is_link(name):continue
@@ -180,13 +181,12 @@ func build_catalog()->void:
 					project_root=dir
 					break
 				dir=dir.get_base_dir()
-		register(WORLD,game_scene.data_root().path_join("world.yaml"))
 		register(INPUT,"res://input_behavior.yaml")
 		register(BINDINGS,"res://input/defaults.yaml")
 		register(MOVEMENT,"res://movement_visual.yaml")
 		register(FEEDBACK,"res://combat_feedback.yaml")
 		register(RENDER,"res://render_performance.yaml")
-		register(GEAR,"res://gear_visual.yaml")
+		register(GEAR,"res://config/presentation/gear_visual.yaml")
 		register(COMBAT,game_scene.data_root().path_join("combat.yaml"))
 		discover(game_scene.data_root().path_join("config"),"games/nautilus/config")
 		var groups:Array=catalog.keys()
@@ -232,15 +232,14 @@ func document(path:String)->Dictionary:
 		var written:=raw
 		var key:=native_path(path)
 		if not network_client:
-			raw=session_changes.get(path,base_overrides.get(key,raw)) if game_scene.ready_to_play else next_defaults(key=="world.yaml").get(key,raw)
+			raw=session_changes.get(path,base_overrides.get(key,raw)) if game_scene.ready_to_play else next_defaults(key==WORLD_KEY).get(key,raw)
 		documents[path]=describe(shared_files.get(path,raw),written)
 		documents[path].defaults=written
 	return documents[path]
 
 func wire_path(path:String)->String:
-	if path==PRESENTATION:return path.trim_prefix("games/nautilus/")
-	var native:=native_path(path)
-	return path.get_file() if native.is_empty() else native
+	if path==COMBAT:return "combat.yaml"
+	return path.trim_prefix("games/nautilus/") if is_game_config(path) else path.get_file()
 
 func sync_rules(values:Dictionary,is_owner:bool,ack:int,error:String)->bool:
 	build_catalog()
@@ -395,10 +394,8 @@ func network_hint()->String:
 	return "点「写入」保存到本机项目，更新并重启客户端后加载。"
 
 func native_path(path:String)->String:
-	if path==COMBAT:return "combat.yaml"
-	if path==WORLD or (is_game_config(path) and path!=PRESENTATION):
-		return path.trim_prefix("games/nautilus/")
-	return ""
+	var key:=wire_path(path)
+	return key if DATA.is_native_rule(key) else ""
 
 func definition_file(key:String)->bool:
 	return key.begins_with("config/items/definitions/") or key.begins_with("config/actors/characters/") or key.begins_with("config/items/equipment/")
@@ -407,7 +404,7 @@ func prepare_start(overrides:Dictionary,applied:Dictionary={})->String:
 	# 保存生成、角色和物品定义的基线，项目重建后原存档仍能复原自己的星图和背包。
 	overrides=overrides.duplicate()
 	var base:String=game_scene.data_root()
-	for key:String in ["world.yaml","config/world/universe.yaml","config/world/spawns.yaml"]:
+	for key:String in [WORLD_KEY,"config/world/universe.yaml","config/world/spawns.yaml"]:
 		if not overrides.has(key):overrides[key]=FileAccess.get_file_as_string(base.path_join(key))
 	for folder:String in ["config/world/planet","config/items/definitions","config/items/equipment","config/actors/characters"]:
 		for name in DirAccess.get_files_at(base.path_join(folder)):
@@ -432,15 +429,15 @@ func next_defaults(include_world:bool=true)->Dictionary:
 	var values:Variant=JSON.parse_string(FileAccess.get_file_as_string(NEXT_HOME))
 	if not values is Dictionary:return {}
 	# world 是平铺字段表。只覆盖当前模板中的同名值，保留新增字段和最新说明。
-	if include_world and values.has("world.yaml"):
-		var raw:=FileAccess.get_file_as_string(game_scene.data_root().path_join("world.yaml")).replace("\r\n","\n")
-		var saved:Dictionary=game_scene.game.inspect_yaml(values["world.yaml"])
+	if include_world and values.has(WORLD_KEY):
+		var raw:=FileAccess.get_file_as_string(game_scene.data_root().path_join(WORLD_KEY)).replace("\r\n","\n")
+		var saved:Dictionary=game_scene.game.inspect_yaml(values[WORLD_KEY])
 		var template:Dictionary=game_scene.game.inspect_yaml(raw)
 		if saved.get("error","")=="" and template.get("error","")=="":
 			var fields:Dictionary={}
 			for row in saved.rows:fields[row.path]=row.value
 			for row in template.rows:row.draft=fields.get(row.path,row.value)
-			values["world.yaml"]=render_draft({"raw":raw,"rows":template.rows})
+			values[WORLD_KEY]=render_draft({"raw":raw,"rows":template.rows})
 	return values
 
 func save_defaults(values:Dictionary)->bool:
@@ -776,7 +773,7 @@ func write_current()->void:
 	status.text="写入失败："+path
 
 func is_generation_file(key:String)->bool:
-	return key in ["world.yaml","config/world/universe.yaml","config/world/spawns.yaml"] or key.begins_with("config/world/planet/")
+	return key in [WORLD_KEY,"config/world/universe.yaml","config/world/spawns.yaml"] or key.begins_with("config/world/planet/")
 
 func save_config()->Dictionary:
 	var creation:Dictionary={}

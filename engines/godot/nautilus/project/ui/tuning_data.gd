@@ -1,5 +1,9 @@
 extends RefCounted
 
+# 调参和移动预测共用原生规则范围，输入和表现交给客户端处理。
+static func is_native_rule(key:String)->bool:
+	return key=="combat.yaml" or (key.begins_with("config/") and not key.begins_with("config/input/") and not key.begins_with("config/presentation/"))
+
 # 独立的数据目录交给原生加载器，应用草稿不接触项目文件。DirAccess 负责清理暂存目录。
 static func copy_yaml(source:String,target:String,overrides:Dictionary,prefix:String="")->bool:
 	if DirAccess.make_dir_recursive_absolute(target)!=OK:return false

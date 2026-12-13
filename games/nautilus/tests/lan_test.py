@@ -129,7 +129,7 @@ def live_tuning(port, codes):
     try:
         initial = owner.read()["live_rules"]
         assert guest.read()["live_rules"] == initial
-        guest.send("T 1 world.yaml 30")
+        guest.send("T 1 config/world/world.yaml 30")
         denied = guest.read(lambda d: d.get("tuning_ack") == 1)
         assert denied["tuning_error"] and not denied["live_rules"]
         def change(file, key, value, seq):
@@ -142,13 +142,13 @@ def live_tuning(port, codes):
 
         changes = {}
         for seq, (file, key, value) in enumerate([
-            ("world.yaml", "step_dodge_distance_m", "5.125"),
+            ("config/world/world.yaml", "step_dodge_distance_m", "5.125"),
             ("config/actors/ai/combat.yaml", "alert_range_m", "12.125"),
         ], 1):
             changes[file], accepted = change(file, key, value, seq)
             assert not accepted["tuning_error"] and accepted["live_rules"] == {file: changes[file]}
             assert guest.read(lambda d: "live_rules" in d)["live_rules"] == accepted["live_rules"]
-        _, rejected = change("world.yaml", "step_dodge_distance_m", "-1", 3)
+        _, rejected = change("config/world/world.yaml", "step_dodge_distance_m", "-1", 3)
         assert rejected["tuning_error"] and not rejected["live_rules"]
         # 只修改服务端闪避策略，两名玩家使用新版本的完整角色状态，不再依赖旧准入预览表。
         previous_revision = owner.read()["rules_revision"]
@@ -183,8 +183,7 @@ def projection(data):
     with tempfile.TemporaryDirectory() as tmp:
         fixture = Path(tmp) / "data"
         shutil.copytree(Path(data) / "config", fixture / "config")
-        for name in ("world.yaml", "combat.yaml"):
-            shutil.copyfile(Path(data) / name, fixture / name)
+        shutil.copyfile(Path(data) / "combat.yaml", fixture / "combat.yaml")
         catalog = fixture / "config/home/catalog.yaml"
         catalog.write_text(catalog.read_text().replace("kind: 3 #", "kind: 42 #"))
         universe = fixture / "config/world/universe.yaml"
@@ -636,7 +635,7 @@ if __name__ == "__main__":
             "schema_version: 1\nactors:\n  - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword], spares: []}\n")
         with server(fixture) as args:
             battle(*args)
-        config = fixture / "world.yaml"
+        config = fixture / "config/world/world.yaml"
         config.write_text(config.read_text().replace("starter_main_hand: nautilus_sword", "starter_main_hand: nautilus_bow"))
         with server(fixture) as args:
             guest_bow(*args)

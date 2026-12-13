@@ -8,7 +8,7 @@ using namespace nautilus;
 
 using namespace nautilus::test;
 static void check_respawn_identity(const std::filesystem::path& root){
-    CharacterDomain domain(root,load_config(root/"world.yaml"),std::make_shared<gamekit::inventory::ItemIdSequence>());
+    CharacterDomain domain(root,load_game_config(root),std::make_shared<gamekit::inventory::ItemIdSequence>());
     CHECK(domain.create(11,22)&&domain.create(22,33));
     const auto first=domain.capture(11),second=domain.capture(22);
     bool rejected=false;

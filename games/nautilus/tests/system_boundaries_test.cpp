@@ -19,7 +19,7 @@ using namespace nautilus;
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
-    const auto config=load_config(root/"world.yaml");
+    const auto config=load_game_config(root);
     SystemScheduler scheduler;Profiler profiler;
     SceneIndex cells(SphericalSpace{config.radius},scheduler.config().cell_m);
     SpatialSystem spatial(config,scheduler,profiler,cells);

@@ -115,6 +115,6 @@ private:
 };
 }
 std::unique_ptr<SceneRuntime> make_cartesian_scene(SceneKind kind,const std::filesystem::path& root,ItemIds ids){
-    return std::make_unique<CartesianScene>(kind,root,load_config(root/"world.yaml"),std::move(ids));
+    return std::make_unique<CartesianScene>(kind,root,load_game_config(root),std::move(ids));
 }
 }

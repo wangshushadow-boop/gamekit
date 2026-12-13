@@ -121,8 +121,8 @@ std::string planet_world_settings(const std::filesystem::path& path){
     for(auto key:planet_keys)selected[key]=world[key];
     return YAML::Dump(selected);
 }
-Config load_config(const std::filesystem::path& path,const std::string& generation){
-    std::ifstream in(path);
+Config load_game_config(const std::filesystem::path& root,const std::string& generation){
+    std::ifstream in(root/world_config_path);
     if(!in)throw std::runtime_error("world.yaml 不可读");
     auto docs=YAML::LoadAll(in);
     if(!generation.empty()){
@@ -131,7 +131,7 @@ Config load_config(const std::filesystem::path& path,const std::string& generati
         for(auto key:planet_keys){if(!stored[key])throw std::runtime_error("缺少星球创建参数");docs[0][key]=stored[key];}
     }
     auto config = parse_world(docs);
-    config.home = load_home_catalog(path.parent_path()/"config/home/catalog.yaml");
+    config.home = load_home_catalog(root/"config/home/catalog.yaml");
     return config;
 }
 

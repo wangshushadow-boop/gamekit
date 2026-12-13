@@ -8,7 +8,7 @@ var gear_visuals:Array=[]
 
 func _init() -> void:
 	var lines:=PackedStringArray()
-	for line in FileAccess.get_file_as_string("res://gear_visual.yaml").split("\n"):
+	for line in FileAccess.get_file_as_string("res://config/presentation/gear_visual.yaml").split("\n"):
 		if not line.strip_edges().begins_with("#"):lines.append(line)
 	var gear_data:Variant=JSON.parse_string("\n".join(lines))
 	if gear_data is Array:gear_visuals=gear_data

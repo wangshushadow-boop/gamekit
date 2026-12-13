@@ -11,7 +11,7 @@ int main(int argc,char** argv){
     namespace fs=std::filesystem;
     const fs::path root(argv[1]),fixture=root/"combatants_fixture";
     fs::remove_all(fixture);fs::create_directories(fixture);fs::copy(root/"config",fixture/"config",fs::copy_options::recursive);
-    fs::copy_file(root/"world.yaml",fixture/"world.yaml");fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
+    fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
     {std::ofstream file(fixture/"config/world/spawns.yaml");
      file<<"schema_version: 1\nactors:\n"
            "  - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword, nautilus_shield], spares: [nautilus_bow]}\n"

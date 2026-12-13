@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
         std::signal(SIGINT, lan::request_stop);
         if (argc >= 2 && std::string_view(argv[1]) == "--jolt-platform") {
             if (argc != 4) throw std::runtime_error("nautilus_server --jolt-platform DATA PORT");
-            auto cfg = load_config(std::filesystem::path(argv[2]) / "world.yaml");
+            auto cfg = load_game_config(argv[2]);
             lan::MovingPlatform scene(cfg.radius, cfg.gravity, cfg.jump_speed);
             lan::serve_platform(scene, std::stoi(argv[3]));
             return 0;
@@ -29,12 +29,12 @@ int main(int argc, char** argv) {
             world->bootstrap_world(42,22,NAUTILUS_FOREST);
         }
         if (world->enable_native_physics() != NAUTILUS_OK) throw std::runtime_error("星球碰撞初始化失败");
-        auto active_rules = std::filesystem::path(argv[1]) / "world.yaml";
+        auto active_rules = std::filesystem::path(argv[1]) / world_config_path;
         const char* override_path = std::getenv("NAUTILUS_ACTIVE_RULES");
         if (override_path && *override_path) active_rules = override_path;
 
         lan::LiveRules live(*world, argv[1], active_rules);
-        if (override_path && *override_path) world->apply_rules(live.data_root(),"world.yaml",false);
+        if (override_path && *override_path) world->apply_rules(live.data_root(),world_config_path,false);
         unsigned workers=0;
         if(const char* setting=std::getenv("NAUTILUS_SCENE_WORKERS")){
             const auto end=setting+std::char_traits<char>::length(setting);

@@ -8,7 +8,7 @@ endforeach()
 foreach(file index.html style.css main.js session-requests.js cartesian-view.js view.js planet-view.js art.js weather-view.js camera.js universe-view.js planet-lod.mjs config/camera.yaml config/webrtc.json character-visual.js)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${file}" "${web_client}/${file}" COPYONLY)
 endforeach()
-configure_file("${GAMEKIT_ROOT}/games/nautilus/config/gear_visual.yaml" "${web_client}/config/gear_visual.yaml" COPYONLY)
+configure_file("${GAMEKIT_ROOT}/games/nautilus/config/presentation/gear_visual.yaml" "${web_client}/config/presentation/gear_visual.yaml" COPYONLY)
 # 原生 flatc 生成浏览器绑定。工具及 npm 依赖由环境准备，构建过程保持离线。
 find_program(NAUTILUS_FLATC flatc REQUIRED NO_CMAKE_FIND_ROOT_PATH)
 set(wire_dir "${GAMEKIT_ROOT}/build/web/wire")

@@ -15,7 +15,7 @@ namespace inv=gamekit::inventory;
 int main(int argc,char** argv){
     CHECK(argc==2);
     const auto root=std::filesystem::path(argv[1]);
-    const auto config=load_config(root/"world.yaml");
+    const auto config=load_game_config(root);
     ch::CharacterManager characters;
     auto definition=ch::load_template(root/"config/actors/characters/player.yaml");
     CHECK(definition);

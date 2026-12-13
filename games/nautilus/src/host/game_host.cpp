@@ -4,7 +4,7 @@
 
 namespace nautilus {
 GameHost::GameHost(const std::filesystem::path& root,uint64_t next_item_id,EntityId next_entity_id)
-    :root_(root),rules_(load_universe_config(root/"config/world/universe.yaml")),entities_(std::make_shared<EntityRegistry>(next_entity_id)),detached_(root,load_config(root/"world.yaml"),item_ids_){
+    :root_(root),rules_(load_universe_config(root/"config/world/universe.yaml")),entities_(std::make_shared<EntityRegistry>(next_entity_id)),detached_(root,load_game_config(root),item_ids_){
     if(!item_ids_->initialize(next_item_id))throw std::invalid_argument("无效的物品编号水位");
     // 世界身份用于重连和待提交操作隔离，不承担登录认证。
     std::random_device random;constexpr char hex[]="0123456789abcdef";world_identity_.reserve(32);
@@ -86,7 +86,7 @@ void GameHost::apply_rules(const std::filesystem::path& root,const std::string& 
         }
     }else scenes_.apply_rules(root,path,validate_only);
     if(!validate_only){
-        if(path=="world.yaml")detached_.set_creation_profile(load_config(root/path));
+        if(path==world_config_path)detached_.set_creation_profile(load_game_config(root));
         root_=root;
     }
 }

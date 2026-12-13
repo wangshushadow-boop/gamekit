@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {InputBindings,parse,validate,assign,keyboardToken} from './bindings.mjs';
-const definitions=parse(fs.readFileSync(new URL('../../../../games/nautilus/config/input.yaml',import.meta.url),'utf8'));
+const definitions=parse(fs.readFileSync(new URL('../../../../games/nautilus/config/input/bindings.yaml',import.meta.url),'utf8'));
 const storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
 let b=new InputBindings(definitions,'test');
 assert.equal(b.action('KeyW'),'walk_forward');assert.equal(keyboardToken('ControlLeft'),'Ctrl');

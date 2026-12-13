@@ -33,9 +33,9 @@ static void benchmark_combatants(const fs::path& root){
     fs::remove_all(fixture);fs::create_directories(fixture);
     fs::copy(root/"config",fixture/"config",fs::copy_options::recursive);
     fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
-    auto world=read(root/"world.yaml");
+    auto world=read(root/world_config_path);
     field(world,"wild_rabbits","0");field(world,"wild_beasts","0");
-    write(fixture/"world.yaml",world);
+    write(fixture/world_config_path,world);
     std::cout<<"armed_npc,mean_ms,p95_ms,p99_ms,active_peak,npc_impacts,blocked_impacts,action_ms,movement_ms,combat_ms,npc_ms,world_ms,spatial_ms\n";
     for(int count:{10,50,100}){
         std::string scenario="schema_version: 1\nactors:\n";
@@ -98,11 +98,11 @@ int main(int argc,char** argv){
     std::cout<<"npc,mode,mean_ms,p95_ms,p99_ms,queries,candidates,full_candidates,decisions,perceptions,rebuilds,action_ms,movement_ms,combat_ms,npc_ms,world_ms,spatial_ms,lod0,lod1,lod2,far_updates,far_deferred\n";
     const std::vector<int> counts=stress?std::vector<int>{100,500,1000,2000}:std::vector<int>{10,50,100,500};
     for(int count:counts){
-        auto world=read(root/"world.yaml");
+        auto world=read(root/world_config_path);
         // 三只初始 NPC 已存在；保持同一 Seed、地图及两类动物比例。
         field(world,"wild_rabbits",std::to_string((count-3)/2));
         field(world,"wild_beasts",std::to_string(count-3-(count-3)/2));
-        write(fixture/"world.yaml",world);
+        write(fixture/world_config_path,world);
         for(int mode:{0,1,2}){
             auto performance=read(root/"config/runtime/performance.yaml");
             if(mode==0)for(auto key:{"spatial_index","staggered_ai","dirty_obstacles","cache_weather","active_cooldowns"})field(performance,key,"false");

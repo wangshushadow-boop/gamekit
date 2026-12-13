@@ -24,7 +24,7 @@ int main(int argc,char** argv){
     const std::filesystem::path root=argv[1];
     GameHost world(root);
     world.bootstrap_world(42,22,NAUTILUS_FOREST);
-    lan::LiveRules rules(world,root,root/"world.yaml");
+    lan::LiveRules rules(world,root,root/world_config_path);
     lan::PlayerSession peer;
     CHECK(peer.join(world,true,std::string(64,'d')));
     auto original=peer.binding;

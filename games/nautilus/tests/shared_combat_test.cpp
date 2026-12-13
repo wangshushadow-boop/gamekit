@@ -17,7 +17,7 @@ namespace ch=gamekit::character;
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
-    const auto config=load_config(root/"world.yaml");
+    const auto config=load_game_config(root);
     ch::CharacterManager characters;
     for(const auto name:{"player","beast"}){
         auto definition=ch::load_template(root/"config/actors/characters"/(std::string(name)+".yaml"));

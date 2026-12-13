@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.js';
 
 // 同一份 YAML 中的程序化占位装备由两个引擎分别构建；不创建私有美术资源库。
-const response=await fetch(new URL('./config/gear_visual.yaml',import.meta.url));
+const response=await fetch(new URL('./config/presentation/gear_visual.yaml',import.meta.url));
 if(!response.ok)throw Error('装备表现配置缺失');
 let definitions=JSON.parse((await response.text()).replace(/^\s*#.*$/gm,''));
 const attached=new Set();

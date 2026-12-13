@@ -11,7 +11,7 @@ using namespace nautilus;
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
-    const auto config=load_config(root/"world.yaml");
+    const auto config=load_game_config(root);
     AbilitySystem abilities;abilities.load(root);
     WeaponSystem weapons;weapons.load(root,abilities);
     constexpr auto sword=NAUTILUS_GEAR_SWORD+1,bow=NAUTILUS_GEAR_BOW+1,tool=NAUTILUS_GEAR_TOOL+1;
@@ -143,7 +143,7 @@ int main(int argc,char** argv){
     const auto routed_root=root/"p2_input_binding_fixture";
     fs::remove_all(routed_root);fs::create_directories(routed_root);
     fs::copy(root/"config",routed_root/"config",fs::copy_options::recursive);
-    fs::copy_file(root/"world.yaml",routed_root/"world.yaml");fs::copy_file(root/"combat.yaml",routed_root/"combat.yaml");
+    fs::copy_file(root/"combat.yaml",routed_root/"combat.yaml");
     std::ifstream in(root/"config/combat/weapons.yaml");std::string yaml{std::istreambuf_iterator<char>(in),{}};
     const auto replace_row=[&](std::string_view id,const std::string& row){
         const auto start=yaml.find("  - item_id: "+std::string(id));CHECK(start!=std::string::npos);

@@ -37,7 +37,9 @@ struct Config {
     double guard_stun_s=0,stamina_regen_mps=0,counter_window_s=0,counter_damage_scale=0;
     HomeCatalog home{};
 };
-Config load_config(const std::filesystem::path& path,const std::string& generation={});
+inline constexpr char world_config_path[]="config/world/world.yaml";
+// 世界规则和家园目录共用游戏数据根目录。
+Config load_game_config(const std::filesystem::path& root,const std::string& generation={});
 std::string planet_world_settings(const std::filesystem::path& path);
 
 // 调参文本与启动文件共用校验，运行中实例的约束由场景检查。

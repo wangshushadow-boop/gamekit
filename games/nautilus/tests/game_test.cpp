@@ -16,7 +16,7 @@ int main(int argc,char** argv){
     auto initial=game->snapshot();
     CHECK(initial.actors[0].hp==30&&initial.actors[0].attack==4&&initial.berries==0&&initial.bush_count==1);
     CHECK(initial.actors[1].hp==12&&initial.actors[2].attack==8);
-    const auto config=load_config(root/"world.yaml");
+    const auto config=load_game_config(root);
     CHECK(initial.actor_count==4+config.wild_rabbits+config.wild_beasts);
     unsigned rabbits=0,beasts=0;
     for(uint32_t i=1;i<initial.actor_count;++i){rabbits+=initial.actors[i].kind==NAUTILUS_RABBIT;beasts+=initial.actors[i].kind==NAUTILUS_BEAST;}
@@ -146,18 +146,18 @@ int main(int argc,char** argv){
     const auto start_dodge=dodging->snapshot().actors[0];
     CHECK(dodging->submit_input(1,1,0,NAUTILUS_DODGE_FORWARD)==NAUTILUS_OK);
     CHECK(batched_dodge->submit_input(0,0,0,NAUTILUS_DODGE_FORWARD)==NAUTILUS_OK);
-    const int dodge_steps=static_cast<int>(std::ceil(load_config(root/"world.yaml").dodge_duration_s/.02-1e-9));
+    const int dodge_steps=static_cast<int>(std::ceil(load_game_config(root).dodge_duration_s/.02-1e-9));
     for(int i=0;i<dodge_steps;++i)dodging.update(20);
     batched_dodge.update(200);batched_dodge.update((dodge_steps-10)*20);
     const auto end_dodge=dodging->snapshot(),end_batch=batched_dodge->snapshot();
     CHECK(end_dodge.stance==NAUTILUS_DODGE&&end_dodge.dodge_phase==1);
     CHECK(angular(end_dodge.actors[0].p,end_batch.actors[0].p)<1e-6);
     CHECK(angular(start_dodge.p,end_dodge.actors[0].p)*end_dodge.radius>.05);
-    CHECK(angular(start_dodge.p,end_dodge.actors[0].p)*end_dodge.radius<=load_config(root/"world.yaml").dodge_distance_m+1e-6);
+    CHECK(angular(start_dodge.p,end_dodge.actors[0].p)*end_dodge.radius<=load_game_config(root).dodge_distance_m+1e-6);
     dodging.pause();CHECK(dodging->snapshot().dodge_phase<0&&dodging->snapshot().stance==NAUTILUS_WALK);
     // 测试不受随机障碍影响：清除几何遮挡，仅测米制位移及方向；硬障碍仍由下方独立测试覆盖。
     const auto no_obstacle=[](void*,const double*,const double*,uint32_t,double,double,int32_t)->int32_t{return 0;};
-    const auto dodge_cfg=load_config(root/"world.yaml");
+    const auto dodge_cfg=load_game_config(root);
     CHECK(dodge_cfg.dodge_distance_m==3.5&&dodge_cfg.step_dodge_distance_m==2.0);
     for(const auto kind:{NAUTILUS_DODGE_FORWARD,NAUTILUS_STEP_EVADE}){
         for(double angle:{0.,std::numbers::pi/2,-std::numbers::pi/2,std::numbers::pi}){
@@ -205,10 +205,10 @@ int main(int argc,char** argv){
     CHECK(harvesting->home_state().wood==wood_before+1&&harvesting->resources()[0].ready>0);
     CHECK(harvesting->snapshot().message==NAUTILUS_GATHERED);
     // 从障碍物外侧朝中心冲刺，必须停在足迹之外，且能够后退离开。
-    const auto collision_config=load_config(root/"world.yaml");
+    const auto collision_config=load_game_config(root);
     auto check_block=[&](LocalGame& g,Vec3 center,double radius){
         // 几何测试隔离战斗/死亡重生：原断言不放宽，单独的战斗测试继续覆盖主动攻击与复活。
-        std::ifstream in(root/"world.yaml");
+        std::ifstream in(root/world_config_path);
         std::string tuning((std::istreambuf_iterator<char>(in)),{});
         for(const auto& [key,value]:{std::pair{"beast_charge_start_m","0.05"},std::pair{"beast_alert_range_m","0.1"},std::pair{"beast_leash_m","0.2"}}){
             const auto pos=tuning.find(std::string("\n")+key+":");CHECK(pos!=std::string::npos);

@@ -10,7 +10,7 @@ using namespace nautilus::test;
 
 static void check_full_bag(const std::filesystem::path& root){
     namespace ch=gamekit::character;
-    const auto config=load_config(root/"world.yaml");
+    const auto config=load_game_config(root);
     ch::CharacterManager characters;
     auto definition=ch::load_template(root/"config/actors/characters/player.yaml");
     CHECK(definition&&characters.register_template(std::move(definition.value))==ch::CharacterError::none);

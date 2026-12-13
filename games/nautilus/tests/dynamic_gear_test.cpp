@@ -20,8 +20,8 @@ int main(int argc,char** argv){
     fs::remove_all(fixture);fs::create_directories(fixture);
     fs::copy(root/"config",fixture/"config",fs::copy_options::recursive);
     fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
-    auto world=read(root/"world.yaml");replace(world,"starter_main_hand: nautilus_sword","starter_main_hand: nautilus_variant_24");
-    replace(world,"starter_gear: 1 #","starter_gear: 2 #");write(fixture/"world.yaml",world);
+    auto world=read(root/world_config_path);replace(world,"starter_main_hand: nautilus_sword","starter_main_hand: nautilus_variant_24");
+    replace(world,"starter_gear: 1 #","starter_gear: 2 #");write(fixture/world_config_path,world);
     auto catalog=read(root/"config/items/equipment/catalog.yaml");
     auto weapons=read(root/"config/combat/weapons.yaml");
     // 新增超过 32 位的武器定义，最后一把额外发放两件并作为初始主手。
