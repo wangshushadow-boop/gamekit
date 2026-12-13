@@ -89,7 +89,7 @@ flowchart LR
 
 通用模块彼此无头文件或链接依赖。宿主负责序列化、存档版本和跨域一致性。Nautilus 将生产任务提交放在 Inventory 的 `apply_batch` 提交回调中，材料不足或背包已满时不提交任务。
 
-[组合层](../composition/README.md) 使用公共接口协调换装、交易和回滚。Combat 接收数值输入，返回命中与伤害计算结果。游戏层提交伤害、调度 AI 和运动。UI、资源引用、七槽网络投影和当前游戏需要的属性键均留在通用模块之外。
+[组合层](../modules/integration/README.md) 使用公共接口协调换装、交易和回滚。Combat 接收数值输入，返回命中与伤害计算结果。游戏层提交伤害、调度 AI 和运动。UI、资源引用、七槽网络投影和当前游戏需要的属性键均留在通用模块之外。
 
 ## 独立运行模块
 
@@ -114,7 +114,7 @@ flowchart LR
 | [Physics](../modules/motion/physics/docs/design.md) | 每个场景独占一个 `World`，管理碰撞体、刚体角色、接触与回滚 | 选择后端，提供地形、重力策略、运动请求和固定步长 |
 | [Navigation](../modules/motion/navigation/docs/design.md) | 每个 `World` 独占寻路工作区，可共享只读导航网格 | 提供地表、角色尺寸与区域规则，决定何时寻路和移动 |
 
-这些模块不互相链接。角色决策、资源扣除、伤害提交和碰撞回写的顺序由游戏编排。单模块快照只恢复该模块负责的状态。构建选项和测量方法见[独立接入](../examples/standalone/README.md)。
+这些模块不互相链接。角色决策、资源扣除、伤害提交和碰撞回写的顺序由游戏编排。单模块快照只恢复该模块负责的状态。构建选项和测量方法见[独立接入](../tests/standalone/README.md)。
 
 ## 运行模式
 
@@ -131,25 +131,26 @@ flowchart LR
 ## 目录与构建边界
 
 - [通用模块](../modules/README.md)按 `modules/<分类>/<模块名>/` 存放。每个模块自带原生示例、测试与基准，分类只用于组织源码。同一分类内的模块也遵守独立依赖边界。
-- `composition/` 将多个独立模块装配成可选事务，包含集成测试和基准。
+- [事务组合层](../modules/integration/README.md)位于 `modules/integration/`，通过基础模块的公开接口协调换装和交易。在 `modules/` 内只有这一层可以组合多个基础模块，基础模块不能反向依赖它。
 - `games/<game>/`：引擎无关 C++ 游戏业务、公开游戏级 API、配置模板、存档规则和原生测试；不含引擎适配、UI 或模型二进制。
 - `assets/`：唯一资源库与 `catalog.yaml`，提供全局资源 ID、原始交换模型、来源、授权和完整性校验。游戏仅在 `templates/presentation.yaml` 中引用全局 ID 与表现尺寸、方向。
-- `adapters/<engine>/common/`：可复用的引擎工具；Three.js 下包含模块 JS 绑定、WASM 构建与通用模型加载器。
-- `adapters/<engine>/<game>/`：最终游戏的引擎实现、游戏级 WASM/API 适配、渲染、动画、UI、输入、平台存储及引擎回归测试。
-- `examples/<module>/threejs/`：模块使用示例与测试，不依赖具体游戏。
-- 根 CMake 装配原生库与游戏业务，Web 模式装配 adapters/threejs，由其选择通用与具体游戏目标；.github/workflows 仅负责 CI。
+- `engines/<engine>/common/`：可复用的引擎工具；Three.js 下包含模块 JS 绑定、WASM 构建与通用模型加载器。
+- `engines/<engine>/<game>/`：最终游戏的引擎实现、游戏级 WASM/API 适配、渲染、动画、UI、输入、平台存储及引擎回归测试。
+- [Three.js 示例](../engines/threejs/examples/README.md)由 `engines/threejs/examples/` 发布，通用 WASM 与浏览器测试位于 `engines/threejs/tests/`。
+- [仓库级测试](../tests/README.md)包括独立接入、事务集成和压力测试。业务用例保留在游戏内，模块自身的测试保留在模块内。
+- 根 CMake 装配原生库与游戏业务，Web 模式装配 engines/threejs，由其选择通用与具体游戏目标；.github/workflows 仅负责 CI。
 
-依赖方向：最终游戏适配 → 游戏业务 → 通用模块；最终游戏适配也使用通用引擎能力和统一资源库。games/ 不引用 adapters/，common 不引用任何具体游戏。发布路径仍为 build/web/site，原 /nautilus/、/demo.html 等 URL、存档键不变。
+依赖方向：最终游戏适配 → 游戏业务 → 通用模块；最终游戏适配也使用通用引擎能力和统一资源库。games/ 不引用 engines/，common 不引用任何具体游戏。发布路径仍为 build/web/site，原 /nautilus/、/demo.html 等 URL、存档键不变。
 
 资源发布：`scripts/prepare_assets.py` 将游戏表现引用与全局资源目录解析为运行时 catalog.json；按引用校验并复制 GLB，复用旧缓存。构建工具输出手动下载命令但不执行。无需在浏览器解析 YAML，不新增 YAML 解析依赖。
 
 ## 公共输入配置
 
-common/input 定义跨引擎物理键协议；games/<game>/config/input.yaml 定义该游戏动作及默认绑定；adapters/<engine>/common/input 负责键鼠映射、配置持久化和通用设置控件。最终游戏适配将动作转换为现有 C API 命令。游戏业务层不读取客户端键位配置。
+[输入约定](../common/input/README.md)定义跨引擎物理键协议。游戏定义动作及默认绑定，`engines/<engine>/common/input/` 负责键鼠映射、配置持久化和通用设置控件。最终游戏适配将动作转换为现有 C API 命令。游戏业务层不读取客户端键位配置。
 
 ## 空间查询与导航能力边界
 
-`common/include/gamekit/spatial` 定义通用几何查询与局部导航契约，具体场景提供几何查询。Nautilus 保留球面业务坐标及局部方向意图。无窗口验证使用游戏参考几何，不依赖引擎。
+`modules/motion/spatial/include/gamekit/spatial` 定义通用几何查询与局部导航契约，具体场景提供几何查询。Nautilus 保留球面业务坐标及局部方向意图。无窗口验证使用游戏参考几何，不依赖引擎。
 
 独立的 `modules/motion/navigation` 使用局部地面网格规划路径。只有 Recast 后端依赖 RecastNavigation，公开接口和其他模块无需该 SDK。宿主负责把路径拐点转换为移动意图。Nautilus 的球面导航仍使用现有局部方向查询。
 

@@ -24,7 +24,7 @@ gamekit::weather::WeatherFrame sample() {
 仅需 C++20 标准库。将本目录复制到宿主工程，通过 `add_subdirectory` 加入并链接 `gamekit::weather`。在仓库根目录可运行下列命令。
 
 ```sh
-cmake -S examples/standalone -B build/isolated/weather -DMODULE=weather -DCMAKE_BUILD_TYPE=Release
+cmake -S tests/standalone -B build/isolated/weather -DMODULE=weather -DCMAKE_BUILD_TYPE=Release
 cmake --build build/isolated/weather --config Release
 ctest --test-dir build/isolated/weather -C Release --output-on-failure
 build/isolated/weather/weather/weather_benchmark

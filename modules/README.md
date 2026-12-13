@@ -20,12 +20,16 @@
 | [`activities/`](activities/) | 任务与活动 | `quest`、`objective`、`instance`、`world_event` |
 | [`community/`](community/) | 组织与社交 | `organization`、`faction`、`reputation`、`territory`、`access_control`、`social`、`mail` |
 
+## 跨模块事务
+
+[Integration](integration/README.md) 包含 `loadouts` 与 `trade`。它们依赖多个基础模块，由[仓库级集成测试](../tests/README.md)验证。上表 51 个独立模块不依赖这一层。
+
 ## 设计原则
 
 | 原则 | 约束 |
 | --- | --- |
 | 单一职责 | 每个模块只解决一类问题。具体玩法留在游戏层，引擎相关代码留在适配层。 |
-| 最小依赖 | 只引入必要依赖并显式声明。业务模块之间互不依赖，由宿主按需组合。 |
+| 最小依赖 | 只引入必要依赖并显式声明。基础模块之间互不依赖，由宿主按需组合。 |
 | 宿主驱动 | 宿主决定调用顺序，按需提供时间、随机数和世界查询，协调跨模块操作。 |
 | 状态自治 | 每份权威状态只有一个写入方。计算型模块不保留业务状态，管理型模块的实例彼此隔离。 |
 | 接口一致 | 只通过公开接口交互。同类操作的命名、语义和错误处理保持一致。 |
@@ -37,13 +41,13 @@
 
 将单个模块及其声明的依赖放入空白工程，无需修改模块源码，即可独立编译、通过测试、运行示例和性能基准。
 
-在仓库根目录执行 `python3 examples/standalone/verify.py`，可逐个验证全部模块。见[独立接入与依赖说明](../examples/standalone/README.md)。
+在仓库根目录执行 `python3 tests/standalone/verify.py`，可逐个验证全部独立模块。见[独立接入与依赖说明](../tests/standalone/README.md)。
 
 [实现与验收细则、历史审查记录](../docs/module-verification.md)
 
 ## 模块介绍
 
-点击模块名可查看接口、示例和构建方法。[采样任务示例](../examples/quest_rewards/README.md)演示宿主如何组合任务、目标、预约和掉落，并处理过期凭证与重复提交。
+点击模块名可查看接口、示例和构建方法。[采样任务示例](../tests/integration/quest_rewards/README.md)演示宿主如何组合任务、目标、预约和掉落，并处理过期凭证与重复提交。
 
 ### 实体与运行调度 · `runtime`
 

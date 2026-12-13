@@ -25,7 +25,7 @@ bool share_storage() {
 将 `modules/community/access_control/` 复制到宿主工程，用 `add_subdirectory` 加入构建，链接 `gamekit::access_control`。在仓库根目录可单独构建。
 
 ```sh
-cmake -S examples/standalone -B build/isolated/access_control -DMODULE=access_control -DCMAKE_BUILD_TYPE=Release
+cmake -S tests/standalone -B build/isolated/access_control -DMODULE=access_control -DCMAKE_BUILD_TYPE=Release
 cmake --build build/isolated/access_control --config Release
 ctest --test-dir build/isolated/access_control -C Release --output-on-failure
 build/isolated/access_control/access_control/access_control_benchmark

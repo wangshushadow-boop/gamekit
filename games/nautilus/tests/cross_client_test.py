@@ -13,7 +13,7 @@ import lan_test
 
 def main():
     lan_test.exe, data, lan_test.poses, engine, project, site, node_deps = sys.argv[1:]
-    web = Path(__file__).resolve().parents[3] / "adapters/threejs/nautilus/cross-client-test.cjs"
+    web = Path(__file__).resolve().parents[3] / "engines/threejs/nautilus/cross-client-test.cjs"
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=site)
     with lan_test.server(data) as (port, codes), tempfile.TemporaryDirectory() as work:
         env = dict(os.environ, LAN_PORT=str(port), LAN_OWNER=codes[0], LAN_GUEST=codes[1],

@@ -28,7 +28,7 @@ bool blink(gamekit::ability::AbilitySet& abilities, double& mana) {
 以下命令在仓库根目录执行。去掉关闭 YAML 的选项可同时验证加载器。
 
 ```sh
-cmake -S examples/standalone -B build/isolated/ability -DMODULE=ability -DGAMEKIT_ABILITY_YAML=OFF -DCMAKE_BUILD_TYPE=Release
+cmake -S tests/standalone -B build/isolated/ability -DMODULE=ability -DGAMEKIT_ABILITY_YAML=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build build/isolated/ability --config Release
 ctest --test-dir build/isolated/ability -C Release --output-on-failure
 build/isolated/ability/ability/ability_benchmark

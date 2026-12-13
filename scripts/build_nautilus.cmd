@@ -4,7 +4,7 @@ setlocal
 set "build_dir=%~dp0..\build\godot-win"
 set "dist=%build_dir%\dist"
 if not exist "%build_dir%\CMakeCache.txt" (
-    echo 请先按 adapters/godot/nautilus/README.md 配置 build/godot-win。 1>&2
+    echo 请先按 engines/godot/nautilus/README.md 配置 build/godot-win。 1>&2
     exit /b 1
 )
 rem 使用配置工程时选定的编译器，双击也能找到工具。

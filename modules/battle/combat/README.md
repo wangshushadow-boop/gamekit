@@ -29,7 +29,7 @@ if (resolve_attack(rule, input, result) == COMBAT_OK && result.hit) {
 ## 独立接入
 
 ```sh
-cmake -S examples/standalone -B build/isolated/combat -DMODULE=combat
+cmake -S tests/standalone -B build/isolated/combat -DMODULE=combat
 cmake --build build/isolated/combat
 ctest --test-dir build/isolated/combat --output-on-failure
 ```

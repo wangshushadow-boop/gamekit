@@ -6,7 +6,7 @@
 - **状态归属**　宿主显式提供时间、随机采样和世界查询，并负责提交计算结果。禁止全局可变业务状态。管理型模块应支持多个独立实例，每份权威数据只有一个写入方。公开接口应明确只读视图的借用期限、线程约束和编号作用域，防止调用方绕过接口破坏内部索引或互斥关系。
 - **恢复与重建**　权威状态需要可验证的快照和恢复路径。明确快照对实例、配置或场景结构的限制，恢复失败时保留原状态。宿主持有的值由宿主保存。缓存和索引可从权威数据重建，重建前后的结果应一致。
 - **配置校验**　玩法参数通过配置、值对象或策略注入。YAML 文件使用 UTF-8 编码和中文字段注释，拒绝未知字段、重复键、缺失必填项及非法数值。热更新先验证候选配置再替换，固定步内避免反复解析文件。
-- **跨模块一致性**　[组合层](../composition/README.md)或[游戏层](../games/nautilus/)负责操作顺序、权限校验、失败回滚和请求幂等性。例如，换装时需同时核对物品归属、槽位占用和属性修正，任一步失败都不能留下部分生效的结果。
+- **跨模块一致性**　[组合层](../modules/integration/README.md)或[游戏层](../games/nautilus/)负责操作顺序、权限校验、失败回滚和请求幂等性。例如，换装时需同时核对物品归属、槽位占用和属性修正，任一步失败都不能留下部分生效的结果。
 - **验证与接入**　每个模块提供设计说明、可运行示例、独立测试和可复现的性能基准。测试覆盖非法输入、实例隔离、边界值和失败路径。有状态模块还要验证恢复或重建。游戏通过同一套公开接口接入，移除重复规则和旧入口。
 
 ## 统一使用规范
@@ -101,7 +101,7 @@
 set -e
 modules=(vehicle terrain construction destruction energy logistics organization world_event instance
          market contract environment needs research profession population dialogue social mail objective)
-CMAKE_BUILD_PARALLEL_LEVEL=4 python3 examples/standalone/verify.py "${modules[@]}"
+CMAKE_BUILD_PARALLEL_LEVEL=4 python3 tests/standalone/verify.py "${modules[@]}"
 cmake -S . -B build/p-module-release -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GAMES=OFF
 cmake --build build/p-module-release -j10 --target "${modules[@]/%/_benchmark}"
 for m in "${modules[@]}"; do
@@ -139,7 +139,7 @@ WSL 在根目录依次运行 `cmake --preset dev`、`cmake --build --preset dev 
 
 ## 2026-12-13 九个独立模块与组合验证
 
-本次新增 Interaction、Interest、PerceptionMemory、Objective、Loot、Territory、Quest、Reservation 和 Reputation。九个模块均只依赖 C++20 标准库。Windows 逐个复制模块后使用模块自己的 CMake 入口，WSL 通过 [standalone 工程](../examples/standalone/README.md)逐个验证。两端各通过 9 个核心测试和 9 个示例，各运行 9 个独立基准。
+本次新增 Interaction、Interest、PerceptionMemory、Objective、Loot、Territory、Quest、Reservation 和 Reputation。九个模块均只依赖 C++20 标准库。Windows 逐个复制模块后使用模块自己的 CMake 入口，WSL 通过 [standalone 工程](../tests/standalone/README.md)逐个验证。两端各通过 9 个核心测试和 9 个示例，各运行 9 个独立基准。
 
 | 环境 | 根工程 CTest | 独立 Release CTest |
 | --- | --- | --- |
@@ -148,7 +148,7 @@ WSL 在根目录依次运行 `cmake --preset dev`、`cmake --build --preset dev 
 
 - [游戏交互](../games/nautilus/tests/game_test.cpp)覆盖喂食与采摘顺序、好感度、图鉴标记以及非法进度恢复。[归属测试](../games/nautilus/tests/scene_ownership_test.cpp)覆盖认领、转移、放弃、家园关系和存档恢复。
 - [订阅测试](../games/nautilus/tests/interest_test.cpp)覆盖距离边界、重新进入、可靠帧和位置通道、交战优先级和最多 512 名观察者。[感知记忆测试](../modules/behavior/perception_memory/tests/perception_memory_test.cpp)覆盖零刻度、线索新旧与搜索期限。
-- [组合示例](../examples/quest_rewards/README.md)验证 Objective、Quest、Reservation 和 Loot。旧凭证、其他持有人的凭证、目标未完成、随机样本不足和重复提交均不能获得奖励。
+- [组合示例](../tests/integration/quest_rewards/README.md)验证 Objective、Quest、Reservation 和 Loot。旧凭证、其他持有人的凭证、目标未完成、随机样本不足和重复提交均不能获得奖励。
 - 两套配置均使用 Navigation 的 `interface` 后端。当前 WSL 缺少联机服务端所需的 LibDataChannel 与 FlatBuffers 开发包，未编译完整联机服务端，也未验证网络传输。结果均为本地实测。
 
 沿用已配置的本地依赖和构建目录复测。Windows 使用 x64 开发环境，编译选项包含 `/utf-8`。
@@ -158,7 +158,7 @@ WSL 在根目录依次运行 `cmake --preset dev`、`cmake --build --preset dev 
 cmake --preset dev
 cmake --build --preset dev -j 10 -- -k
 ctest --preset dev -j 5 --no-tests=error
-CMAKE_BUILD_PARALLEL_LEVEL=6 python3 -B -u examples/standalone/verify.py interaction interest perception_memory objective loot territory quest reservation reputation
+CMAKE_BUILD_PARALLEL_LEVEL=6 python3 -B -u tests/standalone/verify.py interaction interest perception_memory objective loot territory quest reservation reputation
 ```
 
 ```powershell
@@ -186,7 +186,7 @@ foreach ($m in 'interaction','interest','perception_memory','objective','loot','
 
 ## 2026-12-12 七个独立模块与 Nautilus 接入验证
 
-七个新模块分别复制到空白工程。Windows 直接使用各模块的 CMake 入口，WSL 使用 [standalone 消费工程](../examples/standalone/README.md)。两端均启用 Release，各通过 7 个核心测试和 7 个示例，7 个独立基准均退出成功。核心只依赖 C++20 标准库。
+七个新模块分别复制到空白工程。Windows 直接使用各模块的 CMake 入口，WSL 使用 [standalone 消费工程](../tests/standalone/README.md)。两端均启用 Release，各通过 7 个核心测试和 7 个示例，7 个独立基准均退出成功。核心只依赖 C++20 标准库。
 
 | 本地环境 | 根工程 CTest | 独立 CTest |
 | --- | --- | --- |
@@ -202,7 +202,7 @@ foreach ($m in 'interaction','interest','perception_memory','objective','loot','
 cmake --preset dev
 cmake --build --preset dev -j 8 -- -k
 ctest --preset dev -j 5 --no-tests=error
-CMAKE_BUILD_PARALLEL_LEVEL=6 python3 -B -u examples/standalone/verify.py organization faction spawn significance weather growth placement
+CMAKE_BUILD_PARALLEL_LEVEL=6 python3 -B -u tests/standalone/verify.py organization faction spawn significance weather growth placement
 
 # Windows
 cmake -S . -B build/modules-verify
@@ -239,7 +239,7 @@ StatusEffect、Production 和 Ability 均通过核心用例、示例、YAML 配�
 | `production_benchmark` | 队列容量 8，处理 8 万个任务 | 67.6734 ms | 28.3906 ms |
 | `ability_benchmark` | 1 万个集合推进 100 步，提交 14 万次 | 27.7821 ms | 15.7896 ms |
 
-基准只记录单次运行结果。两套根工程沿用下节的本地依赖配置，配置时均追加 `-DGAMEKIT_BUILD_NAVIGATION=ON -DGAMEKIT_NAVIGATION_BACKEND=interface`。独立构建按[独立工程说明](../examples/standalone/README.md)选取四个模块，Windows 配置时另加 `-DCMAKE_TRY_COMPILE_CONFIGURATION=Release`。在各自独立构建目录执行 `<模块名>/<模块名>_benchmark`。
+基准只记录单次运行结果。两套根工程沿用下节的本地依赖配置，配置时均追加 `-DGAMEKIT_BUILD_NAVIGATION=ON -DGAMEKIT_NAVIGATION_BACKEND=interface`。独立构建按[独立工程说明](../tests/standalone/README.md)选取四个模块，Windows 配置时另加 `-DCMAKE_TRY_COMPILE_CONFIGURATION=Release`。在各自独立构建目录执行 `<模块名>/<模块名>_benchmark`。
 
 ```sh
 # Windows 开发者终端
@@ -262,14 +262,14 @@ ctest --preset dev -j 5 --no-tests=error
 | 同一 WSL 环境，Release | 独立临时工程，使用系统 yaml-cpp 和本地 Jolt 5.3 | 12 个模块共 33/33 通过，含 12 个示例，12 个基准均正常退出 |
 | 同一 WSL 环境，Release | Physics 仅接口，Character 关闭 YAML | 两个配置各通过 1 项测试 |
 
-本轮补充了时间和数值边界、索引与句柄失效、快照恢复失败、状态隔离和交易回滚等用例。Windows 组合层另运行 `build/modules-verify/composition/assets_stress.exe 10000 10`，完成 10 万次重复请求、20 万次拒绝，最终流水 21 万条。基准在此仅验证能否运行和通过内置校验，不作为性能达标结论。
+本轮补充了时间和数值边界、索引与句柄失效、快照恢复失败、状态隔离和交易回滚等用例。Windows 组合层另运行 `build/modules-verify/tests/stress/assets_stress.exe 10000 10`，完成 10 万次重复请求、20 万次拒绝，最终流水 21 万条。基准在此仅验证能否运行和通过内置校验，不作为性能达标结论。
 
 ```sh
 # WSL，在仓库根目录运行
 cmake --preset dev
 cmake --build --preset dev -j 10
 ctest --preset dev -j 6
-CMAKE_PREFIX_PATH="$PWD/build/deps/jolt-install" CMAKE_BUILD_PARALLEL_LEVEL=6 python3 examples/standalone/verify.py
+CMAKE_PREFIX_PATH="$PWD/build/deps/jolt-install" CMAKE_BUILD_PARALLEL_LEVEL=6 python3 tests/standalone/verify.py
 ```
 
 ```powershell
@@ -282,12 +282,12 @@ ctest --test-dir build/modules-verify -j 5 --output-on-failure --no-tests=error
 
 ## 如何复核
 
-按[独立构建与基准说明](../examples/standalone/README.md)准备本地依赖。在仓库根目录执行以下命令。下例只加载一个模块，替换 `m` 即可检查其他模块。
+按[独立构建与基准说明](../tests/standalone/README.md)准备本地依赖。在仓库根目录执行以下命令。下例只加载一个模块，替换 `m` 即可检查其他模块。
 
 ```sh
 m=action
 b="build/isolated/$m"
-cmake -S examples/standalone -B "$b" -DMODULE="$m" -DCMAKE_BUILD_TYPE=Release
+cmake -S tests/standalone -B "$b" -DMODULE="$m" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$b" -j2
 ctest --test-dir "$b" --output-on-failure --no-tests=error
 ```

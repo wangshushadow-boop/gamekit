@@ -15,7 +15,7 @@
 在仓库根目录运行以下命令。默认构建全部目标。只使用数值核心时加上 `-DGAMEKIT_CHARACTER_YAML=OFF`，该模式保留核心测试和基准。保留 YAML 但不需要原生动态库时用 `-DGAMEKIT_CHARACTER_API=OFF`。
 
 ```sh
-cmake -S examples/standalone -B build/isolated/character -DMODULE=character
+cmake -S tests/standalone -B build/isolated/character -DMODULE=character
 cmake --build build/isolated/character
 ctest --test-dir build/isolated/character --output-on-failure
 ```

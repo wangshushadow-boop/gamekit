@@ -30,7 +30,7 @@ void simulate() {
 在仓库根目录可用以下命令单独构建纯核心。去掉关闭 YAML 的参数可同时验证模板加载器。
 
 ```sh
-cmake -S examples/standalone -B build/isolated/status_effect -DMODULE=status_effect -DGAMEKIT_STATUS_EFFECT_YAML=OFF -DCMAKE_BUILD_TYPE=Release
+cmake -S tests/standalone -B build/isolated/status_effect -DMODULE=status_effect -DGAMEKIT_STATUS_EFFECT_YAML=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build build/isolated/status_effect --config Release
 ctest --test-dir build/isolated/status_effect -C Release --output-on-failure
 build/isolated/status_effect/status_effect/status_effect_benchmark

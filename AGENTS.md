@@ -11,7 +11,7 @@ P1 已通过 CI 与本地测试；P2–P6 与 Nautilus 基础版已通过 CI（�
 ## 必须遵守
 
 - C++20 最低标准；引擎无关逻辑不得包含 Three.js、Unity、Unreal、Godot 专属类型。
-- 目录边界：modules/ 为通用核心，games/ 为引擎无关业务，adapters/<engine>/<game>/ 为最终游戏实现，adapters/<engine>/common/ 为通用适配，examples/ 为模块示例；底层不得反向依赖具体游戏、引擎或示例。根 CMake 负责装配。游戏专用引擎构建、渲染、UI、平台存储和引擎测试均位于 adapters/。所有原始美术模型、资源目录及授权集中在根 assets/；游戏 templates/presentation.yaml 仅引用全局 asset_id、表现尺寸和方向。禁止新增游戏私有资源库。
+- 目录边界：common/ 只放共享基础类型、数学工具和输入约定。modules/ 按用途组织独立模块，modules/integration/ 通过公开接口协调多个模块。games/ 为引擎无关业务，engines/<engine>/<game>/ 为最终游戏实现，engines/<engine>/common/ 为通用适配，engines/threejs/examples/ 和 engines/threejs/tests/ 分别为网页示例和测试，tests/ 负责独立接入、跨模块集成和压测。基础模块不得依赖组合层、具体游戏、引擎、示例或仓库级测试。根 CMake 负责装配。游戏专用引擎构建、渲染、UI、平台存储和引擎测试均位于 engines/。所有原始美术模型、资源目录及授权集中在根 assets/；游戏 templates/presentation.yaml 仅引用全局 asset_id、表现尺寸和方向。禁止新增游戏私有资源库。
 - 模块内部状态不跨边界直接暴露；通过公开接口、命令、事件或只读快照交互，禁止循环依赖。
 - 开发阶段尚未正式发布，不为历史开发版本保留兼容逻辑、迁移代码、备用 API、旧配置或测试。以最新架构和数据模型为唯一实现；更新接口、配置与测试，旧存档不自动迁移或删除。schema_version 等只用于严格校验。
 - 先明确状态不变量、接口与测试，再实现；不引入无实际需求的 ECS、线程框架、插件系统、网络服务或编辑器。

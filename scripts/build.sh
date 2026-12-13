@@ -17,8 +17,7 @@ if [[ "$mode" != native ]]; then
         sdk="${EMSDK_DIR:-$HOME/emsdk}"
         set +u; source "$sdk/emsdk_env.sh"; set -u
     fi
-    # 新构建目录避免与旧 adapters/threejs 的 CMakeCache.txt 冲突。
-    # 站点和原来的依赖缓存继续复用，不清理用户已有文件。
+    # 根工程单独使用 cmake 目录，站点与本地依赖缓存保持独立。
     emcmake cmake -S . -B build/web/cmake -DCMAKE_BUILD_TYPE=Release \
         -DGAMEKIT_WEB_SITE_DIR="$PWD/build/web/site" -DGAMEKIT_BUILD_GAMES=ON -DGAMEKIT_BUILD_EXAMPLES=ON
     cmake --build build/web/cmake -j"$jobs"
@@ -31,12 +30,12 @@ if [[ "$mode" != native ]]; then
     cp "$three"/examples/jsm/utils/{BufferGeometryUtils,SkeletonUtils}.js build/web/site/vendor/addons/utils/
     cp "$three/examples/jsm/libs/meshopt_decoder.module.js" build/web/site/vendor/addons/libs/
     python3 scripts/prepare_nautilus_art.py --output build/web/site/nautilus/art
-    node examples/character/threejs/smoke.cjs build/web/site
-    node examples/inventory/threejs/inventory-smoke.cjs build/web/site
-    node examples/equipment/threejs/equipment-smoke.cjs build/web/site
-    node examples/spatial/threejs/spatial-smoke.cjs build/web/site
-    node examples/combat/threejs/combat-smoke.cjs build/web/site
-    node examples/ai/threejs/ai-smoke.cjs build/web/site
-    node examples/economy/threejs/economy-smoke.cjs build/web/site
-    node adapters/threejs/nautilus/lod-smoke.cjs
+    node engines/threejs/tests/character-smoke.cjs build/web/site
+    node engines/threejs/tests/inventory-smoke.cjs build/web/site
+    node engines/threejs/tests/equipment-smoke.cjs build/web/site
+    node engines/threejs/tests/spatial-smoke.cjs build/web/site
+    node engines/threejs/tests/combat-smoke.cjs build/web/site
+    node engines/threejs/tests/ai-smoke.cjs build/web/site
+    node engines/threejs/tests/economy-smoke.cjs build/web/site
+    node engines/threejs/nautilus/lod-smoke.cjs
 fi

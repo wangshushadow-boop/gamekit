@@ -1,6 +1,6 @@
 # Equipment 装备
 
-Equipment 按宿主提供的槽位布局管理装配规则、实例占用和属性修正描述。核心只依赖 C++20 标准库。物品归属由 Inventory 管理，属性计算由 Character 完成，跨模块换装见[组合层](../../../composition/README.md)。
+Equipment 按宿主提供的槽位布局管理装配规则、实例占用和属性修正描述。核心只依赖 C++20 标准库。物品归属由 Inventory 管理，属性计算由 Character 完成，跨模块换装见[组合层](../../../modules/integration/README.md)。
 
 | CMake 目标 | 用途 |
 | --- | --- |
@@ -31,7 +31,7 @@ bool install_panel() {
 ## 独立接入
 
 ```sh
-cmake -S examples/standalone -B build/isolated/equipment -DMODULE=equipment
+cmake -S tests/standalone -B build/isolated/equipment -DMODULE=equipment
 cmake --build build/isolated/equipment
 ctest --test-dir build/isolated/equipment --output-on-failure
 ```

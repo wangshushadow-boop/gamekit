@@ -12,7 +12,7 @@
 在仓库根目录独立构建核心。需要执行器时，在配置命令中加上 `-DGAMEKIT_SIMULATION_EXECUTOR=ON`。根工程构建 Nautilus 时自动启用执行器。
 
 ```sh
-cmake -S examples/standalone -B build/isolated/simulation -DMODULE=simulation
+cmake -S tests/standalone -B build/isolated/simulation -DMODULE=simulation
 cmake --build build/isolated/simulation
 ctest --test-dir build/isolated/simulation --output-on-failure
 ```

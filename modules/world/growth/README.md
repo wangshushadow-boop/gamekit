@@ -28,7 +28,7 @@ void example() {
 将本目录复制到工程中，使用 `add_subdirectory(growth)`，目标链接 `gamekit::growth`。在仓库根目录可运行以下命令。
 
 ```sh
-cmake -S examples/standalone -B build/isolated/growth -DMODULE=growth -DCMAKE_BUILD_TYPE=Release
+cmake -S tests/standalone -B build/isolated/growth -DMODULE=growth -DCMAKE_BUILD_TYPE=Release
 cmake --build build/isolated/growth --config Release
 ctest --test-dir build/isolated/growth -C Release --output-on-failure
 build/isolated/growth/growth/growth_benchmark

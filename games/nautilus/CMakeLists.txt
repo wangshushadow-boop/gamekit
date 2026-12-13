@@ -105,7 +105,7 @@ else()
     target_link_libraries(nautilus_core PRIVATE yaml-cpp)
 endif()
 add_library(nautilus_api SHARED src/nautilus_api.cpp)
-target_link_libraries(nautilus_api PRIVATE nautilus_core PUBLIC gamekit::common)
+target_link_libraries(nautilus_api PRIVATE nautilus_core PUBLIC gamekit::common gamekit::spatial)
 target_include_directories(nautilus_api PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 # Godot 自身也可能链接 Jolt。ELF 动态库只导出公开 C ABI，避免两套 Jolt/模板实例发生符号抢占。
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

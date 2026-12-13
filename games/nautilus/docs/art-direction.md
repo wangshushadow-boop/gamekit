@@ -10,14 +10,14 @@
 | 语义对象、目标高度、方向、骨架和动作片段引用 | [表现配置](../templates/presentation.yaml) |
 | 装备外观和图标 | [装备目录](../templates/equipment/catalog.yaml)和[外观配置](../config/gear_visual.yaml) |
 | 地形、占地、碰撞及命中 | C++ 业务规则和[战斗几何](../templates/combat/geometry.yaml) |
-| 加载、动画、镜头、材质和特效 | [Godot](../../../adapters/godot/nautilus/) 与 [Three.js](../../../adapters/threejs/nautilus/) 适配层 |
+| 加载、动画、镜头、材质和特效 | [Godot](../../../engines/godot/nautilus/) 与 [Three.js](../../../engines/threejs/nautilus/) 适配层 |
 
 ## 当前表现
 
 - 林地使用常绿树、灌木和花群，冰雪和沙漠分别使用松树与枯树等植被。地形由 C++ 采样生成。球面物体按当地径向摆正，表现尺寸按米配置。
 - 角色使用 Quaternius 人形骨架。绒耳兔与壳角兽等使用现有动物模型。家园可引用住宅、桌椅和长椅。出现飞船模型不代表已支持驾驶。
 - 动作引用在表现配置中声明片段与重定向方式。`same_rig` 用于相同骨架，`kaykit_medium_to_ual` 离线转换骨骼旋转和骨盆起伏，保留目标骨长及装备挂点。权威位移由游戏计算。
-- 网页端复用[通用 glTF 加载器](../../../adapters/threejs/common/rendering/art-loader.js)，网格与材质可共享，骨骼角色独立维护动画状态。客户端表现预算不参与服务端判定。
+- 网页端复用[通用 glTF 加载器](../../../engines/threejs/common/rendering/art-loader.js)，网格与材质可共享，骨骼角色独立维护动画状态。客户端表现预算不参与服务端判定。
 
 ## 接入与验收
 

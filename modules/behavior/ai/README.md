@@ -28,7 +28,7 @@ if (decide(rule, {0, 1, 0, 3}, candidates, behaviors, intent) == AI_OK) {
 ## 独立接入
 
 ```sh
-cmake -S examples/standalone -B build/isolated/ai -DMODULE=ai
+cmake -S tests/standalone -B build/isolated/ai -DMODULE=ai
 cmake --build build/isolated/ai
 ctest --test-dir build/isolated/ai --output-on-failure
 ```

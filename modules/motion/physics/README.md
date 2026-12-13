@@ -9,7 +9,7 @@ Physics 提供碰撞体、刚体模拟、角色移动和同一世界内的快照
 | `gamekit::physics` | 仅使用接口和值类型，宿主可以直接注入 `World` |
 | `gamekit::physics_backend` | 链接所选实现，通过 `make_world` 创建世界 |
 
-独立构建时按[接入步骤](../../../examples/standalone/README.md)选择 `-DMODULE=physics`。默认使用本地 Jolt 5.3。`GAMEKIT_PHYSICS_BACKEND=interface` 可以只使用接口，也可以将该选项设为宿主提供的后端目标名。每个程序只链接一个工厂。
+独立构建时按[接入步骤](../../../tests/standalone/README.md)选择 `-DMODULE=physics`。默认使用本地 Jolt 5.3。`GAMEKIT_PHYSICS_BACKEND=interface` 可以只使用接口，也可以将该选项设为宿主提供的后端目标名。每个程序只链接一个工厂。
 
 ## 最小用法
 

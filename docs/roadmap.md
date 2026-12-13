@@ -20,7 +20,7 @@
 
 1. 明确最小职责、状态不变量、公开接口、错误处理和依赖，先写正常、边界和失败用例。
 2. 实现引擎无关的 C++20 代码，提供可运行的独立 Demo。需要配置时使用带中文字段注释的 UTF-8 YAML。
-3. 按[独立接入说明](../examples/standalone/README.md)在空白工程验证构建、测试、Demo 和基准。记录命令、环境、输入规模和真实结果。
+3. 按[独立接入说明](../tests/standalone/README.md)在空白工程验证构建、测试、Demo 和基准。记录命令、环境、输入规模和真实结果。
 4. 更新模块 README、设计文档和已知限制，对照[完成验收清单](definition-of-done.md)检查。相关模块具备后即可试跑对应组合示例，正式组合验收按 C1–C8 记录。
 
 ### P1 载具
@@ -75,7 +75,7 @@
 
 ## 组合验证
 
-在 [examples/](../examples/README.md) 用最小示例驱动各模块。可复用的跨模块事务按需放入 [composition/](../composition/README.md)。宿主提供时间、随机样本和世界查询，通过公开接口协调提交。以下列出主要参与能力，已决定复用的候选项使用实际实现。
+在 [tests/integration/](../tests/README.md) 用最小示例驱动各模块。可复用的跨模块事务按需放入 [modules/integration/](../modules/integration/README.md)。宿主提供时间、随机样本和世界查询，通过公开接口协调提交。以下列出主要参与能力，已决定复用的候选项使用实际实现。
 
 - [ ] **C1 载具驾驶** · Vehicle + Actor + Movement + Physics。两人登车、换驾、移动和下车，确认控制权唯一，交接失败后原驾驶员仍可操作。
 - [ ] **C2 自由建造** · Terrain + Construction + Placement + Inventory + Destruction。整地、建造和拆除，验证占地冲突不扣料、同一构件只回收一次。
@@ -90,7 +90,7 @@
 
 ## Nautilus 业务集成
 
-在 `games/nautilus/` 定义玩法、场景、权限与持久化，客户端输入、画面和界面由 `adapters/<engine>/nautilus/` 实现。按下列顺序接入已经验证的能力。R 编号对应[十项核心需求](../games/nautilus/docs/game-design.md#2-十项核心需求)，C 编号指向上面的组合场景。
+在 `games/nautilus/` 定义玩法、场景、权限与持久化，客户端输入、画面和界面由 `engines/<engine>/nautilus/` 实现。按下列顺序接入已经验证的能力。R 编号对应[十项核心需求](../games/nautilus/docs/game-design.md#2-十项核心需求)，C 编号指向上面的组合场景。
 
 - [ ] **G1 多人动作与场景运行**（R01、R02）。从现有联机、地表战斗与场景交接开始。两名玩家会合、战斗、分开旅行并重连，失败时保留原驻留关系和资产。
 - [ ] **G2 黑洞主城**（R03，C5）。开放市场、任务大厅、赌场和室内服务。验证 NPC 对话、日常与副本任务接取、好友会合和交易回执。
@@ -187,7 +187,7 @@ P7 是资源库系统化建设阶段，不阻碍此前使用少量授权明确�
 - [x] 四类可选星球、Seed 地形/水系、随机资源、天气、图鉴、v4 迁移与测试代码。
 - [x] v0.3 星球生成 CI 通过；美术版原生 27 项及 WASM 通过，浏览器回归存在超时。
 - [ ] 美术浏览器及人工验收。
-- [x] 三层目录分离：games 纯业务、adapters/<engine>/<game> 最终产品、modules 通用核心；根 assets 统一模型与授权，游戏按 ID 引用。迁移回归待验收。
+- [x] 三层目录分离：games 纯业务、engines/<engine>/<game> 最终产品、modules 通用核心；根 assets 统一模型与授权，游戏按 ID 引用。迁移回归待验收。
 
 ### Nautilus v0.4 宇宙与旅行
 

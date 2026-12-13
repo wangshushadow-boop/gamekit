@@ -33,7 +33,7 @@ bool deposit() {
 ## 独立接入
 
 ```sh
-cmake -S examples/standalone -B build/isolated/inventory -DMODULE=inventory
+cmake -S tests/standalone -B build/isolated/inventory -DMODULE=inventory
 cmake --build build/isolated/inventory
 ctest --test-dir build/isolated/inventory --output-on-failure
 ```

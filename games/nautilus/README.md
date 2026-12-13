@@ -18,8 +18,8 @@ Nautilus 在同一个宇宙中运行多个场景。Godot 桌面玩家和 Three.j
 
 ## 开始游玩
 
-- [Godot 桌面端](../../adapters/godot/nautilus/README.md)默认发现并加入已有世界。具备服务端依赖时也能在本机托管。
-- [Three.js 网页端](../../adapters/threejs/nautilus/README.md)在构建并启动本地站点后访问 [Nautilus](http://localhost:8080/nautilus/)，填写房主地址与网页加入码。两个客户端都需要联机宿主。
+- [Godot 桌面端](../../engines/godot/nautilus/README.md)默认发现并加入已有世界。具备服务端依赖时也能在本机托管。
+- [Three.js 网页端](../../engines/threejs/nautilus/README.md)在构建并启动本地站点后访问 [Nautilus](http://localhost:8080/nautilus/)，填写房主地址与网页加入码。两个客户端都需要联机宿主。
 - 在星图上选择星球可自动分线，选择指定的公共分线可与队友会合。角色携带装备、背包和钱包旅行，建筑、植物和当地商店留在原地表实例。
 
 ## 星球家园
@@ -51,7 +51,7 @@ cmake --build --preset dev
 ctest --preset dev -R nautilus
 ```
 
-网页已构建、本地站点已启动且 Playwright 和 Chromium 已就绪时，可运行 `node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps`。完整联机验证另需服务端、姿态数据和客户端，步骤见[联机验收](docs/lan.md#验收)。
+网页已构建、本地站点已启动且 Playwright 和 Chromium 已就绪时，可运行 `node engines/threejs/nautilus/browser-smoke.cjs build/web/deps`。完整联机验证另需服务端、姿态数据和客户端，步骤见[联机验收](docs/lan.md#验收)。
 
 原生固定步基准分别覆盖常规 NPC（10、50、100、500）、密集场景（100、500、1,000、2,000）和武装 NPC（10、50、100）。结果只覆盖模拟开销，客户端渲染和网络吞吐需单独测量。
 

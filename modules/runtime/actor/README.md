@@ -10,7 +10,7 @@
 在仓库根目录仅构建该模块并验证。
 
 ```sh
-cmake -S examples/standalone -B build/isolated/actor -DMODULE=actor
+cmake -S tests/standalone -B build/isolated/actor -DMODULE=actor
 cmake --build build/isolated/actor
 ctest --test-dir build/isolated/actor --output-on-failure
 ```

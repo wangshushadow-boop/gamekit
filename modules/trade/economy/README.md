@@ -1,6 +1,6 @@
 # Economy / 经济模块
 
-`gamekit::economy` 负责游戏内的货币、钱包、整数定价、市场报价和交易流水。核心仅依赖 C++20 标准库。宿主决定交易权限与时机，实物交付由宿主或[组合层](../../../composition/README.md)完成。
+`gamekit::economy` 负责游戏内的货币、钱包、整数定价、市场报价和交易流水。核心仅依赖 C++20 标准库。宿主决定交易权限与时机，实物交付由宿主或[组合层](../../../modules/integration/README.md)完成。
 
 ## 最小购买示例
 
@@ -28,7 +28,7 @@ bool purchase(const gamekit::economy::Delivery& deliver) {
 
 ## 独立接入
 
-按[独立构建步骤](../../../examples/standalone/README.md)选择 `-DMODULE=economy`。`economy_demo` 默认使用内置报价，启用 YAML 后可传入[市场模板](templates/example.yaml)。测试和基准源码均在 `tests/`，`economy_benchmark` 单独运行。
+按[独立构建步骤](../../../tests/standalone/README.md)选择 `-DMODULE=economy`。`economy_demo` 默认使用内置报价，启用 YAML 后可传入[市场模板](templates/example.yaml)。测试和基准源码均在 `tests/`，`economy_benchmark` 单独运行。
 
 | 目标 | 入口 | 独立构建选项 |
 | --- | --- | --- |

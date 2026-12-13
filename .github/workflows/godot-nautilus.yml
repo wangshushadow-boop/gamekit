@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'adapters/godot/**'
+      - 'engines/godot/**'
       - 'games/nautilus/**'
       - 'assets/catalog.yaml'
       - 'assets/ui/cursors/nautilus/**'
@@ -16,7 +16,7 @@ on:
       - '.github/workflows/godot-nautilus.yml'
   pull_request:
     paths:
-      - 'adapters/godot/**'
+      - 'engines/godot/**'
       - 'games/nautilus/**'
       - 'assets/catalog.yaml'
       - 'assets/ui/cursors/nautilus/**'
@@ -53,7 +53,7 @@ jobs:
       - name: Verify native extension symbol isolation
         run: |
           api=build/godot/games/nautilus/libnautilus_api.so
-          bridge=build/godot/adapters/godot/nautilus/libnautilus_godot.so
+          bridge=build/godot/engines/godot/nautilus/libnautilus_godot.so
           nm -D --defined-only "$api" | grep -E ' T nautilus_motion_scene_create$'
           nm -D --defined-only "$bridge" | grep -E ' T nautilus_library_init$'
           # 动态符号表只能公开 C ABI；JPH、godot-cpp 等内部符号一律不可导出。
@@ -73,12 +73,12 @@ jobs:
           godot="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
           mkdir -p "$project/bin" "$project/lan" "$project/ui" "$project/.godot"
           printf '%s\n' 'config_version=5' '[rendering]' 'renderer/rendering_method="gl_compatibility"' > "$project/project.godot"
-          cp adapters/godot/nautilus/project/nautilus.gdextension "$project/"
-          cp adapters/godot/nautilus/project/lan/{motion_timeline,frame,action_playback,motion_channel,rtc_session,weak_link_test,world_history,remote_track}.gd "$project/lan/"
-          cp adapters/godot/nautilus/project/data_paths.gd "$project/"
-          cp adapters/godot/nautilus/project/ui/tuning_data.gd "$project/ui/"
+          cp engines/godot/nautilus/project/nautilus.gdextension "$project/"
+          cp engines/godot/nautilus/project/lan/{motion_timeline,frame,action_playback,motion_channel,rtc_session,weak_link_test,world_history,remote_track}.gd "$project/lan/"
+          cp engines/godot/nautilus/project/data_paths.gd "$project/"
+          cp engines/godot/nautilus/project/ui/tuning_data.gd "$project/ui/"
           cp -R build/godot/games/nautilus/data "$project/data"
-          cp build/godot/adapters/godot/nautilus/libnautilus_godot.so build/godot/games/nautilus/libnautilus_api.so "$project/bin/"
+          cp build/godot/engines/godot/nautilus/libnautilus_godot.so build/godot/games/nautilus/libnautilus_api.so "$project/bin/"
           set -o pipefail
           # 纯原生回归无需编辑器或美术导入，使用实际运行时扩展清单加载 GDExtension。
           printf '%s\n' 'res://nautilus.gdextension' > "$project/.godot/extension_list.cfg"
@@ -96,13 +96,13 @@ jobs:
           test -x "$godot" && test -f "$project/project.godot"
           # 在全新导入目录中验证真实编辑器导入；不能用已导入目录复测掩盖首次崩溃。
           rm -rf "$project/.godot"
-          cmake -DPROJECT_DIR="$project" -P adapters/godot/nautilus/prepare_extensions.cmake
+          cmake -DPROJECT_DIR="$project" -P engines/godot/nautilus/prepare_extensions.cmake
           if "$godot" --headless --path "$project" --editor --import; then
             :
           else
             status=$?
             rm -rf "$project/.godot"
-            cmake -DPROJECT_DIR="$project" -P adapters/godot/nautilus/prepare_extensions.cmake
+            cmake -DPROJECT_DIR="$project" -P engines/godot/nautilus/prepare_extensions.cmake
             gdb --batch -ex 'set debuginfod enabled off' -ex run -ex 'thread apply all bt' --args "$godot" --headless --path "$project" --editor --import || true
             exit "$status"
           fi
@@ -112,12 +112,12 @@ jobs:
           godot="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
           mkdir -p "$project/bin" "$project/ui"
           printf '%s\n' 'config_version=5' '[rendering]' 'renderer/rendering_method="gl_compatibility"' > "$project/project.godot"
-          cp adapters/godot/nautilus/project/{nautilus.gdextension,homestead_smoke.gd} "$project/"
-          cp adapters/godot/nautilus/project/ui/homestead.gd "$project/ui/"
-          cp build/godot/adapters/godot/nautilus/libnautilus_godot.so build/godot/games/nautilus/libnautilus_api.so "$project/bin/"
+          cp engines/godot/nautilus/project/{nautilus.gdextension,homestead_smoke.gd} "$project/"
+          cp engines/godot/nautilus/project/ui/homestead.gd "$project/ui/"
+          cp build/godot/engines/godot/nautilus/libnautilus_godot.so build/godot/games/nautilus/libnautilus_api.so "$project/bin/"
           cp -R build/godot/games/nautilus/data "$project/data"
           set -o pipefail
-          cmake -DPROJECT_DIR="$project" -P adapters/godot/nautilus/prepare_extensions.cmake
+          cmake -DPROJECT_DIR="$project" -P engines/godot/nautilus/prepare_extensions.cmake
           "$godot" --headless --path "$project" --editor --import
           "$godot" --headless --path "$project" --script res://homestead_smoke.gd --quit-after 600 2>&1 | tee "$RUNNER_TEMP/nautilus-homestead.log"
           grep -F 'Nautilus Godot homestead smoke OK' "$RUNNER_TEMP/nautilus-homestead.log"

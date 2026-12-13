@@ -101,7 +101,7 @@ Linux x86_64、GCC 14.2、9 个逻辑核、8 个工作线程。使用上方原�
 
 ## M5 至 M8 回归
 
-Linux x86_64，Xeon Platinum 8573C，9 个逻辑处理器，GCC 14.2，Release 使用 -O1 -DNDEBUG，Jolt 5.3，8 个工作线程。按文首命令依次执行，另以参数 `32 16 750 8 0 1` 测量 512 人场景。原生 CTest 通过 73 项。[独立模块测量](../../../examples/standalone/README.md) 另列。
+Linux x86_64，Xeon Platinum 8573C，9 个逻辑处理器，GCC 14.2，Release 使用 -O1 -DNDEBUG，Jolt 5.3，8 个工作线程。按文首命令依次执行，另以参数 `32 16 750 8 0 1` 测量 512 人场景。原生 CTest 通过 73 项。[独立模块测量](../../../tests/standalone/README.md) 另列。
 
 | 负载 | 健康实例完成步数 / 计划步数 | P95 | P99 |
 | --- | --- | --- | --- |

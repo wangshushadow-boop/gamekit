@@ -4,23 +4,23 @@ on:
     branches: [main]
     paths:
       - 'modules/**'
-      - 'examples/**'
+      - 'tests/**'
       - 'games/**'
       - 'assets/**'
       - 'cmake/**'
       - 'scripts/**'
-      - 'adapters/threejs/**'
+      - 'engines/threejs/**'
       - 'common/**'
       - 'CMakeLists.txt'
       - '.github/workflows/character-web.yml'
   pull_request:
     paths:
       - 'modules/**'
-      - 'examples/standalone/**'
+      - 'tests/**'
       - 'CMakeLists.txt'
       - 'common/**'
       - 'games/nautilus/**'
-      - 'adapters/threejs/**'
+      - 'engines/threejs/**'
       - '.github/workflows/character-web.yml'
   workflow_dispatch:
     inputs:
@@ -45,9 +45,10 @@ jobs:
           target: web
       - name: Native CTest
         run: |
-          node adapters/threejs/common/input/bindings-smoke.mjs
+          node engines/threejs/common/input/bindings-smoke.mjs
           python3 scripts/test_local_dependencies.py
           bash scripts/setup.sh --native
+          python3 tests/standalone/verify.py movement spatial
           cmake --preset dev
           cmake --build --preset dev -j2
           ctest --preset dev
@@ -112,12 +113,12 @@ jobs:
       - name: Browser smoke test
         run: |
           python3 -m http.server 8080 --bind 127.0.0.1 --directory build/web/site > /tmp/gamekit-http.log 2>&1 &
-          node examples/character/threejs/browser-smoke.cjs build/web/deps
-          node examples/inventory/threejs/inventory-browser-smoke.cjs build/web/deps
-          node examples/equipment/threejs/equipment-browser-smoke.cjs build/web/deps
-          node examples/integrated/threejs/demo-browser-smoke.cjs build/web/deps
-          node examples/combat/threejs/combat-browser-smoke.cjs build/web/deps
-          node adapters/threejs/nautilus/browser-smoke.cjs build/web/deps
+          node engines/threejs/tests/character-browser-smoke.cjs build/web/deps
+          node engines/threejs/tests/inventory-browser-smoke.cjs build/web/deps
+          node engines/threejs/tests/equipment-browser-smoke.cjs build/web/deps
+          node engines/threejs/tests/demo-browser-smoke.cjs build/web/deps
+          node engines/threejs/tests/combat-browser-smoke.cjs build/web/deps
+          node engines/threejs/nautilus/browser-smoke.cjs build/web/deps
       - uses: actions/upload-artifact@v4
         with:
           name: gamekit-web

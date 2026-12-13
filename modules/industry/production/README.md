@@ -18,7 +18,7 @@ Production 计算批量配方和实际耗时，每个生产单元独立维护一
 在仓库根目录可单独构建纯核心。去掉关闭 YAML 的参数可同时验证模板加载器。
 
 ```sh
-cmake -S examples/standalone -B build/isolated/production -DMODULE=production -DGAMEKIT_PRODUCTION_YAML=OFF -DCMAKE_BUILD_TYPE=Release
+cmake -S tests/standalone -B build/isolated/production -DMODULE=production -DGAMEKIT_PRODUCTION_YAML=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build build/isolated/production --config Release
 ctest --test-dir build/isolated/production -C Release --output-on-failure
 build/isolated/production/production/production_benchmark

@@ -28,7 +28,7 @@ bool refresh() {
 将 `modules/runtime/spawn/` 复制到宿主工程，通过 `add_subdirectory` 加入并链接 `gamekit::spawn`。在仓库根目录可单独验证。
 
 ```sh
-cmake -S examples/standalone -B build/isolated/spawn -DMODULE=spawn -DCMAKE_BUILD_TYPE=Release
+cmake -S tests/standalone -B build/isolated/spawn -DMODULE=spawn -DCMAKE_BUILD_TYPE=Release
 cmake --build build/isolated/spawn --config Release
 ctest --test-dir build/isolated/spawn -C Release --output-on-failure
 build/isolated/spawn/spawn/spawn_benchmark

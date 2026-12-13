@@ -10,7 +10,7 @@ try {
     $missing = 'dist/Nautilus.exe','dist/nautilus_api.dll','dist/nautilus_godot.dll','dist/data/world.yaml','lan-poses.txt' |
         Where-Object { -not (Test-Path -LiteralPath (Join-Path $build $_)) }
     if ($pack -and -not $missing) {
-        $sources = 'CMakeLists.txt','cmake','common','modules','assets','adapters/godot/common','adapters/godot/nautilus',
+        $sources = 'CMakeLists.txt','cmake','common','modules','assets','engines/godot/common','engines/godot/nautilus',
                    'games/nautilus','scripts/prepare_assets.py','scripts/merge_animations.py','scripts/retarget_animations.py'
         $newer = $sources | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $root $_) -Recurse -File } |
             Where-Object { $_.LastWriteTimeUtc -gt $pack.LastWriteTimeUtc } | Select-Object -First 1

@@ -19,7 +19,7 @@ Navigation 从三角形地表生成导航网格，查询最近可行走点、两
 有本地 SDK 时，在仓库根目录将下面的安装目录替换为实际路径。多配置生成器的可执行文件位于 `navigation/Release/`。
 
 ```sh
-cmake -S examples/standalone -B build/isolated/navigation -DMODULE=navigation -DCMAKE_PREFIX_PATH="<安装目录>" -DCMAKE_BUILD_TYPE=Release
+cmake -S tests/standalone -B build/isolated/navigation -DMODULE=navigation -DCMAKE_PREFIX_PATH="<安装目录>" -DCMAKE_BUILD_TYPE=Release
 cmake --build build/isolated/navigation --config Release
 ctest --test-dir build/isolated/navigation -C Release --output-on-failure
 build/isolated/navigation/navigation/navigation_benchmark

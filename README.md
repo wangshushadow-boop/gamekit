@@ -4,7 +4,7 @@
 
 ## 范围与当前状态
 
-当前有 51 个 C++ 模块。Nautilus 负责组合通用能力，并保留具体玩法。[设计原则](modules/README.md)适用于所有模块。各模块的职责、状态归属和历史审查结果见[实现与验收](docs/module-verification.md)。各模块的独立接入与验证步骤见[独立工程](examples/standalone/README.md)。
+当前有 51 个独立 C++ 模块和 2 个跨模块事务库。Nautilus 负责组合通用能力，并保留具体玩法。[设计原则](modules/README.md)适用于所有模块。各模块的职责、状态归属和历史审查结果见[实现与验收](docs/module-verification.md)。各模块的独立接入与验证步骤见[独立工程](tests/standalone/README.md)。
 
 | 模块 | 职责 | 状态 |
 | --- | --- | --- |
@@ -64,16 +64,11 @@
 ## 工程目录
 
 ```text
-game-kit/
-├── modules/          # 按用途分组的通用 C++ 模块，见 modules/README.md
+gamekit/
 ├── assets/           # 全局资源目录、模型与授权
-├── common/           # 按实际需求抽取公共类型
-├── adapters/         # 最终引擎实现与运行入口
-│   ├── godot/        # 原生扩展与桌面游戏
-│   └── threejs/
-│       ├── common/   # 通用 WASM、绑定与渲染工具
-│       └── nautilus/ # 最终网页游戏
-├── examples/         # 各模块和综合演示（网页及测试）
+├── common/           # 共享向量、数学工具和输入约定
+├── modules/          # 按用途分类的独立 C++ 模块
+│   └── integration/  # 可复用的换装和交易事务
 ├── games/            # 引擎无关游戏业务
 │   └── nautilus/
 │       ├── ecs/
@@ -86,6 +81,13 @@ game-kit/
 │       ├── src/             # 会话、场景调度、存档和接口
 │       ├── server/          # 权威服务端
 │       └── tests/           # 业务测试和基准
+├── engines/          # 与 games 同级的引擎实现
+│   ├── godot/        # common、nautilus
+│   └── threejs/      # common、nautilus、examples、tests
+├── tests/            # 仓库级验证，见 tests/README.md
+│   ├── standalone/   # 单模块空白工程
+│   ├── integration/  # 换装、交易与任务奖励
+│   └── stress/       # 跨模块基准和资产守恒压测
 ├── cmake/            # 本地工具链及依赖配置
 ├── scripts/          # 检查、构建、启动
 ├── .github/workflows/ # CI 自动化
@@ -122,11 +124,11 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
-四个玩法模块支持[独立构建](examples/standalone/README.md)。换装和交易由[组合层](composition/README.md)协调。其他平台可用 `cmake -S . -B build/dev`、`cmake --build build/dev --config Debug`、`ctest --test-dir build/dev -C Debug`。
+基础模块支持[独立构建](tests/standalone/README.md)。换装和交易由[组合层](modules/integration/README.md)协调。其他平台可用 `cmake -S . -B build/dev`、`cmake --build build/dev --config Debug`、`ctest --test-dir build/dev -C Debug`。
 
 ## 网页角色测试
 
-见 [Three.js / WASM 测试场景](examples/README.md)，通过 GitHub Actions 构建和验证，可选部署到 GitHub Pages。页面只负责表现，C++ 核心执行角色逻辑。可从 [已通过测试的 CI 运行](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705) 下载 gamekit-web 产物，解压后在该目录执行 `python3 -m http.server 8080`，浏览器访问 http://localhost:8080。
+见 [Three.js / WASM 测试场景](engines/threejs/examples/README.md)，通过 GitHub Actions 构建和验证，可选部署到 GitHub Pages。页面只负责表现，C++ 核心执行角色逻辑。可从 [已通过测试的 CI 运行](https://github.com/wangshushadow-boop/gamekit/actions/runs/46394465705) 下载 gamekit-web 产物，解压后在该目录执行 `python3 -m http.server 8080`，浏览器访问 http://localhost:8080。
 
 ## 文档入口
 
@@ -140,8 +142,8 @@ ctest --preset dev
 
 ## 游戏业务与最终产品
 
-[Nautilus 螺屿](games/nautilus/README.md) 在 C++ 业务层组合通用模块。[游戏设计](games/nautilus/docs/game-design.md)说明多人动作、星球经营和探索的玩法目标与模块分工。[Three.js 网页端](adapters/threejs/nautilus/)与 Godot 桌面端共用权威服务端和根目录资源库。网页构建并启动后访问 http://localhost:8080/nautilus/ 。
+[Nautilus 螺屿](games/nautilus/README.md) 在 C++ 业务层组合通用模块。[游戏设计](games/nautilus/docs/game-design.md)说明多人动作、星球经营和探索的玩法目标与模块分工。[Three.js 网页端](engines/threejs/nautilus/)与 Godot 桌面端共用权威服务端和根目录资源库。网页构建并启动后访问 http://localhost:8080/nautilus/ 。
 
 ## Godot 原生客户端（首版）
 
-[Godot Nautilus](adapters/godot/nautilus/README.md) 提供 Windows 和 Linux x86_64 的 Godot 4.7.2 桌面适配。与 Three.js 网页端连接同一个 C++ 权威世界。Windows 导出程序为 `build/godot-win/dist/Nautilus.exe`。
+[Godot Nautilus](engines/godot/nautilus/README.md) 提供 Windows 和 Linux x86_64 的 Godot 4.7.2 桌面适配。与 Three.js 网页端连接同一个 C++ 权威世界。Windows 导出程序为 `build/godot-win/dist/Nautilus.exe`。
