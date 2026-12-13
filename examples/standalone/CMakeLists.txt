@@ -4,11 +4,11 @@ include(CTest)
 set(MODULE "" CACHE STRING "单独接入的模块名")
 set(available
     ability access_control action actor ai character combat construction contract
-    destruction economy energy equipment faction growth instance interaction
-    interest inventory logistics loot market movement navigation objective
-    organization perception_memory physics placement production quest reputation
-    reservation significance simulation spatial spawn status_effect terrain
-    territory vehicle weather world_event
+    destruction economy energy environment equipment faction growth instance
+    interaction interest inventory logistics loot market movement navigation needs
+    objective organization perception_memory physics placement production quest
+    reputation reservation significance simulation spatial spawn status_effect
+    terrain territory vehicle weather world_event
 )
 if(NOT MODULE IN_LIST available)
     message(FATAL_ERROR "请选择 -DMODULE，支持 ${available}")
