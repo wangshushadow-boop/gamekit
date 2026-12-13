@@ -12,7 +12,7 @@
 | --- | --- |
 | 角色与出生组 | [出生组校验](../rules/config_document.cpp)覆盖所有组，包括初始家园未使用的组。生成对象必须是非玩家角色，初始和备用装备必须存在。使用[追击行为](../ecs/world/character_domain.cpp)的角色必须引用有效的天生能力 |
 | 星球 | [星系生成](../rules/game_rules.cpp)按类型 ID 升序抽样。种子与生成参数相同时，定义的书写顺序不影响结果 |
-| 建筑与配方 | [家园目录](../rules/home_catalog.cpp)最多容纳 1024 种建筑和 4096 个配方。配方计算见 [Production](../../../modules/industry/production/docs/design.md#配方和计划)，调速与进度保存见[资产回执与持久化](README.md#资产回执与持久化) |
+| 建筑与配方 | [家园目录](../rules/home_catalog.cpp)最多容纳 1024 种建筑和 4096 个配方。配方计算见 [Production](../../../modules/industry/production/docs/design.md#配方和计划)，调速与进度保存见[资产回执与持久化](architecture.md#资产回执与持久化) |
 | 探索奖励 | [任务系统](../ecs/systems/quest_system.cpp)按角色和任务生成样本，交给 [Loot](../../../modules/items/loot/docs/design.md#规则与取样) 抽取。背包已满时保留首次结果，修改掉落表或读档都不会重抽。只有 [Inventory](../../../modules/items/inventory/docs/design.md#提交与恢复) 成功入包后才标记为已领取 |
 
 ## 在线变更与生效范围
