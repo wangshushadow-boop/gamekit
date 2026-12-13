@@ -70,20 +70,42 @@ int main() {
     CHECK(bands.classify(-1, Level::full) == Level::minimal);
     CHECK(bands.classify(nan, Level::full) == Level::minimal);
 
-    const DistanceBands expanded(10, 20, 2, 30);
+    DistanceBands expanded(10, 20, 2, 30);
     CHECK(expanded.query_radius() == 34);
     CHECK(expanded.classify(30, Level::minimal) == Level::full);
     CHECK(expanded.classify(32, Level::full) == Level::full);
     CHECK(expanded.classify(32, Level::minimal) == Level::reduced);
     CHECK(expanded.classify(34, Level::reduced) == Level::reduced);
     CHECK(bands.classify(30, Level::minimal) == Level::minimal);
+
+    // 取消保护后恢复原始近界和远界，并按新迟滞重新计算退出距离。
+    auto next = expanded.config();
+    next.protected_radius = 0;
+    next.hysteresis = 3;
+    CHECK(expanded.validate_config(next));
+    CHECK(expanded.query_radius() == 34);
+    CHECK(expanded.apply_config(next));
+    CHECK(expanded.config() == next);
+    CHECK(expanded.query_radius() == 23);
+    CHECK(expanded.classify(13, Level::full) == Level::full);
+    CHECK(expanded.classify(13, Level::minimal) == Level::reduced);
+    CHECK(expanded.classify(21, Level::minimal) == Level::minimal);
+    CHECK(!expanded.validate_config({10, 13, 3}));
+    CHECK(!expanded.apply_config({10, 13, 3}));
+    CHECK(!expanded.apply_config({1, largest, largest / 2}));
+    CHECK(expanded.config() == next);
+    CHECK(expanded.query_radius() == 23);
+    CHECK(expanded.classify(13, Level::full) == Level::full);
+
     const DistanceBands fixed(10, 20, 0, 5);
     CHECK(fixed.classify(10.1, Level::full) == Level::reduced);
     CHECK(fixed.classify(20.1, Level::reduced) == Level::minimal);
 
-    const UpdateRates rates{60, 15, 5};
+    UpdateRates rates{60, 15, 5};
     CHECK(rates.recommended_hz(Level::full) == 60);
     CHECK(rates.recommended_hz(Level::reduced) == 15);
     CHECK(rates.recommended_hz(Level::minimal) == 5);
+    rates.reduced_hz = 10;
+    CHECK(rates.recommended_hz(Level::reduced) == 10);
     CHECK(UpdateRates{}.recommended_hz(Level::minimal) == 0);
 }

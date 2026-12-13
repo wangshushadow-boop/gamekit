@@ -10,6 +10,19 @@ Contract::Contract(Terms terms) : state_{terms, terms.issued_at, {}} {
         throw std::invalid_argument("invalid contract terms");
 }
 
+bool Contract::validate_config(const ContractConfig& candidate) const noexcept {
+    // 调参不能替代交付或推进触发终态，也不能改写已结案的条款。
+    if (status() != Status::active) return candidate == config();
+    return candidate.required > delivered_ && candidate.due_at > state_.now;
+}
+
+bool Contract::apply_config(ContractConfig candidate) noexcept {
+    if (!validate_config(candidate)) return false;
+    state_.terms.required = candidate.required;
+    state_.terms.due_at = candidate.due_at;
+    return true;
+}
+
 Status Contract::status() const noexcept {
     // 已履约的委托越过截止刻度后仍然有效。
     if (delivered_ == state_.terms.required) return Status::fulfilled;

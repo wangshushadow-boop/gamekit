@@ -74,6 +74,29 @@ void priority_and_budget() {
           due[2].id == 3 && due[3].id == 4, "deadline, priority, period, id");
 }
 
+void rule_changes() {
+    SubscriptionSet view;
+    const Candidate rows[]{{1, 15}, {2, 20}};
+    auto initial = rules;
+    initial.budget = 1;
+    check(view.select(initial, 0, 10, rows).entered == Ids{1}, "initial budget");
+
+    auto changed = initial;
+    changed.near_distance = 15;
+    changed.budget = 2;
+    changed.near_ticks = changed.mid_ticks + 1;
+    rejects([&] { (void)view.select(changed, 0, 100, {}); });
+    check(view.members().size() == 1 && view.members().at(1).period == initial.mid_ticks &&
+          view.members().at(1).last_update == 10, "invalid rules preserve subscription");
+
+    // 对象 2 从第 10 刻开始等待，对象 1 按新近档周期在第 11 刻到期。
+    changed.near_ticks = 1;
+    const auto delta = view.select(changed, 0, 11, rows);
+    check(delta.updates == Ids{2, 1} && delta.entered == Ids{2} && delta.left.empty() &&
+          view.members().at(1).period == 1 && view.members().at(1).last_update == 11,
+          "new tiers and budget preserve waiting order");
+}
+
 void isolation_and_validation() {
     SubscriptionSet first, second;
     auto limited = rules;
@@ -109,5 +132,6 @@ void isolation_and_validation() {
 int main() {
     boundaries();
     priority_and_budget();
+    rule_changes();
     isolation_and_validation();
 }

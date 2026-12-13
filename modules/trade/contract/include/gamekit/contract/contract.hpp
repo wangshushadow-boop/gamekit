@@ -20,6 +20,12 @@ struct Terms {
     bool operator==(const Terms&) const = default;
 };
 
+struct ContractConfig {
+    std::uint64_t required;
+    Tick due_at;
+    bool operator==(const ContractConfig&) const = default;
+};
+
 struct Receipt {
     std::uint64_t quantity;
     Tick tick;
@@ -40,6 +46,9 @@ enum class DeliveryResult { rejected, duplicate, accepted, fulfilled };
 class Contract {
 public:
     explicit Contract(Terms terms);
+    [[nodiscard]] ContractConfig config() const noexcept { return {state_.terms.required, state_.terms.due_at}; }
+    [[nodiscard]] bool validate_config(const ContractConfig& config) const noexcept;
+    [[nodiscard]] bool apply_config(ContractConfig config) noexcept;
     // 宿主先推进绝对刻度，再提交交付。首次跨过截止刻度且未履约时返回 breached。
     [[nodiscard]] AdvanceResult advance(Tick now) noexcept;
     [[nodiscard]] DeliveryResult deliver(PartyId contractor, DeliveryId id, std::uint64_t quantity);

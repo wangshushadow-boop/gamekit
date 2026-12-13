@@ -62,6 +62,33 @@ int main() {
     CHECK(restored.deliver(2, 12, 3) == DeliveryResult::duplicate);
     CHECK(restored.restore(partial) && restored.advance(20) == AdvanceResult::breached);
 
+    Contract amended(terms);
+    CHECK(amended.restore(partial) && amended.advance(6) == AdvanceResult::accepted);
+    auto expected = amended.capture();
+    const auto rejects_change = [&](ContractConfig change) {
+        return !amended.validate_config(change) && !amended.apply_config(change) &&
+               amended.capture() == expected && amended.delivered() == 2;
+    };
+    CHECK(rejects_change({1, 10}));
+    CHECK(rejects_change({2, 10}));
+    CHECK(rejects_change({4, 6}));
+    auto change = amended.config();
+    change.required = 4;
+    change.due_at = 10;
+    CHECK(amended.validate_config(change) && amended.capture() == expected);
+    CHECK(amended.apply_config(change) && amended.config() == change);
+    expected.terms.required = 4;
+    expected.terms.due_at = 10;
+    CHECK(amended.capture() == expected && amended.delivered() == 2);
+    CHECK(!amended.restore(partial) && amended.restore(expected));
+    CHECK(amended.advance(8) == AdvanceResult::accepted);
+    CHECK(amended.deliver(2, 11, 2) == DeliveryResult::duplicate);
+    CHECK(amended.deliver(2, 12, 3) == DeliveryResult::rejected);
+    CHECK(amended.deliver(2, 12, 2) == DeliveryResult::fulfilled);
+    CHECK(amended.apply_config(change));
+    CHECK(!amended.apply_config({6, 12}) && amended.status() == Status::fulfilled);
+    CHECK(!late.apply_config({6, 12}) && late.status() == Status::breached);
+
     const auto before = order.capture();
     const auto rejects = [&](const ContractSnapshot& bad) {
         return !order.restore(bad) && order.capture() == before && order.delivered() == 5;

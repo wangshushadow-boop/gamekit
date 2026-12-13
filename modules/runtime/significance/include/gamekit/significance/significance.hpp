@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <optional>
 
 namespace gamekit::significance {
 
@@ -17,17 +18,34 @@ private:
     double nearest_ = std::numeric_limits<double>::infinity();
 };
 
+struct DistanceBandsConfig {
+    double near_distance;
+    double far_distance;
+    double hysteresis;
+    double protected_radius = 0;
+    bool operator==(const DistanceBandsConfig&) const = default;
+};
+
 class DistanceBands {
 public:
     // 统一使用宿主的距离单位。保护半径可以临时扩大完整更新范围。
     DistanceBands(double near_distance, double far_distance, double hysteresis,
                   double protected_radius = 0);
-    [[nodiscard]] double query_radius() const noexcept { return far_exit_; }
+    [[nodiscard]] DistanceBandsConfig config() const noexcept { return config_; }
+    [[nodiscard]] bool validate_config(const DistanceBandsConfig& config) const noexcept;
+    [[nodiscard]] bool apply_config(DistanceBandsConfig config) noexcept;
+    [[nodiscard]] double query_radius() const noexcept { return thresholds_.far_exit; }
     [[nodiscard]] Level classify(double nearest_distance, Level previous,
                                  bool force_full = false) const noexcept;
 
 private:
-    double near_enter_, near_exit_, far_enter_, far_exit_;
+    struct Thresholds {
+        double near_enter, near_exit, far_enter, far_exit;
+    };
+    static std::optional<Thresholds> make_thresholds(const DistanceBandsConfig& config) noexcept;
+
+    DistanceBandsConfig config_;
+    Thresholds thresholds_;
 };
 
 // 同一分级可分别查询多个更新通道，实际调度由宿主负责。

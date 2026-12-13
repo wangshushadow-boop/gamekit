@@ -8,7 +8,7 @@ class AccessControl {
 public:
     explicit AccessControl(AccessRules rules);
 
-    AccessRules config() const noexcept { return rules_; }
+    [[nodiscard]] AccessRules config() const noexcept { return rules_; }
     [[nodiscard]] Error validate_config(const AccessRules& rules) const noexcept;
     [[nodiscard]] Error apply_config(AccessRules rules) noexcept;
 
