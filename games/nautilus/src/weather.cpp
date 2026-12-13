@@ -58,7 +58,7 @@ ClimateTemplate load_climate(const std::filesystem::path& path){
 ClimateTemplate load_planet_climate(const std::filesystem::path& root,uint32_t style){
     if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("星球风格");
     constexpr const char* names[]={"forest","ocean","desert","snow"};
-    return load_climate(root/"templates/climate"/(std::string(names[style-NAUTILUS_FOREST])+".yaml"));
+    return load_climate(root/"config/world/climate"/(std::string(names[style-NAUTILUS_FOREST])+".yaml"));
 }
 WeatherSchedule::WeatherSchedule(const ClimateTemplate& c,uint32_t seed,uint64_t id)
     :schedule_(make_schedule(c,id^uint64_t(seed))){

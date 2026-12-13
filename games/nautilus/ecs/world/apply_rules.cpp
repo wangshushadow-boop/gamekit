@@ -19,16 +19,16 @@
 
 namespace nautilus {
 void SurfaceScene::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
-    if(path=="templates/lod.yaml"){
+    if(path=="config/runtime/lod.yaml"){
         SignificanceSystem next(load_lod_config(root/path));
         if(!validate_only)significance_=next;
-    }else if(path=="templates/action/policies.yaml"){
+    }else if(path=="config/action/policies.yaml"){
         auto next=load_action_policies(root/path);
         if(!validate_only)action_system_.set_policies(next);
-    }else if(path=="templates/status/effects.yaml"){
+    }else if(path=="config/combat/status_effects.yaml"){
         auto next=load_status_rules(root/path);
         if(!validate_only)action_system_.set_status_rules(next);
-    }else if(path=="templates/action/groups.yaml"){
+    }else if(path=="config/action/groups.yaml"){
         auto next=load_group_rules(root/path);
         // 全部角色都能切换动作组后再统一提交。
         actors_.each<ActionState>([&](const ActorRuntime&,const ActionState& action){
@@ -39,13 +39,13 @@ void SurfaceScene::apply_rules(const std::filesystem::path& root,const std::stri
             group_rules_=next;
             actors_.each<ActionState>([&](ActorRuntime&,ActionState& action){action.state.configure(next);});
         }
-    }else if(path=="templates/ai/enemy.yaml"||path=="templates/ai/combat.yaml"||path=="templates/ai/forage.yaml"||path=="templates/ai/follow.yaml"){
+    }else if(path=="config/actors/ai/enemy.yaml"||path=="config/actors/ai/combat.yaml"||path=="config/actors/ai/forage.yaml"||path=="config/actors/ai/follow.yaml"){
         auto next=npc_system_;next.load_rules(root);
         if(!validate_only)npc_system_=std::move(next);
-    }else if(path=="combat.yaml"||path=="templates/combat/projectile.yaml"){
+    }else if(path=="combat.yaml"||path=="config/combat/projectile.yaml"){
         auto next=combat_system_;next.load_rules(root);
         if(!validate_only)combat_system_=std::move(next);
-    }else if(path=="templates/combat/movesets.yaml"||path=="templates/combat/innate.yaml"){
+    }else if(path=="config/combat/movesets.yaml"||path=="config/combat/innate.yaml"){
         AbilitySystem abilities;abilities.load(root);
         WeaponSystem weapons;weapons.load(root,abilities,inventory_system_.catalog());
         combat_executor_.validate_weapon_profiles(weapons,abilities);

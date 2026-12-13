@@ -20,7 +20,7 @@ public:
     SceneKind kind()const noexcept{return kind_;}
 protected:
     SceneRuntime(SceneKind kind,const std::filesystem::path& root,Config profile,ItemIds ids)
-        :scheduler_(load_performance_config(root/"templates/performance.yaml")),
+        :scheduler_(load_performance_config(root/"config/runtime/performance.yaml")),
          cells_(kind==SceneKind::surface?gamekit::spatial::Space{SphericalSpace{profile.radius}}
                                         :gamekit::spatial::Space{CartesianSpace{}},
                 scheduler_.config().cell_m,scheduler_.config().spatial_index),

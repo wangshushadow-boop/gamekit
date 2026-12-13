@@ -143,7 +143,7 @@ def live_tuning(port, codes):
         changes = {}
         for seq, (file, key, value) in enumerate([
             ("world.yaml", "step_dodge_distance_m", "5.125"),
-            ("templates/ai/combat.yaml", "alert_range_m", "12.125"),
+            ("config/actors/ai/combat.yaml", "alert_range_m", "12.125"),
         ], 1):
             changes[file], accepted = change(file, key, value, seq)
             assert not accepted["tuning_error"] and accepted["live_rules"] == {file: changes[file]}
@@ -152,7 +152,7 @@ def live_tuning(port, codes):
         assert rejected["tuning_error"] and not rejected["live_rules"]
         # 只修改服务端闪避策略，两名玩家使用新版本的完整角色状态，不再依赖旧准入预览表。
         previous_revision = owner.read()["rules_revision"]
-        file = "templates/action/policies.yaml"
+        file = "config/action/policies.yaml"
         policy = bytes.fromhex(initial[file]).decode()
         before, evade = policy.split("\nevade:", 1)
         evade,next_group = evade.split("\nweapon_switch:",1)
@@ -182,12 +182,12 @@ def live_tuning(port, codes):
 def projection(data):
     with tempfile.TemporaryDirectory() as tmp:
         fixture = Path(tmp) / "data"
-        shutil.copytree(Path(data) / "templates", fixture / "templates")
+        shutil.copytree(Path(data) / "config", fixture / "config")
         for name in ("world.yaml", "combat.yaml"):
             shutil.copyfile(Path(data) / name, fixture / name)
-        catalog = fixture / "templates/home/catalog.yaml"
+        catalog = fixture / "config/home/catalog.yaml"
         catalog.write_text(catalog.read_text().replace("kind: 3 #", "kind: 42 #"))
-        universe = fixture / "templates/universe.yaml"
+        universe = fixture / "config/world/universe.yaml"
         universe.write_text(universe.read_text().replace("on_disconnect: despawn", "on_disconnect: keep"))
         with server(fixture) as (port, codes):
             owner = Client(port, codes[0], 1)
@@ -632,7 +632,7 @@ if __name__ == "__main__":
         assert subprocess.run([exe, data, broken], capture_output=True, timeout=5).returncode == 1
         fixture = Path(tmp) / "data"
         shutil.copytree(data, fixture)
-        (fixture / "templates/combat/actors.yaml").write_text(
+        (fixture / "config/world/spawns.yaml").write_text(
             "schema_version: 1\nactors:\n  - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword], spares: []}\n")
         with server(fixture) as args:
             battle(*args)
@@ -640,8 +640,8 @@ if __name__ == "__main__":
         config.write_text(config.read_text().replace("starter_main_hand: nautilus_sword", "starter_main_hand: nautilus_bow"))
         with server(fixture) as args:
             guest_bow(*args)
-        (fixture / "templates/combat/actors.yaml").write_text("schema_version: 1\nactors: []\n")
-        interest = fixture / "templates/network_interest.yaml"
+        (fixture / "config/world/spawns.yaml").write_text("schema_version: 1\nactors: []\n")
+        interest = fixture / "config/runtime/network_interest.yaml"
         settings = interest.read_text()
         for key, value in (("near_m", ".5"), ("mid_m", "1"), ("enter_m", "2"), ("leave_m", "4")):
             settings = "\n".join(key + ": " + value if line.startswith(key + ":") else line for line in settings.split("\n"))

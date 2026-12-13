@@ -15,7 +15,7 @@ static bool valid_role(const ch::CharacterDefinition& d){
 CharacterDomain::CharacterDomain(const std::filesystem::path& root,Config profile,ItemIds ids)
     :profile_(std::move(profile)),inventory_(characters_,profile_,std::move(ids)){
     for(const auto* kind:{"player","rabbit","beast"}){
-        auto definition=ch::load_template(root/"templates/character"/(std::string(kind)+".yaml"));
+        auto definition=ch::load_template(root/"config/actors/characters"/(std::string(kind)+".yaml"));
         if(!definition||!valid_role(definition.value)||characters_.register_template(std::move(definition.value))!=ch::CharacterError::none)
             throw std::runtime_error("角色模板无效");
     }
@@ -107,14 +107,14 @@ CharacterData CharacterDomain::capture(uint64_t id)const{
 }
 void CharacterDomain::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
     const auto parent=std::filesystem::path(path).parent_path();
-    if(parent=="templates/character"){
+    if(parent=="config/actors/characters"){
         auto candidate=ch::load_template(root/path);
         if(!candidate||!valid_role(candidate.value)||candidate.value.id!="nautilus_"+std::filesystem::path(path).stem().string()||
            characters_.replace_template(std::move(candidate.value),validate_only)!=ch::CharacterError::none)
             throw std::runtime_error("角色模板无效");
-    }else if(parent=="templates/inventory"||parent=="templates/equipment"){
+    }else if(parent=="config/items/definitions"||parent=="config/items/equipment"){
         inventory_.apply_template(root,path,CombatGeometry::load(root),validate_only);
-    }else if(path=="templates/economy/shop.yaml"){
+    }else if(path=="config/economy/shop.yaml"){
         economy_.apply_prices(root,validate_only);
     }else throw std::invalid_argument("不是角色资产规则");
 }

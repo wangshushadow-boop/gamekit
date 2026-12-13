@@ -11,7 +11,7 @@ void require(bool ok,const char* message){if(!ok)throw std::runtime_error(messag
 constexpr std::string_view shop_id="nautilus_shop";
 
 ec::MarketDefinition load_shop(const std::filesystem::path& root){
-    auto result=ec::load_template(root/"templates/economy/shop.yaml");
+    auto result=ec::load_template(root/"config/economy/shop.yaml");
     require(result&&result.value.id==shop_id,"商店模板或市场名称无效");
     for(auto item:{"nautilus_berry","nautilus_seed","nautilus_steel_tool"})
         require(bool(result.value.quote(item,ECONOMY_BUY,1)),"商店缺少必需的商品报价");

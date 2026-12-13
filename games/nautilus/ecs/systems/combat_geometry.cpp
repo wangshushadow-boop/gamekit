@@ -96,7 +96,7 @@ double attack_pose_phase(const nautilus_attack_state& state,bool projectile,doub
     return -1.;
 }
 CombatGeometry CombatGeometry::load(const std::filesystem::path& root){
-    return parse(YAML::LoadFile((root/"templates/combat/geometry.yaml").string()));
+    return parse(YAML::LoadFile((root/"config/combat/geometry.yaml").string()));
 }
 CombatGeometry CombatGeometry::parse(const YAML::Node& n){
     check(n.IsMap()&&n.size()==8&&n["schema_version"].as<int>()==1);

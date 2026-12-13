@@ -85,7 +85,7 @@ func sync_rules(packet:Dictionary)->bool:
 	# 原生规则由与权威端相同的 YAML 加载器解析；不把动作参数展开成脚本公式。
 	var next:=rule_files.duplicate()
 	for key in packet.live_rules:
-		if key=="world.yaml" or key=="combat.yaml" or str(key).begins_with("templates/"):
+		if key=="world.yaml" or key=="combat.yaml" or str(key).begins_with("config/"):
 			next[key]=str(packet.live_rules[key]).hex_decode().get_string_from_utf8()
 	var directory:=DATA.stage(preload("res://data_paths.gd").data_root(),next)
 	if directory==null or not load_rules(directory.get_current_dir(),revision):return false

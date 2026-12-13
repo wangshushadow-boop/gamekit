@@ -31,7 +31,7 @@ static double percentile(const std::vector<double>& samples,double q){
 static void benchmark_combatants(const fs::path& root){
     const auto fixture=root/"weapon_p6_battle_fixture";
     fs::remove_all(fixture);fs::create_directories(fixture);
-    fs::copy(root/"templates",fixture/"templates",fs::copy_options::recursive);
+    fs::copy(root/"config",fixture/"config",fs::copy_options::recursive);
     fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
     auto world=read(root/"world.yaml");
     field(world,"wild_rabbits","0");field(world,"wild_beasts","0");
@@ -49,7 +49,7 @@ static void benchmark_combatants(const fs::path& root){
             scenario+="  - {x_m: "+std::to_string(x)+", z_m: "+std::to_string(z)+", faction: "+faction+
                 ", gear: ["+gear+"], spares: ["+(i%3==2?"nautilus_sword":"nautilus_bow")+"]}\n";
         }
-        write(fixture/"templates/combat/actors.yaml",scenario);
+        write(fixture/"config/world/spawns.yaml",scenario);
         LocalGame game(fixture,42);
         if(game->combat_actor_count()!=uint32_t(count+1))throw std::runtime_error("armed actor count");
         // 隔离地图遮挡的差异，仅用于可重复压力场景；仍使用实际位移和角色能力/伤害执行。
@@ -91,10 +91,10 @@ int main(int argc,char** argv){
     if(argc==3&&!stress)return 2;
     const fs::path root(argv[1]),fixture=root/"p5_benchmark_fixture";
     fs::remove_all(fixture);fs::create_directories(fixture);
-    fs::copy(root/"templates",fixture/"templates",fs::copy_options::recursive);
+    fs::copy(root/"config",fixture/"config",fs::copy_options::recursive);
     fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
     // 动物压力测试与武装角色压力测试分离，不能继承产品的随机人形敌人。
-    write(fixture/"templates/combat/actors.yaml","schema_version: 1\nactors: []\n");
+    write(fixture/"config/world/spawns.yaml","schema_version: 1\nactors: []\n");
     std::cout<<"npc,mode,mean_ms,p95_ms,p99_ms,queries,candidates,full_candidates,decisions,perceptions,rebuilds,action_ms,movement_ms,combat_ms,npc_ms,world_ms,spatial_ms,lod0,lod1,lod2,far_updates,far_deferred\n";
     const std::vector<int> counts=stress?std::vector<int>{100,500,1000,2000}:std::vector<int>{10,50,100,500};
     for(int count:counts){
@@ -104,16 +104,16 @@ int main(int argc,char** argv){
         field(world,"wild_beasts",std::to_string(count-3-(count-3)/2));
         write(fixture/"world.yaml",world);
         for(int mode:{0,1,2}){
-            auto performance=read(root/"templates/performance.yaml");
+            auto performance=read(root/"config/runtime/performance.yaml");
             if(mode==0)for(auto key:{"spatial_index","staggered_ai","dirty_obstacles","cache_weather","active_cooldowns"})field(performance,key,"false");
-            write(fixture/"templates/performance.yaml",performance);
-            auto lod=read(root/"templates/lod.yaml");
+            write(fixture/"config/runtime/performance.yaml",performance);
+            auto lod=read(root/"config/runtime/lod.yaml");
             const auto pos=lod.find("  enabled: true");
             if(pos==std::string::npos)throw std::runtime_error("simulation LOD flag");
             if(mode!=2)lod.replace(pos,15,"  enabled: false");
             const auto budget=lod.find("  budget_ms: 0.5");
             if(budget!=std::string::npos)lod.replace(budget,16,"  budget_ms: 0");
-            write(fixture/"templates/lod.yaml",lod);
+            write(fixture/"config/runtime/lod.yaml",lod);
             LocalGame game(fixture,42);
             if(game->actor_count()!=size_t(count+1))
                 throw std::runtime_error("actor count: expected "+std::to_string(count+1)+", actual "+std::to_string(game->actor_count()));

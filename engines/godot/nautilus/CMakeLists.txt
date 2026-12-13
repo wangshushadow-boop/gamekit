@@ -33,7 +33,8 @@ endif()
 target_include_directories(nautilus_godot PRIVATE "${GAMEKIT_ROOT}/engines/godot/common")
 set_target_properties(nautilus_godot PROPERTIES
     BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
-# 只向构建目录复制 Godot 工程、原生库和现有业务模板，不污染源代码。
+# 复用业务层筛选后的配置，客户端配置单独复制。
+get_target_property(nautilus_binary_dir nautilus_core BINARY_DIR)
 set(project_dir "${CMAKE_BINARY_DIR}/godot/nautilus")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_program(NODE_EXECUTABLE node REQUIRED)
@@ -54,9 +55,8 @@ add_custom_target(nautilus_godot_project ALL
     COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/games/nautilus/config/gear_visual.yaml" "${project_dir}/gear_visual.yaml"
     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:nautilus_godot>" "${project_dir}/bin/"
     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:nautilus_api>" "${project_dir}/bin/"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/games/nautilus/templates" "${project_dir}/data/templates"
-    COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/games/nautilus/world.yaml" "${project_dir}/data/world.yaml"
-    COMMAND ${CMAKE_COMMAND} -E copy "${GAMEKIT_ROOT}/modules/battle/combat/templates/example.yaml" "${project_dir}/data/combat.yaml"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${nautilus_binary_dir}/data/config" "${project_dir}/data/config"
+    COMMAND ${CMAKE_COMMAND} -E copy "${nautilus_binary_dir}/data/world.yaml" "${nautilus_binary_dir}/data/combat.yaml" "${project_dir}/data/"
     COMMAND "${Python3_EXECUTABLE}" "${GAMEKIT_ROOT}/scripts/prepare_assets.py" --scene-assets --output "${CMAKE_CURRENT_BINARY_DIR}/source-art"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_BINARY_DIR}/source-art/fern" "${project_dir}/art/fern"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_BINARY_DIR}/source-art/coast_sand" "${project_dir}/art/coast_sand"

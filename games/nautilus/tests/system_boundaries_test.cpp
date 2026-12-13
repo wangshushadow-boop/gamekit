@@ -92,7 +92,7 @@ int main(int argc,char** argv){
     CHECK(spatial.distance(p,actors[1].pose.p)>.09);
     // 独立动作系统：实际模板、库存、角色属性与动作规则均通过公开接口装配。
     for(const auto name:{"player","beast"}){
-        auto definition=gamekit::character::load_template(root/"templates/character"/(std::string(name)+".yaml"));
+        auto definition=gamekit::character::load_template(root/"config/actors/characters"/(std::string(name)+".yaml"));
         CHECK(definition);
         CHECK(characters.register_template(std::move(definition.value))==gamekit::character::CharacterError::none);
     }
@@ -120,7 +120,7 @@ int main(int argc,char** argv){
     ActionEffects effects{nullptr,nullptr,
         [](void*,const ActorCommand&){},[](void*,uint32_t){}};
     ActionSystem actions(config,combat_actors,characters,inventory,weapons,abilities,
-        load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects,surface_spatial_rules(config.radius));
+        load_action_policies(root/"config/action/policies.yaml"),load_status_rules(root/"config/combat/status_effects.yaml"),effects,surface_spatial_rules(config.radius));
     std::vector<nautilus_resource> resources;
     const std::vector<nautilus_scenery> scenery;
     const std::vector<nautilus_building> buildings;

@@ -8,7 +8,7 @@
 #include <iterator>
 namespace nautilus {
 void WeaponSystem::load(const std::filesystem::path& root,const AbilitySystem& abilities,const GearCatalog& catalog){
-    std::ifstream in(root/"templates/combat/weapons.yaml");
+    std::ifstream in(root/"config/combat/weapons.yaml");
     if(!in)throw std::runtime_error("缺少武器能力配置");
     const std::string yaml{std::istreambuf_iterator<char>(in),{}};
     load_yaml(yaml,abilities,catalog);

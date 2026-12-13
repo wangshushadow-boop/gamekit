@@ -46,9 +46,9 @@ eq::Layout load_slots(const std::filesystem::path& path){
 }
 
 void InventorySystem::apply_template(const std::filesystem::path& root,const std::filesystem::path& path,const CombatGeometry& geometry,bool validate_only){
-    if(path=="templates/equipment/slots.yaml"){
+    if(path=="config/items/equipment/slots.yaml"){
         require(equipment_.configure(load_slots(root/path),validate_only),"槽位规则与已有装备不相容");
-    }else if(path=="templates/equipment/catalog.yaml"){
+    }else if(path=="config/items/equipment/catalog.yaml"){
         auto next=GearCatalog::load(root);
         require(next.size()==catalog_.size(),"gear count");
         for(size_t i=0;i<next.size();++i){
@@ -57,14 +57,14 @@ void InventorySystem::apply_template(const std::filesystem::path& root,const std
             require((a.blade.empty()&&b.blade.empty())||geometry.blade(a.blade),"gear blade");
         }
         if(!validate_only)catalog_=std::move(next);
-    }else if(path.parent_path()=="templates/inventory"){
+    }else if(path.parent_path()=="config/items/definitions"){
         auto next=value(inv::load_template(root/path));
         auto index=catalog_.index(next.id);
         if(index>=0)require(next.max_stack==1&&path.filename()==catalog_.at(index).item_file,"gear item");
         else require(next.id=="nautilus_"+path.stem().string(),"item identity");
         require(inventory_.replace_template(std::move(next),validate_only)==E::none,"新物品定义与现有堆叠、背包重量上限或类别不相容");
     }else{
-        require(path.parent_path()=="templates/equipment","equipment path");
+        require(path.parent_path()=="config/items/equipment","equipment path");
         auto next=value(eq::load_template(root/path));const auto index=catalog_.index(next.item_definition_id);
         require(index>=0&&path.filename()==catalog_.at(index).equipment_file,"gear identity");
         require(equipment_.replace_template(std::move(next),validate_only)==gamekit::composition::EquipmentError::none,"装备标识、槽位或修正值与现有穿戴状态不相容");
@@ -72,12 +72,12 @@ void InventorySystem::apply_template(const std::filesystem::path& root,const std
     if(!validate_only)++revision_;
 }
 void InventorySystem::load_templates(const std::filesystem::path& root){
-    require(equipment_.configure(load_slots(root/"templates/equipment/slots.yaml")),"槽位规则无效");
+    require(equipment_.configure(load_slots(root/"config/items/equipment/slots.yaml")),"槽位规则无效");
     // 家园目录直接引用背包定义；作物、配方产物和套件均随配置加载。
     std::unordered_set<std::string> loaded;
     const auto load_item = [&](const std::string& id) {
         if (!loaded.insert(id).second) return;
-        const auto path = root/"templates/inventory"/(id.substr(std::string_view("nautilus_").size())+".yaml");
+        const auto path = root/"config/items/definitions"/(id.substr(std::string_view("nautilus_").size())+".yaml");
         auto item = value(inv::load_template(path));
         require(item.id == id, "家园物品模板标识与文件名不一致");
         require(inventory_.register_template(std::move(item)) == E::none, "家园物品注册失败");
@@ -98,9 +98,9 @@ void InventorySystem::load_templates(const std::filesystem::path& root){
     gear_slots_.clear();gear_slots_.reserve(catalog_.size());
     for(size_t i=0;i<catalog_.size();++i){
         const auto& row=catalog_.at(i);
-        auto item=value(inv::load_template(root/"templates/inventory"/row.item_file));
+        auto item=value(inv::load_template(root/"config/items/definitions"/row.item_file));
         require(item.id==row.definition_id&&item.max_stack==1&&inventory_.register_template(std::move(item))==E::none,"gear item");
-        auto gear=value(eq::load_template(root/"templates/equipment"/row.equipment_file));
+        auto gear=value(eq::load_template(root/"config/items/equipment"/row.equipment_file));
         require(gear.item_definition_id==row.definition_id,"gear definition");
         const auto slot=std::find(slot_names.begin(),slot_names.end(),gear.slot);
         require(slot!=slot_names.end(),"装备槽位不存在");

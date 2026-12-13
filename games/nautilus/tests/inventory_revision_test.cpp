@@ -12,7 +12,7 @@ static void check_full_bag(const std::filesystem::path& root){
     namespace ch=gamekit::character;
     const auto config=load_config(root/"world.yaml");
     ch::CharacterManager characters;
-    auto definition=ch::load_template(root/"templates/character/player.yaml");
+    auto definition=ch::load_template(root/"config/actors/characters/player.yaml");
     CHECK(definition&&characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     constexpr ActorId actor=11;
     CHECK(characters.create(actor,"nautilus_player")==ch::CharacterError::none);

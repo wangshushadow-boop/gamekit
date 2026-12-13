@@ -43,7 +43,7 @@ void ActorLifecycleSystem::initialize_actors(){
     }
 }
 void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,const std::string& yaml){
-    const auto n=yaml.empty()?YAML::LoadFile((root/"templates/combat/actors.yaml").string()):YAML::Load(yaml);
+    const auto n=yaml.empty()?YAML::LoadFile((root/"config/world/spawns.yaml").string()):YAML::Load(yaml);
     require(n.IsMap()&&n.size()==2&&n["schema_version"].as<uint32_t>()==1&&n["actors"].IsSequence()&&n["actors"].size()<=128,"combatant config");
     uint32_t total=0;
     for(const auto& row:n["actors"]){

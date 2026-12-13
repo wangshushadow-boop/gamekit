@@ -33,7 +33,7 @@ bool current_contact(const ActionSystem& actions,const ActorRuntime& source,Acto
 namespace co=gamekit::combat;
 void CombatSystem::load_rules(const std::filesystem::path& root){
     rule_=value(co::load_template(root/"combat.yaml")).rule;
-    projectile_rule_=value(co::load_template(root/"templates/combat/projectile.yaml")).rule;
+    projectile_rule_=value(co::load_template(root/"config/combat/projectile.yaml")).rule;
     // 游戏中的两类攻击都必须先验证接触。通用模块也允许无需命中测试的直接效果。
     for(const auto& rule:{rule_,projectile_rule_})
         require(rule.stages&COMBAT_CHECK_HIT,"Nautilus combat requires hit stage");

@@ -18,25 +18,25 @@ int main(int argc,char** argv){
     CHECK(argc==2);
     const fs::path root(argv[1]),fixture=root/"r3_dynamic_gear_fixture";
     fs::remove_all(fixture);fs::create_directories(fixture);
-    fs::copy(root/"templates",fixture/"templates",fs::copy_options::recursive);
+    fs::copy(root/"config",fixture/"config",fs::copy_options::recursive);
     fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
     auto world=read(root/"world.yaml");replace(world,"starter_main_hand: nautilus_sword","starter_main_hand: nautilus_variant_24");
     replace(world,"starter_gear: 1 #","starter_gear: 2 #");write(fixture/"world.yaml",world);
-    auto catalog=read(root/"templates/equipment/catalog.yaml");
-    auto weapons=read(root/"templates/combat/weapons.yaml");
+    auto catalog=read(root/"config/items/equipment/catalog.yaml");
+    auto weapons=read(root/"config/combat/weapons.yaml");
     // 新增超过 32 位的武器定义，最后一把额外发放两件并作为初始主手。
     for(int i=0;i<25;++i){
         const auto name="variant_"+std::to_string(i),id="nautilus_"+name;
-        auto item=read(root/"templates/inventory/sword.yaml"),gear=read(root/"templates/equipment/sword.yaml");
+        auto item=read(root/"config/items/definitions/sword.yaml"),gear=read(root/"config/items/equipment/sword.yaml");
         replace(item,"nautilus_sword",id);replace(gear,"nautilus_sword",id);
         replace(gear,"value: 8 ","value: 13 ");
-        write(fixture/"templates/inventory"/(name+".yaml"),item);
-        write(fixture/"templates/equipment"/(name+".yaml"),gear);
+        write(fixture/"config/items/definitions"/(name+".yaml"),item);
+        write(fixture/"config/items/equipment"/(name+".yaml"),gear);
         catalog+="  - {definition_id: "+id+", item_file: "+name+".yaml, equipment_file: "+name+".yaml, visual: sword, icon: gear_sword, blade: sword_blade, starter: "+(i==24?"true":"false")+", starter_equip: false}\n";
         weapons+="  - {item_id: "+id+", occupies_off_hand: "+(i==24?"true":"false")+", switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 3.2, projectile: null}, guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n";
     }
-    write(fixture/"templates/equipment/catalog.yaml",catalog);
-    write(fixture/"templates/combat/weapons.yaml",weapons);
+    write(fixture/"config/items/equipment/catalog.yaml",catalog);
+    write(fixture/"config/combat/weapons.yaml",weapons);
     auto local=GameHost::create_local(fixture,42,1,1,NAUTILUS_FOREST,true);auto& universe=*local;
     auto& game=universe.local_surface();
     CHECK(game.gear_count()>32);
@@ -82,7 +82,7 @@ int main(int argc,char** argv){
     const auto end=catalog.find('\n',start);
     const auto line=catalog.substr(start,end-start+1);catalog.erase(start,end-start+1);
     catalog.insert(catalog.find("gear:\n")+6,line);
-    write(fixture/"templates/equipment/catalog.yaml",catalog);
+    write(fixture/"config/items/equipment/catalog.yaml",catalog);
     auto restored=GameHost::restore(fixture,saved);
     auto& restored_game=restored->local_surface();
     restored_game.read_equipped_gears(gears);

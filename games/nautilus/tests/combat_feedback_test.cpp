@@ -19,7 +19,7 @@ static int32_t clear_query(void*,const double*,const double*,uint32_t,double,dou
 static void check_contact_replay(const std::filesystem::path& root,const Config& config){
     namespace ch=gamekit::character;
     ch::CharacterManager characters;
-    auto definition=ch::load_template(root/"templates/character/player.yaml");
+    auto definition=ch::load_template(root/"config/actors/characters/player.yaml");
     CHECK(definition&&characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     ActorWorld actors;
     for(ActorId id:{1,2,3}){
@@ -34,7 +34,7 @@ static void check_contact_replay(const std::filesystem::path& root,const Config&
     CombatSystem combat(42);combat.load_rules(root);
     ActionEffects effects{nullptr,nullptr,nullptr,[](void*,uint32_t){}};
     ActionSystem actions(config,actors,characters,inventory,weapons,abilities,
-        load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),
+        load_action_policies(root/"config/action/policies.yaml"),load_status_rules(root/"config/combat/status_effects.yaml"),
         effects,surface_spatial_rules(config.radius));
     const auto health=[&](ActorId id){return characters.get_snapshot(id).value.resources.at("health");};
     const auto strike=[&]{
@@ -115,7 +115,7 @@ static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_h
     player.f=toward(player.p,predicted.p);
     LocalGame game(root,42);CHECK(game.restore_player_and_planet(player,progress));
     game.set_spatial_query({clear_query,nullptr});
-    std::ifstream input(root/"templates/combat/weapons.yaml");std::string yaml,line;
+    std::ifstream input(root/"config/combat/weapons.yaml");std::string yaml,line;
     while(std::getline(input,line))yaml+=(line.starts_with("          speed_mps:")?"          speed_mps: 3":line)+"\n";
     game.apply_tuning(NAUTILUS_TUNING_WEAPONS,yaml.c_str(),false);
     for(int tick=0;tick<9000;tick+=50){

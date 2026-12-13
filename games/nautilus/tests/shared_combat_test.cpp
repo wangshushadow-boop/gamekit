@@ -20,7 +20,7 @@ int main(int argc,char** argv){
     const auto config=load_config(root/"world.yaml");
     ch::CharacterManager characters;
     for(const auto name:{"player","beast"}){
-        auto definition=ch::load_template(root/"templates/character"/(std::string(name)+".yaml"));
+        auto definition=ch::load_template(root/"config/actors/characters"/(std::string(name)+".yaml"));
         CHECK(definition);
         CHECK(characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     }
@@ -63,7 +63,7 @@ int main(int argc,char** argv){
         nullptr,
         [](void*,const ActorCommand&){},[](void*,uint32_t){}};
     ActionSystem actions(config,actors,characters,inventory,weapons,abilities,
-        load_action_policies(root/"templates/action/policies.yaml"),load_status_rules(root/"templates/status/effects.yaml"),effects,surface_spatial_rules(config.radius));
+        load_action_policies(root/"config/action/policies.yaml"),load_status_rules(root/"config/combat/status_effects.yaml"),effects,surface_spatial_rules(config.radius));
     ports.actions=&actions;
     std::vector<nautilus_resource> resources;std::vector<nautilus_scenery> scenery;const std::vector<nautilus_building> buildings;
     uint64_t tick=1;

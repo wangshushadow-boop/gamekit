@@ -12,9 +12,9 @@ namespace tag=nautilus::action_tags;
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
-    const auto rules=load_action_policies(root/"templates/action/policies.yaml");
-    const auto groups=load_group_rules(root/"templates/action/groups.yaml");
-    const auto effects=load_status_rules(root/"templates/status/effects.yaml");
+    const auto rules=load_action_policies(root/"config/action/policies.yaml");
+    const auto groups=load_group_rules(root/"config/action/groups.yaml");
+    const auto effects=load_status_rules(root/"config/combat/status_effects.yaml");
     CHECK(effects.guard_stun_interrupts&&effects.hit_stun_pauses);
     ActorWorld actors;
     CHECK(actors.append(ActorRuntime(11)));
@@ -81,7 +81,7 @@ int main(int argc,char** argv){
     game.pause();
     CHECK(game->quickbar().phase<0&&game->quickbar().pending==0&&game->quickbar().held==NAUTILUS_GEAR_SWORD+1);
     // 调参时拒绝伪造生命周期标签，避免动作永久变为存活/死亡状态。
-    std::ifstream in(root/"templates/combat/actions.yaml");
+    std::ifstream in(root/"config/combat/actions.yaml");
     std::string yaml((std::istreambuf_iterator<char>(in)),{});
     const auto pos=yaml.find("granted_tags: []");
     CHECK(pos!=std::string::npos);

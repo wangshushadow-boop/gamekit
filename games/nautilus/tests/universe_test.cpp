@@ -67,7 +67,7 @@ int main(int argc,char** argv){
     check_destinations(root);
     auto first=GameHost::create_local(root,42,11,22,NAUTILUS_FOREST),second=GameHost::create_local(root,42,11,22,NAUTILUS_FOREST);
     auto& u=*first;auto& same=*second;
-    const auto cfg=load_universe_config(root/"templates/universe.yaml");
+    const auto cfg=load_universe_config(root/"config/world/universe.yaml");
     CHECK(u.state().home_planet_id==22&&u.state().current_planet_id==22);
     CHECK(u.planets().size()==same.planets().size()&&u.planets().size()>100);
     uint64_t target=0,public_id=0;

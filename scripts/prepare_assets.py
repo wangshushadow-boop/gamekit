@@ -16,7 +16,7 @@ from retarget_animations import retarget_kaykit, with_axe_chop
 ROOT = Path(__file__).resolve().parents[1]
 ASSET_ROOT = ROOT / "assets"
 CATALOG = ASSET_ROOT / "catalog.yaml"
-PRESENTATION = ROOT / "games/nautilus/templates/presentation.yaml"
+PRESENTATION = ROOT / "games/nautilus/config/presentation/catalog.yaml"
 CACHE = ROOT / "build/art-cache"
 DEFAULT_OUTPUT = ROOT / "build/web/site/nautilus/art"
 

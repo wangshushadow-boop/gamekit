@@ -257,7 +257,7 @@ public:
     ~NautilusBridge() override { nautilus_motion_scene_destroy(prediction_scene);nautilus_destroy(ctx); }
     String tuning_error()const{return String::utf8(nautilus_tuning_error(ctx));}
     int apply_rules(const String& root,const String& path,bool validate_only){auto result=nautilus_apply_rules(ctx,root.utf8().get_data(),path.utf8().get_data(),validate_only);
-        if(!validate_only&&result==NAUTILUS_OK&&(path.begins_with("templates/inventory/")||path.begins_with("templates/equipment/")||path.begins_with("templates/combat/"))){gear_loaded=false;load_gears();}
+        if(!validate_only&&result==NAUTILUS_OK&&(path.begins_with("config/items/definitions/")||path.begins_with("config/items/equipment/")||path.begins_with("config/combat/"))){gear_loaded=false;load_gears();}
         return result;}
     int apply_tuning(uint32_t domain,const String& yaml,bool validate_only){
         const auto result=nautilus_apply_tuning(ctx,domain,yaml.utf8().get_data(),validate_only);

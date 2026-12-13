@@ -24,10 +24,10 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 }
 namespace ai=gamekit::ai;
 void NpcSystem::load_rules(const std::filesystem::path& root){
-    enemy_rule_=value(ai::load_template(root/"templates/ai/enemy.yaml")).rule;
-    forage_rule_=value(ai::load_template(root/"templates/ai/forage.yaml")).rule;
-    follow_rule_=value(ai::load_template(root/"templates/ai/follow.yaml")).rule;
-    load_combat_tactics(YAML::LoadFile((root/"templates/ai/combat.yaml").string()));
+    enemy_rule_=value(ai::load_template(root/"config/actors/ai/enemy.yaml")).rule;
+    forage_rule_=value(ai::load_template(root/"config/actors/ai/forage.yaml")).rule;
+    follow_rule_=value(ai::load_template(root/"config/actors/ai/follow.yaml")).rule;
+    load_combat_tactics(YAML::LoadFile((root/"config/actors/ai/combat.yaml").string()));
 }
 void NpcSystem::load_combat_tactics(const YAML::Node& n,bool validate_only){
     require(n.IsMap()&&n.size()==17&&n["schema_version"].as<uint32_t>()==1,"NPC combat tactics schema");

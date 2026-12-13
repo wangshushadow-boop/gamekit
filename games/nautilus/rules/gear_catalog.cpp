@@ -5,7 +5,7 @@
 #include <utility>
 namespace nautilus {
 GearCatalog GearCatalog::load(const std::filesystem::path& root){
-    const auto n=YAML::LoadFile((root/"templates/equipment/catalog.yaml").string());
+    const auto n=YAML::LoadFile((root/"config/items/equipment/catalog.yaml").string());
     if(!n.IsMap()||n.size()!=2||n["schema_version"].as<uint32_t>()!=1||!n["gear"].IsSequence())
         throw std::runtime_error("装备目录格式非法");
     GearCatalog out;

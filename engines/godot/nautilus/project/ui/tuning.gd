@@ -8,9 +8,9 @@ var connected:=false
 var request:=0
 var requested_file:=""
 const WORLD="games/nautilus/world.yaml"
-const ACTIONS="games/nautilus/templates/combat/actions.yaml"
-const WEAPONS="games/nautilus/templates/combat/weapons.yaml"
-const GEOMETRY="games/nautilus/templates/combat/geometry.yaml"
+const ACTIONS="games/nautilus/config/combat/actions.yaml"
+const WEAPONS="games/nautilus/config/combat/weapons.yaml"
+const GEOMETRY="games/nautilus/config/combat/geometry.yaml"
 const INPUT="engines/godot/nautilus/project/input_behavior.yaml"
 const BINDINGS="engines/godot/nautilus/input_defaults.yaml"
 const FEEDBACK="engines/godot/nautilus/project/combat_feedback.yaml"
@@ -19,7 +19,7 @@ const DATA=preload("res://ui/tuning_data.gd")
 const RENDER="engines/godot/nautilus/project/render_performance.yaml"
 const GEAR="games/nautilus/config/gear_visual.yaml"
 const COMBAT="modules/battle/combat/templates/example.yaml"
-const PRESENTATION="games/nautilus/templates/presentation.yaml"
+const PRESENTATION="games/nautilus/config/presentation/catalog.yaml"
 const GRIP_FIELD="bindings.player.rig.grip_quaternion["
 const NumberDrag=preload("res://ui/number_drag.gd")
 const NEXT_HOME="user://nautilus-new-home-defaults.json"
@@ -144,12 +144,15 @@ func place_beside_game()->void:
 	position=Vector2i(x,clampi(main_window.position.y,area.position.y+32,area.end.y-size.y-8))
 	game_scene.window_layout.track(self,"tuning")
 
+func is_game_config(path:String)->bool:
+	return path.begins_with("games/nautilus/config/") and path.get_base_dir()!="games/nautilus/config"
+
 func group_for(path:String)->String:
 	if path==WORLD:return "World"
 	if path in [INPUT,BINDINGS] or "/input" in path:return "输入配置"
-	if path.begins_with("games/nautilus/templates/"):
-		return "游戏模板 / "+path.trim_prefix("games/nautilus/templates/").get_base_dir() if path.get_base_dir()!="games/nautilus/templates" else "宇宙与表现"
-	if path==COMBAT:return "游戏模板 / combat"
+	if is_game_config(path):
+		return "游戏配置 / "+path.trim_prefix("games/nautilus/config/").get_base_dir()
+	if path==COMBAT:return "游戏配置 / combat"
 	return "Godot 与装备表现"
 
 func register(path:String,source:String)->void:
@@ -159,8 +162,9 @@ func register(path:String,source:String)->void:
 
 func discover(dir:String,prefix:String)->void:
 	for name in DirAccess.get_files_at(dir):
-		if name.get_extension().to_lower() in ["yaml","yml"]:
-			register(prefix.path_join(name),dir.path_join(name))
+		var path:=prefix.path_join(name)
+		if is_game_config(path) and name.get_extension().to_lower() in ["yaml","yml"]:
+			register(path,dir.path_join(name))
 	for name in DirAccess.get_directories_at(dir):
 		if name.begins_with(".") or DirAccess.open(dir).is_link(name):continue
 		discover(dir.path_join(name),prefix.path_join(name))
@@ -184,7 +188,7 @@ func build_catalog()->void:
 		register(RENDER,"res://render_performance.yaml")
 		register(GEAR,"res://gear_visual.yaml")
 		register(COMBAT,game_scene.data_root().path_join("combat.yaml"))
-		discover(game_scene.data_root().path_join("templates"),"games/nautilus/templates")
+		discover(game_scene.data_root().path_join("config"),"games/nautilus/config")
 		var groups:Array=catalog.keys()
 		groups.sort()
 		groups.erase("World")
@@ -234,7 +238,7 @@ func document(path:String)->Dictionary:
 	return documents[path]
 
 func wire_path(path:String)->String:
-	if path==PRESENTATION:return "templates/presentation.yaml"
+	if path==PRESENTATION:return path.trim_prefix("games/nautilus/")
 	var native:=native_path(path)
 	return path.get_file() if native.is_empty() else native
 
@@ -271,12 +275,12 @@ func sync_rules(values:Dictionary,is_owner:bool,ack:int,error:String)->bool:
 			var applied:=true
 			var key:=native_path(path)
 			if not key.is_empty():
-				if key!="templates/network_interest.yaml":
+				if key!="config/runtime/network_interest.yaml":
 					if not session_root:session_root=DATA.stage(game_scene.data_root(),overrides)
 					applied=session_root!=null and game_scene.game.apply_rules(session_root.get_current_dir(),key,false)==0
 					if not applied:status.text=game_scene.game.tuning_error()
 					if applied and path==GEOMETRY:game_scene.view.apply_combat_geometry(game_scene.bindings.parse(content))
-					if applied and key=="templates/lod.yaml":game_scene.view.animation_budget.configure(game_scene.game.lod().animation)
+					if applied and key=="config/runtime/lod.yaml":game_scene.view.animation_budget.configure(game_scene.game.lod().animation)
 			else:
 				var template:Dictionary=game_scene.game.inspect_yaml(baseline)
 				var rows:Array=documents[path].rows
@@ -392,21 +396,20 @@ func network_hint()->String:
 
 func native_path(path:String)->String:
 	if path==COMBAT:return "combat.yaml"
-	if path==WORLD or (path.begins_with("games/nautilus/templates/") and path!=PRESENTATION):
+	if path==WORLD or (is_game_config(path) and path!=PRESENTATION):
 		return path.trim_prefix("games/nautilus/")
 	return ""
 
 func definition_file(key:String)->bool:
-	return key.begins_with("templates/inventory/") or key.begins_with("templates/character/") or key.begins_with("templates/equipment/")
+	return key.begins_with("config/items/definitions/") or key.begins_with("config/actors/characters/") or key.begins_with("config/items/equipment/")
 
 func prepare_start(overrides:Dictionary,applied:Dictionary={})->String:
 	# 保存生成、角色和物品定义的基线，项目重建后原存档仍能复原自己的星图和背包。
 	overrides=overrides.duplicate()
 	var base:String=game_scene.data_root()
-	for key:String in ["world.yaml","templates/universe.yaml","templates/combat/actors.yaml","templates/equipment/catalog.yaml"]:
+	for key:String in ["world.yaml","config/world/universe.yaml","config/world/spawns.yaml"]:
 		if not overrides.has(key):overrides[key]=FileAccess.get_file_as_string(base.path_join(key))
-	for group:String in ["planet","inventory","equipment","character"]:
-		var folder:="templates/"+group
+	for folder:String in ["config/world/planet","config/items/definitions","config/items/equipment","config/actors/characters"]:
 		for name in DirAccess.get_files_at(base.path_join(folder)):
 			var key:=folder.path_join(name)
 			if name.ends_with(".yaml") and not overrides.has(key):overrides[key]=FileAccess.get_file_as_string(base.path_join(key))
@@ -470,7 +473,7 @@ func apply_native(content:String,validate_only:bool=false)->bool:
 		status.text=("应用失败："+str(game_scene.game.tuning_error())) if in_world else "创建参数无法通过新家园加载器校验，请检查参数与引用。"
 		return false
 	if validate_only:return true
-	if in_world and key=="templates/equipment/catalog.yaml" and game_scene.game.set_pose_sampler(game_scene.view.sample_combat_pose)!=0:
+	if in_world and key=="config/items/equipment/catalog.yaml" and game_scene.game.set_pose_sampler(game_scene.view.sample_combat_pose)!=0:
 		var previous_root:String=session_root.get_current_dir() if session_root else game_scene.data_root()
 		game_scene.game.apply_rules(previous_root,key)
 		status.text="装备外观与角色的实际武器挂点不匹配，已恢复当前目录。"
@@ -481,8 +484,8 @@ func apply_native(content:String,validate_only:bool=false)->bool:
 			base_overrides[key]=content
 			session_root=staged
 		if current==GEOMETRY:game_scene.view.apply_combat_geometry(game_scene.bindings.parse(content))
-		if key=="templates/lod.yaml":game_scene.view.animation_budget.configure(game_scene.game.lod().animation)
-	if not in_world or current==WORLD or key=="templates/universe.yaml" or definition_file(key) or key.begins_with("templates/planet/") or key=="templates/combat/actors.yaml":
+		if key=="config/runtime/lod.yaml":game_scene.view.animation_budget.configure(game_scene.game.lod().animation)
+	if not in_world or current==WORLD or key=="config/world/universe.yaml" or definition_file(key) or key.begins_with("config/world/planet/") or key=="config/world/spawns.yaml":
 		if not save_defaults(defaults):
 			status.text="本次会话已接受配置，但无法保存新家园默认值。" if in_world else "无法保存新家园默认值。"
 			return false
@@ -773,7 +776,7 @@ func write_current()->void:
 	status.text="写入失败："+path
 
 func is_generation_file(key:String)->bool:
-	return key in ["world.yaml","templates/universe.yaml","templates/combat/actors.yaml"] or key.begins_with("templates/planet/")
+	return key in ["world.yaml","config/world/universe.yaml","config/world/spawns.yaml"] or key.begins_with("config/world/planet/")
 
 func save_config()->Dictionary:
 	var creation:Dictionary={}
@@ -786,7 +789,7 @@ func reapply()->void:
 	# 世界参数中的非生成字段属于活动 Game；场景跳转后以原有玩家和星球状态再应用。
 	if session_changes.has(WORLD) and game_scene.game.apply_tuning(0,session_changes[WORLD])!=0:
 		push_error("无法恢复世界调参")
-	var universe_path:="games/nautilus/templates/universe.yaml"
+	var universe_path:="games/nautilus/config/world/universe.yaml"
 	if session_changes.has(universe_path):
 		var overrides:=base_overrides.duplicate()
 		overrides[native_path(universe_path)]=session_changes[universe_path]
@@ -870,7 +873,7 @@ func apply_adapter(content:String,validate_only:bool=false)->bool:
 
 func apply_presentation(data:Dictionary,validate_only:bool)->bool:
 	var art=game_scene.view.art
-	var baseline:Dictionary=game_scene.bindings.parse(FileAccess.get_file_as_string(game_scene.data_root().path_join("templates/presentation.yaml")))
+	var baseline:Dictionary=game_scene.bindings.parse(FileAccess.get_file_as_string(game_scene.data_root().path_join("config/presentation/catalog.yaml")))
 	if data.schema_version!=baseline.schema_version or data.scene_assets!=baseline.scene_assets:
 		status.text="场景资源映射由构建时导入，需写入后重新构建。"
 		return false

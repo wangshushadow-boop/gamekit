@@ -131,7 +131,7 @@ Config load_config(const std::filesystem::path& path,const std::string& generati
         for(auto key:planet_keys){if(!stored[key])throw std::runtime_error("缺少星球创建参数");docs[0][key]=stored[key];}
     }
     auto config = parse_world(docs);
-    config.home = load_home_catalog(path.parent_path()/"templates/home/catalog.yaml");
+    config.home = load_home_catalog(path.parent_path()/"config/home/catalog.yaml");
     return config;
 }
 

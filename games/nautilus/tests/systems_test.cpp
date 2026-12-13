@@ -17,7 +17,7 @@ int main(int argc,char** argv){
     const auto root=std::filesystem::path(argv[1]);
     const auto config=load_config(root/"world.yaml");
     ch::CharacterManager characters;
-    auto definition=ch::load_template(root/"templates/character/player.yaml");
+    auto definition=ch::load_template(root/"config/actors/characters/player.yaml");
     CHECK(definition);
     CHECK(characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     InventorySystem inventory(characters,config);

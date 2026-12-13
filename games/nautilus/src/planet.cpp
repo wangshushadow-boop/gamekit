@@ -31,7 +31,7 @@ Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,do
     if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("planet style");
     samples_.resize(W*H);
     const char* names[]={"forest","ocean","desert","snow"};
-    profile_=load_profile(terrain_yaml.empty()?YAML::LoadFile((root/"templates/planet"/(std::string(names[style-NAUTILUS_FOREST])+".yaml")).string()):YAML::Load(terrain_yaml));
+    profile_=load_profile(terrain_yaml.empty()?YAML::LoadFile((root/"config/world/planet"/(std::string(names[style-NAUTILUS_FOREST])+".yaml")).string()):YAML::Load(terrain_yaml));
     // 地形使用独立随机流，不受战斗、采集或渲染调用顺序影响。
     std::mt19937 rng(seed^0x8f1bbcdcU);
     const double a=random01(rng)*2*pi,b=random01(rng)*2*pi,c=random01(rng)*2*pi;

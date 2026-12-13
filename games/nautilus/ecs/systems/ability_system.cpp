@@ -27,7 +27,7 @@ double positive(const YAML::Node& row,const char* key){
 }
 void AbilitySystem::load(const std::filesystem::path& root){
     AbilitySystem candidate;
-    const auto rows=root_node(root/"templates/combat/movesets.yaml","movesets");
+    const auto rows=root_node(root/"config/combat/movesets.yaml","movesets");
     for(const auto& row:rows){
         fields(row,{"id","primary","heavy","hit_type","gather"});
         MovesetDefinition m;
@@ -42,7 +42,7 @@ void AbilitySystem::load(const std::filesystem::path& root){
         candidate.movesets_.push_back(std::move(m));
     }
     if(candidate.movesets_.empty())throw std::runtime_error("动作集为空");
-    const auto innate=root_node(root/"templates/combat/innate.yaml","abilities");
+    const auto innate=root_node(root/"config/combat/innate.yaml","abilities");
     std::unordered_set<std::string> ids;
     for(const auto& row:innate){
         fields(row,{"actor_kind","id","hit_type","active_s","recovery_s","contact_range_m","damage_scale","impact_scale"});
@@ -59,7 +59,7 @@ void AbilitySystem::load(const std::filesystem::path& root){
             throw std::runtime_error("自身攻击能力时序非法");
         candidate.innate_[index]=std::move(a);
     }
-    candidate.replace_actions(load_attack_definitions(root/"templates/combat/actions.yaml"));
+    candidate.replace_actions(load_attack_definitions(root/"config/combat/actions.yaml"));
     *this=std::move(candidate);
 }
 uint32_t AbilitySystem::moveset_id(std::string_view id) const noexcept{

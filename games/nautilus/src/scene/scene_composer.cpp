@@ -74,7 +74,7 @@ nautilus_weather_state SceneComposer::weather(const PlanetRecord& planet,uint64_
 }
 void SceneComposer::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only,
     ActiveScenes& scenes,const WorldDirectory& directory){
-    if(path=="world.yaml"||path=="templates/combat/actors.yaml"){
+    if(path=="world.yaml"||path=="config/world/spawns.yaml"){
         auto next=generation_defaults_;
         if(path=="world.yaml"){
             const auto docs=YAML::LoadAllFromFile((root/path).string());
@@ -95,14 +95,14 @@ void SceneComposer::apply_rules(const std::filesystem::path& root,const std::str
     }
     constexpr const char* styles[]={"forest","ocean","desert","snow"};
     for(uint32_t i=0;i<climates_.size();++i){
-        if(path=="templates/planet/"+std::string(styles[i])+".yaml"){
+        if(path=="config/world/planet/"+std::string(styles[i])+".yaml"){
             auto yaml=YAML::Dump(YAML::LoadFile((root/path).string()));
             auto next=generation_defaults_[i];next.terrain=yaml;
             auto candidate=make_surface(root,42,1,i+NAUTILUS_FOREST,next);
             if(!validate_only)generation_defaults_[i]=std::move(next);
             return;
         }
-        if(path!="templates/climate/"+std::string(styles[i])+".yaml")continue;
+        if(path!="config/world/climate/"+std::string(styles[i])+".yaml")continue;
         auto next=load_planet_climate(root,i+NAUTILUS_FOREST);
         if(!validate_only){
             for(auto& [id,live]:scenes)if(live->kind()==SceneKind::surface)if(directory.planets().at(directory.mounts().at(id).planet_id).style==i+NAUTILUS_FOREST)static_cast<SurfaceScene&>(*live).set_climate(next);
@@ -110,11 +110,11 @@ void SceneComposer::apply_rules(const std::filesystem::path& root,const std::str
         }
         return;
     }
-    if(path=="templates/combat/actions.yaml"||path=="templates/combat/weapons.yaml"||path=="templates/combat/geometry.yaml"){
+    if(path=="config/combat/actions.yaml"||path=="config/combat/weapons.yaml"||path=="config/combat/geometry.yaml"){
         const auto docs=YAML::LoadAllFromFile((root/path).string());
         if(docs.size()!=1)throw std::runtime_error("需要一个战斗配置文档");
-        const auto domain=path=="templates/combat/actions.yaml"?NAUTILUS_TUNING_ACTIONS:
-            path=="templates/combat/weapons.yaml"?NAUTILUS_TUNING_WEAPONS:NAUTILUS_TUNING_GEOMETRY;
+        const auto domain=path=="config/combat/actions.yaml"?NAUTILUS_TUNING_ACTIONS:
+            path=="config/combat/weapons.yaml"?NAUTILUS_TUNING_WEAPONS:NAUTILUS_TUNING_GEOMETRY;
         const auto yaml=YAML::Dump(docs.front());
         for(auto& [id,live]:scenes)if(live->kind()==SceneKind::surface)static_cast<SurfaceScene&>(*live).apply_tuning(domain,yaml.c_str(),true);
         if(!validate_only)for(auto& [id,live]:scenes)if(live->kind()==SceneKind::surface)static_cast<SurfaceScene&>(*live).apply_tuning(domain,yaml.c_str(),false);

@@ -7,7 +7,7 @@ using namespace nautilus;
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
-    const auto config=load_performance_config(root/"templates/performance.yaml");
+    const auto config=load_performance_config(root/"config/runtime/performance.yaml");
     SystemScheduler scheduler(config);
     for(uint64_t id=1;id<=50;++id){
         int decisions=0,perceptions=0;
