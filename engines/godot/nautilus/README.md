@@ -4,7 +4,7 @@
 
 启动后自动发现世界，无现有房主时在本机启动权威服务端。启动与操作见[局域网合作](../../../games/nautilus/README.md#开始游玩)。
 
-先在主机运行 `scripts/run_nautilus_server.cmd`，再在每台电脑运行 `scripts/run_nautilus_client.cmd`。关闭客户端后，主机继续托管世界。
+先在主机运行 `scripts/windows/run_nautilus_server.cmd`，再在每台电脑运行 `scripts/windows/run_nautilus_client.cmd`。关闭客户端后，主机继续托管世界。
 
 Godot **4.7.2 stable**，Windows / Linux x86_64，GDExtension 使用 godot-cpp **10.0.0-stable** 的 4.7 API。游戏命令、20 ms 固定步、星球目录、地形、天气和存档来自 games/nautilus 的 C ABI。Godot 场景管理图像、输入、相机和 Control 界面。构建和运行均无需 Three.js。
 
@@ -34,7 +34,7 @@ Godot **4.7.2 stable**，Windows / Linux x86_64，GDExtension 使用 godot-cpp *
 
 冰雪远景使用冷色环境光照亮积雪，风积雪沿岸形成断续的雪舌。湖面以米制长裂纹标示冰层，细霜纹保留在近景。验收时以同一种子、同一高位俯视镜头分别检查夜间和正午的雪坡、冰岸与湖心。
 
-首次按下文配置 `build/godot-win`，服务器主机还需要配置 WSL 的 `build/jolt-server`。修改源码后运行 `scripts/build_nautilus.cmd` 重新导出。分发时复制整个 dist 目录，里面的 DLL、PCK、data/ 和资源署名都是产品的一部分。机器需要可用的 x64 MSVC 运行库。直接打开 `dist/Nautilus.exe` 可自动寻找或托管联机世界。只加入现有世界使用 `-- --client`。
+首次按下文配置 `build/godot`，服务器主机还需要配置 WSL 的 `build/server`。修改源码后运行 `scripts/windows/build_nautilus.cmd` 重新导出。分发时复制整个 dist 目录，里面的 DLL、PCK、data/ 和资源署名都是产品的一部分。机器需要可用的 x64 MSVC 运行库。直接打开 `dist/Nautilus.exe` 可自动寻找或托管联机世界。只加入现有世界使用 `-- --client`。
 
 WASD 按镜头方向移动，鼠标环视。自由移动时人物转向行进方向；Q 或鼠标中键锁定画面内的附近野兽，再按解除。锁定时 W/S 接近或后撤，A/D 绕行，鼠标横移可切换目标。锁定与举盾独立：左键使用主手，按住右键使用副手盾。移动时按住 Shift 快跑，松开 Shift 恢复步行。双击 A/D/S 分别向左、右、后闪身。按 Alt 沿当前移动方向翻滚，原地按 Alt 向后闪避。左键短按轻击、长按重击，空格按住蓄力、松开才跳跃，按住越久起跳越高。Ctrl 蹲下，E 互动，R 种植。Esc 释放鼠标，滚轮缩放，V 查看宇宙，Home 返回地表。B 打开背包，H 打开家园，T 打开商店，M 打开星图。
 
@@ -45,6 +45,8 @@ WASD 按镜头方向移动，鼠标环视。自由移动时人物转向行进方
 网页调参工具可调整猎弓的蓄力时长、箭速和射程。服务端接受后，下一支箭使用新值。箭从持弓手沿直线飞行，到达怪物、地表、障碍物或最大射程时结束。树木和建筑采用简化碰撞体。
 
 ## 依赖与构建
+
+[本机开发入口及平台 SDK](../../../scripts/local-dependencies.md#nautilus-本机开发)列出了服务端和网络依赖。两个客户端都需要 Godot WebRTC 1.2.2，手动将 [扩展包](https://github.com/godotengine/webrtc-native/releases/download/1.2.2-stable/godot-extension-webrtc_native.zip)解压到 `build/deps/webrtc`，使其包含 `addons/webrtc_native/webrtc_native.gdextension`。Windows 使用 `build/deps/jolt-5.3` 内的 Jolt 源码。
 
 本地构建使用已有 C++20 工具链、CMake、Python 3、Node.js、原生 yaml-cpp 0.7+、Godot 4.7.2、匹配的 Windows 发布模板和 godot-cpp 源码。Windows 上 yaml-cpp 与游戏应使用相同 MSVC CRT（Release /MD）。以下是缺少依赖时手动执行的准备命令：
 
@@ -59,22 +61,22 @@ python3 scripts/prepare_assets.py --print-commands
 在 **x64 开发者 PowerShell** 中配置（下面假设 Ninja、CMake、Python 和 Node.js 已在 PATH，yaml-cpp 安装于示例目录）：
 
 ```powershell
-cmake -S . -B build/godot-win -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GODOT=ON "-DCMAKE_PREFIX_PATH=$PWD/build/deps/yaml-install" "-DGAMEKIT_GODOT_CPP_DIR=$PWD/build/deps/godot-cpp-10" "-DGAMEKIT_GODOT_EXECUTABLE=D:/Program/Godot/Standard/Godot_v4.7.2-stable_win64_console.exe"
-cmake --build build/godot-win --target nautilus_windows
+cmake -S . -B build/godot -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMEKIT_BUILD_GODOT=ON -DCMAKE_TRY_COMPILE_CONFIGURATION=Release -DZLIB_USE_STATIC_LIBS=ON "-DCMAKE_PREFIX_PATH=$PWD/build/deps/yaml-install;$PWD/build/deps/windows/sdk" "-DGAMEKIT_GODOT_CPP_DIR=$PWD/build/deps/godot-cpp-10" "-DGAMEKIT_GODOT_EXECUTABLE=D:/Program/Godot/Standard/Godot_v4.7.2-stable_win64_console.exe"
+cmake --build build/godot --target nautilus_local_windows
 ```
 
-如果模板位于自定义位置，配置时额外传入 `-DGAMEKIT_GODOT_RELEASE_TEMPLATE=<windows_release_x86_64.exe 的绝对路径>`。默认由编辑器在其标准模板目录查找 4.7.2。要用编辑器查看游戏，打开 `build/godot-win/godot/nautilus/project.godot`。项目源文件位于 `engines/godot/nautilus/project/`，修改后重新构建，编辑器目录属于生成产物。
+如果模板位于自定义位置，配置时额外传入 `-DGAMEKIT_GODOT_RELEASE_TEMPLATE=<windows_release_x86_64.exe 的绝对路径>`。默认由编辑器在其标准模板目录查找 4.7.2。要用编辑器查看游戏，打开 `build/godot/godot/nautilus/project.godot`。项目源文件位于 `engines/godot/nautilus/project/`，修改后重新构建，编辑器目录属于生成产物。
 
 Linux 使用同样的依赖和 `GAMEKIT_BUILD_GODOT=ON`、`GAMEKIT_GODOT_CPP_DIR`，构建 `nautilus_godot_project`。Windows 导出目标单独启用。
 
 ## 验收
 
 ```sh
-godot --headless --path build/godot-win/godot/nautilus --editor --import
-godot --headless --path build/godot-win/godot/nautilus --script res://lan/live_rules_test.gd
-godot --headless --path build/godot-win/godot/nautilus --script res://lan/client_projection_test.gd
-godot --headless --path build/godot-win/godot/nautilus --script res://action_pose_test.gd
-godot --headless --path build/godot-win/godot/nautilus --script res://smoke.gd
+godot --headless --path build/godot/godot/nautilus --editor --import
+godot --headless --path build/godot/godot/nautilus --script res://lan/live_rules_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://lan/client_projection_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://action_pose_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://smoke.gd
 ```
 
 测试使用独立的临时存档，检查模型导入、角色骨骼和主手、移动、装备、交易、持久化、迁居及宇宙镜头。跨客户端可传递同版本 C++ 宇宙存档文本，两个进程平时各自存储和模拟。
@@ -152,11 +154,14 @@ Godot bridge 注册同步运动提供者。实际移动、碰撞后的位姿和�
 
 左键按下立即选择目标或原地准备；接敌期间仅行走并在近处减速，目标丢失、阻挡或超过 1.2 秒停止自动接敌。未锁定时选择前方 60° 内、6 米辅助范围内的目标；显式锁定优先。接敌期间计入按键时间，准备动画时钟冻结。达到攻击距离后至少准备 0.12 秒，松开时短按执行轻击、长按（0.25 秒）执行重击，满蓄力 0.8 秒保持至释放；重击倍率由既有 1.6 逐渐增加至 2.0（不含反击）。释放从已准备的前摇比例续播，不重新从零起播，命中前不产生伤害，实际启动扣体力。闪避、格挡、暂停取消未提交的攻击，后半段已提交攻击仍受 50% 取消规则。参数位于 battle.yaml。当前用已有武器动画采样，没有专用蓄力过渡动画或 Motion Warping；不同轻重攻击动画之间仍需实机调校。Three.js 仍使用直接攻击命令。
 
-### 战斗 Debug 模式
+### 开发模式诊断
 
-近景中按 F9 打开战斗诊断。白色胶囊显示玩家和附近 NPC 手中刀刃的两个端点和半径，紫色盒显示当前装备姿态下的格挡范围，蓝色十字标记弓的发射点，短蓝线标记在场箭矢的朝向。这些装备预览在待机时也可见。服务端发布新的战斗几何后，线框随当前配置刷新，旧采样清空。
+使用 [Windows 开发入口](../../../scripts/windows/run_nautilus_dev.cmd) 或 [Linux 开发入口](../../../scripts/linux/run_nautilus_dev.sh) 启动，登录世界后按以下键打开或关闭只读面板。普通游玩和仅加入世界时禁用这两个调试快捷键。
 
-挥击时，橙色轨迹记录玩家战斗采样器取得的刀刃位置，橙色胶囊保留最近一次采样的厚度。青色为附近角色的受击体，黄色为选中的目标及其连线，绿色为几何接触点。右上角显示候选、接触、拒绝和实际命中次数。可通过 `combat_feedback.yaml` 的 `debug_enabled`、`debug_radius_m`、`debug_sample_limit` 调整启动开关、附近绘制距离和采样保留数。
+- **F7** 每 250 毫秒刷新帧率、视口渲染耗时、绘制调用和游戏通道收发速率。驱动不提供的计时显示为「—」。地表另显示角色与场景更新耗时、静态批次、动画采样、待确认输入和预测纠偏距离。
+- **F9** 显示玩家与实体编号、实例、配置版本、坐标和输入确认序号。地表另显示生命、金币和动作阶段。联机帧没有提供的战斗判定计数不会显示。开发模式下可以通过 `combat_feedback.yaml` 的 `debug_enabled` 设置默认开关。
+
+[网页调试工具](../../../tools/config-editor/README.md)的「运行监控」显示目录实例总数、在线人数、连接数、宿主调度轮数、收发字节和最近 50 条事件。步进耗时从调度起计至全部场景交回写权，包含轮询间隔，过载时可能跨轮。保存耗时取最近一次后台写入，收发量统计游戏通道载荷，包含分片头，不含信令。客户端开发日志只记录登录、旅行、退出和配置版本等事件，不记录角色凭证或加入码。
 
 ### 四向闪身动作
 
@@ -181,16 +186,12 @@ KayKit Free 1.1 Rig_Medium 的 Dodge_Left/Right/Backward/Forward 经离线重定
 
 逐招动作配置 `actions.yaml` 使用 `required_tags`、`blocked_tags` 和 `granted_tags`，服务端发布时验证标签。全身动作与装备组独立计时但保持互斥，移动可并行。普通格挡硬直默认取消当前动作和待切换装备，已提交的装备不回退。
 
-### F7 性能诊断
-
-F7 开关 CPU 模拟诊断：最近 update 阶段耗时、最近 240 次非空 update 的 P95/P99、空间查询候选、AI 决策/感知、障碍重建与固定步积余/丢弃时间。FPS 为引擎报告值，逻辑耗时不含渲染及 UI。服务端发布 `config/runtime.yaml` 后按配置重建当前空间索引。
-
 ### P6 动画预算
-NPC 表现动画按相机距离和视锥分级，完整/30Hz/10Hz/离屏暂停；锁定、战斗、受击及死亡表现保持完整。独立隐藏命中骨架不降频。F7 显示各级数量、手动采样/调度开销和推迟次数，LOD0 自动骨骼求值时间不计入该手动指标。参数位于 `config/runtime.yaml`，发布时同步刷新模拟与动画预算。
+NPC 表现动画按相机距离和视锥分级，完整/30Hz/10Hz/离屏暂停。锁定、战斗、受击及死亡表现保持完整。独立隐藏命中骨架不降频。参数位于 `config/runtime.yaml`，发布时同步刷新模拟与动画预算。
 
 ### P7 性能诊断与渲染开关
 
-F7 新增快照、HUD、角色节点/场景更新、视口 CPU/GPU 渲染时间、draw calls、静态批次/实例与空闲池计数；渲染统计不含其他视口且可能为 N/A。配置 `res://render_performance.yaml`（源码 `project/render_performance.yaml`）随联机版本刷新，可关闭 incremental_pose、batch_static，或将 pool_limit 设置为 0 做对照。静态景物合批仅处理支持的网格，动态采集点、武器命中骨架不受影响。导入网格没有内建 LOD 时不自动生成简化模型。
+配置 `res://render_performance.yaml`（源码 `project/render_performance.yaml`）随联机版本刷新，可关闭 incremental_pose、batch_static，或将 pool_limit 设置为 0 做对照。静态景物合批仅处理支持的网格，动态采集点、武器命中骨架不受影响。导入网格没有内建 LOD 时不自动生成简化模型。
 
 ### R2.2 战斗几何
-几何参数已迁移到 `data/config/battle.yaml 的 combat.geometry`（源码位于 games/nautilus/config）。combat_feedback.yaml 仅维护表现反馈参数。Godot 隐藏骨架同步按 C++ 采样请求返回挂点变换，C++ 独立结算；可见人形使用相同世界根位置和业务相位。F9 绘制权威胶囊、真实刀刃采样及命中点。重新构建 native adapter 与游戏工程后运行 headless smoke。
+几何参数位于 `data/config/battle.yaml` 的 `combat.geometry`（源码位于 games/nautilus/config）。combat_feedback.yaml 仅维护表现反馈参数。Godot 隐藏骨架同步按 C++ 采样请求返回挂点变换，C++ 独立结算。可见人形使用相同世界根位置和业务相位。重新构建 native adapter 与游戏工程后运行 headless smoke。

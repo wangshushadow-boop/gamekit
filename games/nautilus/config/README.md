@@ -1,6 +1,6 @@
 # Nautilus 配置目录
 
-通过[网页配置工具](../../../tools/config-editor/README.md)可以搜索和修改下列文件，也可以调整 Godot 与 Three.js 的客户端参数。Windows 开发机可双击[配置工具启动脚本](../../../scripts/run_nautilus_config.cmd)。
+通过[网页配置工具](../../../tools/config-editor/README.md)可以搜索和修改下列文件，也可以调整 Godot 与 Three.js 的客户端参数。Windows 开发机可双击[配置工具启动脚本](../../../scripts/windows/run_nautilus_config.cmd)。
 
 修改全局规则或客户端默认值，从根目录找起。新增一种角色、物品或星球，先看 `definitions/` 下对应的业务目录。每个文件名都可以点击，字段的单位、范围和约束见 YAML 内的中文注释。
 

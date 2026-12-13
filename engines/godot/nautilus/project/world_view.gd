@@ -101,7 +101,6 @@ func _ready() -> void:
 	add_child(lock_marker)
 	lock_marker.hide()
 	for node in [terrain,surface,stars,camera,sun,weather_fx,feedback,combat_debug,enemy_hits]: add_child(node)
-	set_combat_debug(bool(feedback.config.get("debug_enabled",false)))
 	camera.current = true
 	camera.fov = 49
 	sky.background_mode = Environment.BG_COLOR

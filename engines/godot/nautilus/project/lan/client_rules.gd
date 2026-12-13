@@ -73,7 +73,7 @@ func apply_file(client,key:String,data:Dictionary)->bool:
 			if data.debug_sample_limit<8 or data.debug_sample_limit>512:return false
 			if data.trail_max_samples<2 or data.trail_max_samples>64:return false
 			view.feedback.config.merge(data,true)
-			view.set_combat_debug(data.debug_enabled)
+			view.set_combat_debug(client.discovery.development and data.debug_enabled)
 		"config/presentation.yaml":
 			if not apply_presentation(view,data):return false
 	return true

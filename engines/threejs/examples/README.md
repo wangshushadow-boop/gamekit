@@ -17,9 +17,9 @@ python3 -m http.server 8080
 先按 [本地依赖准备](../../../scripts/local-dependencies.md) 手动准备 Emscripten 4.0.15、yaml-cpp 0.8.0 源码、Three.js 0.170.0、Node.js 与美术资源。仓库根目录运行：
 
 ```bash
-./scripts/setup.sh --web
-./scripts/build.sh web
-./scripts/run_web.sh
+./scripts/linux/setup.sh --web
+./scripts/linux/build.sh web
+./scripts/linux/run_web.sh
 ```
 
 上述脚本及 Web CMake 均不下载依赖；检查失败会给出手动命令。
@@ -38,7 +38,7 @@ JS 分配 BigInt 角色编号，使用 `demo_character_get_snapshots` 一次读�
 
 ## 背包测试
 
-同一个静态测试站点提供 inventory.html，独立 C++/WASM 背包模块。运行 `./scripts/build.sh web` 与 `./scripts/run_web.sh` 即可验证。页面使用普通 HTML 网格显示物品，不为二维背包额外引入 3D 渲染；角色页面保持原有 Three.js 渲染。
+同一个静态测试站点提供 inventory.html，独立 C++/WASM 背包模块。运行 `./scripts/linux/build.sh web` 与 `./scripts/linux/run_web.sh` 即可验证。页面使用普通 HTML 网格显示物品，不为二维背包额外引入 3D 渲染；角色页面保持原有 Three.js 渲染。
 
 ## 装备集成测试
 
@@ -46,7 +46,7 @@ JS 分配 BigInt 角色编号，使用 `demo_character_get_snapshots` 一次读�
 
 ## 三模块综合 Demo
 
-运行 `./scripts/build.sh web` 和 `./scripts/run_web.sh` 后访问 http://localhost:8080/demo.html 。同一页面显示 Three.js 几何体步兵、生命/体力/攻击/防御、7 个装备槽及 3 槽背包；初始物品铁剑、钢剑、铁盔各一件。WASD/方向键或按钮分步移动，穿戴/换装/卸下会同步外观与属性。背包可增删、堆叠、拆分、合并；其他容器转移仍在独立背包测试页验证。
+运行 `./scripts/linux/build.sh web` 和 `./scripts/linux/run_web.sh` 后访问 http://localhost:8080/demo.html 。同一页面显示 Three.js 几何体步兵、生命/体力/攻击/防御、7 个装备槽及 3 槽背包；初始物品铁剑、钢剑、铁盔各一件。WASD/方向键或按钮分步移动，穿戴/换装/卸下会同步外观与属性。背包可增删、堆叠、拆分、合并；其他容器转移仍在独立背包测试页验证。
 
 复用 equipment.wasm、InventoryClient 和 EquipmentClient；没有额外 WASM 实例或新增核心接口。生命、装备和物品状态来自 C API。场景管理坐标、朝向、输入与显示，移动不包含碰撞或寻路。重置会重新加载本地测试会话，不做持久化。综合浏览器测试：`node engines/threejs/tests/demo-browser-smoke.cjs build/web/deps`（已安装 Playwright/Chromium 且服务器在 8080 运行）。
 

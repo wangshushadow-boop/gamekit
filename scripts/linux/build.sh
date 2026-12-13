@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # 仅使用已安装工具和本地依赖；native / web / all（默认）。
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 mode="${1:-all}"
 case "$mode" in native|web|all) ;; *) echo "用法: $0 [native|web|all]"; exit 2;; esac
 # 在编译前一次性提示所有缺失依赖，不执行安装。
-bash scripts/setup.sh "--$mode"
+bash scripts/linux/setup.sh "--$mode"
 jobs="${JOBS:-$(nproc)}"
 if [[ "$mode" != web ]]; then
     cmake --preset dev
@@ -13,6 +13,7 @@ if [[ "$mode" != web ]]; then
     ctest --preset dev
 fi
 if [[ "$mode" != native ]]; then
+    export PATH="$PWD/build/deps/linux/sdk/bin:$PATH"
     if ! command -v emcmake >/dev/null; then
         sdk="${EMSDK_DIR:-$HOME/emsdk}"
         set +u; source "$sdk/emsdk_env.sh"; set -u

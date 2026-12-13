@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # 只检查本地环境；缺少依赖时打印手动安装命令，绝不自动下载。
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 mode="${1:---native}"
 case "$mode" in --native|--web|--all) ;; *) echo "用法: $0 [--native|--web|--all]"; exit 2;; esac
 missing=0
 need(){ if ! command -v "$1" >/dev/null 2>&1; then printf '缺少 %s，请手动执行：\n  %s\n' "$1" "$2" >&2; missing=1; fi; }
-apt_cmd='sudo apt install -y git build-essential cmake libyaml-cpp-dev libssl-dev libsqlite3-dev python3 curl ca-certificates'
+apt_cmd='sudo apt install -y git build-essential cmake libyaml-cpp-dev libssl-dev libsqlite3-dev zlib1g-dev python3 curl ca-certificates'
 need cmake "$apt_cmd"
 need make "$apt_cmd"
 need python3 "$apt_cmd"
@@ -21,6 +21,13 @@ if [[ "$mode" != --web ]]; then
     fi
 fi
 if [[ "$mode" != --native ]]; then
+    export PATH="$PWD/build/deps/linux/sdk/bin:$PATH"
+    need flatc 'cmake --build build/deps/linux/fb-build --target install （首次配置见 scripts/local-dependencies.md）'
+    wire=build/web/wire/node_modules
+    if [[ ! -x "$wire/.bin/esbuild" || ! -f "$wire/flatbuffers/package.json" || ! -f "$wire/fflate/package.json" ]]; then
+        echo '网页网络依赖不完整，请手动执行：npm install --prefix build/web/wire --no-save --no-package-lock esbuild@0.25.12 flatbuffers@25.2.10 fflate@0.8.2' >&2
+        missing=1
+    fi
     sdk="${EMSDK_DIR:-$HOME/emsdk}"
     # 加载已激活的本地 SDK 环境，不调用 install / activate。
     if ! command -v emcmake >/dev/null && [[ -f "$sdk/emsdk_env.sh" ]]; then

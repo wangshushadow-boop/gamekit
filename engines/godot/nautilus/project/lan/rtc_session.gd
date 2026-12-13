@@ -7,6 +7,9 @@ var motion:WebRTCDataChannel
 var codec:=NautilusWire.new()
 var greeting:=PackedByteArray()
 var opened:=false
+var measure:=false
+var rx_bytes:=0
+var tx_bytes:=0
 
 func connect_world(host:String,port:int,ticket:String,key:String)->Error:
 	greeting=codec.login(ticket,key)
@@ -63,10 +66,16 @@ func send(state:Dictionary,seq:int,kind:String,args:String,serial:int,fast:bool)
 	if not channel or channel.get_ready_state()!=WebRTCDataChannel.STATE_OPEN:return false
 	var fields:=Array(args.split(" ",false))
 	var packet:=codec.command(state,seq,kind,fields,serial)
-	return not packet.is_empty() and channel.put_packet(packet)==OK
+	if packet.is_empty() or channel.put_packet(packet)!=OK:return false
+	if measure:tx_bytes+=packet.size()
+	return true
 
 func receive(channel:WebRTCDataChannel)->Dictionary:
-	var packet:Dictionary=codec.decode(channel.get_packet())
+	var bytes:=channel.get_packet()
+	if measure:rx_bytes+=bytes.size()
+	var packet:Dictionary=codec.decode(bytes)
 	if packet.has("tick") and not packet.has("motion"):
-		if channel!=control or control.put_packet(codec.acknowledge(packet.tick))!=OK:return {"error":true}
+		var ack:=codec.acknowledge(packet.tick)
+		if channel!=control or control.put_packet(ack)!=OK:return {"error":true}
+		if measure:tx_bytes+=ack.size()
 	return packet

@@ -34,6 +34,9 @@ var markers:Dictionary={}
 var character_name:=LineEdit.new()
 var login_key:=""
 var profile_path:=""
+const PerformancePanel=preload("res://ui/performance_panel.gd")
+var performance_panel:PerformancePanel
+var next_debug_info:=0
 
 func button(parent:Control,title:String,callback:Callable)->Button:
 	var b:=Button.new()
@@ -127,7 +130,7 @@ func _ready()->void:
 	invite.text="复制网页加入码"
 	invite.pressed.connect(func():DisplayServer.clipboard_set(discovery.guest_ticket))
 	hud.add_child(invite)
-	hud.visibility_changed.connect(func():invite.visible=discovery.state==Discovery.HOST)
+	hud.visibility_changed.connect(func():invite.visible=discovery.state==Discovery.HOST and not discovery.development)
 	button(hud,"离开世界",func():stop("已离开世界"))
 	CursorStyle.install()
 	CursorStyle.mark_buttons(panel)
@@ -149,6 +152,10 @@ func _ready()->void:
 		character_name.text=get_tree().get_meta("nautilus_join_name")
 		get_tree().remove_meta("nautilus_join_name")
 		find_world.call_deferred()
+	elif discovery.development:
+		# 先启动世界与管理通道，仍由玩家选择自己的角色。
+		login.hide()
+		discovery.start()
 
 func load_identity()->bool:
 	var name_bytes:=character_name.text.strip_edges().to_utf8_buffer()
@@ -180,7 +187,10 @@ func find_world()->void:
 		get_tree().reload_current_scene()
 		return
 	login.hide()
-	status.text="正在寻找局域网世界…"
+	if discovery.development and discovery.state==Discovery.HOST:
+		join_server("127.0.0.1",Discovery.GAME_PORT,discovery.owner_ticket)
+		return
+	status.text="正在加入本机调试世界…" if discovery.local_guest else "正在寻找局域网世界…"
 	discovery.start(not ("--client" in OS.get_cmdline_user_args()))
 
 func join_server(host:String,number:int,ticket:String)->void:
@@ -188,6 +198,11 @@ func join_server(host:String,number:int,ticket:String)->void:
 		status.text="加入码需要 32 位十六进制字符"
 		return
 	if login_key.is_empty():
+		if discovery.development:
+			login.show()
+			character_name.grab_focus()
+			status.text="本机调试世界已就绪，请输入角色名"
+			return
 		stop("请输入角色名后登录")
 		return
 	peer=preload("rtc_session.gd").new()
@@ -206,14 +221,19 @@ func clear_space()->void:
 	surface_tools.show()
 
 func stop(reason:String)->void:
+	if discovery.development:
+		print("[开发] ", "连接未建立" if latest.is_empty() else "离开世界")
+		if performance_panel:performance_panel.set_enabled(false,peer)
+		view.set_combat_debug(false)
 	clear_space()
+	# 先断开游戏通道，再关闭托管进程。
+	peer.close()
 	discovery.close()
 	latest={}
 	for marker in markers.values():marker.queue_free()
 	markers.clear()
 	release_mouse()
 	motion_channel.close()
-	peer.close()
 	deadline=0
 	sequence=0
 	assets.reset()
@@ -326,7 +346,35 @@ func toggle_inventory()->void:
 	player_hud.show_tab(0)
 	if player_hud.panel.visible:player_hud.bag.draw_inventory(frame.inventory(latest))
 
+func update_debug_info()->void:
+	var kind:=int(latest.scene_kind)
+	var debug=view.combat_debug
+	debug.label.visible=kind==0
+	debug.session.text="联机调试 · F9\n玩家 %d  |  实体 %d  |  同场 %d 人\n%s · 实例 %d  |  代次 %d\n模拟步 %d  |  配置版本 %d\n移动确认 %d  |  可靠确认 %d"%[
+		latest.player_id,latest["self"],latest.online_count,SPACE_NAMES[kind],latest.instance_id,latest.epoch,
+		latest.tick,latest.rules_revision,latest.ack,latest.reliable_ack]
+	if kind==0:
+		var actor:Dictionary=frame.state.actors[0]
+		debug.session.text+="\n星球 %d  |  生命 %.1f / %.1f  |  金币 %d\n位置 %s m"%[
+			latest.planet_id,actor.hp,actor.max_hp,latest.gold,frame.state.world_origin.snappedf(.01)]
+	elif local_space:
+		var position:Vector3=local_space.targets.get(int(latest["self"]),Vector3.ZERO)
+		debug.session.text+="\n位置 %s m"%position.snappedf(.01)
+	next_debug_info=Time.get_ticks_msec()+250
+
 func _input(event:InputEvent)->void:
+	if discovery.development and not latest.is_empty() and event is InputEventKey and event.physical_keycode in [KEY_F7,KEY_F9]:
+		if event.pressed and not event.echo:
+			if event.physical_keycode==KEY_F7:
+				if not performance_panel:
+					performance_panel=PerformancePanel.new()
+					view.combat_debug.layer.add_child(performance_panel)
+				performance_panel.set_enabled(not performance_panel.visible,peer)
+			else:
+				view.set_combat_debug(not view.combat_debug.enabled)
+				if view.combat_debug.enabled:update_debug_info()
+		get_viewport().set_input_as_handled()
+		return
 	if local_space:
 		if event.is_action_pressed("ui_cancel"):tools_menu.button_pressed=not hud.visible
 		return
@@ -437,6 +485,11 @@ func receive(packet:Dictionary)->void:
 	if not client_rules.apply(self,frame.rules.changed):
 		stop("本机无法加载服务端配置："+client_rules.error)
 		return
+	if discovery.development:
+		if baseline:
+			print("[开发] %s · 玩家 %d · 实例 %d"%["登录" if first else "旅行",packet.player_id,packet.instance_id])
+			next_debug_info=0
+		if not frame.rules.changed.is_empty():print("[开发] 已应用配置版本 ",int(packet.rules_revision))
 	if local_space:
 		latest=packet
 		local_space.sync(packet)
@@ -526,6 +579,8 @@ func _process(dt:float)->void:
 				if not local_space:motion_channel.sample(packet,frame,latest)
 			else:receive(packet)
 	if latest.is_empty():return
+	if performance_panel and performance_panel.visible:performance_panel.sample(self,dt)
+	if view.combat_debug.enabled and now>=next_debug_info:update_debug_info()
 	if local_space:
 		if now>=next_input:
 			var y:=0

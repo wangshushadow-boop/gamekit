@@ -30,6 +30,7 @@ func check_client_rules(client)->bool:
 	movement.jump_prepare_idle_weight=0.65
 	render.pool_limit=33
 	feedback.debug_radius_m=18
+	feedback.debug_enabled=true
 	bindings.walk_forward.label="向前"
 	# 服务器改变默认键位时，不覆盖玩家自定义的动作。
 	client.bindings.current.jump=["KeyJ"]
@@ -42,7 +43,7 @@ func check_client_rules(client)->bool:
 	if not client.client_rules.apply(client,files):return false
 	var view=client.view
 	if view.lock_range_m!=23 or view.movement_visual.jump_prepare_idle_weight!=0.65:return false
-	if view.arrow_pool.limit!=33 or view.feedback.config.debug_radius_m!=18:return false
+	if view.arrow_pool.limit!=33 or view.feedback.config.debug_radius_m!=18 or view.combat_debug.enabled:return false
 	if client.bindings.labels.walk_forward!="向前" or view.art.entries.player.height!=2.1:return false
 	if client.bindings.defaults.jump!=["KeyY"] or client.bindings.current.jump!=["KeyJ"]:return false
 	behavior.lock_range_m=30
@@ -73,12 +74,53 @@ func check_cartesian_rules(client)->bool:
 	client.stop("测试退出")
 	return client.local_space==null and client.latest.is_empty() and client.frame.rules.revision>0
 
+func check_diagnostics(client)->bool:
+	var key:=InputEventKey.new()
+	key.pressed=true
+	client.latest={"player_id":11,"self":42,"scene_kind":1,"instance_id":9,"online_count":2,
+		"epoch":3,"tick":100,"rules_revision":7,"ack":6,"reliable_ack":5}
+	for code in [KEY_F7,KEY_F9]:
+		key.physical_keycode=code
+		client._input(key)
+	if client.performance_panel or client.view.combat_debug.enabled:return false
+	client.discovery.development=true
+	for code in [KEY_F7,KEY_F9]:
+		key.physical_keycode=code
+		client._input(key)
+	key.echo=true
+	client._input(key)
+	if not client.performance_panel.visible or not client.view.combat_debug.enabled:return false
+	client.performance_panel.sample(client,0.3)
+	client.update_debug_info()
+	var text:String=client.performance_panel.label.text
+	if not text.contains("FPS") or not text.contains("KiB/s"):return false
+	if not client.view.combat_debug.session.text.contains("玩家 11"):return false
+	client.latest.merge({"scene_kind":0,"planet_id":7,"gold":39},true)
+	client.frame.state.world_origin=Vector3.UP
+	client.frame.state.actors=[{"hp":10,"max_hp":15}]
+	client.peer.rx_bytes=1024
+	client.performance_panel.sample(client,0.5)
+	client.update_debug_info()
+	if not client.performance_panel.label.text.contains("收 2.0"):return false
+	if not client.view.combat_debug.session.text.contains("星球 7"):return false
+	client.latest.scene_kind=1
+	client.update_debug_info()
+	if client.view.combat_debug.label.visible or client.view.combat_debug.session.text.contains("星球 7"):return false
+	key.echo=false
+	client._input(key)
+	if client.view.combat_debug.enabled:return false
+	client._input(key)
+	client.stop("测试退出")
+	client.discovery.development=false
+	return not client.performance_panel.visible and not client.view.combat_debug.enabled
+
 func run()->void:
 	var client:=TestClient.new()
 	root.add_child(client)
 	client.set_process(false)
 	if not check(check_cartesian_rules(client),"非地表首次收包、增量和退出失败"):return
 	if not check(check_client_rules(client),"客户端首次和增量配置应用失败"):return
+	if not check(check_diagnostics(client),"开发快捷键、只读诊断与登出清理失败"):return
 	client.facilities.refresh_build_catalog([{"kind":42,"name":"仓库"},{"kind":7,"name":"小屋"}])
 	client.facilities.building.select(1)
 	client.facilities.refresh_build_catalog([{"kind":7,"name":"新小屋"},{"kind":42,"name":"仓库"}])

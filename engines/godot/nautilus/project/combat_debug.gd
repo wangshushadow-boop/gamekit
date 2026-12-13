@@ -14,6 +14,7 @@ var mesh:=ImmediateMesh.new()
 var geometry:=MeshInstance3D.new()
 var enemy_labels:Array[Label3D]=[]
 var panel:=PanelContainer.new()
+var session:=Label.new()
 var label:=Label.new()
 var last_logged_serial:int=0
 var layer:=CanvasLayer.new()
@@ -42,9 +43,13 @@ func _ready()->void:
 	style.content_margin_top=8
 	style.content_margin_bottom=8
 	panel.add_theme_stylebox_override("panel",style)
-	panel.add_child(label)
-	label.add_theme_font_size_override("font_size",13)
-	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var rows:=VBoxContainer.new()
+	rows.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	panel.add_child(rows)
+	for row:Label in [session,label]:
+		row.add_theme_font_size_override("font_size",14)
+		row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		rows.add_child(row)
 	set_enabled(false)
 
 func set_enabled(value:bool)->void:
@@ -57,7 +62,7 @@ func reset()->void:
 	for tag in enemy_labels:tag.hide()
 	mesh.clear_surfaces()
 	last_logged_serial=0
-	label.text="战斗 Debug · F9"
+	label.text=""
 
 func enemy_tag(index:int,id:int,player_id:int,shape:Dictionary,normal:Vector3)->void:
 	if index==enemy_labels.size():
@@ -160,17 +165,14 @@ func summary(info:Dictionary)->String:
 	if int(info.selection_angle)>0:return "选敌存在角度剔除"
 	return "无扫掠记录（空挥/采集/直接结算）"
 
-func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,actors:Array[Node3D],near_view:bool)->void:
-	if not enabled:return
-	var attack:Dictionary=state.attack
-	var info:Dictionary=attack.get("debug",{})
-	var serial:int=int(info.get("serial",0))
-	var target_id:int=int(info.get("target_id",0))
-	# 同一次攻击的采样保留到下次攻击；若固定步先产生了新轨迹，此调用不会清除它。
-	sweep.begin_debug_attack(serial)
+func describe_attack(attack:Dictionary,info:Dictionary,target_id:int)->void:
+	# 联机帧只含可见动作，不将未下发的服务端判定显示为零。
+	if info.is_empty():
+		label.text="动作 · %s  %s"%[STAGES[clampi(int(attack.stage),0,STAGES.size()-1)],str(attack.animation)]
+		return
 	var completed:Dictionary=attack.get("last_debug",{})
 	var completed_serial:int=int(completed.get("serial",0))
-	label.text="战斗 Debug · F9\n阶段：%s  %s\n目标 ID：%s  距离 %.2f / %.2f m\n附近选敌 %d  遮挡 %d  角度 %d\n扫掠 %d  候选 %d  接触 %d\n拒绝：距离 %d  遮挡 %d  其他 %d\n实际命中 %d\n结果：%s\n青：受击体  黄：目标\n橙：刀刃采样  绿：几何接触"%[
+	label.text="阶段：%s  %s\n目标 ID：%s  距离 %.2f / %.2f m\n附近选敌 %d  遮挡 %d  角度 %d\n扫掠 %d  候选 %d  接触 %d\n拒绝：距离 %d  遮挡 %d  其他 %d\n实际命中 %d\n结果：%s\n青：受击体  黄：目标\n橙：刀刃采样  绿：几何接触"%[
 		STAGES[clampi(int(attack.stage),0,STAGES.size()-1)],str(attack.animation),str(target_id) if target_id!=0 else "无",
 		float(info.get("target_distance_m",0)),float(info.get("attack_range_m",0)),
 		int(info.get("near_targets",0)),int(info.get("selection_occluded",0)),int(info.get("selection_angle",0)),
@@ -179,8 +181,16 @@ func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,act
 		int(info.get("applied_hits",0)),summary(info)]
 	label.text+="\n装备预览　白：刀刃　紫：格挡盒　蓝十字：发射点\n橙色胶囊：最近采样　蓝线：在场箭矢朝向"
 	if completed_serial>0 and completed_serial!=last_logged_serial:
-		print("[CombatDebug] #",completed_serial," target=",completed.get("target_id",0)," ",summary(completed)," ",completed)
+		print("[开发] 动作 #",completed_serial," · ",summary(completed))
 		last_logged_serial=completed_serial
+
+func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,actors:Array[Node3D],near_view:bool)->void:
+	if not enabled:return
+	var attack:Dictionary=state.attack
+	var info:Dictionary=attack.get("debug",{})
+	var target_id:int=int(info.get("target_id",0))
+	sweep.begin_debug_attack(int(info.get("serial",attack.get("serial",0))))
+	describe_attack(attack,info,target_id)
 	mesh.clear_surfaces()
 	for tag in enemy_labels:tag.hide()
 	var tag_count:=0
@@ -189,7 +199,7 @@ func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,act
 	var up:Vector3=Vector3(player.p).normalized()
 	var start:Vector3=terrain.surface_position(up,.75+float(state.height))
 	var range_m:float=float(config.get("debug_radius_m",12.0))
-	label.text+="\n粉色扇形　敌人主动发现范围（仍需视线无遮挡）"
+	if not info.is_empty():label.text+="\n粉色扇形　敌人主动发现范围（仍需视线无遮挡）"
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES,material)
 	# 至少两顶点，确保没有怪物或采样时仍有合法绘制面。
 	line(start,start+Vector3(player.f)*.6,TARGET_COLOR)
@@ -197,7 +207,7 @@ func draw(state:Dictionary,terrain:Node3D,sweep:RefCounted,config:Dictionary,act
 		var row:Dictionary=state.actors[i]
 		var normal:Vector3=Vector3(row.p).normalized()
 		if up.angle_to(normal)*float(state.radius)>range_m:continue
-		var shape:Dictionary=state.get("hurt_bodies",{}).get(int(row.id),{}).duplicate()
+		var shape:Dictionary={} if info.is_empty() else state.get("hurt_bodies",{}).get(int(row.id),{}).duplicate()
 		if not str(shape.get("ai_state","")).is_empty():
 			enemy_tag(tag_count,int(row.id),int(player.id),shape,normal)
 			tag_count+=1

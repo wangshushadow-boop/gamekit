@@ -45,7 +45,7 @@ def check_site():
                 missing.append("nautilus/art/" + prepared_name(model))
     if missing:
         print("本地网页产物缺失或损坏：" + ", ".join(missing), file=sys.stderr)
-        print("请在仓库根目录手动执行：\n  ./scripts/setup.sh --web\n  ./scripts/build.sh web", file=sys.stderr)
+        print("请在仓库根目录手动执行：\n  ./scripts/linux/setup.sh --web\n  ./scripts/linux/build.sh web", file=sys.stderr)
         return False
     return True
 

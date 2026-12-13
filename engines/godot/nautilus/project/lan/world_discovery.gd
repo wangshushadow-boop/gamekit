@@ -6,9 +6,13 @@ signal notice(message:String)
 
 enum { IDLE, SEARCH, STARTING, HOST }
 const PORT:=28778
+const DEV_PORT:=28780
 const PREFIX:="NAUTILUS-RTC1"
 const GAME_PORT:=28777
 const SAVE_PATH="user://nautilus-online.sqlite3"
+const HOST_SCRIPT="scripts/linux/run_nautilus_local.sh"
+var development:=OS.get_environment("NAUTILUS_DEV")=="1" and "--dev" in OS.get_cmdline_user_args() and not "--client" in OS.get_cmdline_user_args()
+var local_guest:="--dev-guest" in OS.get_cmdline_user_args()
 var save_lock:=TCPServer.new()
 var state:=IDLE
 var probe:=PacketPeerUDP.new()
@@ -26,12 +30,19 @@ var owner_ticket:=""
 
 func start(allow_host:bool=true)->void:
 	close()
-	if probe.bind(0,"0.0.0.0")!=OK:
+	if development and allow_host:
+		# 单独的回环发现端口只回应本机调试副窗口，普通游玩不会误入。
+		if responder.bind(DEV_PORT,"127.0.0.1")!=OK:
+			failed.emit("本机调试发现端口 28780 已占用")
+			return
+		start_host()
+		return
+	if probe.bind(0,"127.0.0.1" if local_guest else "0.0.0.0")!=OK:
 		failed.emit("无法打开局域网发现端口")
 		return
-	probe.set_broadcast_enabled(true)
+	if not local_guest:probe.set_broadcast_enabled(true)
 	# 同机的第二个窗口只查询第一位玩家；不同机器同时启动时用随机编号决定谁建世界。
-	if allow_host:responder.bind(PORT,"0.0.0.0")
+	if allow_host and not local_guest:responder.bind(PORT,"0.0.0.0")
 	nonce=Crypto.new().generate_random_bytes(8).hex_encode()
 	var now:=Time.get_ticks_msec()
 	next_probe=0
@@ -41,6 +52,7 @@ func start(allow_host:bool=true)->void:
 
 func start_server()->void:
 	close()
+	development=false
 	dedicated=true
 	if responder.bind(PORT,"0.0.0.0")!=OK:
 		failed.emit("无法监听局域网发现端口 28778")
@@ -68,6 +80,7 @@ func close()->void:
 	save_lock.stop()
 	output=""
 	guest_ticket=""
+	owner_ticket=""
 
 func poll(ready:bool)->void:
 	if state==IDLE:return
@@ -105,7 +118,7 @@ func search()->void:
 				var address:=probe.get_packet_ip()
 				var ticket:=fields[4]
 				# 专用宿主的本机管理凭证只交给回环地址，不通过发现报文发送。
-				if FileAccess.file_exists(LOCAL_HOST_FILE):
+				if not local_guest and FileAccess.file_exists(LOCAL_HOST_FILE):
 					var local:=FileAccess.get_file_as_string(LOCAL_HOST_FILE).strip_edges().split(" ")
 					if local.size()==2 and local[0]==ticket:
 						address="127.0.0.1"
@@ -116,25 +129,26 @@ func search()->void:
 				return
 	if now>=next_probe:
 		var query:=("%s FIND %s"%[PREFIX,nonce]).to_utf8_buffer()
-		for ip in ["255.255.255.255","127.0.0.1"]:
-			probe.set_dest_address(ip,PORT)
+		var addresses:=["127.0.0.1"] if local_guest else ["255.255.255.255","127.0.0.1"]
+		for ip in addresses:
+			probe.set_dest_address(ip,DEV_PORT if local_guest else PORT)
 			probe.put_packet(query)
 		next_probe=now+250
 	if now>=elect_at and responder.is_bound():
 		start_host()
 	elif now>=deadline:
-		failed.emit("未找到可连接的局域网世界")
+		failed.emit("请先在主窗口登录调试世界" if local_guest else "未找到可连接的局域网世界")
 
 func start_host()->void:
 	var root:=OS.get_environment("GAMEKIT_PROJECT_ROOT")
 	if root.is_empty():
 		root=ProjectSettings.globalize_path("res://") if OS.has_feature("editor") else OS.get_executable_path().get_base_dir()
 		root=root.trim_suffix("/")
-		while not FileAccess.file_exists(root.path_join("scripts/run_nautilus_local.sh")):
+		while not FileAccess.file_exists(root.path_join(HOST_SCRIPT)):
 			var parent:=root.get_base_dir()
 			if parent==root or parent.is_empty():break
 			root=parent
-	if not FileAccess.file_exists(root.path_join("scripts/run_nautilus_local.sh")):
+	if not FileAccess.file_exists(root.path_join(HOST_SCRIPT)):
 		failed.emit("未找到本机 Jolt 服务端启动脚本")
 		return
 	# 同一台机器只允许一个宿主写入本地世界。
@@ -143,16 +157,17 @@ func start_host()->void:
 		return
 	var save:=ProjectSettings.globalize_path(SAVE_PATH)
 	var data_root:String=load("res://data_paths.gd").data_root()
+	var mode:="--dev" if development else "--play"
 	if OS.get_name()=="Windows":
-		process=OS.execute_with_pipe("wsl.exe",["--cd",root,"--exec","bash","scripts/run_nautilus_local.sh","windows",save,data_root],false)
+		process=OS.execute_with_pipe("wsl.exe",["--cd",root,"--exec","bash",HOST_SCRIPT,"windows",save,data_root,mode],false)
 	else:
-		process=OS.execute_with_pipe("bash",[root.path_join("scripts/run_nautilus_local.sh"),"linux",save,data_root],false)
+		process=OS.execute_with_pipe("bash",[root.path_join(HOST_SCRIPT),"linux",save,data_root,mode],false)
 	if process.is_empty():
 		failed.emit("无法启动本机 Jolt 服务端")
 		return
 	state=STARTING
 	probe.close()
-	notice.emit("正在创建局域网世界…")
+	notice.emit("正在启动本机调试世界…" if development else "正在创建局域网世界…")
 
 func read_startup()->void:
 	var errors:FileAccess=process["stderr"]
@@ -170,6 +185,14 @@ func read_startup()->void:
 			return
 		state=HOST
 		output=""
+		if development:
+			# Windows 导出程序可能没有控制台。单独传递路径，不将登录凭证写入日志。
+			var ready_path:=OS.get_environment("NAUTILUS_READY_FILE")
+			var ready:=FileAccess.open(ready_path+".tmp",FileAccess.WRITE)
+			if ready:
+				ready.store_string(JSON.stringify([ProjectSettings.globalize_path(SAVE_PATH),load("res://data_paths.gd").data_root()]))
+				ready.close()
+				DirAccess.rename_absolute(ready_path+".tmp",ready_path)
 		if dedicated:
 			var local:=FileAccess.open(LOCAL_HOST_FILE,FileAccess.WRITE)
 			if local:

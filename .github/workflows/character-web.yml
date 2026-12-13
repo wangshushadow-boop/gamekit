@@ -13,12 +13,15 @@ on:
       - 'engines/threejs/**'
       - 'common/**'
       - 'CMakeLists.txt'
+      - 'CMakePresets.json'
       - '.github/workflows/character-web.yml'
   pull_request:
     paths:
       - 'modules/**'
       - 'tests/**'
       - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'scripts/**'
       - 'common/**'
       - 'games/nautilus/**'
       - 'tools/config-editor/**'
@@ -49,7 +52,9 @@ jobs:
         run: |
           node engines/threejs/common/input/bindings-smoke.mjs
           python3 scripts/test_local_dependencies.py
-          bash scripts/setup.sh --native
+          python3 -B scripts/test_nautilus_launch.py
+          for file in scripts/linux/*.sh; do bash -n "$file"; done
+          bash scripts/linux/setup.sh --native
           python3 tests/standalone/verify.py movement spatial
           cmake --preset dev
           cmake --build --preset dev -j2
@@ -57,7 +62,7 @@ jobs:
       - name: Nautilus configuration editor
         run: |
           /usr/bin/python3 -B -m unittest discover -s tools/config-editor -v
-          node --test tools/config-editor/web/model.test.mjs
+          node --test tools/config-editor/web/*.test.mjs
           node engines/threejs/nautilus/live-rules-smoke.mjs
       - name: Nautilus P5-P6 performance benchmark
         if: ${{ !cancelled() }}
@@ -115,7 +120,7 @@ jobs:
       - name: Build WebAssembly and smoke test (local dependencies only)
         run: |
           source /tmp/emsdk/emsdk_env.sh
-          bash scripts/build.sh web
+          bash scripts/linux/build.sh web
           python3 scripts/check_web_site.py
       - name: Browser smoke test
         run: |
