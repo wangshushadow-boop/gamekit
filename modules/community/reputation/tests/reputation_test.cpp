@@ -45,6 +45,22 @@ int main() {
     bad.rules.minimum = -12;
     CHECK(!b.restore(bad) && b.score() == 2 && b.level() == 2);
 
+    const auto before = b.capture();
+    auto next = b.config();
+    next.maximum = 4;
+    next.thresholds = {2, 4};
+    CHECK(b.validate_config(next) && b.capture() == before);
+    CHECK(b.apply_config(next) && b.config() == next && b.score() == 2 && b.level() == 1);
+    CHECK(!b.restore(before) && a.capture() == saved);
+    const auto updated = b.capture();
+    for (const Rules& rejected : {Rules{3, 4}, Rules{0, 1}, Rules{0, 4, {0}},
+                                  Rules{0, 4, {5}}, Rules{0, 4, {1, 1}}, Rules{0, 4, {2, 1}}}) {
+        CHECK(!b.validate_config(rejected) && !b.apply_config(rejected));
+        CHECK(b.capture() == updated);
+    }
+    CHECK(b.adjust(10).after == 4 && b.level() == 2);
+    CHECK(b.apply_config({4, 4}) && b.adjust(-10).after == 4 && b.level() == 0);
+
     constexpr auto low = std::numeric_limits<Score>::min();
     constexpr auto high = std::numeric_limits<Score>::max();
     Reputation full({low, high, {0, high}});

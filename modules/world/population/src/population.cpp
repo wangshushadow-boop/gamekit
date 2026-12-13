@@ -29,12 +29,22 @@ bool Population::move_out(Count count) noexcept {
     return true;
 }
 
-bool Population::set_capacity(JobId id, Count capacity) {
-    if (!id || capacity < 0) return false;
-    const auto it = state_.jobs.find(id);
-    if (it != state_.jobs.end() && capacity < it->second.assigned) return false;
-    if (capacity == 0) state_.jobs.erase(id);
-    else state_.jobs[id].capacity = capacity;
+std::optional<JobConfig> Population::config(JobId id) const noexcept {
+    const auto current = job(id);
+    if (!current) return std::nullopt;
+    return JobConfig{id, current->capacity};
+}
+
+bool Population::validate_config(const JobConfig& config) const noexcept {
+    if (!config.id || config.capacity < 0) return false;
+    const auto current = job(config.id);
+    return !current || config.capacity >= current->assigned;
+}
+
+bool Population::apply_config(JobConfig config) {
+    if (!validate_config(config)) return false;
+    if (config.capacity == 0) state_.jobs.erase(config.id);
+    else state_.jobs[config.id].capacity = config.capacity;
     return true;
 }
 

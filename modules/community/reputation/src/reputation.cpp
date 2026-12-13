@@ -8,14 +8,24 @@
 namespace gamekit::reputation {
 
 Reputation::Reputation(Rules rules, Score initial) : rules_(std::move(rules)), score_(initial) {
-    if (initial < rules_.minimum || initial > rules_.maximum)
-        throw std::invalid_argument("invalid reputation range or initial score");
-    Score previous = rules_.minimum;
-    for (const auto threshold : rules_.thresholds) {
-        if (threshold <= previous || threshold > rules_.maximum)
-            throw std::invalid_argument("invalid reputation threshold");
+    if (!validate_config(rules_))
+        throw std::invalid_argument("invalid reputation rules or initial score");
+}
+
+bool Reputation::validate_config(const Rules& rules) const noexcept {
+    if (score_ < rules.minimum || score_ > rules.maximum) return false;
+    Score previous = rules.minimum;
+    for (const auto threshold : rules.thresholds) {
+        if (threshold <= previous || threshold > rules.maximum) return false;
         previous = threshold;
     }
+    return true;
+}
+
+bool Reputation::apply_config(Rules rules) noexcept {
+    if (!validate_config(rules)) return false;
+    rules_ = std::move(rules);
+    return true;
 }
 
 std::size_t Reputation::level() const noexcept {

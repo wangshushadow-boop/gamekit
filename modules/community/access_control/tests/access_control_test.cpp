@@ -15,6 +15,33 @@ int main() {
         return 1;
     } catch (const std::invalid_argument&) {}
 
+    AccessControl tuned({all, view, view, manage, 1});
+    auto next = tuned.config();
+    next.public_rights = manage;
+    CHECK(tuned.validate_config(next) == Error::invalid_argument);
+    CHECK(tuned.apply_config(next) == Error::invalid_argument && tuned.config().public_rights == view);
+    CHECK(tuned.create(1, AccessScope::public_access, 10) == Error::none);
+    CHECK(tuned.create(2, AccessScope::private_access, 10) == Error::none);
+    CHECK(tuned.grant(2, owner, 1, 11, view) == Error::none);
+    const auto before = tuned.capture();
+    next = rules;
+    next.public_rights = view | use;
+    next.max_grants = 2;
+    CHECK(tuned.validate_config(next) == Error::none && tuned.permissions(1, member) == view);
+    CHECK(tuned.apply_config(next) == Error::none && tuned.capture() == before);
+    CHECK(tuned.permissions(1, member) == (view | use) && tuned.permissions(2, member) == view);
+    CHECK(tuned.grant(2, owner, 2, 12, use) == Error::none);
+
+    const auto after = tuned.capture();
+    next.max_grants = 1;
+    CHECK(tuned.validate_config(next) == Error::full && tuned.apply_config(next) == Error::full);
+    CHECK(tuned.config().max_grants == 2 && tuned.capture() == after);
+    next = tuned.config();
+    next.grantable = view;
+    CHECK(tuned.validate_config(next) == Error::invalid_argument);
+    CHECK(tuned.apply_config(next) == Error::invalid_argument);
+    CHECK(tuned.config().grantable == (view | use) && tuned.capture() == after);
+
     AccessControl a(rules), b(rules);
     CHECK(a.create(0, AccessScope::private_access, 10) == Error::invalid_argument);
     CHECK(a.create(1, AccessScope::shared, 10, 8) == Error::invalid_argument);

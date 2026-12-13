@@ -27,6 +27,21 @@ int main() {
     CHECK(world.advance_contest(10, 2, 0) == ContestResult::rejected);
     CHECK(!world.transfer(10, 2, 3) && !world.release(10, 2));
     CHECK(world.capture() == saved);
+    auto next = world.config(10);
+    CHECK(next && next->id == 10 && next->target == 5 && !world.config(20));
+    next->target = 7;
+    CHECK(world.validate_config(*next) && world.capture() == saved);
+    CHECK(!world.validate_config({20, next->target}) && !world.apply_config({20, next->target}));
+    CHECK(!world.validate_config({10, 4}) && !world.apply_config({10, 4}));
+    CHECK(!world.apply_config({10, 3}) && world.capture() == saved);
+    CHECK(world.apply_config(*next) && world.config(10) == next);
+    CHECK(world.advance_contest(10, 2, 1) == ContestResult::progressed);
+    CHECK(world.owner(10) == 1 && world.contest(10)->progress == 5);
+    CHECK(world.apply_config({10, 6}) && world.owner(10) == 1);
+    CHECK(world.advance_contest(10, 2, 1) == ContestResult::captured);
+    CHECK(world.owner(10) == 2 && !world.config(10));
+
+    CHECK(world.restore(saved));
     CHECK(world.cancel_contest(10, 2) && !world.cancel_contest(10, 2));
     CHECK(world.owner(10) == 1 && world.begin_contest(10, 2, 5));
     CHECK(world.contest(10)->progress == 0);

@@ -54,6 +54,36 @@ int main() {
     CHECK(!plant.after_harvest(11));
     CHECK(plant.after_harvest(advance(11, {11})) == 10);
 
+    Cycle tuned(10, stages);
+    const auto original = tuned.config();
+    auto changed = original;
+    changed.duration_s = 5;
+    changed.stage_starts_s = {2};
+    double remaining[] = {10, 6, 0};
+    CHECK(tuned.validate_config(changed, remaining) && tuned.config() == original);
+    CHECK(tuned.apply_config(changed, remaining) && tuned.config() == changed);
+    CHECK(remaining[0] == 5 && remaining[1] == 3 && remaining[2] == 0);
+    CHECK(tuned.progress(remaining[1]).stage == 1 && tuned.progress(remaining[2]).mature);
+    CHECK(tuned.after_harvest(0, 1) == 3);
+    CHECK(tuned.apply_config({5, {4}}) && tuned.progress(remaining[1]).stage == 0);
+
+    const auto before = tuned.config();
+    const CycleConfig invalid_rules[] = {{0, {}}, {5, {1, 1}}, {5, {1e-20}}, {4, {4}}};
+    for (const auto& rules : invalid_rules) {
+        CHECK(!tuned.validate_config(rules) && !tuned.apply_config(rules, remaining));
+        CHECK(tuned.config() == before && remaining[0] == 5 && remaining[1] == 3);
+    }
+    remaining[2] = 6;
+    CHECK(!tuned.validate_config(original, remaining) && !tuned.apply_config(original, remaining));
+    CHECK(tuned.config() == before && remaining[0] == 5 && remaining[1] == 3 && remaining[2] == 6);
+    remaining[2] = std::numeric_limits<double>::denorm_min();
+    CHECK(tuned.apply_config({2, {}}, remaining) && !tuned.progress(remaining[2]).mature);
+    Cycle short_cycle(.5);
+    double halfway[] = {.25};
+    CHECK(short_cycle.apply_config({std::numeric_limits<double>::max(), {}}, halfway));
+    CHECK(short_cycle.progress(halfway[0]).fraction == .5);
+    CHECK(short_cycle.apply_config({.5, {}}, halfway) && halfway[0] == .25);
+
     CHECK(rejected([] { (void)Cycle(0); }));
     for (double bad : {-1., std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
         CHECK(!plant.valid(bad));

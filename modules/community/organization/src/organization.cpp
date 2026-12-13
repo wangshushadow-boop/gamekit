@@ -4,9 +4,26 @@
 
 namespace gamekit::organization {
 OrganizationManager::OrganizationManager(OrganizationRules rules) : rules_(std::move(rules)) {
-    if (rules_.leader_role == rules_.default_role || rules_.roles.contains(0) ||
-        !rules_.roles.contains(rules_.leader_role) || !rules_.roles.contains(rules_.default_role))
-        throw std::invalid_argument("非法组织职级");
+    if (validate_config(rules_) != Error::none) throw std::invalid_argument("非法组织职级");
+}
+
+Error OrganizationManager::validate_config(const OrganizationRules& rules) const noexcept {
+    if (rules.leader_role == rules.default_role || rules.roles.contains(0) ||
+        !rules.roles.contains(rules.leader_role) || !rules.roles.contains(rules.default_role))
+        return Error::invalid_argument;
+
+    // 每个组织已有一名领导，更新规则不能改变其身份或废除在用职级。
+    if (!state_.leaders.empty() && rules.leader_role != rules_.leader_role) return Error::invalid_argument;
+    for (const auto& [id, member] : state_.members) {
+        if (!rules.roles.contains(member.role)) return Error::invalid_argument;
+    }
+    return Error::none;
+}
+
+Error OrganizationManager::apply_config(OrganizationRules rules) noexcept {
+    if (auto e = validate_config(rules); e != Error::none) return e;
+    rules_ = std::move(rules);
+    return Error::none;
 }
 
 const Membership* OrganizationManager::membership(MemberId member) const noexcept {

@@ -34,8 +34,38 @@ static int temporary_party() {
     return 0;
 }
 
+static int update_roles() {
+    OrganizationManager teams({1, 2, {1, 2}});
+    CHECK(teams.create(10, 7) == Error::none);
+    CHECK(teams.invite(7, 8) == Error::none && teams.accept(8, 10) == Error::none);
+    CHECK(teams.invite(7, 9) == Error::none);
+    const auto before = teams.capture();
+    auto next = teams.config();
+    next.roles.insert(3);
+    next.default_role = 3;
+    CHECK(teams.validate_config(next) == Error::none && teams.config().default_role == 2);
+    CHECK(teams.apply_config(next) == Error::none && teams.capture() == before);
+
+    // 拒绝非法默认职级、移除在用职级和改变现有领导的身份。
+    for (const auto& bad : {OrganizationRules{1, 1, {1, 2, 3}}, OrganizationRules{1, 3, {1, 3}},
+                            OrganizationRules{2, 3, {1, 2, 3}}}) {
+        CHECK(teams.validate_config(bad) == Error::invalid_argument);
+        CHECK(teams.apply_config(bad) == Error::invalid_argument);
+        CHECK(teams.config() == next && teams.capture() == before);
+    }
+    CHECK(teams.accept(9, 10) == Error::none && teams.membership(9)->role == 3);
+    CHECK(teams.transfer_leadership(7, 8) == Error::none && teams.membership(7)->role == 3);
+    CHECK(teams.apply_config({1, 3, {1, 3}}) == Error::none);
+    CHECK(teams.set_role(8, 7, 2) == Error::invalid_argument);
+    CHECK(teams.disband(8) == Error::none);
+    CHECK(teams.apply_config({2, 3, {2, 3}}) == Error::none);
+    CHECK(teams.create(20, 7) == Error::none && teams.membership(7)->role == 2);
+    return 0;
+}
+
 int main() {
     CHECK(temporary_party() == 0);
+    CHECK(update_roles() == 0);
     const OrganizationRules rules{9, 2, {2, 5, 9}};
     for (const auto& bad : {OrganizationRules{2, 2, {2}}, OrganizationRules{9, 2, {0, 2, 9}},
                             OrganizationRules{9, 2, {2}}, OrganizationRules{9, 2, {9}}}) {

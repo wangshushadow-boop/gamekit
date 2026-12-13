@@ -48,6 +48,24 @@ bool TerritoryManager::begin_contest(TerritoryId id, OwnerId challenger, std::ui
     return state_.contests.emplace(id, Contest{challenger, target}).second;
 }
 
+std::optional<ContestConfig> TerritoryManager::config(TerritoryId id) const noexcept {
+    const auto current = contest(id);
+    if (!current) return std::nullopt;
+    return ContestConfig{id, current->target};
+}
+
+bool TerritoryManager::validate_config(const ContestConfig& config) const noexcept {
+    const auto current = contest(config.id);
+    // 只有推进争夺才能易主，调低目标后仍须保留未完成的进度。
+    return current && config.target > current->progress;
+}
+
+bool TerritoryManager::apply_config(ContestConfig config) noexcept {
+    if (!validate_config(config)) return false;
+    state_.contests.at(config.id).target = config.target;
+    return true;
+}
+
 ContestResult TerritoryManager::advance_contest(TerritoryId id, OwnerId challenger, std::uint64_t amount) {
     const auto it = state_.contests.find(id);
     if (!amount || it == state_.contests.end() || it->second.challenger != challenger)

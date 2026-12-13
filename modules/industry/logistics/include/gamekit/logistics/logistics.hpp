@@ -18,6 +18,10 @@ struct Delivery {
     bool operator==(const Delivery&) const = default;
 };
 
+struct ScheduleConfig {
+    std::uint64_t capacity = 0;
+};
+
 struct ScheduleSnapshot {
     std::uint64_t capacity = 0;
     DeliveryId last_id = 0;
@@ -28,6 +32,9 @@ struct ScheduleSnapshot {
 class DeliverySchedule {
 public:
     explicit DeliverySchedule(std::uint64_t capacity);
+    [[nodiscard]] ScheduleConfig config() const noexcept { return {state_.capacity}; }
+    [[nodiscard]] bool validate_config(const ScheduleConfig& config) const noexcept;
+    [[nodiscard]] bool apply_config(ScheduleConfig config) noexcept;
     [[nodiscard]] std::uint64_t available() const noexcept { return available_; }
     [[nodiscard]] std::optional<DeliveryId> schedule(Delivery delivery);
     [[nodiscard]] std::optional<Delivery> find(DeliveryId id) const noexcept;

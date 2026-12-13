@@ -25,7 +25,7 @@ int main() {
     CHECK(rejects({{1, {{2, 9, 8}}}}));
 
     constexpr auto end = std::numeric_limits<NodeId>::max();
-    const DialogueGraph graph({
+    DialogueGraph graph({
         {1, {{9, 2, 7}, {3, end, 8}}},
         {2, {{9, 1}, {4, end}}},
         {end, {}},
@@ -55,4 +55,25 @@ int main() {
     const DialogueGraph other(std::vector<Node>{{1, {{9, 1}}}});
     CHECK(other.choose(1, 9) == 1);
     CHECK(!graph.choose(1, 9) && graph.choose(1, 9, active) == 2);
+
+    CHECK(!graph.config(42));
+    auto node = graph.config(1);
+    CHECK(node && node->id == 1 && node->choices.size() == 2);
+    node->choices = {{9, end, 8}, {5, 1}};
+    CHECK(graph.validate_config(*node));
+    CHECK(!graph.choose(1, 9, remaining) && graph.choose(1, 3, remaining) == end);
+    CHECK(graph.apply_config(*node));
+    CHECK((graph.options(1, remaining).choices == std::vector<ChoiceId>{9, 5}));
+    CHECK(!graph.choose(1, 3, remaining) && graph.choose(1, 9, remaining) == end);
+    CHECK(graph.choose(1, 5) == 1 && graph.choose(2, 9) == 1);
+
+    for (const Node& invalid : std::vector<Node>{
+             {42, {}}, {1, {{0, 1}}}, {1, {{5, 1}, {5, 2}}}, {1, {{5, 2}, {6, 42}}}}) {
+        CHECK(!graph.validate_config(invalid));
+        CHECK(!graph.apply_config(invalid));
+        CHECK(!graph.config(42) && graph.choose(1, 5) == 1);
+        CHECK(!graph.choose(1, 9) && graph.choose(1, 9, remaining) == end);
+    }
+    CHECK(graph.apply_config({1, {}}));
+    CHECK(graph.choose(2, 9) == 1 && graph.options(1).status == Status::ended);
 }

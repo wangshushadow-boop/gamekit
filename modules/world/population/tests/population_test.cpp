@@ -9,11 +9,12 @@ int main() {
     Population town;
     CHECK(town.stats() == PopulationStats{} && !town.job(1));
     CHECK(!town.move_in(0) && !town.move_in(-1) && !town.move_out(1));
-    CHECK(!town.set_capacity(0, 3) && !town.set_capacity(1, -1));
+    CHECK(!town.config(1));
+    CHECK(!town.apply_config({0, 3}) && !town.apply_config({1, -1}));
     CHECK(!town.assign(1, 1) && !town.unassign(1, 1));
     CHECK(town.capture() == PopulationSnapshot{});
 
-    CHECK(town.set_capacity(1, 3) && town.set_capacity(2, 5));
+    CHECK(town.apply_config({1, 3}) && town.apply_config({2, 5}));
     CHECK(!town.assign(1, 1));
     CHECK(town.move_in(4) && town.move_in(2));
     CHECK(town.assign(1, 2) && town.assign(1, 1));
@@ -24,13 +25,22 @@ int main() {
     CHECK(!town.assign(2, 0) && !town.assign(2, -1));
     CHECK(!town.unassign(2, 0) && !town.unassign(2, -1) && !town.unassign(2, 3));
     CHECK(!town.move_out(2) && !town.move_out(0) && !town.move_out(-1));
-    CHECK(!town.set_capacity(1, 2) && !town.set_capacity(2, 0));
+    CHECK(!town.validate_config({1, 2}) && !town.validate_config({2, 0}));
+    CHECK(!town.apply_config({1, 2}) && !town.apply_config({2, 0}));
     CHECK(town.capture() == saved);
+
+    auto expanded = town.config(1);
+    CHECK((expanded == JobConfig{1, 3}));
+    expanded->capacity = 4;
+    CHECK(town.validate_config(*expanded) && town.capture() == saved);
+    CHECK(town.apply_config(*expanded) && town.config(1) == expanded);
+    CHECK((town.job(1) == Job{4, 3} && town.job(2) == Job{5, 2}));
+    CHECK(town.assign(1, 1) && town.unassign(1, 1));
 
     CHECK(town.move_out(1) && !town.move_out(1));
     CHECK(town.unassign(1, 3) && town.move_out(3));
-    CHECK(town.set_capacity(1, 0) && town.set_capacity(1, 0) && !town.job(1));
-    CHECK(town.set_capacity(2, 2) && (town.job(2) == Job{2, 2}));
+    CHECK(town.apply_config({1, 0}) && town.apply_config({1, 0}) && !town.job(1) && !town.config(1));
+    CHECK(town.apply_config({2, 2}) && (town.job(2) == Job{2, 2}));
     CHECK((town.stats() == PopulationStats{6, 4, 2, 2, 0}));
 
     Population other;
@@ -55,7 +65,7 @@ int main() {
 
     CHECK(town.restore({}) && town.capture() == PopulationSnapshot{});
     CHECK(town.move_in(limit) && !town.move_in(1));
-    CHECK(town.set_capacity(1, limit) && town.assign(1, 1));
+    CHECK(town.apply_config({1, limit}) && town.assign(1, 1));
     CHECK(!town.assign(1, limit) && town.assign(1, limit - 1));
     CHECK(town.stats().employed == limit && town.unassign(1, limit));
     CHECK(town.move_out(limit) && !town.move_in(1));

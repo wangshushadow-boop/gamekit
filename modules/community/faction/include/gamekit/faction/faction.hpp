@@ -22,7 +22,12 @@ class FactionRelations {
 public:
     // 构造时复制并校验全部定义，非法配置抛出 std::invalid_argument。
     explicit FactionRelations(const std::vector<std::string>& factions,
-                              const std::vector<RelationRule>& rules = {});
+                              std::vector<RelationRule> rules = {});
+
+    // 只替换全部关系规则，登记的阵营标识不变。
+    [[nodiscard]] std::vector<RelationRule> config() const { return rules_; }
+    [[nodiscard]] bool validate_config(const std::vector<RelationRule>& rules) const;
+    [[nodiscard]] bool apply_config(std::vector<RelationRule> rules);
 
     [[nodiscard]] bool contains(std::string_view id) const noexcept;
     // 已登记的同阵营友好。未知阵营和未声明的跨阵营关系均为中立。
@@ -30,7 +35,12 @@ public:
 
 private:
     using Targets = std::map<std::string, Relation, std::less<>>;
-    std::map<std::string, Targets, std::less<>> factions_;
+    using Index = std::map<std::string, Targets, std::less<>>;
+    [[nodiscard]] Index empty_index() const;
+    [[nodiscard]] static std::string index_rules(Index& index, const std::vector<RelationRule>& rules);
+
+    Index factions_;
+    std::vector<RelationRule> rules_;
 };
 
 } // namespace gamekit::faction

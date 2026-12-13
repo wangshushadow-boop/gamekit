@@ -21,14 +21,33 @@ DialogueGraph::DialogueGraph(std::vector<Node> nodes) {
     }
     // 所有节点登记完再检查跳转，允许前向引用和循环。
     for (const auto& [id, choices] : nodes_) {
-        std::set<ChoiceId> seen;
-        for (const auto& choice : choices) {
-            if (!choice.id || !seen.insert(choice.id).second)
-                throw std::invalid_argument("invalid or duplicate dialogue choice");
-            if (!nodes_.contains(choice.target))
-                throw std::invalid_argument("unknown dialogue target");
-        }
+        if (!valid_choices(choices)) throw std::invalid_argument("invalid dialogue choices");
     }
+}
+
+bool DialogueGraph::valid_choices(const std::vector<Choice>& choices) const {
+    std::set<ChoiceId> seen;
+    for (const auto& choice : choices) {
+        if (!choice.id || !seen.insert(choice.id).second || !nodes_.contains(choice.target))
+            return false;
+    }
+    return true;
+}
+
+std::optional<Node> DialogueGraph::config(NodeId node) const {
+    const auto it = nodes_.find(node);
+    if (it == nodes_.end()) return std::nullopt;
+    return Node{node, it->second};
+}
+
+bool DialogueGraph::validate_config(const Node& node) const {
+    return nodes_.contains(node.id) && valid_choices(node.choices);
+}
+
+bool DialogueGraph::apply_config(Node node) {
+    if (!validate_config(node)) return false;
+    nodes_.at(node.id) = std::move(node.choices);
+    return true;
 }
 
 Options DialogueGraph::options(NodeId node, std::span<const ConditionId> active) const {

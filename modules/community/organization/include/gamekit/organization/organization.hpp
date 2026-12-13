@@ -15,6 +15,7 @@ struct OrganizationRules {
     RoleId leader_role = 0;
     RoleId default_role = 0;
     std::set<RoleId> roles;
+    bool operator==(const OrganizationRules&) const = default;
 };
 
 struct Membership {
@@ -38,6 +39,10 @@ struct OrganizationSnapshot {
 class OrganizationManager {
 public:
     explicit OrganizationManager(OrganizationRules rules);
+
+    [[nodiscard]] OrganizationRules config() const { return rules_; }
+    [[nodiscard]] Error validate_config(const OrganizationRules& rules) const noexcept;
+    [[nodiscard]] Error apply_config(OrganizationRules rules) noexcept;
 
     [[nodiscard]] Error create(OrganizationId organization, MemberId leader);
     [[nodiscard]] Error disband(MemberId actor) noexcept;

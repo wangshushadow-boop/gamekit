@@ -11,7 +11,7 @@ int main() {
     constexpr Count cycles = 10000;
     Population town;
     for (JobId id = 1; id <= jobs; ++id)
-        if (!town.set_capacity(id, 10)) return 1;
+        if (!town.apply_config({id, 10})) return 1;
 
     std::array<double, 100> samples{};
     Count moved = 0;

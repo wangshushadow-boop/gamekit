@@ -19,6 +19,19 @@ DeliverySchedule::DeliverySchedule(std::uint64_t capacity)
     if (!capacity) throw std::invalid_argument("Delivery capacity must be positive");
 }
 
+bool DeliverySchedule::validate_config(const ScheduleConfig& config) const noexcept {
+    return config.capacity > 0 && config.capacity >= state_.capacity - available_;
+}
+
+bool DeliverySchedule::apply_config(ScheduleConfig config) noexcept {
+    if (!validate_config(config)) return false;
+    // 在途载荷不变，按新总运力重算可用额度。
+    const auto in_transit = state_.capacity - available_;
+    state_.capacity = config.capacity;
+    available_ = config.capacity - in_transit;
+    return true;
+}
+
 std::optional<DeliveryId> DeliverySchedule::schedule(Delivery delivery) {
     if (!fits(delivery, available_) || state_.last_id == std::numeric_limits<DeliveryId>::max())
         return std::nullopt;

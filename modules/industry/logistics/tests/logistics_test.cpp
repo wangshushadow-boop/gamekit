@@ -17,6 +17,19 @@ int main() {
     CHECK(!fleet.schedule({2, 2, 1, 5}) && !fleet.schedule({1, 2, 0, 5}));
     CHECK(!fleet.schedule({1, 2, 11, 5}) && fleet.available() == 10);
     const Delivery first{1, 2, 6, 5};
+    DeliverySchedule adjustable(10);
+    CHECK(!adjustable.validate_config({0}) && !adjustable.apply_config({0}));
+    CHECK(adjustable.config().capacity == 10 && adjustable.available() == 10);
+    CHECK(adjustable.schedule(first) == 1 && adjustable.schedule({2, 3, 2, 6}) == 2);
+    const auto underway = adjustable.capture();
+    CHECK(!adjustable.validate_config({7}) && !adjustable.apply_config({7}));
+    CHECK(adjustable.validate_config({8}) && adjustable.capture() == underway && adjustable.available() == 2);
+    CHECK(adjustable.apply_config({8}) && adjustable.available() == 0);
+    CHECK(!adjustable.schedule({1, 2, 1, 5}) && !adjustable.restore(underway));
+    CHECK(adjustable.apply_config({14}) && adjustable.schedule(first) == 3);
+    CHECK(adjustable.arrive(1, 5) == first && adjustable.cancel(2) && adjustable.available() == 8);
+    CHECK(adjustable.arrive(3, 5) == first && adjustable.available() == 14);
+
     CHECK(fleet.schedule(first) == 1 && fleet.find(1) == first);
     CHECK(fleet.available() == 4 && !fleet.schedule({1, 3, 5, 3}));
     CHECK(fleet.schedule({1, 3, 4, 3}) == 2 && fleet.available() == 0);

@@ -20,6 +20,22 @@ AccessControl::AccessControl(AccessRules rules) : rules_(rules) {
     if (!valid_rules(rules)) throw std::invalid_argument("非法权限掩码");
 }
 
+Error AccessControl::validate_config(const AccessRules& rules) const noexcept {
+    if (!valid_rules(rules)) return Error::invalid_argument;
+    // 旧授权必须原样合法，不能隐式裁剪或转为管理权限。
+    for (const auto& [id, policy] : state_.policies) {
+        if (policy.grants.size() > rules.max_grants) return Error::full;
+        if (!valid(policy, rules)) return Error::invalid_argument;
+    }
+    return Error::none;
+}
+
+Error AccessControl::apply_config(AccessRules rules) noexcept {
+    if (auto e = validate_config(rules); e != Error::none) return e;
+    rules_ = rules;
+    return Error::none;
+}
+
 bool AccessControl::valid(const AccessPolicy& p, const AccessRules& rules) noexcept {
     if (!valid_rules(rules) || !known(p.scope) || !p.revision || p.grants.size() > rules.max_grants)
         return false;

@@ -10,6 +10,12 @@ namespace gamekit::territory {
 using TerritoryId = std::uint64_t;
 using OwnerId = std::uint64_t;
 
+struct ContestConfig {
+    TerritoryId id = 0;
+    std::uint64_t target = 0;
+    bool operator==(const ContestConfig&) const = default;
+};
+
 struct Contest {
     OwnerId challenger = 0;
     std::uint64_t target = 0;
@@ -35,6 +41,9 @@ public:
 
     [[nodiscard]] std::optional<Contest> contest(TerritoryId id) const noexcept;
     [[nodiscard]] bool begin_contest(TerritoryId id, OwnerId challenger, std::uint64_t target);
+    [[nodiscard]] std::optional<ContestConfig> config(TerritoryId id) const noexcept;
+    [[nodiscard]] bool validate_config(const ContestConfig& config) const noexcept;
+    [[nodiscard]] bool apply_config(ContestConfig config) noexcept;
     [[nodiscard]] ContestResult advance_contest(TerritoryId id, OwnerId challenger, std::uint64_t amount);
     [[nodiscard]] bool cancel_contest(TerritoryId id, OwnerId challenger) noexcept;
 

@@ -30,6 +30,10 @@ struct Snapshot {
 class Reputation {
 public:
     explicit Reputation(Rules rules, Score initial = 0);
+    [[nodiscard]] Rules config() const { return rules_; }
+    // 新范围必须容纳当前分数，等级随门槛变化即时重算。
+    [[nodiscard]] bool validate_config(const Rules& rules) const noexcept;
+    [[nodiscard]] bool apply_config(Rules rules) noexcept;
     [[nodiscard]] Score score() const noexcept { return score_; }
     [[nodiscard]] std::size_t level() const noexcept;
     Change adjust(Score delta) noexcept;

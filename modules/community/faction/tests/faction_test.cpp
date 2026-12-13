@@ -62,5 +62,30 @@ int main() {
     CHECK(rejected(ids, {rules[0], {"b", "a", Relation::friendly}}));
     CHECK(rejected(ids, {{"b", "a", Relation::hostile}, rules[0]}));
     CHECK(table.relation("a", "b") == Relation::hostile);
+
+    FactionRelations live(ids, rules);
+    auto updated = live.config();
+    CHECK(updated.size() == rules.size() && updated.front().direction == Direction::both);
+    updated.front().relation = Relation::friendly;
+    updated.front().direction = Direction::one_way;
+    CHECK(live.validate_config(updated));
+    CHECK(live.relation("a", "b") == Relation::hostile);
+    CHECK(live.apply_config(updated));
+    CHECK(live.relation("a", "b") == Relation::friendly);
+    CHECK(live.relation("b", "a") == Relation::neutral);
+    CHECK(live.relation("c", "b") == Relation::friendly);
+
+    updated.front().relation = Relation::hostile;
+    updated.push_back({"b", "a", Relation::friendly, Direction::both});
+    CHECK(!live.validate_config(updated) && !live.apply_config(updated));
+    CHECK(!live.apply_config({{"a", "unknown", Relation::hostile}}));
+    CHECK(!live.contains("unknown"));
+    CHECK(live.config().front().relation == Relation::friendly);
+    CHECK(live.relation("a", "b") == Relation::friendly);
+    CHECK(live.relation("b", "a") == Relation::neutral);
+    CHECK(live.apply_config({}) && live.config().empty());
+    CHECK(live.relation("a", "b") == Relation::neutral);
+    for (const auto& id : ids)
+        CHECK(live.contains(id) && live.relation(id, id) == Relation::friendly);
     return 0;
 }

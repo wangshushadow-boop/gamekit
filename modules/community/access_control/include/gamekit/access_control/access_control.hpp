@@ -8,6 +8,10 @@ class AccessControl {
 public:
     explicit AccessControl(AccessRules rules);
 
+    AccessRules config() const noexcept { return rules_; }
+    [[nodiscard]] Error validate_config(const AccessRules& rules) const noexcept;
+    [[nodiscard]] Error apply_config(AccessRules rules) noexcept;
+
     // 注册、注销和外部资源变更由持有资源的宿主调用。
     [[nodiscard]] Error create(ResourceId id, AccessScope scope, SubjectId owner, SubjectId organization = 0);
     [[nodiscard]] Error remove(ResourceId id, Revision expected) noexcept;
