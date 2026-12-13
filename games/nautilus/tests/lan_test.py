@@ -1,4 +1,4 @@
-"""真实 WebRTC 会话、导出动画与可选的两个 Godot 进程。运行方法见 docs/lan.md。"""
+"""真实 WebRTC 会话、导出动画与可选的两个 Godot 进程。运行方法见 docs/multi-agent-plan.md。"""
 import contextlib
 import json
 import re
@@ -334,6 +334,70 @@ def distance_streams(port, codes):
         guest.close()
 
 
+def travel_roundtrip(data, save):
+    # 以客户端真正收到的身份、背包实例、装备槽和回执为准。
+    def assets(frame):
+        return (frame["player_id"], frame["self"], frame["gold"], frame["bag_names"],
+                frame["bag_slots"], sorted(frame["items"]), frame["slots"], frame["asset_seq"])
+
+    with server(data, save) as (port, codes):
+        a, b = [Client(port, code) for code in codes]
+        try:
+            first = a.read()
+            second = b.read()
+            universe, home = first["universe_id"], first["planet_id"]
+            space = next(r["instance_id"] for r in first["routes"] if r["scene_kind"] == 1)
+            assert a.scope == b.scope and first["self"] != second["self"]
+            old = a.scope
+            helmet = next(item[0] for item in first["items"] if item[1] == "nautilus_helmet")
+            a.send(f"E 1 {helmet} 2")
+            worn = a.read(lambda f: f["asset_reply_command"] == 1)
+            assert worn["asset_reply_result"] == 0 and any(i[0] == helmet and i[4] == 2 for i in worn["items"])
+            a.send(f"M 2 {helmet} 999 0")
+            denied = a.read(lambda f: f["asset_reply_command"] == 2)
+            assert denied["asset_reply_result"] != 0 and denied["items"] == worn["items"]
+            a.send("I 3 0 0 0 0 0 0 0 22 0")
+            action = a.read(lambda f: any(row[1:4] == [first["self"], 22, 0] for row in f["action_results"]))
+            expected = assets(action), assets(second)
+            a.send(f"V 4 {universe} 0 {space}")
+            away = a.read(lambda f: f["epoch"] == 2)
+            assert away["instance_id"] == space and away["self"] == first["self"]
+            b.read(lambda f: f["online_count"] == 1)
+            b.send("I 1 1 0 0 0 0 0 0 0 0")
+            b.read(lambda f: f["ack"] == 1)
+            b.send("X 2")
+            assert assets(b.read(lambda f: f["ack"] == 2)) == expected[1]
+            a.peer.run(a.peer.submit(old, "E", 5, [helmet, 2], 1, False))
+            replay = a.read(lambda f: f["asset_reply_command"] == 5)
+            assert replay["asset_reply_result"] == 0 and replay["asset_seq"] == 2
+            a.close()
+            a = Client(port, codes[0])
+            assert a.read()["instance_id"] == space
+            a.send(f"V 1 {universe} {home} 0")
+            back = a.read(lambda f: f["epoch"] == 2 and f["online_count"] == 2)
+            assert assets(back) == expected[0]
+            a.peer.run(a.peer.submit(old, "I", 6, [0, 0, 0, 0, 0, 0, 0, 22, 0], 0, False))
+            a.send("X 7")
+            # X 本身会产生取消回执，沿途每一帧都不应出现旧地址的攻击。
+            def stopped_without_attack(frame):
+                assert all(row[2] != 22 for row in frame["action_results"])
+                return frame["ack"] == 7
+
+            stopped = a.read(stopped_without_attack)
+            assert assets(stopped) == expected[0]
+        finally:
+            a.close()
+            b.close()
+    with server(data, save) as (port, codes):
+        for code, saved in zip(codes, expected):
+            client = Client(port, code)
+            try:
+                frame = client.read()
+                assert frame["instance_id"] == old[1] and assets(frame) == saved
+            finally:
+                client.close()
+
+
 def instance_travel(data, save, short_range=False):
     # 只使用登录帧下发的入口，覆盖公共分线、离场、断线恢复以及非地表位姿持久化。
     with server(data, save) as (port, codes):
@@ -536,6 +600,11 @@ def clients(port, codes, godot, project):
 
 if __name__ == "__main__":
     exe, data, poses = sys.argv[1:4]
+    if sys.argv[4:] == ["--roundtrip"]:
+        with tempfile.TemporaryDirectory() as tmp:
+            travel_roundtrip(data, Path(tmp) / "roundtrip.sqlite3")
+        print("G1 WebRTC roundtrip OK")
+        sys.exit(0)
     projection(data)
     if sys.argv[4:] == ["--projection"]:
         print("LAN projection OK")
@@ -554,6 +623,7 @@ if __name__ == "__main__":
             returning = Client(port, codes[1], 11)
             assert returning.read()["seat"] == 2
             returning.close()
+        travel_roundtrip(data, Path(tmp) / "roundtrip.sqlite3")
         asset_travel(data, Path(tmp) / "transactions.sqlite3")
         instance_travel(data, Path(tmp) / "instances.sqlite3")
         restart(data, Path(tmp) / "shared.sqlite3")
