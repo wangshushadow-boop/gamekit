@@ -7,8 +7,25 @@
 
 namespace gamekit::spawn {
 
+namespace {
+std::uint64_t checked_weight(const std::vector<SpawnEntry>& entries) noexcept {
+    std::uint64_t total = 0;
+    for (const auto& entry : entries) {
+        if (!entry.weight || entry.weight > std::numeric_limits<std::uint64_t>::max() - total) return 0;
+        total += entry.weight;
+    }
+    return total;
+}
+} // namespace
+
 bool fits_capacity(std::uint32_t active, std::uint32_t count, std::uint32_t limit) noexcept {
     return active <= limit && count <= limit - active;
+}
+
+bool SpawnPoint::apply_config(PointConfig config) noexcept {
+    if (!validate_config(config)) return false;
+    state_.respawn_delay = config.respawn_delay;
+    return true;
 }
 
 bool SpawnPoint::available(Tick now) const noexcept {
@@ -31,7 +48,8 @@ bool SpawnPoint::release(Tick now) noexcept {
 
 bool SpawnPoint::restore(const PointSnapshot& snapshot) noexcept {
     if (snapshot.respawn_delay != state_.respawn_delay) return false;
-    if (snapshot.ready_at && (snapshot.entry || snapshot.ready_at < snapshot.respawn_delay)) return false;
+    // 已开始的冷却沿用释放时的延迟，不能从当前规则推断其截止刻度。
+    if (snapshot.ready_at && snapshot.entry) return false;
     state_ = snapshot;
     return true;
 }
@@ -40,17 +58,50 @@ SpawnPool::SpawnPool(std::uint32_t max_active, std::vector<SpawnEntry> entries, 
     : max_active_(max_active), entries_(std::move(entries)) {
     if (!max_active_ || max_active_ > points.size() || entries_.empty())
         throw std::invalid_argument("invalid spawn pool size");
+    total_weight_ = checked_weight(entries_);
+    if (!total_weight_) throw std::invalid_argument("invalid spawn weight");
     for (const auto& point : points) {
         if (!point.id || !points_.try_emplace(point.id, point.respawn_delay).second)
             throw std::invalid_argument("invalid spawn point");
     }
     std::set<EntryId> ids;
     for (const auto& entry : entries_) {
-        if (!entry.id || !entry.weight || !ids.insert(entry.id).second ||
-            entry.weight > std::numeric_limits<std::uint64_t>::max() - total_weight_)
+        if (!entry.id || !ids.insert(entry.id).second)
             throw std::invalid_argument("invalid spawn entry");
-        total_weight_ += entry.weight;
     }
+}
+
+PoolConfig SpawnPool::config() const {
+    PoolConfig result{max_active_, entries_, {}};
+    result.points.reserve(points_.size());
+    for (const auto& [id, point] : points_) result.points.push_back({id, point.config().respawn_delay});
+    return result;
+}
+
+bool SpawnPool::validate_config(const PoolConfig& config) const {
+    if (!config.max_active || config.max_active > points_.size() ||
+        config.entries.size() != entries_.size() || config.points.size() != points_.size() ||
+        !checked_weight(config.entries)) return false;
+    // 抽取顺序与点号集合在构造后固定。
+    for (std::size_t i = 0; i < entries_.size(); ++i)
+        if (entries_[i].id != config.entries[i].id) return false;
+    std::set<PointId> ids;
+    for (const auto& rule : config.points) {
+        const auto it = points_.find(rule.id);
+        if (it == points_.end() || !ids.insert(rule.id).second ||
+            !it->second.validate_config({rule.respawn_delay})) return false;
+    }
+    return true;
+}
+
+bool SpawnPool::apply_config(PoolConfig config) {
+    if (!validate_config(config)) return false;
+    max_active_ = config.max_active;
+    entries_ = std::move(config.entries);
+    total_weight_ = checked_weight(entries_);
+    for (const auto& rule : config.points)
+        (void)points_.at(rule.id).apply_config({rule.respawn_delay});
+    return true;
 }
 
 std::optional<EntryId> SpawnPool::choose(double sample) const noexcept {
@@ -104,7 +155,8 @@ bool SpawnPool::restore(const PoolSnapshot& snapshot) {
         auto it = restored.find(id);
         if (it == restored.end() || !it->second.restore(state)) return false;
         if (state.entry) {
-            if (!has_entry(state.entry) || active == max_active_) return false;
+            // 下调上限只限制新占用，快照中的占用数可能暂时高于上限。
+            if (!has_entry(state.entry) || active == std::numeric_limits<std::uint32_t>::max()) return false;
             ++active;
         }
     }

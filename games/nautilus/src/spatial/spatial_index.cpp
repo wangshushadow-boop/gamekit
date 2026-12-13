@@ -1,7 +1,9 @@
 #include "nautilus/ecs/systems/spatial_system.hpp"
+#include <stdexcept>
 namespace nautilus {
 void SpatialSystem::rebuild(const ActorWorld& actors,std::span<const nautilus_bush> bushes,std::span<const nautilus_resource> resources){
-    cells_.configure(scheduler_.config().cell_m,scheduler_.config().spatial_index);
+    if(!cells_.apply_config({scheduler_.config().cell_m,scheduler_.config().spatial_index}))
+        throw std::runtime_error("空间网格配置无效");
     cells_.clear(Layer::actor);cells_.clear(Layer::nest);cells_.clear(Layer::bush);cells_.clear(Layer::resource);
     sync_actors(actors);
     for(size_t i=0;i<bushes.size();++i)cells_.put(bushes[i].id,bushes[i].p,Layer::bush,i);

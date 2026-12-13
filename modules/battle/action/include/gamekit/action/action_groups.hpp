@@ -24,16 +24,45 @@ public:
     };
     using Snapshot = std::array<SlotSnapshot, N>;
 
-    bool exclude(std::size_t a, std::size_t b, bool enabled = true) noexcept {
-        if (a >= N || b >= N || a == b) return false;
-        if (enabled) {
-            if (slots_[a].timeline.active() && slots_[b].timeline.active()) return false;
-            conflicts_[a] |= bit(b);
-            conflicts_[b] |= bit(a);
-        } else {
-            conflicts_[a] &= ~bit(b);
-            conflicts_[b] &= ~bit(a);
+    class Config {
+    public:
+        // 在配置副本上成对更新，始终保持对称且无自指。
+        [[nodiscard]] bool exclude(std::size_t a, std::size_t b, bool enabled = true) noexcept {
+            if (a >= N || b >= N || a == b) return false;
+            if (enabled) {
+                conflicts_[a] |= bit(b);
+                conflicts_[b] |= bit(a);
+            } else {
+                conflicts_[a] &= ~bit(b);
+                conflicts_[b] &= ~bit(a);
+            }
+            return true;
         }
+
+        [[nodiscard]] bool excludes(std::size_t a, std::size_t b) const noexcept {
+            return a < N && b < N && (conflicts_[a] & bit(b));
+        }
+
+    private:
+        friend class ActionGroups;
+        std::array<std::uint64_t, N> conflicts_{};
+    };
+
+    [[nodiscard]] Config config() const noexcept { return config_; }
+
+    [[nodiscard]] bool validate_config(const Config& candidate) const noexcept {
+        std::uint64_t occupied = 0;
+        for (std::size_t i = 0; i < N; ++i) {
+            if (!slots_[i].timeline.active()) continue;
+            if (candidate.conflicts_[i] & occupied) return false;
+            occupied |= bit(i);
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool apply_config(Config candidate) noexcept {
+        if (!validate_config(candidate)) return false;
+        config_ = candidate;
         return true;
     }
 
@@ -44,7 +73,7 @@ public:
                                    bool interruptible = false, BufferMode buffer = BufferMode::never) const noexcept {
         if (group >= N) return Admission::reject;
         for (std::size_t i = 0; i < N; ++i) {
-            if ((conflicts_[group] & bit(i)) && slots_[i].timeline.active())
+            if (config_.excludes(group, i) && slots_[i].timeline.active())
                 return policy.decide(tags, Conflict::occupied, buffer);
         }
         auto conflict = Conflict::none;
@@ -138,7 +167,7 @@ public:
             auto& slot = next[i];
             if (!slot.timeline.restore(row.timeline)) return false;
             if (slot.timeline.active()) {
-                if (conflicts_[i] & occupied) return false;
+                if (config_.conflicts_[i] & occupied) return false;
                 occupied |= bit(i);
                 slot.grants = row.grants;
             } else if (row.grants) {
@@ -160,6 +189,6 @@ private:
     static constexpr std::uint64_t bit(std::size_t i) noexcept { return std::uint64_t{1} << i; }
 
     std::array<Slot, N> slots_{};
-    std::array<std::uint64_t, N> conflicts_{};
+    Config config_;
 };
 }

@@ -34,7 +34,10 @@ public:
     }
     const gamekit::action::Timeline& body() const noexcept { return groups_.timeline(0); }
     const gamekit::action::Timeline& equipment() const noexcept { return groups_.timeline(1); }
-    bool configure(GroupRules rules) noexcept { return groups_.exclude(0, 1, rules.body_equipment_exclusive); }
+    bool configure(GroupRules rules) noexcept {
+        auto config=groups_.config();
+        return config.exclude(0,1,rules.body_equipment_exclusive)&&groups_.apply_config(config);
+    }
 
     Admission decide(const ActionRule& rule, gamekit::action::Tags tags, bool interruptible, BufferMode buffer) const noexcept {
         if (!(tags & action_tags::alive) || (tags & action_tags::dead)) return Admission::reject;

@@ -2,6 +2,7 @@
 #include "gamekit/spatial/target_query.hpp"
 #include <array>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 #include <vector>
@@ -49,7 +50,8 @@ int main(){
     grid.put(2,{3,3,3});
     // 同一格内的点仅在粗筛时保留，最近点同距时取较小编号。
     for(bool indexed:{true,false,true}){
-        grid.configure(4,indexed);
+        if(!grid.apply_config({4,indexed})||grid.config().indexed!=indexed)return 22;
+        if(grid.occupied_cells()!=(indexed?2u:0u))return 23;
         if(grid.range_candidates({},1).size()!=3||grid.within({},1).size()!=2)return 1;
         if(grid.box_candidates({},{1,0,0}).size()!=2||grid.bounds({},{1,0,0}).size()!=1)return 2;
         const auto hit=grid.nearest({},1);
@@ -58,15 +60,25 @@ int main(){
     grid.put(2,{.25,0,0});
     const auto moved=grid.nearest({},1);
     if(!moved||moved->id!=2||grid.size()!=3)return 4;
-    try{grid.configure(0,false);return 5;}catch(const std::invalid_argument&){}
-    if(grid.within({},1).size()!=3)return 6;
+    // 极小的正格宽会让已有坐标越界，关闭索引也必须拒绝。
+    for(double width:{0.,-1.,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN(),1e-18}){
+        const Config invalid_grid{width,false};
+        if(grid.validate_config(invalid_grid)||grid.apply_config(invalid_grid))return 5;
+        if(grid.config().width_m!=4||!grid.config().indexed||grid.occupied_cells()!=2||grid.within({},1).size()!=3)return 6;
+    }
 
     SpatialIndex<Layers,int> map{CartesianSpace{},1.};
     map.put(7,{-1,0,0},Group::store,3);
     map.put(9,{},Group::route);
     if(map.within({},1).size()!=1||map.payload(7,Group::store)!=3)return 7;
     map.put(7,{8,0,0},Group::store,4);
-    map.configure(3,false);
+    auto next=map.config();
+    next.width_m=3;
+    next.indexed=false;
+    if(!map.validate_config(next)||map.config().width_m!=1||map.occupied_cells()!=2)return 24;
+    if(!map.apply_config(next)||map.config().width_m!=3||map.occupied_cells()!=0)return 25;
+    const auto store=map.find(7);
+    if(!store||store->cell!=Cell{2,0,0}||map.size(Group::store)!=1)return 26;
     if(!map.within({},1).empty()||map.payload(7,Group::store)!=4)return 8;
     if(map.ids_within({},1,layer(Group::route))!=std::vector<EntityId>{9})return 9;
     try{map.put(100,{},Group::store);return 10;}catch(const std::invalid_argument&){}

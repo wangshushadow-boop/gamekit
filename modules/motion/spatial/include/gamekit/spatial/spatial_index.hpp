@@ -80,12 +80,39 @@ public:
             if(current->second.layer==type)erase(current->first);
         }
     }
-    void configure(double width_m,bool indexed){
-        if(width_m==grid_.width()&&indexed==indexed_)return;
-        SpatialIndex next(space_,width_m,indexed);
-        next.entries_.reserve(entries_.size());
-        for(const auto& [id,e]:entries_)next.put(id,e.position,e.layer,e.payload);
-        *this=std::move(next);
+    [[nodiscard]] Config config()const noexcept{return {grid_.width(),indexed_};}
+    [[nodiscard]] bool validate_config(const Config& next)const {
+        if(next.width_m==grid_.width())return true;
+        try{
+            const detail::CellGrid grid(next.width_m);
+            std::visit([&](const auto& geometry){
+                for(const auto& [id,e]:entries_)grid.locate(geometry.meters(e.position));
+            },space_);
+            return true;
+        }catch(const std::invalid_argument&){return false;}
+    }
+    [[nodiscard]] bool apply_config(Config next){
+        const bool resize=next.width_m!=grid_.width();
+        if(!resize&&next.indexed==indexed_)return true;
+        if(!validate_config(next))return false;
+        // 先准备全部格坐标和新桶，成功后只替换派生数据，保留宿主附加数据。
+        detail::CellGrid grid(next.width_m);
+        std::vector<std::pair<Entry*,Cell>> cells;
+        if(resize)cells.reserve(entries_.size());
+        std::visit([&](const auto& geometry){
+            for(auto& [id,e]:entries_){
+                Cell cell=e.cell;
+                if(resize){
+                    cell=grid.locate(geometry.meters(e.position));
+                    cells.emplace_back(&e,cell);
+                }
+                if(next.indexed)grid.insert(cell,id);
+            }
+        },space_);
+        for(auto [entry,cell]:cells)entry->cell=cell;
+        grid_=std::move(grid);
+        indexed_=next.indexed;
+        return true;
     }
 
     // 粗筛只检查相交的格，允许包含范围外的点。

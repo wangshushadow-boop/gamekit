@@ -20,6 +20,11 @@ struct DefaultLayers {
     static constexpr LayerMask default_mask=layer(Layer::objects);
 };
 
+struct Config {
+    double width_m{};
+    bool indexed{true};
+};
+
 struct Cell {
     std::int64_t x,y,z;
     bool operator==(const Cell&)const noexcept=default;

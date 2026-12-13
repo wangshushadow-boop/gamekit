@@ -21,6 +21,10 @@ public:
     explicit JoltWorld(const WorldConfig& config);
     ~JoltWorld() override;
 
+    [[nodiscard]] WorldConfig config() const override { return config_; }
+    [[nodiscard]] bool validate_config(const WorldConfig&) const override;
+    [[nodiscard]] bool apply_config(WorldConfig) override;
+
     BodyHandle add_mesh(const Mesh&) override;
     BodyHandle add_box(const Box&) override;
     BodyHandle add_cylinder(const Cylinder&) override;

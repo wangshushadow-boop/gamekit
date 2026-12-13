@@ -3,6 +3,7 @@
 #include <limits>
 #include <numbers>
 #include <stdexcept>
+#include <utility>
 
 namespace gamekit::weather {
 namespace {
@@ -18,72 +19,90 @@ double moisture(double position) noexcept {
     return .5 - .5 * std::cos(position * 2 * std::numbers::pi / 8.);
 }
 
-void validate(Climate climate, std::uint32_t hz) {
-    if (!hz || climate.weather.empty() || !std::isfinite(climate.day_length_s) || climate.day_length_s < 1 ||
+bool valid(const Climate& climate) {
+    if (climate.weather.empty() || !std::isfinite(climate.day_length_s) || climate.day_length_s < 1 ||
         !std::isfinite(climate.temperature_max_c - climate.temperature_min_c) ||
         climate.temperature_min_c > climate.temperature_max_c)
-        throw std::invalid_argument("invalid climate or clock");
+        return false;
     for (const auto& r : climate.weather) {
         if (!r.weight || !r.duration_min_s || r.duration_min_s > r.duration_max_s ||
             !std::isfinite(r.wind_mps) || r.wind_mps < 0 ||
             !std::isfinite(r.humidity) || r.humidity < 0 || r.humidity > 1)
-            throw std::invalid_argument("invalid weather rule");
+            return false;
     }
+    return true;
 }
 
-const WeatherRule& select_rule(std::span<const WeatherRule> rules, double wet, std::uint64_t draw) {
+const WeatherRule* select_rule(std::span<const WeatherRule> rules, double wet, std::uint64_t draw) {
     const auto weight = [wet](const WeatherRule& r) {
         return static_cast<std::uint64_t>(r.weight * (1 + 7 * (r.dry ? 1 - wet : wet)));
     };
     std::uint64_t sum = 0;
     for (const auto& r : rules) {
         const auto w = weight(r);
-        if (w > std::numeric_limits<std::uint64_t>::max() - sum)
-            throw std::invalid_argument("weather weight overflow");
+        if (w > std::numeric_limits<std::uint64_t>::max() - sum) return nullptr;
         sum += w;
     }
     auto pick = draw % sum;
     for (const auto& r : rules) {
         const auto w = weight(r);
-        if (pick < w) return r;
+        if (pick < w) return &r;
         pick -= w;
     }
-    throw std::logic_error("invalid weather selection");
+    return nullptr;
 }
 
 } // namespace
 
 WeatherSchedule::WeatherSchedule(Climate climate, std::uint64_t seed, std::uint32_t ticks_per_second)
-    : ticks_per_second_(ticks_per_second), day_length_s_(climate.day_length_s),
-      temperature_min_c_(climate.temperature_min_c), temperature_max_c_(climate.temperature_max_c) {
-    validate(climate, ticks_per_second);
+    : climate_(std::move(climate)), key_(mix(seed)), ticks_per_second_(ticks_per_second) {
+    phase_ = static_cast<double>(mix(key_ ^ 0x5ea50ULL) % 8);
+    day_offset_ = static_cast<double>(mix(key_ ^ 0xa11ceULL) % 10000) / 10000.;
+    if (!ticks_per_second || !build_cycle(climate_, cycle_))
+        throw std::invalid_argument("invalid climate or clock");
     step_s_ = 1. / ticks_per_second;
-    const auto key = mix(seed);
-    phase_ = static_cast<double>(mix(key ^ 0x5ea50ULL) % 8);
-    day_offset_ = static_cast<double>(mix(key ^ 0xa11ceULL) % 10000) / 10000.;
-    for (std::size_t i = 0; i < periods_.size(); ++i) {
+}
+
+bool WeatherSchedule::build_cycle(const Climate& climate, Cycle& cycle) const {
+    if (!valid(climate)) return false;
+    for (std::size_t i = 0; i < cycle.periods.size(); ++i) {
         // 每段取两个固定序号，分别决定类型和持续时间。
-        const auto& r = select_rule(climate.weather, moisture(i + .5 + phase_), mix(key + 2 * i));
-        const auto range = r.duration_max_s - r.duration_min_s + 1;
-        const auto duration = r.duration_min_s + static_cast<std::uint32_t>(mix(key + 2 * i + 1) % range);
-        periods_[i] = {r.type, duration, r.wind_mps, r.humidity};
-        const auto ticks = std::uint64_t(duration) * ticks_per_second;
-        if (ticks > std::numeric_limits<std::uint64_t>::max() - cycle_ticks_)
-            throw std::invalid_argument("weather cycle overflow");
-        cycle_ticks_ += ticks;
+        const auto* r = select_rule(climate.weather, moisture(i + .5 + phase_), mix(key_ + 2 * i));
+        if (!r) return false;
+        const auto range = r->duration_max_s - r->duration_min_s + 1;
+        const auto duration = r->duration_min_s + static_cast<std::uint32_t>(mix(key_ + 2 * i + 1) % range);
+        cycle.periods[i] = {r->type, duration, r->wind_mps, r->humidity};
+        const auto ticks = std::uint64_t(duration) * ticks_per_second_;
+        if (ticks > std::numeric_limits<std::uint64_t>::max() - cycle.ticks) return false;
+        cycle.ticks += ticks;
     }
+    return true;
+}
+
+bool WeatherSchedule::validate_config(const Climate& climate) const {
+    Cycle candidate;
+    return build_cycle(climate, candidate);
+}
+
+bool WeatherSchedule::apply_config(Climate climate) {
+    // 先生成完整周期，权重或总步数溢出时保留原配置和天气表。
+    Cycle candidate;
+    if (!build_cycle(climate, candidate)) return false;
+    climate_ = std::move(climate);
+    cycle_ = candidate;
+    return true;
 }
 
 WeatherFrame WeatherSchedule::at(std::uint64_t tick) const noexcept {
     // 用整数步定位切换边界，段内秒数沿用从周期起点计时的精度。
-    const auto position = tick % cycle_ticks_;
+    const auto position = tick % cycle_.ticks;
     std::uint64_t start_s = 0;
     std::size_t slot = 0;
-    while (position >= (start_s + periods_[slot].duration_s) * ticks_per_second_) {
-        start_s += periods_[slot].duration_s;
+    while (position >= (start_s + cycle_.periods[slot].duration_s) * ticks_per_second_) {
+        start_s += cycle_.periods[slot].duration_s;
         ++slot;
     }
-    const auto& p = periods_[slot];
+    const auto& p = cycle_.periods[slot];
     const auto elapsed_ticks = position - start_s * ticks_per_second_;
     const double elapsed = elapsed_ticks == 0 ? 0. : static_cast<double>(position) * step_s_ - static_cast<double>(start_s);
     double remaining = p.duration_s - elapsed;
@@ -91,9 +110,9 @@ WeatherFrame WeatherSchedule::at(std::uint64_t tick) const noexcept {
         // 超大周期末尾的相邻步可能舍入到同一浮点秒数。
         remaining = static_cast<double>(std::uint64_t(p.duration_s) * ticks_per_second_ - elapsed_ticks) * step_s_;
     }
-    const double day = std::fmod(static_cast<double>(tick) * step_s_ / day_length_s_ + day_offset_, 1.);
+    const double day = std::fmod(static_cast<double>(tick) * step_s_ / climate_.day_length_s + day_offset_, 1.);
     const double warm = .5 + .5 * std::sin((day - .25) * 2 * std::numbers::pi);
-    const double temperature = temperature_min_c_ + (temperature_max_c_ - temperature_min_c_) * warm;
+    const double temperature = climate_.temperature_min_c + (climate_.temperature_max_c - climate_.temperature_min_c) * warm;
     const double wet = moisture(slot + elapsed / p.duration_s + phase_);
     return {temperature, p.wind_mps, p.humidity, remaining, day, p.type, wet};
 }

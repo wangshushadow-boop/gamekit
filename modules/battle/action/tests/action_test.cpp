@@ -28,6 +28,9 @@ void lifecycle() {
     actions.advance(0, .26);
     constexpr std::array<CancelWindow, 2> windows{{{1, 0, .28}, {2, .26, .56}}};
     CHECK(cancel_mask(clock.elapsed(), windows) == 3);
+    constexpr std::array<CancelWindow, 3> revised{{
+        {4, .26, .56}, {8, -.1, .56}, {16, 0, std::numeric_limits<double>::infinity()}}};
+    CHECK(cancel_mask(clock.elapsed(), revised) == 4);
     actions.advance(0, .02);
     CHECK(cancel_mask(clock.elapsed(), windows) == 2);
     CHECK(!actions.finish(0));
@@ -55,7 +58,15 @@ void lifecycle() {
 
 void admission() {
     ActionGroups<Intent, 2> actions;
-    CHECK(actions.exclude(0, 1));
+    auto config = actions.config();
+    CHECK(config.exclude(0, 1) && actions.apply_config(config));
+    constexpr Policy restricted{60, ready, poisoned};
+    constexpr Policy impossible{60, ready, grounded};
+    CHECK(actions.decide(0, attack, ready | poisoned) == Admission::start);
+    CHECK(actions.decide(0, restricted, ready | poisoned) == Admission::reject);
+    CHECK(actions.decide(0, impossible, ready, false, BufferMode::when_blocked) == Admission::reject);
+    CHECK(attack.decide(ready, static_cast<Conflict>(99)) == Admission::reject);
+    CHECK(attack.decide(ready, Conflict::occupied, static_cast<BufferMode>(99)) == Admission::reject);
     CHECK(actions.decide(0, attack, ready) == Admission::start);
     CHECK(actions.start(0, 1, 1, attack, ready));
     CHECK(actions.decide(0, evade, ready) == Admission::reject);
@@ -68,14 +79,39 @@ void admission() {
     CHECK(actions.timeline(0).id() == 1);
 }
 
+void reconfigure() {
+    ActionGroups<Intent, 3> actions;
+    CHECK(actions.start(0, 1, 1, attack, ready, 8));
+    actions.advance(0, .25);
+    CHECK(actions.offer(1, {2, 7}, evade.priority));
+    auto config = actions.config();
+    CHECK(!config.exclude(1, 1) && !config.exclude(1, 3));
+    CHECK(config.exclude(0, 1) && actions.validate_config(config));
+    CHECK(actions.can_start(1, 2, 1, evade, ready));
+    CHECK(actions.apply_config(config));
+    CHECK(actions.config().excludes(1, 0));
+    CHECK(!actions.can_start(1, 2, 1, evade, ready));
+    CHECK(actions.start(2, 3, 2, {}, 0, 16));
+
+    // 同批变更中任意一项与活动组冲突，原有互斥和实例均保留。
+    CHECK(config.exclude(0, 1, false) && config.exclude(2, 0));
+    CHECK(!actions.validate_config(config) && !actions.apply_config(config));
+    CHECK(!actions.can_start(1, 2, 1, evade, ready));
+    CHECK(actions.timeline(0).serial() == 1 && actions.timeline(0).elapsed() == .25);
+    CHECK(actions.granted_tags() == 24 && actions.peek(1) && actions.peek(1)->payload.target == 7);
+    actions.cancel(2);
+    CHECK(actions.apply_config(config));
+    CHECK(!actions.can_start(2, 3, 2, {}, 0));
+    CHECK(actions.start(1, 2, 1, evade, ready));
+}
+
 void snapshots() {
     ActionGroups<Intent, 3> actions, restored;
-    CHECK(!actions.exclude(1, 1) && !actions.exclude(1, 3));
-    CHECK(actions.exclude(0, 1) && restored.exclude(0, 1));
+    auto config = actions.config();
+    CHECK(config.exclude(0, 1) && actions.apply_config(config) && restored.apply_config(config));
     CHECK(actions.start(0, 1, 1, attack, ready, 8));
     CHECK(!actions.start(1, 2, 1, evade, ready));
     CHECK(actions.start(2, 3, 2, {}, 0, 16) && actions.granted_tags() == 24);
-    CHECK(!actions.exclude(2, 0));
     auto point = actions.timeline(0).capture();
     actions.advance(0, .25);
     CHECK(actions.rewind(0, point) && actions.timeline(0).elapsed() == 0);
@@ -116,5 +152,6 @@ int main() {
     CHECK(clock.finish() && !clock.start(1,1) && clock.serial()==last);
     lifecycle();
     admission();
+    reconfigure();
     snapshots();
 }

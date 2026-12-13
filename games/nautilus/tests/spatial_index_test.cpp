@@ -26,8 +26,8 @@ void compare(gamekit::spatial::Space space,double radius){
     }
     // 每轮跨多格搬移，对比全量距离真值，同时检查稳定顺序、无遗漏和无重复。
     for(unsigned step=0;step<160;++step){
-        if(step==60)grid.configure(.25,true);
-        if(step==110)grid.configure(9,false);
+        if(step==60)CHECK(grid.apply_config({.25,true}));
+        if(step==110)CHECK(grid.apply_config({9,false}));
         const auto index=rng()%points.size();
         points[index]=position();grid.put(index+1,points[index],Layer::actor,index);
         const auto p=position();
@@ -86,7 +86,7 @@ int main(){
     CHECK(other.within({2,2,3},1).empty());
     CHECK(grid.erase(id)&&!grid.erase(id)&&!grid.find(id));
     grid.put(7,{1e12,-1e12,0},Layer::actor);
-    grid.configure(.25,true);
+    CHECK(grid.apply_config({.25,true}));
     CHECK(grid.within({1e12,-1e12,0},1).front().id==7);
     bool refused=false;
     try{grid.put(7,{NAN,0,0},Layer::actor);}catch(const std::invalid_argument&){refused=true;}

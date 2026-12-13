@@ -33,6 +33,11 @@ template<class Candidate>
 
 [[nodiscard]] bool fits_capacity(std::uint32_t active, std::uint32_t count, std::uint32_t limit) noexcept;
 
+struct PointConfig {
+    Tick respawn_delay;
+    bool operator==(const PointConfig&) const = default;
+};
+
 struct PointSnapshot {
     Tick respawn_delay;
     EntryId entry = 0;
@@ -43,6 +48,10 @@ struct PointSnapshot {
 class SpawnPoint {
 public:
     explicit SpawnPoint(Tick respawn_delay) : state_{respawn_delay} {}
+    [[nodiscard]] PointConfig config() const noexcept { return {state_.respawn_delay}; }
+    // 任意非负延迟均有效，实际释放时再检查截止刻度是否溢出。
+    [[nodiscard]] bool validate_config(const PointConfig&) const noexcept { return true; }
+    [[nodiscard]] bool apply_config(PointConfig config) noexcept;
     [[nodiscard]] bool available(Tick now) const noexcept;
     [[nodiscard]] bool occupy(EntryId entry, Tick now) noexcept;
     [[nodiscard]] bool release(Tick now) noexcept;
@@ -55,12 +64,20 @@ private:
 struct PointRule {
     PointId id;
     Tick respawn_delay;
+    bool operator==(const PointRule&) const = default;
 };
 
 struct SpawnEntry {
     EntryId id;
     std::uint32_t weight;
     bool operator==(const SpawnEntry&) const = default;
+};
+
+struct PoolConfig {
+    std::uint32_t max_active;
+    std::vector<SpawnEntry> entries;
+    std::vector<PointRule> points;
+    bool operator==(const PoolConfig&) const = default;
 };
 
 struct PoolSnapshot {
@@ -73,6 +90,9 @@ struct PoolSnapshot {
 class SpawnPool {
 public:
     SpawnPool(std::uint32_t max_active, std::vector<SpawnEntry> entries, const std::vector<PointRule>& points);
+    [[nodiscard]] PoolConfig config() const;
+    [[nodiscard]] bool validate_config(const PoolConfig& config) const;
+    [[nodiscard]] bool apply_config(PoolConfig config);
     [[nodiscard]] std::optional<EntryId> choose(double sample) const noexcept;
     [[nodiscard]] bool available(PointId point, Tick now) const noexcept;
     [[nodiscard]] bool occupy(PointId point, EntryId entry, Tick now) noexcept;

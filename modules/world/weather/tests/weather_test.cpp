@@ -22,7 +22,7 @@ int main() {
         {4, 15, 20, 60, 1, .95, false}, {5, 5, 15, 45, 12, .95, false}
     };
     const Climate climate{180, 10, 28, rules};
-    const WeatherSchedule schedule(climate, 43, 50);
+    WeatherSchedule schedule(climate, 43, 50);
     const auto first = schedule.at(0);
     CHECK(first.type == 0 && first.remaining_s == 133 && first.wind_mps == 1 && first.humidity == .45);
     CHECK(first.day_fraction == .2216 && std::abs(first.temperature_c - 17.402527147022727) < 1e-10);
@@ -46,8 +46,23 @@ int main() {
     CHECK(schedule.at(late).remaining_s == schedule.at(late % (2717 * 50)).remaining_s);
     CHECK(schedule.at(0) == first);
 
-    WeatherRule fixed[] = {{42, 1, 1, 1, 0, 0, true}};
-    const Climate simple{1, -5, -5, fixed};
+    auto changed = schedule.config();
+    changed.day_length_s = 90;
+    changed.weather[1].wind_mps = 9;
+    CHECK(schedule.validate_config(changed));
+    CHECK(schedule.config().weather[1].wind_mps == 3 && schedule.at(133 * 50) == rain);
+    CHECK(schedule.apply_config(changed));
+    const auto updated = schedule.at(133 * 50);
+    CHECK(updated.wind_mps == 9 && updated.day_fraction != rain.day_fraction);
+    CHECK(updated == WeatherSchedule(changed, 43, 50).at(133 * 50));
+    changed.weather[1].humidity = 2;
+    CHECK(!schedule.validate_config(changed) && !schedule.apply_config(changed));
+    CHECK(schedule.config().weather[1].humidity == .85 && schedule.at(133 * 50) == updated);
+    CHECK(schedule.apply_config(climate) && schedule.at(late) == rebuilt.at(late));
+
+    WeatherRule fixed_rule[] = {{42, 1, 1, 1, 0, 0, true}};
+    Climate simple{1, -5, -5, fixed_rule};
+    auto& fixed = simple.weather;
     const WeatherSchedule single(simple, 0, 49);
     CHECK(single.at(49).type == 42 && single.at(49).remaining_s == 1 && single.at(49).temperature_c == -5);
     CHECK(rejected(simple, 0) && rejected({1, 0, 1, {}}));
@@ -68,4 +83,8 @@ int main() {
     constexpr auto max = std::numeric_limits<std::uint32_t>::max();
     fixed[0] = {42, 1, max, max, 0, 1, true};
     CHECK(rejected(simple, max));
+    WeatherSchedule fast(climate, 43, max);
+    const auto prior = fast.at(late);
+    CHECK(!fast.validate_config(simple) && !fast.apply_config(simple));
+    CHECK(fast.at(late) == prior && fast.config().weather.size() == 4);
 }

@@ -38,9 +38,16 @@ int main() {
     constexpr auto last = std::numeric_limits<Tick>::max();
     CHECK(!point.release(last - 4) && point.capture() == busy);
     CHECK(point.release(last - 5) && !point.available(last - 1) && point.available(last));
-    CHECK(!point.restore({5, 1, 4}) && !point.restore({5, 0, 2}) && !point.restore({4, 0, 0}));
+    CHECK(!point.restore({5, 1, 4}) && !point.restore({4, 0, 0}));
     CHECK(point.capture().ready_at == last && point.restore(busy));
     CHECK(point.release(0) && !point.occupy(11, 4) && point.occupy(11, 5));
+    CHECK(point.release(5));
+    auto delay = point.config();
+    delay.respawn_delay = 20;
+    CHECK(point.validate_config(delay) && point.config().respawn_delay == 5);
+    CHECK(point.apply_config(delay) && point.config() == delay);
+    CHECK(point.restore(point.capture()) && !point.available(9) && point.occupy(11, 10));
+    CHECK(point.release(10) && !point.available(29) && point.available(30));
 
     const std::vector<SpawnEntry> entries{{11, 1}, {12, 3}};
     const std::vector<PointRule> points{{1, 5}, {2, 0}, {3, 7}};
@@ -88,7 +95,42 @@ int main() {
     bad.points.at(2).entry = 999;
     CHECK(rejected(bad));
     bad = saved;
-    bad.points.at(1) = {5, 12, 0};
-    bad.points.at(3).entry = 12;
+    bad.points.at(1).entry = 12;
     CHECK(rejected(bad));
+
+    CHECK(a.occupy(3, 12, 14));
+    auto rules = a.config();
+    rules.max_active = 1;
+    rules.entries[0].weight = 3;
+    rules.points[0].respawn_delay = 20;
+    rules.points[1].respawn_delay = 2;
+    const auto before = a.capture();
+    CHECK(a.validate_config(rules) && a.capture() == before && a.choose(.25) == 12);
+    const auto invalid_update = [&](const PoolConfig& update) {
+        return !a.validate_config(update) && !a.apply_config(update) && a.capture() == before &&
+               a.active() == 2 && a.choose(.25) == 12;
+    };
+    auto wrong = rules;
+    wrong.max_active = 4;
+    CHECK(invalid_update(wrong));
+    wrong = rules;
+    wrong.entries[1].weight = 0;
+    CHECK(invalid_update(wrong));
+    wrong = rules;
+    wrong.entries[0].id = 99;
+    CHECK(invalid_update(wrong));
+    wrong = rules;
+    wrong.points[2].id = 1;
+    CHECK(invalid_update(wrong));
+
+    CHECK(a.apply_config(rules) && a.config() == rules);
+    CHECK(a.choose(.25) == 11 && a.choose(.5) == 12);
+    CHECK(a.active() == 2 && !a.available(1, 15) && !a.occupy(1, 11, 15));
+    const auto tuned = a.capture();
+    CHECK(tuned.points.at(1).ready_at == 15 && b.apply_config(rules));
+    CHECK(b.restore(tuned) && b.capture() == tuned && b.active() == 2);
+    CHECK(b.release(2, 15) && !b.available(1, 15));
+    CHECK(b.release(3, 15) && !b.available(2, 16) && b.available(2, 17));
+    CHECK(b.occupy(1, 11, 17) && b.release(1, 17));
+    CHECK(!b.available(1, 36) && b.available(1, 37));
 }

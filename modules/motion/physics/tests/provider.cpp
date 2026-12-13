@@ -1,4 +1,5 @@
 #include "gamekit/physics/world.hpp"
+#include <cmath>
 #include <stdexcept>
 
 namespace gamekit::physics {
@@ -9,6 +10,7 @@ class LinearWorld final : public World {
         BodyHandle id;
         BodyState body;
     };
+    WorldConfig config_;
     BodyHandle id_;
     BodyState body_{};
 
@@ -18,6 +20,21 @@ class LinearWorld final : public World {
     [[noreturn]] static void unsupported() { throw std::logic_error("outside linear test scene"); }
 
 public:
+    explicit LinearWorld(const WorldConfig& config) : config_(config) {
+        if (!validate_config(config)) throw std::invalid_argument("invalid linear world config");
+    }
+    [[nodiscard]] WorldConfig config() const override { return config_; }
+    [[nodiscard]] bool validate_config(const WorldConfig& config) const override {
+        const auto valid = [](double value) { return std::isfinite(value) && value >= 0; };
+        return config.body_capacity && config.body_capacity == config_.body_capacity &&
+               valid(config.step_height_m) && valid(config.ground_snap_m) && valid(config.support_tolerance_m);
+    }
+    [[nodiscard]] bool apply_config(WorldConfig config) override {
+        if (!validate_config(config)) return false;
+        config_ = config;
+        return true;
+    }
+
     std::unique_ptr<const Snapshot> capture() const override {
         check(id_);
         auto state = std::make_unique<Saved>();
@@ -58,5 +75,5 @@ public:
 };
 }
 
-std::unique_ptr<World> make_world(const WorldConfig&) { return std::make_unique<LinearWorld>(); }
+std::unique_ptr<World> make_world(const WorldConfig& config) { return std::make_unique<LinearWorld>(config); }
 }

@@ -7,8 +7,10 @@ using namespace gamekit::action;
 
 int main() {
     std::vector<ActionGroups<unsigned, 2>> actors(10000);
+    auto config = actors.front().config();
+    if (!config.exclude(0, 1)) return 1;
     for (auto& actions : actors)
-        if (!actions.exclude(0, 1)) return 1;
+        if (!actions.apply_config(config)) return 1;
 
     const auto start = std::chrono::steady_clock::now();
     std::uint64_t completed = 0;

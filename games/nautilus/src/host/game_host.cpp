@@ -78,7 +78,8 @@ void GameHost::apply_rules(const std::filesystem::path& root,const std::string& 
         scenes_.for_each_active([&](uint64_t id){
             auto& scene=runtime(id);
             auto& cells=prepared.emplace_back(&scene,scene.cells_).second;
-            cells.configure(config.cell_m,config.spatial_index);
+            if(!cells.apply_config({config.cell_m,config.spatial_index}))
+                throw std::runtime_error("空间网格配置与当前场景不相容");
         });
         for(auto& [scene,cells]:prepared){
             scene->cells_=std::move(cells);

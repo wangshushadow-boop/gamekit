@@ -8,7 +8,9 @@ int main() {
     constexpr Tags ready = 1;
     constexpr Policy rule{50, ready, 0};
     ActionGroups<ActionId, 2> actions;
-    if (!actions.exclude(body, equipment) || !actions.start(body, 1, .25, rule, ready)) return 1;
+    auto config = actions.config();
+    if (!config.exclude(body, equipment) || !actions.apply_config(config)) return 1;
+    if (!actions.start(body, 1, .25, rule, ready)) return 1;
 
     const auto decision = actions.decide(equipment, rule, ready, false, BufferMode::on_conflict);
     if (decision != Admission::buffer || !actions.offer(equipment, 2, rule.priority)) return 1;

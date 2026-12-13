@@ -23,6 +23,11 @@ public:
     World(const World&) = delete;
     World& operator=(const World&) = delete;
 
+    // 容量在创建时固定。调参从下一次扫掠或模拟起生效，快照只回滚物理状态。
+    [[nodiscard]] virtual WorldConfig config() const = 0;
+    [[nodiscard]] virtual bool validate_config(const WorldConfig&) const = 0;
+    [[nodiscard]] virtual bool apply_config(WorldConfig) = 0;
+
     virtual BodyHandle add_mesh(const Mesh&) = 0;
     virtual BodyHandle add_box(const Box&) = 0;
     virtual BodyHandle add_cylinder(const Cylinder&) = 0;

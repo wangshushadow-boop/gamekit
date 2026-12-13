@@ -29,6 +29,19 @@ int main(){
     auto saved=a->capture();
     const auto initial=a->support(actor);
     CHECK(initial);
+    // 同一脚底间隙在缩短贴地距离后不再吸附，另一世界和已有快照不受影响。
+    const CharacterMove walk{{-2,.15,0},up,{.3,1.8},{},.02,true};
+    auto tuned=a->config();
+    tuned.ground_snap_m=.04;
+    CHECK(a->validate_config(tuned)&&a->move_character(walk).grounded);
+    CHECK(a->apply_config(tuned)&&!a->move_character(walk).grounded);
+    CHECK(b->move_character(walk).grounded);
+    for(const auto invalid:{WorldConfig{64},WorldConfig{32,-1},WorldConfig{32,.22,NAN},
+                           WorldConfig{32,.22,.25,INFINITY}}){
+        CHECK(!a->validate_config(invalid)&&!a->apply_config(invalid));
+        CHECK(a->config().body_capacity==32&&a->config().ground_snap_m==.04);
+        CHECK(a->body_state(id).position.x==before.position.x&&a->support(actor));
+    }
     CHECK(!b->restore(*saved)&&b->body_state(other).position.x==0);
     for(int i=0;i<10;++i)a->simulate(.02,2);
     auto after=a->body_state(id);
@@ -36,6 +49,7 @@ int main(){
     a->set_character_up(actor,{1,0,0});
     a->set_velocity(id,{5,1,0});
     CHECK(a->restore(*saved));
+    CHECK(a->config().ground_snap_m==.04);
     const auto recovered=a->support(actor);
     CHECK(recovered&&recovered->body==initial->body);
     CHECK(a->body_state(id).position.x==before.position.x&&a->body_state(id).velocity.x==before.velocity.x);
