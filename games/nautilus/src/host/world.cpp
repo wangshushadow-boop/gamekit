@@ -89,7 +89,9 @@ bool GameHost::mount_instance(uint64_t scene,InstanceMount mount){
     });
 }
 bool GameHost::unmount_instance(uint64_t id){
-    if(!directory_.mounts().contains(id)||services_->vehicles_.at({directory_.mounts().at(id).universe_id,id}))return false;
+    if(!directory_.mounts().contains(id)||
+       services_->space_travel_.references({directory_.mounts().at(id).universe_id,id})||
+       services_->vehicles_.at({directory_.mounts().at(id).universe_id,id}))return false;
     if(scenes_.active(id)&&!deactivate_instance(id))return false;
     std::erase_if(locations_,[&](const auto& row){return row.second.address.instance_id==id;});
     return directory_.unmount(id);

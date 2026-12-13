@@ -238,6 +238,14 @@ private:
     bool insert_resident(CharacterState& state,const std::optional<SurfacePose>& placement,ControllerKind kind);
     const ActorRuntime* controlled_actor(uint64_t session)const noexcept;
     std::vector<size_t> online_slots_;
+    friend class WorldServices;
+    struct Ground {
+        std::vector<nautilus_terrain_sample> samples;
+        MovementSystem::PlayerMotion motion;
+    };
+    MovementSystem::PlayerMotion ground_motion(std::span<const nautilus_terrain_sample>,size_t capacity);
+    Ground prepare_ground(std::vector<nautilus_terrain_sample> samples);
+    void publish_ground(Ground&& ground)noexcept;
     size_t physics_actor_capacity_=0;
     uint64_t physics_scene_revision_=0;
     uint64_t last_session_=0,local_session_=0; // 本地表现选择，不参与权威身份与玩法判定

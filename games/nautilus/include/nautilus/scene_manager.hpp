@@ -16,6 +16,7 @@ public:
         :root_(root),documents_(documents),directory_(directory),rules_(rules),tick_(tick),ids_(std::move(ids)),entities_(std::move(entities)),drops_(drops),composer_(rules.config().types){}
     SceneManager(const SceneManager&)=delete;
     SceneManager& operator=(const SceneManager&)=delete;
+    void on_surface_activation(std::function<void(SurfaceScene&)> apply){apply_ground_=std::move(apply);}
     bool activate(InstanceAddress address);
     bool deactivate(uint64_t id);
     void sleep_if_idle(uint64_t id);
@@ -55,6 +56,7 @@ public:
     }
     nautilus_weather_state weather(const PlanetRecord& planet)const noexcept{return composer_.weather(planet,tick_);}
 private:
+    std::function<void(SurfaceScene&)> apply_ground_;
     friend class GameHost;
     using TransferPlan=business::simulation::scene_travel::TransferPlan;
     std::optional<std::vector<InstanceBinding>> commit_transfer(const TransferPlan&);

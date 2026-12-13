@@ -1,7 +1,7 @@
 #include "nautilus/ecs/systems/quest_system.hpp"
+#include "nautilus/business/expedition/quests.hpp"
 #include "nautilus/ecs/systems/inventory_system.hpp"
 #include "nautilus/rules/config_document.hpp"
-#include <random>
 #include <stdexcept>
 
 namespace nautilus {
@@ -57,17 +57,7 @@ QuestSystem QuestSystem::load(const std::filesystem::path& root,const InventoryS
 }
 
 QuestReward QuestSystem::LootTable::roll(uint64_t character,const std::string& quest_id)const{
-    // 角色和任务决定样本，不受场景顺序或其他角色抽取次数影响。
-    std::vector<uint32_t> seed(quest_id.begin(),quest_id.end());
-    seed.push_back(static_cast<uint32_t>(character));
-    seed.push_back(static_cast<uint32_t>(character>>32));
-    std::seed_seq sequence(seed.begin(),seed.end());
-    std::mt19937_64 rng(sequence);
-    const double sample[]={static_cast<double>(rng()>>11)*0x1.0p-53};
-    const auto drops=gamekit::loot::roll(table,sample);
-    if(!drops||drops->size()!=1)throw std::logic_error("任务掉落数量异常");
-    const auto [id,quantity]=*drops->begin();
-    return {items.at(id-1),quantity};
+    return business::expedition::quests::roll_reward(character,quest_id,table,items);
 }
 
 bool QuestSystem::valid(const QuestRewards& rewards,const InventorySystem& inventory)const{

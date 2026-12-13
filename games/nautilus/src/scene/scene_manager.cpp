@@ -20,6 +20,7 @@ bool SceneManager::activate(InstanceAddress address){
     if(scenes_.contains(address.instance_id))return true;
     auto next=build_scene(address.instance_id);
     if(!next)return false;
+    if(apply_ground_&&next->kind()==SceneKind::surface)apply_ground_(static_cast<SurfaceScene&>(*next));
     // 休眠只保留权威状态，激活前按唯一归属重建掉落物的空间条目。
     for(const auto& [id,data]:drops_){
         const auto owner=entities_->lookup(id);

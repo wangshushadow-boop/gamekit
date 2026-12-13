@@ -107,9 +107,12 @@ void GameHost::record_changes(InstanceAddress address,std::vector<AssetChange> e
     // 工作线程交回场景后再把已确认的采集按星球归档。
     if(runtime(address.instance_id).kind()==SceneKind::surface){
         const auto planet=directory_.mounts().at(address.instance_id).planet_id;
-        for(const auto& observation:surface_scene(address.instance_id).take_surveys())
-            if(!services_->exploration_.survey(observation.character,planet,observation.discovery))
-                throw std::logic_error("无效的采集发现记录");
+        for(const auto& row:surface_scene(address.instance_id).take_surveys()){
+            if(services_->exploration_.find(row.character,planet,row.discovery))continue;
+            const auto fact=services_->exploration_.survey(row.character,planet,row.discovery);
+            if(!fact)throw std::logic_error("无效的采集发现记录");
+            services_->quests_.apply_fact(*fact);
+        }
     }
     for(auto& [character,scope,request]:entries){
         if(residence(character)!=address)throw std::logic_error("非驻留场景提交角色资产");

@@ -42,6 +42,7 @@ public:
     double height(Vec3 p)const noexcept;
     uint32_t surface(Vec3 p)const noexcept;
 private:
+    friend class SurfaceScene;
     uint32_t type_id_,style_,seed_;
     double radius_;
     EcosystemProfile ecosystem_;
