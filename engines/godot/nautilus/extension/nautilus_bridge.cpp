@@ -96,6 +96,7 @@ protected:
         ClassDB::bind_method(D_METHOD("motion_scene_actor_step"),&NautilusBridge::motion_scene_actor_step);
         ClassDB::bind_method(D_METHOD("capture_actor_simulation"),&NautilusBridge::capture_actor_simulation);
         ClassDB::bind_static_method("NautilusBridge",D_METHOD("motion_step_seconds"),&nautilus_motion_step_seconds);
+        ClassDB::bind_static_method("NautilusBridge",D_METHOD("cartesian_step","kind","speed_mps","motion","facing","pose"),&NautilusBridge::cartesian_step);
         ClassDB::bind_method(D_METHOD("gear_info","id"), &NautilusBridge::gear);
         ClassDB::bind_method(D_METHOD("battle_geometry","yaml"),&NautilusBridge::battle_geometry);
         ClassDB::bind_method(D_METHOD("enable_planet_physics"), &NautilusBridge::enable_planet_physics);
@@ -145,6 +146,15 @@ public:
     // 仅做网络数据与 C ABI 类型转换；不执行动作准入或运动积分。
     static nautilus_vec3 motion_vector(Vector3 v){return {v.x,v.y,v.z};}
     static nautilus_vec3 motion_array(const Array& a){return {double(a[0]),double(a[1]),double(a[2])};}
+    // 局部坐标可远大于单精度有效范围。回放保留双精度位姿，渲染时才转 Vector3。
+    static PackedFloat64Array cartesian_step(int64_t kind,double speed,Vector3 motion,Vector3 facing,PackedFloat64Array pose){
+        if(kind<0||kind>UINT32_MAX||pose.size()!=6)return {};
+        nautilus_vec3 p{pose[0],pose[1],pose[2]},f{pose[3],pose[4],pose[5]};
+        if(nautilus_cartesian_step(uint32_t(kind),speed,motion_vector(motion),motion_vector(facing),&p,&f)!=NAUTILUS_OK)return {};
+        pose.set(0,p.x);pose.set(1,p.y);pose.set(2,p.z);
+        pose.set(3,f.x);pose.set(4,f.y);pose.set(5,f.z);
+        return pose;
+    }
     static bool read_obstacles(const Array& rows,std::vector<nautilus_motion_obstacle>& out,int columns){
         const bool building=columns==5;
         out.reserve(rows.size());

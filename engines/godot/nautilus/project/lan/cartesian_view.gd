@@ -5,6 +5,7 @@ var camera:=Camera3D.new()
 var grid:=Node3D.new()
 var actors:Dictionary={}
 var targets:Dictionary={}
+var timeline:=preload("cartesian_timeline.gd").new()
 
 func build(kind:int)->void:
 	add_child(camera)
@@ -33,7 +34,15 @@ func shape(parent:Node3D,mesh:Mesh,color:Color)->MeshInstance3D:
 	parent.add_child(node)
 	return node
 
-func sync(packet:Dictionary)->void:
+func sync(packet:Dictionary,now:float)->bool:
+	var local:Array=[]
+	var seen:={}
+	for row in packet.residents:
+		if not row is Array or row.size()!=3 or not row[1] is Array or not row[2] is Array:return false
+		if row[1].size()!=3 or row[2].size()!=3 or seen.has(int(row[0])):return false
+		seen[int(row[0])]=true
+		if int(row[0])==int(packet.self):local=row
+	if local.is_empty() or not timeline.confirm(packet,local,now):return false
 	targets.clear()
 	for row in packet.residents:
 		var id:=int(row[0])
@@ -57,13 +66,17 @@ func sync(packet:Dictionary)->void:
 		if not targets.has(id):
 			actors[id].queue_free()
 			actors.erase(id)
+	return true
 
-func follow(id:int,dt:float)->void:
-	if not actors.has(id):return
+func follow(id:int,dt:float,now:float)->bool:
+	if not actors.has(id) or not timeline.advance(now):return false
 	for key in actors:
 		var node:Node3D=actors[key]
-		node.position=node.position.lerp(targets[key],1.-exp(-22.*dt))
+		# 本机只使用原生预测和显示偏移，远端沿用权威位置插值。
+		if key==id:node.position=timeline.position()+timeline.offset
+		else:node.position=node.position.lerp(targets[key],1.-exp(-22.*dt))
 	var center:Vector3=actors[id].position
 	grid.position=Vector3(floor(center.x/8.)*8.,floor(center.y/4.)*4.,floor(center.z/8.)*8.)
 	camera.position=center+Vector3(0,10,11)
 	camera.look_at(center)
+	return true

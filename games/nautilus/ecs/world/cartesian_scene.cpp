@@ -5,6 +5,12 @@
 
 namespace nautilus {
 namespace {
+bool valid_directions(SceneKind kind,Vec3 movement,Vec3 facing)noexcept{
+    const bool plane=kind==SceneKind::interior||kind==SceneKind::dungeon;
+    return (kind==SceneKind::space||(plane&&movement.y==0))&&
+        valid_input_direction(movement)&&valid_input_direction(facing);
+}
+
 // 非地表实例共享驻留、控制、存档和固定步。只接受基础平移，不虚构地表战斗结果。
 class CartesianScene final:public SceneRuntime {
     struct Resident : gamekit::actor::Runtime {
@@ -29,12 +35,13 @@ class CartesianScene final:public SceneRuntime {
 public:
     CartesianScene(SceneKind kind,const std::filesystem::path& root,const Config& config,ItemIds ids)
         :SceneRuntime(kind,root,config,std::move(ids)),speed_(config.sprint_speed){}
-private:
-    uint64_t tick()const noexcept override{return tick_;}
-    uint64_t movement_ack(uint64_t session)const override{
-        if(const auto* actor=residents_.find_by_session(session))return actor->ack;
+    CartesianControl control(uint64_t session)const{
+        if(const auto* actor=residents_.find_by_session(session))return {actor->ack,speed_,actor->movement};
         throw std::logic_error("实例会话不存在");
     }
+private:
+    uint64_t tick()const noexcept override{return tick_;}
+    uint64_t movement_ack(uint64_t session)const override{return control(session).ack;}
     bool has_residents()const noexcept override{return residents_.size()!=0;}
     InstanceData active_data()const override{return {};}
     InstanceData capture_data(uint64_t)const override{return {};}
@@ -113,16 +120,31 @@ private:
         tick_+=frame.steps;
         for(auto& r:residents_){
             auto next=r.pose;
-            // 保留连续输入，调速后下一步即可使用新速度。
-            const auto step=gamekit::movement::integrate(scale(r.movement,speed_),{},motion_step_s*frame.steps);
-            next.position=gamekit::math::add(next.position,step.delta);
-            if(next.valid()){
-                cells_.put(r.id,next.position,Layer::actor);
-                r.pose=next;
-            }
+            // 朝向已在收取输入时更新。追帧也逐步积分，保留与预测一致的舍入和边界判定。
+            for(uint32_t i=0;i<frame.steps;++i)
+                if(step_cartesian(kind(),speed_,r.movement,{},next)!=NAUTILUS_OK)break;
+            cells_.put(r.id,next.position,Layer::actor);
+            r.pose=next;
         }
     }
 };
+}
+int32_t validate_cartesian_move(SceneKind kind,const input::Move& move)noexcept{
+    if(!move.continuous||move.action||move.flags||move.target)return NAUTILUS_DENIED;
+    if(!move.serial||!valid_directions(kind,move.movement,move.facing))return NAUTILUS_INVALID_ARGUMENT;
+    return NAUTILUS_OK;
+}
+nautilus_error step_cartesian(SceneKind kind,double speed_mps,Vec3 movement,Vec3 facing,CartesianPose& pose)noexcept{
+    if(!std::isfinite(speed_mps)||speed_mps<0||!pose.valid()||!valid_directions(kind,movement,facing))
+        return NAUTILUS_INVALID_ARGUMENT;
+    const auto step=gamekit::movement::integrate(scale(movement,speed_mps),{},motion_step_s);
+    if(valid_unit(facing))pose.forward=facing;
+    const CartesianPose next{add(pose.position,step.delta),pose.forward};
+    if(next.valid())pose=next;
+    return NAUTILUS_OK;
+}
+CartesianControl cartesian_control(const SceneRuntime& scene,uint64_t session){
+    return dynamic_cast<const CartesianScene&>(scene).control(session);
 }
 std::unique_ptr<SceneRuntime> make_cartesian_scene(SceneKind kind,const std::filesystem::path& root,ItemIds ids){
     return std::make_unique<CartesianScene>(kind,root,load_game_config(root),std::move(ids));

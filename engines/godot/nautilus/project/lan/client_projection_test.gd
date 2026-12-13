@@ -59,15 +59,21 @@ func check_cartesian_rules(client)->bool:
 	var render:Dictionary=client.view.render_config.duplicate()
 	render.pool_limit=37
 	var packet:={"epoch":1,"world_id":1,"instance_id":2,"scene_kind":1,"routes":[],"destinations":[],
-		"asset_commands":[],"world_asset_actions":[],"online_count":1,"result":0,"residents":[],
+		"asset_commands":[],"world_asset_actions":[],"online_count":1,"result":0,"residents":[[42,[1.,2.,3.],[0.,0.,-1.]]],
+		"tick":30,"ack":0,"reliable_ack":0,"self":42,"player_id":11,"universe_id":1,
+		"cartesian_speed_mps":5.,"cartesian_movement":[0.,0.,0.],
 		"rules_revision":7,"live_rules":{"render_performance.yaml":JSON.stringify(render).to_utf8_buffer().hex_encode()}}
 	client.deadline=1
 	client.profile_path="user://nautilus-cartesian-test"
 	client.receive(packet)
 	if not client.local_space or client.view.arrow_pool.limit!=37 or not client.client_rules.rebuild:return false
+	packet=packet.duplicate(true)
+	packet.tick=32
 	packet.rules_revision=8
 	packet.live_rules={"input_behavior.yaml":JSON.stringify(behavior).to_utf8_buffer().hex_encode()}
 	client.receive(packet)
+	packet=packet.duplicate(true)
+	packet.tick=34
 	packet.erase("live_rules")
 	client.receive(packet)
 	if client.view.lock_range_m!=26 or not client.client_rules.rebuild or client.frame.rules.revision!=8:return false

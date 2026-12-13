@@ -133,6 +133,10 @@ NAUTILUS_API nautilus_error nautilus_motion_scene_actor_results(nautilus_motion_
 /* 无 Jolt 的原生构建明确返回 NAUTILUS_DENIED，不启用第二套预测规则。 */
 NAUTILUS_API uint32_t nautilus_motion_available(void);
 NAUTILUS_API double nautilus_motion_step_seconds(void);
+/* 局部米制坐标推进一个固定步。kind 为太空 1、室内 2、副本 3，后两者禁止纵向移动。
+ * facing 为零时保留原朝向。越界时仅更新朝向。position 和 forward 为独立的输入输出，失败时均不变。 */
+NAUTILUS_API nautilus_error nautilus_cartesian_step(uint32_t kind,double speed_mps,
+    nautilus_vec3 movement,nautilus_vec3 facing,nautilus_vec3* position,nautilus_vec3* forward);
 /* 地形按固定经纬网格传入，形状单位为米。重力和体型统一由对应版本的规则提供。场景和所有输入数据由调用者独立维护。 */
 NAUTILUS_API nautilus_error nautilus_motion_scene_create(double radius,
     const nautilus_terrain_sample* terrain,uint32_t terrain_count,

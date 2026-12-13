@@ -275,7 +275,11 @@ func send(kind:String,args:String,continuous:bool=false)->void:
 		pending.clear()
 	sequence+=1
 	if kind=="X":
-		frame.cancel_prediction(sequence)
+		if local_space:
+			if not local_space.timeline.input(sequence,Vector3.ZERO,frame.clock()):
+				stop("局部空间停止输入失败")
+				return
+		else:frame.cancel_prediction(sequence)
 	if kind=="S":frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,frame.timeline.held_flags,0,0,int(args))
 	if not peer.send(latest,sequence,kind,args,0,continuous):stop("发送失败，请重连")
 
@@ -452,6 +456,7 @@ func receive(packet:Dictionary)->void:
 		player_hud.panel.hide()
 		release_mouse()
 		motion_channel.clear_tracks()
+		next_input=0
 		frame.terrain.clear()
 		for marker in markers.values():marker.queue_free()
 		markers.clear()
@@ -501,8 +506,10 @@ func receive(packet:Dictionary)->void:
 			next_debug_info=0
 		if not frame.rules.changed.is_empty():print("[开发] 已应用配置版本 ",int(packet.rules_revision))
 	if local_space:
+		if not local_space.sync(packet,frame.clock()):
+			stop("局部空间快照与本机模拟不一致")
+			return
 		latest=packet
-		local_space.sync(packet)
 		status.text="%s %d · %d 人 · WASD 移动"%[SPACE_NAMES[int(packet.scene_kind)],int(packet.instance_id),int(packet.online_count)]
 		if int(packet.scene_kind)==1:status.text+=" · 空格上升 Ctrl 下降"
 		if int(packet.result)!=0:status.text+=" · 操作未完成"
@@ -594,9 +601,15 @@ func _process(dt:float)->void:
 			var y:=0
 			if int(latest.scene_kind)==1:y=int(Input.is_key_pressed(KEY_SPACE))-int(Input.is_key_pressed(KEY_CTRL))
 			var direction:=Vector3(int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),y,int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W))).normalized()
-			send("I","%.8f %.8f %.8f 0 0 -1 0 0 0"%[direction.x,direction.y,direction.z],true)
+			var axes:="%.9f %.9f %.9f"%[direction.x,direction.y,direction.z]
+			send("I",axes+" "+axes+" 0 0 0",true)
+			if not local_space:return
+			if not local_space.timeline.input(sequence,direction,frame.clock()):
+				stop("局部空间移动输入失败")
+				return
 			next_input=now+40
-		if local_space:local_space.follow(int(latest["self"]),dt)
+		if not local_space.follow(int(latest.self),dt,frame.clock()):
+			stop("局部空间预测失败")
 		return
 	if now>=next_input or not pending.is_empty():
 		flush_controls()

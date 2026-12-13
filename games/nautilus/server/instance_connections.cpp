@@ -1,4 +1,5 @@
 #include "instance_connections.hpp"
+#include "nautilus/ecs/world/cartesian_scene.hpp"
 #include "live_rules.hpp"
 #include "protocol.hpp"
 
@@ -92,7 +93,10 @@ void send_cartesian(const GameHost& world,const SceneRuntime& scene,const std::v
             out.field("self",self);
             out.field("seat",p.player.owner?1:2);
             out.field("tick",scene.tick());
-            out.field("ack",scene.movement_ack(p.player.binding.session));
+            const auto control=cartesian_control(scene,p.player.binding.session);
+            out.field("ack",control.ack);
+            out.field("cartesian_speed_mps",control.speed_mps);
+            out.field("cartesian_movement",control.movement);
             out.field("result",p.player.result);
             out.field("online_count",online.size());
             out.rows("players",rows,[&](const auto& row){out.value(row.id);});

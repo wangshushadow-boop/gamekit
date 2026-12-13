@@ -3,12 +3,6 @@
 #include <type_traits>
 
 namespace nautilus {
-int32_t validate_cartesian_move(SceneKind kind,const input::Move& move) noexcept{
-    if(!move.continuous||move.action||move.flags||move.target)return NAUTILUS_DENIED;
-    if(!move.serial||!valid_input_direction(move.movement)||!valid_input_direction(move.facing)||
-       (kind!=SceneKind::space&&move.movement.y!=0))return NAUTILUS_INVALID_ARGUMENT;
-    return NAUTILUS_OK;
-}
 bool SceneRuntime::post(SceneMessage message){
     // 只有无资产副作用的连续输入可以延迟。队列满时给调用方施加背压。
     const auto* command=std::get_if<input::Command>(&message.body);
