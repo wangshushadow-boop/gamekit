@@ -194,6 +194,7 @@ func clear_space()->void:
 	for marker in markers.values():marker.queue_free()
 	markers.clear()
 	planets.clear()
+	menu.operations.plot.update_ground({},[])
 	frame.reset_surface()
 	view.feedback.reset()
 	view.enemy_hits.reset()
@@ -524,7 +525,8 @@ func receive(packet:Dictionary)->bool:
 		menu.facilities.refresh_build_catalog(packet.map.build_catalog)
 	var state:Dictionary=frame.state
 	# 同一分线内改地也会刷新地形；保持相机，避免画面仍沿用旧地表。
-	if baseline or client_rules.rebuild or int(state.collision_revision)!=previous_collision:
+	var rebuilt:bool=baseline or client_rules.rebuild or int(state.collision_revision)!=previous_collision
+	if rebuilt:
 		view.show()
 		player_hud.show()
 		if player_hud.figures.is_empty() or client_rules.rebuild:player_hud.setup_preview(view.art)
@@ -534,6 +536,11 @@ func receive(packet:Dictionary)->bool:
 		if refresh_chart:view.refresh_stars(state,planets)
 		if not packet.entered.is_empty() or not packet.left.is_empty():
 			view.sync_roster(previous,state.actors)
+	if rebuilt or packet.has("sites"):
+		if not view.surface.sync_sites(state,frame.terrain):
+			stop("经营建筑与本地外观目录不一致")
+			return false
+		menu.operations.plot.update_ground(frame.terrain,state.sites)
 	if player_hud.panel.visible and (latest.is_empty() or latest.items!=packet.items or latest.bag_names!=packet.bag_names):
 		player_hud.bag.draw_inventory(frame.inventory(packet))
 	player_hud.draw_personal_state(state)

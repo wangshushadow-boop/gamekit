@@ -7,6 +7,7 @@ var search:=LineEdit.new()
 var tabs:=TabBar.new()
 var choices:=ItemList.new()
 var heading:=Label.new()
+var plot:=preload("plot_preview.gd").new()
 var detail:=RichTextLabel.new()
 var execute:=Button.new()
 var confirm:=Button.new()
@@ -51,6 +52,7 @@ func _ready()->void:
 	heading.add_theme_font_size_override("font_size",19)
 	heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	info.add_child(heading)
+	info.add_child(plot)
 	detail.size_flags_vertical=SIZE_EXPAND_FILL
 	detail.selection_enabled=true
 	info.add_child(detail)
@@ -130,6 +132,7 @@ func select_row(index:int)->void:
 	var row:Dictionary=choices.get_item_metadata(index) if index>=0 else {}
 	if selected!=row:confirming=false
 	selected=row
+	plot.preview(selected.get("plot",{}))
 	var empty:="未找到匹配的业务" if groups.is_empty() and not search.text.is_empty() else "请选择一项业务"
 	heading.text=selected.get("title","暂无可用业务" if rows.is_empty() else empty)
 	var description:String=selected.get("detail","")

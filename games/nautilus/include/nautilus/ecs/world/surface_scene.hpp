@@ -96,6 +96,7 @@ public:
     PlayerInventoryView player_inventory()const{return player_assets_.inventory_view_for(player_actor());}
     const PlayerInventoryView& player_inventory_view()const{return player_assets_.inventory_view_for(player_actor());}
     uint64_t inventory_revision() const noexcept{return inventory_system_.revision();}
+    std::string item_display_name(std::string_view id)const{return inventory_system_.item_display_name(id);}
     std::vector<nautilus_bush> bushes() const {return world_system_.bushes();}
     std::span<const nautilus_bush> bush_view() const noexcept{return world_system_.bushes();}
     uint32_t read_events(std::span<nautilus_event> out);

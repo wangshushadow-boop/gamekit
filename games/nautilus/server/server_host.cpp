@@ -6,6 +6,7 @@
 #include "admin/channel.hpp"
 #include "admin/runtime.hpp"
 #include "world_store.hpp"
+#include "nautilus/world_services.hpp"
 #include <set>
 
 namespace nautilus::lan {
@@ -39,6 +40,13 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             if(tick<c.next_operations_tick)continue;
             c.pending_menu=operations(world,b);
             for(auto& row:c.pending_menu)row.apply={};
+            c.pending_sites.clear();
+            if(world.directory().kind(b.address.instance_id)==SceneKind::surface){
+                const auto planet=world.directory().mounts().at(b.address.instance_id).planet_id;
+                // 仅公开建筑外观与地基位置，库存、工单与授权属于私人业务目录。
+                for(const auto& site:world.services().buildings(planet))
+                    c.pending_sites.push_back({site.id,site.kind,site.region_id,site.cells.front(),site.entrance});
+            }
             c.next_operations_tick=tick+10;
         }
         std::map<uint64_t,std::vector<InstanceConnection*>> groups;

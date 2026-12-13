@@ -75,6 +75,9 @@ public:
     Access access(uint64_t player,uint64_t planet,Action action,uint64_t principal=0)const;
     bool safety(const InstanceBinding&,uint64_t planet,bool enable);
     bool delegate(const InstanceBinding&,uint64_t planet,uint64_t agent,Action,bool grant);
+    auto delegates(const InstanceBinding& owner,uint64_t planet)const{
+        return property_.delegates(owner.player_id,planet);
+    }
     using Quest=business::expedition::quests::QuestView;
     uint64_t survey_day()const;
     std::optional<business::expedition::quests::JournalView> journal(const InstanceBinding&)const;
@@ -95,7 +98,7 @@ public:
     using GroundView=business::industry::terraforming::TerrainView;
     using Edits=business::industry::terraforming::Edits;
     std::optional<GroundView> ground(uint64_t planet,uint32_t region)const;
-    std::optional<GroundPlan> preview(const InstanceBinding&,uint32_t region,const Edits&);
+    std::optional<GroundPlan> preview(const InstanceBinding&,uint32_t region,const Edits&)const;
     bool terraform(const InstanceBinding&,const GroundPlan&);
     using BuildPlan=business::industry::construction::Plan;
     using Building=business::industry::construction::BuildingView;
@@ -103,6 +106,7 @@ public:
                                         const std::vector<uint32_t>& cells,uint32_t entrance)const;
     bool build(const InstanceBinding&,const BuildPlan&);
     std::optional<Building> building(uint64_t id)const;
+    std::vector<Building> buildings(uint64_t planet)const{return construction_.buildings(planet);}
     using Challenge=business::expedition::dungeons::ChallengeView;
     std::optional<Challenge> challenge_assignment(const InstanceBinding&,InstanceAddress dungeon)const;
     std::optional<Challenge> enter_challenge(const InstanceBinding&)const;
@@ -123,6 +127,7 @@ public:
     using Demand=business::industry::supply_networks::Demand;
     using Supply=business::industry::supply_networks::SupplyView;
     using Shipment=business::industry::supply_networks::Shipment;
+    auto network(uint64_t planet)const{return supply_networks_.network(planet);}
     bool connect(const InstanceBinding&,uint64_t revision,std::vector<Link>);
     bool power_grid(const InstanceBinding&,uint64_t period,uint64_t generator,const std::vector<Demand>&);
     std::optional<Supply> supply(uint64_t facility)const;

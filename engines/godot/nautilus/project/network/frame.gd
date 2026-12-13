@@ -107,6 +107,7 @@ func reset_surface()->void:
 	combat_cache.clear()
 	remote_tracks.clear()
 	state.actors=[]
+	state.sites=[]
 	state.combat_actors={}
 	timeline=preload("res://simulation/motion_timeline.gd").new()
 	actions=preload("res://simulation/action_playback.gd").new()
@@ -184,6 +185,14 @@ func apply(packet:Dictionary)->bool:
 		if not same_world:state.actors=[]
 	if terrain.is_empty() or packet.resources.size()!=state.resources.size():return false
 	# 可靠帧中的缺行表示本档尚未到期；只有明确离场才删除。
+	if packet.has("sites"):
+		if not packet.sites is Array:return false
+		for row in packet.sites:
+			if not row is Array or row.size()!=5:return false
+			if int(row[0])<=0 or int(row[2])<=0:return false
+			for cell in [int(row[3]),int(row[4])]:
+				if cell<0 or cell>=56 or int(row[2])-1+(cell>>3)*int(terrain.width)+cell%8>=terrain.directions.size():return false
+		state.sites=packet.sites
 	for id in packet.left:
 		actions.samples.erase(int(id))
 		actor_cache.erase(int(id))

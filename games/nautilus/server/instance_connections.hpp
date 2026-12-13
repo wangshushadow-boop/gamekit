@@ -25,6 +25,7 @@ struct InstanceConnection {
     uint64_t collision_revision = 0, rules_sent = 0;
     uint64_t next_operations_tick=0, directory_revision=0;
     Operations pending_menu;
+    std::vector<std::array<uint64_t,5>> pending_sites;
     Interest interest;
     std::vector<nautilus_impact> pending_hits;
     std::vector<StampedActionResult> pending_actions;

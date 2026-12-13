@@ -17,9 +17,16 @@ void write_session(Projection& out,InstanceConnection& p,const GameHost& univers
                 out.field("group",op.group);out.field("title",op.title);out.field("detail",op.detail);
                 out.list("args",op.args);out.field("confirm",op.confirm);
                 if(op.waypoint)out.field("waypoint",*op.waypoint);
+                if(op.plot)out.map("plot",[&]{
+                    out.field("region",op.plot->region);
+                    out.list("cells",op.plot->cells);
+                    if(op.plot->entrance)out.field("entrance",*op.plot->entrance);
+                });
             });
         });
         p.pending_menu.clear();
+        if(universe.directory().kind(address.instance_id)==SceneKind::surface)
+            out.rows("sites",p.pending_sites,[&](const auto& site){out.array([&]{for(auto value:site)out.value(value);});});
     }
     if(p.needs_map){
         out.list("asset_commands",asset_commands);

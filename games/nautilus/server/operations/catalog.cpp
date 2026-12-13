@@ -20,6 +20,9 @@ Operations operations(const GameHost& world,const InstanceBinding& b){
     voyage_operations(out,world,b);
     dungeon_operations(out,world,b);
     boss_operations(out,world,b);
+    estate_operations(out,world,b);
+    site_operations(out,world,b);
+    industry_operations(out,world,b);
     return out;
 }
 

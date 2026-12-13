@@ -11,6 +11,11 @@ struct Link {
     bool operator==(const Link&)const=default;
 };
 
+struct NetworkView {
+    uint64_t revision=0,period=0;
+    std::vector<Link> links;
+};
+
 struct Resources {
     int64_t energy=0,water_l=0,freight=0;
     bool operator==(const Resources&)const=default;
@@ -60,6 +65,12 @@ struct Shipment {
 class Service {
 public:
     uint64_t revision(uint64_t planet)const;
+    NetworkView network(uint64_t planet)const{
+        const auto it=networks_.find(planet);
+        if(it==networks_.end())return {};
+        const auto& net=it->second;
+        return {net.revision,net.period,net.links};
+    }
     bool configure(uint64_t planet,uint64_t revision,std::vector<Link>,const construction::Service&);
     std::optional<Plan> plan_supply(uint64_t planet,uint64_t revision,uint64_t period,
         const std::vector<Offer>&,const std::vector<Demand>&,

@@ -73,8 +73,20 @@ int main(int argc,char** argv){
     CHECK(delegated->disconnect_player(*online)&&delegated->advance_time(2100));
     const auto resumed=delegated->attach_player(11,11,a->address);
     CHECK(resumed&&care.jobs(farm)->now_ms==42000&&care.jobs(farm)->work_ms==processed->work_ms);
-    CHECK(care.start_shift(*resumed,3,{{100,farm}}));
-    CHECK(care.power_grid(*resumed,3,plant,{{farm,{5,0,2},1,store}}));
-    CHECK(delegated->advance_time(2150)&&care.advance_job(farm,3));
-    CHECK(care.jobs(farm)->work_ms==processed->work_ms+1000);
+    // 在线等待期间，排班与供电无论谁先到，都从两项齐备时开始计时。
+    const auto idle=delegated->save();
+    for(bool power_first:{false,true}){
+        auto branch=GameHost::restore(argv[1],idle,false);
+        auto& live=branch->services();
+        const auto who=branch->attach_player(11,11,a->address);
+        CHECK(who&&branch->advance_time(2200));
+        auto power=[&]{return live.power_grid(*who,3,plant,{{farm,{5,0,2},1,store}});};
+        auto staff=[&]{return live.start_shift(*who,3,{{100,farm}});};
+        CHECK(power_first?power():staff());
+        CHECK(branch->advance_time(2500));
+        CHECK(power_first?staff():power());
+        CHECK(live.jobs(farm)->now_ms==50000&&live.jobs(farm)->work_ms==processed->work_ms);
+        CHECK(branch->advance_time(2550)&&live.advance_job(farm,3));
+        CHECK(live.jobs(farm)->work_ms==processed->work_ms+1000);
+    }
 }

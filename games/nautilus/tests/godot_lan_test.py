@@ -62,3 +62,6 @@ if __name__ == "__main__":
         journey(data, godot, project, "voyage_journey", ("owner", "guest"))
         journey(data, godot, project, "dungeon_journey", ("owner", "guest"))
         journey(data, godot, project, "boss_journey", ("owner", "guest"), timeout=125)
+        journey(data, godot, project, "estate_journey", ("owner", "guest"))
+        journey(data, godot, project, "site_journey")
+        journey(data, godot, project, "industry_journey", timeout=125)

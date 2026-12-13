@@ -9,6 +9,7 @@ var art: Models
 var resources: Array[Node3D] = []
 var bushes: Array[Node3D] = []
 var buildings := {}
+var sites:Dictionary={}
 var placement_ghost:Node3D
 var ghost_kind:=-1
 var ghost_allowed:=false
@@ -52,6 +53,30 @@ func building_model(kind:int,style:int)->Node3D:
 	if visual=="bench":return art.instantiate("bench")
 	if visual=="cabin":return art.instantiate("cabin" if style==2 else "house")
 	return FacilityVisual.create(visual)
+
+# 经营地块按权威地基与入口定位，独立于随身物品放置的设施编号。
+func sync_sites(state:Dictionary,data:Dictionary)->bool:
+	var present:={}
+	for row in state.sites:
+		var id:=int(row[0])
+		present[id]=true
+		if sites.has(id):continue
+		var kind:=int(row[1])
+		if not art.building_visuals.has(str(kind)):return false
+		var cell:=int(row[3])
+		var door:=int(row[4])
+		var origin:=int(row[2])-1
+		var anchor:Vector3=data.directions[origin+(cell>>3)*int(data.width)+cell%8]
+		var entrance:Vector3=data.directions[origin+(door>>3)*int(data.width)+door%8]
+		var model:=building_model(kind,state.style)
+		add_child(model)
+		pose(model,anchor,entrance-anchor)
+		sites[id]=model
+	for id in sites.keys():
+		if not present.has(id):
+			sites[id].queue_free()
+			sites.erase(id)
+	return true
 
 func refresh_facility_visuals(game,state:Dictionary)->void:
 	var now:=Time.get_ticks_msec()
@@ -149,6 +174,7 @@ func rebuild(state: Dictionary, data: Dictionary, scenery: Array, render_config:
 	resources.clear()
 	bushes.clear()
 	buildings.clear()
+	sites.clear()
 	placement_ghost=null
 	ghost_kind=-1
 	scenery_nodes.clear()

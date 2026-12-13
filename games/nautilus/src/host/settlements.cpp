@@ -1,4 +1,5 @@
 #include "nautilus/game_host.hpp"
+#include "nautilus/core/timing.hpp"
 #include "nautilus/world_services.hpp"
 
 namespace nautilus {
@@ -38,6 +39,9 @@ bool WorldServices::start_shift(const InstanceBinding& who,uint64_t period,const
         if(!host_.writable_character(who)->consume(who.character_id,{&food,1},[]{return true;}))return false;
     }
     population_=std::move(next);
+    // 排班和供电先后顺序不限。两次提交均封闭此前的等待区间，不把停工算作工时。
+    for(const auto& job:jobs)if(production_.occupied(job.facility))
+        production_.idle_until(job.facility,host_.tick_*simulation_step_ms);
     ++checkpoint_revision_;
     deploy(who.address);
     return true;
@@ -67,6 +71,8 @@ bool WorldServices::power_grid(const InstanceBinding& who,uint64_t period,uint64
     const business::simulation::items::Material fuel{config.items.inventory.roles.wood,1};
     if(!host_.writable_character(who)->consume(who.character_id,{&fuel,1},[]{return true;}))return false;
     supply_networks_=std::move(next);
+    for(const auto& demand:demands)if(production_.occupied(demand.facility))
+        production_.idle_until(demand.facility,host_.tick_*simulation_step_ms);
     ++checkpoint_revision_;
     return true;
 }

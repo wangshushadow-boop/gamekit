@@ -2,6 +2,7 @@
 
 #include "gamekit/access_control/access_control.hpp"
 #include "nautilus/business/community/diplomacy.hpp"
+#include <vector>
 
 namespace nautilus::business::community::property {
 
@@ -39,6 +40,13 @@ public:
     // 宿主在同一步内将核准结果提交给候选目录，与付款一并发布。
     bool purchase(WorldDirectory&,const Context&,const AccessDecision&)const;
     bool delegate(const WorldDirectory&,uint64_t owner,uint64_t planet,uint64_t agent,Action,bool grant);
+    std::vector<uint64_t> delegates(uint64_t owner,uint64_t planet)const{
+        std::vector<uint64_t> guests;
+        const auto* policy=access_.policy(planet);
+        if(policy&&policy->owner==owner)
+            for(const auto& [player,rights]:policy->grants)guests.push_back(player);
+        return guests;
+    }
     bool declare_safety(const WorldDirectory&,uint64_t owner,uint64_t planet,bool enable,
                         uint64_t now,uint64_t wait_ticks,bool in_combat);
     void forget_planet(uint64_t planet);
