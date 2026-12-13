@@ -1,4 +1,5 @@
 #include "nautilus/ecs/systems/combat_geometry.hpp"
+#include "nautilus/rules/config_document.hpp"
 #include <yaml-cpp/yaml.h>
 #include <algorithm>
 #include <cmath>
@@ -96,10 +97,10 @@ double attack_pose_phase(const nautilus_attack_state& state,bool projectile,doub
     return -1.;
 }
 CombatGeometry CombatGeometry::load(const std::filesystem::path& root){
-    return parse(YAML::LoadFile((root/"config/combat/geometry.yaml").string()));
+    return parse(load_section(root,"battle.combat.geometry"));
 }
 CombatGeometry CombatGeometry::parse(const YAML::Node& n){
-    check(n.IsMap()&&n.size()==8&&n["schema_version"].as<int>()==1);
+    check(n.IsMap()&&n.size()==7);
     CombatGeometry g;
     g.substeps=static_cast<unsigned>(number(n["sweep_substeps"],1,8));check(n["sweep_substeps"].as<unsigned>()==g.substeps);
     const auto charge=n["charge"];check(charge.IsMap()&&charge.size()==3);

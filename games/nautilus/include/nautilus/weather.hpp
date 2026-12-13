@@ -19,12 +19,12 @@ struct WeatherFrame {
     double plant_growth_multiplier=1;
     bool animals_hide=false;
 };
-ClimateTemplate load_climate(const std::filesystem::path& path);
 ClimateTemplate load_planet_climate(const std::filesystem::path& root,uint32_t style);
-// 确定性天气周期只构造一次；采样保持原时钟精度和切换边界。
+// 调参仅更新天气周期和玩法效果，保留原星球种子和时钟频率。
 class WeatherSchedule {
 public:
     WeatherSchedule(const ClimateTemplate& climate,uint32_t seed,uint64_t planet_id);
+    void apply_config(const ClimateTemplate& climate);
     WeatherFrame at(uint64_t tick)const noexcept;
 private:
     struct Effects {

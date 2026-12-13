@@ -11,7 +11,6 @@
 #include <optional>
 #include <span>
 #include <vector>
-namespace YAML {class Node;}
 namespace nautilus {
 // AI 只查询事实并提交角色意图；动作、物理和重生均由共享角色模拟负责。
 struct NpcEffects {
@@ -51,7 +50,6 @@ struct AttackChoice {AttackOption option;double score=0;};
 class NpcSystem {
 public:
     void load_rules(const std::filesystem::path& root);
-    void load_combat_tactics(const YAML::Node& document,bool validate_only=false);
     std::optional<AttackChoice> choose_attack(const AbilityOptions& options,double gap,bool exposed)const noexcept;
     const NpcCombatTactics& combat_tactics()const noexcept{return combat_tactics_;}
     void collect_lightweight_intents(NpcStep& step,double dt);

@@ -3,7 +3,7 @@
 #include "nautilus/ecs/systems/economy_system.hpp"
 #include "nautilus/ecs/systems/combat_system.hpp"
 #include "nautilus/ecs/systems/npc_system.hpp"
-#include "gamekit/character/template_loader.hpp"
+#include "nautilus/rules/character_config.hpp"
 #include <array>
 #include <cstdlib>
 #include <iostream>
@@ -17,7 +17,7 @@ int main(int argc,char** argv){
     const auto root=std::filesystem::path(argv[1]);
     const auto config=load_game_config(root);
     ch::CharacterManager characters;
-    auto definition=ch::load_template(root/"config/actors/characters/player.yaml");
+    auto definition=load_character_template(root,"player");
     CHECK(definition);
     CHECK(characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     InventorySystem inventory(characters,config);

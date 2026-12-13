@@ -129,12 +129,12 @@ def live_tuning(port, codes):
     try:
         initial = owner.read()["live_rules"]
         assert guest.read()["live_rules"] == initial
-        guest.send("T 1 config/world/world.yaml 30")
+        guest.send("T 1 config/battle.yaml 30")
         denied = guest.read(lambda d: d.get("tuning_ack") == 1)
         assert denied["tuning_error"] and not denied["live_rules"]
         def change(file, key, value, seq):
             original = bytes.fromhex(initial[file]).decode()
-            raw = re.sub(r"(?m)^(" + key + r": *)[^ #\r\n]+", lambda m: m[1] + value, original)
+            raw = re.sub(r"(?m)^( *" + key + r": *)[^ #\r\n]+", lambda m: m[1] + value, original)
             assert raw != original
             data = raw.encode().hex()
             owner.send(f"T {seq} {file} {data}")
@@ -142,21 +142,21 @@ def live_tuning(port, codes):
 
         changes = {}
         for seq, (file, key, value) in enumerate([
-            ("config/world/world.yaml", "step_dodge_distance_m", "5.125"),
-            ("config/actors/ai/combat.yaml", "alert_range_m", "12.125"),
+            ("config/battle.yaml", "step_dodge_distance_m", "5.125"),
+            ("config/behavior.yaml", "alert_range_m", "12.125"),
         ], 1):
             changes[file], accepted = change(file, key, value, seq)
             assert not accepted["tuning_error"] and accepted["live_rules"] == {file: changes[file]}
             assert guest.read(lambda d: "live_rules" in d)["live_rules"] == accepted["live_rules"]
-        _, rejected = change("config/world/world.yaml", "step_dodge_distance_m", "-1", 3)
+        _, rejected = change("config/battle.yaml", "step_dodge_distance_m", "-1", 3)
         assert rejected["tuning_error"] and not rejected["live_rules"]
         # 只修改服务端闪避策略，两名玩家使用新版本的完整角色状态，不再依赖旧准入预览表。
         previous_revision = owner.read()["rules_revision"]
-        file = "config/action/policies.yaml"
-        policy = bytes.fromhex(initial[file]).decode()
-        before, evade = policy.split("\nevade:", 1)
-        evade,next_group = evade.split("\nweapon_switch:",1)
-        updated = before + "\nevade:" + evade.replace("required_tags: [alive, stable]", "required_tags: [alive, airborne]", 1) + "\nweapon_switch:" + next_group
+        file = "config/battle.yaml"
+        policy = bytes.fromhex(changes[file]).decode()
+        before, evade = policy.split("\n    evade:", 1)
+        evade,next_group = evade.split("\n    weapon_switch:",1)
+        updated = before + "\n    evade:" + evade.replace("required_tags: [alive, stable]", "required_tags: [alive, airborne]", 1) + "\n    weapon_switch:" + next_group
         assert updated != policy
         changes[file] = updated.encode().hex()
         owner.send(f"T 4 {file} {changes[file]}")
@@ -183,10 +183,9 @@ def projection(data):
     with tempfile.TemporaryDirectory() as tmp:
         fixture = Path(tmp) / "data"
         shutil.copytree(Path(data) / "config", fixture / "config")
-        shutil.copyfile(Path(data) / "combat.yaml", fixture / "combat.yaml")
-        catalog = fixture / "config/home/catalog.yaml"
+        catalog = fixture / "config/industry.yaml"
         catalog.write_text(catalog.read_text().replace("kind: 3 #", "kind: 42 #"))
-        universe = fixture / "config/world/universe.yaml"
+        universe = fixture / "config/runtime.yaml"
         universe.write_text(universe.read_text().replace("on_disconnect: despawn", "on_disconnect: keep"))
         with server(fixture) as (port, codes):
             owner = Client(port, codes[0], 1)
@@ -631,19 +630,18 @@ if __name__ == "__main__":
         assert subprocess.run([exe, data, broken], capture_output=True, timeout=5).returncode == 1
         fixture = Path(tmp) / "data"
         shutil.copytree(data, fixture)
-        (fixture / "config/world/spawns.yaml").write_text(
-            "schema_version: 1\nactors:\n  - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword], spares: []}\n")
+        interest = fixture / "config/runtime.yaml"
+        runtime = interest.read_text().split("\n  actors:", 1)[0]
+        interest.write_text(runtime + "\n  actors:\n    - {x_m: 0, z_m: -1, faction: raiders, gear: [nautilus_sword], spares: []}\n")
         with server(fixture) as args:
             battle(*args)
-        config = fixture / "config/world/world.yaml"
+        config = fixture / "config/items.yaml"
         config.write_text(config.read_text().replace("starter_main_hand: nautilus_sword", "starter_main_hand: nautilus_bow"))
         with server(fixture) as args:
             guest_bow(*args)
-        (fixture / "config/world/spawns.yaml").write_text("schema_version: 1\nactors: []\n")
-        interest = fixture / "config/runtime/network_interest.yaml"
-        settings = interest.read_text()
+        settings = runtime + "\n  actors: []\n"
         for key, value in (("near_m", ".5"), ("mid_m", "1"), ("enter_m", "2"), ("leave_m", "4")):
-            settings = "\n".join(key + ": " + value if line.startswith(key + ":") else line for line in settings.split("\n"))
+            settings = "\n".join("  " + key + ": " + value if line.startswith("  " + key + ":") else line for line in settings.split("\n"))
         interest.write_text(settings)
         instance_travel(fixture, Path(tmp) / "short_range.sqlite3", short_range=True)
         with server(fixture) as args:

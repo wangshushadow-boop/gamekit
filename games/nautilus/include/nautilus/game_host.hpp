@@ -1,5 +1,6 @@
 #pragma once
 #include "scene_manager.hpp"
+#include "nautilus/rules/config_document.hpp"
 #include "gamekit/simulation/clock.hpp"
 #include <memory>
 #include <map>
@@ -69,6 +70,7 @@ public:
     bool activate_instance(InstanceAddress address){return scenes_.activate(address);}
     bool deactivate_instance(uint64_t id){return scenes_.deactivate(id);}
     std::optional<Binding> attach_player(uint64_t player,uint64_t character,InstanceAddress address);
+    void apply_section(std::string_view key,std::string_view yaml,bool validate_only);
     void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
     const auto& data_root()const noexcept{return root_;}
     bool has_local_view()const noexcept{return local_.has_value();}
@@ -124,13 +126,16 @@ private:
     const SceneRuntime& runtime(uint64_t id)const{return scenes_.at(id);}
     std::string world_identity_;
     std::filesystem::path root_;
+    void publish_rules(ConfigChange change,bool validate_only);
+    ConfigDocuments documents_;
+    GameHost(const std::filesystem::path&,uint64_t,EntityId,const ConfigScope&);
     GameRules rules_;
     ItemIds item_ids_=std::make_shared<gamekit::inventory::ItemIdSequence>();
     WorldEntities entities_;
     std::map<EntityId,Drop> drops_;
     bool valid_drop(uint64_t instance,const Drop& data)const;
     CharacterDomain detached_;
-    OrganizationView organizations_=std::make_shared<const OrganizationManager>(organization_rules());
+    OrganizationView organizations_=std::make_shared<const OrganizationManager>(organization_rules(root_));
     void record_changes(InstanceAddress address,std::vector<AssetChange> entries);
     std::optional<InstanceAddress> residence(uint64_t character)const noexcept;
     WorldDirectory directory_;
@@ -143,7 +148,7 @@ private:
     std::map<uint64_t,AssetTransaction> asset_transactions_;
     std::map<uint64_t,std::map<uint64_t,uint64_t>> asset_receipt_index_; // 从唯一日志重建，不单独存档
     std::vector<uint64_t> simulation_transactions_;
-    SceneManager scenes_{root_,directory_,rules_,tick_,item_ids_,entities_,drops_};
+    SceneManager scenes_{root_,documents_,directory_,rules_,tick_,item_ids_,entities_,drops_};
     std::optional<Binding> local_; // 仅本地表现选择
 };
 }

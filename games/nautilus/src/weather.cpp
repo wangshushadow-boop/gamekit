@@ -1,6 +1,6 @@
 #include "nautilus/core/timing.hpp"
 #include "nautilus/weather.hpp"
-#include <yaml-cpp/yaml.h>
+#include "nautilus/rules/config_document.hpp"
 #include <array>
 #include <cmath>
 #include <span>
@@ -22,20 +22,22 @@ double number(const YAML::Node& n,double low,double high){
 uint32_t integer(const YAML::Node& n,uint32_t low,uint32_t high){
     const auto v=number(n,low,high);if(std::floor(v)!=v)throw std::runtime_error("气候需要整数");return static_cast<uint32_t>(v);
 }
-gamekit::weather::WeatherSchedule make_schedule(const ClimateTemplate& c,uint64_t seed){
+gamekit::weather::Climate make_climate(const ClimateTemplate& c){
     // 气候模板已校验类型唯一。按配置顺序抽取，晴天和沙尘偏向旱季。
     std::array<gamekit::weather::WeatherRule,NAUTILUS_STORM+1> rules{};
     for(size_t i=0;i<c.weather.size();++i){
         const auto& r=c.weather[i];
+        if(r.type>NAUTILUS_STORM)throw std::invalid_argument("气候天气类型");
         rules.at(i)={r.type,r.weight,r.duration_min_s,r.duration_max_s,r.wind_mps,r.humidity,
             r.type==NAUTILUS_CLEAR || r.type==NAUTILUS_SAND};
     }
-    return {{c.day_length_s,c.temperature_min_c,c.temperature_max_c,std::span(rules).first(c.weather.size())},
-        seed,simulation_hz};
+    return {c.day_length_s,c.temperature_min_c,c.temperature_max_c,std::span(rules).first(c.weather.size())};
 }
 }
-ClimateTemplate load_climate(const std::filesystem::path& path){
-    const auto n=YAML::LoadFile(path.string());
+ClimateTemplate load_planet_climate(const std::filesystem::path& root,uint32_t style){
+    if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("星球风格");
+    constexpr const char* styles[]={"forest","ocean","desert","snow"};
+    const auto n=load_section(root,std::string("world.weather.")+styles[style-NAUTILUS_FOREST]);
     keys(n,{"schema_version","day_length_s","temperature_min_c","temperature_max_c","weather"});
     if(integer(n["schema_version"],1,1)!=1)throw std::runtime_error("气候版本");
     ClimateTemplate c{number(n["day_length_s"],60,86400),number(n["temperature_min_c"],-100,100),number(n["temperature_max_c"],-100,100),{}};
@@ -55,13 +57,12 @@ ClimateTemplate load_climate(const std::filesystem::path& path){
     }
     return c;
 }
-ClimateTemplate load_planet_climate(const std::filesystem::path& root,uint32_t style){
-    if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("星球风格");
-    constexpr const char* names[]={"forest","ocean","desert","snow"};
-    return load_climate(root/"config/world/climate"/(std::string(names[style-NAUTILUS_FOREST])+".yaml"));
-}
 WeatherSchedule::WeatherSchedule(const ClimateTemplate& c,uint32_t seed,uint64_t id)
-    :schedule_(make_schedule(c,id^uint64_t(seed))){
+    :schedule_(make_climate(c),id^uint64_t(seed),simulation_hz){
+    for(const auto& r:c.weather)effects_.at(r.type)={r.plant_growth_multiplier,r.animals_hide};
+}
+void WeatherSchedule::apply_config(const ClimateTemplate& c){
+    if(!schedule_.apply_config(make_climate(c)))throw std::invalid_argument("气候规则");
     for(const auto& r:c.weather)effects_.at(r.type)={r.plant_growth_multiplier,r.animals_hide};
 }
 WeatherFrame WeatherSchedule::at(uint64_t tick)const noexcept{

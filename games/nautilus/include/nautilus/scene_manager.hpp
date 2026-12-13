@@ -1,3 +1,4 @@
+#include "nautilus/rules/config_document.hpp"
 #pragma once
 #include "nautilus/scene_composer.hpp"
 #include "nautilus/rules/game_rules.hpp"
@@ -5,12 +6,13 @@
 #include <future>
 
 namespace nautilus {
+struct ConfigChange;
 // 世界目录保留定义和休眠快照，管理器独占活动实例和固定步调度。
 class SceneManager {
 public:
-    SceneManager(const std::filesystem::path& root,WorldDirectory& directory,const GameRules& rules,
+    SceneManager(const std::filesystem::path& root,const ConfigDocuments& documents,WorldDirectory& directory,const GameRules& rules,
                  const uint64_t& tick,ItemIds ids,WorldEntities entities,const std::map<EntityId,WorldDrop>& drops)
-        :root_(root),directory_(directory),rules_(rules),tick_(tick),ids_(std::move(ids)),entities_(std::move(entities)),drops_(drops),composer_(root){}
+        :root_(root),documents_(documents),directory_(directory),rules_(rules),tick_(tick),ids_(std::move(ids)),entities_(std::move(entities)),drops_(drops),composer_(root){}
     SceneManager(const SceneManager&)=delete;
     SceneManager& operator=(const SceneManager&)=delete;
     bool activate(InstanceAddress address);
@@ -30,7 +32,7 @@ public:
     bool idle()const noexcept{return pending_.empty();}
     void require_idle()const;
     void publish_organizations(OrganizationView organizations);
-    void apply_asset_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
+    void apply_asset_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& next,bool validate_only);
     bool active(uint64_t id)const{return scenes_.contains(id);}
     size_t size()const noexcept{return scenes_.size();}
     SceneRuntime& at(uint64_t id){
@@ -47,9 +49,9 @@ public:
     }
     nautilus_error enable_native_physics(){require_idle();return composer_.enable_native_physics(scenes_);}
     bool uses_native_physics()const noexcept{return composer_.uses_native_physics();}
-    void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
+    void apply_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& next,bool validate_only){
         require_idle();
-        composer_.apply_rules(root,path,validate_only,scenes_,directory_);
+        composer_.apply_rules(root,change,next,validate_only,scenes_,directory_);
     }
     nautilus_weather_state weather(const PlanetRecord& planet)const noexcept{return composer_.weather(planet,tick_);}
     const auto& generation_defaults()const noexcept{return composer_.generation_defaults();}
@@ -60,6 +62,7 @@ private:
     void activate_permanent();
     std::unique_ptr<SceneRuntime> build_scene(uint64_t instance,bool validate_only=false)const;
     const std::filesystem::path& root_;
+    const ConfigDocuments& documents_;
     WorldDirectory& directory_;
     const GameRules& rules_;
     const uint64_t& tick_;

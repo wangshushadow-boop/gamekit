@@ -1,4 +1,5 @@
 #pragma once
+#include "gamekit/production/job.hpp"
 #include "gamekit/production/recipe.hpp"
 #include <algorithm>
 #include <string_view>
@@ -14,6 +15,7 @@ enum class FacilityCapability:uint32_t { none=0,storage=1,production=2 };
 struct WarehouseDefinition {
     uint32_t slots{};
     uint64_t weight_g{};
+    bool operator==(const WarehouseDefinition&)const=default;
     uint32_t capacity(uint32_t level)const noexcept{return slots*level;}
     uint64_t weight(uint32_t level)const noexcept{return weight_g*level;}
 };
@@ -42,13 +44,17 @@ struct BuildingDefinition {
     }
 };
 struct HomeCatalog {
-    std::string construction_tool,healing_item;
-    double healing_hp{};
+    std::string construction_tool;
     std::vector<BuildingDefinition> buildings;
+    void validate_update(const HomeCatalog& next)const;
     const BuildingDefinition* building(uint32_t kind)const noexcept{
         const auto it=std::lower_bound(buildings.begin(),buildings.end(),kind,[](const auto& b,uint32_t key){return b.kind<key;});
         return it!=buildings.end()&&it->kind==kind?&*it:nullptr;
     }
 };
-HomeCatalog load_home_catalog(const std::filesystem::path& path);
+struct IndustryConfig {
+    HomeCatalog construction;
+    gamekit::production::Config production;
+};
+IndustryConfig load_industry_config(const std::filesystem::path& root);
 }

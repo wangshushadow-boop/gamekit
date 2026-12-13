@@ -3,6 +3,7 @@
 #include "nautilus/rules/gear_catalog.hpp"
 #include <optional>
 #include "nautilus/ecs/components/actor_command.hpp"
+namespace YAML { class Node; }
 namespace nautilus {
 // 攻击与格挡分别定义；不再通过装备类别或互斥布尔字段描述能力。
 // 挂点是表现几何语义，不用于决定输入通道。
@@ -45,7 +46,7 @@ class WeaponSystem {
 public:
     void load(const std::filesystem::path& root,const AbilitySystem& abilities){load(root,abilities,GearCatalog::load(root));}
     void load(const std::filesystem::path& root,const AbilitySystem& abilities,const GearCatalog& catalog);
-    void load_yaml(std::string_view yaml,const AbilitySystem& abilities,const GearCatalog& catalog);
+    void load(const YAML::Node& weapons,const AbilitySystem& abilities,const GearCatalog& catalog);
     // 热更新只允许数值和动画变化；装备绑定与几何挂点变化要求重建会话。
     bool same_layout(const WeaponSystem& other)const noexcept;
     const WeaponProfile& profile(uint32_t gear) const noexcept;

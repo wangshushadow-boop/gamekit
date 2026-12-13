@@ -3,6 +3,7 @@
 #include "nautilus/sphere.hpp"
 #include "nautilus/ecs/systems/action_system.hpp"
 #include "nautilus/rules/combat_relations.hpp"
+#include "nautilus/rules/config_document.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include "nautilus/controllers/ai_controller.hpp"
 #include "gamekit/ai/targeting.hpp"
@@ -24,12 +25,16 @@ template<class T> auto value(T result){require(bool(result),"Game Kit operation 
 }
 namespace ai=gamekit::ai;
 void NpcSystem::load_rules(const std::filesystem::path& root){
-    enemy_rule_=value(ai::load_template(root/"config/actors/ai/enemy.yaml")).rule;
-    forage_rule_=value(ai::load_template(root/"config/actors/ai/forage.yaml")).rule;
-    follow_rule_=value(ai::load_template(root/"config/actors/ai/follow.yaml")).rule;
-    load_combat_tactics(YAML::LoadFile((root/"config/actors/ai/combat.yaml").string()));
-}
-void NpcSystem::load_combat_tactics(const YAML::Node& n,bool validate_only){
+    const auto rules=load_section(root,"behavior.ai");
+    require(rules.IsMap()&&rules.size()==5&&rules["tuning"].IsMap(),"behavior.ai 配置无效");
+    const auto parse_rule=[&](const char* key){
+        std::string diagnostic;
+        const auto result=ai::parse_template(rules[key],&diagnostic);
+        if(!result)throw std::runtime_error(std::string("behavior.ai.")+key+" "+diagnostic);
+        return result.value.rule;
+    };
+    const auto enemy=parse_rule("enemy"),forage=parse_rule("forage"),follow=parse_rule("follow");
+    const auto n=rules["combat"];
     require(n.IsMap()&&n.size()==17&&n["schema_version"].as<uint32_t>()==1,"NPC combat tactics schema");
     const auto number=[&](const char* key,double lo,double hi){
         const auto v=n[key].as<double>();
@@ -41,7 +46,11 @@ void NpcSystem::load_combat_tactics(const YAML::Node& n,bool validate_only){
         number("melee_reach_bonus",0,100),number("projectile_close_penalty",0,100),number("approach_penalty_per_m",0,100),
         number("heavy_exposed_bonus",0,100),number("stamina_weight",0,100),number("switch_margin",0,100),
         number("switch_cooldown_s",0,60),number("defense_cooldown_s",0,60),number("threat_margin_m",0,100),number("max_retreat_s",0,10)};
-    if(!validate_only)combat_tactics_=candidate;
+    // 所有规则通过校验后再替换，避免加载失败时混用两版行为。
+    enemy_rule_=enemy;
+    forage_rule_=forage;
+    follow_rule_=follow;
+    combat_tactics_=candidate;
 }
 std::optional<AttackChoice> NpcSystem::choose_attack(const AbilityOptions& options,double gap,bool exposed)const noexcept{
     std::optional<AttackChoice> best;

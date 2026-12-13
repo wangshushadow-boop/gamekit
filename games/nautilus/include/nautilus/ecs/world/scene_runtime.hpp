@@ -7,6 +7,7 @@
 #include "nautilus/core/timing.hpp"
 #include "gamekit/simulation/clock.hpp"
 namespace nautilus {
+struct ConfigChange;
 using SceneFrame=gamekit::simulation::Frame;
 class GameHost;
 // 场景宿主只处理运行生命周期和关系提交。物理、坐标、战斗、生态等
@@ -20,7 +21,7 @@ public:
     SceneKind kind()const noexcept{return kind_;}
 protected:
     SceneRuntime(SceneKind kind,const std::filesystem::path& root,Config profile,ItemIds ids)
-        :scheduler_(load_performance_config(root/"config/runtime/performance.yaml")),
+        :scheduler_(load_performance_config(root)),
          cells_(kind==SceneKind::surface?gamekit::spatial::Space{SphericalSpace{profile.radius}}
                                         :gamekit::spatial::Space{CartesianSpace{}},
                 scheduler_.config().cell_m,scheduler_.config().spatial_index),
@@ -42,9 +43,10 @@ private:
     CharacterData capture_character(uint64_t id)const{return domain_.capture(id);}
     bool grant_starter_items(uint64_t id){return domain_.grant_starter_items(id);}
     std::vector<AssetChange> observe(const std::function<void()>& execute){return domain_.observe(execute);}
-    void apply_asset_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
-        domain_.apply_rules(root,path,validate_only);
+    void apply_asset_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& next,bool validate_only){
+        domain_.apply_rules(root,change,next,validate_only);
     }
+    virtual void apply_motion(const Config&)noexcept{}
     virtual void set_organizations(OrganizationView snapshot)=0;
     std::vector<AssetChange> run_frame(double elapsed_ms){
         const auto frame=clock_.advance(elapsed_ms);

@@ -107,7 +107,7 @@ int main(int argc,char** argv){
         [](void* u,const ActorCommand& c){static_cast<Probe*>(u)->record("input",c.actor_id);},
         [](void*,uint32_t){}};
     ActionSystem actions(config,actors,std::move(access),weapons,abilities,
-        load_action_policies(root/"config/action/policies.yaml"),load_status_rules(root/"config/combat/status_effects.yaml"),effects,surface_spatial_rules(config.radius));
+        load_action_policies(root),load_status_rules(root),effects,surface_spatial_rules(config.radius));
     const auto pending=actions.request_ability({actors[0].id,90001,InputChannel::primary,AbilityIntent::press,false});
     const auto denied=actions.request_ability({actors[0].id,90002,InputChannel::primary,AbilityIntent::press,false});
     CHECK(pending.status==ActionRequestStatus::awaiting_authority&&pending.code()==NAUTILUS_NOT_READY);
@@ -247,8 +247,8 @@ int main(int argc,char** argv){
     actor.combat->aim_ray_=AimRay{scale(actor.pose.p,config.radius+2.),actor.pose.f};
     const auto geometry=CombatGeometry::load(root);
     const SurfacePredictionRules rules{config,weapons,abilities,geometry,
-        load_action_policies(root/"config/action/policies.yaml"),
-        load_status_rules(root/"config/combat/status_effects.yaml"),{}};
+        load_action_policies(root),
+        load_status_rules(root),{}};
     const std::array<uint64_t,NAUTILUS_SLOT_COUNT> items{};
     const std::array<uint32_t,NAUTILUS_SLOT_COUNT> gears{};
     // 采集目标是完整世界编号，快照不能把旧的数组下标解读为实体。

@@ -1,12 +1,20 @@
+#include "nautilus/rules/config_document.hpp"
 #include "gamekit/growth/growth.hpp"
 #include "nautilus/core/timing.hpp"
 #include "nautilus/scene_composer.hpp"
 #include "nautilus/ecs/world/cartesian_scene.hpp"
 #include <yaml-cpp/yaml.h>
 #include <stdexcept>
+#include <algorithm>
 namespace nautilus {
+static constexpr const char* styles[]={"forest","ocean","desert","snow"};
 SceneComposer::SceneComposer(const std::filesystem::path& root){
-    for(size_t i=0;i<climates_.size();++i)climates_[i]=load_planet_climate(root,static_cast<uint32_t>(i)+NAUTILUS_FOREST);
+    const auto world=planet_world_settings(root);
+    const auto actors=YAML::Dump(load_section(root,"runtime.spawn.actors"));
+    for(size_t i=0;i<climates_.size();++i){
+        climates_[i]=load_planet_climate(root,static_cast<uint32_t>(i)+NAUTILUS_FOREST);
+        generation_defaults_[i]={world,YAML::Dump(load_section(root,std::string("world.terrain.")+styles[i])),actors};
+    }
 }
 std::unique_ptr<SurfaceScene> SceneComposer::make_surface(const std::filesystem::path& root,uint32_t seed,uint64_t planet,uint32_t style,
     const PlanetGeneration& generation,ItemIds ids,SceneEntities entities){
@@ -72,55 +80,36 @@ nautilus_error SceneComposer::enable_native_physics(ActiveScenes& scenes){
 nautilus_weather_state SceneComposer::weather(const PlanetRecord& planet,uint64_t tick)const noexcept{
     return weather_at(climates_[planet.style-NAUTILUS_FOREST],planet.seed,planet.id,tick).state;
 }
-void SceneComposer::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only,
-    ActiveScenes& scenes,const WorldDirectory& directory){
-    if(path==world_config_path||path=="config/world/spawns.yaml"){
-        auto next=generation_defaults_;
-        if(path==world_config_path){
-            const auto docs=YAML::LoadAllFromFile((root/path).string());
-            if(docs.size()!=1)throw std::runtime_error("世界配置格式错误");
-            const auto yaml=YAML::Dump(docs[0]);
-            const auto selected=planet_world_settings(root/path);
-            for(auto& defaults:next)defaults.world=selected;
-            auto candidate=make_surface(root,42,1,NAUTILUS_FOREST,next[0]);
-            for(auto& [id,live]:scenes)if(live->kind()==SceneKind::surface)static_cast<SurfaceScene&>(*live).apply_tuning(NAUTILUS_TUNING_WORLD,yaml.c_str(),true);
-            if(!validate_only)for(auto& [id,live]:scenes)if(live->kind()==SceneKind::surface)static_cast<SurfaceScene&>(*live).apply_tuning(NAUTILUS_TUNING_WORLD,yaml.c_str(),false);
-        }else{
-            const auto yaml=YAML::Dump(YAML::LoadFile((root/path).string()));
-            for(auto& defaults:next)defaults.actors=yaml;
-            auto candidate=make_surface(root,42,1,NAUTILUS_FOREST,next[0]);
-        }
-        if(!validate_only)generation_defaults_=std::move(next);
-        return;
+void SceneComposer::apply_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& profile,
+    bool validate_only,ActiveScenes& scenes,const WorldDirectory& directory){
+    auto defaults=generation_defaults_;
+    auto climates=climates_;
+    const bool world=change.changed("world.environment")||change.changed("runtime.spawn.population")||
+        change.changed("motion.physics")||change.changed("trade.economy.defaults");
+    const bool actors=change.changed("runtime.spawn.actors");
+    for(size_t i=0;i<defaults.size();++i){
+        const auto style=static_cast<uint32_t>(NAUTILUS_FOREST+i);
+        const auto terrain=std::string("world.terrain.")+styles[i];
+        if(world)defaults[i].world=planet_world_settings(root);
+        if(actors)defaults[i].actors=YAML::Dump(load_section(root,"runtime.spawn.actors"));
+        if(change.changed(terrain))defaults[i].terrain=YAML::Dump(load_section(root,terrain));
+        if(validate_only&&defaults[i]!=generation_defaults_[i])make_surface(root,42,1,style,defaults[i]);
+        if(change.changed(std::string("world.weather.")+styles[i]))climates[i]=load_planet_climate(root,style);
     }
-    constexpr const char* styles[]={"forest","ocean","desert","snow"};
-    for(uint32_t i=0;i<climates_.size();++i){
-        if(path=="config/world/planet/"+std::string(styles[i])+".yaml"){
-            auto yaml=YAML::Dump(YAML::LoadFile((root/path).string()));
-            auto next=generation_defaults_[i];next.terrain=yaml;
-            auto candidate=make_surface(root,42,1,i+NAUTILUS_FOREST,next);
-            if(!validate_only)generation_defaults_[i]=std::move(next);
-            return;
-        }
-        if(path!="config/world/climate/"+std::string(styles[i])+".yaml")continue;
-        auto next=load_planet_climate(root,i+NAUTILUS_FOREST);
-        if(!validate_only){
-            for(auto& [id,live]:scenes)if(live->kind()==SceneKind::surface)if(directory.planets().at(directory.mounts().at(id).planet_id).style==i+NAUTILUS_FOREST)static_cast<SurfaceScene&>(*live).set_climate(next);
-            climates_[i]=std::move(next);
-        }
-        return;
+    // 只剩太空或室内玩家时，同样校验尚未驻留的地表专用规则。
+    if(validate_only&&(change.category=="battle"||change.category=="behavior"||change.category=="runtime")&&
+       std::none_of(scenes.begin(),scenes.end(),[](const auto& row){return row.second->kind()==SceneKind::surface;}))
+        make_surface(root,42,1,NAUTILUS_FOREST,defaults.front());
+    for(auto& [id,live]:scenes){
+        if(live->kind()!=SceneKind::surface)continue;
+        auto& scene=static_cast<SurfaceScene&>(*live);
+        scene.apply_rules(root,change,profile,validate_only);
+        const auto i=directory.planets().at(directory.mounts().at(id).planet_id).style-NAUTILUS_FOREST;
+        if(!validate_only&&change.changed(std::string("world.weather.")+styles[i]))scene.set_climate(climates[i]);
     }
-    if(path=="config/combat/actions.yaml"||path=="config/combat/weapons.yaml"||path=="config/combat/geometry.yaml"){
-        const auto docs=YAML::LoadAllFromFile((root/path).string());
-        if(docs.size()!=1)throw std::runtime_error("需要一个战斗配置文档");
-        const auto domain=path=="config/combat/actions.yaml"?NAUTILUS_TUNING_ACTIONS:
-            path=="config/combat/weapons.yaml"?NAUTILUS_TUNING_WEAPONS:NAUTILUS_TUNING_GEOMETRY;
-        const auto yaml=YAML::Dump(docs.front());
-        for(auto& [id,live]:scenes)if(live->kind()==SceneKind::surface)static_cast<SurfaceScene&>(*live).apply_tuning(domain,yaml.c_str(),true);
-        if(!validate_only)for(auto& [id,live]:scenes)if(live->kind()==SceneKind::surface)static_cast<SurfaceScene&>(*live).apply_tuning(domain,yaml.c_str(),false);
-    }else{
-        for(auto& [id,live]:scenes)if(live->kind()==SceneKind::surface)static_cast<SurfaceScene&>(*live).apply_rules(root,path,true);
-        if(!validate_only)for(auto& [id,live]:scenes)if(live->kind()==SceneKind::surface)static_cast<SurfaceScene&>(*live).apply_rules(root,path,false);
+    if(!validate_only){
+        generation_defaults_=std::move(defaults);
+        climates_=std::move(climates);
     }
 }
 }

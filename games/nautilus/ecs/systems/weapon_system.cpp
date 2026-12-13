@@ -1,21 +1,16 @@
 #include "nautilus/ecs/systems/weapon_system.hpp"
+#include "nautilus/rules/config_document.hpp"
 #include <yaml-cpp/yaml.h>
 #include <cmath>
 #include <algorithm>
 #include <utility>
 #include <stdexcept>
-#include <fstream>
-#include <iterator>
 namespace nautilus {
 void WeaponSystem::load(const std::filesystem::path& root,const AbilitySystem& abilities,const GearCatalog& catalog){
-    std::ifstream in(root/"config/combat/weapons.yaml");
-    if(!in)throw std::runtime_error("缺少武器能力配置");
-    const std::string yaml{std::istreambuf_iterator<char>(in),{}};
-    load_yaml(yaml,abilities,catalog);
+    load(load_section(root,"battle.combat.weapons"),abilities,catalog);
 }
-void WeaponSystem::load_yaml(std::string_view yaml,const AbilitySystem& abilities,const GearCatalog& catalog){
-    const auto docs=YAML::LoadAll(std::string(yaml));
-    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=2||docs[0]["schema_version"].as<uint32_t>()!=4||!docs[0]["weapons"].IsSequence())
+void WeaponSystem::load(const YAML::Node& weapons,const AbilitySystem& abilities,const GearCatalog& catalog){
+    if(!weapons.IsSequence())
         throw std::runtime_error("武器能力配置格式非法");
     const auto parse_socket=[](const YAML::Node& node){
         const auto socket=node.as<std::string>();
@@ -36,7 +31,7 @@ void WeaponSystem::load_yaml(std::string_view yaml,const AbilitySystem& abilitie
     };
     std::vector<WeaponProfile> candidate(catalog.size()+2);
     std::vector<bool> seen(catalog.size()+2);
-    for(const auto& row:docs[0]["weapons"]){
+    for(const auto& row:weapons){
         if(!row.IsMap()||row.size()!=5||!row["switch_animation"]||!row["item_id"]||!row["capabilities"]||!row["capabilities"].IsMap()||!row["bindings"]||!row["occupies_off_hand"])
             throw std::runtime_error("武器能力字段非法");
         const auto item=row["item_id"].as<std::string>();

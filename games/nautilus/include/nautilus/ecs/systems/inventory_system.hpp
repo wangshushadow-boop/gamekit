@@ -35,7 +35,7 @@ public:
     using MutationSink=std::function<void(ActorId,AssetWriteScope,std::string_view,std::string_view,uint64_t,uint32_t)>;
     InventorySystem(gamekit::character::CharacterManager& characters,const Config& config,
                     std::shared_ptr<gamekit::inventory::ItemIdSequence> ids={})
-        :config_(config),inventory_(std::move(ids)),equipment_(characters,inventory_){}
+        :config_(config),ids_(std::move(ids)),inventory_(ids_),equipment_(characters,inventory_){}
     bool contains_item(uint64_t id)const noexcept{return inventory_.contains_item(id);}
     void set_mutation_sink(MutationSink sink){mutation_sink_=std::move(sink);}
     bool grant_starter_items(ActorId actor);
@@ -44,7 +44,7 @@ public:
     bool bind_quickslot(ActorId actor,std::array<uint64_t,NAUTILUS_QUICKSLOT_COUNT>& slots,uint32_t slot,uint64_t item)const;
     InventorySystem(const InventorySystem&)=delete;
     InventorySystem& operator=(const InventorySystem&)=delete;
-    void apply_template(const std::filesystem::path& root,const std::filesystem::path& path,const CombatGeometry& geometry,bool validate_only);
+    void apply_template(const std::filesystem::path& root,const Config& next,const CombatGeometry& geometry,bool validate_only);
     void load_templates(const std::filesystem::path& root);
     void create_merchant();
     bool create_actor_bags(ActorId actor,size_t count,uint32_t slots=0,uint64_t max_weight=0);
@@ -122,9 +122,11 @@ private:
     uint32_t item_count(uint64_t bag,std::string_view definition) const;
     std::vector<uint64_t> preferred_bags(ActorId actor,std::string_view item) const;
     const Config& config_;
+    std::shared_ptr<gamekit::inventory::ItemIdSequence> ids_;
     gamekit::inventory::InventoryManager inventory_;
+    size_t item_count_=0;
     gamekit::composition::Loadouts equipment_;
-    struct ActorBags {std::vector<uint64_t> bags;std::vector<std::string> names;};
+    struct ActorBags {std::vector<uint64_t> bags;std::vector<std::string> names;bool npc=false;};
     std::unordered_map<uint64_t,ActorBags> actor_bags_;
     uint64_t merchant_bag_=0;
     uint64_t revision_=1;

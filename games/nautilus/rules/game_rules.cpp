@@ -1,3 +1,4 @@
+#include "nautilus/rules/config_document.hpp"
 #include "nautilus/rules/game_rules.hpp"
 #include <yaml-cpp/yaml.h>
 #include <algorithm>
@@ -24,9 +25,9 @@ uint64_t mix(uint64_t x) noexcept{
 }
 }
 UniverseConfig load_universe_config(const std::filesystem::path& path){
-    const auto n=YAML::LoadFile(path.string());
-    keys(n,{"schema_version","generator_version","universe_id","seed","sector_size","min_planet_distance","sector_radius","min_planets_per_sector","max_planets_per_sector","planet_weights","instances","ownership","lifecycle"});
-    bounded(n["schema_version"],5,5);bounded(n["generator_version"],1,1);
+    const auto n=load_section(path,"world.universe");
+    keys(n,{"generator_version","universe_id","seed","sector_size","min_planet_distance","sector_radius","min_planets_per_sector","max_planets_per_sector","planet_weights"});
+    bounded(n["generator_version"],1,1);
     UniverseConfig c{};
     c.universe_id=bounded(n["universe_id"],1,9007199254740991ULL);
     c.seed=bounded(n["seed"],0,UINT64_MAX);c.sector_size=static_cast<int64_t>(bounded(n["sector_size"],400,1000000));
@@ -37,17 +38,17 @@ UniverseConfig load_universe_config(const std::filesystem::path& path){
     c.max_planets_per_sector=static_cast<uint32_t>(bounded(n["max_planets_per_sector"],c.min_planets_per_sector,8));
     const auto weights=n["planet_weights"];if(!weights.IsSequence()||weights.size()!=4)throw std::runtime_error("星球权重");
     for(size_t i=0;i<4;++i)c.planet_weights[i]=static_cast<uint32_t>(bounded(weights[i],1,10000));
-    const auto layout=n["instances"];
+    const auto layout=load_section(path,"activities.instance");
     keys(layout,{"public_lines","space_count","interior_count","dungeon_count"});
     c.public_lines=bounded(layout["public_lines"],1,32);
     c.space_count=bounded(layout["space_count"],0,32);
     c.interior_count=bounded(layout["interior_count"],0,32);
     c.dungeon_count=bounded(layout["dungeon_count"],0,32);
-    const auto o=n["ownership"];keys(o,{"max_owned_planets","allow_claim","allow_relocation","allow_abandon","allow_transfer"});
+    const auto o=load_section(path,"community.territory");keys(o,{"max_owned_planets","allow_claim","allow_relocation","allow_abandon","allow_transfer"});
     c.max_owned_planets=static_cast<uint32_t>(bounded(o["max_owned_planets"],1,1024));
     c.allow_claim=o["allow_claim"].as<bool>();c.allow_relocation=o["allow_relocation"].as<bool>();
     c.allow_abandon=o["allow_abandon"].as<bool>();c.allow_transfer=o["allow_transfer"].as<bool>();
-    const auto life=n["lifecycle"];
+    const auto life=load_section(path,"runtime.actor");
     keys(life,{"create_character_on_login","auto_claim_spawn","on_disconnect","allow_cross_universe","control_access"});
     c.create_character_on_login=life["create_character_on_login"].as<bool>();
     c.auto_claim_spawn=life["auto_claim_spawn"].as<bool>();

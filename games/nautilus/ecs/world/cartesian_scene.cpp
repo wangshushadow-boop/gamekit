@@ -10,8 +10,8 @@ class CartesianScene final:public SceneRuntime {
     struct Resident : gamekit::actor::Runtime {
         CartesianPose pose;
         uint64_t sequence=0,ack=0;
-        Vec3 velocity{};
-        void reset_input()noexcept{sequence=ack=0;velocity={};}
+        Vec3 movement{};
+        void reset_input()noexcept{sequence=ack=0;movement={};}
     };
     gamekit::actor::Registry<Resident> residents_;
     // 角色编号属于持久域，注册表与空间网格统一按实体编号寻址。
@@ -39,6 +39,7 @@ private:
     InstanceData active_data()const override{return {};}
     InstanceData capture_data(uint64_t)const override{return {};}
     void set_organizations(OrganizationView)override{}
+    void apply_motion(const Config& config)noexcept override{speed_=config.sprint_speed;}
     ScenePlacement character_placement(uint64_t id)const override{return resident(id).pose;}
     ControllerKind character_controller(uint64_t id)const override{return resident(id).controller().kind;}
     bool mount_character(uint64_t id,const std::optional<ScenePlacement>& placement,ControllerKind controller)override{
@@ -96,7 +97,7 @@ private:
         if(serial<=actor->ack)return NAUTILUS_STALE_REVISION;
         actor->sequence=message.sequence;
         actor->ack=serial;
-        actor->velocity=move?scale(move->movement,speed_):Vec3{};
+        actor->movement=move?move->movement:Vec3{};
         if(move&&valid_unit(move->facing))actor->pose.forward=move->facing;
         return NAUTILUS_OK;
     }
@@ -104,7 +105,8 @@ private:
         tick_+=frame.steps;
         for(auto& r:residents_){
             auto next=r.pose;
-            const auto step=gamekit::movement::integrate(r.velocity,{},motion_step_s*frame.steps);
+            // 保留连续输入，调速后下一步即可使用新速度。
+            const auto step=gamekit::movement::integrate(scale(r.movement,speed_),{},motion_step_s*frame.steps);
             next.position=gamekit::math::add(next.position,step.delta);
             if(next.valid()){
                 cells_.put(r.id,next.position,Layer::actor);

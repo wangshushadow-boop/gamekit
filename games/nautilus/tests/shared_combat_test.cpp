@@ -6,7 +6,7 @@
 #include "nautilus/ecs/systems/npc_system.hpp"
 #include "nautilus/controllers/player_controller.hpp"
 #include <cmath>
-#include "gamekit/character/template_loader.hpp"
+#include "nautilus/rules/character_config.hpp"
 #include <array>
 #include <cstdlib>
 #include <iostream>
@@ -20,7 +20,7 @@ int main(int argc,char** argv){
     const auto config=load_game_config(root);
     ch::CharacterManager characters;
     for(const auto name:{"player","beast"}){
-        auto definition=ch::load_template(root/"config/actors/characters"/(std::string(name)+".yaml"));
+        auto definition=load_character_template(root,name);
         CHECK(definition);
         CHECK(characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     }
@@ -63,7 +63,7 @@ int main(int argc,char** argv){
         nullptr,
         [](void*,const ActorCommand&){},[](void*,uint32_t){}};
     ActionSystem actions(config,actors,characters,inventory,weapons,abilities,
-        load_action_policies(root/"config/action/policies.yaml"),load_status_rules(root/"config/combat/status_effects.yaml"),effects,surface_spatial_rules(config.radius));
+        load_action_policies(root),load_status_rules(root),effects,surface_spatial_rules(config.radius));
     ports.actions=&actions;
     std::vector<nautilus_resource> resources;std::vector<nautilus_scenery> scenery;const std::vector<nautilus_building> buildings;
     uint64_t tick=1;

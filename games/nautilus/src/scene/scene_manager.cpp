@@ -5,7 +5,9 @@
 #include <thread>
 
 namespace nautilus {
+struct ConfigChange;
 std::unique_ptr<SceneRuntime> SceneManager::build_scene(uint64_t instance,bool validate_only)const{
+    ConfigScope scope(root_,documents_);
     const auto& record=directory_.instances().at(instance);
     const auto& mount=directory_.mounts().at(instance);
     const auto planet=directory_.planets().find(mount.planet_id);
@@ -139,9 +141,9 @@ void SceneManager::publish_organizations(OrganizationView organizations){
     organizations_=std::move(organizations);
     for(auto& [id,instance]:scenes_)if(!busy(id))instance->set_organizations(organizations_);
 }
-void SceneManager::apply_asset_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
+void SceneManager::apply_asset_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& next,bool validate_only){
     require_idle();
-    for(auto& [id,instance]:scenes_)instance->apply_asset_rules(root,path,validate_only);
+    for(auto& [id,instance]:scenes_)instance->apply_asset_rules(root,change,next,validate_only);
 }
 std::vector<SceneManager::Changes> SceneManager::advance_local(double elapsed_ms){
     require_idle();

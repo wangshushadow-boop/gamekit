@@ -1,4 +1,5 @@
 #include "nautilus/ecs/systems/ability_system.hpp"
+#include "nautilus/rules/config_document.hpp"
 #include <yaml-cpp/yaml.h>
 #include <algorithm>
 #include <initializer_list>
@@ -9,12 +10,6 @@
 #include <utility>
 namespace nautilus {
 namespace {
-YAML::Node root_node(const std::filesystem::path& path,const char* key){
-    const auto docs=YAML::LoadAllFromFile(path.string());
-    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=2||docs[0]["schema_version"].as<uint32_t>()!=1||!docs[0][key].IsSequence())
-        throw std::runtime_error("能力配置格式非法："+path.string());
-    return docs[0][key];
-}
 void fields(const YAML::Node& row,std::initializer_list<const char*> keys){
     if(!row.IsMap()||row.size()!=keys.size())throw std::runtime_error("能力配置字段数量非法");
     for(const auto* key:keys)if(!row[key])throw std::runtime_error(std::string("能力配置缺少字段：")+key);
@@ -27,7 +22,8 @@ double positive(const YAML::Node& row,const char* key){
 }
 void AbilitySystem::load(const std::filesystem::path& root){
     AbilitySystem candidate;
-    const auto rows=root_node(root/"config/combat/movesets.yaml","movesets");
+    const auto rows=load_section(root,"battle.ability.movesets");
+    if(!rows.IsSequence())throw std::runtime_error("动作集必须为序列");
     for(const auto& row:rows){
         fields(row,{"id","primary","heavy","hit_type","gather"});
         MovesetDefinition m;
@@ -42,7 +38,8 @@ void AbilitySystem::load(const std::filesystem::path& root){
         candidate.movesets_.push_back(std::move(m));
     }
     if(candidate.movesets_.empty())throw std::runtime_error("动作集为空");
-    const auto innate=root_node(root/"config/combat/innate.yaml","abilities");
+    const auto innate=load_section(root,"battle.ability.innate");
+    if(!innate.IsSequence())throw std::runtime_error("自身能力必须为序列");
     std::unordered_set<std::string> ids;
     for(const auto& row:innate){
         fields(row,{"actor_kind","id","hit_type","active_s","recovery_s","contact_range_m","damage_scale","impact_scale"});
@@ -59,7 +56,7 @@ void AbilitySystem::load(const std::filesystem::path& root){
             throw std::runtime_error("自身攻击能力时序非法");
         candidate.innate_[index]=std::move(a);
     }
-    candidate.replace_actions(load_attack_definitions(root/"config/combat/actions.yaml"));
+    candidate.replace_actions(load_attack_definitions(root));
     *this=std::move(candidate);
 }
 uint32_t AbilitySystem::moveset_id(std::string_view id) const noexcept{

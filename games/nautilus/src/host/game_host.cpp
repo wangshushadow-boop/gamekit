@@ -4,7 +4,9 @@
 
 namespace nautilus {
 GameHost::GameHost(const std::filesystem::path& root,uint64_t next_item_id,EntityId next_entity_id)
-    :root_(root),rules_(load_universe_config(root/"config/world/universe.yaml")),entities_(std::make_shared<EntityRegistry>(next_entity_id)),detached_(root,load_game_config(root),item_ids_){
+    :GameHost(root,next_item_id,next_entity_id,ConfigScope(root,load_documents(root))){}
+GameHost::GameHost(const std::filesystem::path& root,uint64_t next_item_id,EntityId next_entity_id,const ConfigScope& scope)
+    :root_(root),documents_(scope.documents()),rules_(load_universe_config(root)),entities_(std::make_shared<EntityRegistry>(next_entity_id)),detached_(root,load_game_config(root),item_ids_){
     if(!item_ids_->initialize(next_item_id))throw std::invalid_argument("无效的物品编号水位");
     // 世界身份用于重连和待提交操作隔离，不承担登录认证。
     std::random_device random;constexpr char hex[]="0123456789abcdef";world_identity_.reserve(32);
@@ -42,54 +44,77 @@ void GameHost::bootstrap_world(uint32_t seed,uint64_t planet_id,uint32_t style){
     rules_.populate(directory_,universe);
 }
 void GameHost::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
+    const auto name=config_category(path);
+    publish_rules({name,documents_.at(name),load_document(root,name)},validate_only);
+}
+
+void GameHost::apply_section(std::string_view key,std::string_view yaml,bool validate_only){
+    const auto dot=key.find('.');
+    if(dot==key.npos||dot+1==key.size())throw std::invalid_argument("需要大类和配置节点名");
+    const std::string name(key.substr(0,dot));
+    const auto& original=documents_.at(name);
+    auto candidate=updated_document(original,key,yaml);
+    publish_rules({name,original,candidate},validate_only);
+}
+
+void GameHost::publish_rules(ConfigChange change,bool validate_only){
     scenes_.require_idle();
-    if(path=="config/world/universe.yaml"){
-        const auto next=load_universe_config(root/path);
-        for(const auto& [player,record]:directory_.players())
-            if(directory_.owned_count(player)>next.max_owned_planets)throw std::runtime_error("现有星球归属超过新规则上限");
-        const GameRules candidate(next);
-        for(const auto& [player,binding]:online_)if(!candidate.can_control(directory_,player,binding.character_id))
-            throw std::runtime_error("已有角色控制关系与新规则不相容");
-        if(!validate_only){
-            rules_.replace(next);
-        }
-        return;
+    if(!change.changed(change.category))return;
+    auto candidate=documents_;
+    candidate.erase(change.category);
+    candidate.emplace(change.category,change.after);
+    ConfigScope scope(root_,candidate);
+    const auto& root=root_;
+    if(change.changed("world.universe")||change.changed("activities.instance"))
+        throw std::invalid_argument("宇宙生成和副本布局只能在创建世界时设置");
+    auto rules=load_universe_config(root);
+    for(const auto& [player,record]:directory_.players())
+        if(directory_.owned_count(player)>rules.max_owned_planets)throw std::runtime_error("现有星球归属超过新规则上限");
+    const GameRules proposed(rules);
+    for(const auto& [player,binding]:online_)if(!proposed.can_control(directory_,player,binding.character_id))
+        throw std::runtime_error("已有角色控制关系与新规则不相容");
+    OrganizationView organizations;
+    if(change.changed("community.organization"))organizations=prepare_organizations(root,*organizations_);
+    const auto profile=load_game_config(root);
+    const bool assets=change.category=="items"||change.category=="progression"||change.category=="trade";
+    if(assets||change.category=="industry"){
+        // 休眠实例也必须能恢复，避免发布后才发现物品、容量或生产任务不相容。
+        const auto persisted=save();
+        GameHost::restore(root,persisted,false);
     }
-    const auto parent=std::filesystem::path(path).parent_path();
-    if(parent=="config/actors/characters"||parent=="config/items/definitions"||parent=="config/items/equipment"||path=="config/economy/shop.yaml"){
-        // 先验证存档和所有运行域，再向未驻留角色域和活动场景发布模板。
-        auto persisted=save();
-        try{GameHost::restore(root,persisted,false);}
-        catch(const std::exception&){throw std::runtime_error("此修改与现有角色或世界资产不相容");}
-        detached_.apply_rules(root,path,true);
-        scenes_.apply_asset_rules(root,path,true);
-        if(!validate_only){
-            detached_.apply_rules(root,path,false);
-            scenes_.apply_asset_rules(root,path,false);
-            root_=root;
-        }
-        return;
-    }
-    if(path=="config/runtime/performance.yaml"){
-        const auto config=load_performance_config(root/path);
-        if(validate_only)return;
-        // 在帧间一次性发布新网格，保留全部图层和在途实体。
-        std::vector<std::pair<SceneRuntime*,SceneIndex>> prepared;
+    std::vector<std::pair<SceneRuntime*,SceneIndex>> prepared;
+    const auto performance=load_performance_config(root);
+    if(change.changed("motion.spatial")||change.changed("runtime.simulation")){
         scenes_.for_each_active([&](uint64_t id){
             auto& scene=runtime(id);
             auto& cells=prepared.emplace_back(&scene,scene.cells_).second;
-            if(!cells.apply_config({config.cell_m,config.spatial_index}))
+            if(!cells.apply_config({performance.cell_m,performance.spatial_index}))
                 throw std::runtime_error("空间网格配置与当前场景不相容");
         });
-        for(auto& [scene,cells]:prepared){
-            scene->cells_=std::move(cells);
-            scene->scheduler_=SystemScheduler(config);
-        }
-    }else scenes_.apply_rules(root,path,validate_only);
-    if(!validate_only){
-        if(path==world_config_path)detached_.set_creation_profile(load_game_config(root));
-        root_=root;
     }
+    // 所有域先通过同一候选快照的检查，再在帧边界统一发布。
+    auto apply=[&](bool check){
+        if(assets){
+            detached_.apply_rules(root,change,profile,check);
+            scenes_.apply_asset_rules(root,change,profile,check);
+        }
+        scenes_.apply_rules(root,change,profile,check);
+    };
+    apply(true);
+    if(validate_only)return;
+    apply(false);
+    if(organizations){
+        organizations_=std::move(organizations);
+        scenes_.publish_organizations(organizations_);
+    }
+    if(change.changed("motion.movement"))scenes_.for_each_active([&](uint64_t id){runtime(id).apply_motion(profile);});
+    for(auto& [scene,cells]:prepared){
+        scene->cells_=std::move(cells);
+        scene->scheduler_=SystemScheduler(performance);
+    }
+    rules_.replace(std::move(rules));
+    detached_.set_creation_profile(profile);
+    documents_.swap(candidate);
 }
 
 uint64_t GameHost::identify_player(const std::string& key){

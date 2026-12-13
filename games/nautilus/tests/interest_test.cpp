@@ -5,7 +5,6 @@
 using namespace nautilus::lan;
 namespace {
 constexpr double radius_m=256;
-constexpr InterestRules rules{30,80,150,165,2,5,10,100,64,32};
 void check(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
 nautilus_actor actor(uint64_t id,double meters,double radius){
     nautilus_actor row{};
@@ -13,7 +12,7 @@ nautilus_actor actor(uint64_t id,double meters,double radius){
     row.p={std::sin(meters/radius),std::cos(meters/radius),0};
     return row;
 }
-void boundary(){
+void boundary(const InterestRules& rules){
     nautilus::SceneIndex cells(nautilus::SphericalSpace{radius_m},4);
     InterestWorld world(rules,cells);
     world.actors={actor(1,0,radius_m),actor(2,30,radius_m),actor(3,80,radius_m),actor(4,150,radius_m),actor(5,166,radius_m)};
@@ -71,7 +70,7 @@ void boundary(){
     set.select(world,1,120,online);
     check(set.delta.entered==std::vector<uint64_t>{5},"priority reentry baseline");
 }
-void load(size_t count,bool dense){
+void load(const InterestRules& rules,size_t count,bool dense){
     nautilus::SceneIndex cells(nautilus::SphericalSpace{radius_m},4);
     InterestWorld world(rules,cells);
     std::unordered_set<uint64_t> online;
@@ -99,7 +98,9 @@ void load(size_t count,bool dense){
     std::cout<<count<<(dense?" clustered":" spread")<<": members/peer="<<expected<<", rows at step 30="<<rows<<'\n';
 }
 }
-int main(){
-    boundary();
-    for(auto n:{32,128,512})for(bool dense:{false,true})load(n,dense);
+int main(int argc,char** argv){
+    check(argc==2,"data directory");
+    const auto rules=load_interest_rules(argv[1]);
+    boundary(rules);
+    for(auto n:{32,128,512})for(bool dense:{false,true})load(rules,n,dense);
 }

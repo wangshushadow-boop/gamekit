@@ -41,6 +41,7 @@
 #include <vector>
 
 namespace nautilus {
+struct ConfigChange;
 struct SurfaceSnapshot : nautilus_snapshot { std::vector<nautilus_actor> actors; };
 // 地表玩法的具体运行时，不作为通用场景接口。
 class SurfaceScene final : public SceneRuntime {
@@ -53,7 +54,6 @@ public:
     bool set_aim_ray(Vec3 camera,Vec3 direction);
     size_t arrow_count() const noexcept{return combat_executor_.arrow_count();}
     void read_arrows(std::span<nautilus_arrow> out) const{combat_executor_.read_arrows(out);}
-    void apply_tuning(uint32_t domain,const char* yaml,bool validate_only);
     nautilus_quickbar quickbar()const{return player_assets_.quickbar(player_actor());}
     nautilus_instance_quickbar instance_quickbar()const{return player_assets_.instance_quickbar(player_actor());}
     nautilus_error bind_quickslot_item(uint32_t slot,uint64_t item){return player_assets_.bind_quickslot_item(player_actor(),slot,item);}
@@ -110,8 +110,8 @@ public:
     nautilus_home_state home_state()const{return world_system_.home_state(player_actor(),planet_id_,day_fraction());}
     std::span<const nautilus_building> buildings() const noexcept{return world_system_.buildings();}
     bool construction_tool_equipped()const;
-    const auto& building_definitions()const noexcept{return config_.home.buildings;}
-    const BuildingDefinition* building_definition(uint32_t kind)const noexcept{return config_.home.building(kind);}
+    const auto& building_definitions()const noexcept{return config_.industry.construction.buildings;}
+    const BuildingDefinition* building_definition(uint32_t kind)const noexcept{return config_.industry.construction.building(kind);}
     bool build_option(uint32_t kind,nautilus_build_option& out) const;
     bool home_process(uint32_t kind,nautilus_home_process& out) const;
     bool preview_building(uint32_t kind,double rotation,nautilus_building& out) const {
@@ -198,7 +198,7 @@ private:
     friend class GameHost; // 仅本地输入暂停，关系操作统一通过 SceneRuntime 的私有协议。
     void advance(const SceneFrame& frame)override;
     void pause();
-    void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
+    void apply_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& next,bool validate_only);
     void enable_planet_physics(); // 地表装配器选择本机 Jolt；容量扩张仍由地表实现维护。
     void set_climate(ClimateTemplate climate){environment_system_.set_climate(std::move(climate));}
     bool restore_planet(const PlanetProgress& world){return !has_residents()&&persistence_.restore_planet(world);}

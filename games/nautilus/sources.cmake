@@ -41,6 +41,8 @@ set(NAUTILUS_SOURCES
     ecs/world/surface_scene.cpp
     ecs/world/world_query.cpp
 
+    rules/interest_rules.cpp
+    rules/config_document.cpp
     rules/config.cpp
     rules/game_rules.cpp
     rules/gear_catalog.cpp

@@ -1,0 +1,125 @@
+schema_version: 1 # 工业配置版本，仅接受 1
+production: # 全部生产设施的运行参数，已完成的任务不受影响
+  speed: 1.0 # 全局速度倍率，0.01 至 1000；与等级倍率相乘，在制任务保留已完成工作量
+construction: # 家园建造、仓储和生产配方
+  construction_tool: nautilus_construction_hammer # 主手建造工具定义
+  buildings: # 正整数类型编号，不超过 2147483647
+    - kind: 1 # 长椅类型编号
+      name: 长椅 # 显示名称
+      kit_recipe: # 建筑套件即时制作配方
+        id: nautilus_bench_kit # 稳定配方标识
+        inputs: # 每次制作所需材料
+          - item: nautilus_wood # 投入物品定义
+            quantity: 1 # 投入数量，件，正整数
+        outputs: # 每次制作的产物
+          - item: nautilus_bench # 产出物品定义
+            quantity: 1 # 产出数量，件，正整数
+        duration_ms: 0 # 基础耗时，毫秒，0 表示即时制作
+      radius_m: 0.65 # 占地半径，米，大于 0 且不超过 32
+      max_level: 1 # 等级上限，1 至 10
+      upgrade_wood: 0 # 升级木材基数，乘当前等级
+      upgrade_stone: 0 # 升级石料基数，乘当前等级
+      warehouse: null # 无仓储能力
+      production: null # 无生产能力
+    - kind: 2 # 小屋类型编号
+      name: 小屋 # 显示名称
+      kit_recipe: # 建筑套件即时制作配方
+        id: nautilus_cabin_kit # 稳定配方标识
+        inputs: # 每次制作所需材料
+          - item: nautilus_wood # 投入物品定义
+            quantity: 2 # 投入数量，件，正整数
+          - item: nautilus_stone # 投入物品定义
+            quantity: 1 # 投入数量，件，正整数
+        outputs: # 每次制作的产物
+          - item: nautilus_cabin # 产出物品定义
+            quantity: 1 # 产出数量，件，正整数
+        duration_ms: 0 # 基础耗时，毫秒，0 表示即时制作
+      radius_m: 1.25 # 占地半径，米，大于 0 且不超过 32
+      max_level: 1 # 等级上限，1 至 10
+      upgrade_wood: 0 # 升级木材基数
+      upgrade_stone: 0 # 升级石料基数
+      warehouse: null # 无仓储能力
+      production: null # 无生产能力
+    - kind: 3 # 仓库类型编号
+      name: 仓库 # 显示名称
+      kit_recipe: # 建筑套件即时制作配方
+        id: nautilus_warehouse_kit # 稳定配方标识
+        inputs: # 每次制作所需材料
+          - item: nautilus_wood # 投入物品定义
+            quantity: 3 # 投入数量，件，正整数
+          - item: nautilus_stone # 投入物品定义
+            quantity: 1 # 投入数量，件，正整数
+        outputs: # 每次制作的产物
+          - item: nautilus_warehouse # 产出物品定义
+            quantity: 1 # 产出数量，件，正整数
+        duration_ms: 0 # 基础耗时，毫秒，0 表示即时制作
+      radius_m: 0.9 # 占地半径，米，大于 0 且不超过 32
+      max_level: 3 # 等级上限，1 至 10
+      upgrade_wood: 3 # 升级木材基数
+      upgrade_stone: 2 # 升级石料基数
+      warehouse: # 仓储能力
+        slots: 24 # 一级储物格数，随等级线性增长
+        weight_g: 100000 # 一级重量上限，克，随等级线性增长
+      production: null # 无生产能力
+    - kind: 4 # 灵田类型编号
+      name: 灵田 # 显示名称
+      kit_recipe: # 建筑套件即时制作配方
+        id: nautilus_farmland_kit # 稳定配方标识
+        inputs: # 每次制作所需材料
+          - item: nautilus_wood # 投入物品定义
+            quantity: 2 # 投入数量，件，正整数
+          - item: nautilus_stone # 投入物品定义
+            quantity: 1 # 投入数量，件，正整数
+        outputs: # 每次制作的产物
+          - item: nautilus_farmland # 产出物品定义
+            quantity: 1 # 产出数量，件，正整数
+        duration_ms: 0 # 基础耗时，毫秒，0 表示即时制作
+      radius_m: 0.85 # 占地半径，米，大于 0 且不超过 32
+      max_level: 3 # 等级上限，1 至 10
+      upgrade_wood: 3 # 升级木材基数
+      upgrade_stone: 2 # 升级石料基数
+      warehouse: null # 无仓储能力
+      production: # 通用生产能力
+        queue_capacity: 4 # 一级未结算任务容量，1 至 128
+        queue_slots_per_level: 2 # 每提升一级增加的任务数，非负，满级容量不超过 128
+        speed_per_level: 0.25 # 每提升一级增加的速度倍率，0 至 10
+        recipe: # 本设施配置的配方
+          id: farm_crop # 稳定配方标识
+          inputs: # 每次制作所需材料
+            - item: nautilus_seed # 投入物品定义
+              quantity: 1 # 投入数量，件，正整数
+          outputs: # 每次制作的产物
+            - item: nautilus_spirit_herb # 产出物品定义
+              quantity: 2 # 产出数量，件，正整数
+          duration_ms: 30000 # 基础耗时，毫秒，正整数且不超过 365 天
+    - kind: 5 # 丹炉类型编号
+      name: 丹炉 # 显示名称
+      kit_recipe: # 建筑套件即时制作配方
+        id: nautilus_furnace_kit # 稳定配方标识
+        inputs: # 每次制作所需材料
+          - item: nautilus_wood # 投入物品定义
+            quantity: 1 # 投入数量，件，正整数
+          - item: nautilus_stone # 投入物品定义
+            quantity: 3 # 投入数量，件，正整数
+        outputs: # 每次制作的产物
+          - item: nautilus_furnace # 产出物品定义
+            quantity: 1 # 产出数量，件，正整数
+        duration_ms: 0 # 基础耗时，毫秒，0 表示即时制作
+      radius_m: 0.75 # 占地半径，米，大于 0 且不超过 32
+      max_level: 3 # 等级上限，1 至 10
+      upgrade_wood: 3 # 升级木材基数
+      upgrade_stone: 2 # 升级石料基数
+      warehouse: null # 无仓储能力
+      production: # 通用生产能力
+        queue_capacity: 4 # 一级未结算任务容量，1 至 128
+        queue_slots_per_level: 2 # 每提升一级增加的任务数，非负，满级容量不超过 128
+        speed_per_level: 0.25 # 每提升一级增加的速度倍率，0 至 10
+        recipe: # 本设施配置的配方
+          id: furnace_recipe # 稳定配方标识
+          inputs: # 每次制作所需材料
+            - item: nautilus_spirit_herb # 投入物品定义
+              quantity: 2 # 投入数量，件，正整数
+          outputs: # 每次制作的产物
+            - item: nautilus_healing_pill # 产出物品定义
+              quantity: 1 # 产出数量，件，正整数
+          duration_ms: 20000 # 基础耗时，毫秒，正整数且不超过 365 天

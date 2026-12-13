@@ -29,10 +29,10 @@ static void check_live_action_rules(const std::filesystem::path& root){
     CHECK(baseline->attack_state().stage==NAUTILUS_ATTACK_PREPARE);
     LocalGame game(root,42);equip_sword(game);
     // 通过正式热加载入口只改蓄力策略，直接验证真实动作状态机的准入。
-    const std::string policy="config/action/policies.yaml";
+    const std::string policy="config/battle.yaml";
     std::ifstream input(root/policy);
     std::string yaml{std::istreambuf_iterator<char>(input),{}};
-    const auto pos=yaml.find("[alive, stable]",yaml.find("\ncharge:"));
+    const auto pos=yaml.find("[alive, stable]",yaml.find("charge:"));
     CHECK(pos!=std::string::npos);
     yaml.replace(pos,std::string_view("[alive, stable]").size(),"[alive, airborne]");
     const auto scratch=std::filesystem::current_path()/"action_preview_test";
@@ -85,11 +85,11 @@ int main(int argc,char** argv){
     const std::filesystem::path root(argv[1]);
     check_live_action_rules(root);
     const auto cfg=load_game_config(root);
-    const auto policies=load_action_policies(root/"config/action/policies.yaml");
+    const auto policies=load_action_policies(root);
     CHECK(policies.evade.priority>policies.attack.priority);
     CHECK(policies.attack.permits(action_tags::alive|action_tags::stable));
     CHECK(!policies.attack.permits(action_tags::alive|action_tags::airborne));
-    const auto profiles=load_attack_definitions(root/"config/combat/actions.yaml");
+    const auto profiles=load_attack_definitions(root);
     CHECK(profiles.size()==11);
     // 按下即开始准备；蓄力期间既不扣体力，也不命中，释放后续接已有前摇。
     LocalGame charged(root,42);equip_sword(charged);
@@ -152,16 +152,17 @@ int main(int argc,char** argv){
     const double initial_gap=angular(start.actors[0].p,start.actors[1].p)*cfg.radius-1.5;
     CHECK(angular(start.actors[0].p,stopped)*cfg.radius<=initial_gap+.011);
     // 通过 F8 使用的调参接口扩大剑的范围，已在范围内的目标应直接进入出招准备。
-    std::ifstream world(root/"config/combat/weapons.yaml");
-    std::string tuned,line;
-    while(std::getline(world,line)){
-        if(line.starts_with("        range_m: 2.0"))line="        range_m: 5";
-        if(line.starts_with("        approach_distance_m: 1.5"))line="        approach_distance_m: 5";
-        tuned+=line+"\n";
+    auto weapons=YAML::Clone(load_section(root,"battle.combat.weapons"));
+    for(auto row:weapons){
+        auto caps=row["capabilities"];
+        if(!caps["attack"])continue;
+        auto attack=caps["attack"];
+        if(attack["range_m"].as<double>()==2.0)attack["range_m"]=5;
+        if(attack["approach_distance_m"].as<double>(0)==1.5)attack["approach_distance_m"]=5;
     }
     approach.pause();
     for(int i=0;i<100&&approach->attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)step(approach);
-    approach.apply_tuning(NAUTILUS_TUNING_WEAPONS,tuned.c_str(),false);
+    approach.apply_section("battle.combat.weapons",YAML::Dump(weapons).c_str(),false);
     CHECK(approach->submit_input(0,0,0,NAUTILUS_ATTACK_PRESS,start.actors[1].id)==0);
     step(approach);
     const auto ready=approach->attack_state();

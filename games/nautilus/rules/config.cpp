@@ -1,3 +1,5 @@
+#include "nautilus/rules/interest_rules.hpp"
+#include "nautilus/rules/config_document.hpp"
 #include "nautilus/rules/nautilus_config.hpp"
 #include "nautilus/rules/action_rules.hpp"
 #include "nautilus/rules/state_tags.hpp"
@@ -18,19 +20,7 @@
 #include <vector>
 
 namespace nautilus {
-static Config parse_world(const std::vector<YAML::Node>& docs) {
-    if(docs.size()!=1||!docs[0].IsMap())throw std::runtime_error("world.yaml 格式无效");
-    const auto& n=docs[0];
-    const std::unordered_set<std::string> keys{"schema_version","radius","sprint_speed","crouch_speed","jump_speed","gravity",
-        "charge_height","turn_speed","reach","regrow","rest","melee_assist_range_m","windup","charge_speed",
-        "enemy_search_duration_s","enemy_search_radius_m","enemy_assist_range_m","beast_alert_range_m","beast_charge_start_m","beast_leash_m","beast_min_chase_duration_s","beast_chase_speed_mps","weapon_switch_s",
-        "bag_slots","bag_weight_g","player_gold","merchant_gold","merchant_berries","merchant_seeds","merchant_slots","merchant_weight_g","shop_reach","resource_regrow_s",
-        "player_radius_m","tree_radius_m","rock_radius_m","house_radius_m","table_radius_m","chair_radius_m","ship_radius_m",
-        "starter_berries","starter_seeds","starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","wild_rabbits","wild_beasts","starter_gear","bag_count","dodge_duration_s","dodge_distance_m","dodge_curve",
-        "hit_stun_s","hit_stun_cooldown_s","knockback_m","knockback_s","guard_stun_s","stamina_regen_mps","counter_window_s","counter_damage_scale","dodge_stamina","dodge_invulnerable_s","sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stun_s","perfect_counter_window_s","human_poise","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s","starter_main_hand","attack_dodge_cancel_phase","step_dodge_duration_s","step_dodge_distance_m","step_dodge_stamina","step_dodge_invulnerable_s","jump_hold_max_s","jump_min_speed","attack_hold_threshold_s","attack_charge_max_s","attack_prepare_min_s","attack_assist_angle_deg","attack_charge_damage_max"};
-    std::unordered_set<std::string> seen;
-    for(const auto& e:n){const auto k=e.first.as<std::string>();if(!keys.contains(k)||!seen.insert(k).second)throw std::runtime_error("未知或重复字段: "+k);}
-    if(seen.size()!=keys.size())throw std::runtime_error("缺少世界配置字段");
+static Config parse_profile(const YAML::Node& n){
     auto number=[&](const char* k){
         const auto v=n[k];
         if(!v.IsScalar()||(v.Tag()!="?"&&v.Tag()!="tag:yaml.org,2002:int"&&v.Tag()!="tag:yaml.org,2002:float"))
@@ -40,7 +30,7 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
         return x;
     };
     auto integer=[&](const char* k){const auto x=number(k);if(std::floor(x)!=x||x>UINT32_MAX)throw std::runtime_error("需要整数");return static_cast<uint32_t>(x);};
-    Config c{integer("schema_version"),number("radius"),number("sprint_speed"),number("crouch_speed"),number("jump_speed"),
+    Config c{1,number("radius"),number("sprint_speed"),number("crouch_speed"),number("jump_speed"),
         number("gravity"),number("charge_height"),number("turn_speed"),number("reach"),number("regrow"),
         number("rest"),number("melee_assist_range_m"),number("windup"),number("charge_speed"),
         number("enemy_search_duration_s"),number("enemy_search_radius_m"),number("enemy_assist_range_m"),number("beast_alert_range_m"),number("beast_charge_start_m"),number("beast_leash_m"),number("beast_min_chase_duration_s"),number("beast_chase_speed_mps"),number("weapon_switch_s"),
@@ -116,22 +106,67 @@ static Config parse_world(const std::vector<YAML::Node>& docs) {
 
 // 玩家资产由宇宙拥有。这里只取首次生成星球时使用的世界字段。
 static constexpr const char* planet_keys[]={"radius","wild_rabbits","wild_beasts","merchant_gold","merchant_slots","merchant_weight_g","merchant_berries","merchant_seeds","tree_radius_m","rock_radius_m","house_radius_m","table_radius_m","chair_radius_m","ship_radius_m"};
-std::string planet_world_settings(const std::filesystem::path& path){
-    const auto world=YAML::LoadFile(path.string());YAML::Node selected;
-    for(auto key:planet_keys)selected[key]=world[key];
+// 各模块拥有自己的配置节点。只把模拟系统需要的标量组装成紧凑的只读参数。
+static YAML::Node profile_fields(const std::filesystem::path& root){
+    YAML::Node fields;
+    auto append=[&](const char* name,std::initializer_list<const char*> names){
+        const auto values=load_section(root,name);
+        if(!values.IsMap()||values.size()!=names.size())throw std::invalid_argument(std::string(name)+" 字段数量错误");
+        for(auto key:names){
+            if(!values[key])throw std::invalid_argument(std::string(name)+" 缺少 "+key);
+            fields[key]=YAML::Clone(values[key]);
+        }
+    };
+    append("world.environment",{"radius"});
+    append("world.growth",{"regrow","resource_regrow_s"});
+    append("motion.movement",{"sprint_speed","dodge_duration_s","dodge_distance_m","dodge_curve","crouch_speed",
+        "jump_speed","jump_hold_max_s","jump_min_speed","charge_height","turn_speed"});
+    append("motion.physics",{"gravity","player_radius_m","tree_radius_m","rock_radius_m","house_radius_m",
+        "table_radius_m","chair_radius_m","ship_radius_m"});
+    append("behavior.ai.tuning",{"windup","charge_speed","enemy_search_duration_s","enemy_search_radius_m",
+        "enemy_assist_range_m","beast_alert_range_m","beast_charge_start_m","beast_leash_m","beast_min_chase_duration_s",
+        "beast_chase_speed_mps"});
+    append("behavior.interaction",{"reach"});
+    append("runtime.spawn.population",{"rest","wild_rabbits","wild_beasts"});
+    append("battle.combat.tuning",{"melee_assist_range_m","attack_hold_threshold_s","attack_charge_max_s",
+        "attack_prepare_min_s","attack_assist_angle_deg","attack_charge_damage_max","guard_stun_s","stamina_regen_mps",
+        "counter_window_s","counter_damage_scale","dodge_stamina","attack_dodge_cancel_phase","step_dodge_duration_s",
+        "step_dodge_distance_m","step_dodge_stamina","step_dodge_invulnerable_s","dodge_invulnerable_s",
+        "sprint_stamina_per_s","stamina_regen_delay_s","perfect_guard_s","perfect_guard_stun_s","perfect_counter_window_s",
+        "human_poise","rabbit_poise","beast_poise","charge_poise_scale","poise_recovery_per_s","hit_stun_s",
+        "hit_stun_cooldown_s","knockback_m","knockback_s","weapon_switch_s"});
+    append("items.inventory.defaults",{"bag_count","bag_slots","bag_weight_g","starter_berries","starter_seeds",
+        "starter_wood","starter_stone","starter_benches","starter_cabins","starter_steel_tool","starter_gear",
+        "starter_main_hand"});
+    append("trade.economy.defaults",{"player_gold","merchant_gold","merchant_berries","merchant_seeds",
+        "merchant_slots","merchant_weight_g","shop_reach"});
+    return fields;
+}
+std::string planet_world_settings(const std::filesystem::path& root){
+    const auto fields=profile_fields(root);
+    YAML::Node selected;
+    for(auto key:planet_keys)selected[key]=fields[key];
     return YAML::Dump(selected);
 }
 Config load_game_config(const std::filesystem::path& root,const std::string& generation){
-    std::ifstream in(root/world_config_path);
-    if(!in)throw std::runtime_error("world.yaml 不可读");
-    auto docs=YAML::LoadAll(in);
+    // 本地与联机运行时共享同一文档，避免本地接受无法在联机端启用的订阅参数。
+    lan::load_interest_rules(root);
+    auto fields=profile_fields(root);
     if(!generation.empty()){
         const auto stored=YAML::Load(generation);
-        if(docs.size()!=1||!stored.IsMap()||stored.size()!=std::size(planet_keys))throw std::runtime_error("星球创建配置非法");
-        for(auto key:planet_keys){if(!stored[key])throw std::runtime_error("缺少星球创建参数");docs[0][key]=stored[key];}
+        if(!stored.IsMap()||stored.size()!=std::size(planet_keys))throw std::runtime_error("星球创建配置非法");
+        for(auto key:planet_keys){
+            if(!stored[key])throw std::runtime_error("缺少星球创建参数");
+            fields[key]=stored[key];
+        }
     }
-    auto config = parse_world(docs);
-    config.home = load_home_catalog(root/"config/home/catalog.yaml");
+    auto config=parse_profile(fields);
+    config.industry=load_industry_config(root);
+    const auto item=load_section(root,"items.inventory.consumable");
+    auto& use=config.items.inventory.consumable;
+    use.healing_item=item["healing_item"].as<std::string>();
+    use.healing_hp=item["healing_hp"].as<uint32_t>();
+    if(item.size()!=2||use.healing_item.empty()||!use.healing_hp)throw std::invalid_argument("恢复道具配置非法");
     return config;
 }
 
@@ -156,11 +191,9 @@ static gamekit::action::Tags parse_state_tags(const YAML::Node& list){
         return mask;
 }
 
-static std::vector<AttackDefinition> parse_attacks(const std::vector<YAML::Node>& docs){
-    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=2||!docs[0]["schema_version"]||
-       docs[0]["schema_version"].as<uint32_t>()!=3||!docs[0]["actions"].IsSequence())
-        throw std::runtime_error("actions.yaml 格式非法");
-    const auto rows=docs[0]["actions"];
+std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::path& root){
+    const auto rows=load_section(root,"battle.ability.actions");
+    if(!rows.IsSequence())throw std::invalid_argument("动作必须为列表");
     if(rows.size()==0||rows.size()>128)throw std::runtime_error("动作数量非法");
     const std::unordered_set<std::string> fields{"id","animation","next_action","moveset","heavy","entry","cancel_windup",
         "windup_s","active_s","recovery_s","stamina_cost","damage_scale","impact_scale","buffer_s","cancel_recovery_s","movement_scale","cancel_actions","required_tags","blocked_tags","granted_tags"};
@@ -216,23 +249,11 @@ static std::vector<AttackDefinition> parse_attacks(const std::vector<YAML::Node>
     if(reachable.size()!=result.size())throw std::runtime_error("不可达的动作定义");
     return result;
 }
-std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::path& path){
-    return parse_attacks(YAML::LoadAllFromFile(path.string()));
-}
-
-Config parse_world_yaml(const char* yaml){
-    return parse_world(YAML::LoadAll(yaml));
-}
-std::vector<AttackDefinition> parse_attacks_yaml(const char* yaml){
-    return parse_attacks(YAML::LoadAll(yaml));
-}
-
-ActionPolicies load_action_policies(const std::filesystem::path& path){
-    const auto docs=YAML::LoadAllFromFile(path.string());
-    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=9||docs[0]["schema_version"].as<uint32_t>()!=2)
-        throw std::runtime_error("动作准入配置非法");
+ActionPolicies load_action_policies(const std::filesystem::path& root){
+    const auto rules=load_section(root,"battle.action.policies");
+    if(!rules.IsMap()||rules.size()!=8)throw std::runtime_error("动作准入配置非法");
     const auto parse=[&](const char* name,ActionGroup expected){
-        const auto row=docs[0][name];
+        const auto row=rules[name];
         if(!row.IsMap()||row.size()!=5||!row["priority"]||!row["required_tags"]||!row["blocked_tags"]||!row["granted_tags"]||!row["group"])
             throw std::runtime_error("动作准入字段非法");
         const auto group=row["group"].as<std::string>();
@@ -253,17 +274,9 @@ ActionPolicies load_action_policies(const std::filesystem::path& path){
     if(p.charge.granted_tags)throw std::runtime_error("准备阶段不得授予正式攻击效果");
     return p;
 }
-GroupRules load_group_rules(const std::filesystem::path& path){
-    const auto docs=YAML::LoadAllFromFile(path.string());
-    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=2||docs[0]["schema_version"].as<uint32_t>()!=1||
-       !docs[0]["body_equipment_exclusive"].as<bool>())throw std::runtime_error("当前动作组必须保持全身与装备互斥");
-    return {true};
+StatusRules load_status_rules(const std::filesystem::path& root){
+    const auto rules=load_section(root,"battle.status_effect");
+    if(!rules.IsMap()||rules.size()!=2)throw std::runtime_error("状态效果规则非法");
+    return {rules["guard_stun_interrupts"].as<bool>(),rules["hit_stun_pauses"].as<bool>()};
 }
-StatusRules load_status_rules(const std::filesystem::path& path){
-    const auto docs=YAML::LoadAllFromFile(path.string());
-    if(docs.size()!=1||!docs[0].IsMap()||docs[0].size()!=3||docs[0]["schema_version"].as<uint32_t>()!=1)
-        throw std::runtime_error("状态效果规则非法");
-    return {docs[0]["guard_stun_interrupts"].as<bool>(),docs[0]["hit_stun_pauses"].as<bool>()};
-}
-
 }

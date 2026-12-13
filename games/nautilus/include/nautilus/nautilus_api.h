@@ -345,12 +345,10 @@ NAUTILUS_API nautilus_error nautilus_get_lod(const nautilus_context*,nautilus_lo
 NAUTILUS_API nautilus_error nautilus_set_profiling(nautilus_context*,uint32_t enabled);
 NAUTILUS_API nautilus_error nautilus_get_performance(const nautilus_context*,nautilus_performance_state*);
 NAUTILUS_API nautilus_error nautilus_update(nautilus_context* context,double elapsed_ms,uint32_t* steps);
-/* 调试面板提交整份 UTF-8 配置，校验成功才替换运行值。 */
-enum { NAUTILUS_TUNING_WORLD=0,NAUTILUS_TUNING_ACTIONS=1,NAUTILUS_TUNING_WEAPONS=2,NAUTILUS_TUNING_GEOMETRY=3,NAUTILUS_TUNING_NPC_COMBAT=4 };
-// 配置目录由运行端持有到下次成功替换或销毁会话；错误文本在下次调用前有效。
+/* 按大类文件或已存在的点分节点提交 UTF-8 YAML。仅校验时不发布。 */
 NAUTILUS_API const char* nautilus_tuning_error(const nautilus_context*);
 NAUTILUS_API nautilus_error nautilus_apply_rules(nautilus_context*,const char* staged_root,const char* path,uint32_t validate_only);
-NAUTILUS_API nautilus_error nautilus_apply_tuning(nautilus_context* context,uint32_t domain,const char* yaml,uint32_t validate_only);
+NAUTILUS_API nautilus_error nautilus_apply_section(nautilus_context* context,const char* key,const char* yaml,uint32_t validate_only);
 NAUTILUS_API nautilus_error nautilus_pause(nautilus_context* context);
 NAUTILUS_API nautilus_error nautilus_get_snapshot(const nautilus_context* context,nautilus_snapshot* out);
 NAUTILUS_API nautilus_error nautilus_get_actors(const nautilus_context*,nautilus_actor*,uint32_t capacity);

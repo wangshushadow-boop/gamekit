@@ -1,3 +1,5 @@
+#include "nautilus/rules/config_document.hpp"
+#include "nautilus/rules/character_config.hpp"
 #include "nautilus/ecs/world/character_domain.hpp"
 #include "nautilus/ecs/systems/combat_geometry.hpp"
 #include "gamekit/character/template_loader.hpp"
@@ -15,7 +17,7 @@ static bool valid_role(const ch::CharacterDefinition& d){
 CharacterDomain::CharacterDomain(const std::filesystem::path& root,Config profile,ItemIds ids)
     :profile_(std::move(profile)),inventory_(characters_,profile_,std::move(ids)){
     for(const auto* kind:{"player","rabbit","beast"}){
-        auto definition=ch::load_template(root/"config/actors/characters"/(std::string(kind)+".yaml"));
+        auto definition=load_character_template(root,kind);
         if(!definition||!valid_role(definition.value)||characters_.register_template(std::move(definition.value))!=ch::CharacterError::none)
             throw std::runtime_error("角色模板无效");
     }
@@ -105,17 +107,25 @@ CharacterData CharacterDomain::capture(uint64_t id)const{
     inventory_.capture(handle.actor,data);
     return data;
 }
-void CharacterDomain::apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
-    const auto parent=std::filesystem::path(path).parent_path();
-    if(parent=="config/actors/characters"){
-        auto candidate=ch::load_template(root/path);
-        if(!candidate||!valid_role(candidate.value)||candidate.value.id!="nautilus_"+std::filesystem::path(path).stem().string()||
-           (validate_only?characters_.validate_config(candidate.value):characters_.apply_config(std::move(candidate.value)))!=ch::CharacterError::none)
-            throw std::runtime_error("角色模板无效");
-    }else if(parent=="config/items/definitions"||parent=="config/items/equipment"){
-        inventory_.apply_template(root,path,CombatGeometry::load(root),validate_only);
-    }else if(path=="config/economy/shop.yaml"){
+void CharacterDomain::apply_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& next,bool validate_only){
+    if(change.category=="progression"){
+        for(const auto* kind:{"player","rabbit","beast"}){
+            if(!change.changed(std::string("progression.character.")+kind))continue;
+            auto candidate=load_character_template(root,kind);
+            if(!candidate||!valid_role(candidate.value)||candidate.value.id!="nautilus_"+std::string(kind)||
+               (validate_only?characters_.validate_config(candidate.value):characters_.apply_config(std::move(candidate.value)))!=ch::CharacterError::none)
+                throw std::runtime_error("角色模板无效");
+        }
+    }else if(change.category=="items"){
+        inventory_.apply_template(root,next,CombatGeometry::load(root),validate_only);
+    }else if(change.changed("trade.economy.shop")){
         economy_.apply_prices(root,validate_only);
-    }else throw std::invalid_argument("不是角色资产规则");
+    }
+    if(!validate_only){
+        profile_.bag_slots=next.bag_slots;
+        profile_.bag_weight_g=next.bag_weight_g;
+        profile_.items=next.items;
+        profile_.shop_reach=next.shop_reach;
+    }
 }
 }

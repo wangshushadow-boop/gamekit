@@ -11,7 +11,7 @@ namespace inv=gamekit::inventory;
 void PlayerAssetsSystem::validate_catalog()const{
     const auto starter=inventory_system_.gear_index(config_.starter_main_hand);
     require(starter>=0&&inventory_system_.gear_slot(starter)==NAUTILUS_SLOT_MAIN_HAND,"starter main hand catalog");
-    const auto construction_tool=inventory_system_.gear_index(config_.home.construction_tool);
+    const auto construction_tool=inventory_system_.gear_index(config_.industry.construction.construction_tool);
     require(construction_tool>=0 && inventory_system_.gear_slot(construction_tool)==NAUTILUS_SLOT_MAIN_HAND,
         "建造工具必须引用主手装备");
     const auto& tool_profile=weapon_system_.profile(construction_tool+1);

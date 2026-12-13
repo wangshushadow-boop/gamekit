@@ -5,6 +5,7 @@
 #include <optional>
 #include <map>
 namespace nautilus {
+struct ConfigChange;
 using ItemIds=std::shared_ptr<gamekit::inventory::ItemIdSequence>;
 struct AssetChange {uint64_t character;AssetWriteScope scope;std::string request;};
 // 一个独立的角色域只服务于一个场景或未驻留角色，绝不外借可写存储。
@@ -23,7 +24,7 @@ public:
     bool contains_item(uint64_t id)const noexcept{return inventory_.contains_item(id);}
     bool grant_starter_items(uint64_t id);
     std::vector<AssetChange> observe(const std::function<void()>& execute);
-    void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only);
+    void apply_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& next,bool validate_only);
     void set_creation_profile(Config profile){profile_=std::move(profile);}
 private:
     friend class SurfaceScene;

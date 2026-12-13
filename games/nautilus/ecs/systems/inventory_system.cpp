@@ -1,5 +1,6 @@
 #include "nautilus/ecs/systems/inventory_system.hpp"
 #include "nautilus/rules/nautilus_config.hpp"
+#include "nautilus/rules/config_document.hpp"
 #include "nautilus/ecs/systems/combat_geometry.hpp"
 #include "gamekit/composition/trade.hpp"
 #include "gamekit/inventory/template_loader.hpp"
@@ -36,85 +37,142 @@ template<size_t N> void copy_text(char (&out)[N],std::string_view text){
 constexpr std::array<std::string_view,NAUTILUS_SLOT_COUNT> slot_names{
     "main_hand","off_hand","head","chest","legs","feet","ring"
 };
-eq::Layout load_slots(const std::filesystem::path& path){
-    auto layout=value(eq::load_layout(path));
-    require(layout.size()==slot_names.size(),"装备槽位数量与游戏协议不一致");
-    for(size_t i=0;i<layout.size();++i)
-        require(layout[i].name==slot_names[i],"装备槽位顺序与游戏协议不一致");
-    return layout;
+using GearError=gamekit::composition::EquipmentError;
+struct ItemRules {
+    std::vector<inv::ItemDefinition> items;
+    eq::Layout layout;
+    GearCatalog catalog;
+    std::vector<eq::EquipmentDefinition> gear;
+    std::vector<uint32_t> slots;
+};
+ItemRules load_items(const std::filesystem::path& root,const Config& config){
+    const auto document=load_document(root,"items");
+    require(document.size()==3,"物品配置字段非法");
+    const auto inventory=section(document,"inventory");
+    const auto equipment=section(document,"equipment");
+    require(inventory.IsMap()&&inventory.size()==3&&inventory["definitions"].IsSequence()&&
+        inventory["defaults"].IsMap()&&inventory["consumable"].IsMap(),"物品目录格式非法");
+    ItemRules rules;
+    std::unordered_map<std::string,size_t> ids;
+    for(const auto& node:inventory["definitions"]){
+        auto item=inv::parse_template(node);
+        require(ids.emplace(item.id,rules.items.size()).second,"物品定义重复");
+        require(item.name.size()<sizeof(nautilus_player_item::name)&&item.category.size()<sizeof(nautilus_player_item::category),
+            "物品名称或类别超长");
+        rules.items.push_back(std::move(item));
+    }
+    const auto lookup=[&](const std::string& id)->const inv::ItemDefinition&{
+        auto it=ids.find(id);
+        if(it==ids.end())throw std::runtime_error("物品定义不存在："+id);
+        return rules.items[it->second];
+    };
+    for(const auto* id:{"nautilus_berry","nautilus_seed","nautilus_wood","nautilus_stone","nautilus_tool","nautilus_steel_tool"})
+        lookup(id);
+    lookup(config.items.inventory.consumable.healing_item);
+    for(const auto& building:config.industry.construction.buildings){
+        const auto& item=lookup(building.kit_item());
+        require(item.category=="building"||item.category=="furniture","套件物品必须属于建筑或家具类别");
+        for(const auto& input:building.kit_recipe.inputs)lookup(input.item);
+        if(building.production){
+            for(const auto& input:building.production->recipe.inputs)lookup(input.item);
+            for(const auto& output:building.production->recipe.outputs)lookup(output.item);
+        }
+    }
+
+    rules.catalog=GearCatalog::parse(equipment);
+    rules.layout=eq::parse_layout(equipment["layout"]);
+    require(rules.layout.size()==slot_names.size(),"装备槽位数量与游戏协议不一致");
+    for(size_t i=0;i<rules.layout.size();++i)
+        require(rules.layout[i].name==slot_names[i],"装备槽位顺序与游戏协议不一致");
+    // 穿戴规则通过物品 ID 对应目录，定义列表顺序不影响存档或运行时索引。
+    rules.slots.resize(rules.catalog.size(),UINT32_MAX);
+    std::array<bool,NAUTILUS_SLOT_COUNT> starter_slots{};
+    for(const auto& node:equipment["definitions"]){
+        auto gear=eq::parse_template(node);
+        const auto index=rules.catalog.index(gear.item_definition_id);
+        require(index>=0&&rules.slots[index]==UINT32_MAX,"装备规则缺少目录项或重复");
+        require(lookup(gear.item_definition_id).max_stack==1,"可装备物品不可堆叠");
+        const auto slot=std::find(slot_names.begin(),slot_names.end(),gear.slot);
+        require(slot!=slot_names.end(),"装备槽位不存在");
+        const auto number=static_cast<uint32_t>(slot-slot_names.begin());
+        if(rules.catalog.at(index).starter_equip){
+            require(!starter_slots[number],"初始装备槽位冲突");
+            starter_slots[number]=true;
+        }
+        rules.slots[index]=number;
+        rules.gear.push_back(std::move(gear));
+    }
+    require(rules.gear.size()==rules.catalog.size(),"装备目录缺少穿戴规则");
+    const auto main=rules.catalog.index(config.starter_main_hand);
+    require(main>=0&&rules.slots[main]==NAUTILUS_SLOT_MAIN_HAND,"初始主手物品非法");
+    return rules;
 }
 }
 
-void InventorySystem::apply_template(const std::filesystem::path& root,const std::filesystem::path& path,const CombatGeometry& geometry,bool validate_only){
-    if(path=="config/items/equipment/slots.yaml"){
-        auto layout=load_slots(root/path);
-        require((validate_only?equipment_.validate_config(layout):equipment_.apply_config(std::move(layout)))==gamekit::composition::EquipmentError::none,"槽位规则与已有装备不相容");
-    }else if(path=="config/items/equipment/catalog.yaml"){
-        auto next=GearCatalog::load(root);
-        require(next.size()==catalog_.size(),"gear count");
-        for(size_t i=0;i<next.size();++i){
-            const auto& a=next.at(i);const auto& b=catalog_.at(i);
-            require(a.definition_id==b.definition_id&&a.item_file==b.item_file&&a.equipment_file==b.equipment_file,"gear identity");
-            require((a.blade.empty()&&b.blade.empty())||geometry.blade(a.blade),"gear blade");
-        }
-        if(!validate_only)catalog_=std::move(next);
-    }else if(path.parent_path()=="config/items/definitions"){
-        auto next=value(inv::load_template(root/path));
-        auto index=catalog_.index(next.id);
-        if(index>=0)require(next.max_stack==1&&path.filename()==catalog_.at(index).item_file,"gear item");
-        else require(next.id=="nautilus_"+path.stem().string(),"item identity");
-        require((validate_only?inventory_.validate_config(next):inventory_.apply_config(std::move(next)))==E::none,"新物品定义与现有堆叠、背包重量上限或类别不相容");
-    }else{
-        require(path.parent_path()=="config/items/equipment","equipment path");
-        auto next=value(eq::load_template(root/path));const auto index=catalog_.index(next.item_definition_id);
-        require(index>=0&&path.filename()==catalog_.at(index).equipment_file,"gear identity");
-        require((validate_only?equipment_.validate_config(next):equipment_.apply_config(std::move(next)))==gamekit::composition::EquipmentError::none,"装备标识、槽位或修正值与现有穿戴状态不相容");
+void InventorySystem::apply_template(const std::filesystem::path& root,const Config& next,const CombatGeometry& geometry,bool validate_only){
+    auto rules=load_items(root,next);
+    require(rules.catalog.size()==catalog_.size()&&rules.items.size()==item_count_,"增删物品或装备需要重建会话");
+    for(size_t i=0;i<rules.catalog.size();++i){
+        const auto& a=rules.catalog.at(i);const auto& b=catalog_.at(i);
+        require(a.definition_id==b.definition_id,"运行时不能改变装备目录顺序");
+        require((a.blade.empty()&&b.blade.empty())||geometry.blade(a.blade),"装备扫掠几何无效");
     }
-    if(!validate_only)++revision_;
+    require(equipment_.validate_config(rules.layout)==GearError::none,"槽位规则与已有装备不相容");
+    for(const auto& gear:rules.gear)
+        require(equipment_.validate_config(gear)==GearError::none,"装备标识、槽位或修正值与现有穿戴状态不相容");
+
+    // 同时更改多件物品的重量和背包上限时，以最终状态校验，不能逐件提交。
+    inv::InventoryManager candidate(ids_);
+    for(auto& item:rules.items){
+        const auto old=inventory_.config(item.id);
+        require(old&&old.value.category==item.category,"运行时不能改变物品标识或类别");
+        require(candidate.register_template(std::move(item))==E::none,"物品定义无效");
+    }
+    auto state=inventory_.capture();
+    for(const auto& [actor,owned]:actor_bags_){
+        if(owned.npc)continue;
+        for(auto id:owned.bags){
+            auto& bag=state.containers.at(id);
+            if(next.bag_slots!=config_.bag_slots)bag.max_slots=next.bag_slots;
+            if(next.bag_weight_g!=config_.bag_weight_g)bag.max_weight_g=next.bag_weight_g;
+        }
+    }
+    for(auto& [id,bag]:state.containers){
+        bag.weight_g=0;
+        for(const auto& stack:bag.items){
+            require(stack.slot_index<bag.max_slots,"背包缩容会移除已占用的格位");
+            const auto item=value(candidate.config(stack.definition_id));
+            const uint64_t weight=uint64_t(stack.quantity)*item.unit_weight_g;
+            require(weight<=bag.max_weight_g-bag.weight_g,"物品总重超过容器上限");
+            bag.weight_g+=weight;
+        }
+    }
+    require(candidate.restore(std::move(state)),"新物品定义与现有堆叠或背包容量不相容");
+    if(validate_only)return;
+    require(equipment_.apply_config(std::move(rules.layout))==GearError::none,"更新装备槽位失败");
+    for(auto& gear:rules.gear)
+        require(equipment_.apply_config(std::move(gear))==GearError::none,"更新穿戴规则失败");
+    inventory_=std::move(candidate);
+    catalog_=std::move(rules.catalog);
+    ++revision_;
 }
 void InventorySystem::load_templates(const std::filesystem::path& root){
-    require(equipment_.apply_config(load_slots(root/"config/items/equipment/slots.yaml"))==gamekit::composition::EquipmentError::none,"槽位规则无效");
-    // 家园目录直接引用背包定义；作物、配方产物和套件均随配置加载。
-    std::unordered_set<std::string> loaded;
-    const auto load_item = [&](const std::string& id) {
-        if (!loaded.insert(id).second) return;
-        const auto path = root/"config/items/definitions"/(id.substr(std::string_view("nautilus_").size())+".yaml");
-        auto item = value(inv::load_template(path));
-        require(item.id == id, "家园物品模板标识与文件名不一致");
-        require(inventory_.register_template(std::move(item)) == E::none, "家园物品注册失败");
-    };
-    for (const auto* id : {"nautilus_berry", "nautilus_seed", "nautilus_wood", "nautilus_stone"}) load_item(id);
-    for (const auto& building : config_.home.buildings) {
-        load_item(building.kit_item());
-        const auto item = value(inventory_.config(building.kit_item()));
-        require(item.category == "building" || item.category == "furniture", "套件物品必须属于建筑或家具类别");
-    }
-    catalog_=GearCatalog::load(root);
-    const auto load_material=[&](const std::string& id){if(catalog_.index(id)<0)load_item(id);};
-    load_material(config_.home.healing_item);
-    for(const auto& building:config_.home.buildings)if(building.production){
-        load_material(building.production->recipe.inputs.front().item);
-        load_material(building.production->recipe.outputs.front().item);
-    }
-    gear_slots_.clear();gear_slots_.reserve(catalog_.size());
-    for(size_t i=0;i<catalog_.size();++i){
-        const auto& row=catalog_.at(i);
-        auto item=value(inv::load_template(root/"config/items/definitions"/row.item_file));
-        require(item.id==row.definition_id&&item.max_stack==1&&inventory_.register_template(std::move(item))==E::none,"gear item");
-        auto gear=value(eq::load_template(root/"config/items/equipment"/row.equipment_file));
-        require(gear.item_definition_id==row.definition_id,"gear definition");
-        const auto slot=std::find(slot_names.begin(),slot_names.end(),gear.slot);
-        require(slot!=slot_names.end(),"装备槽位不存在");
-        gear_slots_.push_back(static_cast<uint32_t>(slot-slot_names.begin()));
-        require(equipment_.register_template(std::move(gear))==gamekit::composition::EquipmentError::none,"gear template");
-    }
+    auto rules=load_items(root,config_);
+    item_count_=rules.items.size();
+    for(auto& item:rules.items)
+        require(inventory_.register_template(std::move(item))==E::none,"物品注册失败");
+    require(equipment_.apply_config(std::move(rules.layout))==GearError::none,"槽位规则无效");
+    for(auto& gear:rules.gear)
+        require(equipment_.register_template(std::move(gear))==GearError::none,"装备规则注册失败");
+    catalog_=std::move(rules.catalog);
+    gear_slots_=std::move(rules.slots);
 }
 bool InventorySystem::grant_starter_items(ActorId actor){
     // 物资走现有背包接口，容量和重量约束仍然生效；失败时新宇宙构造失败。
     for(const auto& [name,count]:{std::pair{"nautilus_berry",config_.starter_berries},
         std::pair{"nautilus_seed",config_.starter_seeds},std::pair{"nautilus_wood",config_.starter_wood},
-        std::pair{"nautilus_stone",config_.starter_stone},std::pair{config_.home.building(NAUTILUS_BENCH)->kit_item().c_str(),config_.starter_benches},
-        std::pair{config_.home.building(NAUTILUS_CABIN)->kit_item().c_str(),config_.starter_cabins}})
+        std::pair{"nautilus_stone",config_.starter_stone},std::pair{config_.industry.construction.building(NAUTILUS_BENCH)->kit_item().c_str(),config_.starter_benches},
+        std::pair{config_.industry.construction.building(NAUTILUS_CABIN)->kit_item().c_str(),config_.starter_cabins}})
         if(count&&give(actor,name,count)!=inv::InventoryError::none)return false;
     if(config_.starter_steel_tool&&give(actor,"nautilus_steel_tool",config_.starter_steel_tool)!=inv::InventoryError::none)return false;
     if(config_.starter_gear){
@@ -215,7 +273,7 @@ uint64_t InventorySystem::grant_npc_item(ActorId actor,uint32_t gear){
         auto bag=inventory_.create(std::max(config_.bag_slots,uint32_t(NAUTILUS_SLOT_COUNT+1)),UINT64_MAX);
         if(!bag)return 0;
         if(equipment_.attach(actor,bag.value)!=gamekit::composition::EquipmentError::none){inventory_.destroy(bag.value);return 0;}
-        it=actor_bags_.emplace(actor,ActorBags{{bag.value},{"背包 1"}}).first;
+        it=actor_bags_.emplace(actor,ActorBags{{bag.value},{"背包 1"},true}).first;
     }
     const auto bag=it->second.bags.front();
     const auto definition=gear_name(gear-1);

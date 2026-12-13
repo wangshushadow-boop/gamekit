@@ -28,7 +28,7 @@ nautilus_error access_result(acl::Error error){
 
 uint32_t ConstructionSystem::craft(const ActorRuntime& actor, uint32_t kind,bool near_shop) {
     if(!actor.acting_player_id())return NAUTILUS_OWNERSHIP_REQUIRED;
-    const auto* def = config_.home.building(kind);
+    const auto* def = config_.industry.construction.building(kind);
     if (!def) return NAUTILUS_NO_BUILDING;
     if (!near_shop) return NAUTILUS_SHOP_FAR;
     const auto plan=gamekit::production::make_plan(def->kit_recipe);
@@ -51,7 +51,7 @@ bool ConstructionSystem::can_place(Vec3 p, uint32_t kind) const {
 bool ConstructionSystem::preview(const ActorRuntime& actor, uint32_t kind, double rotation_rad,
                                  nautilus_building& out) const {
     out = {};
-    const auto* def = config_.home.building(kind);
+    const auto* def = config_.industry.construction.building(kind);
     if (!actor.acting_player_id()||!def || !std::isfinite(rotation_rad)) return false;
     const Pose& player = actor.pose;
     auto pose = player;
@@ -70,7 +70,7 @@ uint32_t ConstructionSystem::place(const ActorRuntime& actor, uint32_t kind, dou
     const bool shared=scope==NAUTILUS_ASSET_SHARED;
     if(!user.subject||(shared&&(!user.organization||!acl::allows(user.organization_rights,building_rules.manage))))
         return NAUTILUS_OWNERSHIP_REQUIRED;
-    const auto* def = config_.home.building(kind);
+    const auto* def = config_.industry.construction.building(kind);
     if (!def) return NAUTILUS_NO_BUILDING;
     if (!assets_.owned_count(actor.id,def->kit_item())) return NAUTILUS_NEED_MATERIALS;
     if (buildings_.size() >= max_buildings) return NAUTILUS_BUILDING_LIMIT;
@@ -119,7 +119,7 @@ std::vector<nautilus_building>::const_iterator ConstructionSystem::nearest_build
     const auto candidate = [&](size_t index){
         const auto& b=buildings_.at(index);
         return interaction::Candidate{.id=b.id,.distance=spatial_.distance(position,b.p),
-            .radius=spatial_.building_radius(b.kind),.available=!filter||filter(config_.home,b.kind)};
+            .radius=spatial_.building_radius(b.kind),.available=!filter||filter(config_.industry.construction,b.kind)};
     };
     const auto& cells=spatial_.cells();
     if(id){
@@ -145,7 +145,7 @@ uint32_t ConstructionSystem::remove(const ActorRuntime& actor, uint64_t id) {
     if (best == buildings_.end()) return NAUTILUS_NO_BUILDING;
     const auto status=removal_status(best->id,permissions(actor,best->id));
     if(status!=NAUTILUS_REMOVED)return status;
-    const auto& def = *config_.home.building(best->kind);
+    const auto& def = *config_.industry.construction.building(best->kind);
     if (assets_.give(actor.id,def.kit_item()) != gamekit::inventory::InventoryError::none) return NAUTILUS_BAG_FULL;
     assets_.erase_warehouse(best->id);
     entities_.retire(best->id,EntityKind::building);
@@ -170,7 +170,7 @@ bool ConstructionSystem::restore(const PlanetProgress& state) {
     }
     // 在候选场景中按顺序检查占地。每栋建筑只允许一条策略和一个等级。
     for(const auto& b:state.buildings){
-        const auto* def=config_.home.building(b.kind);
+        const auto* def=config_.industry.construction.building(b.kind);
         const auto it=levels.find(b.id);
         if(b.reserved||!def||!b.id||it==levels.end()||!it->second||it->second>def->max_level||
            !valid_pose({b.p,b.f})||!can_place(b.p,b.kind)||
@@ -198,7 +198,7 @@ nautilus_error ConstructionSystem::upgrade_status(const nautilus_building& b,uin
     if(!acl::allows(rights,building_rules.manage))return NAUTILUS_DENIED;
     const auto check=access_.check_revision(b.id,revision);
     if(check!=acl::Error::none)return access_result(check);
-    const auto& def=*config_.home.building(b.kind);
+    const auto& def=*config_.industry.construction.building(b.kind);
     if(level(b.id)>=def.max_level)return NAUTILUS_DENIED;
     return environment_.facility_occupied(b.id)?NAUTILUS_FACILITY_BUSY:NAUTILUS_OK;
 }
@@ -218,7 +218,7 @@ void ConstructionSystem::describe_actions(const ActorRuntime& actor,const nautil
     out.grant=access_.check_grant(b.id,user,policy.revision)==acl::Error::none;
     out.upgrade=false;
     if(upgrade_status(b,rights,policy.revision)==NAUTILUS_OK){
-        const auto materials=upgrade_materials(*config_.home.building(b.kind),level(b.id));
+        const auto materials=upgrade_materials(*config_.industry.construction.building(b.kind),level(b.id));
         out.upgrade=assets_.has_materials(actor.id,materials);
     }
     for(uint32_t i=0;i<out.change_scope.size();++i){
@@ -231,7 +231,7 @@ nautilus_error ConstructionSystem::upgrade(const ActorRuntime& actor,uint64_t id
     const auto* b=reachable_building(actor,id);if(!b||!id)return NAUTILUS_OUT_OF_REACH;
     const auto status=upgrade_status(*b,permissions(actor,id),revision);
     if(status!=NAUTILUS_OK)return status;
-    const auto& def=*config_.home.building(b->kind);
+    const auto& def=*config_.industry.construction.building(b->kind);
     auto& current=levels_.at(id);
     const auto materials=upgrade_materials(def,current);
     if(!assets_.consume_materials(actor.id,materials))return NAUTILUS_NO_MATERIALS;

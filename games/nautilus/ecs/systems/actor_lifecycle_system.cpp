@@ -1,6 +1,7 @@
 #include "nautilus/surface/motion_state.hpp"
 #include "nautilus/ecs/systems/actor_lifecycle_system.hpp"
 #include "nautilus/rules/combat_relations.hpp"
+#include "nautilus/rules/config_document.hpp"
 #include "nautilus/ecs/world/character_domain.hpp"
 #include "gamekit/spawn/spawn.hpp"
 #include <algorithm>
@@ -9,7 +10,6 @@
 #include <random>
 #include <stdexcept>
 #include <utility>
-#include <yaml-cpp/yaml.h>
 namespace nautilus {
 namespace ch=gamekit::character;
 namespace inv=gamekit::inventory;
@@ -43,10 +43,10 @@ void ActorLifecycleSystem::initialize_actors(){
     }
 }
 void ActorLifecycleSystem::spawn_combatants(const std::filesystem::path& root,const std::string& yaml){
-    const auto n=yaml.empty()?YAML::LoadFile((root/"config/world/spawns.yaml").string()):YAML::Load(yaml);
-    require(n.IsMap()&&n.size()==2&&n["schema_version"].as<uint32_t>()==1&&n["actors"].IsSequence()&&n["actors"].size()<=128,"combatant config");
+    const auto n=yaml.empty()?load_section(root,"runtime.spawn.actors"):YAML::Load(yaml);
+    require(n.IsSequence()&&n.size()<=128,"combatant config");
     uint32_t total=0;
-    for(const auto& row:n["actors"]){
+    for(const auto& row:n){
         const bool scattered=row["count"].IsDefined();
         const auto count=scattered?row["count"].as<uint32_t>():1u;
         require(spawn::fits_capacity(total,count,128),"combatant count");total+=count;

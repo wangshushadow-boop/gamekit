@@ -1,0 +1,710 @@
+# 游戏表现引用：键为游戏语义对象，asset_id 为根资源库 ID。
+# height_m：目标模型高度（米，正数）；rotation_rad：绕 Y 轴修正（弧度）。
+# animations：资源 ID 到 clips（精确动作名称列表）及 retarget（骨架转换方式）；构建时合入角色 GLB。
+# rig 定义骨骼根节点、主手挂点及隐藏节点；握柄使用手骨局部坐标的米制偏移与四元数方向。
+# schema_version｜配置格式版本｜整数，必须为 1。
+# powder_snow｜新雪地表纹理｜为新雪地表纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# worn_snow｜营地踩实的雪地纹理｜为营地踩实的雪地纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# lake_ice｜结冰湖面纹理｜为结冰湖面纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# snow_pine｜覆雪松树模型｜为覆雪松树模型选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# snow_rock｜雪地石料点模型｜为雪地石料点模型选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# desert_sand｜沙漠地表纹理｜为沙漠地表纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# sandstone｜沙漠石料点模型｜为沙漠石料点模型选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# cactus｜沙漠仙人掌模型｜为沙漠仙人掌模型选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# coast_sand｜海岸沙地纹理｜为海岸沙地纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# ocean_normal｜海面波纹法线贴图｜为海面波纹法线贴图选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# palms｜海岸棕榈模型｜为海岸棕榈模型选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# forest_floor｜林地地表纹理｜为林地地表纹理选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# fern｜林下蕨类模型｜为林下蕨类模型选择素材。填写 assets/catalog.yaml 中已登记的全局 ID，重新构建后使用该资源。
+# asset_id｜场景对象使用的模型｜填写根资源目录里已有的全局 ID。重新准备模型后，此对象将使用引用的素材。
+# height_m｜模型在场景里的目标高度｜单位米，必须大于零。加载时把原模型按比例缩放到指定高度；碰撞尺寸由游戏规则另行设置。
+# rotation_rad｜原模型的朝向修正｜绕 Y 轴旋转，单位弧度。模型默认背对前方时可用约 3.14 弧度转半圈。
+# root_bone｜角色骨架的根节点名｜用于定位角色根骨骼。名称要与原模型完全一致。
+# main_hand｜主手骨骼名｜手持装备绑定在这个骨骼上并随动画运动。应填模型中实际存在的骨骼名。
+# hand_slots｜导入时处理的手部挂点｜填模型中对应的手部节点名，以便把游戏装备挂在预定位置。
+# hidden_nodes｜导入时隐藏的模型节点｜列出应隐藏的内置道具名，避免与游戏装备同时显示。空列表表示不指定节点。
+# grip_offset_m｜握柄相对手骨的偏移｜三个分量分别是局部 X、Y、Z 的平移米数。握点偏离手掌时微调相应分量。
+# grip_quaternion｜主手握柄相对手骨的旋转｜依次为 x、y、z、w，无单位；须为有限数且不能全为零，使用时自动归一化。[0,0,0,1] 为零旋转。
+# assets.bindings.player.rig.grip_quaternion[0]｜握柄四元数 x｜旋转轴 X 分量乘以半角的正弦，无单位。
+# assets.bindings.player.rig.grip_quaternion[1]｜握柄四元数 y｜旋转轴 Y 分量乘以半角的正弦，无单位。
+# assets.bindings.player.rig.grip_quaternion[2]｜握柄四元数 z｜旋转轴 Z 分量乘以半角的正弦，无单位。
+# assets.bindings.player.rig.grip_quaternion[3]｜握柄四元数 w｜旋转半角的余弦，无单位。四项不可全为零，使用时一起归一化。
+# retarget｜动画映射到角色骨架的方法｜same_rig 用于相同骨架；其他值须是构建工具支持的转换方式。
+# clips｜要导入的动作片段｜填源动画名称或构建提供的派生片段名。Axe_Chop 从 TreeChopping_Loop 派生，带战斧向前下压的右腕动作。
+# assets｜资源绑定｜指定全局场景资源、模型及动画。更换素材后需要重新构建。
+# scene_assets｜场景素材｜按地表用途映射到根资源目录内的模型或纹理 ID。
+# bindings｜模型绑定｜键为客户端识别的对象名称，每项指定资源 ID、目标高度和朝向。
+# rig｜骨架挂点｜骨骼和节点名须匹配角色模型，握柄的偏移与方向相对主手骨骼。
+# animations｜动作资源｜键为动作资源 ID，值为骨架映射方式和导入片段列表。
+# equipment｜装备外观｜各条目在指定挂点绘制低模部件。同一表现 ID 可分布在多个挂点。
+# parts｜外观部件｜每个部件为一个长方体，至少配置一个部件。
+# 共享程序化低模装备表现；visual 对应装备目录中的表现 ID，anchor 为挂点语义。
+# role｜装备或部件的表现用途｜弓使用 bow 指定持弓手，bow_string 标记可随蓄力变形的弓弦；tool 标记工具模型。
+# size_m/position_m 为米；手部为挂点局部坐标，其他为人物根坐标。color 为色值，rotation_z_rad 为弧度。
+# visual｜表现配置 ID｜由装备目录引用，与运行时装备编号无关。
+# anchor｜外观跟随的部位｜例如 main_hand 表示主手，off_hand 表示副手。改变挂点会改变装备跟随身体的位置。
+# size_m｜部件在三个轴上的尺寸｜按 X、Y、Z 顺序填正数边长，单位米。增大单个分量只沿对应轴拉长该部件。
+# position_m｜部件中心的位置｜按 X、Y、Z 顺序填米数。手持物以挂点为原点，穿戴部件以角色根位置为基准。
+# color｜部件表面颜色｜使用 #RRGGBB 十六进制色值，例如 #805737 为棕色，用于绘制这一个部件。
+# rotation_z_rad｜部件绕局部 Z 轴的转角｜单位为弧度。0 保持原方向，约 1.57 旋转四分之一圈。
+{
+  "schema_version": 1,
+  "assets": {
+    # 各生态使用的全局场景资源 ID，包括海岸沙地、波纹法线和棕榈模型。
+    "scene_assets": {
+      # 雪原粉雪、营地泥雪、湖冰、覆雪松树与石材点的全局资源 ID。
+      "powder_snow": "textures.snow_02",
+      "worn_snow": "textures.snow_04",
+      "lake_ice": "textures.lake_ice",
+      "snow_pine": "vegetation.snow_pine",
+      "snow_rock": "environments.snow_rock",
+      # 风纹细沙、石材点砂岩和林外仙人掌的全局资源 ID。
+      "desert_sand": "textures.desert_sand",
+      "sandstone": "environments.desert_sandstone",
+      "cactus": "vegetation.desert_cactus",
+      "coast_sand": "textures.coast_sand_01",
+      "ocean_normal": "textures.ocean_normal",
+      "palms": "vegetation.coastal_palms",
+      "forest_floor": "textures.forest_floor",
+      "fern": "vegetation.fern_02"
+    },
+    "bindings": {
+      "tree": {
+        "asset_id": "vegetation.common_tree_1",
+        "height_m": 3.1,
+        "rotation_rad": 0
+      },
+      "tree_alt": {
+        "asset_id": "vegetation.common_tree_2",
+        "height_m": 3.3,
+        "rotation_rad": 0
+      },
+      "pine": {
+        "asset_id": "vegetation.pine_1",
+        "height_m": 3.4,
+        "rotation_rad": 0
+      },
+      "dry_tree": {
+        "asset_id": "vegetation.dead_tree_1",
+        "height_m": 2.5,
+        "rotation_rad": 0
+      },
+      "rock": {
+        "asset_id": "environments.rock_medium_1",
+        "height_m": 1.1,
+        "rotation_rad": 0
+      },
+      "bush": {
+        "asset_id": "vegetation.bush_common",
+        "height_m": 0.85,
+        "rotation_rad": 0
+      },
+      "flower": {
+        "asset_id": "vegetation.flower_3_group",
+        "height_m": 0.35,
+        "rotation_rad": 0
+      },
+      "player": {
+        "asset_id": "characters.quaternius_mannequin",
+        "height_m": 1.65,
+        "rotation_rad": 3.141592653589793,
+        "rig": {
+          "root_bone": "root",
+          "main_hand": "hand_r",
+          "hand_slots": [
+            "hand_r",
+            "hand_l"
+          ],
+          "hidden_nodes": [],
+          "grip_offset_m": [
+            0,
+            0.065,
+            0
+          ],
+          "grip_quaternion": [
+            0.682106781187,
+            0.81,
+            0.535,
+            0.542106781187
+          ]
+        },
+        "animations": {
+          "animations.quaternius_ual2": {
+            "retarget": "same_rig",
+            "clips": ["TreeChopping_Loop", "Axe_Chop", "Sword_Block", "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C"]
+          },
+          "animations.kaykit_medium_combatranged": {
+            "retarget": "kaykit_medium_to_ual",
+            "clips": ["Ranged_Bow_Idle", "Ranged_Bow_Draw", "Ranged_Bow_Release"]
+          },
+          "animations.kaykit_movement_advanced": {
+            "retarget": "kaykit_medium_to_ual",
+            "clips": ["Dodge_Left", "Dodge_Right", "Dodge_Backward", "Dodge_Forward"]
+          }
+        }
+      },
+      "beast": {
+        "asset_id": "animals.stag",
+        "height_m": 1.65,
+        "rotation_rad": 3.141592653589793
+      },
+      "fish": {
+        "asset_id": "animals.clownfish",
+        "height_m": 0.4,
+        "rotation_rad": 0
+      },
+      "moon": {
+        "asset_id": "environments.planet_3",
+        "height_m": 4,
+        "rotation_rad": 0
+      },
+      "ship": {
+        "asset_id": "spacecraft.rae_red_panda",
+        "height_m": 1.6,
+        "rotation_rad": 0
+      },
+      "cabin": {
+        "asset_id": "buildings.space_house_single",
+        "height_m": 2.1,
+        "rotation_rad": 0
+      },
+      "rabbit": {
+        "asset_id": "animals.bunny",
+        "height_m": 1.25,
+        "rotation_rad": 3.141592653589793
+      },
+      "armabee": {
+        "asset_id": "animals.armabee",
+        "height_m": 1.3,
+        "rotation_rad": 3.141592653589793
+      },
+      "table": {
+        "asset_id": "furniture.table",
+        "height_m": 0.82,
+        "rotation_rad": 0
+      },
+      "chair": {
+        "asset_id": "furniture.chair_a",
+        "height_m": 0.88,
+        "rotation_rad": 0
+      },
+      "bench": {
+        "asset_id": "furniture.bench_1",
+        "height_m": 0.95,
+        "rotation_rad": 0
+      },
+      "house": {
+        "asset_id": "buildings.house_3",
+        "height_m": 3.5,
+        "rotation_rad": 0
+      }
+    }
+  },
+  "equipment": [
+    {
+      "visual": "tool",
+      "role": "tool",
+      "anchor": "main_hand",
+      "parts": [
+        {
+          "size_m": [
+            0.065,
+            0.53,
+            0.065
+          ],
+          "position_m": [
+            0,
+            0,
+            0
+          ],
+          "color": "#a97143",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.22,
+            0.15,
+            0.08
+          ],
+          "position_m": [
+            0.085,
+            0.205,
+            0
+          ],
+          "color": "#a1aaa0",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "steel_tool",
+      "anchor": "main_hand",
+      "parts": [
+        {
+          "size_m": [
+            0.065,
+            0.53,
+            0.065
+          ],
+          "position_m": [
+            0,
+            0,
+            0
+          ],
+          "color": "#a97143",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.22,
+            0.15,
+            0.08
+          ],
+          "position_m": [
+            0.085,
+            0.205,
+            0
+          ],
+          "color": "#bccce1",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "sword",
+      "anchor": "main_hand",
+      "parts": [
+        {
+          "size_m": [
+            0.07,
+            0.26,
+            0.07
+          ],
+          "position_m": [
+            0,
+            0,
+            0
+          ],
+          "color": "#805737",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.25,
+            0.065,
+            0.09
+          ],
+          "position_m": [
+            0,
+            0.145,
+            0
+          ],
+          "color": "#c9a05d",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.12,
+            0.66,
+            0.055
+          ],
+          "position_m": [
+            0,
+            0.49,
+            0
+          ],
+          "color": "#c0cbd4",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.075,
+            0.1,
+            0.045
+          ],
+          "position_m": [
+            0,
+            0.86,
+            0
+          ],
+          "color": "#dbe2e5",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "axe",
+      "anchor": "main_hand",
+      "parts": [
+        {
+          "size_m": [
+            0.075,
+            0.85,
+            0.075
+          ],
+          "position_m": [
+            0,
+            0.12,
+            0
+          ],
+          "color": "#936037",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.33,
+            0.24,
+            0.09
+          ],
+          "position_m": [
+            0.12,
+            0.48,
+            0
+          ],
+          "color": "#8e9ca9",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.14,
+            0.14,
+            0.09
+          ],
+          "position_m": [
+            -0.1,
+            0.48,
+            0
+          ],
+          "color": "#a7b3bd",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "bow",
+      "role": "bow",
+      "anchor": "main_hand",
+      "parts": [
+        {
+          "size_m": [
+            0.08,
+            0.36,
+            0.08
+          ],
+          "position_m": [
+            0,
+            0,
+            0
+          ],
+          "color": "#986037",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.07,
+            0.37,
+            0.07
+          ],
+          "position_m": [
+            0.08,
+            0.31,
+            0
+          ],
+          "color": "#bd8950",
+          "rotation_z_rad": -0.45
+        },
+        {
+          "size_m": [
+            0.07,
+            0.37,
+            0.07
+          ],
+          "position_m": [
+            0.08,
+            -0.31,
+            0
+          ],
+          "color": "#bd8950",
+          "rotation_z_rad": 0.45
+        },
+        {
+            # 此部件用于显示弓弦，拉弓时随扣弦手形变。
+            "role": "bow_string",
+            "size_m": [
+              0.012,
+              0.94,
+            0.012
+          ],
+          "position_m": [
+            0.17,
+            0,
+            0
+          ],
+          "color": "#e6ddc9",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "shield",
+      "role": "shield",
+      "anchor": "off_hand",
+      "parts": [
+        {
+          "size_m": [
+            0.47,
+            0.58,
+            0.075
+          ],
+          "position_m": [
+            0,
+            0,
+            0
+          ],
+          "color": "#906338",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.4,
+            0.51,
+            0.035
+          ],
+          "position_m": [
+            0,
+            0,
+            -0.048
+          ],
+          "color": "#bd9560",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.075,
+            0.075,
+            0.045
+          ],
+          "position_m": [
+            0,
+            0,
+            -0.08
+          ],
+          "color": "#aab7be",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "helmet",
+      "anchor": "head",
+      "parts": [
+        {
+          "size_m": [
+            0.25,
+            0.13,
+            0.25
+          ],
+          "position_m": [
+            0,
+            1.57,
+            0.012
+          ],
+          "color": "#a97845",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.28,
+            0.026,
+            0.27
+          ],
+          "position_m": [
+            0,
+            1.51,
+            0.005
+          ],
+          "color": "#775132",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "chest",
+      "anchor": "chest",
+      "parts": [
+        {
+          "size_m": [
+            0.32,
+            0.3,
+            0.07
+          ],
+          "position_m": [
+            0,
+            1.16,
+            -0.082
+          ],
+          "color": "#a8b6bf",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.28,
+            0.05,
+            0.065
+          ],
+          "position_m": [
+            0,
+            0.99,
+            -0.075
+          ],
+          "color": "#7b8b98",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "leggings",
+      "anchor": "leg_l",
+      "parts": [
+        {
+          "size_m": [
+            0.13,
+            0.16,
+            0.055
+          ],
+          "position_m": [
+            -0.08,
+            0.56,
+            -0.054
+          ],
+          "color": "#8e99a1",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "leggings",
+      "anchor": "leg_r",
+      "parts": [
+        {
+          "size_m": [
+            0.13,
+            0.16,
+            0.055
+          ],
+          "position_m": [
+            0.08,
+            0.56,
+            -0.054
+          ],
+          "color": "#8e99a1",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "boots",
+      "anchor": "foot_l",
+      "parts": [
+        {
+          "size_m": [
+            0.145,
+            0.13,
+            0.22
+          ],
+          "position_m": [
+            -0.08,
+            0.082,
+            -0.008
+          ],
+          "color": "#8c5f39",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "boots",
+      "anchor": "foot_r",
+      "parts": [
+        {
+          "size_m": [
+            0.145,
+            0.13,
+            0.22
+          ],
+          "position_m": [
+            0.08,
+            0.082,
+            -0.008
+          ],
+          "color": "#8c5f39",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "ring",
+      "anchor": "off_hand",
+      "parts": [
+        {
+          "size_m": [
+            0.055,
+            0.055,
+            0.055
+          ],
+          "position_m": [
+            0.08,
+            0.04,
+            0
+          ],
+          "color": "#e2b746",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "leather_vest",
+      "anchor": "chest",
+      "parts": [
+        {
+          "size_m": [
+            0.31,
+            0.29,
+            0.06
+          ],
+          "position_m": [
+            0,
+            1.16,
+            -0.079
+          ],
+          "color": "#9c6a41",
+          "rotation_z_rad": 0
+        },
+        {
+          "size_m": [
+            0.27,
+            0.05,
+            0.065
+          ],
+          "position_m": [
+            0,
+            0.99,
+            -0.075
+          ],
+          "color": "#684b35",
+          "rotation_z_rad": 0
+        }
+      ]
+    },
+    {
+      "visual": "construction_hammer",
+      "role": "tool",
+      "anchor": "main_hand",
+      "parts": [
+        {"size_m":[0.065,0.49,0.065], "position_m":[0,0.075,0], "color":"#985e35", "rotation_z_rad":0},
+        {"size_m":[0.30,0.13,0.13], "position_m":[0,0.29,0], "color":"#677574", "rotation_z_rad":0},
+        {"size_m":[0.052,0.15,0.15], "position_m":[-0.14,0.29,0], "color":"#afbbb2", "rotation_z_rad":0}
+      ]
+    }
+  ]
+}

@@ -122,6 +122,11 @@ int main(int argc,char** argv){
     CHECK(world.update(20)==1);
     auto pose=std::get<CartesianPose>(world.character_location(20)->placement);
     CHECK(pose.position.x>5&&pose.position.y==2);
+    // 连续输入保持不变，下一步使用最新速度；失败或仅校验不能改动现场。
+    world.apply_section("motion.movement.sprint_speed","0",false);
+    CHECK(world.update(20)==1);
+    CHECK(std::get<CartesianPose>(world.character_location(20)->placement).position.x==pose.position.x);
+    world.apply_section("motion.movement.sprint_speed","10",false);
     const auto avatar=world.character_entity(20);
     const auto& space=world.instance_view(200).cells();
     const auto original=space.find(avatar).value();

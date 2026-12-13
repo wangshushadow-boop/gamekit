@@ -146,8 +146,8 @@ uint32_t WorldSystem::remove_building(const ActorRuntime& player,uint64_t id){
     return result;
 }
 nautilus_home_state WorldSystem::home_state(const ActorRuntime& player,uint64_t planet_id,double day_fraction) const{
-    const auto& bench=*config_.home.building(NAUTILUS_BENCH);
-    const auto& cabin=*config_.home.building(NAUTILUS_CABIN);
+    const auto& bench=*config_.industry.construction.building(NAUTILUS_BENCH);
+    const auto& cabin=*config_.industry.construction.building(NAUTILUS_CABIN);
     nautilus_home_state out{player.controller().player_id,planet_id,day_fraction,assets_.owned_count(player.id,"nautilus_wood"),assets_.owned_count(player.id,"nautilus_stone"),
         assets_.owned_count(player.id,bench.kit_item()),assets_.owned_count(player.id,cabin.kit_item()),static_cast<uint32_t>(buildings().size()),
         bench.material_cost("nautilus_wood"),cabin.material_cost("nautilus_wood"),cabin.material_cost("nautilus_stone")};

@@ -1,6 +1,6 @@
 #include "nautilus/planet.hpp"
 #include "nautilus/planet_geometry.hpp"
-#include <yaml-cpp/yaml.h>
+#include "nautilus/rules/config_document.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -30,8 +30,11 @@ PlanetProfile load_profile(const YAML::Node& n){
 Planet::Planet(const std::filesystem::path& root,uint32_t style,uint32_t seed,double radius,const std::string& terrain_yaml):style_(style),seed_(seed),radius_(radius){
     if(style<NAUTILUS_FOREST||style>NAUTILUS_SNOW)throw std::invalid_argument("planet style");
     samples_.resize(W*H);
-    const char* names[]={"forest","ocean","desert","snow"};
-    profile_=load_profile(terrain_yaml.empty()?YAML::LoadFile((root/"config/world/planet"/(std::string(names[style-NAUTILUS_FOREST])+".yaml")).string()):YAML::Load(terrain_yaml));
+    constexpr const char* names[]={"forest","ocean","desert","snow"};
+    // 已生成地表沿用实例快照中的模板，后续调参只影响新地表。
+    profile_=load_profile(terrain_yaml.empty()
+        ?load_section(root,std::string("world.terrain.")+names[style-NAUTILUS_FOREST])
+        :YAML::Load(terrain_yaml));
     // 地形使用独立随机流，不受战斗、采集或渲染调用顺序影响。
     std::mt19937 rng(seed^0x8f1bbcdcU);
     const double a=random01(rng)*2*pi,b=random01(rng)*2*pi,c=random01(rng)*2*pi;

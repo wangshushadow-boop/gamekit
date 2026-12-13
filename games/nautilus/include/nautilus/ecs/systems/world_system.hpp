@@ -20,6 +20,7 @@ public:
     WorldSystem(const WorldSystem&)=delete;
     WorldSystem& operator=(const WorldSystem&)=delete;
     void initialize();
+    void apply_industry_config(const IndustryConfig& next,bool validate_only);
     void set_organizations(OrganizationView snapshot){construction_.set_organizations(std::move(snapshot));}
     uint32_t permissions(const ActorRuntime& actor,uint64_t id)const noexcept{
         return construction_.permissions(actor,id);

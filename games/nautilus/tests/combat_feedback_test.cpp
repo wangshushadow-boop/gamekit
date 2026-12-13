@@ -1,12 +1,12 @@
 #include "local_game.hpp"
-#include "gamekit/character/template_loader.hpp"
+#include "nautilus/rules/character_config.hpp"
+#include "nautilus/rules/config_document.hpp"
 #include "nautilus/ecs/systems/actor_simulation.hpp"
 #include "nautilus/ecs/systems/combat_system.hpp"
 #include "nautilus/surface/spatial_rules.hpp"
 #include <array>
 #include <cmath>
 #include <cstdlib>
-#include <fstream>
 #include <iostream>
 #include <vector>
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
@@ -19,7 +19,7 @@ static int32_t clear_query(void*,const double*,const double*,uint32_t,double,dou
 static void check_contact_replay(const std::filesystem::path& root,const Config& config){
     namespace ch=gamekit::character;
     ch::CharacterManager characters;
-    auto definition=ch::load_template(root/"config/actors/characters/player.yaml");
+    auto definition=load_character_template(root,"player");
     CHECK(definition&&characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     ActorWorld actors;
     for(ActorId id:{1,2,3}){
@@ -34,7 +34,7 @@ static void check_contact_replay(const std::filesystem::path& root,const Config&
     CombatSystem combat(42);combat.load_rules(root);
     ActionEffects effects{nullptr,nullptr,nullptr,[](void*,uint32_t){}};
     ActionSystem actions(config,actors,characters,inventory,weapons,abilities,
-        load_action_policies(root/"config/action/policies.yaml"),load_status_rules(root/"config/combat/status_effects.yaml"),
+        load_action_policies(root),load_status_rules(root),
         effects,surface_spatial_rules(config.radius));
     const auto health=[&](ActorId id){return characters.get_snapshot(id).value.resources.at("health");};
     const auto strike=[&]{
@@ -115,9 +115,10 @@ static void bow_flight(const std::filesystem::path& root,bool lead,bool behind_h
     player.f=toward(player.p,predicted.p);
     LocalGame game(root,42);CHECK(game.restore_player_and_planet(player,progress));
     game.set_spatial_query({clear_query,nullptr});
-    std::ifstream input(root/"config/combat/weapons.yaml");std::string yaml,line;
-    while(std::getline(input,line))yaml+=(line.starts_with("          speed_mps:")?"          speed_mps: 3":line)+"\n";
-    game.apply_tuning(NAUTILUS_TUNING_WEAPONS,yaml.c_str(),false);
+    auto weapons=YAML::Clone(load_section(root,"battle.combat.weapons"));
+    for(auto row:weapons)if(row["item_id"].as<std::string>()=="nautilus_bow")
+        row["capabilities"]["attack"]["projectile"]["speed_mps"]=3;
+    game.apply_section("battle.combat.weapons",YAML::Dump(weapons).c_str(),false);
     for(int tick=0;tick<9000;tick+=50){
         game.set_time(tick);
         if(game->home_state().day_fraction>.35&&game->home_state().day_fraction<.65&&game->planet_state().weather!=NAUTILUS_STORM)break;

@@ -1,42 +1,61 @@
 #include "nautilus/game_host.hpp"
-#include <algorithm>
+#include <yaml-cpp/yaml.h>
 #include <fstream>
 #include <iostream>
-#include <iterator>
 #include <cstdlib>
 #include <cmath>
 #include <string_view>
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 using namespace nautilus;
 namespace fs=std::filesystem;
-static std::string read(const fs::path& path){std::ifstream in(path);CHECK(in.good());return {std::istreambuf_iterator<char>(in),{}};}
-static void write(const fs::path& path,const std::string& text){std::ofstream out(path);out<<text;CHECK(out.good());}
-static void replace(std::string& text,std::string_view from,std::string_view to){
-    size_t pos=0;while((pos=text.find(from,pos))!=std::string::npos){text.replace(pos,from.size(),to);pos+=to.size();}
+static void write(const fs::path& path,const YAML::Node& document){
+    std::ofstream out(path);
+    out<<document;
+    CHECK(out.good());
+}
+static YAML::Node find_item(const YAML::Node& rows,const char* field,const char* id){
+    for(const auto& row:rows)if(row[field].as<std::string>()==id)return row;
+    throw std::runtime_error("缺少物品定义");
 }
 int main(int argc,char** argv){
     CHECK(argc==2);
     const fs::path root(argv[1]),fixture=root/"r3_dynamic_gear_fixture";
     fs::remove_all(fixture);fs::create_directories(fixture);
     fs::copy(root/"config",fixture/"config",fs::copy_options::recursive);
-    fs::copy_file(root/"combat.yaml",fixture/"combat.yaml");
-    auto world=read(root/world_config_path);replace(world,"starter_main_hand: nautilus_sword","starter_main_hand: nautilus_variant_24");
-    replace(world,"starter_gear: 1 #","starter_gear: 2 #");write(fixture/world_config_path,world);
-    auto catalog=read(root/"config/items/equipment/catalog.yaml");
-    auto weapons=read(root/"config/combat/weapons.yaml");
+    const auto item_path=fixture/"config/items.yaml",battle_path=fixture/"config/battle.yaml";
+    auto items=YAML::LoadFile(item_path.string()),battle=YAML::LoadFile(battle_path.string());
+    auto defaults=items["inventory"]["defaults"];
+    defaults["starter_main_hand"]="nautilus_variant_24";
+    defaults["starter_gear"]=2;
+    auto inventory=items["inventory"]["definitions"];
+    auto equipment=items["equipment"]["definitions"];
+    auto catalog=items["equipment"]["gear"];
+    auto weapons=battle["combat"]["weapons"];
+    find_item(catalog,"definition_id","nautilus_shield")["starter_equip"]=true;
     // 新增超过 32 位的武器定义，最后一把额外发放两件并作为初始主手。
     for(int i=0;i<25;++i){
-        const auto name="variant_"+std::to_string(i),id="nautilus_"+name;
-        auto item=read(root/"config/items/definitions/sword.yaml"),gear=read(root/"config/items/equipment/sword.yaml");
-        replace(item,"nautilus_sword",id);replace(gear,"nautilus_sword",id);
-        replace(gear,"value: 8 ","value: 13 ");
-        write(fixture/"config/items/definitions"/(name+".yaml"),item);
-        write(fixture/"config/items/equipment"/(name+".yaml"),gear);
-        catalog+="  - {definition_id: "+id+", item_file: "+name+".yaml, equipment_file: "+name+".yaml, visual: sword, icon: gear_sword, blade: sword_blade, starter: "+(i==24?"true":"false")+", starter_equip: false}\n";
-        weapons+="  - {item_id: "+id+", occupies_off_hand: "+(i==24?"true":"false")+", switch_animation: sword_idle, capabilities: {attack: {moveset: sword, socket: weapon, range_m: 3.2, projectile: null}, guard: {geometry: sword, socket: weapon, animation: sword_block, half_angle_deg: 65, damage_factor: 0.25, stamina: 12, perfect_stamina: 4}}, bindings: {primary: {ability: attack, priority: 10}, secondary: {ability: guard, priority: 10}}}\n";
+        const auto id="nautilus_variant_"+std::to_string(i);
+        auto item=YAML::Clone(find_item(inventory,"id","nautilus_sword"));
+        auto rule=YAML::Clone(find_item(equipment,"item_definition_id","nautilus_sword"));
+        auto gear=YAML::Clone(find_item(catalog,"definition_id","nautilus_sword"));
+        auto weapon=YAML::Clone(find_item(weapons,"item_id","nautilus_sword"));
+        item["id"]=id;
+        rule["id"]="equipment."+id;
+        rule["item_definition_id"]=id;
+        rule["modifiers"][0]["value"]=13;
+        gear["definition_id"]=id;
+        gear["starter"]=i==24;
+        gear["starter_equip"]=false;
+        weapon["item_id"]=id;
+        weapon["occupies_off_hand"]=i==24;
+        weapon["capabilities"]["attack"]["range_m"]=3.2;
+        inventory.push_back(item);
+        equipment.push_back(rule);
+        catalog.push_back(gear);
+        weapons.push_back(weapon);
     }
-    write(fixture/"config/items/equipment/catalog.yaml",catalog);
-    write(fixture/"config/combat/weapons.yaml",weapons);
+    write(item_path,items);
+    write(battle_path,battle);
     auto local=GameHost::create_local(fixture,42,1,1,NAUTILUS_FOREST,true);auto& universe=*local;
     auto& game=universe.local_surface();
     CHECK(game.gear_count()>32);
@@ -77,12 +96,11 @@ int main(int argc,char** argv){
     for(int i=0;i<100&&game.attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)universe.update(20);
     const auto saved=universe.save();
     // 调整目录顺序，索引改变，但装备/两个同定义的实例引用必须仍正确。
-    const auto start=catalog.find("  - {definition_id: nautilus_variant_24,");
-    CHECK(start!=std::string::npos);
-    const auto end=catalog.find('\n',start);
-    const auto line=catalog.substr(start,end-start+1);catalog.erase(start,end-start+1);
-    catalog.insert(catalog.find("gear:\n")+6,line);
-    write(fixture/"config/items/equipment/catalog.yaml",catalog);
+    YAML::Node reordered(YAML::NodeType::Sequence);
+    reordered.push_back(catalog[catalog.size()-1]);
+    for(size_t i=0;i+1<catalog.size();++i)reordered.push_back(catalog[i]);
+    items["equipment"]["gear"]=reordered;
+    write(item_path,items);
     auto restored=GameHost::restore(fixture,saved);
     auto& restored_game=restored->local_surface();
     restored_game.read_equipped_gears(gears);

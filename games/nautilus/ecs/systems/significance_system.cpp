@@ -1,11 +1,11 @@
 #include "nautilus/core/timing.hpp"
 #include "nautilus/ecs/systems/significance_system.hpp"
-#include <yaml-cpp/yaml.h>
+#include "nautilus/rules/config_document.hpp"
 #include <cmath>
 #include <stdexcept>
 namespace nautilus {
-LodConfig load_lod_config(const std::filesystem::path& path){
-    const auto n=YAML::LoadFile(path.string());
+LodConfig load_lod_config(const std::filesystem::path& root){
+    const auto n=load_section(root,"runtime.significance");
     if(!n.IsMap()||n.size()!=3||n["schema_version"].as<uint32_t>()!=1)throw std::runtime_error("LOD 配置格式");
     const auto ai=n["simulation"],anim=n["animation"];
     if(!ai.IsMap()||ai.size()!=12||!anim.IsMap()||anim.size()!=7)throw std::runtime_error("LOD 配置字段");

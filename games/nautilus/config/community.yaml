@@ -1,0 +1,9 @@
+schema_version: 1 # 社区配置格式版本，必须为 1。
+territory: # 星球所有权与家园操作规则。
+  max_owned_planets: 1 # 每位玩家最多拥有的星球数量，范围 1..1024，不能低于已有持有量。
+  allow_claim: true # 是否允许玩家认领符合条件的无主或废弃星球。
+  allow_relocation: true # 是否允许玩家将家园搬到另一颗符合条件的星球。
+  allow_abandon: true # 是否允许玩家放弃自己的家园所有权。
+  allow_transfer: false # 是否允许玩家之间转让星球。
+organization: # 组织成员的默认资产权限，领导职级单独管理。
+  default_role: 27 # 接受邀请时授予的权限位之和，范围 1..127，修改不影响现有成员。查看 1、存入 2、取出 4、使用 8、领取 16、拆除 32、管理 64。

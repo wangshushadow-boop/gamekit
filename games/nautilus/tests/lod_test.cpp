@@ -7,7 +7,7 @@ using namespace nautilus;
 int main(int argc,char** argv){
     CHECK(argc==2);
     const std::filesystem::path root(argv[1]);
-    auto cfg=load_lod_config(root/"config/runtime/lod.yaml");
+    auto cfg=load_lod_config(root);
     SignificanceSystem system(cfg);
     const Vec3 p=Pose{}.p;
     constexpr double radius=256;

@@ -13,7 +13,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <cmath>
-#include "gamekit/character/template_loader.hpp"
+#include "nautilus/rules/character_config.hpp"
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
 using namespace nautilus;
 int main(int argc,char** argv){
@@ -91,9 +91,10 @@ int main(int argc,char** argv){
     CHECK(move(actors[1],.1));
     CHECK(spatial.distance(p,actors[1].pose.p)>.09);
     // 独立动作系统：实际模板、库存、角色属性与动作规则均通过公开接口装配。
-    for(const auto name:{"player","beast"}){
-        auto definition=gamekit::character::load_template(root/"config/actors/characters"/(std::string(name)+".yaml"));
+    for(const auto name:{"player","rabbit","beast"}){
+        auto definition=load_character_template(root,name);
         CHECK(definition);
+        CHECK(definition.value.id=="nautilus_"+std::string(name));
         CHECK(characters.register_template(std::move(definition.value))==gamekit::character::CharacterError::none);
     }
     SceneEntities entities;
@@ -120,7 +121,7 @@ int main(int argc,char** argv){
     ActionEffects effects{nullptr,nullptr,
         [](void*,const ActorCommand&){},[](void*,uint32_t){}};
     ActionSystem actions(config,combat_actors,characters,inventory,weapons,abilities,
-        load_action_policies(root/"config/action/policies.yaml"),load_status_rules(root/"config/combat/status_effects.yaml"),effects,surface_spatial_rules(config.radius));
+        load_action_policies(root),load_status_rules(root),effects,surface_spatial_rules(config.radius));
     std::vector<nautilus_resource> resources;
     const std::vector<nautilus_scenery> scenery;
     const std::vector<nautilus_building> buildings;

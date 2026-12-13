@@ -24,10 +24,10 @@ struct SurfaceRuleBundle {
     uint64_t revision=0;
     SurfaceRuleBundle(const std::filesystem::path& root,double radius,uint64_t version)
         :config(load_game_config(root)),geometry(CombatGeometry::load(root)),
-         policies(load_action_policies(root/"config/action/policies.yaml")),
-         status(load_status_rules(root/"config/combat/status_effects.yaml")),
-         groups(load_group_rules(root/"config/action/groups.yaml")),
-         performance(load_performance_config(root/"config/runtime/performance.yaml")),revision(version){
+         policies(load_action_policies(root)),
+         status(load_status_rules(root)),
+         groups(GroupRules{}),
+         performance(load_performance_config(root)),revision(version){
         config.radius=radius; // 星球创建期半径来自权威地图，不取客户端默认星球。
         abilities.load(root);weapons.load(root,abilities,GearCatalog::load(root));
     }

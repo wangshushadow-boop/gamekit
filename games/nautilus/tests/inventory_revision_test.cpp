@@ -1,5 +1,6 @@
 #include "character_checks.hpp"
-#include "gamekit/character/template_loader.hpp"
+#include "nautilus/rules/character_config.hpp"
+#include "nautilus/ecs/systems/combat_geometry.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
@@ -12,7 +13,7 @@ static void check_full_bag(const std::filesystem::path& root){
     namespace ch=gamekit::character;
     const auto config=load_game_config(root);
     ch::CharacterManager characters;
-    auto definition=ch::load_template(root/"config/actors/characters/player.yaml");
+    auto definition=load_character_template(root,"player");
     CHECK(definition&&characters.register_template(std::move(definition.value))==ch::CharacterError::none);
     constexpr ActorId actor=11;
     CHECK(characters.create(actor,"nautilus_player")==ch::CharacterError::none);
@@ -39,6 +40,35 @@ static void check_full_bag(const std::filesystem::path& root){
     auto after=before;
     inventory.capture(actor,after);
     same_assets(before,after);
+
+    // 预检无副作用，两个背包同时扩容，随后缩容不能丢掉第二个包末尾的实例。
+    const auto geometry=CombatGeometry::load(root);
+    auto next=config;
+    next.bag_slots=4;
+    next.bag_weight_g=2000;
+    inventory.apply_template(root,next,geometry,true);
+    CHECK(inventory.revision()==revision&&inventory.view(actor,0).state.bag_slots==1);
+    inventory.apply_template(root,next,geometry,false);
+    const auto expanded=inventory.view(actor,0).state;
+    CHECK(expanded.bag_slots==4&&expanded.bag_max_weight_g==4000&&inventory.revision()==revision+1);
+    CHECK(inventory.move_item(actor,item,1,3)==NAUTILUS_OK);
+    const auto changed=inventory.revision();
+    for(bool validate_only:{true,false}){
+        for(bool by_slots:{true,false}){
+            auto invalid=next;
+            if(by_slots)invalid.bag_slots=3;
+            else invalid.bag_weight_g=999;
+            bool rejected=false;
+            try{inventory.apply_template(root,invalid,geometry,validate_only);}
+            catch(const std::runtime_error&){rejected=true;}
+            CHECK(rejected&&inventory.revision()==changed);
+            const auto view=inventory.view(actor,0);
+            CHECK(view.state.bag_slots==4&&view.state.bag_max_weight_g==4000);
+            CHECK(std::ranges::any_of(view.items,[&](const auto& row){
+                return row.id==item&&row.bag_index==1&&row.slot_index==3;
+            }));
+        }
+    }
 }
 
 int main(int argc,char** argv){

@@ -1,4 +1,5 @@
 #include "nautilus/ecs/systems/combat_system.hpp"
+#include "nautilus/rules/config_document.hpp"
 #include "nautilus/core/timing.hpp"
 #include "nautilus/rules/combat_relations.hpp"
 #include "nautilus/ecs/systems/action_system.hpp"
@@ -32,11 +33,13 @@ bool current_contact(const ActionSystem& actions,const ActorRuntime& source,Acto
 }
 namespace co=gamekit::combat;
 void CombatSystem::load_rules(const std::filesystem::path& root){
-    rule_=value(co::load_template(root/"combat.yaml")).rule;
-    projectile_rule_=value(co::load_template(root/"config/combat/projectile.yaml")).rule;
-    // 游戏中的两类攻击都必须先验证接触。通用模块也允许无需命中测试的直接效果。
-    for(const auto& rule:{rule_,projectile_rule_})
+    const auto melee=value(co::parse_template(load_section(root,"battle.combat.melee"))).rule;
+    const auto projectile=value(co::parse_template(load_section(root,"battle.combat.projectile"))).rule;
+    // 两类攻击都要求接触验证，全部通过后再一起更新。
+    for(const auto& rule:{melee,projectile})
         require(rule.stages&COMBAT_CHECK_HIT,"Nautilus combat requires hit stage");
+    rule_=melee;
+    projectile_rule_=projectile;
 }
 float CombatSystem::roll(){return std::min(std::generate_canonical<float,24>(rng_),std::nextafter(1.f,0.f));}
 // 有界事件队列不进入存档；事件序号由战斗系统统一分配。

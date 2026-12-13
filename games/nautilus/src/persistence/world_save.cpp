@@ -137,25 +137,29 @@ Node encode_job(const FacilityJobRecord& record){
     const auto& input=job.plan.inputs.at(0);
     const auto& output=job.plan.outputs.at(0);
     Node j;j["job_id"]=job.job_id;j["building_id"]=record.building_id;j["initiator"]=job.initiator;
-    j["started_at_ms"]=job.started_at_ms;j["ready_at_ms"]=job.ready_at_ms();j["revision"]=job.revision;
+    // 截止时间由冻结计划和调速时的工作量推算，读档后仍能继续调速。
+    j["started_at_ms"]=job.started_at_ms;j["duration_ms"]=job.plan.duration_ms;j["revision"]=job.revision;
+    j["speed"]=job.config.speed;j["elapsed_ms"]=job.elapsed_ms;j["completed_ms"]=job.completed_ms;
     j["recipe_id"]=job.plan.recipe_id;j["input_item"]=input.item;j["output_item"]=output.item;
     j["input_count"]=input.quantity;j["output_count"]=output.quantity;j["collective_output"]=record.collective_output;
     j["closed_at_ms"]=record.closed_at_ms;j["recipient"]=record.recipient;j["terminal"]=record.terminal;return j;
 }
 FacilityJobRecord decode_job(const Node& j){
-    keys(j,{"job_id","building_id","initiator","started_at_ms","ready_at_ms","revision","recipe_id","input_item","output_item","input_count","output_count","collective_output","closed_at_ms","recipient","terminal"});
+    keys(j,{"job_id","building_id","initiator","started_at_ms","duration_ms","speed","elapsed_ms","completed_ms",
+            "revision","recipe_id","input_item","output_item","input_count","output_count","collective_output","closed_at_ms","recipient","terminal"});
     FacilityJobRecord record;
     auto& job=record.task;
     job.job_id=integer(j["job_id"]);record.building_id=integer(j["building_id"]);job.initiator=integer(j["initiator"]);
     job.started_at_ms=integer(j["started_at_ms"],253402300799999ULL);
-    const auto ready=integer(j["ready_at_ms"],253402300799999ULL);
-    require(ready>job.started_at_ms);
+    job.config.speed=number(j["speed"],0.01,1000);
+    job.elapsed_ms=integer(j["elapsed_ms"],253402300799999ULL);
+    job.completed_ms=j["completed_ms"].as<long double>();
     job.revision=integer(j["revision"]);
     job.plan={j["recipe_id"].as<std::string>(),
         {{j["input_item"].as<std::string>(),static_cast<uint32_t>(integer(j["input_count"],UINT32_MAX))}},
         {{j["output_item"].as<std::string>(),static_cast<uint32_t>(integer(j["output_count"],UINT32_MAX))}},
-        ready-job.started_at_ms};
-    require(job.valid());
+        integer(j["duration_ms"],31536000000ULL)};
+    require(job.valid()&&job.ready_at_ms()<=253402300799999ULL);
     record.collective_output=j["collective_output"].as<bool>();record.closed_at_ms=integer(j["closed_at_ms"],253402300799999ULL);
     record.recipient=integer(j["recipient"]);record.terminal=static_cast<uint32_t>(integer(j["terminal"],NAUTILUS_FACILITY_CANCELLED));return record;
 }
@@ -360,7 +364,7 @@ std::string GameHost::save()const{
 }
 std::string GameHost::checkpoint()const{
     // 记录独立实体与显式关系，不需要任何初始玩家、星球或活动场景。
-    Node n;n["schema_version"]=20;n["tick"]=tick_;n["binding_generation"]=generation_;n["world_id"]=world_identity_;n["next_item_id"]=item_ids_->next();
+    Node n;n["schema_version"]=21;n["tick"]=tick_;n["binding_generation"]=generation_;n["world_id"]=world_identity_;n["next_item_id"]=item_ids_->next();
     n["next_entity_id"]=entities_->next();n["drops"]=encode_drops(*this,drops_);
     auto universes=sequence();
     for(const auto& [id,v]:directory_.universes()){
@@ -437,7 +441,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     require(!text.empty());
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
     keys(n,{"schema_version","tick","binding_generation","world_id","next_item_id","next_entity_id","drops","universes","planets","scene_definitions","instances","generation","players","characters","relationships","asset_transactions","organizations","organization_members","organization_invites"},{"local_selection"});
-    require(integer(n["schema_version"])==20);
+    require(integer(n["schema_version"])==21);
     const auto next_item=integer(n["next_item_id"],gamekit::inventory::ItemIdSequence::limit+1);
     const auto next_entity=integer(n["next_entity_id"],EntityRegistry::limit+1);require(next_entity);
     auto next=std::make_unique<GameHost>(root,next_item,next_entity);
@@ -519,7 +523,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
         const gamekit::organization::Invitation invite{integer(row["organization"])};
         require(next->directory_.players().contains(player)&&org_state.invitations.emplace(player,invite).second);
     }
-    auto organizations=std::make_shared<OrganizationManager>(organization_rules());
+    auto organizations=std::make_shared<OrganizationManager>(next->organizations().config());
     require(organizations->restore(std::move(org_state)));
     next->organizations_=organizations;
     next->scenes_.publish_organizations(organizations);

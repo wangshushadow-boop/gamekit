@@ -1,6 +1,7 @@
 #include "nautilus/ecs/systems/world_system.hpp"
 #include <algorithm>
 #include <chrono>
+#include <stdexcept>
 #include <utility>
 #include <unordered_set>
 
@@ -19,6 +20,29 @@ bool is_facility(const HomeCatalog& catalog,uint32_t kind){
     const auto* def=catalog.building(kind);
     return def&&def->capability()!=FacilityCapability::none;
 }
+// 在候选队列上按同一时刻依次重排。apply_config 会更换底层快照，遍历时只借用原始任务。
+bool prepare_queue(production::ProductionQueue& target,const production::ProductionSnapshot& snapshot,
+                   size_t capacity,production::Config config,uint64_t now){
+    if(!target.restore(snapshot,capacity))return false;
+    for(const auto& job:snapshot.jobs){
+        if(job.state(now)==production::JobState::ready||job.config==config)continue;
+        if(target.apply_config(job.job_id,now,config)!=production::Error::none)return false;
+    }
+    return target.jobs().empty()||target.jobs().back().ready_at_ms()<=253402300799999ULL;
+}
+}
+
+void WorldSystem::apply_industry_config(const IndustryConfig& next,bool validate_only){
+    config_.industry.construction.validate_update(next.construction);
+    if(config_.industry.production==next.production)return;
+    const auto now=unix_ms();
+    decltype(production_queues_) queues;
+    for(const auto& [id,queue]:production_queues_){
+        // 建筑结构和队列容量未改变，已有任务数即为恢复所需容量。
+        if(!prepare_queue(queues[id],queue.capture(),queue.size(),next.production,now))
+            throw std::runtime_error("调速后的生产任务排期非法");
+    }
+    if(!validate_only)production_queues_.swap(queues);
 }
 
 const nautilus_building* WorldSystem::reachable_facility(const ActorRuntime& player,uint64_t id)const{
@@ -54,7 +78,7 @@ nautilus_error WorldSystem::building_access(const ActorRuntime& player,uint64_t 
     out={};if(!player.acting_player_id())return NAUTILUS_DENIED;
     const auto* b=construction_.reachable_building(player,id);if(!id||!b)return NAUTILUS_OUT_OF_REACH;
     const auto* a=construction_.access(id);if(!a)return NAUTILUS_INVALID_ARGUMENT;
-    const auto& def=*config_.home.building(b->kind);
+    const auto& def=*config_.industry.construction.building(b->kind);
     const auto rights=permissions(player,id);
     out={a->owner,a->revision,a->organization,static_cast<uint32_t>(a->scope),rights,building_level(id),def.max_level};
     if(actions){
@@ -69,7 +93,7 @@ nautilus_error WorldSystem::production_jobs(const ActorRuntime& player,uint64_t 
     out.clear();if(!player.acting_player_id())return NAUTILUS_DENIED;
     const auto* building=reachable_facility(player,id);if(!building)return NAUTILUS_OUT_OF_REACH;
     const auto rights=permissions(player,building->id);
-    if(!acl::allows(rights,NAUTILUS_ASSET_VIEW)||!config_.home.building(building->kind)->production)return NAUTILUS_DENIED;
+    if(!acl::allows(rights,NAUTILUS_ASSET_VIEW)||!config_.industry.construction.building(building->kind)->production)return NAUTILUS_DENIED;
     if(const auto it=production_queues_.find(building->id);it!=production_queues_.end()){
         const auto now=unix_ms();out.reserve(it->second.size());
         const bool collective=collective_output(building->id);
@@ -82,7 +106,7 @@ nautilus_error WorldSystem::facility_state(const ActorRuntime& player,uint64_t i
     const auto* building=reachable_facility(player,id);if(!building)return NAUTILUS_OUT_OF_REACH;
     const auto rights=permissions(player,building->id);
     if(!acl::allows(rights,NAUTILUS_ASSET_VIEW))return NAUTILUS_DENIED;
-    const auto& def=*config_.home.building(building->kind);
+    const auto& def=*config_.industry.construction.building(building->kind);
     out.building_id=building->id;out.kind=building->kind;out.capability=static_cast<uint32_t>(def.capability());
     if(def.warehouse){
         out.capacity=def.warehouse->capacity(building_level(building->id));out.item_count=assets_.warehouse_used_slots(building->id);
@@ -104,7 +128,7 @@ nautilus_error WorldSystem::warehouse_items(const ActorRuntime& player,uint64_t 
     out.clear();if(!player.acting_player_id())return NAUTILUS_DENIED;
     const auto* building=reachable_facility(player,id);
     if(!building)return NAUTILUS_OUT_OF_REACH;
-    if(!config_.home.building(building->kind)->warehouse||!acl::allows(permissions(player,building->id),NAUTILUS_ASSET_VIEW))return NAUTILUS_DENIED;
+    if(!config_.industry.construction.building(building->kind)->warehouse||!acl::allows(permissions(player,building->id),NAUTILUS_ASSET_VIEW))return NAUTILUS_DENIED;
     out=assets_.warehouse_items(building->id);return NAUTILUS_OK;
 }
 nautilus_error WorldSystem::start_job_status(const ActorRuntime& player,uint64_t id,const BuildingDefinition& def,uint32_t rights)const{
@@ -122,7 +146,7 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
     if(!id)return NAUTILUS_INVALID_ARGUMENT;
     const auto* building=reachable_facility(player,id);if(!building)return NAUTILUS_OUT_OF_REACH;
     const auto rights=permissions(player,id);
-    const auto& def=*config_.home.building(building->kind);
+    const auto& def=*config_.industry.construction.building(building->kind);
     if(operation==NAUTILUS_DEPOSIT||operation==NAUTILUS_WITHDRAW){
         if(!can_transfer(def,rights,operation==NAUTILUS_DEPOSIT))return NAUTILUS_DENIED;
         return assets_.transfer_warehouse(player.id,id,operation==NAUTILUS_DEPOSIT,item_id,quantity,*def.warehouse,building_level(id));
@@ -137,27 +161,25 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
         const auto level=building_level(id);
         const auto plan=production::make_plan(def.production->recipe,1,def.production->speed(level));
         if(!plan)return NAUTILUS_INVALID_ARGUMENT;
-        auto [entry,inserted]=production_queues_.try_emplace(id);
-        auto& queue=entry->second;
-        try{
-            const auto pending=queue.prepare_start(next_job_id_,plan.value,now,def.production->capacity(level),initiator);
-            if(!pending||pending.value.job().ready_at_ms()>253402300799999ULL){
-                if(inserted)production_queues_.erase(entry);
-                return NAUTILUS_FACILITY_BUSY;
-            }
-            const auto& input=pending.value.items().front();
-            // 扣料和队列在同一个库存事务内提交，所有可能失败的分配都在提交前完成。
-            if(assets_.take_item(player.id,input.item,input.quantity,[&]()noexcept{
-                if(queue.commit(pending.value)!=production::Error::none)return false;
-                ++next_job_id_;
-                return true;
-            }))return NAUTILUS_OK;
-        }catch(...){
-            if(inserted&&!queue.size())production_queues_.erase(entry);
-            throw;
-        }
-        if(inserted)production_queues_.erase(entry);
-        return NAUTILUS_NO_MATERIALS;
+        // 等级倍率冻结在计划内，全局倍率由队列单独维护，后续调速不会重复乘算。
+        decltype(production_queues_) candidate;
+        auto& queue=candidate[id];
+        const auto capacity=def.production->capacity(level);
+        const auto existing=production_queues_.find(id);
+        if(existing!=production_queues_.end()&&!queue.restore(existing->second.capture(),capacity))
+            return NAUTILUS_FACILITY_BUSY;
+        const auto pending=queue.prepare_start(next_job_id_,plan.value,now,capacity,initiator);
+        if(!pending||queue.commit(pending.value)!=production::Error::none||
+           queue.apply_config(next_job_id_,now,config_.industry.production)!=production::Error::none||
+           queue.jobs().back().ready_at_ms()>253402300799999ULL)return NAUTILUS_FACILITY_BUSY;
+        const auto& input=pending.value.items().front();
+        // 在扣料事务中移交已分配的节点；入队、调速或扣料失败时原队列不变。
+        return assets_.take_item(player.id,input.item,input.quantity,[&]()noexcept{
+            if(existing!=production_queues_.end())production_queues_.erase(existing);
+            production_queues_.insert(candidate.extract(id));
+            ++next_job_id_;
+            return true;
+        })?NAUTILUS_OK:NAUTILUS_NO_MATERIALS;
     }
 
     if(operation!=NAUTILUS_CANCEL_JOB&&operation!=NAUTILUS_CLAIM_JOB)return NAUTILUS_DENIED;
@@ -202,7 +224,7 @@ void WorldSystem::capture_facilities(PlanetProgress& out)const{
     out.facilities.clear();out.next_job_id=next_job_id_;out.production_history=production_history_;
     for(const auto& building:buildings()){
         SavedFacility row;row.building_id=building.id;
-        if(config_.home.building(building.kind)->warehouse){
+        if(config_.industry.construction.building(building.kind)->warehouse){
             row.items=assets_.capture_warehouse(building.id);
             if(row.items.empty())continue;
         }else{
@@ -227,11 +249,12 @@ bool WorldSystem::restore_facilities(const PlanetProgress& world){
             assets_.valid_item(plan.inputs.front().item)&&assets_.valid_item(plan.outputs.front().item);
     };
     decltype(production_queues_) queues;
+    const auto now=unix_ms();
     for(const auto& row:world.facilities){
         const auto& list=buildings();
         const auto b=std::find_if(list.begin(),list.end(),[&](const auto& x){return x.id==row.building_id;});
-        if(b==list.end()||!is_facility(config_.home,b->kind)||!seen.insert(row.building_id).second)return false;
-        const auto& def=*config_.home.building(b->kind);
+        if(b==list.end()||!is_facility(config_.industry.construction,b->kind)||!seen.insert(row.building_id).second)return false;
+        const auto& def=*config_.industry.construction.building(b->kind);
         if(def.warehouse){
             if(!row.jobs.empty()||!assets_.restore_warehouse(row,*def.warehouse,building_level(b->id)))return false;
             continue;
@@ -245,7 +268,8 @@ bool WorldSystem::restore_facilities(const PlanetProgress& world){
                 record.task.plan.recipe_id!=def.production->recipe.id||record.collective_output!=collective_output(b->id))return false;
             snapshot.jobs.push_back(record.task);
         }
-        if(!queues[b->id].restore(snapshot,def.production->capacity(building_level(b->id))))return false;
+        if(!prepare_queue(queues[b->id],snapshot,def.production->capacity(building_level(b->id)),
+                          config_.industry.production,now))return false;
     }
     for(const auto& record:world.production_history){
         if(!valid_record(record)||!record.recipient||!record.closed_at_ms)return false;

@@ -1,4 +1,5 @@
 #include "nautilus/rules/home_catalog.hpp"
+#include "nautilus/rules/config_document.hpp"
 #include "gamekit/production/yaml.hpp"
 #include <yaml-cpp/yaml.h>
 #include <algorithm>
@@ -32,20 +33,22 @@ void validate_item(const std::string& id) {
 }
 }
 
-HomeCatalog load_home_catalog(const std::filesystem::path& path) {
-    const auto docs=YAML::LoadAllFromFile(path.string());
-    if(docs.size()!=1)throw std::runtime_error("家园目录必须为一个文档");
-    const auto& root=docs.front();
-    check_fields(root,{"schema_version","construction_tool","buildings","healing_item","healing_hp"});
-    HomeCatalog catalog;
+IndustryConfig load_industry_config(const std::filesystem::path& data) {
+    const auto document=load_document(data,"industry");
+    check_fields(document,{"schema_version","construction","production"});
+    const auto root=document["construction"];
+    const auto production=document["production"];
+    check_fields(root,{"construction_tool","buildings"});
+    check_fields(production,{"speed"});
+    IndustryConfig config;
+    config.production.speed=positive(production,"speed",1000);
+    if(config.production.speed<0.01)throw std::runtime_error("生产速度倍率不能低于 0.01");
+    auto& catalog=config.construction;
     catalog.construction_tool=root["construction_tool"].as<std::string>();
     validate_item(catalog.construction_tool);
-    catalog.healing_item=root["healing_item"].as<std::string>();
-    validate_item(catalog.healing_item);
-    catalog.healing_hp=positive(root,"healing_hp",1e6);
     const auto buildings=root["buildings"];
-    if(root["schema_version"].as<int>()!=4||!buildings.IsSequence()||!buildings.size()||buildings.size()>128)
-        throw std::runtime_error("家园目录版本或建筑数量非法");
+    if(!buildings.IsSequence()||!buildings.size()||buildings.size()>128)
+        throw std::runtime_error("家园建筑数量非法");
     std::unordered_set<std::string> kits,recipes;
     std::unordered_set<uint32_t> kinds;
     auto read_recipe=[&](const YAML::Node& node){
@@ -103,6 +106,26 @@ HomeCatalog load_home_catalog(const std::filesystem::path& path) {
     std::sort(catalog.buildings.begin(),catalog.buildings.end(),[](const auto& a,const auto& b){return a.kind<b.kind;});
     // 当前初始家园预设及 HUD 引用长椅、小屋。
     if(!catalog.building(1)||!catalog.building(2))throw std::runtime_error("缺少初始家园套件");
-    return catalog;
+    return config;
+}
+
+void HomeCatalog::validate_update(const HomeCatalog& next)const {
+    if(construction_tool!=next.construction_tool||buildings.size()!=next.buildings.size())
+        throw std::runtime_error("更换建造工具或增删建筑类型需要重建会话");
+    // 已生成的占地、物品注册和容器依赖这些字段。成本、产量和耗时仅影响之后的操作。
+    for(const auto& current:buildings){
+        const auto* def=next.building(current.kind);
+        if(!def||current.radius_m!=def->radius_m||current.max_level!=def->max_level||
+           current.warehouse!=def->warehouse||current.capability()!=def->capability()||
+           current.kit_recipe.id!=def->kit_recipe.id||current.kit_item()!=def->kit_item())
+            throw std::runtime_error("更改建筑占地、等级、套件或设施结构需要重建会话");
+        if(!current.production)continue;
+        const auto& a=*current.production;
+        const auto& b=*def->production;
+        if(a.queue_capacity!=b.queue_capacity||a.queue_slots_per_level!=b.queue_slots_per_level||
+           a.recipe.id!=b.recipe.id||a.recipe.inputs.front().item!=b.recipe.inputs.front().item||
+           a.recipe.outputs.front().item!=b.recipe.outputs.front().item)
+            throw std::runtime_error("更改生产队列容量、配方标识或物品类型需要重建会话");
+    }
 }
 }

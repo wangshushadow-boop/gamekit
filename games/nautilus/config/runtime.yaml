@@ -1,0 +1,68 @@
+# count｜随机生成数量｜按星球种子分布在陆地，正整数，所有人形条目合计至多 128 名。
+# faction｜出生阵营｜必须引用游戏已有的非中立阵营。
+# gear｜初始穿戴｜填写装备对应的物品 ID，各槽位不能冲突。
+# spares｜备用装备｜填写主手或副手物品 ID，空列表表示没有备用装备。
+schema_version: 1 # 运行时配置格式版本，必须为 1
+
+significance: # 按距离调整角色模拟和动画采样频率
+  schema_version: 1 # 距离分级配置版本，必须为 1
+  simulation: # 以玩家为观察者的模拟分级，所有频率均为能整除 50 的正整数
+    enabled: true # 关闭时全频移动并使用基础决策与感知频率
+    near_m: 30 # 全频模拟半径，单位米，必须大于零，实际值受关键交互半径保护
+    far_m: 70 # 中距离外边界，单位米，须大于近距离半径与滞回距离之和
+    hysteresis_m: 5 # 降频前额外保留的距离，单位米，非负
+    near_decision_hz: 5 # 中距离角色每秒决策次数
+    near_perception_hz: 2 # 中距离角色每秒感知次数，不超过同档决策频率
+    far_decision_hz: 1 # 远距离角色每秒决策次数，不超过远距离移动频率
+    far_perception_hz: 1 # 远距离角色每秒感知次数，不超过同档决策频率
+    far_motion_hz: 10 # 远距离闲置角色每秒移动更新次数，按累计时间计算碰撞
+    max_far_updates: 64 # 每个固定步允许更新的远距离角色数，正整数，达到延迟上限时可超出
+    max_defer_steps: 10 # 最大延迟固定步数，至少为 50 除以远距离移动频率，最多 50 步
+    budget_ms: 0.5 # 每步远距离 AI 时间预算，单位毫秒，填零仅限制更新数量
+  animation: # 以镜头为观察者的动画分级，仅影响表现骨架
+    enabled: true # 关闭时可见角色保持全频动画采样
+    near_m: 15 # 全频采样半径，单位米，必须大于零
+    far_m: 45 # 中距离采样外边界，单位米，须大于近距离半径与滞回距离之和
+    hysteresis_m: 3 # 降低动画频率前额外保留的距离，单位米，非负
+    near_hz: 30 # 中距离骨架每秒采样次数，最多 60 次
+    far_hz: 10 # 远距离骨架每秒采样次数，正整数且不超过中距离频率
+    budget_ms: 1.5 # 非关键骨架采样时间预算，单位毫秒，非负
+
+simulation: # 固定步调度与按需更新
+  schema_version: 1 # 调度配置版本，必须为 1
+  staggered_ai: true # 按角色编号错开决策与感知，关闭后每步调度
+  dirty_obstacles: true # 障碍发生变化时才重建空间数据，关闭后每步重建
+  decision_hz: 10 # 非战斗角色每秒决策次数，必须为能整除 50 的正整数
+  perception_hz: 5 # 每秒感知次数，必须为能整除 50 的正整数且不超过决策频率
+  cache_weather: true # 预计算天气周期，仍以每步 20 毫秒读取天气和时间
+  active_cooldowns: true # 仅推进仍在冷却的资源点，关闭后每步扫描全部资源点
+
+interest: # 按客户端控制角色订阅范围与发送预算，地表距离按弧长计算
+  near_m: 30 # 近距离上限，单位米，必须大于零
+  mid_m: 80 # 中距离上限，单位米，须大于近距离上限
+  enter_m: 150 # 首次进入订阅的最大距离，单位米，须大于中距离上限
+  leave_m: 165 # 超过此距离退出订阅，单位米，须大于进入距离
+  near_ticks: 2 # 近处及交战角色更新周期，至少 2 个模拟步，每步 20 毫秒
+  mid_ticks: 5 # 中距离更新周期，单位模拟步，不小于近距离周期
+  far_ticks: 10 # 远距离更新周期，单位模拟步，不小于中距离周期
+  combat_hold_ticks: 100 # 命中双方维持战斗优先级的模拟步数，正整数
+  snapshot_rows: 64 # 每个客户端每次可靠帧最多发送的角色数，包含本人，至少 2 名
+  motion_rows: 32 # 每客户端每步最多发送的远端玩家位置数据报数，正整数，本人单独发送
+
+actor: # 登录、断线、旅行与角色控制规则
+  create_character_on_login: true # 首次登录无角色时自动创建，关闭后需显式创建并分配
+  auto_claim_spawn: true # 首次进入无主出生星球时按所有权规则尝试认领
+  on_disconnect: despawn # 断线时 despawn 卸载角色，keep 保留无控制角色，ai 交由 AI 控制
+  allow_cross_universe: false # 是否允许跨宇宙旅行，当前网络星图只展示所在宇宙
+  control_access: owned # owned 仅控制名下角色，any 可控制任意尚未被玩家控制的驻留角色
+
+spawn: # 地表角色生成与重生
+  population: # 每颗星球额外生成的动物及重生时间
+    rest: 60 # 动物倒地后等待重生的时间，单位秒，必须大于零
+    wild_rabbits: 2 # 额外生成的绒耳兔数量，非负整数，初始 1 只另计
+    wild_beasts: 50 # 额外生成的壳角兽数量，非负整数，初始 2 只另计
+  # 固定出生点使用球面偏移 x_m 和 z_m（米）替代 count，同一条目只能使用一种方式。
+  actors: # 人形出生列表，合计至多 128 名，空列表不生成额外角色。
+    - {count: 10, faction: raiders, gear: [nautilus_sword, nautilus_helmet], spares: []}
+    - {count: 10, faction: raiders, gear: [nautilus_axe, nautilus_chest], spares: []}
+    - {count: 10, faction: raiders, gear: [nautilus_bow, nautilus_leather_vest], spares: []}

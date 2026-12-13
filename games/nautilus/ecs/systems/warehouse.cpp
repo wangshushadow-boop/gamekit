@@ -106,8 +106,8 @@ nautilus_error PlayerAssetsSystem::use_healing_pill(const ActorRuntime& player){
     const auto& state=snapshot.value;
     if(state.resources.at("health")<=0||player.behavior.mode==NAUTILUS_REST)return NAUTILUS_DENIED;
     if(state.resources.at("health")>=state.effective_attributes.at("max_health"))return NAUTILUS_FULL_HEALTH;
-    if(!inventory_system_.consume_one(player.id,config_.home.healing_item))return NAUTILUS_NO_MATERIALS;
-    if(!characters_.apply_resource_delta(player.id,"health",static_cast<float>(config_.home.healing_hp)))
+    if(!inventory_system_.consume_one(player.id,config_.items.inventory.consumable.healing_item))return NAUTILUS_NO_MATERIALS;
+    if(!characters_.apply_resource_delta(player.id,"health",static_cast<float>(config_.items.inventory.consumable.healing_hp)))
         throw std::logic_error("使用丹药时角色生命状态无效");
     return NAUTILUS_OK;
 }

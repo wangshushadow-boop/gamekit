@@ -1,7 +1,10 @@
 #include "nautilus/nautilus_api.h"
 #include <yaml-cpp/yaml.h>
 #include <cmath>
+#include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <numbers>
@@ -170,8 +173,8 @@ void warehouse(nautilus_context* ctx) {
 void finish_offline(nautilus_context* ctx, uint64_t id) {
     auto data = saved(ctx);
     auto task = facility_record(data, id)["jobs"][0];
-    CHECK(task["ready_at_ms"].as<uint64_t>() > 1);
-    task["started_at_ms"] = 1;task["ready_at_ms"] = 2;
+    CHECK(task["duration_ms"].as<uint64_t>() > 1);
+    task["started_at_ms"] = 1;
     CHECK(restore(ctx, data) == NAUTILUS_OK);
     CHECK(state(ctx, id).phase == 2 && state(ctx, id).remaining_ms == 0);
 }
@@ -206,10 +209,58 @@ void check_full_bag_claim(nautilus_context* ctx, uint64_t furnace) {
     CHECK(restore(ctx, ready) == NAUTILUS_OK);
 }
 
-void production(nautilus_context* ctx) {
+void tune_production(nautilus_context* ctx,uint64_t plot,const std::filesystem::path& root) {
+    namespace fs=std::filesystem;
+    constexpr auto path="config/industry.yaml";
+    const auto staging=fs::temp_directory_path()/("nautilus-production-"+std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count()));
+    CHECK(fs::create_directories(staging/"config"));
+    auto rules=YAML::LoadFile((root/path).string());
+    auto update=[&](double speed,bool validate_only=false){
+        rules["production"]["speed"]=speed;
+        CHECK(std::ofstream(staging/path)<<rules);
+        return nautilus_apply_rules(ctx,staging.string().c_str(),path,validate_only);
+    };
+    auto jobs=[&]{
+        std::vector<nautilus_production_job> rows(3);
+        uint32_t count=0;
+        CHECK(nautilus_get_production_jobs(ctx,plot,rows.data(),3,&count)==NAUTILUS_OK);
+        rows.resize(count);
+        return rows;
+    };
+    CHECK(nautilus_facility_action(ctx,plot,NAUTILUS_START_JOB,0,0)==NAUTILUS_OK);
+    const auto before=jobs();
+    CHECK(before.size()==2);
+    CHECK(update(2,true)==NAUTILUS_OK);
+    CHECK(update(0)!=NAUTILUS_OK);
+    auto bench=rules["construction"]["buildings"][0];
+    const double radius=bench["radius_m"].as<double>();
+    bench["radius_m"]=radius+0.1;
+    CHECK(update(2)!=NAUTILUS_OK);
+    bench["radius_m"]=radius;
+    CHECK(jobs().back().ready_at_ms==before.back().ready_at_ms);
+    CHECK(update(2)==NAUTILUS_OK);
+    CHECK(nautilus_facility_action(ctx,plot,NAUTILUS_START_JOB,0,0)==NAUTILUS_OK);
+    const auto after=jobs();
+    CHECK(after.size()==3&&after[0].ready_at_ms<before[0].ready_at_ms);
+    for(size_t i=1;i<after.size();++i){
+        CHECK(after[i].started_at_ms==after[i-1].ready_at_ms);
+        CHECK(after[i].ready_at_ms-after[i].started_at_ms==15000);
+    }
+    CHECK(update(1)==NAUTILUS_OK);
+    CHECK(jobs().back().ready_at_ms>after.back().ready_at_ms);
+    for(size_t i=2;i>0;--i)
+        CHECK(nautilus_facility_action(ctx,plot,NAUTILUS_CANCEL_JOB,after[i].job_id,0)==NAUTILUS_OK);
+    fs::remove(staging/path);
+    fs::remove(staging/"config");
+    fs::remove(staging);
+}
+
+void production(nautilus_context* ctx,const std::filesystem::path& root) {
     const auto plot = build(ctx, NAUTILUS_FARMLAND);
     CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_START_JOB, 0, 0) == NAUTILUS_OK);
     CHECK(state(ctx, plot).phase == 1 && state(ctx, plot).remaining_ms > 0);
+    tune_production(ctx,plot,root);
     const auto cancelled = state(ctx, plot).job_id;
     CHECK(nautilus_facility_action(ctx, plot, NAUTILUS_CANCEL_JOB, cancelled, 0) == NAUTILUS_OK);
     CHECK(!state(ctx, plot).job_count);
@@ -257,5 +308,5 @@ int main(int argc, char** argv) {
     CHECK(nautilus_create_universe(argv[1], 42, 11, home_planet, NAUTILUS_FOREST, 1, &raw) == NAUTILUS_OK);
     std::unique_ptr<nautilus_context, decltype(&nautilus_destroy)> ctx(raw, nautilus_destroy);
     warehouse(ctx.get());
-    production(ctx.get());
+    production(ctx.get(),argv[1]);
 }

@@ -38,7 +38,7 @@ int main(int argc,char** argv){
     CHECK(!default_restored->construction_tool_equipped());
     uint64_t hammer_item=0;
     for(const auto& item:default_restored->player_inventory().items)
-        if(std::string_view(item.definition_id)==config.home.construction_tool)hammer_item=item.id;
+        if(std::string_view(item.definition_id)==config.industry.construction.construction_tool)hammer_item=item.id;
     CHECK(hammer_item && default_restored->bind_quickslot_item(1,hammer_item)==NAUTILUS_OK);
     CHECK(default_restored->submit_input(0,0,0,NAUTILUS_QUICKSLOT_2)==NAUTILUS_OK);
     for(int i=0;i<40;++i) default_restored.update(20);
@@ -208,14 +208,11 @@ int main(int argc,char** argv){
     const auto collision_config=load_game_config(root);
     auto check_block=[&](LocalGame& g,Vec3 center,double radius){
         // 几何测试隔离战斗/死亡重生：原断言不放宽，单独的战斗测试继续覆盖主动攻击与复活。
-        std::ifstream in(root/world_config_path);
-        std::string tuning((std::istreambuf_iterator<char>(in)),{});
-        for(const auto& [key,value]:{std::pair{"beast_charge_start_m","0.05"},std::pair{"beast_alert_range_m","0.1"},std::pair{"beast_leash_m","0.2"}}){
-            const auto pos=tuning.find(std::string("\n")+key+":");CHECK(pos!=std::string::npos);
-            const auto end=tuning.find('\n',pos+1);
-            tuning.replace(pos+1,end-pos-1,std::string(key)+": "+value);
-        }
-        g.apply_tuning(false,tuning.c_str(),false);
+        auto tuning=YAML::Clone(load_section(root,"behavior.ai.tuning"));
+        tuning["beast_charge_start_m"]=0.05;
+        tuning["beast_alert_range_m"]=0.1;
+        tuning["beast_leash_m"]=0.2;
+        g.apply_section("behavior.ai.tuning",YAML::Dump(tuning).c_str(),false);
         const double stop=radius+collision_config.player_radius_m;
         const auto before=g->snapshot().actors[0];
         CHECK(angular(before.p,center)*collision_config.radius>stop);

@@ -8,7 +8,7 @@
 #include <stdexcept>
 namespace nautilus {
 double SpatialSystem::building_radius(uint32_t kind) const noexcept{
-    const auto* building = config_.home.building(kind);
+    const auto* building = config_.industry.construction.building(kind);
     return building ? building->radius_m : 0.;
 }
 double SpatialSystem::resource_radius(uint32_t kind) const noexcept{
@@ -128,7 +128,7 @@ void SpatialSystem::refresh_obstacles(std::span<const nautilus_scenery> scenery,
     for(const auto& r:resources)add(r.p,resource_radius(r.kind));
     for(const auto& b:buildings)add(b.p,building_radius(b.kind));
     // 同一步新建或恢复的建筑已经入格，碰撞缓存刷新前查询也要覆盖其半径。
-    for(const auto& def:config_.home.buildings)max_obstacle_radius_=std::max(max_obstacle_radius_,def.radius_m);
+    for(const auto& def:config_.industry.construction.buildings)max_obstacle_radius_=std::max(max_obstacle_radius_,def.radius_m);
     obstacles_dirty_=false;
 }
 bool SpatialSystem::clear_footprint(Vec3 p,double radius)const noexcept{

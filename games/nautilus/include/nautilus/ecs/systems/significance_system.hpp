@@ -14,7 +14,7 @@ struct LodConfig {
     double animation_near_m=15,animation_far_m=45,animation_hysteresis_m=3,animation_budget_ms=1.5;
     uint32_t animation_near_hz=30,animation_far_hz=10;
 };
-LodConfig load_lod_config(const std::filesystem::path& path);
+LodConfig load_lod_config(const std::filesystem::path& root);
 class SignificanceSystem {
 public:
     explicit SignificanceSystem(LodConfig config={}):config_(config){}

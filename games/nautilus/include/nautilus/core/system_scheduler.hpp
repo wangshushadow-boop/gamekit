@@ -11,7 +11,7 @@ struct PerformanceConfig {
     double cell_m=4;
     bool cache_weather=true,active_cooldowns=true;
 };
-PerformanceConfig load_performance_config(const std::filesystem::path& path);
+PerformanceConfig load_performance_config(const std::filesystem::path& root);
 class SystemScheduler {
 public:
     explicit SystemScheduler(PerformanceConfig c={}):config_(c){}

@@ -19,7 +19,6 @@ struct AttackDefinition : gamekit::ability::AbilityDefinition {
     gamekit::action::Tags granted_tags=0;
 };
 std::vector<AttackDefinition> load_attack_definitions(const std::filesystem::path& path);
-std::vector<AttackDefinition> parse_attacks_yaml(const char* yaml);
 
 // 动作集只描述能力语义，具体武器数值和装备归属不在这里重复保存。
 enum class HitType : uint8_t { sweep, projectile, contact_charge };

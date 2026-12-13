@@ -17,7 +17,6 @@ ActionPolicies load_action_policies(const std::filesystem::path& path);
 struct GroupRules {
     bool body_equipment_exclusive=true;
 };
-GroupRules load_group_rules(const std::filesystem::path& path);
 struct StatusRules {
     bool guard_stun_interrupts=true;
     bool hit_stun_pauses=true;

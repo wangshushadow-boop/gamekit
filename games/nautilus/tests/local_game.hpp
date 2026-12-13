@@ -29,8 +29,8 @@ public:
     void set_time(uint64_t tick){environment_tick_=tick;operator->()->set_time(tick);}
     void set_spatial_query(gamekit::spatial::SpatialQuery query){spatial_=query;operator->()->set_spatial_query(query);}
     void set_pose_sampler(nautilus_pose_sampler sampler,void* user){sampler_=sampler;sampler_user_=user;operator->()->set_pose_sampler(sampler,user);}
-    void apply_tuning(uint32_t domain,const char* yaml,bool validate_only){
-        operator->()->apply_tuning(domain,yaml,validate_only);
+    void apply_section(const std::string& domain,const char* yaml,bool validate_only){
+        host_->apply_section(domain,yaml,validate_only);
         if(!validate_only)tuning_.insert_or_assign(domain,yaml);
     }
     void apply_rules(const std::filesystem::path& root,const std::string& path,bool validate_only){
@@ -83,7 +83,7 @@ public:
             if(!add_player(*next,id,player.player_id,&player,false)||!next->claim_planet(player.player_id,planet_)||
                 !next->select_local_view(player.player_id))return false;
             auto& scene=next->local_surface();
-            for(const auto& [domain,yaml]:tuning_)scene.apply_tuning(domain,yaml.c_str(),false);
+            for(const auto& [domain,yaml]:tuning_)next->apply_section(domain,yaml.c_str(),false);
             scene.set_spatial_query(spatial_);scene.set_pose_sampler(sampler_,sampler_user_);scene.set_time(environment_tick_);
             if(native_&&next->enable_native_physics()!=NAUTILUS_OK)return false;
             host_.swap(next);next_id_=id;return true;
@@ -130,7 +130,7 @@ private:
     std::unique_ptr<GameHost> host_;
     uint64_t next_id_=0,environment_tick_=0;
     bool native_=false;
-    std::map<uint32_t,std::string> tuning_;
+    std::map<std::string,std::string> tuning_;
     gamekit::spatial::SpatialQuery spatial_{};
     nautilus_pose_sampler sampler_=nullptr;
     void* sampler_user_=nullptr;
