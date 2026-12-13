@@ -9,8 +9,8 @@ import time
 import lan_test
 
 
-def journey(data, godot, project, script="journey", roles=("owner",), save=None, timeout=60):
-    with tempfile.TemporaryDirectory() as tmp, lan_test.server(data, save) as (port, codes):
+def journey(data, godot, project, script, roles):
+    with tempfile.TemporaryDirectory() as tmp, lan_test.server(data) as (port, codes):
         clients = []
         try:
             for index, role in enumerate(roles):
@@ -31,7 +31,7 @@ def journey(data, godot, project, script="journey", roles=("owner",), save=None,
             failures = []
             for proc, role in zip(clients, roles):
                 try:
-                    lan_test.check_client(proc, f"JOURNEY_OK {role}", timeout)
+                    lan_test.check_client(proc, f"JOURNEY_OK {role}", timeout=125)
                 except AssertionError as error:
                     failures.append((role, error))
             if failures:
@@ -74,9 +74,9 @@ def main():
                 lan_test.asset_travel_clients(args.data, args.godot, args.project)
                 print("重连与旅行 OK", flush=True)
             else:
-                roles = ("owner", "guest", "carrier", "rival")[:JOURNEYS[case]]
+                roles = ("owner", "guest", "carrier")[:JOURNEYS[case]]
                 script = case if case == "journey" else case + "_journey"
-                journey(args.data, args.godot, args.project, script, roles, timeout=125)
+                journey(args.data, args.godot, args.project, script, roles)
     print(f"Godot 联机验收通过 {len(selected)} 项", flush=True)
 
 

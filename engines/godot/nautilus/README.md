@@ -42,9 +42,9 @@ Godot **4.7.2 stable**，Windows / Linux x86_64，GDExtension 使用 godot-cpp *
 
 ## 星球家园
 
-装备初始背包里的建造锤并按主手键（默认左键），或按 **H** 打开家园工作台。靠近营地，选择仓库、灵田或丹炉，按「制作」消耗面板显示的材料，得到一份可摆放的套件。按「选址」查看球面虚影，用移动键改变位置，点「转向 45°」调整朝向，绿色时可以确认。关闭窗口或取消不会扣除套件。
+地表按 **H** 或点击“世界菜单”，选择便携设施，按“制作”消耗对应材料并获得套件。选择权限范围后按“放置”。若提示位置受阻，转身或移到空地再放，失败不消耗套件。这里的仓库、灵田和丹炉与业务中心的地块建筑分别管理。
 
-靠近已放置的设施，在家园面板按实例编号选中它。仓库支持从物品列表选择一叠并按数量双向转移。灵田消耗种子，成熟后收获灵草；丹炉消耗灵草，完成后领取回血丹。各自的产量和剩余时间显示在面板内。受伤后点「服用回血丹」。收回设施前先取空仓库或领取产物。
+靠近已放置的设施，在世界菜单按实例编号选中它。仓库支持从物品列表选择一叠并按数量双向转移。灵田消耗种子，成熟后收获灵草；丹炉消耗灵草，完成后领取回血丹。各自的产量和剩余时间显示在面板内。受伤后点「服用回血丹」。收回设施前先取空仓库或领取产物。
 
 ## Windows 试玩
 
@@ -68,7 +68,7 @@ Godot **4.7.2 stable**，Windows / Linux x86_64，GDExtension 使用 godot-cpp *
 
 首次按下文配置 `build/godot`，服务器主机还需要配置 WSL 的 `build/server`。修改源码后运行 `scripts/windows/build_nautilus.cmd` 重新导出。分发时复制整个 dist 目录，里面的 DLL、PCK、data/ 和资源署名都是产品的一部分。机器需要可用的 x64 MSVC 运行库。直接打开 `dist/Nautilus.exe` 可自动寻找或托管联机世界。只加入现有世界使用 `-- --client`。
 
-WASD 按镜头方向移动，鼠标环视。自由移动时人物转向行进方向；Q 或鼠标中键锁定画面内附近可攻击的角色，再按解除。锁定时 W/S 接近或后撤，A/D 绕行，鼠标横移可切换目标。锁定与举盾独立：左键使用主手，按住右键使用副手盾。移动时按住 Shift 快跑，松开 Shift 恢复步行。双击 A/D/S 分别向左、右、后闪身。按 Alt 沿当前移动方向翻滚，原地按 Alt 向后闪避。左键短按轻击、长按重击，空格按住蓄力、松开才跳跃，按住越久起跳越高。Ctrl 蹲下，E 互动，R 种植。Esc 释放鼠标，滚轮缩放，V 查看宇宙，Home 返回地表。B 打开背包，H 打开家园，T 打开商店，M 打开星图。
+WASD 按镜头方向移动，鼠标环视。自由移动时人物转向行进方向；Q 或鼠标中键锁定画面内附近可攻击的角色，再按解除。锁定时 W/S 接近或后撤，A/D 绕行，鼠标横移可切换目标。锁定与举盾独立：左键使用主手，按住右键使用副手盾。移动时按住 Shift 快跑，松开 Shift 恢复步行。双击 A/D/S 分别向左、右、后闪身。按 Alt 沿当前移动方向翻滚，原地按 Alt 向后闪避。左键短按轻击、长按重击，空格按住蓄力、松开才跳跃，按住越久起跳越高。Ctrl 蹲下，E 互动，R 种植。Esc 释放鼠标，滚轮缩放，V 查看宇宙，Home 返回地表。B 打开背包，H 和 T 打开包含家园设施与买卖操作的世界菜单，M 打开星图。
 
 ## 猎弓操作
 
@@ -107,6 +107,8 @@ Linux 使用同样的依赖和 `GAMEKIT_BUILD_GODOT=ON`、`GAMEKIT_GODOT_CPP_DIR
 godot --headless --path build/godot/godot/nautilus --editor --import
 godot --headless --path build/godot/godot/nautilus --script res://tests/live_rules_test.gd
 godot --headless --path build/godot/godot/nautilus --script res://tests/frame_order_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://tests/world_operations_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://tests/star_map_test.gd
 godot --headless --path build/godot/godot/nautilus --script res://tests/feedback_test.gd
 godot --headless --path build/godot/godot/nautilus --script res://tests/cartesian_test.gd
 godot --headless --path build/godot/godot/nautilus --script res://tests/weak_link_test.gd -- --motion-only
@@ -119,6 +121,26 @@ godot --headless --path build/godot/godot/nautilus --script res://smoke.gd
 [模拟一致性](../../../games/nautilus/docs/architecture.md#godot-本机模拟)测试无需启动服务器。`simulation_test.gd` 将本地权威场景与客户端预测副本逐步对照，失败时打印步号、字段和两端数值。`--motion-only` 仅执行本机回放，不发起 WebRTC 连接。原生回归使用 `ctest --test-dir build/godot -L '^simulation$' --output-on-failure --no-tests=error`，须先构建相应测试目标。
 
 当前 C ABI 与角色快照格式已更新，服务端、两个原生库和 Godot 脚本须一起重建。世界存档版本保持不变。
+
+### 真实联机验收
+
+在仓库根目录运行。Linux 构建需同时启用 Godot 和服务端，准备好本机的 godot-cpp、联机依赖及场景资源。下面假定构建目录为 `build/godot-linux`，Godot 4.7.2 在 PATH 上。Python 环境须可导入 aiortc 和 websockets。
+
+```sh
+build=build/godot-linux
+project="$build/godot/nautilus"
+game="$build/games/nautilus"
+cmake --build "$build" --target nautilus_server nautilus_godot_project
+godot --headless --path "$project" --editor --import
+godot --headless --path "$project" --script res://tools/bake.gd -- "$PWD/$build/poses.txt"
+set -- "$game/nautilus_server" "$game/data" "$PWD/$build/poses.txt"
+python3 games/nautilus/tests/lan_test.py "$@" --projection
+python3 games/nautilus/tests/lan_test.py "$@" --roundtrip
+python3 games/nautilus/tests/godot_lan_test.py "$@" godot "$project"
+python3 games/nautilus/tests/weak_link_test.py "$@" godot "$project"
+```
+
+[玩法用例](../../../games/nautilus/tests/godot_lan_test.py)默认按序执行全部 21 项。末尾追加 `--case engineering --case invasion` 可只跑行星工程与私星攻防。每项使用临时存档和独立角色目录，启动真实服务端与无界面客户端。脚本操作界面和输入，检查业务回执及后续权威帧。弱网用例通过本机代理为两条路径引入随机丢包和抖动，分别检查控制通道和独立运动通道。测试在收到可靠数据时额外积压一次 120 毫秒，验证预测重放。停止 1 秒时记录位置偏差，已发送的迟到输入和购买回执另给最多 3 秒完成，期间持续检查角色没有被旧输入推走。
 
 ## 主手快捷栏
 

@@ -60,6 +60,8 @@ func play()->bool:
 		phase="随船返航主城"
 		if not await until(func():return int(client.latest.epoch)==epoch+5 and int(client.latest.instance_id)==port):return false
 	else:return false
-	if not await choose([202]) or not await travel("%d 0"%home):return false
+	# 出生星属于首位角色。普通乘员下船后只能返回已获授权的地表。
+	var destination:="%d 0"%home if role=="owner" else "0 %d"%surface
+	if not await choose([202]) or not await travel(destination):return false
 	phase="核对五段航费与乘员余额"
 	return int(client.latest.gold)==gold-(5 if role=="owner" else 0)

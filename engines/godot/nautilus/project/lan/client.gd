@@ -51,7 +51,9 @@ func _ready()->void:
 	player_hud.quickbar.inventory=player_hud.bag
 	player_hud.quickbar.bind_requested.connect(func(slot,item):send_asset("K","%d %d"%[slot,item]))
 	player_hud.quickbar.swap_requested.connect(func(first,second):send_asset("W","%d %d"%[first,second]))
-	player_hud.settings_button.hide()
+	player_hud.settings.config=bindings
+	player_hud.settings_requested.connect(open_settings)
+	player_hud.settings.closed.connect(player_hud.settings_overlay.hide)
 	player_hud.hide()
 	player_hud.bag.equip_requested.connect(func(id,slot):send_asset("E","%d %d"%[id,slot]))
 	player_hud.bag.unequip_requested.connect(func(slot,index,cell):send_asset("U","%d %d %d"%[slot,index,cell]))
@@ -176,6 +178,14 @@ func connect_peer()->void:
 	menu.status.text="正在重连原角色…" if session.has("player_id") else "正在连接…"
 	deadline=Time.get_ticks_msec()+10000
 
+func open_settings()->void:
+	if latest.is_empty() or local_space or assets.travel_command:return
+	menu.close_menu()
+	player_hud.panel.hide()
+	release_mouse()
+	player_hud.settings_overlay.show()
+	player_hud.settings.open()
+
 func on_modal_changed(modal:Control)->void:
 	if modal.visible:
 		player_hud.panel.hide()
@@ -188,6 +198,7 @@ func clear_space()->void:
 	next_input=0
 	menu.close_menu()
 	player_hud.panel.hide()
+	if player_hud.settings_overlay.visible:player_hud.settings.close()
 	player_hud.feedback.hide()
 	reticle.hide()
 	motion_channel.clear_tracks()
@@ -335,7 +346,7 @@ func toggle_inventory()->void:
 	release_mouse()
 	if latest.is_empty():return
 	menu.close_menu()
-	player_hud.show_tab(0)
+	player_hud.panel.visible=not player_hud.panel.visible
 	if player_hud.panel.visible:player_hud.bag.draw_inventory(frame.inventory(latest))
 
 func update_debug_info()->void:
@@ -355,6 +366,9 @@ func update_debug_info()->void:
 	next_debug_info=Time.get_ticks_msec()+250
 
 func _input(event:InputEvent)->void:
+	if player_hud.settings_overlay.visible:
+		if player_hud.settings.handle(event):get_viewport().set_input_as_handled()
+		return
 	if menu.modal_visible():
 		if event.is_action_pressed("ui_cancel"):
 			menu.close_menu()
@@ -374,6 +388,27 @@ func _input(event:InputEvent)->void:
 		return
 	if latest.is_empty() or assets.travel_command:return
 	var key:String=bindings.token(event)
+	if not local_space and (event is InputEventKey or capture) and event.is_pressed() and not event.is_echo():
+		match bindings.action_for(key):
+			"settings":
+				open_settings()
+				get_viewport().set_input_as_handled()
+				return
+			"home","shop":
+				# 联机的家园设施和本地买卖共用世界菜单，均提交给同一资产流水。
+				release_mouse()
+				player_hud.panel.hide()
+				menu.tools_menu.button_pressed=true
+				get_viewport().set_input_as_handled()
+				return
+			"overview","surface_view":
+				release_mouse()
+				menu.close_menu()
+				player_hud.panel.hide()
+				if bindings.action_for(key)=="overview":view.overview()
+				else:view.wanted=WorldView.HOME_DISTANCE
+				get_viewport().set_input_as_handled()
+				return
 	if (event is InputEventKey or capture) and event.is_action_pressed("star_map"):
 		menu.toggle_star_map()
 		get_viewport().set_input_as_handled()
@@ -419,7 +454,7 @@ func _input(event:InputEvent)->void:
 	get_viewport().set_input_as_handled()
 
 func _unhandled_input(event:InputEvent)->void:
-	if latest.is_empty() or assets.travel_command or menu.modal_visible() or not event.is_pressed():return
+	if latest.is_empty() or assets.travel_command or menu.modal_visible() or player_hud.settings_overlay.visible or not event.is_pressed():return
 	if event is InputEventMouseButton and event.is_action_pressed("star_map"):
 		menu.toggle_star_map()
 		get_viewport().set_input_as_handled()

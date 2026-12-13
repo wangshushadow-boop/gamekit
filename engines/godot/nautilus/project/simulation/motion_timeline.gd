@@ -2,6 +2,8 @@ extends RefCounted
 # 本机预测按整数模拟 tick 重放。脚本只维护输入、已知世界历史、确认与显示纠偏。
 const MAX_AHEAD_TICKS:=12
 const MAX_PENDING:=256
+const MAX_CORRECTION_SPEED_MPS:=8.0
+const MAX_TRAILING_M:=0.25
 var history=preload("world_history.gd").new()
 var predictor:NautilusBridge
 var prediction_state:Dictionary={}
@@ -11,6 +13,7 @@ var facing:=Vector3.FORWARD
 var movement:=Vector3.ZERO
 var held_flags:=0
 var correction:=Vector3.ZERO
+var correction_time:=-1.0
 var actor_id:=-1
 var step_s:=NautilusBridge.motion_step_seconds()
 var failed:=false
@@ -30,6 +33,7 @@ func reset_prediction(preserve_inputs:bool=false)->void:
 	foot=Vector3.ZERO
 	facing=Vector3.FORWARD
 	correction=Vector3.ZERO
+	correction_time=-1.0
 	failed=false
 	confirmed_actions.clear()
 	action_feedback_dropped=0
@@ -115,16 +119,17 @@ func simulate(tick:int,events:Array[Dictionary])->Dictionary:
 
 func advance_to(now:float)->void:
 	if prediction_state.is_empty() or failed:return
-	var old_tick:=predicted_tick
 	while next_step_time<=now+0.00000001 and predicted_tick<confirmed_tick+MAX_AHEAD_TICKS:
 		var value:=simulate(predicted_tick+1,pending)
 		if value.is_empty():return
 		publish_state(value,predicted_tick+1)
 		next_step_time+=step_s
 	if predicted_tick>=confirmed_tick+MAX_AHEAD_TICKS and next_step_time<=now:next_step_time=now+step_s
-	var elapsed:=maxi(0,predicted_tick-old_tick)*step_s
-	var smooth:=correction*exp(-22.0*elapsed)
-	correction=correction.move_toward(smooth,6.0*elapsed)
+	# 显示偏移独立于模拟步数，等确认时仍收敛。卡顿后限制单帧追赶，避免一次性回拉。
+	var elapsed:=clampf(now-correction_time,0.0,0.03)
+	correction_time=maxf(now,correction_time)
+	var smooth:=correction*exp(-30.0*elapsed)
+	correction=correction.move_toward(smooth,MAX_CORRECTION_SPEED_MPS*elapsed)
 
 func enqueue(event:Dictionary)->void:
 	if pending.size()>=MAX_PENDING:
@@ -163,6 +168,12 @@ func remaining_inputs(ack:int,action_ack:int,aim_sequence:int,tick:int,now:float
 		remaining.append(event)
 	return remaining
 
+# 延迟帧追上本地预测时，只限制沿行进方向的显示滞后。撞墙后的反向修正
+# 仍按显示时间逐步回拉，不把侧向位移或回拉改成瞬移。
+static func display_offset(offset:Vector3,direction:Vector3)->Vector3:
+	var axis:=direction.normalized()
+	return offset+axis*maxf(0.0,-offset.dot(axis)-MAX_TRAILING_M)
+
 func confirm(id:int,origin:Vector3,ack:int,action_ack:int,aim_sequence:int,tick:int,now:float,snapshot:String,revision:int)->bool:
 	if predictor==null or revision!=rules_revision or id<=0 or tick<0:return false
 	if actor_id>=0 and actor_id!=id:return false
@@ -198,7 +209,8 @@ func confirm(id:int,origin:Vector3,ack:int,action_ack:int,aim_sequence:int,tick:
 	confirmed_tick=tick
 	next_step_time=deadline
 	history.prune(tick)
-	correction=Vector3.ZERO if hard_reset else old-foot
+	correction=Vector3.ZERO if hard_reset else display_offset(old-foot,movement)
+	correction_time=now
 	failed=false
 	return true
 

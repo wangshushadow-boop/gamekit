@@ -24,7 +24,7 @@ struct InstanceConnection {
     bool needs_map = true;
     uint64_t collision_revision = 0, rules_sent = 0;
     uint64_t next_operations_tick=0, directory_revision=0;
-    Operations pending_menu;
+    Operations pending_menu,last_menu;
     std::vector<std::array<uint64_t,5>> pending_sites;
     Interest interest;
     std::vector<nautilus_impact> pending_hits;
@@ -36,7 +36,7 @@ struct InstanceConnection {
     }
     void reset_after_travel(){
         needs_map=true;interest={};pending_hits.clear();reset_action_feedback();rules_sent=0;next_operations_tick=0;
-        pending_menu.clear();
+        pending_menu.clear();last_menu.clear();
         frames.travel();
     }
 

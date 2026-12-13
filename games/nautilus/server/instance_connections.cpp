@@ -3,9 +3,17 @@
 #include "nautilus/world_services.hpp"
 #include "live_rules.hpp"
 #include "protocol.hpp"
+#include <algorithm>
 
 namespace nautilus::lan {
 namespace {
+// 快照按可靠通道顺序确认。跨实例重发全量菜单，同场景只在展示内容或参数变化时发送。
+bool same_option(const Operation& a,const Operation& b){
+    if(a.waypoint.has_value()!=b.waypoint.has_value())return false;
+    if(a.waypoint&&(a.waypoint->x!=b.waypoint->x||a.waypoint->y!=b.waypoint->y||a.waypoint->z!=b.waypoint->z))return false;
+    return a.group==b.group&&a.title==b.title&&a.detail==b.detail&&a.args==b.args&&a.confirm==b.confirm&&a.plot==b.plot;
+}
+
 void write_session(Projection& out,InstanceConnection& p,const GameHost& universe){
     const auto address=p.player.binding.address;
     out.field("planet_id",universe.directory().mounts().at(address.instance_id).planet_id);out.field("universe_id",address.universe_id);out.field("instance_id",address.instance_id);
@@ -13,7 +21,8 @@ void write_session(Projection& out,InstanceConnection& p,const GameHost& univers
     out.field("scene_kind",universe.directory().kind(address.instance_id));
     out.field("reliable_ack",p.player.reliable_seq);
     if(!p.pending_menu.empty()){
-        out.rows("operations",p.pending_menu,[&](const Operation& op){
+        const bool changed=!std::ranges::equal(p.pending_menu,p.last_menu,same_option);
+        if(changed)out.rows("operations",p.pending_menu,[&](const Operation& op){
             out.map([&]{
                 out.field("group",op.group);out.field("title",op.title);out.field("detail",op.detail);
                 out.list("args",op.args);out.field("confirm",op.confirm);
@@ -25,6 +34,7 @@ void write_session(Projection& out,InstanceConnection& p,const GameHost& univers
                 });
             });
         });
+        if(changed)p.last_menu.swap(p.pending_menu);
         p.pending_menu.clear();
         if(universe.directory().kind(address.instance_id)==SceneKind::surface)
             out.rows("sites",p.pending_sites,[&](const auto& site){out.array([&]{for(auto value:site)out.value(value);});});

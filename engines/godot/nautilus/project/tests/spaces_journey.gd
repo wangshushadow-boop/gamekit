@@ -70,6 +70,26 @@ func switch_space(kind:int,home:int)->bool:
 
 func play()->bool:
 	if int(client.latest.scene_kind)!=0:return false
+	phase="地表快捷键与设置面板的输入隔离"
+	for shortcut in [KEY_H,KEY_T]:
+		key(shortcut,true)
+		key(shortcut,false)
+		if not client.menu.hud.is_visible_in_tree():return false
+		client.menu.close_menu()
+	key(KEY_F10,true)
+	key(KEY_F10,false)
+	key(KEY_D,true)
+	if not client.player_hud.settings.is_visible_in_tree() or not client.bindings.held.is_empty():return false
+	key(KEY_D,false)
+	key(KEY_ESCAPE,true)
+	key(KEY_ESCAPE,false)
+	if client.player_hud.settings_overlay.visible:return false
+	key(KEY_V,true)
+	key(KEY_V,false)
+	if client.view.wanted<=60:return false
+	key(KEY_HOME,true)
+	key(KEY_HOME,false)
+	if client.view.wanted>=60:return false
 	var home:=int(client.latest.planet_id)
 	var original:=int(client.latest.instance_id)
 	var surface_actor:=int(client.view.actors[0].get_instance_id())

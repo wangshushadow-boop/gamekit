@@ -75,6 +75,13 @@ func play()->bool:
 	if role=="owner" and not await until(func():return int(client.latest.online_count)==1):return false
 	if not await choose([322,room]):return false
 	if not await until(func():return option([322]).is_empty()):return false
-	if not await travel("%d 0"%home):return false
+	# 组队与通关都不授予队长私星的登陆权。队员前往公共星核对个人奖励。
+	if role=="guest":
+		home=0
+		for route in routes:
+			if int(route.scene_kind)==0 and client.menu.star_map.planets[int(route.planet_id)].public_access:
+				home=int(route.planet_id)
+				break
+	if not home or not await travel("%d 0"%home):return false
 	phase="核对个人奖励只增加一枚浆果"
 	return int(client.latest.planet_id)==home and berries()==before+1

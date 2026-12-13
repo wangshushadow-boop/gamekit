@@ -30,6 +30,8 @@ var moving_ack:=[0,0]
 var stop_seq:=[0,0]
 var stopped_at:=Vector3.ZERO
 var late_sent:=false
+var hold_until:=-1.0
+var stop_residual:=-1.0
 var initial_gold:=0
 var initial_seeds:=0
 var purchase_serial:=0
@@ -181,8 +183,16 @@ func check_delayed_replay(game:NautilusBridge,track,map:Dictionary,root_path:Str
 	if track.predicted_tick!=7 or track.pending.size()!=1 or not track.correction.is_zero_approx():return false
 	track.display(3.)
 	if track.predicted_tick!=4+track.MAX_AHEAD_TICKS:return false
-	if not track.confirm(id,position,3,1,2,6,3.,corrected,2):return false
-	track.display(3.001)
+	# 达到预测上限后显示偏移仍须衰减，且不能改写物理位置。
+	var lag:=Vector3(0.3,0.0,0.8)
+	if not track.display_offset(lag,Vector3.FORWARD).is_equal_approx(Vector3(0.3,0.0,0.25)):return false
+	if track.display_offset(lag,Vector3.BACK)!=lag or track.display_offset(lag,Vector3.ZERO)!=lag:return false
+	var frozen:Vector3=track.foot
+	track.correction=Vector3.RIGHT*0.25
+	var display:Vector3=track.display(3.01)
+	if display.distance_to(frozen)>=0.25 or track.foot!=frozen:return false
+	if not track.confirm(id,position,3,1,2,6,3.01,corrected,2):return false
+	track.display(3.011)
 	if track.predicted_tick!=4+track.MAX_AHEAD_TICKS or not track.pending.is_empty():return false
 	return not track.failed
 
@@ -233,7 +243,10 @@ func send_late_input()->bool:
 	seq[0]+=1
 	if not peers[0].send(latest[0],seq[0],"A",[authority,Vector3.FORWARD],0,false):return false
 	frames[0].timeline.aim(seq[0],authority,Vector3.FORWARD,frames[0].clock())
-	# 留在出生点的另一人购买一份种子，核对个人回执和实际收支。
+	return true
+
+func purchase()->bool:
+	# 购买与停止按可靠通道有序发送，单独核对回执，不受另一位玩家的停止确认时延影响。
 	initial_gold=int(latest[1].gold)
 	initial_seeds=int(frames[1].state.seeds)
 	purchase_serial=int(latest[1].asset_seq)+1
@@ -241,7 +254,7 @@ func send_late_input()->bool:
 	return peers[1].send(latest[1],seq[1],"J",["7"],purchase_serial,false)
 
 func check_receipts()->bool:
-	if not late_sent or replay_frames==0 or remote_samples==0:return false
+	if not late_sent or hold_until<0 or replay_frames==0 or remote_samples==0:return false
 	for i in 2:
 		var track=frames[i].timeline
 		if track.failed or not track.pending.is_empty() or track.movement_ack!=stop_seq[i] or track.reliable_ack!=seq[i]:return false
@@ -261,6 +274,10 @@ func _process(dt:float)->bool:
 			return false
 		if not peer.opened:continue
 		for channel in [peer.control,peer.motion]:
+			# 固定积压一小段权威帧，期间仍发送输入并运行预测，避免重放覆盖率依赖随机抖动。
+			if i==0 and channel==peer.control and started>=0 and now-started>=2.5:
+				if hold_until<0 and channel.get_available_packet_count():hold_until=now+0.12
+				if now<hold_until:continue
 			while channel.get_available_packet_count():
 				var packet:Dictionary=peer.receive(channel)
 				if packet.is_empty():continue
@@ -322,6 +339,9 @@ func _process(dt:float)->bool:
 					quit(2)
 					return false
 				frames[i].cancel_prediction(seq[i])
+			if not purchase():
+				quit(2)
+				return false
 		elif not late_sent and latest[0].ack==stop_seq[0] and latest[1].ack==stop_seq[1]:
 			if not send_late_input():
 				quit(2)
@@ -359,7 +379,11 @@ func _process(dt:float)->bool:
 			if previous_remote!=Vector3.ZERO and pos.distance_to(previous_remote)>.01:seen_remote=true
 			previous_remote=pos
 	if age>4.5:
-		var residual:=local.distance_to(authority)
+		# 仍在停止后一秒对账位置。迟到输入要等两人停止确认后才会发送，
+		# 可靠消息遇到重传时独立等回执，等待期间仍核对停点与所有确认序号。
+		if stop_residual<0:stop_residual=local.distance_to(authority)
+		if age<7.5 and late_sent and (latest[0].aim_ack!=seq[0] or latest[1].asset_reply_command!=seq[1]):return false
+		var residual:=maxf(stop_residual,local.distance_to(authority))
 		print("按键到首次位移的帧间隔 %.1f ms，墙边显示偏差 %.3f m，远端最长停顿 %.1f ms，停止后偏差 %.3f m，最大单帧回拉 %.3f m，墙边 z %.2f"%[onset*1000,peak_correction,max_stall*1000,residual,rollback,wall_position])
 		print("移动数据报发送数 ",datagrams,"，远端运动包 ",remote_samples,"，重放帧 ",replay_frames,"，移动确认 ",moving_ack,"，停止序号 ",stop_seq,
 			" 已确认 ",[latest[0].ack,latest[1].ack],"，迟到后瞄准 ",latest[0].aim_ack,"，购买回执 ",latest[1].asset_reply_command)

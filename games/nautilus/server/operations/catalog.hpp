@@ -8,6 +8,7 @@ struct PlotPreview {
     uint32_t region;
     std::vector<uint32_t> cells;
     std::optional<uint32_t> entrance;
+    bool operator==(const PlotPreview&)const=default;
 };
 struct Operation {
     std::string group,title,detail;

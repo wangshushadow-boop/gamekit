@@ -55,7 +55,13 @@ int main(int argc,char** argv){
     CHECK(host.create_instance(21,1)&&host.mount_instance(21,{1,8}));
     const auto event=services.schedule_event({1,1,42,0,50,2});
     CHECK(event&&event->planet==8);
-    auto first=host.move_player(*a,{1,21}),second=host.move_player(*b,{1,21});
+    // 双方在线的地面战必须先决出胜负。一方离线后，留守方可撤离并结束警情。
+    CHECK(!host.move_player(*a,{1,21})&&!services.withdraw_invasion(*a,alarm->response_id));
+    CHECK(host.disconnect_player(*b)&&services.withdraw_invasion(*a,alarm->response_id));
+    CHECK(!services.active_contest(11)&&!services.active_contest(12));
+    const auto returning=host.attach_player(12,12,b->address);
+    CHECK(returning);
+    auto first=host.move_player(*a,{1,21}),second=host.move_player(*returning,{1,21});
     CHECK(first&&second);
     CHECK(services.deploy(first->address));
     const auto& scene=host.surface_scene(21);

@@ -39,14 +39,18 @@ int main(int argc,char** argv){
     CHECK(host.define_scene({2,SceneKind::dungeon,true}));
     CHECK(host.define_scene({3,SceneKind::interior})&&host.create_instance(20,3)&&host.mount_instance(20,{1}));
     CHECK(services.publish_venue({3,business::civilization::city_services::Kind::quests,{1,20},0,1,true}));
-    for(auto player:{11u,12u}){
+    // 私星战局不能靠旅行脱身。另两队进入独立副本，原警情随同一个世界保存。
+    CHECK(!host.move_player(*a,{1,20})&&!host.move_player(*b,{1,20}));
+    for(auto player:{13u,14u}){
+        CHECK(host.create_player(player)&&host.create_character(player)&&host.assign_character_owner(player,player));
+        const auto visitor=host.attach_player(player,player,{1,20});
+        CHECK(visitor&&services.create_party(*visitor));
         const uint64_t id=player+10;
         CHECK(host.create_instance(id,2)&&host.mount_instance(id,{1}));
-        const auto visitor=host.move_player(host.online_players().at(player),{1,20});
-        CHECK(visitor&&services.accept_challenge(*visitor,3,{1,id}));
+        CHECK(services.accept_challenge(*visitor,3,{1,id}));
         CHECK(services.travel_party(*visitor,services.membership(player)->revision,{1,id}));
     }
-    const auto one=host.online_players().at(11),two=host.online_players().at(12);
+    const auto one=host.online_players().at(13),two=host.online_players().at(14);
     const auto run=services.enter_challenge(one),other=services.enter_challenge(two);
     CHECK(run&&other);
     CHECK(host.dispatch_input(one,1,input::Move{{run->target==1?-1.:1.,0,0},{},0,0,0,1,true})==NAUTILUS_OK);
@@ -55,7 +59,7 @@ int main(int argc,char** argv){
     CHECK(!services.interact_challenge(one,run->generation,run->target));
     CHECK(services.enter_challenge(two)==other);
     auto next=GameHost::restore(argv[1],host.save(),false);
-    const auto back=next->attach_player(11,11,one.address);
+    const auto back=next->attach_player(13,13,one.address);
     CHECK(back&&next->services().enter_challenge(*back)->cleared==1);
     CHECK(next->services().building(bench->building.id)==bench->building);
     CHECK(next->advance_time(initial->arrival-1)&&next->services().reinforcements().empty());
