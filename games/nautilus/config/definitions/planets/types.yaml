@@ -1,0 +1,34 @@
+schema_version: 1 # 星球定义文档版本，必须为 1
+
+definitions: # 星球类型，按 ID 升序参与抽样，禁止复用已有存档中的 ID
+  - id: temperate # 共享模板标识，文件内唯一
+    abstract: true # 抽象模板只供继承，不进入星球目录
+    style: 1 # 客户端外观预设，1 森林、2 海洋、3 沙漠、4 冰雪
+    terrain: forest # 地形定义 ID，决定首次生成的起伏与水系
+    climate: forest # 气候定义 ID，控制昼夜、温度与天气效果
+    ecosystem: woodland # 生态定义 ID，决定首次生成的木石分布和植被
+    spawns: frontier # 首次生成地表使用的出生组 ID
+  - id: 1 # 森林星球类型，正的 32 位无符号整数
+    extends: temperate # 继承温带模板
+    weight: 40 # 宇宙目录相对权重，整数 0 至 10000，0 仅允许指定创建，至少一类为正
+  - id: 2 # 海洋星球类型 ID
+    weight: 30 # 宇宙目录相对权重，整数 0 至 10000
+    style: 2 # 海洋外观预设
+    terrain: ocean # 海洋地形 ID
+    climate: ocean # 海洋气候 ID
+    ecosystem: coastal # 海岸生态 ID
+    spawns: frontier # 首次生成地表使用的出生组 ID
+  - id: 3 # 沙漠星球类型 ID
+    weight: 20 # 宇宙目录相对权重，整数 0 至 10000
+    style: 3 # 沙漠外观预设
+    terrain: desert # 沙漠地形 ID
+    climate: desert # 沙漠气候 ID
+    ecosystem: arid # 荒漠生态 ID
+    spawns: frontier # 首次生成地表使用的出生组 ID
+  - id: 4 # 冰雪星球类型 ID
+    weight: 10 # 宇宙目录相对权重，整数 0 至 10000
+    style: 4 # 冰雪外观预设
+    terrain: snow # 雪原地形 ID
+    climate: snow # 寒带气候 ID
+    ecosystem: taiga # 针叶林生态 ID
+    spawns: frontier # 首次生成地表使用的出生组 ID

@@ -1,0 +1,10 @@
+schema_version: 1 # 掉落定义文件版本，必须为 1
+definitions: # 每张表按相对权重抽取一项，选中后整批发放
+  - id: explorer_supply # 探索补给表 ID，供任务引用
+    entries: # 候选奖励，至少一项
+      - item_definition_id: nautilus_healing_pill # 库存物品定义 ID
+        quantity: 2 # 选中时发放的件数，正整数
+        weight: 3 # 相对权重，正整数
+      - item_definition_id: nautilus_seed # 库存物品定义 ID
+        quantity: 5 # 选中时发放的件数，正整数
+        weight: 1 # 相对权重，正整数

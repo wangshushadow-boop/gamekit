@@ -1,0 +1,69 @@
+schema_version: 1 # 配方定义版本，仅接受 1
+definitions: # 套件和设施生产共用的配方目录
+  - id: kit # 套件配方基础模板
+    abstract: true # 仅用于继承，不供建筑引用
+    duration_ms: 0 # 套件即时制作，耗时为 0 毫秒
+  - id: nautilus_bench_kit # 稳定配方标识
+    extends: kit # 即时制作套件
+    inputs: # 每次制作所需材料
+      - item: nautilus_wood # 投入物品定义
+        quantity: 1 # 投入数量，件，正整数
+    outputs: # 每次制作的产物
+      - item: nautilus_bench # 产出物品定义
+        quantity: 1 # 产出数量，件，正整数
+  - id: nautilus_cabin_kit # 稳定配方标识
+    extends: kit # 即时制作套件
+    inputs: # 每次制作所需材料
+      - item: nautilus_wood # 投入物品定义
+        quantity: 2 # 投入数量，件，正整数
+      - item: nautilus_stone # 投入物品定义
+        quantity: 1 # 投入数量，件，正整数
+    outputs: # 每次制作的产物
+      - item: nautilus_cabin # 产出物品定义
+        quantity: 1 # 产出数量，件，正整数
+  - id: nautilus_warehouse_kit # 稳定配方标识
+    extends: kit # 即时制作套件
+    inputs: # 每次制作所需材料
+      - item: nautilus_wood # 投入物品定义
+        quantity: 3 # 投入数量，件，正整数
+      - item: nautilus_stone # 投入物品定义
+        quantity: 1 # 投入数量，件，正整数
+    outputs: # 每次制作的产物
+      - item: nautilus_warehouse # 产出物品定义
+        quantity: 1 # 产出数量，件，正整数
+  - id: nautilus_farmland_kit # 稳定配方标识
+    extends: kit # 即时制作套件
+    inputs: # 每次制作所需材料
+      - item: nautilus_wood # 投入物品定义
+        quantity: 2 # 投入数量，件，正整数
+      - item: nautilus_stone # 投入物品定义
+        quantity: 1 # 投入数量，件，正整数
+    outputs: # 每次制作的产物
+      - item: nautilus_farmland # 产出物品定义
+        quantity: 1 # 产出数量，件，正整数
+  - id: farm_crop # 稳定配方标识
+    inputs: # 每次制作所需材料
+      - item: nautilus_seed # 投入物品定义
+        quantity: 1 # 投入数量，件，正整数
+    outputs: # 每次制作的产物
+      - item: nautilus_spirit_herb # 产出物品定义
+        quantity: 2 # 产出数量，件，正整数
+    duration_ms: 30000 # 基础耗时，毫秒，正整数且不超过 365 天
+  - id: nautilus_furnace_kit # 稳定配方标识
+    extends: kit # 即时制作套件
+    inputs: # 每次制作所需材料
+      - item: nautilus_wood # 投入物品定义
+        quantity: 1 # 投入数量，件，正整数
+      - item: nautilus_stone # 投入物品定义
+        quantity: 3 # 投入数量，件，正整数
+    outputs: # 每次制作的产物
+      - item: nautilus_furnace # 产出物品定义
+        quantity: 1 # 产出数量，件，正整数
+  - id: furnace_recipe # 稳定配方标识
+    inputs: # 每次制作所需材料
+      - item: nautilus_spirit_herb # 投入物品定义
+        quantity: 2 # 投入数量，件，正整数
+    outputs: # 每次制作的产物
+      - item: nautilus_healing_pill # 产出物品定义
+        quantity: 1 # 产出数量，件，正整数
+    duration_ms: 20000 # 基础耗时，毫秒，正整数且不超过 365 天

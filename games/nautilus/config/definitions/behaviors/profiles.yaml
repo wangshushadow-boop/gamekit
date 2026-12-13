@@ -1,0 +1,22 @@
+schema_version: 1 # 行为定义版本，必须为 1
+definitions: # 可供任意角色复用的 AI 行为
+  - id: patrol # 巡逻行为的稳定标识
+    algorithm: tactical # 根据武器和威胁选择攻击、防御或换装
+    roam_radius_m: 10 # 离巢巡逻半径，米，非负
+  - id: graze # 觅食行为的稳定标识
+    algorithm: forage # 觅食、跟随和受击逃离
+    roam_radius_m: 4 # 离巢闲逛半径，米，非负
+  - id: hunt # 追击行为的稳定标识
+    algorithm: pursuit # 追击角色必须同时引用身体能力
+    roam_radius_m: 7 # 离巢闲逛半径，米，非负
+    alert_range_m: 15 # 主动发现敌人的距离，米，须大于出手距离
+    charge_start_m: 2.4 # 开始冲撞前摇的距离，米，正数且不可超过冲撞行程
+    leash_m: 20 # 与目标的脱战距离，米，须大于发现距离
+    min_chase_duration_s: 10 # 追击或搜索的最短时间，秒，非负
+    chase_speed_mps: 2.4 # 追击及归巢速度，米/秒，必须为正
+  - id: defend # 近距离守卫行为的稳定标识
+    extends: hunt # 继承追击参数，收窄主动警戒范围
+    alert_range_m: 8 # 警戒距离，米，须大于出手距离且小于脱战距离
+    chase_speed_mps: 3 # 追击及归巢速度，米/秒，必须为正
+  - id: stationary # 待机行为的稳定标识
+    algorithm: idle # 不主动移动或攻击

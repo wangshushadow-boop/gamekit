@@ -1,0 +1,29 @@
+schema_version: 1 # 出生组文件版本，必须为 1
+definitions: # 星球类型按标识引用，已生成的场景保留创建时的出生组
+  - id: frontier # 边境星球出生组标识，文件内唯一
+    actors: # 每颗星球的出生列表，空列表表示不生成，合计至多 4096 名
+      - definition_id: nautilus_rabbit # 定点角色，须引用具体的非玩家角色定义
+        x_m: -6 # 相对出生中心的横向偏移，米
+        z_m: -3 # 相对出生中心的纵向偏移，米
+        companion: true # 可喂食并跟随，仅适用于觅食角色
+      - definition_id: nautilus_beast # 定点角色定义 ID
+        x_m: 5 # 横向偏移，米
+        z_m: -6 # 纵向偏移，米
+      - definition_id: nautilus_beast # 定点角色定义 ID
+        x_m: 7 # 横向偏移，米
+        z_m: -8 # 纵向偏移，米
+      - definition_id: nautilus_rabbit # 随机角色定义 ID
+        count: 2 # 陆地随机生成数量，正整数，与坐标互斥
+      - definition_id: nautilus_beast # 随机角色定义 ID
+        count: 50 # 陆地随机生成数量，正整数
+      - definition_id: nautilus_raider # 随机角色定义 ID
+        count: 10 # 陆地随机生成数量，正整数
+        faction: raiders # 覆盖默认阵营，须引用已定义阵营
+        gear: [nautilus_sword, nautilus_helmet] # 初始装备物品 ID，槽位不能冲突
+        spares: [] # 备用主手或副手物品 ID，空列表表示没有备用装备
+      - definition_id: nautilus_raider # 随机角色定义 ID
+        count: 10 # 陆地随机生成数量，正整数
+        gear: [nautilus_axe, nautilus_chest] # 初始装备物品 ID，槽位不能冲突
+      - definition_id: nautilus_raider # 随机角色定义 ID
+        count: 10 # 陆地随机生成数量，正整数
+        gear: [nautilus_bow, nautilus_leather_vest] # 初始装备物品 ID，槽位不能冲突

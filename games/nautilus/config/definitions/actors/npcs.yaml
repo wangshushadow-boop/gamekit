@@ -1,0 +1,7 @@
+schema_version: 1 # NPC 定义文件版本，必须为 1
+definitions: # 由场景出生列表引用的非玩家角色
+  - id: nautilus_raider # 掠夺者的稳定标识
+    extends: actor_base # 复用基础数值和战术行为
+    name: 掠夺者 # 显示名称
+    role: npc # NPC 实体
+    faction: raiders # 默认敌对阵营

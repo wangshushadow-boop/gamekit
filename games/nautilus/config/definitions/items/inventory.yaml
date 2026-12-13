@@ -1,0 +1,134 @@
+schema_version: 1 # 定义文件版本，必须为 1
+definitions: # 库存物品，每种物品 ID 全局唯一
+  - id: base_weapon # 同类物品的共享属性
+    abstract: true # 仅供继承，不注册为可发放物品
+    schema_version: 1 # 物品模板版本，必须为 1
+    category: weapon # 物品类别，决定槽位或用途
+    max_stack: 1 # 每格堆叠上限，件，正整数
+  - id: base_armor # 同类物品的共享属性
+    abstract: true # 仅供继承，不注册为可发放物品
+    schema_version: 1 # 物品模板版本，必须为 1
+    category: armor # 物品类别，决定槽位或用途
+    max_stack: 1 # 每格堆叠上限，件，正整数
+  - id: base_building # 同类物品的共享属性
+    abstract: true # 仅供继承，不注册为可发放物品
+    schema_version: 1 # 物品模板版本，必须为 1
+    category: building # 物品类别，决定槽位或用途
+    max_stack: 10 # 每格堆叠上限，件，正整数
+  - id: base_material # 同类物品的共享属性
+    abstract: true # 仅供继承，不注册为可发放物品
+    schema_version: 1 # 物品模板版本，必须为 1
+    category: material # 物品类别，决定槽位或用途
+    max_stack: 100 # 每格堆叠上限，件，正整数
+  - id: nautilus_axe # 物品定义 ID，存档和玩法共用
+    extends: base_weapon # 继承类别、模板版本与堆叠上限
+    name: 战斧 # 界面显示名称，不能为空
+    unit_weight_g: 1200 # 单件重量，克，非负整数
+  - id: nautilus_bench # 物品定义 ID，存档和玩法共用
+    schema_version: 1 # 物品模板版本，必须为 1
+    name: 木长椅 # 界面显示名称，不能为空
+    category: furniture # 物品类别，决定可用槽位或用途
+    max_stack: 10 # 每格堆叠上限，件，正整数，装备固定为 1
+    unit_weight_g: 1000 # 单件重量，克，非负整数
+  - id: nautilus_berry # 物品定义 ID，存档和玩法共用
+    schema_version: 1 # 物品模板版本，必须为 1
+    name: 浆果 # 界面显示名称，不能为空
+    category: food # 物品类别，决定可用槽位或用途
+    max_stack: 100 # 每格堆叠上限，件，正整数，装备固定为 1
+    unit_weight_g: 10 # 单件重量，克，非负整数
+  - id: nautilus_boots # 物品定义 ID，存档和玩法共用
+    extends: base_armor # 继承类别、模板版本与堆叠上限
+    name: 皮靴 # 界面显示名称，不能为空
+    unit_weight_g: 500 # 单件重量，克，非负整数
+  - id: nautilus_bow # 物品定义 ID，存档和玩法共用
+    extends: base_weapon # 继承类别、模板版本与堆叠上限
+    name: 猎弓 # 界面显示名称，不能为空
+    unit_weight_g: 700 # 单件重量，克，非负整数
+  - id: nautilus_cabin # 物品定义 ID，存档和玩法共用
+    extends: base_building # 继承类别、模板版本与堆叠上限
+    name: 小屋套件 # 界面显示名称，不能为空
+    unit_weight_g: 3000 # 单件重量，克，非负整数
+  - id: nautilus_chest # 物品定义 ID，存档和玩法共用
+    extends: base_armor # 继承类别、模板版本与堆叠上限
+    name: 铁甲 # 界面显示名称，不能为空
+    unit_weight_g: 1600 # 单件重量，克，非负整数
+  - id: nautilus_construction_hammer # 物品定义 ID，存档和玩法共用
+    schema_version: 1 # 物品模板版本，必须为 1
+    name: 建造锤 # 界面显示名称，不能为空
+    category: tool # 物品类别，决定可用槽位或用途
+    max_stack: 1 # 每格堆叠上限，件，正整数，装备固定为 1
+    unit_weight_g: 650 # 单件重量，克，非负整数
+  - id: nautilus_farmland # 物品定义 ID，存档和玩法共用
+    extends: base_building # 继承类别、模板版本与堆叠上限
+    name: 灵田套件 # 界面显示名称，不能为空
+    unit_weight_g: 750 # 单件重量，克，非负整数
+  - id: nautilus_furnace # 物品定义 ID，存档和玩法共用
+    extends: base_building # 继承类别、模板版本与堆叠上限
+    name: 丹炉套件 # 界面显示名称，不能为空
+    unit_weight_g: 2000 # 单件重量，克，非负整数
+  - id: nautilus_healing_pill # 物品定义 ID，存档和玩法共用
+    schema_version: 1 # 物品模板版本，必须为 1
+    name: 回血丹 # 界面显示名称，不能为空
+    category: consumable # 物品类别，决定可用槽位或用途
+    max_stack: 50 # 每格堆叠上限，件，正整数，装备固定为 1
+    unit_weight_g: 5 # 单件重量，克，非负整数
+  - id: nautilus_helmet # 物品定义 ID，存档和玩法共用
+    extends: base_armor # 继承类别、模板版本与堆叠上限
+    name: 皮盔 # 界面显示名称，不能为空
+    unit_weight_g: 450 # 单件重量，克，非负整数
+  - id: nautilus_leather_vest # 物品定义 ID，存档和玩法共用
+    extends: base_armor # 继承类别、模板版本与堆叠上限
+    name: 皮甲 # 界面显示名称，不能为空
+    unit_weight_g: 600 # 单件重量，克，非负整数
+  - id: nautilus_leggings # 物品定义 ID，存档和玩法共用
+    extends: base_armor # 继承类别、模板版本与堆叠上限
+    name: 护腿 # 界面显示名称，不能为空
+    unit_weight_g: 700 # 单件重量，克，非负整数
+  - id: nautilus_ring # 物品定义 ID，存档和玩法共用
+    schema_version: 1 # 物品模板版本，必须为 1
+    name: 旅人戒指 # 界面显示名称，不能为空
+    category: accessory # 物品类别，决定可用槽位或用途
+    max_stack: 1 # 每格堆叠上限，件，正整数，装备固定为 1
+    unit_weight_g: 20 # 单件重量，克，非负整数
+  - id: nautilus_seed # 物品定义 ID，存档和玩法共用
+    schema_version: 1 # 物品模板版本，必须为 1
+    name: 浆果种子 # 界面显示名称，不能为空
+    category: seed # 物品类别，决定可用槽位或用途
+    max_stack: 100 # 每格堆叠上限，件，正整数，装备固定为 1
+    unit_weight_g: 1 # 单件重量，克，非负整数
+  - id: nautilus_shield # 物品定义 ID，存档和玩法共用
+    extends: base_armor # 继承类别、模板版本与堆叠上限
+    name: 木盾 # 界面显示名称，不能为空
+    unit_weight_g: 900 # 单件重量，克，非负整数
+  - id: nautilus_spirit_herb # 物品定义 ID，存档和玩法共用
+    extends: base_material # 继承类别、模板版本与堆叠上限
+    name: 灵草 # 界面显示名称，不能为空
+    unit_weight_g: 10 # 单件重量，克，非负整数
+  - id: nautilus_steel_tool # 物品定义 ID，存档和玩法共用
+    extends: base_weapon # 继承类别、模板版本与堆叠上限
+    name: 钢制工具 # 界面显示名称，不能为空
+    unit_weight_g: 500 # 单件重量，克，非负整数
+  - id: nautilus_stone # 物品定义 ID，存档和玩法共用
+    schema_version: 1 # 物品模板版本，必须为 1
+    name: 石料 # 界面显示名称，不能为空
+    category: resource # 物品类别，决定可用槽位或用途
+    max_stack: 100 # 每格堆叠上限，件，正整数，装备固定为 1
+    unit_weight_g: 500 # 单件重量，克，非负整数
+  - id: nautilus_sword # 物品定义 ID，存档和玩法共用
+    extends: base_weapon # 继承类别、模板版本与堆叠上限
+    name: 铁剑 # 界面显示名称，不能为空
+    unit_weight_g: 850 # 单件重量，克，非负整数
+  - id: nautilus_tool # 物品定义 ID，存档和玩法共用
+    extends: base_weapon # 继承类别、模板版本与堆叠上限
+    name: 工具 # 界面显示名称，不能为空
+    unit_weight_g: 500 # 单件重量，克，非负整数
+  - id: nautilus_warehouse # 物品定义 ID，存档和玩法共用
+    extends: base_building # 继承类别、模板版本与堆叠上限
+    name: 仓库套件 # 界面显示名称，不能为空
+    unit_weight_g: 1400 # 单件重量，克，非负整数
+  - id: nautilus_wood # 物品定义 ID，存档和玩法共用
+    schema_version: 1 # 物品模板版本，必须为 1
+    name: 木材 # 界面显示名称，不能为空
+    category: resource # 物品类别，决定可用槽位或用途
+    max_stack: 100 # 每格堆叠上限，件，正整数，装备固定为 1
+    unit_weight_g: 250 # 单件重量，克，非负整数

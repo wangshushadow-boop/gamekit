@@ -1,0 +1,18 @@
+schema_version: 1 # 星球定义文档版本，必须为 1
+
+definitions: # 可复用的采集资源和地表植被分布
+  - id: woodland # 林地生态标识，文件内唯一
+    wood_nodes: 11 # 16 个采集点中的木材点数，整数 2 至 14，其余为石料，出生区各保留 2 个
+    tree: broadleaf # 植被类型，broadleaf 阔叶树、pine 松树、dry 枯树
+    scenery_stride: 1 # 远处地物采样间隔，每隔指定个候选点取一个，整数 1 至 100
+  - id: coastal # 海岸生态标识
+    extends: woodland # 沿用林地植被分布
+    wood_nodes: 8 # 木材点数，余下 8 个为石料
+  - id: arid # 荒漠生态标识
+    wood_nodes: 4 # 木材点数，余下 12 个为石料
+    tree: dry # 使用枯树
+    scenery_stride: 3 # 每 3 个候选点取一个
+  - id: taiga # 针叶林生态标识
+    extends: woodland # 沿用林地的采样间隔
+    wood_nodes: 6 # 木材点数，余下 10 个为石料
+    tree: pine # 使用松树

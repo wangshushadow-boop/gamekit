@@ -1,0 +1,29 @@
+schema_version: 1 # 怪物与动物定义文件版本，必须为 1
+definitions: # 野生角色模板
+  - id: wildlife_base # 共享野生角色模板 ID
+    extends: actor_base # 复用通用资源规则
+    abstract: true # 仅供继承
+    faction: wildlife # 默认阵营，野生动物不主动攻击居民
+    attributes: # 覆盖野生角色的基础属性
+      max_health: 12 # 生命上限，点
+      max_stamina: 100 # 体力上限，点
+      movement_speed_mps: 0.45 # 闲逛移动速度，米/秒
+  - id: nautilus_rabbit # 绒耳兔的稳定标识
+    extends: wildlife_base # 共用野生角色数值
+    name: 绒耳兔 # 显示名称
+    role: animal # 动物实体
+    appearance: rabbit # 外观及碰撞预设
+    discovery: rabbit # 近距离发现时解锁绒耳兔图鉴
+    behavior_id: graze # 觅食，受击后逃离
+    poise: 0.5 # 硬直阈值，冲击点
+  - id: nautilus_beast # 壳角兽的稳定标识
+    extends: wildlife_base # 共用野生角色数值
+    name: 壳角兽 # 显示名称
+    role: monster # 怪物实体
+    appearance: beast # 外观及碰撞预设
+    discovery: beast # 近距离发现时解锁壳角兽图鉴
+    behavior_id: hunt # 追击敌对角色
+    innate_ability_id: beast_charge # 追击时释放的身体能力
+    poise: 1.0 # 硬直阈值，冲击点
+    attributes: # 仅覆盖攻击属性
+      attack: 8 # 基础攻击力，点

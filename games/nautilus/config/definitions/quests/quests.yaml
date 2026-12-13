@@ -1,0 +1,8 @@
+schema_version: 1 # 任务定义文件版本，必须为 1
+definitions: # 图鉴任务，角色集齐指定发现后自动完成，每项只奖励一次
+  - id: field_research # 探索任务共用模板 ID
+    abstract: true # 仅供继承，不生成任务
+    loot_id: explorer_supply # 奖励引用的掉落表 ID，必须存在
+  - id: explorer # 角色存档中的稳定任务 ID
+    extends: field_research # 继承探索任务的奖励规则
+    discoveries: [wood, stone, water] # 必需图鉴条目，非空且不重复

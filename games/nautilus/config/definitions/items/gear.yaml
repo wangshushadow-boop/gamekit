@@ -1,0 +1,80 @@
+schema_version: 1 # 定义文件版本，必须为 1
+definitions: # 装备目录，顺序决定运行期索引，持久化使用物品 ID
+  - id: nautilus_tool # 物品定义 ID，须有对应的装备规则
+    visual: tool # 装备表现标识
+    icon: tool # 装备图标标识
+    blade: tool_blade # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: false # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件
+  - id: nautilus_steel_tool # 物品定义 ID，须有对应的装备规则
+    visual: steel_tool # 装备表现标识
+    icon: steel # 装备图标标识
+    blade: tool_blade # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: false # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件
+  - id: nautilus_sword # 物品定义 ID，须有对应的装备规则
+    visual: sword # 装备表现标识
+    icon: gear_sword # 装备图标标识
+    blade: sword_blade # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: true # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件
+  - id: nautilus_axe # 物品定义 ID，须有对应的装备规则
+    visual: axe # 装备表现标识
+    icon: gear_axe # 装备图标标识
+    blade: axe_blade # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: true # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件
+  - id: nautilus_bow # 物品定义 ID，须有对应的装备规则
+    visual: bow # 装备表现标识
+    icon: gear_bow # 装备图标标识
+    blade: "" # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: true # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件
+  - id: nautilus_shield # 物品定义 ID，须有对应的装备规则
+    visual: shield # 装备表现标识
+    icon: gear_shield # 装备图标标识
+    blade: shield_blade # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: true # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件
+  - id: nautilus_helmet # 物品定义 ID，须有对应的装备规则
+    visual: helmet # 装备表现标识
+    icon: gear_helmet # 装备图标标识
+    blade: "" # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: true # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件
+  - id: nautilus_chest # 物品定义 ID，须有对应的装备规则
+    visual: chest # 装备表现标识
+    icon: gear_chest # 装备图标标识
+    blade: "" # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: true # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件
+  - id: nautilus_leggings # 物品定义 ID，须有对应的装备规则
+    visual: leggings # 装备表现标识
+    icon: gear_leggings # 装备图标标识
+    blade: "" # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: true # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件
+  - id: nautilus_boots # 物品定义 ID，须有对应的装备规则
+    visual: boots # 装备表现标识
+    icon: gear_boots # 装备图标标识
+    blade: "" # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: true # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件
+  - id: nautilus_ring # 物品定义 ID，须有对应的装备规则
+    visual: ring # 装备表现标识
+    icon: gear_ring # 装备图标标识
+    blade: "" # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: true # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件
+  - id: nautilus_leather_vest # 物品定义 ID，须有对应的装备规则
+    visual: leather_vest # 装备表现标识
+    icon: gear_vest # 装备图标标识
+    blade: "" # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: true # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件
+  - id: nautilus_construction_hammer # 物品定义 ID，须有对应的装备规则
+    visual: construction_hammer # 装备表现标识
+    icon: construction_hammer # 装备图标标识
+    blade: "" # 近战扫掠几何 ID，无对应几何时填空字符串
+    starter: true # 是否按 starter_gear 发放
+    starter_equip: false # 是否在发放后穿戴，同一槽位最多一件

@@ -1,0 +1,54 @@
+schema_version: 1 # 建筑定义版本，仅接受 1
+definitions: # 实体定义使用正整数编号，不超过 2147483647
+  - id: furniture # 不可升级的家具或房屋模板
+    abstract: true # 仅用于继承
+    max_level: 1 # 等级上限，1 至 10
+    upgrade_wood: 0 # 升级木材基数，件，乘当前等级
+    upgrade_stone: 0 # 升级石料基数，件，乘当前等级
+    warehouse: null # 无仓储能力
+    production: null # 无生产能力
+  - id: facility # 可升级设施模板
+    abstract: true # 仅用于继承
+    extends: furniture # 共用默认能力
+    max_level: 3 # 等级上限，1 至 10
+    upgrade_wood: 3 # 升级木材基数，件，乘当前等级
+    upgrade_stone: 2 # 升级石料基数，件，乘当前等级
+  - id: workshop # 生产设施模板
+    abstract: true # 仅用于继承
+    extends: facility # 共用设施等级和升级成本
+    production: # 生产能力
+      queue_capacity: 4 # 一级未结算任务容量，1 至 128
+      queue_slots_per_level: 2 # 每提升一级增加的任务数，非负，满级容量不超过 128
+      speed_per_level: 0.25 # 每提升一级增加的速度倍率，0 至 10
+  - id: 1 # 长椅类型编号
+    extends: furniture # 使用家具规则
+    name: 长椅 # 显示名称
+    kit_recipe: nautilus_bench_kit # 即时制作一件套件的配方 ID
+    radius_m: 0.65 # 占地半径，米，大于 0 且不超过 32
+  - id: 2 # 小屋类型编号
+    extends: furniture # 使用家具规则
+    name: 小屋 # 显示名称
+    kit_recipe: nautilus_cabin_kit # 即时制作一件套件的配方 ID
+    radius_m: 1.25 # 占地半径，米，大于 0 且不超过 32
+  - id: 3 # 仓库类型编号
+    extends: facility # 使用设施升级规则
+    name: 仓库 # 显示名称
+    kit_recipe: nautilus_warehouse_kit # 即时制作一件套件的配方 ID
+    radius_m: 0.9 # 占地半径，米，大于 0 且不超过 32
+    warehouse: # 仓储能力
+      slots: 24 # 一级储物格数，随等级线性增长，满级不超过 4096 格
+      weight_g: 100000 # 一级重量上限，克，正整数，随等级线性增长
+  - id: 4 # 灵田类型编号
+    extends: workshop # 使用生产设施规则
+    name: 灵田 # 显示名称
+    kit_recipe: nautilus_farmland_kit # 即时制作一件套件的配方 ID
+    radius_m: 0.85 # 占地半径，米，大于 0 且不超过 32
+    production: # 生产能力
+      recipe: farm_crop # 有耗时的生产配方 ID
+  - id: 5 # 丹炉类型编号
+    extends: workshop # 使用生产设施规则
+    name: 丹炉 # 显示名称
+    kit_recipe: nautilus_furnace_kit # 即时制作一件套件的配方 ID
+    radius_m: 0.75 # 占地半径，米，大于 0 且不超过 32
+    production: # 生产能力
+      recipe: furnace_recipe # 有耗时的生产配方 ID
