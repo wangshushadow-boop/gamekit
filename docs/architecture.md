@@ -182,6 +182,6 @@ flowchart LR
 
 ### 表现与测量
 
-- 命中事件驱动客户端的受击姿势、镜头、粒子与音效。骨架采样提供变换，命中与伤害由 C++ 计算。模型引用见[表现配置](../games/nautilus/templates/presentation.yaml)。
+- 命中事件驱动客户端的受击姿势、镜头、粒子与音效。骨架采样提供变换，命中与伤害由 C++ 计算。模型引用见[表现配置](../games/nautilus/config/presentation.yaml)。
 - 模拟重要性、网络订阅与动画预算分别控制。Significance 建议更新频率，Interest 维护收发对象，客户端按镜头和动作安排动画采样。性能开关不能改变资产归属或判定权限。
 - [固定步基准](../games/nautilus/README.md#本地验证)、[多场景及网络压测](../games/nautilus/docs/g1.md#复测)和引擎帧率测量分别报告。保留测试环境、构建参数、负载和命令，避免把一项结果用作另一项的容量承诺。

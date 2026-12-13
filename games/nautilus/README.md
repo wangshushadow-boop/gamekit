@@ -8,6 +8,7 @@ Nautilus 在同一个宇宙中运行多个场景。Godot 桌面玩家和 Three.j
 
 | 想了解的内容 | 入口 |
 | --- | --- |
+| 业务配置与在线调参 | [分类、接口与生效规则](docs/configuration.md) |
 | G1 双人往返、正式服务端联机与重启验证 | [G1 集成记录](docs/g1.md) |
 | 现有结构、场景交接、资产与存档边界 | [代码审查](docs/README.md) |
 | 20 个业务模块各自负责什么、依赖谁、调用什么接口 | [模块与接口](docs/business-modules.md) |
@@ -21,7 +22,7 @@ Nautilus 在同一个宇宙中运行多个场景。Godot 桌面玩家和 Three.j
 
 ## 星球家园
 
-默认按 H 打开家园。靠近营地制作套件，选择空地、旋转预览并确认放置。靠近设施后按权限存取物品或安排生产。[家园目录](templates/home/catalog.yaml)定义长椅、小屋和以下设施的建造配方与升级参数。
+默认按 H 打开家园。靠近营地制作套件，选择空地、旋转预览并确认放置。靠近设施后按权限存取物品或安排生产。[家园目录](config/industry.yaml)定义长椅、小屋和以下设施的建造配方与升级参数。
 
 | 设施 | 初始能力 |
 | --- | --- |
@@ -33,10 +34,10 @@ Nautilus 在同一个宇宙中运行多个场景。Godot 桌面玩家和 Three.j
 
 ## 代码与配置
 
-- [组件、场景与业务系统](ecs/)使用[通用模块](../../modules/README.md)。[游戏规则](rules/)加载 [world.yaml](world.yaml) 和 [templates/](templates/) 中的配置。
+- [组件、场景与业务系统](ecs/)使用[通用模块](../../modules/README.md)。[游戏规则](rules/)加载 [分领域配置](config/)，加载、校验和在线修改共用[调参接口](docs/configuration.md)。
 - [宿主](src/host/)维护在线关系与命令，[场景](src/scene/)装配实例并交接角色，[存档](src/persistence/)负责捕获与恢复。[公开接口](include/nautilus/nautilus_api.h)提供本地 C ABI。[server/](server/) 托管联机世界，[network/](network/) 定义协议。
-- [原始资源与授权](../../assets/README.md)集中在根目录。游戏通过[表现配置](templates/presentation.yaml)引用全局资源 ID。
-- 联机存档由服务端持有。当前世界存档严格校验版本 20，旧存档不自动迁移或删除。
+- [原始资源与授权](../../assets/README.md)集中在根目录。游戏通过[表现配置](config/presentation.yaml)引用全局资源 ID。
+- 联机存档由服务端持有。当前世界存档严格校验版本 21，旧存档不自动迁移或删除。
 
 ## 本地验证
 

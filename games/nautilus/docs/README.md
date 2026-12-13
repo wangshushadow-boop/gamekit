@@ -64,7 +64,7 @@ flowchart TD
 ### 身份、驻留与旅行
 
 - `player_id` 表示身份，`character_id` 表示持久角色，`EntityId` 用于实体归属与空间索引。角色行号、指针和会话号不得充当持久角色编号。
-- 路由键为 `InstanceAddress{universe_id, instance_id}`。星球目录坐标、地表球面位姿、非地表局部米制坐标分别使用[现有类型](../include/nautilus/scene_types.hpp)。[宇宙配置](../templates/universe.yaml)默认公共地表可分线，可认领星球只挂一份持久地表。
+- 路由键为 `InstanceAddress{universe_id, instance_id}`。星球目录坐标、地表球面位姿、非地表局部米制坐标分别使用[现有类型](../include/nautilus/scene_types.hpp)。[实例配置](../config/activities.yaml)默认公共地表可分线，可认领星球只挂一份持久地表。
 - 实例间通过值快照交接。[GameHost::move_player](../src/host/travel.cpp) 校验完整源绑定，成功后更新 [InstanceBinding](../include/nautilus/scene_message.hpp) 的会话与 `generation`。客户端作用域的 `epoch` 由 `PlayerSession` 管理。二者不能混用。同一地址的成功请求无需制造新代次。
 - 场景忙碌时不能从其他线程直接读取角色域。跨场景决策只读取宿主目录或最近一次已发布的快照。准备阶段不得发奖、扣费或广播成功。
 
@@ -80,7 +80,7 @@ flowchart TD
 
 [模拟时钟](../include/nautilus/core/timing.hpp)为 50 Hz，每步 20 ms。宿主调度轮次与实例实际完成的固定步可能不同。动作与碰撞以场景步为准。当前设施生产使用现实时间毫秒，不能换用帧数推算离线收益。世界事件拟由宿主提供统一时钟，开始、截止和结算回执一同保存。
 
-[世界存档](../src/persistence/world_save.cpp)当前严格检查 `schema_version=20`。全量与增量保存已签发的最大控制代次 `binding_generation` 和每笔事务的 `scope`。版本 19 及更早的世界存档将被拒绝。新增持久字段需同时审查完整捕获、增量、SQLite 写入与加载、恢复验证和客户端投影。先在候选状态上校验，再发布。旧开发存档不自动迁移或删除。配置沿用带中文字段说明的 UTF-8 YAML，运行时不在固定步内重复解析。
+[世界存档](../src/persistence/world_save.cpp)当前严格检查 `schema_version=21`。生产队列会保存时长、速度与已完成的工作量，调速和恢复沿用同一份进度。全量与增量保存已签发的最大控制代次 `binding_generation` 和每笔事务的 `scope`。版本 20 及更早的世界存档将被拒绝。新增持久字段需同时审查完整捕获、增量、SQLite 写入与加载、恢复验证和客户端投影。先在候选状态上校验，再发布。旧开发存档不自动迁移或删除。配置沿用带中文字段说明的 UTF-8 YAML，运行时不在固定步内重复解析。
 
 ## 阅读与执行
 
