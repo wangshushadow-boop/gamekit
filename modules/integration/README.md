@@ -5,14 +5,37 @@
 | 目标 | 责任 | 失败处理 |
 | --- | --- | --- |
 | `gamekit::loadouts` | 把装备实例、保留容器和按来源标识的属性修正一起更新 | 先预留占用并准备容器副本，属性拒绝时撤销预留 |
-| `gamekit::trade` | 将报价和钱包结算与实际物品交付组合 | 库存不足或容量不足时撤销请求，余额和流水不变 |
+| `gamekit::trade` | 协调即时买卖和跨时段托管的资金与实物交付 | 锁货、交割或释放失败时撤销本次请求，余额和流水不变 |
 | `gamekit_loadout_api`、`gamekit_trade_api` | 为跨语言集成提供组合后的操作 | 错误码由调用者检查，释放前先卸下并解绑 |
 
 `gamekit::composition::trade` 接收经济管理器、库存管理器和 `TradeRequest`。双方的交付引用分别填入玩家背包和商店库存的容器编号。交付被拒绝时可以沿用同一请求编号尝试其他背包。成交后重复提交相同请求不会重复扣款或交付。
 
-C++ 的 `Loadouts` 需要先调用 `configure` 提供有序槽位，保留容器容量与布局一致。`get_loadout` 返回只读槽位视图，借用截至下一次写入。Nautilus 从 `templates/equipment/slots.yaml` 读取布局并校验游戏协议。示例 C 接口和 WASM 面板仍使用七槽、72 字节的快照。
+C++ 的 `Loadouts` 需要先调用 `configure` 提供有序槽位，保留容器容量与布局一致。`get_loadout` 返回只读槽位视图，借用截至下一次写入。
 
 [集成测试](../../tests/integration/)验证 C++ 与 C 接口的成功和回滚路径。[跨模块基准](../../tests/stress/)测量换装、交易和资产守恒。
+
+## 跨时段托管
+
+C++ 宿主保存[托管条款](trade/include/gamekit/composition/escrow.hpp)，决定报价、交易资格、到期和撤单时机。买卖双方分别指定钱包和普通容器，单价为同一币种的最小单位。首次请求号同时用作冻结和锁货编号，须在两边都未使用。以下三步可分时调用。
+
+```cpp
+#include "gamekit/composition/trade.hpp"
+
+gamekit::economy::Error example(gamekit::economy::EconomyManager& market,
+                                gamekit::inventory::InventoryManager& bags,
+                                gamekit::economy::TradeParty buyer,
+                                gamekit::economy::TradeParty seller) {
+    using namespace gamekit::composition;
+    const EscrowTerms terms{10, buyer, seller, "bread", 12, 5};
+    if (auto e = open_escrow(market, bags, terms)) return e;              // 冻结 60，锁货 12
+    if (auto e = settle_escrow(market, bags, terms, 11, 4, 12)) return e; // 交付前余量 12，交付 4，划拨 20
+    return release_escrow(market, bags, terms, 12);                       // 解冻 40，解锁 8
+}
+```
+
+- 开单只锁定货物和款项。交割时检查收货空间，按原单价结算。全部交割后无需释放。每次新交割或释放前都核对原始条款、锁货来源及余量，冻结余款必须等于单价乘以剩余数量。
+- 每步使用独立的非零请求号。重试沿用原请求号和全部参数，包括交割前余量。经济流水对已成功的请求直接返回成功，合法参数变更会返回 `ECONOMY_REQUEST_CONFLICT`。库存拒绝或双方币种不匹配返回 `ECONOMY_DELIVERY_REJECTED`，修正后可重试。
+- 由宿主串行调用，同步保存并恢复条款、请求、[经济快照](../trade/economy/docs/design.md)和[库存快照](../items/inventory/docs/design.md)。同一笔冻结和锁货只通过组合层操作。组合层不维护额外订单或流水。
 
 ## 复现
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "escrow.hpp"
 #include "gamekit/economy/economy_manager.hpp"
 #include "gamekit/inventory/inventory_manager.hpp"
 
