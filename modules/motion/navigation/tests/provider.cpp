@@ -5,6 +5,7 @@ namespace gamekit::navigation {
 namespace {
 // 验证宿主工厂、查询预算和网格版本契约。此目标不链接 Recast。
 struct Plane final : Mesh {};
+bool return_empty_path = false;
 
 class PlaneWorld final : public World {
     Error validate_config(const WorldConfig& config) const override {
@@ -27,6 +28,7 @@ class PlaneWorld final : public World {
     }
     Result<Path> find_path(Point a, Point b, const Query& query) const override {
         if (!mesh()) return {Error::no_mesh};
+        if (return_empty_path) return {Error::none, {{}, true, revision()}};
         return {Error::none, {{nearest_point(a, query).value, nearest_point(b, query).value}, true, revision()}};
     }
 };
@@ -60,4 +62,16 @@ int main() {
     if (a->mesh() != shared || !a->is_current(path.value) || !a->reachable({}, {}).value) return 7;
     if (a->load(b->mesh()) != Error::none || a->is_current(path.value)) return 4;
     if (b->mesh() != shared || !b->is_current(other.value)) return 8;
+
+    ChunkWorld chunks;
+    const LocalFrame wall{{2,0,0}, {1,0,0}, {0,1,0}};
+    if (chunks.rebuild(1, wall, {}) != Error::none || chunks.rebuild(2, {}, {}) != Error::none ||
+        chunks.connect({1,2,{2,0,0}}) != Error::none) return 12;
+    const auto route = chunks.find_path({1,{3,4,0}}, {2,{5,1,0}});
+    if (!route || !route.value.complete || !chunks.is_current(route.value) ||
+        route.value.segments.front().path.points.front().x != 2) return 13;
+    // 模拟后端误报成功，检查目标块与接缝两种寻路都不会读取空数组。
+    return_empty_path = true;
+    if (chunks.find_path({1,{}}, {1,{}}).error != Error::query_failed ||
+        chunks.find_path({1,{}}, {2,{}}).error != Error::query_failed) return 14;
 }

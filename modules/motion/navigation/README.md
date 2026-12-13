@@ -11,7 +11,7 @@ Navigation 从三角形地表生成导航网格，查询最近可行走点、两
 | `GAMEKIT_NAVIGATION_BACKEND` | 依赖与用途 |
 | --- | --- |
 | `recast`（默认） | 使用本地 [RecastNavigation 1.6](https://github.com/recastnavigation/recastnavigation/tree/v1.6.0) 的 Recast 烘焙和 Detour 查询。仅后端链接这两个库。[上游许可](https://github.com/recastnavigation/recastnavigation/blob/v1.6.0/License.txt) |
-| `interface` | 仅提供接口目标。宿主实现 `World` 和 `make_world`，无需 RecastNavigation |
+| `interface` | 宿主实现 `World` 和 `make_world`，按需链接 `gamekit::navigation_chunks` 使用分块查询，无需 RecastNavigation |
 | 已定义的 CMake 目标名 | 使用该目标提供的工厂和实现，复用模块示例及验收入口 |
 
 根工程首次配置时检测本地 SDK，缺少 SDK 且未指定后端时默认关闭本模块。已有构建目录可显式设置 `-DGAMEKIT_BUILD_NAVIGATION=ON`。模块不会下载或安装依赖。
@@ -51,4 +51,15 @@ nav::Result<nav::Path> plan(const nav::World& world, nav::Point start, nav::Poin
 
 同一地表只需在几何或角色尺寸改变时重新烘焙。后续查询直接调用 `find_path`。先检查结果是否成功，再读取 `value.complete` 判断是否到达投影终点。沿路径移动前用 `world.is_current(path)` 检查网格版本。
 
-[核心用例](tests/world_test.cpp)覆盖投影、区域过滤与代价、部分路径、搜索预算、共享网格和重建失败。[替换后端用例](tests/provider.cpp)只依赖接口。[基准](tests/navigation_benchmark.cpp)分别记录走廊烘焙时间和一万次寻路的总耗时。
+[核心用例](tests/world_test.cpp)覆盖投影、区域过滤与代价、部分路径、搜索预算、共享网格和重建失败。[替换后端用例](tests/provider.cpp)用自定义后端验证单块与分块查询。[基准](tests/navigation_benchmark.cpp)分别记录走廊烘焙时间和一万次寻路的总耗时。
+
+## 分块地表
+
+地表各处的上方向不同时，使用 [`ChunkWorld`](include/gamekit/navigation/chunk_world.hpp)。默认后端目标已包含分块实现。几何、接缝、起终点和返回的拐点均用世界坐标，单位米。
+
+1. 用 `rebuild(id, frame, geometry)` 烘焙每一块。球面地表可用块中心作为原点、向外的半径方向作为 `up`、切线方向作为 `x_axis`。
+2. 宿主确认接缝可通行后，调用 `connect({a, b, point, tolerance_m})`。两个块各自的地面投影都须在容差内。允许在同一对块间指定多处双向接缝。
+3. 调用 `find_path({a, start}, {b, end}, query)`。成功后检查 `value.complete`，依次使用 `value.segments` 中每段的 `path.points`。接缝两侧的投影点之间由宿主负责移动。
+4. 改地后重新烘焙受影响的块，或用 `remove(id)` 卸载。成功后重新确认并连接相关接缝。移动前用 `is_current(path)` 校验整条路径。
+
+[球面用例](tests/chunk_world_test.cpp)演示相邻三块上的跨块通行、经邻块绕行、禁行区域与改地断路。
