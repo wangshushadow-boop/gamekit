@@ -15,10 +15,12 @@
 | --- | --- | --- |
 | 联机客户端 | [game.fbs](../network/game.fbs) 的 `Login`、`Command`、`WorldFrame`、`Motion`、`FrameAck` | 通过服务端会话发请求，输入必须与当前作用域匹配。迟到的资产请求只能查原回执。客户端不能提供权威余额、归属或奖励结果。 |
 | 本地游戏与预测 | [nautilus_api.h](../include/nautilus/nautilus_api.h) 的 `nautilus_submit_input`、`nautilus_update`、`nautilus_get_snapshot`、`nautilus_motion_scene_actor_step` 等 | C ABI 使用现有结构与错误码。预测只提供本地反馈，真实接触、奖励和库存以权威结果为准。本地视图目前限制在地表。 |
-| 服务端主循环 | [GameHost](../include/nautilus/game_host.hpp) 的 `connect_player`、`post_motion`、`dispatch_input`、`transact_asset`、`move_player`、`disconnect_player` | 使用当前 `InstanceBinding`。`move_player` 以玩家编号和已解析目的地址调用，外层先核验会话。取不到目标或交接失败时保留原绑定。 |
+| 服务端主循环 | [GameHost](../include/nautilus/game_host.hpp) 的 `connect_player`、`post_motion`、`dispatch_input`、`transact_asset`、`move_player`、`disconnect_player` | 使用当前 `InstanceBinding`。`move_player(binding, destination)` 和 `disconnect_player(binding)` 均复核完整绑定和场景写权限。取不到目标或交接失败时保留原绑定。 |
 | 宿主与实例 | [SceneMessage](../include/nautilus/scene_message.hpp) 携带绑定、序号和按值封装的输入或资产命令。`asset::Request` 另外支持组织操作 | 一次请求只由一个拥有者派发。场景消息不能保存连接、网络缓冲或其他场景的引用。控制权变更、挂载和迁移只走宿主。 |
 | 场景内系统 | [ActorSimulationPorts](../include/nautilus/ecs/systems/actor_simulation.hpp)、[ActorMotionPort](../include/nautilus/ecs/systems/motion_ports.hpp)、[ActorWorldQuery](../include/nautilus/ecs/world/world_query.hpp) | 查询、运动提交和权威效果分离。端口借用限当前步骤，持久记录只存编号和值。缺少运动提交端口时固定步拒绝执行。 |
 | 持久化与恢复 | `GameHost::save / checkpoint / save_delta / restore` 与 [WorldStore](../server/world_store.hpp) | 完整保存要求宿主空闲。结构检查点允许保留忙碌实例上次已提交的数据。增量必须列全写入对象，禁止把增量单独当成可恢复的世界。 |
+
+G1 的实际调用位置、错误结果与回归入口见[集成记录](g1.md)。下文的提议接口继续用于规划后续玩法。
 
 ## 与通用模块目录对照
 
@@ -48,7 +50,7 @@
 | --- | --- | --- | --- |
 | M01 World 世界目录 | 无 | 宇宙、星球、场景定义、挂载关系、星图坐标和全局编号。产权判定归 M15 | 已有 [WorldDirectory](../include/nautilus/ecs/world/world_directory.hpp)、[GameRules::populate](../rules/game_rules.cpp)。需要补主城标识、星际入口和安全区配置 |
 | M02 Scene 场景 | M01 | 活动实例、驻留、分线、休眠、任务调度和交接。副本进度归 M13 | 已有 [SceneManager::transfer](../src/scene/scene_manager.cpp) 与 [SceneComposer::compose](../src/scene/scene_composer.cpp)。需要补目的落点、整组迁移与准入复核 |
-| M03 Player 玩家与角色 | M01 | 玩家身份、角色所有关系、控制资格、基础数值、生命周期与重生。位置由 M02 管理，物品归 M06 | 已有 [CharacterDomain](../ecs/world/character_domain.cpp)、[ActorLifecycleSystem::respawn](../ecs/systems/actor_lifecycle_system.cpp)。需要明确重连、换角时控制代次和身份恢复顺序 |
+| M03 Player 玩家与角色 | M01 | 玩家身份、角色所有关系、控制资格、基础数值、生命周期与重生。位置由 M02 管理，物品归 M06 | 已有 [CharacterDomain](../ecs/world/character_domain.cpp)、[ActorLifecycleSystem::respawn](../ecs/systems/actor_lifecycle_system.cpp)。[会话](../src/host/session.cpp)在取得控制后签发新代次，重启时延续存档中的水位 |
 | M04 Movement 运动 | M02、M03 | 运动意图、位姿提交、地表与局部坐标约束、预测校正。不得裁决伤害 | 已有 [MovementSystem](../ecs/systems/movement_system.cpp)、[运动预测](../ecs/world/actor_prediction.cpp)。非地表运动仍在 CartesianScene 内，需按载具和室内需求扩展 |
 | M05 Combat 动作与战斗 | M03、M04 | 动作准入、能力、状态效果、命中和伤害计划。经角色端口提交数值变化，奖励由其他模块结算 | 已有 [ActionSystem](../ecs/systems/action_system.cpp)、[CombatSystem](../ecs/systems/combat_system.cpp)、[地表执行器](../src/surface/combat_executor.cpp)。太空和室内尚缺相应执行与投影 |
 | M06 Inventory 物品与装备 | M03 | 物品实例、容器、重量、快捷栏、仓储、穿脱与属性修正来源。货币归 M11 | 已有 [InventorySystem](../ecs/systems/inventory_system.cpp)、[PlayerAssetsSystem](../ecs/systems/player_assets.cpp)、[仓库](../ecs/systems/warehouse.cpp)。多物品交付需按批次预检，失败不部分入包 |
@@ -69,7 +71,7 @@
 
 | 编号与职责 | 依赖 | 负责及边界 | 现有入口与接入缺口 |
 | --- | --- | --- | --- |
-| M14 Society 社会关系 | M01、M03 | 公会、临时队伍、好友、屏蔽、外交、邮件投递与领取记录。附件通过宿主交付 | 已有 [GameHost::organization_action](../src/host/game_host.cpp) 和[组织规则](../include/nautilus/rules/organizations.hpp)。当前组织不开放解散和移交。临时队伍需独立实例，不能覆盖公会身份 |
+| M14 Society 社会关系 | M01、M03 | 公会、临时队伍、好友、屏蔽、外交、邮件投递与领取记录。附件通过宿主交付 | 已有 [GameHost::organization_action](../src/host/commands.cpp) 和[组织规则](../include/nautilus/rules/organizations.hpp)。当前组织不开放解散和移交。临时队伍需独立实例，不能覆盖公会身份 |
 | M15 Territory 产权与保护 | M01、M14 | 产权变更规则、安全声明、宣战资格、公共据点争夺和报警条件。星球关系由 M01 存储，设施 ACL 由 M09 保存 | 已有 [认领、放弃与转让](../rules/game_rules.cpp)。购买结算、双向免战、警力和延迟响应待接入 |
 | M16 Civilization 文明 | M03、M10、M17 | 居民迁移、岗位、科技依赖与职业熟练度。以已结算产出为输入，提供下一周期可用劳动力和解锁结果 | 规划。可复用 [Population](../../../modules/world/population/README.md)、[Research](../../../modules/progression/research/README.md)、[Profession](../../../modules/progression/profession/README.md) |
 | M17 Environment 环境 | M01 | 气候、昼夜、暴露与生存需求变化。只提供环境读数与影响计划，不直接改角色资源或生产账 | 已有 [EnvironmentSystem](../include/nautilus/ecs/systems/environment_system.hpp)、[天气采样](../src/weather.cpp)。持续暴露、个人需求与离线影响待接入 |

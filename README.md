@@ -100,7 +100,7 @@ gamekit/
 
 ## 技术基线
 
-C++20（后续通过各目标工具链验证后考虑 C++23）、CMake 3.20+、UTF-8 YAML 游戏配置（字段须有中文注释）、GLB/glTF 美术资源。角色、背包、装备、战斗均提供 C ABI / Emscripten WASM 接口。[Nautilus 的 ECS](games/nautilus/docs/design.md#业务层-ecs) 仅用于游戏业务。通用模块无需依赖游戏的实体布局和调度方式。
+C++20（后续通过各目标工具链验证后考虑 C++23）、CMake 3.20+、UTF-8 YAML 游戏配置（字段须有中文注释）、GLB/glTF 美术资源。角色、背包、装备、战斗均提供 C ABI / Emscripten WASM 接口。[Nautilus 的 ECS](games/nautilus/docs/README.md#现有调用关系) 仅用于游戏业务。通用模块无需依赖游戏的实体布局和调度方式。
 
 ## 本地构建（Ubuntu / Debian，离线依赖检查）
 
@@ -142,7 +142,7 @@ ctest --preset dev
 
 ## 游戏业务与最终产品
 
-[Nautilus 螺屿](games/nautilus/README.md) 在 C++ 业务层组合通用模块。[游戏设计](games/nautilus/docs/game-design.md)说明多人动作、星球经营和探索的玩法目标与模块分工。[Three.js 网页端](engines/threejs/nautilus/)与 Godot 桌面端共用权威服务端和根目录资源库。网页构建并启动后访问 http://localhost:8080/nautilus/ 。
+[Nautilus 螺屿](games/nautilus/README.md) 在 C++ 业务层组合通用模块。[游戏设计](games/nautilus/docs/README.md#设计范围)说明多人动作、星球经营和探索的玩法目标与模块分工。[Three.js 网页端](engines/threejs/nautilus/)与 Godot 桌面端共用权威服务端和根目录资源库。网页构建并启动后访问 http://localhost:8080/nautilus/ 。
 
 ## Godot 原生客户端（首版）
 

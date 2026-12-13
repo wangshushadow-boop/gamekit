@@ -1,4 +1,4 @@
-"""本机 WebRTC 满连接压测，命令和指标见 docs/scene-stress.md。"""
+"""本机 WebRTC 满连接压测，命令和指标见 docs/g1.md。"""
 import asyncio
 import multiprocessing
 import sys

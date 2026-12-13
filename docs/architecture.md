@@ -156,12 +156,12 @@ flowchart LR
 
 ## Nautilus 的组合方式
 
-[游戏设计与模块分工](../games/nautilus/docs/game-design.md)记录具体玩法及候选能力。这里说明已实现的调用方向。各系统的配置、测试与操作步骤由对应游戏文档维护。
+[游戏设计与模块分工](../games/nautilus/docs/business-modules.md)记录具体玩法及候选能力。这里说明已实现的调用方向。各系统的配置、测试与操作步骤由对应游戏文档维护。
 
 ### 世界、场景与资产
 
-- `GameHost` 协调世界目录、角色驻留、组织及全局时钟。每个活动实例独占模拟状态。宿主按场景交接写入权，旅行通过值快照移交角色。详见[宇宙与场景](../games/nautilus/docs/universe-design.md)。
-- 每个活动实例拥有独立的 [Cell 空间索引](../games/nautilus/docs/universe-design.md#实例内的-cell-空间索引)。移动、战斗、AI、建设与网络订阅共享候选查询，分别按自身规则复核。
+- `GameHost` 协调世界目录、角色驻留、组织及全局时钟。每个活动实例独占模拟状态。宿主按场景交接写入权，旅行通过值快照移交角色。详见[宇宙与场景](../games/nautilus/docs/README.md#身份驻留与旅行)。
+- 每个活动实例拥有独立的 [Cell 空间索引](../games/nautilus/src/spatial/)。移动、战斗、AI、建设与网络订阅共享候选查询，分别按自身规则复核。
 - 游戏组合层通过公开接口协调 Inventory、Equipment、Economy 和 Production。星球归属、组织成员和建筑授权分别由 Territory、Organization 和 AccessControl 管理。服务端为资产变更保存事务结果，跨场景操作验证原驻留关系。
 
 ### Nautilus 业务层 ECS
@@ -169,19 +169,19 @@ flowchart LR
 - `ActorWorld` 基于通用 Actor 模块的连续注册表扩展组件查询。场景内的角色 ID、控制权和槽位映射只维护一份。`modules/` 无需了解 Nautilus 的组件类型和调度顺序。
 - `ActorRuntime` 是一个角色的组件行。运动、行为、调度、AI、动作和受击状态随行存储，输入和能力按需分配。角色持久数据归 `CharacterDomain` 管理。
 - 玩家和 AI 使用同一套 `ActorCommand`。`ActorSimulation` 逐阶段处理组件，权威场景和本地预测共享执行逻辑。预测只推进指定角色。
-- 游戏专属查询的代价是新增组件时需要显式声明其存储与选择条件。设计依据、生命周期和基准见 [Nautilus 设计](../games/nautilus/docs/design.md#业务层-ecs)。
+- 游戏专属查询的代价是新增组件时需要显式声明其存储与选择条件。场景装配和角色生命周期见 [Nautilus 业务架构](../games/nautilus/docs/README.md#现有调用关系)。
 
 ### 角色动作与运动
 
 服务端和 Godot 桌面客户端分别持有模拟状态，使用同一 C++ 固定步。通用 Action 提供时钟、动作组与输入缓冲，Ability 负责激活条件和消耗计划，Combat 计算战斗数值。Nautilus 选择能力来源、执行接触判定并提交实际效果。
 
-- `ActorInputController` 校验意图并排队。`ActionSystem` 处理互斥、取消、蓄力、换装和动作时序。动作定义、角色状态与效果由[业务系统](../games/nautilus/docs/design.md#动作与战斗)组合。
+- `ActorInputController` 校验意图并排队。`ActionSystem` 处理互斥、取消、蓄力、换装和动作时序。动作定义、角色状态与效果由[业务系统](../games/nautilus/ecs/systems/action/)组合。
 - `step_motion` 仲裁普通移动、接敌、闪避、动作位移与外力。硬直阻止主动位移，手动移动可取消接敌，外力可与已准入的位移合成。每个角色每步最多提交一次运动请求。
 - `ActorWorldQuery` 提供目标、敌对、遮挡、资源及射线事实。地表适配器解释径向重力、坡度、支撑和碰撞，底层使用[物理接口](../modules/motion/physics/README.md)。动作规则不依赖某个物理后端。
-- 客户端只根据可见事实预测本机角色。服务器维护命中记录、真实资产和私有 AI 状态。输入确认、快照恢复、重放与远端插值见[桌面预测与权威恢复](../games/nautilus/docs/lan.md#桌面预测与权威恢复)。
+- 客户端只根据可见事实预测本机角色。服务器维护命中记录、真实资产和私有 AI 状态。输入确认、快照恢复与重放见[G1 验收](../games/nautilus/docs/g1.md)。
 
 ### 表现与测量
 
-- 命中事件驱动客户端的受击姿势、镜头、粒子与音效。骨架采样提供变换，命中与伤害由 C++ 计算。模型引用、动作重定向和验收见[美术接入](../games/nautilus/docs/art-direction.md)。
+- 命中事件驱动客户端的受击姿势、镜头、粒子与音效。骨架采样提供变换，命中与伤害由 C++ 计算。模型引用见[表现配置](../games/nautilus/templates/presentation.yaml)。
 - 模拟重要性、网络订阅与动画预算分别控制。Significance 建议更新频率，Interest 维护收发对象，客户端按镜头和动作安排动画采样。性能开关不能改变资产归属或判定权限。
-- [固定步基准](../games/nautilus/README.md#本地验证)、[多场景及网络压测](../games/nautilus/docs/scene-stress.md)和引擎帧率测量分别报告。保留测试环境、构建参数、负载和命令，避免把一项结果用作另一项的容量承诺。
+- [固定步基准](../games/nautilus/README.md#本地验证)、[多场景及网络压测](../games/nautilus/docs/g1.md#复测)和引擎帧率测量分别报告。保留测试环境、构建参数、负载和命令，避免把一项结果用作另一项的容量承诺。

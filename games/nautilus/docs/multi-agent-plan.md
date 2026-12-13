@@ -58,14 +58,14 @@
 ### 共享文件由主 Agent 串行维护
 
 - **装配和测试注册**包括 [CMakeLists.txt](../CMakeLists.txt)、[sources.cmake](../sources.cmake)、[场景测试数据](../tests/scenario.cmake)。每个子任务提交独立测试文件名、依赖目标和运行参数，主 Agent 统一注册。
-- **全局身份和调度**包括 [GameHost](../src/host/game_host.cpp)、[场景运行时](../include/nautilus/ecs/world/scene_runtime.hpp)、[场景类型](../include/nautilus/scene_types.hpp)、[地表组合](../ecs/world/surface_scene.cpp)、[驻留接口](../ecs/world/surface_residents.cpp)、[角色固定步](../ecs/systems/actor_simulation.cpp)及其共享头文件。
+- **全局身份和调度**包括 [GameHost 各实现文件](../src/host/)、[场景运行时](../include/nautilus/ecs/world/scene_runtime.hpp)、[场景类型](../include/nautilus/scene_types.hpp)、[地表组合](../ecs/world/surface_scene.cpp)、[驻留接口](../ecs/world/surface_residents.cpp)、[角色固定步](../ecs/systems/actor_simulation.cpp)及其共享头文件。
 - **共享业务文件**包括 [home.cpp](../ecs/systems/home.cpp)、[WorldSystem](../include/nautilus/ecs/systems/world_system.hpp)、[家园目录](../rules/home_catalog.cpp)、[家园配方](../templates/home/catalog.yaml)、[world.yaml](../world.yaml)。例如 M08 新建采集实现后，由主 Agent 在同一批内移除原实现、修改调用方并核对符号唯一。
 - **接口和持久化**包括 [C ABI](../include/nautilus/nautilus_api.h)、[API 实现](../src/nautilus_api.cpp)、[消息分发](../src/scene/scene_message.cpp)、[协议](../network/game.fbs)、[联机宿主](../server/server_host.cpp)、[世界保存](../src/persistence/world_save.cpp)、[场景保存](../src/persistence/save.cpp)和 [SQLite](../server/world_store.cpp)。新协议还要同步核对两个引擎的请求与投影。
 - 子任务确需改共享文件时，先写出所需字段、接口、错误结果与测试，由主 Agent 先提交契约或在指定时间将单个文件交给唯一负责人。同批不让两个 Agent 改同一文件。不得依靠合并时任选一份实现解决状态所有权冲突。
 
-## 第一批如何执行
+## G1 双人往返验收
 
-主 Agent 先为 G1 记录同一套初始数据。准备两名玩家 A、B，两份角色和同一地表实例 S，再准备一个太空实例 T。记录双方角色编号、实体编号、物品实例集合、装备槽、钱包及当前地址。已有测试分散验证了其中几步，仍需把它们连成一次往返。
+B0 至 B4 由主 Agent 统一验收，M01 至 M06 各由一名 Agent 负责。[集成记录](g1.md)列出固定数据、真实接口和运行结果。下表中的 S 是两人会合的地表，T 是太空实例。
 
 | 步骤 | 执行与检查 | 可复用用例 |
 | --- | --- | --- |
@@ -75,9 +75,9 @@
 | 4 | M05 在地表完成一次可验证的动作或对 NPC 的命中。记录结算后的状态作为旅行基线。A 进入 T，旧作用域的动作不生效，旧资产请求最多重放原回执 | [动作](../tests/action_test.cpp)、[战斗反馈](../tests/combat_feedback_test.cpp)、[场景消息](../tests/scene_messages_test.cpp) |
 | 5 | 主 Agent 让 A 在 T 断线并重新登录，随后回到 S，再重启服务端。核对 A、B 不串号，地址符合配置，旅行前后的资产无意外变化。验证旧输入不能控制新会话 | [场景存储](../tests/scene_store_test.cpp)、[联机会话](../tests/lan_test.py)、[跨端验证](../tests/cross_client_test.py) |
 
-[scene_ownership_test.cpp](../tests/scene_ownership_test.cpp) 的 `same_assets` 已比较实体、背包格位、装备实例和快捷栏。[lan_test.py](../tests/lan_test.py) 的 `instance_travel` 已覆盖分线会合与非地表位姿恢复，`asset_travel` 已覆盖旧地址重放。先复用这三处断言，新增部分集中在同一次旅程内串起地表动作、另一玩家继续活动、太空重连和资产核对。默认断线策略为 `despawn`，重登时优先选择有效的上次地址，不能把断线期间实体暂时离场当成角色被删除。
+[character_checks.hpp](../tests/character_checks.hpp) 的 `same_assets` 已比较实体、背包格位、装备实例和快捷栏。[lan_test.py](../tests/lan_test.py) 的 `instance_travel` 已覆盖分线会合与非地表位姿恢复，`asset_travel` 已覆盖旧地址重放。新增的 `travel_roundtrip` 在同一次旅程中检查动作和资产。默认断线策略为 `despawn`，重登时优先选择有效的上次地址，不能把断线期间实体暂时离场当成角色被删除。
 
-优先扩展现有用例。若需要单独的宿主测试，建议增加 `tests/travel_roundtrip_test.cpp`，该文件尚未创建。分别记录动作是否成功、迁移是否提交、回执是否写入、重启后状态是否一致。
+[宿主往返测试](../tests/travel_roundtrip_test.cpp)在原生环境使用完整快照。Linux 检测到 SQLite 时增跑 `nautilus.travel_sqlite`，先检查增量，再关闭宿主和数据库重新打开。
 
 ## G1 至 G10 的玩家验收
 
@@ -114,7 +114,7 @@ ctest --preset dev -N -R '^nautilus[.]'
 ctest --preset dev -R '^nautilus[.]' --no-tests=error --output-on-failure
 ```
 
-本次仅复跑已有构建中的 Nautilus 用例，未更改运行时代码。2026-12-13 在 WSL 的 dev 构建通过 29/29，在 Windows 的 `build/modules-verify` Release 构建通过 32/32。Windows 额外覆盖 `planet_motion`、`motion_collision` 和 `motion_prediction`。两次都未覆盖下列 Linux 服务端用例。
+B0 审查基线为 WSL dev 29/29、Windows Release 32/32。集成后的结果与命令见 [G1 验收](g1.md)。
 
 启用物理后端并具备 FlatBuffers、LibDataChannel、SQLite 等依赖后，按[构建条件](../CMakeLists.txt)核对 `nautilus.scene_density`、`nautilus.scene_messages`、`nautilus.scene_store`、`nautilus.planet_physics` 和 `nautilus.jolt_platform` 五项均已注册并通过。再准备真实姿态数据和客户端，使用同一版本的服务端与数据目录。
 
@@ -124,4 +124,4 @@ python3 games/nautilus/tests/lan_test.py "$SERVER" "$DATA" "$POSES"
 python3 games/nautilus/tests/cross_client_test.py "$SERVER" "$DATA" "$POSES" "$GODOT" "$PROJECT" "$SITE" "$NODE_DEPS"
 ```
 
-服务端与客户端测试是后续验收入口。本次没有运行真实联机、跨端或新增玩法测试，也没有产生新的性能结论。
+WebRTC 回环测试与 Godot、Chromium 跨端测试分别记录。用 `lan_test.py "$SERVER" "$DATA" "$POSES" --roundtrip` 可单独复测 G1。

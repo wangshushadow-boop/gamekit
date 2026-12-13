@@ -34,4 +34,4 @@ double advance_box() {
 
 `add_character` 创建随世界推进的刚体角色。`move_character` 接收脚底位置和速度，执行一次碰撞扫掠，返回新的脚底位置、着地和碰顶状态。两种方式的状态归属见[设计契约](docs/design.md)。
 
-[公开接口](include/gamekit/physics/world.hpp) · [示例](demo/main.cpp) · [测试与基准](tests/) · [Jolt SDK 与 Nautilus 接入](../../../games/nautilus/docs/jolt-platform.md)
+[公开接口](include/gamekit/physics/world.hpp) · [示例](demo/main.cpp) · [测试与基准](tests/) · [Jolt SDK 与 Nautilus 接入](../../../games/nautilus/docs/g1.md#复测)
