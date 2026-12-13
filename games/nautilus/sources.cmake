@@ -49,12 +49,12 @@ set(NAUTILUS_SOURCES
     src/collision.cpp
     src/controllers/player_controller.cpp
     src/core/system_scheduler.cpp
-    src/game_host.cpp
+    src/host/game_host.cpp
     src/planet.cpp
-    src/save.cpp
-    src/scene_composer.cpp
-    src/scene_manager.cpp
-    src/scene_message.cpp
+    src/persistence/save.cpp
+    src/scene/scene_composer.cpp
+    src/scene/scene_manager.cpp
+    src/scene/scene_message.cpp
     src/spatial/spatial_index.cpp
     src/spatial/spatial_system.cpp
     src/sphere.cpp
@@ -63,5 +63,5 @@ set(NAUTILUS_SOURCES
     src/surface/combat_sampling.cpp
     src/surface/projectiles.cpp
     src/weather.cpp
-    src/world_save.cpp
+    src/persistence/world_save.cpp
 )

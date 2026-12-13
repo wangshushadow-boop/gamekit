@@ -40,7 +40,7 @@ flowchart TD
 | --- | --- |
 | [源文件清单](../sources.cmake)与[构建入口](../CMakeLists.txt) | 原生业务主要由 `nautilus_core` 提供，`nautilus_api` 暴露 C 接口。物理后端、服务端和网络测试受构建条件控制。 |
 | [GameHost](../include/nautilus/game_host.hpp) 与 [WorldDirectory](../include/nautilus/ecs/world/world_directory.hpp) | 分别保存活动绑定和持久关系。星球、场景定义、实例、角色各有编号。角色所有者、当前控制者、实体驻留地、家园和星球所有权分别维护。 |
-| [SceneManager](../src/scene_manager.cpp) 与 [SceneRuntime](../include/nautilus/ecs/world/scene_runtime.hpp) | 宿主激活实例、调度工作任务、收回结果。不同实例可并行，`pending_` 阻止同一实例重复调度。忙碌实例跳过本轮，其他实例继续推进。 |
+| [SceneManager](../src/scene/scene_manager.cpp) 与 [SceneRuntime](../include/nautilus/ecs/world/scene_runtime.hpp) | 宿主激活实例、调度工作任务、收回结果。不同实例可并行，`pending_` 阻止同一实例重复调度。忙碌实例跳过本轮，其他实例继续推进。 |
 | [地表装配](../ecs/world/surface_scene.cpp) 与 [角色模拟](../ecs/systems/actor_simulation.cpp) | 地表更新时间、收集 NPC 意图、装配运动与效果端口。角色先处理输入和换装，再刷新碰撞、统一移动、结算命中并收尾。固定步期间禁止增删角色行。 |
 | [角色域](../include/nautilus/ecs/world/character_domain.hpp) 与 [角色快照](../ecs/world/character_domain.cpp) | 域内持有角色数值、库存和经济系统。角色旅行携带角色数据，设施、商店与生态留在原地。宿主提供物品发号序列。 |
 | [联机会话](../server/player_session.cpp)、[宿主循环](../server/server_host.cpp) 与 [实例发布](../server/instance_connections.cpp) | 校验会话、区分连续输入与可靠请求，收回场景写权后读取状态。持久化完成范围决定哪些实例可以发布。 |
@@ -51,13 +51,13 @@ flowchart TD
 
 | 时点 | 源码依据与影响 | 建议处理与验证 |
 | --- | --- | --- |
-| G1 | [消息分发](../src/scene_message.cpp)把多个系统的请求汇入 `SurfaceScene::execute`。[地表驻留](../ecs/world/surface_residents.cpp)同时包含会话、装备、建筑和设施入口。多个 Agent 同改这些文件容易覆盖校验顺序。 | 主 Agent 维护分发和绑定校验。业务 Agent 先在独立实现中提供窄接口并写用例。验证同一请求不会同时从本地和网络路径执行两次。 |
-| G1 | [旅行交接](../src/scene_manager.cpp)先准备目标、接管控制、转移实体，成功后移除源角色并丢弃旧输入。目标使用默认落点。当前是单角色交接。 | 保留失败时的源会话和收件箱。注入目标忙、非法地址和过期输入，检查失败前后位置、物品实例编号及绑定。G3 多人登船不能循环调用单人迁移后直接宣布全船成功。 |
+| G1 | [消息分发](../src/scene/scene_message.cpp)把多个系统的请求汇入 `SurfaceScene::execute`。[地表驻留](../ecs/world/surface_residents.cpp)同时包含会话、装备、建筑和设施入口。多个 Agent 同改这些文件容易覆盖校验顺序。 | 主 Agent 维护分发和绑定校验。业务 Agent 先在独立实现中提供窄接口并写用例。验证同一请求不会同时从本地和网络路径执行两次。 |
+| G1 | [旅行交接](../src/scene/scene_manager.cpp)先准备目标、接管控制、转移实体，成功后移除源角色并丢弃旧输入。目标使用默认落点。当前是单角色交接。 | 保留失败时的源会话和收件箱。注入目标忙、非法地址和过期输入，检查失败前后位置、物品实例编号及绑定。G3 多人登船不能循环调用单人迁移后直接宣布全船成功。 |
 | G1 至 G2 | [非地表实例](../ecs/world/cartesian_scene.cpp)仅处理受限连续移动与取消。只有太空允许纵向平移。[实例数据](../include/nautilus/scene_types.hpp)仅地表有专属载荷。当前网络另走 `send_cartesian`。 | G1 核对移动和重连。G2 先让室内服务有明确准入、交互命令、状态投影与恢复，再开放主城商店。G4 为挑战进度指定独立持久化位置。 |
-| 首个新资产命令前 | [增量捕获](../src/world_save.cpp)的 `save_delta` 依赖请求首字符和模拟事件文本前缀决定保存哪些记录。[写队列](../server/world_store.cpp)另行判定权限影响范围。新增请求若只补分发，可能得到回执却少存一侧状态。 | 主 Agent 先列出受影响的角色、实例和全局关系。为新命令显式传递变更范围，将增量写入与发布范围一起验证。测试写入后重启、重复交付、旧位置重放和无关实例持续发布。 |
-| G5 | [认领规则](../rules/game_rules.cpp)校验可认领条件、持有上限和搬家资格。[宿主认领](../src/game_host.cpp)更新产权和家园，达到条件时可能释放旧家园。没有购星款项结算。 | 购星单独规划付款、产权、家园选择与旧星处置。普通购买不得隐式转让旧星。模拟两个玩家同时购买、余额不足和提交失败。 |
+| 首个新资产命令前 | [增量捕获](../src/persistence/world_save.cpp)的 `save_delta` 依赖请求首字符和模拟事件文本前缀决定保存哪些记录。[写队列](../server/world_store.cpp)另行判定权限影响范围。新增请求若只补分发，可能得到回执却少存一侧状态。 | 主 Agent 先列出受影响的角色、实例和全局关系。为新命令显式传递变更范围，将增量写入与发布范围一起验证。测试写入后重启、重复交付、旧位置重放和无关实例持续发布。 |
+| G5 | [认领规则](../rules/game_rules.cpp)校验可认领条件、持有上限和搬家资格。[宿主认领](../src/host/game_host.cpp)更新产权和家园，达到条件时可能释放旧家园。没有购星款项结算。 | 购星单独规划付款、产权、家园选择与旧星处置。普通购买不得隐式转让旧星。模拟两个玩家同时购买、余额不足和提交失败。 |
 | G6 | [目录解析](../rules/home_catalog.cpp)限定生产配方单输入、单输出。[设施实现](../ecs/systems/facility_system.cpp)取首项并通过库存回调提交队列。 | 先保持现有限制。引入多原料或多产物时，同步更改解析、批量扣料、返还、领取和恢复校验。测试最后一项不足时前面各项也不变。 |
-| G7 以前 | [世界路由](../src/game_host.cpp)的 `destination` 区分星球自动分线和显式实例选择。[旅行规则](../rules/game_rules.cpp)校验地址与跨宇宙条件。星球归属和设施授权另有判断。 | 把到访、进入挑战、建设、取物、攻击分别授权。星图可选、已落地或属于同一组织均不能代替操作授权。 |
+| G7 以前 | [世界路由](../src/host/game_host.cpp)的 `destination` 区分星球自动分线和显式实例选择。[旅行规则](../rules/game_rules.cpp)校验地址与跨宇宙条件。星球归属和设施授权另有判断。 | 把到访、进入挑战、建设、取物、攻击分别授权。星图可选、已落地或属于同一组织均不能代替操作授权。 |
 
 ## 关键写入规则
 
@@ -80,7 +80,7 @@ flowchart TD
 
 [模拟时钟](../include/nautilus/core/timing.hpp)为 50 Hz，每步 20 ms。宿主调度轮次与实例实际完成的固定步可能不同。动作与碰撞以场景步为准。当前设施生产使用现实时间毫秒，不能换用帧数推算离线收益。世界事件拟由宿主提供统一时钟，开始、截止和结算回执一同保存。
 
-[世界存档](../src/world_save.cpp)当前严格检查 `schema_version=19`。新增持久字段需同时审查完整捕获、增量、SQLite 写入与加载、恢复验证和客户端投影。先在候选状态上校验，再发布。旧开发存档不自动迁移或删除。配置沿用带中文字段说明的 UTF-8 YAML，运行时不在固定步内重复解析。
+[世界存档](../src/persistence/world_save.cpp)当前严格检查 `schema_version=19`。新增持久字段需同时审查完整捕获、增量、SQLite 写入与加载、恢复验证和客户端投影。先在候选状态上校验，再发布。旧开发存档不自动迁移或删除。配置沿用带中文字段说明的 UTF-8 YAML，运行时不在固定步内重复解析。
 
 ## 阅读与执行
 

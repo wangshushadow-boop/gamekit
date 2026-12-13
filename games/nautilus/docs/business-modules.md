@@ -47,7 +47,7 @@
 | 编号与职责 | 依赖 | 负责及边界 | 现有入口与接入缺口 |
 | --- | --- | --- | --- |
 | M01 World 世界目录 | 无 | 宇宙、星球、场景定义、挂载关系、星图坐标和全局编号。产权判定归 M15 | 已有 [WorldDirectory](../include/nautilus/ecs/world/world_directory.hpp)、[GameRules::populate](../rules/game_rules.cpp)。需要补主城标识、星际入口和安全区配置 |
-| M02 Scene 场景 | M01 | 活动实例、驻留、分线、休眠、任务调度和交接。副本进度归 M13 | 已有 [SceneManager::transfer](../src/scene_manager.cpp) 与 [SceneComposer::compose](../src/scene_composer.cpp)。需要补目的落点、整组迁移与准入复核 |
+| M02 Scene 场景 | M01 | 活动实例、驻留、分线、休眠、任务调度和交接。副本进度归 M13 | 已有 [SceneManager::transfer](../src/scene/scene_manager.cpp) 与 [SceneComposer::compose](../src/scene/scene_composer.cpp)。需要补目的落点、整组迁移与准入复核 |
 | M03 Player 玩家与角色 | M01 | 玩家身份、角色所有关系、控制资格、基础数值、生命周期与重生。位置由 M02 管理，物品归 M06 | 已有 [CharacterDomain](../ecs/world/character_domain.cpp)、[ActorLifecycleSystem::respawn](../ecs/systems/actor_lifecycle_system.cpp)。需要明确重连、换角时控制代次和身份恢复顺序 |
 | M04 Movement 运动 | M02、M03 | 运动意图、位姿提交、地表与局部坐标约束、预测校正。不得裁决伤害 | 已有 [MovementSystem](../ecs/systems/movement_system.cpp)、[运动预测](../ecs/world/actor_prediction.cpp)。非地表运动仍在 CartesianScene 内，需按载具和室内需求扩展 |
 | M05 Combat 动作与战斗 | M03、M04 | 动作准入、能力、状态效果、命中和伤害计划。经角色端口提交数值变化，奖励由其他模块结算 | 已有 [ActionSystem](../ecs/systems/action_system.cpp)、[CombatSystem](../ecs/systems/combat_system.cpp)、[地表执行器](../src/surface/combat_executor.cpp)。太空和室内尚缺相应执行与投影 |
@@ -69,7 +69,7 @@
 
 | 编号与职责 | 依赖 | 负责及边界 | 现有入口与接入缺口 |
 | --- | --- | --- | --- |
-| M14 Society 社会关系 | M01、M03 | 公会、临时队伍、好友、屏蔽、外交、邮件投递与领取记录。附件通过宿主交付 | 已有 [GameHost::organization_action](../src/game_host.cpp) 和[组织规则](../include/nautilus/rules/organizations.hpp)。当前组织不开放解散和移交。临时队伍需独立实例，不能覆盖公会身份 |
+| M14 Society 社会关系 | M01、M03 | 公会、临时队伍、好友、屏蔽、外交、邮件投递与领取记录。附件通过宿主交付 | 已有 [GameHost::organization_action](../src/host/game_host.cpp) 和[组织规则](../include/nautilus/rules/organizations.hpp)。当前组织不开放解散和移交。临时队伍需独立实例，不能覆盖公会身份 |
 | M15 Territory 产权与保护 | M01、M14 | 产权变更规则、安全声明、宣战资格、公共据点争夺和报警条件。星球关系由 M01 存储，设施 ACL 由 M09 保存 | 已有 [认领、放弃与转让](../rules/game_rules.cpp)。购买结算、双向免战、警力和延迟响应待接入 |
 | M16 Civilization 文明 | M03、M10、M17 | 居民迁移、岗位、科技依赖与职业熟练度。以已结算产出为输入，提供下一周期可用劳动力和解锁结果 | 规划。可复用 [Population](../../../modules/world/population/README.md)、[Research](../../../modules/progression/research/README.md)、[Profession](../../../modules/progression/profession/README.md) |
 | M17 Environment 环境 | M01 | 气候、昼夜、暴露与生存需求变化。只提供环境读数与影响计划，不直接改角色资源或生产账 | 已有 [EnvironmentSystem](../include/nautilus/ecs/systems/environment_system.hpp)、[天气采样](../src/weather.cpp)。持续暴露、个人需求与离线影响待接入 |

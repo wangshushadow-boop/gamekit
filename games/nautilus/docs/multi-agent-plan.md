@@ -35,7 +35,7 @@
 | 负责人 | 可独立修改的范围 | 留给主 Agent 的接线 |
 | --- | --- | --- |
 | M01 | [目录](../include/nautilus/ecs/world/world_directory.hpp)、[世界规则](../rules/game_rules.cpp)、[宇宙配置](../templates/universe.yaml) | 世界全局类型、公共编号和目录保存 |
-| M02 | [实例管理](../src/scene_manager.cpp)、[装配](../src/scene_composer.cpp)、[非地表运行时](../ecs/world/cartesian_scene.cpp) | 宿主在线表、场景消息和客户端地址切换 |
+| M02 | [实例管理](../src/scene/scene_manager.cpp)、[装配](../src/scene/scene_composer.cpp)、[非地表运行时](../ecs/world/cartesian_scene.cpp) | 宿主在线表、场景消息和客户端地址切换 |
 | M03 | [角色域](../ecs/world/character_domain.cpp)、[生命周期](../ecs/systems/actor_lifecycle_system.cpp) | 控制权签发、跨场景迁移、通用角色快照字段 |
 | M04 | [运动系统](../ecs/systems/movement_system.cpp)、[运动策略](../ecs/systems/motion_policy.cpp)、[预测](../ecs/world/actor_prediction.cpp) | 固定步顺序、运动协议与引擎回放 |
 | M05 | [动作](../ecs/systems/action/)、[战斗](../ecs/systems/combat_system.cpp)、[能力](../ecs/systems/ability_system.cpp) | 全局阶段顺序、跨系统效果与动作回执 |
@@ -58,9 +58,9 @@
 ### 共享文件由主 Agent 串行维护
 
 - **装配和测试注册**包括 [CMakeLists.txt](../CMakeLists.txt)、[sources.cmake](../sources.cmake)、[场景测试数据](../tests/scenario.cmake)。每个子任务提交独立测试文件名、依赖目标和运行参数，主 Agent 统一注册。
-- **全局身份和调度**包括 [GameHost](../src/game_host.cpp)、[场景运行时](../include/nautilus/ecs/world/scene_runtime.hpp)、[场景类型](../include/nautilus/scene_types.hpp)、[地表组合](../ecs/world/surface_scene.cpp)、[驻留接口](../ecs/world/surface_residents.cpp)、[角色固定步](../ecs/systems/actor_simulation.cpp)及其共享头文件。
+- **全局身份和调度**包括 [GameHost](../src/host/game_host.cpp)、[场景运行时](../include/nautilus/ecs/world/scene_runtime.hpp)、[场景类型](../include/nautilus/scene_types.hpp)、[地表组合](../ecs/world/surface_scene.cpp)、[驻留接口](../ecs/world/surface_residents.cpp)、[角色固定步](../ecs/systems/actor_simulation.cpp)及其共享头文件。
 - **共享业务文件**包括 [home.cpp](../ecs/systems/home.cpp)、[WorldSystem](../include/nautilus/ecs/systems/world_system.hpp)、[家园目录](../rules/home_catalog.cpp)、[家园配方](../templates/home/catalog.yaml)、[world.yaml](../world.yaml)。例如 M08 新建采集实现后，由主 Agent 在同一批内移除原实现、修改调用方并核对符号唯一。
-- **接口和持久化**包括 [C ABI](../include/nautilus/nautilus_api.h)、[API 实现](../src/nautilus_api.cpp)、[消息分发](../src/scene_message.cpp)、[协议](../network/game.fbs)、[联机宿主](../server/server_host.cpp)、[世界保存](../src/world_save.cpp)、[场景保存](../src/save.cpp)和 [SQLite](../server/world_store.cpp)。新协议还要同步核对两个引擎的请求与投影。
+- **接口和持久化**包括 [C ABI](../include/nautilus/nautilus_api.h)、[API 实现](../src/nautilus_api.cpp)、[消息分发](../src/scene/scene_message.cpp)、[协议](../network/game.fbs)、[联机宿主](../server/server_host.cpp)、[世界保存](../src/persistence/world_save.cpp)、[场景保存](../src/persistence/save.cpp)和 [SQLite](../server/world_store.cpp)。新协议还要同步核对两个引擎的请求与投影。
 - 子任务确需改共享文件时，先写出所需字段、接口、错误结果与测试，由主 Agent 先提交契约或在指定时间将单个文件交给唯一负责人。同批不让两个 Agent 改同一文件。不得依靠合并时任选一份实现解决状态所有权冲突。
 
 ## 第一批如何执行
