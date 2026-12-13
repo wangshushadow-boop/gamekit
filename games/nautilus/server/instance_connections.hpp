@@ -6,6 +6,7 @@
 #include "scene_frames.hpp"
 
 namespace nautilus::lan {
+class LiveRules;
 struct StampedActionResult {
     uint64_t tick, actor;
     nautilus_action_result result;

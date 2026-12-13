@@ -151,7 +151,7 @@ int main(int argc,char** argv){
     const auto stopped=approach->snapshot().actors[0].p;
     const double initial_gap=angular(start.actors[0].p,start.actors[1].p)*cfg.radius-1.5;
     CHECK(angular(start.actors[0].p,stopped)*cfg.radius<=initial_gap+.011);
-    // 通过 F8 使用的调参接口扩大剑的范围，已在范围内的目标应直接进入出招准备。
+    // 通过宿主调参接口扩大剑的范围，已在范围内的目标应直接进入出招准备。
     approach.pause();
     for(int i=0;i<100&&approach->attack_state().stage!=NAUTILUS_ATTACK_IDLE;++i)step(approach);
     approach.apply_section("definitions.weapons[nautilus_sword].capabilities.attack.range_m","5",false);

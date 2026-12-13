@@ -1,5 +1,4 @@
 #include "../server/player_session.hpp"
-#include "../server/live_rules.hpp"
 #include "../server/scene_frames.hpp"
 #include <iostream>
 #include <cstdlib>
@@ -24,7 +23,6 @@ int main(int argc,char** argv){
     const std::filesystem::path root=argv[1];
     GameHost world(root);
     world.bootstrap_world(42,22,1);
-    lan::LiveRules rules(world,root,root/world_config_path);
     lan::PlayerSession peer;
     CHECK(peer.join(world,true,std::string(64,'d')));
     auto original=peer.binding;
@@ -47,7 +45,7 @@ int main(int argc,char** argv){
             buf.CreateVector(axes),buf.CreateVector(args)).Union());
         auto* packet=net::read({buf.GetBufferPointer(),buf.GetSize()});
         CHECK(packet);
-        return peer.receive(world,rules,*packet->body_as_Command(),fast);
+        return peer.receive(world,*packet->body_as_Command(),fast);
     };
     CHECK(send(Op::A,1,{},0,true));
     CHECK(!aim().accepted&&!aim().rejected);

@@ -1,5 +1,4 @@
 #include "player_session.hpp"
-#include "live_rules.hpp"
 #include "protocol.hpp"
 #include <openssl/sha.h>
 #include <array>
@@ -42,7 +41,7 @@ std::optional<InstanceAddress> PlayerSession::travel_target(const GameHost& worl
     return world.destination(args->Get(0),args->Get(1),args->Get(2),binding.player_id);
 }
 
-bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command& cmd,bool fast){
+bool PlayerSession::receive(GameHost& world,const net::Command& cmd,bool fast){
     asset_committed=false;
     simulation_assets_committed=false;
     const auto seq=cmd.sequence();
@@ -61,7 +60,6 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
     const size_t n=args?args->size():0;
     if(n>8 || (axes?axes->size():0)!=(vector_op?6u:0u))return false;
     if(axes)for(double v:*axes)if(!std::isfinite(v))return false;
-    if(kind!=net::Operation::T && (cmd.rule_path()||cmd.rule_data()))return false;
     auto arg=[&](unsigned i){return args->Get(i);};
     if(const auto serial=cmd.asset_serial()){
         const auto decoded=decode_asset(cmd);
@@ -93,20 +91,6 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
             if(binding.address!=next->address){++epoch;applied=motion_seq=aim_received=0;}
             binding=*next;
             result=NAUTILUS_OK;
-        }
-        return true;
-    }
-    if(kind==net::Operation::T){
-        if(n || !cmd.rule_path() || !cmd.rule_data())return false;
-        tuning_ack=seq;
-        tuning_reply=true;
-        tuning_error.clear();
-        if(!owner)tuning_error="只有宿主管理员可以修改联机规则";
-        else if(tuning_ack<=reliable_seq)tuning_error="调参请求已过期";
-        else{
-            reliable_seq=tuning_ack;
-            try{rules.apply(cmd.rule_path()->str(),cmd.rule_data()->str());}
-            catch(const std::exception& e){tuning_error=e.what();}
         }
         return true;
     }

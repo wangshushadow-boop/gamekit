@@ -5,10 +5,8 @@
 #include <yaml-cpp/yaml.h>
 #include <cstdlib>
 #include <fstream>
-#include <iomanip>
 #include <map>
 #include <set>
-#include <sstream>
 
 namespace nautilus::lan {
 inline std::string hex_text(std::string_view text){
@@ -32,72 +30,58 @@ class LiveRules {
     } staging_;
     GameHost& world_;
     std::set<std::string> native_;
-    const std::set<std::string> presentation_{"input_behavior.yaml","input_defaults.yaml","movement_visual.yaml",
-        "combat_feedback.yaml","render_performance.yaml","config/presentation.yaml"};
     std::map<std::string,std::pair<uint64_t,std::string>> changes_;
 public:
     uint64_t revision=1;
     InterestRules interest;
     LiveRules(GameHost& world,const std::filesystem::path& data,const std::filesystem::path& active)
         :world_(world),interest(load_interest_rules(data)){
+        size_t total=0;
+        auto baseline=[&](const std::string& name,const std::filesystem::path& path){
+            std::ifstream in(path,std::ios::binary);
+            if(!in)throw std::runtime_error("无法读取配置："+name);
+            std::string raw{std::istreambuf_iterator<char>(in),{}};
+            total+=raw.size();
+            if(raw.empty()||raw.size()>96*1024||total>320*1024||changes_.contains(name))
+                throw std::runtime_error("配置为空、超出快照预算或名称重复："+name);
+            changes_[name]={1,hex_text(raw)};
+        };
+        // 只分发根工程装配的客户端配置，不解析引擎私有字段。
+        for(const auto& entry:std::filesystem::recursive_directory_iterator(data/"client")){
+            if(!entry.is_regular_file()||entry.path().extension()!=".yaml")continue;
+            baseline(entry.path().lexically_relative(data/"client").generic_string(),entry.path());
+        }
+        baseline("config/input.yaml",data/"config/input.yaml");
+        baseline("config/presentation.yaml",data/"config/presentation.yaml");
         for(const auto& entry:std::filesystem::recursive_directory_iterator(data/"config")){
             if(!entry.is_regular_file()||entry.path().extension()!=".yaml")continue;
             const auto name=entry.path().lexically_relative(data).generic_string();
-            // 客户端配置不参与原生规则加载或初始同步。
+            // 表现配置单独同步，不参与原生规则加载。
             if(name=="config/input.yaml"||name=="config/presentation.yaml")continue;
             config_category(name);
             const auto target=staging_.path/name;
             std::filesystem::create_directories(target.parent_path());
-            std::filesystem::copy_file(entry.path(),target);
+            // 存档可能带有与客户端随包模板不同的基线。
+            std::filesystem::copy_file(name==world_config_path?active:entry.path(),target);
             native_.insert(name);
-        }
-        // 存档可能带有与客户端随包模板不同的基线。
-        for(const auto& name:native_){
-            if(name==world_config_path)std::filesystem::copy_file(active,staging_.path/name,std::filesystem::copy_options::overwrite_existing);
-            std::ifstream in(staging_.path/name,std::ios::binary);
-            std::string raw{std::istreambuf_iterator<char>(in),{}};
-            changes_[name]={1,hex_text(raw)};
+            baseline(name,target);
         }
     }
     const std::filesystem::path& data_root()const { return staging_.path; }
     template<class F> void updates(uint64_t since,F write)const{
         for(const auto& [name,item]:changes_)if(item.first>since)write(name,item.second);
     }
-    void apply(const std::string& request,std::string hex){
-        const auto separator=request.find('#');
-        const auto name=request.substr(0,separator);
-        if((!native_.contains(name)&&!presentation_.contains(name))||
-            hex.size()%2||hex.size()>196608)throw std::runtime_error("无效的配置文件请求");
-        std::string raw;
-        auto digit=[](char c)->int{
-            if(c>='0'&&c<='9')return c-'0';
-            if(c>='a'&&c<='f')return c-'a'+10;
-            throw std::runtime_error("配置编码无效");
-        };
-        for(size_t i=0;i<hex.size();i+=2)raw+=char(digit(hex[i])*16+digit(hex[i+1]));
-        if(raw.find('\0')!=std::string::npos)throw std::runtime_error("配置含无效字符");
-        // 单个普通标量只需上传节点和值，使用原始字节位置替换，注释、顺序和其他字段不变。
-        if(separator!=std::string::npos){
-            if(!native_.contains(name)||raw.empty()||raw.find_first_of("\r\n#")!=std::string::npos)
-                throw std::runtime_error("只允许更新业务配置标量");
-            std::ifstream in(staging_.path/name,std::ios::binary);
-            std::string source{std::istreambuf_iterator<char>(in),{}};
-            const auto field=request.substr(separator+1);
-            const auto previous=section(YAML::Load(source),field);
-            const auto value=YAML::LoadAll(raw);
-            if(!previous.IsScalar()||previous.Tag()!="?"||value.size()!=1||!value[0].IsScalar()||
-               value[0].Scalar()!=raw||value[0].Tag()!="?")throw std::runtime_error("配置标量格式无效");
-            const auto start=static_cast<size_t>(previous.Mark().pos);
-            if(source.compare(start,previous.Scalar().size(),previous.Scalar())!=0)
-                throw std::runtime_error("无法定位标量原文");
-            source.replace(start,previous.Scalar().size(),raw);
-            if(!section(YAML::Load(source),field).IsScalar())throw std::runtime_error("标量类型无效");
-            raw=std::move(source);
-            hex=hex_text(raw);
-        }
-        if(presentation_.contains(name)){
+    void apply(const std::string& name,const std::string& raw,bool validate_only=false){
+        if(!changes_.contains(name)||raw.empty()||raw.size()>96*1024||raw.find('\0')!=std::string::npos)
+            throw std::runtime_error("无效的配置文件请求");
+        auto hex=hex_text(raw);
+        // 给场景、玩家和动作快照预留空间，避免合法的单文件更新累积后无法发送首包。
+        size_t total=hex.size();
+        for(const auto& [key,entry]:changes_)if(key!=name)total+=entry.second.size();
+        if(total>640*1024)throw std::runtime_error("配置总量超出联机快照预算");
+        if(!native_.contains(name)){
             const auto docs=YAML::LoadAll(raw);
-            if(docs.size()!=1)throw std::runtime_error("需要一份表现配置文档");
+            if(docs.size()!=1||!docs[0].IsMap())throw std::runtime_error("需要一份表现配置文档");
             if(name=="config/presentation.yaml"){
                 const auto& doc=docs.front();
                 if(!doc.IsMap()||doc.size()!=4||doc["schema_version"].as<unsigned>()!=1||
@@ -121,12 +105,16 @@ public:
                 if(!out)throw std::runtime_error("无法暂存配置");
                 // 网络预算和模拟调度共用 runtime.yaml，二者都通过检查后再发布。
                 const auto proposed=name=="config/runtime.yaml"?load_interest_rules(staging_.path):interest;
-                world_.apply_rules(staging_.path,name,false);
+                world_.apply_rules(staging_.path,name,validate_only);
+                if(validate_only){
+                    std::filesystem::rename(backup,target);
+                    return;
+                }
                 interest=proposed;
             }catch(...){std::filesystem::rename(backup,target);throw;}
             std::filesystem::remove(backup);
         }
-        changes_[name]={++revision,std::move(hex)};
+        if(!validate_only)changes_[name]={++revision,std::move(hex)};
     }
 };
 }

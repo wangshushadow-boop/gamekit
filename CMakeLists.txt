@@ -145,6 +145,14 @@ endif()
 
 if(GAMEKIT_BUILD_GAMES)
     add_subdirectory(games/nautilus)
+    # 联机首包所需的客户端默认值由根工程装配，业务层不依赖具体引擎的源码目录。
+    set(client_data "${CMAKE_CURRENT_BINARY_DIR}/games/nautilus/data/client")
+    set(godot_config "engines/godot/nautilus")
+    configure_file("${godot_config}/input_defaults.yaml" "${client_data}/input_defaults.yaml" COPYONLY)
+    foreach(file input_behavior combat_feedback movement_visual render_performance)
+        configure_file("${godot_config}/project/${file}.yaml" "${client_data}/${file}.yaml" COPYONLY)
+    endforeach()
+    configure_file("engines/threejs/nautilus/config/camera.yaml" "${client_data}/threejs/camera.yaml" COPYONLY)
 endif()
 
 # Godot 是可选原生客户端，默认构建和 Web 构建不受影响。

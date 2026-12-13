@@ -51,8 +51,18 @@ void write_session(Projection& out,const InstanceConnection& p,const GameHost& u
     out.field("asset_seq",receipt?receipt->serial:0);out.field("asset_result",receipt?receipt->result:0);out.field("asset_tick",receipt?receipt->tick:0);
 }
 
+void write_rules(Projection& out,InstanceConnection& peer,const LiveRules& live){
+    out.field("rules_revision",live.revision);
+    if(peer.rules_sent==live.revision)return;
+    out.map("live_rules",[&]{
+        live.updates(peer.rules_sent,[&](const auto& name,const auto& hex){out.field(name.c_str(),hex);});
+    });
+    peer.rules_sent=live.revision;
+}
+
 // 非球面空间共享一套局部坐标投影，角色编号、位置和确认序号都来自本实例已执行的固定步。
-void send_cartesian(const GameHost& world,const SceneRuntime& scene,const std::vector<InstanceConnection*>& peers,const InterestRules& rules){
+void send_cartesian(const GameHost& world,const SceneRuntime& scene,const std::vector<InstanceConnection*>& peers,const LiveRules& live){
+    const auto& rules=live.interest;
     struct Row {uint64_t id; CartesianPose pose;};
     std::unordered_map<EntityId,CartesianPose> online;
     for(const auto* peer:peers){
@@ -78,6 +88,7 @@ void send_cartesian(const GameHost& world,const SceneRuntime& scene,const std::v
         Projection out;
         out.map([&]{
             write_session(out,p,world);
+            write_rules(out,p,live);
             out.field("self",self);
             out.field("seat",p.player.owner?1:2);
             out.field("tick",scene.tick());
@@ -145,14 +156,11 @@ void send_frame(SurfaceScene& g,const std::vector<InstanceConnection*>& peers,co
             write_session(out,p,universe);
             const auto aim=g.aim_receipt(p.player.binding.session);
             out.field("aim_ack",aim.accepted);out.field("aim_rejected",aim.rejected);out.field("aim_error",aim.error);
-            out.field("rules_revision",live.revision);
-            if(p.rules_sent!=live.revision||p.player.tuning_reply){
+            if(p.rules_sent!=live.revision){
                 const auto& cfg=g.movement_config();
                 out.array("movement_config",[&]{out.value(cfg.sprint_speed);out.value(cfg.crouch_speed);out.value(cfg.player_radius_m);});
-                out.map("live_rules",[&]{live.updates(p.rules_sent,[&](auto& name,auto& hex){out.field(name.c_str(),hex);});});
-                out.field("tuning_ack",p.player.tuning_ack);out.field("tuning_error",hex_text(p.player.tuning_error));
-                p.rules_sent=live.revision;p.player.tuning_reply=false;
             }
+            write_rules(out,p,live);
             out.field("action_results_dropped",p.feedback_dropped);
             out.rows("action_results",p.pending_actions,[&](const auto& entry){
                 const auto& a=entry.result;out.row(entry.tick,entry.actor,a.command,a.decision,a.phase,a.target,a.serial);
@@ -209,7 +217,7 @@ void publish_instance(GameHost& world,uint64_t id,const std::vector<InstanceConn
     const auto& scene=world.instance_view(id);
     const bool due=scene.tick()%2==0||std::any_of(peers.begin(),peers.end(),[](auto* p){return p->needs_map;});
     if(scene.kind()!=SceneKind::surface){
-        if(ready&&due)send_cartesian(world,scene,peers,rules.interest);
+        if(ready&&due)send_cartesian(world,scene,peers,rules);
         return;
     }
     auto& surface=world.surface_scene(id);

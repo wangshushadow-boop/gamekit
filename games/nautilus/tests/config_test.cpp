@@ -4,6 +4,7 @@
 #endif
 #include <cstdlib>
 #include <iostream>
+#include <fstream>
 
 using namespace nautilus;
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<'\n';std::exit(1);}}while(false)
@@ -61,14 +62,24 @@ int main(int argc,char** argv){
     // 不需要传输层即可验证服务端暂存、校验、版本发布和失败回滚。
     auto authority=GameHost::create_local(root,42,2,2,0,true);
     lan::LiveRules rules(*authority,root,root/world_config_path);
-    rules.apply("config/runtime.yaml#interest.near_m",lan::hex_text("31"));
+    auto change=[&](const std::string& file,const std::string& field,const std::string& value,bool validate=false){
+        std::ifstream in(rules.data_root()/file);
+        std::string source{std::istreambuf_iterator<char>(in),{}};
+        const auto node=section(YAML::Load(source),field);
+        source.replace(node.Mark().pos,node.Scalar().size(),value);
+        rules.apply(file,source,validate);
+    };
+    change("config/runtime.yaml","interest.near_m","31",true);
+    CHECK(rules.revision==1&&rules.interest.near_m!=31);
+    rejects([&]{rules.apply("../config/runtime.yaml","x");});
+    change("config/runtime.yaml","interest.near_m","31");
     CHECK(rules.interest.near_m==31&&rules.revision==2);
-    rejects([&]{rules.apply("config/runtime.yaml#interest.near_m",lan::hex_text("800"));});
+    rejects([&]{change("config/runtime.yaml","interest.near_m","800");});
     CHECK(rules.interest.near_m==31&&rules.revision==2);
     CHECK(load_section(rules.data_root(),"runtime.interest.near_m").as<double>()==31);
-    rules.apply("config/motion.yaml#movement.sprint_speed",lan::hex_text("6.5"));
+    change("config/motion.yaml","movement.sprint_speed","6.5");
     CHECK(authority->local_surface().movement_config().sprint_speed==6.5);
-    rejects([&]{rules.apply("config/motion.yaml#movement.sprint_speed",lan::hex_text("-1"));});
+    rejects([&]{change("config/motion.yaml","movement.sprint_speed","-1");});
     CHECK(rules.revision==3&&authority->local_surface().movement_config().sprint_speed==6.5);
     unsigned changed=0;
     rules.updates(2,[&](const auto& name,const auto& hex){
@@ -78,10 +89,10 @@ int main(int argc,char** argv){
     CHECK(changed==1);
     // 服务端以原始文件为基准下发规则，抽象父模板更新必须重算所有后代。
     const auto path="config/definitions/actors/monsters.yaml";
-    rules.apply(std::string(path)+"#definitions[wildlife_base].attributes.max_health",lan::hex_text("25"));
+    change(path,"definitions[wildlife_base].attributes.max_health","25");
     CHECK(rules.revision==4);
     CHECK(load_section(rules.data_root(),"progression.character[nautilus_rabbit].attributes.max_health").as<int>()==25);
-    rejects([&]{rules.apply(std::string(path)+"#definitions[wildlife_base].attributes.max_health",lan::hex_text("-1"));});
+    rejects([&]{change(path,"definitions[wildlife_base].attributes.max_health","-1");});
     CHECK(rules.revision==4);
     CHECK(load_section(rules.data_root(),"progression.character[nautilus_beast].attributes.max_health").as<int>()==25);
 #endif

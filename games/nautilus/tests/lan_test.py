@@ -125,31 +125,41 @@ def mixed_transport(port, codes):
 
 
 def live_tuning(port, codes):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/config-editor"))
+    from session import Session, Conflict
+    admin = Session(port)
     owner, guest = Client(port, codes[0]), Client(port, codes[1])
     try:
         initial = owner.read()["live_rules"]
         assert guest.read()["live_rules"] == initial
-        guest.send("T 1 config/battle.yaml 30")
-        denied = guest.read(lambda d: d.get("tuning_ack") == 1)
-        assert denied["tuning_error"] and not denied["live_rules"]
-        def change(file, key, value, seq):
+        revision, sources = admin.snapshot()
+        assert {k: v.encode().hex() for k, v in sources.items()} == initial
+        assert len(initial) == 40
+        def change(file, key, value):
             original = bytes.fromhex(initial[file]).decode()
             raw = re.sub(r"(?m)^( *" + key + r": *)[^ #\r\n]+", lambda m: m[1] + value, original)
             assert raw != original
-            data = raw.encode().hex()
-            owner.send(f"T {seq} {file} {data}")
-            return data, owner.read(lambda d: d.get("tuning_ack") == seq)
+            return raw
 
         changes = {}
-        for seq, (file, key, value) in enumerate([
+        for file, key, value in [
             ("config/battle.yaml", "step_dodge_distance_m", "5.125"),
             ("config/behavior.yaml", "alert_range_m", "12.125"),
-        ], 1):
-            changes[file], accepted = change(file, key, value, seq)
-            assert not accepted["tuning_error"] and accepted["live_rules"] == {file: changes[file]}
+        ]:
+            source = change(file, key, value)
+            assert admin.submit(file, source, revision, validate=True) == revision
+            revision = admin.submit(file, source, revision)
+            changes[file] = source.encode().hex()
+            accepted = owner.read(lambda d: file in d.get("live_rules", {}))
+            assert accepted["live_rules"] == {file: changes[file]}
             assert guest.read(lambda d: "live_rules" in d)["live_rules"] == accepted["live_rules"]
-        _, rejected = change("config/battle.yaml", "step_dodge_distance_m", "-1", 3)
-        assert rejected["tuning_error"] and not rejected["live_rules"]
+        for expected, error in [(revision - 1, Conflict), (revision, ValueError)]:
+            try:
+                admin.submit("config/battle.yaml", change("config/battle.yaml", "step_dodge_distance_m", "-1"), expected)
+            except error:
+                assert admin.snapshot()[0] == revision
+            else:
+                raise AssertionError("非法或过期管理请求被接受")
         # 只修改服务端闪避策略，两名玩家使用新版本的完整角色状态，不再依赖旧准入预览表。
         previous_revision = owner.read()["rules_revision"]
         file = "config/battle.yaml"
@@ -159,20 +169,26 @@ def live_tuning(port, codes):
         updated = before + "\n    evade:" + evade.replace("required_tags: [alive, stable]", "required_tags: [alive, airborne]", 1) + "\n    weapon_switch:" + next_group
         assert updated != policy
         changes[file] = updated.encode().hex()
-        owner.send(f"T 4 {file} {changes[file]}")
-        accepted = owner.read(lambda d: d.get("tuning_ack") == 4)
+        revision = admin.submit(file, updated, revision)
+        accepted = owner.read(lambda d: file in d.get("live_rules", {}))
         updated_guest = guest.read(lambda d: file in d.get("live_rules", {}))
-        assert not accepted["tuning_error"]
         assert accepted["rules_revision"] == updated_guest["rules_revision"] > previous_revision
         # 父模板只提交一个字段。已连接玩家及迟加入玩家都收到修改后的完整源文档。
         file = "config/definitions/actors/monsters.yaml"
-        change_key = file + "#definitions[wildlife_base].attributes.max_health"
-        owner.send(f"T 5 {change_key} {b'19'.hex()}")
-        accepted = owner.read(lambda d: d.get("tuning_ack") == 5)
-        assert not accepted["tuning_error"]
+        revision = admin.submit(file, change(file, "max_health", "19"), revision)
+        accepted = owner.read(lambda d: file in d.get("live_rules", {}))
         changes[file] = accepted["live_rules"][file]
         assert "max_health: 19" in bytes.fromhex(changes[file]).decode()
         assert guest.read(lambda d: file in d.get("live_rules", {}))["live_rules"] == {file: changes[file]}
+        # 两个引擎各消费自己的配置。客户端无需发起调参请求即可接收新版本。
+        for file, old, new in [("threejs/camera.yaml", '"zoom_speed": 0.001', '"zoom_speed": 0.002'),
+                               ("input_behavior.yaml", '"lock_range_m": 18.0', '"lock_range_m": 17.0')]:
+            raw = sources[file].replace(old, new, 1)
+            assert raw != sources[file]
+            revision = admin.submit(file, raw, revision)
+            changes[file] = raw.encode().hex()
+            for peer in (owner, guest):
+                assert peer.read(lambda d: file in d.get("live_rules", {}))["live_rules"] == {file: changes[file]}
         for peer in (owner, guest):
             peer.send("I 6 0 0 0 0 0 -1 0 21 0")
             frame = peer.read(lambda d: d["reliable_ack"] >= 6 and d["ack"] >= 6)
@@ -191,7 +207,7 @@ def live_tuning(port, codes):
 def projection(data):
     with tempfile.TemporaryDirectory() as tmp:
         fixture = Path(tmp) / "data"
-        shutil.copytree(Path(data) / "config", fixture / "config")
+        shutil.copytree(data, fixture)
         catalog = fixture / "config/definitions/buildings/buildings.yaml"
         catalog.write_text(catalog.read_text(encoding="utf-8").replace("id: 3 #", "id: 42 #"), encoding="utf-8")
         visuals = fixture / "config/presentation.yaml"
@@ -371,6 +387,7 @@ def travel_roundtrip(data, save):
             a.send(f"V 4 {universe} 0 {space}")
             away = a.read(lambda f: f["epoch"] == 2)
             assert away["instance_id"] == space and away["self"] == first["self"]
+            assert away["live_rules"] == first["live_rules"]
             b.read(lambda f: f["online_count"] == 1)
             b.send("I 1 1 0 0 0 0 0 0 0 0")
             b.read(lambda f: f["ack"] == 1)
@@ -381,7 +398,8 @@ def travel_roundtrip(data, save):
             assert replay["asset_reply_result"] == 0 and replay["asset_seq"] == 2
             a.close()
             a = Client(port, codes[0])
-            assert a.read()["instance_id"] == space
+            rejoined = a.read()
+            assert rejoined["instance_id"] == space and rejoined["live_rules"] == first["live_rules"]
             a.send(f"V 1 {universe} {home} 0")
             back = a.read(lambda f: f["epoch"] == 2 and f["online_count"] == 2)
             assert assets(back) == expected[0]

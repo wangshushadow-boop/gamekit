@@ -26,7 +26,7 @@ threading.Thread(target=loop.run_forever,daemon=True).start()
 
 def encode(kind, body):
     p = Packet.PacketT()
-    p.version, p.bodyType, p.body = 5, kind, body
+    p.version, p.bodyType, p.body = 6, kind, body
     builder = flatbuffers.Builder(256)
     builder.Finish(p.Pack(builder),file_identifier=b"NAUT")
     return bytes(builder.Output())
@@ -109,16 +109,10 @@ class Peer:
         if kind in ("I","A"):
             cmd.axes=list(map(float,args[:6]))
             args=args[6:]
-        if kind=="T":cmd.rulePath,cmd.ruleData=args
-        else:cmd.arguments=list(map(int,args))
+        cmd.arguments=list(map(int,args))
         data=encode(Payload.Payload.Command,cmd)
         channel=self.motion if fast else self.control
-        if len(data)<=8192:channel.send(data)
-        else:
-            for offset in range(0,len(data),8192):
-                part=Fragment.FragmentT()
-                part.total,part.offset,part.bytes=len(data),offset,data[offset:offset+8192]
-                channel.send(encode(Payload.Payload.Fragment,part))
+        channel.send(data)
 
     async def shutdown(self):
         await self.pc.close()

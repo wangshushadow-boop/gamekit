@@ -29,7 +29,5 @@ struct RtcWire {
     std::shared_ptr<rtc::DataChannel> control,motion;
     std::string ticket,credential;
     bool answered=false;
-    std::vector<uint8_t> fragments;
-    uint32_t fragment_total=0;
 };
 }
