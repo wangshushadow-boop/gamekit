@@ -1,5 +1,7 @@
 # 原生、Godot 与 WASM 统一使用此业务源文件清单，避免漏编或重复维护。
 set(NAUTILUS_SOURCES
+    src/business/simulation/world_directory/world_directory.cpp
+
     ecs/components/actor_runtime.cpp
     ecs/components/state_controller.cpp
 

@@ -70,7 +70,7 @@ class WorldSavesTest(unittest.TestCase):
                 PRAGMA user_version=3;
                 CREATE TABLE metadata(key TEXT PRIMARY KEY,body TEXT);
                 CREATE TABLE records(kind TEXT,id INTEGER);
-                INSERT INTO metadata VALUES ('schema_version','22'),('tick','7'),
+                INSERT INTO metadata VALUES ('schema_version','23'),('tick','7'),
                     ('world_id','0123456789abcdef0123456789abcdef'),
                     ('universes','[{universe_id: 1, seed: 0}]'),('players','secret');
                 INSERT INTO records VALUES ('characters',5),('characters',11);

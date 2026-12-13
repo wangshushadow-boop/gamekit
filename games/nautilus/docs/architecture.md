@@ -377,7 +377,7 @@ flowchart TD
 
 ## 身份、驻留与旅行
 
-[世界目录](../include/nautilus/ecs/world/world_directory.hpp)把对象与关系分开记录。`player_id` 标识玩家，`character_id` 标识持久角色，`EntityId` 标识运行实体。角色归谁、由谁控制、驻留在哪里分别判断。星球的所有者、玩家家园和星球在星图上的位置也各有独立记录。
+[世界目录](../include/nautilus/business/simulation/world_directory.hpp)把对象与关系分开记录。`player_id` 标识玩家，`character_id` 标识持久角色，`EntityId` 标识运行实体。角色归谁、由谁控制、驻留在哪里分别判断。星球的所有者、玩家家园和星球在星图上的位置也各有独立记录。
 
 场景定义描述空间类型，一份定义可按规则创建多个实例。实例挂载到宇宙，地表还要关联星球。[实例地址](../include/nautilus/scene_types.hpp)由宇宙编号和实例编号组成。星图坐标、地表球面位姿和其他场景的局部米制位姿分开使用。公共地表可以分线，可认领星球只挂载一份持久地表。
 
@@ -492,7 +492,7 @@ flowchart TD
 
 - **完整保存**　`GameHost::save` 要求所有实例空闲。`checkpoint` 允许标出忙碌实例和驻留角色，由存储层保留这些对象上一次已提交的记录。
 - **增量保存**　`save_delta` 按变更范围捕获数据，必须合入已有基线。完整存档和增量都保留最大绑定代次 `binding_generation`，事务记录带写入范围。
-- **恢复**　[服务端启动](../server/main.cpp)时从数据库组装完整文档，交给 [GameHost::restore](../src/persistence/world_save.cpp) 校验候选世界。严格检查 `schema_version=22`、对象引用、归属和编号，再启用新宿主。重建回执索引时不重放资产效果。重启后从已保存的最大代次继续分配。旧存档不自动迁移或删除。
+- **恢复**　[服务端启动](../server/main.cpp)时从数据库组装完整文档，交给 [GameHost::restore](../src/persistence/world_save.cpp) 校验候选世界。严格检查 `schema_version=23`、对象引用、归属和编号，再启用新宿主。重建回执索引时不重放资产效果。重启后从已保存的最大代次继续分配。旧存档不自动迁移或删除。
 
 ## 客户端同步与预测
 

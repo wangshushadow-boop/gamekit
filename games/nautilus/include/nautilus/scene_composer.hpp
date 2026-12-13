@@ -1,6 +1,6 @@
 #pragma once
 #include "nautilus/ecs/world/surface_scene.hpp"
-#include "nautilus/ecs/world/world_directory.hpp"
+#include "nautilus/business/simulation/world_directory.hpp"
 namespace nautilus {
 struct ConfigChange;
 using ActiveScenes=std::map<uint64_t,std::unique_ptr<SceneRuntime>>;

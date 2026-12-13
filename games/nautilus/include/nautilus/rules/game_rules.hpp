@@ -1,5 +1,5 @@
 #pragma once
-#include "nautilus/ecs/world/world_directory.hpp"
+#include "nautilus/business/simulation/world_directory.hpp"
 #include "nautilus/planet.hpp"
 #include <filesystem>
 namespace nautilus {

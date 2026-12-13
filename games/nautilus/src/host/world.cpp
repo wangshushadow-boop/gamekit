@@ -81,18 +81,11 @@ bool GameHost::place_planet(uint64_t planet,PlanetPlacement at){
 }
 bool GameHost::unplace_planet(uint64_t planet){return directory_.unplace_planet(planet);}
 bool GameHost::mount_instance(uint64_t scene,InstanceMount mount){
-    if(!directory_.mount(scene,mount))return false;
-    try{
-        const auto& record=directory_.instances().at(scene);
+    return directory_.mount(scene,mount,[&]{
         const InstanceAddress address{mount.universe_id,scene};
-        if(!scenes_.valid_mount(address)){
-            directory_.unmount(scene);return false;
-        }
-        if(record.activity==InstanceActivity::always&&!activate_instance(address)){
-            directory_.unmount(scene);return false;
-        }
-    }catch(...){directory_.unmount(scene);throw;}
-    return true;
+        return scenes_.valid_mount(address)&&
+            (directory_.instances().at(scene).activity!=InstanceActivity::always||activate_instance(address));
+    });
 }
 bool GameHost::unmount_instance(uint64_t id){
     if(!directory_.mounts().contains(id))return false;

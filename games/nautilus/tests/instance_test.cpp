@@ -152,7 +152,16 @@ int main(int argc,char** argv){
     CHECK(world.deactivate_instance(400));
     CHECK(!world.destroy_drop(drop,{1,200}));
     CHECK(!world.destroy_drop(avatar,{1,200}));
+    const auto route=world.directory().lookup_destination(1,0,501);
+    CHECK(route&&route->galaxy.id==1&&route->galaxy.black_hole_id==1&&route->planet_id==8);
+    CHECK(route->placement&&route->placement->x==2000);
     auto restored=GameHost::restore(argv[1],world.save());
+    CHECK(restored->directory().lookup_destination(1,0,501)==route);
+    for(auto field:{"galaxy_id","black_hole_id"}){
+        auto invalid=YAML::Load(world.save());
+        invalid["universes"][0][field]=0;
+        try{GameHost::restore(argv[1],YAML::Dump(invalid));CHECK(false);}catch(const std::exception&){}
+    }
     CHECK(restored->drop(drop)&&restored->drop(drop)->definition=="nautilus_wood");
     CHECK(restored->entity(drop)==(EntityRecord{EntityKind::drop,400}));
     CHECK(restored->character_entity(20)==avatar);

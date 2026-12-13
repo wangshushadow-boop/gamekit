@@ -410,11 +410,14 @@ std::string GameHost::save()const{
 }
 std::string GameHost::checkpoint()const{
     // 记录独立实体与显式关系，不需要任何初始玩家、星球或活动场景。
-    Node n;n["schema_version"]=22;n["tick"]=tick_;n["binding_generation"]=generation_;n["world_id"]=world_identity_;n["next_item_id"]=item_ids_->next();
+    Node n;n["schema_version"]=23;n["directory_revision"]=directory_.revision();n["tick"]=tick_;n["binding_generation"]=generation_;n["world_id"]=world_identity_;n["next_item_id"]=item_ids_->next();
     n["next_entity_id"]=entities_->next();n["drops"]=encode_drops(*this,drops_);
     auto universes=sequence();
     for(const auto& [id,v]:directory_.universes()){
-        Node row;row["universe_id"]=id;row["seed"]=v.seed;universes.push_back(row);
+        Node row;row["universe_id"]=id;row["seed"]=v.seed;
+        row["galaxy_id"]=v.galaxy.id;row["black_hole_id"]=v.galaxy.black_hole_id;
+        row["x"]=v.galaxy.x;row["y"]=v.galaxy.y;row["z"]=v.galaxy.z;
+        universes.push_back(row);
     }
     n["universes"]=universes;
     auto planets=sequence();
@@ -485,8 +488,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     // 候选宿主完成全部记录、资产与关系校验后才由调用方发布。
     require(!text.empty());
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
-    keys(n,{"schema_version","tick","binding_generation","world_id","next_item_id","next_entity_id","drops","universes","planets","scene_definitions","instances","players","characters","relationships","asset_transactions","organizations","organization_members","organization_invites"},{"local_selection"});
-    require(integer(n["schema_version"])==22);
+    keys(n,{"schema_version","directory_revision","tick","binding_generation","world_id","next_item_id","next_entity_id","drops","universes","planets","scene_definitions","instances","players","characters","relationships","asset_transactions","organizations","organization_members","organization_invites"},{"local_selection"});
+    require(integer(n["schema_version"])==23);
     const auto next_item=integer(n["next_item_id"],gamekit::inventory::ItemIdSequence::limit+1);
     const auto next_entity=integer(n["next_entity_id"],EntityRegistry::limit+1);require(next_entity);
     auto next=std::make_unique<GameHost>(root,next_item,next_entity);
@@ -499,8 +502,10 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     next->world_identity_=n["world_id"].as<std::string>();require(next->world_identity_.size()==32&&next->world_identity_.find_first_not_of("0123456789abcdef")==std::string::npos);
     auto rows=[&](const Node& parent,const char* name){const auto list=parent[name];require(list.IsSequence());return list;};
     for(const auto& row:rows(n,"universes")){
-        keys(row,{"universe_id","seed"});
-        require(next->create_universe(integer(row["universe_id"]),integer(row["seed"])));
+        keys(row,{"universe_id","seed","galaxy_id","black_hole_id","x","y","z"});
+        const auto galaxy=integer(row["galaxy_id"]),center=integer(row["black_hole_id"]);
+        require(galaxy&&center&&next->directory_.add(UniverseRecord{integer(row["universe_id"]),integer(row["seed"]),
+            {galaxy,center,row["x"].as<int64_t>(),row["y"].as<int64_t>(),row["z"].as<int64_t>()}}));
     }
     for(const auto& row:rows(n,"planets")){
         keys(row,{"planet_id","seed","planet_type_id","public_access","abandoned"});
@@ -671,6 +676,7 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
             require(next->select_local_view(player));
         }
     }
+    require(next->directory_.restore_revision(integer(n["directory_revision"])));
     next->entities_->finish_restore();
     return next;
 }

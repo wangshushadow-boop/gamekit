@@ -4,7 +4,7 @@
 
 namespace nautilus {
 std::optional<InstanceAddress> GameHost::destination(uint64_t universe,uint64_t planet,uint64_t instance,uint64_t player)const{
-    if(!universe||bool(planet)==bool(instance))return {};
+    if(!directory_.lookup_destination(universe,planet,instance))return {};
     InstanceAddress target{universe,instance};
     if(instance){
         if(!directory_.selectable(target))return {};
