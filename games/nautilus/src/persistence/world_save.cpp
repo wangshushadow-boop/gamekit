@@ -285,7 +285,7 @@ Node encode_instance(const InstanceRecord& s,const InstanceData& data){
 }
 Node encode_transaction(const GameHost::AssetTransaction& r){
     Node row;row["transaction_id"]=r.id;row["player_id"]=r.player;row["character_id"]=r.character;row["serial"]=r.serial;row["tick"]=r.tick;
-    row["universe_id"]=r.address.universe_id;row["instance_id"]=r.address.instance_id;row["request"]=r.request;row["result"]=r.result;return row;
+    row["universe_id"]=r.address.universe_id;row["instance_id"]=r.address.instance_id;row["scope"]=static_cast<uint32_t>(r.scope);row["request"]=r.request;row["result"]=r.result;return row;
 }
 Node encode_location(uint64_t id,const CharacterLocation& l,bool resident,ControllerKind controller,DisconnectPolicy policy){
     Node row;row["character_id"]=id;row["universe_id"]=l.address.universe_id;row["instance_id"]=l.address.instance_id;
@@ -314,7 +314,7 @@ std::string emit(const Node& n){
 }
 }
 std::string GameHost::save_delta(uint64_t player,bool simulation_assets,std::span<const uint64_t> selected)const{
-    Node n;n["tick"]=tick_;n["world_id"]=world_identity_;n["next_item_id"]=item_ids_->next();
+    Node n;n["tick"]=tick_;n["binding_generation"]=generation_;n["world_id"]=world_identity_;n["next_item_id"]=item_ids_->next();
     n["next_entity_id"]=entities_->next();n["drops"]=encode_drops(*this,drops_);
     auto scenes=sequence(),characters=sequence(),locations=sequence(),receipts=sequence();
     auto capture_scene=[&](uint64_t id){
@@ -329,20 +329,19 @@ std::string GameHost::save_delta(uint64_t player,bool simulation_assets,std::spa
         }
     };
     if(player){
-        const auto& binding=online_.at(player);const auto* r=asset_receipt(player);
+        const auto* r=asset_receipt(player);
         if(!r)throw std::logic_error("缺少待提交资产事务");
         receipts.push_back(encode_transaction(*r));
         // 组织命令只更新组织关系；背包、快捷栏和装备不捕获任何场景。
-        const auto op=r->request.front();
-        if(op=='O')encode_organizations(n,organizations());
+        if(r->scope==AssetWriteScope::organizations)encode_organizations(n,organizations());
         else{
-            capture_player(binding.character_id);
-            if(op=='P'||op=='G'||op=='F'||op=='B'||op=='R'||op=='J'||op=='L')capture_scene(binding.address.instance_id);
+            capture_player(r->character);
+            if(r->scope==AssetWriteScope::character_and_scene)capture_scene(r->address.instance_id);
         }
     }else if(simulation_assets){
         std::set<uint64_t> instance_ids,character_ids;
         for(auto id:simulation_transactions_){const auto& r=asset_transactions_.at(id);receipts.push_back(encode_transaction(r));
-            if(!r.request.starts_with("equip ")&&!r.request.starts_with("unequip ")&&!r.request.starts_with("move ")&&!r.request.starts_with("rename_bag "))instance_ids.insert(r.address.instance_id);
+            if(r.scope==AssetWriteScope::character_and_scene)instance_ids.insert(r.address.instance_id);
             character_ids.insert(r.character);}
         for(auto id:instance_ids)capture_scene(id);
         for(auto id:character_ids)capture_player(id);
@@ -361,7 +360,7 @@ std::string GameHost::save()const{
 }
 std::string GameHost::checkpoint()const{
     // 记录独立实体与显式关系，不需要任何初始玩家、星球或活动场景。
-    Node n;n["schema_version"]=19;n["tick"]=tick_;n["world_id"]=world_identity_;n["next_item_id"]=item_ids_->next();
+    Node n;n["schema_version"]=20;n["tick"]=tick_;n["binding_generation"]=generation_;n["world_id"]=world_identity_;n["next_item_id"]=item_ids_->next();
     n["next_entity_id"]=entities_->next();n["drops"]=encode_drops(*this,drops_);
     auto universes=sequence();
     for(const auto& [id,v]:directory_.universes()){
@@ -437,8 +436,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     // 候选宿主完成全部记录、资产与关系校验后才由调用方发布。
     require(!text.empty());
     const auto docs=YAML::LoadAll(std::string(text));require(docs.size()==1);const auto n=docs.front();
-    keys(n,{"schema_version","tick","world_id","next_item_id","next_entity_id","drops","universes","planets","scene_definitions","instances","generation","players","characters","relationships","asset_transactions","organizations","organization_members","organization_invites"},{"local_selection"});
-    require(integer(n["schema_version"])==19);
+    keys(n,{"schema_version","tick","binding_generation","world_id","next_item_id","next_entity_id","drops","universes","planets","scene_definitions","instances","generation","players","characters","relationships","asset_transactions","organizations","organization_members","organization_invites"},{"local_selection"});
+    require(integer(n["schema_version"])==20);
     const auto next_item=integer(n["next_item_id"],gamekit::inventory::ItemIdSequence::limit+1);
     const auto next_entity=integer(n["next_entity_id"],EntityRegistry::limit+1);require(next_entity);
     auto next=std::make_unique<GameHost>(root,next_item,next_entity);
@@ -446,6 +445,8 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     std::unordered_set<uint64_t> persisted_items;
     const auto register_item=[&](uint64_t item){require(item&&item<next_item&&persisted_items.insert(item).second);};
     next->tick_=integer(n["tick"],9007199254740991ULL);
+    // 重启后实例会话号可能从头分配，控制代次必须跨重启递增。
+    next->generation_=integer(n["binding_generation"]);
     next->world_identity_=n["world_id"].as<std::string>();require(next->world_identity_.size()==32&&next->world_identity_.find_first_not_of("0123456789abcdef")==std::string::npos);
     auto rows=[&](const Node& parent,const char* name){const auto list=parent[name];require(list.IsSequence());return list;};
     for(const auto& row:rows(n,"universes")){
@@ -524,12 +525,14 @@ std::unique_ptr<GameHost> GameHost::restore(const std::filesystem::path& root,st
     next->scenes_.publish_organizations(organizations);
     uint64_t last_transaction=0,last_tick=0;
     for(const auto& row:rows(n,"asset_transactions")){
-        keys(row,{"transaction_id","player_id","character_id","serial","tick","universe_id","instance_id","request","result"});
+        keys(row,{"transaction_id","player_id","character_id","serial","tick","universe_id","instance_id","scope","request","result"});
         AssetTransaction transaction;
         transaction.id=integer(row["transaction_id"],9007199254740991ULL);
         transaction.player=integer(row["player_id"]);transaction.character=integer(row["character_id"]);
         transaction.serial=integer(row["serial"],9007199254740991ULL);transaction.tick=integer(row["tick"],next->tick_);
         transaction.address={integer(row["universe_id"]),integer(row["instance_id"])};
+        transaction.scope=static_cast<AssetWriteScope>(integer(row["scope"],static_cast<uint32_t>(AssetWriteScope::organizations)));
+        require(transaction.serial||transaction.scope!=AssetWriteScope::organizations);
         transaction.request=row["request"].as<std::string>();transaction.result=static_cast<int32_t>(integer(row["result"],INT32_MAX));
         require(transaction.id==++last_transaction&&transaction.tick>=last_tick&&transaction.character&&
             transaction.address.universe_id&&transaction.address.instance_id&&!transaction.request.empty()&&transaction.request.size()<=200);

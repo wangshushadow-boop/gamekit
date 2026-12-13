@@ -31,12 +31,15 @@ int main(int argc,char** argv){
         check(host.enable_native_physics()==NAUTILUS_OK);
         host.start_host(root,nullptr,nullptr,2);
         check(host.create_universe(1,42));
+        InstanceBinding traveler;
         for(auto id:{11u,12u}){
             check(host.create_planet({id,42,NAUTILUS_FOREST}));
             check(host.place_planet(id,{1,int64_t(id)*1000,0,0}));
             check(host.define_scene({id+100})&&host.create_instance(id,id+100)&&host.mount_instance(id,{1,id}));
             check(host.create_player(id)&&host.create_character(id,nullptr,false)&&host.assign_character_owner(id,id));
-            check(host.attach_player(id,id,{1,id}).has_value());
+            const auto binding=host.attach_player(id,id,{1,id});
+            check(binding.has_value());
+            if(id==11)traveler=*binding;
         }
         avatar=host.character_entity(11);
         drop=host.spawn_drop(a,{"nautilus_wood",1,SurfacePose{}});check(drop);
@@ -73,7 +76,7 @@ int main(int argc,char** argv){
         auto loaded=store.load(root);
         check(loaded->drop(drop)&&loaded->entity(drop)->instance_id==12);
         for(auto id:{11u,12u})check(loaded->capture_character(id).collection_mask&NAUTILUS_FOUND_WOOD);
-        const auto joined=host.move_player(11,b);check(joined.has_value());
+        const auto joined=host.move_player(traveler,b);check(joined.has_value());
         store.checkpoint(host);
         check(host.select_local_view(11));
         check(host.dispatch_input(*joined,1,input::RenameBag{0,"迁移后"})==NAUTILUS_OK);
@@ -88,7 +91,7 @@ int main(int argc,char** argv){
     check(host->capture_character(11).bag_names.front()=="迁移后");
     check(host->capture_character(12).bag_names.front()!="迁移后");
     check(host->enable_native_physics()==NAUTILUS_OK);
-    check(host->attach_player(11,11,b).has_value());
-    check(host->move_player(11,a).has_value());
+    const auto traveler=host->attach_player(11,11,b);
+    check(traveler&&host->move_player(*traveler,a).has_value());
     check(host->capture_character(11).stacks.front().item_id==tool);
 }

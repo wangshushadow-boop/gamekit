@@ -20,10 +20,10 @@ static void check_transfer(GameHost& world,const InstanceBinding& first,const In
     const auto before=pose();
     const input::Move walk{scale(before.f,-1),{},0,0,0,1,true};
     CHECK(world.post_motion(*a,1,walk)&&world.post_motion(*b,1,walk));
-    CHECK(!world.move_player(a->player_id,{1,200}));
+    CHECK(!world.move_player(*a,{1,200}));
     CHECK(world.collect_host(true)==std::vector<uint64_t>{200});
-    CHECK(!world.move_player(a->player_id,{2,200})&&!world.move_player(a->player_id,{1,999}));
-    CHECK(world.move_player(a->player_id,a->address)==a&&world.move_player(b->player_id,b->address)==b);
+    CHECK(!world.move_player(*a,{2,200})&&!world.move_player(*a,{1,999}));
+    CHECK(world.move_player(*a,a->address)==a&&world.move_player(*b,b->address)==b);
     CHECK(world.entity(traveler.entity_id)->instance_id==ground.instance_id&&source.cells().find(traveler.entity_id));
     CHECK(angular(before.p,pose().p)==0&&angular(before.f,pose().f)==0);
     test::same_assets(traveler,world.capture_character(a->character_id));
@@ -36,7 +36,7 @@ static void check_transfer(GameHost& world,const InstanceBinding& first,const In
     // 成功交接只撤销离场者的旧会话和待执行输入。
     const input::Move stop{{},{},0,0,0,2,true};
     CHECK(world.post_motion(*a,2,stop)&&world.post_motion(*b,2,stop));
-    const auto next=world.move_player(a->player_id,{1,200});
+    const auto next=world.move_player(*a,{1,200});
     CHECK(next&&next->generation!=a->generation&&!source.player_view(a->session));
     CHECK(!world.post_motion(*a,3,stop)&&!world.disconnect_player(*a));
     CHECK(!source.cells().find(traveler.entity_id)&&source.cells().find(peer.entity_id));
@@ -100,7 +100,7 @@ int main(int argc,char** argv){
     CHECK(world.disconnect_player(*p1));
     CHECK(world.destination(1,8,0,p2->player_id)==p2->address);
     CHECK(world.destination(1,8,0,0)==p1->address);
-    const auto joined=world.move_player(p2->player_id,p1->address);
+    const auto joined=world.move_player(*p2,p1->address);
     CHECK(joined);
     CHECK(world.login_address(key)==p1->address); // 重连优先返回原分线
     const auto reconnect=world.connect_player(key);
@@ -166,15 +166,15 @@ int main(int argc,char** argv){
     CHECK(restored->dispatch_input(*pilot,4,input::Cancel{9,true})==NAUTILUS_OK);
     CHECK(restored->update(20)==1&&restored->instance_view(200).movement_ack(pilot->session)==9);
     CHECK(std::get<CartesianPose>(restored->character_location(20)->placement).position.y==raised.position.y);
-    const auto interior=restored->move_player(10,{1,300});
+    const auto interior=restored->move_player(*pilot,{1,300});
     CHECK(interior&&!restored->post_motion(*interior,1,rise));
     CHECK(restored->dispatch_input(*interior,1,rise)==NAUTILUS_INVALID_ARGUMENT);
     CHECK(restored->instance_view(300).movement_ack(interior->session)==0);
-    const auto first=restored->move_player(10,{1,400});
-    CHECK(restored->instance_view(400).cells().find(drop));
+    const auto first=restored->move_player(*interior,{1,400});
+    CHECK(first&&restored->instance_view(400).cells().find(drop));
     CHECK(restored->instance_view(400).cells().find(avatar));
     CHECK(restored->set_instance_activity(400,InstanceActivity::always));
-    const auto second=restored->move_player(10,{1,401});
+    const auto second=restored->move_player(*first,{1,401});
     CHECK(!restored->instance_view(400).cells().find(avatar));
     CHECK(restored->instance_view(401).cells().find(avatar));
     CHECK(!restored->instance_view(401).cells().find(drop));
@@ -188,7 +188,7 @@ int main(int argc,char** argv){
     const auto replacement=restored->spawn_drop({1,100},{"nautilus_wood",2,SurfacePose{}});
     CHECK(replacement>drop&&restored->destroy_drop(replacement,{1,100}));
     CHECK(!restored->entity(replacement)&&!restored->destroy_drop(replacement,{1,100}));
-    CHECK(restored->move_player(10,{1,100}));
+    CHECK(restored->move_player(*second,{1,100}));
     CHECK(restored->instance_view(100).cells().find(avatar));
     CHECK(restored->capture_character(20).entity_id==avatar&&restored->entity(avatar)->instance_id==100);
     CHECK(std::holds_alternative<SurfacePose>(restored->character_location(20)->placement));

@@ -32,7 +32,7 @@ class CombatGeometry;
 class InventorySystem {
 public:
     // 仅在宿主推进权威模拟期间观察已提交的资产变更；不参与预测或候选恢复。
-    using MutationSink=std::function<void(ActorId,std::string_view,std::string_view,uint64_t,uint32_t)>;
+    using MutationSink=std::function<void(ActorId,AssetWriteScope,std::string_view,std::string_view,uint64_t,uint32_t)>;
     InventorySystem(gamekit::character::CharacterManager& characters,const Config& config,
                     std::shared_ptr<gamekit::inventory::ItemIdSequence> ids={})
         :config_(config),inventory_(std::move(ids)),equipment_(characters,inventory_){}
@@ -107,9 +107,9 @@ public:
     // 对外只开放原子交易操作，不暴露 InventoryManager 或容器 ID。
     bool trade(ActorId actor,gamekit::economy::EconomyManager& economy,gamekit::economy::TradeRequest request);
 private:
-    void changed(ActorId actor,std::string_view operation,std::string_view definition={},uint64_t item=0,uint32_t quantity=0){
+    void changed(ActorId actor,AssetWriteScope scope,std::string_view operation,std::string_view definition={},uint64_t item=0,uint32_t quantity=0){
         ++revision_;
-        if(mutation_sink_)mutation_sink_(actor,operation,definition,item,quantity);
+        if(mutation_sink_)mutation_sink_(actor,scope,operation,definition,item,quantity);
     }
     std::optional<std::vector<gamekit::inventory::Debit>> plan_debits(ActorId actor,std::span<const Material>)const;
     nautilus_error equip_from_bag(ActorId actor,uint64_t bag,const gamekit::inventory::ItemInstance& item,int32_t target_slot);

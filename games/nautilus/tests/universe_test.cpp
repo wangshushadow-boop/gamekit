@@ -43,7 +43,7 @@ static void check_destinations(const std::filesystem::path& root){
     CHECK(a&&b&&a->address==(InstanceAddress{1,11})&&b->address==(InstanceAddress{1,12}));
     CHECK(world.destination(1,7,0,0)==a->address);
     const auto target=world.destination(1,0,12,a->player_id);
-    CHECK(target==b->address&&world.move_player(a->player_id,*target));
+    CHECK(target==b->address&&world.move_player(*a,*target));
     CHECK(world.destination(1,7,0,0)==a->address);
     CHECK(world.destination(1,7,0,a->player_id)==b->address);
     CHECK(world.destination(1,8,0,a->player_id)==(InstanceAddress{1,13}));

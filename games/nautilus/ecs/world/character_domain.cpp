@@ -63,9 +63,9 @@ bool CharacterDomain::grant_starter_items(uint64_t id){
 std::vector<AssetChange> CharacterDomain::observe(const std::function<void()>& execute){
     // 由实体编号解析资产所属角色档案。
     std::vector<AssetChange> changes;
-    inventory_.set_mutation_sink([&](ActorId actor,std::string_view op,std::string_view definition,uint64_t item,uint32_t count){
+    inventory_.set_mutation_sink([&](ActorId actor,AssetWriteScope scope,std::string_view op,std::string_view definition,uint64_t item,uint32_t count){
         for(const auto& [id,state]:records_)if(state.actor==actor){
-            changes.push_back({id,std::string(op)+" "+std::string(definition)+" "+std::to_string(item)+" "+std::to_string(count)});
+            changes.push_back({id,scope,std::string(op)+" "+std::string(definition)+" "+std::to_string(item)+" "+std::to_string(count)});
             break;
         }
     });

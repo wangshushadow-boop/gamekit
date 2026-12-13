@@ -2,6 +2,17 @@
 #include <stdexcept>
 
 namespace nautilus {
+namespace {
+AssetWriteScope write_scope(const asset::Request& request){
+    if(std::holds_alternative<asset::Organization>(request))return AssetWriteScope::organizations;
+    const auto& command=std::get<asset::Command>(request);
+    if(std::holds_alternative<asset::Bind>(command)||std::holds_alternative<asset::Swap>(command)||
+       std::holds_alternative<asset::Equip>(command)||std::holds_alternative<asset::Unequip>(command)||
+       std::holds_alternative<asset::Move>(command)||std::holds_alternative<asset::Craft>(command))
+        return AssetWriteScope::character;
+    return AssetWriteScope::character_and_scene;
+}
+}
 nautilus_error GameHost::organization_action(uint64_t player,uint32_t op,uint64_t target,uint32_t rights){
     if(!online_.contains(player))return NAUTILUS_DENIED;
     using gamekit::organization::Error;
@@ -67,7 +78,7 @@ int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64
     const auto id=asset_transactions_.empty()?1:asset_transactions_.rbegin()->first+1;
     if(id>9007199254740991ULL)throw std::overflow_error("资产事务编号耗尽");
     auto& index=asset_receipt_index_[player];
-    auto [it,inserted]=asset_transactions_.emplace(id,AssetTransaction{id,player,binding.character_id,serial,tick_,address,std::move(request),0});
+    auto [it,inserted]=asset_transactions_.emplace(id,AssetTransaction{id,player,binding.character_id,serial,tick_,address,write_scope(command),std::move(request),0});
     if(!inserted)throw std::logic_error("资产事务编号冲突");
     try{
         if(!index.emplace(serial,id).second)throw std::logic_error("资产序号冲突");
@@ -85,11 +96,11 @@ int32_t GameHost::transact_asset(const Binding& binding,uint64_t sequence,uint64
 }
 
 void GameHost::record_changes(InstanceAddress address,std::vector<AssetChange> entries){
-    for(auto& [character,request]:entries){
+    for(auto& [character,scope,request]:entries){
         if(residence(character)!=address)throw std::logic_error("非驻留场景提交角色资产");
         const auto id=asset_transactions_.empty()?1:asset_transactions_.rbegin()->first+1;
         if(id>9007199254740991ULL)throw std::overflow_error("资产事务编号耗尽");
-        asset_transactions_.emplace(id,AssetTransaction{id,directory_.character_owner(character),character,0,tick_,address,std::move(request),NAUTILUS_OK});
+        asset_transactions_.emplace(id,AssetTransaction{id,directory_.character_owner(character),character,0,tick_,address,scope,std::move(request),NAUTILUS_OK});
         simulation_transactions_.push_back(id);
     }
 }

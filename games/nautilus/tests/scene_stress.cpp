@@ -160,7 +160,7 @@ int main(int argc,char** argv){
             const auto entity=host.character_entity(b.character_id);
             for(auto target:{owner%count+1,owner}){
                 const auto old=b;
-                b=host.move_player(old.player_id,{1,target}).value();
+                b=host.move_player(old,{1,target}).value();
                 check(!host.instance_view(old.address.instance_id).cells().find(entity));
                 check(host.instance_view(target).cells().find(entity).has_value());
                 check(host.entity(entity)->instance_id==target&&!host.post_motion(old,steps+1,input::Move{}));

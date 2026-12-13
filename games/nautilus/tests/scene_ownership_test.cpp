@@ -139,7 +139,7 @@ int main(int argc,char** argv){
     CHECK(second.inventory_revision()==revision);
     same_assets(other,world.capture_character(203));
     CHECK(!world.deactivate_instance(11));
-    CHECK(!world.move_player(101,space)&&first.player_view(one->session));
+    CHECK(!world.move_player(*one,space)&&first.player_view(one->session));
     // 目标场景挂载失败时清除候选资产，允许同一角色之后重试。
     auto invalid=SurfacePose{};
     invalid.pose.p={};
@@ -157,7 +157,12 @@ int main(int argc,char** argv){
         updated.insert(id);
     }
     CHECK(updated.size()==2&&updated.contains(102)&&updated.contains(203));
-    CHECK(world.organization_action(101,1,0,0)==NAUTILUS_OK);
+    CHECK(changes["instances"].size()==2);
+    // 回执文本只用于幂等比对，保存范围由实际命令类型决定。
+    bool committed=false;
+    CHECK(world.transact_asset(*one,3,1,"create",asset::Organization{1,0,0},committed)==NAUTILUS_OK&&committed);
+    const auto organization=YAML::Load(world.save_delta(101));
+    CHECK(organization["organizations"].size()==1&&organization["instances"].size()==0&&organization["characters"].size()==0);
     CHECK(world.organization_action(101,2,202,0)==NAUTILUS_OK);
     CHECK(world.organization_action(202,3,101,0)==NAUTILUS_OK);
     CHECK(first.player_craft(one->session,3,NAUTILUS_WAREHOUSE)==NAUTILUS_CRAFTED);
@@ -171,7 +176,7 @@ int main(int argc,char** argv){
     CHECK(before.quickslots[2]!=0);
     for(auto id:instances(before))CHECK(!instances(peer).contains(id));
     CHECK(world.set_instance_activity(11,InstanceActivity::always));
-    auto joined=world.move_player(101,b);
+    auto joined=world.move_player(*one,b);
     CHECK(world.entity(before.entity_id)->instance_id==22);
     CHECK(!first.cells().find(before.entity_id)&&second.cells().find(before.entity_id));
     CHECK(joined&&!first.player_view(one->session)&&second.player_view(joined->session));
@@ -179,7 +184,7 @@ int main(int argc,char** argv){
     same_assets(peer,world.capture_character(203));
     CHECK(world.set_instance_activity(11,InstanceActivity::on_demand));
     CHECK(!world.deactivate_instance(11));
-    auto back=world.move_player(101,a);
+    auto back=world.move_player(*joined,a);
     CHECK(back&&world.local_surface().buildings().size()==1);
     CHECK(world.entity(before.entity_id)->instance_id==11);
     const auto after=world.local_surface().capture_planet(0);
@@ -190,7 +195,7 @@ int main(int argc,char** argv){
     CHECK(world.local_surface().cells().find(building));
     CHECK(world.local_surface().cells().find(before.entity_id)&&!second.cells().find(before.entity_id));
     same_assets(before,world.capture_character(102));
-    auto visit=world.move_player(202,a);
+    auto visit=world.move_player(*two,a);
     CHECK(visit);
     nautilus_asset_access rights{};BuildingActions actions{};
     CHECK(world.local_surface().player_building_access(visit->session,building,rights,actions)==NAUTILUS_OK);
@@ -224,8 +229,8 @@ int main(int argc,char** argv){
     same_assets(before,restored->capture_character(102));
     same_assets(peer,restored->capture_character(203));
     CHECK(restored->character_location(203)->address==b);
-    CHECK(restored->attach_player(202,203,b));
-    CHECK(restored->move_player(202,a));
+    const auto guest=restored->attach_player(202,203,b);
+    CHECK(guest&&restored->move_player(*guest,a));
     same_assets(peer,restored->capture_character(203));
     for(auto id:seen)CHECK(restored->entity(id)&&restored->entity(id)->kind==world.entity(id)->kind);
     auto rejects=[&](auto corrupt){
@@ -233,6 +238,9 @@ int main(int argc,char** argv){
         try{GameHost::restore(root,YAML::Dump(data));}catch(const std::exception&){return true;}
         return false;
     };
+    CHECK(rejects([](YAML::Node n){n["schema_version"]=19;}));
+    CHECK(rejects([](YAML::Node n){n.remove("binding_generation");}));
+    CHECK(rejects([](YAML::Node n){n["asset_transactions"][0]["scope"]=99;}));
     CHECK(rejects([&](YAML::Node n){n["characters"][0]["entity_id"]=building;}));
     CHECK(rejects([&](YAML::Node n){n["instances"][1]["data"]["progress"]["resource_ids"][0]=initial.resource_ids[0];}));
     CHECK(rejects([&](YAML::Node n){n["next_entity_id"]=building;}));

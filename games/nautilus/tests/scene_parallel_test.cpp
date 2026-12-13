@@ -90,7 +90,7 @@ int main(int argc,char** argv){
     CHECK(gate.started.get_future().wait_for(std::chrono::seconds(3))==std::future_status::ready);
     CHECK(!host.move_drop(drop,{1,1},{1,2},SurfacePose{})&&!host.destroy_drop(drop,{1,1}));
     CHECK(host.entity(avatar)->instance_id==1&&host.entity(drop)->instance_id==1);
-    CHECK(!host.deactivate_instance(1)&&!host.move_player(1,{1,2}));
+    CHECK(!host.deactivate_instance(1)&&!host.move_player(bindings[0],{1,2}));
     bool refused=false;
     try{host.save();}catch(const std::logic_error&){refused=true;}
     CHECK(refused);
@@ -103,7 +103,7 @@ int main(int argc,char** argv){
             std::this_thread::yield();
         }
         CHECK(host.instance_busy(1)&&host.surface_scene(2).tick()==n+2);
-        CHECK(!host.move_player(2,{1,1}));
+        CHECK(!host.move_player(bindings[1],{1,1}));
         if(!n)CHECK(host.organization_action(2,1,0,0)==NAUTILUS_OK);
         if(n<31)CHECK(host.schedule_host()==1);
     }
@@ -115,11 +115,11 @@ int main(int argc,char** argv){
     for(int i=0;i<4;++i){
         auto old=bindings.front();
         CHECK(host.post_motion(old,20,input::Move{{},{},0,0,0,20,true}));
-        auto moved=host.move_player(1,{1,2});
+        auto moved=host.move_player(old,{1,2});
         CHECK(moved&&advance());
         CHECK(host.entity(avatar)->instance_id==2&&host.character_entity(1)==avatar);
         CHECK(host.surface_scene(2).movement_ack(moved->session)==0);
-        auto back=host.move_player(1,{1,1});
+        auto back=host.move_player(*moved,{1,1});
         CHECK(back&&back->generation!=old.generation);
         CHECK(host.entity(avatar)->instance_id==1&&host.character_entity(1)==avatar);
         CHECK(!host.post_motion(old,21,input::Move{{},{},0,0,0,21,true}));

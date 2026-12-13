@@ -247,7 +247,7 @@ void WorldStore::checkpoint_active(const GameHost& world,std::span<const uint64_
 void WorldStore::commit_asset(const GameHost& world,uint64_t player)const{
     const auto* receipt=world.asset_receipt(player);
     if(!receipt)throw std::logic_error("资产事务缺少回执");
-    enqueue(world.save_delta(player),false,{receipt->request.front()=='O'?0:receipt->address.instance_id});
+    enqueue(world.save_delta(player),false,{receipt->scope==AssetWriteScope::organizations?0:receipt->address.instance_id});
 }
 void WorldStore::commit_simulation_assets(const GameHost& world)const{enqueue(world.save_delta(0,true),false,world.simulation_asset_instances());}
 }

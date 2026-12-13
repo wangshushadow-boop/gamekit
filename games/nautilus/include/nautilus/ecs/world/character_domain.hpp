@@ -6,7 +6,7 @@
 #include <map>
 namespace nautilus {
 using ItemIds=std::shared_ptr<gamekit::inventory::ItemIdSequence>;
-struct AssetChange {uint64_t character;std::string request;};
+struct AssetChange {uint64_t character;AssetWriteScope scope;std::string request;};
 // 一个独立的角色域只服务于一个场景或未驻留角色，绝不外借可写存储。
 class CharacterDomain {
 public:

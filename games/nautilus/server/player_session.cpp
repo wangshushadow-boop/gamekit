@@ -89,7 +89,7 @@ bool PlayerSession::receive(GameHost& world,LiveRules& rules,const net::Command&
             result=NAUTILUS_QUEUE_FULL;
             return true;
         }
-        if(auto next=world.move_player(binding.player_id,*target)){
+        if(auto next=world.move_player(binding,*target)){
             if(binding.address!=next->address){++epoch;applied=motion_seq=aim_received=0;}
             binding=*next;
             result=NAUTILUS_OK;

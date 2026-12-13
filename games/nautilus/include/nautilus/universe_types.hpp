@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 namespace nautilus {
+// 增量存档与发布共用写入范围。涉及场景的操作同时保存发起角色。
+enum class AssetWriteScope:uint32_t {character,character_and_scene,organizations};
 // 私人角色资产与地表专用进度分别保存。
 struct SavedStack {std::string definition_id;uint32_t quantity,bag_index,slot_index;uint64_t item_id=0;};
 struct SavedEquipment {std::string definition_id;uint32_t slot;uint64_t item_id=0;};

@@ -31,14 +31,14 @@ bool SceneManager::activate(InstanceAddress address){
     catch(...){scenes_.erase(it);throw;}
     return true;
 }
-std::optional<uint64_t> SceneManager::transfer(const Transfer& request){
-    const auto [from,to,id,player,old_session,local]=request;
+std::optional<uint64_t> SceneManager::transfer(const InstanceBinding& binding,InstanceAddress to,bool local){
+    const auto from=binding.address;
+    const auto id=binding.character_id;
     // 两端写权限均已交回宿主，才可读取源角色、装配目标。
     if(busy(from.instance_id)||busy(to.instance_id)||from==to)return {};
     if(!directory_.valid_address(from)||!active(from.instance_id))return {};
     auto& source=at(from.instance_id);
-    const auto kind=source.character_controller(id);
-    if(bool(player)!=(kind==ControllerKind::player)||bool(player)!=bool(old_session))return {};
+    if(source.character_controller(id)!=ControllerKind::player)return {};
     try{
         if(!activate(to))return {};
     }catch(const std::runtime_error&){return {};}
@@ -47,10 +47,10 @@ std::optional<uint64_t> SceneManager::transfer(const Transfer& request){
     bool staged=false;
     auto commit=[&]()->std::optional<uint64_t>{
         const auto data=source.capture_character(id);
-        staged=target.stage(id,data,{},player?ControllerKind::none:kind);
+        staged=target.stage(id,data,{},ControllerKind::none);
         if(!staged)return {};
-        const auto session=player?target.take_control(id,player):0;
-        if(player&&!session)return {};
+        const auto session=target.take_control(id,binding.player_id);
+        if(!session)return {};
         if(local)target.bind_local(session);
         if(!entities_->transfer(data.entity_id,{EntityKind::character,from.instance_id},to.instance_id))return {};
         return session;
@@ -65,7 +65,7 @@ std::optional<uint64_t> SceneManager::transfer(const Transfer& request){
         return {};
     }
     source.retire(id);
-    if(old_session)source.discard(old_session);
+    source.discard(binding.session);
     return session;
 }
 bool SceneManager::deactivate(uint64_t id){

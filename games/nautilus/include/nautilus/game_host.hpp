@@ -17,7 +17,7 @@ public:
     static std::unique_ptr<GameHost> create_local(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t style,bool starter_kit=false);
     using Binding=InstanceBinding;
     // 单一资产日志：客户端请求 serial>0，模拟产生的事务 serial=0；事务 ID 全局单调。
-    struct AssetTransaction {uint64_t id=0,player=0,character=0,serial=0,tick=0;InstanceAddress address;std::string request;int32_t result=0;};
+    struct AssetTransaction {uint64_t id=0,player=0,character=0,serial=0,tick=0;InstanceAddress address;AssetWriteScope scope;std::string request;int32_t result=0;};
     const AssetTransaction* asset_receipt(uint64_t player,uint64_t serial=0)const noexcept;
     int32_t replay_asset(const Binding& binding,uint64_t serial,InstanceAddress address,std::string_view request)const;
     int32_t transact_asset(const Binding& binding,uint64_t sequence,uint64_t serial,std::string request,
@@ -106,12 +106,10 @@ public:
     uint64_t identify_player(const std::string& login_key);
     std::optional<Binding> connect_player(const std::string& login_key);
     bool disconnect_player(const Binding& binding);
-    std::optional<Binding> move_player(uint64_t player,InstanceAddress destination);
-    bool move_character(uint64_t character,InstanceAddress destination);
+    std::optional<Binding> move_player(Binding binding,InstanceAddress destination);
     // 两类入口互斥：星球按人数分线，指定实例仅允许目录已公开的入口。
     std::optional<InstanceAddress> destination(uint64_t universe,uint64_t planet,uint64_t instance,uint64_t player)const;
     const SceneRuntime& instance_view(uint64_t id)const{return runtime(id);}
-    std::optional<Binding> visit_planet(uint64_t player,uint64_t universe,uint64_t planet);
     size_t schedule_host();
     std::vector<uint64_t> collect_host(bool wait=false);
     bool instance_busy(uint64_t id)const noexcept{return scenes_.busy(id);}

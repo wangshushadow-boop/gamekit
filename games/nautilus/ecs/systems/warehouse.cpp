@@ -80,7 +80,7 @@ nautilus_error InventorySystem::transfer_warehouse(ActorId actor,uint64_t buildi
             // 装备保留原实例和快捷栏绑定，普通物资优先填充已有堆。
             const auto policy=gear_index(item->definition_id)>=0?inv::StackPolicy::separate:inv::StackPolicy::merge;
             const auto error=inventory_.transfer(source,target,id,quantity,policy).error;
-            if(error==E::none){changed(actor,deposit?"deposit":"withdraw",item->definition_id,id,quantity);return NAUTILUS_OK;}
+            if(error==E::none){changed(actor,AssetWriteScope::character_and_scene,deposit?"deposit":"withdraw",item->definition_id,id,quantity);return NAUTILUS_OK;}
             if(error!=E::slots_full&&error!=E::weight_limit)return NAUTILUS_DENIED;
         }
         return NAUTILUS_NO_SPACE;

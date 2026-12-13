@@ -271,7 +271,7 @@ inv::InventoryError InventorySystem::give(ActorId actor,std::string_view item,ui
     for(auto bag:preferred_bags(actor,item)){
         const inv::Credit credit{bag,item,quantity};
         error=inventory_.apply_batch({},std::span(&credit,1),commit);
-        if(error==inv::InventoryError::none){changed(actor,"grant",item,0,quantity);return error;}
+        if(error==inv::InventoryError::none){changed(actor,AssetWriteScope::character_and_scene,"grant",item,0,quantity);return error;}
         if(error!=inv::InventoryError::slots_full&&error!=inv::InventoryError::weight_limit)return error;
     }
     return error;
@@ -298,7 +298,7 @@ bool InventorySystem::consume_materials(ActorId actor,std::span<const Material> 
     if(inventory_.apply_batch(*debits,{},commit)!=E::none)return false;
     ++revision_;
     if(mutation_sink_)for(const auto& material:materials)
-        if(material.quantity)mutation_sink_(actor,"consume",material.definition,0,material.quantity);
+        if(material.quantity)mutation_sink_(actor,AssetWriteScope::character_and_scene,"consume",material.definition,0,material.quantity);
     return true;
 }
 bool InventorySystem::take_item(ActorId actor,std::string_view definition,uint32_t quantity,const inv::Commit& commit){
@@ -366,7 +366,7 @@ nautilus_error InventorySystem::equip_from_bag(ActorId actor,uint64_t bag,const 
     const auto slot=gear_slots_[gear];
     if(target_slot>=0&&static_cast<int32_t>(slot)!=target_slot)return NAUTILUS_DENIED;
     if(equipment_.equip_from(actor,slot,bag,item.id)!=gamekit::composition::EquipmentError::none)return NAUTILUS_DENIED;
-    changed(actor,"equip",item.definition_id,item.id,1);
+    changed(actor,AssetWriteScope::character,"equip",item.definition_id,item.id,1);
     return NAUTILUS_OK;
 }
 
@@ -398,7 +398,7 @@ nautilus_error InventorySystem::unequip_slot(uint64_t actor,uint32_t slot,int32_
     for(size_t i=0;i<bags.size();++i){
         if(bag>=0&&i!=static_cast<size_t>(bag))continue;
         if(equipment_.unequip_to(actor,slot,bags[i],cell)==gamekit::composition::EquipmentError::none){
-            changed(actor,"unequip",{},slot,1);
+            changed(actor,AssetWriteScope::character,"unequip",{},slot,1);
             return NAUTILUS_OK;
         }
     }
@@ -422,14 +422,14 @@ nautilus_error InventorySystem::move_item(ActorId actor,uint64_t id,uint32_t bag
         source=*it;
     }
     if(inventory_.move_item(source,id,target.id,cell)!=E::none)return NAUTILUS_DENIED;
-    changed(actor,"move",{},id,1);
+    changed(actor,AssetWriteScope::character,"move",{},id,1);
     return NAUTILUS_OK;
 }
 nautilus_error InventorySystem::rename_bag(ActorId actor,uint32_t bag,std::string_view name){
     const auto it=actor_bags_.find(actor);
     if(it==actor_bags_.end()||bag>=it->second.names.size()||!valid_bag_name(name))return NAUTILUS_INVALID_ARGUMENT;
     auto& old=it->second.names[bag];
-    if(old!=name){old=name;changed(actor,"rename_bag",{},bag,0);}return NAUTILUS_OK;
+    if(old!=name){old=name;changed(actor,AssetWriteScope::character,"rename_bag",{},bag,0);}return NAUTILUS_OK;
 }
 bool InventorySystem::equip_definition(uint64_t actor,uint32_t gear,bool& changed){
     changed=false;
@@ -487,7 +487,7 @@ uint32_t InventorySystem::craft(ActorId actor,const gamekit::production::Product
     for(const auto bag:preferred_bags(actor,product.item)){
         const inv::Credit credit{bag,product.item,product.quantity};
         const auto error=inventory_.apply_batch(*debits,std::span(&credit,1));
-        if(error==E::none){changed(actor,"craft",product.item,0,product.quantity);return NAUTILUS_CRAFTED;}
+        if(error==E::none){changed(actor,AssetWriteScope::character_and_scene,"craft",product.item,0,product.quantity);return NAUTILUS_CRAFTED;}
         if(error!=E::slots_full&&error!=E::weight_limit)return NAUTILUS_TRADE_REJECTED;
     }
     return NAUTILUS_BAG_FULL;
@@ -565,7 +565,7 @@ bool InventorySystem::trade(ActorId actor,ec::EconomyManager& economy,ec::TradeR
         request.player.delivery_ref=bag;
         const auto result=gamekit::composition::trade(economy,inventory_,request);
         if(result==ECONOMY_OK){
-            changed(actor,selling?"sell":"buy",item,0,request.quantity);
+            changed(actor,AssetWriteScope::character_and_scene,selling?"sell":"buy",item,0,request.quantity);
             return true;
         }
         if(result!=ECONOMY_DELIVERY_REJECTED)break;

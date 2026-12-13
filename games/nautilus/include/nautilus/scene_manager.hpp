@@ -15,13 +15,8 @@ public:
     SceneManager& operator=(const SceneManager&)=delete;
     bool activate(InstanceAddress address);
     bool deactivate(uint64_t id);
-    struct Transfer {
-        InstanceAddress source,destination;
-        uint64_t character,player,session;
-        bool local;
-    };
-    // 宿主已核对旅行规则。提交实体归属前保留源角色与输入，成功返回新会话号（无人控制时为 0）。
-    std::optional<uint64_t> transfer(const Transfer& request);
+    // 宿主已核对绑定和旅行规则。提交实体归属前保留源角色与输入。
+    std::optional<uint64_t> transfer(const InstanceBinding& source,InstanceAddress destination,bool local);
     void sleep_if_idle(uint64_t id);
     bool set_activity(uint64_t id,InstanceActivity activity);
     bool contains_item(uint64_t item)const;
