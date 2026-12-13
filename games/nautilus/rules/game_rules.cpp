@@ -47,7 +47,11 @@ UniverseConfig load_universe_config(const std::filesystem::path& path){
     c.space_count=bounded(layout["space_count"],0,32);
     c.interior_count=bounded(layout["interior_count"],0,32);
     c.dungeon_count=bounded(layout["dungeon_count"],0,32);
-    const auto o=load_section(path,"community.territory");keys(o,{"purchase_price","declaration_wait_ticks","max_owned_planets","allow_claim","allow_relocation","allow_abandon","allow_transfer"});
+    const auto o=load_section(path,"community.territory");keys(o,{"police_delay_ticks","police_count","police_level","police_strength","purchase_price","declaration_wait_ticks","max_owned_planets","allow_claim","allow_relocation","allow_abandon","allow_transfer"});
+    c.police_delay_ticks=static_cast<uint32_t>(bounded(o["police_delay_ticks"],1,UINT32_MAX));
+    c.police_count=static_cast<uint32_t>(bounded(o["police_count"],1,64));
+    c.police_level=static_cast<uint32_t>(bounded(o["police_level"],1,100));
+    c.police_strength=static_cast<uint32_t>(bounded(o["police_strength"],1,100));
     c.purchase_price=bounded(o["purchase_price"],1,9007199254740991ULL);
     c.declaration_wait_ticks=bounded(o["declaration_wait_ticks"],0,UINT32_MAX);
     c.max_owned_planets=static_cast<uint32_t>(bounded(o["max_owned_planets"],1,1024));

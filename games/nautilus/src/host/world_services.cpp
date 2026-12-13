@@ -14,12 +14,15 @@ YAML::Node WorldServices::save()const{
     out["quests"]=quests_.save();
     out["space_travel"]=space_travel_.save();
     out["terraforming"]=terraforming_.save();
+    out["construction"]=construction_.save();
+    out["dungeons"]=dungeons_.save();
+    out["law_enforcement"]=law_enforcement_.save();
     return out;
 }
 
 // 仅在未发布的候选宿主上恢复，跨域引用必须等目录和驻留关系重建完成再检查。
 bool WorldServices::restore(const YAML::Node& snapshot){
-    if(!snapshot.IsMap()||snapshot.size()!=10)return false;
+    if(!snapshot.IsMap()||snapshot.size()!=13)return false;
     if(!professions_.restore(snapshot["professions"])||!professions_.valid_for(host_.directory_))return false;
     if(!social_.restore(snapshot["social"])||!social_.valid_for(host_.directory_))return false;
     if(!vehicles_.restore(snapshot["vehicles"]))return false;
@@ -30,8 +33,18 @@ bool WorldServices::restore(const YAML::Node& snapshot){
     if(!quests_.restore(snapshot["quests"]))return false;
     if(!space_travel_.restore(snapshot["space_travel"]))return false;
     if(!terraforming_.restore(snapshot["terraforming"]))return false;
+    if(!construction_.restore(snapshot["construction"]))return false;
+    if(!dungeons_.restore(snapshot["dungeons"]))return false;
+    if(!law_enforcement_.restore(snapshot["law_enforcement"]))return false;
     const auto character=[&](uint64_t id){return host_.directory_.characters().contains(id);};
     const auto planet=[&](uint64_t id){return host_.directory_.planets().contains(id);};
+    const auto player=[&](uint64_t id){return host_.directory_.players().contains(id);};
+    const auto dungeon=[&](InstanceAddress at){
+        return host_.directory_.valid_address(at)&&host_.directory_.kind(at.instance_id)==SceneKind::dungeon;
+    };
+    if(!law_enforcement_.advance(host_.tick_)||!law_enforcement_.valid_for(host_.directory_)||
+       !dungeons_.valid_for(player,dungeon)||
+       !construction_.valid_for(player,terraforming_,load_industry_config(host_.root_).construction))return false;
     if(!quests_.valid_for(character,exploration_,[&](const auto& id){return host_.detached_.valid_item(id);})||
        !space_travel_.valid_for(host_.directory_,vehicles_)||!terraforming_.valid_for(host_.directory_))return false;
     host_.scenes_.for_each_active([&](uint64_t id){

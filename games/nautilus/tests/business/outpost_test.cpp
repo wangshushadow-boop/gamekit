@@ -1,0 +1,54 @@
+#include "../character_checks.hpp"
+#include "nautilus/world_services.hpp"
+#include <cstdlib>
+#include <iostream>
+#define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<": "<<#x<<std::endl;std::exit(1);}}while(false)
+using namespace nautilus;
+int main(int argc,char** argv){
+    CHECK(argc==2);
+    GameHost host(argv[1]);
+    CHECK(host.create_universe(1,42)&&host.create_planet({7,42,1,false}));
+    CHECK(host.place_planet(7,{1,2000})&&host.define_scene({1,SceneKind::surface,true}));
+    for(auto id:{11u,12u}){
+        if(id==11)CHECK(host.create_instance(id,1)&&host.mount_instance(id,{1,7}));
+        CHECK(host.create_player(id)&&host.create_character(id)&&host.assign_character_owner(id,id));
+    }
+    const auto a=host.attach_player(11,11,{1,11}),b=host.attach_player(12,12,{1,11});
+    CHECK(a&&b);
+    auto& services=host.services();
+    CHECK(host.claim_planet(11,7));
+    CHECK(host.grant_item(*a,"nautilus_wood",1));
+    const auto bench=services.plan_build(*a,130,1,{0},1);
+    CHECK(bench&&!services.build(*b,*bench));
+    WorldServices::Edits pit;
+    pit.terrain={{{0,0,1,1},-100}};
+    pit.accept_downstream=true;
+    auto earlier=services.preview(*a,130,pit);
+    CHECK(earlier&&services.build(*a,*bench)&&!services.build(*a,*bench));
+    CHECK(!services.terraform(*a,*earlier)&&!services.preview(*a,130,pit));
+    CHECK(services.building(bench->building.id)==bench->building);
+    CHECK(host.advance_time(10));
+    const auto initial=services.report_invasion(*b,7,100);
+    CHECK(initial&&initial->first_invasion_tick==10&&initial->arrival>10);
+    CHECK(!services.safety(*a,7,true,false)&&!host.abandon_planet(11,7));
+    CHECK(host.advance_time(11)&&services.report_invasion(*b,7,100)==initial);
+    CHECK(host.define_scene({2,SceneKind::dungeon,true}));
+    CHECK(services.create_party(*a)&&services.create_party(*b));
+    for(auto player:{11u,12u}){
+        const uint64_t id=player+10;
+        CHECK(host.create_instance(id,2)&&host.mount_instance(id,{1}));
+        CHECK(services.travel_party(host.online_players().at(player),services.membership(player)->revision,{1,id}));
+    }
+    const auto one=host.online_players().at(11),two=host.online_players().at(12);
+    const auto run=services.enter_challenge(one),other=services.enter_challenge(two);
+    CHECK(run&&other);
+    CHECK(services.advance_challenge(one,run->generation,run->target,7));
+    CHECK(!services.advance_challenge(one,run->generation,run->target,7));
+    CHECK(services.enter_challenge(two)==other);
+    auto next=GameHost::restore(argv[1],host.save(),false);
+    const auto back=next->attach_player(11,11,one.address);
+    CHECK(back&&next->services().enter_challenge(*back)->cleared==1);
+    CHECK(next->services().building(bench->building.id)==bench->building);
+    CHECK(next->advance_time(initial->arrival-1)&&next->services().reinforcements().empty());
+    CHECK(next->advance_time(initial->arrival)&&next->services().reinforcements().size()==1);
+}

@@ -63,7 +63,40 @@ std::optional<WorldServices::GroundPlan> WorldServices::preview(const InstanceBi
     if(!permit.allowed)return {};
     auto draft=terraforming_;
     if(!initialize(draft,scene,region))return {};
-    return draft.plan_terraform(scene.planet_id(),region,edits,draft.view(scene.planet_id(),region)->revision,permit);
+    auto plan=draft.plan_terraform(scene.planet_id(),region,edits,draft.view(scene.planet_id(),region)->revision,permit);
+    if(!plan||!construction_.valid_for(plan->after))return {};
+    return plan;
+}
+std::optional<WorldServices::Building> WorldServices::building(uint64_t id)const{
+    return construction_.view(id);
+}
+std::optional<WorldServices::BuildPlan> WorldServices::plan_build(const InstanceBinding& who,uint32_t region,
+        uint32_t kind,const std::vector<uint32_t>& cells,uint32_t entrance)const{
+    if(!host_.writable_character(who)||host_.directory_.kind(who.address.instance_id)!=SceneKind::surface)return {};
+    const auto& scene=host_.surface_scene(who.address.instance_id);
+    const auto permit=access(who.player_id,scene.planet_id(),Action::build);
+    auto terrain=terraforming_;
+    if(!permit.allowed||!initialize(terrain,scene,region))return {};
+    const auto current=terrain.view(scene.planet_id(),region);
+    return construction_.plan_build(scene.config_.industry.construction,*current,kind,cells,entrance,current->revision,permit);
+}
+bool WorldServices::build(const InstanceBinding& who,const BuildPlan& plan){
+    auto* domain=host_.writable_character(who);
+    if(!domain||host_.directory_.kind(who.address.instance_id)!=SceneKind::surface)return false;
+    const auto& scene=host_.surface_scene(who.address.instance_id);
+    const auto planet=scene.planet_id();
+    const auto region=plan.building.region_id;
+    auto terrain=terraforming_;
+    auto next=construction_;
+    if(!initialize(terrain,scene,region)||!next.commit(plan,scene.config_.industry.construction,
+        *terrain.view(planet,region),access(who.player_id,planet,Action::build)))return false;
+    std::vector<business::simulation::items::Material> cost;
+    for(const auto& ingredient:plan.cost)cost.push_back({ingredient.item,ingredient.quantity});
+    if(!domain->consume(who.character_id,cost,[]{return true;}))return false;
+    construction_=std::move(next);
+    terraforming_=std::move(terrain);
+    ++checkpoint_revision_;
+    return true;
 }
 bool WorldServices::terraform(const InstanceBinding& who,const GroundPlan& plan){
     auto* domain=host_.writable_character(who);
@@ -73,7 +106,8 @@ bool WorldServices::terraform(const InstanceBinding& who,const GroundPlan& plan)
     if(planet!=plan.before.planet||plan.materials<0)return false;
     const auto permit=access(who.player_id,planet,Action::terraform);
     auto next=terraforming_;
-    if(!initialize(next,origin,plan.before.region_id)||!next.commit(plan,permit))return false;
+    if(!initialize(next,origin,plan.before.region_id)||!next.commit(plan,permit)||
+       !construction_.valid_for(plan.after))return false;
     // 一颗星球的分线共享地形。先完成全部可失败的碰撞构建，休眠分线在激活时重建。
     std::vector<std::pair<SurfaceScene*,SurfaceScene::Ground>> updates;
     for(const auto& [id,mount]:host_.directory_.mounts()){

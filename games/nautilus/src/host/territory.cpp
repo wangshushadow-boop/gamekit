@@ -9,7 +9,7 @@ CharacterDomain* GameHost::writable_character(const Binding& who){
     return &runtime(who.address.instance_id).domain_;
 }
 bool GameHost::destroy_planet(uint64_t id){
-    return services_->terraforming_.regions(id).empty()&&!services_->exploration_.references_planet(id)&&!services_->property_.references_planet(id)&&
+    return !services_->law_enforcement_.references_planet(id)&&services_->terraforming_.regions(id).empty()&&!services_->exploration_.references_planet(id)&&!services_->property_.references_planet(id)&&
            !services_->diplomacy_.references_planet(id)&&directory_.remove_planet(id);
 }
 
@@ -57,7 +57,7 @@ bool WorldServices::buy_planet(const InstanceBinding& who,uint64_t request,const
 }
 bool WorldServices::safety(const InstanceBinding& who,uint64_t planet,bool enable,bool in_combat){
     return host_.writable_character(who)&&property_.declare_safety(host_.directory_,who.player_id,planet,enable,
-        host_.tick_,host_.rules_.config().declaration_wait_ticks,in_combat);
+        host_.tick_,host_.rules_.config().declaration_wait_ticks,in_combat||law_enforcement_.in_combat(who.player_id));
 }
 bool WorldServices::delegate(const InstanceBinding& who,uint64_t planet,uint64_t agent,Action action,bool grant){
     return host_.writable_character(who)&&property_.delegate(host_.directory_,who.player_id,planet,agent,action,grant);

@@ -80,7 +80,10 @@ bool GameHost::destroy_drop(EntityId id,InstanceAddress owner){
 bool GameHost::place_planet(uint64_t planet,PlanetPlacement at){
     return rules_.can_place_planet(directory_,planet,at)&&directory_.place_planet(planet,at);
 }
-bool GameHost::unplace_planet(uint64_t planet){return directory_.unplace_planet(planet);}
+bool GameHost::unplace_planet(uint64_t planet){
+    return !services_->law_enforcement_.under_attack(planet)&&!services_->diplomacy_.references_planet(planet)&&
+           directory_.unplace_planet(planet);
+}
 bool GameHost::mount_instance(uint64_t scene,InstanceMount mount){
     return directory_.mount(scene,mount,[&]{
         const InstanceAddress address{mount.universe_id,scene};
@@ -90,6 +93,7 @@ bool GameHost::mount_instance(uint64_t scene,InstanceMount mount){
 }
 bool GameHost::unmount_instance(uint64_t id){
     if(!directory_.mounts().contains(id)||
+       services_->dungeons_.references_instance(id)||
        services_->space_travel_.references({directory_.mounts().at(id).universe_id,id})||
        services_->vehicles_.at({directory_.mounts().at(id).universe_id,id}))return false;
     if(scenes_.active(id)&&!deactivate_instance(id))return false;
@@ -107,7 +111,7 @@ bool GameHost::destroy_instance(uint64_t id){
 
 bool GameHost::claim_planet(uint64_t player,uint64_t planet){
     const auto old=rules_.plan_claim(directory_,player,planet);
-    if(!old)return false;
+    if(!old||(*old&&services_->law_enforcement_.under_attack(*old)))return false;
     if(directory_.owner(planet)==player)return directory_.set_home(player,planet);
     if(!directory_.own_planet(planet,player))return false;
     try{if(!directory_.set_home(player,planet)){directory_.release_planet(planet);return false;}}
@@ -119,12 +123,12 @@ bool GameHost::claim_planet(uint64_t player,uint64_t planet){
     return true;
 }
 bool GameHost::abandon_planet(uint64_t player,uint64_t planet){
-    if(!rules_.can_abandon(directory_,player,planet)||!directory_.release_planet(planet))return false;
+    if(services_->law_enforcement_.under_attack(planet)||!rules_.can_abandon(directory_,player,planet)||!directory_.release_planet(planet))return false;
     services_->property_.forget_planet(planet);
     return true;
 }
 bool GameHost::transfer_planet(uint64_t planet,uint64_t from,uint64_t to){
-    if(!rules_.can_transfer(directory_,planet,from,to)||!directory_.transfer_planet(planet,from,to))return false;
+    if(services_->law_enforcement_.under_attack(planet)||!rules_.can_transfer(directory_,planet,from,to)||!directory_.transfer_planet(planet,from,to))return false;
     services_->property_.forget_planet(planet);
     return true;
 }

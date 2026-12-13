@@ -3,6 +3,10 @@ territory: # 星球所有权与家园操作规则。
   purchase_price: 10 # 购入一颗私人星球的金币数，正整数。新报价生效后旧价不可成交。
   declaration_wait_ticks: 0 # 发布或撤销安全声明的等待世界步数，0 为立即生效，战斗期间不可变更。
   max_owned_planets: 2 # 每位玩家最多拥有的星球数量，范围 1..1024，不能低于已有持有量。
+  police_delay_ticks: 300 # 首次有效入侵到警队抵达的世界步数，正整数，重复上报不会推迟。
+  police_count: 2 # 每次增援的执勤人数，范围 1..64，已受理案件沿用原人数。
+  police_level: 1 # 警队等级，范围 1..100，影响新受理案件的响应配置。
+  police_strength: 1 # 警队行动强度，范围 1..100，数值越大增援越强。
   allow_claim: true # 是否允许玩家认领符合条件的无主或废弃星球。
   allow_relocation: true # 是否允许玩家将家园搬到另一颗符合条件的星球。
   allow_abandon: true # 是否允许玩家放弃自己的家园所有权。

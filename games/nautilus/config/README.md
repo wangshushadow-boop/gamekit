@@ -13,7 +13,7 @@
 | [activities.yaml](activities.yaml) | 设置单实例在线人数上限、公共分线数，以及太空、室内和副本的实例数量。 | 探索任务目标在 `definitions/quests/` 中定义。 |
 | [battle.yaml](battle.yaml) | 规定执行动作的条件、受击与伤害结算规则、近战判定和投射物参数。 | 单个招式和装备能力见 `definitions/abilities/`。 |
 | [behavior.yaml](behavior.yaml) | 调整 AI 通用的感知、选敌、战术、跟随、觅食、搜索和交互距离。 | 具体角色通过 `behavior_id` 选择 `definitions/behaviors/` 中的行为。 |
-| [community.yaml](community.yaml) | 限制可拥有的星球数量，控制认领、迁移、放弃、转让和组织默认权限。 | 具体星球的所有权随世界保存。 |
+| [community.yaml](community.yaml) | 设置购星价格与持有上限、安全声明等待期、警队响应和组织权限，控制认领、迁居、放弃和转让。 | 购星保留原星球，主动迁居释放原家园。已受理的出警任务保留当时的警力与抵达时间。 |
 | [industry.yaml](industry.yaml) | 指定建造工具和全局生产速度倍率。 | 工具引用物品 ID，单个配方的耗时见 `definitions/recipes/`。 |
 | [items.yaml](items.yaml) | 设置背包容量、初始物资、默认主手、物品用途、消耗品效果和装备槽位。 | 具体物品和穿戴属性见 `definitions/items/`。 |
 | [motion.yaml](motion.yaml) | 调整冲刺、闪避、跳跃等移动参数，以及重力、碰撞和空间索引。 | 个体属性见 `definitions/actors/`，追击速度见 `definitions/behaviors/`。 |

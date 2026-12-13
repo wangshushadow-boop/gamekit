@@ -60,7 +60,10 @@ nautilus_error GameHost::travel(uint64_t planet,uint32_t action){
     const auto player=local_->player_id,universe=local_->address.universe_id;
     if(!directory_.planets().contains(planet))return NAUTILUS_UNKNOWN_PLANET;
     if(action==NAUTILUS_ABANDON)return abandon_planet(player,planet)?NAUTILUS_OK:NAUTILUS_DENIED;
-    if(action==NAUTILUS_RELOCATE&&!rules_.plan_claim(directory_,player,planet))return NAUTILUS_DENIED;
+    if(action==NAUTILUS_RELOCATE){
+        const auto previous=rules_.plan_claim(directory_,player,planet);
+        if(!previous||(*previous&&services_->law_enforcement_.under_attack(*previous)))return NAUTILUS_DENIED;
+    }
     const auto target=destination(universe,planet,0,player);
     if(!target||!move_player(*local_,*target))return NAUTILUS_DENIED;
     if(action==NAUTILUS_RELOCATE&&!claim_planet(player,planet))return NAUTILUS_DENIED;

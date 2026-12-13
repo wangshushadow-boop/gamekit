@@ -10,6 +10,9 @@
 #include "nautilus/business/expedition/quests.hpp"
 #include "nautilus/business/expedition/space_travel.hpp"
 #include "nautilus/business/industry/terraforming.hpp"
+#include "nautilus/business/industry/construction.hpp"
+#include "nautilus/business/expedition/dungeons.hpp"
+#include "nautilus/business/community/law_enforcement.hpp"
 #include <yaml-cpp/yaml.h>
 
 namespace nautilus {
@@ -68,12 +71,29 @@ public:
     std::optional<GroundView> ground(uint64_t planet,uint32_t region)const;
     std::optional<GroundPlan> preview(const InstanceBinding&,uint32_t region,const Edits&);
     bool terraform(const InstanceBinding&,const GroundPlan&);
+    using BuildPlan=business::industry::construction::Plan;
+    using Building=business::industry::construction::BuildingView;
+    std::optional<BuildPlan> plan_build(const InstanceBinding&,uint32_t region,uint32_t kind,
+                                        const std::vector<uint32_t>& cells,uint32_t entrance)const;
+    bool build(const InstanceBinding&,const BuildPlan&);
+    std::optional<Building> building(uint64_t id)const;
+    using Challenge=business::expedition::dungeons::ChallengeView;
+    std::optional<Challenge> enter_challenge(const InstanceBinding&);
+    bool advance_challenge(const InstanceBinding&,uint64_t generation,uint64_t target,uint64_t fact);
+    bool reset_challenge(const InstanceBinding&,uint64_t generation);
+    using Incident=business::community::law_enforcement::IncidentView;
+    std::optional<Incident> report_invasion(const InstanceBinding& attacker,uint64_t planet,uint64_t incident);
+    std::vector<Incident> reinforcements()const;
 private:
     friend class GameHost;
     uint64_t checkpoint_revision_=0;
     YAML::Node save()const;
     bool restore(const YAML::Node& snapshot);
     GameHost& host_;
+    business::industry::construction::Service construction_;
+    business::expedition::dungeons::Service dungeons_;
+    business::community::law_enforcement::Service law_enforcement_;
+    std::optional<business::expedition::dungeons::Party> challenge_party(const InstanceBinding&)const;
     business::expedition::quests::Service quests_;
     business::expedition::space_travel::Service space_travel_;
     business::industry::terraforming::Service terraforming_;

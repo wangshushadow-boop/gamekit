@@ -2,7 +2,7 @@
 
 [设计总览](README.md) · [世界与玩法](game-design.md) · [业务模块与接口](business-modules.md) · [配置校验与生效规则](configuration.md)
 
-**Nautilus 的重构目标是混合式 ECS。** M01–M30 决定每份状态归谁、谁能修改。场景内的实体、组件和系统（ECS）负责批量推进活动对象。需要独立生命周期、事务或专用数据结构的状态由业务服务管理。两种方式可以在同一模块内配合。
+**Nautilus 采用混合式 ECS。** M01–M30 决定每份状态归谁、谁能修改。场景内的实体、组件和系统（ECS）负责批量推进活动对象。需要独立生命周期、事务或专用数据结构的状态由业务服务管理。两种方式可以在同一模块内配合。
 
 | 要找的内容 | 图与入口 |
 | --- | --- |
@@ -169,7 +169,7 @@ games/nautilus/
 
 ## 目标业务目录
 
-下图是**后续重构的目标路径**，当前尚未创建。每个叶目录对应一个业务编号。组名用于导航，目录位置不授予调用或写入权限。状态归属、可读上游和通用模块选型以[业务职责表](business-modules.md#职责与依赖)为准。
+下图列出 [C++ 业务实现](../src/business/)与[公开头文件](../include/nautilus/business/)的对应关系。每个叶目录对应一个业务编号。组名用于导航，目录位置不授予调用或写入权限。状态归属、可读上游和通用模块选型以[业务职责表](business-modules.md#职责与依赖)为准。
 
 ```text
 games/nautilus/src/business/
@@ -490,6 +490,7 @@ flowchart TD
 
 [WorldStore](../server/world_store.cpp) 将同轮相互依赖的结构和资产变化一起保存。普通运动另有周期保存，无需每步等待磁盘。
 
+- **跨域提交**　[WorldServices](../include/nautilus/world_services.hpp) 由每个 GameHost 独占。主线程在写入前复核绑定、成员资格、目录和业务版本，先准备候选结果。涉及钱包、背包、产权、登船或换场时，由宿主把提交版本交给 [WorldStore](../server/world_store.cpp)。版本变化后的首次持久化要求所有实例已交回写权限，完整快照排入同一条写队列并阻止提前发布。未满足条件时不能退回局部增量。版本只用于进程内排队，重启去重依靠业务回执。
 - **完整保存**　`GameHost::save` 要求所有实例空闲。`checkpoint` 允许标出忙碌实例和驻留角色，由存储层保留这些对象上一次已提交的记录。
 - **增量保存**　`save_delta` 按变更范围捕获数据，必须合入已有基线。完整存档和增量都保留最大绑定代次 `binding_generation`，事务记录带写入范围。
 - **恢复**　[服务端启动](../server/main.cpp)时从数据库组装完整文档，交给 [GameHost::restore](../src/persistence/world_save.cpp) 校验候选世界。严格检查 `schema_version=23`、对象引用、归属和编号，再启用新宿主。重建回执索引时不重放资产效果。重启后从已保存的最大代次继续分配。旧存档不自动迁移或删除。
@@ -552,6 +553,7 @@ flowchart TD
 
 | 要验证的边界 | 现有测试入口 |
 | --- | --- |
+| 业务规则和跨域提交 | [分模块单测和宿主组合用例](../tests/business/) · [SQLite 共同检查点](../tests/scene_store_test.cpp) |
 | ECS 基础契约 | [实体、延迟变更、阶段交接和恢复](../tests/ecs/) · [组件查询](../tests/actor_world_test.cpp) · [时钟与降频](../tests/scheduler_test.cpp) |
 | 单实例规则、动作阶段、满包保留待领产物 | [配置](../tests/config_test.cpp) · [角色模拟](../tests/actor_simulation_test.cpp) · [设施](../tests/home_facility_test.cpp) |
 | 写权限、换场失败、重连与恢复 | [并行调度](../tests/scene_parallel_test.cpp) · [旅行往返](../tests/travel_roundtrip_test.cpp) · [场景存储](../tests/scene_store_test.cpp) |
