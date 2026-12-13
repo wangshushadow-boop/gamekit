@@ -15,6 +15,8 @@ static void frozen_payments() {
     setup(m);
     const auto p = m.create_wallet("gold").value, s = m.create_wallet("gold").value;
     const auto foreign = m.create_wallet("silver").value;
+    CHECK(m.same_currency(p,s) && m.same_currency(p,p) && !m.same_currency(p,foreign));
+    CHECK(!m.same_currency(0,p) && !m.same_currency(p,99) && !m.same_currency(99,99));
     CHECK(!m.available(0) && !m.frozen(99) && !m.remaining(0));
     CHECK(!m.deposit(1,p,100) && !m.deposit(2,s,UINT64_MAX));
     CHECK(m.freeze(3,p,0) == ECONOMY_INVALID_ARGUMENT);
@@ -22,6 +24,7 @@ static void frozen_payments() {
     int calls = 0;
     auto accept = [&](const Record&) { ++calls; return true; };
     CHECK(m.freeze(3,p,70,[&](const Record& r) {
+        CHECK(m.same_currency(p,s) && !m.same_currency(p,foreign));
         CHECK(!m.remaining(3) && !m.freeze_context(3) && !m.frozen(p).value && m.capture().request_contexts.empty());
         CHECK(m.freeze(4,p,10) == ECONOMY_INVALID_ARGUMENT);
         CHECK(r.source_ref == 3 && r.amount_minor == 70);
@@ -82,6 +85,7 @@ static void frozen_payments() {
     CHECK(!restored.remaining(4).value && !restored.frozen(p).value && restored.available(p).value == 40);
     CHECK(restored.balance(s).value == 58 && restored.balance(p).value == 40);
     CHECK(!restored.withdraw(11,p,40) && !restored.destroy_wallet(p));
+    CHECK(!restored.same_currency(s,p));
     EconomyManager closed;
     setup(closed);
     bad = restored.capture();

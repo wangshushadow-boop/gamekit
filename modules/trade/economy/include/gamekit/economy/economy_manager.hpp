@@ -25,6 +25,7 @@ public:
 
     Result<WalletId> create_wallet(std::string_view currency);
     Error destroy_wallet(WalletId wallet);
+    [[nodiscard]] bool same_currency(WalletId a, WalletId b) const noexcept;
     Result<Amount> balance(WalletId wallet) const noexcept;
     Result<Amount> available(WalletId wallet) const noexcept;
     Result<Amount> frozen(WalletId wallet) const noexcept;

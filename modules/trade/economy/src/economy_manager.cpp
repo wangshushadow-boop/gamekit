@@ -60,6 +60,13 @@ Error EconomyManager::destroy_wallet(WalletId id) {
     return ECONOMY_OK;
 }
 
+bool EconomyManager::same_currency(WalletId a, WalletId b) const noexcept {
+    const auto first = wallets_.find(a);
+    const auto second = wallets_.find(b);
+    return first != wallets_.end() && second != wallets_.end() &&
+           first->second.currency_id == second->second.currency_id;
+}
+
 Result<Amount> EconomyManager::balance(WalletId id) const noexcept {
     const auto it = wallets_.find(id);
     if (it == wallets_.end()) return {ECONOMY_INVALID_WALLET};
