@@ -51,6 +51,8 @@ public:
     bool create_actor_bags(ActorId actor,size_t count,uint32_t slots=0,uint64_t max_weight=0);
     gamekit::inventory::InventoryError give(ActorId actor,std::string_view item,uint32_t quantity=1,const gamekit::inventory::Commit& commit=[] {return true;});
     bool consume_one(ActorId actor,std::string_view item);
+    bool deliver(ActorId seller,ActorId buyer,business::simulation::items::Material material,
+                 const gamekit::inventory::Commit& settle);
     // 重生时使用内部临时容器，保留原始装备实例。
     struct Recovery {
         uint64_t bag=0;
@@ -63,6 +65,10 @@ public:
     const ItemRoles& roles()const noexcept;
     const GearCatalog& catalog()const noexcept{return catalog_;}
     size_t gear_count()const noexcept{return catalog_.size();}
+    bool tradable_stack(std::string_view id)const{
+        const auto def=inventory_.config(id);
+        return def&&def.value.max_stack>1&&gear_index(id)<0;
+    }
     bool valid_item(std::string_view id)const{return bool(inventory_.config(id));}
     std::string item_display_name(std::string_view id)const{return inventory_.config(id).value.name;}
     int gear_index(std::string_view definition)const noexcept{return catalog_.index(definition);}

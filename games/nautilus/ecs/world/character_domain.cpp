@@ -161,6 +161,11 @@ bool CharacterDomain::grant_gold(uint64_t id,uint64_t count){
     economy_.restore_member_gold(state->wallet,old+count);
     return true;
 }
+bool CharacterDomain::deliver(uint64_t seller,uint64_t buyer,business::simulation::items::Material material,
+                              const gamekit::inventory::Commit& settle){
+    const auto *from=find(seller),*to=find(buyer);
+    return from&&to&&seller!=buyer&&inventory_.deliver(from->actor,to->actor,material,settle);
+}
 bool CharacterDomain::settle_gold(uint64_t id,uint64_t expected,uint64_t next){
     const auto* state=find(id);
     if(!state||next>9007199254740991ULL||economy_.balance(state->wallet)!=expected)return false;

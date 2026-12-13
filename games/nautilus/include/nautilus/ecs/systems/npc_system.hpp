@@ -48,6 +48,7 @@ struct NpcCombatTactics {
 struct AttackChoice {AttackOption option;double score=0;};
 class NpcSystem {
 public:
+    static std::optional<Vec3> workplace(const business::civilization::npc::Order& order);
     void load_rules(const std::filesystem::path& root);
     std::optional<AttackChoice> choose_attack(const AbilityOptions& options,double gap,bool exposed)const noexcept;
     const NpcCombatTactics& combat_tactics()const noexcept{return combat_tactics_;}

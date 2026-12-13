@@ -24,11 +24,14 @@ public:
     const ActorProfile& profile(const std::string& id)const{return profiles_.at(id);}
     void renew_body(const CharacterState& character,EntityId actor);
     bool valid_item(std::string_view id)const{return inventory_.valid_item(id);}
+    bool tradable_stack(std::string_view id)const{return inventory_.tradable_stack(id);}
     bool contains_item(uint64_t id)const noexcept{return inventory_.contains_item(id);}
     bool grant_starter_items(uint64_t id);
     bool grant_item(uint64_t id,std::string_view definition,uint32_t count);
     bool grant_gold(uint64_t id,uint64_t count);
     bool settle_gold(uint64_t id,uint64_t expected,uint64_t next);
+    bool deliver(uint64_t seller,uint64_t buyer,business::simulation::items::Material material,
+                 const gamekit::inventory::Commit& settle);
     std::optional<business::simulation::items::InventoryView> inventory_view(uint64_t id)const;
     bool consume(uint64_t id,std::span<const business::simulation::items::Material> materials,
                  const gamekit::inventory::Commit& commit);

@@ -68,7 +68,7 @@ bool GameHost::destroy_character(uint64_t id){
     if(!directory_.characters().contains(id)||residence(id)||directory_.character_owner(id))return false;
     for(const auto& [tx,row]:asset_transactions_)if(row.character==id)return false;
     if(services_->vehicles_.aboard(id)||services_->exploration_.references_character(id)||
-       services_->quests_.references_character(id)||services_->payments_.references(id)||!detached_.destroy(id))return false;
+       services_->research_.references(id)||services_->quests_.references_character(id)||services_->payments_.references(id)||!detached_.destroy(id))return false;
     if(!entities_->retire(character_entity(id),{EntityKind::character,0}))throw std::logic_error("角色归属错误");
     services_->professions_.erase(id);
     locations_.erase(id);return directory_.remove_character(id);

@@ -351,6 +351,20 @@ bool InventorySystem::has_materials(ActorId actor,std::span<const Material> mate
     const auto view=inventory_view(actor);
     return bool(items::plan_items(view,{materials,{}},view.revision));
 }
+bool InventorySystem::deliver(ActorId seller,ActorId buyer,Material material,const inv::Commit& settle){
+    if(seller==buyer||!material.quantity)return false;
+    const auto source=inventory_view(seller),target=inventory_view(buyer);
+    const auto debit=items::plan_items(source,{{&material,1},{}},source.revision);
+    const auto credit=items::plan_items(target,{{},material},target.revision,[&](auto id){return inventory_.config(id);});
+    if(!debit||!credit||!credit.value.delivery)return false;
+    const auto& dst=*credit.value.delivery;
+    const inv::Credit product{dst.bag,dst.definition,dst.quantity};
+    // 双方容器在同一库存事务内先验算，资金转移成功后再一起发布。
+    if(inventory_.apply_batch(debit.value.debits,{&product,1},settle)!=E::none)return false;
+    changed(seller,AssetWriteScope::character_and_scene,"sell",material.definition,0,material.quantity);
+    changed(buyer,AssetWriteScope::character_and_scene,"buy",material.definition,0,material.quantity);
+    return true;
+}
 bool InventorySystem::consume_materials(ActorId actor,std::span<const Material> materials,const inv::Commit& commit){
     if(apply_items(actor,{materials,{}},commit)!=E::none)return false;
     actor_bags_.at(actor).revision=++revision_;

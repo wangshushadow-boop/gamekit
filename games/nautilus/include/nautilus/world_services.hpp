@@ -16,6 +16,8 @@
 #include "nautilus/business/civilization/population.hpp"
 #include "nautilus/business/industry/supply_networks.hpp"
 #include "nautilus/business/expedition/world_events.hpp"
+#include "nautilus/business/civilization/commerce.hpp"
+#include "nautilus/business/civilization/research.hpp"
 #include <yaml-cpp/yaml.h>
 
 namespace nautilus {
@@ -111,12 +113,30 @@ public:
     bool contribute(const InstanceBinding&,uint64_t id,uint64_t round,uint64_t fact,Contribution,uint64_t amount);
     bool finish_event(uint64_t id,uint64_t round,Outcome);
     std::vector<uint64_t> winners(uint64_t id,uint64_t round)const;
+    bool deploy(InstanceAddress address);
+    using Terms=business::civilization::commerce::Terms;
+    using Order=business::civilization::commerce::OrderView;
+    std::optional<Order> order(uint64_t id)const;
+    bool trade(const InstanceBinding& buyer,const InstanceBinding& seller,const Terms&);
+    bool fulfill(const InstanceBinding& buyer,const InstanceBinding& seller,uint64_t order,
+                 uint64_t delivery,uint32_t quantity,uint64_t revision);
+    bool expire(const InstanceBinding& buyer,const InstanceBinding& seller,uint64_t order,uint64_t request);
+    using Technology=gamekit::research::Technology;
+    using TechnologyView=business::civilization::research::TechnologyView;
+    bool start_research(const InstanceBinding&,uint64_t project,const std::vector<Technology>&);
+    bool authorize_research(const InstanceBinding&,uint64_t project,uint64_t member,bool enable);
+    bool research(const InstanceBinding&,uint64_t project,uint64_t input,uint64_t tech,uint64_t sample,uint32_t quantity);
+    std::optional<TechnologyView> technology(uint64_t project,uint64_t tech)const;
+    bool license(const InstanceBinding&,uint64_t project,uint64_t tech,uint64_t member,bool enable);
+    bool unlocked(uint64_t project,uint64_t tech,uint64_t character)const;
 private:
     friend class GameHost;
     uint64_t checkpoint_revision_=0;
     YAML::Node save()const;
     bool restore(const YAML::Node& snapshot);
     GameHost& host_;
+    business::civilization::commerce::Service commerce_;
+    business::civilization::research::Service research_;
     business::civilization::population::Service population_;
     business::industry::supply_networks::Service supply_networks_;
     business::expedition::world_events::Service world_events_;

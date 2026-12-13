@@ -1,6 +1,8 @@
 #pragma once
 
 #include "nautilus/ecs/components/actor_command.hpp"
+#include "nautilus/business/civilization/npc.hpp"
+#include <memory>
 #include <algorithm>
 #include <cstdint>
 
@@ -10,6 +12,7 @@ struct SpawnState {
     Pose nest;
     bool companion=false;
     bool random_spawn=false;
+    std::shared_ptr<const business::civilization::npc::Order> order;
 };
 
 struct BehaviorState {

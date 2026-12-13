@@ -1,5 +1,6 @@
 #include "nautilus/surface/motion_state.hpp"
 #include "nautilus/ecs/systems/actor_lifecycle_system.hpp"
+#include "nautilus/ecs/systems/npc_system.hpp"
 #include "nautilus/business/simulation/characters.hpp"
 #include "nautilus/rules/combat_relations.hpp"
 #include <yaml-cpp/yaml.h>
@@ -10,18 +11,31 @@
 #include <cmath>
 #include <numbers>
 #include <random>
+#include <set>
 #include <stdexcept>
 #include <utility>
 namespace nautilus {
 namespace ch=gamekit::character;
 namespace spawn=gamekit::spawn;
 namespace life=business::simulation::characters;
+namespace npc=business::civilization::npc;
 namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
+void apply_order(const ActorRuntime& actor,ch::CharacterManager& characters){
+    const auto& order=actor.spawn.order;
+    if(!order||order->duty!=npc::Duty::reinforcement)return;
+    require(characters.set_level(actor.id,order->level)==ch::CharacterError::none&&
+        characters.set_modifier(actor.id,{"reinforcement","attack",ch::ModifierOperation::add,float(order->strength)})==
+            ch::CharacterError::none,"出警数值无效");
+}
 void equip_actor(ActorRuntime& actor,InventorySystem& inventory,const YAML::Node& row){
     const auto id=actor.id;
     actor.ensure_input();actor.ensure_ability();
+    if(actor.spawn.order&&actor.spawn.order->duty==npc::Duty::reinforcement){
+        const auto gear=inventory.gear_index("nautilus_sword");
+        require(gear>=0&&inventory.equip_npc(id,static_cast<uint32_t>(gear+1)),"出警装备无效");
+    }
     if(row["gear"])for(const auto& item:row["gear"]){
         const auto gear=inventory.gear_index(item.as<std::string>());
         require(gear>=0&&inventory.equip_npc(id,static_cast<uint32_t>(gear+1)),"出生装备无效");
@@ -64,16 +78,19 @@ void ActorLifecycleSystem::append_actor(ActorRuntime actor){
         throw;
     }
 }
-EntityId ActorLifecycleSystem::spawn_at(const ActorProfile& profile,Pose pose,GroupRules rules){
+EntityId ActorLifecycleSystem::spawn_at(const ActorProfile& profile,Pose pose,GroupRules rules,
+        std::shared_ptr<const npc::Order> order){
     if(profile.role==EntityKind::character||!valid_pose(pose))return 0;
     SceneEntities::Reservation reservation(world_.entities(),profile.role);
     const auto id=reservation.id();
     ActorRuntime actor(id,{ControllerKind::ai});
     actor.profile=profile;
+    actor.spawn.order=std::move(order);
     actor.pose=actor.spawn.nest=pose;
     sync_surface_motion(actor);
     if(!actor.action.state.configure(rules)||characters_.create(id,profile.definition_id)!=ch::CharacterError::none)return 0;
     try{
+        apply_order(actor,characters_);
         if(profile.behavior.algorithm==AIBehavior::tactical)equip_actor(actor,inventory_system_,YAML::Node{});
         append_actor(std::move(actor));
     }catch(...){
@@ -88,6 +105,7 @@ void ActorLifecycleSystem::spawn_actors(const std::string& yaml){
     const auto rows=YAML::Load(yaml);
     require(domain_&&rows.IsSequence(),"出生配置必须是列表");
     uint32_t total=0;
+    std::set<std::pair<npc::Duty,uint64_t>> assigned;
     // 单独的随机流只用于生态分布，保持同一种子的结果可复现。
     std::mt19937 rng(planet_.seed()^0x739a5d21u);
     auto random=[&](){return double(rng())/4294967296.;};
@@ -100,6 +118,14 @@ void ActorLifecycleSystem::spawn_actors(const std::string& yaml){
         require(count&&spawn::fits_capacity(total,count,max_surface_spawns),"出生数量超限");
         total+=count;
         size_t fields=scattered?2:3;
+        std::shared_ptr<const npc::Order> order;
+        if(row["order"]){
+            order=std::make_shared<npc::Order>(npc::Order::restore(row["order"]));
+            require(scattered&&row.size()==3&&order->count==count&&profile.definition_id==order->definition()&&
+                (order->duty!=npc::Duty::work||NpcSystem::workplace(*order))&&
+                assigned.emplace(order->duty,order->id).second,"NPC 指令与出生组不匹配");
+            ++fields;
+        }
         for(auto key:{"faction","gear","spares","companion"})if(row[key])++fields;
         require(row.size()==fields&&(!row["gear"]||row["gear"].IsSequence())&&
             (!row["spares"]||row["spares"].IsSequence()),"出生条目字段无效");
@@ -114,6 +140,7 @@ void ActorLifecycleSystem::spawn_actors(const std::string& yaml){
         for(uint32_t instance=0;instance<count;++instance){
             const auto& entities=world_.entities();
             const auto* saved=entities.restored_actor(profile.role,profile.definition_id);
+            require(!order||saved,"NPC 指令缺少实体");
             Pose pose;
             if(saved){
                 require(valid_pose(saved->pose)&&valid_pose(saved->nest)&&combat_factions().contains(saved->faction),"生成角色存档无效");
@@ -152,11 +179,13 @@ void ActorLifecycleSystem::spawn_actors(const std::string& yaml){
             ActorRuntime actor(id,{ControllerKind::ai});
             actor.profile=profile;
             actor.spawn.companion=companion;
-            actor.spawn.random_spawn=scattered&&tactical;
+            actor.spawn.order=order;
+            actor.spawn.random_spawn=scattered&&tactical&&!order;
             actor.spawn.nest=pose;actor.pose=saved?saved->pose:pose;
             sync_surface_motion(actor);
             require(characters_.create(id,profile.definition_id,saved?saved->faction:faction)==ch::CharacterError::none,"角色数值初始化失败");
             try{
+                apply_order(actor,characters_);
                 if(tactical)equip_actor(actor,inventory_system_,row);
                 if(saved)restore_actor(actor,characters_,*saved);
                 append_actor(std::move(actor));
@@ -218,7 +247,7 @@ void ActorLifecycleSystem::respawn(ActorId id){
     const auto replacement=next.id;
     require(characters_.create(replacement,current.profile.definition_id,faction)==ch::CharacterError::none,"角色数值重建失败");
     InventorySystem::Recovery recovery;
-    try{recovery=inventory_system_.release_for_respawn(old_id);}
+    try{apply_order(next,characters_);recovery=inventory_system_.release_for_respawn(old_id);}
     catch(...){characters_.destroy(replacement);throw;}
     inventory_system_.restore_after_respawn(replacement,recovery);
     require(characters_.destroy(old_id)==ch::CharacterError::none,"destroy actor");

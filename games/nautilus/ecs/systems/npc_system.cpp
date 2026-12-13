@@ -1,5 +1,7 @@
 #include "nautilus/core/timing.hpp"
 #include "nautilus/business/industry/environment.hpp"
+#include "nautilus/business/industry/terraforming.hpp"
+#include "nautilus/planet_geometry.hpp"
 #include "nautilus/ecs/systems/npc_system.hpp"
 #include "nautilus/sphere.hpp"
 #include "nautilus/ecs/systems/action_system.hpp"
@@ -25,6 +27,13 @@ void require(bool ok,const char* message){if(!ok)throw std::runtime_error(messag
 template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
 }
 namespace ai=gamekit::ai;
+namespace npc=business::civilization::npc;
+std::optional<Vec3> NpcSystem::workplace(const npc::Order& order){
+    namespace terrain=business::industry::terraforming;
+    if(!terrain::valid_anchor(order.region_id)||order.entrance>=terrain::columns*terrain::rows)return {};
+    const auto index=order.region_id-1+(order.entrance/terrain::columns)*NAUTILUS_TERRAIN_WIDTH+order.entrance%terrain::columns;
+    return terrain_direction(index%NAUTILUS_TERRAIN_WIDTH,index/NAUTILUS_TERRAIN_WIDTH);
+}
 void NpcSystem::load_rules(const std::filesystem::path& root){
     const auto rules=load_section(root,"behavior.ai");
     require(rules.IsMap()&&rules.size()==5&&rules["tuning"].IsMap(),"behavior.ai 配置无效");
@@ -299,6 +308,48 @@ void NpcSystem::collect_weapon_intents(NpcStep& step){
         if(is_innate_action(a.action.state.body().id()))return;
         const auto options=step.effects.ability_options(step.effects.user,a,0);
         const auto valid=[&](ActorId id){return step.effects.can_attack&&step.effects.can_attack(step.effects.user,a.id,id);};
+        if(const auto& order=a.spawn.order){
+            std::optional<Vec3> goal;
+            ActorId suspect=0;
+            if(order->duty==npc::Duty::work){
+                if(!ai.goal_valid){
+                    ai.roam_goal=workplace(*order).value();
+                    ai.goal_valid=true;
+                }
+                goal=ai.roam_goal;
+            }else{
+                // 感知按调度频率更新，缓存编号不能跨控制权变更继续追踪。
+                if(!ai.perceived||due(step,a,true)){
+                    ai.observed_player=0;ai.perceived=true;
+                    a.schedule.last_perception_tick=step.tick;step.profiler.perception();
+                    for(auto slot:step.spatial.observers()){
+                        const auto& other=step.actors[slot];
+                        if(!other.player_controlled()||other.controller().player_id!=order->target||!other.present())continue;
+                        if(step.spatial.perception_visible(a.pose.p,other.pose.p)){
+                            ai.observed_player=other.id;ai.roam_goal=other.pose.p;
+                        }
+                        break;
+                    }
+                }
+                const auto* other=step.actors.find(ai.observed_player);
+                if(other&&other->present()&&other->controller().player_id==order->target){
+                    suspect=other->id;goal=ai.roam_goal;
+                }
+            }
+            // 接警不授予伤害权限，未获准攻击时只靠近并警戒。
+            const auto intent=npc::choose_intent(*order,a.pose.p,goal?&*goal:nullptr,c.radius,suspect&&valid(suspect),step.tick);
+            if(intent.behavior!=npc::Behavior::engage){
+                ai.target_id=0;ai.pursuit={};
+                const bool walking=intent.behavior==npc::Behavior::approach;
+                const uint32_t cancel=(options.holding||options.awaiting_commit)?actor_cancel_ability_command:0;
+                ActorInputController::submit(a,walking?1:0,0,0,cancel,0);
+                ActorInputController::set_motion(a,intent.movement,walking?intent.movement:a.pose.f,cancel);
+                return;
+            }
+            if(ai.target_id!=suspect){
+                ai.target_id=suspect;ai.pursuit={};ai.notice_tick=step.tick;
+            }
+        }
         const double sense=tactics.alert_range_m;
         const auto* tracked=step.actors.find(ai.target_id);
         const bool has_target=tracked&&valid(ai.target_id);

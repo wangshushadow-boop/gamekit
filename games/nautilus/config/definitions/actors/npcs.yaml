@@ -5,3 +5,13 @@ definitions: # 由场景出生列表引用的非玩家角色
     name: 掠夺者 # 显示名称
     role: npc # NPC 实体
     faction: raiders # 默认敌对阵营
+  - id: nautilus_worker # 居民岗位角色标识
+    extends: actor_base # 使用人形运动和输入控制
+    name: 居民 # 显示名称
+    role: npc # 场景临时实体，居民编号由排班指令提供
+    faction: settlers # 居民阵营
+  - id: nautilus_officer # 出警人员角色标识
+    extends: actor_base # 使用人形战术行为
+    name: 治安员 # 显示名称
+    role: npc # 场景临时实体，响应编号随指令保存
+    faction: settlers # 居民阵营，出警指令不能改变敌对关系

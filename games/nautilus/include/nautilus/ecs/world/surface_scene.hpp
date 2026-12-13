@@ -151,6 +151,11 @@ public:
     const nautilus_weather_state& weather()const noexcept{return environment_system_.frame().state;}
     std::optional<uint64_t> next_weather(uint64_t tick,uint32_t type)const;
     EntityId spawn_actor(uint64_t session,const std::string& definition);
+    using NpcOrder=business::civilization::npc::Order;
+    bool issue_npc_order(const NpcOrder& order);
+    bool recall_npc_order(const NpcOrder& order);
+    std::vector<NpcOrder> npc_orders()const;
+    std::vector<EntityId> npc_entities(const NpcOrder& order)const;
     bool remove_actor(EntityId entity);
     uint32_t create_building(uint64_t session,uint32_t kind,double rotation);
     bool update_production(uint64_t session,uint64_t building,bool start);
@@ -227,6 +232,7 @@ private:
     ScenePlacement character_placement(uint64_t character)const override;
     bool relocate_character(uint64_t character,Vec3 position)override;
     bool retire_actor(ActorRuntime& actor)noexcept;
+    void retire_spawn(EntityId id);
     ControllerKind character_controller(uint64_t character)const override;
     bool has_residents()const noexcept override;
     int32_t execute(const SceneMessage& message)override;
