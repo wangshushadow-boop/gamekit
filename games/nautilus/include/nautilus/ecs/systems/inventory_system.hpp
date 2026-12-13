@@ -112,7 +112,7 @@ private:
         if(mutation_sink_)mutation_sink_(actor,operation,definition,item,quantity);
     }
     std::optional<std::vector<gamekit::inventory::Debit>> plan_debits(ActorId actor,std::span<const Material>)const;
-    bool restore_bags(ActorId actor,const CharacterData& saved);
+    nautilus_error equip_from_bag(ActorId actor,uint64_t bag,const gamekit::inventory::ItemInstance& item,int32_t target_slot);
     std::span<const uint64_t> bags_for(ActorId actor) const noexcept;
     gamekit::inventory::InventorySnapshot warehouse_snapshot(uint64_t building_id) const;
     uint64_t ensure_warehouse(uint64_t building_id,const WarehouseDefinition&,uint32_t level);

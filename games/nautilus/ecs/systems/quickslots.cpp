@@ -12,7 +12,7 @@ nautilus_instance_quickbar PlayerAssetsSystem::instance_quickbar(const ActorRunt
     return state;
 }
 nautilus_quickbar PlayerAssetsSystem::quickbar(const ActorRuntime& actor) const{
-    // 旧只读投影仅用于已有诊断；真实快捷栏绑定的是实例。
+    // 槽位和主手都从同一份实例快照投影为装备编号。
     const auto instances=instance_quickbar(actor);
     nautilus_quickbar state{};
     // 利用按库存版本缓存的表现快照，避免每帧为四个快捷槽反复构造背包副本。
@@ -23,7 +23,7 @@ nautilus_quickbar PlayerAssetsSystem::quickbar(const ActorRuntime& actor) const{
         return found==rows.end()?0:static_cast<uint32_t>(inventory_system_.gear_index(found->definition_id)+1);
     };
     for(size_t i=0;i<actor.quickslots().size();++i)state.slots[i]=gear_of(instances.slots[i]);
-    state.held=inventory_system_.worn_for(actor.id,0);
+    state.held=gear_of(instances.held);
     state.pending=gear_of(instances.pending);
     state.phase=instances.phase;return state;
 }
@@ -38,15 +38,14 @@ nautilus_error PlayerAssetsSystem::bind_quickslot_item(ActorRuntime& actor,uint3
     if(slot>=slots.size())return NAUTILUS_INVALID_ARGUMENT;
     const auto old=slots[slot];
     if(!inventory_system_.bind_quickslot(actor.id,slots,slot,item))return NAUTILUS_DENIED;
-    if(old!=item&&actor.action.pending_item==old)actor.action.pending_item=0;
+    if(old&&old!=item&&actor.action.pending_item==old)actor.action.pending_item=0;
     return NAUTILUS_OK;
 }
 
 nautilus_error PlayerAssetsSystem::swap_quickslots(ActorRuntime& actor,uint32_t first,uint32_t second){
-    if(first>=actor.quickslots().size()||second>=actor.quickslots().size())return NAUTILUS_INVALID_ARGUMENT;
-    std::swap(actor.quickslots()[first],actor.quickslots()[second]);
+    auto& slots=actor.quickslots();
+    if(first>=slots.size()||second>=slots.size())return NAUTILUS_INVALID_ARGUMENT;
+    std::swap(slots[first],slots[second]);
     return NAUTILUS_OK;
 }
-
-
 }

@@ -40,6 +40,7 @@ public:
     nautilus_player_attributes attributes_for(const ActorRuntime& actor)const;
     const PlayerInventoryView& inventory_view_for(const ActorRuntime& actor)const;
 private:
+    bool equipment_locked(const ActorRuntime& actor)const noexcept;
     uint64_t inventory_revision()const noexcept{return inventory_system_.revision();}
     void say(uint32_t message){messages_.say(message);}
     const Config& config_;

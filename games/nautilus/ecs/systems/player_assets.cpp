@@ -1,16 +1,10 @@
 #include "nautilus/ecs/systems/player_assets_system.hpp"
 #include <algorithm>
-#include <cmath>
-#include <limits>
-#include <numbers>
 #include <stdexcept>
-#include <utility>
-#include <unordered_map>
 
 namespace nautilus {
 namespace {
-[[maybe_unused]] void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
-template<class T> auto value(T result){require(bool(result),"Game Kit operation failed");return std::move(result.value);}
+void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 }
 namespace inv=gamekit::inventory;
 // 玩家资产规则：初始发放、动作门禁、快捷栏与事件协调。
@@ -68,8 +62,11 @@ bool PlayerAssetsSystem::gear_info(uint32_t gear,nautilus_gear_info& out) const{
     copy(out.visual,row.visual);copy(out.icon,row.icon);copy(out.blade,row.blade);
     return true;
 }
+bool PlayerAssetsSystem::equipment_locked(const ActorRuntime& actor)const noexcept{
+    return action_system_.attack_remaining(actor)>0||action_system_.dodge_elapsed(actor)>=0||action_system_.switch_phase(actor)>=0;
+}
 nautilus_error PlayerAssetsSystem::equip_item(ActorRuntime& actor,uint64_t item_id,int32_t target_slot){
-    if(action_system_.attack_remaining(actor)>0||action_system_.dodge_elapsed(actor)>=0||action_system_.switch_phase(actor)>=0)return NAUTILUS_DENIED;
+    if(equipment_locked(actor))return NAUTILUS_DENIED;
     const auto result=inventory_system_.equip_bag_item(actor.id,item_id,target_slot);
     if(result==NAUTILUS_OK){
         actor.action.pending_item=0;
@@ -79,7 +76,7 @@ nautilus_error PlayerAssetsSystem::equip_item(ActorRuntime& actor,uint64_t item_
 }
 nautilus_error PlayerAssetsSystem::unequip_slot(ActorRuntime& actor,uint32_t slot,int32_t bag,uint32_t cell){
     if(!inventory_system_.valid_unequip_arguments(actor.id,slot,bag,cell))return NAUTILUS_INVALID_ARGUMENT;
-    if(action_system_.attack_remaining(actor)>0||action_system_.switch_phase(actor)>=0||action_system_.dodge_elapsed(actor)>=0)return NAUTILUS_DENIED;
+    if(equipment_locked(actor))return NAUTILUS_DENIED;
     bool swapped=false;
     const auto result=inventory_system_.unequip_slot(actor.id,slot,bag,cell,swapped);
     if(result==NAUTILUS_OK){
@@ -89,12 +86,13 @@ nautilus_error PlayerAssetsSystem::unequip_slot(ActorRuntime& actor,uint32_t slo
     return result;
 }
 void PlayerAssetsSystem::equip_tool(ActorRuntime& actor,bool steel){
-    if(action_system_.attack_remaining(actor)>0||action_system_.switch_phase(actor)>=0||action_system_.dodge_elapsed(actor)>=0){say(NAUTILUS_TRADE_REJECTED);return;}
-    actor.action.pending_item=0;
+    const auto tool=inventory_system_.gear_index(steel?"nautilus_steel_tool":"nautilus_tool");
     bool changed=false;
-    if(!inventory_system_.equip_definition(actor.id,static_cast<uint32_t>(inventory_system_.gear_index(steel?"nautilus_steel_tool":"nautilus_tool")),changed))say(NAUTILUS_TRADE_REJECTED);
-    else say(NAUTILUS_TOOL_EQUIPPED);
+    if(equipment_locked(actor)||tool<0||!inventory_system_.equip_definition(actor.id,tool,changed)){
+        say(NAUTILUS_TRADE_REJECTED);
+        return;
+    }
+    actor.action.pending_item=0;
+    say(NAUTILUS_TOOL_EQUIPPED);
 }
-
-
 }
