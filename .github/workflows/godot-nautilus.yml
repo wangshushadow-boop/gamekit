@@ -71,26 +71,30 @@ jobs:
         run: |
           project="$RUNNER_TEMP/nautilus-motion"
           godot="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
-          mkdir -p "$project/bin" "$project/lan" "$project/ui" "$project/.godot"
+          mkdir -p "$project"/{bin,network,simulation,tests,.godot}
           printf '%s\n' 'config_version=5' '[rendering]' 'renderer/rendering_method="gl_compatibility"' > "$project/project.godot"
           cp engines/godot/nautilus/project/nautilus.gdextension "$project/"
-          cp engines/godot/nautilus/project/lan/{motion_timeline,frame,action_playback,motion_channel,rtc_session,weak_link_test,world_history,remote_track}.gd "$project/lan/"
           cp engines/godot/nautilus/project/{data_paths,combat_feedback,object_pool}.gd "$project/"
-          cp engines/godot/nautilus/project/lan/{feedback_test,frame_order_test,cartesian_timeline,cartesian_test,simulation_test}.gd "$project/lan/"
-          cp engines/godot/nautilus/project/lan/{live_rules,live_rules_test}.gd "$project/lan/"
+          cp engines/godot/nautilus/project/simulation/*.gd "$project/simulation/"
+          cp engines/godot/nautilus/project/network/{frame,motion_channel,rtc_session,live_rules}.gd "$project/network/"
+          tests=(live_rules feedback frame_order cartesian simulation weak_link)
+          for test in "${tests[@]}"; do
+            cp "engines/godot/nautilus/project/tests/${test}_test.gd" "$project/tests/"
+          done
           cp -R build/godot-linux/games/nautilus/data "$project/data"
           cp build/godot-linux/engines/godot/nautilus/libnautilus_godot.so build/godot-linux/games/nautilus/libnautilus_api.so "$project/bin/"
           set -o pipefail
           # 纯原生回归无需编辑器或美术导入，使用实际运行时扩展清单加载 GDExtension。
           printf '%s\n' 'res://nautilus.gdextension' > "$project/.godot/extension_list.cfg"
-          for script in live_rules world_history remote_track motion_timeline action_playback frame motion_channel weak_link_test; do
-            "$godot" --headless --path "$project" --check-only --script "res://lan/$script.gd"
+          cd "$project"
+          for script in network/*.gd simulation/*.gd tests/*.gd; do
+            "$godot" --headless --path "$project" --check-only --script "res://$script"
           done
-          for test in live_rules feedback frame_order cartesian simulation weak_link; do
+          for test in "${tests[@]}"; do
             log="$RUNNER_TEMP/nautilus-$test.log"
             args=()
             if [[ "$test" == weak_link ]]; then args=(-- --motion-only); fi
-            "$godot" --headless --path "$project" --script "res://lan/${test}_test.gd" --quit-after 600 "${args[@]}" 2>&1 | tee "$log"
+            "$godot" --headless --path "$project" --script "res://tests/${test}_test.gd" --quit-after 600 "${args[@]}" 2>&1 | tee "$log"
             grep -E ' OK' "$log"
             if grep -E 'SCRIPT ERROR:|^ERROR:' "$log"; then exit 1; fi
           done
@@ -143,7 +147,7 @@ jobs:
         run: |
           GODOT="$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64"
           "$GODOT" --headless --path build/godot-linux/godot/nautilus --editor --import
-          "$GODOT" --headless --path build/godot-linux/godot/nautilus --script res://lan/client_projection_test.gd
+          "$GODOT" --headless --path build/godot-linux/godot/nautilus --script res://tests/client_projection_test.gd
           "$GODOT" --headless --path build/godot-linux/godot/nautilus --script res://action_pose_test.gd
           "$GODOT" --headless --path build/godot-linux/godot/nautilus --script res://smoke.gd
       - name: Godot incremental icon startup without import metadata

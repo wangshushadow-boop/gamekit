@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Timeline=preload("cartesian_timeline.gd")
+const Timeline=preload("res://simulation/cartesian_timeline.gd")
 
 func check(kind:int)->bool:
 	var track:=Timeline.new()

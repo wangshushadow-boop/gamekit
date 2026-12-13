@@ -10,8 +10,8 @@ var actor_cache:Dictionary={}
 var collider_ticks:Dictionary={}
 var combat_cache:Dictionary={}
 var remote_tracks:Dictionary={}
-var timeline=preload("motion_timeline.gd").new()
-var actions:=preload("action_playback.gd").new()
+var timeline=preload("res://simulation/motion_timeline.gd").new()
+var actions:=preload("res://simulation/action_playback.gd").new()
 var terrain:Dictionary
 var scenery:Array
 
@@ -148,8 +148,8 @@ func apply(packet:Dictionary)->bool:
 			collider_ticks.clear()
 			combat_cache.clear()
 			remote_tracks.clear()
-			timeline=preload("motion_timeline.gd").new()
-			actions=preload("action_playback.gd").new()
+			timeline=preload("res://simulation/motion_timeline.gd").new()
+			actions=preload("res://simulation/action_playback.gd").new()
 		if not timeline.configure(map,same_world,rules.directory.get_current_dir(),rules.revision):return false
 		terrain=catalog.terrain()
 		terrain.width=int(map.width)
@@ -236,7 +236,7 @@ func apply(packet:Dictionary)->bool:
 		if id==local.id or id in players:
 			remote_tracks.erase(id)
 			continue
-		if not remote_tracks.has(id):remote_tracks[id]=preload("remote_track.gd").new()
+		if not remote_tracks.has(id):remote_tracks[id]=preload("res://simulation/remote_track.gd").new()
 		var fighter:Dictionary=state.combat_actors.get(id,{})
 		remote_tracks[id].push(int(packet.tick),{id:[vec(x[1]),vec(x[2]),fighter.get("world_origin",Vector3.ZERO)]},clock())
 	state.merge(state.combat_actors[actors[0].id],true)

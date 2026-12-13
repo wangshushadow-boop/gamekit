@@ -9,7 +9,7 @@ func _initialize()->void:
 	quit(0)
 
 func verify()->bool:
-	var rules=preload("live_rules.gd").new()
+	var rules=preload("res://network/live_rules.gd").new()
 	var root_path:String=preload("res://data_paths.gd").data_root()
 	var key:="config/definitions/actors/monsters.yaml"
 	var source:=FileAccess.get_file_as_string(root_path.path_join(key))

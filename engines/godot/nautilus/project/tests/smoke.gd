@@ -4,7 +4,7 @@ func _initialize()->void:
 	call_deferred("run")
 
 func check_camera(client)->bool:
-	if client.bag.mouse_default_cursor_shape!=Control.CURSOR_POINTING_HAND:return false
+	if client.menu.bag.mouse_default_cursor_shape!=Control.CURSOR_POINTING_HAND:return false
 	var click:=InputEventMouseButton.new()
 	click.position=root.get_visible_rect().size*.9
 	click.button_index=MOUSE_BUTTON_MIDDLE
@@ -116,7 +116,7 @@ func run()->void:
 	var client=load("res://lan/client.tscn").instantiate()
 	root.add_child(client)
 	client.bindings.current=client.bindings.defaults.duplicate(true)
-	client.character_name.text=OS.get_environment("LAN_CHARACTER")
+	client.menu.character_name.text=OS.get_environment("LAN_CHARACTER")
 	if not client.load_identity():
 		quit(1)
 		return
@@ -128,7 +128,7 @@ func run()->void:
 	while Time.get_ticks_msec()<until:
 		await process_frame
 		if client.deadline==0:
-			push_error("联机测试连接失败："+client.status.text)
+			push_error("联机测试连接失败："+client.menu.status.text)
 			quit(1)
 			return
 		if client.latest.is_empty() or client.latest.players.size()<2:continue
@@ -174,5 +174,5 @@ func run()->void:
 			await create_timer(1.5).timeout
 			quit(0)
 			return
-	push_error("双人场景中未观察到移动、起跳和落地："+client.status.text)
+	push_error("双人场景中未观察到移动、起跳和落地："+client.menu.status.text)
 	quit(1)

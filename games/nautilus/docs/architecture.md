@@ -505,7 +505,7 @@ flowchart TD
 
 - **可靠帧**　每个连接最多等待一个 `WorldFrame` 的确认。客户端处理后发送 `FrameAck`。换场时重建兴趣集合和地图基线。[帧管理](../server/scene_frames.hpp)记录发送时的代次，即使新旧实例的步号相同，旧确认也不能开启新场景的运动更新。
 - **运动更新**　确认当前基线后，地表通过 `Motion` 发送位置、朝向和输入确认。移动确认、可靠命令确认与资产回执各自独立。客户端不能从角色已移动推断交易成功。
-- **接收顺序**　[Godot 帧入口](../../../engines/godot/nautilus/project/lan/frame.gd)先比较连接内的 `epoch`，再比较同一实例的 `tick`。旅行后重建基线，允许新场景步号更小。旧帧不得覆盖配置、回执或碰撞历史。快速运动包只更新远端角色，不能单独推动本机角色穿过障碍。
+- **接收顺序**　[Godot 帧入口](../../../engines/godot/nautilus/project/network/frame.gd)先比较连接内的 `epoch`，再比较同一实例的 `tick`。旅行后重建基线，允许新场景步号更小。旧帧不得覆盖配置、回执或碰撞历史。快速运动包只更新远端角色，不能单独推动本机角色穿过障碍。
 
 ### Godot 本机模拟
 
@@ -513,9 +513,9 @@ flowchart TD
 
 | 路径 | 共享计算 | 权威边界与纠正 |
 | --- | --- | --- |
-| [地表](../../../engines/godot/nautilus/project/lan/motion_timeline.gd) | [角色预测](../ecs/world/actor_prediction.cpp)复用运动、碰撞和动作系统。按步采样可见环境，推进跳跃、闪避、蓄力、锁定、连招和已知换装 | [角色快照](../src/surface/actor_snapshot.cpp)版本 10 保留分开的按键与松键目标、缓冲和受击状态。按移动、可靠操作、瞄准各自的确认序号裁剪，恢复后重放未确认部分。目标未知时等待确认 |
-| [太空、室内、副本](../../../engines/godot/nautilus/project/lan/cartesian_timeline.gd) | [局部坐标单步](../ecs/world/cartesian_scene.cpp)按米制双精度位姿推进。仅太空允许升降 | 从本人的权威位姿、速度和持续移动方向恢复，重放移动及停止。当前只支持平移和朝向 |
-| [战斗表现](../../../engines/godot/nautilus/project/lan/action_playback.gd) | 本机采样预测动作，远端只在相同动作序号、连段及阶段内插值 | 受击、格挡和伤害只消费权威反馈。事件使用场景时钟，按实例及事件号去重，重放不再触发。物品、生命和奖励仍以服务端为准 |
+| [地表](../../../engines/godot/nautilus/project/simulation/motion_timeline.gd) | [角色预测](../ecs/world/actor_prediction.cpp)复用运动、碰撞和动作系统。按步采样可见环境，推进跳跃、闪避、蓄力、锁定、连招和已知换装 | [角色快照](../src/surface/actor_snapshot.cpp)版本 10 保留分开的按键与松键目标、缓冲和受击状态。按移动、可靠操作、瞄准各自的确认序号裁剪，恢复后重放未确认部分。目标未知时等待确认 |
+| [太空、室内、副本](../../../engines/godot/nautilus/project/simulation/cartesian_timeline.gd) | [局部坐标单步](../ecs/world/cartesian_scene.cpp)按米制双精度位姿推进。仅太空允许升降 | 从本人的权威位姿、速度和持续移动方向恢复，重放移动及停止。当前只支持平移和朝向 |
+| [战斗表现](../../../engines/godot/nautilus/project/simulation/action_playback.gd) | 本机采样预测动作，远端只在相同动作序号、连段及阶段内插值 | 受击、格挡和伤害只消费权威反馈。事件使用场景时钟，按实例及事件号去重，重放不再触发。物品、生命和奖励仍以服务端为准 |
 
 同一实例改地时更新碰撞与显示几何，保留待确认输入。规则版本变化时以新版本快照重新开始预测。平滑偏移只用于显示，不能回写模拟。[网页端](../../../engines/threejs/nautilus/rtc-session.ts)沿用权威帧和运动更新，本节的预测验收仅覆盖 Godot。
 

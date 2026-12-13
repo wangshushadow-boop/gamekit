@@ -1,54 +1,35 @@
 extends "res://player_controls.gd"
 
 const CursorStyle=preload("res://ui/cursor.gd")
-const Discovery=preload("world_discovery.gd")
+const Discovery=preload("res://network/world_discovery.gd")
 var discovery=Discovery.new()
 var reticle:=preload("res://ui/bow_reticle.gd").new()
-var tools_menu:=Button.new()
+const ClientMenu=preload("res://ui/client_menu.gd")
+var menu:=ClientMenu.new()
 var capture:=false
-const WorldFrame=preload("frame.gd")
+const WorldFrame=preload("res://network/frame.gd")
 var frame=WorldFrame.new()
-var motion_channel=preload("motion_channel.gd").new()
-var peer=preload("rtc_session.gd").new()
+var motion_channel=preload("res://network/motion_channel.gd").new()
+var peer=preload("res://network/rtc_session.gd").new()
 var latest:Dictionary={}
 var sequence:=0
-var assets:=preload("asset_requests.gd").new()
+var assets:=preload("res://network/asset_requests.gd").new()
 var world_asset_actions:=PackedInt32Array()
 var next_input:=0
 var deadline:=0
-var login:=VBoxContainer.new()
-var hud:=VBoxContainer.new()
 var player_hud:=preload("res://hud.gd").new()
-var status:=Label.new()
-var bag:=OptionButton.new()
-var facilities:=preload("facility_panel.gd").new()
-var organization_label:=Label.new()
-var organization_target:=LineEdit.new()
-var organization_rights:=SpinBox.new()
-const SPACE_NAMES:=["地表","太空","室内","副本"]
-const CartesianView=preload("cartesian_view.gd")
+const CartesianView=preload("res://world/cartesian_view.gd")
 var local_space:CartesianView
-var surface_tools:=VBoxContainer.new()
-var destinations:=OptionButton.new()
 var planets:Array=[]
 var markers:Dictionary={}
-var character_name:=LineEdit.new()
 var login_key:=""
 var profile_path:=""
 const PerformancePanel=preload("res://ui/performance_panel.gd")
 var performance_panel:PerformancePanel
 var next_debug_info:=0
 
-func button(parent:Control,title:String,callback:Callable)->Button:
-	var b:=Button.new()
-	b.text=title
-	b.focus_mode=Control.FOCUS_NONE
-	b.pressed.connect(callback)
-	parent.add_child(b)
-	return b
-
 var window_layout=preload("res://ui/window_layout.gd").new()
-var client_rules:=preload("client_rules.gd").new()
+var client_rules:=preload("res://world/client_rules.gd").new()
 
 func _ready()->void:
 	var window:=get_window()
@@ -73,95 +54,44 @@ func _ready()->void:
 	player_hud.bag.equip_requested.connect(func(id,slot):send_asset("E","%d %d"%[id,slot]))
 	player_hud.bag.unequip_requested.connect(func(slot,index,cell):send_asset("U","%d %d %d"%[slot,index,cell]))
 	player_hud.bag.move_requested.connect(func(id,index,cell):send_asset("M","%d %d %d"%[id,index,cell]))
-	var layer:=CanvasLayer.new()
-	add_child(layer)
-	var panel:=PanelContainer.new()
-	layer.add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	panel.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	panel.offset_left=16
-	panel.offset_top=-16
-	panel.offset_bottom=-16
-	var box:=VBoxContainer.new()
-	panel.add_child(box)
-	box.add_child(status)
-	box.add_child(login)
-	character_name.placeholder_text="角色名"
-	character_name.max_length=64
-	character_name.text_submitted.connect(func(_name):find_world())
-	login.add_child(character_name)
-	button(login,"登录并进入世界",find_world)
-	button(login,"退出游戏",func():get_tree().quit())
-	box.add_child(hud)
-	hud.hide()
-	tools_menu.text="世界菜单"
-	tools_menu.focus_mode=Control.FOCUS_NONE
-	tools_menu.toggle_mode=true
-	tools_menu.toggled.connect(hud.set_visible)
-	box.add_child(tools_menu)
-	tools_menu.hide()
-	var travel:=HBoxContainer.new()
-	hud.add_child(travel)
-	travel.add_child(destinations)
-	button(travel,"前往",func():
-		if destinations.selected>=0:
-			send("V","%d %s"%[latest.universe_id,destinations.get_item_metadata(destinations.selected)]))
-	hud.add_child(surface_tools)
-	button(surface_tools,"背包",toggle_inventory)
-	surface_tools.add_child(bag)
-	bag.focus_mode=Control.FOCUS_NONE
-	var trade:=HBoxContainer.new()
-	surface_tools.add_child(trade)
-	button(trade,"换主手",switch_item)
-	button(trade,"采木",func():pending.append(10))
-	button(trade,"采石",func():pending.append(11))
-	button(trade,"买种子",func():pending.append(7))
-	button(trade,"卖浆果",func():pending.append(6))
-	surface_tools.add_child(facilities)
-	facilities.craft_requested.connect(func(kind):send_asset("C",str(kind)))
-	facilities.place_requested.connect(func(kind,scope):send_asset("B","%d %d"%[kind,scope]))
-	facilities.remove_requested.connect(func(id):send_asset("R",str(id)))
-	facilities.upgrade_requested.connect(func(id,revision):send_asset("L","%d %d"%[id,revision]))
-	facilities.scope_requested.connect(func(id,scope,revision):send_asset("P","%d %d %d"%[id,scope,revision]))
-	facilities.grant_requested.connect(func(id,member,rights,revision):send_asset("G","%d %d %d %d"%[id,member,rights,revision]))
-	facilities.operation_requested.connect(func(id,op,item,quantity):send_asset("F","%d %d %d %d"%[id,op,item,quantity]))
-	bag.item_selected.connect(func(i):facilities.select_bag_item(int(bag.get_item_metadata(i))))
-	setup_organization(surface_tools)
-	var invite:=Button.new()
-	invite.text="复制网页加入码"
-	invite.pressed.connect(func():DisplayServer.clipboard_set(discovery.guest_ticket))
-	hud.add_child(invite)
-	hud.visibility_changed.connect(func():invite.visible=discovery.state==Discovery.HOST and not discovery.development)
-	button(hud,"离开世界",func():stop("已离开世界"))
+	add_child(menu)
+	menu.login_requested.connect(find_world)
+	menu.leave_requested.connect(func():stop("已离开世界"))
+	menu.travel_requested.connect(func(destination):send("V","%d %s"%[latest.universe_id,destination]))
+	menu.inventory_requested.connect(toggle_inventory)
+	menu.switch_requested.connect(switch_item)
+	menu.action_requested.connect(func(action):pending.append(action))
+	menu.asset_requested.connect(send_asset)
+	menu.invite_requested.connect(func():DisplayServer.clipboard_set(discovery.guest_ticket))
+	menu.hud.visibility_changed.connect(func():menu.invite.visible=discovery.state==Discovery.HOST and not discovery.development)
 	CursorStyle.install()
-	CursorStyle.mark_buttons(panel)
 	get_window().focus_exited.connect(release_mouse)
 	if not load_gameplay_input():
-		login.hide()
-		status.text="无法加载操作配置"
+		menu.login.hide()
+		menu.status.text="无法加载操作配置"
 		return
 	if not frame.start():
-		login.hide()
-		status.text="无法加载星球数据"
+		menu.login.hide()
+		menu.status.text="无法加载星球数据"
 		return
 	discovery.found.connect(join_server)
 	discovery.failed.connect(stop)
-	discovery.notice.connect(func(message:String):status.text=message)
-	status.text="输入角色名，首次登录会创建角色"
-	character_name.grab_focus()
+	discovery.notice.connect(func(message:String):menu.status.text=message)
+	menu.status.text="输入角色名，首次登录会创建角色"
+	menu.character_name.grab_focus()
 	if get_tree().has_meta("nautilus_join_name"):
-		character_name.text=get_tree().get_meta("nautilus_join_name")
+		menu.character_name.text=get_tree().get_meta("nautilus_join_name")
 		get_tree().remove_meta("nautilus_join_name")
 		find_world.call_deferred()
 	elif discovery.development:
 		# 先启动世界与管理通道，仍由玩家选择自己的角色。
-		login.hide()
+		menu.login.hide()
 		discovery.start()
 
 func load_identity()->bool:
-	var name_bytes:=character_name.text.strip_edges().to_utf8_buffer()
+	var name_bytes:=menu.character_name.text.strip_edges().to_utf8_buffer()
 	if name_bytes.is_empty() or name_bytes.size()>64:
-		status.text="请输入角色名，最多 64 个 UTF-8 字节"
+		menu.status.text="请输入角色名，最多 64 个 UTF-8 字节"
 		return false
 	# 每个本地角色档案拥有独立随机凭证，不能由角色名推导。
 	profile_path="user://identity_"+name_bytes.hex_encode()+".key"
@@ -171,12 +101,12 @@ func load_identity()->bool:
 		login_key=Crypto.new().generate_random_bytes(32).hex_encode()
 		var file:=FileAccess.open(profile_path,FileAccess.WRITE)
 		if file==null:
-			status.text="无法保存登录凭证"
+			menu.status.text="无法保存登录凭证"
 			return false
 		file.store_string(login_key)
 		file.close()
 	if login_key.length()!=64 or not login_key.is_valid_hex_number():
-		status.text="角色登录凭证无效，请恢复本地身份文件"
+		menu.status.text="角色登录凭证无效，请恢复本地身份文件"
 		return false
 	return true
 
@@ -184,34 +114,34 @@ func find_world()->void:
 	if deadline or not load_identity():return
 	# 重连从玩家本地默认值开始，避免沿用上个世界的表现和预测规则。
 	if frame.rules.revision>0:
-		get_tree().set_meta("nautilus_join_name",character_name.text)
+		get_tree().set_meta("nautilus_join_name",menu.character_name.text)
 		get_tree().reload_current_scene()
 		return
-	login.hide()
+	menu.login.hide()
 	if discovery.development and discovery.state==Discovery.HOST:
 		join_server("127.0.0.1",Discovery.GAME_PORT,discovery.owner_ticket)
 		return
-	status.text="正在加入本机调试世界…" if discovery.local_guest else "正在寻找局域网世界…"
+	menu.status.text="正在加入本机调试世界…" if discovery.local_guest else "正在寻找局域网世界…"
 	discovery.start(not ("--client" in OS.get_cmdline_user_args()))
 
 func join_server(host:String,number:int,ticket:String)->void:
 	if ticket.length()!=32 or not ticket.is_valid_hex_number():
-		status.text="加入码需要 32 位十六进制字符"
+		menu.status.text="加入码需要 32 位十六进制字符"
 		return
 	if login_key.is_empty():
 		if discovery.development:
-			login.show()
-			character_name.grab_focus()
-			status.text="本机调试世界已就绪，请输入角色名"
+			menu.login.show()
+			menu.character_name.grab_focus()
+			menu.status.text="本机调试世界已就绪，请输入角色名"
 			return
 		stop("请输入角色名后登录")
 		return
-	peer=preload("rtc_session.gd").new()
+	peer=preload("res://network/rtc_session.gd").new()
 	if peer.connect_world(host,number,ticket,login_key)!=OK:
 		stop("连接服务器失败")
 		return
-	login.hide()
-	status.text="正在连接…"
+	menu.login.hide()
+	menu.status.text="正在连接…"
 	deadline=Time.get_ticks_msec()+10000
 
 func clear_space()->void:
@@ -224,7 +154,6 @@ func clear_space()->void:
 		local_space.queue_free()
 		local_space=null
 		view.camera.make_current()
-	surface_tools.show()
 
 func stop(reason:String)->void:
 	if discovery.development:
@@ -247,17 +176,16 @@ func stop(reason:String)->void:
 	view.hide()
 	player_hud.panel.hide()
 	player_hud.hide()
-	hud.hide()
-	tools_menu.hide()
-	tools_menu.set_pressed_no_signal(false)
+	menu.close_menu()
+	menu.tools_menu.hide()
 	next_input=0
-	login.show()
-	status.text=reason
+	menu.login.show()
+	menu.status.text=reason
 
 func send_asset(kind:String,args:String)->void:
 	if latest.is_empty():return
 	var error:String=assets.submit(kind,args,latest)
-	if not error.is_empty():status.text=error
+	if not error.is_empty():menu.status.text=error
 
 func send_asset_envelope(scope:Dictionary,serial:int,kind:String,args:String)->void:
 	sequence+=1
@@ -270,7 +198,7 @@ func send(kind:String,args:String)->void:
 	if kind=="V":
 		var error:String=assets.begin_travel(sequence+1)
 		if not error.is_empty():
-			status.text=error
+			menu.status.text=error
 			return
 		pending.clear()
 	sequence+=1
@@ -311,29 +239,9 @@ func flush_controls()->void:
 	pending.clear()
 	send_motion(movement,facing,flags,0)
 
-func switch_item()->void:
-	if bag.selected>=0 and int(latest.items[bag.selected][5])==0:
-		send("S",str(int(latest.items[bag.selected][0])))
-
-func setup_organization(parent:Control)->void:
-	var panel:=VBoxContainer.new()
-	parent.add_child(panel)
-	panel.add_child(organization_label)
-	var row:=HBoxContainer.new()
-	panel.add_child(row)
-	organization_target.placeholder_text="玩家ID/组织ID"
-	row.add_child(organization_target)
-	organization_rights.min_value=0
-	organization_rights.max_value=127
-	organization_rights.value=27
-	organization_rights.tooltip_text="查看1 存入2 取出4 使用8 领取16 拆除32 管理64"
-	row.add_child(organization_rights)
-	for entry in [[1,"创建组织"],[2,"邀请"],[3,"接受"],[4,"离开"],[5,"成员权限"]]:
-		var action:int=entry[0]
-		button(row,entry[1],func():
-			var target:int=organization_target.text.to_int()
-			if action==3:target=int(latest.get("organization",{}).get("invite",target))
-			send_asset("O","%d %d %d"%[action,target,int(organization_rights.value)]))
+func switch_item(index:int)->void:
+	if index>=0 and int(latest.items[index][5])==0:
+		send("S",str(int(latest.items[index][0])))
 
 func release_mouse()->void:
 	if capture:
@@ -356,7 +264,7 @@ func _exit_tree()->void:
 func toggle_inventory()->void:
 	if latest.is_empty():return
 	release_mouse()
-	tools_menu.button_pressed=false
+	menu.close_menu()
 	player_hud.show_tab(0)
 	if player_hud.panel.visible:player_hud.bag.draw_inventory(frame.inventory(latest))
 
@@ -365,7 +273,7 @@ func update_debug_info()->void:
 	var debug=view.combat_debug
 	debug.label.visible=kind==0
 	debug.session.text="联机调试 · F9\n玩家 %d  |  实体 %d  |  同场 %d 人\n%s · 实例 %d  |  代次 %d\n模拟步 %d  |  配置版本 %d\n移动确认 %d  |  可靠确认 %d"%[
-		latest.player_id,latest["self"],latest.online_count,SPACE_NAMES[kind],latest.instance_id,latest.epoch,
+		latest.player_id,latest["self"],latest.online_count,ClientMenu.SPACE_NAMES[kind],latest.instance_id,latest.epoch,
 		latest.tick,latest.rules_revision,latest.ack,latest.reliable_ack]
 	if kind==0:
 		var actor:Dictionary=frame.state.actors[0]
@@ -390,7 +298,7 @@ func _input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 		return
 	if local_space:
-		if event.is_action_pressed("ui_cancel"):tools_menu.button_pressed=not hud.visible
+		if event.is_action_pressed("ui_cancel"):menu.toggle_menu()
 		return
 	if latest.is_empty():return
 	var key:String=bindings.token(event)
@@ -403,7 +311,7 @@ func _input(event:InputEvent)->void:
 		if not event.is_echo():
 			release_mouse()
 			if player_hud.panel.visible:player_hud.panel.hide()
-			else:tools_menu.button_pressed=not hud.visible
+			else:menu.toggle_menu()
 	elif player_hud.panel.visible and not event is InputEventKey:return
 	elif capture and view.handle_camera_input(event,true):
 		get_viewport().set_input_as_handled()
@@ -436,7 +344,7 @@ func _unhandled_input(event:InputEvent)->void:
 			return
 	if view.handle_camera_input(event,capture):return
 	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_MIDDLE]:
-		tools_menu.button_pressed=false
+		menu.close_menu()
 		capture=true
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 		var key:String=bindings.token(event)
@@ -466,23 +374,12 @@ func receive(packet:Dictionary)->void:
 		for marker in markers.values():marker.queue_free()
 		markers.clear()
 		planets.clear()
-		destinations.clear()
+		menu.refresh_destinations(packet)
 		for row in packet.destinations:
 			planets.append({"id":int(row.id),"style":int(row.style),"planet_type_id":int(row.planet_type_id),"position":Vector3(row.x,row.y,row.z)})
-			destinations.add_item("星球 %d"%int(row.id))
-			destinations.set_item_metadata(destinations.item_count-1,"%d 0"%int(row.id))
-			if int(row.id)==int(packet.planet_id):destinations.select(destinations.item_count-1)
-		for row in packet.routes:
-			var title:String=SPACE_NAMES[int(row.scene_kind)]
-			if int(row.scene_kind)==0:title="星球 %d 分线"%int(row.planet_id)
-			destinations.add_item("%s · %d"%[title,int(row.instance_id)])
-			destinations.set_item_metadata(destinations.item_count-1,"0 %d"%int(row.instance_id))
-			if int(row.instance_id)==int(packet.instance_id):destinations.select(destinations.item_count-1)
 		if int(packet.scene_kind)!=0:
 			view.hide()
 			player_hud.hide()
-			surface_tools.hide()
-			tools_menu.show()
 			local_space=CartesianView.new()
 			add_child(local_space)
 			local_space.build(int(packet.scene_kind))
@@ -515,10 +412,7 @@ func receive(packet:Dictionary)->void:
 			stop("局部空间快照与本机模拟不一致")
 			return
 		latest=packet
-		status.text="%s %d · %d 人 · WASD 移动"%[SPACE_NAMES[int(packet.scene_kind)],int(packet.instance_id),int(packet.online_count)]
-		if int(packet.scene_kind)==1:status.text+=" · 空格上升 Ctrl 下降"
-		if int(packet.result)!=0:status.text+=" · 操作未完成"
-		if not assets.notice.is_empty():status.text+="\n"+assets.notice
+		menu.show_space(packet,assets.notice)
 		deadline=Time.get_ticks_msec()+10000
 		return
 	if packet.has("map"):
@@ -526,7 +420,7 @@ func receive(packet:Dictionary)->void:
 			if not view.art.building_visuals.has(str(int(building.kind))):
 				stop("缺少建筑 %d 的外观，请核对客户端表现配置"%int(building.kind))
 				return
-		facilities.refresh_build_catalog(packet.map.build_catalog)
+		menu.facilities.refresh_build_catalog(packet.map.build_catalog)
 	var state:Dictionary=frame.state
 	# 同一分线内改地也会刷新地形；保持相机，避免画面仍沿用旧地表。
 	if baseline or client_rules.rebuild or int(state.collision_revision)!=previous_collision:
@@ -544,12 +438,7 @@ func receive(packet:Dictionary)->void:
 	if player_hud.quickbar.visible:
 		player_hud.quickbar.render(state.quickbar,int(state.secondary_binding.kind)==2,bindings.current,player_hud.panel.visible)
 	if latest.is_empty() or latest.items!=packet.items:
-		var selected:int=bag.get_item_metadata(bag.selected) if bag.selected>=0 else 0
-		bag.clear()
-		for row in packet.items:
-			bag.add_item("%s ×%d%s"%[row[2],row[3]," · 已装备" if row[4]>=0 else ""])
-			bag.set_item_metadata(bag.item_count-1,int(row[0]))
-			if int(row[0])==selected:bag.select(bag.item_count-1)
+		menu.refresh_bag(packet.items)
 	if baseline and int(packet.epoch)==1:
 		print("Nautilus LAN connected (seat %d)" % int(packet.seat))
 
@@ -568,16 +457,7 @@ func receive(packet:Dictionary)->void:
 		markers[id]=marker
 	update_hand_bindings(state,true)
 	latest=packet
-	var selected_item:=int(bag.get_item_metadata(bag.selected)) if bag.selected>=0 else 0
-	facilities.show_facilities(packet.get("facilities",[]),selected_item)
-	var org:Dictionary=packet.get("organization",{})
-	organization_label.text="组织 %d · 权限 %d · 邀请 %d"%[int(org.get("id",0)),int(org.get("rights",0)),int(org.get("invite",0))]
-	tools_menu.show()
-	var result:String={0:"",8:"无法前往所选目的地",24:"已制作",25:"材料不足",26:"位置受阻",27:"已建造",28:"已拆除",31:"无建筑操作权限",16:"状态已变化，请刷新"}.get(int(packet.result),"操作未完成")
-	status.text="星球 %d · 实例 %d · 玩家 %d · 金币 %d · 本实例 %d 人"%[int(packet.planet_id),int(packet.instance_id),int(packet.get("player_id",0)),int(packet.gold),int(packet.online_count)]
-	if not markers.is_empty():status.text+=" · %d 位队友在附近"%markers.size()
-	if not result.is_empty():status.text+="\n"+result
-	if not assets.notice.is_empty():status.text+="\n"+assets.notice
+	menu.show_surface(packet,markers.size(),assets.notice)
 	deadline=Time.get_ticks_msec()+10000
 
 func _process(dt:float)->void:

@@ -80,7 +80,7 @@ async def check(port, codes, godot, project, seed, split):
         env = dict(os.environ, LAN_PORT=str(proxy.sockets[0].getsockname()[1]),
                    LAN_OWNER=codes[0], LAN_GUEST=codes[1], MOTION_CHANNEL=str(int(split)))
         proc = await asyncio.create_subprocess_exec(
-            godot, "--headless", "--path", project, "--script", "res://lan/weak_link_test.gd",
+            godot, "--headless", "--path", project, "--script", "res://tests/weak_link_test.gd",
             env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         output = asyncio.create_task(proc.communicate())
         try:

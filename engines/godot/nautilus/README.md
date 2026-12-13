@@ -73,13 +73,13 @@ Linux 使用同样的依赖和 `GAMEKIT_BUILD_GODOT=ON`、`GAMEKIT_GODOT_CPP_DIR
 
 ```sh
 godot --headless --path build/godot/godot/nautilus --editor --import
-godot --headless --path build/godot/godot/nautilus --script res://lan/live_rules_test.gd
-godot --headless --path build/godot/godot/nautilus --script res://lan/frame_order_test.gd
-godot --headless --path build/godot/godot/nautilus --script res://lan/feedback_test.gd
-godot --headless --path build/godot/godot/nautilus --script res://lan/cartesian_test.gd
-godot --headless --path build/godot/godot/nautilus --script res://lan/weak_link_test.gd -- --motion-only
-godot --headless --path build/godot/godot/nautilus --script res://lan/simulation_test.gd
-godot --headless --path build/godot/godot/nautilus --script res://lan/client_projection_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://tests/live_rules_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://tests/frame_order_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://tests/feedback_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://tests/cartesian_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://tests/weak_link_test.gd -- --motion-only
+godot --headless --path build/godot/godot/nautilus --script res://tests/simulation_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://tests/client_projection_test.gd
 godot --headless --path build/godot/godot/nautilus --script res://action_pose_test.gd
 godot --headless --path build/godot/godot/nautilus --script res://smoke.gd
 ```

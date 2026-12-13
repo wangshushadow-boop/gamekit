@@ -6,7 +6,7 @@ func _initialize()->void:
 func run()->void:
 	var client=load("res://lan/client.tscn").instantiate()
 	root.add_child(client)
-	client.character_name.text="RTC Godot"
+	client.menu.character_name.text="RTC Godot"
 	if not client.load_identity():
 		quit(1)
 		return
@@ -38,5 +38,5 @@ func run()->void:
 			key.physical_keycode=KEY_D
 			key.pressed=true
 			root.push_input(key,true)
-	printerr("Godot cross-client check failed: ",client.status.text)
+	printerr("Godot cross-client check failed: ",client.menu.status.text)
 	quit(1)

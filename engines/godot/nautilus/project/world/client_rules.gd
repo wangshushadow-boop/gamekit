@@ -16,7 +16,7 @@ func apply(client,changes:Dictionary)->bool:
 			client.view.apply_combat_geometry(geometry)
 		elif key=="config/runtime.yaml":
 			client.view.animation_budget.configure(client.frame.catalog.lod().animation)
-		elif key in preload("live_rules.gd").CLIENT_FILES:
+		elif key in preload("res://network/live_rules.gd").CLIENT_FILES:
 			var data:Variant=Bindings.parse(changes[key])
 			if not data is Dictionary or not apply_file(client,key,data):return false
 	error=""

@@ -120,6 +120,24 @@ func check_diagnostics(client)->bool:
 	client.discovery.development=false
 	return not client.performance_panel.visible and not client.view.combat_debug.enabled
 
+func check_menu(client)->bool:
+	var menu=client.menu
+	menu.organization.refresh({"id":5,"rights":27,"invite":73})
+	menu.organization.target_input.text="41"
+	menu.organization.request_operation(3)
+	menu.organization.request_operation(5)
+	if client.commands!=["O 3 73 27","O 5 41 27"]:return false
+	client.commands.clear()
+	menu.add_business_panel(Control.new())
+	menu.toggle_menu()
+	menu.business_button.pressed.emit()
+	if menu.hud.visible or not menu.business_center.visible:return false
+	menu.toggle_menu()
+	if menu.business_center.visible:return false
+	menu.business_button.pressed.emit()
+	menu.refresh_destinations({"scene_kind":1,"routes":[],"destinations":[]})
+	return not menu.business_center.visible and not menu.surface_tools.visible
+
 func run()->void:
 	var client:=TestClient.new()
 	root.add_child(client)
@@ -127,25 +145,26 @@ func run()->void:
 	if not check(check_cartesian_rules(client),"非地表首次收包、增量和退出失败"):return
 	if not check(check_client_rules(client),"客户端首次和增量配置应用失败"):return
 	if not check(check_diagnostics(client),"开发快捷键、只读诊断与登出清理失败"):return
-	client.facilities.refresh_build_catalog([{"kind":42,"name":"仓库"},{"kind":7,"name":"小屋"}])
-	client.facilities.building.select(1)
-	client.facilities.refresh_build_catalog([{"kind":7,"name":"新小屋"},{"kind":42,"name":"仓库"}])
-	client.facilities.craft_button.pressed.emit()
-	client.facilities.place_button.pressed.emit()
+	if not check(check_menu(client),"组织邀请、权限目标或业务中心切换失败"):return
+	client.menu.facilities.refresh_build_catalog([{"kind":42,"name":"仓库"},{"kind":7,"name":"小屋"}])
+	client.menu.facilities.building.select(1)
+	client.menu.facilities.refresh_build_catalog([{"kind":7,"name":"新小屋"},{"kind":42,"name":"仓库"}])
+	client.menu.facilities.craft_button.pressed.emit()
+	client.menu.facilities.place_button.pressed.emit()
 	if not check(client.commands==["C 7","B 7 0"],"目录重排后制作和放置应使用所选 kind"):return
-	client.facilities.refresh_build_catalog([])
-	if not check(client.facilities.craft_button.disabled and client.facilities.place_button.disabled,"空目录应禁用操作"):return
+	client.menu.facilities.refresh_build_catalog([])
+	if not check(client.menu.facilities.craft_button.disabled and client.menu.facilities.place_button.disabled,"空目录应禁用操作"):return
 	# 经过 JSON 解码，覆盖服务端数值与 Godot 控件索引间的转换。
 	var row:Dictionary=JSON.parse_string('{"id":5,"name":"仓库","owner":1,"scope":0,"capability":1,"revision":1,"actions":{"withdraw":1,"remove":0,"upgrade":0,"scopes":[]},"items":[[8,"wood","木材",3],[9,"stone","石料",4]]}')
-	client.facilities.show_facilities([row],0)
-	client.facilities.stored_choice.select(1)
+	client.menu.facilities.show_facilities([row],0)
+	client.menu.facilities.stored_choice.select(1)
 	row.items[1][3]=2
-	client.facilities.show_facilities([row],0)
-	if not check(client.facilities.stored_choice.selected==1 and client.facilities.stored_choice.get_item_text(1)=="石料 ×2","同一物品实例部分取出后应保留选择并刷新数量"):return
-	if not check(client.facilities.facility_buttons[8].disabled and client.facilities.facility_buttons[9].disabled and client.facilities.facility_buttons[12].disabled,"占用设施应显示服务端禁用状态"):return
+	client.menu.facilities.show_facilities([row],0)
+	if not check(client.menu.facilities.stored_choice.selected==1 and client.menu.facilities.stored_choice.get_item_text(1)=="石料 ×2","同一物品实例部分取出后应保留选择并刷新数量"):return
+	if not check(client.menu.facilities.facility_buttons[8].disabled and client.menu.facilities.facility_buttons[9].disabled and client.menu.facilities.facility_buttons[12].disabled,"占用设施应显示服务端禁用状态"):return
 	row.actions=JSON.parse_string('{"remove":1,"upgrade":1,"scopes":[1]}')
-	client.facilities.show_facilities([row],0)
-	if not check(not client.facilities.facility_buttons[8].disabled and not client.facilities.facility_buttons[9].disabled and not client.facilities.facility_buttons[12].disabled and client.facilities.access_scope.selected==1,"可变更的权限范围应使用服务端结果"):return
+	client.menu.facilities.show_facilities([row],0)
+	if not check(not client.menu.facilities.facility_buttons[8].disabled and not client.menu.facilities.facility_buttons[9].disabled and not client.menu.facilities.facility_buttons[12].disabled and client.menu.facilities.access_scope.selected==1,"可变更的权限范围应使用服务端结果"):return
 	var view=client.view
 	# 新编号沿用仓库预设，放置预览和地表实体共用此模型入口。
 	view.art.building_visuals["42"]="warehouse"

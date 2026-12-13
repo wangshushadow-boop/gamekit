@@ -23,7 +23,7 @@ public:
         std::ifstream in(path);
         unsigned n;std::string version;
         if(!(in>>version>>n)||version!="POSE1"||!n||n>4096)
-            throw std::runtime_error("缺少有效轨迹，请先运行 lan/bake.gd");
+            throw std::runtime_error("缺少有效轨迹，请先运行 tools/bake.gd");
         for(unsigned i=0;i<n;++i){
             uint32_t gear,socket;std::string clip;
             if(!(in>>gear>>socket>>clip)||socket>2||clip.size()>47)

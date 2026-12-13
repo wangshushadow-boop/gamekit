@@ -23,7 +23,7 @@ func sample(msg:Dictionary,frame,latest:Dictionary)->void:
 
 func record_pose(id:int,tick:int,p:Array,f:Array,foot:Array)->void:
 	last_ticks[id]=tick
-	if not tracks.has(id):tracks[id]=preload("remote_track.gd").new()
+	if not tracks.has(id):tracks[id]=preload("res://simulation/remote_track.gd").new()
 	var track=tracks[id]
 	var pose:=[Vector3(p[0],p[1],p[2]),Vector3(f[0],f[1],f[2]),Vector3(foot[0],foot[1],foot[2])]
 	track.push(tick,{id:pose},Time.get_ticks_usec()*.000001)

@@ -8,7 +8,7 @@ func _initialize()->void:
 func run()->void:
 	var client=load("res://lan/client.tscn").instantiate()
 	root.add_child(client)
-	client.character_name.text="asset-travel"
+	client.menu.character_name.text="asset-travel"
 	if not client.load_identity():
 		quit(1)
 		return
@@ -33,9 +33,9 @@ func run()->void:
 			else:
 				if int(frame.scene_kind)!=0:break
 				source={"world_id":str(frame.world_id),"universe_id":int(frame.universe_id),"instance_id":int(frame.instance_id),"serial":1,"kind":"J","args":"7"}
-				for i in range(client.destinations.item_count):
-					if client.destinations.get_item_text(i).begins_with("副本"):
-						client.send("V","%d %s"%[frame.universe_id,client.destinations.get_item_metadata(i)])
+				for i in range(client.menu.destinations.item_count):
+					if client.menu.destinations.get_item_text(i).begins_with("副本"):
+						client.send("V","%d %s"%[frame.universe_id,client.menu.destinations.get_item_metadata(i)])
 						break
 				client.send_asset("C","3")
 				if not client.assets.travel_command or client.assets.pending or FileAccess.file_exists(client.assets.path):break
@@ -64,5 +64,5 @@ func run()->void:
 			client.stop("完成")
 			quit(0)
 			return
-	print("资产旅行失败 ",stage," ",client.status.text)
+	print("资产旅行失败 ",stage," ",client.menu.status.text)
 	quit(1)

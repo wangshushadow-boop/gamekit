@@ -48,7 +48,8 @@ add_custom_target(nautilus_godot_project ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${project_dir}/bin"
     COMMAND ${CMAKE_COMMAND} -E rm -f "${project_dir}/main.tscn" "${project_dir}/main.gd" "${project_dir}/ui/start_menu.gd"
     COMMAND ${CMAKE_COMMAND} -E rm -f "${project_dir}/ui/tuning.gd" "${project_dir}/ui/tuning_data.gd" "${project_dir}/ui/tuning_help.gd" "${project_dir}/ui/number_drag.gd"
-    COMMAND ${CMAKE_COMMAND} -E rm -f "${project_dir}/lan/guest_listener.gd" "${project_dir}/lan/udp_relay.gd" "${project_dir}/lan/web_guest.gd" "${project_dir}/lan/web_motion.gd"
+    # copy_directory 不清理已迁出的脚本，增量构建时重新生成联机入口目录。
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${project_dir}/lan"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/project" "${project_dir}"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/assets/ui/cursors/nautilus" "${project_dir}/ui/cursors"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAMEKIT_ROOT}/engines/godot/common/input" "${project_dir}/input"
@@ -90,7 +91,7 @@ if(WIN32)
             DEPENDS nautilus_godot_project VERBATIM)
         add_custom_target(nautilus_local_windows
             COMMAND "${GAMEKIT_GODOT_EXECUTABLE}" --headless --path "${project_dir}"
-                    --script res://lan/bake.gd -- "${CMAKE_BINARY_DIR}/lan-poses.txt"
+                    --script res://tools/bake.gd -- "${CMAKE_BINARY_DIR}/lan-poses.txt"
             DEPENDS nautilus_windows VERBATIM)
     endif()
 endif()

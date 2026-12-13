@@ -1,6 +1,6 @@
 extends SceneTree
 # 同一渲染时钟驱动两个真实 WebRTC 会话和正式客户端的移动表现层。
-var channels:=[preload("motion_channel.gd").new(),preload("motion_channel.gd").new()]
+var channels:=[preload("res://network/motion_channel.gd").new(),preload("res://network/motion_channel.gd").new()]
 var datagrams:=[0,0]
 var peers:Array=[]
 var frames:Array=[]
@@ -28,7 +28,7 @@ var confirmed_seq:=0
 var authority_tick:=-1
 
 func check_world_history()->bool:
-	var history=preload("world_history.gd").new()
+	var history=preload("res://simulation/world_history.gd").new()
 	var row:Array=[9,[0.,1.,0.],[0.,0.,-1.],0,0,100.,100.,[0.,10.,0.],.32,1.8,1]
 	history.record(10,[],[row],[0],{9:10})
 	row[1]=[1.,0.,0.]
@@ -50,8 +50,8 @@ func check_world_history()->bool:
 	return history.sample(15).actors.is_empty() and history.remote.is_empty()
 
 func check_motion_channel()->bool:
-	var frame=preload("frame.gd").new()
-	var channel=preload("motion_channel.gd").new()
+	var frame=preload("res://network/frame.gd").new()
+	var channel=preload("res://network/motion_channel.gd").new()
 	frame.state={"actors":[{"id":1,"p":Vector3.UP}],"world_origin":Vector3.UP*10.,"combat_actors":{1:{"world_origin":Vector3.UP*10.}}}
 	frame.timeline.movement=Vector3.RIGHT
 	frame.actor_cache[2]=[]
@@ -90,7 +90,7 @@ func check_native_prediction()->bool:
 	var terrain:Array=[]
 	terrain.resize(129*65)
 	terrain.fill([0.,0])
-	var track=preload("motion_timeline.gd").new()
+	var track=preload("res://simulation/motion_timeline.gd").new()
 	var map:={"radius":authority_state.radius,"terrain":terrain,"scenery":[],"resources":[]}
 	if not track.configure(map):return false
 	if not track.load_rules(root_path,1):return false
@@ -191,12 +191,12 @@ func _initialize()->void:
 	Engine.max_fps=60
 	codes=[OS.get_environment("LAN_GUEST"),OS.get_environment("LAN_OWNER")]
 	for i in 2:
-		var frame=load("res://lan/frame.gd").new()
+		var frame=load("res://network/frame.gd").new()
 		if not frame.start():
 			quit(2)
 			return
 		frames.append(frame)
-		var peer=preload("rtc_session.gd").new()
+		var peer=preload("res://network/rtc_session.gd").new()
 		peers.append(peer)
 		if peer.connect_world("127.0.0.1",int(OS.get_environment("LAN_PORT")),codes[i],"%064x"%[i+10])!=OK:
 			quit(2)

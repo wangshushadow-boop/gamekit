@@ -1,6 +1,6 @@
 extends Node
 
-const Discovery=preload("res://lan/world_discovery.gd")
+const Discovery=preload("res://network/world_discovery.gd")
 var server:Discovery
 
 func _ready()->void:

@@ -52,5 +52,5 @@ if [[ ${1:-} != --server ]]; then
     cmake --build build/godot-linux --target nautilus_godot_project -j "$jobs"
     project=build/godot-linux/godot/nautilus
     "${GODOT:-godot}" --headless --path "$project" --editor --import
-    "${GODOT:-godot}" --headless --path "$project" --script res://lan/bake.gd -- "$PWD/build/godot-linux/lan-poses.txt"
+    "${GODOT:-godot}" --headless --path "$project" --script res://tools/bake.gd -- "$PWD/build/godot-linux/lan-poses.txt"
 fi

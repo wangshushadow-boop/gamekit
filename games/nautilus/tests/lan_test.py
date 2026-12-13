@@ -602,7 +602,7 @@ def asset_travel_clients(data, godot, project):
         for phase in ("0", "1"):
             with server(data, Path(tmp) / "travel.sqlite3") as (port, codes):
                 with subprocess.Popen(
-                    [godot, "--headless", "--path", project, "--script", "res://lan/asset_travel_test.gd"],
+                    [godot, "--headless", "--path", project, "--script", "res://tests/asset_travel_test.gd"],
                     env=dict(os.environ, XDG_DATA_HOME=tmp, LAN_PORT=str(port), LAN_CODE=codes[0], LAN_RETURN=phase),
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc:
                     check_client(proc, "ASSET_TRAVEL_OK")
@@ -613,7 +613,7 @@ def clients(port, codes, godot, project):
     try:
         for index,code in enumerate(codes):
             processes.append(subprocess.Popen(
-                [godot, "--headless", "--path", project, "--script", "res://lan/smoke.gd"],
+                [godot, "--headless", "--path", project, "--script", "res://tests/smoke.gd"],
                 env=dict(os.environ, LAN_PORT=str(port), LAN_CODE=code,LAN_CHARACTER=f"smoke-{index}"),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
         for proc in processes:

@@ -1,6 +1,6 @@
 extends SceneTree
 # 两个独立原生场景接收相同输入。先比较本步，再从延迟到达的权威快照重放。
-const Timeline=preload("motion_timeline.gd")
+const Timeline=preload("res://simulation/motion_timeline.gd")
 const SPRINT:=1
 const CROUCH:=2
 const JUMP_HELD:=8
@@ -17,7 +17,7 @@ const LAG:=3
 
 var game:=NautilusBridge.new()
 var track:=Timeline.new()
-var frame:=preload("frame.gd").new()
+var frame:=preload("res://network/frame.gd").new()
 var tick:=0
 var player:=0
 var baseline:=""

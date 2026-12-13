@@ -170,7 +170,7 @@ G1 使用世界存档版本 24，仅接受当前结构。已移除外部指定�
 | S3 战斗 | 怪物实际命中后从硬直和击退恢复，调时不改变命中步号。重播与换场不重复消费反馈 |
 | S4 纠偏 | 分开确认移动、动作和瞄准。复验迟到、乱序、无效快照、规则变化与同场改地 |
 | S5 非地表 | [局部坐标回归](../tests/cartesian_prediction_test.cpp)覆盖三个场景的平移、停止、调速、追帧与边界 |
-| S6 统一验收 | [Godot 逐步对照](../../../engines/godot/nautilus/project/lan/simulation_test.gd)每 7 步保存角色快照，延后 3 步纠正。比较 290 步及重放结果，检测预测写回。地表脚本使用出生区无其他角色干扰的路径，动态角色碰撞由[原生用例](../tests/motion_prediction_test.cpp)覆盖 |
+| S6 统一验收 | [Godot 逐步对照](../../../engines/godot/nautilus/project/tests/simulation_test.gd)每 7 步保存角色快照，延后 3 步纠正。比较 290 步及重放结果，检测预测写回。地表脚本使用出生区无其他角色干扰的路径，动态角色碰撞由[原生用例](../tests/motion_prediction_test.cpp)覆盖 |
 
 本地 WSL Release 启用 Jolt 和服务端，`ctest --test-dir "$B/release" -j5 --output-on-failure --no-tests=error` 通过 235/235，其中 Nautilus 99 项。12 项模拟回归再用 `-L '^simulation$' --repeat until-fail:3` 连跑三轮，36/36 通过。Windows MSVC 构建下 `-L '^simulation$'` 通过 10/10。Godot 4.7.2 的[无界面验收](../../../engines/godot/nautilus/README.md#验收)包含 6 个无需场景美术的测试、客户端投影、动作挂点和完整场景冒烟。以上使用本机输入与模拟快照，没有建立跨端 WebRTC 会话。远程 CI 未执行。
 

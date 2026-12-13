@@ -5,7 +5,7 @@ var camera:=Camera3D.new()
 var grid:=Node3D.new()
 var actors:Dictionary={}
 var targets:Dictionary={}
-var timeline:=preload("cartesian_timeline.gd").new()
+var timeline:=preload("res://simulation/cartesian_timeline.gd").new()
 
 func build(kind:int)->void:
 	add_child(camera)

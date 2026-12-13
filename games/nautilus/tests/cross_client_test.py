@@ -20,7 +20,7 @@ def main():
                    RTC_TEST_DONE=str(Path(work)/"done"), XDG_DATA_HOME=work)
         with http.server.ThreadingHTTPServer(("127.0.0.1",0), handler) as site_server:
             threading.Thread(target=site_server.serve_forever,daemon=True).start()
-            gd = subprocess.Popen([engine,"--headless","--path",project,"--script","res://lan/cross_client_test.gd"],env=env)
+            gd = subprocess.Popen([engine,"--headless","--path",project,"--script","res://tests/cross_client_test.gd"],env=env)
             try:
                 subprocess.run(["node",web,node_deps,f"http://127.0.0.1:{site_server.server_port}/nautilus/"],
                                env=env,check=True,timeout=55)

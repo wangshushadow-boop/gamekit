@@ -9,7 +9,7 @@ func packet(tick:int,hits:Array=[],actions:Array=[],dropped:int=0)->Dictionary:
 	return {"tick":tick,"impacts":hits,"action_results":actions,"action_results_dropped":dropped}
 
 func check_feedback()->bool:
-	var frame=preload("frame.gd").new()
+	var frame=preload("res://network/frame.gd").new()
 	frame.timeline.actor_id=7
 	if not frame.record_feedback(packet(10)):return false
 	# 同一步的请求与提交可以共用动作序号，服务端队列也可能把本人的新命中放到旧命中前面。

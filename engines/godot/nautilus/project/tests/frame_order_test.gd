@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Frame=preload("frame.gd")
+const Frame=preload("res://network/frame.gd")
 const CURRENT={"universe_id":1,"instance_id":2,"player_id":7,"self":42,"scene_kind":0,
 	"epoch":3,"tick":50,"rules_revision":9,"ack":30,"reliable_ack":22}
 
