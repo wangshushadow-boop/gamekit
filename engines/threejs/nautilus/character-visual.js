@@ -1,30 +1,10 @@
 import * as T from '../vendor/three.module.js';
 
 // 同一份 YAML 中的程序化占位装备由两个引擎分别构建；不创建私有美术资源库。
-const response=await fetch(new URL('./config/presentation.yaml',import.meta.url));
-if(!response.ok)throw Error('表现配置缺失');
-const presentation=JSON.parse((await response.text()).replace(/^\s*#.*$/gm,''));
-const {assets,equipment:definitions}=presentation;
-export const buildingVisuals=presentation.buildings;
-if(!buildingVisuals||Array.isArray(buildingVisuals)||!Object.keys(buildingVisuals).length||
-    Object.entries(buildingVisuals).some(([id,visual])=>!/^[1-9][0-9]{0,9}$/.test(id)||Number(id)>2147483647||
-        !['bench','cabin','warehouse','farmland','furnace'].includes(visual)))
-    throw Error('建筑编号或外观预设无效');
-// 模型和动画已按 assets 生成 art/catalog.json，装备部件直接从同一份配置创建。
-if(presentation.schema_version!==1||!assets?.bindings||!assets.scene_assets||!Array.isArray(definitions)||!definitions.length)
-    throw Error('表现配置版本或结构无效');
-const triple=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
-for(const row of definitions){
-    if(!row.visual||!row.anchor||!Array.isArray(row.parts)||!row.parts.length)throw Error('装备标识、挂点或部件无效');
-    for(const part of row.parts){
-        if(!triple(part.size_m)||part.size_m.some(v=>v<=0)||!triple(part.position_m)||!Number.isFinite(part.rotation_z_rad)||!/^#[0-9a-f]{6}$/i.test(part.color))
-            throw Error('装备尺寸、位置、角度或颜色无效');
-    }
-}
 const box=new T.BoxGeometry(1,1,1);
 const boneNames={off_hand:['handl'],head:['head'],chest:['chest','spine03','spine'],leg_l:['upperlegl','thighl'],leg_r:['upperlegr','thighr'],foot_l:['footl'],foot_r:['footr']};
 const normalized=n=>n.toLowerCase().replace(/[^a-z0-9]/g,'');
-export function attachTool(actor){
+export function attachTool(actor,definitions){
     const root=actor.object,tool=new T.Group();tool.name='main-hand-tool';
     actor.equipMainHand(tool);
     const pieces=[];
@@ -69,5 +49,11 @@ export function attachTool(actor){
         const piece=pieces.find(p=>p.visual===visual&&(kind===2?p.role==='bow':p.anchor==='off_hand'&&p.role!=='bow'));
         return piece?.group.parent?.isBone?piece.group:null;
     }
-    return {tool,update,socketFor};
+    function dispose(forget){
+        for(const {group} of pieces)for(const mesh of group.children){
+            forget(mesh.material);
+            mesh.material.dispose();
+        }
+    }
+    return {tool,update,socketFor,dispose};
 }

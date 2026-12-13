@@ -52,5 +52,13 @@ export function bindSettings(bindings,onOpen,onClose){
     window.addEventListener('mousedown',e=>{if(dialog.open&&capture){e.preventDefault();e.stopImmediatePropagation();ignoreClick=e.button===0;accept(mouseKeys[e.button]);}},true);
     window.addEventListener('click',e=>{if(ignoreClick){ignoreClick=false;e.preventDefault();e.stopImmediatePropagation();}},true);
     dialog.addEventListener('contextmenu',e=>e.preventDefault());
-    return {isOpen:()=>dialog.open,open(){if(dialog.open)return;onOpen();draft=structuredClone(bindings.current);capture=null;status.textContent=bindings.loadWarning||'';transfer.value='';render();dialog.showModal();}};
+    function replaceBindings(next){
+        const editing=dialog.open&&JSON.stringify(draft)!==JSON.stringify(bindings.current);
+        bindings=next;
+        if(!dialog.open)return;
+        if(!editing)draft=structuredClone(bindings.current);
+        capture=null;render();
+        status.textContent=editing?'默认键位已更新，保留当前草稿':'默认键位已更新';
+    }
+    return {replaceBindings,isOpen:()=>dialog.open,open(){if(dialog.open)return;onOpen();draft=structuredClone(bindings.current);capture=null;status.textContent=bindings.loadWarning||'';transfer.value='';render();dialog.showModal();}};
 }

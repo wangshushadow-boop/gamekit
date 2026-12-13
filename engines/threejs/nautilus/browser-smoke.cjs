@@ -71,7 +71,7 @@ const {chromium}=require(path.resolve(process.argv[2],'node_modules/playwright')
         await page.waitForFunction(()=>/断开|超时/.test(document.querySelector('#status').textContent));
         assert(await page.locator('#login').isVisible());
         assert(await page.locator('#controls').isHidden());
-        assert.equal(await page.locator('#input-settings').count(),1);
+        assert.equal(await page.locator('#input-settings').count(),process.env.NAUTILUS_WEB_TICKET?1:0);
         assert.deepEqual(errors,[]);
         console.log('Nautilus online-only entry smoke OK');
     }finally{await browser.close();}

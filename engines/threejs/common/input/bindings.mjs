@@ -42,5 +42,12 @@ export class InputBindings{
     up(source){const action=this.held.get(source);this.held.delete(source);return action;}
     pressed(action){return [...this.held.values()].includes(action);}
     clear(mouseOnly=false){if(!mouseOnly)this.held.clear();else for(const source of this.held.keys())if(source.startsWith('Mouse'))this.held.delete(source);}
-    save(value){const next=validate(value,this.defaults);localStorage.setItem(this.storageKey,JSON.stringify(next));this.current=next;this.clear();}
+    save(value){
+        const next=validate(value,this.defaults);
+        // 恢复默认后不保留一份过时的个人布局。
+        if(Object.keys(next).every(action=>JSON.stringify(next[action])===JSON.stringify(this.defaults[action])))
+            localStorage.removeItem(this.storageKey);
+        else localStorage.setItem(this.storageKey,JSON.stringify(next));
+        this.current=next;this.clear();
+    }
 }

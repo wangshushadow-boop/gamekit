@@ -1,11 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import {clamp,dampDistance,fitDistance,parseCameraConfig,viewLOD} from './planet-lod.mjs';
-
-export async function loadCameraConfig(){
-    const response=await fetch(new URL('./config/camera.yaml',import.meta.url));
-    if(!response.ok)throw Error('相机配置未发布');
-    return parseCameraConfig(await response.text());
-}
+import {clamp,dampDistance,fitDistance,viewLOD} from './planet-lod.mjs';
 
 // 单一连续相机：缩放只修改目标距离，焦点从人物平滑移向当前星球中心。
 export function createOrbitCamera(canvas,camera,config,extent,radius,initialPlayer){

@@ -3,7 +3,7 @@ import {terrainView} from './planet-view.js';
 import {createWeatherView} from './weather-view.js';
 import {createOrbitCamera} from './camera.js';
 import {createUniverseView} from './universe-view.js';
-import {attachTool,buildingVisuals} from './character-visual.js';
+import {attachTool} from './character-visual.js';
 // 仅用于无业务状态的装饰物分布；真实角色/障碍位置来自 C++ 快照。
 function decorativePoint(x,z,radius){
     const length=Math.hypot(x,z);
@@ -17,6 +17,7 @@ const materials=new Map();
 const ball=new T.SphereGeometry(1,16,12);
 const cube=new T.BoxGeometry(1,1,1);
 const cone=new T.ConeGeometry(1,1,8);
+const pyramid=new T.ConeGeometry(1,1,4);
 const cylinder=new T.CylinderGeometry(1,1,1,12);
 
 function part(parent,geometry,color,position,scale) {
@@ -60,7 +61,9 @@ function figure(kind){
     return g;
 }
 
-export function createView(canvas,island,terrain,art,planets,config,scenery) {
+export function createView(canvas,island,terrain,art,planets,rules,scenery) {
+    let presentation=rules.presentation;
+    const config=structuredClone(rules.camera);
     const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.08,220);
@@ -151,7 +154,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         if(put(g,'house'))return;
         oval(g,0xc9b88b,0,.03,0,2.1,.15,1.85);
         part(g,cube,0xffe1ad,[0,1.05,0],[2.35,2,1.85]);
-        const roof=part(g,new T.ConeGeometry(1,1,4),0xc26349,[0,2.65,0],[2.15,1.65,2]);
+        const roof=part(g,pyramid,0xc26349,[0,2.65,0],[2.15,1.65,2]);
         roof.rotation.y=Math.PI/4;
         part(g,cube,0x89766a,[.8,2.85,.3],[.4,1,.42]);
         part(g,cube,0x448a85,[0,.72,-.96],[.68,1.38,.12]);
@@ -216,7 +219,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
     const buildingModels=new Map();
     function buildingModel(item){
         const g=new T.Group();surface.add(g);g.userData.buildingId=item.id;orient(g,item.p,item.f,surfaceRadius(item.p)-.025);
-        const visual=buildingVisuals[item.kind];
+        const visual=presentation.buildings[item.kind];
         if(visual==='bench'){
             if(put(g,'bench'))return g;
             part(g,cube,0xc58f59,[0,.45,0],[1.15,.16,.47]);
@@ -242,7 +245,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
             part(g,cube,0x463c35,[0,.19,-.55],[.31,.20,.08]);
         }else if(visual==='cabin'&&!put(g,style===2?'cabin':'house')){
             part(g,cube,0xffe6b8,[0,.73,0],[1.55,1.45,1.35]);
-            const roof=part(g,new T.ConeGeometry(1,1,4),0xce8164,[0,1.73,0],[1.42,.85,1.42]);roof.rotation.y=Math.PI/4;
+            const roof=part(g,pyramid,0xce8164,[0,1.73,0],[1.42,.85,1.42]);roof.rotation.y=Math.PI/4;
             part(g,cube,0x719990,[0,.45,-.69],[.45,.9,.08]);
             part(g,cube,0xf4c66b,[.48,.85,-.69],[.28,.28,.08]);
         }
@@ -265,12 +268,17 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
             }
             if(kind==='player'){
                 g.name=i===0?'player-actor':'npc-combatant';
-                g.gear=attachTool(model);g.tool=g.gear.tool;
+                g.gear=attachTool(model,presentation.equipment);g.tool=g.gear.tool;
             }
         }
         else{const fallback=figure(kind);g.add(fallback);g.tool=fallback.tool;}
         if(kind==='player')g.name=i===0?'player-actor':'npc-combatant';
         surface.add(g);return g;
+    }
+    function removeActor(id,g){
+        surface.remove(g);actors.delete(id);
+        // 只释放本角色的装备材质。原始模型的几何体和材质由多个实例共享。
+        g.gear?.dispose(material=>detailMaterials.delete(material));
     }
     const arrowModels=new Map(),arrowGeometry=new T.BoxGeometry(.035,.68,.035),arrowMaterial=new T.MeshStandardMaterial({color:0xe9c785});
     // 地表材质采用抖动渐隐，保留深度写入；已加载模型不重复创建。
@@ -335,7 +343,7 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
         });
         const roster=[island.player,...island.animals];
         const visibleIds=new Set(roster.map(a=>a.id));
-        for(const [id,g] of actors)if(!visibleIds.has(id)){surface.remove(g);actors.delete(id);}
+        for(const [id,g] of actors)if(!visibleIds.has(id))removeActor(id,g);
         roster.forEach((a,i)=>{
             if(!actors.has(a.id))actors.set(a.id,actorModel(a,i));
             const g=actors.get(a.id);orient(g,a.p,a.f,surfaceRadius(a.p));
@@ -415,6 +423,21 @@ export function createView(canvas,island,terrain,art,planets,config,scenery) {
     draw.applyCamera=next=>{
         for(const section of ['camera','universe','lod'])Object.assign(config[section],next[section]);
         orbit.resize(camera.aspect,universe.rescale());
+    };
+    draw.applyPresentation=next=>{
+        // 用最新定义从初始姿态挂载装备，避免把当前动画姿势当作骨骼原点。
+        if(JSON.stringify(presentation.equipment)!==JSON.stringify(next.equipment)||
+            presentation.assets.bindings.player?.height_m!==next.assets.bindings.player?.height_m||
+            presentation.assets.bindings.player?.rotation_rad!==next.assets.bindings.player?.rotation_rad){
+            for(const [id,g] of actors)if(g.gear)removeActor(id,g);
+        }
+        if(JSON.stringify(presentation.buildings)!==JSON.stringify(next.buildings)){
+            for(const model of buildingModels.values())surface.remove(model);
+            buildingModels.clear();
+            draw.setPlacementPreview(null);
+        }
+        presentation=next;
+        previousFade=-1;
     };
     draw.pickPlanet=(x,y)=>frameState?universe.pick(x,y,canvas,camera,terrainModel.mesh):null;
     draw.isSurfaceView=()=>!frameState||frameState.space<.5;

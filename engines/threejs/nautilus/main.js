@@ -3,19 +3,18 @@ import {createCartesianView} from './cartesian-view.js';
 import {connectWorld} from './rtc-session.js';
 import {Vector3} from '../vendor/three.module.js';
 import {createView} from './view.js';
-import {buildingVisuals} from './character-visual.js';
 import {loadArt} from './art.js';
-import {loadCameraConfig} from './camera.js';
-import {InputBindings,mouseKeys} from '../common/input/bindings.mjs';
+import {readLiveRules} from './live-rules.mjs';
+import {mouseKeys} from '../common/input/bindings.mjs';
 import {bindSettings} from '../common/input/settings.mjs';
-import {createControls,parseInput} from './input.mjs';
+import {createControls} from './input.mjs';
 
 const $=id=>document.getElementById(id);
 const login=$('login'),controls=$('controls'),status=$('status'),canvas=$('world-canvas');
 const secure=location.protocol==='https:';
 $('address').value=secure?'wss://'+location.host+'/nautilus-ws':'ws://'+location.hostname+':28777';
-const visualAssets=Promise.all([loadCameraConfig(),loadArt().catch(()=>null),fetch(new URL("./config/webrtc.json",import.meta.url)).then(r=>r.json())]);
-let bindings,input,settings;
+const visualAssets=Promise.all([loadArt().catch(()=>null),fetch(new URL("./config/webrtc.json",import.meta.url)).then(r=>r.json())]);
+let bindings,input,settings,rules=null,rulesWarning='';
 let socket=null,state=null,draw=null,map=null,sequence=0,timer=0,lastFrame=0,raf=0;
 let heading=null,items=[],facilities=[],requests=null;
 const poses=new Map(),remoteBuffers=new Map();
@@ -50,6 +49,7 @@ function stop(reason){
     if(old)old.close();
     clearInterval(timer);clearTimeout(joinTimeout);cancelAnimationFrame(raf);
     draw?.dispose();draw=null;state=null;map=null;bindings?.clear();sequence=0;requests=null;heading=null;items=[];facilities=[];
+    rules=null;rulesWarning='';
     if(settings?.isOpen())$('input-settings').close();
     controls.hidden=true;login.hidden=false;login.querySelector('button').disabled=false;
     status.textContent=reason;
@@ -110,7 +110,7 @@ function beginDrawing(){
     timer=setInterval(move,50);lastFrame=performance.now();raf=requestAnimationFrame(render);
 }
 const spaceNames=['地表','太空','室内','副本'];
-function receive(packet,config,art){
+function receive(packet,art){
     requests.receive(packet);
     if(!socket)return;
     if(state && state.scope!==scope(packet)){
@@ -131,12 +131,14 @@ function receive(packet,config,art){
         map=null;facilities=[];
     }
     if(packet.map||packet.destinations){actorCache.clear();combatCache.clear();reliableTicks.clear();poses.clear();remoteBuffers.clear();}
+    if(!rules||packet.live_rules||packet.map)syncRules(packet,art);
     if(packet.scene_kind){
         state={scope:scope(packet),universe_id:packet.universe_id,instanceId:packet.instance_id,epoch:packet.epoch,
             space:packet.scene_kind,self:packet.self,residents:packet.residents};
         if(!draw){draw=createCartesianView(canvas,state.space);beginDrawing();}
         status.textContent=spaceNames[state.space]+' '+state.instanceId+' · '+packet.online_count+' 人'+(packet.result?' · 操作未完成':'');
         if(requests.notice)status.textContent+=' · '+requests.notice;
+        if(rulesWarning)status.textContent+=' · '+rulesWarning;
         return;
     }
     for(const id of packet.left){
@@ -155,9 +157,6 @@ function receive(packet,config,art){
     }
     map=packet.map??map;
     if(!map||map.width*map.height!==map.terrain.length)throw Error('服务器地图版本不匹配');
-    if(packet.map)for(const row of map.build_catalog){
-        if(!Object.hasOwn(buildingVisuals,row.kind))throw Error('缺少建筑 '+row.kind+' 的外观，请核对客户端表现配置');
-    }
     const kinds=['player','rabbit','beast'],modes=['idle','windup','charge','recover','stunned','flee','rest','chase','return'];
     const actors=Array.from(actorCache.values(),([id,p,f,kind,mode,hp])=>({id,p,f,kind:kinds[kind],mode:modes[mode],hp}));
     const player=actors.find(a=>a.id===packet.self);
@@ -172,7 +171,7 @@ function receive(packet,config,art){
         bushes:packet.bushes.map(([p,ready,id])=>({id,p,ready})),arrows:packet.arrows.map(([id,p,direction])=>({id,p,direction}))};
     if(!draw){
         const terrain={width:map.width,height:map.height,heights:map.terrain.map(x=>x[0]),surfaces:map.terrain.map(x=>x[1])};
-        draw=createView(canvas,state,terrain,art,packet.destinations,config,map.scenery.map(([p,kind,radius_m])=>({p,kind,radius_m})));
+        draw=createView(canvas,state,terrain,art,packet.destinations,rules,map.scenery.map(([p,kind,radius_m])=>({p,kind,radius_m})));
         beginDrawing();
     }
     const selected=$('items').value;
@@ -185,6 +184,7 @@ function receive(packet,config,art){
     $('org-state').textContent='组织 '+(state.organization.id??0)+' · 权限 '+(state.organization.rights??0)+' · 邀请 '+(state.organization.invite??0);
     status.textContent='星球 '+packet.planet_id+' · 实例 '+packet.instance_id+' · 玩家 '+packet.player_id+' · 本实例 '+packet.online_count+' 人 · 生命 '+player.hp+' · 金币 '+packet.gold;
     if(requests.notice)status.textContent+=' · '+requests.notice;
+    if(rulesWarning)status.textContent+=' · '+rulesWarning;
     if(packet.result===8)status.textContent+=' · 无法前往所选目的地';
 }
 let joinTimeout=0;
@@ -206,12 +206,11 @@ login.onsubmit=async event=>{
         if(!/^[0-9a-f]{64}$/.test(loginKey))throw Error('角色登录凭证损坏，请恢复本地档案');
         const url=new URL($('address').value);
         if(!['ws:','wss:'].includes(url.protocol)||(secure&&url.protocol!=='wss:'))throw Error('请填写可用的 WebSocket 地址');
-        if(!bindings)await loadInput();
-        const [config,art,ice]=await visualAssets;
+        const [art,ice]=await visualAssets;
         status.textContent='正在加入世界…';
         joinTimeout=setTimeout(()=>stop('连接超时，请检查地址和加入码'),10000);
         socket=connectWorld(url,$('ticket').value.toLowerCase(),loginKey,
-            packet=>receive(packet,config,art),receiveMotion,reason=>stop('连接已断开 · '+reason),ice);
+            packet=>receive(packet,art),receiveMotion,reason=>stop('连接已断开 · '+reason),ice);
     }catch(error){stop(error.message);}
 };
 $('travel').onclick=()=>send('V',state.universe_id+' '+$('destinations').value);
@@ -287,13 +286,40 @@ function shortcut(action){
     if(action==='overview')draw.overview();
     if(action==='surface_view')draw.home();
 }
-async function loadInput(){
-    const response=await fetch(new URL('./config/input.yaml',import.meta.url));
-    if(!response.ok)throw Error('按键配置未发布');
-    bindings=new InputBindings(parseInput(await response.text()),'nautilus.input');
-    input=createControls(bindings,move,shortcut);
-    settings=bindSettings(bindings,clearInput,refreshInputHint);
-    $('settings').onclick=settings.open;
+function syncRules(packet,art){
+    function checkBuildings(presentation){
+        for(const row of (packet.map??map)?.build_catalog??[]){
+            if(!Object.hasOwn(presentation.buildings,row.kind))throw Error('缺少建筑 '+row.kind+' 的外观');
+        }
+    }
+    let next;
+    try{
+        next=readLiveRules(packet,rules);
+        if(packet.map||next.presentation!==rules?.presentation)checkBuildings(next.presentation);
+        if(next.presentation!==rules?.presentation)art?.applyPresentation(next.presentation.assets.bindings);
+    }catch(error){
+        if(!rules)throw error;
+        if(packet.map)checkBuildings(rules.presentation);
+        rulesWarning='沿用上次配置 · '+error.message;
+        return;
+    }
+    if(next===rules)return;
+    rulesWarning='';
+    // 太空和室内没有地表视图，回到地表时用会话内最新配置创建。
+    if(next.presentation!==rules?.presentation)draw?.applyPresentation?.(next.presentation);
+    if(next.camera!==rules?.camera)draw?.applyCamera?.(next.camera);
+    if(next.bindings!==bindings){
+        if(draw&&bindings.held.size)clearInput();
+        bindings=next.bindings;
+        input=createControls(bindings,move,shortcut);
+        if(settings)settings.replaceBindings(bindings);
+        else{
+            settings=bindSettings(bindings,clearInput,refreshInputHint);
+            $('settings').onclick=settings.open;
+        }
+        refreshInputHint();
+    }
+    rules=next;
 }
 window.addEventListener('keydown',e=>{
     if(!state||settings.isOpen()||['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)||e.metaKey)return;

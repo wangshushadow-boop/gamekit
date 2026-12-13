@@ -4,7 +4,7 @@ import {InputBindings,validate,assign,keyboardToken} from './bindings.mjs';
 import {parseInput,createControls} from '../../nautilus/input.mjs';
 const source=fs.readFileSync(new URL('../../../../games/nautilus/config/input.yaml',import.meta.url),'utf8');
 const definitions=parseInput(source);
-const storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+const storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
 assert.throws(()=>parseInput(source.replace('"schema_version": 1','"schema_version": 2')));
 assert.throws(()=>parseInput(source.replace('"walk_forward"','"unknown"')));
 assert.throws(()=>parseInput(source.replace('"前进"','""')));
@@ -18,7 +18,7 @@ const draft=assign(b.current,'inventory',0,'KeyW',true);assert.equal(draft.walk_
 b.save(draft);assert.equal(b.down('KeyW','KeyW'),'inventory');b.up('KeyW');assert.equal(b.pressed('inventory'),false);
 b=new InputBindings(definitions,'test');assert.equal(b.action('KeyW'),'inventory');
 assert.throws(()=>validate({...draft,inventory:['Escape']},b.defaults));
-b.save(b.defaults);assert.equal(b.action('KeyW'),'walk_forward');
+b.save(b.defaults);assert.equal(b.action('KeyW'),'walk_forward');assert(!storage.has('test'));
 const commands=[],shortcuts=[];
 const input=createControls(b,action=>commands.push(action),action=>shortcuts.push(action));
 input.down('MouseRight');input.down('KeyG');input.up('MouseRight');

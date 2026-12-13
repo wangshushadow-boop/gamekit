@@ -132,16 +132,19 @@ export async function loadArt(url){
         return {object,play,sample,equipMainHand};
     }
     function applyPresentation(bindings){
+        // 单个模型加载失败时，该角色继续使用占位图形，其余模型仍可更新。
+        const loaded=Object.entries(bindings).filter(([id])=>!failed.includes(id));
         const orientations=new Map();
-        for(const [id,row] of Object.entries(bindings)){
+        for(const [id,row] of loaded){
             if(!templates.has(id)||!Number.isFinite(row.height_m)||row.height_m<=0||!Number.isFinite(row.rotation_rad))throw Error('模型或表现尺寸无效 '+id);
             if(row.rig){
+                if(!templates.get(id).rig)throw Error('模型缺少骨架 '+id);
                 const offset=row.rig.grip_offset_m;
                 if(!Array.isArray(offset)||offset.length!==3||!offset.every(Number.isFinite))throw Error('握点坐标无效');
                 orientations.set(id,gripQuaternion(row.rig.grip_quaternion));
             }
         }
-        for(const [id,row] of Object.entries(bindings)){
+        for(const [id,row] of loaded){
             const t=templates.get(id);
             function resize(root){
                 const pivot=root.children[0].children[0];

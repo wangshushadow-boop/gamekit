@@ -14,7 +14,7 @@ def check_site():
                 "vendor/three.module.js", "vendor/addons/loaders/GLTFLoader.js", "vendor/addons/loaders/DRACOLoader.js",
                 "vendor/addons/libs/draco/draco_decoder.js", "vendor/addons/libs/draco/draco_decoder.wasm", "vendor/addons/libs/draco/draco_wasm_wrapper.js",
                 "nautilus/weather-view.js", "nautilus/camera.js", "nautilus/universe-view.js",
-                "nautilus/planet-lod.mjs", "nautilus/config/camera.yaml",
+                "nautilus/planet-lod.mjs", "nautilus/live-rules.mjs", "nautilus/config/camera.yaml",
                 "nautilus/input.mjs", "nautilus/config/input.yaml", "common/input/bindings.mjs", "common/input/settings.mjs",
                 "nautilus/character-visual.js", "nautilus/config/presentation.yaml",
                 "vendor/addons/utils/BufferGeometryUtils.js", "vendor/addons/utils/SkeletonUtils.js",
