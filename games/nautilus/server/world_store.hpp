@@ -25,6 +25,7 @@ public:
     // 只有已完成提交的权威状态可进入网络发布阶段；错误在宿主线程重新抛出。
     bool ready(uint64_t scene)const;
     void wait()const;
+    double last_save_ms()const{std::lock_guard lock(mutex_);return save_ms_;}
 private:
     struct WriteBatch {std::string encoded;bool full;std::vector<uint64_t> scopes;};
     mutable std::map<uint64_t,size_t> outstanding_;
@@ -38,6 +39,7 @@ private:
     mutable std::deque<WriteBatch> pending_;
     mutable std::exception_ptr failure_;
     bool stopping_=false,writing_=false;
+    double save_ms_=0;
     std::thread writer_;
 };
 }

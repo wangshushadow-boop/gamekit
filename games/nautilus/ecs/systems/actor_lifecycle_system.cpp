@@ -58,6 +58,26 @@ void ActorLifecycleSystem::append_actor(ActorRuntime actor){
         throw;
     }
 }
+EntityId ActorLifecycleSystem::spawn_at(const ActorProfile& profile,Pose pose,GroupRules rules){
+    if(profile.role==EntityKind::character||!valid_pose(pose))return 0;
+    SceneEntities::Reservation reservation(world_.entities(),profile.role);
+    const auto id=reservation.id();
+    ActorRuntime actor(id,{ControllerKind::ai});
+    actor.profile=profile;
+    actor.pose=actor.spawn.nest=pose;
+    sync_surface_motion(actor);
+    if(!actor.action.state.configure(rules)||characters_.create(id,profile.definition_id)!=ch::CharacterError::none)return 0;
+    try{
+        if(profile.behavior.algorithm==AIBehavior::tactical)equip_actor(actor,inventory_system_,YAML::Node{});
+        append_actor(std::move(actor));
+    }catch(...){
+        inventory_system_.release_actor(id);
+        characters_.destroy(id);
+        throw;
+    }
+    reservation.commit();
+    return id;
+}
 void ActorLifecycleSystem::spawn_actors(const std::string& yaml){
     const auto rows=YAML::Load(yaml);
     require(domain_&&rows.IsSequence(),"出生配置必须是列表");

@@ -17,6 +17,14 @@ public:
     explicit GameHost(const std::filesystem::path& root,uint64_t next_item_id=1,EntityId next_entity_id=1);
     static std::unique_ptr<GameHost> create_local(const std::filesystem::path& root,uint32_t seed,uint64_t player_id,uint64_t planet_id,uint32_t planet_type_id,bool starter_kit=false);
     using Binding=InstanceBinding;
+    const auto& online_players()const noexcept{return online_;}
+    // 管理命令只允许操作当前绑定与同实例的非玩家角色，不占用玩家输入序号。
+    bool grant_item(const Binding&,std::string_view definition,uint32_t count);
+    bool grant_gold(const Binding&,uint64_t count);
+    bool set_health(const Binding&,EntityId entity,double hp);
+    bool reset_quests(const Binding&);
+    bool relocate_player(const Binding&,Vec3 position);
+    bool advance_time(uint64_t tick);
     // 单一资产日志：客户端请求 serial>0，模拟产生的事务 serial=0；事务 ID 全局单调。
     struct AssetTransaction {uint64_t id=0,player=0,character=0,serial=0,tick=0;InstanceAddress address;AssetWriteScope scope;std::string request;int32_t result=0;};
     const AssetTransaction* asset_receipt(uint64_t player,uint64_t serial=0)const noexcept;

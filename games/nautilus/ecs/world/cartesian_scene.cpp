@@ -41,6 +41,14 @@ private:
     void set_organizations(OrganizationView)override{}
     void apply_motion(const Config& config)noexcept override{speed_=config.sprint_speed;}
     ScenePlacement character_placement(uint64_t id)const override{return resident(id).pose;}
+    bool relocate_character(uint64_t id,Vec3 position)override{
+        auto* actor=residents_.find(entity(id));
+        if(!actor||!CartesianPose{position}.valid())return false;
+        cells_.put(actor->id,position,Layer::actor);
+        actor->pose.position=position;
+        actor->movement={};
+        return true;
+    }
     ControllerKind character_controller(uint64_t id)const override{return resident(id).controller().kind;}
     bool mount_character(uint64_t id,const std::optional<ScenePlacement>& placement,ControllerKind controller)override{
         CartesianPose pose;

@@ -1,4 +1,5 @@
 #include "rtc_transport.hpp"
+#include <cstdlib>
 #include <stdexcept>
 #include <zlib.h>
 namespace nautilus::lan {
@@ -33,7 +34,10 @@ bool RtcWire::negotiate(const std::array<std::string,2>& tickets, const char* ad
             if((ticket!=tickets[0]&&ticket!=tickets[1])||credential.size()!=64||
                credential.find_first_not_of("0123456789abcdef")!=std::string::npos)return false;
             rtc::Configuration config;config.disableAutoNegotiation=true;config.maxMessageSize=net::max_packet;
-            if(std::string_view(address)!="0.0.0.0" && std::string_view(address)!="::")config.bindAddress=address;
+            // WSL 的 localhost 转发只覆盖 TCP 信令。认证后 ICE 还需在虚拟网卡上收集 UDP 候选。
+            const bool wsl_local=std::string_view(address)=="127.0.0.1" && std::getenv("WSL_DISTRO_NAME");
+            if(!wsl_local && std::string_view(address)!="0.0.0.0" && std::string_view(address)!="::")
+                config.bindAddress=address;
             pc=std::make_shared<rtc::PeerConnection>(config);
             rtc::DataChannelInit options;options.id=0;options.negotiated=true;
             control=pc->createDataChannel("control",options);
@@ -65,12 +69,12 @@ void RtcWire::frame(const std::vector<uint8_t>& raw){
     net::finish(b,net::Payload::WorldFrame,net::CreateWorldFrame(b,b.CreateVector(compressed.data(),size),raw.size()).Union());
     if(b.GetSize()>net::max_packet)throw std::runtime_error("世界快照过大");
     constexpr uint32_t chunk=8192;
-    if(b.GetSize()<=chunk){control->send(reinterpret_cast<const std::byte*>(b.GetBufferPointer()),b.GetSize());return;}
+    if(b.GetSize()<=chunk){send(*control,b);return;}
     for(uint32_t at=0;at<b.GetSize();at+=chunk){
         flatbuffers::FlatBufferBuilder part;
         auto bytes=part.CreateVector(b.GetBufferPointer()+at,std::min(chunk,b.GetSize()-at));
         net::finish(part,net::Payload::Fragment,net::CreateFragment(part,b.GetSize(),at,bytes).Union());
-        control->send(reinterpret_cast<const std::byte*>(part.GetBufferPointer()),part.GetSize());
+        send(*control,part);
     }
 }
 }

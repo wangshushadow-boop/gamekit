@@ -30,6 +30,10 @@ struct InstanceConnection {
     void reset_action_feedback(){
         pending_actions.clear();feedback_actor=feedback_tick=0;feedback_dropped=0;
     }
+    void reset_after_travel(){
+        needs_map=true;interest={};pending_hits.clear();reset_action_feedback();rules_sent=0;
+        frames.travel();
+    }
 
 };
 void publish_instance(GameHost&,uint64_t,const std::vector<InstanceConnection*>&,const LiveRules&,bool);

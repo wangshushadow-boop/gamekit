@@ -147,6 +147,28 @@ bool CharacterDomain::grant_starter_items(uint64_t id){
     auto* state=find(id);
     return state&&inventory_.grant_starter_items(state->actor);
 }
+bool CharacterDomain::grant_item(uint64_t id,std::string_view definition,uint32_t count){
+    const auto* state=find(id);
+    return state&&count&&inventory_.valid_item(definition)&&
+        count<=UINT32_MAX-inventory_.owned_count(state->actor,definition)&&
+        inventory_.give(state->actor,definition,count)==inv::InventoryError::none;
+}
+bool CharacterDomain::grant_gold(uint64_t id,uint64_t count){
+    const auto* state=find(id);
+    if(!state||!count)return false;
+    const auto old=economy_.balance(state->wallet);
+    if(count>9007199254740991ULL-old)return false;
+    economy_.restore_member_gold(state->wallet,old+count);
+    return true;
+}
+bool CharacterDomain::set_health(EntityId entity,double hp){
+    const auto stats=characters_.get_snapshot(entity);
+    if(!stats||!stats.value.alive||!std::isfinite(hp)||hp<=0||hp>stats.value.effective_attributes.at("max_health"))return false;
+    const auto current=stats.value.resources.at("health");
+    const float delta=static_cast<float>(hp-current);
+    // 过小的目标值可能因单精度相减而变成死亡，死亡仅由战斗系统负责。
+    return current+delta>0&&bool(characters_.apply_resource_delta(entity,"health",delta));
+}
 std::vector<AssetChange> CharacterDomain::observe(const std::function<void()>& execute){
     // 由实体编号解析资产所属角色档案。
     std::vector<AssetChange> changes;

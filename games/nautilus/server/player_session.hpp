@@ -17,6 +17,10 @@ struct PlayerSession {
 
     static bool waiting_for_spawn(const GameHost& world,const std::string& credential);
     bool join(GameHost& world,bool host,const std::string& credential);
+    void rebind(const GameHost::Binding& next){
+        if(binding.address!=next.address){++epoch;applied=motion_seq=aim_received=0;}
+        binding=next;
+    }
     std::optional<InstanceAddress> travel_target(const GameHost&,const net::Command&)const;
     bool receive(GameHost& world,const net::Command& cmd,bool fast);
 private:

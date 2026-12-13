@@ -19,27 +19,27 @@ bool valid_body(const MotionBodyState& body) noexcept {
 double MovementSystem::max_body_radius() const noexcept {
     return std::max({config_.player_radius_m,bodies_[NAUTILUS_APPEARANCE_BEAST].radius,bodies_[NAUTILUS_APPEARANCE_RABBIT].radius});
 }
+bool MovementSystem::can_occupy(Vec3 p,double radius,ActorId ignore)const{
+    if(!spatial_.clear_footprint(p,radius))return false;
+    for(auto i:spatial_.actors_near(p,radius+max_body_radius()+.04,actors_.size())){
+        const auto& other=actors_[i];
+        if(other.id!=ignore&&other.present()&&spatial_.distance(p,other.pose.p)<radius+body_radius(other.profile.appearance)+.04)return false;
+    }
+    return true;
+}
 std::optional<Pose> MovementSystem::player_spawn()const{
     // 所有玩家使用同一出生点搜索；中心可用则直接使用，否则向外搜索。
     const double radius=config_.player_radius_m;
     const double spacing=2*radius+.08;
     const auto center=Pose{};
-    const auto available=[&](Vec3 p){
-        if(!spatial_.clear_footprint(p,radius))return false;
-        for(auto i:spatial_.actors_near(p,radius+max_body_radius()+.04,actors_.size())){
-            const auto& other=actors_[i];
-            if(other.present()&&spatial_.distance(p,other.pose.p)<radius+body_radius(other.profile.appearance)+.04)return false;
-        }
-        return true;
-    };
-    if(available(center.p))return center;
+    if(can_occupy(center.p,radius))return center;
     for(double offset=spacing;offset<std::numbers::pi*config_.radius;offset+=spacing){
         const double circumference=2*std::numbers::pi*config_.radius*std::sin(offset/config_.radius);
         const int samples=std::max(8,static_cast<int>(circumference/spacing));
         for(int i=0;i<samples;++i){
             const double a=i*2*std::numbers::pi/samples;
             auto candidate=place(offset*std::sin(a),-offset*std::cos(a),config_.radius);
-            if(!available(candidate.p))continue;
+            if(!can_occupy(candidate.p,radius))continue;
             candidate.f=transport_tangent(Pose{}.p,candidate.p,Pose{}.f);
             return candidate;
         }

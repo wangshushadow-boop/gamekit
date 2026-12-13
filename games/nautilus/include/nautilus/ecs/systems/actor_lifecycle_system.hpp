@@ -14,6 +14,7 @@ public:
          combat_executor_(combat),spatial_system_(spatial),world_(world),domain_(domain){}
     void capture(PlanetProgress& out)const;
     void spawn_actors(const std::string& yaml);
+    EntityId spawn_at(const ActorProfile& profile,Pose pose,GroupRules rules);
     void respawn(size_t index);
 private:
     void append_actor(ActorRuntime actor);

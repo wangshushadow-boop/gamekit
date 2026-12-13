@@ -146,6 +146,12 @@ public:
         actor_lifecycle_.capture(out);return out;
     }
     void set_time(uint64_t tick)noexcept{environment_system_.set_time(tick);}
+    const nautilus_weather_state& weather()const noexcept{return environment_system_.frame().state;}
+    std::optional<uint64_t> next_weather(uint64_t tick,uint32_t type)const;
+    EntityId spawn_actor(uint64_t session,const std::string& definition);
+    bool remove_actor(EntityId entity);
+    uint32_t create_building(uint64_t session,uint32_t kind,double rotation);
+    bool update_production(uint64_t session,uint64_t building,bool start);
     // 成功与拒绝分别保留，短时间内交错到达也不会把拒绝误报为成功。
     struct AimReceipt {uint64_t accepted=0,rejected=0;int32_t error=NAUTILUS_OK;};
     AimReceipt aim_receipt(uint64_t session)const{return controllers_.at(session).aim;}
@@ -217,6 +223,8 @@ private:
         world_system_.set_organizations(std::move(snapshot));
     }
     ScenePlacement character_placement(uint64_t character)const override;
+    bool relocate_character(uint64_t character,Vec3 position)override;
+    bool retire_actor(ActorRuntime& actor)noexcept;
     ControllerKind character_controller(uint64_t character)const override;
     bool has_residents()const noexcept override;
     int32_t execute(const SceneMessage& message)override;

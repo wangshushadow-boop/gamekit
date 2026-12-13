@@ -19,6 +19,8 @@ public:
     virtual uint64_t movement_ack(uint64_t session)const=0;
     const SceneIndex& cells()const noexcept{return cells_;}
     SceneKind kind()const noexcept{return kind_;}
+    auto attributes(EntityId entity)const{return domain_.attributes(entity);}
+    auto quest_requirements()const{return domain_.quest_requirements();}
 protected:
     SceneRuntime(SceneKind kind,const std::filesystem::path& root,Config profile,ItemIds ids)
         :scheduler_(load_performance_config(root)),
@@ -58,6 +60,7 @@ private:
     virtual InstanceData active_data()const=0;
     virtual InstanceData capture_data(uint64_t tick)const=0;
     virtual ScenePlacement character_placement(uint64_t character)const=0;
+    virtual bool relocate_character(uint64_t character,Vec3 position)=0;
     virtual ControllerKind character_controller(uint64_t character)const=0;
     // 尚未发布的目标副本只在本次串行交接中存在。失败时一起撤销运行壳和资产。
     bool stage(uint64_t id,const CharacterData& data,const std::optional<ScenePlacement>& pose,ControllerKind kind){

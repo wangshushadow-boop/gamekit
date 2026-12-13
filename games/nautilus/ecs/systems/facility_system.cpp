@@ -212,6 +212,22 @@ nautilus_error WorldSystem::facility_action(const ActorRuntime& player,uint64_t 
     return result==gamekit::inventory::InventoryError::none?NAUTILUS_OK:NAUTILUS_NO_SPACE;
 }
 
+bool WorldSystem::finish_production(const ActorRuntime& player,uint64_t id){
+    const auto entry=production_queues_.find(id);
+    if(entry==production_queues_.end()||!reachable_facility(player,id)||
+       !acl::allows(permissions(player,id),NAUTILUS_ASSET_USE|NAUTILUS_ASSET_CLAIM))return false;
+    const auto now=unix_ms();
+    auto snapshot=entry->second.capture();
+    // 整条队列平移，保留任务顺序、配方与已扣材料。混合发起人的队列不能操作。
+    const auto end=snapshot.jobs.back().ready_at_ms();
+    if(end<=now)return false;
+    for(auto& job:snapshot.jobs){
+        if(job.initiator!=player.acting_player_id()||job.started_at_ms<=end-now||job.revision>=UINT64_MAX-1)return false;
+        job.started_at_ms-=end-now;
+        ++job.revision;
+    }
+    return entry->second.restore(snapshot,snapshot.jobs.size());
+}
 bool WorldSystem::facility_occupied(uint64_t id)const{
     return production_queues_.contains(id)||assets_.warehouse_used_slots(id)!=0;
 }

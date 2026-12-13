@@ -88,8 +88,7 @@ bool PlayerSession::receive(GameHost& world,const net::Command& cmd,bool fast){
             return true;
         }
         if(auto next=world.move_player(binding,*target)){
-            if(binding.address!=next->address){++epoch;applied=motion_seq=aim_received=0;}
-            binding=*next;
+            rebind(*next);
             result=NAUTILUS_OK;
         }
         return true;

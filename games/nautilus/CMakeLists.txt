@@ -284,6 +284,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (BUILD_TESTING OR build_nautilus_serve
         find_package(Threads REQUIRED)
         add_library(nautilus_world_store STATIC server/world_store.cpp server/native_connection.cpp)
         target_link_libraries(nautilus_world_store PUBLIC nautilus_core SQLite::SQLite3 Threads::Threads)
+        add_executable(nautilus_world_tool server/admin/world_tool.cpp)
+        target_link_libraries(nautilus_world_tool PRIVATE nautilus_world_store)
         if(TARGET yaml-cpp::yaml-cpp)
             target_link_libraries(nautilus_world_store PRIVATE yaml-cpp::yaml-cpp)
         else()
@@ -292,6 +294,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (BUILD_TESTING OR build_nautilus_serve
     endif()
 endif()
 if(BUILD_TESTING)
+    add_executable(nautilus_admin_runtime_test tests/admin_runtime_test.cpp server/admin/runtime.cpp)
+    target_link_libraries(nautilus_admin_runtime_test PRIVATE nautilus_core)
+    add_test(NAME nautilus.admin_runtime COMMAND nautilus_admin_runtime_test "${DATA_DIR}")
     add_executable(nautilus_travel_roundtrip_test tests/travel_roundtrip_test.cpp)
     target_link_libraries(nautilus_travel_roundtrip_test PRIVATE nautilus_core)
     add_test(NAME nautilus.travel_roundtrip COMMAND nautilus_travel_roundtrip_test "${DATA_DIR}")
@@ -320,7 +325,7 @@ if(build_nautilus_server)
     find_package(LibDataChannel CONFIG REQUIRED)
     add_executable(nautilus_server
         server/rtc_transport.cpp server/main.cpp server/server_host.cpp
-        server/player_session.cpp server/instance_connections.cpp
+        server/player_session.cpp server/instance_connections.cpp server/admin/runtime.cpp
         $<TARGET_OBJECTS:nautilus_moving_platform>)
     if(TARGET yaml-cpp::yaml-cpp)
         target_link_libraries(nautilus_server PRIVATE yaml-cpp::yaml-cpp)

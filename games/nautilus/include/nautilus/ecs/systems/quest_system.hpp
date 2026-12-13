@@ -12,6 +12,11 @@ public:
     bool valid(const QuestRewards& rewards,const InventorySystem& inventory)const;
     // 返回本次是否新增了待发奖励，已入包的奖励由库存事务记录。
     bool settle(CharacterState& character,InventorySystem& inventory)const;
+    std::map<std::string,uint64_t> requirements()const{
+        std::map<std::string,uint64_t> out;
+        for(const auto& [id,quest]:quests_)out.emplace(id,quest.discoveries);
+        return out;
+    }
 private:
     struct LootTable {
         gamekit::loot::Table table;

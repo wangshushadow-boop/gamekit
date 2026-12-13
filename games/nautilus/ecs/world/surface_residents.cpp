@@ -92,8 +92,9 @@ bool SurfaceScene::set_controller(uint64_t id,ControllerKind kind){
 }
 bool SurfaceScene::unmount_character(uint64_t id)noexcept{
     auto* found=resident_actor(id);
-    if(!found)return false;
-    auto& actor=*found;
+    return found&&retire_actor(*found);
+}
+bool SurfaceScene::retire_actor(ActorRuntime& actor)noexcept{
     const auto actor_id=actor.id;
     if(actor.player_controlled()){
         controllers_.erase(actor.controller().session);

@@ -22,6 +22,7 @@ public:
     // 战斗事件借用稳定的时钟引用。
     const uint64_t& tick()const noexcept{return tick_;}
     const WeatherFrame& frame()const noexcept{return frame_;}
+    WeatherFrame forecast(uint64_t tick)const noexcept{return schedule_.at(tick);}
 private:
     const SystemScheduler& scheduler_;
     uint32_t seed_;

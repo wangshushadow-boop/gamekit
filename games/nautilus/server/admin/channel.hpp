@@ -1,7 +1,9 @@
 #pragma once
 #include "../live_rules.hpp"
+#include "diagnostics.hpp"
 #include <chrono>
 #include <cerrno>
+#include <optional>
 #include <sstream>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -73,8 +75,16 @@ public:
         }
     }
 
-    bool execute(LiveRules& rules){
+    template<class Debug>
+    bool execute(LiveRules& rules,std::optional<Diagnostics>& stats,Debug debug){
         try{
+            if(input_.starts_with("debug\n")){
+                if(!stats)
+                    throw std::invalid_argument("请用开发脚本启动调试世界");
+                const auto reply=debug(input_.substr(6));
+                output_="ok "+std::to_string(rules.revision)+"\n"+reply;
+                return false;
+            }
             if(input_=="snapshot"){
                 output_="ok "+std::to_string(rules.revision)+"\n";
                 rules.updates(0,[&](const auto& key,const auto& value){
@@ -97,6 +107,7 @@ public:
             output_="ok "+std::to_string(rules.revision)+"\n";
             return verb=="apply";
         }catch(const std::exception& e){
+            if(stats)stats->event("管理命令执行失败");
             output_=std::string("error ")+e.what();
             return false;
         }

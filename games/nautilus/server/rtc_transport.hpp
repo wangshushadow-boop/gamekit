@@ -24,6 +24,12 @@ struct RtcWire {
     bool negotiate(const std::array<std::string,2>& tickets, const char* address);
     bool open() const { return control && control->isOpen() && motion && motion->isOpen(); }
     void frame(const std::vector<uint8_t>& raw);
+    // 只统计游戏通道实际提交的载荷，含分片头，不计信令。
+    uint64_t* tx_bytes=nullptr;
+    void send(rtc::DataChannel& channel,const flatbuffers::FlatBufferBuilder& packet){
+        channel.send(reinterpret_cast<const std::byte*>(packet.GetBufferPointer()),packet.GetSize());
+        if(tx_bytes)*tx_bytes+=packet.GetSize();
+    }
     std::shared_ptr<rtc::WebSocket> signal;
     std::shared_ptr<rtc::PeerConnection> pc;
     std::shared_ptr<rtc::DataChannel> control,motion;

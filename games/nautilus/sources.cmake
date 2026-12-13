@@ -38,6 +38,7 @@ set(NAUTILUS_SOURCES
     ecs/world/apply_rules.cpp
     ecs/world/cartesian_scene.cpp
     ecs/world/character_domain.cpp
+    ecs/world/surface_admin.cpp
     ecs/world/surface_residents.cpp
     ecs/world/surface_scene.cpp
     ecs/world/world_query.cpp
@@ -54,6 +55,7 @@ set(NAUTILUS_SOURCES
     src/controllers/player_controller.cpp
     src/core/system_scheduler.cpp
     src/host/commands.cpp
+    src/host/administration.cpp
     src/host/destination.cpp
     src/host/game_host.cpp
     src/host/residents.cpp

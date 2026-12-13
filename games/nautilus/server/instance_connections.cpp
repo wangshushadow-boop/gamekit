@@ -199,7 +199,7 @@ void send_positions(SurfaceScene& g,const std::vector<InstanceConnection*>& peer
             flatbuffers::FlatBufferBuilder b;
             net::finish(b,net::Payload::Motion,net::CreateMotion(b,&scope,tick,id,&pos,&face,&foot,m.state.height_m,sample.ack,sample.reliable).Union());
             if(dest.rtc.motion->isOpen()){
-                try {dest.rtc.motion->send(reinterpret_cast<const std::byte*>(b.GetBufferPointer()),b.GetSize());}
+                try {dest.rtc.send(*dest.rtc.motion,b);}
                 catch(const std::exception&){dest.rtc.signal->close();}
             }
         };

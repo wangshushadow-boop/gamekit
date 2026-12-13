@@ -1,4 +1,5 @@
 #include "world_store.hpp"
+#include "admin/diagnostics.hpp"
 #include <fcntl.h>
 #include <sys/file.h>
 #include <yaml-cpp/yaml.h>
@@ -85,6 +86,7 @@ void WorldStore::enqueue(std::string encoded,bool full,std::vector<uint64_t> sco
     condition_.notify_all();
 }
 void WorldStore::write_loop(){
+    const bool measure=development_mode();
     for(;;){
         WriteBatch batch;
         {
@@ -93,12 +95,14 @@ void WorldStore::write_loop(){
             if(pending_.empty())return;
             batch=std::move(pending_.front());pending_.pop_front();writing_=true;condition_.notify_all();
         }
+        const auto start=measure?Clock::now():Clock::time_point{};
         try{persist(batch.encoded,batch.full);}
         catch(...){
             std::lock_guard lock(mutex_);failure_=std::current_exception();pending_.clear();writing_=false;condition_.notify_all();return;
         }
         {
             std::lock_guard lock(mutex_);
+            if(measure)save_ms_=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
             for(auto id:batch.scopes)if(--outstanding_.at(id)==0)outstanding_.erase(id);
             writing_=false;condition_.notify_all();
         }

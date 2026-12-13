@@ -26,6 +26,11 @@ public:
     bool valid_item(std::string_view id)const{return inventory_.valid_item(id);}
     bool contains_item(uint64_t id)const noexcept{return inventory_.contains_item(id);}
     bool grant_starter_items(uint64_t id);
+    bool grant_item(uint64_t id,std::string_view definition,uint32_t count);
+    bool grant_gold(uint64_t id,uint64_t count);
+    bool set_health(EntityId entity,double hp);
+    auto attributes(EntityId entity)const{return characters_.get_snapshot(entity);}
+    auto quest_requirements()const{return quests_.requirements();}
     std::vector<AssetChange> observe(const std::function<void()>& execute);
     void apply_rules(const std::filesystem::path& root,const ConfigChange& change,const Config& next,bool validate_only);
     void set_creation_profile(Config profile){profile_=std::move(profile);}

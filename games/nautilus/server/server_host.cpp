@@ -4,6 +4,7 @@
 #include "instance_connections.hpp"
 #include "live_rules.hpp"
 #include "admin/channel.hpp"
+#include "admin/runtime.hpp"
 #include "world_store.hpp"
 #include <set>
 
@@ -16,12 +17,15 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                   const char* ip, int port) {
     RtcListener listener(ip,port);
     const auto codes = issue_tickets();
+    std::optional<Diagnostics> stats;
+    if(development_mode())stats.emplace().event("开发世界启动");
     std::vector<InstanceConnection> clients;
     std::map<uint64_t,Clock::time_point> checkpoints;
     std::set<uint64_t> unpublished;
     // 只消费已经交还写权限的场景。其他任务可在网络、存档和下一轮调度期间继续运行。
     auto harvest=[&](bool wait){
         const auto completed=world.collect_host(wait);
+        if(stats&&world.idle())stats->collected();
         if(world.has_simulation_assets())store.commit_simulation_assets(world);
         store.ready(0); // 即使没有在线玩家也要传播写入异常。
         unpublished.insert(completed.begin(),completed.end());
@@ -46,19 +50,56 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
             auto [it,inserted]=checkpoints.try_emplace(id,now+3s);
             if(now>=it->second&&store.ready(id)){due.push_back(id);it->second=now+3s;}
         }
-        if(!due.empty())store.checkpoint_active(world,due);
+        if(!due.empty()){
+            store.checkpoint_active(world,due);
+            if(stats)stats->event("自动保存已排队，涉及 "+std::to_string(due.size())+" 个实例");
+        }
     };
     AdminChannel admin(port);
+    // 仅在 harvest(true) 后执行。调试迁移与玩家旅行共享同一套连接和帧序号规则。
+    auto debug=[&](const std::string& input){
+        const auto command=YAML::Load(input);
+        const auto action=command["action"].as<std::string>();
+        if(action=="monitor")return YAML::Dump(stats->snapshot(world.online_players().size(),
+            clients.size(),world.directory().instances().size(),store.last_save_ms()));
+        YAML::Node reply(YAML::NodeType::Map);
+        if(action!="checkpoint")reply=debug_runtime(world,command);
+        if(action=="inspect")return YAML::Dump(reply);
+        if(action=="teleport"){
+            for(auto& c:clients){
+                if(!c.player.binding.session)continue;
+                const auto before=c.player.epoch;
+                c.player.rebind(world.online_players().at(c.player.binding.player_id));
+                if(c.player.epoch!=before){
+                    stats->event("玩家 "+std::to_string(c.player.binding.player_id)+" 传送到实例 "+
+                        std::to_string(c.player.binding.address.instance_id));
+                    c.deferred_command.clear();
+                    c.reset_after_travel();
+                }
+            }
+        }
+        store.checkpoint(world);
+        store.wait();
+        if(action=="checkpoint")stats->event("世界存档已保存");
+        else stats->event("调试命令 · "+reply["message"].as<std::string>());
+        return YAML::Dump(reply);
+    };
     auto poll = [&] {
         const bool request=admin.poll();
         harvest(request);
         if(auto socket=listener.accept()){
-            if(clients.size()<64)clients.emplace_back(std::move(socket));
+            if(clients.size()<64){
+                auto& client=clients.emplace_back(std::move(socket));
+                if(stats)client.rtc.tx_bytes=&stats->tx_bytes;
+            }
             else socket->close();
         }
         // 两次 harvest 之间没有新场景任务。同轮的登出、登录和迁移在一个结构检查点原子落盘。
         std::set<uint64_t> checkpoint_scopes;
-        if(request&&admin.execute(rules))checkpoint_scopes.insert(0);
+        if(request&&admin.execute(rules,stats,debug)){
+            if(stats)stats->event("配置已发布，版本 "+std::to_string(rules.revision));
+            checkpoint_scopes.insert(0);
+        }
         std::erase_if(clients, [&](auto& c) {
             if(c.player.binding.session&&world.instance_busy(c.player.binding.address.instance_id))return false;
             auto waiting_for_target=[&](const net::Command& cmd){
@@ -71,6 +112,15 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                 const bool joining=!c.player.binding.session;
                 const auto ok=joining?c.player.join(world,c.rtc.ticket==codes[0],c.rtc.credential):c.player.receive(world,*cmd,fast);
                 const auto target=c.player.binding.address.instance_id;
+                if(stats){
+                    const auto player=c.player.binding.player_id;
+                    if(!ok)stats->event(joining?"登录被拒绝":"无效命令，已断开连接");
+                    else if(joining)stats->event("玩家 "+std::to_string(player)+" 登录实例 "+std::to_string(target));
+                    else if(c.player.epoch!=before)stats->event("玩家 "+std::to_string(player)+" 旅行 "+
+                        std::to_string(source)+" → "+std::to_string(target));
+                    else if(c.player.asset_committed)stats->event("玩家 "+std::to_string(player)+" 资产命令 "+
+                        net::EnumNameOperation(cmd->operation())+"，结果码 "+std::to_string(c.player.result));
+                }
                 if(ok&&joining&&c.player.binding.session){
                     checkpoint_scopes.insert(target);
                 }else if(c.player.epoch!=before){
@@ -84,17 +134,18 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                     if(checkpoint_scopes.empty())store.commit_simulation_assets(world);
                     else checkpoint_scopes.insert(target);
                 }
-                if(c.player.epoch!=before){
-                    c.needs_map=true;c.interest={};c.pending_hits.clear();c.reset_action_feedback();c.rules_sent=0;
-                    c.frames.travel();
-                }
+                if(c.player.epoch!=before)c.reset_after_travel();
                 return ok;
             };
             auto poll_peer=[&]{
-                if(Clock::now()-c.last>10s)return false;
+                if(Clock::now()-c.last>10s){
+                    if(stats)stats->event("连接超时");
+                    return false;
+                }
                 try{
                     if(!c.rtc.negotiate(codes,ip))return false;
                 }catch(const std::exception& error){
+                    if(stats)stats->event("连接信令异常");
                     std::cerr<<"WebRTC 信令失败 "<<error.what()<<'\n';
                     return false;
                 }
@@ -121,6 +172,7 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                         if(!message)break;
                         const auto* bytes=std::get_if<rtc::binary>(&*message);
                         if(!bytes || bytes->size()>1024u)return false;
+                        if(stats)stats->rx_bytes+=bytes->size();
                         const auto* packet=net::read({reinterpret_cast<const uint8_t*>(bytes->data()),bytes->size()});
                         if(const auto* ack=packet?packet->body_as_FrameAck():nullptr){
                             if(fast || !c.frames.acknowledge(ack->tick(),c.player.epoch))return false;
@@ -142,13 +194,18 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
                 }
                 if(!c.frames.pending().empty()){
                     try{c.rtc.frame(c.frames.pending());}
-                    catch(const std::exception& error){std::cerr<<"WebRTC 快照发送失败 "<<error.what()<<'\n';return false;}
+                    catch(const std::exception& error){
+                        if(stats)stats->event("快照发送异常");
+                        std::cerr<<"WebRTC 快照发送失败 "<<error.what()<<'\n';
+                        return false;
+                    }
                     c.frames.sent();
                 }
                 return true;
             };
             const bool keep=poll_peer();
             if(!keep&&c.player.binding.session&&world.disconnect_player(c.player.binding)){
+                if(stats)stats->event("玩家 "+std::to_string(c.player.binding.player_id)+" 退出");
                 checkpoint_scopes.insert(c.player.binding.address.instance_id);
             }
             if(!keep)c.rtc.signal->close();
@@ -156,7 +213,10 @@ void serve_universe(GameHost& world, LiveRules& rules, const WorldStore& store,
         });
         if(!checkpoint_scopes.empty())store.checkpoint(world,{checkpoint_scopes.begin(),checkpoint_scopes.end()});
     };
-    run_loop(poll,[&](Clock::time_point){world.schedule_host();});
+    run_loop(poll,[&](Clock::time_point now){
+        if(stats)stats->scheduled(now);
+        world.schedule_host();
+    });
     world.collect_host(true);
     if(world.has_simulation_assets())store.commit_simulation_assets(world);
     store.checkpoint_active(world);store.wait();
